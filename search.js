@@ -95,7 +95,7 @@
   function getUserReferenceSpells() {
     // 其他專案整合的目錄可能沒有 getAllSpells（只有查閱 API）：那時沒有自創法術。
     return (SpellCatalog.getAllSpells?.() || []).filter(spell => spell.source === "user").map(spell => ({
-      spellId: spell.spellId, nameZh: spell.nameZh, nameEn: "", level: spell.level, playable: true,
+      spellId: spell.spellId, nameZh: spell.nameZh, nameEn: spell.nameEn, level: spell.level, playable: true,
       classIds: SpellCatalog.getClassIds(spell.spellId), source: "user"
     }));
   }
@@ -259,10 +259,10 @@
       const spells = allSpells.filter(spell => (!classSelect.value || spell.classIds.includes(classSelect.value))
         && (!ringSelect.value || spell.level === Number(ringSelect.value)))
         .sort((a, b) => a.level - b.level || Number(isUserReference(a)) - Number(isUserReference(b)) || a.nameZh.localeCompare(b.nameZh, "zh-Hant"));
-      // 自創法術收進最後一組「自創法術」、只寫名稱（規劃 21.24）。
+      // 自創法術收進最後一組「自創法術」（規劃 21.24）。
       nameSelect.replaceChildren(option("", spells.length ? "請選擇法術" : "此職業沒有該環位法術"));
       window.appendUserGroupedOptions(nameSelect, spells.map(spell => isUserReference(spell)
-        ? { value: spell.spellId, label: window.formatUserContentName(spell.nameZh), user: true }
+        ? { value: spell.spellId, label: SpellCatalog.getDisplayName(spell.spellId), user: true }
         : { value: spell.spellId, label: `${spell.nameZh} ${spell.nameEn}` }), "spell");
       nameSelect.disabled = spells.length === 0;
       nameSelect.value = spells.some(spell => spell.spellId === previous) ? previous : "";
@@ -964,14 +964,14 @@
     if (kind === "userSpell") {
       const byName = new Map();
       for (const spell of getUserReferenceSpells()) {
-        if (!byName.has(spell.nameZh)) byName.set(spell.nameZh, { key: spell.spellId, name: spell.nameZh });
+        if (!byName.has(spell.nameZh)) byName.set(spell.nameZh, { key: spell.spellId, name: spell.nameZh, nameEn: spell.nameEn });
       }
       return [...byName.values()];
     }
     if (kind === "userItem") {
       const catalog = globalScope.MagicItemCatalog;
       return catalog.getAll({ includeUser: true }).filter(item => catalog.isUserItemId(item.id)).map(item =>
-        ({ key: item.id, name: catalog.getShownName(item.name, { plain: true }) }));
+        ({ key: item.id, name: catalog.getShownName(item.name, { plain: true }), nameEn: item.nameEn }));
     }
     if (referenceLists.has(kind)) return referenceLists.get(kind);
     let rows;
@@ -1015,7 +1015,7 @@
       globalScope.AppDialog.showMessage({
         title: record.name, variant: "equipment-detail", confirmLabel: "關閉", allowNested: true, stackOnTrigger: true, trigger,
         renderContent(body) {
-          if (record.nameEn) {
+          if (kind !== "userItem" && record.nameEn) {
             const english = document.createElement("p");
             english.className = "equipment-detail-english";
             english.lang = "en";

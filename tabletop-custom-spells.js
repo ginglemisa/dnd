@@ -106,6 +106,11 @@
       globalScope.TabletopMode.appendCustomDiceText(item, tabletop ? content().substituteUserText(line, values) : content().describeUserText(line), spell.nameZh);
       list.appendChild(item);
     });
+    if (spell.nameEn) {
+      const english = element("p", "tabletop-spell-detail__english", spell.nameEn);
+      english.lang = "en";
+      body.appendChild(english);
+    }
     body.append(meta, list, ...(castNumbers ? [element("p", "tabletop-spell-detail__source tabletop-spell-detail__ability", `施法屬性：${castNumbers.text}`)] : []),
       element("p", "tabletop-spell-detail__source", spell.resolution?.length ? "施法時會結算已設定的步驟，說明中的骰式也可點擊。"
         : "點擊骰式可擲骰。施法會扣除所選的資源並處理專注，法術效果請手動處理。"));
@@ -474,7 +479,7 @@
         if (key === "description") input.rows = 6;
         else { input.type = "text"; input.autocomplete = "off"; }
       }
-      input.value = String(values[key]);
+      input.value = String(values[key] ?? "");
       fields[key] = input;
       if (described) {
         const head = element("div", "user-content-field__head");
@@ -518,6 +523,7 @@
         const form = element("div", "tabletop-action-editor tabletop-custom-spell-editor");
         const name = field(form, "nameZh", "法術名稱", null, limits.name);
         name.classList.add("tabletop-custom-spell-wide");
+        field(form, "nameEn", "英文名稱（選填）", null, limits.nameEn).classList.add("tabletop-custom-spell-wide");
         field(form, "level", "環階", Object.fromEntries(LEVELS.map((label, index) => [index, label])));
         field(form, "school", "學派", Object.fromEntries(opts.schools.map(label => [label, label])));
         const timing = element("div", "tabletop-custom-spell-group");

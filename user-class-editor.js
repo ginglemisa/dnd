@@ -624,6 +624,7 @@
     formError.hidden = true;
     const nameAllowance = draft.name.match(/\(\d{1,3}\)$/u)?.[0].length || 0;
     const name = field("職業名稱（必填）", input("user-cl-name", draft.name, { maxLength: limits.name + nameAllowance }));
+    const nameEn = field("英文名稱（選填）", input("user-cl-name-en", draft.nameEn, { maxLength: limits.nameEn }));
     const die = field("生命骰", select("user-cl-die", draft.hitDie, [6, 8, 10, 12].map(die => [die, "d" + die])));
     const shorts = box("簡稱（選填）");
     const shortFields = [["narrow", "一字頁籤"], ["medium", "兩字頁籤"], ["pdf", "PDF"]].map(([key, label]) => (
@@ -644,7 +645,7 @@
     name.control.required = true;
     primary.wrapper.querySelector("legend").append(node("small", "user-content-note", "（至少選一項）"));
     saves.wrapper.querySelector("legend").append(node("small", "user-content-note", "（選兩項）"));
-    content.append(row(name, die), primary.wrapper, saves.wrapper, skillBox);
+    content.append(row(name, die), nameEn.wrapper, primary.wrapper, saves.wrapper, skillBox);
     const starting = proficiencyFields(content, "user-cl-starting", "起始職業熟練", draft.proficiencies, options);
     const multiclass = proficiencyFields(content, "user-cl-mc", "兼職熟練", draft.multiclass.proficiencies || {}, options);
     const milestones = checks("user-cl-subclass-levels", "子職能力等級", Object.fromEntries(
@@ -904,7 +905,7 @@
       const { equipment: previousEquipment, table: previousTable, ...base } = draft;
       const table = tableEditor.read(flagDetailError);
       const gear = equipment.read(flagDetailError);
-      return { ...base, name: className, shortName, hitDie: Number(die.control.value),
+      return { ...base, name: className, nameEn: nameEn.control.value.trim(), shortName, hitDie: Number(die.control.value),
         primaryAbility: { [mode.control.value]: primary.values() }, saves: saves.values(),
         skills: { choose: Number(skillCount.control.value), from: selectedSkills.length === skills.length ? "any" : selectedSkills },
         proficiencies: starting(), multiclass: { ...draft.multiclass, proficiencies: multiclass() },

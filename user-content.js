@@ -43,6 +43,7 @@
     effects: 8,
     actions: 4,
     name: 16,
+    nameEn: 40,
     effectText: 2000,
     featText: 4000,
     // 不認得的欄位（JSON 長度）：每一筆作品各自一份（頂層不認得的欄位另一份）。還沒實作或不認得的種類不算在這裡。
@@ -65,7 +66,7 @@
   const FEAT_ID_PATTERN = /^user-feat-[a-z0-9]{8}$/u;
   // proficiencies 是第一版的給予名額（只有 skills／expertise／tools），讀進來時併進 grants。
   // hideGrantLine：角色卡專長說明不顯示「給予：」那一行（只在不顯示時寫 true；21.11）。hideSpellLine：同樣地不顯示「給予法術：」那一行（12-02）。
-  const FEAT_KEYS = new Set(["stateGrants", "id", "name", "type", "prerequisite", "repeatable", "choices", "grants", "hideGrantLine", "proficiencies", "resource", "effects", "actions", "actionSeq",
+  const FEAT_KEYS = new Set(["stateGrants", "id", "name", "nameEn", "type", "prerequisite", "repeatable", "choices", "grants", "hideGrantLine", "proficiencies", "resource", "effects", "actions", "actionSeq",
     "spells", "spellSeq", "spellAbility", "hideSpellLine"]);
   // 不認得的欄位（之後的版本新增的）原樣保存、不使用：鍵名要像識別字、不能是危險鍵，
   // 值只能是 JSON 的基本型別、陣列與一般物件，每一筆作品合計不超過 EXTRA_LIMIT 字（JSON 長度）、最深 EXTRA_MAX_DEPTH 層。
@@ -138,7 +139,7 @@
   // ── 自創法術（spells）──
   // 欄位沿用跑團偏好時代的自創法術（文字上限、選項、custom-spell- 編號都不變，舊資料轉進來不會被拒），
   // 拿掉 showOnSheet、countsAsPrepared、hidden（角色的選擇，改成和內建法術一樣存在角色的法術選擇），新增職業清單 classes（至少一個）。
-  const SPELL_LIMITS = Object.freeze({ spells: 80, name: 80, castingTimeText: 240, rangeText: 240, materials: 1000, durationText: 240, description: 8000 });
+  const SPELL_LIMITS = Object.freeze({ spells: 80, name: 80, nameEn: LIMITS.nameEn, castingTimeText: 240, rangeText: 240, materials: 1000, durationText: 240, description: 8000 });
   const SPELL_EDIT_DESCRIPTION = SPELL_LIMITS.description;
   const SPELL_ID_PATTERN = /^custom-spell-[A-Za-z0-9_.:-]{1,80}$/u;
   const SPELL_CLASS_LABELS = Object.freeze({ bard: "吟遊詩人", cleric: "牧師", druid: "德魯伊", paladin: "聖騎士",
@@ -156,7 +157,7 @@
   });
   // 施法時間對照內容檔的形狀（動作頁、跑團依這個分組）；「自訂」施法時間沒有對應，當成沒有。
   const SPELL_CASTING_TIME_IDS = Object.freeze({ action: "action", bonus: "bonus-action", reaction: "reaction" });
-  const SPELL_KEYS = Object.freeze(["spellId", "nameZh", "level", "school", "castingTime", "castingTimeText", "ritual", "rangeType", "rangeFeet",
+  const SPELL_KEYS = Object.freeze(["spellId", "nameZh", "nameEn", "level", "school", "castingTime", "castingTimeText", "ritual", "rangeType", "rangeFeet",
     "rangeText", "verbal", "somatic", "material", "materials", "duration", "durationText", "concentration", "description", "classes", "resolution"]);
   // 跑團偏好時代的欄位：讀進來時直接拿掉（角色的選擇已經在轉換時搬到角色資料）。
   const SPELL_LEGACY_KEYS = Object.freeze(["version", "hidden", "showOnSheet", "countsAsPrepared"]);
@@ -286,6 +287,17 @@
       if (budget.left < 0) return null;
     }
     return extras;
+  }
+
+  // 作品共用的選填欄位與未識別欄位。留白與舊檔未填的儲存結果相同。
+  function normalizeWorkFields(value, known, budget) {
+    const fields = takeExtras(value, known, budget);
+    if (!fields || value.nameEn === undefined) return fields;
+    if (typeof value.nameEn !== "string") return null;
+    const nameEn = value.nameEn.trim();
+    if (nameEn.length > LIMITS.nameEn || CONTROL_CHARS.test(nameEn)) return null;
+    if (nameEn) fields.nameEn = nameEn;
+    return fields;
   }
 
   function normalizeResolutionField(value, spellLevel) {
@@ -1345,7 +1357,7 @@
   const classById = id => state.classes.find(item => item.id === id) || null;
   const builtinClassEntries = () => Object.entries(classStores().rules || {}).filter(([id]) => !appliedClassIds.has(id));
   const builtinClassRules = id => appliedClassIds.has(id) ? null : globalScope.getClassRules?.(id);
-  const SUBCLASS_KEYS = Object.freeze(["id", "class", "name", "shortName", "intro", "featureSeq", "features", "table", "tableSeq", "spellcasting"]);
+  const SUBCLASS_KEYS = Object.freeze(["id", "class", "name", "nameEn", "shortName", "intro", "featureSeq", "features", "table", "tableSeq", "spellcasting"]);
   // 成為施法者（B2）的上限：戲法、準備法術的數量是內建職業的最大值（術士戲法 6、法師準備 25）。
   const SUBCLASS_CASTING_LIMITS = Object.freeze({ cantrips: 6, prepared: 25 });
   const SUBCLASS_CASTING_ABILITIES = Object.freeze(["int", "wis", "cha"]);
@@ -1395,7 +1407,7 @@
     actionsPerTrait: 2, actionSeq: 999 });
   const RACE_ID_PATTERN = /^user-race-[a-z0-9]{8}$/u;
   const RACE_TRAIT_ID_PATTERN = /^(user-race-[a-z0-9]{8})-t([1-9][0-9]{0,2})$/u;
-  const RACE_KEYS = Object.freeze(["id", "name", "creatureType", "sizes", "speed", "darkvision", "intro", "traitSeq", "traits"]);
+  const RACE_KEYS = Object.freeze(["id", "name", "nameEn", "creatureType", "sizes", "speed", "darkvision", "intro", "traitSeq", "traits"]);
   const RACE_TRAIT_KEYS = Object.freeze(["stateGrants", "n", "level", "name", "text", "summary", "hint", "grants", "hideGrantLine", "resource", "actionSeq", "actions",
     "spells", "spellSeq", "spellAbility", "hideSpellLine"]);
   const RACE_TRAIT_LEVELS = Object.freeze([1, 3, 5]);
@@ -1472,7 +1484,7 @@
 
   function normalizeRace(value, budget = { left: EXTRA_LIMIT }) {
     if (!isPlainObject(value)) return null;
-    const extras = takeExtras(value, [...RACE_KEYS], budget);
+    const extras = normalizeWorkFields(value, [...RACE_KEYS], budget);
     if (!extras || !isUserRaceId(value.id)) return null;
     const name = cleanRaceName(value.name);
     const creatureType = typeof value.creatureType === "string" ? value.creatureType.trim() : "";
@@ -1545,7 +1557,7 @@
   // 角色選的（屬性加值怎麼分、專長裡的玩家選、工具類別選哪一種、拿哪一組裝備）照內建背景存在角色資料。不認得的欄位原樣保存。
   const BACKGROUND_LIMITS = Object.freeze({ backgrounds: 12, name: 6, intro: 1200, legacyIntro: 2000, equipmentA: 300, legacyEquipmentA: 500 });
   const BACKGROUND_ID_PATTERN = /^user-bg-[a-z0-9]{8}$/u;
-  const BACKGROUND_KEYS = Object.freeze(["id", "name", "intro", "abilities", "feat", "skills", "tool", "equipmentA"]);
+  const BACKGROUND_KEYS = Object.freeze(["id", "name", "nameEn", "intro", "abilities", "feat", "skills", "tool", "equipmentA"]);
   const BACKGROUND_TOOL_GROUPS = Object.freeze(["artisan", "instrument", "gaming"]);
   const BACKGROUND_SPELL_LISTS = Object.freeze({ cleric: "牧師", druid: "德魯伊", wizard: "法師" });
   const BACKGROUND_GOLD_B = 50;
@@ -1564,7 +1576,7 @@
 
   function normalizeBackground(value, budget = { left: EXTRA_LIMIT }) {
     if (!isPlainObject(value)) return null;
-    const extras = takeExtras(value, [...BACKGROUND_KEYS], budget);
+    const extras = normalizeWorkFields(value, [...BACKGROUND_KEYS], budget);
     if (!extras || !isUserBackgroundId(value.id)) return null;
     const name = cleanBackgroundName(value.name);
     if (!name) return null;
@@ -1608,7 +1620,7 @@
     metamagic: Object.freeze({ classId: "sorcerer", label: "超魔法", list: "metamagic", minLevel: 2 })
   });
   const CLASS_OPTION_LISTS = Object.freeze({ invocations: "invocation", metamagic: "metamagic" });
-  const CLASS_OPTION_KEYS = Object.freeze(["stateGrants", "id", "kind", "name", "text", "prereq", "spell", "hideSpellLine", "summary", "hint", "grants", "hideGrantLine", "actionSeq", "actions", "cost", "dice", "resolution"]);
+  const CLASS_OPTION_KEYS = Object.freeze(["stateGrants", "id", "kind", "name", "nameEn", "text", "prereq", "spell", "hideSpellLine", "summary", "hint", "grants", "hideGrantLine", "actionSeq", "actions", "cost", "dice", "resolution"]);
   // 只有魔能祈喚、只有超魔法才有的欄位（寫了另一種的欄位整份拒絕，不當成不認得的欄位收下）。
   const INVOCATION_ONLY_KEYS = Object.freeze(["stateGrants", "prereq", "spell", "hideSpellLine", "summary", "hint", "grants", "hideGrantLine", "actionSeq", "actions"]);
   const METAMAGIC_ONLY_KEYS = Object.freeze(["cost", "dice", "resolution"]);
@@ -1758,7 +1770,7 @@
   /** 一個自訂職業選項；已知欄位不合格就回傳 null（匯入整份拒絕）。不認得的欄位原樣保存（budget 是這一筆的上限）。 */
   function normalizeClassOption(value, budget = { left: EXTRA_LIMIT }) {
     if (!isPlainObject(value)) return null;
-    const extras = takeExtras(value, [...CLASS_OPTION_KEYS], budget);
+    const extras = normalizeWorkFields(value, [...CLASS_OPTION_KEYS], budget);
     if (!extras || typeof value.id !== "string" || !CLASS_OPTION_ID_PATTERN.test(value.id) || !Object.hasOwn(CLASS_OPTION_KINDS, value.kind)) return null;
     const invocation = value.kind === "invocation";
     if ((invocation ? METAMAGIC_ONLY_KEYS : INVOCATION_ONLY_KEYS).some(key => value[key] !== undefined)) return null;
@@ -1846,7 +1858,7 @@
   const LIBRARY_PICK_ID_PATTERN = /^(user-ol-[a-z0-9]{8})-o([1-9][0-9]{0,2})(?:@([2-9]|[1-2][0-9]|30))?$/u;
   const OPTION_LIBRARY_ATTACH_KINDS = Object.freeze(["class", "subclass", "feat", "race", "multiclass"]);
   const OPTION_LIBRARY_ATTACH_LABELS = Object.freeze({ class: "職業", subclass: "子職", feat: "專長", race: "種族" });
-  const OPTION_LIBRARY_KEYS = Object.freeze(["id", "name", "shortName", "intro", "attach", "picks", "table", "tableSeq", "resource", "spend", "panels", "optionSeq", "options"]);
+  const OPTION_LIBRARY_KEYS = Object.freeze(["id", "name", "nameEn", "shortName", "intro", "attach", "picks", "table", "tableSeq", "resource", "spend", "panels", "optionSeq", "options"]);
   const LIBRARY_OPTION_KEYS = Object.freeze(["stateGrants", "n", "name", "text", "summary", "hint", "grants", "hideGrantLine", "spells", "spellSeq", "spellAbility", "hideSpellLine", "prereq", "use",
     "actionSeq", "actions", "repeatable", "repeatNote"]);
   const isOptionLibraryId = value => typeof value === "string" && OPTION_LIBRARY_ID_PATTERN.test(value);
@@ -2021,7 +2033,7 @@
   /** 一個選項庫；已知欄位不合格就回傳 null（匯入整份拒絕）。不認得的欄位原樣保存（budget 是這一筆的上限）。 */
   function normalizeOptionLibrary(value, budget = { left: EXTRA_LIMIT }) {
     if (!isPlainObject(value)) return null;
-    const extras = takeExtras(value, [...OPTION_LIBRARY_KEYS], budget);
+    const extras = normalizeWorkFields(value, [...OPTION_LIBRARY_KEYS], budget);
     if (!extras || !isOptionLibraryId(value.id)) return null;
     const name = cleanItemName(value.name);
     const shortName = typeof value.shortName === "string" ? value.shortName.trim() : "";
@@ -2480,7 +2492,7 @@
   // 一個自訂子職；已知欄位不合格就回傳 null（匯入整份拒絕）。職業要存在、能力等級要是那個職業的子職能力等級。
   function normalizeSubclass(value, budget = { left: EXTRA_LIMIT }, candidateClasses = null) {
     if (!isPlainObject(value)) return null;
-    const extras = takeExtras(value, [...SUBCLASS_KEYS], budget);
+    const extras = normalizeWorkFields(value, [...SUBCLASS_KEYS], budget);
     if (!extras || typeof value.id !== "string" || !SUBCLASS_ID_PATTERN.test(value.id)) return null;
     if (typeof value.class !== "string") return null;
     const customClass = isUserClassId(value.class)
@@ -2632,7 +2644,7 @@
     return result;
   }
 
-  const CLASS_KEYS = Object.freeze(["id", "name", "shortName", "hitDie", "primaryAbility", "saves", "skills", "proficiencies", "multiclass",
+  const CLASS_KEYS = Object.freeze(["id", "name", "nameEn", "shortName", "hitDie", "primaryAbility", "saves", "skills", "proficiencies", "multiclass",
     "subclassLevels", "spellcasting", "featureSeq", "features", "tableSeq", "table", "equipment"]);
   const CLASS_FEATURE_KEYS = Object.freeze(["n", "level", "name", "text", "summary", "hint", "resource", "actionSeq", "actions", "extraAttack", "optionSet", "optionSetSeq", "crafting", "alchemy",
     "spells", "spellSeq", "spellAbility", "hideSpellLine", "feat", "grants", "hideGrantLine", "state", "stateGrants", "attunementLimit", "chargeConversion", "spellStorage", "spellbook", "armorMode", "deployable", "dyingRescue", "transformation"]);
@@ -2776,7 +2788,7 @@
   }
 
   function normalizeClass(value, budget = { left: EXTRA_LIMIT }) {
-    const extras = takeExtras(value, CLASS_KEYS, budget);
+    const extras = normalizeWorkFields(value, CLASS_KEYS, budget);
     if (!extras || !isUserClassId(value.id) || builtinClassRules(value.id) || ![6, 8, 10, 12].includes(value.hitDie)) return null;
     const equipment = value.equipment === undefined ? null : normalizeClassEquipment(value.equipment);
     if (value.equipment !== undefined && !equipment) return null;
@@ -2960,7 +2972,7 @@
 
   // 一個自訂專長；已知欄位不合格就回傳 null，由 normalize 整份拒絕。不認得的欄位原樣保存（budget 是整份共用的上限）。
   function normalizeFeat(value, budget = { left: EXTRA_LIMIT }) {
-    const extras = takeExtras(value, [...FEAT_KEYS], budget);
+    const extras = normalizeWorkFields(value, [...FEAT_KEYS], budget);
     if (!extras) return null;
     if (typeof value.id !== "string" || !FEAT_ID_PATTERN.test(value.id)) return null;
     const name = cleanItemName(value.name);
@@ -3069,7 +3081,7 @@
 
   function normalizeSpell(value, budget = { left: EXTRA_LIMIT }, candidateClasses = null) {
     if (!isPlainObject(value)) return null;
-    const extras = takeExtras(value, [...SPELL_KEYS, ...SPELL_LEGACY_KEYS], budget);
+    const extras = normalizeWorkFields(value, [...SPELL_KEYS, ...SPELL_LEGACY_KEYS], budget);
     const resolution = normalizeResolutionField(value, value.level);
     if (!extras || !resolution || typeof value.spellId !== "string" || !SPELL_ID_PATTERN.test(value.spellId)) return null;
     const nameZh = cleanSpellName(value.nameZh);
@@ -3124,7 +3136,7 @@
   function toCatalogSpell(spell) {
     const header = spellHeaderText(spell);
     return {
-      spellId: spell.spellId, nameZh: spell.nameZh, level: spell.level, school: SPELL_SCHOOL_IDS[spell.school],
+      spellId: spell.spellId, nameZh: spell.nameZh, nameEn: spell.nameEn, level: spell.level, school: SPELL_SCHOOL_IDS[spell.school],
       classes: spell.classes.filter(id => SPELL_CLASS_IDS.includes(id) || classCanCast(classById(id))),
       header: { ...header, castingTimes: SPELL_CASTING_TIME_IDS[spell.castingTime] ? [SPELL_CASTING_TIME_IDS[spell.castingTime]] : [],
         concentration: spell.concentration, ritual: spell.ritual, hasMaterial: spell.material },
@@ -3622,7 +3634,9 @@
         body.appendChild(line);
       });
     });
-    root.append(div("feat-desc-title", feat.name), div("feat-desc-subtitle", featSubtitle(feat)), body);
+    const title = div("feat-desc-title", feat.name);
+    appendEnglishName(title, feat.nameEn);
+    root.append(title, div("feat-desc-subtitle", featSubtitle(feat)), body);
     return root.innerHTML;
   }
 
@@ -5119,7 +5133,7 @@
       } else if (Array.isArray(value)) value.forEach(scan);
       else if (value && typeof value === "object") {
         for (const [key, child] of Object.entries(value)) {
-          if (key === "__userContent" || key === "mergeSourceId") continue;
+          if (key === "__userContent" || key === "mergeSourceId" || key === "nameEn") continue;
           scan(key);
           scan(child);
         }
@@ -5604,6 +5618,19 @@
     attachFieldMessage(input);
     if (truncate) watchTruncation(input);
     return input;
+  }
+
+  function appendEnglishName(container, nameEn) {
+    if (!nameEn) return;
+    const english = element("small", "user-work-name-en", nameEn);
+    english.lang = "en";
+    english.dataset.creatureLinks = "off";
+    container.append(" ", english);
+  }
+
+  function englishNameField(fields, draft) {
+    fields.nameEn = textInput(fields.name.id + "-en", draft.nameEn, LIMITS.nameEn);
+    return labeled("英文名稱（選填）", fields.nameEn, counter(fields.nameEn, () => LIMITS.nameEn).output);
   }
 
   function numberInput(id, value, min, max) {
@@ -7336,7 +7363,7 @@
     const nameRow = element("div", "user-content-name-row");
     fields.name.required = true;
     nameRow.append(labeled("專長名稱（必填）", fields.name, nameCounter.output), labeled("類別", fields.type));
-    content.appendChild(nameRow);
+    content.append(nameRow, englishNameField(fields, draft));
     if (inUse) {
       const typeNote = element("p", "user-content-note", usingBackgrounds && !selectionLocations(existing.id).length
         ? `自創背景${usingBackgrounds}用它當起源專長，不能改類別。` : "使用中，不能改類別。");
@@ -7812,7 +7839,7 @@
         else if (state.feats.some(feat => feat.id !== existing?.id && feat.name === name)) flag("資料庫裡已有同名的自創專長，請換一個名稱。", fields.name);
       }
       const type = fields.type.value;
-      const feat = { id: existing?.id || createFeatId(), name, type };
+      const feat = { id: existing?.id || createFeatId(), name, nameEn: fields.nameEn.value, type };
       if (["general", "epic"].includes(type) && conditionRows.length) {
         const conditions = [];
         const seen = new Map();
@@ -8126,7 +8153,7 @@
     const toolText = value => value.tools?.fixed || (value.tools?.chooseFrom ? `選 ${value.tools.count} 項` : "");
     const tools = proficiencies.tools;
     return {
-      id, name, shortName, source: "user", maxLevel: MAX_LEVEL, hitDie,
+      id, name, nameEn: record.nameEn, shortName, source: "user", maxLevel: MAX_LEVEL, hitDie,
       subclassLevels, subclassLevel: subclassLevels[0] ?? null, defaultSubclass: "", subclasses: [],
       saves: record.saves.map(label => codes.get(label)), skills, ...customClassCastingRules(record.spellcasting),
       proficiencies: { ...proficiencies, ...(tools ? { tools: { ...tools, field: `${id}-tool${tools.fixed ? "" : "-"}` } } : {}) },
@@ -8362,7 +8389,7 @@
     const entryId = globalScope.getClassRules?.(classId)?.features.find(feature => feature.type === "subclass")?.id || "";
     subclasses.forEach(subclass => {
       sortedSubclassFeatures(subclass).forEach(feature => insertSubclassSection(container, classId, subclass, feature, entryId));
-      if (subclass.intro) insertSubclassIntro(container, classId, subclass);
+      if (subclass.intro || subclass.nameEn) insertSubclassIntro(container, classId, subclass);
     });
     return template.innerHTML;
   }
@@ -8376,7 +8403,12 @@
     intro.dataset.featureLevel = first.dataset.featureLevel;
     intro.dataset.subclass = subclass.id;
     intro.dataset.userSubclassIntro = subclass.id;
-    subclass.intro.split("\n").map(line => line.trim()).filter(Boolean).forEach(line => intro.appendChild(element("p", "", line)));
+    if (subclass.nameEn) {
+      const title = element("strong", "", subclass.name);
+      appendEnglishName(title, subclass.nameEn);
+      intro.appendChild(title);
+    }
+    (subclass.intro || "").split("\n").map(line => line.trim()).filter(Boolean).forEach(line => intro.appendChild(element("p", "", line)));
     first.before(intro);
   }
 
@@ -8444,7 +8476,7 @@
   function toSubclassRules(subclass) {
     const casting = subclass.spellcasting;
     return {
-      id: subclass.id, name: subclass.name, shortName: subclass.shortName, source: "user",
+      id: subclass.id, name: subclass.name, nameEn: subclass.nameEn, shortName: subclass.shortName, source: "user",
       // 成為施法者（B2）：形狀同內容檔子職（tools/class-content/rules-data.js）。
       ...(casting ? { spellcasting: casting.progression, spellcastingRules: { list: casting.list, ability: casting.ability,
         cantrips: castingByLevel(casting.cantrips), prepared: castingByLevel(casting.prepared) } } : {}),
@@ -10973,7 +11005,7 @@
     const syncClassNote = () => {
       classNote.textContent = `${existing ? "建立後無法變更職業。" : "儲存後無法變更。"}能力等級只能選${classLabel(fields.class.value)}的子職能力等級：${subclassFeatureLevels(fields.class.value).join("、")}。`;
     };
-    content.append(nameRow, shortNote, introField, labeled("所屬職業", fields.class), classNote);
+    content.append(nameRow, shortNote, englishNameField(fields, draft), introField, labeled("所屬職業", fields.class), classNote);
 
     // ── 施法能力（兼職 B2，成為施法者；規劃稿 MULTICLASS-PLAN 決定 22、B1 定案）：只有本身不會施法的職業。
     // 勾了才展開：法術清單、施法屬性、戲法與準備法術的每級數字（只填有變的等級，灰字沿用），右邊是唯讀的法術位預覽。
@@ -11643,7 +11675,7 @@
       if (used > SUBCLASS_LIMITS.subclassText && featureRows[0]) flag(`說明合計已達 ${SUBCLASS_LIMITS.subclassText} 字（目前 ${used} 字），請縮短說明。`, featureRows[0].text);
       const spellcasting = readCasting(flag);
       if (errors.length) return showErrors(errors);
-      const subclass = normalizeSubclass({ ...extrasOf(existing, SUBCLASS_KEYS), id: draftId, class: classId, name, shortName,
+      const subclass = normalizeSubclass({ ...extrasOf(existing, SUBCLASS_KEYS), id: draftId, class: classId, name, nameEn: fields.nameEn.value, shortName,
         ...(intro ? { intro } : {}), featureSeq, features, ...(table.length ? { table } : {}), ...featureTable.sequence(),
         ...(spellcasting ? { spellcasting } : {}) });
       return subclass || fail("子職資料不正確，請檢查各欄位。");
@@ -11784,7 +11816,7 @@
 
   function toRaceRules(race) {
     return {
-      name: race.name, source: "user", creatureType: race.creatureType, sizes: [...race.sizes], speed: race.speed,
+      name: race.name, nameEn: race.nameEn, source: "user", creatureType: race.creatureType, sizes: [...race.sizes], speed: race.speed,
       ...(race.darkvision ? { darkvision: race.darkvision } : {}), resistances: [], spellcasting: false, spells: [],
       traits: race.traits.map(trait => ({ id: raceTraitId(race, trait), name: trait.name, level: trait.level,
         ...(trait.hint ? { hint: { panels: [...trait.hint.panels], ...(trait.hint.group ? { group: trait.hint.group } : {}), ...(trait.hint.while ? { while: trait.hint.while } : {}) } } : {}),
@@ -12319,7 +12351,7 @@
     basics.append(sizeLine.line, compactLine("速度", fields.speed, element("span", "user-content-choice-text", "呎")).line,
       compactLine("黑暗視覺", fields.darkvision, element("span", "user-content-choice-text", "呎")).line,
       element("p", "user-content-note", "專長、子職給的黑暗視覺和種族取最大。"));
-    content.append(nameRow, introField, basics);
+    content.append(nameRow, englishNameField(fields, draft), introField, basics);
 
     // 特質清單：每項一個 <details>（新加的展開），標題即時顯示「名稱（3 級）」；↑↓ 排序。
     const traitSection = element("section", "user-content-section");
@@ -12743,7 +12775,7 @@
         return trait;
       });
       if (errors.length) return showErrors(errors);
-      const race = normalizeRace({ ...extrasOf(existing, RACE_KEYS), id: existing?.id || createRaceId(), name, creatureType, sizes: RACE_SIZES.filter(size => sizes.includes(size)),
+      const race = normalizeRace({ ...extrasOf(existing, RACE_KEYS), id: existing?.id || createRaceId(), name, nameEn: fields.nameEn.value, creatureType, sizes: RACE_SIZES.filter(size => sizes.includes(size)),
         speed: Number(fields.speed.value), ...(Number(fields.darkvision.value) ? { darkvision: Number(fields.darkvision.value) } : {}),
         ...(intro ? { intro } : {}), ...(traitSeq > 0 ? { traitSeq } : {}), traits });
       return race || fail("種族資料不正確，請檢查各欄位。");
@@ -12900,7 +12932,7 @@
 
   function toBackgroundRules(background) {
     return {
-      name: background.name, source: "user", abilities: [...background.abilities],
+      name: background.name, nameEn: background.nameEn, source: "user", abilities: [...background.abilities],
       feat: { id: background.feat.id, ...(background.feat.spellList ? { spellList: background.feat.spellList } : {}) },
       skills: [...background.skills], tool: background.tool.fixed ? { fixed: background.tool.fixed } : { chooseFrom: background.tool.chooseFrom },
       // 裝備 (A) 是自由文字（玩家自己加進物品欄），只有 (B) 能點；A 留空的形狀給起始裝備視窗讀。
@@ -13138,7 +13170,7 @@
     const introCounter = counter(fields.intro, () => BACKGROUND_LIMITS.intro);
     const introField = labeled("背景介紹（選填）", fields.intro, introCounter.output);
     introField.appendChild(element("p", "user-content-note", "顯示在背景頁最下方，可以換行。"));
-    content.append(nameRow, introField);
+    content.append(nameRow, englishNameField(fields, draft), introField);
 
     // 屬性：勾 3 項。
     const abilityBox = element("fieldset", "user-content-box user-content-compact user-background-abilities");
@@ -13327,7 +13359,7 @@
       const spellList = featId === MAGIC_INITIATE_ID() ? fields.spellList.value : "";
       const feat = { ...extrasOf(existing?.feat, ["id", "spellList"]), id: featId, ...(spellList ? { spellList } : {}) };
       const tool = toolValue.startsWith("choose:") ? { chooseFrom: toolValue.slice("choose:".length) } : { fixed: toolValue };
-      const background = normalizeBackground({ ...extrasOf(existing, BACKGROUND_KEYS), id: existing?.id || createBackgroundId(), name, ...(intro ? { intro } : {}),
+      const background = normalizeBackground({ ...extrasOf(existing, BACKGROUND_KEYS), id: existing?.id || createBackgroundId(), name, nameEn: fields.nameEn.value, ...(intro ? { intro } : {}),
         abilities: ABILITIES.map(([id]) => id).filter(id => abilities.includes(id)), feat, skills, tool, equipmentA });
       return background || fail("背景資料不正確，請檢查各欄位。");
     }
@@ -13719,6 +13751,7 @@
       } else {
         heading.append(input, name);
       }
+      appendEnglishName(name, option?.nameEn);
       if (option) heading.appendChild(element("span", "content-user-tag", globalScope.getContentSourceLabel?.("user") || "自創"));
       if (entry && CLASS_OPTION_STATUS_TAGS[entry.status]) heading.appendChild(element("span", "user-subclass-option__tag", CLASS_OPTION_STATUS_TAGS[entry.status]));
       if (option && kind === "metamagic") heading.appendChild(element("span", "feature-choice-card__meta", `－消耗：${option.cost} 術法點`));
@@ -13759,6 +13792,7 @@
       const article = element("article", "selection-summary-card user-class-option-summary");
       const head = element("div", "selection-summary-head");
       head.append(element("strong", "selection-summary-title", option.name), element("span", "content-user-tag", globalScope.getContentSourceLabel?.("user") || "自創"));
+      appendEnglishName(head.firstChild, option.nameEn);
       const body = element("div", "selection-summary-body");
       appendClassOptionBody(body, option, { summary: true });
       article.append(head, body);
@@ -13965,7 +13999,7 @@
     const nameCounter = counter(fields.name, () => LIMITS.name + nameAllowance);
     const nameField = labeled("名稱", fields.name, nameCounter.output);
     nameField.appendChild(element("p", "user-content-note", `不能和官方或其他自創的${definition.label}同名。`));
-    content.appendChild(nameField);
+    content.append(nameField, englishNameField(fields, draft));
 
     if (invocation) {
       // 先決條件：契術師等級、需要的祈喚（內建或其他自訂）。
@@ -14220,7 +14254,7 @@
       if (!text) flag("說明不能只有空白。", fields.text, !fields.text.value.length);
       else if (text.length > CLASS_OPTION_LIMITS.editText) flag(`已超過 ${text.length - CLASS_OPTION_LIMITS.editText} 字，請刪減後再儲存。`, fields.text);
       const context = editorContext();
-      const option = { ...extrasOf(existing, CLASS_OPTION_KEYS), id: existing?.id || createClassOptionId(), kind: optionKind, name, text };
+      const option = { ...extrasOf(existing, CLASS_OPTION_KEYS), id: existing?.id || createClassOptionId(), kind: optionKind, name, nameEn: fields.nameEn.value, text };
       if (invocation) {
         const prereq = { ...extrasOf(existing?.prereq, ["level", "invocation"]) };
         if (fields.prereqLevel.value) prereq.level = Number(fields.prereqLevel.value);
@@ -14750,12 +14784,14 @@
     if (ownerTitle) {
       const title = element("h3", "option-library__title option-library__title--owner");
       title.append(element("span", "option-library__name", library.name), element("span", "option-library__owner", `（${libraryAttachInfo(library).name || ""}）`));
+      appendEnglishName(title.firstChild, library.nameEn);
       root.appendChild(title);
     }
     const countClass = current.counted > current.limit ? "feature-choice-count option-library__count option-library__count--over" : "feature-choice-count option-library__count";
     if (heading) {
       const title = element(heading, "option-library__title");
       title.append(element("span", "option-library__name", library.name), element("span", countClass, libraryCountText(current)));
+      appendEnglishName(title.firstChild, library.nameEn);
       root.appendChild(title);
     }
     if (library.intro) root.appendChild(element("p", "option-library__intro", library.intro));
@@ -14779,6 +14815,7 @@
       const disclosure = element("details", "feature-choice-disclosure option-library__disclosure");
       disclosure.open = true;
       const summary = element("summary", "", `${library.name}選項`);
+      if (!ownerTitle) appendEnglishName(summary, library.nameEn);
       summary.tabIndex = 0;
       summary.appendChild(element("span", countClass, libraryCountText(current)));
       disclosure.appendChild(summary);
@@ -15246,7 +15283,7 @@
     // 名稱與簡稱同一列（名稱撐滿、簡稱窄欄）。
     const nameRow = element("div", "option-library-form__name-row");
     nameRow.append(nameField, shortField);
-    content.append(nameRow, introField);
+    content.append(nameRow, englishNameField(fields, draft), introField);
 
     // ── 掛在哪裡 ──
     const attachBox = element("fieldset", "user-content-box user-content-compact option-library-form__attach");
@@ -16064,7 +16101,7 @@
         flag(`簡稱「${shortName}」與現有頁籤重複，請換一個。`, fields.shortName, false, "簡稱和現有頁籤重複");
       }
       const intro = stripControls(fields.intro.value.replace(/\r\n?/gu, "\n")).trim();
-      const library = { ...extrasOf(existing, OPTION_LIBRARY_KEYS), id: libraryKey, name, shortName };
+      const library = { ...extrasOf(existing, OPTION_LIBRARY_KEYS), id: libraryKey, name, nameEn: fields.nameEn.value, shortName };
       if (intro) library.intro = intro;
       const attach = { ...extrasOf(existing?.attach, ["kind", "id"]), kind: attachKind, id: fields.target.value };
       if (!attach.id) flag(`請選擇要掛在哪個${OPTION_LIBRARY_ATTACH_LABELS[attachKind]}。`, fields.target, false, "掛在哪裡");
@@ -16444,7 +16481,7 @@
   // - HP 只存骰式 { dice }（平均由骰式算）；簡稱 self 選填（預設＝名稱）；條目編號 e1、e2…（entrySeq 記最大號，只增不減）。
   // 畫資料卡前由 toCreatureCard() 轉成怪物資料的形狀（只帶認得的欄位，user: true），經 BestiaryCatalog.setUserCreatures() 掛上：
   // 怪物資料查詢視窗、資料卡、{生物名稱}、異獸夥伴都經 BestiaryCatalog 讀。玩家的文字一律純文字（只認 {生物名稱}，bestiary.js 的 userText）。
-  const CREATURE_LIMITS = Object.freeze({ creatures: 12, name: 12, self: 8, nameEn: 40, intro: 400, entryName: 12, text: 800, note: 400, target: 40, until: 30,
+  const CREATURE_LIMITS = Object.freeze({ creatures: 12, name: 12, self: 8, nameEn: LIMITS.nameEn, intro: 400, entryName: 12, text: 800, note: 400, target: 40, until: 30,
     trigger: 100, response: 200, lairText: 300, lairItems: 3, lairItemText: 200, total: 8000, skills: 6, senses: 4, languages: 8, damageParts: 3,
     multiParts: 3, multiCount: 5, entrySeq: 999, legendaryUses: 5, legendaryLair: 6 });
   const CREATURE_SECTIONS = Object.freeze({ traits: { label: "特性", max: 6, kinds: ["common", "text"] },
@@ -16648,7 +16685,7 @@
    */
   function normalizeCreature(value, budget = { left: EXTRA_LIMIT }) {
     if (!isPlainObject(value) || !CREATURE_ID_PATTERN.test(value.id)) return null;
-    const extras = takeExtras(value, CREATURE_KEYS, budget);
+    const extras = normalizeWorkFields(value, CREATURE_KEYS, budget);
     if (!extras) return null;
     const labels = creatureLabels();
     const counter = { used: 0 };
@@ -16659,11 +16696,6 @@
       const self = typeof value.self === "string" ? value.self.trim() : "";
       if (!self || self.length > CREATURE_LIMITS.self || CONTROL_CHARS.test(self) || /[{}]/u.test(self)) return null;
       creature.self = self;
-    }
-    if (value.nameEn !== undefined) {
-      const nameEn = typeof value.nameEn === "string" ? value.nameEn.trim() : "";
-      if (!nameEn || nameEn.length > CREATURE_LIMITS.nameEn || CONTROL_CHARS.test(nameEn)) return null;
-      creature.nameEn = nameEn;
     }
     if (value.intro !== undefined) {
       if (typeof value.intro !== "string") return null;
@@ -16834,7 +16866,11 @@
   function stringsOf(value, out = []) {
     if (typeof value === "string") out.push(value);
     else if (Array.isArray(value)) value.forEach(item => stringsOf(item, out));
-    else if (value && typeof value === "object") Object.values(value).forEach(item => stringsOf(item, out));
+    else if (value && typeof value === "object") {
+      for (const [key, item] of Object.entries(value)) {
+        if (key !== "nameEn") stringsOf(item, out);
+      }
+    }
     return out;
   }
 
@@ -17306,7 +17342,7 @@
     content.appendChild(box("基本",
       grid("user-creature-grid--names", nameField,
         field("簡稱", fields.self, CREATURE_LIMITS.self, { note: "資料卡句子裡的稱呼，例如「狼咬住目標」；不填就用名稱" }),
-        field("英文名", fields.nameEn, CREATURE_LIMITS.nameEn, { note: "選填，搜尋用" })),
+        field("英文名稱（選填）", fields.nameEn, CREATURE_LIMITS.nameEn)),
       field("怪物介紹（選填）", fields.intro, CREATURE_LIMITS.intro),
       grid("user-creature-grid--4", labeled("體型", fields.size), labeled("類型", fields.type), labeled("陣營", fields.alignment), labeled("CR", fields.cr))));
 
@@ -18679,7 +18715,7 @@
   const ITEM_RARITY_FALLBACK = Object.freeze({ common: "常見", uncommon: "非常見", rare: "稀有", "very-rare": "極稀有", legendary: "傳說", artifact: "神器" });
   // 不改數字的效果（規劃 21.32 第 3 項）：語言（含自己寫的名稱）、傷害抗性、傷害免疫、狀態免疫、檢定優勢、檢定劣勢、黑暗視覺、移動、死亡豁免最低值。
   const ITEM_GRANT_KEYS = Object.freeze(["languages", "languageNames", "resistances", "immunities", "conditionImmunities", "advantage", "disadvantage", "darkvision", "movement", "deathSaveMinimum", "acMinimum"]);
-  const ITEM_KEYS = Object.freeze(["id", "kind", "name", "rarity", "text", "weight", "use", "attunement", "base", "damageType", "weapon", "armor", "grants", "hideGrantLine",
+  const ITEM_KEYS = Object.freeze(["id", "kind", "name", "nameEn", "rarity", "text", "weight", "use", "attunement", "base", "damageType", "weapon", "armor", "grants", "hideGrantLine",
     "summary", "hint", "effects", "pool", "spells", "uses", "actionSeq", "transformationCr"]);
   // 第 6c 步：次數池與從物品施法（規劃 21.34）。四種物品都可以有；轉成內建魔法物品同一種 pools／actions（toItemRule），
   // 跑團、物品詳情、休息恢復、施法視窗都走內建的路。
@@ -18824,7 +18860,7 @@
   /** 一件自訂物品；已知欄位不合格就回傳 null（匯入整份拒絕）。不認得的欄位原樣保存（budget 是這一筆的上限）。 */
   function normalizeItem(value, budget = { left: EXTRA_LIMIT }) {
     if (!isPlainObject(value)) return null;
-    const extras = takeExtras(value, ITEM_KEYS, budget);
+    const extras = normalizeWorkFields(value, ITEM_KEYS, budget);
     if (!extras || !isUserItemId(value.id) || !Object.hasOwn(ITEM_KINDS, value.kind)) return null;
     if (Object.entries(ITEM_ONLY_KEYS).some(([kind, keys]) => kind !== value.kind && keys.some(key => value[key] !== undefined && !ITEM_ONLY_KEYS[value.kind].includes(key)))) return null;
     const name = cleanItemName(value.name);
@@ -18896,7 +18932,7 @@
 
   /** 內容庫的一件 → MagicItemCatalog 的規則（形狀同內容檔魔法物品）。說明不放進規則：物品詳情由 renderUserItemDetail() 用 DOM 組。 */
   function toItemRule(item) {
-    const rule = { id: item.id, name: itemCatalogName(item), source: "user", rarity: item.rarity, attunement: item.attunement === true };
+    const rule = { id: item.id, name: itemCatalogName(item), nameEn: item.nameEn, source: "user", rarity: item.rarity, attunement: item.attunement === true };
     if (item.kind === "wondrous") {
       Object.assign(rule, { category: "wondrous", group: "wearable", use: item.use });
       if (item.weight !== undefined) rule.weight = item.weight;
@@ -19033,6 +19069,7 @@
   function renderUserItemDetail(container, itemId, { readOnly = false } = {}) {
     const item = itemById(itemId);
     if (!item || typeof document === "undefined") return false;
+    appendEnglishName(container, item.nameEn);
     if (item.text) appendClassText(container, describeUserText(item.text));
     if (item.transformationCr && !item.hideGrantLine) {
       const { target, maxCr } = item.transformationCr;
@@ -19102,7 +19139,7 @@
 
   /** 物品欄「從資料庫選」：[{ id, name, meta, request }]，request 是 Inventory.add() 的一筆（數量另給）。 */
   function getItemPickerEntries() {
-    return (state.items || []).map(item => ({ id: item.id, name: item.name, meta: itemMetaText(item, { weight: true }),
+    return (state.items || []).map(item => ({ id: item.id, name: item.name, meta: [item.nameEn, itemMetaText(item, { weight: true })].filter(Boolean).join("・"),
       request: { ...(itemBaseItemId(item) ? { itemId: itemBaseItemId(item) } : {}), magic: { id: item.id } } }));
   }
   // 物品欄那一筆的 itemId（基本款）：魔法武器・護甲是基本款品名，新武器、新護甲是自己的目錄名稱（新盾牌是「盾牌」），奇物沒有。
@@ -19608,7 +19645,7 @@
     fields.name.required = true;
     const nameField = labeled("名稱（必填）", fields.name, nameCounter.output);
     nameField.appendChild(element("p", "user-content-note", "不能和內建或其他自創物品同名。"));
-    content.appendChild(nameField);
+    content.append(nameField, englishNameField(fields, draft));
 
     fields.rarity = selectInput("user-item-rarity", ITEM_RARITIES.map(rarity => [rarity, itemRarityLabel(rarity)]), draft.rarity);
     const rarityField = labeled("稀有度", fields.rarity);
@@ -19936,7 +19973,7 @@
       else if (isBuiltinItemName(name)) flag("已有同名的內建物品，請換一個名稱。", fields.name);
       else if ((state.items || []).some(other => other.id !== existing?.id && other.name === name)) flag("資料庫裡已有同名的自創物品，請換一個名稱。", fields.name);
       const text = stripControls(fields.text.value.replace(/\r\n?/gu, "\n")).trim();
-      const item = { ...extrasOf(existing, ITEM_KEYS), id: existing?.id || createItemId(), kind, name, rarity: fields.rarity.value };
+      const item = { ...extrasOf(existing, ITEM_KEYS), id: existing?.id || createItemId(), kind, name, nameEn: fields.nameEn.value, rarity: fields.rarity.value };
       if (text) item.text = text;
       if (kind === "wondrous") {
         item.use = fields.use.find(input => input.checked)?.value || "worn";
@@ -20153,7 +20190,9 @@
     const editable = EDITABLE_KINDS.includes(kind);
     const row = element("li", editable ? `user-library-item${kind === "spells" ? " user-library-item--spell" : ""}` : "user-library-item user-library-item--raw");
     const title = element("div", "user-library-item__title");
-    title.appendChild(element("span", "user-library-item__name", itemName(kind, item)));
+    const name = element("span", "user-library-item__name", itemName(kind, item));
+    if (editable) appendEnglishName(name, item.nameEn);
+    title.appendChild(name);
     row.appendChild(title);
     if (!editable) return row;
     if (kind === "classes") {
@@ -20387,7 +20426,7 @@
         search.enterKeyHint = "search";
         search.id = "user-library-search";
         search.dataset.stateTransient = "true";
-        search.placeholder = "輸入作品名稱";
+        search.placeholder = "搜尋中英文名稱";
         search.value = view.query;
         filters.append(labeled("作品類型", category), labeled("搜尋作品", search));
         const groups = element("div", "user-library-kinds");
@@ -20482,7 +20521,7 @@
               const list = element("ul", "user-library-items");
               for (const source of kinds) {
                 for (const item of state[source] || []) {
-                  if (itemName(source, item).toLocaleLowerCase().includes(query)) {
+                  if (itemName(source, item).toLocaleLowerCase().includes(query) || (editable && item.nameEn?.toLocaleLowerCase().includes(query))) {
                     list.appendChild(overviewItem(source, item, { unreadable, close: result => dialog.close(result) }));
                   }
                 }
@@ -20822,7 +20861,7 @@
         growthModes: CLASS_COMPANION_GROWTH, maxHpPerLevel: CLASS_COMPANION_MAX_HP_PER_LEVEL, maxCommandUses: CLASS_COMPANION_MAX_COMMAND_USES,
         maxLimit: CLASS_ENTITY_MAX, maxCost: CLASS_ENTITY_MAX_COST,
         creatures: globalScope.BestiaryCatalog?.list?.() || [] },
-      limits: { ...CLASS_LIMITS, name: LIMITS.name, shortName: SUBCLASS_LIMITS.shortName, featureSeq: SUBCLASS_LIMITS.featureSeq, optionTextTotal: SUBCLASS_LIMITS.optionTextTotal },
+      limits: { ...CLASS_LIMITS, name: LIMITS.name, nameEn: LIMITS.nameEn, shortName: SUBCLASS_LIMITS.shortName, featureSeq: SUBCLASS_LIMITS.featureSeq, optionTextTotal: SUBCLASS_LIMITS.optionTextTotal },
       featTypes: Object.fromEntries(CLASS_FEAT_TYPES.map(type => [type, globalScope.getFeatTypeLabel?.(type)?.short || type])),
       spellcasting: { progressions: CLASS_CASTING_PROGRESSIONS, abilities: Object.fromEntries(SUBCLASS_CASTING_ABILITIES.map(id => [id, ABILITY_LABELS[id]])),
         lists: SPELL_CLASS_LABELS, limits: { ...SUBCLASS_CASTING_LIMITS, spellList: CLASS_LIMITS.spellList } } }),

@@ -585,6 +585,7 @@
 }
 
 .character-feature-title__en {
+  overflow-wrap: anywhere;
   color: var(--accent);
   font-size: var(--fs-md);
   font-style: italic;
