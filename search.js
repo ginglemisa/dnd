@@ -796,7 +796,7 @@
   }
 
   // 商店視窗內的詳情：以可疊加的 AppDialog 呈現同一份內容，關閉後回到商店。
-  function openEquipmentDetailDialog(value, trigger) {
+  function openEquipmentDetailDialog(value, trigger, { stackOnTrigger = false } = {}) {
     const resultEntry = findEquipmentEntryByName(value);
     if (!resultEntry) return false;
     const entry = resultEntry.parent || resultEntry;
@@ -804,6 +804,7 @@
       title: entry.name,
       variant: "equipment-detail",
       allowNested: true,
+      stackOnTrigger,
       trigger,
       confirmLabel: "關閉",
       renderContent(body) {
@@ -895,10 +896,142 @@
     searchEl.focus();
   });
 
+  // 說明裡明示類別的引用由目錄解析；一般文字交給原本的排版或擲骰處理。
+  function appendRuleReferenceText(target, value, appendPlain = (node, part) => node.append(part)) {
+    const text = String(value ?? "");
+    let cursor = 0;
+    for (const { kind, name, token, index } of ruleReferenceTokens(text)) {
+      if (index > cursor) appendPlain(target, text.slice(cursor, index));
+      const entry = findRuleReferenceByName(kind, name);
+      if (entry) {
+        const link = document.createElement("button");
+        link.type = "button";
+        link.className = "rule-reference-link";
+        link.textContent = entry.name;
+        link.dataset.ruleReference = kind;
+        link.dataset.referenceKey = entry.key;
+        link.setAttribute("aria-haspopup", "dialog");
+        link.setAttribute("aria-label", `查看${entry.name}的${referenceLabels[kind]}詳情`);
+        target.appendChild(link);
+      } else {
+        target.append(token);
+      }
+      cursor = index + token.length;
+    }
+    if (cursor < text.length) appendPlain(target, text.slice(cursor));
+  }
+
+  // 自創職業、種族與專長說明會經過 HTML 序列化再掛到頁面上。
+  document.addEventListener("click", event => {
+    const link = event.target.closest?.("button[data-rule-reference]");
+    if (link) openRuleReference(link.dataset.ruleReference, link.dataset.referenceKey, link);
+  });
+
   // 公開相容入口；索引與其餘輔助函式保留於模組內。
   // 怪物資料卡的裝備連結（bestiary-viewer.js）：對得到裝備說明才做成連結。
   const hasEquipmentDetail = value => Boolean(findEquipmentEntryByName(value));
   Object.assign(globalScope, { searchAllSpells, clearSpellSearchResults, openSpellBrowser, applyEquipmentFilter, openEquipmentDetailByName, openEquipmentDetailDialog, renderEquipmentDetailInto, hasEquipmentDetail });
+
+  // 作品說明與跑團按鈕共用的資料。內建的名稱索引在首次使用時建立。
+  const referenceLabels = Object.freeze({ spell: "法術", equipment: "裝備", magicItem: "魔法物品", userSpell: "自創法術", userItem: "自創物品" });
+  const referenceKinds = new Map(Object.entries(referenceLabels).map(([kind, label]) => [label, kind]));
+  const referenceLists = new Map();
+  const referencesByName = new Map();
+  const isUserRuleReference = kind => kind === "userSpell" || kind === "userItem";
+
+  function* ruleReferenceTokens(text) {
+    for (const match of text.matchAll(/\{( ?)([^{}：\n]+)：([^{}\n]+)\}/gu)) {
+      const [, space, label, rawName] = match;
+      const kind = referenceKinds.get(label);
+      if (!kind) continue;
+      // 舊的 {生物名稱} 可含全形冒號。遇到這種同名時挑選器會在類別前留一格。
+      if (!space && globalScope.BestiaryCatalog?.findByName(match[0].slice(1, -1))) continue;
+      const name = isUserRuleReference(kind)
+        ? rawName.replace(/%(25|2a|7b|7d)/giu, (_match, code) => String.fromCharCode(parseInt(code, 16)))
+        : rawName;
+      yield { kind, name, token: match[0], index: match.index };
+    }
+  }
+
+  function formatRuleReference(kind, name) {
+    // 自創名稱可含大括號與星號，插入時避開資料連結與粗體語法。
+    const value = isUserRuleReference(kind) ? name.replace(/[%*{}]/gu, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`) : name;
+    const token = `${referenceLabels[kind]}：${value}`;
+    return globalScope.BestiaryCatalog?.findByName(token) ? ` ${token}` : token;
+  }
+
+  function listRuleReferences(kind) {
+    if (kind === "userSpell") {
+      const byName = new Map();
+      for (const spell of getUserReferenceSpells()) {
+        if (!byName.has(spell.nameZh)) byName.set(spell.nameZh, { key: spell.spellId, name: spell.nameZh });
+      }
+      return [...byName.values()];
+    }
+    if (kind === "userItem") {
+      const catalog = globalScope.MagicItemCatalog;
+      return catalog.getAll({ includeUser: true }).filter(item => catalog.isUserItemId(item.id)).map(item =>
+        ({ key: item.id, name: catalog.getShownName(item.name, { plain: true }) }));
+    }
+    if (referenceLists.has(kind)) return referenceLists.get(kind);
+    let rows;
+    if (kind === "spell") {
+      rows = globalScope.SpellCatalog.getAllReferenceSpells().map(spell =>
+        ({ key: spell.spellId, name: spell.nameZh, nameEn: spell.nameEn }));
+    } else if (kind === "magicItem") {
+      rows = globalScope.MagicItemCatalog.getAll().map(item =>
+        ({ key: item.id, name: item.name, nameEn: item.nameEn }));
+    } else if (kind === "equipment") {
+      // 工具、用品與變體的說明在 DOMContentLoaded 建好，此前不快取不完整的清單。
+      if (!document.querySelector("#equipment-notes-section details")) return [];
+      initializeEquipmentSearchIndex();
+      const magicNames = new Set(globalScope.MagicItemCatalog.getAll().map(item => item.equipmentName).filter(Boolean));
+      rows = equipmentSearchIndex.filter(entry => !magicNames.has((entry.parent || entry).name)).map(entry =>
+        ({ key: entry.name, name: entry.name, nameEn: getEquipmentEnglishName(entry.name) }));
+    } else return [];
+    const index = new Map();
+    for (const row of rows) {
+      if (!index.has(row.name)) index.set(row.name, Object.freeze(row));
+    }
+    const list = Object.freeze([...index.values()]);
+    referencesByName.set(kind, index);
+    referenceLists.set(kind, list);
+    return list;
+  }
+
+  function findRuleReferenceByName(kind, name) {
+    const rows = listRuleReferences(kind);
+    if (isUserRuleReference(kind)) return rows.find(row => row.name === name) || null;
+    return referencesByName.get(kind)?.get(name) || null;
+  }
+
+  function openRuleReference(kind, key, trigger) {
+    const record = listRuleReferences(kind).find(row => row.key === key);
+    if (!record) return false;
+    if (kind === "equipment") return openEquipmentDetailDialog(key, trigger, { stackOnTrigger: true });
+    if (kind === "spell" || kind === "userSpell") {
+      globalScope.Spellbook.openReadOnly(key, trigger, { stackOnTrigger: true });
+    } else {
+      globalScope.AppDialog.showMessage({
+        title: record.name, variant: "equipment-detail", confirmLabel: "關閉", allowNested: true, stackOnTrigger: true, trigger,
+        renderContent(body) {
+          if (record.nameEn) {
+            const english = document.createElement("p");
+            english.className = "equipment-detail-english";
+            english.lang = "en";
+            english.textContent = record.nameEn;
+            body.appendChild(english);
+          }
+          globalScope.MagicItemShop.renderDetail(body, key, { readOnly: true });
+        }
+      });
+    }
+    return true;
+  }
+
+  globalScope.RuleReferences = Object.freeze({ labels: referenceLabels, list: listRuleReferences,
+    findByName: findRuleReferenceByName, open: openRuleReference, appendText: appendRuleReferenceText,
+    formatToken: formatRuleReference, userTokens: text => [...ruleReferenceTokens(text)].filter(({ kind }) => isUserRuleReference(kind)) });
 
   // 保留法術索引的載入時預建；裝備說明在 DOMContentLoaded 產生，仍延後到搜尋時建立。
   if (document.readyState === "complete") {

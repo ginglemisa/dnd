@@ -1218,6 +1218,10 @@ function createBeastReferenceButton(label, beastKey) {
 
 // 法術說明的網站版：「- 」清單、野獸資料按鈕，其餘文字交給 appendText（預設保留換行；跑團另外加擲骰按鈕）。
 function appendSpellDescription(container, spellId, raw, appendText = appendSpellDescTextWithBreaks) {
+  if (window.RuleReferences && window.SpellCatalog?.isUserSpell?.(spellId)) {
+    appendSpellDescContent(container, raw, (node, text) => window.RuleReferences.appendText(node, text, appendText));
+    return container;
+  }
   const beasts = SPELL_BEAST_REFERENCES[spellId];
   if (!beasts) {
     appendSpellDescContent(container, raw, appendText);

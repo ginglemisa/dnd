@@ -941,6 +941,8 @@
     } else if (option.beastActionId && globalScope.TabletopDruid?.renderBeastDescription) {
       // 野獸動作：說明句子裡的骰子可以按（5e）。
       globalScope.TabletopDruid.renderBeastDescription(copy, option);
+    } else if (globalScope.RuleReferences) {
+      globalScope.RuleReferences.appendText(copy, option.description);
     } else {
       copy.textContent = option.description;
     }

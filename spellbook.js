@@ -464,9 +464,10 @@
 
   function openReadOnly(spellId, trigger, options = {}) {
     if (globalScope.TabletopCustomSpells && isCustomSpellId(spellId)) {
-      return globalScope.TabletopCustomSpells.showDetail({ spellId }, trigger, { allowNested: true });
+      return globalScope.TabletopCustomSpells.showDetail({ spellId }, trigger, { allowNested: true, stackOnTrigger: options.stackOnTrigger });
     }
     const spell = catalog()?.getSpell(spellId);
+    const reference = catalog()?.getReferenceSpell?.(spellId);
     const body = node("div", "spell-readonly-detail");
     if (spell) {
       body.appendChild(node("h3", "spell-readonly-name", catalog().getDisplayName(spellId)));
@@ -476,12 +477,15 @@
       body.appendChild(typeof globalScope.createSpellVersionView === "function"
         ? globalScope.createSpellVersionView(spellId, site => site.appendChild(description))
         : description);
+    } else if (reference && !reference.playable) {
+      body.append(node("h3", "spell-readonly-name", `${reference.nameZh} ${reference.nameEn}`),
+        globalScope.createSpellVersionView(spellId, null));
     } else {
       body.appendChild(node("p", "spell-note-muted", `找不到法術資料：${spellId || "未選擇法術"}。原法術編號仍會保留。`));
     }
     if (options.stateNote) body.appendChild(node("p", "spell-note-muted", options.stateNote));
     return globalScope.AppDialog.showContent({ title: "法術詳情", content: body, variant: "spell-readonly",
-      confirmLabel: "關閉", trigger, allowNested: true });
+      confirmLabel: "關閉", trigger, allowNested: true, stackOnTrigger: options.stackOnTrigger });
   }
 
   // The book and preparation manager share the same compact picker. No full

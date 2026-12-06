@@ -759,7 +759,8 @@
   function createDescriptionCopy(text) {
     const copy = document.createElement("div");
     copy.className = "action-description-copy";
-    copy.textContent = text;
+    if (globalScope.RuleReferences) globalScope.RuleReferences.appendText(copy, text);
+    else copy.textContent = text;
     return copy;
   }
 

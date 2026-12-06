@@ -213,6 +213,12 @@
 
   function appendCustomDiceText(target, value, label) {
     const text = String(value || "");
+    if (globalScope.RuleReferences) globalScope.RuleReferences.appendText(target, text, (node, part) => appendDiceExpressions(node, part, label));
+    else appendDiceExpressions(target, text, label);
+    globalScope.BestiaryViewer?.linkCreatureNames?.(target);
+  }
+
+  function appendDiceExpressions(target, text, label) {
     let cursor = 0;
     for (const match of globalScope.DiceRoller?.findExpressions?.(text) || []) {
       target.appendChild(document.createTextNode(text.slice(cursor, match.index)));
@@ -227,8 +233,6 @@
       cursor = match.index + match.text.length;
     }
     target.appendChild(document.createTextNode(text.slice(cursor)));
-    // 說明裡的 {生物名稱}（5c）：變成可點開資料卡的名稱。
-    globalScope.BestiaryViewer?.linkCreatureNames?.(target);
   }
 
   function createCustomTabletopActionId() {
@@ -4670,7 +4674,8 @@
 
     const text = [entry.value, entry.detail].filter(Boolean).join("，");
     if (text) {
-      copy.appendChild(document.createTextNode(text));
+      if (globalScope.RuleReferences && !entry.choiceTarget) globalScope.RuleReferences.appendText(copy, text);
+      else copy.appendChild(document.createTextNode(text));
     }
     // 來源（「矮人（種族）、元素專精（專長）」）：行尾小字。
     if (entry.source) {

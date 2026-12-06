@@ -1453,6 +1453,15 @@ async function verifyReferenceOnlyPreparation(browser, url) {
     await gotoWorkspaceSheet(page, url); await page.waitForFunction(() => window.Spellbook && window.SpellManagement?.getEntries);
     assert.deepEqual(await page.evaluate(() => [SpellCatalog.getSpell("wish"), SpellCatalog.getReferenceSpell("chain-lightning")?.playable]),
       [undefined, false], "the fixture turns Wish and Chain Lightning into lookup-only spells");
+    assert.equal(await page.evaluate(() => {
+      const reference = RuleReferences.findByName("spell", SpellCatalog.getReferenceSpell("wish").nameZh);
+      return RuleReferences.open("spell", reference.key, document.getElementById("spell-prepare"));
+    }), true);
+    const reader = page.locator('.app-dialog[data-variant="spell-readonly"]');
+    await reader.locator(".spell-version__attribution").waitFor();
+    assert.equal(await reader.locator(".spell-version__tab").count(), 0, "a reference with only SRD text has no site edition");
+    assert.deepEqual(await reader.locator(".app-dialog__actions button").allTextContents(), ["關閉"], "a reference permits only reading");
+    await reader.getByRole("button", { name: "關閉", exact: true }).click();
     for (const manual of [false, true]) {
       await apply(page, modern({ class: "wizard", level: "8", "manual-spell-management": manual }));
       await page.locator("#spell-prepare").click();

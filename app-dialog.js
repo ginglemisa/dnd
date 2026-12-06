@@ -233,7 +233,9 @@
     if (typeof document === "undefined") return Promise.resolve(false);
     // Only a dialog opened onto a page with no dialog animates in; nested and replacing dialogs appear at once.
     const entering = !activeDialog && !prefersReducedToastMotion();
-    const parentDialog = activeDialog?.allowNested ? activeDialog : activeDialog?.parentDialog || null;
+    // 從說明內的連結開查閱視窗時，保留觸發它的那一層，關閉後回到原段落。
+    const fromActiveDialog = options.stackOnTrigger && options.trigger instanceof HTMLElement && activeDialog?.root.contains(options.trigger);
+    const parentDialog = activeDialog?.allowNested || fromActiveDialog ? activeDialog : activeDialog?.parentDialog || null;
     if (activeDialog && activeDialog !== parentDialog) activeDialog.close(false, false);
 
     const opener = options.trigger instanceof HTMLElement ? options.trigger : document.activeElement;

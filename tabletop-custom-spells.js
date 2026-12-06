@@ -118,7 +118,8 @@
       if (blocker?.blocked) body.appendChild(element("p", "druid-resource-note", blocker.note));
       else actions.push({ label: "施法", value: "cast", intent: "primary" });
     }
-    const result = await globalScope.AppDialog.showContent({ title: spell.nameZh, content: body, actions, trigger, allowNested: dialogOptions.allowNested === true });
+    const result = await globalScope.AppDialog.showContent({ title: spell.nameZh, content: body, actions, trigger,
+      allowNested: dialogOptions.allowNested === true, stackOnTrigger: dialogOptions.stackOnTrigger });
     if (result === "stop-concentration") {
       mode.stopConcentration(`已停止專注於${spell.nameZh}。`);
       globalScope.AppDialog.notify(`已停止專注：${spell.nameZh}。`, { tone: "info" });
