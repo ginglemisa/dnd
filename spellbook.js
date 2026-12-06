@@ -463,7 +463,7 @@
 
   function openReadOnly(spellId, trigger, options = {}) {
     if (globalScope.TabletopCustomSpells && isCustomSpellId(spellId)) {
-      return globalScope.TabletopCustomSpells.showDetail({ spellId }, trigger, { allowNested: true });
+      return globalScope.TabletopCustomSpells.showDetail({ spellId }, trigger, { allowNested: true, stackOnTrigger: options.stackOnTrigger });
     }
     const spell = catalog()?.getSpell(spellId);
     const reference = catalog()?.getReferenceSpell?.(spellId);

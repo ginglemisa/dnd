@@ -157,8 +157,9 @@
    * 把副標、說明（延遲載入，失敗可重試）與提示畫進 container；沒有這件物品時回傳 false。
    * 有網站版的物品（一般治療藥水、法術卷軸）改畫「網站版｜SRD 版」；外層已經顯示價格時傳 { hideSitePrice: true }。
    * selection 是這一件所選的選項（物品欄的 magic、取得視窗目前的選擇），用來判斷是不是一般款；不傳時視為一般款。
+   * 由說明中的資料連結開啟時，readOnly 會隱藏自創物品的編輯入口。
    */
-  function renderDetail(container, id, { hideSitePrice = false, selection = null } = {}) {
+  function renderDetail(container, id, { hideSitePrice = false, selection = null, readOnly = false } = {}) {
     const item = catalog()?.get(id);
     if (!item) return false;
     const wrap = el("div", "magic-item-detail");
@@ -175,7 +176,7 @@
     container.appendChild(wrap);
     // 內容庫的自訂物品（6a）：說明是玩家的文字，由 user-content.js 用 DOM 組成（textContent），不經 innerHTML（規劃 22.6 第 4 點）。
     if (catalog().isUserItemId(id)) {
-      globalScope.UserContent?.renderUserItemDetail?.(text, id);
+      globalScope.UserContent?.renderUserItemDetail?.(text, id, { readOnly });
       return true;
     }
     const load = () => {
