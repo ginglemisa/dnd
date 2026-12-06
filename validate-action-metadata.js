@@ -4423,6 +4423,138 @@ async function verifyUnconsciousDropsHands(browser, url) {
   }
 }
 
+async function verifyFavoriteActions(browser, url) {
+  const context = await browser.newContext({ viewport: { width: 320, height: 844 }, reducedMotion: "reduce" });
+  const page = await context.newPage();
+  const errors = [];
+  context.on("page", tab => tab.on("pageerror", error => errors.push(String(error))));
+  page.on("pageerror", error => errors.push(String(error)));
+  const attack = "official:basic:attack";
+  const wind = "official:bonus:dynamic-bonus-fighter-qmmfue";
+  const tab = (p, mode) => p.locator(`#tabletop-action-tab-${mode}`);
+  const panel = p => p.locator("#tabletop-action-panel-favorites");
+  const button = (p, name) => p.getByRole("button", { name, exact: true });
+  const manage = p => p.locator("#tabletop-action-manage").click();
+  const finish = p => button(p, "完成").click();
+  const useActions = p => p.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("actions"); });
+  try {
+    await gotoWorkspaceSheet(page, url);
+    await page.evaluate(() => applyStateObject({ class: "fighter", level: "5", hp: "1", race: "human", background: "soldier" }));
+    await useActions(page);
+    assert.equal(await tab(page, "favorites").isVisible(), false);
+    await manage(page);
+    await button(page, "攻擊：加入常用").click();
+    await finish(page);
+    assert.equal(await page.locator("#tabletop-basic-toggle").getAttribute("aria-expanded"), "false");
+    const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    const viewer = await context.newPage();
+    await viewer.goto(url + hash);
+    await viewer.waitForFunction(() => window.SHARE_MODE && TabletopMode.getTabletopActionPreferences().favorites);
+    await viewer.addStyleTag({ content: ".tabletop-action-tabs { max-width: 9rem }" });
+    await useActions(viewer);
+    assert.equal(await tab(viewer, "favorites").getAttribute("aria-selected"), "true");
+    await viewer.waitForFunction(() => {
+      const tab = document.getElementById("tabletop-action-tab-favorites");
+      const bar = tab.parentElement;
+      return bar.scrollLeft > 0 && tab.getBoundingClientRect().right <= bar.getBoundingClientRect().right + 1;
+    });
+    await panel(viewer).locator(`[data-action-option-key="${attack}"]`).click();
+    assert.match(await panel(viewer).locator(".tabletop-action-description").innerText(), /攻擊/u);
+    await tab(viewer, "bonus").click();
+    await viewer.evaluate(() => { TabletopMode.setPanel("skills"); TabletopMode.setPanel("actions"); });
+    assert.equal(await tab(viewer, "bonus").getAttribute("aria-selected"), "true");
+    await tab(viewer, "favorites").click();
+    await manage(viewer);
+    await button(viewer, "攻擊：從常用移除").click();
+    await finish(viewer);
+    assert.equal(await tab(viewer, "favorites").isVisible(), false);
+    assert.equal(await tab(viewer, "action").getAttribute("aria-selected"), "true");
+    await viewer.reload();
+    await viewer.waitForFunction(() => window.SHARE_MODE && TabletopActions.getMode() === "favorites");
+    await viewer.close();
+
+    const custom = await page.evaluate(() => TabletopMode.addCustomTabletopAction({
+      label: "開場提醒", mode: "bonus", description: "擲 1d8"
+    }).action.id);
+    await tab(page, "bonus").click();
+    await manage(page);
+    await page.getByRole("button", { name: /回氣：加入常用$/u }).click();
+    await button(page, "開場提醒：加入常用").click();
+    await finish(page);
+    await tab(page, "favorites").click();
+    const visibleKeys = () => panel(page).locator(".tabletop-action-option").evaluateAll(rows => rows.map(row => row.dataset.actionOptionKey));
+    assert.deepEqual(await visibleKeys(), [attack, wind, "custom:" + custom]);
+    assert.equal(await panel(page).locator(`[data-action-option-key="${attack}"] .tabletop-source-tag`).innerText(), "動作");
+    const windButton = panel(page).locator(`[data-action-option-key="${wind}"]`);
+    assert.equal(await windButton.locator(".tabletop-source-tag").innerText(), "附贈");
+    // A source can disappear between opening the confirmation and spending its resource.
+    await windButton.click();
+    await panel(page).locator(".tabletop-action-resource-use").click();
+    await page.evaluate(key => TabletopMode.setTabletopActionHidden(key, true), wind);
+    await button(page, "使用能力").click();
+    assert.equal(await page.evaluate(() => TabletopMode.getBuiltInResourceSpent("fighter-second-wind")), 0);
+    await page.evaluate(key => TabletopMode.setTabletopActionHidden(key, false), wind);
+    await windButton.click();
+    await panel(page).locator(".tabletop-action-resource-use").click();
+    await button(page, "使用能力").click();
+    await page.waitForFunction(() => TabletopMode.getBuiltInResourceSpent("fighter-second-wind") === 1);
+    await page.keyboard.press("Escape");
+    await tab(page, "bonus").click();
+    await page.locator('#tabletop-action-panel-bonus [data-action-option-key="dynamic-bonus-fighter-qmmfue"]').click();
+    assert.match(await page.locator("#tabletop-action-panel-bonus .tabletop-action-resource-status").innerText(), /剩餘 2\/3/u);
+    await tab(page, "favorites").click();
+    await manage(page);
+    await button(page, "調整順序").click();
+    await button(page, "開場提醒：往前").click();
+    await finish(page);
+    const expected = [attack, "custom:" + custom, wind];
+    assert.deepEqual(await visibleKeys(), expected);
+    await panel(page).locator(`[data-action-option-key="custom:${custom}"]`).click();
+    assert.equal(await panel(page).locator(".tabletop-dice-expression").innerText(), "1d8");
+    for (const width of [320, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      assert.equal(await tab(page, "favorites").evaluate(el => {
+        const rect = el.getBoundingClientRect();
+        return rect.left >= 0 && rect.right <= innerWidth && el === el.parentElement.lastElementChild;
+      }), true);
+    }
+    await page.evaluate(key => TabletopMode.setTabletopActionHidden(key, true), attack);
+    await panel(page).locator(`[data-action-option-key="${attack}"]`).waitFor({ state: "detached" });
+    await page.evaluate(key => TabletopMode.setTabletopActionHidden(key, false), attack);
+    await panel(page).locator(`[data-action-option-key="${attack}"]`).waitFor();
+    assert.deepEqual(await visibleKeys(), expected);
+    const backup = await downloadCharacterJson(page);
+    assert.deepEqual(JSON.parse(backup.character.settings["dnd.tabletopActionPreferences.v1"]).favorites, expected);
+    await page.evaluate(() => saveAllFields());
+    await gotoWorkspaceSheet(page, url);
+    assert.deepEqual(await page.evaluate(() => TabletopMode.getTabletopActionPreferences().favorites), expected);
+    assert.equal(await page.evaluate(() => TabletopMode.setTabletopFavorites(["official:basic:attack", "official:basic:attack"])), false);
+    await page.evaluate(id => TabletopMode.removeCustomTabletopAction(id), custom);
+    assert.deepEqual(await page.evaluate(() => TabletopMode.getTabletopActionPreferences().favorites), [attack, wind]);
+    await page.evaluate(() => applyStateObject({ class: "bard", level: "5", cha: "18" }));
+    await useActions(page);
+    await tab(page, "favorites").click();
+    assert.deepEqual(await visibleKeys(), [attack]);
+    await tab(page, "action").click();
+    await manage(page);
+    await page.getByRole("button", { name: /吟遊詩人激勵：加入常用$/u }).click();
+    await finish(page);
+    await tab(page, "bonus").click();
+    await manage(page);
+    assert.equal(await page.getByRole("button", { name: /吟遊詩人激勵：加入常用$/u }).getAttribute("aria-pressed"), "true");
+    await finish(page);
+    await tab(page, "favorites").click();
+    assert.equal(await panel(page).locator('[data-action-option-key="official:bonus:dynamic-bonus-class-r7asqs"] .tabletop-source-tag').innerText(), "附贈");
+    await page.evaluate(() => applyStateObject({ class: "fighter", level: "5" }));
+    await windButton.waitFor();
+    assert.deepEqual(await visibleKeys(), [attack, wind]);
+    assert.deepEqual(errors, []);
+    console.log("Favorites: shared first tab, source actions and resources, independent order, visibility, removal, backup and reload passed.");
+  } finally {
+    await context.close();
+  }
+}
+
 async function verifyMergedActionUi(browser, url) {
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -4440,7 +4572,7 @@ async function verifyMergedActionUi(browser, url) {
       TabletopMode.setPanel("actions");
     });
     assert.equal(await page.locator("#tabletop-tab-actions").textContent(), "行動");
-    assert.deepEqual(await page.locator("[data-tabletop-action-tab]").allTextContents(), ["動作", "附贈", "移動", "反應"]);
+    assert.deepEqual(await page.locator("[data-tabletop-action-tab]:visible").allTextContents(), ["動作", "附贈", "移動", "反應"]);
     for (const mode of ["action", "bonus", "movement", "reaction"]) {
       await page.locator(`#tabletop-action-tab-${mode}`).click();
       assert.equal(await page.locator(`#tabletop-action-panel-${mode} .tabletop-action-context strong`).count(), 0, `${mode} omits the timing heading`);
@@ -8002,6 +8134,7 @@ async function main() {
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
     await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => !!window.ActionPanel && !!window.TabletopMode);
+    await verifyFavoriteActions(browser, url);
     await verifyCustomSpellScaling(browser, url);
     await verifyMergedActionUi(browser, url);
     await verifyCustomSpellUi(browser, url);

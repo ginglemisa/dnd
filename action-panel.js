@@ -837,7 +837,8 @@ function getModeOptions(mode) {
   function getTabletopAlsoOptions(mode) {
     const rules = getClassEntries().flatMap(({ classId }) => getClassActionRules(classId)).filter(rule => rule.tabletopAlso === mode);
     return [...new Set(rules.map(rule => rule.mode))].flatMap(otherMode => getModeOptions(otherMode)
-      .filter(option => rules.some(rule => rule.mode === otherMode && rule.key === option.key)));
+      .filter(option => rules.some(rule => rule.mode === otherMode && rule.key === option.key))
+      .map(option => ({ ...option, originalMode: otherMode })));
   }
 
   // 角色卡動作頁正顯示「徒手」（攻擊動作底下那一段）的說明時重繪（攻擊列重算時由 index.html 的 renderHandAttacks 呼叫），數值跟著屬性與裝備更新。

@@ -206,6 +206,7 @@
       });
     }
     if (Array.isArray(preferences.hiddenKeys)) preferences.hiddenKeys = remapKeys(preferences.hiddenKeys);
+    if (Array.isArray(preferences.favorites)) preferences.favorites = remapKeys(preferences.favorites);
     for (const [group, keys] of Object.entries(preferences.order || {})) {
       preferences.order[group] = remapKeys(keys);
     }

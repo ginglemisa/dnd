@@ -48,7 +48,7 @@ const snapshot = {
         spellbook: { name: "霧紋手記", list: "wizard" } }],
     }],
   },
-  __tabletopActionPreferences: { version: 1, notes: "", hiddenKeys: [], order: { action: ["custom:mend", "official:basic:attack"] }, customActions: [{
+  __tabletopActionPreferences: { version: 1, notes: "", hiddenKeys: [], favorites: ["official:basic:attack", "custom:mend"], order: { action: ["custom:mend", "official:basic:attack"] }, customActions: [{
     id: "mend", mode: "action", label: "修復術", description: "治療一道傷口。",
     resolution: [{ effect: { kind: "healing", formula: "1d8", target: "choice" } }]
   }] },

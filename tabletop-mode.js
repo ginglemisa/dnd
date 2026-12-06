@@ -13,7 +13,7 @@
   const CUSTOM_TABLETOP_ACTION_LABEL_MAX = 40;
   const CUSTOM_TABLETOP_ACTION_DESCRIPTION_MAX = 600;
   const TABLETOP_ACTION_NOTES_MAX = 50000;
-  const HIDDEN_TABLETOP_ACTION_LIMIT = 500;
+  const TABLETOP_ACTION_KEY_LIMIT = 500;
   const CLASS_ENTITY_LIMIT = 360;
   const CLASS_ENTITY_MAX_HP = 9999;
   const CLASS_ENTITY_UID = /^uce-[a-f0-9]{24}$/u;
@@ -106,14 +106,14 @@
     });
   }
 
-  function normalizeHiddenTabletopActionKeys(value, customActions = []) {
+  function normalizeTabletopActionKeys(value, customActions = []) {
     if (!Array.isArray(value)) return [];
-    const customIds = new Set(customActions.map(action => action.id));
+    const customIds = new Set(customActions.map(action => action?.id));
     const normalized = [];
     const usedKeys = new Set();
 
     for (const rawKey of value) {
-      if (normalized.length >= HIDDEN_TABLETOP_ACTION_LIMIT) break;
+      if (normalized.length >= TABLETOP_ACTION_KEY_LIMIT) break;
       if (typeof rawKey !== "string") continue;
       const key = rawKey.trim();
       if (!key || key.length > 280 || usedKeys.has(key)) continue;
@@ -152,6 +152,7 @@
       return createDefaultTabletopActionPreferences();
     }
     const customActions = normalizeCustomTabletopActions(value.customActions);
+    const favorites = normalizeTabletopActionKeys(value.favorites, customActions);
     const order = value.order && Object.fromEntries(Object.entries(value.order).flatMap(([group, keys]) => {
       if (!Array.isArray(keys)) return [];
       // 刪除或換頁的自訂按鈕交由新頁依預設順序附加；暫時不可用的內建能力仍保留。
@@ -165,7 +166,8 @@
       version: TABLETOP_ACTION_PREFERENCES_VERSION,
       customActions,
       ...(order && Object.keys(order).length && isValidTabletopActionOrder(order, customActions) ? { order: Object.freeze(order) } : {}),
-      hiddenKeys: normalizeHiddenTabletopActionKeys(value.hiddenKeys, customActions),
+      hiddenKeys: normalizeTabletopActionKeys(value.hiddenKeys, customActions),
+      ...(favorites.length ? { favorites: Object.freeze(favorites) } : {}),
       notes: String(value.notes ?? "").slice(0, TABLETOP_ACTION_NOTES_MAX)
     };
   }
@@ -1074,6 +1076,7 @@
         preferences.customActions.map(action => Object.freeze({ ...action }))
       ),
       hiddenKeys: Object.freeze([...preferences.hiddenKeys]),
+      ...(preferences.favorites ? { favorites: preferences.favorites } : {}),
       ...(preferences.order ? { order: preferences.order } : {}),
       notes: preferences.notes
     });
@@ -1083,6 +1086,18 @@
     const current = getTabletopActionPreferencesState();
     return isValidTabletopActionOrder(order, current.customActions)
       && persistTabletopActionPreferences({ ...current, order });
+  }
+
+  function isValidTabletopFavorites(keys, actions) {
+    if (!Array.isArray(keys) || keys.length > TABLETOP_ACTION_KEY_LIMIT) return false;
+    const normalized = normalizeTabletopActionKeys(keys, Array.isArray(actions) ? actions : []);
+    return normalized.length === keys.length && normalized.every((key, i) => key === keys[i]);
+  }
+
+  function setTabletopFavorites(keys) {
+    const current = getTabletopActionPreferencesState();
+    return isValidTabletopFavorites(keys, current.customActions)
+      && persistTabletopActionPreferences({ ...current, favorites: keys });
   }
 
   function setTabletopActionNotes(notes) {
@@ -1146,7 +1161,7 @@
     const candidate = hidden
       ? [...current.hiddenKeys, hiddenKey]
       : current.hiddenKeys.filter(key => key !== hiddenKey && !legacyKeys.includes(key));
-    const hiddenKeys = normalizeHiddenTabletopActionKeys(candidate, current.customActions);
+    const hiddenKeys = normalizeTabletopActionKeys(candidate, current.customActions);
     if (hidden && !hiddenKeys.includes(hiddenKey)) {
       return Object.freeze({ ok: false, reason: "invalid" });
     }
@@ -8200,6 +8215,7 @@
     setTabletopActionHidden,
     restoreTabletopActionCategory,
     setTabletopActionOrder,
+    setTabletopFavorites,
     getCharacterName,
     setCharacterName,
     getLifeStatus,
@@ -8323,6 +8339,7 @@
       normalizeEndedConcentrations,
       normalizeTabletopActionPreferences,
       isValidTabletopActionOrder,
+      isValidTabletopFavorites,
       normalizeCustomTabletopSpells,
       isValidUserClassEntities,
       normalizeCustomResources
