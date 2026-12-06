@@ -15142,6 +15142,95 @@ async function verifyUserLibraryImport(browser, url) {
   }
 }
 
+async function verifyUserWorkEnglishNames(browser, url) {
+  const page = await newUiPage(browser, { viewport: { width: 375, height: 812 }, reducedMotion: "reduce" });
+  const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
+  const spell = { spellId: "custom-spell-english", nameZh: "流星雨幕", level: 1, school: "幻術", castingTime: "action",
+    ritual: false, rangeType: "self", rangeFeet: 10, verbal: true, somatic: false, material: false,
+    duration: "instant", concentration: false, description: "星光閃爍。", classes: ["wizard"] };
+  const works = { feats: USER_BACKGROUND_FEAT, backgrounds: USER_BACKGROUND, races: USER_RACE,
+    subclasses: userSubclassContent().subclasses[0], classOptions: userClassOptionContent().classOptions[3],
+    optionLibraries: optionLibrarySample()[1], spells: spell, creatures: userCreatureSample(),
+    items: { ...userItemContent().items[0], use: "held" },
+    classes: { id: "user-cl-star0001", name: "星術師", shortName: { medium: "星術", narrow: "星", pdf: "星術" },
+      hitDie: 8, primaryAbility: { all: ["智力"] }, saves: ["敏捷", "智力"], skills: { choose: 2, from: "any" },
+      proficiencies: {}, multiclass: {}, subclassLevels: [], spellcasting: { progression: "none" }, featureSeq: 0, features: [] } };
+  const english = "Evening <Star> {自創法術：流星雨幕}";
+  const library = { version: 3, ...Object.fromEntries(Object.entries(works).map(([kind, item]) => [kind, [item]])) };
+  const edit = async (work, previous, next) => {
+    const name = work.nameZh || work.name;
+    await overview.locator("#user-library-search").fill(name);
+    await overview.getByRole("button", { name: "編輯" + name, exact: true }).click();
+    const field = page.getByRole("dialog").last().getByLabel("英文名稱（選填）");
+    await field.first().waitFor();
+    assert.equal(await field.count(), 1, name + " has one work-level English name");
+    assert.equal(await field.inputValue(), previous, name);
+    assert.equal(await field.getAttribute("maxlength"), "40");
+    assert.equal(await field.getAttribute("data-state-transient"), "true");
+    await field.fill(next);
+    await page.getByRole("dialog").last().getByRole("button", { name: /^儲存/u }).click();
+    await overview.waitFor();
+  };
+  try {
+    await gotoWorkspaceSheet(page, url);
+    await page.evaluate(data => applyWorkspaceCharacterWithLibrary(data), { class: "wizard", level: "3",
+      race: works.races.id, background: works.backgrounds.id, __userContent: library });
+    await page.evaluate(() => { void UserContent.openLibraryOverview(); });
+    for (const work of Object.values(works)) await edit(work, "", "  " + english + "  ");
+    await overview.locator("#user-library-search").fill("NiNg <sT");
+    assert.deepEqual(await overview.locator(".user-library-item [lang=en]").allTextContents(), Array(10).fill(english));
+    assert.equal(await overview.locator("star").count(), 0);
+    for (const width of [375, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      assert.ok(await overview.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "overview fits " + width);
+    }
+    await edit(works.feats, english, "");
+    await overview.getByRole("button", { name: "關閉", exact: true }).click();
+    assert.ok(await page.evaluate(() => saveAllFields()));
+    await gotoWorkspaceSheet(page, page.url());
+    const result = await page.evaluate(({ spell, item }) => {
+      const json = JSON.parse(collectJsonExportText().text).__userContent;
+      const shared = collectShareState().__userContent;
+      document.getElementById("spell-search").value = "niNG <sT";
+      document.getElementById("spell-search-form").requestSubmit();
+      return { names: Object.fromEntries(UserContent.KINDS.map(kind => [kind, json[kind][0].nameEn ?? null])),
+        nestedEnglishNames: json.optionLibraries[0].options.filter(option => Object.hasOwn(option, "nameEn")).length,
+        backupSpells: UserContent.getBackupDependencies(collectStateObject(), json).spells.length,
+        shareRace: shared.races[0].nameEn, shareSpells: shared.spells?.length || 0,
+        spell: document.querySelector("#spell-search-result-list button")?.textContent,
+        spellRef: RuleReferences.list("userSpell").find(row => row.key === spell.spellId),
+        itemRef: RuleReferences.list("userItem").find(row => row.key === item.id)?.nameEn,
+        suffix: getMagicEquipmentEnglishSuffix(MagicItemCatalog.toUserItemName(item.name)) };
+    }, { spell, item: works.items });
+    assert.deepEqual(result.names, Object.fromEntries(Object.keys(works).map(kind => [kind, kind === "feats" ? null : english])));
+    assert.equal(result.nestedEnglishNames, 0);
+    assert.equal(result.shareRace, english);
+    assert.equal(result.shareSpells, 0);
+    assert.equal(result.backupSpells, 0);
+    assert.equal(result.spell, spell.nameZh + " " + english);
+    assert.deepEqual(result.spellRef, { key: spell.spellId, name: spell.nameZh, nameEn: english });
+    assert.equal(result.itemRef, english);
+    assert.equal(result.suffix, "（" + english + "）");
+    const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    await page.goto(url + hash);
+    await page.waitForFunction(() => window.SHARE_MODE && window.UserContent?.getRaces().length);
+    await page.evaluate(() => { void openCharacterFeatures("race"); });
+    assert.equal(await page.locator('[data-feature-title="race"] [lang=en]').textContent(), english);
+    const checks = await page.evaluate(data => {
+      return UserContent.KINDS.flatMap(kind => [42, "a".repeat(41), "line\nbreak"].map(nameEn =>
+        UserContent.inspectLibrary({ ...data, [kind]: [{ ...data[kind][0], nameEn }] }).status));
+    }, library);
+    assert.deepEqual(checks, Array(Object.keys(works).length * 3).fill("invalid"));
+    assert.equal(await page.evaluate(data => {
+      for (const kind of UserContent.KINDS) data[kind][0].nameEn = "a".repeat(40);
+      return UserContent.inspectLibrary(data).status;
+    }, library), "ok", "all work types accept the full 40 characters");
+    console.log("Optional English work names: ten editors, search, workspace, JSON and share restore passed.");
+  } finally {
+    await page.close();
+  }
+}
+
 async function verifyWorkspaceLibraryLimitOverview(browser, url) {
   const { makeWorkspaceLibrary } = require("./tools/workspace-library-fixture");
   const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
@@ -18305,7 +18394,7 @@ async function verifyTabLock(browser, url) {
 
 async function main() {
   const sections = new Set(process.argv.slice(2));
-  for (const flag of sections) assert(["--appearance-only", "--dialogs-only", "--gestures-only", "--journal-only", "--pdf-only", "--pdf-fields-only", "--data-only", "--character-safety-only", "--first-load-only", "--library-limits-only", "--user-items-only", "--fixed-bonuses-only", "--share-only", "--subclass-only", "--multiclass-only", "--tab-lock-only", "--offline-cache-only"].includes(flag), `Unknown option: ${flag}`);
+  for (const flag of sections) assert(["--appearance-only", "--dialogs-only", "--gestures-only", "--journal-only", "--pdf-only", "--pdf-fields-only", "--data-only", "--character-safety-only", "--first-load-only", "--library-limits-only", "--work-names-only", "--user-items-only", "--fixed-bonuses-only", "--share-only", "--subclass-only", "--multiclass-only", "--tab-lock-only", "--offline-cache-only"].includes(flag), `Unknown option: ${flag}`);
   assert(sections.size <= 1, "Choose at most one UI section");
   const all = sections.size === 0;
   const html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
@@ -18332,6 +18421,7 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
+    if (all || sections.has("--data-only") || sections.has("--work-names-only")) await verifyUserWorkEnglishNames(browser, url);
     if (all || sections.has("--data-only")) await verifyRuleReferenceNames(browser, url);
     if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyMulticlassSaveFormat(browser, url); await verifyMulticlassSheetUi(browser, url); await verifyMulticlassProficienciesAndHp(browser, url); await verifyMulticlassClassOptions(browser, url); await verifyMulticlassC7Data(browser, url); await verifyMulticlassHitDice(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyBackgroundSkillAutoTick(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); }
     if (all || sections.has("--data-only") || sections.has("--library-limits-only")) {

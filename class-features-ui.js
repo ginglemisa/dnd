@@ -2411,17 +2411,19 @@ function syncCharacterFeatureTitles() {
       ? Array.from(document.getElementById("class")?.options || []).find(item => item.value && item.value === viewId) || null
       : originField ? getOriginOption(field, getOriginViewValue(field)) : document.getElementById(field)?.selectedOptions[0];
     const value = option?.value || "";
-    // 自創作品沒有英文名，分享頁的「(自創)」已在名稱後。
     const userWork = option?.parentElement?.dataset.userContentGroup === field
       || option?.dataset.missingRace === "true" || option?.dataset.missingBackground === "true";
     // 背景標題照選單文字，擴充背景保留「(擴充)」（快選列另外拿掉標籤）。
     const name = !value ? "" : option.text;
     title.hidden = !name;
-    const titleKey = name && `${value}\n${name}`;
+    const english = userWork
+      ? (field === "race" ? getRaceRules(value) : field === "background" ? getBackgroundRules(value) : getClassRules(value))?.nameEn || ""
+      : value.charAt(0).toUpperCase() + value.slice(1);
+    const titleKey = name && `${value}\n${name}\n${english}`;
     if (title.dataset.titleValue === titleKey) return;
     title.dataset.titleValue = titleKey;
-    const subtitle = userWork ? ""
-      : `<span class="character-feature-title__en" lang="en">${escapeHtml(value.charAt(0).toUpperCase() + value.slice(1))}</span>`;
+    const subtitle = !english ? ""
+      : `<span class="character-feature-title__en" lang="en">${escapeHtml(english)}</span>`;
     title.innerHTML = name
       ? `${field === "class" ? buildCharacterFeatureIcon(value, "character-feature-title__icon") : ""}<span class="character-feature-title__name">${escapeHtml(name)}</span>${subtitle}`
       : "";

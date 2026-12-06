@@ -136,13 +136,13 @@
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
   <link rel="stylesheet" href="css/base.css?v=20261206-equipment-reference">
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261204-workspace">
-  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261206-equipment-details-gear-notes">
+  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261207-work-names">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261205-homebrew">
   <link rel="stylesheet" href="css/utility.css?v=20261204-share-menu">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
   <link rel="stylesheet" href="css/dialogs.css?v=20261204-mobile-official-tips">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
-  <link rel="stylesheet" href="css/tabletop.css?v=20261206-main-integration">
+  <link rel="stylesheet" href="css/tabletop.css?v=20261207-work-names">
   <link rel="stylesheet" href="css/tabletop-hud.css?v=20261206-action-favorites">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261202-multiclass-c7">
   <link rel="stylesheet" href="css/tabletop-resolution-editor.css?v=20261205-spell-scaling">
@@ -164,7 +164,7 @@
   <script src="equipment-text.generated.js?v=0" defer></script>
   <script src="equipment-notes.js?v=20261206-equipment-reference" defer></script>
   <script src="spell-content.generated.js?v=0" defer></script>
-  <script src="spell-list.js?v=20261206-class-gap-fixes" defer></script>
+  <script src="spell-list.js?v=20261207-work-names" defer></script>
   <script src="condition.js?v=20261205-homebrew" defer></script>
   <script src="action-panel.js?v=20261206-homebrew-slot-actions" defer></script>
   <script src="character-rules.js?v=20261205-bonus-dice" defer></script>
@@ -179,8 +179,8 @@
   <script src="tabletop-resolution.js?v=20261206-spell-damage-label" defer></script>
   <script src="tabletop-resolution-editor.js?v=20261205-spell-scaling" defer></script>
   <script src="transformation.js?v=20261205-homebrew" defer></script>
-  <script src="user-content.js?v=20261206-homebrew-slot-actions" defer></script>
-  <script src="user-class-editor.js?v=20261206-rule-references" defer></script>
+  <script src="user-content.js?v=20261207-work-names" defer></script>
+  <script src="user-class-editor.js?v=20261207-work-names" defer></script>
   <script src="adventure-journal.js?v=20261206-share-attachments" defer></script>
   <script src="tabletop-mode.js?v=20261206-homebrew-slot-actions" defer></script>
   <script src="bestiary-viewer.js?v=20261204-workspace" defer></script>
@@ -189,7 +189,7 @@
   <script src="tabletop-druid.js?v=20261205-homebrew" defer></script>
   <script src="tabletop-resources.js?v=20261204-workspace" defer></script>
   <script src="tabletop-actions.js?v=20261206-homebrew-slot-actions" defer></script>
-  <script src="tabletop-custom-spells.js?v=20261206-user-references" defer></script>
+  <script src="tabletop-custom-spells.js?v=20261207-work-names" defer></script>
   <script src="tabletop-spells.js?v=20261206-class-gap-fixes" defer></script>
   <script src="legal-modal.js?v=20261204-character-selection" defer></script>
   <script src="onboarding-tour.js?v=20261206-equipment-details" defer></script>
@@ -1722,7 +1722,7 @@
   <script src="sheet-utils.js?v=20261201-library-copy"></script>
   <script src="feat-ui.js?v=20261204-user-class-feat-picks"></script>
   <script src="spell-sources.js?v=20261204-user-class-grants"></script>
-  <script src="class-features-ui.js?v=20261206-class-gap-fixes"></script>
+  <script src="class-features-ui.js?v=20261207-work-names"></script>
   <script>
 function openCarryCapacityRules(trigger) {
   return window.AppDialog.showMessage({
@@ -3984,7 +3984,7 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
   globalThis.shield = globalThis.shield || [];
 </script>
 <script src="equipment-content.generated.js?v=0" defer></script>
-<script src="search.js?v=20261206-user-references" defer></script>
+<script src="search.js?v=20261207-work-names" defer></script>
 <script src="equipment-shop.js?v=20261205-cart-item-details" defer></script>
 <script src="inventory.js?v=20261204-ammunition" defer></script>
 <script src="inventory-ui.js?v=20261204-library-editor" defer></script>
@@ -4835,10 +4835,10 @@ function formatEquipmentName(name) {
   return catalog.resolveEquipmentName(name) ? shown : `${shown}（找不到）`;
 }
 
-// 裝備下拉裡內建魔法物品的英文名稱（自訂物品沒有），接在選項文字後面。
+// 裝備下拉裡魔法物品的英文名稱，接在選項文字後面。
 function getMagicEquipmentEnglishSuffix(name) {
   const catalog = window.MagicItemCatalog;
-  if (!name || catalog?.isUserItemName?.(name)) return "";
+  if (!name) return "";
   const magic = catalog?.resolveEquipmentName?.(name);
   const nameEn = magic ? catalog.get(magic.id)?.nameEn : "";
   return nameEn ? `（${nameEn}）` : "";

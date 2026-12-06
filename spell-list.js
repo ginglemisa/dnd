@@ -386,9 +386,7 @@ globalThis.SpellCatalog = (() => {
   function getDisplayName(spellId) {
     const spell = getSpell(spellId);
     if (!spell) return undefined;
-    // 自創法術沒有英文名，只寫名稱（選單由 spellOptionsHtml 收進最後一組「自創法術」；分享頁名稱後加「(自創)」，規劃 21.24）。
-    if (spell.source !== "user") return `${spell.nameZh} ${spell.nameEn}`;
-    return globalThis.formatUserContentName?.(spell.nameZh) || spell.nameZh;
+    return spell.source === "user" ? globalThis.formatUserContentName?.(spell.name) || spell.name : spell.name;
   }
 
   // 找不到的法術在畫面上的名稱：自創法術（custom-spell-…，作品被刪除或不在內容庫）與其他未知編號分開說。
@@ -535,7 +533,9 @@ globalThis.SpellCatalog = (() => {
       const entries = Array.isArray(item.classes) ? item.classes : [];
       const classes = Object.freeze([...CLASS_IDS.filter(id => entries.includes(id)),
         ...new Set(entries.filter(id => globalThis.UserContent?.isUserClassId?.(id)))]);
-      const spell = Object.freeze({ spellId, nameZh: item.nameZh, nameEn: "", name: item.nameZh, desc: String(item.desc || ""), level, source: "user" });
+      const nameEn = item.nameEn || "";
+      const name = nameEn ? item.nameZh + " " + nameEn : item.nameZh;
+      const spell = Object.freeze({ spellId, nameZh: item.nameZh, nameEn, name, desc: String(item.desc || ""), level, source: "user" });
       const header = Object.freeze({ ...(item.header || {}),
         castingTimes: Object.freeze((item.header?.castingTimes || []).filter(time => typeof time === "string")),
         concentration: item.header?.concentration === true, ritual: item.header?.ritual === true, hasMaterial: item.header?.hasMaterial === true });

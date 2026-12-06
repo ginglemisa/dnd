@@ -3236,6 +3236,17 @@ button.user-reference-picker__result {
   padding-block: 0.55rem;
 }
 
+.user-work-name-en {
+  color: var(--text-muted);
+  font-weight: normal;
+  overflow-wrap: anywhere;
+}
+
+.user-library-item__name .user-work-name-en {
+  display: block;
+  white-space: normal;
+}
+
 .user-library-item__title {
   display: contents;
 }
