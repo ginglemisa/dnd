@@ -1656,6 +1656,83 @@ async function testFeatToggleState(browser, url) {
   }
 }
 
+async function testRaceToggleState(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 375, height: 812 }, reducedMotion: "reduce" });
+  const race = "user-race-tidefolk", id = race + "-t1";
+  try {
+    await boot(page, url);
+    await page.evaluate(async race => {
+      const work = { id: race, name: "潮裔", creatureType: "人型生物", sizes: ["中型"], speed: 30, traitSeq: 1,
+        traits: [{ n: 1, level: 1, name: "潮痕", text: "形成潮痕。", resource: { uses: { kind: "fixed", count: 2 }, recover: { short: 0 } } }] };
+      if (!(await UserContent.replaceLibrary({ version: 4, races: [work] })).ok) throw new Error("race fixture");
+      void UserContent.openRaceEditor(race);
+    }, race);
+    const editor = dialog(page).getByRole("group", { name: "開關狀態（選填）" });
+    await dialog(page).locator(".user-race-trait-row summary").click();
+    await editor.getByLabel("在跑團模式中手動啟用或結束").check();
+    await editor.getByLabel("狀態名稱").fill("潮痕");
+    await editor.getByLabel("啟用時消耗").selectOption("self");
+    await editor.getByLabel("短休後").check();
+    await editor.getByLabel("啟用時獲得臨時 HP").selectOption("fixed");
+    await editor.getByLabel("臨時 HP（1～50）").fill("5");
+    await action(page, "＋ 新增一組效果").click();
+    const grants = dialog(page).locator(".user-content-state-grants");
+    await grants.getByLabel("狀態", { exact: true }).selectOption(id);
+    await grants.locator('select[id$="-grant-add"]').selectOption("acBonus");
+    await grants.getByLabel("AC 加值", { exact: true }).selectOption("2");
+    await action(page, "儲存種族").click();
+    await editor.waitFor({ state: "hidden" });
+    await page.evaluate(race => { applyStateObject({ class: "fighter", level: "4", race }); TabletopMode.setMode("tabletop"); TabletopMode.setPanel("overview"); }, race);
+    await page.locator(`[data-tabletop-state="${id}"]:visible`).getByRole("button", { name: "啟動潮痕" }).click();
+    assert.match(await dialog(page).innerText(), /AC 加值：\+2/u);
+    await action(page, "啟動潮痕").click();
+    await page.waitForFunction(id => TabletopMode.isStateActive(id), id);
+    assert.deepEqual(await page.evaluate(id => [TabletopMode.getBuiltInResourceSpent(id + "-r"), TabletopMode.collectState().temporaryHp], id), [1, 5]);
+    assert.deepEqual(await page.evaluate(id => TabletopMode.getEffectSources().filter(entry => entry.state === id).map(entry => entry.effects), id), [{ acBonus: { value: 2 } }]);
+    const download = await exportCharacter(page);
+    const backup = JSON.parse(fs.readFileSync(await download.path(), "utf8"));
+    assert.deepEqual(backup.character.state.activeStates, [{ id }]);
+    assert.equal(backup.library.races[0].traits[0].state.label, "潮痕");
+    const share = await page.evaluate(() => collectShareState());
+    assert.equal(share.activeStates, undefined);
+    assert.equal(share.__userContent.races[0].traits[0].state.label, "潮痕");
+    const viewer = await browser.newPage();
+    try {
+      const sharedUrl = new URL(url);
+      sharedUrl.hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+      await boot(viewer, sharedUrl.href);
+      await viewer.waitForFunction(id => SHARE_MODE && TabletopMode.getStateDefinitions().some(state => state.id === id), id);
+      assert.equal(await viewer.evaluate(id => TabletopMode.isStateActive(id), id), false);
+      await assertShareStorageIsolated(viewer);
+      await boot(viewer, url);
+      await importCharacter(viewer, await download.path());
+      await viewer.waitForFunction(id => TabletopMode.isStateActive(id), id);
+    } finally { await viewer.context().close(); }
+    assert.equal(await page.evaluate(() => flushPendingAutosave()), true);
+    await boot(page, url);
+    await page.waitForFunction(id => TabletopMode.isStateActive(id), id);
+    await page.evaluate(() => TabletopMode.setMode("tabletop"));
+    await shortRest(page);
+    assert.equal(await page.evaluate(id => TabletopMode.isStateActive(id), id), false);
+    assert.equal(await page.evaluate(id => TabletopMode.startState(id).ok, id), true);
+    await page.evaluate(() => applyStateObject({ ...collectStateObject(), race: "human" }));
+    await page.waitForFunction(id => !TabletopMode.isStateActive(id) && !TabletopMode.getStateDefinitions().some(state => state.id === id), id);
+    const collision = await page.evaluate(async race => {
+      const work = structuredClone(UserContent.getLibrary().races[0]);
+      work.traits[0].text = "另一個版本。";
+      const incoming = { version: 5, races: [work] };
+      const first = await UserContent.mergeLibrary(incoming);
+      const copy = first.library.races.find(item => item.id !== race);
+      const second = await UserContent.mergeLibrary(incoming);
+      return { ok: first.ok && second.ok, id: copy.id, referenced: copy.traits[0].stateGrants[0].state, count: second.library.races.length };
+    }, race);
+    assert.equal(collision.ok, true);
+    assert.equal(collision.referenced, collision.id + "-t1");
+    assert.equal(collision.count, 2, "重複匯入撞號作品時沿用已重映射的副本");
+    console.log("自創種族狀態：編輯、次數、效果、備份、分享、重開與換種族通過。");
+  } finally { await page.context().close(); }
+}
+
 async function testClassCrafting(browser, url) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
   const page = await context.newPage();
@@ -2651,6 +2728,7 @@ async function main() {
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
     await testSpellSlotActions(browser, url);
     await testFeatToggleState(browser, url);
+    await testRaceToggleState(browser, url);
     await test(browser, url);
     await testCasting(browser, url);
     await testDirectClassGrants(browser, url);

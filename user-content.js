@@ -21,13 +21,14 @@
 (function attachUserContent(globalScope) {
   "use strict";
 
-  const VERSION = 4;
+  const VERSION = 5;
   // 內容庫的版本轉換（比照 index.html 的 CHARACTER_STATE_MIGRATIONS）：LIBRARY_MIGRATIONS[n] 把第 n 版轉成第 n+1 版，
   // 回傳新物件、不改傳入的資料；轉完才驗證。VERSION 加 1 時一定要補上一版到這一版的轉換：JSON 備份與分享連結會一直帶著舊版本。
   const LIBRARY_MIGRATIONS = Object.freeze({
     1: library => ({ classes: [], ...library }),
     2: library => ({ ...library }),
-    3: library => ({ ...library })
+    3: library => ({ ...library }),
+    4: library => ({ ...library })
   });
   const LIBRARY_KEY = "dnd.userContentLibrary.v1";
   const INSTALL_GUIDE_SEEN_KEY = "dnd.userLibraryInstallGuideSeen.v1";
@@ -1409,7 +1410,7 @@
   const RACE_ID_PATTERN = /^user-race-[a-z0-9]{8}$/u;
   const RACE_TRAIT_ID_PATTERN = /^(user-race-[a-z0-9]{8})-t([1-9][0-9]{0,2})$/u;
   const RACE_KEYS = Object.freeze(["id", "name", "nameEn", "creatureType", "sizes", "speed", "darkvision", "intro", "traitSeq", "traits"]);
-  const RACE_TRAIT_KEYS = Object.freeze(["stateGrants", "n", "level", "name", "text", "summary", "hint", "grants", "hideGrantLine", "resource", "actionSeq", "actions",
+  const RACE_TRAIT_KEYS = Object.freeze(["state", "stateGrants", "n", "level", "name", "text", "summary", "hint", "grants", "hideGrantLine", "resource", "actionSeq", "actions",
     "spells", "spellSeq", "spellAbility", "hideSpellLine"]);
   const RACE_TRAIT_LEVELS = Object.freeze([1, 3, 5]);
   const RACE_SIZES = Object.freeze(["中型", "小型"]);
@@ -1514,10 +1515,18 @@
       const text = cleanText(item.text, RACE_LIMITS.traitText);
       if (!traitName || !text) return null;
       total += text.length;
-      const tips = normalizeTabletopHint(item, budget, BUILTIN_STATE_IDS);
+      const stateIds = new Set(BUILTIN_STATE_IDS);
+      if (item.state !== undefined) stateIds.add(`${value.id}-t${item.n}`);
+      const tips = normalizeTabletopHint(item, budget, stateIds);
       if (!tips) return null;
       const trait = { n: item.n, level: item.level, name: traitName, text, ...tips };
-      if (!copyStateGrants(trait, item, BUILTIN_STATE_IDS, budget)) return null;
+      if (!copyStateGrants(trait, item, stateIds, budget)) return null;
+      if (item.state !== undefined) {
+        const definition = normalizeFeatureState(item.state, item, budget);
+        if (!definition || definition.temporaryHp?.kind === "classLevel" ||
+          (definition.start && (!item.resource || definition.start.use.from !== "self" || definition.start.use.cost !== undefined))) return null;
+        trait.state = definition;
+      }
       if (item.grants !== undefined) {
         const grants = normalizeGrants(item.grants, budget);
         if (!grants) return null;
@@ -4052,6 +4061,18 @@
     return copy;
   }
 
+  function copyRaceWithId(race, id) {
+    const copy = copyState(race);
+    if (copy.id === id) return copy;
+    copy.id = id;
+    copy.traits.forEach(trait => {
+      const oldId = `${race.id}-t${trait.n}`, newId = `${id}-t${trait.n}`;
+      (trait.stateGrants || []).forEach(grant => { if (grant.state === oldId) grant.state = newId; });
+      if (trait.hint?.while === oldId) trait.hint.while = newId;
+    });
+    return copy;
+  }
+
   function copyFeatWithId(feat, id) {
     const copy = copyState(feat);
     copy.id = id;
@@ -4442,14 +4463,13 @@
     for (const original of source.races || []) {
       const race = { ...original, traits: original.traits.map(remapGrantedSpells) };
       const existing = next.races.find(item => item.id === race.id);
-      const same = existing && (stableJson(existing) === stableJson(race) ? existing : current.races.find(item => sameWorkExceptCopy(item, race)));
+      const same = existing && (stableJson(existing) === stableJson(race) ? existing : current.races.find(item => sameWorkExceptCopy(copyRaceWithId(item, race.id), race)));
       if (same) {
         movedRaces.set(race.id, same.id);
         report.skipped += 1;
         continue;
       }
-      const copy = copyState(race);
-      if (existing) copy.id = createRaceId(raceIds);
+      const copy = copyRaceWithId(race, existing ? createRaceId(raceIds) : race.id);
       movedRaces.set(race.id, copy.id);
       const taken = new Set([...next.races.map(item => item.name), ...builtinRaceNames]);
       if (taken.has(copy.name)) copy.name = numberedName(copy.name, taken);
@@ -8749,7 +8769,9 @@
 
   function getToggleStateLabel(id) {
     if (Object.hasOwn(BUILTIN_TOGGLE_STATES, id)) return BUILTIN_TOGGLE_STATES[id].label;
-    const definition = (findClassFeature(id) || findSubclassFeature(id))?.feature.state || state.feats.find(feat => feat.id === id)?.state;
+    const match = RACE_TRAIT_ID_PATTERN.exec(String(id));
+    const definition = (findClassFeature(id) || findSubclassFeature(id))?.feature.state || state.feats.find(feat => feat.id === id)?.state
+      || (match && raceById(match[1])?.traits.find(trait => trait.n === Number(match[2]))?.state);
     return definition ? `${definition.label}中` : "狀態中";
   }
 
@@ -8775,8 +8797,18 @@
         .filter(block => block.kind !== "spacer").map(block => plainInline(block.text)).join("\n");
       return toToggleStateDefinition(id, definition, { kind: record ? "user-class" : "user-subclass", classId, featureId: id }, start, summary);
     });
+    for (const { race, trait, id } of activeRaceTraits()) {
+      if (!trait.state) continue;
+      const definition = trait.state;
+      const start = definition.start ? { resource: `${id}-r`, resourceLabel: trait.resource.label || trait.name, cost: 1 } : {};
+      const values = getUserTextValues();
+      const hp = definition.temporaryHp;
+      if (hp) start.temporaryHp = hp.kind === "fixed" ? hp.value : values.等級 * (hp.multiplier || 1);
+      const text = substituteUserText(fillGrantNames(trait.summary || trait.text, trait.grants, [subclassPicks[id] || {}]), values);
+      const summary = textBlocks(text).filter(block => block.kind !== "spacer").map(block => plainInline(block.text)).join("\n");
+      definitions.push(toToggleStateDefinition(id, definition, { kind: "user-race", raceId: race.id, featureId: id }, start, summary));
+    }
     const feats = state.feats.filter(feat => feat.state);
-    if (!feats.length) return definitions;
     const usage = (globalScope.getFeatUsageEntries?.() || []).filter(entry => entry.usable);
     for (const feat of feats) {
       const entries = usage.filter(entry => entry.value === feat.id);
@@ -10430,7 +10462,7 @@
     const box = element("fieldset", "user-content-box user-content-compact user-subclass-state");
     box.appendChild(element("legend", "", "開關狀態（選填）"));
     const enabled = choice("checkbox", { id: prefix + "-enabled", checked: Boolean(definition), text: "在跑團模式中手動啟用或結束" });
-    const limitNote = ownerLabel === "專長" ? null : element("p", "user-content-note", `每個${ownerLabel}最多 ${CUSTOM_WORK_STATE_MAX} 個開關狀態。`);
+    const limitNote = ["專長", "種族"].includes(ownerLabel) ? null : element("p", "user-content-note", `每個${ownerLabel}最多 ${CUSTOM_WORK_STATE_MAX} 個開關狀態。`);
     const fieldsBox = element("div", "user-content-list");
     const label = textInput(prefix + "-label", definition?.label || "", 6, { truncate: false });
     const preview = element("p", "user-content-note");
@@ -10450,7 +10482,7 @@
     }
     const casting = choice("checkbox", { id: prefix + "-casting", checked: definition?.blocksCasting === true, text: "啟用時結束專注，生效期間無法施法" });
     const hp = definition?.temporaryHp;
-    const hpOptions = [["", "不獲得"], ...(ownerLabel === "專長" ? [] : [["classLevel", "職業等級 × N"]]),
+    const hpOptions = [["", "不獲得"], ...(["專長", "種族"].includes(ownerLabel) ? [] : [["classLevel", "職業等級 × N"]]),
       ["level", "角色等級 × N"], ["fixed", "固定 N"]];
     const hpChoice = selectInput(prefix + "-hp-kind", hpOptions, hp?.kind || "");
     const multiplier = numberInput(prefix + "-hp-multiplier", hp?.multiplier || 1, 1, 5);
@@ -12385,6 +12417,7 @@
     const draft = existing ? copyState(existing)
       : { name: "", creatureType: "人型生物", sizes: ["中型"], speed: 30, traits: [] };
     const base = existing ? copyState(existing) : null;
+    const draftId = existing?.id || createRaceId();
     let traitSeq = Math.max(draft.traitSeq || 0, ...draft.traits.map(trait => trait.n));
     let fieldSequence = 0;
     const nextIndex = () => ++fieldSequence;
@@ -12519,7 +12552,7 @@
       });
       return targets;
     }
-    const syncUseOptions = () => traitRows.forEach(row => (row.actionRows || []).forEach(action => action.syncUse()));
+    const syncUseOptions = () => traitRows.forEach(row => { (row.actionRows || []).forEach(action => action.syncUse()); row.stateEditor?.syncUse(); });
 
     function createRaceActionsEditor(row, value) {
       let actionSeq = Math.max(value.actionSeq || 0, ...(value.actions || []).map(action => action.n));
@@ -12671,15 +12704,22 @@
       textField.querySelector(".user-content-field__head").appendChild(row.textCounter.output);
       const grantKeysOf = () => row.grantEditor?.keys() || [];
       attachNameTips(textField, text, { kind: "text", grantKeys: grantKeysOf });
-      row.hintEditor = createHintEditor({ prefix: "ur-trait-hint", nextIndex, value, tipsGrantKeys: grantKeysOf, stateChoices: defaultStateChoices });
+      const stateChoices = () => [["這項特質的狀態", row.stateEditor?.enabled.checked
+        ? [[`${draftId}-t${row.n}`, (cleanToggleStateLabel(row.stateEditor.label.value) || "未命名狀態") + "中"]] : []], ...defaultStateChoices()];
+      row.hintEditor = createHintEditor({ prefix: "ur-trait-hint", nextIndex, value, tipsGrantKeys: grantKeysOf, stateChoices });
       row.grantEditor = createGrantEditor({ prefix: `ur-t${index}`, nextIndex, grants0: value.grants || {}, hideGrantLine: value.hideGrantLine === true,
         grantLineText: "在種族頁列出給予摘要（僅影響顯示）",
         baseNote: "角色等級達到這項特質的取得等級才生效。", pickNote: "角色在角色能力的種族頁這項特質下方選。" });
-      row.stateGrantEditor = createStateGrantEditor({ prefix: "ur-t" + index, nextIndex, value: value.stateGrants });
+      row.stateGrantEditor = createStateGrantEditor({ prefix: "ur-t" + index, nextIndex, value: value.stateGrants, stateChoices });
       row.spellEditor = createSpellGrantEditor({ prefix: `ur-t${index}`, kind: "race", value, nextIndex, minLevel: () => Number(level.value) || 1,
         spellLineText: "在種族頁顯示「給予法術」那一行",
         noteText: "法術會列在法術頁，標示「特質名稱（種族名稱）」，不占準備名額。設成「玩家選」的法術和施法屬性，由角色在角色能力的種族頁這項特質下方挑選，自創法術也能選。" });
       row.resourceEditor = createRaceResourceEditor(row, value, index);
+      row.stateEditor = createFeatureStateEditor({ prefix: `ur-state-${index}`, definition: value.state, ownerLabel: "種族",
+        getLevel: () => Number(level.value), getTargets: () => row.resourceEditor.enabled.checked ? [{ value: "self", text: "這項特質的次數" }] : [],
+        onStateChange() { row.stateGrantEditor.sync(); row.hintEditor.syncStates(); } });
+      row.stateGrantEditor.sync();
+      row.hintEditor.syncStates();
       row.actionsEditor = createRaceActionsEditor(row, value);
       row.syncTitle = () => {
         const nameText = name.value.trim();
@@ -12710,7 +12750,7 @@
         syncUseOptions();
         (traitRows[0]?.details.querySelector("summary") || addTrait).focus();
       });
-      body.append(levelRow, textField, row.hintEditor.box, row.grantEditor.box, row.spellEditor.box, row.stateGrantEditor.box, row.resourceEditor.box, row.actionsEditor.box);
+      body.append(levelRow, textField, row.hintEditor.box, row.grantEditor.box, row.spellEditor.box, row.stateGrantEditor.box, row.resourceEditor.box, row.stateEditor.box, row.actionsEditor.box);
       details.append(summary, body);
       traitList.appendChild(details);
       traitRows.push(row);
@@ -12846,13 +12886,15 @@
         Object.assign(trait, row.spellEditor.read(flag));
         const resource = row.resourceEditor.read(flag);
         if (resource) trait.resource = resource;
+        const definition = row.stateEditor.read(flag);
+        if (definition) trait.state = definition;
         const actions = row.actionsEditor.read(flag);
         if (actions.length) trait.actions = actions;
         if (row.actionsEditor.nextSeq() > 0) trait.actionSeq = row.actionsEditor.nextSeq();
         return trait;
       });
       if (errors.length) return showErrors(errors);
-      const race = normalizeRace({ ...extrasOf(existing, RACE_KEYS), id: existing?.id || createRaceId(), name, nameEn: fields.nameEn.value, creatureType, sizes: RACE_SIZES.filter(size => sizes.includes(size)),
+      const race = normalizeRace({ ...extrasOf(existing, RACE_KEYS), id: draftId, name, nameEn: fields.nameEn.value, creatureType, sizes: RACE_SIZES.filter(size => sizes.includes(size)),
         speed: Number(fields.speed.value), ...(Number(fields.darkvision.value) ? { darkvision: Number(fields.darkvision.value) } : {}),
         ...(intro ? { intro } : {}), ...(traitSeq > 0 ? { traitSeq } : {}), traits });
       return race || fail("種族資料不正確，請檢查各欄位。");

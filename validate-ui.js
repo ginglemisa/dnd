@@ -15866,29 +15866,29 @@ function verifyUserLibraryMigrations() {
   const plain = value => JSON.parse(JSON.stringify(value));
   const feat = { id: "user-feat-migrate1", name: "舊版", type: "general", effects: [{ name: "效果", text: "說明" }] };
   const current = load([]);
-  assert.equal(current.VERSION, 4);
-  assert.deepEqual([1, 2, 3, 4, 5, 0, 1.5].map(version => current.inspectLibrary({ version, feats: [feat] }).status),
-    ["ok", "ok", "ok", "ok", "newer", "invalid", "invalid"], "only whole versions from 1 up to the current one are readable");
+  assert.equal(current.VERSION, 5);
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 0, 1.5].map(version => current.inspectLibrary({ version, feats: [feat] }).status),
+    ["ok", "ok", "ok", "ok", "ok", "newer", "invalid", "invalid"], "only whole versions from 1 up to the current one are readable");
   const old = { version: 1, feats: [feat], companions: [{ id: "user-pet-aaaaaaaa" }] };
   const before = JSON.stringify(old);
   const inspected = current.inspectLibrary(old);
   assert.equal(inspected.status, "ok", "a version 1 library is migrated, then validated");
-  const expected = { version: 4, feats: [feat], classes: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [],
+  const expected = { version: 5, feats: [feat], classes: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [],
     companions: old.companions };
   assert.deepEqual(plain(inspected.library), expected, "the migration adds an empty classes array and preserves existing and unknown works");
   assert.equal(current.inspectLibrary({ ...old, classes: [{ id: "user-cl-badclass" }] }).status, "invalid", "existing class records in a v1 payload are validated");
   assert.equal(JSON.stringify(old), before, "the migration returns a new object and leaves the input untouched");
-  const updateVersion = ["const VERSION = 4;", "const VERSION = 5;"];
+  const updateVersion = ["const VERSION = 5;", "const VERSION = 6;"];
   const migrationStart = "function migrateLibrary(value) {";
   const v5WithMigration = load([updateVersion, ["const LIBRARY_MIGRATIONS =", "const previousMigrations ="],
     [migrationStart, `const LIBRARY_MIGRATIONS = Object.freeze({ ...previousMigrations,
-      4: library => ({ ...library, feats: (library.feats || []).map(item => ({ ...item, name: item.name + "五" })) }) });
+      5: library => ({ ...library, feats: (library.feats || []).map(item => ({ ...item, name: item.name + "六" })) }) });
     ${migrationStart}`]]);
-  assert.deepEqual(plain(v5WithMigration.inspectLibrary(old).library), { ...expected, version: 5, feats: [{ ...feat, name: "舊版五" }] },
+  assert.deepEqual(plain(v5WithMigration.inspectLibrary(old).library), { ...expected, version: 6, feats: [{ ...feat, name: "舊版六" }] },
     "migration runs every step through the current version");
-  // 少了第 4 版 → 第 5 版的轉換，所有舊版都讀不懂（不會悄悄當成空的）。
+  // 少了第 5 版 → 第 6 版的轉換，所有舊版都讀不懂（不會悄悄當成空的）。
   const v5 = load([updateVersion]);
-  assert.deepEqual([1, 2, 3, 4].map(version => v5.inspectLibrary({ version, feats: [] }).status), ["invalid", "invalid", "invalid", "invalid"],
+  assert.deepEqual([1, 2, 3, 4, 5].map(version => v5.inspectLibrary({ version, feats: [] }).status), ["invalid", "invalid", "invalid", "invalid", "invalid"],
     "a missing migration step makes the library unreadable");
   // 自訂生物（5c）沒有加 version：舊版頁面（KINDS 沒有 creatures）把它當成不認得的種類原樣保存（鍵都是英文、不超過深度上限）。
   const oldPage = load([['"classOptions", "creatures", "optionLibraries"]);', '"classOptions"]);'], ['else if (kind === "creatures") {', 'else if (kind === "creatures-not-in-old-pages") {'],

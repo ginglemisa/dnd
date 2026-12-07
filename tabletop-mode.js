@@ -1434,7 +1434,7 @@
       sources: item.sources
     }));
     const temporaryHp = data?.temporaryHp ?? definition.start?.temporaryHp ?? 0;
-    const hasGrantPreview = ["user-class", "user-feat"].includes(definition.owner?.kind);
+    const hasGrantPreview = ["user-class", "user-feat", "user-race"].includes(definition.owner?.kind);
     const stateGrants = hasGrantPreview ? getEffectSources([id]).filter(entry => entry.state === id) : [];
     const preview = hasGrantPreview ? {
       blocksCasting: definition.blocksCasting === true,

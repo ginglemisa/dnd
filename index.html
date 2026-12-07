@@ -183,10 +183,10 @@
   <script src="tabletop-resolution.js?v=20261206-spell-damage-label" defer></script>
   <script src="tabletop-resolution-editor.js?v=20261205-spell-scaling" defer></script>
   <script src="transformation.js?v=20261205-homebrew" defer></script>
-  <script src="user-content.js?v=20261207-work-names" defer></script>
+  <script src="user-content.js?v=20261207-race-states" defer></script>
   <script src="user-class-editor.js?v=20261207-work-names" defer></script>
   <script src="adventure-journal.js?v=20261206-share-attachments" defer></script>
-  <script src="tabletop-mode.js?v=20261206-homebrew-slot-actions" defer></script>
+  <script src="tabletop-mode.js?v=20261207-race-states" defer></script>
   <script src="bestiary-viewer.js?v=20261204-workspace" defer></script>
   <script src="creature-dialog.js?v=20261205-homebrew" defer></script>
   <script src="tabletop-states.js?v=20261204-user-class-states" defer></script>
@@ -7382,7 +7382,7 @@ const CHARACTER_DATA_LIMITS = Object.freeze({ bytes: 2 * 1024 * 1024, rows: 100,
 // 單純新增欄位（舊資料沒有就用預設值）不用加。比目前還新的版本不載入。
 // 各區塊自己的 version（__inventory、__spellManagement 等）與分享專用的 __shareStateVersion 照舊，各管各的。
 const CHARACTER_STATE_VERSION_KEY = "__saveVersion";
-const CHARACTER_STATE_VERSION = 11;
+const CHARACTER_STATE_VERSION = 12;
 const PROTECTED_AUTO_SAVE_MARKER = JSON.stringify({ [CHARACTER_STATE_VERSION_KEY]: CHARACTER_STATE_VERSION, __autosaveProtected: true });
 // 計數類的勾選框（法術位、種族的次數資源、免費施法次數）：畫面是一格一個勾選框，存檔只記每一組勾了幾格（0 省略），
 // 讀檔時從左邊填回，所以加減格子不影響存檔格式。勾選框的 id 與結構不變，只有收集與還原這一層換算。
@@ -7657,6 +7657,8 @@ const CHARACTER_STATE_MIGRATIONS = Object.freeze([
   // 9 → 10：舊頁面會丟掉自創職業的法術書收錄。
   data => data,
   // 10 → 11：舊頁面找不到自創專長的開關狀態，會在還原後將它移除。
+  data => data,
+  // 11 → 12：保護自創種族的開關狀態。
   data => data
 ]);
 function isUsedCountCheckbox(el) {
@@ -9630,7 +9632,7 @@ function saveAllFields({ preserveProtection = false } = {}) {
     || isUserClass(data.class) || data.__multiclass?.classes?.some(entry => isUserClass(entry.classId))
     || Object.hasOwn(data.__inventory || {}, "equipped") || data.__inventory?.items?.some(entry => entry.crafted || entry.storedSpell)
     || hasExtendedAttunement || hasRememberedClassFeature || data.userClassEntities?.length
-    || data.transformations || data.druid?.itemCrForm || data.activeStates?.some(state => /^user-feat-[a-z0-9]{8}$/u.test(state.id))
+    || data.transformations || data.druid?.itemCrForm || data.activeStates?.some(state => /^(?:user-feat-[a-z0-9]{8}|user-race-[a-z0-9]{8}-t[1-9][0-9]{0,2})$/u.test(state.id))
     || spells?.entries?.some(entry => isUserClass(entry.spellClass))
     || isUserClass(savedPreparations?.classId) || savedPreparations?.entries?.some(entry => isUserClass(entry.spellClass));
   const saved = protect ? writeProtectedAutosave(json) : window.dndStorage.setItem(AUTO_SAVE_KEY, json);
