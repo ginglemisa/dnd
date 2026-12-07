@@ -462,7 +462,7 @@
     return (short && subclass?.shortName) || subclass?.name || '';
   }
 
-  // 職業的一字簡稱（兼職的職業欄「蠻5/僧3」，使用者 12-02）：職業內容檔的 shortName.pdf；沒寫時（私人職業）退回
+  // 職業的一字簡稱（兼職的職業欄「蠻5/武3」，使用者 12-02）：職業內容檔的 shortName.pdf；沒寫時（私人職業）退回
   // getClassShortName(, 'narrow')（它沒有簡稱時就是全名）。
   function getPdfClassShortName(classId) {
     return getClassRules(classId)?.shortName?.pdf || globalScope.getClassShortName?.(classId, 'narrow') || getClassLabel(classId);
@@ -1444,7 +1444,7 @@ function isWeaponRowEmpty(payload, slot) {
     payload.Class1 = (Number.isFinite(levelNumber) && levelNumber >= (getClassRules(classKey)?.subclassLevel ?? 3))
       ? getSubclassLabel(classKey)
       : '';
-    // 兼職（C7）：兩個以上職業時職業欄、子職欄一律用簡寫、半形「/」分隔（使用者 12-02）：職業欄「蠻5/僧3」（職業內容檔 shortName.pdf 的一字簡稱
+    // 兼職（C7）：兩個以上職業時職業欄、子職欄一律用簡寫、半形「/」分隔（使用者 12-02）：職業欄「蠻5/武3」（職業內容檔 shortName.pdf 的一字簡稱
     // 緊接職業等級）、子職欄「狂戰/散打」（子職的 shortName，自創子職沒有簡稱時寫全名；還沒到子職等級的職業不列）；等級欄是總等級、
     // 第三方範本（橫式）的生命骰欄空著（使用者 12-02：那一格只放得下一種骰子；官方角色卡的總數在 convertPayloadToOfficialSheet）。
     const classStates = getPdfClassStates(state);

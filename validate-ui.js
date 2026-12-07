@@ -9496,8 +9496,8 @@ async function verifyMulticlassC7Data(browser, url) {
       };
     }, base);
     assert.deepEqual(pdf, {
-      third: ["蠻5/僧3/牧2", "狂戰/散打", "10", "", "+4"],
-      official: ["蠻5/僧3/牧2", "狂戰/散打", "10", "5d12+5d8"],
+      third: ["蠻5/武3/牧2", "狂戰/散打", "10", "", "+4"],
+      official: ["蠻5/武3/牧2", "狂戰/散打", "10", "5d12+5d8"],
       blocks: ["【野蠻人 5 級】", "【武僧 3 級】", "【牧師 2 級】"],
       single: ["野蠻人", "5", "12", false],
       proficiencies: ["簡易武器和軍用武器", true, true, false, true, true],

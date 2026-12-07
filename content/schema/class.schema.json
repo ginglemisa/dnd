@@ -20,7 +20,7 @@
       "properties": {
         "medium": { "type": "string", "minLength": 1, "maxLength": 2, "description": "中等寬度用的兩字縮寫，例如「野蠻」。" },
         "narrow": { "type": "string", "minLength": 1, "maxLength": 1, "description": "極窄時用的一字縮寫，例如「蠻」。" },
-        "pdf": { "type": "string", "minLength": 1, "maxLength": 1, "description": "PDF 角色紙職業欄的一字縮寫（兩個以上職業時「蠻5/僧3」，使用者 2026-12-02）；可以和 narrow 不同（武僧的 narrow 是「武」、pdf 是「僧」）。沒寫時 PDF 用 narrow。" }
+        "pdf": { "type": "string", "minLength": 1, "maxLength": 1, "description": "PDF 角色紙職業欄的一字縮寫（兩個以上職業時「蠻5/武3」，使用者 2026-12-02）；可以和 narrow 不同。沒寫時 PDF 用 narrow。" }
       }
     },
     "maxLevel": { "$ref": "feature.schema.json#/definitions/level", "description": "內容收錄到的最高等級；特性表列數依此產生。" },

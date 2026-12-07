@@ -302,7 +302,7 @@ srd:
 
 ## 職業層級的欄位
 
-- `shortName`：`{ medium: 野蠻, narrow: 蠻, pdf: 蠻 }`，兼職時特性視窗的職業頁籤依寬度選用（全名 → 兩字 → 一字）；`pdf` 是 PDF 角色紙職業欄的一字簡稱（兩個以上職業時「蠻5/僧3」，可以和 `narrow` 不同：武僧是「僧」，沒寫時用 `narrow`）；網站經 `character-rules.js` 的 `getClassShortName()` 讀取。
+- `shortName`：`{ medium: 野蠻, narrow: 蠻, pdf: 蠻 }`，兼職時特性視窗的職業頁籤依寬度選用（全名 → 兩字 → 一字）；`pdf` 是 PDF 角色紙職業欄的一字簡稱（兩個以上職業時「蠻5/武3」，可以和 `narrow` 不同，沒寫時用 `narrow`）；網站經 `character-rules.js` 的 `getClassShortName()` 讀取。
 - `primaryAbility`：`{ all: [敏捷, 感知] }` 顯示為「敏捷與感知」；`{ any: [力量, 敏捷] }` 顯示為「力量或敏捷」。也是兼職先決條件看的屬性（`getClassPrimaryAbilities()`，最低值是兼職規則的 `minimumScore`）。
 - `spellcasting.progression`：`full`（全施法者）、`half`（半施法者）、`pact`（契約魔法）、`none`（子職可以再給三分之一施法，見「子職」）。
 - `spellcasting.ability`（選填）：這個職業通常用的施法屬性（`智力`／`感知`／`魅力`），只用來提示（兼職時法術頁兼職職業那一列沒選施法屬性時的灰字「通常用感知」），網站不自動帶入；不會施法的職業不能寫（建置檢查），私人職業沒寫就沒有提示。
