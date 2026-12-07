@@ -55,7 +55,7 @@
           if (error) { script.remove(); reject(error); }
           else resolve();
         };
-        script.src = "legal-about.js?v=20261202-animated-text";
+        script.src = "legal-about.js?v=20261207-official-books";
         script.onload = () => finish(window.LegalAbout ? null : new Error("About module unavailable"));
         script.onerror = () => finish(new Error("About module failed to load"));
         timer = setTimeout(() => finish(new Error("About module timed out")), 15000);
