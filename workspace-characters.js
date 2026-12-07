@@ -6,6 +6,7 @@
   const ROUTE = "character";
   const LEGACY_MIGRATION = "legacy-character-imported";
   const JOURNAL_MIGRATION = "character-journals-migrated";
+  const MAGIC_DEFAULT_MIGRATION = "magic-item-default-202612";
   const journal = () => globalScope.AdventureJournal;
   const SETTINGS = Object.freeze([
     "activeTab", "dnd.quickBuildDraft.v1", "dnd.tabletopActionPreferences.v1",
@@ -86,7 +87,29 @@
           migrateJournalIn(tx, source, () => done(migration), abort);
         }, abort);
       }, abort);
-    })).then(result => {
+    })).then(async result => {
+      // 舊資料先搬進工作區，再用同一筆交易更新所有可讀角色並記錄完成；其他分頁的舊修訂不能覆寫。
+      const changed = await db.transaction([STORE, "settings"], "readwrite", (tx, done, abort) => {
+        const settingsStore = tx.objectStore("settings");
+        db.receive(settingsStore.get(MAGIC_DEFAULT_MIGRATION), completed => {
+          if (completed) { done(false); return; }
+          const roles = tx.objectStore(STORE);
+          db.receive(roles.getAll(), records => {
+            let updated = false;
+            records.forEach(record => {
+              if (record.state?.["magic-item-acquire"] === true) return;
+              const state = { ...record.state, "magic-item-acquire": true };
+              try { validateCharacterState(record.state); validateCharacterState(state); }
+              catch (_error) { return; } // 不修改損壞或較新版本的角色。
+              roles.put({ ...record, state, revision: db.id() });
+              updated = true;
+            });
+            settingsStore.put(true, MAGIC_DEFAULT_MIGRATION);
+            done(updated);
+          }, abort);
+        }, abort);
+      });
+      if (changed) db.publish("characters");
       started = true;
       return result;
     }).catch(error => {

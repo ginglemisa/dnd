@@ -255,7 +255,7 @@
       onOpen: id => cards.navigate(id),
       onCreate: async ({ quick, trigger } = {}) => {
         try {
-          const role = await cards.create(blankCharacter());
+          const role = await cards.create({ ...blankCharacter(), "magic-item-acquire": true });
           data.publish("characters");
           cards.navigate(role.id, { quick });
         } catch (error) {

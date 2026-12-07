@@ -7930,7 +7930,7 @@ async function verifySubclassSelection(browser, url) {
   } finally { await page.close(); }
 }
 
-// 第一次開啟（沒有角色存檔）：擲骰開、負重收起，之後記住玩家的選擇；已有存檔的裝置維持原本的狀態。
+// 第一次開啟（沒有角色存檔）：擲骰與負重開啟，之後記住玩家的選擇；已有存檔的裝置維持原本的狀態。
 async function verifyFirstLoadDefaults(browser, url) {
   const state = page => page.evaluate(() => [document.getElementById("dice-system-toggle").checked, document.getElementById("inventory-weight-toggle").getAttribute("aria-pressed")]);
   const context = await browser.newContext();
@@ -7938,7 +7938,8 @@ async function verifyFirstLoadDefaults(browser, url) {
   try {
     const page = await context.newPage();
     await gotoWorkspaceSheet(page, url);
-    assert.deepEqual(await state(page), [true, "false"], "a new device starts with dice on and the weight bar hidden");
+    assert.deepEqual(await state(page), [true, "true"], "a new device starts with dice and the weight bar on");
+    assert.equal(await page.locator("#inventory-magic-toggle").getAttribute("aria-pressed"), "true", "a new character starts with magic items enabled");
     await page.evaluate(() => {
       document.getElementById("dice-system-toggle").click();
       document.getElementById("inventory-weight-toggle").click();
@@ -7946,18 +7947,53 @@ async function verifyFirstLoadDefaults(browser, url) {
     await page.reload();
     await page.waitForFunction(() => window.WorkspaceCharacters?.getActive() &&
       document.getElementById("alignment")?.dataset.autosaveBound === "true");
-    assert.deepEqual(await state(page), [false, "true"], "the player's own choices survive a reload without an autosave");
+    assert.deepEqual(await state(page), [false, "false"], "the player's own choices survive a reload without an autosave");
     await page.locator("#utility-menu-toggle").click();
     await page.locator("#clear-storage-btn").click();
     await page.getByRole("alertdialog", { name: "刪除角色？", exact: true }).getByRole("button", { name: "刪除角色", exact: true }).click();
     await page.getByRole("heading", { name: "還沒有角色", exact: true }).waitFor();
     await gotoWorkspaceSheet(page, url);
-    assert.deepEqual(await state(page), [false, "true"], "deleting a card keeps both device switches for the next card");
+    assert.deepEqual(await state(page), [false, "false"], "deleting a card keeps both device switches for the next card");
     await returning.addInitScript(() => localStorage.setItem("dndchar_autosave_v1", JSON.stringify({ class: "fighter", level: "2" })));
     const existing = await returning.newPage();
     await gotoWorkspaceSheet(existing, url);
     assert.deepEqual(await state(existing), [false, "true"], "a device that already has a character keeps its previous defaults");
-    assert.deepEqual(await existing.evaluate(() => [localStorage.getItem("dnd.diceSystemEnabled.v1"), localStorage.getItem("dnd.inventoryWeightHidden.v1")]), [null, null], "first-load defaults are not written for existing players");
+    assert.deepEqual(await existing.evaluate(() => [localStorage.getItem("dnd.diceSystemEnabled.v1"), localStorage.getItem("dnd.inventoryWeightHidden.v1")]), [null, "false"], "the one-time weight update preserves the existing dice setting");
+
+    // 模擬更新前已有多張角色：交易一次套用，之後不得再次覆蓋玩家的選擇。
+    const migrationContext = await browser.newContext();
+    try {
+      const migrationPage = await migrationContext.newPage();
+      await gotoWorkspaceSheet(migrationPage, url);
+      await migrationPage.evaluate(async () => {
+        await Twd20Data.transaction(["characters", "settings"], "readwrite", (tx, done) => {
+          const roles = tx.objectStore("characters");
+          roles.clear();
+          roles.put(WorkspaceCharacters.createRecord({ class: "fighter", level: "1", "magic-item-acquire": false }, {}, { id: "old-off" }));
+          roles.put(WorkspaceCharacters.createRecord({ class: "wizard", level: "1" }, {}, { id: "old-missing" }));
+          roles.put(WorkspaceCharacters.createRecord({ __saveVersion: CHARACTER_STATE_VERSION + 1, "magic-item-acquire": false }, {}, { id: "newer" }));
+          tx.objectStore("settings").delete("magic-item-default-202612");
+          done();
+        });
+        localStorage.setItem("dnd.inventoryWeightHidden.v1", "true");
+        localStorage.removeItem("dnd.inventoryWeightDefault202612.v1");
+      });
+      await migrationPage.goto(url);
+      await migrationPage.locator("#workspace-home").waitFor();
+      assert.deepEqual(await migrationPage.evaluate(async () => (await WorkspaceCharacters.list()).map(role => [role.id, role.state["magic-item-acquire"]])), [["newer", false], ["old-missing", true], ["old-off", true]], "readable existing characters enable magic items once, leaving newer data untouched");
+      assert.equal(await migrationPage.evaluate(() => localStorage.getItem("dnd.inventoryWeightHidden.v1")), "false", "the update enables weight once");
+      await migrationPage.evaluate(async () => {
+        await Twd20Data.transaction(["characters"], "readwrite", (tx, done, abort) => {
+          const roles = tx.objectStore("characters");
+          Twd20Data.receive(roles.get("old-off"), role => { role.state["magic-item-acquire"] = false; roles.put(role); done(); }, abort);
+        });
+        localStorage.setItem("dnd.inventoryWeightHidden.v1", "true");
+      });
+      await migrationPage.reload();
+      await migrationPage.locator("#workspace-home").waitFor();
+      assert.equal(await migrationPage.evaluate(async () => (await WorkspaceCharacters.get("old-off")).state["magic-item-acquire"]), false, "later character choices are retained");
+      assert.equal(await migrationPage.evaluate(() => localStorage.getItem("dnd.inventoryWeightHidden.v1")), "true", "later weight choices are retained");
+    } finally { await migrationContext.close(); }
 
     // 備份提醒已從舊歡迎視窗移到選角頁面，分享與主畫面 App 仍不顯示。
     const shareHash = await existing.evaluate(() => encodeStateToHash(collectShareState()));
@@ -10190,7 +10226,7 @@ async function verifyShareReadonlyMode(browser, url) {
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "dark", "the viewer's theme still applies");
     assert.equal(await page.evaluate(() => document.getElementById("dice-system-toggle").checked), true, "dice start on");
     assert.equal(await page.evaluate(() => document.getElementById("scroll-buttons-toggle").checked), false, "scroll buttons start off");
-    assert.equal(await page.locator("#inventory-weight-toggle").getAttribute("aria-pressed"), "false", "weight starts hidden");
+    assert.equal(await page.locator("#inventory-weight-toggle").getAttribute("aria-pressed"), "true", "weight starts visible");
     assert.deepEqual(await page.evaluate(() => { const prefs = TabletopMode.getTabletopActionPreferences();
       return [prefs.customActions.map(action => action.label), prefs.notes, Object.hasOwn(prefs, "customSpells"), UserContent.getSpells().map(spell => spell.nameZh)]; }),
       [["分享者動作"], "分享者筆記", false, ["分享自創"]], "the link's tabletop data and used custom spells replace local data on this page");
@@ -10212,7 +10248,7 @@ async function verifyShareReadonlyMode(browser, url) {
     await page.locator("#inventory-weight-toggle").evaluate(button => button.click());
     assert.equal(await page.evaluate(() => saveAllFields()), false, "share mode never autosaves");
     assert.deepEqual(await snapshotShareViewerStorage(page), before, "the viewer's settings, saved character and library are untouched");
-    assert.deepEqual(await page.evaluate(() => [dndStorage.getItem("dnd.diceSystemEnabled.v1"), dndStorage.getItem("dnd.scrollButtonsVisible.v1"), dndStorage.getItem("dnd.inventoryWeightHidden.v1")]), ["false", "true", "false"], "toggles stay on this page");
+    assert.deepEqual(await page.evaluate(() => [dndStorage.getItem("dnd.diceSystemEnabled.v1"), dndStorage.getItem("dnd.scrollButtonsVisible.v1"), dndStorage.getItem("dnd.inventoryWeightHidden.v1")]), ["false", "true", "true"], "toggles stay on this page");
     // 匯出帶當頁的跑團資料，不帶頭像。
     const sharedExport = await page.evaluate(() => JSON.parse(collectJsonExportText().text));
     assert.deepEqual([sharedExport.__tabletopActionPreferences.notes, sharedExport.__tabletopActionPreferences.customActions.map(action => action.label), sharedExport.__userContent.spells.length, Object.hasOwn(sharedExport, "__tabletopAvatar")],
