@@ -1,6 +1,6 @@
 # 驗證與測試
 
-本文件說明如何選擇與執行既有驗證。全域工作規範見 [AGENTS.md](../AGENTS.md)，發布檢查見 [DEPLOYMENT.md](DEPLOYMENT.md)。腳本清單以 [tools/run-validations.js](../tools/run-validations.js) 為準；每支腳本的案例與參數直接查其程式，不在文件維護另一份完整清單。
+本文件說明如何選擇與執行既有驗證。全域工作規範見 [AGENTS.md](../AGENTS.md)，發布檢查見 [DEPLOYMENT.md](DEPLOYMENT.md)。功能回歸腳本清單以 [tools/run-validations.js](../tools/run-validations.js) 為準；每支腳本的案例與參數直接查其程式，不在文件維護另一份完整清單。
 
 ## 選擇驗證範圍
 
@@ -26,7 +26,7 @@ npm ci
 npx --no-install playwright install chromium
 ```
 
-`npm test` 已包含內容建置，再執行 runner；不必事先重複 `npm run build`。可跑全部，或指定一支以上的腳本：
+`npm test` 依序執行內容建置、下方的設計工程檢查與功能回歸 runner；不必事先重複 `npm run build`。可跑全部，或指定一支以上的回歸腳本；指定腳本時仍會先執行設計工程檢查：
 
 ```sh
 npm test
@@ -43,14 +43,27 @@ node validate-workspace.js --webkit
 
 其他分項參數依該腳本的 `process.argv` 分支確認。不要假設每支腳本都有 `--help`，也不要把子腳本選項接在 `npm test --` 後。
 
+## 設計工程檢查
+
+`npm run check:design` 是本機與發布流程共用的輕量檢查，不需要私人 PDF 資源。單獨執行時先建置內容：
+
+```sh
+npm run build
+npm run check:design
+```
+
+它執行 CSS 與對比工具的自測、[CSS 靜態檢查](../tools/validate-css.js)，以及 [contrast-audit.js](../tools/contrast-audit.js) 的 `--check`。任一失敗即以非零退出碼結束；實際命令以 [package.json](../package.json) 為準。
+
+CSS 檢查承接可確定判斷的相容性語法、前綴與本機載入路徑。對比檢查在四種外觀核對有實際使用依據的必要配色，以 WCAG 4.5:1 判定；APCA Lc 持續量測，依 [設計目標](../DESIGN.md#主題與-tokens) 判讀，不作這項檢查的退出碼門檻。通過代表已列入檢查的項目符合要求，不能取代版面驗證、完整閱讀區稽核或舊版 Safari 的實際操作。
+
 ## 版面與專項工具
 
 `validate-layout.js` 量測畫面與文字是否溢出、被裁切或明顯不可讀，不以截圖判定。支援範圍、刻意的設計與已知問題見檔頭；`node validate-layout.js --report` 只列出問題、不判定失敗，不能當成驗證通過。
 
-以下工具不在 `npm test` 中，依任務使用：
+以下專項檢查依任務另行執行：
 
 - CSS 純重構：`node tools/visual-snapshot.js check` 比對目前工作目錄與 `main`；可用 `--base` 指定基準。報告與快照放暫存目錄，畫面、寬度及其他選項見檔頭。
-- 主題對比：`node tools/contrast-audit.js` 只回報、不判定失敗；`--external` 會連到第三方網站。
+- 完整主題對比：`node tools/contrast-audit.js` 回報 token 表與實際閱讀區塊，不以整張報表判定失敗；必要配色的 `--check` 已由上方入口執行。候選色與截圖選項見檔頭；`--external` 會連到第三方網站，不屬於本站檢查。
 - 法術與怪物的外部原文校核：見 [法術工具](../tools/spell-reference/README.md) 與 [怪物工具](../tools/bestiary/README.md)，需要相應的外部英文檔。
 
 ## 私人 PDF 資源與唯一略過例外
@@ -81,4 +94,4 @@ npm test -- --no-private-assets
 
 ## 本機回歸與發布檢查
 
-回歸在本機推送前執行。GitHub Actions 另有內容建置、格式與 ID 基準、離線產物及壓縮後開頁等檢查，但不跑 runner 的整套回歸；兩者的通過結果分開回報，不以部署成功代替回歸通過。
+回歸在本機推送前執行。GitHub Actions 與本機共用 `check:design`，另有內容建置、格式與 ID 基準、離線產物及壓縮後開頁等檢查，但不跑 runner 的整套回歸；兩者的通過結果分開回報，不以部署成功代替回歸通過。
