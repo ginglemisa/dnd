@@ -35,7 +35,7 @@
 - **經典暗色**：黃銅只用於角色身分標題、數值、連結、選取提示、主要操作與主導覽；一般邊框維持灰色，不全面描金。Logo 與骰子圖像不重新著色。
 - **暖紙**：硬陰影集中於導覽、主要按鈕與對話框，密集數值、技能與表單保持平整；圓角使用 `--radius-sm`／`--radius-md`／`--radius-lg`（3／4／6px）。兩種明暗皆無背景圖片，頁面底由 `html` 的 `--page-background` 繪製。暖紙暗色以 `--border-decoration` 處理技能小格、靜態容器與分隔線，主卡片外框仍用 `--border`／`--border-strong`。
 - **暖灰米色**：暖紙的自動專長／戰鬥風格框（`.feat-entry--derived`）、技能頁鎖住的語言與工具列與快速創角完成摘要使用暖灰米色，避免淡紅底被誤認為警告；真正的資格警示與其他成功狀態沿用語意色。
-- **文字對比**：主要閱讀區的本文約 Lc 80 以上、要閱讀的次要文字 Lc 60 以上，且不低於 WCAG 2 的 4.5:1；WCAG 2 會高估深色對比，暗色不能只看它。文字不夠清楚時調文字 token、不動背景，暖紙暗色的本文刻意比經典暗色柔和。部分文字 token 也是按鈕底色，調亮時要一併核對按鈕文字；實色按鈕懸停時維持實色，不套用一般按鈕的淺色懸停。量測用 `node tools/contrast-audit.js`。
+- **文字對比**：主要閱讀區的本文約 Lc 80 以上、要閱讀的次要文字 Lc 60 以上，且不低於 WCAG 2 的 4.5:1；WCAG 2 會高估深色對比，暗色不能只看它。文字不夠清楚時調文字 token、不動背景，暖紙暗色的本文刻意比經典暗色柔和。部分文字 token 也是按鈕底色，調亮時要一併核對按鈕文字；實色按鈕懸停時維持實色，不套用一般按鈕的淺色懸停。量測與必要配色的自動檢查見 [TESTING.md](docs/TESTING.md#設計工程檢查)。
 - 停用下拉選單在四種外觀皆使用灰底、不降低透明度，與可編輯表單區別且文字維持 4.5:1 以上；亮色用 `--text-body`，暗色用 `--disabled-bg`／`--text-muted`。
 
 | Token 家族 | 用途 |
@@ -70,7 +70,7 @@
 
 ## 樣式檔
 
-`index.html` 依下表順序載入 `css/` 的樣式檔；順序就是覆蓋順序，不可調換，新增檔案也要放進正確位置並同步 `index.html`。修改哪個檔案就只更新那個檔案在 `index.html` 的 `?v=`。
+實際載入清單與順序以 [index.html](index.html) 為準；下表提供修改入口，不另維護一份載入規格。順序會影響覆蓋結果，不任意調換；新增樣式檔時同步載入入口。資源版本更新方式見 [DEPLOYMENT.md](docs/DEPLOYMENT.md#資源版本與-pwa)。
 
 | 檔案 | 內容 |
 | --- | --- |
@@ -85,8 +85,9 @@
 | `pdf-export.css` | PDF 輸出視窗 |
 | `tabletop.css`、`tabletop-hud.css`、`tabletop-resources.css` | 跑團模式、跑團戰鬥介面、跑團資源 |
 | `tabletop-resolution-editor.css` | 房規結算步驟編輯與治療對象欄位 |
-| `late-overrides.css` | 必須排在最後才生效的覆寫（多為暗色）；新規則不要放這裡 |
+| `late-overrides.css` | 覆蓋較早樣式的既有規則（多為暗色）；新規則不要放這裡 |
 | `quick-build.css` | 快速創角、法術詳情與契約之書視窗（元素由 `quick-build.js` 建立） |
+| `workspace.css` | 工作區首頁與角色管理 |
 
 - 檔案依原本的載入順序切分，少數元件（例如 `.app-dialog`、物品欄）在幾個檔案都有規則；改之前先搜尋全部樣式檔。
 - 元件的斷點與暗色規則放在該元件的基本規則旁邊，不集中到檔尾。
@@ -99,9 +100,7 @@
 - 四種外觀共用的屬性（版面、間距、字級、尺寸等）只寫一份，放在未限定的選擇器，不加主題限定。
 - 主題限定選擇器（`:where(html[data-ui-theme="warm"])`、`:where(html:not([data-ui-theme="warm"]))`、`html[data-theme="dark"]` 等）只寫該主題真正不同的屬性，不把共用屬性整塊複製一份。
 - 可輸入的控制項（文字／數字／搜尋輸入框、`<select>`、textarea）字級不低於 16px：iOS 聚焦較小的控制項時會自動放大畫面，而且不會縮回，放大期間滑動換頁也停用。版面需要較小的字時寫 `font-size: max(var(--ios-control-font-floor), 原字級)`（定義在 `base.css`），只有 iOS 會墊到 16px，其他平台維持原字級；唯讀欄位不會觸發放大，可以不墊。
-- `user-select`、`backdrop-filter` 同時寫 `-webkit-` 前綴版，前綴版寫在前面（舊版 Safari 只認前綴）。
-- 樣式要能在 iOS 15（Safari 15.4 以上）正常顯示，下列三種較新的寫法照這裡的方式處理：
-  - `@media` 的寬高條件用 `min-width`／`max-width`（「小於 540px」寫 `max-width: 539.98px`），不用 `(width < 540px)` 這種範圍語法。
+- 樣式須支援 iOS 15（Safari 15.4 以上）：`user-select`／`backdrop-filter` 保留前置的 `-webkit-` 宣告，media query 寬高條件用 `min-*`／`max-*`。[validate-css.js](tools/validate-css.js) 檢查靜態 CSS 與 `index.html` 內嵌樣式、載入路徑；JS 動態建立的樣式仍須遵守同一政策，但不在掃描範圍。執行方式見 [設計工程檢查](docs/TESTING.md#設計工程檢查)。涉及替代呈現的寫法仍須判斷：
   - container query 可以用，但緊接著補一段 `@supports not (container-type: inline-size)`，把同樣的規則改用視窗寬的 `@media` 再寫一次（容器寬換算成視窗寬，註解寫出換算依據）。兩段內容相同，改動時一起改。
   - `color-mix()` 和變數寫在同一條宣告時，不支援的瀏覽器會讓整條宣告失效（不是退回前一條宣告）。陰影或底色承載了狀態、選取或可操作提示時，緊接著補 `@supports not (color: color-mix(in srgb, red, blue))`，改用未混色的 token；純裝飾可以不補。
 - 顏色用 token（見上方 Token 家族），不寫死色碼。四種外觀的顏色、陰影與圓角差異已由 `tokens.css` 各外觀的 token 區定義，元件規則讀同一個 token 時通常不需要主題限定選擇器。現有 token 都不適用時才新增：經典與暖紙的亮色 token 區（兼作基礎值）各定義一次，暗色 token 區只覆蓋暗色真正不同的值。
