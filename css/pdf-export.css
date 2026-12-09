@@ -12,8 +12,8 @@
 
 :where(html:not([data-ui-theme="warm"])) .pdf-export-flow-modal {
   background: rgba(12, 20, 38, 0.62);
-  backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 }
 
 :where(html[data-ui-theme="warm"]) .pdf-export-flow-modal {

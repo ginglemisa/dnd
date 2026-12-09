@@ -2284,8 +2284,8 @@ html[data-theme="dark"] :is(.feat-desc-subtitle, .feat-desc-grants) {
   background: var(--surface-soft);
   color: var(--text);
   line-height: 1;
-  user-select: none;
   -webkit-user-select: none;
+  user-select: none;
   cursor: pointer;
 }
 
