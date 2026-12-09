@@ -1,6 +1,6 @@
 # twD20 外觀與互動
 
-本文件記錄設計系統：設計原則、四種外觀與 tokens、圖片、版面與斷點、共用元件與新樣式寫法；實際樣式與數值以 `css/` 的樣式檔為準（分工見[樣式檔](#樣式檔)）。各功能刻意的行為決定與舊資料處理見 [BEHAVIOR.md](BEHAVIOR.md)。資料格式、持久化、匯入／分享與驗證規範見 [AGENTS.md](AGENTS.md)。
+本文件記錄設計系統：設計原則、四種外觀與 tokens、圖片、版面與斷點、共用元件與新樣式寫法；實際樣式與數值以 `css/` 的樣式檔為準（分工見[樣式檔](#樣式檔)）。產品意圖、取捨與判斷邊界見 [BEHAVIOR.md](BEHAVIOR.md)。資料格式、持久化、匯入／分享見 [DATA-COMPATIBILITY.md](docs/DATA-COMPATIBILITY.md)，驗證方式見 [TESTING.md](docs/TESTING.md)，全域工程約束見 [AGENTS.md](AGENTS.md)。
 
 維護方式：寫現行規則，不寫變更經過；新內容併入對應章節，不在文末追加。色碼與尺寸細節留在樣式檔，這裡只寫 token 用途與需要刻意維持的數值。
 
@@ -12,7 +12,7 @@
 - 版面擠壓時改為換行、改列或減欄，不以縮小字級解決。
 - 文字強調色與操作填色分開；警示一律使用 `--warning`／`--warning-border`／`--warning-soft`，警告、危險、成功等語意色在各主題保持原意。
 - 規則原文不為顯示需求改寫；頁籤歸屬、收合與補充段落由顯示層標記處理。
-- 純 UI 狀態（收合、篩選、提醒隱藏）不進角色 JSON、分享或 autosave，見[本機 UI 偏好](BEHAVIOR.md#本機-ui-偏好)。
+- 純 UI 狀態（收合、篩選、提醒隱藏）不進角色 JSON、分享或 autosave，儲存邊界見[表單收集邊界](docs/DATA-COMPATIBILITY.md#表單收集邊界)。
 
 ## 主題與 tokens
 
@@ -188,17 +188,17 @@
 - 「自創房規資料庫」總覽 `user-library-overview`（`user-content.js`，入口是選單「角色資料」區最下面的 `#user-library-btn`，樣式在 `tabletop.css` 的 `.user-library-*`）：開頭可選作品類型或搜尋名稱，備份與儲存說明收在清單下方，儲存專長、職業或物品時在分類前顯示作品名稱與角色卡入口；每一類一個 `details` 框 `.user-library-kind`（▸ 沿用全站 `details > summary`，標題粗體種類名稱接灰字數量「3 個（上限 30）」）；專長每筆 `.user-library-item` 是一個淡底圓角框，桌機四欄固定寬「名稱（粗體，太長用省略號）｜類別（灰字）｜這個角色：使用中（粗體小字，沒用到空白）｜編輯（不換行，靠右）」，各列對齊；≤520px 左邊兩行（名稱＋類別；狀態，沒有就不佔行），「編輯」在右邊垂直置中；框底「＋新增自創專長」（`.user-content-add`）。自創法術每筆 `.user-library-item--spell`：桌機三欄「名稱（粗體）／環階・職業清單（灰字小字，可換行）兩行｜這個角色：…（小字，可換行；只有額外法術（舊資料）時灰字 `.user-library-item__usage--legacy`）｜編輯」；≤520px 名稱、環階・職業、狀態三行，「編輯」靠右；框底「＋新增自創法術」。自訂子職每筆同專長的四欄（類別換成所屬職業），框底「＋新增自創子職」接灰字「同一職業最多 6 個。」。自訂生物每筆照自創法術的排法（`.user-library-item--spell`）：「名稱（粗體）／CR 1/2・中型野獸（灰字小字）｜這個角色：異獸夥伴｜編輯」，數量寫「1 隻（上限 8）」，和怪物資料同名時下面一行紅字（`.user-creature-shadowed`）；框底「＋新增自創生物」接灰字一句 `{名稱}` 的用法。自創法術的編輯視窗沿用 `action-editor` 變體，原本「角色卡與準備名額」那一區換成職業清單 `.tabletop-custom-spell-classes`（淡底框、標題「職業清單（至少勾一個）」、8 個勾選框桌機 4 欄／≤480px 2 欄、「全選」「全不選」小按鈕、一行灰字說明；沒勾時框變紅 `aria-invalid`，錯誤寫在視窗底部的錯誤行），最下面「刪除這個法術」（`.user-content-delete`）。還沒實作或不認得的種類 `.user-library-item--raw` 只有名稱，框裡上方一行灰字說明。底部用 AppDialog 的按鈕列：「從 JSON 檔加入」靠左、「關閉」靠右，都是次要外觀（窄螢幕兩個等寬）。點背景不關閉；初始焦點是內容裡第一個可以按的元素。「從 JSON 檔加入」的結果 `user-library-merge` 疊在總覽上面：粗體「加入了這些作品：」接圓點清單（每項後面灰字小字類別，另存成新名稱的寫「原名 → 另存成 **新名**」，下面一行灰字說明），再一行略過幾個，最後灰字「目前的角色沒有改變…」；失敗是一般的訊息視窗（`showMessage`）。內容庫讀不懂時「從 JSON 檔加入」用 AppDialog 的 `dialog.setActionDisabled(index, disabled)` 即時停用。
 - 自創子職的「施法能力」（兼職 B2，`user-content.js` 的 `openSubclassEditor()`，樣式 `tabletop.css` 的 `.user-subclass-casting*`）：照 6c「次數」的緊湊 `fieldset`，勾選框一行、下面一行灰字，勾了才展開。提示框 `.user-subclass-casting__tip` 是中性的：淡底（`--surface-soft`）、細框、左側 3px `--border-strong`，粗體（600）標題一行＋灰字（400、`--text-muted`）一段＋一顆「＋新增」按鈕，不用警示黃。法術清單與施法屬性各一行（`compactLine`，下拉最寬 14rem、單選同一行），說明在控制項下一行灰字。每級數字表沿用選項庫的 `.option-library-table` 與捲動框（等級欄固定），兩層表頭（「法術位（自動計算）」跨四欄），數字格 4rem 置中、法術位格是純文字灰字置中、沒有框；停用的戲法格灰底（`--disabled-bg`）不降透明度。表格的錯誤只標格子紅框，訊息統一列在表格正下方（`.user-subclass-casting__messages`，一行一則、開頭帶等級）。取消勾選時的警示是 `--warning`、600、`role="status"`（句首 ⚠），上面那行「設定會一併移除」照灰字；停用的範本按鈕下一行灰字說原因（`aria-describedby`）。手機欄寬：等級 2.5rem、數字格 3.25rem、法術位 2.25rem。資料庫總覽的子職列（`.user-library-item--subclass`）各寬度都是名稱、職業、使用中三行，「編輯」在右側垂直置中。準備法術視窗標題下的子職說明是灰字一行（`.spell-prepared-caster-note`），找不到自創子職時法術頁的說明換成 `.user-subclass-missing` 的樣子。
 - 自訂內容庫（`user-content.js`、`index.html`，樣式在 `tabletop.css` 的 `.user-library-*`）：總覽與編輯視窗最上面的提示框 `.user-library-banner`（內容庫讀不懂時黃框 `--warning-soft`／`--warning-border`，標題一行粗體「⚠ …」加一段說明，總覽的「編輯」「＋新增」「從 JSON 檔加入」與編輯視窗的儲存、刪除停用；其他分頁存過或刪了正在編輯的那一筆時改成中性灰框 `.user-library-banner--info`「ⓘ …」）。儲存時發現衝突另開 `requestDecision`：「放棄我的修改」（次要）與「覆蓋」（`--danger`；刪除的情況是「存回去」主色），✕ 回到編輯。匯入確認視窗 `user-library-import`：開頭一段說明，依類別一組一組列出（`.user-library-group`：粗體小標「專長（2）」＋圓點清單），「會換成檔案裡的版本」另成一組、小標下多一行灰字說明、每項後面標類別；最後是黃底的備份框 `.user-library-backup`：一句說明，下面同一行「先匯出目前的備份」（次要按鈕、寬度照內容）與「我不需要備份」勾選框，匯出成功後勾選框換成綠字「✓ 已匯出備份」；按鈕列「取消」（初始焦點）與「確認匯入」（`--danger`，用 AppDialog 的 `confirmDisabled` 一開始停用，內容以 `dialog.setConfirmDisabled()` 打開）。窄螢幕照共用的底部抽屜。清除紀錄視窗的「同時刪除自創房規資料庫」是說明文字下方的虛線框 `.user-library-clear`：勾選框一行加一行灰字小字。
-- 捲動按鈕（`#scroll-buttons`）在視窗開著時移到最上層視窗內容區的右下角，見 [BEHAVIOR.md：捲動按鈕](BEHAVIOR.md#捲動按鈕)；背景 inert 鎖定一律排除 `#scroll-buttons`。
+- 捲動按鈕（`#scroll-buttons`）在視窗開著時移到最上層視窗內容區的右下角，見 [scroll-to-top.js](scroll-to-top.js)；背景 inert 鎖定一律排除 `#scroll-buttons`。
 - 關閉前要確認的視窗（例如有未儲存修改的編輯視窗）傳 `confirmClose()`：✕、取消、Esc、點背景都先呼叫它，回傳 false 就留在視窗；確認按鈕與 `dialog.close()` 不經過它。
 - 確認按鈕要等內容裡的條件達成才能按時（例如匯入確認要先備份或勾選）傳 `confirmDisabled: true`，內容用 `renderContent(body, dialog)` 拿到的 `dialog.setConfirmDisabled(false)` 打開。自訂按鈕（`actions`）的停用狀態寫在 `actions[i].disabled`：按鈕的 `resolve` 跑完後會重讀（生命骰視窗就是直接改它），要立刻套用時用 `dialog.setActionDisabled(index, disabled)`（有按鈕正在處理時只記下，處理完再套用；`renderContent` 第一次執行時按鈕列還沒建好，要靠初始值）。
-- 內容本身就是選項的視窗寫法（`renderContent(body, dialog)` 以 `dialog.close(value)` 結束），以分享角色卡為例，見 [BEHAVIOR.md：分享角色卡](BEHAVIOR.md#分享角色卡)。
+- 內容本身就是選項的視窗寫法（`renderContent(body, dialog)` 以 `dialog.close(value)` 結束），以 [index.html](index.html) 的 `copyShareUrl()` 為例。
 - 開啟動畫只給「畫面上原本沒有視窗」時開的那一個（`data-entering`）：背景遮罩淡入；寬度 >520px 從 85% 放大成視窗（200ms），≤520px 的底部抽屜從畫面底部滑上（280ms）。疊在上面的視窗、關掉前一個接著開的下一步視窗（例如分享第一步接第二步）直接出現，背景遮罩不閃。關閉沒有動畫。開了減少動態效果時不播。初始焦點是文字輸入框時，等動畫結束才放游標，手機鍵盤不和動畫同時升起。導覽的法術預覽視窗開啟後馬上要量位置，所以不播。
 - 休息視窗「休息後可以改選」的選項（內建的狩獵目標、自訂子職的單選組共用 `tabletop-resources.js` 的 `restOption()`，樣式在 `tabletop-hud.css`）：勾選框＋粗體名稱，說明緊接在名稱下面（間距約 2px、對齊名稱文字而不是勾選框、小一號的 `--text-muted` 一般字重），名稱與說明整塊是同一個 label（點說明也會勾；無障礙名稱只有選項名稱，說明接 `aria-describedby`）；有說明時不靠 44px 的最小高度撐高，選項之間的距離是 fieldset 的 gap（約 10px）。
 - 從視窗內開啟另一個視窗時（例如準備法術視窗開啟「職業特性表」），背景視窗暫用 `--z-character-features`，讓後開的角色能力視窗在上方，並保留技能／野獸及法術詳情浮層；關閉後恢復原層級，背景視窗的草稿與篩選不變。
 
 ### 角色能力視窗的選擇列
 
-- 頁籤列下方、延伸到關閉鈕下方的一排（`#character-features-picker`）：「職業」頁籤是十二個職業圖示（窄螢幕 6＋6 兩列；亮的是正在看的職業，角色擁有的右下角一個標記（起始職業五角星、兼職圓點），見下方「兼職」），「背景」「種族」是文字快選（亮的是正在看的，角色目前的那一格右下角同樣一個圓點；看別的時標題下一行右邊是「選擇／更換背景：〇〇」，沿用職業的 `.class-view-row` 與強調色按鈕，行為見 BEHAVIOR.md「換職業與角色能力視窗的「正在看的職業」」），「特性」頁籤是等級跳轉列（`.character-features-picker__group--level`，`1–4`、`5–10`、`11–16`、`17–20`、`子職` 五格等寬、只有文字）。共用 `.character-features-picker__option` 的格子外觀：選中的選項（`aria-pressed`）、跳轉列的目前區段（`aria-current="location"`）與開著的「子職」篩選（`aria-pressed`）都是 `--accent-soft` 底加底部 3px `--accent` 線；停用的格子半透明。跳轉列高度和文字快選相同（至少 2.75rem），不高於職業圖示列，手機寬度每格約 70px 寬。行為見 BEHAVIOR.md「角色能力視窗」。
+- 頁籤列下方、延伸到關閉鈕下方的一排（`#character-features-picker`）：「職業」頁籤是十二個職業圖示（窄螢幕 6＋6 兩列；亮的是正在看的職業，角色擁有的右下角一個標記（起始職業五角星、兼職圓點），見下方「兼職」），「背景」「種族」是文字快選（亮的是正在看的，角色目前的那一格右下角同樣一個圓點；看別的時標題下一行右邊是「選擇／更換背景：〇〇」，沿用職業的 `.class-view-row` 與強調色按鈕），「特性」頁籤是等級跳轉列（`.character-features-picker__group--level`，`1–4`、`5–10`、`11–16`、`17–20`、`子職` 五格等寬、只有文字）。共用 `.character-features-picker__option` 的格子外觀：選中的選項（`aria-pressed`）、跳轉列的目前區段（`aria-current="location"`）與開著的「子職」篩選（`aria-pressed`）都是 `--accent-soft` 底加底部 3px `--accent` 線；停用的格子半透明。跳轉列高度和文字快選相同（至少 2.75rem），不高於職業圖示列，手機寬度每格約 70px 寬。
 
 ### 網站版｜SRD 版
 
@@ -220,7 +220,7 @@
 - `--z-toast` 高於網站視窗與導覽層級，位置在畫面下方。一般擲骰結果 toast 顯示 3.6 秒。背景 inert 鎖定一律排除 `#app-toast`，導覽的 capture handler 也放行 toast。
 - 提示本體接收點擊／觸控，事件不傳到頁面的委派操作；堆疊空白區可穿透。
 - 可向左或向右滑除（桌機以滑鼠拖曳），未達距離則回到原位。觸控另看放手時的速度：夠快的甩動只要短距離就滑除，往回甩則保留；滑鼠拖曳只看距離。按住時暫停倒數，放開、手勢取消或失去 pointer capture 時接續剩餘時間。不提供關閉按鈕。
-- Toast 的滑除寫在 `app-dialog.js`，與分頁滑動換頁（`page-swipe.js`，見 [BEHAVIOR.md：分頁滑動換頁](BEHAVIOR.md#分頁滑動換頁)）是兩套各自獨立的手勢，不互相當範本。
+- Toast 的滑除寫在 `app-dialog.js`，與分頁滑動換頁（[page-swipe.js](page-swipe.js)）是兩套各自獨立的手勢，不互相當範本。
 
 ### 跑團 HP 數字動畫
 
@@ -241,7 +241,7 @@
 
 ### 收合
 
-收合區塊使用原生 details／summary 或既有箭頭按鈕，沿用主題 tokens 與鍵盤操作；需要跨次記憶時使用[本機 UI 偏好](BEHAVIOR.md#本機-ui-偏好)中的專屬 key，否則只保留於當次畫面。
+收合區塊使用原生 details／summary 或既有箭頭按鈕，沿用主題 tokens 與鍵盤操作；需要跨次記憶時使用對應的偏好 key，否則只保留於當次畫面；資料歸屬與儲存入口見 [DATA-COMPATIBILITY.md](docs/DATA-COMPATIBILITY.md)。
 
 ### 缺項提示與跳轉
 
@@ -254,7 +254,7 @@
 - **手動管理法術提醒**（`.manual-spell-source-hint`）只出現在角色概要大卡片底部、角色卡法術頁的施法數值下方，以及跑團施法摘要下方。亮色使用鮮紅 `#e00000`，暗色使用 `--warning`。末尾「隱藏提醒」是稍異色的行內底線文字，移除按鈕外框、底色與最小尺寸，保留鍵盤操作；任一處按下即隱藏本分頁全部提醒，重新載入後恢復。
 - **角色選項缺項警告**：職業、等級、背景與種族都選好後才列出職業缺項，清單在數值頁最上面一框的下面。「隱藏警告」只在有待補選項時出現，在那一框的上方、靠右（`.basic-identity-tools`，自己一列；沒有警告時這一列不佔位），使用 `--warning` 底線粗體小字。按下後警告與按鈕一起隱藏，焦點回到種族選單；當頁後續更改角色選項也不恢復，重新載入後再顯示。不影響 PDF 補填檢查。
 - 兩者的隱藏狀態都只留在記憶體。
-- **角色能力視窗的入口**：數值頁的職業、等級、背景、種族標題是按鈕，用 `--accent-strong` 字色加「›」（`.field-details-arrow`），滑鼠移上去加底線；不能點的標題（角色名稱、陣營）維持 `--text-muted`，靠顏色區分，不用圓框 i。第一次自動打開視窗後的提示用導覽的單張提示（`onboardingTour.showTip()`，`data-tour-kind="tip"`）：遮罩一次亮四個標題（導覽最多兩處，所以另有第 3、4 個亮框），卡片只有一句話和「知道了」，放在最後一個標題下方、不蓋住標題，沒有進度、上一步與略過；不換頁、不捲回頂端，收起後焦點回到原位。行為見 BEHAVIOR.md「角色能力視窗」。
+- **角色能力視窗的入口**：數值頁的職業、等級、背景、種族標題是按鈕，用 `--accent-strong` 字色加「›」（`.field-details-arrow`），滑鼠移上去加底線；不能點的標題（角色名稱、陣營）維持 `--text-muted`，靠顏色區分，不用圓框 i。第一次自動打開視窗後的提示用導覽的單張提示（`onboardingTour.showTip()`，`data-tour-kind="tip"`）：遮罩一次亮四個標題（導覽最多兩處，所以另有第 3、4 個亮框），卡片只有一句話和「知道了」，放在最後一個標題下方、不蓋住標題，沒有進度、上一步與略過；不換頁、不捲回頂端，收起後焦點回到原位。
 
 ### 說明圖示
 
@@ -275,3 +275,4 @@
 職業（含表格、超魔與魔祈）、種族與專長說明中的優勢、劣勢、抗性、藉機攻擊及 18 項技能引用（含既有別名）使用行內底線按鈕，保留原字級、字色與換行，支援鍵盤開啟既有可拖曳的技能說明浮窗。技能、抗性與藉機攻擊引用由來源的 `skillTip()` 明確標記，不以同名文字自動判定；專長在內容檔（`content/srd/feats/`）的效果內文以 `[[優勢]]` 等明確標記優勢、劣勢、藉機攻擊與技能，冒號前的小標不連結；一般敘述、動詞及能力名稱（如察覺訊息、自然精魂、自然恢復、運動健將）保持純文字。大標題與粗體小標題不放規則連結；優勢／劣勢的自動連結略過標題元素及以冒號結尾的粗體標籤，內文的粗體重點仍可連結。內容集中於 `rule-tips.js`；只轉換顯示文字，原生選單與既有法術連結保留各自操作。
 
 狀態引用使用固定 `data-condition` key（對應 `condition.js`），以 `.condition-tip` 行內底線按鈕開啟既有說明浮窗；說明直接讀取狀態的中英文名稱與完整 effects，不另存平行規則。職業／種族／專長只在已確認的規則內文以 `[[狀態名稱]]` 明確標記。能力名稱、小標題、法術名稱及一般敘述不自動轉換；別名可保留原文顯示，但仍指定同一狀態 key。支援點擊、觸控、Enter／Space、關閉與 Escape 返回來源焦點；Escape 先關閉狀態說明，保留父視窗。長內容可捲動，標題可拖曳。
+

@@ -88,7 +88,7 @@ summary: 你的敏捷豁免有優勢。
 - 選項也可寫 `hint`：勾選該選項時才顯示，標題為選項名稱（例如防守戰術的衝出重圍、多重防禦）。
 - 會依角色數值計算的提示（守護靈氣的豁免加值、黑暗之賜的臨時生命值、元素親和）仍由網站程式產生。
 
-達到能力等級後永久、無條件有優勢的 D20 擲骰寫 `advantage`，角色卡在對應文字旁標圓框 A（和護甲等來源的劣勢抵銷，見 BEHAVIOR.md「優勢與劣勢標記」）：
+達到能力等級後永久、無條件有優勢的 D20 擲骰寫 `advantage`，角色卡在對應文字旁標圓框 A（和護甲等來源的劣勢抵銷）：
 
 ```yaml
 advantage: [運動, 先攻]
@@ -200,7 +200,7 @@ advantage: [運動, 先攻]
 
 - 武器精通：職業頁的能力段落輸出選單，存檔欄位自動產生「能力 ID-pick-序號」（例如 `fighter-weapon-mastery-pick-1`），欄位數是 `count` 在 `maxLevel` 以內的最大值；網站只顯示目前等級的數量，其餘欄位保留值但隱藏。選項是職業熟練（`proficiencies.weapons`）且有精通屬性的武器，值為武器名稱；選了精通武器後，攻擊列的精通標籤只顯示在所選武器上（一個都沒選時全部顯示）。
 - 專精沿用技能列的專精勾選框（職業有 `expertise` 選擇時才顯示勾選框）；語言使用 `fields` 的欄位，這兩種沒有新的存檔欄位。
-- 缺項提醒：武器精通與職業額外語言，達到能力等級仍未選滿時提醒。`skill`（先祖學識、額外熟練項）與 `expertise` 由 `proficiency-check.js` 和其他來源的技能一起配對後提醒（見 BEHAVIOR.md「技能」）；它不適用時專精退回只比勾選框總數。`spellbookSpell`（塑能學者）無法分辨法術的來源，只有資料、網站不提醒。
+- 缺項提醒：武器精通與職業額外語言，達到能力等級仍未選滿時提醒。`skill`（先祖學識、額外熟練項）與 `expertise` 由 `proficiency-check.js` 和其他來源的技能一起配對後提醒；它不適用時專精退回只比勾選框總數。`spellbookSpell`（塑能學者）無法分辨法術的來源，只有資料、網站不提醒。
 - `grants`（能力層）目前只支援 `languages`：`[{ id: 語言, field: 顯示此語言的欄位 ID }]`。
 - 選項的 `grants`：`weapons`（`[martial]` 等武器類別）、`armor`（`light`／`medium`／`heavy`／`shield`）、`cantrips`（`{ count, list: 職業 ID, label }`，額外戲法的數量與法表；`label` 是法術來源、缺項提醒與 PDF 顯示的名稱，未寫時用選項名稱。數量 1 是選項下方的戲法選單，欄位 `選項 ID-cantrip`，例如魔術使；2 以上在角色能力視窗與法術頁選，欄位 `class-選項 ID-cantrip-序號`，例如受祝福的勇者）、`checkBonus`（`{ skills, ability, min }`，這些技能檢定加上屬性調整值，至少 `min`）。勾選且達到能力等級才生效。
 - 欄位 ID（`fields`、語言的 `field`、自動產生的武器精通欄位、職業工具欄位）會寫進存檔與分享網址，列在 `class-id-baseline.json` 的 `fields`，不可改名。
@@ -219,7 +219,7 @@ mount: { id: bard-magical-discoveries, label: 魔法發現法術選擇 }
 
 不屬於任何等級的參考小節（例如術士的「超魔法選項」、契術師的「魔能祈喚選項」）寫在職業檔的 `appendix`，接在所有能力之後。每項有 `name`（標題）與 `text`（可用 `####` 小節，不可有表格）；小節要讓網站讀取或有自己的跑團按鈕時，改寫成 `parts`（保留順序），`text` 只寫小節之前的說明（可省略）。
 
-網站做成選擇卡片的附錄寫 `kind`：`metamagic`（術士超魔法）、`invocations`（契術師魔能祈喚）。卡片內容、可選等級與給予的法術都讀取各小節，職業能力頁籤不顯示這段。**卡片勾選框依小節順序編號並寫進存檔**：只能在最後新增小節，不可刪除或調換順序；小節名稱也會寫進存檔與跑團偏好，不可改字。玩家自己寫的魔能祈喚、超魔法不寫進內容檔，走「自創房規資料庫」總覽，接在這些卡片最後（見 [BEHAVIOR.md](../BEHAVIOR.md)「自訂魔能祈喚、超魔法」）。
+網站做成選擇卡片的附錄寫 `kind`：`metamagic`（術士超魔法）、`invocations`（契術師魔能祈喚）。卡片內容、可選等級與給予的法術都讀取各小節，職業能力頁籤不顯示這段。**卡片勾選框依小節順序編號並寫進存檔**：只能在最後新增小節，不可刪除或調換順序；小節名稱也會寫進存檔與跑團偏好，不可改字。玩家自己寫的魔能祈喚、超魔法不寫進內容檔，走「自創房規資料庫」總覽，接在這些卡片最後（工程入口見 [HOMEBREW.md](../docs/HOMEBREW.md)）。
 
 | 欄位 | 必填 | 說明 |
 | --- | --- | --- |
@@ -433,7 +433,7 @@ spellsByChoice:
 
 每個專長一個檔：`content/srd/feats/<英文檔名>.yaml`（例如 `grappler.yaml`），格式定義是 `content/schema/feat.schema.json`。專長選單的順序寫在 `content/srd/feat-order.yaml`（須剛好列出全部專長）。角色卡的專長選單與說明、自訂背景與快速創角的起源專長、跑團動作、PDF 專長欄都由這裡產生。
 
-玩家在角色卡上自己寫的專長與子職（選單「自創房規資料庫」總覽，`user-content.js`）是另一條路（自訂子職見 [BEHAVIOR.md](../BEHAVIOR.md)「自訂子職」）：存在裝置上的自訂內容庫，不是內容檔，也不進基準檔，ID 一律以 `user-` 開頭，所以內容檔的 ID、能力 ID、資源與動作 key 都不可以用 `user-` 開頭（建置檢查）。行為見 [BEHAVIOR.md](../BEHAVIOR.md)「自訂專長」。
+玩家在角色卡上自己寫的專長與子職（選單「自創房規資料庫」總覽，`user-content.js`）是另一條路：存在裝置上的自訂內容庫，不是內容檔，也不進基準檔，ID 一律以 `user-` 開頭，所以內容檔的 ID、能力 ID、資源與動作 key 都不可以用 `user-` 開頭（建置檢查）。工程入口見 [HOMEBREW.md](../docs/HOMEBREW.md)。
 
 ```yaml
 # yaml-language-server: $schema=../../schema/feat.schema.json
@@ -466,7 +466,7 @@ pdf: [擒抱者(通用), 拳打抱/打抱優]
 | `actions` | 跑團按鈕：`mode`（`action`／`bonus`／`reaction`／`movement`）、`label`、`key`（進跑團隱藏偏好，不可改字，列在基準檔）、`level`（達到才出現，省略為 1）。說明預設是與 `label` 同名的效果內容，`effects` 可改列多個效果（每段寫「名稱：內容」，段落之間空一行）；需要另寫時用 `tabletop`（純文字，可換行）。`proficiencyValue: true` 時，已選等級就把說明中的「熟練加值」換成數值。`useResource: true` 時，說明區的「使用能力」扣此專長的次數資源 1 次（專長要有 `resource`，建置檢查）。`dice`（選填）是說明區「擲骰」按鈕的骰式，寫法同角色卡自訂專長按鈕的骰式（`1d4`、`1d8+{力量}`、`{熟練}d6`），建置用 `user-content.js` 的 `parseDiceTemplate` 檢查。 |
 | `grants` | 選了此專長（而且可用）就實際生效的給予，形狀同角色卡自訂專長的 `grants`，讀取端一律經 `character-rules.js` 的 `getActiveEffectSources()`：`weapons: { categories, items, withProperty }`（武器熟練，三種寫法取聯集：`categories` 是 `simple`／`martial`／`improvised`（臨時武器，命中加熟練加值）／`special`；`items` 是 `weapons.yaml` 的武器名稱，建置檢查，例如鐵索使的 `[鏈條（武器）]`；`withProperty` 是 `[{ categories: [simple, martial], properties: [finesse, light…] }]`，屬性符合任一即可；特殊武器只有 `categories` 含 `special` 或 `items` 指名才熟練）、`unarmedStrike: { dice, freeHandsDice, type, ability }`（徒手打擊：骰子 1d4～1d12，`freeHandsDice` 是雙手都空時的骰，`type` 是 `bludgeoning`／`piercing`／`slashing`（省略為鈍擊），`ability` 是 `str`／`dex`／`strOrDex`（省略為力量），至少寫一項；每個來源是一種徒手攻擊，和武藝、魔法物品有兩種以上時玩家在裝備頁選，預設骰子最大的）、`tools: N`（工具熟練名額，技能頁提醒「還要填工具 N 項」，不限定種類，例如苦中作樂）、`movement: { swim, climb, fly, hover, minimum }`（呎數或 `speed`＝等於步行速度；跑團速度格第二行與速度的計算說明列出，各來源同一種取最大，例如跑酷高手的 `climb: speed`）、`meleeThrown: [一般, 遠]`（只給內容檔專長，自訂內容的給予沒有：持用的近戰武器沒有投擲時攻擊列多「投擲 (射程 20/60)」，命中傷害不變，徒手、武藝、臨時武器不套用，例如活俠忘形）；第 7 步的固定加值（形狀同自訂內容的給予，角色卡、跑團、荒野形態與 PDF 一起算，計算說明列出「名稱／專長」）：`acBonus: { value, condition? }`（AC 加值；`value` 是 1～10、`proficiency` 或 `{ ability, minimum: 1 }`；`condition` 是 `armor`／`noArmor`／`noShield`／`unarmored`，省略是一律，例如防禦的 `{ value: 1, condition: armor }`）、`unarmoredAc: { ability 或 base, condition }`（無甲 AC，和職業無甲防禦擇優）、`mediumArmorDexMax: 3`、`speedBonus: { value, condition? }`（呎，5～60；`condition` 是 `notHeavyArmor`／`unarmored`，例如迅捷步法的 `{ value: 10 }`）、`hitPoints: { perLevel }` 或 `{ fixed }`（例如強韌體魄的 `{ perLevel: 2 }`）；7b：`saveBonus: { value, saves? }`（沒寫 `saves` 是全部豁免）、`checkBonus: { value, skills? }`（沒寫 `skills` 是所有屬性檢定，也加先攻）、`initiativeBonus: { value }`（例如警覺的 `{ value: proficiency }`）、`attackBonus: { attack?, damage?, weapons? }`（命中、傷害至少一個，`weapons` 是 `melee`（近戰含徒手）或 `ranged`（遠程武器，看武器定義），省略是所有武器；例如箭術的 `{ attack: 2, weapons: ranged }`）、`spellBonus: { attack?, dc? }`（只有固定數字）。其他給予（豁免、抗性等）的鍵還沒開放（規劃 21.10）。說明文字仍寫在 `effects`，兩邊要一致。 |
 | `resource` | 次數資源（一個專長最多一個），形狀同角色卡自訂專長：`key`（`feat-` 開頭，跑團記住用了幾次，不可改字，列在基準檔）、`label`（資源名稱，省略時是專長名稱）、`uses`（`{ kind: fixed, count }`、`{ kind: proficiency }` 熟練加值、`{ kind: ability, ability }` 屬性調整值至少 1）、`recover.short`（短休 `0` 不恢復、`1` 恢復 1 次、`all` 全部；長休一律全部恢復）。選了而且可用時出現在跑團資源區，休息恢復照職業資源（`character-rules.js` 的 `getCharacterResourceSpecs`）。 |
-| `spells`、`spellAbility` | 給予法術（形狀同角色卡自訂專長，選了而且可用時列在法術頁、不占準備名額，見 [BEHAVIOR.md](../BEHAVIOR.md)「給予法術」）：`spells` 一列一個指定的法術 `{ spell, use, level? }`（`use` 是 `prepared` 始終準備、`longRest` 每長休免費 1 次、`proficiency` 每長休免費熟練加值次、`shortRest` 每短休或長休免費 1 次、`shortRestProficiency` 每短休或長休免費熟練加值次、`atWill` 隨意施放；法術要有網站版，建置檢查），來源識別碼是「專長 ID-s<序號>」，序號照清單從 1 起算，不可調換順序；`spellAbility` 是施法屬性：`{ kind: sheet }`（角色卡的，省略時同此）、`{ kind: fixed, ability }`、`{ kind: choose, from: [wis, cha] }`（玩家在專長列選）。例如異獸之友的動物交談。 |
+| `spells`、`spellAbility` | 給予法術（形狀同角色卡自訂專長，選了而且可用時列在法術頁、不占準備名額）：`spells` 一列一個指定的法術 `{ spell, use, level? }`（`use` 是 `prepared` 始終準備、`longRest` 每長休免費 1 次、`proficiency` 每長休免費熟練加值次、`shortRest` 每短休或長休免費 1 次、`shortRestProficiency` 每短休或長休免費熟練加值次、`atWill` 隨意施放；法術要有網站版，建置檢查），來源識別碼是「專長 ID-s<序號>」，序號照清單從 1 起算，不可調換順序；`spellAbility` 是施法屬性：`{ kind: sheet }`（角色卡的，省略時同此）、`{ kind: fixed, ability }`、`{ kind: choose, from: [wis, cha] }`（玩家在專長列選）。例如異獸之友的動物交談。 |
 | `hints` | 跑團提示（選了而且可用時出現）：`label`（粗體標題）、`text`（`{熟練}` 換成目前的熟練加值）、`panels`（`overview` 總覽、`skills` 技能、`spells` 法術）、`group`（總覽與技能頁的分組：`defense` 防禦、省略是能力提醒；法術頁不分組，防禦類排在專注提示前面、其他排在後面）、`hideWhenIncapacitated: true`（失能時隱藏）、`when: heavyArmor`（只在穿重甲時出現）。例如警覺、醫療兵、重甲減傷的「裝甲吸收」。角色卡上自訂專長的跑團提示是同一種東西，寫在每項效果裡。 |
 | `pdf` | PDF 專長欄的各行，第一行是空間不夠時只列的標題。省略時只有一行「名稱(類別)」。魔法學徒選了法表後，PDF 改列「法師表2戲1環」這樣的一行，這裡的行是還沒選法表時的提示。 |
 
@@ -667,7 +667,7 @@ en:
 | `components` | `[ V, S, M ]`（依此順序）。有 `M` 時各文字區塊都要寫 `material`。 |
 | `duration` | `instantaneous` 立即、`until-dispelled` 直到被解除、`until-dispelled-or-triggered` 直到被解除或觸發、`special` 特殊，或 `{ rounds: N }`（輪；分鐘、小時、天為 `minutes`、`hours`、`days`）；`upTo: true` 顯示「最長」。 |
 | `concentration` | `true`：需要專注（顯示「專注，最長…」，跑團追蹤專注）。 |
-| `save` | 目標要對抗**你的法術豁免 DC** 的豁免屬性：`wis`，兩種以上寫陣列 `[con, dex]`（照力敏體智感魅的順序，建置檢查）。只標對抗施法者 DC 的豁免；給豁免加值或優勢（祝福術、加速術）、施法者自己做的豁免（異界探知的 DC 15）、對抗你 DC 的屬性檢定（幻術的調查檢定）不標。給予法術判斷要不要讓玩家選施法屬性時讀這個（`SpellCatalog.getSaveAbilities()`，見 BEHAVIOR.md「給予法術」）；新增法術時直接手寫。 |
+| `save` | 目標要對抗**你的法術豁免 DC** 的豁免屬性：`wis`，兩種以上寫陣列 `[con, dex]`（照力敏體智感魅的順序，建置檢查）。只標對抗施法者 DC 的豁免；給豁免加值或優勢（祝福術、加速術）、施法者自己做的豁免（異界探知的 DC 15）、對抗你 DC 的屬性檢定（幻術的調查檢定）不標。給予法術判斷要不要讓玩家選施法屬性時讀這個（`SpellCatalog.getSaveAbilities()`）；新增法術時直接手寫。 |
 | `usesSpellcasting` | `true`：沒有 `save`、法術攻擊（outcomes 的 `attack: spell`）與 `abilityModifier`，但仍用到你的施法數字：目標對抗你的法術豁免 DC 做屬性檢定（次級幻象的調查檢定）、召喚物或效果用你的法術攻擊或 DC（召喚龍、尋獲坐騎），或用你的施法屬性調整值（英雄氣概、橡棍術、解除魔法）。已有那三種的法術不寫（建置檢查）。和 `save` 一樣給給予法術判斷要不要問施法屬性；新增法術時直接手寫。 |
 | `upcast` | `true`：以更高環位施放有額外效果（跑團施法視窗可選更高環位）。網站版說明的最後一條寫「升環施法：…」，建置會核對有沒有這一條。 |
 
@@ -779,7 +779,7 @@ actions:
 - `traits`、`actions`、`bonusActions`、`reactions`、`legendary`（`{ uses, lair, actions }`，開頭說明由程式產生）。
 - `lair`：**預留給自訂生物**（巢穴描述 `text`、巢穴動作 `actions`、區域效應 `effects`，都是中文段落）。SRD 5.2.1 沒有這些內容，`source: srd` 的檔案寫了就建置失敗。
 
-玩家在網站上寫的自訂生物（5c）不在內容檔：存在裝置上的自訂內容庫，用同一個格式（少數差別見 BEHAVIOR.md「自訂生物」與 `user-content.js` 的 `normalizeCreature()`），經同一支 `bestiary.js` 畫資料卡。
+玩家在網站上寫的自訂生物（5c）不在內容檔：存在裝置上的自訂內容庫，用同一個格式（網站端的正規化見 `user-content.js` 的 `normalizeCreature()`），經同一支 `bestiary.js` 畫資料卡。
 
 ### 條目
 
@@ -808,7 +808,7 @@ actions:
 
 ## 魔法物品
 
-玩家在角色卡上自己做的物品（「自創房規資料庫」總覽的自訂物品，6a）不是內容檔：存在裝置上的自訂內容庫，掛進同一個魔法物品目錄（`MagicItemCatalog.setUserItems()`，名稱一律以「(自訂)」結尾，所以內建的品名與魔法物品名稱都不可以有「(自訂)」，建置檢查），見 [BEHAVIOR.md](../BEHAVIOR.md)「自訂物品」。
+玩家在角色卡上自己做的物品（「自創房規資料庫」總覽的自訂物品，6a）不是內容檔：存在裝置上的自訂內容庫，掛進同一個魔法物品目錄（`MagicItemCatalog.setUserItems()`，名稱一律以「(自訂)」結尾，所以內建的品名與魔法物品名稱都不可以有「(自訂)」，建置檢查）。
 
 SRD 5.2.1「魔法物品 A–Z」共 258 件，一件一個檔案：`content/srd/magic-items/<id>.yaml`（檔名等於 `id`，開頭是 `$schema` 註解），建置時依 SRD 的英文名順序排列，格式定義是 `content/schema/magic-item.schema.json`。魔法物品獨立於裝備內容檔（`content/srd/equipment/`）與 `equipment-notes.js`、`equipment-shop.js`；基本款只引用裝備的中文品名。說明文字逐字取自繁中譯文，只放中文和 `nameEn`，英文內文不進內容檔與產物。
 
@@ -981,7 +981,7 @@ hints:
 | `shop.yaml` | 商店分類頁籤、冒險用品的分組排列、「全部」裡的位置、裝備頁區塊與「多種」群組對應的商店分類 | `EQUIPMENT_SHOP_LAYOUT` |
 
 - **武器**：`name`、`category`（`simple` 簡易、`martial` 軍用、`special` 特殊）、`kind`（`melee` 近戰、`ranged` 遠程）、`damage: { dice, type }`（`type` 是 `bludgeoning`／`piercing`／`slashing`；吹箭筒的固定傷害寫 `dice: "1"`）、`properties`（依顯示順序：`light` 輕型、`finesse` 靈巧、`heavy` 重型、`twoHanded` 雙手、`reach` 觸及、`loading` 裝填，帶數值的寫成 `{ thrown: [20, 60] }` 投擲、`{ versatile: 1d10 }` 兩用、`{ ammunition: { range: [80, 320], ammo: 箭矢 } }` 彈藥、`{ twoHanded: unlessMounted }` 雙手（除非騎乘））、`mastery`、`weight`、`price`（顯示文字）。建置把簡易、軍用武器依 `category`＋`kind` 分成網站原本的四個清單（中文欄位，屬性文字 `屬性1`～`屬性4` 由 `properties` 組回；商店、搜尋、PDF、裝備摘要照舊讀），另產生 `EQUIPMENT_WEAPON_DEFINITIONS`（每把武器的分類、近戰／遠程、傷害、屬性 id 與射程、兩用骰、彈藥、精通），規則判斷讀這份（`index.html` 的 `getWeaponDefinition()`），不從名稱清單或屬性文字判斷。
-- **特殊武器**（`category: special`，例如「鏈條（武器）」）：只供手持、不是商品，不寫 `weight`、`price`（可以沒有 `mastery`），不進四個清單，另放在 `weapons_special`；名稱不能和物品欄目錄的品名相同，而且要有物品經 `inventory.yaml` 的 `wieldedAs` 指到它（建置檢查）。角色只有明確給予熟練時才熟練、才出現在主手、副手下拉（見 BEHAVIOR.md「物品欄與商店」）。特殊護甲（`armor.yaml` 的分類「特殊」）同理，只有給予訓練時才出現在護甲下拉。
+- **特殊武器**（`category: special`，例如「鏈條（武器）」）：只供手持、不是商品，不寫 `weight`、`price`（可以沒有 `mastery`），不進四個清單，另放在 `weapons_special`；名稱不能和物品欄目錄的品名相同，而且要有物品經 `inventory.yaml` 的 `wieldedAs` 指到它（建置檢查）。角色只有明確給予熟練時才熟練、才出現在主手、副手下拉。特殊護甲（`armor.yaml` 的分類「特殊」）同理，只有給予訓練時才出現在護甲下拉。
 - **說明原文就是商店與物品欄的資料來源**：`notes.yaml` 的 `sections` 照舊是 HTML 片段（文字以外只能有 `<table>`），網站在開頁時從這段文字整理商店品項（`EQUIPMENT_SHOP_ITEMS`）：「品名（價格）」開始一個品項，「重量：」行是重量，「X（多種）」之後的「變體：」行與表格屬於 X 這一組，表格的最後一欄是價格、「數量」「重量」欄是每份發數與重量。改品名、價格或排版會改到商店與物品欄。
 - **物品欄品項的 ID 是品名**：存檔的物品（`itemId`）、攜帶物品文字整理成標籤，都用這些中文品名。建置照網站的算法（`tools/equipment-content/shop-items.js` 整理商店品項，再由 `inventory.js` 算出目錄）比對 `equipment-id-baseline.json`；品名不見、改名或新增都會讓建置失敗，確認是刻意的（改名、移除要先處理舊資料相容）才執行 `npm run build -- --update-id-baseline`。`validate-spell-search.js --equipment-only` 另外確認網站執行時整理出的目錄和基準檔一樣。
 - 建置另外檢查：武器與護甲品名不重複、盾牌只放在 `shield`、每把武器的精通在 `weaponRules.mastery` 有說明、簡易與軍用武器有 `weight`、`price`、`mastery`、工具與工具組 `id` 不重複、`shop.yaml` 用到的分類 id 都在 `categories`，以及套組內容物、容器、`wieldedAs`、`itemActions`、`curated`、`allViewHomes` 的品名都是物品欄目錄的品名、`wieldedAs` 指到的是武器。
