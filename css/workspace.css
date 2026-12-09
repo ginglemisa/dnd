@@ -46,6 +46,11 @@
   border-bottom: 1px solid var(--border-strong);
 }
 
+:where(html[data-ui-theme="warm"]) .workspace-home__masthead {
+  background-image: url("../images/paper-warm-texture.webp");
+  background-repeat: repeat;
+}
+
 .workspace-home__brand {
   width: clamp(10.8rem, 31.5vw, 20.25rem);
   max-width: 100%;
