@@ -5,8 +5,8 @@
 }
 
 :where(html:not([data-ui-theme="warm"])) .tabletop-sheet {
-  backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .tabletop-summary {

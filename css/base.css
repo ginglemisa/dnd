@@ -276,8 +276,8 @@ label {
 :where(html:not([data-ui-theme="warm"])) .tabs-shell {
   border: 1px solid var(--border);
   border-radius: 1.35rem;
-  backdrop-filter: var(--glass);
   -webkit-backdrop-filter: var(--glass);
+  backdrop-filter: var(--glass);
   box-shadow: 0 14px 34px rgba(17, 31, 63, 0.11), inset 0 1px 0 rgba(255, 255, 255, 0.72);
 }
 
@@ -1239,8 +1239,8 @@ html:not(.page-swipe-zoomed) #character-features-modal .output {
 :where(html:not([data-ui-theme="warm"])) .section {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  backdrop-filter: var(--glass);
   -webkit-backdrop-filter: var(--glass);
+  backdrop-filter: var(--glass);
   transition: border-color 0.22s ease, box-shadow 0.22s ease;
 }
 

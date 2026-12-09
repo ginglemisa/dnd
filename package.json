@@ -2,14 +2,17 @@
   "scripts": {
     "build": "node tools/build.js",
     "dev": "node tools/dev-server.js",
-    "test": "node tools/build.js && node tools/run-validations.js",
+    "test": "node tools/build.js && npm run check:design && node tools/run-validations.js",
+    "check:design": "node tools/validate-css.js && node validate-design-checks.js && node tools/validate-contrast-audit.js && node tools/contrast-audit.js --check",
     "assets:private": "node tools/copy-private-assets.js",
     "build:offline": "pwsh -NoProfile -File build-offline-nopdf.ps1"
   },
   "devDependencies": {
     "ajv": "^8.20.0",
     "clean-css": "^5.3.3",
+    "css-tree": "^3.2.1",
     "html-minifier-terser": "^7.2.0",
+    "htmlparser2": "^10.1.0",
     "playwright": "^1.63.0",
     "terser": "^5.51.4",
     "yaml": "^2.9.1"

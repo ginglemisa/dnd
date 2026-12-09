@@ -1,5 +1,5 @@
 # 網站上線：push 到 main（或手動執行）時，產生網站需要的檔案並部署 GitHub Pages。
-# 回歸測試在本機推送前完成，這裡不重複執行。
+# 完整回歸測試在本機推送前完成；這裡共用輕量的設計工程檢查。
 # - magic-item-content.generated.js（魔法物品資料）、magic-item-text.generated.js（魔法物品說明，網站延遲載入）、bestiary-index.generated.js（怪物資料庫清單）、bestiary-data.generated.js（怪物資料庫完整資料，網站延遲載入）、spell-content.generated.js（法術資料）、spell-srd.generated.js（法術 SRD 版譯文，網站延遲載入）、class-content.generated.js（職業資料）、class-srd.generated.js（職業 SRD 版譯文，網站延遲載入）、feat-content.generated.js（專長資料）、background-content.generated.js（背景資料）、race-content.generated.js（種族資料）、tool-content.generated.js、equipment-text.generated.js、equipment-content.generated.js（工具與裝備資料）與 twd20.html（離線角色卡）是衍生產物，不在 repo 裡，由這裡產生。
 #   class-content.private.generated.js 在上線建置一律是空檔（網站固定會載入它；私人內容包只存在使用者電腦）。
 # - 內容檔有錯時 npm run build 會失敗，不會部署，正式站維持上一個版本。
@@ -39,6 +39,11 @@ jobs:
 
       - name: 產生怪物、法術、職業、專長、背景與種族資料（並更新 index.html 的快取版本）
         run: npm run build -- --stamp-version
+
+      - name: 檢查 CSS 相容性與必要文字對比
+        env:
+          DND_BROWSER_CHANNEL: chrome
+        run: npm run check:design
 
       - name: 產生離線角色卡
         shell: pwsh
