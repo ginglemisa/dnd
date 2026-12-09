@@ -35,10 +35,13 @@ const path = require("path");
 const zlib = require("zlib");
 const { execFileSync } = require("child_process");
 const { chromium } = require("playwright");
+require("./regression-legal-notice");
+const { gotoWorkspaceSheet } = require("./regression-workspace");
 
 const REPO = path.resolve(__dirname, "..");
-// 工具本身改了，舊的基準快照就不能沿用。
-const TOOL_HASH = require("crypto").createHash("sha1").update(fs.readFileSync(__filename)).digest("hex").slice(0, 12);
+// 工具或共用進頁流程改了，舊的基準快照就不能沿用。
+const TOOL_HASH = [__filename, require.resolve("./regression-workspace"), require.resolve("./regression-legal-notice")]
+  .reduce((hash, file) => hash.update(fs.readFileSync(file)), require("crypto").createHash("sha1")).digest("hex").slice(0, 12);
 const optionKey = options => ({ quick: !!options.quick, widths: options.widths || null, only: options.only || null, appearance: options.appearance || null, every: !!options.every, fresh: !!options.fresh });
 const APPEARANCES = [
   { id: "classic-light", theme: "classic", mode: "light" },
@@ -684,7 +687,7 @@ async function prepareCharacters(browser, baseUrl, names) {
     try {
       const page = await context.newPage();
       await page.addInitScript(installStorage, { entries: {}, theme: "classic", mode: "light" });
-      await page.goto(baseUrl);
+      await gotoWorkspaceSheet(page, baseUrl);
       await page.evaluate(settlePage);
       const hash = await setupCharacter(page, name, fixtures.warnings);
       if (hash) fixtures.share[name] = hash;
@@ -763,7 +766,9 @@ async function captureJob(browser, baseUrl, fixtures, job, outDir, onCapture) {
     const shared = screenDef.char.startsWith("share:") ? screenDef.char.slice(6) : null;
     await page.addInitScript(installStorage, { entries: shared ? {} : fixtures[screenDef.char] || {}, theme: first.theme, mode: first.mode });
     if (shared && !fixtures.share[shared]) throw new Error(`沒有 ${shared} 的分享網址`);
-    await page.goto(shared ? `${baseUrl}${fixtures.share[shared]}` : baseUrl);
+    // 分享與法律聲明維持直接進頁；一般畫面經正常工作區流程選角色。
+    if (shared || screenDef.keepLegal) await page.goto(shared ? `${baseUrl}${fixtures.share[shared]}` : baseUrl);
+    else await gotoWorkspaceSheet(page, baseUrl);
     await page.waitForLoadState("load");
     await page.evaluate(settlePage);
     assertResources();

@@ -1,25 +1,38 @@
-// 主題文字對比量測（開發用，不在 npm test，也不改任何檔案）。先 npm run build。
+// 主題文字對比量測（不改任何檔案）。先 npm run build。
 // 用法：
 //   node tools/contrast-audit.js                         四種外觀的 token 表與實際閱讀區塊
 //   node tools/contrast-audit.js --mode dark --theme warm  只量指定外觀
 //   node tools/contrast-audit.js --tokens-only           只算 token 表
+//   node tools/contrast-audit.js --check                 檢查共用視窗本文、次要文字、主要按鈕與停用下拉
 //   node tools/contrast-audit.js --candidates c.json     另外量候選色（只注入頁面，不改原始碼）
 //       c.json：{ "dark": { "warm": "--text-body:#E2D6C2;" } }
 //   node tools/contrast-audit.js --shots <資料夾> --viewport 390x844   存截圖（資料夾自訂，勿放進 repo）
 //   node tools/contrast-audit.js --external              量外部網站的本文與次要文字（會連到第三方網站）
-// 判斷線：WCAG 2 的 4.5:1 為硬門檻；本文 Lc 75 為下限、約 90 為理想；要閱讀的次要文字 Lc 60 以上。
+// --check 只強制上述元件的 WCAG 2 4.5:1，不把 token 表的任意組合當成使用契約。
+// APCA 只報告，設計目標見 DESIGN.md；本文的硬性 Lc 門檻尚未定案。
 // WCAG 2 會高估深色對比，暗色不能只看它。Lc 為 APCA-W3 0.0.98G 公式，取絕對值。
 "use strict";
 const fs = require("fs");
 const http = require("http");
 const path = require("path");
 const { chromium } = require("playwright");
+require("./regression-legal-notice");
+const { gotoWorkspaceSheet } = require("./regression-workspace");
 
 const ROOT = path.resolve(__dirname, "..");
 const MODES = ["light", "dark"];
 const THEMES = ["classic", "warm"];
 const TEXT_TOKENS = ["--text", "--text-body", "--text-muted", "--accent", "--accent-strong", "--class-tagline", "--danger", "--warning", "--success", "--disabled-text"];
 const SURFACE_TOKENS = ["--bg", "--surface", "--surface-strong", "--surface-soft", "--surface-muted", "--input-bg", "--accent-soft", "--disabled-bg"];
+// 使用真實 AppDialog 元件與既有樣式，量測套用 cascade 後的配色。
+// 本文／主按鈕：tabletop.css；次要說明：dialogs.css；停用 select：base.css、late-overrides.css。
+const CHECK_ROOT = '.app-dialog[data-variant="contrast-audit"]';
+const CHECK_SAMPLES = [
+  { label: "視窗本文", selector: `${CHECK_ROOT} [data-contrast-sample="body"]` },
+  { label: "次要說明", selector: `${CHECK_ROOT} .calculation-dialog-note` },
+  { label: "停用下拉", selector: `${CHECK_ROOT} select:disabled` },
+  { label: "主要按鈕", selector: `${CHECK_ROOT} .app-dialog__button--primary` }
+];
 const SECONDARY_SELECTOR = 'figcaption, small, time, cite, [class*="muted" i], [class*="secondary" i], [class*="subtle" i], [class*="caption" i], [class*="meta" i]';
 const EXTERNAL_SITES = [
   ["GitHub", "https://github.com/microsoft/vscode", "article p, .markdown-body p"],
@@ -33,12 +46,13 @@ const EXTERNAL_SITES = [
 ];
 
 function parseArgs(argv) {
-  const args = { modes: MODES, themes: THEMES, tokensOnly: false, external: false, candidates: null, shots: null, viewport: { width: 1280, height: 900 } };
+  const args = { modes: MODES, themes: THEMES, check: false, tokensOnly: false, external: false, candidates: null, shots: null, viewport: { width: 1280, height: 900 } };
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
     if (flag === "--mode") args.modes = [argv[++i]];
     else if (flag === "--theme") args.themes = [argv[++i]];
     else if (flag === "--tokens-only") args.tokensOnly = true;
+    else if (flag === "--check") args.check = true;
     else if (flag === "--external") args.external = true;
     else if (flag === "--candidates") args.candidates = JSON.parse(fs.readFileSync(argv[++i], "utf8"));
     else if (flag === "--shots") args.shots = path.resolve(argv[++i]);
@@ -47,12 +61,20 @@ function parseArgs(argv) {
   }
   if (args.modes.some(mode => !MODES.includes(mode))) throw new Error("--mode 只能是 light 或 dark");
   if (args.themes.some(theme => !THEMES.includes(theme))) throw new Error("--theme 只能是 classic 或 warm");
+  if (args.check && (args.tokensOnly || args.external)) throw new Error("--check 需要本站的實際元件，不能搭配 --tokens-only 或 --external");
+  if (args.check && args.candidates && !args.modes.some(mode => args.themes.some(theme => typeof args.candidates[mode]?.[theme] === "string" && args.candidates[mode][theme].trim()))) {
+    throw new Error("候選檔在所選外觀中沒有可量測的 CSS");
+  }
   return args;
 }
 
-function wcag(a, b) {
+function luminance(rgb) {
   const channel = c => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
-  const luminance = ([r, g, b]) => 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+  const [r, g, b] = rgb;
+  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+}
+
+function wcag(a, b) {
   const [x, y] = [luminance(a), luminance(b)];
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
@@ -80,6 +102,21 @@ function installColorHelpers() {
   const cache = new Map();
   const parse = color => {
     if (cache.has(color)) return cache.get(color);
+    if (!color || !CSS.supports("color", color)) throw new Error(`無法解析顏色：${color || "（空值）"}`);
+    // Canvas 忽略無法解析的顏色；用兩個哨兵防止它悄悄沿用舊值。
+    context.fillStyle = "#010203";
+    context.fillStyle = color;
+    const first = context.fillStyle;
+    context.fillStyle = "#040506";
+    context.fillStyle = color;
+    if (first !== context.fillStyle) throw new Error(`Canvas 無法解析顏色：${color}`);
+    // 保留瀏覽器序列化的 sRGB 小數；讀像素會把 alpha 四捨五入到 1/255。
+    const rgba = context.fillStyle.match(/^rgba?\(\s*([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\s*\)$/);
+    if (rgba) {
+      const value = [Number(rgba[1]), Number(rgba[2]), Number(rgba[3]), rgba[4] === undefined ? 1 : Number(rgba[4])];
+      cache.set(color, value);
+      return value;
+    }
     context.clearRect(0, 0, 1, 1);
     context.fillStyle = "rgba(0,0,0,0)";
     context.fillStyle = color;
@@ -117,7 +154,35 @@ function installColorHelpers() {
     }
     return { rgb: layers.reverse().reduce((back, layer) => over(layer, back), [255, 255, 255]).map(Math.round), gradient };
   };
-  window.__contrast = { parse, over, background };
+  // 硬性檢查採保守背景區間：不把半透明視窗下面的內容猜成固定色。
+  // 單一、不透明 RGB 線性漸層用各色頻的上下界；其他圖片視為未知背景。
+  // 未知背景若直接承載文字會得到 1:1，不能因解析不到色標而誤判通過。
+  const backgroundBounds = element => {
+    const ancestors = [];
+    for (let e = element; e; e = e.parentElement) ancestors.push(e);
+    let low = [0, 0, 0];
+    let high = [255, 255, 255];
+    for (const e of ancestors.reverse()) {
+      const style = getComputedStyle(e);
+      const color = parse(style.backgroundColor);
+      low = over(color, low);
+      high = over(color, high);
+      if (style.backgroundImage === "none") continue;
+      const colors = style.backgroundImage.match(/rgba?\([^)]*\)/g) || [];
+      const remainder = style.backgroundImage.replace(/rgba?\([^)]*\)/g, "COLOR");
+      const simple = /^linear-gradient\([\w\s.,%+\-]*\)$/.test(remainder) && !/\bin\b/i.test(remainder);
+      const stops = simple ? colors.map(parse) : [];
+      if (stops.length >= 2 && stops.every(stop => stop[3] === 1)) {
+        low = [0, 1, 2].map(i => Math.min(...stops.map(stop => stop[i])));
+        high = [0, 1, 2].map(i => Math.max(...stops.map(stop => stop[i])));
+      } else {
+        low = [0, 0, 0];
+        high = [255, 255, 255];
+      }
+    }
+    return { low, high };
+  };
+  window.__contrast = { parse, over, background, backgroundBounds };
 }
 
 function readTokens({ textTokens, surfaceTokens }) {
@@ -203,8 +268,103 @@ function printTokens(tokens) {
   if (tokens.onAccent) console.log(`  on-accent：${Object.entries(tokens.fills).map(([name, back]) => `${name.replace(/^--/, "")} ${hex(back)} ${pair(tokens.onAccent, back)}`).join("；")}`);
 }
 
+function readCheckSamples({ samples, theme, mode }) {
+  const { parse, backgroundBounds } = window.__contrast;
+  const actual = document.documentElement.dataset;
+  if (actual.uiTheme !== theme || actual.theme !== mode) {
+    throw new Error(`外觀未正確套用：預期 ${theme} ${mode}，實際 ${actual.uiTheme} ${actual.theme}`);
+  }
+  const tokens = getComputedStyle(document.documentElement);
+  const required = ["--surface-strong", "--overlay", "--text-body", "--text-muted", "--on-accent", "--accent-strong"];
+  if (theme === "warm" || mode === "dark") required.push("--disabled-bg", "--action-fill", "--action-hover");
+  for (const name of required) {
+    const value = tokens.getPropertyValue(name).trim();
+    if (!value) throw new Error(`必要 token 缺值：${name}`);
+    try { parse(value); } catch (error) { throw new Error(`${name}：${error.message}`); }
+  }
+  const fill = tokens.getPropertyValue("--accent-gradient").trim();
+  if (!fill || !CSS.supports("background", fill)) throw new Error("必要 token 無法解析：--accent-gradient");
+  return samples.map(({ label, selector }) => {
+    const elements = document.querySelectorAll(selector);
+    if (elements.length !== 1) throw new Error(`${label}：預期一個量測元素，找到 ${elements.length} 個（${selector}）`);
+    const element = elements[0];
+    const rect = element.getBoundingClientRect();
+    const text = element instanceof HTMLSelectElement ? element.selectedOptions[0]?.textContent : element.textContent;
+    if (!text?.trim() || rect.width < 1 || rect.height < 1) throw new Error(`${label}：沒有可量測的可見文字（${selector}）`);
+    for (let e = element; e; e = e.parentElement) {
+      const style = getComputedStyle(e);
+      if (style.display === "none" || style.visibility !== "visible" || Number(style.opacity) !== 1 || style.filter !== "none" || style.mixBlendMode !== "normal") {
+        throw new Error(`${label}：元素隱藏或帶有不支援的透明度／濾鏡，不能判定通過（${selector}）`);
+      }
+    }
+    const style = getComputedStyle(element);
+    const color = parse(style.webkitTextFillColor || style.color);
+    if (color[3] !== 1) throw new Error(`${label}：半透明文字需要另行量測，不能判定通過（${selector}）`);
+    return { label, selector, text: color.slice(0, 3), ...backgroundBounds(element) };
+  });
+}
+
+function checkResult(sample) {
+  const value = luminance(sample.text);
+  const min = luminance(sample.low);
+  const max = luminance(sample.high);
+  // 背景的亮度範圍跨過文字時，不能保證任何最小對比。
+  const back = value >= min && value <= max ? sample.text
+    : wcag(sample.text, sample.low) < wcag(sample.text, sample.high) ? sample.low : sample.high;
+  return { ...sample, back, ratio: wcag(sample.text, back), lc: lc(sample.text, back) };
+}
+
+async function settleContrastSample(selector) {
+  const root = document.querySelector(selector);
+  if (!root) throw new Error(`量測元件不存在：${selector}`);
+  await document.fonts.ready;
+  for (let round = 0; round < 6; round += 1) {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const active = root.getAnimations({ subtree: true }).filter(animation => animation.playState === "running" || animation.pending);
+    if (!active.length) return;
+    for (const animation of active) {
+      if (!Number.isFinite(animation.effect?.getComputedTiming().endTime)) throw new Error(`量測元件有無限動畫：${selector}`);
+      animation.finish();
+    }
+  }
+  throw new Error(`量測元件的動畫未能穩定：${selector}`);
+}
+
+async function checkEssentialContrast(page, theme, mode) {
+  await page.evaluate(() => {
+    void AppDialog.showContent({
+      variant: "contrast-audit", title: "配色量測", message: "共用視窗的主要閱讀文字。", confirmLabel: "確定",
+      renderContent(body) {
+        body.querySelector("p").dataset.contrastSample = "body";
+        const note = document.createElement("p");
+        note.className = "calculation-dialog-note";
+        note.textContent = "仍需閱讀的次要說明文字。";
+        const select = document.createElement("select");
+        select.disabled = true;
+        select.dataset.stateTransient = "true";
+        select.setAttribute("aria-label", "停用下拉配色量測");
+        select.append(new Option("已鎖定的選項", "locked", true, true));
+        body.append(note, select);
+      }
+    });
+  });
+  const button = page.locator(CHECK_SAMPLES[3].selector);
+  await button.waitFor({ state: "visible" });
+  const settle = () => page.evaluate(settleContrastSample, CHECK_ROOT);
+  await settle();
+  const samples = await page.evaluate(readCheckSamples, { samples: CHECK_SAMPLES, theme, mode });
+  await button.hover();
+  await settle();
+  samples.push(...await page.evaluate(readCheckSamples, { samples: [{ ...CHECK_SAMPLES[3], label: "主要按鈕懸停" }], theme, mode }));
+  const rows = samples.map(checkResult);
+  for (const row of rows) {
+    console.log(`  ${row.ratio >= 4.5 ? "✔" : "✘"} ${row.label}：${row.ratio.toFixed(2)}:1　Lc ${row.lc.toFixed(0)}　${hex(row.text)}/${hex(row.back)}${row.ratio < 4.5 ? `　低於 4.5:1（${row.selector}）` : ""}`);
+  }
+  return rows;
+}
+
 async function auditTheme(browser, url, args, theme, mode, variant) {
-  const page = await browser.newPage({ viewport: args.viewport });
+  const page = await browser.newPage({ viewport: args.viewport, reducedMotion: "reduce" });
   page.setDefaultTimeout(8000);
   try {
     await page.addInitScript(([themeValue, modeValue]) => {
@@ -214,12 +374,20 @@ async function auditTheme(browser, url, args, theme, mode, variant) {
         localStorage.setItem("dnd.uiTheme.v1", themeValue);
       } catch {}
     }, [theme, mode]);
-    await page.goto(url);
-    await page.locator("#legal-close-btn").click().catch(() => {});
+    await gotoWorkspaceSheet(page, url);
+    if (await page.locator("#legal-close-btn").isVisible()) await page.locator("#legal-close-btn").click();
     const overrides = variant === "候選" ? args.candidates[mode]?.[theme] : "";
     if (overrides) await page.addStyleTag({ content: `html[data-theme="${mode}"]{${overrides}}` });
     await page.evaluate(installColorHelpers);
     console.log(`\n== ${theme} ${mode}（${variant}）`);
+    if (args.check) {
+      const rows = await checkEssentialContrast(page, theme, mode);
+      if (args.shots) {
+        fs.mkdirSync(args.shots, { recursive: true });
+        await page.screenshot({ path: path.join(args.shots, `${mode}-${theme}-${variant === "候選" ? "next" : "now"}-check.png`) });
+      }
+      return rows;
+    }
     printTokens(await page.evaluate(readTokens, { textTokens: TEXT_TOKENS, surfaceTokens: SURFACE_TOKENS }));
     if (args.tokensOnly) return;
     const shot = async name => {
@@ -312,11 +480,22 @@ async function main() {
     }
     await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
+    const checked = [];
     for (const theme of args.themes) {
       for (const mode of args.modes) {
-        await auditTheme(browser, url, args, theme, mode, "目前");
-        if (args.candidates?.[mode]?.[theme]) await auditTheme(browser, url, args, theme, mode, "候選");
+        const current = await auditTheme(browser, url, args, theme, mode, "目前");
+        if (current) checked.push(...current);
+        if (args.candidates?.[mode]?.[theme]) {
+          const candidate = await auditTheme(browser, url, args, theme, mode, "候選");
+          if (candidate) checked.push(...candidate);
+        }
       }
+    }
+    if (args.check) {
+      if (!checked.length) throw new Error("沒有完成任何必要配色量測");
+      const failed = checked.filter(row => row.ratio < 4.5);
+      console.log(`\n必要配色：${checked.length} 項，${failed.length} 項低於 WCAG 4.5:1。背景取保守值；APCA 僅報告。`);
+      if (failed.length) process.exitCode = 1;
     }
   } finally {
     await browser.close();
@@ -324,7 +503,9 @@ async function main() {
   }
 }
 
-main().catch(error => {
+if (require.main === module) main().catch(error => {
   console.error(error);
   process.exitCode = 1;
 });
+
+module.exports = { installColorHelpers, readCheckSamples, checkResult, settleContrastSample };
