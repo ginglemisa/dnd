@@ -1856,7 +1856,7 @@ async function verifyMulticlassSpellcasting(browser, url) {
     assert.ok(["medium", "narrow", "scroll"].includes(dialog.fit), `C6 手機：8 個頁籤縮寫（${dialog.fit}）`);
     assert.deepEqual([dialog.bodyFits, dialog.tabsFit], [true, true], "C6 手機：頁籤不把視窗撐寬");
     await page.keyboard.press("Escape");
-    // 跑團標題：兩個以上職業時「多職 · 等級 <總等級> · 種族」，單職業照舊（12-02）。
+    // 跑團標題：兩個以上職業時「多職LV<總等級> | 種族」，單職業顯示職業名稱與等級。
     const headers = await page.evaluate(async base => {
       const read = () => { TabletopMode.refresh(); return document.getElementById("tabletop-character-summary").textContent; };
       TabletopMode.setMode("tabletop");
@@ -1867,7 +1867,7 @@ async function verifyMulticlassSpellcasting(browser, url) {
       TabletopMode.setMode("sheet");
       return [multi, single];
     }, base);
-    assert.deepEqual(headers, ["多職 · 等級 8 · 人類", "法師 · 等級 3 · 人類"], "C6：跑團標題兼職時寫多職與總等級");
+    assert.deepEqual(headers, ["多職LV8 | 人類", "法師LV3 | 人類"], "C6：跑團標題兼職時寫多職與總等級");
     await page.setViewportSize({ width: 1100, height: 850 });
     assert.deepEqual(errors, [], "C6：沒有執行錯誤");
     console.log("Multiclass spellcasting (C6): merged slots, pact card, per-class abilities and limits, prepare tabs, rest and casting passed.");
