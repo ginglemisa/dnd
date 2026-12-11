@@ -400,7 +400,7 @@
     if (globalScope.TabletopMode?.getShapeForm?.()) return { type, merged: true, available: 0 };
     const ammo = inventory.getEquippedAmmo();
     if (!ammo || inventory.getAmmunitionType(ammo.itemId) !== type) return { type, available: 0 };
-    return { type, label: inventory.getLabel(ammo), quantity: ammo.quantity, available: inventory.getAvailableAmmoCount() };
+    return { type, label: inventory.getLabel(ammo).replace(ammo.itemId, type), quantity: ammo.quantity, available: inventory.getAvailableAmmoCount() };
   }
 
   function getAttackAmmo(check) {
@@ -750,12 +750,11 @@
     list.appendChild(item);
   }
 
-  function appendWeaponResolutionControls(section, weapon) {
+  function appendWeaponResolutionControls(footer, weapon) {
     const equipped = getEquippedWeapon(weapon.hand);
     const kind = globalScope.isUnarmedHandChoice?.(globalScope.getEquipmentRuleName?.(equipped)) ? "unarmed" : "weapon";
     const base = getResolutionAttack({ kind, hand: weapon.hand });
     if (!base) return;
-    const controls = createElement("div", "tabletop-action-resource-control");
     for (const mode of base.modes) {
       const modeLabel = mode === "ranged" ? "遠程" : "近戰";
       const text = base.modes.length === 1 ? "結算攻擊" : `結算${modeLabel}攻擊`;
@@ -771,9 +770,8 @@
           effect: base.damage.length ? { kind: "damage" } : { kind: "manual", text: "請依這次攻擊的數值處理傷害。" }
         }]
       }, button));
-      controls.append(button);
+      footer.append(button);
     }
-    section.append(controls);
   }
 
   function createWeaponSummary(weapon) {
@@ -785,19 +783,18 @@
     appendDefinition(list, "命中", weapon.hit, "hit", `${weapon.label}${weapon.name ? ` ${weapon.name}` : ""}`,
       () => spendAttackAmmo({ kind: "attack", attack: "weapon", hand: weapon.hand }));
     appendDefinition(list, "傷害", weapon.damage, "damage", `${weapon.label}${weapon.name ? ` ${weapon.name}` : ""}`);
-    const noteField = appendDefinition(list, "備註", weapon.note);
+    list.querySelectorAll("dt").forEach(term => term.classList.add("sr-only"));
+    section.appendChild(list);
+
+    const footer = createElement("div", "tabletop-weapon-footer");
+    if (weapon.note) footer.append(createElement("span", "tabletop-weapon-note-text", weapon.note));
     if (weapon.mastery && weapon.masteryRule) {
-      const note = noteField.querySelector("dd");
-      const noteText = createElement("span", "tabletop-weapon-note-text", weapon.note || "—");
-      noteText.title = weapon.note || "—";
       const masteryButton = createElement("button", "tabletop-source-tag tabletop-weapon-mastery", `精通：${weapon.mastery}`);
       masteryButton.type = "button";
       masteryButton.dataset.weaponRuleKind = "mastery";
       masteryButton.dataset.weaponRule = weapon.masteryRule;
       masteryButton.setAttribute("aria-label", `精通：${weapon.mastery}，點擊查看說明`);
-      noteField.classList.add("tabletop-weapon-field--note-with-mastery");
-      note?.replaceChildren(noteText, masteryButton);
-      // 可以替換的精通另起一行，每個都能點開說明。
+      footer.append(masteryButton);
       if (weapon.masteryOptions?.length) {
         const options = createElement("span", "tabletop-weapon-mastery-options");
         options.appendChild(createElement("span", "tabletop-weapon-mastery-options-label", "可換成"));
@@ -809,26 +806,17 @@
           button.setAttribute("aria-label", `可換成精通：${name}，點擊查看說明`);
           options.appendChild(button);
         });
-        noteField.classList.add("tabletop-weapon-field--magic-note");
-        note?.appendChild(options);
+        footer.append(options);
       }
     }
-    // 魔法武器的武器說明與裝備中的彈藥接在備註框裡的下一行；沒有備註也沒有精通時取代「—」。
-    const extraNotes = [
-      weapon.unarmedSource ? createElement("span", "tabletop-weapon-magic-note tabletop-weapon-unarmed-source", `徒手攻擊：${weapon.unarmedSource}`) : null,
-      weapon.magicNotes.length ? createElement("span", "tabletop-weapon-magic-note", weapon.magicNotes.join("")) : null,
-      weapon.ammo ? createElement("span", "tabletop-weapon-magic-note tabletop-weapon-ammo",
-        weapon.ammo.label ? `彈藥：${weapon.ammo.label} 剩 ${weapon.ammo.quantity}` : `需要${weapon.ammo.type}`) : null
-    ].filter(Boolean);
-    if (extraNotes.length) {
-      const note = noteField.querySelector("dd");
-      noteField.classList.add("tabletop-weapon-field--magic-note");
-      if (!weapon.note && !(weapon.mastery && weapon.masteryRule)) note?.replaceChildren(...extraNotes);
-      else note?.append(...extraNotes);
+    if (weapon.unarmedSource) footer.append(createElement("span", "tabletop-weapon-unarmed-source", `徒手攻擊：${weapon.unarmedSource}`));
+    if (weapon.magicNotes.length) footer.append(createElement("span", "tabletop-weapon-magic-note", weapon.magicNotes.join("")));
+    if (weapon.ammo) {
+      const { label, quantity, type } = weapon.ammo;
+      footer.append(createElement("span", "tabletop-weapon-ammo", label ? `${label} 剩 ${quantity}` : `需要${type}`));
     }
-    list.querySelectorAll("dt").forEach(term => term.classList.add("sr-only"));
-    section.appendChild(list);
-    appendWeaponResolutionControls(section, weapon);
+    appendWeaponResolutionControls(footer, weapon);
+    if (footer.childElementCount) section.append(footer);
     const transfer = weapon.held ? globalScope.InventoryUI?.buildBonusTransferControl?.(weapon.held) : null;
     if (transfer) section.appendChild(transfer);
     return section;
