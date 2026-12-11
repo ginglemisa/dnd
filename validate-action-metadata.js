@@ -1826,6 +1826,24 @@ async function verifyEquipmentLoadout(browser, url) {
     await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("actions"); });
     await page.waitForFunction(() => document.querySelector("#tabletop-panel-actions .tabletop-weapon-magic-note")?.textContent.includes("冰點以下"));
     assert.equal(await page.evaluate(() => document.querySelector('#tabletop-panel-actions .tabletop-weapon-fields .tabletop-inline-roll[aria-label*="傷害"]')?.disabled === false || !DiceRoller.isEnabled()), true, "the damage with an extra die stays rollable");
+    await magicNumbers({ mainHand: "騎槍", "fighter-weapon-mastery-pick-1": "騎槍", "atk-main-note": "   ",
+      ...inventoryOf({ uid: "lance", itemId: "騎槍", quantity: 1 }) });
+    const mainCard = page.locator('#tabletop-weapon-summary section[aria-label="主手武器攻擊"]');
+    await mainCard.getByText("精通：失衡", { exact: true }).waitFor();
+    assert.equal(await mainCard.getByText("—", { exact: true }).count(), 0, "an empty note has no placeholder");
+    const viewport = page.viewportSize();
+    for (const width of [360, 720]) {
+      await page.setViewportSize({ width, height: viewport.height });
+      const mastery = await mainCard.locator(".tabletop-weapon-mastery").boundingBox();
+      const resolve = await mainCard.locator("[data-weapon-resolution]").boundingBox();
+      assert.ok(mastery.y < resolve.y + resolve.height && resolve.y < mastery.y + mastery.height, `mastery and attack share a row at ${width}px`);
+    }
+    await page.setViewportSize(viewport);
+    for (const [weapon, ammo, expected] of [["火繩槍", "子彈，火器", "子彈"], ["投石索", "彈丸，投石索", "彈丸"]]) {
+      await magicNumbers({ mainHand: weapon, ...inventoryOf({ uid: "weapon", itemId: weapon, quantity: 1 },
+        { uid: "ammo", itemId: ammo, quantity: 20, ammo: true }) });
+      await mainCard.getByText(`${expected} 剩 20`, { exact: true }).waitFor();
+    }
     // 跑團武器卡顯示彈藥；無法補充時阻擋命中擲骰，純文字管理仍可擲骰。
     // 同品名、同魔法選項可自動換堆，普通與魔法及不同加值各自計算。
     const diceWasOn = await page.evaluate(() => DiceRoller.isEnabled());
@@ -1850,22 +1868,22 @@ async function verifyEquipmentLoadout(browser, url) {
       assert.equal(await history(), before, "a blocked shot adds no dice roll");
     };
     const stacks = () => page.evaluate(() => Inventory.entries().map(entry => [entry.uid, entry.quantity, entry.in || "", Boolean(entry.ammo)]));
-    await page.waitForFunction(() => document.querySelector("#tabletop-panel-actions .tabletop-weapon-ammo")?.textContent === "彈藥：箭矢+1 剩 2");
+    await page.waitForFunction(() => document.querySelector("#tabletop-panel-actions .tabletop-weapon-ammo")?.textContent === "箭矢+1 剩 2");
     assert.equal(await bowHit(), "+6", "the tabletop hit includes the arrow bonus");
     await fireBow();
-    await page.waitForFunction(() => document.querySelector("#tabletop-panel-actions .tabletop-weapon-ammo")?.textContent === "彈藥：箭矢+1 剩 1");
+    await page.waitForFunction(() => document.querySelector("#tabletop-panel-actions .tabletop-weapon-ammo")?.textContent === "箭矢+1 剩 1");
     assert.equal(await page.evaluate(() => Inventory.getEntry("arrows").quantity), 1, "a hit roll uses one arrow");
     await fireBow();
     await page.waitForFunction(() => Inventory.getEquippedAmmo()?.uid === "spare");
     await waitForToast(/箭矢\+1用完了，空的那堆放到身上；改用另一筆箭矢\+1（剩 3）。/u);
-    await page.waitForFunction(() => document.querySelector("#tabletop-panel-actions .tabletop-weapon-ammo")?.textContent === "彈藥：箭矢+1 剩 3");
+    await page.waitForFunction(() => document.querySelector("#tabletop-panel-actions .tabletop-weapon-ammo")?.textContent === "箭矢+1 剩 3");
     assert.deepEqual((await stacks()).filter(([uid]) => ["arrows", "spare"].includes(uid)), [["arrows", 0, "", false], ["spare", 3, "quiver", true]],
       "the empty stack stays as ×0 on the body, the identical stack in the quiver is equipped where it is");
     await page.evaluate(() => Inventory.update("spare", { quantity: 1 }));
     await fireBow();
     await page.waitForFunction(() => Inventory.getEntry("spare")?.quantity === 0);
     await waitForToast(/箭矢\+1用完了.*請補充/u);
-    await page.waitForFunction(() => document.querySelector("#tabletop-panel-actions .tabletop-weapon-ammo")?.textContent === "彈藥：箭矢+1 剩 0");
+    await page.waitForFunction(() => document.querySelector("#tabletop-panel-actions .tabletop-weapon-ammo")?.textContent === "箭矢+1 剩 0");
     assert.deepEqual([await page.evaluate(() => Inventory.getEquippedAmmo()?.uid), await bowHit()], ["spare", "+5"], "plain and +2 arrows do not replace +1 arrows, and an empty stack gives no bonus");
     await expectBlockedBow();
     assert.deepEqual(await stacks(), [["bow", 1, "", false], ["quiver", 1, "", false], ["arrows", 0, "", false], ["plain", 20, "", false], ["plus2", 4, "", false], ["spare", 0, "quiver", true], ["bolts", 5, "", false]],
@@ -1880,13 +1898,13 @@ async function verifyEquipmentLoadout(browser, url) {
     assert.equal(await page.evaluate(() => Inventory.getEntry("bolts").quantity), 5, "bolts are not used by a longbow");
     // 普通箭矢用完時同樣只換普通箭矢，不會換上魔法箭矢。
     await page.evaluate(() => { Inventory.setAmmo("plain", true); Inventory.update("plain", { quantity: 1 }); });
-    await page.waitForFunction(() => document.querySelector("#tabletop-panel-actions .tabletop-weapon-ammo")?.textContent === "彈藥：箭矢 剩 1");
+    await page.waitForFunction(() => document.querySelector("#tabletop-panel-actions .tabletop-weapon-ammo")?.textContent === "箭矢 剩 1");
     await fireBow();
     await page.waitForFunction(() => Inventory.getEntry("plain")?.quantity === 0);
     assert.deepEqual(await page.evaluate(() => [Inventory.getEquippedAmmo()?.uid, Inventory.getEntry("plus2").quantity]), ["plain", 4], "plain arrows are not replaced by magic arrows");
     const crafted = { classId: "user-cl-ammo0001", featureId: "user-cl-ammo0001-f1", optionId: "user-cl-ammo0001-f1-o1", expiry: "keep" };
     await magicNumbers({ mainHand: "長弓", ...inventoryOf(bow, arrows({ uid: "crafted-arrow", crafted, quantity: 1, ammo: true }), arrows({ uid: "replacement-arrows", quantity: 4 })) });
-    await ammoLine.filter({ hasText: /^彈藥：箭矢\+1 剩 1$/u }).waitFor();
+    await ammoLine.filter({ hasText: /^箭矢\+1 剩 1$/u }).waitFor();
     await fireBow();
     await page.waitForFunction(() => Inventory.getEquippedAmmo()?.uid === "replacement-arrows");
     assert.deepEqual(await page.evaluate(() => {

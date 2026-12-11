@@ -577,7 +577,7 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] #tabletop-panel-resources 
   background: var(--surface-strong);
 }
 
-#tabletop-panel-actions .tabletop-weapon-field .tabletop-source-tag {
+#tabletop-panel-actions .tabletop-weapon-footer .tabletop-source-tag {
   justify-self: center;
   min-height: 0;
   padding: 0.18rem 0.55rem;
@@ -585,47 +585,41 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] #tabletop-panel-resources 
   font-weight: 900;
 }
 
-:where(html:not([data-ui-theme="warm"])) #tabletop-panel-actions .tabletop-weapon-field .tabletop-source-tag {
+:where(html:not([data-ui-theme="warm"])) #tabletop-panel-actions .tabletop-weapon-footer .tabletop-source-tag {
   border: 1px solid rgba(255, 128, 42, 0.58);
   border-radius: 999px;
   background: rgba(255, 128, 42, 0.12);
   color: #a44505;
 }
 
-html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] #tabletop-panel-actions .tabletop-weapon-field .tabletop-source-tag {
+html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] #tabletop-panel-actions .tabletop-weapon-footer .tabletop-source-tag {
   color: #ffb27a;
 }
 
-:where(html[data-ui-theme="warm"]) #tabletop-panel-actions .tabletop-weapon-field .tabletop-source-tag {
+:where(html[data-ui-theme="warm"]) #tabletop-panel-actions .tabletop-weapon-footer .tabletop-source-tag {
   border: 1px solid var(--warning-border);
   border-radius: var(--radius-sm);
   background: var(--warning-soft);
   color: var(--warning);
 }
 
-#tabletop-panel-actions .tabletop-weapon-field--note-with-mastery dd {
+#tabletop-panel-actions .tabletop-weapon-footer {
   display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 0.45rem;
-}
-
-/* 魔法武器的武器說明：備註框裡另起一行，文字靠左、一般字重。 */
-#tabletop-panel-actions .tabletop-weapon-field--magic-note dd {
   flex-wrap: wrap;
-}
-
-#tabletop-panel-actions .tabletop-weapon-magic-note {
-  flex: 1 0 100%;
+  align-items: center;
+  gap: 0.4rem 0.55rem;
+  margin-top: 0.55rem;
+  font-size: var(--fs-sm);
   font-weight: 600;
-  line-height: 1.5;
-  text-align: left;
+  overflow-wrap: anywhere;
 }
 
-/* 可以替換的精通（戰術大師）：備註框裡另起一行，放不下就換行。 */
+#tabletop-panel-actions .tabletop-weapon-footer .tabletop-compact-button {
+  flex: 1 1 auto;
+}
+
 #tabletop-panel-actions .tabletop-weapon-mastery-options {
   display: flex;
-  flex: 1 0 100%;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.3rem 0.4rem;
@@ -637,10 +631,7 @@ html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] #tabletop-panel-acti
 }
 
 #tabletop-panel-actions .tabletop-weapon-note-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-weight: 800;
 }
 
 #tabletop-panel-actions .tabletop-weapon-mastery {
