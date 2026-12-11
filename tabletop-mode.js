@@ -5170,12 +5170,12 @@
         "尚未選擇種族"
       );
 
-    // 兼職（兩個以上職業，12-02 使用者定案）：職業寫「多職」、等級寫總等級；單職業照舊（起始職業與等級欄）。
+    // 兩個以上職業顯示「兼職」與總等級；單職業使用起始職業與等級欄。
     const classEntries = globalScope.getCharacterClassEntries?.() || [];
     const multiclass = globalScope.isCharacterMulticlassEnabled?.() === true && classEntries.length >= 2;
     elements.characterSummary.textContent = multiclass
-      ? `多職 · 等級 ${globalScope.getCharacterTotalLevel?.() || levelValue} · ${raceLabel}`
-      : `${classLabel} · 等級 ${levelValue} · ${raceLabel}`;
+      ? `兼職LV${globalScope.getCharacterTotalLevel?.() || levelValue} | ${raceLabel}`
+      : `${classLabel}LV${levelValue} | ${raceLabel}`;
   }
 
   function renderKeyStats() {
