@@ -953,6 +953,7 @@ async function validateMagicItemShop(page) {
   await page.evaluate(() => { TabletopMode.setMode("sheet"); });
   await page.locator('[aria-controls="tab-equipment"]').click();
   await page.evaluate(() => {
+    applyStateObject({ ...collectStateObject(), "magic-item-acquire": false });
     document.getElementById("gear-notes").value = "";
     Inventory.restore({ version: 1, items: [] });
   });
@@ -978,7 +979,7 @@ async function validateMagicItemShop(page) {
     await grant.waitFor({ state: "detached" });
   };
 
-  // 取得開關：預設關閉，商店沒有魔法物品按鈕；這台裝置第一次打開先說明，取消就維持關閉，之後直接切換。
+  // 先以關閉狀態驗證：商店沒有魔法物品按鈕；這台裝置第一次打開先說明，取消就維持關閉，之後直接切換。
   const more = page.locator("#inventory-more");
   const magicSwitch = page.locator("#inventory-magic-toggle");
   const acquireState = () => page.evaluate(() => [document.getElementById("magic-item-acquire").checked,
@@ -990,7 +991,7 @@ async function validateMagicItemShop(page) {
     await shop.waitFor({ state: "detached" });
     return count > 0;
   };
-  assert.deepEqual(await acquireState(), [false, "false", null], "the magic item switch starts off");
+  assert.deepEqual(await acquireState(), [false, "false", null], "a character with magic items turned off has not seen the explanation");
   assert.equal(await shopHasMagicButton(), false, "the shop has no magic button while the switch is off");
   await more.click();
   assert.deepEqual(await page.locator("#inventory-more-panel button:not([hidden])").evaluateAll(buttons => buttons.map(button => button.id)).then(ids => ids.slice(ids.indexOf("inventory-coins-toggle"))),
@@ -3848,7 +3849,7 @@ async function validateEquipmentShop(page) {
   assert.equal(await shop.locator(".equipment-shop__balance").textContent(), "目前財產：1 白金幣", "balance sits under the title");
   assert.equal(await shop.getByRole("button", { name: "關閉", exact: true }).count(), 0, "the corner close button replaces the footer close");
   assert.deepEqual(await shop.locator(".equipment-shop__header-actions button").evaluateAll(buttons => buttons.map(button => button.classList[button.classList.length - 1])),
-    ["equipment-shop__cart-button", "app-dialog__close"], "cart button sits left of the close button; no magic button while the magic item switch is off");
+    ["equipment-shop__magic-toggle", "equipment-shop__cart-button", "app-dialog__close"], "the default header shows the magic toggle, cart and close buttons in order");
   assert.equal(await badge.isHidden(), true, "empty cart hides the badge");
 
   // The category button keeps the chosen filter after collapsing.
