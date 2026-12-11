@@ -75,14 +75,7 @@
 
   // ── 詳情與施法 ──
 
-  async function showDetail(record, trigger, dialogOptions = {}) {
-    const spell = getRecord(record?.spellId);
-    if (!spell) {
-      await globalScope.AppDialog.showMessage({ title: globalScope.SpellCatalog?.getMissingSpellLabel?.(record?.spellId) || "找不到這個法術",
-        message: "這台裝置的資料庫裡找不到這個自創法術。角色卡會保留這個選擇，但在找回之前不會生效；不需要時可以在「準備法術」移除。如需找回，請在「自創房規資料庫」用「從 JSON 檔加入」，加入當初匯出的備份檔。",
-        confirmLabel: "關閉", trigger, allowNested: dialogOptions.allowNested === true });
-      return;
-    }
+  function createDetailBody(spell, numbers = null) {
     const opts = options();
     const body = element("div", "tabletop-spell-detail");
     const range = spell.rangeType === "custom" ? spell.rangeText
@@ -99,7 +92,7 @@
     // 跑團填上目前的數字，角色卡（法術頁、法術書的閱讀）換成文字；骰式照舊可點。
     const tabletop = globalScope.TabletopMode?.getMode?.() === "tabletop";
     // 給予法術的來源施法屬性和角色卡不同時（castNumbers，tabletop-spells.js 的 getEntryCastNumbers）：{法術DC}／{法術命中} 換成那一組。
-    const castNumbers = tabletop ? dialogOptions.castNumbers || null : null;
+    const castNumbers = tabletop ? numbers : null;
     const values = tabletop ? content().getUserTextValues(castNumbers ? { values: { 法術DC: castNumbers.saveDc, 法術命中: castNumbers.attackBonus } } : null) : null;
     spell.description.split(/\r?\n/).filter(line => line.trim()).forEach(line => {
       const item = element("li");
@@ -114,11 +107,25 @@
     body.append(meta, list, ...(castNumbers ? [element("p", "tabletop-spell-detail__source tabletop-spell-detail__ability", `施法屬性：${castNumbers.text}`)] : []),
       element("p", "tabletop-spell-detail__source", spell.resolution?.length ? "施法時會結算已設定的步驟，說明中的骰式也可點擊。"
         : "點擊骰式可擲骰。施法會扣除所選的資源並處理專注，法術效果請手動處理。"));
+    return body;
+  }
+
+  async function showDetail(record, trigger, dialogOptions = {}) {
+    const spell = getRecord(record?.spellId);
+    if (!spell) {
+      await globalScope.AppDialog.showMessage({ title: globalScope.SpellCatalog?.getMissingSpellLabel?.(record?.spellId) || "找不到這個法術",
+        message: "這台裝置的資料庫裡找不到這個自創法術。角色卡會保留這個選擇，但在找回之前不會生效；不需要時可以在「準備法術」移除。如需找回，請在「自創房規資料庫」用「從 JSON 檔加入」，加入當初匯出的備份檔。",
+        confirmLabel: "關閉", trigger, allowNested: dialogOptions.allowNested === true });
+      return;
+    }
+    const body = createDetailBody(spell, dialogOptions.castNumbers);
     // Casting is offered only from tabletop mode; sheet readers stay read-only.
     const mode = globalScope.TabletopMode;
     const actions = [{ label: "關閉", value: "close" }];
+    if ((dialogOptions.castable || dialogOptions.manageConcentration) && mode.getConcentrationSpellId?.() === spell.spellId) {
+      actions.push({ label: "停止專注", value: "stop-concentration", intent: "secondary" });
+    }
     if (dialogOptions.castable === true) {
-      if (mode.getConcentrationSpellId?.() === spell.spellId) actions.push({ label: "停止專注", value: "stop-concentration", intent: "secondary" });
       const blocker = mode.getCastingBlocker?.();
       if (blocker?.blocked) body.appendChild(element("p", "druid-resource-note", blocker.note));
       else actions.push({ label: "施法", value: "cast", intent: "primary" });
@@ -142,7 +149,7 @@
   function requestCast(spell, trigger, source, healingTarget) {
     const mode = globalScope.TabletopMode;
     const entry = { ...source, spellId: spell.spellId, customSpell: spell };
-    const cantrip = spell.level === 0;
+    const cantrip = spell.level === 0 && !entry.resourceKey;
     let castOptions = cantrip ? null : mode.getSpellCastOptions(entry);
     let methodId = cantrip ? "cantrip" : castOptions.defaultMethod;
     let slotLevel = castOptions?.defaultSlotLevel || spell.level;
@@ -202,7 +209,7 @@
       const summary = element("dl", "tabletop-cast-summary");
       summary.append(
         summaryRow("法術", spell.nameZh),
-        summaryRow("有效環位", cantrip ? "戲法" : `${effectiveLevel} 環`),
+        summaryRow("有效環位", spell.level === 0 ? "戲法" : `${effectiveLevel} 環`),
         summaryRow("消耗", cantrip ? "不消耗資源" : methodId === "slot" ? slot ? `${slot.level} 環法術位（剩餘 ${slot.available}）` : "沒有可用法術位"
           : methodId === "ritual" ? "不消耗法術位，額外 10 分鐘"
             : methodId === "free" ? mode.formatFreeSpellCastCost(source) : method?.resourceLabel || "無可用方式"),
@@ -290,7 +297,7 @@
     }
     const currentId = mode.getConcentrationSpellId?.() || "";
     const healingTarget = globalScope.TabletopResolution?.createHealingTargetControl?.(spell.resolution);
-    const canCastImmediately = spell.level === 0 && !healingTarget && !(spell.concentration && currentId && currentId !== spell.spellId);
+    const canCastImmediately = spell.level === 0 && !source?.resourceKey && !healingTarget && !(spell.concentration && currentId && currentId !== spell.spellId);
     if (canCastImmediately) {
       const ammoBlocker = globalScope.TabletopSpells.getCustomCastAmmoBlocker(spell);
       if (ammoBlocker) {
@@ -449,6 +456,7 @@
     const opts = options();
     const fields = {};
     const classInputs = new Map();
+    let noClassList;
     const values = record || { nameZh: "", level: 0, school: "防護", castingTime: "action", castingTimeText: "", ritual: false,
       rangeType: "self", rangeFeet: 10, rangeText: "", verbal: true, somatic: true, material: false, materials: "",
       duration: "instant", durationText: "", concentration: false, description: "", classes: [] };
@@ -582,7 +590,15 @@
         // 職業清單：法術本身的屬性（哪些職業的法表有它），不是角色的選擇；新增時不預先勾（角色卡選擇不代填）。
         classFieldset = element("fieldset", "tabletop-custom-spell-classes tabletop-custom-spell-wide");
         classFieldset.setAttribute("aria-describedby", "tabletop-custom-spell-error");
-        classFieldset.appendChild(element("legend", "", "職業清單（至少勾一個）"));
+        classFieldset.appendChild(element("legend", "", "職業法術表"));
+        const noClassLabel = element("label", "tabletop-custom-spell-check");
+        noClassList = document.createElement("input");
+        noClassList.type = "checkbox";
+        noClassList.id = "tabletop-custom-spell-no-class";
+        noClassList.dataset.stateTransient = "true";
+        noClassList.checked = Boolean(record && !record.classes.length);
+        noClassLabel.append(noClassList, document.createTextNode("不加入職業法術表"));
+        classFieldset.appendChild(noClassLabel);
         const grid = element("div", "tabletop-custom-spell-classes__grid");
         const classOptions = content().getSpellClassOptions();
         const availableClassIds = new Set(classOptions.map(option => option.id));
@@ -600,6 +616,11 @@
           grid.appendChild(wrap);
         });
         const tools = element("div", "tabletop-custom-spell-classes__tools");
+        const syncClassList = () => {
+          classInputs.forEach(input => { input.disabled = noClassList.checked; });
+          tools.querySelectorAll("button").forEach(button => { button.disabled = noClassList.checked; });
+        };
+        noClassList.addEventListener("change", syncClassList);
         const setAll = checked => {
           classInputs.forEach((input, classId) => {
             if (!checked || availableClassIds.has(classId)) input.checked = checked;
@@ -613,8 +634,8 @@
           button.addEventListener("click", () => setAll(checked));
           tools.appendChild(button);
         });
-        classFieldset.append(grid, tools,
-          element("p", "tabletop-custom-spell-classes__hint", "勾的是哪些職業的法表有這個法術，不是角色的選擇。存好後到「準備法術」或法術書選它。"));
+        syncClassList();
+        classFieldset.append(grid, tools, element("p", "tabletop-custom-spell-classes__hint", "未加入職業法術表的法術仍可查詢，也可由能力或物品給予。"));
         form.appendChild(classFieldset);
         resolutionEditor = globalScope.TabletopResolutionEditor.create(record?.resolution, { spellLevel: Number(fields.level.value) });
         fields.level.addEventListener("change", () => resolutionEditor.setSpellLevel(Number(fields.level.value)));
@@ -684,10 +705,10 @@
         if (next.rangeType !== "custom") next.rangeText = record?.rangeText || "";
         if (next.duration !== "custom") next.durationText = record?.durationText || "";
         if (!next.material) next.materials = record?.materials || "";
-        next.classes = [...classInputs].filter(([, input]) => input.checked).map(([classId]) => classId);
-        if (!next.classes.length) {
+        next.classes = noClassList.checked ? [] : [...classInputs].filter(([, input]) => input.checked).map(([classId]) => classId);
+        if (!noClassList.checked && !next.classes.length) {
           classFieldset.setAttribute("aria-invalid", "true");
-          error.textContent = "請至少勾一個職業；要給所有職業就按「全選」。";
+          error.textContent = "請至少勾一個職業，或選「不加入職業法術表」。";
           classInputs.values().next().value?.focus();
           return false;
         }
@@ -750,5 +771,5 @@
     return outcome && typeof outcome === "object" ? "saved" : false;
   }
 
-  globalScope.TabletopCustomSpells = Object.freeze({ getRecord, getTimingLabels, getUsage, getUsageLabels, showDetail, castFromScroll, openEditor });
+  globalScope.TabletopCustomSpells = Object.freeze({ getRecord, getTimingLabels, getUsage, getUsageLabels, createDetailBody, showDetail, castFromScroll, openEditor });
 })(window);

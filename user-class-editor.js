@@ -853,7 +853,8 @@
       feat.wrapper.append(node("p", "user-content-note", "角色達到這項能力的職業等級時，可在數值頁的專長列選擇 1 個符合資格的專長。"));
       const grantEditor = library.createClassFeatureGrantEditor({ prefix: key, value: existing || {} });
       const spellEditor = library.createClassSpellGrantEditor({
-        prefix: key, value: existing || {}, minLevel: () => Number(level.control.value) || 1
+        prefix: key, value: existing || {}, minLevel: () => Number(level.control.value) || 1,
+        getLocalResources: () => stateResourceTargets(entry)
       });
       const optionEditor = library.createClassFeatureOptionEditor({
         index: number, nextIndex: nextOptionIndex, value: existing || {}, level: level.control, classId: id, editorTable: tableEditor.current,

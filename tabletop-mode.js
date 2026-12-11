@@ -323,21 +323,29 @@
   }
 
   function buildSpellCastOptions(spec = {}) {
-    const baseLevel = Math.max(1, Number.parseInt(spec.baseLevel, 10) || 1);
+    const resourceCast = ["resource", "resource-or-slot"].includes(spec.castMode);
+    const baseLevel = resourceCast && spec.baseLevel === 0 ? 0 : Math.max(1, Number.parseInt(spec.baseLevel, 10) || 1);
     const castMode = String(spec.castMode || "slot");
     const fixedCastLevel = Math.max(baseLevel, Number.parseInt(spec.fixedCastLevel, 10) || baseLevel);
     const freeControls = Array.isArray(spec.freeControls) ? spec.freeControls : [];
     const slotGroups = Array.isArray(spec.slotGroups) ? spec.slotGroups : [];
     const methods = [];
     // at-will-or-slot（例如法師爐火純青）：以原環階隨意施放，升環時另可消耗更高環的法術位。
-    const atWillOrSlot = castMode === "at-will-or-slot";
+    const higherSlotsOnly = castMode === "at-will-or-slot";
+    const atWillOrSlot = higherSlotsOnly || castMode === "at-will-with-slots";
     const atWill = castMode === "at-will";
     const ritualOnly = castMode === "ritual-only";
+    const allowsSlots = !atWill && !ritualOnly && !["resource", "free-only"].includes(castMode) && baseLevel > 0;
     const freeControl = freeControls.find(control => (
       control?.id && !control.checked && !control.disabled
     ));
 
-    if (!atWill && !ritualOnly && freeControl) methods.push(freezeCastOption({
+    if (resourceCast && spec.grantPool && spec.grantPool.remaining >= spec.grantPool.cost) {
+      const { key, label, cost, remaining } = spec.grantPool;
+      methods.push(freezeCastOption({ id: "grant-resource", label, effectiveLevel: baseLevel,
+        resourceId: `grant:${key}:${cost}`, resourceLabel: `${label} × ${cost}（剩餘 ${remaining}）` }));
+    }
+    if (!resourceCast && !atWill && !ritualOnly && freeControl) methods.push(freezeCastOption({
       id: "free",
       label: "免費次數",
       effectiveLevel: fixedCastLevel,
@@ -346,7 +354,7 @@
     }));
 
     // 能力的不耗法術位施法（freeCast，例如神聖干預）：扣該能力的跑團資源（resourceId 為「builtin:資源 key」），以法術原本的環階施放。
-    if (!atWill && !ritualOnly) (Array.isArray(spec.featureMethods) ? spec.featureMethods : []).forEach(feature => {
+    if (!resourceCast && !atWill && !ritualOnly) (Array.isArray(spec.featureMethods) ? spec.featureMethods : []).forEach(feature => {
       if (!feature?.resource || !(feature.remaining > 0)) return;
       methods.push(freezeCastOption({
         id: `feature-${feature.resource}`,
@@ -365,7 +373,7 @@
       resourceLabel: "不消耗資源"
     }));
 
-    if (!atWill && spec.ritual && spec.ritualAllowed) methods.push(freezeCastOption({
+    if (!resourceCast && !atWill && castMode !== "free-only" && spec.ritual && spec.ritualAllowed) methods.push(freezeCastOption({
       id: "ritual",
       label: "儀式施法",
       effectiveLevel: baseLevel,
@@ -373,9 +381,9 @@
       resourceLabel: String(spec.ritualExtraTime || "不消耗法術位")
     }));
 
-    const slots = atWill || ritualOnly ? [] : slotGroups.flatMap(group => {
+    const slots = !allowsSlots ? [] : slotGroups.flatMap(group => {
       const level = Number.parseInt(group?.level, 10);
-      if (!Number.isSafeInteger(level) || level < baseLevel || (atWillOrSlot && level <= fixedCastLevel)) return [];
+      if (!Number.isSafeInteger(level) || level < baseLevel || (higherSlotsOnly && level <= fixedCastLevel)) return [];
       const available = (Array.isArray(group.controls) ? group.controls : [])
         .filter(control => control?.id && !control.checked && !control.disabled);
       if (!available.length) return [];
@@ -400,8 +408,8 @@
     const pactGroup = spec.pactGroup;
     const pactLevel = Number.parseInt(pactGroup?.level, 10);
     const pactAvailable = (Array.isArray(pactGroup?.controls) ? pactGroup.controls : []).filter(control => control?.id && !control.checked && !control.disabled);
-    const pactMethod = !atWill && !ritualOnly && Number.isSafeInteger(pactLevel) && pactLevel >= baseLevel
-      && !(atWillOrSlot && pactLevel <= fixedCastLevel) && pactAvailable.length ? freezeCastOption({
+    const pactMethod = allowsSlots && Number.isSafeInteger(pactLevel) && pactLevel >= baseLevel
+      && !(higherSlotsOnly && pactLevel <= fixedCastLevel) && pactAvailable.length ? freezeCastOption({
         id: "pact-slot",
         label: "契約法術位",
         effectiveLevel: pactLevel,
@@ -414,7 +422,8 @@
 
     // 兩種法術位都能用時預設環階低的那種，同環時預設契約（短休就回來；C6 的 B2）。
     const slotDefault = pactMethod && (!slots.length || pactLevel <= slots[0].level) ? pactMethod : methods.find(method => method.id === "slot");
-    const defaultMethod = methods.find(method => method.id === "free")
+    const defaultMethod = methods.find(method => method.id === "grant-resource")
+      || methods.find(method => method.id === "free")
       || methods.find(method => method.id === "at-will")
       || slotDefault
       || methods.find(method => method.id === "ritual")
@@ -492,6 +501,34 @@
       .map(feature => ({ resource: feature.resource, label: feature.label, remaining: getBuiltInResourceRemaining(feature.resource) }));
   }
 
+  function currentResourceSpellGrant(entry) {
+    const sources = entry.sourceKey?.startsWith("invocation-user-co-") ? globalScope.UserContent?.getActiveClassOptionSpells?.()
+      : globalScope.UserContent?.getActiveGrantedSpells?.();
+    return sources?.find(row => row.use === "resource" && row.key === entry.sourceKey && row.spellId === entry.spellId);
+  }
+
+  function grantedSpellPool(key, cost) {
+    if (!key || !Number.isInteger(cost) || cost < 1) return null;
+    if (key.startsWith("personal:")) {
+      const resource = getCustomResources().find(item => item.id === key.slice("personal:".length));
+      return resource ? { key, cost, label: resource.label, remaining: resource.current,
+        spend: () => setCustomResourceCurrent(resource.id, resource.current - cost) } : null;
+    }
+    const spec = getRestContext().specs.find(resource => resource.key === key);
+    if (spec?.target?.type === "builtIn") {
+      const spent = getBuiltInResourceSpent(key);
+      return { key, cost, label: spec.label, remaining: spec.maximum - spent,
+        spend: () => setBuiltInResourceSpent(key, spent + cost, spec.maximum) };
+    }
+    if (spec?.kind !== "canonical") return null;
+    const controls = (spec.target.ids || []).map(id => document.getElementById(id)).filter(input => input && !input.disabled && !input.checked);
+    return { key, cost, label: spec.label, remaining: controls.length, spend() {
+      controls.slice(0, cost).forEach(input => { input.checked = true; });
+      dispatchCanonicalCastUpdate(controls[0]);
+      return true;
+    } };
+  }
+
   function getSpellCastOptions(entry = {}) {
     if (entry.spellSource === "wizard-spellbook") {
       const current = globalScope.Spellbook?.getRitualEntries().find(item => item.sourceKey === entry.sourceKey);
@@ -500,13 +537,22 @@
     }
     if (getCastingBlocker().blocked || (!globalScope.SpellManagement?.isManual()
       && entry.sourceKey === "class-druid-wild-companion-find-familiar")) return buildSpellCastOptions({ baseLevel: 1 });
+    if (entry.resourceKey || ["resource", "resource-or-slot"].includes(entry.castMode)) {
+      const grant = currentResourceSpellGrant(entry);
+      if (!grant) return buildSpellCastOptions({ baseLevel: 1 });
+      const spell = globalScope.SpellCatalog?.getSpell?.(entry.spellId);
+      if (!spell) return buildSpellCastOptions({ baseLevel: 1 });
+      return buildSpellCastOptions({ baseLevel: spell.level, castMode: spell.level && grant.allowSlots ? "resource-or-slot" : "resource",
+        grantPool: grantedSpellPool(grant.resourceKey, grant.resourceCost), slotGroups: getCastSlotGroups(), pactGroup: getCanonicalPactSlotGroup(),
+        hasUpcastEffect: Boolean(entry.customSpell || globalScope.SpellCatalog?.getCastMetadata?.(entry.spellId)?.hasUpcastEffect) });
+    }
     const discoveredFreeControls = globalScope.getSpellFreeUseControls?.(entry) || [];
     const manualSpell = globalScope.SpellManagement?.isManual() && entry.spellSource !== "wizard-spellbook";
     const latestFreeControls = manualSpell ? [] : discoveredFreeControls.length
       ? discoveredFreeControls
       : Array.isArray(entry.freeUseControls) ? entry.freeUseControls : [];
     const resources = {
-      castMode: manualSpell && !["at-will", "ritual-only"].includes(entry.castMode) ? "slot" : entry.castMode,
+      castMode: manualSpell && !["at-will", "at-will-with-slots", "ritual-only", "free-only"].includes(entry.castMode) ? "slot" : entry.castMode,
       fixedCastLevel: entry.fixedCastLevel,
       freeControls: latestFreeControls.map(control => ({
         id: control.canonical?.id || "",
@@ -611,7 +657,11 @@
     const validated = validateSpellCastSelection(getSpellCastOptions(entry), selection);
     if (!validated.ok) return validated;
 
-    if (validated.resourceId.startsWith("builtin:")) {
+    if (validated.method === "grant-resource") {
+      const grant = currentResourceSpellGrant(entry);
+      const pool = grant && grantedSpellPool(grant.resourceKey, grant.resourceCost);
+      if (!pool || pool.remaining < pool.cost || !pool.spend()) return Object.freeze({ ok: false, reason: "resource-changed" });
+    } else if (validated.resourceId.startsWith("builtin:")) {
       const key = validated.resourceId.slice("builtin:".length);
       const spec = getRestContext().specs.find(item => item.key === key && item.target?.type === "builtIn");
       const spent = getBuiltInResourceSpent(key);
@@ -1296,7 +1346,7 @@
     const result = [];
     for (const entry of value) {
       if (result.length >= ACTIVE_STATE_LIMIT) break;
-      if (typeof entry?.id !== "string" || !/^[a-z0-9][a-z0-9:_-]{0,99}$/i.test(entry.id) || seen.has(entry.id)) continue;
+      if (typeof entry?.id !== "string" || !isTabletopStateId(entry.id) || seen.has(entry.id)) continue;
       seen.add(entry.id);
       const record = { id: entry.id };
       if (typeof entry.form === "string" && entry.form.length > 0 && entry.form.length <= 100) record.form = entry.form;
@@ -1334,6 +1384,12 @@
       }
     }
     definitions.push(...(globalScope.UserContent?.getStateDefinitions?.() || []));
+    for (const { id } of combatState.activeStates) {
+      if (id.startsWith("ws:") && !definitions.some(definition => definition.id === id)) {
+        definitions.push({ id, label: "缺少房規狀態", activeLabel: "缺少房規狀態", keepOnLongRest: true, hideWhenInactive: true,
+          summary: "找不到來源作品。目前沒有套用效果，可手動結束或匯入原作品。", start: {} });
+      }
+    }
     if (globalScope.TabletopPolymorph?.definition) definitions.push(globalScope.TabletopPolymorph.definition);
     for (const definition of definitions) activeStateLabels.set(definition.id, definition.label);
     return definitions;
@@ -1392,7 +1448,7 @@
     if (combatState.activeStates.some(entry => entry.id === id)) return fail(definition.activeLabel + "。");
     if (combatState.activeStates.length >= ACTIVE_STATE_LIMIT) return fail("同時生效的狀態已達上限。請先結束一個狀態。");
     const startLabel = definition.startLabel || "啟動" + definition.label;
-    if (!(id === POLYMORPH_STATE_ID && options.by === "other") && isCharacterIncapacitated())
+    if (definition.owner?.kind !== "user-work" && !(id === POLYMORPH_STATE_ID && options.by === "other") && isCharacterIncapacitated())
       return fail("失能時不能" + startLabel + "。");
     if (definition.start?.requires?.includes("notHeavyArmor") && isWearingHeavyArmor())
       return fail("穿著重甲時不能" + startLabel + "。請先卸下重甲。");
@@ -1434,7 +1490,7 @@
       sources: item.sources
     }));
     const temporaryHp = data?.temporaryHp ?? definition.start?.temporaryHp ?? 0;
-    const hasGrantPreview = ["user-class", "user-feat", "user-race"].includes(definition.owner?.kind);
+    const hasGrantPreview = ["user-class", "user-subclass", "user-feat", "user-race", "user-work"].includes(definition.owner?.kind);
     const stateGrants = hasGrantPreview ? getEffectSources([id]).filter(entry => entry.state === id) : [];
     const preview = hasGrantPreview ? {
       blocksCasting: definition.blocksCasting === true,
@@ -1492,9 +1548,12 @@
   }
 
   function getStatesEndingAtRest(kind) {
-    const active = new Set(combatState.activeStates.map(entry => entry.id));
-    return getStateDefinitions().filter(definition => active.has(definition.id)
-      && (kind === "longRest" || definition.endsOn?.includes("shortRest")));
+    const definitions = new Map(getStateDefinitions().map(definition => [definition.id, definition]));
+    return combatState.activeStates.flatMap(({ id }) => {
+      const definition = definitions.get(id);
+      const ends = kind === "longRest" ? !definition?.keepOnLongRest : definition?.endsOn?.includes("shortRest");
+      return ends ? [definition || { id, label: activeStateLabels.get(id) || "未識別狀態" }] : [];
+    });
   }
 
   function synchronizeActiveStates() {
@@ -2732,19 +2791,21 @@
 
   // 生命骰（C4）：每個職業一筆（沒開兼職時只有起始職業，見 character-rules.js 的 getCharacterHitDice()），
   // 各帶這個職業的骰式；remaining 是合計。die／expression 是第一筆（只有一個職業時就是那一種）。
-  function getHitDiceContext() {
+  function getHitDiceContext(healingEffects) {
     const constitution = getShapeForm()?.abilities.con ?? readAbilityScore("con") ?? 10;
-    const modifier = globalScope.calculateAbilityModifier(constitution);
-    const bonus = `${modifier > 0 ? "+" : ""}${modifier || ""}`;
+    const { bonuses, maximize } = healingEffects || globalScope.getHitDieHealingEffects?.(getEffectSources()) || { bonuses: [], maximize: false };
+    const modifiers = [globalScope.calculateAbilityModifier(constitution), ...bonuses].filter(value => value !== 0);
+    const modifier = modifiers.reduce((total, value) => total + value, 0);
+    const bonus = modifiers.map(value => value > 0 ? "+" + value : String(value)).join("");
     const entries = (globalScope.getCharacterHitDice?.() || []).map(item => ({ ...item, expression: `1d${item.die}${bonus}` }));
-    return { hp: readCurrentHp(), maximumHp: readMaximumHp(), entries, multiple: entries.length > 1,
+    return { hp: readCurrentHp(), maximumHp: readMaximumHp(), modifier, maximize, entries, multiple: entries.length > 1,
       remaining: entries.reduce((sum, item) => sum + item.remaining, 0),
       die: entries[0]?.die || 0, expression: entries[0]?.expression || "" };
   }
 
   // classId：只擲這個職業的骰子；沒給時從大的骰子開始擲（同種照職業順序，C4 A3）。
-  function spendHitDice({ count = 1, classId = "", manualHealing = null, preserveConditions = false, forceRoll = false } = {}) {
-    const context = getHitDiceContext();
+  function spendHitDice({ count = 1, classId = "", manualHealing = null, preserveConditions = false, forceRoll = false, healingEffects } = {}) {
+    const context = getHitDiceContext(healingEffects);
     const fail = reason => ({ ok: false, reason });
     if (context.hp === null || !(context.maximumHp > 0) || !context.entries.length) return fail("請先設定有效的 HP、職業與等級。");
     if (context.hp >= context.maximumHp) return fail("生命值已全滿。");
@@ -2754,7 +2815,7 @@
     if (!pool.some(item => item.remaining > 0)) return fail(classId && context.multiple ? `${pool[0].name}的生命骰已用盡。` : "生命骰已用盡。");
     if (!Number.isSafeInteger(count) || count < 1) return fail("請選擇有效的生命骰數量。");
     if (manualHealing !== null && (!Number.isSafeInteger(manualHealing) || manualHealing < 1 || manualHealing > 999 || count !== 1)) return fail("請輸入本顆恢復的 HP（1～999）。");
-    if (manualHealing === null && !forceRoll && !globalScope.DiceRoller?.isEnabled()) return fail("請啟用擲骰，或輸入實體骰的回血結果。");
+    if (manualHealing === null && !context.maximize && !forceRoll && !globalScope.DiceRoller?.isEnabled()) return fail("請啟用擲骰，或輸入實體骰的回血結果。");
     let hp = context.hp;
     const records = [];
     const spentByClass = new Map();
@@ -2762,9 +2823,11 @@
       const entry = pool.find(item => item.remaining > 0);
       if (!entry) break;
       const label = context.multiple ? `生命骰（${entry.name} D${entry.die}）` : `第 ${index + 1} 顆生命骰`;
-      const result = manualHealing === null
-        ? globalScope.DiceRoller?.rollExpression(entry.expression, { label, notify: false, force: forceRoll })
-        : { total: manualHealing, expression: "手動" };
+      let result;
+      if (manualHealing !== null) result = { total: manualHealing, equation: `手動 ${manualHealing}` };
+      else if (context.maximize) result = { total: entry.die + context.modifier,
+        equation: `D${entry.die} 取最大值 ${entry.die} ${globalScope.formatSignedValue(context.modifier)}` };
+      else result = globalScope.DiceRoller?.rollExpression(entry.expression, { label, notify: false, force: forceRoll });
       if (!Number.isFinite(result?.total)) break;
       const healed = Math.max(1, result.total);
       hp = Math.min(context.maximumHp, hp + healed);
@@ -2926,9 +2989,7 @@
       undoSnapshot = null;
       combatState.builtInResourceUsage = usage;
       const endedStates = getStatesEndingAtRest(kind);
-      if (kind === "longRest") {
-        combatState.activeStates.map(record => record.id).forEach(removeStateRecord);
-      } else endedStates.forEach(definition => removeStateRecord(definition.id));
+      endedStates.forEach(definition => removeStateRecord(definition.id));
       combatState.temporaryHp = temporaryHp;
       if (kind === "shortRest" && context.shortRestExhaustion) {
         combatState.exhaustionLevel = Math.max(0, combatState.exhaustionLevel - context.shortRestExhaustion);
@@ -3447,11 +3508,11 @@
   }
 
   function getStateStatKeys(id) {
-    if (id === "ac-display") return ["acBonus", "acMinimum", "unarmoredAc", "wildShapeAc"];
+    if (id === "ac-display") return ["acBonus", "acMinimum", "acFinal", "unarmoredAc", "wildShapeAc"];
     if (id === "speed-display") return ["speedBonus", "movement"];
     if (id === "initiative-input") return ["initiativeBonus", "checkBonus"];
     if (id.startsWith("save-")) return ["saveBonus"];
-    if (id.startsWith("skill-") || id === "passive-perception") return ["checkBonus"];
+    if (id.startsWith("skill-") || id === "passive-perception") return ["checkBonus", "skills", "expertise"];
     return [];
   }
 
@@ -3488,6 +3549,10 @@
   function getDruidEffectiveValue(id, fallback, effectSources, compareMageArmor = false) {
     const read = key => document.getElementById(key)?.value || "0";
     const original = fallback ?? read(id);
+    if (id === "ac-display") {
+      const fixed = globalScope.getActiveEffectAcFinal?.(effectSources || getEffectSources());
+      if (fixed) return String(fixed.value);
+    }
     const beast = getShapeForm();
     if (!beast) {
       if (id === "ac-display" && compareMageArmor) {
@@ -3517,14 +3582,22 @@
       const inForm = globalScope.getDerivedCheckTotal(id, formEffects);
       return Number.isFinite(withItems) && Number.isFinite(inForm) ? withItems - inForm : 0;
     };
-    const check = (ability, beastTotal) => signed(globalScope.calculateWildShapeCheck(Number(original) - magicPart(), own(ability), score(ability), beastTotal)
-      + getStateStatDifference(id, effectSources, formEffects, score));
+    const check = (ability, beastTotal, rankBonus = 0) =>
+      signed(globalScope.calculateWildShapeCheck(Number(original) - magicPart() + rankBonus, own(ability), score(ability), beastTotal)
+        + getStateStatDifference(id, effectSources, formEffects, score) - rankBonus);
     if (/^(str|dex|con|int|wis|cha)-mod$/.test(id)) return signed(mod(id.slice(0, 3)));
     if (/^save-(str|dex|con|int|wis|cha)$/.test(id)) return check(id.slice(5), beast.saves?.[id.slice(5)]);
     if (id.startsWith("skill-")) {
       const key = id.slice(6);
       const ability = globalScope.CharacterSkillAbilities?.[key];
-      return ability ? check(ability, beast.skills[key]) : original;
+      if (!ability) return original;
+      const sources = effectSources || getEffectSources();
+      const ranked = sources.filter(entry => entry.state && (entry.effects?.skills?.includes(key) || entry.effects?.expertise?.includes(key)));
+      if (!ranked.length) return check(ability, beast.skills[key]);
+      // 先用角色的暫時熟練和野獸技能擇高，再加上作用於檢定的加值。
+      const rankSources = sources.filter(entry => !entry.state).concat(ranked.map(entry => ({ ...entry,
+        effects: { skills: entry.effects.skills, expertise: entry.effects.expertise } })));
+      return check(ability, beast.skills[key], getStateStatDifference(id, rankSources, formEffects, score));
     }
     if (id === "initiative-input") return check("dex");
     if (id === "passive-perception") {
@@ -4994,7 +5067,7 @@
     const sources = onboardingSkillPreview ? [] : getEffectSources();
     const permanent = sources.filter(entry => !entry.state);
     const saveLabels = getStateStatLabels(sources, ["saveBonus"]);
-    const skillLabels = getStateStatLabels(sources, ["checkBonus"]);
+    const skillLabels = getStateStatLabels(sources, ["checkBonus", "skills", "expertise"]);
     const changed = new Set();
     const markState = (item, labels) => {
       labels.forEach(label => changed.add(label));
@@ -5046,8 +5119,8 @@
       const skillKey = input.id.replace("skill-", "");
       const original = getReadOnlySourceValue(input);
       let value = getDruidEffectiveValue(input.id, original, sources);
-      let hasExpertise = document.getElementById(`exp-${skillKey}`)?.checked;
-      let hasProficiency = document.getElementById(`prof-${skillKey}`)?.checked;
+      let hasExpertise = document.getElementById(`exp-${skillKey}`)?.checked || sources.some(entry => entry.state && entry.effects?.expertise?.includes(skillKey));
+      let hasProficiency = document.getElementById(`prof-${skillKey}`)?.checked || sources.some(entry => entry.state && entry.effects?.skills?.includes(skillKey));
       let beastSkill = Number.isFinite(formBeast?.skills[skillKey]);
       if (onboardingSkillPreview) {
         const ability = cell.querySelector(".skill-ability")?.textContent.replace(/[()（）]/g, "").trim();
@@ -5203,7 +5276,11 @@
     const baseAc = mageArmor.active && !compareMageArmor ? mageArmor.ac + (Number.isFinite(difference) ? difference : 0) : Number(acText);
     const ac = applyBarkskin(baseAc);
     if (!Number.isFinite(difference) || !difference || ac === applyBarkskin(baseAc - difference)) acLabels = [];
-    if (mageArmor.active || combatState.barkskinActive || formMarks.length || acLabels.length) {
+    const finalAc = globalScope.getActiveEffectAcFinal?.(sources);
+    if (finalAc) {
+      renderEffectStat(elements.ac, String(finalAc.value), [finalAc.label]);
+      note(getStateStatLabels(sources, ["acFinal"]), "AC");
+    } else if (mageArmor.active || combatState.barkskinActive || formMarks.length || acLabels.length) {
       renderEffectStat(elements.ac, Number.isFinite(ac) ? String(ac) : "—", [
         ...formMarks,
         ...(mageArmor.active ? ["法師護甲"] : []),

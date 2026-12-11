@@ -885,6 +885,10 @@
     const castMode = String(entry?.castMode || '');
     if (castMode === 'at-will') return '隨意';
     if (castMode === 'at-will-or-slot') return '隨意(升環耗位)';
+    if (castMode === 'at-will-with-slots') return '隨意(可耗位)';
+    if ((castMode === 'resource' || castMode === 'resource-or-slot') && Number.isInteger(entry.resourceCost)) {
+      return `資源×${entry.resourceCost}${castMode === 'resource-or-slot' ? '(可耗位)' : ''}`;
+    }
     const count = entry?.freeUses === 'proficiency'
       ? getProficiencyBonusNumberByLevel(state ? getPdfTotalLevelText(state) : undefined)
       : Number(entry?.freeUses);
@@ -1203,7 +1207,7 @@ function isWeaponRowEmpty(payload, slot) {
   function getSelectedFeatEntries(state) {
     return Object.keys(state)
       // Match source rows only, excluding feat-choice mirrors and Magic Initiate subfields.
-      .filter((key) => /^feat-\d+$/.test(key) || /^derived-feat-(?:background|human-origin|fighting-style-[a-z]+(?:-\d+)?|[a-z]+-level-\d+|lessons-\d+)$/.test(key))
+      .filter((key) => /^feat-\d+$/.test(key) || /^derived-feat-(?:background|human-origin|user-race-[a-z0-9]{8}-origin|fighting-style-[a-z]+(?:-\d+)?|[a-z]+-level-\d+|lessons-\d+)$/.test(key))
       .sort((a, b) => {
         const aDerived = a.startsWith('derived-feat-') ? 0 : 1;
         const bDerived = b.startsWith('derived-feat-') ? 0 : 1;

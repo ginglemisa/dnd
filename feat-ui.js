@@ -647,15 +647,17 @@ function renderClassFeatChoices(classId, include = () => true) {
 // 給予起源專長的種族特質；省略 race 時為全部種族。
 function getRaceFeatChoiceTraits(race = null) {
   const rules = race === null ? Object.values(window.getAllRaceRules?.() || {}) : [window.getRaceRules?.(race)].filter(Boolean);
-  return rules.flatMap(rule => rule.traits.filter(trait => trait.feat));
+  return rules.flatMap(rule => [...rule.traits.filter(trait => trait.feat),
+    ...(rule.originFeat ? [{ name: "種族起源專長", feat: rule.originFeat, customRace: true }] : [])]);
 }
 
 // 種族專長選單放在種族選項列的「<專長 key>-row」（例如 human-origin-row）；previousValue 為重繪前的選擇。
-function renderRaceFeatChoice(previousValue = "") {
-  getRaceFeatChoiceTraits().forEach(trait => document.getElementById(`${trait.feat.key}-row`)?.replaceChildren());
+function renderRaceFeatChoice(previousValues = new Map()) {
+  document.getElementById("user-race-origin-row")?.replaceChildren();
+  getRaceFeatChoiceTraits().filter(trait => !trait.customRace).forEach(trait => document.getElementById(`${trait.feat.key}-row`)?.replaceChildren());
   getFeatChoiceSpecs().filter(spec => spec.source === "race").forEach(spec => {
-    const container = document.getElementById(`${spec.key}-row`);
-    if (container) appendFeatChoice(container, spec, previousValue);
+    const container = document.getElementById(`${spec.key}-row`) || document.getElementById("user-race-origin-row");
+    if (container) appendFeatChoice(container, spec, previousValues.get(spec.key) || "");
   });
 }
 

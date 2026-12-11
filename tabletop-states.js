@@ -65,7 +65,7 @@
     if (confirmationOpen) return;
     const mode = globalScope.TabletopMode;
     const details = mode.getStateStartDetails(id);
-    if (!details.ok) return;
+    if (!details.ok) { globalScope.AppDialog.notify(details.message, { tone: "warning" }); return; }
     const { resource, startLabel, spellName, conditions, temporaryHp, preview, token } = details;
     const content = element("div", "tabletop-state-confirm");
     if (resource) {
@@ -229,6 +229,21 @@
         if (panel !== "overview" && enabled) renderStrip(mount, definition, panel);
       }
       if (compact?.childElementCount) mount.prepend(compact);
+      if (panel === "overview") {
+        const available = definitions.filter(definition => definition.owner?.kind === "user-work" && !active.has(definition.id));
+        if (available.length) {
+          const select = element("select", "tabletop-compact-button");
+          select.setAttribute("aria-label", "啟用房規作品的獨立狀態");
+          select.appendChild(new Option("＋ 啟用房規狀態", ""));
+          for (const definition of available) select.appendChild(new Option(`${definition.label}（${definition.owner.name}）`, definition.id));
+          select.addEventListener("change", () => {
+            const id = select.value;
+            select.value = "";
+            if (id) requestStart(id, select);
+          });
+          mount.append(select);
+        }
+      }
       mount.hidden = !mount.childElementCount;
       if (disclosureId) mount.querySelector("[data-state-disclosure=\"" + disclosureId + "\"]")?.focus({ preventScroll: true });
       if (focusId) mount.querySelector("[data-state-control=\"" + focusId + "\"]")?.focus({ preventScroll: true });

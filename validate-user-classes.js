@@ -1687,6 +1687,79 @@ async function testSpellSlotActions(browser, url) {
   }
 }
 
+async function testIndependentState(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 375, height: 812 }, reducedMotion: "reduce" });
+  try {
+    await boot(page, url);
+    const id = "user-feat-watchful";
+    await page.evaluate(async id => {
+      const feat = { id, name: "留心", type: "general", effects: [{ name: "戒備", text: "聚精會神。" }] };
+      if (!(await UserContent.replaceLibrary({ version: UserContent.VERSION, feats: [feat] })).ok) throw new Error("Failed to set up the source work");
+      applyStateObject({ class: "fighter", level: "4", race: "human", dex: "20" });
+    }, id);
+    await openLibrary(page);
+    await openKind(page, "feats");
+    await action(page, "留心：新增狀態").click();
+    await dialog(page).getByLabel("狀態名稱（1～6 字）").fill("戒備");
+    await dialog(page).getByLabel("長休後保留狀態").check();
+    await page.locator("#user-work-state-grant-add").selectOption("acFinal");
+    await dialog(page).getByLabel("最終 AC（0～99）").fill("8");
+    await page.locator("#user-work-state-grant-add").selectOption("expertise");
+    await dialog(page).getByLabel("察覺", { exact: true }).check();
+    await action(page, "儲存").click();
+    await library(page).waitFor();
+    await action(page, "關閉").click();
+    await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("overview"); });
+    await page.getByLabel("啟用房規作品的獨立狀態").selectOption("ws:" + id);
+    await action(page, "啟動戒備").click();
+    await page.waitForFunction(id => TabletopMode.isStateActive("ws:" + id), id);
+    const read = () => page.evaluate(() => ({ ac: document.querySelector("#tabletop-ac")?.textContent,
+      sources: TabletopMode.getEffectSources().filter(entry => entry.state?.startsWith("ws:")).map(entry => entry.effects),
+      permanentExpertise: document.getElementById("exp-察覺").checked }));
+    const active = await read();
+    assert.deepEqual(active.sources, [{ expertise: ["察覺"], acFinal: 8 }]);
+    assert.equal(active.permanentExpertise, false);
+    assert.ok(active.ac?.includes("8"));
+    const download = await exportCharacter(page);
+    const backup = JSON.parse(fs.readFileSync(await download.path(), "utf8"));
+    assert.equal(backup.library.feats[0].id, id);
+    assert.deepEqual(backup.character.state.activeStates, [{ id: "ws:" + id }]);
+    const viewer = await browser.newPage();
+    try {
+      await boot(viewer, url);
+      await viewer.evaluate(async work => {
+        const conflicting = { ...work, workState: { label: "原狀態" } };
+        if (!(await UserContent.replaceLibrary({ version: UserContent.VERSION, feats: [conflicting] })).ok) throw new Error("Failed to create the collision");
+      }, backup.library.feats[0]);
+      await importCharacter(viewer, await download.path());
+      const remapped = await viewer.evaluate(() => ({
+        active: TabletopMode.collectState().activeStates?.[0]?.id,
+        source: UserContent.getState().feats.find(work => work.workState.label === "戒備")?.id,
+        original: UserContent.getState().feats.find(work => work.workState.label === "原狀態")?.id
+      }));
+      assert.equal(remapped.original, id);
+      assert.notEqual(remapped.source, id);
+      assert.equal(remapped.active, "ws:" + remapped.source);
+    } finally { await viewer.context().close(); }
+    await page.getByRole("button", { name: "結束戒備", exact: true }).first().click();
+    assert.deepEqual((await read()).sources, []);
+    assert.equal((await read()).permanentExpertise, false);
+    const manualAc = await page.evaluate(async id => {
+      const library = UserContent.getState();
+      library.feats[0].grants = { acFinal: 0 };
+      if (!(await UserContent.replaceLibrary(library)).ok) throw new Error("Failed to add the permanent AC grant");
+      const manual = { class: "fighter", level: "4", race: "human", "auto-calculate-key-stats-toggle": false, "ac-display": "44" };
+      applyStateObject({ ...manual, "feat-choice-fighter-level-4": id });
+      const read = () => [getSheetArmorClassText(), document.getElementById("equipment-current-ac-value").textContent, collectStateObject()["ac-display"]];
+      const fixed = read();
+      applyStateObject({ ...manual, "feat-choice-fighter-level-4": "" });
+      return [fixed, read()];
+    }, id);
+    assert.deepEqual(manualAc, [["0", "0", "44"], ["44", "44", "44"]]);
+    console.log("獨立房規狀態：房規庫編輯、長休保留設定、跑團選單、最終 AC、可逆專精與手動 AC 還原通過。");
+  } finally { await page.context().close(); }
+}
+
 async function testFeatToggleState(browser, url) {
   const page = await browser.newPage({ viewport: { width: 375, height: 812 }, reducedMotion: "reduce" });
   try {
@@ -2835,6 +2908,7 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
+    await testIndependentState(browser, url);
     await testSpellSlotActions(browser, url);
     await testFeatToggleState(browser, url);
     await testRaceToggleState(browser, url);

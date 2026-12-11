@@ -372,6 +372,7 @@
     restDialogOpen = true;
     const name = isLong ? "長休" : "短休";
     let itemCharges = [];
+    let hitDieEffects;
     let expiredCrafted = [];
     let armorModeUpdates = [];
     let alchemyResults = [];
@@ -596,6 +597,8 @@
             alchemy: alchemyFields.filter(({ input }) => input.checked).map(({ featureId }) => featureId),
             recovery: Object.fromEntries(recoveryFields.map(field => [field.key, field.read()])),
             companion: companion?.use.checked ? { ability: companion.ability.value, amount: Number(companion.amount.value) } : null };
+          // 生命骰視窗在完成短休後開啟。保留休息時的給予，即使來源狀態會在休息完成時結束。
+          if (!isLong) hitDieEffects = globalScope.getHitDieHealingEffects(globalScope.TabletopMode.getEffectSources());
           const result = await globalScope.TabletopMode.commitRest(kind, selection, context.token);
           if (!result.ok) { error.textContent = result.reason; return false; }
           itemCharges = result.itemCharges || [];
@@ -609,7 +612,7 @@
       });
       if (!completed) return;
       globalScope.twAnalytics?.track?.(isLong ? "long_rest_used" : "short_rest_used");
-      if (!isLong) await openRestHitDice(trigger);
+      if (!isLong) await openRestHitDice(trigger, hitDieEffects);
       const itemNames = [...new Set(itemCharges.map(item => item.label))];
       const expired = expiredCrafted.length ? `已移除 ${expiredCrafted.length} 件到期成品。` : "";
       const companions = expiredEntities.filter(entry => entry.kind === "companion").length;
@@ -627,12 +630,12 @@
     }
   }
 
-  async function openRestHitDice(trigger) {
+  async function openRestHitDice(trigger, healingEffects) {
     const content = createElement("div", "tabletop-rest-dialog");
     const status = createElement("dl", "tabletop-rest-hit-dice-status");
     status.setAttribute("role", "status");
     // 兩個以上職業（C4）：選這次要擲哪一種（預設剩餘中骰子最大的，用完就換到下一個還有的，B7）。
-    const initial = globalScope.TabletopMode.getHitDiceContext();
+    const initial = globalScope.TabletopMode.getHitDiceContext(healingEffects);
     let picker = null;
     let selected = "";
     const radios = [];
@@ -666,7 +669,19 @@
     results.hidden = true;
     content.append(status);
     if (picker) content.appendChild(picker);
-    content.appendChild(results);
+    const manual = createElement("details", "tabletop-rest-dialog");
+    const manualField = createElement("label", "", "本顆最後恢復的 HP（含全部加值）");
+    const amount = createElement("input");
+    amount.type = "number";
+    amount.min = "1";
+    amount.max = "999";
+    amount.step = "1";
+    amount.inputMode = "numeric";
+    const apply = createElement("button", "tabletop-compact-button", "套用並消耗一顆");
+    apply.type = "button";
+    manualField.append(amount);
+    manual.append(createElement("summary", "", "手動輸入回血"), manualField, apply);
+    content.append(manual, results);
     const records = [];
     let spent = 0;
     const spentByClass = new Map();
@@ -677,7 +692,7 @@
       return `${dice.remaining} 顆（${[...bySize].map(([die, count]) => `D${die} ${count} 顆`).join("、")}）`;
     };
     const update = () => {
-      const dice = globalScope.TabletopMode.getHitDiceContext();
+      const dice = globalScope.TabletopMode.getHitDiceContext(healingEffects);
       status.replaceChildren();
       for (const [label, value] of [["最大 HP", dice.maximumHp], ["目前 HP", dice.hp ?? "未設定"], ["剩餘生命骰", describeRemaining(dice)]]) {
         const item = createElement("div");
@@ -699,7 +714,7 @@
         });
       }
       const disabled = dice.hp === null || !(dice.maximumHp > 0) || !dice.entries.length || dice.remaining < 1 || dice.hp >= dice.maximumHp;
-      actions[0].disabled = actions[1].disabled = disabled;
+      apply.disabled = actions[0].disabled = actions[1].disabled = disabled;
       results.hidden = records.length === 0;
       results.replaceChildren(...records.map(record => createElement("p", "", record)));
       if (records.length) {
@@ -710,10 +725,10 @@
       }
       return disabled;
     };
-    const roll = useAll => {
-      const dice = globalScope.TabletopMode.getHitDiceContext();
+    const roll = (useAll, manualHealing = null) => {
+      const dice = globalScope.TabletopMode.getHitDiceContext(healingEffects);
       const result = globalScope.TabletopMode.spendHitDice({
-        count: useAll ? dice.remaining : 1, classId: useAll || !dice.multiple ? "" : selected, forceRoll: true, preserveConditions: true
+        count: useAll ? dice.remaining : 1, classId: useAll || !dice.multiple ? "" : selected, manualHealing, healingEffects, forceRoll: true, preserveConditions: true
       });
       if (!result.ok) {
         globalScope.AppDialog.notify(result.reason, { tone: "warning" });
@@ -730,8 +745,9 @@
       });
       return false;
     };
+    apply.addEventListener("click", () => roll(false, Number(amount.value)));
     const actions = [
-      { label: "擲骰", intent: "primary", resolve: () => roll(false) },
+      { label: initial.maximize ? "取最大值" : "擲骰", intent: "primary", resolve: () => roll(false) },
       { label: "用盡生命骰", resolve: () => roll(true) },
       { label: "結束", value: "finish" }
     ];
@@ -747,10 +763,10 @@
   // 跑團資源頁的生命骰列（C4）：每個職業一列（沒開兼職或只有一個職業時一列，和以前一樣）。
   function createHitDiceRows() {
     const context = globalScope.TabletopMode.getHitDiceContext();
-    return context.entries.map((entry, index) => createHitDiceRow(entry, context.multiple, index === 0));
+    return context.entries.map((entry, index) => createHitDiceRow(entry, context.multiple, index === 0, context.maximize));
   }
 
-  function createHitDiceRow(entry, multiple, first) {
+  function createHitDiceRow(entry, multiple, first, maximize) {
     const current = entry.remaining;
     const maximum = entry.level;
     const hitDieSize = entry.die;
@@ -762,7 +778,7 @@
     const heading = row.querySelector(".tabletop-resource-row__copy h4");
     const rollHitDie = createElement("button", "tabletop-inline-roll");
     rollHitDie.type = "button";
-    rollHitDie.disabled = !globalScope.DiceRoller?.isEnabled?.();
+    rollHitDie.disabled = !maximize && !globalScope.DiceRoller?.isEnabled?.();
     rollHitDie.setAttribute("aria-label", owner ? `擲${owner}的生命骰 D${hitDieSize}` : `擲生命骰 D${hitDieSize}`);
     const hitDieSizeLabel = createElement("span", "hit-die-size", `D${hitDieSize}`);
     hitDieSizeLabel.setAttribute("aria-hidden", "true");
@@ -785,7 +801,7 @@
       "💗"
     );
     heal.type = "button";
-    heal.disabled = !globalScope.DiceRoller?.isEnabled?.();
+    heal.disabled = !maximize && !globalScope.DiceRoller?.isEnabled?.();
     heal.setAttribute("aria-label", owner ? `消耗${owner}的生命骰恢復生命值` : "消耗生命骰恢復生命值");
     heal.setAttribute("aria-haspopup", "dialog");
     heading?.replaceChildren(

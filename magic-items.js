@@ -69,7 +69,10 @@
 
   // 選基材的自訂物品可選的基本款：[{ label, names }]（簡易武器、軍用武器、輕甲、中甲、重甲、盾牌）。
   function getUserItemBaseGroups() {
-    return [...USER_BASE_GROUPS.map(([key, label]) => ({ label, names: [...(magicItemBaseLists[key] || [])] })), { label: "盾牌", names: [USER_SHIELD_BASE] }];
+    const groups = USER_BASE_GROUPS.map(([key, label]) => ({ label, kind: key.endsWith("-weapon") ? "weapon" : "armor", names: [...(magicItemBaseLists[key] || [])] }));
+    const special = typeof getEquipmentList === "function" ? getEquipmentList("weapons_special") : [];
+    if (special.length) groups.splice(2, 0, { label: "特殊武器", kind: "weapon", names: special.map(item => item.名稱) });
+    return [...groups, { label: "盾牌", kind: "shield", names: [USER_SHIELD_BASE] }];
   }
 
   // 名稱（裝備欄位的值、getDisplayName 的結果）是不是自訂物品的名稱：以「(自訂)」結尾。

@@ -366,14 +366,16 @@
     // 防禦者的加值分配：荒野形態時不顯示步進器（武器加值依變身選擇照算）。
     const held = beast ? null : globalScope.Inventory?.entries().find(entry => entry.slot === (hand === "main" ? "mainHand" : "offHand"));
     const masteryName = mastery && !mastery.hidden ? String(mastery.textContent || "").trim() : "";
+    const masteries = !masteryName ? [] : mastery.dataset.masteries ? JSON.parse(mastery.dataset.masteries) : [masteryName];
     return {
       hand,
       held,
       // 能力給的替換精通（內容檔 masteryOptions，例如戰術大師）：這把武器能用精通時才有，和武器本身重複的不列。
+      masteries,
       masteryOptions: masteryName
         ? [...new Set(getClassEntries({ blank: 0 }).flatMap(entry =>
           globalScope.getClassMasteryOptions?.(entry.classId, entry.level, entry.subclassId) || []))]
-          .filter(name => name !== masteryName)
+          .filter(name => !masteries.includes(name))
         : [],
       ammo: getHandAmmo(hand),
       label: hand === "main" ? "主手" : (isAlternateMain ? "主手2" : "副手"),
@@ -797,12 +799,14 @@
     const details = createElement("div", "tabletop-weapon-details");
     if (weapon.note) details.append(createElement("span", "tabletop-weapon-note-text", weapon.note));
     if (weapon.mastery && weapon.masteryRule) {
-      const masteryButton = createElement("button", "tabletop-source-tag tabletop-weapon-mastery", `精通：${weapon.mastery}`);
-      masteryButton.type = "button";
-      masteryButton.dataset.weaponRuleKind = "mastery";
-      masteryButton.dataset.weaponRule = weapon.masteryRule;
-      masteryButton.setAttribute("aria-label", `精通：${weapon.mastery}，點擊查看說明`);
-      details.append(masteryButton);
+      (weapon.masteries || [weapon.masteryRule]).forEach(name => {
+        const masteryButton = createElement("button", "tabletop-source-tag tabletop-weapon-mastery", `精通：${name}`);
+        masteryButton.type = "button";
+        masteryButton.dataset.weaponRuleKind = "mastery";
+        masteryButton.dataset.weaponRule = name;
+        masteryButton.setAttribute("aria-label", `精通：${name}，點擊查看說明`);
+        details.append(masteryButton);
+      });
       if (weapon.masteryOptions?.length) {
         const options = createElement("span", "tabletop-weapon-mastery-options");
         options.appendChild(createElement("span", "tabletop-weapon-mastery-options-label", "可換成"));

@@ -793,6 +793,13 @@ const singleSlot = buildSpellCastOptions({
 assert.equal(singleSlot.slots.length, 1, "單一可用環位應形成單一選項");
 assert.equal(singleSlot.defaultSlotLevel, 3, "單一可用環位應直接選定");
 
+const grantSources = { baseLevel: 1, slotGroups: [{ level: 1, controls: [{ id: "ordinary-slot" }] }],
+  pactGroup: { level: 2, controls: [{ id: "pact-slot" }] }, freeControls: [{ id: "free-use" }] };
+assert.deepEqual(buildSpellCastOptions({ ...grantSources, castMode: "free-only", ritual: true, ritualAllowed: true }).methods.map(method => method.id),
+  ["free"], "關閉法術位的有限免費施法只列自己的次數");
+assert.deepEqual(buildSpellCastOptions({ ...grantSources, freeControls: [], castMode: "at-will-with-slots" }).methods.map(method => method.id),
+  ["at-will", "slot", "pact-slot"], "授予方開放法術位時可使用原環或契約法術位");
+
 const ritualOnly = buildSpellCastOptions({ baseLevel: 1, ritual: true, ritualAllowed: true });
 assert.deepEqual(ritualOnly.methods.map(method => method.id), ["ritual"], "儀式可在沒有法術位時單獨施放");
 assert.equal(validateSpellCastSelection(ritualOnly, { method: "ritual" }).resourceId, "", "儀式不消耗法術位");

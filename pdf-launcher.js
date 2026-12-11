@@ -49,7 +49,7 @@ async function ensurePdfExportReady() {
     pdfExportLoaderPromise = (async () => {
       await loadScriptOnce("pdf-lib.custom.min.js");
       await loadScriptOnce("fontkit.custom.min.js");
-      await loadScriptOnce("pdf-field-map.js?v=20261211-homebrew-editor");
+      await loadScriptOnce("pdf-field-map.js?v=20261212-homebrew");
       await loadScriptOnce("pdf-export.js?v=20261202-multiclass-c7g");
     })().catch((error) => {
       pdfExportLoaderPromise = null;
@@ -648,6 +648,7 @@ async function downloadQuickBuildCompactPdf() {
 
   try {
     const state = collectStateObject({ includeDerivedSpellRows: true });
+    state["ac-display"] = getSheetArmorClassText();
     const exportOptions = {
       characterName,
       englishName: "",

@@ -663,7 +663,7 @@
       ...(globalScope.UserContent?.getActiveArmorModeEffectSources?.({ wildShape }) || []),
       ...(globalScope.UserContent?.getActiveItemEffectSources?.({ wildShape }) || [])];
     if (!states?.length) return sources.filter(entry => !entry.state);
-    return [...getActiveClassStateEffectSources(), ...sources].filter(entry => !entry.state || states.includes(entry.state));
+    return [...getActiveClassStateEffectSources(), ...(globalScope.UserContent?.getWorkStateEffectSources?.(states) || []), ...sources].filter(entry => !entry.state || states.includes(entry.state));
   }
 
   function getActiveClassStateEffectSources() {
@@ -881,6 +881,18 @@
       return { name: entry.name, kindLabel: entry.kindLabel, label: entry.label, state: entry.state, base: ability ? 10 : Number(value.base) || 10,
         ...(ability ? { ability, abilityModifier: Number(context.abilityModifier?.(ability)) || 0 } : {}), condition: value.condition || "noArmor" };
     });
+  }
+
+  function getActiveEffectAcFinal(sources) {
+    return getActiveEffectBonusEntries("acFinal", sources).reduce((best, entry) =>
+      Number.isInteger(entry.value) && (!best || entry.value > best.value) ? entry : best, null);
+  }
+
+  function getHitDieHealingEffects(sources) {
+    return {
+      bonuses: getActiveEffectBonusEntries("hitDieHealingBonus", sources).map(entry => entry.value),
+      maximize: getActiveEffectBonusEntries("hitDieMaximum", sources).some(entry => entry.value === true)
+    };
   }
 
   function getActiveEffectAcMinimums(context, sources, { wildShape = false } = {}) {
@@ -1494,7 +1506,10 @@
     });
     // 魔法物品的每級生命值上限加值（狂戰斧，getActiveMagicEffects().hitPointsPerLevel）。
     const magicPerLevel = Number(options.magicHitPointsPerLevel) || 0;
-    const magicSources = (options.magicHitPointSources || []).filter(source => source.perLevel);
+    const hpSources = options.magicHitPointSources || [];
+    hpSources.filter(source => source.fixed).forEach(source =>
+      add(source.label, "魔法物品：固定加值", formatSignedValue(source.fixed), source.fixed));
+    const magicSources = hpSources.filter(source => source.perLevel);
     const listed = magicSources.reduce((sum, source) => sum + source.perLevel, 0) === magicPerLevel
       ? magicSources : magicPerLevel ? [{ label: "魔法物品", perLevel: magicPerLevel }] : [];
     listed.forEach(source => add(source.label, `魔法物品：每級 ${formatSignedValue(source.perLevel)}`,
@@ -1573,6 +1588,23 @@
     return { when: restChoice.when, effect: "spellSlots", budget, ...(restChoice.maxSlotLevel ? { maximumSlotLevel: restChoice.maxSlotLevel } : {}) };
   }
 
+  function getUserResourceMaximum(uses, level, proficiency, abilityModifierOf, tableValue) {
+    if (uses.kind === "fixed") return uses.count;
+    if (uses.kind === "proficiency") return proficiency;
+    if (uses.kind === "ability") return Math.max(1, abilityModifierOf(uses.ability));
+    if (uses.kind === "abilityFixed") return Math.max(uses.minimum || 0, abilityModifierOf(uses.ability) + uses.bonus);
+    if (tableValue === undefined) {
+      tableValue = 0;
+      if (uses.stages) {
+        for (const stage of uses.stages) if (stage.level <= level) tableValue = stage.value;
+      } else {
+        for (const [from, value] of Object.entries(uses.byLevel || {})) if (Number(from) <= level) tableValue = value;
+      }
+    }
+    const amount = Number.isInteger(tableValue) ? tableValue : 0;
+    return uses.kind === "abilityTable" ? Math.max(uses.minimum || 0, abilityModifierOf(uses.ability) + amount) : amount;
+  }
+
   /**
    * 依目前職業、種族、等級與屬性計算跑團模式應顯示的內建資源。
    * level 是總等級（種族資源、熟練加值、最佳旅伴看這個）。職業資源（兼職 C7）逐一看 options.classEntries
@@ -1621,27 +1653,21 @@
     };
 
     // 種族資源：種族內容檔各特質的 resource，達到特質等級才出現（次數資源在職業資源之前，勾選框在職業資源之後）。
+    const abilityModifierOf = ability => {
+      const score = Number.parseInt(options.abilityScores?.[ability] ?? getEffectiveAbilityValue(ability), 10);
+      return Math.floor(((Number.isInteger(score) ? score : 10) - 10) / 2);
+    };
+    const userUses = (uses, sourceLevel) => getUserResourceMaximum(uses, sourceLevel, proficiency, abilityModifierOf);
     const raceResourceTraits = (getRaceRules(race)?.traits || []).filter(trait => trait.resource && level >= trait.level);
     const raceUses = uses => uses === "proficiencyBonus" ? proficiency : uses;
     raceResourceTraits.filter(trait => !trait.resource.kind).forEach(({ resource }) => {
       const shortRest = resource.recover?.short ?? null;
-      addUses(resource.key, resource.label, raceUses(resource.uses), recoveryNoteFor(resource.uses, shortRest), shortRest);
+      const maximum = resource.userUses ? userUses(resource.userUses, level) : raceUses(resource.uses);
+      if (maximum > 0) addUses(resource.key, resource.label, maximum, recoveryNoteFor(maximum, shortRest), shortRest);
     });
 
     // 職業資源：職業內容檔各能力（含子職）的 resource，達到能力等級才出現；每個職業看自己的職業等級（兼職 C7）。
     const abilityScores = { wis: options.wisdomScore ?? 10, cha: options.charismaScore ?? 10 };
-    // 自訂子職能力的次數（user-content.js 的 userUses）：固定、熟練加值、屬性調整值（至少 1）、等級表數字欄在這一級的值（往後沿用，還沒有值時 0＝不出現）。
-    const userUses = (uses, classLevel) => {
-      if (uses.kind === "fixed") return uses.count;
-      if (uses.kind === "proficiency") return proficiency;
-      if (uses.kind === "ability") {
-        const score = Number.parseInt(options.abilityScores?.[uses.ability] ?? getEffectiveAbilityValue(uses.ability), 10);
-        return Math.max(1, Math.floor(((Number.isInteger(score) ? score : 10) - 10) / 2));
-      }
-      let value = 0;
-      for (const [from, entry] of Object.entries(uses.byLevel || {})) if (Number(from) <= classLevel && Number.isInteger(entry)) value = entry;
-      return value;
-    };
     for (const { classId, level: classLevel, subclassId } of classEntries) {
       const valueContext = { level: classLevel, proficiencyBonus: proficiency, abilityScores };
       const first = resources.length;
@@ -1682,22 +1708,13 @@
     [...new Set(featIds)].forEach(featId => {
       const resource = getFeatRules(featId)?.resource;
       if (!resource) return;
-      const uses = resource.uses;
-      const abilityScore = () => {
-        const score = Number.parseInt(options.abilityScores?.[uses.ability] ?? getEffectiveAbilityValue(uses.ability), 10);
-        return Number.isInteger(score) ? score : 10;
-      };
-      const maximum = uses.kind === "fixed" ? uses.count : uses.kind === "proficiency" ? proficiency
-        : Math.max(1, Math.floor((abilityScore() - 10) / 2));
+      const maximum = userUses(resource.uses, level);
+      if (maximum < 1) return;
       const shortRest = resource.recover.short === 0 ? null : resource.recover.short;
       addUses(resource.key, resource.label, maximum, recoveryNoteFor(maximum, shortRest), shortRest);
     });
     // 選項庫的次數資源（21.37，user-content.js）：角色符合掛的位置的庫；key <庫 ID>-r，用量在跑團 builtInResourceUsage。
-    const optionAbilityModifier = ability => {
-      const score = Number.parseInt(options.abilityScores?.[ability] ?? getEffectiveAbilityValue(ability), 10);
-      return Math.floor(((Number.isInteger(score) ? score : 10) - 10) / 2);
-    };
-    (globalScope.UserContent?.getOptionLibraryResourceSpecs?.({ proficiency, abilityModifierOf: optionAbilityModifier }) || []).forEach(spec => {
+    (globalScope.UserContent?.getOptionLibraryResourceSpecs?.({ proficiency, abilityModifierOf }) || []).forEach(spec => {
       if (spec.points) addPoints(spec.key, spec.label, spec.maximum, spec.note, spec.shortRest, spec.longRest);
       else addUses(spec.key, spec.label, spec.maximum, spec.note, spec.shortRest, null, spec.longRest);
     });
@@ -2162,6 +2179,7 @@
       checks: 0,
       proficiencyBonus: 0,
       hitPointsPerLevel: 0,
+      hitPointsFixed: 0,
       speed: 0,
       initiative: 0,
       weaponProficiencies: [],
@@ -2240,10 +2258,13 @@
       Object.entries(effects.abilities || {}).forEach(([ability, { when, ...effect }]) => {
         if (when === "owned" || equipped) (result.abilities[ability] ||= []).push({ ...effect, label, itemId: rule.id });
       });
-      const hitPointsPerLevel = effects.hitPoints && (effects.hitPoints.when === "owned" || equipped) ? effects.hitPoints.perLevel : 0;
+      const hp = effects.hitPoints && (effects.hitPoints.when === "owned" || equipped) ? effects.hitPoints : {};
+      const hitPointsPerLevel = hp.perLevel || 0;
+      const hitPointsFixed = hp.fixed || 0;
+      result.hitPointsFixed += hitPointsFixed;
       result.hitPointsPerLevel += hitPointsPerLevel;
       if (!usable) {
-        if (hitPointsPerLevel) result.sources.push({ label, ac: 0, saves: 0, spellAttack: 0, spellSaveDc: 0, hitPointsPerLevel });
+        if (hitPointsPerLevel || hitPointsFixed) result.sources.push({ label, ac: 0, saves: 0, spellAttack: 0, spellSaveDc: 0, hitPointsPerLevel, hitPointsFixed });
         return;
       }
       // 防禦者：玩家把部分加值轉到 AC 時，攻擊與傷害減少、AC 增加相同數值（裝備在手上且已同調才有 getBonusTransfer）。
@@ -2281,7 +2302,7 @@
         });
       }
       const spellActive = equipped || rule.source !== "user";
-      const source = { label, ac: transferred, saves: effects.saves || 0, hitPointsPerLevel,
+      const source = { label, ac: transferred, saves: effects.saves || 0, hitPointsPerLevel, hitPointsFixed,
         spellAttack: spellActive ? effects.spellAttack || 0 : 0, spellSaveDc: spellActive ? effects.spellSaveDc || 0 : 0,
         spellDamage: equipped ? effects.spellDamage || 0 : 0, spellHealing: equipped ? effects.spellHealing || 0 : 0 };
       // 技能、檢定、熟練加值、移動與武器熟練：物品生效（裝備著，或沒有基本款的依使用方式）才算。
@@ -2329,7 +2350,7 @@
       result.spellSaveDc += source.spellSaveDc;
       result.spellDamage += source.spellDamage;
       if (Number.isInteger(source.spellHealing)) result.spellHealing += source.spellHealing;
-      if (source.ac || source.saves || source.spellAttack || source.spellSaveDc || source.spellDamage || source.spellHealing || source.hitPointsPerLevel || source.checks
+      if (source.ac || source.saves || source.spellAttack || source.spellSaveDc || source.spellDamage || source.spellHealing || source.hitPointsPerLevel || source.hitPointsFixed || source.checks
         || source.proficiencyBonus || source.speed || source.initiative || Object.keys(source.skills || {}).length) result.sources.push(source);
     });
     return result;
@@ -2545,6 +2566,11 @@
    * 有效果來源的無甲 AC 時另回傳 notes（沒採用的算法）；採用了它而且它讀另一項屬性時另回傳 abilities（屬性欄 id，角色卡判斷留空用）。
    */
   function getArmorClassBreakdown(options = {}) {
+    if (options.effectAcFinal) {
+      const { value, label } = options.effectAcFinal;
+      return { total: value, summary: `「${label}」指定最終 AC 為 ${value}。`,
+        rows: [{ label: "指定最終 AC", detail: label, value }], abilities: [], usesFinal: true };
+    }
     const dexModifier = calculateAbilityModifier(options.dexterityScore);
     const constitutionModifier = calculateAbilityModifier(options.constitutionScore);
     const wisdomModifier = calculateAbilityModifier(options.wisdomScore);
@@ -3078,6 +3104,7 @@
     getDamageTypeLabel,
     getDamageTypes,
     getCharacterResourceSpecs,
+    getUserResourceMaximum,
     getClassSaveProficiencies,
     getClassRules,
     getClassContentRevision,
@@ -3126,6 +3153,8 @@
     getActiveEffectHitPoints,
     getActiveEffectUnarmoredAc,
     getActiveEffectAcMinimums,
+    getActiveEffectAcFinal,
+    getHitDieHealingEffects,
     getActiveEffectMediumArmorDexMax,
     getActiveEffectTargetedBonuses,
     isProficiencyEffectBonus,

@@ -10347,7 +10347,7 @@ function userFeatCharacter(extra = {}) {
 
 // 目前版本的整份內容庫（沒有作品的種類是空陣列）。
 function fullUserLibrary({ version: _oldVersion, ...content } = {}) {
-  return { version: 6, feats: [], classes: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [], ...content };
+  return { version: 7, feats: [], classes: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [], ...content };
 }
 
 // 作品存在裝置上的內容庫：autosave 不帶 __userContent，重新整理後還在；JSON 匯出帶整個內容庫、分享只帶用到的；
@@ -10809,7 +10809,7 @@ async function verifyUserSubclass(browser, url) {
     const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
     await overview.waitFor();
     assert.deepEqual(await overview.locator('.user-library-kind[data-kind="subclasses"] .user-library-item').evaluateAll(rows => rows.map(row => row.innerText.replace(/\s+/gu, " ").trim())),
-      ["鏽紋劍士 戰士 這個角色：使用中 編輯"], "the overview lists the subclass with its class and usage");
+      ["鏽紋劍士 戰士 這個角色：使用中 編輯 新增狀態"], "the overview lists the subclass, its usage and its editing actions");
     await overview.locator('[data-subclass-id="user-sc-rustblad"] .user-library-item__edit').click();
     const editor = page.locator('.app-dialog[data-variant="user-subclass-editor"]');
     await editor.waitFor();
@@ -10895,7 +10895,7 @@ async function verifyUserToggleStates(browser, url) {
         accepts([first, { ...second, hint: { ...second.hint, while: "missing" } }])
       ];
     }, character);
-    assert.deepEqual(validation, [true, false, false, false, false, false, false, false, false]);
+    assert.deepEqual(validation, [true, false, false, false, false, true, false, false, false]);
     await page.evaluate(data => applyWorkspaceCharacterWithLibrary(data), character);
     const snapshots = await page.evaluate(stateId => {
       const read = () => ({
@@ -11521,7 +11521,7 @@ async function verifyUserGrantedShortRestSpells(browser, url) {
     [true, true, false, false], "granted spells accept the two short-rest uses");
     // 編輯視窗的選項：長休兩種後面接短休兩種。
     assert.deepEqual(await page.evaluate(() => Object.values(UserContent.GRANTED_SPELL_USES)), ["始終準備（用法術位施放）", "每長休免費 1 次（也能用法術位）",
-      "每長休免費「熟練加值」次（也能用法術位）", "每短休或長休免費 1 次（也能用法術位）", "每短休或長休免費「熟練加值」次（也能用法術位）", "隨意施放（不耗法術位）"],
+      "每長休免費「熟練加值」次（也能用法術位）", "每短休或長休免費 1 次（也能用法術位）", "每短休或長休免費「熟練加值」次（也能用法術位）", "隨意施放（不耗法術位）", "消耗指定資源"],
     "the use options list the short-rest versions after the long-rest ones");
 
     await page.evaluate(async state => { await applyWorkspaceCharacterWithLibrary(state); await saveAllFields(); }, character());
@@ -11668,11 +11668,122 @@ async function verifyUserSpellLine(browser, url) {
 
 // 資料：格式檢查；角色卡的法術清單（來源識別碼、施放方式、免費次數、施法屬性）、玩家選（專長列下拉、__userContentPicks）、缺項提醒、說明的一行、
 // 「有施法來源」；autosave、JSON、分享都帶玩家選，分享帶上作品指定的自創法術。
+async function verifyGrantedSpellPools(page) {
+  const poolCharacter = userGrantedSpellCharacter();
+  const poolContent = poolCharacter.__userContent;
+  const [origin] = poolContent.feats;
+  origin.type = "origin";
+  delete origin.repeatable;
+  origin.grants = { resistances: { fixed: ["cold"] } };
+  origin.resource = { label: "星光", uses: { kind: "fixed", count: 5 }, recover: { short: 0 } };
+  const [race] = poolContent.races;
+  race.originFeatChoice = true;
+  race.traits[0].resource = { uses: { kind: "fixed", count: 3 }, recover: { short: "all" } };
+  poolContent.spells[0].classes = [];
+  const poolSpell = (n, spell, cost, allowSlots = false) => ({ n, spell, use: "resource", resourceKey: "self", resourceCost: cost, ...(allowSlots ? { allowSlots } : {}) });
+  origin.spells = [poolSpell(1, poolContent.spells[0].spellId, 2), poolSpell(2, "light", 2), poolSpell(3, "shield", 3, true)];
+  origin.spellSeq = 4;
+  origin.spells.push({ ...poolSpell(4, "mage-armor", 3), resourceKey: `${race.id}-t1-r` });
+  race.traits[0].spellSeq = 4;
+  race.traits[0].spells = [1, 2, 3, 4].map(n => ({ n, spell: "mage-hand", use: "prepared" }));
+  poolCharacter["derived-feat-ranger-level-4"] = "";
+  poolCharacter[`feat-choice-${race.id}-origin`] = origin.id;
+  const limits = await page.evaluate(({ content, trait }) => {
+    const accepts = (races, optionCount) => {
+      const option = { n: 1, name: "星語", text: "選擇法術。", spellSeq: optionCount,
+        spells: trait.spells.slice(0, optionCount) };
+      return UserContent.inspectLibrary({ ...content, races, optionLibraries: [{ id: "user-ol-splimit1", name: "星語庫", shortName: "星語",
+        attach: { kind: "class", id: "ranger" }, picks: [{ level: 1, value: 1 }], optionSeq: 1, options: [option] }] }).status;
+    };
+    const fifth = { ...trait, spellSeq: 5, spells: [...trait.spells, { ...trait.spells[0], n: 5 }] };
+    return [accepts(content.races, 3), accepts(content.races, 4), accepts([{ ...content.races[0], traits: [fifth] }], 3)];
+  }, { content: poolContent, trait: race.traits[0] });
+  assert.deepEqual(limits, ["ok", "invalid", "invalid"], "options accept three spell rows and race traits accept four");
+  await page.evaluate(state => applyWorkspaceCharacterWithLibrary(state), poolCharacter);
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 360, height: 780 });
+  assert.equal(await page.locator("#user-race-origin-row").evaluate(row => {
+    const select = row.querySelector("select");
+    return !row.classList.contains("is-hidden") && row.scrollWidth <= row.clientWidth + 1 && select?.clientWidth > 0;
+  }), true, "the custom race feat picker fits a narrow character sheet");
+  await page.setViewportSize(viewport);
+  const poolView = await page.evaluate(({ featId, raceId, spellId }) => {
+    const selected = document.getElementById(`feat-choice-${raceId}-origin`);
+    const read = n => SpellManagement.getEntries().find(entry => entry.sourceKey === `${featId}-s${n}`);
+    const methods = entry => TabletopMode.getSpellCastOptions(entry).methods;
+    const spend = entry => {
+      const method = methods(entry).find(value => value.id === "grant-resource");
+      return TabletopMode.commitSpellCastResource(entry, { method: "grant-resource", resourceId: method?.resourceId || "" }).ok;
+    };
+    const [first, cantrip, optional] = [1, 2, 3].map(read);
+    const cantripLevel = methods(cantrip)[0]?.effectiveLevel;
+    const casts = [methods(first).map(method => method.id), methods(optional).map(method => method.id), spend(first), spend(cantrip), spend(first), spend(read(4))];
+    const saved = collectStateObject();
+    return { feat: selected?.value, builtIn: [...selected.options].some(option => option.value === "警覺"), cantripLevel, casts,
+      coldResistance: getActiveEffectSources().some(({ effects }) => effects?.resistances?.includes("cold")),
+      spent: [TabletopMode.getBuiltInResourceSpent(`${featId}-r`), TabletopMode.getBuiltInResourceSpent(`${raceId}-t1-r`)], savedFeat: saved[selected.id],
+      classes: SpellCatalog.getClassIds(spellId), listed: SpellCatalog.getAllSpells().some(item => item.spellId === spellId) };
+  }, { featId: origin.id, raceId: race.id, spellId: poolContent.spells[0].spellId });
+  assert.deepEqual(poolView, { feat: origin.id, builtIn: true, coldResistance: true, cantripLevel: 0, casts: [["grant-resource"], ["grant-resource", "slot"], true, true, false, true],
+    spent: [4, 3], savedFeat: origin.id, classes: [], listed: true }, "racial origin feat casts granted spells using independent and shared pools with explicit slot rights");
+  assert.deepEqual(await page.evaluate(source => {
+    const current = structuredClone(source);
+    current.races[0].name = "夜羽族";
+    const first = UserContent.planMerge(current, source);
+    if (!first.ok) return first;
+    const race = first.library.races.find(item => item.id !== current.races[0].id);
+    const target = first.library.feats.find(item => item.id !== current.feats[0].id);
+    const again = UserContent.planMerge(first.library, source);
+    return [target?.spells[3].resourceKey === `${race?.id}-t1-r`, first.library.feats[0].spells[3].resourceKey === current.feats[0].spells[3].resourceKey,
+      again.ok, again.added.length];
+  }, poolContent), [true, true, true, 0], "resource references follow collision copies and repeated import reuses them");
+  poolContent.classOptions = [{ id: "user-co-poolcast", name: "星語之契", kind: "invocation", text: "借用星光。",
+    spell: { id: "light", use: "resource", resourceKey: `${race.id}-t1-r`, resourceCost: 2 } }];
+  await page.evaluate(state => applyWorkspaceCharacterWithLibrary(state), { ...poolCharacter, class: "warlock", subclass: "",
+    __userClassOptions: { invocations: ["user-co-poolcast"] } });
+  await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("spells"); });
+  await page.locator('#tabletop-selected-spells button[data-spell-source-key="invocation-user-co-poolcast-light"]').click();
+  await page.getByRole("dialog").getByRole("button", { name: "施法", exact: true }).click();
+  const casting = page.getByRole("dialog").filter({ has: page.locator(".tabletop-cast-form") });
+  assert.match(await casting.innerText(), /林語天賦 × 2（剩餘 3）/u);
+  await casting.getByRole("button", { name: "施法", exact: true }).click();
+  await page.waitForFunction(key => TabletopMode.getBuiltInResourceSpent(key) === 2, `${race.id}-t1-r`);
+  await page.evaluate(() => TabletopMode.setMode("sheet"));
+  origin.spellSeq = 5;
+  origin.spells = [poolSpell(1, "shield", 2), { ...poolSpell(2, "shield", 1), resourceKey: `${race.id}-t1-r` },
+    { n: 3, spell: "shield", use: "longRest", allowSlots: false }, { n: 4, spell: "shield", use: "atWill" },
+    poolSpell(5, "detect-magic", 1)];
+  await page.evaluate(state => applyWorkspaceCharacterWithLibrary(state), { ...poolCharacter, class: "wizard", subclass: "",
+    __wizardSpellbook: { version: 2, wizardSpellIds: ["shield", "detect-magic"], manualSpellIds: [] },
+    __spellManagement: { version: 2, manual: false, entries: [{ spellId: "shield", spellClass: "wizard" }] } });
+  const coexist = await page.evaluate(() => {
+    const entries = SpellManagement.getEntries({ availableOnly: true }).filter(entry => entry.spellId === "shield");
+    const player = entries.find(entry => !entry.spellSource);
+    const grants = entries.filter(entry => entry.spellSource === "granted").sort((a, b) => a.sourceKey.localeCompare(b.sourceKey));
+    const methods = entry => TabletopMode.getSpellCastOptions(entry).methods;
+    const rows = grants.map(entry => [entry.castMode, methods(entry).map(method => method.id)]);
+    const charged = grants.slice(0, 2).map(entry => {
+      const method = methods(entry)[0];
+      return [TabletopMode.commitSpellCastResource(entry, { method: method.id, resourceId: method.resourceId }).ok,
+        TabletopMode.getBuiltInResourceSpent(entry.resourceKey)];
+    });
+    const prepareAgain = player && SpellManagement.removePlayerSpell(player) && SpellManagement.addPlayerSpell("shield", { spellClass: "wizard" });
+    const book = Spellbook.getRitualEntries().find(entry => entry.spellId === "detect-magic");
+    const resource = SpellManagement.getEntries({ availableOnly: true }).find(entry => entry.spellId === "detect-magic");
+    return { rows, charged, normal: player && methods(player).map(method => method.id), prepareAgain,
+      bookRitual: book && methods(book).map(method => method.id), resourceRitual: methods(resource).map(method => method.id) };
+  });
+  assert.deepEqual(coexist, { rows: [["resource", ["grant-resource"]], ["resource", ["grant-resource"]], ["free-only", ["free"]], ["at-will", ["at-will"]]],
+    charged: [[true, 2], [true, 1]], normal: ["slot"], prepareAgain: true,
+    bookRitual: ["ritual"], resourceRitual: ["grant-resource"] }, "wizard preparation and book rituals keep their rights alongside restricted grant sources");
+}
+
 async function verifyUserGrantedSpells(browser, url) {
   const page = await newUiPage(browser, { reducedMotion: "reduce" });
   try {
     await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
+    await verifyGrantedSpellPools(page);
     assert.deepEqual(await page.evaluate(content => {
       const accepts = patch => Boolean(UserContent.normalizeLibrary({ ...content, ...patch }));
       const feat = content.feats[0];
@@ -12230,6 +12341,7 @@ async function verifyItemNumericBonuses(browser, url) {
     await editor.locator('[data-item-kind="base"]').click();
     await editor.locator("#user-item-base").selectOption("匕首");
     await editor.locator("#user-item-name").fill("月光匕首");
+    await editor.locator('[id^="user-item-base-mastery-"][value="緩速"]').check();
     await editor.locator("#user-item-attune-base").check();
     await editor.getByText("效果、次數與跑團設定（選填）", { exact: true }).click();
     const menu = editor.locator("#user-item-grant-add");
@@ -12246,7 +12358,9 @@ async function verifyItemNumericBonuses(browser, url) {
     await editor.locator("#user-item-base").selectOption("匕首");
     await menu.selectOption("attackBonus");
     await editor.getByLabel("命中加值", { exact: true }).selectOption("");
-    await editor.getByLabel("傷害加值", { exact: true }).selectOption("3d20");
+    await editor.getByLabel("傷害加值", { exact: true }).selectOption("2");
+    await editor.getByLabel("額外傷害骰", { exact: true }).selectOption("3d20");
+    await editor.getByLabel("額外傷害類型", { exact: true }).selectOption("fire");
     await menu.selectOption("acBonus");
     await editor.getByLabel("AC 加值", { exact: true }).selectOption("1");
     assert.equal(await editor.getByText("主手或副手持用這件武器時生效。", { exact: true }).isVisible(), true);
@@ -12259,19 +12373,20 @@ async function verifyItemNumericBonuses(browser, url) {
     await editor.getByRole("button", { name: "儲存物品" }).click();
     await editor.waitFor({ state: "detached" });
     const item = await page.evaluate(() => UserContent.getItems().find(item => item.name === "月光匕首"));
-    assert.deepEqual(item.effects, { damage: "3d20", ac: 1, saves: 2, spellAttack: 1, spellSaveDc: 2, spellDamage: 4, spellHealing: 3 });
+    assert.deepEqual(await page.evaluate(() => getWeaponMasteryNames(getWeaponByName("月光匕首(自訂)"))), ["迅切", "緩速"]);
+    assert.deepEqual(item.effects, { damage: 2, extraDamage: [{ dice: "3d20", type: "fire" }], ac: 1, saves: 2, spellAttack: 1, spellSaveDc: 2, spellDamage: 4, spellHealing: 3 });
     assert.deepEqual(await page.evaluate(item => [
       UserContent.normalizeItem({ ...item, effects: { damage: "4d20" } }),
       UserContent.normalizeItem({ ...item, effects: { damage: "3d100" } }),
       UserContent.normalizeItem({ ...item, effects: { spellHealing: "3d20" } }),
       UserContent.normalizeItem({ ...item, effects: { spellDamage: 0 } }),
       UserContent.normalizeItem({ ...item, effects: { spellHealing: 11 } }),
-      UserContent.normalizeItem({ ...item, base: "盾牌", effects: { attack: 1 } }),
-      UserContent.normalizeItem({ ...item, base: "鱗甲", effects: { unarmoredAc: 13 } })
+      UserContent.normalizeItem({ ...item, masteries: undefined, base: "盾牌", effects: { attack: 1 } }),
+      UserContent.normalizeItem({ ...item, masteries: undefined, base: "鱗甲", effects: { unarmoredAc: 13 } })
     ], item), Array(7).fill(null));
     assert.deepEqual(await page.evaluate(item => [
-      UserContent.normalizeItem({ ...item, base: "盾牌", effects: { unarmoredAc: 13, speed: 5 } })?.effects,
-      UserContent.normalizeItem({ ...item, base: "鱗甲", effects: { initiative: 2, abilities: { str: { set: 19 } } } })?.effects,
+      UserContent.normalizeItem({ ...item, masteries: undefined, base: "盾牌", effects: { unarmoredAc: 13, speed: 5 } })?.effects,
+      UserContent.normalizeItem({ ...item, masteries: undefined, base: "鱗甲", effects: { initiative: 2, abilities: { str: { set: 19 } } } })?.effects,
       UserContent.normalizeItem({ ...item, effects: { attack: 1, damage: 2 } })?.effects
     ], item), [{ unarmoredAc: 13, speed: 5 }, { initiative: 2, abilities: { str: { set: 19 } } }, { attack: 1, damage: 2 }]);
     await page.evaluate(id => Inventory.add([{ ...UserContent.getItemPickerEntries().find(item => item.id === id).request, quantity: 1 }]), item.id);
@@ -12300,7 +12415,7 @@ async function verifyItemNumericBonuses(browser, url) {
     assert.match(await page.locator("#atk-main-dmg").inputValue(), /\+3d20/u);
     const extraRolls = await page.evaluate(() => {
       DiceRoller.setEnabled(true);
-      const [damage] = DiceRoller.findExpressions(document.getElementById("atk-main-dmg").value);
+      const damage = DiceRoller.findExpressions(document.getElementById("atk-main-dmg").value).find(entry => entry.expression.includes("3d20"));
       const roll = DiceRoller.rollExpression(damage.expression, { notify: false });
       return roll.terms.find(term => term.type === "dice" && term.sides === 20).values.length;
     });
@@ -12442,7 +12557,7 @@ async function verifyUserItems(browser, url) {
         weaponEffects: JSON.stringify(UserContent.normalizeItem({ id: "user-item-check002", kind: "base", name: "劍", rarity: "rare", base: "長劍", effects: { damage: 2, attack: 1 } })?.effects),
         badEffects: [
           { ...base, effects: { attack: 1 } }, { ...base, effects: { ac: 11 } }, { ...base, effects: { speed: 7 } }, { ...base, effects: { acCondition: "unarmored" } },
-          { ...base, effects: { skills: { 察覺: 1, 隱匿: 2 } } }, { ...base, effects: { checks: 1, skills: { 察覺: 1 } } }, { ...base, effects: { hitPoints: { fixed: 5 } } },
+          { ...base, effects: { skills: { 察覺: 1, 隱匿: 2 } } }, { ...base, effects: { checks: 1, skills: { 察覺: 1 } } }, { ...base, effects: { hitPoints: { fixed: 5, perLevel: 1 } } },
           { ...base, effects: { abilities: { str: { set: 19 }, dex: { set: 19 } } } }, { ...base, effects: { abilities: { str: { bonus: 2 } } } },
           { id: "user-item-check002", kind: "base", name: "劍", rarity: "rare", base: "長劍", effects: { ac: 0 } },
           { id: "user-item-check003", kind: "base", name: "甲", rarity: "rare", base: "鱗甲", effects: { attack: 1 } }
@@ -12484,7 +12599,7 @@ async function verifyUserItems(browser, url) {
         Array.from(menu.options).filter(option => option.value && !shown(option) && !option.disabled && !option.parentElement.disabled).length];
     });
     const plainEffects = ["語言", "傷害抗性", "傷害免疫", "狀態免疫", "檢定優勢", "檢定劣勢", "黑暗視覺", "移動", "死亡豁免"];
-    const commonBonuses = ["AC 加值", "AC 下限", "無甲 AC", "豁免加值", "檢定加值", "先攻加值", "速度加值", "最大 HP"];
+    const commonBonuses = ["AC 加值", "AC 下限", "指定最終 AC", "無甲 AC", "豁免加值", "檢定加值", "先攻加值", "速度加值", "最大 HP", "短休每顆生命骰額外回血", "短休生命骰取最大值"];
     assert.deepEqual(await itemMenu(), [[...plainEffects, ...commonBonuses, "法術加值", "屬性值"], 0],
       "a freshly opened item editor (wondrous) lists only the effects wondrous items accept, and hidden ones are disabled");
     await editor.getByRole("button", { name: "改造既有裝備" }).click();
@@ -12661,13 +12776,14 @@ async function verifyUserNewGear(browser, url) {
     await editor.locator("#user-item-weapon-property-versatile").check();
     assert.deepEqual(await editor.locator(".user-item-weapon-settings .user-content-line:not([hidden]) .user-content-line__label").allInnerTexts(), ["雙手傷害"],
       "the property settings only show the fields the ticked properties need");
-    await editor.locator("#user-item-weapon-mastery").selectOption("失衡");
+    await editor.locator('[id^="user-item-weapon-mastery-"][value="失衡"]').check();
+    await editor.locator('[id^="user-item-weapon-mastery-"][value="緩速"]').check();
     await editor.locator("#user-item-weapon-weight").selectOption("3 磅");
     await editor.getByRole("button", { name: "儲存物品" }).click();
     await overview.waitFor();
     const blade = await page.evaluate(() => UserContent.getItems()[0]);
     assert.deepEqual({ ...blade, id: "" }, { id: "", kind: "weapon", name: "鏈刃<i>", rarity: "common", weapon: { category: "martial", kind: "melee",
-      damage: { dice: "1d8", type: "slashing" }, properties: ["finesse", { versatile: "1d10" }], mastery: "失衡", weight: "3 磅" } }, "the editor saves a new weapon");
+      damage: { dice: "1d8", type: "slashing" }, properties: ["finesse", { versatile: "1d10" }], masteries: ["緩速", "失衡"], weight: "3 磅" } }, "the editor saves a new weapon");
     await overview.getByRole("button", { name: "關閉", exact: true }).click();
 
     // 取得、裝備、精通：名稱只寫作品名稱，物品欄那一筆的基本款是目錄名稱。
@@ -12686,7 +12802,7 @@ async function verifyUserNewGear(browser, url) {
       return [request.itemId, mainHand.selectedOptions[0]?.textContent, document.getElementById("atk-main-name").value, document.getElementById("atk-main-dmg").value,
         pick ? pick.selectedOptions[0]?.textContent : "no pick", document.querySelectorAll("i").length];
     }, blade.id);
-    assert.deepEqual(equipped, ["鏈刃<i>(自訂)", "鏈刃<i>", "鏈刃<i>", "1d10+3揮砍", "鏈刃<i>（失衡）", 0],
+    assert.deepEqual(equipped, ["鏈刃<i>(自訂)", "鏈刃<i>", "鏈刃<i>", "1d10+3揮砍", "鏈刃<i>（緩速、失衡）", 0],
       "a new weapon goes into the hand and mastery selects by name; its text never becomes markup");
 
     // 改名：主手、武器精通選擇與物品欄的基本款跟著換。
@@ -12780,6 +12896,95 @@ async function verifyUserArmorShownName(browser, url) {
 // 次數 −／＋ 照舊能按（只在頁面記憶體）。
 // 第 6c 步：自訂物品的次數池、施放法術與其他用法（規劃 21.34）。內容庫的形狀檢查（不合格整份拒絕）、編輯視窗、
 // 改上限與拿掉次數池時物品欄的剩餘次數、刪除變一般物品、找不到時保留，以及 autosave、JSON、分享三條存檔路。
+async function verifyCustomItemCasting(browser, url) {
+  const page = await newUiPage(browser, { viewport: { width: 375, height: 812 }, reducedMotion: "reduce" });
+  const spell = { spellId: "custom-spell-shared-lantern", nameZh: "引路星火", level: 1, school: "塑能", castingTime: "action",
+    ritual: false, rangeType: "self", rangeFeet: 1, verbal: true, somatic: false, material: false, duration: "minute", concentration: true,
+    description: "星光繞著提燈旋轉。", classes: [], resolution: [{ effect: { kind: "temporary-hp", fixed: 7, target: "self" } }] };
+  const item = { id: "user-item-lantern1", kind: "wondrous", name: "雙芯提燈", rarity: "common", use: "carried",
+    effects: { hitPoints: { fixed: 30 } }, poolSeq: 1, pools: [{ id: "charges", label: "星光", max: 5 },
+      { id: "p1", label: "燈芯", max: 6, recover: "shortRest", amount: 1 }],
+    spells: [{ n: 1, spell: spell.spellId, cost: 2, pool: "p1", level: 3, saveDc: 17, attackBonus: 8 }], actionSeq: 1 };
+  const library = { version: 1, feats: [], spells: [spell], items: [item] };
+  try {
+    await gotoWorkspaceSheet(page, url);
+    const setup = await page.evaluate(async ({ library, item, spell }) => {
+      await window.seedWorkspaceTestLibrary(library);
+      applyStateObject({ class: "fighter", level: "3", con: "10", __inventory: { version: 1, items: [
+        { uid: "lamp1", quantity: 1, magic: { id: item.id }, charges: { charges: 1, p1: 5 } }
+      ] } });
+      const row = TabletopSpells.getItemSpellEntries().find(entry => entry.spellId === spell.spellId);
+      const info = TabletopSpells.logic.getItemSpellState(row);
+      const saved = collectStateObject();
+      const share = collectShareState().__userContent;
+      const baseline = getMaxHpCalculationOptions();
+      const { magicHitPointSources, ...without } = baseline;
+      const imported = UserContent.planMerge({ ...library, spells: [{ ...spell, nameZh: "本機法術" }] }, library);
+      const moved = imported.library.items.find(work => work.id !== item.id);
+      return { inBackup: UserContent.getBackupDependencies(saved).spells.map(work => work.spellId),
+        inShare: share.spells.map(work => work.spellId), linked: moved?.spells[0].spell === imported.library.spells.find(work => work.nameZh === spell.nameZh)?.spellId,
+        hp: calculateCharacterMaxHp(baseline) - calculateCharacterMaxHp(without),
+        level: info.choices[0].level, numbers: info.numbers, pool: info.pool.id, blocked: info.blocked };
+    }, { library, item, spell });
+    assert.deepEqual(setup, { inBackup: [spell.spellId], inShare: [spell.spellId], linked: true, hp: 30,
+      level: 3, numbers: { saveDc: 17, attackBonus: 8 }, pool: "p1", blocked: "" });
+    await page.evaluate(id => { void UserContent.openItemEditor(id); }, item.id);
+    const editor = page.locator('[data-variant="user-item-editor"]');
+    const addPool = editor.getByRole("button", { name: "＋新增次數池" });
+    await editor.waitFor();
+    if (!await addPool.isVisible()) await editor.getByText("效果、次數與跑團設定（選填）", { exact: true }).click();
+    await addPool.click();
+    await editor.locator("#user-item-pool-p2-label").fill("餘燼");
+    await editor.locator('.user-item-pool-row[data-pool-id="p1"]').getByRole("button", { name: "上移" }).click();
+    await editor.locator("#user-item-pool-p1-label").fill("銀芯");
+    assert.equal(await editor.locator(".user-item-cast").getByLabel("消耗的次數池").inputValue(), "p1");
+    await editor.getByRole("button", { name: "儲存物品" }).click();
+    await editor.waitFor({ state: "detached" });
+    assert.deepEqual(await page.evaluate(() => Inventory.getCharges(Inventory.getEntry("lamp1")).map(({ id, label, left }) => [id, label, left])),
+      [["p1", "銀芯", 5], ["charges", "星光", 1], ["p2", "餘燼", 3]]);
+    await page.evaluate(() => InventoryUI.openItemDialog("lamp1"));
+    const panel = page.locator('[data-variant="inventory-item"]');
+    await panel.locator('[data-item-spell="s1"] button').last().click();
+    await page.getByRole("dialog", { name: "施放引路星火" }).getByRole("button", { name: "施法", exact: true }).click();
+    await page.waitForFunction(id => TabletopMode.getConcentrationSpellId() === id, spell.spellId);
+    await page.waitForFunction(() => TabletopMode.collectState().temporaryHp === 7);
+    assert.deepEqual(await page.evaluate(() => Inventory.getEntry("lamp1").charges), { charges: 1, p1: 3 });
+    const missing = await page.evaluate(async ({ library, item }) => {
+      const updated = { ...item, pools: [...item.pools].reverse().map(pool => ({ ...pool, label: pool.label + "池" })) };
+      await window.seedWorkspaceTestLibrary({ ...library, spells: [], items: [updated] });
+      const row = TabletopSpells.getItemSpellEntries().find(entry => entry.itemSpell?.uid === "lamp1");
+      return { blocked: TabletopSpells.logic.getItemSpellState(row).blocked, cast: await TabletopSpells.castItemSpell(row),
+        retained: UserContent.getItems()[0].spells[0], remaining: Inventory.getCharges(Inventory.getEntry("lamp1")).map(pool => [pool.id, pool.left]) };
+    }, { library, item });
+    assert.match(missing.blocked, /找不到/u);
+    assert.deepEqual([missing.cast, missing.retained, missing.remaining], [false, item.spells[0], [["p1", 3], ["charges", 1]]]);
+    await page.evaluate(async item => {
+      const { pools, poolSeq, spells, actionSeq, ...base } = item;
+      await window.seedWorkspaceTestLibrary({ version: 1, feats: [], items: [{ ...base, pool: { label: "舊燈芯", max: 6 } }] });
+      void UserContent.openItemEditor(item.id);
+    }, item);
+    const removePool = editor.getByRole("button", { name: "刪除次數池" });
+    await editor.waitFor();
+    if (!await removePool.isVisible()) await editor.getByText("效果、次數與跑團設定（選填）", { exact: true }).click();
+    await removePool.click();
+    await editor.getByRole("button", { name: "儲存物品" }).click();
+    await editor.waitFor({ state: "detached" });
+    assert.equal(await page.evaluate(() => UserContent.getItems()[0].poolSeq), 0, "removing the legacy pool reserves its charges ID");
+    await page.evaluate(id => { void UserContent.openItemEditor(id); }, item.id);
+    await editor.waitFor();
+    if (!await addPool.isVisible()) await editor.getByText("效果、次數與跑團設定（選填）", { exact: true }).click();
+    await addPool.click();
+    await editor.getByRole("button", { name: "儲存物品" }).click();
+    await editor.waitFor({ state: "detached" });
+    assert.deepEqual(await page.evaluate(id => {
+      applyStateObject({ class: "fighter", level: "1", __inventory: { version: 1, items: [
+        { uid: "older", quantity: 1, magic: { id }, charges: { charges: 0 } }
+      ] } });
+      return Inventory.getCharges(Inventory.getEntry("older")).map(({ id, left }) => [id, left]);
+    }, item.id), [["p1", 3]], "another character's saved charges never carry over into the replacement pool");
+  } finally { await page.close(); }
+}
+
 async function verifyUserItemCharges(browser, url) {
   const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
   try {
@@ -12808,7 +13013,7 @@ async function verifyUserItemCharges(browser, url) {
     });
     assert.deepEqual(shapes, {
       pool: "accepted", noRecover: "accepted", restFixed: "accepted", restDice: "rejected", tooMany: "rejected", longLabel: "rejected", amountNoRecover: "rejected",
-      freeNoPool: "accepted", costNoPool: "rejected", customSpell: "rejected", unknownSpell: "rejected", cantripUpcast: "rejected", sameLevel: "rejected",
+      freeNoPool: "accepted", costNoPool: "rejected", customSpell: "accepted", unknownSpell: "rejected", cantripUpcast: "rejected", sameLevel: "rejected",
       higherLevel: "accepted", dcOnly: "rejected", fixedNumbers: "accepted", costOverMax: "rejected", lowSeq: "rejected", sameNumber: "rejected",
       use: "accepted", attackType: "rejected", nineSpells: "rejected", seqOnly: "accepted"
     }, "the library checks the shape of pools, item spells and uses");
@@ -12842,7 +13047,7 @@ async function verifyUserItemCharges(browser, url) {
     await pickSpell(0, "magic-missile");
     const cast = editor.locator(".user-item-cast").first();
     assert.deepEqual(await cast.evaluate(wrap => [...wrap.querySelectorAll(".user-content-line__label")].filter(label => !label.closest("[hidden]")).map(label => label.textContent)),
-      ["法術", "環階", "花費", "法術 DC 與攻擊"], "the spell row reads 法術 → 環階 → 花費 → 法術 DC 與攻擊");
+      ["法術", "環階", "花費", "消耗的池", "法術 DC 與攻擊"], "the spell row reads 法術 → 環階 → 花費 → 法術 DC 與攻擊");
     assert.equal(await cast.locator(".user-item-charge__max").isHidden(), true, "the most-cost line waits for the upcast box");
     await cast.getByLabel("可以多花珠子升環").check();
     await cast.getByLabel("一次最多花幾次").selectOption("3");
@@ -14428,13 +14633,17 @@ async function verifyUserGrantedSpellEditor(browser, url) {
     await second.locator('input[id$="-schools-enchantment"]').check();
     await second.locator('select[id$="-use"]').selectOption("proficiency");
     assert.equal(await second.locator('input[id$="-classes-any"]').isChecked(), false, "picking a class list clears 任何");
-    // 戲法：沒有「施放」與「儀式」。
+    // 戲法也能指定資源，儀式不適用。
     await box.locator(".user-content-spell-grants__add").click();
     const third = rows.nth(2);
     await third.locator('input[type="radio"][value="pick"]').check();
     await third.locator('select[id$="-ring"]').selectOption("0");
     assert.deepEqual(await third.evaluate(row => Array.from(row.querySelectorAll(":scope > .user-content-line"), line => [line.querySelector(".user-content-line__label").textContent, line.hidden])),
-      [["取得", false], ["法術", false], ["環階", false], ["法表", false], ["學派", false], ["儀式", true], ["施放", true]], "a cantrip pick hides the use and ritual lines");
+      [["取得", false], ["法術", false], ["環階", false], ["法表", false], ["學派", false], ["儀式", true], ["施放", false], ["資源", true]], "a cantrip can optionally consume a pool");
+    await third.locator('select[id$="-use"]').selectOption("resource");
+    await third.locator('select[id$="-resource"]').selectOption("monk-focus-points");
+    await third.locator('input[id$="-resource-cost"]').fill("2");
+    assert.equal(await third.locator('input[id$="-allow-slots"]').isVisible(), false);
     await third.locator(".user-content-spell-row__remove").click();
     assert.deepEqual(await box.evaluate(node => [node.querySelector(".user-content-spell-grants__add").textContent, node.querySelector(".user-content-line").hidden,
       Array.from(node.querySelectorAll(':scope > .user-content-line input[id$="-spell-ability-choose"], :scope > .user-content-line input[id*="-spell-ability-from-"]:checked'), input => input.value)]),
@@ -14559,6 +14768,34 @@ async function verifyUserSubclassResources(browser, url) {
     assert.deepEqual(await page.evaluate(() => [document.getElementById("subclass").value, Array.from(document.getElementById("subclass").options).some(option => option.disabled)]),
       ["user-sc-rustres1", false], "restoring the subclass in the other tab brings it back");
     await other.close();
+    const feat = userFeatContent().feats[1];
+    const uses = { kind: "abilityTable", ability: "wis", stages: [{ level: 1, value: 2 }, { level: 8, value: 3 }] };
+    const pool = { uses, recover: { short: 0 }, label: "印記" };
+    const race = { id: "user-race-mark0001", name: "印記族", creatureType: "人型生物", sizes: ["中型"], speed: 30,
+      traitSeq: 1, traits: [{ n: 1, level: 1, name: "銘印", text: "刻下銘印。", resource: pool }] };
+    const attached = { ...optionLibrarySample()[3], attach: { kind: "feat", id: feat.id }, resource: pool };
+    const pack = { version: 7, races: [race], feats: [{ ...feat, resource: pool }], optionLibraries: [attached] };
+    const role = userFeatCharacter({ race: race.id, wis: "18", __userContent: pack });
+    await page.evaluate(role => applyWorkspaceCharacterWithLibrary(role), role);
+    assert.deepEqual(await page.evaluate(([race, feat, attached]) => {
+      const read = () => getCharacterResourceSpecs({ race, level: getCharacterTotalLevel() });
+      const keys = [race + "-t1-r", feat + "-r", attached + "-r"];
+      const maxima = () => keys.map(key => read().find(spec => spec.key === key)?.maximum);
+      const before = maxima();
+      const level = document.getElementById("level");
+      level.value = "8";
+      level.dispatchEvent(new Event("change", { bubbles: true }));
+      return [before, maxima(), collectShareState().__userContent.optionLibraries[0].resource.uses.stages];
+    }, [race.id, feat.id, attached.id]), [[6, 6, 6], [7, 7, 7], uses.stages]);
+    await page.evaluate(id => { void UserContent.openFeatEditor(id); }, feat.id);
+    const editor = page.locator('.app-dialog[data-variant="user-feat-editor"]');
+    await editor.getByRole("button", { name: "＋新增級距" }).click();
+    await editor.getByLabel("起始等級", { exact: true }).last().fill("10");
+    await editor.getByLabel("加數", { exact: true }).last().fill("5");
+    await editor.locator(".app-dialog__button--primary").click();
+    await editor.waitFor({ state: "detached" });
+    assert.deepEqual(await page.evaluate(id => UserContent.getLibrary().feats.find(work => work.id === id).resource.uses.stages, feat.id),
+      [...uses.stages, { level: 10, value: 5 }]);
   } finally {
     await context.close();
   }
@@ -14655,8 +14892,19 @@ async function verifyUserSubclassResourceEditor(browser, url) {
       return [tops.length, new Set(tops).size, document.documentElement.scrollWidth <= window.innerWidth, body.scrollWidth <= body.clientWidth,
         Math.abs((poolBox.top + poolBox.bottom) / 2 - (firstLine.top + firstLine.bottom) / 2) <= 2];
     }), [5, 1, true, true, true], "on a phone the hint panels fit on one line and long labels wrap inside the dialog");
-    await editor.getByRole("button", { name: "取消" }).click();
+    await firstFeature.getByRole("radio", { name: "屬性調整值＋等級表數字" }).check();
+    await firstFeature.getByLabel("提供加數的等級表欄位").selectOption("1");
+    await firstFeature.getByLabel("加總後的最低上限（選填）").fill("1");
+    await page.evaluate(() => TabletopMode.setBuiltInResourceSpent("user-sc-rustres1-f1-r", 1, 2));
+    await editor.locator(".app-dialog__button--primary").click();
     await editor.waitFor({ state: "detached" });
+    assert.deepEqual(await page.evaluate(() => {
+      const id = "user-sc-rustres1";
+      const maximum = (level, wis) => getCharacterResourceSpecs({ classEntries: [{ classId: "fighter", subclassId: id, level }],
+        level: 15, abilityScores: { wis } }).find(spec => spec.key === id + "-f1-r").maximum;
+      return [maximum(7, 18), maximum(10, 18), maximum(10, 6), TabletopMode.getBuiltInResourceSpent(id + "-f1-r"),
+        collectShareState().__userContent.subclasses[0].features[0].resource.uses];
+    }), [6, 7, 1, 1, { kind: "abilityTable", ability: "wis", column: 1, minimum: 1 }]);
   } finally {
     await page.close();
   }
@@ -15865,7 +16113,7 @@ function verifyUserLibraryMigrations() {
   const plain = value => JSON.parse(JSON.stringify(value));
   const feat = { id: "user-feat-migrate1", name: "舊版", type: "general", effects: [{ name: "效果", text: "說明" }] };
   const current = load([]);
-  assert.equal(current.VERSION, 6);
+  assert.equal(current.VERSION, 7);
   const versions = Array.from({ length: current.VERSION }, (_, i) => i + 1);
   assert.deepEqual([...versions, current.VERSION + 1, 0, 1.5].map(version => current.inspectLibrary({ version, feats: [feat] }).status),
     [...versions.map(() => "ok"), "newer", "invalid", "invalid"], "only whole versions from 1 up to the current one are readable");
@@ -16454,7 +16702,7 @@ async function verifyUserGrantA3bDialogs(browser, url) {
     // 第 7 步起分兩組：原本的項目在「熟練與特性」，B 層的數值加值在後面一組。
     assert.deepEqual(await page.locator("#user-feat-grant-add optgroup").evaluateAll(groups => groups.map(group => [group.label, Array.from(group.children, option => option.textContent)])),
       [["熟練與特性", ["屬性+1", "豁免熟練", "技能熟練", "技能專精", "工具熟練", "語言", "傷害抗性", "傷害免疫", "狀態免疫", "檢定優勢", "檢定劣勢", "黑暗視覺", "移動", "死亡豁免",
-        "護甲", "武器", "徒手傷害"]], ["數值加值（會改角色卡上的數字）", ["AC 加值", "AC 下限", "無甲 AC", "敏捷上限", "豁免加值", "檢定加值", "先攻加值", "速度加值", "最大 HP",
+        "護甲", "武器", "徒手傷害"]], ["數值加值（會改角色卡上的數字）", ["AC 加值", "AC 下限", "指定最終 AC", "無甲 AC", "敏捷上限", "豁免加值", "檢定加值", "先攻加值", "速度加值", "最大 HP", "短休每顆生命骰額外回血", "短休生命骰取最大值",
         "攻擊加值", "法術加值"]]], "the add menu lists the new grants in order");
     // 語言：清單是標準＋稀有語言 16 種（不含盜賊黑話、德魯伊語），固定＋玩家選。
     await addGrant("languages");
@@ -18437,7 +18685,7 @@ async function verifyTabLock(browser, url) {
 
 async function main() {
   const sections = new Set(process.argv.slice(2));
-  for (const flag of sections) assert(["--appearance-only", "--dialogs-only", "--gestures-only", "--journal-only", "--pdf-only", "--pdf-fields-only", "--data-only", "--character-safety-only", "--first-load-only", "--library-limits-only", "--work-names-only", "--user-items-only", "--fixed-bonuses-only", "--share-only", "--subclass-only", "--multiclass-only", "--tab-lock-only", "--offline-cache-only"].includes(flag), `Unknown option: ${flag}`);
+  for (const flag of sections) assert(["--appearance-only", "--dialogs-only", "--gestures-only", "--journal-only", "--pdf-only", "--pdf-fields-only", "--data-only", "--character-safety-only", "--first-load-only", "--library-limits-only", "--work-names-only", "--user-items-only", "--fixed-bonuses-only", "--share-only", "--subclass-only", "--subclass-resources-only", "--multiclass-only", "--tab-lock-only", "--offline-cache-only"].includes(flag), `Unknown option: ${flag}`);
   assert(sections.size <= 1, "Choose at most one UI section");
   const all = sections.size === 0;
   const html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
@@ -18484,12 +18732,19 @@ async function main() {
     if (all || sections.has("--data-only") || sections.has("--share-only")) await verifyToggleStateSavesAndShare(browser, url);
     if (sections.has("--character-safety-only")) await verifyCharacterDataSafety(browser, url);
     if (sections.has("--fixed-bonuses-only")) await verifyUserFixedBonusEditor(browser, url);
+    if (all || sections.has("--data-only") || sections.has("--user-items-only")) await verifyCustomItemCasting(browser, url);
+    if (sections.has("--user-items-only")) {
+      await verifyUserItems(browser, url);
+      await verifyUserNewGear(browser, url);
+      await verifyUserItemCharges(browser, url);
+    }
     if (all || sections.has("--data-only") || sections.has("--user-items-only") || sections.has("--fixed-bonuses-only")) {
       await verifyItemNumericBonuses(browser, url);
       await verifyItemArmorBonuses(browser, url);
     }
     if (sections.has("--first-load-only")) await verifyFirstLoadDefaults(browser, url);
     if (sections.has("--subclass-only")) { await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); }
+    if (sections.has("--subclass-resources-only")) { await verifyUserSubclassResources(browser, url); await verifyUserSubclassResourceEditor(browser, url); }
     // 兼職的回歸單獨重跑（都已包含在 --data-only 與 --dialogs-only 裡）。
     if (sections.has("--multiclass-only")) { await verifyMulticlassSaveFormat(browser, url); await verifyMulticlassSheetUi(browser, url); await verifyMulticlassProficienciesAndHp(browser, url); await verifyMulticlassClassOptions(browser, url); await verifyMulticlassHitDice(browser, url); await verifyClassViewRow(browser, url); await verifyMulticlassC7Data(browser, url); }
     if (all || sections.has("--share-only") || sections.has("--dialogs-only")) await verifyShareAttachments(browser, url);

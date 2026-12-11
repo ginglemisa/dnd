@@ -404,7 +404,10 @@
 
   function getRitualEntries() {
     if (!isWizard()) return [];
-    const preparedIds = new Set((management()?.getEntries({ availableOnly: true }) || []).map(entry => entry.spellId));
+    const preparedIds = new Set((management()?.getEntries({ availableOnly: true }) || [])
+      .filter(entry => !entry.spellSource || ((entry.ritualAllowed === true || entry.ritualAllowed === "true")
+        && !["resource", "resource-or-slot", "free-only", "at-will"].includes(entry.castMode || entry.spellUse)))
+      .map(entry => entry.spellId));
     return activeBookIds().flatMap(id => {
       const spell = catalog().getSpell(id);
       if (!catalog().getClassIds(id).includes("wizard")) return [];

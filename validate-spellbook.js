@@ -897,7 +897,7 @@ async function verifyWizardSpellChoices(page) {
   }
   await page.evaluate(() => saveAllFields());
   await page.reload();
-  await page.waitForFunction(() => !!window.SpellManagement && !!window.TabletopMode);
+  await waitForLoadedSheet(page);
   assert.deepEqual((await sources()).map(entry => entry[1]), ["magic-missile", "invisibility", "fireball", "haste"], "autosave restores the chosen spells");
 }
 
@@ -911,7 +911,7 @@ async function verifyWarlockContactPatron(page) {
     const entry = TabletopSpells.getSelectedSpellEntries().find(item => item.sourceKey === key);
     return entry ? TabletopMode.getSpellCastOptions(entry).methods.map(method => method.id) : null;
   }, key);
-  await apply(page, modern({ class: "warlock", level: "8", cha: "18", "spellcasting-ability": "cha" }));
+  await apply(page, modern({ class: "warlock", level: "8", con: "12", cha: "18", "hp-display": "42", "spellcasting-ability": "cha" }));
   assert.deepEqual(await rows(), [], "Contact Patron waits for level 9");
   await selectCharacter(page, "level", "9");
   const granted = [[key, 5, "free-or-slot", 1]];
@@ -935,9 +935,10 @@ async function verifyWarlockContactPatron(page) {
   }
   await page.evaluate(() => saveAllFields());
   await page.reload();
-  await page.waitForFunction(() => !!window.SpellManagement && !!window.TabletopMode);
+  await waitForLoadedSheet(page);
   assert.deepEqual(await rows(), granted, "autosave restores exactly one Contact Patron source");
-  assert.equal(await page.evaluate(() => TabletopMode.commitRest("longRest", {}, TabletopMode.getRestContext().token).ok), true);
+  const rest = await page.evaluate(() => TabletopMode.commitRest("longRest", {}, TabletopMode.getRestContext({ kind: "longRest", includeCraftedExpiration: true }).token));
+  assert.equal(rest.ok, true, rest.reason);
   assert.equal(await castMethods().then(methods => methods.includes("free")), true, "a long rest recovers the free cast");
   // 1–10 級時期的舊存檔：玩家自己準備了異界探知。讀檔不出錯；玩家那筆保留在存檔（降到 8 級時照舊可用），
   // 有來源給予時照既有規則不另列一筆，可用的只有來源那一筆、不重複。
@@ -2195,6 +2196,11 @@ async function verifyWizardRitualGroup(page) {
   const before = await page.evaluate(() => JSON.stringify(TabletopMode.getCanonicalSpellSlotGroups()));
   const button = rituals.locator('button[data-spell-id="identify"]');
   await button.focus();
+  await page.evaluate(() => {
+    dispatchEvent(new Event("tabletopstatechange"));
+    return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  assert.equal(await button.evaluate(node => node === document.activeElement), true, "a refreshed ritual card retains keyboard focus");
   await page.keyboard.press("Enter");
   await page.getByRole("dialog").getByRole("button", { name: "施法", exact: true }).click();
   const cast = page.getByRole("dialog");

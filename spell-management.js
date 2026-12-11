@@ -118,6 +118,8 @@
   function getBlockingSpellSources(spellId, { classId = castingEntry()?.classId, entries = sources } = {}) {
     return entries.filter(entry => {
       if (!entry.spellSource || entry.spellId !== spellId) return false;
+      // 個別來源的資源、免費次數或隨意施法與職業準備分別提供施法方式。
+      if (entry.resourceKey || ["resource", "resource-or-slot", "free-only", "at-will", "at-will-with-slots"].includes(entry.castMode || entry.spellUse)) return false;
       // 自創主職的能力給予與同職業的準備互斥，其他職業的準備仍各自有效。
       if (isUserClassGrant(entry)) return entry.spellClass === classId;
       const racial = entry.spellSource === "race" || (entry.spellSource === "granted" && sourceKeyOf(entry).startsWith("user-race-"));

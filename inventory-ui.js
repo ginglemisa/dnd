@@ -579,7 +579,9 @@
   function spellLink(spell) {
     const link = button("inventory-spell-link", spell.nameZh);
     link.setAttribute("aria-label", `查看${spell.nameZh}的法術內容`);
-    link.addEventListener("click", () => globalScope.TabletopSpells?.showSpellDetail?.(spell.spellId, link));
+    link.addEventListener("click", () => spell.source === "user"
+      ? globalScope.TabletopCustomSpells?.showDetail(spell, link, { allowNested: true })
+      : globalScope.TabletopSpells?.showSpellDetail?.(spell.spellId, link));
     return link;
   }
 
@@ -597,9 +599,9 @@
       .filter(action => action.spell && Object.entries(action.option || {}).every(([optionId, value]) => selection[optionId] === value))
       .flatMap((action) => {
         const spell = globalScope.SpellCatalog.getItemSpell(action.spell);
-        if (!spell) return [];
+        const name = spell?.nameZh || globalScope.SpellCatalog.getMissingSpellLabel(action.spell);
         const itemSpell = active.find(item => item.itemSpell.action.id === action.id);
-        const blocked = itemSpell ? spells.logic.getItemSpellState(itemSpell).blocked : "這件物品生效時才能施放。";
+        const blocked = !spell ? "找不到指定法術，暫時無法施放。" : itemSpell ? spells.logic.getItemSpellState(itemSpell).blocked : "這件物品生效時才能施放。";
         const cast = actionButton("施法", (control) => {
           spells.castItemSpell(itemSpell, control, {
             afterCommit() {
@@ -607,11 +609,11 @@
               return document.querySelector(`[data-inventory-uid="${entry.uid}"]`) || fallbackFocusTarget();
             }
           });
-        }, `從${label}施放${spell.nameZh}`);
+        }, `從${label}施放${name}`);
         cast.disabled = Boolean(blocked);
         const row = actionRow(itemSpell ? `${spells.getItemSpellSummary(itemSpell, { withItem: false })}${blocked}` : blocked, cast);
         row.dataset.itemSpell = action.id;
-        row.querySelector(".inventory-action-row__text").prepend(spellLink(spell), "｜");
+        row.querySelector(".inventory-action-row__text").prepend(spell ? spellLink(spell) : name, "｜");
         return [row];
       });
   }
@@ -1767,7 +1769,7 @@
 
   function readAttunementNumbers() {
     const abilities = Object.entries(ATTUNEMENT_ABILITY_LABELS).map(([id, label]) => [label, globalScope.getEffectiveAbilityValue?.(id) ?? ""]);
-    const fields = ATTUNEMENT_FIELDS.map(([id, label]) => [label, String(document.getElementById(id)?.value ?? "").trim()]);
+    const fields = ATTUNEMENT_FIELDS.map(([id, label]) => [label, id === "ac-display" ? globalScope.getSheetArmorClassText() : String(document.getElementById(id)?.value ?? "").trim()]);
     return [...abilities, ...fields];
   }
 

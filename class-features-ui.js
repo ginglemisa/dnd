@@ -271,9 +271,11 @@ function syncClassPickChoices() {
     // 目前選的值即使重複也保留可選（既有資料不靜默清掉，由缺項提醒請玩家改選）。
     Array.from(select.options).forEach(option => { option.disabled = Boolean(option.value) && taken.has(option.value) && option.value !== select.value; });
     const view = slot?.querySelector("[data-weapon-rule-kind]");
-    const mastery = getWeaponMasteryWeapon(select.value)?.精通 || "";
+    const masteries = getWeaponMasteryNames(getWeaponMasteryWeapon(select.value));
+    const mastery = masteries.join("、");
     if (view) {
-      view.dataset.weaponRule = mastery;
+      view.dataset.weaponRule = masteries[0] || "";
+      view.dataset.masteries = JSON.stringify(masteries);
       view.disabled = !mastery;
       view.setAttribute("aria-label", mastery ? `查看${mastery}精通說明` : "請先選擇武器");
     }

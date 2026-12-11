@@ -75,6 +75,64 @@ const craftedSpell = {
 const unusedSpell = { ...craftedSpell, spellId: unusedSpellId, nameZh: "亮面閃爍" };
 
 {
+  const library = inside({ version: api.VERSION, spells: [craftedSpell] });
+  const dependencies = id => own(api.getBackupDependencies(inside({ activeStates: [{ id: "ws:" + id }] }), library));
+  assert.deepEqual(dependencies(craftedSpellId).spells, [craftedSpell]);
+  assert.deepEqual(dependencies("custom-spell-other-" + craftedSpellId).spells, []);
+}
+
+{
+  const grantor = (id, name, target) => ({ ...record, id, name, features: [{ ...record.features[0],
+    spells: [{ n: 1, spell: "shield", use: "resource", resourceKey: target + "-f1-r", resourceCost: 1 }], spellSeq: 1 }] });
+  const firstId = "user-cl-test0001", secondId = "user-cl-test0002";
+  const cycle = [grantor(firstId, "聽潮師", secondId), grantor(secondId, "回聲者", firstId)];
+  const self = [grantor(firstId, "聽潮師", firstId)];
+  for (const works of [cycle, self]) {
+    const source = { version: api.VERSION, classes: works };
+    const before = { ...source, classes: works.map(work => ({ ...work,
+      features: [{ ...work.features[0], text: "本機版本。" }] })) };
+    const first = own(api.planMerge(inside(before), inside(source)));
+    assert.equal(first.ok, true);
+    const moved = new Map(first.referenceRemaps.map(move => [move.sourceId, move.id]));
+    for (const work of works) {
+      const copy = first.library.classes.find(entry => entry.id === moved.get(work.id));
+      const target = work.features[0].spells[0].resourceKey.slice(0, -5);
+      assert.equal(copy.features[0].spells[0].resourceKey, moved.get(target) + "-f1-r");
+    }
+    const full = { ...first.library, classes: [...first.library.classes,
+      ...Array.from({ length: api.ADD_LIMITS.classes - first.library.classes.length }, (_, index) => ({
+        ...record, id: "user-cl-fill000" + index, name: "測試" + index
+      }))] };
+    const again = own(api.planMerge(inside(full), inside(source)));
+    assert.equal(again.ok, true);
+    assert.deepEqual(again.referenceRemaps, first.referenceRemaps);
+    assert.deepEqual(again.added, []);
+  }
+}
+
+{
+  const spell = { ...craftedSpell, classes: ["wizard"] };
+  const item = { id: "user-item-lantern1", kind: "wondrous", name: "潮音燈", rarity: "common", use: "carried",
+    actionSeq: 1, spells: [{ n: 1, spell: spell.spellId, cost: 0 }] };
+  const maker = { ...record, equipment: { A: { items: [{ kind: "magic", id: item.id, quantity: 1 }], gold: 0 }, B: { gold: 10 } } };
+  const source = { version: 4, items: [item], classes: [maker], spells: [spell] };
+  const before = { ...source, spells: [{ ...spell, description: "本機版本的說明。" }] };
+  const first = own(api.planMerge(inside(before), inside(source)));
+  assert.equal(first.ok, true);
+  const newSpell = first.library.spells.find(work => work.spellId !== spell.spellId);
+  const newItem = first.library.items.find(work => work.id !== item.id);
+  const newClass = first.library.classes.find(work => work.id !== maker.id);
+  assert.equal(newItem.spells[0].spell, newSpell.spellId);
+  assert.equal(newClass.equipment.A.items[0].id, newItem.id);
+  const full = { ...first.library, items: [...first.library.items, ...Array.from({ length: api.ADD_LIMITS.items - 2 }, (_, i) => ({
+    ...item, id: "user-item-fill" + String(i).padStart(4, "0"), name: "測試燈" + i
+  }))] };
+  const again = own(api.planMerge(inside(full), inside(source)));
+  assert.equal(again.ok, true);
+  assert.deepEqual(again.added, []);
+}
+
+{
   const setUse = (work, use) => ({ ...work, features: work.features.map((feature, index) => index ? feature : {
     ...feature, actions: [{ ...feature.actions[0], use }]
   }) });
@@ -118,7 +176,7 @@ const unusedSpell = { ...craftedSpell, spellId: unusedSpellId, nameZh: "亮面�
   };
   const spell = { ...craftedSpell, classes: ["wizard"], resolution: steps };
   const migrated = inspect({ version: 2, classes: [record] });
-  assert.equal(migrated.library.version, 6);
+  assert.equal(migrated.library.version, api.VERSION);
   assert.deepEqual(migrated.library.classes[0].features[0].actions, record.features[0].actions, "v2 actions stay unclassified");
   const library = inspect({ version: 3, classes: [customized], spells: [spell] }).library;
   assert.deepEqual(library.classes[0].features[0].actions[0], customized.features[0].actions[0]);
@@ -758,6 +816,21 @@ const unusedSpell = { ...craftedSpell, spellId: unusedSpellId, nameZh: "亮面�
       resource: { uses: { kind: "ability", ability: "wis" }, recover: { short: "all" }, futureResource: true } }
   ];
   const withTables = { ...record, tableSeq: 4, table: [countColumn, diceColumn], featureSeq: 4, features };
+  const resourcePack = uses => ({ version: 7, classes: [{ ...withTables, features: features.map((feature, index) =>
+    index ? feature : { ...feature, resource: { ...feature.resource, uses } }) }] });
+  const fixed = { kind: "abilityFixed", ability: "wis", bonus: 2, minimum: 1 };
+  const tableRule = { kind: "abilityTable", ability: "wis", column: 2, minimum: 1 };
+  const maximum = (wis, level) => context.getCharacterResourceSpecs(inside({ level: 15, classEntries: [{ classId: ownerId, level }],
+    abilityScores: { wis } })).find(spec => spec.key === resourceKey)?.maximum;
+  assert.equal(replace(resourcePack(fixed)).ok, true);
+  assert.deepEqual([18, 8, 4].map(wis => maximum(wis, 5)), [6, 1, 1]);
+  assert.equal(replace(resourcePack(tableRule)).ok, true);
+  assert.deepEqual([2, 3, 5, 6, 8].map(level => maximum(18, level)), [4, 6, 6, 7, 4]);
+  assert.equal(maximum(6, 6), 1, "minimum is applied to the sum, including a negative modifier");
+  assert.deepEqual(own(api.getLibrary().classes[0].features[0].resource.uses), tableRule, "the stored work retains its rule after using two characters");
+  for (const invalid of [{ ...fixed, bonus: 1.5 }, { ...fixed, minimum: -1 }, { ...tableRule, column: 4 }, { ...tableRule, column: 99 }]) {
+    assert.equal(inspect(resourcePack(invalid)).status, "invalid");
+  }
   const full = { version: 2, classes: [withTables] };
   assert.equal(replace(full).ok, true);
   assert.deepEqual(own(api.getClassRecord(ownerId)).table, withTables.table);
@@ -956,7 +1029,7 @@ const unusedSpell = { ...craftedSpell, spellId: unusedSpellId, nameZh: "亮面�
   assert.equal(api.load(), "ok");
   assert.deepEqual(own(api.getExportState()).classes.map(({ features }) => features), [authored.features, unrelated.features]);
   assert.deepEqual(own(api.getExportState()).subclasses[0].features, existingSubclass.features);
-  assert.equal(api.getLibrary().version, 6);
+  assert.equal(api.getLibrary().version, api.VERSION);
 
   let character = { class: ownerId, level: "2", subclass: subclassId };
   const getCharacterClassEntries = context.getCharacterClassEntries;
@@ -1023,7 +1096,7 @@ const unusedSpell = { ...craftedSpell, spellId: unusedSpellId, nameZh: "亮面�
   }
   assert.equal(replace(pack).ok, true);
   assert.equal(api.load(), "ok");
-  assert.equal(api.getLibrary().version, 6);
+  assert.equal(api.getLibrary().version, api.VERSION);
   assert.deepEqual(own(api.getExportState()).classes[0].features, authored.features);
 
   let character = { class: ownerId, level: "2" };
@@ -1085,7 +1158,7 @@ const unusedSpell = { ...craftedSpell, spellId: unusedSpellId, nameZh: "亮面�
   }
   assert.equal(replace(pack).ok, true, "作品沒有製作方案也可以定義瀕死救援");
   assert.equal(api.load(), "ok");
-  assert.equal(api.getLibrary().version, 6);
+  assert.equal(api.getLibrary().version, api.VERSION);
   assert.deepEqual(own(api.getExportState()).classes[0].features, author.features);
   let character = { class: ownerId, level: "2" };
   const originalEntries = context.getCharacterClassEntries;
@@ -1426,13 +1499,13 @@ const unusedSpell = { ...craftedSpell, spellId: unusedSpellId, nameZh: "亮面�
 {
   const migrated = inspect({ version: 1, annotation: "留存的備註", futureWorks: [{ "origin.note": "保留" }] });
   assert.equal(migrated.status, "ok");
-  assert.equal(migrated.library.version, 6);
+  assert.equal(migrated.library.version, api.VERSION);
   assert.deepEqual(migrated.library.classes, []);
   assert.deepEqual(migrated.library.futureWorks, [{ "origin.note": "保留" }]);
   assert.equal(migrated.library.annotation, "留存的備註");
   assert.equal(inspect({ version: 1, classes: [record] }).status, "ok");
   assert.equal(inspect({ version: 1, classes: [{ id: record.id }] }).status, "invalid");
-  assert.equal(inspect({ version: 7, classes: [] }).status, "newer");
+  assert.equal(inspect({ version: api.VERSION + 1, classes: [] }).status, "newer");
   const legacyAttachment = { ...optionLibrary, attach: { kind: "class", id: "user-cl-demo" } };
   delete legacyAttachment.spend;
   const legacy = inspect({ version: 1, optionLibraries: [legacyAttachment] });
@@ -1564,10 +1637,10 @@ const bundle = { version: 2, optionLibraries: [optionLibrary], subclasses: [subc
   assert.equal(stored, before);
   assert.equal(context.getClassRules(ownerId).hitDie, 10);
   failWrite = false;
-  stored = JSON.stringify({ version: 7, classes: [] });
+  stored = JSON.stringify({ version: api.VERSION + 1, classes: [] });
   assert.equal(api.load(), "newer");
   assert.equal(api.removeClass(ownerId).reason, "newer");
-  assert.equal(stored, JSON.stringify({ version: 7, classes: [] }));
+  assert.equal(stored, JSON.stringify({ version: api.VERSION + 1, classes: [] }));
   assert.equal(context.getClassRules(ownerId).hitDie, 10);
 }
 

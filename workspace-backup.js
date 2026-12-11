@@ -160,7 +160,11 @@
     const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const pattern = new RegExp("(^|[^a-zA-Z0-9])(" +
       [...ids.keys()].sort((a, b) => b.length - a.length).map(escape).join("|") + ")(?=$|[^a-zA-Z0-9])", "g");
-    return text => text.replace(pattern, (_match, prefix, key) => prefix + ids.get(key));
+    return text => {
+      // 獨立狀態包含完整作品 ID。舊法術 ID 彼此可能只差一個帶連字號的尾碼。
+      if (text.startsWith("ws:")) return "ws:" + (ids.get(text.slice(3)) || text.slice(3));
+      return text.replace(pattern, (_match, prefix, key) => prefix + ids.get(key));
+    };
   }
 
   function workReferences(value, remaps) {

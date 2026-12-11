@@ -102,7 +102,7 @@ document.addEventListener("DOMContentLoaded", () => {
       type,
       weapon.傷害,
       joinRuleLinks([weapon.屬性1, weapon.屬性2, weapon.屬性3, weapon.屬性4].filter((property) => property && property !== "--"), "property"),
-      joinRuleLinks(weapon.精通 && weapon.精通 !== "--" ? [weapon.精通] : [], "mastery"),
+      joinRuleLinks(weapon.masteries || (weapon.精通 && weapon.精通 !== "--" ? [weapon.精通] : []), "mastery"),
       weapon.重量,
       weapon.價格
     ]);
@@ -280,11 +280,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const showRulePopup = (trigger) => {
     const kind = trigger.dataset.weaponRuleKind;
-    const name = trigger.dataset.weaponRule;
-    const description = WEAPON_RULE_DESCRIPTIONS[kind]?.[name];
-    if (!description) return;
+    const names = trigger.dataset.masteries ? JSON.parse(trigger.dataset.masteries) : [trigger.dataset.weaponRule];
+    const rules = names.filter(name => Object.hasOwn(WEAPON_RULE_DESCRIPTIONS[kind] || {}, name));
+    if (!rules.length) return;
     const category = kind === "mastery" ? "精通" : kind === "armor" ? "防具規則" : "武器屬性";
-    rulePopup.querySelector(".content").innerHTML = `<div class="title">${escapeCatalogText(name)}</div><div class="weapon-rule-popup-category">${category}</div><div class="monster-detail-line monster-detail-line--first">${escapeCatalogText(description)}</div>`;
+    rulePopup.querySelector(".content").innerHTML = rules.map(name => `<div class="title">${escapeCatalogText(name)}</div><div class="weapon-rule-popup-category">${category}</div><div class="monster-detail-line monster-detail-line--first">${escapeCatalogText(WEAPON_RULE_DESCRIPTIONS[kind][name])}</div>`).join("");
     const rect = trigger.getBoundingClientRect();
     rulePopup.style.display = "block";
     let left = Math.min(rect.left, window.innerWidth - rulePopup.offsetWidth - 10);

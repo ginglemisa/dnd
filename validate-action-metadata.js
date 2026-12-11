@@ -5643,7 +5643,10 @@ async function verifyCustomSpellUi(browser, url) {
     await editor.waitFor();
     // 新增時職業清單不預先勾。
     assert.equal(await editor.locator('.tabletop-custom-spell-classes input:checked').count(), 0, "classes start unchecked");
-    assert.equal(await editor.locator('.tabletop-custom-spell-classes input[data-state-transient="true"]').count(), 8);
+    assert.equal(await editor.locator('.tabletop-custom-spell-classes__grid input[data-state-transient="true"]').count(), 8);
+    await editor.getByLabel("不加入職業法術表").check();
+    assert.equal(await editor.getByLabel("法師", { exact: true }).isDisabled(), true);
+    await editor.getByLabel("不加入職業法術表").uncheck();
     await editor.getByRole("button", { name: "新增法術", exact: true }).click();
     assert.equal(await field("nameZh").getAttribute("aria-invalid"), "true");
     assert.equal(await field("nameZh").evaluate(node => document.activeElement === node), true);
@@ -5696,6 +5699,22 @@ async function verifyCustomSpellUi(browser, url) {
     assert.equal(Object.hasOwn(spell, "showOnSheet") || Object.hasOwn(spell, "hidden") || Object.hasOwn(spell, "countsAsPrepared"), false);
     assert.match(spell.spellId, /^custom-spell-/);
     assert.match(await spellGroup.locator(".user-library-item").innerText(), /二環・術士、法師/);
+    const editSpell = () => spellGroup.getByRole("button", { name: `編輯${spell.nameZh}`, exact: true }).click();
+    await editSpell();
+    await editor.getByLabel("不加入職業法術表").check();
+    await editor.getByRole("button", { name: "儲存變更", exact: true }).click();
+    await editor.waitFor({ state: "detached" });
+    assert.deepEqual(await page.evaluate(id => [
+      SpellCatalog.getClassIds(id), SpellCatalog.getSpells("wizard", 2).some(entry => entry.spellId === id),
+      SpellCatalog.getAllSpells().some(entry => entry.spellId === id)
+    ], spell.spellId), [[], false, true]);
+    await editSpell();
+    assert.equal(await editor.getByLabel("不加入職業法術表").isChecked(), true);
+    await editor.getByLabel("不加入職業法術表").uncheck();
+    await editor.getByLabel("法師", { exact: true }).check();
+    await editor.getByLabel("術士", { exact: true }).check();
+    await editor.getByRole("button", { name: "儲存變更", exact: true }).click();
+    await editor.waitFor({ state: "detached" });
     assert.equal(await spellGroup.locator("img, script").count(), 0, "overview shows user text as text");
     // 存好後不自動幫角色選（角色卡選擇不代填）。
     assert.equal(await page.evaluate(() => SpellManagement.getPlayerEntries().length), 0, "saving does not prepare the spell");

@@ -577,6 +577,7 @@ function spellEntryFromSourceSpec(spec) {
     fixedCastLevel: spec.fixedCastLevel ?? level, ritualAllowed: spec.ritualAllowed ?? (level > 0 && !spec.source),
     selectableSpellClass: spec.selectableSpellClass || "",
     ...(spec.freeUsesRecover ? { freeUsesRecover: spec.freeUsesRecover } : {}),
+    ...(spec.resourceKey ? { resourceKey: spec.resourceKey, resourceCost: spec.resourceCost } : {}),
     // 這個來源自己的施法屬性（和角色卡不同時跑團另算 DC 與攻擊，tabletop-spells.js 的 getEntryCastNumbers）。
     ...(spec.castAbility ? { castAbility: spec.castAbility } : {})
   };
@@ -618,9 +619,12 @@ function getUserGrantedSpellSpecs() {
       spellClass: entry.classId || "",
       freeUses,
       ...(shortRest ? { freeUsesRecover: "short" } : {}),
-      castMode: spell.level === 0 ? "cantrip" : entry.use === "atWill" ? "at-will" : freeUses ? "free-or-slot" : "slot",
+      ...(entry.use === "resource" ? { resourceKey: entry.resourceKey, resourceCost: entry.resourceCost } : {}),
+      castMode: entry.use === "resource" ? (entry.allowSlots && spell.level > 0 ? "resource-or-slot" : "resource")
+        : spell.level === 0 ? "cantrip" : entry.use === "atWill" ? (entry.allowSlots ? "at-will-with-slots" : "at-will")
+          : freeUses ? (entry.allowSlots === false ? "free-only" : "free-or-slot") : "slot",
       fixedCastLevel: spell.level,
-      ritualAllowed: spell.level > 0 && entry.use !== "atWill",
+      ritualAllowed: spell.level > 0 && entry.allowSlots !== false && !["atWill", "resource"].includes(entry.use),
       areaId: getAreaIdForSpellRing(ring),
       ...(entry.ability ? { castAbility: entry.ability } : {})
     }];
@@ -1023,7 +1027,7 @@ function getEldritchInvocationDerivedSpellSpecs() {
     specs.push({
       ring,
       spellId: entry.spellId,
-      key: `invocation-${entry.id}-${entry.spellId}`,
+      key: entry.key,
       source: ELDRITCH_INVOCATION_SPELL_SOURCE,
       sourceName: "契術師",
       spellClass: "warlock",
@@ -1031,7 +1035,9 @@ function getEldritchInvocationDerivedSpellSpecs() {
       sourcePriority: 35,
       sourceTag: entry.use === "at-will" ? "隨意" : "職業",
       freeUses: entry.use === "once" ? 1 : "",
-      castMode: entry.use === "at-will" ? "at-will" : "free-or-slot",
+      ...(entry.use === "resource" ? { resourceKey: entry.resourceKey, resourceCost: entry.resourceCost } : {}),
+      castMode: entry.use === "resource" ? (entry.allowSlots && spell.level > 0 ? "resource-or-slot" : "resource")
+        : entry.use === "at-will" ? (entry.allowSlots ? "at-will-with-slots" : "at-will") : entry.allowSlots === false ? "free-only" : "free-or-slot",
       fixedCastLevel: spell.level,
       ritualAllowed: false,
       areaId: getAreaIdForSpellRing(ring)

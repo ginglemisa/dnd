@@ -2,9 +2,9 @@
 // （spellRules、spellText，須在本檔之前載入）。本檔只建立索引與公開 API，不另存規則資料。
 // 只有角色可用的法術（spellRules 的 playable，有網站版）進入 getSpell／getAllSpells／職業法表等 API；只供查閱的 SRD 法術不在其中。
 // 使用者法術層（自創法術，user-content.js 由內容庫呼叫 setUserSpells）：getSpell、getClassIds、getDisplayName、getSchool、
-// getSpellHeader、getCastingTimes、isRitual、isConcentration、getTabletopText 認得自創法術；列清單的 getAllSpells／getSpells／getSpellIds
+// getSpellHeader、getCastingTimes、isRitual、isConcentration、getTabletopText、getItemSpell 認得自創法術；列清單的 getAllSpells／getSpells／getSpellIds
 // 預設也含（排在每一環最後），只有快速創角帶 { includeUser: false }。SRD 查閱用的 getReferenceSpell／getAllReferenceSpells／
-// compatSpellList、名稱轉 ID 的 resolveSpellId、物品施法的 getItemSpell、施法自動化的 getCastMetadata 等只有內建法術。
+// compatSpellList、名稱轉 ID 的 resolveSpellId、施法自動化的 getCastMetadata 等只有內建法術。
 globalThis.SpellCatalog = (() => {
   if (typeof spellRules === "undefined" || typeof spellText === "undefined") {
     throw new Error("法術資料（spell-content.generated.js）尚未載入：請先執行 npm run build");
@@ -361,7 +361,8 @@ globalThis.SpellCatalog = (() => {
     if (casting) {
       const list = casting.list;
       if (Object.hasOwn(fullSpellIdsByClass, list)) ids.push(...getSpellIds(list, level));
-      ids.push(...(casting.spells || []).filter(spellId => getSpell(spellId)?.level === normalizedLevel));
+      ids.push(...(casting.spells || []).filter(spellId => getSpell(spellId)?.level === normalizedLevel
+        && !userRecord(spellId)?.noClassList));
     }
     ids.push(...[...userSpellsById.values()]
       .filter(record => record.level === normalizedLevel && record.classes.includes(classId)).map(record => record.spellId));
@@ -376,6 +377,7 @@ globalThis.SpellCatalog = (() => {
   function getClassIds(spellId) {
     if (!getSpell(spellId)) return [];
     const standard = isUserSpell(spellId) ? userRecord(spellId).classes : classIdsBySpellId.get(spellId) || [];
+    if (userRecord(spellId)?.noClassList) return [];
     const classes = new Set(standard);
     for (const { id, spellcastingRules: casting } of globalThis.getCharacterClassCatalog?.({ source: "user" }) || []) {
       if (casting && (standard.includes(casting.list) || casting.spells?.includes(spellId))) classes.add(id);
@@ -508,7 +510,9 @@ globalThis.SpellCatalog = (() => {
   })])));
 
   function getItemSpell(spellId) {
-    return typeof spellId === "string" && Object.hasOwn(itemSpellsById, spellId) ? itemSpellsById[spellId] : undefined;
+    const record = userSpellsById.get(spellId);
+    return record ? { ...record.spell, ...record.header, playable: true }
+      : typeof spellId === "string" && Object.hasOwn(itemSpellsById, spellId) ? itemSpellsById[spellId] : undefined;
   }
 
   // 專注：目錄內的法術讀規則欄位；目錄外的法術物件（自創法術、只有 SRD 版的物品法術）讀其 concentration。
@@ -539,7 +543,7 @@ globalThis.SpellCatalog = (() => {
       const header = Object.freeze({ ...(item.header || {}),
         castingTimes: Object.freeze((item.header?.castingTimes || []).filter(time => typeof time === "string")),
         concentration: item.header?.concentration === true, ritual: item.header?.ritual === true, hasMaterial: item.header?.hasMaterial === true });
-      next.set(spellId, Object.freeze({ spellId, nameZh: item.nameZh, level, school: String(item.school || ""), classes, header, spell }));
+      next.set(spellId, Object.freeze({ spellId, nameZh: item.nameZh, level, school: String(item.school || ""), classes, noClassList: item.noClassList === true, header, spell }));
     });
     userSpellsById = next;
     userRevision += 1;

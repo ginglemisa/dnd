@@ -505,6 +505,35 @@ async function main() {
       window.DiceRoller = originalRoller;
       check(rest("longRest").ok && dice() === "fighter:10:5/5 wizard:6:3/3" && document.getElementById("lifedicen").value === "8"
         && !Object.keys(collectStateObject().__hitDiceUsed).length, "long rest restores every class");
+      const previousLibrary = UserContent.getExportState();
+      const work = restOptionLibrary().subclasses[0];
+      work.workState = { label: "養息", keepOnLongRest: true,
+        grants: { acFinal: 9, skills: ["求生"], expertise: ["察覺"], hitDieHealingBonus: 3, hitDieMaximum: true } };
+      const id = "ws:" + work.id;
+      check((await UserContent.replaceLibrary({ version: UserContent.VERSION, subclasses: [work] })).ok, "standalone state accepted");
+      const skill = () => getSkillTotals(undefined, TabletopMode.getEffectSources()).get("察覺");
+      const skillBefore = skill();
+      check(TabletopMode.startState(id).ok && skill() === skillBefore + getProficiencyBonus() * 2, "temporary expertise enters the current skill calculation");
+      const effects = TabletopMode.getEffectSources();
+      check(calculateArmorClass({ hasArmor: true, hasShield: true, magicBonus: 9, effectAcFinal: getActiveEffectAcFinal(effects) }) === 9,
+        "final AC supersedes every armor contribution");
+      const shared = collectShareState();
+      check(!shared.__userContent?.subclasses?.some(entry => entry.id === work.id) && !shared.activeStates,
+        "live combat state and works used only to apply that state stay on the character");
+      field("hp", 1);
+      const maxWizard = TabletopMode.spendHitDice({ classId: "wizard" });
+      const maxFighter = TabletopMode.spendHitDice({ classId: "fighter" });
+      check(maxWizard.hp === 12 && maxFighter.hp === 27, "maximized D6 and D10 each add constitution and three HP");
+      check(TabletopMode.spendHitDice({ classId: "wizard", manualHealing: 1 }).hp === 28, "manual healing is the final amount");
+      check(rest("longRest").ok && TabletopMode.isStateActive(id), "long rest keeps an opted-in state");
+      check(TabletopMode.endState(id).ok && skill() === skillBefore, "ending state restores original rank");
+      const bonusGrant = { ...work, workState: { label: "養息", grants: { hitDieHealingBonus: 999 } } };
+      check((await UserContent.replaceLibrary({ version: UserContent.VERSION, subclasses: [bonusGrant] })).ok && TabletopMode.startState(id).ok,
+        "bonus-only healing can be granted independently");
+      const expression = TabletopMode.getHitDiceContext().entries.find(entry => entry.classId === "wizard").expression;
+      check(expression === "1d6+2+999" && DiceRoller.canRollExpression(expression), "large additive bonuses remain valid dice expressions");
+      check(rest("longRest").ok && !TabletopMode.isStateActive(id), "work states expire at long rest by default");
+      await UserContent.replaceLibrary(previousLibrary || { version: UserContent.VERSION });
       setCharacterHitDiceRemaining("wizard", 1);
       const savedMulticlass = JSON.parse(JSON.stringify(collectStateObject()));
       check(savedMulticlass.__hitDiceUsed.wizard === 2 && savedMulticlass.lifedicen === "6", "autosave and JSON carry the usage and the mirror");
