@@ -263,7 +263,7 @@
       { spellcastingModifier: numbers.modifier, spellcastingAbility: numbers.ability });
   }
 
-  function readCheck(check, attack, numbers) {
+  function readCheck(check, attack, numbers, hideAttackMode) {
     if (!check || check.kind === "direct") return { kind: "direct" };
     if (check.kind === "attack") {
       const alternative = check.attack === "spell" && !numbers.lockAttack && isAbility(check.ability) && check.ability !== numbers.ability
@@ -271,7 +271,7 @@
         : null;
       const bonus = numberFrom(check.bonus ?? (check.attack === "spell" ? alternative?.attack.total ?? numbers.attackBonus : attack?.attackBonus));
       const type = { weapon: "武器", unarmed: "徒手", spell: "法術" }[check.attack];
-      const distance = { melee: "近戰", ranged: "遠程" }[check.mode || attack?.mode] || "";
+      const distance = hideAttackMode ? "" : ({ melee: "近戰", ranged: "遠程" }[check.mode || attack?.mode] || "");
       const attackLabel = distance + type + "攻擊";
       return { kind: check.kind, bonus, attackLabel, label: attackLabel + "命中", detail: parts(attack?.label, "對照目標 AC 判定命中") };
     }
@@ -293,7 +293,7 @@
     const numbers = getCastingNumbers(options.numbers);
     return steps.map(step => {
       const attack = step.check?.kind === "attack" ? getAttack(step.check, step.effect, options, numbers) : null;
-      const check = readCheck(step.check, attack, numbers);
+      const check = readCheck(step.check, attack, numbers, options.hideAttackMode);
       const effect = step.effect;
       // 只有明寫數值的傷害與治療可套用法術加值。未指定數值的武器／徒手攻擊沿用攻擊來源。
       const modifiers = effect && (effect.formula || effect.fixed !== undefined)

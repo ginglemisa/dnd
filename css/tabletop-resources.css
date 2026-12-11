@@ -603,19 +603,41 @@ html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] #tabletop-panel-acti
   color: var(--warning);
 }
 
-#tabletop-panel-actions .tabletop-weapon-footer {
+#tabletop-panel-actions .tabletop-weapon-footer,
+#tabletop-panel-actions .tabletop-weapon-details {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.4rem 0.55rem;
+}
+
+#tabletop-panel-actions .tabletop-weapon-footer {
   margin-top: 0.55rem;
   font-size: var(--fs-sm);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
-#tabletop-panel-actions .tabletop-weapon-footer .tabletop-compact-button {
-  flex: 1 1 auto;
+/* 同列時空間留給說明；按鈕群換列後獨自分配整列寬度。 */
+#tabletop-panel-actions .tabletop-weapon-details {
+  flex: 9999 1 auto;
+  min-width: 0;
+}
+
+#tabletop-panel-actions .tabletop-weapon-controls {
+  display: flex;
+  flex: 1 0 auto;
+  gap: 0.4rem;
+}
+
+#tabletop-panel-actions .tabletop-weapon-controls:only-child {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+#tabletop-panel-actions .tabletop-weapon-controls .tabletop-compact-button {
+  flex: 1 1 0;
+  min-width: 3.5em;
 }
 
 #tabletop-panel-actions .tabletop-weapon-mastery-options {

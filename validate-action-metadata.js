@@ -1391,7 +1391,8 @@ async function verifySharedActionResolution(browser, url) {
         "feat-choice-fighter-level-4": "user-feat-resolve1",
         "weapon-attack-automation": true, mainHand: "標槍", offHand: "",
         __inventory: { version: 1, items: [
-          { uid: "javelin", itemId: "標槍", quantity: 1 }, { uid: "bow", itemId: "長弓", quantity: 1 }
+          { uid: "javelin", itemId: "標槍", quantity: 1 }, { uid: "bow", itemId: "長弓", quantity: 1 },
+          { uid: "dagger", itemId: "匕首", quantity: 1 }, { uid: "spear", itemId: "短矛", quantity: 1 }
         ] },
         __userContent: { version: 1, feats: [{ id: "user-feat-resolve1", name: "救護", type: "general",
           effects: [{ name: "急救", text: "恢復生命值。" }], resource: { uses: { kind: "fixed", count: 3 }, recover: { short: 0 } },
@@ -1415,14 +1416,30 @@ async function verifySharedActionResolution(browser, url) {
       return [attackBonus, mode, weaponKind];
     });
     assert.deepEqual(await attack(), [6, "ranged", "melee"], "throwing a melee weapon does not receive Archery");
-    await page.locator('[data-weapon-resolution="main"]').filter({ hasText: "遠程" }).click();
-    await rolls.getByText(/遠程武器攻擊命中/u).first().waitFor();
+    const weaponButtons = page.locator('[data-weapon-resolution="main"]');
+    const equip = async name => {
+      await page.evaluate(name => {
+        const hand = document.getElementById("mainHand");
+        hand.value = name;
+        hand.dispatchEvent(new Event("change", { bubbles: true }));
+      }, name);
+      await page.locator('[data-weapon-switch="main"]').filter({ hasText: name }).waitFor();
+    };
+    await equip("匕首");
+    assert.deepEqual(await weaponButtons.allTextContents(), ["攻擊"]);
+    await weaponButtons.click();
+    await rolls.getByText(/^武器攻擊命中$/u).first().waitFor();
     await page.keyboard.press("Escape");
-    await page.evaluate(() => {
-      const hand = document.getElementById("mainHand");
-      hand.value = "長弓";
-      hand.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+    await equip("短矛");
+    assert.deepEqual(await weaponButtons.allTextContents(), ["近戰", "投擲"]);
+    for (const [text, mode, die] of [["近戰", "近戰", "1d8"], ["投擲", "遠程", "1d6"]]) {
+      await weaponButtons.filter({ hasText: text }).click();
+      await rolls.getByText(new RegExp(mode + "武器攻擊命中", "u")).first().waitFor();
+      const damageRoll = await page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1"))[0]);
+      assert.equal(damageRoll.expression, die + "+3", `${text} uses ${die}`);
+      await page.keyboard.press("Escape");
+    }
+    await equip("長弓");
     assert.deepEqual(await attack(), [7, "ranged", "ranged"], "Archery applies once to the selected ranged weapon");
 
     const basics = page.locator("#tabletop-basic-toggle");
@@ -1832,13 +1849,34 @@ async function verifyEquipmentLoadout(browser, url) {
     await mainCard.getByText("精通：失衡", { exact: true }).waitFor();
     assert.equal(await mainCard.getByText("—", { exact: true }).count(), 0, "an empty note has no placeholder");
     const viewport = page.viewportSize();
+    let compactWidth;
     for (const width of [360, 720]) {
       await page.setViewportSize({ width, height: viewport.height });
       const mastery = await mainCard.locator(".tabletop-weapon-mastery").boundingBox();
       const resolve = await mainCard.locator("[data-weapon-resolution]").boundingBox();
       assert.ok(mastery.y < resolve.y + resolve.height && resolve.y < mastery.y + mastery.height, `mastery and attack share a row at ${width}px`);
+      const footer = await mainCard.locator(".tabletop-weapon-footer").boundingBox();
+      compactWidth ??= resolve.width;
+      assert.ok(resolve.width <= 64 && Math.abs(resolve.width - compactWidth) < 1, "inline attack stays compact");
+      assert.ok(Math.abs(resolve.x + resolve.width - footer.x - footer.width) < 1, "inline attack aligns right");
     }
     await page.setViewportSize(viewport);
+    const longNote = "較長的武器備註".repeat(30);
+    await magicNumbers({ mainHand: "短矛", "atk-main-note": longNote,
+      ...inventoryOf({ uid: "spear", itemId: "短矛", quantity: 1 }) });
+    const noteBox = await mainCard.getByText(longNote, { exact: true }).boundingBox();
+    const footerBox = await mainCard.locator(".tabletop-weapon-footer").boundingBox();
+    const buttons = await mainCard.locator("[data-weapon-resolution]").all();
+    const [melee, thrown] = await Promise.all(buttons.map(button => button.boundingBox()));
+    assert.ok(melee.y >= noteBox.y + noteBox.height && melee.y === thrown.y, "both controls wrap together below the note");
+    assert.ok(Math.abs(melee.width - thrown.width) < 1 && Math.abs(melee.x - footerBox.x) < 1
+      && Math.abs(thrown.x + thrown.width - footerBox.x - footerBox.width) < 1, "wrapped controls share the full row");
+    await magicNumbers({ mainHand: "短矛", offHand: "盾牌", "atk-main-note": longNote,
+      ...inventoryOf({ uid: "spear", itemId: "短矛", quantity: 1 }, { uid: "shield", itemId: "盾牌", quantity: 1 }) });
+    const singleAttack = mainCard.getByText("攻擊", { exact: true });
+    const singleBox = await singleAttack.boundingBox();
+    assert.ok(singleBox.y >= noteBox.y + noteBox.height && Math.abs(singleBox.width - footerBox.width) < 1,
+      "one-handed spear uses one full-width attack below a long note");
     for (const [weapon, ammo, expected] of [["火繩槍", "子彈，火器", "子彈"], ["投石索", "彈丸，投石索", "彈丸"]]) {
       await magicNumbers({ mainHand: weapon, ...inventoryOf({ uid: "weapon", itemId: weapon, quantity: 1 },
         { uid: "ammo", itemId: ammo, quantity: 20, ammo: true }) });

@@ -755,23 +755,30 @@
     const kind = globalScope.isUnarmedHandChoice?.(globalScope.getEquipmentRuleName?.(equipped)) ? "unarmed" : "weapon";
     const base = getResolutionAttack({ kind, hand: weapon.hand });
     if (!base) return;
-    for (const mode of base.modes) {
-      const modeLabel = mode === "ranged" ? "遠程" : "近戰";
-      const text = base.modes.length === 1 ? "結算攻擊" : `結算${modeLabel}攻擊`;
+    const thrown = base.modes.length > 1 ? getResolutionAttack({ kind, hand: weapon.hand, mode: "ranged" }) : null;
+    // 命中、傷害或彈藥消耗不同時才需要玩家選擇。
+    const split = thrown && (base.attackBonus !== thrown.attackBonus
+      || JSON.stringify(base.damage) !== JSON.stringify(thrown.damage) || Boolean(weapon.ammo));
+    const controls = createElement("div", "tabletop-weapon-controls");
+    for (const mode of split ? base.modes : [base.mode]) {
+      const text = split ? (mode === "ranged" ? "投擲" : "近戰") : "攻擊";
+      const attackLabel = split ? text + "攻擊" : text;
       const button = createElement("button", "tabletop-compact-button", text);
       button.type = "button";
       button.dataset.weaponResolution = weapon.hand;
-      button.setAttribute("aria-label", `結算${weapon.label}${weapon.name || ""}${modeLabel}攻擊`);
+      button.setAttribute("aria-label", `${weapon.label}${weapon.name || ""}${attackLabel}`);
       button.addEventListener("click", () => void requestActionResolutionUse({
         key: `weapon:${weapon.hand}`,
-        label: `${weapon.label}${weapon.name || ""}・${modeLabel}攻擊`,
+        label: `${weapon.label}${weapon.name || ""}・${attackLabel}`,
+        hideAttackMode: base.modes.length > 1 && !split,
         resolution: [{
           check: { kind: "attack", attack: kind, hand: weapon.hand, mode, ability: "current" },
           effect: base.damage.length ? { kind: "damage" } : { kind: "manual", text: "請依這次攻擊的數值處理傷害。" }
         }]
       }, button));
-      footer.append(button);
+      controls.append(button);
     }
+    footer.append(controls);
   }
 
   function createWeaponSummary(weapon) {
@@ -787,14 +794,15 @@
     section.appendChild(list);
 
     const footer = createElement("div", "tabletop-weapon-footer");
-    if (weapon.note) footer.append(createElement("span", "tabletop-weapon-note-text", weapon.note));
+    const details = createElement("div", "tabletop-weapon-details");
+    if (weapon.note) details.append(createElement("span", "tabletop-weapon-note-text", weapon.note));
     if (weapon.mastery && weapon.masteryRule) {
       const masteryButton = createElement("button", "tabletop-source-tag tabletop-weapon-mastery", `精通：${weapon.mastery}`);
       masteryButton.type = "button";
       masteryButton.dataset.weaponRuleKind = "mastery";
       masteryButton.dataset.weaponRule = weapon.masteryRule;
       masteryButton.setAttribute("aria-label", `精通：${weapon.mastery}，點擊查看說明`);
-      footer.append(masteryButton);
+      details.append(masteryButton);
       if (weapon.masteryOptions?.length) {
         const options = createElement("span", "tabletop-weapon-mastery-options");
         options.appendChild(createElement("span", "tabletop-weapon-mastery-options-label", "可換成"));
@@ -806,15 +814,16 @@
           button.setAttribute("aria-label", `可換成精通：${name}，點擊查看說明`);
           options.appendChild(button);
         });
-        footer.append(options);
+        details.append(options);
       }
     }
-    if (weapon.unarmedSource) footer.append(createElement("span", "tabletop-weapon-unarmed-source", `徒手攻擊：${weapon.unarmedSource}`));
-    if (weapon.magicNotes.length) footer.append(createElement("span", "tabletop-weapon-magic-note", weapon.magicNotes.join("")));
+    if (weapon.unarmedSource) details.append(createElement("span", "tabletop-weapon-unarmed-source", `徒手攻擊：${weapon.unarmedSource}`));
+    if (weapon.magicNotes.length) details.append(createElement("span", "tabletop-weapon-magic-note", weapon.magicNotes.join("")));
     if (weapon.ammo) {
       const { label, quantity, type } = weapon.ammo;
-      footer.append(createElement("span", "tabletop-weapon-ammo", label ? `${label} 剩 ${quantity}` : `需要${type}`));
+      details.append(createElement("span", "tabletop-weapon-ammo", label ? `${label} 剩 ${quantity}` : `需要${type}`));
     }
+    if (details.childElementCount) footer.append(details);
     appendWeaponResolutionControls(footer, weapon);
     if (footer.childElementCount) section.append(footer);
     const transfer = weapon.held ? globalScope.InventoryUI?.buildBonusTransferControl?.(weapon.held) : null;
@@ -1526,7 +1535,7 @@
         if (target) healingTarget = confirmed;
       }
       await resolution.run(steps, {
-        title, trigger, summary: spend, sourceLabel: title, healingTarget,
+        title, trigger, summary: spend, sourceLabel: title, healingTarget, hideAttackMode: option.hideAttackMode,
         commit() {
           const current = getCurrent();
           const currentResource = current && getActionResourceState(current);
