@@ -3,20 +3,21 @@
 // 工具選單「冒險者聯盟規則」：簡短說明與正式站的文件連結（離線版也連正式站）。
 (function setupAdventurersLeagueRules() {
   const AL_RULES_LINKS = [
-    { label: "玩家手冊", href: "https://twd20.com/al/DnDALPG.html" },
-    { label: "城主指南", href: "https://twd20.com/al/DnDALDMG.html" },
-    { label: "冒險者聯盟服務時數獎勵", href: "https://twd20.com/al/DnDALSR.html", fullWidth: true }
+    { label: "官方英文指南與資源", href: "https://www.dndbeyond.com/forums/dungeons-dragons-discussion/d-d-organized-play/192532-d-d-adventurers-league-resources-links-updated-08", fullWidth: true }
   ];
   // 官方公布下一版草案時放在文件連結最後；沒有草案時設為 null（同步 site.yml 的發布清單）。
   const AL_RULES_DRAFT_LINK = null;
 
   const AL_RULES_HTML = `
     <p>冒險者聯盟（Adventurers League，簡稱 AL）是 D&amp;D 官方的組織遊戲計畫。它訂了一套全世界通用的規則，照這套規則建立的角色，可以帶到任何一場聯盟遊戲，不管 DM 是誰、在哪裡玩。</p>
+    <h3>AL 指南繁體中文譯本暫停公開</h3>
+    <p>因應 2027 年度 D&amp;D Adventurers League 翻譯規範更新，在官方進一步釐清翻譯與散布的相關規定之前，本站暫停提供 AL 指南的繁體中文譯本。</p>
+    <p>期間請參閱官方英文文件。待相關規範明確後，本站將重新評估恢復公開譯本的可行性。感謝各位的理解。</p>
     <h3>和一般固定團有什麼不同？</h3>
     <p>固定團是同一群人長期玩同一個故事，規則由 DM 決定，角色通常只屬於那一團。聯盟則是每場獨立成篇，常見 2～4 小時，有空就報名，角色的經歷會一直累積下去。</p>
     <h3>需要知道的三件事</h3>
     <ul>
-      <li><strong>以官方文件為準</strong>：怎麼建立角色、可以用哪些書、冒險後拿到什麼獎勵，都寫在下面的《玩家手冊》與《城主指南》，改版時以最新版為準。</li>
+      <li><strong>以官方文件為準</strong>：怎麼建立角色、可以用哪些書、冒險後拿到什麼獎勵，都寫在官方《玩家指南》與《城主指南》，改版時以最新版為準。</li>
       <li><strong>角色紀錄</strong>：每場結束後記下收穫（升級、金幣、魔法物品、休整時間），到新的一桌給 DM 看。</li>
       <li><strong>分級（Tier）</strong>：1～4 級是 Tier 1，5～10 級是 Tier 2，11～16 級是 Tier 3，17～20 級是 Tier 4，冒險會標示適合的 Tier。</li>
     </ul>
@@ -24,7 +25,7 @@
     <p>可以。很多場次備有預設角色，不用先建角色或買書就能坐下來玩。桌遊店、推廣會、社群活動和線上都有場次。</p>
   `;
 
-  const AL_RULES_NOTICE = "本站是玩家製作的非官方網站，未經 Wizards of the Coast 核准或背書。《玩家手冊》與《城主指南》的著作權屬於 Wizards of the Coast LLC。本站提供的中文版僅供參考，內容如有出入，以官方英文版為準。";
+  const AL_RULES_NOTICE = "本站為非官方網站，未經 Wizards of the Coast 核准或背書。";
 
   function renderContent(body) {
     const content = document.createElement("div");
