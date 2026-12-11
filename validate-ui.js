@@ -10358,7 +10358,7 @@ function userFeatCharacter(extra = {}) {
 
 // 目前版本的整份內容庫（沒有作品的種類是空陣列）。
 function fullUserLibrary({ version: _oldVersion, ...content } = {}) {
-  return { version: 5, feats: [], classes: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [], ...content };
+  return { version: 6, feats: [], classes: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [], ...content };
 }
 
 // 作品存在裝置上的內容庫：autosave 不帶 __userContent，重新整理後還在；JSON 匯出帶整個內容庫、分享只帶用到的；
@@ -12257,7 +12257,7 @@ async function verifyItemNumericBonuses(browser, url) {
     await editor.locator("#user-item-base").selectOption("匕首");
     await menu.selectOption("attackBonus");
     await editor.getByLabel("命中加值", { exact: true }).selectOption("");
-    await editor.getByLabel("傷害加值", { exact: true }).selectOption("1d3");
+    await editor.getByLabel("傷害加值", { exact: true }).selectOption("3d20");
     await menu.selectOption("acBonus");
     await editor.getByLabel("AC 加值", { exact: true }).selectOption("1");
     assert.equal(await editor.getByText("主手或副手持用這件武器時生效。", { exact: true }).isVisible(), true);
@@ -12270,13 +12270,16 @@ async function verifyItemNumericBonuses(browser, url) {
     await editor.getByRole("button", { name: "儲存物品" }).click();
     await editor.waitFor({ state: "detached" });
     const item = await page.evaluate(() => UserContent.getItems().find(item => item.name === "月光匕首"));
-    assert.deepEqual(item.effects, { damage: "1d3", ac: 1, saves: 2, spellAttack: 1, spellSaveDc: 2, spellDamage: 4, spellHealing: 3 });
+    assert.deepEqual(item.effects, { damage: "3d20", ac: 1, saves: 2, spellAttack: 1, spellSaveDc: 2, spellDamage: 4, spellHealing: 3 });
     assert.deepEqual(await page.evaluate(item => [
+      UserContent.normalizeItem({ ...item, effects: { damage: "4d20" } }),
+      UserContent.normalizeItem({ ...item, effects: { damage: "3d100" } }),
+      UserContent.normalizeItem({ ...item, effects: { spellHealing: "3d20" } }),
       UserContent.normalizeItem({ ...item, effects: { spellDamage: 0 } }),
       UserContent.normalizeItem({ ...item, effects: { spellHealing: 11 } }),
       UserContent.normalizeItem({ ...item, base: "盾牌", effects: { attack: 1 } }),
       UserContent.normalizeItem({ ...item, base: "鱗甲", effects: { unarmoredAc: 13 } })
-    ], item), [null, null, null, null]);
+    ], item), Array(7).fill(null));
     assert.deepEqual(await page.evaluate(item => [
       UserContent.normalizeItem({ ...item, base: "盾牌", effects: { unarmoredAc: 13, speed: 5 } })?.effects,
       UserContent.normalizeItem({ ...item, base: "鱗甲", effects: { initiative: 2, abilities: { str: { set: 19 } } } })?.effects,
@@ -12305,7 +12308,14 @@ async function verifyItemNumericBonuses(browser, url) {
     await equipIn("mainHand", "月光匕首(自訂)");
     assert.deepEqual(await page.evaluate(() => [document.getElementById("spell-attack-bonus").value,
       document.getElementById("spell-save-dc").value]), ["+8", "17"]);
-    assert.match(await page.locator("#atk-main-dmg").inputValue(), /\+1d3/u);
+    assert.match(await page.locator("#atk-main-dmg").inputValue(), /\+3d20/u);
+    const extraRolls = await page.evaluate(() => {
+      DiceRoller.setEnabled(true);
+      const [damage] = DiceRoller.findExpressions(document.getElementById("atk-main-dmg").value);
+      const roll = DiceRoller.rollExpression(damage.expression, { notify: false });
+      return roll.terms.find(term => term.type === "dice" && term.sides === 20).values.length;
+    });
+    assert.equal(extraRolls, 3, "the equipped dagger rolls all three bonus dice");
     const cast = () => page.evaluate(() => {
       DiceRoller.setEnabled(true);
       return TabletopSpells.resolveCustomCast({ nameZh: "月光", resolution: [
@@ -12350,7 +12360,7 @@ async function verifyItemNumericBonuses(browser, url) {
     await page.waitForFunction(() => window.SHARE_MODE && document.getElementById("mainHand")?.value === "月光匕首(自訂)");
     assert.deepEqual(await readBonuses(), savedBonuses);
     assert.deepEqual(await page.evaluate(() => getActiveMagicEffects().sources.map(source => source.spellHealing).filter(Boolean)), ["1d4"]);
-    assert.match(await page.locator("#atk-main-dmg").inputValue(), /\+1d3/u, "sharing restores the damage die on the equipped hand");
+    assert.match(await page.locator("#atk-main-dmg").inputValue(), /\+3d20/u, "sharing restores the damage die on the equipped hand");
     console.log("Custom item bonuses: editor, equipment, spell resolution, reload, backup and share passed.");
   } finally { await page.close(); }
 }
@@ -15866,29 +15876,30 @@ function verifyUserLibraryMigrations() {
   const plain = value => JSON.parse(JSON.stringify(value));
   const feat = { id: "user-feat-migrate1", name: "舊版", type: "general", effects: [{ name: "效果", text: "說明" }] };
   const current = load([]);
-  assert.equal(current.VERSION, 5);
-  assert.deepEqual([1, 2, 3, 4, 5, 6, 0, 1.5].map(version => current.inspectLibrary({ version, feats: [feat] }).status),
-    ["ok", "ok", "ok", "ok", "ok", "newer", "invalid", "invalid"], "only whole versions from 1 up to the current one are readable");
+  assert.equal(current.VERSION, 6);
+  const versions = Array.from({ length: current.VERSION }, (_, i) => i + 1);
+  assert.deepEqual([...versions, current.VERSION + 1, 0, 1.5].map(version => current.inspectLibrary({ version, feats: [feat] }).status),
+    [...versions.map(() => "ok"), "newer", "invalid", "invalid"], "only whole versions from 1 up to the current one are readable");
   const old = { version: 1, feats: [feat], companions: [{ id: "user-pet-aaaaaaaa" }] };
   const before = JSON.stringify(old);
   const inspected = current.inspectLibrary(old);
   assert.equal(inspected.status, "ok", "a version 1 library is migrated, then validated");
-  const expected = { version: 5, feats: [feat], classes: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [],
+  const expected = { version: current.VERSION, feats: [feat], classes: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [],
     companions: old.companions };
   assert.deepEqual(plain(inspected.library), expected, "the migration adds an empty classes array and preserves existing and unknown works");
   assert.equal(current.inspectLibrary({ ...old, classes: [{ id: "user-cl-badclass" }] }).status, "invalid", "existing class records in a v1 payload are validated");
   assert.equal(JSON.stringify(old), before, "the migration returns a new object and leaves the input untouched");
-  const updateVersion = ["const VERSION = 5;", "const VERSION = 6;"];
+  const updateVersion = [`const VERSION = ${current.VERSION};`, `const VERSION = ${current.VERSION + 1};`];
   const migrationStart = "function migrateLibrary(value) {";
-  const v5WithMigration = load([updateVersion, ["const LIBRARY_MIGRATIONS =", "const previousMigrations ="],
+  const nextWithMigration = load([updateVersion, ["const LIBRARY_MIGRATIONS =", "const previousMigrations ="],
     [migrationStart, `const LIBRARY_MIGRATIONS = Object.freeze({ ...previousMigrations,
-      5: library => ({ ...library, feats: (library.feats || []).map(item => ({ ...item, name: item.name + "六" })) }) });
+      ${current.VERSION}: library => ({ ...library, feats: (library.feats || []).map(item => ({ ...item, name: item.name + "新" })) }) });
     ${migrationStart}`]]);
-  assert.deepEqual(plain(v5WithMigration.inspectLibrary(old).library), { ...expected, version: 6, feats: [{ ...feat, name: "舊版六" }] },
+  assert.deepEqual(plain(nextWithMigration.inspectLibrary(old).library), { ...expected, version: current.VERSION + 1, feats: [{ ...feat, name: "舊版新" }] },
     "migration runs every step through the current version");
-  // 少了第 5 版 → 第 6 版的轉換，所有舊版都讀不懂（不會悄悄當成空的）。
-  const v5 = load([updateVersion]);
-  assert.deepEqual([1, 2, 3, 4, 5].map(version => v5.inspectLibrary({ version, feats: [] }).status), ["invalid", "invalid", "invalid", "invalid", "invalid"],
+  // 少了最後一步轉換，所有舊版都讀不懂（不會悄悄當成空的）。
+  const missingStep = load([updateVersion]);
+  assert.deepEqual(versions.map(version => missingStep.inspectLibrary({ version, feats: [] }).status), versions.map(() => "invalid"),
     "a missing migration step makes the library unreadable");
   // 自訂生物（5c）沒有加 version：舊版頁面（KINDS 沒有 creatures）把它當成不認得的種類原樣保存（鍵都是英文、不超過深度上限）。
   const oldPage = load([['"classOptions", "creatures", "optionLibraries"]);', '"classOptions"]);'], ['else if (kind === "creatures") {', 'else if (kind === "creatures-not-in-old-pages") {'],
@@ -16398,19 +16409,19 @@ async function verifyUserFixedBonusEditor(browser, url) {
       ["", ""], "parts that add nothing read back as 不加");
     const damage = grant("attackBonus").locator('select[id*="grant-attack-damage"]');
     const healing = grant("spellBonus").locator('select[id*="grant-spell-healing"]');
-    for (const field of [damage, healing]) {
-      assert.deepEqual(await field.locator('optgroup[label="骰式"] option').evaluateAll(options => options.map(option => option.value)),
-        ["1d3", "1d4", "1d6", "1d8", "1d10", "1d12", "1d20"]);
-    }
+    const sides = [3, 4, 6, 8, 10, 12, 20];
+    const choices = field => field.locator('optgroup[label="骰式"] option').evaluateAll(options => options.map(option => option.value));
+    assert.deepEqual(await choices(damage), [1, 2, 3].flatMap(count => sides.map(n => `${count}d${n}`)));
+    assert.deepEqual(await choices(healing), sides.map(n => `1d${n}`));
     await grant("attackBonus").getByRole("button", { name: "編輯攻擊加值" }).click();
-    await damage.selectOption("1d6");
+    await damage.selectOption("2d6");
     await grant("spellBonus").getByRole("button", { name: "編輯法術加值" }).click();
     await healing.selectOption("1d20");
     await save();
     await editor.waitFor({ state: "hidden" });
     await page.evaluate(id => { void UserContent.openFeatEditor(id); }, saved.id);
-    assert.deepEqual([await damage.inputValue(), await healing.inputValue()], ["1d6", "1d20"]);
-    assert.match(await editor.innerText(), /傷害 \+1d6/u);
+    assert.deepEqual([await damage.inputValue(), await healing.inputValue()], ["2d6", "1d20"]);
+    assert.match(await editor.innerText(), /傷害 \+2d6/u);
     assert.match(await editor.innerText(), /法術治療量 \+1d20/u);
     await editor.locator(".app-dialog__button").filter({ hasText: "取消" }).click();
     const attacks = await page.evaluate(id => {
@@ -16422,9 +16433,9 @@ async function verifyUserFixedBonusEditor(browser, url) {
       };
       return [damageFor("長劍"), damageFor("徒手"), damageFor("長弓")];
     }, saved.id);
-    assert.match(attacks[0], /\+1d6/u);
-    assert.match(attacks[1], /^1d6\+3/u, "a flat unarmed strike with a bonus die is rollable");
-    assert.doesNotMatch(attacks[2], /1d6/u, "the melee grant skips ranged weapons");
+    assert.match(attacks[0], /\+2d6/u);
+    assert.match(attacks[1], /^2d6\+3/u, "a flat unarmed strike with a bonus die is rollable");
+    assert.doesNotMatch(attacks[2], /2d6/u, "the melee grant skips ranged weapons");
   } finally {
     await page.close();
   }

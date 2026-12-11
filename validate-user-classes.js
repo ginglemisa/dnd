@@ -51,6 +51,10 @@ async function createClass(page) {
   assert.equal(await page.locator("#user-cl-name").getAttribute("aria-invalid"), "true");
   assert.equal(await page.locator("#user-cl-name").evaluate(el => el === document.activeElement), true);
   await fillClassBasics(page, "聽潮師");
+  await page.locator("#user-cl-tool-mode").selectOption("choose");
+  await page.locator("#user-cl-tool-count").selectOption("3");
+  const groups = dialog(page).getByRole("group", { name: "可選工具類別" });
+  for (const label of ["其他工具", "工匠工具", "賭具"]) await groups.getByLabel(label, { exact: true }).uncheck();
   const starting = dialog(page).getByRole("group", { name: "起始職業熟練" });
   await starting.getByLabel("輕甲", { exact: true }).check();
   await starting.getByLabel("簡易武器", { exact: true }).check();
@@ -75,6 +79,13 @@ async function createClass(page) {
   return page.evaluate(() => UserContent.getClasses()[0].id);
 }
 
+async function verifyStateFieldOrder(page) {
+  const groups = dialog(page).getByRole("group", { name: "開關狀態（選填）", includeHidden: true });
+  assert.ok(await groups.count());
+  assert.ok(await groups.evaluateAll(boxes => boxes.every(box =>
+    box.nextElementSibling?.querySelector("legend")?.textContent === "依狀態套用的效果（選填）")));
+}
+
 async function createSubclass(page, parent) {
   await openLibrary(page);
   await openKind(page, "subclasses");
@@ -84,6 +95,7 @@ async function createSubclass(page, parent) {
   await page.locator("#user-sc-short-name").fill("觀潮");
   const level = dialog(page).locator('[id^="user-sc-feature-level-"]');
   if (!(await level.count())) await action(page, "＋新增能力").click();
+  await verifyStateFieldOrder(page);
   await level.selectOption("9");
   await dialog(page).locator('input[id^="user-sc-feature-name-"]').fill("深潮聽覺");
   await dialog(page).locator('textarea[id^="user-sc-feature-text-"]').fill("你能分辨深處傳來的潮聲。");
@@ -178,6 +190,12 @@ async function test(browser, url) {
     const subclass = await createSubclass(page, id);
     if (await library(page).isVisible()) await action(page, "關閉").click();
     await page.locator("#class").selectOption(id);
+    const toolRows = page.locator('[data-tool-source="class"] select');
+    assert.equal(await toolRows.count(), 3);
+    assert.equal(await toolRows.first().locator('option[value="鐵匠工具"]').count(), 0);
+    await page.evaluate(() => showTab("skills"));
+    for (const [index, name] of ["長笛", "鼓", "里拉琴"].entries()) await toolRows.nth(index).selectOption(name);
+    await page.evaluate(() => showTab("basic"));
     await page.locator("#level").selectOption("8");
     await page.locator("#subclass").selectOption(subclass);
     assert.equal(await page.locator(`#classFeatures [data-feature-id="${subclass}-f1"]`).count(), 0);
@@ -189,7 +207,8 @@ async function test(browser, url) {
       sources: getCharacterProficiencySources().map(entry => entry.proficiencies),
       spec: getCharacterResourceSpecs({ level: getCharacterTotalLevel(), classEntries: getCharacterClassEntries() })
         .find(entry => entry.label === "聽潮辨位")?.maximum
-    })), { dice: [[8, 9]], saves: ["dex", "wis"], sources: [{ weapons: { categories: ["simple"] }, armor: ["light"] }], spec: 2 });
+    })), { dice: [[8, 9]], saves: ["dex", "wis"], sources: [{ weapons: { categories: ["simple"] }, armor: ["light"],
+      tools: { chooseFrom: ["instrument"], count: 3, field: id + "-tool-" } }], spec: 2 });
     console.log("聽潮師：從表單建立職業和子職，9 級特性、熟練與生命骰通過。");
 
     await useTideAction(page, id);
@@ -227,6 +246,8 @@ async function test(browser, url) {
     await openLibrary(mobile);
     const classes = await openKind(mobile, "classes");
     await classes.locator(".user-library-item__edit").click();
+    assert.equal(await mobile.locator("#user-cl-tool-count").inputValue(), "3");
+    assert.deepEqual(await mobile.locator('[data-tool-source="class"] select').evaluateAll(nodes => nodes.map(el => el.value)), ["長笛", "鼓", "里拉琴"]);
     const conflicts = mobile.locator("#user-cl-subclass-levels-error");
     await dialog(mobile).getByLabel("9 級", { exact: true }).uncheck();
     await action(mobile, "儲存職業").click();
@@ -239,6 +260,16 @@ async function test(browser, url) {
     }), true, "the conflict is focused and visible in the phone dialog");
     await action(mobile, "取消").click();
     await action(mobile, "放棄修改").click();
+    await classes.locator(".user-library-item__edit").click();
+    await mobile.locator("#user-cl-tool-mode").selectOption("fixed");
+    for (const [index, name] of ["鐵匠工具", "鐵匠工具", "盜賊工具"].entries()) await mobile.locator("#user-cl-tool-" + (index + 1)).selectOption(name);
+    await action(mobile, "儲存職業").click();
+    assert.equal(await mobile.locator("#user-cl-tool-2").getAttribute("aria-invalid"), "true");
+    await mobile.locator("#user-cl-tool-2").selectOption("紙牌");
+    await action(mobile, "儲存職業").click();
+    await mobile.waitForFunction(id => Array.isArray(UserContent.getClassRecord(id).proficiencies.tools.fixed), id);
+    assert.deepEqual(await mobile.locator('[data-tool-source="class"] select').evaluateAll(nodes => nodes.map(el => [el.value, el.disabled])),
+      [["鐵匠工具", true], ["紙牌", true], ["盜賊工具", true]], "editing the current class immediately replaces its choice slots with fixed tools");
     const [chooser] = await Promise.all([
       mobile.waitForEvent("filechooser"), action(mobile, "從 JSON 檔加入").click()
     ]);
@@ -263,6 +294,7 @@ async function test(browser, url) {
       const share = await shareDevice.newPage();
       await boot(share, shareUrl);
       assert.deepEqual(await share.evaluate(() => getCharacterClassEntries()), [{ classId: id, level: 9, subclassId: subclass }]);
+      assert.deepEqual(await share.locator('[data-tool-source="class"] select').evaluateAll(nodes => nodes.map(el => el.value)), ["長笛", "鼓", "里拉琴"]);
       assert.equal(await tableResource(share, id), 0);
       await assertShareStorageIsolated(share);
     } finally {
@@ -662,16 +694,22 @@ async function verifyStartingEquipment(page, classId) {
   const classes = await openKind(page, "classes");
   await classes.locator(".user-library-item__edit").first().click();
   await page.getByLabel("設定起始裝備", { exact: true }).check();
+  await action(page, "編輯裝備清單").click();
   const addGear = async name => {
-    await action(page, "＋從目錄加入物品").click();
     await dialog(page).getByRole("searchbox", { name: "搜尋物品" }).fill(name);
     await dialog(page).getByLabel("物品", { exact: true }).selectOption({ label: name });
-    await action(page, "加入").click();
+    await action(page, "加入物品").click();
   };
   await addGear("繩索");
   await addGear("岸行護片");
   await page.getByLabel("繩索的數量", { exact: true }).fill("2");
   await page.getByLabel("岸行護片的數量", { exact: true }).fill("2");
+  await action(page, "套用").click();
+  assert.equal(await dialog(page).getByLabel("繩索的數量", { exact: true }).count(), 0);
+  await action(page, "編輯裝備清單").click();
+  await action(page, "移除繩索").click();
+  await action(page, "取消").click();
+  await dialog(page).getByText("已加入 2 筆物品。", { exact: true }).waitFor();
   await page.locator("#user-cl-equipment-A-gold").fill("5");
   await page.locator("#user-cl-equipment-B-gold").fill("50");
   await action(page, "儲存職業").click();
@@ -730,6 +768,56 @@ async function verifyStartingEquipment(page, classId) {
   console.log("岸行護片：編輯器 A／B、取消、物品個別實例、兼職預覽、金幣、分享與撞號匯入通過。");
 }
 
+async function testLargeClassLists(browser, url) {
+  const page = await browser.newPage({ reducedMotion: "reduce" });
+  try {
+    await boot(page, url);
+    const { id, spellCount, itemCount } = await page.evaluate(async () => {
+      const id = UserContent.createClassId();
+      const limit = UserContent.getClassEditorOptions().spellcasting.limits.spellList;
+      const spells = SpellCatalog.getAllSpells().slice(1 - limit).map(spell => spell.spellId);
+      spells.push("custom-spell-missing1");
+      const items = Array.from({ length: Inventory.LIMITS.items }, (_, i) => ({ kind: "gear", id: "繩索", quantity: i + 1 }));
+      const work = { id, name: "典藏師", shortName: { narrow: "典", medium: "典藏", pdf: "典藏" },
+        hitDie: 8, primaryAbility: { all: ["感知"] }, saves: ["感知", "敏捷"],
+        skills: { choose: 2, from: "any" }, proficiencies: {}, multiclass: {}, features: [], featureSeq: 0, subclassLevels: [],
+        spellcasting: { progression: "full", ability: "wis", prepared: [{ level: 1, value: 1 }], cantrips: [], spells },
+        equipment: { A: { items, gold: 0 }, B: { gold: 1 } } };
+      if (!(await UserContent.replaceLibrary({ version: 5, classes: [work] })).ok) throw new Error("載入長清單失敗");
+      return { id, spellCount: spells.length, itemCount: items.length };
+    });
+    for (const width of [320, 375, 1280]) {
+      await page.setViewportSize({ width, height: 812 });
+      await page.evaluate(classId => { void UserClassEditor.open({ classId }); }, id);
+      await dialog(page).getByText(`已選 ${spellCount} 個可選法術。`, { exact: true }).waitFor();
+      await dialog(page).getByText(`已加入 ${itemCount} 筆物品。`, { exact: true }).waitFor();
+      assert.equal(await dialog(page).locator('.spellbook-option, input[id^="user-cl-equipment-quantity-"]').count(), 0);
+      await action(page, "編輯可選法術").click();
+      await action(page, "只看已選").click();
+      assert.equal(await dialog(page).getByRole("checkbox").count(), 50);
+      await dialog(page).getByLabel("篩選環階").selectOption("9");
+      assert.ok(await dialog(page).getByRole("checkbox", { checked: true }).count());
+      await action(page, "套用").click();
+      await action(page, "編輯裝備清單").click();
+      assert.equal(await action(page, "加入物品").isDisabled(), true);
+      const quantity = dialog(page).locator('input[id^="user-cl-equipment-quantity-"]').last();
+      await quantity.fill("0");
+      await action(page, "套用").click();
+      assert.equal(await quantity.getAttribute("aria-invalid"), "true");
+      assert.ok(await dialog(page).locator(".user-class-equipment-list").evaluate(list =>
+        list.scrollHeight > list.clientHeight && list.scrollWidth <= list.clientWidth + 1));
+      await action(page, "取消").click();
+      await action(page, "儲存職業").click();
+      await page.locator("#user-cl-name").waitFor({ state: "hidden" });
+      const saved = await page.evaluate(id => UserContent.getClassRecord(id), id);
+      assert.equal(saved.spellcasting.spells.length, spellCount);
+      assert.ok(saved.spellcasting.spells.includes("custom-spell-missing1"));
+      assert.equal(saved.equipment.A.items.at(-1).quantity, itemCount);
+    }
+    console.log(`長清單：${spellCount} 個法術、${itemCount} 筆裝備在手機與桌機的編輯、驗證與儲存通過。`);
+  } finally { await page.context().close(); }
+}
+
 async function testCasting(browser, url) {
   const page = await browser.newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
   try {
@@ -769,10 +857,22 @@ async function testCasting(browser, url) {
     await page.locator("#user-cl-casting-cantrips-4").fill("2");
     await page.locator("#user-cl-casting-prepared-1").fill("2");
     await page.locator("#user-cl-casting-prepared-3").fill("3");
-    await action(page, "＋加入可選法術").click();
+    await action(page, "編輯可選法術").click();
+    const rings = dialog(page).getByLabel("篩選環階");
+    await rings.selectOption("0");
+    const cantrip = dialog(page).getByRole("checkbox").first();
+    await cantrip.check();
+    await rings.selectOption("1");
     await dialog(page).getByRole("searchbox", { name: "搜尋法術名稱" }).fill("煉獄叱喝");
-    await dialog(page).getByRole("radio", { name: "選擇煉獄叱喝" }).check();
-    await action(page, "選定").click();
+    await dialog(page).getByRole("checkbox", { name: "選擇煉獄叱喝" }).check();
+    await action(page, "套用").click();
+    await dialog(page).getByText("已選 2 個可選法術。", { exact: true }).waitFor();
+    await action(page, "編輯可選法術").click();
+    await action(page, "只看已選").click();
+    assert.equal(await dialog(page).getByRole("checkbox").count(), 2);
+    await dialog(page).getByRole("checkbox", { name: "選擇煉獄叱喝" }).click();
+    assert.equal(await dialog(page).getByRole("checkbox").count(), 1);
+    await action(page, "取消").click();
     await action(page, "儲存職業").click();
     await page.waitForFunction(() => UserContent.getClasses()[0]?.name === "霧燈匠");
     const id = await page.evaluate(() => UserContent.getClasses()[0].id);
@@ -1139,6 +1239,7 @@ async function testClassToggleStates(browser, url) {
     await page.locator("#user-cl-feature-1-text").fill("在身側展開一道貼著潮線的護膜。");
     await page.locator("#user-cl-feature-1-uses").fill("2");
     const editor = dialog(page).getByRole("group", { name: "開關狀態（選填）" });
+    await verifyStateFieldOrder(page);
     await editor.getByLabel("在跑團模式中手動啟用或結束").check();
     const name = editor.getByLabel("狀態名稱", { exact: true });
     await action(page, "儲存職業").click();
@@ -1598,6 +1699,7 @@ async function testFeatToggleState(browser, url) {
       void UserContent.openFeatEditor(id);
     }, id);
     const stateEditor = dialog(page).getByRole("group", { name: "開關狀態（選填）" });
+    await verifyStateFieldOrder(page);
     await stateEditor.getByLabel("在跑團模式中手動啟用或結束").check();
     await stateEditor.getByLabel("狀態名稱").fill("潮痕");
     await stateEditor.getByLabel("啟用時消耗").selectOption("self");
@@ -1669,6 +1771,7 @@ async function testRaceToggleState(browser, url) {
     }, race);
     const editor = dialog(page).getByRole("group", { name: "開關狀態（選填）" });
     await dialog(page).locator(".user-race-trait-row summary").click();
+    await verifyStateFieldOrder(page);
     await editor.getByLabel("在跑團模式中手動啟用或結束").check();
     await editor.getByLabel("狀態名稱").fill("潮痕");
     await editor.getByLabel("啟用時消耗").selectOption("self");
@@ -2731,6 +2834,7 @@ async function main() {
     await testRaceToggleState(browser, url);
     await test(browser, url);
     await testCasting(browser, url);
+    await testLargeClassLists(browser, url);
     await testDirectClassGrants(browser, url);
     await testClassToggleStates(browser, url);
     await testClassFeatureTable(browser, url);

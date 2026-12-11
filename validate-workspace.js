@@ -793,7 +793,7 @@ async function verifyCapacity(browser, url) {
     const file = await exportFile(page, "自創房規資料庫");
     const bytes = Buffer.byteLength(JSON.stringify(file.library));
     assert.ok(bytes > targetBytes - 1024 && bytes < limit, "the exported normalized library is near the UTF-8 limit");
-    assert.deepEqual(file.library, { ...library, version: 5 });
+    assert.deepEqual(file.library, { ...library, version: 6 });
     const clean = await browser.newContext();
     try {
       const target = await clean.newPage();

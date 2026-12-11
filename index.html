@@ -146,7 +146,7 @@
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
   <link rel="stylesheet" href="css/dialogs.css?v=20261209-css-prefix-order">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261209-css-prefix-order">
-  <link rel="stylesheet" href="css/tabletop.css?v=20261207-work-names">
+  <link rel="stylesheet" href="css/tabletop.css?v=20261211-homebrew-editor">
   <link rel="stylesheet" href="css/tabletop-hud.css?v=20261209-css-prefix-order">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261202-multiclass-c7">
   <link rel="stylesheet" href="css/tabletop-resolution-editor.css?v=20261205-spell-scaling">
@@ -171,7 +171,7 @@
   <script src="spell-list.js?v=20261207-work-names" defer></script>
   <script src="condition.js?v=20261205-homebrew" defer></script>
   <script src="action-panel.js?v=20261206-homebrew-slot-actions" defer></script>
-  <script src="character-rules.js?v=20261205-bonus-dice" defer></script>
+  <script src="character-rules.js?v=20261211-homebrew-editor" defer></script>
   <script src="app-dialog.js?v=20261206-rule-references" defer></script>
   <script src="subclass-control.js?v=20261206-subclass-copy" defer></script>
   <script src="workspace-data.js?v=20261204-character-journals" defer></script>
@@ -183,8 +183,8 @@
   <script src="tabletop-resolution.js?v=20261206-spell-damage-label" defer></script>
   <script src="tabletop-resolution-editor.js?v=20261205-spell-scaling" defer></script>
   <script src="transformation.js?v=20261205-homebrew" defer></script>
-  <script src="user-content.js?v=20261207-race-states" defer></script>
-  <script src="user-class-editor.js?v=20261207-work-names" defer></script>
+  <script src="user-content.js?v=20261211-homebrew-editor" defer></script>
+  <script src="user-class-editor.js?v=20261211-homebrew-editor" defer></script>
   <script src="adventure-journal.js?v=20261206-share-attachments" defer></script>
   <script src="tabletop-mode.js?v=20261207-race-states" defer></script>
   <script src="bestiary-viewer.js?v=20261204-workspace" defer></script>
@@ -198,11 +198,11 @@
   <script src="legal-modal.js?v=20261207-official-books" defer></script>
   <script src="onboarding-tour.js?v=20261206-equipment-details" defer></script>
   <script src="quick-build.js?v=20261205-soldier" defer></script>
-  <script src="spellbook.js?v=20261206-main-integration" defer></script>
+  <script src="spellbook.js?v=20261211-homebrew-editor" defer></script>
   <script src="spell-management.js?v=20261205-homebrew" defer></script>
   <script src="share-readonly.js?v=20261204-user-class-casting" defer></script>
   <script src="class-option-memory.js?v=20261204-workspace" defer></script>
-  <script src="proficiency-check.js?v=20261202-multiclass-c5b" defer></script>
+  <script src="proficiency-check.js?v=20261211-homebrew-editor" defer></script>
   <script src="multiclass-ui.js?v=20261207-origin-name" defer></script>
   <script src="class-ritual.js?v=20261203-bard-ribbon" defer></script>
   <script src="page-swipe.js?v=20261116-features-swipe" defer></script>
@@ -1738,7 +1738,7 @@
   <script src="sheet-utils.js?v=20261207-select-captions"></script>
   <script src="feat-ui.js?v=20261207-select-captions"></script>
   <script src="spell-sources.js?v=20261204-user-class-grants"></script>
-  <script src="class-features-ui.js?v=20261207-work-names"></script>
+  <script src="class-features-ui.js?v=20261211-homebrew-editor"></script>
   <script>
 function openCarryCapacityRules(trigger) {
   return window.AppDialog.showMessage({
@@ -2647,17 +2647,16 @@ function getToolProficiencyCatalog() {
   };
 }
 
-// 職業工具欄位（內容檔的 proficiencies.tools）：固定工具（fixedTool，欄位 ID 為 idPrefix）
-// 或從工具組選 count 種（options，欄位 ID 為 idPrefix 加序號）。
-// multiclass: true 讀兼職那一份（multiclass.proficiencies.tools，沒有 field：兼職列的值存在那一筆的 options，見 syncMulticlassToolRows）。
-function getClassToolSpec(classValue, { multiclass = false } = {}) {
+// 每個工具欄位取得一項固定熟練或供玩家選擇的清單。單一固定工具沿用原本的欄位 ID。
+function getClassToolSlots(classValue, { multiclass = false } = {}) {
   const tools = multiclass ? window.getClassMulticlassProficiencies?.(classValue)?.proficiencies?.tools
     : window.getClassProficiencies?.(classValue)?.tools;
-  if (!tools) return null;
-  if (tools.fixed) return { count: 1, fixedTool: tools.fixed, idPrefix: tools.field };
+  if (!tools) return [];
+  if (typeof tools.fixed === "string") return [{ fixedTool: tools.fixed, field: tools.field }];
+  if (Array.isArray(tools.fixed)) return tools.fixed.map((fixedTool, i) => ({ fixedTool, field: `${tools.field}${i + 1}` }));
   const groups = getToolProficiencyCatalog().groups;
   const options = tools.chooseFrom.flatMap(id => groups.find(group => group.id === id)?.options || []);
-  return { count: tools.count, options, idPrefix: tools.field };
+  return Array.from({ length: tools.count }, (_, i) => ({ options, field: `${tools.field}${i + 1}` }));
 }
 
 function createToolOptionsHtml(allowedValues = null) {
@@ -2778,18 +2777,14 @@ function createClassToolRow(classValue, spec, slot, source = "class") {
   row.dataset.toolSource = source;
   row.dataset.toolSlot = String(slot);
   row.dataset.toolClass = classValue;
-  if (spec.fixedTool) row.dataset.fixedClassTool = classValue;
-  const options = spec.fixedTool
-    ? `<option value="${spec.fixedTool}">${spec.fixedTool}</option>`
-    : createToolOptionsHtml(spec.options);
-  row.innerHTML = `<label></label><div class="tool-proficiency-control"><select class="tool-proficiency-select"${spec.fixedTool ? " disabled" : ""}>${options}</select></div>`;
+  row.innerHTML = '<label></label><div class="tool-proficiency-control"><select class="tool-proficiency-select"></select></div>';
   const select = row.querySelector("select");
   if (source === "multiclass") {
     // 兼職列是那一筆 options 的鏡像：不進存檔掃描（三條存檔路都靠 __multiclass 帶）。
     select.id = `multiclass-tool-${classValue}-${slot}`;
     select.dataset.stateTransient = "true";
   } else {
-    select.id = spec.fixedTool ? spec.idPrefix : `${spec.idPrefix}${slot}`;
+    select.id = spec.field;
   }
   select.addEventListener("change", () => {
     if (source === "multiclass") writeMulticlassToolValue(row);
@@ -2827,59 +2822,55 @@ function writeMulticlassToolValue(row) {
   if (window.setCharacterMulticlassOptions?.(classId, empty ? null : { values, lists })) scheduleSaveAllFields();
 }
 
-// 兼職加入的職業的工具熟練（multiclass.proficiencies.tools）：一個職業一列，接在起始職業的職業列後面。
-// 固定工具已由背景、手動列或其他職業列提供時不出現（同起始職業盜賊的去重）。
-// 值從 options 填回；不在清單裡的保留在 options（下拉顯示未選、提醒缺項），玩家改了才覆寫。
-function syncMulticlassToolRows(list, beforeRow) {
-  const desired = [];
-  (window.getCharacterClassEntries?.() || []).slice(1).forEach(({ classId }) => {
-    const spec = getClassToolSpec(classId, { multiclass: true });
-    if (!spec) return;
-    const present = spec.fixedTool && getToolProficiencyRows().some(row => row.dataset.toolSource !== "multiclass"
-      && row.querySelector("select")?.value === spec.fixedTool);
-    for (let slot = 1; slot <= (present ? 0 : spec.count || 0); slot += 1) desired.push({ classId, spec, slot });
-  });
-  const keyOf = (classId, slot) => `${classId}:${slot}`;
-  const wanted = new Set(desired.map(item => keyOf(item.classId, item.slot)));
-  getToolProficiencyRows().filter(row => row.dataset.toolSource === "multiclass").forEach(row => {
-    if (!wanted.has(keyOf(row.dataset.toolClass, row.dataset.toolSlot))) row.remove();
-  });
-  desired.forEach(({ classId, spec, slot }) => {
-    const row = getToolProficiencyRows().find(candidate => candidate.dataset.toolSource === "multiclass"
-      && candidate.dataset.toolClass === classId && Number(candidate.dataset.toolSlot) === slot)
-      || createClassToolRow(classId, spec, slot, "multiclass");
-    if (!row) return;
-    const select = row.querySelector("select");
-    const stored = spec.fixedTool || readMulticlassToolValue(classId, slot);
-    select.value = stored;
-    if (select.value !== stored) select.value = "";
-    list.insertBefore(row, beforeRow);
-  });
+// 既有職業可能剛被編輯，更新來源列時一併更新選項，並保留仍在清單中的選擇。
+function updateClassToolRow(row, spec) {
+  const select = row.querySelector("select");
+  const signature = JSON.stringify(spec.fixedTool || spec.options);
+  if (row.dataset.toolChoices !== signature) {
+    const previous = select.value;
+    if (spec.fixedTool) {
+      row.dataset.fixedClassTool = row.dataset.toolClass;
+      select.replaceChildren(new Option(spec.fixedTool, spec.fixedTool));
+    } else {
+      delete row.dataset.fixedClassTool;
+      select.innerHTML = createToolOptionsHtml(spec.options);
+      select.value = spec.options.includes(previous) ? previous : "";
+    }
+    select.disabled = Boolean(spec.fixedTool);
+    row.dataset.toolChoices = signature;
+  }
+  if (spec.fixedTool) select.value = spec.fixedTool;
+  if (row.dataset.toolSource === "class") select.id = spec.field;
+  return select;
 }
 
 function syncClassToolRows() {
   const list = document.getElementById("tool-proficiency-list");
   if (!list) return;
-  // 職業的工具熟練：起始職業的全套；兼職加入的職業只有兼職那一份（syncMulticlassToolRows）。
-  const classValue = getCharacterStartingClassEntry()?.classId || "";
-  const spec = getClassToolSpec(classValue);
-  // 固定工具若已由背景或手動列提供，沿用既有盜賊的去重行為。
-  const fixedAlreadyPresent = spec?.fixedTool && getManualToolProficiencyRows()
-    .some(row => row.querySelector("select")?.value === spec.fixedTool);
-  const count = fixedAlreadyPresent ? 0 : spec?.count || 0;
-  getToolProficiencyRows().filter(isClassToolProficiencyRow).forEach(row => {
-    if (row.dataset.toolClass !== classValue || Number(row.dataset.toolSlot) > count) row.remove();
+  const manual = getManualToolProficiencyRows();
+  const alreadyProvided = new Set(manual.map(row => row.querySelector("select").value).filter(Boolean));
+  const existing = getToolProficiencyRows().filter(isDerivedToolProficiencyRow);
+  const used = new Set();
+  (window.getCharacterClassEntries?.() || []).forEach(({ classId }, index) => {
+    const multiclass = index > 0;
+    const source = multiclass ? "multiclass" : "class";
+    getClassToolSlots(classId, { multiclass }).forEach((spec, slotIndex) => {
+      if (spec.fixedTool && alreadyProvided.has(spec.fixedTool)) return;
+      const slot = slotIndex + 1;
+      const row = existing.find(candidate => candidate.dataset.toolSource === source && candidate.dataset.toolClass === classId
+        && Number(candidate.dataset.toolSlot) === slot) || createClassToolRow(classId, spec, slot, source);
+      used.add(row);
+      const select = updateClassToolRow(row, spec);
+      if (multiclass && !spec.fixedTool) {
+        const saved = readMulticlassToolValue(classId, slot);
+        // 已移出可選類別的舊值留在兼職紀錄；畫面顯示未選。
+        select.value = spec.options.includes(saved) ? saved : "";
+      }
+      if (select.value) alreadyProvided.add(select.value);
+      list.insertBefore(row, manual[1] || null);
+    });
   });
-  const firstManualExtra = getManualToolProficiencyRows()[1] || null;
-  for (let slot = 1; slot <= count; slot += 1) {
-    const row = getToolProficiencyRows().find(candidate => isClassToolProficiencyRow(candidate)
-      && Number(candidate.dataset.toolSlot) === slot) || createClassToolRow(classValue, spec, slot);
-    if (row) {
-      if (spec.fixedTool) row.querySelector("select").value = spec.fixedTool;
-      list.insertBefore(row, firstManualExtra);
-    }
-  }
-  syncMulticlassToolRows(list, firstManualExtra);
+  existing.forEach(row => { if (!used.has(row)) row.remove(); });
   refreshToolProficiencyRows();
   removeDuplicateToolProficiencies();
   syncToolProficiencyOptions();
@@ -2959,14 +2950,16 @@ function replaceToolProficiencies(values, options = {}) {
   updateBackgroundToolRow(options.backgroundTool || "");
   syncClassToolRows();
   const backgroundValue = document.getElementById("tool-proficiency-0")?.value || "";
-  const spec = getClassToolSpec(getCharacterStartingClassEntry()?.classId);
-  const classToolValues = spec?.fixedTool ? [spec.fixedTool] : spec
-    ? uniqueValues.filter(value => value !== backgroundValue && spec.options.includes(value)).slice(0, spec.count)
-    : [];
-  getToolProficiencyRows().filter(isClassToolProficiencyRow).forEach((row, index) => {
-    row.querySelector("select").value = classToolValues[index] || "";
+  const slots = getClassToolSlots(getCharacterStartingClassEntry()?.classId);
+  const provided = new Set([backgroundValue, ...slots.map(spec => spec.fixedTool).filter(Boolean)]);
+  getToolProficiencyRows().filter(isClassToolProficiencyRow).forEach(row => {
+    const spec = slots[Number(row.dataset.toolSlot) - 1];
+    if (spec.fixedTool) return;
+    const chosen = uniqueValues.find(value => !provided.has(value) && spec.options.includes(value)) || "";
+    row.querySelector("select").value = chosen;
+    provided.add(chosen);
   });
-  const additionalValues = uniqueValues.filter(value => value !== backgroundValue && !classToolValues.includes(value));
+  const additionalValues = uniqueValues.filter(value => !provided.has(value));
   setToolProficiencyRowCount(1 + additionalValues.length);
   getManualToolProficiencyRows().slice(1).forEach((row, index) => {
     row.querySelector("select").value = additionalValues[index] || "";
@@ -4733,7 +4726,7 @@ function finishDerivedChecksLoad(data) {
   syncAutomaticKeyStatsMode({ refresh: false });
 }
 </script>
-<script src="pdf-launcher.js?v=20261207-monk-short-name"></script>
+<script src="pdf-launcher.js?v=20261211-homebrew-editor"></script>
 
 <script>
 // ====== 裝備,武器,法術相關工具 ======

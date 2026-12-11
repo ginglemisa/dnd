@@ -118,7 +118,7 @@ const unusedSpell = { ...craftedSpell, spellId: unusedSpellId, nameZh: "亮面�
   };
   const spell = { ...craftedSpell, classes: ["wizard"], resolution: steps };
   const migrated = inspect({ version: 2, classes: [record] });
-  assert.equal(migrated.library.version, 5);
+  assert.equal(migrated.library.version, 6);
   assert.deepEqual(migrated.library.classes[0].features[0].actions, record.features[0].actions, "v2 actions stay unclassified");
   const library = inspect({ version: 3, classes: [customized], spells: [spell] }).library;
   assert.deepEqual(library.classes[0].features[0].actions[0], customized.features[0].actions[0]);
@@ -956,7 +956,7 @@ const unusedSpell = { ...craftedSpell, spellId: unusedSpellId, nameZh: "亮面�
   assert.equal(api.load(), "ok");
   assert.deepEqual(own(api.getExportState()).classes.map(({ features }) => features), [authored.features, unrelated.features]);
   assert.deepEqual(own(api.getExportState()).subclasses[0].features, existingSubclass.features);
-  assert.equal(api.getLibrary().version, 5);
+  assert.equal(api.getLibrary().version, 6);
 
   let character = { class: ownerId, level: "2", subclass: subclassId };
   const getCharacterClassEntries = context.getCharacterClassEntries;
@@ -1023,7 +1023,7 @@ const unusedSpell = { ...craftedSpell, spellId: unusedSpellId, nameZh: "亮面�
   }
   assert.equal(replace(pack).ok, true);
   assert.equal(api.load(), "ok");
-  assert.equal(api.getLibrary().version, 5);
+  assert.equal(api.getLibrary().version, 6);
   assert.deepEqual(own(api.getExportState()).classes[0].features, authored.features);
 
   let character = { class: ownerId, level: "2" };
@@ -1085,7 +1085,7 @@ const unusedSpell = { ...craftedSpell, spellId: unusedSpellId, nameZh: "亮面�
   }
   assert.equal(replace(pack).ok, true, "作品沒有製作方案也可以定義瀕死救援");
   assert.equal(api.load(), "ok");
-  assert.equal(api.getLibrary().version, 5);
+  assert.equal(api.getLibrary().version, 6);
   assert.deepEqual(own(api.getExportState()).classes[0].features, author.features);
   let character = { class: ownerId, level: "2" };
   const originalEntries = context.getCharacterClassEntries;
@@ -1412,6 +1412,10 @@ const unusedSpell = { ...craftedSpell, spellId: unusedSpellId, nameZh: "亮面�
   const race = { id, name: "潮裔", creatureType: "人型生物", sizes: ["中型"], speed: 30, traitSeq: 1, traits: [trait] };
   const library = traits => ({ version: 5, races: [{ ...race, traits }] });
   assert.equal(inspect(library([trait])).status, "ok");
+  for (const [damage, status] of [["1d12", "ok"], ["2d3", "ok"], ["3d20", "ok"], ["4d6", "invalid"], ["3d100", "invalid"]]) {
+    const stateGrants = [{ state: id + "-t1", grants: { attackBonus: { damage } } }];
+    assert.equal(inspect({ version: api.VERSION, races: [{ ...race, traits: [{ ...trait, stateGrants }] }] }).status, status);
+  }
   for (const invalid of [{ ...trait, resource: undefined }, { ...trait, state: { label: "" } },
     { ...trait, state: { label: "潮痕", temporaryHp: { kind: "classLevel" } } },
     { ...trait, stateGrants: [{ state: id + "-t2", grants: { acBonus: { value: 2 } } }] }]) {
@@ -1422,13 +1426,13 @@ const unusedSpell = { ...craftedSpell, spellId: unusedSpellId, nameZh: "亮面�
 {
   const migrated = inspect({ version: 1, annotation: "留存的備註", futureWorks: [{ "origin.note": "保留" }] });
   assert.equal(migrated.status, "ok");
-  assert.equal(migrated.library.version, 5);
+  assert.equal(migrated.library.version, 6);
   assert.deepEqual(migrated.library.classes, []);
   assert.deepEqual(migrated.library.futureWorks, [{ "origin.note": "保留" }]);
   assert.equal(migrated.library.annotation, "留存的備註");
   assert.equal(inspect({ version: 1, classes: [record] }).status, "ok");
   assert.equal(inspect({ version: 1, classes: [{ id: record.id }] }).status, "invalid");
-  assert.equal(inspect({ version: 6, classes: [] }).status, "newer");
+  assert.equal(inspect({ version: 7, classes: [] }).status, "newer");
   const legacyAttachment = { ...optionLibrary, attach: { kind: "class", id: "user-cl-demo" } };
   delete legacyAttachment.spend;
   const legacy = inspect({ version: 1, optionLibraries: [legacyAttachment] });
@@ -1560,10 +1564,10 @@ const bundle = { version: 2, optionLibraries: [optionLibrary], subclasses: [subc
   assert.equal(stored, before);
   assert.equal(context.getClassRules(ownerId).hitDie, 10);
   failWrite = false;
-  stored = JSON.stringify({ version: 6, classes: [] });
+  stored = JSON.stringify({ version: 7, classes: [] });
   assert.equal(api.load(), "newer");
   assert.equal(api.removeClass(ownerId).reason, "newer");
-  assert.equal(stored, JSON.stringify({ version: 6, classes: [] }));
+  assert.equal(stored, JSON.stringify({ version: 7, classes: [] }));
   assert.equal(context.getClassRules(ownerId).hitDie, 10);
 }
 

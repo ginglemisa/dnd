@@ -926,7 +926,7 @@
         weapons: !entry.state && !entry.source?.builtin && value.weapons === "meleeWeapon" ? "" : value.weapons || "",
         ability: entry.state || entry.source?.builtin ? value.ability || "" : "",
         attack: resolveEffectBonusValue(value.attack, bonusContext), damage: resolveEffectBonusValue(value.damage, bonusContext),
-        damageDice: typeof value.damage === "string" && value.damage.startsWith("1d") ? value.damage : "",
+        damageDice: typeof value.damage === "string" && /^\d+d\d+$/u.test(value.damage) ? value.damage : "",
         attackText: entry.state && value.attack?.progression ? "" : describeEffectBonusValue(value.attack, classId),
         damageText: entry.state && value.damage?.progression ? "" : describeEffectBonusValue(value.damage, classId) };
     });
