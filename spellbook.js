@@ -662,6 +662,22 @@
     return decision && selected ? selected : null;
   }
 
+  async function openSpellListEditor({ value, limit, trigger }) {
+    const selected = new Set(value);
+    const candidates = catalog().getAllSpells();
+    const known = new Set(candidates.map(spell => spell.spellId));
+    for (const id of selected) {
+      if (!known.has(id)) candidates.push({ spellId: id, nameZh: catalog().getMissingSpellLabel(id), level: -1 });
+    }
+    const picker = createSpellPicker({ mode: "prepared", getSpells: () => candidates,
+      getCountSuffix: () => `，已選 ${selected.size}／${limit} 個`,
+      getState: spell => ({ checked: selected.has(spell.spellId), disabled: !selected.has(spell.spellId) && selected.size >= limit }),
+      onToggle: (spell, checked) => checked ? selected.add(spell.spellId) : selected.delete(spell.spellId) });
+    const applied = await globalScope.AppDialog.showContent({ title: "編輯可選法術", content: picker.body,
+      variant: "spellbook", confirmLabel: "套用", cancelLabel: "取消", trigger, allowNested: true });
+    return applied ? [...selected] : null;
+  }
+
   // Shows only the current class table from the rendered class page, with the
   // character's level row highlighted for comparing preparation counts.
   function openClassTable(trigger) {
@@ -1349,6 +1365,6 @@
 
   globalScope.Spellbook = Object.freeze({ getState, setState, addWizardSpell, removeSpell, canWriteSpell, restoreState, render, getRitualEntries,
     getClassBookState, setClassBookState, isValidClassBookState, classBookAllowsPreparation, writingTargets, writeFromDetail,
-    openTomeSelection, openReadOnly, openPreparedManager, openSpellChooser, getPreparedRingLabel: preparedRingLabel });
+    openTomeSelection, openReadOnly, openPreparedManager, openSpellChooser, openSpellListEditor, getPreparedRingLabel: preparedRingLabel });
   document.addEventListener("DOMContentLoaded", init);
 })(window);

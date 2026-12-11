@@ -251,7 +251,7 @@ async function testSpellAuthoring(browser, url) {
     const [download] = await Promise.all([page.waitForEvent("download"),
       page.getByRole("dialog", { name: "匯出 JSON", exact: true }).getByRole("button", { name: "角色備份", exact: true }).click()]);
     const backup = JSON.parse(await fs.promises.readFile(await download.path(), "utf8"));
-    assert.equal(backup.library.version, 5);
+    assert.equal(backup.library.version, 6);
     assert.deepEqual(backup.library.spells.find(spell => spell.spellId === authored.spellId).resolution, expected);
     assert.equal(backup.library.spells.find(spell => spell.spellId === legacy.spellId).originNote, legacy.originNote);
 

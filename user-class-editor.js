@@ -112,6 +112,64 @@
     return line;
   };
 
+  function classToolFields(value, groups) {
+    const area = box("工具熟練（選填）");
+    const fixedTools = value?.fixed ? [].concat(value.fixed) : [];
+    const mode = field("取得方式", select("user-cl-tool-mode", fixedTools.length ? "fixed" : value?.chooseFrom ? "choose" : "", [
+      ["", "無"], ["fixed", "指定工具"], ["choose", "由角色選擇工具"]
+    ]));
+    const count = field("工具數量", select("user-cl-tool-count", fixedTools.length || value?.count || 1,
+      [1, 2, 3].map(n => [n, String(n)])));
+    // 保留舊作品可讀的 4～6 項設定，新作品只提供 1～3 項。
+    if (value?.count > 3) {
+      count.control.add(new Option(String(value.count) + "（原設定）", value.count));
+      count.control.value = String(value.count);
+    }
+    const fixed = Array.from({ length: 3 }, (_, index) => {
+      const control = select("user-cl-tool-" + (index + 1), "", [["", "請選擇工具"]]);
+      groups.forEach(group => {
+        const section = node("optgroup");
+        section.label = group.label;
+        section.append(...group.options.map(tool => new Option(tool, tool)));
+        control.append(section);
+      });
+      control.value = fixedTools[index] || "";
+      return field("指定工具 " + (index + 1), control);
+    });
+    const allowed = checks("user-cl-tool-groups", "可選工具類別",
+      Object.fromEntries(groups.map(group => [group.id, group.label])), value?.chooseFrom || groups.map(group => group.id));
+    function sync() {
+      const legacy = count.control.options[3];
+      if (legacy) {
+        legacy.disabled = mode.control.value !== "choose";
+        if (legacy.disabled && legacy.selected) count.control.value = "3";
+      }
+      count.wrapper.hidden = !mode.control.value;
+      fixed.forEach((entry, index) => { entry.wrapper.hidden = mode.control.value !== "fixed" || index >= Number(count.control.value); });
+      allowed.wrapper.hidden = mode.control.value !== "choose";
+    }
+    mode.control.addEventListener("change", sync);
+    count.control.addEventListener("change", sync);
+    area.append(mode.wrapper, count.wrapper, ...fixed.map(entry => entry.wrapper), allowed.wrapper);
+    sync();
+    return { area, read(flag) {
+      const n = Number(count.control.value);
+      if (mode.control.value === "choose") {
+        const chooseFrom = allowed.values();
+        const message = chooseFrom.length ? "" : "請至少選擇一個工具類別。";
+        if (flag && !setError(allowed, message)) flag(allowed.control, allowed.error);
+        return { chooseFrom, count: n };
+      }
+      if (!mode.control.value) return null;
+      const names = fixed.slice(0, n).map(entry => entry.control.value);
+      fixed.slice(0, n).forEach((entry, index) => {
+        const message = !names[index] ? "請選擇工具。" : names.indexOf(names[index]) < index ? "請選擇不同的工具。" : "";
+        if (flag && !setError(entry, message)) flag(entry.control, entry.error);
+      });
+      return { fixed: n === 1 ? names[0] : names };
+    } };
+  }
+
   function proficiencyFields(parent, id, label, value, options) {
     const area = box(label);
     const armor = checks(id + "-armor", "護甲訓練", options.armor, value.armor);
@@ -130,7 +188,7 @@
     };
   }
 
-  function chooseCatalogItem(dialogs, { choices, trigger, title, confirmLabel, prefix }) {
+  function catalogItemFields(choices, prefix) {
     const search = field("搜尋物品", input(`${prefix}-search`, "", { type: "search" }));
     const results = field("物品", select(`${prefix}-choice`, "", []));
     function showResults() {
@@ -145,16 +203,21 @@
     search.control.addEventListener("input", showResults);
     results.control.addEventListener("change", () => { if (results.control.value) setError(results, ""); });
     showResults();
+    function chosenItem() {
+      if (results.control.value) return choices[Number(results.control.value)];
+      setError(results, "請選擇要加入的物品。");
+      (results.control.disabled ? search.control : results.control).focus();
+      return false;
+    }
+    return { search, results, chosenItem };
+  }
+
+  function chooseCatalogItem(dialogs, { choices, trigger, title, confirmLabel, prefix }) {
+    const { search, results, chosenItem } = catalogItemFields(choices, prefix);
     return dialogs.showContent({
       title, trigger, initialFocus: "content",
       renderContent: content => content.append(search.wrapper, results.wrapper),
-      cancelLabel: "取消", confirmLabel,
-      resolveConfirm() {
-        if (results.control.value) return choices[Number(results.control.value)];
-        setError(results, "請選擇要加入的物品。");
-        (results.control.disabled ? search.control : results.control).focus();
-        return false;
-      }
+      cancelLabel: "取消", confirmLabel, resolveConfirm: chosenItem
     });
   }
 
@@ -208,14 +271,15 @@
     enabled.setAttribute("aria-controls", body.id);
     const kit = box("（A）裝備與金幣");
     const money = box("（B）金幣");
-    const list = node("div", "user-content-form");
+    let items = value?.A.items || [];
+    const summary = node("p", "user-content-note");
+    const edit = button("編輯裝備清單", editItems);
+    edit.setAttribute("aria-haspopup", "dialog");
     const listMessage = node("p", "user-content-field-message");
     listMessage.id = "user-cl-equipment-items-error";
     listMessage.dataset.kind = "error";
     listMessage.hidden = true;
-    const listEmpty = node("p", "user-content-note", "還沒有加入物品。");
-    const add = button("＋從目錄加入物品", chooseItem);
-    add.setAttribute("aria-describedby", listMessage.id);
+    edit.setAttribute("aria-describedby", listMessage.id);
     const maxGold = Math.floor(Number.MAX_SAFE_INTEGER / 100);
     const clearNumberError = (entry, min, max) => {
       entry.control.addEventListener("input", () => {
@@ -231,43 +295,79 @@
     const gearGold = gold("A", value?.A.gold ?? "");
     const goldOnly = gold("B", value?.B.gold ?? "");
     const maximum = globalScope.Inventory.LIMITS;
-    let entries = [];
-    let sequence = 0;
-    kit.append(listEmpty, list, add, listMessage, gearGold.wrapper);
+    kit.append(summary, edit, listMessage, gearGold.wrapper);
     money.append(goldOnly.wrapper);
     body.append(node("p", "user-content-note", "角色可在起始職業頁選擇一組並確認領取。"), kit, money);
     area.append(toggle, empty, body);
     function sync() {
       empty.hidden = enabled.checked;
       body.hidden = !enabled.checked;
-      listEmpty.hidden = Boolean(entries.length);
-      add.disabled = entries.length >= maximum.items;
-      if (entries.length) listMessage.hidden = true;
+      summary.textContent = items.length ? `已加入 ${items.length} 筆物品。` : "還沒有加入物品。";
+      if (items.length) listMessage.hidden = true;
     }
-    function addItem(item) {
-      const name = library.getClassEquipmentItemLabel(item);
-      const quantity = field(`${name}的數量`, input(`user-cl-equipment-quantity-${++sequence}`, item.quantity,
-        { type: "number", min: 1, max: maximum.quantity }));
-      clearNumberError(quantity, 1, maximum.quantity);
-      const remove = button(`移除${name}`, () => {
-        entries = entries.filter(candidate => candidate.quantity !== quantity);
-        container.remove();
+    async function editItems() {
+      const { search, results, chosenItem } = catalogItemFields(library.getClassEquipmentChoices(), "user-cl-equipment");
+      const entries = new Map();
+      let sequence = 0;
+      const list = node("div", "user-content-form user-class-equipment-list");
+      const count = node("p", "user-content-note");
+      count.setAttribute("role", "status");
+      const add = button("加入物品", () => {
+        const chosen = chosenItem();
+        if (chosen) appendItem({ kind: chosen.kind, id: chosen.id, quantity: 1 }).focus();
+      });
+      function updateCount() {
+        count.textContent = `已加入 ${entries.size}／${maximum.items} 筆物品`;
+        add.disabled = entries.size >= maximum.items;
+      }
+      function appendItem(item) {
+        const name = library.getClassEquipmentItemLabel(item);
+        const quantity = field(`${name}的數量`, input(`user-cl-equipment-quantity-${++sequence}`, item.quantity,
+          { type: "number", min: 1, max: maximum.quantity }));
+        clearNumberError(quantity, 1, maximum.quantity);
+        const container = node("div", "user-content-name-row");
+        const remove = button(`移除${name}`, () => {
+          entries.delete(quantity);
+          container.remove();
+          updateCount();
+          add.focus();
+        }, "user-content-delete");
+        container.append(quantity.wrapper, remove);
+        entries.set(quantity, item);
+        list.append(container);
+        updateCount();
+        return quantity.control;
+      }
+      items.forEach(appendItem);
+      updateCount();
+      const result = await dialogs.showContent({
+        title: "編輯起始裝備清單", trigger: edit, initialFocus: "content", variant: "user-subclass-editor",
+        renderContent(content) {
+          const form = node("div", "user-content-form");
+          form.append(search.wrapper, results.wrapper, add, count, list);
+          content.append(form);
+        },
+        cancelLabel: "取消", confirmLabel: "套用",
+        resolveConfirm() {
+          const selected = [];
+          for (const [entry, item] of entries) {
+            const quantity = Number(entry.control.value);
+            if (!within(quantity, 1, maximum.quantity)) {
+              setError(entry, `請填寫 1～${maximum.quantity} 的物品數量。`);
+              entry.control.focus({ preventScroll: true });
+              entry.wrapper.scrollIntoView({ block: "nearest" });
+              return false;
+            }
+            selected.push({ ...item, quantity });
+          }
+          return selected;
+        }
+      });
+      if (result) {
+        items = result;
         sync();
-        add.focus();
-      }, "user-content-delete");
-      const container = node("div", "user-content-name-row");
-      container.append(quantity.wrapper, remove);
-      entries.push({ kind: item.kind, id: item.id, quantity });
-      list.appendChild(container);
-      sync();
-      return quantity.control;
+      }
     }
-    async function chooseItem() {
-      const chosen = await chooseCatalogItem(dialogs, { choices: library.getClassEquipmentChoices(), trigger: add,
-        title: "從目錄加入物品", confirmLabel: "加入", prefix: "user-cl-equipment" });
-      if (chosen && entries.length < maximum.items) addItem({ ...chosen, quantity: 1 }).focus();
-    }
-    (value?.A.items || []).forEach(addItem);
     enabled.addEventListener("change", sync);
     sync();
     function read(flag) {
@@ -278,12 +378,10 @@
         return number;
       };
       if (flag) {
-        listMessage.hidden = Boolean(entries.length);
-        listMessage.textContent = entries.length ? "" : "請加入至少一件物品。";
-        if (!entries.length) flag(add, listMessage);
+        listMessage.hidden = Boolean(items.length);
+        listMessage.textContent = items.length ? "" : "請加入至少一件物品。";
+        if (!items.length) flag(edit, listMessage);
       }
-      const items = entries.map(({ kind, id, quantity }) => ({ kind, id,
-        quantity: readNumber(quantity, 1, maximum.quantity, `請填寫 1～${maximum.quantity} 的物品數量。`) }));
       return { A: { items, gold: readNumber(gearGold, 0, maxGold, "請填寫有效的金幣數量。") },
         B: { gold: readNumber(goldOnly, 1, maxGold, "請填寫至少 1 金幣。") } };
     }
@@ -298,34 +396,20 @@
     const source = field("借用法術清單（選填）", select("user-cl-casting-list", value.list || "",
       [["", "自訂法術清單"], ...Object.entries(settings.lists)]));
     const body = node("div", "user-content-form user-subclass-casting__body");
-    const spells = [...(value.spells || [])];
-    const spellList = node("ul", "user-library-list");
-    const addSpell = button("＋加入可選法術", async () => {
-      const choices = globalScope.SpellCatalog.getAllSpells().filter(spell => !spells.includes(spell.spellId));
-      const id = await globalScope.Spellbook.openSpellChooser({ spells: choices, trigger: addSpell });
-      if (!id || spells.includes(id) || spells.length >= settings.limits.spellList) return;
-      spells.push(id);
-      renderSpells();
+    let spells = value.spells || [];
+    const spellCount = node("p", "user-content-note");
+    const editSpells = button("編輯可選法術", async () => {
+      const selected = await globalScope.Spellbook.openSpellListEditor({ value: spells, limit: settings.limits.spellList, trigger: editSpells });
+      if (selected) {
+        spells = selected;
+        updateCount();
+      }
     });
-    addSpell.setAttribute("aria-haspopup", "dialog");
-    function renderSpells() {
-      const items = spells.map(id => {
-        const name = globalScope.SpellCatalog.getSpell(id)?.nameZh || globalScope.SpellCatalog.getMissingSpellLabel(id);
-        const item = node("li");
-        const remove = button("移除", () => {
-          spells.splice(spells.indexOf(id), 1);
-          renderSpells();
-          addSpell.focus();
-        }, "user-content-delete");
-        remove.setAttribute("aria-label", "移除" + name);
-        item.append(document.createTextNode(name + " "), remove);
-        return item;
-      });
-      spellList.replaceChildren(...items);
-      spellList.hidden = !items.length;
-      addSpell.disabled = spells.length >= settings.limits.spellList;
+    editSpells.setAttribute("aria-haspopup", "dialog");
+    function updateCount() {
+      spellCount.textContent = `已選 ${spells.length} 個可選法術。`;
     }
-    renderSpells();
+    updateCount();
 
     const limits = settings.limits;
     const tableWrap = node("div", "option-library-table-wrap user-subclass-casting__table-wrap");
@@ -385,7 +469,7 @@
     const sync = () => { body.hidden = progression.control.value === "none"; };
     progression.control.addEventListener("change", sync);
     body.append(ability.wrapper, source.wrapper, node("p", "user-content-note", "可以借用職業法術清單，也可以另外加入可選法術。"),
-      spellList, addSpell, node("p", "user-content-note", "只填數量改變的等級，之後各級會沿用。1 級需填寫準備法術數，戲法可填 0 個。"), tableWrap);
+      spellCount, editSpells, node("p", "user-content-note", "只填數量改變的等級，之後各級會沿用。1 級需填寫準備法術數，戲法可填 0 個。"), tableWrap);
     area.append(progression.wrapper, body);
     sync();
     return { area, read, validate };
@@ -642,10 +726,11 @@
     const skillCount = field("可選技能數", input("user-cl-skill-count", draft.skills.choose, { type: "number", min: 1, max: 4 }));
     const availableSkills = checks("user-cl-skills", "可選技能", identityLabels(skills), draft.skills.from === "any" ? skills : draft.skills.from);
     skillBox.append(skillCount.wrapper, availableSkills.wrapper);
+    const toolFields = classToolFields(draft.proficiencies.tools, options.toolGroups);
     name.control.required = true;
     primary.wrapper.querySelector("legend").append(node("small", "user-content-note", "（至少選一項）"));
     saves.wrapper.querySelector("legend").append(node("small", "user-content-note", "（選兩項）"));
-    content.append(row(name, die), nameEn.wrapper, primary.wrapper, saves.wrapper, skillBox);
+    content.append(row(name, die), nameEn.wrapper, primary.wrapper, saves.wrapper, skillBox, toolFields.area);
     const starting = proficiencyFields(content, "user-cl-starting", "起始職業熟練", draft.proficiencies, options);
     const multiclass = proficiencyFields(content, "user-cl-mc", "兼職熟練", draft.multiclass.proficiencies || {}, options);
     const milestones = checks("user-cl-subclass-levels", "子職能力等級", Object.fromEntries(
@@ -676,7 +761,7 @@
     const previewText = node("p", "user-content-note");
     previewText.setAttribute("aria-live", "polite");
     features.append(add, empty, list, preview.wrapper, previewText);
-    skillBox.after(features);
+    toolFields.area.after(features);
     let featureRows = [];
     let optionIndex = 0;
     const nextOptionIndex = () => ++optionIndex;
@@ -803,8 +888,8 @@
       title.control.addEventListener("input", syncFeatureEditors);
       title.control.required = true;
       text.control.required = true;
-      section.append(row(level, title), text.wrapper, actionsEditor.box, resourceEditor.box, hintEditor.box, grantEditor.box, entry.stateEditors.stateGrants.box, optionEditor.box,
-        entry.stateEditors.stateEditor.box, attack.wrapper, attunement.wrapper, dyingRescue.area, chargeConversion.area,
+      section.append(row(level, title), text.wrapper, actionsEditor.box, resourceEditor.box, hintEditor.box, grantEditor.box, entry.stateEditors.stateEditor.box,
+        entry.stateEditors.stateGrants.box, optionEditor.box, attack.wrapper, attunement.wrapper, dyingRescue.area, chargeConversion.area,
         spellStorage.area, spellbook.area, entry.deployable.area, entry.transformation.box, feat.wrapper, spellEditor.box, remove);
       featureRows.push(entry);
       list.append(section);
@@ -905,10 +990,14 @@
       const { equipment: previousEquipment, table: previousTable, ...base } = draft;
       const table = tableEditor.read(flagDetailError);
       const gear = equipment.read(flagDetailError);
+      const proficiencies = starting();
+      const tools = toolFields.read(flagDetailError);
+      if (tools) proficiencies.tools = tools;
+      else delete proficiencies.tools;
       return { ...base, name: className, nameEn: nameEn.control.value.trim(), shortName, hitDie: Number(die.control.value),
         primaryAbility: { [mode.control.value]: primary.values() }, saves: saves.values(),
         skills: { choose: Number(skillCount.control.value), from: selectedSkills.length === skills.length ? "any" : selectedSkills },
-        proficiencies: starting(), multiclass: { ...draft.multiclass, proficiencies: multiclass() },
+        proficiencies, multiclass: { ...draft.multiclass, proficiencies: multiclass() },
         ...(gear ? { equipment: gear } : {}), ...(table.length ? { table } : {}), ...tableEditor.sequence(),
         subclassLevels: milestones.values().map(Number), spellcasting: casting.read(), featureSeq,
         features: featureRows.map(entry => featureValue(entry, flagDetailError)) };

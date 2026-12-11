@@ -99,7 +99,7 @@
     const manual = rows.filter(row => !row.dataset.toolSource);
     return {
       classSelects: rows.filter(row => row.dataset.toolSource === "class" && !row.dataset.fixedClassTool).map(selectOf).filter(Boolean),
-      // 兼職加入的職業的工具列（index.html 的 syncMulticlassToolRows）：{ classId, select }。
+      // 兼職加入的職業的工具列（index.html 的 syncClassToolRows）：{ classId, select }。
       multiclassSelects: rows.filter(row => row.dataset.toolSource === "multiclass" && !row.dataset.fixedClassTool)
         .map(row => ({ classId: row.dataset.toolClass, select: selectOf(row) })).filter(item => item.select),
       extraTools: manual.slice(1).map(row => selectOf(row)?.value || "").filter(Boolean)

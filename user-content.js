@@ -21,14 +21,16 @@
 (function attachUserContent(globalScope) {
   "use strict";
 
-  const VERSION = 5;
+  const VERSION = 6;
   // 內容庫的版本轉換（比照 index.html 的 CHARACTER_STATE_MIGRATIONS）：LIBRARY_MIGRATIONS[n] 把第 n 版轉成第 n+1 版，
   // 回傳新物件、不改傳入的資料；轉完才驗證。VERSION 加 1 時一定要補上一版到這一版的轉換：JSON 備份與分享連結會一直帶著舊版本。
   const LIBRARY_MIGRATIONS = Object.freeze({
     1: library => ({ classes: [], ...library }),
     2: library => ({ ...library }),
     3: library => ({ ...library }),
-    4: library => ({ ...library })
+    4: library => ({ ...library }),
+    // 多個固定職業工具與多骰攻擊加值需要新版讀取端，舊作品可原樣沿用。
+    5: library => ({ ...library })
   });
   const LIBRARY_KEY = "dnd.userContentLibrary.v1";
   const INSTALL_GUIDE_SEEN_KEY = "dnd.userLibraryInstallGuideSeen.v1";
@@ -646,7 +648,7 @@
   //   （7b）saveBonus: { value, saves?: [屬性…] }——豁免加值，沒寫 saves 是全部豁免；checkBonus: { value, skills?: [技能…] }——檢定加值，
   //     沒寫 skills 是所有屬性檢定（技能與先攻）；initiativeBonus: { value }——先攻加值；
   //   attackBonus: { attack?, damage?, weapons? }——攻擊加值，attack／damage 是 value 的寫法、至少一個，weapons 是 melee（近戰含徒手）或 ranged，
-  //     沒寫是所有武器（含徒手）。攻擊傷害也接受 BONUS_DICE。spellBonus 各欄可選 1～10，治療量另可選骰式。
+  //     沒寫是所有武器（含徒手）。攻擊傷害也接受 ATTACK_DAMAGE_DICE。spellBonus 各欄可選 1～10，治療量另可選骰式。
   // 同一個來源重複取得只算一次（20.3）。物件裡不認得的欄位原樣保存。
   const BONUS_VALUE_MAX = 10;
   const BONUS_CONDITIONS = Object.freeze({
@@ -666,8 +668,10 @@
   const ABILITY_SCORE_EFFECT = Object.freeze({ min: 11, max: 30 });
 
   const isBonusNumber = value => Number.isInteger(value) && value >= 1 && value <= BONUS_VALUE_MAX;
-  const BONUS_DICE = Object.freeze(["1d3", "1d4", "1d6", "1d8", "1d10", "1d12", "1d20"]);
-  const isFixedOrDiceBonus = (value, allowDice) => isBonusNumber(value) || (allowDice && BONUS_DICE.includes(value));
+  const bonusDice = count => [3, 4, 6, 8, 10, 12, 20].map(sides => `${count}d${sides}`);
+  const HEALING_BONUS_DICE = Object.freeze(bonusDice(1));
+  const ATTACK_DAMAGE_DICE = Object.freeze([...HEALING_BONUS_DICE, ...bonusDice(2), ...bonusDice(3)]);
+  const isFixedOrDiceBonus = (value, diceOptions) => isBonusNumber(value) || diceOptions.includes(value);
   const SPELL_BONUS_LABELS = Object.freeze({ attack: "法術命中", dc: "法術 DC", damage: "法術傷害", healing: "法術治療量" });
   const ITEM_SPELL_EFFECTS = Object.freeze({ attack: "spellAttack", dc: "spellSaveDc", damage: "spellDamage", healing: "spellHealing" });
   const SPELL_BONUS_PARTS = Object.freeze(Object.keys(SPELL_BONUS_LABELS));
@@ -713,14 +717,14 @@
       const parts = {};
       for (const name of ["attack", "damage"]) {
         if (value[name] === undefined) continue;
-        parts[name] = name === "damage" && BONUS_DICE.includes(value[name]) ? value[name] : normalizeBonusValue(value[name]);
+        parts[name] = name === "damage" && ATTACK_DAMAGE_DICE.includes(value[name]) ? value[name] : normalizeBonusValue(value[name]);
         if (parts[name] === null) return null;
       }
       return { ...parts, ...(value.weapons ? { weapons: value.weapons } : {}), ...(stateGrants && value.ability ? { ability: value.ability } : {}), ...extras };
     }
     if (key === "spellBonus") {
       const parts = SPELL_BONUS_PARTS.filter(part => value[part] !== undefined);
-      if (!parts.length || parts.some(part => !isFixedOrDiceBonus(value[part], part === "healing"))) return null;
+      if (!parts.length || parts.some(part => !isFixedOrDiceBonus(value[part], part === "healing" ? HEALING_BONUS_DICE : []))) return null;
       return { ...Object.fromEntries(parts.map(part => [part, value[part]])), ...extras };
     }
     const condition = value.condition;
@@ -756,7 +760,7 @@
   // 摘要裡的範圍（括號內的「含徒手」省略）：「近戰武器：命中 +1、傷害 +1」。
   const ATTACK_BONUS_SUMMARY_LABELS = Object.freeze({ "": "所有武器", melee: "近戰武器", ranged: "遠程武器" });
   // 加值的文字（編輯視窗摘要、角色卡「給予：」）：「+1」「+熟練加值」「+魅力調整值」；「至少 +1」另外接在括號裡。
-  const bonusValueText = value => Number.isInteger(value) || BONUS_DICE.includes(value) ? `+${value}` : value === "proficiency" ? "+熟練加值"
+  const bonusValueText = value => Number.isInteger(value) || ATTACK_DAMAGE_DICE.includes(value) ? `+${value}` : value === "proficiency" ? "+熟練加值"
     : isPlainObject(value) ? `+${ABILITY_LABELS[value.ability] || value.ability}調整值` : "";
   const bonusNotes = (value, condition) => [isPlainObject(value?.value) && value.value.minimum === 1 ? "至少 +1" : "",
     BONUS_CONDITION_LABELS[condition] || ""].filter(Boolean);
@@ -2645,8 +2649,10 @@
       const tools = value.tools;
       if (!onlyKeys(tools, ["fixed", "chooseFrom", "count"])) return null;
       if (tools.fixed !== undefined) {
-        if (!isKnownTool(tools.fixed) || Object.keys(tools).length !== 1) return null;
-        result.tools = { fixed: tools.fixed };
+        const names = [].concat(tools.fixed);
+        if (Object.keys(tools).length !== 1 || !names.length || names.length > 3
+          || new Set(names).size !== names.length || !names.every(isKnownTool)) return null;
+        result.tools = { fixed: names.length === 1 ? names[0] : names };
       } else {
         const groups = globalScope.ToolProficiencyCatalog?.groups || [];
         const chooseFrom = normalizeIdList(tools.chooseFrom, groups.map(group => group.id));
@@ -6279,9 +6285,9 @@
     };
 
     // 加值的下拉（B 層，21.33）：+1～+10（固定數字）、熟練加值與六種屬性調整值（隨角色成長）一個下拉；選了屬性調整值才出「至少 +1」。
-    // numbersOnly 排除隨角色成長的選項。allowDice 開放單骰字串。
+    // numbersOnly 排除隨角色成長的選項。diceOptions 列出該欄可選的骰式。
     // allowNone：第一項「不加」（命中、傷害二選一的寫法）。read() 回傳加值，選「不加」時是 undefined。
-    function bonusValueControl(id, value, ariaLabel, { numbersOnly = false, allowNone = false, allowDice = false } = {}) {
+    function bonusValueControl(id, value, ariaLabel, { numbersOnly = false, allowNone = false, diceOptions = [] } = {}) {
       const select = document.createElement("select");
       select.id = id;
       select.dataset.stateTransient = "true";
@@ -6291,10 +6297,10 @@
       fixedGroup.label = "固定數字";
       for (let number = 1; number <= BONUS_VALUE_MAX; number += 1) fixedGroup.appendChild(new Option(`+${number}`, String(number)));
       select.appendChild(fixedGroup);
-      if (allowDice) {
+      if (diceOptions.length) {
         const diceGroup = document.createElement("optgroup");
         diceGroup.label = "骰式";
-        BONUS_DICE.forEach(dice => diceGroup.appendChild(new Option(`+${dice}`, dice)));
+        diceOptions.forEach(dice => diceGroup.appendChild(new Option(`+${dice}`, dice)));
         select.appendChild(diceGroup);
       }
       if (!numbersOnly) {
@@ -6304,7 +6310,7 @@
         ABILITIES.forEach(([ability, label]) => growGroup.appendChild(new Option(`${label}調整值`, `ability:${ability}`)));
         select.appendChild(growGroup);
       }
-      select.value = Number.isInteger(value) || BONUS_DICE.includes(value) ? String(value) : value === "proficiency" ? "proficiency"
+      select.value = Number.isInteger(value) || diceOptions.includes(value) ? String(value) : value === "proficiency" ? "proficiency"
         : isPlainObject(value) ? `ability:${value.ability}` : allowNone ? "" : "1";
       if (select.selectedIndex < 0) select.value = allowNone ? "" : "1";
       const atLeast = compactCheck(`${id}-minimum`, "1", isPlainObject(value) && value.minimum === 1, "至少 +1");
@@ -6316,7 +6322,7 @@
         select,
         read() {
           if (!select.value) return undefined;
-          if (select.value === "proficiency" || BONUS_DICE.includes(select.value)) return select.value;
+          if (select.value === "proficiency" || diceOptions.includes(select.value)) return select.value;
           if (select.value.startsWith("ability:")) return { ability: select.value.slice(8), ...(atLeast.input.checked ? { minimum: 1 } : {}) };
           return Number(select.value);
         }
@@ -6803,7 +6809,7 @@
         row.extra.weapons = selectInput(`${prefix}-grant-attack-weapons-${index}`, weaponTypes, value?.weapons || "");
         row.extra.weapons.setAttribute("aria-label", "適用的武器");
         row.extra.attack = bonusValueControl(`${prefix}-grant-attack-hit-${index}`, fresh ? 1 : value.attack, "命中加值", { allowNone: true, numbersOnly: itemEffects });
-        row.extra.damage = bonusValueControl(`${prefix}-grant-attack-damage-${index}`, fresh ? 1 : value.damage, "傷害加值", { allowNone: true, numbersOnly: itemEffects, allowDice: true });
+        row.extra.damage = bonusValueControl(`${prefix}-grant-attack-damage-${index}`, fresh ? 1 : value.damage, "傷害加值", { allowNone: true, numbersOnly: itemEffects, diceOptions: ATTACK_DAMAGE_DICE });
         row.extra.partsMessage = attachFieldMessage(row.extra.attack.select);
         const weaponsLine = compactLine("適用", row.extra.weapons);
         panel.append(weaponsLine.line, compactLine("命中", ...row.extra.attack.nodes).line,
@@ -6826,7 +6832,7 @@
         for (const name of SPELL_BONUS_PARTS) {
           const label = SPELL_BONUS_LABELS[name];
           const initial = fresh && (name === "attack" || name === "dc") ? 1 : value?.[name];
-          const control = bonusValueControl(`${prefix}-grant-spell-${name}-${index}`, initial, label + "加值", { numbersOnly: true, allowNone: true, allowDice: name === "healing" });
+          const control = bonusValueControl(`${prefix}-grant-spell-${name}-${index}`, initial, label + "加值", { numbersOnly: true, allowNone: true, diceOptions: name === "healing" ? HEALING_BONUS_DICE : [] });
           row.extra[name] = control;
           panel.append(compactLine(label, ...control.nodes).line);
         }
@@ -8209,13 +8215,19 @@
       ...(value.weapons?.martialWithProperty || []).map(property => `具${property}的軍用武器`)
     ].join("、");
     const armorText = value => (value.armor || []).map(category => ARMOR_TRAINING[category]).join("、");
-    const toolText = value => value.tools?.fixed || (value.tools?.chooseFrom ? `選 ${value.tools.count} 項` : "");
+    const toolText = ({ tools }) => {
+      if (tools?.fixed) return [].concat(tools.fixed).join("、");
+      if (!tools?.chooseFrom) return "";
+      const groups = globalScope.ToolProficiencyCatalog?.groups || [];
+      const labels = tools.chooseFrom.map(id => groups.find(group => group.id === id)?.label).filter(Boolean);
+      return `${labels.join("、")}中選 ${tools.count} 項`;
+    };
     const tools = proficiencies.tools;
     return {
       id, name, nameEn: record.nameEn, shortName, source: "user", maxLevel: MAX_LEVEL, hitDie,
       subclassLevels, subclassLevel: subclassLevels[0] ?? null, defaultSubclass: "", subclasses: [],
       saves: record.saves.map(label => codes.get(label)), skills, ...customClassCastingRules(record.spellcasting),
-      proficiencies: { ...proficiencies, ...(tools ? { tools: { ...tools, field: `${id}-tool${tools.fixed ? "" : "-"}` } } : {}) },
+      proficiencies: { ...proficiencies, ...(tools ? { tools: { ...tools, field: `${id}-tool${typeof tools.fixed === "string" ? "" : "-"}` } } : {}) },
       profile: { weapons: weaponText(proficiencies), armor: armorText(proficiencies), tools: toolText(proficiencies) },
       multiclass: { ...record.multiclass, weapons: weaponText(multiclassProficiencies), armor: armorText(multiclassProficiencies),
         tools: toolText(multiclassProficiencies) },
@@ -11573,7 +11585,7 @@
         (featureRows[0]?.details.querySelector("summary") || addFeature).focus();
       });
       body.append(levelRow, supplement.row, textField, row.optionEditor.box, row.hintEditor.box, row.grantEditor.box, row.spellEditor.box,
-        row.stateGrantEditor.box, row.resourceEditor.box, row.stateEditor.box, row.actionsEditor.box, row.transformation.box);
+        row.resourceEditor.box, row.stateEditor.box, row.stateGrantEditor.box, row.actionsEditor.box, row.transformation.box);
       details.append(summary, body);
       featureList.appendChild(details);
       featureRows.push(row);
@@ -12750,7 +12762,7 @@
         syncUseOptions();
         (traitRows[0]?.details.querySelector("summary") || addTrait).focus();
       });
-      body.append(levelRow, textField, row.hintEditor.box, row.grantEditor.box, row.spellEditor.box, row.stateGrantEditor.box, row.resourceEditor.box, row.stateEditor.box, row.actionsEditor.box);
+      body.append(levelRow, textField, row.hintEditor.box, row.grantEditor.box, row.spellEditor.box, row.resourceEditor.box, row.stateEditor.box, row.stateGrantEditor.box, row.actionsEditor.box);
       details.append(summary, body);
       traitList.appendChild(details);
       traitRows.push(row);
@@ -18741,7 +18753,8 @@
     const effects = {};
     for (const key of ["attack", "damage", "ac", "saves", "checks", "initiative", ...ITEM_SPELL_EFFECT_KEYS]) {
       if (value[key] === undefined) continue;
-      if (!isFixedOrDiceBonus(value[key], key === "damage" || key === "spellHealing")) return null;
+      const dice = key === "damage" ? ATTACK_DAMAGE_DICE : key === "spellHealing" ? HEALING_BONUS_DICE : [];
+      if (!isFixedOrDiceBonus(value[key], dice)) return null;
       effects[key] = value[key];
     }
     if (value.acCondition !== undefined) {
@@ -19999,7 +20012,7 @@
     grantEditor = createGrantEditor({ prefix: "user-item", nextIndex, grants0: { ...(draft.grants || {}), ...grantsFromItemEffects(draft.effects) },
       hideGrantLine: draft.hideGrantLine === true,
       fixedOnly: true, keepGrantLine: true, grantLineText: "在說明中列出效果", legend: "效果（選填）", addLabel: "＋ 新增效果",
-      baseNote: "依物品的穿戴、手持或攜帶方式生效，需要同調的物品須先同調。效果只能設定固定值。",
+      baseNote: "依物品的穿戴、手持或攜帶方式生效，需要同調的物品須先同調。傷害加值與法術治療量也可選擇骰式。",
       itemEffects: true, itemKind: effectGroup,
       allowGrant: key => ITEM_GRANT_KEYS.includes(key) || (ITEM_BONUS_GRANT_KEYS.includes(key)
         && itemAllowsEffect(key === "attackBonus" ? "attack" : key, effectGroup())) });
@@ -20984,6 +20997,7 @@
     getClassEquipmentChoices,
     getClassEquipmentItemLabel,
     getClassEditorOptions: () => ({ abilities: CLASS_ABILITIES, skills: skillNames(), armor: ARMOR_TRAINING,
+      toolGroups: globalScope.ToolProficiencyCatalog?.groups || [],
       weapons: { simple: WEAPON_CATEGORIES.simple, martial: WEAPON_CATEGORIES.martial },
       attunementLimits: CLASS_ATTUNEMENT_LIMITS,
       dyingRescue: { maxItems: CLASS_DYING_RESCUE_MAX_ITEMS, maxHp: CLASS_DYING_RESCUE_MAX_HP },

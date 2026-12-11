@@ -553,8 +553,10 @@
 
   function collectToolProficiencyNames(state) {
     const seen = new Set();
+    const classTools = globalScope.getClassToolSlots?.(state.class) || [];
+    const classFields = new Set(classTools.map(spec => spec.field));
     return Object.keys(state)
-      .filter((key) => /^(?:tool-proficiency|bard-instrument|monk-tool-proficiency)-\d+$/.test(key)
+      .filter((key) => classFields.has(key) || /^(?:tool-proficiency|bard-instrument|monk-tool-proficiency)-\d+$/.test(key)
         || /^(?:druid|rogue)-fixed-tool-proficiency$/.test(key))
       .sort((a, b) => {
         const aGroup = a.startsWith('tool-proficiency-') ? 0 : 1;
@@ -569,7 +571,7 @@
         const values = state.__multiclass?.classes?.find((item) => item?.classId === entry.classId)?.options?.values || {};
         const picked = Object.keys(values).filter((key) => /^multiclass-tool-\d+$/u.test(key))
           .sort((a, b) => Number(a.split('-').at(-1)) - Number(b.split('-').at(-1))).map((key) => normalizeText(values[key]));
-        return [normalizeText(fixed), ...picked];
+        return [].concat(fixed || []).map(normalizeText).concat(picked);
       }))
       .filter((value) => {
         if (!value || seen.has(value)) return false;
