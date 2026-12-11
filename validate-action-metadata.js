@@ -1379,6 +1379,7 @@ async function verifySharedActionResolution(browser, url) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await addUserLibraryHelper(page);
   const rolls = page.locator("#dice-roller-stage");
+  const closeRoll = () => page.locator("#dice-roller-close").click();
   const panel = page.locator("#tabletop-action-panel-action");
   const choose = key => panel.locator(`[data-action-option-key="${key}"]`).click();
   try {
@@ -1429,7 +1430,7 @@ async function verifySharedActionResolution(browser, url) {
     assert.deepEqual(await weaponButtons.allTextContents(), ["攻擊"]);
     await weaponButtons.click();
     await rolls.getByText(/^武器攻擊命中$/u).first().waitFor();
-    await page.keyboard.press("Escape");
+    await closeRoll();
     await equip("短矛");
     assert.deepEqual(await weaponButtons.allTextContents(), ["近戰", "投擲"]);
     for (const [text, mode, die] of [["近戰", "近戰", "1d8"], ["投擲", "遠程", "1d6"]]) {
@@ -1437,7 +1438,7 @@ async function verifySharedActionResolution(browser, url) {
       await rolls.getByText(new RegExp(mode + "武器攻擊命中", "u")).first().waitFor();
       const damageRoll = await page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1"))[0]);
       assert.equal(damageRoll.expression, die + "+3", `${text} uses ${die}`);
-      await page.keyboard.press("Escape");
+      await closeRoll();
     }
     await equip("長弓");
     assert.deepEqual(await attack(), [7, "ranged", "ranged"], "Archery applies once to the selected ranged weapon");
@@ -1453,7 +1454,7 @@ async function verifySharedActionResolution(browser, url) {
     await panel.locator('[data-action-resolution="unarmed"]').click();
     await rolls.getByText(/徒手攻擊命中/u).first().waitFor();
     assert.match(await rolls.innerText(), /鈍擊/u);
-    await page.keyboard.press("Escape");
+    await closeRoll();
 
     await choose("dynamic-action-race-1loctyz");
     const use = () => panel.locator(".tabletop-action-resource-use").click();
@@ -1467,7 +1468,7 @@ async function verifySharedActionResolution(browser, url) {
     const breathDamage = Number(await page.locator("#dice-roller-total-value").innerText());
     assert.match(await rolls.innerText(), new RegExp(`成功減半 ${Math.floor(breathDamage / 2)}`, "u"));
     assert.equal(await spentBreath(), 1, "the area damage roll consumes one breath use");
-    await page.keyboard.press("Escape");
+    await closeRoll();
 
     await choose("user-feat-resolve1-a1");
     const spentHealing = () => page.evaluate(() => TabletopMode.getBuiltInResourceSpent("user-feat-resolve1-r"));
@@ -1478,13 +1479,13 @@ async function verifySharedActionResolution(browser, url) {
     await rolls.getByText(/治療量/u).first().waitFor();
     assert.equal(await page.inputValue("#hp"), "10", "the other target displays healing without changing the player HP");
     assert.equal(await spentHealing(), 1);
-    await page.keyboard.press("Escape");
+    await closeRoll();
     await use();
     await healing.getByLabel("這次治療誰？").selectOption("self");
     await healing.getByRole("button", { name: "使用能力" }).click();
     await page.waitForFunction(() => document.getElementById("hp").value === "14");
     assert.equal(await spentHealing(), 2, "self healing applies and spends once");
-    await page.keyboard.press("Escape");
+    await closeRoll();
     await page.evaluate(() => {
       Inventory.add([{ itemId: "箭矢", quantity: 1 }]);
       Inventory.setAmmo(Inventory.entries().find(item => item.itemId === "箭矢").uid, true);

@@ -1958,6 +1958,7 @@ async function testClassCrafting(browser, url) {
     await action(page, "取消").click();
     await page.locator('[data-rest="longRest"]').click();
     await action(page, "完成長休").click();
+    await page.getByText("長休完成。已移除 1 件到期成品。", { exact: true }).waitFor();
     assert.deepEqual(await read(), [ordinary]);
     await boot(page, url);
     await page.waitForFunction(uid => Inventory.entries().some(entry => entry.uid === uid), ordinary.uid);
@@ -2231,6 +2232,7 @@ async function testClassSpellStorage(browser, url) {
     await openStorage();
     await choose("魔法飛彈", second);
     await action(page, "存入法術").click();
+    await page.getByText(/已將魔法飛彈存入/u).waitFor();
     assert.deepEqual(await usage(), beforeSlots);
     const withSpell = await read();
     assert.equal(withSpell.find(entry => entry.uid === first).storedSpell, undefined);
@@ -2247,6 +2249,7 @@ async function testClassSpellStorage(browser, url) {
     await openStorage();
     await choose("燃燒之手", second);
     await action(page, "覆寫並存入").click();
+    await page.getByText(/已將燃燒之手存入/u).waitFor();
     assert.equal((await read()).find(entry => entry.uid === second).storedSpell.spellId, "burning-hands");
     assert.deepEqual(await usage(), beforeSlots);
     await boot(page, url);
@@ -2330,6 +2333,7 @@ async function testClassArmorModes(browser, url) {
     await openMode();
     await dialog(page).getByLabel("護甲模式", { exact: true }).selectOption(`${featureId}-o1`);
     await action(page, "設定模式").click();
+    await page.getByRole("dialog", { name: "設定護甲模式", exact: true }).waitFor({ state: "hidden" });
     const initial = await read();
     assert.deepEqual([initial.mode, initial.armor, initial.resistance], [{ uid: first, optionId: `${featureId}-o1` }, first, ["cold"]]);
 
@@ -2343,7 +2347,7 @@ async function testClassArmorModes(browser, url) {
     await restChoice().selectOption(`${featureId}-o2`);
     await failCharacterWrites(page);
     await action(page, "完成短休").click();
-    assert.match(await page.locator("#tabletop-rest-error").innerText(), /角色與物品欄沒有變更/u);
+    await page.locator("#tabletop-rest-error").filter({ hasText: "角色與物品欄沒有變更" }).waitFor();
     assert.deepEqual(await read(), initial);
     await page.evaluate(() => window.restoreFailedCharacterWrites());
     await action(page, "完成短休").evaluate(button => button.click());
@@ -2362,6 +2366,7 @@ async function testClassArmorModes(browser, url) {
     await restChoice().selectOption(`${featureId}-o1`);
     assert.match(await dialog(page).innerText(), /第 1 件 皮甲的模式效果會結束，第 2 件 皮甲將套用冷紋。/u);
     await action(page, "完成長休").click();
+    await page.getByRole("dialog", { name: "完成長休", exact: true }).waitFor({ state: "hidden" });
     const rebound = await read();
     assert.deepEqual([rebound.mode, rebound.armor, rebound.resistance, rebound.items],
       [{ uid: second, optionId: `${featureId}-o1` }, second, ["cold"], initial.items]);
@@ -2752,7 +2757,7 @@ async function testClassAlchemy(browser, url) {
     await longRest();
     await failCharacterWrites(page);
     await action(page, "完成長休").click();
-    assert.match(await page.locator("#tabletop-rest-error").innerText(), /角色與物品欄沒有變更/u);
+    await page.locator("#tabletop-rest-error").filter({ hasText: "角色與物品欄沒有變更" }).waitFor();
     assert.deepEqual(await read(), first);
     await page.evaluate(() => window.restoreFailedCharacterWrites());
     await action(page, "完成長休").evaluate(button => { button.click(); button.click(); });
@@ -2803,6 +2808,7 @@ async function testClassAlchemy(browser, url) {
     assert.deepEqual(await read(), beforeCapacity);
     await otherBrew.uncheck();
     await action(page, "完成長休").click();
+    await page.getByRole("dialog", { name: "完成長休", exact: true }).waitFor({ state: "hidden" });
     const afterCapacity = await read();
     assert.equal(afterCapacity.items.length, nearCapacity + 1);
     assert.equal(afterCapacity.history.length, beforeCapacity.history.length + 1);

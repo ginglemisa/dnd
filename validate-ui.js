@@ -488,14 +488,17 @@ async function verifyUtilityMenuLayout(page) {
     await page.screenshot({ path: path.join(process.env.DND_UI_SCREENSHOT_DIR, "menu.png") });
   }
   // 點遮罩關閉選單，點擊不穿透到底下的骰子按鈕。畫面拉高一點，讓骰子按鈕露在選單下方，點它的位置。
+  const menuToggle = page.locator("#utility-menu-toggle");
+  await menuToggle.click();
   await page.setViewportSize({ width: 390, height: 1060 });
-  await page.waitForFunction(() => innerWidth === 390 && innerHeight === 1060 && getComputedStyle(document.querySelector(".site-header"), "::before").content !== "none");
+  await menuToggle.click();
   const fabTap = await page.evaluate(() => {
     const fab = document.getElementById("dice-roller-fab").getBoundingClientRect();
     const menu = document.getElementById("utility-menu").getBoundingClientRect();
     return { x: fab.left + fab.width / 2, y: fab.top + fab.height / 2, outside: fab.top > menu.bottom };
   });
   assert(fabTap.outside, "the dice button sits below the open menu");
+  await page.waitForFunction(({ x, y }) => document.elementFromPoint(x, y) === document.querySelector(".site-header"), fabTap);
   await page.mouse.click(fabTap.x, fabTap.y);
   assert.equal(await page.locator("#dice-roller-modal").evaluate(el => el.classList.contains("is-open")), false, "the backdrop tap does not reach the page");
   assert.equal(await page.locator("#utility-menu-toggle").getAttribute("aria-expanded"), "false", "tapping the backdrop closes the menu");
@@ -1279,9 +1282,10 @@ async function verifyAboutRoutes(browser, url) {
   console.log("About: lazy loading retry, routes, close and hash lifecycle passed.");
 }
 
-// 工具選單「冒險者聯盟規則」：正式站文件連結、版權聲明、視窗寬度與焦點還原。
+// 工具選單「冒險者聯盟規則」：官方資源連結、譯本公告、視窗寬度與焦點還原。
 async function verifyAdventurersLeagueRules(browser, url, viewport) {
   const page = await newUiPage(browser, { viewport });
+  const officialResource = "https://www.dndbeyond.com/forums/dungeons-dragons-discussion/d-d-organized-play/192532-d-d-adventurers-league-resources-links-updated-08";
   try {
     await gotoWorkspaceSheet(page, url);
     await page.evaluate(() => window.onboardingTour?.finish?.());
@@ -1293,18 +1297,12 @@ async function verifyAdventurersLeagueRules(browser, url, viewport) {
     assert.equal(await dialog.locator(".app-dialog__header h2").innerText(), "冒險者聯盟規則");
     assert.equal(await page.evaluate(() => document.activeElement?.classList.contains("app-dialog__close")), true, "focus starts on the close button");
     assert.equal(await dialog.locator(".app-dialog__actions").count(), 0);
-    assert.deepEqual(await dialog.locator(".al-rules-link").evaluateAll(links => links.map(link => [link.textContent, link.href, link.target, link.rel])), [
-      ["玩家手冊", "https://twd20.com/al/DnDALPG.html", "_blank", "noopener noreferrer"],
-      ["城主指南", "https://twd20.com/al/DnDALDMG.html", "_blank", "noopener noreferrer"],
-      ["冒險者聯盟服務時數獎勵", "https://twd20.com/al/DnDALSR.html", "_blank", "noopener noreferrer"]
+    assert.deepEqual(await dialog.locator(".al-rules-link").evaluateAll(links =>
+      links.map(link => [link.textContent, link.href, link.target, link.rel, link.getAttribute("aria-label")])), [
+      ["官方英文指南與資源", officialResource, "_blank", "noopener noreferrer", "官方英文指南與資源（另開新分頁）"]
     ]);
-    assert.equal(await dialog.locator(".al-rules-link").evaluateAll(links => {
-      const [player, dm, rewards] = links.map(link => link.getBoundingClientRect());
-      return rewards.top >= Math.max(player.bottom, dm.bottom) &&
-        Math.abs(rewards.left - player.left) < 1 && Math.abs(rewards.right - dm.right) < 1;
-    }), true, "the rewards link occupies a full-width row below the guides");
-    const notice = await dialog.locator(".al-rules-notice").innerText();
-    assert(notice.startsWith("本站是玩家製作的非官方網站") && notice.includes("著作權屬於 Wizards of the Coast LLC"), notice);
+    await dialog.getByRole("heading", { name: "AL 指南繁體中文譯本暫停公開", exact: true }).waitFor();
+    assert.equal(await dialog.locator(".al-rules-notice").innerText(), "本站為非官方網站，未經 Wizards of the Coast 核准或背書。");
     assert.equal(await dialog.locator(".app-dialog__surface").evaluate(surface => {
       const body = surface.querySelector(".app-dialog__body");
       return surface.getBoundingClientRect().right <= window.innerWidth && body.scrollWidth <= body.clientWidth;
@@ -1312,9 +1310,7 @@ async function verifyAdventurersLeagueRules(browser, url, viewport) {
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "detached" });
     assert.equal(await page.evaluate(() => document.activeElement?.id), "utility-menu-toggle", "focus returns to the menu toggle");
-    // 正式站的規則連結一律在同一個視窗開（新分頁在主畫面 App 會變成另一個視窗、在瀏覽器會越開越多）。
-    // 從角卡點進去的規則頁才有「回到角卡」（al-return.js 由 site.yml 部署時注入，這裡用假頁面代替私人頁面）；
-    // 跳過目錄錨點也一次退回角卡，紀錄不變長；直接開網址不顯示。
+    // 以來源標記與模擬頁面驗證 al-return.js。即使譯本暫停公開，仍保留回到角卡的案例。
     const site = await browser.newContext({ viewport, serviceWorkers: "block" });
     try {
       const local = new URL(url).origin;
@@ -1329,14 +1325,8 @@ async function verifyAdventurersLeagueRules(browser, url, viewport) {
       }));
       const tab = await site.newPage();
       await gotoWorkspaceSheet(tab, url.replace(local, "https://twd20.com"));
-      await tab.evaluate(() => window.onboardingTour?.finish?.());
-      await tab.locator("#utility-menu-toggle").click();
-      await tab.locator("#al-rules-btn").click();
-      assert.deepEqual(await tab.locator(".al-rules-link").evaluateAll(links => links.map(link => [link.target, link.getAttribute("aria-label")])), [
-        ["", "玩家手冊"], ["", "城主指南"], ["", "冒險者聯盟服務時數獎勵"]
-      ], "the production site opens the rules pages in the same window");
-      await tab.locator(".al-rules-link").first().click();
-      await tab.waitForURL("https://twd20.com/al/DnDALPG.html");
+      await tab.evaluate(() => sessionStorage.setItem("twd20.alReturn.v1", "1"));
+      await tab.goto("https://twd20.com/al/DnDALPG.html?analytics=owner");
       const returnButton = tab.getByRole("button", { name: "回到角卡" });
       await returnButton.waitFor();
       await tab.locator("#toc").click();
@@ -1350,11 +1340,9 @@ async function verifyAdventurersLeagueRules(browser, url, viewport) {
       assert.equal(await tab.evaluate(() => history.length), rulesLength, "returning steps back to the sheet instead of adding history entries");
       assert.equal(await tab.evaluate(() => sessionStorage.getItem("twd20.alReturn.v1")), null, "the source mark is used up");
       await tab.goto("https://twd20.com/al/DnDALDMG.html?analytics=owner");
-      await tab.waitForLoadState("load");
-      await tab.waitForTimeout(300);
       assert.equal(await tab.getByRole("button", { name: "回到角卡" }).count(), 0, "a rules page opened directly has no return button");
     } finally { await site.close(); }
-    console.log(`Adventurers League rules: menu button, production links, notice, layout, focus return, same-window links and the injected return button passed at ${viewport.width}px.`);
+    console.log(`Adventurers League rules: menu button, official resources, translation notice, layout, focus return and the legacy return button passed at ${viewport.width}px.`);
   } finally { await page.close(); }
 }
 
@@ -4032,8 +4020,9 @@ async function verifyClassRitualAnimation(browser, url) {
       await page.locator(".app-dialog .class-ritual").waitFor();
     };
     const stage = page.locator(".class-ritual-stage");
+    const playing = page.locator('.class-ritual-stage[data-ritual-state="playing"]');
     await openRitual("paladin");
-    assert.equal(await stage.getAttribute("data-ritual-state"), "playing", "the stage plays when motion is allowed");
+    await playing.waitFor();
     assert.equal(await page.locator(".class-ritual__opening").isVisible(), true, "the opening line shows from the start");
     assert.equal(await page.getByRole("button", { name: "成為聖騎士", exact: true }).isEnabled(), true, "confirm does not wait for the animation");
     await stage.click();
@@ -4042,7 +4031,7 @@ async function verifyClassRitualAnimation(browser, url) {
     await page.locator(".app-dialog .class-ritual").waitFor({ state: "detached" });
     assert.equal(await page.locator("#class").inputValue(), "", "cancel keeps the class unset");
     await openRitual("warlock");
-    assert.equal(await stage.getAttribute("data-ritual-state"), "playing");
+    await playing.waitFor();
     await page.getByRole("button", { name: "成為契術師", exact: true }).click();
     await page.locator(".app-dialog .class-ritual").waitFor({ state: "detached" });
     assert.equal(await page.locator("#class").inputValue(), "warlock", "confirming mid-animation sets the class");
