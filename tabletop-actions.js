@@ -822,13 +822,13 @@
       }
     }
     if (weapon.unarmedSource) details.append(createElement("span", "tabletop-weapon-unarmed-source", `徒手攻擊：${weapon.unarmedSource}`));
-    if (weapon.magicNotes.length) details.append(createElement("span", "tabletop-weapon-magic-note", weapon.magicNotes.join("")));
     if (weapon.ammo) {
       const { label, quantity, type } = weapon.ammo;
       details.append(createElement("span", "tabletop-weapon-ammo", label ? `${label} 剩 ${quantity}` : `需要${type}`));
     }
     if (details.childElementCount) footer.append(details);
     appendWeaponResolutionControls(footer, weapon);
+    if (weapon.magicNotes.length) footer.append(createElement("span", "tabletop-weapon-magic-note", weapon.magicNotes.join("")));
     if (footer.childElementCount) section.append(footer);
     const transfer = weapon.held ? globalScope.InventoryUI?.buildBonusTransferControl?.(weapon.held) : null;
     if (transfer) section.appendChild(transfer);

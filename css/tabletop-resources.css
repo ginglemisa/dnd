@@ -618,7 +618,7 @@ html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] #tabletop-panel-acti
   overflow-wrap: anywhere;
 }
 
-/* 同列時空間留給說明；按鈕群換列後獨自分配整列寬度。 */
+/* 同列時空間留給說明；沒有說明或放不下時，按鈕群平分整列。 */
 #tabletop-panel-actions .tabletop-weapon-details {
   flex: 9999 1 auto;
   min-width: 0;
@@ -630,14 +630,13 @@ html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] #tabletop-panel-acti
   gap: 0.4rem;
 }
 
-#tabletop-panel-actions .tabletop-weapon-controls:only-child {
-  flex: none;
-  margin-inline-start: auto;
-}
-
 #tabletop-panel-actions .tabletop-weapon-controls .tabletop-compact-button {
   flex: 1 1 0;
-  min-width: 3.5em;
+  min-width: 4em;
+}
+
+#tabletop-panel-actions .tabletop-weapon-magic-note {
+  flex-basis: 100%;
 }
 
 #tabletop-panel-actions .tabletop-weapon-mastery-options {

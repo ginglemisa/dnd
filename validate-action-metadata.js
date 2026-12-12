@@ -1839,22 +1839,33 @@ async function verifyEquipmentLoadout(browser, url) {
       } finally { field.value = saved; }
     }), ["martial-arts", "item:demon-armor", "1d6 鈍擊"], "a larger Martial Arts die wins; on a tie the magic item is the default");
     assert.deepEqual(await magicNumbers({ ...monk, level: "1", ...inventoryOf(demon) }).then(result => result.main), ["+5", "1d6+3鈍擊"], "Demon Armor in the pack changes nothing");
-    // 跑團武器卡：額外傷害可以擲（略過類型文字），武器說明接在備註框；提示依同調與裝備位置出現在跑團總覽與技能頁籤。
+    // 跑團武器卡：額外傷害可以擲（略過類型文字），魔法武器說明獨立放在攻擊操作下方。
     await magicNumbers({ mainHand: "霜銘（長劍）", ...inventoryOf(frost) });
     await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("actions"); });
     await page.waitForFunction(() => document.querySelector("#tabletop-panel-actions .tabletop-weapon-magic-note")?.textContent.includes("冰點以下"));
     assert.equal(await page.evaluate(() => document.querySelector('#tabletop-panel-actions .tabletop-weapon-fields .tabletop-inline-roll[aria-label*="傷害"]')?.disabled === false || !DiceRoller.isEnabled()), true, "the damage with an extra die stays rollable");
+    const mainCard = page.locator('#tabletop-weapon-summary section[aria-label="主手武器攻擊"]');
+    const magicNote = await mainCard.locator(".tabletop-weapon-magic-note").boundingBox();
+    const frostAttack = await mainCard.locator("[data-weapon-resolution]").boundingBox();
+    assert.ok(magicNote.y >= frostAttack.y + frostAttack.height, "magic weapon text follows the attack row");
+    await magicNumbers({ mainHand: "臨時武器", "atk-main-note": "   ", ...inventoryOf() });
+    await mainCard.getByText("臨時武器", { exact: true }).waitFor();
+    assert.equal(await mainCard.locator(".tabletop-weapon-details").count(), 0, "no details for an improvised weapon with a blank note");
+    const loneAttack = await mainCard.locator("[data-weapon-resolution]").boundingBox();
+    const emptyFooter = await mainCard.locator(".tabletop-weapon-footer").boundingBox();
+    assert.ok(Math.abs(loneAttack.width - emptyFooter.width) < 1, "attack fills the row without notes or mastery");
     await magicNumbers({ mainHand: "騎槍", "fighter-weapon-mastery-pick-1": "騎槍", "atk-main-note": "   ",
       ...inventoryOf({ uid: "lance", itemId: "騎槍", quantity: 1 }) });
-    const mainCard = page.locator('#tabletop-weapon-summary section[aria-label="主手武器攻擊"]');
     await mainCard.getByText("精通：失衡", { exact: true }).waitFor();
     assert.equal(await mainCard.getByText("—", { exact: true }).count(), 0, "an empty note has no placeholder");
     const viewport = page.viewportSize();
     let compactWidth;
-    for (const width of [360, 720]) {
+    for (const width of [320, 360, 414, 720]) {
       await page.setViewportSize({ width, height: viewport.height });
       const mastery = await mainCard.locator(".tabletop-weapon-mastery").boundingBox();
       const resolve = await mainCard.locator("[data-weapon-resolution]").boundingBox();
+      const fontSize = await mainCard.locator("[data-weapon-resolution]").evaluate(button => parseFloat(getComputedStyle(button).fontSize));
+      assert.ok(Math.abs(resolve.width - 4 * fontSize) < 1, "inline attack is four characters wide");
       assert.ok(mastery.y < resolve.y + resolve.height && resolve.y < mastery.y + mastery.height, `mastery and attack share a row at ${width}px`);
       const footer = await mainCard.locator(".tabletop-weapon-footer").boundingBox();
       compactWidth ??= resolve.width;
