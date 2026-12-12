@@ -1405,7 +1405,7 @@
   const SUBCLASS_ID_PATTERN = /^user-sc-[a-z0-9]{8}$/u;
   const USER_CLASS_ID_PATTERN = /^user-cl-[a-z0-9]{8}$/u;
   const CLASS_RESOURCE_KEY_PATTERN = /^(user-cl-[a-z0-9]{8})-f([1-9][0-9]{0,2})-r$/u;
-  const CLASS_LIMITS = Object.freeze({ classes: 6, features: 40, text: 24000, featureText: 2000, spellList: 400 });
+  const CLASS_LIMITS = Object.freeze({ classes: 6, intro: 600, features: 40, text: 24000, featureText: 2000, spellList: 400 });
   const isUserClassId = id => typeof id === "string" && USER_CLASS_ID_PATTERN.test(id);
   const classById = id => state.classes.find(item => item.id === id) || null;
   const builtinClassEntries = () => Object.entries(classStores().rules || {}).filter(([id]) => !appliedClassIds.has(id));
@@ -1417,7 +1417,7 @@
   const SUBCLASS_FEATURE_KEYS = Object.freeze(["state", "stateGrants", "n", "level", "name", "text", "summary", "hint", "grants", "hideGrantLine", "resource", "actionSeq", "actions", "optionSet",
     "spells", "spellSeq", "spellAbility", "hideSpellLine", "transformation"]);
   // 選項清單的換法（單選組）：rest 短休或長休後、never 不能換、longRest 長休後。
-  const OPTION_CHANGE_LABELS = Object.freeze({ rest: "短休或長休後", never: "不能換（選了就固定）", longRest: "長休後" });
+  const OPTION_CHANGE_LABELS = Object.freeze({ rest: "短休或長休後", never: "選定後不能改選", longRest: "長休後" });
   // 子職按鈕可以扣的職業資源（規劃 21.18 使用者決定）：key 是職業內容檔的資源 key；次數類一次扣 1，點數池（kind: points）一次扣 1～5。
   // 名稱與種類一律讀職業內容檔（classSubclassResource），這裡只列開放哪幾個。
   const SUBCLASS_CLASS_RESOURCES = Object.freeze({
@@ -2527,7 +2527,7 @@
   }
 
   // 一項能力的選項清單；不合格回傳 null。table 是整理過的等級表（數量照數字欄時，能力等級那一級要有 ≥1 的值、最大值不超過項數）。
-  function normalizeSubclassOptionSet(value, feature, table, budget, { validateItem = () => true, normalizeTemplate } = {}) {
+  function normalizeSubclassOptionSet(value, feature, table, budget, { validateItem = () => true, normalizeTemplate, classChoices = false } = {}) {
     const single = value?.mode === "single";
     const extras = takeExtras(value, ["mode", "changeOn", "count", "itemSeq", "items"], budget);
     if (!extras || !["single", "learn"].includes(value.mode)) return null;
@@ -2555,13 +2555,22 @@
     const numbers = new Set();
     result.items = [];
     for (const item of value.items) {
-      const itemExtras = takeExtras(item, ["n", "name", "text", "grants", ...(normalizeTemplate ? ["template"] : [])], budget);
+      const itemExtras = takeExtras(item, ["n", "name", "text", "grants", ...(normalizeTemplate ? ["template"] : []),
+        ...(classChoices ? ["playerChoice"] : [])], budget);
       if (!itemExtras || !Number.isInteger(item.n) || item.n < 1 || item.n > value.itemSeq || numbers.has(item.n)) return null;
       numbers.add(item.n);
       const name = cleanName(item.name);
       const text = cleanText(item.text, SUBCLASS_LIMITS.optionText);
       if (!name || !text) return null;
       const option = { n: item.n, name, text };
+      if (classChoices && item.playerChoice !== undefined) {
+        const choice = item.playerChoice;
+        if (!single) return null;
+        if (choice?.kind === "style" && onlyKeys(choice, ["kind"])) option.playerChoice = { kind: "style" };
+        else if (choice?.kind === "cantrips" && onlyKeys(choice, ["kind", "list"])
+          && SPELL_CLASS_IDS.includes(choice.list) && spellListHasCantrips(choice.list)) option.playerChoice = { kind: "cantrips", list: choice.list };
+        else return null;
+      }
       if (item.grants !== undefined) {
         const grants = normalizeGrants(item.grants, budget);
         if (!grants || hasPlayerPickGrant(grants)) return null;
@@ -2737,7 +2746,7 @@
     return result;
   }
 
-  const CLASS_KEYS = Object.freeze(["id", "name", "nameEn", "shortName", "hitDie", "primaryAbility", "saves", "skills", "proficiencies", "multiclass",
+  const CLASS_KEYS = Object.freeze(["id", "name", "nameEn", "intro", "shortName", "hitDie", "primaryAbility", "saves", "skills", "proficiencies", "multiclass",
     "subclassLevels", "spellcasting", "featureSeq", "features", "tableSeq", "table", "equipment"]);
   const CLASS_FEATURE_KEYS = Object.freeze(["n", "level", "name", "text", "summary", "hint", "resource", "actionSeq", "actions", "extraAttack", "optionSet", "optionSetSeq", "crafting", "alchemy",
     "spells", "spellSeq", "spellAbility", "hideSpellLine", "feat", "grants", "hideGrantLine", "state", "stateGrants", "attunementLimit", "chargeConversion", "spellStorage", "spellbook", "armorMode", "deployable", "dyingRescue", "transformation"]);
@@ -2885,6 +2894,8 @@
     if (!extras || !isUserClassId(value.id) || builtinClassRules(value.id) || ![6, 8, 10, 12].includes(value.hitDie)) return null;
     const equipment = value.equipment === undefined ? null : normalizeClassEquipment(value.equipment);
     if (value.equipment !== undefined && !equipment) return null;
+    const intro = cleanText(value.intro, CLASS_LIMITS.intro);
+    if (value.intro !== undefined && !intro) return null;
     const name = cleanItemName(value.name);
     if (!name || !onlyKeys(value.shortName, ["medium", "narrow", "pdf"])) return null;
     const shortName = Object.fromEntries(["medium", "narrow", "pdf"].map(key => [key, cleanShortName(value.shortName[key])]));
@@ -3016,8 +3027,11 @@
         feature.dyingRescue = { items: rescue.items, hp: rescue.hp };
       }
       if (source.optionSet !== undefined) {
-        const optionSet = normalizeSubclassOptionSet(source.optionSet, feature, table, budget, { validateItem: validateClassOptionItem, normalizeTemplate: normalizeClassCraftingTemplate });
+        const optionSet = normalizeSubclassOptionSet(source.optionSet, feature, table, budget, {
+          validateItem: validateClassOptionItem, normalizeTemplate: normalizeClassCraftingTemplate, classChoices: true
+        });
         if (!optionSet || source.optionSetSeq !== undefined || optionSet.grants !== undefined || hasMisplacedClassOptionRules(optionSet)) return null;
+        if (source.armorMode && optionSet.items.some(item => item.playerChoice)) return null;
         feature.optionSet = optionSet;
         optionTotal += optionSetTextLength(optionSet);
       } else if (source.optionSetSeq !== undefined) {
@@ -3052,7 +3066,7 @@
       Object.assign(feature, granted);
       features.push(feature);
     }
-    const record = { id: value.id, name, shortName, hitDie: value.hitDie, primaryAbility: { [requirement]: abilities }, saves,
+    const record = { id: value.id, name, ...(intro ? { intro } : {}), shortName, hitDie: value.hitDie, primaryAbility: { [requirement]: abilities }, saves,
       skills: { choose: value.skills.choose, from: skillsFrom }, proficiencies,
       multiclass: { ...(multiclassProficiencies ? { proficiencies: multiclassProficiencies } : {}), ...(multiclassSkills ? { skills: multiclassSkills } : {}) },
       subclassLevels: [...levels], spellcasting, featureSeq: value.featureSeq, features, ...(equipment ? { equipment } : {}),
@@ -5393,10 +5407,16 @@
   // 分享只帶主職能力目前生效的選項與能還原穿戴 UID 的護甲模式。JSON 和自動存檔保留所有選擇。
   function getShareContentPicks(data) {
     const picks = isPlainObject(data?.__userContentPicks) ? data.__userContentPicks : {};
-    if (!Object.keys(picks).some(id => USER_CLASS_FEATURE_ID_PATTERN.test(id) && (picks[id].options || picks[id].feat || picks[id].armorMode))) return picks;
-    const active = new Map(activeUserClassFeatures(globalScope.getCharacterClassEntries?.(data, { blank: 0 }) || [])
+    if (!Object.keys(picks).some(isClassPickSource)) return picks;
+    const active = new Map(classChoiceSources(activeUserClassFeatures(globalScope.getCharacterClassEntries?.(data, { blank: 0 }) || []), picks)
       .map(entry => [entry.id, entry]));
     return Object.fromEntries(Object.entries(picks).flatMap(([id, stored]) => {
+      if (USER_CLASS_OPTION_ID_PATTERN.test(id)) {
+        const choice = active.get(id)?.feature;
+        const keys = choice?.feat ? ["feat"] : choice?.spells ? ["spell1", "spell2"] : [];
+        const selected = Object.fromEntries(keys.filter(key => stored[key]).map(key => [key, stored[key]]));
+        return Object.keys(selected).length ? [[id, selected]] : [];
+      }
       if (!USER_CLASS_FEATURE_ID_PATTERN.test(id)) return [[id, stored]];
       const { options, armorMode, ...other } = stored;
       const entry = active.get(id);
@@ -5421,7 +5441,7 @@
    */
   function getShareState(data) {
     const contentPicks = isPlainObject(data?.__userContentPicks) ? data.__userContentPicks : {};
-    const otherPicks = Object.fromEntries(Object.entries(contentPicks).filter(([id]) => !USER_CLASS_FEATURE_ID_PATTERN.test(id)));
+    const otherPicks = Object.fromEntries(Object.entries(contentPicks).filter(([id]) => !isClassPickSource(id)));
     const { userClassEntities, ...shareData } = data || {};
     const used = collectUsedIds({ ...shareData, __userContentPicks: otherPicks }, new Set([...state.feats.map(feat => feat.id), ...(state.subclasses || []).map(subclass => subclass.id), ...(state.races || []).map(race => race.id),
       ...(state.spells || []).map(spell => spell.spellId), ...(state.classOptions || []).map(option => option.id), ...(state.creatures || []).map(creature => creature.id),
@@ -5431,7 +5451,7 @@
     });
     const otherClasses = data?.__multiclass?.enabled === true && Array.isArray(data.__multiclass.classes) ? data.__multiclass.classes : [];
     const characterClasses = new Set([data?.class, ...otherClasses.map(entry => entry.classId)]);
-    const activeClassFeatures = activeUserClassFeatures(globalScope.getCharacterClassEntries?.(data, { blank: 0 }) || []);
+    const activeClassFeatures = classChoiceSources(activeUserClassFeatures(globalScope.getCharacterClassEntries?.(data, { blank: 0 }) || []), contentPicks);
     activeClassFeatures.forEach(({ record, feature, id, level }) => {
       if (feature.feat && contentPicks[id]?.feat?.[0]) used.add(contentPicks[id].feat[0]);
       if (isUserCreatureId(feature.deployable?.creatureId)) used.add(feature.deployable.creatureId);
@@ -8463,6 +8483,8 @@
   const subclassFeatureId = (subclass, feature) => `${subclass.id}-f${feature.n}`;
   const SUBCLASS_FEATURE_ID_PATTERN = /^(user-sc-[a-z0-9]{8})-f([1-9][0-9]{0,2})$/u;
   const USER_CLASS_FEATURE_ID_PATTERN = /^(user-cl-[a-z0-9]{8})-f([1-9][0-9]{0,2})$/u;
+  const USER_CLASS_OPTION_ID_PATTERN = /^user-cl-[a-z0-9]{8}-f[1-9][0-9]{0,2}-o[1-9][0-9]{0,2}$/u;
+  const isClassPickSource = id => USER_CLASS_FEATURE_ID_PATTERN.test(id) || USER_CLASS_OPTION_ID_PATTERN.test(id);
   // 能力依等級排（同一等級照清單順序）。
   const sortedSubclassFeatures = subclass => subclass.features.map((feature, index) => ({ feature, index }))
     .sort((a, b) => a.feature.level - b.feature.level || a.index - b.index).map(item => item.feature);
@@ -8559,6 +8581,11 @@
     const root = document.createElement("div");
     const creation = element("section", "class-creation-content");
     creation.dataset.classFeaturePanel = "creation";
+    if (record.intro) {
+      const intro = element("div", "class-feature-tagline");
+      record.intro.split("\n").forEach(line => intro.appendChild(element("p", "", line)));
+      creation.appendChild(intro);
+    }
     const core = element("section", "class-core-creation-info");
     const profile = element("table", "class-core-profile-table");
     profile.setAttribute("aria-label", `${record.name}核心創角資訊`);
@@ -8975,7 +9002,7 @@
     else delete picks.options;
     if (Object.keys(picks).length) subclassPicks[featureId] = picks;
     else delete subclassPicks[featureId];
-    afterSubclassChoiceChange(null);
+    afterSubclassChoiceChange(null, found.feature);
     return true;
   }
 
@@ -9026,11 +9053,13 @@
     if (!isPlainObject(value)) return false;
     const entries = Object.entries(value);
     if (entries.length > CONTENT_PICKS_MAX) return false;
-    return entries.every(([id, picks]) => CONTENT_PICK_ID_PATTERN.test(id) && isPlainObject(picks)
+    return entries.every(([id, picks]) => isPlainObject(picks)
+      && (USER_CLASS_OPTION_ID_PATTERN.test(id) ? onlyKeys(picks, ["feat", "spell1", "spell2"])
+        && (!picks.spell1?.[0] || picks.spell1[0] !== picks.spell2?.[0]) : CONTENT_PICK_ID_PATTERN.test(id))
       && Object.entries(picks).every(([key, list]) => key === "armorMode" ? isArmorModePick(id, list)
         : isContentPickKey(key) && Array.isArray(list) && list.length <= contentPickSlotLimit(key)
         && list.every(item => typeof item === "string" && item.length <= 80) && new Set(list.filter(Boolean)).size === list.filter(Boolean).length
-        && (key !== "feat" || (USER_CLASS_FEATURE_ID_PATTERN.test(id) && list.every(item => !TEXT_CONTROL_CHARS.test(item))))
+        && (key !== "feat" || (isClassPickSource(id) && list.every(item => !TEXT_CONTROL_CHARS.test(item))))
         && (key !== "options" || list.every(item => isOptionIdOf(id, item)))
         && (key !== "note" || list.every(item => item.length <= OPTION_LIBRARY_LIMITS.note && !TEXT_CONTROL_CHARS.test(item)))));
   }
@@ -9069,13 +9098,38 @@
       .map(({ feature, id, classId, level }) => ({ id, classId, level, ...feature.spellbook }));
   }
 
+  // 單選組的後續選擇沿用專長格與給予法術，依選項永久 ID 保存，切換時只啟用目前的分支。
+  function classOptionChoiceSource({ record, feature, id, level }, picks = subclassPicks) {
+    if (feature.optionSet?.mode !== "single" || feature.armorMode || level < feature.level) return null;
+    const selected = subclassOptionState(record, feature, id, level, picks[id]?.options || []);
+    const option = effectiveSubclassOptions(selected)[0];
+    const choice = option?.item.playerChoice;
+    if (!choice) return null;
+    const grant = choice.kind === "style" ? { feat: "style" } : {
+      spells: [1, 2].map(n => ({ n, pick: { ring: 0, classes: [choice.list] }, use: "prepared" }))
+    };
+    return { id: option.id, feature: { name: option.item.name, level: feature.level, ...grant } };
+  }
+
+  function classChoiceSources(entries, picks = subclassPicks) {
+    return entries.flatMap(entry => {
+      const choice = classOptionChoiceSource(entry, picks);
+      return choice ? [entry, { ...entry, ...choice }] : [entry];
+    });
+  }
+
+  function getClassFeatSlots(classId, level) {
+    return classChoiceSources(activeUserClassFeatures([{ classId, level }])).filter(({ feature }) => feature.feat)
+      .map(({ feature, id }) => ({ key: id, label: feature.name, type: feature.feat, level: feature.level }));
+  }
+
   function getClassFeatSelection(featureId) {
-    return USER_CLASS_FEATURE_ID_PATTERN.test(featureId) ? subclassPicks[featureId]?.feat?.[0] || "" : "";
+    return isClassPickSource(featureId) ? subclassPicks[featureId]?.feat?.[0] || "" : "";
   }
 
   function setClassFeatSelection(featureId, featId) {
     if (globalScope.SHARE_MODE === true || typeof featId !== "string") return false;
-    const entry = activeUserClassFeatures().find(item => item.id === featureId && item.feature.feat);
+    const entry = classChoiceSources(activeUserClassFeatures()).find(item => item.id === featureId && item.feature.feat);
     if (!entry || (featId && globalScope.getFeatRules?.(featId)?.type !== entry.feature.feat)) return false;
     const picks = { ...subclassPicks[featureId] };
     if (featId) picks.feat = [featId];
@@ -9446,15 +9500,16 @@
     else delete picks.options;
     if (Object.keys(picks).length) subclassPicks[featureId] = picks;
     else delete subclassPicks[featureId];
-    afterSubclassChoiceChange(section);
+    afterSubclassChoiceChange(section, found?.feature);
   }
 
   // 玩家選或選項改了：重畫這段（section 是 null 時重畫職業頁所有自訂子職段落），重算給予（豁免自動勾、精通、提醒）並存檔。
-  function afterSubclassChoiceChange(section) {
+  function afterSubclassChoiceChange(section, changedFeature) {
     invalidateGrants();
     if (section) renderUserFeatureSection(section);
     else if (typeof document !== "undefined") document.querySelectorAll("#classFeatures section[data-user-feature], .class-features-extra section[data-user-feature], #raceFeatures section[data-user-feature]").forEach(renderUserFeatureSection);
-    globalScope.refreshFeatDerivedEffects?.();
+    if (changedFeature?.optionSet?.items.some(item => item.playerChoice?.kind === "style")) globalScope.syncDerivedFeatRows?.();
+    else globalScope.refreshFeatDerivedEffects?.();
     globalScope.updateWeaponMasteryBadges?.();
     globalScope.syncClassPickChoices?.();
     globalScope.updateClassFeatureChoiceReminder?.();
@@ -9491,6 +9546,20 @@
     PICK_KEYS.filter(key => !groups.some(group => group.key === key) && (picks[key] || []).some(Boolean)).forEach(key => {
       groups.push({ key, label: PICK_LABELS[key], count: 0, options: [], staleSuffix: USER_PICK_STALE_SUFFIX.pick });
     });
+    appendFeaturePickGroups(section, featureId, feature, groups, picks);
+    const option = found.record && classOptionChoiceSource({ ...found, id: featureId, level: spellLevel });
+    if (option?.feature.spells) {
+      const selected = subclassPicks[option.id] || {};
+      const choices = spellPickGroups(option.feature, selected).map(group => ({
+        ...group, staleSuffix: USER_PICK_STALE_SUFFIX.pick,
+        options: group.options.filter(item => item.value !== selected[group.key === "spell1" ? "spell2" : "spell1"]?.[0])
+      }));
+      appendFeaturePickGroups(section, option.id, option.feature, choices, selected);
+    }
+    if (focusedId) document.getElementById(focusedId)?.focus();
+  }
+
+  function appendFeaturePickGroups(section, featureId, feature, groups, picks) {
     if (!groups.length) return;
     const controls = element("div", "user-feat-controls user-subclass-picks");
     groups.forEach(group => {
@@ -9539,7 +9608,6 @@
     });
     if (!controls.childElementCount) return;
     section.appendChild(controls);
-    if (focusedId) document.getElementById(focusedId)?.focus();
   }
 
   const MISSING_OPTION_TEXT = "這個選項已從子職刪除，不會生效。請改選其他選項，或取消勾選。";
@@ -9686,7 +9754,7 @@
 
   function getSubclassPickIssues() {
     if (typeof document === "undefined") return [];
-    return [...activeUserClassFeatures(), ...activeSubclassFeatures()].flatMap(({ record, subclass, feature, id, level }) => {
+    return [...classChoiceSources(activeUserClassFeatures()), ...activeSubclassFeatures()].flatMap(({ record, subclass, feature, id, level }) => {
       const lead = `${feature.name}（${record?.name || subclass.shortName + "子職"}）：`;
       const optionIssue = featureOptionIssue(record || subclass, feature, id, level, lead);
       return [...(optionIssue ? [optionIssue] : []), ...spellPickIssues(id, feature, lead, level, record ? level : undefined),
@@ -10288,16 +10356,16 @@
   }
 
   function createFeatureOptionEditor({ prefix, index, nextIndex, value, level, editorTable, editorContext, optionTextUsed, syncOptionCounts,
-    strictFixedChoices = false, createTemplateEditor, armorModes = false }) {
+    strictFixedChoices = false, createTemplateEditor, armorModes = false, classChoices = false }) {
     const set0 = value.optionSet || null;
     let itemSeq = Math.max(set0?.itemSeq || value.optionSetSeq || 0, ...(set0?.items || []).map(item => item.n));
     let items = [];
     let enabled = Boolean(set0);
     const wrap = element("div", "user-subclass-optionset-wrap");
-    const addSet = element("button", "user-content-add user-subclass-optionset__add", "＋ 加上選項清單（單選組或從清單選 N 項）");
+    const addSet = element("button", "user-content-add user-subclass-optionset__add", "＋ 加上選項清單，讓玩家挑選");
     addSet.type = "button";
     const box = element("fieldset", "user-content-box user-content-compact user-subclass-optionset");
-    box.appendChild(element("legend", "", "選項清單（選填）"));
+    box.appendChild(element("legend", "", "選項清單"));
     const radio = (mode, text) => {
       const label = element("label", "user-content-tick");
       const input = document.createElement("input");
@@ -10310,39 +10378,40 @@
       label.append(input, document.createTextNode(text));
       return { label, input };
     };
-    const singleRadio = radio("single", "單選組（2～4 選 1）");
-    const learnRadio = radio("learn", "從清單選 N 項");
+    const singleRadio = radio("single", "只選 1 項");
+    const learnRadio = radio("learn", "自訂項數");
     const ticks = element("div", "user-content-ticks");
     ticks.append(singleRadio.label, learnRadio.label);
-    const kindLine = compactLine("種類", ticks);
+    const kindLine = compactLine("玩家能選幾項？", ticks);
+    kindLine.line.setAttribute("role", "radiogroup");
+    kindLine.line.setAttribute("aria-label", "玩家能選幾項？");
     kindLine.line.classList.add("user-subclass-optionset__kind");
-    const armorToggle = armorModes ? choice("checkbox", { id: `${prefix}-armor-mode-${index}`, checked: Boolean(value.armorMode), text: "作為護甲模式" }) : null;
+    const armorToggle = armorModes ? choice("checkbox", { id: `${prefix}-armor-mode-${index}`, checked: Boolean(value.armorMode), text: "把選項設為護甲模式" }) : null;
     const armorTarget = armorModes && selectInput(`${prefix}-armor-mode-target-${index}`,
       [["", "請選擇"], ...Object.entries(CLASS_ARMOR_MODE_TARGETS)], value.armorMode?.target || "");
     if (armorTarget) attachFieldMessage(armorTarget);
     const armorTargetField = armorTarget && labeled("可用護甲", armorTarget);
     const changeOn = selectInput(`${prefix}-optionset-change-${index}`, Object.entries(OPTION_CHANGE_LABELS), set0?.changeOn || "rest");
-    changeOn.setAttribute("aria-label", "什麼時候可以換");
-    const changeLine = compactLine("可以換", changeOn);
+    changeOn.setAttribute("aria-label", "改選時機");
+    const changeLine = compactLine("改選時機", changeOn);
     const blankChangeOn = armorModes && new Option("請選擇", "");
     if (armorModes) {
       attachFieldMessage(changeOn);
       changeLine.line.appendChild(fieldMessages.get(changeOn));
     }
-    const countKind = selectInput(`${prefix}-optionset-count-kind-${index}`, [["fixed", "固定"], ["table", "等於等級表"]],
+    const countKind = selectInput(`${prefix}-optionset-count-kind-${index}`, [["fixed", "固定項數"], ["table", "依等級表調整"]],
       isPlainObject(set0?.count) ? "table" : "fixed");
-    countKind.setAttribute("aria-label", "數量怎麼算");
+    countKind.setAttribute("aria-label", "項數設定");
     const countNumber = numberInput(`${prefix}-optionset-count-${index}`, Number.isInteger(set0?.count) ? set0.count : 1, 1, SUBCLASS_LIMITS.learnOptions[1]);
     countNumber.setAttribute("aria-label", "選幾項");
     const countColumn = selectInput(`${prefix}-optionset-column-${index}`, [], "");
-    countColumn.setAttribute("aria-label", "等於等級表的哪一欄");
+    countColumn.setAttribute("aria-label", "決定可選項數的等級表欄位");
     attachFieldMessage(countColumn);
     const countUnit = element("span", "user-content-choice-text", "項");
     const countNote = element("span", "user-content-note user-subclass-optionset__levels");
-    const countLine = compactLine("選幾項", countKind, countNumber, countUnit, countColumn, countNote);
+    const countLine = compactLine("項數設定", countKind, countNumber, countUnit, countColumn, countNote);
     [countNumber, countColumn].forEach(input => countLine.line.appendChild(fieldMessages.get(input)));
-    const modeNote = element("p", "user-content-note");
-    const craftingNote = createTemplateEditor && element("p", "user-content-note", "這裡只設定方案；角色要在跑團模式製作才會取得物品。");
+    const modeNote = element("div", "user-subclass-optionset__guide");
     const craftingSettings = element("div", "user-content-name-row");
     const craftingLimit = createTemplateEditor && numberInput(`${prefix}-crafting-limit-${index}`, value.crafting?.limit ?? 1, 1, CLASS_CRAFTING_MAX);
     const craftingExpiry = createTemplateEditor && selectInput(`${prefix}-crafting-expiry-${index}`,
@@ -10351,29 +10420,30 @@
     if (createTemplateEditor) craftingSettings.append(labeled("最多同時保有", craftingLimit), labeled("期限", craftingExpiry));
     const listHead = element("div", "user-content-section__head");
     const listCount = element("span", "user-content-counter");
-    const listTitle = element("span", "user-subclass-optionset__title", "選項");
+    const textTotal = element("div", "user-content-note");
+    const listTitle = element("span", "user-subclass-optionset__title", "填寫選項");
     listHead.append(listTitle, listCount);
     const list = element("div", "user-content-list user-subclass-optionset__items");
     const addItem = element("button", "user-content-add", "＋ 新增選項");
     addItem.id = `${prefix}-optionset-add-${index}`;
     addItem.type = "button";
-    const removeSet = element("button", "user-content-item__remove", "移除選項清單");
+    const removeSet = element("button", "user-content-item__remove", "移除整份清單");
     removeSet.type = "button";
     const tools = element("div", "user-content-tools");
     tools.append(addItem, removeSet);
-    box.append(kindLine.line);
+    box.append(kindLine.line, changeLine.line, countLine.line);
     if (armorModes) box.append(armorToggle.row, armorTargetField);
-    box.append(changeLine.line, countLine.line, modeNote);
-    if (createTemplateEditor) box.append(craftingNote, craftingSettings);
-    box.append(listHead, list, tools);
+    box.appendChild(modeNote);
+    if (createTemplateEditor) box.appendChild(craftingSettings);
+    box.append(listHead, list, tools, textTotal);
     wrap.append(addSet, box);
     if (alchemy) wrap.appendChild(alchemy.box);
     const mode = () => learnRadio.input.checked ? "learn" : "single";
     const usingArmorMode = () => mode() === "single" && armorToggle?.input.checked === true;
-    const optionGrantNote = () => usingArmorMode() ? "只能給固定的值（不能再讓玩家選）。"
-      : "選了這個選項、而且達到能力等級才生效。只能給固定的值（不能再讓玩家選）。";
+    const optionGrantNote = () => usingArmorMode() ? "穿著指定的護甲並啟用這個模式時，角色卡會自動套用這些效果。"
+      : "玩家選這項後，角色卡會自動套用你指定的效果，例如獲得火焰抗性。";
     const limits = () => mode() === "learn" ? SUBCLASS_LIMITS.learnOptions : SUBCLASS_LIMITS.singleOptions;
-    // 「等於等級表」的下拉：等級表的數字欄；旁邊灰字列出各級數量（只列數值改變的等級）。
+    // 依等級表調整時，只列出數量有變化的等級。
     function syncColumnOptions() {
       const previous = countColumn.value || (isPlainObject(set0?.count) ? String(set0.count.column) : "");
       const numberColumns = editorTable().filter(column => column.kind === "number");
@@ -10391,11 +10461,49 @@
       alchemy?.syncCrafting(canCraft, hasTemplate);
     }
 
+    function syncGuide() {
+      if (!enabled) return;
+      const hasChoice = classChoices && items.some(item => item.playerChoice.value);
+      const [min, max] = limits();
+      if (items.length < min || items.length > max) {
+        modeNote.textContent = `請列出 ${min}～${max} 個${usingArmorMode() ? "護甲模式" : "選項"}，讓玩家挑選。`;
+      } else if (usingArmorMode()) {
+        modeNote.textContent = "玩家選擇模式時，會把它綁定在當時穿的護甲上。換下那件護甲，效果就會暫停。";
+      } else if (countKind.value === "table" && mode() === "learn") {
+        modeNote.textContent = "玩家能選幾項，取決於該職業等級在這一欄的數字。升級時可換掉 1 項，名額增加時會提醒補選。";
+      } else if (mode() === "learn") {
+        const count = Number(countNumber.value);
+        if (isInt(count, 1, items.length)) {
+          modeNote.replaceChildren(element("strong", "", `玩家從 ${items.length} 項中選 ${count} 項`),
+            "升級時可以換掉 1 項。想提供更多選擇，請在清單底部新增選項。");
+        } else modeNote.textContent = `目前有 ${items.length} 個選項。請填入 1～${items.length}，或先新增選項。`;
+      } else if (hasChoice) {
+        const heading = element("strong", "", `玩家從 ${items.length} 項中選 1 項`);
+        modeNote.replaceChildren(heading, ...items.map(({ name, playerChoice }, position) => {
+          const label = name.value.trim() || `選項 ${position + 1}`;
+          return element("div", "", `${label} → ${playerChoice.selectedOptions[0].textContent}`);
+        }));
+      } else if (classChoices && items.length === 2 && items.some(item => !item.name.value.trim())) {
+        modeNote.replaceChildren(element("strong", "", "二選一範例"),
+          "填好名稱和說明就能二選一。若要再選專長或戲法，請用下拉選單。",
+          element("div", "", "戰鬥訓練 → 選 1 個戰鬥風格專長"),
+          element("div", "", "自然之聲 → 選 2 種德魯伊戲法"));
+      } else {
+        modeNote.textContent = `玩家在職業頁從 ${items.length} 項中選 1 項，角色卡只會套用該項的效果。`;
+      }
+      if (hasChoice && (usingArmorMode() || mode() === "learn")) {
+        modeNote.appendChild(element("strong", "", "儲存後會移除各選項的專長與戲法設定。要保留設定，請選「只選 1 項」並取消護甲模式。"));
+      }
+    }
+
     function syncCounts() {
       const [, max] = limits();
       if (createTemplateEditor) syncCrafting();
-      listCount.textContent = `${items.length}／${max} 項・共 ${optionTextUsed()}／${SUBCLASS_LIMITS.optionTextTotal} 字`;
-      listCount.classList.toggle("user-content-counter--full", optionTextUsed() >= SUBCLASS_LIMITS.optionTextTotal);
+      syncGuide();
+      listCount.textContent = `已列 ${items.length} 項，最多 ${max} 項`;
+      const used = optionTextUsed();
+      textTotal.textContent = `所有能力的選項說明合計 ${used}／${SUBCLASS_LIMITS.optionTextTotal} 字`;
+      textTotal.classList.toggle("user-content-counter--full", used >= SUBCLASS_LIMITS.optionTextTotal);
       addItem.disabled = items.length >= max || itemSeq >= SUBCLASS_LIMITS.itemSeq;
       const outOfIds = !items.length && itemSeq > SUBCLASS_LIMITS.itemSeq - 2;
       addSet.disabled = outOfIds;
@@ -10417,11 +10525,11 @@
           if (!changeOn.value) changeOn.value = "rest";
           blankChangeOn.remove();
         }
-        listTitle.textContent = armorMode ? "護甲模式" : "選項";
+        listTitle.textContent = armorMode ? "填寫護甲模式" : "填寫選項";
         addItem.textContent = armorMode ? "＋ 新增護甲模式" : "＋ 新增選項";
-        if (craftingNote) craftingNote.hidden = armorMode;
         items.forEach(item => {
-          item.nameLabel.textContent = armorMode ? "模式名稱" : "選項名稱";
+          item.nameLabel.textContent = armorMode ? "模式名稱（必填）" : "選項名稱（必填）";
+          if (item.choiceField) item.choiceField.hidden = armorMode || learnMode;
           if (item.templateEditor) item.templateEditor.box.hidden = armorMode;
           const note = item.grants()?.box.querySelector('[data-grant-note="base"]');
           if (note) note.textContent = optionGrantNote();
@@ -10434,9 +10542,6 @@
       countUnit.hidden = table;
       countColumn.hidden = !table;
       syncColumnOptions();
-      modeNote.textContent = armorMode ? "角色確認後，模式會綁定當時穿戴的那件護甲；只有穿著該件護甲時，模式效果才生效。"
-        : learnMode ? "角色在職業頁勾選。數量變多時會提醒補選；升級時可以換掉一項。"
-        : "角色在職業頁這項能力下方選；可以換的時候，休息視窗會列出來讓玩家重選。";
       syncCounts();
     }
     function setEnabled(on, focus = false) {
@@ -10454,7 +10559,9 @@
       const itemIndex = nextIndex();
       const current = item || { n: ++itemSeq, name: "", text: "" };
       const fieldset = element("fieldset", "user-content-item user-subclass-option-item");
-      const legend = element("legend", "user-content-item__legend");
+      const legend = element("span", "user-content-item__legend");
+      legend.id = `${prefix}-option-title-${itemIndex}`;
+      fieldset.setAttribute("aria-labelledby", legend.id);
       const head = element("div", "user-subclass-option-item__tools");
       const iconButton = (text, label) => {
         const button = element("button", "user-content-icon-button", text);
@@ -10467,22 +10574,33 @@
       const remove = element("button", "user-content-item__remove", "刪除");
       remove.type = "button";
       remove.setAttribute("aria-label", "刪除這個選項");
-      head.append(up, down, remove);
+      head.append(legend, up, down, remove);
       const name = textInput(`${prefix}-option-name-${itemIndex}`, current.name, LIMITS.name);
       const nameCounter = counter(name, () => LIMITS.name);
-      const nameField = labeled(usingArmorMode() ? "模式名稱" : "選項名稱", name, nameCounter.output);
+      const nameField = labeled(usingArmorMode() ? "模式名稱（必填）" : "選項名稱（必填）", name, nameCounter.output);
       const text = textInput(`${prefix}-option-text-${itemIndex}`, current.text, SUBCLASS_LIMITS.optionText, { multiline: true });
       text.rows = 2;
       const textCounter = counter(text, () => SUBCLASS_LIMITS.optionText);
-      const textField = labeled("規則文字（供玩家閱讀）", text, textCounter.output);
+      const textField = labeled("給玩家的說明（必填）", text, textCounter.output);
+      text.placeholder = "說明選這項會獲得什麼，以及怎麼使用。";
+      const playerChoice = classChoices && selectInput(`${prefix}-option-choice-${itemIndex}`, [
+        ["", "不用再選"], ["style", "選 1 個戰鬥風格專長"],
+        ...SPELL_CLASS_IDS.filter(spellListHasCantrips).map(id => [id, `選 2 種${SPELL_CLASS_LABELS[id]}戲法`])
+      ], current.playerChoice?.list || current.playerChoice?.kind || "");
+      const choiceField = playerChoice && labeled("選這項後，玩家還要選什麼？", playerChoice);
+      if (choiceField) {
+        choiceField.hidden = usingArmorMode() || mode() !== "single";
+        playerChoice.addEventListener("change", syncGuide);
+      }
       let grantEditor = null;
       const grantBox = element("div", "user-subclass-option-item__grants");
-      const addGrant = element("button", "user-content-add", "＋ 設定角色卡給予");
+      const addGrant = element("button", "user-content-add", "＋ 設定角色卡自動套用的效果");
       addGrant.type = "button";
       const showGrants = () => {
         if (!grantEditor) {
           grantEditor = createGrantEditor({ prefix: `${prefix}-o${itemIndex}`, nextIndex, grants0: current.grants || {}, fixedOnly: true, strictFixedChoices,
-          ...(strictFixedChoices ? { allowGrant: classOptionAllowsGrant } : {}),
+            ...(strictFixedChoices ? { allowGrant: classOptionAllowsGrant } : {}),
+            legend: "角色卡自動套用的效果", addLabel: "＋ 選擇效果",
             baseNote: optionGrantNote() });
           grantBox.appendChild(grantEditor.box);
         }
@@ -10494,10 +10612,11 @@
       const templateEditor = createTemplateEditor?.({ index: itemIndex, value: item?.template, onChange: syncCrafting });
       if (templateEditor && usingArmorMode()) templateEditor.box.hidden = true;
       const entry = { n: current.n, fieldset, up, down, name, nameLabel: nameField.querySelector("label"), text, templateEditor,
-        extras: extrasOf(item, ["n", "name", "text", "grants", ...(createTemplateEditor ? ["template"] : [])]),
+        playerChoice, choiceField,
+        extras: extrasOf(item, ["n", "name", "text", "grants", ...(createTemplateEditor ? ["template"] : []), ...(classChoices ? ["playerChoice"] : [])]),
         grants: () => grantEditor, original: item,
         syncTitle(position) {
-          legend.textContent = `${usingArmorMode() ? "模式" : "選項"} ${position + 1}${name.value.trim() ? `：${name.value.trim()}` : ""}`;
+          legend.textContent = `${usingArmorMode() ? "模式" : "選項"} ${position + 1}`;
         } };
       if (current.grants) showGrants();
       name.addEventListener("input", () => syncCounts());
@@ -10521,9 +10640,10 @@
         syncOptionCounts();
         addItem.focus();
       });
-      fieldset.append(legend, head, nameField, textField);
-      if (templateEditor) fieldset.appendChild(templateEditor.box);
+      fieldset.append(head, nameField, textField);
+      if (choiceField) fieldset.appendChild(choiceField);
       fieldset.appendChild(grantBox);
+      if (templateEditor) fieldset.appendChild(templateEditor.box);
       list.appendChild(fieldset);
       items.push(entry);
       syncOptionCounts();
@@ -10534,6 +10654,7 @@
     [singleRadio.input, learnRadio.input].forEach(input => input.addEventListener("change", syncMode));
     armorToggle?.input.addEventListener("change", syncMode);
     countKind.addEventListener("change", syncMode);
+    countNumber.addEventListener("input", syncGuide);
     countColumn.addEventListener("change", syncColumnOptions);
     addItem.addEventListener("click", () => addOptionItem(null, true));
     (set0?.items || []).forEach(item => addOptionItem(item));
@@ -10564,10 +10685,10 @@
         const featureLevel = Number(level.value) || 1;
         const armorMode = usingArmorMode();
         const [min, max] = limits();
-        if (armorMode && !Object.hasOwn(OPTION_CHANGE_LABELS, changeOn.value)) flag("請選擇更改時機。", changeOn);
+        if (armorMode && !Object.hasOwn(OPTION_CHANGE_LABELS, changeOn.value)) flag("請選擇改選時機。", changeOn);
         const armorCountError = "請設定 2～4 個護甲模式。";
-        if (items.length < min) flag(armorMode ? armorCountError : `選項至少要 ${min} 個。`, addItem);
-        else if (items.length > max) flag(armorMode ? armorCountError : `${mode() === "single" ? "單選組" : "這份清單"}最多 ${max} 個選項。`, items[max].name);
+        if (items.length < min) flag(armorMode ? armorCountError : `請新增選項，讓玩家至少有 ${min} 項可以挑選。`, addItem);
+        else if (items.length > max) flag(armorMode ? armorCountError : `這份清單最多能有 ${max} 個選項，請刪除多出的選項。`, items[max].name);
         const result = { mode: mode() };
         if (mode() === "single") result.changeOn = changeOn.value;
         else if (countKind.value === "fixed") {
@@ -10576,7 +10697,7 @@
           result.count = count;
         } else {
           const column = table.find(item => item.kind === "number" && String(item.n) === countColumn.value);
-          if (!column) flag("請在等級表加一個數字欄，或改用固定數量。", countColumn);
+          if (!column) flag("請在等級表新增數字欄，或將項數設定改為「固定項數」。", countColumn);
           else if (!(tableValueAt(column, featureLevel) >= 1)) flag(`「${column.label}」在 ${featureLevel} 級還沒有值（至少要 1）。`, countColumn);
           else if (tableColumnMax(column) > items.length) flag(`「${column.label}」最多是 ${tableColumnMax(column)}，選項只有 ${items.length} 個。`, countColumn);
           result.count = { column: Number(countColumn.value) };
@@ -10589,7 +10710,10 @@
           if (!text) flag(strictFixedChoices && !item.text.value.length ? "請填寫說明。" : "說明不能只有空白。", item.text, !item.text.value.length);
           const grants = item.grants()?.read(flag, item.original?.grants) || extrasOf(item.original?.grants, GRANT_KEYS);
           const template = armorMode ? null : item.templateEditor?.read();
-          return { n: item.n, name, text, ...(Object.keys(grants).length ? { grants } : {}), ...(template ? { template } : {}), ...item.extras };
+          const choice = !armorMode && mode() === "single" && item.playerChoice?.value;
+          const playerChoice = choice === "style" ? { kind: "style" } : choice ? { kind: "cantrips", list: choice } : null;
+          return { n: item.n, name, text, ...(playerChoice ? { playerChoice } : {}),
+            ...(Object.keys(grants).length ? { grants } : {}), ...(template ? { template } : {}), ...item.extras };
         });
         return { ...result, ...extrasOf(set0, ["mode", "changeOn", "count", "itemSeq", "items"]) };
       },
@@ -10813,7 +10937,7 @@
 
   function createClassFeatureOptionEditor({ index, nextIndex, value, level, classId, editorTable, optionTextUsed, syncOptionCounts, createTemplateEditor }) {
     const editor = createFeatureOptionEditor({ prefix: "user-cl", index, nextIndex, value, level, editorTable,
-      editorContext: () => subclassNameContext(classId, editorTable()), optionTextUsed, syncOptionCounts, strictFixedChoices: true, createTemplateEditor, armorModes: true });
+      editorContext: () => subclassNameContext(classId, editorTable()), optionTextUsed, syncOptionCounts, strictFixedChoices: true, createTemplateEditor, armorModes: true, classChoices: true });
     return withGrantFieldValidation({
       ...editor,
       read(flag = () => {}) {
@@ -12760,7 +12884,7 @@
       activeSubclassFeatures().filter(({ feature }) => feature.spells?.length).forEach(({ subclass, feature, id, level, classId }) => {
         collect(feature, id, subclassPicks[id], level, "", { kind: "subclass", name: feature.name, owner: subclass.name, classId });
       });
-      activeUserClassFeatures().filter(({ feature }) => feature.spells?.length).forEach(({ record, feature, id, level, classId }) => {
+      classChoiceSources(activeUserClassFeatures()).filter(({ feature }) => feature.spells?.length).forEach(({ record, feature, id, level, classId }) => {
         collect(feature, id, subclassPicks[id], level, "", { kind: "class", name: feature.name, owner: record.name, classId });
       });
       const raceLevel = typeof document === "undefined" ? 0 : characterLevelForRace();
@@ -21686,6 +21810,7 @@
     setArmorModeChoice,
     getActiveArmorModeEffectSources,
     createClassFeatureTableEditor,
+    getClassFeatSlots,
     getClassFeatSelection,
     setClassFeatSelection,
     getClassEquipmentChoices,

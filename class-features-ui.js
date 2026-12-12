@@ -3187,7 +3187,7 @@ function getMissingClassFeatureChoiceSections(classId = getStartingClassValue())
 
 // These fields edit the existing canonical controls. They carry no character
 // state of their own, and resolve the source again after spell rows are rebuilt.
-function appendClassFeatureLinkedSelect(container, labelText, getSource, links, getOptions, showView = true) {
+function appendClassFeatureLinkedSelect(container, links, { label: labelText, getSource, getOptions, showView = true, feat = false }) {
   const field = document.createElement("div");
   field.className = "class-feature-linked-field";
   const label = document.createElement("label");
@@ -3204,6 +3204,7 @@ function appendClassFeatureLinkedSelect(container, labelText, getSource, links, 
   view.textContent = "查看";
   view.setAttribute("aria-label", `查看${labelText}詳情`);
   view.addEventListener("click", () => {
+    if (feat) return showFeatChoiceDetail(select, view);
     const spell = SpellCatalog.getSpell(getSource()?.value);
     if (spell) window.quickBuild?.openSpellDetail?.(spell, view);
   });
@@ -3222,9 +3223,13 @@ function appendClassFeatureLinkedSelect(container, labelText, getSource, links, 
     const html = getOptions ? getOptions() : source?.innerHTML;
     if (typeof html === "string" && select.innerHTML !== html) select.innerHTML = html;
     select.value = source?.value || "";
+    select.disabled = !source || source.disabled;
+    if (feat) {
+      view.disabled = !select.value;
+      return;
+    }
     // 來源存的是找不到的自創法術時，這個鏡像選單也顯示舊資料選項（來源的值不動）。
     if (source?.value && select.value !== source.value) keepMissingCustomSpellOption(select, source.value);
-    select.disabled = !source || source.disabled;
     view.hidden = !showView || labelText === "魔法學徒法表";
     view.disabled = !SpellCatalog.getSpell(select.value);
     markPreparedSpellOptions(select);
@@ -3250,12 +3255,19 @@ function createClassFeatureAdditionalChoices(content) {
         mount.dataset.classFeatureAdditional = key;
         parent.appendChild(mount);
         const links = [];
-        fields.forEach(({ label, getSource, getOptions, showView }) => appendClassFeatureLinkedSelect(mount, label, getSource, links, getOptions, showView));
+        fields.forEach(field => appendClassFeatureLinkedSelect(mount, links, field));
         entry = { mount, links };
         mounts.set(key, entry);
       }
       entry.links.forEach(sync => sync());
     };
+    // 自創職業單選組的專長格與數值頁共用來源，切換選項後重新掛在該能力下方。
+    content.querySelectorAll("input[data-user-option]:checked").forEach(input => {
+      const getSource = () => document.getElementById(getFeatChoiceId(input.id));
+      if (getSource()) add(input.id, input.closest("section[data-user-feature]"), [
+        { label: "戰鬥風格專長", getSource, feat: true }
+      ], false);
+    });
     content.querySelectorAll("[data-feat-choice]").forEach(wrap => {
       const key = wrap.dataset.featChoice;
       const row = () => document.querySelector(`#feats-area [data-source-key="${key}"]`);

@@ -367,6 +367,7 @@ async function verifyAttachedLibraries(page, classId, subclassId) {
   await openLibrary(page);
   const classGroup = await openKind(page, "classes");
   await classGroup.locator(".user-library-item__edit").first().click();
+  await dialog(page).locator(".user-subclass-feature > summary").first().click();
   await page.locator("#user-cl-feature-1-resource-share").check();
   await action(page, "儲存職業").click();
   await action(page, "關閉").click();
@@ -415,6 +416,7 @@ async function verifyAttachedLibraries(page, classId, subclassId) {
   await openLibrary(page);
   await openKind(page, "classes");
   await classGroup.locator(".user-library-item__edit").first().click();
+  await dialog(page).locator(".user-subclass-feature > summary").first().click();
   await page.locator("#user-cl-feature-1-resource-share").uncheck();
   await action(page, "儲存職業").click();
   await dialog(page).getByRole("alert").filter({ hasText: /子職「觀潮守望者」.*選項庫「潮線符記」/su }).waitFor();
@@ -1115,6 +1117,143 @@ async function verifyMainClassSpellGrant(page, classId) {
   console.log("借霧燈：兼職給予法術、施法屬性與名額、短休恢復、缺件及分享通過。");
 }
 
+async function testClassOptionChoices(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 375, height: 812 }, reducedMotion: "reduce" });
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  try {
+    await boot(page, url);
+    await openLibrary(page);
+    const classes = await openKind(page, "classes");
+    await action(page, "＋新增自創職業").click();
+    await fillClassBasics(page, "巡潮者");
+    const intro = "守望潮線。\n<潮聲> & 航道";
+    await page.locator("#user-cl-intro").fill(intro);
+    await action(page, "＋新增能力").click();
+    await page.locator("#user-cl-feature-1-level").fill("2");
+    await page.locator("#user-cl-feature-1-name").fill("潮汐訓練");
+    const summary = dialog(page).locator(".user-subclass-feature > summary").first();
+    assert.equal(await summary.textContent(), "2 級　潮汐訓練");
+    await summary.click();
+    await action(page, "儲存職業").click();
+    const text = page.locator("#user-cl-feature-1-text");
+    assert.equal(await text.evaluate(el => document.activeElement === el), true);
+    await text.fill("選擇一種訓練。");
+    await action(page, "＋ 加上選項清單，讓玩家挑選").click();
+    const guide = dialog(page).locator(".user-subclass-optionset__guide:visible");
+    assert.match(await guide.innerText(), /二選一範例/u);
+    const options = dialog(page).locator(".user-subclass-option-item");
+    for (const [index, [label, choice]] of [["戰技", "style"], ["自然之聲", "druid"]].entries()) {
+      const option = options.nth(index);
+      await option.locator('input[id*="-option-name-"]').fill(label);
+      await option.locator("textarea").fill("研習" + label);
+      await option.getByLabel("選這項後，玩家還要選什麼？").selectOption(choice);
+    }
+    assert.deepEqual(await guide.locator("div").allTextContents(), ["戰技 → 選 1 個戰鬥風格專長", "自然之聲 → 選 2 種德魯伊戲法"]);
+    await dialog(page).getByRole("radio", { name: "自訂項數" }).check();
+    assert.match(await guide.innerText(), /儲存後會移除/u);
+    await dialog(page).getByRole("radio", { name: "只選 1 項" }).check();
+    assert.match(await guide.innerText(), /自然之聲 → 選 2 種德魯伊戲法/u);
+    const fits = () => dialog(page).locator(".app-dialog__body").evaluate(el => el.scrollWidth <= el.clientWidth + 1);
+    assert.ok(await fits());
+    await summary.click();
+    await action(page, "＋新增能力").click();
+    assert.equal(await text.isVisible(), false);
+    await page.locator("#user-cl-feature-2-name").fill("辨潮");
+    await page.locator("#user-cl-feature-2-text").fill("辨認潮汐。");
+    await action(page, "儲存職業").click();
+    await classes.locator(".user-library-item__edit").click();
+    assert.equal(await page.locator("#user-cl-intro").inputValue(), intro);
+    assert.equal(await dialog(page).locator(".user-subclass-feature[open]").count(), 0);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await summary.click();
+    assert.equal(await options.nth(1).getByLabel("選這項後，玩家還要選什麼？").inputValue(), "druid");
+    await options.nth(1).getByRole("button", { name: "上移這個選項" }).click();
+    assert.equal(await guide.locator("div").first().textContent(), "自然之聲 → 選 2 種德魯伊戲法");
+    assert.ok(await fits());
+    await action(page, "儲存職業").click();
+    await action(page, "關閉").click();
+    const classId = await page.evaluate(() => {
+      const id = UserContent.getClasses()[0].id;
+      applyStateObject({ class: id, level: "2" });
+      showTab("basic");
+      openCharacterFeatures("class");
+      return id;
+    });
+    assert.deepEqual(await page.locator("#classCreationInfo .class-feature-tagline p").allTextContents(), intro.split("\n"));
+    const feature = classId + "-f1";
+    const style = feature + "-o1";
+    const magic = feature + "-o2";
+    const row = page.locator(`#feats-area [data-source-key="${style}"] select`).first();
+    const spells = target => target.evaluate(() => UserContent.getActiveGrantedSpells().map(entry => entry.spellId));
+    const close = () => page.locator("#character-features-modal .app-dialog__close").click();
+    await page.locator("#" + style).check();
+    await page.locator(`[data-class-feature-additional="${style}"] select`).selectOption("箭術");
+    await page.locator(`[data-class-feature-additional="${style}"] button`).click();
+    await action(page, "關閉").click();
+    await close();
+    assert.equal(await row.inputValue(), "箭術");
+    const styleActive = () => page.evaluate(() => hasFightingStyleFeature()
+      && getFeatUsageEntries().some(entry => entry.usable && entry.value === "箭術"));
+    assert.ok(await styleActive());
+    await page.evaluate(() => { openCharacterFeatures("class"); });
+    await page.locator("#" + magic).check();
+    assert.equal(await row.count(), 0);
+    assert.equal(await page.evaluate(() => hasFightingStyleFeature()), false);
+    const pick = n => page.locator(`#${magic}-pick-spell${n}-1`);
+    assert.equal(await pick(1).locator('option[value="sacred-flame"]').count(), 0);
+    await pick(1).selectOption("druidcraft");
+    assert.equal(await pick(2).locator('option[value="druidcraft"]:enabled').count(), 0);
+    assert.ok(await page.evaluate(id => UserContent.getSubclassPickIssues().some(issue => issue.selector === "#" + id + "-pick-spell2-1"), magic));
+    await pick(2).selectOption("produce-flame");
+    assert.deepEqual(await spells(page), ["druidcraft", "produce-flame"]);
+    const prepared = () => page.evaluate(id => SpellManagement.getSourceEntries()
+      .filter(entry => entry.sourceKey?.startsWith(id + "-s")).map(entry => entry.spellId).sort(), magic);
+    assert.deepEqual(await prepared(), ["druidcraft", "produce-flame"]);
+    await close();
+    await page.waitForFunction(id => JSON.parse(getStoredCharacterAutosave())?.__userContentPicks?.[id]?.spell2?.[0] === "produce-flame", magic);
+    await boot(page, url);
+    assert.deepEqual(await spells(page), ["druidcraft", "produce-flame"]);
+    const saved = await page.evaluate(() => JSON.parse(collectJsonExportText().text));
+    assert.deepEqual(saved.__userContentPicks[style].feat, ["箭術"]);
+    assert.equal(await page.evaluate(state => UserContent.isValidPickState(state), saved), true);
+    const shared = await page.evaluate(() => collectShareState());
+    assert.equal(shared.__userContentPicks[style], undefined);
+    assert.equal(shared.__userContent.classes[0].intro, intro);
+    const link = new URL(url);
+    link.hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    const viewer = await browser.newPage();
+    try {
+      await boot(viewer, link.href);
+      assert.deepEqual(await spells(viewer), ["druidcraft", "produce-flame"]);
+      await assertShareStorageIsolated(viewer);
+    } finally {
+      await viewer.close();
+    }
+    await page.evaluate(() => { openCharacterFeatures("class"); });
+    await page.locator("#" + style).check();
+    assert.ok(await styleActive());
+    assert.deepEqual(await spells(page), []);
+    assert.deepEqual(await prepared(), []);
+    assert.equal(await page.evaluate(id => collectShareState().__userContentPicks[id], magic), undefined);
+    await close();
+    await page.locator("#level").selectOption("1");
+    assert.equal(await styleActive(), false);
+    assert.equal(await page.evaluate(id => collectShareState().__userContentPicks?.[id], style), undefined);
+    await page.evaluate(({ saved, classId }) => {
+      applyStateObject({ ...saved, class: "rogue", level: "3", __multiclass: { enabled: true, classes: [{ classId, level: 2 }] } });
+    }, { saved, classId });
+    assert.deepEqual(await prepared(), ["druidcraft", "produce-flame"]);
+    assert.equal(await page.evaluate(({ feature, style }) => UserContent.setRestOptionChoice(feature, [style]), { feature, style }), true);
+    assert.ok(await styleActive());
+    assert.deepEqual(await prepared(), []);
+    assert.deepEqual(errors, []);
+    console.log("自創職業介紹、能力收合、錯誤定位、戰鬥風格與兩種戲法互斥、降級、重開與分享通過。");
+  } finally {
+    await page.close();
+  }
+}
+
 async function testDirectClassGrants(browser, url) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
   try {
@@ -1211,6 +1350,7 @@ async function testDirectClassGrants(browser, url) {
     }, { id, importedGrants });
     await openLibrary(page);
     await (await openKind(page, "classes")).locator(".user-library-item__edit").click();
+    await dialog(page).locator(".user-subclass-feature > summary").first().click();
     await page.locator("#user-cl-feature-1-text").fill("換一段能力說明，原給予和自選應保留。");
     await action(page, "儲存職業").click();
     await page.locator("#user-cl-name").waitFor({ state: "hidden" });
@@ -1360,11 +1500,11 @@ async function testClassFeatureTable(browser, url) {
     await page.locator("#user-cl-feature-1-text").fill("你可依潮刻的數目，回到途中已經標記過的位置。");
     await dialog(page).getByLabel("次數來源", { exact: true }).selectOption("table");
     await dialog(page).getByLabel("等級表數字欄", { exact: true }).selectOption({ label: "潮刻" });
-    await action(page, "＋ 加上選項清單（單選組或從清單選 N 項）").click();
-    await dialog(page).getByRole("radio", { name: "從清單選 N 項" }).check();
-    await dialog(page).getByLabel("數量怎麼算", { exact: true }).selectOption("table");
+    await action(page, "＋ 加上選項清單，讓玩家挑選").click();
+    await dialog(page).getByRole("radio", { name: "自訂項數" }).check();
+    await dialog(page).getByLabel("項數設定", { exact: true }).selectOption("table");
     const options = dialog(page).locator(".user-subclass-optionset");
-    await options.getByLabel("等於等級表的哪一欄", { exact: true }).selectOption({ label: "潮刻" });
+    await options.getByLabel("決定可選項數的等級表欄位", { exact: true }).selectOption({ label: "潮刻" });
     for (const [index, name] of ["礁根", "潮線", "浪脊"].entries()) {
       let row = options.locator(".user-subclass-option-item").nth(index);
       if (!await row.count()) {
@@ -1620,6 +1760,7 @@ async function testSpellSlotActions(browser, url) {
       await action(page, button).click();
       await minimum.waitFor({ state: "hidden" });
     };
+    await dialog(page).locator(".user-subclass-feature > summary").click();
     await configureCost("儲存職業", 2);
     await page.evaluate(id => { void UserContent.openSubclassEditor(id); }, subclassId);
     await dialog(page).locator("summary").filter({ hasText: "等級 3：潮光餘波" }).click();
@@ -2936,6 +3077,7 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
+    await testClassOptionChoices(browser, url);
     await testIndependentState(browser, url);
     await testSpellSlotActions(browser, url);
     await testFeatToggleState(browser, url);

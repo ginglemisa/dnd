@@ -320,6 +320,7 @@ async function testClassSpellbooks(browser, url) {
       void UserClassEditor.open({ classId: record.id });
     }, { record, spell, role });
     const nameField = page.getByLabel("書名", { exact: true }).first();
+    await page.locator(".user-subclass-feature > summary").filter({ hasText: "曉光筆記" }).click();
     assert.equal(await nameField.inputValue(), "曉光簿");
     await nameField.fill(" 法術書 ");
     await page.getByRole("button", { name: "儲存職業", exact: true }).click();

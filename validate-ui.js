@@ -11953,29 +11953,30 @@ async function verifyUserSubclassOptionEditor(browser, url) {
     await editor.locator("#user-sc-intro").fill("鏽與鐵的劍士。\n第二行。");
     const firstFeature = editor.locator(".user-subclass-feature").nth(0);
     await firstFeature.evaluate(details => { details.open = true; });
-    await firstFeature.getByRole("button", { name: "＋ 加上選項清單（單選組或從清單選 N 項）" }).click();
+    await firstFeature.getByRole("button", { name: "＋ 加上選項清單，讓玩家挑選" }).click();
     const set = firstFeature.locator(".user-subclass-optionset");
-    const counts = () => set.locator(".user-content-section__head .user-content-counter").textContent();
+    const counts = async () => [await set.locator(".user-content-section__head .user-content-counter").textContent(),
+      await set.getByText(/^所有能力的選項說明合計/u).textContent()];
     assert.deepEqual([await counts(), await set.locator('select[id^="user-sc-optionset-change-"]').inputValue(), await set.locator(".user-subclass-optionset__kind + .user-content-line").isVisible()],
-      ["2／4 項・共 0／12000 字", "rest", true], "a new list starts as a single choice with two empty options");
+      [["已列 2 項，最多 4 項", "所有能力的選項說明合計 0／12000 字"], "rest", true], "a new list starts as a single choice with two empty options");
     // 選項的給予只有固定：抗性沒有「玩家選」那一行，也沒有「顯示給予那一行」的開關。
     const items = set.locator(".user-subclass-option-item");
     await items.nth(0).locator('input[id^="user-sc-option-name-"]').fill("灼鏽");
     await items.nth(0).locator('textarea[id^="user-sc-option-text-"]').fill("命中時 +1d6 火焰（{力量}）。");
     await items.nth(1).locator('input[id^="user-sc-option-name-"]').fill("寒鏽");
     await items.nth(1).locator('textarea[id^="user-sc-option-text-"]').fill("冷凍抗性。");
-    await items.nth(1).getByRole("button", { name: "＋ 設定角色卡給予" }).click();
+    await items.nth(1).getByRole("button", { name: "＋ 設定角色卡自動套用的效果" }).click();
     await items.nth(1).locator('select[id$="-grant-add"]').selectOption("resistances");
     assert.deepEqual(await items.nth(1).evaluate(item => [Array.from(item.querySelectorAll(".user-content-line"), line => line.hidden ? "" : line.querySelector(".user-content-line__label").textContent).filter(Boolean),
       item.querySelector('[id$="-show-grant-line"]').closest(".user-content-choice-row").hidden, item.querySelector('[data-grant-note="base"]').textContent]),
-    [["固定"], true, "選了這個選項、而且達到能力等級才生效。只能給固定的值（不能再讓玩家選）。"], "option grants only offer fixed values");
+    [["固定"], true, "玩家選這項後，角色卡會自動套用你指定的效果，例如獲得火焰抗性。"], "option grants only offer fixed values");
     await items.nth(1).locator('input[id*="-grant-resistances-fixed-"][value="cold"]').check();
-    assert.equal(await counts(), "2／4 項・共 23／12000 字", "the counter adds up the option text of the whole subclass");
+    assert.deepEqual(await counts(), ["已列 2 項，最多 4 項", "所有能力的選項說明合計 23／12000 字"], "the counter adds up the option text of the whole subclass");
     // 改成從清單選 N 項、數量照等級表：等級表的數字欄最大 3、選項只有 2 個時擋下。
     await set.locator('input[value="learn"]').check();
     await set.locator('select[id^="user-sc-optionset-count-kind-"]').selectOption("table");
-    assert.deepEqual([await counts(), await set.locator(".user-subclass-optionset__levels").textContent(), await set.evaluate(box => box.querySelector(":scope > p.user-content-note").textContent)],
-      ["2／30 項・共 23／12000 字", "3 級 2 項、10 級 3 項", "角色在職業頁勾選。數量變多時會提醒補選；升級時可以換掉一項。"], "learn mode counts against 30 and lists the table values");
+    assert.deepEqual([await counts(), await set.locator(".user-subclass-optionset__levels").textContent(), await set.locator(".user-subclass-optionset__guide").textContent()],
+      [["已列 2 項，最多 30 項", "所有能力的選項說明合計 23／12000 字"], "3 級 2 項、10 級 3 項", "玩家能選幾項，取決於該職業等級在這一欄的數字。升級時可換掉 1 項，名額增加時會提醒補選。"], "learn mode counts against 30 and lists the table values");
     await editor.locator(".app-dialog__button--primary").click();
     assert.equal(await set.locator('select[id^="user-sc-optionset-column-"]').evaluate(select => document.getElementById(select.getAttribute("aria-describedby")).textContent),
       "「鏽紋次數」最多是 3，選項只有 2 個。", "a table column larger than the list is refused");

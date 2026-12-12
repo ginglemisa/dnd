@@ -507,9 +507,8 @@ function appendClassFeatChoiceSpecs(specs, cls, level, { multiclass = false, nam
   const className = named ? rules?.name || "" : "";
   const base = { source: "class", classId: cls, ...(multiclass ? { multiclass: true } : {}), ...(className ? { className } : {}) };
   if (rules?.source === "user") {
-    rules.features.forEach(feature => {
-      if (feature.level > level || !["general", "style", "epic"].includes(feature.feat)) return;
-      specs.push({ ...base, key: feature.id, label: feature.name, type: feature.feat, level: feature.level, active: true, userClassFeat: true });
+    window.UserContent.getClassFeatSlots(cls, level).forEach(slot => {
+      specs.push({ ...base, ...slot, active: true, userClassFeat: true });
     });
     return;
   }
@@ -543,7 +542,8 @@ function hasFightingStyleFeature() {
   const isChecked = id => typeof window.isCharacterClassOptionChecked === "function"
     ? window.isCharacterClassOptionChecked(id) : document.getElementById(id)?.checked === true;
   return (window.getCharacterClassEntries?.() || []).some(({ classId, level }) =>
-    (window.getClassFeatureRules?.(classId) || []).some(feature => level >= feature.level && (feature.feat === "style"
+    window.UserContent?.isUserClassId(classId) ? window.UserContent.getClassFeatSlots(classId, level).some(slot => slot.type === "style")
+    : (window.getClassFeatureRules?.(classId) || []).some(feature => level >= feature.level && (feature.feat === "style"
       || (feature.options || []).some(option => option.featChoice && isChecked(option.id)))));
 }
 

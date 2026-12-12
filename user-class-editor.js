@@ -58,6 +58,9 @@
     return !message;
   }
   function focusFieldError(control, message) {
+    for (let parent = control.parentElement; parent; parent = parent.parentElement) {
+      if (parent.tagName === "DETAILS") parent.open = true;
+    }
     control.focus({ preventScroll: true });
     const body = control.closest(".app-dialog__body");
     if (!body) return;
@@ -223,9 +226,10 @@
 
   function craftingTemplateEditor(library, dialogs, { index, value, onChange }) {
     let template = value;
-    const wrapper = node("div", "user-content-field");
+    const wrapper = node("details", "user-class-option-crafting");
+    wrapper.open = Boolean(value);
     const status = node("p", "user-content-note");
-    const heading = node("span", "user-content-field__head", "成品模板（選填）");
+    const heading = node("summary", "", "讓玩家製作物品（選填）");
     const key = `user-cl-option-template-${index}`;
     heading.id = key + "-label";
     status.id = key + "-status";
@@ -248,11 +252,11 @@
     }, "user-content-delete");
     const tools = node("div", "user-content-tools");
     tools.append(choose, remove);
-    wrapper.append(heading, status, tools);
+    wrapper.append(heading, node("p", "user-content-note", "在這裡指定可製作的物品。玩家在跑團模式完成製作後，物品才會加入物品欄。"), status, tools);
     function update() {
       const exists = template && library.getClassCraftingChoices().some(item => item.kind === template.kind && item.id === template.id);
       status.textContent = template ? exists ? library.getClassEquipmentItemLabel(template)
-        : `找不到的成品模板（${template.id}）` : "未選擇";
+        : `找不到的成品模板（${template.id}）` : "尚未指定物品";
       remove.hidden = !template;
     }
     update();
@@ -709,6 +713,8 @@
     const nameAllowance = draft.name.match(/\(\d{1,3}\)$/u)?.[0].length || 0;
     const name = field("職業名稱（必填）", input("user-cl-name", draft.name, { maxLength: limits.name + nameAllowance }));
     const nameEn = field("英文名稱（選填）", input("user-cl-name-en", draft.nameEn, { maxLength: limits.nameEn }));
+    const intro = field("職業介紹（選填）", input("user-cl-intro", draft.intro, { maxLength: limits.intro, multiline: true }));
+    intro.control.placeholder = "介紹這個職業的特色，顯示在核心創角資訊上方。";
     const die = field("生命骰", select("user-cl-die", draft.hitDie, [6, 8, 10, 12].map(die => [die, "d" + die])));
     const shorts = box("簡稱（選填）");
     const shortFields = [["narrow", "一字頁籤"], ["medium", "兩字頁籤"], ["pdf", "PDF"]].map(([key, label]) => (
@@ -730,7 +736,7 @@
     name.control.required = true;
     primary.wrapper.querySelector("legend").append(node("small", "user-content-note", "（至少選一項）"));
     saves.wrapper.querySelector("legend").append(node("small", "user-content-note", "（選兩項）"));
-    content.append(row(name, die), nameEn.wrapper, primary.wrapper, saves.wrapper, skillBox, toolFields.area);
+    content.append(row(name, die), nameEn.wrapper, intro.wrapper, primary.wrapper, saves.wrapper, skillBox, toolFields.area);
     const starting = proficiencyFields(content, "user-cl-starting", "起始職業熟練", draft.proficiencies, options);
     const multiclass = proficiencyFields(content, "user-cl-mc", "兼職熟練", draft.multiclass.proficiencies || {}, options);
     const milestones = checks("user-cl-subclass-levels", "子職能力等級", Object.fromEntries(
@@ -832,9 +838,21 @@
     function addFeature(existing, focus = false) {
       const number = existing?.n ?? ++featureSeq;
       const key = "user-cl-feature-" + number;
-      const section = box("能力");
+      const section = node("details", "user-subclass-feature");
+      section.open = !existing;
+      const summary = node("summary");
+      const caption = node("span", "user-subclass-feature__title");
+      const body = node("div", "user-subclass-feature__body");
+      summary.append(caption);
+      section.append(summary, body);
       const level = field("取得等級", input(key + "-level", existing?.level ?? 1, { type: "number", min: 1, max: 20 }));
       const title = field("能力名稱（必填）", input(key + "-name", existing?.name, { maxLength: limits.name }));
+      const syncTitle = () => {
+        caption.textContent = `${level.control.value || "未填"} 級　${title.control.value.trim() || "未命名能力"}`;
+      };
+      level.control.addEventListener("input", syncTitle);
+      title.control.addEventListener("input", syncTitle);
+      syncTitle();
       const text = field("規則文字（供玩家閱讀，必填）", input(key + "-text", existing?.text, { maxLength: limits.featureText, multiline: true }));
       const attack = field("執行攻擊動作的次數", select(key + "-attacks", existing?.extraAttack?.attacks ?? "", [
         ["", "依角色原有規則"], ["2", "2 次"], ["3", "3 次"], ["4", "4 次"]
@@ -889,7 +907,7 @@
       title.control.addEventListener("input", syncFeatureEditors);
       title.control.required = true;
       text.control.required = true;
-      section.append(row(level, title), text.wrapper, actionsEditor.box, resourceEditor.box, hintEditor.box, grantEditor.box, entry.stateEditors.stateEditor.box,
+      body.append(row(level, title), text.wrapper, actionsEditor.box, resourceEditor.box, hintEditor.box, grantEditor.box, entry.stateEditors.stateEditor.box,
         entry.stateEditors.stateGrants.box, optionEditor.box, attack.wrapper, attunement.wrapper, dyingRescue.area, chargeConversion.area,
         spellStorage.area, spellbook.area, entry.deployable.area, entry.transformation.box, feat.wrapper, spellEditor.box, remove);
       featureRows.push(entry);
@@ -988,14 +1006,15 @@
         key, entry.control.value.trim() || (key === "medium" ? prefix : first)
       ]));
       const selectedSkills = availableSkills.values();
-      const { equipment: previousEquipment, table: previousTable, ...base } = draft;
+      const { equipment: previousEquipment, table: previousTable, intro: previousIntro, ...base } = draft;
+      const description = intro.control.value.trim();
       const table = tableEditor.read(flagDetailError);
       const gear = equipment.read(flagDetailError);
       const proficiencies = starting();
       const tools = toolFields.read(flagDetailError);
       if (tools) proficiencies.tools = tools;
       else delete proficiencies.tools;
-      return { ...base, name: className, nameEn: nameEn.control.value.trim(), shortName, hitDie: Number(die.control.value),
+      return { ...base, name: className, nameEn: nameEn.control.value.trim(), ...(description ? { intro: description } : {}), shortName, hitDie: Number(die.control.value),
         primaryAbility: { [mode.control.value]: primary.values() }, saves: saves.values(),
         skills: { choose: Number(skillCount.control.value), from: selectedSkills.length === skills.length ? "any" : selectedSkills },
         proficiencies, multiclass: { ...draft.multiclass, proficiencies: multiclass() },

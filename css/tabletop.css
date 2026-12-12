@@ -2727,15 +2727,54 @@ button.user-reference-picker__result {
   opacity: 0.6;
 }
 
-/* 選項清單的編輯（4c）：每個選項一個框，↑↓刪除靠右；「選項」標題與計數同一行。 */
+/* 選項清單先說明玩家怎麼選，再編輯各項內容。 */
+.user-subclass-optionset__guide {
+  min-width: 0;
+  margin: 0.2rem 0 0.4rem;
+  padding: 0.4rem 0.65rem;
+  border-left: 3px solid var(--accent);
+  background: var(--surface);
+  color: var(--text-body);
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.user-subclass-optionset__guide strong {
+  display: block;
+  color: var(--text);
+}
+
+.user-subclass-optionset > .user-content-section__head {
+  flex-wrap: wrap;
+  row-gap: 0.1rem;
+}
+
 .user-subclass-optionset__title {
   font-weight: 800;
 }
 
 .user-subclass-option-item__tools {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
   gap: 0.3rem;
+}
+
+.user-subclass-option-item__tools > .user-content-item__legend {
+  padding: 0;
+  margin-right: auto;
+}
+
+.user-class-option-crafting > summary {
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.user-class-option-crafting[open] {
+  display: grid;
+  gap: 0.35rem;
 }
 
 .user-subclass-optionset__items {
@@ -2779,9 +2818,7 @@ button.user-reference-picker__result {
 }
 
 .user-content-line--inline > .user-content-line__body,
-.user-content-line--inline .user-content-ticks,
-.user-subclass-optionset__kind > .user-content-line__body,
-.user-subclass-optionset__kind .user-content-ticks {
+.user-content-line--inline .user-content-ticks {
   display: contents;
 }
 
