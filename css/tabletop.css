@@ -1036,6 +1036,7 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
 
 .app-dialog__body .al-rules-content p {
   margin: 0 0 0.6rem;
+  color: inherit;
   white-space: normal;
 }
 
@@ -1043,6 +1044,24 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
   margin: 1rem 0 0.35rem;
   color: var(--text);
   font-size: var(--fs-base);
+}
+
+.al-rules-warning {
+  margin-bottom: 1rem;
+  padding: 0.75rem;
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius-md);
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.al-rules-warning h3 {
+  margin-top: 0;
+  color: inherit;
+}
+
+.al-rules-warning p:last-child {
+  margin-bottom: 0;
 }
 
 .al-rules-content ul {
@@ -1055,6 +1074,24 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
 }
 
 .al-rules-content strong {
+  color: var(--text);
+}
+
+.al-rules-content table {
+  width: 100%;
+  margin-top: 0.5rem;
+  border-collapse: collapse;
+}
+
+.al-rules-content th,
+.al-rules-content td {
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--border);
+  text-align: center;
+}
+
+.al-rules-content thead {
+  background: var(--surface-soft);
   color: var(--text);
 }
 
