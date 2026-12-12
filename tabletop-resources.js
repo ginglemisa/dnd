@@ -634,7 +634,7 @@
     const content = createElement("div", "tabletop-rest-dialog");
     const status = createElement("dl", "tabletop-rest-hit-dice-status");
     status.setAttribute("role", "status");
-    // 兩個以上職業（C4）：選這次要擲哪一種（預設剩餘中骰子最大的，用完就換到下一個還有的，B7）。
+    // 兩個以上職業（C4）：選這次要用哪一種（預設剩餘中骰子最大的，用完就換到下一個還有的，B7）。
     const initial = globalScope.TabletopMode.getHitDiceContext(healingEffects);
     let picker = null;
     let selected = "";
@@ -642,7 +642,7 @@
     if (initial.multiple) {
       picker = createElement("div", "tabletop-rest-hit-dice-picker");
       const headingId = `tabletop-rest-hit-dice-heading-${Date.now()}`;
-      const heading = createElement("p", "tabletop-rest-hit-dice-picker__heading", "這次要擲哪一種生命骰？");
+      const heading = createElement("p", "tabletop-rest-hit-dice-picker__heading", "這次要用哪一種生命骰？");
       heading.id = headingId;
       const group = createElement("div", "tabletop-rest-hit-dice-picker__options");
       group.setAttribute("role", "radiogroup");
@@ -660,8 +660,7 @@
         group.appendChild(label);
         radios.push({ input, text });
       });
-      picker.append(heading, group, createElement("p", "tabletop-rest-hit-dice-picker__note",
-        "「用盡生命骰」會從大的骰子開始擲，直到 HP 全滿或生命骰全部用完，不管上面選了哪一種。"));
+      picker.append(heading, group);
     }
     const results = createElement("div", "tabletop-rest-dialog");
     results.id = "tabletop-rest-hit-dice-result";
@@ -670,7 +669,7 @@
     content.append(status);
     if (picker) content.appendChild(picker);
     const manual = createElement("details", "tabletop-rest-dialog");
-    const manualField = createElement("label", "", "本顆最後恢復的 HP（含全部加值）");
+    const manualField = createElement("label", "", "這顆生命骰共恢復多少 HP？請把所有加值一起算進去。");
     const amount = createElement("input");
     amount.type = "number";
     amount.min = "1";
@@ -747,8 +746,9 @@
     };
     apply.addEventListener("click", () => roll(false, Number(amount.value)));
     const actions = [
-      { label: initial.maximize ? "取最大值" : "擲骰", intent: "primary", resolve: () => roll(false) },
-      { label: "用盡生命骰", resolve: () => roll(true) },
+      { label: initial.maximize ? "用 1 顆，取最大值" : "擲骰", intent: "primary", resolve: () => roll(false) },
+      { label: "連續使用生命骰", resolve: () => roll(true),
+        note: `連續使用時，從最大的生命骰開始，HP 回滿或生命骰用完就停止。${initial.multiple ? "不受上方選擇影響。" : ""}` },
       { label: "結束", value: "finish" }
     ];
     if (update()) {
@@ -779,14 +779,15 @@
     const rollHitDie = createElement("button", "tabletop-inline-roll");
     rollHitDie.type = "button";
     rollHitDie.disabled = !maximize && !globalScope.DiceRoller?.isEnabled?.();
-    rollHitDie.setAttribute("aria-label", owner ? `擲${owner}的生命骰 D${hitDieSize}` : `擲生命骰 D${hitDieSize}`);
+    const dieLabel = `${owner ? owner + "的" : ""}生命骰 D${hitDieSize}`;
+    rollHitDie.setAttribute("aria-label", maximize ? `用 1 顆${dieLabel}，取最大值` : `擲${dieLabel}`);
     const hitDieSizeLabel = createElement("span", "hit-die-size", `D${hitDieSize}`);
     hitDieSizeLabel.setAttribute("aria-hidden", "true");
     rollHitDie.append(hitDieSizeLabel);
     rollHitDie.addEventListener("click", () => {
       const context = globalScope.TabletopMode.getHitDiceContext();
       if (context.hp !== null && context.maximumHp > 0 && context.hp >= context.maximumHp) {
-        globalScope.AppDialog.notify("HP已滿，不擲骰不扣生命骰資源。", { tone: "info" });
+        globalScope.AppDialog.notify("HP 已滿，不消耗生命骰。", { tone: "info" });
         return;
       }
       const result = globalScope.TabletopMode.spendHitDice({ count: 1, classId: entry.classId });
@@ -853,9 +854,7 @@
       }
       const confirmed = await globalScope.AppDialog?.requestDecision?.({
         title: owner ? `用${owner}的生命骰恢復 HP？` : "使用生命骰恢復",
-        message: owner
-          ? `會一顆一顆擲${owner}的生命骰（D${hitDieSize}），直到 HP 全滿，或${owner}的生命骰用完。`
-          : "是否消耗所有生命骰直至 HP 全滿？",
+        message: `會逐顆使用${dieLabel}，${maximize ? "每顆取最大值，" : ""}HP 回滿或${owner ? owner + "的" : ""}生命骰用完就停止。`,
         cancelLabel: "取消",
         confirmLabel: "開始恢復",
         initialFocus: "primary",

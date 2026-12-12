@@ -1339,6 +1339,7 @@ button.tabletop-hint-row__toggle:focus-visible {
 .tabletop-custom-spell-check input {
   width: auto;
   margin: 0;
+  accent-color: var(--accent);
 }
 
 .tabletop-custom-spell-meta {
@@ -1382,9 +1383,10 @@ button.tabletop-hint-row__toggle:focus-visible {
 }
 
 .tabletop-custom-spell-classes__grid .tabletop-custom-spell-check {
+  min-width: 0;
   min-height: 40px;
   font-weight: 700;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .tabletop-custom-spell-classes__tools {
@@ -1903,7 +1905,8 @@ button.tabletop-hint-row__toggle:focus-visible {
   cursor: default;
 }
 
-.tabletop-rest-hit-dice-picker__note {
+.app-dialog[data-variant="rest-hit-dice"] .app-dialog__action-note {
+  grid-column: 1 / -1;
   margin: 0;
   color: var(--text-muted);
   font-size: var(--fs-sm);
@@ -1912,12 +1915,13 @@ button.tabletop-hint-row__toggle:focus-visible {
 
 .app-dialog[data-variant="rest-hit-dice"] .app-dialog__actions {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(4em, 0.55fr);
 }
 
 .app-dialog[data-variant="rest-hit-dice"] .app-dialog__actions button {
   min-width: 0;
   padding-inline: 0.5rem;
+  white-space: normal;
 }
 
 .tabletop-resource-check {

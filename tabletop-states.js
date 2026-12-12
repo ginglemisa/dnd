@@ -233,7 +233,7 @@
         const available = definitions.filter(definition => definition.owner?.kind === "user-work" && !active.has(definition.id));
         if (available.length) {
           const select = element("select", "tabletop-compact-button");
-          select.setAttribute("aria-label", "啟用房規作品的獨立狀態");
+          select.setAttribute("aria-label", "啟用房規狀態");
           select.appendChild(new Option("＋ 啟用房規狀態", ""));
           for (const definition of available) select.appendChild(new Option(`${definition.label}（${definition.owner.name}）`, definition.id));
           select.addEventListener("change", () => {

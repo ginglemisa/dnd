@@ -745,7 +745,9 @@ async function main() {
     await dialog.getByRole("button", { name: "完成短休", exact: true }).click();
     await page.getByRole("heading", { name: "短休：生命骰", exact: true }).waitFor();
     const buttons = dialog.locator(".app-dialog__actions button");
-    assert.deepEqual(await buttons.allTextContents(), ["擲骰", "用盡生命骰", "結束"]);
+    assert.deepEqual(await buttons.allTextContents(), ["擲骰", "連續使用生命骰", "結束"]);
+    const batchNote = dialog.locator(".app-dialog__action-note");
+    assert.match(await batchNote.innerText(), /從最大的生命骰開始，HP 回滿或生命骰用完就停止。$/);
     // 這個測試頁是桌機滑鼠：剛才按「完成短休」的滑鼠還停在原處，新視窗的按鈕換到那個位置時會進入懸停（經典外觀懸停上移 1px），
     // 什麼時候套上看機器忙不忙。手機沒有懸停，先把滑鼠移開再量排列。
     await page.mouse.move(0, 0);
@@ -754,7 +756,7 @@ async function main() {
     await dialog.evaluate(el => { window.restHitDiceDialog = el; });
     await dialog.getByRole("button", { name: "擲骰", exact: true }).click();
     await page.waitForFunction(() => document.getElementById("lifedicen").value === "2");
-    await dialog.getByRole("button", { name: "用盡生命骰", exact: true }).click();
+    await dialog.getByRole("button", { name: "連續使用生命骰", exact: true }).click();
     await page.waitForFunction(() => document.getElementById("lifedicen").value === "0");
     assert.equal(await dialog.evaluate(el => el === window.restHitDiceDialog), true, "single and batch results share one dialog");
     assert.equal(await page.locator("#lifedicen").inputValue(), "0", "continuous rolling consumes remaining dice");
@@ -765,7 +767,7 @@ async function main() {
     assert.equal(resultLines.at(-1), "已消耗 3 顆生命骰，剩餘 0 顆。", "summary uses cumulative spent and final remaining dice");
     assert.equal(resultLines.filter(line => line.includes("已消耗")).length, 1, "summary appears only once at the end");
     assert.equal(await dialog.getByRole("button", { name: "擲骰", exact: true }).isDisabled(), true);
-    assert.equal(await dialog.getByRole("button", { name: "用盡生命骰", exact: true }).isDisabled(), true);
+    assert.equal(await dialog.getByRole("button", { name: "連續使用生命骰", exact: true }).isDisabled(), true);
     await page.waitForFunction(() => document.activeElement?.textContent === "結束");
     assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth), true, "mobile results do not overflow");
     await page.keyboard.press("Escape");
@@ -845,6 +847,39 @@ async function main() {
     assert(Number(blankEntry.max) > 0, "the test character has a maximum HP");
     assert.deepEqual(blankEntry, { hp: blankEntry.max, max: blankEntry.max, mode: "tabletop" }, "entering tabletop fills a blank current HP with the maximum");
     assert.equal((await enterFromSheet("3")).hp, "3", "entering tabletop keeps an existing current HP");
+    // 選法師 D6 後連續使用，仍先用戰士 D10。取最大值時，HP 回滿便不再消耗下一顆。
+    await page.evaluate(async () => {
+      const feat = { id: "user-feat-maxdice1", name: "養息", type: "general", effects: [{ name: "養息", text: "充分休息。" }],
+        workState: { label: "養息", grants: { hitDieMaximum: true } } };
+      if (!(await UserContent.replaceLibrary({ version: UserContent.VERSION, feats: [feat] })).ok) throw new Error("Failed to create hit dice fixture");
+      applyStateObject({ class: "fighter", level: "5", race: "human", con: "14", hp: "1" });
+      setCharacterMulticlassState({ enabled: true, classes: [{ classId: "wizard", level: 3 }] });
+      syncHitDiceCountToLevel();
+      if (!TabletopMode.startState("ws:" + feat.id).ok) throw new Error("Failed to enable maximum hit dice");
+      const hp = document.getElementById("hp");
+      hp.value = String(Number(document.getElementById("hp-display").value) - 10);
+      hp.dispatchEvent(new Event("input", { bubbles: true }));
+      TabletopMode.setMode("tabletop"); TabletopMode.setPanel("resources");
+    });
+    await page.locator('[data-rest="shortRest"]').click();
+    await dialog.getByRole("button", { name: "完成短休", exact: true }).click();
+    await dialog.getByRole("radiogroup", { name: "這次要用哪一種生命骰？" }).getByLabel(/法師 D6/).check();
+    assert.deepEqual(await buttons.allTextContents(), ["用 1 顆，取最大值", "連續使用生命骰", "結束"]);
+    assert.match(await batchNote.innerText(), /從最大的生命骰開始，HP 回滿或生命骰用完就停止。不受上方選擇影響。/);
+    assert.doesNotMatch(await dialog.innerText(), /擲/);
+    await dialog.getByText("手動輸入回血").click();
+    assert.equal(await dialog.getByLabel("這顆生命骰共恢復多少 HP？請把所有加值一起算進去。").isVisible(), true);
+    for (const width of [1280, 414, 360, 320]) {
+      await page.setViewportSize({ width, height: 740 });
+      const boxes = await stableRects(dialog, ".app-dialog__actions > *");
+      assert.ok(boxes.every(b => b.x >= 0 && b.x + b.width <= width && b.y + b.height <= 741), `${width}: actions and note fit the screen`);
+      assert.ok(boxes[3].y >= boxes[1].y + boxes[1].height, `${width}: note below continuous use`);
+      assert.ok(await dialog.evaluate(el => [...el.querySelectorAll(".app-dialog__body, .app-dialog__actions > *")].every(node => node.scrollWidth <= node.clientWidth)), `${width}: no clipped text`);
+    }
+    await dialog.getByRole("button", { name: "連續使用生命骰", exact: true }).click();
+    await page.waitForFunction(() => document.getElementById("lifedicen").value === "7");
+    assert.deepEqual(await page.evaluate(() => [getCharacterHitDiceUsed("fighter"), getCharacterHitDiceUsed("wizard")]), [1, 0]);
+    await dialog.getByRole("button", { name: "結束", exact: true }).click();
     assert.deepEqual(errors, [], "browser runtime errors");
     console.log("Rest choices, optional recovery, cancellation, forced single/batch dice, autosave and narrow layout passed.");
   } finally {

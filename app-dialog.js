@@ -336,6 +336,15 @@
         actions.appendChild(button);
         actionButtons.push(button);
       });
+      customActions.forEach((action, index) => {
+        if (!action?.note) return;
+        const note = document.createElement("p");
+        note.id = `${descriptionId}-action-${index}`;
+        note.className = "app-dialog__action-note";
+        note.textContent = action.note;
+        actionButtons[index].setAttribute("aria-describedby", note.id);
+        actions.appendChild(note);
+      });
     } else {
       confirmButton = document.createElement("button");
       confirmButton.type = "button";

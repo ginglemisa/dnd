@@ -3389,6 +3389,15 @@ button.user-reference-picker__result {
     grid-row: 1 / span 2;
   }
 
+  .user-library-item__actions:has(.user-library-item__state) button {
+    min-width: 44px;
+    padding-inline: 0.4rem;
+  }
+
+  .user-library-item:has(.user-library-item__state) .user-library-item__usage {
+    white-space: normal;
+  }
+
   /* 自創法術：名稱、環階・職業、狀態三行。 */
   .user-library-item--spell {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -3396,6 +3405,18 @@ button.user-reference-picker__result {
 
   .user-library-item--spell .user-library-item__title {
     display: grid;
+  }
+}
+
+/* 極窄時，兩個按鈕移到名稱和類別下方，避免只剩省略號。 */
+@media (max-width: 359.98px) {
+  .user-library-item:has(.user-library-item__state) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .user-library-item__actions:has(.user-library-item__state) {
+    grid-column: 1;
+    grid-row: auto;
   }
 }
 
@@ -5373,6 +5394,30 @@ html.app-dialog-open {
   display: none;
 }
 
+.user-spell-payment {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.user-spell-payment select,
+.user-spell-payment__summary {
+  flex: 1 0 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.user-spell-payment .user-content-tick,
+.user-content-spell-row .user-content-tick,
+.user-class-option-spell .user-content-tick {
+  white-space: normal;
+}
+
+@media (max-width: 540px) {
+  .user-spell-payment {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0.2rem;
+  }
+}
+
 .user-class-spell-use-note {
   display: none;
 }
@@ -5390,8 +5435,23 @@ html.app-dialog-open {
   max-width: 100%;
 }
 
-/* 自訂物品的次數與施法（第 6c 步）：擲骰的三個下拉、固定 DC 與攻擊整組一起換行，窄螢幕時換到下一行並縮排；
-   「可以多花…」與「一次最多花…」縮排在「每次」下面。 */
+/* 自訂物品的使用次數。停用的組別仍顯示名稱，方便重新啟用。 */
+.user-item-pools:empty {
+  display: none;
+}
+
+.user-item-pool-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.7rem;
+  padding-block: 0.45rem;
+}
+
+.user-item-pool-row + .user-item-pool-row {
+  border-top: 1px solid var(--border);
+}
+
 .user-item-pool__body[hidden],
 .user-item-charge__upcast[hidden],
 .user-item-charge__max[hidden],
@@ -5402,7 +5462,9 @@ html.app-dialog-open {
 }
 
 .user-item-pool__body {
+  flex: 1 0 100%;
   display: grid;
+  min-width: 0;
   gap: 0.4rem;
 }
 
@@ -5417,8 +5479,7 @@ html.app-dialog-open {
   margin: 0;
 }
 
-.user-item-charge__group,
-.user-item-charge__nowrap {
+.user-item-charge__group {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
@@ -5429,7 +5490,11 @@ html.app-dialog-open {
 .user-item-charge__upcast {
   display: grid;
   gap: 0.15rem;
-  padding-left: 1.7rem;
+}
+
+.user-item-charge__max > .user-content-note {
+  grid-column: 1 / -1;
+  margin: 0;
 }
 
 .user-content-choice-row.is-disabled > .user-content-choice {
@@ -5448,9 +5513,14 @@ html.app-dialog-open {
 }
 
 @media (max-width: 520px) {
+  :is(.user-item-use-row, .user-item-cast, .user-item-pool) .user-content-line {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .user-item-charge__group {
-    flex-basis: 100%;
-    padding-left: 1.7rem;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    min-width: 0;
   }
 }
 

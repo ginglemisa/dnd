@@ -591,14 +591,22 @@
         classFieldset = element("fieldset", "tabletop-custom-spell-classes tabletop-custom-spell-wide");
         classFieldset.setAttribute("aria-describedby", "tabletop-custom-spell-error");
         classFieldset.appendChild(element("legend", "", "職業法術表"));
-        const noClassLabel = element("label", "tabletop-custom-spell-check");
-        noClassList = document.createElement("input");
-        noClassList.type = "checkbox";
-        noClassList.id = "tabletop-custom-spell-no-class";
-        noClassList.dataset.stateTransient = "true";
-        noClassList.checked = Boolean(record && !record.classes.length);
-        noClassLabel.append(noClassList, document.createTextNode("不加入職業法術表"));
-        classFieldset.appendChild(noClassLabel);
+        const classMode = (id, text, checked) => {
+          const label = element("label", "tabletop-custom-spell-check");
+          const radio = document.createElement("input");
+          radio.type = "radio";
+          radio.name = "tabletop-custom-spell-class-mode";
+          radio.id = id;
+          radio.dataset.stateTransient = "true";
+          radio.checked = checked;
+          label.append(radio, document.createTextNode(text));
+          classFieldset.appendChild(label);
+          return radio;
+        };
+        const unlisted = Boolean(record && !record.classes.length);
+        classMode("tabletop-custom-spell-on-list", "加入指定職業的法術表", !unlisted);
+        noClassList = classMode("tabletop-custom-spell-no-class", "不加入任何職業的法術表", unlisted);
+        const hint = element("p", "tabletop-custom-spell-classes__hint", "仍可查詢這個法術，也能透過能力或物品取得。");
         const grid = element("div", "tabletop-custom-spell-classes__grid");
         const classOptions = content().getSpellClassOptions();
         const availableClassIds = new Set(classOptions.map(option => option.id));
@@ -617,10 +625,10 @@
         });
         const tools = element("div", "tabletop-custom-spell-classes__tools");
         const syncClassList = () => {
-          classInputs.forEach(input => { input.disabled = noClassList.checked; });
-          tools.querySelectorAll("button").forEach(button => { button.disabled = noClassList.checked; });
+          grid.hidden = tools.hidden = noClassList.checked;
+          hint.hidden = !noClassList.checked;
         };
-        noClassList.addEventListener("change", syncClassList);
+        classFieldset.addEventListener("change", syncClassList);
         const setAll = checked => {
           classInputs.forEach((input, classId) => {
             if (!checked || availableClassIds.has(classId)) input.checked = checked;
@@ -628,14 +636,14 @@
           classFieldset.removeAttribute("aria-invalid");
           error.textContent = "";
         };
-        [["全選", true], ["全不選", false]].forEach(([label, checked]) => {
+        [["全選", true], ["清除勾選", false]].forEach(([label, checked]) => {
           const button = element("button", "tabletop-compact-button", label);
           button.type = "button";
           button.addEventListener("click", () => setAll(checked));
           tools.appendChild(button);
         });
         syncClassList();
-        classFieldset.append(grid, tools, element("p", "tabletop-custom-spell-classes__hint", "未加入職業法術表的法術仍可查詢，也可由能力或物品給予。"));
+        classFieldset.append(grid, tools, hint);
         form.appendChild(classFieldset);
         resolutionEditor = globalScope.TabletopResolutionEditor.create(record?.resolution, { spellLevel: Number(fields.level.value) });
         fields.level.addEventListener("change", () => resolutionEditor.setSpellLevel(Number(fields.level.value)));
@@ -708,7 +716,7 @@
         next.classes = noClassList.checked ? [] : [...classInputs].filter(([, input]) => input.checked).map(([classId]) => classId);
         if (!noClassList.checked && !next.classes.length) {
           classFieldset.setAttribute("aria-invalid", "true");
-          error.textContent = "請至少勾一個職業，或選「不加入職業法術表」。";
+          error.textContent = "請至少選一個職業，或改選「不加入任何職業的法術表」。";
           classInputs.values().next().value?.focus();
           return false;
         }

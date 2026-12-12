@@ -10809,7 +10809,7 @@ async function verifyUserSubclass(browser, url) {
     const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
     await overview.waitFor();
     assert.deepEqual(await overview.locator('.user-library-kind[data-kind="subclasses"] .user-library-item').evaluateAll(rows => rows.map(row => row.innerText.replace(/\s+/gu, " ").trim())),
-      ["鏽紋劍士 戰士 這個角色：使用中 編輯 新增狀態"], "the overview lists the subclass, its usage and its editing actions");
+      ["鏽紋劍士 戰士 這個角色：使用中 編輯 新增房規狀態"], "the overview lists the subclass, its usage and its editing actions");
     await overview.locator('[data-subclass-id="user-sc-rustblad"] .user-library-item__edit').click();
     const editor = page.locator('.app-dialog[data-variant="user-subclass-editor"]');
     await editor.waitFor();
@@ -11700,6 +11700,9 @@ async function verifyGrantedSpellPools(page) {
   }, { content: poolContent, trait: race.traits[0] });
   assert.deepEqual(limits, ["ok", "invalid", "invalid"], "options accept three spell rows and race traits accept four");
   await page.evaluate(state => applyWorkspaceCharacterWithLibrary(state), poolCharacter);
+  const grantDescription = await page.evaluate(id => getFeatText(id).html, origin.id);
+  assert.match(grantDescription, /每次消耗 3 次星光，或改用法術位/u);
+  assert.match(grantDescription, /每次消耗 3 次林語天賦/u, "initial feat description resolves a resource owned by another work");
   const viewport = page.viewportSize();
   await page.setViewportSize({ width: 360, height: 780 });
   assert.equal(await page.locator("#user-race-origin-row").evaluate(row => {
@@ -11739,16 +11742,33 @@ async function verifyGrantedSpellPools(page) {
   }, poolContent), [true, true, true, 0], "resource references follow collision copies and repeated import reuses them");
   poolContent.classOptions = [{ id: "user-co-poolcast", name: "星語之契", kind: "invocation", text: "借用星光。",
     spell: { id: "light", use: "resource", resourceKey: `${race.id}-t1-r`, resourceCost: 2 } }];
-  await page.evaluate(state => applyWorkspaceCharacterWithLibrary(state), { ...poolCharacter, class: "warlock", subclass: "",
-    __userClassOptions: { invocations: ["user-co-poolcast"] } });
-  await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("spells"); });
-  await page.locator('#tabletop-selected-spells button[data-spell-source-key="invocation-user-co-poolcast-light"]').click();
-  await page.getByRole("dialog").getByRole("button", { name: "施法", exact: true }).click();
+  const loadInvocation = async resourceKey => {
+    const state = structuredClone(poolCharacter);
+    state.__userContent.classOptions[0].spell.resourceKey = resourceKey;
+    await page.evaluate(state => applyWorkspaceCharacterWithLibrary(state), { ...state, class: "warlock", subclass: "",
+      __userClassOptions: { invocations: ["user-co-poolcast"] } });
+    await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("spells"); });
+  };
+  const openInvocation = async () => {
+    await page.locator('#tabletop-selected-spells button[data-spell-source-key="invocation-user-co-poolcast-light"]').click();
+    await page.getByRole("dialog").getByRole("button", { name: "施法", exact: true }).click();
+  };
+  await loadInvocation(`${race.id}-t1-r`);
+  await openInvocation();
   const casting = page.getByRole("dialog").filter({ has: page.locator(".tabletop-cast-form") });
   assert.match(await casting.innerText(), /林語天賦 × 2（剩餘 3）/u);
   await casting.getByRole("button", { name: "施法", exact: true }).click();
   await page.waitForFunction(key => TabletopMode.getBuiltInResourceSpent(key) === 2, `${race.id}-t1-r`);
-  await page.evaluate(() => TabletopMode.setMode("sheet"));
+  for (const [key, message] of [["", "施放需要 2 次林語天賦，目前剩 1 次。"],
+    ["cleric-channel-divinity", "角色目前沒有「引導神力」"], ["unknown-spell-resource", "找不到原本指定的資源。請確認來源作品是否已匯入，或重新選擇資源。"]]) {
+    if (key) await loadInvocation(key);
+    await openInvocation();
+    const reason = await casting.locator(".tabletop-cast-form__error").first().innerText();
+    assert.ok(reason.startsWith(message), reason);
+    if (key) assert.ok(!reason.includes(key), "resource IDs are not player-facing");
+    await casting.getByRole("button", { name: "取消", exact: true }).click();
+    await page.evaluate(() => TabletopMode.setMode("sheet"));
+  }
   origin.spellSeq = 5;
   origin.spells = [poolSpell(1, "shield", 2), { ...poolSpell(2, "shield", 1), resourceKey: `${race.id}-t1-r` },
     { n: 3, spell: "shield", use: "longRest", allowSlots: false }, { n: 4, spell: "shield", use: "atWill" },
@@ -12599,7 +12619,7 @@ async function verifyUserItems(browser, url) {
         Array.from(menu.options).filter(option => option.value && !shown(option) && !option.disabled && !option.parentElement.disabled).length];
     });
     const plainEffects = ["語言", "傷害抗性", "傷害免疫", "狀態免疫", "檢定優勢", "檢定劣勢", "黑暗視覺", "移動", "死亡豁免"];
-    const commonBonuses = ["AC 加值", "AC 下限", "指定最終 AC", "無甲 AC", "豁免加值", "檢定加值", "先攻加值", "速度加值", "最大 HP", "短休每顆生命骰額外回血", "短休生命骰取最大值"];
+    const commonBonuses = ["增加 AC", "設定 AC 下限", "固定 AC", "無甲 AC", "豁免加值", "檢定加值", "先攻加值", "速度加值", "最大 HP", "短休時，每顆生命骰額外恢復 HP", "短休生命骰取最大值"];
     assert.deepEqual(await itemMenu(), [[...plainEffects, ...commonBonuses, "法術加值", "屬性值"], 0],
       "a freshly opened item editor (wondrous) lists only the effects wondrous items accept, and hidden ones are disabled");
     await editor.getByRole("button", { name: "改造既有裝備" }).click();
@@ -12930,14 +12950,24 @@ async function verifyCustomItemCasting(browser, url) {
       level: 3, numbers: { saveDc: 17, attackBonus: 8 }, pool: "p1", blocked: "" });
     await page.evaluate(id => { void UserContent.openItemEditor(id); }, item.id);
     const editor = page.locator('[data-variant="user-item-editor"]');
-    const addPool = editor.getByRole("button", { name: "＋新增次數池" });
+    const addPool = editor.getByRole("button", { name: "＋新增一組次數" });
     await editor.waitFor();
     if (!await addPool.isVisible()) await editor.getByText("效果、次數與跑團設定（選填）", { exact: true }).click();
     await addPool.click();
     await editor.locator("#user-item-pool-p2-label").fill("餘燼");
     await editor.locator('.user-item-pool-row[data-pool-id="p1"]').getByRole("button", { name: "上移" }).click();
     await editor.locator("#user-item-pool-p1-label").fill("銀芯");
-    assert.equal(await editor.locator(".user-item-cast").getByLabel("消耗的次數池").inputValue(), "p1");
+    const poolSelect = editor.locator(".user-item-cast").getByLabel("使用哪一組");
+    assert.equal(await poolSelect.inputValue(), "p1");
+    await editor.locator("#user-item-pool-p1-on").uncheck();
+    const reselect = editor.getByText("原本選的這組次數已停用或刪除，請重新選擇。", { exact: true });
+    assert.equal(await reselect.isVisible(), true);
+    await editor.getByRole("button", { name: "儲存物品" }).click();
+    assert.equal(await reselect.isVisible(), true);
+    assert.equal(await poolSelect.inputValue(), "p1", "disabling a group must not silently redirect spending");
+    await editor.locator("#user-item-pool-p1-on").check();
+    assert.equal(await reselect.isVisible(), false);
+    assert.equal(await poolSelect.inputValue(), "p1");
     await editor.getByRole("button", { name: "儲存物品" }).click();
     await editor.waitFor({ state: "detached" });
     assert.deepEqual(await page.evaluate(() => Inventory.getCharges(Inventory.getEntry("lamp1")).map(({ id, label, left }) => [id, label, left])),
@@ -12963,7 +12993,7 @@ async function verifyCustomItemCasting(browser, url) {
       await window.seedWorkspaceTestLibrary({ version: 1, feats: [], items: [{ ...base, pool: { label: "舊燈芯", max: 6 } }] });
       void UserContent.openItemEditor(item.id);
     }, item);
-    const removePool = editor.getByRole("button", { name: "刪除次數池" });
+    const removePool = editor.getByRole("button", { name: "刪除這組次數" });
     await editor.waitFor();
     if (!await removePool.isVisible()) await editor.getByText("效果、次數與跑團設定（選填）", { exact: true }).click();
     await removePool.click();
@@ -13018,14 +13048,35 @@ async function verifyUserItemCharges(browser, url) {
       use: "accepted", attackType: "rejected", nineSpells: "rejected", seqOnly: "accepted"
     }, "the library checks the shape of pools, item spells and uses");
 
-    // 編輯視窗：勾了「這件物品有使用次數」才展開；恢復不是黎明時擲骰不能選；不恢復時藏起恢復量；「充能」跟著次數名稱換字。
+    // 空白時不預建組別；免費施放不顯示組別或警告，付費施放才驗證組別。
     await page.evaluate(async () => { await window.seedWorkspaceTestLibrary({ version: 1, feats: [] }); UserContent.openItemEditor(null); });
     const editor = page.locator(".app-dialog").filter({ has: page.locator(".user-item-form") }).last();
     await editor.waitFor();
     await editor.locator("#user-item-name").fill("霜火杖");
     await editor.getByText("效果、次數與跑團設定（選填）", { exact: true }).click();
-    assert.equal(await editor.locator(".user-item-pool__body").isHidden(), true, "the pool fields stay folded until the box is ticked");
-    await editor.locator("#user-item-pool-on").check();
+    assert.equal(await editor.locator(".user-item-pool-row").count(), 0);
+    await editor.getByRole("button", { name: "＋新增法術（0／8）" }).click();
+    const cast = editor.locator(".user-item-cast").first();
+    const poolSelect = cast.getByLabel("使用哪一組");
+    const missing = cast.getByText("請先新增或啟用一組使用次數。", { exact: true });
+    assert.equal(await cast.getByLabel("不消耗次數").isChecked(), true);
+    assert.equal(await poolSelect.isHidden(), true);
+    assert.equal(await cast.locator(".user-content-field-message:visible").count(), 0);
+    await cast.getByLabel("消耗次數", { exact: true }).check();
+    assert.equal(await missing.isVisible(), true);
+    await editor.getByRole("button", { name: "＋新增一組次數" }).click();
+    assert.equal(await editor.getByLabel("啟用這組次數").isChecked(), true);
+    assert.equal(await missing.isVisible(), false);
+    assert.equal(await poolSelect.inputValue(), "charges");
+    await editor.locator("#user-item-pool-label").fill("一二三四五六");
+    await cast.getByLabel("允許多花次數升環").check();
+    for (const width of [320, 360, 414, 720]) {
+      await page.setViewportSize({ width, height: 800 });
+      assert.equal(await editor.evaluate(root => [...root.querySelectorAll(".user-item-pool, .user-item-cast, .user-item-cast select")]
+        .filter(node => node.clientWidth && node.scrollWidth > node.clientWidth + 1).length), 0, `charge controls fit at ${width}px`);
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await cast.getByLabel("允許多花次數升環").uncheck();
     await editor.locator("#user-item-pool-label").fill("珠子");
     await editor.locator("#user-item-pool-max").fill("5");
     await editor.locator("#user-item-pool-recover-longRest").check();
@@ -13043,22 +13094,23 @@ async function verifyUserItemCharges(browser, url) {
       input.value = id;
       input.dispatchEvent(new Event("change", { bubbles: true }));
     }, spellId);
-    await editor.getByRole("button", { name: "＋新增法術（0／8）" }).click();
     await pickSpell(0, "magic-missile");
-    const cast = editor.locator(".user-item-cast").first();
     assert.deepEqual(await cast.evaluate(wrap => [...wrap.querySelectorAll(".user-content-line__label")].filter(label => !label.closest("[hidden]")).map(label => label.textContent)),
-      ["法術", "環階", "花費", "消耗的池", "法術 DC 與攻擊"], "the spell row reads 法術 → 環階 → 花費 → 法術 DC 與攻擊");
+      ["法術", "環階", "施放花費", "使用哪一組", "每次扣除", "法術 DC 與攻擊"], "the mode comes before the group and cost");
     assert.equal(await cast.locator(".user-item-charge__max").isHidden(), true, "the most-cost line waits for the upcast box");
-    await cast.getByLabel("可以多花珠子升環").check();
+    await cast.getByLabel("允許多花次數升環").check();
+    assert.equal(await cast.getByText("每多花 1 次，法術提高 1 環。").isVisible(), true);
     await cast.getByLabel("一次最多花幾次").selectOption("3");
     await cast.getByLabel("固定").check();
     assert.deepEqual(await cast.evaluate(wrap => [...wrap.querySelectorAll(".user-content-choice")].map(label => label.textContent)),
-      ["每次", "可以多花珠子升環", "隨意施放，不消耗珠子", "用角色卡的數字", "固定"], "the cost words follow the pool name");
+      ["不消耗次數", "消耗次數", "允許多花次數升環", "用角色卡的數字", "固定"]);
+    assert.equal(await cast.getByText("次珠子", { exact: true }).isVisible(), true, "the cost follows the group name");
     await editor.getByRole("button", { name: "＋新增用法（0／4）" }).click();
     const use = editor.locator(".user-item-use-row").first();
     await use.getByLabel("用法名稱").fill("閃爍");
     await use.getByLabel("動作類型").selectOption("bonus");
-    await use.getByLabel("不消耗珠子").check();
+    await use.getByLabel("不消耗次數").check();
+    assert.equal(await use.getByLabel("使用哪一組").isHidden(), true);
     await use.getByLabel("用法說明").fill("杖尖亮起星光。");
     await editor.getByRole("button", { name: "儲存物品" }).click();
     await editor.waitFor({ state: "detached" });
@@ -13079,8 +13131,18 @@ async function verifyUserItemCharges(browser, url) {
     await pickSpell(0, "web");
     await editor.locator("#user-item-pool-on").uncheck();
     await editor.getByRole("button", { name: "儲存物品" }).click();
-    assert.match(await editor.locator(".user-content-field-message:not([hidden])").first().innerText(), /要先勾「這件物品有使用次數」。/u, "a cost needs the pool");
+    assert.equal(await missing.isVisible(), true, "a cost needs an enabled group");
+    await editor.getByRole("button", { name: "＋新增一組次數" }).click();
+    const stale = cast.getByText("原本選的這組次數已停用或刪除，請重新選擇。");
+    assert.equal(await stale.isVisible(), true);
+    assert.equal(await poolSelect.inputValue(), "charges");
+    await poolSelect.selectOption("p1");
     await editor.locator("#user-item-pool-on").check();
+    await editor.locator('[data-pool-id="p1"]').getByRole("button", { name: "刪除這組次數" }).click();
+    assert.equal(await stale.isVisible(), true);
+    assert.equal(await poolSelect.inputValue(), "p1");
+    await poolSelect.selectOption("charges");
+    assert.equal(await stale.isVisible(), false);
     await editor.getByRole("button", { name: "儲存物品" }).click();
     await editor.waitFor({ state: "detached" });
     assert.deepEqual(await page.evaluate(() => [UserContent.getItems()[0].spells.map(row => row.n), UserContent.getItems()[0].actionSeq]), [[3], 3],
@@ -13998,6 +14060,32 @@ async function verifyOfficialOptionsViewer(browser, url) {
   }
 }
 
+async function verifySpellPaymentFields(page, row) {
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 760 });
+  const payment = row.locator(".user-spell-payment");
+  await payment.getByLabel("消耗哪種資源").selectOption("cleric-greater-divine-intervention");
+  await payment.getByLabel("每次消耗").fill("2");
+  const slots = payment.getByLabel("也可以改用法術位施放");
+  assert.equal(await slots.isChecked(), false, "new resource casts require explicit permission for slots");
+  await slots.check();
+  assert.equal(await payment.locator(".user-spell-payment__summary").innerText(),
+    "每次消耗 2 次高等神聖干預（等待長休），或改用法術位。兩者擇一。");
+  assert.equal(await payment.evaluate(node => {
+    const select = node.querySelector("select");
+    const summary = node.querySelector(".user-spell-payment__summary");
+    const cost = node.querySelector('input[type="number"]');
+    const slots = node.querySelector('input[type="checkbox"]');
+    return select.clientWidth >= node.clientWidth - 4 && select.getBoundingClientRect().bottom <= cost.getBoundingClientRect().top
+      && (cost.compareDocumentPosition(slots) & Node.DOCUMENT_POSITION_FOLLOWING)
+      && summary.scrollWidth <= summary.clientWidth + 1 && summary.scrollHeight <= summary.clientHeight + 1
+      && summary.getBoundingClientRect().right <= innerWidth && node.scrollWidth <= node.clientWidth + 1;
+  }), true, "resource picker gets its own row and the complete cost wraps within 320px");
+  await slots.uncheck();
+  assert.doesNotMatch(await payment.locator(".user-spell-payment__summary").innerText(), /法術位/u);
+  await page.setViewportSize(viewport);
+}
+
 async function verifyUserClassOptionEditor(browser, url) {
   const page = await newUiPage(browser, { reducedMotion: "reduce" });
   try {
@@ -14036,6 +14124,8 @@ async function verifyUserClassOptionEditor(browser, url) {
     await chooser.getByRole("button", { name: "選定" }).click();
     await page.waitForFunction(() => document.getElementById("user-co-spell")?.value === "detect-magic");
     assert.equal(await editor.locator(".user-content-spell-picked__name").textContent(), "偵測魔法", "the picked spell shows by name");
+    await editor.locator("#user-co-spell-use-resource").check();
+    await verifySpellPaymentFields(page, editor);
     await editor.locator("#user-co-spell-use-once").check();
     await editor.locator('select[id="user-co-grant-add"]').selectOption("resistances");
     assert.deepEqual(await editor.locator(".user-content-grants").evaluate(box => [Array.from(box.querySelectorAll(".user-content-grant .user-content-line"), line => line.hidden ? "" : line.querySelector(".user-content-line__label").textContent).filter(Boolean),
@@ -14623,6 +14713,9 @@ async function verifyUserGrantedSpellEditor(browser, url) {
     assert.deepEqual(await rows.nth(0).evaluate(row => [row.querySelector(".user-content-spell-picked__name").textContent, row.querySelector(".user-content-spell-picked__ring").textContent,
       row.querySelector(".user-content-spell-picked__change").textContent, row.querySelector('select[id$="-use"]').value]),
     ["迷蹤步", "二環", "更換", "longRest"], "the chooser fills the spell; a feat row defaults to once per long rest");
+    await rows.nth(0).locator('select[id$="-use"]').selectOption("resource");
+    await verifySpellPaymentFields(page, rows.nth(0));
+    await rows.nth(0).locator('select[id$="-use"]').selectOption("longRest");
     // 玩家選：環階、法表（勾德魯伊就取消「任何」）、學派、施放。
     await box.locator(".user-content-spell-grants__add").click();
     const second = rows.nth(1);
@@ -14639,7 +14732,7 @@ async function verifyUserGrantedSpellEditor(browser, url) {
     await third.locator('input[type="radio"][value="pick"]').check();
     await third.locator('select[id$="-ring"]').selectOption("0");
     assert.deepEqual(await third.evaluate(row => Array.from(row.querySelectorAll(":scope > .user-content-line"), line => [line.querySelector(".user-content-line__label").textContent, line.hidden])),
-      [["取得", false], ["法術", false], ["環階", false], ["法表", false], ["學派", false], ["儀式", true], ["施放", false], ["資源", true]], "a cantrip can optionally consume a pool");
+      [["取得", false], ["法術", false], ["環階", false], ["法表", false], ["學派", false], ["儀式", true], ["施放", false], ["消耗哪種資源", true]], "a cantrip can optionally consume a pool");
     await third.locator('select[id$="-use"]').selectOption("resource");
     await third.locator('select[id$="-resource"]').selectOption("monk-focus-points");
     await third.locator('input[id$="-resource-cost"]').fill("2");
@@ -14790,8 +14883,15 @@ async function verifyUserSubclassResources(browser, url) {
     await page.evaluate(id => { void UserContent.openFeatEditor(id); }, feat.id);
     const editor = page.locator('.app-dialog[data-variant="user-feat-editor"]');
     await editor.getByRole("button", { name: "＋新增級距" }).click();
-    await editor.getByLabel("起始等級", { exact: true }).last().fill("10");
-    await editor.getByLabel("加數", { exact: true }).last().fill("5");
+    await page.setViewportSize({ width: 320, height: 800 });
+    assert.match(await editor.innerText(), /依角色總等級計算。.*4 級時仍加 1 次/);
+    assert.match(await editor.innerText(), /例如填 2，算出來只有 1 次時，上限仍是 2 次/);
+    assert.equal(await editor.locator("#user-feat-resource-combined-minimum").evaluate(node => {
+      const group = node.closest(".user-content-resource-fields");
+      return group.scrollWidth <= group.clientWidth + 1;
+    }), true, "resource stages fit at 320px");
+    await editor.getByLabel("從幾級開始", { exact: true }).last().fill("10");
+    await editor.getByLabel("增加幾次", { exact: true }).last().fill("5");
     await editor.locator(".app-dialog__button--primary").click();
     await editor.waitFor({ state: "detached" });
     assert.deepEqual(await page.evaluate(id => UserContent.getLibrary().feats.find(work => work.id === id).resource.uses.stages, feat.id),
@@ -14892,9 +14992,10 @@ async function verifyUserSubclassResourceEditor(browser, url) {
       return [tops.length, new Set(tops).size, document.documentElement.scrollWidth <= window.innerWidth, body.scrollWidth <= body.clientWidth,
         Math.abs((poolBox.top + poolBox.bottom) / 2 - (firstLine.top + firstLine.bottom) / 2) <= 2];
     }), [5, 1, true, true, true], "on a phone the hint panels fit on one line and long labels wrap inside the dialog");
-    await firstFeature.getByRole("radio", { name: "屬性調整值＋等級表數字" }).check();
-    await firstFeature.getByLabel("提供加數的等級表欄位").selectOption("1");
-    await firstFeature.getByLabel("加總後的最低上限（選填）").fill("1");
+    await firstFeature.getByRole("radio", { name: "屬性調整值＋等級對應的次數" }).check();
+    assert.match(await firstFeature.innerText(), /依該職業等級計算。.*4 級時仍加 1 次/);
+    await firstFeature.getByLabel("增加次數的等級表欄位").selectOption("1");
+    await firstFeature.getByLabel("次數上限至少為幾次（選填）").fill("1");
     await page.evaluate(() => TabletopMode.setBuiltInResourceSpent("user-sc-rustres1-f1-r", 1, 2));
     await editor.locator(".app-dialog__button--primary").click();
     await editor.waitFor({ state: "detached" });
@@ -16702,7 +16803,7 @@ async function verifyUserGrantA3bDialogs(browser, url) {
     // 第 7 步起分兩組：原本的項目在「熟練與特性」，B 層的數值加值在後面一組。
     assert.deepEqual(await page.locator("#user-feat-grant-add optgroup").evaluateAll(groups => groups.map(group => [group.label, Array.from(group.children, option => option.textContent)])),
       [["熟練與特性", ["屬性+1", "豁免熟練", "技能熟練", "技能專精", "工具熟練", "語言", "傷害抗性", "傷害免疫", "狀態免疫", "檢定優勢", "檢定劣勢", "黑暗視覺", "移動", "死亡豁免",
-        "護甲", "武器", "徒手傷害"]], ["數值加值（會改角色卡上的數字）", ["AC 加值", "AC 下限", "指定最終 AC", "無甲 AC", "敏捷上限", "豁免加值", "檢定加值", "先攻加值", "速度加值", "最大 HP", "短休每顆生命骰額外回血", "短休生命骰取最大值",
+        "護甲", "武器", "徒手傷害"]], ["數值加值（會改角色卡上的數字）", ["增加 AC", "設定 AC 下限", "固定 AC", "無甲 AC", "敏捷上限", "豁免加值", "檢定加值", "先攻加值", "速度加值", "最大 HP", "短休時，每顆生命骰額外恢復 HP", "短休生命骰取最大值",
         "攻擊加值", "法術加值"]]], "the add menu lists the new grants in order");
     // 語言：清單是標準＋稀有語言 16 種（不含盜賊黑話、德魯伊語），固定＋玩家選。
     await addGrant("languages");

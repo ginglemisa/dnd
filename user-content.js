@@ -87,7 +87,7 @@
   const RESOURCE_MAX_USES = 20;
   const RESOURCE_SHORT_RECOVERY = Object.freeze({ 0: "短休不恢復", 1: "短休恢復 1 次", all: "短休全部恢復" });
 
-  const combinedUsesKinds = [["abilityFixed", "屬性調整值＋固定數字"], ["abilityTable", "屬性調整值＋等級表數字"]];
+  const combinedUsesKinds = [["abilityFixed", "屬性調整值＋固定數字"], ["abilityTable", "屬性調整值＋等級對應的次數"]];
   const isCombinedUses = kind => kind === "abilityFixed" || kind === "abilityTable";
 
   // 有作品等級表時保存欄位序號；專長和種族沒有共用表，將級距保存在規則內。
@@ -639,9 +639,9 @@
     wildShapeTempHp: { label: "荒野形態臨時 HP", modes: [], stateOnly: true, bonus: true },
     wildShapeCasting: { label: "荒野形態施法", modes: [], stateOnly: true },
     // B 層固定加值（第 7 步）：「＋新增給予」選單的第二組「數值加值（會改角色卡上的數字）」。
-    acBonus: { label: "AC 加值", modes: [], bonus: true },
-    acMinimum: { label: "AC 下限", modes: [], bonus: true },
-    acFinal: { label: "指定最終 AC", modes: [], bonus: true },
+    acBonus: { label: "AC 加值", menuLabel: "增加 AC", modes: [], bonus: true },
+    acMinimum: { label: "AC 下限", menuLabel: "設定 AC 下限", modes: [], bonus: true },
+    acFinal: { label: "固定 AC", modes: [], bonus: true },
     unarmoredAc: { label: "無甲 AC", modes: [], bonus: true },
     mediumArmorDexMax: { label: "敏捷上限", modes: [], bonus: true },
     saveBonus: { label: "豁免加值", modes: [], bonus: true },
@@ -649,7 +649,7 @@
     initiativeBonus: { label: "先攻加值", modes: [], bonus: true },
     speedBonus: { label: "速度加值", modes: [], bonus: true },
     hitPoints: { label: "最大 HP", modes: [], bonus: true },
-    hitDieHealingBonus: { label: "短休每顆生命骰額外回血", modes: [], bonus: true },
+    hitDieHealingBonus: { label: "短休加值", menuLabel: "短休時，每顆生命骰額外恢復 HP", modes: [], bonus: true },
     hitDieMaximum: { label: "短休生命骰取最大值", modes: [], bonus: true },
     attackBonus: { label: "攻擊加值", modes: [], bonus: true },
     spellBonus: { label: "法術加值", modes: [], bonus: true },
@@ -3249,7 +3249,7 @@
   }
 
   // 職業清單的顯示：只有八個內建施法職業全勾時寫「全部施法職業」，另有自創職業則列出名稱。
-  const spellClassText = classes => !classes.length ? "不加入職業法術表" : classes.length === SPELL_CLASS_IDS.length && classes.every(id => SPELL_CLASS_IDS.includes(id)) ? "全部施法職業"
+  const spellClassText = classes => !classes.length ? "不加入任何職業的法術表" : classes.length === SPELL_CLASS_IDS.length && classes.every(id => SPELL_CLASS_IDS.includes(id)) ? "全部施法職業"
     : classes.map(id => SPELL_CLASS_LABELS[id] || classById(id)?.name || "找不到的自創職業").join("、");
 
   const getSpellClassOptions = () => [
@@ -3587,7 +3587,7 @@
     }
     if (key === "tools") return `${label}：任選${countWord(value)}項（自己填）`;
     if (key === "acFinal") return `${label}：${value}`;
-    if (key === "hitDieHealingBonus") return `${label}：+${value} HP`;
+    if (key === "hitDieHealingBonus") return `短休時，每顆生命骰額外恢復 ${value} HP`;
     if (key === "hitDieMaximum") return label;
     if (key === "darkvision") return `${label}：${value} 呎`;
     if (key === "deathSaveMinimum") return `${label}：原骰 ${value - 1} 以下算 ${value}`;
@@ -6186,13 +6186,17 @@
     const ability = selectInput(prefix + "-ability", ABILITIES, uses.ability || "wis");
     const minimum = numberInput(prefix + "-minimum", uses.minimum ?? "", 0, 99);
     const bonus = numberInput(prefix + "-bonus", uses.bonus ?? 0, 0, 99);
-    const bonusField = labeled("固定加數", bonus);
+    const bonusField = labeled("固定增加幾次", bonus);
     const tableField = element("div", "user-content-resource-fields");
-    box.append(labeled("屬性", ability), bonusField, tableField, labeled("加總後的最低上限（選填）", minimum));
+    const levelHint = element("span", "user-content-note");
+    tableField.appendChild(levelHint);
+    const minimumField = labeled("次數上限至少為幾次（選填）", minimum);
+    minimumField.appendChild(element("span", "user-content-note", "例如填 2，算出來只有 1 次時，上限仍是 2 次。"));
+    box.append(labeled("屬性", ability), bonusField, tableField, minimumField);
     const column = getTable ? selectInput(prefix + "-column", [], "") : null;
     let serial = 0;
     const rows = [];
-    const columnField = column && labeled("提供加數的等級表欄位", column);
+    const columnField = column && labeled("增加次數的等級表欄位", column);
     const inlineField = element("div", "user-content-resource-fields");
     if (columnField) tableField.appendChild(columnField);
     tableField.appendChild(inlineField);
@@ -6200,7 +6204,7 @@
       const list = element("div", "user-content-resource-fields");
       const add = element("button", "user-content-add", "＋新增級距");
       add.type = "button";
-      inlineField.append(element("span", "user-content-note", "每級沿用最近一個級距的加數。"), list, add);
+      inlineField.append(list, add);
       const addStage = (level, value) => {
         const id = prefix + "-stage-" + ++serial;
         const row = element("div", "user-content-choice-row");
@@ -6215,7 +6219,7 @@
           row.remove();
           add.disabled = false;
         });
-        row.append(labeled("起始等級", from), labeled("加數", amount), remove);
+        row.append(labeled("從幾級開始", from), labeled("增加幾次", amount), remove);
         list.appendChild(row);
         add.disabled = rows.length >= MAX_LEVEL;
       };
@@ -6237,9 +6241,11 @@
     };
     return {
       box, syncColumns, columnReference: () => Number(column?.value) || null,
-      sync(kind) {
+      sync(kind, useClassLevel = Boolean(getTable)) {
         box.hidden = !isCombinedUses(kind);
         tableField.hidden = kind !== "abilityTable";
+        const level = useClassLevel ? "該職業等級" : "角色總等級";
+        levelHint.textContent = `依${level}計算。例如 1 級起加 1 次、5 級起加 2 次，4 級時仍加 1 次。`;
         const inline = useInlineTable();
         if (inline && kind === "abilityTable" && !inlineField.childElementCount) buildStages();
         inlineField.hidden = !inline;
@@ -6418,7 +6424,7 @@
       const group = document.createElement("optgroup");
       group.label = label;
       menuEntries.filter(([, item]) => Boolean(item.bonus) === bonus).forEach(([key, item]) => {
-        group.appendChild(new Option(itemEffects && key === "attackBonus" ? `${item.label}（這件武器）` : item.label, key));
+        group.appendChild(new Option(itemEffects && key === "attackBonus" ? `${item.label}（這件武器）` : item.menuLabel || item.label, key));
       });
       grantMenu.appendChild(group);
     });
@@ -6882,7 +6888,17 @@
       if (key === "acFinal" || key === "hitDieHealingBonus") {
         const ac = key === "acFinal";
         row.extra.amount = numberInput(`${prefix}-grant-${key}-${index}`, value ?? (ac ? 10 : 1), ac ? 0 : 1, ac ? 99 : 999);
-        panel.append(labeled(ac ? "最終 AC（0～99）" : "每顆額外恢復 HP（1～999）", row.extra.amount), fieldMessages.get(row.extra.amount));
+        panel.append(labeled(ac ? "固定 AC（0～99）" : "每顆額外恢復 HP（1～999）", row.extra.amount), fieldMessages.get(row.extra.amount));
+        if (ac) {
+          const note = element("p", "user-content-note", "生效時，護甲等級（AC）會直接改成這個數字，即使原本更高也一樣。多個效果同時固定 AC 時，取其中最高的數字。");
+          note.id = row.extra.amount.id + "-note";
+          row.extra.amount.setAttribute("aria-describedby", note.id);
+          panel.appendChild(note);
+          attachInfoTip(note, note, row.extra.amount.id + "-tip", {
+            label: "固定 AC 的影響", title: "固定 AC 的影響", lead: "固定 AC 生效期間，裝備加值和手動輸入的 AC 暫時不採用。",
+            points: [["自動計算", "時，效果結束後會恢復原本的計算方式。"], ["手動輸入", "時，效果結束後會恢復原本的手填值。"]]
+          }, { inside: true });
+        }
       }
       if (key === "hitDieMaximum") panel.append(element("p", "user-content-note", "短休恢復 HP 時，每顆生命骰以該骰的最大面數計算。"));
       if (key === "acMinimum") {
@@ -7829,7 +7845,7 @@
     choiceBox.append(groupList, groupTools, element("p", "user-content-note", "這裡的內容只做記錄，角色卡不會顯示，也不會計算。"));
     // 給予法術（5b）：放在「給予」下面；說明的「{專長名稱}」跟著名稱欄。
     const spellEditor = createSpellGrantEditor({ prefix: "user-feat", kind: "feat", value: draft, nextIndex: () => ++fieldSequence,
-      getLocalResources: () => resourceEnabled.input.checked ? [{ value: "self", text: "這個專長的資源" }] : [] });
+      getLocalResources: () => resourceEnabled.input.checked ? [{ value: "self", text: resourceLabel.value.trim() || "這個專長的資源" }] : [] });
     const spellNote = spellEditor.box.querySelector(":scope > .user-content-note");
     const syncSpellNote = () => {
       const featName = stripText(fields.name.value).trim() || "專長名稱";
@@ -8628,7 +8644,7 @@
       section.dataset.featureId = subclassFeatureId(record, feature);
       section.dataset.userFeature = section.dataset.featureId;
       section.appendChild(element("h3", "", `等級 ${feature.level}：${feature.name}`));
-      appendSubclassFeatureBody(section, feature, null, context);
+      appendSubclassFeatureBody(section, feature, null, context, record);
       classPanel.appendChild(section);
     });
     root.append(creation, classPanel);
@@ -8707,12 +8723,12 @@
   }
 
   // 一項能力的說明與「給予：」一行（picks：這項能力選的值；沒有時「［抗性］」）。名稱換成文字（角色卡顯示）。
-  function appendSubclassFeatureBody(parent, feature, picks = null, context = null, spellLabel = "給予法術") {
+  function appendSubclassFeatureBody(parent, feature, picks, context, owner, spellLabel = "給予法術") {
     const picksList = picks ? [picks] : [];
     appendClassText(parent, describeUserText(fillGrantNames(feature.text, feature.grants, picksList), context));
     const grantLine = feature.grants && !feature.hideGrantLine ? grantsText(feature.grants, picksList, { compact: true }) : "";
     // 給予法術（5b）：子職叫「子職法術」，種族特質叫「給予法術」。
-    [["給予", grantLine], [spellLabel, feature.hideSpellLine ? "" : grantedSpellsText(feature)]].filter(([, text]) => text).forEach(([label, text]) => {
+    [["給予", grantLine], [spellLabel, feature.hideSpellLine ? "" : grantedSpellsText(feature, owner)]].filter(([, text]) => text).forEach(([label, text]) => {
       const line = element("p", "user-grant-line");
       const head = document.createElement("strong");
       head.textContent = label;
@@ -8736,7 +8752,7 @@
         element("span", "content-user-tag", globalScope.getContentSourceLabel?.("user") || "自創"));
       section.appendChild(title);
     }
-    appendSubclassFeatureBody(section, feature, null, contextForSubclass(subclass, null), "子職法術");
+    appendSubclassFeatureBody(section, feature, null, contextForSubclass(subclass, null), subclass, "子職法術");
     return section;
   }
 
@@ -9458,7 +9474,7 @@
     const focusedId = section.contains(document.activeElement) ? document.activeElement.id : "";
     Array.from(section.children).filter(child => child.tagName !== "H3").forEach(child => child.remove());
     const context = found.record ? subclassNameContext(found.record.id, found.record.table, null) : contextForSubclass(found.subclass, null);
-    appendSubclassFeatureBody(section, feature, picks, context, found.subclass ? "子職法術" : "給予法術");
+    appendSubclassFeatureBody(section, feature, picks, context, found.record || found.subclass || found.race, found.subclass ? "子職法術" : "給予法術");
     if (feature.transformation) globalScope.Transformation?.appendFeatureControls(section, featureId);
     globalScope.BestiaryViewer?.linkCreatureNames?.(section);
     if (found.record || found.subclass) appendSubclassOptions(section, found.record || found.subclass, feature, featureId, context);
@@ -9826,12 +9842,14 @@
    * minLevel() 是列的取得等級下限（子職能力、種族特質目前的等級）。read(flag) 回傳 { spells?, spellSeq?, spellAbility? }。
    */
   // poolBlocked：外面另有合計上限時（選項庫整個庫的給予法術 20 列）回傳停用的原因（空字串＝可以新增）；onRowsChange：列數改了時通知。
-  function spellResourceChoices(localResources) {
+  function spellResourceChoices(localResources = []) {
     const choices = new Map();
-    for (const target of localResources) choices.set(target.value.replace(/^c:/u, ""), target.text);
+    for (const target of localResources) choices.set(target.value.replace(/^c:/u, ""), { text: target.text, label: target.label || target.text, unit: target.points ? "點" : "次" });
+    const put = (key, owner, label, points) => choices.set(key, { text: owner && owner !== label ? `${owner}・${label}` : label,
+      label, unit: points ? "點" : "次" });
     const add = (record, owner) => {
       const resource = record?.resource;
-      if (resource?.key && resource.kind !== "inspiration") choices.set(resource.key, `${owner}・${resource.label || record.name}`);
+      if (resource?.key && resource.kind !== "inspiration") put(resource.key, owner, resource.label || record.name || owner, resource.kind === "points");
     };
     for (const rules of Object.values(classStores().rules || {})) {
       rules.features.forEach(feature => add(feature, rules.name));
@@ -9839,34 +9857,71 @@
     }
     for (const race of Object.values(globalScope.getAllRaceRules?.() || {})) race.traits.forEach(trait => add(trait, race.name));
     for (const [id, feat] of Object.entries(globalScope.getAllFeatRules?.() || {})) add(feat, globalScope.getFeatName?.(id) || id);
-    for (const library of state.optionLibraries || []) if (library.resource) choices.set(`${library.id}-r`, `${library.name}・${library.resource.label}`);
-    for (const resource of globalScope.TabletopMode?.getCustomResources?.() || []) choices.set(`personal:${resource.id}`, `角色自訂・${resource.label}`);
+    for (const library of state.optionLibraries || []) if (library.resource) put(`${library.id}-r`, library.name, library.resource.label, library.resource.pool);
+    for (const resource of globalScope.TabletopMode?.getCustomResources?.() || []) put(`personal:${resource.id}`, "角色自訂", resource.label);
     return choices;
   }
 
-  function spellPaymentFields(id, row, getLocalResources = () => []) {
-    const resource = selectInput(`${id}-resource`, row?.resourceKey ? [[row.resourceKey, row.resourceKey]] : [], row?.resourceKey || "");
-    resource.setAttribute("aria-label", "消耗的資源池");
+  const missingSpellResource = "找不到原本指定的資源。請確認來源作品是否已匯入，或重新選擇資源。";
+  function spellResourceUnavailableMessage(key) {
+    const label = spellResourceChoices().get(key)?.label;
+    return label ? `角色目前沒有「${label}」，無法用這個方式施放。請確認是否已取得對應能力。` : missingSpellResource;
+  }
+
+  function spellPaymentText(row, holder, owner) {
+    const key = row.resourceKey;
+    // 專長說明在職業、種族掛上前就會產生，跨作品引用直接查本次載入的作品。
+    const source = key.startsWith("user-") && key.endsWith("-r") ? key.slice(0, -2) : "";
+    const local = key === "self" ? (owner?.options ? owner : holder)
+      : key.startsWith("f:") ? owner?.features?.find(item => item.n === Number(key.slice(2)))
+      : key.startsWith("t:") ? owner?.traits?.find(item => item.n === Number(key.slice(2)))
+      : source && (findClassFeature(source)?.feature || findSubclassFeature(source)?.feature || state.feats.find(feat => feat.id === source));
+    const target = local?.resource ? { label: local.resource.label || local.name, unit: local.resource.pool ? "點" : "次" }
+      : spellResourceChoices().get(key);
+    return target ? `每次消耗 ${row.resourceCost} ${target.unit}${target.label}` : "找不到原本指定的資源";
+  }
+
+  function spellPaymentFields(id, row, slots, getLocalResources = () => []) {
+    const resource = selectInput(`${id}-resource`, row?.resourceKey ? [[row.resourceKey, "讀取資源中"]] : [], row?.resourceKey || "");
+    resource.setAttribute("aria-label", "消耗哪種資源");
     attachFieldMessage(resource);
     const cost = numberInput(`${id}-resource-cost`, row?.resourceCost || 1, 1, 999);
-    cost.setAttribute("aria-label", "每次消耗量");
+    cost.setAttribute("aria-label", "每次消耗");
     attachFieldMessage(cost);
-    const line = compactLine("資源", resource, element("span", "user-content-choice-text", "每次消耗"), cost,
-      fieldMessages.get(resource), fieldMessages.get(cost)).line;
+    const summary = element("p", "user-content-note user-spell-payment__summary");
+    summary.setAttribute("aria-live", "polite");
+    const { line } = compactLine("消耗哪種資源", resource, fieldMessages.get(resource),
+      element("span", "user-content-choice-text", "每次消耗"), cost, fieldMessages.get(cost), summary);
+    line.classList.add("user-spell-payment");
+    let options;
+    const describe = () => {
+      const selected = options?.get(resource.value);
+      const amount = Number(cost.value);
+      summary.textContent = !resource.value ? "" : !selected ? missingSpellResource : !cost.value || !cost.validity.valid ? ""
+        : `每次消耗 ${amount} ${selected.unit}${selected.label}${!slots.label.hidden && slots.input.checked ? "，或改用法術位。兩者擇一。" : "。"}`;
+      summary.hidden = !summary.textContent;
+    };
     const refresh = () => {
       const selected = resource.value;
-      const options = spellResourceChoices(getLocalResources());
-      if (selected && !options.has(selected)) options.set(selected, `找不到資源（${selected}）`);
-      resource.replaceChildren(new Option("選擇資源池", ""), ...[...options].map(([key, label]) => new Option(label, key)));
+      options = spellResourceChoices(getLocalResources());
+      resource.replaceChildren(new Option("請選擇資源", ""), ...[...options].map(([key, choice]) => new Option(choice.text, key)));
+      if (selected && !options.has(selected)) resource.appendChild(new Option("找不到原本指定的資源", selected));
       resource.value = selected;
+      describe();
     };
     resource.addEventListener("focus", refresh);
-    return { line, show(visible) {
+    resource.addEventListener("change", describe);
+    cost.addEventListener("input", describe);
+    slots.input.addEventListener("change", describe);
+    return { line, show(visible, useContainer) {
       line.hidden = !visible;
-      if (visible) Promise.resolve().then(refresh);
+      if (visible) {
+        summary.before(slots.label);
+        Promise.resolve().then(refresh);
+      } else useContainer.appendChild(slots.label);
     }, read(flag) {
       const amount = Number(cost.value);
-      if (!resource.value) flag("請選擇消耗的資源池。", resource);
+      if (!resource.value) flag("請選擇要消耗的資源。", resource);
       if (!Number.isInteger(amount) || amount < 1 || amount > 999) flag("每次消耗量須為 1 至 999 的整數。", cost);
       return { resourceKey: resource.value, resourceCost: amount };
     } };
@@ -9976,14 +10031,14 @@
       const use = selectInput(`${id}-use`, Object.entries(GRANTED_SPELL_USES).map(([key, text]) => [key, text.replace("（也能用法術位）", "")]),
         row?.use || (classFeature ? "prepared" : "longRest"));
       use.setAttribute("aria-label", "施放方式");
-      const payment = spellPaymentFields(id, row, getLocalResources);
-      const slots = compactCheck(`${id}-allow-slots`, "slots", row?.allowSlots ?? grantUsesSlotsByDefault(use.value), "也能用法術位施放");
+      const slots = compactCheck(`${id}-allow-slots`, "slots", row?.allowSlots ?? grantUsesSlotsByDefault(use.value), "也可以改用法術位施放");
+      const payment = spellPaymentFields(id, row, slots, getLocalResources);
       const useNote = kind === "class" ? element("p", "user-content-note user-class-spell-use-note") : null;
       const useLine = compactLine("施放", use, slots.label, ...(useNote ? [useNote] : []));
       const isCantrip = () => pickMode.input.checked ? ring.value === "0" : globalScope.SpellCatalog?.getSpell?.(chooser.input.value)?.level === 0;
       const syncUse = () => {
         slots.label.hidden = use.value === "prepared" || isCantrip();
-        payment.show(use.value === "resource");
+        payment.show(use.value === "resource", useLine.body);
         if (useNote) useNote.textContent = use.selectedOptions[0]?.textContent || "";
       };
       use.addEventListener("change", () => {
@@ -10856,9 +10911,9 @@
 
   function createFeatureStateEditor({ prefix, definition, getTargets, getLevel, onStateChange, ownerLabel }) {
     const box = element("fieldset", "user-content-box user-content-compact user-subclass-state");
-    box.appendChild(element("legend", "", "開關狀態（選填）"));
+    box.appendChild(element("legend", "", `${ownerLabel === "種族" ? "種族特質" : ownerLabel}狀態（選填）`));
     const enabled = choice("checkbox", { id: prefix + "-enabled", checked: Boolean(definition), text: "在跑團模式中手動啟用或結束" });
-    const limitNote = ["專長", "種族"].includes(ownerLabel) ? null : element("p", "user-content-note", `每個${ownerLabel}最多 ${CUSTOM_WORK_STATE_MAX} 個開關狀態。`);
+    const limitNote = ["專長", "種族"].includes(ownerLabel) ? null : element("p", "user-content-note", `每個${ownerLabel}最多 ${CUSTOM_WORK_STATE_MAX} 個狀態。`);
     const fieldsBox = element("div", "user-content-list");
     const label = textInput(prefix + "-label", definition?.label || "", 6, { truncate: false });
     const preview = element("p", "user-content-note");
@@ -11804,14 +11859,17 @@
     function useTargets(row) {
       const targets = [];
       if (row.resourceEditor?.enabled.checked && !row.supplement.checked) {
-        targets.push({ value: "self", text: `這項能力的次數（${row.resourceEditor.label() || row.name.value.trim() || "這項能力"}）`, points: row.resourceEditor.isPool() });
+        const label = row.resourceEditor.label() || row.name.value.trim() || "這項能力";
+        const points = row.resourceEditor.isPool();
+        targets.push({ value: "self", label, text: `這項能力的${points ? "點數" : "次數"}（${label}）`, points });
       }
       featureRows.forEach(other => {
         if (other === row || other.supplement.checked || !other.resourceEditor?.enabled.checked) return;
         const otherName = other.resourceEditor.label() || other.name.value.trim() || `等級 ${other.level.value} 的能力`;
-        targets.push({ value: `f:${other.n}`, text: `「${otherName}」的次數`, points: other.resourceEditor.isPool(), level: Number(other.level.value) });
+        const points = other.resourceEditor.isPool();
+        targets.push({ value: `f:${other.n}`, label: otherName, text: `「${otherName}」的${points ? "點數" : "次數"}`, points, level: Number(other.level.value) });
       });
-      classSubclassResources(fields.class.value).forEach(target => targets.push({ value: `c:${target.key}`, text: `職業資源：${target.label}`, points: target.points, level: target.level }));
+      classSubclassResources(fields.class.value).forEach(target => targets.push({ value: `c:${target.key}`, label: target.label, text: `職業資源：${target.label}`, points: target.points, level: target.level }));
       return targets;
     }
     function syncUseOptions() {
@@ -12353,7 +12411,7 @@
     section.className = "class-feature-section user-race-trait";
     section.dataset.userFeature = raceTraitId(race, trait);
     section.appendChild(element("h3", "", `${trait.name}${raceLevelText(trait)}`));
-    appendSubclassFeatureBody(section, trait, picks, null);
+    appendSubclassFeatureBody(section, trait, picks, null, race);
     return section;
   }
 
@@ -12546,14 +12604,14 @@
    * 說明裡的一行（專長方框、職業頁、種族頁）：「迷蹤步（每長休免費 1 次，也能用法術位）；一環法術 1 個（德魯伊、法師法表；惑控）。施法屬性：智力、感知、魅力選一」。
    * 取得等級較高的列寫「5 級起」；戲法不寫施放方式；施法屬性是角色卡的時不寫。沒有法術時回傳空字串。
    */
-  function grantedSpellsText(holder) {
+  function grantedSpellsText(holder, owner) {
     const spells = holder?.spells || [];
     if (!spells.length) return "";
     const rows = spells.map(row => {
       const cantrip = row.pick ? row.pick.ring === 0 : globalScope.SpellCatalog?.getSpell?.(row.spell)?.level === 0;
-      let use = row.use === "resource" ? `消耗指定資源 ${row.resourceCost}` : cantrip ? "" : GRANTED_SPELL_USE_SHORT[row.use] || "";
+      let use = row.use === "resource" ? spellPaymentText(row, holder, owner) : cantrip ? "" : GRANTED_SPELL_USE_SHORT[row.use] || "";
       if (row.allowSlots === false) use = use.replace("，也能用法術位", "");
-      if (row.allowSlots === true && !cantrip && !grantUsesSlotsByDefault(row.use)) use += "，也能用法術位";
+      if (row.allowSlots === true && !cantrip && !grantUsesSlotsByDefault(row.use)) use += "，或改用法術位";
       const notes = [row.level ? `${row.level} 級起` : "", row.pick ? spellPickFilterText(row.pick) : "", use].filter(Boolean);
       const name = row.pick ? `${spellRingLabel(row.pick.ring)} 1 個` : grantedSpellName(row.spell);
       return notes.length ? `${name}（${notes.join("；")}）` : name;
@@ -12877,7 +12935,7 @@
     fields.speed.setAttribute("aria-label", "速度（呎）");
     fields.darkvision = selectInput("ur-darkvision", RACE_DARKVISION.map(feet => [String(feet), feet ? String(feet) : "沒有"]), String(draft.darkvision || 0));
     fields.darkvision.setAttribute("aria-label", "黑暗視覺（呎）");
-    fields.originFeatChoice = compactCheck("ur-origin-feat", "origin", draft.originFeatChoice === true, "給予一個起源專長選擇");
+    fields.originFeatChoice = compactCheck("ur-origin-feat", "origin", draft.originFeatChoice === true, "讓玩家在角色卡上選 1 個起源專長");
     basics.append(sizeLine.line, compactLine("速度", fields.speed, element("span", "user-content-choice-text", "呎")).line,
       compactLine("黑暗視覺", fields.darkvision, element("span", "user-content-choice-text", "呎")).line,
       element("p", "user-content-note", "專長、子職給的黑暗視覺和種族取最大。"));
@@ -12969,10 +13027,14 @@
     // 「使用時扣」的選項：不扣／這項特質的次數／同種族另一項特質的次數（值 self、t:<特質 n>）。
     function useTargets(row) {
       const targets = [];
-      if (row.resourceEditor?.enabled.checked) targets.push({ value: "self", text: `這項特質的次數（${row.resourceEditor.label() || row.name.value.trim() || "這項特質"}）`, level: Number(row.level.value) });
+      if (row.resourceEditor?.enabled.checked) {
+        const label = row.resourceEditor.label() || row.name.value.trim() || "這項特質";
+        targets.push({ value: "self", label, text: `這項特質的次數（${label}）`, level: Number(row.level.value) });
+      }
       traitRows.forEach(other => {
         if (other === row || !other.resourceEditor?.enabled.checked) return;
-        targets.push({ value: `t:${other.n}`, text: `「${other.resourceEditor.label() || other.name.value.trim() || "另一項特質"}」的次數`, level: Number(other.level.value) });
+        const label = other.resourceEditor.label() || other.name.value.trim() || "另一項特質";
+        targets.push({ value: `t:${other.n}`, label, text: `「${label}」的次數`, level: Number(other.level.value) });
       });
       return targets;
     }
@@ -14250,8 +14312,8 @@
     if (grantLine) extra.push(`給予：${grantLine}`);
     if (option.spell && !option.hideSpellLine) {
       const spellName = globalScope.SpellCatalog?.getSpell?.(option.spell.id)?.nameZh || (isUserSpellId(option.spell.id) ? "找不到的自創法術" : option.spell.id);
-      const usage = option.spell.use === "resource" ? `消耗指定資源 ${option.spell.resourceCost}` : CLASS_OPTION_SPELL_USES[option.spell.use];
-      extra.push(`法術：${spellName}（${usage}${option.spell.allowSlots ? "，也能用法術位" : ""}）`);
+      const usage = option.spell.use === "resource" ? spellPaymentText(option.spell) : CLASS_OPTION_SPELL_USES[option.spell.use];
+      extra.push(`法術：${spellName}（${usage}${option.spell.allowSlots ? "，或改用法術位" : ""}）`);
     }
     if (extra.length) body.appendChild(element("p", "user-grant-line user-class-option__grants", extra.join("。")));
   }
@@ -14622,8 +14684,8 @@
       const useOnce = choice("radio", { name: useName, id: `${useName}-once`, value: "once", checked: draft.spell?.use === "once", text: "每長休免費 1 次" });
       const useResource = choice("radio", { name: useName, id: `${useName}-resource`, value: "resource", checked: draft.spell?.use === "resource", text: "消耗指定資源" });
       fields.spellUse = [useAtWill.input, useOnce.input, useResource.input];
-      fields.payment = spellPaymentFields("user-co-spell", draft.spell);
-      const slots = compactCheck("user-co-spell-slots", "slots", draft.spell?.allowSlots ?? draft.spell?.use === "once", "也能用法術位施放");
+      const slots = compactCheck("user-co-spell-slots", "slots", draft.spell?.allowSlots ?? draft.spell?.use === "once", "也可以改用法術位施放");
+      fields.payment = spellPaymentFields("user-co-spell", draft.spell, slots);
       fields.spellSlots = slots.input;
       const useWrap = element("div", "user-content-ticks");
       useWrap.append(useAtWill.row, useOnce.row, useResource.row, slots.label);
@@ -14633,7 +14695,7 @@
       fields.showSpellLine = showSpellLine.input;
       const syncSpell = () => {
         useLine.line.hidden = !fields.spell.value;
-        fields.payment.show(Boolean(fields.spell.value) && useResource.input.checked);
+        fields.payment.show(Boolean(fields.spell.value) && useResource.input.checked, useWrap);
         slots.label.hidden = globalScope.SpellCatalog?.getSpell?.(fields.spell.value)?.level === 0;
         showSpellLine.row.hidden = !fields.spell.value;
       };
@@ -15279,7 +15341,7 @@
     const lines = [];
     const grantLine = option.grants && !option.hideGrantLine ? grantsText(option.grants, [], { compact: true }) : "";
     if (grantLine) lines.push(["給予", grantLine]);
-    const spellLine = option.hideSpellLine ? "" : grantedSpellsText(option);
+    const spellLine = option.hideSpellLine ? "" : grantedSpellsText(option, library);
     if (spellLine) lines.push(["法術", spellLine]);
     const use = libraryUseText(library, option.use, context);
     if (use) lines.push(["使用", use]);
@@ -16161,7 +16223,7 @@
     content.appendChild(resourceBox);
     function syncResource() {
       resourceFields.hidden = !hasResource.input.checked;
-      combined.sync(usesChoices.find(choice => choice.input.checked)?.input.value);
+      combined.sync(usesChoices.find(choice => choice.input.checked)?.input.value, attachKind === "class" || attachKind === "subclass");
       combined.syncColumns();
       const numberColumns = editorTable().filter(column => column.kind === "number");
       const selected = columnSelect.value || (uses0.kind === "table" ? String(uses0.column) : "");
@@ -16457,7 +16519,7 @@
         fixedOnly: true, keepGrantLine: true, grantLineText: "在角色卡列出給予摘要（僅影響顯示）", baseNote: "勾選且符合先決條件時才會生效，只能設定固定值。" });
       row.stateGrantEditor = createStateGrantEditor({ prefix: "user-ol-o" + index, nextIndex, value: value.stateGrants, stateChoices: libraryStateChoices });
       row.spellEditor = createSpellGrantEditor({ prefix: `user-ol-o${index}`, kind: "option", value, nextIndex, poolBlocked: spellsFullText, onRowsChange: syncPools,
-        getLocalResources: () => hasResource.input.checked ? [{ value: "self", text: "這個選項庫的資源" }] : [],
+        getLocalResources: () => hasResource.input.checked ? [{ value: "self", text: fields.resourceLabel.value.trim() || "這個選項庫的資源", points: pool.input.checked }] : [],
         spellLineText: "在角色卡顯示「法術」那一行" });
       // 跑團按鈕。
       const actionSection = element("fieldset", "user-content-box user-content-compact option-library-option__actions");
@@ -19905,22 +19967,17 @@
     const pools = [];
     let poolSeq = draft.poolSeq || 0;
     const poolBox = element("fieldset", "user-content-box user-content-compact user-item-pool");
-    poolBox.appendChild(element("legend", "", "次數池（選填）"));
+    poolBox.appendChild(element("legend", "", "使用次數（選填）"));
     const poolList = element("div", "user-item-pools");
-    const addPool = element("button", "user-content-add", "＋新增次數池");
+    const addPool = element("button", "user-content-add", "＋新增一組次數");
     addPool.type = "button";
-    poolBox.append(poolList, addPool);
+    poolBox.append(poolList, addPool, element("p", "user-content-note", "多個法術或用法可以共用同一組次數。"));
     let actionSeq = Number.isInteger(draft.actionSeq) ? draft.actionSeq : 0;
-    const renders = [];
+    const renders = new Set();
     const choiceText = text => element("span", "user-content-choice-text", text);
-    // 一組下拉（擲骰、固定 DC 與攻擊）整組換行，不從中間斷開；窄螢幕時換到下一行並縮排（css）。
+    // 擲骰、固定 DC 與攻擊的下拉選單在窄螢幕時整組移到下一行。
     const group = (...items) => {
       const wrap = element("span", "user-item-charge__group");
-      wrap.append(...items);
-      return wrap;
-    };
-    const nowrap = (...items) => {
-      const wrap = element("span", "user-item-charge__nowrap");
       wrap.append(...items);
       return wrap;
     };
@@ -19933,9 +19990,10 @@
       const prefix = id === ITEM_POOL_ID ? "user-item-pool" : `user-item-pool-${id}`;
       const wrap = element("div", "user-item-pool-row");
       wrap.dataset.poolId = id;
-      const poolOn = choice("checkbox", { id: prefix + "-on", checked: Boolean(pool0) || id !== ITEM_POOL_ID, text: id === ITEM_POOL_ID ? "這件物品有使用次數" : "啟用此池" });
+      const poolOn = choice("checkbox", { id: prefix + "-on", checked: true, text: "啟用這組次數" });
+      const title = element("strong", "user-item-pool__title");
       const poolBody = element("div", "user-item-pool__body");
-      const poolLabelInput = textInput(prefix + "-label", pool0?.label || (id === ITEM_POOL_ID ? "充能" : "次數池" + id.slice(1)), ITEM_POOL_LIMITS.label);
+      const poolLabelInput = textInput(prefix + "-label", pool0?.label || (id === ITEM_POOL_ID ? "充能" : "充能" + (poolSeq + 1)), ITEM_POOL_LIMITS.label);
       poolLabelInput.classList.add("user-item-pool__label");
       poolLabelInput.setAttribute("aria-label", "次數名稱");
       const poolLabel = () => cleanName(poolLabelInput.value.replace(TEXT_CONTROL_CHARS_GLOBAL, "")) || "次數";
@@ -19974,7 +20032,7 @@
         compactLine("最多", poolMax, choiceText("次"), fieldMessages.get(poolMax)).line,
         compactLine("恢復", recoverTicks, recoverNote).line, amountLine.line,
         element("p", "user-content-note", "用完最後一次的後果（例如擲 d20 毀壞）請寫在說明。"));
-      wrap.append(poolOn.row, poolBody);
+      wrap.append(title, poolOn.row, poolBody);
       const recoverValue = () => recoverChoices.find(item => item.input.checked)?.input.value || "dawn";
       function syncPool() {
         poolBody.hidden = !poolOn.input.checked;
@@ -19992,7 +20050,7 @@
       }
       const up = element("button", "user-content-add", "上移");
       up.type = "button";
-      const remove = element("button", "user-content-item__remove", "刪除次數池");
+      const remove = element("button", "user-content-item__remove", "刪除這組次數");
       remove.type = "button";
       wrap.append(up, remove);
       const row = { id, up, poolLabel, enabled: () => poolOn.input.checked, read(flag, stripControls) {
@@ -20030,68 +20088,75 @@
         refreshPools();
       });
       wrap.addEventListener("change", () => { syncPool(); refreshPools(); });
-      poolLabelInput.addEventListener("input", refreshPools);
+      title.textContent = poolLabel();
+      poolLabelInput.addEventListener("input", () => { title.textContent = poolLabel(); refreshPools(); });
       poolList.appendChild(wrap);
       pools.push(row);
       syncPool();
       refreshPools();
     }
+    // 新作品首次新增沿用舊版 charges，刪除後不重用，避免已有花費改扣另一組。
+    let firstPool = draft.poolSeq === undefined && !draft.id;
     addPool.addEventListener("click", () => {
-      if (!addPool.disabled) addPoolRow("p" + ++poolSeq, null);
+      if (addPool.disabled) return;
+      addPoolRow(firstPool ? ITEM_POOL_ID : "p" + ++poolSeq, null);
+      firstPool = false;
     });
     const savedPools = itemPools(draft);
-    if (savedPools.length) savedPools.forEach(pool => addPoolRow(pool.id, pool));
-    else if (draft.poolSeq === undefined && !draft.id) addPoolRow(ITEM_POOL_ID, null);
-    else refreshPools();
+    savedPools.forEach(pool => addPoolRow(pool.id, pool));
+    refreshPools();
 
-    // 施放法術與其他用法共用的花費：「每次［N］次充能」＋可以多花（一次最多花［M］次）／「隨意施放，不消耗充能」。
-    function costControls(id, row, { freeText, upcastText, maxAfter }) {
-      const poolSelect = selectInput(id + "-pool", [], "");
-      poolSelect.setAttribute("aria-label", "消耗的次數池");
-      let selected = row?.pool || (row?.cost ? ITEM_POOL_ID : pools.find(pool => pool.enabled())?.id || pools[0]?.id || "");
-      const poolLabel = () => pools.find(pool => pool.id === selected)?.poolLabel() || "次數";
-      poolSelect.addEventListener("change", () => { selected = poolSelect.value; refreshPools(); });
-      const labelText = (before, after) => {
-        const span = choiceText("");
-        const render = () => { span.textContent = before + poolLabel() + after; };
-        renders.push(render);
-        render();
-        return span;
-      };
-      const dynamicChoice = (type, options, text) => {
-        const made = choice(type, { ...options, text: "" });
-        const node = made.row.querySelector("label").lastChild;
-        const render = () => { node.nodeValue = text(poolLabel()); };
-        renders.push(render);
-        render();
-        return made;
-      };
-      const renderPools = () => {
-        const active = pools.filter(pool => pool.enabled());
-        if (!selected && active.length) selected = active[0].id;
-        poolSelect.replaceChildren(...active.map(pool => new Option(pool.poolLabel(), pool.id)));
-        if (selected && !active.some(pool => pool.id === selected)) poolSelect.appendChild(new Option("未啟用或已刪除的池", selected));
-        poolSelect.value = selected;
-      };
-      renders.push(renderPools);
-      renderPools();
+    // 法術與其他用法共用花費。只有尚未選過組別且需扣次數時才預選第一個可用組別。
+    const noPools = "請先新增或啟用一組使用次數。";
+    const missingPool = "原本選的這組次數已停用或刪除，請重新選擇。";
+    function costControls(id, row, spell) {
       const modeName = `${id}-cost-mode`;
+      const paid = row ? row.cost !== 0 : pools.some(pool => pool.enabled());
+      const free = choice("radio", { name: modeName, id: `${modeName}-free`, value: "free", checked: !paid, text: "不消耗次數" });
+      const each = choice("radio", { name: modeName, id: `${modeName}-each`, value: "each", checked: paid, text: "消耗次數" });
+      const ticks = element("div", "user-content-ticks");
+      ticks.append(free.row, each.row);
+      const modeLine = compactLine(spell ? "施放花費" : "使用花費", ticks).line;
+      const poolSelect = selectInput(id + "-pool", [], "");
+      poolSelect.setAttribute("aria-label", "使用哪一組");
+      const poolLine = compactLine("使用哪一組", poolSelect, attachFieldMessage(poolSelect)).line;
       const costSelect = selectInput(`${id}-cost`, numberOptions(1, ITEM_POOL_LIMITS.cost), String(row?.cost || 1));
-      costSelect.setAttribute("aria-label", "每次消耗幾次");
-      attachFieldMessage(costSelect);
-      const each = choice("radio", { name: modeName, id: `${modeName}-each`, value: "each", checked: row ? row.cost !== 0 : pools.some(pool => pool.enabled()), text: "每次", extra: [costSelect, labelText("次", "")] });
-      const upcast = dynamicChoice("checkbox", { id: `${id}-upcast`, checked: Boolean(row?.maxCost) }, upcastText);
+      costSelect.setAttribute("aria-label", "每次扣除幾次");
+      const unit = choiceText("");
+      const costLine = compactLine("每次扣除", costSelect, unit, attachFieldMessage(costSelect)).line;
+      const upcast = choice("checkbox", { id: `${id}-upcast`, checked: Boolean(row?.maxCost), text: spell ? "允許多花次數升環" : "允許多花次數" });
       const maxSelect = selectInput(`${id}-max-cost`, numberOptions(2, ITEM_POOL_LIMITS.cost), String(row?.maxCost || Math.min(ITEM_POOL_LIMITS.cost, (row?.cost || 1) + 2)));
       maxSelect.setAttribute("aria-label", "一次最多花幾次");
-      attachFieldMessage(maxSelect);
-      const maxRow = element("div", "user-content-choice-row user-item-charge__max");
-      maxRow.append(nowrap(choiceText("一次最多花"), maxSelect, labelText("次", maxAfter ? "，" : "")), ...(maxAfter ? [nowrap(choiceText(maxAfter))] : []), fieldMessages.get(maxSelect));
+      const maxRow = compactLine("一次最多花", maxSelect, choiceText("次"), attachFieldMessage(maxSelect)).line;
+      maxRow.classList.add("user-item-charge__max");
+      if (spell) maxRow.appendChild(element("p", "user-content-note", "每多花 1 次，法術提高 1 環。"));
       const upcastWrap = element("div", "user-item-charge__upcast");
       upcastWrap.append(upcast.row, maxRow);
-      const free = dynamicChoice("radio", { name: modeName, id: `${modeName}-free`, value: "free", checked: row ? row.cost === 0 : !pools.some(pool => pool.enabled()) }, freeText);
-      const ticks = element("div", "user-content-ticks user-content-ticks--stack");
-      ticks.append(each.row, compactLine("消耗的池", poolSelect).line, upcastWrap, free.row);
-      return { ticks, each, poolSelect, costSelect, upcast, maxSelect, maxRow, upcastWrap };
+      let selected = row?.pool || (row?.cost ? ITEM_POOL_ID : "");
+      let selectedLabel = "";
+      function sync(cantrip = false) {
+        const active = pools.filter(pool => pool.enabled());
+        if (each.input.checked && !selected && active.length) selected = active[0].id;
+        const current = active.find(pool => pool.id === selected);
+        poolSelect.replaceChildren(...active.map(pool => new Option(pool.poolLabel(), pool.id)));
+        if (current) selectedLabel = current.poolLabel();
+        else {
+          const previous = new Option(selectedLabel || "請選擇", selected);
+          previous.disabled = true;
+          poolSelect.prepend(previous);
+        }
+        poolSelect.value = selected;
+        poolLine.hidden = !each.input.checked;
+        const error = !poolLine.hidden && !current ? active.length ? missingPool : noPools : "";
+        setFieldMessage(poolSelect, error);
+        if (!error) poolSelect.removeAttribute("aria-invalid");
+        costLine.hidden = poolLine.hidden || !current;
+        unit.textContent = "次" + selectedLabel;
+        upcastWrap.hidden = costLine.hidden || cantrip;
+        maxRow.hidden = !upcast.input.checked;
+      }
+      poolSelect.addEventListener("change", () => { selected = poolSelect.value; });
+      return { lines: [modeLine, poolLine, costLine, upcastWrap], sync, each, poolSelect, costSelect, upcast, maxSelect };
     }
     function readCost(cost, entry, flag, settings, { allowMax = true } = {}) {
       if (!cost.each.input.checked) {
@@ -20102,7 +20167,7 @@
       entry.cost = value;
       const pool = settings.find(candidate => candidate.id === cost.poolSelect.value);
       if (pool && pool.id !== ITEM_POOL_ID) entry.pool = pool.id;
-      if (!pool) flag("要先勾「這件物品有使用次數」。", cost.costSelect);
+      if (!pool) flag(settings.length ? missingPool : noPools, cost.poolSelect);
       else if (value > pool.max) flag("花費不能超過最多次數。", cost.costSelect);
       if (allowMax && cost.upcast.input.checked) {
         const most = Number(cost.maxSelect.value);
@@ -20134,7 +20199,7 @@
       const level = selectInput(`${id}-level`, [], "");
       level.setAttribute("aria-label", "環階");
       const levelLine = compactLine("環階", level);
-      const cost = costControls(id, row, { freeText: label => "隨意施放，不消耗" + label, upcastText: label => "可以多花" + label + "升環", maxAfter: "每多 1 次升 1 環" });
+      const cost = costControls(id, row, true);
       const dcName = `${id}-dc-mode`;
       const fixed0 = row?.saveDc !== undefined;
       const dcSelect = selectInput(`${id}-dc`, numberOptions(...ITEM_SPELL_DC), String(row?.saveDc ?? 15));
@@ -20162,18 +20227,19 @@
           if (level.value !== keep) level.value = "";
         }
         shownSpell = spell?.spellId || null;
-        cost.upcastWrap.hidden = !cost.each.input.checked || cantrip;
-        cost.maxRow.hidden = !cost.upcast.input.checked;
+        cost.sync(cantrip);
       };
+      renders.add(sync);
       wrap.addEventListener("change", sync);
       const entry = { n, wrap, chooser, level, original: row, cost, fixed: fixed.input, dcSelect, attackSelect, extras: extrasOf(row, ITEM_SPELL_ROW_KEYS) };
       remove.addEventListener("click", () => {
+        renders.delete(sync);
         castRows.splice(castRows.indexOf(entry), 1);
         wrap.remove();
         syncCastRows();
         (castRows[0]?.chooser.button || castAdd).focus();
       });
-      wrap.append(spellLine.line, levelLine.line, compactLine("花費", cost.ticks).line, compactLine("法術 DC 與攻擊", dcTicks).line, remove);
+      wrap.append(spellLine.line, levelLine.line, ...cost.lines, compactLine("法術 DC 與攻擊", dcTicks).line, remove);
       castList.appendChild(wrap);
       castRows.push(entry);
       sync();
@@ -20192,7 +20258,7 @@
     const useList = element("div", "user-content-spell-grants__rows");
     const useAdd = element("button", "user-content-add user-content-spell-grants__add");
     useAdd.type = "button";
-    useBox.append(useList, useAdd, element("p", "user-content-note", "按鈕會依動作類型放在跑團的動作、附贈動作或反應頁，按下時扣次數。"));
+    useBox.append(useList, useAdd, element("p", "user-content-note", "按鈕會依動作類型放在跑團的動作、附贈動作或反應頁。若有設定花費，使用時會扣除指定次數。"));
     const useRows = [];
     function addUseRow(row, focus = false) {
       const n = row?.n ?? ++actionSeq;
@@ -20204,7 +20270,7 @@
       name.classList.add("user-item-use-row__name");
       const type = selectInput(`${id}-type`, Object.entries(ITEM_USE_TYPES), row?.type || "action");
       type.setAttribute("aria-label", "動作類型");
-      const cost = costControls(id, row, { freeText: label => "不消耗" + label, upcastText: label => "可以多花" + label, maxAfter: "" });
+      const cost = costControls(id, row, false);
       const text = textInput(`${id}-text`, row?.text || "", ITEM_POOL_LIMITS.useText, { multiline: true });
       text.rows = 2;
       text.setAttribute("aria-label", "用法說明");
@@ -20212,19 +20278,18 @@
       const remove = element("button", "user-content-item__remove user-content-spell-row__remove", "刪除");
       remove.type = "button";
       remove.setAttribute("aria-label", "刪除這個用法");
-      const sync = () => {
-        cost.upcastWrap.hidden = !cost.each.input.checked;
-        cost.maxRow.hidden = !cost.upcast.input.checked;
-      };
+      const sync = () => cost.sync();
+      renders.add(sync);
       wrap.addEventListener("change", sync);
       const entry = { n, wrap, name, type, cost, text, extras: extrasOf(row, ITEM_USE_ROW_KEYS) };
       remove.addEventListener("click", () => {
+        renders.delete(sync);
         useRows.splice(useRows.indexOf(entry), 1);
         wrap.remove();
         syncUseRows();
         (useRows[0]?.name || useAdd).focus();
       });
-      wrap.append(compactLine("名稱", name, fieldMessages.get(name)).line, compactLine("類型", type).line, compactLine("花費", cost.ticks).line,
+      wrap.append(compactLine("名稱", name, fieldMessages.get(name)).line, compactLine("類型", type).line, ...cost.lines,
         compactLine("說明", text, textCount.output, fieldMessages.get(text)).line, remove);
       useList.appendChild(wrap);
       useRows.push(entry);
@@ -20901,13 +20966,15 @@
     const keep = choice("checkbox", { id: "user-work-state-keep", checked: original?.keepOnLongRest === true, text: "長休後保留狀態" });
     let sequence = 0;
     const editor = createGrantEditor({ prefix: "user-work-state", nextIndex: () => ++sequence, grants0: original?.grants || {},
-      fixedOnly: true, strictFixedChoices: true, stateGrants: true, legend: "狀態生效時給予", allowGrant: key => STATE_GRANT_KEYS.has(key) });
+      fixedOnly: true, strictFixedChoices: true, stateGrants: true, legend: "啟用後套用的效果", allowGrant: key => STATE_GRANT_KEYS.has(key) });
     const error = element("p", "user-content-field-message");
     error.setAttribute("role", "alert");
-    const remove = original && choice("checkbox", { id: "user-work-state-remove", text: "移除這件作品的獨立狀態" });
-    body.append(labeled("狀態名稱（1～6 字）", label), keep.row, editor.box, ...(remove ? [remove.row] : []), error);
-    await globalScope.AppDialog.showContent({ title: `${itemName(kind, work)}的獨立狀態`, content: body, trigger,
+    const remove = original && choice("checkbox", { id: "user-work-state-remove", text: "移除這件作品的房規狀態" });
+    const guide = element("p", "user-content-note", "儲存後，到跑團模式的「總覽」選「＋ 啟用房規狀態」。角色即使沒有這件作品，也能手動啟用。");
+    body.append(guide, labeled("狀態名稱（1～6 字）", label), keep.row, editor.box, ...(remove ? [remove.row] : []), error);
+    await globalScope.AppDialog.showContent({ title: `〈${itemName(kind, work)}〉的房規狀態`, content: body, trigger,
       confirmLabel: "儲存", cancelLabel: "取消", initialFocus: "content", dismissOnBackdrop: false,
+      onEscape: () => !closeNameTips(),
       async resolveConfirm() {
         error.textContent = "";
         const name = cleanToggleStateLabel(label.value);
@@ -20932,13 +20999,14 @@
           return { next: { ...current, [kind]: current[kind].map(entry => entry === latest ? updated : entry) } };
         });
         if (!result.ok) {
-          error.textContent = result.reason === "stale" ? "作品的狀態已變更，請關閉後重新開啟。" : "無法儲存狀態，請重新確認設定。";
+          error.textContent = result.reason === "stale" ? "作品的房規狀態已變更，請關閉後重新開啟。" : "無法儲存房規狀態，請重新確認設定。";
           return false;
         }
         refreshSheet();
         return true;
       }
     });
+    closeNameTips();
   }
 
   function overviewItem(kind, item, options) {
@@ -20946,7 +21014,7 @@
     const edit = row.querySelector(".user-library-item__edit");
     if (!edit) return row;
     const actions = element("span", "user-library-item__actions");
-    const stateButton = element("button", "user-library-item__state", item.workState ? "編輯狀態" : "新增狀態");
+    const stateButton = element("button", "user-library-item__state", item.workState ? "編輯房規狀態" : "新增房規狀態");
     stateButton.type = "button";
     stateButton.disabled = options.unreadable;
     stateButton.setAttribute("aria-label", `${itemName(kind, item)}：${stateButton.textContent}`);
@@ -21789,6 +21857,7 @@ getClassOptionActionEntries,
     setClassLibraryPicksFor,
     // 給予法術（5b）：目前生效的法術（spell-sources.js）、有沒有施法來源（character-rules.js）、專長列的玩家選下拉（feat-ui.js）、說明的一行。
     GRANTED_SPELL_USES,
+    spellResourceUnavailableMessage,
     getActiveGrantedSpells,
     hasActiveGrantedSpellSource,
     getFeatSpellPickGroups,

@@ -517,7 +517,7 @@
     const spec = getRestContext().specs.find(resource => resource.key === key);
     if (spec?.target?.type === "builtIn") {
       const spent = getBuiltInResourceSpent(key);
-      return { key, cost, label: spec.label, remaining: spec.maximum - spent,
+      return { key, cost, label: spec.label, unit: spec.kind === "points" ? "點" : "次", remaining: Math.max(0, spec.maximum - spent),
         spend: () => setBuiltInResourceSpent(key, spent + cost, spec.maximum) };
     }
     if (spec?.kind !== "canonical") return null;
@@ -542,9 +542,13 @@
       if (!grant) return buildSpellCastOptions({ baseLevel: 1 });
       const spell = globalScope.SpellCatalog?.getSpell?.(entry.spellId);
       if (!spell) return buildSpellCastOptions({ baseLevel: 1 });
-      return buildSpellCastOptions({ baseLevel: spell.level, castMode: spell.level && grant.allowSlots ? "resource-or-slot" : "resource",
-        grantPool: grantedSpellPool(grant.resourceKey, grant.resourceCost), slotGroups: getCastSlotGroups(), pactGroup: getCanonicalPactSlotGroup(),
+      const grantPool = grantedSpellPool(grant.resourceKey, grant.resourceCost);
+      const options = buildSpellCastOptions({ baseLevel: spell.level, castMode: spell.level && grant.allowSlots ? "resource-or-slot" : "resource",
+        grantPool, slotGroups: getCastSlotGroups(), pactGroup: getCanonicalPactSlotGroup(),
         hasUpcastEffect: Boolean(entry.customSpell || globalScope.SpellCatalog?.getCastMetadata?.(entry.spellId)?.hasUpcastEffect) });
+      if (options.methods.length || !grantPool) return options;
+      const { label, remaining, cost, unit = "次" } = grantPool;
+      return Object.freeze({ ...options, grantShortage: Object.freeze({ label, remaining, cost, unit }) });
     }
     const discoveredFreeControls = globalScope.getSpellFreeUseControls?.(entry) || [];
     const manualSpell = globalScope.SpellManagement?.isManual() && entry.spellSource !== "wizard-spellbook";

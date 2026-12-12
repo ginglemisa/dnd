@@ -5642,11 +5642,21 @@ async function verifyCustomSpellUi(browser, url) {
     await spellGroup.getByRole("button", { name: "＋新增自創法術", exact: true }).click();
     await editor.waitFor();
     // 新增時職業清單不預先勾。
-    assert.equal(await editor.locator('.tabletop-custom-spell-classes input:checked').count(), 0, "classes start unchecked");
+    const listed = editor.getByRole("radio", { name: "加入指定職業的法術表", exact: true });
+    const unlisted = editor.getByRole("radio", { name: "不加入任何職業的法術表", exact: true });
+    const classGrid = editor.locator(".tabletop-custom-spell-classes__grid");
+    assert.equal(await listed.isChecked(), true);
+    assert.equal(await classGrid.locator("input:checked").count(), 0, "classes start unchecked");
     assert.equal(await editor.locator('.tabletop-custom-spell-classes__grid input[data-state-transient="true"]').count(), 8);
-    await editor.getByLabel("不加入職業法術表").check();
-    assert.equal(await editor.getByLabel("法師", { exact: true }).isDisabled(), true);
-    await editor.getByLabel("不加入職業法術表").uncheck();
+    const cleric = editor.getByLabel("牧師", { exact: true });
+    await cleric.check();
+    await unlisted.check();
+    assert.equal(await listed.isChecked(), false);
+    assert.equal(await classGrid.isHidden(), true);
+    assert.equal(await editor.locator(".tabletop-custom-spell-classes__tools").isHidden(), true);
+    assert.equal(await editor.getByText("仍可查詢這個法術，也能透過能力或物品取得。").isVisible(), true);
+    await listed.check();
+    assert.equal(await cleric.isVisible() && await cleric.isChecked(), true, "draft selection survives mode changes");
     await editor.getByRole("button", { name: "新增法術", exact: true }).click();
     assert.equal(await field("nameZh").getAttribute("aria-invalid"), "true");
     assert.equal(await field("nameZh").evaluate(node => document.activeElement === node), true);
@@ -5676,14 +5686,14 @@ async function verifyCustomSpellUi(browser, url) {
     await field("description").pressSequentially("1d4 1d8 1d10 1d12 1d20 1d100");
     assert.equal(await editor.count(), 1, "Enter edits description without saving");
     // 沒勾職業不能存。
-    await editor.getByRole("button", { name: "全不選", exact: true }).click();
+    await editor.getByRole("button", { name: "清除勾選", exact: true }).click();
     await editor.getByRole("button", { name: "新增法術", exact: true }).click();
     assert.equal(await editor.locator(".tabletop-custom-spell-classes").getAttribute("aria-invalid"), "true");
-    assert.match(await field("error").innerText(), /至少勾一個職業/);
+    assert.match(await field("error").innerText(), /至少選一個職業，或改選「不加入任何職業的法術表」/);
     await editor.getByLabel("法師", { exact: true }).check();
     await editor.getByLabel("術士", { exact: true }).check();
     assert.equal(await editor.locator(".tabletop-custom-spell-classes").getAttribute("aria-invalid"), null);
-    for (const width of [1280, 390]) {
+    for (const width of [1280, 320, 360, 390]) {
       await page.setViewportSize({ width, height: 900 });
       assert.equal(await editor.evaluate(node => node.scrollWidth <= node.clientWidth + 1), true, `editor fits ${width}`);
       assert.equal(await editor.locator(".tabletop-custom-spell-component-options").evaluate(node =>
@@ -5701,7 +5711,7 @@ async function verifyCustomSpellUi(browser, url) {
     assert.match(await spellGroup.locator(".user-library-item").innerText(), /二環・術士、法師/);
     const editSpell = () => spellGroup.getByRole("button", { name: `編輯${spell.nameZh}`, exact: true }).click();
     await editSpell();
-    await editor.getByLabel("不加入職業法術表").check();
+    await unlisted.check();
     await editor.getByRole("button", { name: "儲存變更", exact: true }).click();
     await editor.waitFor({ state: "detached" });
     assert.deepEqual(await page.evaluate(id => [
@@ -5709,8 +5719,10 @@ async function verifyCustomSpellUi(browser, url) {
       SpellCatalog.getAllSpells().some(entry => entry.spellId === id)
     ], spell.spellId), [[], false, true]);
     await editSpell();
-    assert.equal(await editor.getByLabel("不加入職業法術表").isChecked(), true);
-    await editor.getByLabel("不加入職業法術表").uncheck();
+    assert.equal(await unlisted.isChecked(), true);
+    assert.equal(await classGrid.isHidden(), true);
+    await listed.check();
+    assert.equal(await classGrid.locator("input:checked").count(), 0, "old selection only survives within the same edit");
     await editor.getByLabel("法師", { exact: true }).check();
     await editor.getByLabel("術士", { exact: true }).check();
     await editor.getByRole("button", { name: "儲存變更", exact: true }).click();

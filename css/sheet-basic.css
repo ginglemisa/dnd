@@ -108,6 +108,18 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
+#ac-fixed-display {
+  display: grid;
+  place-items: center;
+}
+
+#ac-fixed-note {
+  margin: 0.5rem 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
 .basic-row--combat .speed-current-display {
   width: 100%;
   height: 3rem;

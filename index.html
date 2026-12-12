@@ -139,15 +139,15 @@
   <meta name="theme-color" content="#39231E">
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
   <link rel="stylesheet" href="css/base.css?v=20261212-homebrew">
-  <link rel="stylesheet" href="css/sheet-basic.css?v=20261204-workspace">
+  <link rel="stylesheet" href="css/sheet-basic.css?v=20261212-homebrew-ux">
   <link rel="stylesheet" href="css/sheet-equipment.css?v=20261207-equipped-names">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261207-select-captions">
   <link rel="stylesheet" href="css/utility.css?v=20261204-share-menu">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
   <link rel="stylesheet" href="css/dialogs.css?v=20261209-css-prefix-order">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261209-css-prefix-order">
-  <link rel="stylesheet" href="css/tabletop.css?v=20261212-homebrew">
-  <link rel="stylesheet" href="css/tabletop-hud.css?v=20261209-css-prefix-order">
+  <link rel="stylesheet" href="css/tabletop.css?v=20261212-homebrew-ux">
+  <link rel="stylesheet" href="css/tabletop-hud.css?v=20261212-homebrew-ux">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261211-weapon-actions">
   <link rel="stylesheet" href="css/tabletop-resolution-editor.css?v=20261205-spell-scaling">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261203-state-disclosure">
@@ -171,8 +171,8 @@
   <script src="spell-list.js?v=20261212-homebrew" defer></script>
   <script src="condition.js?v=20261205-homebrew" defer></script>
   <script src="action-panel.js?v=20261206-homebrew-slot-actions" defer></script>
-  <script src="character-rules.js?v=20261212-homebrew" defer></script>
-  <script src="app-dialog.js?v=20261206-rule-references" defer></script>
+  <script src="character-rules.js?v=20261212-homebrew-ux" defer></script>
+  <script src="app-dialog.js?v=20261212-homebrew-ux" defer></script>
   <script src="subclass-control.js?v=20261206-subclass-copy" defer></script>
   <script src="workspace-data.js?v=20261204-character-journals" defer></script>
   <script src="workspace-characters.js?v=20261207-magic-migration" defer></script>
@@ -183,18 +183,18 @@
   <script src="tabletop-resolution.js?v=20261211-weapon-actions" defer></script>
   <script src="tabletop-resolution-editor.js?v=20261205-spell-scaling" defer></script>
   <script src="transformation.js?v=20261205-homebrew" defer></script>
-  <script src="user-content.js?v=20261212-homebrew" defer></script>
-  <script src="user-class-editor.js?v=20261212-homebrew" defer></script>
+  <script src="user-content.js?v=20261212-homebrew-ux" defer></script>
+  <script src="user-class-editor.js?v=20261212-homebrew-ux" defer></script>
   <script src="adventure-journal.js?v=20261206-share-attachments" defer></script>
-  <script src="tabletop-mode.js?v=20261212-homebrew" defer></script>
+  <script src="tabletop-mode.js?v=20261212-homebrew-ux" defer></script>
   <script src="bestiary-viewer.js?v=20261204-workspace" defer></script>
   <script src="creature-dialog.js?v=20261205-homebrew" defer></script>
-  <script src="tabletop-states.js?v=20261212-homebrew" defer></script>
+  <script src="tabletop-states.js?v=20261212-homebrew-ux" defer></script>
   <script src="tabletop-druid.js?v=20261205-homebrew" defer></script>
-  <script src="tabletop-resources.js?v=20261212-homebrew" defer></script>
+  <script src="tabletop-resources.js?v=20261212-homebrew-ux" defer></script>
   <script src="tabletop-actions.js?v=20261212-homebrew" defer></script>
-  <script src="tabletop-custom-spells.js?v=20261212-homebrew" defer></script>
-  <script src="tabletop-spells.js?v=20261212-homebrew" defer></script>
+  <script src="tabletop-custom-spells.js?v=20261212-homebrew-ux" defer></script>
+  <script src="tabletop-spells.js?v=20261212-homebrew-ux" defer></script>
   <script src="legal-modal.js?v=20261207-official-books" defer></script>
   <script src="onboarding-tour.js?v=20261206-equipment-details" defer></script>
   <script src="quick-build.js?v=20261205-soldier" defer></script>
@@ -988,7 +988,7 @@
       <div class="basic-metric-values">
         <div class="basic-combat-field">
           <div class="mini-stat-label">AC</div>
-          <output id="ac-fixed-display" class="hp-value" aria-label="指定最終 AC" hidden></output>
+          <output id="ac-fixed-display" class="hp-value" aria-label="固定 AC" aria-describedby="ac-fixed-note" hidden></output>
           <input id="ac-display" data-calculation="ac" class="hp-value derived-stat-input" type="text" inputmode="numeric" value="" aria-label="護甲等級" readonly>
         </div>
         <div class="basic-combat-field">
@@ -1005,6 +1005,7 @@
           <input id="initiative-input" data-calculation="initiative" class="speed-current-display derived-stat-input" type="text" inputmode="numeric" aria-label="先攻" readonly>
         </div>
       </div>
+      <p id="ac-fixed-note" hidden></p>
       <div hidden>
         <input type="checkbox" id="heroic-inspiration" class="basic-display-checkbox" aria-label="英雄激勵">
       </div>
@@ -3036,6 +3037,9 @@ function updateACDisplay() {
   const display = document.getElementById("ac-fixed-display");
   display.hidden = !fixed;
   display.textContent = fixed ? String(fixed.value) : "";
+  const note = document.getElementById("ac-fixed-note");
+  note.hidden = !fixed;
+  note.textContent = fixed ? `AC 由〈${fixed.label}〉固定，效果結束後會恢復原本的手填值。` : "";
   document.getElementById("ac-display").hidden = Boolean(fixed);
   if (!automatic) {
     updateEquipmentLoadoutSummary();

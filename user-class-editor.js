@@ -809,7 +809,7 @@
           const self = other === entry;
           const points = other.resourceEditor.isPool();
           const unit = points ? "點數" : "次數";
-          return { value: self ? "self" : "f:" + other.number, text: self ? `這項能力的${unit}（${name}）` : `「${name}」的${unit}`,
+          return { value: self ? "self" : "f:" + other.number, label: name, text: self ? `這項能力的${unit}（${name}）` : `「${name}」的${unit}`,
             points, level };
         });
     }

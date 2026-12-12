@@ -79,8 +79,8 @@ async function createClass(page) {
   return page.evaluate(() => UserContent.getClasses()[0].id);
 }
 
-async function verifyStateFieldOrder(page) {
-  const groups = dialog(page).getByRole("group", { name: "開關狀態（選填）", includeHidden: true });
+async function verifyStateFieldOrder(page, source) {
+  const groups = dialog(page).getByRole("group", { name: `${source}狀態（選填）`, includeHidden: true });
   assert.ok(await groups.count());
   assert.ok(await groups.evaluateAll(boxes => boxes.every(box =>
     box.nextElementSibling?.querySelector("legend")?.textContent === "依狀態套用的效果（選填）")));
@@ -95,7 +95,7 @@ async function createSubclass(page, parent) {
   await page.locator("#user-sc-short-name").fill("觀潮");
   const level = dialog(page).locator('[id^="user-sc-feature-level-"]');
   if (!(await level.count())) await action(page, "＋新增能力").click();
-  await verifyStateFieldOrder(page);
+  await verifyStateFieldOrder(page, "子職");
   await level.selectOption("9");
   await dialog(page).locator('input[id^="user-sc-feature-name-"]').fill("深潮聽覺");
   await dialog(page).locator('textarea[id^="user-sc-feature-text-"]').fill("你能分辨深處傳來的潮聲。");
@@ -1238,8 +1238,8 @@ async function testClassToggleStates(browser, url) {
     await page.locator("#user-cl-feature-1-name").fill("沉舟護膜");
     await page.locator("#user-cl-feature-1-text").fill("在身側展開一道貼著潮線的護膜。");
     await page.locator("#user-cl-feature-1-uses").fill("2");
-    const editor = dialog(page).getByRole("group", { name: "開關狀態（選填）" });
-    await verifyStateFieldOrder(page);
+    const editor = dialog(page).getByRole("group", { name: "職業狀態（選填）" });
+    await verifyStateFieldOrder(page, "職業");
     await editor.getByLabel("在跑團模式中手動啟用或結束").check();
     const name = editor.getByLabel("狀態名稱", { exact: true });
     await action(page, "儲存職業").click();
@@ -1699,18 +1699,39 @@ async function testIndependentState(browser, url) {
     }, id);
     await openLibrary(page);
     await openKind(page, "feats");
-    await action(page, "留心：新增狀態").click();
+    const addState = action(page, "留心：新增房規狀態");
+    for (const width of [1280, 414, 360, 320]) {
+      await page.setViewportSize({ width, height: 812 });
+      assert.ok(await addState.evaluate(button => {
+        const row = button.closest(".user-library-item");
+        const name = row.querySelector(".user-library-item__name");
+        return row.scrollWidth <= row.clientWidth && name.scrollWidth <= name.clientWidth && button.scrollWidth <= button.clientWidth;
+      }), `${width}: state action and short work name fit without clipping`);
+    }
+    await addState.click();
+    await dialog(page).getByRole("heading", { name: "〈留心〉的房規狀態" }).waitFor();
+    assert.match(await dialog(page).innerText(), /跑團模式的「總覽」選「＋ 啟用房規狀態」。角色即使沒有這件作品，也能手動啟用/);
     await dialog(page).getByLabel("狀態名稱（1～6 字）").fill("戒備");
     await dialog(page).getByLabel("長休後保留狀態").check();
-    await page.locator("#user-work-state-grant-add").selectOption("acFinal");
-    await dialog(page).getByLabel("最終 AC（0～99）").fill("8");
+    const grants = dialog(page).getByRole("group", { name: "啟用後套用的效果" });
+    assert.doesNotMatch(await grants.innerText(), /即使原本更高/);
+    await grants.locator("#user-work-state-grant-add").selectOption({ label: "固定 AC" });
+    await grants.getByLabel("固定 AC（0～99）").fill("8");
+    assert.match(await grants.innerText(), /即使原本更高也一樣。多個效果同時固定 AC 時，取其中最高的數字/);
+    await grants.getByRole("button", { name: "固定 AC 的影響" }).click();
+    assert.match(await grants.innerText(), /效果結束後會恢復原本的手填值/);
+    assert.ok(await dialog(page).locator(".app-dialog__body").evaluate(body => body.scrollWidth <= body.clientWidth), "fixed AC help fits at 320px");
+    await page.keyboard.press("Escape");
+    assert.equal(await grants.getByRole("button", { name: "固定 AC 的影響" }).getAttribute("aria-expanded"), "false");
     await page.locator("#user-work-state-grant-add").selectOption("expertise");
     await dialog(page).getByLabel("察覺", { exact: true }).check();
     await action(page, "儲存").click();
     await library(page).waitFor();
+    await action(page, "留心：編輯房規狀態").waitFor();
     await action(page, "關閉").click();
+    await page.setViewportSize({ width: 375, height: 812 });
     await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("overview"); });
-    await page.getByLabel("啟用房規作品的獨立狀態").selectOption("ws:" + id);
+    await page.getByLabel("啟用房規狀態").selectOption("ws:" + id);
     await action(page, "啟動戒備").click();
     await page.waitForFunction(id => TabletopMode.isStateActive("ws:" + id), id);
     const read = () => page.evaluate(() => ({ ac: document.querySelector("#tabletop-ac")?.textContent,
@@ -1750,12 +1771,18 @@ async function testIndependentState(browser, url) {
       if (!(await UserContent.replaceLibrary(library)).ok) throw new Error("Failed to add the permanent AC grant");
       const manual = { class: "fighter", level: "4", race: "human", "auto-calculate-key-stats-toggle": false, "ac-display": "44" };
       applyStateObject({ ...manual, "feat-choice-fighter-level-4": id });
-      const read = () => [getSheetArmorClassText(), document.getElementById("equipment-current-ac-value").textContent, collectStateObject()["ac-display"]];
+      const read = () => {
+        const note = document.getElementById("ac-fixed-note");
+        return [getSheetArmorClassText(), document.getElementById("equipment-current-ac-value").textContent, collectStateObject()["ac-display"],
+          document.getElementById("ac-display").hidden, note.hidden ? "" : note.textContent];
+      };
       const fixed = read();
       applyStateObject({ ...manual, "feat-choice-fighter-level-4": "" });
       return [fixed, read()];
     }, id);
-    assert.deepEqual(manualAc, [["0", "0", "44"], ["44", "44", "44"]]);
+    assert.match(manualAc[0][4], /AC 由〈留心.*〉固定，效果結束後會恢復原本的手填值/);
+    assert.deepEqual(manualAc[0].slice(0, 4), ["0", "0", "44", true]);
+    assert.deepEqual(manualAc[1], ["44", "44", "44", false, ""]);
     console.log("獨立房規狀態：房規庫編輯、長休保留設定、跑團選單、最終 AC、可逆專精與手動 AC 還原通過。");
   } finally { await page.context().close(); }
 }
@@ -1771,8 +1798,8 @@ async function testFeatToggleState(browser, url) {
       if (!(await UserContent.replaceLibrary({ version: 3, feats: [feat] })).ok) throw new Error("Could not create the feat fixture.");
       void UserContent.openFeatEditor(id);
     }, id);
-    const stateEditor = dialog(page).getByRole("group", { name: "開關狀態（選填）" });
-    await verifyStateFieldOrder(page);
+    const stateEditor = dialog(page).getByRole("group", { name: "專長狀態（選填）" });
+    await verifyStateFieldOrder(page, "專長");
     await stateEditor.getByLabel("在跑團模式中手動啟用或結束").check();
     await stateEditor.getByLabel("狀態名稱").fill("潮痕");
     await stateEditor.getByLabel("啟用時消耗").selectOption("self");
@@ -1842,9 +1869,10 @@ async function testRaceToggleState(browser, url) {
       if (!(await UserContent.replaceLibrary({ version: 4, races: [work] })).ok) throw new Error("race fixture");
       void UserContent.openRaceEditor(race);
     }, race);
-    const editor = dialog(page).getByRole("group", { name: "開關狀態（選填）" });
+    const editor = dialog(page).getByRole("group", { name: "種族特質狀態（選填）" });
+    assert.ok(await dialog(page).getByLabel("讓玩家在角色卡上選 1 個起源專長").count());
     await dialog(page).locator(".user-race-trait-row summary").click();
-    await verifyStateFieldOrder(page);
+    await verifyStateFieldOrder(page, "種族特質");
     await editor.getByLabel("在跑團模式中手動啟用或結束").check();
     await editor.getByLabel("狀態名稱").fill("潮痕");
     await editor.getByLabel("啟用時消耗").selectOption("self");

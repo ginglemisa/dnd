@@ -2568,8 +2568,8 @@
   function getArmorClassBreakdown(options = {}) {
     if (options.effectAcFinal) {
       const { value, label } = options.effectAcFinal;
-      return { total: value, summary: `「${label}」指定最終 AC 為 ${value}。`,
-        rows: [{ label: "指定最終 AC", detail: label, value }], abilities: [], usesFinal: true };
+      return { total: value, summary: `「${label}」將 AC 固定為 ${value}。`,
+        rows: [{ label: "固定 AC", detail: label, value }], abilities: [], usesFinal: true };
     }
     const dexModifier = calculateAbilityModifier(options.dexterityScore);
     const constitutionModifier = calculateAbilityModifier(options.constitutionScore);

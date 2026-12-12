@@ -915,6 +915,15 @@
     return globalScope.TabletopResolution.createHealingTargetControl(outcomes.map(effect => ({ effect })));
   }
 
+  function unavailableCastMessage(entry, options) {
+    if (options?.grantShortage) {
+      const { label, cost, remaining, unit } = options.grantShortage;
+      return `施放需要 ${cost} ${unit}${label}，目前剩 ${remaining} ${unit}。請先恢復資源。`;
+    }
+    if (entry.resourceKey) return globalScope.UserContent.spellResourceUnavailableMessage(entry.resourceKey);
+    return "目前沒有可用的免費次數、隨意施法、儀式或合法法術位。";
+  }
+
   // scroll（法術卷軸的 { saveDc, attackBonus }）時唯一的施法方式是卷軸：不耗法術位、不升環，確認後由呼叫端用掉卷軸。
   // item（getItemSpellState() 的結果）時唯一的施法方式是物品：不耗法術位，花費是範圍時選這次花幾次（決定環階），確認時扣物品的次數池。
   async function requestCastConfiguration(entry, trigger, cantrip = false, scroll = null, item = null) {
@@ -1000,7 +1009,7 @@
           content.appendChild(createElement(
             "p",
             "tabletop-cast-form__error",
-            entry.resourceKey ? "指定資源不足或角色目前沒有該資源，且無其他可用施法方式。" : "目前沒有可用的免費次數、隨意施法、儀式或合法法術位。"
+            unavailableCastMessage(entry, castOptions)
           ));
         } else if (castOptions.methods.length > 1) {
           const methods = createElement("fieldset", "tabletop-cast-form__methods");
@@ -1369,8 +1378,6 @@
           ...(weapon ? { weapon, weaponHand } : {})
         });
         if (!methodId) {
-          errorMessage = "目前沒有可用施法方式。";
-          render();
           return false;
         }
         const selection = {
