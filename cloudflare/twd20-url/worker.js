@@ -2,7 +2,7 @@ const BASE62 =
   "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
 const TWD20_ORIGIN = "https://twd20.com";
-const SHARE_TTL_SECONDS = 90 * 24 * 60 * 60;
+const SHARE_TTL_SECONDS = 30 * 24 * 60 * 60;
 const MAX_SHARE_BYTES = 2 * 1024 * 1024;
 const MAX_GZIP_BYTES = 256 * 1024;
 const SHARE_RECORD_FORMAT = "twd20-share-v1";

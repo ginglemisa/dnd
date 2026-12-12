@@ -1,6 +1,6 @@
 # twd20-url Cloudflare Worker
 
-角色短網址一律是 `https://twd20.com/s/<短碼>`，短碼固定七碼，使用 `0-9`、`A-Z`、`a-z`。第 2、6 碼是 HMAC 校驗字元，其餘五碼依序組成 KV key。新舊格式共用 `TWD20_URLS`，每筆從建立起保存 90 天。
+角色短網址一律是 `https://twd20.com/s/<短碼>`，短碼固定七碼，使用 `0-9`、`A-Z`、`a-z`。第 2、6 碼是 HMAC 校驗字元，其餘五碼依序組成 KV key。新舊格式共用 `TWD20_URLS`，每筆從建立起保存 30 天。部署前已建立的短網址保留原到期日。
 
 ## 建立短網址
 
@@ -63,7 +63,7 @@
 - 在 repository 根目錄執行 `node validate-short-share.js`，檢查兩種建立格式、舊 KV、預覽、二進位 gzip、HTTP 解碼、容量、限流、機器可讀錯誤及前端 helper。
 - 如有本機 Wrangler，使用獨立暫存設定的本機 KV 與測試 HMAC，開啟新版建立，使用 `wrangler dev --local` 啟動後執行 `node validate-short-share.js --worker-url http://127.0.0.1:8787`。測試只接受 loopback 位址。
 - 在獲授權的部署環境以測試角色建立新版網址。一般瀏覽器應收到導往 `#share=` 的短轉址，LINE／Discord 預覽應顯示固定 OG。再用 `curl --compressed -i -H "Origin: https://twd20.com" -H "Accept-Encoding: gzip" "<Worker 位址>/api/share/<短碼>"` 確認正式站的 CORS 標頭與可解析的 JSON；使用 `Accept-Encoding: identity` 重測可取得明文 JSON。
-- 運作時可在 Workers KV Metrics 觀察寫入失敗與容量。免費方案目前每個帳號 1 GB 與每天 1,000 筆寫入。按每天 100 筆、每筆約 29 KB、90 天估算約 261 MB，另計鍵、metadata 和舊資料。 [Workers KV 價格與配額](https://developers.cloudflare.com/kv/platform/pricing/) · [KV Metrics](https://developers.cloudflare.com/kv/observability/metrics-analytics/)
+- 運作時可在 Workers KV Metrics 觀察寫入失敗與容量。免費方案目前每個帳號 1 GB 與每天 1,000 筆寫入。按每天 100 筆、每筆約 29 KB、30 天估算約 87 MB，另計鍵、metadata 和舊資料。 [Workers KV 價格與配額](https://developers.cloudflare.com/kv/platform/pricing/) · [KV Metrics](https://developers.cloudflare.com/kv/observability/metrics-analytics/)
 
 ### 停止建立與回退
 

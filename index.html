@@ -8916,6 +8916,7 @@ async function renderShareLinkQr(container, shareUrl) {
 let shareDialogPending = false;
 let exitShareDialogPending = false;
 const SHARE_OFFLINE_BUILD = false;
+const SHARE_SHORT_URL_NOTE = "有效期限 30 天";
 const SHARE_FULL_URL_NOTE = "網址可能長達數千字元";
 async function exitShareMode(event) {
   event.preventDefault();
@@ -9086,7 +9087,7 @@ async function copyShareUrl() {
             short: true,
             title: "建立短網址",
             description: "網址簡短，方便傳送到 LINE、Discord 或其他聊天室。",
-            detail: "有效期限 90 天",
+            detail: SHARE_SHORT_URL_NOTE,
             detailIcon: "clock",
             unavailable: getShortShareUnavailableReason()
           }]),
@@ -9212,7 +9213,7 @@ async function showShareLinkDialog(shareUrl, { renderQr = null } = {}) {
       const note = document.createElement("p");
       note.className = "share-dialog__detail";
       const noteText = renderQr
-        ? "有效期限 90 天"
+        ? SHARE_SHORT_URL_NOTE
         : shareUrl.length > 4000
           ? "完整資料網址沒有到期日。傳送時請保留完整網址。網址較長，也可匯出純角色資料備份。"
           : "完整資料網址沒有到期日。傳送時請保留完整網址。";

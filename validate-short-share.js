@@ -12,7 +12,8 @@ const { gzipSync, gunzipSync } = require("node:zlib");
 const SITE = "https://twd20.com";
 const WORKER = "https://twd20-url.ginglemisa.workers.dev";
 const SECRET = "local-short-share-test-key";
-const TTL = 90 * 24 * 60 * 60;
+const TTL = 30 * 24 * 60 * 60;
+const PREVIOUS_TTL = 90 * 24 * 60 * 60;
 const MAX_BYTES = 2 * 1024 * 1024;
 const ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
@@ -139,7 +140,7 @@ async function testWorker(worker) {
   const legacyId = "LegCY";
   const legacyCode = publicCode(legacyId);
   const legacyHash = "#s2=preexisting_abc-123";
-  await env.URLS.put(legacyId, legacyHash, { expirationTtl: TTL, metadata: { source: "legacy" } });
+  await env.URLS.put(legacyId, legacyHash, { expirationTtl: PREVIOUS_TTL, metadata: { source: "legacy" } });
   for (const pathname of ["/s/" + legacyCode, "/" + legacyCode]) {
     const response = await request(pathname, { "User-Agent": "Line/15" });
     assert.equal(response.status, 302);
@@ -167,6 +168,7 @@ async function testWorker(worker) {
   await expectError(await send(post(json)), 503, "short_share_disabled");
   const legacyCreated = await getCode(await send(post(JSON.stringify({ hash: legacyHash }))));
   assert.equal(env.records.get(kvKey(legacyCreated)).value, legacyHash);
+  assert.equal(env.records.get(kvKey(legacyCreated)).ttl, TTL);
   assert.equal((await send(post(JSON.stringify({ hash: "#s2=" + "x".repeat(9997) })))).status, 400);
   assert.equal((await send(post(JSON.stringify({ hash: "#s2=line\nbreak" })))).status, 400);
   await expectError(await read(legacyCode), 404, "share_not_found");
@@ -267,9 +269,15 @@ async function testWorker(worker) {
   env.URLS.getWithMetadata = get;
   await testHttp(worker, env, code, stored);
   assert.equal((await request("/s/" + legacyCode)).status, 302);
-  env.advance(TTL);
+  env.advance(TTL - 1);
+  assert.equal((await read(code)).status, 200);
+  assert.equal((await request("/s/" + legacyCreated)).status, 302);
+  env.advance(1);
   await expectError(await read(code), 404, "share_not_found");
   assert.equal((await request("/s/" + code)).status, 404);
+  assert.equal((await request("/s/" + legacyCreated)).status, 404);
+  assert.equal((await request("/s/" + legacyCode)).status, 302);
+  env.advance(PREVIOUS_TTL - TTL);
   assert.equal((await request("/s/" + legacyCode)).status, 404);
 }
 

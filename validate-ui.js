@@ -2608,6 +2608,7 @@ async function verifyShareDialog(browser, url) {
     assert.equal(await cards.count(), 2);
     assert.equal(await cards.first().isDisabled(), true, "local origin disables short URL");
     assert.match(await cards.first().innerText(), /短網址僅能在正式網站使用/);
+    assert.equal(await cards.first().getByText("有效期限 30 天", { exact: true }).count(), 1);
     assert.equal(await cards.last().evaluate(node => document.activeElement === node), true);
     assert.equal(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth + 1), true, "share cards fit 390px");
     await dialog.getByRole("button", { name: "取消", exact: true }).click();
@@ -2691,15 +2692,22 @@ async function verifyShareDialog(browser, url) {
 
     // A QR library that fails to load only costs the QR code.
     await page.route("**/qrcode-generator.js*", route => route.abort());
+    const mobile = page.viewportSize();
+    await page.setViewportSize({ width: 1280, height: 900 });
     await open();
+    await cards.first().getByText("有效期限 30 天", { exact: true }).waitFor();
+    assert.equal(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth + 1), true, "share cards fit desktop");
     await cards.first().click();
     await link.waitFor();
+    await link.getByText("有效期限 30 天", { exact: true }).waitFor();
+    assert.equal(await link.evaluate(node => node.scrollWidth <= node.clientWidth + 1), true, "short link dialog fits desktop");
     await qrArea.getByText("QR Code 無法產生，請複製連結傳送。", { exact: true }).waitFor();
     await copyLink.click();
     assert.equal(await page.evaluate(() => copiedShareUrls.at(-1)), shortUrl, "copy works without the QR code");
     await page.keyboard.press("Escape");
     await link.waitFor({ state: "detached" });
     await page.unroute("**/qrcode-generator.js*");
+    await page.setViewportSize(mobile);
 
     const copiesBefore = await page.evaluate(() => copiedShareUrls.length);
     await open();
@@ -2710,7 +2718,7 @@ async function verifyShareDialog(browser, url) {
     assert.deepEqual(await qrArea.evaluate(node => [getComputedStyle(node).backgroundColor, getComputedStyle(node.querySelector("path")).fill]), ["rgb(255, 255, 255)", "rgb(0, 0, 0)"]);
     assert.equal(Math.round((await qrArea.boundingBox()).width), 222);
     assert.equal(await link.getByRole("heading", { name: "短網址已建立", exact: true }).count(), 1);
-    assert.equal(await link.getByText("有效期限 90 天", { exact: true }).count(), 1);
+    assert.equal(await link.getByText("有效期限 30 天", { exact: true }).count(), 1);
     assert.equal(await linkInput.inputValue(), shortUrl);
     assert.equal(await page.evaluate(() => copiedShareUrls.length), copiesBefore, "opening the link dialog copies nothing");
     assert.equal(await link.evaluate(node => node.scrollWidth <= node.clientWidth + 1), true, "short link dialog fits 390px");
