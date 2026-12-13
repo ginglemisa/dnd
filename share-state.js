@@ -1,0 +1,281 @@
+const SHARE_STATE_VERSION = 1;
+const SHARE_ALWAYS_INCLUDED_IDS = new Set([
+  DERIVED_CHECKS_STATE_KEY,
+  "__pactTomeInvocationSelected",
+  "auto-calculate-key-stats-toggle",
+  "manual-feat-management",
+  "weapon-attack-automation"
+]);
+// 不進存檔的控制項有兩種登記方式，新增時二選一：
+// 1. 永遠不存的暫時輸入（搜尋框、視窗裡打到一半的字、裝置設定開關）：在控制項上標 data-state-transient="true"，
+//    autosave、JSON 與分享都不收，讀檔時也不套用（舊存檔留下的同名欄位會被略過）。
+// 2. 要存、但不隨分享連結帶出去的當下狀態：列在這裡（跑團狀態另見 SHARE_TABLETOP_STATE_KEYS）。
+const SHARE_OMITTED_IDS = new Set([
+  "lifedicen",
+  "__hitDiceUsed", // 兼職時各職業用掉的生命骰（同 #lifedicen 不分享）
+  "heroic-inspiration",
+  "druid-natural-recovery-used",
+  SPELL_SLOTS_USED_STATE_KEY,
+  SPELL_SLOT_BANKS_STATE_KEY,
+  UNAVAILABLE_REGULAR_SLOTS_STATE_KEY,
+  PACT_SLOTS_USED_STATE_KEY, // 兼職的契約法術位用量（C6，同法術位不分享）
+  RACE_RESOURCES_USED_STATE_KEY,
+  "__deletedSpellRowCache"
+]);
+const SHARE_TABLETOP_STATE_KEYS = new Set([
+  "mageArmorActive",
+  "barkskinActive",
+  "longstriderActive",
+  "shillelaghActive",
+  "temporaryHp",
+  "deathSaveSuccesses",
+  "deathSaveFailures",
+  "deathSaveStable",
+  "heroicSacrifice",
+  "activeConditions",
+  "activeStates",
+  "exhaustionLevel",
+  "concentrationSpellId",
+  "endedConcentrations",
+  "builtInResourceUsage",
+  "createdSpellSlots",
+  "customResources"
+]);
+const SHARE_AUTOMATIC_ATTACK_IDS = new Set([
+  "atk-main-name",
+  "atk-main-hit",
+  "atk-main-dmg",
+  "atk-off-name",
+  "atk-off-hit",
+  "atk-off-dmg"
+]);
+const SHARE_AUTOMATIC_KEY_STAT_IDS = new Set([
+  "hp-display",
+  "ac-display",
+  "initiative-input",
+  "speed-display",
+  "passive-perception"
+]);
+
+// 讀檔、分享用的角色資料物件有沒有這個職業（起始職業或兼職；character-rules.js 的 getCharacterClassEntries(state)，兼職 C7）。
+function stateHasClass(data, classId) {
+  return getCharacterClassEntries(data).some(entry => entry.classId === classId);
+}
+
+// 職業控制項要不要分享（起始職業的頂層欄位與兼職那一筆的 options.values 共用，兼職 C3-a）：entry 是 { classId, level, subclassId }。
+// 不是職業控制項時回傳 null（交給呼叫端的其他規則）。
+function isClassFieldRelevant(id, { classId, level, subclassId }) {
+  if (id === "druid-land") return Boolean(window.hasClassFeature?.(classId, "druid-circle-of-the-land-spells", level, subclassId));
+  if (id === "ranger-fighting-style" || id === "ranger-druidic-warrior") return classId === "ranger" && level >= 2;
+  if (id.startsWith("ranger-hunters-prey-")) return classId === "ranger" && level >= 3;
+  if (id.startsWith("ranger-defensive-tactics-")) return classId === "ranger" && level >= 7;
+  if (id === "paladin-fighting-style" || id === "paladin-blessed-warrior") return classId === "paladin" && level >= 2;
+  if (id.startsWith("cleric-")) return classId === "cleric";
+  if (id.startsWith("druid-")) return classId === "druid";
+  if (id.startsWith("monk-tool-proficiency-")) return classId === "monk";
+  if (id === "rogue-fixed-tool-proficiency") return classId === "rogue";
+  if (id === "sorcerer-elemental-affinity-damage-type" || id.startsWith("metamagic-option-")) return classId === "sorcerer";
+  if (id === "pactWeaponDamageType" || Object.values(PACT_WEAPON_HANDS).some(config => id === config.checkboxId)) return classId === "warlock";
+  if (id === "monkUnarmedDamageType") return classId === "monk";
+  if (id.startsWith("eldritch-invocation-")) return classId === "warlock";
+  if (id.startsWith("bard-instrument-")) return classId === "bard";
+  return null;
+}
+
+function isShareFieldRelevant(id, data) {
+  const classFeatSubchoice = window.isUserClassFeatSubchoiceShared?.(id);
+  if (typeof classFeatSubchoice === "boolean") return classFeatSubchoice;
+  const classValue = data.class || "";
+  const level = Number.parseInt(data.level || "0", 10) || 0;
+  const raceValue = data.race || "";
+
+  if (id === "subclass") return Boolean(classValue);
+  // 血統選單只在該種族時分享；血統選項的自選戲法只在選了該選項時分享。
+  const raceChoice = Object.entries(getAllRaceRules()).find(([, rules]) => rules.choice?.id === id);
+  if (raceChoice) return raceValue === raceChoice[0];
+  const cantripChoice = getRaceCantripChoices().find(choice => choice.field === id);
+  if (cantripChoice) return raceValue === cantripChoice.race && data[cantripChoice.choiceId] === cantripChoice.value;
+  const classField = isClassFieldRelevant(id, { classId: classValue, level, subclassId: data.subclass });
+  if (classField !== null) return classField;
+  // 臨時武器的投擲勾選與傷害類型：那一手（任一手）拿臨時武器時才分享。
+  if (id === IMPROVISED_THROWN_TOGGLES.main) return data.mainHand === IMPROVISED_WEAPON_NAME;
+  if (id === IMPROVISED_THROWN_TOGGLES.off) return data.offHand === IMPROVISED_WEAPON_NAME;
+  if (id === "improvisedDamageType") return [data.mainHand, data.offHand].includes(IMPROVISED_WEAPON_NAME);
+  // 徒手打擊的來源（規劃 20.6）：主手或副手是徒手（武藝）時才帶。
+  if (id === UNARMED_STRIKE_SOURCE_FIELD) return [data.mainHand, data.offHand].some(isUnarmedHandChoice);
+  // 異獸之友的夥伴（5b）：角色有這個專長（選了而且可用）時才帶。
+  if (id === "beastCompanion") return typeof hasSelectedFeat === "function" && hasSelectedFeat("異獸之友");
+  if (id === "language-extra-1" && (classValue === "druid" || classValue === "rogue")) return false;
+  return true;
+}
+
+function collectShareState() {
+  const data = collectStateObject({ includeMoneyLogs: false });
+  const sharedBooks = window.Spellbook?.getClassBookState({ share: true });
+  if (sharedBooks && Object.keys(sharedBooks).length) data.__userClassSpellbooks = sharedBooks;
+  else delete data.__userClassSpellbooks;
+  // 自訂專長另外處理：等其他欄位篩完，只帶分享資料裡有被選到的那幾個。
+  delete data.__userContent;
+  // Share character choices, preserving the existing exclusion of live combat state.
+  // 兼職（C7）：角色有德魯伊這個職業（起始或兼職）就分享已知形態。
+  if (stateHasClass(data, "druid") && data.druid?.knownForms?.length) data.druid = { knownForms: [...data.druid.knownForms] };
+  else delete data.druid;
+  if (data.transformations) {
+    const activeFeatures = new Set((window.UserContent?.getTransformationFeatures?.() || []).map(feature => feature.featureId));
+    const known = Object.fromEntries(Object.entries(data.transformations.known).filter(([id]) => activeFeatures.has(id)));
+    if (Object.keys(known).length) data.transformations = { known };
+    else delete data.transformations;
+  }
+  data.__shareStateVersion = SHARE_STATE_VERSION;
+  // 跑團自訂動作、隱藏按鈕與戰鬥筆記隨連結分享。分享視窗將勾選的頭像與日誌加在角色核心之外。
+  const actionPreferences = window.TabletopMode?.getTabletopActionPreferences?.();
+  const hasActionPreferences = Boolean(actionPreferences && (actionPreferences.customActions.length
+    || actionPreferences.hiddenKeys.length || actionPreferences.notes || actionPreferences.order || actionPreferences.favorites?.length));
+
+  Object.keys(data).forEach((id) => {
+    if (SHARE_ALWAYS_INCLUDED_IDS.has(id)) return;
+    if (SHARE_OMITTED_IDS.has(id) || SHARE_TABLETOP_STATE_KEYS.has(id)) {
+      delete data[id];
+      return;
+    }
+    if (data["weapon-attack-automation"] === true && SHARE_AUTOMATIC_ATTACK_IDS.has(id)) {
+      delete data[id];
+      return;
+    }
+    if (data["auto-calculate-key-stats-toggle"] === true && SHARE_AUTOMATIC_KEY_STAT_IDS.has(id)) {
+      delete data[id];
+      return;
+    }
+    if (typeof data[id] === "boolean" && data[id] === false) {
+      delete data[id];
+      return;
+    }
+    if (data[id] === "" || !isShareFieldRelevant(id, data)) {
+      delete data[id];
+    }
+  });
+
+  // 兼職的職業選項（C3-a）：每一筆照那個職業與它的等級、子職篩（同起始職業的規則：例如遊俠 1 級不帶戰鬥風格）。
+  if (Array.isArray(data.__multiclass?.classes)) {
+    data.__multiclass = { ...data.__multiclass, classes: data.__multiclass.classes.map(entry => {
+      if (!entry.options) return entry;
+      const scope = { classId: entry.classId, level: Number.parseInt(entry.level, 10) || 0, subclassId: entry.subclassId || "" };
+      const values = Object.fromEntries(Object.entries(entry.options.values || {})
+        .filter(([id, value]) => value !== false && value !== "" && isClassFieldRelevant(id, scope) !== false));
+      const lists = entry.options.lists || {};
+      const next = { ...entry };
+      if (Object.keys(values).length || Object.keys(lists).length) next.options = { values, lists };
+      else delete next.options;
+      return next;
+    }) };
+  }
+
+  if (hasActionPreferences) data.__tabletopActionPreferences = actionPreferences;
+  if (data[USER_CONTENT_PICKS_STATE_KEY] && window.UserContent?.getShareContentPicks) {
+    const picks = window.UserContent.getShareContentPicks(data);
+    if (Object.keys(picks).length) data[USER_CONTENT_PICKS_STATE_KEY] = picks;
+    else delete data[USER_CONTENT_PICKS_STATE_KEY];
+  }
+  if (data.__inventory?.items?.some(entry => entry.storedSpell)) {
+    data.__inventory.items = data.__inventory.items.map(entry => {
+      if (!entry.storedSpell) return entry;
+      const { used, ...storedSpell } = entry.storedSpell;
+      return { ...entry, storedSpell };
+    });
+  }
+  if (data.userClassEntities?.length) {
+    data.userClassEntities = data.userClassEntities.map(({ hp, used, ...entity }) => entity);
+  } else {
+    delete data.userClassEntities;
+  }
+  const sharedUserContent = window.UserContent?.getShareState(data);
+  if (sharedUserContent) data.__userContent = sharedUserContent;
+  if (data.__spellManagement) {
+    delete data.__spellManagement.freeUses;
+    delete data.__spellManagement.automaticPreparations;
+  }
+  if (data.__pactTomeSpellSelection?.cantrips?.length === 0 && data.__pactTomeSpellSelection?.rituals?.length === 0) {
+    delete data.__pactTomeSpellSelection;
+  }
+  if (Object.keys(data.__classFeatureCantrips || {}).length === 0) {
+    delete data.__classFeatureCantrips;
+  }
+  return data;
+}
+
+function resetOmittedShareCheckboxes(data) {
+  document.querySelectorAll('input[type="checkbox"][id]').forEach((input) => {
+    if (input.dataset.stateTransient === "true" || SHARE_ALWAYS_INCLUDED_IDS.has(input.id) || Object.prototype.hasOwnProperty.call(data, input.id)) return;
+    input.checked = false;
+  });
+}
+
+async function encodeStateToHash(data) {
+  const { __shareAttachments, ...character } = data;
+  validateCharacterState(character);
+  const json = JSON.stringify(data);
+  assertCharacterJsonSize(json);
+  const compressed = await compressJson(json);
+  if (compressed && compressed.length < json.length) {
+    return `#s2=${bytesToBase64Url(compressed)}`;
+  }
+
+  const bytes = new TextEncoder().encode(json);
+  let binary = "";
+  bytes.forEach(b => { binary += String.fromCharCode(b); });
+  return `#s=${btoa(binary)}`;
+}
+
+async function parseSharedCharacterStateJson(text) {
+  assertCharacterJsonSize(text);
+  const snapshot = JSON.parse(text);
+  if (!snapshot || !Object.hasOwn(snapshot, "__shareAttachments")) {
+    return { data: validateCharacterState(snapshot), attachments: {} };
+  }
+  const { __shareAttachments: extras, ...character } = snapshot;
+  if (character.__shareStateVersion !== SHARE_STATE_VERSION || !extras || typeof extras !== "object" || Array.isArray(extras)) {
+    throw new TypeError("分享的附件格式不正確。");
+  }
+  const data = validateCharacterState(character);
+  const attachments = {};
+  if (Object.hasOwn(extras, "avatar")) {
+    await window.TabletopAvatar.validateShared(extras.avatar);
+    attachments.avatar = extras.avatar;
+  }
+  if (Object.hasOwn(extras, "journal")) {
+    const book = window.AdventureJournal.validate(extras.journal);
+    if (book.entries.length) attachments.journal = book;
+  }
+  return { data, attachments };
+}
+
+async function decodeStateFromHash() {
+  if (window.ShortShare?.isHash(location.hash)) {
+    try {
+      return await parseSharedCharacterStateJson(await window.ShortShare.read(location.hash));
+    } catch (error) {
+      return { data: null, error };
+    }
+  }
+  if (!location.hash.startsWith("#s=") && !location.hash.startsWith("#s2=")) {
+    return { data: null, error: null };
+  }
+
+  try {
+    let json = "";
+    if (location.hash.length > Math.ceil(CHARACTER_DATA_LIMITS.bytes * 4 / 3) + 4) throw new RangeError("分享網址超過安全限制");
+    if (location.hash.startsWith("#s2=")) {
+      const payload = location.hash.slice(4);
+      const bytes = base64UrlToBytes(payload);
+      json = await decompressJson(bytes);
+    } else {
+      const b64 = location.hash.slice(3);
+      const binary = atob(b64);
+      const bytes = Uint8Array.from(binary, ch => ch.charCodeAt(0));
+      json = new TextDecoder().decode(bytes);
+    }
+    return await parseSharedCharacterStateJson(json);
+  } catch (e) {
+    return { data: null, error: e };
+  }
+}

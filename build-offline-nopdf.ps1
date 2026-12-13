@@ -279,7 +279,7 @@ foreach ($match in $scriptTags) {
   # of tracking hooks, event names and analytics-only counters.
   $scriptContent = [System.Text.RegularExpressions.Regex]::Replace(
     $scriptContent,
-    '(?m)^.*(?:window|globalScope)\.twAnalytics\?\..*\r?\n?',
+    '(?m)^(?:.*(?:window|globalScope)\.twAnalytics\?\..*|\s*resumeHpTracking\?\.\(\);)\r?\n?',
     ''
   )
   $scriptContent = [System.Text.RegularExpressions.Regex]::Replace(
@@ -287,6 +287,37 @@ foreach ($match in $scriptTags) {
     '(?m)^\s*(?:let analyticsRollCount = 0;|analyticsRollCount \+= 1;)\s*\r?\n?',
     ''
   )
+
+  if ([System.IO.Path]::GetFileName($assetPath) -eq "share-dialog.js") {
+    # Use the same attachment chooser, with only the public permanent URL option.
+    $offlineHelpersPattern = '(?m)^function getShortShareUnavailableReason\(\) \{[\s\S]*?(?=^let shareDialogPending = false;)'
+    if ([System.Text.RegularExpressions.Regex]::Matches($scriptContent, $offlineHelpersPattern).Count -ne 1) {
+      throw "build-offline-nopdf.ps1: expected one short URL helper section; check share-dialog.js."
+    }
+    $scriptContent = [System.Text.RegularExpressions.Regex]::Replace($scriptContent, $offlineHelpersPattern, '')
+    if (-not $scriptContent.Contains('const SHARE_OFFLINE_BUILD = false;')) {
+      throw "build-offline-nopdf.ps1: missing offline share flag."
+    }
+    $scriptContent = $scriptContent.Replace('const SHARE_OFFLINE_BUILD = false;', 'const SHARE_OFFLINE_BUILD = true;')
+
+    # Match the offline feature set while keeping the website source copy intact.
+    $scriptContent = $scriptContent.Replace(
+      'window.AppDialog.notify("連結已複製。", { tone: "success", duration: 2500 });',
+      'window.AppDialog.notify("連結已複製，接收者需連網開啟 twd20.com；完全離線交換請使用 JSON。", { tone: "success" });'
+    ).Replace(
+      '瀏覽器未允許自動複製，已選取連結，請手動複製。',
+      '已選取連結，請手動複製。接收者需連網開啟 twd20.com；完全離線交換請使用 JSON。'
+    )
+
+    if (-not $scriptContent.Contains('async function exitShareMode(event) {') -or
+        -not $scriptContent.Contains('function closeShareModeGuideEntries(') -or
+        -not $scriptContent.Contains('function lockShareModeIdentitySelects() {') -or
+        -not $scriptContent.Contains('async function showShareLinkDialog(') -or
+        $scriptContent.Contains('qrcode-generator.js') -or
+        $scriptContent.Contains('twd20-url.ginglemisa.workers.dev/api/create')) {
+      throw "build-offline-nopdf.ps1: offline sharing must retain the share mode lifecycle functions and the link dialog, and exclude the short URL API and QR library."
+    }
+  }
 
   # The normal site offers a compact-PDF action when Quick Build finishes.
   # This build intentionally contains no PDF runtime, so remove that action
@@ -447,45 +478,6 @@ $html = [System.Text.RegularExpressions.Regex]::Replace(
   [System.Text.RegularExpressions.RegexOptions]::IgnoreCase
 )
 
-# Use the same attachment chooser, with only the public permanent URL option.
-$offlineHelpersPattern = '(?m)^function getShortShareUnavailableReason\(\) \{[\s\S]*?(?=^let shareDialogPending = false;)'
-if ([System.Text.RegularExpressions.Regex]::Matches($html, $offlineHelpersPattern).Count -ne 1) {
-  throw "build-offline-nopdf.ps1: expected one short URL helper section; check index.html."
-}
-$html = [System.Text.RegularExpressions.Regex]::Replace($html, $offlineHelpersPattern, '')
-if (-not $html.Contains('const SHARE_OFFLINE_BUILD = false;')) {
-  throw "build-offline-nopdf.ps1: missing offline share flag."
-}
-$html = $html.Replace('const SHARE_OFFLINE_BUILD = false;', 'const SHARE_OFFLINE_BUILD = true;')
-
-# Match the offline feature set while keeping the website source copy intact.
-$html = $html.Replace(
-  'window.AppDialog.notify("連結已複製。", { tone: "success", duration: 2500 });',
-  'window.AppDialog.notify("連結已複製，接收者需連網開啟 twd20.com；完全離線交換請使用 JSON。", { tone: "success" });'
-).Replace(
-  '瀏覽器未允許自動複製，已選取連結，請手動複製。',
-  '已選取連結，請手動複製。接收者需連網開啟 twd20.com；完全離線交換請使用 JSON。'
-)
-
-if (-not $html.Contains('async function exitShareMode(event) {') -or
-    -not $html.Contains('function closeShareModeGuideEntries(') -or
-    -not $html.Contains('function lockShareModeIdentitySelects() {') -or
-    -not $html.Contains('async function showShareLinkDialog(') -or
-    $html.Contains('qrcode-generator.js') -or
-    $html.Contains('twd20-url.ginglemisa.workers.dev/api/create')) {
-  throw "build-offline-nopdf.ps1: offline sharing must retain the share mode lifecycle functions and the link dialog, and exclude the short URL API and QR library."
-}
-
-if ($html.Contains('const SPELL_QR_IMAGE_SRC = "./qr.png";')) {
-  $qrPath = Join-Path $root "qr.png"
-  if (Test-Path $qrPath) {
-    $qrDataUrl = Get-Base64BinaryDataUrl -Path $qrPath -MimeType "image/png"
-    $html = $html.Replace('const SPELL_QR_IMAGE_SRC = "./qr.png";', "const SPELL_QR_IMAGE_SRC = `"$qrDataUrl`";")
-  } else {
-    throw "build-offline-nopdf.ps1: index.html still references qr.png, but qr.png is missing."
-  }
-}
-
 $remainingLocalAssets = [System.Text.RegularExpressions.Regex]::Matches(
   $html,
   '(?:src|href)="(?!data:|https?:|//|#|javascript:|mailto:|tel:)([^"]+)"',
@@ -541,15 +533,18 @@ for (const file of stateScripts) {
   assert(index > previousStateScript, file + " must be embedded in load order");
   previousStateScript = index;
 }
-// Embedded scripts were rewritten above (for example the PDF loader stub).
+// Check the actual embedded scripts after the offline rewrites.
+let dialog;
 for (const match of html.matchAll(/<script\b[^>]*\bsrc="data:text\/javascript;charset=utf-8;base64,([^"]+)"[^>]*\bdata-offline-source="([^"]+)"/gi)) {
-  new vm.Script(Buffer.from(match[1], "base64").toString("utf8"), { filename: match[2] });
+  const source = Buffer.from(match[1], "base64").toString("utf8");
+  new vm.Script(source, { filename: match[2] });
+  assert(!source.includes("twAnalytics") && !source.includes("resumeHpTracking"), match[2]);
+  assert(!source.includes("twd20-url.ginglemisa.workers.dev/api/create") && !source.includes("qrcode-generator.js"), match[2]);
+  if (match[2].split("?")[0] === "share-dialog.js") dialog = source;
 }
 
-const start = html.indexOf("let shareDialogPending = false;");
-const end = html.indexOf("function downloadStateAsJson()", start);
-assert(start >= 0 && end > start, "offline lifecycle and sharing functions retained");
-const script = new vm.Script(html.slice(start, end));
+assert(dialog?.includes("const SHARE_OFFLINE_BUILD = true;"), "offline share dialog retained");
+const script = new vm.Script(dialog);
 const paths = [
   "file:///C:/Characters/twd20.html?analytics=owner",
   "file:///home/player/twd20.html?analytics=owner",
