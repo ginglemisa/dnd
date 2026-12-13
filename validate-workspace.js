@@ -1035,6 +1035,14 @@ function verifyRuleIdBaseline() {
   assert.equal(problems.length, 2, "moving an action changes its saved preference key");
   assert.ok(problems.some(message => message.includes("basic:" + action.key)));
   assert.ok(problems.some(message => message.includes("bonus:" + action.key)));
+  const hidden = structuredClone(reference);
+  const movement = hidden.actions.options.movement;
+  const climbing = movement.find(item => item.key === "climbing");
+  hidden.actions.options.movement = movement.filter(item => item !== climbing);
+  hidden.actions.tabletop.movement.push({ ...climbing, buttonTag: "移動" });
+  const missing = checkRuleIdBaseline(hidden, core, quickBuild);
+  assert.ok(missing.some(message => message.includes("通用動作") && message.includes("movement:climbing")),
+    "a tabletop-only key cannot stand in for a referenced sheet action");
 }
 
 async function verifyRebuiltCharacterFields(browser, url) {
