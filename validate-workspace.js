@@ -411,14 +411,15 @@ async function verifyWorkspace(browser, url) {
     assert.deepEqual(JSON.parse(beforeOlderPage.settings[prefsKey]).customActions[0].resolution, resolution);
 
     const olderPage = await context.newPage();
-    await olderPage.route(firstUrl, async route => {
+    await olderPage.route(url => url.pathname === "/character-migrations.js", async route => {
       const response = await route.fetch();
-      const html = await response.text();
-      const priorVersion = html.replace("const CHARACTER_STATE_VERSION = 12;", "const CHARACTER_STATE_VERSION = 8;");
-      assert.notEqual(priorVersion, html);
+      const source = await response.text();
+      const priorVersion = source.replace("const CHARACTER_STATE_VERSION = 12;", "const CHARACTER_STATE_VERSION = 8;");
+      assert.notEqual(priorVersion, source);
       await route.fulfill({ response, body: priorVersion });
     });
     await olderPage.goto(firstUrl);
+    assert.equal(await olderPage.evaluate(() => CHARACTER_STATE_VERSION), 8);
     await olderPage.getByText(/這份角色資料是較新版本/u).waitFor();
     await olderPage.close();
     assert.deepEqual(await page.evaluate(id => WorkspaceCharacters.get(id), firstId), beforeOlderPage,
