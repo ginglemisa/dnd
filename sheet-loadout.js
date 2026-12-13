@@ -286,6 +286,8 @@ function scheduleRollModeMarks() {
 }
 
 function updateEquipmentLoadoutSummary() {
+  equipmentLoadoutPending = characterUpdateDepth > 0;
+  if (equipmentLoadoutPending) return;
   const content = document.getElementById("equipment-loadout-summary-content");
   if (!content) return;
   for (const id of ["mainHand", "offHand", "armor"]) syncEquipmentCaption(document.getElementById(id));

@@ -394,7 +394,10 @@ function bindCoreCharacterEvents() {
   bindEventById("con", "input", updateACDisplay);
   bindEventById("wis", "input", updateACDisplay);
   bindEventById("cha", "input", updateACDisplay);
-  ["str", "dex", "con", "int", "wis", "cha"].forEach(id => bindEventById(id, "change", syncDerivedFeatRows));
+  SAVE_ABILITY_IDS.forEach(id => bindEventById(id, "change", () => {
+    // 讀檔時由 applyStateObjectNow 在連續的屬性欄位都套用後一起更新。
+    if (!characterStateLoadDepth) syncDerivedFeatRows();
+  }));
   bindEventById("armor", "change", updateArmorInfo);
   bindEventById("class", "change", event => {
     beginClassOptionTransition(event);

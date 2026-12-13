@@ -161,6 +161,7 @@
   // 職業內容的版本號：角色卡上的自訂內容（user-content.js）把子職掛進 classRules 或拿下時加 1。
   // classRules 物件本身不換，以它當鍵的快取（class-features-ui.js）要連同這個版本號一起比對。
   let classContentRevision = 0;
+  const orderedFeaturesByClass = new Map();
 
   /** 職業內容的版本號；自訂內容改動 classRules 後會變。 */
   function getClassContentRevision() {
@@ -170,6 +171,7 @@
   /** 自訂內容改動 classRules（子職、能力）之後呼叫，讓以 classRules 為鍵的快取重新計算。 */
   function markClassContentChanged() {
     classContentRevision += 1;
+    orderedFeaturesByClass.clear();
   }
 
   // 職業機制資料：class-content.generated.js 由 content/ 的職業內容檔產生 classRules（特性表、數值、資源、選項與動作）。
@@ -983,27 +985,36 @@
     return getClassRules(className)?.subclasses.find(item => item.id === id) || null;
   }
 
-  /** 職業能力（含指定子職的能力；未指定或無效時為目前子職）；每項加上 subclass（子職 ID，職業能力為 null），依等級排列。 */
-  function getClassFeatureRules(className, subclassId) {
+  // 只重用固定的排列。每次仍依目前角色解析子職，等級、勾選與效果由呼叫端即時計算。
+  function getOrderedClassFeatures(className, subclassId) {
     const rules = getClassRules(className);
     if (!rules) return [];
-    const wanted = rules.subclasses.some(item => item.id === subclassId) ? subclassId : getSelectedSubclassId(className);
-    const subclass = rules.subclasses.find(item => item.id === wanted);
+    const subclass = rules.subclasses.find(item => item.id === subclassId) || getSelectedSubclass(className);
+    if (!orderedFeaturesByClass.has(rules)) orderedFeaturesByClass.set(rules, new Map());
+    const bySubclass = orderedFeaturesByClass.get(rules);
+    if (bySubclass.has(subclass)) return bySubclass.get(subclass);
     // 排列同職業頁：各等級的子職能力接在「選擇子職」能力之後，其他等級接在該級職業能力之後。
     const levels = [...new Set([...rules.features, ...(subclass?.features || [])].map(feature => feature.level))].sort((a, b) => a - b);
-    return levels.flatMap(level => {
+    const features = levels.flatMap(level => {
       const own = rules.features.filter(feature => feature.level === level).map(feature => ({ ...feature, subclass: null }));
       const sub = (subclass?.features || []).filter(feature => feature.level === level).map(feature => ({ ...feature, subclass: subclass.id }));
       const entryIndex = own.findIndex(feature => feature.type === "subclass");
       const insertAt = entryIndex >= 0 ? entryIndex + 1 : own.length;
       return [...own.slice(0, insertAt), ...sub, ...own.slice(insertAt)];
     });
+    bySubclass.set(subclass, features);
+    return features;
+  }
+
+  /** 職業能力（含指定子職的能力；未指定或無效時為目前子職）；每項加上 subclass（子職 ID，職業能力為 null），依等級排列。 */
+  function getClassFeatureRules(className, subclassId) {
+    return getOrderedClassFeatures(className, subclassId).map(feature => ({ ...feature }));
   }
 
   /** 角色在此等級是否具有職業能力（含目前子職或指定子職的能力，以內容檔的能力 ID 判斷）。 */
   function hasClassFeature(className, featureId, level, subclassId) {
     const numericLevel = Number.parseInt(level, 10) || 0;
-    return getClassFeatureRules(className, subclassId).some(feature => feature.id === featureId && numericLevel >= feature.level);
+    return getOrderedClassFeatures(className, subclassId).some(feature => feature.id === featureId && numericLevel >= feature.level);
   }
 
   // 魔法物品同調上限：一般 3 件；盜賊（妙手）13 級「物盡其用」起 4 件，自創主職能力可給 4～6 件。ATTUNEMENT_LIMIT_MAX 是任何角色可能的最大值，
@@ -1014,7 +1025,7 @@
   /** 指定職業／等級／子職的同調上限（子職未指定時為目前子職）。 */
   function getAttunementLimit(className, level, subclassId) {
     const numericLevel = Number.parseInt(level, 10) || 0;
-    return getClassFeatureRules(className, subclassId).reduce((limit, feature) => {
+    return getOrderedClassFeatures(className, subclassId).reduce((limit, feature) => {
       if (feature.level > numericLevel) return limit;
       if (feature.id === "rogue-use-magic-device") return Math.max(limit, 4);
       const value = feature.attunementLimit;
@@ -2176,7 +2187,6 @@
    * （getWildShapeEquipmentGroup）生效，那一格選穿戴時照平常規則算，融入或掉落時整件不算（含 when: owned 的效果）。
    */
   function getActiveMagicEffects(context = {}) {
-    context = { ...readMagicEffectContext(), ...context };
     const result = {
       hands: { mainHand: emptyMagicHand(), offHand: emptyMagicHand() },
       ac: { armor: 0, shield: 0, other: 0 },
@@ -2214,11 +2224,14 @@
       hand.sources.push({ label, attack: attack || 0, damage: damage || 0 });
       hand.label = hand.sources.map(source => source.label).join("、");
     };
-    const handBases = context.handBases || {};
     const catalog = globalScope.MagicItemCatalog;
     const inventory = globalScope.Inventory;
     if (!catalog || !inventory) return result;
-    inventory.entries().forEach((entry) => {
+    const entries = inventory.entries();
+    if (!entries.length) return result;
+    context = { ...readMagicEffectContext(), ...context };
+    const handBases = context.handBases || {};
+    entries.forEach((entry) => {
       // 需要同調的要同調；荒野形態：物品所在的那一格（護甲、主手、副手、其他）變身時選了穿戴才生效（getMagicItemEntryState）。
       const entryState = getMagicItemEntryState(entry, context);
       if (!entryState) return;

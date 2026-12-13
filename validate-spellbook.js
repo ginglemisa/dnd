@@ -337,6 +337,8 @@ async function verifySynchronousRestore(browser, url) {
       const ids = Array.from(document.querySelectorAll(".free-spell-use-check"), box => box.id);
       const read = () => ({
         attacks: ["atk-main-name", "atk-main-hit", "atk-main-dmg"].map(id => document.getElementById(id).value),
+        loadout: document.getElementById("equipment-loadout-summary-content").textContent,
+        spellList: document.getElementById("spell-current-list").textContent,
         spells: SpellManagement.getEntries().map(entry => [entry.sourceKey, entry.spellId, entry.spellClass]),
         slots: ["spellslot1-1", "spellslot3-1"].map(id => document.getElementById(id).checked),
         uses: ids.map(id => [id, document.getElementById(id)?.checked])
@@ -370,6 +372,8 @@ async function verifySynchronousRestore(browser, url) {
     assert.deepEqual(result.expected.slots, [true, true]);
     assert(result.expected.uses.some(([, value]) => value), "fixture includes consumed free casting");
     assert.equal(result.expected.attacks[0], "匕首");
+    assert.match(result.expected.loadout, /匕首/u);
+    assert.match(result.expected.spellList, /德魯伊/u);
     assert(result.expected.attacks.slice(1).every(Boolean));
     assert.deepEqual(result.immediate, result.expected, "reverse-order restore completes all derived values synchronously");
     assert.deepEqual(result.collected, result.state);
@@ -377,6 +381,42 @@ async function verifySynchronousRestore(browser, url) {
     assert.deepEqual(result.nested.immediate, result.expected, "nested batch remains immediately readable");
     assert.deepEqual(result.nested.collected, result.state);
     assert.deepEqual(result.nested.saved, result.state);
+
+    // 快速創角等入口在首次開啟裝備頁前就能查規則。用已還原的匕首按鈕觸發同一個事件。
+    const rule = await page.locator("#equipment-loadout-summary-content .weapon-rule-link").first().evaluate(button => {
+      const { weaponRule, weaponRuleKind } = button.dataset;
+      button.click();
+      return { title: weaponRule, text: WEAPON_RULE_DESCRIPTIONS[weaponRuleKind][weaponRule] };
+    });
+    const popup = page.locator("#weaponRulePopup");
+    assert.equal(await popup.isVisible(), true, "weapon rules work before the first equipment visit");
+    assert.equal(await popup.locator(".title").textContent(), rule.title);
+    assert.equal(await popup.locator(".monster-detail-line").textContent(), rule.text);
+    await page.keyboard.press("Escape");
+    assert.equal(await popup.isVisible(), false);
+
+    const tabs = await page.evaluate(() => {
+      const before = collectStateObject();
+      const links = () => document.querySelectorAll("#equipment-notes-section .equipment-item-link");
+      const lazy = links().length === 0;
+      showTab("spells");
+      showTab("equipment");
+      const first = links()[0];
+      showTab("basic");
+      showTab("equipment");
+      return { lazy, retained: Boolean(first) && links()[0] === first, before, after: collectStateObject() };
+    });
+    assert.equal(tabs.lazy, true, "restoring hidden sheet fields does not build the equipment catalog");
+    assert.equal(tabs.retained, true, "the first equipment visit builds the catalog once");
+    assert.deepEqual(tabs.after, tabs.before, "opening restored tabs leaves the saved character unchanged");
+    const catalog = page.locator("#equipment-notes-section");
+    await catalog.locator(":scope > details > summary").click();
+    await catalog.locator(".equipment-catalog-details > summary").first().click();
+    const property = catalog.locator('[data-weapon-catalog="simple"] .weapon-rule-link').first();
+    await property.click();
+    assert.equal(await popup.isVisible(), true);
+    assert.equal(await popup.locator(".title").textContent(), await property.getAttribute("data-weapon-rule"));
+    await page.keyboard.press("Escape");
 
     await apply(page, modern({ class: "warlock", level: "8", background: "acolyte",
       __pactTomeInvocationSelected: true,

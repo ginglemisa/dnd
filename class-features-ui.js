@@ -1336,7 +1336,8 @@ function renderEldritchInvocations(options = {}) {
   });
   syncWarlockInvocationStates();
   renderInvocationFeatChoices(previousFeats);
-  syncDerivedFeatRows();
+  // 非契術師讀檔時，祈喚已全數取消，待還原專長選單後再一起同步。
+  if (!characterStateLoadDepth || window.hasCharacterClass?.("warlock")) syncDerivedFeatRows();
   syncAgonizingBlastSelections({ notify: false });
   output.querySelectorAll("select[data-agonizing-blast-slot]").forEach(select => {
     const previous = previousTargets.get(select.id) || "";

@@ -45,16 +45,9 @@ globalThis.EquipmentNotes = (() => {
   return Object.freeze({ itemLink, renderTable, inlineVariants, renderSection, escapeCatalogText });
 })();
 
-document.addEventListener("DOMContentLoaded", () => {
-  const container = document.querySelector("#equipment-notes-section");
-
-  if (!container) return;
-
+// 圖鑑只供查閱，沒有角色欄位。保留收合標題供滑動預覽，進裝備頁才建表。
+function renderEquipmentReference(container) {
   container.innerHTML = `
-
-<details>
-  <summary class="equipment-note-summary">裝備圖鑑</summary>
-  <div class="equipment-note-body equipment-reference-body">
     <h3>武器</h3>
     <details class="equipment-catalog-details">
       <summary class="equipment-note-summary">簡易武器列表</summary>
@@ -94,10 +87,6 @@ document.addEventListener("DOMContentLoaded", () => {
       <summary class="equipment-note-summary">冒險用品</summary>
       <div class="small-text equipment-note-body" style="white-space:pre-line;">${EquipmentNotes.renderSection("冒險用品")}</div>
     </details>
-  </div>
-</details>
-
-
 `;
 
   const { escapeCatalogText, itemLink } = EquipmentNotes;
@@ -174,7 +163,25 @@ document.addEventListener("DOMContentLoaded", () => {
       globalThis.AppDialog?.showMessage({ title: "物品詳情", message: "暫時無法讀取此物品的說明，請重新載入頁面後再試。", trigger: button });
     }
   });
+}
 
+document.addEventListener("DOMContentLoaded", () => {
+  const container = document.getElementById("equipment-notes-section");
+  if (!container) return;
+  container.innerHTML = `<details>
+    <summary class="equipment-note-summary">裝備圖鑑</summary>
+    <div class="equipment-note-body equipment-reference-body"></div>
+  </details>`;
+  function onEquipmentTab() {
+    if (!container.closest(".tab-content.active")) return;
+    renderEquipmentReference(container.querySelector(".equipment-reference-body"));
+    window.removeEventListener("tabchange", onEquipmentTab);
+  }
+  window.addEventListener("tabchange", onEquipmentTab);
+  onEquipmentTab();
+
+  // 其他分頁、快速創角也會開啟武器規則。
+  const { escapeCatalogText } = EquipmentNotes;
   const rulePopup = document.createElement("div");
   rulePopup.id = "weaponRulePopup";
   rulePopup.setAttribute("role", "dialog");

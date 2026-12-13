@@ -983,7 +983,7 @@ function syncDerivedFeatRows() {
     if (!desiredKeys.has(control.dataset.featChoice)) control.remove();
   });
   if (manualFeatSetDisplayed) {
-    refreshFeatRows();
+    refreshFeatRows({ syncSpells: !characterStateLoadDepth });
     refreshFeatDerivedEffects();
     return;
   }
@@ -1005,7 +1005,7 @@ function syncDerivedFeatRows() {
     if (row.nextElementSibling !== nextRow) area.insertBefore(row, nextRow);
     nextRow = row;
   });
-  refreshFeatRows();
+  refreshFeatRows({ syncSpells: !characterStateLoadDepth });
   refreshFeatDerivedEffects();
 }
 
@@ -1338,7 +1338,7 @@ function updateFeatControlStates() {
   });
 }
 
-function refreshFeatRows() {
+function refreshFeatRows({ syncSpells = true } = {}) {
   const rows = document.querySelectorAll("#feats-area .form-row");
   let manualIndex = 0;
   rows.forEach((row) => {
@@ -1366,8 +1366,11 @@ function refreshFeatRows() {
   syncFeatChoiceWarnings();
   updateFeatControlStates();
   syncMagicInitiateClassOptions();
-  syncMagicInitiateDerivedSpellRows();
-  updateSpellCastingStatsVisibility();
+  // 讀檔批次的專長列接著會由 refreshFeatDerivedEffects 一次同步所有法術來源及施法欄位。
+  if (syncSpells) {
+    syncMagicInitiateDerivedSpellRows();
+    updateSpellCastingStatsVisibility();
+  }
   updateSpellsByClassLevel();
 }
 

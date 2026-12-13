@@ -38,8 +38,10 @@ function highlightSpellNamesInClassFeature(html, options = {}) {
 let characterUpdateDepth = 0;
 let spellDisplayPending = false;
 let pickedSpellsPending = false;
+let preparedSpellCountsPending = false;
 let handAttacksPending = false;
 let handAttacksForcePending = false;
+let equipmentLoadoutPending = false;
 // 技能與豁免的自動計算：角色資料還原中或初始化完成前都不重算，批次內延後到 flush。
 const DERIVED_CHECK_INPUT_SELECTOR = '#tab-skills .save-pair input[type="text"], #tab-skills .skill-cell input[type="text"]';
 const DERIVED_CHECKS_STATE_KEY = "__autoCalculatedChecks";
@@ -68,11 +70,14 @@ function flushCharacterUpdates() {
       renderPickedSpellBoxes();
     }
     characterUpdateDepth = 0;
+    if (preparedSpellCountsPending) updatePreparedSpellCounts();
     if (handAttacksPending) {
       const force = handAttacksForcePending;
       handAttacksPending = handAttacksForcePending = false;
       renderHandAttacks({ force });
     }
+    // renderHandAttacks 也會重畫裝備摘要，已更新就不再重畫。
+    if (equipmentLoadoutPending) updateEquipmentLoadoutSummary();
     if (derivedChecksPending) {
       derivedChecksPending = false;
       refreshDerivedChecks();
@@ -196,10 +201,10 @@ function syncBackgroundCaption() {
   setSheetSelectCaption(select, window.getBackgroundRules?.(select.value)?.name);
 }
 
-function updateBackgroundFeature() {
+function updateBackgroundFeature({ syncFeats = true } = {}) {
   syncBackgroundCaption();
   renderBackgroundFeatureInto(document.getElementById("backgroundFeatures"), document.getElementById("background").value);
-  syncDerivedFeatRows();
+  if (syncFeats) syncDerivedFeatRows();
   // 角色能力視窗「背景」頁正在看別的背景時，標題下的「選擇／更換」跟著重算（class-features-ui.js）。
   window.renderOriginView?.("background");
 }
@@ -269,12 +274,13 @@ document.addEventListener("DOMContentLoaded", () => withCharacterUpdateBatch(() 
   // 選角頁保留房規與匯入會用到的選項和設定。開啟角色會重新導頁，再建立表單與監聽。
   if (window.isWorkspaceHomeRequest) return;
   initFeatureChoiceDisclosures();
-  // 指定角色由 applyStateObjectNow 依存檔建立祈喚格數，省去空白清單的重建。
-  if (!window.WorkspaceCharacters.getRoute() || window.demoTour || location.hash) renderEldritchInvocations();
+  // 指定角色由 applyStateObjectNow 依存檔建立祈喚格數與專長列，省去空白清單的重建。
+  const openingCharacter = window.WorkspaceCharacters.getRoute() && !window.demoTour && !location.hash;
+  if (!openingCharacter) renderEldritchInvocations();
 
   // 初始化顯示
   updateRaceFeature();
-  updateBackgroundFeature();
+  updateBackgroundFeature({ syncFeats: !openingCharacter || !!document.getElementById("background").value });
   syncBackgroundChoiceOwner();
   updateHPDisplay(); // ← HP加這行
   updateHitDieLabel();

@@ -1587,6 +1587,17 @@ const bundle = { version: 2, optionLibraries: [optionLibrary], subclasses: [subc
   assert.equal(rule.features[0].resource.key, resourceKey);
   assert.equal(rule.features[0].actions[0].resource, resourceKey);
   assert.equal(rule.features[1].extraAttack.attacks, 2);
+  // 同一批規則可反覆讀取，呼叫端改動回傳值、切換子職或重新掛載作品都不應污染下一次查詢。
+  const features = () => context.getClassFeatureRules(ownerId, subclassId);
+  const rows = features();
+  assert.deepEqual(own(rows).map(row => row.name), ["聽潮辨位", "回聲", "連擊"]);
+  rows[0].name = "暫時顯示";
+  rows.pop();
+  assert.deepEqual(own(features()).map(row => row.name), ["聽潮辨位", "回聲", "連擊"]);
+  assert.equal(context.hasClassFeature(ownerId, rule.features[1].id, 4, subclassId), false);
+  assert.equal(context.hasClassFeature(ownerId, rule.features[1].id, 5, subclassId), true);
+  assert.equal(context.getClassFeatureRules(ownerId).some(row => row.subclass), false);
+  assert.equal(features()[1].subclass, subclassId);
   const resources = context.getCharacterResourceSpecs(inside({ classEntries: [{ classId: ownerId, level: 1 }], level: 1 }));
   assert.equal(resources.some(resource => resource.key === resourceKey && resource.maximum === 2 && resource.recovery.shortRest === 1), true);
   assert.equal(api.load(), "ok");
@@ -1597,9 +1608,11 @@ const bundle = { version: 2, optionLibraries: [optionLibrary], subclasses: [subc
   assert.equal(api.saveClass(inside(record), { previous: original }).reason, "changed");
   assert.equal(api.removeClass(ownerId).ok, true);
   assert.equal(context.getClassRules(ownerId), null);
+  assert.equal(features().length, 0);
   assert.equal(api.getLibrary().subclasses[0].id, subclassId);
   assert.equal(api.saveClass(inside(record), { previous: null }).ok, true);
   assert.equal(context.getClassRules(ownerId).features.length, 2);
+  assert.equal(features()[1].subclass, subclassId);
   assert.equal(own(api.getShareState(inside({ class: "fighter", __multiclass: { enabled: true, classes: [{ classId: ownerId, level: 3, subclassId }] } })))
     .optionLibraries[0].attach.id, subclassId);
   assert.equal(own(api.getShareState(inside({ class: ownerId, level: 2, subclass: subclassId }))).optionLibraries, undefined);

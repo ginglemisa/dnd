@@ -9003,6 +9003,36 @@ async function verifySaveFormat(browser, url) {
     });
     assert.deepEqual(restored, { warlock: [true, true, true], panels: 1,
       sorcerer: ["sorcerer", "5", "2", true, false], advanced: ["sorcerer", "6", true] });
+    // 連續六項屬性與單一屬性應花相同次數重算專長；舊檔的自動計算開關可能夾在其中。
+    const abilityRestore = await page.evaluate(() => {
+      const toggle = "auto-calculate-key-stats-toggle";
+      const previous = collectStateObject();
+      const stats = () => {
+        const state = collectStateObject();
+        return [state["hp-display"], state["ac-display"], state["initiative-input"]];
+      };
+      applyStateObject({ class: "fighter", level: "3", race: "human", background: "soldier",
+        [toggle]: true, __autoCalculatedChecks: true, dex: "10", con: "10" });
+      const original = window.refreshFeatDerivedEffects;
+      let calls = 0;
+      window.refreshFeatDerivedEffects = () => { calls += 1; return original(); };
+      try {
+        applyStateObject({ __autoCalculatedChecks: true, str: "12" });
+        const single = calls;
+        calls = 0;
+        applyStateObject({ __autoCalculatedChecks: true, dex: "12", con: "12", str: "8", int: "14", wis: "14", cha: "10" });
+        const grouped = calls;
+        const automatic = stats();
+        applyStateObject({ con: "14", dex: "16", [toggle]: false, wis: "10", int: "12" });
+        const legacy = stats();
+        applyStateObject({ [toggle]: false, "hp-display": "74", "ac-display": "18", "initiative-input": "+7", dex: "8", con: "10" });
+        return { sameWork: single === grouped, automatic, legacy, manual: stats() };
+      } finally {
+        window.refreshFeatDerivedEffects = original;
+        applyStateObject(previous);
+      }
+    });
+    assert.deepEqual(abilityRestore, { sameWork: true, automatic: ["25", "11", "+1"], legacy: ["28", "13", "+3"], manual: ["74", "18", "+7"] });
     // 還原時，上一張卡的等級不能拿來驗證這張的兼職，否則職業會被退回、生命骰用量也會遺失。
     const transitions = await page.evaluate(() => {
       const load = (previousLevel, fields, used) => {

@@ -124,7 +124,8 @@ function applyStateObjectNow(data) {
     if (hasClass) CharacterFields.restore("class", data.class);
     if (hasClass || hasLevel) refreshClassAndLevel(hasClass);
 
-    for (const id of Object.keys(data)) {
+    const fieldIds = Object.keys(data);
+    for (const [index, id] of fieldIds.entries()) {
       if (id === "class" || id === "level") continue;
       // 職業詳情已用相同子職建立，略過無變化的重畫。下方仍核對缺失與無效子職。
       if (id === "subclass" && (hasClass || hasLevel) && data.subclass === document.getElementById(id)?.value) continue;
@@ -135,6 +136,9 @@ function applyStateObjectNow(data) {
       if (isSpellRowStateKey(id)) continue;
       if (isAgonizingBlastSelectId(id) || isEldritchInvocationCheckboxId(id)) continue;
       CharacterFields.restore(id, data[id]);
+      // 六項屬性通常相鄰，只需重算一次專長先決條件與效果。舊檔可能把自動計算
+      // 開關或手填數值放在屬性之間，遇到其他欄位前就要照當時的模式算完。
+      if (SAVE_ABILITY_IDS.includes(id) && !SAVE_ABILITY_IDS.includes(fieldIds[index + 1])) syncDerivedFeatRows();
     }
     subclassReplaced = restoreSubclassSelection(data);
     // 武器精通選單依職業、等級重建；兩者還原後再補回選擇，不受 JSON 欄位順序影響。
@@ -208,8 +212,9 @@ function applyStateObjectNow(data) {
     syncHitDiceCountToLevel({ preserveCurrent: true });
     syncAdvancedClassFeatureControls();
     // 「專長N」列與其魔法學徒子選項一起從 __managedFeatRows（或舊的 feat-N 欄位）還原，不受 JSON 欄位順序影響。
+    // restoreFeatManagementState 切換模式後已經同步專長列及效果。
     if (restoringManagement) restoreFeatManagementState(data, requestedManualMode);
-    refreshFeatDerivedEffects();
+    else refreshFeatDerivedEffects();
     syncAutomaticKeyStatsMode();
     updateOffHandRolePresentation();
     syncMain2ShieldControl();

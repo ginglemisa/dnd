@@ -527,6 +527,8 @@ function updateMulticlassPreparedWarnings(status) {
 }
 
 function updatePreparedSpellCounts() {
+  preparedSpellCountsPending = characterUpdateDepth > 0;
+  if (preparedSpellCountsPending) return;
   const summary = document.getElementById("spell-prepared-summary");
   const button = document.getElementById("spell-prepare");
   const complete = hasCompletePrimaryCharacterSelections();
