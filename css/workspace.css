@@ -1,3 +1,7 @@
+.workspace-starting {
+  visibility: hidden;
+}
+
 .workspace-home-open {
   max-width: none;
   padding-inline: 0;

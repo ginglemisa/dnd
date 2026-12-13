@@ -269,7 +269,8 @@ document.addEventListener("DOMContentLoaded", () => withCharacterUpdateBatch(() 
   // 選角頁保留房規與匯入會用到的選項和設定。開啟角色會重新導頁，再建立表單與監聽。
   if (window.isWorkspaceHomeRequest) return;
   initFeatureChoiceDisclosures();
-  renderEldritchInvocations();
+  // 指定角色由 applyStateObjectNow 依存檔建立祈喚格數，省去空白清單的重建。
+  if (!window.WorkspaceCharacters.getRoute() || window.demoTour || location.hash) renderEldritchInvocations();
 
   // 初始化顯示
   updateRaceFeature();

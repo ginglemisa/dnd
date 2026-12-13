@@ -155,7 +155,7 @@
   <link rel="stylesheet" href="css/tabletop-resolution-editor.css?v=20261205-spell-scaling">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261203-state-disclosure">
   <link rel="stylesheet" href="css/quick-build.css?v=20261114-ability-float">
-  <link rel="stylesheet" href="css/workspace.css?v=20261213-guides">
+  <link rel="stylesheet" href="css/workspace.css?v=20261213-startup">
   <script src="scroll-to-top.js?v=20261206-equipment-search" defer></script>
   <script src="dice-roller.js?v=20261213-containers" defer></script>
   <script src="magic-item-content.generated.js?v=0" defer></script>
@@ -215,12 +215,17 @@
 </head>
 <body>
 <script>
-  // 工作區載入前不先排版、顯示空白角色卡。角色還原後由 WorkspaceUI.hideHome 解除。
-  // 分享與導覽不經一般工作區啟動，不能等待 hideHome。
+  // 選角頁解析期間允許瀏覽器準備共用字型與版面，避免成本全落在第一次開角。
+  // 有指定角色時等還原完再排版。分享與導覽不經 WorkspaceUI.hideHome。
   {
     const isWorkspace = !location.hash && !window.demoTour;
     window.isWorkspaceHomeRequest = isWorkspace && !new URL(location.href).searchParams.get("character");
-    if (isWorkspace) document.body.classList.add("workspace-home-open");
+    if (window.isWorkspaceHomeRequest) {
+      document.body.classList.add("workspace-starting");
+      document.addEventListener("DOMContentLoaded", () => {
+        document.body.classList.replace("workspace-starting", "workspace-home-open");
+      }, { once: true });
+    } else if (isWorkspace) document.body.classList.add("workspace-home-open");
   }
 </script>
 <header class="site-header">
@@ -1730,7 +1735,7 @@
   <script src="class-features-ui.js?v=20261213-startup"></script>
   <script src="sheet-character.js?v=20261213-startup"></script>
   <script src="sheet-proficiencies.js?v=20261213-fields"></script>
-  <script src="sheet-features.js?v=20261213-startup"></script>
+  <script src="sheet-features.js?v=20261213-init"></script>
   <script src="sheet-abilities.js?v=20261213-rules"></script>
 
 <script>

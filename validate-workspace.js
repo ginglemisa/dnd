@@ -331,8 +331,10 @@ async function verifyWorkspace(browser, url) {
     const page = await context.newPage();
     await page.addInitScript(({ state, works }) => {
       document.addEventListener("DOMContentLoaded", () => {
-        window.initialSheetHidden = [".site-header", "#main-content", ".site-footer"]
-          .every(selector => getComputedStyle(document.querySelector(selector)).display === "none");
+        window.initialSheetStyles = [".site-header", "#main-content", ".site-footer"].map(selector => {
+          const style = getComputedStyle(document.querySelector(selector));
+          return { display: style.display, visibility: style.visibility };
+        });
       }, { once: true, capture: true });
       if (localStorage.getItem("test-seeded")) return;
       localStorage.setItem("test-seeded", "yes");
@@ -341,8 +343,9 @@ async function verifyWorkspace(browser, url) {
       localStorage.setItem("dnd.userContentLibrary.v1", JSON.stringify(works));
     }, { state: current, works: library });
     await enterHome(page, url);
-    assert.equal(await page.evaluate(() => window.initialSheetHidden), true,
-      "the home route hides the empty character sheet before workspace initialization");
+    assert.equal(await page.evaluate(() => window.initialSheetStyles.every(style => style.visibility === "hidden")), true,
+      "the home route prepares the layout without showing an empty character sheet");
+    assert.equal(await page.locator("#main-content").evaluate(node => getComputedStyle(node).display), "none");
     const title = page.getByRole("heading", { name: "選角頁面", exact: true });
     assert.equal((await title.innerText()).trim(), "", "the home masthead shows only the logo");
     assert.equal(await page.locator(".workspace-home__caption").textContent(), "角色資料會自動儲存於此瀏覽器，建議定期備份。");
@@ -369,7 +372,7 @@ async function verifyWorkspace(browser, url) {
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: /潮汐守衛/ }).click();
     await waitCard(page);
-    assert.equal(await page.evaluate(() => window.initialSheetHidden), true,
+    assert.equal(await page.evaluate(() => window.initialSheetStyles.every(style => style.display === "none")), true,
       "the character route also hides the empty sheet until restoration");
     assert.equal(await page.locator("#main-content").isVisible(), true, "opening a character reveals the sheet");
     const firstUrl = page.url();
