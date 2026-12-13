@@ -2,6 +2,7 @@
   "scripts": {
     "build": "node tools/build.js",
     "dev": "node tools/dev-server.js",
+    "perf": "node tools/performance/run.js",
     "test": "node tools/build.js && npm run check:types && npm run check:design && node tools/run-validations.js",
     "check:types": "tsc --project tsconfig.json",
     "check:design": "node tools/validate-css.js && node validate-design-checks.js && node tools/validate-contrast-audit.js && node tools/contrast-audit.js --check",

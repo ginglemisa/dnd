@@ -34,3 +34,5 @@ node_modules/
 /fonts/AdobeFanHeitiStd-Bold.otf
 # Visual snapshot output (tools/visual-snapshot.js); default location is the system temp folder
 /.visual-snapshots/
+# Local performance samples. The reviewed reference lives in docs/.
+/.performance/
