@@ -10,7 +10,7 @@ const vm = require("node:vm");
 const http = require("node:http");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
-const { gotoWorkspaceSheet } = require("./tools/regression-workspace");
+const { gotoWorkspaceSheet, disableClassPrompts } = require("./tools/regression-workspace");
 
 // Captured from parser-assisted output at 76a4172, before disconnecting it.
 // Each class row is [mode, minimum level, label, persisted option key].
@@ -781,13 +781,13 @@ async function deleteWorkspaceCharacter(page, url) {
 }
 
 async function openMigratedCharacter(page, url, data) {
+  await disableClassPrompts(page);
   await page.addInitScript(state => {
     if (!sessionStorage.getItem("action-regression-legacy-seeded")) {
       localStorage.setItem("dndchar_autosave_v1", JSON.stringify(state));
       sessionStorage.setItem("action-regression-legacy-seeded", "yes");
     }
     localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true");
-    localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true");
   }, data);
   await gotoWorkspaceSheet(page, url);
   assert.equal(await page.evaluate(() => WorkspaceCharacters.getActive().state.__saveVersion),
@@ -2870,9 +2870,9 @@ function featRowFor(page, selector) {
 
 async function verifyFeatDisclosureMemory(browser, url) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await disableClassPrompts(context);
   await context.addInitScript(() => {
     localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true");
-    localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true");
   });
   const page = await context.newPage();
   const errors = [];
@@ -3595,9 +3595,9 @@ async function verifyLegacyShareFeatCompatibility(browser, url) {
 
 async function verifyLegacyEmptyFeatRows(browser, url) {
   const context = await browser.newContext();
+  await disableClassPrompts(context);
   await context.addInitScript(() => {
     localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true");
-    localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true");
   });
   const page = await context.newPage(), errors = [];
   page.on("pageerror", error => errors.push(String(error)));
@@ -3678,9 +3678,9 @@ async function verifyLegacyEmptyFeatRows(browser, url) {
 
 async function verifyManualFeatCategories(browser, url) {
   const context = await browser.newContext();
+  await disableClassPrompts(context);
   await context.addInitScript(() => {
     localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true");
-    localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true");
   });
   const page = await context.newPage(), errors = [];
   page.on("pageerror", error => errors.push(String(error)));
@@ -3832,9 +3832,9 @@ async function verifyManualFeatCategories(browser, url) {
 
 async function verifyFeatSetSeparation(browser, url) {
   const context = await browser.newContext();
+  await disableClassPrompts(context);
   await context.addInitScript(() => {
     localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true");
-    localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true");
   });
   const page = await context.newPage(), errors = [];
   page.on("pageerror", error => errors.push(String(error)));
@@ -6361,8 +6361,9 @@ async function verifyUserFeatActions(browser, url) {
 async function verifyUserFeatEligibility(browser, url) {
   const page = await browser.newPage(), errors = [];
   await addUserLibraryHelper(page);
+  await disableClassPrompts(page);
   await page.addInitScript(() => {
-    try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true"); } catch {}
+    try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {}
   });
   page.on("pageerror", error => errors.push(String(error)));
   const feat = (id, name, type, extra = {}) => ({ id: `user-feat-${id}`, name, type, effects: [{ name: "效果", text: `${name}的效果。` }], ...extra });

@@ -7,13 +7,15 @@
   const LEGACY_MIGRATION = "legacy-character-imported";
   const JOURNAL_MIGRATION = "character-journals-migrated";
   const MAGIC_DEFAULT_MIGRATION = "magic-item-default-202612";
+  const PROMPT_MIGRATION = "class-prompt-per-character";
   const journal = () => globalScope.AdventureJournal;
-  const SETTINGS = Object.freeze([
+  const LEGACY_SETTINGS = Object.freeze([
     "activeTab", "dnd.quickBuildDraft.v1", "dnd.tabletopActionPreferences.v1",
     "dnd.tabletopAvatar.v1", "dnd.tabletopAvatarVisible.v1",
     "dnd.pointBuyLastApplied.v1", "dnd.abilityRollLast.v1",
     "dnd.spellManagementMemories.v1", "dnd.spellManagementBackup.v1", "dnd.classOptionMemories.v1"
   ]);
+  const SETTINGS = Object.freeze([...LEGACY_SETTINGS, FIELD_DETAILS_INTRO_SEEN_KEY, CLASS_FEATURE_PROMPT_DISABLED_KEY]);
   const scopedKeys = new Set(SETTINGS);
   let active = null;
   let settings = {};
@@ -91,20 +93,28 @@
       // 舊資料先搬進工作區，再用同一筆交易更新所有可讀角色並記錄完成；其他分頁的舊修訂不能覆寫。
       const changed = await db.transaction([STORE, "settings"], "readwrite", (tx, done, abort) => {
         const settingsStore = tx.objectStore("settings");
-        db.receive(settingsStore.get(MAGIC_DEFAULT_MIGRATION), completed => {
-          if (completed) { done(false); return; }
+        const magic = settingsStore.get(MAGIC_DEFAULT_MIGRATION);
+        db.receive(settingsStore.get(PROMPT_MIGRATION), migrated => {
+          // 舊裝置偏好只套用到升級當下已存在的角色，不影響之後新增或匯入的角色。
+          const disabled = !migrated && globalScope.dndStorage.raw.getItem(CLASS_FEATURE_PROMPT_DISABLED_KEY) === "true";
+          if (!migrated) settingsStore.put(true, PROMPT_MIGRATION);
+          if (magic.result && !disabled) { done(false); return; }
           const roles = tx.objectStore(STORE);
           db.receive(roles.getAll(), records => {
             let updated = false;
             records.forEach(record => {
-              if (record.state?.["magic-item-acquire"] === true) return;
-              const state = { ...record.state, "magic-item-acquire": true };
+              const enableMagic = !magic.result && record.state?.["magic-item-acquire"] !== true;
+              const disablePrompt = disabled && record.settings && typeof record.settings === "object"
+                && !Array.isArray(record.settings) && !Object.hasOwn(record.settings, CLASS_FEATURE_PROMPT_DISABLED_KEY);
+              if (!enableMagic && !disablePrompt) return;
+              const state = enableMagic ? { ...record.state, "magic-item-acquire": true } : record.state;
+              const settings = disablePrompt ? { ...record.settings, [CLASS_FEATURE_PROMPT_DISABLED_KEY]: "true" } : record.settings;
               try { validateCharacterState(record.state); validateCharacterState(state); }
               catch (_error) { return; } // 不修改損壞或較新版本的角色。
-              roles.put({ ...record, state, revision: db.id() });
+              roles.put({ ...record, state, settings, revision: db.id() });
               updated = true;
             });
-            settingsStore.put(true, MAGIC_DEFAULT_MIGRATION);
+            if (!magic.result) settingsStore.put(true, MAGIC_DEFAULT_MIGRATION);
             done(updated);
           }, abort);
         }, abort);
@@ -175,7 +185,7 @@
       const store = tx.objectStore(STORE);
       db.receive(store.count(), count => {
         if (count >= db.LIMITS.characters) throw db.issue("capacity", "這台裝置的角色卡已達 32 張。");
-        const record = createRecord(state);
+        const record = createRecord(state, { [FIELD_DETAILS_INTRO_SEEN_KEY]: "0" });
         store.add(record);
         done(record);
       }, abort);
@@ -228,7 +238,7 @@
   }
 
   globalScope.WorkspaceCharacters = Object.freeze({
-    SETTINGS, JOURNAL_MIGRATION, initialize, ready, getRoute, getActive, createRecord, captureSettings, openRecord, skippedLegacyAutosave,
+    SETTINGS, LEGACY_SETTINGS, JOURNAL_MIGRATION, initialize, ready, getRoute, getActive, createRecord, captureSettings, openRecord, skippedLegacyAutosave,
     list, get, create, save, removeActive, navigate, consumeQuickStart
   });
 })(window);

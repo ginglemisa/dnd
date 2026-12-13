@@ -141,6 +141,7 @@ async function verifyLegacyMigrationRetry(browser, url) {
         localStorage.setItem("dndchar_autosave_v1", JSON.stringify(state));
         localStorage.setItem("dnd.tabletopActionPreferences.v1", JSON.stringify(preferences));
         localStorage.setItem("dnd.adventureJournal.v1", JSON.stringify(legacyBook));
+        localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true");
       }
       if (sessionStorage.getItem("fail-legacy-migration")) {
         const add = IDBObjectStore.prototype.add;
@@ -169,6 +170,8 @@ async function verifyLegacyMigrationRetry(browser, url) {
       count: (await WorkspaceCharacters.list()).length
     }));
     assert.equal(migrated.count, 1);
+    assert.equal(await page.evaluate(() => dndStorage.getItem(CLASS_FEATURE_PROMPT_DISABLED_KEY)), "true", "the original character keeps the disabled prompt");
+    assert(await page.evaluate(() => isFieldDetailsIntroSeen()), "legacy migration skips the new-card guide");
     assert.equal(migrated.state.__saveVersion, 12);
     assert.equal(migrated.state.background, migrated.library.backgrounds[0].id);
     assert.equal(migrated.library.backgrounds[0].name, "夜巡人");
@@ -929,6 +932,49 @@ async function verifyJournalCapacity(browser, url) {
   } finally { await context.close(); }
 }
 
+async function verifyGuideSettings(browser, url) {
+  const page = await browser.newPage();
+  const intro = "dnd.fieldDetailsIntroSeen.v1";
+  const prompt = "dnd.classFeaturePromptDisabled.v1";
+  const settings = () => page.evaluate(([a, b]) => [dndStorage.getItem(a), dndStorage.getItem(b)], [intro, prompt]);
+  try {
+    await page.addInitScript(([a, b]) => {
+      localStorage.setItem(a, "1");
+      localStorage.setItem(b, "true");
+    }, [intro, prompt]);
+    await enterHome(page, url);
+    assert.equal(await page.locator(".workspace-character").count(), 0, "old device preferences alone never create a role");
+    await createCard(page);
+    assert.deepEqual(await settings(), ["0", null], "device preferences do not override new characters");
+    await page.evaluate(async () => {
+      markFieldDetailsIntroSeen();
+      dndStorage.setItem(CLASS_FEATURE_PROMPT_DISABLED_KEY, "true");
+      await flushPendingAutosave();
+    });
+    const saved = await exportFile(page, "角色備份");
+    assert.deepEqual([saved.character.settings[intro], saved.character.settings[prompt]], ["1", "true"]);
+    const share = await page.evaluate(() => JSON.stringify(collectShareState()));
+    assert(!share.includes(intro) && !share.includes(prompt));
+    await enterHome(page, url);
+    await createCard(page);
+    assert.deepEqual(await settings(), ["0", null]);
+    await enterHome(page, url);
+    saved.character.id = "imported-guides";
+    await importFile(page, saved);
+    await waitCard(page);
+    assert.deepEqual(await settings(), ["1", "true"], "backup preserves the two per-character preferences");
+    await enterHome(page, url);
+    saved.character.id = "older-backup";
+    delete saved.character.settings[intro];
+    delete saved.character.settings[prompt];
+    await importFile(page, saved);
+    await waitCard(page);
+    assert.deepEqual(await settings(), [null, null]);
+    assert(await page.evaluate(() => isFieldDetailsIntroSeen()), "a pre-update backup skips the intro");
+  } finally { await page.close(); }
+  console.log("Workspace: independent guide settings, legacy defaults, backup and share boundaries passed.");
+}
+
 async function main() {
   const server = serve();
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
@@ -937,6 +983,7 @@ async function main() {
   const browser = await engine.launch();
   try {
     if (!process.argv.includes("--capacity-only")) {
+      await verifyGuideSettings(browser, url);
       await verifyLegacyMigrationRetry(browser, url);
       await verifyDamagedLegacyAutosave(browser, url);
       await verifySharedFirstMigration(browser, url);

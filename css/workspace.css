@@ -74,6 +74,21 @@
   padding-top: clamp(1.5rem, 4vw, 3.25rem);
 }
 
+.workspace-home__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.workspace-home button.workspace-home__guide {
+  width: auto;
+  min-height: 44px;
+  padding: 0.4rem 0.8rem;
+  font-size: var(--fs-md);
+}
+
 .workspace-home__intro h2 {
   font-size: clamp(1.5rem, 3.5vw, 2.25rem);
   line-height: 1.25;

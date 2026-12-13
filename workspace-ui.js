@@ -35,7 +35,7 @@
     return element("p", tone ? `workspace-dialog__note workspace-dialog__note--${tone}` : "workspace-dialog__note", text);
   }
 
-  function showChoices({ title, choices, trigger, hasCharacter = true }) {
+  function showChoices({ title, choices, trigger, description, hasCharacter = true }) {
     return window.AppDialog.showContent({
       title, trigger, variant: "workspace-choices", initialFocus: "content",
       actions: [{ label: "取消", value: false }],
@@ -55,10 +55,20 @@
           control.append(name, detail, arrow);
           list.append(control);
         }
+        if (description) body.append(note(description));
         body.append(list);
         if (!hasCharacter) body.append(note("要備份單張角色卡，請先開啟這張角色卡。"));
       }
     });
+  }
+
+  function chooseGuide(trigger, demo = false) {
+    const choices = [
+      ["sheet", "認識角色卡", "了解如何建立角色、決定屬性、選擇裝備、管理法術與搜尋規則。"],
+      ["tabletop", "初次遊玩", "練習跑團模式的基本操作，從擲骰到完成你的回合。"]
+    ];
+    return showChoices({ title: "使用說明", choices, trigger,
+      description: demo ? "示範角色不會存檔。結束後會回到選角頁面。" : "" });
   }
 
   function chooseExport({ hasCharacter = true, shareMode = false, hasSharedJournal = false, trigger } = {}) {
@@ -133,7 +143,20 @@
     }
 
     if (!loading && !error) {
-      intro.append(element("h2", null, "我的角色"), element("p", "workspace-home__caption", "角色資料會自動儲存於此瀏覽器，建議定期備份。"));
+      const heading = element("div", "workspace-home__heading");
+      const guide = button("使用說明", "workspace-home__guide", trigger => {
+        void openAction(async () => {
+          const kind = await chooseGuide(trigger, true);
+          if (!kind) return;
+          const url = new URL(location.href);
+          url.hash = "";
+          url.searchParams.set("demoTour", kind);
+          location.replace(url.href);
+        }, "無法開啟使用說明，請重試。");
+      });
+      guide.setAttribute("aria-haspopup", "dialog");
+      heading.append(element("h2", null, "我的角色"), guide);
+      intro.append(heading, element("p", "workspace-home__caption", "角色資料會自動儲存於此瀏覽器，建議定期備份。"));
       controls.append(button("新增角色", "workspace-home__primary", trigger => {
         void openAction(async () => {
           const choice = await showChoices({ title: "新增角色", choices: CREATE_CHOICES, trigger });
@@ -457,6 +480,6 @@
     return confirmed;
   }
 
-  window.WorkspaceUI = Object.freeze({ showHome, hideHome, chooseExport, chooseJournalOwner,
+  window.WorkspaceUI = Object.freeze({ showHome, hideHome, chooseGuide, chooseExport, chooseJournalOwner,
     reviewImport, confirmWorkRemoval, confirmCharacterDeletion, showError });
 })();

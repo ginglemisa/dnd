@@ -3061,17 +3061,18 @@ function openCharacterFeatures(tab = "class", trigger, options = {}) {
   return true;
 }
 
-// 角色能力視窗的入口教學（一台裝置一次，清除紀錄後恢復）：玩家第一次選定職業、等級、背景或種族（四個任一個）時，
+// 角色能力視窗的入口教學（每張新角色卡一次）：玩家第一次選定職業、等級、背景或種族（四個任一個）時，
 // 自動打開對應分頁；第一次關掉時用導覽遮罩亮起四個標題，告訴玩家點標題可以再打開。玩家先自己點標題打開過，就當作已經知道入口。
 const FIELD_DETAILS_INTRO_SEEN_KEY = "dnd.fieldDetailsIntroSeen.v1";
 const FIELD_DETAILS_INTRO_TABS = Object.freeze({ class: "creation", level: "class", background: "background", race: "race" });
 
 function isFieldDetailsIntroSeen() {
-  return window.dndStorage.getItem(FIELD_DETAILS_INTRO_SEEN_KEY) !== null;
+  // 新建角色才有待提示標記。舊角色和沒有此設定的舊備份不重播。
+  return window.dndStorage.getItem(FIELD_DETAILS_INTRO_SEEN_KEY) !== "0";
 }
 
 function markFieldDetailsIntroSeen() {
-  if (!SHARE_MODE) window.dndStorage.setItem(FIELD_DETAILS_INTRO_SEEN_KEY, "1");
+  if (!SHARE_MODE && !isFieldDetailsIntroSeen()) window.dndStorage.setItem(FIELD_DETAILS_INTRO_SEEN_KEY, "1");
 }
 
 function canStartFieldDetailsIntro() {
@@ -3163,7 +3164,6 @@ const CLASS_CORE_CREATION_INFO_STATE_KEY = "dndchar_class_core_creation_info_sta
 const CLASS_FEATURE_PROMPT_DISABLED_KEY = "dnd.classFeaturePromptDisabled.v1";
 // 大地結社地貌所屬的能力（等級 3 大地結社法術）在職業頁的段落。
 const DRUID_LAND_FEATURE_SECTION = '#classFeatures section[data-feature-id="druid-circle-of-the-land-spells"]';
-let classFeaturePromptDisabled = window.dndStorage.getItem(CLASS_FEATURE_PROMPT_DISABLED_KEY) === "true";
 let classFeaturePromptTimer = null;
 
 // classId：只列這個職業的段落（兼職 C3-a：「補齊職業選項」一次只補一個職業；那個職業的附錄頁籤也算它的）。
@@ -3360,7 +3360,7 @@ function scheduleClassFeatureChoicePrompt(event) {
   classFeaturePromptTimer = setTimeout(() => {
     classFeaturePromptTimer = null;
     // 與職業缺項提醒相同：職業、等級、背景與種族都選好才自動跳出。
-    if (classFeaturePromptDisabled || window.dndStorage.getItem(CLASS_FEATURE_PROMPT_DISABLED_KEY) === "true"
+    if (window.dndStorage.getItem(CLASS_FEATURE_PROMPT_DISABLED_KEY) === "true"
         || autosaveSuspended || autosaveClearing || document.querySelector(".app-dialog") || !isCharacterCoreSelectionComplete()) return;
     const missingSections = getMissingClassFeatureChoiceSections();
     if (missingSections.size) openClassFeatureChoicePrompt(missingSections, trigger);
@@ -3376,7 +3376,7 @@ function scheduleMulticlassFeatureChoicePrompt(classId, trigger) {
   clearTimeout(classFeaturePromptTimer);
   classFeaturePromptTimer = setTimeout(() => {
     classFeaturePromptTimer = null;
-    if (classFeaturePromptDisabled || window.dndStorage.getItem(CLASS_FEATURE_PROMPT_DISABLED_KEY) === "true"
+    if (window.dndStorage.getItem(CLASS_FEATURE_PROMPT_DISABLED_KEY) === "true"
         || autosaveSuspended || autosaveClearing || document.querySelector(".app-dialog") || !isCharacterCoreSelectionComplete()) return;
     const missingSections = getMissingClassFeatureChoiceSections(classId);
     if (missingSections.size) openClassFeatureChoicePrompt(missingSections, trigger?.isConnected ? trigger : null, classId);
@@ -3462,9 +3462,8 @@ function openClassFeatureChoicePrompt(missingSections, trigger, classId = getSta
   checkbox.type = "checkbox";
   checkbox.id = "class-feature-prompt-disabled";
   checkbox.dataset.stateTransient = "true";
-  checkbox.checked = classFeaturePromptDisabled;
+  checkbox.checked = window.dndStorage.getItem(CLASS_FEATURE_PROMPT_DISABLED_KEY) === "true";
   checkbox.addEventListener("change", () => {
-    classFeaturePromptDisabled = checkbox.checked;
     if (checkbox.checked) window.dndStorage.setItem(CLASS_FEATURE_PROMPT_DISABLED_KEY, "true");
     else window.dndStorage.removeItem(CLASS_FEATURE_PROMPT_DISABLED_KEY);
   });

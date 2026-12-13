@@ -80,7 +80,7 @@
       try { library = user().normalizeLibrary(JSON.parse(libraryRaw)); } catch (_error) { /* Preserve unreadable bytes. */ }
     }
 
-    const settings = Object.fromEntries(cards.SETTINGS.flatMap(key => {
+    const settings = Object.fromEntries(cards.LEGACY_SETTINGS.flatMap(key => {
       const value = raw.getItem(key);
       return value === null ? [] : [[key, value]];
     }));

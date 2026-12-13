@@ -153,7 +153,7 @@ html[data-view-mode="tabletop"] .tab-lock-bar__title {
 }
 
 /* 分享模式少掉的選單項目直接隱藏（不只停用），其餘按鈕依序補進兩欄網格，畫面順序與鍵盤焦點順序一致。 */
-html.is-share-mode :is(#help-quick-build-btn, #set-default-abilities, #restart-onboarding-btn, #clear-storage-btn, #user-library-btn, #import-json-btn, .share-url-btn, .utility-menu__setting--auto-calc, .utility-menu__setting--multiclass),
+html.is-share-mode :is(#help-quick-build-btn, #set-default-abilities, #clear-storage-btn, #user-library-btn, #import-json-btn, .share-url-btn, .utility-menu__setting--auto-calc, .utility-menu__setting--multiclass),
 html.is-share-mode .utility-menu__system:not(:has(#pwa-menu-btn:not([hidden]))) {
   display: none;
 }
@@ -170,10 +170,6 @@ html.is-share-mode #tabletop-mode-toggle {
 
 html.is-share-mode #tabletop-mode-toggle:hover {
   background: var(--action-hover, var(--accent-strong));
-}
-
-html.is-share-mode #al-rules-btn {
-  grid-column: auto;
 }
 
 @media (min-width: 320px) and (max-width: 359.98px) {

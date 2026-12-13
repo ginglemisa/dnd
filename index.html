@@ -38,7 +38,10 @@
       setCharacterScope(next) { characterScope = next; },
       raw: local
     });
-    const storage = !isSharePage ? guarded : Object.freeze({
+    // 選角頁導覽沿用頁面記憶體隔離。分享連結優先，不載入示範角色。
+    const demo = new URL(location.href).searchParams.get("demoTour");
+    window.demoTour = !isSharePage && ["sheet", "tabletop"].includes(demo) ? { kind: demo } : null;
+    const storage = !isSharePage && !window.demoTour ? guarded : Object.freeze({
 	      getItem(key) { return deviceKeys.has(key) ? local.getItem(key) : pageOnly.get(key) ?? null; },
 	      setItem(key, value) {
 	        if (deviceKeys.has(key)) return local.setItem(key, value);
@@ -54,13 +57,13 @@
 	    });
 	    window.dndStorage = storage;
 	    // 這台裝置第一次開啟（還沒有角色存檔）：擲骰開啟。已有存檔的玩家與已有的選擇都不動。
-	    if (!isSharePage && local.getItem("dndchar_autosave_v1") === null && local.getItem("dndchar_autosave_protected_v1") === null) {
+	    if (!isSharePage && !window.demoTour && local.getItem("dndchar_autosave_v1") === null && local.getItem("dndchar_autosave_protected_v1") === null) {
 	      [["dnd.diceSystemEnabled.v1", "true"]].forEach(([key, value]) => {
 	        if (local.getItem(key) === null) local.setItem(key, value);
 	      });
 	    }
 	    // 2026-12：每台裝置只將負重顯示開啟一次，此後保留玩家的選擇。分享頁不更動本機。
-	    if (!isSharePage && local.getItem("dnd.inventoryWeightDefault202612.v1") !== "true") {
+	    if (!isSharePage && !window.demoTour && local.getItem("dnd.inventoryWeightDefault202612.v1") !== "true") {
 	      if (local.setItem("dnd.inventoryWeightHidden.v1", "false")) local.setItem("dnd.inventoryWeightDefault202612.v1", "true");
 	    }
 	    const savedTheme = storage.getItem(themeKey);
@@ -142,7 +145,7 @@
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261212-homebrew-ux">
   <link rel="stylesheet" href="css/sheet-equipment.css?v=20261207-equipped-names">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261207-select-captions">
-  <link rel="stylesheet" href="css/utility.css?v=20261204-share-menu">
+  <link rel="stylesheet" href="css/utility.css?v=20261213-guides">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
   <link rel="stylesheet" href="css/dialogs.css?v=20261209-css-prefix-order">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261209-css-prefix-order">
@@ -152,7 +155,7 @@
   <link rel="stylesheet" href="css/tabletop-resolution-editor.css?v=20261205-spell-scaling">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261203-state-disclosure">
   <link rel="stylesheet" href="css/quick-build.css?v=20261114-ability-float">
-  <link rel="stylesheet" href="css/workspace.css?v=20261209-warm-paper">
+  <link rel="stylesheet" href="css/workspace.css?v=20261213-guides">
   <script src="scroll-to-top.js?v=20261206-equipment-search" defer></script>
   <script src="dice-roller.js?v=20261204-resolution" defer></script>
   <script src="magic-item-content.generated.js?v=0" defer></script>
@@ -175,10 +178,10 @@
   <script src="app-dialog.js?v=20261212-homebrew-ux" defer></script>
   <script src="subclass-control.js?v=20261206-subclass-copy" defer></script>
   <script src="workspace-data.js?v=20261204-character-journals" defer></script>
-  <script src="workspace-characters.js?v=20261207-magic-migration" defer></script>
+  <script src="workspace-characters.js?v=20261213-guides" defer></script>
   <script src="workspace-backup.js?v=20261212-homebrew" defer></script>
-  <script src="workspace-ui.js?v=20261207-home-brand" defer></script>
-  <script src="workspace-app.js?v=20261207-magic-default" defer></script>
+  <script src="workspace-ui.js?v=20261213-guides" defer></script>
+  <script src="workspace-app.js?v=20261213-guides" defer></script>
   <script src="share-short.js?v=20261204-workspace" defer></script>
   <script src="tabletop-resolution.js?v=20261211-weapon-actions" defer></script>
   <script src="tabletop-resolution-editor.js?v=20261205-spell-scaling" defer></script>
@@ -196,7 +199,7 @@
   <script src="tabletop-custom-spells.js?v=20261212-homebrew-ux" defer></script>
   <script src="tabletop-spells.js?v=20261212-homebrew-ux" defer></script>
   <script src="legal-modal.js?v=20261207-official-books" defer></script>
-  <script src="onboarding-tour.js?v=20261206-equipment-details" defer></script>
+  <script src="onboarding-tour.js?v=20261213-guides" defer></script>
   <script src="quick-build.js?v=20261205-soldier" defer></script>
   <script src="spellbook.js?v=20261212-homebrew" defer></script>
   <script src="spell-management.js?v=20261212-homebrew" defer></script>
@@ -299,10 +302,8 @@
       <section class="utility-menu__section" aria-labelledby="utility-menu-help-title">
         <h2 id="utility-menu-help-title" class="utility-menu__section-title">參考與教學</h2>
         <div class="utility-menu__grid">
-          <!-- 「認識角卡」「初次遊玩」在最上面，接著「冒險者聯盟規則」獨占一整列；「怪物資料」（bestiary-viewer.js）在它原本的位置（規劃 21.26）。 -->
-          <button type="button" id="restart-onboarding-btn" class="utility-menu__button" title="了解欄位、裝備、法術與搜尋">認識角卡</button>
-          <button type="button" id="first-table-tour-btn" class="utility-menu__button" title="角色做好了，接下來怎麼玩？">初次遊玩</button>
-          <button type="button" id="al-rules-btn" class="utility-menu__button utility-menu__button--wide" aria-haspopup="dialog">冒險者聯盟規則</button>
+          <button type="button" id="usage-guide-btn" class="utility-menu__button" aria-haspopup="dialog">使用說明</button>
+          <button type="button" id="al-rules-btn" class="utility-menu__button" aria-haspopup="dialog">冒險者聯盟規則</button>
           <button type="button" id="bestiary-viewer-btn" class="utility-menu__button" aria-haspopup="dialog">怪物資料</button>
           <button type="button" id="reference-deities-btn" class="utility-menu__button">認識神祇</button>
           <button type="button" id="open-sheet-download-btn" class="utility-menu__button" aria-haspopup="dialog">
@@ -1741,7 +1742,7 @@
   <script src="sheet-utils.js?v=20261207-select-captions"></script>
   <script src="feat-ui.js?v=20261212-homebrew"></script>
   <script src="spell-sources.js?v=20261212-homebrew"></script>
-  <script src="class-features-ui.js?v=20261212-homebrew"></script>
+  <script src="class-features-ui.js?v=20261213-guides"></script>
   <script>
 function openCarryCapacityRules(trigger) {
   return window.AppDialog.showMessage({
@@ -4027,7 +4028,7 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
 <script src="search.js?v=20261207-work-names" defer></script>
 <script src="equipment-shop.js?v=20261205-cart-item-details" defer></script>
 <script src="inventory.js?v=20261204-ammunition" defer></script>
-<script src="inventory-ui.js?v=20261212-homebrew" defer></script>
+<script src="inventory-ui.js?v=20261213-guides" defer></script>
 <script src="magic-item-shop.js?v=20261206-user-references" defer></script>
 
 <script>
@@ -8071,7 +8072,6 @@ const APP_STORAGE_KEYS = Object.freeze([
   "dnd.tabletopActionMode.v1",
   TABLETOP_AVATAR_STORAGE_KEY,
   "dnd.tabletopIntroSeen.v1",
-  "dnd.magicItemAcquireNoticeSeen.v1",
   LEGACY_FIELD_INFO_HINT_DISMISSED_KEY,
   FIELD_DETAILS_INTRO_SEEN_KEY,
   "dnd.spellManagementBackup.v1",
@@ -8855,7 +8855,10 @@ function applyStateObjectNow(data) {
 // closes their entries instead of relying on the locked controls.
 // The tabletop tour only needs a character to show, so only a failed share closes it too.
 function closeShareModeGuideEntries({ includeTabletopTour = false } = {}) {
-  ["help-quick-build-btn", "legal-onboarding-btn", "restart-onboarding-btn", ...(includeTabletopTour ? ["first-table-tour-btn"] : [])].forEach(id => {
+  const guide = document.getElementById("usage-guide-btn");
+  guide.textContent = "初次遊玩";
+  guide.removeAttribute("aria-haspopup");
+  ["help-quick-build-btn", "legal-onboarding-btn", ...(includeTabletopTour ? ["usage-guide-btn"] : [])].forEach(id => {
     const control = document.getElementById(id);
     if (!control) return;
     control.disabled = true;
@@ -11241,6 +11244,17 @@ window.addEventListener("DOMContentLoaded", async function() {
     if (action === "retry") { location.reload(); return; }
     window.WorkspaceCharacters.navigate(null);
     return;
+  } else if (window.demoTour) {
+    // 重新整理、跳過及完成時都回選角頁。示範不開啟工作區，也不處理待匯入資料。
+    const home = new URL(location.href);
+    for (const key of ["demoTour", "character", "quickCharacter"]) home.searchParams.delete(key);
+    home.hash = "";
+    window.demoTour.homeUrl = home.href;
+    try { history.replaceState(null, "", home.href); }
+    catch (_error) { /* 部分離線環境不允許改寫網址，結束時直接導向選角頁。 */ }
+    autosaveSuspended = autosaveRestoreBlocked = true;
+    applyStateObject({ characterName: "示範角色", class: "cleric", level: "1", background: "soldier", race: "dwarf",
+      str: "13", dex: "12", con: "14", int: "10", wis: "16", cha: "8", hp: "10" });
   } else {
     await window.WorkspaceApp.start();
   }
@@ -11278,9 +11292,11 @@ window.addEventListener("DOMContentLoaded", async function() {
   }
   window.twAnalytics?.observeHp?.(document.getElementById("hp"));
   // 4. 啟用自動儲存
-  setupVisibilityAutoSave();
-  setupClosePageAutoSave();
-  setupAutoSave();
+  if (!window.demoTour) {
+    setupVisibilityAutoSave();
+    setupClosePageAutoSave();
+    setupAutoSave();
+  }
   setupMoneyTracker();
   const exportPdfBtn = document.getElementById("export-pdf-btn");
   if (exportPdfBtn) {
@@ -11335,7 +11351,9 @@ window.addEventListener("DOMContentLoaded", async function() {
   setupUtilityMenu();
   setupSpellQrModal();
   setupSheetDownloadDialog();
-  if (!SHARE_MODE && window.WorkspaceCharacters.getActive() && window.WorkspaceCharacters.consumeQuickStart()) {
+  if (window.demoTour) {
+    await window.onboardingTour.start(0, window.demoTour.kind);
+  } else if (!SHARE_MODE && window.WorkspaceCharacters.getActive() && window.WorkspaceCharacters.consumeQuickStart()) {
     await window.quickBuild?.open?.();
     void window.WorkspaceApp.offerPendingJournal();
   } else {

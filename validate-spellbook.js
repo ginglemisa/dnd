@@ -8,7 +8,7 @@ const http = require("node:http");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
 const { routeReferenceOnlySpells } = require("./tools/regression-reference-only-spells");
-const { gotoWorkspaceSheet } = require("./tools/regression-workspace");
+const { gotoWorkspaceSheet, disableClassPrompts } = require("./tools/regression-workspace");
 const { missingPrivateAssets, privateAssetsSkipped, MISSING_HELP } = require("./tools/copy-private-assets");
 const MEMORY_KEY = "dnd.spellManagementMemories.v1";
 const NOTICE_KEY = "dnd.spellManagementClassNoticeDisabled.v1";
@@ -39,7 +39,7 @@ async function selectCharacter(page, id, value) {
 // Native keyboard selection is a trusted player change, unlike selectOption.
 async function chooseAsPlayer(page, id, value) {
   // 角色能力視窗的入口教學（第一次選定就自動打開）不在這裡測，先標成看過，免得視窗打斷後面的操作。
-  await page.evaluate(() => { showTab("basic"); localStorage.setItem("dnd.fieldDetailsIntroSeen.v1", "1"); });
+  await page.evaluate(() => { showTab("basic"); markFieldDetailsIntroSeen(); });
   const key = await page.evaluate(({ id, value }) => {
     const select = document.getElementById(id);
     const index = Array.from(select.options).findIndex(option => option.value === value);
@@ -95,7 +95,7 @@ async function closeMigration(page) {
 
 async function verifyMigrationRules(browser, url) {
   const page = await browser.newPage();
-  await page.addInitScript(() => localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true"));
+  await disableClassPrompts(page);
   try {
     await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.SpellManagement?.getEntries);
@@ -217,7 +217,7 @@ async function verifyManualSourceIsolation(browser, url) {
   const page = await browser.newPage();
   const errors = [];
   page.on("pageerror", error => errors.push(String(error)));
-  await page.addInitScript(() => localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true"));
+  await disableClassPrompts(page);
   try {
     await gotoWorkspaceSheet(page, url);
     const base = { class: "wizard", level: "5", background: "sage", race: "elf", "elf-lineage": "high_elf",
@@ -310,9 +310,9 @@ async function verifyManualSourceIsolation(browser, url) {
 
 async function verifySynchronousRestore(browser, url) {
   const page = await browser.newPage({ viewport: { width: 1100, height: 850 } });
+  await disableClassPrompts(page);
   await page.addInitScript(() => {
     localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true");
-    localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true");
   });
   const errors = [];
   page.on("pageerror", error => errors.push(String(error)));
@@ -472,7 +472,7 @@ async function verifyClearPreparedSpells(page) {
 async function verifySpellOverview(browser, url) {
   const context = await browser.newContext({ viewport: { width: 1100, height: 850 } });
   const page = await context.newPage();
-  await page.addInitScript(() => localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true"));
+  await disableClassPrompts(page);
   const errors = [];
   page.on("pageerror", error => errors.push(String(error)));
   const card = ring => page.locator(`[data-spell-disclosure="${ring}"]`);
@@ -1577,7 +1577,7 @@ async function verifyClassOptionCantrips(page) {
 async function verifyFamiliarReferences(browser, url) {
   const context = await browser.newContext({ viewport: { width: 1100, height: 850 } });
   const page = await context.newPage();
-  await page.addInitScript(() => localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true"));
+  await disableClassPrompts(page);
   const errors = [];
   page.on("pageerror", error => errors.push(String(error)));
   // 魔寵資料卡（怪物資料庫的卡，標題「獵鷹 Hawk」）。
@@ -1697,9 +1697,9 @@ async function verifyMulticlassSpellcasting(browser, url) {
   const errors = [];
   page.on("pageerror", error => errors.push(String(error)));
   try {
+    await disableClassPrompts(page);
     await page.addInitScript(() => {
       localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true");
-      localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true");
     });
     await gotoWorkspaceSheet(page, url); await page.waitForFunction(() => window.SpellManagement?.getEntries && window.Spellbook);
     const base = { background: "sage", race: "human", wis: "16", int: "14", cha: "14" };
@@ -1878,9 +1878,9 @@ async function verifyMulticlassSpellcasting(browser, url) {
 async function verifyPreparedAbilityGate(browser, url) {
   const page = await browser.newPage({ viewport: { width: 1100, height: 850 } });
   try {
+    await disableClassPrompts(page);
     await page.addInitScript(() => {
       localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true");
-      localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true");
     });
     await gotoWorkspaceSheet(page, url); await page.waitForFunction(() => window.SpellManagement?.getEntries && window.Spellbook);
     const button = page.locator("#spell-prepare"), requirement = page.locator("#spell-prepared-requirements");
@@ -3183,10 +3183,10 @@ async function main() {
     await verifyFamiliarReferences(browser, restoreUrl.href);
     await verifyReferenceOnlyPreparation(browser, restoreUrl.href);
     const page = await browser.newPage({ viewport: { width: 1100, height: 850 } });
+    await disableClassPrompts(page);
     await page.addInitScript(() => {
       if (!sessionStorage.getItem("spellbook-test-seeded")) {
         localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true");
-        localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true");
         sessionStorage.setItem("spellbook-test-seeded", "true");
       }
     });

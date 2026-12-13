@@ -49,6 +49,59 @@ async function openCharacter(page, url) {
   await page.waitForFunction(() => window.onboardingTour && window.quickBuild && window.TabletopMode);
 }
 
+async function verifyHomeGuides(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 320, height: 720 }, reducedMotion: "reduce" });
+  const errors = [];
+  page.on("pageerror", error => errors.push(String(error)));
+  const home = page.locator("#workspace-home");
+  const guide = home.getByRole("button", { name: "使用說明", exact: true });
+  const snapshot = () => page.evaluate(async () => ({
+    roles: await WorkspaceCharacters.list(),
+    storage: Object.entries(localStorage).sort()
+  }));
+  try {
+    await page.goto(url);
+    await guide.waitFor();
+    const homeUrl = page.url();
+    await page.route(request => request.pathname === new URL(url).pathname, route => {
+      const next = new URL(route.request().url());
+      next.searchParams.set("analytics", "owner");
+      return route.continue({ url: next.href });
+    });
+    const before = await snapshot();
+    for (const [kind, name, width] of [["sheet", "認識角色卡", 320], ["tabletop", "初次遊玩", 1280], ["skip", "認識角色卡", 390]]) {
+      await page.setViewportSize({ width, height: 800 });
+      const title = await home.getByRole("heading", { name: "我的角色" }).boundingBox();
+      const box = await guide.boundingBox();
+      assert(box.x >= title.x + title.width && box.x + box.width <= width && box.y < title.y + title.height);
+      await guide.click();
+      const dialog = page.getByRole("dialog", { name: "使用說明" });
+      assert.deepEqual(await dialog.locator(".workspace-choice__label").allTextContents(), ["認識角色卡", "初次遊玩"]);
+      await dialog.getByRole("button", { name, exact: true }).click();
+      await page.waitForFunction(() => window.demoTour && window.onboardingTour?.active && !onboardingTour.isTransitioning);
+      assert.deepEqual(await page.evaluate(() => [WorkspaceCharacters.ready(), WorkspaceCharacters.getActive(), collectStateObject().characterName, autosaveSuspended]),
+        [false, null, "示範角色", true]);
+      if (kind === "skip") {
+        await page.keyboard.press("Escape");
+      } else {
+        assert.equal(await page.evaluate(() => onboardingTour.kind), kind);
+        const next = page.locator("#tour-next-btn");
+        for (let count = 0; count < 14 && await next.innerText() !== "回到選角頁面"; count++) {
+          await next.click();
+          await page.waitForFunction(() => window.onboardingTour?.active && !onboardingTour.isTransitioning);
+        }
+        assert.equal(await next.innerText(), "回到選角頁面");
+        await next.click();
+      }
+      await guide.waitFor();
+      assert.equal(page.url(), homeUrl);
+      assert.deepEqual(await snapshot(), before, "demo leaves no character or preference behind");
+    }
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+  console.log("Home guides: both demo tours, skip and isolated storage passed.");
+}
+
 async function verifyCharacterHome(browser, url) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   try {
@@ -343,7 +396,8 @@ async function assertBarHiddenWithTargetAtTop(page, selector, message) {
 
 async function enter(page) {
   await page.locator("#utility-menu-toggle").click();
-  await page.locator("#first-table-tour-btn").click();
+  await page.locator("#usage-guide-btn").click();
+  if (!await page.evaluate(() => SHARE_MODE)) await page.getByRole("button", { name: "初次遊玩", exact: true }).click();
   await ready(page, 0);
 }
 
@@ -1014,6 +1068,23 @@ async function main() {
     const errors = [];
     page.on("pageerror", error => errors.push(String(error)));
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
+    if (process.argv.includes("--guides-only")) {
+      await verifyHomeGuides(browser, url);
+      await openCharacter(page, url);
+      for (const [name, kind] of [["認識角色卡", "sheet"], ["初次遊玩", "tabletop"]]) {
+        const id = await page.evaluate(() => WorkspaceCharacters.getActive().id);
+        await page.locator("#utility-menu-toggle").click();
+        await page.locator("#usage-guide-btn").click();
+        await page.getByRole("button", { name, exact: true }).click();
+        await ready(page, 0);
+        assert.deepEqual(await page.evaluate(() => [onboardingTour.kind, WorkspaceCharacters.getActive().id]), [kind, id]);
+        await page.locator("#tour-skip-btn").click();
+        await closed(page);
+      }
+      assert.deepEqual(errors, []);
+      await verifyShareModeEntries(browser, url);
+      return;
+    }
     if (process.argv.includes("--subclass-help-only")) {
       await verifySubclassHelp(browser, url);
       return;
@@ -1042,6 +1113,7 @@ async function main() {
     background = startTasks([
       ...TOUR_LANES.slice(0, -1).map(lane => () => verifySeparateTourLane(browser, url, lane)),
       () => verifyCharacterHome(browser, url),
+      () => verifyHomeGuides(browser, url),
       () => verifySubclassHelp(browser, url),
       () => verifySheetExitSafety(browser, url),
       () => verifyIdentityGuidance(browser, url),
@@ -1114,7 +1186,8 @@ async function main() {
     assert.equal(await page.evaluate(() => document.activeElement.id), "tabletop-turn-help");
 
     await page.locator("#utility-menu-toggle").click();
-    await page.locator("#restart-onboarding-btn").click();
+    await page.locator("#usage-guide-btn").click();
+    await page.getByRole("button", { name: "認識角色卡", exact: true }).click();
     await ready(page, 0);
     await assertSheetCopy(page, 0);
     assert.equal(await page.evaluate(() => {
@@ -1902,7 +1975,8 @@ async function verifyTouch(browser, url) {
   await page.evaluate(async () => { await window.flushPendingAutosave?.(); document.getElementById("utility-menu-toggle").focus(); });
   const before = await snapshot(page);
   await page.locator("#utility-menu-toggle").tap();
-  await page.locator("#first-table-tour-btn").tap();
+  await page.locator("#usage-guide-btn").tap();
+  await page.getByRole("button", { name: "初次遊玩", exact: true }).tap();
   await ready(page, 0);
   await assertLayout(page);
   assert.equal(await page.evaluate(() => onboardingTour.tabletopMenuGuidePhase), "button");
@@ -2260,7 +2334,7 @@ async function verifyQuickBuildRaceCards(browser, url) {
 }
 
 async function verifyShareModeEntries(browser, url) {
-  const entries = ["#help-quick-build-btn", "#restart-onboarding-btn"];
+  const entries = ["#help-quick-build-btn"];
   const identity = page => page.evaluate(() => ["class", "level", "race", "background"].map(id => {
     const select = document.getElementById(id);
     return [select.value, select.disabled];
@@ -2297,7 +2371,9 @@ async function verifyShareModeEntries(browser, url) {
       assert.equal(await shared.locator(selector).isDisabled(), true, `${selector} is closed in share mode`);
       assert.equal(await shared.locator(selector).getAttribute("title"), "分享模式不提供此功能");
     }
-    assert.equal(await shared.locator("#first-table-tour-btn").isDisabled(), false, "the tabletop tour stays open in share mode");
+    await shared.locator("#usage-guide-btn").waitFor();
+    assert.equal(await shared.locator("#usage-guide-btn").innerText(), "初次遊玩", "share offers only the tabletop guide");
+    assert.equal(await shared.locator("#usage-guide-btn").isDisabled(), false, "the tabletop tour stays open in share mode");
     await shared.locator("#utility-menu-toggle").click();
     // Programmatic entries are refused as well, so nothing can re-enable the selects.
     await shared.evaluate(async () => {
@@ -2339,7 +2415,7 @@ async function verifyShareModeEntries(browser, url) {
     const dialog = failed.getByRole("dialog", { name: "分享連結讀取失敗", exact: true });
     await dialog.waitFor();
     assert.equal(await failed.evaluate(() => WorkspaceCharacters.ready()), false, "a failed share has not opened the local workspace");
-    for (const selector of [...entries, "#first-table-tour-btn"]) assert.equal(await failed.locator(selector).isDisabled(), true, `${selector} stays closed after a failed share`);
+    for (const selector of [...entries, "#usage-guide-btn"]) assert.equal(await failed.locator(selector).isDisabled(), true, `${selector} stays closed after a failed share`);
     await failed.evaluate(() => quickBuild.open());
     assert.equal(await failed.locator("#quick-build-wizard.open").count(), 0);
     const home = failed.locator("#workspace-home").getByRole("heading", { name: "選角頁面", exact: true });

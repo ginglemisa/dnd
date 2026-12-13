@@ -26,4 +26,11 @@ async function gotoWorkspaceSheet(page, url, options) {
   return response;
 }
 
-module.exports = { gotoWorkspaceSheet };
+// 只在角色已載入後設定，避免把測試偏好誤當成舊裝置的搬遷資料。
+function disableClassPrompts(target) {
+  return target.addInitScript(() => {
+    document.addEventListener("workspace:character-ready", () => dndStorage.setItem(CLASS_FEATURE_PROMPT_DISABLED_KEY, "true"));
+  });
+}
+
+module.exports = { gotoWorkspaceSheet, disableClassPrompts };

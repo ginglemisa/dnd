@@ -268,7 +268,7 @@ async function newPage(browser, width) {
   await page.addInitScript(() => {
     try {
       localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true");
-      localStorage.setItem("dnd.fieldDetailsIntroSeen.v1", "1");
+      document.addEventListener("workspace:character-ready", () => markFieldDetailsIntroSeen());
     } catch {}
   });
   page.setDefaultTimeout(15000);

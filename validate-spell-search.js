@@ -979,7 +979,7 @@ async function validateMagicItemShop(page) {
     await grant.waitFor({ state: "detached" });
   };
 
-  // 先以關閉狀態驗證：商店沒有魔法物品按鈕；這台裝置第一次打開先說明，取消就維持關閉，之後直接切換。
+  // 先以關閉狀態驗證：商店沒有魔法物品按鈕；第一次打開也直接切換。
   const more = page.locator("#inventory-more");
   const magicSwitch = page.locator("#inventory-magic-toggle");
   const acquireState = () => page.evaluate(() => [document.getElementById("magic-item-acquire").checked,
@@ -991,28 +991,19 @@ async function validateMagicItemShop(page) {
     await shop.waitFor({ state: "detached" });
     return count > 0;
   };
-  assert.deepEqual(await acquireState(), [false, "false", null], "a character with magic items turned off has not seen the explanation");
+  assert.deepEqual(await acquireState(), [false, "false", null], "magic items start off without a notice marker");
   assert.equal(await shopHasMagicButton(), false, "the shop has no magic button while the switch is off");
   await more.click();
   assert.deepEqual(await page.locator("#inventory-more-panel button:not([hidden])").evaluateAll(buttons => buttons.map(button => button.id)).then(ids => ids.slice(ids.indexOf("inventory-coins-toggle"))),
     ["inventory-coins-toggle", "inventory-weight-toggle", "inventory-magic-toggle", "inventory-text-only"], "the switch sits with the coin and weight switches");
   const notice = page.getByRole("alertdialog", { name: "開啟魔法物品？" });
   await magicSwitch.click();
-  assert.equal(await notice.innerText().then(text => text.includes("魔法物品通常由 DM 在冒險中給予。開啟後，商店會出現魔法物品按鈕，取得不花錢。")), true, "the first switch-on explains where magic items come from");
-  assert.equal(await more.getAttribute("aria-expanded"), "false", "the menu closes behind the explanation");
-  await notice.getByRole("button", { name: "取消", exact: true }).click();
-  await notice.waitFor({ state: "detached" });
-  assert.deepEqual([...await acquireState(), await more.evaluate(button => button === document.activeElement)], [false, "false", null, true], "cancel keeps the switch off and returns focus to the menu button");
-  await more.click();
+  assert.deepEqual([await notice.count(), ...await acquireState(), await more.getAttribute("aria-expanded")],
+    [0, true, "true", null, "true"], "first switch-on is immediate, leaves the menu open and stores no notice");
   await magicSwitch.click();
-  await notice.getByRole("button", { name: "開啟", exact: true }).click();
-  await notice.waitFor({ state: "detached" });
-  assert.deepEqual(await acquireState(), [true, "true", "true"], "confirming turns the switch on and remembers the explanation");
-  await more.click();
+  assert.deepEqual([...await acquireState(), await more.getAttribute("aria-expanded")], [false, "false", null, "true"], "switching off asks nothing and keeps the menu open");
   await magicSwitch.click();
-  assert.deepEqual([...await acquireState(), await more.getAttribute("aria-expanded")], [false, "false", "true", "true"], "switching off asks nothing and keeps the menu open");
-  await magicSwitch.click();
-  assert.deepEqual([await notice.count(), ...await acquireState()], [0, true, "true", "true"], "after the first time the switch turns on directly");
+  assert.deepEqual([await notice.count(), ...await acquireState()], [0, true, "true", null], "switching on again is immediate");
   await page.keyboard.press("Escape");
 
   // 從明確的品項開啟，上一段測試留下的分類與搜尋不影響這裡。
@@ -1331,7 +1322,7 @@ async function validateMagicItemShop(page) {
   assert.deepEqual(await ownedMagic(), withSwitchOn, "turning the switch off leaves owned magic items alone");
   assert.equal(withSwitchOn[1] || withSwitchOn[2], false, "attunement shows regardless of the switch");
   await page.evaluate(() => Inventory.restore(Inventory.getState()));
-  assert.deepEqual(await acquireState(), [false, "false", "true"], "owning magic items does not turn the switch on");
+  assert.deepEqual(await acquireState(), [false, "false", null], "owning magic items does not turn the switch on");
   assert.equal(await shopHasMagicButton(), false, "the magic button disappears again when the switch is off");
   await more.click();
   await magicSwitch.click();

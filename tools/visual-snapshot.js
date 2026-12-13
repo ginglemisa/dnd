@@ -264,12 +264,22 @@ const relayout = async page => {
 };
 const tourStep = step => page => page.waitForFunction(text => document.getElementById("tour-step-progress")?.textContent.startsWith(text), `${step}/`);
 const TOUR = { perAppearance: true, beforeCapture: relayout, pngAdvisory: true };
-screen("onboarding", "dialog", "cleric", async page => { await page.locator("#utility-menu-toggle").click(); await page.locator("#restart-onboarding-btn").click(); await tourStep(1)(page); }, TOUR);
+async function openSheetTour(page) {
+  await page.locator("#utility-menu-toggle").click();
+  const guide = page.locator("#usage-guide-btn");
+  if (await guide.count()) {
+    await guide.click();
+    await page.getByRole("button", { name: "認識角色卡", exact: true }).click();
+  } else {
+    // 與整併教學入口前的基準版本比對。
+    await page.locator("#restart-onboarding-btn").click();
+  }
+  await tourStep(1)(page);
+}
+screen("onboarding", "dialog", "cleric", openSheetTour, TOUR);
 // 第一步分兩段（同樣顯示 1/8），所以「下一步」之後等說明文字換掉，而不是等 2/8。
 screen("onboarding-step2", "dialog", "cleric", async page => {
-  await page.locator("#utility-menu-toggle").click();
-  await page.locator("#restart-onboarding-btn").click();
-  await tourStep(1)(page);
+  await openSheetTour(page);
   await relayout(page);
   const before = await page.locator("#tour-step-text").textContent();
   await page.locator("#tour-next-btn").click();

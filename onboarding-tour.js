@@ -221,8 +221,11 @@
       this.focusRings.forEach((ring) => {
         if (ring) ring.style.pointerEvents = "none";
       });
-      document.getElementById("restart-onboarding-btn")?.addEventListener("click", () => this.start());
-      document.getElementById("first-table-tour-btn")?.addEventListener("click", () => this.startTabletop());
+      document.getElementById("usage-guide-btn")?.addEventListener("click", async () => {
+        if (window.SHARE_MODE) return this.startTabletop();
+        const kind = await window.WorkspaceUI.chooseGuide(document.getElementById("utility-menu-toggle"));
+        if (kind) await this.start(0, kind);
+      });
       document.getElementById("help-quick-build-btn")?.addEventListener("click", () => window.quickBuild?.open());
       document.getElementById("tabletop-turn-help")?.addEventListener("click", (event) => {
         window.AppDialog?.showMessage({
@@ -860,12 +863,16 @@
     }
 
     async confirmAbilityRollEntry(trigger) {
+      if (window.demoTour) {
+        await window.AppDialog.showMessage({ title: "屬性擲骰", message: "建立自己的角色後，就能使用屬性擲骰。示範角色可以先試試「27 點購點」。", confirmLabel: "繼續導覽", trigger });
+        return;
+      }
       if (this.quickBuildDecisionPending) return;
       this.quickBuildDecisionPending = true;
       try {
         const confirmed = await window.AppDialog?.requestDecision?.({
           title: "進入屬性擲骰",
-          message: "要開始屬性擲骰嗎？進入後將結束本次認識角卡導覽。",
+          message: "要開始屬性擲骰嗎？進入後將結束本次認識角色卡導覽。",
           cancelLabel: "留在導覽",
           confirmLabel: "開始擲骰",
           trigger
@@ -1177,6 +1184,7 @@
         else window.dndStorage?.setItem?.("activeTab", this.activeTabStorageSnapshot.value);
       }
       this.activeTabStorageSnapshot = null;
+      if (window.demoTour && this.kind !== "tip") location.replace(window.demoTour.homeUrl);
     }
 
     // Display-only class; nothing is stored, so a reload always shows the bar again.
@@ -2303,6 +2311,7 @@
     getNextButtonText() {
       if (this.kind === "tip") return this.tipOptions?.confirmLabel || "知道了";
       if (this.abilityMenuGuideActive) return "開啟決定屬性";
+      if (window.demoTour && this.currentIndex === this.steps.length - 1) return "回到選角頁面";
       if (this.kind === "tabletop") return this.currentIndex === this.steps.length - 1 ? "開始使用跑團模式" : "下一步";
       if (this.currentIndex === this.steps.length - 1) return "導覽完成";
       // 「下一步」會推進進度數字；同一進度內的分段改用「繼續」。

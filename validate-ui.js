@@ -7,7 +7,7 @@ const http = require("node:http");
 const vm = require("node:vm");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
-const { gotoWorkspaceSheet } = require("./tools/regression-workspace");
+const { gotoWorkspaceSheet, disableClassPrompts } = require("./tools/regression-workspace");
 const { missingPrivateAssets, privateAssetsSkipped, MISSING_HELP } = require("./tools/copy-private-assets");
 
 // Code moved out of index.html loads in place as local scripts without defer/async.
@@ -119,7 +119,7 @@ function verifyAnalyticsIsolation(html) {
 async function prepareUiPage(page, fieldDetailsIntro) {
   await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
   // 第一次選定職業等會自動打開角色能力視窗（入口教學），會打斷其他測試的玩家選擇；只有入口教學自己的測試保留。
-  if (!fieldDetailsIntro) await page.addInitScript(() => { try { localStorage.setItem("dnd.fieldDetailsIntroSeen.v1", "1"); } catch {} });
+  if (!fieldDetailsIntro) await page.addInitScript(() => document.addEventListener("workspace:character-ready", () => markFieldDetailsIntroSeen()));
   await page.addInitScript(() => {
     // 工作區的測試資料直接建立在資料庫，避免重設資料時打開移除作品視窗。
     // 要測玩家刪除作品的案例仍操作編輯器與確認視窗。
@@ -464,9 +464,8 @@ async function verifyUtilityMenuLayout(page) {
     layout.grids.slice(0, 3).forEach(grid => assert(grid.rows.every(Boolean) && !grid.overflow, `button rows at ${width}: ${grid.ids}`));
     assert.deepEqual(layout.grids[1].ids, ["switch-character-btn", "user-library-btn", "export-json-btn", "import-json-btn", "export-pdf-btn", "utility-menu__button share-url-btn"]);
     assert.deepEqual(layout.grids[1].wide, [], `character data actions share three rows at ${width}`);
-    // 「認識角卡」「初次遊玩」在最上面，接著「冒險者聯盟規則」獨占一整列，「怪物資料」在它原本的位置（規劃 21.26 第 6 項；2026-12-01 調整）。
-    assert.deepEqual(layout.grids[2].ids, ["restart-onboarding-btn", "first-table-tour-btn", "al-rules-btn", "bestiary-viewer-btn", "reference-deities-btn", "open-sheet-download-btn", "open-qr-btn"]);
-    assert.deepEqual(layout.grids[2].wide, [{ id: "al-rules-btn", full: true, above: 2, below: 4 }], `AL rules takes the row below the tours at ${width}`);
+    assert.deepEqual(layout.grids[2].ids, ["usage-guide-btn", "al-rules-btn", "bestiary-viewer-btn", "reference-deities-btn", "open-sheet-download-btn", "open-qr-btn"]);
+    assert.deepEqual(layout.grids[2].wide, [], `usage guide and AL rules share a row at ${width}`);
     assert.deepEqual([0, 3].map(index => layout.grids[index].wide.length), [0, 0], `no other wide buttons at ${width}`);
     assert.deepEqual(layout.grids[3].ids, ["pwa-menu-btn", "clear-storage-btn"]);
     assert(!layout.grids[3].overflow, `system buttons fit at ${width}`);
@@ -549,14 +548,14 @@ async function verifyShareMenuLayout(page) {
     assert.deepEqual(layout.groups, [
       [["tabletop-mode-toggle:full"]],
       [["switch-character-btn:full"], ["export-json-btn", "export-pdf-btn"]],
-      [["first-table-tour-btn", "al-rules-btn"], ["bestiary-viewer-btn", "reference-deities-btn"], ["open-sheet-download-btn", "open-qr-btn"]],
+      [["usage-guide-btn", "al-rules-btn"], ["bestiary-viewer-btn", "reference-deities-btn"], ["open-sheet-download-btn", "open-qr-btn"]],
       []
     ], `share menu rows at ${width}px`);
     assert.deepEqual(layout.settings, [["dice-system-toggle", "scroll-buttons-toggle"], ["classic-theme-toggle", "color-mode-toggle"]]);
     assert(layout.fits, `share menu labels fit at ${width}px`);
     assert.equal(await menu.locator(".utility-menu__system").isVisible(), false);
     assert.equal(await menu.locator("#multiclass-toggle").isDisabled(), true);
-    assert.equal(await menu.locator("#first-table-tour-btn").isEnabled(), true);
+    assert.equal(await menu.locator("#usage-guide-btn").isEnabled(), true);
     await page.locator("#utility-menu-toggle").click();
   }
 }
@@ -4564,7 +4563,7 @@ async function verifyClassSrdVersion(browser, url) {
     await modal.locator(`${panel === "class" ? "#classFeaturesSrd" : "#classCreationSrd"} .spell-version__attribution`).waitFor();
   };
   try {
-    await page.addInitScript(() => { try { localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true"); } catch {} });
+    await disableClassPrompts(page);
     await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.SpellManagement && window.TabletopMode);
     await page.evaluate(() => { document.getElementById("legal-close-btn")?.click(); window.onboardingTour?.finish?.(); });
@@ -5261,7 +5260,7 @@ async function verifyCharacterFeatureLevelNav(browser, url) {
 
 async function verifyChoiceReminderHighlights(browser, url) {
   const page = await newUiPage(browser, { viewport: { width: 375, height: 812 }, reducedMotion: "reduce" });
-  await page.addInitScript(() => { try { localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true"); } catch {} });
+  await disableClassPrompts(page);
   try {
     await gotoWorkspaceSheet(page, url);
     await page.locator("#background").selectOption("acolyte");
@@ -5484,7 +5483,6 @@ async function verifyClassFeatureChoicePrompt(browser, url) {
     assert.equal(await modal.count(), 0, "disabled preference survives page reload");
     await page.evaluate(() => {
       dndStorage.removeItem(CLASS_FEATURE_PROMPT_DISABLED_KEY);
-      classFeaturePromptDisabled = false;
       document.getElementById("manual-feat-management").checked = true;
       updateFeatManagementMode();
     });
@@ -5577,10 +5575,7 @@ async function verifyClassFeatureChoicePrompt(browser, url) {
     await page.getByRole("button", { name: "建立空白角色", exact: true }).click();
     await page.waitForURL(address => address.searchParams.has("character"));
     await page.waitForFunction(() => window.WorkspaceCharacters?.getActive() && document.getElementById("alignment")?.dataset.autosaveBound === "true");
-    await page.evaluate(() => {
-      dndStorage.removeItem(CLASS_FEATURE_PROMPT_DISABLED_KEY);
-      classFeaturePromptDisabled = false;
-    });
+    assert.equal(await page.evaluate(() => dndStorage.getItem(CLASS_FEATURE_PROMPT_DISABLED_KEY)), null, "a new character has its own prompt preference");
     await chooseAsPlayer("background", "soldier");
     await chooseAsPlayer("race", "human");
     await chooseAsPlayer("level", "1");
@@ -5588,7 +5583,7 @@ async function verifyClassFeatureChoicePrompt(browser, url) {
     await modal.waitFor();
     await closePrompt();
   } finally { await page.close(); }
-  console.log("Class option completion: all 12 classes' improvements (including fighter level 6), earlier missing levels, live choices, nested feat lookup, dismissal, manual management, device preference, new card, share and narrow layout passed.");
+  console.log("Class option completion: all 12 classes' improvements (including fighter level 6), earlier missing levels, live choices, nested feat lookup, dismissal, manual management, per-character preference, new card, share and narrow layout passed.");
 }
 
 async function verifyClassFeatureSupplementalChoices(browser, url) {
@@ -6534,7 +6529,7 @@ async function verifyAutoCalculatedChecks(browser, url) {
       window.WorkspaceCharacters?.getActive() && document.getElementById("alignment")?.dataset.autosaveBound === "true"));
   const reminders = () => page.evaluate(() => buildPdfPrecheckMessages().map(entry => entry.message));
   try {
-    await page.addInitScript(() => { try { localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true"); } catch {} });
+    await disableClassPrompts(page);
     await gotoWorkspaceSheet(page, url);
     await ready();
     await page.evaluate(() => window.onboardingTour?.finish?.());
@@ -7050,7 +7045,7 @@ async function verifyClassOptionMemory(browser, url) {
       assert.equal(await page.locator(`#${id}`).inputValue(), next, "native keyboard commits the player choice");
   };
   try {
-    await page.addInitScript(() => { try { localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true"); } catch {} });
+    await disableClassPrompts(page);
     await gotoWorkspaceSheet(page, url);
     await page.evaluate(() => window.onboardingTour?.finish?.());
 
@@ -7278,7 +7273,7 @@ async function verifyBackgroundChoiceMemory(browser, url) {
   const acolyteSpells = { "cantrip-1": "light", "cantrip-2": "guidance", "level-1": "bless" };
   const sageSpells = { "cantrip-1": "acid-splash", "cantrip-2": "chill-touch", "level-1": "alarm" };
   try {
-    await page.addInitScript(() => { try { localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true"); } catch {} });
+    await disableClassPrompts(page);
     await gotoWorkspaceSheet(page, url);
     await page.evaluate(() => window.onboardingTour?.finish?.());
 
@@ -7516,7 +7511,7 @@ async function verifyBackgroundSkillAutoTick(browser, url) {
   };
   const dismissStartup = () => page.evaluate(() => { document.getElementById("legal-close-btn")?.click(); window.onboardingTour?.finish?.(); });
   try {
-    await page.addInitScript(() => { try { localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true"); } catch {} });
+    await disableClassPrompts(page);
     await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.ClassOptionMemory && window.TabletopMode);
     await dismissStartup();
@@ -7853,7 +7848,7 @@ async function verifySubclassSelection(browser, url) {
   const withFixture = async page => page.route("**/class-content.private.generated.js*", route => route.fulfill({ contentType: "text/javascript; charset=utf-8", body: fixture }));
   const blank = { __spellManagement: { version: 2, manual: false, entries: [] }, background: "soldier", race: "human" };
   const open = async (page, target = url) => {
-    await page.addInitScript(() => { try { localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true"); } catch {} });
+    await disableClassPrompts(page);
     await gotoWorkspaceSheet(page, target);
     await page.waitForFunction(() => window.SpellManagement && window.TabletopMode);
     await page.evaluate(() => { document.getElementById("legal-close-btn")?.click(); window.onboardingTour?.finish?.(); });
@@ -8568,7 +8563,7 @@ async function verifyClassPicks(browser, url) {
   const blank = { __spellManagement: { version: 2, manual: false, entries: [] }, background: "soldier", race: "human", alignment: "TN",
     __inventory: { version: 1, items: [{ uid: "longsword", itemId: "長劍", quantity: 1 }, { uid: "shortsword", itemId: "短劍", quantity: 1 }] } };
   const open = async (page, target = url) => {
-    await page.addInitScript(() => { try { localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true"); } catch {} });
+    await disableClassPrompts(page);
     await gotoWorkspaceSheet(page, target);
     await page.waitForFunction(() => window.SpellManagement && window.TabletopMode);
     await page.evaluate(() => { document.getElementById("legal-close-btn")?.click(); window.onboardingTour?.finish?.(); });
@@ -8760,7 +8755,7 @@ async function verifyFieldDetailsIntro(browser, url) {
     const overlay = page.locator("#tour-overlay");
     // 數值頁最上面一框收合後的「職業 ／ 等級」「背景 ／ 種族」（data-overview-tab，C3）平常收著，不算在這四個標題裡。
     const labels = page.locator("#tab-basic .mini-stat-label--features[data-character-features-tab]");
-    const seen = () => page.evaluate(key => localStorage.getItem(key), KEY);
+    const seen = () => page.evaluate(key => dndStorage.getItem(key), KEY);
     const selectedTab = () => details.locator('.character-features-tabs [aria-selected="true"]').getAttribute("data-feature-tab");
     const closeDetails = () => details.locator(".app-dialog__close").click();
     const tipShown = async () => {
@@ -8782,7 +8777,7 @@ async function verifyFieldDetailsIntro(browser, url) {
     await page.locator("#class").selectOption("wizard");
     await page.waitForTimeout(100);
     assert.equal(await details.count(), 0, "scripted selections do not open the details");
-    assert.equal(await seen(), null);
+    assert.equal(await seen(), "0");
 
     // 第一次玩家選擇：打開對應分頁；之後其他三個都不再自動打開。
     await chooseSelectAsPlayer(page, "race", "dwarf");
@@ -8815,12 +8810,20 @@ async function verifyFieldDetailsIntro(browser, url) {
     await page.waitForTimeout(150);
     assert.equal(await details.count(), 0, "later selections no longer open the details");
 
-    // 模擬還沒看過提示的裝置，再檢查窄螢幕點亮著的標題。
-    await page.evaluate(key => localStorage.removeItem(key), KEY);
+    const firstId = await page.evaluate(async () => {
+      await flushPendingAutosave();
+      return WorkspaceCharacters.getActive().id;
+    });
     await page.reload();
     await page.waitForFunction(() => window.WorkspaceCharacters?.getActive() &&
       document.getElementById("alignment")?.dataset.autosaveBound === "true");
-    assert.equal(await seen(), null);
+    assert.equal(await seen(), "1", "the intro stays seen after reloading the first character");
+    await page.goto(url);
+    await page.getByRole("button", { name: "新增角色", exact: true }).click();
+    await page.getByRole("button", { name: "建立空白角色", exact: true }).click();
+    await page.waitForFunction(() => window.WorkspaceCharacters?.getActive() && window.onboardingTour);
+    assert.notEqual(await page.evaluate(() => WorkspaceCharacters.getActive().id), firstId);
+    assert.equal(await seen(), "0", "a second character starts with the tip pending");
     await page.setViewportSize({ width: 390, height: 844 });
     await chooseSelectAsPlayer(page, "class", "fighter");
     await details.waitFor();
@@ -8838,8 +8841,8 @@ async function verifyFieldDetailsIntro(browser, url) {
     await page.setViewportSize({ width: 1280, height: 900 });
 
     // 玩家先自己點標題打開過，就當作知道入口。
-    await page.evaluate(key => localStorage.removeItem(key), KEY);
-    assert.equal(await seen(), null);
+    await page.evaluate(key => dndStorage.setItem(key, "0"), KEY);
+    assert.equal(await seen(), "0");
     await labels.first().click();
     await details.waitFor();
     assert.equal(await seen(), "1", "opening the details from a label counts as knowing the entry");
@@ -13543,7 +13546,7 @@ async function verifyOptionLibraries(browser, url) {
       UserContent.isValidPickState({ __userContentPicks: { "user-ol-star0001-o1@2": { note: ["長".repeat(21)] } } })]),
     [true, false, false, false, true, false], "library picks are pick IDs of that library, unique; per-pick notes are 20 chars at most");
 
-    await page.addInitScript(() => { try { localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true"); } catch {} });
+    await disableClassPrompts(page);
     await page.evaluate(async character => { await applyWorkspaceCharacterWithLibrary(character); await saveAllFields(); }, optionLibraryCharacter());
     // 勾到上限（5 級 3 個）：第 4 個被擋。可以重複選的第 2 次有自己的備註。
     assert.deepEqual(await page.evaluate(() => {
@@ -18795,7 +18798,7 @@ async function verifyTabLock(browser, url) {
 
 async function main() {
   const sections = new Set(process.argv.slice(2));
-  for (const flag of sections) assert(["--appearance-only", "--dialogs-only", "--gestures-only", "--journal-only", "--pdf-only", "--pdf-fields-only", "--data-only", "--character-safety-only", "--first-load-only", "--library-limits-only", "--work-names-only", "--user-items-only", "--fixed-bonuses-only", "--share-only", "--subclass-only", "--subclass-resources-only", "--multiclass-only", "--tab-lock-only", "--offline-cache-only"].includes(flag), `Unknown option: ${flag}`);
+  for (const flag of sections) assert(["--guides-only", "--appearance-only", "--dialogs-only", "--gestures-only", "--journal-only", "--pdf-only", "--pdf-fields-only", "--data-only", "--character-safety-only", "--first-load-only", "--library-limits-only", "--work-names-only", "--user-items-only", "--fixed-bonuses-only", "--share-only", "--subclass-only", "--subclass-resources-only", "--multiclass-only", "--tab-lock-only", "--offline-cache-only"].includes(flag), `Unknown option: ${flag}`);
   assert(sections.size <= 1, "Choose at most one UI section");
   const all = sections.size === 0;
   const html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
@@ -18851,6 +18854,10 @@ async function main() {
     if (all || sections.has("--data-only") || sections.has("--user-items-only") || sections.has("--fixed-bonuses-only")) {
       await verifyItemNumericBonuses(browser, url);
       await verifyItemArmorBonuses(browser, url);
+    }
+    if (sections.has("--guides-only")) {
+      await verifyFieldDetailsIntro(browser, url);
+      await verifyClassFeatureChoicePrompt(browser, url);
     }
     if (sections.has("--first-load-only")) await verifyFirstLoadDefaults(browser, url);
     if (sections.has("--subclass-only")) { await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); }
