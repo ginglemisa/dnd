@@ -1,0 +1,302 @@
+# yaml-language-server: $schema=../../schema/reference.schema.json#/definitions/actions
+# options 的順序供跑團按鈕與角色卡速查使用。角色卡說明或英文名稱不同時，寫在同一項的 sheet。
+modes:
+  basic:
+    timing: 每回合一次
+    summary: 執行主要行動，例如攻擊或閃避。
+    prompt: 請選擇一個動作查看說明。
+    options:
+      - key: attack
+        label: 攻擊
+        englishLabel: Attack
+        description: 拾取或拔出一把武器進行攻擊。
+        sheet:
+          description: |-
+            執行攻擊動作時，可用武器或徒手打擊進行一次攻擊。有額外攻擊等能力時，依能力增加次數，並可在攻擊之間移動。
+
+            每次作為攻擊動作的一部分攻擊時，可在攻擊前或後裝備或卸下一把武器，例如拔出、拾起、收起或放下。在攻擊前裝備的武器可以留待之後使用。
+      - key: unarmed
+        label: 徒手
+        englishLabel: Unarmed Strike
+        description: 對 5 呎內的目標拳打、踢擊或以其他方式徒手攻擊。命中加值為力量調整值加熟練加值；命中時造成 1 加力量調整值的鈍擊傷害。
+      - key: grapple
+        label: 擒抱
+        englishLabel: Grapple
+        description: 以一次擒抱替代一次攻擊，以空手抓住 5 呎內、且體型不超過你一級的目標。目標進行力量或敏捷豁免（DC = 8 + 力量調整值 + 熟練加值）；失敗時陷入擒抱狀態。
+        sheet:
+          description: |-
+            用徒手打擊擒抱 5 呎內、體型最多比你大一級的目標，並空出一隻手抓它。目標自選力量或敏捷豁免（DC＝8＋你的力量調整值＋熟練加值）；失敗就陷入擒抱狀態。
+
+            被擒抱的生物可用一個動作進行力量（運動）或敏捷（體操）檢定，達到相同 DC 即可脫離。擒抱者主動放手、陷入失能，或兩者距離超出擒抱範圍時，擒抱也會結束。
+      - key: shove
+        label: 推撞
+        englishLabel: Shove
+        description: 以一次推撞替代一次攻擊，選擇 5 呎內、且體型不超過你一級的目標。目標進行力量或敏捷豁免（DC = 8 + 力量調整值 + 熟練加值）；失敗時由你將其推開 5 呎或擊倒。
+        sheet:
+          description: 用徒手打擊推撞 5 呎內、體型最多比你大一級的目標。目標自選力量或敏捷豁免（DC＝8＋你的力量調整值＋熟練加值）；失敗時，由你選擇推開它 5 呎或使它倒地。
+      - key: dash
+        label: 疾走
+        englishLabel: Dash
+        description: 在本回合剩餘時間內，獲得等同於你速度的額外移動力。
+      - key: disengage
+        label: 撤離
+        englishLabel: Disengage
+        description: 在本回合剩餘時間內，你的移動不會引發藉機攻擊。
+      - key: dodge
+        label: 閃避
+        englishLabel: Dodge
+        description: 直到你下一回合開始前，對你的攻擊擲骰具有劣勢，且你的敏捷豁免具有優勢。若你陷入失能狀態或速度為 0，便失去此效果。
+        sheet:
+          description: 直到你下個回合開始，能被你看見的攻擊者對你的攻擊檢定有劣勢，你的敏捷豁免有優勢。你失能或速度降為 0 時，就失去這些效果。
+      - key: help
+        label: 協助
+        englishLabel: Help
+        description: 協助另一個生物進行屬性檢定或攻擊擲骰，也可以對其施予急救。
+        sheet:
+          description: |-
+            協助檢定時，從你熟練的技能或工具中選一項，使你能協助的盟友以它進行下一次檢定時有優勢，由 DM 判斷能否協助。協助攻擊時，干擾你 5 呎內的敵人，讓盟友下一次攻擊它時有優勢。兩種效果都在你下個回合開始時結束。
+
+            也可協助急救。對生命值為 0 的生物通過 DC 10 感知（醫藥）檢定，可穩定其傷勢。
+      - key: hide
+        label: 躲藏
+        englishLabel: Hide
+        description: 進行一次敏捷（隱匿）檢定，難度 15，嘗試避開其他生物的注意。
+        sheet:
+          description: |-
+            在重度遮蔽、四分之三掩蔽或全掩蔽中，避開所有敵人的視線並通過 DC 15 敏捷（隱匿）檢定。成功時，在躲藏期間具有隱形狀態，這次檢定總值就是察覺你的難度。
+
+            發出比耳語更大的聲音、被敵人發現、進行攻擊檢定，或施放含詠唱成分的法術時，躲藏立即結束。
+      - key: influence
+        label: 影響
+        englishLabel: Influence
+        description: 進行魅力（欺瞞、威嚇、表演或遊說）或感知（馴獸）檢定，嘗試改變生物的態度。
+        sheet:
+          description: 由 DM 判斷對方是否願意照做。若願意，就接受你的要求；若要求違反其本性或根本無法接受，就拒絕。對方猶豫時，由 DM 依態度和做法決定檢定，例如魅力（遊說、欺瞞、威嚇或表演）或感知（馴獸）。一般 DC 為 15 或對方的智力值，取較高者。成功時對方接受要求；失敗時通常要等 24 小時才能以同樣方式再試。
+      - key: magic
+        label: 魔法
+        englishLabel: Magic
+        description: 施放施法時間為動作的法術、使用魔法物品，或啟動需要魔法動作的特性。
+      - key: ready
+        label: 準備
+        englishLabel: Ready
+        description: 設定一個可感知的觸發條件，並指定條件發生時要執行的動作。觸發後，你使用反應執行該動作。
+        sheet:
+          description: |-
+            你在自己的回合花一個動作，指定可感知的觸發條件，並選擇一個動作或移動至多等同速度的距離。
+
+            準備施法時，法術的施法時間必須是一個動作。先照常施放並支付消耗，以專注維持到觸發時。提前失去專注時，法術消散而不生效。
+      - key: search
+        label: 搜索
+        englishLabel: Search
+        description: 進行感知（洞悉、醫藥、察覺或生存）檢定，尋找隱藏的生物、物品或線索。
+        sheet:
+          description: 進行感知（洞悉、醫藥、察覺或求生）檢定，尋找隱藏的生物、物品或線索。
+      - key: study
+        label: 研究
+        englishLabel: Study
+        description: 進行智力（奧祕、歷史、調查、自然或宗教）檢定，回想或分析相關資訊。
+        sheet:
+          description: 進行智力（奧秘、歷史、調查、自然或宗教）檢定，回想或分析相關資訊。
+      - key: utilize
+        label: 使用
+        englishLabel: Utilize
+        description: 操作或使用需要動作的非魔法物品。
+  action:
+    timing: 每回合一次
+    summary: 執行專屬行動，例如魯莽攻擊。
+    prompt: 請選擇一個專屬動作查看說明。
+    options: []
+    tabletop:
+      - key: natural-20
+        label: 擲出２０
+        buttonTag: 規則
+        description: |-
+          攻擊骰子出 20 必中，造成重擊。
+          傷害骰擲兩次，固定加值只加一次。
+
+          例如長劍一般傷害為 1d8＋3
+          重擊傷害則是 2d8＋3
+          額外傷害骰（如至聖斬）也會加倍
+  bonus:
+    timing: 每回合最多一次
+    summary: 執行有條件的額外動作，只有規則或能力允許時才能使用。
+    prompt: 請選擇一個附贈查看說明。
+    options:
+      - key: drink-potion
+        label: 喝藥水
+        description: 以附贈喝下一瓶治療藥水，恢復 2d4 + 2 點生命值。
+      - key: offhand-attack
+        label: 二次攻擊
+        description: 在自身回合以「輕型」武器執行攻擊動作後，可用「附贈」以另一把輕型武器再攻擊一次。這次攻擊的傷害不加屬性調整值（負值仍須計入）。
+        sheet:
+          englishLabel: Light Extra Attack
+  reaction:
+    timing: 每輪最多一次
+    summary: 在自己或別人的回合符合觸發條件時使用。
+    prompt: 請選擇一個反應查看說明。
+    options:
+      - key: opportunity-attack
+        label: 藉機攻擊
+        englishLabel: Opportunity Attack
+        description: 當你能看見的生物自行離開你的觸及範圍時，你可以使用反應，對該生物進行一次近戰攻擊。
+        sheet:
+          description: |-
+            你看得見的生物即將離開你的觸及範圍時，可用反應在它離開前對它進行一次近戰武器攻擊或徒手打擊。
+
+            若它使用撤離、傳送，或被移動時沒有用自己的移動力、動作、附贈動作或反應，就不會引發藉機攻擊。
+      - key: execute-ready
+        label: 執行準備
+        description: 先前使用「準備」且指定觸發條件成立時發生
+        sheet:
+          englishLabel: Use Readied Action
+          description: 若條件在你下個回合前發生，可在觸發事件結束後用反應執行準備好的動作或移動，也可放棄。若你準備的是法術，使用這次反應釋放法術。
+  movement:
+    timing: 自己的回合中
+    summary: 改變你的位置，移動可分段穿插在動作前後。
+    prompt: 請選擇一項移動規則查看說明。
+    options:
+      - key: special-speeds
+        label: 特殊速度
+        description: |-
+          有些生物具有特殊速度，例如掘穴速度、攀爬速度、飛行速度或游泳速度；各詞條定義見本詞彙。
+
+          如果你有不只一種速度，移動時要先選擇這次使用哪一種；你也可以在同一次移動中途切換。
+
+          每次切換時，從新速度中扣除你已移動的距離；結果就是你還能以該速度再移動多遠。若結果為 0 或更低，你在這次移動期間就不能使用新的速度。
+
+          例如，如果你的速度為 30 呎，飛行速度為 40 呎，你可以先飛 10 呎、走 10 呎，再跳到空中多飛 20 呎。
+      - key: speed-changes
+        label: 速度變化
+        description: |-
+          若某效果在一段時間內提高或降低你的速度，你擁有的每一種特殊速度也會在相同持續時間內等量提高或降低。
+
+          例如，如果你的速度被降為 0，而你具有攀爬速度，則你的攀爬速度也會降為 0。
+
+          同樣地，如果你的速度減半，而你具有飛行速度，你的飛行速度也會減半。
+      - key: climbing
+        label: 攀爬
+        description: 攀爬一格地圖花費 10 呎移動力；若為困難地形，則花費 15 呎。有攀爬速度的生物不受此限制。攀爬濕滑表面時，可能需要依主持人判斷通過運動檢定。
+        sheet:
+          englishLabel: Climbing
+          description: 攀爬每 1 呎多花 1 呎移動力；若是困難地形，合計每 1 呎花 3 呎。使用攀爬速度時不用支付攀爬的額外消耗，但困難地形仍須計入。濕滑或缺乏抓點的表面，DM 可要求通過力量（運動）檢定。
+      - key: crawling
+        label: 匍匐
+        description: 匍匐一格地圖花費 10 呎移動力；若為困難地形，則花費 15 呎。
+        sheet:
+          englishLabel: Crawling
+      - key: flying
+        label: 飛行
+        description: 生物可以透過各種效果獲得飛行能力。飛行中的生物若陷入失能或倒地狀態，或飛行速度降至 0，就會墜落；有滯空能力的生物不受此限制。
+        sheet:
+          englishLabel: Flying
+      - key: long-jump
+        label: 跳遠
+        description: 助跑至少 10 呎後，可以跳躍等同力量值的呎數；立定跳遠減半。每跳 1 呎花費 1 呎移動力。落在困難地形時，必須通過 DC 10 體操檢定，否則倒地。越過高度不超過跳躍距離四分之一的障礙物時，主持人可要求通過 DC 10 運動檢定，否則撞上障礙物。
+        sheet:
+          englishLabel: Long Jump
+      - key: high-jump
+        label: 跳高
+        description: 助跑至少 10 呎後，可以向上跳躍 3 + 力量調整值 呎，最低為 0 呎；立定跳高減半。每跳 1 呎花費 1 呎移動力。向上伸手時，最高可觸及 跳躍高度 + 1.5 倍身高。
+        sheet:
+          englishLabel: High Jump
+      - key: swimming
+        label: 游泳
+        description: 游泳一格地圖花費 10 呎移動力；若為困難地形，則花費 15 呎。有游泳速度的生物不受此限制。在湍急水域移動時，主持人可要求通過 DC 15 運動檢定。
+        sheet:
+          englishLabel: Swimming
+          description: 游泳每 1 呎多花 1 呎移動力；若是困難地形，合計每 1 呎花 3 呎。使用游泳速度時不用支付游泳的額外消耗，但困難地形仍須計入。在湍急水域移動時，DM 可要求通過 DC 15 力量（運動）檢定。
+    tabletop:
+      - key: cover
+        label: 掩蔽
+        buttonTag: 規則
+        description: |-
+          半掩蔽：AC 與敏捷豁免獲得 +2，例如躲在齊腰高的矮牆後，或有其他生物擋在前方。
+
+          四分之三掩蔽：AC 與敏捷豁免獲得 +5，例如躲在城牆射箭孔或粗大樹幹後方。
+
+          全掩蔽：視線完全看不到，通常無法被指定為目標。
+movement:
+  key: movement
+  label: 移動
+  englishLabel: Movement
+  description: 在自己的回合可以分段移動，並把移動穿插在行動前後。你的速度決定能移動多遠。
+other:
+  - key: death-save
+    label: 死亡豁免
+    englishLabel: Death Saving Throw
+    description: |-
+      在回合開始時生命值為 0 且傷勢尚未穩定，擲 1d20，10 以上成功。累積 3 次成功就穩定，累積 3 次失敗就死亡。成功和失敗不必連續；穩定或恢復生命值時，兩種計數都歸零。
+
+      原骰 1 計兩次失敗，原骰 20 回復 1 點生命值。生命值為 0 時受傷記一次失敗，若傷害來自重擊則記兩次。傷害若至少等於生命值上限，會立即死亡。
+  - key: stabilize
+    label: 穩定傷勢
+    englishLabel: Stable
+    source: 動作
+    description: 對生命值為 0 的生物使用「協助」動作並通過 DC 10 感知（醫藥）檢定，就能穩定其傷勢。傷勢穩定的生物仍昏迷，但無須擲死亡豁免。若受到傷害，就失去穩定狀態；若未受到治療，1d4 小時後恢復 1 點生命值。
+  - key: temporary-hp
+    label: 臨時生命
+    englishLabel: Temporary Hit Points
+    description: |-
+      受到傷害時先扣臨時生命，餘下的傷害才扣生命值。臨時生命用完或完成長休時消失。再次獲得時選擇保留原本的數值或採用新的數值，兩者不相加。
+
+      治療無法補充臨時生命；生命值為 0 的生物獲得臨時生命也不會因此醒來。
+  - key: damage-modifiers
+    label: 抗性免疫
+    description: |-
+      傷害先套用加值、減值或倍率等其他修正，再套用抗性（減半並無條件捨去），最後套用易傷（加倍）。同一類型傷害的多個抗性或易傷各只計一次。
+
+      有某種傷害的免疫，就不受該種傷害；有某個狀態的免疫，就不受該狀態影響。
+  - key: concentration
+    label: 專注
+    englishLabel: Concentration
+    description: |-
+      施放或啟動另一個需要專注的法術或效果、失能或死亡時，原有專注立即結束。也可隨時自行結束專注，無需動作。
+
+      每次受到傷害時，須通過體質豁免才能維持專注。DC 為 10 或該次傷害的一半（無條件捨去），取較高者，最高為 30。
+  - key: heroic-inspiration
+    label: 英雄激勵
+    englishLabel: Heroic Inspiration
+    tip: 英雄激勵
+    description: 已有英雄激勵時再次獲得，可以把新獲得的那一次給尚未擁有英雄激勵的玩家角色，否則會失去這次獎勵。
+  - key: object-interaction
+    label: 物品互動
+    description: 自己回合的移動或動作中，可免費與一件物品或環境設施互動。第二次這類互動需要「使用」動作；需要格外小心、遇到障礙，或物品說明另有要求時，第一次就可能需要動作。攻擊動作中每次攻擊所允許的武器裝備或卸下另見「攻擊」。
+  - key: light-vision
+    label: 光與視覺
+    description: |-
+      明亮光照下通常能正常看清。微光光照及斑駁的霧等形成輕度遮蔽，試圖用視覺看清其中事物的感知（察覺）檢定有劣勢。黑暗、濃霧等形成重度遮蔽，嘗試看清其中事物時視同失明。
+
+      在黑暗視覺的距離內，微光光照視為明亮光照，黑暗視為微光光照，在黑暗中只能看見灰階。某些效果造成的魔法黑暗會明確阻擋黑暗視覺。
+  - key: creature-size
+    label: 生物體型
+    description: |-
+      戰鬥地圖每格 5 呎。小型、中型各佔 1 格，大型佔 2×2 格，巨型佔 3×3 格，超巨型佔 4×4 格或更多。微型生物通常佔 2.5×2.5 呎，一格可容納 4 隻。
+
+      可以穿越盟友、失能生物、微型生物，或體型比你大或小兩級的生物。除盟友和微型生物外，該空間算困難地形。不能自願停在其他生物的空間；若回合結束時仍共佔空間，除非你是微型或比對方更大，否則會倒地。
+  - key: improvised-weapon
+    label: 臨時武器
+    englishLabel: Improvised Weapons
+    description: |-
+      拿普通物件當武器、用遠程武器近戰，或投擲沒有投擲屬性的近戰武器，都算使用臨時武器。命中時造成 1d4 傷害，由 DM 決定傷害類型；投擲的常規射程為 20 呎、最大射程為 60 呎。
+
+      一般不加熟練加值，有明文授予臨時武器熟練時例外。若物件像某種簡易或軍用武器，DM 可依該武器的規則處理。
+  - key: underwater-combat
+    label: 水下戰鬥
+    englishLabel: Underwater Combat
+    description: 沒有游泳速度時，在水下用武器作近戰攻擊，除非武器造成穿刺傷害，否則攻擊檢定有劣勢。用武器作遠程攻擊時，常規射程內的攻擊檢定有劣勢，超出常規射程則自動失手。水下的生物和物件具有火焰傷害抗性。
+  - key: breaking-objects
+    label: 物件破壞
+    englishLabel: Breaking Objects
+    description: |-
+      攻擊或能指定物件的法術可以造成傷害。DM 可允許以「攻擊」或「使用」動作直接破壞極脆弱的物件。物件的 AC 取決於材質（例如玻璃 13、木材 15、鐵 19），生命值取決於體型及堅固程度，降到 0 時破壞。
+
+      物件對毒素和心靈傷害免疫，DM 可依材質調整其他傷害的效果。大型結構可分段處理，並可能設有傷害門檻。單次傷害達門檻才全數計入。物件沒有屬性值時，無法作屬性檢定且豁免自動失敗。
+  - key: cover
+    label: 掩蔽
+    englishLabel: Cover
+    description: |-
+      攻擊或效果若從掩蔽物的另一側而來，目標才會獲得掩蔽。多個來源只取掩蔽程度最高的一個。
+
+      半掩蔽（擋住至少一半）：AC 和敏捷豁免 +2。
+      四分之三掩蔽（擋住至少四分之三）：AC 和敏捷豁免 +5。
+      全掩蔽（完全擋住）：不能被直接指定為目標。

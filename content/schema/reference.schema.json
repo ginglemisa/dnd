@@ -1,6 +1,96 @@
 {
   "$id": "reference.schema.json",
   "definitions": {
+    "actionText": {"type":"string","pattern":"\\S"},
+    "actionKey": {"type":"string","pattern":"^[a-z][a-z0-9-]*$"},
+    "actionMode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["timing","summary","prompt","options"],
+      "properties": {
+        "timing": {"$ref":"#/definitions/actionText"},
+        "summary": {"$ref":"#/definitions/actionText"},
+        "prompt": {"$ref":"#/definitions/actionText"},
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["key","label","description"],
+            "properties": {
+              "key": {"$ref":"#/definitions/actionKey"},
+              "label": {"$ref":"#/definitions/actionText"},
+              "englishLabel": {"$ref":"#/definitions/actionText"},
+              "description": {"$ref":"#/definitions/actionText"},
+              "sheet": {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": false,
+                "properties": {
+                  "englishLabel": {"$ref":"#/definitions/actionText"},
+                  "description": {"$ref":"#/definitions/actionText"}
+                }
+              }
+            }
+          }
+        },
+        "tabletop": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["key","label","buttonTag","description"],
+            "properties": {
+              "key": {"$ref":"#/definitions/actionKey"},
+              "label": {"$ref":"#/definitions/actionText"},
+              "buttonTag": {"$ref":"#/definitions/actionText"},
+              "description": {"$ref":"#/definitions/actionText"}
+            }
+          }
+        }
+      }
+    },
+    "actions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["modes","movement","other"],
+      "properties": {
+        "modes": {
+          "type": "object",
+          "required": ["basic","action","bonus","reaction","movement"],
+          "maxProperties": 5,
+          "additionalProperties": {"$ref":"#/definitions/actionMode"}
+        },
+        "movement": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["key","label","englishLabel","description"],
+          "properties": {
+            "key": {"const":"movement"},
+            "label": {"$ref":"#/definitions/actionText"},
+            "englishLabel": {"$ref":"#/definitions/actionText"},
+            "description": {"$ref":"#/definitions/actionText"}
+          }
+        },
+        "other": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["key","label","description"],
+            "properties": {
+              "key": {"$ref":"#/definitions/actionKey"},
+              "label": {"$ref":"#/definitions/actionText"},
+              "englishLabel": {"$ref":"#/definitions/actionText"},
+              "source": {"$ref":"#/definitions/actionText"},
+              "description": {"$ref":"#/definitions/actionText"},
+              "tip": {"$ref":"#/definitions/actionText"}
+            }
+          }
+        }
+      }
+    },
     "conditions": {
       "type": "object",
       "additionalProperties": false,

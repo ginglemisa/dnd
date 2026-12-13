@@ -1042,6 +1042,12 @@ async function verifyUiAndPersistence(page, url) {
   const hideCopy = await page.locator("#action-description .action-description-copy").innerText();
   assert.match(hideCopy, /DC 15 敏捷（隱匿）檢定/);
   assert.match(hideCopy, /重度遮蔽、四分之三掩蔽或全掩蔽/);
+  const [basicHide, tabletopHide] = await page.evaluate(() => [
+    ActionPanel.getOptions("basic").find(option => option.key === "hide"),
+    ActionPanel.getTabletopOptions("basic").find(option => option.key === "hide")
+  ]);
+  assert.deepEqual(tabletopHide, basicHide, "tabletop retains the shared summary after viewing sheet details");
+  assert.equal(tabletopHide.description, "進行一次敏捷（隱匿）檢定，難度 15，嘗試避開其他生物的注意。");
   const ready = page.locator('#action-option-grid [data-action-option-key="ready"]');
   await ready.click();
   assert.deepEqual(await readHeadings(), [
@@ -1059,6 +1065,13 @@ async function verifyUiAndPersistence(page, url) {
   await page.getByRole("button", { name: "抗性免疫", exact: true }).click();
   assert.equal(await page.locator("#action-reference-other-description .action-description-timing").count(), 0);
   assert.match(await page.locator("#action-reference-other-description").innerText(), /無條件捨去.*易傷/);
+  await page.locator('#action-reference-other-grid [data-action-option-key="heroic-inspiration"]').click();
+  const inspiration = await page.locator("#action-reference-other-description .action-description-copy").innerText();
+  assert.match(inspiration, /^消耗英雄激勵[\s\S]+已有英雄激勵時再次獲得/);
+  await page.locator('#action-reference-other-grid [data-action-option-key="cover"]').click();
+  assert.match(await page.locator("#action-reference-other-description").innerText(), /多個來源只取掩蔽程度最高/);
+  assert.match(await page.evaluate(() => ActionPanel.getTabletopOptions("movement").find(option => option.key === "cover").description),
+    /躲在齊腰高的矮牆後/);
   await page.getByRole("tab", { name: "通用動作", exact: true }).click();
   assert.equal(await ready.getAttribute("aria-pressed"), "true");
   const referenceSummary = disclosures.nth(1).locator("summary");

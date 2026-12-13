@@ -8,6 +8,7 @@ const { writeDataScript } = require("./content/output");
 const { loadCoreRules } = require("./core-rules");
 
 const files = {
+  actions: "rules/actions.yaml",
   conditions: "rules/conditions.yaml",
   tips: "rules/tips.yaml",
   deities: "deities.yaml",
@@ -15,6 +16,34 @@ const files = {
 };
 const schema = key => "reference#/definitions/" + key;
 let cached;
+
+// 同一動作只維護一個 key。拆出角色卡的差異，讓 ActionPanel 的公開選項和跑團摘要維持原格式。
+function buildActions({ modes, movement, other }, tips) {
+  const meta = {}, options = {}, tabletop = {}, sheet = {};
+  for (const [mode, { options: rows, tabletop: extra = [], ...info }] of Object.entries(modes)) {
+    meta[mode] = info;
+    tabletop[mode] = extra;
+    options[mode] = rows.map(({ sheet: override, ...option }) => {
+      if (override) sheet[option.key] = override;
+      return option;
+    });
+  }
+  // 共用動作以 key 查找。兩個畫面各自的補充條目可同名（例如「掩蔽」）。
+  const shared = Object.values(options).flat();
+  for (const entries of [[...shared, ...Object.values(tabletop).flat()], [...shared, movement, ...other]]) {
+    const seen = new Set();
+    for (const { key } of entries) {
+      if (seen.has(key)) throw new ContentError(`actions.yaml：動作 key 重複「${key}」`);
+      seen.add(key);
+    }
+  }
+  const rules = other.map(({ tip, ...rule }) => {
+    if (!tip) return rule;
+    if (!Object.hasOwn(tips.entries, tip)) throw new ContentError(`actions.yaml：${rule.key} 的提示詞條不存在「${tip}」`);
+    return { ...rule, description: tips.entries[tip].replace(/\*\*/g, "") + "\n\n" + rule.description };
+  });
+  return { meta, options, tabletop, sheet, movement, other: rules };
+}
 
 function loadReferenceData({ reload = false } = {}) {
   if (!reload && cached) return cached;
@@ -38,6 +67,7 @@ function loadReferenceData({ reload = false } = {}) {
       return pointBuy[field];
     });
   }
+  const actions = buildActions(read("actions"), tips);
   const deities = read("deities");
   const ritual = read("ritual");
   const labels = Object.fromEntries(conditions.map(row => [row.key, row.zh]));
@@ -63,7 +93,7 @@ function loadReferenceData({ reload = false } = {}) {
       }
     }
   }
-  cached = { conditions, hazards, tips, deities, ritual, labels };
+  cached = { conditions, hazards, tips, deities, ritual, labels, actions };
   return cached;
 }
 

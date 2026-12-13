@@ -1015,7 +1015,7 @@ function verifyRuleIdBaseline() {
   const { checkRuleIdBaseline } = require("./tools/content/rule-ids");
   const { readYamlFile } = require("./tools/content/yaml");
   const read = name => readYamlFile(path.join(__dirname, "content/srd", name));
-  const reference = read("rules/conditions.yaml");
+  const reference = require("./tools/reference-data").loadReferenceData();
   const core = read("rules/core.yaml");
   const quickBuild = read("quick-build.yaml");
   assert.deepEqual(checkRuleIdBaseline(reference, core, quickBuild), []);
@@ -1026,6 +1026,14 @@ function verifyRuleIdBaseline() {
     assert.equal(problems.length, 2, field + " rename must report both the lost and the new key");
     assert.ok(problems.some(message => message.includes(first.key) && !message.includes(first.key + "2")));
   }
+  const moved = structuredClone(reference);
+  const { basic, bonus } = moved.actions.options;
+  const action = basic.shift();
+  bonus.push(action);
+  const problems = checkRuleIdBaseline(moved, core, quickBuild);
+  assert.equal(problems.length, 2, "moving an action changes its saved preference key");
+  assert.ok(problems.some(message => message.includes("basic:" + action.key)));
+  assert.ok(problems.some(message => message.includes("bonus:" + action.key)));
 }
 
 async function verifyRebuiltCharacterFields(browser, url) {

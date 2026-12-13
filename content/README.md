@@ -13,6 +13,7 @@
 | 屬性、技能、購點與貨幣 | `content/srd/rules/core.yaml` |
 | 快速創角推薦與文案 | `content/srd/quick-build.yaml`，職業規則仍取自職業檔 |
 | 狀態與危害、規則提示 | `content/srd/rules/conditions.yaml`、`content/srd/rules/tips.yaml` |
+| 通用動作、跑團摘要與角色卡速查 | [rules/actions.yaml](srd/rules/actions.yaml) |
 | 神祇與職業演出文字 | `content/srd/deities.yaml`、`content/srd/class-ritual.yaml` |
 | 公開職業 | `content/srd/classes/<職業 ID>.yaml` |
 | 公開子職 | `content/srd/subclasses/<職業 ID>-<子職 ID>.yaml` |
@@ -29,7 +30,9 @@
 | 私人內容包補充既有職業（目前只有 `multiclass`；公開職業都已經寫了，不能再補） | `content/private/class-extensions/<職業 ID>.yaml` |
 | 格式定義（JSON Schema） | `content/schema/` |
 
-技能依 `rules/core.yaml` 的 `skills` 分組並計算，組內順序沿用 YAML。技能名稱是角色欄位 ID 的一部分。`rules/conditions.yaml` 的狀態與危害 `key` 會寫進跑團存檔，快速創角的職業類型 ID 會寫進草稿。這些識別由 [rule-id-baseline.json](../rule-id-baseline.json) 保護，改名或移除前須先處理[舊資料相容](../docs/DATA-COMPATIBILITY.md#版本未知資料與穩定識別)。
+技能依 `rules/core.yaml` 的 `skills` 分組並計算，組內順序沿用 YAML。技能名稱是角色欄位 ID 的一部分。`rules/conditions.yaml` 的狀態與危害 `key` 會寫進跑團存檔，通用動作的分頁與 `key` 用於跑團偏好，快速創角的職業類型 ID 會寫進草稿。這些識別由 [rule-id-baseline.json](../rule-id-baseline.json) 保護，改名或移除前須先處理[舊資料相容](../docs/DATA-COMPATIBILITY.md#版本未知資料與穩定識別)。
+
+`rules/actions.yaml` 的 `modes` 依分頁收錄通用動作 `options` 與跑團專用按鈕 `tabletop`。角色卡速查預設沿用通用動作的說明與英文名稱，有差異才在該動作的 `sheet` 寫完整版本。`other` 是角色卡的其他規則，可用 `tip` 引用 `rules/tips.yaml` 詞條，建置時會把提示文字放在補充說明前。徒手數值與輕型武器說明仍由 `action-panel.js` 接用攻擊列與裝備資料。
 
 `content/private/` 在 git 裡只有資料夾結構（`README.md` 與各子資料夾的 `.gitkeep`），放進去的內容檔一律被 git 忽略，只存在你的電腦；公開網站不會出現私人內容。兼職規則只能有一份：`content/srd/rules/multiclass.yaml` 已經有了，私人內容包再放 `rules/multiclass.yaml` 時建置失敗。
 
