@@ -4,6 +4,7 @@
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
+const { parseDocument, DomUtils } = require("htmlparser2");
 
 const ROOT = path.resolve(__dirname, "../..");
 
@@ -168,13 +169,22 @@ function loadLanguageOptions() {
   return { base, rare };
 }
 
-// index.html 中 <select id="…"> 的選項（value 與顯示文字）；找不到選單時回傳 null。
-// 每次重讀（npm run dev 在同一個程序中重複建置）。
+// 只核對表單是否支援 YAML 的選項。開發伺服器重複建置時，首頁有變才重解析。
+let indexSource;
+let indexSelects;
 function readIndexSelectOptions(id) {
-  const indexHtml = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
-  const start = indexHtml.indexOf(`<select id="${id}"`);
-  const select = start < 0 ? null : indexHtml.slice(start).match(/^[^>]*>([\s\S]*?)<\/select>/);
-  return select ? [...select[1].matchAll(/<option value="([^"]*)"[^>]*>([^<]*)<\/option>/g)].map(match => ({ value: match[1], label: match[2] })) : null;
+  const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  if (html !== indexSource) {
+    const selects = DomUtils.getElementsByTagName("select", parseDocument(html).children);
+    indexSelects = new Map(selects.filter(select => select.attribs.id).map(select => {
+      const entries = DomUtils.getElementsByTagName("option", select.children)
+        .filter(option => Object.hasOwn(option.attribs, "value"))
+        .map(option => ({ value: option.attribs.value, label: DomUtils.textContent(option) }));
+      return [select.attribs.id, entries];
+    }));
+    indexSource = html;
+  }
+  return indexSelects.get(id) ?? null;
 }
 
 // equipment-content.generated.js 的裝備清單（魔法物品檢查基本款用）；只讀不複製。

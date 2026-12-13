@@ -2,7 +2,7 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
-const { ROOT, loadSkillAbilities, loadRollModeTargets, loadToolCatalog } = require("../content/site-sources");
+const { ROOT, loadSkillAbilities, loadRollModeTargets, loadToolCatalog, readIndexSelectOptions } = require("../content/site-sources");
 const { ContentError } = require("../content/errors");
 const { tableValueText, slotCreationRows } = require("../content/markdown");
 const { CONTENT_DIR, createSchemaValidators, schemaErrors, readYamlFile, listYaml } = require("../content/yaml");
@@ -20,12 +20,9 @@ function getSpellIds() {
 }
 
 // index.html 中下拉選單的選項值（spellsByChoice 的 control）；找不到選單時回傳 null。
-let indexHtml = null;
 function getIndexSelectValues(id) {
-  indexHtml ??= fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
-  const start = indexHtml.indexOf(`<select id="${id}"`);
-  const select = start < 0 ? null : indexHtml.slice(start).match(/^[^>]*>([\s\S]*?)<\/select>/);
-  return select ? new Set([...select[1].matchAll(/<option value="([^"]*)"/g)].map(match => match[1]).filter(Boolean)) : null;
+  const options = readIndexSelectOptions(id);
+  return options ? new Set(options.map(option => option.value).filter(Boolean)) : null;
 }
 
 function createValidators() {
