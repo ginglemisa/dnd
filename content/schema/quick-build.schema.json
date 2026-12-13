@@ -1,9 +1,24 @@
 {
   "$id": "quick-build.schema.json",
   "type": "object", "additionalProperties": false,
-  "required": ["classCards", "classTypes", "raceCards", "lineages", "loadouts", "abilityPresets"],
+  "required": [
+    "backgroundOrder", "originFeatBlurbs", "classCards", "classTypes", "classTypeCopy", "raceCards", "lineages",
+    "levelOneDefaults", "fightingStyleIntros", "weaponMasterySummaries", "alignmentDescriptions", "mainHandNotes", "loadouts", "abilityPresets"
+  ],
   "properties": {
+    "backgroundOrder": { "$ref": "#/definitions/choices" },
+    "originFeatBlurbs": { "$ref": "#/definitions/textMap" },
     "classCards": { "$ref": "#/definitions/textMap" },
+    "classTypeCopy": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false, "required": ["name", "lead"],
+        "properties": {
+          "name": { "$ref": "#/definitions/text" },
+          "lead": { "$ref": "#/definitions/text" }
+        }
+      }
+    },
     "classTypes": {
       "type": "object",
       "additionalProperties": {
@@ -20,6 +35,23 @@
     },
     "raceCards": { "$ref": "#/definitions/textMap" },
     "lineages": { "$ref": "#/definitions/textMap" },
+    "levelOneDefaults": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false, "minProperties": 1,
+        "properties": {
+          "cantrips": { "$ref": "#/definitions/choices" },
+          "spellbookSpells": { "$ref": "#/definitions/choices" },
+          "preparedSpells": { "$ref": "#/definitions/choices" },
+          "weaponMasteries": { "$ref": "#/definitions/choices" },
+          "invocations": { "$ref": "#/definitions/choices" }
+        }
+      }
+    },
+    "fightingStyleIntros": { "$ref": "#/definitions/textMap" },
+    "weaponMasterySummaries": { "$ref": "#/definitions/textMap" },
+    "alignmentDescriptions": { "$ref": "#/definitions/textMap" },
+    "mainHandNotes": { "type": "object", "additionalProperties": { "$ref": "#/definitions/textMap" } },
     "loadouts": {
       "type": "object",
       "additionalProperties": {
@@ -27,7 +59,7 @@
         "additionalProperties": {
           "type": "object", "additionalProperties": false, "required": ["main", "off"],
           "properties": {
-            "main": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/definitions/text" } },
+            "main": { "$ref": "#/definitions/choices" },
             "off": {
               "type": "object",
               "additionalProperties": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/definitions/text" } }
@@ -60,7 +92,8 @@
     }
   },
   "definitions": {
-    "text": { "type": "string", "minLength": 1 },
+    "text": { "type": "string", "pattern": "\\S" },
+    "choices": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/definitions/text" } },
     "textMap": { "type": "object", "additionalProperties": { "$ref": "#/definitions/text" } }
   }
 }

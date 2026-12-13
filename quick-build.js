@@ -29,14 +29,9 @@
       .map(entry => ({ id: `level-up:${Number(entry.level)}`, title: `完成 ${Number(entry.level)} 級`, level: Number(entry.level), future: true }));
     return [...BASE_STEPS.slice(0, -1), ...futureLevelSteps, BASE_STEPS[BASE_STEPS.length - 1]];
   }
-  // 快速創角背景卡片的顯示順序（與角色卡背景選單不同）；背景資料取自背景內容檔，回歸測試確認此清單涵蓋全部背景。
-  const BACKGROUND_ORDER = ["acolyte", "criminal", "sage", "seeker", "fieldhand", "soldier", "salvager", "storyteller"];
-  const ALIGNMENT_OPTIONS = [
-    ["LG", "守序善良"], ["NG", "中立善良"], ["CG", "混亂善良"],
-    ["LN", "守序中立"], ["TN", "絕對中立"], ["CN", "混亂中立"],
-    ["LE", "守序邪惡"], ["NE", "中立邪惡"], ["CE", "混亂邪惡"]
-  ];
   const { abilities: ABILITY_LABELS, abilityCodes: ABILITY_KEYS_BY_LABEL, pointBuy, currency: COINS, quickBuild: recommendations } = CoreRules;
+  const BACKGROUND_ORDER = recommendations.backgroundOrder;
+  const ALIGNMENT_OPTIONS = recommendations.alignmentOptions;
   const ABILITY_ORDER = Object.keys(ABILITY_LABELS);
   const SKILL_OPTIONS = Object.keys(window.CharacterSkillAbilities);
   const { min: BASE_MIN, max: BASE_MAX, budget: POINT_BUDGET, background: BONUS } = pointBuy;
@@ -139,11 +134,7 @@
   const CLASS_LABELS = Object.fromEntries(CLASS_ORDER.map(id => [id, window.getClassRules(id).name]));
   const MAGIC_INITIATE_SPELL_CLASSES = new Set(["cleric", "druid", "wizard"]);
   const CLASS_TYPE_OPTIONS = recommendations.classTypes;
-  // 牧師的類型是神聖使命（規則選擇），戰士的類型只決定預填屬性，兩者的標題與引導句不同。
-  const CLASS_TYPE_COPY = {
-    cleric: { name: "神聖使命", lead: "選擇你侍奉神祇的方式：披甲上陣，還是鑽研學識？" },
-    fighter: { name: "預填方向", lead: "這只決定系統先幫你配好的屬性，不會改變戰士的能力，之後都能調整。" }
-  };
+  const CLASS_TYPE_COPY = recommendations.classTypeCopy;
   const CLASS_TOOL_NOTES = {
     monk: "挑一個符合角色形象的就好，不影響攻擊；拿初始裝備時會一起拿到它。",
     bard: "任選 3 種你會演奏的樂器；初始裝備會從中送你 1 件。"
@@ -221,6 +212,7 @@
       };
       return [key, {
         ...definition,
+        defaults: recommendations.levelOneDefaults[key] || {},
         languages: 2 + pickCount("language"),
         ...Object.fromEntries(Object.entries(counts).filter(([, value]) => value))
       }];
@@ -265,20 +257,20 @@
   // 語言清單在 sheet-utils.js（BASE_LANGUAGE_OPTIONS、RARE_LANGUAGE_OPTIONS）。
   const LANGUAGE_OPTIONS = BASE_LANGUAGE_OPTIONS.concat(RARE_LANGUAGE_OPTIONS);
   // 1 級的武器精通、專精數量與職業額外語言數取自職業內容檔的 picks（見 withLevelOneRules）；
-  // 這裡只留快速創角自己的固定能力摘要、預設選擇與職業選項。
+  // 這裡只留快速創角自己的固定能力摘要與職業選項，預填清單來自 quick-build.yaml。
   const LEVEL_ONE_DEFINITIONS = withLevelOneRules({
     barbarian: { fixed: ["狂暴", "無甲防禦"], prefillMasteryFromDefaultWeapon: true },
-    bard: { fixed: ["吟遊詩人激勵"], spellChange: { cantrip: "每升 1 級可換 1 個。", prepared: "每升 1 級可換 1 個。" }, defaultCantrips: ["dancing-lights", "vicious-mockery"], defaultPreparedSpells: ["charm-person", "color-spray", "dissonant-whispers", "healing-word"] },
-    cleric: { extraCantripClassType: "thaumaturge", spellChange: { cantrip: "每升 1 級可換 1 個。", prepared: "每次長休後可全部更換。" }, defaultCantrips: ["guidance", "sacred-flame", "thaumaturgy"], defaultPreparedSpells: ["bless", "cure-wounds", "guiding-bolt", "shield-of-faith"] },
-    druid: { fixed: ["德魯伊語", "動物交談（始終準備）"], classOption: { key: "primalOrder", label: "原初使命", lead: "選擇你守護自然的方式：鑽研魔法知識，還是投身武裝戰鬥？", options: [{ id: "magician", label: "巫祝", intro: "額外學會 1 個德魯伊戲法\n奧祕和自然技能檢定額外 +{X}（等於感知調整值，至少 +1）" }, { id: "warden", label: "哨衛", intro: "獲得軍用武器熟練與中甲訓練\n可使用長劍、戰斧等武器，穿半身鎖甲等中甲；初始裝備不變，之後可自行添購。" }] }, extraCantripOption: "magician", alwaysPrepared: ["speak-with-animals"], alwaysPreparedIntros: { "speak-with-animals": "能理解野獸並與牠們交談。" }, spellChange: { cantrip: "每升 1 級可換 1 個。", prepared: "每次長休後可全部更換。" }, defaultCantrips: ["druidcraft", "produce-flame"], defaultPreparedSpells: ["animal-friendship", "cure-wounds", "faerie-fire", "thunderwave"] },
+    bard: { fixed: ["吟遊詩人激勵"], spellChange: { cantrip: "每升 1 級可換 1 個。", prepared: "每升 1 級可換 1 個。" } },
+    cleric: { extraCantripClassType: "thaumaturge", spellChange: { cantrip: "每升 1 級可換 1 個。", prepared: "每次長休後可全部更換。" } },
+    druid: { fixed: ["德魯伊語", "動物交談（始終準備）"], classOption: { key: "primalOrder", label: "原初使命", lead: "選擇你守護自然的方式：鑽研魔法知識，還是投身武裝戰鬥？", options: [{ id: "magician", label: "巫祝", intro: "額外學會 1 個德魯伊戲法\n奧祕和自然技能檢定額外 +{X}（等於感知調整值，至少 +1）" }, { id: "warden", label: "哨衛", intro: "獲得軍用武器熟練與中甲訓練\n可使用長劍、戰斧等武器，穿半身鎖甲等中甲；初始裝備不變，之後可自行添購。" }] }, extraCantripOption: "magician", alwaysPrepared: ["speak-with-animals"], alwaysPreparedIntros: { "speak-with-animals": "能理解野獸並與牠們交談。" }, spellChange: { cantrip: "每升 1 級可換 1 個。", prepared: "每次長休後可全部更換。" } },
     fighter: { fixed: ["回氣"], fightingStyle: true, prefillMasteryFromDefaultWeapon: true },
     monk: { fixed: ["武藝", "無甲防禦"] },
-    paladin: { fixed: ["聖療"], spellChange: { prepared: "每次長休後可換 1 個。" }, defaultWeaponMasteries: ["長劍", "標槍"], defaultPreparedSpells: ["heroism", "searing-smite"] },
-    ranger: { fixed: ["宿敵：獵人印記始終準備，可免費施放 2 次"], spellChange: { prepared: "每次長休後可換 1 個。" }, defaultWeaponMasteries: ["長弓", "短劍"], alwaysPrepared: ["hunters-mark"], alwaysPreparedIntros: { "hunters-mark": "標記 1 個目標，攻擊命中時多 1d6 力場傷害。可不耗法術位施放 {宿敵次數} 次，長休恢復。" }, alwaysPreparedFeature: "遊俠等級 1：宿敵", alwaysPreparedFreeUses: { 1: 2 }, defaultPreparedSpells: ["cure-wounds", "ensnaring-strike"] },
-    rogue: { fixed: ["偷襲", "盜賊黑話"], defaultWeaponMasteries: ["匕首", "短弓"] },
-    sorcerer: { fixed: ["天生術法"], spellChange: { cantrip: "每升 1 級可換 1 個。", prepared: "每升 1 級可換 1 個。" }, defaultCantrips: ["light", "prestidigitation", "shocking-grasp", "sorcerous-burst"], defaultPreparedSpells: ["burning-hands", "detect-magic"] },
-    warlock: { spellChange: { cantrip: "每升 1 級可換 1 個。", prepared: "每升 1 級可換 1 個。" }, spellSlotKey: "spellSlots", spellSlotRecovery: "短休或長休後", defaultInvocations: ["pact-of-the-tome"], defaultCantrips: ["eldritch-blast", "prestidigitation"], defaultPreparedSpells: ["charm-person", "hex"] },
-    wizard: { fixed: ["儀式精通", "奧術回想"], spellChange: { cantrip: "每次長休後可換 1 個。" }, spellbookSpells: 6, defaultCantrips: ["light", "mage-hand", "ray-of-frost"], defaultSpellbookSpells: ["detect-magic", "feather-fall", "mage-armor", "magic-missile", "sleep", "thunderwave"], defaultPreparedSpells: ["mage-armor", "feather-fall", "sleep", "magic-missile"] }
+    paladin: { fixed: ["聖療"], spellChange: { prepared: "每次長休後可換 1 個。" } },
+    ranger: { fixed: ["宿敵：獵人印記始終準備，可免費施放 2 次"], spellChange: { prepared: "每次長休後可換 1 個。" }, alwaysPrepared: ["hunters-mark"], alwaysPreparedIntros: { "hunters-mark": "標記 1 個目標，攻擊命中時多 1d6 力場傷害。可不耗法術位施放 {宿敵次數} 次，長休恢復。" }, alwaysPreparedFeature: "遊俠等級 1：宿敵", alwaysPreparedFreeUses: { 1: 2 } },
+    rogue: { fixed: ["偷襲", "盜賊黑話"] },
+    sorcerer: { fixed: ["天生術法"], spellChange: { cantrip: "每升 1 級可換 1 個。", prepared: "每升 1 級可換 1 個。" } },
+    warlock: { spellChange: { cantrip: "每升 1 級可換 1 個。", prepared: "每升 1 級可換 1 個。" }, spellSlotKey: "spellSlots", spellSlotRecovery: "短休或長休後" },
+    wizard: { fixed: ["儀式精通", "奧術回想"], spellChange: { cantrip: "每次長休後可換 1 個。" }, spellbookSpells: 6 }
   });
   // 1 級自動獲得的能力：id 為職業內容檔的能力 id，名稱與「查看」內容讀內容檔；這裡只放給新手的一句話介紹。回歸測試確認 id 都存在。
   const LEVEL_ONE_FEATURE_INTROS = {
@@ -315,48 +307,10 @@
   function levelOneFeatureNames(key) {
     return (LEVEL_ONE_FEATURE_INTROS[key] || []).map(({ id }) => levelOneFeatureName(key, id));
   }
-  const FIGHTING_STYLE_INTROS = {
-    箭術: "遠程武器的攻擊檢定 +2，更容易命中。\n適合主要用弓或弩的戰士。",
-    防禦: "只要穿著護甲，AC（護甲等級）+1，更難被打中。\n適合所有穿甲的戰士。",
-    巨武器戰鬥: "用雙手或兩用武器時，傷害骰擲出 1 或 2 都當 3 算。\n適合巨劍、巨斧、長劍這類武器。",
-    雙武器戰鬥: "兩手各拿輕型武器時，額外那一擊的傷害也能加屬性調整值。\n適合彎刀配短劍這類組合。",
-    活俠忘形: "手上的近戰武器都能丟出去攻擊（射程 20/60 呎）。\n適合想近戰、偶爾也要遠攻的戰士。"
-  };
-  const WEAPON_MASTERY_SUMMARIES = {
-    順劈: "順劈：近戰命中後，可再攻擊旁邊另一個敵人（不加屬性調整值）。每回合一次。",
-    劃傷: "劃傷：沒打中也會造成傷害，數值等於這次攻擊的屬性調整值。",
-    迅切: "迅切：輕型武器的額外攻擊可併入攻擊動作，不必用附贈動作。每回合一次。",
-    推離: "推離：命中大型或更小的敵人時，可把它推開最多 10 呎。",
-    削弱: "削弱：命中後，目標在你下回合開始前的下一次攻擊有劣勢。",
-    緩速: "緩速：命中並造成傷害時，目標速度降低 10 呎，直到你下回合開始。",
-    失衡: "失衡：命中後，可逼目標做體質豁免，失敗就倒地。",
-    侵擾: "侵擾：命中並造成傷害後，你下回合結束前對它的下一次攻擊有優勢。"
-  };
-  const ALIGNMENT_DESCRIPTIONS = {
-    LG: "守序善良：守規矩，也真心幫助別人。",
-    NG: "中立善良：想做好事，不特別在意規矩。",
-    CG: "混亂善良：跟著良心走，不喜歡被約束。",
-    LN: "守序中立：照規矩、傳統或自己的信條行事。",
-    TN: "絕對中立：不偏向任何一方，看情況行動。",
-    CN: "混亂中立：重視自由，想做什麼就做什麼。",
-    LE: "守序邪惡：利用規則和秩序，達成自己的目的。",
-    NE: "中立邪惡：只顧自己，傷害別人也不在乎。",
-    CE: "混亂邪惡：任性破壞，不在乎別人死活。"
-  };
-  // 裝備步驟的主手說明：括號內的傷害讀武器目錄。回歸測試確認涵蓋每個可選的主手。
-  const RANGED_DUAL_MAIN_HAND_NOTES = {
-    長弓: "雙手拿，遠距離射擊，射程 150／600 呎。",
-    彎刀: "近戰，可用敏捷攻擊。副手拿短劍，攻擊後可多砍一次。",
-    短劍: "近戰，可用敏捷攻擊。副手拿彎刀，攻擊後可多砍一次。"
-  };
-  const MAIN_HAND_NOTES = {
-    barbarian: { 巨斧: "雙手拿，單次傷害高。", 手斧: "兩手各拿一把，也能投擲。攻擊後可用另一把多砍一次。" },
-    monk: { 短矛: "近戰或投擲都行，投擲射程 20／60 呎。", 匕首: "輕巧，也能投擲，初始裝備有好幾把可丟。" },
-    paladin: { 長劍: "近戰主武器，另一手舉盾。", 標槍: "可投擲攻擊遠處敵人，射程 30／120 呎，另一手舉盾。" },
-    fighter: RANGED_DUAL_MAIN_HAND_NOTES,
-    ranger: RANGED_DUAL_MAIN_HAND_NOTES,
-    rogue: { 短弓: "雙手拿，遠距離射擊，射程 80／320 呎。可以偷襲。", 短劍: "近戰，可用敏捷攻擊。可以偷襲。", 匕首: "近戰或投擲，可用敏捷攻擊。可以偷襲。" }
-  };
+  const FIGHTING_STYLE_INTROS = recommendations.fightingStyleIntros;
+  const WEAPON_MASTERY_SUMMARIES = recommendations.weaponMasterySummaries;
+  const ALIGNMENT_DESCRIPTIONS = recommendations.alignmentDescriptions;
+  const MAIN_HAND_NOTES = recommendations.mainHandNotes;
   const EQUIPMENT_NOTE_DISPLAY = {
     盾面繪有聖徽: "聖徽就畫在盾牌上，可當施法器具。",
     "奧術法器，施法用。": "長棍也是奧術法器，施法時可使用。"
@@ -395,8 +349,7 @@
     { id: "pact-of-the-tome", label: "書之魔契", description: "得到一本影之書，多會 3 個戲法和 2 個儀式法術，任一職業都能選。\n下方法術區會多一組欄位。", extra: { type: "tomeSpells", cantrips: 3, rituals: 2 } }
   ];
 
-  // 快速創角的種族卡片說明、血統短評與完成摘要（DRAGONBORN_SUMMARY、TIEFLING_SUMMARY、raceCompletionLines）是快速創角自己的介紹文字，
-  // 以種族 ID 與草稿的血統值為 key；種族的名稱、選項、法術與規則取自種族內容檔（見 raceRules）。回歸測試確認涵蓋全部種族與血統。
+  // 卡片與短評是快速創角專用文案，完成摘要的數值與血統選項取自種族內容檔。
   const RACE_CARD_DESCRIPTIONS = recommendations.raceCards;
   const RACE_LINEAGE_DESCRIPTIONS = recommendations.lineages;
   function raceLineageNote(value) {
@@ -405,18 +358,7 @@
   const RACE_SIZE_HEIGHTS = recommendations.sizeHeights;
   const RACE_SIZE_NOTE = "兩者主要差在身高，照你想像中的角色選就好；移動速度和能背多重都一樣。";
   const KNOWN_PROFICIENCY_NOTE = "標示「已熟練」的技能你已經會了（例如來自背景），再選也不會更強，建議換別的。";
-  // 起源專長（專長內容檔 type: origin）的一句話介紹，回歸測試確認涵蓋全部起源專長。
-  const ORIGIN_FEAT_BLURBS = {
-    警覺: "戰鬥時更容易搶先行動，也能和隊友交換順序。",
-    兇蠻打手: "每回合 1 次，武器傷害可擲兩次，選你要的結果。",
-    強韌體魄: "HP 上限增加「角色等級 × 2」（1 級時 +2）。",
-    醫療兵: "可用醫療包替 5 呎內的人恢復 HP；恢復骰擲出 1 可重擲。",
-    魔法學徒: "學 2 個戲法和 1 個一環法術，任何職業都能施展；下方會請你選。",
-    熟習: "多 3 項技能或工具熟練，任意組合；下方會請你選。",
-    廢物新生: "長休時用撿來的零件做出 2 件臨時用品，到下次長休結束前都能用。",
-    道聽塗說: "在聚落花 10 分鐘向居民打聽傳聞；另外選 1 項技能熟練。",
-    苦中作樂: "多 1 種賭具或樂器熟練；休息時陪隊友玩樂，讓他們獲得英雄激勵。"
-  };
+  const ORIGIN_FEAT_BLURBS = recommendations.originFeatBlurbs;
   function backgroundFeatBlurb(feat) {
     if (feat?.spellList) return `學 2 個${CLASS_LABELS[feat.spellList]}戲法和 1 個一環法術，任何職業都能施展。`;
     return ORIGIN_FEAT_BLURBS[feat?.id] || "";
@@ -426,23 +368,6 @@
       lead: "選擇角色擅長的賭具，主要用於角色扮演，不影響戰鬥能力，依喜好選擇即可。",
       note: "真的遇上賭局時，你也比較能看出誰在作弊。"
     }
-  };
-  const DRAGONBORN_SUMMARY = {
-    "黑龍-酸": { ancestry: "黑龍", damage: "強酸" },
-    "藍龍-電": { ancestry: "藍龍", damage: "閃電" },
-    "黃銅龍-火": { ancestry: "黃銅龍", damage: "火焰" },
-    "青銅龍-電": { ancestry: "青銅龍", damage: "閃電" },
-    "赤銅龍-酸": { ancestry: "赤銅龍", damage: "強酸" },
-    "金龍-火": { ancestry: "金龍", damage: "火焰" },
-    "綠龍-毒": { ancestry: "綠龍", damage: "毒素" },
-    "紅龍-火": { ancestry: "紅龍", damage: "火焰" },
-    "銀龍-冰": { ancestry: "銀龍", damage: "冷凍" },
-    "白龍-冰": { ancestry: "白龍", damage: "冷凍" }
-  };
-  const TIEFLING_SUMMARY = {
-    "深淵血統": { legacy: "深淵", resistance: "毒素", spells: ["奇術", "毒氣噴濺", "致病射線（3 級）", "人型定身術（5 級）"] },
-    "冥界血統": { legacy: "冥界", resistance: "黯蝕", spells: ["奇術", "凍寒之觸", "虛假生命（3 級）", "衰弱射線（5 級）"] },
-    "煉獄血統": { legacy: "煉獄", resistance: "火焰", spells: ["奇術", "火焰箭", "煉獄叱喝（3 級）", "黑暗術（5 級）"] }
   };
 
   function createDraft() {
@@ -1373,10 +1298,10 @@
     const pendingChoices = [];
     const fixed = [...(definition.fixed || [])];
     const knownSpellIds = new Set((target.acquisitions.spells || []).filter(item => acquisitionAppliesAtLevel(item)).map(item => item.spellId).filter(Boolean));
-    if (!Array.isArray(choices.cantrips) || choices.cantrips.filter(Boolean).length === 0) choices.cantrips = validDefaultSpellIds(key, "cantrips", definition.defaultCantrips, knownSpellIds);
-    if (!Array.isArray(choices.spellbookSpells) || choices.spellbookSpells.filter(Boolean).length === 0) choices.spellbookSpells = validDefaultSpellIds("wizard", "1", definition.defaultSpellbookSpells, knownSpellIds);
-    if (!Array.isArray(choices.preparedSpells) || choices.preparedSpells.filter(Boolean).length === 0) choices.preparedSpells = validDefaultSpellIds(definition.spellbookSpells ? "wizard" : key, "1", definition.defaultPreparedSpells, knownSpellIds);
-    if (!Array.isArray(choices.invocations) || choices.invocations.filter(Boolean).length === 0) choices.invocations = (Array.isArray(definition.defaultInvocations) ? definition.defaultInvocations : []).filter(id => levelOneInvocationOptions().some(option => option.id === id));
+    if (!Array.isArray(choices.cantrips) || choices.cantrips.filter(Boolean).length === 0) choices.cantrips = validDefaultSpellIds(key, "cantrips", definition.defaults.cantrips, knownSpellIds);
+    if (!Array.isArray(choices.spellbookSpells) || choices.spellbookSpells.filter(Boolean).length === 0) choices.spellbookSpells = validDefaultSpellIds("wizard", "1", definition.defaults.spellbookSpells, knownSpellIds);
+    if (!Array.isArray(choices.preparedSpells) || choices.preparedSpells.filter(Boolean).length === 0) choices.preparedSpells = validDefaultSpellIds(definition.spellbookSpells ? "wizard" : key, "1", definition.defaults.preparedSpells, knownSpellIds);
+    if (!Array.isArray(choices.invocations) || choices.invocations.filter(Boolean).length === 0) choices.invocations = (Array.isArray(definition.defaults.invocations) ? definition.defaults.invocations : []).filter(id => levelOneInvocationOptions().some(option => option.id === id));
     if (definition.classOption) {
       const valid = definition.classOption.options.some(option => option.id === choices.classOption);
       if (!valid) choices.classOption = null;
@@ -1398,7 +1323,7 @@
     if (preparedSpells.length !== (definition.preparedSpells || 0)) pendingChoices.push(`準備法術 ${definition.preparedSpells} 個`);
     const weaponOptions = allWeaponMasteryOptionsForClass(key).map(([name]) => name);
     let weaponMasterySlots = uniqueValidSlots(choices.weaponMasteries, definition.weaponMastery || 0, name => weaponOptions.includes(name));
-    if (!weaponMasterySlots.some(Boolean)) weaponMasterySlots = uniqueValidSlots(definition.defaultWeaponMasteries, definition.weaponMastery || 0, name => weaponOptions.includes(name));
+    if (!weaponMasterySlots.some(Boolean)) weaponMasterySlots = uniqueValidSlots(definition.defaults.weaponMasteries, definition.weaponMastery || 0, name => weaponOptions.includes(name));
     if (!weaponMasterySlots.some(Boolean) && definition.prefillMasteryFromDefaultWeapon && target.choices.defaultWeapon && weaponOptions.includes(target.choices.defaultWeapon)) weaponMasterySlots = [target.choices.defaultWeapon];
     const weaponMasteries = weaponMasterySlots.filter(Boolean);
     if (weaponMasteries.length !== (definition.weaponMastery || 0)) pendingChoices.push(`武器精通 ${definition.weaponMastery} 種`);
@@ -1906,10 +1831,13 @@
     const choiceSelect = (selectOptions = {}) => raceSelect(choice.draftField, choice.quickBuildLabel, raceChoiceDraftValues(key), selectOptions);
     const sizeSelectOptions = { note: RACE_SIZE_NOTE, formatOption: value => `${value}（${RACE_SIZE_HEIGHTS[key]?.[value] || ""}）` };
     if (key === "dragonborn") {
-      const ancestry = DRAGONBORN_SUMMARY[options.ancestry];
+      const damage = window.getDamageTypeLabel(raceChoiceOption(key, options)?.resistance);
       fields.push(choiceSelect({
-        formatOption: value => `${DRAGONBORN_SUMMARY[value]?.ancestry || value}（${DRAGONBORN_SUMMARY[value]?.damage || ""}）`,
-        note: `血統決定你吐息的傷害種類，受到同種傷害時也只會承受一半。元素相同的龍，規則效果完全一樣，挑喜歡的顏色就好。${ancestry ? `\n吐息造成${ancestry.damage}傷害；受到${ancestry.damage}傷害時減半。` : ""}`
+        formatOption: value => {
+          const option = choice.options.find(item => item.draftValue === value);
+          return `${option.name}（${window.getDamageTypeLabel(option.resistance)}）`;
+        },
+        note: `血統決定你吐息的傷害種類，受到同種傷害時也只會承受一半。元素相同的龍，規則效果完全一樣，挑喜歡的顏色就好。${damage ? `\n吐息造成${damage}傷害；受到${damage}傷害時減半。` : ""}`
       }));
     }
     if (key === "elf") {
@@ -1948,34 +1876,38 @@
     body.querySelectorAll("[data-human-skilled]").forEach(select => select.addEventListener("change", updateHumanSkilledFeat));
   }
 
-  function elfSummarySpells(options) {
-    if (options.lineage === "卓爾血統") return "舞光術、妖火（3 級）、黑暗術（5 級）";
-    if (options.lineage === "高等精靈血統") return `${spellNameZh(options.cantrip)}、偵測魔法（3 級）、迷蹤步（5 級）`;
-    return "德魯伊伎倆、大步奔行（3 級）、行動無蹤（5 級）";
+  function raceSpellSummary(rules, option, cantrip) {
+    const spells = [...rules.spells];
+    if (option?.cantripChoice) spells.push({ spellId: cantrip, level: 1 });
+    spells.push(...(option?.spells || []));
+    return spells.map(({ spellId, level }) => spellNameZh(spellId) + (level > 1 ? `（${level} 級）` : "")).join("、");
   }
 
   function raceCompletionLines(key, options) {
-    if (key === "dragonborn") {
-      const choice = DRAGONBORN_SUMMARY[options.ancestry] || {};
-      return ["體型：中型", "速度：30 呎", `血統：${choice.ancestry || ""}`, `吐息與抗性：${choice.damage || ""}（吐息造成此傷害，受到此傷害時減半）`, "黑暗視覺：60 呎", "5 級起可飛行 10 分鐘"];
-    }
-    if (key === "dwarf") return ["體型：中型", "速度：30 呎", "黑暗視覺：120 呎", "抵抗中毒時有優勢（擲兩次取高）", "毒素傷害減半", "HP 上限 +1，每升 1 級再 +1", "站在石面上可感知 60 呎內的震動"];
+    const rules = raceRules(key);
+    if (!rules) return [];
     const option = raceChoiceOption(key, options);
-    if (key === "elf") return ["體型：中型", `速度：${option?.speed || raceRules(key).speed} 呎`, `精靈傳承：${option?.label || ""}`, `黑暗視覺：${option?.darkvision || raceRules(key).darkvision} 呎`, `種族法術：${elfSummarySpells(options)}`, "抵抗魅惑時有優勢（擲兩次取高）", `技能熟練：${options.skill}`, "不需睡眠，長休改為 4 小時冥想"];
+    const size = rules.sizes.length === 1 ? rules.sizes[0] : options.size || "";
+    const basics = [`體型：${size}`, `速度：${option?.speed || rules.speed} 呎`];
+    const darkvision = `黑暗視覺：${option?.darkvision || rules.darkvision} 呎`;
+    if (key === "dragonborn") {
+      return [...basics, `血統：${option?.name || ""}`, `吐息與抗性：${window.getDamageTypeLabel(option?.resistance)}（吐息造成此傷害，受到此傷害時減半）`, darkvision, "5 級起可飛行 10 分鐘"];
+    }
+    if (key === "dwarf") return [...basics, darkvision, "抵抗中毒時有優勢（擲兩次取高）", "毒素傷害減半", "HP 上限 +1，每升 1 級再 +1", "站在石面上可感知 60 呎內的震動"];
+    if (key === "elf") return [...basics, `精靈傳承：${option?.label || ""}`, darkvision, `種族法術：${raceSpellSummary(rules, option, options.cantrip)}`, "抵抗魅惑時有優勢（擲兩次取高）", `技能熟練：${options.skill}`, "不需睡眠，長休改為 4 小時冥想"];
     if (key === "gnome") {
-      const forest = options.lineage === "森林侏儒";
-      return ["體型：小型", "速度：30 呎", `血統：${option?.name || "侏儒"}`, "黑暗視覺：60 呎", "智力、感知、魅力豁免有優勢（擲兩次取高）", `種族法術：${forest ? "次級幻影、動物交談" : "修復術、魔法伎倆"}`];
+      return [...basics, `血統：${option?.name || "侏儒"}`, darkvision, "智力、感知、魅力豁免有優勢（擲兩次取高）", `種族法術：${raceSpellSummary(rules, option)}`];
     }
     if (key === "goliath") {
-      return ["體型：中型", "速度：35 呎", `巨人裔祖源：${option?.label || ""}`, `能力：${option?.name || ""}（次數＝熟練加值，長休恢復）`, "掙脫擒抱時有優勢（擲兩次取高）", "5 級起可變成大型（速度 +10 呎、力量檢定有優勢）"];
+      return [...basics, `巨人裔祖源：${option?.label || ""}`, `能力：${option?.name || ""}（次數＝熟練加值，長休恢復）`, "掙脫擒抱時有優勢（擲兩次取高）", "5 級起可變成大型（速度 +10 呎、力量檢定有優勢）"];
     }
-    if (key === "halfling") return ["體型：小型", "速度：30 呎", "抵抗恐慌時有優勢（擲兩次取高）", "D20 擲出 1 時可重擲一次", "移動時可穿過比你大的生物，但不能停在同一格", "可躲在比你大的生物後方"];
+    if (key === "halfling") return [...basics, "抵抗恐慌時有優勢（擲兩次取高）", "D20 擲出 1 時可重擲一次", "移動時可穿過比你大的生物，但不能停在同一格", "可躲在比你大的生物後方"];
     if (key === "human") {
       const featOptions = isPlainObject(options.featOptions) ? options.featOptions : {};
       const featName = options.feat === "魔法學徒" && MAGIC_INITIATE_SPELL_CLASSES.has(featOptions.spellClass)
         ? `魔法學徒（${CLASS_LABELS[featOptions.spellClass]}）`
         : humanOriginFeatLabel(options.feat || "");
-      const lines = [`體型：${options.size || ""}`, "速度：30 呎", `技能熟練：${options.skill || ""}`, "長休後獲得英雄激勵（可重擲自己剛擲的一顆骰子）", `起源專長：${featName}`];
+      const lines = [...basics, `技能熟練：${options.skill || ""}`, "長休後獲得英雄激勵（可重擲自己剛擲的一顆骰子）", `起源專長：${featName}`];
       if (options.feat === "魔法學徒") {
         lines.push("專長選項：");
         lines.push(`戲法：${(featOptions.cantrips || []).map(spellNameZh).filter(Boolean).join("、")}`);
@@ -1992,10 +1924,9 @@
       }
       return lines;
     }
-    if (key === "orc") return ["體型：中型", "速度：30 呎", "黑暗視覺：120 呎", "可讓速度加倍並得到臨時 HP（次數＝熟練加值，短休或長休恢復）", "HP 降到 0 且未即死時可改為 1（長休後才能再用）"];
+    if (key === "orc") return [...basics, darkvision, "可讓速度加倍並得到臨時 HP（次數＝熟練加值，短休或長休恢復）", "HP 降到 0 且未即死時可改為 1（長休後才能再用）"];
     if (key === "tiefling") {
-      const choice = TIEFLING_SUMMARY[options.legacy] || { spells: [] };
-      return [`體型：${options.size || ""}`, "速度：30 呎", `邪魔遺贈：${choice.legacy || ""}`, `傷害抗性：${choice.resistance || ""}（此傷害減半）`, "黑暗視覺：60 呎", `種族法術：${choice.spells.join("、")}`];
+      return [...basics, `邪魔遺贈：${option?.short || ""}`, `傷害抗性：${window.getDamageTypeLabel(option?.resistance)}（此傷害減半）`, darkvision, `種族法術：${raceSpellSummary(rules, option)}`];
     }
     return [];
   }
@@ -2569,7 +2500,7 @@
       const selected = choices.invocations?.[0] || "";
       const invocationOptions = levelOneInvocationOptions();
       const option = invocationOptions.find(item => item.id === selected);
-      const invocationLead = `你從契約中獲得一項超自然能力，每次升級都可以換。${selected && selected === definition.defaultInvocations?.[0] ? `已先幫你選好「${option?.label || ""}」。` : ""}`;
+      const invocationLead = `你從契約中獲得一項超自然能力，每次升級都可以換。${selected && selected === definition.defaults.invocations?.[0] ? `已先幫你選好「${option?.label || ""}」。` : ""}`;
       panels.push(`<section class="quick-build-choice-panel"><h4>魔能祈喚</h4>${optionNote(invocationLead)}<label class="sr-only" for="quick-build-invocation">魔能祈喚</label><div class="quick-build-field-control"><select id="quick-build-invocation" data-level-one-invocation><option value="">請選擇</option>${invocationOptions.map(item => `<option value="${item.id}"${selected === item.id ? " selected" : ""}>${escapeHtml(item.label)}</option>`).join("")}</select><button type="button" class="quick-build-spell-view" data-invocation-view${selected ? "" : " disabled"}>查看</button></div>${option ? `<p class="quick-build-option-note">${escapeHtml(option.description)}</p>` : ""}</section>`);
     }
     body.innerHTML = `<h3>${CLASS_LABELS[key]}：職業選項</h3>${panels.join("")}`;
@@ -2694,7 +2625,7 @@
       return `<option value="${escapeHtml(name)}"${selected[index] === name ? " selected" : ""}${peerDuplicate ? " disabled" : ""}>${escapeHtml(name)}（${escapeHtml(mastery)}）${peerDuplicate ? "（本頁已選）" : ""}</option>`;
     }).join("")}</select>${weaponMasteryDescriptionButton(masteryName)}</div>${optionNote(WEAPON_MASTERY_SUMMARIES[masteryName])}</div>`;
     };
-    const prefilled = selected.some(Boolean) && (LEVEL_ONE_DEFINITIONS[key].defaultWeaponMasteries || LEVEL_ONE_DEFINITIONS[key].prefillMasteryFromDefaultWeapon);
+    const prefilled = selected.some(Boolean) && (LEVEL_ONE_DEFINITIONS[key].defaults.weaponMasteries || LEVEL_ONE_DEFINITIONS[key].prefillMasteryFromDefaultWeapon);
     const prefillNote = !prefilled ? "" : draft.choices.classEquipmentMethod === "gold" ? "已先填好新手推薦，可直接用或自行更換；空格再自己選。" : "已先填入初始裝備的武器，可直接用，也能改。";
     body.innerHTML = `<h3>${CLASS_LABELS[key]}：選 ${count} 種精通武器</h3><p class="quick-build-lead">用這些武器攻擊時，多一種戰術效果。選你實際會用的武器，長休後可改選。${prefillNote}</p><section class="quick-build-choice-panel"><div class="quick-build-spell-fields">${Array.from({ length: count }, (_, index) => select(index)).join("")}</div></section>${conceptHelp("什麼是武器精通？")}`;
     body.querySelectorAll("[data-level-one-mastery]").forEach(selectEl => selectEl.addEventListener("change", () => updateLevelOneField(next => { next.weaponMasteries = [...body.querySelectorAll("[data-level-one-mastery]")].map(item => item.value || ""); })));

@@ -1,7 +1,7 @@
 "use strict";
 
 const path = require("path");
-const { ROOT } = require("./content/site-sources");
+const { ROOT, loadEquipmentData, loadSpellCatalog, readIndexSelectOptions, damageTypeLabel } = require("./content/site-sources");
 const { CONTENT_DIR, createSchemaValidators, readYamlFile, schemaErrors } = require("./content/yaml");
 const { ContentError } = require("./content/errors");
 const { writeDataScript } = require("./content/output");
@@ -56,8 +56,9 @@ function loadCoreRules({ reload = false } = {}) {
 }
 
 function checkKeys(map, ids, label) {
-  const missing = [...ids].filter(id => !Object.hasOwn(map, id));
-  const extra = Object.keys(map).filter(id => !ids.has(id));
+  const keys = new Set(Array.isArray(map) ? map : Object.keys(map));
+  const missing = [...ids].filter(id => !keys.has(id));
+  const extra = [...keys].filter(id => !ids.has(id));
   if (missing.length || extra.length) {
     throw new ContentError(`quick-build.yaml：${label} 缺少：${missing.join("、") || "無"}；多出：${extra.join("、") || "無"}`);
   }
@@ -83,7 +84,64 @@ function checkAbilityPresetKeys({ classCards, classTypes, abilityPresets }) {
   checkKeys(abilityPresets, expected, "abilityPresets");
 }
 
-function loadQuickBuild(classes, backgrounds, races) {
+// 創角只列內建內容。卡片順序與短評可以獨立編輯，涵蓋的選項須與各自的目錄一致。
+function checkQuickBuildGuidance(data, backgrounds, feats) {
+  const featIds = type => new Set([...feats.values()].filter(feat => feat.type === type).map(feat => feat.id));
+  checkKeys(data.backgroundOrder, new Set(backgrounds.keys()), "backgroundOrder");
+  checkKeys(data.originFeatBlurbs, featIds("origin"), "originFeatBlurbs");
+  checkKeys(data.fightingStyleIntros, featIds("style"), "fightingStyleIntros");
+  checkKeys(data.classTypeCopy, new Set(Object.keys(data.classTypes)), "classTypeCopy");
+  const weapons = loadEquipmentData().EQUIPMENT_WEAPON_DEFINITIONS;
+  checkKeys(data.weaponMasterySummaries, new Set(weapons.map(weapon => weapon.mastery).filter(Boolean)), "weaponMasterySummaries");
+
+  const mainHands = new Map();
+  for (const [id, loadouts] of Object.entries(data.loadouts)) {
+    const choices = Object.values(loadouts).filter(loadout => loadout.main.length > 1).flatMap(loadout => loadout.main);
+    if (choices.length) mainHands.set(id, new Set(choices));
+  }
+  checkKeys(data.mainHandNotes, new Set(mainHands.keys()), "mainHandNotes");
+  for (const [id, names] of mainHands) checkKeys(data.mainHandNotes[id], names, "mainHandNotes." + id);
+}
+
+// 只檢查實際指定的推薦。實際可選欄位與已從其他來源習得的法術仍由創角流程判斷。
+function checkLevelOneDefaults(defaults, classes, catalog) {
+  const weapons = loadEquipmentData().EQUIPMENT_WEAPON_DEFINITIONS;
+  for (const [id, choices] of Object.entries(defaults)) {
+    const definition = classes.get(id);
+    const fail = message => { throw new ContentError(`quick-build.yaml：levelOneDefaults.${id} ${message}`); };
+    if (!definition) fail("職業不存在");
+    const count = key => definition.progression?.[key]?.byLevel[1] || 0;
+    for (const field of ["cantrips", "preparedSpells", "invocations"]) {
+      if (choices[field]?.length > count(field)) fail(`${field} 超過 1 級名額`);
+    }
+    if (choices.spellbookSpells && id !== "wizard") fail("spellbookSpells 只用於法師");
+    for (const field of ["cantrips", "preparedSpells", "spellbookSpells"]) {
+      if (!choices[field]) continue;
+      const spells = catalog.getSpellIds(id, field === "cantrips" ? "cantrips" : "1");
+      for (const spell of choices[field]) {
+        if (!spells.includes(spell)) fail(`${field} 的「${spell}」不在對應的職業法表或環階`);
+        if (id === "wizard" && field === "preparedSpells" && !choices.spellbookSpells?.includes(spell)) fail(`準備的「${spell}」不在推薦法術書`);
+      }
+    }
+    if (choices.weaponMasteries) {
+      const picks = definition.features.filter(feature => feature.level === 1)
+        .flatMap(feature => feature.picks || []).filter(pick => pick.kind === "weaponMastery");
+      const slots = picks.reduce((sum, pick) => sum + (typeof pick.count === "number" ? pick.count : count(pick.count)), 0);
+      if (choices.weaponMasteries.length > slots) fail("weaponMasteries 超過 1 級名額");
+      for (const name of choices.weaponMasteries) {
+        if (!weapons.some(weapon => weapon.name === name && weapon.mastery)) fail(`「${name}」不是可精通的武器`);
+      }
+    }
+    if (choices.invocations) {
+      const parts = definition.appendix?.find(item => item.kind === "invocations")?.parts || [];
+      for (const choice of choices.invocations) {
+        if (!parts.some(part => part.id === "warlock-" + choice && (part.level || 1) === 1)) fail(`「${choice}」不是 1 級祈喚`);
+      }
+    }
+  }
+}
+
+function loadQuickBuild(classes, backgrounds, races, feats) {
   const { equipmentRules } = require("./class-content/equipment");
   const { optionDraftValue } = require("./race-content/load");
   const { pointBuy } = loadCoreRules();
@@ -99,6 +157,25 @@ function loadQuickBuild(classes, backgrounds, races) {
   checkKeys(data.classCards, ids, "classCards");
   checkKeys(data.loadouts, ids, "loadouts");
   checkKeys(data.raceCards, new Set(races.keys()), "raceCards");
+  checkQuickBuildGuidance(data, backgrounds, feats);
+  checkLevelOneDefaults(data.levelOneDefaults, classes, loadSpellCatalog());
+  // 陣營的值、文字與順序沿用角色卡靜態選單，快速創角只補一句短評。
+  const alignmentOptions = (readIndexSelectOptions("alignment") || []).filter(option => option.value).map(({ value, label }) => [value, label]);
+  const alignmentIds = new Set(alignmentOptions.map(([id]) => id));
+  if (!alignmentIds.size || alignmentIds.size !== alignmentOptions.length) fail("角色卡的陣營選項缺漏或重複");
+  checkKeys(data.alignmentDescriptions, alignmentIds, "alignmentDescriptions");
+  const alignmentDescriptions = Object.fromEntries(alignmentOptions.map(([id, label]) => [id, label + "：" + data.alignmentDescriptions[id]]));
+  const weaponMasterySummaries = Object.fromEntries(Object.entries(data.weaponMasterySummaries).map(([name, text]) => [name, name + "：" + text]));
+
+  for (const race of races.values()) {
+    if (race.id !== "dragonborn" && race.id !== "tiefling") continue;
+    if (!race.choice) fail(`種族「${race.id}」缺少血統選項`);
+    for (const option of race.choice.options) {
+      if (!damageTypeLabel(option.resistance) || (race.id === "tiefling" && !option.short)) {
+        fail(`種族「${race.id}」的血統「${option.value}」缺少摘要用的抗性或簡稱`);
+      }
+    }
+  }
   const lineages = [...races.values()].filter(race => ["lineage", "legacy"].includes(race.choice?.draftField))
     .flatMap(race => race.choice.options.map(optionDraftValue));
   checkKeys(data.lineages, new Set(lineages), "lineages");
@@ -128,11 +205,11 @@ function loadQuickBuild(classes, backgrounds, races) {
   // 只有多種體型可選的種族需要在創角選單列身高。
   const sizeHeights = Object.fromEntries([...races.values()].filter(race => race.sizes.length > 1)
     .map(race => [race.id, Object.fromEntries(race.sizes.map(size => [size.size, size.height]))]));
-  return { ...data, sizeHeights };
+  return { ...data, sizeHeights, alignmentOptions, alignmentDescriptions, weaponMasterySummaries };
 }
 
 function writeCoreRules(quickBuild, options) {
   return writeDataScript(ROOT, "core-rules.generated.js", "CoreRules", { ...loadCoreRules(), quickBuild }, options);
 }
 
-module.exports = { loadCoreRules, loadQuickBuild, checkAbilityPresetKeys, writeCoreRules };
+module.exports = { loadCoreRules, loadQuickBuild, checkAbilityPresetKeys, checkQuickBuildGuidance, checkLevelOneDefaults, writeCoreRules };

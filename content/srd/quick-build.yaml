@@ -1,5 +1,19 @@
 # yaml-language-server: $schema=../schema/quick-build.schema.json
 # 快速創角專用的推薦與短評。職業機制和初始裝備內容由各職業提供。
+# 背景卡片的順序不同於角色卡選單。
+backgroundOrder: [acolyte, criminal, sage, seeker, fieldhand, soldier, salvager, storyteller]
+
+originFeatBlurbs:
+  警覺: 戰鬥時更容易搶先行動，也能和隊友交換順序。
+  兇蠻打手: 每回合 1 次，武器傷害可擲兩次，選你要的結果。
+  強韌體魄: HP 上限增加「角色等級 × 2」（1 級時 +2）。
+  醫療兵: 可用醫療包替 5 呎內的人恢復 HP；恢復骰擲出 1 可重擲。
+  魔法學徒: 學 2 個戲法和 1 個一環法術，任何職業都能施展；下方會請你選。
+  熟習: 多 3 項技能或工具熟練，任意組合；下方會請你選。
+  廢物新生: 長休時用撿來的零件做出 2 件臨時用品，到下次長休結束前都能用。
+  道聽塗說: 在聚落花 10 分鐘向居民打聽傳聞；另外選 1 項技能熟練。
+  苦中作樂: 多 1 種賭具或樂器熟練；休息時陪隊友玩樂，讓他們獲得英雄激勵。
+
 classCards:
   barbarian: 前線硬漢：血量最高，能狂暴強化力量與韌性。
   bard: 能施法、激勵同伴，又善於交涉，是隊伍裡的萬金油。
@@ -13,6 +27,11 @@ classCards:
   sorcerer: 靠天生魔力施法，2 級起能改造法術效果。
   warlock: 透過超自然契約，換取力量與獨特魔法。
   wizard: 學習大量法術，靠知識與事前準備應付各種情況。
+
+# 牧師的類型是規則選擇，戰士的類型只決定預填屬性。
+classTypeCopy:
+  cleric: { name: 神聖使命, lead: 選擇你侍奉神祇的方式：披甲上陣，還是鑽研學識？ }
+  fighter: { name: 預填方向, lead: 這只決定系統先幫你配好的屬性，不會改變戰士的能力，之後都能調整。 }
 
 # 類型 ID 會存入草稿，並與職業 ID 組成 abilityPresets 的鍵。
 classTypes:
@@ -59,6 +78,96 @@ lineages:
   深淵血統: 源自混亂扭曲的異界。毒素傷害減半；學會毒氣噴濺，3 級致病射線、5 級人型定身術。
   冥界血統: 與陰鬱的死亡之境相關。黯蝕傷害減半；學會凍寒之觸，3 級虛假生命、5 級衰弱射線。
   煉獄血統: 重視秩序與契約的地獄勢力。火焰傷害減半；學會火焰箭，3 級煉獄叱喝、5 級黑暗術。
+
+# 1 級空白欄位才預填。未提供的職業或項目沿用原有的選擇流程。
+levelOneDefaults:
+  bard:
+    cantrips: [dancing-lights, vicious-mockery]
+    preparedSpells: [charm-person, color-spray, dissonant-whispers, healing-word]
+  cleric:
+    cantrips: [guidance, sacred-flame, thaumaturgy]
+    preparedSpells: [bless, cure-wounds, guiding-bolt, shield-of-faith]
+  druid:
+    cantrips: [druidcraft, produce-flame]
+    preparedSpells: [animal-friendship, cure-wounds, faerie-fire, thunderwave]
+  paladin:
+    weaponMasteries: [長劍, 標槍]
+    preparedSpells: [heroism, searing-smite]
+  ranger:
+    weaponMasteries: [長弓, 短劍]
+    preparedSpells: [cure-wounds, ensnaring-strike]
+  rogue:
+    weaponMasteries: [匕首, 短弓]
+  sorcerer:
+    cantrips: [light, prestidigitation, shocking-grasp, sorcerous-burst]
+    preparedSpells: [burning-hands, detect-magic]
+  warlock:
+    invocations: [pact-of-the-tome]
+    cantrips: [eldritch-blast, prestidigitation]
+    preparedSpells: [charm-person, hex]
+  wizard:
+    cantrips: [light, mage-hand, ray-of-frost]
+    spellbookSpells: [detect-magic, feather-fall, mage-armor, magic-missile, sleep, thunderwave]
+    preparedSpells: [mage-armor, feather-fall, sleep, magic-missile]
+
+fightingStyleIntros:
+  箭術: |-
+    遠程武器的攻擊檢定 +2，更容易命中。
+    適合主要用弓或弩的戰士。
+  防禦: |-
+    只要穿著護甲，AC（護甲等級）+1，更難被打中。
+    適合所有穿甲的戰士。
+  巨武器戰鬥: |-
+    用雙手或兩用武器時，傷害骰擲出 1 或 2 都當 3 算。
+    適合巨劍、巨斧、長劍這類武器。
+  雙武器戰鬥: |-
+    兩手各拿輕型武器時，額外那一擊的傷害也能加屬性調整值。
+    適合彎刀配短劍這類組合。
+  活俠忘形: |-
+    手上的近戰武器都能丟出去攻擊（射程 20/60 呎）。
+    適合想近戰、偶爾也要遠攻的戰士。
+
+weaponMasterySummaries:
+  順劈: 近戰命中後，可再攻擊旁邊另一個敵人（不加屬性調整值）。每回合一次。
+  劃傷: 沒打中也會造成傷害，數值等於這次攻擊的屬性調整值。
+  迅切: 輕型武器的額外攻擊可併入攻擊動作，不必用附贈動作。每回合一次。
+  推離: 命中大型或更小的敵人時，可把它推開最多 10 呎。
+  削弱: 命中後，目標在你下回合開始前的下一次攻擊有劣勢。
+  緩速: 命中並造成傷害時，目標速度降低 10 呎，直到你下回合開始。
+  失衡: 命中後，可逼目標做體質豁免，失敗就倒地。
+  侵擾: 命中並造成傷害後，你下回合結束前對它的下一次攻擊有優勢。
+
+alignmentDescriptions:
+  LG: 守規矩，也真心幫助別人。
+  NG: 想做好事，不特別在意規矩。
+  CG: 跟著良心走，不喜歡被約束。
+  LN: 照規矩、傳統或自己的信條行事。
+  TN: 不偏向任何一方，看情況行動。
+  CN: 重視自由，想做什麼就做什麼。
+  LE: 利用規則和秩序，達成自己的目的。
+  NE: 只顧自己，傷害別人也不在乎。
+  CE: 任性破壞，不在乎別人死活。
+
+# 只有可選多種主手的職業需要短評。戰士和遊俠的主手搭配相同。
+mainHandNotes:
+  barbarian:
+    巨斧: 雙手拿，單次傷害高。
+    手斧: 兩手各拿一把，也能投擲。攻擊後可用另一把多砍一次。
+  fighter: &rangedDual
+    長弓: 雙手拿，遠距離射擊，射程 150／600 呎。
+    彎刀: 近戰，可用敏捷攻擊。副手拿短劍，攻擊後可多砍一次。
+    短劍: 近戰，可用敏捷攻擊。副手拿彎刀，攻擊後可多砍一次。
+  monk:
+    短矛: 近戰或投擲都行，投擲射程 20／60 呎。
+    匕首: 輕巧，也能投擲，初始裝備有好幾把可丟。
+  paladin:
+    長劍: 近戰主武器，另一手舉盾。
+    標槍: 可投擲攻擊遠處敵人，射程 30／120 呎，另一手舉盾。
+  ranger: *rangedDual
+  rogue:
+    短弓: 雙手拿，遠距離射擊，射程 80／320 呎。可以偷襲。
+    短劍: 近戰，可用敏捷攻擊。可以偷襲。
+    匕首: 近戰或投擲，可用敏捷攻擊。可以偷襲。
 
 # 依職業和初始裝備組合 ID 指定預設裝備與持用選項。
 loadouts:

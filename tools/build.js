@@ -192,7 +192,7 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
   checkFeatSpells(feats, spells);
   // 快速創角僅依公開職業驗證與產生，私人子職和兼職補充另寫入本機的私人資料檔。
   const { classes: publicClasses, multiclassRules: publicMulticlassRules } = loadContent({ packs: ["srd"] });
-  const quickBuild = loadQuickBuild(publicClasses, backgrounds, races);
+  const quickBuild = loadQuickBuild(publicClasses, backgrounds, races, feats);
   const idProblems = [
     ...checkRuleIdBaseline(reference, core, quickBuild, { update: updateIdBaseline }),
     ...checkEquipmentIdBaseline(equipment, { update: updateIdBaseline }),

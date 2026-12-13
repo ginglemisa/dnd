@@ -527,7 +527,14 @@ description: |
 - 建置檢查技能、工具與工具組、專長（須是起源專長）、法術列表的職業是否存在。
 - `npm run build` 產生根目錄的 `background-content.generated.js`：`backgroundRules` 是結構化規則（含 `source`），`backgroundText` 是組好的顯示文字。網站經 `character-rules.js` 的 `getBackgroundRules`、`getBackgroundText`、`getBackgroundSource` 讀取，不從顯示文字反推規則。
 - 自訂背景不是內容檔：作品在自訂內容庫（`user-content.js`，ID `user-bg-…`），掛成同樣的規則結構（`backgroundRules[作品 ID]`，來源 `user`），來源標籤是「自創」（只在選單分組、分享頁與總覽出現；內容檔的 `extended` 才是「擴充」）。內建背景 ID 不能用 `user-` 開頭（建置檢查）。
-- 快速創角的背景卡片順序在 `quick-build.js` 的 `BACKGROUND_ORDER`，起源專長簡介在 `ORIGIN_FEAT_BLURBS`。推薦配點寫在 [quick-build.yaml](srd/quick-build.yaml) 的 `abilityPresets`。有 `classTypes` 的職業須為每個類型提供完整的 `職業ID:類型ID` 鍵，其他職業直接用職業 ID。未另指定配點的背景會沿用同一配置的預設分數，依該背景可選的屬性安排加值。
+
+## 快速創角
+
+[quick-build.yaml](srd/quick-build.yaml) 維護快速創角專用的推薦與短評，格式見 [quick-build.schema.json](schema/quick-build.schema.json)。背景卡片順序與角色卡選單不同，`backgroundOrder` 須剛好列出全部內建背景各一次。陣營沿用角色卡選單的順序與名稱，短評只寫說明。
+
+- 職業類型的標題與引導句寫在 `classTypeCopy`。有 `classTypes` 的職業須為每個類型提供完整的 `職業ID:類型ID` 推薦配點（`abilityPresets`），其他職業直接用職業 ID。未另指定配點的背景會沿用同一配置的預設分數，依該背景可選的屬性安排加值。
+- `levelOneDefaults` 只列要預填的職業與選項。法術填職業法表的法術 ID，法師的準備法術須在推薦法術書內。精通填武器名稱，祈喚沿用草稿值（職業附錄 ID 去掉 `warlock-`）。這些清單不決定可選名額，也不取代玩家已填的選擇。
+- 起源專長與戰鬥風格短評依專長 ID 編寫。武器精通短評以精通名稱為鍵，不必重寫名稱前綴。主手說明只涵蓋 `loadouts` 中同一組裝備可選多種主手的武器。建置會核對以上清單是否與選項一致。
 
 ## 種族
 
@@ -622,7 +629,7 @@ pdf:
 
 - 建置檢查技能、法術、自選戲法、語言、資源與動作的對應，以及 `race-id-baseline.json`（種族 ID、血統選單與選項值、草稿欄位與值、跑團動作 key、資源 key、勾選框前綴、種族法術來源識別碼）。
 - `npm run build` 產生根目錄的 `race-content.generated.js`：`raceRules` 是結構化規則，`raceText` 是組好的顯示文字（種族頁 HTML、跑團純文字、動作說明、提示、PDF 行）。網站經 `character-rules.js` 的 `getRaceRules`、`getRaceText`、`getAllRaceRules`、`getRaceChoiceOption` 讀取，不從顯示文字反推規則。
-- 新增種族或血統時，在 [quick-build.yaml](srd/quick-build.yaml) 補上種族卡片說明（`raceCards`，以種族 ID 為鍵）或血統短評（`lineages`，以草稿值為鍵）。建置會核對是否齊全。
+- 新增種族或血統時，在 [quick-build.yaml](srd/quick-build.yaml) 補上種族卡片說明（`raceCards`，以種族 ID 為鍵）或血統短評（`lineages`，以草稿值為鍵，適用 `draftField` 為 `lineage` 或 `legacy`）。完成摘要的速度、體型、黑暗視覺、血統抗性與法術沿用種族規則及法術目錄。龍裔與提夫林的血統須有 `resistance`，提夫林另須有 `short`。
 
 ## 法術
 

@@ -169,7 +169,7 @@ function loadLanguageOptions() {
   return { base, rare };
 }
 
-// 只核對表單是否支援 YAML 的選項。開發伺服器重複建置時，首頁有變才重解析。
+// 核對表單是否支援 YAML 的選項，快速創角也沿用靜態陣營選單。首頁有變才重解析。
 let indexSource;
 let indexSelects;
 function readIndexSelectOptions(id) {
