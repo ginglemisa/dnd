@@ -422,20 +422,21 @@ async function verifyWorkspace(browser, url) {
     const beforeOlderPage = await page.evaluate(id => WorkspaceCharacters.get(id), firstId);
     assert.deepEqual(JSON.parse(beforeOlderPage.settings[prefsKey]).customActions[0].resolution, resolution);
 
-    const olderPage = await context.newPage();
-    await olderPage.route(url => url.pathname === "/character-migrations.js", async route => {
-      const response = await route.fetch();
-      const source = await response.text();
-      const priorVersion = source.replace("const CHARACTER_STATE_VERSION = 12;", "const CHARACTER_STATE_VERSION = 8;");
-      assert.notEqual(priorVersion, source);
-      await route.fulfill({ response, body: priorVersion });
-    });
-    await olderPage.goto(firstUrl);
-    assert.equal(await olderPage.evaluate(() => CHARACTER_STATE_VERSION), 8);
-    await olderPage.getByText(/這份角色資料是較新版本/u).waitFor();
-    await olderPage.close();
-    assert.deepEqual(await page.evaluate(id => WorkspaceCharacters.get(id), firstId), beforeOlderPage,
-      "a previous reader leaves the saved role and its resolution intact");
+    // 在獨立工作區建立同一份含自訂動作的未來版本，讓未修改的讀取端實際拒絕它。
+    const reader = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    try {
+      await enterHome(reader, url);
+      const future = await reader.evaluate(async ({ state, settings }) => {
+        const copy = await WorkspaceCharacters.create(state);
+        WorkspaceCharacters.openRecord({ ...copy, settings });
+        return WorkspaceCharacters.save({ ...state, __saveVersion: CHARACTER_STATE_VERSION + 1 });
+      }, beforeOlderPage);
+      assert.deepEqual(future.settings, beforeOlderPage.settings);
+      await reader.goto(roleUrl(url, future.id));
+      await reader.getByText(/這份角色資料是較新版本/u).waitFor();
+      assert.deepEqual(await reader.evaluate(id => WorkspaceCharacters.get(id), future.id), future,
+        "a previous reader leaves the saved role and its resolution intact");
+    } finally { await reader.close(); }
 
     const other = await context.newPage();
     await enterHome(other, url);
