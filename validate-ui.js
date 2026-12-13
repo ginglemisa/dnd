@@ -1186,6 +1186,19 @@ async function verifyScrollButtonsInModals(browser, url) {
     };
 
     assert.equal((await state()).visible, false, "scroll buttons start hidden");
+    // 搜尋鈕首次出現及換頁後都要緊接頁籤列，包含同一幀內接連切換。
+    for (const tab of ["spells", "equipment"]) {
+      await page.evaluate(tab => { showTab("basic"); showTab(tab); }, tab);
+      await settled();
+      const button = page.locator(tab === "spells" ? "#spell-search-fab" : "#equipment-search-fab");
+      assert.equal(await button.isVisible(), true);
+      assert.equal(await button.evaluate(el => {
+        const bottom = document.querySelector(".tabs-shell").getBoundingClientRect().bottom;
+        return Math.abs(el.getBoundingClientRect().top - Math.max(56, Math.round(bottom - 4))) < 1;
+      }), true, tab + " search button follows the tab bar");
+    }
+    await page.evaluate(() => showTab("basic"));
+    await settled();
     await page.evaluate(() => document.getElementById("scroll-buttons-toggle").click());
     const onPage = await state();
     assert.deepEqual([onPage.visible, onPage.inModal, onPage.inline], [true, false, ["||", "||"]], "on the page the buttons keep the stylesheet position");
@@ -1228,7 +1241,10 @@ async function verifyScrollButtonsInModals(browser, url) {
     await page.keyboard.press("Escape");
 
     // 認識神祇。
+    assert.equal(await page.locator("#deity-info-content .deity-item").count(), 0);
     await openMenuButton("reference-deities-btn");
+    assert.equal(await page.locator("#deity-info-content .deity-item").count(),
+      await page.evaluate(() => ReferenceData.deities.groups.reduce((sum, group) => sum + group.items.length, 0)));
     await scrollBothWays(".deity-info-content", "deities");
     await page.keyboard.press("Escape");
     await settled();
@@ -2268,6 +2284,15 @@ async function verifyPageSwipe(browser, url) {
     await settle(page);
     assert.equal((await read(page)).tab, "equipment", "swipes follow the tab button order");
     assert.equal(await page.evaluate(() => window.dndStorage.getItem("activeTab")), "equipment", "the switch goes through showTab");
+    // 第一次預覽動作頁時，量高度前要有完整的速查；放手取消不變更分頁記憶。
+    assert.equal(await page.locator("#action-option-grid button").count(), 0);
+    await touch.drag([120, y], [55, y], { hold: 150, release: false });
+    assert.deepEqual((await read(page)).sides.map(side => side.id), ["tab-actions"]);
+    assert.equal(await page.locator('#action-option-grid [data-action-option-key="attack"]').count(), 1);
+    await touch.end();
+    await settle(page);
+    assert.equal((await read(page)).tab, "equipment");
+    assert.equal(await page.evaluate(() => window.dndStorage.getItem("activeTab")), "equipment");
     // 甩動：距離短但夠快就換頁；同樣距離慢慢拖則留在原頁。
     await touch.drag([120, y], [240, y], { steps: 4, stepMs: 0 });
     await settle(page);
@@ -4063,6 +4088,8 @@ async function verifyCharacterFeatures(browser, url) {
   const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
   try {
     await gotoWorkspaceSheet(page, url);
+    assert.equal(await page.locator("#character-features-picker [data-picker-value]").count(), 0,
+      "opening a character leaves the hidden reference picker unbuilt");
     assert.equal(await page.locator("#character-choice-warning-toggle").isVisible(), false, "no missing choices keeps the warning toggle hidden");
     await page.locator("#class").selectOption("druid");
     await page.locator("#level").selectOption("8");
@@ -8630,6 +8657,18 @@ async function verifyClassPicks(browser, url) {
     await page.locator("#level").selectOption("1");
     current = await slots(page);
     assert.deepEqual(current.map(slot => [slot.value, slot.hidden]), [["長劍", false], ["巨劍", false], ["長弓", false], ["戰錘", true], ["", true], ["", true]], "a higher-level mastery stays saved while hidden");
+    const refreshed = await page.evaluate(() => {
+      const controls = getWeaponMasteryPickControls();
+      const selected = controls.map(select => select.selectedOptions[0]);
+      renderClassPickChoices();
+      const retained = controls.every((select, index) => select.selectedOptions[0] === selected[index]);
+      const label = selected[3].textContent;
+      selected[3].textContent = "過期的選項名稱";
+      renderClassPickChoices();
+      return { retained, updated: controls[3].selectedOptions[0].textContent === label };
+    });
+    assert.deepEqual(refreshed, { retained: true, updated: true }, "unchanged mastery lists retain options and stale labels refresh");
+    assert.deepEqual(await slots(page), current, "refreshing choices retains hidden values and duplicate exclusions");
 
     // Autosave, JSON with the class after the selects, and share restore the choices.
     await page.evaluate(() => saveAllFields());

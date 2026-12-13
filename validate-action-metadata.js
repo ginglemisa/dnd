@@ -6257,13 +6257,23 @@ async function verifyUnarmedStrikes(browser, url) {
 
     // 角色卡動作頁正打開「徒手」的說明時，改力量或換武器會跟著更新。
     await rows();
+    assert.equal(await page.locator("#action-option-grid button").count(), 0, "restoring attacks does not build the hidden reference");
+    const beforeActions = await page.evaluate(() => collectStateObject());
     await page.evaluate(() => showTab("actions"));
+    assert.deepEqual(await page.evaluate(() => collectStateObject()), beforeActions, "opening the reference leaves saved attack fields intact");
     // 動作頁改版（#197）後，徒手是「攻擊」底下的一段。
-    await page.locator('#action-option-grid [data-action-option-key="attack"]').click();
     const sheetUnarmedLine = () => page.evaluate(() => document.querySelector('#action-description [data-action-detail="unarmed"] .action-description-copy').textContent.split("\n").pop());
     assert.equal(await sheetUnarmedLine(), "目前（徒手）：命中 +5，傷害 4鈍擊。");
+    await page.locator('#action-option-grid [data-action-option-key="attack"]').click();
+    const unchanged = await page.locator('#action-description [data-action-detail="unarmed"] .action-description-copy').evaluate(copy => {
+      ActionPanel.refreshUnarmedDescription();
+      return copy.isConnected;
+    });
+    assert(unchanged, "recomputing the same attack keeps the existing description");
+    const grapple = await page.locator('#action-description [data-action-detail="grapple"]').elementHandle();
     await page.evaluate(() => { const str = document.getElementById("str"); str.value = "18"; str.dispatchEvent(new Event("input", { bubbles: true })); str.dispatchEvent(new Event("change", { bubbles: true })); });
     await page.waitForFunction(() => document.querySelector('#action-description [data-action-detail="unarmed"] .action-description-copy').textContent.endsWith("命中 +6，傷害 5鈍擊。"), null, { timeout: 3000 });
+    assert.equal(await grapple.evaluate(section => section.isConnected), true, "new attack values leave unrelated rules intact");
     await page.evaluate(() => showTab("basic"));
 
     // 荒野形態的進階裝備欄：投擲的臨時武器標「（投擲）」，徒手不列。

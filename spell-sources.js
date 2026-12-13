@@ -413,11 +413,14 @@ function getMagicInitiateSpellPlaceholder(field) {
   return "--法術--";
 }
 
-function renderSpellOptionsForMagicInitiate(classValue, level, placeholder, previousValue = "") { const spells=classValue?getClassSpells(classValue,level):[];return {html:'<option value="">'+escapeHtml(placeholder)+'</option>'+spellOptionsHtml(spells),value:spells.some(spell=>spell.spellId===previousValue)?previousValue:""}; }
+function magicInitiateSpellOptionsHtml(spells, placeholder) {
+  return '<option value="">' + escapeHtml(placeholder) + '</option>' + spellOptionsHtml(spells);
+}
 
 function updateMagicInitiateSpellOptions(row) {
   const classValue = getMagicInitiateSelect(row, "class")?.value || "";
   const preparedIds = new Set((window.SpellManagement?.getEntries({ availableOnly: true }) || []).map(entry => entry.spellId));
+  const cantrips = getClassSpells(classValue, "cantrips");
   [
     { field: "cantrip1", level: "cantrips" },
     { field: "cantrip2", level: "cantrips" },
@@ -427,17 +430,17 @@ function updateMagicInitiateSpellOptions(row) {
     if (!select) return;
     const previousValue = select.value;
     const preserveUnknown = select.selectedOptions[0]?.dataset.restoredUnknown === "true";
-    const rendered = renderSpellOptionsForMagicInitiate(
-      classValue,
-      level,
-      getMagicInitiateSpellPlaceholder(field),
-      previousValue
-    );
-    select.innerHTML = rendered.html;
+    // 同一法表重算專長時，名稱和「已準備」由下方更新。清單異動或自創法術
+    // 重新出現時仍須重建，才能正確恢復選項群組與可選狀態。
+    const spells = level === "cantrips" ? cantrips : getClassSpells(classValue, level);
+    const current = select.options;
+    const unchanged = current.length === spells.length + 1 && spells.every((spell, index) =>
+      current[index + 1].value === spell.spellId && !current[index + 1].dataset.restoredUnknown);
+    if (!unchanged) select.innerHTML = magicInitiateSpellOptionsHtml(spells, getMagicInitiateSpellPlaceholder(field));
     // 找不到的自創法術（刪除、其他分頁改了內容庫之後重畫）保留原值；其他舊資料照舊。
     if (keepMissingCustomSpellOption(select, previousValue)) { /* 保留 */ }
     else if (preserveUnknown) restoreFeatSelectValue(select, previousValue);
-    else select.value = rendered.value;
+    else select.value = spells.some(spell => spell.spellId === previousValue) ? previousValue : "";
     syncMagicInitiateSpellDetailButton(select);
     markPreparedSpellOptions(select, preparedIds);
   });
@@ -490,26 +493,16 @@ function updateMagicInitiateControlsForRow(row, options = {}) {
 }
 
 // defaultClass：背景魔法學徒的法術列表（職業 ID，背景內容檔的 feat.spellList）；空字串時不預設。
-function applyMagicInitiateBackgroundDefault(featSelect, defaultClass, options = {}) {
+function applyMagicInitiateBackgroundDefault(featSelect, defaultClass) {
   const row = featSelect?.closest?.(".form-row");
   if (!row) return;
 
-  updateMagicInitiateControlsForRow(row, { sync: false });
   const classSelect = getMagicInitiateSelect(row, "class");
   if (isMagicInitiateFeatSelectedInRow(row) && classSelect && defaultClass) {
     // 內建背景的法術列表照內容檔固定；自創背景的「預設法術列表」只在還沒選時先選好，玩家可以在專長列改，改過的照留（規劃 21.35）。
     const userBackground = row.dataset.featSource === "background" && getBackgroundSource(document.getElementById("background")?.value || "") === "user";
-    if (!userBackground || !classSelect.value) {
-      classSelect.value = defaultClass;
-      updateMagicInitiateSpellOptions(row);
-    }
+    if (!userBackground || !classSelect.value) classSelect.value = defaultClass;
     classSelect.disabled = isDerivedFeatRow(row) && !userBackground;
-  }
-
-  if (options.sync !== false) {
-    syncMagicInitiateDerivedSpellRows();
-    updateSpellCastingStatsVisibility();
-    updateSpellsByClassLevel();
   }
 }
 

@@ -171,7 +171,8 @@
       this.pointBuyScrollRenderPending = false;
       this.pointBuyPreviewSnapshot = null;
       this.pointBuyScrollLocked = false;
-      this.lastTourScrollY = window.scrollY;
+      // start() 會記下實際位置，建立導覽時不必提前觸發角色卡排版。
+      this.lastTourScrollY = 0;
       this.bodyTouchActionSnapshot = null;
       this.quickBuildDecisionPending = false;
       this.abilityMenuGuideActive = false;

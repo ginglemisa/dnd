@@ -2,13 +2,23 @@
   const tabsShell = document.querySelector(".tabs-shell");
   if (!tabsShell) return;
 
+  let pending = false;
   const updateFloatingTopOffset = () => {
+    pending = false;
+    // 直接寫在兩顆搜尋鈕上，避免根元素的繼承變數讓整張角色卡重算樣式。
+    // 隱藏的那顆也先定位，首次切頁時就不會從預設位置滑入。
     const shellRect = tabsShell.getBoundingClientRect();
     const safeOffset = Math.max(Math.round(shellRect.bottom - 4), 56);
-    document.documentElement.style.setProperty("--floating-top-offset", `${safeOffset}px`);
+    for (const id of ["spell-search-fab", "equipment-search-fab"]) {
+      document.getElementById(id)?.style.setProperty("--floating-top-offset", `${safeOffset}px`);
+    }
   };
 
-  const rafUpdateFloatingTopOffset = () => window.requestAnimationFrame(updateFloatingTopOffset);
+  const rafUpdateFloatingTopOffset = () => {
+    if (pending) return;
+    pending = true;
+    window.requestAnimationFrame(updateFloatingTopOffset);
+  };
 
   const resizeObserver = window.ResizeObserver ? new ResizeObserver(rafUpdateFloatingTopOffset) : null;
   resizeObserver?.observe(tabsShell);
@@ -24,7 +34,7 @@
   window.addEventListener("resize", rafUpdateFloatingTopOffset, { passive: true });
   window.addEventListener("orientationchange", rafUpdateFloatingTopOffset, { passive: true });
   window.addEventListener("tabchange", rafUpdateFloatingTopOffset);
-  updateFloatingTopOffset();
+  rafUpdateFloatingTopOffset();
 })();
 
 // 捲動按鈕（工具選單的開關）：平常捲整頁；有視窗開著時改捲最上層視窗的內容區，

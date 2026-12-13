@@ -382,6 +382,18 @@ async function verifySynchronousRestore(browser, url) {
     assert.deepEqual(result.nested.collected, result.state);
     assert.deepEqual(result.nested.saved, result.state);
 
+    // 法表不變時重算專長只要更新「已準備」標記，避免一再替換所有 option。
+    const magicChoices = await page.evaluate(() => {
+      const controls = ["cantrip-1", "cantrip-2", "level-1"].map(field =>
+        document.getElementById("derived-feat-background-magic-initiate-" + field));
+      const selected = controls.map(select => select.selectedOptions[0]);
+      controls.forEach(select => markPreparedSpellOptions(select, new Set()));
+      syncDerivedFeatRows();
+      return controls.map((select, index) => [select.value, select.selectedOptions[0] === selected[index],
+        select.selectedOptions[0].textContent.endsWith("（已準備）")]);
+    });
+    assert.deepEqual(magicChoices, [["light", true, true], ["guidance", true, true], ["bless", true, true]]);
+
     // 快速創角等入口在首次開啟裝備頁前就能查規則。用已還原的匕首按鈕觸發同一個事件。
     const rule = await page.locator("#equipment-loadout-summary-content .weapon-rule-link").first().evaluate(button => {
       const { weaponRule, weaponRuleKind } = button.dataset;
@@ -2995,6 +3007,8 @@ async function verifyMissingCustomSpellChoices(browser, url) {
     const kept = { value: work.spellId, text: "找不到的自創法術", disabled: true, saved: work.spellId };
     let changes = 0;
     await select.evaluate(node => node.addEventListener("change", () => { window.missingChoiceChanges = (window.missingChoiceChanges || 0) + 1; }));
+    await page.evaluate(spell => UserContent.saveSpell({ ...spell, nameZh: "改名的法術" }, spell.spellId), work);
+    assert.match((await view()).text, /^改名的法術/u, "renaming a spell refreshes its label even when the list of IDs is unchanged");
     // 刪除（和總覽刪除一樣經 UserContent.removeSpell，選單隨法術目錄重畫）。
     await page.evaluate(id => UserContent.removeSpell(id), work.spellId);
     await page.waitForFunction(field => document.getElementById(field).selectedOptions[0]?.dataset.missingCustomSpell === "true", FIELD);

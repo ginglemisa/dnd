@@ -245,7 +245,8 @@
     return labels;
   }
 
-  let currentMode = "action";
+  // 與角色卡速查第一次選到的「攻擊」一致，尚未建立速查時也沿用相同的通知條件。
+  let currentMode = "basic";
   let scheduledRefresh = 0;
 
   function sourceToPlainText(raw) {
@@ -758,11 +759,13 @@
     });
   }
 
-  function createDescriptionCopy(text) {
+  let sheetUnarmedCopy = null;
+  function createDescriptionCopy(option) {
     const copy = document.createElement("div");
     copy.className = "action-description-copy";
-    if (globalScope.RuleReferences) globalScope.RuleReferences.appendText(copy, text);
-    else copy.textContent = text;
+    if (globalScope.RuleReferences) globalScope.RuleReferences.appendText(copy, option.description);
+    else copy.textContent = option.description;
+    if (option.key === "unarmed") sheetUnarmedCopy = { copy, option };
     return copy;
   }
 
@@ -792,19 +795,18 @@
   }
 
   // 「徒手」（含攻擊動作底下的那一段）在顯示時才接上目前的數值，按鈕列建好之後屬性或裝備改了也是目前的數值。
-  let sheetDescriptionState = null;
   function renderDescription(description, option, details = []) {
     option = withUnarmedStrikeNumbers(option);
     details = details.map(detail => withUnarmedStrikeNumbers(detail));
-    if (description?.id === "action-description") sheetDescriptionState = { description, option, details };
+    if (description.id === "action-description") sheetUnarmedCopy = null;
     const sections = details.map(detail => {
       const section = document.createElement("div");
       section.className = "action-description-section";
       section.dataset.actionDetail = detail.key;
-      section.append(createDescriptionHeading(detail), createDescriptionCopy(detail.description));
+      section.append(createDescriptionHeading(detail), createDescriptionCopy(detail));
       return section;
     });
-    description.replaceChildren(createDescriptionHeading(option), createDescriptionCopy(option.description), ...sections);
+    description.replaceChildren(createDescriptionHeading(option), createDescriptionCopy(option), ...sections);
   }
 
 function getButtonLabel(option) {
@@ -870,9 +872,10 @@ function getModeOptions(mode) {
 
   // 角色卡動作頁正顯示「徒手」（攻擊動作底下那一段）的說明時重繪（攻擊列重算時由 sheet-attacks.js 的 renderHandAttacks 呼叫），數值跟著屬性與裝備更新。
   function refreshUnarmedDescription() {
-    const state = sheetDescriptionState;
-    if (!state?.description.isConnected || ![state.option, ...state.details].some(item => item?.key === "unarmed")) return;
-    renderDescription(state.description, state.option, state.details);
+    const state = sheetUnarmedCopy;
+    if (!state?.copy.isConnected) return;
+    const option = withUnarmedStrikeNumbers(state.option);
+    if (option.description !== state.option.description) state.copy.replaceWith(createDescriptionCopy(option));
   }
 
   function getPublicTabletopModeOptions(mode) {
@@ -991,10 +994,7 @@ function getModeOptions(mode) {
     globalScope.addEventListener("spellmanagementchange", scheduleDynamicRefresh);
   }
 
-  function initializeActionPanel() {
-    const sheet = document.getElementById("tab-actions");
-    if (!sheet) return;
-
+  function mountActionReferences(sheet) {
     sheet.querySelectorAll(".combat-guide-tabs, .action-mode-tabs").forEach(bindRuleTabs);
     const labels = { basic: "動作", bonus: "附贈", reaction: "反應", movement: "移動" };
     // 這三種效果跟著該次攻擊的來源走，可能出現在攻擊動作或反應中。
@@ -1045,7 +1045,24 @@ function getModeOptions(mode) {
         "\n\n已有英雄激勵時再次獲得，可以把新獲得的那一次給尚未擁有英雄激勵的玩家角色，否則會失去這次獎勵。"
     } : option);
     mountReferenceChoices("action-reference-other-grid", "action-reference-other-description", [...otherRules, ...speedKeys.map(key => byKey.get(key))]);
+  }
+
+  function initializeActionPanel() {
+    const sheet = document.getElementById("tab-actions");
+    if (!sheet) return;
+    // 跑團模式隨時需要角色來源；速查沒有存檔欄位，首次切入或預覽時才照當下數值建立。
     observeDynamicSources();
+    function mount() {
+      mountActionReferences(sheet);
+      sheet.removeEventListener("page-swipe-preview", mount);
+      globalScope.removeEventListener("tabchange", onTabChange);
+    }
+    function onTabChange() {
+      if (sheet.classList.contains("active")) mount();
+    }
+    sheet.addEventListener("page-swipe-preview", mount);
+    globalScope.addEventListener("tabchange", onTabChange);
+    onTabChange();
   }
 
   globalScope.ActionPanel = Object.freeze({

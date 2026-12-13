@@ -967,9 +967,8 @@ function setDerivedFeatRowValues(row, spec) {
   syncUserFeatControls(row);
   updateFeatDesc(select.id, desc.id);
   updateMagicInitiateControlIds(row, select.id);
-  updateMagicInitiateControlsForRow(row, { sync: false });
-  // refreshFeatRows reconciles sources once all derived rows are ready.
-  if (spec.fixed && spec.key === "background" && !isManualFeatManagementEnabled()) applyMagicInitiateBackgroundDefault(select, spec.spellList, { sync: false });
+  // 先指定背景法表，待 refreshFeatRows 統一更新每列的魔法學徒選單。
+  if (spec.fixed && spec.key === "background" && !isManualFeatManagementEnabled()) applyMagicInitiateBackgroundDefault(select, spec.spellList);
 }
 
 function syncDerivedFeatRows() {

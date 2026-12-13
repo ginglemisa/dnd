@@ -22,7 +22,8 @@ function setupDeityInfoModal() {
   const content = document.getElementById("deity-info-content");
   const closeBtn = modal.querySelector(".deity-info-close");
 
-  if (content) {
+  function renderDeities() {
+    if (!content || content.childElementCount) return;
     content.innerHTML = DEITY_INFO_GROUPS.map((group) => `
       <section class="deity-group">
         <h4>${escapeHtml(group.title)}</h4>
@@ -43,6 +44,7 @@ function setupDeityInfoModal() {
   }
 
   const setOpen = (open) => {
+    if (open) renderDeities();
     if (!open && modal.contains(document.activeElement)) openBtn.focus();
     modal.inert = !open;
     modal.classList.toggle("open", open);
