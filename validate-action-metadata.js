@@ -10,6 +10,7 @@ const vm = require("node:vm");
 const http = require("node:http");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
+const { importQuickBuild } = require("./tools/regression-quick-build");
 const { gotoWorkspaceSheet, disableClassPrompts } = require("./tools/regression-workspace");
 
 // Captured from parser-assisted output at 76a4172, before disconnecting it.
@@ -2992,27 +2993,6 @@ async function verifyAutomaticFeatRows(browser, url) {
     assert.equal(after.focusedId, id, `${id}: selection retains control focus`);
   };
   try {
-    await page.route("**/quick-build.js?*", async route => {
-      const response = await route.fetch();
-      const source = (await response.text()).replace("  window.quickBuild = {", `
-        window.__testAutomaticFeatImport = () => {
-          draft = createDraft();
-          Object.assign(draft.choices, { class: 'fighter', background: 'soldier', race: 'human',
-            raceOptions: { feat: '魔法學徒', featOptions: { spellClass: 'wizard', cantrips: ['light', 'mage-hand'], levelOneSpells: ['shield'] } },
-            levelOne: { fightingStyle: '防禦' } });
-          draft = reconcileDraft(draft);
-          const warnings = [];
-          resetMobileCardForImport(warnings);
-          setMobileField('class', 'fighter', warnings);
-          setMobileField('level', '1', warnings);
-          setMobileField('background', 'soldier', warnings);
-          setMobileField('race', 'human', warnings);
-          importMobileFeats(warnings);
-          return warnings;
-        };
-        window.quickBuild = {`);
-      await route.fulfill({ response, body: source });
-    });
     await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => !!window.TabletopMode);
     if (await page.locator("#legal-dismiss").isVisible()) await page.check("#legal-dismiss");
@@ -3317,7 +3297,11 @@ async function verifyAutomaticFeatRows(browser, url) {
     await page.evaluate(() => openCharacterFeatures("class"));
     await page.check("#paladin-blessed-warrior");
     assert.equal(await page.locator("#derived-feat-fighting-style-paladin").count(), 0, "caster alternative removes style");
-    assert.deepEqual(await page.evaluate(() => __testAutomaticFeatImport()), [], "quick-build feat import has no warnings");
+    await importQuickBuild(page, {
+      class: "fighter", background: "soldier", race: "human",
+      raceOptions: { feat: "魔法學徒", featOptions: { spellClass: "wizard", cantrips: ["light", "mage-hand"], levelOneSpells: ["shield"] } },
+      levelOne: { fightingStyle: "防禦" }
+    });
     assert.equal(await page.inputValue("#derived-feat-human-origin"), "魔法學徒", "quick-build uses human source");
     assert.equal(await page.inputValue("#derived-feat-fighting-style-fighter"), "防禦", "quick-build uses style source");
     assert.equal(await page.inputValue("#derived-feat-human-origin-magic-initiate-level-1"), "shield");
