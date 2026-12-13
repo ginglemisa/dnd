@@ -28,6 +28,11 @@ function canParseDiceExpression(expression) {
 // 法術資料來自 npm run build 產生的 spell-content.generated.js（spell-list.js 只建立索引與 API）。
 const spellSource = `${fs.readFileSync("spell-content.generated.js", "utf8")}\n${fs.readFileSync("spell-list.js", "utf8")}`;
 const catalog = loadSpellCatalog(spellSource);
+assert.deepEqual([...catalog.getAllSpells()].filter(spell => catalog.getPersistentEffect(spell.spellId))
+  .map(spell => spell.spellId).sort(), ["barkskin", "longstrider", "mage-armor", "shillelagh"]);
+assert.equal(catalog.getPersistentEffect("custom-spell-longstrider"), undefined);
+assert.equal(catalog.getPersistentEffect("__proto__"), undefined);
+assert(Object.isFrozen(catalog.getPersistentEffect("shillelagh").weaponDamage.weapons));
 // 只供查閱（只有 SRD 版）的路徑：目前全部法術都有網站版，沒有真實例子。改用假目錄：把幾個法術改成建置對沒有 site 的法術
 // 產生的形狀（spellRules 沒有 playable、spellText 沒有這一筆，outcomes 照舊供物品施法），其餘與真實產物相同。
 const referenceOnlySpellIds = ["chain-lightning", "disintegrate", "fire-storm", "heal", "prismatic-spray", "tsunami",
@@ -250,9 +255,9 @@ assertSameValues(candidatesWithoutOutcome, [
 ],"只有明確排除或非傷害／治療結果的數字法術可沒有 outcome metadata");
 
 require("./tabletop-mode.js");
-const rulesSandbox = { window: {} };
+const rulesSandbox = { window: { SpellCatalog: catalog } };
 // character-rules.js reads class mechanics (spell slots) from the generated class content (npm run build).
-vm.runInNewContext(`${fs.readFileSync("class-content.generated.js", "utf8")}\n${fs.readFileSync("character-rules.js", "utf8")}`, rulesSandbox);
+vm.runInNewContext(`${fs.readFileSync("core-rules.generated.js", "utf8")}\n${fs.readFileSync("class-content.generated.js", "utf8")}\n${fs.readFileSync("character-rules.js", "utf8")}`, rulesSandbox);
 globalThis.getSpellSlotCounts = rulesSandbox.window.getSpellSlotCounts;
 globalThis.getDamageTypeLabel = rulesSandbox.window.getDamageTypeLabel;
 // 法師 11–20 級的法術位：11 級 6 環、13 級 7 環、15 級 8 環、17 級 9 環，18～20 級補到 SRD 特性表的數量。
@@ -971,6 +976,28 @@ rollFields["spell-attack-bonus"] = "";
 assert.throws(() => buildRolls("fire-bolt"), /Missing spell attack bonus/);
 
 const tabletopModeSource = fs.readFileSync("tabletop-mode.js", "utf8");
+// 改動記憶體中的法術規則，保留舊說明文字，驗證摘要、傷害骰與手持條件都跟著同一份資料走。
+{
+  const changed = loadSpellCatalog(`${fs.readFileSync("spell-content.generated.js", "utf8")}
+    spellRules.longstrider.persistentEffect.speedBonus = 15;
+    spellRules.shillelagh.persistentEffect.weaponDamage.cantripAt11 = "2d4";
+    spellRules.shillelagh.persistentEffect.weaponDamage.originalTypes = { "長棍": "bludgeoning" };
+    ${fs.readFileSync("spell-list.js", "utf8")}`);
+  const sandbox = { SpellCatalog: changed };
+  sandbox.window = sandbox;
+  vm.runInNewContext([tabletopModeSource, ...["core-rules.generated.js", "class-content.generated.js", "character-rules.js", "pdf-field-map.js"]
+    .map(file => fs.readFileSync(file, "utf8"))].join("\n"), sandbox);
+  const effects = sandbox.TabletopMode.getPersistentSpellEffects();
+  assert.deepEqual(Array.from(effects, effect => effect.stateKey), ["mageArmorActive", "barkskinActive", "longstriderActive", "shillelaghActive"]);
+  assert.equal(effects[2].summary, "速度增加 15 呎；持續 1 小時，請手動解除。");
+  assert.equal(effects[2].note, "速度 +15 呎");
+  assert.match(effects[3].summary, /^長棍改用施法屬性.*11 級起 2d4/u);
+  assert.equal(sandbox.getShillelaghTargetHand({ isPrepared: true, mainHandWeaponName: "短棒", offHandWeaponName: "長棍" }), "off");
+  assert.equal(sandbox.getShillelaghWeaponEffect({ isPrepared: true, weaponName: "長棍", level: 11 }).damageDie, "2d4");
+  const pdf = sandbox.buildPdfFieldPayload({ class: "druid", level: "11", "cantrips-area-class-0": "druid", "cantrips-area-spell-0": "shillelagh",
+    "spell-adjustment": "+3" });
+  assert.deepEqual([pdf["attack-weap-name-1"], pdf.dmg_type_1, pdf["wp-note-1"]], ["橡棍術", "2d4+3 自選", "力場or鈍擊/附贈/1分"]);
+}
 const diceSource = fs.readFileSync("dice-roller.js", "utf8");
 const indexHtml = fs.readFileSync("index.html", "utf8");
 // Code moved out of index.html loads in place as local scripts without defer/async.

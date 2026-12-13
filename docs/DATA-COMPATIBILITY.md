@@ -8,10 +8,11 @@
 | --- | --- |
 | 工作區儲存、角色切換與舊資料搬遷 | `workspace-data.js`、`workspace-characters.js`、`workspace-app.js` |
 | 備份範圍、匯入預演與提交 | `workspace-backup.js` |
-| 角色 state、表單收集、版本遷移與舊單角色格式 | `index.html` 的 `collectStateObject()`、`validateCharacterState()`、`applyStateObject()` 與 `CHARACTER_STATE_MIGRATIONS` |
+| 角色 state 與表單 | `character-fields.js` 的表單讀寫介面、`character-state.js` 的 `collectStateObject()` 與 `character-restore.js` 的 `applyStateObject()` |
+| 格式驗證與版本遷移 | `character-validation.js` 的 `validateCharacterState()` 與 `character-migrations.js` 的 `CHARACTER_STATE_MIGRATIONS` |
 | 房規庫驗證、寫入與相依作品 | `user-content.js` 的 `inspectLibrary()`、`writeLibrary()`、`getBackupDependencies()` |
-| 物品實例與跨資源操作 | `inventory.js`；`index.html` 的 `runCraftedInventoryTransaction()` |
-| 日誌與分享 | `adventure-journal.js`；`index.html` 的分享初始化與 `collectShareState()`、`share-short.js` |
+| 物品實例與跨資源操作 | `inventory.js` 與 `character-autosave.js` 的 `runCraftedInventoryTransaction()` |
+| 日誌與分享 | `adventure-journal.js`、`sheet-init.js` 的分享初始化、`share-state.js` 的 `collectShareState()`、`share-dialog.js`、`share-short.js` |
 
 ## 工作區與舊格式的邊界
 
@@ -19,7 +20,7 @@
 
 `dndStorage` 仍承接既有同步設定 API。`WorkspaceCharacters.SETTINGS` 中的鍵會轉到目前角色的設定範圍，不能因呼叫看起來像 LocalStorage，就把它當成全裝置偏好或另開一份儲存來源。
 
-舊 LocalStorage 角色格、保護標記、Web Locks 與匯入暫存仍有相容用途；相關程式在 `index.html` 與工作區搬遷入口。它們不代表現行工作區仍只有一張角色卡，也不應成為新功能的儲存模型。較新或無法讀取的舊資料，以及只有保護標記卻缺少內容的情況，須沿既有保護與復原流程處理，不能視為空白資料初始化。
+舊 LocalStorage 角色格、保護標記、Web Locks 與匯入暫存仍有相容用途，見 `character-storage.js`、`character-autosave.js`、`character-tab-lock.js` 與 `character-import.js`。新功能沿用工作區模型。較新或無法讀取的舊資料，以及只有保護標記卻缺少內容的情況，須沿既有保護與復原流程處理，不能視為空白資料初始化。
 
 ## 寫入成功與一致性
 
@@ -38,13 +39,13 @@
 | 房規／全部備份 | 房規備份帶完整內容庫；全部備份另帶工作區角色與日誌，包括尚未分配的日誌。 |
 | 分享快照 | `collectShareState()` 與 `UserContent.getShareState()` 保留分享所需的狀態與作品；頭像、日誌依分享選項加入。它不是完整備份的資料來源。 |
 
-舊單角色 JSON 仍是現行 `WorkspaceBackup.parse()` 接受的匯入格式。`index.html` 也保留 `collectJsonExportText()` 與舊匯入暫存流程；其中「單角色 JSON 夾帶整個內容庫」的語意，不能套用到現行單張角色備份。修改相容處理時，先辨認檔案格式與呼叫入口，不以檔名含「JSON」判斷合併或取代範圍。
+舊單角色 JSON 仍是現行 `WorkspaceBackup.parse()` 接受的匯入格式。`character-json.js` 也保留 `collectJsonExportText()` 與舊匯入暫存流程；其中「單角色 JSON 夾帶整個內容庫」的語意，不能套用到現行單張角色備份。修改相容處理時，先辨認檔案格式與呼叫入口，不以檔名含「JSON」判斷合併或取代範圍。
 
 缺少某部分資料不一定表示要求清除。現行單張角色匯入若沒有日誌，取代角色時保留原有日誌；整個工作區取代則有不同範圍。這類差異由 `workspace-backup.js` 的解析、預演與日誌寫入計畫承接，不能用通用的「缺欄位補空值」跨越格式邊界。
 
 ## 表單收集邊界
 
-`collectStateObject()` 會掃描有 ID 的表單控制項。新增搜尋框、編輯中的草稿或鏡像控制項時，使用 `data-state-transient="true"` 排除表單 state 的收集與還原；否則只是為 UI 加 ID，也可能改變存檔格式。
+`CharacterFields` 統一處理角色表單的收集、逐欄還原、創角重設、自動存檔綁定與分享省略的勾選框。靜態與動態控制項都要加上 `data-character-field` 才參與，穩定 ID 是存檔鍵。職業切換可能讓同一控制項變成兼職鏡像，`data-state-transient="true"` 優先排除。法術位等計數欄位仍由所屬模組轉換，不能直接把每一格寫入角色資料。
 
 這個標記只決定表單 state 的邊界，不代表該功能永遠不保存。角色設定由 `WorkspaceCharacters.SETTINGS` 及所屬模組承接，可能包含在角色備份內。需要存檔但不隨分享帶出的角色狀態，則使用 `collectShareState()` 的既有排除機制，不另維護一套互相重疊的欄位名單。
 

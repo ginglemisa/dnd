@@ -3,7 +3,7 @@
 // 私人內容包的法術（content/private/spells/）目前尚未啟用：建置不讀取，格式見 content/README.md。
 "use strict";
 const path = require("path");
-const { ROOT } = require("../content/site-sources");
+const { ROOT, loadEquipmentData } = require("../content/site-sources");
 const { ContentError } = require("../content/errors");
 const { CONTENT_DIR, createSchemaValidators, schemaErrors, readYamlFile, listYaml } = require("../content/yaml");
 
@@ -33,7 +33,28 @@ function loadSpells() {
   return new Map(spells.map(spell => [spell.id, spell]));
 }
 
+// 這些法術各有專屬的存檔欄位和生效／解除流程，不讓其他法術誤用，也避免漏寫造成舊存檔失效。
+const PERSISTENT_EFFECT_KEYS = new Map([
+  ["mage-armor", "unarmoredBaseAc"], ["barkskin", "acMinimum"], ["longstrider", "speedBonus"], ["shillelagh", "weaponDamage"]
+]);
+
+function checkPersistentEffect(spell, where, errors) {
+  const key = PERSISTENT_EFFECT_KEYS.get(spell.id);
+  const effect = spell.site?.persistentEffect;
+  if (key && !effect?.[key]) errors.push(`${where}：缺少 site.persistentEffect.${key}`);
+  if (!effect) return;
+  if (!key) errors.push(`${where}：此法術未支援 site.persistentEffect`);
+  if (typeof spell.duration !== "object" || spell.duration.upTo || spell.concentration) errors.push(`${where}：持續效果須有固定持續時間，不支援專注`);
+  if (!effect.weaponDamage) return;
+  if (spell.level !== 0 || spell.range !== "self") errors.push(`${where}：weaponDamage 只適用於自身戲法`);
+  const weapons = new Set(loadEquipmentData().EQUIPMENT_WEAPON_DEFINITIONS.map(weapon => weapon.name));
+  for (const name of effect.weaponDamage.weapons) {
+    if (!weapons.has(name)) errors.push(`${where}：weaponDamage.weapons 的「${name}」不是裝備內容檔的武器`);
+  }
+}
+
 function checkSpell(spell, where, errors) {
+  checkPersistentEffect(spell, where, errors);
   if (spell.source === "private") errors.push(`${where}：source: private 只用於私人內容包（content/private/spells/）`);
   if (spell.source === "srd" && !spell.srd) errors.push(`${where}：SRD 法術須有 srd 區塊`);
   if (spell.source !== "srd" && (spell.srd || spell.en)) errors.push(`${where}：只有 source: srd 的法術可寫 srd、en 區塊`);

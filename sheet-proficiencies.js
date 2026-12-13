@@ -210,7 +210,7 @@ function updateExtraLanguageFields() {
     const optionsHtml = field.fixedValue
       ? `<option value="${field.fixedValue}">${field.fixedLabel}</option>`
       : `<option value="">-- 請選擇 --</option>${createLanguageOptionsHtml(field.options)}`;
-    return `<div class="language-extra-row">${label}<select id="${field.id}" ${disabledAttr}${field.transient ? ' data-state-transient="true"' : ""}>${optionsHtml}</select></div>`;
+    return `<div class="language-extra-row">${label}<select id="${field.id}" ${disabledAttr}${field.transient ? ' data-state-transient="true"' : ""} data-character-field>${optionsHtml}</select></div>`;
   }).join("");
 
   container.innerHTML = `<div>${extraFieldsHtml}</div>`;
@@ -362,7 +362,7 @@ function createClassToolRow(classValue, spec, slot, source = "class") {
   row.dataset.toolSource = source;
   row.dataset.toolSlot = String(slot);
   row.dataset.toolClass = classValue;
-  row.innerHTML = '<label></label><div class="tool-proficiency-control"><select class="tool-proficiency-select"></select></div>';
+  row.innerHTML = '<label></label><div class="tool-proficiency-control"><select class="tool-proficiency-select" data-character-field></select></div>';
   const select = row.querySelector("select");
   if (source === "multiclass") {
     // 兼職列是那一筆 options 的鏡像：不進存檔掃描（三條存檔路都靠 __multiclass 帶）。
@@ -466,7 +466,7 @@ function createToolProficiencyRow(value = "") {
   if (!list) return null;
   const row = document.createElement("div");
   row.className = "tool-proficiency-row";
-  row.innerHTML = `<label></label><div class="tool-proficiency-control"><select class="tool-proficiency-select">${createToolOptionsHtml()}</select><button type="button" class="tool-proficiency-remove" aria-label="刪除此工具" title="刪除此工具">×</button></div>`;
+  row.innerHTML = `<label></label><div class="tool-proficiency-control"><select class="tool-proficiency-select" data-character-field>${createToolOptionsHtml()}</select><button type="button" class="tool-proficiency-remove" aria-label="刪除此工具" title="刪除此工具">×</button></div>`;
   const select = row.querySelector("select");
   if (getToolProficiencyCatalog().isTool(value)) select.value = value;
   select.addEventListener("change", () => {

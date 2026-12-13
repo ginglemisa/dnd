@@ -1,18 +1,3 @@
-const defaultAbilityByClass = {
-  barbarian: [15, 13, 14, 10, 12, 8],
-  bard:      [8, 14, 12, 13, 10, 15],
-  cleric:    [14, 8, 13, 10, 15, 12],
-  druid:     [8, 12, 14, 13, 15, 10],
-  fighter:   [15, 14, 13, 8, 10, 12],
-  monk:      [12, 15, 13, 10, 14, 8],
-  paladin:   [15, 10, 13, 8, 12, 14],
-  ranger:    [12, 15, 13, 8, 14, 10],
-  rogue:     [12, 15, 13, 14, 10, 8],
-  sorcerer:  [10, 13, 14, 8, 12, 15],
-  warlock:   [8, 14, 13, 12, 10, 15],
-  wizard:    [8, 12, 13, 15, 14, 10]
-};
-
 const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
 
 (() => {
@@ -24,33 +9,21 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
   const pointBuyExitModal = document.getElementById("point-buy-exit-modal");
   if (!triggerButton) return;
 
-  const BASE_MIN = 8;
-  const BASE_MAX = 15;
-  const POINT_BUDGET = 27;
-  const abilities = ["str", "dex", "con", "int", "wis", "cha"];
-  const abilityLabels = {
-    str: "力量",
-    dex: "敏捷",
-    con: "體質",
-    int: "智力",
-    wis: "感知",
-    cha: "魅力"
-  };
+  const { min: BASE_MIN, max: BASE_MAX, budget: POINT_BUDGET, background: BONUS, presets: defaultAbilityByClass } = CoreRules.pointBuy;
+  const abilityLabels = CoreRules.abilities;
+  const abilities = Object.keys(abilityLabels);
+  const fullWidthBudget = String(POINT_BUDGET).replace(/[0-9]/g, digit => String.fromCharCode(0xff10 + Number(digit)));
+  document.querySelectorAll("[data-point-budget]").forEach(element => {
+    element.textContent = element.dataset.pointBudget === "wide" ? fullWidthBudget : POINT_BUDGET;
+  });
+  pointBuyModal.querySelector(".point-buy-modal-card").setAttribute("aria-label", `${POINT_BUDGET} 點購買屬性`);
+  pointBuyModal.querySelector(".point-buy-rule").textContent =
+    `基礎值 ${BASE_MIN}～${BASE_MAX}，總點數上限 ${POINT_BUDGET}。背景額外加值 ${BONUS.budget} 點（單項最多 +${BONUS.max}）。`;
   // 購點的背景（內建與自創背景）；可加值的屬性取自背景規則（getBackgroundRules）。
   const getPointBuyBackgroundAbilities = (background) => getBackgroundRules(background)?.abilities || [];
-  const pointCostTable = {
-    8: 0,
-    9: 1,
-    10: 2,
-    11: 3,
-    12: 4,
-    13: 5,
-    14: 7,
-    15: 9
-  };
   const pointBuyState = {
-    base: { str: 8, dex: 8, con: 8, int: 8, wis: 8, cha: 8 },
-    bonus: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 }
+    base: Object.fromEntries(abilities.map(key => [key, BASE_MIN])),
+    bonus: Object.fromEntries(abilities.map(key => [key, 0]))
   };
 
   const pointBuyRows = document.getElementById("point-buy-rows");
@@ -172,7 +145,7 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
     pendingPointBuyExitAction = action;
     const isApply = action === "apply";
     const remainingPoints = getRemainingPoints();
-    pointBuyExitTitle.textContent = isApply ? "套用 27 購點屬性？" : "放棄未套用的變更？";
+    pointBuyExitTitle.textContent = isApply ? `套用 ${POINT_BUDGET} 購點屬性？` : "放棄未套用的變更？";
     pointBuyExitMessage.textContent = isApply
       ? `${remainingPoints > 0 ? `還有 ${remainingPoints} 點未使用，確定仍要套用嗎？` : ""}這會直接取代角色目前的六項屬性。若角色已有後續的屬性成長，這些數值也會被覆蓋。`
       : "目前的修改尚未套用，離開後將不會保留。";
@@ -191,7 +164,7 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
   }
 
   function getSpentPoints() {
-    return abilities.reduce((total, key) => total + (pointCostTable[pointBuyState.base[key]] || 0), 0);
+    return getPointBuyCost(pointBuyState.base);
   }
 
   function getRemainingPoints() {
@@ -208,15 +181,15 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
   function enforceBackgroundBonusRules() {
     const allowed = new Set(getBackgroundBonusAbilities());
     let bonusTotal = abilities.reduce((sum, key) => sum + (allowed.has(key) ? pointBuyState.bonus[key] : 0), 0);
-    if (bonusTotal <= 3) return;
+    if (bonusTotal <= BONUS.budget) return;
 
     for (const key of abilities) {
       if (!allowed.has(key)) continue;
-      while (pointBuyState.bonus[key] > 0 && bonusTotal > 3) {
+      while (pointBuyState.bonus[key] > 0 && bonusTotal > BONUS.budget) {
         pointBuyState.bonus[key] -= 1;
         bonusTotal -= 1;
       }
-      if (bonusTotal <= 3) break;
+      if (bonusTotal <= BONUS.budget) break;
     }
   }
 
@@ -225,7 +198,7 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
     const allowed = getBackgroundBonusAbilities();
     const hasBackground = allowed.length === 3;
     pointBuyHint.textContent = hasBackground
-      ? `背景加值可分配在：${allowed.map((key) => abilityLabels[key]).join("、")}（共 3 點，單項上限 +2）`
+      ? `背景加值可分配在：${allowed.map((key) => abilityLabels[key]).join("、")}（共 ${BONUS.budget} 點，單項上限 +${BONUS.max}）`
       : "尚未選擇背景：背景加值欄位已鎖定";
   }
 
@@ -233,17 +206,17 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
     if (!pointBuyRows) return;
     const allowed = new Set(getBackgroundBonusAbilities());
     const bonusTotal = abilities.reduce((sum, key) => sum + pointBuyState.bonus[key], 0);
-    const remaining = getRemainingPoints();
+    const spent = getSpentPoints();
 
     pointBuyRows.innerHTML = abilities.map((key) => {
       const baseValue = pointBuyState.base[key];
       const bonusValue = pointBuyState.bonus[key];
       const totalValue = baseValue + bonusValue;
       const canMinusBase = baseValue > BASE_MIN;
-      const canPlusBase = baseValue < BASE_MAX && remaining >= ((pointCostTable[baseValue + 1] || 0) - (pointCostTable[baseValue] || 0));
+      const canPlusBase = canIncreasePointBuyScore(baseValue, spent);
       const bonusEnabled = allowed.has(key);
       const canMinusBonus = bonusEnabled && bonusValue > 0;
-      const canPlusBonus = bonusEnabled && bonusValue < 2 && bonusTotal < 3;
+      const canPlusBonus = bonusEnabled && bonusValue < BONUS.max && bonusTotal < BONUS.budget;
       return `
         <div class="point-buy-row ${bonusEnabled ? "" : "point-buy-row--bonus-locked"}" data-ability="${key}">
           <div class="point-buy-ability">${abilityLabels[key]}</div>
@@ -262,14 +235,14 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
       `;
     }).join("");
 
-    if (pointBuyUsed) pointBuyUsed.textContent = String(getSpentPoints());
-    if (pointBuyRemain) pointBuyRemain.textContent = String(POINT_BUDGET - getSpentPoints());
+    if (pointBuyUsed) pointBuyUsed.textContent = String(spent);
+    if (pointBuyRemain) pointBuyRemain.textContent = String(POINT_BUDGET - spent);
     syncPointBuyHeader();
   }
 
   function resetPointBuyState() {
     for (const key of abilities) {
-      pointBuyState.base[key] = 8;
+      pointBuyState.base[key] = BASE_MIN;
       pointBuyState.bonus[key] = 0;
     }
     resetPointBuyPresetStatus();
@@ -289,15 +262,13 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
     if (!pointBuyBackgroundSelect || !Array.from(pointBuyBackgroundSelect.options).some((option) => option.value === record.background)) return false;
     const allowed = new Set(getPointBuyBackgroundAbilities(record.background));
     let bonusTotal = 0;
-    let spentPoints = 0;
     for (const key of abilities) {
       if (!Number.isInteger(record.base[key]) || record.base[key] < BASE_MIN || record.base[key] > BASE_MAX) return false;
-      if (!Number.isInteger(record.bonus[key]) || record.bonus[key] < 0 || record.bonus[key] > 2) return false;
+      if (!Number.isInteger(record.bonus[key]) || record.bonus[key] < 0 || record.bonus[key] > BONUS.max) return false;
       if (!allowed.has(key) && record.bonus[key] !== 0) return false;
-      spentPoints += pointCostTable[record.base[key]];
       bonusTotal += record.bonus[key];
     }
-    return spentPoints <= POINT_BUDGET && bonusTotal <= 3;
+    return getPointBuyCost(record.base) <= POINT_BUDGET && bonusTotal <= BONUS.budget;
   }
 
   function initializePointBuyState() {
@@ -309,7 +280,7 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
     }
     const saved = isValidPointBuyRecord(record) ? record : null;
     for (const key of abilities) {
-      pointBuyState.base[key] = saved ? saved.base[key] : 8;
+      pointBuyState.base[key] = saved ? saved.base[key] : BASE_MIN;
       pointBuyState.bonus[key] = saved ? saved.bonus[key] : 0;
     }
     if (pointBuyBackgroundSelect) pointBuyBackgroundSelect.value = saved?.background || "";
@@ -407,18 +378,12 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
     if (!abilities.includes(key)) return;
 
     if (action === "base-dec" && pointBuyState.base[key] > BASE_MIN) pointBuyState.base[key] -= 1;
-    if (action === "base-inc" && pointBuyState.base[key] < BASE_MAX) {
-      const currentCost = pointCostTable[pointBuyState.base[key]] || 0;
-      const nextCost = pointCostTable[pointBuyState.base[key] + 1] || 0;
-      if (getRemainingPoints() >= (nextCost - currentCost)) {
-        pointBuyState.base[key] += 1;
-      }
-    }
+    if (action === "base-inc" && canIncreasePointBuyScore(pointBuyState.base[key], getSpentPoints())) pointBuyState.base[key] += 1;
 
     const allowed = new Set(getBackgroundBonusAbilities());
     const bonusTotal = abilities.reduce((sum, ability) => sum + pointBuyState.bonus[ability], 0);
     if (action === "bonus-dec" && allowed.has(key) && pointBuyState.bonus[key] > 0) pointBuyState.bonus[key] -= 1;
-    if (action === "bonus-inc" && allowed.has(key) && pointBuyState.bonus[key] < 2 && bonusTotal < 3) pointBuyState.bonus[key] += 1;
+    if (action === "bonus-inc" && allowed.has(key) && pointBuyState.bonus[key] < BONUS.max && bonusTotal < BONUS.budget) pointBuyState.bonus[key] += 1;
 
     enforceBackgroundBonusRules();
     renderPointBuyRows();
@@ -566,7 +531,7 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
       if (effective.changed) title?.appendChild(createAbilityEffectTip(input.id, effective));
     }
 
-    const ABILITY_EFFECT_LABELS = { str: "力量", dex: "敏捷", con: "體質", int: "智力", wis: "感知", cha: "魅力" };
+    const ABILITY_EFFECT_LABELS = CoreRules.abilities;
     function createAbilityEffectTip(ability, effective) {
       const label = ABILITY_EFFECT_LABELS[ability];
       const text = `有效 ${effective.score}・${effective.sources.join("、")}`;
@@ -582,7 +547,7 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
       return tip;
     }
 
-    const abilities = ["str", "dex", "con", "int", "wis", "cha"];
+    const abilities = Object.keys(CoreRules.abilities);
     const abilityDisplayUpdates = [];
     abilities.forEach(ability => {
       const input = document.getElementById(ability);

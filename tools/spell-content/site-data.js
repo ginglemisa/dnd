@@ -8,7 +8,7 @@
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
-const { ROOT } = require("../content/site-sources");
+const { ROOT, loadEquipmentData } = require("../content/site-sources");
 const { ContentError } = require("../content/errors");
 const { writeIfChanged, contentVersion, stampScriptVersion } = require("../content/output");
 const { renderSrdText } = require("./srd-text");
@@ -28,7 +28,7 @@ const DURATION_LABELS = Object.freeze({
 });
 const UNIT_LABELS = Object.freeze({ rounds: "輪", minutes: "分鐘", hours: "小時", days: "天", feet: "呎", miles: "英里" });
 
-const amountText = value => Object.entries(value).filter(([key]) => key !== "upTo").map(([unit, amount]) => `${amount}${UNIT_LABELS[unit]}`).join("");
+const amountText = (value, separator = "") => Object.entries(value).filter(([key]) => key !== "upTo").map(([unit, amount]) => `${amount}${separator}${UNIT_LABELS[unit]}`).join("");
 const timeText = time => typeof time === "string" ? TIME_LABELS[time] : amountText(time);
 const castingTimeText = (spell, trigger) => [...spell.castingTime.map(timeText), ...(spell.ritual ? ["儀式"] : [])].join("或") + (trigger ? `，${trigger}` : "");
 const rangeText = range => typeof range === "string" ? RANGE_LABELS[range] : amountText(range);
@@ -61,6 +61,16 @@ function wildCompanionText(spell, variant) {
   return `${lines.map(([label, value]) => `${label}: ${value}`).join("\n")}\n\n${variant.body}`;
 }
 
+// 武器原本的傷害類型來自裝備定義，角色卡、跑團和獨立 PDF 對照表可直接讀取。
+function persistentEffectRules(effect) {
+  const { weaponDamage } = effect;
+  if (!weaponDamage) return effect;
+  const { weapons, ...damage } = weaponDamage;
+  const definitions = loadEquipmentData().EQUIPMENT_WEAPON_DEFINITIONS;
+  const originalTypes = Object.fromEntries(weapons.map(name => [name, definitions.find(weapon => weapon.name === name).damage.type]));
+  return { weaponDamage: { ...damage, originalTypes } };
+}
+
 // 結構化規則：網站以此判斷施法時間、儀式、專注、成分、升環與跑團施法結果，不從顯示文字反推。
 function spellRules(spell) {
   return {
@@ -82,6 +92,7 @@ function spellRules(spell) {
     // 目標要對抗施法者 DC 的豁免屬性（一律輸出成陣列）。
     ...(spell.save ? { save: [].concat(spell.save) } : {}),
     ...(spell.usesSpellcasting ? { usesSpellcasting: true } : {}),
+    ...(spell.site?.persistentEffect ? { persistentEffect: persistentEffectRules(spell.site.persistentEffect) } : {}),
     // 只有 SRD 版的法術：outcomes 只供從魔法物品施放（SpellCatalog.getItemSpell），沒有 playable，不是角色可用的法術。
     ...(spell.site ? { playable: true, outcomes: spell.site.outcomes || [] } : spell.srd?.outcomes ? { outcomes: spell.srd.outcomes } : {})
   };
@@ -95,6 +106,7 @@ function spellText(spell) {
   const header = Object.fromEntries(headerLines(spell, site).map(([label, value]) => [label, value]));
   return {
     desc: `${headerText(spell, site)}\n\n${site.body}`,
+    ...(site.persistentEffect ? { effectDuration: amountText(spell.duration, " ") } : {}),
     ...(site.tabletop ? { tabletop: `${headerText(spell, site)}\n\n${site.tabletop}` } : {}),
     ...(site.wildCompanion ? { wildCompanion: wildCompanionText(spell, site.wildCompanion) } : {}),
     header: {

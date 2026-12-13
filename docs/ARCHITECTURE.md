@@ -4,15 +4,19 @@
 
 ## 執行環境與載入契約
 
-網站由 `index.html` 載入原生 CSS 與傳統 JavaScript；模組透過全域 API 協作，沒有統一的模組載入器。實際依賴和建置命令以 `package.json` 為準。
+網站由 `index.html` 載入原生 CSS 與傳統 JavaScript；模組透過全域 API 協作，沒有統一的模組載入器。`character-fields.js` 以 JSDoc 宣告輸入與輸出，TypeScript 只做開發時的型別檢查，網頁與離線版直接執行同一份 JavaScript。實際依賴和建置命令以 `package.json` 為準。
 
 `index.html` 的 script 順序與 `defer` 設定共同決定初始化時機。部分程式會在載入當下操作已解析的 DOM；例如 `sheet-spells.js`、`rule-tips.js` 同步執行，不能提前依賴後面的 script 或尚未執行的 `defer` 模組。移動程式時先分清「載入即執行」與「事件發生後才呼叫」，不要只因檔案拆出就改變時機。離線建置也依賴這套順序。
 
 CSS 的覆蓋順序由 `index.html` 決定，外觀結構與共用互動見 [DESIGN.md](../DESIGN.md)。圖片放 `images/`、字型放 `fonts/`；根目錄的 `og-image.jpg` 另有短網址 Worker 引用。調整載入、路徑或資源版本時，同時檢查 [DEPLOYMENT.md](DEPLOYMENT.md) 的網頁與離線流程。
 
+首頁最早的儲存隔離與流量判斷留在頁首。角色卡表單之後的同步腳本共用全域作用域，`DOMContentLoaded` 的基本欄位初始化在 `sheet-features.js`，同一事件冒泡到 `window` 後的工作區／分享分流、資料還原和自動存檔綁定在 `sheet-init.js`。跨欄位更新須維持 `withCharacterUpdateBatch()` 與 `flushCharacterUpdates()` 的邊界，尤其是還原過程中會同步重建的控制項。
+
 ## 規則資料與顯示資料分開
 
 規則來源在 `content/`，由 `tools/build.js` 驗證、產生網站所需資料。編輯來源與 schema，不手改產物。各種內容的寫法、建置入口和既有範例見 [content/README.md](../content/README.md)；不必從產生後的 HTML 或網站原始碼解析回規則。
+
+`CoreRules` 提供共用屬性、技能、購點、貨幣和創角建議。職業機制仍經 `getClassRules()` 取得。`ReferenceData` 提供查閱資料和演出文字，狀態連動與說明由 `condition.js` 對外提供。這兩份資料在角色卡同步腳本之前載入，建置時直接讀取同一批 YAML。
 
 職業機制由 `classRules` 與 `character-rules.js` 的讀取函式承接；能力用穩定 ID 識別，畫面定位使用 `data-feature-id`。`classFeaturesHTML`、規則說明與 SRD 對照文字是展示用途，不能以名稱、標題或渲染結果決定能力是否生效。
 
@@ -51,7 +55,9 @@ CSS 的覆蓋順序由 `index.html` 決定，外觀結構與共用互動見 [DES
 
 | 責任 | 主要入口與分工 |
 | --- | --- |
-| 角色卡組裝、既有表單狀態、收集與還原 | `index.html`；修改欄位前確認它由 DOM、結構化狀態或另一模組持有。儲存流程另查資料相容文件。 |
+| 角色卡表單與計算 | `sheet-character.js` 處理基本欄位與種族，`sheet-abilities.js` 處理配點，`sheet-proficiencies.js` 處理語言、工具與專精，`sheet-checks.js` 處理檢定與算式說明。 |
+| 裝備與攻擊列 | `sheet-equipment.js` 處理選擇，`sheet-weapon-rules.js` 處理武器特性，`sheet-loadout.js` 顯示摘要，`sheet-attacks.js` 計算與填寫攻擊列，`sheet-money.js` 處理交易。 |
+| 角色資料收集與還原 | `character-state.js` 彙整表單與各模組狀態，`character-restore.js` 依相依順序套用。儲存與分享分工見資料相容文件。 |
 | 工作區持久化、角色切換與備份 | `workspace-data.js` 管理 IndexedDB；`workspace-characters.js` 管理角色與其設定；`workspace-backup.js` 管理備份／匯入邊界。UI 不直接繞過這些入口寫資料。 |
 | 職業選項與兼職介面 | `class-features-ui.js`、`class-option-memory.js`、`multiclass-ui.js`；介面與選項記憶不取代 `character-rules.js` 的職業規則視圖。 |
 | 物品欄與裝備 | `inventory.js` 的 `Inventory` 擁有物品欄資料，`inventory-ui.js` 負責操作介面；內建及自創物品定義由既有 catalog／UserContent 解析。 |

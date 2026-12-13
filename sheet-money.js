@@ -12,13 +12,33 @@ function getCarryCapacityPounds() {
 
 // 硬幣不分幣值，每 50 枚 1 磅（與錢財區「貨幣數量」相同的四種幣值）。
 function getCoinWeightPounds() {
-  return ["cp", "sp", "gp", "pp"].reduce((sum, id) => sum + readNonNegativeInt(`money-balance-${id}`), 0) / 50;
+  return Object.keys(CoreRules.currency.rates).reduce((sum, id) => sum + readNonNegativeInt(`money-balance-${id}`), 0) / 50;
+}
+
+// 角色卡與快速創角共用面額與找零。創角以金幣為最大顯示單位。
+function splitCopperAmount(total, largest = "pp") {
+  const { rates } = CoreRules.currency;
+  let remaining = Math.max(Number.parseInt(total, 10) || 0, 0);
+  const result = {};
+  for (const id of Object.keys(rates).reverse()) {
+    if (rates[id] > rates[largest]) continue;
+    result[id] = Math.floor(remaining / rates[id]);
+    remaining %= rates[id];
+  }
+  return result;
+}
+
+function formatCoinAmount(total, largest) {
+  const { labels } = CoreRules.currency;
+  const parts = Object.entries(splitCopperAmount(Math.abs(total), largest))
+    .filter(([, amount]) => amount)
+    .map(([id, amount]) => `${amount} ${labels[id]}`);
+  return `${total < 0 ? "-" : ""}${parts.join(" ") || "0 " + labels.cp}`;
 }
 
 function setupMoneyTracker() {
-  const ids = ["cp", "sp", "gp", "pp"];
-  const rates = { cp: 1, sp: 10, gp: 100, pp: 1000 };
-  const labels = { cp: "銅幣", sp: "銀幣", gp: "金幣", pp: "白金幣" };
+  const { rates, currencyIds: purchaseCurrencyIds } = CoreRules.currency;
+  const ids = Object.keys(rates);
   const maxLogEntries = 100;
   const byId = (id) => document.getElementById(id);
   const balanceById = (id) => byId(`money-balance-${id}`);
@@ -41,15 +61,6 @@ function setupMoneyTracker() {
     }
   };
   const toCopperValue = (values) => ids.reduce((total, id) => total + (toSafeInt(values[id]) * rates[id]), 0);
-  const fromCopperValue = (total) => {
-    let remain = Math.max(Number.parseInt(total, 10) || 0, 0);
-    const result = {};
-    ["pp", "gp", "sp", "cp"].forEach((id) => {
-      result[id] = Math.floor(remain / rates[id]);
-      remain %= rates[id];
-    });
-    return result;
-  };
   const readBalances = () => Object.fromEntries(ids.map((id) => [id, toSafeInt(balanceById(id)?.value)]));
   const readTotal = () => toCopperValue(readBalances());
   const writeBalances = (values) => {
@@ -65,17 +76,10 @@ function setupMoneyTracker() {
       legacyEp.dispatchEvent(new Event("change"));
     }
   };
-  const formatAmount = (total) => {
-    const values = fromCopperValue(Math.abs(total));
-    const parts = ["pp", "gp", "sp", "cp"]
-      .filter((id) => values[id])
-      .map((id) => `${values[id]} ${labels[id]}`);
-    return `${total < 0 ? "-" : ""}${parts.join(" ") || "0 銅幣"}`;
-  };
+  const formatAmount = total => formatCoinAmount(total);
   const updateSummary = () => {
     const total = readTotal();
     const values = readBalances();
-    const converted = fromCopperValue(total);
     ids.forEach((id) => {
       const display = byId(`money-display-${id}`);
       if (display) display.textContent = String(values[id]);
@@ -83,10 +87,7 @@ function setupMoneyTracker() {
     const showDetails = byId("money-count-weight")?.checked;
     const coinCount = ids.reduce((sum, id) => sum + values[id], 0);
     const weight = (coinCount / 50).toFixed(2).replace(/\.00$/u, "").replace(/(\.\d)0$/u, "$1");
-    const summaryParts = ["pp", "gp", "sp", "cp"]
-      .filter((id) => converted[id])
-      .map((id) => `${converted[id]} ${labels[id]}`);
-    summaryEl.textContent = summaryParts.join(" ") || "0 銅幣";
+    summaryEl.textContent = formatAmount(total);
     const details = byId("money-balance-details");
     details?.classList.toggle("is-hidden", !showDetails);
     if (details) details.hidden = !showDetails;
@@ -144,22 +145,22 @@ function setupMoneyTracker() {
       next[id] -= used;
       remain -= used * rates[id];
     });
-    ["pp", "gp", "sp", "cp"].forEach((id) => {
+    [...ids].reverse().forEach((id) => {
       if (remain < rates[id]) return;
       const used = Math.min(next[id], Math.floor(remain / rates[id]));
       next[id] -= used;
       remain -= used * rates[id];
     });
     if (remain > 0) {
-      const changeSource = ["cp", "sp", "gp", "pp"].find((id) => rates[id] > remain && next[id] > 0);
+      const changeSource = ids.find((id) => rates[id] > remain && next[id] > 0);
       if (changeSource) {
         next[changeSource] -= 1;
-        const change = fromCopperValue(rates[changeSource] - remain);
+        const change = splitCopperAmount(rates[changeSource] - remain);
         ids.forEach((id) => { next[id] += change[id]; });
         remain = 0;
       }
     }
-    return remain === 0 ? next : fromCopperValue(Math.max(toCopperValue(balances) - amountCopper, 0));
+    return remain === 0 ? next : splitCopperAmount(Math.max(toCopperValue(balances) - amountCopper, 0));
   };
   const recordTransaction = async ({ type, note, amountCopper, amountParts = null, allowDebt = false }) => {
     if (!Number.isFinite(amountCopper) || amountCopper <= 0) return false;
@@ -179,12 +180,12 @@ function setupMoneyTracker() {
     }
     pushHistory();
     const currentCoins = readBalances();
-    const requestedParts = amountParts || fromCopperValue(requestedAmount);
+    const requestedParts = amountParts || splitCopperAmount(requestedAmount);
     let nextCoins;
     if (type === "income") {
       nextCoins = Object.fromEntries(ids.map((id) => [id, currentCoins[id] + toSafeInt(requestedParts[id])]));
     } else {
-      const spendParts = amountCopper === requestedAmount ? requestedParts : fromCopperValue(amountCopper);
+      const spendParts = amountCopper === requestedAmount ? requestedParts : splitCopperAmount(amountCopper);
       nextCoins = deductCoinsWithChange(currentCoins, spendParts, amountCopper);
     }
     const next = toCopperValue(nextCoins);
@@ -329,7 +330,6 @@ function setupMoneyTracker() {
   });
 
   // 商店結帳入口：整張購物清單記一筆交易，再把品項加入物品欄；只以文字管理物品時合併進攜帶物品的「購買物品：」行。
-  const purchaseCurrencyIds = { 銅幣: "cp", 銀幣: "sp", 金幣: "gp", 白金幣: "pp" };
   const gearNameOverrides = {
     "聖物匣（手持）": "聖物匣", "徽章（附於布料／盾牌）": "徽章", "護身符（佩戴／手持）": "護身符",
     "木製法杖（長棍）": "法杖（長棍）", "箭矢": "箭矢(20)",
@@ -404,7 +404,7 @@ function setupMoneyTracker() {
   const receiveGold = async (gold, note) => {
     const amount = toSafeInt(gold);
     if (amount < 1) return true;
-    if (!(await recordTransaction({ type: "income", note, amountCopper: amount * 100, amountParts: { cp: 0, sp: 0, gp: amount, pp: 0 } }))) return false;
+    if (!(await recordTransaction({ type: "income", note, amountCopper: amount * rates.gp, amountParts: { cp: 0, sp: 0, gp: amount, pp: 0 } }))) return false;
     scheduleSaveAllFields();
     return true;
   };

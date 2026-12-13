@@ -102,6 +102,27 @@ globalThis.SpellCatalog = (() => {
 
   // 戲法升級：角色 5、11、17 級起改用的骰式（cantripAt5／11／17）或次數（repeatAt5／11／17），取已達到的最高一級。
   const CANTRIP_UPGRADE_LEVELS = Object.freeze([17, 11, 5]);
+  // 只有內建且角色可用的法術有持續效果。武器傷害與跑團摘要共用同一份戲法級距。
+  const persistentEffects = new Map();
+  for (const { spellId, nameZh } of Object.values(spellsById)) {
+    const effect = spellRules[spellId].persistentEffect;
+    if (!effect) continue;
+    const { weaponDamage, ...stats } = effect;
+    if (weaponDamage) {
+      const upgrades = CANTRIP_UPGRADE_LEVELS.map(level => Object.freeze({ level, die: weaponDamage[`cantripAt${level}`] })).reverse();
+      stats.weaponDamage = Object.freeze({
+        weapons: Object.freeze(Object.keys(weaponDamage.originalTypes)), damageType: weaponDamage.damageType,
+        originalTypes: Object.freeze({ ...weaponDamage.originalTypes }),
+        formula: weaponDamage.formula, upgrades: Object.freeze(upgrades)
+      });
+    }
+    persistentEffects.set(spellId, Object.freeze({ spellId, name: nameZh, duration: spellText[spellId].effectDuration, ...stats }));
+  }
+
+  function getPersistentEffect(spellId) {
+    return persistentEffects.get(spellId);
+  }
+
   function getCantripTierValue(outcome, prefix, characterLevel) {
     const tier = CANTRIP_UPGRADE_LEVELS.find(level => characterLevel >= level && outcome?.[`${prefix}${level}`]);
     return tier ? outcome[`${prefix}${tier}`] : null;
@@ -590,6 +611,7 @@ globalThis.SpellCatalog = (() => {
     loadSrdText,
     isConcentration,
     getCastMetadata,
+    getPersistentEffect,
     hasDamageOutcome,
     getExpressionMaximum,
     canCastFromTabletop,

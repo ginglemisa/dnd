@@ -349,7 +349,7 @@ function restoreAllFields() {
 }
 function setupAutoSave(root = document) {
   if (SHARE_MODE) return;
-  getAutosaveElements(root).forEach(el => {
+  CharacterFields.controls(root).forEach(el => {
     if (el.dataset.autosaveBound === "true") return;
     el.dataset.autosaveBound = "true";
     const eventName = el.tagName === "SELECT" || el.type === "checkbox" ? "change" : "input";

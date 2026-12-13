@@ -464,6 +464,7 @@ function updateMagicInitiateControlIds(row, featIndex) {
     const baseId = typeof featIndex === "number" ? `feat-${featIndex}` : String(featIndex || "feat-0");
     const id = `${baseId}-magic-initiate-${suffix}`;
     select.id = id;
+    select.setAttribute("data-character-field", "");
   });
 }
 

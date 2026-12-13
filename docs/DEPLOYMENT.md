@@ -26,7 +26,7 @@ node tools/pwa-release.js _site
 npm run build -- --stamp-version
 ```
 
-新增必要程式或延遲載入資料時，核對 [pwa-release.js](../tools/pwa-release.js) 的核心清單。PDF 範本與字型另用 `pdfAssetNames`，避免每次版本更新都重下載大型資源；新增或改名時同步核對 `pdf-export.js`。實際安裝、下載與換版流程查 `pwa.js`、`sw.js`。
+[pwa-release.js](../tools/pwa-release.js) 從發布版首頁讀取本機 script 清單。新增必要的延遲載入程式或資料時，另核對 `lazyScripts`。PDF 範本與字型另用 `pdfAssetNames`，避免每次版本更新都重下載大型資源；新增或改名時同步核對 `pdf-export.js`。實際安裝、下載與換版流程查 `pwa.js`、`sw.js`。
 
 有兩個容易從一般重構漏掉的限制：
 

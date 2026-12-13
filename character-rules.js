@@ -1,5 +1,4 @@
 (function attachCharacterRules(globalScope) {
-  const SHILLELAGH_WEAPON_NAMES = new Set(["短棒", "長棍"]);
   const ABILITY_MODIFIER_TOKENS = Object.freeze({
     strModifier: "str", dexModifier: "dex", conModifier: "con", intModifier: "int", wisModifier: "wis", chaModifier: "cha"
   });
@@ -765,7 +764,7 @@
   const EFFECT_CONDITION_LABELS = Object.freeze({
     armor: "穿著護甲時", noArmor: "沒穿護甲時", noShield: "沒拿盾牌時", unarmored: "沒穿護甲也沒拿盾牌時", notHeavyArmor: "沒穿重甲時"
   });
-  const EFFECT_ABILITY_LABELS = Object.freeze({ str: "力量", dex: "敏捷", con: "體質", int: "智力", wis: "感知", cha: "魅力" });
+  const EFFECT_ABILITY_LABELS = CoreRules.abilities;
 
   /** 條件的顯示文字（「穿著護甲時」）；一律或不認得時為空字串。 */
   function getEffectConditionLabel(condition) {
@@ -1421,6 +1420,17 @@
     return Math.floor((numericScore - 10) / 2);
   }
 
+  // 一般購點允許保留餘額，快速創角須用完。兩者共用成本，無效值不能視為免費。
+  function getPointBuyCost(scores) {
+    const { costs } = CoreRules.pointBuy;
+    return Object.keys(CoreRules.abilities).reduce((total, key) => total + (costs[scores?.[key]] ?? Infinity), 0);
+  }
+
+  function canIncreasePointBuyScore(score, spent) {
+    const { costs, max, budget } = CoreRules.pointBuy;
+    return score < max && spent + costs[score + 1] - costs[score] <= budget;
+  }
+
   /** 取得職業生命骰資料：Y 為一級生命值，Z 為後續每級固定生命值。 */
   function getHitDiceValues(className) {
     const hitDie = getClassRules(className)?.hitDie;
@@ -1819,10 +1829,12 @@
     return getClassValueText("monk", "martialArtsDie", { level: Number.isFinite(numericLevel) && numericLevel >= 1 ? numericLevel : 1 });
   }
 
-  /** 套用橡棍術至短棒或長棍；傷害骰 1d8，5 級起 1d10、11 級起 1d12、17 級起 2d6（戲法升級）。damageType 為選定的傷害類型（力場或武器原本的鈍擊），未給時為鈍擊。 */
+  /** 橡棍術的適用武器與傷害骰來自法術目錄；damageType 是玩家選擇的類型。 */
   function getShillelaghWeaponEffect(options = {}) {
     const weaponName = String(options.weaponName || "").trim();
-    if (!options.isPrepared || !SHILLELAGH_WEAPON_NAMES.has(weaponName)) return null;
+    if (!options.isPrepared) return null;
+    const rule = globalScope.SpellCatalog.getPersistentEffect("shillelagh").weaponDamage;
+    if (!rule.weapons.includes(weaponName)) return null;
 
     const normalizeModifier = value => value === null || value === undefined || value === "" ? Number.NaN : Number(value);
     const strengthModifier = normalizeModifier(options.strengthModifier);
@@ -1832,20 +1844,21 @@
     const level = Number.parseInt(options.level, 10);
 
     return Object.freeze({
-      damageDie: !Number.isFinite(level) || level < 5 ? "1d8" : level < 11 ? "1d10" : level < 17 ? "1d12" : "2d6",
+      damageDie: rule.upgrades.reduce((die, step) => level >= step.level ? step.die : die, rule.formula),
       abilityModifier,
       abilityLabel: Number.isFinite(spellcastingModifier) && spellcastingModifier > strengthModifier
         ? "施法"
         : (Number.isFinite(spellcastingModifier) && spellcastingModifier === strengthModifier ? "力量／施法" : "力量"),
-      damageType: String(options.damageType || "").trim() || "鈍擊"
+      damageType: String(options.damageType || "").trim() || getDamageTypeLabel(rule.originalTypes[weaponName])
     });
   }
 
   /** 橡棍術一次只套用一把武器；符合時優先選擇主手，否則選擇副手。 */
   function getShillelaghTargetHand(options = {}) {
     if (!options.isPrepared) return null;
-    if (SHILLELAGH_WEAPON_NAMES.has(String(options.mainHandWeaponName || "").trim())) return "main";
-    if (SHILLELAGH_WEAPON_NAMES.has(String(options.offHandWeaponName || "").trim())) return "off";
+    const { weapons } = globalScope.SpellCatalog.getPersistentEffect("shillelagh").weaponDamage;
+    if (weapons.includes(String(options.mainHandWeaponName || "").trim())) return "main";
+    if (weapons.includes(String(options.offHandWeaponName || "").trim())) return "off";
     return null;
   }
 
@@ -2847,17 +2860,13 @@
     });
   }
 
-  const CharacterSkillAbilities = Object.freeze({
-    "運動": "str", "體操": "dex", "巧手": "dex", "隱匿": "dex",
-    "奧祕": "int", "歷史": "int", "調查": "int", "自然": "int", "宗教": "int",
-    "馴獸": "wis", "洞悉": "wis", "醫藥": "wis", "察覺": "wis", "求生": "wis",
-    "欺瞞": "cha", "威嚇": "cha", "表演": "cha", "遊說": "cha"
-  });
+  const CharacterSkillAbilities = CoreRules.skills;
 
   // 內容檔 advantage 寫豁免時的名稱（「智力豁免」）與屬性 ID；可寫的擲骰另有技能 ID 與「先攻」（getRollModeMarks）。
-  const SAVE_ROLL_TARGETS = Object.freeze({ 力量豁免: "str", 敏捷豁免: "dex", 體質豁免: "con", 智力豁免: "int", 感知豁免: "wis", 魅力豁免: "cha" });
+  const abilityTargets = suffix => Object.freeze(Object.fromEntries(Object.entries(CoreRules.abilities).map(([id, label]) => [label + suffix, id])));
+  const SAVE_ROLL_TARGETS = abilityTargets("豁免");
   // 屬性檢定（「力量檢定」）：check:<屬性 ID>；標記時連那個屬性的技能一起標，敏捷另含先攻（同未受訓護甲的劣勢）。
-  const CHECK_ROLL_TARGETS = Object.freeze({ 力量檢定: "str", 敏捷檢定: "dex", 體質檢定: "con", 智力檢定: "int", 感知檢定: "wis", 魅力檢定: "cha" });
+  const CHECK_ROLL_TARGETS = abilityTargets("檢定");
   // 死亡豁免與維持專注的體質豁免：角色卡沒有位置，只在跑團顯示（死亡豁免區、技能頁的提示）。
   const SPECIAL_ROLL_TARGETS = Object.freeze({ 死亡豁免: "deathSave", 專注: "concentration" });
   const CharacterRollModeTargets = Object.freeze(["先攻", ...Object.keys(CharacterSkillAbilities), ...Object.keys(SAVE_ROLL_TARGETS),
@@ -2911,6 +2920,22 @@
     if (!text) return Number.NaN;
     const parts = text.split("/").map(Number);
     return parts.length === 2 ? parts[0] / parts[1] : parts.length === 1 ? parts[0] : Number.NaN;
+  }
+
+  // 異獸夥伴的現有選擇、候選清單與怪物翻譯工具共用。不判斷是否由召喚而來，留給 DM。
+  function getBeastCompanionCriteria(rule, level) {
+    const { crCaps, maxIntelligence, excludeEvil, excludeSwarms } = rule;
+    const cap = crCaps.reduce((value, step) => level >= step.level ? step.cr : value, crCaps[0].cr);
+    const ceiling = crNumberOf(cap);
+    const assess = row => {
+      const cr = crNumberOf(row.cr);
+      const over = !Number.isFinite(cr) || cr > ceiling;
+      const unfit = !(Number(row.int) <= maxIntelligence) || (excludeSwarms && Boolean(row.swarm))
+        || (excludeEvil && String(row.alignment || "").includes("evil"));
+      const requiredLevel = over ? crCaps.find(step => cr <= crNumberOf(step.cr))?.level : null;
+      return { over, unfit, requiredLevel, eligible: !over && !unfit };
+    };
+    return { level, cap, next: crCaps.filter(step => step.level > level), maxIntelligence, excludeEvil, excludeSwarms, assess };
   }
 
   // 荒野形態可選的生物（怪物資料庫的清單列，bestiary.js 的 BestiaryCatalog.list()，含自創生物）：野獸、不是集群、CR 不超過 maxCr
@@ -3041,6 +3066,8 @@
 
   Object.assign(globalScope, {
     calculateAbilityModifier,
+    getPointBuyCost,
+    canIncreasePointBuyScore,
     CharacterSkillAbilities,
     CharacterRollModeTargets,
     CharacterAbilityLabels,
@@ -3058,6 +3085,7 @@
     WILD_SHAPE_CR_DIVISORS,
     isDruidBeastAllowed,
     isDruidWildShapeCandidate,
+    getBeastCompanionCriteria,
     sortDruidBeastForms,
     getDruidBeastForms,
     calculateWildShapeCheck,

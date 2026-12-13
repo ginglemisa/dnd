@@ -172,7 +172,7 @@ function renderOptions(feature, context, where) {
     const lines = lead ? lead.split("\n") : [];
     const text = lines.map((line, index) => renderInline(index < lines.length - 1 ? line.replace(/\\$/, "") : line, context, at)).join("<br>");
     // 跑團版略過勾選框，改在「：」前顯示選項名稱（總覽的卡片選項連同「：」省略）；段落 ID 為「職業-選項名」。
-    const label = view ? "" : `<label><input type="checkbox" id="${option.id}"> ${escapeHtml(option.name)}</label>`;
+    const label = view ? "" : `<label><input type="checkbox" id="${option.id}" data-character-field> ${escapeHtml(option.name)}</label>`;
     const suffix = option.id.startsWith(`${feature.id}-`) ? option.id.slice(feature.id.length + 1) : null;
     if (inTabletop && !suffix) throw new ContentError(`${at}：跑團動作的選項 ID 須以「${feature.id}-」開頭`);
     const blockId = `${classDef.id}-${suffix}`;
@@ -197,7 +197,7 @@ function renderSelectCard(select, markdownOptions, where, label = "") {
     .map(choice => `<option value="${escapeHtml(choice.value)}">${escapeHtml(choice.name)}</option>`).join("");
   const body = select.text ? `<div class="feature-choice-card__body">${renderMarkdown(select.text, markdownOptions, where)}</div>` : "";
   const rest = select.restChange ? ` aria-label="${escapeHtml(label)}" data-rest-change="${select.restChange}"` : "";
-  return `<article class="feature-choice-card"><select id="${select.id}"${rest}>${choices}</select>${body}</article>`;
+  return `<article class="feature-choice-card"><select id="${select.id}"${rest} data-character-field>${choices}</select>${body}</article>`;
 }
 
 // 武器精通選單（picks 的 weaponMastery）：每個存檔欄位一個選單，選項（職業熟練的武器）由網站填入
@@ -206,7 +206,7 @@ function renderWeaponMasteryPicks(feature, classDef) {
   return (feature.picks || []).filter(pick => pick.kind === "weaponMastery").map(pick => {
     const slots = getPickFields(classDef, feature, pick).map((id, index) => `<div class="class-pick-slot" data-class-pick-slot="${index + 1}">`
       + `<label for="${id}">${escapeHtml(feature.name)} ${index + 1}</label><div class="feat-choice-control">`
-      + `<select id="${id}" data-class-pick="${feature.id}"><option value="">-- 請選擇武器 --</option></select>`
+      + `<select id="${id}" data-class-pick="${feature.id}" data-character-field><option value="">-- 請選擇武器 --</option></select>`
       + `<button type="button" class="feat-choice-view" data-weapon-rule-kind="mastery" data-weapon-rule="" disabled>查看</button></div></div>`).join("");
     return `<div class="class-pick-slots" data-class-pick-kind="${pick.kind}">${slots}</div>`;
   }).join("");

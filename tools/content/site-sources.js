@@ -9,27 +9,19 @@ const ROOT = path.resolve(__dirname, "../..");
 
 // 執行網站資料檔，回傳 names 列出的頂層常數，以及檔案指派到全域的值（globals）。
 // 以 IIFE 掛在 window 上的檔案（例如 character-rules.js）讓 window 指向沙箱本身。
-function runSiteScript(file, names = []) {
-  const globals = {};
+function runSiteScript(file, names = [], globals = {}) {
   globals.window = globals;
   const values = vm.runInNewContext(`${fs.readFileSync(path.join(ROOT, file), "utf8")}\n;({ ${names.join(", ")} });`, globals, { filename: file });
   return { ...values, globals };
 }
 
-// rule-tips.js 的浮層只在有 document 時建立，沙箱內只會執行到詞表與函式宣告。
-let ruleTipData = null;
-function loadRuleTipData() {
-  ruleTipData ||= runSiteScript("rule-tips.js", ["skills_example_uses", "SKILL_NAME_ALIASES"]);
-  return ruleTipData;
-}
-
-// [[名稱]] 的查表來源：技能／規則用 rule-tips.js 的 skills_example_uses（含別名），狀態用 condition.js 公開的 DND_CONDITIONS，
-// 野獸／怪物用怪物資料庫（content/srd/bestiary）的中文名（name；資料庫保證不重複）。
+// 建置時讀取本次 YAML，不需執行前端的提示框或狀態介面。
+const referenceData = () => require("../reference-data").loadReferenceData();
 let tipTables = null;
 function loadTipTables() {
   if (tipTables) return tipTables;
-  const { skills_example_uses: skills, SKILL_NAME_ALIASES: aliases } = loadRuleTipData();
-  const conditions = new Map(runSiteScript("condition.js").globals.DND_CONDITIONS.map(condition => [condition.zh, condition.key]));
+  const { entries: skills, aliases } = referenceData().tips;
+  const conditions = new Map(referenceData().conditions.map(condition => [condition.zh, condition.key]));
   // 法術召喚物（summon，例如異界坐騎）不列在怪物資料的清單，也不當成 [[名稱]]（和網站的 {生物名稱} 一樣）。
   const beasts = new Map(loadBestiaryRows().filter(row => !row.summon).map(row => [row.name, row.id]));
   tipTables = { skills: new Set([...Object.keys(skills), ...Object.keys(aliases)]), conditions, beasts };
@@ -73,10 +65,11 @@ function loadReferenceOnlyBeasts() {
   return { beasts, crOrder: crOrderOf(beasts) };
 }
 
-// character-rules.js 公開的全域（沙箱內沒有其他網站資料，只用不依賴產生檔的部分）。
+// 只帶入本次建置中的共用規則，dev-server 重建時一併刷新沙箱。
 let characterRules = null;
 function loadCharacterRules() {
-  characterRules ||= runSiteScript("character-rules.js").globals;
+  const CoreRules = require("../core-rules").loadCoreRules();
+  if (characterRules?.CoreRules !== CoreRules) characterRules = runSiteScript("character-rules.js", [], { CoreRules }).globals;
   return characterRules;
 }
 
@@ -97,11 +90,8 @@ const loadDiceTemplateParser = () => loadUserContentApi().parseDiceTemplate;
 // 怪物資料庫的中文名（之後的 {生物名稱}）不得和這些名稱相撞。
 const isUserTextName = name => loadUserContentApi().describeUserText(`{${name}}`) !== `{${name}}`;
 
-// 狀態的顯示名稱（condition.js 的 DND_CONDITIONS：key → 中文名，例如 poisoned →「中毒」）。
-let conditionLabels = null;
 function loadConditionLabels() {
-  conditionLabels ||= Object.fromEntries(runSiteScript("condition.js").globals.DND_CONDITIONS.map(condition => [condition.key, condition.zh]));
-  return conditionLabels;
+  return referenceData().labels;
 }
 
 // 技能 ID（character-rules.js 的 CharacterSkillAbilities：中文名 → 屬性）。
@@ -210,4 +200,10 @@ function loadMagicItemCatalog(rules, baseLists) {
   return globals.MagicItemCatalog;
 }
 
-module.exports = { ROOT, loadDiceTemplateParser, isUserTextName, loadMagicItemCatalog, loadEquipmentData, useEquipmentContent, loadInventoryCatalog, useBestiaryContent, loadTipTables, loadWildShapeBeasts, loadReferenceOnlyBeasts, loadSkillAbilities, loadRollModeTargets, loadConditionLabels, contentSourceLabel, contentSourceName, contentSourceNotice, damageTypeLabel, featTypeLabel, featTypeMinLevel, useSpellContent, loadSpellCatalog, loadToolCatalog, loadPackNames, loadLanguageOptions, readIndexSelectOptions };
+// 怪物翻譯分批使用最高級距；與角色卡共用規則和判斷函式。
+function loadBeastCompanionCriteria() {
+  const { companion } = require("../feat-content/load").loadFeats().get("異獸之友");
+  return loadCharacterRules().getBeastCompanionCriteria(companion, companion.crCaps[companion.crCaps.length - 1].level);
+}
+
+module.exports = { ROOT, crValue, loadBeastCompanionCriteria, loadDiceTemplateParser, isUserTextName, loadMagicItemCatalog, loadEquipmentData, useEquipmentContent, loadInventoryCatalog, useBestiaryContent, loadTipTables, loadWildShapeBeasts, loadReferenceOnlyBeasts, loadSkillAbilities, loadRollModeTargets, loadConditionLabels, contentSourceLabel, contentSourceName, contentSourceNotice, damageTypeLabel, featTypeLabel, featTypeMinLevel, useSpellContent, loadSpellCatalog, loadToolCatalog, loadPackNames, loadLanguageOptions, readIndexSelectOptions };

@@ -9,7 +9,7 @@
 const fs = require("fs");
 const path = require("path");
 const YAML = require("yaml");
-const { ROOT, useSpellContent, useEquipmentContent } = require("../content/site-sources");
+const { ROOT, useSpellContent, useEquipmentContent, loadBeastCompanionCriteria, crValue: crNumber } = require("../content/site-sources");
 
 let siteReady = null;
 // 建置以外執行時，先載入法術與裝備內容（法術目錄、裝備品名）。
@@ -46,10 +46,12 @@ function parseArgs(argv, flags) {
   return args;
 }
 
-const crNumber = cr => String(cr).includes("/") ? String(cr).split("/").reduce((a, b) => Number(a) / Number(b)) : Number(cr);
-
-// 異獸之友（5b）的候選：智力 ≤4、不是邪惡、不是集群、CR ≤1（21.26 第 18 項；「不是召喚物」由 DM 判斷）。
-const isBeastFriendCandidate = creature => creature.abilities.int <= 4 && !/evil$/.test(creature.alignment) && !creature.swarm && crNumber(creature.cr) <= 1;
+// 整批翻譯共用同一份資格條件；草稿的智力欄位結構和網站索引列不同。
+let beastFriendCriteria;
+function isBeastFriendCandidate(creature) {
+  beastFriendCriteria ||= loadBeastCompanionCriteria();
+  return beastFriendCriteria.assess({ ...creature, int: creature.abilities.int }).eligible;
+}
 
 // 分批：第 1 批是異獸之友的候選；其他依類型分組，每批 35 隻以內（同一組太多就照 CR 切開）。
 const GROUPS = [
@@ -68,7 +70,10 @@ function planBatches(drafts, doneIds) {
   const pending = drafts.filter(draft => !doneIds.has(draft.id)).sort((a, b) => crNumber(a.cr) - crNumber(b.cr) || (a.id < b.id ? -1 : 1));
   const batches = [];
   const first = pending.filter(isBeastFriendCandidate);
-  batches.push({ title: "異獸之友候選（智力 ≤4、不是邪惡、不是集群、CR ≤1）", key: "beast-friend", ids: first.map(draft => draft.id) });
+  beastFriendCriteria ||= loadBeastCompanionCriteria();
+  const { maxIntelligence, excludeEvil, excludeSwarms, cap } = beastFriendCriteria;
+  const criteria = [`智力 ≤${maxIntelligence}`, excludeEvil && "不是邪惡", excludeSwarms && "不是集群", `CR ≤${cap}`].filter(Boolean);
+  batches.push({ title: `異獸之友候選（${criteria.join("、")}）`, key: "beast-friend", ids: first.map(draft => draft.id) });
   let rest = pending.filter(draft => !isBeastFriendCandidate(draft));
   for (const [key, title, test] of GROUPS) {
     const members = rest.filter(test);

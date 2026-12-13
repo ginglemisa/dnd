@@ -1888,23 +1888,37 @@
     return !armorName || Boolean(globalScope.isShieldItem?.(armorName));
   }
 
-  const MAGE_ARMOR_BASE_AC = 13;
+  // 持續效果的數值與名稱來自法術目錄。這裡保留各自的存檔鍵、顯示順序與解除流程。
+  // 部分純邏輯測試會單獨載入本檔，不初始化網站的法術目錄。
+  const mageArmorRule = globalScope.SpellCatalog?.getPersistentEffect?.("mage-armor");
+  const barkskinRule = globalScope.SpellCatalog?.getPersistentEffect?.("barkskin");
+  const longstriderRule = globalScope.SpellCatalog?.getPersistentEffect?.("longstrider");
+  const shillelaghRule = globalScope.SpellCatalog?.getPersistentEffect?.("shillelagh");
 
   function getMageArmorEffect() {
     const dexterity = getShapeForm()?.abilities.dex ?? readAbilityScore("dex") ?? 10;
     const modifier = globalScope.calculateAbilityModifier(dexterity);
     // 法師護甲取代護甲的計算，戒指、斗篷等魔法物品的加值仍要算（荒野形態依變身時「其他」格的選擇）。
     const magicBonus = getMagicEffects()?.ac.other || 0;
-    return { active: combatState.mageArmorActive, ac: MAGE_ARMOR_BASE_AC + modifier + magicBonus, dexterityModifier: modifier };
+    return { active: combatState.mageArmorActive, ac: mageArmorRule.unarmoredBaseAc + modifier + magicBonus, dexterityModifier: modifier };
+  }
+
+  function shillelaghSummary({ weaponDamage, duration }) {
+    const shortDie = formula => formula.replace(/^1d/u, "d");
+    const upgrades = weaponDamage.upgrades.map(({ level, die }) => `${level} 級起 ${shortDie(die)}`).join("、");
+    return `${weaponDamage.weapons.join("或")}改用施法屬性與 ${shortDie(weaponDamage.formula)} 傷害骰（${upgrades}）；持續 ${duration}，請手動解除；放開武器或再次施放會結束。`;
   }
 
   const PERSISTENT_SPELL_EFFECTS = Object.freeze([
-    { spellId: "mage-armor", stateKey: "mageArmorActive", name: "法師護甲", stat: "AC", summary: "AC＝13＋敏捷調整值；持續 8 小時，請手動解除；穿上護甲會結束。" },
-    { spellId: "barkskin", stateKey: "barkskinActive", name: "樹膚術", stat: "AC", summary: "AC 不足 17 時視為 17；持續 1 小時，請手動解除。" },
-    { spellId: "longstrider", stateKey: "longstriderActive", name: "大步奔行", stat: "速度", summary: "速度增加 10 呎；持續 1 小時，請手動解除。" },
-    // 橡棍術只作用於自己手上的短棒或長棍（selfOnly）：生效時跑團武器卡改用橡棍術計算，角色卡維持原數值。
-    { spellId: "shillelagh", stateKey: "shillelaghActive", name: "橡棍術", stat: "武器", selfOnly: true, weaponDamageTypeChoice: "shillelagh", summary: "短棒或長棍改用施法屬性與 d8 傷害骰（5 級起 d10、11 級起 d12、17 級起 2d6）；持續 1 分鐘，請手動解除；放開武器或再次施放會結束。" }
-  ].map(Object.freeze));
+    mageArmorRule && { ...mageArmorRule, stateKey: "mageArmorActive", stat: "AC", note: "AC",
+      summary: `AC＝${mageArmorRule.unarmoredBaseAc}＋敏捷調整值；持續 ${mageArmorRule.duration}，請手動解除；穿上護甲會結束。` },
+    barkskinRule && { ...barkskinRule, stateKey: "barkskinActive", stat: "AC", note: `AC 至少 ${barkskinRule.acMinimum}`,
+      summary: `AC 不足 ${barkskinRule.acMinimum} 時視為 ${barkskinRule.acMinimum}；持續 ${barkskinRule.duration}，請手動解除。` },
+    longstriderRule && { ...longstriderRule, stateKey: "longstriderActive", stat: "速度", note: `速度 +${longstriderRule.speedBonus} 呎`,
+      summary: `速度增加 ${longstriderRule.speedBonus} 呎；持續 ${longstriderRule.duration}，請手動解除。` },
+    shillelaghRule && { ...shillelaghRule, stateKey: "shillelaghActive", stat: "武器", selfOnly: true,
+      weaponDamageTypeChoice: "shillelagh", summary: shillelaghSummary(shillelaghRule) }
+  ].filter(Boolean).map(Object.freeze));
 
   // 橡棍術生效的一手（index.html 的 getActiveShillelaghHand）；未生效或手上沒有短棒、長棍時為 null。
   function getActiveShillelaghHand() {
@@ -1913,8 +1927,9 @@
 
   // 施放橡棍術的條件：手上有短棒或長棍，且沒有昏迷（昏迷時手上的東西會掉落）。回傳不能施放的原因，可以時為空字串。
   function getShillelaghCastBlocker() {
-    if (combatState.activeConditions.includes("unconscious")) return "昏迷時手上的東西會掉落，不能套用橡棍術。";
-    return globalScope.getActiveShillelaghHand?.() ? "" : "手上沒有短棒或長棍，不能套用橡棍術。請先在裝備頁持用短棒或長棍。";
+    if (combatState.activeConditions.includes("unconscious")) return `昏迷時手上的東西會掉落，不能套用${shillelaghRule.name}。`;
+    const weapons = shillelaghRule.weaponDamage.weapons.join("或");
+    return globalScope.getActiveShillelaghHand?.() ? "" : `手上沒有${weapons}，不能套用${shillelaghRule.name}。請先在裝備頁持用${weapons}。`;
   }
 
   function getPersistentSpellEffects() {
@@ -1973,9 +1988,8 @@
     const beast = getShapeForm();
     const parts = [
       ...(beast ? [`${getDruidFormName(beast.key)}的數值（力量、敏捷、體質、AC、速度）`] : []),
-      ...(getMageArmorEffect().active ? ["法師護甲（AC）"] : []),
-      ...(combatState.barkskinActive ? ["樹膚術（AC 至少 17）"] : []),
-      ...(combatState.longstriderActive ? ["大步奔行（速度 +10 呎）"] : []),
+      ...PERSISTENT_SPELL_EFFECTS.filter(effect => effect.note && combatState[effect.stateKey])
+        .map(effect => `${effect.name}（${effect.note}）`),
       ...stateNotes
     ];
     note.hidden = parts.length === 0;
@@ -1990,7 +2004,7 @@
     if (next && !canApplyMageArmor()) return false;
     if (combatState.mageArmorActive === next) return false;
     combatState.mageArmorActive = next;
-    markStateChanged(next ? "已啟用法師護甲。" : "已解除法師護甲。");
+    markStateChanged(`已${next ? "啟用" : "解除"}${mageArmorRule.name}。`);
     return true;
   }
 
@@ -3150,7 +3164,7 @@
       const dropped = restoringState ? null : globalScope.dropHeldEquipment?.() || null;
       if (dropped) combatState.droppedHands = normalizeDroppedHands(dropped.saved);
       const items = dropped?.labels?.length ? `：${dropped.labels.join("、")}` : "";
-      globalScope.AppDialog?.notify(`你手上的東西因昏迷掉落${items}${droppedShillelagh ? "，橡棍術結束" : ""}。`, { tone: "warning" });
+      globalScope.AppDialog?.notify(`你手上的東西因昏迷掉落${items}${droppedShillelagh ? `，${shillelaghRule.name}結束` : ""}。`, { tone: "warning" });
     }
     return changed || droppedShillelagh;
   }
@@ -3561,7 +3575,7 @@
     if (!beast) {
       if (id === "ac-display" && compareMageArmor) {
         const options = globalScope.getArmorClassCalculationOptions(getMagicEffects(), effectSources);
-        options.unarmoredBaseAc = Math.max(options.unarmoredBaseAc || 0, MAGE_ARMOR_BASE_AC);
+        options.unarmoredBaseAc = Math.max(options.unarmoredBaseAc || 0, mageArmorRule.unarmoredBaseAc);
         return String(globalScope.calculateArmorClass(options) ?? original);
       }
       const base = parseRollModifier(id === "speed-display" ? String(original).replace(/\s*呎$/u, "") : original);
@@ -3644,7 +3658,7 @@
         .filter(item => item.state && globalScope.isEffectConditionMet?.(item.condition, worn))
         .map(item => item.base + mod("dex") + (item.abilityModifier || 0));
       const minimums = (effectOptions.effectAcMinimums || []).map(item => item.total);
-      if (compareMageArmor) minimums.push(MAGE_ARMOR_BASE_AC + mod("dex"));
+      if (compareMageArmor) minimums.push(mageArmorRule.unarmoredBaseAc + mod("dex"));
       return String(Math.max(Number(beast.ac), unarmored, ...beastFloors, ...stateFormulas, ...minimums) + (shield ? 2 + shieldMagic : 0) + otherMagic + effectAc);
     }
     return original;
@@ -5276,7 +5290,7 @@
     let acLabels = labelsFor("ac-display");
     const permanentAcText = acLabels.length ? getDruidEffectiveValue("ac-display", baseAcText, permanent, compareMageArmor) : acText;
     const difference = Number(acText) - Number(permanentAcText);
-    const applyBarkskin = value => combatState.barkskinActive && Number.isFinite(value) ? Math.max(17, value) : value;
+    const applyBarkskin = value => combatState.barkskinActive && Number.isFinite(value) ? Math.max(barkskinRule.acMinimum, value) : value;
     const baseAc = mageArmor.active && !compareMageArmor ? mageArmor.ac + (Number.isFinite(difference) ? difference : 0) : Number(acText);
     const ac = applyBarkskin(baseAc);
     if (!Number.isFinite(difference) || !difference || ac === applyBarkskin(baseAc - difference)) acLabels = [];
@@ -5287,8 +5301,8 @@
     } else if (mageArmor.active || combatState.barkskinActive || formMarks.length || acLabels.length) {
       renderEffectStat(elements.ac, Number.isFinite(ac) ? String(ac) : "—", [
         ...formMarks,
-        ...(mageArmor.active ? ["法師護甲"] : []),
-        ...(combatState.barkskinActive ? ["樹膚術"] : []),
+        ...(mageArmor.active ? [mageArmorRule.name] : []),
+        ...(combatState.barkskinActive ? [barkskinRule.name] : []),
         ...acLabels
       ]);
       note(acLabels, "AC");
@@ -5325,7 +5339,7 @@
 
     const originalSpeed = getDisplayValue("speed-display", " 呎");
     const beast = getShapeForm();
-    const extra = combatState.longstriderActive ? 10 : 0;
+    const extra = combatState.longstriderActive ? longstriderRule.speedBonus : 0;
     const speedOf = list => {
       if (beast) return getDruidSpeedText(beast, extra, list);
       const base = getDruidEffectiveValue("speed-display", originalSpeed, list);
@@ -5337,7 +5351,7 @@
     const walkingChanged = speedLabels.length && speed !== speedOf(permanent);
     const walk = parseRollModifier(speed.replace(/\s*呎$/u, ""));
     const movementChanged = !beast && speedLabels.length && getMagicMovementText(walk, sources) !== getMagicMovementText(walk, permanent);
-    const speedMarks = [...formMarks, ...(extra ? ["大步奔行"] : []), ...(walkingChanged ? speedLabels : [])];
+    const speedMarks = [...formMarks, ...(extra ? [longstriderRule.name] : []), ...(walkingChanged ? speedLabels : [])];
     elements.speed.textContent = speed;
     if (speedMarks.length) renderEffectStat(elements.speed, speed, speedMarks);
     if (beast) splitSpeedLines(elements.speed);
@@ -5858,13 +5872,13 @@
     if (combatState.mageArmorActive && !canApplyMageArmor()) {
       combatState.mageArmorActive = false;
       scheduleCharacterSave();
-      announce("已穿著護甲，法師護甲結束。");
+      announce(`已穿著護甲，${mageArmorRule.name}結束。`);
       emitStateChange();
     }
     if (combatState.shillelaghActive && !globalScope.getActiveShillelaghHand?.()) {
       combatState.shillelaghActive = false;
       scheduleCharacterSave();
-      announce("手上沒有短棒或長棍，橡棍術結束。");
+      announce(`手上沒有${shillelaghRule.weaponDamage.weapons.join("或")}，${shillelaghRule.name}結束。`);
       emitStateChange();
     }
   }

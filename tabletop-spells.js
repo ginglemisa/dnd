@@ -1334,7 +1334,7 @@
         }
         const targetChoice = chosenTarget ? { healingTarget: chosenTarget } : {};
         if (entry.spellId === "mage-armor" && effectSelf && !globalScope.TabletopMode?.canApplyMageArmor()) {
-          errorMessage = "自己已穿著護甲，不能套用法師護甲；未消耗資源。請卸下護甲或選擇其他生物。";
+          errorMessage = `自己已穿著護甲，不能套用${persistentEffect.name}；未消耗資源。請卸下護甲或選擇其他生物。`;
           render();
           return false;
         }

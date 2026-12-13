@@ -76,13 +76,13 @@
   // 上下流動、方向交錯、越外面越小越淡越慢，視窗開著就一直流（使用者 12-02：循環播放）。舞台太矮（最外欄的字小於 10px）時拿掉最外那兩欄。
   // speed 是每秒流過幾個字。
   const PALADIN_COLUMNS = Object.freeze([
-    { word: "正義　", depth: "far", speed: 1.0, dir: 1, phase: 0.3, outer: true },
-    { word: "誠信　", depth: "side", speed: 1.4, dir: -1, phase: 1.1 },
-    { word: "榮譽　", depth: "near", speed: 1.8, dir: 1, phase: 0.6 },
+    { depth: "far", speed: 1.0, dir: 1, phase: 0.3, outer: true },
+    { depth: "side", speed: 1.4, dir: -1, phase: 1.1 },
+    { depth: "near", speed: 1.8, dir: 1, phase: 0.6 },
     null,
-    { word: "扶弱　", depth: "near", speed: 1.7, dir: -1, phase: 1.7 },
-    { word: "秩序　", depth: "side", speed: 1.3, dir: 1, phase: 0.2 },
-    { word: "奉獻　", depth: "far", speed: 0.9, dir: -1, phase: 0.9, outer: true }
+    { depth: "near", speed: 1.7, dir: -1, phase: 1.7 },
+    { depth: "side", speed: 1.3, dir: 1, phase: 0.2 },
+    { depth: "far", speed: 0.9, dir: -1, phase: 0.9, outer: true }
   ]);
 
   function paladinEffect(root) {
@@ -91,14 +91,15 @@
     const narrow = root.getBoundingClientRect().height * 0.07 < 10;
     const columns = [];
     let middle = null;
-    PALADIN_COLUMNS.forEach(column => {
+    PALADIN_COLUMNS.forEach((column, index) => {
+      const word = ReferenceData.ritual.paladin[index];
       if (!column) {
-        middle = el("div", "class-ritual-depth__middle", "懲惡揚善");
+        middle = el("div", "class-ritual-depth__middle", word);
         row.appendChild(middle);
         return;
       }
       if (column.outer && narrow) return;
-      columns.push({ ...column, marquee: verticalMarquee(row, column.word, 16, `class-ritual-mq--${column.depth}`) });
+      columns.push({ ...column, marquee: verticalMarquee(row, word, 16, `class-ritual-mq--${column.depth}`) });
     });
     return {
       settleAt: 0.9,
@@ -119,26 +120,7 @@
 
   // 野蠻人：46 Lyric scroll（歌詞捲動）。野蠻人的台詞排成一直列置中，正在「唱」的那一句在正中央、原大小、強調色，
   // 上下相鄰的縮小變淡、更遠的看不見；每 1 秒整列往上滾一句（最後 0.28 秒完成、緩入緩出；使用者 12-02 加快，原本 1.5 秒），唱完最後一句接回第一句（使用者 12-02：循環）。
-  const BARBARIAN_LINES = Object.freeze([
-    "祭壇不能碰？那可以踢嗎？",
-    "斧頭不夠利，就大力點",
-    "字不認識我，但識字的人會開口",
-    "牆的另一邊，就是門",
-    "不要逃跑，這樣很難瞄準",
-    "我當然懂外交，我還沒動手呢",
-    "這是詛咒？能打死嗎？",
-    "只要跑得夠快，就不算墜落",
-    "數到三就動手，一、二……算了",
-    "我很懂潛行，沒人看到我還能醒著",
-    "法師要施法材料，我只需要肉",
-    "龍會噴火？正好拿來烤肉",
-    "他們20人，我們4個，讚啦夠分",
-    "哥布林太矮讓我椎間盤突出",
-    "我記得幽靈沒有拳頭抗性",
-    "頭槌應該比動腦有效",
-    "暴力不能解決問題但能解決你",
-    "寶箱不該有牙齒舌頭，拔掉"
-  ]);
+  const BARBARIAN_LINES = ReferenceData.ritual.barbarian;
   const LYRIC_STEP = 1;
   // 字寬：中日韓全形算 1、其他（英數、半形標點）算 0.58（展示頁的 wlen）。
   const textWidth = text => Array.from(text).reduce((sum, ch) => sum + (ch.codePointAt(0) < 0x2e80 ? 0.58 : 1), 0);
@@ -197,7 +179,7 @@
 
   // 吟遊詩人：13 Path ribbon（彎道）。一整段搭訕詞沿著彎曲的色帶從右往左流過，流完接回開頭。
   // 每秒流過 72 個單位（約 4.8 個字；展示頁是 24，使用者 12-02 先加快到 36、再加快兩倍）。
-  const BARD_LINE = "這位美麗的女士請原諒我的冒昧但當我踏進這間酒館的那一刻我便知道命運女神一定偷偷修改了我的人生劇本因為即便我曾見過精靈王國的月光矮人王冠上的寶石以及金龍巢穴中堆積如山的財寶也沒有任何事物能與妳的雙眼相提並論倘若妳願意賞光與我共飲一杯我將為妳譜寫一首足以流傳千年的歌謠當然如果妳不喜歡音樂我也略懂舞蹈詩詞廚藝按摩與二十七種不同風格的情話另外我想冒昧請教一下站在妳身後那位拿著菜刀面色不善的先生是妳的丈夫還是我今晚的任務　　　　　　　　　";
+  const BARD_LINE = ReferenceData.ritual.bard;
   const BARD_SPEED = 72;
 
   function bardEffect(root) {
@@ -238,23 +220,7 @@
 
   // 牧師：45 Soft rise（柔焦浮現）。一次一句，每個字依序從模糊裡浮上來，停一下再一起散掉；
   // 每句都分成上下兩行、用換行代替逗號（使用者 12-02）。速度是展示頁的兩倍，唱完最後一句接回第一句。
-  const CLERIC_LINES = Object.freeze([
-    ["願神明原諒你", "我還在努力"],
-    ["你怎麼又剩", "一滴血了？"],
-    ["今日的神術額度", "已經用完了"],
-    ["孩子", "神沒有遺棄你"],
-    ["救人是我的職責", "罵人是我的自由"],
-    ["唉……", "願來世的你聰明一點"],
-    ["神啊", "今天也是美好的一天！"],
-    ["祈禱之前", "請先把血止住"],
-    ["我相信每個靈魂", "都有向善的可能"],
-    ["神給了你雙腿", "你倒是跑啊！"],
-    ["復活也是需要成本的", "好嗎？"],
-    ["願逝者安息", "願生者不再悲傷"],
-    ["今天的奉獻箱", "也是空的呢"],
-    ["奇怪", "今天怎麼這麼安靜？"],
-    ["感謝神明！", "今晚終於有熱湯喝了！"]
-  ]);
+  const CLERIC_LINES = ReferenceData.ritual.cleric;
 
   function clericEffect(root) {
     const box = el("div", "class-ritual-soft");
@@ -302,8 +268,8 @@
   }
 
   // 德魯伊：35 Orbit ring（環繞）。中央「萬物共生」，外圈一句繞著轉（每 12 秒一圈）。
-  const DRUID_CENTER = "萬物共生";
-  const DRUID_RING = "天行有常，不為堯存，不為桀亡。方生方死，方死方生。";
+  const DRUID_CENTER = ReferenceData.ritual.druidCenter;
+  const DRUID_RING = ReferenceData.ritual.druidRing;
 
   function druidEffect(root) {
     const id = `class-ritual-orbit-${++svgUid}`;
@@ -343,7 +309,7 @@
   }
 
   // 戰士：03 Stamp（蓋章）。一次三個招式名，歪歪的一顆一顆蓋上去；速度是展示頁的兩倍（使用者 12-02，1.8 秒換下一組）。
-  const FIGHTER_MOVES = Object.freeze(["曲斬", "瞥斬", "翼斬", "王冠斬", "背刃斬", "二重斬", "逆刺", "俯刺", "截刺", "袈裟斬", "唐竹割", "反換線", "公牛式", "愚者式", "鐵犁式"]);
+  const FIGHTER_MOVES = ReferenceData.ritual.fighter;
 
   function fighterEffect(root) {
     const row = el("div", "class-ritual-stamps");
@@ -382,7 +348,7 @@
   }
 
   // 武僧：02 Hit by hit（逐字重擊）。一次一個大字砸在正中央，打完 20 個字停一下再從頭；速度是展示頁的 1.75 倍（使用者 12-02，每字 0.24 秒）。
-  const MONK_TEXT = "疾風連擊閃轉騰挪疾步如風凝神入微返本歸元";
+  const MONK_TEXT = ReferenceData.ritual.monk;
 
   function monkEffect(root) {
     const glyph = el("div", "class-ritual-hit");
@@ -411,7 +377,7 @@
   }
 
   // 遊俠：07 Fly through（穿過去）。一個詞放大穿過鏡頭，露出下一個詞，一個接一個；速度是展示頁的 2.5 倍（使用者 12-02，每個詞約 0.76 秒）。
-  const RANGER_WORDS = Object.freeze(["搭箭", "張弓", "誘敵", "溯蹤", "警戒", "破風", "斥候", "追獵", "足印", "索敵", "識途", "尋跡"]);
+  const RANGER_WORDS = ReferenceData.ritual.ranger;
 
   function rangerEffect(root) {
     const pile = el("div", "class-ritual-pile");
@@ -451,7 +417,7 @@
 
   // 盜賊：39 Slice in（橫條拼字）。每句切成 6 條橫條，左右交錯滑進來拼好、再滑出去。
   // 節奏照每句 3.4 秒排（展示頁是 2.6 秒），再加快兩倍（使用者 12-02，每句 1.7 秒）。
-  const ROGUE_LINES = Object.freeze(["旋轉、跳躍、完美落地", "屋頂比街道好走多了", "月黑風高，天氣涼爽", "腳步要輕，刀要快", "規矩是給走正門的人用的", "保持優雅，即使正在逃命", "今晚的月色，很適合工作"]);
+  const ROGUE_LINES = ReferenceData.ritual.rogue;
 
   function rogueEffect(root) {
     const pile = el("div", "class-ritual-pile");
@@ -494,7 +460,7 @@
   }
 
   // 術士：60 Double vision（重影抽搐）。咒文一段一段出現，字後面兩層重影不定時抽動；速度是展示頁的兩倍（使用者 12-02）。
-  const SORCERER_PHRASES = Object.freeze(["比暮色更加深邃", "比龍血更加熾烈", "沉眠於吾血脈之中的古老力量", "以萬世之前的龍族之名", "以烈焰與灰燼所立下的誓約", "讓群星黯淡", "讓大地顫抖", "將阻擋於吾身前的一切愚昧之物", "連同其存在的痕跡", "一併歸於永恆的虛無", "終焉龍炎"]);
+  const SORCERER_PHRASES = ReferenceData.ritual.sorcerer;
 
   function sorcererEffect(root) {
     const pile = el("div", "class-ritual-pile class-ritual-serif");
@@ -544,14 +510,7 @@
   // 接著換成另一個詞（契約詞）用強調色衝到臉上、抖一下再淡出，這段 1.1 秒照舊（使用者 12-02：發抖的字和衝上臉的字不一樣）。
   // 契約詞要衝出舞台的框（使用者 12-02）：視窗內文會捲動、超出的部分會被切掉，所以契約詞畫在頁面最上層
   // （fixed，疊在視窗上面、不擋點擊），中心對準舞台，衝到舞台高度的 1.3 倍左右。
-  const WARLOCK_PACTS = Object.freeze([
-    ["我能給你凡人無法觸及的力量", "契成"],
-    ["讓我替你打開深淵的門", "墮落"],
-    ["毋須祈禱，神不聞不聽", "入魔"],
-    ["今後你不必畏懼死亡", "永囚"],
-    ["如今，該輪到你替我開門了", "降臨"],
-    ["而我將以你的名字行走世間", "奪舍"]
-  ]);
+  const WARLOCK_PACTS = ReferenceData.ritual.warlock;
 
   function warlockEffect(root) {
     const pile = el("div", "class-ritual-pile class-ritual-serif");
@@ -616,26 +575,7 @@
 
   // 法師：19 Typewriter（打字機）。研究日誌一句一句打出來、停一下、刪掉、再打下一句；速度是展示頁的兩倍（使用者 12-02）。
   // 舞台固定兩行高，長句自動換行。
-  const WIZARD_LINES = Object.freeze([
-    "今日終於參透了時間與空間的交互作用",
-    "理論上我已能將物體傳送至視線之外的任何地方",
-    "但我已經三天找不到自己的眼鏡",
-    "今日研究毫無進展",
-    "我懷疑自己的才智是否已達極限",
-    "也許凡人智慧終究無法理解宇宙真理",
-    "但吃完午餐後那種感覺就消失了（嗝）",
-    "今日成功降低了隱形術的環位",
-    "這項突破足以改寫近兩百年的規則理論",
-    "以後房東敲門就方便多了",
-    "嘗試召喚來自異界的高等智慧生命",
-    "我使用精密的法陣與昂貴的觸媒",
-    "以及大量學術相關問題",
-    "牠問我這個世界有沒有女孩子",
-    "學徒問我追求魔法的最高境界是什麼",
-    "我告訴他是擺脫物質世界的束縛",
-    "追求獲得真正的自由",
-    "然後拜託他借我五枚銀幣吃晚餐"
-  ]);
+  const WIZARD_LINES = ReferenceData.ritual.wizard;
 
   function wizardEffect(root) {
     const box = el("div", "class-ritual-type");
@@ -769,20 +709,7 @@
   }
 
   // 開場句（每個職業一句；UI 顧問審完的文字以審查版為準）。
-  const OPENING_LINES = Object.freeze({
-    barbarian: "怒火在你的血液裡奔流，你將以原始的力量衝破一切阻擋。",
-    bard: "你的歌聲與故事蘊含魔法，能鼓舞同伴，也能動搖敵人的心。",
-    cleric: "你承接神祇賜予的力量，以祈禱治癒傷者、驅散黑暗。",
-    druid: "你與大自然立下約定，風雨、草木與野獸都將回應你的呼喚。",
-    fighter: "你精通各種武器與護甲，每一場戰鬥都站在最前線。",
-    monk: "你鍛鍊身心、凝聚體內的氣，以迅疾的拳腳化解危機。",
-    paladin: "你立下神聖的誓言，以信念與手中的劍守護你所珍視的一切。",
-    ranger: "你行走在荒野的邊境，追蹤獵物，守護文明之外的土地。",
-    rogue: "你善於藏身暗處、看穿弱點，一擊就能扭轉局面。",
-    sorcerer: "魔法本就流淌在你的血脈之中，你要學的是如何駕馭它。",
-    warlock: "你與異界的存在締結了契約，換來常人無法觸及的力量。",
-    wizard: "你在書頁與符文之間鑽研多年，終於掌握了改寫現實的咒語。"
-  });
+  const OPENING_LINES = ReferenceData.ritual.opening;
 
   // 視窗內容（舞台＋開場句＋說明句）。開場句與說明句一開始就出現、沒有動畫（使用者 12-02）。
   // 回傳 { element, stage（沒有舞台時 null）, animated }。

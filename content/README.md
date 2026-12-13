@@ -10,6 +10,10 @@
 
 | 內容 | 位置 |
 | --- | --- |
+| 屬性、技能、購點與貨幣 | `content/srd/rules/core.yaml` |
+| 快速創角推薦與文案 | `content/srd/quick-build.yaml`，職業規則仍取自職業檔 |
+| 狀態與危害、規則提示 | `content/srd/rules/conditions.yaml`、`content/srd/rules/tips.yaml` |
+| 神祇與職業演出文字 | `content/srd/deities.yaml`、`content/srd/class-ritual.yaml` |
 | 公開職業 | `content/srd/classes/<職業 ID>.yaml` |
 | 公開子職 | `content/srd/subclasses/<職業 ID>-<子職 ID>.yaml` |
 | 公開專長與選單順序 | `content/srd/feats/<英文檔名>.yaml`、`content/srd/feat-order.yaml` |
@@ -290,7 +294,7 @@ srd:
 | `srd.appendix` | 附錄頁籤（術士「超魔」、契術師「魔祈」）的 SRD 版，每項 `name`、`text`。`name` 須與本職業某個寫了 `kind` 的 `appendix` 的 `name` 相同（例如「超魔法選項」），顯示在該頁籤 SRD 版的最上方；`text` 可用 `#### ` 小標（各選項名），不可用 `### ` 小標與側欄，不依等級篩選。職業有 `srd` 時，每個寫了 `kind` 的 `appendix` 都要有對應的一項，沒有這類附錄的職業不寫。 |
 
 - 寫法是 SRD 直譯用的 Markdown 子集，同法術的 `srd.body`：段落（空行分隔）、「- 」清單、`_斜體_`、`**粗體**`、GFM 表格；第一列直接寫 `| --- | --- |` 分隔列的表格沒有表頭（核心特質表）。分隔列之前可以有兩列以上的表頭（施法職業特性表的「各環階法術位」）：表頭格可留空，空格在上一列只佔一欄的表頭格正下方時併入上方（跨列），否則併入同列左邊的表頭格（跨欄）；內容列的儲存格不可空白。施法職業的法術列表（說明與各環法術表）接在 `srd.overview` 尾端；原文寫在職業能力之後的其他小節（術士的「超魔法選項」、契術師的「魔能祈喚選項」）寫在 `srd.appendix`。原文框起來的補充（側欄，例如聖騎士的「違背誓言」）寫成每行以 `> ` 開頭的區塊，段落之間用只有 `>` 的行分隔，第一段可寫 `> ### 標題` 當側欄標題，內文只能是段落與清單；顯示成有外框的區塊，放在所屬能力內文的最後。不可寫 HTML 或數值標記 `{…|…}`；能力的 `text` 除了側欄標題不可有小標。
-- 提示框：段落與清單可寫 `[[名稱]]`，只限規則說明（`rule-tips.js` 詞表 `skills_example_uses` 的鍵），點了顯示該詞條的說明；狀態與野獸提示框不支援，標題、表格不可寫，也不可包在斜體或粗體內。目前用在各職業 19 級「傳奇恩惠」的建議選擇（例如 `建議選擇[[戰鬥造詣恩惠]]。`），七個傳奇恩惠專長的 SRD 譯文寫在同一個詞表，名稱須與這裡寫的相同。SRD 版是直譯，只連到同樣譯自 SRD 的詞條，不連網站自己寫的規則說明。
+- 提示框：段落與清單可寫 `[[名稱]]`，只限規則說明（`rules/tips.yaml` 的 `entries` 的鍵），點了顯示該詞條的說明；狀態與野獸提示框不支援，標題、表格不可寫，也不可包在斜體或粗體內。目前用在各職業 19 級「傳奇恩惠」的建議選擇（例如 `建議選擇[[戰鬥造詣恩惠]]。`），七個傳奇恩惠專長的 SRD 譯文寫在同一個詞表，名稱須與這裡寫的相同。SRD 版是直譯，只連到同樣譯自 SRD 的詞條，不連網站自己寫的規則說明。
 - 英文對照：能力標題（`srd.features` 的 `name`）、子職標題（`srd.title`）、選項標題（`#### ` 小標）、行首的小標（`_小標。_`、`**小標。**`）、能力內的表名與側欄標題，都在中文後面空一個半形空格接 SRD 的英文原名，給讀者對照，例如 `name: "狂暴 Rage"`、`_淬毒 Poison（消耗：1d6）。_`、`#### 謹慎法術 Careful Spell`。等級表、內文、結構性標題（成為某職業、法術列表）與 `srd.appendix` 的 `name`（要和網站附錄名稱相同）不加。
 - 只供顯示：網站程式不從譯文讀取規則，譯文段落不帶 `data-feature-id`（職業頁找能力位置仍看網站版）。機制、選項與跑團文字一律寫在網站版欄位。
 - 職業頁依等級篩選的規則與網站版相同（同一個函式）：有選等級時只列到該等級、未選等級時列出全部；子職段落只顯示目前選擇的子職。
@@ -432,6 +436,8 @@ spellsByChoice:
 子職法術的來源識別碼「subclass-職業-名稱-…」會寫進角色的法術清單，名稱是子職名稱（依下拉選單時接「・選項名稱」），列在 ID 基準檔：子職名稱或選項名稱改字前須處理舊資料相容。舊版識別碼和子職名稱不同時寫 `spellSourceKey`（例如邪魔宗主沿用舊版的 `spellSourceKey: 邪魔`）。
 
 ## 專長
+
+異獸之友的夥伴篩選條件與等級上限在 `beast-friend.yaml` 的 `companion`，挑選介面與怪物建置工具共用同一份條件。
 
 每個專長一個檔：`content/srd/feats/<英文檔名>.yaml`（例如 `grappler.yaml`），格式定義是 `content/schema/feat.schema.json`。專長選單的順序寫在 `content/srd/feat-order.yaml`（須剛好列出全部專長）。角色卡的專長選單與說明、自訂背景與快速創角的起源專長、跑團動作、PDF 專長欄都由這裡產生。
 
@@ -615,6 +621,8 @@ pdf:
 
 ## 法術
 
+法師護甲、樹膚術、大步奔行、橡棍術的持續效果在 `site.persistentEffect`，經 `SpellCatalog.getPersistentEffect()` 讀取。調整機制時也要核對玩家閱讀的說明。生效、解除與角色狀態由程式處理。
+
 每個法術一個檔：`content/srd/spells/<法術 ID>.yaml`，格式定義是 `content/schema/spell.schema.json`。收錄 SRD 5.2.1 全部 339 個法術。上半部是規則欄位（只寫一次）；下半部是文字區塊：
 
 - `site`：網站版，玩家實際使用的版本（分行條列的說明、跑團擲骰）。**有 `site` 的法術才是角色可用的法術**：職業法表、準備法術、法術書、快速創角、跑團與 PDF 都只看得到它們。規則和 SRD 不同時（例如職業法表）以網站版為準。
@@ -774,7 +782,7 @@ actions:
 
 - 類型行：`size`、`swarm`、`type`、`tags`（類型標籤與職業標籤，中文在 `_shared.yaml` 的 `labels.tags`）、`alignment`。
 - 數值：`ac`、`initiative`、`hp`、`speed`（`hover`；由 GM 選的 `oneOf`；只有某形態才有的 `forms`）、`abilities`、`saves`、`skills`（網站技能名）。
-- 防禦：`damageResistances`、`damageVulnerabilities`、`damageImmunities`（傷害類型 ID）、`conditionImmunities`（`condition.js` 的狀態 key）；結構表達不了的寫 `defenseNotes`。
+- 防禦：`damageResistances`、`damageVulnerabilities`、`damageImmunities`（傷害類型 ID）、`conditionImmunities`（`rules/conditions.yaml` 的狀態 key）；結構表達不了的寫 `defenseNotes`。
 - `gear`：網站裝備品名，有數量寫 `{ name: 標槍, count: 4 }`。`senses`、`senseNotes`、`passivePerception`。
 - `languages`：`speaks`、`understands`（聽得懂但不會說）、`plusAny`（另外 N 種）、`all`、`telepathy`、`none`、`note`；代號用網站語言代號（`sheet-utils.js`），網站沒有的（通用語、原初語方言、閃現犬語…）寫在 `_shared.yaml` 的 `labels.languages`。
 - `forms`：有形態的才寫（`{ bear: 熊, hybrid: 混種 }`），條目與速度用 `forms: [bear]` 標「只限某形態」。
@@ -970,7 +978,7 @@ hints:
 
 ## 裝備與工具
 
-武器、護甲、盾牌、冒險用品、工具與商店的資料寫在 `content/srd/equipment/` 的七個檔案（檔名固定，多出或缺少檔案時建置失敗），開頭是 `$schema` 註解，格式定義在 `content/schema/equipment.schema.json`（每個檔案對應其中一個 `definitions`）。武器是結構化欄位（見下方「武器」）；其他檔案照原本手寫的資料搬過來，欄位名稱、顯示文字與順序都和網站原本的一樣（例如價格與重量是顯示文字）。
+武器、護甲、盾牌、冒險用品、工具與商店的資料寫在 `content/srd/equipment/` 的七個檔案（檔名固定，多出或缺少檔案時建置失敗），開頭是 `$schema` 註解，格式定義在 `content/schema/equipment.schema.json`（每個檔案對應其中一個 `definitions`）。建置時從結構化欄位產生商品清單 `EQUIPMENT_SHOP_ITEMS`、圖鑑與搜尋資料。商店與物品欄共用清單，說明文字、表頭與網頁排版都不參與計價或負重計算。
 
 | 檔案 | 內容 | 網站的全域（產物） |
 | --- | --- | --- |
@@ -979,15 +987,18 @@ hints:
 | `names.yaml` | `english`：中文品名 → SRD 英文名（詳情標題與搜尋用）；`masteryEnglish`：精通的英文名 | `EQUIPMENT_ENGLISH_NAMES`、`WEAPON_MASTERY_ENGLISH_NAMES` |
 | `inventory.yaml` | `packs`（套組內容物 `[品名, 數量]`，第一項是容器）、`containers`（可放物品的容器）、`wieldedAs`（可當武器拿的物品 → 武器名稱：法杖 → 長棍，鏈條 → 特殊武器「鏈條（武器）」）、`itemActions`（物品視窗的檢定、使用次數、治療、投擲、塗抹、卷軸） | `EQUIPMENT_PACK_CONTENTS`、`EQUIPMENT_CONTAINER_ITEMS`、`EQUIPMENT_WIELDED_AS`、`EQUIPMENT_ITEM_ACTIONS` |
 | `tools.yaml` | 工具組 `groups`（`id`、`label`、`options`）；職業、背景的工具熟練寫這裡的工具名稱或工具組 `id` | `ToolProficiencyCatalog` |
-| `notes.yaml` | `weaponRules`（武器屬性、精通、防具規則的說明）；`sections`（裝備頁「工匠工具」「其他工具」「冒險用品」三段說明原文） | `WEAPON_RULE_DESCRIPTIONS`、`EQUIPMENT_NOTE_SECTIONS` |
-| `shop.yaml` | 商店分類頁籤、冒險用品的分組排列、「全部」裡的位置、裝備頁區塊與「多種」群組對應的商店分類 | `EQUIPMENT_SHOP_LAYOUT` |
+| `notes.yaml` | `weaponRules`（武器屬性、精通、防具規則的說明）；`sections`（裝備頁「工匠工具」「其他工具」「冒險用品」三個區塊的品項與說明） | `WEAPON_RULE_DESCRIPTIONS`、`EQUIPMENT_NOTE_SECTIONS` |
+| `shop.yaml` | 商店分類頁籤、冒險用品的分組排列、「全部」裡的位置、武器類別、防具分類、用品區塊與群組對應的商店分類 | `EQUIPMENT_SHOP_LAYOUT` |
 
-- **武器**：`name`、`category`（`simple` 簡易、`martial` 軍用、`special` 特殊）、`kind`（`melee` 近戰、`ranged` 遠程）、`damage: { dice, type }`（`type` 是 `bludgeoning`／`piercing`／`slashing`；吹箭筒的固定傷害寫 `dice: "1"`）、`properties`（依顯示順序：`light` 輕型、`finesse` 靈巧、`heavy` 重型、`twoHanded` 雙手、`reach` 觸及、`loading` 裝填，帶數值的寫成 `{ thrown: [20, 60] }` 投擲、`{ versatile: 1d10 }` 兩用、`{ ammunition: { range: [80, 320], ammo: 箭矢 } }` 彈藥、`{ twoHanded: unlessMounted }` 雙手（除非騎乘））、`mastery`、`weight`、`price`（顯示文字）。建置把簡易、軍用武器依 `category`＋`kind` 分成網站原本的四個清單（中文欄位，屬性文字 `屬性1`～`屬性4` 由 `properties` 組回；商店、搜尋、PDF、裝備摘要照舊讀），另產生 `EQUIPMENT_WEAPON_DEFINITIONS`（每把武器的分類、近戰／遠程、傷害、屬性 id 與射程、兩用骰、彈藥、精通），規則判斷讀這份（`index.html` 的 `getWeaponDefinition()`），不從名稱清單或屬性文字判斷。
+- **武器**：`name`、`category`（`simple` 簡易、`martial` 軍用、`special` 特殊）、`kind`（`melee` 近戰、`ranged` 遠程）、`damage: { dice, type }`（`type` 是 `bludgeoning`／`piercing`／`slashing`；吹箭筒的固定傷害寫 `dice: "1"`）、`properties`（依顯示順序：`light` 輕型、`finesse` 靈巧、`heavy` 重型、`twoHanded` 雙手、`reach` 觸及、`loading` 裝填，帶數值的寫成 `{ thrown: [20, 60] }` 投擲、`{ versatile: 1d10 }` 兩用、`{ ammunition: { range: [80, 320], ammo: 箭矢 } }` 彈藥、`{ twoHanded: unlessMounted }` 雙手（除非騎乘））、`mastery`、`weight`、`price`。建置把簡易、軍用武器依 `category`＋`kind` 分成網站原本的四個清單（中文欄位，屬性文字 `屬性1`～`屬性4` 由 `properties` 組回；搜尋、PDF、裝備摘要照舊讀），另產生 `EQUIPMENT_WEAPON_DEFINITIONS`（每把武器的分類、近戰／遠程、傷害、屬性 id 與射程、兩用骰、彈藥、精通），規則判斷讀這份（`sheet-weapon-rules.js` 的 `getWeaponDefinition()`），不從名稱清單或屬性文字判斷。
 - **特殊武器**（`category: special`，例如「鏈條（武器）」）：只供手持、不是商品，不寫 `weight`、`price`（可以沒有 `mastery`），不進四個清單，另放在 `weapons_special`；名稱不能和物品欄目錄的品名相同，而且要有物品經 `inventory.yaml` 的 `wieldedAs` 指到它（建置檢查）。角色只有明確給予熟練時才熟練、才出現在主手、副手下拉。特殊護甲（`armor.yaml` 的分類「特殊」）同理，只有給予訓練時才出現在護甲下拉。
-- **說明原文就是商店與物品欄的資料來源**：`notes.yaml` 的 `sections` 照舊是 HTML 片段（文字以外只能有 `<table>`），網站在開頁時從這段文字整理商店品項（`EQUIPMENT_SHOP_ITEMS`）：「品名（價格）」開始一個品項，「重量：」行是重量，「X（多種）」之後的「變體：」行與表格屬於 X 這一組，表格的最後一欄是價格、「數量」「重量」欄是每份發數與重量。改品名、價格或排版會改到商店與物品欄。
+- **價格與重量**用 `price: { amount: 2, currency: gp }` 和 `weight: 5`。幣別為 `gp`、`sp` 或 `cp`，換算採用 [共用規則](srd/rules/core.yaml)。重量是每份商品的磅數，半磅寫 `0.5`，無重量寫 `0`，不可省略。護甲與盾牌沿用中文欄位 `價格`、`重量`，值的格式相同。
+- **工具與冒險用品**按 `notes.yaml` 的 `sections` 分區，各區可寫 `intro`，`items` 依圖鑑順序排列。一般品項寫 `name`、`price`、`weight` 和純文字 `description`。重量附註另寫 `weightNote`（如水袋的「裝滿」），工具屬性從 `inventory.yaml` 的 `itemActions` 讀取。
+  - 群組改在 `variants` 的每一筆寫品名、價格與重量。要用表格呈現就指定 `tableHeader` 作為首欄標題。彈藥另寫每份發數 `bundle` 和容器品名 `storage`。
+  - 同品名按法術環階計價時，以 `spellPrices` 取代 `price`，每筆提供 `spellLevel`（戲法為 0）與 `price`。
 - **物品欄品項的 ID 是品名**：存檔的物品（`itemId`）、攜帶物品文字整理成標籤，都用這些中文品名。建置照網站的算法（`tools/equipment-content/shop-items.js` 整理商店品項，再由 `inventory.js` 算出目錄）比對 `equipment-id-baseline.json`；品名不見、改名或新增都會讓建置失敗，確認是刻意的（改名、移除要先處理舊資料相容）才執行 `npm run build -- --update-id-baseline`。`validate-spell-search.js --equipment-only` 另外確認網站執行時整理出的目錄和基準檔一樣。
 - 建置另外檢查：武器與護甲品名不重複、盾牌只放在 `shield`、每把武器的精通在 `weaponRules.mastery` 有說明、簡易與軍用武器有 `weight`、`price`、`mastery`、工具與工具組 `id` 不重複、`shop.yaml` 用到的分類 id 都在 `categories`，以及套組內容物、容器、`wieldedAs`、`itemActions`、`curated`、`allViewHomes` 的品名都是物品欄目錄的品名、`wieldedAs` 指到的是武器。
-- `npm run build` 產生根目錄的三個檔案，index.html 照原本的位置以 `defer` 載入：`tool-content.generated.js`（工具目錄，最先載入）、`equipment-text.generated.js`（說明，在 `equipment-notes.js` 之前）、`equipment-content.generated.js`（其餘資料，在 `search.js`、`equipment-shop.js` 之前）。畫面程式不變：裝備頁與商店品項整理在 `equipment-notes.js`，商店視窗在 `equipment-shop.js`，物品欄在 `inventory.js`、`inventory-ui.js`。
+- `npm run build` 產生根目錄的三個檔案，index.html 照原本的位置以 `defer` 載入：`tool-content.generated.js`（工具目錄，最先載入）、`equipment-text.generated.js`（說明，在 `equipment-notes.js` 之前）、`equipment-content.generated.js`（其餘資料，在 `search.js`、`equipment-shop.js` 之前）。圖鑑與搜尋詳情共用 `equipment-notes.js` 的顯示函式，商店視窗在 `equipment-shop.js`，物品欄在 `inventory.js`、`inventory-ui.js`。
 
 ## 檢查與預覽
 

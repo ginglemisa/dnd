@@ -231,7 +231,7 @@ const SPELL_PICKED_CONFIGS = Object.freeze([
     <div class="spell-overview-card-heading">
       <h4 class="spell-picked-heading"><button type="button" class="spell-overview-toggle" aria-expanded="true" aria-controls="${pickedId}"><span class="spell-overview-arrow" aria-hidden="true">▸</span>${name}</button></h4>
     <div id="${slotRowId}" class="spell-overview-slot-checks" role="group" aria-label="${name}法術位；勾選表示已消耗">
-      ${Array.from({ length: maxSlots }, (_, index) => `<input type="checkbox" id="spellslot${ring}-${index + 1}">`).join("")}
+      ${Array.from({ length: maxSlots }, (_, index) => `<input type="checkbox" id="spellslot${ring}-${index + 1}" data-character-field>`).join("")}
     </div>
     </div>
     <div id="${pickedId}" class="spell-picked-content">未準備此環法術</div>
@@ -240,7 +240,7 @@ const SPELL_PICKED_CONFIGS = Object.freeze([
     <div class="spell-overview-card-heading">
       <h4 class="spell-picked-heading"><button type="button" class="spell-overview-toggle" aria-expanded="true" aria-controls="picked-pact"><span class="spell-overview-arrow" aria-hidden="true">▸</span><span id="pactslot-title">契約魔法</span></button></h4>
     <div id="pactslot-row" class="spell-overview-slot-checks" role="group" aria-label="契約法術位；勾選表示已消耗">
-      ${Array.from({ length: PACT_SLOT_CAPACITY }, (_, index) => `<input type="checkbox" id="pactslot-${index + 1}">`).join("")}
+      ${Array.from({ length: PACT_SLOT_CAPACITY }, (_, index) => `<input type="checkbox" id="pactslot-${index + 1}" data-character-field>`).join("")}
     </div>
     </div>
     <div id="picked-pact" class="spell-picked-content spell-picked-content--empty">短休或長休後恢復。</div>
@@ -337,7 +337,7 @@ function renderFreeSpellUseChecks(spec, checkedState) {
   const boxes = Array.from({ length: spec.count }, (_, index) => {
     const id = getFreeSpellUseInputId(spec, index);
     const checked = checkedState.get(id) ? " checked" : "";
-    return `<input type="checkbox" id="${id}" class="free-spell-use-check" aria-label="${escapeHtml(spec.label)} ${index + 1}/${spec.count}" title="${escapeHtml(spec.label)}"${checked}>`;
+    return `<input type="checkbox" id="${id}" class="free-spell-use-check" aria-label="${escapeHtml(spec.label)} ${index + 1}/${spec.count}" title="${escapeHtml(spec.label)}"${checked} data-character-field>`;
   }).join("");
   return `<span class="free-spell-use-checks" aria-label="免費施法次數" hidden>${boxes}</span>`;
 }

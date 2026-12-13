@@ -26,7 +26,7 @@ npm ci
 npx --no-install playwright install chromium
 ```
 
-`npm test` 依序執行內容建置、下方的設計工程檢查與功能回歸 runner；不必事先重複 `npm run build`。可跑全部，或指定一支以上的回歸腳本；指定腳本時仍會先執行設計工程檢查：
+`npm test` 依序執行內容建置、角色表單型別檢查（`npm run check:types`）、下方的設計工程檢查與功能回歸 runner；不必事先重複 `npm run build`。可跑全部，或指定一支以上的回歸腳本；指定腳本時仍會先執行型別與設計工程檢查：
 
 ```sh
 npm test

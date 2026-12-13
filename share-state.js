@@ -204,8 +204,8 @@ function collectShareState() {
 }
 
 function resetOmittedShareCheckboxes(data) {
-  document.querySelectorAll('input[type="checkbox"][id]').forEach((input) => {
-    if (input.dataset.stateTransient === "true" || SHARE_ALWAYS_INCLUDED_IDS.has(input.id) || Object.prototype.hasOwnProperty.call(data, input.id)) return;
+  CharacterFields.controls().forEach((input) => {
+    if (input.type !== "checkbox" || !input.id || SHARE_ALWAYS_INCLUDED_IDS.has(input.id) || Object.hasOwn(data, input.id)) return;
     input.checked = false;
   });
 }

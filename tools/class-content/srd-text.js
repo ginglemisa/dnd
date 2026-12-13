@@ -13,7 +13,7 @@ const { ContentError } = require("../content/errors");
 const { loadTipTables } = require("../content/site-sources");
 const { inline: plainInline, escapeHtml } = require("../spell-content/srd-text");
 
-// 行內文字。tips 為 true（段落與清單）時可寫 [[名稱]]：規則說明提示框，名稱須是 rule-tips.js 詞表的鍵（例如七個傳奇恩惠），
+// 行內文字。tips 為 true（段落與清單）時可寫 [[名稱]]：規則說明提示框，名稱須是 rules/tips.yaml 詞表的鍵（例如七個傳奇恩惠），
 // 輸出和網站版相同的 skill-tip 標記；狀態與野獸提示框不支援。標題與表格不可寫，也不可包在斜體或粗體內。
 function inline(text, where, tips = false) {
   const plain = part => {
@@ -25,7 +25,7 @@ function inline(text, where, tips = false) {
   let html = "";
   let index = 0;
   for (const match of text.matchAll(/\[\[([^[\]|]+)\]\]/g)) {
-    if (!skills.has(match[1])) throw new ContentError(`${where}：[[${match[1]}]] 不是 rule-tips.js 詞表的規則說明名稱`);
+    if (!skills.has(match[1])) throw new ContentError(`${where}：[[${match[1]}]] 不是 rules/tips.yaml 詞表的規則說明名稱`);
     const name = escapeHtml(match[1]);
     html += `${plain(text.slice(index, match.index))}<span class="skill-tip" data-skill="${name}">${name}</span>`;
     index = match.index + match[0].length;

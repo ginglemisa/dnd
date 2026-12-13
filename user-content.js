@@ -2855,7 +2855,7 @@
   function normalizeClassEquipment(value) {
     if (!onlyKeys(value, ["A", "B"]) || !onlyKeys(value.A, ["items", "gold"]) || !onlyKeys(value.B, ["gold"])) return null;
     const inventory = globalScope.Inventory;
-    const validGold = gold => Number.isSafeInteger(gold) && gold >= 0 && Number.isSafeInteger(gold * 100);
+    const validGold = gold => Number.isSafeInteger(gold) && gold >= 0 && Number.isSafeInteger(gold * CoreRules.currency.rates.gp);
     const { items, gold } = value.A;
     if (!validGold(gold) || !validGold(value.B.gold) || value.B.gold < 1 || !Array.isArray(items) || !items.length
       || items.length > (inventory?.LIMITS?.items || 300)) return null;

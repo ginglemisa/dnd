@@ -2067,7 +2067,7 @@ async function verifyQuickBuildBackgroundCards(browser, url) {
   console.log("Quick build background cards cover every background content file.");
 }
 
-// 快速創角給新手的說明文字（quick-build.js 的常數）要涵蓋內容檔的每個選項，選項說明與詳情視窗也要實際顯示在創角視窗之上。
+// 快速創角的推薦、說明文字與規則摘要要涵蓋內容檔的每個選項，詳情視窗也要實際顯示在創角視窗之上。
 async function verifyQuickBuildGuidanceCopy(browser, url) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const errors = [];
@@ -2075,7 +2075,7 @@ async function verifyQuickBuildGuidanceCopy(browser, url) {
   await page.route("**/quick-build.js?*", async route => {
     const response = await route.fetch();
     const source = (await response.text()).replace("  window.quickBuild = {", `
-      window.__quickBuildCopy = { ORIGIN_FEAT_BLURBS, FIGHTING_STYLE_INTROS, WEAPON_MASTERY_SUMMARIES, ALIGNMENT_DESCRIPTIONS, ALIGNMENT_OPTIONS, MAIN_HAND_NOTES, LEVEL_ONE_FEATURE_INTROS, RACE_SIZE_HEIGHTS, CLASS_ORDER, BACKGROUND_ORDER, CLASS_TYPE_COPY, CLASS_TYPE_OPTIONS, humanOriginFeatValues, fightingStyleFeatIds, weaponMasteryCatalog, allWeaponMasteryOptionsForClass, classEquipmentDefinition, classFeatureSectionHtml, equipmentItemNames, equipmentLinks, mainHandNote, presetBackground };
+      window.__quickBuildCopy = { reconcileDraft, skillOptionLabel, formatCopperAmount, ORIGIN_FEAT_BLURBS, FIGHTING_STYLE_INTROS, WEAPON_MASTERY_SUMMARIES, ALIGNMENT_DESCRIPTIONS, ALIGNMENT_OPTIONS, MAIN_HAND_NOTES, LEVEL_ONE_FEATURE_INTROS, RACE_SIZE_HEIGHTS, CLASS_ORDER, BACKGROUND_ORDER, CLASS_TYPE_COPY, CLASS_TYPE_OPTIONS, humanOriginFeatValues, fightingStyleFeatIds, weaponMasteryCatalog, allWeaponMasteryOptionsForClass, classEquipmentDefinition, classFeatureSectionHtml, equipmentItemNames, equipmentLinks, mainHandNote, presetBackground };
       window.quickBuild = {`);
     await route.fulfill({ response, body: source });
   });
@@ -2101,6 +2101,26 @@ async function verifyQuickBuildGuidanceCopy(browser, url) {
     const problems = await page.evaluate(() => {
       const copy = window.__quickBuildCopy;
       const found = [];
+      for (const [skill, ability] of Object.entries(CharacterSkillAbilities)) {
+        if (copy.skillOptionLabel(skill) !== `${skill}(${CoreRules.abilities[ability]})`) found.push("技能屬性 " + skill);
+      }
+      if (copy.formatCopperAmount(1234) !== "12 金幣 3 銀幣 4 銅幣" ||
+          MoneyTracker.formatAmount(1234) !== "1 白金幣 2 金幣 3 銀幣 4 銅幣") found.push("創角／角色卡的幣值進位");
+      for (const key of copy.CLASS_ORDER) {
+        const rules = getClassRules(key);
+        const primary = rules.primaryAbility;
+        const expected = (primary.all || primary.any).map(id => CoreRules.abilities[id]).join(primary.any ? "或" : "與");
+        for (const type of copy.CLASS_TYPE_OPTIONS[key] || [{}]) {
+          const draft = quickBuild.createDraft();
+          Object.assign(draft.choices, { background: "soldier", race: "dwarf", class: key, classOptions: { classType: type.id } });
+          const content = copy.reconcileDraft(draft).selections.class.content;
+          if (content.keyAbilityText !== expected || content.hitDie !== `D${rules.hitDie}，每級多一顆` ||
+              content.spellcastingAbility !== (rules.spellcastingAbility || null) ||
+              getPointBuyCost(content.abilities) !== CoreRules.pointBuy.budget) found.push(`${key} ${type.id || ""} 職業摘要或推薦購點`);
+          if (type.id === "guardian" && (content.armorTraining !== "輕甲、中甲、重甲和盾牌" ||
+              content.weaponProficiencies !== "簡易武器和軍用武器")) found.push("守護者的選項熟練");
+        }
+      }
       for (const id of copy.humanOriginFeatValues()) if (!copy.ORIGIN_FEAT_BLURBS[id]) found.push(`origin feat ${id}`);
       for (const id of copy.fightingStyleFeatIds()) if (!copy.FIGHTING_STYLE_INTROS[id]) found.push(`fighting style ${id}`);
       const { simple, martial } = copy.weaponMasteryCatalog();

@@ -36,13 +36,10 @@
     ["LN", "守序中立"], ["TN", "絕對中立"], ["CN", "混亂中立"],
     ["LE", "守序邪惡"], ["NE", "中立邪惡"], ["CE", "混亂邪惡"]
   ];
-  const SKILL_OPTIONS = ["運動", "體操", "巧手", "隱匿", "奧祕", "歷史", "調查", "自然", "宗教", "馴獸", "洞悉", "醫藥", "察覺", "求生", "欺瞞", "威嚇", "表演", "遊說"];
-  const SKILL_ABILITY_LABELS = {
-    "運動": "力量", "體操": "敏捷", "巧手": "敏捷", "隱匿": "敏捷",
-    "奧祕": "智力", "歷史": "智力", "調查": "智力", "自然": "智力", "宗教": "智力",
-    "馴獸": "感知", "洞悉": "感知", "醫藥": "感知", "察覺": "感知", "求生": "感知",
-    "欺瞞": "魅力", "威嚇": "魅力", "表演": "魅力", "遊說": "魅力"
-  };
+  const { abilities: ABILITY_LABELS, abilityCodes: ABILITY_KEYS_BY_LABEL, pointBuy, currency: COINS, quickBuild: recommendations } = CoreRules;
+  const ABILITY_ORDER = Object.keys(ABILITY_LABELS);
+  const SKILL_OPTIONS = Object.keys(window.CharacterSkillAbilities);
+  const { min: BASE_MIN, max: BASE_MAX, budget: POINT_BUDGET, background: BONUS } = pointBuy;
   const TOOL_CATALOG = globalThis.ToolProficiencyCatalog;
   const TOOL_CATALOG_AVAILABLE = Boolean(
     TOOL_CATALOG &&
@@ -56,18 +53,15 @@
   const GAME_TOOL_OPTIONS = TOOL_CATALOG_AVAILABLE ? [...TOOL_CATALOG.gamingSets] : [];
   const INSTRUMENT_TOOL_OPTIONS = TOOL_CATALOG_AVAILABLE ? [...TOOL_CATALOG.instruments] : [];
   // 裝備步驟商店的暫存購買；載入草稿時即用於驗證。
-  const SHOP_CURRENCY_COPPER = { 銅幣: 1, 銀幣: 10, 金幣: 100, 白金幣: 1000 };
+  const SHOP_CURRENCY_COPPER = COINS.copperByLabel;
   const SHOP_ITEM_LIMIT = 200;
   const SHOP_TEXT_LIMIT = 120;
   const SHOP_QUANTITY_MAX = 999;
   const SHOP_CART_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M3 4h2.2l2.1 10.2a1.5 1.5 0 0 0 1.5 1.2h8.4a1.5 1.5 0 0 0 1.5-1.1L20.5 8H6.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9.5" cy="19.5" r="1.5" fill="currentColor"/><circle cx="17" cy="19.5" r="1.5" fill="currentColor"/></svg>';
 
   function skillOptionLabel(name) {
-    return SKILL_ABILITY_LABELS[name] ? `${name}(${SKILL_ABILITY_LABELS[name]})` : name;
-  }
-
-  function raceOptionLabel(value) {
-    return SKILL_ABILITY_LABELS[value] ? skillOptionLabel(value) : value;
+    const label = ABILITY_LABELS[window.CharacterSkillAbilities[name]];
+    return label ? `${name}(${label})` : name;
   }
 
   function orderedSkillOptions(values) {
@@ -139,33 +133,11 @@
       return value;
     });
   }
-  const CLASS_ORDER = ["barbarian", "bard", "cleric", "druid", "fighter", "monk", "paladin", "ranger", "rogue", "sorcerer", "warlock", "wizard"];
   const QUICK_BUILD_LEVEL = 1;
-  const SPELLCASTER_CLASS_IDS = new Set(["bard", "cleric", "druid", "paladin", "ranger", "sorcerer", "warlock", "wizard"]);
+  const CLASS_CARD_DESCRIPTIONS = recommendations.classCards;
+  const CLASS_ORDER = Object.keys(CLASS_CARD_DESCRIPTIONS);
+  const CLASS_LABELS = Object.fromEntries(CLASS_ORDER.map(id => [id, window.getClassRules(id).name]));
   const MAGIC_INITIATE_SPELL_CLASSES = new Set(["cleric", "druid", "wizard"]);
-  const CLASS_LABELS = {
-    barbarian: "野蠻人", bard: "吟遊詩人", cleric: "牧師", druid: "德魯伊",
-    fighter: "戰士", monk: "武僧", paladin: "聖騎士", ranger: "遊俠",
-    rogue: "盜賊", sorcerer: "術士", warlock: "契術師", wizard: "法師"
-  };
-  const CLASS_CARD_DESCRIPTIONS = {
-    barbarian: "前線硬漢：血量最高，能狂暴強化力量與韌性。",
-    bard: "能施法、激勵同伴，又善於交涉，是隊伍裡的萬金油。",
-    cleric: "披甲持盾的神術施法者，能治療支援，也能站上前線。",
-    druid: "操使自然魔法，能攻擊也能治療；2 級起可化身野獸。",
-    fighter: "能穿所有護甲、用所有武器，適應各種戰鬥方式。",
-    monk: "不靠護甲，以高速移動與徒手或武器連擊制敵。",
-    paladin: "穿重甲近戰，以神聖之力治療、守護同伴。",
-    ranger: "結合武藝、自然魔法與野外本領的出色獵手。",
-    rogue: "擅長潛行開鎖，抓住破綻就能偷襲重創敵人。",
-    sorcerer: "靠天生魔力施法，2 級起能改造法術效果。",
-    warlock: "透過超自然契約，換取力量與獨特魔法。",
-    wizard: "學習大量法術，靠知識與事前準備應付各種情況。"
-  };
-  const ABILITY_ORDER = ["str", "dex", "con", "int", "wis", "cha"];
-  const ABILITY_LABELS = { str: "力量", dex: "敏捷", con: "體質", int: "智力", wis: "感知", cha: "魅力" };
-  const ABILITY_KEYS_BY_LABEL = Object.fromEntries(Object.entries(ABILITY_LABELS).map(([key, label]) => [label, key]));
-  const POINT_BUY_COSTS = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 };
   const CLASS_TYPE_OPTIONS = {
     cleric: [
       { id: "guardian", label: "守護者", description: "獲得軍用武器熟練與重甲訓練\n適合站上前線近戰" },
@@ -197,65 +169,51 @@
     const { sign, value } = signedNumberParts(abilityModifier(total));
     return `${sign}${value}`;
   }
-  const DEFAULT_ABILITIES_BY_BUILD_AND_BACKGROUND = {
-    barbarian: { acolyte: [[14,14,14,8,10,12], { int: 1, wis: 2 }], criminal: [[14,13,14,8,12,12], { dex: 1, con: 2 }], sage: [[14,14,15,8,10,10], { con: 1, wis: 2 }], soldier: [[14,14,15,8,10,10], { str: 2, con: 1 }], fieldhand: [[14,14,15,8,10,10], { str: 2, con: 1 }], seeker: [[14,14,15,8,10,10], { con: 1, wis: 2 }], salvager: [[14,13,14,8,12,12], { dex: 1, con: 2 }], storyteller: [[14,14,14,8,10,12], { int: 1, wis: 2 }] },
-    bard: { acolyte: [[8,14,14,8,12,15], { int: 2, cha: 1 }], criminal: [[8,14,15,10,10,14], { dex: 2, con: 1 }], sage: [[8,14,15,8,12,14], { con: 1, int: 2 }], soldier: [[8,14,15,10,10,14], { dex: 2, con: 1 }], fieldhand: [[8,14,15,8,12,14], { con: 1, wis: 2 }], seeker: [[8,14,14,8,12,15], { con: 2, cha: 1 }], salvager: [[8,14,15,10,10,14], { dex: 2, con: 1 }], storyteller: [[8,14,14,8,12,15], { int: 2, cha: 1 }] },
-    "cleric:thaumaturge": { acolyte: [[8,14,14,8,15,12], { int: 2, wis: 1 }], criminal: [[8,13,14,12,14,12], { dex: 1, con: 2 }], sage: [[8,14,14,10,15,10], { con: 2, wis: 1 }], soldier: [[8,13,14,12,14,12], { dex: 1, con: 2 }], fieldhand: [[8,14,14,8,15,12], { con: 2, wis: 1 }], seeker: [[8,14,14,8,15,12], { con: 2, wis: 1 }], salvager: [[8,13,14,12,14,12], { dex: 1, con: 2 }], storyteller: [[8,14,14,8,15,12], { int: 2, wis: 1 }] },
-    "cleric:guardian": { acolyte: [[14,10,14,8,15,10], { wis: 1, cha: 2 }], criminal: [[14,8,15,8,14,12], { dex: 2, con: 1 }], sage: [[14,8,14,8,15,12], { con: 2, wis: 1 }], soldier: [[14,8,15,8,14,12], { str: 2, con: 1 }], fieldhand: [[14,10,14,8,15,10], { str: 2, wis: 1 }], seeker: [[14,10,14,8,15,10], { con: 2, wis: 1 }], salvager: [[14,8,15,8,14,12], { dex: 2, con: 1 }], storyteller: [[14,10,14,8,15,10], { wis: 1, cha: 2 }] },
-    druid: { acolyte: [[8,14,14,10,15,10], { int: 2, wis: 1 }], criminal: [[8,13,14,12,14,12], { dex: 1, con: 2 }], sage: [[8,14,14,10,15,10], { con: 2, wis: 1 }], soldier: [[8,13,14,12,14,12], { dex: 1, con: 2 }], fieldhand: [[8,14,14,10,15,10], { con: 2, wis: 1 }], seeker: [[8,14,14,10,15,10], { con: 2, wis: 1 }], salvager: [[8,13,14,12,14,12], { dex: 1, con: 2 }], storyteller: [[8,14,14,10,15,10], { int: 2, wis: 1 }] },
-    "fighter:strength": { acolyte: [[14,12,14,8,13,12], { int: 2, wis: 1 }], criminal: [[14,11,14,10,12,12], { dex: 1, con: 2 }], sage: [[14,12,14,9,12,12], { con: 2, int: 1 }], soldier: [[15,9,15,8,12,12], { str: 1, dex: 1, con: 1 }], fieldhand: [[14,12,14,8,13,12], { str: 2, wis: 1 }], seeker: [[14,12,14,8,13,12], { con: 2, wis: 1 }], salvager: [[14,11,14,10,12,12], { dex: 1, con: 2 }], storyteller: [[14,12,14,8,13,12], { int: 2, wis: 1 }] },
-    "fighter:dexterity": { acolyte: [[10,14,14,10,13,12], { int: 2, wis: 1 }], criminal: [[8,15,15,9,12,12], { dex: 1, con: 1, int: 1 }], sage: [[10,14,14,11,12,12], { con: 2, int: 1 }], soldier: [[9,14,15,10,12,12], { dex: 2, con: 1 }], fieldhand: [[10,14,14,10,13,12], { con: 2, wis: 1 }], seeker: [[10,14,14,10,13,12], { con: 2, wis: 1 }], salvager: [[8,15,15,9,12,12], { dex: 1, con: 1, int: 1 }], storyteller: [[10,14,14,10,13,12], { int: 2, wis: 1 }] },
-    monk: { acolyte: [[10,14,14,8,15,10], { int: 2, wis: 1 }], criminal: [[8,14,15,10,14,10], { dex: 2, con: 1 }], sage: [[8,14,14,10,15,10], { con: 2, wis: 1 }], soldier: [[8,14,15,10,14,10], { dex: 2, con: 1 }], fieldhand: [[10,14,14,8,15,10], { con: 2, wis: 1 }], seeker: [[10,14,14,8,15,10], { con: 2, wis: 1 }], salvager: [[8,14,15,10,14,10], { dex: 2, con: 1 }], storyteller: [[10,14,14,8,15,10], { int: 2, wis: 1 }] },
-    paladin: { acolyte: [[14,10,14,8,10,15], { wis: 2, cha: 1 }], criminal: [[14,8,15,8,12,14], { dex: 2, con: 1 }], sage: [[14,10,15,8,10,14], { con: 1, wis: 2 }], soldier: [[14,8,15,8,12,14], { str: 2, con: 1 }], fieldhand: [[14,10,15,8,10,14], { str: 2, con: 1 }], seeker: [[14,10,14,8,10,15], { con: 2, cha: 1 }], salvager: [[14,8,15,8,12,14], { dex: 2, con: 1 }], storyteller: [[14,10,14,8,10,15], { wis: 2, cha: 1 }] },
-    ranger: { acolyte: [[10,14,14,8,15,10], { int: 2, wis: 1 }], criminal: [[8,14,15,10,14,10], { dex: 2, con: 1 }], sage: [[8,14,14,10,15,10], { con: 2, wis: 1 }], soldier: [[8,14,15,10,14,10], { dex: 2, con: 1 }], fieldhand: [[10,14,14,8,15,10], { con: 2, wis: 1 }], seeker: [[10,14,14,8,15,10], { con: 2, wis: 1 }], salvager: [[8,14,15,10,14,10], { dex: 2, con: 1 }], storyteller: [[10,14,14,8,15,10], { int: 2, wis: 1 }] },
-    rogue: { acolyte: [[8,14,14,11,13,13], { int: 1, wis: 1, cha: 1 }], criminal: [[8,14,15,10,10,14], { dex: 2, con: 1 }], sage: [[8,14,14,12,13,12], { con: 2, wis: 1 }], soldier: [[8,14,15,10,10,14], { dex: 2, con: 1 }], fieldhand: [[8,14,14,12,13,12], { con: 2, wis: 1 }], seeker: [[8,14,14,12,13,12], { con: 2, wis: 1 }], salvager: [[8,14,15,10,10,14], { dex: 2, con: 1 }], storyteller: [[8,14,14,11,13,13], { int: 1, wis: 1, cha: 1 }] },
-    sorcerer: { acolyte: [[8,14,14,8,12,15], { int: 2, cha: 1 }], criminal: [[8,14,15,8,12,14], { dex: 2, con: 1 }], sage: [[8,14,15,8,12,14], { con: 1, int: 2 }], soldier: [[8,14,15,8,12,14], { dex: 2, con: 1 }], fieldhand: [[8,14,15,8,12,14], { con: 1, wis: 2 }], seeker: [[8,14,14,8,12,15], { con: 2, cha: 1 }], salvager: [[8,14,15,8,12,14], { dex: 2, con: 1 }], storyteller: [[8,14,14,8,12,15], { int: 2, cha: 1 }] },
-    warlock: { acolyte: [[8,14,14,8,12,15], { int: 2, cha: 1 }], criminal: [[8,14,15,8,12,14], { dex: 2, con: 1 }], sage: [[8,14,15,8,12,14], { con: 1, int: 2 }], soldier: [[8,14,15,8,12,14], { dex: 2, con: 1 }], fieldhand: [[8,14,15,8,12,14], { con: 1, wis: 2 }], seeker: [[8,14,14,8,12,15], { con: 2, cha: 1 }], salvager: [[8,14,15,8,12,14], { dex: 2, con: 1 }], storyteller: [[8,14,14,8,12,15], { int: 2, cha: 1 }] },
-    wizard: { acolyte: [[8,14,14,15,10,10], { int: 1, wis: 2 }], criminal: [[8,13,15,15,10,10], { dex: 1, con: 1, int: 1 }], sage: [[8,14,14,15,10,10], { con: 2, int: 1 }], soldier: [[10,13,14,14,12,10], { dex: 1, con: 2 }], fieldhand: [[8,14,15,14,10,10], { con: 1, wis: 2 }], seeker: [[8,14,15,14,10,10], { con: 1, wis: 2 }], salvager: [[8,13,15,15,10,10], { dex: 1, con: 1, int: 1 }], storyteller: [[8,14,14,15,10,10], { int: 1, wis: 2 }] }
+  const DEFAULT_ABILITIES_BY_BUILD_AND_BACKGROUND = recommendations.abilityPresets;
+  // 快速創角的選擇值是舊草稿契約。只有這裡負責轉為職業內容檔的選項 ID。
+  const CLASS_OPTION_IDS = {
+    "cleric:guardian": "cleric-guardian", "cleric:thaumaturge": "cleric-trickster",
+    "druid:magician": "druid-shaman", "druid:warden": "druid-sentinel"
   };
-  const DEFAULT_ABILITIES_BY_CLASS = Object.fromEntries(Object.entries(DEFAULT_ABILITIES_BY_BUILD_AND_BACKGROUND).filter(([key]) => !key.includes(":"))
-    .map(([key, entries]) => [key, Object.fromEntries(["str", "dex", "con", "int", "wis", "cha"].map((ability, index) => [ability, entries.acolyte[0][index]]))]));
-  const CLASS_KEY_ABILITY_TEXT = {
-    barbarian: "力量", bard: "魅力", cleric: "感知", druid: "感知",
-    fighter: "力量或敏捷", monk: "敏捷與感知", paladin: "力量與魅力", ranger: "敏捷與感知",
-    rogue: "敏捷", sorcerer: "魅力", warlock: "魅力", wizard: "智力"
-  };
-  const CLASS_HIT_DICE = {
-    barbarian: "D12，每級多一顆", fighter: "D10，每級多一顆", paladin: "D10，每級多一顆", ranger: "D10，每級多一顆",
-    bard: "D8，每級多一顆", cleric: "D8，每級多一顆", druid: "D8，每級多一顆", monk: "D8，每級多一顆", rogue: "D8，每級多一顆", warlock: "D8，每級多一顆",
-    sorcerer: "D6，每級多一顆", wizard: "D6，每級多一顆"
-  };
-  // 職業的豁免、技能選擇與職業工具取自職業內容檔（classRules 的 saves、skills、proficiencies.tools）；
-  // 這裡只留快速創角自己的推薦屬性、施法屬性、工具標籤與摘要文字。
-  const CLASS_BUILD_DEFINITIONS = withClassBuildRules({
-    barbarian: { keyAbilities: ["力量"], weaponProficiencies: "簡易武器和軍用武器", armorTraining: "輕甲、中甲和盾牌" },
-    bard: { keyAbilities: ["魅力"], toolLabel: "樂器", weaponProficiencies: "簡易武器", armorTraining: "輕甲", spellcastingAbility: "cha" },
-    cleric: { keyAbilities: ["感知"], weaponProficiencies: "簡易武器", armorTraining: "輕甲、中甲和盾牌", spellcastingAbility: "wis" },
-    druid: { keyAbilities: ["感知"], weaponProficiencies: "簡易武器", armorTraining: "輕甲和盾牌", spellcastingAbility: "wis" },
-    fighter: { keyAbilities: ["力量", "敏捷"], weaponProficiencies: "簡易武器和軍用武器", armorTraining: "輕甲、中甲、重甲和盾牌" },
-    monk: { keyAbilities: ["敏捷", "感知"], toolLabel: "工匠工具或樂器", weaponProficiencies: "簡易武器和具有輕型屬性的軍用武器", armorTraining: "無" },
-    paladin: { keyAbilities: ["力量", "魅力"], weaponProficiencies: "簡易武器和軍用武器", armorTraining: "輕甲、中甲、重甲和盾牌", spellcastingAbility: "cha" },
-    ranger: { keyAbilities: ["敏捷", "感知"], weaponProficiencies: "簡易武器和軍用武器", armorTraining: "輕甲、中甲和盾牌", spellcastingAbility: "wis" },
-    rogue: { keyAbilities: ["敏捷"], weaponProficiencies: "簡易武器和具有靈巧或輕型屬性的軍用武器", armorTraining: "輕甲" },
-    sorcerer: { keyAbilities: ["魅力"], weaponProficiencies: "簡易武器", armorTraining: "無", spellcastingAbility: "cha" },
-    warlock: { keyAbilities: ["魅力"], weaponProficiencies: "簡易武器", armorTraining: "輕甲", spellcastingAbility: "cha" },
-    wizard: { keyAbilities: ["智力"], weaponProficiencies: "簡易武器", armorTraining: "無", spellcastingAbility: "int" }
-  });
 
-  function withClassBuildRules(definitions) {
-    return Object.fromEntries(Object.entries(definitions).map(([key, definition]) => {
-      const rules = window.getClassRules?.(key);
-      const tools = rules?.proficiencies?.tools;
-      const toolGroups = TOOL_CATALOG_AVAILABLE ? TOOL_CATALOG.groups : [];
-      return [key, {
-        ...definition,
-        saves: (rules?.saves || []).map(ability => ABILITY_LABELS[ability]),
-        skillOptions: rules?.skills.from === "any" ? SKILL_OPTIONS : [...(rules?.skills.from || [])],
-        skillCount: rules?.skills.choose || 0,
-        ...(tools?.fixed ? { fixedTools: [tools.fixed] } : {}),
-        ...(tools?.chooseFrom ? { toolOptions: tools.chooseFrom.flatMap(id => toolGroups.find(group => group.id === id)?.options || []), toolCount: tools.count } : {})
-      }];
-    }));
+  const CLASS_BUILD_DEFINITIONS = Object.fromEntries(CLASS_ORDER.map(key => {
+    const rules = window.getClassRules(key);
+    const tools = rules.proficiencies.tools;
+    const groups = (tools?.chooseFrom || []).map(id => TOOL_CATALOG?.groups?.find(group => group.id === id)).filter(Boolean);
+    const primary = rules.primaryAbility;
+    const keyAbilities = (primary.all || primary.any).map(id => ABILITY_LABELS[id]);
+    return [key, {
+      keyAbilities,
+      keyAbilityText: keyAbilities.join(primary.any ? "或" : "與"),
+      hitDie: `D${rules.hitDie}，每級多一顆`,
+      spellcastingAbility: rules.spellcastingAbility,
+      saves: rules.saves.map(ability => ABILITY_LABELS[ability]),
+      skillOptions: rules.skills.from === "any" ? SKILL_OPTIONS : [...rules.skills.from],
+      skillCount: rules.skills.choose,
+      ...(tools?.fixed ? { fixedTools: [tools.fixed] } : {}),
+      ...(tools?.chooseFrom ? { toolLabel: groups.map(group => group.label).join("或"),
+        toolOptions: groups.flatMap(group => group.options), toolCount: tools.count } : {})
+    }];
+  }));
+  const SPELLCASTER_CLASS_IDS = new Set(CLASS_ORDER.filter(id => CLASS_BUILD_DEFINITIONS[id].spellcastingAbility));
+
+  // 摘要取起始職業與已選選項的結構化熟練，保持角色卡的裝備順序。
+  function classProficiencySummary(key, optionKey) {
+    const { weapons, armor } = window.getClassProficiencies(key);
+    const selected = CLASS_OPTION_IDS[optionKey];
+    const grants = window.getClassGrants(key, QUICK_BUILD_LEVEL, id => id === selected, window.getClassRules(key).defaultSubclass);
+    const categories = new Set([...weapons.categories, ...grants.flatMap(entry => entry.grants.weapons || [])]);
+    const trained = new Set([...armor, ...grants.flatMap(entry => entry.grants.armor || [])]);
+    const weaponLabels = [];
+    if (categories.has("simple")) weaponLabels.push("簡易武器");
+    if (categories.has("martial")) weaponLabels.push("軍用武器");
+    else if (weapons.martialWithProperty?.length) weaponLabels.push(`具有${weapons.martialWithProperty.join("或")}屬性的軍用武器`);
+    const armorLabels = Object.entries({ light: "輕甲", medium: "中甲", heavy: "重甲", shield: "盾牌" })
+      .filter(([id]) => trained.has(id)).map(([, label]) => label);
+    return {
+      weaponProficiencies: weaponLabels.join("和") || "無",
+      armorTraining: armorLabels.length > 1 ? `${armorLabels.slice(0, -1).join("、")}和${armorLabels[armorLabels.length - 1]}` : armorLabels[0] || "無"
+    };
   }
 
   // 1 級的數量取自職業內容檔：戲法、準備法術與魔能祈喚讀特性表，武器精通、專精與職業額外語言讀 picks；
@@ -277,26 +235,8 @@
       }];
     }));
   }
-  // 職業初始裝備的物品與金幣取自職業內容檔（classRules.equipment）；這裡只放快速創角給新手的配置：
-  // 主手候選與對應的副手、身著護甲、寫入攻擊備註的提示（specialWrites），以及擇一物品直接給的品項（pick，鍵為內容檔 choose 文字）。
-  // 鍵為內容檔的組合 ID（只有一組時為 default）。
-  const CLASS_EQUIPMENT_LOADOUTS = {
-    barbarian: { default: { main: ["巨斧", "手斧"], off: { 巨斧: [], 手斧: ["手斧"] } } },
-    bard: { default: { main: ["匕首"], off: { 匕首: [] }, armor: "皮甲" } },
-    cleric: { default: { main: ["硬頭錘"], off: { 硬頭錘: ["盾牌"] }, armor: "半身鎖甲", pick: { 聖徽: "徽章" }, specialWrites: [{ field: "offHandAttackNote", note: "盾面繪有聖徽" }] } },
-    druid: { default: { main: ["鐮刀"], off: { 鐮刀: ["盾牌"] }, armor: "皮甲" } },
-    fighter: {
-      "strength-default": { main: ["巨劍"], off: { 巨劍: [] }, armor: "鎖子甲" },
-      "dexterity-default": { main: ["長弓", "彎刀", "短劍"], off: { 長弓: [], 彎刀: ["短劍"], 短劍: ["彎刀"] }, armor: "鑲釘皮甲" }
-    },
-    monk: { default: { main: ["短矛", "匕首"], off: { 短矛: ["武藝"], 匕首: ["武藝"] } } },
-    paladin: { default: { main: ["長劍", "標槍"], off: { 長劍: ["盾牌"], 標槍: ["盾牌"] }, armor: "鎖子甲", pick: { 聖徽: "徽章" }, specialWrites: [{ field: "offHandAttackNote", note: "盾面繪有聖徽" }] } },
-    ranger: { default: { main: ["長弓", "彎刀", "短劍"], off: { 長弓: [], 彎刀: ["短劍"], 短劍: ["彎刀"] }, armor: "鑲釘皮甲" } },
-    rogue: { default: { main: ["短弓", "短劍", "匕首"], off: { 短弓: [], 短劍: [], 匕首: [] }, armor: "皮甲" } },
-    sorcerer: { default: { main: ["匕首"], off: { 匕首: [] } } },
-    warlock: { default: { main: ["匕首"], off: { 匕首: [] }, armor: "皮甲" } },
-    wizard: { default: { main: ["匕首"], off: { 匕首: ["長棍"] }, specialWrites: [{ field: "offHandAttackNote", note: "奧術法器，施法用。" }] } }
-  };
+  // 職業初始裝備和金幣讀 classRules.equipment，主副手配置與攻擊備註讀快速創角推薦。
+  const CLASS_EQUIPMENT_LOADOUTS = recommendations.loadouts;
 
   // 內容檔物品寫法「名稱 ×n」拆成 [名稱, 數量]。
   function splitEquipmentQuantity(text) {
@@ -438,8 +378,7 @@
   }
 
   function weaponHasProperty(name, property) {
-    const weapon = findWeaponEntry(name);
-    return Boolean(weapon) && [weapon.屬性1, weapon.屬性2, weapon.屬性3, weapon.屬性4].some(value => value?.includes(property));
+    return Boolean(getWeaponDefinition(name)?.properties.includes(getWeaponPropertyId(property)));
   }
 
   // 裝備清單的物品名稱：查得到裝備說明的做成按鈕（法術書等沒有說明的物品、「擇一」與金幣維持文字）。
@@ -467,35 +406,12 @@
 
   // 快速創角的種族卡片說明、血統短評與完成摘要（DRAGONBORN_SUMMARY、TIEFLING_SUMMARY、raceCompletionLines）是快速創角自己的介紹文字，
   // 以種族 ID 與草稿的血統值為 key；種族的名稱、選項、法術與規則取自種族內容檔（見 raceRules）。回歸測試確認涵蓋全部種族與血統。
-  const RACE_CARD_DESCRIPTIONS = {
-    dragonborn: "中型。可用吐息攻擊，並抗一種傷害（減半）；黑暗中可視物；5 級起可短暫飛行。",
-    dwarf: "中型。毒素傷害減半、HP 較高；黑暗中可視物（120 呎）；可感知石地上的震動。",
-    elf: "中型。黑暗中可視物；不易被魅惑；多 1 項技能熟練；傳承帶來魔法；長休只要 4 小時。",
-    gnome: "小型。黑暗中可視物；智力、感知、魅力豁免有優勢；血統帶來戲法。",
-    goliath: "中型。速度 35 呎（較快）；可選一種巨人能力；5 級起可變成大型。",
-    halfling: "小型。D20 擲出 1 可重擲；不易恐慌；能穿過比你大的生物，也能躲在其身後。",
-    human: "中型或小型。多 1 項技能熟練和 1 個起源專長；長休後可獲得重擲機會。",
-    orc: "中型。黑暗中可視物（120 呎）；可短暫加速並得到臨時 HP；HP 歸零時可改留 1 點。",
-    tiefling: "中型或小型。黑暗中可視物；邪魔遺贈決定一種傷害抗性（減半）和魔法。"
-  };
-  const RACE_LINEAGE_DESCRIPTIONS = {
-    "木精靈血統": "身手矯健，熟悉自然。速度增為 35 呎；學會德魯伊伎倆，3 級大步奔行、5 級行動無蹤。",
-    "高等精靈血統": "優雅高貴，天生具奧術天賦。自選 1 個法師戲法，3 級偵測魔法、5 級迷蹤步。",
-    "卓爾血統": "又稱黑暗精靈，多居地底。黑暗視覺增為 120 呎；學會舞光術，3 級妖火、5 級黑暗術。",
-    "森林侏儒": "與森林生靈淵源深厚。學會次級幻影；始終準備動物交談，可免費施展 {熟練加值} 次，長休恢復。",
-    "岩石侏儒": "以巧思機關聞名。學會修復術和魔法伎倆；花 10 分鐘可做出微型發條裝置。",
-    "深淵血統": "源自混亂扭曲的異界。毒素傷害減半；學會毒氣噴濺，3 級致病射線、5 級人型定身術。",
-    "冥界血統": "與陰鬱的死亡之境相關。黯蝕傷害減半；學會凍寒之觸，3 級虛假生命、5 級衰弱射線。",
-    "煉獄血統": "重視秩序與契約的地獄勢力。火焰傷害減半；學會火焰箭，3 級煉獄叱喝、5 級黑暗術。"
-  };
+  const RACE_CARD_DESCRIPTIONS = recommendations.raceCards;
+  const RACE_LINEAGE_DESCRIPTIONS = recommendations.lineages;
   function raceLineageNote(value) {
     return (RACE_LINEAGE_DESCRIPTIONS[value] || "").replace("{熟練加值}", quickBuildProficiencyBonus());
   }
-  // 種族內容檔有身高，但建置產物只留體型名稱；這裡是快速創角下拉的說明文字。
-  const RACE_SIZE_HEIGHTS = {
-    human: { 中型: "約 4-7 呎高", 小型: "約 2-4 呎高" },
-    tiefling: { 中型: "約 4-7 呎高", 小型: "約 3-4 呎高" }
-  };
+  const RACE_SIZE_HEIGHTS = recommendations.sizeHeights;
   const RACE_SIZE_NOTE = "兩者主要差在身高，照你想像中的角色選就好；移動速度和能背多重都一樣。";
   const KNOWN_PROFICIENCY_NOTE = "標示「已熟練」的技能你已經會了（例如來自背景），再選也不會更強，建議換別的。";
   // 起源專長（專長內容檔 type: origin）的一句話介紹，回歸測試確認涵蓋全部起源專長。
@@ -710,7 +626,7 @@
     const source = isPlainObject(values) ? values : {};
     return Object.fromEntries(ABILITY_ORDER.map(key => {
       const score = Number(source[key]);
-      return [key, Number.isInteger(score) && score >= 8 && score <= 15 ? score : null];
+      return [key, Number.isInteger(score) && score >= BASE_MIN && score <= BASE_MAX ? score : null];
     }));
   }
 
@@ -720,7 +636,7 @@
     const allowed = new Set(labels.map(label => ABILITY_KEYS_BY_LABEL[label]).filter(Boolean));
     return Object.fromEntries(ABILITY_ORDER.map(key => {
       const bonus = Number(source[key]);
-      return [key, allowed.has(key) && Number.isInteger(bonus) ? Math.min(2, Math.max(0, bonus)) : 0];
+      return [key, allowed.has(key) && Number.isInteger(bonus) ? Math.min(BONUS.max, Math.max(0, bonus)) : 0];
     }));
   }
 
@@ -732,7 +648,7 @@
   }
 
   function abilityMapFromArray(values) {
-    return Object.fromEntries(ABILITY_ORDER.map((key, index) => [key, Number(values?.[index]) || 8]));
+    return Object.fromEntries(ABILITY_ORDER.map((key, index) => [key, Number(values?.[index]) || BASE_MIN]));
   }
 
   function defaultAbilityPreset(target = draft) {
@@ -742,7 +658,7 @@
     const preset = buildPresets?.[backgroundKey];
     if (preset) return { abilities: abilityMapFromArray(preset[0]), bonuses: { ...emptyAbilityMap(0), ...preset[1] } };
 
-    // 尚無專用配置的背景沿用同職業既有的合法 27 購點，再依可調整屬性與職業關鍵屬性安排 +2/+1。
+    // 尚無專用配置的背景沿用同職業既有的合法購點，再依可調整屬性與職業關鍵屬性安排加值。
     const fallback = buildPresets?.acolyte || Object.values(buildPresets || {})[0];
     const background = presetBackground(backgroundKey);
     if (!fallback || !background) return null;
@@ -750,12 +666,13 @@
     const keyAbilities = new Set((CLASS_BUILD_DEFINITIONS[target.choices?.class]?.keyAbilities || []).map(label => ABILITY_KEYS_BY_LABEL[label]));
     const allowed = [...background.rules.abilities]
       .sort((left, right) => Number(keyAbilities.has(right)) - Number(keyAbilities.has(left)) || abilities[right] - abilities[left] || ABILITY_ORDER.indexOf(left) - ABILITY_ORDER.indexOf(right));
-    if (allowed.length < 2) return null;
-    return { abilities, bonuses: { ...emptyAbilityMap(0), [allowed[0]]: 2, [allowed[1]]: 1 } };
-  }
-
-  function abilityPointCost(abilities) {
-    return ABILITY_ORDER.reduce((sum, key) => sum + (POINT_BUY_COSTS[abilities?.[key]] ?? 99), 0);
+    const bonuses = emptyAbilityMap(0);
+    let remaining = BONUS.budget;
+    for (const key of allowed) {
+      bonuses[key] = Math.min(remaining, BONUS.max);
+      remaining -= bonuses[key];
+    }
+    return remaining ? null : { abilities, bonuses };
   }
 
   function backgroundBonusTotal(bonuses) {
@@ -767,7 +684,7 @@
   }
 
   function abilityModifier(score) {
-    return Math.floor((Number(score) - 10) / 2);
+    return window.calculateAbilityModifier(score);
   }
 
   function signedNumberParts(value) {
@@ -1134,7 +1051,7 @@
       const { items, currency } = backgroundEquipmentDetails(key, method, target.choices.backgroundToolChoice);
       target.choices.backgroundCurrency = currency;
       target.selections.backgroundEquipment = {
-        id: `${key}:${method}`, label: method === "default" ? "初始裝備" : "50 金幣自購",
+        id: `${key}:${method}`, label: method === "default" ? "初始裝備" : `${currency.gp} 金幣自購`,
         source, content: { method, items, currency, raw: method === "default" ? background.text.equipmentA : background.text.equipmentB }
       };
       if (items.length) addDerivedAcquisition(target, "equipment", {
@@ -1219,15 +1136,8 @@
     const source = classSource(key);
     const options = isPlainObject(target.choices.classOptions) ? target.choices.classOptions : {};
     const typeOptions = CLASS_TYPE_OPTIONS[key] || [];
-    const effectiveDefinition = { ...definition };
-    if (key === "cleric" && options.classType === "guardian") {
-      effectiveDefinition.weaponProficiencies = "簡易武器和軍用武器";
-      effectiveDefinition.armorTraining = "輕甲、中甲、重甲和盾牌";
-    }
-    if (key === "druid" && target.choices.levelOne?.classOption === "warden") {
-      effectiveDefinition.weaponProficiencies = "簡易武器和軍用武器";
-      effectiveDefinition.armorTraining = "輕甲、中甲和盾牌";
-    }
+    const option = key === "druid" ? target.choices.levelOne?.classOption : options.classType;
+    const effectiveDefinition = { ...definition, ...classProficiencySummary(key, `${key}:${option}`) };
     if (typeOptions.length && !typeOptions.some(option => option.id === options.classType)) {
       options.classType = null;
     }
@@ -1266,12 +1176,12 @@
     options.skills = skillSlots;
     options.tools = toolSlots;
 
-    const abilityCost = abilityPointCost(target.choices.abilities);
+    const abilityCost = window.getPointBuyCost(target.choices.abilities);
     const bonusTotal = backgroundBonusTotal(target.choices.backgroundAbilityBonuses);
     const pendingChoices = [];
     if (typeOptions.length && !options.classType) pendingChoices.push(CLASS_TYPE_COPY[key]?.name || "職業類型");
-    if (abilityCost !== 27) pendingChoices.push("屬性購點須剛好分配 27 點");
-    if (bonusTotal !== 3) pendingChoices.push("背景屬性加值須剛好分配 3 點");
+    if (abilityCost !== POINT_BUDGET) pendingChoices.push(`屬性購點須剛好分配 ${POINT_BUDGET} 點`);
+    if (bonusTotal !== BONUS.budget) pendingChoices.push(`背景屬性加值須剛好分配 ${BONUS.budget} 點`);
     if (spellcastingSource && !target.choices.spellcastingAbility) pendingChoices.push("施法屬性");
     if (skillChoices.length !== effectiveDefinition.skillCount) pendingChoices.push(`職業技能 ${effectiveDefinition.skillCount} 項`);
     if (toolChoices.length !== (effectiveDefinition.toolCount || 0)) pendingChoices.push(`職業工具 ${effectiveDefinition.toolCount} 項`);
@@ -1286,7 +1196,7 @@
         classType: options.classType || null,
         classTypeLabel: typeOptions.find(option => option.id === options.classType)?.label || null,
         keyAbilities: [...effectiveDefinition.keyAbilities],
-        keyAbilityText: CLASS_KEY_ABILITY_TEXT[key], hitDie: CLASS_HIT_DICE[key],
+        keyAbilityText: CLASS_BUILD_DEFINITIONS[key].keyAbilityText, hitDie: CLASS_BUILD_DEFINITIONS[key].hitDie,
         abilities: structuredClone(target.choices.abilities),
         backgroundAbilityBonuses: structuredClone(target.choices.backgroundAbilityBonuses),
         totals: Object.fromEntries(ABILITY_ORDER.map(ability => [ability, abilityTotal(target, ability)])),
@@ -1324,8 +1234,8 @@
       source: { ...source, feature: "豁免熟練項" }, content: { type: "savingThrowProficiency", ability: ABILITY_KEYS_BY_LABEL[name], abilityLabel: name }
     }));
     addDerivedAcquisition(target, "other", {
-      id: `class:${key}:hit-die`, name: CLASS_HIT_DICE[key], sourceType: "class", sourceId: key,
-      source: { ...source, feature: "生命骰" }, content: { type: "hitDie", text: CLASS_HIT_DICE[key] }
+      id: `class:${key}:hit-die`, name: CLASS_BUILD_DEFINITIONS[key].hitDie, sourceType: "class", sourceId: key,
+      source: { ...source, feature: "生命骰" }, content: { type: "hitDie", text: CLASS_BUILD_DEFINITIONS[key].hitDie }
     });
     addDerivedAcquisition(target, "other", {
       id: `class:${key}:weapons`, name: effectiveDefinition.weaponProficiencies, sourceType: "class", sourceId: key,
@@ -1364,15 +1274,13 @@
     const categories = proficiencies.categories || [];
     const { simple, martial } = weaponMasteryCatalog();
     const hasProperty = weapon => (proficiencies.martialWithProperty || [])
-      .some(property => [weapon.屬性1, weapon.屬性2, weapon.屬性3, weapon.屬性4].some(value => value?.includes(property)));
+      .some(property => weaponHasProperty(weapon.名稱, property));
     // picks 的 weapons: melee（例如野蠻人）只列近戰武器。
     const meleeOnly = (window.getClassPicks?.(key, 1, { kind: "weaponMastery" }) || []).some(({ pick }) => pick.weapons === "melee");
-    // 近戰看武器定義（equipment-content.generated.js 的 EQUIPMENT_WEAPON_DEFINITIONS）。
-    const meleeNames = new Set((globalThis.EQUIPMENT_WEAPON_DEFINITIONS || []).filter(weapon => weapon.kind === "melee").map(weapon => weapon.name));
     return [
       ...(categories.includes("simple") ? simple : []),
       ...martial.filter(weapon => categories.includes("martial") || hasProperty(weapon))
-    ].filter(weapon => !meleeOnly || meleeNames.has(weapon.名稱)).map(weapon => [weapon.名稱, weapon.精通]);
+    ].filter(weapon => !meleeOnly || getWeaponDefinition(weapon.名稱)?.kind === "melee").map(weapon => [weapon.名稱, weapon.精通]);
   }
 
   function levelOneSpellOptions(classId, level) { return SpellCatalog.getSpells(classId, level, NO_USER_SPELLS); }
@@ -1904,11 +1812,11 @@
     const toolName = rules.tool.chooseFrom ? draft.choices.backgroundToolChoice : rules.tool.fixed;
     const tool = toolName ? annotatedDuplicateName("tools", toolName, "background", "已熟練") : "無";
     const annotatedSpells = spells.map(spellId => annotatedDuplicateName("spells", spellId, "background", "已學會"));
-    const classBonusWarning = draft.choices.classOptions?.backgroundBonusInvalidated ? `<div class="quick-build-warning"><strong>換了背景，背景加值要重新分配</strong><br>你分配好的 27 點屬性都還在，只有背景給的 3 點已經歸零。按「下一步」會帶你回到屬性頁重新分配。</div>` : "";
+    const classBonusWarning = draft.choices.classOptions?.backgroundBonusInvalidated ? `<div class="quick-build-warning"><strong>換了背景，背景加值要重新分配</strong><br>你分配好的 ${POINT_BUDGET} 點屬性都還在，只有背景給的 ${BONUS.budget} 點已經歸零。按「下一步」會帶你回到屬性頁重新分配。</div>` : "";
     body.innerHTML = `<h3>背景選擇完成</h3><div class="quick-build-complete"><strong>${rules.name}</strong><br>技能：${skills.map(escapeHtml).join("、")}<br>起源專長：${escapeHtml(text.feat)}<br>工具：${escapeHtml(tool)}<br>可調整屬性：${escapeHtml(backgroundAbilityLabels(draft.choices.background).join("、"))}${annotatedSpells.length ? `<br>法術：${annotatedSpells.map(escapeHtml).join("、")}` : ""}</div>${classBonusWarning}${duplicateReviewWarning()}`;
   }
 
-  function raceSelect(field, label, values, { disabled = [], note = "", formatOption = raceOptionLabel } = {}) {
+  function raceSelect(field, label, values, { disabled = [], note = "", formatOption = skillOptionLabel } = {}) {
     const selected = draft.choices.raceOptions[field] || "";
     const options = field === "skill" ? orderedSkillOptions(values) : values;
     const selectId = `quick-build-race-${field}`;
@@ -1921,7 +1829,7 @@
 
   function raceSelectWithDetail(field, label, values, { showSpellView = false, formatOption = value => value, note = "" } = {}) {
     const selected = draft.choices.raceOptions[field] || "";
-    return `<div class="quick-build-field"><label for="quick-build-race-${field}">${label}</label><div class="quick-build-field-control"><select id="quick-build-race-${field}" data-race-option="${field}"><option value="">請選擇</option>${values.map(value => `<option value="${escapeHtml(value)}"${value === selected ? " selected" : ""}>${escapeHtml(raceOptionLabel(formatOption(value)))}</option>`).join("")}</select>${showSpellView ? `<button type="button" class="quick-build-spell-view" data-race-spell-view="${field}"${selected ? "" : " disabled"}>查看</button>` : ""}</div>${optionNote(note)}</div>`;
+    return `<div class="quick-build-field"><label for="quick-build-race-${field}">${label}</label><div class="quick-build-field-control"><select id="quick-build-race-${field}" data-race-option="${field}"><option value="">請選擇</option>${values.map(value => `<option value="${escapeHtml(value)}"${value === selected ? " selected" : ""}>${escapeHtml(skillOptionLabel(formatOption(value)))}</option>`).join("")}</select>${showSpellView ? `<button type="button" class="quick-build-spell-view" data-race-spell-view="${field}"${selected ? "" : " disabled"}>查看</button>` : ""}</div>${optionNote(note)}</div>`;
   }
 
   function raceFeatSelect(label, values, { disabled = [], note = "" } = {}) {
@@ -2117,8 +2025,8 @@
   }
 
   function classAbilitiesComplete(target = draft) {
-    return ABILITY_ORDER.every(key => Number.isInteger(target.choices.abilities?.[key]) && target.choices.abilities[key] >= 8 && target.choices.abilities[key] <= 15) &&
-      abilityPointCost(target.choices.abilities) === 27 && backgroundBonusTotal(target.choices.backgroundAbilityBonuses) === 3;
+    return ABILITY_ORDER.every(key => Number.isInteger(target.choices.abilities?.[key]) && target.choices.abilities[key] >= BASE_MIN && target.choices.abilities[key] <= BASE_MAX) &&
+      window.getPointBuyCost(target.choices.abilities) === POINT_BUDGET && backgroundBonusTotal(target.choices.backgroundAbilityBonuses) === BONUS.budget;
   }
 
   function classProficienciesComplete(target = draft) {
@@ -2138,7 +2046,7 @@
   }
 
   function renderClassCards(body) {
-    body.innerHTML = `<h3>選擇職業</h3><p class="quick-build-lead">職業決定你在隊伍裡擔任什麼角色：怎麼戰鬥、會不會施法。</p><div class="quick-build-class-grid">${CLASS_ORDER.map(key => `<button type="button" class="quick-build-card quick-build-class-card" data-class-choice="${key}"><h4>${CLASS_LABELS[key]}</h4><p>${escapeHtml(CLASS_CARD_DESCRIPTIONS[key])}</p><p class="quick-build-option-note">關鍵屬性：${escapeHtml(CLASS_KEY_ABILITY_TEXT[key])}｜${SPELLCASTER_CLASS_IDS.has(key) ? "施法職業" : "不靠施法"}</p></button>`).join("")}</div>`;
+    body.innerHTML = `<h3>選擇職業</h3><p class="quick-build-lead">職業決定你在隊伍裡擔任什麼角色：怎麼戰鬥、會不會施法。</p><div class="quick-build-class-grid">${CLASS_ORDER.map(key => `<button type="button" class="quick-build-card quick-build-class-card" data-class-choice="${key}"><h4>${CLASS_LABELS[key]}</h4><p>${escapeHtml(CLASS_CARD_DESCRIPTIONS[key])}</p><p class="quick-build-option-note">關鍵屬性：${escapeHtml(CLASS_BUILD_DEFINITIONS[key].keyAbilityText)}｜${SPELLCASTER_CLASS_IDS.has(key) ? "施法職業" : "不靠施法"}</p></button>`).join("")}</div>`;
     body.querySelectorAll("[data-class-choice]").forEach(card => card.addEventListener("click", () => handleChoiceCardSelection("class", card.dataset.classChoice, chooseClass)));
   }
 
@@ -2153,22 +2061,21 @@
   function renderClassAbilities(body) {
     const key = draft.choices.class;
     const allowedBonuses = new Set((draft.choices.backgroundAbilities || []).map(label => ABILITY_KEYS_BY_LABEL[label]));
-    const spent = abilityPointCost(draft.choices.abilities);
+    const spent = window.getPointBuyCost(draft.choices.abilities);
     const bonusTotal = backgroundBonusTotal(draft.choices.backgroundAbilityBonuses);
-    const backgroundBonusWarning = draft.choices.classOptions?.backgroundBonusInvalidated ? `<div class="quick-build-warning"><strong>換了背景，背景加值要重新分配</strong><br>你分配好的 27 點屬性都還在；請把新背景給的 3 點重新加上。</div>` : "";
+    const backgroundBonusWarning = draft.choices.classOptions?.backgroundBonusInvalidated ? `<div class="quick-build-warning"><strong>換了背景，背景加值要重新分配</strong><br>你分配好的 ${POINT_BUDGET} 點屬性都還在；請把新背景給的 ${BONUS.budget} 點重新加上。</div>` : "";
     const bonusAbilities = draft.choices.backgroundAbilities || [];
     const bonusAbilityText = bonusAbilities.length > 1 ? `${bonusAbilities.slice(0, -1).join("、")}或${bonusAbilities[bonusAbilities.length - 1]}` : bonusAbilities[0] || "無";
-    body.innerHTML = `<div class="quick-build-ability-heading"><h3>${CLASS_LABELS[key]}${draft.choices.classOptions.classType ? `（${CLASS_TYPE_OPTIONS[key]?.find(option => option.id === draft.choices.classOptions.classType)?.label || ""}）` : ""}的屬性</h3><div class="quick-build-ability-status"><span class="quick-build-status-pill${spent === 27 ? " is-complete" : ""}">購點 <strong>${spent}</strong> / 27</span><span class="quick-build-status-pill${bonusTotal === 3 ? " is-complete" : ""}">背景加值 <strong>${bonusTotal}</strong> / 3</span></div></div>${backgroundBonusWarning}<p class="quick-build-lead">${draft.choices.classOptions?.abilitiesCustomized || draft.choices.classOptions?.backgroundBonusInvalidated ? "按 ▲▼ 調整屬性。" : "我們已按照職業特長配好數值，不想調整可直接下一步。"}</p><div class="quick-build-ability-help"><span>${CLASS_LABELS[key]}最需要：<strong>${escapeHtml(CLASS_KEY_ABILITY_TEXT[key] || "")}</strong></span><span>背景加值：「${escapeHtml(backgroundName(draft.choices.background) || "背景")}」背景讓你額外獲得 3 點，可加在<strong>${escapeHtml(bonusAbilityText)}</strong>（例如 +2/+1，或各 +1）。其他屬性無法加點，會顯示「—」。</span></div><section class="quick-build-choice-panel quick-build-ability-grid"><div class="quick-build-ability-table-head"><span>屬性</span><span>基礎值</span><span>背景加值</span><span class="skill-tip quick-build-total-head" data-skill="調整值" role="button" tabindex="0" aria-label="總值與調整值：開啟說明">總值<small>調整值</small></span></div>${ABILITY_ORDER.map(ability => {
+    body.innerHTML = `<div class="quick-build-ability-heading"><h3>${CLASS_LABELS[key]}${draft.choices.classOptions.classType ? `（${CLASS_TYPE_OPTIONS[key]?.find(option => option.id === draft.choices.classOptions.classType)?.label || ""}）` : ""}的屬性</h3><div class="quick-build-ability-status"><span class="quick-build-status-pill${spent === POINT_BUDGET ? " is-complete" : ""}">購點 <strong>${spent}</strong> / ${POINT_BUDGET}</span><span class="quick-build-status-pill${bonusTotal === BONUS.budget ? " is-complete" : ""}">背景加值 <strong>${bonusTotal}</strong> / ${BONUS.budget}</span></div></div>${backgroundBonusWarning}<p class="quick-build-lead">${draft.choices.classOptions?.abilitiesCustomized || draft.choices.classOptions?.backgroundBonusInvalidated ? "按 ▲▼ 調整屬性。" : "我們已按照職業特長配好數值，不想調整可直接下一步。"}</p><div class="quick-build-ability-help"><span>${CLASS_LABELS[key]}最需要：<strong>${escapeHtml(CLASS_BUILD_DEFINITIONS[key].keyAbilityText || "")}</strong></span><span>背景加值：「${escapeHtml(backgroundName(draft.choices.background) || "背景")}」背景讓你額外獲得 ${BONUS.budget} 點，可加在<strong>${escapeHtml(bonusAbilityText)}</strong>（例如 +2/+1，或各 +1）。其他屬性無法加點，會顯示「—」。</span></div><section class="quick-build-choice-panel quick-build-ability-grid"><div class="quick-build-ability-table-head"><span>屬性</span><span>基礎值</span><span>背景加值</span><span class="skill-tip quick-build-total-head" data-skill="調整值" role="button" tabindex="0" aria-label="總值與調整值：開啟說明">總值<small>調整值</small></span></div>${ABILITY_ORDER.map(ability => {
       const bonusEnabled = allowedBonuses.has(ability);
       const baseValue = draft.choices.abilities[ability];
       const bonusValue = draft.choices.backgroundAbilityBonuses[ability] || 0;
-      const nextBaseCost = POINT_BUY_COSTS[baseValue + 1];
-      const canIncreaseBase = baseValue < 15 && spent - POINT_BUY_COSTS[baseValue] + nextBaseCost <= 27;
-      const canIncreaseBonus = bonusEnabled && bonusValue < 2 && bonusTotal < 3;
-      return `<div class="quick-build-ability-row${bonusEnabled ? "" : " is-bonus-locked"}"><div class="quick-build-ability-name"><strong>${infoTip(ABILITY_LABELS[ability])}</strong><small>${ability.toUpperCase()}</small></div><div class="quick-build-ability-control"><button type="button" class="quick-build-ability-step" data-class-ability-base="${ability}" data-ability-adjustment="-1" aria-label="降低${ABILITY_LABELS[ability]}基礎值"${baseValue > 8 ? "" : " disabled"}>▼</button><span class="quick-build-ability-value">${baseValue}</span><button type="button" class="quick-build-ability-step" data-class-ability-base="${ability}" data-ability-adjustment="1" aria-label="提高${ABILITY_LABELS[ability]}基礎值"${canIncreaseBase ? "" : " disabled"}>▲</button></div><div class="quick-build-ability-control"><button type="button" class="quick-build-ability-step" data-class-ability-bonus="${ability}" data-ability-adjustment="-1" aria-label="降低${ABILITY_LABELS[ability]}背景加值"${bonusEnabled && bonusValue > 0 ? "" : " disabled"}>▼</button><span class="quick-build-ability-value is-bonus">${bonusEnabled ? `+${bonusValue}` : "—"}</span><button type="button" class="quick-build-ability-step" data-class-ability-bonus="${ability}" data-ability-adjustment="1" aria-label="提高${ABILITY_LABELS[ability]}背景加值"${canIncreaseBonus ? "" : " disabled"}>▲</button></div><div class="quick-build-ability-total"><strong>${abilityTotal(draft, ability)}</strong><small>${signedModifierText(abilityTotal(draft, ability))}</small></div></div>`;
-    }).join("")}</section>${optionNote("你有 27 點可分配到六項屬性。\n每項從 8 開始，最高 15；點數需全部用完才能下一步。")}${conceptHelp("屬性怎麼調整？")}${spent !== 27 ? `<div class="quick-build-warning">還有 ${27 - spent} 點沒分配，全部用完才能下一步。</div>` : ""}${bonusTotal !== 3 ? `<div class="quick-build-warning">背景加值還有 ${3 - bonusTotal} 點沒分配，分完才能下一步。</div>` : ""}`;
+      const canIncreaseBase = window.canIncreasePointBuyScore(baseValue, spent);
+      const canIncreaseBonus = bonusEnabled && bonusValue < BONUS.max && bonusTotal < BONUS.budget;
+      return `<div class="quick-build-ability-row${bonusEnabled ? "" : " is-bonus-locked"}"><div class="quick-build-ability-name"><strong>${infoTip(ABILITY_LABELS[ability])}</strong><small>${ability.toUpperCase()}</small></div><div class="quick-build-ability-control"><button type="button" class="quick-build-ability-step" data-class-ability-base="${ability}" data-ability-adjustment="-1" aria-label="降低${ABILITY_LABELS[ability]}基礎值"${baseValue > BASE_MIN ? "" : " disabled"}>▼</button><span class="quick-build-ability-value">${baseValue}</span><button type="button" class="quick-build-ability-step" data-class-ability-base="${ability}" data-ability-adjustment="1" aria-label="提高${ABILITY_LABELS[ability]}基礎值"${canIncreaseBase ? "" : " disabled"}>▲</button></div><div class="quick-build-ability-control"><button type="button" class="quick-build-ability-step" data-class-ability-bonus="${ability}" data-ability-adjustment="-1" aria-label="降低${ABILITY_LABELS[ability]}背景加值"${bonusEnabled && bonusValue > 0 ? "" : " disabled"}>▼</button><span class="quick-build-ability-value is-bonus">${bonusEnabled ? `+${bonusValue}` : "—"}</span><button type="button" class="quick-build-ability-step" data-class-ability-bonus="${ability}" data-ability-adjustment="1" aria-label="提高${ABILITY_LABELS[ability]}背景加值"${canIncreaseBonus ? "" : " disabled"}>▲</button></div><div class="quick-build-ability-total"><strong>${abilityTotal(draft, ability)}</strong><small>${signedModifierText(abilityTotal(draft, ability))}</small></div></div>`;
+    }).join("")}</section>${optionNote(`你有 ${POINT_BUDGET} 點可分配到六項屬性。\n每項從 ${BASE_MIN} 開始，最高 ${BASE_MAX}；點數需全部用完才能下一步。`)}${conceptHelp("屬性怎麼調整？")}${spent !== POINT_BUDGET ? `<div class="quick-build-warning">還有 ${POINT_BUDGET - spent} 點沒分配，全部用完才能下一步。</div>` : ""}${bonusTotal !== BONUS.budget ? `<div class="quick-build-warning">背景加值還有 ${BONUS.budget - bonusTotal} 點沒分配，分完才能下一步。</div>` : ""}`;
     body.querySelectorAll("[data-class-ability-base],[data-class-ability-bonus]").forEach(button => button.addEventListener("click", updateClassAbility));
-    if (spent !== 27 || bonusTotal !== 3) attachFloatingAbilityStatus(body);
+    if (spent !== POINT_BUDGET || bonusTotal !== BONUS.budget) attachFloatingAbilityStatus(body);
     else abilityStatusFloating = false;
   }
 
@@ -2317,7 +2224,7 @@
 
   function shopStartingCopper(target = draft) {
     return [target.selections.backgroundEquipment, target.selections.classEquipment].filter(Boolean)
-      .reduce((sum, selection) => sum + Object.entries({ cp: 1, sp: 10, gp: 100, pp: 1000 })
+      .reduce((sum, selection) => sum + Object.entries(COINS.rates)
         .reduce((subtotal, [key, rate]) => subtotal + (Number(selection.content?.currency?.[key]) || 0) * rate, 0), 0);
   }
 
@@ -2344,12 +2251,9 @@
     return target;
   }
 
-  // 創角的金額以金幣為主，不像角色卡財產摘要把十枚金幣進位成白金幣。
+  // 創角的金額以金幣為主，角色卡財產摘要才進位成白金幣。
   function formatCopperAmount(copper) {
-    const value = Math.abs(copper);
-    const parts = [[Math.floor(value / 100), "金幣"], [Math.floor(value % 100 / 10), "銀幣"], [value % 10, "銅幣"]]
-      .filter(([amount]) => amount).map(([amount, label]) => `${amount} ${label}`);
-    return `${copper < 0 ? "-" : ""}${parts.join(" ") || "0 銅幣"}`;
+    return formatCoinAmount(copper, "gp");
   }
 
   function formatShopItems(items) {
@@ -2866,7 +2770,7 @@
   }
 
   function formatCurrency(currency) {
-    const labels = { cp: "銅幣", sp: "銀幣", gp: "金幣", pp: "白金幣" };
+    const labels = COINS.labels;
     return Object.entries(currency || {}).filter(([, amount]) => Number(amount) > 0)
       .map(([type, amount]) => `${amount} ${labels[type] || type}`).join("、");
   }
@@ -3056,13 +2960,7 @@
       return false;
     }
     trimDynamicMobileRows();
-    const blankState = {};
-    document.querySelectorAll("#main-content input[id], #main-content select[id], #main-content textarea[id]").forEach(element => {
-      if (element.type === "file") return;
-      if (element.type === "checkbox") blankState[element.id] = element.defaultChecked;
-      else if (element.tagName === "SELECT") blankState[element.id] = [...element.options].find(option => option.defaultSelected)?.value ?? element.options[0]?.value ?? "";
-      else blankState[element.id] = element.defaultValue;
-    });
+    const blankState = CharacterFields.defaults(document.getElementById("main-content"));
     blankState.__spellManagement = { version: 2, manual: false, entries: [] };
     // 沿用目前角色「只以文字管理物品」的選擇。
     blankState.__inventory = window.Inventory?.isTextOnly() ? { version: 1, textOnly: true, items: [] } : { version: 1, items: [] };
@@ -3080,7 +2978,7 @@
 
   function fullMobileSpellName(classId, level, spellId) { return SpellCatalog.getSpells(classId, level, NO_USER_SPELLS).some(spell => spell.spellId === spellId) ? spellDisplayName(spellId) : ""; }
   function chooseMobileSpellClass(level, spellId, preferredClass = "") {
-    const allowed = level === "cantrips" ? CLASS_ORDER.filter(id => !["barbarian", "fighter", "monk", "paladin", "ranger", "rogue"].includes(id)) : [...SPELLCASTER_CLASS_IDS];
+    const allowed = level === "cantrips" ? CLASS_ORDER.filter(id => LEVEL_ONE_DEFINITIONS[id].cantrips) : [...SPELLCASTER_CLASS_IDS];
     return [preferredClass, ...allowed].find((classId, index, values) => classId && values.indexOf(classId) === index && fullMobileSpellName(classId, level, spellId)) || "";
   }
 
@@ -3214,14 +3112,10 @@
   }
 
   function importMobileClassOptions(warnings) {
-    const classTypeMap = {
-      "cleric:guardian": "cleric-guardian", "cleric:thaumaturge": "cleric-trickster",
-      "druid:magician": "druid-shaman", "druid:warden": "druid-sentinel"
-    };
     const classTypeKey = draft.choices.class === "druid"
       ? `druid:${draft.selections.levelOne?.content?.classOption || ""}`
       : `${draft.choices.class}:${draft.choices.classOptions?.classType || ""}`;
-    const checkboxId = classTypeMap[classTypeKey];
+    const checkboxId = CLASS_OPTION_IDS[classTypeKey];
     if (checkboxId) {
       const checkbox = document.getElementById(checkboxId);
       if (!checkbox) mobileImportWarning(`職業選項：找不到「${classTypeKey}」對應欄位`, warnings);
@@ -3875,7 +3769,7 @@
     const backgroundChangedAfterClassComplete = Boolean(backgroundChanged && classComplete(draft));
     const nextBackgroundAbilities = backgroundAbilityLabels(key);
     const preservedBonuses = normalizeBackgroundBonuses(draft.choices.backgroundAbilityBonuses, nextBackgroundAbilities);
-    const bonusesRemainComplete = backgroundBonusTotal(preservedBonuses) === 3;
+    const bonusesRemainComplete = backgroundBonusTotal(preservedBonuses) === BONUS.budget;
     draft.choices.background = key;
     // 保留裝備取得方式與仍合法的下游選擇；後續由有效內容簽章判斷哪些綠背需要重看。
     draft.choices.backgroundAbilityBonuses = preservedBonuses;
@@ -3915,7 +3809,7 @@
     if (draft.choices.class === key) return;
     draft.choices.class = key;
     draft.choices.abilityMethod = "class-default-customized";
-    draft.choices.abilities = { ...DEFAULT_ABILITIES_BY_CLASS[key] };
+    draft.choices.abilities = {};
     draft.choices.backgroundAbilityBonuses = normalizeBackgroundBonuses(draft.choices.backgroundAbilityBonuses, draft.choices.backgroundAbilities);
     draft.choices.classOptions = { classType: null, skills: [], tools: [], spellcastingAbilityManual: false };
     if (!CLASS_TYPE_OPTIONS[key]?.length) applyDefaultClassAbilityPreset(draft);
@@ -3954,14 +3848,14 @@
     const value = Number(event.currentTarget.value || (baseKey
       ? draft.choices.abilities[baseKey] + adjustment
       : (draft.choices.backgroundAbilityBonuses[bonusKey] || 0) + adjustment));
-    if (baseKey && ABILITY_ORDER.includes(baseKey) && Number.isInteger(value) && value >= 8 && value <= 15) {
+    if (baseKey && ABILITY_ORDER.includes(baseKey) && Number.isInteger(value) && value >= BASE_MIN && value <= BASE_MAX) {
       const next = { ...draft.choices.abilities, [baseKey]: value };
-      if (abilityPointCost(next) <= 27) draft.choices.abilities = next;
+      if (window.getPointBuyCost(next) <= POINT_BUDGET) draft.choices.abilities = next;
     }
-    if (bonusKey && ABILITY_ORDER.includes(bonusKey) && Number.isInteger(value) && value >= 0 && value <= 2) {
+    if (bonusKey && ABILITY_ORDER.includes(bonusKey) && Number.isInteger(value) && value >= 0 && value <= BONUS.max) {
       const allowed = new Set((draft.choices.backgroundAbilities || []).map(label => ABILITY_KEYS_BY_LABEL[label]));
       const next = { ...draft.choices.backgroundAbilityBonuses, [bonusKey]: value };
-      if (allowed.has(bonusKey) && backgroundBonusTotal(next) <= 3) draft.choices.backgroundAbilityBonuses = next;
+      if (allowed.has(bonusKey) && backgroundBonusTotal(next) <= BONUS.budget) draft.choices.backgroundAbilityBonuses = next;
     }
     draft.choices.classOptions = {
       ...draft.choices.classOptions,

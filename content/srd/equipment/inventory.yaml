@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=../../schema/equipment.schema.json
 # 物品欄用的資料：網站的 EQUIPMENT_PACK_CONTENTS、EQUIPMENT_CONTAINER_ITEMS、EQUIPMENT_WIELDED_AS、EQUIPMENT_ITEM_ACTIONS（equipment-content.generated.js）。
-# 重量、價格與分類仍取自裝備說明（notes.yaml），這裡不另存。
+# 重量、價格與分類取自各商品的結構化欄位，這裡不另存。
 
 # 套組內容物，依裝備說明「冒險用品」各套組的「包含」清單；第一項是裝其餘物品的容器。
 packs:

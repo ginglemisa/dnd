@@ -12,6 +12,7 @@ components: [ V, S, M ]
 duration: { hours: 1 }
 upcast: true
 site:
+  persistentEffect: { speedBonus: 10 }
   material: 一撮泥土
   body: |-
     - 觸碰一個生物，目標的速度增加10呎，直到法術結束

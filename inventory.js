@@ -31,7 +31,7 @@
  * - magic.form 是可切換形態的物品（王者權杖）目前的形態（MagicItemCatalog.getForm），原本形態不寫；裝備欄位的值不隨形態改變，傷害、屬性、精通看 getMagicFormBase()。
  *   同名物品可以有很多筆（拆分、商店購買、卸除都會新增一筆），各自獨立；只有玩家拖曳合併（merge()）才合成一筆，自訂物品不能合併。
  *   textOnly 為 true 時玩家選擇只以文字管理物品：物品欄是空的，裝備下拉、商店與快速創角回到攜帶物品文字的做法。
- * - 目錄：重量與分類取自 equipment-notes.js 整理的 EQUIPMENT_SHOP_ITEMS，武器／護甲取自 equipment-content.generated.js，
+ * - 目錄：重量與分類取自建置產生的 EQUIPMENT_SHOP_ITEMS，武器／護甲取自 equipment-content.generated.js，
  *   套組內容物、容器與可持用的法器取自 equipment-content.generated.js 的結構化清單；這裡不另存重量。彈藥以單發計數。
  * - 只整理資料、不碰畫面；變更時在 document 發出 `inventory:change`，存檔、裝備下拉與負重由 index.html 與 inventory-ui.js 處理。
  * - 新增物品不會自動裝備；角色卡上的裝備選擇由玩家自己做。

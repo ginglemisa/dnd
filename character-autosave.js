@@ -9,11 +9,6 @@ let autosaveRestoreBlocked = false;
 let workspaceAutosaveGeneration = 0;
 let craftedInventoryTransactionActive = false;
 
-function getAutosaveElements(root = document) {
-  return Array.from(root.querySelectorAll("input, select, textarea"))
-    .filter((el) => el.type !== "file" && el.dataset.stateTransient !== "true");
-}
-
 // 自動存檔失敗的提示一次失敗只跳一次（不是每次按鍵都跳），之後存成功就重新計算（21.36 F2）。
 let autosaveFailureNoticed = "";
 function noticeAutosaveFailure(kind, message) {

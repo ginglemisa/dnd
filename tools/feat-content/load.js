@@ -3,7 +3,7 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
-const { ROOT, loadSkillAbilities, loadDiceTemplateParser, loadEquipmentData } = require("../content/site-sources");
+const { ROOT, loadSkillAbilities, loadDiceTemplateParser, loadEquipmentData, crValue } = require("../content/site-sources");
 const { ContentError } = require("../content/errors");
 const { CONTENT_DIR, createSchemaValidators, schemaErrors, readYamlFile, listYaml } = require("../content/yaml");
 
@@ -59,6 +59,14 @@ function readOrder(byId, errors) {
 
 function checkFeat(feat, errors) {
   const where = feat.file;
+  if (Boolean(feat.companion) !== (feat.id === "異獸之友")) errors.push(`${where}：companion 僅供異獸之友使用且不得省略`);
+  if (feat.companion) {
+    const { crCaps } = feat.companion;
+    if (crCaps[0].level !== 1 || crCaps.some(({ level, cr }, i) => i > 0 &&
+      (level <= crCaps[i - 1].level || crValue(cr) <= crValue(crCaps[i - 1].cr)))) {
+      errors.push(`${where}：companion.crCaps 須從 1 級開始，等級和 CR 上限都須遞增`);
+    }
+  }
   if (feat.prerequisite && !["general", "epic"].includes(feat.type)) errors.push(`${where}：只有通用專長與傳奇恩惠（type: general、epic）可寫 prerequisite`);
   const names = new Set();
   feat.effects.forEach(effect => {

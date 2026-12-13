@@ -8956,6 +8956,30 @@ async function verifySaveFormat(browser, url) {
   try {
     await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.SpellManagement && window.TabletopMode);
+    // 一般 UI 有 ID 也不能進存檔。逐一檢查各職業動態產生的舊欄位都已登記或明確排除。
+    const fieldAudit = await page.evaluate(() => {
+      const missing = new Set();
+      for (const option of Array.from(document.getElementById("class").options)) {
+        if (!option.value) continue;
+        applyStateObject({ class: option.value, level: "10", race: "human", background: "soldier" });
+        for (const el of document.querySelectorAll("input[id], select[id], textarea[id]")) {
+          if (el.id && el.type !== "file" && el.dataset.stateTransient !== "true" && !el.hasAttribute("data-character-field")) missing.add(el.id);
+        }
+      }
+      const area = document.createElement("div");
+      area.innerHTML = '<input id="draft-search" value="draft"><input type="checkbox" id="draft-toggle" checked>'
+        + '<textarea id="mirror" data-character-field data-state-transient="true">original</textarea>';
+      document.body.append(area);
+      setupAutoSave(area);
+      applyStateObject({ "draft-search": "saved", mirror: "saved", __shareStateVersion: SHARE_STATE_VERSION });
+      const data = collectStateObject();
+      const shared = collectShareState();
+      const fields = [...area.children].map(el => [el.type === "checkbox" ? el.checked : el.value,
+        el.dataset.autosaveBound === "true", Object.hasOwn(data, el.id), Object.hasOwn(shared, el.id)]);
+      area.remove();
+      return { missing: [...missing], fields };
+    });
+    assert.deepEqual(fieldAudit, { missing: [], fields: [["draft", false, false, false], [true, false, false, false], ["original", false, false, false]] });
     const collected = await page.evaluate(async () => {
       applyStateObject({ class: "fighter", level: "3", race: "human", background: "soldier", lifedicen: "2", "heroic-inspiration": true });
       const set = (id, value) => { document.getElementById(id).value = value; };
@@ -14570,6 +14594,17 @@ async function verifyBeastFriend(browser, url) {
     await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries && window.BestiaryCatalog);
     await page.evaluate(async state => { applyStateObject(state); await saveAllFields(); }, base);
+    assert.deepEqual(await page.evaluate(() => {
+      const rule = getFeatRules("異獸之友").companion;
+      const row = { int: 5, swarm: "tiny", alignment: "chaotic-evil", cr: "1/2" };
+      const relaxed = { ...rule, maxIntelligence: 5, excludeEvil: false, excludeSwarms: false };
+      return [
+        [8, 9, 12, 13].map(level => getBeastCompanionCriteria(rule, level).cap),
+        getBeastCompanionCriteria(rule, 8).assess(row).requiredLevel,
+        getBeastCompanionCriteria(rule, 9).assess(row).eligible,
+        getBeastCompanionCriteria(relaxed, 9).assess(row).eligible
+      ];
+    }), [["1/4", "1/2", "1/2", "1"], 9, false, true], "companion eligibility follows the feat's CR tiers and restrictions");
     assert.deepEqual(await page.evaluate(() => [featRules["異獸之友"].source, featRules["異獸之友"].spells, featRules["異獸之友"].spellAbility,
       SpellManagement.getEntries().filter(entry => entry.spellSource === "granted").map(entry => [entry.spellId, entry.sourceKey, entry.castMode, entry.castAbility || ""]),
       Array.from(document.getElementById("derived-feat-ranger-level-4-user-pick-spellAbility-1").options, option => option.textContent)]),

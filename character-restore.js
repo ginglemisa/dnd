@@ -116,25 +116,14 @@ function applyStateObjectNow(data) {
     });
 
 
-    for (const id in data) {
+    for (const id of Object.keys(data)) {
       if (id === "manual-feat-management" || id === "manual-spell-management") continue;
       if (restoringManagement && /^(?:feat-\d+|derived-feat-).*$/u.test(id)) continue;
       if (/^feat-\d+-magic-initiate-/u.test(id)) continue;
       if (id === "__deletedSpellRowCache" || id === "__pactTomeSpellSelection" || id === "__bardMagicalDiscoverySelection" || id === "__classFeatureCantrips") continue;
       if (isSpellRowStateKey(id)) continue;
       if (isAgonizingBlastSelectId(id) || isEldritchInvocationCheckboxId(id)) continue;
-      const el = document.getElementById(id);
-      if (!el) continue;
-      if (el.type === "file") continue;
-      if (el.dataset.stateTransient === "true") continue;
-      if (el.type === "checkbox") {
-        el.checked = !!data[id];
-      } else {
-        if (el.tagName === "SELECT" && el.closest("#feats-area")) restoreFeatSelectValue(el, data[id]);
-        // 其他法術選單（種族、職業能力的戲法選擇等）：找不到的自創法術保留原值、顯示舊資料選項；找不到的自訂種族同樣保留。
-        else if (!keepMissingCustomSpellOption(el, data[id]) && !keepMissingUserRaceOption(el, data[id]) && !keepMissingUserBackgroundOption(el, data[id])) el.value = data[id];
-      }
-      el.dispatchEvent(new Event('change'));
+      CharacterFields.restore(id, data[id]);
     }
     subclassReplaced = restoreSubclassSelection(data);
     // 武器精通選單依職業、等級重建；兩者還原後再補回選擇，不受 JSON 欄位順序影響。

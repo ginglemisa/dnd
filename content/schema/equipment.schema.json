@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "equipment.schema.json",
   "title": "twD20 裝備與工具內容檔",
-  "description": "content/srd/equipment/ 的七個檔案：weapons、armor、names、inventory、tools、notes、shop（.yaml）。武器是結構化欄位（分類、近戰或遠程、傷害、屬性、精通），其他檔案的欄位照網站原本的資料（中文欄位名、顯示文字），建置會依檔名用下方對應的定義檢查。寫法見 content/README.md 的「裝備與工具」。",
+  "description": "content/srd/equipment/ 的七個檔案：weapons、armor、names、inventory、tools、notes、shop（.yaml）。建置會依檔名用下方對應的定義檢查。寫法見 content/README.md 的「裝備與工具」。",
   "oneOf": [
     { "$ref": "#/definitions/weaponsFile" },
     { "$ref": "#/definitions/armorFile" },
@@ -16,6 +16,14 @@
     "name": { "type": "string", "minLength": 1, "description": "裝備說明的中文品名；物品欄用品名當物品 id（列在 equipment-id-baseline.json，不可改名）。" },
     "names": { "type": "array", "items": { "$ref": "#/definitions/name" }, "uniqueItems": true },
     "nameMap": { "type": "object", "propertyNames": { "minLength": 1 }, "additionalProperties": { "type": "string", "minLength": 1 } },
+    "weight": { "type": "number", "minimum": 0, "description": "每份商品的總磅數，無重量寫 0。" },
+    "price": {
+      "type": "object", "additionalProperties": false, "required": ["amount", "currency"],
+      "properties": {
+        "amount": { "type": "integer", "minimum": 1 },
+        "currency": { "enum": ["cp", "sp", "gp"] }
+      }
+    },
     "range": { "type": "array", "items": { "type": "integer", "minimum": 5, "multipleOf": 5 }, "minItems": 2, "maxItems": 2, "description": "射程（呎）：[一般, 最遠]。" },
     "weaponProperty": {
       "description": "武器屬性：light 輕型、finesse 靈巧、heavy 重型、twoHanded 雙手、reach 觸及、loading 裝填；帶數值的寫成物件：{ thrown: [20, 60] } 投擲、{ versatile: 1d10 } 兩用、{ ammunition: { range: [80, 320], ammo: 箭矢 } } 彈藥、{ twoHanded: unlessMounted } 雙手（除非騎乘）。",
@@ -44,8 +52,8 @@
         },
         "properties": { "type": "array", "items": { "$ref": "#/definitions/weaponProperty" }, "maxItems": 4, "description": "依顯示順序；網站的屬性1～屬性4 照這個順序組出顯示文字，沒有屬性時是「--」。" },
         "mastery": { "type": "string", "minLength": 1, "description": "武器精通的名稱（notes.yaml 的 weaponRules.mastery）；特殊武器可以沒有。" },
-        "weight": { "type": "string", "minLength": 1, "description": "顯示文字，例如「2 磅」「1/4 磅」；特殊武器不寫（重量算物品欄那一件）。" },
-        "price": { "type": "string", "minLength": 1, "description": "顯示文字，例如「1 銀幣」「25金幣」；商店依此計價。特殊武器不寫。" }
+        "weight": { "$ref": "#/definitions/weight" },
+        "price": { "$ref": "#/definitions/price" }
       }
     },
     "armor": {
@@ -57,8 +65,8 @@
         "AC": { "type": "string", "minLength": 1, "description": "護甲等級的顯示文字，例如「11」「13 + 敏捷調整值（最高 2）」。" },
         "力量需求": { "type": "string", "minLength": 1, "description": "例如「力量 13」；沒有時寫「--」。" },
         "隱匿懲罰": { "type": "string", "minLength": 1, "description": "「劣勢」或「--」。" },
-        "重量": { "type": "string", "minLength": 1 },
-        "價格": { "type": "string", "minLength": 1 },
+        "重量": { "$ref": "#/definitions/weight" },
+        "價格": { "$ref": "#/definitions/price" },
         "分類": { "enum": ["輕甲", "中甲", "重甲", "盾牌", "特殊"], "description": "特殊護甲只有明確給予訓練（護甲含 special 或指定這件）才受過訓練，也只在受過訓練時出現在護甲下拉（內建沒有）。" }
       }
     },
@@ -115,7 +123,7 @@
             "properties": {
               "check": {
                 "type": "object", "additionalProperties": false, "required": ["ability"],
-                "description": "檢定按鈕；ability 取自工具說明的「屬性：」行，advantage 只在按鈕旁標示「有優勢」，由玩家自行處理。",
+                "description": "檢定按鈕；工具說明的屬性由 ability 產生，advantage 只在按鈕旁標示「有優勢」，由玩家自行處理。",
                 "properties": { "ability": { "enum": ["str", "dex", "con", "int", "wis", "cha"] }, "advantage": { "const": true } }
               },
               "uses": { "type": "integer", "minimum": 1, "description": "每件的使用次數（物品欄記在 uses 欄位）。" },
@@ -162,6 +170,51 @@
         }
       }
     },
+    "noteSection": {
+      "type": "object", "additionalProperties": false, "required": ["items"],
+      "properties": {
+        "intro": { "type": "string", "minLength": 1 },
+        "items": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/noteItem" } }
+      }
+    },
+    "noteItem": {
+      "type": "object", "additionalProperties": false, "required": ["name", "description"],
+      "properties": {
+        "name": { "$ref": "#/definitions/name" },
+        "description": { "type": "string", "minLength": 1 },
+        "weight": { "$ref": "#/definitions/weight" },
+        "weightNote": { "type": "string", "minLength": 1 },
+        "price": { "$ref": "#/definitions/price" },
+        "spellPrices": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["spellLevel", "price"],
+            "properties": { "spellLevel": { "type": "integer", "minimum": 0, "maximum": 9 }, "price": { "$ref": "#/definitions/price" } }
+          }
+        },
+        "variants": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/noteVariant" } },
+        "tableHeader": { "type": "string", "minLength": 1, "description": "有表格的群組指定首欄標題，其餘群組列在說明下方。" }
+      },
+      "oneOf": [
+        { "required": ["price", "weight"] },
+        { "required": ["spellPrices", "weight"] },
+        { "required": ["variants"] }
+      ],
+      "if": { "required": ["variants"] },
+      "then": { "properties": { "weight": false, "weightNote": false, "price": false, "spellPrices": false } },
+      "else": { "properties": { "tableHeader": false } }
+    },
+    "noteVariant": {
+      "type": "object", "additionalProperties": false, "required": ["name", "price", "weight"],
+      "properties": {
+        "name": { "$ref": "#/definitions/name" },
+        "price": { "$ref": "#/definitions/price" },
+        "weight": { "$ref": "#/definitions/weight" },
+        "bundle": { "type": "integer", "minimum": 1 },
+        "storage": { "$ref": "#/definitions/name" }
+      },
+      "dependencies": { "bundle": ["storage"], "storage": ["bundle"] }
+    },
     "notesFile": {
       "type": "object",
       "additionalProperties": false,
@@ -182,11 +235,11 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["工匠工具", "其他工具", "冒險用品"],
-          "description": "裝備頁三個區塊的內文（HTML 片段，只有表格）。網站從這段文字整理商店品項、價格、重量與「多種」群組。",
+          "description": "裝備圖鑑、搜尋詳情與商店共用的品項，依清單順序顯示。",
           "properties": {
-            "工匠工具": { "type": "string", "minLength": 1 },
-            "其他工具": { "type": "string", "minLength": 1 },
-            "冒險用品": { "type": "string", "minLength": 1 }
+            "工匠工具": { "$ref": "#/definitions/noteSection" },
+            "其他工具": { "$ref": "#/definitions/noteSection" },
+            "冒險用品": { "$ref": "#/definitions/noteSection" }
           }
         }
       }
@@ -214,7 +267,7 @@
         "allViewHomes": { "$ref": "#/definitions/nameMap", "description": "列在多個類別的品項 → 在「全部」出現的分類 id。" },
         "noteSections": {
           "type": "object",
-          "description": "裝備頁區塊標題 → 商店分類 id 與區段名稱。",
+          "description": "武器 category、防具分類或 notes.yaml 區塊 → 商店分類 id 與區段名稱。",
           "additionalProperties": {
             "type": "object", "additionalProperties": false, "required": ["category", "section"],
             "properties": { "category": { "type": "string", "minLength": 1 }, "section": { "type": "string", "minLength": 1 } }

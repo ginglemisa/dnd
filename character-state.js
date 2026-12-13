@@ -1,3 +1,14 @@
+// 按次數、法術來源保存的選擇由各模組序列化。舊資料還原時仍接受既有的單格欄位。
+const CharacterFields = createCharacterFields({
+  isStructured: el => isSpellRowStateKey(el.id) || isUsedCountCheckbox(el),
+  restoreSelect(el, value) {
+    if (el.closest("#feats-area")) restoreFeatSelectValue(el, value);
+    else if (!keepMissingCustomSpellOption(el, value) && !keepMissingUserRaceOption(el, value) && !keepMissingUserBackgroundOption(el, value)) {
+      el.value = value;
+    }
+  }
+});
+
 function getSpellAreaConfigs() {
   return SPELL_AREA_CONFIGS.map(({ areaId, level }) => ({ id: areaId, level }));
 }
@@ -65,19 +76,8 @@ function getDynamicAreaConfigs() {
 
 function collectStateObject(options = {}) {
   flushCharacterUpdates();
-  const includeMoneyLogs = options.includeMoneyLogs !== false;
-  const data = {};
   captureBardMagicalDiscoverySelectionFromControls();
-  const skippedShareFields = new Set(["money-log-data", "money-history-data"]);
-  document.querySelectorAll("input, select, textarea").forEach(el => {
-    if (!el.id) return;
-    if (el.type === "file") return;
-    if (el.dataset.stateTransient === "true") return;
-    if (!includeMoneyLogs && skippedShareFields.has(el.id)) return;
-    if (isSpellRowStateKey(el.id)) return;
-    if (isUsedCountCheckbox(el)) return;
-    data[el.id] = el.type === "checkbox" ? el.checked : el.value;
-  });
+  const data = CharacterFields.collect(options);
   const bankedSlots = window.getCharacterCustomClassStatus?.().hasCustom ? collectSpellSlotBanks() : null;
   if (bankedSlots) {
     data[SPELL_SLOT_BANKS_STATE_KEY] = true;

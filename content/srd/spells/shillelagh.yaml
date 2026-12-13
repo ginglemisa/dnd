@@ -12,6 +12,14 @@ components: [ V, S, M ]
 duration: { minutes: 1 }
 usesSpellcasting: true
 site:
+  persistentEffect:
+    weaponDamage:
+      weapons: [ 短棒, 長棍 ]
+      damageType: force
+      formula: 1d8
+      cantripAt5: 1d10
+      cantripAt11: 1d12
+      cantripAt17: 2d6
   material: 槲寄生
   body: |-
     - 你手持的一根短棒或長棍注入自然之力

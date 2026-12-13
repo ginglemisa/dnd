@@ -8,6 +8,22 @@ skillChoice: { count: 1, from: [馴獸], expertiseIfProficient: true }
 spells:
   - { spell: speak-with-animals, use: atWill }
 spellAbility: { kind: choose, from: [wis, cha] }
+companion:
+  maxIntelligence: 4
+  excludeEvil: true
+  excludeSwarms: true
+  crCaps:
+    - { level: 1, cr: "1/4" }
+    - { level: 9, cr: "1/2" }
+    - { level: 13, cr: "1" }
+  guidance: 是否適合、是不是召喚出來的生物由 DM 決定；部分生物的能力特別強（例如雞蛇獸的石化、鏽蝕怪破壞裝備），選擇前請先跟 DM 確認。
+  notes:
+    - name: 建立羈絆
+      text: 經 DM 同意，花 8 小時與一隻對你友善的生物建立羈絆。牠會執行能力所及、不違背本能的指令；此專長不會強制改變生物的態度。
+    - name: 戰鬥中
+      text: 在你的回合結束後行動；自己只能移動與「閃避」，你用「附贈」指揮牠做其他動作（不含多重攻擊）。不能進行藉機攻擊；你陷入失能狀態時，牠自行決定行動。
+    - name: 同時一隻
+      text: 和新的生物建立羈絆，或夥伴不再符合條件時，原本的羈絆結束。
 effects:
   - name: 屬性提升
     text: 感知或魅力擇一 +1（最高 20）。

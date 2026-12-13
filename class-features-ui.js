@@ -1001,7 +1001,7 @@ function renderMetamagicOptions() {
 
     return `<article class="feature-choice-card feature-choice-card--metamagic">
       <label class="feature-choice-card__heading" for="${checkboxId}">
-        <input type="checkbox" id="${checkboxId}" data-metamagic-name="${escapeHtml(option.name)}"${checked}>
+        <input type="checkbox" id="${checkboxId}" data-metamagic-name="${escapeHtml(option.name)}"${checked} data-character-field>
         <strong>${escapeHtml(option.name)}</strong>
         ${detail ? `<span class="feature-choice-card__meta">${escapeHtml(detail)}</span>` : ""}
       </label>
@@ -1302,7 +1302,7 @@ function renderEldritchInvocations(options = {}) {
       const slotLabel = checkCount > 1 ? `選擇 ${invocation.name}（第 ${slotIndex + 1} 次）` : `選擇 ${invocation.name}`;
       const checked = isWarlock && (invocation.id === PACT_OF_THE_TOME_INVOCATION_ID
         ? pactTomeInvocationRemembered : previousChecked.has(checkboxId)) ? " checked" : "";
-      return `<span class="feature-choice-card__invocation-pick"><label class="inline-check-label"><input type="checkbox" id="${checkboxId}" data-invocation-index="${index}" data-invocation-slot="${slotIndex + 1}" data-invocation-id="${escapeHtml(invocation.id)}" data-invocation-name="${escapeHtml(invocation.name)}" aria-label="${escapeHtml(slotLabel)}"${checked}></label></span>`;
+      return `<span class="feature-choice-card__invocation-pick"><label class="inline-check-label"><input type="checkbox" id="${checkboxId}" data-invocation-index="${index}" data-invocation-slot="${slotIndex + 1}" data-invocation-id="${escapeHtml(invocation.id)}" data-invocation-name="${escapeHtml(invocation.name)}" aria-label="${escapeHtml(slotLabel)}"${checked} data-character-field></label></span>`;
     }).join("");
     const repeatableChecks = invocation.repeatable ? checks.split(/(?=<span class="feature-choice-card__invocation-pick">)/u) : [];
     const primaryCheck = invocation.repeatable ? repeatableChecks.shift() : checks;
@@ -1310,7 +1310,7 @@ function renderEldritchInvocations(options = {}) {
     const agonizingTargets = invocation.id === AGONIZING_BLAST_INVOCATION_ID
       ? Array.from({ length: checkCount }, (_, slotIndex) => {
         const checkboxId = getInvocationCheckboxId(index, slotIndex + 1);
-        return `<select id="${getAgonizingBlastSelectId(index, slotIndex + 1)}" data-agonizing-blast-slot="${slotIndex + 1}" data-checkbox-id="${checkboxId}" hidden><option value="">--選擇契術師傷害戲法--</option></select>`;
+        return `<select id="${getAgonizingBlastSelectId(index, slotIndex + 1)}" data-agonizing-blast-slot="${slotIndex + 1}" data-checkbox-id="${checkboxId}" hidden data-character-field><option value="">--選擇契術師傷害戲法--</option></select>`;
       }).join("")
       : "";
     const hasAgonizingSelection = invocation.id === AGONIZING_BLAST_INVOCATION_ID
@@ -3779,6 +3779,7 @@ function renderMissionCantripChoices(root = document.getElementById("classFeatur
     controls.className = "feat-choice-control";
     const select = document.createElement("select");
     select.id = label.htmlFor;
+    select.setAttribute("data-character-field", "");
     select.innerHTML = renderSpellOptionsForMagicInitiate(className, "cantrips", "-- 請選擇額外戲法 --").html;
     const view = document.createElement("button");
     view.type = "button";

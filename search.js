@@ -7,10 +7,9 @@
  * - 法術來源：SpellCatalog.getAllSpells/getClassIds/getDisplayName；
  *   結果點擊交給 window.autoPrepareSpellFromFeature(spellId, trigger)，
  *   由宿主負責詳情、準備法術與角色資料保存。
- * - 裝備來源：equipment-content.generated.js 的 globalThis 陣列，及 equipment-notes.js
- *   產生的 #equipment-notes-section（summary、小文字區、品名連結結構需相容）。
- *   索引於首次搜尋建立；務必等資料與說明 DOM 就緒再開放操作。
- * - 詳情的「加入購物清單」讀取 equipment-notes.js 的 EQUIPMENT_SHOP_ITEMS，
+ * - 裝備來源：equipment-content.generated.js 的清單及 equipment-text.generated.js 的
+ *   EQUIPMENT_NOTE_SECTIONS，索引於首次查詢建立，與圖鑑共用 EquipmentNotes 的表格與變體格式。
+ * - 詳情的「加入購物清單」讀取 EQUIPMENT_SHOP_ITEMS，
  *   交給 equipment-shop.js 的 window.EquipmentShop；商店內改用
  *   openEquipmentDetailDialog() 以 AppDialog 疊在商店視窗上；物品欄的物品視窗以
  *   renderEquipmentDetailInto() 把同一份內容畫進自己的視窗。
@@ -22,10 +21,6 @@
  */
 (function (globalScope) {
   "use strict";
-
-  function escapeRegExp(text) {
-    return String(text || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  }
 
   function escapeHtml(s) {
     return String(s)
@@ -283,165 +278,6 @@
   document.getElementById("spell-browse-button")?.addEventListener("click", event => openSpellBrowser(event.currentTarget));
 
   // 裝備搜尋與結果詳情
-  function splitEquipmentSearchText(text) {
-    return String(text || "")
-      .split(/\n\s*\n+/)
-      .map(chunk => chunk.trim())
-      .filter(Boolean);
-  }
-
-  function buildTextSegment(text) {
-    const normalized = String(text || "").trim();
-    return normalized ? { type: "text", text: normalized, matchText: normalized.toLowerCase() } : null;
-  }
-
-  function buildTableSegment(preamble, tableNode) {
-    const preambleText = String(preamble || "").trim();
-    const tableText = (tableNode?.innerText || tableNode?.textContent || "").trim();
-    const matchText = [preambleText, tableText].filter(Boolean).join("\n").toLowerCase();
-    if (!matchText) return null;
-    return {
-      type: "table-bundle",
-      text: preambleText,
-      tableHtml: tableNode?.outerHTML || "",
-      matchText
-    };
-  }
-
-  function createHighlightedFragment(text, keyword) {
-    const fragment = document.createDocumentFragment();
-    const source = String(text || "");
-    const needle = String(keyword || "").trim();
-    if (!needle) {
-      fragment.appendChild(document.createTextNode(source));
-      return fragment;
-    }
-
-    const pattern = new RegExp(`(${escapeRegExp(needle)})`, "gi");
-    let lastIndex = 0;
-
-    source.replace(pattern, (match, _group, offset) => {
-      if (offset > lastIndex) {
-        fragment.appendChild(document.createTextNode(source.slice(lastIndex, offset)));
-      }
-      const mark = document.createElement("mark");
-      mark.className = "equipment-search-highlight";
-      mark.textContent = match;
-      fragment.appendChild(mark);
-      lastIndex = offset + match.length;
-      return match;
-    });
-
-    if (lastIndex < source.length) {
-      fragment.appendChild(document.createTextNode(source.slice(lastIndex)));
-    }
-
-    return fragment;
-  }
-
-  function createEquipmentSearchBlock(segment, keyword = "") {
-    const block = document.createElement("div");
-    block.className = "equipment-search-block";
-    block.style.whiteSpace = "pre-line";
-
-    if (segment?.type === "table-bundle") {
-      if (segment.text) {
-        const textBlock = document.createElement("div");
-        textBlock.style.whiteSpace = "pre-line";
-        textBlock.appendChild(createHighlightedFragment(segment.text, keyword));
-        block.appendChild(textBlock);
-      }
-
-      if (segment.tableHtml) {
-        const tableWrap = document.createElement("div");
-        tableWrap.className = "equipment-search-table-wrap";
-        tableWrap.innerHTML = segment.tableHtml;
-        const table = tableWrap.querySelector("table");
-        if (table && keyword) {
-          Array.from(table.querySelectorAll("th, td")).forEach((cell) => {
-            const cellText = cell.textContent || "";
-            cell.textContent = "";
-            cell.appendChild(createHighlightedFragment(cellText, keyword));
-          });
-        }
-        block.appendChild(tableWrap);
-      }
-      return block;
-    }
-
-    block.appendChild(createHighlightedFragment(segment?.text || "", keyword));
-    return block;
-  }
-
-  function getEquipmentTableSegments(body) {
-    const segments = [];
-    let textBuffer = "";
-
-    const pushTextSegments = () => {
-      splitEquipmentSearchText(textBuffer).forEach((segment) => {
-        const textSegment = buildTextSegment(segment);
-        if (textSegment) segments.push(textSegment);
-      });
-      textBuffer = "";
-    };
-
-    Array.from(body?.childNodes || []).forEach((node) => {
-      if (node.nodeType === Node.TEXT_NODE) {
-        textBuffer += node.textContent || "";
-        return;
-      }
-
-      if (node.nodeType !== Node.ELEMENT_NODE) return;
-
-      const tagName = node.tagName.toUpperCase();
-      if (tagName === "BR") {
-        textBuffer += "\n";
-        return;
-      }
-
-      if (tagName === "TABLE") {
-        const preambleSegments = splitEquipmentSearchText(textBuffer);
-        const standaloneSegments = preambleSegments.slice(0, -1);
-        standaloneSegments.forEach((segment) => {
-          const textSegment = buildTextSegment(segment);
-          if (textSegment) segments.push(textSegment);
-        });
-        const preamble = preambleSegments[preambleSegments.length - 1] || textBuffer.trim();
-        const tableSegment = buildTableSegment(preamble, node);
-        if (tableSegment) segments.push(tableSegment);
-        textBuffer = "";
-        return;
-      }
-
-      // 購買連結會把「強酸（25 金幣）」等品名中的名稱包成 <a>。
-      // 此處若在行內元素後補換行，名稱與價格會被拆成兩行，進而無法建立搜尋索引。
-      textBuffer += node.textContent || "";
-    });
-
-    pushTextSegments();
-    return segments.filter(Boolean);
-  }
-
-  const equipmentSegmentBuilders = [
-    {
-      key: "table-bundle",
-      match: (_detail, body) => Boolean(body?.querySelector("table")),
-      build: (_detail, body) => getEquipmentTableSegments(body)
-    },
-    {
-      key: "blank-line",
-      match: () => true,
-      build: (_detail, _body, sourceText) => splitEquipmentSearchText(sourceText)
-        .map((segment) => buildTextSegment(segment))
-        .filter(Boolean)
-    }
-  ];
-
-  function getEquipmentSegments(detail, body, sourceText) {
-    const builder = equipmentSegmentBuilders.find((candidate) => candidate.match(detail, body));
-    return builder ? builder.build(detail, body, sourceText) : [];
-  }
-
   const EQUIPMENT_SEARCH_CATALOGS = [
     { source: "weapons_simple_melee", category: "武器", subtype: "簡易近戰武器", kind: "weapon" },
     { source: "weapons_simple_ranged", category: "武器", subtype: "簡易遠程武器", kind: "weapon" },
@@ -459,16 +295,7 @@
 
   // 多種品項：表格列與樂器／賭具變體，沿用整組說明。
   function getEquipmentVariantNames(entry) {
-    const names = entry.kind === "tool"
-      ? globalScope.ToolProficiencyCatalog?.groups.find(group => group.label === entry.name)?.options || []
-      : [];
-    const tableNames = [];
-    if (entry.tableHtml) {
-      const template = document.createElement("template");
-      template.innerHTML = entry.tableHtml;
-      template.content.querySelectorAll("tbody tr").forEach(row => tableNames.push(row.cells[0]?.textContent?.trim() || ""));
-    }
-    return [...names, ...tableNames].filter(Boolean);
+    return entry.variants?.map(item => item.name) || [];
   }
 
   function withEquipmentEnglishSearchText(entry) {
@@ -489,42 +316,13 @@
     }))];
   }
 
-  function equipmentTextEntry(segment, category, kind) {
-    const text = String(segment?.text || "").trim();
-    const firstLine = text.split("\n", 1)[0].trim();
-    const pricedName = firstLine.match(/^(.+?)（[^）]+）$/u)?.[1]?.trim();
-    const name = pricedName || (kind === "property" || kind === "mastery" ? firstLine : "");
-    if (!name) return null;
-    return {
-      name,
-      category,
-      subtype: category,
-      kind,
-      text,
-      tableHtml: segment?.tableHtml || "",
-      searchText: `${name}\n${text}`.toLowerCase()
-    };
-  }
-
-  function getEquipmentNoteEntries(summaryLabel, category, kind) {
-    const detail = Array.from(document.querySelectorAll("#equipment-notes-section details")).find(candidate =>
-      candidate.querySelector(":scope > summary")?.textContent?.trim() === summaryLabel
-    );
-    const body = detail?.querySelector(":scope > .small-text");
-    if (!detail || !body) return [];
-    // 已收合的 details 在部分瀏覽器中不會回傳 innerText；一律以 textContent
-    // 建立索引，避免冒險用品等收合清單遺漏搜尋結果。
-    const sourceText = (body.textContent || "").trim();
-    return getEquipmentSegments(detail, body, sourceText).reduce((entries, segment) => {
-      const entry = equipmentTextEntry(segment, category, kind);
-      if (entry) {
-        entries.push(entry);
-      } else if (segment?.tableHtml && entries.length) {
-        entries[entries.length - 1].tableHtml = segment.tableHtml;
-        entries[entries.length - 1].searchText += `\n${segment.matchText || ""}`;
-      }
-      return entries;
-    }, []);
+  function getEquipmentNoteEntries(section, category, kind) {
+    return globalScope.EQUIPMENT_NOTE_SECTIONS[section].items.map(item => {
+      const description = item.description + EquipmentNotes.inlineVariants(item);
+      const text = [`${item.name}（${item.meta}）`, description];
+      if (item.tableCaption) text.push(item.tableCaption, ...item.headers, ...item.variants.flatMap(child => [child.name, ...child.cells]));
+      return { ...item, description, category, subtype: category, kind, searchText: text.join("\n").toLowerCase() };
+    });
   }
 
   function initializeEquipmentSearchIndex() {
@@ -640,16 +438,16 @@
   }
 
   function renderEquipmentTextDetail(entry) {
-    const lines = String(entry.text || "").split("\n");
-    const firstLine = lines.shift()?.trim() || "";
-    const meta = firstLine.slice(entry.name.length).trim();
-    const description = lines.join("\n").trim();
-    return `${meta ? `<div class="equipment-detail-tags"><span>${escapeHtml(meta.replace(/^（|）$/gu, ""))}</span></div>` : ""}
+    const table = EquipmentNotes.renderTable(entry, name => {
+      const english = getEquipmentEnglishName(name);
+      return escapeHtml(name) + (english ? ` <span class="equipment-detail-english" lang="en">${escapeHtml(english)}</span>` : "");
+    });
+    const { description } = entry;
+    return `<div class="equipment-detail-tags"><span>${escapeHtml(entry.meta)}</span></div>
       ${description ? `<div class="equipment-detail-description">${escapeHtml(description)}</div>` : ""}
-      ${entry.tableHtml ? `<div class="equipment-detail-table">${entry.tableHtml}</div>` : ""}`;
+      ${table ? `<div class="equipment-detail-table">${table}</div>` : ""}`;
   }
 
-  // 商店品項由 equipment-notes.js 依說明原文整理；此處只挑出屬於該詳情的品項。
   function getEquipmentShopItems(entry) {
     return (globalThis.EQUIPMENT_SHOP_ITEMS || []).filter(item => item.name === entry.name || item.group === entry.name);
   }
@@ -698,26 +496,15 @@
     actions.appendChild(button);
   }
 
-  // 詳情表格是說明原文的複本：品名連結改回純文字，並補上英文名稱。
   // 一般商店也賣的魔法物品（治療藥水、法術卷軸）標題行之後顯示魔法物品的說明。
   function renderEquipmentDetailContent(content, entry) {
     const magicItem = globalScope.MagicItemShop && globalScope.MagicItemCatalog?.getByEquipmentName(entry.name);
     if (magicItem) {
-      content.innerHTML = renderEquipmentTextDetail({ ...entry, text: String(entry.text || "").split("\n")[0] });
+      content.innerHTML = renderEquipmentTextDetail({ ...entry, description: "" });
       globalScope.MagicItemShop.renderDetail(content, magicItem.id, { hideSitePrice: true });
       return;
     }
     content.innerHTML = entry.data ? renderEquipmentDataDetail(entry) : renderEquipmentTextDetail(entry);
-    content.querySelectorAll(".equipment-detail-table .equipment-item-link").forEach(link => link.replaceWith(link.textContent));
-    content.querySelectorAll(".equipment-detail-table tbody tr").forEach(row => {
-      const english = getEquipmentEnglishName(row.cells[0]?.textContent);
-      if (!english) return;
-      const label = document.createElement("span");
-      label.className = "equipment-detail-english";
-      label.lang = "en";
-      label.textContent = english;
-      row.cells[0].append(" ", label);
-    });
   }
 
   function openEquipmentDetail(resultEntry, trigger) {
@@ -982,8 +769,6 @@
       rows = globalScope.MagicItemCatalog.getAll().map(item =>
         ({ key: item.id, name: item.name, nameEn: item.nameEn }));
     } else if (kind === "equipment") {
-      // 工具、用品與變體的說明在 DOMContentLoaded 建好，此前不快取不完整的清單。
-      if (!document.querySelector("#equipment-notes-section details")) return [];
       initializeEquipmentSearchIndex();
       const magicNames = new Set(globalScope.MagicItemCatalog.getAll().map(item => item.equipmentName).filter(Boolean));
       rows = equipmentSearchIndex.filter(entry => !magicNames.has((entry.parent || entry).name)).map(entry =>
@@ -1033,7 +818,7 @@
     findByName: findRuleReferenceByName, open: openRuleReference, appendText: appendRuleReferenceText,
     formatToken: formatRuleReference, userTokens: text => [...ruleReferenceTokens(text)].filter(({ kind }) => isUserRuleReference(kind)) });
 
-  // 保留法術索引的載入時預建；裝備說明在 DOMContentLoaded 產生，仍延後到搜尋時建立。
+  // 法術索引預先建立，裝備索引延後到首次查詢。
   if (document.readyState === "complete") {
     initializeSpellSearchIndex();
   } else {

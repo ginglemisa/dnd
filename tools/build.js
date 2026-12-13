@@ -10,6 +10,8 @@
 const fs = require("fs");
 const path = require("path");
 const { ContentError } = require("./content/errors");
+const { loadReferenceData, writeReferenceData } = require("./reference-data");
+const { loadCoreRules, loadQuickBuild, writeCoreRules } = require("./core-rules");
 const { useSpellContent, useBestiaryContent, useEquipmentContent, loadConditionLabels, loadRollModeTargets, loadSkillAbilities } = require("./content/site-sources");
 const { loadEquipment } = require("./equipment-content/load");
 const { checkEquipmentIdBaseline } = require("./equipment-content/id-baseline");
@@ -168,6 +170,8 @@ function checkStateGrants(classes, feats, spells) {
 
 function build({ quiet = false, updateIdBaseline = false, stampVersion = false, publicOnly = stampVersion } = {}) {
   const log = quiet ? () => {} : console.log;
+  loadCoreRules({ reload: true });
+  loadReferenceData({ reload: true });
   // 裝備與工具最先載入：魔法物品的基本款、職業與背景的工具與套組，都讀取建置中的裝備內容（不讀舊的產生檔）。
   const equipment = loadEquipment();
   useEquipmentContent(equipment.sources);
@@ -206,9 +210,12 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
   const packs = ["srd", "private"].filter(pack => fs.existsSync(path.join(__dirname, "..", "content", pack)));
   const privateClasses = packs.includes("private") && !publicOnly ? classes : null;
   const { classes: publicClasses, multiclassRules: publicMulticlassRules } = loadContent({ packs: ["srd"] });
+  const quickBuild = loadQuickBuild(publicClasses, backgrounds, races);
   checkStateGrants(publicClasses, feats, spells);
   if (privateClasses) checkStateGrants(privateClasses, feats, spells);
   const changed = [
+    ...writeReferenceData(publicClasses, { stampIndex: stampVersion }),
+    ...writeCoreRules(quickBuild, { stampIndex: stampVersion }),
     ...writeEquipmentData(equipment, { stampIndex: stampVersion }),
     ...writeMagicItemData(magicItems, { stampIndex: stampVersion }),
     ...writeBestiaryData(bestiary, { stampIndex: stampVersion }),

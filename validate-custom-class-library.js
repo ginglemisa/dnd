@@ -22,7 +22,7 @@ const context = vm.createContext({
   }
 });
 context.window = context;
-for (const file of ["class-content.generated.js", "spell-content.generated.js", "spell-list.js", "character-rules.js",
+for (const file of ["core-rules.generated.js", "class-content.generated.js", "spell-content.generated.js", "spell-list.js", "character-rules.js",
   "bestiary-index.generated.js", "bestiary.js", "tabletop-resolution.js", "user-content.js", "workspace-data.js"]) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, file), "utf8"), context, { filename: file });
 }

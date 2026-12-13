@@ -84,7 +84,7 @@ function checkCreature(creature, where, context, errors) {
   [...(languages.speaks || []), ...(languages.understands || [])].filter(code => !labels.language[code]).forEach(code => errors.push(`${where}：語言代號「${code}」不在網站語言清單，也不在 _shared.yaml 的 labels.languages`));
   Object.keys(creature.skills || {}).filter(skill => !skills[skill]).forEach(skill => errors.push(`${where}：skills 的「${skill}」不是網站的技能名稱`));
   Object.keys(creature.saves || {}).filter(ability => creature.saves[ability] === Math.floor((creature.abilities[ability] - 10) / 2)).forEach(ability => errors.push(`${where}：saves.${ability} 和調整值相同，不用寫`));
-  (creature.conditionImmunities || []).filter(key => !conditions[key]).forEach(key => errors.push(`${where}：conditionImmunities 的「${key}」不是 condition.js 的狀態 key`));
+  (creature.conditionImmunities || []).filter(key => !conditions[key]).forEach(key => errors.push(`${where}：conditionImmunities 的「${key}」不是 rules/conditions.yaml 的狀態 key`));
   (creature.gear || []).map(item => typeof item === "string" ? item : item.name).filter(name => !gearNames.has(name)).forEach(name => errors.push(`${where}：gear 的「${name}」不是網站的裝備品名`));
   const forms = new Set(Object.keys(creature.forms || {}));
   (creature.speed.forms || []).flatMap(item => item.forms).filter(form => !forms.has(form)).forEach(form => errors.push(`${where}：speed.forms 的形態「${form}」不在 forms`));
@@ -120,7 +120,7 @@ function checkCreature(creature, where, context, errors) {
     if (save?.area?.shape === "cylinder" && !save.area.height) errors.push(`${at}：柱形範圍要寫 height`);
     [...(entry.hit || []), ...(save?.failure || []), ...(entry.hitAlt || []).flatMap(alt => alt.damage)]
       .forEach(damage => { if ((damage.dice === undefined) === (damage.fixed === undefined)) errors.push(`${at}：傷害的 dice 與 fixed 擇一`); });
-    [...(entry.onHit || []), ...(save?.onFail || [])].filter(effect => !conditions[effect.condition]).forEach(effect => errors.push(`${at}：狀態「${effect.condition}」不是 condition.js 的狀態 key`));
+    [...(entry.onHit || []), ...(save?.onFail || [])].filter(effect => !conditions[effect.condition]).forEach(effect => errors.push(`${at}：狀態「${effect.condition}」不是 rules/conditions.yaml 的狀態 key`));
     (entry.multiattack || []).forEach(part => {
       if (Boolean(part.ref) === Boolean(part.any)) errors.push(`${at}：multiattack 每項 ref 與 any 擇一`);
     });

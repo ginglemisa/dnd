@@ -18,8 +18,10 @@ const INDEX_FILE = path.join(ROOT, "index.html");
 const ABILITY_LABELS = Object.freeze({ str: "力量", dex: "敏捷", con: "體質", int: "智力", wis: "感知", cha: "魅力" });
 
 function featRules(feat) {
+  const { guidance, notes, ...companion } = feat.companion || {};
   return {
     type: feat.type,
+    ...(feat.companion ? { companion } : {}),
     source: feat.source,
     ...(feat.repeatable ? { repeatable: true } : {}),
     ...(feat.prerequisite?.abilities ? { abilities: [...feat.prerequisite.abilities] } : {}),
@@ -94,6 +96,7 @@ function featText(feat) {
   const effects = new Map(feat.effects.map(effect => [effect.name, effect]));
   return {
     label: contentSourceName(feat.id, feat.source, [type.short]),
+    ...(feat.companion ? { companion: { guidance: feat.companion.guidance, notes: feat.companion.notes } } : {}),
     html: `<div class="feat-desc-title">${escapeHtml(feat.id)}</div><div class="feat-desc-subtitle">${escapeHtml(subtitle)}</div><div class="feat-desc-body">${body}</div>`,
     plain: [feat.id, subtitle, "", feat.effects.map(effect => `${effect.name}：${effectPlain(effect)}`).join("\n\n"), ...(notice ? ["", notice] : [])].join("\n"),
     // PDF 不列來源標籤。

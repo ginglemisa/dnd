@@ -169,12 +169,12 @@
   <script src="tool-content.generated.js?v=0" defer></script>
   <script src="feat-content.generated.js?v=472eb42de3f0" defer></script>
   <script src="equipment-text.generated.js?v=0" defer></script>
-  <script src="equipment-notes.js?v=20261212-homebrew" defer></script>
+  <script src="equipment-notes.js?v=20261213-rules" defer></script>
   <script src="spell-content.generated.js?v=0" defer></script>
-  <script src="spell-list.js?v=20261212-homebrew" defer></script>
-  <script src="condition.js?v=20261205-homebrew" defer></script>
+  <script src="spell-list.js?v=20261213-rules" defer></script>
+  <script src="condition.js?v=20261213-rules" defer></script>
   <script src="action-panel.js?v=20261206-homebrew-slot-actions" defer></script>
-  <script src="character-rules.js?v=20261212-homebrew-ux" defer></script>
+  <script src="character-rules.js?v=20261213-rules" defer></script>
   <script src="app-dialog.js?v=20261212-homebrew-ux" defer></script>
   <script src="subclass-control.js?v=20261206-subclass-copy" defer></script>
   <script src="workspace-data.js?v=20261204-character-journals" defer></script>
@@ -186,10 +186,10 @@
   <script src="tabletop-resolution.js?v=20261211-weapon-actions" defer></script>
   <script src="tabletop-resolution-editor.js?v=20261205-spell-scaling" defer></script>
   <script src="transformation.js?v=20261205-homebrew" defer></script>
-  <script src="user-content.js?v=20261212-homebrew-ux" defer></script>
+  <script src="user-content.js?v=20261213-rules" defer></script>
   <script src="user-class-editor.js?v=20261212-homebrew-ux" defer></script>
   <script src="adventure-journal.js?v=20261206-share-attachments" defer></script>
-  <script src="tabletop-mode.js?v=20261212-homebrew-ux" defer></script>
+  <script src="tabletop-mode.js?v=20261213-rules" defer></script>
   <script src="bestiary-viewer.js?v=20261204-workspace" defer></script>
   <script src="creature-dialog.js?v=20261205-homebrew" defer></script>
   <script src="tabletop-states.js?v=20261212-homebrew-ux" defer></script>
@@ -197,19 +197,19 @@
   <script src="tabletop-resources.js?v=20261212-homebrew-ux" defer></script>
   <script src="tabletop-actions.js?v=20261212-weapon-layout" defer></script>
   <script src="tabletop-custom-spells.js?v=20261212-homebrew-ux" defer></script>
-  <script src="tabletop-spells.js?v=20261212-homebrew-ux" defer></script>
+  <script src="tabletop-spells.js?v=20261213-rules" defer></script>
   <script src="legal-modal.js?v=20261207-official-books" defer></script>
-  <script src="onboarding-tour.js?v=20261213-guides" defer></script>
-  <script src="quick-build.js?v=20261205-soldier" defer></script>
+  <script src="onboarding-tour.js?v=20261213-rules" defer></script>
+  <script src="quick-build.js?v=20261213-rules" defer></script>
   <script src="spellbook.js?v=20261212-homebrew" defer></script>
   <script src="spell-management.js?v=20261212-homebrew" defer></script>
   <script src="share-readonly.js?v=20261204-user-class-casting" defer></script>
   <script src="class-option-memory.js?v=20261204-workspace" defer></script>
   <script src="proficiency-check.js?v=20261211-homebrew-editor" defer></script>
   <script src="multiclass-ui.js?v=20261207-origin-name" defer></script>
-  <script src="class-ritual.js?v=20261203-bard-ribbon" defer></script>
+  <script src="class-ritual.js?v=20261213-rules" defer></script>
   <script src="page-swipe.js?v=20261116-features-swipe" defer></script>
-  <script src="deity-info.js" defer></script>
+  <script src="deity-info.js?v=20261213-rules" defer></script>
   <script src="al-rules.js?v=20261212-al-rules" defer></script>
 
 </head>
@@ -252,7 +252,7 @@
         <div class="utility-menu__settings-row">
           <label class="utility-menu__setting utility-menu__setting--auto-calc" title="開啟時自動計算最大 HP、AC、先攻、速度、被動察覺、技能與豁免；關閉後可自行輸入。">
             <span>自動計算</span>
-            <input id="auto-calculate-key-stats-toggle" type="checkbox" role="switch" checked>
+            <input id="auto-calculate-key-stats-toggle" type="checkbox" role="switch" checked data-character-field>
             <span class="utility-menu__switch" aria-hidden="true"></span>
           </label>
           <label class="utility-menu__setting utility-menu__setting--dice">
@@ -393,7 +393,7 @@
 </div>
 
 <section id="tabletop-mode" class="tabletop-mode" aria-labelledby="tabletop-title" hidden>
-  <input type="checkbox" id="druid-natural-recovery-used" hidden tabindex="-1" aria-hidden="true">
+  <input type="checkbox" id="druid-natural-recovery-used" hidden tabindex="-1" aria-hidden="true" data-character-field>
   <article class="tabletop-sheet">
     <header class="tabletop-summary">
       <h1 id="tabletop-title" class="tabletop-summary__name is-placeholder" role="button" tabindex="0">點我修改角色名稱</h1>
@@ -730,7 +730,7 @@
       </div>
       <div class="basic-pair-field basic-pair-field--alignment">
         <div class="mini-stat-label">陣營</div>
-        <select id="alignment" aria-label="陣營">
+        <select id="alignment" aria-label="陣營" data-character-field>
           <option value="">待選</option>
           <option value="LG">守序善良</option>
           <option value="NG">中立善良</option>
@@ -757,7 +757,7 @@
       </div>
       <div class="basic-pair-field basic-pair-field--class">
         <button type="button" class="mini-stat-label mini-stat-label--features" data-character-features-tab="creation" aria-haspopup="dialog" aria-controls="character-features-modal" aria-label="查看職業"><span data-class-field-label>職業</span><span class="field-details-arrow" aria-hidden="true">›</span></button>
-        <select id="class">
+        <select id="class" data-character-field>
           <option value="">待選</option>
           <option value="barbarian">野蠻人</option>
           <option value="bard">吟遊詩人</option>
@@ -775,7 +775,7 @@
       </div>
       <div class="basic-pair-field basic-pair-field--level">
         <button type="button" class="mini-stat-label mini-stat-label--features" data-character-features-tab="class" aria-haspopup="dialog" aria-controls="character-features-modal" aria-label="查看職業特性">等級<span class="field-details-arrow" aria-hidden="true">›</span></button>
-        <select id="level">
+        <select id="level" data-character-field>
           <option value="">--</option>
           <option value="1">1</option>
           <option value="2">2</option>
@@ -789,10 +789,10 @@
       </div>
       <div class="class-feature-options">
         <div id="subclass-control" class="class-feature-option class-feature-option--subclass is-hidden">
-          <select id="subclass" aria-label="子職"></select>
+          <select id="subclass" aria-label="子職" data-character-field></select>
         </div>
         <div id="druid-land-control" class="class-feature-option is-hidden" data-collapsed-label="大地結社地貌">
-          <select id="druid-land" aria-label="大地結社地貌" data-rest-change="longRest">
+          <select id="druid-land" aria-label="大地結社地貌" data-rest-change="longRest" data-character-field>
             <option value="">--地貌--</option>
             <option value="arid">旱地</option>
             <option value="polar">極地</option>
@@ -831,7 +831,7 @@
       <div class="basic-pair-field">
         <button type="button" class="mini-stat-label mini-stat-label--features" data-character-features-tab="background" aria-haspopup="dialog" aria-controls="character-features-modal" aria-label="查看背景能力">背景<span class="field-details-arrow" aria-hidden="true">›</span></button>
         <div class="sheet-select-caption">
-          <select id="background" aria-label="背景">
+          <select id="background" aria-label="背景" data-character-field>
             <option value="">待選</option>
             <option value="acolyte">侍僧</option>
             <option value="criminal">罪犯</option>
@@ -848,7 +848,7 @@
       <div class="basic-pair-field basic-pair-field--race">
         <button type="button" class="mini-stat-label mini-stat-label--features" data-character-features-tab="race" aria-haspopup="dialog" aria-controls="character-features-modal" aria-label="查看種族能力">種族<span class="field-details-arrow" aria-hidden="true">›</span></button>
         <div class="race-select-control">
-        <select id="race">
+        <select id="race" data-character-field>
           <option value="">待選</option>
           <option value="dragonborn">龍裔</option>
           <option value="dwarf">矮人</option>
@@ -867,7 +867,7 @@
     <div id="human-origin-row" class="race-option-row race-origin-row is-hidden" data-race-option-for="human"></div>
     <div id="user-race-origin-row" class="race-option-row race-origin-row is-hidden" data-race-option-for="user-race"></div>
     <span id="dragonborn-ancestry-row" class="race-option-row is-hidden" data-race-option-for="dragonborn">
-      <select id="dragonborn-ancestry" aria-label="龍族血統">
+      <select id="dragonborn-ancestry" aria-label="龍族血統" data-character-field>
         <option value="">--請選擇龍族血統--</option>
         <option value="black_acid">黑龍－酸</option>
         <option value="blue_lightning">藍龍－電</option>
@@ -882,22 +882,22 @@
       </select>
       <span id="dragonborn-breath-uses" class="dragonborn-breath-uses is-hidden" aria-label="吐息次數" aria-hidden="true" hidden>
         <span class="dragonborn-breath-uses__label">吐息次數</span>
-        <input type="checkbox" id="race-ab-check1" aria-label="吐息次數 1">
-        <input type="checkbox" id="race-ab-check2" aria-label="吐息次數 2">
-        <input type="checkbox" id="race-ab-check3" aria-label="吐息次數 3">
-        <input type="checkbox" id="race-ab-check4" aria-label="吐息次數 4">
-        <input type="checkbox" id="race-ab-check5" aria-label="吐息次數 5">
-        <input type="checkbox" id="race-ab-check6" aria-label="吐息次數 6">
+        <input type="checkbox" id="race-ab-check1" aria-label="吐息次數 1" data-character-field>
+        <input type="checkbox" id="race-ab-check2" aria-label="吐息次數 2" data-character-field>
+        <input type="checkbox" id="race-ab-check3" aria-label="吐息次數 3" data-character-field>
+        <input type="checkbox" id="race-ab-check4" aria-label="吐息次數 4" data-character-field>
+        <input type="checkbox" id="race-ab-check5" aria-label="吐息次數 5" data-character-field>
+        <input type="checkbox" id="race-ab-check6" aria-label="吐息次數 6" data-character-field>
       </span>
     </span>
     <span id="elf-lineage-row" class="race-option-row is-hidden" data-race-option-for="elf">
       <span id="high-elf-cantrip-control" class="feat-choice-control is-hidden">
-        <select id="high-elf-cantrip" class="is-hidden" aria-label="高等精靈戲法" data-rest-change="longRest">
+        <select id="high-elf-cantrip" class="is-hidden" aria-label="高等精靈戲法" data-rest-change="longRest" data-character-field>
           <option value="">--高等精靈戲法--</option>
         </select>
         <button type="button" id="high-elf-cantrip-view" class="feat-choice-view" aria-label="查看高等精靈戲法詳情" disabled>查看</button>
       </span>
-      <select id="elf-lineage" aria-label="精靈傳承">
+      <select id="elf-lineage" aria-label="精靈傳承" data-character-field>
         <option value="">--請選擇精靈傳承--</option>
         <option value="drow">卓爾</option>
         <option value="high_elf">高等精靈</option>
@@ -905,14 +905,14 @@
       </select>
     </span>
     <span id="gnome-lineage-row" class="race-option-row is-hidden" data-race-option-for="gnome">
-      <select id="gnome-lineage" aria-label="侏儒血統">
+      <select id="gnome-lineage" aria-label="侏儒血統" data-character-field>
         <option value="">--請選擇侏儒血統--</option>
         <option value="forest_gnome">森林侏儒</option>
         <option value="rock_gnome">岩石侏儒</option>
       </select>
     </span>
     <span id="goliath-ancestry-row" class="race-option-row is-hidden" data-race-option-for="goliath">
-      <select id="goliath-ancestry" aria-label="巨人裔祖源">
+      <select id="goliath-ancestry" aria-label="巨人裔祖源" data-character-field>
         <option value="">--請選擇巨人裔祖源--</option>
         <option value="cloud">雲裔</option>
         <option value="fire">火裔</option>
@@ -923,16 +923,16 @@
       </select>
       <span id="goliath-giant-ancestry-uses" class="proficiency-use-checks is-hidden" aria-label="巨人血統異能" aria-hidden="true" hidden>
         <span class="proficiency-use-checks__label">巨人血統異能</span>
-        <input type="checkbox" id="goliath-giant-ancestry-check1" aria-label="巨人血統異能 1">
-        <input type="checkbox" id="goliath-giant-ancestry-check2" aria-label="巨人血統異能 2">
-        <input type="checkbox" id="goliath-giant-ancestry-check3" aria-label="巨人血統異能 3">
-        <input type="checkbox" id="goliath-giant-ancestry-check4" aria-label="巨人血統異能 4">
-        <input type="checkbox" id="goliath-giant-ancestry-check5" aria-label="巨人血統異能 5">
-        <input type="checkbox" id="goliath-giant-ancestry-check6" aria-label="巨人血統異能 6">
+        <input type="checkbox" id="goliath-giant-ancestry-check1" aria-label="巨人血統異能 1" data-character-field>
+        <input type="checkbox" id="goliath-giant-ancestry-check2" aria-label="巨人血統異能 2" data-character-field>
+        <input type="checkbox" id="goliath-giant-ancestry-check3" aria-label="巨人血統異能 3" data-character-field>
+        <input type="checkbox" id="goliath-giant-ancestry-check4" aria-label="巨人血統異能 4" data-character-field>
+        <input type="checkbox" id="goliath-giant-ancestry-check5" aria-label="巨人血統異能 5" data-character-field>
+        <input type="checkbox" id="goliath-giant-ancestry-check6" aria-label="巨人血統異能 6" data-character-field>
       </span>
     </span>
     <span id="tiefling-legacy-row" class="race-option-row is-hidden" data-race-option-for="tiefling">
-      <select id="tiefling-legacy" aria-label="邪魔遺贈">
+      <select id="tiefling-legacy" aria-label="邪魔遺贈" data-character-field>
         <option value="">--請選擇邪魔遺贈--</option>
         <option value="abyssal">深淵血統</option>
         <option value="chthonic">冥界血統</option>
@@ -940,7 +940,7 @@
       </select>
     </span>
     </div>
-    <select id="character-size-select" class="race-size-select is-hidden" aria-label="角色體型">
+    <select id="character-size-select" class="race-size-select is-hidden" aria-label="角色體型" data-character-field>
       <option value="中型">中型</option>
       <option value="小型">小型</option>
     </select>
@@ -959,15 +959,15 @@
       <div class="basic-metric-values">
         <div class="basic-combat-field">
           <div class="mini-stat-label">最大HP</div>
-          <input id="hp-display" data-calculation="max-hp" class="hp-value derived-stat-input" type="text" inputmode="numeric" value="" aria-label="最大生命值" readonly>
+          <input id="hp-display" data-calculation="max-hp" class="hp-value derived-stat-input" type="text" inputmode="numeric" value="" aria-label="最大生命值" readonly data-character-field>
         </div>
         <div class="basic-combat-field">
           <div class="mini-stat-label">當前HP</div>
-          <input type="number" id="hp" aria-label="目前生命值" placeholder="HP" min="0" max="999" step="1" inputmode="numeric">
+          <input type="number" id="hp" aria-label="目前生命值" placeholder="HP" min="0" max="999" step="1" inputmode="numeric" data-character-field>
         </div>
       <div class="basic-combat-field basic-pair-field--hit-dice">
         <div id="hit-die-label" class="mini-stat-label">生命骰<span class="hit-die-size" aria-hidden="true"></span></div>
-        <select id="lifedicen" aria-label="生命骰數量">
+        <select id="lifedicen" aria-label="生命骰數量" data-character-field>
           <option value="0" selected>0</option>
           <option value="1">1</option>
           <option value="2">2</option>
@@ -990,25 +990,25 @@
         <div class="basic-combat-field">
           <div class="mini-stat-label">AC</div>
           <output id="ac-fixed-display" class="hp-value" aria-label="固定 AC" aria-describedby="ac-fixed-note" hidden></output>
-          <input id="ac-display" data-calculation="ac" class="hp-value derived-stat-input" type="text" inputmode="numeric" value="" aria-label="護甲等級" readonly>
+          <input id="ac-display" data-calculation="ac" class="hp-value derived-stat-input" type="text" inputmode="numeric" value="" aria-label="護甲等級" readonly data-character-field>
         </div>
         <div class="basic-combat-field">
           <div class="mini-stat-label">速度</div>
-          <input type="number" id="speed-input" class="sr-only" value="30" aria-label="基礎速度">
-          <input id="speed-display" data-calculation="speed" class="speed-current-display derived-stat-input" type="text" inputmode="numeric" value="" aria-label="速度" readonly>
+          <input type="number" id="speed-input" class="sr-only" value="30" aria-label="基礎速度" data-character-field>
+          <input id="speed-display" data-calculation="speed" class="speed-current-display derived-stat-input" type="text" inputmode="numeric" value="" aria-label="速度" readonly data-character-field>
         </div>
         <div class="basic-combat-field">
           <div class="mini-stat-label">被動察覺</div>
-          <input id="passive-perception" data-calculation="passive-perception" class="speed-current-display derived-stat-input" type="text" inputmode="numeric" aria-label="被動察覺" readonly>
+          <input id="passive-perception" data-calculation="passive-perception" class="speed-current-display derived-stat-input" type="text" inputmode="numeric" aria-label="被動察覺" readonly data-character-field>
         </div>
         <div class="basic-combat-field">
           <div class="mini-stat-label">先攻</div>
-          <input id="initiative-input" data-calculation="initiative" class="speed-current-display derived-stat-input" type="text" inputmode="numeric" aria-label="先攻" readonly>
+          <input id="initiative-input" data-calculation="initiative" class="speed-current-display derived-stat-input" type="text" inputmode="numeric" aria-label="先攻" readonly data-character-field>
         </div>
       </div>
       <p id="ac-fixed-note" hidden></p>
       <div hidden>
-        <input type="checkbox" id="heroic-inspiration" class="basic-display-checkbox" aria-label="英雄激勵">
+        <input type="checkbox" id="heroic-inspiration" class="basic-display-checkbox" aria-label="英雄激勵" data-character-field>
       </div>
     </div>
     </div>
@@ -1021,32 +1021,32 @@
       <div class="ability">
         <div class="ability-title">STR</div>
         <div class="modifier" id="str-mod"></div>
-        <input type="number" id="str" class="ability-score" min="1" max="30" placeholder="力量">
+        <input type="number" id="str" class="ability-score" min="1" max="30" placeholder="力量" data-character-field>
       </div>
       <div class="ability">
         <div class="ability-title">DEX</div>
         <div class="modifier" id="dex-mod"></div>
-        <input type="number" id="dex" class="ability-score" min="1" max="30" placeholder="敏捷">
+        <input type="number" id="dex" class="ability-score" min="1" max="30" placeholder="敏捷" data-character-field>
       </div>
       <div class="ability">
         <div class="ability-title">CON</div>
         <div class="modifier" id="con-mod"></div>
-        <input type="number" id="con" class="ability-score" min="1" max="30" placeholder="體質">
+        <input type="number" id="con" class="ability-score" min="1" max="30" placeholder="體質" data-character-field>
       </div>
       <div class="ability">
         <div class="ability-title">INT</div>
         <div class="modifier" id="int-mod"></div>
-	<input type="number" id="int" class="ability-score" min="1" max="30" placeholder="智力">
+	<input type="number" id="int" class="ability-score" min="1" max="30" placeholder="智力" data-character-field>
       </div>
       <div class="ability">
         <div class="ability-title">WIS</div>
         <div class="modifier" id="wis-mod"></div>
-        <input type="number" id="wis" class="ability-score" min="1" max="30" placeholder="感知">
+        <input type="number" id="wis" class="ability-score" min="1" max="30" placeholder="感知" data-character-field>
       </div>
       <div class="ability">
         <div class="ability-title">CHA</div>
         <div class="modifier" id="cha-mod"></div>
-        <input type="number" id="cha" class="ability-score" min="1" max="30" placeholder="魅力">
+        <input type="number" id="cha" class="ability-score" min="1" max="30" placeholder="魅力" data-character-field>
       </div>
     </div>
   </div>
@@ -1056,7 +1056,7 @@
     <h3 class="mini-stat-label section-mini-title">專長</h3>
     <label class="weapon-automation-toggle feat-management-toggle" for="manual-feat-management">
       <span>專長自行管理</span>
-      <input type="checkbox" id="manual-feat-management" role="switch">
+      <input type="checkbox" id="manual-feat-management" role="switch" data-character-field>
     </label>
   </div>
   <div id="feats-area"></div>
@@ -1065,12 +1065,12 @@
   <div id="multiclass-feat-choices" hidden></div>
   <button type="button" id="feat-add-empty" class="btn" hidden>新增專長</button>
   <!-- 異獸之友的夥伴（通用的生物 ID，feat-ui.js 的 syncBeastCompanionBlocks）：不綁在專長列，拿掉專長時值保留。 -->
-  <input type="text" id="beastCompanion" value="" hidden>
+  <input type="text" id="beastCompanion" value="" hidden data-character-field>
 </div>
 
 <div class="section" id="class-features-section">
       <h3 class="mini-stat-label section-mini-title">職業筆記區</h3>
-<div id="class-extra-sheet-mount"><textarea id="class-extra" rows="4" placeholder="職業選項、能力使用次數等等......"></textarea></div>
+<div id="class-extra-sheet-mount"><textarea id="class-extra" rows="4" placeholder="職業選項、能力使用次數等等......" data-character-field></textarea></div>
   </div>
 
 <!-- Keep the original controls mounted while the details dialog is closed. -->
@@ -1155,12 +1155,12 @@
   <div class="section" id="save-section">
     <div class="skill-section-heading"><h3>屬性豁免</h3><button type="button" id="calculate-saves-button" class="skill-calc-button" onclick="fillSaves()" hidden>填入計算值</button><button type="button" class="skill-rank-lock" data-rank-lock="saves" aria-pressed="false" aria-label="鎖定屬性豁免的熟練與數值" title="鎖定熟練與數值，避免誤點"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="skill-rank-lock__shackle-open" d="M8 11V7a4 4 0 0 1 7.5-2"/><path class="skill-rank-lock__shackle-closed" d="M8 11V7a4 4 0 0 1 8 0v4"/><rect class="skill-rank-lock__body" x="5" y="11" width="14" height="10" rx="2"/></svg></button></div>
   <div class="save-grid">
-    <div class="save-pair"><label class="save-name" for="prof-str"><input type="checkbox" id="prof-str"><span class="skill-rank-mark" aria-hidden="true"></span><span class="save-full">力量</span></label><input type="text" inputmode="numeric" data-calculation="save" id="save-str"></div>
-    <div class="save-pair"><label class="save-name" for="prof-dex"><input type="checkbox" id="prof-dex"><span class="skill-rank-mark" aria-hidden="true"></span><span class="save-full">敏捷</span></label><input type="text" inputmode="numeric" data-calculation="save" id="save-dex"></div>
-    <div class="save-pair"><label class="save-name" for="prof-con"><input type="checkbox" id="prof-con"><span class="skill-rank-mark" aria-hidden="true"></span><span class="save-full">體質</span></label><input type="text" inputmode="numeric" data-calculation="save" id="save-con"></div>
-    <div class="save-pair"><label class="save-name" for="prof-int"><input type="checkbox" id="prof-int"><span class="skill-rank-mark" aria-hidden="true"></span><span class="save-full">智力</span></label><input type="text" inputmode="numeric" data-calculation="save" id="save-int"></div>
-    <div class="save-pair"><label class="save-name" for="prof-wis"><input type="checkbox" id="prof-wis"><span class="skill-rank-mark" aria-hidden="true"></span><span class="save-full">感知</span></label><input type="text" inputmode="numeric" data-calculation="save" id="save-wis"></div>
-    <div class="save-pair"><label class="save-name" for="prof-cha"><input type="checkbox" id="prof-cha"><span class="skill-rank-mark" aria-hidden="true"></span><span class="save-full">魅力</span></label><input type="text" inputmode="numeric" data-calculation="save" id="save-cha"></div>
+    <div class="save-pair"><label class="save-name" for="prof-str"><input type="checkbox" id="prof-str" data-character-field><span class="skill-rank-mark" aria-hidden="true"></span><span class="save-full">力量</span></label><input type="text" inputmode="numeric" data-calculation="save" id="save-str" data-character-field></div>
+    <div class="save-pair"><label class="save-name" for="prof-dex"><input type="checkbox" id="prof-dex" data-character-field><span class="skill-rank-mark" aria-hidden="true"></span><span class="save-full">敏捷</span></label><input type="text" inputmode="numeric" data-calculation="save" id="save-dex" data-character-field></div>
+    <div class="save-pair"><label class="save-name" for="prof-con"><input type="checkbox" id="prof-con" data-character-field><span class="skill-rank-mark" aria-hidden="true"></span><span class="save-full">體質</span></label><input type="text" inputmode="numeric" data-calculation="save" id="save-con" data-character-field></div>
+    <div class="save-pair"><label class="save-name" for="prof-int"><input type="checkbox" id="prof-int" data-character-field><span class="skill-rank-mark" aria-hidden="true"></span><span class="save-full">智力</span></label><input type="text" inputmode="numeric" data-calculation="save" id="save-int" data-character-field></div>
+    <div class="save-pair"><label class="save-name" for="prof-wis"><input type="checkbox" id="prof-wis" data-character-field><span class="skill-rank-mark" aria-hidden="true"></span><span class="save-full">感知</span></label><input type="text" inputmode="numeric" data-calculation="save" id="save-wis" data-character-field></div>
+    <div class="save-pair"><label class="save-name" for="prof-cha"><input type="checkbox" id="prof-cha" data-character-field><span class="skill-rank-mark" aria-hidden="true"></span><span class="save-full">魅力</span></label><input type="text" inputmode="numeric" data-calculation="save" id="save-cha" data-character-field></div>
   </div>
 </div>
 
@@ -1177,23 +1177,23 @@
       <div class="skill-stack">
         <div class="skill-group">
           <h4 class="skill-group-heading"><span>力量</span><span class="skill-group-mod" data-ability="str"></span></h4>
-          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-運動" data-skill-rank="運動" aria-label="運動 熟練"></label><label class="skill-rank-target"><input type="checkbox" id="exp-運動" class="circle-checkbox" data-skill-rank="運動" aria-label="運動 專精"></label></div><div class="skill-name"><span class="skill-tip" data-skill="運動">運動</span><span class="skill-ability">(力量)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-運動"></div>
+          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-運動" data-skill-rank="運動" aria-label="運動 熟練" data-character-field></label><label class="skill-rank-target"><input type="checkbox" id="exp-運動" class="circle-checkbox" data-skill-rank="運動" aria-label="運動 專精" data-character-field></label></div><div class="skill-name"><span class="skill-tip" data-skill="運動">運動</span><span class="skill-ability">(力量)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-運動" data-character-field></div>
         </div>
         <div class="skill-group">
           <h4 class="skill-group-heading"><span>敏捷</span><span class="skill-group-mod" data-ability="dex"></span></h4>
-          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-體操" data-skill-rank="體操" aria-label="體操 熟練"></label><label class="skill-rank-target"><input type="checkbox" id="exp-體操" class="circle-checkbox" data-skill-rank="體操" aria-label="體操 專精"></label></div><div class="skill-name"><span class="skill-tip" data-skill="體操">體操</span><span class="skill-ability">(敏捷)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-體操"></div>
-          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-巧手" data-skill-rank="巧手" aria-label="巧手 熟練"></label><label class="skill-rank-target"><input type="checkbox" id="exp-巧手" class="circle-checkbox" data-skill-rank="巧手" aria-label="巧手 專精"></label></div><div class="skill-name"><span class="skill-tip" data-skill="巧手">巧手</span><span class="skill-ability">(敏捷)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-巧手"></div>
-          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-隱匿" data-skill-rank="隱匿" aria-label="隱匿 熟練"></label><label class="skill-rank-target"><input type="checkbox" id="exp-隱匿" class="circle-checkbox" data-skill-rank="隱匿" aria-label="隱匿 專精"></label></div><div class="skill-name"><span class="skill-tip" data-skill="隱匿">隱匿</span><span class="skill-ability">(敏捷)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-隱匿"></div>
+          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-體操" data-skill-rank="體操" aria-label="體操 熟練" data-character-field></label><label class="skill-rank-target"><input type="checkbox" id="exp-體操" class="circle-checkbox" data-skill-rank="體操" aria-label="體操 專精" data-character-field></label></div><div class="skill-name"><span class="skill-tip" data-skill="體操">體操</span><span class="skill-ability">(敏捷)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-體操" data-character-field></div>
+          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-巧手" data-skill-rank="巧手" aria-label="巧手 熟練" data-character-field></label><label class="skill-rank-target"><input type="checkbox" id="exp-巧手" class="circle-checkbox" data-skill-rank="巧手" aria-label="巧手 專精" data-character-field></label></div><div class="skill-name"><span class="skill-tip" data-skill="巧手">巧手</span><span class="skill-ability">(敏捷)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-巧手" data-character-field></div>
+          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-隱匿" data-skill-rank="隱匿" aria-label="隱匿 熟練" data-character-field></label><label class="skill-rank-target"><input type="checkbox" id="exp-隱匿" class="circle-checkbox" data-skill-rank="隱匿" aria-label="隱匿 專精" data-character-field></label></div><div class="skill-name"><span class="skill-tip" data-skill="隱匿">隱匿</span><span class="skill-ability">(敏捷)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-隱匿" data-character-field></div>
         </div>
       </div>
       <div class="skill-stack">
         <div class="skill-group">
           <h4 class="skill-group-heading"><span>智力</span><span class="skill-group-mod" data-ability="int"></span></h4>
-          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-奧祕" data-skill-rank="奧祕" aria-label="奧祕 熟練"></label><label class="skill-rank-target"><input type="checkbox" id="exp-奧祕" class="circle-checkbox" data-skill-rank="奧祕" aria-label="奧祕 專精"></label></div><div class="skill-name"><span class="skill-tip" data-skill="奧祕">奧祕</span><span class="skill-ability">(智力)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-奧祕"></div>
-          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-歷史" data-skill-rank="歷史" aria-label="歷史 熟練"></label><label class="skill-rank-target"><input type="checkbox" id="exp-歷史" class="circle-checkbox" data-skill-rank="歷史" aria-label="歷史 專精"></label></div><div class="skill-name"><span class="skill-tip" data-skill="歷史">歷史</span><span class="skill-ability">(智力)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-歷史"></div>
-          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-調查" data-skill-rank="調查" aria-label="調查 熟練"></label><label class="skill-rank-target"><input type="checkbox" id="exp-調查" class="circle-checkbox" data-skill-rank="調查" aria-label="調查 專精"></label></div><div class="skill-name"><span class="skill-tip" data-skill="調查">調查</span><span class="skill-ability">(智力)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-調查"></div>
-          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-自然" data-skill-rank="自然" aria-label="自然 熟練"></label><label class="skill-rank-target"><input type="checkbox" id="exp-自然" class="circle-checkbox" data-skill-rank="自然" aria-label="自然 專精"></label></div><div class="skill-name"><span class="skill-tip" data-skill="自然">自然</span><span class="skill-ability">(智力)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-自然"></div>
-          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-宗教" data-skill-rank="宗教" aria-label="宗教 熟練"></label><label class="skill-rank-target"><input type="checkbox" id="exp-宗教" class="circle-checkbox" data-skill-rank="宗教" aria-label="宗教 專精"></label></div><div class="skill-name"><span class="skill-tip" data-skill="宗教">宗教</span><span class="skill-ability">(智力)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-宗教"></div>
+          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-奧祕" data-skill-rank="奧祕" aria-label="奧祕 熟練" data-character-field></label><label class="skill-rank-target"><input type="checkbox" id="exp-奧祕" class="circle-checkbox" data-skill-rank="奧祕" aria-label="奧祕 專精" data-character-field></label></div><div class="skill-name"><span class="skill-tip" data-skill="奧祕">奧祕</span><span class="skill-ability">(智力)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-奧祕" data-character-field></div>
+          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-歷史" data-skill-rank="歷史" aria-label="歷史 熟練" data-character-field></label><label class="skill-rank-target"><input type="checkbox" id="exp-歷史" class="circle-checkbox" data-skill-rank="歷史" aria-label="歷史 專精" data-character-field></label></div><div class="skill-name"><span class="skill-tip" data-skill="歷史">歷史</span><span class="skill-ability">(智力)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-歷史" data-character-field></div>
+          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-調查" data-skill-rank="調查" aria-label="調查 熟練" data-character-field></label><label class="skill-rank-target"><input type="checkbox" id="exp-調查" class="circle-checkbox" data-skill-rank="調查" aria-label="調查 專精" data-character-field></label></div><div class="skill-name"><span class="skill-tip" data-skill="調查">調查</span><span class="skill-ability">(智力)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-調查" data-character-field></div>
+          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-自然" data-skill-rank="自然" aria-label="自然 熟練" data-character-field></label><label class="skill-rank-target"><input type="checkbox" id="exp-自然" class="circle-checkbox" data-skill-rank="自然" aria-label="自然 專精" data-character-field></label></div><div class="skill-name"><span class="skill-tip" data-skill="自然">自然</span><span class="skill-ability">(智力)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-自然" data-character-field></div>
+          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-宗教" data-skill-rank="宗教" aria-label="宗教 熟練" data-character-field></label><label class="skill-rank-target"><input type="checkbox" id="exp-宗教" class="circle-checkbox" data-skill-rank="宗教" aria-label="宗教 專精" data-character-field></label></div><div class="skill-name"><span class="skill-tip" data-skill="宗教">宗教</span><span class="skill-ability">(智力)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-宗教" data-character-field></div>
         </div>
       </div>
     </div>
@@ -1201,20 +1201,20 @@
       <div class="skill-stack">
         <div class="skill-group">
           <h4 class="skill-group-heading"><span>感知</span><span class="skill-group-mod" data-ability="wis"></span></h4>
-          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-馴獸" data-skill-rank="馴獸" aria-label="馴獸 熟練"></label><label class="skill-rank-target"><input type="checkbox" id="exp-馴獸" class="circle-checkbox" data-skill-rank="馴獸" aria-label="馴獸 專精"></label></div><div class="skill-name"><span class="skill-tip" data-skill="馴獸">馴獸</span><span class="skill-ability">(感知)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-馴獸"></div>
-          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-洞悉" data-skill-rank="洞悉" aria-label="洞悉 熟練"></label><label class="skill-rank-target"><input type="checkbox" id="exp-洞悉" class="circle-checkbox" data-skill-rank="洞悉" aria-label="洞悉 專精"></label></div><div class="skill-name"><span class="skill-tip" data-skill="洞悉">洞悉</span><span class="skill-ability">(感知)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-洞悉"></div>
-          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-醫藥" data-skill-rank="醫藥" aria-label="醫藥 熟練"></label><label class="skill-rank-target"><input type="checkbox" id="exp-醫藥" class="circle-checkbox" data-skill-rank="醫藥" aria-label="醫藥 專精"></label></div><div class="skill-name"><span class="skill-tip" data-skill="醫藥">醫藥</span><span class="skill-ability">(感知)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-醫藥"></div>
-          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-察覺" data-skill-rank="察覺" aria-label="察覺 熟練"></label><label class="skill-rank-target"><input type="checkbox" id="exp-察覺" class="circle-checkbox" data-skill-rank="察覺" aria-label="察覺 專精"></label></div><div class="skill-name"><span class="skill-tip" data-skill="察覺">察覺</span><span class="skill-ability">(感知)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-察覺"></div>
-          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-求生" data-skill-rank="求生" aria-label="求生 熟練"></label><label class="skill-rank-target"><input type="checkbox" id="exp-求生" class="circle-checkbox" data-skill-rank="求生" aria-label="求生 專精"></label></div><div class="skill-name"><span class="skill-tip" data-skill="求生">求生</span><span class="skill-ability">(感知)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-求生"></div>
+          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-馴獸" data-skill-rank="馴獸" aria-label="馴獸 熟練" data-character-field></label><label class="skill-rank-target"><input type="checkbox" id="exp-馴獸" class="circle-checkbox" data-skill-rank="馴獸" aria-label="馴獸 專精" data-character-field></label></div><div class="skill-name"><span class="skill-tip" data-skill="馴獸">馴獸</span><span class="skill-ability">(感知)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-馴獸" data-character-field></div>
+          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-洞悉" data-skill-rank="洞悉" aria-label="洞悉 熟練" data-character-field></label><label class="skill-rank-target"><input type="checkbox" id="exp-洞悉" class="circle-checkbox" data-skill-rank="洞悉" aria-label="洞悉 專精" data-character-field></label></div><div class="skill-name"><span class="skill-tip" data-skill="洞悉">洞悉</span><span class="skill-ability">(感知)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-洞悉" data-character-field></div>
+          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-醫藥" data-skill-rank="醫藥" aria-label="醫藥 熟練" data-character-field></label><label class="skill-rank-target"><input type="checkbox" id="exp-醫藥" class="circle-checkbox" data-skill-rank="醫藥" aria-label="醫藥 專精" data-character-field></label></div><div class="skill-name"><span class="skill-tip" data-skill="醫藥">醫藥</span><span class="skill-ability">(感知)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-醫藥" data-character-field></div>
+          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-察覺" data-skill-rank="察覺" aria-label="察覺 熟練" data-character-field></label><label class="skill-rank-target"><input type="checkbox" id="exp-察覺" class="circle-checkbox" data-skill-rank="察覺" aria-label="察覺 專精" data-character-field></label></div><div class="skill-name"><span class="skill-tip" data-skill="察覺">察覺</span><span class="skill-ability">(感知)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-察覺" data-character-field></div>
+          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-求生" data-skill-rank="求生" aria-label="求生 熟練" data-character-field></label><label class="skill-rank-target"><input type="checkbox" id="exp-求生" class="circle-checkbox" data-skill-rank="求生" aria-label="求生 專精" data-character-field></label></div><div class="skill-name"><span class="skill-tip" data-skill="求生">求生</span><span class="skill-ability">(感知)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-求生" data-character-field></div>
         </div>
       </div>
       <div class="skill-stack">
         <div class="skill-group">
           <h4 class="skill-group-heading"><span>魅力</span><span class="skill-group-mod" data-ability="cha"></span></h4>
-          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-欺瞞" data-skill-rank="欺瞞" aria-label="欺瞞 熟練"></label><label class="skill-rank-target"><input type="checkbox" id="exp-欺瞞" class="circle-checkbox" data-skill-rank="欺瞞" aria-label="欺瞞 專精"></label></div><div class="skill-name"><span class="skill-tip" data-skill="欺瞞">欺瞞</span><span class="skill-ability">(魅力)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-欺瞞"></div>
-          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-威嚇" data-skill-rank="威嚇" aria-label="威嚇 熟練"></label><label class="skill-rank-target"><input type="checkbox" id="exp-威嚇" class="circle-checkbox" data-skill-rank="威嚇" aria-label="威嚇 專精"></label></div><div class="skill-name"><span class="skill-tip" data-skill="威嚇">威嚇</span><span class="skill-ability">(魅力)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-威嚇"></div>
-          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-表演" data-skill-rank="表演" aria-label="表演 熟練"></label><label class="skill-rank-target"><input type="checkbox" id="exp-表演" class="circle-checkbox" data-skill-rank="表演" aria-label="表演 專精"></label></div><div class="skill-name"><span class="skill-tip" data-skill="表演">表演</span><span class="skill-ability">(魅力)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-表演"></div>
-          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-遊說" data-skill-rank="遊說" aria-label="遊說 熟練"></label><label class="skill-rank-target"><input type="checkbox" id="exp-遊說" class="circle-checkbox" data-skill-rank="遊說" aria-label="遊說 專精"></label></div><div class="skill-name"><span class="skill-tip" data-skill="遊說">遊說</span><span class="skill-ability">(魅力)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-遊說"></div>
+          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-欺瞞" data-skill-rank="欺瞞" aria-label="欺瞞 熟練" data-character-field></label><label class="skill-rank-target"><input type="checkbox" id="exp-欺瞞" class="circle-checkbox" data-skill-rank="欺瞞" aria-label="欺瞞 專精" data-character-field></label></div><div class="skill-name"><span class="skill-tip" data-skill="欺瞞">欺瞞</span><span class="skill-ability">(魅力)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-欺瞞" data-character-field></div>
+          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-威嚇" data-skill-rank="威嚇" aria-label="威嚇 熟練" data-character-field></label><label class="skill-rank-target"><input type="checkbox" id="exp-威嚇" class="circle-checkbox" data-skill-rank="威嚇" aria-label="威嚇 專精" data-character-field></label></div><div class="skill-name"><span class="skill-tip" data-skill="威嚇">威嚇</span><span class="skill-ability">(魅力)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-威嚇" data-character-field></div>
+          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-表演" data-skill-rank="表演" aria-label="表演 熟練" data-character-field></label><label class="skill-rank-target"><input type="checkbox" id="exp-表演" class="circle-checkbox" data-skill-rank="表演" aria-label="表演 專精" data-character-field></label></div><div class="skill-name"><span class="skill-tip" data-skill="表演">表演</span><span class="skill-ability">(魅力)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-表演" data-character-field></div>
+          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-遊說" data-skill-rank="遊說" aria-label="遊說 熟練" data-character-field></label><label class="skill-rank-target"><input type="checkbox" id="exp-遊說" class="circle-checkbox" data-skill-rank="遊說" aria-label="遊說 專精" data-character-field></label></div><div class="skill-name"><span class="skill-tip" data-skill="遊說">遊說</span><span class="skill-ability">(魅力)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-遊說" data-character-field></div>
         </div>
       </div>
     </div>
@@ -1228,9 +1228,9 @@
         <div class="language-base-grid">
           <div class="language-field">
             <label for="language1">語言 1</label>
-            <select id="language1" class="language-select"></select>
+            <select id="language1" class="language-select" data-character-field></select>
             <div class="language-custom" hidden>
-              <input type="text" id="language1-custom" class="language-custom__input" maxlength="8" autocomplete="off" placeholder="語言名稱" aria-label="語言 1 自填的語言名稱">
+              <input type="text" id="language1-custom" class="language-custom__input" maxlength="8" autocomplete="off" placeholder="語言名稱" aria-label="語言 1 自填的語言名稱" data-character-field>
               <span class="language-custom__count" aria-hidden="true">0／8</span>
             </div>
             <p class="language-custom__warning" role="status" hidden></p>
@@ -1238,9 +1238,9 @@
   
           <div class="language-field">
             <label for="language2">語言 2</label>
-            <select id="language2" class="language-select"></select>
+            <select id="language2" class="language-select" data-character-field></select>
             <div class="language-custom" hidden>
-              <input type="text" id="language2-custom" class="language-custom__input" maxlength="8" autocomplete="off" placeholder="語言名稱" aria-label="語言 2 自填的語言名稱">
+              <input type="text" id="language2-custom" class="language-custom__input" maxlength="8" autocomplete="off" placeholder="語言名稱" aria-label="語言 2 自填的語言名稱" data-character-field>
               <span class="language-custom__count" aria-hidden="true">0／8</span>
             </div>
             <p class="language-custom__warning" role="status" hidden></p>
@@ -1259,7 +1259,7 @@
           <div class="tool-proficiency-row tool-proficiency-row--background">
             <label for="tool-proficiency-0">背景提供</label>
             <div class="tool-proficiency-control">
-              <select id="tool-proficiency-0" class="tool-proficiency-select" disabled>
+              <select id="tool-proficiency-0" class="tool-proficiency-select" disabled data-character-field>
                 <option value="">-- 請先選擇背景 --</option>
               </select>
             </div>
@@ -1273,7 +1273,7 @@
 
   <div class="section">
     <div class="skill-section-heading"><h3>技能/工具筆記區</h3></div>
-<div id="skill-extra-sheet-mount"><textarea id="skill-extra" rows="4" placeholder="如果技能有其他規則，記在這裡。"></textarea></div>
+<div id="skill-extra-sheet-mount"><textarea id="skill-extra" rows="4" placeholder="如果技能有其他規則，記在這裡。" data-character-field></textarea></div>
   </div>
 
 </div>
@@ -1289,23 +1289,23 @@
       <h4 id="atk-main-title">主手攻擊<button type="button" id="atk-main-mastery" class="weapon-mastery-badge" data-weapon-rule-kind="mastery" hidden></button></h4>
       <label class="weapon-automation-toggle">
         <span>AUTO</span>
-        <input type="checkbox" id="weapon-attack-automation" role="switch" aria-label="武器攻擊自動化" checked>
+        <input type="checkbox" id="weapon-attack-automation" role="switch" aria-label="武器攻擊自動化" checked data-character-field>
       </label>
     </div>
     <div class="weapon-attack-fields" role="group" aria-label="主手攻擊欄位">
-      <label class="weapon-attack-name">名稱<input type="text" id="atk-main-name" placeholder="尚未裝備"></label>
-      <label><span class="weapon-attack-label">命中</span><input type="text" id="atk-main-hit" class="attack-calculation-trigger" placeholder="—" readonly aria-haspopup="dialog" data-attack-hand="main" data-calculation="attack-hit"></label>
-      <label>傷害<input type="text" id="atk-main-dmg" class="attack-calculation-trigger" placeholder="—" readonly aria-haspopup="dialog" data-attack-hand="main" data-calculation="attack-damage"></label>
-      <input type="text" id="atk-main-note" class="weapon-attack-free-note" aria-label="主手攻擊備註" placeholder="備註：">
+      <label class="weapon-attack-name">名稱<input type="text" id="atk-main-name" placeholder="尚未裝備" data-character-field></label>
+      <label><span class="weapon-attack-label">命中</span><input type="text" id="atk-main-hit" class="attack-calculation-trigger" placeholder="—" readonly aria-haspopup="dialog" data-attack-hand="main" data-calculation="attack-hit" data-character-field></label>
+      <label>傷害<input type="text" id="atk-main-dmg" class="attack-calculation-trigger" placeholder="—" readonly aria-haspopup="dialog" data-attack-hand="main" data-calculation="attack-damage" data-character-field></label>
+      <input type="text" id="atk-main-note" class="weapon-attack-free-note" aria-label="主手攻擊備註" placeholder="備註：" data-character-field>
     </div>
   </section>
   <section class="weapon-attack-card" aria-labelledby="atk-off-title">
     <h4 id="atk-off-title"><span id="atk-off-title-text">副手攻擊</span><button type="button" id="atk-off-mastery" class="weapon-mastery-badge" data-weapon-rule-kind="mastery" hidden></button></h4>
     <div id="atk-off-fields" class="weapon-attack-fields" role="group" aria-label="副手攻擊欄位">
-      <label class="weapon-attack-name">名稱<input type="text" id="atk-off-name" placeholder="尚未裝備"></label>
-      <label><span class="weapon-attack-label">命中</span><input type="text" id="atk-off-hit" class="attack-calculation-trigger" placeholder="—" readonly aria-haspopup="dialog" data-attack-hand="off" data-calculation="attack-hit"></label>
-      <label>傷害<input type="text" id="atk-off-dmg" class="attack-calculation-trigger" placeholder="—" readonly aria-haspopup="dialog" data-attack-hand="off" data-calculation="attack-damage"></label>
-      <input type="text" id="atk-off-note" class="weapon-attack-free-note" aria-label="副手攻擊備註" placeholder="備註：">
+      <label class="weapon-attack-name">名稱<input type="text" id="atk-off-name" placeholder="尚未裝備" data-character-field></label>
+      <label><span class="weapon-attack-label">命中</span><input type="text" id="atk-off-hit" class="attack-calculation-trigger" placeholder="—" readonly aria-haspopup="dialog" data-attack-hand="off" data-calculation="attack-hit" data-character-field></label>
+      <label>傷害<input type="text" id="atk-off-dmg" class="attack-calculation-trigger" placeholder="—" readonly aria-haspopup="dialog" data-attack-hand="off" data-calculation="attack-damage" data-character-field></label>
+      <input type="text" id="atk-off-note" class="weapon-attack-free-note" aria-label="副手攻擊備註" placeholder="備註：" data-character-field>
     </div>
   </section>
 </div>
@@ -1493,31 +1493,31 @@
     <div class="form-row equipment-loadout-field">
       <div class="equipment-loadout-field__head">
         <label for="mainHand">主手</label>
-        <label class="weapon-hand-toggle" for="mainHandPactWeapon" data-pact-weapon-hand="main" hidden><input type="checkbox" id="mainHandPactWeapon" aria-label="主手為契約武器">契約</label>
+        <label class="weapon-hand-toggle" for="mainHandPactWeapon" data-pact-weapon-hand="main" hidden><input type="checkbox" id="mainHandPactWeapon" aria-label="主手為契約武器" data-character-field>契約</label>
         <label class="weapon-hand-toggle" for="mainHandShillelagh" data-shillelagh-hand="main" hidden><input type="checkbox" id="mainHandShillelagh" data-state-transient="true" aria-label="主手以橡棍術計算">橡棍</label>
-        <label class="weapon-hand-toggle" for="mainHandImprovisedThrown" data-improvised-thrown-hand="main" hidden><input type="checkbox" id="mainHandImprovisedThrown" aria-label="主手的臨時武器用投擲">投擲</label>
+        <label class="weapon-hand-toggle" for="mainHandImprovisedThrown" data-improvised-thrown-hand="main" hidden><input type="checkbox" id="mainHandImprovisedThrown" aria-label="主手的臨時武器用投擲" data-character-field>投擲</label>
       </div>
       <div class="sheet-select-caption">
-        <select id="mainHand"><option value="">-- 請選擇 --</option><option value="短棒">短棒</option><option value="匕首">匕首</option><option value="巨棒">巨棒</option><option value="手斧">手斧</option><option value="標槍">標槍</option><option value="輕錘">輕錘</option><option value="硬頭錘">硬頭錘</option><option value="長棍">長棍</option><option value="鐮刀">鐮刀</option><option value="短矛">短矛</option><option value="飛鏢">飛鏢</option><option value="輕弩">輕弩</option><option value="短弓">短弓</option><option value="投石索">投石索</option><option value="戰斧">戰斧</option><option value="連枷">連枷</option><option value="長柄刀">長柄刀</option><option value="巨斧">巨斧</option><option value="巨劍">巨劍</option><option value="長戟">長戟</option><option value="騎槍">騎槍</option><option value="長劍">長劍</option><option value="巨錘">巨錘</option><option value="釘頭錘">釘頭錘</option><option value="長矛">長矛</option><option value="刺劍">刺劍</option><option value="彎刀">彎刀</option><option value="短劍">短劍</option><option value="三叉戟">三叉戟</option><option value="戰錘">戰錘</option><option value="戰鎬">戰鎬</option><option value="鞭">鞭</option><option value="吹箭筒">吹箭筒</option><option value="手弩">手弩</option><option value="重弩">重弩</option><option value="長弓">長弓</option><option value="火繩槍">火繩槍</option><option value="手槍">手槍</option></select>
+        <select id="mainHand" data-character-field><option value="">-- 請選擇 --</option><option value="短棒">短棒</option><option value="匕首">匕首</option><option value="巨棒">巨棒</option><option value="手斧">手斧</option><option value="標槍">標槍</option><option value="輕錘">輕錘</option><option value="硬頭錘">硬頭錘</option><option value="長棍">長棍</option><option value="鐮刀">鐮刀</option><option value="短矛">短矛</option><option value="飛鏢">飛鏢</option><option value="輕弩">輕弩</option><option value="短弓">短弓</option><option value="投石索">投石索</option><option value="戰斧">戰斧</option><option value="連枷">連枷</option><option value="長柄刀">長柄刀</option><option value="巨斧">巨斧</option><option value="巨劍">巨劍</option><option value="長戟">長戟</option><option value="騎槍">騎槍</option><option value="長劍">長劍</option><option value="巨錘">巨錘</option><option value="釘頭錘">釘頭錘</option><option value="長矛">長矛</option><option value="刺劍">刺劍</option><option value="彎刀">彎刀</option><option value="短劍">短劍</option><option value="三叉戟">三叉戟</option><option value="戰錘">戰錘</option><option value="戰鎬">戰鎬</option><option value="鞭">鞭</option><option value="吹箭筒">吹箭筒</option><option value="手弩">手弩</option><option value="重弩">重弩</option><option value="長弓">長弓</option><option value="火繩槍">火繩槍</option><option value="手槍">手槍</option></select>
         <span aria-hidden="true" hidden></span>
       </div>
     </div>
     <div class="form-row equipment-loadout-field">
       <div class="equipment-loadout-field__head">
         <label id="offHandLabel" for="offHand">副手</label>
-        <label class="weapon-hand-toggle" for="offHandPactWeapon" data-pact-weapon-hand="off" hidden><input type="checkbox" id="offHandPactWeapon" aria-label="副手為契約武器">契約</label>
+        <label class="weapon-hand-toggle" for="offHandPactWeapon" data-pact-weapon-hand="off" hidden><input type="checkbox" id="offHandPactWeapon" aria-label="副手為契約武器" data-character-field>契約</label>
         <label class="weapon-hand-toggle" for="offHandShillelagh" data-shillelagh-hand="off" hidden><input type="checkbox" id="offHandShillelagh" data-state-transient="true" aria-label="副手以橡棍術計算">橡棍</label>
-        <label class="weapon-hand-toggle" for="offHandImprovisedThrown" data-improvised-thrown-hand="off" hidden><input type="checkbox" id="offHandImprovisedThrown" aria-label="副手的臨時武器用投擲">投擲</label>
+        <label class="weapon-hand-toggle" for="offHandImprovisedThrown" data-improvised-thrown-hand="off" hidden><input type="checkbox" id="offHandImprovisedThrown" aria-label="副手的臨時武器用投擲" data-character-field>投擲</label>
       </div>
       <div class="sheet-select-caption">
-        <select id="offHand" disabled=""><option disabled="">(雙手佔用)</option></select>
+        <select id="offHand" disabled="" data-character-field><option disabled="">(雙手佔用)</option></select>
         <span aria-hidden="true" hidden></span>
       </div>
     </div>
     <div class="form-row equipment-loadout-field equipment-loadout-field--armor">
       <label for="armor">護甲</label>
       <div class="sheet-select-caption">
-        <select id="armor"><option value="">-- 請選擇 --</option><option value="布甲">布甲</option><option value="皮甲">皮甲</option><option value="鑲釘皮甲">鑲釘皮甲</option><option value="獸皮甲">獸皮甲</option><option value="半身鎖甲">半身鎖甲</option><option value="鱗甲">鱗甲</option><option value="胸甲">胸甲</option><option value="半身板甲">半身板甲</option><option value="環甲">環甲</option><option value="鎖子甲">鎖子甲</option><option value="條板甲">條板甲</option><option value="全身板甲">全身板甲</option></select>
+        <select id="armor" data-character-field><option value="">-- 請選擇 --</option><option value="布甲">布甲</option><option value="皮甲">皮甲</option><option value="鑲釘皮甲">鑲釘皮甲</option><option value="獸皮甲">獸皮甲</option><option value="半身鎖甲">半身鎖甲</option><option value="鱗甲">鱗甲</option><option value="胸甲">胸甲</option><option value="半身板甲">半身板甲</option><option value="環甲">環甲</option><option value="鎖子甲">鎖子甲</option><option value="條板甲">條板甲</option><option value="全身板甲">全身板甲</option></select>
         <span aria-hidden="true" hidden></span>
       </div>
     </div>
@@ -1528,22 +1528,22 @@
     </div>
     <div class="equipment-mode-options">
       <label class="equipment-alternate-main-option" for="offHandAsMain">
-        <input type="checkbox" id="offHandAsMain">
+        <input type="checkbox" id="offHandAsMain" data-character-field>
         <span>將副手設為另一把主手武器。</span>
       </label>
       <label id="main2ShieldOption" class="equipment-alternate-main-option" for="main2Shield" hidden>
-        <input type="checkbox" id="main2Shield">
+        <input type="checkbox" id="main2Shield" data-character-field>
         <span>裝備盾牌</span>
       </label>
-      <select id="main2ShieldItem" class="equipment-main2-shield-select" aria-label="主手 2 的盾牌" hidden></select>
+      <select id="main2ShieldItem" class="equipment-main2-shield-select" aria-label="主手 2 的盾牌" hidden data-character-field></select>
     </div>
     <!-- 武器傷害類型選擇與角色卡的橡棍術開關（WEAPON_DAMAGE_TYPE_CHOICES、shillelaghWeaponHand）：各處下拉與勾選框都寫回這裡。 -->
-    <input type="text" id="pactWeaponDamageType" value="" hidden>
-    <input type="text" id="monkUnarmedDamageType" value="" hidden>
-    <input type="text" id="shillelaghDamageType" value="" hidden>
-    <input type="text" id="improvisedDamageType" value="" hidden>
-    <input type="text" id="shillelaghWeaponHand" value="none" hidden>
-    <input type="text" id="unarmedStrikeSource" value="" hidden>
+    <input type="text" id="pactWeaponDamageType" value="" hidden data-character-field>
+    <input type="text" id="monkUnarmedDamageType" value="" hidden data-character-field>
+    <input type="text" id="shillelaghDamageType" value="" hidden data-character-field>
+    <input type="text" id="improvisedDamageType" value="" hidden data-character-field>
+    <input type="text" id="shillelaghWeaponHand" value="none" hidden data-character-field>
+    <input type="text" id="unarmedStrikeSource" value="" hidden data-character-field>
     </div>
     <div class="equipment-loadout-summary">
       <details id="equipment-loadout-details">
@@ -1562,7 +1562,7 @@
          錢財列只在角色卡；選單裡標 data-inventory-sheet-only 的錢財項目在跑團模式隱藏。
          選單的「魔法物品」代按下方隱藏的 #magic-item-acquire（角色欄位，預設開啟），只決定商店有沒有魔法物品按鈕（equipment-shop.js）。 -->
     <div class="inventory-heading"><h3>攜帶物品</h3><div id="inventory-heading-sheet-mount" class="inventory-heading-mount"><div id="inventory-heading-tools" class="inventory-heading-tools"><button type="button" id="inventory-more" class="inventory-more" aria-expanded="false" aria-controls="inventory-more-panel" aria-label="更多物品欄選項" title="更多"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg><span class="inventory-more__dot" hidden></span></button><div id="inventory-more-panel" class="inventory-more-panel" hidden><button type="button" id="inventory-tidy" class="inventory-more-item" aria-haspopup="dialog" data-more-close hidden>整理成標籤</button><button type="button" id="inventory-arrange" class="inventory-more-item" aria-pressed="false" data-more-close>整理排列</button><button type="button" id="money-adjust-toggle" class="inventory-more-item" aria-haspopup="dialog" data-more-close data-inventory-sheet-only>調整餘額</button><button type="button" id="inventory-coins-toggle" class="inventory-more-item inventory-more-switch" aria-pressed="false" data-inventory-sheet-only><span>顯示各幣值</span><span class="inventory-switch" aria-hidden="true"></span></button><button type="button" id="inventory-weight-toggle" class="inventory-more-item inventory-more-switch" aria-pressed="true"><span>顯示負重</span><span class="inventory-switch" aria-hidden="true"></span></button><button type="button" id="inventory-magic-toggle" class="inventory-more-item inventory-more-switch" aria-pressed="true" title="開啟後，商店會出現魔法物品按鈕"><span>魔法物品</span><span class="inventory-switch" aria-hidden="true"></span></button><div class="inventory-more-separator" role="separator"></div><button type="button" id="inventory-text-only" class="inventory-more-item inventory-more-switch" aria-pressed="false" data-more-close><span>純文字管理</span><span class="inventory-switch" aria-hidden="true"></span></button></div></div></div></div>
-    <label class="magic-item-acquire-field" hidden><span>魔法物品取得</span><input type="checkbox" id="magic-item-acquire" role="switch" checked></label>
+    <label class="magic-item-acquire-field" hidden><span>魔法物品取得</span><input type="checkbox" id="magic-item-acquire" role="switch" checked data-character-field></label>
     <div class="money-section" aria-label="錢財管理">
       <div class="money-overview">
         <h4 class="money-title sr-only">總財產</h4>
@@ -1575,7 +1575,7 @@
       </div>
       <label class="money-detail-toggle" hidden>
         <span>貨幣數量</span>
-        <input type="checkbox" id="money-count-weight" role="switch" aria-controls="money-balance-details" aria-expanded="false">
+        <input type="checkbox" id="money-count-weight" role="switch" aria-controls="money-balance-details" aria-expanded="false" data-character-field>
       </label>
       <div id="money-balance-details" class="money-balance-details is-hidden" hidden>
         <div id="money-balance-grid" class="money-balance-grid">
@@ -1636,21 +1636,21 @@
           <ul id="money-log-list" class="money-log-list"><li>尚無紀錄</li></ul>
         </div>
       </div>
-      <input type="hidden" id="money-balance-cp" value="0">
-      <input type="hidden" id="money-balance-sp" value="0">
-      <input type="hidden" id="money-balance-gp" value="0">
+      <input type="hidden" id="money-balance-cp" value="0" data-character-field>
+      <input type="hidden" id="money-balance-sp" value="0" data-character-field>
+      <input type="hidden" id="money-balance-gp" value="0" data-character-field>
       <!-- 僅供舊存檔遷移；新交易不再使用琥珀金幣。 -->
-      <input type="hidden" id="money-balance-ep" value="0">
-      <input type="hidden" id="money-balance-pp" value="0">
-      <input type="hidden" id="money-log-data" value="[]">
-      <input type="hidden" id="money-history-data" value="[]">
+      <input type="hidden" id="money-balance-ep" value="0" data-character-field>
+      <input type="hidden" id="money-balance-pp" value="0" data-character-field>
+      <input type="hidden" id="money-log-data" value="[]" data-character-field>
+      <input type="hidden" id="money-history-data" value="[]" data-character-field>
     </div>
-    <div id="gear-notes-sheet-mount"><div id="inventory-panel" class="inventory-panel" aria-label="物品欄"><div id="inventory-weight" class="inventory-weight" aria-live="polite"></div><p id="inventory-attunement" class="inventory-attunement" hidden></p><p id="inventory-over" class="inventory-over" role="status" hidden>負重超過攜帶上限 <button type="button" id="inventory-over-hide" class="inventory-over__hide">隱藏</button></p><p id="inventory-arrange-hint" class="inventory-arrange-hint" hidden><span>拖曳標籤調整順序，拖到同名標籤上可合併，或用方向鍵前後移動。</span><button type="button" id="inventory-arrange-done" class="inventory-arrange-done">完成</button></p><ul id="inventory-tags" class="inventory-tags" aria-label="攜帶的物品"></ul><p class="inventory-empty">要加入物品？到「商店」挑選，或點「自訂物品」新增。</p></div><div id="gear-notes-field"><label for="gear-notes">攜帶物品與備註</label><textarea id="gear-notes" rows="3" placeholder="例如：給旅店老闆的信、借來的提燈下次要還"></textarea></div><div id="inventory-actions" class="inventory-actions"><button type="button" id="equipment-shop-open" class="equipment-shop-launch" data-equipment-shop-open aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M3 4h2.2l2.1 10.2a1.5 1.5 0 0 0 1.5 1.2h8.4a1.5 1.5 0 0 0 1.5-1.1L20.5 8H6.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9.5" cy="19.5" r="1.5" fill="currentColor"/><circle cx="17" cy="19.5" r="1.5" fill="currentColor"/></svg><span>商店</span></button><button type="button" id="inventory-add" class="inventory-add" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg><span>自訂物品</span></button></div></div>
+    <div id="gear-notes-sheet-mount"><div id="inventory-panel" class="inventory-panel" aria-label="物品欄"><div id="inventory-weight" class="inventory-weight" aria-live="polite"></div><p id="inventory-attunement" class="inventory-attunement" hidden></p><p id="inventory-over" class="inventory-over" role="status" hidden>負重超過攜帶上限 <button type="button" id="inventory-over-hide" class="inventory-over__hide">隱藏</button></p><p id="inventory-arrange-hint" class="inventory-arrange-hint" hidden><span>拖曳標籤調整順序，拖到同名標籤上可合併，或用方向鍵前後移動。</span><button type="button" id="inventory-arrange-done" class="inventory-arrange-done">完成</button></p><ul id="inventory-tags" class="inventory-tags" aria-label="攜帶的物品"></ul><p class="inventory-empty">要加入物品？到「商店」挑選，或點「自訂物品」新增。</p></div><div id="gear-notes-field"><label for="gear-notes">攜帶物品與備註</label><textarea id="gear-notes" rows="3" placeholder="例如：給旅店老闆的信、借來的提燈下次要還" data-character-field></textarea></div><div id="inventory-actions" class="inventory-actions"><button type="button" id="equipment-shop-open" class="equipment-shop-launch" data-equipment-shop-open aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M3 4h2.2l2.1 10.2a1.5 1.5 0 0 0 1.5 1.2h8.4a1.5 1.5 0 0 0 1.5-1.1L20.5 8H6.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9.5" cy="19.5" r="1.5" fill="currentColor"/><circle cx="17" cy="19.5" r="1.5" fill="currentColor"/></svg><span>商店</span></button><button type="button" id="inventory-add" class="inventory-add" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg><span>自訂物品</span></button></div></div>
   </div>
 
   <div class="section">
     <h3>備註 / 其他說明</h3>
-<textarea id="gear-extra" rows="4" placeholder="任何額外想記下的內容，例如任務道具、魔法物品等..."></textarea>
+<textarea id="gear-extra" rows="4" placeholder="任何額外想記下的內容，例如任務道具、魔法物品等..." data-character-field></textarea>
   </div>
 
   <!-- 屬性,精通,工具,冒險用品 -->
@@ -1663,7 +1663,7 @@
     <div id="spell-casting-primary-name" class="spell-casting-class-name" hidden></div>
     <div class="spell-casting-field">
       <div class="stat-label">施法屬性</div>
-      <select id="spellcasting-ability">
+      <select id="spellcasting-ability" data-character-field>
         <option value="">待選</option>
         <option value="int">智力</option>
         <option value="wis">感知</option>
@@ -1672,15 +1672,15 @@
     </div>
     <div class="spell-casting-field">
       <div class="stat-label">施法調整</div>
-      <input type="text" id="spell-adjustment" inputmode="numeric" aria-label="施法調整" maxlength="4" placeholder="">
+      <input type="text" id="spell-adjustment" inputmode="numeric" aria-label="施法調整" maxlength="4" placeholder="" data-character-field>
     </div>
     <div class="spell-casting-field">
       <div class="stat-label">豁免難度</div>
-      <input type="number" id="spell-save-dc" data-calculation="spell-save-dc" inputmode="numeric" aria-label="豁免難度" min="0" max="30" placeholder="">
+      <input type="number" id="spell-save-dc" data-calculation="spell-save-dc" inputmode="numeric" aria-label="豁免難度" min="0" max="30" placeholder="" data-character-field>
     </div>
     <div class="spell-casting-field">
       <div class="stat-label">命中加值</div>
-      <input type="text" id="spell-attack-bonus" data-calculation="spell-attack" inputmode="numeric" aria-label="命中加值" maxlength="4" placeholder="">
+      <input type="text" id="spell-attack-bonus" data-calculation="spell-attack" inputmode="numeric" aria-label="命中加值" maxlength="4" placeholder="" data-character-field>
     </div>
   </div>
   <!-- 兼職（C6）：起始職業以外每個會施法的職業一列（sheet-spells.js 的 updateSpellCastingClassRows）。 -->
@@ -1717,7 +1717,7 @@
   </div>
 </div>
   <div id="spell-notes-sheet-mount" class="form-row">
-    <textarea id="spell-notes" rows="2" placeholder="筆記：可記錄每日準備、消耗情形、額外內容等"></textarea>
+    <textarea id="spell-notes" rows="2" placeholder="筆記：可記錄每日準備、消耗情形、額外內容等" data-character-field></textarea>
   </div>
 
   <div class="spell-meta-row">
@@ -1739,14 +1739,16 @@
 
   </div>
 
+  <script src="reference-data.generated.js?v=0"></script>
+  <script src="core-rules.generated.js?v=0"></script>
   <script src="sheet-utils.js?v=20261207-select-captions"></script>
-  <script src="feat-ui.js?v=20261212-homebrew"></script>
-  <script src="spell-sources.js?v=20261212-homebrew"></script>
-  <script src="class-features-ui.js?v=20261213-guides"></script>
-  <script src="sheet-character.js?v=20261213-sheet"></script>
-  <script src="sheet-proficiencies.js?v=20261213-sheet"></script>
-  <script src="sheet-features.js?v=20261213-sheet"></script>
-  <script src="sheet-abilities.js?v=20261213-sheet"></script>
+  <script src="feat-ui.js?v=20261213-rules"></script>
+  <script src="spell-sources.js?v=20261213-rules"></script>
+  <script src="class-features-ui.js?v=20261213-rules"></script>
+  <script src="sheet-character.js?v=20261213-rules"></script>
+  <script src="sheet-proficiencies.js?v=20261213-rules"></script>
+  <script src="sheet-features.js?v=20261213-rules"></script>
+  <script src="sheet-abilities.js?v=20261213-rules"></script>
 
 <script>
   globalThis.weapons_simple_melee = globalThis.weapons_simple_melee || [];
@@ -1757,35 +1759,36 @@
   globalThis.shield = globalThis.shield || [];
 </script>
 <script src="equipment-content.generated.js?v=0" defer></script>
-<script src="search.js?v=20261207-work-names" defer></script>
-<script src="equipment-shop.js?v=20261205-cart-item-details" defer></script>
-<script src="inventory.js?v=20261213-containers" defer></script>
+<script src="search.js?v=20261213-rules" defer></script>
+<script src="equipment-shop.js?v=20261213-rules" defer></script>
+<script src="inventory.js?v=20261213-rules" defer></script>
 <script src="inventory-ui.js?v=20261213-containers" defer></script>
 <script src="magic-item-shop.js?v=20261206-user-references" defer></script>
 
-  <script src="sheet-checks.js?v=20261213-sheet"></script>
-<script src="pdf-launcher.js?v=20261212-homebrew"></script>
+  <script src="sheet-checks.js?v=20261213-rules"></script>
+<script src="pdf-launcher.js?v=20261213-rules"></script>
 
-  <script src="sheet-equipment.js?v=20261213-sheet"></script>
-  <script src="sheet-weapon-rules.js?v=20261213-sheet"></script>
-  <script src="sheet-loadout.js?v=20261213-sheet"></script>
-  <script src="sheet-attacks.js?v=20261213-sheet"></script>
-<script src="sheet-spells.js?v=20261206-rule-references"></script>
-<script src="rule-tips.js?v=20261204-mobile-official-tips"></script>
-  <script src="sheet-menu.js?v=20261213-sheet"></script>
-  <script src="character-migrations.js?v=20261213-sheet"></script>
-  <script src="character-validation.js?v=20261213-sheet"></script>
-  <script src="character-storage.js?v=20261213-sheet"></script>
-  <script src="character-state.js?v=20261213-sheet"></script>
-  <script src="share-state.js?v=20261213-sheet"></script>
-  <script src="character-restore.js?v=20261213-sheet"></script>
-  <script src="share-dialog.js?v=20261213-sheet"></script>
-  <script src="character-json.js?v=20261213-sheet"></script>
-  <script src="character-autosave.js?v=20261213-sheet"></script>
-  <script src="character-tab-lock.js?v=20261213-sheet"></script>
-  <script src="character-import.js?v=20261213-sheet"></script>
-  <script src="sheet-money.js?v=20261213-sheet"></script>
-  <script src="sheet-init.js?v=20261213-sheet"></script>
+  <script src="sheet-equipment.js?v=20261213-rules"></script>
+  <script src="sheet-weapon-rules.js?v=20261213-rules"></script>
+  <script src="sheet-loadout.js?v=20261213-rules"></script>
+  <script src="sheet-attacks.js?v=20261213-rules"></script>
+<script src="sheet-spells.js?v=20261213-rules"></script>
+<script src="rule-tips.js?v=20261213-rules"></script>
+  <script src="sheet-menu.js?v=20261213-rules"></script>
+  <script src="character-migrations.js?v=20261213-rules"></script>
+  <script src="character-validation.js?v=20261213-rules"></script>
+  <script src="character-storage.js?v=20261213-rules"></script>
+  <script src="character-fields.js?v=20261213-rules"></script>
+  <script src="character-state.js?v=20261213-rules"></script>
+  <script src="share-state.js?v=20261213-rules"></script>
+  <script src="character-restore.js?v=20261213-rules"></script>
+  <script src="share-dialog.js?v=20261213-rules"></script>
+  <script src="character-json.js?v=20261213-rules"></script>
+  <script src="character-autosave.js?v=20261213-rules"></script>
+  <script src="character-tab-lock.js?v=20261213-rules"></script>
+  <script src="character-import.js?v=20261213-rules"></script>
+  <script src="sheet-money.js?v=20261213-rules"></script>
+  <script src="sheet-init.js?v=20261213-rules"></script>
 </main>
 
 <div id="tabletop-condition-modal" class="tabletop-condition-modal" aria-hidden="true" inert hidden>
@@ -1909,23 +1912,23 @@
   <div class="ability-choice-card" role="dialog" aria-modal="true" aria-label="決定屬性方式">
     <button type="button" id="ability-choice-close" class="ability-choice-close" aria-label="關閉屬性選單">✕</button>
     <h3>決定屬性</h3>
-    <p class="ability-choice-tip">２７購點自行分配，也可選職業預設。</p>
+    <p class="ability-choice-tip"><span data-point-budget="wide"></span>購點自行分配，也可選職業預設。</p>
     <div class="ability-choice-actions">
-      <button type="button" id="ability-choice-point-buy">２７購點</button>
+      <button type="button" id="ability-choice-point-buy"><span data-point-budget="wide"></span>購點</button>
       <button type="button" id="ability-choice-roll">屬性擲骰</button>
     </div>
   </div>
 </div>
 
 <div id="point-buy-modal" aria-hidden="true" inert>
-  <div class="point-buy-modal-card" role="dialog" aria-modal="true" aria-label="27 點購買屬性">
+  <div class="point-buy-modal-card" role="dialog" aria-modal="true" aria-label="點購屬性">
     <button type="button" id="point-buy-close" class="point-buy-close" aria-label="關閉點購視窗">✕</button>
     <header class="point-buy-header">
-      <h3>🎲 27購點</h3>
-      <p>基礎值 8～15，總點數上限 27。背景額外加值 3 點（單項最多 +2）。</p>
+      <h3>🎲 <span data-point-budget></span>購點</h3>
+      <p class="point-buy-rule"></p>
       <label class="point-buy-background" for="point-buy-background">
         <span>背景（選填）</span>
-        <select id="point-buy-background" aria-label="選擇背景"></select>
+        <select id="point-buy-background" aria-label="選擇背景" data-character-field></select>
       </label>
       <p id="point-buy-hint" class="point-buy-hint">尚未選擇背景：背景加值欄位已鎖定</p>
     </header>
@@ -1948,8 +1951,8 @@
     <div id="point-buy-rows" class="point-buy-rows"></div>
 
     <div class="point-buy-summary">
-      <span>已用點數：<strong id="point-buy-used">0</strong> / 27</span>
-      <span>剩餘點數：<strong id="point-buy-remain">27</strong></span>
+      <span>已用點數：<strong id="point-buy-used">0</strong> / <span data-point-budget></span></span>
+      <span>剩餘點數：<strong id="point-buy-remain" data-point-budget></strong></span>
     </div>
 
     <div class="point-buy-actions">
@@ -1963,7 +1966,7 @@
   <div class="default-ability-class-card" role="dialog" aria-modal="true" aria-labelledby="default-ability-class-title">
     <button type="button" id="default-ability-class-close" class="default-ability-class-close" aria-label="關閉職業選擇">✕</button>
     <h3 id="default-ability-class-title">選擇職業屬性範本</h3>
-    <p class="default-ability-class-note">只會填入 27 購點的基礎值，不會改變角色職業；套用後仍可繼續調整。</p>
+    <p class="default-ability-class-note">只會填入 <span data-point-budget></span> 購點的基礎值，不會改變角色職業；套用後仍可繼續調整。</p>
     <div class="default-ability-class-grid">
       <section class="default-ability-class-group" aria-labelledby="default-class-group-combat">
         <h4 id="default-class-group-combat"><span>物理戰鬥</span></h4>
@@ -2049,7 +2052,7 @@
       <p id="legal-pwa-note" hidden>建議把 <strong>twD20 加入主畫面</strong>，沒網路也能用。怎麼加、怎麼搬角色，請看右上選單「系統」→「加入主畫面」。</p>
     </div>
     <div class="legal-modal-dismiss">
-      <label><input type="checkbox" id="legal-dismiss"> 不再顯示此視窗</label>
+      <label><input type="checkbox" id="legal-dismiss" data-character-field> 不再顯示此視窗</label>
     </div>
   </div>
 </div>

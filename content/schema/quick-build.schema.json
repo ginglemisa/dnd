@@ -1,0 +1,52 @@
+{
+  "$id": "quick-build.schema.json",
+  "type": "object", "additionalProperties": false,
+  "required": ["classCards", "raceCards", "lineages", "loadouts", "abilityPresets"],
+  "properties": {
+    "classCards": { "$ref": "#/definitions/textMap" },
+    "raceCards": { "$ref": "#/definitions/textMap" },
+    "lineages": { "$ref": "#/definitions/textMap" },
+    "loadouts": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "object", "additionalProperties": false, "required": ["main", "off"],
+          "properties": {
+            "main": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/definitions/text" } },
+            "off": {
+              "type": "object",
+              "additionalProperties": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/definitions/text" } }
+            },
+            "armor": { "$ref": "#/definitions/text" },
+            "pick": { "$ref": "#/definitions/textMap" },
+            "specialWrites": {
+              "type": "array",
+              "items": {
+                "type": "object", "additionalProperties": false, "required": ["field", "note"],
+                "properties": { "field": { "const": "offHandAttackNote" }, "note": { "$ref": "#/definitions/text" } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "abilityPresets": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object", "minProperties": 1,
+        "additionalProperties": {
+          "type": "array", "minItems": 2, "maxItems": 2,
+          "items": [
+            { "$ref": "core-rules.schema.json#/definitions/scores" },
+            { "type": "object", "additionalProperties": { "type": "integer", "minimum": 1 } }
+          ]
+        }
+      }
+    }
+  },
+  "definitions": {
+    "text": { "type": "string", "minLength": 1 },
+    "textMap": { "type": "object", "additionalProperties": { "$ref": "#/definitions/text" } }
+  }
+}

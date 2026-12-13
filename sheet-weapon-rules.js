@@ -374,7 +374,11 @@ function setSheetShillelaghHand(hand) {
 const WEAPON_DAMAGE_TYPE_CHOICES = Object.freeze({
   pact: Object.freeze({ fieldId: "pactWeaponDamageType", label: "契約武器", defaultType: "necrotic", types: Object.freeze(["necrotic", "psychic", "radiant"]) }),
   monk: Object.freeze({ fieldId: "monkUnarmedDamageType", label: "真力駐拳", defaultType: "force", types: Object.freeze(["force"]) }),
-  shillelagh: Object.freeze({ fieldId: "shillelaghDamageType", label: "橡棍術", defaultType: "force", types: Object.freeze(["force"]) }),
+  // 本檔在法術目錄之前載入，等到讀取選項才取用持續效果。
+  get shillelagh() {
+    const { name, weaponDamage } = SpellCatalog.getPersistentEffect("shillelagh");
+    return { fieldId: "shillelaghDamageType", label: name, defaultType: weaponDamage.damageType, types: [weaponDamage.damageType] };
+  },
   improvised: Object.freeze({ fieldId: "improvisedDamageType", label: "臨時武器", defaultType: "normal", types: Object.freeze(["piercing", "slashing"]) })
 });
 // PDF 備註的簡寫：武器原本的類型另有對照，其餘取第一個字（黯蝕→黯、力場→力）。
@@ -414,8 +418,12 @@ function getHandDamageTypeChoiceKind(hand, options = {}) {
   return getHandWeaponName(hand) === "武藝" && isMonkUnarmedDamageChoiceAvailable() ? "monk" : "";
 }
 
-// 原本的類型：契約武器依目前標記的武器，武藝、橡棍術的武器與臨時武器（預設）都是鈍擊。
+// 原本的類型：契約武器依目前標記的武器，橡棍術依適用武器，武藝與臨時武器預設都是鈍擊。
 function getWeaponDamageTypeOriginalLabel(kind) {
+  if (kind === "shillelagh") {
+    const { originalTypes } = SpellCatalog.getPersistentEffect(kind).weaponDamage;
+    return [...new Set(Object.values(originalTypes))].map(getDamageTypeLabel).join("或");
+  }
   if (kind === "pact") {
     const hand = ["main", "off"].find(isPactWeaponHand);
     return hand ? getWeaponOwnDamageType(getPactWeaponHandWeapon(hand)) : "";

@@ -1,5 +1,5 @@
 # yaml-language-server: $schema=../../schema/equipment.schema.json
-# 商店的分類與排列：equipment-shop.js 的分類與冒險用品排列、equipment-notes.js 整理商店品項時的區塊與群組分類（equipment-content.generated.js 的 EQUIPMENT_SHOP_LAYOUT）。
+# 商店分類、排列及品項分組（equipment-content.generated.js）。
 
 # 商店分類頁籤（id、名稱），依此順序；all 是「全部」。
 categories: [[all, 全部], [weapon, 武器], [armor, 護甲], [tool, 工具], [gear, 冒險用品], [light, 照明], [container, 容器], [clothing, 服裝], [ammo, 彈藥], [focus, 法器], [magic, 藥水卷軸], [pack, 套組]]
@@ -29,13 +29,14 @@ allViewHomes:
   油: light
   火絨盒: light
   治療藥水: magic
-# 裝備頁區塊標題 → 商店分類與區段名稱。
+# 武器 category、防具分類或 notes.yaml 區塊 → 商店分類與區段名稱。
 noteSections:
-  簡易武器列表: {category: weapon, section: 簡易武器}
-  軍用武器列表: {category: weapon, section: 軍用武器}
-  輕甲列表: {category: armor, section: 輕甲}
-  中甲列表: {category: armor, section: 中甲}
-  重甲列表: {category: armor, section: 重甲}
+  simple: {category: weapon, section: 簡易武器}
+  martial: {category: weapon, section: 軍用武器}
+  盾牌: {category: armor, section: 盾牌}
+  輕甲: {category: armor, section: 輕甲}
+  中甲: {category: armor, section: 中甲}
+  重甲: {category: armor, section: 重甲}
   工匠工具: {category: tool, section: 工匠工具}
   其他工具: {category: tool, section: 其他工具}
   冒險用品: {category: gear, section: 冒險用品}
