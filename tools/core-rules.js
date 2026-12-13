@@ -55,17 +55,40 @@ function loadCoreRules({ reload = false } = {}) {
   return cached;
 }
 
+function checkKeys(map, ids, label) {
+  const missing = [...ids].filter(id => !Object.hasOwn(map, id));
+  const extra = Object.keys(map).filter(id => !ids.has(id));
+  if (missing.length || extra.length) {
+    throw new ContentError(`quick-build.yaml：${label} 缺少：${missing.join("、") || "無"}；多出：${extra.join("、") || "無"}`);
+  }
+}
+
+// 創角卡片與配點表使用同一份類型 ID。每種可選組合都要有配點，無類型的職業只接受職業 ID。
+function checkAbilityPresetKeys({ classCards, classTypes, abilityPresets }) {
+  const expected = new Set();
+  for (const id of Object.keys(classTypes)) {
+    if (!Object.hasOwn(classCards, id)) throw new ContentError(`quick-build.yaml：classTypes 職業不存在「${id}」`);
+  }
+  for (const id of Object.keys(classCards)) {
+    if (!Object.hasOwn(classTypes, id)) {
+      expected.add(id);
+      continue;
+    }
+    for (const type of classTypes[id]) {
+      const key = id + ":" + type.id;
+      if (expected.has(key)) throw new ContentError(`quick-build.yaml：classTypes 重複「${key}」`);
+      expected.add(key);
+    }
+  }
+  checkKeys(abilityPresets, expected, "abilityPresets");
+}
+
 function loadQuickBuild(classes, backgrounds, races) {
   const { equipmentRules } = require("./class-content/equipment");
   const { optionDraftValue } = require("./race-content/load");
   const { pointBuy } = loadCoreRules();
   const data = read("quick-build.yaml", createSchemaValidators(["core-rules", "quick-build"])["quick-build"]);
   const fail = message => { throw new ContentError("quick-build.yaml：" + message); };
-  function checkKeys(map, ids, label) {
-    const missing = [...ids].filter(id => !Object.hasOwn(map, id));
-    const extra = Object.keys(map).filter(id => !ids.has(id));
-    if (missing.length || extra.length) fail(`${label} 缺少：${missing.join("、") || "無"}；多出：${extra.join("、") || "無"}`);
-  }
   function checkScores(scores, label) {
     if (scores.reduce((sum, score) => sum + pointBuy.costs[score], 0) !== pointBuy.budget) {
       throw new ContentError(`${label} 的推薦屬性須在購點範圍內並用完 ${pointBuy.budget} 點`);
@@ -92,7 +115,7 @@ function loadQuickBuild(classes, backgrounds, races) {
       }
     }
   }
-  checkKeys(data.classCards, new Set(Object.keys(data.abilityPresets).map(key => key.split(":")[0])), "abilityPresets 職業");
+  checkAbilityPresetKeys(data);
   for (const [key, presets] of Object.entries(data.abilityPresets)) {
     for (const [id, [scores, bonuses]] of Object.entries(presets)) {
       const label = `abilityPresets.${key}.${id}`;
@@ -112,4 +135,4 @@ function writeCoreRules(quickBuild, options) {
   return writeDataScript(ROOT, "core-rules.generated.js", "CoreRules", { ...loadCoreRules(), quickBuild }, options);
 }
 
-module.exports = { loadCoreRules, loadQuickBuild, writeCoreRules };
+module.exports = { loadCoreRules, loadQuickBuild, checkAbilityPresetKeys, writeCoreRules };

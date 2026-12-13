@@ -1,0 +1,52 @@
+{
+  "conditions": [
+    "blinded",
+    "charmed",
+    "deafened",
+    "exhaustion",
+    "frightened",
+    "grappled",
+    "incapacitated",
+    "invisible",
+    "paralyzed",
+    "petrified",
+    "poisoned",
+    "prone",
+    "restrained",
+    "stunned",
+    "unconscious"
+  ],
+  "hazards": [
+    "burning",
+    "dehydration",
+    "falling",
+    "malnutrition",
+    "suffocation"
+  ],
+  "skills": [
+    "奧祕",
+    "威嚇",
+    "宗教",
+    "察覺",
+    "巧手",
+    "欺瞞",
+    "歷史",
+    "求生",
+    "洞悉",
+    "自然",
+    "表演",
+    "調查",
+    "遊說",
+    "運動",
+    "醫藥",
+    "隱匿",
+    "馴獸",
+    "體操"
+  ],
+  "classTypes": [
+    "cleric:guardian",
+    "cleric:thaumaturge",
+    "fighter:dexterity",
+    "fighter:strength"
+  ]
+}

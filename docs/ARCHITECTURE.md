@@ -55,7 +55,7 @@ CSS 的覆蓋順序由 `index.html` 決定，外觀結構與共用互動見 [DES
 
 | 責任 | 主要入口與分工 |
 | --- | --- |
-| 角色卡表單與計算 | `sheet-character.js` 處理基本欄位與種族，`sheet-abilities.js` 處理配點，`sheet-proficiencies.js` 處理語言、工具與專精，`sheet-checks.js` 處理檢定與算式說明。 |
+| 角色卡表單與計算 | `sheet-character.js` 處理基本欄位與種族，`sheet-abilities.js` 處理配點，`sheet-proficiencies.js` 在還原前建立技能欄位，並處理語言、工具與專精，`sheet-checks.js` 處理檢定與算式說明。 |
 | 裝備與攻擊列 | `sheet-equipment.js` 處理選擇，`sheet-weapon-rules.js` 處理武器特性，`sheet-loadout.js` 顯示摘要，`sheet-attacks.js` 計算與填寫攻擊列，`sheet-money.js` 處理交易。 |
 | 角色資料收集與還原 | `character-state.js` 彙整表單與各模組狀態，`character-restore.js` 依相依順序套用。儲存與分享分工見資料相容文件。 |
 | 工作區持久化、角色切換與備份 | `workspace-data.js` 管理 IndexedDB；`workspace-characters.js` 管理角色與其設定；`workspace-backup.js` 管理備份／匯入邊界。UI 不直接繞過這些入口寫資料。 |

@@ -1039,7 +1039,7 @@
   let onboardingKeyStatPreview = false;
   let onboardingSkillPreview = false;
   const ONBOARDING_SKILL_PREVIEW = {
-    abilities: { 力量: 18, 敏捷: 16, 智力: 12, 感知: 14, 魅力: 8 },
+    abilities: { str: 18, dex: 16, int: 12, wis: 14, cha: 8 },
     proficient: new Set(["運動", "奧祕", "自然", "威嚇"]),
     proficiencyBonus: 2
   };
@@ -5141,7 +5141,7 @@
       let hasProficiency = document.getElementById(`prof-${skillKey}`)?.checked || sources.some(entry => entry.state && entry.effects?.skills?.includes(skillKey));
       let beastSkill = Number.isFinite(formBeast?.skills[skillKey]);
       if (onboardingSkillPreview) {
-        const ability = cell.querySelector(".skill-ability")?.textContent.replace(/[()（）]/g, "").trim();
+        const ability = globalScope.CharacterSkillAbilities[skillKey];
         const score = ONBOARDING_SKILL_PREVIEW.abilities[ability] ?? 10;
         hasExpertise = false;
         hasProficiency = ONBOARDING_SKILL_PREVIEW.proficient.has(skillKey);

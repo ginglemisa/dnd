@@ -1,6 +1,4 @@
-// npm run build：讀取 content/ 的裝備與工具、魔法物品、怪物資料庫、法術、職業、專長、背景與種族內容檔，做格式與跨檔檢查、持久化 ID 基準檔比對，
-// 再由公開內容包產生網站讀取的 tool-content.generated.js、equipment-text.generated.js、equipment-content.generated.js、magic-item-content.generated.js、magic-item-text.generated.js、bestiary-index.generated.js、bestiary-data.generated.js、spell-content.generated.js、spell-srd.generated.js、class-content.generated.js、class-srd.generated.js、feat-content.generated.js、
-// background-content.generated.js 與 race-content.generated.js（不提交進 repo）。
+// npm run build：檢查 content/ 的格式、跨檔關係與持久化 ID 基準，再由公開內容包產生網站的 *.generated.js（不提交進 repo）。
 // 本機有私人內容包（content/private）時另寫進 class-content.private.generated.js（同樣不提交），否則該檔為空檔。
 // npm run build -- --stamp-version：上線建置用，一併把 index.html 的快取版本改成各產生檔的雜湊；私人資料檔一律為空檔。
 // npm run build -- --public-only：本機只產生公開資料（私人資料檔為空檔），例如要確認公開網站的樣子。
@@ -10,6 +8,7 @@
 const fs = require("fs");
 const path = require("path");
 const { ContentError } = require("./content/errors");
+const { checkRuleIdBaseline } = require("./content/rule-ids");
 const { loadReferenceData, writeReferenceData } = require("./reference-data");
 const { loadCoreRules, loadQuickBuild, writeCoreRules } = require("./core-rules");
 const { useSpellContent, useBestiaryContent, useEquipmentContent, loadConditionLabels, loadRollModeTargets, loadSkillAbilities } = require("./content/site-sources");
@@ -170,8 +169,8 @@ function checkStateGrants(classes, feats, spells) {
 
 function build({ quiet = false, updateIdBaseline = false, stampVersion = false, publicOnly = stampVersion } = {}) {
   const log = quiet ? () => {} : console.log;
-  loadCoreRules({ reload: true });
-  loadReferenceData({ reload: true });
+  const core = loadCoreRules({ reload: true });
+  const reference = loadReferenceData({ reload: true });
   // 裝備與工具最先載入：魔法物品的基本款、職業與背景的工具與套組，都讀取建置中的裝備內容（不讀舊的產生檔）。
   const equipment = loadEquipment();
   useEquipmentContent(equipment.sources);
@@ -191,7 +190,11 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
   checkReservedUserPrefix({ classes, feats, backgrounds, races, bestiary: bestiary.creatures, magicItems: magicItems.items });
   checkReservedUserSpellPrefix(spells);
   checkFeatSpells(feats, spells);
+  // 快速創角僅依公開職業驗證與產生，私人子職和兼職補充另寫入本機的私人資料檔。
+  const { classes: publicClasses, multiclassRules: publicMulticlassRules } = loadContent({ packs: ["srd"] });
+  const quickBuild = loadQuickBuild(publicClasses, backgrounds, races);
   const idProblems = [
+    ...checkRuleIdBaseline(reference, core, quickBuild, { update: updateIdBaseline }),
     ...checkEquipmentIdBaseline(equipment, { update: updateIdBaseline }),
     ...checkMagicItemIdBaseline(magicItems.items, { update: updateIdBaseline }),
     ...checkBestiaryIdBaseline(bestiary, { update: updateIdBaseline }),
@@ -205,12 +208,9 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
   checkSpellSlotRingsHaveSpells(classes, spells);
   if (updateIdBaseline) log("已更新持久化 ID 基準檔。");
   bestiary.warnings.forEach(warning => log(`警告：${warning}`));
-  // 公開資料只含公開內容包（另外載入一次）；私人內容包（子職、兼職補充）只寫進本機的私人資料檔，
   // 上線建置（--stamp-version）或 --public-only 時私人資料檔為空檔。
   const packs = ["srd", "private"].filter(pack => fs.existsSync(path.join(__dirname, "..", "content", pack)));
   const privateClasses = packs.includes("private") && !publicOnly ? classes : null;
-  const { classes: publicClasses, multiclassRules: publicMulticlassRules } = loadContent({ packs: ["srd"] });
-  const quickBuild = loadQuickBuild(publicClasses, backgrounds, races);
   checkStateGrants(publicClasses, feats, spells);
   if (privateClasses) checkStateGrants(privateClasses, feats, spells);
   const changed = [

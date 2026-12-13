@@ -14,6 +14,40 @@ function getExtractedPageScriptFiles(html) {
   return [...html.matchAll(/<script\b(?![^>]*\b(?:defer|async)\b)[^>]*\bsrc="(?!https?:|\/\/|data:)([^"?#]+)[^"]*"[^>]*>\s*<\/script>/gi)].map(match => match[1]);
 }
 
+async function validateSkillAbilities(browser, url) {
+  const page = await browser.newPage();
+  try {
+    // 模擬只更動 YAML 的屬性對應，驗證分組、文字、計算與原存檔鍵會一起跟上。
+    await page.route("**/core-rules.generated.js?*", async route => {
+      const response = await route.fetch();
+      const source = await response.text();
+      await route.fulfill({ response, body: source + '\nglobalThis.CoreRules = { ...CoreRules, skills: { ...CoreRules.skills, 運動: "dex" } };' });
+    });
+    await gotoWorkspaceSheet(page, url);
+    const result = await page.evaluate(() => {
+      applyStateObject({ str: "16", dex: "8", "prof-運動": false, "exp-運動": false });
+      const inputs = [...document.querySelectorAll('.skill-grid [data-calculation="skill"]')];
+      const saved = collectStateObject();
+      const invalid = inputs.filter(input => {
+        const group = input.closest(".skill-group");
+        const cell = input.closest(".skill-cell");
+        const name = cell.querySelector(".skill-tip").dataset.skill;
+        const ability = CoreRules.skills[name];
+        const label = CoreRules.abilities[ability];
+        return group.querySelector(".skill-group-mod").dataset.ability !== ability
+          || group.querySelector(".skill-group-heading span").textContent !== label
+          || cell.querySelector(".skill-ability").textContent !== "(" + label + ")"
+          || ["skill-", "prof-", "exp-"].some(prefix => !Object.hasOwn(saved, prefix + name));
+      });
+      return { invalid: invalid.map(el => el.id), ids: inputs.map(el => el.id).sort(),
+        expected: Object.keys(CoreRules.skills).map(name => "skill-" + name).sort(), value: saved["skill-運動"] };
+    });
+    assert.deepEqual(result.invalid, []);
+    assert.deepEqual(result.ids, result.expected);
+    assert.equal(result.value, "-1");
+  } finally { await page.close(); }
+}
+
 async function validatePointBuy(page) {
   const sheetValues = () => page.evaluate(() => ["str", "dex", "con", "int", "wis", "cha"].map(key => document.getElementById(key).value));
   const originalValues = await sheetValues();
@@ -27,6 +61,20 @@ async function validatePointBuy(page) {
     assert.equal(await page.locator("#point-buy-rows .point-buy-row:not(.point-buy-row--bonus-locked)").evaluateAll(rows => rows.map(row => row.dataset.ability).join(",")), open, `${background || "no background"}: bonus abilities`);
   }
   await page.selectOption("#point-buy-background", initialBackground);
+  const originalBackground = await page.inputValue("#background");
+  await page.selectOption("#point-buy-background", "criminal");
+  await page.locator("#point-buy-close").click();
+  await page.locator("#point-buy-exit-confirm").click();
+  const cancelled = await page.evaluate(async () => {
+    if (!await saveAllFields()) throw new Error("save after cancelling point buy failed");
+    const saved = await WorkspaceCharacters.get(WorkspaceCharacters.getActive().id);
+    return [saved.state, collectShareState()].map(data => [data.background || "", Object.hasOwn(data, "point-buy-background")]);
+  });
+  assert.deepEqual(cancelled, [[originalBackground, false], [originalBackground, false]]);
+  await page.locator("#utility-menu-toggle").click();
+  await page.locator("#set-default-abilities").click();
+  await page.locator("#ability-choice-point-buy").click();
+  assert.equal(await page.inputValue("#point-buy-background"), initialBackground);
   assert.equal(await page.locator("#point-buy-apply").isEnabled(), true, "unused points do not disable apply");
   await page.locator("#point-buy-apply").click();
   assert.match(await page.locator("#point-buy-exit-message").textContent(), /還有 27 點未使用/);
@@ -200,6 +248,7 @@ async function main() {
     const errors = [];
     page.on("pageerror", error => errors.push(String(error)));
     const url = `http://127.0.0.1:${server.address().port}/?analytics=owner`;
+    if (!process.argv.includes("--dice-only")) await validateSkillAbilities(browser, url);
     await gotoWorkspaceSheet(page, url);
     if (await page.locator("#legal-ack-btn").isVisible()) await page.locator("#legal-ack-btn").click();
     if (process.argv.includes("--point-buy-only")) {

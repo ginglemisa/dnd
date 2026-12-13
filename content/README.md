@@ -29,6 +29,8 @@
 | 私人內容包補充既有職業（目前只有 `multiclass`；公開職業都已經寫了，不能再補） | `content/private/class-extensions/<職業 ID>.yaml` |
 | 格式定義（JSON Schema） | `content/schema/` |
 
+技能依 `rules/core.yaml` 的 `skills` 分組並計算，組內順序沿用 YAML。技能名稱是角色欄位 ID 的一部分。`rules/conditions.yaml` 的狀態與危害 `key` 會寫進跑團存檔，快速創角的職業類型 ID 會寫進草稿。這些識別由 [rule-id-baseline.json](../rule-id-baseline.json) 保護，改名或移除前須先處理[舊資料相容](../docs/DATA-COMPATIBILITY.md#版本未知資料與穩定識別)。
+
 `content/private/` 在 git 裡只有資料夾結構（`README.md` 與各子資料夾的 `.gitkeep`），放進去的內容檔一律被 git 忽略，只存在你的電腦；公開網站不會出現私人內容。兼職規則只能有一份：`content/srd/rules/multiclass.yaml` 已經有了，私人內容包再放 `rules/multiclass.yaml` 時建置失敗。
 
 本機執行 `npm run build`（或 `npm run dev`）時，私人內容包的子職與 `class-extensions/` 會寫進根目錄的 `class-content.private.generated.js`（同樣被 git 忽略），網站在公開資料之後載入它，你的電腦上就看得到私人子職（例如子職選單出現兩個以上的選項）。私人內容包裡沒有職業與子職、上線建置或執行 `npm run build -- --public-only` 時，這個檔案是空的，網站只有公開內容；離線角色卡一律只含公開內容。私人內容包的持久化 ID 另列在 `content/private/class-id-baseline.json`。
@@ -522,7 +524,7 @@ description: |
 - 建置檢查技能、工具與工具組、專長（須是起源專長）、法術列表的職業是否存在。
 - `npm run build` 產生根目錄的 `background-content.generated.js`：`backgroundRules` 是結構化規則（含 `source`），`backgroundText` 是組好的顯示文字。網站經 `character-rules.js` 的 `getBackgroundRules`、`getBackgroundText`、`getBackgroundSource` 讀取，不從顯示文字反推規則。
 - 自訂背景不是內容檔：作品在自訂內容庫（`user-content.js`，ID `user-bg-…`），掛成同樣的規則結構（`backgroundRules[作品 ID]`，來源 `user`），來源標籤是「自創」（只在選單分組、分享頁與總覽出現；內容檔的 `extended` 才是「擴充」）。內建背景 ID 不能用 `user-` 開頭（建置檢查）。
-- 快速創角的背景卡片有自己的順序（`quick-build.js` 的 `BACKGROUND_ORDER`），新增背景時要加進去，也要在 `DEFAULT_ABILITIES_BY_BUILD_AND_BACKGROUND` 補每個職業的預設屬性（回歸測試會檢查）；背景的起源專長要在 `ORIGIN_FEAT_BLURBS` 有一句簡介。
+- 快速創角的背景卡片順序在 `quick-build.js` 的 `BACKGROUND_ORDER`，起源專長簡介在 `ORIGIN_FEAT_BLURBS`。推薦配點寫在 [quick-build.yaml](srd/quick-build.yaml) 的 `abilityPresets`。有 `classTypes` 的職業須為每個類型提供完整的 `職業ID:類型ID` 鍵，其他職業直接用職業 ID。未另指定配點的背景會沿用同一配置的預設分數，依該背景可選的屬性安排加值。
 
 ## 種族
 
@@ -617,7 +619,7 @@ pdf:
 
 - 建置檢查技能、法術、自選戲法、語言、資源與動作的對應，以及 `race-id-baseline.json`（種族 ID、血統選單與選項值、草稿欄位與值、跑團動作 key、資源 key、勾選框前綴、種族法術來源識別碼）。
 - `npm run build` 產生根目錄的 `race-content.generated.js`：`raceRules` 是結構化規則，`raceText` 是組好的顯示文字（種族頁 HTML、跑團純文字、動作說明、提示、PDF 行）。網站經 `character-rules.js` 的 `getRaceRules`、`getRaceText`、`getAllRaceRules`、`getRaceChoiceOption` 讀取，不從顯示文字反推規則。
-- 快速創角的種族卡片說明、血統短評與完成摘要是快速創角自己的介紹文字，留在 `quick-build.js`（以種族 ID 與草稿值為 key）；新增種族或血統時要補上（回歸測試會檢查）。
+- 新增種族或血統時，在 [quick-build.yaml](srd/quick-build.yaml) 補上種族卡片說明（`raceCards`，以種族 ID 為鍵）或血統短評（`lineages`，以草稿值為鍵）。建置會核對是否齊全。
 
 ## 法術
 

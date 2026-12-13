@@ -14,6 +14,31 @@ classCards:
   warlock: 透過超自然契約，換取力量與獨特魔法。
   wizard: 學習大量法術，靠知識與事前準備應付各種情況。
 
+# 類型 ID 會存入草稿，並與職業 ID 組成 abilityPresets 的鍵。
+classTypes:
+  cleric:
+    - id: guardian
+      label: 守護者
+      description: |-
+        獲得軍用武器熟練與重甲訓練
+        適合站上前線近戰
+    - id: thaumaturge
+      label: 魔術使
+      description: |-
+        額外學會 1 個牧師戲法
+        奧祕和宗教檢定額外加感知調整值（至少 +1）
+  fighter:
+    - id: strength
+      label: 力量型
+      description: |-
+        先幫你把力量配高
+        適合穿重甲、用巨劍等近戰武器
+    - id: dexterity
+      label: 敏捷型
+      description: |-
+        先幫你把敏捷配高
+        適合用長弓、彎刀等靠敏捷的武器
+
 raceCards:
   dragonborn: 中型。可用吐息攻擊，並抗一種傷害（減半）；黑暗中可視物；5 級起可短暫飛行。
   dwarf: 中型。毒素傷害減半、HP 較高；黑暗中可視物（120 呎）；可感知石地上的震動。

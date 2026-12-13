@@ -8951,7 +8951,7 @@ async function verifyLevelTenPersistence(browser, url) {
 
 async function verifySaveFormat(browser, url) {
   const page = await newUiPage(browser);
-  const transientIds = ["spell-search", "equipment-search", "dice-system-toggle", "money-note", "money-amount", "money-currency",
+  const transientIds = ["point-buy-background", "spell-search", "equipment-search", "dice-system-toggle", "money-note", "money-amount", "money-currency",
     "money-pp", "money-gp", "money-sp", "money-cp", "money-adjust-pp", "money-adjust-gp", "money-adjust-sp", "money-adjust-cp", "money-adjust-note"];
   try {
     await gotoWorkspaceSheet(page, url);
@@ -18826,7 +18826,7 @@ async function verifyTabLock(browser, url) {
 
 async function main() {
   const sections = new Set(process.argv.slice(2));
-  for (const flag of sections) assert(["--guides-only", "--appearance-only", "--dialogs-only", "--gestures-only", "--journal-only", "--pdf-only", "--pdf-fields-only", "--data-only", "--character-safety-only", "--first-load-only", "--library-limits-only", "--work-names-only", "--user-items-only", "--fixed-bonuses-only", "--share-only", "--subclass-only", "--subclass-resources-only", "--multiclass-only", "--tab-lock-only", "--offline-cache-only"].includes(flag), `Unknown option: ${flag}`);
+  for (const flag of sections) assert(["--guides-only", "--appearance-only", "--dialogs-only", "--gestures-only", "--journal-only", "--pdf-only", "--pdf-fields-only", "--data-only", "--character-fields-only", "--character-safety-only", "--first-load-only", "--library-limits-only", "--work-names-only", "--user-items-only", "--fixed-bonuses-only", "--share-only", "--subclass-only", "--subclass-resources-only", "--multiclass-only", "--tab-lock-only", "--offline-cache-only"].includes(flag), `Unknown option: ${flag}`);
   assert(sections.size <= 1, "Choose at most one UI section");
   const all = sections.size === 0;
   const html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
@@ -18871,6 +18871,15 @@ async function main() {
     if (all || sections.has("--data-only")) { await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserBackground(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassCasting(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyUserSpellLine(browser, url); await verifyUserGrantedShortRestSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyOptionLibraries(browser, url); await verifyOptionLibraryEditor(browser, url); await verifyOptionLibraryFlows(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
     if (all || sections.has("--data-only") || sections.has("--share-only")) await verifyUserToggleStates(browser, url);
     if (all || sections.has("--data-only") || sections.has("--share-only")) await verifyToggleStateSavesAndShare(browser, url);
+    // 角色表單、動態欄位與技能的針對性重跑，這些案例也全部包含在 --data-only。
+    if (sections.has("--character-fields-only")) {
+      await verifySaveFormat(browser, url);
+      await verifyMulticlassProficienciesAndHp(browser, url);
+      await verifyClassOptionMemory(browser, url);
+      await verifyBackgroundSkillAutoTick(browser, url);
+      await verifyAutoCalculatedChecks(browser, url);
+      await verifyShareReadonlyMode(browser, url);
+    }
     if (sections.has("--character-safety-only")) await verifyCharacterDataSafety(browser, url);
     if (sections.has("--fixed-bonuses-only")) await verifyUserFixedBonusEditor(browser, url);
     if (all || sections.has("--data-only") || sections.has("--user-items-only")) await verifyCustomItemCasting(browser, url);

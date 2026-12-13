@@ -1,9 +1,23 @@
 {
   "$id": "quick-build.schema.json",
   "type": "object", "additionalProperties": false,
-  "required": ["classCards", "raceCards", "lineages", "loadouts", "abilityPresets"],
+  "required": ["classCards", "classTypes", "raceCards", "lineages", "loadouts", "abilityPresets"],
   "properties": {
     "classCards": { "$ref": "#/definitions/textMap" },
+    "classTypes": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array", "minItems": 1,
+        "items": {
+          "type": "object", "additionalProperties": false, "required": ["id", "label", "description"],
+          "properties": {
+            "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+            "label": { "$ref": "#/definitions/text" },
+            "description": { "$ref": "#/definitions/text" }
+          }
+        }
+      }
+    },
     "raceCards": { "$ref": "#/definitions/textMap" },
     "lineages": { "$ref": "#/definitions/textMap" },
     "loadouts": {

@@ -138,16 +138,7 @@
   const CLASS_ORDER = Object.keys(CLASS_CARD_DESCRIPTIONS);
   const CLASS_LABELS = Object.fromEntries(CLASS_ORDER.map(id => [id, window.getClassRules(id).name]));
   const MAGIC_INITIATE_SPELL_CLASSES = new Set(["cleric", "druid", "wizard"]);
-  const CLASS_TYPE_OPTIONS = {
-    cleric: [
-      { id: "guardian", label: "守護者", description: "獲得軍用武器熟練與重甲訓練\n適合站上前線近戰" },
-      { id: "thaumaturge", label: "魔術使", description: "額外學會 1 個牧師戲法\n奧祕和宗教檢定額外加感知調整值（至少 +1）" }
-    ],
-    fighter: [
-      { id: "strength", label: "力量型", description: "先幫你把力量配高\n適合穿重甲、用巨劍等近戰武器" },
-      { id: "dexterity", label: "敏捷型", description: "先幫你把敏捷配高\n適合用長弓、彎刀等靠敏捷的武器" }
-    ]
-  };
+  const CLASS_TYPE_OPTIONS = recommendations.classTypes;
   // 牧師的類型是神聖使命（規則選擇），戰士的類型只決定預填屬性，兩者的標題與引導句不同。
   const CLASS_TYPE_COPY = {
     cleric: { name: "神聖使命", lead: "選擇你侍奉神祇的方式：披甲上陣，還是鑽研學識？" },

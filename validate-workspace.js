@@ -976,6 +976,66 @@ async function verifyGuideSettings(browser, url) {
   console.log("Workspace: independent guide settings, legacy defaults, backup and share boundaries passed.");
 }
 
+function verifyRuleIdBaseline() {
+  const { checkRuleIdBaseline } = require("./tools/content/rule-ids");
+  const { readYamlFile } = require("./tools/content/yaml");
+  const read = name => readYamlFile(path.join(__dirname, "content/srd", name));
+  const reference = read("rules/conditions.yaml");
+  const core = read("rules/core.yaml");
+  const quickBuild = read("quick-build.yaml");
+  assert.deepEqual(checkRuleIdBaseline(reference, core, quickBuild), []);
+  for (const field of ["conditions", "hazards"]) {
+    const [first, ...rest] = reference[field];
+    const changed = { ...reference, [field]: [{ ...first, key: first.key + "2" }, ...rest] };
+    const problems = checkRuleIdBaseline(changed, core, quickBuild);
+    assert.equal(problems.length, 2, field + " rename must report both the lost and the new key");
+    assert.ok(problems.some(message => message.includes(first.key) && !message.includes(first.key + "2")));
+  }
+}
+
+async function verifyRebuiltCharacterFields(browser, url) {
+  verifyRuleIdBaseline();
+  const page = await browser.newPage();
+  try {
+    await enterHome(page, url);
+    await createCard(page);
+    const initial = await page.evaluate(async () => {
+      applyStateObject({ __saveVersion: 12, class: "fighter", level: "6", background: "soldier",
+        "point-buy-background": "criminal", activeConditions: ["blinded", "burning"], "prof-運動": true });
+      const draft = document.getElementById("point-buy-background").value;
+      const change = (id, value) => {
+        const field = document.getElementById(id);
+        field.value = value;
+        field.dispatchEvent(new Event("change", { bubbles: true }));
+      };
+      change("class", "ranger");
+      change("level", "3");
+      // 先提交職業與等級，確保只有新下拉選單的 change 會觸發下一次存檔。
+      if (!await saveAllFields()) throw new Error("initial save failed");
+      change("language-extra-2", "common-sign");
+      return { draft, dirty: autosaveDirty };
+    });
+    assert.equal(initial.dirty, true, "a rebuilt language choice schedules its own autosave");
+    assert.equal(initial.draft, "", "old point buy drafts are ignored");
+    await page.waitForFunction(() => !autosaveDirty, null, { polling: 250, timeout: 25000 });
+    assert.equal(await page.evaluate(async () => {
+      const card = await WorkspaceCharacters.get(WorkspaceCharacters.getActive().id);
+      return card.state["language-extra-2"];
+    }), "common-sign", "the language is committed before pagehide can flush it");
+    await page.reload();
+    await waitCard(page);
+    const { state, shared } = await page.evaluate(() => ({ state: collectStateObject(), shared: collectShareState() }));
+    for (const data of [state, shared]) {
+      assert.equal(data["language-extra-2"], "common-sign");
+      assert.equal(data.background, "soldier");
+      assert.equal(Object.hasOwn(data, "point-buy-background"), false);
+      assert.equal(data["prof-運動"], true);
+    }
+    assert.deepEqual(state.activeConditions, ["blinded", "burning"]);
+  } finally { await page.close(); }
+  console.log("Workspace: rebuilt language autosave, legacy fields, conditions and hazards passed.");
+}
+
 async function main() {
   const server = serve();
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
@@ -984,6 +1044,7 @@ async function main() {
   const browser = await engine.launch();
   try {
     if (!process.argv.includes("--capacity-only")) {
+      await verifyRebuiltCharacterFields(browser, url);
       await verifyGuideSettings(browser, url);
       await verifyLegacyMigrationRetry(browser, url);
       await verifyDamagedLegacyAutosave(browser, url);

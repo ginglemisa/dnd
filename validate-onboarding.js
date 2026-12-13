@@ -2068,7 +2068,21 @@ async function verifyQuickBuildBackgroundCards(browser, url) {
 }
 
 // 快速創角的推薦、說明文字與規則摘要要涵蓋內容檔的每個選項，詳情視窗也要實際顯示在創角視窗之上。
+function verifyAbilityPresetKeys() {
+  const { readYamlFile } = require("./tools/content/yaml");
+  const { checkAbilityPresetKeys } = require("./tools/core-rules");
+  const data = readYamlFile(path.join(__dirname, "content/srd/quick-build.yaml"));
+  checkAbilityPresetKeys(data);
+  for (const [key, typo] of [["cleric:guardian", "cleric:guardain"], ["wizard", "wizard:typo"]]) {
+    const { [key]: preset, ...rest } = data.abilityPresets;
+    assert.ok(preset);
+    assert.throws(() => checkAbilityPresetKeys({ ...data, abilityPresets: { ...rest, [typo]: preset } }),
+      error => error.message.includes("abilityPresets") && error.message.includes(key) && error.message.includes(typo));
+  }
+}
+
 async function verifyQuickBuildGuidanceCopy(browser, url) {
+  verifyAbilityPresetKeys();
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const errors = [];
   page.on("pageerror", error => errors.push(String(error)));

@@ -1,4 +1,40 @@
 const SEARCH_EXPERT_SKILLS = new Set(["洞悉", "調查", "察覺"]);
+
+// 在綁定檢定事件和還原角色前建立一次。HTML 只安排欄位位置，技能名稱仍沿用舊存檔的 ID。
+function buildSkillGrid() {
+  const template = document.getElementById("skill-cell-template");
+  const skills = Object.entries(CoreRules.skills);
+  for (const stack of document.querySelectorAll(".skill-grid [data-skill-abilities]")) {
+    for (const ability of stack.dataset.skillAbilities.split(" ")) {
+      const rows = skills.filter(([, id]) => id === ability);
+      if (!rows.length) continue;
+      const label = CoreRules.abilities[ability];
+      const group = document.createElement("div");
+      group.className = "skill-group";
+      group.innerHTML = '<h4 class="skill-group-heading"><span></span><span class="skill-group-mod"></span></h4>';
+      group.querySelector("span").textContent = label;
+      group.querySelector(".skill-group-mod").dataset.ability = ability;
+      for (const [skill] of rows) {
+        const cell = template.content.firstElementChild.cloneNode(true);
+        const tip = cell.querySelector(".skill-tip");
+        tip.dataset.skill = skill;
+        tip.textContent = skill;
+        cell.querySelector(".skill-ability").textContent = `(${label})`;
+        for (const box of cell.querySelectorAll("[data-rank-kind]")) {
+          const kind = box.dataset.rankKind;
+          box.id = `${kind}-${skill}`;
+          box.dataset.skillRank = skill;
+          box.setAttribute("aria-label", `${skill} ${kind === "exp" ? "專精" : "熟練"}`);
+        }
+        cell.querySelector('[data-calculation="skill"]').id = "skill-" + skill;
+        group.append(cell);
+      }
+      stack.append(group);
+    }
+  }
+}
+buildSkillGrid();
+
 // 語言清單在 sheet-utils.js（BASE_LANGUAGE_OPTIONS、RARE_LANGUAGE_OPTIONS）；職業額外語言的選單在稀有語言前加一行標題。
 const EXTRA_LANGUAGE_OPTIONS = [
   { value: "", label: "↓稀有語言↓", disabled: true },
@@ -214,6 +250,7 @@ function updateExtraLanguageFields() {
   }).join("");
 
   container.innerHTML = `<div>${extraFieldsHtml}</div>`;
+  if (!window.demoTour) setupAutoSave(container);
   container.querySelectorAll("select:not(:disabled)").forEach(select => {
     const previousValue = previousValues.get(select.id);
     if (previousValue && [...select.options].some(option => option.value === previousValue && !option.disabled)) {
