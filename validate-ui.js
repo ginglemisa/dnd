@@ -5017,7 +5017,7 @@ async function verifyClassFeatureTableJumps(browser, url) {
     };
   });
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.SpellManagement && window.TabletopMode);
     await page.evaluate(() => { document.getElementById("legal-close-btn")?.click(); window.onboardingTour?.finish?.(); });
 
@@ -5082,7 +5082,7 @@ async function verifyClassFeatureTableJumps(browser, url) {
 async function verifyDruidTerrainTable(browser, url) {
   const page = await newUiPage(browser, { viewport: { width: 375, height: 812 }, reducedMotion: "reduce" });
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.SpellManagement && window.TabletopMode);
     await page.evaluate(() => { document.getElementById("legal-close-btn")?.click(); window.onboardingTour?.finish?.(); });
     await page.evaluate(() => { applyStateObject({ class: "druid", level: "10", "druid-land": "arid" }); openCharacterFeatures("class"); });
@@ -12899,7 +12899,7 @@ async function verifyUserItems(browser, url) {
 async function verifyUserNewGear(browser, url) {
   const page = await newUiPage(browser, { viewport: { width: 375, height: 812 }, reducedMotion: "reduce" });
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.UserContent && window.Inventory && window.MagicItemCatalog);
     await page.evaluate(() => applyWorkspaceCharacterWithLibrary({ class: "fighter", level: "1", race: "human", background: "soldier", str: "10", dex: "16", __userContent: { version: 1, feats: [] } }));
     const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
@@ -14222,7 +14222,7 @@ async function verifySpellPaymentFields(page, row) {
 async function verifyUserClassOptionEditor(browser, url) {
   const page = await newUiPage(browser, { reducedMotion: "reduce" });
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
     await page.evaluate(async () => { await applyWorkspaceCharacterWithLibrary({ class: "warlock", level: "7", race: "human", background: "soldier", cha: "16", __userContent: { version: 1, feats: [] } }); });
     await page.evaluate(() => { void UserContent.openLibraryOverview(); });
@@ -14836,7 +14836,7 @@ async function verifyUserGrantedSpellEditor(browser, url) {
     await page.waitForFunction(() => document.querySelectorAll('.app-dialog[data-variant="spellbook"][aria-hidden="false"]').length === 0);
   };
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries && window.Spellbook?.openSpellChooser);
     await page.evaluate(() => applyStateObject({ class: "ranger", level: "5", race: "human", background: "sage" }));
     await page.evaluate(() => { void UserContent.openFeatEditor(); });
@@ -16828,7 +16828,7 @@ async function verifyUserFixedBonusEditor(browser, url) {
     return message && !message.hidden ? message.textContent : "";
   });
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
     await page.evaluate(() => { UserContent.replaceLibrary(undefined); applyStateObject({ class: "fighter", level: "5", race: "human", background: "soldier" }); void UserContent.openFeatEditor(); });
     await editor.waitFor();
