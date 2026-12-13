@@ -276,7 +276,7 @@ function hideSkillPopup({ restoreFocus = false } = {}) {
 
 // ====== 計算浮層與計算說明視窗 =====
 // 一般角色卡上標了 data-calculation 的數字（武器命中與傷害、先攻、豁免、技能、最大 HP、AC 等）：
-// 點擊或聚焦後按 Enter 時，向 index.html 的 getCalculationTip(trigger) 要內容，規則與數字都由它算，這裡只負責顯示。
+// 點擊或聚焦後按 Enter 時，向 sheet-checks.js 的 getCalculationTip(trigger) 要內容，規則與數字都由它算，這裡只負責顯示。
 // 內容：{ kind: "popup" | "dialog", title, summary?, rows: [{ label, detail?, expression?, value }], total: { label, value }, notes? }；
 // 回傳 null 表示目前不提供（自動計算關閉、欄位空白等）。popup 是貼在數字下方的浮層，dialog 用 AppDialog 開視窗。
 if (typeof document !== "undefined") (function setupCalculationPopup() {

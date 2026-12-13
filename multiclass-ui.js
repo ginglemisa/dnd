@@ -625,7 +625,7 @@
 
   // ── 總等級的計算浮層（B7；M1：逐項列出，待選與找不到的照樣算） ──
 
-  /** index.html 的 getCalculationTip() 用：總等級的浮層內容；沒開兼職或沒選起始職業時 null。 */
+  /** sheet-checks.js 的 getCalculationTip() 用：總等級的浮層內容；沒開兼職或沒選起始職業時 null。 */
   function getTotalLevelTip() {
     if (!isEnabled()) return null;
     const entries = getEntries();

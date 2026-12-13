@@ -12929,7 +12929,7 @@
 
   const MISSING_RACE_TEXT = "這台裝置的資料庫裡找不到這個角色選的自創種族。角色卡會保留這個選擇，但在找回之前不會生效（計算時當作沒有種族）。";
   /**
-   * 角色能力視窗的種族頁（index.html 的 updateRaceFeature 畫完後呼叫）：自訂種族的特質照目前選的值重畫，下面接玩家選的下拉；
+   * 角色能力視窗的種族頁（sheet-features.js 的 updateRaceFeature 畫完後呼叫）：自訂種族的特質照目前選的值重畫，下面接玩家選的下拉；
    * 角色選的自訂種族找不到時寫一段說明與找回來的方法。
    */
   function decorateRaceFeatures(container) {
@@ -19989,7 +19989,7 @@
     return Boolean((globalScope.MagicItemCatalog?.getAll?.() || []).some(item => item.name === name) || globalScope.Inventory?.getCatalogItem?.(name));
   }
 
-  // 寫進內容庫；renames（[[舊目錄名稱, 新目錄名稱]]）交給 index.html 的 afterUserItemsChange()，同一批更新目前角色的裝備欄位再對應物品欄（規劃 22.6 第 3 點）。
+  // 寫進內容庫；renames（[[舊目錄名稱, 新目錄名稱]]）交給 sheet-attacks.js 的 afterUserItemsChange()，同一批更新目前角色的裝備欄位再對應物品欄（規劃 22.6 第 3 點）。
   let pendingItemRenames = [];
   async function commitItem(item, { remove = false, expectedRevision, renames = [] } = {}) {
     const result = await writeLibrary(current => {

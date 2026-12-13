@@ -1,11 +1,11 @@
 /**
  * 法術頁：法表與準備、已選法術清單、法術位、免費次數與法術描述（傳統 script，不使用 defer）。
  *
- * - 自 index.html 原封搬出，留在最後一段角色卡 script 的原位置同步載入：
+ * - 同步載入，維持角色卡腳本的執行順序：
  *   前段（裝備）在本檔之前、後段（浮窗、存檔、分享、初始化）在本檔之後執行。
  * - 頂層保留原有的版面觀察器、法術總覽收合初始化與按鈕事件綁定，
  *   只呼叫本檔內的函式；新增頂層程式時不可依賴後段 script 的宣告。
- * - 維持全域名稱供 index.html、spellbook.js、tabletop-*.js、search.js 等呼叫。
+ * - 維持全域名稱供角色卡、spellbook.js、tabletop-*.js、search.js 等呼叫。
  */
 // ====== 法術下拉產生用 ======
 
@@ -200,9 +200,9 @@ function getSpellSourceClassOptions() {
 const SPELL_RING_NAMES = Object.freeze(["一", "二", "三", "四", "五", "六", "七", "八", "九"]);
 const SPELL_RING_SLOT_CAPACITY = Object.freeze([4, 3, 3, 3, 4, 2, 2, 1, 1]);
 // 契約魔法卡（兼職 C6）：契約法術位和其他職業的法術位都有時另一張卡（#pactslot-row、#pactslot-{n}；契術師表最多 4 格），
-// 存檔只記用了幾格（index.html 的 __pactSlotsUsed）。只有契約法術位時照舊放在那一環的卡片裡，不出現這張卡。
+// 存檔只記用了幾格（character-migrations.js 的 __pactSlotsUsed）。只有契約法術位時照舊放在那一環的卡片裡，不出現這張卡。
 const PACT_SLOT_CAPACITY = 4;
-// 存檔只記每環已用幾格（index.html 的 __spellSlotsUsed），所以這裡加減格子不影響存檔格式。
+// 存檔只記每環已用幾格（character-migrations.js 的 __spellSlotsUsed），所以這裡加減格子不影響存檔格式。
 const SPELL_RING_CONFIGS = Object.freeze(SPELL_RING_SLOT_CAPACITY.map((maxSlots, index) => {
   const ring = index + 1;
   return Object.freeze({ ring, name: `${SPELL_RING_NAMES[index]}環`, maxSlots,
@@ -588,7 +588,7 @@ function updatePreparedSpellCounts() {
   if (limit !== null && prepared > limit) warnings.push(`已準備 ${prepared}／${limit}，超出 ${prepared - limit} 個。`);
   if (Number.isFinite(cantripLimit) && cantrips > cantripLimit) warnings.push(`戲法 ${cantrips}／${cantripLimit}，超出 ${cantrips - cantripLimit} 個。`);
   if (warnings.length) warnings.push("請在『準備法術』取消選取；回到上限內才能新增。");
-  // 找不到角色選的自創子職時，法術頁上方那一句已經寫了保留幾個（index.html 的 isMissingUserSubclassWithSpells()），這裡不重複。
+  // 找不到角色選的自創子職時，法術頁上方那一句已經寫了保留幾個（sheet-checks.js 的 isMissingUserSubclassWithSpells()），這裡不重複。
   if (unavailable && !window.isMissingUserSubclassWithSpells?.()) warnings.push(`另保留 ${unavailable} 個目前不可用的選擇，恢復資格後即可使用；可在『準備法術』查看或取消。`);
   if (status && castingEntry?.level && warnings.length) { status.textContent = warnings.join(" "); status.hidden = false; }
 }
@@ -840,7 +840,7 @@ function resetSpellSlotsAfterCharacterChange() {
 
 // ── 施法能力逐職業一列（兼職 C6，MULTICLASS-PLAN 決定 24、C6 的 A2） ──
 // 開了兼職、而且起始職業以外還有會施法的職業時才有：第一列照舊是 #spellcasting-ability 那四格（起始職業；起始職業不會施法時叫「其他來源」，
-// 只在專長、種族、給予法術用得到時出現，見 index.html 的 isPrimarySpellcastingRowNeeded()），下面每個會施法的兼職職業一列：
+// 只在專長、種族、給予法術用得到時出現，見 sheet-checks.js 的 isPrimarySpellcastingRowNeeded()），下面每個會施法的兼職職業一列：
 // 施法屬性下拉是 __multiclass 那一筆 options 的鏡像（data-state-transient），三個數字唯讀、一律照算（C6 的 B1）。
 const OTHER_SPELL_SOURCE_LABEL = "其他來源";
 const OTHER_SPELL_SOURCE_TIP = "專長（例如魔法學徒）、種族給的法術，以及施法屬性設成「角色卡的施法屬性」的法術，都用這一列的數字。";

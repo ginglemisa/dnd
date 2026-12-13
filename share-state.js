@@ -1,3 +1,48 @@
+function bytesToBase64Url(bytes) {
+  let binary = "";
+  bytes.forEach(b => { binary += String.fromCharCode(b); });
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function base64UrlToBytes(base64url) {
+  const b64 = base64url.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = b64 + "=".repeat((4 - (b64.length % 4 || 4)) % 4);
+  const binary = atob(padded);
+  return Uint8Array.from(binary, ch => ch.charCodeAt(0));
+}
+
+async function compressJson(json) {
+  if (typeof CompressionStream !== "function") return null;
+  const input = new TextEncoder().encode(json);
+  const stream = new Blob([input]).stream().pipeThrough(new CompressionStream("gzip"));
+  const buffer = await new Response(stream).arrayBuffer();
+  return new Uint8Array(buffer);
+}
+
+async function decompressJson(bytes) {
+  if (typeof DecompressionStream !== "function") {
+    throw new Error("此瀏覽器不支援壓縮分享還原");
+  }
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  const parts = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > CHARACTER_DATA_LIMITS.bytes) {
+        await reader.cancel();
+        throw new RangeError("解壓後的角色資料超過 2 MiB 安全限制");
+      }
+      parts.push(decoder.decode(value, { stream: true }));
+    }
+    return parts.join("") + decoder.decode();
+  } finally { reader.releaseLock(); }
+}
+
 const SHARE_STATE_VERSION = 1;
 const SHARE_ALWAYS_INCLUDED_IDS = new Set([
   DERIVED_CHECKS_STATE_KEY,

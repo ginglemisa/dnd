@@ -125,3 +125,47 @@ function collectStateObject(options = {}) {
   Object.assign(data, window.TabletopMode?.collectState?.() || {});
   return data;
 }
+
+function isUsedCountCheckbox(el) {
+  return el.type === "checkbox" && (/^(?:spellslot\d+-\d+|pactslot-\d+|free-spell-use-.+)$/.test(el.id) || Boolean(getRaceResourceOfCheckboxId(el.id)));
+}
+function getPactSlotBoxes() {
+  return Array.from(document.querySelectorAll('#pactslot-row input[type="checkbox"][id^="pactslot-"]'));
+}
+function getSpellSlotBoxGroups() {
+  return Array.from(document.querySelectorAll('[id^="spellslot"][id$="-row"]')).flatMap(row => {
+    const ring = /^spellslot(\d+)-row$/.exec(row.id)?.[1];
+    return ring ? [[ring, Array.from(row.querySelectorAll(`input[type="checkbox"][id^="spellslot${ring}-"]`))]] : [];
+  });
+}
+function getRaceResourceBoxGroups() {
+  const number = (resource, box) => Number(box.id.slice(resource.checkbox.length));
+  return getRaceCheckboxResources().map(resource => [resource.key, Array.from(document.querySelectorAll(`input[type="checkbox"][id^="${resource.checkbox}"]`))
+    .filter(box => getRaceResourceOfCheckboxId(box.id) === resource).sort((a, b) => number(resource, a) - number(resource, b))]);
+}
+function collectUsedCounts(groups) {
+  return Object.fromEntries(groups.map(([key, boxes]) => [key, boxes.filter(box => box.checked).length]).filter(([, used]) => used > 0));
+}
+// 區塊存在才還原（沒列到的組是 0）；區塊不存在時不動畫面，和以前「沒有那個欄位就不動」相同。
+function restoreUsedCounts(groups, counts) {
+  if (!isUsedCountMap(counts)) return;
+  groups.forEach(([key, boxes]) => boxes.forEach((box, index) => { box.checked = index < (counts[key] || 0); }));
+}
+function restoreCharacterSpellSlotUses(data) {
+  const ordinary = data[SPELL_SLOTS_USED_STATE_KEY];
+  const pact = isValidPactSlotsUsed(data[PACT_SLOTS_USED_STATE_KEY]) ? data[PACT_SLOTS_USED_STATE_KEY] : 0;
+  if (data[SPELL_SLOT_BANKS_STATE_KEY] !== true && !window.getCharacterCustomClassStatus?.().hasCustom) {
+    restoreUsedCounts(getSpellSlotBoxGroups(), ordinary);
+    getPactSlotBoxes().forEach((box, index) => { box.checked = !box.disabled && index < pact; });
+    return;
+  }
+  const counts = isUsedCountMap(ordinary) ? Object.fromEntries(SPELL_RING_CONFIGS
+    .map(({ ring, maxSlots }) => [ring, Math.min(ordinary[ring] || 0, maxSlots)]).filter(([, count]) => count > 0)) : {};
+  const layout = getCharacterSpellSlotState();
+  const pactRing = getFoldedPactSlotRing(layout);
+  const unavailableRegular = data[SPELL_SLOT_BANKS_STATE_KEY] === true ? data[UNAVAILABLE_REGULAR_SLOTS_STATE_KEY] : null;
+  // 舊檔有分開的契約用量，或環階或格數超過契約卡，便能確定環階用量屬於普通法術位。其他舊檔照當前版面還原。
+  const legacyFolded = data[SPELL_SLOT_BANKS_STATE_KEY] !== true && !pact && pactRing
+    && Object.entries(counts).every(([ring, count]) => Number(ring) === pactRing && count <= layout.slots[pactRing - 1]);
+  restoreSpellSlotBanks(legacyFolded ? { regular: {}, pact: counts[pactRing] || 0 } : { regular: counts, pact, unavailableRegular }, layout);
+}

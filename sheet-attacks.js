@@ -638,7 +638,7 @@ function afterUserItemsChange(renames = []) {
     refreshWeaponSelections();
     refreshArmorSelection();
     window.InventoryUI?.syncEquippedSlots();
-    // 物品欄的名稱、效果與裝備下拉照「物品欄變動」重畫與重算（index.html 的 inventory:change 監聽、物品欄標籤）。
+    // 物品欄的名稱、效果與裝備下拉照「物品欄變動」重畫與重算（sheet-init.js 的 inventory:change 監聽、物品欄標籤）。
     document.dispatchEvent(new CustomEvent("inventory:change", { detail: { reason: "catalog" } }));
     // 名稱改了加值不一定變：攻擊列與裝備摘要的名稱另外重畫。
     updateEquipmentLoadoutSummary();

@@ -26,7 +26,7 @@
     class: "職業", feat: "專長", subclass: "子職", spell: "法術", race: "種族", background: "背景", invocation: "魔能祈喚", metamagic: "超魔法",
     weapon: "武器", shield: "盾牌", item: "物品", armor: "護甲"
   });
-  // 分享頁（index.html 在掛上內容庫之前設好 SHARE_MODE）才把「自創」寫在名稱後。
+  // 分享頁（sheet-init.js 在掛上內容庫之前設好 SHARE_MODE）才把「自創」寫在名稱後。
   const showsUserContentTag = () => globalScope.SHARE_MODE === true;
 
   /** 背景來源：內建背景為內容檔的 source（srd／extended），自創背景為 user；沒有選擇或不認得時為空字串。讀取來源只經過這裡。 */
@@ -1309,7 +1309,7 @@
         if (context.levelBlank) state.blank = true;
         return level;
       }
-      // context.proficiencyBonus：角色卡算好的熟練加值（含魔法物品，index.html 的 getProficiencyBonus）；沒給時依等級。
+      // context.proficiencyBonus：角色卡算好的熟練加值（含魔法物品，sheet-checks.js 的 getProficiencyBonus）；沒給時依等級。
       if (name === "proficiencyBonus") return Number.isFinite(context.proficiencyBonus) ? context.proficiencyBonus : calculateProficiencyBonus(level);
       if (Object.hasOwn(ABILITY_MODIFIER_TOKENS, name)) {
         const raw = String(context.abilityScores?.[ABILITY_MODIFIER_TOKENS[name]] ?? "").trim();
@@ -2384,7 +2384,7 @@
 
   /**
    * 內容檔職業能力與種族特質的無條件優勢（advantage）：{ 目標: [來源…] }，來源寫「運動健將（勇士 3 級）」「侏儒狡黠（侏儒）」。
-   * 角色卡的圓框 A（getRollModeMarks）與跑團的優勢標籤（index.html 的 getTabletopRollModes）都讀這裡，不另寫一份。
+   * 角色卡的圓框 A（getRollModeMarks）與跑團的優勢標籤（sheet-loadout.js 的 getTabletopRollModes）都讀這裡，不另寫一份。
    * classes：[{ classId, level, subclassId }]（getCharacterClassEntries() 的形狀；職業能力看那個職業的等級）；
    * totalLevel：角色等級（種族特質看總等級）；race：種族 ID。目標同 expandRollModeTarget。
    */
@@ -2411,7 +2411,7 @@
 
   /**
    * 護甲與重型武器的劣勢（純計算）：{ 標記鍵: [來源…] }（已是標記鍵，不再展開）。角色卡的圓框 D（getRollModeMarks）與
-   * 跑團的抵銷（index.html 的 getTabletopRollModes：只拿來抵銷優勢，不顯示自己的劣勢標籤）都讀這裡。
+   * 跑團的抵銷（sheet-loadout.js 的 getTabletopRollModes：只拿來抵銷優勢，不顯示自己的劣勢標籤）都讀這裡。
    * context：{ armor, hands, abilityScores, weaponAutomation }（同 getRollModeMarks）。
    */
   function getEquipmentRollModeDisadvantages(context = {}) {
@@ -2773,7 +2773,7 @@
    * 速度的算式明細，calculateCharacterSpeed 與計算說明視窗共用：{ total, rows: [{ label, detail, value, display? }] }；
    * 沒有種族或基礎速度不是數字時為 null。選項同 calculateCharacterSpeed，另可傳 minimumSpeedLabel（給「速度至少」的物品名稱）、
    * effectSpeedBonuses（效果來源的速度加值，getActiveEffectBonusList("speedBonus")，條件看護甲與盾牌）、
-   * magicSpeedBonuses（魔法物品的速度加值 [{ label, value }]，index.html 的 getMagicSpeedOptions()）。
+   * magicSpeedBonuses（魔法物品的速度加值 [{ label, value }]，sheet-character.js 的 getMagicSpeedOptions()）。
    * 「速度至少」那一行不是加減，value 為 0、display 是顯示文字。
    */
   function getCharacterSpeedBreakdown(options = {}) {

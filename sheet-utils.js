@@ -1,13 +1,13 @@
 /**
  * 角色卡共用小工具（傳統 script，不使用 defer）。
  *
- * - 自 index.html 原封搬出，於第一段內嵌角色卡 script 之前同步載入，
- *   維持全域函式名稱供 index.html 與其他模組呼叫。
+ * - 於 sheet-character.js 之前同步載入，
+ *   維持全域函式名稱供角色卡 與其他模組呼叫。
  * - 只放函式、狀態與共用資料宣告，不在頂層執行任何初始化（建置也會在沒有 document 的沙箱執行本檔讀語言清單）。
  */
 
 // 語言清單（全站唯一一份）：標準語言 BASE_LANGUAGE_OPTIONS、稀有語言 RARE_LANGUAGE_OPTIONS，value 是存檔用的語言代號。
-// 技能頁「語言 1、2」下拉（index.html 在讀檔前產生）、職業額外語言、給予的語言、快速創角與 PDF 都讀這裡。
+// 技能頁「語言 1、2」下拉（sheet-proficiencies.js 在讀檔前產生）、職業額外語言、給予的語言、快速創角與 PDF 都讀這裡。
 // raceOption：種族內容檔 languageOptions 可以開放的稀有語言（例如提夫林的煉獄語），在語言 1、2 下拉裡平時隱藏停用；
 // 建置檢查種族的 languageOptions 都在標準語言或有這個標記的稀有語言裡。
 const BASE_LANGUAGE_OPTIONS = [

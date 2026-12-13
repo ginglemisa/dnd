@@ -1,3 +1,16 @@
+// ====== 通用 localStorage 儲存/還原 ======
+const AUTO_SAVE_KEY = "dndchar_autosave_v1";
+// 一旦存過自創職業就改由這一格保存角色。已開啟的舊頁只會回寫原本那一格。
+const PROTECTED_AUTO_SAVE_KEY = "dndchar_autosave_protected_v1";
+function getStoredCharacterAutosave() {
+  if (window.WorkspaceCharacters?.ready()) {
+    const role = window.WorkspaceCharacters.getActive();
+    return role ? JSON.stringify(role.state) : null;
+  }
+  const storage = window.dndStorage;
+  return storage.getItem(PROTECTED_AUTO_SAVE_KEY) ?? storage.getItem(AUTO_SAVE_KEY);
+}
+
 const LEGACY_LEGAL_DISMISS_KEYS = Object.freeze([
   "dndchar_legal_dismiss_v1",
   "dndchar_legal_dismiss_v2"
@@ -75,49 +88,4 @@ function clearAppStateAndReload({ removeLibrary = false } = {}) {
   APP_STORAGE_KEYS.forEach((key) => window.dndStorage.removeItem(key));
   if (removeLibrary) window.UserContent?.clearLibrary();
   location.replace(`${location.pathname}${location.search}`);
-}
-
-function bytesToBase64Url(bytes) {
-  let binary = "";
-  bytes.forEach(b => { binary += String.fromCharCode(b); });
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-}
-
-function base64UrlToBytes(base64url) {
-  const b64 = base64url.replace(/-/g, "+").replace(/_/g, "/");
-  const padded = b64 + "=".repeat((4 - (b64.length % 4 || 4)) % 4);
-  const binary = atob(padded);
-  return Uint8Array.from(binary, ch => ch.charCodeAt(0));
-}
-
-async function compressJson(json) {
-  if (typeof CompressionStream !== "function") return null;
-  const input = new TextEncoder().encode(json);
-  const stream = new Blob([input]).stream().pipeThrough(new CompressionStream("gzip"));
-  const buffer = await new Response(stream).arrayBuffer();
-  return new Uint8Array(buffer);
-}
-
-async function decompressJson(bytes) {
-  if (typeof DecompressionStream !== "function") {
-    throw new Error("此瀏覽器不支援壓縮分享還原");
-  }
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
-  const reader = stream.getReader();
-  const decoder = new TextDecoder();
-  const parts = [];
-  let size = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > CHARACTER_DATA_LIMITS.bytes) {
-        await reader.cancel();
-        throw new RangeError("解壓後的角色資料超過 2 MiB 安全限制");
-      }
-      parts.push(decoder.decode(value, { stream: true }));
-    }
-    return parts.join("") + decoder.decode();
-  } finally { reader.releaseLock(); }
 }

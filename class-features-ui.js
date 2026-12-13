@@ -3,8 +3,8 @@
  * 角色能力視窗、補齊職業選項提示與缺項檢查、使命／升級戲法與職業選項記憶接線
  * （傳統 script，不使用 defer）。職業資料以 class-content.generated.js 為準（由 content/ 職業內容檔建置）。
  *
- * - 自 index.html 原封搬出，於第一段內嵌角色卡 script 之前同步載入，
- *   維持全域名稱供 index.html、pdf-launcher.js、spell-sources.js、spellbook.js、
+ * - 於 sheet-character.js 之前同步載入，
+ *   維持全域名稱供角色卡、pdf-launcher.js、spell-sources.js、spellbook.js、
  *   onboarding-tour.js、action-panel.js、tabletop-*.js 等呼叫。
  * - 只放函式與狀態宣告；頂層只登記 window.getAgonizingBlastSelections
  *   與 spellmanagementchange 監聽。種族／背景能力、AC 與核心事件綁定、初始化仍在 index.html。
@@ -235,7 +235,7 @@ function renderClassPickChoices() {
   const meleeOnly = new Set((window.getCharacterClassEntries?.() || []).flatMap(entry =>
     window.getClassPicks?.(entry.classId, 20, { kind: "weaponMastery", subclassId: entry.subclassId }) || [])
     .filter(({ pick }) => pick.weapons === "melee").map(({ feature }) => feature.id));
-  // 近戰看武器定義（index.html 的 getWeaponDefinition()）。
+  // 近戰看武器定義（sheet-weapon-rules.js 的 getWeaponDefinition()）。
   const isMelee = weapon => getWeaponDefinition(weapon)?.kind === "melee";
   getWeaponMasteryPickControls().forEach(select => {
     const current = select.value;
@@ -522,7 +522,7 @@ function getClassOptionAttackNote(id, level = getClassFeatureClassLevel(getClass
 // 這一手是不是遠程武器（能力攻擊備註的 attackNoteWeapons: melee 用）：自動計算時看裝備下拉，
 // 手動填寫時看攻擊名稱能不能對到遠程武器；對不到的（自訂名稱）當作近戰，由玩家自行刪改備註。
 function isRangedWeaponAttack(hand) {
-  // 投擲的臨時武器是遠程攻擊（index.html 的 isImprovisedThrownHand）。
+  // 投擲的臨時武器是遠程攻擊（sheet-equipment.js 的 isImprovisedThrownHand）。
   if (isWeaponAttackAutomationEnabled() && window.isImprovisedThrownHand?.(hand)) return true;
   const name = isWeaponAttackAutomationEnabled()
     ? document.getElementById(hand === "main" ? "mainHand" : "offHand")?.value || ""
@@ -1084,7 +1084,7 @@ function renderUserClassOptionViews() {
 window.renderUserClassOptionViews = renderUserClassOptionViews;
 
 // ── 選項庫（21.37，user-content.js）：掛職業的庫是上排頁籤（插在「背景」前面），掛子職的庫是「特性」頁下排「子職」後面的分頁；
-// 掛種族的接在種族頁特質後面（index.html 的 updateRaceFeature），掛專長的在數值頁的專長方框（feat-ui.js）。只有角色符合掛的位置時才出現。
+// 掛種族的接在種族頁特質後面（sheet-features.js 的 updateRaceFeature），掛專長的在數值頁的專長方框（feat-ui.js）。只有角色符合掛的位置時才出現。
 // 頁籤與面板由這裡依 UserContent.getCharacterOptionLibraryTabs() 建立與移除（ID 用庫 ID，不存檔）；內容由 UserContent.renderOptionLibraryBlock() 畫。
 let characterFeatureLibraryView = "";
 
@@ -2091,7 +2091,7 @@ function getClassStaticControlIds(classId) {
 // 記憶裡的這個 ID 是不是這個職業「特性」頁（或它的附錄）的控制項（起始職業的記憶還有工具、語言這些數值頁的欄位，兼職不收）。
 function isMulticlassOptionKey(classId, id) {
   if (id === "druid-land") return classId === "druid";
-  // 兼職工具列的選擇（C5，index.html 的 syncClassToolRows）：和其他職業選項一樣記在這台裝置、加回時還原。
+  // 兼職工具列的選擇（C5，sheet-proficiencies.js 的 syncClassToolRows）：和其他職業選項一樣記在這台裝置、加回時還原。
   if (/^multiclass-tool-[1-9]$/u.test(id)) return true;
   if (getClassStaticControlIds(classId).has(id)) return true;
   // 屬性值提升的專長格（feat-choice-<職業>-level-N）是頂層欄位（C5），不進 options。

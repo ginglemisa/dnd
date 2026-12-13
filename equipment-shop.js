@@ -2,7 +2,7 @@
  * 商店視窗（傳統 defer script，無額外 runtime dependency）。
  *
  * - 品項：equipment-content.generated.js 的 EQUIPMENT_SHOP_ITEMS；不另存價格或分類。
- * - 結帳：index.html 的 window.MoneyTracker.purchaseItems() 記一筆交易並寫入攜帶物品。
+ * - 結帳：sheet-money.js 的 window.MoneyTracker.purchaseItems() 記一筆交易並寫入攜帶物品。
  * - 詳情：search.js 的 openEquipmentDetailDialog()，以 AppDialog 疊在商店上。
  * - 分類：武器、護甲、工具、法器與套組沿用說明原文的區塊；冒險用品、照明、容器、服裝、彈藥與藥水卷軸
  *   依 CURATED_CATEGORIES 排列，同一品項可列在多個類別，「全部」只在 ALL_VIEW_HOMES 指定處出現一次。

@@ -292,7 +292,7 @@
     return getClassLevel(className) || getCharacterLevel();
   }
 
-  // 角色卡的熟練加值（含魔法物品，index.html 的 getProficiencyBonus）；沒有時依等級。
+  // 角色卡的熟練加值（含魔法物品，sheet-checks.js 的 getProficiencyBonus）；沒有時依等級。
   function getProficiencyBonus() {
     return globalScope.getProficiencyBonus?.() ?? (globalScope.calculateProficiencyBonus?.(getCharacterLevel()) || 2);
   }
@@ -811,7 +811,7 @@ function getButtonLabel(option) {
   return String(option.label).replace(/^等級\s*\d+\s*[：:]\s*/u, "");
 }
 
-  // 「徒手」的說明接上目前的數值：和攻擊列同一個計算（index.html 的 getUnarmedStrikeSummary，角色卡與跑團共用），武器攻擊自動化關閉時不接。
+  // 「徒手」的說明接上目前的數值：和攻擊列同一個計算（sheet-attacks.js 的 getUnarmedStrikeSummary，角色卡與跑團共用），武器攻擊自動化關閉時不接。
   // 說明顯示時（renderDescription）再算一次；基底一律用 STATIC_OPTIONS 的原文，重複套用也不會疊加。
   // tabletop：跑團的說明照武器卡（荒野形態用野獸的屬性）。
   function withUnarmedStrikeNumbers(option, { tabletop = false } = {}) {
@@ -868,7 +868,7 @@ function getModeOptions(mode) {
       .map(option => ({ ...option, originalMode: otherMode })));
   }
 
-  // 角色卡動作頁正顯示「徒手」（攻擊動作底下那一段）的說明時重繪（攻擊列重算時由 index.html 的 renderHandAttacks 呼叫），數值跟著屬性與裝備更新。
+  // 角色卡動作頁正顯示「徒手」（攻擊動作底下那一段）的說明時重繪（攻擊列重算時由 sheet-attacks.js 的 renderHandAttacks 呼叫），數值跟著屬性與裝備更新。
   function refreshUnarmedDescription() {
     const state = sheetDescriptionState;
     if (!state?.description.isConnected || ![state.option, ...state.details].some(item => item?.key === "unarmed")) return;

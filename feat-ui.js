@@ -2,8 +2,8 @@
  * 專長列 UI：選單、自動／自行管理、子選項、資格警示、收合記憶與衍生專長列
  * （傳統 script，不使用 defer）。專長資料讀 feat-content.generated.js（character-rules.js 的 getFeatRules／getFeatText）。
  *
- * - 自 index.html 原封搬出，於第一段內嵌角色卡 script 之前同步載入，
- *   維持全域函式名稱供 index.html、quick-build.js、tabletop-mode.js 等呼叫。
+ * - 於 sheet-character.js 之前同步載入，
+ *   維持全域函式名稱供角色卡、quick-build.js、tabletop-mode.js 等呼叫。
  * - 魔法學徒子選項與衍生法術在 spell-sources.js。
  * - 只放函式與狀態宣告，不在頂層執行任何初始化。
  */
@@ -1789,7 +1789,7 @@ function syncUserFeatMasteryExclusion() {
   });
 }
 
-// 玩家選的語言和已經會的語言重複：角色卡的語言欄位（語言 1、2、職業的額外語言，index.html 的 getSheetLanguageEntries），
+// 玩家選的語言和已經會的語言重複：角色卡的語言欄位（語言 1、2、職業的額外語言，sheet-proficiencies.js 的 getSheetLanguageEntries），
 // 或其他效果來源給的語言（同一個專長的其他格由「和…重複」的提醒處理，這裡不算）。回傳重複的地方（「語言 2」「通曉語言（專長）」），沒有是空字串。
 function getUserFeatLanguageConflict(row, value) {
   if (!value) return "";

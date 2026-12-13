@@ -602,6 +602,3 @@ function updateExpertiseVisibility({ refresh = true } = {}) {
 
   if (clearedUnavailableExpertise && refresh) refreshDerivedChecks();
 }
-
-
-// 手填欄保留玩家原值，裝備、跑團與匯出顯示規則指定的最終值。

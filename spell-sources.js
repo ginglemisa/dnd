@@ -1,8 +1,8 @@
 /**
  * 衍生法術來源：魔法學徒、書之魔契、魔法發現、種族／子職／職業／祈喚的自動準備法術（傳統 script，不使用 defer）。
  *
- * - 自 index.html 原封搬出，於第一段內嵌角色卡 script 之前同步載入，
- *   維持全域名稱供 index.html、spellbook.js、spell-management.js 等呼叫。
+ * - 於 sheet-character.js 之前同步載入，
+ *   維持全域名稱供角色卡、spellbook.js、spell-management.js 等呼叫。
  * - 只放函式與狀態宣告；頂層只登記 window.setPactTomeSpellSelection。
  */
 const MAGIC_INITIATE_FEAT_NAME = "魔法學徒";

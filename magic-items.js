@@ -5,7 +5,7 @@
 // 規則形狀同內建物品），「查一件」的 get()、getUse()、isWearable()、getEffects()、getHints()、getDisplayName()、resolveEquipmentName()
 // 與裝備欄位的枚舉 getEquipmentVariants() 認得它們；「列清單」的 getAll()、getCategories()、getByEquipmentName()（魔法商店、快速創角、搜尋）
 // 預設只有內建物品。掛上或換掉時清掉所有依目錄算的快取。說明不走 getText()（自訂物品的說明由呼叫端用 DOM 組成，見規劃 22.6）。
-// 從零定義的自訂武器的定義（分類、近戰／遠程、傷害、屬性）由 getUserWeaponDefinition() 交給 index.html 的 getWeaponDefinition()。
+// 從零定義的自訂武器的定義（分類、近戰／遠程、傷害、屬性）由 getUserWeaponDefinition() 交給 sheet-weapon-rules.js 的 getWeaponDefinition()。
 // 自訂物品的名稱（getDisplayName、裝備欄位的值）一律以「(自訂)」結尾（USER_ITEM_SUFFIX，規劃 22.6 第 1 點；建置檢查內建品名與魔法物品不會有），
 // 畫面上經 getShownName() 去掉（分享頁改成「名稱(自創)」，規劃 21.32）。
 // 頂層不碰 window 以外的頁面狀態：建置用 Node 載入這個檔做名稱檢查（tools/magic-item-content/load.js）。
@@ -99,7 +99,7 @@
   }
 
   // 新武器、新護甲（6b，基本款就是自己的目錄名稱）在武器、護甲清單的那一筆（中文欄位，形狀同 weapons_* 與 armors 的一筆）：
-  // index.html 的 getAllWeapons()、getArmorByName() 與 inventory.js 的裝備種類讀這裡。回傳新的陣列（每筆是規則裡的同一個物件，呼叫端不要修改）。
+  // sheet-equipment.js 的 getAllWeapons()、getArmorByName() 與 inventory.js 的裝備種類讀這裡。回傳新的陣列（每筆是規則裡的同一個物件，呼叫端不要修改）。
   function getUserWeapons() {
     return [...userRules.values()].map(item => item.legacyWeapon).filter(Boolean);
   }

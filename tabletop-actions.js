@@ -359,7 +359,7 @@
     const beast = globalScope.TabletopMode?.getShapeForm?.();
     // 自動計算時依跑團狀態重算：野獸形態的力量與敏捷（含依變身選擇生效的屬性物品），橡棍術持續效果（不看角色卡的「☐橡棍術」），
     // 以及魔法物品效果（荒野形態時跟著每一格的選擇：那一手選持用時魔法武器的加值、額外傷害骰、傷害類型照算）。
-    // 野獸的屬性由 index.html 的 getTabletopAttackAbilityModifiers 取得（「徒手」說明共用）。
+    // 野獸的屬性由 sheet-attacks.js 的 getTabletopAttackAbilityModifiers 取得（「徒手」說明共用）。
     const projected = globalScope.isWeaponAttackAutomationEnabled?.()
       ? projectHandAttacks().find(item => item.key === hand)
       : null;
@@ -384,7 +384,7 @@
       damage: projected?.damage ?? (beast ? "" : readField(`${prefix}-dmg`)),
       // 魔法武器的武器說明（內容檔 hints 的 panel: weapon），只在自動計算時有。
       magicNotes: projected?.details?.magicNotes || [],
-      // 兩種以上的徒手攻擊時選的是哪一種（index.html 的 getUnarmedStrikeChoice()；攻擊列名稱照舊）。
+      // 兩種以上的徒手攻擊時選的是哪一種（sheet-attacks.js 的 getUnarmedStrikeChoice()；攻擊列名稱照舊）。
       unarmedSource: projected?.details?.unarmedSource?.label || "",
       note: readField(`${prefix}-note`),
       mastery: masteryName,

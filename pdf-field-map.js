@@ -1374,7 +1374,7 @@ function isWeaponRowEmpty(payload, slot) {
     const armorName = normalizeText(state.armor);
     const armorList = typeof armors !== 'undefined' ? armors : (globalScope.armors || []);
     const armorBaseName = globalScope.getEquipmentBaseName?.(armorName) ?? armorName;
-    // 自訂物品的新護甲（6b）在魔法物品目錄的使用者物品層（同 index.html 的 getArmorByName）。
+    // 自訂物品的新護甲（6b）在魔法物品目錄的使用者物品層（同 sheet-equipment.js 的 getArmorByName）。
     const armor = armorList.find((item) => item.名稱 === armorBaseName)
       || (globalScope.MagicItemCatalog?.getUserArmors?.() || []).find((item) => item.名稱 === armorBaseName);
     const isShield = typeof globalScope.isShieldItem === 'function'

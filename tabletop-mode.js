@@ -1920,7 +1920,7 @@
       weaponDamageTypeChoice: "shillelagh", summary: shillelaghSummary(shillelaghRule) }
   ].filter(Boolean).map(Object.freeze));
 
-  // 橡棍術生效的一手（index.html 的 getActiveShillelaghHand）；未生效或手上沒有短棒、長棍時為 null。
+  // 橡棍術生效的一手（sheet-weapon-rules.js 的 getActiveShillelaghHand）；未生效或手上沒有短棒、長棍時為 null。
   function getActiveShillelaghHand() {
     return combatState.shillelaghActive ? globalScope.getActiveShillelaghHand?.() || null : null;
   }
@@ -4503,7 +4503,7 @@
     return globalScope.getArmorByName?.(armorName)?.分類 === "重甲";
   }
 
-  // 熟練加值含魔法物品（index.html 的 getProficiencyBonus）；荒野形態只算穿戴中的護甲與盾牌。
+  // 熟練加值含魔法物品（sheet-checks.js 的 getProficiencyBonus）；荒野形態只算穿戴中的護甲與盾牌。
   function getCharacterProficiencyBonus() {
     // 熟練加值看總等級（沒選職業時照等級欄；等級未填時沒有）。
     const level = globalScope.getCharacterTotalLevel?.(null, { withoutClass: true, blank: null }) ?? null;
@@ -5051,7 +5051,7 @@
     elements.abilityModifiers.replaceChildren(...values);
   }
 
-  // 無條件的優勢與劣勢（職業、種族、魔法物品與效果來源；護甲與重型武器的劣勢只拿來抵銷，index.html 的 getTabletopRollModes）：{ 標記鍵: { mode, sources } }，
+  // 無條件的優勢與劣勢（職業、種族、魔法物品與效果來源；護甲與重型武器的劣勢只拿來抵銷，sheet-loadout.js 的 getTabletopRollModes）：{ 標記鍵: { mode, sources } }，
   // 標記鍵是技能名稱、「先攻」、save:<屬性>、check:<屬性>、deathSave、concentration；沒有那個函式時只看魔法物品的優勢。
   function getTabletopRollModes(magicEffects) {
     // 荒野形態期間用野獸的數值，角色的護甲與武器不拿來抵銷。

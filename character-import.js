@@ -347,29 +347,3 @@ function restoreAllFields() {
       : INVALID_AUTOSAVE_HINT, { tone: "warning" });
   }
 }
-function setupAutoSave(root = document) {
-  if (SHARE_MODE) return;
-  CharacterFields.controls(root).forEach(el => {
-    if (el.dataset.autosaveBound === "true") return;
-    el.dataset.autosaveBound = "true";
-    const eventName = el.tagName === "SELECT" || el.type === "checkbox" ? "change" : "input";
-    el.addEventListener(eventName, scheduleSaveAllFields);
-    if (eventName !== "change") {
-      el.addEventListener("change", scheduleSaveAllFields);
-    }
-  });
-}
-
-function setupVisibilityAutoSave() {
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") {
-      flushPendingAutosave();
-    }
-  });
-}
-
-function setupClosePageAutoSave() {
-  window.addEventListener("pagehide", () => {
-    flushPendingAutosave();
-  });
-}
