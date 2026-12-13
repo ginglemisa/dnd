@@ -8036,6 +8036,8 @@ async function verifyToggleNumericalEffects(browser, url) {
       const grants = classRules.barbarian.features.find(item => item.id === "barbarian-rage").stateGrants[0].grants;
       const changes = { acBonus: { value: 2 }, speedBonus: { value: 10 }, saveBonus: { value: 1 }, checkBonus: { value: 2 }, initiativeBonus: { value: 3 } };
       Object.assign(grants, changes);
+      // 測試資料也走正式的內容更新通知，不假設職業特性每次都重新讀取。
+      markClassContentChanged();
       const diff = (automatic) => {
         setCharacter("barbarian", 5, { "auto-calculate-key-stats-toggle": automatic, __autoCalculatedChecks: automatic,
           "ac-display": "16", "speed-display": "30", "save-wis": "+3", "skill-察覺": "+4", "initiative-input": "+5" });
@@ -8049,7 +8051,10 @@ async function verifyToggleNumericalEffects(browser, url) {
       };
       let deltas;
       try { deltas = [diff(true), diff(false)]; }
-      finally { Object.keys(changes).forEach(key => delete grants[key]); }
+      finally {
+        Object.keys(changes).forEach(key => delete grants[key]);
+        markClassContentChanged();
+      }
       const wildFeature = classRules.druid.features.find(item => item.id === "druid-wild-shape");
       const previous = wildFeature.stateGrants;
       let wild;
@@ -8057,6 +8062,7 @@ async function verifyToggleNumericalEffects(browser, url) {
         wildShapeAc: { base: 13, ability: "wis" }, wildShapeTempHp: { multiplier: 3 }, wildShapeCasting: true,
         acBonus: { value: 2 }, resistances: ["fire"]
       } }];
+      markClassContentChanged();
       try {
         setCharacter("druid", 3, { wis: "16", druid: { knownForms: ["cat"] } });
         const before = getActiveEffectValues("resistances", TabletopMode.getEffectSources()).map(item => item.value);
@@ -8068,6 +8074,7 @@ async function verifyToggleNumericalEffects(browser, url) {
       } finally {
         if (previous) wildFeature.stateGrants = previous;
         else delete wildFeature.stateGrants;
+        markClassContentChanged();
       }
       return { rage, upgradedRage, finesse, bareHanded, multiclass, paladin, sacred, unarmed, monk, sorcerer, dc, speed, deltas, wild };
     });
