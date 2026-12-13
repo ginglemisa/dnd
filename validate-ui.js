@@ -8380,7 +8380,7 @@ async function verifyInventoryPersistence(browser, url) {
       assert.match(await sharedAmmo.locator(".inventory-item-actions").innerText(), /裝備中。跑團模式擲短弓、長弓的命中時扣 1 枚。/u, "share mode shows the ammunition state");
     } finally { await ammoShared.close(); }
     // 第 9 步：魔法容器（次元袋、吞噬袋等）裡的物品存在原本的 in 欄位，autosave、JSON、分享都還原，異次元容器裡的物品不算重量。
-    // 舊存檔的這些袋子以前不是容器：一筆兩件的次元袋載入拆成兩筆。分享模式不計吞噬袋的時間。
+    // 舊存檔的這些袋子以前不是容器：一筆兩件的次元袋載入拆成兩筆。
     const bagState = { class: "fighter", level: "5", mainHand: "", offHand: "", armor: "", __inventory: { version: 1, items: [
       { uid: "holding", quantity: 1, magic: { id: "bag-of-holding" } },
       { uid: "rope", itemId: "繩索", quantity: 1, in: "holding" },
@@ -8407,13 +8407,6 @@ async function verifyInventoryPersistence(browser, url) {
       await bagShared.goto(sharedUrl.href);
       await bagShared.waitForFunction(() => window.SHARE_MODE === true);
       assert.deepEqual(await bagSnapshot(bagShared), bagExpected, "share restores items in the magic bags");
-      // 分享模式不計時：時鐘往後調一小時、回到頁面，吞噬袋的東西還在、沒有視窗。
-      assert.deepEqual(await bagShared.evaluate(() => {
-        const realNow = Date.now;
-        Date.now = () => realNow() + 3600 * 1000;
-        try { document.dispatchEvent(new Event("visibilitychange")); } finally { Date.now = realNow; }
-        return [Inventory.descendantsOf("devour").length, document.documentElement.classList.contains("app-dialog-open")];
-      }), [1, false], "share mode never times the devouring bag");
     } finally { await bagShared.close(); }
     // 次數池的剩餘次數（charges）存在那一筆物品上，autosave、JSON、分享都還原；舊資料沒有這個欄位就是滿的。
     // 分享模式可以調整次數（和法術位一樣只在頁面記憶體），看的人的本機存檔不變。

@@ -1301,7 +1301,6 @@
         };
         const contents = api().descendantsOf(uid).length;
         if (api().isContainer(entry)) {
-          // 異次元容器（內容檔 container.extradimensional）裡的物品不算重量；吞噬袋沿用普通容器的說法，不透露計時。
           const weightNote = api().getMagicContainer(entry)?.extradimensional ? "異次元空間裡的物品不算重量，只算容器本身。" : "容器不會減輕內容物的重量。";
           holding.appendChild(el("p", "inventory-item-note", contents ? `內含 ${contents} 項物品；${weightNote}` : `可以放入其他物品；${weightNote}`));
         }
@@ -2344,7 +2343,6 @@
     });
     document.addEventListener("inventory:change", render);
     document.addEventListener("inventory:change", event => watchMagicContainers(event.detail?.reason));
-    ["visibilitychange", "focus", "pageshow"].forEach(name => (name === "visibilitychange" ? document : globalScope).addEventListener(name, checkDevourDue));
     watchMagicContainers("restore");
     document.getElementById("attunement-open")?.addEventListener("click", event => openAttunementDialog(event.currentTarget));
     document.addEventListener("click", (event) => {
@@ -2666,164 +2664,6 @@
       });
     }
     nestingSeen = keys;
-    syncDevourTimers(reason);
-  }
-
-  // 吞噬袋（container.devour）：使用者要求的隱藏彩蛋。裡面一有東西就以真實時間計時，到期才跳視窗（流程見 runDevourEvent）。
-  // 計時的骰子（例如 2d6 分鐘）刻意不經 DiceRoller、不進擲骰歷史、不顯示也不提示玩家——使用者明確要求這樣做，
-  // 是 AGENTS.md「DiceRoller 是擲骰與歷史的唯一入口」的例外。到期時間只在記憶體：重新整理、關閉頁面、載入另一個角色或匯入都重新計時；分享模式不計時。
-  // 背景分頁或手機鎖屏時計時器會被放慢，所以回到頁面（visibilitychange／focus／pageshow）時再比對時鐘。
-  const devourTimers = new Map();
-  // 正在詢問要不要移除的吞噬袋：視窗開著時不重新計時。
-  const devourPending = new Set();
-  const DEVOUR_RETRY_MS = 1000;
-
-  function rollHiddenMinutes(dice) {
-    const match = /^(\d+)d(\d+)$/u.exec(String(dice || ""));
-    if (!match) return 0;
-    let total = 0;
-    for (let index = 0; index < Number(match[1]); index += 1) total += 1 + Math.floor(Math.random() * Number(match[2]));
-    return total;
-  }
-
-  function clearDevourTimer(uid) {
-    const timer = devourTimers.get(uid);
-    if (timer) globalScope.clearTimeout(timer.handle);
-    devourTimers.delete(uid);
-  }
-
-  function armDevourTimer(uid, delay) {
-    const timer = devourTimers.get(uid);
-    if (!timer) return;
-    globalScope.clearTimeout(timer.handle);
-    timer.handle = globalScope.setTimeout(checkDevourDue, Math.max(0, Math.min(delay, 2147483647)));
-  }
-
-  function syncDevourTimers(reason) {
-    if (["restore", "mode", "clear"].includes(reason)) [...devourTimers.keys()].forEach(clearDevourTimer);
-    if (globalScope.SHARE_MODE === true || !api()) return;
-    const all = api().entries();
-    const filled = new Set();
-    all.forEach((entry) => {
-      const dice = api().getMagicContainer(entry)?.devour;
-      // 只有自訂物品時沒有東西可吃，不計時（自訂物品會被吐出來）。
-      if (!dice || !api().splitCustomContents(entry.uid).other.length) return;
-      filled.add(entry.uid);
-      if (devourTimers.has(entry.uid) || devourPending.has(entry.uid)) return;
-      const minutes = rollHiddenMinutes(dice);
-      if (!minutes) return;
-      devourTimers.set(entry.uid, { due: Date.now() + minutes * 60000, handle: 0 });
-      armDevourTimer(entry.uid, minutes * 60000);
-    });
-    [...devourTimers.keys()].filter(uid => !filled.has(uid)).forEach(clearDevourTimer);
-  }
-
-  function checkDevourDue() {
-    const now = Date.now();
-    devourTimers.forEach((timer, uid) => {
-      if (timer.due > now) armDevourTimer(uid, timer.due - now);
-      else devour(uid);
-    });
-  }
-
-  function devour(uid) {
-    // 開著其他視窗時先等它關掉（新視窗會關掉舊的）；頁面在背景時等回到頁面。
-    if (!globalScope.AppDialog || document.documentElement.classList.contains("app-dialog-open") || document.visibilityState === "hidden") {
-      armDevourTimer(uid, DEVOUR_RETRY_MS);
-      return;
-    }
-    const entry = api().getEntry(uid);
-    clearDevourTimer(uid);
-    if (!entry) return;
-    const label = api().getLabel(entry);
-    if (!api().splitCustomContents(uid).other.length) return;
-    devourPending.add(uid);
-    // 明細列出袋子裡全部的東西（自訂物品也列，讓玩家以為全沒了）；自訂物品要到結局之後才說吐出來。
-    const eaten = api().formatContents(uid);
-    runDevourEvent(uid, label, eaten).catch(() => {}).then(() => {
-      devourPending.delete(uid);
-      syncDevourTimers("");
-    });
-  }
-
-  // 吞噬袋到期的彩蛋流程（使用者設計）：
-  // 「伸手搶救」或「放棄」→ 放棄就移除被吃的物品；搶救時 50%（內部亂數，不提示）搶回、物品放回身上，
-  // 否則角色被吞進去，按「掙脫逃命」擲運動（力量）檢定 1d20＋運動技能欄（空白或不是數字當 0），擲骰功能關閉也播放骰子動畫。
-  // 15 以上爬出來；低於 15 時亮暗反轉（經網站既有的亮暗切換按鈕，和玩家手動切換一樣記住）並跳出對應的視窗。被吞時物品一律移除，角色資料其他部分不變。
-  // 只吃目錄物品與魔法物品；自訂物品（玩家的名稱、描述）不吃（使用者決定，備註才不會消失）。玩家做出選擇時才改物品欄：先把自訂物品連同裡面的東西
-  // 移到身上、再移除其餘內容物，所以中途重新整理不會讓自訂物品消失。「吐出來」的視窗放在放棄或被吞的結局之後（「吐出來要在你掛了之後，不然就嚇不到人了」），搶回不跳。
-  const DEVOUR_ESCAPE_DC = 15;
-  const forcedChoice = { showCloseButton: false, onEscape: () => false, dismissOnBackdrop: false };
-
-  async function runDevourEvent(uid, label, eaten) {
-    const dialog = globalScope.AppDialog;
-    // 吃掉：自訂物品先回到身上，再移除其餘內容物；回傳吐出來的物品文字（沒有時為空字串）。
-    const devourContents = () => {
-      const custom = api().splitCustomContents(uid).custom;
-      const spat = custom.map(item => api().formatItem(item)).join("、");
-      custom.forEach(item => api().move(item, { into: "" }));
-      api().emptyContainer(uid);
-      return spat;
-    };
-    const showSpat = spat => (spat ? dialog.showMessage({ title: label, message: `……${label}似乎不喜歡這個味道，把${spat}吐了出來。` }) : null);
-    const choice = await dialog.requestDecision({
-      ...forcedChoice,
-      title: label,
-      message: `${label}吃掉了你的道具！`,
-      renderContent: body => body.appendChild(el("p", "", eaten)),
-      actions: [
-        { label: "放棄", value: "give-up" },
-        { label: "伸手搶救", intent: "primary", value: "rescue" }
-      ]
-    });
-    if (choice !== "rescue") {
-      await showSpat(devourContents());
-      return;
-    }
-    if (Math.random() >= 0.5) {
-      api().childrenOf(uid).forEach(child => api().move(child.uid, { into: "" }));
-      await dialog.showMessage({ title: label, message: "你搶回了道具！", renderContent: body => body.appendChild(el("p", "", `放回身上：${eaten}`)) });
-      return;
-    }
-    await dialog.requestDecision({
-      ...forcedChoice,
-      title: label,
-      message: "袋口猛然張大，一股吸力把你整個人拖了進去！黑暗中，有什麼東西正在慢慢蠕動……",
-      actions: [{ label: "掙脫逃命", intent: "primary", value: "escape" }]
-    });
-    const total = await rollDevourEscape();
-    const spat = devourContents();
-    if (total >= DEVOUR_ESCAPE_DC) {
-      await dialog.showMessage({ title: label, message: "你驚險地從袋口爬了出來，道具仍是被吃掉了。" });
-      await showSpat(spat);
-      return;
-    }
-    const wasDark = document.documentElement.dataset.theme === "dark";
-    document.getElementById("color-mode-toggle")?.click();
-    // 「你  掛  了」照使用者原文保留空格：訊息放在保留空白的段落。
-    const text = wasDark ? "你不知身處何處，四周都是亮光，啊，那是靈魂之河..." : "你  掛  了";
-    await dialog.showMessage({
-      title: label,
-      renderContent: (body) => {
-        const message = el("p", "", text);
-        message.style.whiteSpace = "pre-wrap";
-        body.appendChild(message);
-      }
-    });
-    await showSpat(spat);
-  }
-
-  // 運動（力量）檢定：1d20＋角色卡運動技能欄的值（空白或不是數字當 0）。擲骰與動畫經 DiceRoller（擲骰功能關閉也播放，照常進擲骰紀錄）。
-  async function rollDevourEscape() {
-    const raw = Number(String(document.getElementById("skill-運動")?.value ?? "").trim().replace(/^＋/u, "+"));
-    const bonus = Number.isFinite(raw) ? Math.trunc(raw) : 0;
-    const expression = bonus ? `1d20${bonus > 0 ? "+" : "-"}${Math.abs(bonus)}` : "1d20";
-    const result = await globalScope.DiceRoller?.rollAnimated?.(expression, { label: "運動（力量）檢定", title: "掙脫逃命", force: true });
-    if (result) return result.total;
-    // 擲骰器不存在時（理論上不會）仍要有結果。
-    const fallback = 1 + Math.floor(Math.random() * 20) + bonus;
-    globalScope.AppDialog?.notify(`運動（力量）檢定：${fallback}`, { tone: "info" });
-    return fallback;
   }
 
   globalScope.InventoryUI = Object.freeze({ render, renderWeight, openCustomDialog, openItemDialog, openAttunementDialog, syncEquippedSlots, buildStepper, buildBonusTransferControl, getCraftingItemRequest });

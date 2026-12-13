@@ -1922,7 +1922,7 @@ async function validateInventory(page) {
 }
 
 // 魔法容器（內容檔 container 詞）：次元袋等是容器、舊存檔一筆多件拆開、異次元容器裡（含更深層）不算重量、吞噬袋照算、
-// 兩個異次元容器互放只提示不刪除、箭袋裡的裝備彈藥照常扣；吞噬袋的隱藏計時不經 DiceRoller、到期跳視窗並移除內容物。
+// 兩個異次元容器互放只提示不刪除、箭袋裡的裝備彈藥照常扣。
 async function validateMagicContainers(page) {
   await page.setViewportSize({ width: 1100, height: 850 });
   const data = await page.evaluate(() => {
@@ -1965,13 +1965,11 @@ async function validateMagicContainers(page) {
     result.ammo = Inventory.useAmmo()?.quantity;
     Inventory.restore(Inventory.getState());
     result.roundTrip = ["bp", "rope", "hh", "torch"].map(uid => Inventory.getEntry(uid)?.in);
-    result.emptied = Inventory.emptyContainer("bh");
-    result.afterEmpty = ["bp", "rope", "hh", "bh"].map(uid => Boolean(Inventory.getEntry(uid)));
-    result.emptyAgain = Inventory.emptyContainer("bh");
+    result.text = Inventory.formatText();
     return result;
   });
   assert.deepEqual(data.containers, [true, true, true, true, true, false, false], "bags with the container word are containers; the bag of tricks is not");
-  assert.deepEqual(data.traits, [{ extradimensional: true }, { extradimensional: true }, { devour: "2d6" }, null], "container traits come from the content file");
+  assert.deepEqual(data.traits, [{ extradimensional: true }, { extradimensional: true }, {}, null], "container traits come from the content file");
   assert.deepEqual(data.split, [[1, true], [1, false]], "an old stack of two bags of holding loads as two single containers");
   assert.deepEqual(data.placed, ["bh", "bp", "eq", "bd"], "items can sit in the magic containers");
   assert.ok(data.targets >= 6, "magic containers are offered as places");
@@ -1984,9 +1982,7 @@ async function validateMagicContainers(page) {
   assert.deepEqual(data.kept, [true, true], "nesting never deletes the bags");
   assert.equal(data.ammo, 1, "equipped ammunition in the efficient quiver is still used");
   assert.deepEqual(data.roundTrip, ["bh", "bp", "bp", "bd"], "containment in magic containers survives a save round trip");
-  assert.equal(data.emptied, "背包（便利袋、繩索）", "emptying returns what was inside (in inventory order)");
-  assert.deepEqual(data.afterEmpty, [false, false, false, true], "emptying removes everything inside but keeps the bag");
-  assert.equal(data.emptyAgain, "", "an empty container returns nothing");
+  assert.match(data.text, /次元袋（背包（便利袋、繩索））/u, "nested items retain their inventory order");
 
   // 介面：異次元容器的說明、互放提示（載入時不提示）。
   await page.evaluate(() => {
@@ -2015,213 +2011,6 @@ async function validateMagicContainers(page) {
   assert.equal(await page.evaluate(() => Inventory.entries().length), 4, "nothing is deleted");
   await page.evaluate(() => { Inventory.update("bh", { quantity: 1 }); AppDialog.dismissToasts(); });
   assert.equal(await page.locator(".app-toast", { hasText: "摧毀兩件物品" }).count(), 0, "an unrelated change does not repeat the warning");
-
-  // 吞噬袋：放進東西就悄悄計時（Math.random 固定為 0 → 2d6 = 2 分鐘），不進擲骰歷史、不提示；時鐘過了到期時間、回到頁面時跳視窗。
-  // 到期的彩蛋（使用者設計）：放棄就移除；伸手搶救 50% 搶回（Math.random ≥ 0.5）、否則被吞，掙脫要擲運動（力量）1d20＋運動欄，
-  // 擲骰功能關閉也播放動畫；15 以上爬出來，低於 15 亮暗反轉並跳對應的視窗。亂數都換成可控的值，d20 由 crypto.getRandomValues 控制。
-  const devourDialog = page.locator(".app-dialog").last();
-  const history = () => page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1") || "[]").map(entry => entry.label || ""));
-  await page.evaluate(() => {
-    window.__devourReal = { now: Date.now, random: Math.random, crypto: crypto.getRandomValues };
-    window.__devourOffset = 0;
-    window.__devourRandom = 0;
-    window.__devourD20 = 10;
-    Date.now = () => window.__devourReal.now() + window.__devourOffset;
-    Math.random = () => window.__devourRandom;
-    crypto.getRandomValues = (array) => { array[0] = window.__devourD20 - 1; return array; };
-    document.documentElement.dataset.theme = "light";
-    DiceRoller.setEnabled(false);
-  });
-  const fill = () => page.evaluate(() => {
-    window.__devourRandom = 0;
-    Inventory.add([{ itemId: "背包" }], { into: "bd" });
-    const pack = Inventory.childrenOf("bd")[0].uid;
-    Inventory.add([{ itemId: "火把", quantity: 2 }], { into: pack });
-  });
-  const advance = seconds => page.evaluate((value) => {
-    window.__devourOffset += value * 1000;
-    document.dispatchEvent(new Event("visibilitychange"));
-    return [Inventory.descendantsOf("bd").length, document.documentElement.classList.contains("app-dialog-open")];
-  }, seconds);
-  const expire = async () => {
-    assert.deepEqual(await advance(119), [2, false], "nothing happens and nothing is shown before the hidden time is up");
-    assert.deepEqual(await advance(2), [2, true], "the dialog opens when the clock passes the hidden 2d6 minutes; nothing is removed yet");
-    await devourDialog.filter({ hasText: "吞噬袋吃掉了你的道具！" }).waitFor();
-  };
-  const historyBefore = await history();
-  try {
-    // 放棄：移除；到期視窗不能關掉，只有兩個按鈕。
-    await fill();
-    await expire();
-    assert.match(await devourDialog.innerText(), /吞噬袋吃掉了你的道具！[\s\S]*背包（火把 ×2）/u, "the dialog lists everything that was eaten");
-    assert.deepEqual(await devourDialog.locator(".app-dialog__button").allTextContents(), ["放棄", "伸手搶救"], "the dialog offers 放棄 and 伸手搶救");
-    assert.equal(await devourDialog.locator(".app-dialog__close").count(), 0, "the dialog has no close button");
-    await page.keyboard.press("Escape");
-    assert.equal(await devourDialog.isVisible(), true, "Escape does not dismiss the choice");
-    await devourDialog.getByRole("button", { name: "放棄" }).click();
-    assert.deepEqual(await page.evaluate(() => [Inventory.descendantsOf("bd").length, Boolean(Inventory.getEntry("bd"))]), [0, true], "giving up removes the eaten items and keeps the bag");
-    assert.deepEqual(await advance(3600), [0, false], "an empty bag does not time");
-
-    // 伸手搶救、搶回：物品放回身上，袋子空了不再計時。
-    await fill();
-    await expire();
-    await page.evaluate(() => { window.__devourRandom = 0.7; });
-    await devourDialog.getByRole("button", { name: "伸手搶救" }).click();
-    const rescued = devourDialog.filter({ hasText: "你搶回了道具！" });
-    await rescued.waitFor();
-    assert.deepEqual(await page.evaluate(() => [
-      Inventory.descendantsOf("bd").length,
-      Inventory.entries().filter(entry => !entry.in && entry.itemId === "背包").length,
-      Inventory.entries().filter(entry => entry.itemId === "火把").map(entry => Inventory.getLabel(Inventory.getEntry(entry.in)))
-    ]), [0, 1, ["背包"]], "the rescued items go back on the character, the backpack still holding its torches");
-    await rescued.getByRole("button").last().click();
-    assert.deepEqual(await advance(3600), [0, false], "the emptied bag stops timing");
-    await page.evaluate(() => Inventory.remove(Inventory.entries().find(entry => !entry.in && entry.itemId === "背包").uid, { keepContents: false }));
-
-    // 被吞：只有「掙脫逃命」，按下後擲骰視窗播放動畫（擲骰功能關閉也播放）。
-    const swallow = async ({ athletics, d20 }) => {
-      await fill();
-      await expire();
-      await page.evaluate(([value, roll]) => { document.getElementById("skill-運動").value = value; window.__devourD20 = roll; window.__devourRandom = 0.2; }, [athletics, d20]);
-      await devourDialog.getByRole("button", { name: "伸手搶救" }).click();
-      const trapped = devourDialog.filter({ hasText: "吸力把你整個人拖了進去" });
-      await trapped.waitFor();
-      assert.deepEqual(await trapped.locator(".app-dialog__button").allTextContents(), ["掙脫逃命"], "being swallowed leaves only 掙脫逃命");
-      assert.equal(await trapped.locator(".app-dialog__close").count(), 0, "the swallowed dialog cannot be closed");
-      await trapped.getByRole("button", { name: "掙脫逃命" }).click();
-      await page.locator("#dice-roller-modal.is-open #dice-roller-stage .dice-roller-animation").waitFor();
-      assert.equal(await page.evaluate(() => DiceRoller.isEnabled()), false, "the animation plays even with the dice roller turned off");
-    };
-    // 運動欄空白（當 0）、d20 = 14 → 14 < 15：亮色變暗色、「你  掛  了」。
-    await swallow({ athletics: "", d20: 14 });
-    await page.locator(".app-toast__message", { hasText: /^運動（力量）檢定：14$/u }).waitFor({ timeout: 6000 });
-    const dead = devourDialog.filter({ hasText: "掛" });
-    await dead.waitFor({ timeout: 6000 });
-    assert.equal(await dead.locator(".app-dialog__body p").last().innerText(), "你  掛  了", "the light-mode failure keeps the spaces of 你  掛  了");
-    assert.deepEqual(await page.evaluate(() => [
-      document.documentElement.dataset.theme, dndStorage.getItem("dnd.theme.v1"), Inventory.descendantsOf("bd").length,
-      document.getElementById("dice-roller-modal").classList.contains("is-open")
-    ]), ["dark", "dark", 0, false], "a check below 15 switches light to dark and remembers it like the toggle, removes the items and closes the dice window");
-    await dead.getByRole("button").last().click();
-
-    // 運動 +3、d20 = 12 → 15：爬出來，物品仍被吃掉，亮暗不變。
-    await swallow({ athletics: "+3", d20: 12 });
-    await page.locator(".app-toast__message", { hasText: /^運動（力量）檢定：12 \+ 3 = 15$/u }).waitFor({ timeout: 6000 });
-    const escaped = devourDialog.filter({ hasText: "你驚險地從袋口爬了出來，道具仍是被吃掉了。" });
-    await escaped.waitFor({ timeout: 6000 });
-    assert.deepEqual(await page.evaluate(() => [document.documentElement.dataset.theme, Inventory.descendantsOf("bd").length]), ["dark", 0], "15 or more escapes; the items are still gone and the theme stays");
-    await escaped.getByRole("button").last().click();
-
-    // 運動欄不是數字（當 0）、d20 = 5：暗色變亮色、靈魂之河。
-    await swallow({ athletics: "abc", d20: 5 });
-    await page.locator(".app-toast__message", { hasText: /^運動（力量）檢定：5$/u }).waitFor({ timeout: 6000 });
-    const river = devourDialog.filter({ hasText: "你不知身處何處，四周都是亮光，啊，那是靈魂之河..." });
-    await river.waitFor({ timeout: 6000 });
-    assert.deepEqual(await page.evaluate(() => [document.documentElement.dataset.theme, dndStorage.getItem("dnd.theme.v1")]), ["light", "light"], "a failure in dark mode switches to light");
-    await river.getByRole("button").last().click();
-    // 計時不進擲骰紀錄；掙脫的三次檢定照常進紀錄。
-    const after = await history();
-    assert.deepEqual(after.slice(0, 3), ["運動（力量）檢定", "運動（力量）檢定", "運動（力量）檢定"], "each escape roll is in the dice history");
-    assert.equal(after.length, Math.min(historyBefore.length + 3, 66), "the hidden timer adds nothing to the dice history");
-    // 自訂物品不吃（使用者決定）：袋子裡只有自訂物品時不計時。到期明細照樣列出全部（自訂物品也列）；玩家選擇時才改物品欄——
-    // 自訂物品連同裡面的東西回到身上（描述保留）、其餘移除；放棄與被吞的結局視窗之後才跳「……吞噬袋似乎不喜歡這個味道，把…吐了出來。」，搶回不跳。
-    const spatText = "……吞噬袋似乎不喜歡這個味道，把日記吐了出來。";
-    const topCustom = () => page.evaluate(() => Inventory.entries().filter(entry => !entry.in && Inventory.isCustom(entry)).map(entry => [entry.name, entry.desc || ""]));
-    const clearCustom = () => page.evaluate(() => Inventory.entries().filter(entry => !entry.in && Inventory.isCustom(entry)).forEach(entry => Inventory.remove(entry.uid, { keepContents: false })));
-    await page.evaluate(() => {
-      window.__devourRandom = 0;
-      Inventory.add([{ name: "日記", desc: "給妹妹的信" }], { into: "bd" });
-    });
-    assert.deepEqual(await advance(3600), [1, false], "a bag holding only custom items does not time");
-    await page.evaluate(() => {
-      Inventory.add([{ name: "自訂背包", container: true }], { into: "bd" });
-      const pack = Inventory.childrenOf("bd").find(entry => entry.name === "自訂背包").uid;
-      Inventory.add([{ itemId: "火把" }, { name: "地圖" }], { into: pack });
-      Inventory.add([{ itemId: "繩索" }], { into: "bd" });
-      Inventory.add([{ itemId: "背包" }], { into: "bd" });
-      const bag = Inventory.childrenOf("bd").find(entry => entry.itemId === "背包").uid;
-      Inventory.add([{ name: "筆記" }], { into: bag });
-    });
-    assert.deepEqual(await advance(119), [7, false], "adding catalog items starts the hidden timer");
-    assert.deepEqual(await advance(2), [7, true], "at expiry nothing is moved yet");
-    const mixed = devourDialog.filter({ hasText: "吞噬袋吃掉了你的道具！" });
-    await mixed.waitFor();
-    assert.deepEqual(await mixed.locator(".app-dialog__body p").allTextContents(), ["吞噬袋吃掉了你的道具！", "日記、自訂背包（火把、地圖）、繩索、背包（筆記）"],
-      "the expiry dialog lists everything, custom items too, and says nothing about spitting");
-    await mixed.getByRole("button", { name: "放棄" }).click();
-    const spatAll = devourDialog.filter({ hasText: "……吞噬袋似乎不喜歡這個味道，把日記、自訂背包（火把、地圖）、筆記吐了出來。" });
-    await spatAll.waitFor();
-    assert.deepEqual(await page.evaluate(() => {
-      const top = Inventory.entries().filter(entry => !entry.in && Inventory.isCustom(entry));
-      const pack = top.find(entry => entry.name === "自訂背包");
-      return {
-        bag: Inventory.descendantsOf("bd").length,
-        top: top.map(entry => [entry.name, entry.desc || ""]),
-        pack: Inventory.childrenOf(pack.uid).map(entry => Inventory.getLabel(entry)),
-        eaten: Inventory.entries().filter(entry => ["繩索", "背包"].includes(entry.itemId)).length
-      };
-    }), { bag: 0, top: [["日記", "給妹妹的信"], ["自訂背包", ""], ["筆記", ""]], pack: ["火把", "地圖"], eaten: 0 },
-    "giving up removes only the catalog items; custom items are back on the character with their notes, a custom container keeps everything inside it");
-    await spatAll.getByRole("button").last().click();
-    assert.deepEqual(await advance(3600), [0, false], "the emptied bag does not time");
-    await clearCustom();
-
-    // 被吞的兩種結局：結局視窗先出現（自訂物品此時已回到身上），關掉後才跳吐出來。
-    const mixedSwallow = async (d20) => {
-      await page.evaluate(() => { window.__devourRandom = 0; Inventory.add([{ name: "日記", desc: "給妹妹的信" }, { itemId: "繩索" }], { into: "bd" }); });
-      await advance(121);
-      await devourDialog.filter({ hasText: "日記、繩索" }).waitFor();
-      await page.evaluate((roll) => { document.getElementById("skill-運動").value = ""; window.__devourD20 = roll; window.__devourRandom = 0.2; }, d20);
-      await devourDialog.getByRole("button", { name: "伸手搶救" }).click();
-      await devourDialog.getByRole("button", { name: "掙脫逃命" }).click();
-    };
-    await mixedSwallow(18);
-    const crawled = devourDialog.filter({ hasText: "你驚險地從袋口爬了出來" });
-    await crawled.waitFor({ timeout: 8000 });
-    assert.equal(await page.locator(".app-dialog", { hasText: "吐了出來" }).count(), 0, "the spit dialog waits until the escape ending is closed");
-    assert.deepEqual(await topCustom(), [["日記", "給妹妹的信"]], "the custom item is already back on the character while the ending shows");
-    await crawled.getByRole("button").last().click();
-    const spatEscape = devourDialog.filter({ hasText: spatText });
-    await spatEscape.waitFor();
-    await spatEscape.getByRole("button").last().click();
-    await clearCustom();
-
-    const themeBefore = await page.evaluate(() => document.documentElement.dataset.theme);
-    await mixedSwallow(2);
-    const ending = devourDialog.filter({ hasText: themeBefore === "dark" ? "靈魂之河" : "掛" });
-    await ending.waitFor({ timeout: 8000 });
-    assert.equal(await page.locator(".app-dialog", { hasText: "吐了出來" }).count(), 0, "the spit dialog waits until 你  掛  了 / the soul river is closed");
-    await ending.getByRole("button").last().click();
-    const spatDead = devourDialog.filter({ hasText: spatText });
-    await spatDead.waitFor();
-    await spatDead.getByRole("button").last().click();
-    assert.deepEqual([await topCustom(), await page.evaluate(() => Inventory.descendantsOf("bd").length)], [[["日記", "給妹妹的信"]], 0], "after a failed escape the custom item is back and the rest is gone");
-    await clearCustom();
-    // 亮暗翻回原本的樣子，後面的檢查不受影響。
-    if (await page.evaluate(() => document.documentElement.dataset.theme) !== themeBefore) await page.evaluate(() => document.getElementById("color-mode-toggle").click());
-
-    // 搶回：全部拿回來（自訂物品也是），不跳吐出來。
-    await page.evaluate(() => { window.__devourRandom = 0; Inventory.add([{ name: "日記", desc: "給妹妹的信" }, { itemId: "繩索" }], { into: "bd" }); });
-    await advance(121);
-    await page.evaluate(() => { window.__devourRandom = 0.9; });
-    await devourDialog.getByRole("button", { name: "伸手搶救" }).click();
-    const rescuedMixed = devourDialog.filter({ hasText: "你搶回了道具！" });
-    await rescuedMixed.waitFor();
-    await rescuedMixed.getByRole("button").last().click();
-    assert.equal(await page.locator(".app-dialog", { hasText: "吐了出來" }).count(), 0, "a rescue never shows the spit dialog");
-    assert.deepEqual([await topCustom(), await page.evaluate(() => Inventory.entries().filter(entry => !entry.in && entry.itemId === "繩索").length)], [[["日記", "給妹妹的信"]], 1], "a rescue brings back everything");
-    await clearCustom();
-    await page.evaluate(() => Inventory.entries().filter(entry => !entry.in && entry.itemId === "繩索").forEach(entry => Inventory.remove(entry.uid)));
-  } finally {
-    await page.evaluate(() => {
-      Date.now = window.__devourReal.now;
-      Math.random = window.__devourReal.random;
-      crypto.getRandomValues = window.__devourReal.crypto;
-      delete window.__devourReal;
-      document.getElementById("skill-運動").value = "";
-    });
-  }
-  assert.equal(await page.evaluate(() => Inventory.getExtradimensionalNesting().length), 2, "the devouring bag leaves the other bags (the haversack and the hole in the bag of holding) alone");
 }
 
 // 魔法物品的次數池：存檔整理（滿的不記、不存在的池拿掉）、不合併、拆出的那件是滿的、匯入預檢，以及物品詳情的 −／＋ 與恢復按鈕。

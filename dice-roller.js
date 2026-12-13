@@ -51,8 +51,6 @@
     let currentResults = [];
     let currentView = "results";
     let abilitySession = null;
-    // 帶動畫的擲骰（rollAnimated）進行中時，結束或被打斷要呼叫的收尾。
-    let animatedRollDone = null;
     const loadHistory = () => {
       try {
         const stored = JSON.parse(window.dndStorage?.getItem(HISTORY_STORAGE_KEY) || "[]");
@@ -915,8 +913,6 @@
       rollTimer = 0;
       isRolling = false;
       updateControls();
-      // 帶動畫的擲骰被打斷時照樣交回結果（結果在開始時就擲好了）。
-      animatedRollDone?.();
     };
 
     const clearAll = () => {
@@ -963,41 +959,6 @@
         animation.setAttribute("aria-hidden", "true");
         stage.replaceChildren(animation);
       }
-    };
-
-    // 帶動畫的單次骰式擲骰（吞噬袋的掙脫檢定）：打開擲骰視窗播放擲骰動畫，結束後顯示結果並以 toast 提示，停留 holdMs 後關閉視窗。
-    // force 時擲骰功能關閉也播放；結果照常進擲骰紀錄。回傳 Promise：視窗關閉後 resolve 擲骰結果；骰式不合法或功能關閉（未 force）時為 null。
-    const rollAnimated = (expression, options = {}) => {
-      const parsed = parseExpression(expression);
-      if (!parsed || (!toggle.checked && options.force !== true)) return Promise.resolve(null);
-      resetAbilitySession();
-      cancelRoll();
-      const label = String(options.label || "擲骰").trim() || "擲骰";
-      const result = performExpressionRoll(parsed, { label, force: true, notify: false });
-      if (!result) return Promise.resolve(null);
-      openModal(options.trigger);
-      title.textContent = String(options.title || label);
-      renderRollingStage();
-      const holdMs = Number.isFinite(options.holdMs) && options.holdMs >= 0 ? options.holdMs : 1200;
-      return new Promise((resolve) => {
-        animatedRollDone = () => {
-          animatedRollDone = null;
-          window.clearTimeout(rollTimer);
-          rollTimer = 0;
-          isRolling = false;
-          updateControls();
-          closeModal();
-          resolve(result);
-        };
-        rollTimer = window.setTimeout(() => {
-          rollTimer = 0;
-          isRolling = false;
-          updateControls();
-          renderAutomatedRolls([{ entry: { label }, result }], { title: options.title || label });
-          notifyQuickRoll(`${label}：${result.equation}`);
-          rollTimer = window.setTimeout(() => animatedRollDone?.(), holdMs);
-        }, reduceMotion.matches ? REDUCED_MOTION_ROLL_MS : ROLL_ANIMATION_MS);
-      });
     };
 
     const roll = (note = "") => {
@@ -1160,7 +1121,6 @@
       rollExpressions,
       rollExpressionsInModal,
       recordFixedResult,
-      rollAnimated,
       rollAbilities
     });
 

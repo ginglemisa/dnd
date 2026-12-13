@@ -329,8 +329,7 @@
           "additionalProperties": false,
           "description": "容器：物品欄可以把其他物品放進去（不限容量），一件一筆、不合併不拆分。只有奇物的 group: container 才寫。空物件 {} 是普通容器。",
           "properties": {
-            "extradimensional": { "const": true, "description": "異次元空間：裡面的物品（含更深層）不算重量，容器本身照算；把一個異次元容器放進另一個時提示兩件都會被摧毀（不自動刪除）。" },
-            "devour": { "type": "string", "pattern": "^[1-9][0-9]?d(4|6|8|10|12|20)$", "description": "裡面有東西時以真實時間計時（骰式，單位分鐘），到期吃掉內容物。骰子在程式內部悄悄擲，不進擲骰歷史、不提示玩家。" }
+            "extradimensional": { "const": true, "description": "異次元空間：裡面的物品（含更深層）不算重量，容器本身照算；把一個異次元容器放進另一個時提示兩件都會被摧毀（不自動刪除）。" }
           }
         },
         "forms": { "type": "array", "minItems": 2, "items": { "$ref": "#/definitions/form" }, "description": "可切換的形態（王者權杖）：物品視窗的「目前形態」下拉，存在這一筆的 magic.form。裝備欄位的值不變。" },
