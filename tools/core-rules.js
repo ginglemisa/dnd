@@ -105,7 +105,7 @@ function checkQuickBuildGuidance(data, backgrounds, feats) {
 
 // 只檢查實際指定的推薦。實際可選欄位與已從其他來源習得的法術仍由創角流程判斷。
 function checkLevelOneDefaults(defaults, classes, catalog) {
-  const weapons = loadEquipmentData().EQUIPMENT_WEAPON_DEFINITIONS;
+  const { EQUIPMENT_WEAPON_DEFINITIONS: weapons, EQUIPMENT_WEAPON_PROPERTIES: properties } = loadEquipmentData();
   for (const [id, choices] of Object.entries(defaults)) {
     const definition = classes.get(id);
     const fail = message => { throw new ContentError(`quick-build.yaml：levelOneDefaults.${id} ${message}`); };
@@ -114,7 +114,7 @@ function checkLevelOneDefaults(defaults, classes, catalog) {
     for (const field of ["cantrips", "preparedSpells", "invocations"]) {
       if (choices[field]?.length > count(field)) fail(`${field} 超過 1 級名額`);
     }
-    if (choices.spellbookSpells && id !== "wizard") fail("spellbookSpells 只用於法師");
+    if (choices.spellbookSpells?.length > count("initialSpellbook")) fail("spellbookSpells 超過起始法術書名額");
     for (const field of ["cantrips", "preparedSpells", "spellbookSpells"]) {
       if (!choices[field]) continue;
       const spells = catalog.getSpellIds(id, field === "cantrips" ? "cantrips" : "1");
@@ -128,8 +128,15 @@ function checkLevelOneDefaults(defaults, classes, catalog) {
         .flatMap(feature => feature.picks || []).filter(pick => pick.kind === "weaponMastery");
       const slots = picks.reduce((sum, pick) => sum + (typeof pick.count === "number" ? pick.count : count(pick.count)), 0);
       if (choices.weaponMasteries.length > slots) fail("weaponMasteries 超過 1 級名額");
+      const meleeOnly = picks.some(pick => pick.weapons === "melee");
+      const { categories = [], martialWithProperty = [] } = definition.proficiencies?.weapons || {};
+      const allowed = martialWithProperty.map(label => properties.find(property => property.label === label)?.id);
       for (const name of choices.weaponMasteries) {
-        if (!weapons.some(weapon => weapon.name === name && weapon.mastery)) fail(`「${name}」不是可精通的武器`);
+        const weapon = weapons.find(item => item.name === name);
+        if (!weapon?.mastery || (meleeOnly && weapon.kind !== "melee")) fail(`「${name}」不是可精通的武器`);
+        const trained = categories.includes(weapon.category)
+          || (weapon.category === "martial" && allowed.some(id => weapon.properties.includes(id)));
+        if (!trained) fail(`職業不熟練「${name}」`);
       }
     }
     if (choices.invocations) {

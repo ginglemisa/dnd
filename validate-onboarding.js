@@ -2099,6 +2099,10 @@ function verifyQuickBuildContent() {
   defaults({ wizard: { cantrips: ["light"] } });
   assert.throws(() => defaults({ typo: { cantrips: ["light"] } }), /levelOneDefaults\.typo/u);
   assert.throws(() => defaults({ wizard: { cantrips: ["sleep"] } }), /cantrips.*sleep/u);
+  assert.throws(() => defaults({ wizard: { spellbookSpells: [...data.levelOneDefaults.wizard.spellbookSpells, "shield"] } }), /起始法術書名額/u);
+  assert.throws(() => defaults({ barbarian: { weaponMasteries: ["長弓"] } }), /長弓/u);
+  assert.throws(() => defaults({ rogue: { weaponMasteries: ["巨斧"] } }), /不熟練.*巨斧/u);
+  defaults({ rogue: { weaponMasteries: ["短劍"] } });
   assert.throws(() => defaults({ wizard: { spellbookSpells: ["sleep"], preparedSpells: ["mage-armor"] } }), /mage-armor.*法術書/u);
   assert.throws(() => defaults({ warlock: { invocations: ["thirsting-blade"] } }), /thirsting-blade/u);
   assert.throws(() => defaults({ rogue: { weaponMasteries: ["不存在的武器"] } }), /不存在的武器/u);

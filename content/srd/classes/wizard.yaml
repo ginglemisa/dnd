@@ -30,6 +30,10 @@ equipment:
     gold: 5
   B: { gold: 55 }
 progression:
+  initialSpellbook:
+    label: 起始法術書法術
+    hidden: true
+    byLevel: {1: 6}
   cantrips:
     label: 戲法
     byLevel: {1: 3, 4: 4, 10: 5}

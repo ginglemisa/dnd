@@ -533,7 +533,7 @@ description: |
 [quick-build.yaml](srd/quick-build.yaml) 維護快速創角專用的推薦與短評，格式見 [quick-build.schema.json](schema/quick-build.schema.json)。背景卡片順序與角色卡選單不同，`backgroundOrder` 須剛好列出全部內建背景各一次。陣營沿用角色卡選單的順序與名稱，短評只寫說明。
 
 - 職業類型的標題與引導句寫在 `classTypeCopy`。有 `classTypes` 的職業須為每個類型提供完整的 `職業ID:類型ID` 推薦配點（`abilityPresets`），其他職業直接用職業 ID。未另指定配點的背景會沿用同一配置的預設分數，依該背景可選的屬性安排加值。
-- `levelOneDefaults` 只列要預填的職業與選項。法術填職業法表的法術 ID，法師的準備法術須在推薦法術書內。精通填武器名稱，祈喚沿用草稿值（職業附錄 ID 去掉 `warlock-`）。這些清單不決定可選名額，也不取代玩家已填的選擇。
+- `levelOneDefaults` 只列要預填的職業與選項。法術填職業法表的法術 ID，法師的準備法術須在推薦法術書內，起始法術書的名額取自 [wizard.yaml](srd/classes/wizard.yaml) 的 `progression.initialSpellbook`。精通填符合職業熟練與選擇限制的武器名稱，祈喚沿用草稿值（職業附錄 ID 去掉 `warlock-`）。這些清單不決定可選名額，也不取代玩家已填的選擇。
 - 起源專長與戰鬥風格短評依專長 ID 編寫。武器精通短評以精通名稱為鍵，不必重寫名稱前綴。主手說明只涵蓋 `loadouts` 中同一組裝備可選多種主手的武器。建置會核對以上清單是否與選項一致。
 
 ## 種族

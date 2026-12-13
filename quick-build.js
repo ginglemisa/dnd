@@ -205,6 +205,7 @@
       const pickCount = kind => (window.getClassPicks?.(key, QUICK_BUILD_LEVEL, { kind }) || []).reduce((sum, item) => sum + item.count, 0);
       const counts = {
         cantrips: window.getClassProgressionValue?.(key, "cantrips", QUICK_BUILD_LEVEL),
+        spellbookSpells: window.getClassProgressionValue?.(key, "initialSpellbook", QUICK_BUILD_LEVEL),
         preparedSpells: window.getClassProgressionValue?.(key, "preparedSpells", QUICK_BUILD_LEVEL),
         invocations: window.getClassProgressionValue?.(key, "invocations", QUICK_BUILD_LEVEL),
         weaponMastery: pickCount("weaponMastery"),
@@ -270,7 +271,7 @@
     rogue: { fixed: ["偷襲", "盜賊黑話"] },
     sorcerer: { fixed: ["天生術法"], spellChange: { cantrip: "每升 1 級可換 1 個。", prepared: "每升 1 級可換 1 個。" } },
     warlock: { spellChange: { cantrip: "每升 1 級可換 1 個。", prepared: "每升 1 級可換 1 個。" }, spellSlotKey: "spellSlots", spellSlotRecovery: "短休或長休後" },
-    wizard: { fixed: ["儀式精通", "奧術回想"], spellChange: { cantrip: "每次長休後可換 1 個。" }, spellbookSpells: 6 }
+    wizard: { fixed: ["儀式精通", "奧術回想"], spellChange: { cantrip: "每次長休後可換 1 個。" } }
   });
   // 1 級自動獲得的能力：id 為職業內容檔的能力 id，名稱與「查看」內容讀內容檔；這裡只放給新手的一句話介紹。回歸測試確認 id 都存在。
   const LEVEL_ONE_FEATURE_INTROS = {
