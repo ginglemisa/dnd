@@ -330,6 +330,10 @@ async function verifyWorkspace(browser, url) {
   try {
     const page = await context.newPage();
     await page.addInitScript(({ state, works }) => {
+      document.addEventListener("DOMContentLoaded", () => {
+        window.initialSheetHidden = [".site-header", "#main-content", ".site-footer"]
+          .every(selector => getComputedStyle(document.querySelector(selector)).display === "none");
+      }, { once: true, capture: true });
       if (localStorage.getItem("test-seeded")) return;
       localStorage.setItem("test-seeded", "yes");
       localStorage.setItem("dndchar_autosave_v1", JSON.stringify({ __saveVersion: 8, __autosaveProtected: true }));
@@ -337,6 +341,8 @@ async function verifyWorkspace(browser, url) {
       localStorage.setItem("dnd.userContentLibrary.v1", JSON.stringify(works));
     }, { state: current, works: library });
     await enterHome(page, url);
+    assert.equal(await page.evaluate(() => window.initialSheetHidden), true,
+      "the home route hides the empty character sheet before workspace initialization");
     const title = page.getByRole("heading", { name: "選角頁面", exact: true });
     assert.equal((await title.innerText()).trim(), "", "the home masthead shows only the logo");
     assert.equal(await page.locator(".workspace-home__caption").textContent(), "角色資料會自動儲存於此瀏覽器，建議定期備份。");
@@ -363,6 +369,9 @@ async function verifyWorkspace(browser, url) {
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: /潮汐守衛/ }).click();
     await waitCard(page);
+    assert.equal(await page.evaluate(() => window.initialSheetHidden), true,
+      "the character route also hides the empty sheet until restoration");
+    assert.equal(await page.locator("#main-content").isVisible(), true, "opening a character reveals the sheet");
     const firstUrl = page.url();
     const firstId = new URL(firstUrl).searchParams.get("character");
     assert.equal(await page.locator("#class").inputValue(), classId);
@@ -622,6 +631,29 @@ async function dismissImportFailure(page) {
   const content = await error.textContent();
   await error.getByRole("button", { name: "知道了", exact: true }).click();
   return content;
+}
+
+async function verifyHomeLibraryImport(browser, url, full) {
+  const page = await browser.newPage();
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  try {
+    await enterHome(page, url);
+    assert.equal(await page.locator("[data-autosave-bound=true]").count(), 0, "home has no blank character autosave");
+    await page.getByRole("button", { name: "自創房規資料庫", exact: true }).click();
+    const [picker] = await Promise.all([
+      page.waitForEvent("filechooser"),
+      page.getByRole("button", { name: "從 JSON 檔加入", exact: true }).click()
+    ]);
+    await picker.setFiles({ name: "full.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(full)) });
+    await page.getByRole("button", { name: "合併並匯入", exact: true }).click();
+    await page.waitForFunction(id => !!UserContent.getClassRecord(id), classId);
+    const stored = await inspectCurrent(page);
+    assert.deepEqual(stored.library, full.library);
+    assert.deepEqual(stored.roles, []);
+    assert.deepEqual(stored.journals, []);
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
 }
 
 async function verifyBackupTransactions(browser, url, { full, single, works, book, roleId }) {
@@ -1051,6 +1083,7 @@ async function main() {
       await verifySharedFirstMigration(browser, url);
       await verifyEquipmentRemaps(browser, url);
       const examples = await verifyWorkspace(browser, url);
+      await verifyHomeLibraryImport(browser, url, examples.full);
       await verifyBackupTransactions(browser, url, examples);
       await verifyJournalAssignmentAndDeletion(browser, url);
     }

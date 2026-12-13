@@ -214,6 +214,15 @@
 
 </head>
 <body>
+<script>
+  // 工作區載入前不先排版、顯示空白角色卡。角色還原後由 WorkspaceUI.hideHome 解除。
+  // 分享與導覽不經一般工作區啟動，不能等待 hideHome。
+  {
+    const isWorkspace = !location.hash && !window.demoTour;
+    window.isWorkspaceHomeRequest = isWorkspace && !new URL(location.href).searchParams.get("character");
+    if (isWorkspace) document.body.classList.add("workspace-home-open");
+  }
+</script>
 <header class="site-header">
   <div class="site-hero sr-only">
     <h1>twD20 | 5.5版手機角卡</h1>
@@ -1718,10 +1727,10 @@
   <script src="sheet-utils.js?v=20261213-rules"></script>
   <script src="feat-ui.js?v=20261213-rules"></script>
   <script src="spell-sources.js?v=20261213-rules"></script>
-  <script src="class-features-ui.js?v=20261213-rules"></script>
-  <script src="sheet-character.js?v=20261213-rules"></script>
+  <script src="class-features-ui.js?v=20261213-startup"></script>
+  <script src="sheet-character.js?v=20261213-startup"></script>
   <script src="sheet-proficiencies.js?v=20261213-fields"></script>
-  <script src="sheet-features.js?v=20261213-rules"></script>
+  <script src="sheet-features.js?v=20261213-startup"></script>
   <script src="sheet-abilities.js?v=20261213-rules"></script>
 
 <script>
@@ -1733,7 +1742,7 @@
   globalThis.shield = globalThis.shield || [];
 </script>
 <script src="equipment-content.generated.js?v=0" defer></script>
-<script src="search.js?v=20261213-rules" defer></script>
+<script src="search.js?v=20261213-startup" defer></script>
 <script src="equipment-shop.js?v=20261213-rules" defer></script>
 <script src="inventory.js?v=20261213-rules" defer></script>
 <script src="inventory-ui.js?v=20261213-rules" defer></script>
@@ -1755,14 +1764,14 @@
   <script src="character-fields.js?v=20261213-rules"></script>
   <script src="character-state.js?v=20261213-rules"></script>
   <script src="share-state.js?v=20261213-rules"></script>
-  <script src="character-restore.js?v=20261213-rules"></script>
+  <script src="character-restore.js?v=20261213-startup"></script>
   <script src="share-dialog.js?v=20261213-rules"></script>
   <script src="character-json.js?v=20261213-rules"></script>
   <script src="character-autosave.js?v=20261213-rules"></script>
   <script src="character-tab-lock.js?v=20261213-rules"></script>
   <script src="character-import.js?v=20261213-rules"></script>
   <script src="sheet-money.js?v=20261213-rules"></script>
-  <script src="sheet-init.js?v=20261213-rules"></script>
+  <script src="sheet-init.js?v=20261213-startup"></script>
 </main>
 
 <div id="tabletop-condition-modal" class="tabletop-condition-modal" aria-hidden="true" inert hidden>

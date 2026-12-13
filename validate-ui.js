@@ -8980,6 +8980,41 @@ async function verifySaveFormat(browser, url) {
       return { missing: [...missing], fields };
     });
     assert.deepEqual(fieldAudit, { missing: [], fields: [["draft", false, false, false], [true, false, false, false], ["original", false, false, false]] });
+    // 舊資料的欄位順序不一定和表單相同。職業與等級到齊才建一次詳情，
+    // 動態欄位和已消耗的生命骰都要還原，跨職業時也不能留下可重複祈喚的額外格。
+    const restored = await page.evaluate(() => {
+      const lessons = eldritchInvocations.findIndex(option => option.id === "warlock-lessons-of-the-first-ones");
+      const first = getInvocationCheckboxId(lessons, 1);
+      const second = getInvocationCheckboxId(lessons, 2);
+      applyStateObject({ class: "warlock", level: "5", [first]: true, [second]: true, __pactTomeInvocationSelected: true });
+      const warlock = collectStateObject();
+      const observer = new MutationObserver(() => {});
+      observer.observe(document.getElementById("classFeatures"), { childList: true });
+      applyStateObject({ "metamagic-option-1": true, lifedicen: "2", level: "5", class: "sorcerer" });
+      const panels = observer.takeRecords().flatMap(record => [...record.addedNodes])
+        .filter(node => node.dataset?.classFeaturePanel === "class").length;
+      observer.disconnect();
+      const sorcerer = collectStateObject();
+      applyStateObject({ level: "6" });
+      const advanced = collectStateObject();
+      return { warlock: [warlock[first], warlock[second], warlock.__pactTomeInvocationSelected], panels,
+        sorcerer: [sorcerer.class, sorcerer.level, sorcerer.lifedicen, sorcerer["metamagic-option-1"], Object.hasOwn(sorcerer, second)],
+        advanced: [advanced.class, advanced.level, advanced["metamagic-option-1"]] };
+    });
+    assert.deepEqual(restored, { warlock: [true, true, true], panels: 1,
+      sorcerer: ["sorcerer", "5", "2", true, false], advanced: ["sorcerer", "6", true] });
+    // 還原時，上一張卡的等級不能拿來驗證這張的兼職，否則職業會被退回、生命骰用量也會遺失。
+    const transitions = await page.evaluate(() => {
+      const load = (previousLevel, fields, used) => {
+        applyStateObject({ class: "fighter", level: previousLevel });
+        applyStateObject({ ...fields, __multiclass: { enabled: true, classes: [{ classId: "cleric", level: 2 }] },
+          __hitDiceUsed: { wizard: used } });
+        const state = collectStateObject();
+        return [state.class, state.level, state.__hitDiceUsed, state.lifedicen];
+      };
+      return [load("20", { level: "3", class: "wizard" }, 1), load("1", { class: "wizard", level: "7" }, 5)];
+    });
+    assert.deepEqual(transitions, [["wizard", "3", { wizard: 1 }, "4"], ["wizard", "7", { wizard: 5 }, "4"]]);
     const collected = await page.evaluate(async () => {
       applyStateObject({ class: "fighter", level: "3", race: "human", background: "soldier", lifedicen: "2", "heroic-inspiration": true });
       const set = (id, value) => { document.getElementById(id).value = value; };

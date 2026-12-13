@@ -10,7 +10,9 @@
 
 CSS 的覆蓋順序由 `index.html` 決定，外觀結構與共用互動見 [DESIGN.md](../DESIGN.md)。圖片放 `images/`、字型放 `fonts/`；根目錄的 `og-image.jpg` 另有短網址 Worker 引用。調整載入、路徑或資源版本時，同時檢查 [DEPLOYMENT.md](DEPLOYMENT.md) 的網頁與離線流程。
 
-首頁最早的儲存隔離與流量判斷留在頁首。角色卡表單之後的同步腳本共用全域作用域，`DOMContentLoaded` 的基本欄位初始化在 `sheet-features.js`，同一事件冒泡到 `window` 後的工作區／分享分流、資料還原和自動存檔綁定在 `sheet-init.js`。跨欄位更新須維持 `withCharacterUpdateBatch()` 與 `flushCharacterUpdates()` 的邊界，尤其是還原過程中會同步重建的控制項。
+首頁最早的儲存隔離與流量判斷留在頁首。一般工作區先隱藏空白角色卡，角色還原後由 `WorkspaceUI.hideHome()` 顯示。`isWorkspaceHomeRequest` 只用於判斷可省略的表單初始化。選角頁仍須啟動工作區、處理舊資料、房規、匯入與日誌。開啟角色會重新導頁，分享、導覽與帶有片段識別碼的網址保留完整初始化。
+
+角色卡表單之後的同步腳本共用全域作用域，`DOMContentLoaded` 的基本欄位初始化在 `sheet-features.js`，同一事件冒泡到 `window` 後的工作區／分享分流、資料還原和自動存檔綁定在 `sheet-init.js`。跨欄位更新須維持 `withCharacterUpdateBatch()` 與 `flushCharacterUpdates()` 的邊界。還原時先依序套用職業與等級，再一起重建相關選項，讓後續欄位有對應的控制項可寫入。
 
 ## 規則資料與顯示資料分開
 

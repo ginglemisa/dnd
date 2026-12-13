@@ -96,6 +96,7 @@
   }
   const isUserReference = spell => spell?.source === "user";
 
+  // 首次輸入關鍵字才建立全文索引，之後依房規法術版本更新。
   function initializeSpellSearchIndex() {
     const revision = SpellCatalog.getUserSpellRevision?.() ?? 0;
     if (spellSearchIndex && revision === spellSearchRevision) return;
@@ -818,10 +819,4 @@
     findByName: findRuleReferenceByName, open: openRuleReference, appendText: appendRuleReferenceText,
     formatToken: formatRuleReference, userTokens: text => [...ruleReferenceTokens(text)].filter(({ kind }) => isUserRuleReference(kind)) });
 
-  // 法術索引預先建立，裝備索引延後到首次查詢。
-  if (document.readyState === "complete") {
-    initializeSpellSearchIndex();
-  } else {
-    document.addEventListener("DOMContentLoaded", initializeSpellSearchIndex, { once: true });
-  }
 })(window);

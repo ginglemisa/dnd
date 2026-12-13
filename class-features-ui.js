@@ -1395,8 +1395,9 @@ function updateEldritchInvocationSectionVisibility() {
     updateWarlockInvocationSummary();
     updateACDisplay();
     populateHandAttacks();
+    // 只有祈喚勾選可能在此改變專長來源，其他職業已由職業／等級更新同步。
+    syncDerivedFeatRows();
   }
-  syncDerivedFeatRows();
   updateClassFeatureChoiceReminder();
 }
 

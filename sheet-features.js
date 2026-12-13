@@ -266,6 +266,8 @@ document.addEventListener("DOMContentLoaded", () => withCharacterUpdateBatch(() 
       scheduleStructuralSaveAllFields();
     })
   });
+  // 選角頁保留房規與匯入會用到的選項和設定。開啟角色會重新導頁，再建立表單與監聽。
+  if (window.isWorkspaceHomeRequest) return;
   initFeatureChoiceDisclosures();
   renderEldritchInvocations();
 

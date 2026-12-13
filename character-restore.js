@@ -115,8 +115,19 @@ function applyStateObjectNow(data) {
       area.ensureCount(n);
     });
 
+    // syncStartingClassOptions 已選定起始職業。先依它建立等級選項，再套等級，
+    // 讓兩次 change 都看到完整職等，避免兼職驗證拿上一張卡的等級計算而退回舊職業。
+    const hasClass = Object.hasOwn(data, "class");
+    const hasLevel = Object.hasOwn(data, "level");
+    if (hasClass && hasLevel) syncLevelOptions();
+    if (hasLevel) CharacterFields.restore("level", data.level);
+    if (hasClass) CharacterFields.restore("class", data.class);
+    if (hasClass || hasLevel) refreshClassAndLevel(hasClass);
 
     for (const id of Object.keys(data)) {
+      if (id === "class" || id === "level") continue;
+      // 職業詳情已用相同子職建立，略過無變化的重畫。下方仍核對缺失與無效子職。
+      if (id === "subclass" && (hasClass || hasLevel) && data.subclass === document.getElementById(id)?.value) continue;
       if (id === "manual-feat-management" || id === "manual-spell-management") continue;
       if (restoringManagement && /^(?:feat-\d+|derived-feat-).*$/u.test(id)) continue;
       if (/^feat-\d+-magic-initiate-/u.test(id)) continue;
@@ -164,8 +175,12 @@ function applyStateObjectNow(data) {
     applyClassFeatureCantrips(data.__classFeatureCantrips);
     syncOriginAndSubclassDerivedSpellRows();
     renderEldritchInvocations({ state: data });
-    syncWarlockInvocationSelectionLimit();
-    renderEldritchInvocations();
+    // 契術師（含兼職）照常在限制數量後重建。其他職業只在有舊勾選產生的額外格時，
+    // 需要再依清空後的畫面重畫一次，移除額外格。
+    if (window.hasCharacterClass?.("warlock") || document.querySelector('#eldritch-invocations-output [data-invocation-slot="2"]')) {
+      syncWarlockInvocationSelectionLimit();
+      renderEldritchInvocations();
+    }
     applyAgonizingBlastState(data);
     // 來源控制項必須先建立再還原，避免 JSON 欄位順序或重繪遺失選擇。
     const restoringFullFeatState = Object.hasOwn(data, "feats-area-count") || data.__shareStateVersion === SHARE_STATE_VERSION;

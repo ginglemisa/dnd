@@ -347,6 +347,26 @@ function applyUserBackgroundChange() {
 }
 window.applyUserBackgroundChange = applyUserBackgroundChange;
 
+// 職業與等級都會重建職業詳情及其選項。載入角色時等兩個值就位再做一次，
+// 在還原其餘欄位前同步建好選單，避免先用空白或上一張角色的等級重畫。
+function refreshClassAndLevel(classChanged) {
+  resetSpellSlotsAfterCharacterChange();
+  refreshWeaponSelections();
+  updateClassFeature();
+  updateClassFeatureOptionVisibility();
+  syncDerivedFeatRows();
+  if (classChanged) syncClassToolRows();
+  updateACDisplay();
+  updateSpeedDisplay();
+  updateEldritchInvocationSectionVisibility();
+  populateHandAttacks();
+  syncOriginAndSubclassDerivedSpellRows();
+  updateSpellsByClassLevel();
+  if (classChanged) updateExpertiseVisibility();
+  updateExtraLanguageFields();
+  if (classChanged) syncClassSaveProficiencies();
+}
+
 function bindCoreCharacterEvents() {
   bindEventById("class", "change", updateAutomaticInitiative);
   bindEventById("race", "change", () => {
@@ -376,8 +396,23 @@ function bindCoreCharacterEvents() {
   bindEventById("cha", "input", updateACDisplay);
   ["str", "dex", "con", "int", "wis", "cha"].forEach(id => bindEventById(id, "change", syncDerivedFeatRows));
   bindEventById("armor", "change", updateArmorInfo);
-  bindEventById("class", "change", event => {beginClassOptionTransition(event);syncLevelOptions();syncSubclassOptions();updateHitDieLabel();syncHitDiceCountToLevel({ preserveCurrent: true });resetSpellSlotsAfterCharacterChange();refreshWeaponSelections();updateClassFeature();updateClassFeatureOptionVisibility();syncDerivedFeatRows();syncClassToolRows();updateACDisplay();updateSpeedDisplay();updateEldritchInvocationSectionVisibility();populateHandAttacks();syncOriginAndSubclassDerivedSpellRows();updateSpellsByClassLevel();updateExpertiseVisibility();updateExtraLanguageFields();syncClassSaveProficiencies();finishClassOptionTransition();});
-  bindEventById("level", "change", event => {beginClassOptionTransition(event);syncHitDiceCountToLevel();syncProficiencyUseChecks();updateAutomaticInitiative();resetSpellSlotsAfterCharacterChange();refreshWeaponSelections();updateClassFeature();updateClassFeatureOptionVisibility();syncDerivedFeatRows();updateACDisplay();updateSpeedDisplay();updateEldritchInvocationSectionVisibility();populateHandAttacks();syncOriginAndSubclassDerivedSpellRows();updateSpellsByClassLevel();updateExtraLanguageFields();finishClassOptionTransition();});
+  bindEventById("class", "change", event => {
+    beginClassOptionTransition(event);
+    syncLevelOptions();
+    syncSubclassOptions();
+    updateHitDieLabel();
+    syncHitDiceCountToLevel({ preserveCurrent: true });
+    if (!characterStateLoadDepth) refreshClassAndLevel(true);
+    finishClassOptionTransition();
+  });
+  bindEventById("level", "change", event => {
+    beginClassOptionTransition(event);
+    syncHitDiceCountToLevel();
+    syncProficiencyUseChecks();
+    updateAutomaticInitiative();
+    if (!characterStateLoadDepth) refreshClassAndLevel(false);
+    finishClassOptionTransition();
+  });
   // 子職決定職業詳情、動作、資源、衍生法術與數值；與職業／等級同一套重算。
   bindEventById("subclass", "change", applySubclassChange);
   ["class", "level", "subclass"].forEach(id => bindEventById(id, "change", scheduleClassFeatureChoicePrompt));

@@ -1,6 +1,7 @@
 // ====== 頁面載入時全自動初始化 ======
 window.addEventListener("DOMContentLoaded", async function() {
-  withCharacterUpdateBatch(() => {
+  // 選角頁仍走完整工作區啟動、房規匯入與舊資料復原流程，省下隱藏角色卡的建置。
+  if (!window.isWorkspaceHomeRequest) withCharacterUpdateBatch(() => {
   updateBaseLanguageOptions();
   updateExtraLanguageFields();
   setupWeaponAttackAutomation();
@@ -241,7 +242,7 @@ window.addEventListener("DOMContentLoaded", async function() {
     await window.WorkspaceApp.start();
   }
 }
-  withCharacterUpdateBatch(() => {
+  if (!window.isWorkspaceHomeRequest) withCharacterUpdateBatch(() => {
   updateRaceOptionVisibility();
   syncSubclassOptions();
   updateClassFeatureOptionVisibility();
@@ -266,7 +267,7 @@ window.addEventListener("DOMContentLoaded", async function() {
   else updateWeaponAutomationUI();
   setupAutomaticKeyStats();
   });
-  window.TabletopMode?.refresh?.();
+  if (!window.isWorkspaceHomeRequest) window.TabletopMode?.refresh?.();
   // 分享角色的畫面都就緒後才鎖定；讀取失敗的連結是空白頁，沒有東西要鎖。
   if (sharedData) {
     window.ShareReadonly?.activate();
@@ -274,7 +275,7 @@ window.addEventListener("DOMContentLoaded", async function() {
   }
   window.twAnalytics?.observeHp?.(document.getElementById("hp"));
   // 4. 啟用自動儲存
-  if (!window.demoTour) {
+  if (!window.demoTour && !window.isWorkspaceHomeRequest) {
     setupVisibilityAutoSave();
     setupClosePageAutoSave();
     setupAutoSave();
