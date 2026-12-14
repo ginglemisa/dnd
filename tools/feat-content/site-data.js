@@ -30,7 +30,7 @@ function featRules(feat) {
     ...(feat.grantsSpellcasting ? { grantsSpellcasting: true } : {}),
     ...(feat.grants ? { grants: JSON.parse(JSON.stringify(feat.grants)) } : {}),
     ...(feat.stateGrants ? { stateGrants: feat.stateGrants } : {}),
-    // 次數資源：形狀同角色卡自訂專長（user-content.js 的 toFeatRules），character-rules.js 的 getCharacterResourceSpecs 讀。
+    // 次數資源：形狀同角色卡自訂專長（user-content-character-effects.js 的 toFeatRules），character-rules.js 的 getCharacterResourceSpecs 讀。
     ...(feat.resource ? { resource: { key: feat.resource.key, label: feat.resource.label || feat.id, uses: { ...feat.resource.uses },
       recover: { short: feat.resource.recover.short } } } : {}),
     ...(feat.skillChoice ? { skillChoice: {
@@ -39,7 +39,7 @@ function featRules(feat) {
       ...(feat.skillChoice.orTool ? { orTool: true } : {}),
       ...(feat.skillChoice.expertiseIfProficient ? { expertiseIfProficient: true } : {})
     } } : {}),
-    // 給予法術（同角色卡自訂專長的形狀，user-content.js 的 getActiveGrantedSpells 讀）：序號照清單從 1 起算。
+    // 給予法術（同角色卡自訂專長的形狀，user-content-character-effects.js 的 getActiveGrantedSpells 讀）：序號照清單從 1 起算。
     ...(feat.spells ? { spells: feat.spells.map((spell, index) => ({ n: index + 1, ...(spell.level ? { level: spell.level } : {}), spell: spell.spell, use: spell.use })) } : {}),
     ...(feat.spellAbility ? { spellAbility: { kind: feat.spellAbility.kind, ...(feat.spellAbility.ability ? { ability: feat.spellAbility.ability } : {}),
       ...(feat.spellAbility.from ? { from: ["str", "dex", "con", "int", "wis", "cha"].filter(id => feat.spellAbility.from.includes(id)) } : {}) } } : {}),

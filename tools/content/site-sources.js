@@ -75,7 +75,7 @@ function loadCharacterRules() {
   return characterRules;
 }
 
-// 跑團按鈕骰式的檢查（user-content.js 的 parseDiceTemplate，純函式）：專長內容檔的 actions[].dice 和角色卡自訂專長用同一個。
+// 跑團按鈕骰式的檢查（user-content-templates.js 的 parseDiceTemplate，純函式）：專長內容檔的 actions[].dice 和角色卡自訂專長用同一個。
 let userContentApi = null;
 function loadUserContentApi() {
   if (!userContentApi) {
@@ -87,7 +87,7 @@ function loadUserContentApi() {
 }
 const loadDiceTemplateParser = () => loadUserContentApi().parseDiceTemplate;
 
-// 自訂內容說明的數值名稱（user-content.js 的 TEXT_NAMES 與舊名稱別名：{熟練}、{力量DC}…）：describeUserText 認得就換成文字。
+// 自訂內容說明的數值名稱（user-content-templates.js 的 TEXT_NAMES 與舊名稱別名：{熟練}、{力量DC}…）：describeUserText 認得就換成文字。
 // 怪物資料庫的中文名（之後的 {生物名稱}）不得和這些名稱相撞。
 const isUserTextName = name => loadUserContentApi().describeUserText(`{${name}}`) !== `{${name}}`;
 

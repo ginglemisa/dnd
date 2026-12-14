@@ -14,6 +14,8 @@ CSS 的覆蓋順序由 `index.html` 決定，外觀結構與共用互動見 [DES
 
 角色卡表單之後的同步腳本共用全域作用域，`DOMContentLoaded` 的基本欄位初始化在 `sheet-features.js`，同一事件冒泡到 `window` 後的工作區／分享分流、資料還原和自動存檔綁定在 `sheet-init.js`。跨欄位更新須維持 `withCharacterUpdateBatch()` 與 `flushCharacterUpdates()` 的邊界。還原時先依序套用職業與等級，再一起重建相關選項，讓後續欄位有對應的控制項可寫入。
 
+自創作品的 `user-content-*.js` 以傳統 `defer` 腳本宣告工廠，最後由 `user-content.js` 組裝一次。新增模組時將標籤放在組裝入口之前。[建置與測試共用的 VM](../tools/user-content-scripts.js) 依首頁清單載入這批腳本，組裝時必須能在沒有 DOM 與產生檔的環境中完成。
+
 ## 規則資料與顯示資料分開
 
 規則來源在 `content/`，由 `tools/build.js` 驗證、產生網站所需資料。編輯來源與 schema，不手改產物。各種內容的寫法、建置入口和既有範例見 [content/README.md](../content/README.md)；不必從產生後的 HTML 或網站原始碼解析回規則。

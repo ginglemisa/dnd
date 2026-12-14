@@ -10,7 +10,7 @@
 | 備份範圍、匯入預演與提交 | `workspace-backup.js` |
 | 角色 state 與表單 | `character-fields.js` 的表單讀寫介面、`character-state.js` 的 `collectStateObject()` 與 `character-restore.js` 的 `applyStateObject()` |
 | 格式驗證與版本遷移 | `character-validation.js` 的 `validateCharacterState()` 與 `character-migrations.js` 的 `CHARACTER_STATE_MIGRATIONS` |
-| 房規庫驗證、寫入與相依作品 | `user-content.js` 的 `inspectLibrary()`、`writeLibrary()`、`getBackupDependencies()` |
+| 房規庫驗證、寫入與相依作品 | [整庫驗證](../user-content-validate-library.js) 的 `inspectLibrary()`、[共用交易](../user-content.js) 的 `writeLibrary()`、[備份](../user-content-backup.js) 的 `getBackupDependencies()` |
 | 物品實例與跨資源操作 | `inventory.js` 與 `character-autosave.js` 的 `runCraftedInventoryTransaction()` |
 | 日誌與分享 | `adventure-journal.js`、`sheet-init.js` 的分享初始化、`share-state.js` 的 `collectShareState()`、`share-dialog.js`、`share-short.js` |
 
