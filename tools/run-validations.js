@@ -1,4 +1,4 @@
-// npm test：先 npm run build 產生職業資料（package.json），再依序執行全部既有回歸腳本（與 AGENTS.md「驗證」的腳本表相同），任一失敗即結束碼 1。
+// npm test 的回歸階段。跑完選定的腳本再彙報結果，任一失敗即回傳結束碼 1。
 // 用法：npm test，或 npm test -- validate-ui.js validate-spellbook.js 只跑指定腳本。
 // 沒有私人 repo（例如 fork）時加 --no-private-assets，只略過需要直式角色卡檔案的檢查（見 tools/copy-private-assets.js）。
 "use strict";

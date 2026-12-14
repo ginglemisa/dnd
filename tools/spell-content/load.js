@@ -1,6 +1,6 @@
 // 讀取 content/srd/spells 的法術內容檔，做 schema 驗證與檢查。任何錯誤都丟出 ContentError。
 // 有 site 區塊的法術才是角色可用的法術（職業法表、準備法術、跑團、PDF）；只有 srd 區塊的法術只供查閱。
-// 私人內容包的法術（content/private/spells/）目前尚未啟用：建置不讀取，格式見 content/README.md。
+// 私人法術尚未啟用，建置不讀取 content/private/spells/。
 "use strict";
 const path = require("path");
 const { ROOT, loadEquipmentData } = require("../content/site-sources");

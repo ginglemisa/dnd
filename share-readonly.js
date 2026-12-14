@@ -3,7 +3,7 @@
 (function attachShareReadonly(globalScope) {
   "use strict";
 
-  // 分享模式可更換法術的職業。規則通常以內容檔為準，這份表只有分享模式用得到，刻意不增加 YAML 欄位（見 AGENTS.md）。
+  // 法術更換權限僅供分享頁使用，刻意不增加一般職業規則的 YAML 欄位。
   // 沒列到的職業（含私人職業）一律鎖定；不綁長休，也不強制「只換 1 個」。
   const SPELL_CHANGE = Object.freeze({
     cleric: Object.freeze({ prepared: true, hint: "牧師規則：每次長休後，可全部更換已準備法術。" }),

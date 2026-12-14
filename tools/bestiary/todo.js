@@ -1,7 +1,7 @@
 // M3 第 0～1 步：把 SRD 英文怪物資料塊轉成新格式的結構（drafts），並挑出要翻譯的部分（glossary.json 與每批的 todo/<批次>.json）。
 // 用法：node tools/bestiary/todo.js --srd <SRD 5.2.1 英文 Markdown 的資料夾> --work <repo 外的工作資料夾>
 // 重跑時保留已填的譯文（key 相同就沿用；英文變了的標 stale）。已寫進 content/srd/bestiary 的生物不再列入批次。
-// 英文與 TODO 只寫進工作資料夾，不進 repo、不進建置。說明見 tools/bestiary/README.md。
+// 英文與 TODO 只寫進工作資料夾，不進 repo、不進建置。見 content/README.md「怪物資料庫」。
 "use strict";
 const fs = require("fs");
 const path = require("path");

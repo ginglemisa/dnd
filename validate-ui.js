@@ -19239,7 +19239,7 @@ async function verifyOfflineCache(browser) {
   }
 }
 
-// 多分頁（BEHAVIOR.md「多個分頁同時開著」）：同一個瀏覽器環境只有一個分頁自動存檔；暫停的分頁不寫角色資料、
+// 舊版角色格的 Web Locks 測試涵蓋單一存檔分頁、暫停分頁不寫角色資料、
 // 改在這個分頁編輯（原地接手、衝突時兩種選法）、存檔分頁關掉後接手（存檔沒變原地恢復、變了停住）、重新整理保留存檔分頁、
 // 暫停分頁的匯入與清除紀錄、分享頁不參與、沒有 Web Locks 時維持舊行為。
 async function verifyTabLock(browser, url) {

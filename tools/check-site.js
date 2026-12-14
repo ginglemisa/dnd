@@ -52,7 +52,7 @@ async function checkCharacterSheet(context, origin, problems) {
   watchPage(page, origin, problems);
   // 第一次進跑團模式會先開說明視窗：當成看過，直接切換。
   await page.addInitScript(() => { try { localStorage.setItem("dnd.tabletopIntroSeen.v1", "1"); } catch {} });
-  // 測試流量：網址一律帶 analytics=owner（AGENTS.md「驗證」）。
+  // 所有測試網址都要帶 analytics=owner（AGENTS.md「驗證與交付」）。
   await gotoWorkspaceSheet(page, `${origin}/?analytics=owner`, { waitUntil: "load" });
   await page.waitForFunction(() => document.readyState === "complete" && window.SpellCatalog && window.TabletopMode, null, { timeout: 30000 });
   await page.evaluate(() => document.getElementById("legal-close-btn")?.click());

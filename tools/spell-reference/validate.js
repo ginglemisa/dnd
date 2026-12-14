@@ -19,7 +19,7 @@ const flag = name => args.includes(name);
 const srdPath = flag('--srd') ? args[args.indexOf('--srd') + 1] : null;
 const onlyIds = args.filter((arg, i) => !arg.startsWith('--') && args[i - 1] !== '--srd');
 
-// 禁用寫法（見 glossary.md）：[正則, 說明]
+// 禁用寫法（見 docs/RULE-GLOSSARY.md「法術譯文約定」）：[正則, 說明]
 const BANNED = [
   [/[爲着裏啓衞麪僞衹纔]/, '簡體衍生字形'],
   [/豁免檢定/, '應寫「豁免」'],

@@ -376,7 +376,7 @@
       updateHistoryButton();
     };
 
-    // 上次屬性擲骰的六個數值與表單選擇：裝置上的暫存，重新按骰子才換掉（見 BEHAVIOR.md）。
+    // 裝置暫存上次屬性擲骰的六個數值與表單選擇，重新擲骰才換掉。
     const loadAbilityRoll = abilityKeys => {
       let stored = null;
       try { stored = JSON.parse(window.dndStorage?.getItem(ABILITY_ROLL_STORAGE_KEY) || "null"); } catch { return null; }

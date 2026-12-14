@@ -1,6 +1,5 @@
 // 上層分頁的滑動換頁與點按轉場（一般模式、跑團模式與角色能力視窗）。
 // 只負責畫面：實際切換仍走 showTab()／TabletopMode.setPanel()／showCharacterFeatureTab()，不讀寫角色資料。
-// 行為決定見 BEHAVIOR.md「分頁滑動換頁」。
 (function attachPageSwipe(globalScope) {
   if (typeof document === "undefined") return;
 

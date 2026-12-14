@@ -248,7 +248,7 @@
     } else result[key] = value;
   }
 
-  // 自動計算的 effects（詞彙見 content/README.md 的「魔法物品」）：物品本身（形態 noEffects 時略過）、目前形態、所選選項依序合併，
+  // 自動計算的 effects（見 content/schema/magic-item.schema.json）依序合併物品本身（形態 noEffects 時略過）、目前形態、所選選項，
   // bonus 已代入 bonus 選項的值；沒有時為空物件。回傳新的物件，呼叫端可以修改。
   function getEffects(id, selection) {
     const item = rule(id);

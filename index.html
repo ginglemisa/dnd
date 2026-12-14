@@ -25,7 +25,7 @@
 	    const isSharePage = /^#(?:s2?|share)=/.test(location.hash);
 	    const deviceKeys = new Set([themeKey, "dnd.uiTheme.v1", "twd20.analyticsRole.v1", "dnd.bestiaryBookmarks.v1"]);
 	    const pageOnly = new Map([["dnd.diceSystemEnabled.v1", "true"]]);
-	    // 多分頁（BEHAVIOR.md「多個分頁同時開著」）：暫停存檔的分頁由 index.html 的 autosave 區塊掛上 guard，
+	    // 舊版角色格由 character-tab-lock.js 掛上 guard。分頁暫停存檔時，
     // 角色資料那幾格的寫入先留在頁面記憶體（guard.write 回傳 true／false；回傳 undefined 表示照常寫進本機），讀取先看暫存。
     // raw 給 guard 讀本機目前的內容（比對另一個分頁有沒有存過）。
     let guard = null;
@@ -437,7 +437,7 @@
     <button type="button" id="save-shared-character-btn" class="app-dialog__button" hidden>另存為我的角色</button>
   </div>
 </div>
-<!-- 多分頁：這個分頁暫停自動存檔時的提示條（index.html 的 autosave 區塊依狀態換文字；見 BEHAVIOR.md「多個分頁同時開著」）。 -->
+<!-- 舊版角色格暫停自動存檔時的提示條，由 character-tab-lock.js 更新。 -->
 <div id="tab-lock-bar" class="tab-lock-bar" role="status" hidden>
   <p class="tab-lock-bar__title"><span class="tab-lock-bar__icon" aria-hidden="true"></span><strong id="tab-lock-bar-title"></strong></p>
   <p id="tab-lock-bar-text" class="tab-lock-bar__text"></p>
