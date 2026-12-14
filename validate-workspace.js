@@ -333,7 +333,7 @@ async function verifyWorkspace(browser, url) {
       document.addEventListener("DOMContentLoaded", () => {
         window.initialSheetStyles = [".site-header", "#main-content", ".site-footer"].map(selector => {
           const style = getComputedStyle(document.querySelector(selector));
-          return { display: style.display, visibility: style.visibility };
+          return { selector, display: style.display, visibility: style.visibility };
         });
       }, { once: true, capture: true });
       if (localStorage.getItem("test-seeded")) return;
@@ -343,8 +343,10 @@ async function verifyWorkspace(browser, url) {
       localStorage.setItem("dnd.userContentLibrary.v1", JSON.stringify(works));
     }, { state: current, works: library });
     await enterHome(page, url);
-    assert.equal(await page.evaluate(() => window.initialSheetStyles.every(style => style.visibility === "hidden")), true,
-      "the home route prepares the layout without showing an empty character sheet");
+    for (const { selector, visibility, display } of await page.evaluate(() => window.initialSheetStyles)) {
+      assert.equal(visibility, "hidden", `${selector} must be hidden while preparing the home route`);
+      assert.notEqual(display, "none", `${selector} should still participate in the initial layout`);
+    }
     assert.equal(await page.locator("#main-content").evaluate(node => getComputedStyle(node).display), "none");
     const title = page.getByRole("heading", { name: "選角頁面", exact: true });
     assert.equal((await title.innerText()).trim(), "", "the home masthead shows only the logo");
@@ -372,8 +374,9 @@ async function verifyWorkspace(browser, url) {
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: /潮汐守衛/ }).click();
     await waitCard(page);
-    assert.equal(await page.evaluate(() => window.initialSheetStyles.every(style => style.display === "none")), true,
-      "the character route also hides the empty sheet until restoration");
+    for (const { selector, display } of await page.evaluate(() => window.initialSheetStyles)) {
+      assert.equal(display, "none", `${selector} must stay out of the layout until character restoration`);
+    }
     assert.equal(await page.locator("#main-content").isVisible(), true, "opening a character reveals the sheet");
     const firstUrl = page.url();
     const firstId = new URL(firstUrl).searchParams.get("character");

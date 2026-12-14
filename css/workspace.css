@@ -1,4 +1,8 @@
-.workspace-starting {
+/* WebKit 在解析期間可能未將 body 的隱藏狀態繼承到角色卡。保留排版，但直接隱藏各區。 */
+.workspace-starting,
+.workspace-starting > .site-header,
+.workspace-starting > #main-content,
+.workspace-starting > .site-footer {
   visibility: hidden;
 }
 
