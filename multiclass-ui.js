@@ -965,7 +965,7 @@
       globalScope.openCharacterFeatures?.(button.dataset.overviewTab, button);
     }));
     // 收合後的文字跟著職業、等級、子職、陣營、背景、種族變（在 index.html 的處理之後，子職列是否出現已經算好）；
-    // 角色名稱沒有 change 事件，看名字框的文字（tabletop-mode.js 的 renderSheetCharacterName）。
+    // 角色名稱沒有 change 事件，看名字框的文字（tabletop-display.js 的 renderSheetCharacterName）。
     ["class", "level", "subclass", "alignment", "background", "race"].forEach(id => byId(id)?.addEventListener("change", renderSummary));
     const nameDisplay = byId("character-name-display");
     if (nameDisplay && typeof MutationObserver === "function") {

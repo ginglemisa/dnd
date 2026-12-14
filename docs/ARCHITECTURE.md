@@ -64,10 +64,23 @@ CSS 的覆蓋順序由 `index.html` 決定，外觀結構與共用互動見 [DES
 | 職業選項與兼職介面 | `class-features-ui.js`、`class-option-memory.js`、`multiclass-ui.js`；介面與選項記憶不取代 `character-rules.js` 的職業規則視圖。 |
 | 物品欄與裝備 | `inventory.js` 的 `Inventory` 擁有物品欄資料，`inventory-ui.js` 負責操作介面；內建及自創物品定義由既有 catalog／UserContent 解析。 |
 | 法術選擇與畫面 | `spell-management.js` 的 `SpellManagement` 管理角色選擇，`spellbook.js` 管理法術書，`sheet-spells.js` 處理角色卡法術頁；法術定義由 `SpellCatalog` 提供。 |
-| 跑團操作、資源與結算 | `tabletop-mode.js` 組織跑團畫面與狀態，各 `tabletop-*.js` 分工處理動作、法術、資源及結算；共用數值回到 `character-rules.js`，擲骰回到 `DiceRoller`。 |
+| 跑團操作、資源與結算 | [跑團模組](#跑團模組) 由 `tabletop-mode.js` 組裝。共用數值回到 `character-rules.js`，擲骰回到 `DiceRoller`。 |
 | 自創作品與角色套用 | `user-content.js` 的 `UserContent` 是共同入口，編輯器負責輸入；定義、角色選擇與規則輸出的邊界見 [HOMEBREW.md](HOMEBREW.md)。 |
 | 怪物資料與互動展示 | `bestiary.js` 的 `BestiaryCatalog` 負責資料與資料卡；`bestiary-viewer.js` 的 `BestiaryViewer` 負責查詢、挑選與嵌入展示，避免各功能另外組一套資料卡。 |
 
 物品名稱尤其不能直接當成新的規則判斷方式。既有裝備格式仍有以名稱承接識別的路徑，改顯示名稱可能牽動存檔、合併或裝備引用；同名也不保證是同一件物品。先沿用 `Inventory` 與 catalog 的識別／解析，再依資料相容契約處理改名，不以字串猜測武器種類或能力。
 
 分享模式還有一個限定入口：`share-readonly.js` 的 `SPELL_CHANGE` 表只服務分享頁的法術更換權限，刻意沒有擴充為一般職業規則。不把它拿來供其他計算使用，也不因整理來源就擅自改變該權限；分享隔離與當頁操作見 [DATA-COMPATIBILITY.md](DATA-COMPATIBILITY.md)。
+
+## 跑團模組
+
+[tabletop-mode.js](../tabletop-mode.js) 持有戰鬥狀態與復原快照，負責角色還原、生命值、形態、模式切換及事件協調。外部沿用 `TabletopMode` 與 `TabletopMode.logic`。檔尾組裝各模組時明列需要的讀取、操作及通知函式。`applyState` 會替換整份物件，子模組每次從 `session.combatState` 讀取，避免把舊角色的狀態留在閉包裡。
+
+| 要修改的功能 | 入口 |
+| --- | --- |
+| 施法方式與扣用 | `tabletop-spells.js` 處理施法視窗與擲骰。`tabletop-casting.js` 組合候選方法，提交時再次核對原資源 ID。 |
+| 資源與休息 | `tabletop-resources.js` 處理面板。`tabletop-resource-pools.js` 處理法術位、點數與次數。`tabletop-mode.js` 的 `getRestContext` 彙整多個來源供施法與休息共用。`tabletop-rest.js` 驗證選擇、消耗生命骰並提交休息交易。 |
+| 狀態與效果 | `tabletop-effects.js` 管理持續法術、專注及狀態生命週期。`tabletop-states.js` 與 `tabletop-condition-dialog.js` 分別處理狀態操作及狀態／危害視窗。 |
+| 畫面與角色圖片 | `tabletop-display.js` 快取節點並繪製摘要、技能、生命值與狀態。`tabletop-avatar.js` 保留獨立的 `TabletopAvatar` 及分享頁隔離。 |
+
+內部工廠以傳統 `defer` script 在跑團入口之前載入。調整順序時同步核對 `index.html`、[離線建置](../build-offline-nopdf.ps1) 的 `stateScripts` 和[施法驗證](../validate-tabletop-spellcasting.js) 的 `tabletopScripts`。

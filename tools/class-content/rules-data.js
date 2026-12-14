@@ -27,7 +27,7 @@ function featureRules(feature, classDef) {
   if (rules.select) rules.select = { id: feature.select.id, choices: feature.select.choices };
   if (rules.picks) rules.picks = rules.picks.map(pick => ({ ...pick, fields: getPickFields(classDef, feature, pick) }));
   if (rules.spellChoices) rules.spellChoices = { recover: "long", ...rules.spellChoices, keys: getSpellChoiceKeys(feature) };
-  // 生成法術位表：網站拿到結構化的列（tabletop-mode.js 的 getFontOfMagicContext 讀），表格本身只寫在能力文字。
+  // 生成法術位表：網站拿到結構化的列（tabletop-resource-pools.js 的 getFontOfMagicContext 讀），表格本身只寫在能力文字。
   if (rules.slotCreation) rules.slotCreation = slotCreationRows(feature, `${classDef.file} ${feature.id}`);
   return rules;
 }

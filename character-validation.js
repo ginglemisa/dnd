@@ -82,7 +82,7 @@ function isValidDroppedHands(value) {
     && (value.main2Shield === undefined || typeof value.main2Shield === "boolean");
 }
 
-// 跑團狀態的魔力泉湧臨時法術位（tabletop-mode.js 的 createdSpellSlots，規劃 21.22）：{ 環: { count, used } }，
+// 跑團狀態的魔力泉湧臨時法術位（tabletop-resource-pools.js 的 createdSpellSlots，規劃 21.22）：{ 環: { count, used } }，
 // 只收 1～5 環、整數、count 1～20、used 0～count，沒有其他欄位；不合格整份拒絕。
 function isValidCreatedSpellSlots(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;

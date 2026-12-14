@@ -113,6 +113,10 @@ npm test -- --no-private-assets
 
 用 [regression-quick-build.js](../tools/regression-quick-build.js) 的 `seedQuickBuild` 在測試角色中準備草稿，再開啟精靈，讓正式還原流程計算可用選項。要檢查匯入後的角色可用 `importQuickBuild`，它會確認覆寫並關閉完成視窗。測取消、警告或匯入失敗時，只準備草稿，保留視窗給案例自行操作。內容完整性查建置驗證與 `validate-onboarding.js`，不攔截或改寫網站程式來取得私有函式。
 
+### 跑團施法
+
+[施法驗證](../validate-tabletop-spellcasting.js) 在獨立 VM 依序執行傳統 script，從公開入口檢查施法選擇、來源及法術資料。需要表單還原、對話框或擲骰歷史的案例放在 [regression-casting-browser.js](../tools/regression-casting-browser.js)，由同一支驗證啟動 Chromium。新增案例應驗證玩家選擇與提交後的結果，並確認資源變動時不會改扣另一格。
+
 ### 法律聲明視窗
 
 新增的 Chromium Playwright 回歸腳本在載入 Playwright 後，沿用 [regression-legal-notice.js](../tools/regression-legal-notice.js)，處理法律視窗擋住外部操作的情況；不要干擾測試法律視窗本身的案例。helper 只掛接 `chromium.launch`，其他引擎須確認該測試路徑是否會顯示視窗，以及腳本自身的關閉流程。臨時瀏覽器檢查若出現視窗，先關閉再操作頁面。

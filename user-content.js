@@ -8974,7 +8974,7 @@
   }
 
   /**
-   * 休息視窗的選項（tabletop-mode.js 的 getRestOptionGroups 讀）：已取得、可以換的單選組，「短休或長休後」兩種休息都列（when: either），
+   * 休息視窗的選項（tabletop-rest.js 的 getRestOptionGroups 讀）：已取得、可以換的單選組，「短休或長休後」兩種休息都列（when: either），
    * 「長休後」只在長休列；說明填目前的數值。[{ key: 能力 ID, when, type: "userOptions", label, choices: [{ id, checked, label, detail }] }]
    */
   function getRestOptionGroups() {
@@ -8993,7 +8993,7 @@
     });
   }
 
-  /** 休息時換選項（tabletop-mode.js 的 commitRest 檢查過後呼叫）：ids 是這項能力要勾的選項（0～1 個）。 */
+  /** 休息時換選項（tabletop-rest.js 的 commitRest 檢查過後呼叫）：ids 是這項能力要勾的選項（0～1 個）。 */
   function setRestOptionChoice(featureId, ids) {
     const found = findClassFeature(featureId) || findSubclassFeature(featureId);
     if (!found?.feature.optionSet || found.feature.armorMode) return false;
