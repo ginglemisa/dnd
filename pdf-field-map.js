@@ -87,12 +87,12 @@
     // is multiline, scrollable, and has no MaxLen, so we preserve the full
     // text instead of truncating it during export.
     classFeatures2: Object.freeze({ maxUnitsPerLine: 28, maxLines: Number.MAX_SAFE_INTEGER }),
-    // 14 display units fit seven CJK glyphs per line. Ten lines keep these
+    // 16 display units fit eight CJK glyphs per line. Ten lines keep these
     // narrow columns readable when printed on A4 paper.
-    specie_features1: Object.freeze({ maxUnitsPerLine: 14, maxLines: 10, maxTotalUnits: 140 }),
-    feats1: Object.freeze({ maxUnitsPerLine: 14, maxLines: 10, maxTotalUnits: 140 })
+    specie_features1: Object.freeze({ maxUnitsPerLine: 16, maxLines: 10, maxTotalUnits: 160 }),
+    feats1: Object.freeze({ maxUnitsPerLine: 16, maxLines: 10, maxTotalUnits: 160 })
   });
-  const MAX_PDF_SPELL_ROWS = 19;
+  const MAX_PDF_SPELL_ROWS = 20;
   const MAX_PDF_WEAPON_ROWS = 7;
 
   // The official sheet's multiline fields are wider and taller. Units assume
@@ -1204,10 +1204,12 @@ function isWeaponRowEmpty(payload, slot) {
     return lines;
   }
 
+  const STARTING_FEAT_SOURCE = /^derived-feat-(?:background|human-origin|user-race-[a-z0-9]{8}-origin)$/;
+
   function getSelectedFeatEntries(state) {
     return Object.keys(state)
       // Match source rows only, excluding feat-choice mirrors and Magic Initiate subfields.
-      .filter((key) => /^feat-\d+$/.test(key) || /^derived-feat-(?:background|human-origin|user-race-[a-z0-9]{8}-origin|fighting-style-[a-z]+(?:-\d+)?|[a-z]+-level-\d+|lessons-\d+)$/.test(key))
+      .filter((key) => /^feat-\d+$/.test(key) || STARTING_FEAT_SOURCE.test(key) || /^derived-feat-(?:fighting-style-[a-z]+(?:-\d+)?|[a-z]+-level-\d+|lessons-\d+)$/.test(key))
       .sort((a, b) => {
         const aDerived = a.startsWith('derived-feat-') ? 0 : 1;
         const bDerived = b.startsWith('derived-feat-') ? 0 : 1;
@@ -1265,10 +1267,12 @@ function isWeaponRowEmpty(payload, slot) {
     return getFeatPdfLines(entry.name, options)[0];
   }
 
-  function buildFeatPdfText(state, options = {}) {
+  function buildFeatPdfText(state, entries, startingFeats, options) {
     const featSpec = getPdfTextSpecs(options).feats1;
-    const entries = getSelectedFeatEntries(state);
-    const detailedLines = entries.flatMap((entry) => getFeatPdfLineGroup(state, entry, options));
+    // 圓框已列出名稱，依同一順序保留第一行標題之後的效果。其他來源即使同名也各自列出。
+    const effects = startingFeats.flatMap((entry) => getFeatPdfLineGroup(state, entry, options).slice(1));
+    const otherFeats = entries.filter((entry) => !startingFeats.includes(entry));
+    const detailedLines = effects.concat(otherFeats.flatMap((entry) => getFeatPdfLineGroup(state, entry, options)));
     const detailedResult = wrapTextForPdfWithOverflow(
       detailedLines.join('\n'), featSpec
     );
@@ -1276,17 +1280,16 @@ function isWeaponRowEmpty(payload, slot) {
       return { text: detailedResult.text, overflowTitles: [] };
     }
 
-    // When any detailed feat would be omitted, switch the entire field to
-    // titles before deciding whether anything needs the secondary field.
-    const titles = entries.map((entry) => getFeatPdfTitle(entry, options));
-    const titleResult = wrapTextForPdfWithOverflow(titles.join('\n'), featSpec);
+    // 空間不足時只縮減其他專長，起始專長的效果仍排在最前面。
+    const titles = otherFeats.map((entry) => getFeatPdfTitle(entry, options));
+    const titleResult = wrapTextForPdfWithOverflow([...effects, ...titles].join('\n'), featSpec);
     if (!titleResult.truncated) {
       return { text: titleResult.text, overflowTitles: [] };
     }
 
     // Count actual wrapped PDF lines, keeping each title intact and reserving
     // the final line for the existing overflow notice.
-    const shownLines = [];
+    const shownLines = wrapTextForPdf(effects.join('\n'), featSpec).split('\n').filter(Boolean);
     const maxContentLines = featSpec.maxLines - 1;
     let shownCount = 0;
     for (const title of titles) {
@@ -1584,7 +1587,12 @@ function isWeaponRowEmpty(payload, slot) {
         ? `${payload.classFeatures2}\n${extraClassLines.join('\n')}`
         : extraClassLines.join('\n');
     }
-    const featResult = buildFeatPdfText(state, options);
+    const featEntries = getSelectedFeatEntries(state);
+    const startingFeats = official ? [] : featEntries.filter(({ key }) => STARTING_FEAT_SOURCE.test(key)).slice(0, 2);
+    startingFeats.forEach(({ name }, index) => {
+      payload[`originFeat${index + 1}`] = globalScope.getFeatName?.(name) || name;
+    });
+    const featResult = buildFeatPdfText(state, featEntries, startingFeats, options);
     payload.feats1 = featResult.text;
     if (featResult.overflowTitles.length) {
       const remainingFeats = `其餘專長:${featResult.overflowTitles.join(', ')}`;
@@ -1612,8 +1620,6 @@ function isWeaponRowEmpty(payload, slot) {
     payload.chk_heavy1 = armorTraining.includes('heavy');
 
 
-    // The replacement character sheet supplies rows 1-19 only. Preserve any
-    // remaining prepared spells as a compact summary in the notes field.
     // The official sheet marks a shield with its AC checkbox, so a bare
     // shield attack row is dropped and attack cantrips move up into it.
     if (official) {
@@ -1743,6 +1749,13 @@ function isWeaponRowEmpty(payload, slot) {
 
     if (extraNotes.length) {
       payload.extra1 = normalizeUserTextForPdf(extraNotes.join('\n'));
+    }
+
+    // 橫式角色卡只有三個同調欄，依物品欄順序填入，攜帶物品仍照常列出全部。
+    if (!official && Array.isArray(state.__inventory?.items) && globalScope.Inventory?.getLabel) {
+      state.__inventory.items.filter(entry => entry?.magic && entry.attuned).slice(0, 3).forEach((entry, index) => {
+        payload[`attunedItem${index + 1}`] = globalScope.Inventory.getLabel(entry, { plain: true });
+      });
     }
 
     // 物品欄（標籤）排在攜帶物品自由文字之前。

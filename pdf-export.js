@@ -145,6 +145,11 @@
     });
   }
 
+  const SPELL_ROW_COUNT = 20;
+  const ORIGIN_AND_ATTUNEMENT_SIZES = Object.freeze({
+    originFeat1: 8, originFeat2: 8,
+    attunedItem1: 12, attunedItem2: 12, attunedItem3: 12
+  });
   const SKILL_MODIFIER_FIELD_PATTERN = /^(?:athleticsMod1|acrobaticsMod1|sleightOfHandMod1|stealthMod1|arcanaMod1|historyMod1|investigationMod1|natureMod1|religionMod1|animalHandlingMod2|insightMod1|medicineMod1|perceptionMod1|survivalMod1|deceptionMod1|intimidationMod1|performanceMod1|persuasionMod1)$/;
   const ABILITY_SCORE_FIELD_PATTERN = /^(?:str|dex|con|int|wis|cha)Mod1$/;
   const ABILITY_MODIFIER_FIELD_PATTERN = /^(?:str|dex|con|int|wis|cha)1$/;
@@ -172,6 +177,7 @@
       verticalPadding: 3,
       lineHeightFactor: 1.2,
       namedFontSizes: {
+        ...ORIGIN_AND_ATTUNEMENT_SIZES,
         Name1: 12,
         Class1: 9,
         Subclass1: 9,
@@ -183,6 +189,7 @@
       },
       fixedFontSizes: {
         Name2: 12,
+        proficiencyBonus1: 8,
         classFeatures1: 9,
         classFeatures2: 9,
         specie_features1: 8.5,
@@ -208,11 +215,15 @@
       ],
       // Exp1 is left for the player and has no exported value.
       centeredFields: ['Exp1'],
+      // 可編輯版的無襯線字基線較低，稍微上移，避免文字壓到標籤底線。
       fieldAdjustments: {
-        specie_features1: { dy: 3.5 },
-        feats1: { dy: 3.5 }
+        Subclass1: { dy: 1.5 }, Class1: { dy: 1.5 },
+        Specie1: { dy: 1.5 }, Background2: { dy: 1.5 },
+        alignment1: { dy: 1.5 }, language1: { dy: 1.5 },
+        proficiencyBonus1: { dy: 0.5 },
+        originFeat1: { dy: 0.5 }, originFeat2: { dy: 0.5 }
       },
-      spellRows: { count: 19, fontSize: 10, alignment: 'right' },
+      spellRows: { count: SPELL_ROW_COUNT, fontSize: 10, alignment: 'right' },
       spellNotes: { fontSizes: [9, 7.5, 6.5], truncateAtMinimum: false },
       keepDrawnSizeFields: ['equipment1', 'extra1']
     }),
@@ -224,9 +235,9 @@
       verticalPadding: 2,
       lineHeightFactor: 1.2,
       namedFontSizes: {
+        ...ORIGIN_AND_ATTUNEMENT_SIZES,
         Name1: 14,
         Level1: 20,
-        proficiencyBonus1: 18,
         Class1: 9.7,
         Subclass1: 9.7,
         Background2: 9.7,
@@ -239,6 +250,7 @@
       },
       fixedFontSizes: {
         Name2: 12,
+        proficiencyBonus1: 8,
         classFeatures1: 9.2,
         classFeatures2: 9.2,
         specie_features1: 8.8,
@@ -277,7 +289,7 @@
       ],
       // Every spell row favours a 16 pt appearance. Unlike ordinary fields,
       // only each field's original usable width can reduce it.
-      widthOnlyFitFields: Array.from({ length: 19 }, (_, index) => index + 1).flatMap((row) => [
+      widthOnlyFitFields: Array.from({ length: SPELL_ROW_COUNT }, (_, index) => index + 1).flatMap((row) => [
         `sp-level-${row}`,
         `sp-name-${row}`,
         `sp-cast-time-${row}`,
@@ -287,7 +299,7 @@
         `toHit${slot}`,
         `dmg_type_${slot}`,
         `wp-note-${slot}`
-      ]), ['toolsProficiency1', 'weaponsProficiency1']),
+      ]), ['toolsProficiency1', 'weaponsProficiency1'], Object.keys(ORIGIN_AND_ATTUNEMENT_SIZES)),
       // Attack columns have no safe spare horizontal space. Preserve full text
       // down to 10 pt, then truncate only an exceptionally long value.
       truncateAtMinimumFields: Object.fromEntries([
@@ -297,12 +309,13 @@
           [`dmg_type_${slot}`, 10],
           [`wp-note-${slot}`, 10]
         ]),
-        ...Array.from({ length: 19 }, (_, index) => index + 1).flatMap((row) => [
+        ...Array.from({ length: SPELL_ROW_COUNT }, (_, index) => index + 1).flatMap((row) => [
           [`sp-level-${row}`, 10],
           [`sp-name-${row}`, 10],
           [`sp-cast-time-${row}`, 10],
           [`sp-range-${row}`, 10]
         ]),
+        ...Object.keys(ORIGIN_AND_ATTUNEMENT_SIZES).map(name => [name, 7]),
         ['toolsProficiency1', 10],
         ['weaponsProficiency1', 10]
       ]),
@@ -311,83 +324,10 @@
         { pattern: ABILITY_SAVE_FIELD_PATTERN, rgb: Object.freeze([0.55, 0.55, 0.55]) }
       ],
       fieldAdjustments: {
-        // Align the compact values with the printed rules rather than the
-        // vertically centered source widgets.
-        // Compact is flattened after appearance generation, so these widgets
-        // may safely use presentation rectangles sized for their final text.
-        specie_features1: { dy: 3.5 },
-        feats1: { dy: 3.5 },
-        Name1: { x: 104.61, y: 524, width: 140.47, height: 28 },
-        Level1: { x: 18.65, y: 512, width: 33, height: 28 },
-        proficiencyBonus1: { x: 18.59, y: 371.5, width: 35, height: 27 },
-        weaponsProficiency1: { x: 104.22, y: 71.66, width: 133.41, height: 20 },
-        toolsProficiency1: { x: 104.22, y: 51.37, width: 133.41, height: 20 },
-        AC1: { x: 645.5, y: 273.5, width: 34, height: 34.5 },
-        speed1: { x: 686.5, y: 273.5, width: 34.5, height: 34.5 },
-        passivePerception1: { x: 727.5, y: 273.5, width: 34, height: 34.5 },
-        initiative1: { x: 768.5, y: 273.5, width: 34, height: 34.5 },
-        spell_cast_attri1: { x: 569.26, y: 507.38, width: 62.17, height: 30 },
-        // Share the CJK value's vertical anchor, with a small optical
-        // correction for the 18 pt numeral glyphs beside the 14 pt CJK glyphs.
-        spell_cast_Mod1: { x: 633.96, alignYTo: 'spell_cast_attri1', dy: 0.15, width: 33.66, height: 30 },
-        spell_cast_DC1: { x: 699.48, alignYTo: 'spell_cast_attri1', dy: 0.15, width: 39.22, height: 30 },
-        spell_cast_toHit1: { x: 765.98, alignYTo: 'spell_cast_attri1', dy: 0.15, width: 34.35, height: 30 },
-        hp_dice_max1: { x: 535.42, y: 509, width: 25.23, height: 15 },
-        // Match each filled value to its printed gray-label anchor. Each
-        // right-hand value shares the adjusted y position of the value on the
-        // same row. A uniform one-point optical correction keeps the label-to-
-        // value spacing consistent across the two columns.
-        Subclass1: { dy: -6 },
-        Class1: { alignYTo: 'Subclass1', expandLeft: 1 },
-        Specie1: { dy: -4 },
-        Background2: { alignYTo: 'Specie1', expandLeft: 1 },
-        alignment1: { dy: -3.25 },
-        language1: { alignYTo: 'alignment1', expandLeft: 1 },
-
-        'sp-level-1': { x: 11, y: 517.8, width: 23, height: 23 },
-        'sp-name-1': { x: 36, y: 517.7, width: 91, height: 23 },
-        note1: { x: 280, y: 518, width: 270, height: 23 },
-        'sp-level-2': { x: 11, y: 491, width: 23, height: 23 },
-        'sp-name-2': { x: 36, y: 490.9, width: 91, height: 23 },
-        note2: { x: 280, y: 491.2, width: 270, height: 23 },
-
-        ...Object.fromEntries(Array.from({ length: 17 }, (_, index) => [
-          `sp-name-${index + 3}`,
-          { dx: 2 }
-        ])),
-        ...Object.fromEntries(Array.from({ length: 19 }, (_, index) => [
-          `sp-range-${index + 1}`,
-          { dx: -1 }
-        ])),
-
-        strMod1: { dx: -3.75 },
-        dexMod1: { dx: -4.31 },
-        conMod1: { dx: -4.71 },
-        intMod1: { dx: -4.31 },
-        wisMod1: { dx: -4.42 },
-        chaMod1: { dx: -4.55 },
-
-        classFeatures1: { dy: 6 },
-        classFeatures2: { dy: 6 },
-        equipment1: { dy: 6 },
-        extra1: { dy: 6 },
-
-        // str1 is the bracket-relative baseline. The other five offsets keep
-        // the same optical center inside their own template parentheses.
-        str1: { dx: 0.16, dy: 0.1081 },
-        dex1: { relativeTo: 'str1', referenceXOffset: 91 },
-        con1: { relativeTo: 'str1', referenceXOffset: 0, dy: -0.4308 },
-        int1: { relativeTo: 'str1', referenceXOffset: 91, dy: -0.01 },
-        wis1: { relativeTo: 'str1', referenceXOffset: -0.25, dy: 0.0686 },
-        cha1: { relativeTo: 'str1', referenceXOffset: 90.0625, dy: 0.1621 },
-        strSaveMod1: { x: 321.63, dy: 1.11, width: 15, alignment: 'right' },
-        dexSaveMod1: { x: 412.68, dy: 0.93, width: 15, alignment: 'right' },
-        conSaveMod1: { x: 321.75, dy: 1.86, width: 15, alignment: 'right' },
-        intSaveMod1: { x: 412.55, dy: 1.93, width: 15, alignment: 'right' },
-        wisSaveMod1: { x: 321.5, dy: 0.49, width: 15, alignment: 'right' },
-        chaSaveMod1: { x: 411.68, dy: 0.43, width: 15, alignment: 'right' }
+        // 欄位位置由橫式範本統一維護，僅調整扁平版姓名欄的可用寬度。
+        Name1: { expandLeft: 8, width: 140.47 }
       },
-      spellRows: { count: 19, fontSize: 11, alignment: 'right' },
+      spellRows: { count: SPELL_ROW_COUNT, fontSize: 11, alignment: 'right' },
       spellNotes: { fontSizes: [16, 13, 10], truncateAtMinimum: true }
     }),
     'official-editable': createOfficialPdfLayoutSettings({ keepDrawnSizeFields: ['class-a-2', 'Equip'] }),
@@ -445,9 +385,8 @@
   const DEFAULT_PDF_EXPORT_MODE = 'editable';
   const DEFAULT_PDF_SHEET_TEMPLATE = 'third-party';
   const ENGLISH_NAME_FONT_SIZE = 12;
-  // Verified against the first-page Name1 widget in 5e_char_sheet.pdf:
-  // [112.61348, 528.512085, 245.080856, 561.848206].
-  const EDITABLE_CHARACTER_NAME_FIELD_WIDTH = 245.080856 - 112.61348;
+  // Match the Name1 widget in the landscape template.
+  const EDITABLE_CHARACTER_NAME_FIELD_WIDTH = 132.46738;
   const PDF_FILENAME_CLASS_LABELS = Object.freeze({
     barbarian: '野蠻人',
     bard: '吟遊詩人',
@@ -613,7 +552,7 @@
 
   async function getSourcePdfBytes(sourcePdfPath) {
     if (!sourcePdfBytesPromises.has(sourcePdfPath)) {
-      const sourcePdfBytesPromise = fetch(sourcePdfPath).then(async (response) => {
+      const sourcePdfBytesPromise = fetch(sourcePdfPath, { cache: 'no-cache' }).then(async (response) => {
         if (!response.ok) {
           throw new Error(`載入 PDF 範本失敗：${response.status}`);
         }
@@ -1431,7 +1370,8 @@
     alignment1: 14,
     language1: 14,
     Level1: 18,
-    proficiencyBonus1: 18,
+    ...ORIGIN_AND_ATTUNEMENT_SIZES,
+    proficiencyBonus1: 8,
     Name1: 18,
     hp_max1: 18,
     hp_dice_max1: 12,
@@ -1459,7 +1399,7 @@
       [`dmg_type_${row}`, 12],
       [`wp-note-${row}`, 12]
     ])),
-    ...Object.fromEntries(Array.from({ length: 19 }, (_, index) => index + 1).flatMap(row => [
+    ...Object.fromEntries(Array.from({ length: SPELL_ROW_COUNT }, (_, index) => index + 1).flatMap(row => [
       [`sp-level-${row}`, 14],
       [`sp-name-${row}`, 14],
       [`sp-cast-time-${row}`, 12],

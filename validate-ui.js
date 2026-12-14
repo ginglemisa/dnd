@@ -1437,14 +1437,14 @@ async function verifyPdf(page, fieldsOnly) {
       "derived-feat-human-origin-magic-initiate-cantrip-1": "light",
       "derived-feat-human-origin-magic-initiate-cantrip-2": "mage-hand",
       "derived-feat-human-origin-magic-initiate-level-1": "shield"
-    }).feats1;
-    if (mirrored !== "魔法學徒(起源)\n法師表2戲1環") throw new Error("PDF derived Magic Initiate class line and mirror exclusion");
+    });
+    if (mirrored.originFeat1 !== "魔法學徒" || mirrored.feats1 !== "法師表2戲1環") throw new Error("PDF derived Magic Initiate class line and mirror exclusion");
     for (const [classValue, line] of [["cleric", "牧師表2戲1環"], ["druid", "德魯伊表2戲1環"], ["wizard", "法師表2戲1環"]]) {
       if (buildPdfFieldPayload({ "feat-0": "魔法學徒", "feat-0-magic-initiate-class": classValue }).feats1 !== `魔法學徒(起源)\n${line}`) throw new Error(`PDF Magic Initiate class line before spells are chosen: ${classValue}`);
     }
     if (buildPdfFieldPayload({ "feat-0": "魔法學徒" }).feats1 !== "魔法學徒(起源)\n選1法表2戲1環") throw new Error("PDF Magic Initiate prompt before a class is chosen");
     for (const manualFeats of [true, false]) {
-      const text = buildPdfFieldPayload({
+      const manualPayload = buildPdfFieldPayload({
         "manual-feat-management": manualFeats,
         __spellManagement: { version: 2, manual: true, entries: [] },
         "derived-feat-background": "魔法學徒",
@@ -1452,8 +1452,8 @@ async function verifyPdf(page, fieldsOnly) {
         "derived-feat-background-magic-initiate-cantrip-1": "light",
         "derived-feat-background-magic-initiate-cantrip-2": "mage-hand",
         "derived-feat-background-magic-initiate-level-1": "shield"
-      }).feats1;
-      if (text !== "魔法學徒(起源)" || /光亮術|魔法伎倆|護盾術|◇|法師表|選1法表|2戲1環/.test(text)) {
+      });
+      if (manualPayload.originFeat1 !== "魔法學徒" || manualPayload.feats1 !== "") {
         throw new Error("manual spell PDFs retain the feat name without hidden automatic choices or free-use marks");
       }
     }
@@ -1482,6 +1482,12 @@ async function verifyPdf(page, fieldsOnly) {
       const manyFeats = { class: "sorcerer", level: "5", "class-extra": "原有職業內容", "skill-extra": "原有技能內容" };
       for (let i = 0; i < 13; i++) manyFeats[`feat-${i}`] = "強韌體魄";
       const overflow = buildPdfFieldPayload(manyFeats, { outputMode });
+      const withOrigin = buildPdfFieldPayload({ ...manyFeats, "derived-feat-background": "熟習" }, { outputMode });
+      if (!withOrigin.feats1.startsWith("擇3技/工具熟練\n") || withOrigin.feats1.split("\n").length !== 10 ||
+          !withOrigin.feats1.endsWith("另有專長未列出") || /熟習/u.test(withOrigin.feats1 + withOrigin.classFeatures2) ||
+          (withOrigin.classFeatures2.replace(/\n/g, "").match(/強韌體魄\(起源\)/gu) || []).length !== 5) {
+        throw new Error(`PDF preserves starting feat effects before overflow: ${outputMode}`);
+      }
       const displayedTitles = (overflow.feats1.match(/強韌體魄\(起源\)/gu) || []).length;
       const trailingTitles = `其餘專長:${Array(4).fill("強韌體魄(起源)").join(", ")}`;
       const unwrappedExtra = overflow.classFeatures2.replace(/\n/g, "");
@@ -1524,8 +1530,10 @@ async function verifyPdf(page, fieldsOnly) {
         }
       }
     }
-    const combined = buildPdfFieldPayload({ "derived-feat-background": "強韌體魄", "derived-feat-human-origin": "熟習", "derived-feat-fighting-style-fighter": "防禦", "feat-choice-human-origin": "熟習" }).feats1;
-    if (!combined.includes("強韌體魄") || !combined.includes("熟習") || !combined.includes("防禦") || (combined.match(/熟習\(/gu) || []).length !== 1) throw new Error("PDF combined automatic feat sources");
+    const combined = { "derived-feat-background": "強韌體魄", "derived-feat-human-origin": "熟習", "derived-feat-fighting-style-fighter": "防禦", "feat-choice-human-origin": "熟習" };
+    if (buildPdfFieldPayload(combined).feats1 !== "HP上限+等級×2\n擇3技/工具熟練\n防禦(戰鬥風格)\n穿甲AC+1") throw new Error("PDF keeps effects below both starting feat names");
+    const officialFeats = buildPdfFieldPayload(combined, { sheetTemplate: "official" })["feat-trat"];
+    if (!officialFeats.includes("強韌體魄(起源)") || !officialFeats.includes("熟習(起源)")) throw new Error("Official PDF keeps starting feat titles");
     for (const [cls, id, name] of [
       ["druid", "druid-fixed-tool-proficiency", "草藥工具"],
       ["monk", "monk-tool-proficiency-1", "長笛"],
@@ -1751,7 +1759,10 @@ async function verifyPdf(page, fieldsOnly) {
       const fireballNote = String(freePayload[`note${fireballRow.slice("sp-name-".length)}`] || "").split(" | ");
       if (fireballNote.length < 2 || /^(?:隨意|免費)/u.test(fireballNote[0])) throw new Error(`PDF free-cast label follows the usual notes: ${fireballNote.join(" | ")}`);
       if (/^(?:隨意|免費)/u.test(noteFor("shield") || "")) throw new Error("PDF spells without free casts keep the usual note");
-      const overflowEntries = [...SpellCatalog.getAllSpells().filter(spell => spell.level === 1).slice(0, 19).map(({ spellId }) => ({ spellId })), ...freeEntries.slice(1, 2)];
+      const firstPageIds = SpellCatalog.getAllSpells().filter(spell => spell.level === 1).slice(0, 20).map(spell => spell.spellId);
+      const fullPage = buildPdfFieldPayload(pdfSpellState(firstPageIds));
+      if (!fullPage["sp-name-20"] || fullPage.extra1?.includes("其他準備法術")) throw new Error("PDF fits twenty prepared spells");
+      const overflowEntries = [...firstPageIds.map(spellId => ({ spellId })), freeEntries[1]];
       const overflowPayload = buildPdfFieldPayload({ ...freeState, __spellManagement: { version: 2, manual: true, entries: overflowEntries } });
       if (!overflowPayload.extra1.includes(`${SpellCatalog.getSpell("fireball").nameZh}(3)*`)) throw new Error(`PDF stars an overflowed free-cast spell: ${overflowPayload.extra1}`);
     }
@@ -1851,6 +1862,61 @@ async function verifyPdf(page, fieldsOnly) {
   await page.evaluate(async (skipOfficial) => {
     const expected = new Set(["barbarian", "cleric", "druid", "fighter", "paladin", "ranger"]);
     const template = await PDFLib.PDFDocument.load(await (await fetch('/5e_char_sheet.pdf')).arrayBuffer());
+    // Tab 依頁面註解順序移動，表單欄位樹也要維持相同順序。
+    const checkTabOrder = doc => {
+      const fields = doc.getForm().getFields();
+      const names = new Map(fields.map(field => [field.ref.toString(), field.getName()]));
+      const pages = doc.getPages().map(page => {
+        if (page.node.get(PDFLib.PDFName.of("Tabs"))?.toString() !== "/A") throw new Error("Landscape PDF must use annotation order for Tab");
+        return page.node.Annots().asArray().map(ref => names.get(ref.toString()));
+      });
+      const order = pages.flat();
+      if (order.length !== fields.length || order.some((name, i) => name !== fields[i].getName())) throw new Error("Landscape PDF tab and form orders differ");
+      const sequence = (...expected) => {
+        const start = order.indexOf(expected[0]);
+        if (start < 0 || expected.some((name, i) => order[start + i] !== name)) throw new Error(`Landscape PDF tab order: ${expected.join(" → ")}`);
+      };
+      sequence("specie_features1", "originFeat1", "originFeat2", "feats1");
+      sequence("toolsProficiency1", "proficiencyBonus1", "strSaveChk1");
+      sequence("persuasionMod1", "attunedItem1", "attunedItem2", "attunedItem3", "hp_max1");
+      sequence("spell_cast_toHit1", "deathSaveFail1", "deathSaveFail2", "deathSaveFail3", "deathSaveSuccess1", "deathSaveSuccess2", "deathSaveSuccess3", "attack-weap-name-1");
+      sequence("classFeatures2", ...Array.from({ length: 20 }, (_, i) =>
+        ["sp-level-", "sp-name-", "sp-cast-time-", "sp-range-", "sp-c-", "sp-r-", "sp-m-", "note"].map(prefix => prefix + (i + 1))
+      ).flat(), "spell-level-1", "Check Box1");
+      sequence("Check Box22", "cp-coin1", "sp-coin1", "gp-coin1", "pp-coin1", "equipment1", "extra1");
+    };
+    checkTabOrder(template);
+    const landscapeState = {
+      __spellManagement: window.__officialPdfState.__spellManagement,
+      "derived-feat-human-origin": "熟習", "derived-feat-background": "強韌體魄", "feat-0": "警覺",
+      __inventory: { version: 1, items: ["ring-of-protection", "bag-of-holding", "boots-of-speed", "amulet-of-health", "cloak-of-protection"]
+        .map((id, i) => ({ uid: `pdf${i}`, quantity: 1, magic: { id }, attuned: i !== 1 })) }
+    };
+    const checkLandscape = (form, hasLevelFeat) => {
+      const value = name => form.getTextField(name).getText();
+      const rect = name => form.getField(name).acroField.getWidgets()[0].getRectangle();
+      const bonus = rect("proficiencyBonus1");
+      if (!value("proficiencyBonus1") || bonus.y < 535 || bonus.x < 410 || bonus.height > 12) throw new Error("Landscape proficiency bonus inside the oval");
+      for (let i = 1; i <= 3; i++) {
+        for (const [kind, start] of [["Fail", 3024], ["Success", 3280]]) {
+          const name = `deathSave${kind}${i}`;
+          const { x, y, width, height } = rect(name);
+          const center = (start + (i - 1) * 32) * 842.25 / 3508;
+          if (form.getCheckBox(name).isChecked() || width > 7.6 || height > 7.6 ||
+              Math.abs(x + width / 2 - center) > 0.5 || Math.abs(y + height / 2 - 509.1) > 0.5) throw new Error(`Landscape death save: ${name}`);
+        }
+      }
+      if (value("originFeat1") !== "強韌體魄" || value("originFeat2") !== "熟習") throw new Error("Landscape starting feats in source order");
+      // 法師的升級專長刻意與背景同名，仍須保留升級來源的標題與效果。
+      const levelFeat = hasLevelFeat ? "強韌體魄(起源)\nHP上限+等級×2\n" : "";
+      if (value("feats1") !== `HP上限+等級×2\n擇3技/工具熟練\n${levelFeat}警覺(起源)\n先攻+熟/換次序`) {
+        throw new Error(`Landscape starting feat effects and other feat titles: ${value("feats1")}`);
+      }
+      const items = landscapeState.__inventory.items.filter(item => item.attuned).map(item => Inventory.getLabel(item, { plain: true }));
+      if (items.slice(0, 3).some((name, i) => !name || value(`attunedItem${i + 1}`) !== name) || !value("equipment1").includes(items[3])) throw new Error("Landscape lists three attuned items and retains all equipment");
+      if (!value("sp-name-20") || !value("note20") || form.getTextField("sp-level-20").getAlignment() !== PDFLib.TextAlignment.Right) throw new Error("Landscape spell row 20");
+      for (const prefix of ["sp-c-", "sp-r-", "sp-m-"]) form.getCheckBox(prefix + "20");
+    };
     const originalName2 = template.getForm().getTextField('Name2').acroField.getWidgets()[0].getRectangle();
     const checkNames = (form, mode) => {
       const name1 = form.getTextField('Name1');
@@ -1871,12 +1937,16 @@ async function verifyPdf(page, fieldsOnly) {
         ["wizard", "4", { "derived-feat-wizard-level-4": "強韌體魄" }],
         ["warlock", "2", { "derived-feat-lessons-1": "強韌體魄", "derived-feat-lessons-2": "熟習" }]
       ]) {
-        const state = { class: cls, level, ...feats };
+        const state = { ...(cls === "wizard" ? landscapeState : {}), class: cls, level, ...feats };
         await exportCharacterPdfFromState(state, { outputMode: "editable", characterName: "UI regression", englishName: "Enix Zakarum" });
         const document = await PDFLib.PDFDocument.load(await blob.arrayBuffer());
         if (document.getForm().getTextField('feats1').getText() !== buildPdfFieldPayload(state).feats1) throw new Error(`Serialized automatic feats: ${cls}`);
         if (document.getForm().getCheckBox("chk_shld1").isChecked() !== expected.has(cls)) throw new Error(`Serialized shield checkbox: ${cls}`);
         checkNames(document.getForm(), 'editable');
+        if (cls === "wizard") {
+          checkTabOrder(document);
+          checkLandscape(document.getForm(), true);
+        }
         if (document.getForm().getTextField('Name1').getText() !== 'UI regression') throw new Error('Serialized character name');
         if (document.getForm().getTextField('Name2').getText() !== 'Enix Zakarum') throw new Error('Serialized editable English name');
       }
@@ -1886,6 +1956,7 @@ async function verifyPdf(page, fieldsOnly) {
       let checkedCompact = false;
       PDFLib.PDFForm.prototype.flatten = function (options) {
         checkNames(this, 'compact');
+        checkLandscape(this, false);
         if (this.getTextField('Name2').getText() !== 'Enix Zakarum') throw new Error('Compact English name');
         for (const field of ['Name1', 'Name2']) {
           if (!this.getTextField(field).acroField.getWidgets()[0].getAppearances()?.normal) throw new Error(`Name appearance: ${field}`);
@@ -1894,7 +1965,7 @@ async function verifyPdf(page, fieldsOnly) {
         return flatten.call(this, options);
       };
       try {
-        await exportCharacterPdfFromState({ class: 'fighter', level: '1' }, { outputMode: 'compact', characterName: '艾尼克斯', englishName: 'Enix Zakarum' });
+        await exportCharacterPdfFromState({ class: 'fighter', level: '1', ...landscapeState }, { outputMode: 'compact', characterName: '艾尼克斯', englishName: 'Enix Zakarum' });
         const compact = await PDFLib.PDFDocument.load(await blob.arrayBuffer());
         if (!checkedCompact || compact.catalog.has(PDFLib.PDFName.of('AcroForm'))) throw new Error('Compact flattening');
         const measurement = await validateCompactEnglishName('Enix Zakarum');
