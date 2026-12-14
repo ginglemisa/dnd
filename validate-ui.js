@@ -1374,8 +1374,12 @@ function verifyPdfSerifFontCoverage() {
   const exempt = (codePoint, fromScript) => codePoint >= 0x1F000 || (codePoint >= 0xFE00 && codePoint <= 0xFE0F) || (codePoint >= 0x20D0 && codePoint <= 0x20FF)
     || (fromScript && codePoint >= 0x2100 && codePoint <= 0x2BFF);
   const missing = new Map();
+  const deities = path.join(__dirname, "content", "srd", "deities.yaml");
   for (const [file, fromScript] of [...listYaml(path.join(__dirname, "content", "srd")).map(file => [file, false]), ...scripts.map(name => [path.join(__dirname, name), true])]) {
-    for (const char of fs.readFileSync(file, "utf8")) {
+    const source = fs.readFileSync(file, "utf8");
+    // 神祇分類標題的圖示只在網頁顯示。內文與其他 YAML 仍逐字檢查。
+    const text = file === deities ? source.replace(/^(  - title: )[❄⚖☠⚔]/gmu, "$1") : source;
+    for (const char of text) {
       const codePoint = char.codePointAt(0);
       if (codePoint < 0x20 || exempt(codePoint, fromScript) || font.hasGlyphForCodePoint(codePoint)) continue;
       if (!missing.has(char)) missing.set(char, path.relative(__dirname, file));
