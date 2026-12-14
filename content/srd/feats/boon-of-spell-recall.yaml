@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../schema/feat.schema.json
 id: 法術回憶恩惠
+menuOrder: 340
 source: srd
 type: epic
 prerequisite: { spellcasting: true }

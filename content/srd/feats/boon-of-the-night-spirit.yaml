@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../schema/feat.schema.json
 id: 暗夜精魂恩惠
+menuOrder: 350
 source: srd
 type: epic
 effects:

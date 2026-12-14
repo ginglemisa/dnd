@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../schema/feat.schema.json
 id: 異獸之友
+menuOrder: 240
 source: extended
 type: general
 prerequisite: { abilities: [wis, cha] }

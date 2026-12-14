@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../schema/feat.schema.json
 id: 苦中作樂
+menuOrder: 90
 source: extended
 type: origin
 grants: { tools: 1 }

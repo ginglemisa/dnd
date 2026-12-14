@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../schema/feat.schema.json
 id: 活俠忘形
+menuOrder: 290
 source: extended
 type: style
 grants: { meleeThrown: [20, 60] }

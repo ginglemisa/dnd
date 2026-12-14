@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../schema/feat.schema.json
 id: 雙武器戰鬥
+menuOrder: 280
 source: srd
 type: style
 effects:

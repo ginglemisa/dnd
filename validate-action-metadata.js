@@ -3674,6 +3674,18 @@ async function verifyLegacyEmptyFeatRows(browser, url) {
   } finally { await context.close(); }
 }
 
+function verifyFeatMenuOrder() {
+  const { sortByMenuOrder } = require("./tools/content/menu-order");
+  const feats = new Map([
+    ["乙", { file: "b.yaml" }], ["甲", { file: "a.yaml" }],
+    ["先", { file: "c.yaml", menuOrder: 10 }], ["後", { file: "d.yaml", menuOrder: 20 }]
+  ]);
+  feats.set("新增", { file: "e.yaml", menuOrder: 15 });
+  assert.deepEqual([...sortByMenuOrder(feats).keys()], ["先", "新增", "後", "甲", "乙"]);
+  feats.set("重複", { file: "f.yaml", menuOrder: 15 });
+  assert.throws(() => sortByMenuOrder(feats), /f\.yaml.*menuOrder 15.*e\.yaml/u);
+}
+
 async function verifyManualFeatCategories(browser, url) {
   const context = await browser.newContext();
   await disableClassPrompts(context);
@@ -3702,8 +3714,8 @@ async function verifyManualFeatCategories(browser, url) {
     assert.deepEqual([await page.locator("#feat-0").isDisabled(), await options("feat-0")], [true, [["", "請先選擇分類"]]], "feat waits for a category");
     await page.selectOption("#feat-0-category", "origin");
     const originOptions = await options("feat-0");
-    assert.deepEqual(originOptions.map(([value]) => value).slice(1).sort(), await page.evaluate(() =>
-      Object.entries(getAllFeatRules()).filter(([, rule]) => rule.type === "origin").map(([id]) => id).sort()), "only the category's feats are listed");
+    assert.deepEqual(originOptions.map(([value]) => value).slice(1), await page.evaluate(() =>
+      Object.entries(getAllFeatRules()).filter(([, rule]) => rule.type === "origin").map(([id]) => id)), "only the category's feats are listed in menu order");
     assert.deepEqual([originOptions.find(([value]) => value === "熟習")[1], originOptions.find(([value]) => value === "醫療兵")[1]], ["熟習", "醫療兵(擴充)"],
       "manual options drop the category tag but keep the source tag");
     assert.equal(await page.evaluate(() => getFeatText("警覺").label), "警覺(起源)", "automatic menus keep the category tag");
@@ -8477,6 +8489,7 @@ async function verifyRageStateLifecycle(browser, url) {
 }
 
 async function main() {
+  verifyFeatMenuOrder();
   verifyUserDiceTemplates();
   verifyUserGrantShapes();
   const root = __dirname;

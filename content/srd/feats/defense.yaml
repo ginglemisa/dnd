@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../schema/feat.schema.json
 id: 防禦
+menuOrder: 260
 source: srd
 type: style
 grants: { acBonus: { value: 1, condition: armor } }

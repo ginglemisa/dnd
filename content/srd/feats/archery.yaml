@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../schema/feat.schema.json
 id: 箭術
+menuOrder: 250
 source: srd
 type: style
 grants: { attackBonus: { attack: 2, weapons: ranged } }

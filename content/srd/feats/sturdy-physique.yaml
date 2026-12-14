@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../schema/feat.schema.json
 id: 強韌體魄
+menuOrder: 60
 source: extended
 type: origin
 grants: { hitPoints: { perLevel: 2 } }

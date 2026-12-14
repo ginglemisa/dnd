@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../schema/feat.schema.json
 id: 道聽塗說
+menuOrder: 80
 source: extended
 type: origin
 skillChoice: { count: 1, from: [洞悉, 遊說, 歷史] }

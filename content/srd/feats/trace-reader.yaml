@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../schema/feat.schema.json
 id: 蛛絲馬跡
+menuOrder: 200
 source: extended
 type: general
 prerequisite: { abilities: [int, wis] }

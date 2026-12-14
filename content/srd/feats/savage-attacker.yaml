@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../schema/feat.schema.json
 id: 兇蠻打手
+menuOrder: 30
 source: srd
 type: origin
 effects:

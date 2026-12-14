@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../schema/feat.schema.json
 id: 醫療兵
+menuOrder: 50
 source: extended
 type: origin
 effects:

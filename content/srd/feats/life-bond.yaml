@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../schema/feat.schema.json
 id: 生死之交
+menuOrder: 220
 source: extended
 type: general
 resource: { key: feat-life-bond, label: 赴險相救, uses: { kind: fixed, count: 1 }, recover: { short: all } }

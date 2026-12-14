@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../schema/feat.schema.json
 id: 巨武器戰鬥
+menuOrder: 270
 source: srd
 type: style
 effects:

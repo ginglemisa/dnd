@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../schema/feat.schema.json
 id: 廢物新生
+menuOrder: 70
 source: extended
 type: origin
 effects:

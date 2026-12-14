@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../schema/feat.schema.json
 id: 警覺
+menuOrder: 10
 source: srd
 type: origin
 grants: { initiativeBonus: { value: proficiency } }

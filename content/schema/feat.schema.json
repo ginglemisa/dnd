@@ -53,6 +53,12 @@
       "pattern": "^[^\\s/\\\\]+$",
       "description": "專長 ID（中文名，與檔名無關；檔名是小寫英文）。也是專長名稱，會寫進存檔、分享網址與快速創角草稿（選單值），不可改字（列在 feat-id-baseline.json）。"
     },
+    "menuOrder": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "選單順位，不可重複；省略時接在有順位的專長之後，依檔名排序。"
+    },
     "source": {
       "enum": [
         "srd",

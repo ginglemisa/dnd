@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../schema/feat.schema.json
 id: 次元旅行恩惠
+menuOrder: 310
 source: srd
 type: epic
 effects:
