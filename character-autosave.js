@@ -1,0 +1,288 @@
+const INPUT_AUTOSAVE_DEBOUNCE_MS = 10000;
+const STRUCTURE_AUTOSAVE_DEBOUNCE_MS = 3000;
+let saveAllFieldsDebounceTimer = null;
+let structureSaveDebounceTimer = null;
+let autosaveDirty = false;
+let autosaveSuspended = false;
+let autosaveClearing = false;
+let autosaveRestoreBlocked = false;
+let workspaceAutosaveGeneration = 0;
+let characterTransactionActive = false;
+
+// 自動存檔失敗的提示一次失敗只跳一次（不是每次按鍵都跳），之後存成功就重新計算（21.36 F2）。
+let autosaveFailureNoticed = "";
+function noticeAutosaveFailure(kind, message) {
+  if (autosaveFailureNoticed === kind || jsonImportInProgress) return;
+  autosaveFailureNoticed = kind;
+  window.AppDialog.notify(message, { tone: "warning" });
+}
+
+const AUTOSAVE_STORAGE_FAILURE = "自動存檔失敗，瀏覽器的儲存空間可能滿了。請先匯出 JSON 備份。";
+const INVALID_AUTOSAVE_HINT = "本機角色資料超過安全限制或格式不正確，已停止還原與自動儲存；原始存檔仍保留。請匯入有效 JSON 或清除紀錄後重建。";
+function warnNewerAutosave() {
+  for (const key of [PROTECTED_AUTO_SAVE_KEY, AUTO_SAVE_KEY]) {
+    const raw = window.dndStorage.raw.getItem(key);
+    if (!raw?.includes(`"${CHARACTER_STATE_VERSION_KEY}"`)) continue;
+    try { getCharacterStateVersion(JSON.parse(raw)); }
+    catch (error) {
+      if (!error?.newerCharacterState) continue;
+      autosaveRestoreBlocked = true;
+      noticeAutosaveFailure("newer", `${NEWER_CHARACTER_STATE_HINT}已停止還原與自動儲存；原始存檔仍保留。`);
+      return true;
+    }
+  }
+  return false;
+}
+
+function warnOrphanAutosaveMarker() {
+  const storage = window.dndStorage.raw;
+  if (storage.getItem(PROTECTED_AUTO_SAVE_KEY) !== null) return false;
+  const raw = storage.getItem(AUTO_SAVE_KEY);
+  if (!raw?.includes('"__autosaveProtected"')) return false;
+  try {
+    if (JSON.parse(raw)?.__autosaveProtected !== true) return false;
+  } catch (_error) {
+    return false;
+  }
+  autosaveRestoreBlocked = true;
+  noticeAutosaveFailure("invalid", INVALID_AUTOSAVE_HINT);
+  return true;
+}
+
+function writeProtectedAutosave(json) {
+  const storage = window.dndStorage;
+  const legacy = storage.getItem(AUTO_SAVE_KEY);
+  // 已有實際存檔時才先修復舊格的提示；第一次切換先存實際資料，提示寫入失敗時移除這次新增的存檔。
+  if (storage.getItem(PROTECTED_AUTO_SAVE_KEY) !== null) {
+    const needsMarker = legacy !== PROTECTED_AUTO_SAVE_MARKER;
+    if (needsMarker && !storage.setItem(AUTO_SAVE_KEY, PROTECTED_AUTO_SAVE_MARKER)) return false;
+    const saved = storage.setItem(PROTECTED_AUTO_SAVE_KEY, json);
+    if (!saved && needsMarker && storage.getItem(AUTO_SAVE_KEY) === PROTECTED_AUTO_SAVE_MARKER) {
+      if (legacy === null) storage.removeItem(AUTO_SAVE_KEY);
+      else storage.setItem(AUTO_SAVE_KEY, legacy);
+    }
+    return saved;
+  }
+  if (!storage.setItem(PROTECTED_AUTO_SAVE_KEY, json)) return false;
+  if (storage.setItem(AUTO_SAVE_KEY, PROTECTED_AUTO_SAVE_MARKER)) return true;
+  if (storage.getItem(PROTECTED_AUTO_SAVE_KEY) === json) storage.removeItem(PROTECTED_AUTO_SAVE_KEY);
+  return false;
+}
+
+function saveAllFields({ preserveProtection = false } = {}) {
+  // 成品操作與快速創角的中間狀態不得存檔，由外層一次提交。
+  if (characterTransactionActive) return true;
+  const workspace = window.WorkspaceCharacters;
+  const useWorkspace = workspace?.ready();
+  if (SHARE_MODE || autosaveRestoreBlocked || window.SpellManagement?.canPersistCurrentState?.() === false
+    || (useWorkspace ? !workspace.getActive() : warnNewerAutosave() || warnOrphanAutosaveMarker())) return false;
+  window.clearTimeout(saveAllFieldsDebounceTimer);
+  saveAllFieldsDebounceTimer = null;
+  window.clearTimeout(structureSaveDebounceTimer);
+  structureSaveDebounceTimer = null;
+  const data = collectStateObject();
+  let json;
+  try {
+    validateCharacterState(data);
+    json = JSON.stringify(data);
+    assertCharacterJsonSize(json);
+  } catch (_error) {
+    noticeAutosaveFailure("limit", "角色資料超過安全限制，未覆寫原本存檔；請先匯出 JSON 備份並減少過多的資料。");
+    return false;
+  }
+  if (useWorkspace) {
+    const generation = workspaceAutosaveGeneration;
+    return workspace.save(data).then(() => {
+      if (generation === workspaceAutosaveGeneration) autosaveDirty = false;
+      autosaveFailureNoticed = "";
+      return true;
+    }, error => {
+      if (error.code === "conflict") {
+        autosaveRestoreBlocked = true;
+        void window.WorkspaceApp.showConflict();
+      } else noticeAutosaveFailure("storage", AUTOSAVE_STORAGE_FAILURE);
+      return false;
+    });
+  }
+  const isUserClass = id => window.UserContent?.isUserClassId?.(id);
+  const spells = data.__spellManagement;
+  const savedPreparations = spells?.automaticPreparations;
+  // 換職後仍可能保留舊主職的能力選擇或用量，完整匯入到新裝置時也要保護。
+  const hasRememberedClassFeature = [data[USER_CONTENT_PICKS_STATE_KEY], data.builtInResourceUsage,
+    data.__classFeatureCantrips, data.__userClassSpellbooks, spells?.freeUses].some(values =>
+    Object.keys(values || {}).some(key => /^user-cl-[a-z0-9]{8}-f[1-9][0-9]{0,2}(?:-|$)/u.test(key)));
+  // v7 的讀檔硬上限是四件，新版降級後保留的第 5、6 件也走專用格。
+  const hasExtendedAttunement = (data.__inventory?.items?.filter(entry => entry.attuned).length || 0) > 4;
+  const protect = preserveProtection || jsonImportKeepsProtectedAutosave || window.dndStorage.getItem(PROTECTED_AUTO_SAVE_KEY) !== null
+    || isUserClass(data.class) || data.__multiclass?.classes?.some(entry => isUserClass(entry.classId))
+    || Object.hasOwn(data.__inventory || {}, "equipped") || data.__inventory?.items?.some(entry => entry.crafted || entry.storedSpell)
+    || hasExtendedAttunement || hasRememberedClassFeature || data.userClassEntities?.length
+    || data.transformations || data.druid?.itemCrForm || data.activeStates?.some(state => state.id?.startsWith("ws:") || /^(?:user-feat-[a-z0-9]{8}|user-race-[a-z0-9]{8}-t[1-9][0-9]{0,2})$/u.test(state.id))
+    || spells?.entries?.some(entry => isUserClass(entry.spellClass))
+    || isUserClass(savedPreparations?.classId) || savedPreparations?.entries?.some(entry => isUserClass(entry.spellClass));
+  const saved = protect ? writeProtectedAutosave(json) : window.dndStorage.setItem(AUTO_SAVE_KEY, json);
+  if (saved) {
+    autosaveDirty = false;
+    autosaveFailureNoticed = "";
+  } else {
+    noticeAutosaveFailure("storage", AUTOSAVE_STORAGE_FAILURE);
+  }
+  return saved;
+}
+
+function runCraftedInventoryTransaction(apply, { allowShare = false } = {}) {
+  return runCharacterTransaction(apply, { allowShare });
+}
+
+async function runCharacterTransaction(apply, { allowShare = false, replaceCharacter = false } = {}) {
+  if (characterTransactionActive || typeof apply !== "function") return { ok: false, reason: "busy" };
+  if (SHARE_MODE && !allowShare) return { ok: false, reason: "readonly" };
+  // 覆寫需要角色設定與角色資料同時提交，不能退回分開寫入的舊儲存介面。
+  if (replaceCharacter && (autosaveSuspended || autosaveClearing || window.SpellManagement?.canPersistCurrentState?.() === false
+    || !window.WorkspaceCharacters?.ready()
+    || !window.WorkspaceCharacters.getActive())) return { ok: false, reason: "storage" };
+  if (!SHARE_MODE && (autosaveRestoreBlocked || isCharacterStorageGuarded()
+    || (!window.WorkspaceCharacters?.ready() && (warnNewerAutosave() || warnOrphanAutosaveMarker())))) {
+    return { ok: false, reason: "storage" };
+  }
+  const checkpoint = collectStateObject();
+  if (replaceCharacter) validateCharacterState(checkpoint);
+  const before = JSON.stringify(checkpoint);
+  const previousSuspended = autosaveSuspended;
+  const previousDirty = autosaveDirty;
+  const pendingInputSave = saveAllFieldsDebounceTimer !== null;
+  const pendingStructureSave = structureSaveDebounceTimer !== null;
+  const restoreInventory = window.Inventory?.captureCraftedCheckpoint();
+  const restoreWorkspaceSettings = window.WorkspaceCharacters?.captureSettings();
+  const stagedWrites = new Map(pausedWrites);
+  let rolledBack = false;
+  // 創角依賴一般欄位事件更新裝備、專長與法術。autosaveSuspended 會改用讀檔規則。
+  if (!replaceCharacter) autosaveSuspended = true;
+  characterTransactionActive = true;
+  const rollback = () => {
+    rolledBack = true;
+    autosaveSuspended = true;
+    try {
+      withCharacterUpdateBatch(() => {
+        if (replaceCharacter || JSON.stringify(collectStateObject()) !== before) applyStateObject(checkpoint);
+        restoreInventory?.();
+      });
+    } catch (error) {
+      // 連畫面都無法還原時，絕不能把殘留欄位寫回原存檔。
+      autosaveRestoreBlocked = true;
+      throw error;
+    } finally {
+      pausedWrites.clear();
+      stagedWrites.forEach((value, key) => pausedWrites.set(key, value));
+      restoreWorkspaceSettings?.();
+      if (replaceCharacter) window.dispatchEvent(new Event("workspace:character-scope"));
+      autosaveDirty = previousDirty;
+    }
+  };
+  try {
+    const operation = apply();
+    const result = operation?.then ? await operation : operation;
+    if (!result?.ok) {
+      rollback();
+      return result?.ok === false ? result : { ok: false, reason: "invalid" };
+    }
+    if (SHARE_MODE) validateCharacterState(collectStateObject());
+    else {
+      characterTransactionActive = false;
+      const saving = saveAllFields();
+      characterTransactionActive = true;
+      const saved = await saving;
+      if (!saved || isCharacterStorageGuarded()) {
+        rollback();
+        return { ok: false, reason: "storage" };
+      }
+    }
+    return result;
+  } catch (error) {
+    characterTransactionActive = true;
+    if (!rolledBack) rollback();
+    console.warn("角色交易中止：", error);
+    return { ok: false, reason: "invalid" };
+  } finally {
+    characterTransactionActive = false;
+    autosaveSuspended = previousSuspended;
+    if (rolledBack && previousDirty) {
+      if (pendingInputSave && saveAllFieldsDebounceTimer === null) scheduleSaveAllFields();
+      if (pendingStructureSave && structureSaveDebounceTimer === null) scheduleStructuralSaveAllFields();
+    }
+  }
+}
+
+function scheduleSaveAllFields() {
+  if (characterTransactionActive || autosaveSuspended || SHARE_MODE || (window.WorkspaceCharacters?.ready() && !window.WorkspaceCharacters.getActive())) return;
+  workspaceAutosaveGeneration++;
+  autosaveDirty = true;
+  window.clearTimeout(saveAllFieldsDebounceTimer);
+  saveAllFieldsDebounceTimer = window.setTimeout(() => {
+    saveAllFieldsDebounceTimer = null;
+    if (autosaveDirty) {
+      saveAllFields();
+    }
+  }, INPUT_AUTOSAVE_DEBOUNCE_MS);
+}
+
+function scheduleStructuralSaveAllFields() {
+  if (characterTransactionActive || autosaveSuspended || SHARE_MODE || (window.WorkspaceCharacters?.ready() && !window.WorkspaceCharacters.getActive())) return;
+  workspaceAutosaveGeneration++;
+  autosaveDirty = true;
+  window.clearTimeout(structureSaveDebounceTimer);
+  structureSaveDebounceTimer = window.setTimeout(() => {
+    structureSaveDebounceTimer = null;
+    if (autosaveDirty) {
+      saveAllFields();
+    }
+  }, STRUCTURE_AUTOSAVE_DEBOUNCE_MS);
+}
+
+function flushPendingAutosave() {
+  if (characterTransactionActive) return false;
+  if (window.WorkspaceCharacters?.ready()) {
+    if (SHARE_MODE || !window.WorkspaceCharacters.getActive()) return true;
+    if (autosaveSuspended || autosaveClearing || autosaveRestoreBlocked) return false;
+    return saveAllFields();
+  }
+  if (autosaveClearing || !autosaveDirty) return false;
+  saveAllFields();
+  return true;
+}
+
+function cancelPendingAutosaveForClear() {
+  autosaveClearing = true;
+  autosaveDirty = false;
+  window.clearTimeout(saveAllFieldsDebounceTimer);
+  saveAllFieldsDebounceTimer = null;
+  window.clearTimeout(structureSaveDebounceTimer);
+  structureSaveDebounceTimer = null;
+}
+
+function setupAutoSave(root = document) {
+  if (SHARE_MODE) return;
+  CharacterFields.controls(root).forEach(el => {
+    if (el.dataset.autosaveBound === "true") return;
+    el.dataset.autosaveBound = "true";
+    const eventName = el.tagName === "SELECT" || el.type === "checkbox" ? "change" : "input";
+    el.addEventListener(eventName, scheduleSaveAllFields);
+    if (eventName !== "change") {
+      el.addEventListener("change", scheduleSaveAllFields);
+    }
+  });
+}
+
+function setupVisibilityAutoSave() {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") {
+      flushPendingAutosave();
+    }
+  });
+}
+
+function setupClosePageAutoSave() {
+  window.addEventListener("pagehide", () => {
+    flushPendingAutosave();
+  });
+}

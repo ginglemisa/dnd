@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../schema/feat.schema.json
 id: 臨陣施法
+menuOrder: 190
 source: extended
 type: general
 prerequisite: { spellcasting: true }

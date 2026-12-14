@@ -29,4 +29,25 @@ function stampScriptVersion(html, name, version) {
   return html.replace(pattern, `$1${version}$3`);
 }
 
-module.exports = { template, writeIfChanged, contentVersion, stampScriptVersion };
+// 輸出只讀的結構化資料，不包含渲染與計算。
+function writeDataScript(root, name, globalName, data, { stampIndex = false } = {}) {
+  const source = `// 由 npm run build 從 content/srd/ 產生，請勿手動修改。
+globalThis.${globalName} = (function freeze(value) {
+  if (!value || typeof value !== "object") return value;
+  Object.values(value).forEach(freeze);
+  return Object.freeze(value);
+})(${JSON.stringify(data)});
+`;
+  const index = path.join(root, "index.html");
+  const html = fs.readFileSync(index, "utf8");
+  const updated = stampScriptVersion(html, name, contentVersion(source));
+  const changed = [];
+  writeIfChanged(path.join(root, name), source, changed);
+  if (stampIndex && updated !== html) {
+    fs.writeFileSync(index, updated);
+    changed.push("index.html");
+  }
+  return changed;
+}
+
+module.exports = { writeDataScript, template, writeIfChanged, contentVersion, stampScriptVersion };

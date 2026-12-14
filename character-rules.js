@@ -1,5 +1,4 @@
 (function attachCharacterRules(globalScope) {
-  const SHILLELAGH_WEAPON_NAMES = new Set(["短棒", "長棍"]);
   const ABILITY_MODIFIER_TOKENS = Object.freeze({
     strModifier: "str", dexModifier: "dex", conModifier: "con", intModifier: "int", wisModifier: "wis", chaModifier: "cha"
   });
@@ -9,6 +8,11 @@
   function getBackgroundRules(background) {
     const rules = typeof backgroundRules === "undefined" ? null : backgroundRules;
     return rules && Object.hasOwn(rules, background) ? rules[background] : null;
+  }
+
+  /** 全部背景的規則，內建背景依角色卡選單順序排列。 */
+  function getAllBackgroundRules() {
+    return typeof backgroundRules === "undefined" ? {} : backgroundRules;
   }
 
   /** 背景的顯示文字（backgroundText：屬性、專長、技能提示框 HTML、工具、裝備 A／B、描述）；自創背景的背景頁由 user-content.js 用 DOM 組。 */
@@ -27,7 +31,7 @@
     class: "職業", feat: "專長", subclass: "子職", spell: "法術", race: "種族", background: "背景", invocation: "魔能祈喚", metamagic: "超魔法",
     weapon: "武器", shield: "盾牌", item: "物品", armor: "護甲"
   });
-  // 分享頁（index.html 在掛上內容庫之前設好 SHARE_MODE）才把「自創」寫在名稱後。
+  // 分享頁（sheet-init.js 在掛上內容庫之前設好 SHARE_MODE）才把「自創」寫在名稱後。
   const showsUserContentTag = () => globalScope.SHARE_MODE === true;
 
   /** 背景來源：內建背景為內容檔的 source（srd／extended），自創背景為 user；沒有選擇或不認得時為空字串。讀取來源只經過這裡。 */
@@ -162,6 +166,7 @@
   // 職業內容的版本號：角色卡上的自訂內容（user-content.js）把子職掛進 classRules 或拿下時加 1。
   // classRules 物件本身不換，以它當鍵的快取（class-features-ui.js）要連同這個版本號一起比對。
   let classContentRevision = 0;
+  const orderedFeaturesByClass = new Map();
 
   /** 職業內容的版本號；自訂內容改動 classRules 後會變。 */
   function getClassContentRevision() {
@@ -171,6 +176,7 @@
   /** 自訂內容改動 classRules（子職、能力）之後呼叫，讓以 classRules 為鍵的快取重新計算。 */
   function markClassContentChanged() {
     classContentRevision += 1;
+    orderedFeaturesByClass.clear();
   }
 
   // 職業機制資料：class-content.generated.js 由 content/ 的職業內容檔產生 classRules（特性表、數值、資源、選項與動作）。
@@ -765,7 +771,7 @@
   const EFFECT_CONDITION_LABELS = Object.freeze({
     armor: "穿著護甲時", noArmor: "沒穿護甲時", noShield: "沒拿盾牌時", unarmored: "沒穿護甲也沒拿盾牌時", notHeavyArmor: "沒穿重甲時"
   });
-  const EFFECT_ABILITY_LABELS = Object.freeze({ str: "力量", dex: "敏捷", con: "體質", int: "智力", wis: "感知", cha: "魅力" });
+  const EFFECT_ABILITY_LABELS = CoreRules.abilities;
 
   /** 條件的顯示文字（「穿著護甲時」）；一律或不認得時為空字串。 */
   function getEffectConditionLabel(condition) {
@@ -984,27 +990,36 @@
     return getClassRules(className)?.subclasses.find(item => item.id === id) || null;
   }
 
-  /** 職業能力（含指定子職的能力；未指定或無效時為目前子職）；每項加上 subclass（子職 ID，職業能力為 null），依等級排列。 */
-  function getClassFeatureRules(className, subclassId) {
+  // 只重用固定的排列。每次仍依目前角色解析子職，等級、勾選與效果由呼叫端即時計算。
+  function getOrderedClassFeatures(className, subclassId) {
     const rules = getClassRules(className);
     if (!rules) return [];
-    const wanted = rules.subclasses.some(item => item.id === subclassId) ? subclassId : getSelectedSubclassId(className);
-    const subclass = rules.subclasses.find(item => item.id === wanted);
+    const subclass = rules.subclasses.find(item => item.id === subclassId) || getSelectedSubclass(className);
+    if (!orderedFeaturesByClass.has(rules)) orderedFeaturesByClass.set(rules, new Map());
+    const bySubclass = orderedFeaturesByClass.get(rules);
+    if (bySubclass.has(subclass)) return bySubclass.get(subclass);
     // 排列同職業頁：各等級的子職能力接在「選擇子職」能力之後，其他等級接在該級職業能力之後。
     const levels = [...new Set([...rules.features, ...(subclass?.features || [])].map(feature => feature.level))].sort((a, b) => a - b);
-    return levels.flatMap(level => {
+    const features = levels.flatMap(level => {
       const own = rules.features.filter(feature => feature.level === level).map(feature => ({ ...feature, subclass: null }));
       const sub = (subclass?.features || []).filter(feature => feature.level === level).map(feature => ({ ...feature, subclass: subclass.id }));
       const entryIndex = own.findIndex(feature => feature.type === "subclass");
       const insertAt = entryIndex >= 0 ? entryIndex + 1 : own.length;
       return [...own.slice(0, insertAt), ...sub, ...own.slice(insertAt)];
     });
+    bySubclass.set(subclass, features);
+    return features;
+  }
+
+  /** 職業能力（含指定子職的能力；未指定或無效時為目前子職）；每項加上 subclass（子職 ID，職業能力為 null），依等級排列。 */
+  function getClassFeatureRules(className, subclassId) {
+    return getOrderedClassFeatures(className, subclassId).map(feature => ({ ...feature }));
   }
 
   /** 角色在此等級是否具有職業能力（含目前子職或指定子職的能力，以內容檔的能力 ID 判斷）。 */
   function hasClassFeature(className, featureId, level, subclassId) {
     const numericLevel = Number.parseInt(level, 10) || 0;
-    return getClassFeatureRules(className, subclassId).some(feature => feature.id === featureId && numericLevel >= feature.level);
+    return getOrderedClassFeatures(className, subclassId).some(feature => feature.id === featureId && numericLevel >= feature.level);
   }
 
   // 魔法物品同調上限：一般 3 件；盜賊（妙手）13 級「物盡其用」起 4 件，自創主職能力可給 4～6 件。ATTUNEMENT_LIMIT_MAX 是任何角色可能的最大值，
@@ -1015,7 +1030,7 @@
   /** 指定職業／等級／子職的同調上限（子職未指定時為目前子職）。 */
   function getAttunementLimit(className, level, subclassId) {
     const numericLevel = Number.parseInt(level, 10) || 0;
-    return getClassFeatureRules(className, subclassId).reduce((limit, feature) => {
+    return getOrderedClassFeatures(className, subclassId).reduce((limit, feature) => {
       if (feature.level > numericLevel) return limit;
       if (feature.id === "rogue-use-magic-device") return Math.max(limit, 4);
       const value = feature.attunementLimit;
@@ -1310,7 +1325,7 @@
         if (context.levelBlank) state.blank = true;
         return level;
       }
-      // context.proficiencyBonus：角色卡算好的熟練加值（含魔法物品，index.html 的 getProficiencyBonus）；沒給時依等級。
+      // context.proficiencyBonus：角色卡算好的熟練加值（含魔法物品，sheet-checks.js 的 getProficiencyBonus）；沒給時依等級。
       if (name === "proficiencyBonus") return Number.isFinite(context.proficiencyBonus) ? context.proficiencyBonus : calculateProficiencyBonus(level);
       if (Object.hasOwn(ABILITY_MODIFIER_TOKENS, name)) {
         const raw = String(context.abilityScores?.[ABILITY_MODIFIER_TOKENS[name]] ?? "").trim();
@@ -1419,6 +1434,17 @@
     const numericScore = Number(score);
     if (!Number.isFinite(numericScore)) return 0;
     return Math.floor((numericScore - 10) / 2);
+  }
+
+  // 一般購點允許保留餘額，快速創角須用完。兩者共用成本，無效值不能視為免費。
+  function getPointBuyCost(scores) {
+    const { costs } = CoreRules.pointBuy;
+    return Object.keys(CoreRules.abilities).reduce((total, key) => total + (costs[scores?.[key]] ?? Infinity), 0);
+  }
+
+  function canIncreasePointBuyScore(score, spent) {
+    const { costs, max, budget } = CoreRules.pointBuy;
+    return score < max && spent + costs[score + 1] - costs[score] <= budget;
   }
 
   /** 取得職業生命骰資料：Y 為一級生命值，Z 為後續每級固定生命值。 */
@@ -1819,10 +1845,12 @@
     return getClassValueText("monk", "martialArtsDie", { level: Number.isFinite(numericLevel) && numericLevel >= 1 ? numericLevel : 1 });
   }
 
-  /** 套用橡棍術至短棒或長棍；傷害骰 1d8，5 級起 1d10、11 級起 1d12、17 級起 2d6（戲法升級）。damageType 為選定的傷害類型（力場或武器原本的鈍擊），未給時為鈍擊。 */
+  /** 橡棍術的適用武器與傷害骰來自法術目錄；damageType 是玩家選擇的類型。 */
   function getShillelaghWeaponEffect(options = {}) {
     const weaponName = String(options.weaponName || "").trim();
-    if (!options.isPrepared || !SHILLELAGH_WEAPON_NAMES.has(weaponName)) return null;
+    if (!options.isPrepared) return null;
+    const rule = globalScope.SpellCatalog.getPersistentEffect("shillelagh").weaponDamage;
+    if (!rule.weapons.includes(weaponName)) return null;
 
     const normalizeModifier = value => value === null || value === undefined || value === "" ? Number.NaN : Number(value);
     const strengthModifier = normalizeModifier(options.strengthModifier);
@@ -1832,20 +1860,21 @@
     const level = Number.parseInt(options.level, 10);
 
     return Object.freeze({
-      damageDie: !Number.isFinite(level) || level < 5 ? "1d8" : level < 11 ? "1d10" : level < 17 ? "1d12" : "2d6",
+      damageDie: rule.upgrades.reduce((die, step) => level >= step.level ? step.die : die, rule.formula),
       abilityModifier,
       abilityLabel: Number.isFinite(spellcastingModifier) && spellcastingModifier > strengthModifier
         ? "施法"
         : (Number.isFinite(spellcastingModifier) && spellcastingModifier === strengthModifier ? "力量／施法" : "力量"),
-      damageType: String(options.damageType || "").trim() || "鈍擊"
+      damageType: String(options.damageType || "").trim() || getDamageTypeLabel(rule.originalTypes[weaponName])
     });
   }
 
   /** 橡棍術一次只套用一把武器；符合時優先選擇主手，否則選擇副手。 */
   function getShillelaghTargetHand(options = {}) {
     if (!options.isPrepared) return null;
-    if (SHILLELAGH_WEAPON_NAMES.has(String(options.mainHandWeaponName || "").trim())) return "main";
-    if (SHILLELAGH_WEAPON_NAMES.has(String(options.offHandWeaponName || "").trim())) return "off";
+    const { weapons } = globalScope.SpellCatalog.getPersistentEffect("shillelagh").weaponDamage;
+    if (weapons.includes(String(options.mainHandWeaponName || "").trim())) return "main";
+    if (weapons.includes(String(options.offHandWeaponName || "").trim())) return "off";
     return null;
   }
 
@@ -2163,7 +2192,6 @@
    * （getWildShapeEquipmentGroup）生效，那一格選穿戴時照平常規則算，融入或掉落時整件不算（含 when: owned 的效果）。
    */
   function getActiveMagicEffects(context = {}) {
-    context = { ...readMagicEffectContext(), ...context };
     const result = {
       hands: { mainHand: emptyMagicHand(), offHand: emptyMagicHand() },
       ac: { armor: 0, shield: 0, other: 0 },
@@ -2201,11 +2229,14 @@
       hand.sources.push({ label, attack: attack || 0, damage: damage || 0 });
       hand.label = hand.sources.map(source => source.label).join("、");
     };
-    const handBases = context.handBases || {};
     const catalog = globalScope.MagicItemCatalog;
     const inventory = globalScope.Inventory;
     if (!catalog || !inventory) return result;
-    inventory.entries().forEach((entry) => {
+    const entries = inventory.entries();
+    if (!entries.length) return result;
+    context = { ...readMagicEffectContext(), ...context };
+    const handBases = context.handBases || {};
+    entries.forEach((entry) => {
       // 需要同調的要同調；荒野形態：物品所在的那一格（護甲、主手、副手、其他）變身時選了穿戴才生效（getMagicItemEntryState）。
       const entryState = getMagicItemEntryState(entry, context);
       if (!entryState) return;
@@ -2371,7 +2402,7 @@
 
   /**
    * 內容檔職業能力與種族特質的無條件優勢（advantage）：{ 目標: [來源…] }，來源寫「運動健將（勇士 3 級）」「侏儒狡黠（侏儒）」。
-   * 角色卡的圓框 A（getRollModeMarks）與跑團的優勢標籤（index.html 的 getTabletopRollModes）都讀這裡，不另寫一份。
+   * 角色卡的圓框 A（getRollModeMarks）與跑團的優勢標籤（sheet-loadout.js 的 getTabletopRollModes）都讀這裡，不另寫一份。
    * classes：[{ classId, level, subclassId }]（getCharacterClassEntries() 的形狀；職業能力看那個職業的等級）；
    * totalLevel：角色等級（種族特質看總等級）；race：種族 ID。目標同 expandRollModeTarget。
    */
@@ -2398,7 +2429,7 @@
 
   /**
    * 護甲與重型武器的劣勢（純計算）：{ 標記鍵: [來源…] }（已是標記鍵，不再展開）。角色卡的圓框 D（getRollModeMarks）與
-   * 跑團的抵銷（index.html 的 getTabletopRollModes：只拿來抵銷優勢，不顯示自己的劣勢標籤）都讀這裡。
+   * 跑團的抵銷（sheet-loadout.js 的 getTabletopRollModes：只拿來抵銷優勢，不顯示自己的劣勢標籤）都讀這裡。
    * context：{ armor, hands, abilityScores, weaponAutomation }（同 getRollModeMarks）。
    */
   function getEquipmentRollModeDisadvantages(context = {}) {
@@ -2760,7 +2791,7 @@
    * 速度的算式明細，calculateCharacterSpeed 與計算說明視窗共用：{ total, rows: [{ label, detail, value, display? }] }；
    * 沒有種族或基礎速度不是數字時為 null。選項同 calculateCharacterSpeed，另可傳 minimumSpeedLabel（給「速度至少」的物品名稱）、
    * effectSpeedBonuses（效果來源的速度加值，getActiveEffectBonusList("speedBonus")，條件看護甲與盾牌）、
-   * magicSpeedBonuses（魔法物品的速度加值 [{ label, value }]，index.html 的 getMagicSpeedOptions()）。
+   * magicSpeedBonuses（魔法物品的速度加值 [{ label, value }]，sheet-character.js 的 getMagicSpeedOptions()）。
    * 「速度至少」那一行不是加減，value 為 0、display 是顯示文字。
    */
   function getCharacterSpeedBreakdown(options = {}) {
@@ -2847,17 +2878,13 @@
     });
   }
 
-  const CharacterSkillAbilities = Object.freeze({
-    "運動": "str", "體操": "dex", "巧手": "dex", "隱匿": "dex",
-    "奧祕": "int", "歷史": "int", "調查": "int", "自然": "int", "宗教": "int",
-    "馴獸": "wis", "洞悉": "wis", "醫藥": "wis", "察覺": "wis", "求生": "wis",
-    "欺瞞": "cha", "威嚇": "cha", "表演": "cha", "遊說": "cha"
-  });
+  const CharacterSkillAbilities = CoreRules.skills;
 
   // 內容檔 advantage 寫豁免時的名稱（「智力豁免」）與屬性 ID；可寫的擲骰另有技能 ID 與「先攻」（getRollModeMarks）。
-  const SAVE_ROLL_TARGETS = Object.freeze({ 力量豁免: "str", 敏捷豁免: "dex", 體質豁免: "con", 智力豁免: "int", 感知豁免: "wis", 魅力豁免: "cha" });
+  const abilityTargets = suffix => Object.freeze(Object.fromEntries(Object.entries(CoreRules.abilities).map(([id, label]) => [label + suffix, id])));
+  const SAVE_ROLL_TARGETS = abilityTargets("豁免");
   // 屬性檢定（「力量檢定」）：check:<屬性 ID>；標記時連那個屬性的技能一起標，敏捷另含先攻（同未受訓護甲的劣勢）。
-  const CHECK_ROLL_TARGETS = Object.freeze({ 力量檢定: "str", 敏捷檢定: "dex", 體質檢定: "con", 智力檢定: "int", 感知檢定: "wis", 魅力檢定: "cha" });
+  const CHECK_ROLL_TARGETS = abilityTargets("檢定");
   // 死亡豁免與維持專注的體質豁免：角色卡沒有位置，只在跑團顯示（死亡豁免區、技能頁的提示）。
   const SPECIAL_ROLL_TARGETS = Object.freeze({ 死亡豁免: "deathSave", 專注: "concentration" });
   const CharacterRollModeTargets = Object.freeze(["先攻", ...Object.keys(CharacterSkillAbilities), ...Object.keys(SAVE_ROLL_TARGETS),
@@ -2911,6 +2938,22 @@
     if (!text) return Number.NaN;
     const parts = text.split("/").map(Number);
     return parts.length === 2 ? parts[0] / parts[1] : parts.length === 1 ? parts[0] : Number.NaN;
+  }
+
+  // 異獸夥伴的現有選擇、候選清單與怪物翻譯工具共用。不判斷是否由召喚而來，留給 DM。
+  function getBeastCompanionCriteria(rule, level) {
+    const { crCaps, maxIntelligence, excludeEvil, excludeSwarms } = rule;
+    const cap = crCaps.reduce((value, step) => level >= step.level ? step.cr : value, crCaps[0].cr);
+    const ceiling = crNumberOf(cap);
+    const assess = row => {
+      const cr = crNumberOf(row.cr);
+      const over = !Number.isFinite(cr) || cr > ceiling;
+      const unfit = !(Number(row.int) <= maxIntelligence) || (excludeSwarms && Boolean(row.swarm))
+        || (excludeEvil && String(row.alignment || "").includes("evil"));
+      const requiredLevel = over ? crCaps.find(step => cr <= crNumberOf(step.cr))?.level : null;
+      return { over, unfit, requiredLevel, eligible: !over && !unfit };
+    };
+    return { level, cap, next: crCaps.filter(step => step.level > level), maxIntelligence, excludeEvil, excludeSwarms, assess };
   }
 
   // 荒野形態可選的生物（怪物資料庫的清單列，bestiary.js 的 BestiaryCatalog.list()，含自創生物）：野獸、不是集群、CR 不超過 maxCr
@@ -3041,6 +3084,8 @@
 
   Object.assign(globalScope, {
     calculateAbilityModifier,
+    getPointBuyCost,
+    canIncreasePointBuyScore,
     CharacterSkillAbilities,
     CharacterRollModeTargets,
     CharacterAbilityLabels,
@@ -3058,6 +3103,7 @@
     WILD_SHAPE_CR_DIVISORS,
     isDruidBeastAllowed,
     isDruidWildShapeCandidate,
+    getBeastCompanionCriteria,
     sortDruidBeastForms,
     getDruidBeastForms,
     calculateWildShapeCheck,
@@ -3087,6 +3133,7 @@
     getRaceChoiceOption,
     getRaceChoiceOptionKey,
     getBackgroundRules,
+    getAllBackgroundRules,
     getBackgroundText,
     getBackgroundSource,
     getContentSourceLabel,

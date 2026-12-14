@@ -1,0 +1,316 @@
+# yaml-language-server: $schema=../schema/quick-build.schema.json
+# 快速創角專用的推薦與短評。職業機制和初始裝備內容由各職業提供。
+
+classCards:
+  barbarian: 前線硬漢：血量最高，能狂暴強化力量與韌性。
+  bard: 能施法、激勵同伴，又善於交涉，是隊伍裡的萬金油。
+  cleric: 披甲持盾的神術施法者，能治療支援，也能站上前線。
+  druid: 操使自然魔法，能攻擊也能治療；2 級起可化身野獸。
+  fighter: 能穿所有護甲、用所有武器，適應各種戰鬥方式。
+  monk: 不靠護甲，以高速移動與徒手或武器連擊制敵。
+  paladin: 穿重甲近戰，以神聖之力治療、守護同伴。
+  ranger: 結合武藝、自然魔法與野外本領的出色獵手。
+  rogue: 擅長潛行開鎖，抓住破綻就能偷襲重創敵人。
+  sorcerer: 靠天生魔力施法，2 級起能改造法術效果。
+  warlock: 透過超自然契約，換取力量與獨特魔法。
+  wizard: 學習大量法術，靠知識與事前準備應付各種情況。
+
+# 牧師的類型是規則選擇，戰士的類型只決定預填屬性。
+classTypeCopy:
+  cleric: { name: 神聖使命, lead: 選擇你侍奉神祇的方式：披甲上陣，還是鑽研學識？ }
+  fighter: { name: 預填方向, lead: 這只決定系統先幫你配好的屬性，不會改變戰士的能力，之後都能調整。 }
+
+# 類型 ID 會存入草稿，並與職業 ID 組成 abilityPresets 的鍵。
+classTypes:
+  cleric:
+    - id: guardian
+      label: 守護者
+      description: |-
+        獲得軍用武器熟練與重甲訓練
+        適合站上前線近戰
+    - id: thaumaturge
+      label: 魔術使
+      description: |-
+        額外學會 1 個牧師戲法
+        奧祕和宗教檢定額外加感知調整值（至少 +1）
+  fighter:
+    - id: strength
+      label: 力量型
+      description: |-
+        先幫你把力量配高
+        適合穿重甲、用巨劍等近戰武器
+    - id: dexterity
+      label: 敏捷型
+      description: |-
+        先幫你把敏捷配高
+        適合用長弓、彎刀等靠敏捷的武器
+
+# 1 級空白欄位才預填。未提供的職業或項目沿用原有的選擇流程。
+levelOneDefaults:
+  bard:
+    cantrips: [dancing-lights, vicious-mockery]
+    preparedSpells: [charm-person, color-spray, dissonant-whispers, healing-word]
+  cleric:
+    cantrips: [guidance, sacred-flame, thaumaturgy]
+    preparedSpells: [bless, cure-wounds, guiding-bolt, shield-of-faith]
+  druid:
+    cantrips: [druidcraft, produce-flame]
+    preparedSpells: [animal-friendship, cure-wounds, faerie-fire, thunderwave]
+  paladin:
+    weaponMasteries: [長劍, 標槍]
+    preparedSpells: [heroism, searing-smite]
+  ranger:
+    weaponMasteries: [長弓, 短劍]
+    preparedSpells: [cure-wounds, ensnaring-strike]
+  rogue:
+    weaponMasteries: [匕首, 短弓]
+  sorcerer:
+    cantrips: [light, prestidigitation, shocking-grasp, sorcerous-burst]
+    preparedSpells: [burning-hands, detect-magic]
+  warlock:
+    invocations: [pact-of-the-tome]
+    cantrips: [eldritch-blast, prestidigitation]
+    preparedSpells: [charm-person, hex]
+  wizard:
+    cantrips: [light, mage-hand, ray-of-frost]
+    spellbookSpells: [detect-magic, feather-fall, mage-armor, magic-missile, sleep, thunderwave]
+    preparedSpells: [mage-armor, feather-fall, sleep, magic-missile]
+
+weaponMasterySummaries:
+  順劈: 近戰命中後，可再攻擊旁邊另一個敵人（不加屬性調整值）。每回合一次。
+  劃傷: 沒打中也會造成傷害，數值等於這次攻擊的屬性調整值。
+  迅切: 輕型武器的額外攻擊可併入攻擊動作，不必用附贈動作。每回合一次。
+  推離: 命中大型或更小的敵人時，可把它推開最多 10 呎。
+  削弱: 命中後，目標在你下回合開始前的下一次攻擊有劣勢。
+  緩速: 命中並造成傷害時，目標速度降低 10 呎，直到你下回合開始。
+  失衡: 命中後，可逼目標做體質豁免，失敗就倒地。
+  侵擾: 命中並造成傷害後，你下回合結束前對它的下一次攻擊有優勢。
+
+alignmentDescriptions:
+  LG: 守規矩，也真心幫助別人。
+  NG: 想做好事，不特別在意規矩。
+  CG: 跟著良心走，不喜歡被約束。
+  LN: 照規矩、傳統或自己的信條行事。
+  TN: 不偏向任何一方，看情況行動。
+  CN: 重視自由，想做什麼就做什麼。
+  LE: 利用規則和秩序，達成自己的目的。
+  NE: 只顧自己，傷害別人也不在乎。
+  CE: 任性破壞，不在乎別人死活。
+
+# 只有可選多種主手的職業需要短評。戰士和遊俠的主手搭配相同。
+mainHandNotes:
+  barbarian:
+    巨斧: 雙手拿，單次傷害高。
+    手斧: 兩手各拿一把，也能投擲。攻擊後可用另一把多砍一次。
+  fighter: &rangedDual
+    長弓: 雙手拿，遠距離射擊，射程 150／600 呎。
+    彎刀: 近戰，可用敏捷攻擊。副手拿短劍，攻擊後可多砍一次。
+    短劍: 近戰，可用敏捷攻擊。副手拿彎刀，攻擊後可多砍一次。
+  monk:
+    短矛: 近戰或投擲都行，投擲射程 20／60 呎。
+    匕首: 輕巧，也能投擲，初始裝備有好幾把可丟。
+  paladin:
+    長劍: 近戰主武器，另一手舉盾。
+    標槍: 可投擲攻擊遠處敵人，射程 30／120 呎，另一手舉盾。
+  ranger: *rangedDual
+  rogue:
+    短弓: 雙手拿，遠距離射擊，射程 80／320 呎。可以偷襲。
+    短劍: 近戰，可用敏捷攻擊。可以偷襲。
+    匕首: 近戰或投擲，可用敏捷攻擊。可以偷襲。
+
+# 依職業和初始裝備組合 ID 指定預設裝備與持用選項。
+loadouts:
+  barbarian:
+    default:
+      main: [巨斧, 手斧]
+      off: {巨斧: [], 手斧: [手斧]}
+  bard:
+    default:
+      main: [匕首]
+      off: {匕首: []}
+      armor: 皮甲
+  cleric:
+    default:
+      main: [硬頭錘]
+      off: {硬頭錘: [盾牌]}
+      armor: 半身鎖甲
+      pick: {聖徽: 徽章}
+      specialWrites: [{field: offHandAttackNote, note: 盾面繪有聖徽}]
+  druid:
+    default:
+      main: [鐮刀]
+      off: {鐮刀: [盾牌]}
+      armor: 皮甲
+  fighter:
+    strength-default:
+      main: [巨劍]
+      off: {巨劍: []}
+      armor: 鎖子甲
+    dexterity-default:
+      main: [長弓, 彎刀, 短劍]
+      off: {長弓: [], 彎刀: [短劍], 短劍: [彎刀]}
+      armor: 鑲釘皮甲
+  monk:
+    default:
+      main: [短矛, 匕首]
+      off: {短矛: [武藝], 匕首: [武藝]}
+  paladin:
+    default:
+      main: [長劍, 標槍]
+      off: {長劍: [盾牌], 標槍: [盾牌]}
+      armor: 鎖子甲
+      pick: {聖徽: 徽章}
+      specialWrites: [{field: offHandAttackNote, note: 盾面繪有聖徽}]
+  ranger:
+    default:
+      main: [長弓, 彎刀, 短劍]
+      off: {長弓: [], 彎刀: [短劍], 短劍: [彎刀]}
+      armor: 鑲釘皮甲
+  rogue:
+    default:
+      main: [短弓, 短劍, 匕首]
+      off: {短弓: [], 短劍: [], 匕首: []}
+      armor: 皮甲
+  sorcerer:
+    default:
+      main: [匕首]
+      off: {匕首: []}
+  warlock:
+    default:
+      main: [匕首]
+      off: {匕首: []}
+      armor: 皮甲
+  wizard:
+    default:
+      main: [匕首]
+      off: {匕首: [長棍]}
+      specialWrites: [{field: offHandAttackNote, note: 奧術法器，施法用。}]
+
+# 每個背景一組 [基礎值（力敏體智感魅）, 背景加值]。
+abilityPresets:
+  barbarian:
+    acolyte: [[14, 14, 14, 8, 10, 12], {int: 1, wis: 2}]
+    criminal: [[14, 13, 14, 8, 12, 12], {dex: 1, con: 2}]
+    sage: [[14, 14, 15, 8, 10, 10], {con: 1, wis: 2}]
+    soldier: [[14, 14, 15, 8, 10, 10], {str: 2, con: 1}]
+    fieldhand: [[14, 14, 15, 8, 10, 10], {str: 2, con: 1}]
+    seeker: [[14, 14, 15, 8, 10, 10], {con: 1, wis: 2}]
+    salvager: [[14, 13, 14, 8, 12, 12], {dex: 1, con: 2}]
+    storyteller: [[14, 14, 14, 8, 10, 12], {int: 1, wis: 2}]
+  bard:
+    acolyte: [[8, 14, 14, 8, 12, 15], {int: 2, cha: 1}]
+    criminal: [[8, 14, 15, 10, 10, 14], {dex: 2, con: 1}]
+    sage: [[8, 14, 15, 8, 12, 14], {con: 1, int: 2}]
+    soldier: [[8, 14, 15, 10, 10, 14], {dex: 2, con: 1}]
+    fieldhand: [[8, 14, 15, 8, 12, 14], {con: 1, wis: 2}]
+    seeker: [[8, 14, 14, 8, 12, 15], {con: 2, cha: 1}]
+    salvager: [[8, 14, 15, 10, 10, 14], {dex: 2, con: 1}]
+    storyteller: [[8, 14, 14, 8, 12, 15], {int: 2, cha: 1}]
+  cleric:thaumaturge:
+    acolyte: [[8, 14, 14, 8, 15, 12], {int: 2, wis: 1}]
+    criminal: [[8, 13, 14, 12, 14, 12], {dex: 1, con: 2}]
+    sage: [[8, 14, 14, 10, 15, 10], {con: 2, wis: 1}]
+    soldier: [[8, 13, 14, 12, 14, 12], {dex: 1, con: 2}]
+    fieldhand: [[8, 14, 14, 8, 15, 12], {con: 2, wis: 1}]
+    seeker: [[8, 14, 14, 8, 15, 12], {con: 2, wis: 1}]
+    salvager: [[8, 13, 14, 12, 14, 12], {dex: 1, con: 2}]
+    storyteller: [[8, 14, 14, 8, 15, 12], {int: 2, wis: 1}]
+  cleric:guardian:
+    acolyte: [[14, 10, 14, 8, 15, 10], {wis: 1, cha: 2}]
+    criminal: [[14, 8, 15, 8, 14, 12], {dex: 2, con: 1}]
+    sage: [[14, 8, 14, 8, 15, 12], {con: 2, wis: 1}]
+    soldier: [[14, 8, 15, 8, 14, 12], {str: 2, con: 1}]
+    fieldhand: [[14, 10, 14, 8, 15, 10], {str: 2, wis: 1}]
+    seeker: [[14, 10, 14, 8, 15, 10], {con: 2, wis: 1}]
+    salvager: [[14, 8, 15, 8, 14, 12], {dex: 2, con: 1}]
+    storyteller: [[14, 10, 14, 8, 15, 10], {wis: 1, cha: 2}]
+  druid:
+    acolyte: [[8, 14, 14, 10, 15, 10], {int: 2, wis: 1}]
+    criminal: [[8, 13, 14, 12, 14, 12], {dex: 1, con: 2}]
+    sage: [[8, 14, 14, 10, 15, 10], {con: 2, wis: 1}]
+    soldier: [[8, 13, 14, 12, 14, 12], {dex: 1, con: 2}]
+    fieldhand: [[8, 14, 14, 10, 15, 10], {con: 2, wis: 1}]
+    seeker: [[8, 14, 14, 10, 15, 10], {con: 2, wis: 1}]
+    salvager: [[8, 13, 14, 12, 14, 12], {dex: 1, con: 2}]
+    storyteller: [[8, 14, 14, 10, 15, 10], {int: 2, wis: 1}]
+  fighter:strength:
+    acolyte: [[14, 12, 14, 8, 13, 12], {int: 2, wis: 1}]
+    criminal: [[14, 11, 14, 10, 12, 12], {dex: 1, con: 2}]
+    sage: [[14, 12, 14, 9, 12, 12], {con: 2, int: 1}]
+    soldier: [[15, 9, 15, 8, 12, 12], {str: 1, dex: 1, con: 1}]
+    fieldhand: [[14, 12, 14, 8, 13, 12], {str: 2, wis: 1}]
+    seeker: [[14, 12, 14, 8, 13, 12], {con: 2, wis: 1}]
+    salvager: [[14, 11, 14, 10, 12, 12], {dex: 1, con: 2}]
+    storyteller: [[14, 12, 14, 8, 13, 12], {int: 2, wis: 1}]
+  fighter:dexterity:
+    acolyte: [[10, 14, 14, 10, 13, 12], {int: 2, wis: 1}]
+    criminal: [[8, 15, 15, 9, 12, 12], {dex: 1, con: 1, int: 1}]
+    sage: [[10, 14, 14, 11, 12, 12], {con: 2, int: 1}]
+    soldier: [[9, 14, 15, 10, 12, 12], {dex: 2, con: 1}]
+    fieldhand: [[10, 14, 14, 10, 13, 12], {con: 2, wis: 1}]
+    seeker: [[10, 14, 14, 10, 13, 12], {con: 2, wis: 1}]
+    salvager: [[8, 15, 15, 9, 12, 12], {dex: 1, con: 1, int: 1}]
+    storyteller: [[10, 14, 14, 10, 13, 12], {int: 2, wis: 1}]
+  monk:
+    acolyte: [[10, 14, 14, 8, 15, 10], {int: 2, wis: 1}]
+    criminal: [[8, 14, 15, 10, 14, 10], {dex: 2, con: 1}]
+    sage: [[8, 14, 14, 10, 15, 10], {con: 2, wis: 1}]
+    soldier: [[8, 14, 15, 10, 14, 10], {dex: 2, con: 1}]
+    fieldhand: [[10, 14, 14, 8, 15, 10], {con: 2, wis: 1}]
+    seeker: [[10, 14, 14, 8, 15, 10], {con: 2, wis: 1}]
+    salvager: [[8, 14, 15, 10, 14, 10], {dex: 2, con: 1}]
+    storyteller: [[10, 14, 14, 8, 15, 10], {int: 2, wis: 1}]
+  paladin:
+    acolyte: [[14, 10, 14, 8, 10, 15], {wis: 2, cha: 1}]
+    criminal: [[14, 8, 15, 8, 12, 14], {dex: 2, con: 1}]
+    sage: [[14, 10, 15, 8, 10, 14], {con: 1, wis: 2}]
+    soldier: [[14, 8, 15, 8, 12, 14], {str: 2, con: 1}]
+    fieldhand: [[14, 10, 15, 8, 10, 14], {str: 2, con: 1}]
+    seeker: [[14, 10, 14, 8, 10, 15], {con: 2, cha: 1}]
+    salvager: [[14, 8, 15, 8, 12, 14], {dex: 2, con: 1}]
+    storyteller: [[14, 10, 14, 8, 10, 15], {wis: 2, cha: 1}]
+  ranger:
+    acolyte: [[10, 14, 14, 8, 15, 10], {int: 2, wis: 1}]
+    criminal: [[8, 14, 15, 10, 14, 10], {dex: 2, con: 1}]
+    sage: [[8, 14, 14, 10, 15, 10], {con: 2, wis: 1}]
+    soldier: [[8, 14, 15, 10, 14, 10], {dex: 2, con: 1}]
+    fieldhand: [[10, 14, 14, 8, 15, 10], {con: 2, wis: 1}]
+    seeker: [[10, 14, 14, 8, 15, 10], {con: 2, wis: 1}]
+    salvager: [[8, 14, 15, 10, 14, 10], {dex: 2, con: 1}]
+    storyteller: [[10, 14, 14, 8, 15, 10], {int: 2, wis: 1}]
+  rogue:
+    acolyte: [[8, 14, 14, 11, 13, 13], {int: 1, wis: 1, cha: 1}]
+    criminal: [[8, 14, 15, 10, 10, 14], {dex: 2, con: 1}]
+    sage: [[8, 14, 14, 12, 13, 12], {con: 2, wis: 1}]
+    soldier: [[8, 14, 15, 10, 10, 14], {dex: 2, con: 1}]
+    fieldhand: [[8, 14, 14, 12, 13, 12], {con: 2, wis: 1}]
+    seeker: [[8, 14, 14, 12, 13, 12], {con: 2, wis: 1}]
+    salvager: [[8, 14, 15, 10, 10, 14], {dex: 2, con: 1}]
+    storyteller: [[8, 14, 14, 11, 13, 13], {int: 1, wis: 1, cha: 1}]
+  sorcerer:
+    acolyte: [[8, 14, 14, 8, 12, 15], {int: 2, cha: 1}]
+    criminal: [[8, 14, 15, 8, 12, 14], {dex: 2, con: 1}]
+    sage: [[8, 14, 15, 8, 12, 14], {con: 1, int: 2}]
+    soldier: [[8, 14, 15, 8, 12, 14], {dex: 2, con: 1}]
+    fieldhand: [[8, 14, 15, 8, 12, 14], {con: 1, wis: 2}]
+    seeker: [[8, 14, 14, 8, 12, 15], {con: 2, cha: 1}]
+    salvager: [[8, 14, 15, 8, 12, 14], {dex: 2, con: 1}]
+    storyteller: [[8, 14, 14, 8, 12, 15], {int: 2, cha: 1}]
+  warlock:
+    acolyte: [[8, 14, 14, 8, 12, 15], {int: 2, cha: 1}]
+    criminal: [[8, 14, 15, 8, 12, 14], {dex: 2, con: 1}]
+    sage: [[8, 14, 15, 8, 12, 14], {con: 1, int: 2}]
+    soldier: [[8, 14, 15, 8, 12, 14], {dex: 2, con: 1}]
+    fieldhand: [[8, 14, 15, 8, 12, 14], {con: 1, wis: 2}]
+    seeker: [[8, 14, 14, 8, 12, 15], {con: 2, cha: 1}]
+    salvager: [[8, 14, 15, 8, 12, 14], {dex: 2, con: 1}]
+    storyteller: [[8, 14, 14, 8, 12, 15], {int: 2, cha: 1}]
+  wizard:
+    acolyte: [[8, 14, 14, 15, 10, 10], {int: 1, wis: 2}]
+    criminal: [[8, 13, 15, 15, 10, 10], {dex: 1, con: 1, int: 1}]
+    sage: [[8, 14, 14, 15, 10, 10], {con: 2, int: 1}]
+    soldier: [[10, 13, 14, 14, 12, 10], {dex: 1, con: 2}]
+    fieldhand: [[8, 14, 15, 14, 10, 10], {con: 1, wis: 2}]
+    seeker: [[8, 14, 15, 14, 10, 10], {con: 1, wis: 2}]
+    salvager: [[8, 13, 15, 15, 10, 10], {dex: 1, con: 1, int: 1}]
+    storyteller: [[8, 14, 14, 15, 10, 10], {int: 1, wis: 2}]

@@ -189,6 +189,8 @@
   function mountSide(side, entry, viewportTop) {
     const { host, clip, adapter } = session;
     const { panel } = entry;
+    // 尚未開過的分頁可在量高度前建立延後顯示的內容，不切換分頁或寫入偏好。
+    panel.dispatchEvent(new Event("page-swipe-preview"));
     const rest = restingRect();
     const hostRect = host.getBoundingClientRect();
     const maxScrollNow = adapter.maxScroll();

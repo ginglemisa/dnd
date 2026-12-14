@@ -5,6 +5,7 @@
 // - EQUIPMENT_WEAPON_DEFINITIONS：每把武器的分類、近戰／遠程、傷害、屬性 id 與數值、精通，規則判斷讀這份（index.html 的 getWeaponDefinition()）。
 // - EQUIPMENT_WEAPON_PROPERTIES：屬性 id 與顯示名稱（依固定順序），自訂專長「有屬性的」勾選讀這份。
 "use strict";
+const { formatPrice, formatWeight } = require("./display");
 
 const DAMAGE_TYPE_LABELS = Object.freeze({ bludgeoning: "鈍擊", piercing: "穿刺", slashing: "揮砍" });
 const PROPERTY_LABELS = Object.freeze({
@@ -43,8 +44,8 @@ function legacyWeapon(weapon, withFourth = true) {
     名稱: weapon.name,
     傷害: `${weapon.damage.dice} ${DAMAGE_TYPE_LABELS[weapon.damage.type]}`,
     精通: weapon.mastery ?? null,
-    重量: weapon.weight ?? null,
-    價格: weapon.price ?? null,
+    重量: weapon.weight === undefined ? null : formatWeight(weapon.weight),
+    價格: weapon.price ? formatPrice(weapon.price, true) : null,
     屬性1: slots[0],
     屬性2: slots[1],
     屬性3: slots[2]

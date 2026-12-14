@@ -4,21 +4,31 @@
 
 ## 執行環境與載入契約
 
-網站由 `index.html` 載入原生 CSS 與傳統 JavaScript；模組透過全域 API 協作，沒有統一的模組載入器。實際依賴和建置命令以 `package.json` 為準。
+網站由 `index.html` 載入原生 CSS 與傳統 JavaScript；模組透過全域 API 協作，沒有統一的模組載入器。`character-fields.js` 以 JSDoc 宣告輸入與輸出，TypeScript 只做開發時的型別檢查，網頁與離線版直接執行同一份 JavaScript。實際依賴和建置命令以 `package.json` 為準。
 
 `index.html` 的 script 順序與 `defer` 設定共同決定初始化時機。部分程式會在載入當下操作已解析的 DOM；例如 `sheet-spells.js`、`rule-tips.js` 同步執行，不能提前依賴後面的 script 或尚未執行的 `defer` 模組。移動程式時先分清「載入即執行」與「事件發生後才呼叫」，不要只因檔案拆出就改變時機。離線建置也依賴這套順序。
 
 CSS 的覆蓋順序由 `index.html` 決定，外觀結構與共用互動見 [DESIGN.md](../DESIGN.md)。圖片放 `images/`、字型放 `fonts/`；根目錄的 `og-image.jpg` 另有短網址 Worker 引用。調整載入、路徑或資源版本時，同時檢查 [DEPLOYMENT.md](DEPLOYMENT.md) 的網頁與離線流程。
 
+首頁最早的儲存隔離與流量判斷留在頁首。一般工作區先隱藏空白角色卡，角色還原後由 `WorkspaceUI.hideHome()` 顯示。`isWorkspaceHomeRequest` 只用於判斷可省略的表單初始化。選角頁仍須啟動工作區、處理舊資料、房規、匯入與日誌。開啟角色會重新導頁，分享、導覽與帶有片段識別碼的網址保留完整初始化。
+
+角色卡表單之後的同步腳本共用全域作用域，`DOMContentLoaded` 的基本欄位初始化在 `sheet-features.js`，同一事件冒泡到 `window` 後的工作區／分享分流、資料還原和自動存檔綁定在 `sheet-init.js`。跨欄位更新須維持 `withCharacterUpdateBatch()` 與 `flushCharacterUpdates()` 的邊界。還原時先依序套用職業與等級，再一起重建相關選項，讓後續欄位有對應的控制項可寫入。
+
+自創作品的 `user-content-*.js` 以傳統 `defer` 腳本宣告工廠，最後由 `user-content.js` 組裝一次。新增模組時將標籤放在組裝入口之前。[建置與測試共用的 VM](../tools/user-content-scripts.js) 依首頁清單載入這批腳本，組裝時必須能在沒有 DOM 與產生檔的環境中完成。
+
 ## 規則資料與顯示資料分開
 
 規則來源在 `content/`，由 `tools/build.js` 驗證、產生網站所需資料。編輯來源與 schema，不手改產物。各種內容的寫法、建置入口和既有範例見 [content/README.md](../content/README.md)；不必從產生後的 HTML 或網站原始碼解析回規則。
+
+`CoreRules` 提供共用屬性、技能、購點、貨幣和創角建議。職業機制仍經 `getClassRules()` 取得。`ReferenceData` 提供查閱資料和演出文字，狀態連動與說明由 `condition.js` 對外提供。這兩份資料在角色卡同步腳本之前載入，建置時直接讀取同一批 YAML。
 
 職業機制由 `classRules` 與 `character-rules.js` 的讀取函式承接；能力用穩定 ID 識別，畫面定位使用 `data-feature-id`。`classFeaturesHTML`、規則說明與 SRD 對照文字是展示用途，不能以名稱、標題或渲染結果決定能力是否生效。
 
 其他規則內容沿用各自的 catalog：法術查 `SpellCatalog`，魔法物品查 `MagicItemCatalog`，怪物查 `BestiaryCatalog`。這些入口處理內容來源與載入方式；消費端不自行拼接產生檔或建立另一份清單。法術的「可供角色使用」與「僅供查閱」是不同集合，不把查閱用內容直接納入準備、選擇或施法規則。
 
 自創作品的定義、作者明確設定的規則與角色選擇，依 [HOMEBREW.md](HOMEBREW.md) 分工；敘述文字不自行轉成機制。
+
+主職、背景、種族與血統選項由 `sheet-features.js` 的 `populateCharacterCatalogs` 在 `DOMContentLoaded` 時填入，須早於還原角色。HTML 保留欄位 ID 和存檔標記。新增項目、排序與創角短評請查 [內容維護流程](../content/README.md)。
 
 ## 角色狀態與有效規則視圖
 
@@ -51,15 +61,30 @@ CSS 的覆蓋順序由 `index.html` 決定，外觀結構與共用互動見 [DES
 
 | 責任 | 主要入口與分工 |
 | --- | --- |
-| 角色卡組裝、既有表單狀態、收集與還原 | `index.html`；修改欄位前確認它由 DOM、結構化狀態或另一模組持有。儲存流程另查資料相容文件。 |
+| 角色卡表單與計算 | `sheet-character.js` 處理基本欄位與種族，`sheet-abilities.js` 處理配點，`sheet-proficiencies.js` 在還原前建立技能欄位，並處理語言、工具與專精，`sheet-checks.js` 處理檢定與算式說明。 |
+| 裝備與攻擊列 | `sheet-equipment.js` 處理選擇，`sheet-weapon-rules.js` 處理武器特性，`sheet-loadout.js` 顯示摘要，`sheet-attacks.js` 計算與填寫攻擊列，`sheet-money.js` 處理交易。 |
+| 角色資料收集與還原 | `character-state.js` 彙整表單與各模組狀態，`character-restore.js` 依相依順序套用。儲存與分享分工見資料相容文件。 |
 | 工作區持久化、角色切換與備份 | `workspace-data.js` 管理 IndexedDB；`workspace-characters.js` 管理角色與其設定；`workspace-backup.js` 管理備份／匯入邊界。UI 不直接繞過這些入口寫資料。 |
 | 職業選項與兼職介面 | `class-features-ui.js`、`class-option-memory.js`、`multiclass-ui.js`；介面與選項記憶不取代 `character-rules.js` 的職業規則視圖。 |
 | 物品欄與裝備 | `inventory.js` 的 `Inventory` 擁有物品欄資料，`inventory-ui.js` 負責操作介面；內建及自創物品定義由既有 catalog／UserContent 解析。 |
 | 法術選擇與畫面 | `spell-management.js` 的 `SpellManagement` 管理角色選擇，`spellbook.js` 管理法術書，`sheet-spells.js` 處理角色卡法術頁；法術定義由 `SpellCatalog` 提供。 |
-| 跑團操作、資源與結算 | `tabletop-mode.js` 組織跑團畫面與狀態，各 `tabletop-*.js` 分工處理動作、法術、資源及結算；共用數值回到 `character-rules.js`，擲骰回到 `DiceRoller`。 |
+| 跑團操作、資源與結算 | [跑團模組](#跑團模組) 由 `tabletop-mode.js` 組裝。共用數值回到 `character-rules.js`，擲骰回到 `DiceRoller`。 |
 | 自創作品與角色套用 | `user-content.js` 的 `UserContent` 是共同入口，編輯器負責輸入；定義、角色選擇與規則輸出的邊界見 [HOMEBREW.md](HOMEBREW.md)。 |
 | 怪物資料與互動展示 | `bestiary.js` 的 `BestiaryCatalog` 負責資料與資料卡；`bestiary-viewer.js` 的 `BestiaryViewer` 負責查詢、挑選與嵌入展示，避免各功能另外組一套資料卡。 |
 
 物品名稱尤其不能直接當成新的規則判斷方式。既有裝備格式仍有以名稱承接識別的路徑，改顯示名稱可能牽動存檔、合併或裝備引用；同名也不保證是同一件物品。先沿用 `Inventory` 與 catalog 的識別／解析，再依資料相容契約處理改名，不以字串猜測武器種類或能力。
 
 分享模式還有一個限定入口：`share-readonly.js` 的 `SPELL_CHANGE` 表只服務分享頁的法術更換權限，刻意沒有擴充為一般職業規則。不把它拿來供其他計算使用，也不因整理來源就擅自改變該權限；分享隔離與當頁操作見 [DATA-COMPATIBILITY.md](DATA-COMPATIBILITY.md)。
+
+## 跑團模組
+
+[tabletop-mode.js](../tabletop-mode.js) 持有戰鬥狀態與復原快照，負責角色還原、生命值、形態、模式切換及事件協調。外部沿用 `TabletopMode` 與 `TabletopMode.logic`。檔尾組裝各模組時明列需要的讀取、操作及通知函式。`applyState` 會替換整份物件，子模組每次從 `session.combatState` 讀取，避免把舊角色的狀態留在閉包裡。
+
+| 要修改的功能 | 入口 |
+| --- | --- |
+| 施法方式與扣用 | `tabletop-spells.js` 處理施法視窗與擲骰。`tabletop-casting.js` 組合候選方法，提交時再次核對原資源 ID。 |
+| 資源與休息 | `tabletop-resources.js` 處理面板。`tabletop-resource-pools.js` 處理法術位、點數與次數。`tabletop-mode.js` 的 `getRestContext` 彙整多個來源供施法與休息共用。`tabletop-rest.js` 驗證選擇、消耗生命骰並提交休息交易。 |
+| 狀態與效果 | `tabletop-effects.js` 管理持續法術、專注及狀態生命週期。`tabletop-states.js` 與 `tabletop-condition-dialog.js` 分別處理狀態操作及狀態／危害視窗。 |
+| 畫面與角色圖片 | `tabletop-display.js` 快取節點並繪製摘要、技能、生命值與狀態。`tabletop-avatar.js` 保留獨立的 `TabletopAvatar` 及分享頁隔離。 |
+
+內部工廠以傳統 `defer` script 在跑團入口之前載入。調整順序時同步核對 `index.html`、[離線建置](../build-offline-nopdf.ps1) 的 `stateScripts` 和[施法驗證](../validate-tabletop-spellcasting.js) 的 `tabletopScripts`。

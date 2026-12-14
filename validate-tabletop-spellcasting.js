@@ -4,12 +4,23 @@ const assert = require("assert/strict");
 const fs = require("fs");
 const vm = require("vm");
 const { referenceOnlySpellPatch } = require("./tools/regression-reference-only-spells");
+const { verifyCastingInBrowser } = require("./tools/regression-casting-browser");
+const tabletopScripts = [
+  "tabletop-casting.js", "tabletop-resource-pools.js", "tabletop-rest.js", "tabletop-effects.js",
+  "tabletop-display.js", "tabletop-condition-dialog.js", "tabletop-mode.js"
+];
 
-function loadSpellCatalog(source) {
-  const sandbox = {};
-  vm.createContext(sandbox);
-  vm.runInContext(`${source}\n;globalThis.__spellCatalog = SpellCatalog;`, sandbox);
-  return sandbox.__spellCatalog;
+// 每份傳統 script 獨立執行、共用同一個全域環境，與網站相同。
+function loadScripts(sandbox, ...files) {
+  const context = vm.createContext(sandbox);
+  for (const filename of files) vm.runInContext(fs.readFileSync(filename, "utf8"), context, { filename });
+  return context;
+}
+
+function loadSpellCatalog(prepare) {
+  const sandbox = loadScripts({}, "spell-content.generated.js");
+  if (prepare) prepare(sandbox);
+  return loadScripts(sandbox, "spell-list.js").SpellCatalog;
 }
 
 function sorted(values) {
@@ -26,13 +37,17 @@ function canParseDiceExpression(expression) {
 }
 
 // 法術資料來自 npm run build 產生的 spell-content.generated.js（spell-list.js 只建立索引與 API）。
-const spellSource = `${fs.readFileSync("spell-content.generated.js", "utf8")}\n${fs.readFileSync("spell-list.js", "utf8")}`;
-const catalog = loadSpellCatalog(spellSource);
+const catalog = loadSpellCatalog();
+assert.deepEqual([...catalog.getAllSpells()].filter(spell => catalog.getPersistentEffect(spell.spellId))
+  .map(spell => spell.spellId).sort(), ["barkskin", "longstrider", "mage-armor", "shillelagh"]);
+assert.equal(catalog.getPersistentEffect("custom-spell-longstrider"), undefined);
+assert.equal(catalog.getPersistentEffect("__proto__"), undefined);
+assert(Object.isFrozen(catalog.getPersistentEffect("shillelagh").weaponDamage.weapons));
 // 只供查閱（只有 SRD 版）的路徑：目前全部法術都有網站版，沒有真實例子。改用假目錄：把幾個法術改成建置對沒有 site 的法術
 // 產生的形狀（spellRules 沒有 playable、spellText 沒有這一筆，outcomes 照舊供物品施法），其餘與真實產物相同。
 const referenceOnlySpellIds = ["chain-lightning", "disintegrate", "fire-storm", "heal", "prismatic-spray", "tsunami",
   "wall-of-ice", "wall-of-thorns", "wish"];
-const referenceFixture = loadSpellCatalog(`${fs.readFileSync("spell-content.generated.js", "utf8")}${referenceOnlySpellPatch(referenceOnlySpellIds)}${fs.readFileSync("spell-list.js", "utf8")}`);
+const referenceFixture = loadSpellCatalog(sandbox => vm.runInContext(referenceOnlySpellPatch(referenceOnlySpellIds), sandbox));
 // 改過中文名的法術：舊存檔記的舊名（formerNames）與「舊名 英文名」仍轉回同一個 ID，新名照常顯示。
 assert.equal(catalog.resolveSpellId("克敵機先 True Strike"), "true-strike", "舊名「克敵機先 True Strike」仍可轉成 ID");
 assert.equal(catalog.resolveSpellId("人類定身術"), "hold-person", "舊名「人類定身術」仍可轉成 ID");
@@ -99,6 +114,30 @@ assertSameValues(
   baselineSpellIds,
   "既有 spellId 不得遺失或新增意外 ID"
 );
+
+// 同一個開發伺服器反覆建置，基準檔未變也要以本輪法術內容檢查引用。
+{
+  const { loadContent } = require("./tools/class-content/load");
+  const { loadSpells } = require("./tools/spell-content/load");
+  const current = loadSpells();
+  const load = spells => loadContent({ packs: ["srd"], spells });
+  const missing = new Map(current);
+  missing.delete("hunters-mark");
+  for (const id of ["bless", "fire-bolt", "mage-armor"]) missing.set(id, { ...current.get(id), site: undefined });
+  assert.throws(() => load(missing), error => {
+    for (const [file, id] of [["classes/ranger.yaml", "hunters-mark"], ["subclasses/cleric-life.yaml", "bless"],
+      ["subclasses/druid-land.yaml", "fire-bolt"], ["classes/warlock.yaml", "mage-armor"]]) {
+      assert.ok(error.message.split("\n").some(line => line.includes(file) && line.includes(id)), file + " 應拒絕 " + id);
+    }
+    return true;
+  });
+  const noCantrips = new Map(current);
+  for (const [id, spell] of current) {
+    if (!spell.level) noCantrips.set(id, { ...spell, classes: spell.classes.filter(name => name !== "cleric") });
+  }
+  assert.throws(() => load(noCantrips), /grants\.cantrips\.list「cleric」/u);
+  assert.doesNotThrow(() => load(current));
+}
 
 const expectedCantripIds = [
   "starry-wisp",
@@ -249,12 +288,35 @@ assertSameValues(candidatesWithoutOutcome, [
   "shillelagh"
 ],"只有明確排除或非傷害／治療結果的數字法術可沒有 outcome metadata");
 
-require("./tabletop-mode.js");
-const rulesSandbox = { window: {} };
+const rulesSandbox = { window: { SpellCatalog: catalog } };
 // character-rules.js reads class mechanics (spell slots) from the generated class content (npm run build).
-vm.runInNewContext(`${fs.readFileSync("class-content.generated.js", "utf8")}\n${fs.readFileSync("character-rules.js", "utf8")}`, rulesSandbox);
-globalThis.getSpellSlotCounts = rulesSandbox.window.getSpellSlotCounts;
-globalThis.getDamageTypeLabel = rulesSandbox.window.getDamageTypeLabel;
+loadScripts(rulesSandbox, "core-rules.generated.js", "class-content.generated.js", "character-rules.js");
+{
+  const sandbox = { SpellCatalog: catalog, getMissionCantripChoices: () => [] };
+  const { getClassRules, evaluateClassValue } = rulesSandbox.window;
+  sandbox.window = { getClassRules, evaluateClassValue };
+  loadScripts(sandbox, "spell-sources.js");
+  const specs = (id, level) => Array.from(sandbox.getClassBaseSpellSpecs(id, level), spell =>
+    [spell.key, spell.spellId, spell.freeUses, spell.ritualAllowed]);
+  assert.deepEqual(specs("druid", 2), [
+    ["class-druid-druidic-spells-speak-with-animals", "speak-with-animals", undefined, true],
+    ["class-druid-wild-companion-find-familiar", "find-familiar", undefined, false]
+  ]);
+  assert.deepEqual(specs("paladin", 5), [
+    ["class-paladin-divine-smite", "divine-smite", 1, true], ["class-paladin-find-steed", "find-steed", 1, true]
+  ]);
+  assert.deepEqual(specs("ranger", 1), [["class-ranger-favored-enemy-hunters-mark", "hunters-mark", 2, true]]);
+  // 原本沒固定法術的職業新增一項能力，法術可晚於能力等級取得，次數採用特性表欄位。
+  const granted = { id: "detect-magic", level: 3, sourceKey: "class-wizard-test-detect-magic", freeUses: "cantrips" };
+  const feature = { id: "wizard-test", level: 2, name: "測試能力", spells: [granted] };
+  sandbox.window.getClassRules = id => ({ ...getClassRules(id), features: [...getClassRules(id).features, feature] });
+  assert.deepEqual(specs("wizard", 2), []);
+  assert.deepEqual(specs("wizard", 3), [[granted.sourceKey, granted.id, evaluateClassValue("wizard", "cantrips", { level: 3 }), true]]);
+}
+const { TabletopMode } = loadScripts({
+  getSpellSlotCounts: rulesSandbox.window.getSpellSlotCounts,
+  getDamageTypeLabel: rulesSandbox.window.getDamageTypeLabel
+}, ...tabletopScripts);
 // 法師 11–20 級的法術位：11 級 6 環、13 級 7 環、15 級 8 環、17 級 9 環，18～20 級補到 SRD 特性表的數量。
 [
   [10, [4, 3, 3, 3, 2, 0, 0, 0, 0]], [11, [4, 3, 3, 3, 2, 1, 0, 0, 0]], [13, [4, 3, 3, 3, 2, 1, 1, 0, 0]],
@@ -366,7 +428,7 @@ assert.deepEqual([2, 9, 10, 16, 17, 20].map(level => rulesSandbox.window.getMeta
   assert.equal(rulesSandbox.window.getPreparedSpellLimit("warlock", level), prepared, `契術師 ${level} 級準備 ${prepared} 個法術`);
   assert.equal(rulesSandbox.window.calculateWarlockInvocationSelectionLimit("warlock", level), invocations, `契術師 ${level} 級魔能祈喚 ${invocations} 個`);
   assert.equal(rulesSandbox.window.evaluateClassValue("warlock", "magicalCunningSlots", { level }), cunning, `契術師 ${level} 級祕法回流恢復 ${cunning} 個法術位`);
-  assert.equal(globalThis.TabletopMode.logic.getFiendishVigorCastLevel({ spellId: "false-life", className: "warlock", characterLevel: level, selected: true }), 5, `邪魔活力 ${level} 級以 5 環施放`);
+  assert.equal(TabletopMode.logic.getFiendishVigorCastLevel({ spellId: "false-life", className: "warlock", characterLevel: level, selected: true }), 5, `邪魔活力 ${level} 級以 5 環施放`);
 });
 // 幽玄祕傳：11／13／15／17 級各 1 格，環階 6／7／8／9，每次長休免費 1 次。
 assert.deepEqual(JSON.parse(JSON.stringify(rulesSandbox.window.getClassSpellChoices("warlock", 20).map(choice => [choice.from, choice.use, choice.recover, choice.slots.map(slot => [slot.key, slot.ring])]))), [
@@ -376,9 +438,7 @@ assert.deepEqual(JSON.parse(JSON.stringify(rulesSandbox.window.getClassSpellChoi
 assert.deepEqual([10, 11, 12, 13, 15, 17].map(level => rulesSandbox.window.getClassSpellChoices("warlock", level).length), [0, 1, 1, 2, 3, 4], "幽玄祕傳隨等級增加");
 // 魔能祈喚的勾選框依附錄小節順序編號寫進存檔：舊的 26 個順序不變，12 級饕餮魔刃、15 級洞幽燭微接在最後。
 {
-  const invocationSandbox = { window: {} };
-  vm.runInNewContext(`${fs.readFileSync("class-content.generated.js", "utf8")}\nwindow.__rules = classRules;`, invocationSandbox);
-  const parts = invocationSandbox.window.__rules.warlock.appendix.find(item => item.kind === "invocations").parts;
+  const parts = rulesSandbox.window.getClassRules("warlock").appendix.find(item => item.kind === "invocations").parts;
   assert.deepEqual(JSON.parse(JSON.stringify(parts.map(part => [part.name, part.level || 1]))), [
     ["刃之魔契", 1], ["鏈之魔契", 1], ["書之魔契", 1], ["幽影護甲", 1], ["魔能意志", 1], ["邪魔活力", 2], ["千面之臉", 2], ["幻象迷蹤", 2],
     ["超凡跳躍", 2], ["魔鬼視界", 2], ["遠古者的教誨", 2], ["苦痛魔爆", 2], ["魔能長槍", 2], ["斥力魔爆", 2], ["星移步法", 5], ["萬形之主", 5],
@@ -390,7 +450,7 @@ assert.deepEqual([10, 11, 12, 13, 15, 17].map(level => rulesSandbox.window.getCl
 {
   const rulesWindow = rulesSandbox.window;
   const plain = value => JSON.parse(JSON.stringify(value));
-  const classRulesData = vm.runInContext("classRules", rulesSandbox);
+  const classRulesData = Object.fromEntries(rulesWindow.getCharacterClassCatalog().map(rules => [rules.id, rules]));
   // 十二個職業 1～20 級：舊寫法（職業 ID＋等級）與一筆的寫法（每個子職都試）都和特性表欄位相同（全施法、半施法照 spellSlots1～9，契約魔法照 spellSlots／spellSlotLevel）。
   const column = (className, name, level) => {
     let value = null;
@@ -583,26 +643,26 @@ assert.equal(rulesSandbox.window.getPaladinAuraSavingThrowBonus("paladin", 20, 8
   const effect = rulesSandbox.window.getShillelaghWeaponEffect({ weaponName: "長棍", isPrepared: true, level, strengthModifier: 1, spellcastingModifier: 3 });
   assert.equal(effect.damageDie, die, `橡棍術 ${level} 級傷害骰為 ${die}`);
 });
-const vigorLevel = globalThis.TabletopMode.logic.getFiendishVigorCastLevel;
+const vigorLevel = TabletopMode.logic.getFiendishVigorCastLevel;
 for (let level = 2; level <= 8; level += 1) {
   assert.equal(vigorLevel({ spellId: "false-life", className: "warlock", characterLevel: level, selected: true }), Math.ceil(level / 2));
 }
 for (const override of [{ className: "wizard" }, { selected: false }, { characterLevel: 1 }, { spellId: "hex" }]) {
   assert.equal(vigorLevel({ spellId: "false-life", className: "warlock", characterLevel: 5, selected: true, ...override }), 0);
 }
-assert.equal(typeof globalThis.TabletopMode.restoreHitPoints, "function", "TabletopMode 必須提供共用 HP 回復 API");
+assert.equal(typeof TabletopMode.restoreHitPoints, "function", "TabletopMode 必須提供共用 HP 回復 API");
 const {
   applyHealingState,
   buildSorcererElementalAffinityEntry,
   buildSpellCastOptions,
   validateSpellCastSelection
-} = globalThis.TabletopMode.logic;
+} = TabletopMode.logic;
 assert.deepEqual(
-  buildSorcererElementalAffinityEntry({
+  { ...buildSorcererElementalAffinityEntry({
     className: "sorcerer",
     characterLevel: 6,
     damageType: "lightning"
-  }),
+  }) },
   { label: "抗性", detail: "閃電傷害減半。" },
   "6 級術士選擇元素親和傷害類型後，跑團模式總覽必須顯示對應抗性"
 );
@@ -622,12 +682,11 @@ assert.equal(
   "尚未選擇傷害類型時不得顯示空白元素親和抗性"
 );
 assert.deepEqual(
-  applyHealingState(8, 10, 5),
+  { ...applyHealingState(8, 10, 5) },
   { currentHp: 10, restoredHp: 2 },
   "共用 HP 回復邏輯不得超過最大生命值"
 );
-require("./tabletop-spells.js");
-const { buildLifeDiscipleModifier, buildBlessedHealerRecovery } = globalThis.TabletopSpells.logic;
+const { buildLifeDiscipleModifier, buildBlessedHealerRecovery } = loadScripts({}, "tabletop-spells.js").TabletopSpells.logic;
 const lifeDiscipleAtLevel1 = buildLifeDiscipleModifier({
   className: "cleric",
   characterLevel: 3,
@@ -762,7 +821,7 @@ const freeAndSlots = buildSpellCastOptions({
 });
 assert.equal(freeAndSlots.defaultMethod, "free", "尚有免費次數時必須預設免費施法");
 assert.equal(freeAndSlots.methods.find(method => method.id === "free").effectiveLevel, 1, "魔法學徒免費施法固定 1 環");
-assert.deepEqual(freeAndSlots.slots.map(slot => slot.level), [1, 2, 3], "法術位候選須包含所有大於等於基礎環位的可用環位");
+assert.deepEqual(Array.from(freeAndSlots.slots, slot => slot.level), [1, 2, 3], "法術位候選須包含所有大於等於基礎環位的可用環位");
 assert(freeAndSlots.slots.filter(slot => slot.level > 1).every(slot => slot.noExtraEffect), "無升環效果仍須保留高環選項並標示");
 assert.equal(freeAndSlots.defaultSlotLevel, 1, "多環位預設最低合法環位");
 assert.equal(
@@ -795,13 +854,14 @@ assert.equal(singleSlot.defaultSlotLevel, 3, "單一可用環位應直接選定"
 
 const grantSources = { baseLevel: 1, slotGroups: [{ level: 1, controls: [{ id: "ordinary-slot" }] }],
   pactGroup: { level: 2, controls: [{ id: "pact-slot" }] }, freeControls: [{ id: "free-use" }] };
-assert.deepEqual(buildSpellCastOptions({ ...grantSources, castMode: "free-only", ritual: true, ritualAllowed: true }).methods.map(method => method.id),
+const methodIds = options => Array.from(options.methods, method => method.id);
+assert.deepEqual(methodIds(buildSpellCastOptions({ ...grantSources, castMode: "free-only", ritual: true, ritualAllowed: true })),
   ["free"], "關閉法術位的有限免費施法只列自己的次數");
-assert.deepEqual(buildSpellCastOptions({ ...grantSources, freeControls: [], castMode: "at-will-with-slots" }).methods.map(method => method.id),
+assert.deepEqual(methodIds(buildSpellCastOptions({ ...grantSources, freeControls: [], castMode: "at-will-with-slots" })),
   ["at-will", "slot", "pact-slot"], "授予方開放法術位時可使用原環或契約法術位");
 
 const ritualOnly = buildSpellCastOptions({ baseLevel: 1, ritual: true, ritualAllowed: true });
-assert.deepEqual(ritualOnly.methods.map(method => method.id), ["ritual"], "儀式可在沒有法術位時單獨施放");
+assert.deepEqual(methodIds(ritualOnly), ["ritual"], "儀式可在沒有法術位時單獨施放");
 assert.equal(validateSpellCastSelection(ritualOnly, { method: "ritual" }).resourceId, "", "儀式不消耗法術位");
 
 const atWill = buildSpellCastOptions({
@@ -812,7 +872,7 @@ const atWill = buildSpellCastOptions({
   freeControls: [{ id: "free-at-will", checked: false }],
   slotGroups: [{ level: 1, controls: [{ id: "slot-at-will", checked: false }] }]
 });
-assert.deepEqual(atWill.methods.map(method => method.id), ["at-will"], "隨意來源不得重複提供免費、儀式或法術位方式");
+assert.deepEqual(methodIds(atWill), ["at-will"], "隨意來源不得重複提供免費、儀式或法術位方式");
 assert.equal(validateSpellCastSelection(atWill, { method: "at-will" }).resourceId, "", "隨意施法不消耗資源");
 
 const eldritchAt5 = catalog.resolveCastOutcomes("eldritch-blast", {
@@ -847,7 +907,6 @@ assert.equal(
   "元素親和 lightning 不得錯套到 thunder"
 );
 
-const tabletopSpellSource = fs.readFileSync("tabletop-spells.js", "utf8");
 // Exercise the actual UI roll builder with character form values, without a browser dependency.
 const rollFields = { "spell-adjustment": "+3", "spell-attack-bonus": "+7", level: "5" };
 const rollSandbox = {
@@ -859,8 +918,7 @@ const rollSandbox = {
   },
   getProficiencyBonus: () => 3
 };
-vm.createContext(rollSandbox);
-vm.runInContext(tabletopSpellSource, rollSandbox);
+loadScripts(rollSandbox, "tabletop-spells.js");
 const buildRolls = (spellId, effectiveLevel = 0) => [...rollSandbox.TabletopSpells.logic.buildRollEntries({
   spellId, spell: catalog.getSpell(spellId), spellClass: "", spellSource: "manual"
 }, { effectiveLevel })];
@@ -887,6 +945,29 @@ assert.deepEqual(buildRolls("ice-knife", 2).map(roll => roll.expression), ["1d20
   assert(!buildRolls(spellId).some(roll => roll.expression.startsWith("1d20")), `${spellId} 不應在施法時新增命中檢定`);
 });
 assert.deepEqual(buildRolls("true-strike").map(roll => roll.expression), ["1d20+6"], "真擊術使用施法屬性加熟練，而非法術命中加值");
+// 同一名角色、同一個傷害戲法，只改實際法表來源。另一個法表與未指定來源都不能套用該職業的加值。
+for (const [classId, spellId, checkbox, base, bonus] of [
+  ["cleric", "sacred-flame", "cleric-blessed-strikes-potent-spellcasting", "2d8", "+3"],
+  ["druid", "poison-spray", "druid-elemental-fury-potent-spellcasting", "2d12", "+3"],
+  ["warlock", "poison-spray", null, "2d12", "+4"]
+]) {
+  const fields = { ...rollFields, class: classId, level: "7", wis: "16", cha: "18" };
+  const caster = loadScripts({
+    SpellCatalog: catalog,
+    getAgonizingBlastSelections: () => classId === "warlock" ? [spellId] : [],
+    document: {
+      ...rollSandbox.document,
+      getElementById: id => ({ value: fields[id] || "", checked: id === checkbox })
+    }
+  }, "tabletop-spells.js");
+  function damageFrom(spellClass) {
+    const entry = { spellId, spell: catalog.getSpell(spellId), spellClass, spellSource: "manual" };
+    return caster.TabletopSpells.logic.buildRollEntries(entry, { effectiveLevel: 0 }).at(-1).expression;
+  }
+  assert.equal(damageFrom(classId), base + bonus, classId + " 本職法表加值");
+  assert.equal(damageFrom("wizard"), base, classId + " 不替其他法表加值");
+  assert.equal(damageFrom(""), base, classId + " 不替來源不明的戲法加值");
+}
 // 六到九環補上網站版後，全部法術都是角色可用的法術，spell-id-baseline.json 列出全部法術。
 assert.deepEqual([...catalog.getAllReferenceSpells().filter(spell => !spell.playable).map(spell => spell.spellId)], [], "目前沒有只供查閱的法術");
 assertSameValues(JSON.parse(fs.readFileSync("spell-id-baseline.json", "utf8")), spellIds, "spell-id-baseline.json 列出全部角色可用的法術");
@@ -970,42 +1051,73 @@ assert.equal(buildRolls("fire-bolt")[0].expression, "1d20+0");
 rollFields["spell-attack-bonus"] = "";
 assert.throws(() => buildRolls("fire-bolt"), /Missing spell attack bonus/);
 
-const tabletopModeSource = fs.readFileSync("tabletop-mode.js", "utf8");
-const diceSource = fs.readFileSync("dice-roller.js", "utf8");
-const indexHtml = fs.readFileSync("index.html", "utf8");
-// Code moved out of index.html loads in place as local scripts without defer/async.
-const indexSource = [indexHtml, ...[...indexHtml.matchAll(/<script\b(?![^>]*\b(?:defer|async)\b)[^>]*\bsrc="(?!https?:|\/\/|data:)([^"?#]+)[^"]*"[^>]*>\s*<\/script>/gi)]
-  .map(match => fs.readFileSync(match[1], "utf8"))].join("\n");
-assert(!/window\.(?:confirm|prompt)\s*\(/.test(tabletopSpellSource), "施法流程不得使用瀏覽器原生對話框");
-assert(tabletopSpellSource.includes("commitSpellCastResource"), "跑團模式法術必須透過 TabletopMode 提交資源");
-assert(tabletopSpellSource.includes('entry.spellClass === "cleric"'), "牧師強力施法必須核對實際法表來源");
-assert(tabletopSpellSource.includes('entry.spellClass === "druid"'), "德魯伊強力施法必須核對實際法表來源");
-assert(tabletopSpellSource.includes('entry.spellClass === "warlock"'), "苦痛魔爆必須核對實際契術師法術來源");
-assert(tabletopModeSource.includes("resourceId !== String(selection.resourceId"), "資源提交必須驗證原 canonical ID");
-assert(diceSource.includes("rollExpressionsInModal"), "DiceRoller 必須提供公開自動擲骰 modal API");
-assert(diceSource.includes("if (!toggle.checked)"), "自動擲骰不得繞過停用狀態");
-assert(indexSource.includes("SpellCatalog.isRitual(spell)"), "儀式選項不得由描述文字臨時猜測");
-const sourceEntryMatch = indexSource.match(/function spellEntryFromSourceSpec\(spec\) \{([\s\S]*?)\n\}/);
-assert(sourceEntryMatch, "自動來源必須轉成結構化法術資料");
-const sourceEntry = vm.runInNewContext(`(function(spec) { ${sourceEntryMatch[1]} })`, { MAGIC_INITIATE_SOURCE: "magic-initiate" });
-assert.equal(sourceEntry({ spellValue: "detect-magic", ring: 1, key: "feat-ritual" }).ritualAllowed, true,
-  "魔法學徒一環法術必須保留永遠準備的儀式能力");
-assert.equal(sourceEntry({ spellValue: "light", ring: "cantrips", key: "feat-cantrip" }).ritualAllowed, false);
-assert(indexSource.includes("getAgonizingBlastSelectId"), "苦痛魔爆每個祈喚項目必須有穩定下拉 ID");
-assert(indexSource.includes("accepted.has(previous)"), "苦痛魔爆必須清除重複戲法選擇");
-assert(indexSource.includes("isAgonizingBlastSelectId(id)"), "匯入時必須延後還原苦痛魔爆下拉值");
-assert(indexSource.includes("applyAgonizingBlastState(data)"), "苦痛魔爆下拉值必須納入還原流程");
+// 改動記憶體中的法術規則，保留舊說明文字，驗證摘要、傷害骰與手持條件都跟著同一份資料走。
+{
+  const changed = loadSpellCatalog(context => {
+    const spellRules = vm.runInContext("spellRules", context);
+    spellRules.longstrider.persistentEffect.speedBonus = 15;
+    spellRules.shillelagh.persistentEffect.weaponDamage.cantripAt11 = "2d4";
+    spellRules.shillelagh.persistentEffect.weaponDamage.originalTypes = { "長棍": "bludgeoning" };
+  });
+  const sandbox = { SpellCatalog: changed };
+  sandbox.window = sandbox;
+  loadScripts(sandbox, ...tabletopScripts, "core-rules.generated.js", "class-content.generated.js", "character-rules.js", "pdf-field-map.js");
+  const effects = sandbox.TabletopMode.getPersistentSpellEffects();
+  assert.deepEqual(Array.from(effects, effect => effect.stateKey), ["mageArmorActive", "barkskinActive", "longstriderActive", "shillelaghActive"]);
+  assert.equal(effects[2].summary, "速度增加 15 呎；持續 1 小時，請手動解除。");
+  assert.equal(effects[2].note, "速度 +15 呎");
+  assert.match(effects[3].summary, /^長棍改用施法屬性.*11 級起 2d4/u);
+  assert.equal(sandbox.getShillelaghTargetHand({ isPrepared: true, mainHandWeaponName: "短棒", offHandWeaponName: "長棍" }), "off");
+  assert.equal(sandbox.getShillelaghWeaponEffect({ isPrepared: true, weaponName: "長棍", level: 11 }).damageDie, "2d4");
+  const pdf = sandbox.buildPdfFieldPayload({ class: "druid", level: "11", "cantrips-area-class-0": "druid", "cantrips-area-spell-0": "shillelagh",
+    "spell-adjustment": "+3" });
+  assert.deepEqual([pdf["attack-weap-name-1"], pdf.dmg_type_1, pdf["wp-note-1"]], ["橡棍術", "2d4+3 自選", "力場or鈍擊/附贈/1分"]);
+}
 
-console.log(JSON.stringify({
-  spells: spells.length,
-  levels: spellsByLevel,
-  uniqueSpellIds: new Set(spellIds).size,
-  leveledCastable: spells.filter(spell => spell.level > 0 && catalog.canCastFromTabletop(spell.spellId)).length,
-  castableCantrips: castableCantripIds.length,
-  rituals: spells.filter(spell => catalog.isRitual(spell)).length,
-  upcastSpells: spells.filter(spell => catalog.hasUpcastEffect(spell)).length,
-  spellsWithOutcomes: spells.filter(spell => catalog.getCastMetadata(spell.spellId).outcomes.length).length,
-  outcomes: outcomeCount,
-  autoOnCastOutcomes: autoOutcomeCount,
-  status: "ok"
-}, null, 2));
+// 一環法術的儀式標記與原文刻意相反，書之魔契和施法選單都要跟著結構化資料。
+{
+  const changed = loadSpellCatalog(context => {
+    const rules = vm.runInContext("spellRules", context);
+    rules["magic-missile"].ritual = true;
+    rules["detect-magic"].ritual = false;
+  });
+  const sandbox = { SpellCatalog: changed };
+  sandbox.window = sandbox;
+  loadScripts(sandbox, "spell-sources.js", ...tabletopScripts);
+  const rituals = ["detect-magic", "magic-missile"];
+  sandbox.setPactTomeSpellSelection({ rituals }, { sync: false });
+  assert.deepEqual([...sandbox.getPactTomeSpellSelection().rituals], ["magic-missile"]);
+  const mode = sandbox.TabletopMode;
+  const offersRitual = spellId => mode.getSpellCastOptions({ spellId, ritualAllowed: true }).methods.some(method => method.id === "ritual");
+  assert.deepEqual(rituals.map(offersRitual), [false, true]);
+
+  // 施法視窗開著時，原本選定的免費格被用掉。提交必須重新讀取目前候選，不可改扣下一格。
+  const entry = { spellId: "magic-missile", castMode: "free-only",
+    freeUseControls: [{ canonical: { id: "free-a" } }, { canonical: { id: "free-b" } }] };
+  const selection = { method: "free", resourceId: mode.getSpellCastOptions(entry).methods[0].resourceId };
+  assert.equal(selection.resourceId, "free-a");
+  entry.freeUseControls[0].canonical.checked = true;
+  assert.equal(mode.getSpellCastOptions(entry).methods[0].resourceId, "free-b");
+  const refused = mode.commitSpellCastResource(entry, selection);
+  assert.equal(refused.ok, false);
+  assert.equal(refused.reason, "resource-changed");
+}
+
+verifyCastingInBrowser().then(() => {
+  console.log(JSON.stringify({
+    spells: spells.length,
+    levels: spellsByLevel,
+    uniqueSpellIds: new Set(spellIds).size,
+    leveledCastable: spells.filter(spell => spell.level > 0 && catalog.canCastFromTabletop(spell.spellId)).length,
+    castableCantrips: castableCantripIds.length,
+    rituals: spells.filter(spell => catalog.isRitual(spell)).length,
+    upcastSpells: spells.filter(spell => catalog.hasUpcastEffect(spell)).length,
+    spellsWithOutcomes: spells.filter(spell => catalog.getCastMetadata(spell.spellId).outcomes.length).length,
+    outcomes: outcomeCount,
+    autoOnCastOutcomes: autoOutcomeCount,
+    status: "ok"
+  }, null, 2));
+}).catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

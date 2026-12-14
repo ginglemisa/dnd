@@ -206,9 +206,12 @@ function raceText(race) {
     ...(action.tabletopSuffix ? { suffix: action.tabletopSuffix } : {})
   }]));
   const hints = Object.fromEntries(race.traits.filter(trait => trait.hint).map(trait => [trait.id, trait.hint.summary]));
+  const intros = Object.fromEntries((race.choice?.options || []).filter(option => option.quickBuildIntro)
+    .map(option => [option.value, option.quickBuildIntro]));
   const pdfOptions = Object.fromEntries((race.choice?.options || []).filter(option => option.pdf).map(option => [option.value, option.pdf]));
   return {
     html: raceHtml(race),
+    ...(Object.keys(intros).length ? { quickBuildIntros: intros } : {}),
     traits,
     ...(Object.keys(options).length ? { options } : {}),
     actions,
@@ -221,7 +224,7 @@ function renderRaceData(races) {
   const ids = [...races.keys()];
   const rules = Object.fromEntries(ids.map(id => [id, raceRules(races.get(id))]));
   const text = Object.fromEntries(ids.map(id => [id, raceText(races.get(id))]));
-  const entries = map => ids.map(id => `  ${id}: ${JSON.stringify(map[id])}`).join(",\n");
+  const entries = map => ids.map(id => `  ${JSON.stringify(id)}: ${JSON.stringify(map[id])}`).join(",\n");
   const source = `// ${OUTPUT_NAME}：由 npm run build 從 content/srd/races 的種族內容檔產生，請勿手動修改。
 // raceRules：各種族的結構化規則（來源、體型、速度、黑暗視覺、抗性、血統選項與其法術、特質的資源與提示、跑團動作）。
 // raceText：建置組好的顯示文字（html 為種族頁；traits／options 為特質與血統選項的跑團純文字；actions 為動作說明；hints 為跑團提示；pdf 為 PDF 種族特質欄）。

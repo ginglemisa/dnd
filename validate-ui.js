@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const http = require("node:http");
 const vm = require("node:vm");
+const { loadUserContent } = require("./tools/user-content-scripts");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
 const { gotoWorkspaceSheet, disableClassPrompts } = require("./tools/regression-workspace");
@@ -1122,14 +1123,25 @@ async function verifyAppearanceAndLayout(browser, page, url) {
   await page.evaluate(() => { dndStorage.removeItem("dnd.uiTheme.v1"); dndStorage.setItem("dnd.theme.v1", "dark"); });
   await page.reload();
   assert.deepEqual(await page.evaluate(() => [document.documentElement.dataset.uiTheme, document.documentElement.dataset.theme]), ["warm", "dark"]);
-  const blocked = await newUiPage(browser);
+  const { context, page: blocked, newTab } = await newUiContext(browser);
   await blocked.addInitScript(() => Object.defineProperty(window, "localStorage", { get() { throw new Error("Unavailable storage"); } }));
+  // 首次不能讀舊資料時不得當作空庫搬遷。讓另一分頁完成初始化後，
+  // 回到仍封鎖 localStorage 的分頁，驗證 IndexedDB 角色卡與外觀控制。
+  await blocked.goto(url);
+  await blocked.locator("#workspace-home").getByRole("heading", { name: "無法開啟本機資料", exact: true }).waitFor();
+  assert.equal(await blocked.evaluate(async () => (await Twd20Data.readLibrary()).value), null);
+  assert.deepEqual(await blocked.evaluate(() => WorkspaceCharacters.list()), []);
+  const setup = await newTab();
+  await setup.goto(url);
+  await setup.locator("#workspace-home").getByRole("button", { name: "新增角色", exact: true }).waitFor();
+  await setup.close();
   await gotoWorkspaceSheet(blocked, url);
+  assert.equal(await blocked.evaluate(() => dndStorage.setItem("dnd.theme.v1", "dark")), false);
   await blocked.locator("#utility-menu-toggle").click();
   await blocked.locator(".utility-menu__setting--dark").click();
   await blocked.locator(".utility-menu__setting--theme").click();
   assert.deepEqual(await blocked.evaluate(() => [document.documentElement.dataset.uiTheme, document.documentElement.dataset.theme]), ["classic", "dark"]);
-  await blocked.close();
+  await context.close();
   console.log("Appearance: four themes, persistence, keyboard, blocked storage, menu, skill layouts, tabletop and Quick Build passed.");
 }
 
@@ -1186,6 +1198,19 @@ async function verifyScrollButtonsInModals(browser, url) {
     };
 
     assert.equal((await state()).visible, false, "scroll buttons start hidden");
+    // 搜尋鈕首次出現及換頁後都要緊接頁籤列，包含同一幀內接連切換。
+    for (const tab of ["spells", "equipment"]) {
+      await page.evaluate(tab => { showTab("basic"); showTab(tab); }, tab);
+      await settled();
+      const button = page.locator(tab === "spells" ? "#spell-search-fab" : "#equipment-search-fab");
+      assert.equal(await button.isVisible(), true);
+      assert.equal(await button.evaluate(el => {
+        const bottom = document.querySelector(".tabs-shell").getBoundingClientRect().bottom;
+        return Math.abs(el.getBoundingClientRect().top - Math.max(56, Math.round(bottom - 4))) < 1;
+      }), true, tab + " search button follows the tab bar");
+    }
+    await page.evaluate(() => showTab("basic"));
+    await settled();
     await page.evaluate(() => document.getElementById("scroll-buttons-toggle").click());
     const onPage = await state();
     assert.deepEqual([onPage.visible, onPage.inModal, onPage.inline], [true, false, ["||", "||"]], "on the page the buttons keep the stylesheet position");
@@ -1228,7 +1253,10 @@ async function verifyScrollButtonsInModals(browser, url) {
     await page.keyboard.press("Escape");
 
     // 認識神祇。
+    assert.equal(await page.locator("#deity-info-content .deity-item").count(), 0);
     await openMenuButton("reference-deities-btn");
+    assert.equal(await page.locator("#deity-info-content .deity-item").count(),
+      await page.evaluate(() => ReferenceData.deities.groups.reduce((sum, group) => sum + group.items.length, 0)));
     await scrollBothWays(".deity-info-content", "deities");
     await page.keyboard.press("Escape");
     await settled();
@@ -1357,8 +1385,12 @@ function verifyPdfSerifFontCoverage() {
   const exempt = (codePoint, fromScript) => codePoint >= 0x1F000 || (codePoint >= 0xFE00 && codePoint <= 0xFE0F) || (codePoint >= 0x20D0 && codePoint <= 0x20FF)
     || (fromScript && codePoint >= 0x2100 && codePoint <= 0x2BFF);
   const missing = new Map();
+  const deities = path.join(__dirname, "content", "srd", "deities.yaml");
   for (const [file, fromScript] of [...listYaml(path.join(__dirname, "content", "srd")).map(file => [file, false]), ...scripts.map(name => [path.join(__dirname, name), true])]) {
-    for (const char of fs.readFileSync(file, "utf8")) {
+    const source = fs.readFileSync(file, "utf8");
+    // 神祇分類標題的圖示只在網頁顯示。內文與其他 YAML 仍逐字檢查。
+    const text = file === deities ? source.replace(/^(  - title: )[❄⚖☠⚔]/gmu, "$1") : source;
+    for (const char of text) {
       const codePoint = char.codePointAt(0);
       if (codePoint < 0x20 || exempt(codePoint, fromScript) || font.hasGlyphForCodePoint(codePoint)) continue;
       if (!missing.has(char)) missing.set(char, path.relative(__dirname, file));
@@ -2348,6 +2380,15 @@ async function verifyPageSwipe(browser, url) {
     await settle(page);
     assert.equal((await read(page)).tab, "equipment", "swipes follow the tab button order");
     assert.equal(await page.evaluate(() => window.dndStorage.getItem("activeTab")), "equipment", "the switch goes through showTab");
+    // 第一次預覽動作頁時，量高度前要有完整的速查；放手取消不變更分頁記憶。
+    assert.equal(await page.locator("#action-option-grid button").count(), 0);
+    await touch.drag([120, y], [55, y], { hold: 150, release: false });
+    assert.deepEqual((await read(page)).sides.map(side => side.id), ["tab-actions"]);
+    assert.equal(await page.locator('#action-option-grid [data-action-option-key="attack"]').count(), 1);
+    await touch.end();
+    await settle(page);
+    assert.equal((await read(page)).tab, "equipment");
+    assert.equal(await page.evaluate(() => window.dndStorage.getItem("activeTab")), "equipment");
     // 甩動：距離短但夠快就換頁；同樣距離慢慢拖則留在原頁。
     await touch.drag([120, y], [240, y], { steps: 4, stepMs: 0 });
     await settle(page);
@@ -4143,6 +4184,8 @@ async function verifyCharacterFeatures(browser, url) {
   const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
   try {
     await gotoWorkspaceSheet(page, url);
+    assert.equal(await page.locator("#character-features-picker [data-picker-value]").count(), 0,
+      "opening a character leaves the hidden reference picker unbuilt");
     assert.equal(await page.locator("#character-choice-warning-toggle").isVisible(), false, "no missing choices keeps the warning toggle hidden");
     await page.locator("#class").selectOption("druid");
     await page.locator("#level").selectOption("8");
@@ -5070,7 +5113,7 @@ async function verifyClassFeatureTableJumps(browser, url) {
     };
   });
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.SpellManagement && window.TabletopMode);
     await page.evaluate(() => { document.getElementById("legal-close-btn")?.click(); window.onboardingTour?.finish?.(); });
 
@@ -5135,7 +5178,7 @@ async function verifyClassFeatureTableJumps(browser, url) {
 async function verifyDruidTerrainTable(browser, url) {
   const page = await newUiPage(browser, { viewport: { width: 375, height: 812 }, reducedMotion: "reduce" });
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.SpellManagement && window.TabletopMode);
     await page.evaluate(() => { document.getElementById("legal-close-btn")?.click(); window.onboardingTour?.finish?.(); });
     await page.evaluate(() => { applyStateObject({ class: "druid", level: "10", "druid-land": "arid" }); openCharacterFeatures("class"); });
@@ -8710,6 +8753,18 @@ async function verifyClassPicks(browser, url) {
     await page.locator("#level").selectOption("1");
     current = await slots(page);
     assert.deepEqual(current.map(slot => [slot.value, slot.hidden]), [["長劍", false], ["巨劍", false], ["長弓", false], ["戰錘", true], ["", true], ["", true]], "a higher-level mastery stays saved while hidden");
+    const refreshed = await page.evaluate(() => {
+      const controls = getWeaponMasteryPickControls();
+      const selected = controls.map(select => select.selectedOptions[0]);
+      renderClassPickChoices();
+      const retained = controls.every((select, index) => select.selectedOptions[0] === selected[index]);
+      const label = selected[3].textContent;
+      selected[3].textContent = "過期的選項名稱";
+      renderClassPickChoices();
+      return { retained, updated: controls[3].selectedOptions[0].textContent === label };
+    });
+    assert.deepEqual(refreshed, { retained: true, updated: true }, "unchanged mastery lists retain options and stale labels refresh");
+    assert.deepEqual(await slots(page), current, "refreshing choices retains hidden values and duplicate exclusions");
 
     // Autosave, JSON with the class after the selects, and share restore the choices.
     await page.evaluate(() => saveAllFields());
@@ -9031,11 +9086,100 @@ async function verifyLevelTenPersistence(browser, url) {
 
 async function verifySaveFormat(browser, url) {
   const page = await newUiPage(browser);
-  const transientIds = ["spell-search", "equipment-search", "dice-system-toggle", "money-note", "money-amount", "money-currency",
+  const transientIds = ["point-buy-background", "spell-search", "equipment-search", "dice-system-toggle", "money-note", "money-amount", "money-currency",
     "money-pp", "money-gp", "money-sp", "money-cp", "money-adjust-pp", "money-adjust-gp", "money-adjust-sp", "money-adjust-cp", "money-adjust-note"];
   try {
     await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.SpellManagement && window.TabletopMode);
+    // 一般 UI 有 ID 也不能進存檔。逐一檢查各職業動態產生的舊欄位都已登記或明確排除。
+    const fieldAudit = await page.evaluate(() => {
+      const missing = new Set();
+      for (const option of Array.from(document.getElementById("class").options)) {
+        if (!option.value) continue;
+        applyStateObject({ class: option.value, level: "10", race: "human", background: "soldier" });
+        for (const el of document.querySelectorAll("input[id], select[id], textarea[id]")) {
+          if (el.id && el.type !== "file" && el.dataset.stateTransient !== "true" && !el.hasAttribute("data-character-field")) missing.add(el.id);
+        }
+      }
+      const area = document.createElement("div");
+      area.innerHTML = '<input id="draft-search" value="draft"><input type="checkbox" id="draft-toggle" checked>'
+        + '<textarea id="mirror" data-character-field data-state-transient="true">original</textarea>';
+      document.body.append(area);
+      setupAutoSave(area);
+      applyStateObject({ "draft-search": "saved", mirror: "saved", __shareStateVersion: SHARE_STATE_VERSION });
+      const data = collectStateObject();
+      const shared = collectShareState();
+      const fields = [...area.children].map(el => [el.type === "checkbox" ? el.checked : el.value,
+        el.dataset.autosaveBound === "true", Object.hasOwn(data, el.id), Object.hasOwn(shared, el.id)]);
+      area.remove();
+      return { missing: [...missing], fields };
+    });
+    assert.deepEqual(fieldAudit, { missing: [], fields: [["draft", false, false, false], [true, false, false, false], ["original", false, false, false]] });
+    // 舊資料的欄位順序不一定和表單相同。職業與等級到齊才建一次詳情，
+    // 動態欄位和已消耗的生命骰都要還原，跨職業時也不能留下可重複祈喚的額外格。
+    const restored = await page.evaluate(() => {
+      const lessons = eldritchInvocations.findIndex(option => option.id === "warlock-lessons-of-the-first-ones");
+      const first = getInvocationCheckboxId(lessons, 1);
+      const second = getInvocationCheckboxId(lessons, 2);
+      applyStateObject({ class: "warlock", level: "5", [first]: true, [second]: true, __pactTomeInvocationSelected: true });
+      const warlock = collectStateObject();
+      const observer = new MutationObserver(() => {});
+      observer.observe(document.getElementById("classFeatures"), { childList: true });
+      applyStateObject({ "metamagic-option-1": true, lifedicen: "2", level: "5", class: "sorcerer" });
+      const panels = observer.takeRecords().flatMap(record => [...record.addedNodes])
+        .filter(node => node.dataset?.classFeaturePanel === "class").length;
+      observer.disconnect();
+      const sorcerer = collectStateObject();
+      applyStateObject({ level: "6" });
+      const advanced = collectStateObject();
+      return { warlock: [warlock[first], warlock[second], warlock.__pactTomeInvocationSelected], panels,
+        sorcerer: [sorcerer.class, sorcerer.level, sorcerer.lifedicen, sorcerer["metamagic-option-1"], Object.hasOwn(sorcerer, second)],
+        advanced: [advanced.class, advanced.level, advanced["metamagic-option-1"]] };
+    });
+    assert.deepEqual(restored, { warlock: [true, true, true], panels: 1,
+      sorcerer: ["sorcerer", "5", "2", true, false], advanced: ["sorcerer", "6", true] });
+    // 連續六項屬性與單一屬性應花相同次數重算專長；舊檔的自動計算開關可能夾在其中。
+    const abilityRestore = await page.evaluate(() => {
+      const toggle = "auto-calculate-key-stats-toggle";
+      const previous = collectStateObject();
+      const stats = () => {
+        const state = collectStateObject();
+        return [state["hp-display"], state["ac-display"], state["initiative-input"]];
+      };
+      applyStateObject({ class: "fighter", level: "3", race: "human", background: "soldier",
+        [toggle]: true, __autoCalculatedChecks: true, dex: "10", con: "10" });
+      const original = window.refreshFeatDerivedEffects;
+      let calls = 0;
+      window.refreshFeatDerivedEffects = () => { calls += 1; return original(); };
+      try {
+        applyStateObject({ __autoCalculatedChecks: true, str: "12" });
+        const single = calls;
+        calls = 0;
+        applyStateObject({ __autoCalculatedChecks: true, dex: "12", con: "12", str: "8", int: "14", wis: "14", cha: "10" });
+        const grouped = calls;
+        const automatic = stats();
+        applyStateObject({ con: "14", dex: "16", [toggle]: false, wis: "10", int: "12" });
+        const legacy = stats();
+        applyStateObject({ [toggle]: false, "hp-display": "74", "ac-display": "18", "initiative-input": "+7", dex: "8", con: "10" });
+        return { sameWork: single === grouped, automatic, legacy, manual: stats() };
+      } finally {
+        window.refreshFeatDerivedEffects = original;
+        applyStateObject(previous);
+      }
+    });
+    assert.deepEqual(abilityRestore, { sameWork: true, automatic: ["25", "11", "+1"], legacy: ["28", "13", "+3"], manual: ["74", "18", "+7"] });
+    // 還原時，上一張卡的等級不能拿來驗證這張的兼職，否則職業會被退回、生命骰用量也會遺失。
+    const transitions = await page.evaluate(() => {
+      const load = (previousLevel, fields, used) => {
+        applyStateObject({ class: "fighter", level: previousLevel });
+        applyStateObject({ ...fields, __multiclass: { enabled: true, classes: [{ classId: "cleric", level: 2 }] },
+          __hitDiceUsed: { wizard: used } });
+        const state = collectStateObject();
+        return [state.class, state.level, state.__hitDiceUsed, state.lifedicen];
+      };
+      return [load("20", { level: "3", class: "wizard" }, 1), load("1", { class: "wizard", level: "7" }, 5)];
+    });
+    assert.deepEqual(transitions, [["wizard", "3", { wizard: 1 }, "4"], ["wizard", "7", { wizard: 5 }, "4"]]);
     const collected = await page.evaluate(async () => {
       applyStateObject({ class: "fighter", level: "3", race: "human", background: "soldier", lifedicen: "2", "heroic-inspiration": true });
       const set = (id, value) => { document.getElementById(id).value = value; };
@@ -12851,7 +12995,7 @@ async function verifyUserItems(browser, url) {
 async function verifyUserNewGear(browser, url) {
   const page = await newUiPage(browser, { viewport: { width: 375, height: 812 }, reducedMotion: "reduce" });
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.UserContent && window.Inventory && window.MagicItemCatalog);
     await page.evaluate(() => applyWorkspaceCharacterWithLibrary({ class: "fighter", level: "1", race: "human", background: "soldier", str: "10", dex: "16", __userContent: { version: 1, feats: [] } }));
     const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
@@ -14174,7 +14318,7 @@ async function verifySpellPaymentFields(page, row) {
 async function verifyUserClassOptionEditor(browser, url) {
   const page = await newUiPage(browser, { reducedMotion: "reduce" });
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
     await page.evaluate(async () => { await applyWorkspaceCharacterWithLibrary({ class: "warlock", level: "7", race: "human", background: "soldier", cha: "16", __userContent: { version: 1, feats: [] } }); });
     await page.evaluate(() => { void UserContent.openLibraryOverview(); });
@@ -14650,6 +14794,17 @@ async function verifyBeastFriend(browser, url) {
     await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries && window.BestiaryCatalog);
     await page.evaluate(async state => { applyStateObject(state); await saveAllFields(); }, base);
+    assert.deepEqual(await page.evaluate(() => {
+      const rule = getFeatRules("異獸之友").companion;
+      const row = { int: 5, swarm: "tiny", alignment: "chaotic-evil", cr: "1/2" };
+      const relaxed = { ...rule, maxIntelligence: 5, excludeEvil: false, excludeSwarms: false };
+      return [
+        [8, 9, 12, 13].map(level => getBeastCompanionCriteria(rule, level).cap),
+        getBeastCompanionCriteria(rule, 8).assess(row).requiredLevel,
+        getBeastCompanionCriteria(rule, 9).assess(row).eligible,
+        getBeastCompanionCriteria(relaxed, 9).assess(row).eligible
+      ];
+    }), [["1/4", "1/2", "1/2", "1"], 9, false, true], "companion eligibility follows the feat's CR tiers and restrictions");
     assert.deepEqual(await page.evaluate(() => [featRules["異獸之友"].source, featRules["異獸之友"].spells, featRules["異獸之友"].spellAbility,
       SpellManagement.getEntries().filter(entry => entry.spellSource === "granted").map(entry => [entry.spellId, entry.sourceKey, entry.castMode, entry.castAbility || ""]),
       Array.from(document.getElementById("derived-feat-ranger-level-4-user-pick-spellAbility-1").options, option => option.textContent)]),
@@ -14777,7 +14932,7 @@ async function verifyUserGrantedSpellEditor(browser, url) {
     await page.waitForFunction(() => document.querySelectorAll('.app-dialog[data-variant="spellbook"][aria-hidden="false"]').length === 0);
   };
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries && window.Spellbook?.openSpellChooser);
     await page.evaluate(() => applyStateObject({ class: "ranger", level: "5", race: "human", background: "sage" }));
     await page.evaluate(() => { void UserContent.openFeatEditor(); });
@@ -16281,24 +16436,13 @@ async function verifyWorkspaceLibraryRetention(browser, url) {
   console.log("Workspace library retention: embedded legacy works migrate once, collisions preserve both versions, and deleting the role preserves the shared library.");
 }
 
-// 內容庫的版本轉換（user-content.js 的 LIBRARY_MIGRATIONS，純 Node）：驗證實際的轉換，再模擬下一版的轉換，
-// 第 1 版的資料（舊備份、舊分享連結）先轉換再驗證、轉換不改傳入的資料；比程式新的是 newer；少了轉換、版本不是正整數都讀不懂。
+// 內容庫版本轉換與未知作品相容性。VM 與網站執行相同的完整 script。
 function verifyUserLibraryMigrations() {
-  const source = fs.readFileSync(path.join(__dirname, "user-content.js"), "utf8");
-  const load = (replacements) => {
-    let code = source;
-    for (const [from, to] of replacements) {
-      assert(code.includes(from), `user-content.js still has: ${from}`);
-      code = code.replace(from, to);
-    }
-    const context = { window: { getFeatTypes: () => ["origin", "general", "style", "epic"] }, console };
-    vm.createContext(context);
-    vm.runInContext(code, context, { filename: "user-content.js" });
-    return context.window.UserContent;
-  };
+  const context = vm.createContext({ window: {}, console });
+  loadUserContent(context);
   const plain = value => JSON.parse(JSON.stringify(value));
   const feat = { id: "user-feat-migrate1", name: "舊版", type: "general", effects: [{ name: "效果", text: "說明" }] };
-  const current = load([]);
+  const current = context.window.UserContent;
   assert.equal(current.VERSION, 7);
   const versions = Array.from({ length: current.VERSION }, (_, i) => i + 1);
   assert.deepEqual([...versions, current.VERSION + 1, 0, 1.5].map(version => current.inspectLibrary({ version, feats: [feat] }).status),
@@ -16312,31 +16456,40 @@ function verifyUserLibraryMigrations() {
   assert.deepEqual(plain(inspected.library), expected, "the migration adds an empty classes array and preserves existing and unknown works");
   assert.equal(current.inspectLibrary({ ...old, classes: [{ id: "user-cl-badclass" }] }).status, "invalid", "existing class records in a v1 payload are validated");
   assert.equal(JSON.stringify(old), before, "the migration returns a new object and leaves the input untouched");
-  const updateVersion = [`const VERSION = ${current.VERSION};`, `const VERSION = ${current.VERSION + 1};`];
-  const migrationStart = "function migrateLibrary(value) {";
-  const nextWithMigration = load([updateVersion, ["const LIBRARY_MIGRATIONS =", "const previousMigrations ="],
-    [migrationStart, `const LIBRARY_MIGRATIONS = Object.freeze({ ...previousMigrations,
-      ${current.VERSION}: library => ({ ...library, feats: (library.feats || []).map(item => ({ ...item, name: item.name + "新" })) }) });
-    ${migrationStart}`]]);
-  assert.deepEqual(plain(nextWithMigration.inspectLibrary(old).library), { ...expected, version: current.VERSION + 1, feats: [{ ...feat, name: "舊版新" }] },
-    "migration runs every step through the current version");
-  // 少了最後一步轉換，所有舊版都讀不懂（不會悄悄當成空的）。
-  const missingStep = load([updateVersion]);
-  assert.deepEqual(versions.map(version => missingStep.inspectLibrary({ version, feats: [] }).status), versions.map(() => "invalid"),
-    "a missing migration step makes the library unreadable");
-  // 自訂生物（5c）沒有加 version：舊版頁面（KINDS 沒有 creatures）把它當成不認得的種類原樣保存（鍵都是英文、不超過深度上限）。
-  const oldPage = load([['"classOptions", "creatures", "optionLibraries"]);', '"classOptions"]);'], ['else if (kind === "creatures") {', 'else if (kind === "creatures-not-in-old-pages") {'],
-    ['else if (kind === "optionLibraries") {', 'else if (kind === "optionLibraries-not-in-old-pages") {']]);
-  // 選項庫（21.37）也沒有加 version：舊版頁面（KINDS 沒有 optionLibraries）原樣保存。
-  const libraryKept = oldPage.inspectLibrary({ version: 1, feats: [feat], optionLibraries: optionLibrarySample().slice(0, 3) });
-  assert.equal(libraryKept.status, "ok", "an old page reads a library with option libraries");
-  assert.deepEqual(plain(libraryKept.library.optionLibraries), optionLibrarySample().slice(0, 3), "an old page keeps option libraries as written");
-  const creatureLibrary = { version: 1, feats: [feat], creatures: [userCreatureSample()] };
-  const kept = oldPage.inspectLibrary(creatureLibrary);
-  assert.equal(kept.status, "ok", "an old page reads a library with creatures");
-  assert.deepEqual(plain(kept.library.creatures), creatureLibrary.creatures, "an old page keeps creatures as written");
-  assert.equal(oldPage.inspectLibrary({ version: 1, creatures: [{ ...userCreatureSample(), skills: { 察覺: 3 } }] }).status, "invalid",
-    "this is why skills are stored as a list: an old page refuses non-English keys");
+  // 還沒有真實的下一版。只給版本轉換器一個額外步驟，確認各版依序處理後才交付驗證。
+  const format = vm.runInContext("UserLibraryFormat", context);
+  const nextVersion = current.VERSION + 1;
+  const migrations = { ...format.LIBRARY_MIGRATIONS, [current.VERSION]: library => ({
+    ...library, feats: library.feats.map(item => ({ ...item, name: item.name + "新" }))
+  }) };
+  // 此步只改名，欄位格式不變。核對升版後的資料，再交給本版的公開入口做完整驗證。
+  const validateNext = value => {
+    assert.equal(value.version, nextVersion);
+    assert.deepEqual(plain(value.classes), []);
+    return current.inspectLibrary({ ...value, version: current.VERSION });
+  };
+  const next = format.inspect(old, validateNext, nextVersion, migrations);
+  assert.deepEqual(plain(next), { status: "ok", library: { ...expected, feats: [{ ...feat, name: "舊版新" }] } });
+  const invalidFeat = { ...migrations, [current.VERSION]: library => ({ ...library, feats: [{ ...feat, name: "" }] }) };
+  assert.deepEqual(plain(format.inspect(old, validateNext, nextVersion, invalidFeat)), { status: "invalid", library: null });
+  assert.equal(JSON.stringify(old), before);
+  const unexpected = () => assert.fail("an incomplete migration must not reach validation");
+  for (const version of versions) {
+    const input = { version, feats: [] };
+    assert.deepEqual(plain(format.inspect(input, unexpected, nextVersion)), { status: "invalid", library: null });
+  }
+  for (const step of [() => null, () => [], () => { throw new Error("failed step"); }]) {
+    assert.deepEqual(plain(format.inspect(old, unexpected, nextVersion, { ...migrations, [current.VERSION]: step })),
+      { status: "invalid", library: null });
+  }
+
+  // 沿用實際作品結構，用尚未登記的種類名重現舊讀取端保留生物與選項庫的路徑。
+  const unknown = { futureCreatures: [userCreatureSample()], futureOptions: optionLibrarySample().slice(0, 3) };
+  const kept = current.inspectLibrary({ ...old, ...unknown });
+  assert.equal(kept.status, "ok");
+  assert.deepEqual(plain(kept.library), { ...expected, ...unknown });
+  assert.equal(current.inspectLibrary({ version: 1, futureCreatures: [{ ...userCreatureSample(), skills: { 察覺: 3 } }] }).status,
+    "invalid", "an old reader refuses non-English keys in unknown works");
   console.log("User library migrations: old versions migrate before validation, inputs stay untouched, missing steps are unreadable (no browser).");
 }
 
@@ -16769,7 +16922,7 @@ async function verifyUserFixedBonusEditor(browser, url) {
     return message && !message.hidden ? message.textContent : "";
   });
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
     await page.evaluate(() => { UserContent.replaceLibrary(undefined); applyStateObject({ class: "fighter", level: "5", race: "human", background: "soldier" }); void UserContent.openFeatEditor(); });
     await editor.waitFor();
@@ -18871,7 +19024,7 @@ async function verifyTabLock(browser, url) {
 
 async function main() {
   const sections = new Set(process.argv.slice(2));
-  for (const flag of sections) assert(["--guides-only", "--appearance-only", "--dialogs-only", "--gestures-only", "--journal-only", "--pdf-only", "--pdf-fields-only", "--data-only", "--character-safety-only", "--first-load-only", "--library-limits-only", "--work-names-only", "--user-items-only", "--fixed-bonuses-only", "--share-only", "--subclass-only", "--subclass-resources-only", "--multiclass-only", "--tab-lock-only", "--offline-cache-only"].includes(flag), `Unknown option: ${flag}`);
+  for (const flag of sections) assert(["--guides-only", "--appearance-only", "--dialogs-only", "--gestures-only", "--journal-only", "--pdf-only", "--pdf-fields-only", "--data-only", "--character-fields-only", "--character-safety-only", "--first-load-only", "--library-limits-only", "--work-names-only", "--user-items-only", "--fixed-bonuses-only", "--share-only", "--subclass-only", "--subclass-resources-only", "--multiclass-only", "--tab-lock-only", "--offline-cache-only"].includes(flag), `Unknown option: ${flag}`);
   assert(sections.size <= 1, "Choose at most one UI section");
   const all = sections.size === 0;
   const html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
@@ -18900,8 +19053,9 @@ async function main() {
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
     if (all || sections.has("--data-only") || sections.has("--work-names-only")) await verifyUserWorkEnglishNames(browser, url);
     if (all || sections.has("--data-only")) await verifyRuleReferenceNames(browser, url);
-    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyMulticlassSaveFormat(browser, url); await verifyMulticlassSheetUi(browser, url); await verifyMulticlassProficienciesAndHp(browser, url); await verifyMulticlassClassOptions(browser, url); await verifyMulticlassC7Data(browser, url); await verifyMulticlassHitDice(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyBackgroundSkillAutoTick(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); }
+    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyMulticlassSaveFormat(browser, url); await verifyMulticlassSheetUi(browser, url); await verifyMulticlassProficienciesAndHp(browser, url); await verifyMulticlassClassOptions(browser, url); await verifyMulticlassC7Data(browser, url); await verifyMulticlassHitDice(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyBackgroundSkillAutoTick(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); }
     if (all || sections.has("--data-only") || sections.has("--library-limits-only")) {
+      verifyUserLibraryMigrations();
       await verifyUserLibraryImport(browser, url);
       await verifyWorkspaceLibraryLimitOverview(browser, url);
       await verifyWorkspaceLibraryLimits(browser, url);
@@ -18916,6 +19070,15 @@ async function main() {
     if (all || sections.has("--data-only")) { await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserBackground(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassCasting(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyUserSpellLine(browser, url); await verifyUserGrantedShortRestSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyOptionLibraries(browser, url); await verifyOptionLibraryEditor(browser, url); await verifyOptionLibraryFlows(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
     if (all || sections.has("--data-only") || sections.has("--share-only")) await verifyUserToggleStates(browser, url);
     if (all || sections.has("--data-only") || sections.has("--share-only")) await verifyToggleStateSavesAndShare(browser, url);
+    // 角色表單、動態欄位與技能的針對性重跑，這些案例也全部包含在 --data-only。
+    if (sections.has("--character-fields-only")) {
+      await verifySaveFormat(browser, url);
+      await verifyMulticlassProficienciesAndHp(browser, url);
+      await verifyClassOptionMemory(browser, url);
+      await verifyBackgroundSkillAutoTick(browser, url);
+      await verifyAutoCalculatedChecks(browser, url);
+      await verifyShareReadonlyMode(browser, url);
+    }
     if (sections.has("--character-safety-only")) await verifyCharacterDataSafety(browser, url);
     if (sections.has("--fixed-bonuses-only")) await verifyUserFixedBonusEditor(browser, url);
     if (all || sections.has("--data-only") || sections.has("--user-items-only")) await verifyCustomItemCasting(browser, url);

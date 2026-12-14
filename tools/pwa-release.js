@@ -4,23 +4,27 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
 
-// 角色卡、跑團、規則查閱與 PDF 匯出程式。PDF 範本與字型很大、幾乎不變，另列在 pdfAssetNames。
-const scriptNames = `
-  analytics scroll-to-top dice-roller magic-items
-  tool-content.generated equipment-text.generated equipment-notes spell-list condition action-panel character-rules app-dialog subclass-control
-  workspace-data workspace-characters workspace-backup workspace-ui workspace-app share-short
-  adventure-journal tabletop-resolution tabletop-resolution-editor transformation tabletop-mode creature-dialog tabletop-states tabletop-druid tabletop-resources tabletop-actions
-  tabletop-spells tabletop-custom-spells legal-modal legal-about onboarding-tour quick-build
-  spellbook spell-management share-readonly class-option-memory proficiency-check multiclass-ui class-ritual page-swipe
-  deity-info al-rules sheet-utils feat-ui spell-sources class-features-ui equipment-content.generated
-  search equipment-shop inventory inventory-ui magic-item-shop bestiary-viewer pdf-launcher sheet-spells rule-tips
-  pwa user-content user-class-editor background-content.generated class-content.generated
-  class-content.private.generated class-srd.generated feat-content.generated magic-item-content.generated
-  magic-item-text.generated race-content.generated
-  bestiary-index.generated bestiary bestiary-data.generated
-  spell-content.generated spell-srd.generated
-  pdf-lib.custom.min fontkit.custom.min pdf-field-map pdf-export
-`.trim().split(/\s+/);
+const { Parser } = require("htmlparser2");
+
+// 首頁引用的本機腳本一律預快取。只有延遲載入的程式與資料需要另列。
+const lazyScripts = [
+  "legal-about.js", "class-srd.generated.js", "magic-item-text.generated.js",
+  "bestiary-data.generated.js", "spell-srd.generated.js",
+  "pdf-lib.custom.min.js", "fontkit.custom.min.js", "pdf-field-map.js", "pdf-export.js"
+];
+
+function pageScripts(html) {
+  const files = new Set();
+  const base = "https://local.invalid/";
+  new Parser({
+    onopentag(tag, { src }) {
+      if (tag !== "script" || !src) return;
+      const url = new URL(src, base);
+      if (url.origin + "/" === base) files.add(url.pathname.slice(1));
+    }
+  }).end(html);
+  return files;
+}
 
 // PDF 匯出的範本與字型（約 19 MB）：不放進每版整套下載，由已安裝的 App 另外下載到固定快取，
 // 雜湊變了才重抓。路徑與 pdf-export.js 相同；直式角色卡的兩個檔案只在部署時放上網站，沒有的就不列。
@@ -34,9 +38,10 @@ function hash(bytes) {
 }
 
 function buildWorker(root, readAsset = file => fs.readFileSync(file)) {
-  const files = ["index.html", "manifest.webmanifest", ...scriptNames.map(name => name + ".js")];
+  const html = readAsset(path.join(root, "index.html")).toString("utf8");
+  const files = ["index.html", "manifest.webmanifest", ...pageScripts(html), ...lazyScripts];
   // Cloudflare 會改寫 HTML 裡的 email（每次內容不同），首頁雜湊就永遠不合、離線資料永遠下載不完。部署不中斷，只在 Actions 標出警告。
-  if (/[\w.%+-]+@[\w-]+\.[a-z]{2,}/i.test(readAsset(path.join(root, "index.html")).toString("utf8"))) {
+  if (/[\w.%+-]+@[\w-]+\.[a-z]{2,}/i.test(html)) {
     console.log("::warning file=index.html::index.html 含有 email 地址，Cloudflare 會改寫它，PWA 離線資料將無法下載完成");
   }
   for (const [dir, extensions] of [["css", [".css"]], ["images", [".webp", ".svg", ".png"]]]) {

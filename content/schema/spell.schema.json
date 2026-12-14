@@ -131,6 +131,31 @@
         "trigger": { "$ref": "#/definitions/textBlock/properties/trigger" },
         "body": { "type": "string", "minLength": 1, "description": "網站版說明：以「- 」開頭的分行條列（前置兩個空白為巢狀）。不含標頭，標頭由規則欄位產生。" },
         "tabletop": { "type": "string", "minLength": 1, "description": "跑團版說明（跑團動作分頁與跑團法術詳情）；省略時用 body。" },
+        "persistentEffect": {
+          "description": "跑團持續效果。只供既有四種持續效果使用；施放、解除與存檔由跑團模式處理。",
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "unarmoredBaseAc": { "$ref": "#/definitions/amount" },
+            "acMinimum": { "$ref": "#/definitions/amount" },
+            "speedBonus": { "$ref": "#/definitions/amount" },
+            "weaponDamage": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["weapons", "damageType", "formula", "cantripAt5", "cantripAt11", "cantripAt17"],
+              "properties": {
+                "weapons": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/definitions/line" } },
+                "damageType": { "$ref": "#/definitions/damageType" },
+                "formula": { "$ref": "#/definitions/dice" },
+                "cantripAt5": { "$ref": "#/definitions/dice" },
+                "cantripAt11": { "$ref": "#/definitions/dice" },
+                "cantripAt17": { "$ref": "#/definitions/dice" }
+              }
+            }
+          }
+        },
         "wildCompanion": {
           "description": "德魯伊荒野夥伴施放時的跑團說明，只有 find-familiar 使用。學派與射程同法術，其餘標頭與說明寫在這裡；不會有材料。",
           "type": "object",

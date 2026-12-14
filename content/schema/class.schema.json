@@ -321,7 +321,7 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["id", "use"],
-          "description": "選擇後給予的法術，例如幽影護甲的法師護甲。法術 ID 須存在於 spell-id-baseline.json。",
+          "description": "只用於魔能祈喚。選擇後給予的法術須有網站版，例如幽影護甲的法師護甲。",
           "properties": {
             "id": { "$ref": "feature.schema.json#/definitions/id", "description": "法術 ID（spellId）。" },
             "use": { "enum": ["at-will", "once"], "description": "at-will：隨意施放，不耗法術位；once：每次長休可免費施放 1 次。" }

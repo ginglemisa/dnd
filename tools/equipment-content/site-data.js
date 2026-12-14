@@ -2,12 +2,11 @@
 // 三個檔案取代原本手寫的資料檔，全域名稱、內容、凍結與否和原本一樣，index.html 照原本的位置以 defer 載入：
 // - tool-content.generated.js（原 tool-data.js 的位置）：ToolProficiencyCatalog（工具名稱、工具組與 isTool()）。
 // - equipment-text.generated.js（equipment-notes.js 之前）：WEAPON_RULE_DESCRIPTIONS（武器屬性、精通與防具規則的說明）、
-//   EQUIPMENT_NOTE_SECTIONS（裝備頁三段說明原文，equipment-notes.js 放進版面並從中整理商店品項）。
+//   EQUIPMENT_NOTE_SECTIONS（裝備圖鑑與搜尋共用的顯示資料）。
 // - equipment-content.generated.js（原 equipment-data.js 的位置）：weapons_simple_melee 等武器清單、特殊武器 weapons_special、
 //   武器定義 EQUIPMENT_WEAPON_DEFINITIONS 與屬性名稱 EQUIPMENT_WEAPON_PROPERTIES（weapons.js）、armors、shield、
 //   EQUIPMENT_ENGLISH_NAMES、WEAPON_MASTERY_ENGLISH_NAMES、EQUIPMENT_PACK_CONTENTS、EQUIPMENT_CONTAINER_ITEMS、EQUIPMENT_WIELDED_AS、
-//   EQUIPMENT_ITEM_ACTIONS，以及 EQUIPMENT_SHOP_LAYOUT（商店分類、冒險用品排列、整理商店品項用的區塊與群組分類；
-//   equipment-shop.js 與 equipment-notes.js 讀取）。
+//   EQUIPMENT_ITEM_ACTIONS、EQUIPMENT_SHOP_ITEMS（商品清單）、EQUIPMENT_SHOP_LAYOUT（商店分類與排列）。
 // 快取版本（?v=）是檔案內容的雜湊，只在上線建置（--stamp-version）時改寫 index.html。
 "use strict";
 const fs = require("fs");
@@ -15,7 +14,8 @@ const path = require("path");
 const vm = require("vm");
 const { ROOT } = require("../content/site-sources");
 const { ContentError } = require("../content/errors");
-const { template, writeIfChanged, contentVersion, stampScriptVersion } = require("../content/output");
+const { armorDisplay, noteSections } = require("./display");
+const { writeIfChanged, contentVersion, stampScriptVersion } = require("../content/output");
 
 const TOOL_OUTPUT = "tool-content.generated.js";
 const TEXT_OUTPUT = "equipment-text.generated.js";
@@ -81,24 +81,20 @@ ${Object.values(TOOL_GROUP_NAMES).map(name => `    ${name},`).join("\n")}
   return source;
 }
 
-function renderText({ notes }) {
-  const sections = Object.entries(notes.sections).map(([title, text]) => `  ${JSON.stringify(title)}: ${template(text)}`).join(",\n");
-  const source = `// ${TEXT_OUTPUT}：由 npm run build 從 content/srd/equipment/notes.yaml 產生，請勿手動修改。
-// WEAPON_RULE_DESCRIPTIONS：武器屬性、精通與防具規則的說明（裝備頁表格與物品詳情的規則按鈕）。
-// EQUIPMENT_NOTE_SECTIONS：裝備頁三個區塊的說明原文（HTML 片段），equipment-notes.js 放進版面，並從中整理商店品項。
-globalThis.WEAPON_RULE_DESCRIPTIONS = ${js(notes.weaponRules, 2, true)};
+function renderText(data) {
+  const sections = noteSections(data);
+  const rules = data.notes.weaponRules;
+  const source = `// ${TEXT_OUTPUT}：由 npm run build 從 content/srd/equipment/ 產生，請勿手動修改。
+globalThis.WEAPON_RULE_DESCRIPTIONS = ${js(rules, 2, true)};
 
-globalThis.EQUIPMENT_NOTE_SECTIONS = Object.freeze({
-${sections}
-});
+globalThis.EQUIPMENT_NOTE_SECTIONS = ${js(sections, 2, true)};
 `;
-  verify(TEXT_OUTPUT, source, { WEAPON_RULE_DESCRIPTIONS: notes.weaponRules, EQUIPMENT_NOTE_SECTIONS: notes.sections });
+  verify(TEXT_OUTPUT, source, { WEAPON_RULE_DESCRIPTIONS: rules, EQUIPMENT_NOTE_SECTIONS: sections });
   return source;
 }
 
-// 原本 equipment-data.js 的全域（名稱、順序與凍結層數相同），加上商店的分類與排列。
-// weapons_special、EQUIPMENT_WEAPON_DEFINITIONS、EQUIPMENT_WEAPON_PROPERTIES 是 3d-乙 新增（weapons.js）。
-function contentGlobals({ weapons, weaponData, armor, names, inventory, shop }) {
+function contentGlobals({ weaponData, armor, names, inventory, shop, shopItems }) {
+  const weapons = weaponData.lists;
   return [
     ["weapons_simple_melee", weapons.simpleMelee, 0],
     ["weapons_simple_ranged", weapons.simpleRanged, 0],
@@ -107,14 +103,15 @@ function contentGlobals({ weapons, weaponData, armor, names, inventory, shop }) 
     ["weapons_special", weaponData.special, 0],
     ["EQUIPMENT_WEAPON_DEFINITIONS", weaponData.definitions, 4],
     ["EQUIPMENT_WEAPON_PROPERTIES", weaponData.properties, 2],
-    ["armors", armor.armor, 0],
-    ["shield", armor.shield, 0],
+    ["armors", armor.armor.map(armorDisplay), 0],
+    ["shield", armor.shield.map(armorDisplay), 0],
     ["EQUIPMENT_ENGLISH_NAMES", names.english, 1],
     ["WEAPON_MASTERY_ENGLISH_NAMES", names.masteryEnglish, 1],
     ["EQUIPMENT_PACK_CONTENTS", inventory.packs, 2],
     ["EQUIPMENT_CONTAINER_ITEMS", inventory.containers, 1],
     ["EQUIPMENT_WIELDED_AS", inventory.wieldedAs, 1],
     ["EQUIPMENT_ITEM_ACTIONS", inventory.itemActions, 3],
+    ["EQUIPMENT_SHOP_ITEMS", shopItems, 2],
     ["EQUIPMENT_SHOP_LAYOUT", {
       categories: shop.categories, curated: shop.curated, allViewHomes: shop.allViewHomes,
       noteSections: shop.noteSections, groupCategories: shop.groupCategories, itemCategories: shop.itemCategories
@@ -132,8 +129,7 @@ function renderContent(data) {
     : freeze ? `globalThis.${name} = ${js(value, freeze, true)};` : `globalThis.${name} = ${JSON.stringify(value)};`);
   const source = `// ${CONTENT_OUTPUT}：由 npm run build 從 content/srd/equipment/ 產生，請勿手動修改。
 // 武器、護甲、盾牌、英文名、物品欄用的套組內容、容器、可持用的法器與物品互動（原 equipment-data.js），
-// 以及商店的分類與排列 EQUIPMENT_SHOP_LAYOUT（equipment-shop.js、equipment-notes.js 讀取）。
-// 重量、價格與分類取自裝備說明（EQUIPMENT_SHOP_ITEMS，由 equipment-notes.js 從 equipment-text.generated.js 的說明原文整理）。
+// 以及商店的商品清單 EQUIPMENT_SHOP_ITEMS 與分類排列 EQUIPMENT_SHOP_LAYOUT。
 
 ${statements.join("\n\n")}
 `;

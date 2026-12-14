@@ -1,8 +1,8 @@
 /**
  * 衍生法術來源：魔法學徒、書之魔契、魔法發現、種族／子職／職業／祈喚的自動準備法術（傳統 script，不使用 defer）。
  *
- * - 自 index.html 原封搬出，於第一段內嵌角色卡 script 之前同步載入，
- *   維持全域名稱供 index.html、spellbook.js、spell-management.js 等呼叫。
+ * - 於 sheet-character.js 之前同步載入，
+ *   維持全域名稱供角色卡、spellbook.js、spell-management.js 等呼叫。
  * - 只放函式與狀態宣告；頂層只登記 window.setPactTomeSpellSelection。
  */
 const MAGIC_INITIATE_FEAT_NAME = "魔法學徒";
@@ -413,11 +413,14 @@ function getMagicInitiateSpellPlaceholder(field) {
   return "--法術--";
 }
 
-function renderSpellOptionsForMagicInitiate(classValue, level, placeholder, previousValue = "") { const spells=classValue?getClassSpells(classValue,level):[];return {html:'<option value="">'+escapeHtml(placeholder)+'</option>'+spellOptionsHtml(spells),value:spells.some(spell=>spell.spellId===previousValue)?previousValue:""}; }
+function magicInitiateSpellOptionsHtml(spells, placeholder) {
+  return '<option value="">' + escapeHtml(placeholder) + '</option>' + spellOptionsHtml(spells);
+}
 
 function updateMagicInitiateSpellOptions(row) {
   const classValue = getMagicInitiateSelect(row, "class")?.value || "";
   const preparedIds = new Set((window.SpellManagement?.getEntries({ availableOnly: true }) || []).map(entry => entry.spellId));
+  const cantrips = getClassSpells(classValue, "cantrips");
   [
     { field: "cantrip1", level: "cantrips" },
     { field: "cantrip2", level: "cantrips" },
@@ -427,17 +430,17 @@ function updateMagicInitiateSpellOptions(row) {
     if (!select) return;
     const previousValue = select.value;
     const preserveUnknown = select.selectedOptions[0]?.dataset.restoredUnknown === "true";
-    const rendered = renderSpellOptionsForMagicInitiate(
-      classValue,
-      level,
-      getMagicInitiateSpellPlaceholder(field),
-      previousValue
-    );
-    select.innerHTML = rendered.html;
+    // 同一法表重算專長時，名稱和「已準備」由下方更新。清單異動或自創法術
+    // 重新出現時仍須重建，才能正確恢復選項群組與可選狀態。
+    const spells = level === "cantrips" ? cantrips : getClassSpells(classValue, level);
+    const current = select.options;
+    const unchanged = current.length === spells.length + 1 && spells.every((spell, index) =>
+      current[index + 1].value === spell.spellId && !current[index + 1].dataset.restoredUnknown);
+    if (!unchanged) select.innerHTML = magicInitiateSpellOptionsHtml(spells, getMagicInitiateSpellPlaceholder(field));
     // 找不到的自創法術（刪除、其他分頁改了內容庫之後重畫）保留原值；其他舊資料照舊。
     if (keepMissingCustomSpellOption(select, previousValue)) { /* 保留 */ }
     else if (preserveUnknown) restoreFeatSelectValue(select, previousValue);
-    else select.value = rendered.value;
+    else select.value = spells.some(spell => spell.spellId === previousValue) ? previousValue : "";
     syncMagicInitiateSpellDetailButton(select);
     markPreparedSpellOptions(select, preparedIds);
   });
@@ -464,6 +467,7 @@ function updateMagicInitiateControlIds(row, featIndex) {
     const baseId = typeof featIndex === "number" ? `feat-${featIndex}` : String(featIndex || "feat-0");
     const id = `${baseId}-magic-initiate-${suffix}`;
     select.id = id;
+    select.setAttribute("data-character-field", "");
   });
 }
 
@@ -489,26 +493,16 @@ function updateMagicInitiateControlsForRow(row, options = {}) {
 }
 
 // defaultClass：背景魔法學徒的法術列表（職業 ID，背景內容檔的 feat.spellList）；空字串時不預設。
-function applyMagicInitiateBackgroundDefault(featSelect, defaultClass, options = {}) {
+function applyMagicInitiateBackgroundDefault(featSelect, defaultClass) {
   const row = featSelect?.closest?.(".form-row");
   if (!row) return;
 
-  updateMagicInitiateControlsForRow(row, { sync: false });
   const classSelect = getMagicInitiateSelect(row, "class");
   if (isMagicInitiateFeatSelectedInRow(row) && classSelect && defaultClass) {
     // 內建背景的法術列表照內容檔固定；自創背景的「預設法術列表」只在還沒選時先選好，玩家可以在專長列改，改過的照留（規劃 21.35）。
     const userBackground = row.dataset.featSource === "background" && getBackgroundSource(document.getElementById("background")?.value || "") === "user";
-    if (!userBackground || !classSelect.value) {
-      classSelect.value = defaultClass;
-      updateMagicInitiateSpellOptions(row);
-    }
+    if (!userBackground || !classSelect.value) classSelect.value = defaultClass;
     classSelect.disabled = isDerivedFeatRow(row) && !userBackground;
-  }
-
-  if (options.sync !== false) {
-    syncMagicInitiateDerivedSpellRows();
-    updateSpellCastingStatsVisibility();
-    updateSpellsByClassLevel();
   }
 }
 
@@ -796,28 +790,29 @@ function getClassFeatureCantripSpecs(classValue, level) {
   });
 }
 
-// 職業能力內容檔的 spells（始終準備，不佔準備數量）：吟遊詩人 20 級「創世之言」、契術師 9 級「直謁宗主」。德魯伊語、荒野夥伴等較早的來源仍是下方的固定寫法，
-// 要改走這裡時須保留原本的 key（寫進角色法術清單）。key 為「class-<能力 ID>-<法術 ID>」。寫了 freeUses 時可免費施放（長休恢復），寫法同子職法術。
-function getClassFeatureSpellSpecs(classValue, level, featureIds) {
-  const features = window.getClassRules?.(classValue)?.features || [];
-  const className = document.querySelector(`#class option[value="${classValue}"]`)?.textContent?.trim() || "職業";
-  return features.filter(feature => featureIds.includes(feature.id) && level >= feature.level).flatMap(feature => (feature.spells || []).flatMap(spell => {
+// 職業能力的始終準備法術。取得等級、來源鍵與免費施放次數都來自職業規則。
+function getClassFeatureSpellSpecs(classValue, level) {
+  const rules = window.getClassRules?.(classValue);
+  return (rules?.features || []).filter(feature => feature.spells && level >= feature.level).flatMap(feature => feature.spells.flatMap(spell => {
+    const grantedAt = spell.level ?? feature.level;
+    if (level < grantedAt) return [];
     const spellLevel = SpellCatalog.getSpell(spell.id)?.level;
     if (!Number.isInteger(spellLevel)) return [];
     const ring = spellLevel === 0 ? "cantrips" : spellLevel;
     return [{
-      level: spell.level ?? feature.level,
+      level: grantedAt,
       ring,
       spellId: spell.id,
-      key: `class-${feature.id}-${spell.id}`,
+      key: spell.sourceKey,
       source: CLASS_SPELL_SOURCE,
-      sourceName: className,
+      sourceName: rules.name,
       spellClass: classValue,
-      sourceLabel: `來源：${feature.name}`,
+      // 沿用舊來源的顯示與存檔格式。德魯伊與遊俠由角色卡補上職業標籤。
+      sourceLabel: classValue === "paladin" ? "職業" : `來源：${feature.name}`,
       sourcePriority: 25,
-      sourceTag: "職業",
+      ...(classValue === "druid" || classValue === "ranger" ? {} : { sourceTag: "職業" }),
       ...(spell.freeUses ? { freeUses: getSubclassSpellFreeUses(classValue, spell.freeUses, level), castMode: "free-or-slot", fixedCastLevel: spellLevel } : {}),
-      ritualAllowed: true,
+      ritualAllowed: spell.ritualAllowed !== false,
       areaId: getAreaIdForSpellRing(ring)
     }];
   }));
@@ -833,96 +828,8 @@ function getClassBaseSpellSpecs(classValue, level) {
       sourcePriority: 25, spellClass: className, castMode: "cantrip", areaId: "cantrips-area"
     }];
   });
-  if (classValue === "cleric") return missionCantrips;
-  if (classValue === "bard") return [...getBardMagicalDiscoveryDerivedSpellSpecs(), ...getClassFeatureSpellSpecs("bard", level, ["bard-words-of-creation"])];
-  if (classValue === "druid" && level >= 1) {
-    const specs = [{
-      level: 1,
-      ring: 1,
-      spellId: "speak-with-animals",
-      key: "class-druid-druidic-spells-speak-with-animals",
-      source: CLASS_SPELL_SOURCE,
-      sourceName: "德魯伊",
-      spellClass: "druid",
-      sourceLabel: "來源：德魯伊語",
-      sourcePriority: 25,
-      ritualAllowed: true,
-      areaId: "level1spells-area"
-    }];
-    if (level >= 2) specs.push({
-      level: 2,
-      ring: 1,
-      spellId: "find-familiar",
-      key: "class-druid-wild-companion-find-familiar",
-      source: CLASS_SPELL_SOURCE,
-      sourceName: "德魯伊",
-      spellClass: "druid",
-      sourceLabel: "來源：荒野夥伴",
-      sourcePriority: 25,
-      ritualAllowed: false,
-      areaId: "level1spells-area"
-    });
-    return [...specs, ...missionCantrips];
-  }
-  if (classValue === "paladin") {
-    const specs = [];
-    if (level >= 2) specs.push({
-      level: 2,
-      ring: 1,
-      spellId: "divine-smite",
-      key: "class-paladin-divine-smite",
-      source: CLASS_SPELL_SOURCE,
-      sourceName: "聖騎士",
-      spellClass: "paladin",
-      sourceLabel: "職業",
-      sourcePriority: 25,
-      sourceTag: "職業",
-      freeUses: 1,
-      castMode: "free-or-slot",
-      fixedCastLevel: 1,
-      ritualAllowed: true,
-      areaId: "level1spells-area"
-    });
-    if (level >= 5) specs.push({
-      level: 5,
-      ring: 2,
-      spellId: "find-steed",
-      key: "class-paladin-find-steed",
-      source: CLASS_SPELL_SOURCE,
-      sourceName: "聖騎士",
-      spellClass: "paladin",
-      sourceLabel: "職業",
-      sourcePriority: 25,
-      sourceTag: "職業",
-      freeUses: 1,
-      castMode: "free-or-slot",
-      fixedCastLevel: 2,
-      ritualAllowed: true,
-      areaId: "level2spells-area"
-    });
-    return specs;
-  }
-  if (classValue === "warlock") return getClassFeatureSpellSpecs("warlock", level, ["warlock-contact-patron"]);
-  if (classValue !== "ranger") return [];
-  // 宿敵免費施放次數：遊俠特性表「宿敵」欄（class-content.generated.js）。
-  const freeUses = !level ? "" : window.getClassProgressionValue?.("ranger", "favoredEnemy", level) ?? "";
-  const specs = [{
-    level: 1,
-    ring: 1,
-    spellId: "hunters-mark",
-    key: "class-ranger-favored-enemy-hunters-mark",
-    source: CLASS_SPELL_SOURCE,
-    sourceName: "遊俠",
-    spellClass: "ranger",
-    sourceLabel: "來源：宿敵",
-    sourcePriority: 25,
-    areaId: "level1spells-area",
-    freeUses,
-    castMode: "free-or-slot",
-    fixedCastLevel: 1,
-    ritualAllowed: true
-  }];
-  return specs;
+  const discovery = classValue === "bard" ? getBardMagicalDiscoveryDerivedSpellSpecs() : [];
+  return [...discovery, ...getClassFeatureSpellSpecs(classValue, level), ...missionCantrips];
 }
 
 // 子職法術：目前子職內容檔能力的 spells（或依下拉選單的 spellsByChoice，例如大地結社地貌），達到法術的等級才給予。
@@ -986,7 +893,7 @@ function getSubclassSpellGrantSpecsFor(classValue, level) {
         sourceLabel: `來源：${label}`,
         sourcePriority: 30,
         ...(spell.freeUses ? { freeUses: getSubclassSpellFreeUses(classValue, spell.freeUses, level), castMode: "free-or-slot", fixedCastLevel: spellLevel } : {}),
-        ritualAllowed: true,
+        ritualAllowed: spell.ritualAllowed !== false,
         areaId: getAreaIdForSpellRing(ring)
       }];
     });

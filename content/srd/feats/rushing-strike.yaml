@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../schema/feat.schema.json
 id: 衝鋒猛擊
+menuOrder: 120
 source: extended
 type: general
 prerequisite: { abilities: [str, dex] }

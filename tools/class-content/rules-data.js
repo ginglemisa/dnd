@@ -6,7 +6,7 @@ const { orderedSubclasses } = require("./render");
 const { getPickFields, getSpellChoiceKeys } = require("./load");
 const { equipmentRules } = require("./equipment");
 
-const ABILITY_CODES = Object.freeze({ 力量: "str", 敏捷: "dex", 體質: "con", 智力: "int", 感知: "wis", 魅力: "cha" });
+const { loadCoreRules } = require("../core-rules");
 // 只供職業頁與跑團說明使用的文字與排版欄位：機制資料不含這些欄位。
 const TEXT_FIELDS = new Set(["text", "tabletop", "summary", "afterFeatChoice", "collapsible", "tables", "mount"]);
 
@@ -27,7 +27,7 @@ function featureRules(feature, classDef) {
   if (rules.select) rules.select = { id: feature.select.id, choices: feature.select.choices };
   if (rules.picks) rules.picks = rules.picks.map(pick => ({ ...pick, fields: getPickFields(classDef, feature, pick) }));
   if (rules.spellChoices) rules.spellChoices = { recover: "long", ...rules.spellChoices, keys: getSpellChoiceKeys(feature) };
-  // 生成法術位表：網站拿到結構化的列（tabletop-mode.js 的 getFontOfMagicContext 讀），表格本身只寫在能力文字。
+  // 生成法術位表：網站拿到結構化的列（tabletop-resource-pools.js 的 getFontOfMagicContext 讀），表格本身只寫在能力文字。
   if (rules.slotCreation) rules.slotCreation = slotCreationRows(feature, `${classDef.file} ${feature.id}`);
   return rules;
 }
@@ -52,6 +52,7 @@ function siteValues(classDef) {
 
 // appendixHtml：render.js 依附錄、小節順序產生的小節內文 HTML（選擇卡片與跑團說明使用）。
 function classRules(classDef, appendixHtml = []) {
+  const { abilityCodes } = loadCoreRules();
   return {
     id: classDef.id,
     name: classDef.name,
@@ -61,10 +62,10 @@ function classRules(classDef, appendixHtml = []) {
     subclassLevel: classDef.subclassLevel,
     defaultSubclass: classDef.defaultSubclass,
     hitDie: classDef.hitDie,
-    saves: classDef.saves.map(name => ABILITY_CODES[name]),
+    saves: classDef.saves.map(name => abilityCodes[name]),
     spellcasting: classDef.spellcasting.progression,
     // 職業通常用的施法屬性（屬性代號）：只用來提示，角色的施法屬性照舊由玩家選（兼職 C6，12-02）。
-    ...(classDef.spellcasting.ability ? { spellcastingAbility: ABILITY_CODES[classDef.spellcasting.ability] } : {}),
+    ...(classDef.spellcasting.ability ? { spellcastingAbility: abilityCodes[classDef.spellcasting.ability] } : {}),
     profile: {
       weapons: profileText(classDef.weapons, `${classDef.file} weapons`),
       armor: profileText(classDef.armor, `${classDef.file} armor`)
@@ -75,7 +76,7 @@ function classRules(classDef, appendixHtml = []) {
     skills: classDef.skills,
     ...(classDef.proficiencies ? { proficiencies: classDef.proficiencies } : {}),
     // 兼職：關鍵屬性（先決條件；all 全部、any 擇一，屬性代號）與之後加入這個職業時取得的熟練（形狀同內容檔的 multiclass）。
-    primaryAbility: Object.fromEntries(Object.entries(classDef.primaryAbility).map(([mode, names]) => [mode, names.map(name => ABILITY_CODES[name])])),
+    primaryAbility: Object.fromEntries(Object.entries(classDef.primaryAbility).map(([mode, names]) => [mode, names.map(name => abilityCodes[name])])),
     ...(classDef.multiclass ? { multiclass: classDef.multiclass } : {}),
     progression: classDef.progression || {},
     values: siteValues(classDef),
@@ -103,4 +104,4 @@ function classRules(classDef, appendixHtml = []) {
   };
 }
 
-module.exports = { classRules, ABILITY_CODES };
+module.exports = { classRules };

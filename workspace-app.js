@@ -20,9 +20,9 @@
     __spellManagement: { version: 2, manual: false, entries: [] }
   });
 
-  function readLegacyAutosave() {
+  function readLegacyAutosave(options) {
     const raw = globalScope.dndStorage.raw;
-    return { [AUTO_SAVE_KEY]: raw.getItem(AUTO_SAVE_KEY), [PROTECTED_AUTO_SAVE_KEY]: raw.getItem(PROTECTED_AUTO_SAVE_KEY) };
+    return { [AUTO_SAVE_KEY]: raw.getItem(AUTO_SAVE_KEY, options), [PROTECTED_AUTO_SAVE_KEY]: raw.getItem(PROTECTED_AUTO_SAVE_KEY, options) };
   }
 
   function legacyAutosaveIssue(autosave, error, message) {
@@ -62,7 +62,8 @@
 
   function prepareLegacy({ acceptedAutosave } = {}) {
     const raw = globalScope.dndStorage.raw;
-    const autosave = readLegacyAutosave();
+    // 任何一格無法讀取都要中止這筆交易，不能寫入空庫或標記搬遷完成。
+    const autosave = readLegacyAutosave({ strict: true });
     let oldSave;
     let skippedAutosave = false;
     let state = null;
@@ -74,14 +75,14 @@
     }
     try { oldSave = readLegacyCharacter(autosave); }
     catch (error) { skipDamagedAutosave(error); }
-    const libraryRaw = raw.getItem(USER_CONTENT_LIBRARY_KEY);
+    const libraryRaw = raw.getItem(USER_CONTENT_LIBRARY_KEY, { strict: true });
     let library = libraryRaw === null ? user().normalizeLibrary({ version: user().VERSION }) : null;
     if (libraryRaw !== null) {
       try { library = user().normalizeLibrary(JSON.parse(libraryRaw)); } catch (_error) { /* Preserve unreadable bytes. */ }
     }
 
     const settings = Object.fromEntries(cards.LEGACY_SETTINGS.flatMap(key => {
-      const value = raw.getItem(key);
+      const value = raw.getItem(key, { strict: true });
       return value === null ? [] : [[key, value]];
     }));
 

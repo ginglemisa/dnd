@@ -13,7 +13,7 @@
 | 規則、計算或共用機制 | 從 runner 找相關領域腳本，追到實際斷言及呼叫端；共用修改須涵蓋受影響的使用路徑。 |
 | 持久化、匯入、分享 | 以工作區與受影響的資料驗證為入口，涵蓋 autosave、JSON、分享還原及仍需支援的舊資料路徑；保存範圍查 [DATA-COMPATIBILITY.md](DATA-COMPATIBILITY.md)。 |
 | 畫面、樣式或版面相關文字 | 檢查受影響區域的桌機與窄螢幕，執行 `validate-layout.js`。CSS 純重構另用下方的外觀快照。 |
-| 載入、產物或離線功能 | 依 [單檔離線版](DEPLOYMENT.md#單檔離線版) 建置與驗證；發布副本的壓縮與開頁檢查依部署文件。 |
+| 載入、產物或離線功能 | 先跑 `node --test tools/minify-site.test.js` 檢查合併順序、邊界與快取版本。依 [單檔離線版](DEPLOYMENT.md#單檔離線版) 建置與驗證；發布副本的壓縮與開頁檢查依部署文件。 |
 
 新增回歸案例優先補進最接近的既有腳本；不要為了讓測試通過而削弱條件。失敗時分清本次造成、環境差異與原有問題，修正本次造成的失敗；無關問題回報即可。
 
@@ -26,7 +26,7 @@ npm ci
 npx --no-install playwright install chromium
 ```
 
-`npm test` 依序執行內容建置、下方的設計工程檢查與功能回歸 runner；不必事先重複 `npm run build`。可跑全部，或指定一支以上的回歸腳本；指定腳本時仍會先執行設計工程檢查：
+`npm test` 依序執行內容建置、角色表單型別檢查（`npm run check:types`）、下方的設計工程檢查與功能回歸 runner；不必事先重複 `npm run build`。可跑全部，或指定一支以上的回歸腳本；指定腳本時仍會先執行型別與設計工程檢查：
 
 ```sh
 npm test
@@ -42,6 +42,31 @@ node validate-workspace.js --webkit
 ```
 
 其他分項參數依該腳本的 `process.argv` 分支確認。不要假設每支腳本都有 `--help`，也不要把子腳本選項接在 `npm test --` 後。
+
+## 重構前後的效能比較
+
+在同一台電腦、相同電源模式與瀏覽器版本下執行，先關閉其他高負載工作。量測獨立於 `npm test`，會自行建置內容。一般比較用 `npm run perf`，對照[已記錄的基準](performance-baseline.json)，完整結果寫入忽略版控的 `.performance/latest.json`，不改寫基準。
+
+| 命令 | 用途 |
+| --- | --- |
+| `npm run perf -- --smoke` | 用一輪操作和兩次記憶體循環檢查環境，單獨寫入 `.performance/smoke.json`。 |
+| `npm run perf -- --record` | 完整量測，先不比較。 |
+| `npm run perf -- --baseline ../before.json` | 完整量測，改用指定的基準。 |
+| `npm run perf -- --input .performance/latest.json` | 直接比較既有報告，可搭配 `--baseline`，不啟動瀏覽器。 |
+| `npm run perf -- --strict` | 有中位數退步時以非零狀態結束，也可搭配 `--input` 或 `--baseline`。 |
+| `node --test tools/performance/report.test.js` | 檢查統計與比較邏輯。 |
+
+若機器或環境不同，先在重構前的版本用 `--record` 量一次，將 `.performance/latest.json` 複製到工作樹外的 `../before.json`，再於重構後用 `--baseline ../before.json` 比較。每次完整量測都會取代 latest。報告記錄版本、工作樹是否有修改、環境和原始樣本。環境不同會警告，量測程式雜湊或場景設定不同則拒絕比較。更動情境時，應在前後兩版用同一份量測工具重測。更新專案基準前先檢視差異，確認來源版本、環境和樣本，再將完整報告複製至 `docs/performance-baseline.json`。
+
+### 量測範圍與判讀
+
+[量測程式](../tools/performance/run.js) 使用本機公開內容、無頭 Chromium、390 × 844 視窗與減少動態效果，停用 Service Worker。暖機一輪後，依序跑 20 輪，每輪開新的瀏覽器環境，輪內共用快取。以 Node 單調時鐘從觸發操作量到狀態核對完成、再經兩次動畫影格回呼。數值包含自動化通訊和等待繪製的時間，短操作會受影格間隔影響。這些結果用於同條件重測，無法代表實機觸控、正式站網路延遲或瀏覽器程序冷啟動。
+
+- [角色流程](../tools/performance/workspace.js) 從空白工作區載入至選角可用，開啟 3 級牧師，經選角頁切換到 3 級戰士，轉為法師再升到 5 級。切換含兩次導頁，測試角色建立與工具選單預載不計時。
+- [跑團操作](../tools/performance/actions.js) 從法術查詢開啟查閱清單，進入跑團模式，生命值由 20 扣至 15 再補回 20，切到已有 100 筆獨立物品的資源頁。物品建立和還原時間不計入。
+- 最後三輪各先暖機一次，再反覆切換角色卡、跑團模式、扣血、治療、行動與資源頁。每輪在第 0、10、30、60 次循環完成存檔並要求垃圾回收後，記錄頁面 JavaScript 堆積用量。增量取同一輪終點減起點，再統計三輪中位數。這可觀察保留量的趨勢，無法涵蓋整個瀏覽器的記憶體或單獨證明有無洩漏。
+
+以中位數判讀，變化需同時超過基準絕對值的 15% 與 20 ms（記憶體為 2 MiB）才標示退步或改善。這是初步篩選門檻。p95 用排序後第 ⌈0.95 × 樣本數⌉ 筆，20 筆取第 19 筆，三筆記憶體取最大值。若出現退步或 p95 明顯變差，先在同樣條件重測，再查個別樣本與 `memoryTraces`。
 
 ## 設計工程檢查
 
@@ -83,6 +108,22 @@ npm test -- --no-private-assets
 ### analytics=owner
 
 任何方式載入本站，包括本機、正式站、`file://`、新分頁、新 context 與分享網址，都必須帶 `analytics=owner`，並放在 `#` 之前。禁止向真實 GA4 送測試事件。例如分享頁測試網址的順序是 `/?analytics=owner#s=…`。
+
+### 快速創角
+
+用 [regression-quick-build.js](../tools/regression-quick-build.js) 的 `seedQuickBuild` 在測試角色中準備草稿，再開啟精靈，讓正式還原流程計算可用選項。要檢查匯入後的角色可用 `importQuickBuild`，它會確認覆寫並關閉完成視窗。測取消、警告或匯入失敗時，只準備草稿，保留視窗給案例自行操作。內容完整性查建置驗證與 `validate-onboarding.js`，不攔截或改寫網站程式來取得私有函式。
+
+用 `node validate-onboarding.js --imports-only` 重跑覆寫匯入，核對交易完成前不得顯示成功，失敗後原角色及物品仍在。完整 `node validate-onboarding.js` 另涵蓋草稿與內容選項。舊儲存介面讀取錯誤須與查無資料分開驗證，尤其要確認搬遷中止後仍可重試。
+
+### 跑團施法
+
+[施法驗證](../validate-tabletop-spellcasting.js) 在獨立 VM 依序執行傳統 script，從公開入口檢查施法選擇、來源及法術資料。需要表單還原、對話框或擲骰歷史的案例放在 [regression-casting-browser.js](../tools/regression-casting-browser.js)，由同一支驗證啟動 Chromium。新增案例應驗證玩家選擇與提交後的結果，並確認資源變動時不會改扣另一格。
+
+### 自創作品
+
+作品格式與拒絕匯入的案例放在 [regression-user-validation.js](../tools/regression-user-validation.js)，由 `node validate-custom-class-library.js` 在已有作品的 VM 中呼叫。用 `UserContent` 檢查傳回值、已掛載作品與儲存內容。版本遷移可用 `node validate-ui.js --library-limits-only` 重跑，只有模擬尚未發布的轉換步驟才直接使用 `UserLibraryFormat`。
+
+涉及角色選擇、效果或跨角色保存時，沿用 [regression-user-application.js](../tools/regression-user-application.js) 的實際工作區流程，以 `node validate-user-classes.js` 執行。作品暫缺時分別核對生效結果與存檔引用，補回作品後再確認效果。兩類測試共用 [工作區作品樣本](../tools/workspace-library-fixture.js)。
 
 ### 法律聲明視窗
 

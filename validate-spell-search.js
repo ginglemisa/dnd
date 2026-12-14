@@ -745,7 +745,37 @@ async function validateToolProficiencyDetails(page) {
   console.log("Tool details and automation passed: bard/rogue/druid/monk sources, allowed choices, deduplication, JSON/share/autosave/quick-build compatibility, keyboard/focus and desktop/narrow layout.");
 }
 
+// 使用同一份 YAML 編譯圖鑑、商店與物品欄。說明文字即使像商品或重量，也只能影響顯示。
+function validateEquipmentSource() {
+  const { loadEquipment, compileEquipment } = require("./tools/equipment-content/load");
+  const { deriveShopItems } = require("./tools/equipment-content/shop-items");
+  const { createSchemaValidators } = require("./tools/content/yaml");
+  const { data, shopItems } = loadEquipment();
+  const missing = structuredClone(data);
+  delete missing.names.english.背包;
+  assert.throws(() => compileEquipment(missing), /names\.yaml english.*背包/u);
+  const extra = structuredClone(data);
+  extra.names.english.不存在的商品 = "Unknown";
+  assert.throws(() => compileEquipment(extra), /names\.yaml english.*不存在的商品/u);
+  const invalidAmmo = structuredClone(data);
+  invalidAmmo.weapons.weapons.flatMap(weapon => weapon.properties).find(property => property.ammunition).ammunition.ammo = "不存在的彈藥";
+  assert.throws(() => compileEquipment(invalidAmmo), /weapons\.yaml.*ammo.*不存在的彈藥/u);
+  const gear = data.notes.sections.冒險用品.items;
+  const backpack = gear.find(entry => entry.name === "背包");
+  backpack.description = "背包 (2 金幣)\n重量: 99 磅\n另一個品項（3 金幣）\n重量：1 磅";
+  gear.find(entry => entry.name === "彈藥").tableHeader = "品項";
+  assert.deepEqual(deriveShopItems(data), shopItems, "description punctuation and table labels cannot alter products");
+  backpack.weight = 0;
+  assert.equal(deriveShopItems(data).find(entry => entry.name === backpack.name).weight, 0, "zero is a valid weight");
+  const schema = "equipment#/definitions/notesFile";
+  const validate = createSchemaValidators([schema])[schema];
+  assert.ok(validate(data.notes));
+  delete backpack.weight;
+  assert.ok(!validate(data.notes), "omitted weights fail validation");
+}
+
 async function validateEquipmentSearch(page) {
+  validateEquipmentSource();
   await validateToolProficiencyDetails(page);
   await page.setViewportSize({ width: 1100, height: 850 });
   await page.locator('[aria-controls="tab-equipment"]').click();
@@ -770,7 +800,7 @@ async function validateEquipmentSearch(page) {
     assert.equal(await page.locator("#equipment-detail-title").textContent(), name);
     assert.ok((await page.locator("#equipment-detail-content").textContent()).trim(), `${name}: detail content`);
     if (name === "彈藥") {
-      assert.ok(await detail.locator("table tbody tr").count(), "bundled equipment table survives extraction");
+      assert.ok(await detail.locator("table tbody tr").count(), "ammunition detail includes the variant table");
     }
     if (name === "油") {
       assert.match(await page.locator("#equipment-detail-content").textContent(), /潑灑、燃燒[\s\S]*潑灑地面[\s\S]*一瓶油可燃燒 6 小時/u, "multi-paragraph item detail is not cut at subheadings");
@@ -1371,14 +1401,16 @@ async function validateMagicItemCatalog(page) {
   const result = await page.evaluate(async () => {
     const catalog = window.MagicItemCatalog;
     const all = catalog.getAll();
-    const equipment = [...weapons_simple_melee, ...weapons_simple_ranged, ...weapons_martial_melee, ...weapons_martial_ranged, ...armors, ...shield].map(item => item["名稱"]);
-    const known = new Set([...equipment, ...Object.keys(EQUIPMENT_ENGLISH_NAMES)]);
+    const known = new Set(Inventory.getCatalog().map(item => item.id));
     const textBefore = typeof globalThis.magicItemText;
     const text = await catalog.loadText();
     return {
       ids: all.map(item => item.id).sort(),
       categories: catalog.getCategories().map(category => [category.id, category.count, category.groups.map(group => [group.id, group.count])]),
       badBases: all.flatMap(item => catalog.getBaseChoices(item.id).filter(name => !known.has(name)).map(name => `${item.id}:${name}`)),
+      badLinks: all.filter(item => item.equipmentName && (!known.has(item.equipmentName) || catalog.getByEquipmentName(item.equipmentName)?.id !== item.id)).map(item => item.id),
+      ammunition: [...known].filter(Inventory.getAmmunitionType),
+      magicAmmunition: catalog.getBaseChoices("ammunition-plus"),
       missingBases: all.filter(item => ["weapon", "armor", "staff"].includes(item.category) && !catalog.getBaseChoices(item.id).length).map(item => item.id),
       textBefore,
       missingText: all.filter(item => !text[item.id]?.html).map(item => item.id),
@@ -1431,6 +1463,8 @@ async function validateMagicItemCatalog(page) {
     ["wondrous", 127, [["wearable", 57], ["container", 11], ["consumable", 11], ["tool", 27], ["book", 7], ["curio", 14]]]
   ], "magic item categories and wondrous groups");
   assert.deepEqual(result.badBases, [], "magic item base names exist in equipment data");
+  assert.deepEqual(result.badLinks, [], "ordinary equipment names identify exactly one linked magic item");
+  assert.deepEqual(result.magicAmmunition, result.ammunition, "magic ammunition follows the complete inventory list in order");
   assert.deepEqual(result.missingBases, [], "weapons, armor and staves have a base item");
   assert.equal(result.textBefore, "undefined", "magic item text is loaded on demand");
   assert.deepEqual(result.missingText, [], "every magic item has text");
@@ -2820,7 +2854,7 @@ async function validateInventoryStacks(page) {
   assert.equal(versions.scroll.site.includes("金幣"), false, "the price stays outside when the caller shows it");
   assert.equal(versions.detail.siteHidden, true, "switching hides the website version");
   assert.equal(versions.detailTags, "50 金幣", "the equipment detail keeps its price line");
-  assert.deepEqual(versions.shopItems, [["治療藥水", 50, "金幣", 0.5, null], ["法術卷軸", 30, "金幣", 0, 0], ["法術卷軸", 50, "金幣", 0, 1]], "the normal shop still reads price and weight from the equipment notes");
+  assert.deepEqual(versions.shopItems, [["治療藥水", 50, "金幣", 0.5, null], ["法術卷軸", 30, "金幣", 0, 0], ["法術卷軸", 50, "金幣", 0, 1]], "the normal shop keeps the structured price and weight");
 
   // 魔法模式的法術卷軸開放到 9 環（六到九環都有網站版），仍寫成舊卷軸的寫法；一般商店維持戲法與 1 環。
   const scrolls = await page.evaluate(() => {
@@ -3560,6 +3594,8 @@ async function validateEquipmentShop(page) {
     const find = (name, variant = "") => items.find(item => item.name === name && item.variant === variant);
     return {
       scroll: items.filter(item => item.name === "法術卷軸").map(item => [item.variant, item.amount, item.spellLevel]),
+      frozen: Object.isFrozen(items) && items.every(Object.isFrozen),
+      backpack: [find("背包")?.amount, find("背包")?.currency, find("背包")?.copper, find("背包")?.weight],
       shields: items.filter(item => item.name === "盾牌").length,
       groups: [find("水晶")?.group, find("骰子")?.group, find("箭矢")?.category, find("探索套組")?.category, find("長笛")?.group],
       bundles: ["箭矢", "弩矢", "子彈，火器", "彈丸，投石索", "針", "箭袋"].map(name => find(name)?.bundle ?? 0),
@@ -3574,12 +3610,14 @@ async function validateEquipmentShop(page) {
     };
   });
   assert.deepEqual(catalog.scroll, [["戲法", 30, 0], ["1 環", 50, 1]], "spell scroll prices split by level");
+  assert.equal(catalog.frozen, true, "shop items and their array are immutable");
+  assert.deepEqual(catalog.backpack, [2, "金幣", 200, 5]);
   assert.equal(catalog.shields, 1, "shield is listed once");
   assert.deepEqual(catalog.groups, ["奧術法器", "賭具", "ammo", "pack", "樂器"]);
-  assert.deepEqual(catalog.bundles, [20, 20, 10, 20, 50, 0], "ammunition bundle sizes come from the ammunition table");
+  assert.deepEqual(catalog.bundles, [20, 20, 10, 20, 50, 0], "ammunition bundle sizes use the catalog");
   assert.deepEqual(catalog.storage, ["箭袋", "弩矢匣", "小包", "小包", "小包"], "ammunition storage names match purchasable items");
-  assert.deepEqual(catalog.unweighed, [], "every shop item has a weight from the reference text");
-  assert.deepEqual(catalog.weights, [0.25, 0, 6, 0, 1.5, 0.5, 58.5, 5, 0], "weights read fractions, variants, tables and 無/--");
+  assert.deepEqual(catalog.unweighed, [], "every shop item has a numeric weight");
+  assert.deepEqual(catalog.weights, [0.25, 0, 6, 0, 1.5, 0.5, 58.5, 5, 0], "weights cover fractions, variants, bundles and zero");
   assert.equal(catalog.links, 189, "every priced or multi-variant name links to details");
 
   const detail = page.locator("#equipment-detail-modal");

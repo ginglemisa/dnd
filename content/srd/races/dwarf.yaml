@@ -1,6 +1,7 @@
 # yaml-language-server: $schema=../../schema/race.schema.json
 id: dwarf
 name: 矮人
+quickBuildIntro: 中型。毒素傷害減半、HP 較高；黑暗中可視物（120 呎）；可感知石地上的震動。
 source: srd
 creatureType: 人型生物
 sizes:

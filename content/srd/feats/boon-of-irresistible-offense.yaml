@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../schema/feat.schema.json
 id: 勢不可擋恩惠
+menuOrder: 330
 source: srd
 type: epic
 effects:

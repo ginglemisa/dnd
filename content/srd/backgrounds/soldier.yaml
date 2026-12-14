@@ -2,6 +2,8 @@
 id: soldier
 name: 士兵
 source: srd
+menuOrder: 40
+quickBuildOrder: 60
 abilities: [str, dex, con]
 feat: 兇蠻打手
 skills: [運動, 威嚇]

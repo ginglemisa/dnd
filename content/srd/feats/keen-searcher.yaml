@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../schema/feat.schema.json
 id: 尋物好手
+menuOrder: 140
 source: extended
 type: general
 prerequisite: { abilities: [int, wis] }

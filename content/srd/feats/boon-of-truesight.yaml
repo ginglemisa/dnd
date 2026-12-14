@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../schema/feat.schema.json
 id: 真實視覺恩惠
+menuOrder: 360
 source: srd
 type: epic
 effects:

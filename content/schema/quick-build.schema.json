@@ -1,0 +1,95 @@
+{
+  "$id": "quick-build.schema.json",
+  "type": "object", "additionalProperties": false,
+  "required": [
+    "classCards", "classTypes", "classTypeCopy",
+    "levelOneDefaults", "weaponMasterySummaries", "alignmentDescriptions", "mainHandNotes", "loadouts", "abilityPresets"
+  ],
+  "properties": {
+    "classCards": { "$ref": "#/definitions/textMap" },
+    "classTypeCopy": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false, "required": ["name", "lead"],
+        "properties": {
+          "name": { "$ref": "#/definitions/text" },
+          "lead": { "$ref": "#/definitions/text" }
+        }
+      }
+    },
+    "classTypes": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array", "minItems": 1,
+        "items": {
+          "type": "object", "additionalProperties": false, "required": ["id", "label", "description"],
+          "properties": {
+            "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+            "label": { "$ref": "#/definitions/text" },
+            "description": { "$ref": "#/definitions/text" }
+          }
+        }
+      }
+    },
+    "levelOneDefaults": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false, "minProperties": 1,
+        "properties": {
+          "cantrips": { "$ref": "#/definitions/choices" },
+          "spellbookSpells": { "$ref": "#/definitions/choices" },
+          "preparedSpells": { "$ref": "#/definitions/choices" },
+          "weaponMasteries": { "$ref": "#/definitions/choices" },
+          "invocations": { "$ref": "#/definitions/choices" }
+        }
+      }
+    },
+    "weaponMasterySummaries": { "$ref": "#/definitions/textMap" },
+    "alignmentDescriptions": { "$ref": "#/definitions/textMap" },
+    "mainHandNotes": { "type": "object", "additionalProperties": { "$ref": "#/definitions/textMap" } },
+    "loadouts": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "object", "additionalProperties": false, "required": ["main", "off"],
+          "properties": {
+            "main": { "$ref": "#/definitions/choices" },
+            "off": {
+              "type": "object",
+              "description": "每個主手對應一個固定副手，留空寫 []。創角畫面不提供副手選單。",
+              "additionalProperties": { "type": "array", "maxItems": 1, "items": { "$ref": "#/definitions/text" } }
+            },
+            "armor": { "$ref": "#/definitions/text" },
+            "pick": { "$ref": "#/definitions/textMap" },
+            "specialWrites": {
+              "type": "array",
+              "items": {
+                "type": "object", "additionalProperties": false, "required": ["field", "note"],
+                "properties": { "field": { "const": "offHandAttackNote" }, "note": { "$ref": "#/definitions/text" } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "abilityPresets": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object", "minProperties": 1,
+        "additionalProperties": {
+          "type": "array", "minItems": 2, "maxItems": 2,
+          "items": [
+            { "$ref": "core-rules.schema.json#/definitions/scores" },
+            { "type": "object", "additionalProperties": { "type": "integer", "minimum": 1 } }
+          ]
+        }
+      }
+    }
+  },
+  "definitions": {
+    "text": { "type": "string", "pattern": "\\S" },
+    "choices": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/definitions/text" } },
+    "textMap": { "type": "object", "additionalProperties": { "$ref": "#/definitions/text" } }
+  }
+}

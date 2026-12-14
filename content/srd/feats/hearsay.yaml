@@ -1,7 +1,9 @@
 # yaml-language-server: $schema=../../schema/feat.schema.json
 id: 道聽塗說
+menuOrder: 80
 source: extended
 type: origin
+quickBuildIntro: 在聚落花 10 分鐘向居民打聽傳聞；另外選 1 項技能熟練。
 skillChoice: { count: 1, from: [洞悉, 遊說, 歷史] }
 resource: { key: feat-hearsay, label: 江湖見聞, uses: { kind: proficiency }, recover: { short: 0 } }
 effects:

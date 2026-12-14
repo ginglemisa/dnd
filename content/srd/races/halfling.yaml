@@ -1,6 +1,7 @@
 # yaml-language-server: $schema=../../schema/race.schema.json
 id: halfling
 name: 半身人
+quickBuildIntro: 小型。D20 擲出 1 可重擲；不易恐慌；能穿過比你大的生物，也能躲在其身後。
 source: srd
 creatureType: 人型生物
 sizes:

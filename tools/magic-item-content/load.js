@@ -1,14 +1,11 @@
 // 讀取 content/srd/magic-items 的魔法物品內容檔（一件一檔），做 schema 驗證與跨資料檢查。任何錯誤都丟出 ContentError。
 "use strict";
 const path = require("path");
-const { ROOT, loadEquipmentData, loadSpellCatalog, loadMagicItemCatalog, loadSkillAbilities } = require("../content/site-sources");
+const { ROOT, loadEquipmentData, loadInventory, loadSpellCatalog, loadMagicItemCatalog, loadSkillAbilities } = require("../content/site-sources");
 const { ContentError } = require("../content/errors");
 const { CONTENT_DIR, createSchemaValidators, schemaErrors, readYamlFile, listYaml } = require("../content/yaml");
 
 const DIR = path.join(CONTENT_DIR, "srd", "magic-items");
-const WHERE = path.relative(ROOT, DIR).replace(/\\/g, "/");
-// 彈藥在裝備內容檔（content/srd/equipment）只有名稱對照，沒有獨立清單；這裡列出物品欄使用的品名。
-const AMMUNITION = Object.freeze(["箭矢", "弩矢", "子彈，火器", "彈丸，投石索", "針"]);
 // id、base 是 magic 物件的欄位；form、pool、action 是基準檔「物品 id:form|pool|action:…」用的，不可當選項 id。
 const RESERVED_OPTION_IDS = new Set(["id", "base", "form", "pool", "action"]);
 // 只用於武器類（有基本款且不是護甲、盾牌）的 effects；finesse、thrown 另外要固定基本款。
@@ -19,12 +16,9 @@ const ARMOR_EFFECT_KEYS = Object.freeze(["trained", "noStrengthRequirement", "no
 const STRUCTURED_HINT_KEYS = Object.freeze(["resistances", "immunities", "darkvision", "languages", "advantage"]);
 
 // 「任意某類」的展開清單：品名與裝備內容檔（content/srd/equipment）相同。
-function loadBaseLists() {
-  const data = loadEquipmentData();
+function loadBaseLists(data, ammunition) {
   const names = list => list.map(entry => entry["名稱"]);
   const armor = category => data.armors.filter(entry => entry["分類"] === category).map(entry => entry["名稱"]);
-  const missing = AMMUNITION.filter(name => !Object.hasOwn(data.EQUIPMENT_ENGLISH_NAMES, name));
-  if (missing.length) throw new ContentError(`${WHERE}：content/srd/equipment/names.yaml 沒有彈藥品名 ${missing.join("、")}`);
   return {
     "simple-weapon": [...names(data.weapons_simple_melee), ...names(data.weapons_simple_ranged)],
     "martial-weapon": [...names(data.weapons_martial_melee), ...names(data.weapons_martial_ranged)],
@@ -32,7 +26,7 @@ function loadBaseLists() {
     "light-armor": armor("輕甲"),
     "medium-armor": armor("中甲"),
     "heavy-armor": armor("重甲"),
-    ammunition: [...AMMUNITION]
+    ammunition
   };
 }
 
@@ -250,10 +244,10 @@ function checkAbilityReferences(items, errors) {
 }
 
 function checkUnique(items, field, errors) {
-  const seen = new Set();
+  const seen = new Map();
   items.forEach(item => {
-    if (seen.has(item[field])) errors.push(`${WHERE}：${field}「${item[field]}」重複`);
-    seen.add(item[field]);
+    if (seen.has(item[field])) errors.push(`${item.file}：${field}「${item[field]}」與 ${seen.get(item[field])} 重複`);
+    seen.set(item[field], item.file);
   });
 }
 
@@ -296,22 +290,28 @@ function loadMagicItems() {
     if (path.basename(file).replace(/\.ya?ml$/, "") !== data.id) errors.push(`${where}：檔名應為 ${data.id}.yaml`);
     items.push({ ...data, file: where });
   }
-  const lists = loadBaseLists();
+  const data = loadEquipmentData();
+  const inventory = loadInventory(data);
+  const equipmentNames = new Set(inventory.getCatalog().map(item => item.id));
+  const lists = loadBaseLists(data, [...equipmentNames].filter(inventory.getAmmunitionType));
   const context = {
     lists,
     known: knownEquipment(lists),
     damageLabels: loadSpellCatalog().damageTypeLabels,
     spells: loadSpellCatalog(),
-    equipmentNames: new Set(Object.keys(loadEquipmentData().EQUIPMENT_ENGLISH_NAMES)),
+    equipmentNames,
     weaponNames: new Set([...lists["simple-weapon"], ...lists["martial-weapon"]]),
     skills: loadSkillAbilities()
   };
   items.forEach(item => checkItem(item, context, errors));
   checkAbilityReferences(items, errors);
   ["id", "name", "nameEn"].forEach(field => checkUnique(items, field, errors));
+  checkUnique(items.filter(item => item.equipmentName), "equipmentName", errors);
   if (errors.length) throw new ContentError(`魔法物品內容檢查失敗（${errors.length} 項）：\n- ${errors.join("\n- ")}`);
   items.sort((a, b) => { const [x, y] = [orderKey(a.nameEn), orderKey(b.nameEn)]; return x < y ? -1 : x > y ? 1 : 0; });
-  checkEquipmentNames(items, lists, context.equipmentNames);
+  // 裝備欄位也不能和群組標題同名，但只有實際目錄品名能用作 equipmentName。
+  const groups = data.EQUIPMENT_SHOP_ITEMS.map(item => item.group).filter(Boolean);
+  checkEquipmentNames(items, lists, new Set([...equipmentNames, ...groups]));
   return { items: new Map(items.map(item => [item.id, item])), baseLists: lists };
 }
 

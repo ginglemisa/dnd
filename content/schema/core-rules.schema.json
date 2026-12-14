@@ -1,0 +1,50 @@
+{
+  "$id": "core-rules.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["abilities", "skills", "pointBuy", "currency"],
+  "properties": {
+    "abilities": {
+      "type": "object", "required": ["str", "dex", "con", "int", "wis", "cha"],
+      "maxProperties": 6, "additionalProperties": { "type": "string", "minLength": 1 }
+    },
+    "skills": {
+      "type": "object", "minProperties": 1,
+      "propertyNames": { "minLength": 1 },
+      "additionalProperties": { "enum": ["str", "dex", "con", "int", "wis", "cha"] }
+    },
+    "pointBuy": {
+      "type": "object", "additionalProperties": false,
+      "required": ["budget", "costs", "presets", "background"],
+      "properties": {
+        "budget": { "type": "integer", "minimum": 1 },
+        "background": {
+          "type": "object", "additionalProperties": false, "required": ["budget", "max"],
+          "properties": {
+            "budget": { "type": "integer", "minimum": 1 },
+            "max": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "costs": {
+          "type": "object", "minProperties": 2,
+          "propertyNames": { "pattern": "^[1-9][0-9]?$" },
+          "additionalProperties": { "type": "integer", "minimum": 0 }
+        },
+        "presets": { "type": "object", "additionalProperties": { "$ref": "#/definitions/scores" } }
+      }
+    },
+    "currency": {
+      "type": "object", "required": ["cp", "sp", "gp", "pp"], "maxProperties": 4,
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false, "required": ["label", "copper"],
+        "properties": {
+          "label": { "type": "string", "minLength": 1 },
+          "copper": { "type": "integer", "minimum": 1 }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "scores": { "type": "array", "minItems": 6, "maxItems": 6, "items": { "type": "integer" } }
+  }
+}

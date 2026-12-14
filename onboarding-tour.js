@@ -4,6 +4,7 @@
   const TAB_HEADER_OFFSET = 96;
   const SCROLL_DURATION = 480;
   const PRESENTATION_DURATION = 320;
+  const pointBuy = CoreRules.pointBuy;
 
   function prefersReducedMotion() {
     return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -170,7 +171,8 @@
       this.pointBuyScrollRenderPending = false;
       this.pointBuyPreviewSnapshot = null;
       this.pointBuyScrollLocked = false;
-      this.lastTourScrollY = window.scrollY;
+      // start() 會記下實際位置，建立導覽時不必提前觸發角色卡排版。
+      this.lastTourScrollY = 0;
       this.bodyTouchActionSnapshot = null;
       this.quickBuildDecisionPending = false;
       this.abilityMenuGuideActive = false;
@@ -645,18 +647,19 @@
           text: () => {
             if (this.abilityMenuGuideActive) return "接下來，選擇角色的屬性產生方式。\n\n點擊決定屬性開始設定。";
             if (this.stepPhase === 1) {
-              return "你有 27 點可以分配。每項屬性從 8 開始，最高到 15。\n\n升到 9～13：每升 1 花 1 點\n升到 14、15：每升 1 花 2 點\n\n剩餘點數顯示在下方，花費不能超過 27 點。";
+              const steps = pointBuy.steps.map(({ range, cost }) => `升到 ${range}：每升 1 花 ${cost} 點`).join("\n");
+              return `你有 ${pointBuy.budget} 點可以分配。每項屬性從 ${pointBuy.min} 開始，最高到 ${pointBuy.max}。\n\n${steps}\n\n剩餘點數顯示在下方，花費不能超過 ${pointBuy.budget} 點。`;
             }
             if (this.stepPhase === 2) {
               return "選擇背景後，將提供的屬性加值分配至角色屬性。\n\n確認所有數值後，點擊套用完成屬性設定。";
             }
-            return "27 點購點讓你自行分配屬性，角色能力較為穩定。\n\n屬性擲骰則具有較高的隨機性，通常在 DM 同意使用時採用。\n\n選擇適合目前遊戲的方式後，即可開始配置屬性。";
+            return `${pointBuy.budget} 點購點讓你自行分配屬性，角色能力較為穩定。\n\n屬性擲骰則具有較高的隨機性，通常在 DM 同意使用時採用。\n\n選擇適合目前遊戲的方式後，即可開始配置屬性。`;
           },
           highlights: () => {
             if (this.abilityMenuGuideActive) return ["決定屬性"];
-            if (this.stepPhase === 1) return ["27 點", "剩餘點數"];
+            if (this.stepPhase === 1) return [`${pointBuy.budget} 點`, "剩餘點數"];
             if (this.stepPhase === 2) return ["背景", "套用"];
-            return ["27 點購點", "屬性擲骰", "DM 同意"];
+            return [`${pointBuy.budget} 點購點`, "屬性擲骰", "DM 同意"];
           },
           placement: () => this.abilityMenuGuideActive ? "bottom" : this.stepPhase > 0 ? "free-band" : "highlight-bottom-left",
           getHoles: () => {
@@ -864,7 +867,7 @@
 
     async confirmAbilityRollEntry(trigger) {
       if (window.demoTour) {
-        await window.AppDialog.showMessage({ title: "屬性擲骰", message: "建立自己的角色後，就能使用屬性擲骰。示範角色可以先試試「27 點購點」。", confirmLabel: "繼續導覽", trigger });
+        await window.AppDialog.showMessage({ title: "屬性擲骰", message: `建立自己的角色後，就能使用屬性擲骰。示範角色可以先試試「${pointBuy.budget} 點購點」。`, confirmLabel: "繼續導覽", trigger });
         return;
       }
       if (this.quickBuildDecisionPending) return;

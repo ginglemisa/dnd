@@ -1,9 +1,8 @@
 // 讀取 content/srd/races 的種族內容檔，做 schema 驗證與跨檔檢查。任何錯誤都丟出 ContentError。
-// 私人內容包目前不支援種族：種族與血統選單是 index.html 的固定選項，沒有插入私人選項的機制。
 "use strict";
 const fs = require("fs");
 const path = require("path");
-const { ROOT, loadSkillAbilities, loadRollModeTargets, contentSourceName, loadSpellCatalog, loadLanguageOptions, readIndexSelectOptions } = require("../content/site-sources");
+const { ROOT, loadSkillAbilities, loadRollModeTargets, loadSpellCatalog, loadLanguageOptions } = require("../content/site-sources");
 const { ContentError } = require("../content/errors");
 const { CONTENT_DIR, createSchemaValidators, schemaErrors, readYamlFile, listYaml } = require("../content/yaml");
 
@@ -27,7 +26,7 @@ function getRaceActions(race) {
 function loadRaces() {
   const errors = [];
   const privateDir = path.join(CONTENT_DIR, "private", "races");
-  if (fs.existsSync(privateDir)) errors.push("content/private/races/：私人內容包尚未支援種族（種族與血統選單是 index.html 的固定選項），請移除此資料夾");
+  if (fs.existsSync(privateDir)) errors.push("content/private/races/：私人內容包尚未支援種族，請移除此資料夾");
   const validate = createSchemaValidators(["feature", "feat", "race"]).race;
   const races = new Map();
   for (const file of listYaml(path.join(CONTENT_DIR, "srd", "races"))) {
@@ -42,7 +41,6 @@ function loadRaces() {
   if (!errors.length) {
     races.forEach(race => checkRace(race, errors));
     checkUniqueAcrossRaces(races, errors);
-    checkIndexSelects(races, errors);
   }
   if (errors.length) throw new ContentError(`種族內容檢查失敗（${errors.length} 項）：\n- ${errors.join("\n- ")}`);
   return races;
@@ -54,11 +52,19 @@ function checkRace(race, errors) {
   const skills = loadSkillAbilities();
   const choice = race.choice;
   const options = choice?.options || [];
+  // 草稿的欄位不能互相覆蓋。現行精靈只有一格種族技能，人類的專長另有專屬匯入流程。
+  if (race.traits.filter(trait => trait.skillChoice).length > 1) errors.push(where + "：目前只支援一個種族技能選擇");
+  if (race.sizes.length > 1 && race.sizes[0].size === race.sizes[1].size) errors.push(where + "：種族體型不可重複");
   const display = choice?.display.type;
   const traitIds = new Set();
   race.traits.forEach(trait => {
     if (traitIds.has(trait.id)) errors.push(`${where}：特質 ID「${trait.id}」重複`);
     traitIds.add(trait.id);
+    if (trait.skillChoice && trait.level > 1) errors.push(where + "：種族技能選擇須在 1 級取得");
+    if (trait.feat && (race.id !== "human" || trait.feat.key !== "human-origin" || trait.level > 1)) {
+      errors.push(where + "：目前只支援人類 1 級的起源專長選擇（human-origin）");
+    }
+    if (trait.spells && !choice) errors.push(where + "：目前種族法術須透過血統選單產生施法來源");
     if (!trait.text && !(trait.id === "darkvision" && race.darkvision)) errors.push(`${where}：特質「${trait.name}」須有 text（只有 id 為 darkvision 且種族有 darkvision 時可省略）`);
     if (trait.afterChoice && !trait.choice) errors.push(`${where}：特質「${trait.name}」有 afterChoice 時須寫 choice: true`);
     if (trait.afterChoice && display !== "lineage-table") errors.push(`${where}：afterChoice 只能接在 lineage-table 表格之後`);
@@ -87,6 +93,9 @@ function checkRace(race, errors) {
     values.add(option.value);
     if (drafts.has(optionDraftValue(option))) errors.push(`${at}：快速創角的值「${optionDraftValue(option)}」重複`);
     drafts.add(optionDraftValue(option));
+    if (["lineage", "legacy"].includes(choice.draftField) !== Boolean(option.quickBuildIntro)) {
+      errors.push(at + "：draftField 為 lineage 或 legacy 時須寫 quickBuildIntro，其他選項不使用");
+    }
     if (option.description && !option.short) errors.push(`${at}：有 description 時須寫 short`);
     if (Boolean(option.text) !== (display === "sections")) errors.push(`${at}：text ${display === "sections" ? "必填（display 為 sections）" : "只能用在 display 為 sections"}`);
     if (option.actions && display !== "sections") errors.push(`${at}：選項的 actions 只能用在 display 為 sections`);
@@ -163,27 +172,9 @@ function checkUniqueAcrossRaces(races, errors) {
     getRaceActions(race).forEach(({ action }) => claim("動作 key", action.key, race.file));
     race.traits.forEach(trait => { if (trait.resource) claim("資源 key", trait.resource.key, race.file); });
     if (race.choice) claim("選單 ID", race.choice.id, race.file);
-  });
-}
-
-// index.html 的種族選單與各血統選單（固定選項）須與內容檔相同：選項值、顯示文字與空值選項的提示文字。
-function checkIndexSelects(races, errors) {
-  const raceOptions = readIndexSelectOptions("race");
-  if (!raceOptions) { errors.push("index.html 找不到 <select id=\"race\">"); return; }
-  const listed = raceOptions.filter(option => option.value);
-  listed.forEach(option => {
-    const race = races.get(option.value);
-    if (!race) { errors.push(`index.html 的種族選單有「${option.value}」，但沒有 content/srd/races/${option.value}.yaml`); return; }
-    const expected = contentSourceName(race.name, race.source);
-    if (option.label !== expected) errors.push(`index.html 的種族選單「${option.value}」顯示為「${option.label}」，應為「${expected}」`);
-  });
-  if (listed.map(option => option.value).join() !== [...races.keys()].join()) errors.push(`index.html 的種族選單應依序列出：${[...races.keys()].join("、")}`);
-  races.forEach(race => {
-    if (!race.choice) return;
-    const options = readIndexSelectOptions(race.choice.id);
-    if (!options) { errors.push(`${race.file}：index.html 找不到 <select id="${race.choice.id}">`); return; }
-    const expected = [{ value: "", label: `--請選擇${race.choice.label}--` }, ...race.choice.options.map(option => ({ value: option.value, label: optionLabel(option) }))];
-    if (JSON.stringify(options) !== JSON.stringify(expected)) errors.push(`${race.file}：index.html 的 <select id="${race.choice.id}"> 應為 ${expected.map(option => `${option.value || "（空）"}=${option.label}`).join("、")}`);
+    for (const option of race.choice?.options || []) {
+      if (option.cantripChoice) claim("選單 ID", option.cantripChoice.field, race.file);
+    }
   });
 }
 

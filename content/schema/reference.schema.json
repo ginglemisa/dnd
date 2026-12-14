@@ -1,0 +1,246 @@
+{
+  "$id": "reference.schema.json",
+  "definitions": {
+    "actionText": {"type":"string","pattern":"\\S"},
+    "actionKey": {"type":"string","pattern":"^[a-z][a-z0-9-]*$"},
+    "actionMode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["timing","summary","prompt","options"],
+      "properties": {
+        "timing": {"$ref":"#/definitions/actionText"},
+        "summary": {"$ref":"#/definitions/actionText"},
+        "prompt": {"$ref":"#/definitions/actionText"},
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["key","label","description"],
+            "properties": {
+              "key": {"$ref":"#/definitions/actionKey"},
+              "label": {"$ref":"#/definitions/actionText"},
+              "englishLabel": {"$ref":"#/definitions/actionText"},
+              "description": {"$ref":"#/definitions/actionText"},
+              "sheet": {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": false,
+                "properties": {
+                  "englishLabel": {"$ref":"#/definitions/actionText"},
+                  "description": {"$ref":"#/definitions/actionText"}
+                }
+              }
+            }
+          }
+        },
+        "tabletop": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["key","label","buttonTag","description"],
+            "properties": {
+              "key": {"$ref":"#/definitions/actionKey"},
+              "label": {"$ref":"#/definitions/actionText"},
+              "buttonTag": {"$ref":"#/definitions/actionText"},
+              "description": {"$ref":"#/definitions/actionText"}
+            }
+          }
+        }
+      }
+    },
+    "actions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["modes","movement","other"],
+      "properties": {
+        "modes": {
+          "type": "object",
+          "required": ["basic","action","bonus","reaction","movement"],
+          "maxProperties": 5,
+          "additionalProperties": {"$ref":"#/definitions/actionMode"}
+        },
+        "movement": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["key","label","englishLabel","description"],
+          "properties": {
+            "key": {"const":"movement"},
+            "label": {"$ref":"#/definitions/actionText"},
+            "englishLabel": {"$ref":"#/definitions/actionText"},
+            "description": {"$ref":"#/definitions/actionText"}
+          }
+        },
+        "other": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["key","label","description"],
+            "properties": {
+              "key": {"$ref":"#/definitions/actionKey"},
+              "label": {"$ref":"#/definitions/actionText"},
+              "englishLabel": {"$ref":"#/definitions/actionText"},
+              "source": {"$ref":"#/definitions/actionText"},
+              "description": {"$ref":"#/definitions/actionText"},
+              "tip": {"$ref":"#/definitions/actionText"}
+            }
+          }
+        }
+      }
+    },
+    "conditions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["conditions","hazards"],
+      "properties": {
+        "conditions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["key","zh","en","effects","impliedConditions","removedConditions","summaryPanels"],
+            "properties": {
+              "key": {"type":"string","pattern":"^[a-z][a-z0-9-]*$"},
+              "zh": {"type":"string","minLength":1},
+              "en": {"type":"string","minLength":1},
+              "effects": {"type":"array","minItems":1,"items":{"type":"string","minLength":1}},
+              "impliedConditions": {"type":"array","minItems":0,"items":{"type":"string","minLength":1},"uniqueItems":true},
+              "removedConditions": {"type":"array","minItems":0,"items":{"type":"string","minLength":1},"uniqueItems":true},
+              "summaryPanels": {
+                "type": "object",
+                "propertyNames": {"enum":["overview","skills","actions","spells","resources"]},
+                "additionalProperties": {"type":"array","minItems":1,"items":{"type":"integer","minimum":0},"uniqueItems":true}
+              }
+            }
+          }
+        },
+        "hazards": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["key","zh","en","effects","impliedConditions","removedConditions","summaryPanels"],
+            "properties": {
+              "key": {"type":"string","pattern":"^[a-z][a-z0-9-]*$"},
+              "zh": {"type":"string","minLength":1},
+              "en": {"type":"string","minLength":1},
+              "effects": {"type":"array","minItems":1,"items":{"type":"string","minLength":1}},
+              "impliedConditions": {"type":"array","minItems":0,"items":{"type":"string","minLength":1},"uniqueItems":true},
+              "removedConditions": {"type":"array","minItems":0,"items":{"type":"string","minLength":1},"uniqueItems":true},
+              "summaryPanels": {
+                "type": "object",
+                "propertyNames": {"enum":["overview","skills","actions","spells","resources"]},
+                "additionalProperties": {"type":"array","minItems":1,"items":{"type":"integer","minimum":0},"uniqueItems":true}
+              },
+              "requirements": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["zh","en","rows"],
+                "properties": {
+                  "zh": {"type":"string","minLength":1},
+                  "en": {"type":"string","minLength":1},
+                  "rows": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["sizeZh","sizeEn","amount"],
+                      "properties": {
+                        "sizeZh": {"type":"string","minLength":1},
+                        "sizeEn": {"type":"string","minLength":1},
+                        "amount": {"type":"string","minLength":1}
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "tips": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entries","aliases"],
+      "properties": {
+        "entries": {"type":"object","minProperties":1,"additionalProperties":{"type":"string","minLength":1}},
+        "aliases": {"type":"object","minProperties":1,"additionalProperties":{"type":"string","minLength":1}}
+      }
+    },
+    "deities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["alignments","domains","groups"],
+      "properties": {
+        "alignments": {"type":"object","minProperties":1,"additionalProperties":{"type":"string","minLength":1}},
+        "domains": {"type":"object","minProperties":1,"additionalProperties":{"type":"string","minLength":1}},
+        "groups": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["title","items"],
+            "properties": {
+              "title": {"type":"string","minLength":1},
+              "items": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["name","alignment","title","role","domains","symbol","impression"],
+                  "properties": {
+                    "name": {"type":"string","minLength":1},
+                    "alignment": {"type":"string","minLength":1},
+                    "title": {"type":"string","minLength":1},
+                    "role": {"type":"string","minLength":1},
+                    "domains": {"type":"array","minItems":1,"items":{"type":"string","minLength":1}},
+                    "symbol": {"type":"string","minLength":1},
+                    "impression": {"type":"string","minLength":1}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "ritual": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["opening","paladin","barbarian","bard","cleric","druidCenter","druidRing","fighter","monk","ranger","rogue","sorcerer","warlock","wizard"],
+      "properties": {
+        "opening": {"type":"object","minProperties":1,"additionalProperties":{"type":"string","minLength":1}},
+        "paladin": {"type":"array","minItems":7,"items":{"type":"string","minLength":1},"maxItems":7},
+        "barbarian": {"type":"array","minItems":1,"items":{"type":"string","minLength":1}},
+        "bard": {"type":"string","minLength":1},
+        "cleric": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"array","minItems":2,"items":{"type":"string","minLength":1},"maxItems":2}
+        },
+        "druidCenter": {"type":"string","minLength":1},
+        "druidRing": {"type":"string","minLength":1},
+        "fighter": {"type":"array","minItems":1,"items":{"type":"string","minLength":1}},
+        "monk": {"type":"string","minLength":1},
+        "ranger": {"type":"array","minItems":1,"items":{"type":"string","minLength":1}},
+        "rogue": {"type":"array","minItems":1,"items":{"type":"string","minLength":1}},
+        "sorcerer": {"type":"array","minItems":1,"items":{"type":"string","minLength":1}},
+        "warlock": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type":"array","minItems":2,"items":{"type":"string","minLength":1},"maxItems":2}
+        },
+        "wizard": {"type":"array","minItems":1,"items":{"type":"string","minLength":1}}
+      }
+    }
+  }
+}

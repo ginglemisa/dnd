@@ -1,0 +1,458 @@
+alignments:
+  LG: 守序善良
+  NG: 中立善良
+  CG: 混亂善良
+  LN: 守序中立
+  N: 絕對中立
+  CN: 混亂中立
+  LE: 守序邪惡
+  NE: 中立邪惡
+  CE: 混亂邪惡
+domains:
+  Life: 生命
+  Light: 光明
+  War: 戰爭
+  Nature: 自然
+  Tempest: 風暴
+  Knowledge: 知識
+  Trickery: 詭術
+  Death: 死亡
+groups:
+  - title: ❄️ 自然 / 災厄 / 生死
+    items:
+      - name: Auril（歐瑞爾）
+        alignment: NE
+        title: 冬之女王
+        role: 冬季、寒冷
+        domains:
+          - Nature
+          - Tempest
+        symbol: 六角雪花
+        impression: 凜冬本身就是她的殘酷意志。
+      - name: Talos（塔洛斯）
+        alignment: CE
+        title: 風暴之主
+        role: 風暴、毀滅
+        domains:
+          - Tempest
+        symbol: 三道閃電放射
+        impression: 當他怒吼之時，雷雨交加。
+      - name: Umberlee（安博里）
+        alignment: CE
+        title: 大海女王
+        role: 海洋、狂潮
+        domains:
+          - Tempest
+        symbol: 左右翻捲的海浪
+        impression: 汪洋並不仁慈，宛如潑婦。
+      - name: Silvanus（西凡納斯）
+        alignment: N
+        title: 自然之神
+        role: 荒野、自然
+        domains:
+          - Nature
+        symbol: 橡樹葉
+        impression: 自然孕育一切，也帶來死亡。
+      - name: Mielikki（梅麗凱）
+        alignment: NG
+        title: 森林聖母、超凡遊俠
+        role: 森林
+        domains:
+          - Nature
+        symbol: 獨角獸頭
+        impression: 吾乃森林守護者與旅人之友。
+      - name: Malar（馬拉）
+        alignment: CE
+        title: 萬獸之主
+        role: 狩獵、野性
+        domains:
+          - Nature
+        symbol: 獸爪
+        impression: 狩獵並非為了生存，而是殺戮。
+  - title: ⚖️ 秩序 / 正義 / 保護
+    items:
+      - name: Tyr（提爾）
+        alignment: LG
+        title: 公正者、失明大君
+        role: 正義
+        domains:
+          - War
+        symbol: 戰錘上的天秤
+        impression: 法律與正義高於一切。
+      - name: Torm（托姆）
+        alignment: LG
+        title: 勇氣與犧牲之神
+        role: 勇敢、責任、無私
+        domains:
+          - War
+        symbol: 白色右手護手
+        impression: 為正義而行，哪怕付出生命。
+      - name: Ilmater（伊爾瑪特）
+        alignment: LG
+        title: 忍耐之神
+        role: 救助、苦難
+        domains:
+          - Life
+        symbol: 綁著紅繩的雙手
+        impression: 他承受傷痛，只為拯救世人。
+      - name: Helm（海姆）
+        alignment: LN
+        title: 守望者
+        role: 守護、警戒
+        domains:
+          - Life
+          - Light
+        symbol: 護手上的凝視之眼
+        impression: 守衛永不眨眼。
+      - name: Kelemvor（凱蘭沃）
+        alignment: LN
+        title: 亡者之主、冥魂法官
+        role: 死亡、審判
+        domains:
+          - Death
+        symbol: 骷髏手持天秤
+        impression: 死亡不是詛咒，而是秩序的一部分。
+      - name: Azuth（阿祖斯）
+        alignment: LN
+        title: 奧法之主、第一傳道者
+        role: 法師、奧術
+        domains:
+          - Knowledge
+        symbol: 火焰描邊的上舉左手
+        impression: 魔法應被理解、規範，而非濫用。
+  - title: 🌅 生命 / 希望 / 美善
+    items:
+      - name: Lathander（洛山達）
+        alignment: NG
+        title: 晨曦之主、田徑者
+        role: 新生、黎明
+        domains:
+          - Life
+          - Light
+        symbol: 通往日出的道路
+        impression: 每個黎明都是新的開始。
+      - name: Chauntea（裳禔亞）
+        alignment: NG
+        title: 大地之母、穀物女神
+        role: 農業、豐收
+        domains:
+          - Life
+        symbol: 穀束或穀上玫瑰
+        impression: 她使大地滋養萬物。
+      - name: Eldath（艾達絲）
+        alignment: NG
+        title: 水歌女神
+        role: 和平、寧靜
+        domains:
+          - Life
+          - Nature
+        symbol: 瀑布落入靜池
+        impression: 她的存在本身就是安寧。
+      - name: Sune（淑妮）
+        alignment: CG
+        title: 火紅之髮、愛情女士
+        role: 愛與美
+        domains:
+          - Life
+          - Light
+        symbol: 紅髮美女面容
+        impression: 美與愛是世界的救贖。
+      - name: Lliira（黎爾拉）
+        alignment: CG
+        title: 喜悅之神
+        role: 歡樂、慶典
+        domains:
+          - Life
+        symbol: 三顆六角星三角排列
+        impression: 生命值得慶祝。
+      - name: Tymora（泰摩拉）
+        alignment: CG
+        title: 幸運女神、金髮之女
+        role: 好運、冒險
+        domains:
+          - Trickery
+        symbol: 正面朝上的硬幣
+        impression: 幸運永遠眷顧勇者。
+  - title: 🧠 知識 / 魔法 / 命運
+    items:
+      - name: Mystra（密斯特拉）
+        alignment: NG
+        title: 魔網女神
+        role: 魔法
+        domains:
+          - Knowledge
+        symbol: 七星環或紅霧星環
+        impression: 所有魔法都源自她，她是魔網本身的意志。
+      - name: Oghma（歐格瑪）
+        alignment: N
+        title: 知識之神
+        role: 智識、靈感、思想
+        domains:
+          - Knowledge
+        symbol: 空白卷軸
+        impression: 知識本身就是力量，而他守護所有尚未被書寫的真理。
+      - name: Deneir（迪奈爾）
+        alignment: NG
+        title: 書記之神、符繪之主
+        role: 書寫、紀錄
+        domains:
+          - Knowledge
+        symbol: 蠟燭與眼睛
+        impression: 他讓思想成形，使語言成為永恆。
+      - name: Gond（貢德）
+        alignment: N
+        title: 萬物造聖、鐵匠之神
+        role: 工藝、建築、發明
+        domains:
+          - Knowledge
+        symbol: 四輻條齒輪
+        impression: 創造是神聖的行為，每個齒輪都能改變世界。
+      - name: Milil（米利爾）
+        alignment: NG
+        title: 詩歌之主、歐格瑪股肱
+        role: 詩詞、歌曲、辯才
+        domains:
+          - Light
+        symbol: 葉製豎琴
+        impression: 他的歌聲能治癒心靈，也能激起勇氣。
+      - name: Savras（薩弗拉斯）
+        alignment: LN
+        title: 第三隻眼
+        role: 預言、命運、真視
+        domains:
+          - Knowledge
+        symbol: 多眼水晶球
+        impression: 他看見未來，但從不干涉，只揭示真相。
+      - name: Selûne（賽倫涅）
+        alignment: CG
+        title: 月之女神
+        role: 月亮、夜空、變化
+        domains:
+          - Knowledge
+          - Life
+        symbol: 七星環繞雙眼
+        impression: 她是黑夜中的柔光，指引迷途者前行。
+  - title: 🌑 黑暗 / 詭計 / 破壞
+    items:
+      - name: Shar（莎爾）
+        alignment: NE
+        title: 暗夜女神
+        role: 黑暗、失落、遺忘
+        domains:
+          - Death
+          - Trickery
+        symbol: 黑色圓盤
+        impression: 她奪走光明，也奪走記憶。
+      - name: Mask（馬斯克）
+        alignment: CN
+        title: 陰影之主、盜賊之神
+        role: 盜竊；暗影、祕密
+        domains:
+          - Trickery
+        symbol: 黑面具
+        impression: 每個影子都可能是他的面具。
+      - name: Leira（蕾拉）
+        alignment: CN
+        title: 迷霧女士、幻術之母
+        role: 幻象、迷霧、虛實不分
+        domains:
+          - Trickery
+        symbol: 倒三角霧旋
+        impression: 真相只是她眾多幻象之一。
+      - name: Cyric（希瑞克）
+        alignment: CE
+        title: 謊言之王
+        role: 欺瞞、背叛、瘋狂
+        domains:
+          - Trickery
+        symbol: 無下顎白骷髏
+        impression: 他以謊言為武器，也以謊言為真理。
+      - name: Beshaba（貝莎芭）
+        alignment: CE
+        title: 厄運女士
+        role: 不幸、災禍
+        domains:
+          - Trickery
+        symbol: 黑鹿角
+        impression: 她不求信徒，只求讓你倒楣。
+  - title: ☠️ 死亡 / 痛苦 / 毀滅
+    items:
+      - name: Bhaal（巴爾）
+        alignment: NE
+        title: 謀殺之主
+        role: 謀殺、暗殺、血腥
+        domains:
+          - Death
+        symbol: 血滴環繞骷髏
+        impression: 每一場謀殺都是對他的獻祭。
+      - name: Myrkul（米爾寇）
+        alignment: NE
+        title: 骸骨之主
+        role: 死亡、腐朽、亡魂
+        domains:
+          - Death
+        symbol: 白色人類骷髏
+        impression: 他是死亡的寒息，吹墓的冷風。
+      - name: Loviatar（洛薇塔）
+        alignment: LE
+        title: 痛苦少女
+        role: 痛苦；折磨、支配
+        domains:
+          - Death
+        symbol: 九尾鞭
+        impression: 痛苦是她的語言，也是她的恩賜。
+      - name: Talona（塔羅娜）
+        alignment: CE
+        title: 毒與病之母、瘟疫老嫗
+        role: 疾病、毒素、腐敗
+        domains:
+          - Death
+        symbol: 三滴淚的三角形
+        impression: 她的祝福會讓你慢慢枯萎。
+  - title: ⚔️ 戰爭 / 力量 / 統治
+    items:
+      - name: Tempus（坦帕斯）
+        alignment: N
+        title: 戰爭之主
+        role: 戰爭、鬥爭、榮耀
+        domains:
+          - War
+        symbol: 燃燒之劍
+        impression: 他不偏袒勝者，只尊重戰士的勇氣。
+      - name: Bane（班恩）
+        alignment: LE
+        title: 暴政之主
+        role: 暴政、征服、恐懼
+        domains:
+          - War
+        symbol: 黑色直立右手
+        impression: 他以恐懼統治，以力量維持秩序。
+  - title: 💰 財富 / 商業
+    items:
+      - name: Waukeen（沃金）
+        alignment: N
+        title: 商業與財富女神、自由女士
+        role: 貿易、財富、談判
+        domains:
+          - Knowledge
+          - Trickery
+        symbol: 側面人像硬幣
+        impression: 只要有交易，她就會在場。
+  - title: 🐉 非人神祇
+    items:
+      - name: Bahamut（巴哈姆特）
+        alignment: LG
+        title: 白金龍王
+        role: 善良、守護、正義
+        domains:
+          - Life
+          - War
+        symbol: 龍頭側面
+        impression: 他是正義的化身，守護弱者、懲戒邪惡。
+      - name: Tiamat（提亞瑪特）
+        alignment: LE
+        title: 五首龍后
+        role: 邪惡、毀滅、貪婪、支配
+        domains:
+          - Trickery
+        symbol: 五爪痕龍頭
+        impression: 她以貪婪與恐懼統治，渴望吞噬一切。
+      - name: Corellon Larethian（科瑞隆）
+        alignment: CG
+        title: 精靈之父
+        role: 藝術、魔法、創造
+        domains:
+          - Light
+        symbol: 新月或星芒
+        impression: 他是精靈的創造者，也是藝術與魔法的靈感源泉。
+      - name: Deep Sashelas（深海薩謝拉斯）
+        alignment: CG
+        title: 海下之主、海豚親王、水手之友
+        role: 海洋、知識
+        domains:
+          - Nature
+          - Tempest
+        symbol: 海豚
+        impression: 他是海精靈的守護者，掌管深海的智慧。
+      - name: Rillifane Rallathil（瑞里凡‧萊勒菲）
+        alignment: CG
+        title: 木葉之主 、攸木長者
+        role: 森林、自然
+        domains:
+          - Nature
+        symbol: 橡樹
+        impression: 他是森林的靈魂，守護自然的純粹與野性。
+      - name: Sehanine Moonbow（莎罕妮‧月弓）
+        alignment: CG
+        title: 精靈月神、夜空之女
+        role: 月亮、夢境、幻象、引導死亡
+        domains:
+          - Knowledge
+        symbol: 新月
+        impression: 她引導靈魂穿越夜幕，也是夢境與幻象的守護者。
+      - name: Moradin（摩拉丁）
+        alignment: LG
+        title: 鍛魂者、造物主
+        role: 創造、鍛造
+        domains:
+          - Knowledge
+        symbol: 鎚與砧
+        impression: 他以火與鐵鍛造了矮人，也鍛造了他們的精神。
+      - name: Garl Glittergold（加爾·閃金）
+        alignment: LG
+        title: 小丑、無價寶石、靈光一閃
+        role: 詭計、智慧、幽默、創造力
+        domains:
+          - Trickery
+        symbol: 金塊
+        impression: 他以智慧與幽默保護地侏，惡作劇是他的祝福。
+      - name: Gruumsh（格烏姆什）
+        alignment: CE
+        title: 獨眼之主、不眠者
+        role: 戰爭、風暴、征服、仇恨
+        domains:
+          - Tempest
+          - War
+        symbol: 獨眼
+        impression: 他命令獸人征服世界，直到所有土地都染上鮮血。
+      - name: Grolantor（格羅蘭托）
+        alignment: CE
+        title: 愚蠢的破壞者、山丘巨人之神
+        role: 戰爭、破壞
+        domains:
+          - War
+        symbol: 木棒
+        impression: 他只懂暴力，巨人中的野蠻破壞者。
+      - name: Skoraeus Stonebones（斯科雷烏斯‧石骨）
+        alignment: N
+        title: 石骨賢者、石巨人之神
+        role: 石頭、藝術、雕刻
+        domains:
+          - Knowledge
+        symbol: 鐘乳石
+        impression: 他是石巨人的沉默智者，藝術與石工的守護者。
+      - name: Surtur（蘇爾特）
+        alignment: LE
+        title: 火焰之王
+        role: 火焰、鍛造、征服
+        domains:
+          - Knowledge
+          - War
+        symbol: 燃燒之劍
+        impression: 他以火焰淬鍊力量，火巨人的暴君之王。
+      - name: Thrym（瑟林）
+        alignment: CE
+        title: 寒霜之王
+        role: 寒冷、力量、戰鬥
+        domains:
+          - War
+        symbol: 白色雙刃斧
+        impression: 他是霜巨人的戰王，寒冬與蠻力的化身。
+      - name: Yondalla（悠達拉）
+        alignment: LG
+        title: 半身人之母、蒙福者
+        role: 生育、守護、繁榮
+        domains:
+          - Life
+        symbol: 盾牌
+        impression: 她是半身人的保護者，象徵家庭、和平與豐盛。

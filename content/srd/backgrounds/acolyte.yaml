@@ -2,6 +2,8 @@
 id: acolyte
 name: 侍僧
 source: srd
+menuOrder: 10
+quickBuildOrder: 10
 abilities: [int, wis, cha]
 feat: { id: 魔法學徒, spellList: cleric }
 skills: [洞悉, 宗教]

@@ -9,7 +9,11 @@
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
+const { createHash } = require("node:crypto");
+const { Script } = require("node:vm");
 const zlib = require("node:zlib");
+const { parseDocument, DomUtils } = require("htmlparser2");
+const ts = require("typescript");
 const { minify: minifyJs } = require("terser");
 const CleanCSS = require("clean-css");
 const { minify: minifyHtml } = require("html-minifier-terser");
@@ -95,12 +99,60 @@ function formatBytes(bytes) {
   return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(2)} MiB` : `${(bytes / 1024).toFixed(1)} KiB`;
 }
 
+// 只合併首頁 head 中連續、沒有其他屬性的同組 defer 腳本。逐檔壓縮後才串接，
+// 保留跨檔全域名稱與舊首頁仍可能請求的單檔。組裝入口 user-content.js 繼續獨立載入。
+function bundleScripts(root) {
+  if (path.resolve(root) === path.resolve(__dirname, "..")) throw new Error("請指定發布目錄，不要改寫 repo 原始碼");
+  const index = path.join(root, "index.html");
+  const html = fs.readFileSync(index, "utf8");
+  const doc = parseDocument(html, { withStartIndices: true, withEndIndices: true });
+  const [head] = DomUtils.getElementsByTagName("head", doc, true, 1);
+  const groups = [];
+  for (const tag of head.children) {
+    if (tag.name !== "script" || tag.children.length || !Object.hasOwn(tag.attribs, "defer")
+        || Object.keys(tag.attribs).length !== 2 || !tag.attribs.src) continue;
+    const file = tag.attribs.src.split("?")[0];
+    const family = /^(user-content|tabletop)-[a-z0-9-]+\.js$/u.exec(file)?.[1];
+    if (!family) continue;
+    const code = fs.readFileSync(path.join(root, file), "utf8");
+    // 串接後只有第一份的指令序言會生效，不能混用嚴格與非嚴格模式。
+    const source = ts.createSourceFile(file, code, ts.ScriptTarget.Latest);
+    let strict = false;
+    for (const statement of source.statements) {
+      if (!ts.isExpressionStatement(statement) || !ts.isStringLiteral(statement.expression)) break;
+      if (["'use strict'", '"use strict"'].includes(statement.expression.getText(source))) strict = true;
+    }
+    const last = groups.at(-1);
+    if (!last || last.family !== family || last.strict !== strict || html.slice(last.end, tag.startIndex).trim()) {
+      groups.push({ family, strict, first: file, start: tag.startIndex, scripts: [] });
+    }
+    const group = groups.at(-1);
+    group.scripts.push(code);
+    group.end = tag.endIndex + 1;
+  }
+
+  let output = "", offset = 0;
+  for (const { first, start, end, scripts } of groups) {
+    if (scripts.length < 2) continue;
+    const name = path.basename(first, ".js") + ".bundle.js";
+    const code = scripts.join("\n;\n");
+    new Script(code, { filename: name }); // 檢查合併後的傳統腳本語法，不執行。
+    const version = createHash("sha256").update(code).digest("hex").slice(0, 16);
+    fs.writeFileSync(path.join(root, name), code, { flag: "wx" });
+    output += html.slice(offset, start) + `<script src="${name}?v=${version}" defer></script>`;
+    offset = end;
+    console.log(`${name}：合併 ${scripts.length} 支腳本，gzip ${formatBytes(zlib.gzipSync(code).length)}`);
+  }
+  if (offset) fs.writeFileSync(index, output + html.slice(offset));
+}
+
 async function main() {
   const root = path.resolve(process.argv[2] || "");
   if (!process.argv[2]) throw new Error("請指定發布目錄，例如 node tools/minify-site.js _site");
   if (root === path.resolve(__dirname, "..")) throw new Error("請指定發布目錄，不要壓縮 repo 原始碼");
   const results = [];
   for (const file of listFiles(root)) results.push(await minifyFile(root, file));
+  bundleScripts(root);
   const totals = {};
   for (const result of results) {
     const type = path.extname(result.file).slice(1);
@@ -125,4 +177,4 @@ if (require.main === module) {
     process.exit(1);
   });
 }
-module.exports = { listFiles, TERSER_OPTIONS, HTML_OPTIONS };
+module.exports = { listFiles, TERSER_OPTIONS, HTML_OPTIONS, bundleScripts };

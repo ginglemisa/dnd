@@ -2,6 +2,8 @@
 id: sage
 name: 賢者
 source: srd
+menuOrder: 30
+quickBuildOrder: 30
 abilities: [con, int, wis]
 feat: { id: 魔法學徒, spellList: wizard }
 skills: [奧祕, 歷史]

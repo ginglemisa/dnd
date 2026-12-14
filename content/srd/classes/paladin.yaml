@@ -132,6 +132,7 @@ features:
     name: 聖騎士斬技
     spells:
       - id: divine-smite
+        sourceKey: class-paladin-divine-smite
         freeUses: 1
     text: |
       你**始終準備**法術「至聖斬」。
@@ -197,6 +198,7 @@ features:
     pdfMerge: true
     spells:
       - id: find-steed
+        sourceKey: class-paladin-find-steed
         freeUses: 1
     text: |
       你**始終準備**法術「召喚坐騎」。

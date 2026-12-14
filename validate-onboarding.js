@@ -7,6 +7,7 @@ const path = require("node:path");
 const http = require("node:http");
 const { chromium, devices, webkit } = require("playwright");
 require("./tools/regression-legal-notice");
+const { seedQuickBuild, importQuickBuild } = require("./tools/regression-quick-build");
 
 const TABLETOP_COPY = [
   ["從這裡進入跑團模式", "角色準備好了，就可以開始冒險！\n\n打開右上角選單，找到「跑團模式」。這裡會集中顯示遊玩時常用的數值、動作與資源。\n\n按「下一步」，一起看看遊戲如何進行。", ["右上角選單", "跑團模式", "下一步"]],
@@ -1092,6 +1093,7 @@ async function main() {
     await openCharacter(page, url);
     await page.waitForFunction(() => window.onboardingTour && window.quickBuild && window.TabletopMode);
     if (process.argv.includes("--imports-only")) {
+      await verifyQuickBuildSafety(browser, url);
       await verifyCharacterHome(browser, url);
       await verifyQuickBuildBackgroundCards(browser, url);
       await verifyQuickBuildRaceCards(browser, url);
@@ -1116,6 +1118,7 @@ async function main() {
       () => verifyHomeGuides(browser, url),
       () => verifySubclassHelp(browser, url),
       () => verifySheetExitSafety(browser, url),
+      () => verifyQuickBuildSafety(browser, url),
       () => verifyIdentityGuidance(browser, url),
       () => verifyImports(browser, url),
       () => verifyImports(browser, url, { width: 390, height: 844 }),
@@ -2052,14 +2055,31 @@ async function verifyQuickBuildBackgroundCards(browser, url) {
   try {
     await openCharacter(page, url);
     await page.waitForFunction(() => window.quickBuild && window.getBackgroundRules);
-    const { cards, expected, summaries } = await page.evaluate(() => {
+    const fields = await page.evaluate(() => {
+      const checks = {};
+      function check(id, expected) {
+        const select = document.getElementById(id);
+        checks[id] = { actual: [...select.options].map(item => [item.value, item.label]), expected };
+      }
+      check("class", [["", "待選"], ...getCharacterClassCatalog().map(item => [item.id, item.name])]);
+      for (const [id, catalog] of [["background", getAllBackgroundRules()], ["race", getAllRaceRules()]]) {
+        check(id, [["", "待選"], ...Object.entries(catalog).map(([value, item]) => [value, formatContentSourceName(item.name, item.source)])]);
+      }
+      for (const { choice } of Object.values(getAllRaceRules())) {
+        if (choice) check(choice.id, [["", "--請選擇" + choice.label + "--"], ...choice.options.map(item => [item.value, item.label])]);
+      }
+      return checks;
+    });
+    for (const [id, { actual, expected }] of Object.entries(fields)) assert.deepEqual(actual, expected, id + " 依內容目錄填入");
+    const { cards, expected, summaries, order } = await page.evaluate(() => {
       quickBuild.open();
       const cards = Array.from(document.querySelectorAll("#quick-build-wizard [data-background]"), card => [card.dataset.background, card.querySelector("h4").textContent]);
       const summaries = Array.from(document.querySelectorAll("#quick-build-wizard [data-background] .quick-build-summary"), summary => summary.textContent);
       quickBuild.close(false);
       const expected = Object.keys(backgroundRules).map(id => [id, backgroundRules[id].name + getContentSourceLabel(getBackgroundSource(id))]);
-      return { cards, expected, summaries };
+      return { cards, expected, summaries, order: CoreRules.quickBuild.backgroundOrder };
     });
+    assert.deepEqual(cards.map(([id]) => id), order, "background cards follow the quick-build order");
     assert.deepEqual([...cards].sort(), [...expected].sort(), "quick build shows one card per background content file");
     for (const summary of summaries) assert.match(summary, /^技能熟練[^,]+、[^,]+起源專長[^,]+可調整屬性[^,、]+、[^,、]+、[^,、]+$/, "background card lists use 、");
     assert.deepEqual(errors, []);
@@ -2067,28 +2087,236 @@ async function verifyQuickBuildBackgroundCards(browser, url) {
   console.log("Quick build background cards cover every background content file.");
 }
 
-// 快速創角給新手的說明文字（quick-build.js 的常數）要涵蓋內容檔的每個選項，選項說明與詳情視窗也要實際顯示在創角視窗之上。
+// 快速創角的推薦、說明文字與規則摘要要涵蓋內容檔的每個選項，詳情視窗也要實際顯示在創角視窗之上。
+function verifyQuickBuildContent() {
+  const { readYamlFile, createSchemaValidators } = require("./tools/content/yaml");
+  const { checkAbilityPresetKeys, checkQuickBuildGuidance, checkLevelOneDefaults, checkQuickBuildLoadouts } = require("./tools/core-rules");
+  const { sortByMenuOrder } = require("./tools/content/menu-order");
+  const data = readYamlFile(path.join(__dirname, "content/srd/quick-build.yaml"));
+  const schema = createSchemaValidators(["core-rules", "quick-build"])["quick-build"];
+  assert.ok(schema(data));
+  assert.equal(schema({ ...data, backgroundOrder: ["stale"] }), false);
+  assert.equal(schema({ ...data, originFeatBlurbs: {} }), false);
+  const validateRace = createSchemaValidators(["feature", "feat", "race"]).race;
+  const elf = readYamlFile(path.join(__dirname, "content/srd/races/elf.yaml"));
+  assert.ok(validateRace(elf));
+  assert.equal(validateRace({ ...elf, quickBuildIntro: " " }), false);
+  for (const draftField of ["skill", "size", "cantrip", "feat"]) {
+    assert.equal(validateRace({ ...elf, choice: { ...elf.choice, draftField } }), false);
+  }
+  const check = changes => checkQuickBuildGuidance({ ...data, ...changes });
+  check({});
+  const { checkCatalogSelects } = require("./tools/content/site-sources");
+  const withChoice = (id, field) => checkCatalogSelects(new Map([["elf", { id: "elf", file: "elf.yaml",
+    choice: { id, options: field ? [{ cantripChoice: { field } }] : [] } }]]));
+  withChoice("elf-lineage", "high-elf-cantrip");
+  assert.throws(() => withChoice("elf-lineage", "missing-cantrip"), /elf.yaml.*missing-cantrip/u);
+  assert.throws(() => withChoice("missing-choice"), /elf.yaml.*missing-choice/u);
+  assert.throws(() => withChoice("gnome-lineage"), /elf.yaml.*gnome-lineage/u);
+  const sample = new Map([["a", { file: "a", menuOrder: 1, quickBuildOrder: 2 }], ["b", { file: "b", menuOrder: 2, quickBuildOrder: 1 }], ["c", { file: "c" }]]);
+  assert.deepEqual([...sortByMenuOrder(sample, "quickBuildOrder").keys()], ["b", "a", "c"]);
+  sample.get("a").quickBuildOrder = 1;
+  assert.throws(() => sortByMenuOrder(sample, "quickBuildOrder"), /quickBuildOrder/u);
+  for (const field of ["classTypeCopy", "weaponMasterySummaries", "mainHandNotes"]) {
+    const { [Object.keys(data[field])[0]]: entry, ...others } = data[field];
+    assert.throws(() => check({ [field]: { ...others, typo: entry } }),
+      error => error.message.includes(field) && error.message.includes("typo"));
+  }
+  assert.throws(() => check({ mainHandNotes: { ...data.mainHandNotes, fighter: {} } }), /mainHandNotes\.fighter/u);
+  assert.equal(schema({ ...data, levelOneDefaults: { wizard: { cantrips: ["light", "light"] } } }), false);
+  const classes = new Map(["wizard", "warlock", "rogue", "barbarian"].map(id =>
+    [id, readYamlFile(path.join(__dirname, "content/srd/classes", id + ".yaml"))]));
+  const loadout = (id, changes) => ({ [id]: { default: { ...data.loadouts[id].default, ...changes } } });
+  const checkEquipment = (id, changes) => checkQuickBuildLoadouts(loadout(id, changes), new Map([[id, classes.get(id)]]));
+  assert.equal(schema({ ...data, loadouts: loadout("wizard", { off: { 匕首: ["長棍", "匕首"] } }) }), false);
+  checkEquipment("wizard", {}); // 奧術法器（長棍）可作長棍
+  checkEquipment("barbarian", {}); // 手斧 ×4 可雙持
+  assert.throws(() => checkEquipment("wizard", { main: ["長劍"], off: { 長劍: [] } }), /主手.*長劍/u);
+  assert.throws(() => checkEquipment("wizard", { off: { 匕首: ["盾牌"] } }), /副手.*盾牌/u);
+  assert.throws(() => checkEquipment("wizard", { off: { 匕首: ["武藝"] } }), /副手.*武藝/u);
+  assert.throws(() => checkEquipment("rogue", { armor: "鎖子甲" }), /護甲.*鎖子甲/u);
+  assert.throws(() => checkEquipment("rogue", { main: ["短劍"], off: { 短劍: ["短劍"] } }), /副手.*短劍/u);
+  assert.throws(() => checkEquipment("barbarian", { main: ["巨斧"], off: { 巨斧: ["手斧"] } }), /雙手武器/u);
+  assert.throws(() => checkEquipment("barbarian", { main: ["手斧"], off: { 手斧: ["巨斧"] } }), /雙手武器/u);
+  const wizard = structuredClone(classes.get("wizard"));
+  wizard.equipment.A.items.push("鏈條");
+  assert.throws(() => checkQuickBuildLoadouts(loadout("wizard", { main: ["鏈條（武器）"], off: { "鏈條（武器）": [] } }),
+    new Map([["wizard", wizard]])), /主手.*鏈條/u);
+  // 最小法表區分戲法與一環。實際資料會經過建置的 SpellCatalog 和下方每一職業的草稿預填檢查。
+  const catalog = { getSpellIds: (_id, level) => level === "cantrips" ? ["light"] : ["mage-armor", "sleep"] };
+  const defaults = value => checkLevelOneDefaults(value, classes, catalog);
+  defaults({ wizard: { cantrips: ["light"] } });
+  assert.throws(() => defaults({ typo: { cantrips: ["light"] } }), /levelOneDefaults\.typo/u);
+  assert.throws(() => defaults({ wizard: { cantrips: ["sleep"] } }), /cantrips.*sleep/u);
+  assert.throws(() => defaults({ wizard: { spellbookSpells: [...data.levelOneDefaults.wizard.spellbookSpells, "shield"] } }), /起始法術書名額/u);
+  assert.throws(() => defaults({ barbarian: { weaponMasteries: ["長弓"] } }), /長弓/u);
+  assert.throws(() => defaults({ rogue: { weaponMasteries: ["巨斧"] } }), /不熟練.*巨斧/u);
+  defaults({ rogue: { weaponMasteries: ["短劍"] } });
+  assert.throws(() => defaults({ wizard: { spellbookSpells: ["sleep"], preparedSpells: ["mage-armor"] } }), /mage-armor.*法術書/u);
+  assert.throws(() => defaults({ warlock: { invocations: ["thirsting-blade"] } }), /thirsting-blade/u);
+  assert.throws(() => defaults({ rogue: { weaponMasteries: ["不存在的武器"] } }), /不存在的武器/u);
+  assert.throws(() => defaults({ rogue: { weaponMasteries: ["匕首", "短弓", "短劍"] } }), /weaponMasteries/u);
+  checkAbilityPresetKeys(data);
+  for (const [key, typo] of [["cleric:guardian", "cleric:guardain"], ["wizard", "wizard:typo"]]) {
+    const { [key]: preset, ...rest } = data.abilityPresets;
+    assert.ok(preset);
+    assert.throws(() => checkAbilityPresetKeys({ ...data, abilityPresets: { ...rest, [typo]: preset } }),
+      error => error.message.includes("abilityPresets") && error.message.includes(key) && error.message.includes(typo));
+  }
+}
+
+// 清單由公開的規則資料列舉，選項說明與詳情則在實際精靈中檢查。
+async function verifyQuickBuildOptions(page, openAt) {
+  const { skills, origins, styles, alignments, masteries, sizeHeights, notes } = await page.evaluate(() => {
+    const feats = type => Object.entries(getAllFeatRules())
+      .filter(([, rule]) => rule.type === type && rule.source !== "user").map(([id]) => id);
+    const { originFeatBlurbs, fightingStyleIntros, weaponMasterySummaries, alignmentDescriptions } = CoreRules.quickBuild;
+    const weapons = getEquipmentList("EQUIPMENT_WEAPON_DEFINITIONS")
+      .filter(item => ["simple", "martial"].includes(item.category) && item.mastery);
+    return {
+      skills: Object.entries(CharacterSkillAbilities).map(([id, ability]) => `${id}(${CoreRules.abilities[ability]})`),
+      origins: feats("origin"), styles: feats("style"),
+      alignments: [...document.getElementById("alignment").options].filter(item => item.value).map(item => [item.value, item.label]),
+      masteries: Object.fromEntries(weapons.map(item => [item.mastery, item.name])),
+      notes: { originFeatBlurbs, fightingStyleIntros, weaponMasterySummaries, alignmentDescriptions },
+      sizeHeights: CoreRules.quickBuild.sizeHeights
+    };
+  });
+  const options = selector => page.locator(selector).first().evaluate(select => [...select.options]
+    .filter(option => option.value).map(option => [option.value, option.label]));
+  const values = async selector => (await options(selector)).map(([value]) => value);
+  const note = selector => page.locator(selector).first().evaluate(select =>
+    select.closest(".quick-build-field").querySelector(".quick-build-option-note")?.textContent.trim() || "");
+  const checkNotes = async (selector, ids, expected) => {
+    for (const id of ids) {
+      await page.locator(selector).first().selectOption(id);
+      assert.ok(expected[id], `${selector}: missing note for ${id}`);
+      assert.equal(await note(selector), expected[id], `${selector}: note for ${id}`);
+    }
+  };
+  await openAt({ race: "human", background: null }, "race");
+  assert.deepEqual((await options("#quick-build-race-skill")).map(([, label]) => label), skills, "每項技能標示對應屬性");
+  assert.deepEqual(await values("#quick-build-race-feat"), origins);
+  await checkNotes("#quick-build-race-feat", origins, notes.originFeatBlurbs);
+  const sizes = await page.evaluate(() => Object.entries(getAllRaceRules())
+    .filter(([, race]) => race.sizes.length > 1).map(([key, race]) => [key, race.sizes]));
+  assert.deepEqual(Object.keys(sizeHeights).sort(), sizes.map(([key]) => key).sort());
+  for (const [race, choices] of sizes) {
+    await openAt({ race }, "race");
+    assert.deepEqual(await options("#quick-build-race-size"), choices.map(size => {
+      const height = sizeHeights[race][size];
+      assert.ok(height, `${race}: height ${size}`);
+      return [size, `${size}（${height}）`];
+    }));
+  }
+
+  const languages = ["dwarvish", "elvish"];
+  await openAt({ class: "fighter", levelOne: { languages } }, "level-one");
+  assert.deepEqual(await values("#quick-build-fighting-style"), styles);
+  await checkNotes("#quick-build-fighting-style", styles, notes.fightingStyleIntros);
+  const mastery = "[data-level-one-mastery]";
+  assert.ok((await values(mastery)).includes("長弓"), "fighter can choose ranged weapons");
+  const weaponNotes = Object.fromEntries(Object.entries(masteries).map(([name, weapon]) => [weapon, notes.weaponMasterySummaries[name]]));
+  await checkNotes(mastery, Object.values(masteries), weaponNotes);
+  await openAt({ class: "barbarian", levelOne: { languages, weaponMasteries: ["巨斧", "手斧"] } }, "level-one");
+  const melee = await values(mastery);
+  assert(melee.includes("巨斧") && !melee.includes("短弓") && !melee.includes("長弓"), "barbarian mastery options are melee-only");
+  assert.deepEqual(await options("#quick-build-alignment"), alignments);
+  await checkNotes("#quick-build-alignment", alignments.map(([value]) => value), notes.alignmentDescriptions);
+}
+
+async function verifyQuickBuildClasses(page, openAt) {
+  const { classes, types } = await page.evaluate(() => ({
+    classes: Object.keys(CoreRules.quickBuild.classCards), types: CoreRules.quickBuild.classTypes
+  }));
+  for (const key of classes) {
+    for (const { id } of types[key] || [{}]) {
+      await openAt({ class: key, classOptions: { classType: id } }, "class");
+      const { actual, expected } = await page.evaluate(key => {
+        const rules = getClassRules(key);
+        const primary = rules.primaryAbility;
+        const content = quickBuild.getDraft().selections.class.content;
+        return {
+          actual: [content.keyAbilityText, content.hitDie, content.spellcastingAbility, getPointBuyCost(content.abilities)],
+          expected: [(primary.all || primary.any).map(id => CoreRules.abilities[id]).join(primary.any ? "或" : "與"),
+            `D${rules.hitDie}，每級多一顆`, rules.spellcastingAbility || null, CoreRules.pointBuy.budget]
+        };
+      }, key);
+      assert.deepEqual(actual, expected, `${key} ${id || ""} 職業摘要或推薦購點`);
+      if (id) assert.ok((await page.locator('[data-flow-section="class-type"] .quick-build-lead').textContent()).trim(), `${key}: type guidance`);
+      if (id === "guardian") assert.deepEqual(await page.evaluate(() => {
+        const { armorTraining, weaponProficiencies } = quickBuild.getDraft().selections.class.content;
+        return [armorTraining, weaponProficiencies];
+      }), ["輕甲、中甲、重甲和盾牌", "簡易武器和軍用武器"], "守護者的選項熟練");
+    }
+    await openAt({ class: key }, "level-one");
+    const { defaults, choices } = await page.evaluate(key => ({
+      defaults: CoreRules.quickBuild.levelOneDefaults[key] || {},
+      choices: quickBuild.getDraft().choices.levelOne
+    }), key);
+    for (const [field, recommended] of Object.entries(defaults)) {
+      assert.deepEqual(choices[field].filter(Boolean), recommended, `${key}: ${field} recommendations are selectable and prefilled in order`);
+    }
+    const features = await page.evaluate(key => getClassRules(key).features.filter(feature => feature.level === 1).map(feature => feature.id), key);
+    const buttons = page.locator("[data-level-one-feature-view]");
+    assert(await buttons.count(), `${key}: no level 1 feature intro`);
+    for (const button of await buttons.all()) {
+      const id = await button.getAttribute("data-level-one-feature-view");
+      assert(features.includes(id), `${key}: unknown feature ${id}`);
+      await button.click();
+      const detail = page.locator("#quick-build-spell-detail-content");
+      assert(await detail.isVisible() && (await detail.textContent()).trim() && await detail.evaluate(node => node.classList.contains("is-rich-text")),
+        `${key}: no feature section ${id}`);
+      await page.locator(".quick-build-spell-detail-close").click();
+    }
+  }
+}
+
+async function verifyQuickBuildEquipment(page, openAt) {
+  const { loadouts, backgrounds, mainHandNotes } = await page.evaluate(() => ({
+    loadouts: CoreRules.quickBuild.loadouts, backgrounds: Object.keys(backgroundRules), mainHandNotes: CoreRules.quickBuild.mainHandNotes
+  }));
+  const checkTargets = async (owner, list, names) => {
+    const targets = await list.evaluate(node => [...node.querySelectorAll("[data-equipment-detail]")].map(button => {
+      const name = button.dataset.equipmentDetail;
+      if (!renderEquipmentDetailInto(document.createElement("div"), name)) throw new Error(`no detail for ${name}`);
+      return name;
+    }));
+    for (const name of names) if (/套組|甲$/u.test(name)) assert(targets.includes(name), `${owner}: ${name} is not linked`);
+  };
+  for (const [key, packages] of Object.entries(loadouts)) {
+    await openAt({ class: key }, "equipment");
+    const items = await page.evaluate(key => getClassRules(key).equipment.A.map(option =>
+      option.items.map(item => typeof item === "string" ? item : item.name || item.choose)), key);
+    const lists = page.locator('[data-flow-section="equipment-method"] .quick-build-equipment-list');
+    assert.equal(await lists.count(), items.length, key);
+    for (const [index, names] of items.entries()) await checkTargets(key, lists.nth(index), names);
+    for (const [id, pkg] of Object.entries(packages)) {
+      if (pkg.main.length < 2) continue;
+      await openAt({ class: key, classEquipmentMethod: id }, "equipment");
+      for (const main of pkg.main) {
+        await page.locator("#quick-build-equipment-main").selectOption(main);
+        const note = await page.locator("#quick-build-equipment-main").evaluate(select => select.closest(".quick-build-field").querySelector(".quick-build-option-note")?.textContent);
+        assert(note?.startsWith(main) && note.endsWith(mainHandNotes[key][main]), `${key}: main hand ${main}`);
+      }
+    }
+  }
+  for (const background of backgrounds) {
+    await openAt({ class: "barbarian", background }, "equipment");
+    const names = await page.evaluate(key => getBackgroundText(key).equipmentA.split("、"), background);
+    await checkTargets(background, page.locator('[data-flow-section="equipment-background"] .quick-build-equipment-list'), names);
+  }
+}
+
 async function verifyQuickBuildGuidanceCopy(browser, url) {
+  verifyQuickBuildContent();
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const errors = [];
   page.on("pageerror", error => errors.push(String(error)));
-  await page.route("**/quick-build.js?*", async route => {
-    const response = await route.fetch();
-    const source = (await response.text()).replace("  window.quickBuild = {", `
-      window.__quickBuildCopy = { ORIGIN_FEAT_BLURBS, FIGHTING_STYLE_INTROS, WEAPON_MASTERY_SUMMARIES, ALIGNMENT_DESCRIPTIONS, ALIGNMENT_OPTIONS, MAIN_HAND_NOTES, LEVEL_ONE_FEATURE_INTROS, RACE_SIZE_HEIGHTS, CLASS_ORDER, BACKGROUND_ORDER, CLASS_TYPE_COPY, CLASS_TYPE_OPTIONS, humanOriginFeatValues, fightingStyleFeatIds, weaponMasteryCatalog, allWeaponMasteryOptionsForClass, classEquipmentDefinition, classFeatureSectionHtml, equipmentItemNames, equipmentLinks, mainHandNote, presetBackground };
-      window.quickBuild = {`);
-    await route.fulfill({ response, body: source });
-  });
-  const openAt = async (choices, stepId) => {
-    await page.evaluate(([nextChoices, step]) => {
-      quickBuild.close(false);
-      const draft = quickBuild.createDraft();
-      Object.assign(draft.choices, { background: "soldier", race: "dwarf", backgroundWealth: "gold", classEquipmentMethod: "gold", ...nextChoices });
-      draft.ui.currentStepId = step;
-      dndStorage.setItem(quickBuild.storageKey, JSON.stringify(draft));
-      quickBuild.open();
-    }, [choices, stepId]);
-    await page.waitForTimeout(50);
+  const openAt = async (choices, step) => {
+    await page.evaluate(() => quickBuild.close(false));
+    await seedQuickBuild(page, { background: "soldier", race: "dwarf", backgroundWealth: "gold", classEquipmentMethod: "gold", ...choices }, step);
+    await page.evaluate(() => quickBuild.open());
   };
   const wizard = page.locator("#quick-build-wizard");
   const coveredAt = locator => locator.evaluate(element => {
@@ -2097,53 +2325,10 @@ async function verifyQuickBuildGuidanceCopy(browser, url) {
   });
   try {
     await openCharacter(page, url);
-    await page.waitForFunction(() => window.quickBuild && window.__quickBuildCopy && window.renderEquipmentDetailInto);
-    const problems = await page.evaluate(() => {
-      const copy = window.__quickBuildCopy;
-      const found = [];
-      for (const id of copy.humanOriginFeatValues()) if (!copy.ORIGIN_FEAT_BLURBS[id]) found.push(`origin feat ${id}`);
-      for (const id of copy.fightingStyleFeatIds()) if (!copy.FIGHTING_STYLE_INTROS[id]) found.push(`fighting style ${id}`);
-      const { simple, martial } = copy.weaponMasteryCatalog();
-      for (const { 精通: mastery } of [...simple, ...martial]) if (mastery && !copy.WEAPON_MASTERY_SUMMARIES[mastery]) found.push(`mastery ${mastery}`);
-      // 野蠻人的武器精通（picks 的 weapons: melee）只列近戰武器；戰士仍可選遠程武器。
-      const masteryNames = key => copy.allWeaponMasteryOptionsForClass(key).map(([name]) => name);
-      if (!masteryNames("barbarian").includes("巨斧") || ["短弓", "長弓"].some(name => masteryNames("barbarian").includes(name))) found.push("barbarian mastery options are not melee-only");
-      if (!masteryNames("fighter").includes("長弓")) found.push("fighter mastery options lost ranged weapons");
-      for (const [value] of copy.ALIGNMENT_OPTIONS) if (!copy.ALIGNMENT_DESCRIPTIONS[value]) found.push(`alignment ${value}`);
-      for (const key of Object.keys(copy.CLASS_TYPE_OPTIONS)) if (!copy.CLASS_TYPE_COPY[key]) found.push(`class type copy ${key}`);
-      const detailTargets = html => {
-        const template = document.createElement("template");
-        template.innerHTML = html;
-        return [...template.content.querySelectorAll("[data-equipment-detail]")].map(button => button.dataset.equipmentDetail);
-      };
-      const checkTargets = (owner, html, names) => {
-        const targets = detailTargets(html);
-        for (const name of targets) if (!renderEquipmentDetailInto(document.createElement("div"), name)) found.push(`${owner}: no detail for ${name}`);
-        // 套組與武器護甲是新手最需要看內容的物品，一定要能點開。
-        for (const name of names) if (/套組|甲$/u.test(name) && !targets.includes(name)) found.push(`${owner}: ${name} is not linked`);
-      };
-      for (const key of copy.CLASS_ORDER) {
-        const features = getClassRules(key).features;
-        const intros = copy.LEVEL_ONE_FEATURE_INTROS[key] || [];
-        if (!intros.length) found.push(`${key}: no level 1 feature intro`);
-        for (const { id } of intros) {
-          if (!features.some(feature => feature.id === id && feature.level === 1)) found.push(`${key}: unknown feature ${id}`);
-          if (!copy.classFeatureSectionHtml(key, id).trim()) found.push(`${key}: no feature section ${id}`);
-        }
-        for (const option of copy.classEquipmentDefinition(key)?.defaults || []) {
-          checkTargets(key, copy.equipmentLinks(copy.equipmentItemNames(option)), copy.equipmentItemNames(option));
-          if (option.main.length > 1) for (const name of option.main) if (!copy.mainHandNote(key, name)) found.push(`${key}: main hand ${name}`);
-        }
-      }
-      for (const key of copy.BACKGROUND_ORDER) {
-        const names = String(copy.presetBackground(key).text.equipmentA).split("、");
-        checkTargets(key, copy.equipmentLinks(names), names);
-      }
-      for (const [race, heights] of Object.entries(copy.RACE_SIZE_HEIGHTS)) for (const size of getRaceRules(race).sizes) if (!heights[size]) found.push(`${race}: height ${size}`);
-      for (const race of Object.keys(getAllRaceRules())) if (getRaceRules(race).sizes.length > 1 && !copy.RACE_SIZE_HEIGHTS[race]) found.push(`${race}: size heights`);
-      return found;
-    });
-    assert.deepEqual(problems, [], "quick build guidance copy covers every content option and every equipment link opens a detail");
+    await page.waitForFunction(() => window.quickBuild && window.renderEquipmentDetailInto);
+    await verifyQuickBuildOptions(page, openAt);
+    await verifyQuickBuildClasses(page, openAt);
+    await verifyQuickBuildEquipment(page, openAt);
 
     // 名詞與角色卡一致：歌利亞用祖源名稱，龍裔的傷害類型用閃電，裝備沿用「初始裝備」。
     await openAt({ race: "goliath", raceOptions: { ancestry: await page.evaluate(() => getRaceRules("goliath").choice.options[0].draftValue) } }, "race");
@@ -2258,8 +2443,7 @@ async function verifyQuickBuildGuidanceCopy(browser, url) {
   console.log("Quick build guidance copy covers every option; details and tips open above the wizard.");
 }
 
-// 快速創角的種族卡片說明、血統短評與完成摘要是 quick-build.js 自己的文字（以種族 ID 與草稿血統值為 key），
-// 種族與血統取自種族內容檔：每個種族都有卡片與說明，每個血統選項都有完整的完成摘要。
+// 依種族目錄逐一操作，核對創角短評與依角色選擇組成的完成摘要。
 async function verifyQuickBuildRaceCards(browser, url) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const errors = [];
@@ -2299,6 +2483,29 @@ async function verifyQuickBuildRaceCards(browser, url) {
           await wait();
           const complete = page.querySelector(".quick-build-complete")?.innerText || "";
           if (!complete.includes(rules.name) || /undefined|：(?:\n|$)/u.test(complete)) found.push(`${race}/${option?.value || "-"}: completion「${complete}」`);
+          const expectLine = text => {
+            if (!complete.includes(text)) found.push(`${race}/${option?.value || "-"}: missing「${text}」in「${complete}」`);
+          };
+          expectLine(`體型：${sizeChoice.size || rules.sizes[0]}`);
+          expectLine(`速度：${option?.speed || rules.speed} 呎`);
+          if (rules.darkvision) expectLine(`黑暗視覺：${option?.darkvision || rules.darkvision} 呎`);
+          if (race === "dragonborn") {
+            expectLine(`血統：${option.name}`);
+            expectLine(`吐息與抗性：${getDamageTypeLabel(option.resistance)}（吐息造成此傷害，受到此傷害時減半）`);
+          }
+          if (race === "tiefling") {
+            expectLine(`邪魔遺贈：${option.short}`);
+            expectLine(`傷害抗性：${getDamageTypeLabel(option.resistance)}（此傷害減半）`);
+          }
+          for (const spell of [...rules.spells, ...(option?.spells || [])]) {
+            const name = SpellCatalog.getSpell(spell.spellId).nameZh;
+            expectLine(spell.level === 1 ? name : `${name}（${spell.level} 級）`);
+          }
+          if (raceOptions.cantrip) {
+            const spells = [...rules.spells, { spellId: raceOptions.cantrip, level: 1 }, ...option.spells];
+            expectLine("種族法術：" + spells.map(({ spellId, level }) =>
+              SpellCatalog.getSpell(spellId).nameZh + (level > 1 ? `（${level} 級）` : "")).join("、"));
+          }
           quickBuild.close(false);
         }
       }
@@ -2429,81 +2636,169 @@ async function verifyShareModeEntries(browser, url) {
   console.log("Share mode: identity selects locked, quick-build and sheet tour closed, tabletop tour preserves data, failed share isolates the workspace and returns home.");
 }
 
+// 透過商店公開的 wallet 介面建立一次已結帳草稿，讓每個匯入情境都從相同狀態開始。
+// 購物簽章、餘額與暫存品項都由創角流程產生，商店 UI 另由 validate-spell-search 驗證。
+async function makeOnboardingPurchase(page, url) {
+  await openCharacter(page, url);
+  await seedQuickBuild(page, {
+    background: "soldier", race: "dwarf", class: "barbarian", alignment: "TN",
+    backgroundWealth: "gold", classEquipmentMethod: "gold",
+    classOptions: { skills: ["察覺", "求生"] },
+    levelOne: { languages: ["dwarvish", "elvish"], weaponMasteries: ["巨斧", "手斧"] }
+  }, "equipment");
+  const { amounts, purchased, choices } = await page.evaluate(async () => {
+    quickBuild.open();
+    const shop = window.EquipmentShop;
+    let wallet;
+    try {
+      window.EquipmentShop = { ...shop, open: options => { wallet = options.wallet; } };
+      document.getElementById("quick-build-shop-open").click();
+      const purchased = await wallet.purchaseItems([
+        { name: "繩索", gearName: "", amount: 1, currency: "金幣", quantity: 2 },
+        { name: "火把", gearName: "", amount: 1, currency: "銅幣", quantity: 1 }
+      ]);
+      return { amounts: [wallet.formatAmount(1234), MoneyTracker.formatAmount(1234)], purchased, choices: quickBuild.getDraft().choices };
+    } finally {
+      window.EquipmentShop = shop;
+      quickBuild.close(false);
+    }
+  });
+  assert.deepEqual(amounts, ["12 金幣 3 銀幣 4 銅幣", "1 白金幣 2 金幣 3 銀幣 4 銅幣"], "創角／角色卡的幣值進位");
+  assert.equal(purchased, true);
+  return choices;
+}
+
+async function verifyQuickBuildSafety(browser, url) {
+  const page = await browser.newPage({ reducedMotion: "reduce" });
+  try {
+    const choices = await makeOnboardingPurchase(page, url);
+    await page.evaluate(async () => {
+      applyStateObject({ ...collectStateObject(), characterName: "保留的角色", class: "wizard", level: "3" });
+      Inventory.add({ itemId: "長劍", quantity: 1 });
+      ClassOptionMemory.remember("druid", { level: 3, values: { "druid-land": "arid" } });
+      dndStorage.setItem("dnd.spellManagementMemories.v1", JSON.stringify({ version: 1, classes: { wizard: { level: 3, entries: [] } } }));
+      if (!await saveAllFields()) throw new Error("未建立原始角色");
+    });
+    for (const scenario of ["abort", "exception", "commit"]) {
+      await seedQuickBuild(page, choices);
+      const before = await page.evaluate(async scenario => {
+        if (!await flushPendingAutosave()) throw new Error("未儲存草稿");
+        const original = WorkspaceCharacters.getActive();
+        quickBuild.open();
+        window.writes = 0;
+        const put = IDBObjectStore.prototype.put;
+        const fill = window.fillSaves;
+        window.undoQuickFailure = () => { IDBObjectStore.prototype.put = put; window.fillSaves = fill; };
+        if (scenario === "exception") window.fillSaves = () => { window.fillSaves = fill; throw new Error("test quick import"); };
+        IDBObjectStore.prototype.put = function (...args) {
+          const request = put.apply(this, args);
+          if (this.name === "characters") {
+            window.writes++;
+            // 先扣住 IndexedDB 的完成通知，避免在工作區已經解開 Promise 之後才觀察。
+            const complete = this.transaction.oncomplete;
+            this.transaction.oncomplete = function (event) {
+              window.finishQuickSave = () => complete.call(this, event);
+            };
+            if (scenario === "abort") this.transaction.abort();
+          }
+          return request;
+        };
+        return original;
+      }, scenario);
+      await page.locator("[data-import-mobile-card]").click();
+      await page.getByRole("button", { name: "刪除並匯入", exact: true }).click();
+      if (scenario === "commit") {
+        await page.waitForFunction(() => Boolean(window.finishQuickSave));
+        assert.equal(await page.locator('[data-variant="quick-build-complete"]').count(), 0, "角色提交前不能顯示成功");
+        await page.evaluate(() => window.finishQuickSave());
+      }
+      await page.waitForFunction(() => document.querySelector(".app-dialog__header h2")?.textContent.startsWith("角色卡"));
+      const after = await page.evaluate(async () => {
+        window.undoQuickFailure();
+        const active = WorkspaceCharacters.getActive();
+        return { active, stored: await WorkspaceCharacters.get(active.id), state: collectStateObject(),
+          completed: Boolean(document.querySelector('[data-variant="quick-build-complete"]')), writes };
+      });
+      assert.equal(after.completed, scenario === "commit", scenario);
+      assert.equal(after.writes, scenario === "exception" ? 0 : 1);
+      assert.deepEqual(after.active, after.stored);
+      assert.deepEqual(after.state, after.stored.state);
+      if (scenario !== "commit") {
+        assert.deepEqual(after.stored, before);
+        assert.equal(await page.evaluate(() => ClassOptionMemory.get("druid")?.values["druid-land"]), "arid");
+        const flushed = await page.evaluate(async () => {
+          if (!await flushPendingAutosave()) throw new Error("復原後無法存檔");
+          return WorkspaceCharacters.get(WorkspaceCharacters.getActive().id);
+        });
+        assert.deepEqual(flushed, before, "復原後的下一次自動存檔也不能改動原角色、設定和草稿");
+      } else {
+        assert.equal(after.stored.state.class, "barbarian");
+        assert.notEqual(after.stored.revision, before.revision);
+      }
+      await page.locator(".app-dialog__close").click();
+    }
+    for (const raw of ['{"version":99,"choices":{"future":true}}', "{", "", '{"version":12,"choices":[]}']) {
+      const retained = await page.evaluate(async raw => {
+        dndStorage.setItem(quickBuild.storageKey, raw);
+        if (!await flushPendingAutosave()) throw new Error("無法存入測試草稿");
+        quickBuild.open();
+        quickBuild.close();
+        return dndStorage.getItem(quickBuild.storageKey);
+      }, raw);
+      assert.equal(retained, raw, "不能清除或覆寫無法還原的草稿");
+      await page.getByRole("button", { name: "保留進度", exact: true }).click();
+      assert.equal(await page.evaluate(() => quickBuild.saveDraft()), false);
+      assert.equal(await page.evaluate(() => dndStorage.getItem(quickBuild.storageKey)), raw);
+    }
+    await page.evaluate(() => quickBuild.open());
+    await page.getByRole("button", { name: "重置快速創角", exact: true }).click();
+    await page.locator(".quick-build-close").click();
+    assert.equal(await page.evaluate(() => JSON.parse(dndStorage.getItem(quickBuild.storageKey)).version === quickBuild.createDraft().version), true);
+  } finally { await page.close(); }
+}
+
 async function verifyImports(browser, url, viewport = { width: 1280, height: 800 }) {
   const page = await browser.newPage({ viewport });
   await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
-  // Exercise the real private importer using a deterministic draft, retaining its
-  // confirmation and result dialogs; no extra production API is needed.
-  await page.route("**/quick-build.js?*", async route => {
-    const response = await route.fetch();
-    const source = (await response.text()).replace("  window.quickBuild = {", `
-      window.prepareOnboardingImport = () => {
-        draft = createDraft();
-        Object.assign(draft.choices, {
-          background: 'soldier', race: 'dwarf', class: 'barbarian', alignment: 'TN',
-          backgroundWealth: 'gold', classEquipmentMethod: 'gold',
-          classOptions: { skills: ['察覺', '求生'] },
-          levelOne: { languages: ['矮人語', '精靈語'], weaponMasteries: ['巨斧', '手斧'] }
-        });
-        reconcileDraft(draft);
-        draft.choices.shop = { funding: shopFundingSignature(draft), items: [
-          { name: '繩索', gearName: '', amount: 1, currency: '金幣', quantity: 2 },
-          { name: '火把', gearName: '', amount: 1, currency: '銅幣', quantity: 1 }
-        ] };
-        reconcileDraft(draft);
-        draft.ui.currentStepId = 'level-one-review';
-        draft.ui.view = 'review';
-        saveDraft();
-      };
-      // Imports every default equipment package (each main-hand choice) into a reset card through the real importer.
-      window.probeInventoryImport = () => Object.keys(CLASS_EQUIPMENT_LOADOUTS).map(key => [key, classEquipmentDefinition(key)]).flatMap(([classKey, definition], classIndex) =>
-        definition.defaults.flatMap(pkg => pkg.main.map(main => {
-          const backgrounds = Object.keys(backgroundRules);
-          const off = (pkg.off[main] || [])[0] || null;
-          draft = createDraft();
-          Object.assign(draft.choices, {
-            background: backgrounds[classIndex % backgrounds.length], race: 'dwarf', class: classKey, backgroundWealth: 'default',
-            classEquipmentMethod: pkg.id, classEquipmentOptions: { mainHand: main, offHand: off, instrument: pkg.instrument ? '風笛' : null },
-            classOptions: { tools: ['風笛', '鼓', '揚琴'] }
-          });
-          reconcileDraft(draft);
-          const warnings = [];
-          resetMobileCardForImport(warnings);
-          setMobileField('class', classKey, warnings, '職業');
-          importMobileEquipment(warnings);
-          return {
-            key: classKey + ':' + pkg.id + ':' + main + ':' + draft.choices.background,
-            warnings: warnings.filter(text => /主手|副手|護甲|初始裝備|攜帶物品/u.test(text)),
-            slots: [document.getElementById('mainHand').value, document.getElementById('offHand').disabled ? '' : document.getElementById('offHand').value, document.getElementById('armor').value],
-            expected: [main, off || '', pkg.armor || ''],
-            initial: Inventory.hasInitialEquipment(),
-            customs: Inventory.entries().filter(entry => !entry.itemId).map(entry => entry.name),
-            weights: Inventory.entries().filter(entry => !entry.itemId).map(entry => [entry.name, entry.weight ?? null]),
-            holySymbol: Inventory.entries().some(entry => entry.itemId === "徽章（附於布料／盾牌）")
-          };
-        })));
-      window.quickBuild = {`);
-    await route.fulfill({ response, body: source });
-  });
   if (viewport.width >= 1024) {
     // Every default equipment package lands in the inventory before the hands and armor are written,
     // so the inventory-limited equipment selects accept the quick-build loadout.
     await openCharacter(page, url);
-    await page.waitForFunction(() => window.probeInventoryImport && window.Inventory);
-    const probes = await page.evaluate(() => window.probeInventoryImport());
-    assert(probes.length >= 12, "every class package is probed");
-    for (const probe of probes) {
-      assert.deepEqual(probe.warnings, [], `${probe.key} imports equipment without warnings`);
-      assert.deepEqual(probe.slots, probe.expected, `${probe.key} keeps the quick-build loadout`);
-      assert.equal(probe.initial, true, `${probe.key} marks initial equipment for the PDF`);
-      assert.deepEqual(probe.customs.filter(name => name !== "法術書" && !name.endsWith("擇一")), [], `${probe.key} maps starting equipment to catalog items`);
-      if (probe.key.startsWith("wizard:")) assert.deepEqual(probe.weights.filter(([name]) => name === "法術書"), [["法術書", 3]], `${probe.key} gives the 3 lb spellbook`);
-      if (/^(cleric|paladin):/u.test(probe.key)) assert.equal(probe.holySymbol, true, `${probe.key} gives the emblem holy symbol`);
+    const { loadouts, backgrounds } = await page.evaluate(() => ({
+      loadouts: CoreRules.quickBuild.loadouts,
+      backgrounds: Object.keys(backgroundRules)
+    }));
+    let count = 0;
+    for (const [index, [classKey, packages]] of Object.entries(loadouts).entries()) {
+      const background = backgrounds[index % backgrounds.length];
+      for (const [id, pkg] of Object.entries(packages)) for (const mainHand of pkg.main) {
+        const offHand = pkg.off[mainHand][0] || null;
+        const key = `${classKey}:${id}:${mainHand}:${background}`;
+        await importQuickBuild(page, {
+          background, race: "dwarf", class: classKey, backgroundWealth: "default",
+          classEquipmentMethod: id, classEquipmentOptions: { mainHand, offHand, instrument: "風笛" },
+          classOptions: { tools: ["風笛", "鼓", "揚琴"] }
+        });
+        count++;
+        const probe = await page.evaluate(() => ({
+          slots: [document.getElementById("mainHand").value, document.getElementById("offHand").disabled ? "" : document.getElementById("offHand").value, document.getElementById("armor").value],
+          initial: Inventory.hasInitialEquipment(),
+          customs: Inventory.entries().filter(entry => !entry.itemId).map(entry => entry.name),
+          weights: Inventory.entries().filter(entry => !entry.itemId).map(entry => [entry.name, entry.weight ?? null]),
+          holySymbol: Inventory.entries().some(entry => entry.itemId === "徽章（附於布料／盾牌）")
+        }));
+        assert.deepEqual(probe.slots, [mainHand, offHand || "", pkg.armor || ""], `${key} keeps the quick-build loadout`);
+        assert.equal(probe.initial, true, `${key} marks initial equipment for the PDF`);
+        assert.deepEqual(probe.customs.filter(name => name !== "法術書" && !name.endsWith("擇一")), [], `${key} maps starting equipment to catalog items`);
+        if (classKey === "wizard") assert.deepEqual(probe.weights.filter(([name]) => name === "法術書"), [["法術書", 3]], `${key} gives the 3 lb spellbook`);
+        if (["cleric", "paladin"].includes(classKey)) assert.equal(probe.holySymbol, true, `${key} gives the emblem holy symbol`);
+      }
     }
+    assert(count >= 12, "every class package is probed");
   }
+  const choices = await makeOnboardingPurchase(page, url);
   for (const scenario of ["cancel", "complete", "warning", "failure", "pdf", "share", "close", "stored-manual-close", "stored-manual-escape"]) {
     await openCharacter(page, url);
-    await page.waitForFunction(() => window.prepareOnboardingImport && window.onboardingTour);
     if (scenario.startsWith("stored-manual-")) {
       await page.evaluate(async () => {
         document.getElementById("weapon-attack-automation").checked = false;
@@ -2514,7 +2809,7 @@ async function verifyImports(browser, url, viewport = { width: 1280, height: 800
         await flushPendingAutosave();
       });
       await page.reload();
-      await page.waitForFunction(() => window.prepareOnboardingImport && window.onboardingTour);
+      await page.waitForFunction(() => window.quickBuild && window.onboardingTour);
       assert.equal(await page.inputValue("#atk-main-name"), "舊角色的自訂攻擊");
     }
     if (scenario === "complete") {
@@ -2533,10 +2828,10 @@ async function verifyImports(browser, url, viewport = { width: 1280, height: 800
         await flushPendingAutosave();
       });
       await page.reload();
-      await page.waitForFunction(() => window.prepareOnboardingImport && window.onboardingTour);
+      await page.waitForFunction(() => window.quickBuild && window.onboardingTour);
     }
+    await seedQuickBuild(page, choices);
     await page.evaluate(scenario => {
-      prepareOnboardingImport();
       if (scenario === "warning") window.fillSkills = null;
       if (scenario === "failure") window.fillSaves = () => { throw new Error("test import failure"); };
       if (scenario === "pdf") window.downloadQuickBuildCompactPdf = async () => { window.pdfRequested = true; };

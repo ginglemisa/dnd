@@ -3,8 +3,8 @@
  * 角色能力視窗、補齊職業選項提示與缺項檢查、使命／升級戲法與職業選項記憶接線
  * （傳統 script，不使用 defer）。職業資料以 class-content.generated.js 為準（由 content/ 職業內容檔建置）。
  *
- * - 自 index.html 原封搬出，於第一段內嵌角色卡 script 之前同步載入，
- *   維持全域名稱供 index.html、pdf-launcher.js、spell-sources.js、spellbook.js、
+ * - 於 sheet-character.js 之前同步載入，
+ *   維持全域名稱供角色卡、pdf-launcher.js、spell-sources.js、spellbook.js、
  *   onboarding-tour.js、action-panel.js、tabletop-*.js 等呼叫。
  * - 只放函式與狀態宣告；頂層只登記 window.getAgonizingBlastSelections
  *   與 spellmanagementchange 監聽。種族／背景能力、AC 與核心事件綁定、初始化仍在 index.html。
@@ -224,24 +224,34 @@ function getActiveWeaponMasteryPicks() {
 }
 
 function getWeaponMasteryWeapon(name) {
+  if (!name) return null;
   return (typeof getAllWeapons === "function" ? getAllWeapons() : []).find(weapon => weapon.名稱 === name) || null;
 }
 
 function renderClassPickChoices() {
   // 武器與熟練判斷在 index.html 後段的 script 定義；早於它們的呼叫先略過，之後的重繪會補上。
   if (typeof getAllWeapons !== "function" || typeof isWeaponProficient !== "function") return;
+  const controls = getWeaponMasteryPickControls();
+  if (!controls.length) return;
   const allWeapons = getAllWeapons().filter(weapon => !isFixedHandChoice(weapon.名稱) && hasMeaningfulEquipmentValue(weapon.精通) && isWeaponProficient(weapon));
   // picks 的 weapons: melee（例如野蠻人）只列近戰武器。
   const meleeOnly = new Set((window.getCharacterClassEntries?.() || []).flatMap(entry =>
     window.getClassPicks?.(entry.classId, 20, { kind: "weaponMastery", subclassId: entry.subclassId }) || [])
     .filter(({ pick }) => pick.weapons === "melee").map(({ feature }) => feature.id));
-  // 近戰看武器定義（index.html 的 getWeaponDefinition()）。
-  const isMelee = weapon => getWeaponDefinition(weapon)?.kind === "melee";
-  getWeaponMasteryPickControls().forEach(select => {
-    const current = select.value;
-    const weapons = meleeOnly.has(select.dataset.classPick) ? allWeapons.filter(isMelee) : allWeapons;
-    select.replaceChildren(new Option("-- 請選擇武器 --", ""), ...weapons.map(weapon => new Option(`${window.formatEquipmentName?.(weapon.名稱) ?? weapon.名稱}（${weapon.精通}）`, weapon.名稱)));
-    if (weapons.some(weapon => weapon.名稱 === current)) select.value = current;
+  // 同一輪共用選項文字。熟練、作品或名稱異動時重建，僅等級或選擇變動則保留原選項。
+  const choices = allWeapons.map(weapon => ({
+    weapon, value: weapon.名稱, label: `${window.formatEquipmentName?.(weapon.名稱) ?? weapon.名稱}（${weapon.精通}）`
+  }));
+  const melee = meleeOnly.size ? choices.filter(({ weapon }) => getWeaponDefinition(weapon)?.kind === "melee") : [];
+  controls.forEach(select => {
+    const options = meleeOnly.has(select.dataset.classPick) ? melee : choices;
+    const existing = select.options;
+    if (existing.length !== options.length + 1 || options.some(({ value, label }, index) =>
+      existing[index + 1].value !== value || existing[index + 1].textContent !== label)) {
+      const current = select.value;
+      select.replaceChildren(new Option("-- 請選擇武器 --", ""), ...options.map(({ value, label }) => new Option(label, value)));
+      if (options.some(option => option.value === current)) select.value = current;
+    }
     if (select.dataset.classPickBound === "true") return;
     select.dataset.classPickBound = "true";
     select.addEventListener("change", () => {
@@ -257,8 +267,9 @@ function renderClassPickChoices() {
 
 // 依目前等級顯示選單數量；同一能力的其他選單已選的武器不可重複選；「查看」顯示所選武器的精通說明。
 function syncClassPickChoices() {
-  const counts = new Map(getActiveWeaponMasteryPicks().map(({ feature, count }) => [feature.id, count]));
   const controls = getWeaponMasteryPickControls();
+  if (!controls.length) return;
+  const counts = new Map(getActiveWeaponMasteryPicks().map(({ feature, count }) => [feature.id, count]));
   // 自訂專長列旁已選的精通武器（feat-ui.js）也不能重複選。
   const userPicks = typeof getUserFeatRowChoice === "function"
     ? Array.from(document.querySelectorAll("#feats-area > .form-row")).flatMap(row => getUserFeatRowChoice(row).masteries) : [];
@@ -522,7 +533,7 @@ function getClassOptionAttackNote(id, level = getClassFeatureClassLevel(getClass
 // 這一手是不是遠程武器（能力攻擊備註的 attackNoteWeapons: melee 用）：自動計算時看裝備下拉，
 // 手動填寫時看攻擊名稱能不能對到遠程武器；對不到的（自訂名稱）當作近戰，由玩家自行刪改備註。
 function isRangedWeaponAttack(hand) {
-  // 投擲的臨時武器是遠程攻擊（index.html 的 isImprovisedThrownHand）。
+  // 投擲的臨時武器是遠程攻擊（sheet-equipment.js 的 isImprovisedThrownHand）。
   if (isWeaponAttackAutomationEnabled() && window.isImprovisedThrownHand?.(hand)) return true;
   const name = isWeaponAttackAutomationEnabled()
     ? document.getElementById(hand === "main" ? "mainHand" : "offHand")?.value || ""
@@ -1001,7 +1012,7 @@ function renderMetamagicOptions() {
 
     return `<article class="feature-choice-card feature-choice-card--metamagic">
       <label class="feature-choice-card__heading" for="${checkboxId}">
-        <input type="checkbox" id="${checkboxId}" data-metamagic-name="${escapeHtml(option.name)}"${checked}>
+        <input type="checkbox" id="${checkboxId}" data-metamagic-name="${escapeHtml(option.name)}"${checked} data-character-field>
         <strong>${escapeHtml(option.name)}</strong>
         ${detail ? `<span class="feature-choice-card__meta">${escapeHtml(detail)}</span>` : ""}
       </label>
@@ -1084,7 +1095,7 @@ function renderUserClassOptionViews() {
 window.renderUserClassOptionViews = renderUserClassOptionViews;
 
 // ── 選項庫（21.37，user-content.js）：掛職業的庫是上排頁籤（插在「背景」前面），掛子職的庫是「特性」頁下排「子職」後面的分頁；
-// 掛種族的接在種族頁特質後面（index.html 的 updateRaceFeature），掛專長的在數值頁的專長方框（feat-ui.js）。只有角色符合掛的位置時才出現。
+// 掛種族的接在種族頁特質後面（sheet-features.js 的 updateRaceFeature），掛專長的在數值頁的專長方框（feat-ui.js）。只有角色符合掛的位置時才出現。
 // 頁籤與面板由這裡依 UserContent.getCharacterOptionLibraryTabs() 建立與移除（ID 用庫 ID，不存檔）；內容由 UserContent.renderOptionLibraryBlock() 畫。
 let characterFeatureLibraryView = "";
 
@@ -1302,7 +1313,7 @@ function renderEldritchInvocations(options = {}) {
       const slotLabel = checkCount > 1 ? `選擇 ${invocation.name}（第 ${slotIndex + 1} 次）` : `選擇 ${invocation.name}`;
       const checked = isWarlock && (invocation.id === PACT_OF_THE_TOME_INVOCATION_ID
         ? pactTomeInvocationRemembered : previousChecked.has(checkboxId)) ? " checked" : "";
-      return `<span class="feature-choice-card__invocation-pick"><label class="inline-check-label"><input type="checkbox" id="${checkboxId}" data-invocation-index="${index}" data-invocation-slot="${slotIndex + 1}" data-invocation-id="${escapeHtml(invocation.id)}" data-invocation-name="${escapeHtml(invocation.name)}" aria-label="${escapeHtml(slotLabel)}"${checked}></label></span>`;
+      return `<span class="feature-choice-card__invocation-pick"><label class="inline-check-label"><input type="checkbox" id="${checkboxId}" data-invocation-index="${index}" data-invocation-slot="${slotIndex + 1}" data-invocation-id="${escapeHtml(invocation.id)}" data-invocation-name="${escapeHtml(invocation.name)}" aria-label="${escapeHtml(slotLabel)}"${checked} data-character-field></label></span>`;
     }).join("");
     const repeatableChecks = invocation.repeatable ? checks.split(/(?=<span class="feature-choice-card__invocation-pick">)/u) : [];
     const primaryCheck = invocation.repeatable ? repeatableChecks.shift() : checks;
@@ -1310,7 +1321,7 @@ function renderEldritchInvocations(options = {}) {
     const agonizingTargets = invocation.id === AGONIZING_BLAST_INVOCATION_ID
       ? Array.from({ length: checkCount }, (_, slotIndex) => {
         const checkboxId = getInvocationCheckboxId(index, slotIndex + 1);
-        return `<select id="${getAgonizingBlastSelectId(index, slotIndex + 1)}" data-agonizing-blast-slot="${slotIndex + 1}" data-checkbox-id="${checkboxId}" hidden><option value="">--選擇契術師傷害戲法--</option></select>`;
+        return `<select id="${getAgonizingBlastSelectId(index, slotIndex + 1)}" data-agonizing-blast-slot="${slotIndex + 1}" data-checkbox-id="${checkboxId}" hidden data-character-field><option value="">--選擇契術師傷害戲法--</option></select>`;
       }).join("")
       : "";
     const hasAgonizingSelection = invocation.id === AGONIZING_BLAST_INVOCATION_ID
@@ -1336,7 +1347,8 @@ function renderEldritchInvocations(options = {}) {
   });
   syncWarlockInvocationStates();
   renderInvocationFeatChoices(previousFeats);
-  syncDerivedFeatRows();
+  // 非契術師讀檔時，祈喚已全數取消，待還原專長選單後再一起同步。
+  if (!characterStateLoadDepth || window.hasCharacterClass?.("warlock")) syncDerivedFeatRows();
   syncAgonizingBlastSelections({ notify: false });
   output.querySelectorAll("select[data-agonizing-blast-slot]").forEach(select => {
     const previous = previousTargets.get(select.id) || "";
@@ -1395,8 +1407,9 @@ function updateEldritchInvocationSectionVisibility() {
     updateWarlockInvocationSummary();
     updateACDisplay();
     populateHandAttacks();
+    // 只有祈喚勾選可能在此改變專長來源，其他職業已由職業／等級更新同步。
+    syncDerivedFeatRows();
   }
-  syncDerivedFeatRows();
   updateClassFeatureChoiceReminder();
 }
 
@@ -2091,7 +2104,7 @@ function getClassStaticControlIds(classId) {
 // 記憶裡的這個 ID 是不是這個職業「特性」頁（或它的附錄）的控制項（起始職業的記憶還有工具、語言這些數值頁的欄位，兼職不收）。
 function isMulticlassOptionKey(classId, id) {
   if (id === "druid-land") return classId === "druid";
-  // 兼職工具列的選擇（C5，index.html 的 syncClassToolRows）：和其他職業選項一樣記在這台裝置、加回時還原。
+  // 兼職工具列的選擇（C5，sheet-proficiencies.js 的 syncClassToolRows）：和其他職業選項一樣記在這台裝置、加回時還原。
   if (/^multiclass-tool-[1-9]$/u.test(id)) return true;
   if (getClassStaticControlIds(classId).has(id)) return true;
   // 屬性值提升的專長格（feat-choice-<職業>-level-N）是頂層欄位（C5），不進 options。
@@ -2434,7 +2447,10 @@ function syncCharacterFeatureTitles() {
   syncClassContentVersion();
 }
 
+// 快選只供瀏覽。真正的角色選擇仍由表單還原，首次開啟視窗時再依最新選項建立按鈕。
+let characterFeaturePickerReady = false;
 function renderCharacterFeaturePicker() {
+  if (!characterFeaturePickerReady) return;
   document.querySelectorAll("#character-features-picker [data-feature-picker]").forEach(group => {
     const field = group.dataset.featurePicker;
     const select = document.getElementById(field);
@@ -2716,8 +2732,9 @@ function getCharacterFeatureLevelNavTop(body) {
 // 目前所在區段：捲動區頂端以上的最後一個段落；還沒捲到第一個段落時算第一段。
 function getCurrentCharacterFeatureLevelNavKey(sections) {
   const body = getCharacterFeatureLevelNavBody();
+  if (!body) return "";
   const rendered = sections.filter(section => section.getClientRects().length > 0);
-  if (!body || !rendered.length) return "";
+  if (!rendered.length) return "";
   const pinned = characterFeatureLevelNavPinned;
   if (pinned && pinned.scrollTop === body.scrollTop && rendered.some(section => getCharacterFeatureLevelNavKey(section) === pinned.key)) return pinned.key;
   characterFeatureLevelNavPinned = null;
@@ -2805,7 +2822,6 @@ function toggleCharacterFeatureSubclassFilter() {
 function bindCharacterFeaturePicker() {
   const picker = document.getElementById("character-features-picker");
   if (!picker) return;
-  renderCharacterFeaturePicker();
   // 寬度改變（轉向、拉視窗）時重量全名放不放得下。
   let resizeFrame = 0;
   window.addEventListener("resize", () => {
@@ -3002,6 +3018,10 @@ function openCharacterFeatures(tab = "class", trigger, options = {}) {
   const tabs = document.querySelector(".character-features-tabs");
   const nav = tabs?.closest(".character-features-nav");
   if (!content || !mount || !nav || !window.AppDialog) return false;
+  if (!characterFeaturePickerReady) {
+    characterFeaturePickerReady = true;
+    renderCharacterFeaturePicker();
+  }
   classViewId = options.classId || getStartingClassValue() || classViewId;
   classViewHigh = false;
   // 背景、種族每次打開都看角色目前的（兼職 C3 延伸）。
@@ -3779,7 +3799,8 @@ function renderMissionCantripChoices(root = document.getElementById("classFeatur
     controls.className = "feat-choice-control";
     const select = document.createElement("select");
     select.id = label.htmlFor;
-    select.innerHTML = renderSpellOptionsForMagicInitiate(className, "cantrips", "-- 請選擇額外戲法 --").html;
+    select.setAttribute("data-character-field", "");
+    select.innerHTML = magicInitiateSpellOptionsHtml(getClassSpells(className, "cantrips"), "-- 請選擇額外戲法 --");
     const view = document.createElement("button");
     view.type = "button";
     view.className = "feat-choice-view";

@@ -2,6 +2,8 @@
 id: criminal
 name: 罪犯
 source: srd
+menuOrder: 20
+quickBuildOrder: 20
 abilities: [dex, con, int]
 feat: 警覺
 skills: [巧手, 隱匿]

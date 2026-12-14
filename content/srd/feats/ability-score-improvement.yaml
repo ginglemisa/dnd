@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../schema/feat.schema.json
 id: 屬性值提升
+menuOrder: 100
 source: srd
 type: general
 repeatable: true

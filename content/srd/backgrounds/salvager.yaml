@@ -2,6 +2,8 @@
 id: salvager
 name: 拾荒客
 source: extended
+menuOrder: 70
+quickBuildOrder: 70
 abilities: [dex, con, int]
 feat: 廢物新生
 skills: [調查, 求生]

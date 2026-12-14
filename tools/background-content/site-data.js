@@ -6,6 +6,7 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 const { ROOT, loadToolCatalog } = require("../content/site-sources");
+const { loadCoreRules } = require("../core-rules");
 const { ContentError } = require("../content/errors");
 const { renderInline } = require("../content/markdown");
 const { writeIfChanged, contentVersion, stampScriptVersion } = require("../content/output");
@@ -13,7 +14,6 @@ const { writeIfChanged, contentVersion, stampScriptVersion } = require("../conte
 const OUTPUT_NAME = "background-content.generated.js";
 const OUTPUT_FILE = path.join(ROOT, OUTPUT_NAME);
 const INDEX_FILE = path.join(ROOT, "index.html");
-const ABILITY_LABELS = Object.freeze({ str: "力量", dex: "敏捷", con: "體質", int: "智力", wis: "感知", cha: "魅力" });
 
 function backgroundRules(background) {
   const feat = typeof background.feat === "string" ? { id: background.feat } : { ...background.feat };
@@ -40,7 +40,7 @@ function backgroundText(background, rules, classes) {
   const group = rules.tool.chooseFrom ? loadToolCatalog().groups.find(item => item.id === rules.tool.chooseFrom) : null;
   const items = rules.equipment.A.items.map(item => typeof item === "string" ? item : item.choose || `${group.label}擇一`);
   return {
-    abilities: rules.abilities.map(id => ABILITY_LABELS[id]).join("、"),
+    abilities: rules.abilities.map(id => loadCoreRules().abilities[id]).join("、"),
     feat: backgroundFeatName(rules.feat, classes),
     skills: rules.skills.map(skill => inline(`[[${skill}]]`, where)).join("、"),
     tool: group ? `擇一${group.label}：${group.options.join("、")}` : rules.tool.fixed,
@@ -56,7 +56,7 @@ function renderBackgroundData(backgrounds, classes) {
   const ids = [...backgrounds.keys()];
   const rules = Object.fromEntries(ids.map(id => [id, backgroundRules(backgrounds.get(id))]));
   const text = Object.fromEntries(ids.map(id => [id, backgroundText(backgrounds.get(id), rules[id], classes)]));
-  const entries = map => ids.map(id => `  ${id}: ${JSON.stringify(map[id])}`).join(",\n");
+  const entries = map => ids.map(id => `  ${JSON.stringify(id)}: ${JSON.stringify(map[id])}`).join(",\n");
   const source = `// ${OUTPUT_NAME}：由 npm run build 從 content/srd/backgrounds 的背景內容檔產生，請勿手動修改。
 // backgroundRules：各背景的結構化規則（來源、屬性 ID、專長 ID 與魔法學徒法術列表、技能 ID、工具或工具組、裝備項目與金幣）。
 // backgroundText：建置組好的顯示文字（技能含提示框 HTML；toolGroup 為擇一工具組的名稱；equipmentAItems 為裝備 A 各項，與規則的 items 同序）。

@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../schema/feat.schema.json
 id: 戰鬥造詣恩惠
+menuOrder: 300
 source: srd
 type: epic
 effects:

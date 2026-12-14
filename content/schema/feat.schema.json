@@ -10,6 +10,9 @@
     "type",
     "effects"
   ],
+  "if": { "properties": { "type": { "enum": ["origin", "style"] } } },
+  "then": { "required": ["quickBuildIntro"] },
+  "else": { "not": { "required": ["quickBuildIntro"] } },
   "definitions": {
     "text": {
       "type": "string",
@@ -52,6 +55,17 @@
       "minLength": 1,
       "pattern": "^[^\\s/\\\\]+$",
       "description": "專長 ID（中文名，與檔名無關；檔名是小寫英文）。也是專長名稱，會寫進存檔、分享網址與快速創角草稿（選單值），不可改字（列在 feat-id-baseline.json）。"
+    },
+    "menuOrder": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "選單順位，不可重複；省略時接在有順位的專長之後，依檔名排序。"
+    },
+    "quickBuildIntro": {
+      "type": "string",
+      "pattern": "\\S",
+      "description": "快速創角的純文字短評，只有起源專長與戰鬥風格專長使用，兩者必填。"
     },
     "source": {
       "enum": [
@@ -109,6 +123,44 @@
     "grantsSpellcasting": {
       "const": true,
       "description": "此專長提供施法來源（例如魔法學徒）；自訂背景以此判斷角色是否有施法來源。"
+    },
+    "companion": {
+      "description": "異獸之友的夥伴篩選及說明。crCaps 按角色總等級遞增，第一列自 1 級開始；專長資格仍由一般先決條件判斷。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["maxIntelligence", "excludeEvil", "excludeSwarms", "crCaps", "guidance", "notes"],
+      "properties": {
+        "maxIntelligence": { "type": "integer", "minimum": 1, "maximum": 30 },
+        "excludeEvil": { "type": "boolean" },
+        "excludeSwarms": { "type": "boolean" },
+        "crCaps": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["level", "cr"],
+            "properties": {
+              "level": { "type": "integer", "minimum": 1, "maximum": 20 },
+              "cr": { "type": "string", "pattern": "^(?:1/[248]|[0-9]|[12][0-9]|30)$" }
+            }
+          }
+        },
+        "guidance": { "type": "string", "minLength": 1 },
+        "notes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "text"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "text": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
     },
     "skillChoice": {
       "type": "object",

@@ -1,7 +1,11 @@
 # yaml-language-server: $schema=../../schema/feat.schema.json
 id: 箭術
+menuOrder: 250
 source: srd
 type: style
+quickBuildIntro: |-
+  遠程武器的攻擊檢定 +2，更容易命中。
+  適合主要用弓或弩的戰士。
 grants: { attackBonus: { attack: 2, weapons: ranged } }
 effects:
   - name: 百步穿楊

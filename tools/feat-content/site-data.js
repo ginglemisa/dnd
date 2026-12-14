@@ -7,6 +7,7 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 const { ROOT, contentSourceLabel, contentSourceName, contentSourceNotice, featTypeLabel, featTypeMinLevel } = require("../content/site-sources");
+const { loadCoreRules } = require("../core-rules");
 const { ContentError } = require("../content/errors");
 const { renderInline } = require("../content/markdown");
 const { writeIfChanged, contentVersion, stampScriptVersion } = require("../content/output");
@@ -15,11 +16,12 @@ const { actionEffectNames } = require("./load");
 const OUTPUT_NAME = "feat-content.generated.js";
 const OUTPUT_FILE = path.join(ROOT, OUTPUT_NAME);
 const INDEX_FILE = path.join(ROOT, "index.html");
-const ABILITY_LABELS = Object.freeze({ str: "力量", dex: "敏捷", con: "體質", int: "智力", wis: "感知", cha: "魅力" });
 
 function featRules(feat) {
+  const { guidance, notes, ...companion } = feat.companion || {};
   return {
     type: feat.type,
+    ...(feat.companion ? { companion } : {}),
     source: feat.source,
     ...(feat.repeatable ? { repeatable: true } : {}),
     ...(feat.prerequisite?.abilities ? { abilities: [...feat.prerequisite.abilities] } : {}),
@@ -28,7 +30,7 @@ function featRules(feat) {
     ...(feat.grantsSpellcasting ? { grantsSpellcasting: true } : {}),
     ...(feat.grants ? { grants: JSON.parse(JSON.stringify(feat.grants)) } : {}),
     ...(feat.stateGrants ? { stateGrants: feat.stateGrants } : {}),
-    // 次數資源：形狀同角色卡自訂專長（user-content.js 的 toFeatRules），character-rules.js 的 getCharacterResourceSpecs 讀。
+    // 次數資源：形狀同角色卡自訂專長（user-content-character-effects.js 的 toFeatRules），character-rules.js 的 getCharacterResourceSpecs 讀。
     ...(feat.resource ? { resource: { key: feat.resource.key, label: feat.resource.label || feat.id, uses: { ...feat.resource.uses },
       recover: { short: feat.resource.recover.short } } } : {}),
     ...(feat.skillChoice ? { skillChoice: {
@@ -37,7 +39,7 @@ function featRules(feat) {
       ...(feat.skillChoice.orTool ? { orTool: true } : {}),
       ...(feat.skillChoice.expertiseIfProficient ? { expertiseIfProficient: true } : {})
     } } : {}),
-    // 給予法術（同角色卡自訂專長的形狀，user-content.js 的 getActiveGrantedSpells 讀）：序號照清單從 1 起算。
+    // 給予法術（同角色卡自訂專長的形狀，user-content-character-effects.js 的 getActiveGrantedSpells 讀）：序號照清單從 1 起算。
     ...(feat.spells ? { spells: feat.spells.map((spell, index) => ({ n: index + 1, ...(spell.level ? { level: spell.level } : {}), spell: spell.spell, use: spell.use })) } : {}),
     ...(feat.spellAbility ? { spellAbility: { kind: feat.spellAbility.kind, ...(feat.spellAbility.ability ? { ability: feat.spellAbility.ability } : {}),
       ...(feat.spellAbility.from ? { from: ["str", "dex", "con", "int", "wis", "cha"].filter(id => feat.spellAbility.from.includes(id)) } : {}) } } : {}),
@@ -60,7 +62,7 @@ function prerequisiteText(feat) {
   if (feat.type === "style") return "需具備職業特性「戰鬥風格」";
   const minLevel = featTypeMinLevel(feat.type);
   const prerequisite = feat.prerequisite || {};
-  const condition = prerequisite.abilities ? `${prerequisite.abilities.map(id => ABILITY_LABELS[id]).join("或")} 13+`
+  const condition = prerequisite.abilities ? `${prerequisite.abilities.map(id => loadCoreRules().abilities[id]).join("或")} 13+`
     : prerequisite.heavyArmor ? "具重甲訓練"
       : prerequisite.spellcasting ? "具施法或契約魔法能力" : "";
   return [minLevel > 1 ? `${minLevel} 級以上` : "", condition].filter(Boolean).join("；");
@@ -94,6 +96,7 @@ function featText(feat) {
   const effects = new Map(feat.effects.map(effect => [effect.name, effect]));
   return {
     label: contentSourceName(feat.id, feat.source, [type.short]),
+    ...(feat.companion ? { companion: { guidance: feat.companion.guidance, notes: feat.companion.notes } } : {}),
     html: `<div class="feat-desc-title">${escapeHtml(feat.id)}</div><div class="feat-desc-subtitle">${escapeHtml(subtitle)}</div><div class="feat-desc-body">${body}</div>`,
     plain: [feat.id, subtitle, "", feat.effects.map(effect => `${effect.name}：${effectPlain(effect)}`).join("\n\n"), ...(notice ? ["", notice] : [])].join("\n"),
     // PDF 不列來源標籤。

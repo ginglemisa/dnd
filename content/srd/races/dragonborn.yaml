@@ -1,6 +1,7 @@
 # yaml-language-server: $schema=../../schema/race.schema.json
 id: dragonborn
 name: 龍裔
+quickBuildIntro: 中型。可用吐息攻擊，並抗一種傷害（減半）；黑暗中可視物；5 級起可短暫飛行。
 source: srd
 creatureType: 人型生物
 sizes:

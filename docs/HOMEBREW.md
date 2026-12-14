@@ -4,16 +4,19 @@
 
 ## 先找到既有入口
 
-`user-content.js` 的 `UserContent` 是房規庫的主要入口。先找同類作品的正規化函式、編輯器與掛載轉換，再沿用既有路徑；目前支援的欄位、限制及預設值直接查程式，不在本文件另存一份 schema。
+[user-content.js](../user-content.js) 組合各模組，對外維持 `UserContent`。先沿同類作品追到正規化、編輯和掛載入口。欄位與限制以實作為準。
 
-下表也包含檔案內部的定位點，不全是 `UserContent` 公開 API；跨模組接入時，沿既有呼叫端使用公開方法。
+自創作品內部以工廠函式接收所需的相依，對照檔頭參數與檔尾回傳值即可追查跨檔呼叫。角色與目錄會在使用時互相查詢，`getCharacterClasses()`、`getCatalogs()` 等須等組裝完成才能呼叫。換庫或還原會替換 `session` 內的物件，取用當下才讀取 `session.state` 與角色選擇，避免保留舊參照。
 
 | 要修改的部分 | 可沿用的入口 |
 | --- | --- |
-| 作品驗證與儲存 | `inspectLibrary()`、各類 `normalize…()`、`writeLibrary()`；管理入口為 `openLibraryOverview()`。 |
-| 將作品接入規則與目錄 | `attach()` 及各類轉換函式；法術、生物與物品接入既有 `SpellCatalog`、`BestiaryCatalog`、`MagicItemCatalog`。 |
-| 給予、提示與給予法術的編輯介面 | `createGrantEditor()`、`createHintEditor()`、`createSpellGrantEditor()`；先看同類作品如何傳入適用範圍。 |
-| 角色生效效果與法術來源 | `character-rules.js` 的 `getActiveEffectSources()`；`spell-sources.js` 的來源組裝。 |
+| 種類、永久 ID 與限制 | [種類及限制](../user-content-kinds.js)、[產生作品 ID](../user-content-ids.js)。 |
+| 版本與驗證 | 版本轉換在 `user-content.js` 的 `UserLibraryFormat`。[整庫驗證](../user-content-validate-library.js) 的 `inspectLibrary()` 將資料送入各類 `normalize…()`，其餘驗證見 `user-content-validate-*.js`。 |
+| 編輯與儲存 | [總覽](../user-content-overview.js) 的 `openLibraryOverview()` 分派到各類 `user-content-editor-*.js`、[主職](../user-class-editor.js) 或[法術](../tabletop-custom-spells.js)。[作品寫入](../user-content-writes.js) 與匯入共用 `user-content.js` 的 `writeLibrary()`。 |
+| 給予、提示與給予法術 | [給予](../user-content-editor-grants.js)、[動作與提示](../user-content-editor-actions.js)、[法術欄位](../user-content-editor-spells.js)。先看同類作品如何傳入適用範圍。 |
+| 合併、備份與分享 | [合併規劃與引用重寫](../user-content-merge.js)、[備份與分享相依裁切](../user-content-backup.js)。 |
+| 掛載與角色套用 | [目錄](../user-content-character-catalogs.js) 的 `attach()`、[職業能力](../user-content-character-classes.js)、[選項庫](../user-content-character-options.js)、[效果與法術來源](../user-content-character-effects.js)。計算仍由 `character-rules.js` 和 `spell-sources.js` 彙整。 |
+| 作者文字 | [骰式與數值填空](../user-content-templates.js) 解析名稱。共用文字與 DOM 顯示函式見 `user-content-character-effects.js`。 |
 
 自創內容經轉換後供既有選單、規則計算、跑團與 PDF 使用。新增一種效果時，先確認是否能由既有規則結構表達；不要在每個畫面各自讀作品並重算。物品仍有兩條既有計算路徑：`grants` 進共用效果來源，物品數值 `effects` 經 `toItemRule()` 交給魔法物品計算。擴充前須確認自己改的是哪條路徑，不能假設所有物品效果都已由同一個來源 API 回傳。
 
@@ -49,7 +52,7 @@
 
 ## 限制與讀取相容要分開
 
-目前容量與文字限制以 `user-content.js` 的 `ADD_LIMITS`、各類 `*_LIMITS`、正規化函式與編輯器為準；工作區總容量另由 `Twd20Data.LIMITS` 管理。作品數量、單欄文字、作品總文字與備份容量限制服務不同目的，不能用其中一項推定其他項目。
+目前容量與文字限制以 `user-content-kinds.js` 的 `ADD_LIMITS`、各類 `*_LIMITS`、正規化函式與編輯器為準。工作區總容量另由 `Twd20Data.LIMITS` 管理。作品數量、單欄文字、作品總文字與備份容量限制服務不同目的，不能用其中一項推定其他項目。
 
 新增／編輯限制不一定等於舊檔可讀範圍。背景就分開保留一般文字額度與 `legacy…` 額度；內容庫也容許部分超過新版額度的既有資料逐步縮減。調整限制時，須先辨認要限制的是新輸入、修改後的作品，還是既有資料的讀取；不要把較小的編輯額度直接套到正規化流程，造成舊作品整份失去可讀性。
 

@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../schema/feat.schema.json
 id: 重甲減傷
+menuOrder: 160
 source: extended
 type: general
 prerequisite: { heavyArmor: true }

@@ -4,7 +4,10 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { loadUserContent } = require("./tools/user-content-scripts");
+const { loadDiceTemplateParser, isUserTextName } = require("./tools/content/site-sources");
 const { makeWorkspaceLibrary } = require("./tools/workspace-library-fixture");
+const { verifyUserValidation } = require("./tools/regression-user-validation");
 
 // 直接跑網站的資料與規則 API。存檔失敗由儲存介面回傳，角色互動另由瀏覽器回歸驗證。
 let stored = null;
@@ -22,13 +25,20 @@ const context = vm.createContext({
   }
 });
 context.window = context;
-for (const file of ["class-content.generated.js", "spell-content.generated.js", "spell-list.js", "character-rules.js",
-  "bestiary-index.generated.js", "bestiary.js", "tabletop-resolution.js", "user-content.js", "workspace-data.js"]) {
+for (const file of ["core-rules.generated.js", "class-content.generated.js", "spell-content.generated.js", "spell-list.js", "character-rules.js",
+  "bestiary-index.generated.js", "bestiary.js", "tabletop-resolution.js"]) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, file), "utf8"), context, { filename: file });
 }
-const api = context.UserContent;
+const api = loadUserContent(context);
+vm.runInContext(fs.readFileSync(path.join(__dirname, "workspace-data.js"), "utf8"), context, { filename: "workspace-data.js" });
 const own = value => JSON.parse(JSON.stringify(value));
 const inside = value => vm.runInContext(`JSON.parse(${JSON.stringify(JSON.stringify(value))})`, context);
+
+// 內容建置在沒有 DOM 和產生檔的 VM 驗證作者文字，應與角色卡讀取同一套骰式。
+for (const expression of ["{熟練}d6", "1d8+{力量}", "不合法"]) {
+  assert.deepEqual(own(loadDiceTemplateParser()(expression)), own(api.parseDiceTemplate(expression)));
+}
+assert.equal(isUserTextName("熟練"), true);
 
 const ownerId = "user-cl-tide0001";
 const subclassId = "user-sc-tide0001";
@@ -296,6 +306,27 @@ const unusedSpell = { ...craftedSpell, spellId: unusedSpellId, nameZh: "亮面�
   assert.equal(api.getClassRecord(casterId).spellcasting.spells.includes(craftedSpellId), true);
   assert.equal(replace({ ...data, classes: [{ ...caster, spellcasting: { ...caster.spellcasting, progression: "full" } }] }).ok, true);
   assert.equal(context.getSpellSlotCounts(casterId, 17)[8], 1);
+}
+
+verifyUserValidation({ api, inside, own, readStored: () => stored });
+
+{
+  const original = stored;
+  const mounted = own(api.getLibrary());
+  const read = context.dndStorage.getItem;
+  for (const failedRead of [() => { throw new Error("storage unavailable"); }, () => undefined]) {
+    context.dndStorage.getItem = failedRead;
+    assert.equal(api.load(), "invalid", "讀取失敗不能卸下現有作品、改掛空庫");
+    assert.equal(api.getExportState(), null);
+    assert.equal(replace({ version: api.VERSION }).reason, "invalid");
+    assert.equal(merge({ version: api.VERSION, classes: [record] }).reason, "invalid");
+    assert.equal(api.mergeLegacyState(inside({ version: api.VERSION, classes: [record] })).reason, "skipped");
+    assert.equal(stored, original, "只有讀取失敗、仍可寫入時也須保留原始資料");
+    assert.deepEqual(own(api.getLibrary()), mounted);
+  }
+  context.dndStorage.getItem = read;
+  assert.equal(api.load(), "ok");
+  assert.deepEqual(own(api.getExportState()), mounted);
 }
 
 {
@@ -1587,6 +1618,17 @@ const bundle = { version: 2, optionLibraries: [optionLibrary], subclasses: [subc
   assert.equal(rule.features[0].resource.key, resourceKey);
   assert.equal(rule.features[0].actions[0].resource, resourceKey);
   assert.equal(rule.features[1].extraAttack.attacks, 2);
+  // 同一批規則可反覆讀取，呼叫端改動回傳值、切換子職或重新掛載作品都不應污染下一次查詢。
+  const features = () => context.getClassFeatureRules(ownerId, subclassId);
+  const rows = features();
+  assert.deepEqual(own(rows).map(row => row.name), ["聽潮辨位", "回聲", "連擊"]);
+  rows[0].name = "暫時顯示";
+  rows.pop();
+  assert.deepEqual(own(features()).map(row => row.name), ["聽潮辨位", "回聲", "連擊"]);
+  assert.equal(context.hasClassFeature(ownerId, rule.features[1].id, 4, subclassId), false);
+  assert.equal(context.hasClassFeature(ownerId, rule.features[1].id, 5, subclassId), true);
+  assert.equal(context.getClassFeatureRules(ownerId).some(row => row.subclass), false);
+  assert.equal(features()[1].subclass, subclassId);
   const resources = context.getCharacterResourceSpecs(inside({ classEntries: [{ classId: ownerId, level: 1 }], level: 1 }));
   assert.equal(resources.some(resource => resource.key === resourceKey && resource.maximum === 2 && resource.recovery.shortRest === 1), true);
   assert.equal(api.load(), "ok");
@@ -1597,9 +1639,11 @@ const bundle = { version: 2, optionLibraries: [optionLibrary], subclasses: [subc
   assert.equal(api.saveClass(inside(record), { previous: original }).reason, "changed");
   assert.equal(api.removeClass(ownerId).ok, true);
   assert.equal(context.getClassRules(ownerId), null);
+  assert.equal(features().length, 0);
   assert.equal(api.getLibrary().subclasses[0].id, subclassId);
   assert.equal(api.saveClass(inside(record), { previous: null }).ok, true);
   assert.equal(context.getClassRules(ownerId).features.length, 2);
+  assert.equal(features()[1].subclass, subclassId);
   assert.equal(own(api.getShareState(inside({ class: "fighter", __multiclass: { enabled: true, classes: [{ classId: ownerId, level: 3, subclassId }] } })))
     .optionLibraries[0].attach.id, subclassId);
   assert.equal(own(api.getShareState(inside({ class: ownerId, level: 2, subclass: subclassId }))).optionLibraries, undefined);

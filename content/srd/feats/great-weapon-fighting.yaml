@@ -1,7 +1,11 @@
 # yaml-language-server: $schema=../../schema/feat.schema.json
 id: 巨武器戰鬥
+menuOrder: 270
 source: srd
 type: style
+quickBuildIntro: |-
+  用雙手或兩用武器時，傷害骰擲出 1 或 2 都當 3 算。
+  適合巨劍、巨斧、長劍這類武器。
 effects:
   - name: 寸長寸強
     text: 將「雙手」或「兩用」武器的傷害骰 1 或 2 視為 3。

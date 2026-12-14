@@ -188,6 +188,35 @@ async function verifyLegacyMigrationRetry(browser, url) {
   } finally { await context.close(); }
 }
 
+async function verifyLegacyLibraryReadFailure(browser, url) {
+  const page = await browser.newPage();
+  const library = sample();
+  const key = "dnd.userContentLibrary.v1";
+  try {
+    await page.addInitScript(({ key, library }) => {
+      if (sessionStorage.getItem("seeded-library")) return;
+      sessionStorage.setItem("seeded-library", "yes");
+      localStorage.setItem(key, JSON.stringify(library));
+      localStorage.setItem("dndchar_autosave_v1", JSON.stringify({ __saveVersion: 9, class: library.classes[0].id, level: "3" }));
+      const read = Storage.prototype.getItem;
+      Storage.prototype.getItem = function (name) {
+        if (this === localStorage && name === key) throw new DOMException("Synthetic read failure", "SecurityError");
+        return read.call(this, name);
+      };
+    }, { key, library });
+    await page.goto(url);
+    const home = page.locator("#workspace-home");
+    await home.getByRole("heading", { name: "無法開啟本機資料", exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => Twd20Data.readLibrary().then(item => item.value)), null, "房規讀取失敗不得遷入空庫");
+    assert.deepEqual(await page.evaluate(() => WorkspaceCharacters.list()), []);
+    assert.equal(await page.evaluate(() => UserContent.replaceLibrary({ version: UserContent.VERSION }).reason), "invalid");
+    await enterHome(page, url);
+    assert.deepEqual(await page.evaluate(key => JSON.parse(dndStorage.raw.getItem(key)), key), library);
+    assert.deepEqual(await page.evaluate(() => WorkspaceCharacters.list().then(roles => roles.map(role => role.state.class))), [classId]);
+    assert.deepEqual(await page.evaluate(() => UserContent.getLibrary().classes.map(item => item.id)), [classId]);
+  } finally { await page.close(); }
+}
+
 async function verifyDamagedLegacyAutosave(browser, url) {
   const saveKey = "dndchar_autosave_v1";
   const protectedKey = "dndchar_autosave_protected_v1";
@@ -330,6 +359,12 @@ async function verifyWorkspace(browser, url) {
   try {
     const page = await context.newPage();
     await page.addInitScript(({ state, works }) => {
+      document.addEventListener("DOMContentLoaded", () => {
+        window.initialSheetStyles = [".site-header", "#main-content", ".site-footer"].map(selector => {
+          const style = getComputedStyle(document.querySelector(selector));
+          return { selector, display: style.display, visibility: style.visibility };
+        });
+      }, { once: true, capture: true });
       if (localStorage.getItem("test-seeded")) return;
       localStorage.setItem("test-seeded", "yes");
       localStorage.setItem("dndchar_autosave_v1", JSON.stringify({ __saveVersion: 8, __autosaveProtected: true }));
@@ -337,6 +372,11 @@ async function verifyWorkspace(browser, url) {
       localStorage.setItem("dnd.userContentLibrary.v1", JSON.stringify(works));
     }, { state: current, works: library });
     await enterHome(page, url);
+    for (const { selector, visibility, display } of await page.evaluate(() => window.initialSheetStyles)) {
+      assert.equal(visibility, "hidden", `${selector} must be hidden while preparing the home route`);
+      assert.notEqual(display, "none", `${selector} should still participate in the initial layout`);
+    }
+    assert.equal(await page.locator("#main-content").evaluate(node => getComputedStyle(node).display), "none");
     const title = page.getByRole("heading", { name: "選角頁面", exact: true });
     assert.equal((await title.innerText()).trim(), "", "the home masthead shows only the logo");
     assert.equal(await page.locator(".workspace-home__caption").textContent(), "角色資料會自動儲存於此瀏覽器，建議定期備份。");
@@ -363,6 +403,10 @@ async function verifyWorkspace(browser, url) {
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: /潮汐守衛/ }).click();
     await waitCard(page);
+    for (const { selector, display } of await page.evaluate(() => window.initialSheetStyles)) {
+      assert.equal(display, "none", `${selector} must stay out of the layout until character restoration`);
+    }
+    assert.equal(await page.locator("#main-content").isVisible(), true, "opening a character reveals the sheet");
     const firstUrl = page.url();
     const firstId = new URL(firstUrl).searchParams.get("character");
     assert.equal(await page.locator("#class").inputValue(), classId);
@@ -410,19 +454,21 @@ async function verifyWorkspace(browser, url) {
     const beforeOlderPage = await page.evaluate(id => WorkspaceCharacters.get(id), firstId);
     assert.deepEqual(JSON.parse(beforeOlderPage.settings[prefsKey]).customActions[0].resolution, resolution);
 
-    const olderPage = await context.newPage();
-    await olderPage.route(firstUrl, async route => {
-      const response = await route.fetch();
-      const html = await response.text();
-      const priorVersion = html.replace("const CHARACTER_STATE_VERSION = 12;", "const CHARACTER_STATE_VERSION = 8;");
-      assert.notEqual(priorVersion, html);
-      await route.fulfill({ response, body: priorVersion });
-    });
-    await olderPage.goto(firstUrl);
-    await olderPage.getByText(/這份角色資料是較新版本/u).waitFor();
-    await olderPage.close();
-    assert.deepEqual(await page.evaluate(id => WorkspaceCharacters.get(id), firstId), beforeOlderPage,
-      "a previous reader leaves the saved role and its resolution intact");
+    // 在獨立工作區建立同一份含自訂動作的未來版本，讓未修改的讀取端實際拒絕它。
+    const reader = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    try {
+      await enterHome(reader, url);
+      const future = await reader.evaluate(async ({ state, settings }) => {
+        const copy = await WorkspaceCharacters.create(state);
+        WorkspaceCharacters.openRecord({ ...copy, settings });
+        return WorkspaceCharacters.save({ ...state, __saveVersion: CHARACTER_STATE_VERSION + 1 });
+      }, beforeOlderPage);
+      assert.deepEqual(future.settings, beforeOlderPage.settings);
+      await reader.goto(roleUrl(url, future.id));
+      await reader.getByText(/這份角色資料是較新版本/u).waitFor();
+      assert.deepEqual(await reader.evaluate(id => WorkspaceCharacters.get(id), future.id), future,
+        "a previous reader leaves the saved role and its resolution intact");
+    } finally { await reader.close(); }
 
     const other = await context.newPage();
     await enterHome(other, url);
@@ -621,6 +667,29 @@ async function dismissImportFailure(page) {
   const content = await error.textContent();
   await error.getByRole("button", { name: "知道了", exact: true }).click();
   return content;
+}
+
+async function verifyHomeLibraryImport(browser, url, full) {
+  const page = await browser.newPage();
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  try {
+    await enterHome(page, url);
+    assert.equal(await page.locator("[data-autosave-bound=true]").count(), 0, "home has no blank character autosave");
+    await page.getByRole("button", { name: "自創房規資料庫", exact: true }).click();
+    const [picker] = await Promise.all([
+      page.waitForEvent("filechooser"),
+      page.getByRole("button", { name: "從 JSON 檔加入", exact: true }).click()
+    ]);
+    await picker.setFiles({ name: "full.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(full)) });
+    await page.getByRole("button", { name: "合併並匯入", exact: true }).click();
+    await page.waitForFunction(id => !!UserContent.getClassRecord(id), classId);
+    const stored = await inspectCurrent(page);
+    assert.deepEqual(stored.library, full.library);
+    assert.deepEqual(stored.roles, []);
+    assert.deepEqual(stored.journals, []);
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
 }
 
 async function verifyBackupTransactions(browser, url, { full, single, works, book, roleId }) {
@@ -975,6 +1044,82 @@ async function verifyGuideSettings(browser, url) {
   console.log("Workspace: independent guide settings, legacy defaults, backup and share boundaries passed.");
 }
 
+function verifyRuleIdBaseline() {
+  const { checkRuleIdBaseline } = require("./tools/content/rule-ids");
+  const { readYamlFile } = require("./tools/content/yaml");
+  const read = name => readYamlFile(path.join(__dirname, "content/srd", name));
+  const reference = require("./tools/reference-data").loadReferenceData();
+  const core = read("rules/core.yaml");
+  const quickBuild = read("quick-build.yaml");
+  assert.deepEqual(checkRuleIdBaseline(reference, core, quickBuild), []);
+  for (const field of ["conditions", "hazards"]) {
+    const [first, ...rest] = reference[field];
+    const changed = { ...reference, [field]: [{ ...first, key: first.key + "2" }, ...rest] };
+    const problems = checkRuleIdBaseline(changed, core, quickBuild);
+    assert.equal(problems.length, 2, field + " rename must report both the lost and the new key");
+    assert.ok(problems.some(message => message.includes(first.key) && !message.includes(first.key + "2")));
+  }
+  const moved = structuredClone(reference);
+  const { basic, bonus } = moved.actions.options;
+  const action = basic.shift();
+  bonus.push(action);
+  const problems = checkRuleIdBaseline(moved, core, quickBuild);
+  assert.equal(problems.length, 2, "moving an action changes its saved preference key");
+  assert.ok(problems.some(message => message.includes("basic:" + action.key)));
+  assert.ok(problems.some(message => message.includes("bonus:" + action.key)));
+  const hidden = structuredClone(reference);
+  const movement = hidden.actions.options.movement;
+  const climbing = movement.find(item => item.key === "climbing");
+  hidden.actions.options.movement = movement.filter(item => item !== climbing);
+  hidden.actions.tabletop.movement.push({ ...climbing, buttonTag: "移動" });
+  const missing = checkRuleIdBaseline(hidden, core, quickBuild);
+  assert.ok(missing.some(message => message.includes("通用動作") && message.includes("movement:climbing")),
+    "a tabletop-only key cannot stand in for a referenced sheet action");
+}
+
+async function verifyRebuiltCharacterFields(browser, url) {
+  verifyRuleIdBaseline();
+  const page = await browser.newPage();
+  try {
+    await enterHome(page, url);
+    await createCard(page);
+    const initial = await page.evaluate(async () => {
+      applyStateObject({ __saveVersion: 12, class: "fighter", level: "6", background: "soldier",
+        "point-buy-background": "criminal", activeConditions: ["blinded", "burning"], "prof-運動": true });
+      const draft = document.getElementById("point-buy-background").value;
+      const change = (id, value) => {
+        const field = document.getElementById(id);
+        field.value = value;
+        field.dispatchEvent(new Event("change", { bubbles: true }));
+      };
+      change("class", "ranger");
+      change("level", "3");
+      // 先提交職業與等級，確保只有新下拉選單的 change 會觸發下一次存檔。
+      if (!await saveAllFields()) throw new Error("initial save failed");
+      change("language-extra-2", "common-sign");
+      return { draft, dirty: autosaveDirty };
+    });
+    assert.equal(initial.dirty, true, "a rebuilt language choice schedules its own autosave");
+    assert.equal(initial.draft, "", "old point buy drafts are ignored");
+    await page.waitForFunction(() => !autosaveDirty, null, { polling: 250, timeout: 25000 });
+    assert.equal(await page.evaluate(async () => {
+      const card = await WorkspaceCharacters.get(WorkspaceCharacters.getActive().id);
+      return card.state["language-extra-2"];
+    }), "common-sign", "the language is committed before pagehide can flush it");
+    await page.reload();
+    await waitCard(page);
+    const { state, shared } = await page.evaluate(() => ({ state: collectStateObject(), shared: collectShareState() }));
+    for (const data of [state, shared]) {
+      assert.equal(data["language-extra-2"], "common-sign");
+      assert.equal(data.background, "soldier");
+      assert.equal(Object.hasOwn(data, "point-buy-background"), false);
+      assert.equal(data["prof-運動"], true);
+    }
+    assert.deepEqual(state.activeConditions, ["blinded", "burning"]);
+  } finally { await page.close(); }
+  console.log("Workspace: rebuilt language autosave, legacy fields, conditions and hazards passed.");
+}
+
 async function main() {
   const server = serve();
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
@@ -983,12 +1128,15 @@ async function main() {
   const browser = await engine.launch();
   try {
     if (!process.argv.includes("--capacity-only")) {
+      await verifyRebuiltCharacterFields(browser, url);
       await verifyGuideSettings(browser, url);
       await verifyLegacyMigrationRetry(browser, url);
+      await verifyLegacyLibraryReadFailure(browser, url);
       await verifyDamagedLegacyAutosave(browser, url);
       await verifySharedFirstMigration(browser, url);
       await verifyEquipmentRemaps(browser, url);
       const examples = await verifyWorkspace(browser, url);
+      await verifyHomeLibraryImport(browser, url, examples.full);
       await verifyBackupTransactions(browser, url, examples);
       await verifyJournalAssignmentAndDeletion(browser, url);
     }

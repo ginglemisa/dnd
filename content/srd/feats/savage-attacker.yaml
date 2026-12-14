@@ -1,7 +1,9 @@
 # yaml-language-server: $schema=../../schema/feat.schema.json
 id: 兇蠻打手
+menuOrder: 30
 source: srd
 type: origin
+quickBuildIntro: 每回合 1 次，武器傷害可擲兩次，選你要的結果。
 effects:
   - name: 受訓善戰
     text: 每回合 1 次，以武器命中時，可擲兩次傷害骰並選用其一。

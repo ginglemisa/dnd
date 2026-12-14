@@ -7,6 +7,7 @@ const path = require("node:path");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
 const { gotoWorkspaceSheet } = require("./tools/regression-workspace");
+const { verifyUserApplication } = require("./tools/regression-user-application");
 
 const LIBRARY_KEY = "dnd.userContentLibrary.v1";
 const dialog = page => page.locator('.app-dialog[aria-hidden="false"]').last();
@@ -3077,6 +3078,7 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
+    await verifyUserApplication(browser, url);
     await testClassOptionChoices(browser, url);
     await testIndependentState(browser, url);
     await testSpellSlotActions(browser, url);

@@ -4,32 +4,26 @@
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
+const { parseDocument, DomUtils } = require("htmlparser2");
+const { loadUserContent } = require("../user-content-scripts");
 
 const ROOT = path.resolve(__dirname, "../..");
 
 // 執行網站資料檔，回傳 names 列出的頂層常數，以及檔案指派到全域的值（globals）。
 // 以 IIFE 掛在 window 上的檔案（例如 character-rules.js）讓 window 指向沙箱本身。
-function runSiteScript(file, names = []) {
-  const globals = {};
+function runSiteScript(file, names = [], globals = {}) {
   globals.window = globals;
   const values = vm.runInNewContext(`${fs.readFileSync(path.join(ROOT, file), "utf8")}\n;({ ${names.join(", ")} });`, globals, { filename: file });
   return { ...values, globals };
 }
 
-// rule-tips.js 的浮層只在有 document 時建立，沙箱內只會執行到詞表與函式宣告。
-let ruleTipData = null;
-function loadRuleTipData() {
-  ruleTipData ||= runSiteScript("rule-tips.js", ["skills_example_uses", "SKILL_NAME_ALIASES"]);
-  return ruleTipData;
-}
-
-// [[名稱]] 的查表來源：技能／規則用 rule-tips.js 的 skills_example_uses（含別名），狀態用 condition.js 公開的 DND_CONDITIONS，
-// 野獸／怪物用怪物資料庫（content/srd/bestiary）的中文名（name；資料庫保證不重複）。
+// 建置時讀取本次 YAML，不需執行前端的提示框或狀態介面。
+const referenceData = () => require("../reference-data").loadReferenceData();
 let tipTables = null;
 function loadTipTables() {
   if (tipTables) return tipTables;
-  const { skills_example_uses: skills, SKILL_NAME_ALIASES: aliases } = loadRuleTipData();
-  const conditions = new Map(runSiteScript("condition.js").globals.DND_CONDITIONS.map(condition => [condition.zh, condition.key]));
+  const { entries: skills, aliases } = referenceData().tips;
+  const conditions = new Map(referenceData().conditions.map(condition => [condition.zh, condition.key]));
   // 法術召喚物（summon，例如異界坐騎）不列在怪物資料的清單，也不當成 [[名稱]]（和網站的 {生物名稱} 一樣）。
   const beasts = new Map(loadBestiaryRows().filter(row => !row.summon).map(row => [row.name, row.id]));
   tipTables = { skills: new Set([...Object.keys(skills), ...Object.keys(aliases)]), conditions, beasts };
@@ -73,35 +67,32 @@ function loadReferenceOnlyBeasts() {
   return { beasts, crOrder: crOrderOf(beasts) };
 }
 
-// character-rules.js 公開的全域（沙箱內沒有其他網站資料，只用不依賴產生檔的部分）。
+// 只帶入本次建置中的共用規則，dev-server 重建時一併刷新沙箱。
 let characterRules = null;
 function loadCharacterRules() {
-  characterRules ||= runSiteScript("character-rules.js").globals;
+  const CoreRules = require("../core-rules").loadCoreRules();
+  if (characterRules?.CoreRules !== CoreRules) characterRules = runSiteScript("character-rules.js", [], { CoreRules }).globals;
   return characterRules;
 }
 
-// 跑團按鈕骰式的檢查（user-content.js 的 parseDiceTemplate，純函式）：專長內容檔的 actions[].dice 和角色卡自訂專長用同一個。
+// 跑團按鈕骰式的檢查（user-content-templates.js 的 parseDiceTemplate，純函式）：專長內容檔的 actions[].dice 和角色卡自訂專長用同一個。
 let userContentApi = null;
 function loadUserContentApi() {
   if (!userContentApi) {
     const globals = { getFeatTypes: loadCharacterRules().getFeatTypes };
     globals.window = globals;
-    vm.runInNewContext(fs.readFileSync(path.join(ROOT, "user-content.js"), "utf8"), globals, { filename: "user-content.js" });
-    userContentApi = globals.UserContent;
+    userContentApi = loadUserContent(vm.createContext(globals));
   }
   return userContentApi;
 }
 const loadDiceTemplateParser = () => loadUserContentApi().parseDiceTemplate;
 
-// 自訂內容說明的數值名稱（user-content.js 的 TEXT_NAMES 與舊名稱別名：{熟練}、{力量DC}…）：describeUserText 認得就換成文字。
+// 自訂內容說明的數值名稱（user-content-templates.js 的 TEXT_NAMES 與舊名稱別名：{熟練}、{力量DC}…）：describeUserText 認得就換成文字。
 // 怪物資料庫的中文名（之後的 {生物名稱}）不得和這些名稱相撞。
 const isUserTextName = name => loadUserContentApi().describeUserText(`{${name}}`) !== `{${name}}`;
 
-// 狀態的顯示名稱（condition.js 的 DND_CONDITIONS：key → 中文名，例如 poisoned →「中毒」）。
-let conditionLabels = null;
 function loadConditionLabels() {
-  conditionLabels ||= Object.fromEntries(runSiteScript("condition.js").globals.DND_CONDITIONS.map(condition => [condition.key, condition.zh]));
-  return conditionLabels;
+  return referenceData().labels;
 }
 
 // 技能 ID（character-rules.js 的 CharacterSkillAbilities：中文名 → 屬性）。
@@ -178,13 +169,55 @@ function loadLanguageOptions() {
   return { base, rare };
 }
 
-// index.html 中 <select id="…"> 的選項（value 與顯示文字）；找不到選單時回傳 null。
-// 每次重讀（npm run dev 在同一個程序中重複建置）。
+// 核對表單是否支援 YAML 的選項，快速創角也沿用靜態陣營選單。首頁有變才重解析。
+let indexSource;
+let indexSelects;
+function indexSelect(id) {
+  const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  if (html !== indexSource) {
+    const selects = DomUtils.getElementsByTagName("select", parseDocument(html).children);
+    indexSelects = new Map(selects.filter(select => select.attribs.id).map(select => {
+      const entries = DomUtils.getElementsByTagName("option", select.children)
+        .filter(option => Object.hasOwn(option.attribs, "value"))
+        .map(option => ({ value: option.attribs.value, label: DomUtils.textContent(option) }));
+      return [select.attribs.id, { select, entries }];
+    }));
+    indexSource = html;
+  }
+  return indexSelects.get(id) ?? null;
+}
+
 function readIndexSelectOptions(id) {
-  const indexHtml = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
-  const start = indexHtml.indexOf(`<select id="${id}"`);
-  const select = start < 0 ? null : indexHtml.slice(start).match(/^[^>]*>([\s\S]*?)<\/select>/);
-  return select ? [...select[1].matchAll(/<option value="([^"]*)"[^>]*>([^<]*)<\/option>/g)].map(match => ({ value: match[1], label: match[2] })) : null;
+  return indexSelect(id)?.entries ?? null;
+}
+
+// 選項由目錄填入。表單仍須有可保存的欄位，血統還要由正確的種族控制顯示。
+function checkCatalogSelects(races) {
+  const { ContentError } = require("./errors");
+  function check(id, owner, empty = false) {
+    const entry = indexSelect(id);
+    const where = (owner ? owner.file + "：" : "") + "index.html #" + id;
+    if (!entry || !Object.hasOwn(entry.select.attribs, "data-character-field")) {
+      throw new ContentError(where + " 缺少可存檔的 select");
+    }
+    const { select, entries } = entry;
+    let row = select.parent;
+    while (row && !row.attribs?.["data-race-option-for"]) row = row.parent;
+    if (owner && row?.attribs["data-race-option-for"] !== owner.id) {
+      throw new ContentError(where + " 不在對應的種族選項列");
+    }
+    if (empty ? entries.length : entries.length !== 1 || entries[0].value !== "") {
+      throw new ContentError(where + " 的內容選項由 YAML 產生，主選單與戲法只保留空白項，血統選單留空");
+    }
+  }
+  for (const id of ["class", "background", "race"]) check(id);
+  for (const race of races.values()) {
+    if (!race.choice) continue;
+    check(race.choice.id, race, true);
+    for (const option of race.choice.options) {
+      if (option.cantripChoice) check(option.cantripChoice.field, race);
+    }
+  }
 }
 
 // equipment-content.generated.js 的裝備清單（魔法物品檢查基本款用）；只讀不複製。
@@ -193,14 +226,11 @@ function loadEquipmentData() {
   return equipmentData;
 }
 
-// 物品欄目錄（inventory.js 的 Inventory.getCatalog()）：globals 是裝備資料的全域加上 EQUIPMENT_SHOP_ITEMS，
-// 目錄 ID 照網站的算法（品名、「多種」群組）產生，建置用來比對 equipment-id-baseline.json。
-function loadInventoryCatalog(globals) {
-  const context = { ...globals };
-  context.window = context;
-  vm.runInNewContext(fs.readFileSync(path.join(ROOT, "inventory.js"), "utf8"), context, { filename: "inventory.js" });
-  return context.Inventory.getCatalog();
+// 以本次建置的裝備資料建立獨立物品欄，供目錄 ID 比對與快速創角的起始裝備驗證使用。
+function loadInventory(globals) {
+  return runSiteScript("inventory.js", [], { ...globals }).globals.Inventory;
 }
+const loadInventoryCatalog = globals => loadInventory(globals).getCatalog();
 
 // 魔法物品目錄（magic-items.js 的 MagicItemCatalog）：檢查裝備欄位的魔法款名稱用，規則來自建置中的內容檔。
 function loadMagicItemCatalog(rules, baseLists) {
@@ -210,4 +240,10 @@ function loadMagicItemCatalog(rules, baseLists) {
   return globals.MagicItemCatalog;
 }
 
-module.exports = { ROOT, loadDiceTemplateParser, isUserTextName, loadMagicItemCatalog, loadEquipmentData, useEquipmentContent, loadInventoryCatalog, useBestiaryContent, loadTipTables, loadWildShapeBeasts, loadReferenceOnlyBeasts, loadSkillAbilities, loadRollModeTargets, loadConditionLabels, contentSourceLabel, contentSourceName, contentSourceNotice, damageTypeLabel, featTypeLabel, featTypeMinLevel, useSpellContent, loadSpellCatalog, loadToolCatalog, loadPackNames, loadLanguageOptions, readIndexSelectOptions };
+// 怪物翻譯分批使用最高級距；與角色卡共用規則和判斷函式。
+function loadBeastCompanionCriteria() {
+  const { companion } = require("../feat-content/load").loadFeats().get("異獸之友");
+  return loadCharacterRules().getBeastCompanionCriteria(companion, companion.crCaps[companion.crCaps.length - 1].level);
+}
+
+module.exports = { ROOT, crValue, loadBeastCompanionCriteria, loadDiceTemplateParser, isUserTextName, loadMagicItemCatalog, loadEquipmentData, useEquipmentContent, loadInventory, loadInventoryCatalog, useBestiaryContent, loadTipTables, loadWildShapeBeasts, loadReferenceOnlyBeasts, loadSkillAbilities, loadRollModeTargets, loadConditionLabels, contentSourceLabel, contentSourceName, contentSourceNotice, damageTypeLabel, featTypeLabel, featTypeMinLevel, useSpellContent, loadSpellCatalog, loadToolCatalog, loadPackNames, loadLanguageOptions, readIndexSelectOptions, checkCatalogSelects };

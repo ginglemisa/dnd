@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../schema/feat.schema.json
 id: 擒抱者
+menuOrder: 110
 source: srd
 type: general
 prerequisite: { abilities: [str, dex] }

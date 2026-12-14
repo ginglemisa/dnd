@@ -1,0 +1,387 @@
+conditions:
+  - key: blinded
+    zh: 失明
+    en: Blinded
+    effects:
+      - 無法視物：你看不見，任何需要視覺的屬性檢定都自動失敗。
+      - 攻擊受影響：他人攻擊你具有優勢；你攻擊他人具有劣勢。
+    impliedConditions: []
+    removedConditions: []
+    summaryPanels:
+      overview:
+        - 0
+      skills:
+        - 0
+      actions:
+        - 1
+      spells:
+        - 0
+        - 1
+  - key: charmed
+    zh: 魅惑
+    en: Charmed
+    effects:
+      - 不能傷害魅惑者：你不能攻擊魅惑者，也不能以造成傷害的能力或魔法效果將其作為目標。
+      - 交際優越：魅惑者在與你進行社交互動的任何屬性檢定上具有優勢。
+    impliedConditions: []
+    removedConditions: []
+    summaryPanels:
+      overview:
+        - 0
+      skills:
+        - 1
+      actions:
+        - 0
+      spells:
+        - 0
+  - key: deafened
+    zh: 耳聾
+    en: Deafened
+    effects:
+      - 失聰：你聽不見，且任何需要聽覺的屬性檢定自動失敗。
+    impliedConditions: []
+    removedConditions: []
+    summaryPanels:
+      overview:
+        - 0
+      skills:
+        - 0
+  - key: exhaustion
+    zh: 力竭
+    en: Exhaustion
+    effects:
+      - 力竭等級：此狀態可累積。每次你獲得此狀態時，你獲得 1 級力竭。若你的力竭等級為 6，你會死亡。
+      - D20 檢定受影響：當你進行 D20 檢定時，擲骰結果會減去 2 × 你的力竭等級。
+      - 速度降低：你的速度降低 5 × 你的力竭等級 呎。
+      - 移除力竭等級：完成一次長休可移除 1 級力竭。當你的力竭等級降為 0，該狀態結束。
+    impliedConditions: []
+    removedConditions: []
+    summaryPanels:
+      overview:
+        - 0
+        - 2
+      skills:
+        - 1
+      actions:
+        - 1
+      spells:
+        - 1
+      resources:
+        - 3
+  - key: frightened
+    zh: 恐慌
+    en: Frightened
+    effects:
+      - 屬性檢定與攻擊受影響：只要恐懼來源在你的視線範圍內，你的屬性檢定與攻擊檢定具有劣勢。
+      - 無法接近：你不能自願移動到更靠近恐懼來源的位置。
+    impliedConditions: []
+    removedConditions: []
+    summaryPanels:
+      overview:
+        - 1
+      skills:
+        - 0
+      actions:
+        - 0
+        - 1
+      spells:
+        - 0
+  - key: grappled
+    zh: 擒抱
+    en: Grappled
+    effects:
+      - 速度 0：你的速度為 0，且不能提高。
+      - 結束條件：若擒抱者失能，或你脫離觸及範圍，該狀態結束。
+    impliedConditions: []
+    removedConditions: []
+    summaryPanels:
+      overview:
+        - 0
+      actions:
+        - 0
+        - 1
+  - key: incapacitated
+    zh: 失能
+    en: Incapacitated
+    effects:
+      - 無法行動：你不能採取任何動作、附贈或反應。
+      - 無法維持專注：你的專注會被打斷。
+      - 無法說話：你不能說話。
+      - 措手不及：若你在擲先攻時處於失能狀態，你該次擲骰具有劣勢。
+    impliedConditions: []
+    removedConditions: []
+    summaryPanels:
+      overview:
+        - 2
+        - 3
+      actions:
+        - 0
+      spells:
+        - 0
+        - 1
+        - 2
+  - key: invisible
+    zh: 隱形
+    en: Invisible
+    effects:
+      - 突襲：若你在擲先攻時處於隱形狀態，你該次擲骰具有優勢。
+      - 隱蔽：除非效果施術者能看見你，否則需要看見目標的效果或法術無法對你產生影響。
+      - 攻擊受影響：他人攻擊你具有劣勢；你的攻擊檢定具有優勢。
+    impliedConditions: []
+    removedConditions: []
+    summaryPanels: {}
+  - key: paralyzed
+    zh: 麻痺
+    en: Paralyzed
+    effects:
+      - 失能：你同時處於失能狀態。
+      - 速度 0：你的速度為 0，且不能提高。
+      - 豁免受影響：你會自動失敗力量與敏捷豁免。
+      - 攻擊受影響：他人攻擊你具有優勢。
+      - 自動重擊：若攻擊者在你 5 呎內，任何命中你的攻擊都視為重擊。
+    impliedConditions:
+      - incapacitated
+    removedConditions: []
+    summaryPanels:
+      overview:
+        - 1
+      skills:
+        - 2
+      actions:
+        - 3
+        - 4
+  - key: petrified
+    zh: 石化
+    en: Petrified
+    effects:
+      - 失能：你同時處於失能狀態。
+      - 速度 0：你的速度為 0，且不能提高。
+      - 攻擊受影響：他人攻擊你具有優勢。
+      - 豁免受影響：你會自動失敗力量與敏捷豁免。
+      - 抗性：你獲得對所有傷害的抗性。
+      - 毒素免疫：你免疫中毒狀態。
+    impliedConditions:
+      - incapacitated
+    removedConditions:
+      - poisoned
+    summaryPanels:
+      overview:
+        - 1
+        - 4
+        - 5
+      skills:
+        - 3
+      actions:
+        - 2
+  - key: poisoned
+    zh: 中毒
+    en: Poisoned
+    effects:
+      - 屬性檢定與攻擊受影響：你的攻擊檢定與屬性檢定具有劣勢。
+    impliedConditions: []
+    removedConditions: []
+    summaryPanels:
+      overview:
+        - 0
+      skills:
+        - 0
+      actions:
+        - 0
+      spells:
+        - 0
+  - key: prone
+    zh: 倒地
+    en: Prone
+    effects:
+      - 受限移動：你只能爬行，或花費等同於速度一半的移動力站起來。
+      - 攻擊受影響：你的攻擊檢定具有劣勢。5 呎內的生物攻擊你有優勢；5 呎之外的生物攻擊你則劣勢。
+    impliedConditions: []
+    removedConditions: []
+    summaryPanels:
+      overview:
+        - 0
+      actions:
+        - 0
+        - 1
+  - key: restrained
+    zh: 束縛
+    en: Restrained
+    effects:
+      - 速度 0：你的速度為 0，且不能提高。
+      - 攻擊受影響：他人攻擊你具有優勢；你的攻擊檢定具有劣勢。
+      - 豁免受影響：你的敏捷豁免具有劣勢。
+    impliedConditions: []
+    removedConditions: []
+    summaryPanels:
+      overview:
+        - 0
+      skills:
+        - 2
+      actions:
+        - 1
+      spells:
+        - 1
+  - key: stunned
+    zh: 震懾
+    en: Stunned
+    effects:
+      - 失能：你同時處於失能狀態。
+      - 速度 0：你的速度為 0，且不能提高。
+      - 豁免受影響：你的力量與敏捷豁免會自動失敗。
+      - 攻擊受影響：他人攻擊你具有優勢。
+    impliedConditions:
+      - incapacitated
+    removedConditions: []
+    summaryPanels:
+      overview:
+        - 1
+      skills:
+        - 2
+      actions:
+        - 3
+  - key: unconscious
+    zh: 昏迷
+    en: Unconscious
+    effects:
+      - 無力：你同時處於失能與倒地狀態，並掉落手中持有物。
+      - 速度 0：你的速度為 0，且不能提高。
+      - 攻擊受影響：他人攻擊你具有優勢。
+      - 豁免受影響：你會自動失敗力量與敏捷豁免。
+      - 自動重擊：若攻擊者在你 5 呎內，任何命中你的攻擊都視為重擊。
+      - 失去意識：你對周遭環境毫無察覺。
+    impliedConditions:
+      - incapacitated
+      - prone
+    removedConditions: []
+    summaryPanels:
+      overview:
+        - 0
+        - 1
+        - 5
+      skills:
+        - 3
+      actions:
+        - 2
+        - 4
+hazards:
+  - key: burning
+    zh: 燃燒
+    en: Burning
+    effects:
+      - 持續傷害：燃燒中的生物或物件，在自己的每回合開始時受到 1d4 點火焰傷害。
+      - 撲滅火焰：你可以使用一個動作，倒地並翻滾，撲滅自己身上的火焰。
+      - 其他滅火方式：潑水、浸入水中或隔絕空氣，也能使火焰熄滅。
+    impliedConditions: []
+    removedConditions: []
+    summaryPanels:
+      overview:
+        - 0
+      actions:
+        - 1
+        - 2
+  - key: dehydration
+    zh: 脫水
+    en: Dehydration
+    effects:
+      - 每日飲水：生物每天需要的飲水量取決於體型，詳見「每日飲水需求」表。
+      - 飲水不足：如果一天的飲水量少於需求的一半，當天結束時獲得 1 級力竭。
+      - 恢復條件：因脫水造成的力竭，必須先在一天內喝足所需水量，才能移除。
+      - 另見「力竭」。
+    requirements:
+      zh: 每日飲水需求
+      en: Water Needs per Day
+      rows:
+        - sizeZh: 微型
+          sizeEn: Tiny
+          amount: 1/4 加侖
+        - sizeZh: 小型
+          sizeEn: Small
+          amount: 1 加侖
+        - sizeZh: 中型
+          sizeEn: Medium
+          amount: 1 加侖
+        - sizeZh: 大型
+          sizeEn: Large
+          amount: 4 加侖
+        - sizeZh: 巨型
+          sizeEn: Huge
+          amount: 16 加侖
+        - sizeZh: 超巨型
+          sizeEn: Gargantuan
+          amount: 64 加侖
+    impliedConditions: []
+    removedConditions: []
+    summaryPanels:
+      overview:
+        - 0
+        - 1
+        - 2
+  - key: falling
+    zh: 墜落
+    en: Falling
+    effects:
+      - 墜落傷害：每墜落 10 呎，落地時受到 1d6 點鈍擊傷害，最多 20d6。
+      - 落地倒地：落地時陷入倒地狀態，除非完全避免此次墜落傷害。
+      - 落水減傷：墜入水中或其他液體時，你可以使用反應，進行一次 DC 15 的力量（運動）或敏捷（體操）檢定，嘗試以頭部或雙腳先入水。成功時，墜落傷害減半。
+    impliedConditions: []
+    removedConditions: []
+    summaryPanels:
+      overview:
+        - 0
+        - 1
+      skills:
+        - 2
+      actions:
+        - 2
+  - key: malnutrition
+    zh: 失調
+    en: Malnutrition
+    effects:
+      - 每日食物：生物每天需要的食物量取決於體型，詳見「每日食物需求」表。
+      - 進食不足：如果當天有進食，但食物攝取量少於需求的一半，必須通過 DC 10 體質豁免，否則當天結束時獲得 1 級力竭。
+      - 完全挨餓：如果連續 5 天完全沒有進食，第 5 天結束時自動獲得 1 級力竭。之後每多挨餓一天，當天結束時再獲得 1 級力竭。
+      - 恢復條件：因失調造成的力竭，必須先在一天內吃足所需食物量，才能移除。
+      - 另見「力竭」。
+    requirements:
+      zh: 每日食物需求
+      en: Food Needs per Day
+      rows:
+        - sizeZh: 微型
+          sizeEn: Tiny
+          amount: 1/4 磅
+        - sizeZh: 小型
+          sizeEn: Small
+          amount: 1 磅
+        - sizeZh: 中型
+          sizeEn: Medium
+          amount: 1 磅
+        - sizeZh: 大型
+          sizeEn: Large
+          amount: 4 磅
+        - sizeZh: 巨型
+          sizeEn: Huge
+          amount: 16 磅
+        - sizeZh: 超巨型
+          sizeEn: Gargantuan
+          amount: 64 磅
+    impliedConditions: []
+    removedConditions: []
+    summaryPanels:
+      overview:
+        - 0
+        - 1
+        - 2
+      skills:
+        - 1
+      resources:
+        - 3
+  - key: suffocation
+    zh: 窒息
+    en: Suffocation
+    effects:
+      - 憋氣時間：你可以憋氣「1＋體質調整值」分鐘，最少 30 秒。
+      - 窒息力竭：當你無法繼續憋氣或正在哽塞時，在自己的每回合結束時獲得 1 級力竭。
+      - 恢復呼吸：恢復呼吸後，立即移除所有因窒息造成的力竭等級。
+    impliedConditions: []
+    removedConditions: []
+    summaryPanels: {}

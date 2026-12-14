@@ -7,9 +7,11 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { loadUserContent } = require("./tools/user-content-scripts");
 const http = require("node:http");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
+const { importQuickBuild } = require("./tools/regression-quick-build");
 const { gotoWorkspaceSheet, disableClassPrompts } = require("./tools/regression-workspace");
 
 // Captured from parser-assisted output at 76a4172, before disconnecting it.
@@ -1042,6 +1044,12 @@ async function verifyUiAndPersistence(page, url) {
   const hideCopy = await page.locator("#action-description .action-description-copy").innerText();
   assert.match(hideCopy, /DC 15 敏捷（隱匿）檢定/);
   assert.match(hideCopy, /重度遮蔽、四分之三掩蔽或全掩蔽/);
+  const [basicHide, tabletopHide] = await page.evaluate(() => [
+    ActionPanel.getOptions("basic").find(option => option.key === "hide"),
+    ActionPanel.getTabletopOptions("basic").find(option => option.key === "hide")
+  ]);
+  assert.deepEqual(tabletopHide, basicHide, "tabletop retains the shared summary after viewing sheet details");
+  assert.equal(tabletopHide.description, "進行一次敏捷（隱匿）檢定，難度 15，嘗試避開其他生物的注意。");
   const ready = page.locator('#action-option-grid [data-action-option-key="ready"]');
   await ready.click();
   assert.deepEqual(await readHeadings(), [
@@ -1059,6 +1067,13 @@ async function verifyUiAndPersistence(page, url) {
   await page.getByRole("button", { name: "抗性免疫", exact: true }).click();
   assert.equal(await page.locator("#action-reference-other-description .action-description-timing").count(), 0);
   assert.match(await page.locator("#action-reference-other-description").innerText(), /無條件捨去.*易傷/);
+  await page.locator('#action-reference-other-grid [data-action-option-key="heroic-inspiration"]').click();
+  const inspiration = await page.locator("#action-reference-other-description .action-description-copy").innerText();
+  assert.match(inspiration, /^消耗英雄激勵[\s\S]+已有英雄激勵時再次獲得/);
+  await page.locator('#action-reference-other-grid [data-action-option-key="cover"]').click();
+  assert.match(await page.locator("#action-reference-other-description").innerText(), /多個來源只取掩蔽程度最高/);
+  assert.match(await page.evaluate(() => ActionPanel.getTabletopOptions("movement").find(option => option.key === "cover").description),
+    /躲在齊腰高的矮牆後/);
   await page.getByRole("tab", { name: "通用動作", exact: true }).click();
   assert.equal(await ready.getAttribute("aria-pressed"), "true");
   const referenceSummary = disclosures.nth(1).locator("summary");
@@ -2979,27 +2994,6 @@ async function verifyAutomaticFeatRows(browser, url) {
     assert.equal(after.focusedId, id, `${id}: selection retains control focus`);
   };
   try {
-    await page.route("**/quick-build.js?*", async route => {
-      const response = await route.fetch();
-      const source = (await response.text()).replace("  window.quickBuild = {", `
-        window.__testAutomaticFeatImport = () => {
-          draft = createDraft();
-          Object.assign(draft.choices, { class: 'fighter', background: 'soldier', race: 'human',
-            raceOptions: { feat: '魔法學徒', featOptions: { spellClass: 'wizard', cantrips: ['light', 'mage-hand'], levelOneSpells: ['shield'] } },
-            levelOne: { fightingStyle: '防禦' } });
-          draft = reconcileDraft(draft);
-          const warnings = [];
-          resetMobileCardForImport(warnings);
-          setMobileField('class', 'fighter', warnings);
-          setMobileField('level', '1', warnings);
-          setMobileField('background', 'soldier', warnings);
-          setMobileField('race', 'human', warnings);
-          importMobileFeats(warnings);
-          return warnings;
-        };
-        window.quickBuild = {`);
-      await route.fulfill({ response, body: source });
-    });
     await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => !!window.TabletopMode);
     if (await page.locator("#legal-dismiss").isVisible()) await page.check("#legal-dismiss");
@@ -3304,7 +3298,11 @@ async function verifyAutomaticFeatRows(browser, url) {
     await page.evaluate(() => openCharacterFeatures("class"));
     await page.check("#paladin-blessed-warrior");
     assert.equal(await page.locator("#derived-feat-fighting-style-paladin").count(), 0, "caster alternative removes style");
-    assert.deepEqual(await page.evaluate(() => __testAutomaticFeatImport()), [], "quick-build feat import has no warnings");
+    await importQuickBuild(page, {
+      class: "fighter", background: "soldier", race: "human",
+      raceOptions: { feat: "魔法學徒", featOptions: { spellClass: "wizard", cantrips: ["light", "mage-hand"], levelOneSpells: ["shield"] } },
+      levelOne: { fightingStyle: "防禦" }
+    });
     assert.equal(await page.inputValue("#derived-feat-human-origin"), "魔法學徒", "quick-build uses human source");
     assert.equal(await page.inputValue("#derived-feat-fighting-style-fighter"), "防禦", "quick-build uses style source");
     assert.equal(await page.inputValue("#derived-feat-human-origin-magic-initiate-level-1"), "shield");
@@ -3676,6 +3674,27 @@ async function verifyLegacyEmptyFeatRows(browser, url) {
   } finally { await context.close(); }
 }
 
+function verifyFeatContent() {
+  const { sortByMenuOrder } = require("./tools/content/menu-order");
+  const { createSchemaValidators } = require("./tools/content/yaml");
+  const validate = createSchemaValidators(["feature", "feat"]).feat;
+  const base = { id: "新專長", source: "extended", effects: [{ name: "效果", text: "說明。" }] };
+  for (const type of ["origin", "style", "general", "epic"]) {
+    const needsIntro = type === "origin" || type === "style";
+    assert.equal(validate({ ...base, type }), !needsIntro);
+    assert.equal(validate({ ...base, type, quickBuildIntro: "簡介。" }), needsIntro);
+    assert.equal(validate({ ...base, type, quickBuildIntro: " " }), false);
+  }
+  const feats = new Map([
+    ["乙", { file: "b.yaml" }], ["甲", { file: "a.yaml" }],
+    ["先", { file: "c.yaml", menuOrder: 10 }], ["後", { file: "d.yaml", menuOrder: 20 }]
+  ]);
+  feats.set("新增", { file: "e.yaml", menuOrder: 15 });
+  assert.deepEqual([...sortByMenuOrder(feats).keys()], ["先", "新增", "後", "甲", "乙"]);
+  feats.set("重複", { file: "f.yaml", menuOrder: 15 });
+  assert.throws(() => sortByMenuOrder(feats), /f\.yaml.*menuOrder 15.*e\.yaml/u);
+}
+
 async function verifyManualFeatCategories(browser, url) {
   const context = await browser.newContext();
   await disableClassPrompts(context);
@@ -3704,8 +3723,8 @@ async function verifyManualFeatCategories(browser, url) {
     assert.deepEqual([await page.locator("#feat-0").isDisabled(), await options("feat-0")], [true, [["", "請先選擇分類"]]], "feat waits for a category");
     await page.selectOption("#feat-0-category", "origin");
     const originOptions = await options("feat-0");
-    assert.deepEqual(originOptions.map(([value]) => value).slice(1).sort(), await page.evaluate(() =>
-      Object.entries(getAllFeatRules()).filter(([, rule]) => rule.type === "origin").map(([id]) => id).sort()), "only the category's feats are listed");
+    assert.deepEqual(originOptions.map(([value]) => value).slice(1), await page.evaluate(() =>
+      Object.entries(getAllFeatRules()).filter(([, rule]) => rule.type === "origin").map(([id]) => id)), "only the category's feats are listed in menu order");
     assert.deepEqual([originOptions.find(([value]) => value === "熟習")[1], originOptions.find(([value]) => value === "醫療兵")[1]], ["熟習", "醫療兵(擴充)"],
       "manual options drop the category tag but keep the source tag");
     assert.equal(await page.evaluate(() => getFeatText("警覺").label), "警覺(起源)", "automatic menus keep the category tag");
@@ -6257,13 +6276,23 @@ async function verifyUnarmedStrikes(browser, url) {
 
     // 角色卡動作頁正打開「徒手」的說明時，改力量或換武器會跟著更新。
     await rows();
+    assert.equal(await page.locator("#action-option-grid button").count(), 0, "restoring attacks does not build the hidden reference");
+    const beforeActions = await page.evaluate(() => collectStateObject());
     await page.evaluate(() => showTab("actions"));
+    assert.deepEqual(await page.evaluate(() => collectStateObject()), beforeActions, "opening the reference leaves saved attack fields intact");
     // 動作頁改版（#197）後，徒手是「攻擊」底下的一段。
-    await page.locator('#action-option-grid [data-action-option-key="attack"]').click();
     const sheetUnarmedLine = () => page.evaluate(() => document.querySelector('#action-description [data-action-detail="unarmed"] .action-description-copy').textContent.split("\n").pop());
     assert.equal(await sheetUnarmedLine(), "目前（徒手）：命中 +5，傷害 4鈍擊。");
+    await page.locator('#action-option-grid [data-action-option-key="attack"]').click();
+    const unchanged = await page.locator('#action-description [data-action-detail="unarmed"] .action-description-copy').evaluate(copy => {
+      ActionPanel.refreshUnarmedDescription();
+      return copy.isConnected;
+    });
+    assert(unchanged, "recomputing the same attack keeps the existing description");
+    const grapple = await page.locator('#action-description [data-action-detail="grapple"]').elementHandle();
     await page.evaluate(() => { const str = document.getElementById("str"); str.value = "18"; str.dispatchEvent(new Event("input", { bubbles: true })); str.dispatchEvent(new Event("change", { bubbles: true })); });
     await page.waitForFunction(() => document.querySelector('#action-description [data-action-detail="unarmed"] .action-description-copy').textContent.endsWith("命中 +6，傷害 5鈍擊。"), null, { timeout: 3000 });
+    assert.equal(await grapple.evaluate(section => section.isConnected), true, "new attack values leave unrelated rules intact");
     await page.evaluate(() => showTab("basic"));
 
     // 荒野形態的進階裝備欄：投擲的臨時武器標「（投擲）」，徒手不列。
@@ -6555,7 +6584,7 @@ function verifyUserGrantShapes() {
     getGrantLanguageOptions: () => [{ value: "dwarvish", label: "矮人語" }, { value: "elvish", label: "精靈語" }, { value: "abyssal", label: "深淵語" }],
     DND_CONDITIONS: [{ key: "charmed", zh: "魅惑" }, { key: "frightened", zh: "恐慌" }, { key: "poisoned", zh: "中毒" }] }, console };
   vm.createContext(context);
-  vm.runInContext(fs.readFileSync(path.join(__dirname, "user-content.js"), "utf8"), context, { filename: "user-content.js" });
+  loadUserContent(context);
   const { normalizeChoices, normalizeGrants, resolveGrants, summarizeGrants, cleanPicks, fillGrantNames, grantItemText } = context.window.UserContent;
   const plain = value => JSON.parse(JSON.stringify(value));
   // 選擇：只存資料，種類是傷害類型、職業、職業法術、自訂清單；屬性、技能不再是選擇種類。
@@ -6771,7 +6800,7 @@ function verifyUserGrantShapes() {
 function verifyUserDiceTemplates() {
   const context = { window: { getFeatTypes: () => ["origin", "general", "style", "epic"] }, console };
   vm.createContext(context);
-  vm.runInContext(fs.readFileSync(path.join(__dirname, "user-content.js"), "utf8"), context, { filename: "user-content.js" });
+  loadUserContent(context);
   const { parseDiceTemplate, resolveDiceTemplate, substituteUserText, describeUserText, normalize } = context.window.UserContent;
   const accepted = ["1d8+{感知}", "{熟練}d6", "2d6+{力量}+1d4", "1D8 ＋ {感知}", "1d3-1", "1d100+{法術攻擊}", "1d100+{法術命中}", "1d8+0", "{等級}d6+{等級}d6+{等級}d6+{等級}d6+20d6", "１ｄ８＋｛感知｝", "1d8－2"];
   // 調整值最高 10、熟練加值最高 7：四個調整值當骰數再加 40 顆是 80 顆，存得了（用 20 試擲時會被誤擋）。
@@ -8029,6 +8058,8 @@ async function verifyToggleNumericalEffects(browser, url) {
       const grants = classRules.barbarian.features.find(item => item.id === "barbarian-rage").stateGrants[0].grants;
       const changes = { acBonus: { value: 2 }, speedBonus: { value: 10 }, saveBonus: { value: 1 }, checkBonus: { value: 2 }, initiativeBonus: { value: 3 } };
       Object.assign(grants, changes);
+      // 測試資料也走正式的內容更新通知，不假設職業特性每次都重新讀取。
+      markClassContentChanged();
       const diff = (automatic) => {
         setCharacter("barbarian", 5, { "auto-calculate-key-stats-toggle": automatic, __autoCalculatedChecks: automatic,
           "ac-display": "16", "speed-display": "30", "save-wis": "+3", "skill-察覺": "+4", "initiative-input": "+5" });
@@ -8042,7 +8073,10 @@ async function verifyToggleNumericalEffects(browser, url) {
       };
       let deltas;
       try { deltas = [diff(true), diff(false)]; }
-      finally { Object.keys(changes).forEach(key => delete grants[key]); }
+      finally {
+        Object.keys(changes).forEach(key => delete grants[key]);
+        markClassContentChanged();
+      }
       const wildFeature = classRules.druid.features.find(item => item.id === "druid-wild-shape");
       const previous = wildFeature.stateGrants;
       let wild;
@@ -8050,6 +8084,7 @@ async function verifyToggleNumericalEffects(browser, url) {
         wildShapeAc: { base: 13, ability: "wis" }, wildShapeTempHp: { multiplier: 3 }, wildShapeCasting: true,
         acBonus: { value: 2 }, resistances: ["fire"]
       } }];
+      markClassContentChanged();
       try {
         setCharacter("druid", 3, { wis: "16", druid: { knownForms: ["cat"] } });
         const before = getActiveEffectValues("resistances", TabletopMode.getEffectSources()).map(item => item.value);
@@ -8061,6 +8096,7 @@ async function verifyToggleNumericalEffects(browser, url) {
       } finally {
         if (previous) wildFeature.stateGrants = previous;
         else delete wildFeature.stateGrants;
+        markClassContentChanged();
       }
       return { rage, upgradedRage, finesse, bareHanded, multiclass, paladin, sacred, unarmed, monk, sorcerer, dc, speed, deltas, wild };
     });
@@ -8462,6 +8498,7 @@ async function verifyRageStateLifecycle(browser, url) {
 }
 
 async function main() {
+  verifyFeatContent();
   verifyUserDiceTemplates();
   verifyUserGrantShapes();
   const root = __dirname;

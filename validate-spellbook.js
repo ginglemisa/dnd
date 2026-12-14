@@ -7,6 +7,7 @@ const path = require("node:path");
 const http = require("node:http");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
+const { importQuickBuild } = require("./tools/regression-quick-build");
 const { routeReferenceOnlySpells } = require("./tools/regression-reference-only-spells");
 const { gotoWorkspaceSheet, disableClassPrompts } = require("./tools/regression-workspace");
 const { missingPrivateAssets, privateAssetsSkipped, MISSING_HELP } = require("./tools/copy-private-assets");
@@ -337,6 +338,8 @@ async function verifySynchronousRestore(browser, url) {
       const ids = Array.from(document.querySelectorAll(".free-spell-use-check"), box => box.id);
       const read = () => ({
         attacks: ["atk-main-name", "atk-main-hit", "atk-main-dmg"].map(id => document.getElementById(id).value),
+        loadout: document.getElementById("equipment-loadout-summary-content").textContent,
+        spellList: document.getElementById("spell-current-list").textContent,
         spells: SpellManagement.getEntries().map(entry => [entry.sourceKey, entry.spellId, entry.spellClass]),
         slots: ["spellslot1-1", "spellslot3-1"].map(id => document.getElementById(id).checked),
         uses: ids.map(id => [id, document.getElementById(id)?.checked])
@@ -370,6 +373,8 @@ async function verifySynchronousRestore(browser, url) {
     assert.deepEqual(result.expected.slots, [true, true]);
     assert(result.expected.uses.some(([, value]) => value), "fixture includes consumed free casting");
     assert.equal(result.expected.attacks[0], "匕首");
+    assert.match(result.expected.loadout, /匕首/u);
+    assert.match(result.expected.spellList, /德魯伊/u);
     assert(result.expected.attacks.slice(1).every(Boolean));
     assert.deepEqual(result.immediate, result.expected, "reverse-order restore completes all derived values synchronously");
     assert.deepEqual(result.collected, result.state);
@@ -377,6 +382,54 @@ async function verifySynchronousRestore(browser, url) {
     assert.deepEqual(result.nested.immediate, result.expected, "nested batch remains immediately readable");
     assert.deepEqual(result.nested.collected, result.state);
     assert.deepEqual(result.nested.saved, result.state);
+
+    // 法表不變時重算專長只要更新「已準備」標記，避免一再替換所有 option。
+    const magicChoices = await page.evaluate(() => {
+      const controls = ["cantrip-1", "cantrip-2", "level-1"].map(field =>
+        document.getElementById("derived-feat-background-magic-initiate-" + field));
+      const selected = controls.map(select => select.selectedOptions[0]);
+      controls.forEach(select => markPreparedSpellOptions(select, new Set()));
+      syncDerivedFeatRows();
+      return controls.map((select, index) => [select.value, select.selectedOptions[0] === selected[index],
+        select.selectedOptions[0].textContent.endsWith("（已準備）")]);
+    });
+    assert.deepEqual(magicChoices, [["light", true, true], ["guidance", true, true], ["bless", true, true]]);
+
+    // 快速創角等入口在首次開啟裝備頁前就能查規則。用已還原的匕首按鈕觸發同一個事件。
+    const rule = await page.locator("#equipment-loadout-summary-content .weapon-rule-link").first().evaluate(button => {
+      const { weaponRule, weaponRuleKind } = button.dataset;
+      button.click();
+      return { title: weaponRule, text: WEAPON_RULE_DESCRIPTIONS[weaponRuleKind][weaponRule] };
+    });
+    const popup = page.locator("#weaponRulePopup");
+    assert.equal(await popup.isVisible(), true, "weapon rules work before the first equipment visit");
+    assert.equal(await popup.locator(".title").textContent(), rule.title);
+    assert.equal(await popup.locator(".monster-detail-line").textContent(), rule.text);
+    await page.keyboard.press("Escape");
+    assert.equal(await popup.isVisible(), false);
+
+    const tabs = await page.evaluate(() => {
+      const before = collectStateObject();
+      const links = () => document.querySelectorAll("#equipment-notes-section .equipment-item-link");
+      const lazy = links().length === 0;
+      showTab("spells");
+      showTab("equipment");
+      const first = links()[0];
+      showTab("basic");
+      showTab("equipment");
+      return { lazy, retained: Boolean(first) && links()[0] === first, before, after: collectStateObject() };
+    });
+    assert.equal(tabs.lazy, true, "restoring hidden sheet fields does not build the equipment catalog");
+    assert.equal(tabs.retained, true, "the first equipment visit builds the catalog once");
+    assert.deepEqual(tabs.after, tabs.before, "opening restored tabs leaves the saved character unchanged");
+    const catalog = page.locator("#equipment-notes-section");
+    await catalog.locator(":scope > details > summary").click();
+    await catalog.locator(".equipment-catalog-details > summary").first().click();
+    const property = catalog.locator('[data-weapon-catalog="simple"] .weapon-rule-link').first();
+    await property.click();
+    assert.equal(await popup.isVisible(), true);
+    assert.equal(await popup.locator(".title").textContent(), await property.getAttribute("data-weapon-rule"));
+    await page.keyboard.press("Escape");
 
     await apply(page, modern({ class: "warlock", level: "8", background: "acolyte",
       __pactTomeInvocationSelected: true,
@@ -2227,10 +2280,18 @@ async function verifyWizardRitualGroup(page) {
   await rituals.locator('button[data-spell-id="identify"]').waitFor();
   // An available preparation from another source also takes precedence over a book ritual.
   await apply(page, modern({ class: "wizard", level: "1", background: "acolyte",
+    "derived-feat-background-magic-initiate-cantrip-1": "light",
     "derived-feat-background-magic-initiate-level-1": "detect-magic",
     __wizardSpellbook: { version: 1, spellIds: ["detect-magic"] }
   }));
   assert.equal(await page.evaluate(() => Spellbook.getRitualEntries().length), 0);
+  assert.deepEqual(await page.evaluate(() => {
+    const entries = TabletopSpells.getSelectedSpellEntries().filter(entry => entry.spellSource === "magic-initiate");
+    return ["detect-magic", "light"].map(id => {
+      const entry = entries.find(item => item.spellId === id);
+      return [entry.ritualAllowed, TabletopMode.getSpellCastOptions(entry).methods.some(method => method.id === "ritual")];
+    });
+  }), [[true, true], [false, false]], "魔法學徒的一環儀式可用儀式施放，戲法不可");
   await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("spells"); });
   await page.waitForFunction(() => !Array.from(document.querySelectorAll("#tabletop-selected-spells h4")).some(el => el.textContent === "儀式"));
   assert.equal(await page.locator('#tabletop-selected-spells button[data-spell-id="detect-magic"]').count(), 1);
@@ -2955,6 +3016,8 @@ async function verifyMissingCustomSpellChoices(browser, url) {
     const kept = { value: work.spellId, text: "找不到的自創法術", disabled: true, saved: work.spellId };
     let changes = 0;
     await select.evaluate(node => node.addEventListener("change", () => { window.missingChoiceChanges = (window.missingChoiceChanges || 0) + 1; }));
+    await page.evaluate(spell => UserContent.saveSpell({ ...spell, nameZh: "改名的法術" }, spell.spellId), work);
+    assert.match((await view()).text, /^改名的法術/u, "renaming a spell refreshes its label even when the list of IDs is unchanged");
     // 刪除（和總覽刪除一樣經 UserContent.removeSpell，選單隨法術目錄重畫）。
     await page.evaluate(id => UserContent.removeSpell(id), work.spellId);
     await page.waitForFunction(field => document.getElementById(field).selectedOptions[0]?.dataset.missingCustomSpell === "true", FIELD);
@@ -3192,35 +3255,6 @@ async function main() {
     });
     const errors = [];
     page.on("pageerror", error => errors.push(String(error)));
-    // Exercise private quick-build import boundaries without adding a production API.
-    await page.route("**/quick-build.js?*", async route => {
-      const response = await route.fetch();
-      const source = (await response.text()).replace("  window.quickBuild = {", `
-        window.__testSpellbookImport = (classId) => {
-          draft = createDraft();
-          draft.choices.class = classId;
-          draft.choices.levelOne = {};
-          draft = reconcileDraft(draft);
-          if (classId === 'warlock') {
-            draft.choices.levelOne.tome = {cantrips: ['light','mage-hand','guidance'], rituals: ['detect-magic','identify']};
-            draft = reconcileDraft(draft);
-          }
-          const warnings = [];
-          SpellManagement.beginRestoreBatch();
-          try {
-          resetMobileCardForImport(warnings);
-          setMobileField('class', classId, warnings);
-          setMobileField('level', 1, warnings);
-          setMobileField('background', 'soldier', warnings);
-          setMobileField('race', 'human', warnings);
-          importMobileClassOptions(warnings);
-          importMobileSpells(warnings);
-          return {content: draft.selections.levelOne.content, warnings};
-          } finally { SpellManagement.endRestoreBatch(); SpellManagement.setPlayerEntries(SpellManagement.getPlayerEntries()); }
-        };
-        window.quickBuild = {`);
-      await route.fulfill({ response, body: source });
-    });
     await gotoWorkspaceSheet(page, `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`);
     await page.waitForFunction(() => window.Spellbook && window.SpellManagement?.getEntries);
     await verifyWizardSpellbookWrite(page);
@@ -3355,11 +3389,11 @@ async function main() {
     await page.waitForFunction(() => window.Spellbook?.getState().spellIds.includes("shield"));
 
     await page.evaluate(() => SpellManagement.setManual(true, { confirm: false }));
-    const imported = await page.evaluate(() => __testSpellbookImport("wizard"));
+    const wizard = await importQuickBuild(page, { class: "wizard", background: "soldier", race: "human" });
     assert.equal(await page.evaluate(() => SpellManagement.isManual()), false, "quick build forces automatic spell management");
-    assert.equal(imported.content.spellbookSpells.length, 6);
-    assert.equal(imported.content.preparedSpells.length, 4);
-    assert.deepEqual(await page.evaluate(() => Spellbook.getState().spellIds), imported.content.spellbookSpells);
+    assert.equal(wizard.spellbookSpells.length, 6);
+    assert.equal(wizard.preparedSpells.length, 4);
+    assert.deepEqual(await page.evaluate(() => Spellbook.getState().spellIds), wizard.spellbookSpells);
     assert.equal(await page.evaluate(() => Spellbook.getRitualEntries().some(entry => entry.spellId === "detect-magic")), true);
     assert.equal(await page.locator("#spell-notes").inputValue(), "");
     await page.addScriptTag({ url: "/pdf-field-map.js" });
@@ -3392,8 +3426,11 @@ async function main() {
       if (process.env.DND_SPELLBOOK_SCREENSHOTS) await page.locator("#spellbook-card").screenshot({ path: path.join(process.env.DND_SPELLBOOK_SCREENSHOTS, `spellbook-card-${width}.png`) });
     }
 
-    const tome = await page.evaluate(() => __testSpellbookImport("warlock"));
-    assert.equal(tome.content.tome.cantrips.length, 3);
+    const warlock = await importQuickBuild(page, {
+      class: "warlock", background: "soldier", race: "human",
+      levelOne: { tome: { cantrips: ["light", "mage-hand", "guidance"], rituals: ["detect-magic", "identify"] } }
+    });
+    assert.equal(warlock.tome.cantrips.length, 3);
     assert.equal(await page.locator("#spellbook-list .spellbook-spell").count(), 5);
     assert.equal(await page.locator("#spellbook-list .is-prepared").count(), 5);
     assert.equal(await page.evaluate(() => Spellbook.getState().spellIds.length), 0, "new character import clears prior book");

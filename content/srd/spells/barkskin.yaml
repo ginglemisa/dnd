@@ -11,6 +11,7 @@ range: touch
 components: [ V, S, M ]
 duration: { hours: 1 }
 site:
+  persistentEffect: { acMinimum: 17 }
   material: 一把樹皮
   body: |-
     - 觸碰一個自願的生物；法術結束前，目標的皮膚呈現樹皮般的外觀

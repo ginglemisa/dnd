@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../schema/feat.schema.json
 id: 最佳旅伴
+menuOrder: 150
 source: extended
 type: general
 prerequisite: { abilities: [wis, cha] }
