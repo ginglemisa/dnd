@@ -318,125 +318,6 @@
     }));
   }
 
-  function freezeCastOption(value) {
-    return Object.freeze({ ...value });
-  }
-
-  function buildSpellCastOptions(spec = {}) {
-    const resourceCast = ["resource", "resource-or-slot"].includes(spec.castMode);
-    const baseLevel = resourceCast && spec.baseLevel === 0 ? 0 : Math.max(1, Number.parseInt(spec.baseLevel, 10) || 1);
-    const castMode = String(spec.castMode || "slot");
-    const fixedCastLevel = Math.max(baseLevel, Number.parseInt(spec.fixedCastLevel, 10) || baseLevel);
-    const freeControls = Array.isArray(spec.freeControls) ? spec.freeControls : [];
-    const slotGroups = Array.isArray(spec.slotGroups) ? spec.slotGroups : [];
-    const methods = [];
-    // at-will-or-slot（例如法師爐火純青）：以原環階隨意施放，升環時另可消耗更高環的法術位。
-    const higherSlotsOnly = castMode === "at-will-or-slot";
-    const atWillOrSlot = higherSlotsOnly || castMode === "at-will-with-slots";
-    const atWill = castMode === "at-will";
-    const ritualOnly = castMode === "ritual-only";
-    const allowsSlots = !atWill && !ritualOnly && !["resource", "free-only"].includes(castMode) && baseLevel > 0;
-    const freeControl = freeControls.find(control => (
-      control?.id && !control.checked && !control.disabled
-    ));
-
-    if (resourceCast && spec.grantPool && spec.grantPool.remaining >= spec.grantPool.cost) {
-      const { key, label, cost, remaining } = spec.grantPool;
-      methods.push(freezeCastOption({ id: "grant-resource", label, effectiveLevel: baseLevel,
-        resourceId: `grant:${key}:${cost}`, resourceLabel: `${label} × ${cost}（剩餘 ${remaining}）` }));
-    }
-    if (!resourceCast && !atWill && !ritualOnly && freeControl) methods.push(freezeCastOption({
-      id: "free",
-      label: "免費次數",
-      effectiveLevel: fixedCastLevel,
-      resourceId: String(freeControl.id),
-      resourceLabel: String(freeControl.label || "免費施法次數")
-    }));
-
-    // 能力的不耗法術位施法（freeCast，例如神聖干預）：扣該能力的跑團資源（resourceId 為「builtin:資源 key」），以法術原本的環階施放。
-    if (!resourceCast && !atWill && !ritualOnly) (Array.isArray(spec.featureMethods) ? spec.featureMethods : []).forEach(feature => {
-      if (!feature?.resource || !(feature.remaining > 0)) return;
-      methods.push(freezeCastOption({
-        id: `feature-${feature.resource}`,
-        label: String(feature.label || "能力"),
-        effectiveLevel: baseLevel,
-        resourceId: `builtin:${feature.resource}`,
-        resourceLabel: `1 次${feature.label}（剩餘 ${feature.remaining}）；不消耗法術位`
-      }));
-    });
-
-    if (atWill || atWillOrSlot) methods.push(freezeCastOption({
-      id: "at-will",
-      label: "隨意施法",
-      effectiveLevel: fixedCastLevel,
-      resourceId: "",
-      resourceLabel: "不消耗資源"
-    }));
-
-    if (!resourceCast && !atWill && castMode !== "free-only" && spec.ritual && spec.ritualAllowed) methods.push(freezeCastOption({
-      id: "ritual",
-      label: "儀式施法",
-      effectiveLevel: baseLevel,
-      resourceId: "",
-      resourceLabel: String(spec.ritualExtraTime || "不消耗法術位")
-    }));
-
-    const slots = !allowsSlots ? [] : slotGroups.flatMap(group => {
-      const level = Number.parseInt(group?.level, 10);
-      if (!Number.isSafeInteger(level) || level < baseLevel || (higherSlotsOnly && level <= fixedCastLevel)) return [];
-      const available = (Array.isArray(group.controls) ? group.controls : [])
-        .filter(control => control?.id && !control.checked && !control.disabled);
-      if (!available.length) return [];
-      return [freezeCastOption({
-        level,
-        resourceId: String(available[0].id),
-        available: available.length,
-        hasUpcastEffect: level === baseLevel || Boolean(spec.hasUpcastEffect),
-        noExtraEffect: level > baseLevel && !spec.hasUpcastEffect
-      })];
-    }).sort((left, right) => left.level - right.level);
-
-    if (slots.length) methods.push(freezeCastOption({
-      id: "slot",
-      label: "法術位",
-      effectiveLevel: slots[0].level,
-      resourceId: slots[0].resourceId,
-      resourceLabel: `${slots[0].level} 環法術位`
-    }));
-
-    // 兼職（C6）：契約魔法卡（契約法術位和其他職業的法術位都有時）另一種施法方式，一律以契約環階施放。
-    const pactGroup = spec.pactGroup;
-    const pactLevel = Number.parseInt(pactGroup?.level, 10);
-    const pactAvailable = (Array.isArray(pactGroup?.controls) ? pactGroup.controls : []).filter(control => control?.id && !control.checked && !control.disabled);
-    const pactMethod = allowsSlots && Number.isSafeInteger(pactLevel) && pactLevel >= baseLevel
-      && !(higherSlotsOnly && pactLevel <= fixedCastLevel) && pactAvailable.length ? freezeCastOption({
-        id: "pact-slot",
-        label: "契約法術位",
-        effectiveLevel: pactLevel,
-        resourceId: String(pactAvailable[0].id),
-        resourceLabel: `契約法術位（剩餘 ${pactAvailable.length}）`,
-        available: pactAvailable.length,
-        hasUpcastEffect: pactLevel === baseLevel || Boolean(spec.hasUpcastEffect)
-      }) : null;
-    if (pactMethod) methods.push(pactMethod);
-
-    // 兩種法術位都能用時預設環階低的那種，同環時預設契約（短休就回來；C6 的 B2）。
-    const slotDefault = pactMethod && (!slots.length || pactLevel <= slots[0].level) ? pactMethod : methods.find(method => method.id === "slot");
-    const defaultMethod = methods.find(method => method.id === "grant-resource")
-      || methods.find(method => method.id === "free")
-      || methods.find(method => method.id === "at-will")
-      || slotDefault
-      || methods.find(method => method.id === "ritual")
-      || null;
-    return Object.freeze({
-      baseLevel,
-      methods: Object.freeze(methods),
-      slots: Object.freeze(slots),
-      defaultMethod: defaultMethod?.id || "",
-      defaultSlotLevel: slots[0]?.level || 0
-    });
-  }
-
   function getCanonicalSpellSlotGroups() {
     if (typeof document === "undefined") return [];
     // 環階 1–9：角色卡法術頁沒有那一列（#spellslot{環}-row）或該環沒有法術位時自動略過。
@@ -464,144 +345,9 @@
     return level && controls.length ? { level, pact: true, controls } : null;
   }
 
-  function getFiendishVigorCastLevel({ spellId, className, characterLevel, subclassId = "", selected } = {}) {
-    if (spellId !== "false-life" || className !== "warlock" || characterLevel < 2 || !selected) return 0;
-    const slots = globalScope.getSpellSlotCounts?.({ classId: "warlock", level: characterLevel, subclassId }) || [];
-    return slots.reduce((level, count, index) => count > 0 ? index + 1 : level, 0);
-  }
-
-  function getCurrentFiendishVigorCastLevel(entry) {
-    // 契術師的職業等級（等級未填時 0 級）。
-    const warlock = typeof document !== "undefined" ? getClassEntry("warlock", { blank: 0 }) : null;
-    return getFiendishVigorCastLevel({
-      spellId: entry.spellId,
-      className: warlock?.classId || "",
-      characterLevel: warlock?.level ?? 0,
-      subclassId: warlock?.subclassId || "",
-      selected: globalScope.hasWarlockInvocation?.("warlock-fiendish-vigor")
-    });
-  }
-
-  // 目前角色可用的能力施法方式（character-rules.js 的 getClassFreeCastFeatures）：法術環階、法表、施法時間都符合，且資源還有剩。
-  function getBuiltInResourceRemaining(key) {
-    const spec = getRestContext().specs.find(item => item.key === key && item.target?.type === "builtIn");
-    return spec ? Math.max(0, spec.maximum - getBuiltInResourceSpent(key)) : 0;
-  }
-
-  function getFreeCastFeatureMethods(spell) {
-    if (typeof document === "undefined" || !spell) return [];
-    // 每個職業看自己的職業等級（等級未填時 0 級）。
-    const features = getClassEntries({ blank: 0 }).flatMap(entry =>
-      globalScope.getClassFreeCastFeatures?.(entry.classId, entry.level, entry.subclassId) || []);
-    const lists = globalScope.SpellCatalog?.getClassIds?.(spell.spellId) || [];
-    const times = (globalScope.SpellCatalog?.getCastingTimes?.(spell.spellId) || []).map(time => typeof time === "string" ? time : time?.unit || "");
-    return features.filter(feature => spell.level <= feature.maxLevel
-      && feature.lists.some(list => lists.includes(list))
-      && (!feature.excludeCastingTimes.length || times.some(time => !feature.excludeCastingTimes.includes(time))))
-      .map(feature => ({ resource: feature.resource, label: feature.label, remaining: getBuiltInResourceRemaining(feature.resource) }));
-  }
-
-  function currentResourceSpellGrant(entry) {
-    const sources = entry.sourceKey?.startsWith("invocation-user-co-") ? globalScope.UserContent?.getActiveClassOptionSpells?.()
-      : globalScope.UserContent?.getActiveGrantedSpells?.();
-    return sources?.find(row => row.use === "resource" && row.key === entry.sourceKey && row.spellId === entry.spellId);
-  }
-
-  function grantedSpellPool(key, cost) {
-    if (!key || !Number.isInteger(cost) || cost < 1) return null;
-    if (key.startsWith("personal:")) {
-      const resource = getCustomResources().find(item => item.id === key.slice("personal:".length));
-      return resource ? { key, cost, label: resource.label, remaining: resource.current,
-        spend: () => setCustomResourceCurrent(resource.id, resource.current - cost) } : null;
-    }
-    const spec = getRestContext().specs.find(resource => resource.key === key);
-    if (spec?.target?.type === "builtIn") {
-      const spent = getBuiltInResourceSpent(key);
-      return { key, cost, label: spec.label, unit: spec.kind === "points" ? "點" : "次", remaining: Math.max(0, spec.maximum - spent),
-        spend: () => setBuiltInResourceSpent(key, spent + cost, spec.maximum) };
-    }
-    if (spec?.kind !== "canonical") return null;
-    const controls = (spec.target.ids || []).map(id => document.getElementById(id)).filter(input => input && !input.disabled && !input.checked);
-    return { key, cost, label: spec.label, remaining: controls.length, spend() {
-      controls.slice(0, cost).forEach(input => { input.checked = true; });
-      dispatchCanonicalCastUpdate(controls[0]);
-      return true;
-    } };
-  }
-
-  function getSpellCastOptions(entry = {}) {
-    if (entry.spellSource === "wizard-spellbook") {
-      const current = globalScope.Spellbook?.getRitualEntries().find(item => item.sourceKey === entry.sourceKey);
-      if (!current) return buildSpellCastOptions({ baseLevel: 1 });
-      entry = current;
-    }
-    if (getCastingBlocker().blocked || (!globalScope.SpellManagement?.isManual()
-      && entry.sourceKey === "class-druid-wild-companion-find-familiar")) return buildSpellCastOptions({ baseLevel: 1 });
-    if (entry.resourceKey || ["resource", "resource-or-slot"].includes(entry.castMode)) {
-      const grant = currentResourceSpellGrant(entry);
-      if (!grant) return buildSpellCastOptions({ baseLevel: 1 });
-      const spell = globalScope.SpellCatalog?.getSpell?.(entry.spellId);
-      if (!spell) return buildSpellCastOptions({ baseLevel: 1 });
-      const grantPool = grantedSpellPool(grant.resourceKey, grant.resourceCost);
-      const options = buildSpellCastOptions({ baseLevel: spell.level, castMode: spell.level && grant.allowSlots ? "resource-or-slot" : "resource",
-        grantPool, slotGroups: getCastSlotGroups(), pactGroup: getCanonicalPactSlotGroup(),
-        hasUpcastEffect: Boolean(entry.customSpell || globalScope.SpellCatalog?.getCastMetadata?.(entry.spellId)?.hasUpcastEffect) });
-      if (options.methods.length || !grantPool) return options;
-      const { label, remaining, cost, unit = "次" } = grantPool;
-      return Object.freeze({ ...options, grantShortage: Object.freeze({ label, remaining, cost, unit }) });
-    }
-    const discoveredFreeControls = globalScope.getSpellFreeUseControls?.(entry) || [];
-    const manualSpell = globalScope.SpellManagement?.isManual() && entry.spellSource !== "wizard-spellbook";
-    const latestFreeControls = manualSpell ? [] : discoveredFreeControls.length
-      ? discoveredFreeControls
-      : Array.isArray(entry.freeUseControls) ? entry.freeUseControls : [];
-    const resources = {
-      castMode: manualSpell && !["at-will", "at-will-with-slots", "ritual-only", "free-only"].includes(entry.castMode) ? "slot" : entry.castMode,
-      fixedCastLevel: entry.fixedCastLevel,
-      freeControls: latestFreeControls.map(control => ({
-        id: control.canonical?.id || "",
-        checked: Boolean(control.canonical?.checked),
-        disabled: Boolean(control.canonical?.disabled),
-        label: control.label || control.title || "免費施法次數"
-      })),
-      slotGroups: getCastSlotGroups(),
-      pactGroup: getCanonicalPactSlotGroup()
-    };
-    const custom = entry.customSpell;
-    if (custom && typeof custom === "object") return buildSpellCastOptions({
-      ...resources,
-      featureMethods: manualSpell ? [] : getFreeCastFeatureMethods(custom),
-      baseLevel: custom.level,
-      ritual: custom.ritual === true,
-      ritualAllowed: manualSpell || entry.ritualAllowed === true,
-      ritualExtraTime: "額外 10 分鐘",
-      hasUpcastEffect: true
-    });
-    const spell = entry.spell || globalScope.SpellCatalog?.getSpell?.(entry.spellId);
-    const metadata = globalScope.SpellCatalog?.getCastMetadata?.(spell?.spellId);
-    if (!spell || spell.level < 1 || !metadata) return buildSpellCastOptions({ baseLevel: 1 });
-    const fiendishVigorLevel = getCurrentFiendishVigorCastLevel(entry);
-    return buildSpellCastOptions({
-      ...resources,
-      featureMethods: manualSpell ? [] : getFreeCastFeatureMethods(spell),
-      baseLevel: spell.level,
-      castMode: fiendishVigorLevel ? "at-will" : resources.castMode,
-      fixedCastLevel: fiendishVigorLevel || resources.fixedCastLevel,
-      ritual: metadata.ritual,
-      ritualAllowed: manualSpell ? true : entry.ritualAllowed,
-      ritualExtraTime: metadata.ritualExtraTime,
-      hasUpcastEffect: metadata.hasUpcastEffect
-    });
-  }
-
   function dispatchCanonicalCastUpdate(control) {
     control.dispatchEvent(new Event("input", { bubbles: true }));
     control.dispatchEvent(new Event("change", { bubbles: true }));
-  }
-
-  function formatFreeSpellCastCost(entry, { spent = false } = {}) {
-    const source = entry?.sourceLabel?.replace(/^來源：/u, "");
-    return `${spent ? "已使用" : "使用"} 1 次免費施法${source ? `，來源為${source}` : ""}`;
   }
 
   function spendCastControl(resourceId) {
@@ -616,66 +362,6 @@
       dispatchCanonicalCastUpdate(control);
     }
     return true;
-  }
-
-  function validateSpellCastSelection(options = {}, selection = {}) {
-    const methodId = String(selection.method || "");
-    const methods = Array.isArray(options.methods) ? options.methods : [];
-    const slots = Array.isArray(options.slots) ? options.slots : [];
-    const method = methods.find(candidate => candidate.id === methodId);
-    if (!method) return Object.freeze({ ok: false, reason: "method-unavailable" });
-
-    let effectiveLevel = method.effectiveLevel;
-    let resourceId = method.resourceId || "";
-    let resourceLabel = method.resourceLabel || "不消耗資源";
-    let slot = null;
-    if (methodId === "slot") {
-      const slotLevel = Number.parseInt(selection.slotLevel, 10);
-      slot = slots.find(candidate => candidate.level === slotLevel);
-      if (!slot) return Object.freeze({ ok: false, reason: "slot-unavailable" });
-      effectiveLevel = slot.level;
-      resourceId = slot.resourceId;
-      resourceLabel = `${slot.level} 環法術位`;
-    }
-
-    if (resourceId && resourceId !== String(selection.resourceId || "")) {
-      return Object.freeze({ ok: false, reason: "resource-changed" });
-    }
-
-    return Object.freeze({
-      ok: true,
-      reason: "",
-      method: methodId,
-      effectiveLevel,
-      resourceId,
-      resourceLabel,
-      hasUpcastEffect: methodId !== "slot" || !slot?.noExtraEffect
-    });
-  }
-
-  function commitSpellCastResource(entry = {}, selection = {}) {
-    const blocker = getCastingBlocker();
-    if (blocker.blocked) return Object.freeze({
-      ok: false, reason: blocker.id === "druid-wild-shape" ? "wild-shape" : "casting-blocked", message: blocker.reason
-    });
-    const validated = validateSpellCastSelection(getSpellCastOptions(entry), selection);
-    if (!validated.ok) return validated;
-
-    if (validated.method === "grant-resource") {
-      const grant = currentResourceSpellGrant(entry);
-      const pool = grant && grantedSpellPool(grant.resourceKey, grant.resourceCost);
-      if (!pool || pool.remaining < pool.cost || !pool.spend()) return Object.freeze({ ok: false, reason: "resource-changed" });
-    } else if (validated.resourceId.startsWith("builtin:")) {
-      const key = validated.resourceId.slice("builtin:".length);
-      const spec = getRestContext().specs.find(item => item.key === key && item.target?.type === "builtIn");
-      const spent = getBuiltInResourceSpent(key);
-      if (!spec || spent >= spec.maximum) return Object.freeze({ ok: false, reason: "resource-changed" });
-      setBuiltInResourceSpent(key, spent + 1, spec.maximum);
-    } else if (validated.resourceId && !spendCastControl(validated.resourceId)) {
-      return Object.freeze({ ok: false, reason: "resource-changed" });
-    }
-
-    return Object.freeze({ ...validated, fiendishVigor: Boolean(getCurrentFiendishVigorCastLevel(entry)) });
   }
 
   // ── 魔力泉湧（術士）：法術位與術法點互換、生成的臨時法術位（規劃 21.22）──
@@ -8296,6 +7982,15 @@
 
     render();
   }
+
+  const {
+    buildSpellCastOptions, getFiendishVigorCastLevel, getSpellCastOptions, formatFreeSpellCastCost,
+    validateSpellCastSelection, commitSpellCastResource
+  } = createTabletopCasting(globalScope, {
+    getCanonicalPactSlotGroup, dispatchCanonicalCastUpdate, spendCastControl, getCastSlotGroups,
+    getCastingBlocker, getBuiltInResourceSpent, setBuiltInResourceSpent, getCustomResources, getRestContext,
+    setCustomResourceCurrent, getClassEntries, getClassEntry
+  });
 
   const api = {
     init,

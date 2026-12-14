@@ -5,7 +5,9 @@ const fs = require("fs");
 const vm = require("vm");
 const { referenceOnlySpellPatch } = require("./tools/regression-reference-only-spells");
 const { verifyCastingInBrowser } = require("./tools/regression-casting-browser");
-const tabletopScripts = ["tabletop-mode.js"];
+const tabletopScripts = [
+  "tabletop-casting.js", "tabletop-mode.js"
+];
 
 // 每份傳統 script 獨立執行、共用同一個全域環境，與網站相同。
 function loadScripts(sandbox, ...files) {
