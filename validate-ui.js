@@ -16340,24 +16340,13 @@ async function verifyWorkspaceLibraryRetention(browser, url) {
   console.log("Workspace library retention: embedded legacy works migrate once, collisions preserve both versions, and deleting the role preserves the shared library.");
 }
 
-// 內容庫的版本轉換（user-content.js 的 LIBRARY_MIGRATIONS，純 Node）：驗證實際的轉換，再模擬下一版的轉換，
-// 第 1 版的資料（舊備份、舊分享連結）先轉換再驗證、轉換不改傳入的資料；比程式新的是 newer；少了轉換、版本不是正整數都讀不懂。
+// 內容庫版本轉換與未知作品相容性。VM 與網站執行相同的完整 script。
 function verifyUserLibraryMigrations() {
-  const source = fs.readFileSync(path.join(__dirname, "user-content.js"), "utf8");
-  const load = (replacements) => {
-    let code = source;
-    for (const [from, to] of replacements) {
-      assert(code.includes(from), `user-content.js still has: ${from}`);
-      code = code.replace(from, to);
-    }
-    const context = { window: { getFeatTypes: () => ["origin", "general", "style", "epic"] }, console };
-    vm.createContext(context);
-    vm.runInContext(code, context, { filename: "user-content.js" });
-    return context.window.UserContent;
-  };
+  const context = vm.createContext({ window: {}, console });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "user-content.js"), "utf8"), context, { filename: "user-content.js" });
   const plain = value => JSON.parse(JSON.stringify(value));
   const feat = { id: "user-feat-migrate1", name: "舊版", type: "general", effects: [{ name: "效果", text: "說明" }] };
-  const current = load([]);
+  const current = context.window.UserContent;
   assert.equal(current.VERSION, 7);
   const versions = Array.from({ length: current.VERSION }, (_, i) => i + 1);
   assert.deepEqual([...versions, current.VERSION + 1, 0, 1.5].map(version => current.inspectLibrary({ version, feats: [feat] }).status),
@@ -16371,31 +16360,40 @@ function verifyUserLibraryMigrations() {
   assert.deepEqual(plain(inspected.library), expected, "the migration adds an empty classes array and preserves existing and unknown works");
   assert.equal(current.inspectLibrary({ ...old, classes: [{ id: "user-cl-badclass" }] }).status, "invalid", "existing class records in a v1 payload are validated");
   assert.equal(JSON.stringify(old), before, "the migration returns a new object and leaves the input untouched");
-  const updateVersion = [`const VERSION = ${current.VERSION};`, `const VERSION = ${current.VERSION + 1};`];
-  const migrationStart = "function migrateLibrary(value) {";
-  const nextWithMigration = load([updateVersion, ["const LIBRARY_MIGRATIONS =", "const previousMigrations ="],
-    [migrationStart, `const LIBRARY_MIGRATIONS = Object.freeze({ ...previousMigrations,
-      ${current.VERSION}: library => ({ ...library, feats: (library.feats || []).map(item => ({ ...item, name: item.name + "新" })) }) });
-    ${migrationStart}`]]);
-  assert.deepEqual(plain(nextWithMigration.inspectLibrary(old).library), { ...expected, version: current.VERSION + 1, feats: [{ ...feat, name: "舊版新" }] },
-    "migration runs every step through the current version");
-  // 少了最後一步轉換，所有舊版都讀不懂（不會悄悄當成空的）。
-  const missingStep = load([updateVersion]);
-  assert.deepEqual(versions.map(version => missingStep.inspectLibrary({ version, feats: [] }).status), versions.map(() => "invalid"),
-    "a missing migration step makes the library unreadable");
-  // 自訂生物（5c）沒有加 version：舊版頁面（KINDS 沒有 creatures）把它當成不認得的種類原樣保存（鍵都是英文、不超過深度上限）。
-  const oldPage = load([['"classOptions", "creatures", "optionLibraries"]);', '"classOptions"]);'], ['else if (kind === "creatures") {', 'else if (kind === "creatures-not-in-old-pages") {'],
-    ['else if (kind === "optionLibraries") {', 'else if (kind === "optionLibraries-not-in-old-pages") {']]);
-  // 選項庫（21.37）也沒有加 version：舊版頁面（KINDS 沒有 optionLibraries）原樣保存。
-  const libraryKept = oldPage.inspectLibrary({ version: 1, feats: [feat], optionLibraries: optionLibrarySample().slice(0, 3) });
-  assert.equal(libraryKept.status, "ok", "an old page reads a library with option libraries");
-  assert.deepEqual(plain(libraryKept.library.optionLibraries), optionLibrarySample().slice(0, 3), "an old page keeps option libraries as written");
-  const creatureLibrary = { version: 1, feats: [feat], creatures: [userCreatureSample()] };
-  const kept = oldPage.inspectLibrary(creatureLibrary);
-  assert.equal(kept.status, "ok", "an old page reads a library with creatures");
-  assert.deepEqual(plain(kept.library.creatures), creatureLibrary.creatures, "an old page keeps creatures as written");
-  assert.equal(oldPage.inspectLibrary({ version: 1, creatures: [{ ...userCreatureSample(), skills: { 察覺: 3 } }] }).status, "invalid",
-    "this is why skills are stored as a list: an old page refuses non-English keys");
+  // 還沒有真實的下一版。只給版本轉換器一個額外步驟，確認各版依序處理後才交付驗證。
+  const format = vm.runInContext("UserLibraryFormat", context);
+  const nextVersion = current.VERSION + 1;
+  const migrations = { ...format.LIBRARY_MIGRATIONS, [current.VERSION]: library => ({
+    ...library, feats: library.feats.map(item => ({ ...item, name: item.name + "新" }))
+  }) };
+  // 此步只改名，欄位格式不變。核對升版後的資料，再交給本版的公開入口做完整驗證。
+  const validateNext = value => {
+    assert.equal(value.version, nextVersion);
+    assert.deepEqual(plain(value.classes), []);
+    return current.inspectLibrary({ ...value, version: current.VERSION });
+  };
+  const next = format.inspect(old, validateNext, nextVersion, migrations);
+  assert.deepEqual(plain(next), { status: "ok", library: { ...expected, feats: [{ ...feat, name: "舊版新" }] } });
+  const invalidFeat = { ...migrations, [current.VERSION]: library => ({ ...library, feats: [{ ...feat, name: "" }] }) };
+  assert.deepEqual(plain(format.inspect(old, validateNext, nextVersion, invalidFeat)), { status: "invalid", library: null });
+  assert.equal(JSON.stringify(old), before);
+  const unexpected = () => assert.fail("an incomplete migration must not reach validation");
+  for (const version of versions) {
+    const input = { version, feats: [] };
+    assert.deepEqual(plain(format.inspect(input, unexpected, nextVersion)), { status: "invalid", library: null });
+  }
+  for (const step of [() => null, () => [], () => { throw new Error("failed step"); }]) {
+    assert.deepEqual(plain(format.inspect(old, unexpected, nextVersion, { ...migrations, [current.VERSION]: step })),
+      { status: "invalid", library: null });
+  }
+
+  // 沿用實際作品結構，用尚未登記的種類名重現舊讀取端保留生物與選項庫的路徑。
+  const unknown = { futureCreatures: [userCreatureSample()], futureOptions: optionLibrarySample().slice(0, 3) };
+  const kept = current.inspectLibrary({ ...old, ...unknown });
+  assert.equal(kept.status, "ok");
+  assert.deepEqual(plain(kept.library), { ...expected, ...unknown });
+  assert.equal(current.inspectLibrary({ version: 1, futureCreatures: [{ ...userCreatureSample(), skills: { 察覺: 3 } }] }).status,
+    "invalid", "an old reader refuses non-English keys in unknown works");
   console.log("User library migrations: old versions migrate before validation, inputs stay untouched, missing steps are unreadable (no browser).");
 }
 
@@ -18959,8 +18957,9 @@ async function main() {
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
     if (all || sections.has("--data-only") || sections.has("--work-names-only")) await verifyUserWorkEnglishNames(browser, url);
     if (all || sections.has("--data-only")) await verifyRuleReferenceNames(browser, url);
-    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyMulticlassSaveFormat(browser, url); await verifyMulticlassSheetUi(browser, url); await verifyMulticlassProficienciesAndHp(browser, url); await verifyMulticlassClassOptions(browser, url); await verifyMulticlassC7Data(browser, url); await verifyMulticlassHitDice(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyBackgroundSkillAutoTick(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); }
+    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyMulticlassSaveFormat(browser, url); await verifyMulticlassSheetUi(browser, url); await verifyMulticlassProficienciesAndHp(browser, url); await verifyMulticlassClassOptions(browser, url); await verifyMulticlassC7Data(browser, url); await verifyMulticlassHitDice(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyBackgroundSkillAutoTick(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); }
     if (all || sections.has("--data-only") || sections.has("--library-limits-only")) {
+      verifyUserLibraryMigrations();
       await verifyUserLibraryImport(browser, url);
       await verifyWorkspaceLibraryLimitOverview(browser, url);
       await verifyWorkspaceLibraryLimits(browser, url);

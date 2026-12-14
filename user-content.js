@@ -18,7 +18,8 @@
  * - 頂層只宣告，不碰 DOM；編輯視窗在玩家按按鈕時才建立。index.html 以 defer 載入，排在產生檔與 character-rules.js 之後；
  *   頁面啟動時、還原角色之前由 index.html 呼叫 load()。
  */
-(function attachUserContent(globalScope) {
+// 只處理版本與逐版轉換。所有步驟成功後，才交由內容庫驗證各類作品。
+const UserLibraryFormat = (() => {
   "use strict";
 
   const VERSION = 7;
@@ -33,6 +34,37 @@
     5: library => ({ ...library }),
     6: library => ({ ...library })
   });
+
+  // 一般物件（JSON 物件）：原型是 null 或某個 realm 的 Object.prototype（原型的原型是 null），不收陣列與類別實例。
+  const isPlainObject = value => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+    const prototype = Object.getPrototypeOf(value);
+    return prototype === null || Object.getPrototypeOf(prototype) === null;
+  };
+
+  function inspect(value, validate, targetVersion = VERSION, migrations = LIBRARY_MIGRATIONS) {
+    const invalid = { status: "invalid", library: null };
+    if (!isPlainObject(value) || !Number.isInteger(value.version) || value.version < 1) return invalid;
+    if (value.version > targetVersion) return { status: "newer", library: null };
+    let current = value;
+    for (let version = value.version; version < targetVersion; version += 1) {
+      const migrate = migrations[version];
+      if (typeof migrate !== "function") return invalid;
+      let next;
+      try { next = migrate(current); } catch (_error) { return invalid; }
+      if (!isPlainObject(next)) return invalid;
+      current = { ...next, version: version + 1 };
+    }
+    return validate(current);
+  }
+
+  return Object.freeze({ VERSION, LIBRARY_MIGRATIONS, isPlainObject, inspect });
+})();
+
+(function attachUserContent(globalScope) {
+  "use strict";
+
+  const { VERSION, isPlainObject } = UserLibraryFormat;
   const LIBRARY_KEY = "dnd.userContentLibrary.v1";
   const INSTALL_GUIDE_SEEN_KEY = "dnd.userLibraryInstallGuideSeen.v1";
   // 內容庫的頂層種類（一次定好）：每一種都有實作（backgrounds 是自訂背景，第 8 步；之前的頁面把它當成還沒實作的種類原樣保存）。
@@ -223,12 +255,6 @@
   let libraryPicks = {};
   let libraryStateCache = null;
 
-  // 一般物件（JSON 物件）：原型是 null 或某個 realm 的 Object.prototype（原型的原型是 null），不收陣列與類別實例。
-  const isPlainObject = value => {
-    if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-    const prototype = Object.getPrototypeOf(value);
-    return prototype === null || Object.getPrototypeOf(prototype) === null;
-  };
   const featTypes = () => globalScope.getFeatTypes?.() || ["origin", "general", "style", "epic"];
 
   // ── 驗證 ──
@@ -3288,20 +3314,6 @@
     return result;
   }
 
-  // 舊版本的內容庫逐版轉換到 VERSION（轉換回傳新物件）；少了某一版的轉換或轉出來不是物件時回傳 null。
-  function migrateLibrary(value) {
-    let current = value;
-    for (let version = value.version; version < VERSION; version += 1) {
-      const migrate = LIBRARY_MIGRATIONS[version];
-      if (typeof migrate !== "function") return null;
-      let next;
-      try { next = migrate(current); } catch (_error) { return null; }
-      if (!isPlainObject(next)) return null;
-      current = { ...next, version: version + 1 };
-    }
-    return current;
-  }
-
   function optionLibraryClassReferenceProblem(library, classes, subclasses) {
     const { attach, spend } = library;
     // 舊庫接受暫時找不到的私人掛載對象；只有候選庫確實找到作品、且種類不符時才拒絕。
@@ -3330,11 +3342,11 @@
    * 還沒實作的種類與頂層不認得的種類（頂層由一般物件組成的陣列）各自套數量與大小上限，接在 KINDS 後面。
    */
   function inspectLibrary(value) {
+    return UserLibraryFormat.inspect(value, validateLibrary);
+  }
+
+  function validateLibrary(source) {
     const invalid = { status: "invalid", library: null };
-    if (!isPlainObject(value) || !Number.isInteger(value.version) || value.version < 1) return invalid;
-    if (value.version > VERSION) return { status: "newer", library: null };
-    const source = migrateLibrary(value);
-    if (!source) return invalid;
     const unknownKinds = Object.keys(source).filter(key => key !== "version" && !KINDS.includes(key) && isKindList(source[key]));
     if (unknownKinds.length > UNKNOWN_KIND_MAX || unknownKinds.some(key => DANGEROUS_KEYS.has(key) || !EXTRA_KEY_PATTERN.test(key))) return invalid;
     // 頂層其他不認得的欄位：自己一份額度。
