@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { loadUserContent } = require("./tools/regression-user-content");
 const { makeWorkspaceLibrary } = require("./tools/workspace-library-fixture");
 const { verifyUserValidation } = require("./tools/regression-user-validation");
 
@@ -24,10 +25,11 @@ const context = vm.createContext({
 });
 context.window = context;
 for (const file of ["core-rules.generated.js", "class-content.generated.js", "spell-content.generated.js", "spell-list.js", "character-rules.js",
-  "bestiary-index.generated.js", "bestiary.js", "tabletop-resolution.js", "user-content.js", "workspace-data.js"]) {
+  "bestiary-index.generated.js", "bestiary.js", "tabletop-resolution.js"]) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, file), "utf8"), context, { filename: file });
 }
-const api = context.UserContent;
+const api = loadUserContent(context);
+vm.runInContext(fs.readFileSync(path.join(__dirname, "workspace-data.js"), "utf8"), context, { filename: "workspace-data.js" });
 const own = value => JSON.parse(JSON.stringify(value));
 const inside = value => vm.runInContext(`JSON.parse(${JSON.stringify(JSON.stringify(value))})`, context);
 

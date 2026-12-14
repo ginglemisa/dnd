@@ -7,6 +7,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { loadUserContent } = require("./tools/regression-user-content");
 const http = require("node:http");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
@@ -6562,7 +6563,7 @@ function verifyUserGrantShapes() {
     getGrantLanguageOptions: () => [{ value: "dwarvish", label: "矮人語" }, { value: "elvish", label: "精靈語" }, { value: "abyssal", label: "深淵語" }],
     DND_CONDITIONS: [{ key: "charmed", zh: "魅惑" }, { key: "frightened", zh: "恐慌" }, { key: "poisoned", zh: "中毒" }] }, console };
   vm.createContext(context);
-  vm.runInContext(fs.readFileSync(path.join(__dirname, "user-content.js"), "utf8"), context, { filename: "user-content.js" });
+  loadUserContent(context);
   const { normalizeChoices, normalizeGrants, resolveGrants, summarizeGrants, cleanPicks, fillGrantNames, grantItemText } = context.window.UserContent;
   const plain = value => JSON.parse(JSON.stringify(value));
   // 選擇：只存資料，種類是傷害類型、職業、職業法術、自訂清單；屬性、技能不再是選擇種類。
@@ -6778,7 +6779,7 @@ function verifyUserGrantShapes() {
 function verifyUserDiceTemplates() {
   const context = { window: { getFeatTypes: () => ["origin", "general", "style", "epic"] }, console };
   vm.createContext(context);
-  vm.runInContext(fs.readFileSync(path.join(__dirname, "user-content.js"), "utf8"), context, { filename: "user-content.js" });
+  loadUserContent(context);
   const { parseDiceTemplate, resolveDiceTemplate, substituteUserText, describeUserText, normalize } = context.window.UserContent;
   const accepted = ["1d8+{感知}", "{熟練}d6", "2d6+{力量}+1d4", "1D8 ＋ {感知}", "1d3-1", "1d100+{法術攻擊}", "1d100+{法術命中}", "1d8+0", "{等級}d6+{等級}d6+{等級}d6+{等級}d6+20d6", "１ｄ８＋｛感知｝", "1d8－2"];
   // 調整值最高 10、熟練加值最高 7：四個調整值當骰數再加 40 顆是 80 顆，存得了（用 20 試擲時會被誤擋）。

@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const http = require("node:http");
 const vm = require("node:vm");
+const { loadUserContent } = require("./tools/regression-user-content");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
 const { gotoWorkspaceSheet, disableClassPrompts } = require("./tools/regression-workspace");
@@ -16343,7 +16344,7 @@ async function verifyWorkspaceLibraryRetention(browser, url) {
 // 內容庫版本轉換與未知作品相容性。VM 與網站執行相同的完整 script。
 function verifyUserLibraryMigrations() {
   const context = vm.createContext({ window: {}, console });
-  vm.runInContext(fs.readFileSync(path.join(__dirname, "user-content.js"), "utf8"), context, { filename: "user-content.js" });
+  loadUserContent(context);
   const plain = value => JSON.parse(JSON.stringify(value));
   const feat = { id: "user-feat-migrate1", name: "舊版", type: "general", effects: [{ name: "效果", text: "說明" }] };
   const current = context.window.UserContent;
