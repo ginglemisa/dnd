@@ -194,22 +194,30 @@ function readIndexSelectOptions(id) {
 // 選項由目錄填入。表單仍須有可保存的欄位，血統還要由正確的種族控制顯示。
 function checkCatalogSelects(races) {
   const { ContentError } = require("./errors");
-  function check(id, owner) {
+  function check(id, owner, empty = false) {
     const entry = indexSelect(id);
     const where = (owner ? owner.file + "：" : "") + "index.html #" + id;
     if (!entry || !Object.hasOwn(entry.select.attribs, "data-character-field")) {
       throw new ContentError(where + " 缺少可存檔的 select");
     }
     const { select, entries } = entry;
-    if (owner && select.parent?.attribs?.["data-race-option-for"] !== owner.id) {
+    let row = select.parent;
+    while (row && !row.attribs?.["data-race-option-for"]) row = row.parent;
+    if (owner && row?.attribs["data-race-option-for"] !== owner.id) {
       throw new ContentError(where + " 不在對應的種族選項列");
     }
-    if (owner ? entries.length : entries.length !== 1 || entries[0].value !== "") {
-      throw new ContentError(where + " 的內容選項由 YAML 產生，主選單只保留空白項，血統選單留空");
+    if (empty ? entries.length : entries.length !== 1 || entries[0].value !== "") {
+      throw new ContentError(where + " 的內容選項由 YAML 產生，主選單與戲法只保留空白項，血統選單留空");
     }
   }
   for (const id of ["class", "background", "race"]) check(id);
-  for (const race of races.values()) if (race.choice) check(race.choice.id, race);
+  for (const race of races.values()) {
+    if (!race.choice) continue;
+    check(race.choice.id, race, true);
+    for (const option of race.choice.options) {
+      if (option.cantripChoice) check(option.cantripChoice.field, race);
+    }
+  }
 }
 
 // equipment-content.generated.js 的裝備清單（魔法物品檢查基本款用）；只讀不複製。

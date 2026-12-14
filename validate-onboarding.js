@@ -2107,7 +2107,10 @@ function verifyQuickBuildContent() {
   const check = changes => checkQuickBuildGuidance({ ...data, ...changes });
   check({});
   const { checkCatalogSelects } = require("./tools/content/site-sources");
-  const withChoice = id => checkCatalogSelects(new Map([["elf", { id: "elf", file: "elf.yaml", choice: { id } }]]));
+  const withChoice = (id, field) => checkCatalogSelects(new Map([["elf", { id: "elf", file: "elf.yaml",
+    choice: { id, options: field ? [{ cantripChoice: { field } }] : [] } }]]));
+  withChoice("elf-lineage", "high-elf-cantrip");
+  assert.throws(() => withChoice("elf-lineage", "missing-cantrip"), /elf.yaml.*missing-cantrip/u);
   assert.throws(() => withChoice("missing-choice"), /elf.yaml.*missing-choice/u);
   assert.throws(() => withChoice("gnome-lineage"), /elf.yaml.*gnome-lineage/u);
   const sample = new Map([["a", { file: "a", menuOrder: 1, quickBuildOrder: 2 }], ["b", { file: "b", menuOrder: 2, quickBuildOrder: 1 }], ["c", { file: "c" }]]);
@@ -2498,7 +2501,11 @@ async function verifyQuickBuildRaceCards(browser, url) {
             const name = SpellCatalog.getSpell(spell.spellId).nameZh;
             expectLine(spell.level === 1 ? name : `${name}（${spell.level} 級）`);
           }
-          if (raceOptions.cantrip) expectLine(`種族法術：${SpellCatalog.getSpell(raceOptions.cantrip).nameZh}、`);
+          if (raceOptions.cantrip) {
+            const spells = [...rules.spells, { spellId: raceOptions.cantrip, level: 1 }, ...option.spells];
+            expectLine("種族法術：" + spells.map(({ spellId, level }) =>
+              SpellCatalog.getSpell(spellId).nameZh + (level > 1 ? `（${level} 級）` : "")).join("、"));
+          }
           quickBuild.close(false);
         }
       }

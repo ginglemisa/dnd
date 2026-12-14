@@ -1872,7 +1872,7 @@
     if (key === "dwarf") return [...basics, darkvision, "抵抗中毒時有優勢（擲兩次取高）", "毒素傷害減半", "HP 上限 +1，每升 1 級再 +1", "站在石面上可感知 60 呎內的震動"];
     if (key === "elf") return [...basics, `精靈傳承：${option?.label || ""}`, darkvision, `種族法術：${raceSpellSummary(rules, option, options.cantrip)}`, "抵抗魅惑時有優勢（擲兩次取高）", `技能熟練：${options.skill}`, "不需睡眠，長休改為 4 小時冥想"];
     if (key === "gnome") {
-      return [...basics, `血統：${option?.name || "侏儒"}`, darkvision, "智力、感知、魅力豁免有優勢（擲兩次取高）", `種族法術：${raceSpellSummary(rules, option)}`];
+      return [...basics, `血統：${option?.name || "侏儒"}`, darkvision, "智力、感知、魅力豁免有優勢（擲兩次取高）", `種族法術：${raceSpellSummary(rules, option, options.cantrip)}`];
     }
     if (key === "goliath") {
       return [...basics, `巨人裔祖源：${option?.label || ""}`, `能力：${option?.name || ""}（次數＝熟練加值，長休恢復）`, "掙脫擒抱時有優勢（擲兩次取高）", "5 級起可變成大型（速度 +10 呎、力量檢定有優勢）"];
@@ -1902,10 +1902,12 @@
     }
     if (key === "orc") return [...basics, darkvision, "可讓速度加倍並得到臨時 HP（次數＝熟練加值，短休或長休恢復）", "HP 降到 0 且未即死時可改為 1（長休後才能再用）"];
     if (key === "tiefling") {
-      return [...basics, `邪魔遺贈：${option?.short || ""}`, `傷害抗性：${window.getDamageTypeLabel(option?.resistance)}（此傷害減半）`, darkvision, `種族法術：${raceSpellSummary(rules, option)}`];
+      return [...basics, `邪魔遺贈：${option?.short || ""}`, `傷害抗性：${window.getDamageTypeLabel(option?.resistance)}（此傷害減半）`, darkvision, `種族法術：${raceSpellSummary(rules, option, options.cantrip)}`];
     }
+    const spells = raceSpellSummary(rules, option, options.cantrip);
     return [...basics, ...(option ? [rules.choice.quickBuildLabel + "：" + option.label] : []),
       ...(option?.darkvision || rules.darkvision ? [darkvision] : []),
+      ...(spells ? ["種族法術：" + spells] : []),
       ...(raceSkillTrait(key) ? ["技能熟練：" + options.skill] : []), RACE_CARD_DESCRIPTIONS[key]];
   }
 

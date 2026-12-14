@@ -172,6 +172,9 @@ function checkUniqueAcrossRaces(races, errors) {
     getRaceActions(race).forEach(({ action }) => claim("動作 key", action.key, race.file));
     race.traits.forEach(trait => { if (trait.resource) claim("資源 key", trait.resource.key, race.file); });
     if (race.choice) claim("選單 ID", race.choice.id, race.file);
+    for (const option of race.choice?.options || []) {
+      if (option.cantripChoice) claim("選單 ID", option.cantripChoice.field, race.file);
+    }
   });
 }
 
