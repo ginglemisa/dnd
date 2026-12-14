@@ -127,5 +127,5 @@ Logo 與下載海報依主題及明暗選圖，骰子依主題選圖。Logo 保�
 ### 跑團狀態與 HP 動畫
 
 - 同一狀態在總覽與各分頁使用一致名稱與操作文字；次數勾選維持「打勾＝已用」的語意。
-- 暫時改變的數值以綠字呈現，並提供來源文字與讀屏關聯，不能只靠顏色說明。數值與來源的實作見 `tabletop-mode.js`、`tabletop-resources.js` 及 `.tabletop-stat-effect-note`。
-- HP 動畫只負責視覺回饋，實際數值、存檔與供讀屏使用的文字立即更新；載入等非操作回饋不套動畫，尊重減少動態效果設定。入口是 `tabletop-mode.js` 的 `renderHpNumber()` 與 `tabletop-hud.css` 的 `.tabletop-hp-tween`，時間與曲線直接查實作。
+- 暫時改變的數值以綠字呈現，並提供來源文字與讀屏關聯，不能只靠顏色說明。數值與來源的實作見 `tabletop-display.js`、`tabletop-resources.js` 及 `.tabletop-stat-effect-note`。
+- HP 動畫只負責視覺回饋，實際數值、存檔與供讀屏使用的文字立即更新；載入等非操作回饋不套動畫，尊重減少動態效果設定。入口是 `tabletop-display.js` 的 `renderHpNumber()` 與 `tabletop-hud.css` 的 `.tabletop-hp-tween`，時間與曲線直接查實作。
