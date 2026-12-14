@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const { makeWorkspaceLibrary } = require("./tools/workspace-library-fixture");
+const { verifyUserValidation } = require("./tools/regression-user-validation");
 
 // 直接跑網站的資料與規則 API。存檔失敗由儲存介面回傳，角色互動另由瀏覽器回歸驗證。
 let stored = null;
@@ -297,6 +298,8 @@ const unusedSpell = { ...craftedSpell, spellId: unusedSpellId, nameZh: "亮面�
   assert.equal(replace({ ...data, classes: [{ ...caster, spellcasting: { ...caster.spellcasting, progression: "full" } }] }).ok, true);
   assert.equal(context.getSpellSlotCounts(casterId, 17)[8], 1);
 }
+
+verifyUserValidation({ api, inside, own, readStored: () => stored });
 
 {
   const spellcasting = { ...caster.spellcasting, spells: [craftedSpellId] };
