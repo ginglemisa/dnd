@@ -14,10 +14,13 @@ new Parser({
     if (tag !== "script" || !attributes.src) return;
     const file = attributes.src.split("?")[0];
     if (!/^user-content(?:-[a-z-]+)?\.js$/.test(file)) return;
-    if (!Object.hasOwn(attributes, "defer")) throw new Error(file + " 應於表單解析後執行");
+    if (!Object.hasOwn(attributes, "defer") || Object.hasOwn(attributes, "async") || attributes.type === "module") {
+      throw new Error(file + " 必須使用依序執行的 defer 傳統腳本");
+    }
     scripts.push(file);
   }
 }).end(fs.readFileSync(path.join(root, "index.html"), "utf8"));
+if (scripts.at(-1) !== "user-content.js") throw new Error("自創作品腳本應以 user-content.js 組合各模組");
 
 function loadUserContent(context) {
   for (const filename of scripts) {

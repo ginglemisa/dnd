@@ -5,6 +5,7 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 const { parseDocument, DomUtils } = require("htmlparser2");
+const { loadUserContent } = require("../user-content-scripts");
 
 const ROOT = path.resolve(__dirname, "../..");
 
@@ -80,8 +81,7 @@ function loadUserContentApi() {
   if (!userContentApi) {
     const globals = { getFeatTypes: loadCharacterRules().getFeatTypes };
     globals.window = globals;
-    vm.runInNewContext(fs.readFileSync(path.join(ROOT, "user-content.js"), "utf8"), globals, { filename: "user-content.js" });
-    userContentApi = globals.UserContent;
+    userContentApi = loadUserContent(vm.createContext(globals));
   }
   return userContentApi;
 }

@@ -4,7 +4,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const { loadUserContent } = require("./tools/regression-user-content");
+const { loadUserContent } = require("./tools/user-content-scripts");
+const { loadDiceTemplateParser, isUserTextName } = require("./tools/content/site-sources");
 const { makeWorkspaceLibrary } = require("./tools/workspace-library-fixture");
 const { verifyUserValidation } = require("./tools/regression-user-validation");
 
@@ -32,6 +33,12 @@ const api = loadUserContent(context);
 vm.runInContext(fs.readFileSync(path.join(__dirname, "workspace-data.js"), "utf8"), context, { filename: "workspace-data.js" });
 const own = value => JSON.parse(JSON.stringify(value));
 const inside = value => vm.runInContext(`JSON.parse(${JSON.stringify(JSON.stringify(value))})`, context);
+
+// 內容建置在沒有 DOM 和產生檔的 VM 驗證作者文字，應與角色卡讀取同一套骰式。
+for (const expression of ["{熟練}d6", "1d8+{力量}", "不合法"]) {
+  assert.deepEqual(own(loadDiceTemplateParser()(expression)), own(api.parseDiceTemplate(expression)));
+}
+assert.equal(isUserTextName("熟練"), true);
 
 const ownerId = "user-cl-tide0001";
 const subclassId = "user-sc-tide0001";
