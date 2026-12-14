@@ -19,12 +19,12 @@ const createUserContentOverview = ({
   templates: { characterClassLevel },
   itemValidation: { itemBaseKind },
   writes: { refreshSheet },
+  fields: { writeFailureMessage, textInput, labeled, closeNameTips, selectInput, choice },
+  grantEditor: { createGrantEditor },
   getOptions,
   getEffects,
   getFeatEditor,
   getCatalogs,
-  getFields,
-  getGrantEditor,
   getOptionEditor,
   getClassOptionEditor,
   getCreatureEditor,
@@ -174,19 +174,19 @@ const createUserContentOverview = ({
     if (!work || !KINDS.includes(kind)) return;
     const original = work.workState;
     const body = getEffects().element("div", "user-content-list");
-    const label = getFields().textInput("user-work-state-name", original?.label || "", 6, { truncate: false });
-    const keep = getFields().choice("checkbox", { id: "user-work-state-keep", checked: original?.keepOnLongRest === true, text: "長休後保留狀態" });
+    const label = textInput("user-work-state-name", original?.label || "", 6, { truncate: false });
+    const keep = choice("checkbox", { id: "user-work-state-keep", checked: original?.keepOnLongRest === true, text: "長休後保留狀態" });
     let sequence = 0;
-    const editor = getGrantEditor().createGrantEditor({ prefix: "user-work-state", nextIndex: () => ++sequence, grants0: original?.grants || {},
+    const editor = createGrantEditor({ prefix: "user-work-state", nextIndex: () => ++sequence, grants0: original?.grants || {},
       fixedOnly: true, strictFixedChoices: true, stateGrants: true, legend: "啟用後套用的效果", allowGrant: key => STATE_GRANT_KEYS.has(key) });
     const error = getEffects().element("p", "user-content-field-message");
     error.setAttribute("role", "alert");
-    const remove = original && getFields().choice("checkbox", { id: "user-work-state-remove", text: "移除這件作品的房規狀態" });
+    const remove = original && choice("checkbox", { id: "user-work-state-remove", text: "移除這件作品的房規狀態" });
     const guide = getEffects().element("p", "user-content-note", "儲存後，到跑團模式的「總覽」選「＋ 啟用房規狀態」。角色即使沒有這件作品，也能手動啟用。");
-    body.append(guide, getFields().labeled("狀態名稱（1～6 字）", label), keep.row, editor.box, ...(remove ? [remove.row] : []), error);
+    body.append(guide, labeled("狀態名稱（1～6 字）", label), keep.row, editor.box, ...(remove ? [remove.row] : []), error);
     await globalScope.AppDialog.showContent({ title: `〈${itemName(kind, work)}〉的房規狀態`, content: body, trigger,
       confirmLabel: "儲存", cancelLabel: "取消", initialFocus: "content", dismissOnBackdrop: false,
-      onEscape: () => !getFields().closeNameTips(),
+      onEscape: () => !closeNameTips(),
       async resolveConfirm() {
         error.textContent = "";
         const name = cleanToggleStateLabel(label.value);
@@ -218,7 +218,7 @@ const createUserContentOverview = ({
         return true;
       }
     });
-    getFields().closeNameTips();
+    closeNameTips();
   }
 
   function overviewItem(kind, item, options) {
@@ -468,7 +468,7 @@ const createUserContentOverview = ({
         storageInfo.append(getEffects().element("summary", "", "備份與分享房規"), storageBody);
 
         const filters = getEffects().element("div", "user-library-filters");
-        const category = getFields().selectInput("user-library-category", [], "");
+        const category = selectInput("user-library-category", [], "");
         let displayedLibrary;
         const search = getEffects().element("input");
         search.type = "text";
@@ -478,7 +478,7 @@ const createUserContentOverview = ({
         search.dataset.stateTransient = "true";
         search.placeholder = "搜尋中英文名稱";
         search.value = view.query;
-        filters.append(getFields().labeled("作品類型", category), getFields().labeled("搜尋作品", search));
+        filters.append(labeled("作品類型", category), labeled("搜尋作品", search));
         const groups = getEffects().element("div", "user-library-kinds");
         const savedNotice = getEffects().element("div", "user-library-banner user-library-banner--info");
         savedNotice.setAttribute("role", "status");
@@ -753,7 +753,7 @@ const createUserContentOverview = ({
       case "storage":
         return { title: "無法加入", message: `瀏覽器的儲存空間可能已滿。${nothing}請先刪除不需要的資料後再試。` };
       case "bytes":
-        return { title: "自創房規資料庫容量不足", message: `${getFields().writeFailureMessage(outcome)}${nothing}` };
+        return { title: "自創房規資料庫容量不足", message: `${writeFailureMessage(outcome)}${nothing}` };
       case "unsupported":
         return { title: "無法加入", message: `這個檔案裡有這一版網站還無法處理的${kindLabel(outcome.kind)}。${nothing}請改用最新版的網站再加入。` };
       case "newer":
