@@ -117,6 +117,12 @@ npm test -- --no-private-assets
 
 [施法驗證](../validate-tabletop-spellcasting.js) 在獨立 VM 依序執行傳統 script，從公開入口檢查施法選擇、來源及法術資料。需要表單還原、對話框或擲骰歷史的案例放在 [regression-casting-browser.js](../tools/regression-casting-browser.js)，由同一支驗證啟動 Chromium。新增案例應驗證玩家選擇與提交後的結果，並確認資源變動時不會改扣另一格。
 
+### 自創作品
+
+作品格式與拒絕匯入的案例放在 [regression-user-validation.js](../tools/regression-user-validation.js)，由 `node validate-custom-class-library.js` 在已有作品的 VM 中呼叫。用 `UserContent` 檢查傳回值、已掛載作品與儲存內容。版本遷移可用 `node validate-ui.js --library-limits-only` 重跑，只有模擬尚未發布的轉換步驟才直接使用 `UserLibraryFormat`。
+
+涉及角色選擇、效果或跨角色保存時，沿用 [regression-user-application.js](../tools/regression-user-application.js) 的實際工作區流程，以 `node validate-user-classes.js` 執行。作品暫缺時分別核對生效結果與存檔引用，補回作品後再確認效果。兩類測試共用 [工作區作品樣本](../tools/workspace-library-fixture.js)。
+
 ### 法律聲明視窗
 
 新增的 Chromium Playwright 回歸腳本在載入 Playwright 後，沿用 [regression-legal-notice.js](../tools/regression-legal-notice.js)，處理法律視窗擋住外部操作的情況；不要干擾測試法律視窗本身的案例。helper 只掛接 `chromium.launch`，其他引擎須確認該測試路徑是否會顯示視窗，以及腳本自身的關閉流程。臨時瀏覽器檢查若出現視窗，先關閉再操作頁面。
