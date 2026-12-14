@@ -34,7 +34,7 @@ const createUserEditorOptionLibrary = ({
   },
   grantEditor: { grantExpanders, createGrantEditor },
   spellEditor: { createSpellGrantEditor },
-  actionEditor: { builtinStateChoices, createStateGrantEditor, createHintEditor }
+  actionEditor: { builtinStateChoices, createStateGrantEditor, createHintEditor, createActionUpgradesEditor }
 }) => {
   // ── 選項庫：編輯視窗（「自創房規資料庫」總覽的選項庫組進來；入口只在總覽，21.6） ──
 
@@ -756,6 +756,7 @@ const createUserEditorOptionLibrary = ({
         actionCount.textContent = ` ${row.actionRows.length}／${OPTION_LIBRARY_LIMITS.actions}`;
         row.actionRows.forEach(item => {
           item.cost.disabled = !spendLabel();
+          item.upgrades.sync();
           item.legend.textContent = `按鈕 ${row.actionRows.indexOf(item) + 1}`;
         });
       };
@@ -775,15 +776,20 @@ const createUserEditorOptionLibrary = ({
         const remove = element("button", "user-content-item__remove", "移除這個按鈕");
         remove.type = "button";
         const resolutionEditor = globalScope.TabletopResolutionEditor.create(current.resolution);
-        const item = { n: current.n, legend, mode, label, dice, cost, resolutionEditor,
-          extras: extrasOf(action, ["n", "mode", "label", "dice", "cost", "resolution"]) };
+        const upgrades = createActionUpgradesEditor({ prefix: `user-ol-o${index}-a${actionIndex}-upgrade`, action: current,
+          start: row.prereqLevel, levelLabel: () => ["class", "subclass"].includes(attachKind) ? "職業幾級起生效" : "角色幾級起生效", editorContext,
+          usesPoints: () => Boolean(spendLabel() && spendIsPoints() && Number(cost.value)), spendField: "扣資源" });
+        cost.addEventListener("change", upgrades.sync);
+        const item = { n: current.n, legend, mode, label, dice, cost, resolutionEditor, upgrades,
+          extras: extrasOf(action, ["n", "mode", "label", "dice", "cost", "resolution", "upgrades"]) };
         remove.addEventListener("click", () => {
+          upgrades.detach();
           row.actionRows.splice(row.actionRows.indexOf(item), 1);
           fieldset.remove();
           syncActions();
           addActionButton.focus();
         });
-        fieldset.append(legend, grid, resolutionEditor.element, remove);
+        fieldset.append(legend, grid, resolutionEditor.element, upgrades.box, remove);
         actionList.appendChild(fieldset);
         row.actionRows.push(item);
         syncCostSelect(cost);
@@ -823,7 +829,10 @@ const createUserEditorOptionLibrary = ({
         if (Number(row.cost.value) && !row.cost.disabled) parts.push(`使用：扣 ${row.cost.value}`);
         titleMeta.textContent = parts.join("・");
       };
-      row.onContextChange = updateDice;
+      row.onContextChange = () => {
+        updateDice();
+        row.actionRows.forEach(({ upgrades }) => { upgrades.sync(); upgrades.refreshPreviews(); });
+      };
       optionList.appendChild(box);
       optionRows.push(row);
       syncRepeat();
@@ -1080,7 +1089,7 @@ const createUserEditorOptionLibrary = ({
           }
           const actionCost = item.cost.disabled ? 0 : Number(item.cost.value);
           return { ...item.extras, n: item.n, mode: item.mode.value, label, ...(actionDice ? { dice: actionDice } : {}),
-            ...(actionCost ? { cost: actionCost } : {}), ...readResolutionField(item.resolutionEditor, flag) };
+            ...(actionCost ? { cost: actionCost } : {}), ...readResolutionField(item.resolutionEditor, flag), ...item.upgrades.read(flag, context) };
         });
         if (actions.length) option.actions = actions;
         if (row.actionSeq() > 0) option.actionSeq = row.actionSeq();

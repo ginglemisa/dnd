@@ -10575,7 +10575,7 @@ function userFeatCharacter(extra = {}) {
 
 // 目前版本的整份內容庫（沒有作品的種類是空陣列）。
 function fullUserLibrary({ version: _oldVersion, ...content } = {}) {
-  return { version: 8, feats: [], classes: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [], ...content };
+  return { version: 9, feats: [], classes: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [], ...content };
 }
 
 // 作品存在裝置上的內容庫：autosave 不帶 __userContent，重新整理後還在；JSON 匯出帶整個內容庫、分享只帶用到的；
@@ -11552,6 +11552,102 @@ function userSubclassOptionCharacter(extra = {}) {
   return { class: "fighter", level: "7", race: "human", background: "soldier", str: "16", wis: "14", subclass: sc,
     __userContentPicks: { [`${sc}-f1`]: { options: [`${sc}-f1-o2`] }, [`${sc}-f2`]: { options: [`${sc}-f2-o1`, `${sc}-f2-o4`] }, [`${sc}-f3`]: { options: [`${sc}-f3-o1`] } },
     __userContent: userSubclassOptionContent(), ...extra };
+}
+
+// 同一位兼職角色：種族和專長看總等級，祈喚與掛在契術師的選項庫看職業等級。
+async function verifyUserActionUpgrades(browser, url) {
+  const page = await newUiPage(browser, { reducedMotion: "reduce" });
+  const [invocation] = userClassOptionContent().classOptions;
+  const [library] = optionLibrarySample();
+  const race = structuredClone(USER_RACE);
+  const feat = userFeatContent().feats[1];
+  invocation.actions[0].upgrades = [{ level: 7, label: "鏽紋咒印", text: "可標記 {職業等級} 輪。", append: true, dice: "2d6+{魅力}" }];
+  library.resource.pool = true;
+  library.options[0].actions[0].upgrades = [{ level: 7, text: "星火造成 {星芒骰} 傷害。", dice: "{星芒骰}+{魅力}", cost: 2 }];
+  race.traits[1].actions[0].upgrades = [{ level: 7, label: "鴉羽連擊", text: "造成 2d8+{感知} 傷害。", dice: "2d8+{感知}" }];
+  feat.actions[0].upgrades = [{ level: 7, text: "可保護身旁的盟友。", append: true, dice: "2d4+{敏捷}" }];
+  const character = optionLibraryCharacter({ race: race.id, wis: "14", dex: "14",
+    __multiclass: { enabled: true, classes: [{ classId: "fighter", level: 1, subclassId: "" }] },
+    "manual-feat-management": true, __managedFeatRows: [{ type: feat.type, value: feat.id }],
+    __userContent: fullUserLibrary({ classOptions: [invocation], optionLibraries: [library], races: [race], feats: [feat] }),
+    __userClassOptions: { invocations: [invocation.id], libraries: { [library.id]: [library.id + "-o1"] } } });
+  const read = level => page.evaluate(level => {
+    if (level) {
+      const field = document.getElementById("level");
+      field.value = String(level);
+      field.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    const actions = ["bonus", "reaction"].flatMap(mode => ActionPanel.getTabletopOptions(mode)).filter(action => action.userContent);
+    return actions.map(action => {
+      const node = document.createElement("div");
+      UserContent.renderUserActionDescription(node, action);
+      return { key: action.key, label: action.label, text: node.textContent, dice: action.dice, resource: action.resourceKey, cost: action.resourceCost };
+    }).sort((a, b) => a.key.localeCompare(b.key));
+  }, level);
+  try {
+    await gotoWorkspaceSheet(page, url);
+    await page.evaluate(data => applyWorkspaceCharacterWithLibrary(data), character);
+    assert.deepEqual(await page.evaluate(library => {
+      const status = () => UserContent.inspectLibrary({ version: 9, optionLibraries: [library] }).status;
+      const valid = status();
+      delete library.resource.pool;
+      const uses = status();
+      library.resource.pool = true;
+      delete library.options[0].actions[0].cost;
+      return [valid, uses, status()];
+    }, library), ["ok", "invalid", "invalid"], "選項庫只有原本扣點的按鈕可分級調整消耗");
+    const base = await read(5);
+    assert.deepEqual(base.map(action => action.key), [invocation.id + "-a1", feat.id + "-a1", library.id + "-o1-a1", race.id + "-t2-a1"]);
+    assert.deepEqual(base.map(action => action.dice), ["1d6+{魅力}", "1d4+{敏捷}", "", "1d8+{感知}"]);
+    const totalSeven = await read(6);
+    assert.deepEqual([totalSeven[0], totalSeven[2]], [base[0], base[2]], "兼職等級不提前強化祈喚和職業選項");
+    assert.match(totalSeven[1].text, /雙持武器時 AC \+1.*可保護身旁的盟友。/su);
+    assert.equal(totalSeven[1].dice, "2d4+{敏捷}");
+    assert.deepEqual([totalSeven[3].label, totalSeven[3].text, totalSeven[3].dice], ["鴉羽連擊", "造成 2d8+2 傷害。", "2d8+{感知}"]);
+    const upgraded = await read(7);
+    assert.deepEqual(upgraded.map(action => [action.key, action.resource]), base.map(action => [action.key, action.resource]), "強化沿用按鈕和資源的識別");
+    assert.equal(upgraded[0].label, "鏽紋咒印");
+    assert.match(upgraded[0].text, /雙眼浮現鏽紋.*可標記 7 輪。.*擲骰：2d6\+3/su);
+    assert.deepEqual([upgraded[2].label, upgraded[2].text, upgraded[2].dice], [base[2].label, "星火造成 1d6 傷害。", "{星芒骰}+{魅力}"]);
+    assert.deepEqual([base[2].cost, upgraded[2].cost], [1, 2]);
+    assert.deepEqual(await read(5), base, "降級後四種來源都恢復初始按鈕");
+    for (const [open, work, action] of [
+      ["openClassOptionEditor", invocation, invocation.actions[0]], ["openOptionLibraryEditor", library, library.options[0].actions[0]],
+      ["openRaceEditor", race, race.traits[1].actions[0]], ["openFeatEditor", feat, feat.actions[0]]
+    ]) {
+      await page.evaluate(([open, id]) => { void UserContent[open](id); }, [open, work.id]);
+      const dialog = page.locator('.app-dialog[aria-hidden="false"]').last();
+      const field = name => dialog.locator(`[id$="-upgrade-1-${name}"]`);
+      const [row] = action.upgrades;
+      if (row.cost) {
+        await dialog.locator(".option-library-option__summary").first().click();
+        assert.equal(await field("cost").isVisible(), true);
+        assert.equal(await field("cost").inputValue(), String(row.cost));
+      }
+      assert.deepEqual(await Promise.all([field("level").inputValue(), field("label").inputValue(), field("text").inputValue(),
+        field("dice").inputValue(), field("append").isChecked()]), [String(row.level), row.label || "", row.text, row.dice, Boolean(row.append)],
+      `${work.name} 編輯器保留強化內容`);
+      await dialog.locator(".app-dialog__close").click();
+      await dialog.waitFor({ state: "hidden" });
+    }
+    // 兩個動作同名且共用說明時，仍要保留不同的骰式和常用偏好。
+    assert.equal(await page.evaluate(async id => {
+      const data = UserContent.getState();
+      const work = data.classOptions.find(item => item.id === id);
+      work.actionSeq = 2;
+      work.actions.push({ ...work.actions[0], n: 2, label: "替代咒印", upgrades: [{ ...work.actions[0].upgrades[0], dice: "1d12" }] });
+      return (await UserContent.replaceLibrary(data)).ok;
+    }, invocation.id), true);
+    const shared = await read(7);
+    assert.deepEqual(shared.slice(0, 2).map(row => [row.label, row.dice]), [["鏽紋咒印", "2d6+{魅力}"], ["鏽紋咒印", "1d12"]]);
+    const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    await page.goto("about:blank");
+    await page.goto(url + hash);
+    await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
+    assert.deepEqual(await read(), shared, "分享角色依附帶的房規強化重建按鈕");
+  } finally {
+    await page.close();
+  }
 }
 
 async function verifyModeEffects(browser, url) {
@@ -16623,7 +16719,7 @@ function verifyUserLibraryMigrations() {
   const plain = value => JSON.parse(JSON.stringify(value));
   const feat = { id: "user-feat-migrate1", name: "舊版", type: "general", effects: [{ name: "效果", text: "說明" }] };
   const current = context.window.UserContent;
-  assert.equal(current.VERSION, 8);
+  assert.equal(current.VERSION, 9);
   const versions = Array.from({ length: current.VERSION }, (_, i) => i + 1);
   assert.deepEqual([...versions, current.VERSION + 1, 0, 1.5].map(version => current.inspectLibrary({ version, feats: [feat] }).status),
     [...versions.map(() => "ok"), "newer", "invalid", "invalid"], "only whole versions from 1 up to the current one are readable");
@@ -19204,7 +19300,7 @@ async function verifyTabLock(browser, url) {
 
 async function main() {
   const sections = new Set(process.argv.slice(2));
-  for (const flag of sections) assert(["--guides-only", "--appearance-only", "--dialogs-only", "--gestures-only", "--journal-only", "--pdf-only", "--pdf-fields-only", "--data-only", "--character-fields-only", "--character-safety-only", "--first-load-only", "--library-limits-only", "--work-names-only", "--user-items-only", "--fixed-bonuses-only", "--share-only", "--subclass-only", "--subclass-resources-only", "--multiclass-only", "--tab-lock-only", "--offline-cache-only"].includes(flag), `Unknown option: ${flag}`);
+  for (const flag of sections) assert(["--guides-only", "--appearance-only", "--dialogs-only", "--gestures-only", "--journal-only", "--pdf-only", "--pdf-fields-only", "--data-only", "--character-fields-only", "--character-safety-only", "--first-load-only", "--library-limits-only", "--work-names-only", "--user-items-only", "--fixed-bonuses-only", "--share-only", "--subclass-only", "--subclass-resources-only", "--multiclass-only", "--tab-lock-only", "--offline-cache-only", "--action-upgrades-only"].includes(flag), `Unknown option: ${flag}`);
   assert(sections.size <= 1, "Choose at most one UI section");
   const all = sections.size === 0;
   const html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
@@ -19276,6 +19372,7 @@ async function main() {
       await verifyClassFeatureChoicePrompt(browser, url);
     }
     if (sections.has("--first-load-only")) await verifyFirstLoadDefaults(browser, url);
+    if (all || sections.has("--data-only") || sections.has("--action-upgrades-only")) await verifyUserActionUpgrades(browser, url);
     if (all || sections.has("--subclass-only") || sections.has("--data-only")) await verifyModeEffects(browser, url);
     if (all || sections.has("--subclass-only") || sections.has("--data-only")) await verifySheetModeChoices(browser, url);
     if (sections.has("--subclass-only")) {

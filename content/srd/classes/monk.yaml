@@ -55,6 +55,11 @@ values:
   wholenessHealing: {formula: "1d{martialArtsDie} + {wisModifier}", format: " {} "}
   wholenessUses: max(1, {wisModifier})
   heightenedFocusTempHp: {formula: "2d{martialArtsDie}", format: " {} "}
+  focusOptions: {byLevel: {10: 附贈動作（凝神入微）}}
+  flurryOfBlowsCount: {byLevel: {10: 3 次}}
+  patientDefenseTempHp: {minLevel: 10, formula: "{heightenedFocusTempHp}", format: "，並獲得 {} 點臨時生命值"}
+  stepOfTheWindRider: {byLevel: {10: 花這 1 點時，你還可帶著 5 呎內 1 名大型或更小的自願生物一起移動，直到回合結束。它的移動不引發藉機攻擊。}}
+  deflectAttackTrigger: {byLevel: {13: 撥擋萬象：攻擊檢定命中你時，無論傷害類型}}
 features:
   - id: monk-martial-arts
     level: 1
@@ -63,9 +68,11 @@ features:
     actions:
       - mode: action
         key: dynamic-action-monk-curated-martial-arts-action
+        append: [monk-empowered-strikes]
       - mode: bonus
         key: dynamic-bonus-monk-curated-martial-arts-bonus
         legacyKeys: [dynamic-bonus-class-muonvc]
+        append: [monk-empowered-strikes]
     text: |
       你在**未穿護甲、未持盾**，且只使用徒手或武僧武器時，獲得下列效果。
 
@@ -91,8 +98,17 @@ features:
     actions:
       - mode: bonus
         key: dynamic-bonus-monk-curated-focused-aim
+        resource: monk-focus-points
         legacyKeys: [dynamic-bonus-class-ricpmu]
-        append: [monk-open-hand-technique, monk-heightened-focus, monk-fleet-step]
+        append: [monk-open-hand-technique, monk-fleet-step]
+    tabletop: |
+      專注點上限{focusPointsText|見「武僧特性」表}，短休或長休後全部恢復。豁免 DC = {saveDc|8 + 熟練加值 + 感知調整值}。
+
+      **{focusOptions|附贈動作}**
+
+      - **疾風連擊：**消耗 1 點專注點，進行 {flurryOfBlowsCount|2 次}徒手打擊（武藝骰 {martialArtsDie|1d6}）。
+      - **閃轉騰挪：**不花點數可撤離。消耗 1 點專注點時，可同時撤離並閃避{patientDefenseTempHp|}。
+      - **疾步如風：**不花點數可疾走。消耗 1 點專注點時，可同時撤離並疾走，且本回合跳躍距離加倍。{stepOfTheWindRider|}
     text: |
       你可以消耗「專注點」施展武僧技巧，起始可使用下列 3 種用法。
 
@@ -133,9 +149,8 @@ features:
       - mode: reaction
         key: dynamic-reaction-monk-curated-deflect-attacks
         legacyKeys: [dynamic-reaction-class-5l2yua]
-        append: [monk-deflect-energy]
     text: |
-      攻擊命中你，且傷害包含鈍擊、穿刺或揮砍時，你可以用**反應**減少傷害。
+      {deflectAttackTrigger|攻擊命中你，且傷害包含鈍擊、穿刺或揮砍時}，你可以用**反應**減少傷害。
 
       - **減傷：**{deflectAttacksReduction|1d10 + 敏捷調整值 + 武僧等級}。
 
@@ -146,7 +161,7 @@ features:
       - **擋近戰：**選擇 5 呎內可見生物。
       - **擋遠程：**選擇 60 呎內可見、且不在全掩蔽後的生物。
 
-      受到反擊的目標進行敏捷豁免，失敗時受到 {deflectAttacksDamage|2 枚武藝骰 + 你的敏捷調整值}傷害（同原攻擊類型）。
+      受到反擊的目標進行敏捷豁免{stunningStrikeDc|}，失敗時受到 {deflectAttacksDamage|2 枚武藝骰 + 你的敏捷調整值}傷害（同原攻擊類型）。
   - id: monk-subclass
     level: 3
     name: 武僧子職
@@ -200,6 +215,7 @@ features:
     level: 6
     name: 真力駐拳
     hint: {panels: [weapons]}
+    summary: 你的徒手打擊造成傷害時，可以將傷害類型改為力場傷害。
     text: |
       你的徒手打擊造成傷害時，可以將傷害類型改為力場傷害。
   - level: 6

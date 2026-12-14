@@ -45,11 +45,20 @@
     return element;
   }
 
+  // 舊常用清單可能只收了強化按鈕，也可能兩顆都有。顯示時沿用第一個位置，讀取時不改存檔。
+  const mergedFavorites = new Map([
+    ["official:action:dynamic-action-cleric-curated-greater-divine-intervention", "official:action:dynamic-action-cleric-curated-divine-intervention"],
+    ["official:bonus:dynamic-bonus-class-1lfxnv8", "official:bonus:dynamic-bonus-class-1lqwnvp"]
+  ]);
+
   function getActionPreferences() {
-    return globalScope.TabletopMode?.getTabletopActionPreferences?.() || {
+    const preferences = globalScope.TabletopMode?.getTabletopActionPreferences?.() || {
       customActions: [],
       hiddenKeys: []
     };
+    if (!preferences.favorites?.some(key => mergedFavorites.has(key))) return preferences;
+    const favorites = [...new Set(preferences.favorites.map(key => mergedFavorites.get(key) || key))];
+    return { ...preferences, favorites };
   }
 
   function getOfficialHiddenKey(mode, optionKey) {
@@ -68,7 +77,7 @@
       const getSource = key => sources.get(key) || key.split(":")[1];
       const available = new Map();
       for (const source of new Set(keys.map(getSource))) {
-        for (const option of getSourceModeOptions(source, preferences)) available.set(option.preferenceKey, option);
+        for (const option of getSourceModeOptions(source, preferences, { forFavorites: true })) available.set(option.preferenceKey, option);
       }
       const inactiveKeys = forManagement ? keys.filter(key => !available.has(key)) : [];
       const actionId = key => key.split(":").slice(2).join(":") || key;
@@ -104,15 +113,17 @@
   }
 
   function sourceTabLabel(option) {
+    if (option.detailSpellId) return globalScope.SpellCatalog.getSpell(option.detailSpellId).nameZh + "說明";
     return MODE_LABELS[option.sourceMode === "basic" ? "action" : option.sourceMode];
   }
 
-  function getSourceModeOptions(mode, preferences) {
+  function getSourceModeOptions(mode, preferences, { forFavorites = false } = {}) {
     const api = globalScope.ActionPanel;
     const hiddenKeys = new Set(preferences.hiddenKeys || []);
     const officialOptions = api
-      ? (api.getTabletopOptions || api.getOptions)(mode).map(option => ({
+      ? (api.getTabletopOptions || api.getOptions)(mode, { forFavorites }).map(option => ({
           ...option,
+          ...(forFavorites && option.featureId === "ranger-hunters-lore" ? { detailSpellId: "hunters-mark" } : {}),
           isBasic: mode === "basic",
           preferenceKey: getOfficialHiddenKey(mode, option.key),
           customActionId: ""
@@ -1043,10 +1054,11 @@
         "tabletop-action-resource-status",
         `消耗 ${formatResourceCost(resource)} · 剩餘 ${resource.remaining}/${resource.maximum}`
       );
+      const useLabel = option.wish ? "施放祈願術" : option.featureId === "monk-focus" ? `消耗 ${formatResourceCost(resource)}` : "使用能力";
       const useButton = createElement(
         "button",
         "tabletop-compact-button tabletop-action-resource-use",
-        "使用能力"
+        useLabel
       );
       useButton.type = "button";
       useButton.disabled = resource.remaining < resource.cost || Boolean(option.resolutionUnavailable);
@@ -1054,8 +1066,8 @@
       useButton.setAttribute(
         "aria-label",
         resource.remaining < resource.cost
-          ? `${option.label}；${resource.label}${resource.remaining < 1 ? "已耗盡" : "不夠"}`
-          : `使用${option.label}；將消耗 ${formatResourceCost(resource)}，剩餘 ${resource.remaining}/${resource.maximum}`
+          ? `${option.wish ? useLabel : option.label}；${resource.label}${resource.remaining < 1 ? "已耗盡" : "不夠"}`
+          : `${option.wish ? useLabel : "使用" + option.label}；將消耗 ${formatResourceCost(resource)}，剩餘 ${resource.remaining}/${resource.maximum}`
       );
       useButton.addEventListener("click", () => requestActionResourceUse(option, useButton));
       control.appendChild(status);
@@ -1568,12 +1580,13 @@
     const actionToken = (action, pool, dice) => JSON.stringify([action.key, action.label, action.while, action.dice,
       pool.key, pool.label, pool.points, pool.remaining, pool.cost, dice?.ok, dice?.text]);
     // 選項庫與超魔法的小卡有自己的資格預檢，沒有正常動作清單的 preferenceKey。
-    const recheckOption = option.preferenceKey && (option.userContent || openedMode === "favorites");
+    const recheckOption = option.preferenceKey && (option.userContent || option.wish || option.featureId === "monk-focus" || openedMode === "favorites");
     const expected = recheckOption ? actionToken(option, resource, userDice) : null;
     const spend = `消耗 ${formatResourceCost(resource)}（${resource.remaining} → ${resource.remaining - resource.cost}）`;
     const confirmed = await globalScope.AppDialog.requestDecision({
-      title: `使用${option.label}`,
-      message: `${spend}${userDice ? `${userDice.ok ? "，" : "；"}${userDice.text}` : ""}。`,
+      title: option.wish ? "施放祈願術" : `使用${option.label}`,
+      message: option.wish ? `${spend}。擲 2d4 決定完成幾次長休後才能再用神聖干預。`
+        : `${spend}${userDice ? `${userDice.ok ? "，" : "；"}${userDice.text}` : ""}。`,
       cancelLabel: "取消",
       confirmLabel: "使用能力",
       dismissOnBackdrop: false,
@@ -1610,7 +1623,7 @@
       if (focus) globalScope.TabletopMode.setBuiltInResourceSpent(focus.key, 0, focus.maximum);
     }
     // 高等神聖干預：消耗神聖干預並擲 2d4，結果記成要等待的長休次數（長休的處理在 TabletopMode.commitRest）。
-    if (option.key === "dynamic-action-cleric-curated-greater-divine-intervention") {
+    if (option.wish) {
       const lockout = getCharacterResourceSpecs().find(spec => spec.key === "cleric-greater-divine-intervention");
       const rolled = lockout && globalScope.DiceRoller?.isEnabled?.()
         ? globalScope.DiceRoller.rollExpression("2d4", { label: "高等神聖干預：等待的長休次數" })
@@ -2568,10 +2581,12 @@
         }
         if (managingFavorites) {
           copy.appendChild(createElement("span", "tabletop-source-tag", sourceTabLabel(option)));
-          if (option.hidden) copy.appendChild(createElement("span", "tabletop-source-tag", "已隱藏"));
+          if (option.hidden && !option.detailSpellId) copy.appendChild(createElement("span", "tabletop-source-tag", "已隱藏"));
           if (option.unavailable) copy.appendChild(createElement("span", "tabletop-source-tag", "目前無法使用"));
-          row.appendChild(copy);
-        } else {
+        }
+        // 已從原分頁移除的捷徑仍能從常用清單取消隱藏。
+        if (managingFavorites && !option.detailSpellId) row.appendChild(copy);
+        else {
           visibility.append(checkbox, copy);
           row.appendChild(visibility);
         }
@@ -2843,6 +2858,14 @@
       const tag = buttonTag ? createElement("span", "tabletop-source-tag", buttonTag) : null;
       if (mode === "favorites" && option.magicItemAction && tag) tag.append(` · ${option.buttonTag}`);
       if (tag) button.appendChild(tag);
+      // 舊常用按鈕只連到原法術說明。按 ID 開啟不會提供第二個施法入口。
+      if (option.detailSpellId) {
+        button.removeAttribute("aria-pressed");
+        button.setAttribute("aria-haspopup", "dialog");
+        button.setAttribute("aria-label", `${buttonLabel}，查看${buttonTag}`);
+        button.addEventListener("click", () => void globalScope.TabletopSpells.showSpellDetail(option.detailSpellId, button));
+        return button;
+      }
       // 魔法物品的能力有次數池時，物品名稱後面接剩餘次數；不夠用時按鈕變灰（仍可點開看說明），不隱藏。
       const pool = option.magicItemAction?.action.pool ? getMagicActionPool(option.magicItemAction) : null;
       if (pool) {
@@ -2951,6 +2974,36 @@
     }));
   }
 
+  // 回合由玩家確認。奧術昇華只在天生術法生效時可用，仍可選擇照常付費。
+  function canUseFreeMetamagic() {
+    return globalScope.TabletopMode?.isStateActive("sorcerer-innate-sorcery")
+      && globalScope.hasClassFeature("sorcerer", "sorcerer-arcane-apotheosis", getClassEntry("sorcerer")?.level);
+  }
+
+  async function useFreeMetamagic(option, trigger, readCurrent) {
+    const readFree = () => {
+      const current = readCurrent ? readCurrent() : option;
+      if (!current || !canUseFreeMetamagic()) return null;
+      return { ...current, resourceKey: "", resourceCost: 0 };
+    };
+    const free = readFree();
+    if (!free) return;
+    const dice = !free.resolution?.length && free.dice ? globalScope.UserContent.describeActionDice(free) : null;
+    const confirmed = await globalScope.AppDialog.requestDecision({
+      title: `免消耗使用「${free.label}」`,
+      message: `自己的回合限 1 次。請確認本回合還沒用過奧術昇華。${dice ? dice.text + "。" : ""}`,
+      cancelLabel: "取消", confirmLabel: "免消耗使用", trigger
+    });
+    if (!confirmed) return;
+    if (JSON.stringify(free) !== JSON.stringify(readFree())) {
+      globalScope.AppDialog.notify("能力已變更，請重新選擇超魔法。", { tone: "warning" });
+      return;
+    }
+    if (free.resolution?.length) return requestActionResolutionUse(free, trigger, readFree);
+    if (dice?.ok) globalScope.UserContent.rollUserDice(free.dice, free.label, free);
+    else globalScope.AppDialog.notify(`已使用${free.label}，沒有消耗術法點。`);
+  }
+
   // 「使用」按鈕：扣 cost 點術法點（沒有術法點或不夠時停用並寫原因）。
   function getMetamagicUseOption(item) {
     return {
@@ -2987,6 +3040,13 @@
       renderMetamagic();
     });
     control.append(createElement("span", "tabletop-action-resource-status", `消耗 ${formatResourceCost(resource)} · 剩餘 ${resource.remaining}/${resource.maximum}`), button);
+    if (canUseFreeMetamagic()) {
+      const free = createElement("button", "tabletop-compact-button", "免消耗使用");
+      free.type = "button";
+      free.setAttribute("aria-label", `免消耗使用${item.name}，自己的回合限 1 次`);
+      free.addEventListener("click", () => void useFreeMetamagic(option, free, readCurrent));
+      control.append(free);
+    }
     return control;
   }
 

@@ -215,10 +215,20 @@ const createTabletopEffects = (globalScope, session, {
     if (definition.start?.requires?.includes("notHeavyArmor") && isWearingHeavyArmor())
       return fail("穿著重甲時不能" + startLabel + "。請先卸下重甲。");
 
-    const resourceOption = definition.start?.resource
+    let resourceOption = definition.start?.resource
       ? { resourceKey: definition.start.resource, resourceCost: definition.start.cost, label: definition.start.resourceLabel || definition.label }
       : null;
-    const resource = resourceOption && globalScope.TabletopActions?.getActionResourceState(resourceOption);
+    let resource = resourceOption && globalScope.TabletopActions?.getActionResourceState(resourceOption);
+    // 術法化身只在天生術法用完後接手。確認與扣點都重新讀取同一個可用來源。
+    if (id === "sorcerer-innate-sorcery" && resource?.remaining === 0) {
+      const level = getClassEntry("sorcerer", { blank: 0 })?.level;
+      const feature = globalScope.getClassFeatureRules("sorcerer").find(item => item.id === "sorcerer-sorcery-incarnate" && item.level <= level);
+      const alternate = feature?.actions?.find(action => action.resource);
+      if (alternate) {
+        resourceOption = { resourceKey: alternate.resource, resourceCost: alternate.cost, label: feature.name };
+        resource = globalScope.TabletopActions.getActionResourceState(resourceOption);
+      }
+    }
     if (resourceOption && !resource) return { ...fail("目前沒有可用的" + resourceOption.label + "。"), resourceOption };
     if (resource && resource.remaining < resource.cost) {
       const unit = resource.points ? "點" : "次";

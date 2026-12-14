@@ -31,7 +31,7 @@ const createUserEditorOrigins = ({
   grantEditor: { grantExpanders, createGrantEditor },
   featureEditor: { createFeatureOptionEditor, createModeConditionEditor },
   spellEditor: { createSpellGrantEditor },
-  actionEditor: { defaultStateChoices, createFeatureStateEditor, createStateGrantEditor, createHintEditor }
+  actionEditor: { defaultStateChoices, createFeatureStateEditor, createStateGrantEditor, createHintEditor, createActionUpgradesEditor }
 }) => {
   // ── 自訂種族的編輯視窗（「自創房規資料庫」總覽的種族組進來；入口只在總覽，21.6）：variant user-race-editor ──
 
@@ -285,16 +285,20 @@ const createUserEditorOrigins = ({
         const resolutionEditor = globalScope.TabletopResolutionEditor.create(current.resolution);
         const condition = createModeConditionEditor({ id: `ur-action-${index}`, value: current.modeCondition, getModeSources,
           getLevel: () => Number(row.level.value), onModeChange: syncModes });
-        const entry = { n: current.n, legend, mode, label, use, dice, syncUse, chosen: () => chosen, condition,
-          resolutionEditor, extras: extrasOf(action, ["n", "mode", "label", "dice", "use", "resolution", "modeCondition"]), useExtras: extrasOf(action?.use, ["from", "n"]) };
+        const upgrades = createActionUpgradesEditor({ prefix: `ur-action-${index}-upgrade`, action: current, start: row.level,
+          levelLabel: () => "角色幾級起生效" });
+        const entry = { n: current.n, legend, mode, label, use, dice, syncUse, chosen: () => chosen, condition, upgrades,
+          resolutionEditor, extras: extrasOf(action, ["n", "mode", "label", "dice", "use", "resolution", "modeCondition", "upgrades"]),
+          useExtras: extrasOf(action?.use, ["from", "n"]) };
         remove.addEventListener("click", () => {
+          upgrades.detach();
           row.actionRows = row.actionRows.filter(item => item !== entry);
           fieldset.remove();
           syncActionLimits();
           syncModes();
           addAction.focus();
         });
-        fieldset.append(legend, grid, condition.box, useRow, diceField, resolutionEditor.element, remove);
+        fieldset.append(legend, grid, condition.box, useRow, diceField, resolutionEditor.element, upgrades.box, remove);
         condition.sync();
         list.appendChild(fieldset);
         row.actionRows.push(entry);
@@ -325,7 +329,7 @@ const createUserEditorOrigins = ({
             else if (target && target.level > level) flag(`這項次數要到 ${target.level} 級才有，比這項特質（${level} 級）晚。`, entry.use);
             const use = !chosen ? null : chosen === "self" ? { from: "self" } : { from: "trait", n: Number(chosen.slice(2)) };
             return { n: entry.n, mode: entry.mode.value, label, ...(diceText ? { dice: diceText } : {}), ...(use ? { use: { ...use, ...entry.useExtras } } : {}),
-              ...readResolutionField(entry.resolutionEditor, flag), ...entry.condition.read(flag), ...entry.extras };
+              ...readResolutionField(entry.resolutionEditor, flag), ...entry.upgrades.read(flag), ...entry.condition.read(flag), ...entry.extras };
           });
         }
       };

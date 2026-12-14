@@ -18,7 +18,7 @@ const createUserValidateLibrary = ({
   },
   common: {
     featTypes, cleanName, nameBase, cleanItemName, TEXT_CONTROL_CHARS, cleanText, takeExtras,
-    normalizeResolutionField, isFeatReference, normalizePrerequisite, CLASS_ID_PATTERN, SPELL_LEVEL_MAX,
+    normalizeResolutionField, normalizeActionUpgrades, isFeatReference, normalizePrerequisite, CLASS_ID_PATTERN, SPELL_LEVEL_MAX,
     damageTypes, classIds, damageLabel, classLabel, normalizeIdList, isKnownSkill, isKnownTool,
     normalizeTabletopHint, normalizeRawKind
   },
@@ -153,7 +153,7 @@ const createUserValidateLibrary = ({
     const numbers = new Set();
     const actions = [];
     for (const action of trait.actions) {
-      const extras = takeExtras(action, ["n", "mode", "label", "dice", "use", "resolution", "modeCondition"], budget);
+      const extras = takeExtras(action, ["n", "mode", "label", "dice", "use", "resolution", "modeCondition", "upgrades"], budget);
       if (!extras || !Number.isInteger(action.n) || action.n < 1 || action.n > (trait.actionSeq ?? 0) || numbers.has(action.n)) return null;
       const resolution = normalizeResolutionField(action);
       if (!resolution) return null;
@@ -173,7 +173,9 @@ const createUserValidateLibrary = ({
         if (use.n !== undefined && (!Number.isInteger(use.n) || use.n === trait.n)) return null;
         normalized.use = { from: use.from, ...(use.n !== undefined ? { n: use.n } : {}), ...useExtras };
       }
-      actions.push({ ...normalized, ...resolution, ...extras });
+      const upgrades = normalizeActionUpgrades(action, budget, trait.level, dice => parseDiceTemplate(dice, null).ok);
+      if (!upgrades) return null;
+      actions.push({ ...normalized, ...resolution, ...upgrades, ...extras });
     }
     return actions;
   }
@@ -313,7 +315,7 @@ const createUserValidateLibrary = ({
     const numbers = new Set();
     const actions = [];
     for (const action of value.actions) {
-      const extras = takeExtras(action, ["n", "mode", "label", "dice", "resolution"], budget);
+      const extras = takeExtras(action, ["n", "mode", "label", "dice", "resolution", "upgrades"], budget);
       if (!extras || !Number.isInteger(action.n) || action.n < 1 || action.n > (value.actionSeq ?? 0) || numbers.has(action.n)) return null;
       const resolution = normalizeResolutionField(action);
       if (!resolution) return null;
@@ -325,7 +327,9 @@ const createUserValidateLibrary = ({
         if (typeof action.dice !== "string" || !parseDiceTemplate(action.dice.trim(), context).ok) return null;
         normalized.dice = action.dice.trim();
       }
-      actions.push({ ...normalized, ...resolution, ...extras });
+      const upgrades = normalizeActionUpgrades(action, budget, value.prereq?.level || 1, dice => parseDiceTemplate(dice, context).ok);
+      if (!upgrades) return null;
+      actions.push({ ...normalized, ...resolution, ...upgrades, ...extras });
     }
     return actions;
   }
@@ -512,7 +516,7 @@ const createUserValidateLibrary = ({
       const numbers = new Set();
       option.actions = [];
       for (const action of value.actions) {
-        const actionExtras = takeExtras(action, ["n", "mode", "label", "dice", "cost", "resolution"], budget);
+        const actionExtras = takeExtras(action, ["n", "mode", "label", "dice", "cost", "resolution", "upgrades"], budget);
         if (!actionExtras || !Number.isInteger(action.n) || action.n < 1 || action.n > (value.actionSeq ?? 0) || numbers.has(action.n)) return null;
         const resolution = normalizeResolutionField(action);
         if (!resolution) return null;
@@ -520,8 +524,10 @@ const createUserValidateLibrary = ({
         const label = cleanName(action.label);
         if (!label || !Object.hasOwn(ACTION_MODES, action.mode) || !costOk(action.cost)) return null;
         if (action.dice !== undefined && !libraryDiceSyntaxOk(action.dice)) return null;
+        const upgrades = normalizeActionUpgrades(action, budget, option.prereq?.level || 1, libraryDiceSyntaxOk, Boolean(action.cost));
+        if (!upgrades) return null;
         option.actions.push({ n: action.n, mode: action.mode, label, ...(action.dice !== undefined ? { dice: action.dice.trim() } : {}),
-          ...(action.cost !== undefined ? { cost: action.cost } : {}), ...resolution, ...actionExtras });
+          ...(action.cost !== undefined ? { cost: action.cost } : {}), ...resolution, ...upgrades, ...actionExtras });
       }
     }
     if (value.actionSeq !== undefined) option.actionSeq = value.actionSeq;
@@ -663,7 +669,7 @@ const createUserValidateLibrary = ({
       const actions = [];
       const numbers = new Set();
       for (const action of value.actions) {
-        const actionExtras = takeExtras(action, ["n", "mode", "label", "level", "dice", "useResource", "resolution", "modeCondition"], budget);
+        const actionExtras = takeExtras(action, ["n", "mode", "label", "level", "dice", "useResource", "resolution", "modeCondition", "upgrades"], budget);
         if (!actionExtras) return null;
         const resolution = normalizeResolutionField(action);
         if (!resolution) return null;
@@ -676,7 +682,9 @@ const createUserValidateLibrary = ({
           || !Number.isInteger(action.level) || action.level < 1 || action.level > MAX_LEVEL) return null;
         // 骰式（選填）：存模板（「1d8+{感知}」），和編輯視窗用同一個 parseDiceTemplate 檢查；不填時不寫這個鍵。
         if (action.dice !== undefined && (typeof action.dice !== "string" || !action.dice.trim() || !parseDiceTemplate(action.dice.trim()).ok)) return null;
-        actions.push({ n: action.n, mode: action.mode, label, level: action.level, ...(action.useResource ? { useResource: true } : {}),
+        const upgrades = normalizeActionUpgrades(action, budget, action.level, dice => parseDiceTemplate(dice).ok);
+        if (!upgrades) return null;
+        actions.push({ n: action.n, mode: action.mode, label, level: action.level, ...upgrades, ...(action.useResource ? { useResource: true } : {}),
           ...(action.modeCondition !== undefined ? { modeCondition: action.modeCondition } : {}),
           ...(action.dice !== undefined ? { dice: action.dice.trim() } : {}), ...resolution, ...actionExtras });
       }
@@ -763,18 +771,27 @@ const createUserValidateLibrary = ({
     // 舊庫接受暫時找不到的私人掛載對象；只有候選庫確實找到作品、且種類不符時才拒絕。
     if (attach.kind === "class" && subclasses.some(subclass => subclass.id === attach.id)) return "attach.id";
     if (attach.kind === "subclass" && classes.has(attach.id)) return "attach.id";
+    const changesCost = library.options.some(option => option.actions?.some(action => action.upgrades?.some(row => row.cost !== undefined)));
+    if (changesCost && spend?.from === "library" && !library.resource?.pool) return "spend.from";
+    if (changesCost && spend?.from === "feature") {
+      const source = subclasses.find(subclass => subclass.id === attach.id)?.features.find(item => item.n === spend.n);
+      if (source?.resource && !source.resource.pool) return "spend.n";
+    }
     if (spend?.from !== "class") return "";
     const resourceClass = CLASS_RESOURCE_KEY_PATTERN.exec(spend.key)?.[1];
     const owner = attach.kind === "class" ? attach.id : attach.kind === "subclass"
       ? subclasses.find(subclass => subclass.id === attach.id)?.class : null;
-    if (!resourceClass) return isUserClassId(owner) ? "spend.key" : "";
+    if (!resourceClass) {
+      if (isUserClassId(owner)) return "spend.key";
+      return changesCost && classSubclassResource(owner, spend.key, null)?.points === false ? "spend.key" : "";
+    }
     // 即使子職暫缺，已知資源的父職仍要驗證。補回子職時再核對其所屬職業。
     if (owner ? owner !== resourceClass : attach.kind !== "subclass" || !isUserSubclassId(attach.id)) return "spend.key";
     const record = classes.get(resourceClass);
     if (!record) return "";
     const target = classSubclassResource(resourceClass, spend.key, record);
     if (!target) return "spend.key";
-    return !target.points && library.options.some(option => option.use?.cost > 1 || option.actions?.some(action => action.cost > 1))
+    return !target.points && (changesCost || library.options.some(option => option.use?.cost > 1 || option.actions?.some(action => action.cost > 1)))
       ? "spend.key" : "";
   }
 

@@ -449,6 +449,7 @@ const createUserCharacterClasses = ({
     return {
       ...modeRule(subclass, action), mode: action.mode, key: `${subclassFeatureId(subclass, feature)}-a${action.n}`, label: action.label, level: action.level,
       userFeature: subclassFeatureId(subclass, feature), ...(action.dice ? { dice: action.dice } : {}), ...(action.while ? { while: action.while } : {}),
+      ...(action.upgrades ? { upgrades: copyState(action.upgrades), userText: feature.text } : {}),
       ...(action.resolution ? { resolution: copyState(action.resolution) } : {}),
       ...(action.use?.from === "spellSlot" ? { spellSlotMinLevel: action.use.minLevel } : {}),
       ...(target ? { resource: target.key, resourceLabel: target.label, ...(target.points ? { resourceCost: action.use.cost || 1 } : {}) } : {})
@@ -531,9 +532,12 @@ const createUserCharacterClasses = ({
   function renderUserFeatureTabletopText(featureId, text, { overview = false } = {}) {
     const found = findClassFeature(featureId) || findSubclassFeature(featureId);
     const picks = session.subclassPicks[featureId] || {};
+    const template = fillGrantNames(String(text ?? ""), found?.feature.grants, [picks]);
+    // 種族按鈕由 renderUserActionDescription 代入數值，強化前後都保留原本的段落。
+    if (found?.race && !overview) return template;
     const context = userFeatureTextContext(featureId);
     const values = getUserTextValues(context);
-    const filled = substituteUserText(fillGrantNames(String(text ?? ""), found?.feature.grants, [picks]), values, context);
+    const filled = substituteUserText(template, values, context);
     const bullet = globalScope.ActionPanel.LIST_BULLET;
     const lines = textBlocks(filled).filter(block => block.kind !== "spacer").map(block => `${block.kind === "item" ? bullet : ""}${plainInline(block.text)}`);
     const chosen = getEffectiveFeatureOptions(found, featureId);

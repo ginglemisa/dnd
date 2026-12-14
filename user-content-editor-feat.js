@@ -36,7 +36,7 @@ const createUserEditorFeat = ({
   grantEditor: { grantExpanders, createGrantEditor },
   featureEditor: { createFeatureOptionEditor, createModeConditionEditor },
   spellEditor: { createSpellGrantEditor },
-  actionEditor: { defaultStateChoices, createFeatureStateEditor, createStateGrantEditor, createHintEditor }
+  actionEditor: { defaultStateChoices, createFeatureStateEditor, createStateGrantEditor, createHintEditor, createActionUpgradesEditor }
 }) => {
   const featTypeShort = type => globalScope.getFeatTypeLabel?.(type)?.short || type;
   const selectionLocations = featId => globalScope.getFeatSelectionLocations?.(featId) || [];
@@ -230,8 +230,10 @@ const createUserEditorFeat = ({
       const condition = createModeConditionEditor({ id: `user-feat-action-${index}`, value: value.modeCondition,
         getModeSources, onModeChange: syncModes });
       condition.sync();
-      const row = { n: value.n, fieldset, legend, mode, label, level, dice, useResource: use.input, resolutionEditor, condition,
-        extras: extrasOf(action, ["n", "mode", "label", "level", "dice", "useResource", "resolution", "modeCondition"]) };
+      const upgrades = createActionUpgradesEditor({ prefix: `user-feat-action-${index}-upgrade`, action: value, start: level,
+        levelLabel: () => "角色幾級起生效", grantKeys: () => grantEditor.keys() });
+      const row = { n: value.n, fieldset, legend, mode, label, level, dice, useResource: use.input, resolutionEditor, condition, upgrades,
+        extras: extrasOf(action, ["n", "mode", "label", "level", "dice", "useResource", "resolution", "modeCondition", "upgrades"]) };
       const remove = element("button", "user-content-item__remove", "移除這個按鈕");
       remove.type = "button";
       remove.addEventListener("click", () => {
@@ -248,7 +250,7 @@ const createUserEditorFeat = ({
       const diceField = labeled("骰式（選填）", dice, diceCounter.output);
       attachNameTips(diceField, dice, { kind: "dice" });
       diceField.append(dicePreview, diceReminder);
-      fieldset.append(legend, grid, condition.box, use.row, diceField, resolutionEditor.element, remove);
+      fieldset.append(legend, grid, condition.box, use.row, diceField, resolutionEditor.element, upgrades.box, remove);
       actionList.appendChild(fieldset);
       actionRows.push(row);
       syncResourceControls();
@@ -902,7 +904,8 @@ const createUserEditorFeat = ({
           if (!parsed.ok) flag(parsed.error, row.dice);
         }
         actions.push({ n: row.n, mode: row.mode.value, label, level, ...(feat.resource && row.useResource.checked ? { useResource: true } : {}),
-          ...(diceText ? { dice: diceText } : {}), ...readResolutionField(row.resolutionEditor, flag), ...row.condition.read(flag), ...row.extras });
+          ...(diceText ? { dice: diceText } : {}), ...readResolutionField(row.resolutionEditor, flag), ...row.upgrades.read(flag),
+          ...row.condition.read(flag), ...row.extras });
       }
       // 出錯的欄位在收起的給予裡：先展開那一行，錯誤才看得到、焦點才進得去。
       errors.forEach(error => { const row = error.input?.closest?.(".user-content-grant"); if (row) grantExpanders.get(row)?.(); });

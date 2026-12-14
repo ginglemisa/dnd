@@ -19,7 +19,7 @@ const createUserEditorActions = ({
   effects: { getUserTextValues, nameWord, element },
   fields: {
     readResolutionField, counter, attachFieldMessage, textInput, numberInput, labeled, attachNameTips, selectInput,
-    createCombinedUsesEditor, choice, compactCheck, compactLine
+    createCombinedUsesEditor, choice, compactCheck, compactLine, stripText, dicePreviewText
   },
   grantEditor: { createGrantEditor }
 }) => {
@@ -80,6 +80,7 @@ const createUserEditorActions = ({
     if (minLevelField) box.appendChild(minLevelField);
     if (message) box.appendChild(message);
     let selected = initialUse;
+    let points = false;
     select.addEventListener("change", () => { selected = select.value; sync(); onChange?.(); });
     function sync() {
       const targets = targetsForUse();
@@ -87,12 +88,13 @@ const createUserEditorActions = ({
       if (selected && !targets.some(target => target.value === selected)) select.appendChild(new Option("（這項資源已不在，請改選）", selected));
       select.value = selected;
       const target = targets.find(item => item.value === selected);
-      cost.hidden = !target?.points;
+      points = Boolean(target?.points);
+      cost.hidden = !points;
       if (minLevelField) minLevelField.hidden = selected !== "spellSlot";
       unit.textContent = !selected ? "" : selected === "spellSlot" ? "1 個" : target?.points ? "點" : "1 次";
     }
     return {
-      box, sync,
+      box, sync, usesPoints: () => points,
       read(flag, level, levelMessage, levelField = select) {
         if (!selected) return null;
         if (selected === "spellSlot") return { from: "spellSlot", minLevel: Number(minLevel.value) };
@@ -439,6 +441,126 @@ const createUserEditorActions = ({
     };
   }
 
+  // 各類作品沿用原按鈕的序號。段落的畫面序號只用於欄位 ID，存檔時依生效等級排列。
+  function createActionUpgradesEditor({ prefix, action, start, levelLabel = () => "職業幾級起生效", editorContext = () => null,
+    grantKeys, usesPoints, spendField = "使用時消耗" }) {
+    const box = element("div", "user-content-list");
+    const note = element("p", "user-content-note", "達到指定等級後，原按鈕會自動更新。只填要改的欄位，留空就沿用上一段的設定。已設定結算步驟時，會優先依步驟結算。");
+    const tools = element("div", "user-content-tools");
+    const add = element("button", "tabletop-compact-button", "＋新增等級強化");
+    add.type = "button";
+    add.id = prefix + "-add";
+    const limit = element("span", "user-content-note");
+    tools.append(add, limit);
+    box.append(note, tools);
+    const rows = [];
+    let sequence = 0;
+    const firstLevel = () => Math.max(1, Math.trunc(Number(start.value))) + 1;
+
+    function sync() {
+      note.hidden = !rows.length;
+      add.disabled = rows.length >= MAX_LEVEL - firstLevel() + 1;
+      limit.hidden = !add.disabled;
+      limit.textContent = firstLevel() > MAX_LEVEL ? "已達最高等級。" : "可強化的等級都已設定。";
+      rows.forEach((row, index) => {
+        row.legend.textContent = "等級強化 " + (index + 1);
+        row.level.min = String(firstLevel());
+        row.levelLabel.textContent = levelLabel();
+        // 改掉原本的點數池時保留已填的值，讓作者可以改回點數池或明確清空。
+        if (row.cost) row.costField.hidden = !usesPoints() && !row.cost.value;
+      });
+    }
+    function addRow(value = {}, focus = false) {
+      const id = prefix + "-" + ++sequence + "-";
+      const group = element("fieldset", "user-content-box");
+      const legend = element("legend");
+      const grid = element("div", "user-content-action-grid");
+      const used = rows.map(row => Number(row.level.value));
+      let next = Math.max(firstLevel(), ...used.map(level => level + 1));
+      if (next > MAX_LEVEL) {
+        next = firstLevel();
+        while (used.includes(next)) next += 1;
+      }
+      const level = numberInput(id + "level", value.level ?? next, firstLevel(), MAX_LEVEL);
+      const levelField = labeled(levelLabel(), level);
+      const label = textInput(id + "label", value.label, LIMITS.name);
+      const labelField = labeled("按鈕名稱", label, counter(label, () => LIMITS.name).output);
+      if (grantKeys) attachNameTips(labelField, label, { kind: "label", grantKeys });
+      grid.append(levelField, labelField);
+      const cost = usesPoints && selectInput(id + "cost", [["", "沿用"], ...Array.from({ length: SUBCLASS_LIMITS.poolCost },
+        (_, i) => [String(i + 1), `${i + 1} 點`])], String(value.cost || ""));
+      if (cost) {
+        attachFieldMessage(cost);
+        cost.addEventListener("change", sync);
+        grid.appendChild(labeled("每次消耗", cost));
+      }
+      const text = textInput(id + "text", value.text, LIMITS.effectText, { multiline: true });
+      const textField = labeled("跑團說明", text, counter(text, () => LIMITS.effectText).output);
+      attachNameTips(textField, text, { context: editorContext, grantKeys });
+      const append = choice("checkbox", { id: id + "append", text: "接在目前說明後面（不勾選會取代目前說明）", checked: value.append === true });
+      const dice = textInput(id + "dice", value.dice, DICE_TEMPLATE_MAX_LENGTH, { truncate: false });
+      dice.spellcheck = false;
+      dice.placeholder = "例如 2d6";
+      const diceField = labeled("骰式", dice, counter(dice, () => DICE_TEMPLATE_MAX_LENGTH).output);
+      attachNameTips(diceField, dice, { kind: "dice", context: editorContext });
+      const preview = element("p", "user-content-note user-content-dice-preview");
+      preview.setAttribute("aria-live", "polite");
+      const refreshPreview = () => { preview.textContent = dice.value.trim() ? dicePreviewText(dice.value.trim(), editorContext()) : ""; };
+      dice.addEventListener("input", refreshPreview);
+      refreshPreview();
+      diceField.appendChild(preview);
+      const remove = element("button", "user-content-item__remove", "移除這段強化");
+      remove.type = "button";
+      remove.id = id + "remove";
+      const row = { level, levelLabel: levelField.querySelector("label"), legend, label, text, append: append.input, dice, cost,
+        costField: cost?.parentElement, refreshPreview, extras: extrasOf(value, ["level", "label", "text", "append", "dice", "cost"]) };
+      rows.push(row);
+      remove.addEventListener("click", () => {
+        rows.splice(rows.indexOf(row), 1);
+        group.remove();
+        sync();
+        add.focus();
+      });
+      group.append(legend, grid, textField, append.row, diceField, remove);
+      tools.before(group);
+      sync();
+      if (focus) level.focus();
+    }
+    add.addEventListener("click", () => addRow({}, true));
+    start.addEventListener("input", sync);
+    (action.upgrades || []).forEach(value => addRow(value));
+    sync();
+    return {
+      box, sync, refreshPreviews: () => rows.forEach(row => row.refreshPreview()),
+      detach: () => start.removeEventListener("input", sync),
+      read(flag, context = editorContext()) {
+        if (!rows.length) return {};
+        const seen = new Set();
+        const upgrades = rows.map(row => {
+          const level = Number(row.level.value);
+          if (!Number.isInteger(level) || level < firstLevel() || level > MAX_LEVEL) {
+            flag(firstLevel() > MAX_LEVEL ? "按鈕已達最高等級，請移除強化。" : `強化等級請填 ${firstLevel()}～${MAX_LEVEL} 的整數。`, row.level);
+          } else if (seen.has(level)) flag("同一等級只能設定一段強化。", row.level);
+          seen.add(level);
+          const label = stripText(row.label.value).trim();
+          const text = stripText(row.text.value).trim();
+          const dice = stripText(row.dice.value).trim();
+          const cost = Number(row.cost?.value || 0);
+          if (row.append.checked && !text) flag("請填寫要追加的說明，或取消勾選。", row.text);
+          else if (!label && !text && !dice && !cost) flag("請至少填一項要改的內容，或移除這段強化。", row.label);
+            if (cost && !usesPoints()) flag(`請在「${spendField}」選擇扣點，或將「每次消耗」改回「沿用」。`, row.cost);
+          if (dice) {
+            const parsed = parseDiceTemplate(dice, context);
+            if (!parsed.ok) flag(parsed.error, row.dice);
+          }
+          return { level, ...(label ? { label } : {}), ...(text ? { text } : {}), ...(row.append.checked ? { append: true } : {}),
+            ...(dice ? { dice } : {}), ...(cost ? { cost } : {}), ...row.extras };
+        });
+        return { upgrades: upgrades.sort((a, b) => a.level - b.level) };
+      }
+    };
+  }
+
   function createFeatureActionsEditor({ row, value, fieldId, nextIndex, getTargets, stateChoices, editorContext,
     mainClass = false, onActionsChange = () => {}, modeOptions }) {
     let actionSeq = Math.max(value.actionSeq || 0, ...(value.actions || []).map(action => action.n));
@@ -492,11 +614,13 @@ const createUserEditorActions = ({
       label.required = true;
       grid.append(labeled("動作類型", mode), labeled("按鈕名稱（必填）", label, labelCounter.output), levelField);
       const resource = createFeatureUseEditor(getTargets, name => fieldId(name, index), current.use, "使用時消耗", {
-        allowSpellSlot: true, onChange: updateDicePreview,
+        allowSpellSlot: true, onChange: () => { upgrades.sync(); updateDicePreview(); },
         missingMessage: mainClass ? "請重新選擇要消耗的資源，或改為不消耗。" : undefined
       });
       const statePicker = createToggleStatePicker(fieldId("while", index), current.while, stateChoices);
-      const syncUse = () => { resource.sync(); updateDicePreview(); };
+      const upgrades = createActionUpgradesEditor({ prefix: fieldId("upgrade", index), action: current, start: level, editorContext,
+        usesPoints: resource.usesPoints });
+      const syncUse = () => { resource.sync(); upgrades.sync(); updateDicePreview(); };
       // 骰式：照自訂專長（不截斷、即時預覽、(i)），另外認得這個子職的名稱（編輯中的等級表與職業）。
       const dice = textInput(fieldId("dice", index), current.dice || "", DICE_TEMPLATE_MAX_LENGTH, { truncate: false });
       dice.spellcheck = false;
@@ -515,6 +639,7 @@ const createUserEditorActions = ({
         dice.setAttribute("aria-describedby", dicePreview.hidden ? fieldDescription : previewDescription);
       };
       function updateDicePreview() {
+        upgrades.refreshPreviews();
         const template = dice.value.trim();
         const context = editorContext();
         const parsed = template ? parseDiceTemplate(template, context) : null;
@@ -543,7 +668,7 @@ const createUserEditorActions = ({
       remove.type = "button";
       const resolutionEditor = globalScope.TabletopResolutionEditor.create(current.resolution);
       const entry = { n: current.n, fieldset, legend, mode, label, level, levelNote, resource, statePicker, dice, syncUse, updateDicePreview, syncDiceNotice,
-        resolutionEditor, condition, extras: extrasOf(action, ["n", "mode", "label", "level", "dice", "use", "while", "resolution", "modeCondition"]) };
+        resolutionEditor, condition, upgrades, extras: extrasOf(action, ["n", "mode", "label", "level", "dice", "use", "while", "resolution", "modeCondition", "upgrades"]) };
       remove.addEventListener("click", () => {
         row.actionRows = row.actionRows.filter(item => item !== entry);
         fieldset.remove();
@@ -551,7 +676,7 @@ const createUserEditorActions = ({
         modeOptions?.onModeChange();
         addAction.focus();
       });
-      fieldset.append(legend, grid, resource.box, labeled("只在指定狀態下顯示", statePicker.select), diceField, resolutionEditor.element, remove);
+      fieldset.append(legend, grid, resource.box, labeled("只在指定狀態下顯示", statePicker.select), diceField, resolutionEditor.element, upgrades.box, remove);
       if (condition) grid.after(condition.box);
       list.appendChild(fieldset);
       row.actionRows.push(entry);
@@ -592,7 +717,8 @@ const createUserEditorActions = ({
           const whileState = entry.statePicker.select.value;
           if (whileState && !entry.statePicker.isValid()) flag("請重新選擇狀態，或改為不限。", entry.statePicker.select);
           return { n: entry.n, mode: entry.mode.value, label, level, ...(diceText ? { dice: diceText } : {}),
-            ...entry.condition?.read(flag), ...(use ? { use } : {}), ...(whileState ? { while: whileState } : {}), ...readResolutionField(entry.resolutionEditor, flag), ...entry.extras };
+            ...entry.condition?.read(flag), ...(use ? { use } : {}), ...(whileState ? { while: whileState } : {}),
+            ...readResolutionField(entry.resolutionEditor, flag), ...entry.upgrades.read(flag, context), ...entry.extras };
         });
       }
     };
@@ -709,6 +835,6 @@ const createUserEditorActions = ({
 
   return Object.freeze({
     builtinStateChoices, defaultStateChoices, createFeatureStateEditor, createFeatureResourceEditor,
-    createFeatureActionsEditor, createStateGrantEditor, createHintEditor
+    createFeatureActionsEditor, createActionUpgradesEditor, createStateGrantEditor, createHintEditor
   });
 };

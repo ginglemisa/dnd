@@ -58,6 +58,7 @@ progression:
     label: ５環
     byLevel: {1: null, 17: 1, 19: 2}
 values:
+  huntersMarkDice: {byLevel: {20: 1d10}}
   tirelessTempHp: {formula: "1d8 + {wisModifier}", format: "「{}」"}
   tirelessUses: max(1, {wisModifier})
   tirelessUsesText: {formula: "{tirelessUses}", format: "{} 次"}

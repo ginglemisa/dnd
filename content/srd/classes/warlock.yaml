@@ -50,7 +50,9 @@ progression:
     byLevel: {1: 1, 3: 2, 5: 3, 7: 4, 9: 5}
 values:
   magicalCunningSlots: ceil({spellSlots} / 2) + floor({level} / 20) * floor({spellSlots} / 2)
+  magicalCunningSlotsText: {formula: "{magicalCunningSlots}", format: "最多 {} 個"}
   darkOnesOwnLuckUses: max(1, {chaModifier})
+  darkOnesBlessingTempHp: max(1, {level} + {chaModifier})
 features:
   - id: warlock-eldritch-invocations
     level: 1
@@ -96,7 +98,7 @@ features:
     text: |
       進行 1 分鐘的神祕儀式，結束時恢復已消耗的契約魔法法術位。
 
-      - **恢復數量：**最多為契約魔法法術位上限的一半（無條件進位）。
+      - **恢復數量：**{magicalCunningSlotsText|最多為契約魔法法術位上限的一半（無條件進位）}。
       - **使用次數：**使用後，須完成長休才能再次使用。
   - id: warlock-subclass
     level: 3

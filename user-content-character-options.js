@@ -14,7 +14,7 @@ const createUserCharacterOptions = ({
   grants: { stateEffectSources, resolveGrants },
   templates: {
     parseDiceTemplate, resolveDiceTemplate, describeUserText, substituteUserText, classOptionNameContext,
-    tableValueAt, tableColumnMax, characterClassLevel, subclassNameContext
+    tableValueAt, tableColumnMax, characterClassLevel, subclassNameContext, resolveActionUpgrades
   },
   classValidation: { classSubclassResource },
   effects: {
@@ -396,12 +396,15 @@ const createUserCharacterOptions = ({
    * 說明是祈喚說明（跑團顯示時數值填空），有骰式時說明區多一個擲骰按鈕；不扣資源（同內建祈喚）。
    */
   function getClassOptionActionEntries(mode, sourceLabel = "魔能祈喚") {
-    return activeClassOptions("invocations").flatMap(option => (option.actions || []).filter(action => action.mode === mode).map(action => ({
-      key: `${option.id}-a${action.n}`, label: action.label, source: sourceLabel,
-      description: effectPlain(option, { describe: true }), userContent: true, userText: option.text, dice: action.dice || "",
-      ...(action.resolution ? { resolution: copyState(action.resolution) } : {}),
-      userClassOption: option.id, dynamic: true
-    })));
+    return activeClassOptions("invocations").flatMap(option => (option.actions || []).filter(action => action.mode === mode).map(action => {
+      const current = resolveActionUpgrades(action, characterClassLevel("warlock"), option.text);
+      return {
+        key: `${option.id}-a${action.n}`, label: current.label, source: sourceLabel,
+        description: effectPlain(current, { describe: true }), userContent: true, userText: current.text, dice: current.dice,
+        ...(action.resolution ? { resolution: copyState(action.resolution) } : {}),
+        userClassOption: option.id, dynamic: true
+      };
+    }));
   }
 
   /** 跑團提示（自訂魔能祈喚的 hint，接在自訂專長後面）：{ label, detail, group? }。 */
@@ -1114,13 +1117,14 @@ const createUserCharacterOptions = ({
    * 扣資源的帶 resourceKey／resourceCost（照「使用能力」的確認視窗）。
    */
   function getOptionLibraryActionEntries(mode) {
-    return effectiveLibraryOptions().flatMap(({ library, option }) => (option.actions || []).filter(action => action.mode === mode).map(action => {
+    return effectiveLibraryOptions().flatMap(({ library, option, level }) => (option.actions || []).filter(action => action.mode === mode).map(action => {
       const target = action.cost ? librarySpendTarget(library) : null;
-      return { key: `${libraryOptionId(library, option)}-a${action.n}`, label: action.label, source: library.name,
-        description: libraryPlainText(library, option), userContent: true, userText: option.text, dice: action.dice || "",
+      const current = resolveActionUpgrades(action, level, option.text);
+      return { key: `${libraryOptionId(library, option)}-a${action.n}`, label: current.label, source: library.name,
+        description: libraryPlainText(library, current), userContent: true, userText: current.text, dice: current.dice,
         ...(action.resolution ? { resolution: copyState(action.resolution) } : {}),
         userLibraryOption: libraryOptionId(library, option), dynamic: true,
-        ...(target ? { resourceKey: target.key, resourceCost: action.cost } : {}) };
+        ...(target ? { resourceKey: target.key, resourceCost: current.resourceCost ?? action.cost } : {}) };
     }));
   }
   // 說明的純文字（名稱換成文字）。

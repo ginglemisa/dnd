@@ -82,6 +82,11 @@ features:
       - mode: action
         key: dynamic-action-class-lands-aid
         druidOperation: aid
+    tabletop: |
+      以魔法動作消耗 1 次荒野形態，在 60 呎內選一點，產生半徑 10 呎的球形花荊區域。
+
+      - **傷害：**區域內你指定的每個生物進行體質豁免，對抗你的法術豁免 DC。失敗時受到 {aidDice|} 黯蝕傷害，成功時傷害減半。
+      - **治療：**同時可指定區域內 1 名生物恢復 {aidDice|} 生命值。
     text: |
       以**魔法動作**消耗 1 次荒野形態，在 60 呎內選一點，產生 10 呎球形花荊區域。
 

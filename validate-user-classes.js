@@ -1664,6 +1664,39 @@ async function testClassActionAuthor(browser, url) {
     await page.locator("#user-cl-feature-2-action-add").click();
     await page.locator("#user-cl-feature-2-action-2-label").fill("循浪側步");
     await page.locator("#user-cl-feature-2-action-2-mode").selectOption("movement");
+    const upgrade = field => page.locator("#user-cl-feature-2-action-1-upgrade-" + field);
+    await upgrade("add").click();
+    await upgrade("1-level").fill("3");
+    await upgrade("1-label").fill("迎浪重擊");
+    await upgrade("1-dice").fill("2d6+{職業等級}");
+    await upgrade("1-cost").selectOption("1");
+    await action(page, "儲存職業").click();
+    assert.equal(await upgrade("1-level").getAttribute("aria-invalid"), "true");
+    assert.equal(await page.evaluate(() => UserContent.getClasses().length), 0);
+    await upgrade("1-level").fill("5");
+    await upgrade("1-text").fill("反擊距離增加 {職業等級} 呎。");
+    await upgrade("1-append").check();
+    await upgrade("add").click();
+    await upgrade("2-level").fill("5");
+    await upgrade("2-text").fill("擲出兩道浪花。");
+    await action(page, "儲存職業").click();
+    assert.equal(await upgrade("2-level").getAttribute("aria-invalid"), "true");
+    await upgrade("2-level").fill("7");
+    const firstUpgrade = dialog(page).getByRole("group", { name: "等級強化 1", exact: true });
+    for (const width of [320, 720]) {
+      await page.setViewportSize({ width, height: 812 });
+      assert.ok(await firstUpgrade.evaluate(group => group.scrollWidth <= group.clientWidth + 1
+        && group.getBoundingClientRect().right <= window.innerWidth + 1), `等級強化在 ${width}px 內可完整操作`);
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await action(page, "儲存職業").click();
+    await page.locator("#user-cl-name").waitFor({ state: "hidden" });
+    await (await openKind(page, "classes")).locator(".user-library-item__edit").click();
+    await dialog(page).locator(".user-subclass-feature > summary").nth(1).click();
+    assert.equal(await upgrade("1-append").isChecked(), true);
+    assert.equal(await upgrade("1-cost").inputValue(), "1");
+    assert.equal(await upgrade("1-dice").inputValue(), "2d6+{職業等級}");
+    await upgrade("2-text").fill("改以兩道浪花反擊。");
     await action(page, "儲存職業").click();
     await page.locator("#user-cl-name").waitFor({ state: "hidden" });
     const record = await page.evaluate(() => UserContent.getClasses().find(item => item.name === "礁鼓師"));
@@ -1673,6 +1706,10 @@ async function testClassActionAuthor(browser, url) {
     assert.deepEqual(feature.hint, { panels: ["overview"] });
     assert.deepEqual(feature.actions.map(item => [item.n, item.mode, item.use || null]), [
       [1, "reaction", { from: "feature", n: 1, cost: 2 }], [2, "movement", null]
+    ]);
+    assert.deepEqual(feature.actions[0].upgrades, [
+      { level: 5, label: "迎浪重擊", text: "反擊距離增加 {職業等級} 呎。", append: true, dice: "2d6+{職業等級}", cost: 1 },
+      { level: 7, text: "改以兩道浪花反擊。" }
     ]);
     await action(page, "關閉").click();
     const id = record.id;
@@ -1687,6 +1724,17 @@ async function testClassActionAuthor(browser, url) {
     assert.deepEqual(await readReady(), { actions: [], hint: false });
     await page.locator("#multiclass-level-0").selectOption("3");
     assert.deepEqual(await readReady(), { actions: ["迎浪反擊", "循浪側步"], hint: true });
+    const readReaction = () => page.evaluate(id => ActionPanel.getTabletopOptions("reaction")
+      .filter(entry => entry.key.startsWith(id + "-"))
+      .map(({ key, label, description, dice, resourceCost }) => [key, label, description, dice, resourceCost]), id);
+    const baseReaction = [[id + "-f2-a1", "迎浪反擊", feature.text, "1d6+{職業等級}", 2]];
+    assert.deepEqual(await readReaction(), baseReaction, "兼職使用職業等級，總等級 8 不會提前強化");
+    await page.locator("#multiclass-level-0").selectOption("5");
+    assert.deepEqual(await readReaction(), [[id + "-f2-a1", "迎浪重擊", feature.text + "\n反擊距離增加 5 呎。", "2d6+{職業等級}", 1]]);
+    await page.locator("#multiclass-level-0").selectOption("7");
+    assert.deepEqual(await readReaction(), [[id + "-f2-a1", "迎浪重擊", "改以兩道浪花反擊。", "2d6+{職業等級}", 1]]);
+    await page.locator("#multiclass-level-0").selectOption("3");
+    assert.deepEqual(await readReaction(), baseReaction, "降級還原原按鈕，保留相同 key");
     await page.evaluate(() => { DiceRoller.setEnabled(true); TabletopMode.setMode("tabletop"); TabletopMode.setPanel("actions"); });
     await page.locator("#tabletop-action-tab-reaction").click();
     const panel = page.locator("#tabletop-action-panel-reaction");
@@ -1722,7 +1770,15 @@ async function testClassActionAuthor(browser, url) {
     await page.locator('[data-rest="longRest"]').click();
     await action(page, "完成長休").click();
     assert.equal(await spent(), 0);
-    console.log("礁鼓師：提示分頁、反應與免費移動、兼職骰式、2 點消耗、耗盡及分段恢復通過。");
+    await page.evaluate(() => TabletopMode.setPanel("actions"));
+    await page.locator("#tabletop-action-tab-reaction").click();
+    await panel.locator(`[data-action-option-key="${id}-f2-a1"]`).click();
+    await panel.getByRole("button", { name: /^使用迎浪重擊/u }).click();
+    assert.match(await dialog(page).innerText(), /消耗 1 點礁鼓節拍（4 → 3），擲 2d6\+5/u);
+    await action(page, "使用能力").click();
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem("dnd.diceRollHistory.v1") || "[]")[0]?.expression === "2d6+5");
+    assert.equal(await spent(), 1);
+    console.log("礁鼓師的分段按鈕編輯、兼職升降級、提示分頁、反應與免費移動、骰式、點數消耗及分段恢復通過。");
   } finally {
     await page.context().close();
   }

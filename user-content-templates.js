@@ -375,11 +375,24 @@ const createUserContentTemplates = ({
   }
   const contextForSubclass = (subclass, classLevel) => subclass ? subclassNameContext(subclass.class, subclass.table || [], classLevel) : null;
 
+  // 每次顯示從原文重算。只覆蓋有填的欄位，保留原動作的 key、資源與選項條件。
+  function resolveActionUpgrades(action, level, text) {
+    const result = { label: action.label, text, dice: action.dice || "", resourceCost: action.resourceCost };
+    for (const row of action.upgrades || []) {
+      if (row.level > level) break;
+      if (row.label) result.label = row.label;
+      if (row.text) result.text = row.append ? [result.text, row.text].filter(Boolean).join("\n\n") : row.text;
+      if (row.dice) result.dice = row.dice;
+      if (row.cost) result.resourceCost = row.cost;
+    }
+    return result;
+  }
+
   return Object.freeze({
     DICE_TEMPLATE_MAX_LENGTH, DICE_TOTAL_LIMIT, DICE_TEMPLATE_NAMES, DICE_ABILITY_NAMES, isDiceValue,
     diceValueText, DICE_MESSAGES, toHalfWidth, parseDiceTemplate, signedNumber, plainNumber, resolveDiceTemplate,
     describeSkippedDice, textNameInfo, nameInfo, describeUserText, substituteUserText, classOptionNameContext,
     libraryDiceSyntaxOk, parseTableCell, tableColumnKind, tableValueAt, tableColumnMax, tableLabelProblem,
-    characterClassLevel, subclassNameContext, contextForSubclass
+    characterClassLevel, subclassNameContext, contextForSubclass, resolveActionUpgrades
   });
 };

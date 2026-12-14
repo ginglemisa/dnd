@@ -26,7 +26,7 @@ const createUserEditorClassOptions = ({
   },
   grantEditor: { grantExpanders, createGrantEditor },
   spellEditor: { spellChooserField, spellPaymentFields },
-  actionEditor: { defaultStateChoices, createStateGrantEditor, createHintEditor }
+  actionEditor: { defaultStateChoices, createStateGrantEditor, createHintEditor, createActionUpgradesEditor }
 }) => {
   // ── 自訂職業選項的編輯視窗（「自創房規資料庫」總覽的職業選項組進來；入口只在總覽，21.6） ──
 
@@ -239,15 +239,18 @@ const createUserEditorClassOptions = ({
         const remove = element("button", "user-content-item__remove", "移除這個按鈕");
         remove.type = "button";
         const resolutionEditor = globalScope.TabletopResolutionEditor.create(current.resolution);
-        const row = { n: current.n, legend, mode, label, dice, resolutionEditor,
-          extras: extrasOf(action, ["n", "mode", "label", "dice", "resolution"]) };
+        const upgrades = createActionUpgradesEditor({ prefix: `user-co-action-${index}-upgrade`, action: current, start: fields.prereqLevel,
+          levelLabel: () => "契術師幾級起生效", editorContext });
+        const row = { n: current.n, legend, mode, label, dice, resolutionEditor, upgrades,
+          extras: extrasOf(action, ["n", "mode", "label", "dice", "resolution", "upgrades"]) };
         remove.addEventListener("click", () => {
+          upgrades.detach();
           actionRows.splice(actionRows.indexOf(row), 1);
           fieldset.remove();
           syncActionLimits();
           addAction.focus();
         });
-        fieldset.append(legend, grid, diceField, resolutionEditor.element, remove);
+        fieldset.append(legend, grid, diceField, resolutionEditor.element, upgrades.box, remove);
         list.appendChild(fieldset);
         actionRows.push(row);
         syncActionLimits();
@@ -398,7 +401,8 @@ const createUserEditorClassOptions = ({
             const parsed = parseDiceTemplate(diceText, context);
             if (!parsed.ok) flag(parsed.error, row.dice);
           }
-          return { n: row.n, mode: row.mode.value, label, ...(diceText ? { dice: diceText } : {}), ...readResolutionField(row.resolutionEditor, flag), ...row.extras };
+          return { n: row.n, mode: row.mode.value, label, ...(diceText ? { dice: diceText } : {}),
+            ...readResolutionField(row.resolutionEditor, flag), ...row.upgrades.read(flag, context), ...row.extras };
         });
         if (actions.length) option.actions = actions;
         if (actionSeq > 0) option.actionSeq = actionSeq;

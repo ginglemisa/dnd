@@ -7,6 +7,8 @@ features:
   - id: warlock-dark-ones-blessing
     level: 3
     name: 黑暗之賜
+    hint: {panels: [overview]}
+    summary: 你將敵人的生命值降至 0 時，獲得 {darkOnesBlessingTempHp|至少 1} 點臨時生命值。其他人將距你 10 呎內的敵人生命值降至 0 時，你也獲得相同的臨時生命值。
     text: |
       當你將**敵人的生命值降至 0**時，你獲得等同「魅力調整值＋契術師等級」的臨時生命值（至少 1）。
 

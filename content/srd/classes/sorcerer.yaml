@@ -112,7 +112,7 @@ features:
         key: dynamic-bonus-class-1lqwnvp
         state: start
         resource: sorcerer-innate-sorcery
-        append: [sorcerer-arcane-apotheosis]
+        append: [sorcerer-sorcery-incarnate, sorcerer-arcane-apotheosis]
     text: |
       以**附贈**啟動體內魔力，持續 1 分鐘。期間獲得以下效果：
 
@@ -200,6 +200,13 @@ features:
     actions:
       - mode: bonus
         key: dynamic-bonus-class-1lfxnv8
+        resource: sorcerer-sorcery-points
+        cost: 2
+        tabletopHidden: true
+    tabletop: |
+      天生術法啟動期間，每道法術最多可套用 2 個超魔法選項。
+
+      天生術法的使用次數耗盡時，仍可用附贈動作消耗 2 點術法點啟動。
     text: |
       - **額外啟動：**天生術法的使用次數耗盡時，仍可用附贈並消耗 2 術法點來啟動它。
       - **超魔法強化：**天生術法啟動期間，每道法術最多可套用 2 個超魔法選項。

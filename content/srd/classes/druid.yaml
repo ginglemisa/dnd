@@ -71,6 +71,7 @@ progression:
     label: ９環
     byLevel: {1: null, 17: 1}
 values:
+  aidDice: {byLevel: {1: 2d6, 10: 3d6, 14: 4d6}}
   naturalRecoveryBudget: ceil({level} / 2)
   wildShapeUsesText: {formula: "{wildShapeUses}", format: "{} 次"}
   wildShapeHours:
@@ -81,6 +82,7 @@ values:
     format: （目前 {} 點）
   wildShapeCastingText: {byLevel: {18: 變形期間仍可施法（獸形施法：材料成分標有價格或會消耗材料的法術除外）}}
   primalStrikeDice: {byLevel: {15: 2d8}}
+  potentSpellcastingBonus: {formula: "{wisModifier}", format: "感知調整值（目前 {}）", blank: "keep"}
 features:
   - id: druid-druidic
     level: 1
@@ -255,12 +257,20 @@ features:
     options:
       - id: druid-elemental-fury-potent-spellcasting
         name: 強力施法
+        actions:
+          - mode: action
+            key: dynamic-action-druid-potent-spellcasting
+            label: 等級 7：強力施法（德魯伊）
+            append: [druid-improved-elemental-fury]
         text: |
-          以德魯伊戲法造成傷害時，將**感知調整值**加到傷害中。
+          以德魯伊戲法造成傷害時，將**{potentSpellcastingBonus|感知調整值}**加到傷害中。
       - id: druid-elemental-fury-primal-strike
         name: 原初打擊
         attackNote: +1d8冷凍/火焰/閃電/雷鳴傷害
         attackNoteByLevel: {15: +2d8冷凍/火焰/閃電/雷鳴傷害}
+        actions:
+          - mode: action
+            key: dynamic-action-druid-primal-strike
         text: |
           在自己的回合中限 1 次，以武器或荒野形態的野獸形態攻擊命中生物時，可使目標額外受到 **{primalStrikeDice|1d8} 冷凍、火焰、閃電或雷鳴傷害**（由你選擇）。
   - id: druid-ability-score-improvement-8
@@ -290,6 +300,8 @@ features:
     name: 強化元素狂怒
     hint: {panels: [spells]}
     summary: 若「元素狂怒」選擇強力施法：施放射程至少 10 呎的德魯伊戲法時，該戲法的射程增加 300 呎。
+    tabletop: |
+      施放射程至少 10 呎的德魯伊戲法時，該戲法的射程增加 300 呎。
     text: |
       你在「元素狂怒」中選擇的選項獲得對應強化。
 

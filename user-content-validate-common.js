@@ -5,7 +5,7 @@ const createUserValidateCommon = ({
   globalScope,
   format: { isPlainObject },
   kinds: {
-    LIMITS, RAW_ITEM_LIMITS, RAW_KEY_PATTERN, EXTRA_LIMIT, EXTRA_MAX_DEPTH, EXTRA_MAX_ITEMS, EXTRA_KEY_PATTERN,
+    LIMITS, MAX_LEVEL, RAW_ITEM_LIMITS, RAW_KEY_PATTERN, EXTRA_LIMIT, EXTRA_MAX_DEPTH, EXTRA_MAX_ITEMS, EXTRA_KEY_PATTERN,
     DANGEROUS_KEYS, USER_ITEM_ID_PATTERN, ABILITIES, ABILITY_LABELS, CONTROL_CHARS, SUBCLASS_LIMITS, rawKindLimit
   }
 }) => {
@@ -118,6 +118,42 @@ const createUserValidateCommon = ({
     if (value.resolution === undefined) return {};
     const resolution = globalScope.TabletopResolution?.normalize?.(value.resolution, spellLevel);
     return resolution ? { resolution } : null;
+  }
+
+  // 強化沿用原按鈕的身分和資源。主職、子職與選項庫另在讀完作品後核對是否為點數池。
+  function normalizeActionUpgrades(action, budget, start, validDice, allowCost = false) {
+    if (action.upgrades === undefined) return {};
+    if (!Array.isArray(action.upgrades) || !action.upgrades.length || action.upgrades.length > MAX_LEVEL - start) return null;
+    const upgrades = [];
+    for (const row of action.upgrades) {
+      const extras = takeExtras(row, ["level", "label", "text", "append", "dice", "cost"], budget);
+      if (!extras || !Number.isInteger(row.level) || row.level <= start || row.level > MAX_LEVEL
+        || upgrades.some(other => other.level === row.level)) return null;
+      const changes = {};
+      if (row.label !== undefined) {
+        changes.label = cleanName(row.label);
+        if (!changes.label) return null;
+      }
+      if (row.text !== undefined) {
+        changes.text = cleanText(row.text, LIMITS.effectText);
+        if (!changes.text) return null;
+      }
+      if (row.append !== undefined) {
+        if (!changes.text || row.append !== true) return null;
+        changes.append = true;
+      }
+      if (row.dice !== undefined) {
+        if (typeof row.dice !== "string" || !validDice(row.dice.trim())) return null;
+        changes.dice = row.dice.trim();
+      }
+      if (row.cost !== undefined) {
+        if (!allowCost || !isInt(row.cost, 1, SUBCLASS_LIMITS.poolCost)) return null;
+        changes.cost = row.cost;
+      }
+      if (!Object.keys(changes).length) return null;
+      upgrades.push({ level: row.level, ...changes, ...extras });
+    }
+    return { upgrades: upgrades.sort((a, b) => a.level - b.level) };
   }
 
   const sortedAbilities = list => ABILITIES.map(([id]) => id).filter(id => list.includes(id));
@@ -339,7 +375,7 @@ const createUserValidateCommon = ({
   return Object.freeze({
     WEAPON_CATEGORIES, WEAPON_GRANT_KEYS, WITH_PROPERTY_CATEGORIES, WITH_PROPERTY_MAX, EQUIPMENT_ITEM_MAX,
     weaponProperties, featTypes, cleanName, nameBase, cleanItemName, TEXT_CONTROL_CHARS, TEXT_CONTROL_CHARS_GLOBAL,
-    cleanText, ARMOR_TRAINING, ARMOR_GRANTS, takeExtras, normalizeResolutionField, sortedAbilities, isAbilityList,
+    cleanText, ARMOR_TRAINING, ARMOR_GRANTS, takeExtras, normalizeResolutionField, normalizeActionUpgrades, sortedAbilities, isAbilityList,
     PREREQUISITE_KINDS, isFeatReference, PREREQUISITE_MODES, PREREQUISITE_MAX, normalizePrerequisite,
     CLASS_ID_PATTERN, SPELL_LEVEL_MAX, skillNames, damageTypes, classIds, spellClassIds, damageLabel, classLabel,
     abilityIds, languageOptions, languageIds, languageLabel, LANGUAGE_NAME_LIMITS, normalizeLanguageNames,

@@ -4,7 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const { ROOT, loadSkillAbilities, loadRollModeTargets, loadToolCatalog, readIndexSelectOptions } = require("../content/site-sources");
 const { ContentError } = require("../content/errors");
-const { tableValueText, slotCreationRows } = require("../content/markdown");
+const { tableValuesByLevel, slotCreationRows } = require("../content/markdown");
 const { CONTENT_DIR, createSchemaValidators, schemaErrors, readYamlFile, listYaml } = require("../content/yaml");
 const { loadSpells } = require("../spell-content/load");
 
@@ -318,7 +318,7 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
   });
   for (const [name, value] of Object.entries(classDef.values || {})) {
     if (value.fromTable) {
-      try { tableValueText(allFeatures, value.fromTable, `${classDef.file} values.${name}`); } catch (error) { errors.push(error.message); }
+      try { tableValuesByLevel(allFeatures, value.fromTable, `${classDef.file} values.${name}`); } catch (error) { errors.push(error.message); }
       continue;
     }
     if (textValues.has(name)) {

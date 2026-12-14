@@ -350,6 +350,7 @@ const createUserCharacterEffects = ({
       ...(feat.resource ? { resource: { key: `${feat.id}-r`, label: feat.resource.label || feat.name, uses: { ...feat.resource.uses },
         recover: { short: feat.resource.recover.short } } } : {}),
       actions: (feat.actions || []).map(action => ({ key: actionKey(feat, action), mode: action.mode, label: action.label, level: action.level,
+        ...(action.upgrades ? { upgrades: copyState(action.upgrades) } : {}),
         ...(action.modeCondition ? { modeOptions: action.modeCondition.options.map(n => `o${n}`) } : {}),
         ...(action.useResource ? { useResource: true } : {}), ...(action.dice ? { dice: action.dice } : {}),
         ...(action.resolution ? { resolution: copyState(action.resolution) } : {}) }))

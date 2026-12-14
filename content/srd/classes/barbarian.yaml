@@ -47,6 +47,10 @@ progression:
 values:
   rageUsesText: {formula: "{rageUses}", format: "{} 次"}
   rageDamageText: {formula: "{rageDamage}", format: "目前 +{}"}
+  rageDurationText:
+    byLevel:
+      1: 持續到你的下個回合結束。每回合對敵人進行攻擊檢定、迫使敵人豁免，或用附贈動作延長，即可再持續一輪。穿上重甲、陷入失能或超過 10 分鐘時結束。
+      15: 持續 10 分鐘，不需每輪延長。陷入昏迷或穿上重甲時提前結束。只陷入失能時，狂暴仍會持續。
   frenzyDice: "{rageDamage}d6"
   brutalStrikeDice: {byLevel: {17: 2d10}}
   brutalStrikeEffectsText: {byLevel: {17: 2 種不同效果}}
@@ -92,7 +96,16 @@ features:
         key: dynamic-bonus-barbarian-3te1cj
         state: start
         resource: barbarian-rage
-        append: [barbarian-instinctive-pounce, barbarian-relentless-rage, barbarian-persistent-rage]
+        append: [barbarian-primal-knowledge, barbarian-mindless-rage, barbarian-instinctive-pounce, barbarian-relentless-rage, barbarian-persistent-rage]
+    tabletop: |
+      未穿重甲時，可用附贈動作進入狂暴。
+
+      - **使用次數：**{rageUsesText|見「野蠻人特性」表}。短休後恢復 1 次，長休後全部恢復。
+      - **狂暴傷害：**用力量進行武器攻擊或徒手打擊時，傷害{rageDamageText|依「野蠻人特性」表增加}。
+      - **抗性：**對鈍擊、穿刺、揮砍傷害具有抗性。
+      - **力量優勢：**力量檢定與力量豁免具有優勢。
+      - **施法限制：**不能施法，也不能維持專注。
+      - **持續時間：**{rageDurationText|}
     text: |
       你**未穿重甲**時，可以用**附贈**進入狂暴。
 
@@ -167,6 +180,8 @@ features:
       - { kind: skill, count: 1, from: class }
     hint: {panels: [skills], while: barbarian-rage}
     summary: 狂暴時你可用力量做以下技能檢定，體操、威嚇、察覺、隱匿、求生。
+    tabletop: |
+      狂暴時，可改用力量進行體操、威嚇、察覺、隱匿、求生檢定。
     text: |
       你額外獲得 1 項技能熟練，並能在狂暴時以力量進行部分技能檢定。
 
@@ -290,10 +305,7 @@ features:
         key: dynamic-action-barbarian-curated-persistent-rage
         resource: barbarian-persistent-rage
     tabletop: |
-      你的狂暴獲得下列強化：
-
-      - **擲先攻：**可恢復所有已消耗的狂暴次數。完成長休後，才能再次以此方式恢復。
-      - **持續時間：**狂暴可持續 **10 分鐘**，不需每輪延長。陷入[[昏迷]]或穿上重甲時會提前結束，單獨的[[失能]]不會結束狂暴。
+      擲先攻時，可恢復所有已消耗的狂暴次數。完成長休後，才能再次以此方式恢復。
     text: |
       - **擲先攻：**可恢復所有已消耗的狂暴次數。完成長休後，才能再次以此方式恢復。
       - **持續時間：**狂暴可持續 **10 分鐘**，不需每輪延長。陷入[[昏迷]]或穿上重甲時會提前結束，單獨的[[失能]]不會結束狂暴。

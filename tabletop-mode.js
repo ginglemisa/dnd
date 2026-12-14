@@ -2909,32 +2909,16 @@
   }
 
   function getPaladinAuraOverviewEntry() {
-    if (!getClassEntry("paladin") || !hasCurrentClassFeature("paladin-aura-of-protection")) return null;
-    const rawCharisma = String(readAbilityScore("cha") || "").trim();
-    const charismaModifier = rawCharisma ? globalScope.calculateAbilityModifier?.(rawCharisma) : 0;
-    const bonus = Math.max(1, Number.isFinite(charismaModifier) ? charismaModifier : 0);
-    // 18 級靈氣擴張：範圍改為 30 呎。
-    const range = hasCurrentClassFeature("paladin-aura-expansion") ? 30 : 10;
+    const level = getClassEntry("paladin")?.level;
+    if (!level || !hasCurrentClassFeature("paladin-aura-of-protection")) return null;
+    const bonus = globalScope.getPaladinAuraSavingThrowBonus("paladin", level, readAbilityScore("cha"));
+    const range = globalScope.getClassValueText("paladin", "auraRange", { level });
     return {
       label: "守護靈氣",
       detail: hasCurrentClassFeature("paladin-aura-of-devotion")
-        ? `你與 ${range} 呎內盟友的豁免 +${bonus}，並免疫魅惑（已有的魅惑會暫停）。`
-        : `你與 ${range} 呎內盟友的豁免 +${bonus}。`,
+        ? `你與 ${range}內盟友的豁免 +${bonus}，並免疫魅惑（已有的魅惑會暫停）。`
+        : `你與 ${range}內盟友的豁免 +${bonus}。`,
       hiddenWhenIncapacitated: true
-    };
-  }
-
-  function getWarlockDarkOnesBlessingOverviewEntry() {
-    // 臨時 HP 看契術師的職業等級（等級未填時 0 級）。
-    const warlock = getClassEntry("warlock", { blank: 0 });
-    if (!warlock || !hasCurrentClassFeature("warlock-dark-ones-blessing")) return null;
-    const characterLevel = warlock.level;
-    const rawCharisma = String(readAbilityScore("cha") || "").trim();
-    const charismaModifier = rawCharisma ? globalScope.calculateAbilityModifier?.(rawCharisma) : 0;
-    const temporaryHp = Math.max(1, characterLevel + (Number.isFinite(charismaModifier) ? charismaModifier : 0));
-    return {
-      label: "黑暗之賜",
-      detail: `在你 10 呎內的敵對生物 HP 降到 0 時，你獲得 ${temporaryHp} 點臨時 HP（至少 1）。`
     };
   }
 
@@ -3064,8 +3048,6 @@
     entries.push(...getClassHintEntries("overview"));
     entries.push(...getMagicItemHintEntries("overview"));
     entries.push(...getContentFeatHintEntries("overview"));
-    const warlockDarkOnesBlessing = getWarlockDarkOnesBlessingOverviewEntry();
-    if (warlockDarkOnesBlessing) entries.push({ ...warlockDarkOnesBlessing, group: "ability" });
     const paladinAura = getPaladinAuraOverviewEntry();
     if (paladinAura) entries.push({ ...paladinAura, group: "defense" });
     return withoutIncapacitatedEntries(entries.filter(Boolean)).concat(getConditionRuleEntries("overview"));

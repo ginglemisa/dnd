@@ -10,7 +10,7 @@ const createUserValidateClasses = ({
     CLASS_OPTION_SPELL_ID_PATTERN, GRANTED_SPELL_MAX, subclassFeatureId, isUserCreatureId, isUserItemId
   },
   common: {
-    cleanName, cleanItemName, cleanText, ARMOR_TRAINING, takeExtras, normalizeResolutionField, SPELL_LEVEL_MAX,
+    cleanName, cleanItemName, cleanText, ARMOR_TRAINING, takeExtras, normalizeResolutionField, normalizeActionUpgrades, SPELL_LEVEL_MAX,
     skillNames, normalizeIdList, isKnownTool, cleanToggleStateLabel, cleanShortName, normalizeTabletopHint, isInt,
     onlyKeys
   },
@@ -231,7 +231,7 @@ const createUserValidateClasses = ({
     const numbers = new Set();
     const actions = [];
     for (const action of item.actions) {
-      const extras = takeExtras(action, ["n", "mode", "label", "level", "dice", "use", "while", "resolution", "modeCondition"], budget);
+      const extras = takeExtras(action, ["n", "mode", "label", "level", "dice", "use", "while", "resolution", "modeCondition", "upgrades"], budget);
       if (!extras || !Number.isInteger(action.n) || action.n < 1 || action.n > (item.actionSeq ?? 0) || numbers.has(action.n)) return null;
       const resolution = normalizeResolutionField(action);
       if (!resolution) return null;
@@ -256,7 +256,9 @@ const createUserValidateClasses = ({
         normalized.while = action.while;
       }
       copyFeatureCondition(normalized, action);
-      actions.push({ ...normalized, ...resolution, ...extras });
+      const upgrades = normalizeActionUpgrades(action, budget, action.level, dice => parseDiceTemplate(dice, context).ok, true);
+      if (!upgrades) return null;
+      actions.push({ ...normalized, ...resolution, ...upgrades, ...extras });
     }
     return actions;
   }
@@ -273,14 +275,15 @@ const createUserValidateClasses = ({
   }
   // 按鈕扣資源的對照：目標要存在、取得的等級不高於按鈕出現的等級、cost 只用在點數池。
   const subclassActionUseValid = (subclass, feature, action, customClass) => {
-    if (!action.use || action.use.from === "spellSlot") return true;
+    const changesCost = action.upgrades?.some(row => row.cost !== undefined);
+    if (!action.use || action.use.from === "spellSlot") return !changesCost;
     if (action.use.from === "class" && isUserClassId(subclass.class)) {
       if (CLASS_RESOURCE_KEY_PATTERN.exec(action.use.key)?.[1] !== subclass.class) return false;
       if (customClass === null) return true;
     }
     const target = subclassActionTarget(subclass, feature, action.use, customClass);
     if (!target || target.level > action.level) return false;
-    return action.use.cost === undefined || target.points;
+    return (action.use.cost === undefined && !changesCost) || target.points;
   };
 
   // 從清單選 N 項的數量：固定的數字，或照等級表數字欄（那一級的值，往後沿用）；level 是職業等級。還沒有值時 0。

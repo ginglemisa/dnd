@@ -77,6 +77,7 @@ values:
   divineSparkRoll: "{divineSparkDice}d8 + {wisModifier}"
   divineSparkMax: {formula: "{divineSparkDice} * 8 + {wisModifier}", format: "（目前 {} 點）"}
   divineStrikeDice: {byLevel: {14: 2d8}}
+  potentSpellcastingBonus: {formula: "{wisModifier}", format: "感知調整值（目前 {}）", blank: "keep"}
   potentSpellcastingTempHp: {formula: "max(0, 2 * {wisModifier})", format: "等同感知調整值兩倍（目前 {} 點）的"}
   spellSaveDc:
     formula: 8 + {proficiencyBonus} + {wisModifier}
@@ -203,8 +204,13 @@ features:
           在自己的回合中限 1 次，以武器攻擊檢定命中生物時，可使目標額外受到 {divineStrikeDice|1d8} 黯蝕或光耀傷害（由你選擇）。
       - id: cleric-blessed-strikes-potent-spellcasting
         name: 強力施法
+        actions:
+          - mode: action
+            key: dynamic-action-cleric-potent-spellcasting
+            label: 等級 7：強力施法（牧師）
+            append: [cleric-improved-blessed-strikes]
         text: |
-          以牧師戲法造成傷害時，將感知調整值加到傷害中。
+          以牧師戲法造成傷害時，將{potentSpellcastingBonus|感知調整值}加到傷害中。
   - level: 7
     text: |
       **神聖火花補充：**7 級起，改擲 2d8，再加上感知調整值。
@@ -225,12 +231,13 @@ features:
     actions:
       - mode: action
         key: dynamic-action-cleric-curated-divine-intervention
+        append: [cleric-greater-divine-intervention]
     tabletop: |
       以**魔法動作**施放 1 個 **5 環或更低**、施放時間不是反應的牧師法術（不必是已準備的法術），**不消耗法術位，也不需要材料成分**。
 
       - **已準備的法術：**在法術頁施法時，施法方式選「神聖干預」，會自動扣次數。
       - **未準備的法術：**在資源區手動勾選神聖干預，再依法術說明擲骰。
-      - **使用次數：**1 次，**長休後恢復**。
+      - **使用次數：**1 次。一般施放後，完成 1 次長休即可再用。
     text: |
       以**魔法動作**施放 1 個 **5 環或更低**、施放時間不是反應的牧師法術（不必是已準備的法術），**不消耗法術位，也不需要材料成分**。
 
@@ -259,6 +266,8 @@ features:
     name: 強化神佑打擊
     hint: {panels: [spells]}
     summary: 若「神佑打擊」選擇強力施法：施放牧師戲法並對生物造成傷害時，可讓自己或距你 60 呎內的另一個生物獲得{potentSpellcastingTempHp|等同感知調整值兩倍的}臨時生命值。
+    tabletop: |
+      以牧師戲法對生物造成傷害時，可讓自己或距你 60 呎內的另一個生物獲得{potentSpellcastingTempHp|等同感知調整值兩倍的}臨時生命值。
     text: |
       你在「神佑打擊」中選擇的選項獲得對應強化。
 
@@ -307,11 +316,9 @@ features:
       - mode: action
         key: dynamic-action-cleric-curated-greater-divine-intervention
         resource: cleric-divine-intervention
+        tabletopHidden: true
     tabletop: |
-      使用神聖干預選擇法術時，可改選「祈願術」。若選擇此法術，須完成 **2d4 次長休**才能再次使用神聖干預。
-
-      - **使用：**按「使用能力」會消耗 1 次神聖干預並擲 2d4，結果記在資源區的「高等神聖干預（等待長休）」。祈願術的效果依法術說明處理。
-      - **恢復：**每次長休減 1，減到 0 的那次長休才恢復神聖干預。
+      也可改施放祈願術。按「施放祈願術」並確認後，會消耗 1 次神聖干預並擲 2d4，決定要等幾次長休。可在資源區查看剩餘次數，每次長休減 1，歸零後才能再用。祈願術的效果請依法術說明處理。
     text: |
       使用神聖干預選擇法術時，可改選「祈願術」。若選擇此法術，須完成 **2d4 次長休**才能再次使用神聖干預。
   - level: 20

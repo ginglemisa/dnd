@@ -114,6 +114,79 @@ async function verifyCastingResource(page) {
   }
 }
 
+async function verifySubclassSpellDetails(page) {
+  const rows = await page.evaluate(() => {
+    const features = (id, stored) => {
+      const text = TabletopSpells.createSpellDescriptionView(SpellCatalog.getSpell(id), { stored }).textContent;
+      return ["獵人學識", "卓越狩獵目標", "護佑斬技", "頑強追獵"].filter(name => text.includes(name));
+    };
+    const inspect = (classId, level, other, subclassId) => {
+      applyStateObject({ class: "fighter", level: String(other), __multiclass: { enabled: true, classes: [{ classId, level, subclassId }] } });
+      const id = classId === "ranger" ? "hunters-mark" : "divine-smite";
+      return { active: features(id, false), stored: features(id, true) };
+    };
+    return [
+      inspect("ranger", 2, 15, "hunter"), inspect("ranger", 3, 14, "hunter"),
+      inspect("ranger", 10, 7, "hunter"), inspect("ranger", 11, 6, "hunter"),
+      inspect("ranger", 13, 4, "user-sc-missing1"), inspect("ranger", 3, 2, "hunter"),
+      inspect("paladin", 14, 6, "devotion"), inspect("paladin", 15, 5, "devotion"),
+      inspect("paladin", 15, 5, "user-sc-missing2")
+    ];
+  });
+  assert.deepEqual(rows.map(row => row.active), [
+    [], ["獵人學識"], ["獵人學識"], ["獵人學識", "卓越狩獵目標"], ["頑強追獵"], ["獵人學識"], [], ["護佑斬技"], []
+  ], "兼職依所屬職業等級強化，缺少子職時只保留主職效果");
+  assert.deepEqual(rows.flatMap(row => row.stored), [], "儲存的法術不套用持有者的強化");
+  await page.evaluate(() => {
+    applyStateObject({ class: "paladin", level: "15", subclass: "devotion", cha: "16" });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("spells");
+  });
+  await page.locator('#tabletop-selected-spells button[data-spell-id="divine-smite"]').click();
+  const dialog = page.getByRole("dialog", { name: "至聖斬" });
+  assert.match(await dialog.innerText(), /護佑斬技.*下個回合開始.*守護靈氣內享有半掩蔽/u);
+  await dialog.getByRole("button", { name: "SRD 版" }).click();
+  assert.doesNotMatch(await dialog.locator(".spell-version__srd-body").textContent(), /護佑斬技|半掩蔽/u);
+  await dialog.getByRole("button", { name: "關閉", exact: true }).click();
+}
+
+async function verifyHuntersMark(page) {
+  const details = await page.evaluate(() => {
+    const spell = SpellCatalog.getSpell("hunters-mark");
+    const inspect = (level, other = 0) => {
+      applyStateObject(other ? {
+        class: "fighter", level: String(other),
+        __multiclass: { enabled: true, classes: [{ classId: "ranger", level }] }
+      } : { class: "ranger", level: String(level) });
+      const view = TabletopSpells.createSpellDescriptionView(spell);
+      return [getCharacterClassLevel("ranger"), view.textContent.includes("頑強追獵"),
+        view.textContent.includes("精準追獵"), view.querySelector(".tabletop-dice-expression").textContent];
+    };
+    return [inspect(12, 8), inspect(13, 7), inspect(16), inspect(17), inspect(20), inspect(1)];
+  });
+  assert.deepEqual(details, [
+    [12, false, false, "1d6"], [13, true, false, "1d6"], [16, true, false, "1d6"],
+    [17, true, true, "1d6"], [20, true, true, "1d10"], [1, false, false, "1d6"]
+  ], "獵人印記只看遊俠等級，降級後移除強化");
+  await page.evaluate(() => {
+    applyStateObject({ class: "ranger", level: "20", wis: "16" });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("spells");
+    DiceRoller.setEnabled(true);
+  });
+  await page.locator('#tabletop-selected-spells button[data-spell-id="hunters-mark"]').click();
+  const dialog = page.getByRole("dialog", { name: "獵人印記" });
+  assert.match(await dialog.innerText(), /獵人學識.*免疫、抗性與易傷/u);
+  assert.match(await dialog.innerText(), /卓越狩獵目標.*每回合 1 次.*看得見.*標記目標 30 呎內/u);
+  await dialog.getByRole("button", { name: "擲 1d10", exact: true }).click();
+  assert.equal(await page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1"))[0].expression), "1d10");
+  await dialog.getByRole("button", { name: "SRD 版" }).click();
+  await dialog.locator(".spell-version__srd-body").waitFor();
+  assert.match(await dialog.locator(".spell-version__srd-body").textContent(), /1d6/);
+  assert.doesNotMatch(await dialog.locator(".spell-version__srd-body").textContent(), /獵人學識|卓越狩獵目標/u);
+  await dialog.getByRole("button", { name: "關閉", exact: true }).click();
+}
+
 async function verifyCastingInBrowser() {
   const server = await serve();
   let browser;
@@ -138,6 +211,8 @@ async function verifyCastingInBrowser() {
     await verifyInvocationRestore(page);
     await verifyDiceToggle(page);
     await verifyCastingResource(page);
+    await verifySubclassSpellDetails(page);
+    await verifyHuntersMark(page);
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();

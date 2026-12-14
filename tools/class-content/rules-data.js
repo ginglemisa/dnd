@@ -1,7 +1,7 @@
 // 網站讀取的職業機制資料（class-content.generated.js 的 classRules）：內容檔去掉說明文字後的結構化資料，
 // 由 character-rules.js 等網站程式計算資源次數、法術位、特性表數值、跑團數值、選項與動作。
 "use strict";
-const { renderInline, tableValueText, slotCreationRows } = require("../content/markdown");
+const { renderInline, tableValuesByLevel, slotCreationRows } = require("../content/markdown");
 const { orderedSubclasses } = require("./render");
 const { getPickFields, getSpellChoiceKeys } = require("./load");
 const { equipmentRules } = require("./equipment");
@@ -42,11 +42,11 @@ function namedFeatures(features, classDef) {
   return features.filter(feature => feature.name).map(feature => featureRules(feature, classDef));
 }
 
-// fromTable 在建置時由表格組成文字，網站收到的是與 byLevel 相同的 1 級起文字。
+// fromTable 在建置時由表格組成各等級可用的文字，網站照一般 byLevel 讀取。
 function siteValues(classDef) {
   const features = [classDef, ...classDef.subclasses].flatMap(owner => owner.features);
   return Object.fromEntries(Object.entries(classDef.values || {}).map(([name, value]) => [name, value.fromTable
-    ? { byLevel: { 1: tableValueText(features, value.fromTable, `${classDef.file} values.${name}`) } }
+    ? { byLevel: tableValuesByLevel(features, value.fromTable, `${classDef.file} values.${name}`) }
     : value]));
 }
 

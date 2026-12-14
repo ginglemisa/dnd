@@ -60,6 +60,7 @@
         ...(action.dice ? { dice: action.dice } : {}),
         ...(action.resolution ? { resolution: action.resolution } : {}),
         ...(action.userFeature ? { userFeature: action.userFeature } : {}),
+        ...(action.upgrades ? { upgrades: action.upgrades, userText: action.userText } : {}),
         ...(action.druidOperation ? { druidOperation: action.druidOperation } : {}),
         ...(action.invocation ? { invocation: action.invocation } : {}),
         ...(action.requiresInvocation ? { requiresInvocation: action.requiresInvocation } : {}),
@@ -200,10 +201,11 @@
         // 按鈕名稱與說明的 {豁免}、{抗性}、{優勢} 先換成每一格選的值（可重複取得時合在一起）。
         if (rules.source === "user") {
           const fill = text => globalScope.UserContent?.fillFeatGrantText?.(feat, text) ?? text;
-          description = fill(description);
-          return [{ key: action.key, label: fill(action.label), source: FEATURE_SOURCE_LABELS.feat, dynamic: true,
+          const current = globalScope.UserContent.resolveActionUpgrades(action, getCharacterLevel(), description);
+          description = fill(current.text);
+          return [{ key: action.key, label: fill(current.label), source: FEATURE_SOURCE_LABELS.feat, dynamic: true,
             description: globalScope.UserContent?.describeUserText?.(description) ?? description,
-            userContent: true, userText: description, dice: action.dice || "",
+            userContent: true, userText: description, dice: current.dice,
             ...(action.resolution ? { resolution: action.resolution } : {}),
             // 使用時扣 1 次：說明區的「使用能力」照職業資源（tabletop-actions.js 的 requestActionResourceUse）。
             ...(action.useResource && rules.resource ? { resourceKey: rules.resource.key } : {}) }];
@@ -293,6 +295,7 @@
       // 自訂種族的按鈕（user-content.js 掛上）：扣的資源名稱、骰式，跑團照自訂內容顯示（數值填空、骰式可點、「使用能力」先扣再擲）。
       ...(action.userFeature ? { userFeature: action.userFeature, ...(action.dice ? { dice: action.dice } : {}),
         ...(action.resourceLabel ? { resourceLabel: action.resourceLabel } : {}) } : {}),
+      ...(action.upgrades ? { upgrades: action.upgrades, userText: action.userText } : {}),
       description: () => {
         const { text: base, suffix } = text.actions[action.key];
         const option = rules.choice ? globalScope.getRaceChoiceOption?.(race, document.getElementById(rules.choice.id)?.value || "") : null;
@@ -541,27 +544,31 @@
       if (rule.checkedId && !document.getElementById(rule.checkedId)?.checked) return [];
       if (rule.invocation && !hasSelectedEldritchInvocation(rule.invocation)) return [];
       if (rule.requiresInvocation && !hasSelectedEldritchInvocation(rule.requiresInvocation)) return [];
-      let description = typeof rule.description === "function" ? rule.description() : rule.description || describe(rule);
+      // 快取只保存定義。先合併作者原文，再一次代入目前角色的數值與已選選項。
+      const current = rule.upgrades && level >= rule.upgrades[0].level
+        ? globalScope.UserContent.resolveActionUpgrades(rule, level, rule.userText) : null;
+      let description = current ? globalScope.UserContent.renderUserFeatureTabletopText(rule.userFeature, current.text)
+        : typeof rule.description === "function" ? rule.description() : rule.description || describe(rule);
       if (!description) return [];
       if (rule.proficiencyValue) description = description.replace(/熟練加值/gu, String(getProficiencyBonus()));
       const resolvedSteps = rule.resolveSteps?.();
       return [{
         key: rule.key || `dynamic-${mode}-${source}-${rule.id}`,
-        label: typeof rule.label === "function" ? rule.label() : rule.label,
+        label: current ? current.label : typeof rule.label === "function" ? rule.label() : rule.label,
         source: FEATURE_SOURCE_LABELS[source],
         description,
         requiredLevel: rule.level,
         ...(rule.legacyKeys ? { legacyKeys: rule.legacyKeys } : {}),
         ...(rule.resourceKey ? { resourceKey: rule.resourceKey } : {}),
         ...(rule.spellSlotMinLevel ? { spellSlotMinLevel: rule.spellSlotMinLevel } : {}),
-        ...(rule.resourceCost ? { resourceCost: rule.resourceCost } : {}),
+        ...(rule.resourceCost ? { resourceCost: current?.resourceCost ?? rule.resourceCost } : {}),
         ...(rule.stateId ? { stateId: rule.stateId } : {}),
         ...(rule.while ? { while: rule.while } : {}),
         ...(rule.resolution ? { resolution: rule.resolution } : {}),
         ...(resolvedSteps?.length ? { resolution: resolvedSteps } : {}),
         ...(rule.resolveSteps && !resolvedSteps?.length ? { resolutionUnavailable: "請先選擇龍族血統" } : {}),
         // 自訂子職的按鈕：說明區照自訂專長（數值填空、骰式可點、擲骰；有扣資源時「使用能力」先扣再擲）。
-        ...(rule.userFeature ? { userFeature: rule.userFeature, userContent: true, dice: rule.dice || "",
+        ...(rule.userFeature ? { userFeature: rule.userFeature, userContent: true, dice: current?.dice ?? rule.dice ?? "",
           ...(rule.resourceLabel ? { resourceLabel: rule.resourceLabel } : {}) } : {}),
         ...(rule.druidOperation ? { druidOperation: rule.druidOperation } : {}),
         ...(typeof rule.descriptionIds?.[0] === "string" ? { featureId: rule.descriptionIds[0] } : {}),
@@ -634,7 +641,8 @@
     ];
     const seen = new Set();
     return withoutStackedExtraAttacks(entries).filter(entry => {
-      const fingerprint = `${entry.source}|${entry.label}|${entry.description}`.replace(/\s+/g, " ");
+      // 房規按鈕強化後可能同名同文，仍各有不同的消耗、骰式與啟用條件。
+      const fingerprint = entry.userContent ? entry.key : `${entry.source}|${entry.label}|${entry.description}`.replace(/\s+/g, " ");
       if (seen.has(fingerprint)) return false;
       seen.add(fingerprint);
       return true;
@@ -734,6 +742,18 @@ function getModeOptions(mode) {
   function getTabletopDescription(option) {
     let description = option.description;
     const current = getCurrentClassActionRule(option);
+    if (option.druidOperation === "shape") {
+      const level = getClassLevel("druid");
+      const rules = globalScope.getDruidWildShapeRules(level);
+      const cr = globalScope.formatCrNumber(globalScope.getDruidWildShapeMaxCr(level).maxCr);
+      description = `可選 ${rules.known} 種已知形態，挑戰等級（CR）上限 ${cr}，${rules.flight ? "可選會飛的野獸" : "只能選沒有飛行速度的野獸"}。\n\n${description}`;
+    }
+    // 一般神聖干預在施法頁扣次數。只有已取得高等神聖干預時，才在原按鈕提供祈願術。
+    if (option.featureId === "cleric-divine-intervention") {
+      const wish = getClassActionRules("cleric").find(rule =>
+        rule.descriptionIds[0] === "cleric-greater-divine-intervention" && rule.level <= getClassLevel("cleric"));
+      if (wish) return { ...option, resourceKey: wish.resourceKey, wish: true };
+    }
     const selectedOnly = current?.rule.selectedOptionOnly;
     if (selectedOnly) {
       // 跑團只顯示目前勾選的選項段落（例如狩獵目標）。
@@ -760,11 +780,12 @@ function getModeOptions(mode) {
     if (option.description !== state.option.description) state.copy.replaceWith(createDescriptionCopy(option));
   }
 
-  function getPublicTabletopModeOptions(mode) {
+  function getPublicTabletopModeOptions(mode, { forFavorites = false } = {}) {
     return Object.freeze(
       [...(actions.tabletop[mode] || []), ...getModeOptions(mode), ...getTabletopAlsoOptions(mode)]
         .filter(option => {
-          if (getCurrentClassActionRule(option)?.rule.tabletopHidden) return false;
+          // 「獵人學識」已併入獵人印記。只有舊常用清單保留查看說明的捷徑。
+          if (getCurrentClassActionRule(option)?.rule.tabletopHidden) return forFavorites && option.featureId === "ranger-hunters-lore";
           if (mode !== "movement") return true;
           if (option.key === "special-speeds" || option.key === "speed-changes") return false;
           return option.key !== "flying"

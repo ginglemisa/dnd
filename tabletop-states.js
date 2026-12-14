@@ -55,7 +55,9 @@
 
   function startButton(definition, details) {
     const label = definition.startLabel || "啟動" + definition.label;
-    const button = stateButton(label, trigger => requestStart(definition.id, trigger), { disabled: !details.ok });
+    const cost = details.resource && details.resource.key !== definition.start?.resource
+      ? `（消耗 ${details.resource.cost} 點${details.resource.label}）` : "";
+    const button = stateButton(label + cost, trigger => requestStart(definition.id, trigger), { disabled: !details.ok });
     button.dataset.stateControl = definition.id;
     if (!details.ok) button.title = details.message;
     return button;

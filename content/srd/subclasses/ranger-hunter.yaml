@@ -10,6 +10,9 @@ features:
     actions:
       - mode: bonus
         key: dynamic-bonus-ranger-we5ttw
+        tabletopHidden: true
+    tabletop: |
+      標記期間，你知道目標有哪些免疫、[[抗性]]與易傷。
     text: |
       目標被你的「獵人印記」標記時，你會知道它的免疫、[[抗性]]與易傷。
   - id: ranger-hunters-prey
@@ -58,6 +61,7 @@ features:
     level: 11
     name: 卓越狩獵目標
     hint: {panels: [weapons]}
+    summary: 每回合 1 次，當你對「獵人印記」的標記目標造成傷害時，可讓另一個生物也受到印記的額外傷害。你必須看得見它，且它須在標記目標 30 呎內。
     text: |
       **每回合 1 次**，你對被自己「獵人印記」標記的生物造成傷害時，可再對另一個你看得見、且在該生物 30 呎內的生物造成該法術的額外傷害。
   - id: ranger-superior-hunters-defense

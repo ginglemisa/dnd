@@ -230,7 +230,7 @@ function renderMarkdown(source, options, where) {
 
 // values 的 fromTable：由能力文字中的表格組出跑團文字（例如術士生成法術位的換算），表格只寫一次。
 // spec：{ feature: 能力 ID, table: 第幾個表格（預設 1）, row: 每列的樣板（{1}、{2}… 代入該列各欄）, join, end }。
-function tableValueText(features, spec, where) {
+function tableValuesByLevel(features, spec, where) {
   const feature = features.find(item => item.id === spec.feature);
   if (!feature) throw new ContentError(`${where}：fromTable 的能力「${spec.feature}」不存在`);
   const tables = parseBlocks(feature.text, `${where}（${spec.feature}）`).filter(block => block.type === "table");
@@ -241,7 +241,12 @@ function tableValueText(features, spec, where) {
     throw new ContentError(`${where}：fromTable 的 row 只能用 {1}～{${table.header.length}}`);
   }
   if (/[<{}]|\*\*|\[\[/.test(spec.row.replace(/\{\d+\}/g, ""))) throw new ContentError(`${where}：fromTable 的 row 不可含其他標記`);
-  return table.rows.map(cells => spec.row.replace(/\{(\d+)\}/g, (all, column) => cells[Number(column) - 1])).join(spec.join ?? "") + (spec.end ?? "");
+  const lines = table.rows.map(cells => spec.row.replace(/\{(\d+)\}/g, (all, column) => cells[Number(column) - 1]));
+  const combine = rows => rows.join(spec.join ?? "") + (spec.end ?? "");
+  // 生成法術位的說明與轉換視窗共用同一欄最低等級，其他表格仍顯示全部列。
+  if (!feature.slotCreation || (feature.slotCreation.table || 1) !== (spec.table || 1)) return { 1: combine(lines) };
+  const levels = slotCreationRows(feature, where).map(row => row.minLevel);
+  return Object.fromEntries([...new Set(levels)].map(level => [level, combine(lines.filter((_, index) => levels[index] <= level))]));
 }
 
 // 能力的 slotCreation：文字中的生成法術位表（法術位環階、術法點消耗、最低術士等級三欄，都是整數）轉成
@@ -262,4 +267,4 @@ function slotCreationRows(feature, where) {
   return rows;
 }
 
-module.exports = { escapeHtml, renderInline, renderMarkdown, parseBlocks, tableValueText, slotCreationRows };
+module.exports = { escapeHtml, renderInline, renderMarkdown, parseBlocks, tableValuesByLevel, slotCreationRows };

@@ -1384,7 +1384,7 @@
       return column.format ? column.format.replace("{}", String(value)) : String(value);
     }
     const entry = rules.values?.[name];
-    if (entry === undefined) return null;
+    if (entry === undefined || (entry.minLevel && level < entry.minLevel)) return null;
     if (entry.byLevel) {
       let text = null;
       for (const [from, item] of Object.entries(entry.byLevel)) if (Number(from) <= level) text = item;
@@ -2093,7 +2093,7 @@
   function getPaladinAuraSavingThrowBonus(className, level, charismaScore) {
     const numericLevel = Number(level);
     if (className !== "paladin" || !Number.isInteger(numericLevel) || numericLevel < 6) return 0;
-    return Math.max(1, calculateAbilityModifier(charismaScore));
+    return evaluateClassValue(className, "auraBonus", { level: numericLevel, abilityScores: { cha: charismaScore } }) ?? 0;
   }
 
   // 目前是否穿甲、持盾（防禦護腕的「沒穿護甲且沒用盾牌」）；未受盾牌訓練也算持盾。
@@ -2884,7 +2884,7 @@
       flight: value >= 8,
       maximum: getClassProgressionValue("druid", "wildShapeUses", value) || 0,
       hours: value >= 1 ? evaluateClassValue("druid", "wildShapeHours", { level: value }) ?? 0 : 0,
-      aidDice: value >= 14 ? "4d6" : value >= 10 ? "3d6" : "2d6"
+      aidDice: getClassValueText("druid", "aidDice", { level: value })
     });
   }
 

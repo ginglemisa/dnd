@@ -23,6 +23,8 @@ features:
       - state: barbarian-rage
         grants: {conditionImmunities: [charmed, frightened]}
     summary: 狂暴期間，你免疫魅惑與恐慌狀態；進入狂暴時，若你正處於其中一種狀態，該狀態立即終止。
+    tabletop: |
+      進入狂暴時，解除身上的[[魅惑]]與[[恐慌]]。狂暴期間免疫這兩種狀態。
     text: |
       狂暴期間，你**免疫**[[魅惑]]與[[恐慌]]狀態。
 

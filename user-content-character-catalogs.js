@@ -27,7 +27,7 @@ const createUserCharacterCatalogs = ({
     spellPickIssues
   },
   characterClasses: {
-    classById, findSubclassFeature, attachClasses, detachClasses, appendClassText, appendSubclassFeatureBody,
+    classById, attachClasses, detachClasses, appendClassText, appendSubclassFeatureBody,
     detachSubclasses, attachSubclasses, renderUserFeatureTabletopText, subclassPickGroups, masteryWeaponOptions,
     getTransformationTargets, renderUserFeatureSection, modeRule, effectiveFeature, optionEffectSources, featureOptionIssue
   },
@@ -150,6 +150,7 @@ const createUserCharacterCatalogs = ({
         const target = raceActionTarget(race, trait, action.use);
         const key = `${raceTraitId(race, trait)}-a${action.n}`;
         return { ...modeRule(race, action), id: key, key, mode: action.mode, label: action.label, level: trait.level, trait: raceTraitId(race, trait), userFeature: raceTraitId(race, trait),
+          ...(action.upgrades ? { upgrades: copyState(action.upgrades), userText: trait.text } : {}),
           ...(action.dice ? { dice: action.dice } : {}), ...(action.resolution ? { resolution: copyState(action.resolution) } : {}),
           ...(target ? { resource: target.key, resourceLabel: target.label } : {}) };
       }))
@@ -215,12 +216,6 @@ const createUserCharacterCatalogs = ({
     return lines;
   }
 
-  // 跑團用的特質文字：給予選的值換成這項特質選的值（{名稱} 留著，跑團顯示時才填數字）。
-  function raceTraitTemplate(traitId, text) {
-    const found = findSubclassFeature(traitId);
-    return fillGrantNames(String(text ?? ""), found?.feature.grants, [session.subclassPicks[traitId] || {}]);
-  }
-
   // raceText 的形狀：種族頁 html、特質的純文字、按鈕說明（getter：跑團顯示時才代入選的值）、跑團提示（getter：填目前的數值）、PDF 行。
   function toRaceText(race) {
     const traits = {};
@@ -230,7 +225,7 @@ const createUserCharacterCatalogs = ({
       const id = raceTraitId(race, trait);
       traits[id] = textBlocks(describeUserText(fillGrantNames(trait.text, trait.grants, []))).filter(block => block.kind !== "spacer").map(block => plainInline(block.text)).join("\n");
       (trait.actions || []).forEach(action => {
-        Object.defineProperty(actions, `${id}-a${action.n}`, { enumerable: true, get: () => ({ text: raceTraitTemplate(id, trait.text) }) });
+        Object.defineProperty(actions, `${id}-a${action.n}`, { enumerable: true, get: () => ({ text: renderUserFeatureTabletopText(id, trait.text) }) });
       });
       if (trait.hint) {
         Object.defineProperty(hints, id, { enumerable: true, get: () => renderUserFeatureTabletopText(id, trait.summary || trait.text, { overview: true }) });

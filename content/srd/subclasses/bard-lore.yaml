@@ -18,6 +18,10 @@ features:
       - mode: reaction
         key: dynamic-reaction-class-1y0uv3b
         resource: bard-inspiration
+    tabletop: |
+      60 呎內你看得見的生物擲傷害骰，或能力檢定、攻擊檢定成功時，你可在對方擲完後用反應消耗 1 次吟遊詩人激勵。
+
+      擲 1 顆激勵骰（1{inspirationDie|d6}），從對方的擲骰結果扣掉你擲出的點數。這能減少傷害，也可能讓原本成功的檢定失敗。
     text: |
       離你 60 呎內看得到的生物做了下面其中一件事時，你可以出言打亂它：
 

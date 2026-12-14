@@ -608,7 +608,9 @@
     if (custom) {
       const numbers = getItemSpellState(entry).numbers;
       content.appendChild(globalScope.TabletopCustomSpells.createDetailBody(custom, numbers ? { ...numbers, text: formatCastNumbers(numbers) } : null));
-    } else if (!entry?.missing) content.appendChild(createSpellDescriptionView(spell, { wildCompanion: isWildCompanionEntry(entry) }));
+    } else if (!entry?.missing) content.appendChild(createSpellDescriptionView(spell, {
+      wildCompanion: isWildCompanionEntry(entry), stored: Boolean(entry?.storedSpell)
+    }));
     return content;
   }
 
@@ -616,14 +618,39 @@
     return entry?.sourceKey === "class-druid-wild-companion-find-familiar";
   }
 
+  // 只在跑團網站版說明附上目前職業與子職已取得的效果。施法與命中仍各自結算。
+  function getClassSpellText(spellId, text) {
+    const mark = spellId === "hunters-mark";
+    if (!mark && spellId !== "divine-smite") return text;
+    const classId = mark ? "ranger" : "paladin";
+    const level = getClassLevel(classId);
+    if (!level) return text;
+    if (mark) {
+      const damage = globalScope.getClassValueText?.(classId, "huntersMarkDice", { level });
+      const base = globalScope.SpellCatalog.getCastMetadata(spellId)?.outcomes.find(outcome => outcome.kind === "damage")?.formula;
+      if (damage && base) text = text.replace(base, damage);
+    }
+    const ids = mark ? ["ranger-hunters-lore", "ranger-superior-hunters-prey", "ranger-relentless-hunter", "ranger-precise-hunter"]
+      : ["paladin-smite-of-protection"];
+    const lines = [text];
+    for (const feature of globalScope.getClassFeatureRules?.(classId) || []) {
+      if (feature.level > level || !ids.includes(feature.id)) continue;
+      const detail = feature.subclass ? globalScope.ActionPanel?.getClassOverviewDescription(classId, feature.id)
+        : globalScope.ActionPanel?.getClassDescription(classId, feature.id);
+      if (detail) lines.push(`- ${feature.name}：${detail}`);
+    }
+    return lines.join("\n");
+  }
+
   // 法術說明本文（含網站版／SRD 版切換與野獸資料）；法術詳情與行動頁的荒野夥伴共用。
   // wildCompanion：網站版改用荒野夥伴施放時的說明；SRD 版是法術原文的譯文，不變。
-  function createSpellDescriptionView(spell, { wildCompanion = false } = {}) {
+  function createSpellDescriptionView(spell, { wildCompanion = false, stored = false } = {}) {
     // 只有 SRD 版的法術（從魔法物品施放）沒有網站版說明。
     if (spell.playable === false && typeof globalScope.createSpellVersionView === "function") return globalScope.createSpellVersionView(spell.spellId, null);
     const copy = createElement("div", "tabletop-spell-detail__copy");
-    const description = String((wildCompanion && globalScope.SpellCatalog?.getWildCompanionText(spell))
+    const text = String((wildCompanion && globalScope.SpellCatalog?.getWildCompanionText(spell))
       || globalScope.SpellCatalog?.getTabletopText(spell) || spell.desc || "");
+    const description = stored ? text : getClassSpellText(spell.spellId, text);
     if (typeof globalScope.appendSpellDescription === "function") {
       globalScope.appendSpellDescription(copy, spell.spellId, description, (target, text) => appendDiceText(target, text, spell));
     } else {

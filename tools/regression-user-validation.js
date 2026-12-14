@@ -82,6 +82,30 @@ function verifyUserValidation({ api, inside, own, readStored }) {
     change(...invalid.classes[0].features);
     reject(invalid, label);
   }
+
+  // 升級只改當前按鈕的部分欄位，不重編序號。未來欄位仍須通過整庫與匯入預演。
+  const leveled = structuredClone(modes);
+  const feature = leveled.classes[0].features[1];
+  feature.resource = { uses: { kind: "fixed", count: 4 }, recover: { short: 0 }, pool: true };
+  const stages = [{ level: 5, text: "追加效果", append: true, cost: 2, future: { value: 3 } },
+    { level: 11, label: "強化施展", dice: "2d8+{職業等級}" }];
+  Object.assign(feature.actions[0], { use: { from: "self" }, upgrades: stages.slice().reverse() });
+  const upgraded = api.planMerge(null, inside(leveled));
+  assert.equal(upgraded.ok, true);
+  assert.deepEqual(own(upgraded.library.classes[0].features[1].actions[0]), { ...feature.actions[0], upgrades: stages });
+  unchanged("按鈕強化預演");
+  for (const rows of [[], [null], [{ level: 5 }], [{ level: 3, label: "太早" }], [{ level: 21, cost: 1 }],
+    [stages[0], stages[0]], [{ level: 5, cost: 0 }], [{ level: 5, cost: 6 }], [{ level: 5, append: true }],
+    [{ level: 5, dice: "2d777" }], [{ level: 5, text: " " }], [{ level: 5, text: "說明", append: "false" }]]) {
+    const bad = structuredClone(leveled);
+    bad.classes[0].features[1].actions[0].upgrades = rows;
+    reject(bad, "無效的按鈕強化 " + JSON.stringify(rows));
+  }
+  delete feature.resource.pool;
+  reject(leveled, "次數資源不能設定點數消耗");
+  delete feature.actions[0].use;
+  reject(leveled, "沒有使用資源的按鈕不能設定點數消耗");
+  rejectMode((_, second) => { second.actions[0].upgrades = [{ level: 6, dice: "1d6", extra: "x".repeat(8100) }]; }, "升級的未知欄位計入預算");
   rejectMode(source => { source.modeCondition = condition; }, "能力不可依自己的選項生效");
   rejectMode(source => { source.spells[0].modeCondition = { feature: 2, options: [1] }; }, "不可連動未取得的能力");
   rejectMode((source, target) => { target.modeCondition = { feature: 1, options: [] }; }, "不能指定空條件");
