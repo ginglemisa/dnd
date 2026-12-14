@@ -28,6 +28,8 @@ CSS 的覆蓋順序由 `index.html` 決定，外觀結構與共用互動見 [DES
 
 自創作品的定義、作者明確設定的規則與角色選擇，依 [HOMEBREW.md](HOMEBREW.md) 分工；敘述文字不自行轉成機制。
 
+主職、背景、種族與血統選項由 `sheet-features.js` 的 `populateCharacterCatalogs` 在 `DOMContentLoaded` 時填入，須早於還原角色。HTML 保留欄位 ID 和存檔標記。新增項目、排序與創角短評請查 [內容維護流程](../content/README.md)。
+
 ## 角色狀態與有效規則視圖
 
 角色卡目前仍有以表單控制項保存選擇的路徑，另有結構化狀態與各模組自己的資料。新增功能應先找既有來源，不能假設所有 DOM 都只是顯示，也不能把顯示文字當資料。UI 鏡像讀取同一來源，不另存一份需要同步的角色狀態。

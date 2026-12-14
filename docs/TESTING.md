@@ -13,7 +13,7 @@
 | 規則、計算或共用機制 | 從 runner 找相關領域腳本，追到實際斷言及呼叫端；共用修改須涵蓋受影響的使用路徑。 |
 | 持久化、匯入、分享 | 以工作區與受影響的資料驗證為入口，涵蓋 autosave、JSON、分享還原及仍需支援的舊資料路徑；保存範圍查 [DATA-COMPATIBILITY.md](DATA-COMPATIBILITY.md)。 |
 | 畫面、樣式或版面相關文字 | 檢查受影響區域的桌機與窄螢幕，執行 `validate-layout.js`。CSS 純重構另用下方的外觀快照。 |
-| 載入、產物或離線功能 | 依 [單檔離線版](DEPLOYMENT.md#單檔離線版) 建置與驗證；發布副本的壓縮與開頁檢查依部署文件。 |
+| 載入、產物或離線功能 | 先跑 `node --test tools/minify-site.test.js` 檢查合併順序、邊界與快取版本。依 [單檔離線版](DEPLOYMENT.md#單檔離線版) 建置與驗證；發布副本的壓縮與開頁檢查依部署文件。 |
 
 新增回歸案例優先補進最接近的既有腳本；不要為了讓測試通過而削弱條件。失敗時分清本次造成、環境差異與原有問題，修正本次造成的失敗；無關問題回報即可。
 
@@ -112,6 +112,8 @@ npm test -- --no-private-assets
 ### 快速創角
 
 用 [regression-quick-build.js](../tools/regression-quick-build.js) 的 `seedQuickBuild` 在測試角色中準備草稿，再開啟精靈，讓正式還原流程計算可用選項。要檢查匯入後的角色可用 `importQuickBuild`，它會確認覆寫並關閉完成視窗。測取消、警告或匯入失敗時，只準備草稿，保留視窗給案例自行操作。內容完整性查建置驗證與 `validate-onboarding.js`，不攔截或改寫網站程式來取得私有函式。
+
+用 `node validate-onboarding.js --imports-only` 重跑覆寫匯入，核對交易完成前不得顯示成功，失敗後原角色及物品仍在。完整 `node validate-onboarding.js` 另涵蓋草稿與內容選項。舊儲存介面讀取錯誤須與查無資料分開驗證，尤其要確認搬遷中止後仍可重試。
 
 ### 跑團施法
 

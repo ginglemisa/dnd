@@ -6,18 +6,35 @@
 
 > 十二個職業（野蠻人、遊俠、戰士、盜賊、聖騎士、吟遊詩人、武僧、牧師、法師、術士、契術師與德魯伊）的職業頁、跑團文字與機制資料都由這裡產生：`npm run build` 輸出根目錄的 `class-content.generated.js`，網站直接載入這個檔案。機制資料（`classRules`）是內容檔去掉說明文字後的結構，網站以此計算生命骰、豁免、法術位、準備法術與戲法數量、資源次數等。
 
+## 新增公開內容時先看這裡
+
+從下表找到主要來源，複製機制最相近的公開檔作範例。先執行 `npm run build -- --public-only` 檢查，確認新增的永久 ID 與來源鍵符合預期，再執行 `npm run build -- --public-only --update-id-baseline` 並審查差異。若舊鍵消失，先查相容性與遷移，切勿直接重寫基準。最後重建並用新角色及舊存檔核對選項和效果。生成的 JS 不手改。
+
+`--public-only` 只限制產物。建置仍會驗證本機內容包，`--update-id-baseline` 也可能更新私人基準。先確認本機沒有無關的私人變更，公開提交只納入公開檔案。
+
+| 要改什麼 | 從哪裡下手 | 何時還需要其他檔案 |
+| --- | --- | --- |
+| 職業 | 職業檔的特性表、能力、說明與裝備 | 新主職須有預設子職、`rules/core.yaml` 的購點預設、`quick-build.yaml` 的卡片、配點和裝備。另查施法、熟練及職業專屬流程。 |
+| 子職 | 同主職下新增子職檔，沿用主職的能力等級 | 更換預設子職才改主職的 `defaultSubclass`。新選擇機制或新的跑團行為需另接程式。 |
+| 種族與血統 | 種族檔含短評、規則與選項 | 既有血統選單直接加選項。全新存檔欄位要補表單及相容性檢查。 |
+| 背景與專長 | 各自的檔案含選單順序、來源及需要的創角短評 | 背景需引用已存在的起源專長。只有需要特定推薦配點才改 `quick-build.yaml`。 |
+| 法術 | 同檔維護 `srd` 查閱版及 `site` 可用版 | 需要固定給予才在能力加引用。新增可用法術也要核對測試的總數及分環預期。 |
+| 裝備與魔法物品 | 裝備依類別加在對應檔，補英文名。魔法物品一件一檔 | 物品欄品名就是 ID。基本款與怪物攜帶品須能在實際物品欄找到，只有譯名無法通過。 |
+| 怪物 | 每隻一檔，沿用共用詞條與動作 | 新共用詞條才改 `_shared.yaml`。有引用時核對法術及裝備 ID。 |
+| 規則與介紹文字 | 規則數值查 `rules/core.yaml`，動作與提示查 `rules/actions.yaml`、`rules/tips.yaml`，能力介紹就近寫在內容檔 | 職業推薦與跨內容引導見「快速創角」。新計算或操作需擴充規則或功能層。 |
+
 ## 檔案位置
 
 | 內容 | 位置 |
 | --- | --- |
 | 屬性、技能、購點與貨幣 | `content/srd/rules/core.yaml` |
-| 快速創角推薦與文案 | `content/srd/quick-build.yaml`，職業規則仍取自職業檔 |
+| 快速創角推薦與文案 | `content/srd/quick-build.yaml`，種族、血統與專長短評見各內容檔 |
 | 狀態與危害、規則提示 | `content/srd/rules/conditions.yaml`、`content/srd/rules/tips.yaml` |
 | 通用動作、跑團摘要與角色卡速查 | [rules/actions.yaml](srd/rules/actions.yaml) |
 | 神祇與職業演出文字 | `content/srd/deities.yaml`、`content/srd/class-ritual.yaml` |
 | 公開職業 | `content/srd/classes/<職業 ID>.yaml` |
 | 公開子職 | `content/srd/subclasses/<職業 ID>-<子職 ID>.yaml` |
-| 公開專長與選單順序 | `content/srd/feats/<英文檔名>.yaml`、`content/srd/feat-order.yaml` |
+| 公開專長與選單順序 | `content/srd/feats/<英文檔名>.yaml` |
 | 公開背景 | `content/srd/backgrounds/<背景 ID>.yaml` |
 | 公開種族 | `content/srd/races/<種族 ID>.yaml` |
 | 公開法術 | `content/srd/spells/<法術 ID>.yaml` |
@@ -38,7 +55,7 @@
 
 本機執行 `npm run build`（或 `npm run dev`）時，私人內容包的子職與 `class-extensions/` 會寫進根目錄的 `class-content.private.generated.js`（同樣被 git 忽略），網站在公開資料之後載入它，你的電腦上就看得到私人子職（例如子職選單出現兩個以上的選項）。私人內容包裡沒有職業與子職、上線建置或執行 `npm run build -- --public-only` 時，這個檔案是空的，網站只有公開內容；離線角色卡一律只含公開內容。私人內容包的持久化 ID 另列在 `content/private/class-id-baseline.json`。
 
-私人內容包目前不支援背景與種族：選單是 `index.html` 的固定選項，沒有加入私人選項的方式。也不支援專長：私人資料檔只放職業資料。`content/private/backgrounds/`、`content/private/races/`、`content/private/feats/` 存在時建置會失敗。私人法術（`content/private/spells/`）的格式已訂好，但尚未啟用：建置不讀取這個資料夾（見下方「法術」）。
+私人內容包目前只支援職業相關資料。`content/private/backgrounds/`、`content/private/races/`、`content/private/feats/` 存在時建置會失敗。私人法術（`content/private/spells/`）的格式已訂好，但尚未啟用：建置不讀取這個資料夾（見下方「法術」）。
 
 VS Code 安裝 Red Hat 的「YAML」擴充套件後，會依檔案第一行的 `$schema` 自動補完欄位、標出錯誤，滑鼠停在欄位上可看說明。
 
@@ -401,9 +418,9 @@ resource:
 
 ## 能力給予的法術
 
-`spells` 列出能力給予的法術（例如始終準備），`id` 是法術 ID，須存在於 `spell-id-baseline.json`；`freeUses` 是免費施放次數，可寫數字或特性表欄位名稱；`level` 是取得該法術的職業等級（省略時同能力等級，例如子職法術的 5 級、7 級）。
+`spells` 列出能力給予的法術（例如始終準備），`id` 是法術 ID，須指向本次建置有 `site` 區塊的法術。基準檔只保護永久 ID。`freeUses` 是免費施放次數，可寫數字或特性表欄位名稱。`level` 是取得該法術的職業等級（省略時同能力等級，例如子職法術的 5 級、7 級）。
 
-職業檔（不是子職）能力的 `spells` 不會自動加入：德魯伊語、荒野夥伴等較早的來源是 `spell-sources.js` `getClassBaseSpellSpecs` 的固定寫法；新能力要在該職業的分支把能力 ID 交給 `getClassFeatureSpellSpecs`（例如吟遊詩人 20 級「創世之言」、契術師 9 級「直謁宗主」），法術清單的來源識別碼為「class-<能力 ID>-<法術 ID>」；寫了 `freeUses` 時可免費施放、長休恢復，同子職法術。
+主職能力的 `spells` 隨職業等級自動加入。來源鍵預設為 `class-<能力 ID>-<法術 ID>`，建置會檢查重複並納入永久 ID 基準。只有主職沿用既有存檔鍵時才指定 `sourceKey`。有 `freeUses` 的次數在長休恢復。儀式法術若不能透過該能力以儀式施放，寫 `ritualAllowed: false`。可自選法術與其他特殊機制仍需核對施法流程。
 
 能力讓玩家自己選法術、之後始終準備並可免費施放時（例如法師 18 級「爐火純青」、20 級「成名法術」）寫 `spellChoices`：
 
@@ -444,7 +461,7 @@ spellsByChoice:
 
 異獸之友的夥伴篩選條件與等級上限在 `beast-friend.yaml` 的 `companion`，挑選介面與怪物建置工具共用同一份條件。
 
-每個專長一個檔：`content/srd/feats/<英文檔名>.yaml`（例如 `grappler.yaml`），格式定義是 `content/schema/feat.schema.json`。專長選單的順序寫在 `content/srd/feat-order.yaml`（須剛好列出全部專長）。角色卡的專長選單與說明、自訂背景與快速創角的起源專長、跑團動作、PDF 專長欄都由這裡產生。
+每個專長一個檔：`content/srd/feats/<英文檔名>.yaml`（例如 `grappler.yaml`），格式定義是 `content/schema/feat.schema.json`。選填 `menuOrder` 指定選單順位（正整數，同一選單不得重複），未填者依檔名排在最後。角色卡的專長選單與說明、自訂背景與快速創角的起源專長、跑團動作、PDF 專長欄都由這裡產生。
 
 玩家在角色卡上自己寫的專長與子職（選單「自創房規資料庫」總覽，`user-content.js`）是另一條路：存在裝置上的自訂內容庫，不是內容檔，也不進基準檔，ID 一律以 `user-` 開頭，所以內容檔的 ID、能力 ID、資源與動作 key 都不可以用 `user-` 開頭（建置檢查）。工程入口見 [HOMEBREW.md](../docs/HOMEBREW.md)。
 
@@ -470,6 +487,7 @@ pdf: [擒抱者(通用), 拳打抱/打抱優]
 | --- | --- |
 | `id` | 專長 ID（中文名），也是畫面上的專長名稱。檔名與 ID 無關：只用小寫英文、數字與連字號，SRD 專長用 SRD 5.2.1 的英文名（例如 `magic-initiate`），擴充專長依中文字義另取。會寫進存檔、JSON、分享網址與快速創角草稿，不可改字（列在 `feat-id-baseline.json`）；網站程式判斷特定專長時也用 ID（例如 `hasSelectedFeat("警覺")`）。 |
 | `source` | 內容來源（`srd`／`extended`，同背景）。`extended` 的選單文字與說明副標加上來源標籤，說明最後加上來源說明；字樣由 `character-rules.js` 的 `getContentSourceLabel`、`getContentSourceNotice` 決定；選單文字「醫療兵(起源・擴充)」由 `formatContentSourceName` 產生（半形括號，類別與來源以「・」連接）。 |
+| `quickBuildIntro` | 起源專長與戰鬥風格必填的創角短評，其他類別不填。 |
 | `type` | 類別：`origin` 起源專長、`general` 通用專長、`style` 戰鬥風格專長、`epic` 傳奇恩惠。決定哪些專長選擇列出它（背景與種族的起源專長、屬性值提升的等級專長（通用與傳奇恩惠）、戰鬥風格，以及自行管理專長的分類選單），選單文字「擒抱者(通用)」與說明副標由此產生；類別字樣由 `character-rules.js` 的 `getFeatTypeLabel` 決定，新增類別時須一併加上字樣，否則建置失敗。 |
 | `prerequisite` | 通用專長與傳奇恩惠的先決條件，擇一：`abilities`（其中一項屬性值達 13）、`heavyArmor: true`（具重甲訓練）、`spellcasting: true`（具施法能力）。不符合時專長列顯示警示；副標的條件文字（例如「4 級以上；力量或敏捷 13+」）由此產生，前面的等級門檻是類別決定的（通用 4 級、傳奇恩惠 19 級，`character-rules.js` 的 `getFeatTypeMinLevel`）。角色等級未達 19 級時，傳奇恩惠不列在專長選單上（自動與自行管理都是，自行管理連分類也不列），已選的值保留並照常列出。 |
 | `repeatable` | `true` 時可多次選擇。 |
@@ -483,7 +501,7 @@ pdf: [擒抱者(通用), 拳打抱/打抱優]
 | `hints` | 跑團提示（選了而且可用時出現）：`label`（粗體標題）、`text`（`{熟練}` 換成目前的熟練加值）、`panels`（`overview` 總覽、`skills` 技能、`spells` 法術）、`group`（總覽與技能頁的分組：`defense` 防禦、省略是能力提醒；法術頁不分組，防禦類排在專注提示前面、其他排在後面）、`hideWhenIncapacitated: true`（失能時隱藏）、`when: heavyArmor`（只在穿重甲時出現）。例如警覺、醫療兵、重甲減傷的「裝甲吸收」。角色卡上自訂專長的跑團提示是同一種東西，寫在每項效果裡。 |
 | `pdf` | PDF 專長欄的各行，第一行是空間不夠時只列的標題。省略時只有一行「名稱(類別)」。魔法學徒選了法表後，PDF 改列「法師表2戲1環」這樣的一行，這裡的行是還沒選法表時的提示。 |
 
-- 建置檢查檔名與 `feat-order.yaml`、只有通用專長與傳奇恩惠可寫 `prerequisite`、`skillChoice` 的技能 ID、效果名稱不重複、動作的效果存在、動作 key 的分頁與 `mode` 相同且不重複、`[[提示]]` 是已知名稱；背景的起源專長須是 `type: origin`。
+- 建置檢查檔名與選單順位、只有通用專長與傳奇恩惠可寫 `prerequisite`、`skillChoice` 的技能 ID、效果名稱不重複、動作的效果存在、動作 key 的分頁與 `mode` 相同且不重複、`[[提示]]` 是已知名稱；背景的起源專長須是 `type: origin`。
 - `feat-id-baseline.json` 列出專長 ID、專長選擇的存檔欄位（`feat-choice-<來源>`、`derived-feat-<來源>`）、快速創角草稿的專長名稱（含背景的「魔法學徒（牧師）」）、跑團動作 key 與次數資源 key。
 - `npm run build` 產生根目錄的 `feat-content.generated.js`：`featRules` 是結構化規則（類別、來源、可否重複、先決條件、跑團動作），`featText` 是組好的顯示文字（選單文字、說明 HTML、純文字說明、PDF 行、跑團說明）。網站經 `character-rules.js` 的 `getFeatRules`、`getFeatText`、`getAllFeatRules` 讀取，不從顯示文字反推規則。
 - 依專長計算的數值（強韌體魄的 HP、迅捷步法的速度等）仍寫在網站程式，以專長 ID 判斷；跑團提示寫在 `hints`。
@@ -523,18 +541,19 @@ description: |
 | `equipment.B` | 只有 `gold`（目前都是 50 金幣）。 |
 | `description` | 背景描述，一段文字。可用 `**粗體**` 與 `[[提示]]`，不可有 HTML、數值標記或換行。 |
 
-- 背景選單是 `index.html` 的固定選項：新增或改名時須一併修改，選項文字為 `name`，有來源標籤時加「(標籤)」（例如「耕者(擴充)」）。選單與內容檔對不上時建置會失敗。
+- 角色卡選單自動使用背景 `name` 和來源標籤。`menuOrder` 排角色卡選單，`quickBuildOrder` 排創角卡片。兩者都是選填正整數，各自檢查重複，省略時依檔名排在最後。
 - 建置檢查技能、工具與工具組、專長（須是起源專長）、法術列表的職業是否存在。
 - `npm run build` 產生根目錄的 `background-content.generated.js`：`backgroundRules` 是結構化規則（含 `source`），`backgroundText` 是組好的顯示文字。網站經 `character-rules.js` 的 `getBackgroundRules`、`getBackgroundText`、`getBackgroundSource` 讀取，不從顯示文字反推規則。
 - 自訂背景不是內容檔：作品在自訂內容庫（`user-content.js`，ID `user-bg-…`），掛成同樣的規則結構（`backgroundRules[作品 ID]`，來源 `user`），來源標籤是「自創」（只在選單分組、分享頁與總覽出現；內容檔的 `extended` 才是「擴充」）。內建背景 ID 不能用 `user-` 開頭（建置檢查）。
 
 ## 快速創角
 
-[quick-build.yaml](srd/quick-build.yaml) 維護快速創角專用的推薦與短評，格式見 [quick-build.schema.json](schema/quick-build.schema.json)。背景卡片順序與角色卡選單不同，`backgroundOrder` 須剛好列出全部內建背景各一次。陣營沿用角色卡選單的順序與名稱，短評只寫說明。
+[quick-build.yaml](srd/quick-build.yaml) 維護快速創角專用的推薦與短評，格式見 [quick-build.schema.json](schema/quick-build.schema.json)。背景卡片順序見各背景檔。陣營沿用角色卡選單的順序與名稱，短評只寫說明。
 
 - 職業類型的標題與引導句寫在 `classTypeCopy`。有 `classTypes` 的職業須為每個類型提供完整的 `職業ID:類型ID` 推薦配點（`abilityPresets`），其他職業直接用職業 ID。未另指定配點的背景會沿用同一配置的預設分數，依該背景可選的屬性安排加值。
 - `levelOneDefaults` 只列要預填的職業與選項。法術填職業法表的法術 ID，法師的準備法術須在推薦法術書內，起始法術書的名額取自 [wizard.yaml](srd/classes/wizard.yaml) 的 `progression.initialSpellbook`。精通填符合職業熟練與選擇限制的武器名稱，祈喚沿用草稿值（職業附錄 ID 去掉 `warlock-`）。這些清單不決定可選名額，也不取代玩家已填的選擇。
-- 起源專長與戰鬥風格短評依專長 ID 編寫。武器精通短評以精通名稱為鍵，不必重寫名稱前綴。主手說明只涵蓋 `loadouts` 中同一組裝備可選多種主手的武器。建置會核對以上清單是否與選項一致。
+- 起源專長與戰鬥風格短評必須寫在各專長檔的 `quickBuildIntro`。武器精通短評以精通名稱為鍵，不必重寫名稱前綴。主手說明只涵蓋 `loadouts` 中同一組裝備可選多種主手的武器。建置會核對以上清單是否與選項一致。
+- `loadouts` 要對應職業起始裝備 A 的每個選項。建置會用物品欄解析選擇及數量，核對護甲、主手及每個主手至多一個副手。雙手武器不能搭配副手，同名雙持須有兩件。
 
 ## 種族
 
@@ -544,6 +563,7 @@ description: |
 # yaml-language-server: $schema=../../schema/race.schema.json
 id: dwarf
 name: 矮人
+quickBuildIntro: 中型。毒素傷害減半，黑暗中可視物（120 呎），可感知石地上的震動。
 source: srd
 creatureType: 人型生物
 sizes:
@@ -575,6 +595,7 @@ pdf:
 | --- | --- |
 | `id` | 種族 ID，須等於檔名。會寫進存檔、JSON 與分享網址，不可改名（列在 `race-id-baseline.json`）。 |
 | `name`、`source` | 種族名稱（最多四字）與內容來源（`srd`／`extended`，同背景）。 |
+| `quickBuildIntro` | 必填。快速創角的種族卡片短評。 |
 | `creatureType`、`sizes`、`speed` | 種族頁開頭的三行。`sizes` 有兩項時（人類、提夫林）角色卡顯示體型選單，預設第一項；只有一項時體型固定。 |
 | `speed` | 速度（呎）。角色卡的基礎速度欄預設 30；種族或所選血統的速度不是 30 時（歌利亞、木精靈 35）以內容檔為準。 |
 | `darkvision` | 黑暗視覺（呎），跑團技能頁顯示。`id: darkvision` 且沒寫 `text` 的特質，文字自動產生「你擁有 N 呎黑暗視覺。」。 |
@@ -598,8 +619,8 @@ pdf:
 | `advantage` | 達到特質等級後永久、無條件有優勢的擲骰（例如侏儒狡黠的 `[智力豁免, 感知豁免, 魅力豁免]`），寫法同職業能力的 `advantage`；只對特定狀態或來源的優勢不寫。 |
 | `spells` | 種族特質給予的法術（例如提夫林的奇術）：`spell` 是法術 ID，`level` 是取得等級，`freeUses` 是免費施展次數；戲法或環階由法術目錄決定。 |
 | `resistances` | 固定的傷害抗性（傷害類型 ID，例如 `poison`），名稱由 `character-rules.js` 的 `getDamageTypeLabel` 決定。 |
-| `skillChoice` | 選一項技能熟練：技能 ID 清單，或 `any`。 |
-| `feat` | 起源專長選擇：`key`（專長欄位 `feat-choice-<key>` 進存檔）與 `label`。 |
+| `skillChoice` | 用技能 ID 清單或 `any` 選一項技能熟練。現有創角流程只支援一個 1 級技能選擇。 |
+| `feat` | 目前限人類 1 級起源專長選擇。填 `key: human-origin` 與 `label`，專長欄位 `feat-choice-human-origin` 會進存檔。 |
 | `hpPerLevel`、`carryMultiplier`、`longRest`、`flight` | 每級 HP 上限加值、負重倍數、長休視窗開頭的文字（例如「傳思 4 小時」）、達到等級後跑團移動頁顯示飛行。 |
 
 ### 血統選擇
@@ -618,7 +639,7 @@ pdf:
 | `spells`、`cantripChoice` | 血統法術（表格依等級列出法術名稱）、1 級自選戲法（例如高等精靈：`field` 為選單 ID、`spellList`、`default`、表格小字 `detail`）。 |
 | `actions`、`pdf` | 選了此項才出現的跑團按鈕（只用於 `sections`）；PDF 依等級插入的行。 |
 
-- 種族選單與血統選單是 `index.html` 的固定選項：新增或改名時須一併修改（選項值、文字、「--請選擇○○--」與順序），對不上時建置會失敗。選了血統後，種族頁只顯示該選項（建置在相關格子與小節加上 `data-race-choice-option`）。
+- 種族與血統選項自動取自內容檔。新增血統或自選戲法的存檔欄位時，在 `index.html` 對應 `data-race-option-for` 列放有 `data-character-field` 的 `select`。血統選單留空，戲法選單只留空白項，欄位 ID 不可重複。選了血統後，種族頁只顯示該選項（建置在相關格子與小節加上 `data-race-choice-option`）。
 - 私人內容包目前不支援種族：`content/private/races/` 存在時建置會失敗。
 
 ### PDF
@@ -629,7 +650,7 @@ pdf:
 
 - 建置檢查技能、法術、自選戲法、語言、資源與動作的對應，以及 `race-id-baseline.json`（種族 ID、血統選單與選項值、草稿欄位與值、跑團動作 key、資源 key、勾選框前綴、種族法術來源識別碼）。
 - `npm run build` 產生根目錄的 `race-content.generated.js`：`raceRules` 是結構化規則，`raceText` 是組好的顯示文字（種族頁 HTML、跑團純文字、動作說明、提示、PDF 行）。網站經 `character-rules.js` 的 `getRaceRules`、`getRaceText`、`getAllRaceRules`、`getRaceChoiceOption` 讀取，不從顯示文字反推規則。
-- 新增種族或血統時，在 [quick-build.yaml](srd/quick-build.yaml) 補上種族卡片說明（`raceCards`，以種族 ID 為鍵）或血統短評（`lineages`，以草稿值為鍵，適用 `draftField` 為 `lineage` 或 `legacy`）。完成摘要的速度、體型、黑暗視覺、血統抗性與法術沿用種族規則及法術目錄。龍裔與提夫林的血統須有 `resistance`，提夫林另須有 `short`。
+- 種族卡片說明寫在種族的 `quickBuildIntro`。`draftField` 為 `lineage` 或 `legacy` 時，每個選項的 `quickBuildIntro` 填血統短評，依選項值查找。完成摘要的速度、體型、黑暗視覺、血統抗性與法術沿用種族規則及法術目錄。目前種族法術須經血統選單建立來源。龍裔與提夫林的血統須有 `resistance`，提夫林另須有 `short`。
 
 ## 法術
 
