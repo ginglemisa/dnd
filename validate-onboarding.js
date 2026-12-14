@@ -2074,7 +2074,7 @@ async function verifyQuickBuildBackgroundCards(browser, url) {
 // 快速創角的推薦、說明文字與規則摘要要涵蓋內容檔的每個選項，詳情視窗也要實際顯示在創角視窗之上。
 function verifyQuickBuildContent() {
   const { readYamlFile, createSchemaValidators } = require("./tools/content/yaml");
-  const { checkAbilityPresetKeys, checkQuickBuildGuidance, checkLevelOneDefaults } = require("./tools/core-rules");
+  const { checkAbilityPresetKeys, checkQuickBuildGuidance, checkLevelOneDefaults, checkQuickBuildLoadouts } = require("./tools/core-rules");
   const { readIndexSelectOptions } = require("./tools/content/site-sources");
   const data = readYamlFile(path.join(__dirname, "content/srd/quick-build.yaml"));
   const schema = createSchemaValidators(["core-rules", "quick-build"])["quick-build"];
@@ -2095,6 +2095,22 @@ function verifyQuickBuildContent() {
   assert.equal(schema({ ...data, levelOneDefaults: { wizard: { cantrips: ["light", "light"] } } }), false);
   const classes = new Map(["wizard", "warlock", "rogue", "barbarian"].map(id =>
     [id, readYamlFile(path.join(__dirname, "content/srd/classes", id + ".yaml"))]));
+  const loadout = (id, changes) => ({ [id]: { default: { ...data.loadouts[id].default, ...changes } } });
+  const checkEquipment = (id, changes) => checkQuickBuildLoadouts(loadout(id, changes), new Map([[id, classes.get(id)]]));
+  assert.equal(schema({ ...data, loadouts: loadout("wizard", { off: { 匕首: ["長棍", "匕首"] } }) }), false);
+  checkEquipment("wizard", {}); // 奧術法器（長棍）可作長棍
+  checkEquipment("barbarian", {}); // 手斧 ×4 可雙持
+  assert.throws(() => checkEquipment("wizard", { main: ["長劍"], off: { 長劍: [] } }), /主手.*長劍/u);
+  assert.throws(() => checkEquipment("wizard", { off: { 匕首: ["盾牌"] } }), /副手.*盾牌/u);
+  assert.throws(() => checkEquipment("wizard", { off: { 匕首: ["武藝"] } }), /副手.*武藝/u);
+  assert.throws(() => checkEquipment("rogue", { armor: "鎖子甲" }), /護甲.*鎖子甲/u);
+  assert.throws(() => checkEquipment("rogue", { main: ["短劍"], off: { 短劍: ["短劍"] } }), /副手.*短劍/u);
+  assert.throws(() => checkEquipment("barbarian", { main: ["巨斧"], off: { 巨斧: ["手斧"] } }), /雙手武器/u);
+  assert.throws(() => checkEquipment("barbarian", { main: ["手斧"], off: { 手斧: ["巨斧"] } }), /雙手武器/u);
+  const wizard = structuredClone(classes.get("wizard"));
+  wizard.equipment.A.items.push("鏈條");
+  assert.throws(() => checkQuickBuildLoadouts(loadout("wizard", { main: ["鏈條（武器）"], off: { "鏈條（武器）": [] } }),
+    new Map([["wizard", wizard]])), /主手.*鏈條/u);
   // 最小法表區分戲法與一環。實際資料會經過建置的 SpellCatalog 和下方每一職業的草稿預填檢查。
   const catalog = { getSpellIds: (_id, level) => level === "cantrips" ? ["light"] : ["mage-armor", "sleep"] };
   const defaults = value => checkLevelOneDefaults(value, classes, catalog);

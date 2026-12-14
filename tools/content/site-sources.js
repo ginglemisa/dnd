@@ -193,14 +193,11 @@ function loadEquipmentData() {
   return equipmentData;
 }
 
-// 物品欄目錄（inventory.js 的 Inventory.getCatalog()）：globals 是裝備資料的全域加上 EQUIPMENT_SHOP_ITEMS，
-// 目錄 ID 照網站的算法（品名、「多種」群組）產生，建置用來比對 equipment-id-baseline.json。
-function loadInventoryCatalog(globals) {
-  const context = { ...globals };
-  context.window = context;
-  vm.runInNewContext(fs.readFileSync(path.join(ROOT, "inventory.js"), "utf8"), context, { filename: "inventory.js" });
-  return context.Inventory.getCatalog();
+// 以本次建置的裝備資料建立獨立物品欄，供目錄 ID 比對與快速創角的起始裝備驗證使用。
+function loadInventory(globals) {
+  return runSiteScript("inventory.js", [], { ...globals }).globals.Inventory;
 }
+const loadInventoryCatalog = globals => loadInventory(globals).getCatalog();
 
 // 魔法物品目錄（magic-items.js 的 MagicItemCatalog）：檢查裝備欄位的魔法款名稱用，規則來自建置中的內容檔。
 function loadMagicItemCatalog(rules, baseLists) {
@@ -216,4 +213,4 @@ function loadBeastCompanionCriteria() {
   return loadCharacterRules().getBeastCompanionCriteria(companion, companion.crCaps[companion.crCaps.length - 1].level);
 }
 
-module.exports = { ROOT, crValue, loadBeastCompanionCriteria, loadDiceTemplateParser, isUserTextName, loadMagicItemCatalog, loadEquipmentData, useEquipmentContent, loadInventoryCatalog, useBestiaryContent, loadTipTables, loadWildShapeBeasts, loadReferenceOnlyBeasts, loadSkillAbilities, loadRollModeTargets, loadConditionLabels, contentSourceLabel, contentSourceName, contentSourceNotice, damageTypeLabel, featTypeLabel, featTypeMinLevel, useSpellContent, loadSpellCatalog, loadToolCatalog, loadPackNames, loadLanguageOptions, readIndexSelectOptions };
+module.exports = { ROOT, crValue, loadBeastCompanionCriteria, loadDiceTemplateParser, isUserTextName, loadMagicItemCatalog, loadEquipmentData, useEquipmentContent, loadInventory, loadInventoryCatalog, useBestiaryContent, loadTipTables, loadWildShapeBeasts, loadReferenceOnlyBeasts, loadSkillAbilities, loadRollModeTargets, loadConditionLabels, contentSourceLabel, contentSourceName, contentSourceNotice, damageTypeLabel, featTypeLabel, featTypeMinLevel, useSpellContent, loadSpellCatalog, loadToolCatalog, loadPackNames, loadLanguageOptions, readIndexSelectOptions };

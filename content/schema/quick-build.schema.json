@@ -62,7 +62,8 @@
             "main": { "$ref": "#/definitions/choices" },
             "off": {
               "type": "object",
-              "additionalProperties": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/definitions/text" } }
+              "description": "每個主手對應一個固定副手，留空寫 []。創角畫面不提供副手選單。",
+              "additionalProperties": { "type": "array", "maxItems": 1, "items": { "$ref": "#/definitions/text" } }
             },
             "armor": { "$ref": "#/definitions/text" },
             "pick": { "$ref": "#/definitions/textMap" },

@@ -1,7 +1,7 @@
 "use strict";
 
 const path = require("path");
-const { ROOT, loadEquipmentData, loadSpellCatalog, readIndexSelectOptions, damageTypeLabel } = require("./content/site-sources");
+const { ROOT, loadEquipmentData, loadInventory, loadSpellCatalog, readIndexSelectOptions, damageTypeLabel } = require("./content/site-sources");
 const { CONTENT_DIR, createSchemaValidators, readYamlFile, schemaErrors } = require("./content/yaml");
 const { ContentError } = require("./content/errors");
 const { writeDataScript } = require("./content/output");
@@ -148,8 +148,50 @@ function checkLevelOneDefaults(defaults, classes, catalog) {
   }
 }
 
-function loadQuickBuild(classes, backgrounds, races, feats) {
+// 推薦配置必須只靠選定的職業起始包就能裝備，不假設玩家選了特定背景或購物。
+function checkQuickBuildLoadouts(loadouts, classes) {
   const { equipmentRules } = require("./class-content/equipment");
+  const equipment = loadEquipmentData();
+  const inventory = loadInventory(equipment);
+  const twoHanded = new Set(equipment.EQUIPMENT_WEAPON_DEFINITIONS.filter(item => item.properties.includes("twoHanded")).map(item => item.name));
+  checkKeys(loadouts, new Set(classes.keys()), "loadouts");
+  for (const [id, definition] of classes) {
+    const options = equipmentRules(definition).A;
+    checkKeys(loadouts[id], new Set(options.map(option => option.id)), "loadouts." + id);
+    for (const option of options) {
+      const loadout = loadouts[id][option.id];
+      const label = `loadouts.${id}.${option.id}`;
+      const fail = message => { throw new ContentError(`quick-build.yaml：${label} ${message}`); };
+      checkKeys(loadout.off, new Set(loadout.main), label + ".off");
+      for (const [key, choice] of Object.entries(loadout.pick || {})) {
+        if (!option.items.some(item => item.choose === key && item.from?.includes(choice))) fail(`沒有 ${key} 選項「${choice}」`);
+      }
+      // 同 classEquipmentDefinition，from 未指定時取第一項。工具熟練由玩家選擇，不能預設持有。
+      const requests = option.items.filter(item => !item.tools).map(item => ({
+        text: typeof item === "string" ? item : item.name || loadout.pick?.[item.choose] || item.from[0]
+      }));
+      inventory.clear();
+      if (!inventory.add(requests, { source: "initial" })) fail("起始裝備超出物品欄上限");
+      const { weapons, shields, armors } = inventory.getEquippableCounts();
+      // 特殊武器只有另獲熟練時才會列入角色卡選單，不能靠起始包保證。
+      for (const weapon of equipment.EQUIPMENT_WEAPON_DEFINITIONS) {
+        if (weapon.category === "special") weapons.delete(weapon.name);
+      }
+      const fixed = name => name === (id === "monk" ? "武藝" : "徒手") || name === "臨時武器";
+      if (loadout.armor && !armors.has(loadout.armor)) fail(`起始包沒有可穿的護甲「${loadout.armor}」`);
+      for (const main of loadout.main) {
+        if (!fixed(main) && !weapons.has(main)) fail(`起始包沒有主手武器「${main}」`);
+        const [off] = loadout.off[main];
+        if (!off) continue;
+        if (twoHanded.has(main) || twoHanded.has(off)) fail(`雙手武器無法搭配副手「${main}／${off}」`);
+        const count = off === "盾牌" ? shields : weapons.get(off) || 0;
+        if (!fixed(off) && count < (main === off ? 2 : 1)) fail(`起始包沒有足夠的副手裝備「${off}」（主手「${main}」）`);
+      }
+    }
+  }
+}
+
+function loadQuickBuild(classes, backgrounds, races, feats) {
   const { optionDraftValue } = require("./race-content/load");
   const { pointBuy } = loadCoreRules();
   const data = read("quick-build.yaml", createSchemaValidators(["core-rules", "quick-build"])["quick-build"]);
@@ -162,7 +204,7 @@ function loadQuickBuild(classes, backgrounds, races, feats) {
   const ids = new Set(classes.keys());
   checkKeys(pointBuy.presets, ids, "rules/core.yaml pointBuy.presets");
   checkKeys(data.classCards, ids, "classCards");
-  checkKeys(data.loadouts, ids, "loadouts");
+  checkQuickBuildLoadouts(data.loadouts, classes);
   checkKeys(data.raceCards, new Set(races.keys()), "raceCards");
   checkQuickBuildGuidance(data, backgrounds, feats);
   checkLevelOneDefaults(data.levelOneDefaults, classes, loadSpellCatalog());
@@ -186,19 +228,7 @@ function loadQuickBuild(classes, backgrounds, races, feats) {
   const lineages = [...races.values()].filter(race => ["lineage", "legacy"].includes(race.choice?.draftField))
     .flatMap(race => race.choice.options.map(optionDraftValue));
   checkKeys(data.lineages, new Set(lineages), "lineages");
-  for (const [id, definition] of classes) {
-    checkScores(pointBuy.presets[id], "rules/core.yaml pointBuy.presets." + id);
-    const options = equipmentRules(definition).A;
-    checkKeys(data.loadouts[id], new Set(options.map(option => option.id)), "loadouts." + id);
-    for (const option of options) {
-      const loadout = data.loadouts[id][option.id];
-      const label = `loadouts.${id}.${option.id}`;
-      checkKeys(loadout.off, new Set(loadout.main), label + ".off");
-      for (const [key, choice] of Object.entries(loadout.pick || {})) {
-        if (!option.items.some(item => item.choose === key && item.from?.includes(choice))) fail(`${label} 沒有 ${key} 選項「${choice}」`);
-      }
-    }
-  }
+  for (const id of ids) checkScores(pointBuy.presets[id], "rules/core.yaml pointBuy.presets." + id);
   checkAbilityPresetKeys(data);
   for (const [key, presets] of Object.entries(data.abilityPresets)) {
     for (const [id, [scores, bonuses]] of Object.entries(presets)) {
@@ -219,4 +249,4 @@ function writeCoreRules(quickBuild, options) {
   return writeDataScript(ROOT, "core-rules.generated.js", "CoreRules", { ...loadCoreRules(), quickBuild }, options);
 }
 
-module.exports = { loadCoreRules, loadQuickBuild, checkAbilityPresetKeys, checkQuickBuildGuidance, checkLevelOneDefaults, writeCoreRules };
+module.exports = { loadCoreRules, loadQuickBuild, checkAbilityPresetKeys, checkQuickBuildGuidance, checkLevelOneDefaults, checkQuickBuildLoadouts, writeCoreRules };
