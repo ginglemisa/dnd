@@ -78,9 +78,9 @@ const UserLibraryFormat = (() => {
     newer: "這個頁面無法讀取較新版本網站存的資料，因此目前無法儲存。已輸入的文字仍保留在視窗中，如有需要請先複製，再重新整理頁面。",
     invalid: "因此目前無法儲存。已輸入的文字仍保留在視窗中，如有需要請先複製，再重新整理頁面。若重新整理後仍出現這則訊息，可以在「清除紀錄」時勾選「同時刪除自創房規資料庫」。"
   });
-  const statusMessage = status => workspaceOptions && status === "invalid"
+  const statusMessage = status => session.workspaceOptions && status === "invalid"
     ? "自創房規資料庫的資料無法讀取，請重新整理頁面後再試。" : STATUS_TEXT[status].toast;
-  const unreadableEditorMessage = status => workspaceOptions && status === "invalid"
+  const unreadableEditorMessage = status => session.workspaceOptions && status === "invalid"
     ? "目前無法儲存。已輸入的文字仍保留在視窗中，如有需要請先複製，再重新整理頁面。" : EDITOR_UNREADABLE_TEXT[status];
 
   // 讀不懂的提示 toast（同一時間最多一個）。
@@ -91,30 +91,40 @@ const UserLibraryFormat = (() => {
   const {
     KINDS, KIND_LABELS, LIMITS, ADD_LIMITS, DELETE_RESTORE_TEXT, MAX_LEVEL, FEAT_ID_PATTERN, FEAT_KEYS,
     EXTRA_LIMIT, RESOURCE_MAX_USES, RESOURCE_SHORT_RECOVERY, combinedUsesKinds, isCombinedUses, ABILITIES,
-    ABILITY_LABELS, ACTION_MODES, CONTROL_CHARS, SPELL_LIMITS, SPELL_EDIT_DESCRIPTION, SPELL_ID_PATTERN,
-    SPELL_CLASS_LABELS, SPELL_CLASS_IDS, SPELL_LEVEL_LABELS, SPELL_SCHOOL_IDS, SPELL_OPTIONS,
-    SPELL_CASTING_TIME_IDS, SPELL_KEYS, emptyLibrary, EMPTY_LIBRARY, SUBCLASS_LIMITS, CLASS_RESOURCE_KEY_PATTERN,
-    CLASS_LIMITS, isUserClassId, RACE_LIMITS, RACE_TRAIT_ID_PATTERN, RACE_KEYS, RACE_TRAIT_KEYS, RACE_TRAIT_LEVELS,
-    RACE_SIZES, RACE_SPEEDS, RACE_DARKVISION, RACE_SHORT_RECOVERY, isUserRaceId, BACKGROUND_LIMITS,
-    BACKGROUND_KEYS, BACKGROUND_TOOL_GROUPS, BACKGROUND_SPELL_LISTS, BACKGROUND_GOLD_B, isUserBackgroundId,
-    CLASS_OPTION_LIMITS, CLASS_OPTION_ADD_LIMITS, CLASS_OPTION_KINDS, CLASS_OPTION_LISTS, CLASS_OPTION_KEYS,
-    CLASS_OPTION_SPELL_USES, CLASS_OPTION_SPELL_ID_PATTERN, GRANTED_SPELL_USES, GRANTED_SPELL_USE_SHORT,
-    GRANTED_SPELL_MAX, GRANTED_SPELL_ROW_KEYS, grantUsesSlotsByDefault, SPELL_PICK_KEYS,
-    SPELL_ABILITY_DEFAULT_CHOICES, SPELL_PICK_GROUP_PATTERN, SPELL_ABILITY_PICK_KEY, OPTION_LIBRARY_LIMITS,
-    LIBRARY_OPTION_ID_PATTERN, LIBRARY_PICK_ID_PATTERN, OPTION_LIBRARY_ATTACH_KINDS, OPTION_LIBRARY_ATTACH_LABELS,
-    OPTION_LIBRARY_KEYS, LIBRARY_OPTION_KEYS, isOptionLibraryId, OFFICIAL_LIBRARY_NAMES, rawKindLimit,
-    libraryKinds, kindLabel, topLevelExtrasOf, hasContent, rawItemId, itemId, itemName, IMPLEMENTED_KINDS,
+    ABILITY_LABELS, ACTION_MODES, CONTROL_CHARS, SPELL_LIMITS, SPELL_EDIT_DESCRIPTION, SPELL_CLASS_LABELS,
+    SPELL_CLASS_IDS, SPELL_LEVEL_LABELS, SPELL_SCHOOL_IDS, SPELL_OPTIONS, SPELL_CASTING_TIME_IDS, emptyLibrary,
+    EMPTY_LIBRARY, SUBCLASS_LIMITS, CLASS_LIMITS, isUserClassId, RACE_LIMITS, RACE_TRAIT_ID_PATTERN, RACE_KEYS,
+    RACE_TRAIT_KEYS, RACE_TRAIT_LEVELS, RACE_SIZES, RACE_SPEEDS, RACE_DARKVISION, RACE_SHORT_RECOVERY,
+    isUserRaceId, BACKGROUND_LIMITS, BACKGROUND_KEYS, BACKGROUND_TOOL_GROUPS, BACKGROUND_SPELL_LISTS,
+    BACKGROUND_GOLD_B, isUserBackgroundId, CLASS_OPTION_LIMITS, CLASS_OPTION_ADD_LIMITS, CLASS_OPTION_KINDS,
+    CLASS_OPTION_LISTS, CLASS_OPTION_KEYS, CLASS_OPTION_SPELL_USES, CLASS_OPTION_SPELL_ID_PATTERN,
+    GRANTED_SPELL_USES, GRANTED_SPELL_USE_SHORT, GRANTED_SPELL_MAX, GRANTED_SPELL_ROW_KEYS,
+    grantUsesSlotsByDefault, SPELL_PICK_KEYS, SPELL_ABILITY_DEFAULT_CHOICES, SPELL_PICK_GROUP_PATTERN,
+    SPELL_ABILITY_PICK_KEY, OPTION_LIBRARY_LIMITS, LIBRARY_OPTION_ID_PATTERN, LIBRARY_PICK_ID_PATTERN,
+    OPTION_LIBRARY_ATTACH_KINDS, OPTION_LIBRARY_ATTACH_LABELS, OPTION_LIBRARY_KEYS, LIBRARY_OPTION_KEYS,
+    isOptionLibraryId, OFFICIAL_LIBRARY_NAMES, libraryKinds, kindLabel, hasContent, itemId, itemName,
     READ_COUNT_LIMITS, subclassFeatureId, SUBCLASS_FEATURE_ID_PATTERN, USER_CLASS_FEATURE_ID_PATTERN,
     USER_CLASS_OPTION_ID_PATTERN, isClassPickSource, isUserSubclassId, isUserClassOptionId, isUserSpellId,
-    CREATURE_LIMITS, CREATURE_ENTRY_ID_PATTERN, isUserCreatureId, ITEM_LIMITS, ITEM_KINDS, isUserItemId,
-    EDITABLE_KINDS, KIND_LIMITS, KIND_ADD_LABELS, KIND_EMPTY_TEXT, KIND_LIMIT_NOUNS, KIND_NEW_CHOICES,
-    OVERVIEW_KINDS, KIND_COUNT_UNITS, CLASS_OPTION_ADD_BUTTONS
+    CREATURE_LIMITS, CREATURE_ENTRY_ID_PATTERN, isUserCreatureId, ITEM_LIMITS, ITEM_KINDS, isUserItemId
   } = kinds;
 
   // 多個模組共用的目前值。換庫與還原角色會替換物件，取用時才讀取。
   const session = {
     // 記憶體裡的內容庫（目前掛上的那一份）。讀不懂時（libraryStatus 不是 ok）照舊用這一份，不寫入。
-    state: EMPTY_LIBRARY
+    state: EMPTY_LIBRARY,
+    libraryStatus: "ok",
+    workspaceOptions: null,
+    // 分享模式鎖定後（ShareReadonly.activate），內容庫的寫入 API 一律拒絕。
+    writesLocked: false,
+    activeOverview: null,
+    installGuideShownInPage: false,
+    subclassPicks: {},
+    // 本機搬家寫不進內容庫時（21.35 #25），這次開頁只掛在記憶體的舊自訂背景：不寫內容庫、不在總覽、不分享；index.html 同時暫停自動存檔。
+    transientBackgrounds: []
+  };
+  const store = {
+    INSTALL_GUIDE_SEEN_KEY, stableJson, STATUS_TEXT, statusMessage, inspectLibrarySnapshot, readStoredLibrary,
+    dismissStatusToast, writeLibrary, checkLibrarySize, afterLibraryWrite, getExportState
   };
 
   const common = createUserValidateCommon({ globalScope, format: UserLibraryFormat, kinds });
@@ -155,8 +165,8 @@ const UserLibraryFormat = (() => {
   const {
     SUBCLASS_KEYS, SUBCLASS_CASTING_LIMITS, SUBCLASS_CASTING_ABILITIES, SUBCLASS_FEATURE_KEYS,
     OPTION_CHANGE_LABELS, classSubclassResource, classSubclassResources, classCastsSpells, castingClassIds,
-    spellListHasCantrips, subclassActionTarget, subclassActionUseValid, optionSetCount, normalizeSubclass,
-    CLASS_FEAT_TYPES, CLASS_ATTUNEMENT_LIMITS, CLASS_DYING_RESCUE_MAX_ITEMS, CLASS_DYING_RESCUE_MAX_HP,
+    spellListHasCantrips, subclassActionTarget, optionSetCount, normalizeSubclass, CLASS_FEAT_TYPES,
+    CLASS_ATTUNEMENT_LIMITS, CLASS_DYING_RESCUE_MAX_ITEMS, CLASS_DYING_RESCUE_MAX_HP,
     CLASS_CHARGE_CONVERSION_BANKS, CLASS_ALCHEMY_BANKS, CLASS_CHARGE_CONVERSION_MAX_LEVEL,
     CLASS_CHARGE_CONVERSION_MAX_AMOUNT, CLASS_SPELL_STORAGE_TARGETS, CLASS_SPELL_STORAGE_CASTING_TIMES,
     CLASS_SPELL_STORAGE_MAX_USES, CLASS_ARMOR_MODE_TARGETS, CLASS_ENTITY_EXPIRY, CLASS_ENTITY_COMMAND_MODES,
@@ -194,31 +204,79 @@ const UserLibraryFormat = (() => {
     CHOICE_KINDS, CHOICE_GROUPS_MAX, CHOICE_ITEMS_MIN, CHOICE_ITEMS_MAX, CHOICE_SPELL_COUNT_MAX,
     CHOICE_CLASS_COUNT_MAX, isChoiceLabelAllowed, normalizeChoices, choiceOptions, cleanRaceName, raceActionTarget,
     normalizeRace, cleanBackgroundName, normalizeBackground, normalizeClassOption, normalizeOptionLibrary,
-    normalizeFeat, isBuiltInFeatName, featTextLength, isBuiltInSpellName, spellClassesInOrder, normalizeSpell,
-    optionLibraryClassReferenceProblem, inspectLibrary, normalizeLibrary
+    normalizeFeat, isBuiltInFeatName, featTextLength, isBuiltInSpellName, normalizeSpell, inspectLibrary,
+    normalizeLibrary
   } = validation;
   const ids = createUserContentIds({ globalScope, session, kinds, getCharacterClasses: () => ({ builtinClassEntries }) });
   const {
-    createWorkId, createClassId, createFeatId, createSpellId, createSubclassId, createRaceId, createBackgroundId,
+    createWorkId, createClassId, createFeatId, createSubclassId, createRaceId, createBackgroundId,
     createClassOptionId, createCreatureId, createItemId
   } = ids;
+  const merge = createUserContentMerge({
+    globalScope, store, kinds, common, classValidation, creatureValidation, itemValidation, validation, ids,
+    getCharacterClasses: () => ({ builtinClassEntries }), getCatalogs: () => ({ builtinBackgroundNameList }),
+    getOptions: () => ({ builtinClassOptionNames })
+  });
+  const { planMerge, checkMerge, compareLibrary, compareLibraries, compareNormalizedLibraries } = merge;
+  const backup = createUserContentBackup({
+    globalScope, session, format: UserLibraryFormat, store, kinds, common,
+    getCatalogs: () => ({
+      shownBackgrounds, stringsOf, userRuleReferenceIds, referencedCreatureIds, itemCatalogName, itemBaseItemId
+    }),
+    getCharacterClasses: () => ({
+      activeUserClassFeatures, classChoiceSources, subclassOptionState, effectiveSubclassOptions,
+      eligibleArmorModeArmor, armorModeOption
+    }),
+    getOptions: () => ({ classOptionById, parseLibraryPickId, libraryAppliesTo }),
+    getEffects: () => ({ resolveGrantedRow })
+  });
+  const { planBackupEquipmentRemaps, getBackupDependencies, getShareContentPicks, getShareState } = backup;
+  const writes = createUserContentWrites({
+    globalScope, session, store, kinds, common, classValidation, validation, ids,
+    getCharacterClasses: () => ({ builtinClassEntries }), getCatalogs: () => ({ setTransientBackgrounds }),
+    getOptions: () => ({ afterClassOptionChange, afterLibraryChange })
+  });
+  const {
+    saveClass, removeClass, refreshSheet, commitFeat, saveSpell, removeSpell, commitSubclass, refreshSubclassSheet,
+    commitRace, refreshRaceSheet, commitBackground, refreshBackgroundSheet, commitClassOption, commitOptionLibrary,
+    refreshCreatureViews, commitCreature, commitItem, notifyItemsChange
+  } = writes;
+  const overview = createUserContentOverview({
+    globalScope, session, store, kinds, common, grants, templates, itemValidation, writes,
+    getOptions: () => ({
+      classOptionById, classOptionsOfKind, builtinClassOptionParts, libraryAttachInfo, libraryMissingTargetText,
+      libraryAppliesTo
+    }),
+    getEffects: () => ({ element, appendEnglishName }),
+    getFeatEditor: () => ({ featTypeShort, selectionLocations, openFeatEditor }),
+    getCatalogs: () => ({
+      spellClassText, backgroundInUse, featUsedBySelectedBackground, creatureMetaText, itemById, itemUsage,
+      itemUsageText, itemMetaText
+    }),
+    getFields: () => ({ writeFailureMessage, textInput, labeled, closeNameTips, selectInput, choice }),
+    getGrantEditor: () => ({ createGrantEditor }),
+    getOptionEditor: () => ({ libraryPickCount, openOptionLibraryEditor }),
+    getClassOptionEditor: () => ({ classOptionInUse, openClassOptionEditor }),
+    getCreatureEditor: () => ({ creatureUsageText, openCreatureEditor }),
+    getOriginsEditor: () => ({ raceInUse, openRaceEditor, openBackgroundEditor }),
+    getCharacterClasses: () => ({ classById }),
+    getSubclassEditor: () => ({ userSubclassClassIds, subclassCountForClass, subclassInUse, openSubclassEditor }),
+    getItemEditor: () => ({ openItemEditor })
+  });
+  const { openOfficialOptionsViewer, openLibraryOverview, showMergeOutcome } = overview;
 
-  let libraryStatus = "ok";
-  let workspaceOptions = null;
   let workspaceLibrary = null;
   let workspaceRevision;
   let workspaceReadRequest = 0;
   let statusNotified = false;
-  // 分享模式鎖定後（ShareReadonly.activate），內容庫的寫入 API 一律拒絕。
-  let writesLocked = false;
+
   let watchingStorage = false;
   // 目前開著的編輯視窗與「自創房規資料庫」總覽（其他分頁改了內容庫、或內容庫變成讀不懂時通知它們）。
   let activeEditor = null;
-  let activeOverview = null;
+
   // 目前掛在 featRules／featText 上的自訂專長 ID（拿下時用）。
   let appliedFeatIds = [];
-  let overviewOpen = false;
-  let installGuideShownInPage = false;
+
   // 角色勾的自訂職業選項（__userClassOptions，4d）與生效清單的快取（見「自訂職業選項」一節）。
   let classOptionPicks = { invocations: [], metamagic: [] };
   let classOptionCache = null;
@@ -675,8 +733,8 @@ const UserLibraryFormat = (() => {
 
   // 新版從已提交的快取讀取，舊資料搬家及分享頁仍同步使用 dndStorage。
   function readStoredLibrary() {
-    if (workspaceOptions) {
-      return { status: libraryStatus, library: workspaceLibrary ? copyState(workspaceLibrary) : null };
+    if (session.workspaceOptions) {
+      return { status: session.libraryStatus, library: workspaceLibrary ? copyState(workspaceLibrary) : null };
     }
     let raw = null;
     try { raw = globalScope.dndStorage?.getItem(LIBRARY_KEY) ?? null; } catch (_error) { raw = null; }
@@ -698,18 +756,18 @@ const UserLibraryFormat = (() => {
   // 讀不懂（newer／invalid）時提示一次，並通知開著的清單與編輯視窗停用；之後讀得懂了再恢復。
   // 總覽或編輯視窗開著時，視窗上方的黃框已經說明，不另外跳 toast（toast 會蓋住視窗底部的按鈕）。
   function setStatus(status) {
-    const changed = status !== libraryStatus;
-    libraryStatus = status;
+    const changed = status !== session.libraryStatus;
+    session.libraryStatus = status;
     if (status === "ok") statusNotified = false;
     else if (!statusNotified && globalScope.SHARE_MODE !== true) {
       statusNotified = true;
-      if (!activeOverview && !activeEditor) {
+      if (!session.activeOverview && !activeEditor) {
         dismissStatusToast();
         globalScope.AppDialog?.notify(statusMessage(status), { tone: "warning", variant: STATUS_TOAST_VARIANT });
       }
     }
     if (changed) {
-      activeOverview?.refresh();
+      session.activeOverview?.refresh();
       activeEditor?.onStatus();
     }
   }
@@ -719,7 +777,7 @@ const UserLibraryFormat = (() => {
    * 回傳狀態：ok、newer、invalid。
    */
   function load() {
-    if (workspaceOptions) return libraryStatus;
+    if (session.workspaceOptions) return session.libraryStatus;
     const { status, library } = readStoredLibrary();
     if (status === "ok") adopt(library);
     setStatus(status);
@@ -732,8 +790,8 @@ const UserLibraryFormat = (() => {
    * reason：locked（分享模式）、newer／invalid（內容庫讀不懂，或寫入的資料不合格）、limit（超過上限）、storage（存不了）、unsupported。
    */
   function writeLibrary(mutate, options = {}) {
-    if (writesLocked) return { ok: false, reason: "locked" };
-    if (workspaceOptions) return writeWorkspaceLibrary(mutate, options);
+    if (session.writesLocked) return { ok: false, reason: "locked" };
+    if (session.workspaceOptions) return writeWorkspaceLibrary(mutate, options);
     const current = readStoredLibrary();
     if (current.status !== "ok") {
       setStatus(current.status);
@@ -777,13 +835,13 @@ const UserLibraryFormat = (() => {
         const capacity = checkLibrarySize(library, current.library);
         if (capacity) return { ok: false, ...capacity };
         const { removed } = compareNormalizedLibraries(current.library, library);
-        if (removed.length && workspaceOptions.onRemoval) return { ok: true, review: { removed, library, current: current.library, revision: snapshot.revision } };
+        if (removed.length && session.workspaceOptions.onRemoval) return { ok: true, review: { removed, library, current: current.library, revision: snapshot.revision } };
         return { ok: true, next: library };
       });
       result = changed;
       if (changed.review) {
         const review = changed.review;
-        if (!await workspaceOptions.onRemoval(review)) return { ok: false, reason: "cancel" };
+        if (!await session.workspaceOptions.onRemoval(review)) return { ok: false, reason: "cancel" };
         result = await data.changeLibrary(snapshot => snapshot.revision === review.revision
           ? { ok: true, next: review.library } : { ok: false, reason: "stale" });
       }
@@ -814,715 +872,6 @@ const UserLibraryFormat = (() => {
     return writeLibrary(() => ({ next: library }));
   }
 
-  function saveClass(value, { previous } = {}) {
-    const record = normalizeClass(value);
-    if (!record) return { ok: false, reason: "invalid" };
-    return writeClass(record.id, record, previous);
-  }
-
-  function removeClass(id, { previous } = {}) {
-    if (!isUserClassId(id)) return { ok: false, reason: "invalid" };
-    return writeClass(id, null, previous);
-  }
-
-  function classResourceConflicts(library, record) {
-    const children = library.subclasses.filter(item => item.class === record.id);
-    const conflicts = children.flatMap(subclass => subclass.features.flatMap(feature => {
-      const referenced = [...(feature.actions || []), { use: feature.state?.start?.use, level: feature.level }]
-        .filter(action => action.use?.from === "class" && !subclassActionUseValid(subclass, feature, action, record));
-      return [...new Set(referenced.map(action => action.use.key))].map(key => ({
-        kind: "subclasses", name: subclass.name, detail: feature.name, key
-      }));
-    }));
-    const byClass = new Map([[record.id, record]]);
-    library.optionLibraries.forEach(option => {
-      const key = option.spend?.key;
-      if (option.spend?.from === "class" && CLASS_RESOURCE_KEY_PATTERN.exec(key)?.[1] === record.id
-        && optionLibraryClassReferenceProblem(option, byClass, children)) {
-        conflicts.push({ kind: "optionLibraries", name: option.name, key });
-      }
-    });
-    return conflicts;
-  }
-
-  function writeClass(id, record, previous) {
-    const result = writeLibrary(current => {
-      const existing = current.classes.find(item => item.id === id) || null;
-      if (previous !== undefined && stableJson(previous) !== stableJson(existing)) {
-        return { fail: { reason: "changed", current: existing } };
-      }
-      const classes = current.classes.filter(item => item.id !== id);
-      if (record) {
-        if (!existing && classes.length >= ADD_LIMITS.classes) return { fail: { reason: "limit", kind: "classes", limit: ADD_LIMITS.classes } };
-        const others = new Set([...classes.map(item => item.name), ...builtinClassEntries().map(([, rules]) => rules.name)]);
-        if (record.name !== existing?.name && others.has(record.name)) return { fail: { reason: "name" } };
-        const conflicts = current.subclasses.filter(item => item.class === id)
-          .map(item => ({ id: item.id, name: item.name, features: item.features
-            .filter(feature => !record.subclassLevels.includes(feature.level))
-            .map(({ name, level }) => ({ name, level })) }))
-          .filter(item => item.features.length);
-        if (conflicts.length) return { fail: { reason: "subclassLevels", conflicts } };
-        const castingConflicts = classCanCast(record)
-          ? current.subclasses.filter(item => item.class === id && item.spellcasting).map(item => ({ id: item.id, name: item.name, kind: "subclasses" }))
-          : current.spells.filter(item => item.classes.includes(id)).map(item => ({ id: item.spellId, name: item.nameZh, kind: "spells" }));
-        if (castingConflicts.length) return { fail: { reason: "spellcastingInUse", conflicts: castingConflicts } };
-        const resourceConflicts = classResourceConflicts(current, record);
-        if (resourceConflicts.length) {
-          return { fail: { reason: "resourceInUse", conflicts: resourceConflicts.map(entry => ({
-            ...entry, resource: (classSubclassResource(id, entry.key, existing) || classSubclassResource(id, entry.key, record))?.label || ""
-          })) } };
-        }
-        return { next: { ...current, classes: existing ? current.classes.map(item => item.id === id ? record : item) : [...classes, record] } };
-      }
-      return { next: { ...current, classes } };
-    });
-    return afterLibraryWrite(result, saved => {
-      if (saved.ok) {
-        refreshSubclassSheet({ classChanged: true });
-        globalScope.saveAllFields?.();
-        activeOverview?.refresh();
-      }
-      return saved;
-    });
-  }
-
-  // 同名時名稱加遞增的編號「(2)」「(3)」，不疊成「(2)(2)」。
-  function numberedName(name, taken, reserved = () => false) {
-    const base = nameBase(name);
-    for (let number = 2; number < 1000; number += 1) {
-      const candidate = `${base}(${number})`;
-      if (!taken.has(candidate) && !reserved(candidate)) return candidate;
-    }
-    return null;
-  }
-
-  // 把 source 併進 current（15.4）：同 ID 同內容略過；同 ID 不同內容換新 ID（兩筆都留）；名稱和既有的相同時加編號；超過上限整份拒絕。
-  // 還沒實作或不認得的種類：相同的略過，其他加在後面；編號相同、內容不同時這一版不知道怎麼改，整份拒絕（unsupported）。
-  // 超過上限的失敗帶 { kind, limit, over（超過幾筆）, current（本機原有幾筆） }。
-  // 同一份檔案加入兩次不多東西：上一次另存的那筆（換了編號或名稱加了「(2)」，其他都一樣）也算已經有了。
-  // 只在檔案這一筆的編號已經被本機另一筆用掉時才這樣比（否則它照原編號加入，角色的引用才對得上）。
-  function copyWorkWithId(work, id) {
-    const copy = copyState(work);
-    if (copy.id === id) return copy;
-    const states = new Map(copy.features.filter(feature => feature.state)
-      .map(feature => [subclassFeatureId(copy, feature), subclassFeatureId({ id }, feature)]));
-    copy.id = id;
-    const move = (entry, key) => {
-      if (states.has(entry?.[key])) entry[key] = states.get(entry[key]);
-    };
-    copy.features.forEach(feature => {
-      (feature.stateGrants || []).forEach(entry => move(entry, "state"));
-      move(feature.hint, "while");
-      (feature.actions || []).forEach(action => move(action, "while"));
-    });
-    return copy;
-  }
-
-  function copyRaceWithId(race, id) {
-    const copy = copyState(race);
-    if (copy.id === id) return copy;
-    copy.id = id;
-    copy.traits.forEach(trait => {
-      const oldId = `${race.id}-t${trait.n}`, newId = `${id}-t${trait.n}`;
-      (trait.stateGrants || []).forEach(grant => { if (grant.state === oldId) grant.state = newId; });
-      if (trait.hint?.while === oldId) trait.hint.while = newId;
-    });
-    return copy;
-  }
-
-  function copyFeatWithId(feat, id) {
-    const copy = copyState(feat);
-    copy.id = id;
-    if (feat.state && feat.id !== id) {
-      for (const grant of copy.stateGrants || []) if (grant.state === feat.id) grant.state = id;
-      for (const effect of copy.effects) if (effect.hint?.while === feat.id) effect.hint.while = id;
-    }
-    return copy;
-  }
-
-  function remapClassResource(key, classes) {
-    const match = CLASS_RESOURCE_KEY_PATTERN.exec(key);
-    const id = match && classes.get(match[1]);
-    return id ? `${id}-f${match[2]}-r` : key;
-  }
-
-  function remapSubclassClass(subclass, classes) {
-    const classId = classes.get(subclass.class);
-    if (!classId || classId === subclass.class) return subclass;
-    const copy = { ...copyState(subclass), class: classId };
-    const remapUse = use => {
-      if (use?.from === "class") use.key = remapClassResource(use.key, classes);
-    };
-    copy.features.forEach(feature => {
-      (feature.actions || []).forEach(action => remapUse(action.use));
-      remapUse(feature.state?.start?.use);
-    });
-    return copy;
-  }
-
-  const sameWorkExceptCopy = (existing, incoming) => nameBase(existing.name) === nameBase(incoming.name)
-    && stableJson({ ...existing, id: incoming.id, name: incoming.name }) === stableJson(incoming);
-  const withoutMergeSource = ({ mergeSourceId, ...record }) => record;
-
-  // 撞號副本只對應原始作品 ID。保留同一份檔案的所有直接 ID，避免把同名、同內容的另一件作品拿來當副本。
-  function findMergedWork(incoming, direct, current, sourceIds, claimed, { copyWithId = item => item, legacy = false } = {}) {
-    const value = withoutMergeSource(incoming);
-    const same = item => sameWorkExceptCopy(withoutMergeSource(copyWithId(item, incoming.id)), value);
-    if (direct && same(direct)) return direct;
-    const available = item => !sourceIds.has(item.id) && !claimed.has(item.id);
-    return current.find(item => item.mergeSourceId === incoming.id && available(item) && same(item))
-      || (legacy && direct ? current.find(item => !item.mergeSourceId && available(item) && same(item)) : null);
-  }
-
-  const sameSpellExceptCopy = (existing, incoming) => nameBase(existing.nameZh) === nameBase(incoming.nameZh)
-    && stableJson({ ...existing, spellId: incoming.spellId, nameZh: incoming.nameZh }) === stableJson(incoming);
-
-  function remapGrantedSpellIds(holder, remap) {
-    if (!holder.spells?.some(row => row.spell)) return holder;
-    return { ...holder, spells: holder.spells.map(row => row.spell ? { ...row, spell: remap(row.spell) } : row) };
-  }
-
-  const classSpellReferenceIds = record => [...(record.spellcasting.spells || []),
-    ...record.features.flatMap(feature => (feature.spells || []).map(row => row.spell).filter(Boolean))];
-
-  function remapClassSpellIds(record, remap) {
-    const casting = record.spellcasting;
-    const spellcasting = casting.spells ? { ...casting, spells: casting.spells.map(remap) } : casting;
-    return { ...record, spellcasting, features: record.features.map(feature => remapGrantedSpellIds(feature, remap)) };
-  }
-
-  function remapSpellClassIds(spell, classes) {
-    const resolution = spell.resolution?.map(step => {
-      const add = step.effect?.add;
-      const classId = add?.source === "class-level" ? classes.get(add.classId) : null;
-      if (!classId || classId === add.classId) return step;
-      return { ...step, effect: { ...step.effect, add: { ...add, classId } } };
-    });
-    return { ...spell, classes: spellClassesInOrder(spell.classes.map(id => classes.get(id) || id)),
-      ...(resolution ? { resolution } : {}) };
-  }
-
-  // 法表與能力可指自創法術，法術的職業清單與結算也可引用自創主職。先規劃兩類的 ID，再比對改寫後的內容與本機副本。
-  // 主職最多三件，逐一考慮同編號、之前的撞號副本或新作品。定下主職 ID 後即可唯一比對法術，不必排列法術的組合。
-  function planClassSpellMerge(current, source, mode, copyId) {
-    const sourceClassIds = new Set(source.classes.map(record => record.id));
-    const sourceSpellIds = new Set(source.spells.map(spell => spell.spellId));
-    const takenClassIds = new Set([...current.classes.map(record => record.id), ...sourceClassIds]);
-    const takenSpellIds = new Set([...current.spells.map(spell => spell.spellId), ...sourceSpellIds]);
-    const referencedSpells = new Set(source.classes.flatMap(classSpellReferenceIds));
-    const withoutSpellIds = record => remapClassSpellIds(withoutMergeSource(copyWorkWithId(record, "")), () => "");
-    const choices = source.classes.map(record => {
-      const direct = current.classes.find(item => item.id === record.id);
-      const prior = current.classes.filter(item => !sourceClassIds.has(item.id) && item.mergeSourceId === record.id);
-      const matches = [direct, ...prior].filter(item => item && sameWorkExceptCopy(withoutSpellIds(item), withoutSpellIds(record)));
-      const alternative = direct ? copyId(record.id, () => createWorkId("user-cl-", takenClassIds)) : record.id;
-      takenClassIds.add(alternative);
-      return matches.map(existing => ({ record, id: existing.id, existing })).concat({ record, id: alternative, existing: null });
-    });
-    const spellCopies = new Map();
-    function planSpells(movedClasses, requiredSpells) {
-      const claimed = new Set();
-      return source.spells.map(record => {
-        const spell = remapSpellClassIds(record, movedClasses);
-        const direct = current.spells.find(item => item.spellId === spell.spellId);
-        const available = item => !sourceSpellIds.has(item.spellId) && !claimed.has(item.spellId);
-        const same = item => sameSpellExceptCopy(withoutMergeSource(item), withoutMergeSource(spell));
-        const prior = current.spells.filter(item => item.mergeSourceId === spell.spellId && available(item) && same(item));
-        const legacy = direct && !referencedSpells.has(spell.spellId) && !spell.classes.some(isUserClassId)
-          ? current.spells.find(item => !item.mergeSourceId && available(item) && same(item)) : null;
-        const matches = [...(direct && same(direct) ? [direct] : []), ...prior, ...(legacy ? [legacy] : [])];
-        const required = requiredSpells.get(spell.spellId);
-        const existing = required ? matches.find(item => item.spellId === required) : matches[0];
-        if (existing) {
-          claimed.add(existing.spellId);
-          return { record: spell, id: existing.spellId, existing };
-        }
-        if (!direct) return { record: spell, id: spell.spellId, existing: null };
-        if (!spellCopies.has(spell.spellId)) {
-          const id = copyId(spell.spellId, () => createSpellId(takenSpellIds));
-          takenSpellIds.add(id);
-          spellCopies.set(spell.spellId, id);
-        }
-        return { record: spell, id: spellCopies.get(spell.spellId), existing: null };
-      });
-    }
-    let best = null;
-    function evaluate(selected) {
-      const movedClasses = new Map(selected.map(({ record, id }) => [record.id, id]));
-      const requiredSpells = new Map();
-      for (const { record, existing } of selected) {
-        if (!existing) continue;
-        const from = classSpellReferenceIds(record);
-        const to = classSpellReferenceIds(existing);
-        if (from.length !== to.length) return;
-        for (const [index, id] of from.entries()) {
-          if (!sourceSpellIds.has(id) && id !== to[index]) return;
-          if (requiredSpells.has(id) && requiredSpells.get(id) !== to[index]) return;
-          requiredSpells.set(id, to[index]);
-        }
-      }
-      const spells = planSpells(movedClasses, requiredSpells);
-      const movedSpells = new Map(spells.map(({ record, id }) => [record.spellId, id]));
-      const classes = selected.map(choice => ({ ...choice, record: remapClassSpellIds(choice.record, id => movedSpells.get(id) || id) }));
-      if (classes.some(({ record, existing }) => existing
-        && !sameWorkExceptCopy(withoutMergeSource(existing), withoutMergeSource(copyWorkWithId(record, existing.id))))) return;
-      const addedClasses = classes.filter(item => !item.existing);
-      const addedSpells = spells.filter(item => !item.existing);
-      const next = { classes: [...current.classes, ...addedClasses], spells: [...current.spells, ...addedSpells] };
-      const fail = mergeLimitFailure("classes", current, next, source, mode) || mergeLimitFailure("spells", current, next, source, mode);
-      const count = addedClasses.length + addedSpells.length;
-      if (!best || (best.fail && !fail) || (Boolean(best.fail) === Boolean(fail) && count < best.count)) {
-        best = { classes, spells, movedClasses, movedSpells, count, fail };
-      }
-    }
-    function select(index, selected) {
-      if (best?.count === 0 && !best.fail) return;
-      if (index === choices.length) evaluate(selected);
-      else choices[index].forEach(choice => select(index + 1, [...selected, choice]));
-    }
-    select(0, []);
-    return best;
-  }
-
-  const RESOLVE_MERGE_REFERENCES = Symbol("resolve merge references");
-  function mergeLimitFailure(kind, current, next, source, mode) {
-    if (mode === RESOLVE_MERGE_REFERENCES) return null;
-    const before = (current[kind] || []).length;
-    const after = (next[kind] || []).length;
-    if (after <= before) return null;
-    const limit = mode === "keep" ? READ_COUNT_LIMITS()[kind]
-      : mode === "file" ? Math.max(ADD_LIMITS[kind], (source[kind] || []).length) : ADD_LIMITS[kind];
-    return after > limit ? { fail: { reason: "limit", kind, limit, over: after - limit, current: before } } : null;
-  }
-  // 官方庫的自創選項各種類的上限（魔能祈喚 10、超魔法 5；21.37）：只在那一種真的多了作品時檢查，讀檔上限照舊是兩種合計 40。
-  function classOptionKindLimitFailure(current, next, source, mode) {
-    if (mode === "keep" || mode === RESOLVE_MERGE_REFERENCES) return null;
-    for (const kind of Object.keys(CLASS_OPTION_ADD_LIMITS)) {
-      const count = list => (list || []).filter(option => option.kind === kind).length;
-      const before = count(current.classOptions);
-      const after = count(next.classOptions);
-      if (after <= before) continue;
-      const limit = mode === "file" ? Math.max(CLASS_OPTION_ADD_LIMITS[kind], count(source.classOptions)) : CLASS_OPTION_ADD_LIMITS[kind];
-      if (after > limit) return { fail: { reason: "limit", kind: "classOptions", optionKind: kind, limit, over: after - limit, current: before } };
-    }
-    return null;
-  }
-
-  // 先定物品副本的編號，主職的套裝才能用改寫後的內容比對之前的副本。
-  function planClassEquipmentItems(current, source, mode, copyId) {
-    const items = [...current.items];
-    const sourceIds = new Set(source.items.map(item => item.id));
-    const takenIds = new Set([...items.map(item => item.id), ...sourceIds]);
-    const claimed = new Set();
-    const moved = new Map();
-    const added = [];
-    const renamed = [];
-    const referenced = new Set(source.classes.flatMap(record => [...(record.equipment?.A.items || []), ...classCraftingTemplates(record)])
-      .filter(item => item.kind === "magic").map(item => item.id));
-    let skipped = 0;
-    for (const item of source.items) {
-      const direct = current.items.find(entry => entry.id === item.id);
-      const same = findMergedWork(item, direct, current.items, sourceIds, claimed, { legacy: !referenced.has(item.id) });
-      if (same) {
-        claimed.add(same.id);
-        moved.set(item.id, same.id);
-        skipped += 1;
-        continue;
-      }
-      const copy = copyState(item);
-      if (direct) {
-        copy.id = copyId(item.id, () => createItemId(takenIds));
-        copy.mergeSourceId = item.id;
-      }
-      const taken = new Set(items.map(entry => entry.name));
-      if (taken.has(copy.name) || isBuiltinItemName(copy.name)) {
-        copy.name = numberedName(copy.name, taken, isBuiltinItemName);
-      }
-      if (!copy.name) return { fail: { reason: "invalid" } };
-      takenIds.add(copy.id);
-      moved.set(item.id, copy.id);
-      items.push(copy);
-      added.push({ kind: "items", id: copy.id, name: copy.name });
-      if (copy.id !== item.id || copy.name !== item.name) renamed.push({ kind: "items", id: copy.id, sourceId: item.id, from: item.name, to: copy.name });
-    }
-    const limit = mergeLimitFailure("items", current, { items }, source, mode);
-    return limit || { items, moved, added, renamed, skipped };
-  }
-
-  function planClassEntityCreatures(current, source, mode) {
-    const creatures = [...current.creatures];
-    const sourceIds = new Set(source.creatures.map(creature => creature.id));
-    const takenIds = new Set([...creatures.map(creature => creature.id), ...sourceIds]);
-    const claimed = new Set();
-    const moved = new Map();
-    const added = [];
-    const renamed = [];
-    let skipped = 0;
-    for (const creature of source.creatures) {
-      const direct = current.creatures.find(item => item.id === creature.id);
-      const same = findMergedWork(creature, direct, current.creatures, sourceIds, claimed, { legacy: true });
-      if (same) {
-        claimed.add(same.id);
-        moved.set(creature.id, same.id);
-        skipped += 1;
-        continue;
-      }
-      const copy = copyState(creature);
-      if (direct) {
-        copy.id = createCreatureId(takenIds);
-        copy.mergeSourceId = creature.id;
-      }
-      const library = { creatures };
-      if (creatureNameProblem(copy.name, copy.id, library)) {
-        const takenNames = new Set(creatures.map(item => item.name));
-        let candidate = copy.name;
-        for (let attempt = 0; attempt < 50 && candidate && creatureNameProblem(candidate, copy.id, library); attempt += 1) {
-          candidate = numberedName(candidate, takenNames);
-          if (candidate) takenNames.add(candidate);
-        }
-        copy.name = candidate && !creatureNameProblem(candidate, copy.id, library) ? candidate : null;
-      }
-      if (!copy.name) return { fail: { reason: "invalid" } };
-      takenIds.add(copy.id);
-      moved.set(creature.id, copy.id);
-      creatures.push(copy);
-      added.push({ kind: "creatures", id: copy.id, name: copy.name });
-      if (copy.id !== creature.id || copy.name !== creature.name) renamed.push({ kind: "creatures", id: copy.id, sourceId: creature.id, from: creature.name, to: copy.name });
-    }
-    return mergeLimitFailure("creatures", current, { creatures }, source, mode) || { creatures, moved, added, renamed, skipped };
-  }
-
-  function mergeInto(current, source, report, mode, copyId) {
-    const next = copyState(current);
-    let itemPlan = planClassEquipmentItems(current, source, mode, copyId);
-    if (itemPlan.fail) return { fail: itemPlan.fail };
-    // 先得知生物撞號後的 ID，同檔的職業才可指向匯入的砲台模板並比對上次加入的副本。
-    const creaturePlan = planClassEntityCreatures(current, source, mode);
-    if (creaturePlan.fail) return { fail: creaturePlan.fail };
-    const remapTemplate = item => item.kind === "magic" && itemPlan.moved.has(item.id)
-      ? { ...item, id: itemPlan.moved.get(item.id) } : item;
-    const classes = source.classes.map(record => ({
-      ...record,
-      ...(record.equipment ? { equipment: { ...record.equipment, A: { ...record.equipment.A, items: record.equipment.A.items.map(remapTemplate) } } } : {}),
-      features: record.features.map(feature => {
-        const creatureId = creaturePlan.moved.get(feature.deployable?.creatureId);
-        return { ...feature,
-          ...(creatureId ? { deployable: { ...feature.deployable, creatureId } } : {}),
-          ...(feature.crafting ? { optionSet: {
-            ...feature.optionSet, items: feature.optionSet.items.map(item => item.template ? { ...item, template: remapTemplate(item.template) } : item)
-          } } : {})
-        };
-      })
-    }));
-    const plan = planClassSpellMerge(current, { ...source, classes }, mode, copyId);
-    if (plan.fail) return plan.fail;
-    const { movedClasses, movedSpells } = plan;
-    const remapGrantedSpells = holder => remapGrantedSpellIds(holder, id => movedSpells.get(id) || id);
-    const classNames = new Set([...next.classes.map(record => record.name), ...builtinClassEntries().map(([, rules]) => rules.name)]);
-    for (const { record, id, existing } of plan.classes) {
-      if (existing) {
-        report.skipped += 1;
-        continue;
-      }
-      const copy = copyWorkWithId(record, id);
-      if (id !== record.id) copy.mergeSourceId = record.id;
-      if (classNames.has(copy.name)) copy.name = numberedName(copy.name, classNames);
-      if (!copy.name) return { fail: { reason: "invalid" } };
-      classNames.add(copy.name);
-      next.classes.push(copy);
-      report.added.push({ kind: "classes", id: copy.id, name: copy.name });
-      if (copy.id !== record.id || copy.name !== record.name) {
-        report.renamed.push({ kind: "classes", id: copy.id, sourceId: record.id, from: record.name, to: copy.name });
-      }
-    }
-    const ids = new Set([...next.feats, ...source.feats].map(feat => feat.id));
-    const names = new Set(next.feats.map(feat => feat.name));
-    // 加入的作品換了 ID（或和本機另存的那一筆相同而略過）時，同一份檔案裡其他作品的先決條件「已有某專長」跟著指到新的 ID。
-    const movedIds = new Map();
-    const addedFeats = [];
-    for (const original of source.feats) {
-      const feat = remapGrantedSpells(original);
-      const existing = next.feats.find(item => item.id === feat.id);
-      const same = existing && (stableJson(existing) === stableJson(feat) ? existing
-        : next.feats.find(item => sameWorkExceptCopy(copyFeatWithId(item, feat.id), feat)));
-      if (same) {
-        if (same.id !== feat.id) movedIds.set(feat.id, same.id);
-        report.skipped += 1;
-        continue;
-      }
-      const copy = copyFeatWithId(feat, existing ? copyId(feat.id, () => createFeatId(ids)) : feat.id);
-      if (existing) {
-        movedIds.set(feat.id, copy.id);
-      }
-      addedFeats.push(copy);
-      if (names.has(copy.name)) copy.name = numberedName(copy.name, names);
-      if (!copy.name) return { fail: { reason: "invalid" } };
-      ids.add(copy.id);
-      names.add(copy.name);
-      next.feats.push(copy);
-      report.added.push({ kind: "feats", id: copy.id, name: copy.name });
-      if (copy.id !== feat.id || copy.name !== feat.name) report.renamed.push({ kind: "feats", id: copy.id, sourceId: feat.id, from: feat.name, to: copy.name });
-    }
-    const featLimit = mergeLimitFailure("feats", current, next, source, mode);
-    if (featLimit) return featLimit;
-    addedFeats.forEach(feat => (feat.prerequisite?.conditions || []).forEach(condition => {
-      if (condition.kind === "feat" && movedIds.has(condition.feat)) condition.feat = movedIds.get(condition.feat);
-    }));
-    // 自訂子職：同專長（能力 ID 由子職 ID 推出，換 ID 時跟著換）；名稱和同職業的內建子職相同時也加編號。
-    const sourceSubclassIds = new Set(source.subclasses.map(subclass => subclass.id));
-    const subclassIds = new Set([...next.subclasses.map(subclass => subclass.id), ...sourceSubclassIds]);
-    const subclassNames = new Set(next.subclasses.map(subclass => subclass.name));
-    const movedSubclasses = new Map();
-    const claimedSubclasses = new Set();
-    for (const original of source.subclasses || []) {
-      const remapped = remapSubclassClass(original, movedClasses);
-      const subclass = { ...remapped, features: remapped.features.map(remapGrantedSpells) };
-      const existing = next.subclasses.find(item => item.id === subclass.id);
-      const same = findMergedWork(subclass, existing, current.subclasses, sourceSubclassIds, claimedSubclasses,
-        { copyWithId: copyWorkWithId, legacy: !isUserClassId(subclass.class) });
-      if (same) {
-        movedSubclasses.set(subclass.id, same.id);
-        claimedSubclasses.add(same.id);
-        report.skipped += 1;
-        continue;
-      }
-      const copy = copyWorkWithId(subclass, existing ? copyId(subclass.id, () => createSubclassId(subclassIds)) : subclass.id);
-      if (existing) copy.mergeSourceId = subclass.id;
-      const builtinNames = new Set((globalScope.getClassRules?.(copy.class)?.subclasses || []).filter(item => item.source !== "user").map(item => item.name));
-      if (subclassNames.has(copy.name) || builtinNames.has(copy.name)) copy.name = numberedName(copy.name, new Set([...subclassNames, ...builtinNames]));
-      if (!copy.name) return { fail: { reason: "invalid" } };
-      subclassIds.add(copy.id);
-      subclassNames.add(copy.name);
-      movedSubclasses.set(subclass.id, copy.id);
-      next.subclasses.push(copy);
-      report.added.push({ kind: "subclasses", id: copy.id, name: copy.name });
-      if (copy.id !== subclass.id || copy.name !== subclass.name) report.renamed.push({ kind: "subclasses", id: copy.id, sourceId: subclass.id, from: subclass.name, to: copy.name });
-    }
-    const subclassLimit = mergeLimitFailure("subclasses", current, next, source, mode);
-    if (subclassLimit) return subclassLimit;
-    // 同一職業的上限：只看這次多了作品的職業。
-    const fullClass = [...new Set(next.subclasses.map(subclass => subclass.class))].find(classId => next.subclasses.filter(subclass => subclass.class === classId).length > SUBCLASS_LIMITS.perClass
-      && next.subclasses.filter(subclass => subclass.class === classId).length > current.subclasses.filter(subclass => subclass.class === classId).length);
-    if (fullClass && mode !== RESOLVE_MERGE_REFERENCES) {
-      const count = next.subclasses.filter(subclass => subclass.class === fullClass).length;
-      return { fail: { reason: "limit", kind: "subclasses", limit: SUBCLASS_LIMITS.perClass, over: count - SUBCLASS_LIMITS.perClass,
-        current: current.subclasses.filter(subclass => subclass.class === fullClass).length, perClass: classLabel(fullClass) } };
-    }
-    // 自訂種族：同子職；名稱和內建種族或其他自訂種族相同時加編號（4 字不含編號）。
-    const raceIds = new Set([...next.races, ...source.races].map(race => race.id));
-    const movedRaces = new Map();
-    const builtinRaceNames = Object.values(globalScope.getAllRaceRules?.() || {}).filter(rules => rules.source !== "user").map(rules => rules.name);
-    next.races = next.races || [];
-    for (const original of source.races || []) {
-      const race = { ...original, traits: original.traits.map(remapGrantedSpells) };
-      const existing = next.races.find(item => item.id === race.id);
-      const same = existing && (stableJson(existing) === stableJson(race) ? existing : current.races.find(item => sameWorkExceptCopy(copyRaceWithId(item, race.id), race)));
-      if (same) {
-        movedRaces.set(race.id, same.id);
-        report.skipped += 1;
-        continue;
-      }
-      const copy = copyRaceWithId(race, existing ? copyId(race.id, () => createRaceId(raceIds)) : race.id);
-      movedRaces.set(race.id, copy.id);
-      const taken = new Set([...next.races.map(item => item.name), ...builtinRaceNames]);
-      if (taken.has(copy.name)) copy.name = numberedName(copy.name, taken);
-      if (!copy.name) return { fail: { reason: "invalid" } };
-      raceIds.add(copy.id);
-      next.races.push(copy);
-      report.added.push({ kind: "races", id: copy.id, name: copy.name });
-      if (copy.id !== race.id || copy.name !== race.name) report.renamed.push({ kind: "races", id: copy.id, sourceId: race.id, from: race.name, to: copy.name });
-    }
-    const raceLimit = mergeLimitFailure("races", current, next, source, mode);
-    if (raceLimit) return raceLimit;
-    // 自訂背景（第 8 步）：同種族；名稱和內建背景或其他自訂背景相同時加編號（4 字不含編號）。
-    // 起源專長指到同一份檔案裡換了 ID 的自訂專長時跟著換（同先決條件「已有某專長」）。
-    next.backgrounds = next.backgrounds || [];
-    const backgroundIds = new Set([...next.backgrounds, ...source.backgrounds].map(background => background.id));
-    const movedBackgrounds = new Map();
-    const builtinBackgroundNames = builtinBackgroundNameList();
-    for (const background of source.backgrounds || []) {
-      const incoming = movedIds.has(background.feat.id) ? { ...background, feat: { ...background.feat, id: movedIds.get(background.feat.id) } } : background;
-      const existing = next.backgrounds.find(item => item.id === incoming.id);
-      const same = existing && (stableJson(existing) === stableJson(incoming) ? existing : current.backgrounds.find(item => sameWorkExceptCopy(item, incoming)));
-      if (same) {
-        movedBackgrounds.set(background.id, same.id);
-        report.skipped += 1;
-        continue;
-      }
-      const copy = copyState(incoming);
-      if (existing) copy.id = createBackgroundId(backgroundIds);
-      movedBackgrounds.set(background.id, copy.id);
-      const taken = new Set([...next.backgrounds.map(item => item.name), ...builtinBackgroundNames]);
-      if (taken.has(copy.name)) copy.name = numberedName(copy.name, taken);
-      if (!copy.name) return { fail: { reason: "invalid" } };
-      backgroundIds.add(copy.id);
-      next.backgrounds.push(copy);
-      report.added.push({ kind: "backgrounds", id: copy.id, name: copy.name });
-      if (copy.id !== background.id || copy.name !== background.name) report.renamed.push({ kind: "backgrounds", id: copy.id, sourceId: background.id, from: background.name, to: copy.name });
-    }
-    const backgroundLimit = mergeLimitFailure("backgrounds", current, next, source, mode);
-    if (backgroundLimit) return backgroundLimit;
-    // 自創法術：同上；名稱和內建法術相同時也加編號（依名稱找法術的地方才不會對錯）。
-    const spellNames = new Set(next.spells.map(spell => spell.nameZh));
-    for (const { record: spell, id, existing } of plan.spells) {
-      if (existing) {
-        report.skipped += 1;
-        continue;
-      }
-      const copy = { ...copyState(spell), spellId: id };
-      if (id !== spell.spellId) copy.mergeSourceId = spell.spellId;
-      if (spellNames.has(copy.nameZh) || isBuiltInSpellName(copy.nameZh)) copy.nameZh = numberedName(copy.nameZh, spellNames);
-      if (!copy.nameZh) return { fail: { reason: "invalid" } };
-      spellNames.add(copy.nameZh);
-      next.spells.push(copy);
-      report.added.push({ kind: "spells", id: copy.spellId, name: copy.nameZh });
-      if (copy.spellId !== spell.spellId || copy.nameZh !== spell.nameZh) report.renamed.push({ kind: "spells", id: copy.spellId, sourceId: spell.spellId, from: spell.nameZh, to: copy.nameZh });
-    }
-    // 自訂職業選項：同子職；名稱和同種類的內建（祈喚、超魔法）或自訂相同時加編號；先決條件「需要的祈喚」指到換了 ID 的作品時跟著換。
-    const optionIds = new Set([...next.classOptions, ...source.classOptions].map(option => option.id));
-    const movedOptionIds = new Map();
-    const addedOptions = [];
-    for (const original of source.classOptions || []) {
-      const spell = original.spell;
-      const option = spell && movedSpells.has(spell.id) ? { ...original, spell: { ...spell, id: movedSpells.get(spell.id) } } : original;
-      const existing = next.classOptions.find(item => item.id === option.id);
-      if (existing && (stableJson(existing) === stableJson(option) || next.classOptions.some(item => sameWorkExceptCopy(item, option)))) {
-        const same = stableJson(existing) === stableJson(option) ? existing : next.classOptions.find(item => sameWorkExceptCopy(item, option));
-        if (same.id !== option.id) movedOptionIds.set(option.id, same.id);
-        report.skipped += 1;
-        continue;
-      }
-      const copy = copyState(option);
-      if (existing) {
-        copy.id = createClassOptionId(optionIds);
-        movedOptionIds.set(option.id, copy.id);
-      }
-      const taken = new Set([...next.classOptions.filter(item => item.kind === copy.kind).map(item => item.name), ...builtinClassOptionNames(copy.kind)]);
-      if (taken.has(copy.name)) copy.name = numberedName(copy.name, taken);
-      if (!copy.name) return { fail: { reason: "invalid" } };
-      optionIds.add(copy.id);
-      addedOptions.push(copy);
-      next.classOptions.push(copy);
-      report.added.push({ kind: "classOptions", id: copy.id, name: copy.name });
-      if (copy.id !== option.id || copy.name !== option.name) report.renamed.push({ kind: "classOptions", id: copy.id, sourceId: option.id, from: option.name, to: copy.name });
-    }
-    const classOptionLimit = mergeLimitFailure("classOptions", current, next, source, mode) || classOptionKindLimitFailure(current, next, source, mode);
-    if (classOptionLimit) return classOptionLimit;
-    addedOptions.forEach(option => {
-      if (option.prereq?.invocation && movedOptionIds.has(option.prereq.invocation)) option.prereq.invocation = movedOptionIds.get(option.prereq.invocation);
-    });
-    const movedTransformationOwners = new Map([...movedClasses, ...movedSubclasses]);
-    const remappedItems = source.items.map(item => {
-      const boost = item.transformationCr;
-      if (!boost) return item;
-      const owner = boost.target.replace(/-f[1-9][0-9]{0,2}$/u, "");
-      const mapped = movedTransformationOwners.get(owner);
-      return mapped && mapped !== owner ? { ...item, transformationCr: { ...boost, target: mapped + boost.target.slice(owner.length) } } : item;
-    });
-    if (remappedItems.some((item, index) => item !== source.items[index])) {
-      const remappedPlan = planClassEquipmentItems(current, { ...source, items: remappedItems }, mode, copyId);
-      if (remappedPlan.fail) return { fail: remappedPlan.fail };
-      const changed = new Map([...itemPlan.moved].flatMap(([oldId, id]) => {
-        const mapped = remappedPlan.moved.get(oldId);
-        return mapped && mapped !== id ? [[id, mapped]] : [];
-      }));
-      const remap = item => item?.kind === "magic" && changed.has(item.id) ? { ...item, id: changed.get(item.id) } : item;
-      const newClasses = new Set(plan.classes.filter(entry => !entry.existing).map(entry => entry.id));
-      next.classes = next.classes.map(record => newClasses.has(record.id) ? {
-        ...record,
-        ...(record.equipment ? { equipment: { ...record.equipment, A: { ...record.equipment.A, items: record.equipment.A.items.map(remap) } } } : {}),
-        features: record.features.map(feature => feature.crafting ? { ...feature, optionSet: {
-          ...feature.optionSet, items: feature.optionSet.items.map(item => item.template ? { ...item, template: remap(item.template) } : item)
-        } } : feature)
-      } : record);
-      itemPlan = remappedPlan;
-    }
-    next.items = itemPlan.items;
-    report.added.push(...itemPlan.added);
-    report.renamed.push(...itemPlan.renamed);
-    report.skipped += itemPlan.skipped;
-    next.creatures = creaturePlan.creatures;
-    report.added.push(...creaturePlan.added);
-    report.renamed.push(...creaturePlan.renamed);
-    report.skipped += creaturePlan.skipped;
-    // 選項庫（21.37）：同子職（選項 ID 由庫 ID 推出，換 ID 時跟著換）；名稱和其他庫、「魔能祈喚」「超魔法」相同時加編號。
-    // 掛的自訂專長、子職、種族在同一份檔案裡換了 ID 時跟著換。
-    const movedWorks = new Map([...movedClasses, ...movedSubclasses, ...movedIds, ...movedRaces]);
-    next.optionLibraries = next.optionLibraries || [];
-    const sourceLibraryIds = new Set(source.optionLibraries.map(item => item.id));
-    const libraryIds = new Set([...next.optionLibraries.map(item => item.id), ...sourceLibraryIds]);
-    const claimedLibraries = new Set();
-    const movedLibraries = new Map();
-    for (const item of source.optionLibraries || []) {
-      const incoming = { ...item, options: item.options.map(remapGrantedSpells) };
-      if (movedWorks.has(item.attach.id)) incoming.attach = { ...item.attach, id: movedWorks.get(item.attach.id) };
-      if (item.spend?.from === "class") incoming.spend = { ...item.spend, key: remapClassResource(item.spend.key, movedClasses) };
-      const existing = next.optionLibraries.find(entry => entry.id === incoming.id);
-      const { attach, spend } = incoming;
-      const customClass = (attach.kind === "class" && isUserClassId(attach.id)) || (attach.kind === "subclass"
-        && next.subclasses.some(subclass => subclass.id === attach.id && isUserClassId(subclass.class))) || CLASS_RESOURCE_KEY_PATTERN.test(spend?.key);
-      const same = findMergedWork(incoming, existing, current.optionLibraries, sourceLibraryIds, claimedLibraries, { legacy: !customClass });
-      if (same) {
-        movedLibraries.set(item.id, same.id);
-        claimedLibraries.add(same.id);
-        report.skipped += 1;
-        continue;
-      }
-      const copy = copyState(incoming);
-      if (existing) {
-        copy.id = copyId(item.id, () => createWorkId("user-ol-", libraryIds));
-        copy.mergeSourceId = incoming.id;
-      }
-      movedLibraries.set(item.id, copy.id);
-      const taken = new Set([...next.optionLibraries.map(entry => entry.name), ...OFFICIAL_LIBRARY_NAMES]);
-      if (taken.has(copy.name)) copy.name = numberedName(copy.name, taken);
-      if (!copy.name) return { fail: { reason: "invalid" } };
-      libraryIds.add(copy.id);
-      next.optionLibraries.push(copy);
-      report.added.push({ kind: "optionLibraries", id: copy.id, name: copy.name });
-      if (copy.id !== item.id || copy.name !== item.name) report.renamed.push({ kind: "optionLibraries", id: copy.id, sourceId: item.id, from: item.name, to: copy.name });
-    }
-    const optionLibraryLimit = mergeLimitFailure("optionLibraries", current, next, source, mode);
-    if (optionLibraryLimit) return optionLibraryLimit;
-    for (const kind of libraryKinds(source).filter(item => !IMPLEMENTED_KINDS.includes(item))) {
-      if (!Array.isArray(next[kind])) next[kind] = [];
-      const existingValues = new Set(next[kind].map(stableJson));
-      const existingIds = new Set(next[kind].map(rawItemId).filter(Boolean));
-      for (const item of source[kind]) {
-        const json = stableJson(item);
-        if (existingValues.has(json)) {
-          report.skipped += 1;
-          continue;
-        }
-        const id = rawItemId(item);
-        if (id && existingIds.has(id)) return { fail: { reason: "unsupported", kind } };
-        next[kind].push(copyState(item));
-        existingValues.add(json);
-        if (id) existingIds.add(id);
-        report.added.push({ kind, id, name: itemName(kind, item) });
-      }
-      if (next[kind].length > rawKindLimit(kind)) {
-        return { fail: { reason: "limit", kind, limit: rawKindLimit(kind), over: next[kind].length - rawKindLimit(kind), current: current[kind]?.length || 0 } };
-      }
-    }
-    // 頂層不認得的欄位：本機已有的照留，沒有的才加。
-    Object.entries(topLevelExtrasOf(source)).forEach(([key, value]) => { if (!Object.hasOwn(next, key)) next[key] = copyState(value); });
-    // 角色匯入仍要重寫指向既有副本的 ID。renamed 只描述這次真的加入且換名或改號的作品。
-    report.referenceRemaps = Object.freeze([
-      ["classes", movedClasses], ["creatures", creaturePlan.moved], ["items", itemPlan.moved],
-      ["spells", movedSpells], ["subclasses", movedSubclasses], ["feats", movedIds],
-      ["races", movedRaces], ["backgrounds", movedBackgrounds], ["classOptions", movedOptionIds], ["optionLibraries", movedLibraries]
-    ].flatMap(([kind, ids]) => [...ids].flatMap(([sourceId, id]) =>
-      sourceId === id ? [] : [Object.freeze({ kind, sourceId, id })])));
-    return { next };
-  }
-
-  /**
-   * 只把 incoming 的作品加進內容庫（從 JSON 檔加入、沒有確認標記的匯入暫存、本機搬家）；角色資料不動。
-   * limits：數量上限怎麼算（mergeLimitFailure 的 mode：add、file、keep），預設 add。
-   * 回傳 writeLibrary 的結果加上 added（加入的 [{ kind, id, name }]）、renamed（改了編號或名稱的）、skipped（一模一樣略過的筆數）。
-   * referenceRemaps 是角色匯入可用的 [{ kind, sourceId, id }]，也包含辨認到的既有副本。
-   */
   function mergeLibrary(incoming, { limits = "add" } = {}) {
     let planned;
     const result = writeLibrary(current => {
@@ -1536,152 +885,6 @@ const UserLibraryFormat = (() => {
     });
   }
 
-  function mergeReferenceRows(kind, work) {
-    const result = new Map();
-    const holders = kind === "classes" || kind === "subclasses" ? work.features
-      : kind === "races" ? work.traits : kind === "optionLibraries" ? work.options : [work];
-    for (const holder of holders) {
-      const rows = kind === "classOptions" ? (holder.spell ? [holder.spell] : []) : holder.spells || [];
-      for (const row of rows) {
-        const key = (holder.n || 0) + ":" + (row.n || 0);
-        if (kind === "items") {
-          if (SPELL_ID_PATTERN.test(row.spell)) result.set(key, { row, field: "spell", owner: row.spell, suffix: "" });
-        } else {
-          const match = /^(user-(?:feat|cl|sc|race|ol)-[a-z0-9]{8})(-(?:[ft][1-9][0-9]*-)?r)$/u.exec(row.resourceKey);
-          if (match) result.set(key, { row, field: "resourceKey", owner: match[1], suffix: match[2] });
-        }
-      }
-    }
-    return result;
-  }
-
-  function planMerge(current, incoming, { limits = "file" } = {}) {
-    const before = inspectLibrarySnapshot(current);
-    if (!before.library) return { ok: false, reason: before.status, path: before.path };
-    const source = inspectLibrarySnapshot(incoming);
-    if (!source.library) return { ok: false, reason: source.status, path: source.path };
-    const grantors = new Map();
-    const refs = [];
-    for (const kind of ["feats", "classes", "subclasses", "races", "optionLibraries", "classOptions", "items"]) {
-      for (const work of source.library[kind]) {
-        const rows = mergeReferenceRows(kind, work);
-        if (!rows.size) continue;
-        grantors.set(work.id, { kind, work, rows });
-        refs.push(...rows.values());
-      }
-    }
-    const allocated = new Map();
-    const copyId = (id, create) => {
-      if (!allocated.has(id)) allocated.set(id, create());
-      return allocated.get(id);
-    };
-    function applyReferences(moved) {
-      let changed = false;
-      for (const { row, field, owner, suffix } of refs) {
-        const key = (moved.get(owner) || owner) + suffix;
-        if (row[field] === key) continue;
-        row[field] = key;
-        changed = true;
-      }
-      return changed;
-    }
-    // 由相依作品的實際配對重新驗證引用；同一次預演的各次比對使用相同的新 ID。
-    function resolveReferences() {
-      for (let pass = 0; pass <= refs.length + 1; pass += 1) {
-        const report = { added: [], renamed: [], skipped: 0 };
-        const outcome = mergeInto(before.library, source.library, report, RESOLVE_MERGE_REFERENCES, copyId);
-        if (outcome.fail) return outcome;
-        const moved = new Map(report.referenceRemaps.map(({ sourceId, id }) => [sourceId, id]));
-        if (!applyReferences(moved)) return { moved, added: new Set(report.added.map(item => item.id)) };
-      }
-      return { fail: { reason: "invalid" } };
-    }
-    if (refs.length) {
-      let best = resolveReferences();
-      if (best.fail) return { ok: false, ...best.fail };
-      // 循環引用沒有可以先決定的新 ID。從之前的副本沿同一列的引用讀出整組候選 ID，
-      // 交回完整作品比對；只有確實能沿用更多作品才採用，不會憑名稱或列號認定兩份作品相同。
-      for (const [id, { kind, work }] of grantors) {
-        if (!best.added.has(best.moved.get(id) || id)) continue;
-        for (const candidate of before.library[kind]) {
-          if (candidate.id === id || (candidate.mergeSourceId !== id && nameBase(candidate.name) !== nameBase(work.name))) continue;
-          const pending = [[id, candidate]];
-          const visited = new Set();
-          const seed = new Map(best.moved);
-          for (let index = 0; index < pending.length; index += 1) {
-            const [sourceId, local] = pending[index];
-            if (visited.has(sourceId)) continue;
-            visited.add(sourceId);
-            const sourceWork = grantors.get(sourceId);
-            const localRows = mergeReferenceRows(sourceWork.kind, local);
-            for (const [key, ref] of sourceWork.rows) {
-              const target = localRows.get(key);
-              if (!target || target.suffix !== ref.suffix) continue;
-              seed.set(ref.owner, target.owner);
-              const next = grantors.get(ref.owner);
-              const localTarget = next && before.library[next.kind].find(item => item.id === target.owner);
-              if (localTarget) pending.push([ref.owner, localTarget]);
-            }
-          }
-          if (!applyReferences(seed)) continue;
-          const trial = resolveReferences();
-          if (!trial.fail && trial.added.size < best.added.size) best = trial;
-          applyReferences(best.moved);
-          if (!best.added.has(best.moved.get(id) || id)) break;
-        }
-      }
-    }
-    const report = { added: [], renamed: [], skipped: 0 };
-    const outcome = mergeInto(before.library, source.library, report, limits, copyId);
-    if (outcome?.fail) return { ok: false, ...outcome.fail };
-    const { library, path } = inspectLibrary(outcome?.next);
-    if (!library) return { ok: false, reason: "invalid", ...(path ? { path } : {}) };
-    const capacity = checkLibrarySize(library, before.library);
-    return capacity ? { ok: false, ...capacity } : { ok: true, library, ...report };
-  }
-
-  /** 先試試看 mergeLibrary 會不會成功（不寫入）：舊版檔案匯入前預檢，超過上限時在入口就說明（匯入要重新整理頁面才寫內容庫）。 */
-  function checkMerge(incoming, { limits = "add" } = {}) {
-    const current = readStoredLibrary();
-    if (current.status !== "ok") return { ok: false, reason: current.status };
-    const result = planMerge(current.library, incoming, { limits });
-    return result.ok ? { ok: true } : result;
-  }
-
-  /**
-   * 匯入確認視窗用：拿裝置上的內容庫和 incoming 比對（整塊取代時會怎樣）。
-   * 回傳 { removed, changed }（各是 [{ kind, id, name }]）：removed 是本機有、檔案沒有的；changed 是同編號但內容不同、會變回檔案版本的。
-   * 比對用整理過、鍵排序後的資料。內容庫或 incoming 讀不懂時回傳 null。
-   */
-  function compareLibrary(incoming) {
-    const current = readStoredLibrary();
-    return current.status === "ok" ? compareLibraries(current.library, incoming) : null;
-  }
-
-  function compareLibraries(current, incoming) {
-    const before = inspectLibrarySnapshot(current).library;
-    const after = inspectLibrarySnapshot(incoming).library;
-    return before && after ? compareNormalizedLibraries(before, after) : null;
-  }
-
-  function compareNormalizedLibraries(current, source) {
-    const removed = [];
-    const changed = [];
-    libraryKinds(current).forEach(kind => {
-      const incomingList = source[kind] || [];
-      current[kind].forEach(item => {
-        const id = itemId(kind, item);
-        const json = stableJson(item);
-        const match = id ? incomingList.find(other => itemId(kind, other) === id) : incomingList.find(other => stableJson(other) === json);
-        const entry = { kind, id, name: itemName(kind, item) };
-        if (!match) removed.push(entry);
-        else if (stableJson(match) !== json) changed.push(entry);
-      });
-    });
-    return { removed, changed };
-  }
-
-  /** 開發中的本機資料：autosave 裡的舊 __userContent 在內容庫是空的時併入一次。 */
   function mergeLegacyState(value) {
     if (value === undefined || value === null) return { ok: false, reason: "none" };
     const current = readStoredLibrary();
@@ -1691,13 +894,13 @@ const UserLibraryFormat = (() => {
 
   /** 清除紀錄勾了「同時刪除自訂內容」：拿掉內容庫那一格（讀不懂時也可以，這是唯一的救法）。 */
   function clearLibrary() {
-    if (writesLocked) return false;
-    if (workspaceOptions) return afterLibraryWrite(writeLibrary(() => ({ next: emptyLibrary() })), result => result.ok);
+    if (session.writesLocked) return false;
+    if (session.workspaceOptions) return afterLibraryWrite(writeLibrary(() => ({ next: emptyLibrary() })), result => result.ok);
     const storage = globalScope.dndStorage;
     try {
       if (storage?.removeItem(LIBRARY_KEY) !== true) return false;
     } catch (_error) { return false; }
-    installGuideShownInPage = false;
+    session.installGuideShownInPage = false;
     try { storage.removeItem(INSTALL_GUIDE_SEEN_KEY); } catch (_error) { /* 資料庫已清空。 */ }
     return true;
   }
@@ -1713,7 +916,7 @@ const UserLibraryFormat = (() => {
       return null;
     }
     const library = current.library;
-    const pending = transientBackgrounds.filter(item => !library.backgrounds.some(other => other.id === item.id));
+    const pending = session.transientBackgrounds.filter(item => !library.backgrounds.some(other => other.id === item.id));
     if (pending.length && library.backgrounds.length + pending.length <= BACKGROUND_LIMITS.backgrounds) library.backgrounds = [...library.backgrounds, ...copyState(pending)];
     return library;
   }
@@ -1729,16 +932,16 @@ const UserLibraryFormat = (() => {
   }
 
   function getStatus() {
-    return { readable: libraryStatus === "ok", reason: libraryStatus === "ok" ? null : libraryStatus,
-      message: libraryStatus === "ok" ? "" : statusMessage(libraryStatus) };
+    return { readable: session.libraryStatus === "ok", reason: session.libraryStatus === "ok" ? null : session.libraryStatus,
+      message: session.libraryStatus === "ok" ? "" : statusMessage(session.libraryStatus) };
   }
 
   /** 一般模式監聽其他分頁改內容庫（分享模式不掛）：一律經 dndStorage 重讀、驗證，不直接用 event.newValue。 */
   function watchStorage() {
-    if (watchingStorage || workspaceOptions || globalScope.SHARE_MODE === true) return;
+    if (watchingStorage || session.workspaceOptions || globalScope.SHARE_MODE === true) return;
     watchingStorage = true;
     globalScope.addEventListener("storage", event => {
-      if (workspaceOptions || globalScope.SHARE_MODE === true || (event.key !== null && event.key !== LIBRARY_KEY)) return;
+      if (session.workspaceOptions || globalScope.SHARE_MODE === true || (event.key !== null && event.key !== LIBRARY_KEY)) return;
       const before = session.state;
       if (load() === "ok") refreshChangedLibrary(before);
     });
@@ -1765,12 +968,12 @@ const UserLibraryFormat = (() => {
       }
       refreshSubclassSheet({ classChanged });
     } else refreshSheet();
-    activeOverview?.refresh();
+    session.activeOverview?.refresh();
     activeEditor?.onExternalChange();
   }
 
   function applyWorkspaceSnapshot(snapshot, externally) {
-    if (snapshot.revision === workspaceRevision && libraryStatus === "ok") return libraryStatus;
+    if (snapshot.revision === workspaceRevision && session.libraryStatus === "ok") return session.libraryStatus;
     const before = session.state;
     const result = inspectLibrarySnapshot(snapshot.value);
     workspaceRevision = snapshot.revision;
@@ -1782,7 +985,7 @@ const UserLibraryFormat = (() => {
   }
 
   async function refreshWorkspace({ externally = true } = {}) {
-    if (!workspaceOptions || globalScope.SHARE_MODE === true) return libraryStatus;
+    if (!session.workspaceOptions || globalScope.SHARE_MODE === true) return session.libraryStatus;
     const request = ++workspaceReadRequest;
     let snapshot;
     try { snapshot = await globalScope.Twd20Data.readLibrary(); } catch (_error) {
@@ -1790,24 +993,24 @@ const UserLibraryFormat = (() => {
         workspaceLibrary = null;
         setStatus("invalid");
       }
-      return libraryStatus;
+      return session.libraryStatus;
     }
-    return request === workspaceReadRequest ? applyWorkspaceSnapshot(snapshot, externally) : libraryStatus;
+    return request === workspaceReadRequest ? applyWorkspaceSnapshot(snapshot, externally) : session.libraryStatus;
   }
 
   async function useWorkspace(options = {}) {
-    if (globalScope.SHARE_MODE === true) return libraryStatus;
-    if (!workspaceOptions) {
+    if (globalScope.SHARE_MODE === true) return session.libraryStatus;
+    if (!session.workspaceOptions) {
       globalScope.Twd20Data.subscribe?.(topic => {
         if (topic === "library") void refreshWorkspace();
       });
     }
-    workspaceOptions = options;
+    session.workspaceOptions = options;
     return refreshWorkspace({ externally: false });
   }
 
   async function getFreshEditorLibrary() {
-    if (workspaceOptions) {
+    if (session.workspaceOptions) {
       try {
         const snapshot = await globalScope.Twd20Data.readLibrary();
         return { ...inspectLibrarySnapshot(snapshot.value), revision: snapshot.revision };
@@ -1820,7 +1023,7 @@ const UserLibraryFormat = (() => {
 
   /** 分享模式鎖定（share-readonly.js）：之後內容庫的寫入 API 一律拒絕。 */
   function lockWrites() {
-    writesLocked = true;
+    session.writesLocked = true;
   }
 
   // 目前的內容庫；沒有任何作品時回傳 null。
@@ -1995,297 +1198,6 @@ const UserLibraryFormat = (() => {
   /** 角色資料 __userGrantedSaves（自訂內容自動勾上的豁免）：1～6 個不重複的屬性 ID；不合格回傳 null（匯入整份拒絕）。 */
   const normalizeTickedSaves = value => isAbilityList(value) ? sortedAbilities(value) : null;
 
-  // 資料裡用到的自訂作品 ID：任何一個字串值剛好是作品 ID（專長選單、自行管理列、自訂背景的起源專長；法術選擇、卷軸）。
-  // 只看值、不看鍵（免費次數的鍵是格子，不帶法術 ID）。
-  function collectUsedIds(data, ids) {
-    const used = new Set();
-    const pending = [data];
-    let nodes = 0;
-    while (pending.length && nodes < 50000) {
-      const value = pending.pop();
-      nodes += 1;
-      if (typeof value === "string") {
-        if (ids.has(value)) used.add(value);
-      } else if (value && typeof value === "object") {
-        Object.entries(value).forEach(([key, child]) => { if (key !== "__userContent") pending.push(child); });
-      }
-    }
-    return used;
-  }
-
-  const backupEquipmentFields = ["mainHand", "offHand", "armor", "main2WeaponItem", "main2ShieldItem"];
-  const backupMasteryFields = classId => new Set((globalScope.getClassPicks?.(classId, 20, { kind: "weaponMastery" }) || [])
-    .flatMap(({ pick }) => pick.fields));
-
-  function mapBackupMasteryFields(values, classId, rename) {
-    const fields = backupMasteryFields(classId);
-    return Object.fromEntries(Object.entries(values).map(([key, value]) => [key,
-      fields.has(key) || /^derived-feat-.+-user-mastery-[1-9]$/u.test(key) ? rename(value) : value]));
-  }
-
-  // 工作區合併的 ID 對照也可能指向上次加入的副本。用兩份資料庫取得實際目錄名稱，並只更新存裝備名稱的欄位。
-  function planBackupEquipmentRemaps(source, library, remaps) {
-    const itemIds = new Map(remaps.filter(move => move.kind === "items").map(({ sourceId, id }) => [sourceId, id]));
-    const targetItems = new Map((library?.items || []).map(item => [item.id, item]));
-    const names = new Map();
-    const weapons = new Map();
-    const bases = new Map();
-    const basesByName = new Map();
-    for (const item of source?.items || []) {
-      const target = targetItems.get(itemIds.get(item.id) || item.id);
-      if (!target || item.name === target.name) continue;
-      const from = itemCatalogName(item);
-      const to = itemCatalogName(target);
-      names.set(from, to);
-      if (item.kind === "weapon") weapons.set(from, to);
-      const base = itemBaseItemId(item);
-      const nextBase = itemBaseItemId(target);
-      if (base && nextBase && base !== nextBase) {
-        bases.set(item.id, { from: base, to: nextBase });
-        basesByName.set(base, nextBase);
-      }
-    }
-    if (!names.size) return null;
-    const renameWeapon = name => weapons.get(name) ?? name;
-    const renameEquipment = record => Object.fromEntries(backupEquipmentFields.filter(key => Object.hasOwn(record, key))
-      .map(key => [key, names.get(record[key]) ?? record[key]]));
-    return {
-      character(state) {
-        const next = { ...(weapons.size ? mapBackupMasteryFields(state, state.class, renameWeapon) : state), ...renameEquipment(state) };
-        if (isPlainObject(state.droppedHands)) next.droppedHands = { ...state.droppedHands, ...renameEquipment(state.droppedHands) };
-        if (Array.isArray(state.__inventory?.items) && bases.size) {
-          const items = state.__inventory.items.map(item => {
-            if (item.magic) {
-              const base = bases.get(item.magic.id);
-              return base && (!item.itemId || item.itemId === base.from) ? { ...item, itemId: base.to } : item;
-            }
-            const itemId = basesByName.get(item.itemId);
-            return itemId && itemId !== item.itemId ? { ...item, itemId } : item;
-          });
-          next.__inventory = { ...state.__inventory, items };
-        }
-        if (!weapons.size) return next;
-        if (Array.isArray(state.__multiclass?.classes)) next.__multiclass = { ...state.__multiclass, classes: state.__multiclass.classes.map(entry =>
-          entry.options?.values ? { ...entry, options: { ...entry.options, values: mapBackupMasteryFields(entry.options.values, entry.classId, renameWeapon) } } : entry) };
-        if (Array.isArray(state.__managedFeatRows)) next.__managedFeatRows = state.__managedFeatRows.map(entry =>
-          Array.isArray(entry?.userMasteries) ? { ...entry, userMasteries: entry.userMasteries.map(renameWeapon) } : entry);
-        if (isPlainObject(state.__userContentPicks)) next.__userContentPicks = Object.fromEntries(Object.entries(state.__userContentPicks)
-          .map(([id, picks]) => [id, Array.isArray(picks?.mastery) ? { ...picks, mastery: picks.mastery.map(renameWeapon) } : picks]));
-        return next;
-      },
-      classMemories(memory) {
-        if (!weapons.size || !isPlainObject(memory?.classes)) return memory;
-        return { ...memory, classes: Object.fromEntries(Object.entries(memory.classes).map(([id, entry]) => [id,
-          isPlainObject(entry?.values) ? { ...entry, values: mapBackupMasteryFields(entry.values, id, renameWeapon) } : entry])) };
-      }
-    };
-  }
-
-  // 純角色備份帶上作品的完整定義。從存檔的值和衍生 ID 找直接參照，再沿作品參照找間接依賴。
-  function getBackupDependencies(character, library = getExportState(), { includeAvailable = true, settings = {} } = {}) {
-    if (!library) return null;
-    const works = new Map(KINDS.flatMap(kind => (library[kind] || []).map(work => [itemId(kind, work), work])));
-    const ruleReferenceIds = userRuleReferenceIds(library);
-    const creaturesByName = new Map((library.creatures || []).map(work => [work.name, work.id]));
-    const used = new Set();
-    const queue = [];
-    const attachments = new Set();
-    const attachmentIds = new Set((library.optionLibraries || []).map(optionLibrary => optionLibrary.attach?.id));
-    const spellIds = (library.spells || []).map(work => work.spellId);
-    const add = id => {
-      if (!works.has(id) || used.has(id)) return;
-      used.add(id);
-      queue.push(works.get(id));
-    };
-    const scan = value => {
-      if (typeof value === "string") {
-        if (value.startsWith("ws:")) {
-          add(value.slice(3));
-          return;
-        }
-        if (attachmentIds.has(value)) attachments.add(value);
-        add(value);
-        for (const match of value.matchAll(/(?:^|[^a-z0-9])(user-(?:cl|sc|feat|race|bg|co|ol|item|creature)-[a-z0-9]{8})(?=$|[^a-z0-9])/gu)) {
-          add(match[1]);
-        }
-        if (value.includes("custom-spell-") && !works.has(value)) {
-          spellIds.forEach(id => { if (value.endsWith(id)) add(id); });
-        }
-        if (value.includes("{")) {
-          ruleReferenceIds(value).forEach(add);
-          for (const match of value.matchAll(/\{([^{}\n]{1,17})\}/gu)) {
-            const id = creaturesByName.get(match[1]);
-            const catalogId = id && globalScope.BestiaryCatalog?.findByName?.(match[1]);
-            if (id && (!catalogId || isUserCreatureId(catalogId))) add(id);
-          }
-        }
-      } else if (Array.isArray(value)) value.forEach(scan);
-      else if (value && typeof value === "object") {
-        for (const [key, child] of Object.entries(value)) {
-          if (key === "__userContent" || key === "mergeSourceId" || key === "nameEn") continue;
-          scan(key);
-          scan(child);
-        }
-      }
-    };
-    scan(character);
-    for (const key of ["dnd.tabletopActionPreferences.v1", "dnd.spellManagementMemories.v1",
-      "dnd.spellManagementBackup.v1", "dnd.classOptionMemories.v1"]) {
-      if (!settings[key]) continue;
-      try { scan(JSON.parse(settings[key])); } catch (_error) { /* 角色設定的驗證與還原由其模組處理。 */ }
-    }
-    // 舊存檔的穿戴名稱可能沒有綁定物品 UID。
-    const equippedNames = new Set(backupEquipmentFields.flatMap(key => [character?.[key], character?.droppedHands?.[key]]).filter(Boolean));
-    (library.items || []).forEach(item => {
-      if (equippedNames.has(item.name) || equippedNames.has(itemCatalogName(item))) add(item.id);
-    });
-    const characterClasses = new Set([character?.class, ...(character?.__multiclass?.classes || []).map(entry => entry.classId)]);
-    const usesCustomClass = id => characterClasses.has(id) && isUserClassId(id);
-    if (includeAvailable) {
-      (library.spells || []).forEach(spell => { if (spell.classes.some(usesCustomClass)) add(spell.spellId); });
-    }
-    for (let cursor = 0; cursor <= queue.length; cursor += 1) {
-      if (includeAvailable) {
-        (library.optionLibraries || []).forEach(optionLibrary => {
-          if (attachments.has(optionLibrary.attach?.id) || used.has(optionLibrary.attach?.id)) add(optionLibrary.id);
-        });
-      }
-      if (cursor < queue.length) scan(queue[cursor]);
-    }
-    return { version: VERSION, ...Object.fromEntries(KINDS.map(kind => [kind,
-      copyState((library[kind] || []).filter(work => used.has(itemId(kind, work))))])) };
-  }
-
-  // 分享只帶主職能力目前生效的選項與能還原穿戴 UID 的護甲模式。JSON 和自動存檔保留所有選擇。
-  function getShareContentPicks(data) {
-    const picks = isPlainObject(data?.__userContentPicks) ? data.__userContentPicks : {};
-    if (!Object.keys(picks).some(isClassPickSource)) return picks;
-    const active = new Map(classChoiceSources(activeUserClassFeatures(globalScope.getCharacterClassEntries?.(data, { blank: 0 }) || []), picks)
-      .map(entry => [entry.id, entry]));
-    return Object.fromEntries(Object.entries(picks).flatMap(([id, stored]) => {
-      if (USER_CLASS_OPTION_ID_PATTERN.test(id)) {
-        const choice = active.get(id)?.feature;
-        const keys = choice?.feat ? ["feat"] : choice?.spells ? ["spell1", "spell2"] : [];
-        const selected = Object.fromEntries(keys.filter(key => stored[key]).map(key => [key, stored[key]]));
-        return Object.keys(selected).length ? [[id, selected]] : [];
-      }
-      if (!USER_CLASS_FEATURE_ID_PATTERN.test(id)) return [[id, stored]];
-      const { options, armorMode, ...other } = stored;
-      const entry = active.get(id);
-      if (!entry?.feature.feat) delete other.feat;
-      if (entry && options) {
-        const { record, feature, level } = entry;
-        const effective = subclassOptionState(record, feature, id, level, options).effective;
-        if (effective.length) other.options = effective;
-      }
-      if (entry && armorMode && data.__inventory?.equipped?.armor === armorMode.uid
-        && data.__inventory.items?.some(item => item.uid === armorMode.uid)
-        && eligibleArmorModeArmor(entry)?.uid === armorMode.uid && armorModeOption(entry, armorMode.optionId)) {
-        other.armorMode = { ...armorMode };
-      }
-      return Object.keys(other).length ? [[id, other]] : [];
-    }));
-  }
-
-  /**
-   * 分享用：只帶分享資料（data，已去掉不分享的欄位）裡有用到的自訂作品；都沒用到時回傳 null。
-   * 還沒實作、不認得的種類與頂層不認得的欄位不帶（這一版不知道角色用了哪些）。
-   */
-  function getShareState(data) {
-    const contentPicks = isPlainObject(data?.__userContentPicks) ? data.__userContentPicks : {};
-    const otherPicks = Object.fromEntries(Object.entries(contentPicks).filter(([id]) => !isClassPickSource(id)));
-    const { userClassEntities, ...shareData } = data || {};
-    const used = collectUsedIds({ ...shareData, __userContentPicks: otherPicks }, new Set([...session.state.feats.map(feat => feat.id), ...(session.state.subclasses || []).map(subclass => subclass.id), ...(session.state.races || []).map(race => race.id),
-      ...(session.state.spells || []).map(spell => spell.spellId), ...(session.state.classOptions || []).map(option => option.id), ...(session.state.creatures || []).map(creature => creature.id),
-      ...(session.state.items || []).map(item => item.id), ...shownBackgrounds().map(background => background.id)]));
-    if (Array.isArray(userClassEntities)) userClassEntities.forEach(entry => {
-      if (isUserCreatureId(entry?.templateId)) used.add(entry.templateId);
-    });
-    const otherClasses = data?.__multiclass?.enabled === true && Array.isArray(data.__multiclass.classes) ? data.__multiclass.classes : [];
-    const characterClasses = new Set([data?.class, ...otherClasses.map(entry => entry.classId)]);
-    const activeClassFeatures = classChoiceSources(activeUserClassFeatures(globalScope.getCharacterClassEntries?.(data, { blank: 0 }) || []), contentPicks);
-    activeClassFeatures.forEach(({ record, feature, id, level }) => {
-      if (feature.feat && contentPicks[id]?.feat?.[0]) used.add(contentPicks[id].feat[0]);
-      if (isUserCreatureId(feature.deployable?.creatureId)) used.add(feature.deployable.creatureId);
-      if (feature.crafting) {
-        const savedOptions = contentPicks[id]?.options;
-        const selected = subclassOptionState(record, feature, id, level, Array.isArray(savedOptions) ? savedOptions : []);
-        effectiveSubclassOptions(selected).forEach(({ item }) => {
-          if (item.template?.kind === "magic") used.add(item.template.id);
-        });
-      }
-    });
-    // 自訂背景（第 8 步）：角色的背景欄（#background）的值（含本機搬家還沒寫進內容庫的）；起源專長是自創專長時一起帶，分享頁才給得出背景專長。
-    const backgrounds = shownBackgrounds().filter(background => used.has(background.id));
-    backgrounds.forEach(background => used.add(background.feat.id));
-    const feats = session.state.feats.filter(feat => used.has(feat.id));
-    // 自訂子職：角色的子職欄（#subclass）的值。
-    const subclasses = (session.state.subclasses || []).filter(subclass => used.has(subclass.id));
-    const classes = session.state.classes.filter(record => characterClasses.has(record.id) || subclasses.some(subclass => subclass.class === record.id));
-    classes.forEach(record => (record.equipment?.A.items || []).forEach(item => {
-      if (item.kind === "magic") used.add(item.id);
-    }));
-    // 自訂種族：角色的種族欄（#race）的值。
-    const races = (session.state.races || []).filter(race => used.has(race.id));
-    // 自創法術：準備與法術書、能力自選欄位、物品欄的卷軸與儲法、舊資料的額外法術，都由 collectUsedIds 遞迴讀取。
-    // 自訂職業選項：角色的 __userClassOptions（勾了的作品 ID）；先決條件指到的其他自訂祈喚也帶，分享頁才判斷得出條件。
-    const usedOptions = new Set((session.state.classOptions || []).filter(option => used.has(option.id)).map(option => option.id));
-    (session.state.classOptions || []).filter(option => usedOptions.has(option.id)).forEach(option => {
-      if (isUserClassOptionId(option.prereq?.invocation) && classOptionById(option.prereq.invocation)) usedOptions.add(option.prereq.invocation);
-    });
-    const classOptions = (session.state.classOptions || []).filter(option => usedOptions.has(option.id));
-    // 帶上的作品「指定」的自創法術（給予法術、祈喚的給予法術）也帶，分享頁才找得到（玩家選的自創法術是角色資料裡的值，上面已經算到）。
-    [...feats, ...subclasses.flatMap(subclass => subclass.features), ...races.flatMap(race => race.traits)]
-      .forEach(holder => (holder.spells || []).forEach(row => { if (row.spell) used.add(row.spell); }));
-    classOptions.forEach(option => { if (option.spell?.id) used.add(option.spell.id); });
-    // 選項庫（21.37）：掛在角色目前的職業、子職、專長、種族上的庫，只帶角色勾的選項（加上先決條件指到的）；
-    // 掛的自訂子職、專長、種族本來就是角色用到的作品（上面已經算到）。
-    const libraryPickLists = isPlainObject(data?.__userClassOptions?.libraries) ? data.__userClassOptions.libraries : {};
-    activeClassFeatures.forEach(({ feature, id, level }) => {
-      (feature.spells || []).filter(row => (row.level || 0) <= level).forEach(row => {
-        const spell = row.spell || resolveGrantedRow(row, contentPicks[id]);
-        if (spell) used.add(spell);
-      });
-    });
-    const classEntries = globalScope.getCharacterClassEntries?.(data) || [];
-    const optionLibraries = (session.state.optionLibraries || []).filter(library => libraryAppliesTo(library, classEntries)).map(library => {
-      const picked = new Set((Array.isArray(libraryPickLists[library.id]) ? libraryPickLists[library.id] : []).map(pickId => parseLibraryPickId(pickId)?.n).filter(Boolean));
-      for (let round = 0; round < 4; round += 1) {
-        library.options.filter(option => picked.has(option.n) && option.prereq?.option !== undefined).forEach(option => picked.add(option.prereq.option));
-      }
-      return { ...library, options: library.options.filter(option => picked.has(option.n)) };
-    });
-    optionLibraries.forEach(library => library.options.forEach(option => (option.spells || []).forEach(row => { if (row.spell) used.add(row.spell); })));
-    // 說明可連帶引用其他作品。先加入角色已有的物品、法術、生物，再沿引用查找，每件作品只掃一次。
-    const referenceWorks = new Map([
-      ...session.state.spells.map(spell => [spell.spellId, spell]),
-      ...session.state.items.map(item => [item.id, item]),
-      ...session.state.creatures.map(({ intro: _intro, ...rest }) => [rest.id, rest])
-    ]);
-    const ruleReferenceIds = userRuleReferenceIds(session.state);
-    const queued = new Set([...referenceWorks.keys()].filter(id => used.has(id)));
-    const queue = [feats, classes, subclasses, races, classOptions, optionLibraries, data?.__tabletopActionPreferences?.customActions || [],
-      ...[...queued].map(id => referenceWorks.get(id))];
-    for (let cursor = 0; cursor < queue.length; cursor += 1) {
-      const texts = stringsOf(queue[cursor]);
-      const itemSpells = isUserItemId(queue[cursor]?.id) ? (queue[cursor].spells || []).map(row => row.spell) : [];
-      const references = [...itemSpells, ...texts.flatMap(ruleReferenceIds), ...referencedCreatureIds(texts)];
-      for (const id of references) {
-        if (queued.has(id) || !referenceWorks.has(id)) continue;
-        used.add(id);
-        queued.add(id);
-        queue.push(referenceWorks.get(id));
-      }
-    }
-    const spells = session.state.spells.filter(spell => used.has(spell.spellId));
-    const creatures = session.state.creatures.filter(creature => used.has(creature.id));
-    const items = session.state.items.filter(item => used.has(item.id));
-    return feats.length || classes.length || subclasses.length || races.length || spells.length || classOptions.length || creatures.length || items.length || backgrounds.length || optionLibraries.length
-      ? copyState({ version: VERSION, feats, ...(classes.length ? { classes } : {}), ...(subclasses.length ? { subclasses } : {}), ...(races.length ? { races } : {}), ...(spells.length ? { spells } : {}),
-        ...(items.length ? { items } : {}), ...(backgrounds.length ? { backgrounds } : {}), ...(classOptions.length ? { classOptions } : {}),
-        ...(creatures.length ? { creatures } : {}), ...(optionLibraries.length ? { optionLibraries } : {}) }) : null;
-  }
-
   // ── 跑團：讀角色卡的數值、擲骰、顯示說明 ──
 
   // 屬性值（含魔法物品的有效值）；屬性未填時沒有值（null）。
@@ -2422,94 +1334,10 @@ const UserLibraryFormat = (() => {
 
   const featTypeShort = type => globalScope.getFeatTypeLabel?.(type)?.short || type;
   const selectionLocations = featId => globalScope.getFeatSelectionLocations?.(featId) || [];
-  // 內容庫改動之後（本頁儲存、其他分頁改了）：重列專長選單、自訂背景頁（起源專長的名稱）與提醒。
-  function refreshSheet() {
-    if (typeof document === "undefined") return;
-    globalScope.refreshFeatMenusForContentChange?.();
-    if (isUserBackgroundId(document.getElementById("background")?.value || "")) globalScope.updateBackgroundFeature?.();
-    // 依自訂內容的提醒（選項不在清單、精通、技能名額）立刻重算，不必重新整理。
-    globalScope.updateClassFeatureChoiceReminder?.();
-    // 自創法術：法術頁、準備視窗、跑團、商店與搜尋的清單重畫（SpellManagement 轉發 spellmanagementchange）。
-    globalScope.SpellManagement?.notifyCatalogChange?.();
-    // 自訂職業選項（4d）：職業頁魔能祈喚、超魔法清單最後的卡片與計數。
-    globalScope.renderUserClassOptionViews?.();
-  }
-
-  /**
-   * 編輯視窗：把一個專長寫進內容庫（新增，或取代同 ID 的那一筆；remove 時刪掉），先重讀那一格、只改這一筆。
-   * 寫入成功後重列選單並立刻存角色（例如刪除時清掉的選擇）。回傳 writeLibrary 的結果。
-   */
-  async function commitFeat(feat, { remove = false, expectedRevision } = {}) {
-    const result = await writeLibrary(current => {
-      if (workspaceOptions && remove && current.feats.some(work => work.id === feat.id
-        && stableJson(work) !== stableJson(feat))) return { fail: { reason: "stale" } };
-      const exists = current.feats.some(item => item.id === feat.id);
-      const feats = remove ? current.feats.filter(item => item.id !== feat.id)
-        : exists ? current.feats.map(item => item.id === feat.id ? feat : item) : [...current.feats, feat];
-      if (!remove && !exists && feats.length > ADD_LIMITS.feats) return { fail: { reason: "limit", kind: "feats", limit: ADD_LIMITS.feats, over: feats.length - ADD_LIMITS.feats } };
-      return { next: { ...current, feats } };
-    }, { expectedRevision });
-    if (result.ok) {
-      refreshSheet();
-      globalScope.saveAllFields?.();
-    }
-    return result;
-  }
-
-  /**
-   * 自創法術的編輯視窗（tabletop-custom-spells.js）：把 values 寫進內容庫（spellId 省略是新增，給的話取代同編號那一筆）。
-   * 名稱不能和內建法術或內容庫裡其他自創法術相同。回傳 { ok: true, spell } 或 { ok: false, reason }；
-   * reason：duplicate（同名自創法術）、builtin（和內建法術同名）、not-found、invalid，與 writeLibrary 的原因。
-   */
-  // restore：另一個分頁剛刪了這一筆、玩家選「存回去」時，用原編號加回去。
-  function saveSpell(values, spellId = "", { restore = false, expected } = {}) {
-    if (writesLocked || globalScope.SHARE_MODE === true) return { ok: false, reason: "locked" };
-    let saved = null;
-    const result = writeLibrary(current => {
-      const previous = current.spells.find(spell => spell.spellId === spellId) || null;
-      const exists = Boolean(previous);
-      if (expected !== undefined && stableJson(expected) !== stableJson(previous)) return { fail: { reason: "stale" } };
-      if (spellId && !exists && !restore) return { fail: { reason: "not-found" } };
-      if (!exists && current.spells.length >= ADD_LIMITS.spells) return { fail: { reason: "limit", kind: "spells", limit: ADD_LIMITS.spells, over: current.spells.length + 1 - ADD_LIMITS.spells } };
-      const id = spellId || createSpellId(new Set(current.spells.map(spell => spell.spellId)));
-      // 編輯時保留這一版不認得的欄位（之後的版本新增的）。
-      const spell = normalizeSpell({ ...extrasOf(previous, SPELL_KEYS), resolution: previous?.resolution, ...values, spellId: id },
-        { left: EXTRA_LIMIT }, new Map(current.classes.map(record => [record.id, record])));
-      if (!spell) return { fail: { reason: "invalid" } };
-      if (isBuiltInSpellName(spell.nameZh)) return { fail: { reason: "builtin" } };
-      if (current.spells.some(item => item.spellId !== id && item.nameZh === spell.nameZh)) return { fail: { reason: "duplicate" } };
-      saved = spell;
-      return { next: { ...current, spells: exists ? current.spells.map(item => item.spellId === id ? spell : item) : [...current.spells, spell] } };
-    });
-    return afterLibraryWrite(result, written => {
-      if (!written.ok) return written;
-      refreshSheet();
-      activeOverview?.refresh();
-      return { ok: true, spell: copyState(saved) };
-    });
-  }
-
-  /** 刪除自創法術（確認視窗與清掉目前角色的選擇在 tabletop-custom-spells.js）：只改內容庫那一筆。 */
-  function removeSpell(spellId, { expected } = {}) {
-    if (writesLocked || globalScope.SHARE_MODE === true) return { ok: false, reason: "locked" };
-    const result = writeLibrary(current => {
-      const previous = current.spells.find(spell => spell.spellId === spellId);
-      if (!previous) return { fail: { reason: "not-found" } };
-      if (expected && stableJson(expected) !== stableJson(previous)) return { fail: { reason: "stale" } };
-      return { next: { ...current, spells: current.spells.filter(spell => spell.spellId !== spellId) } };
-    });
-    return afterLibraryWrite(result, saved => {
-      if (saved.ok) {
-        refreshSheet();
-        activeOverview?.refresh();
-      }
-      return saved;
-    });
-  }
 
   // 寫入失敗時編輯視窗顯示的原因（視窗保持開著）。
   function writeFailureMessage(result) {
-    if (libraryStatus !== "ok") return `無法儲存：${statusMessage(libraryStatus)}`;
+    if (session.libraryStatus !== "ok") return `無法儲存：${statusMessage(session.libraryStatus)}`;
     if (result.reason === "limit") return `無法儲存：自創專長已達上限（${ADD_LIMITS.feats} 個），可能是在其他分頁新增的。如需新增，請先刪除不需要的作品。`;
     if (result.reason === "bytes") return "自創房規資料庫已達容量上限。請先匯出備份，再刪除不需要的作品。";
     if (result.reason === "stale") return "自創房規資料庫已在其他分頁更新。已保留你的修改，請確認後再試。";
@@ -4287,7 +3115,7 @@ const UserLibraryFormat = (() => {
 
   // 編輯（featId 省略為新增）；回傳 "saved"、"deleted" 或 false（取消）。
   async function openFeatEditor(featId = null, trigger = null, onSaved = null) {
-    if (globalScope.SHARE_MODE === true || writesLocked || libraryStatus !== "ok") return false;
+    if (globalScope.SHARE_MODE === true || session.writesLocked || session.libraryStatus !== "ok") return false;
     const existing = featId ? session.state.feats.find(feat => feat.id === featId) || null : null;
     if (featId && !existing) return false;
     if (!existing && session.state.feats.length >= ADD_LIMITS.feats) return false;
@@ -5086,13 +3914,13 @@ const UserLibraryFormat = (() => {
     };
 
     function syncNotice() {
-      const unreadable = libraryStatus !== "ok";
+      const unreadable = session.libraryStatus !== "ok";
       notice.replaceChildren();
       notice.classList.toggle("user-library-banner--info", !unreadable);
       if (unreadable) {
         // 黃框已經說明：還在的讀不懂提示收掉，不蓋住儲存與取消。
         dismissStatusToast();
-        notice.append(element("strong", "", `⚠ ${STATUS_TEXT[libraryStatus].title}`), element("span", "", unreadableEditorMessage(libraryStatus)));
+        notice.append(element("strong", "", `⚠ ${STATUS_TEXT[session.libraryStatus].title}`), element("span", "", unreadableEditorMessage(session.libraryStatus)));
       } else if (externalChange) {
         const deleted = externalChange === "deleted";
         notice.append(element("strong", "", `ⓘ ${deleted ? "這個專長剛在其他分頁刪除了" : "這個專長剛在其他分頁儲存過"}`),
@@ -5150,7 +3978,7 @@ const UserLibraryFormat = (() => {
             globalScope.setTimeout(syncNotice, 0);
             return fail(writeFailureMessage({ reason }));
           };
-          if (libraryStatus !== "ok") return refuse(libraryStatus);
+          if (session.libraryStatus !== "ok") return refuse(session.libraryStatus);
           const feat = readDraft();
           if (!feat) return false;
           let expectedRevision;
@@ -5174,7 +4002,7 @@ const UserLibraryFormat = (() => {
           }
           // 先重讀、只改這一筆、再寫回；其他作品與頂層不認得的欄位照留。
           const written = await commitFeat(feat, { expectedRevision });
-          if (!written.ok) return libraryStatus !== "ok" ? refuse(libraryStatus) : fail(writeFailureMessage(written));
+          if (!written.ok) return session.libraryStatus !== "ok" ? refuse(session.libraryStatus) : fail(writeFailureMessage(written));
           onSaved?.(feat.id);
           return true;
         }
@@ -5666,7 +4494,7 @@ const UserLibraryFormat = (() => {
   // 從清單選 N 項只接名稱；按鈕說明：「已選：」清單列出每個選項的名稱與說明。
   function renderUserFeatureTabletopText(featureId, text, { overview = false } = {}) {
     const found = findClassFeature(featureId) || findSubclassFeature(featureId);
-    const picks = subclassPicks[featureId] || {};
+    const picks = session.subclassPicks[featureId] || {};
     const context = userFeatureTextContext(featureId);
     const values = getUserTextValues(context);
     const filled = substituteUserText(fillGrantNames(String(text ?? ""), found?.feature.grants, [picks]), values, context);
@@ -5713,11 +4541,11 @@ const UserLibraryFormat = (() => {
   function setRestOptionChoice(featureId, ids) {
     const found = findClassFeature(featureId) || findSubclassFeature(featureId);
     if (!found?.feature.optionSet || found.feature.armorMode) return false;
-    const picks = { ...(subclassPicks[featureId] || {}) };
+    const picks = { ...(session.subclassPicks[featureId] || {}) };
     if (ids.length) picks.options = [...ids];
     else delete picks.options;
-    if (Object.keys(picks).length) subclassPicks[featureId] = picks;
-    else delete subclassPicks[featureId];
+    if (Object.keys(picks).length) session.subclassPicks[featureId] = picks;
+    else delete session.subclassPicks[featureId];
     afterSubclassChoiceChange(null, found.feature);
     return true;
   }
@@ -5725,7 +4553,7 @@ const UserLibraryFormat = (() => {
   // ── 子職能力的玩家選（角色資料 __userContentPicks：{ 能力 ID: { saves|languages|resistances|advantage|mastery: [值…], options: [選項 ID…] } }） ──
   // 存的是每一格選的值（空字串是那一格還沒選），作品改了或刪了照樣保留（作品回來就恢復；14.7 多出來的值保留並標示）。
   // options（4c）是選項清單勾的選項 ID（<能力 ID>-o<n>，照勾選先後，沒有空字串）。
-  let subclassPicks = {};
+
   // 選項庫的每一次（21.37）也存在這裡：鍵是選取 ID（<庫 ID>-o<n>，第 2 次起接 @k），值有給予法術的 spell<n>、spellAbility 與備註 note（≤20 字）。
   const CONTENT_PICK_KEYS = Object.freeze([...PICK_KEYS, "mastery", "options", "note", "feat"]);
   const CONTENT_PICKS_MAX = 300;
@@ -5744,7 +4572,7 @@ const UserLibraryFormat = (() => {
   /** 存檔用（autosave、JSON、分享）：只寫有選值的。 */
   function getContentPicksState() {
     const result = {};
-    Object.entries(subclassPicks).forEach(([id, picks]) => {
+    Object.entries(session.subclassPicks).forEach(([id, picks]) => {
       const entry = {};
       Object.keys(picks || {}).filter(isContentPickKey).forEach(key => {
         const list = Array.isArray(picks?.[key]) ? [...picks[key]] : [];
@@ -5759,7 +4587,7 @@ const UserLibraryFormat = (() => {
 
   /** 套用角色資料（applyStateObject）：沒有這個欄位時清空。格式已由 isValidPickState 檢查過。 */
   function setContentPicksState(value) {
-    subclassPicks = isPlainObject(value) ? copyState(value) : {};
+    session.subclassPicks = isPlainObject(value) ? copyState(value) : {};
     invalidateGrants();
   }
 
@@ -5815,7 +4643,7 @@ const UserLibraryFormat = (() => {
   }
 
   // 單選組的後續選擇沿用專長格與給予法術，依選項永久 ID 保存，切換時只啟用目前的分支。
-  function classOptionChoiceSource({ record, feature, id, level }, picks = subclassPicks) {
+  function classOptionChoiceSource({ record, feature, id, level }, picks = session.subclassPicks) {
     if (feature.optionSet?.mode !== "single" || feature.armorMode || level < feature.level) return null;
     const selected = subclassOptionState(record, feature, id, level, picks[id]?.options || []);
     const option = effectiveSubclassOptions(selected)[0];
@@ -5827,7 +4655,7 @@ const UserLibraryFormat = (() => {
     return { id: option.id, feature: { name: option.item.name, level: feature.level, ...grant } };
   }
 
-  function classChoiceSources(entries, picks = subclassPicks) {
+  function classChoiceSources(entries, picks = session.subclassPicks) {
     return entries.flatMap(entry => {
       const choice = classOptionChoiceSource(entry, picks);
       return choice ? [entry, { ...entry, ...choice }] : [entry];
@@ -5840,18 +4668,18 @@ const UserLibraryFormat = (() => {
   }
 
   function getClassFeatSelection(featureId) {
-    return isClassPickSource(featureId) ? subclassPicks[featureId]?.feat?.[0] || "" : "";
+    return isClassPickSource(featureId) ? session.subclassPicks[featureId]?.feat?.[0] || "" : "";
   }
 
   function setClassFeatSelection(featureId, featId) {
     if (globalScope.SHARE_MODE === true || typeof featId !== "string") return false;
     const entry = classChoiceSources(activeUserClassFeatures()).find(item => item.id === featureId && item.feature.feat);
     if (!entry || (featId && globalScope.getFeatRules?.(featId)?.type !== entry.feature.feat)) return false;
-    const picks = { ...subclassPicks[featureId] };
+    const picks = { ...session.subclassPicks[featureId] };
     if (featId) picks.feat = [featId];
     else delete picks.feat;
-    if (Object.keys(picks).length) subclassPicks[featureId] = picks;
-    else delete subclassPicks[featureId];
+    if (Object.keys(picks).length) session.subclassPicks[featureId] = picks;
+    else delete session.subclassPicks[featureId];
     invalidateGrants();
     return true;
   }
@@ -5910,7 +4738,7 @@ const UserLibraryFormat = (() => {
       if (hp) start.temporaryHp = hp.kind === "fixed" ? hp.value
         : (hp.kind === "classLevel" ? level : globalScope.getCharacterTotalLevel?.() || level) * (hp.multiplier || 1);
       const context = subclassNameContext(classId, work.table, level);
-      const text = fillGrantNames(feature.summary || feature.text, feature.grants, [subclassPicks[id] || {}]);
+      const text = fillGrantNames(feature.summary || feature.text, feature.grants, [session.subclassPicks[id] || {}]);
       const summary = textBlocks(substituteUserText(text, getUserTextValues(context), context))
         .filter(block => block.kind !== "spacer").map(block => plainInline(block.text)).join("\n");
       return toToggleStateDefinition(id, definition, { kind: record ? "user-class" : "user-subclass", classId, featureId: id }, start, summary);
@@ -5922,7 +4750,7 @@ const UserLibraryFormat = (() => {
       const values = getUserTextValues();
       const hp = definition.temporaryHp;
       if (hp) start.temporaryHp = hp.kind === "fixed" ? hp.value : values.等級 * (hp.multiplier || 1);
-      const text = substituteUserText(fillGrantNames(trait.summary || trait.text, trait.grants, [subclassPicks[id] || {}]), values);
+      const text = substituteUserText(fillGrantNames(trait.summary || trait.text, trait.grants, [session.subclassPicks[id] || {}]), values);
       const summary = textBlocks(text).filter(block => block.kind !== "spacer").map(block => plainInline(block.text)).join("\n");
       definitions.push(toToggleStateDefinition(id, definition, { kind: "user-race", raceId: race.id, featureId: id }, start, summary));
     }
@@ -5959,7 +4787,7 @@ const UserLibraryFormat = (() => {
    * 一項能力的選項狀態（level 是職業等級）：count 能選幾項；stored 存檔裡的值（照勾選先後）；valid 還在清單上的；
    * effective 生效的（valid 的前 count 個）；over 超過數量的；missing 找不到的（選項被刪、整份清單被拿掉）。
    */
-  function subclassOptionState(owner, feature, featureId, level, stored = subclassPicks[featureId]?.options || []) {
+  function subclassOptionState(owner, feature, featureId, level, stored = session.subclassPicks[featureId]?.options || []) {
     const set = feature.armorMode ? null : feature.optionSet || null;
     const items = set ? set.items.map(item => ({ item, id: subclassOptionId(featureId, item) })) : [];
     const known = new Set(items.map(entry => entry.id));
@@ -6042,12 +4870,12 @@ const UserLibraryFormat = (() => {
   }
 
   function getArmorModeChoice(featureId) {
-    const pick = subclassPicks[featureId]?.armorMode;
+    const pick = session.subclassPicks[featureId]?.armorMode;
     return isArmorModePick(featureId, pick) ? { ...pick } : null;
   }
 
   function isArmorModeBoundUid(uid) {
-    return typeof uid === "string" && Object.keys(subclassPicks).some(id => getArmorModeChoice(id)?.uid === uid);
+    return typeof uid === "string" && Object.keys(session.subclassPicks).some(id => getArmorModeChoice(id)?.uid === uid);
   }
 
   const eligibleArmorModeArmor = ({ classId, feature }) => feature.armorMode
@@ -6057,7 +4885,7 @@ const UserLibraryFormat = (() => {
   const armorModeWearing = (wildShape = globalScope.TabletopMode?.getWildShapeEquipmentWear?.()) => !wildShape || wildShape.armor === true;
 
   function setArmorModeChoice(featureId, uid, optionId, { restKind = "" } = {}) {
-    if (writesLocked || globalScope.SHARE_MODE === true || !isArmorModePick(featureId, { uid, optionId })
+    if (session.writesLocked || globalScope.SHARE_MODE === true || !isArmorModePick(featureId, { uid, optionId })
       || !["", "shortRest", "longRest"].includes(restKind) || !armorModeWearing()) return false;
     const entry = activeUserClassFeatures().find(item => item.id === featureId);
     if (!entry || !armorModeOption(entry, optionId) || eligibleArmorModeArmor(entry)?.uid !== uid) return false;
@@ -6065,7 +4893,7 @@ const UserLibraryFormat = (() => {
     if (current?.uid === uid && current.optionId === optionId) return true;
     const when = entry.feature.optionSet.changeOn;
     if (current && (when === "never" || !restKind || (when === "longRest" && restKind !== "longRest"))) return false;
-    subclassPicks[featureId] = { ...subclassPicks[featureId], armorMode: { uid, optionId } };
+    session.subclassPicks[featureId] = { ...session.subclassPicks[featureId], armorMode: { uid, optionId } };
     invalidateGrants();
     return true;
   }
@@ -6108,7 +4936,7 @@ const UserLibraryFormat = (() => {
   let subclassStateGrantCache = null;
 
   function featureGrantSource(grants, source) {
-    const stored = subclassPicks[source.id] || {};
+    const stored = session.subclassPicks[source.id] || {};
     const picks = cleanPicks(grants, stored);
     const masteries = (Array.isArray(stored.mastery) ? stored.mastery : []).slice(0, grants.weaponMastery || 0).filter(Boolean);
     return { source, effects: resolveGrants(grants, picks), picks, masteries };
@@ -6191,14 +5019,14 @@ const UserLibraryFormat = (() => {
 
   // 改了某一格：存回 subclassPicks，重畫這段的說明，重算給予（豁免自動勾、精通、提醒）並存檔。
   function onSubclassPickChange(section, featureId, key, index, value) {
-    const picks = subclassPicks[featureId] = { ...(subclassPicks[featureId] || {}) };
+    const picks = session.subclassPicks[featureId] = { ...(session.subclassPicks[featureId] || {}) };
     const list = Array.isArray(picks[key]) ? [...picks[key]] : [];
     while (list.length <= index) list.push("");
     list[index] = value;
     while (list.length && !list[list.length - 1]) list.pop();
     if (list.length) picks[key] = list;
     else delete picks[key];
-    if (!Object.keys(picks).length) delete subclassPicks[featureId];
+    if (!Object.keys(picks).length) delete session.subclassPicks[featureId];
     afterSubclassChoiceChange(section);
   }
 
@@ -6206,7 +5034,7 @@ const UserLibraryFormat = (() => {
   function onSubclassOptionChange(section, featureId, optionId, checked, single) {
     const found = findClassFeature(featureId) || findSubclassFeature(featureId);
     if (found?.feature.armorMode) return;
-    const picks = { ...(subclassPicks[featureId] || {}) };
+    const picks = { ...(session.subclassPicks[featureId] || {}) };
     let list = Array.isArray(picks.options) ? picks.options.filter(id => id !== optionId) : [];
     if (checked) list = single ? [optionId] : [...list, optionId];
     // 找不到的選項太多時（作品刪了很多項），先拿掉最早的那些，存檔照樣在上限內。
@@ -6214,8 +5042,8 @@ const UserLibraryFormat = (() => {
     while (list.length > SUBCLASS_LIMITS.learnOptions[1] && list.some(id => !known.has(id))) list.splice(list.findIndex(id => !known.has(id)), 1);
     if (list.length) picks.options = list;
     else delete picks.options;
-    if (Object.keys(picks).length) subclassPicks[featureId] = picks;
-    else delete subclassPicks[featureId];
+    if (Object.keys(picks).length) session.subclassPicks[featureId] = picks;
+    else delete session.subclassPicks[featureId];
     afterSubclassChoiceChange(section, found?.feature);
   }
 
@@ -6241,7 +5069,7 @@ const UserLibraryFormat = (() => {
     const found = findClassFeature(featureId) || findSubclassFeature(featureId);
     if (!found) return;
     const { feature } = found;
-    const picks = subclassPicks[featureId] || {};
+    const picks = session.subclassPicks[featureId] || {};
     const focusedId = section.contains(document.activeElement) ? document.activeElement.id : "";
     Array.from(section.children).filter(child => child.tagName !== "H3").forEach(child => child.remove());
     const context = found.record ? subclassNameContext(found.record.id, found.record.table, null) : contextForSubclass(found.subclass, null);
@@ -6265,7 +5093,7 @@ const UserLibraryFormat = (() => {
     appendFeaturePickGroups(section, featureId, feature, groups, picks);
     const option = found.record && classOptionChoiceSource({ ...found, id: featureId, level: spellLevel });
     if (option?.feature.spells) {
-      const selected = subclassPicks[option.id] || {};
+      const selected = session.subclassPicks[option.id] || {};
       const choices = spellPickGroups(option.feature, selected).map(group => ({
         ...group, staleSuffix: USER_PICK_STALE_SUFFIX.pick,
         options: group.options.filter(item => item.value !== selected[group.key === "spell1" ? "spell2" : "spell1"]?.[0])
@@ -6446,7 +5274,7 @@ const UserLibraryFormat = (() => {
   function featureGrantPickIssues(feature, id, lead) {
     if (!feature.grants) return [];
     const issues = [];
-    const picks = subclassPicks[id] || {};
+    const picks = session.subclassPicks[id] || {};
     const target = index => ({ tab: "basic", selector: `#${CSS.escape(`${id}-pick-${index}`)}`, focusSelector: `#${CSS.escape(`${id}-pick-${index}`)}` });
     const check = (key, label, count, options) => {
       const stored = Array.isArray(picks[key]) ? picks[key] : [];
@@ -6484,43 +5312,6 @@ const UserLibraryFormat = (() => {
   const subclassCountForClass = (classId, exceptId = "") => (session.state.subclasses || []).filter(subclass => subclass.class === classId && subclass.id !== exceptId).length;
   const subclassTextLength = subclass => subclass.features.reduce((total, feature) => total + feature.text.length, 0);
 
-  async function commitSubclass(subclass, { remove = false, expectedRevision } = {}) {
-    const result = await writeLibrary(current => {
-      if (workspaceOptions && remove && current.subclasses.some(work => work.id === subclass.id
-        && stableJson(work) !== stableJson(subclass))) return { fail: { reason: "stale" } };
-      const list = current.subclasses || [];
-      const exists = list.some(item => item.id === subclass.id);
-      const subclasses = remove ? list.filter(item => item.id !== subclass.id)
-        : exists ? list.map(item => item.id === subclass.id ? subclass : item) : [...list, subclass];
-      if (!remove && !exists && subclasses.length > ADD_LIMITS.subclasses) return { fail: { reason: "limit", kind: "subclasses", limit: ADD_LIMITS.subclasses, over: subclasses.length - ADD_LIMITS.subclasses } };
-      if (!remove && !exists && subclasses.filter(item => item.class === subclass.class).length > SUBCLASS_LIMITS.perClass) {
-        return { fail: { reason: "limit", kind: "subclasses", limit: SUBCLASS_LIMITS.perClass, perClass: true } };
-      }
-      return { next: { ...current, subclasses } };
-    }, { expectedRevision });
-    if (result.ok) {
-      refreshSubclassSheet();
-      globalScope.saveAllFields?.();
-    }
-    return result;
-  }
-
-  // 子職改了（新增、編輯、刪除、其他分頁）：子職選單、職業頁、規則與提醒重算。
-  function refreshSubclassSheet({ classChanged = false } = {}) {
-    if (typeof document === "undefined") return;
-    if (classChanged) {
-      globalScope.updateHitDieLabel?.();
-      globalScope.syncHitDiceCountToLevel?.({ preserveCurrent: true });
-      globalScope.syncClassSaveProficiencies?.();
-      globalScope.syncClassToolRows?.();
-      globalScope.refreshWeaponSelections?.();
-      globalScope.MulticlassUI?.render?.();
-    }
-    globalScope.applySubclassChange?.();
-    refreshSheet();
-    globalScope.TabletopMode?.refresh?.();
-  }
-
   const subclassInUse = subclassId => document.getElementById("subclass")?.value === subclassId;
 
   async function confirmSubclassDelete(subclass, trigger) {
@@ -6539,7 +5330,7 @@ const UserLibraryFormat = (() => {
   }
 
   function subclassWriteFailureMessage(result) {
-    if (libraryStatus !== "ok") return `無法儲存：${statusMessage(libraryStatus)}`;
+    if (session.libraryStatus !== "ok") return `無法儲存：${statusMessage(session.libraryStatus)}`;
     if (result.reason === "limit") return result.perClass ? `無法儲存：這個職業的自創子職已達上限（${SUBCLASS_LIMITS.perClass} 個），可能是在其他分頁新增的。`
       : `無法儲存：自創子職已達上限（${ADD_LIMITS.subclasses} 個），可能是在其他分頁新增的。如需新增，請先刪除不需要的作品。`;
     return writeFailureMessage(result);
@@ -8311,7 +7102,7 @@ const UserLibraryFormat = (() => {
 
   // 編輯（subclassId 省略為新增，classId 是新增時預設的職業）；回傳 "saved"、"deleted" 或 false（取消）。
   async function openSubclassEditor(subclassId = null, trigger = null) {
-    if (globalScope.SHARE_MODE === true || writesLocked || libraryStatus !== "ok") return false;
+    if (globalScope.SHARE_MODE === true || session.writesLocked || session.libraryStatus !== "ok") return false;
     const existing = subclassId ? subclassById(subclassId) : null;
     if (subclassId && !existing) return false;
     if (existing && isUserClassId(existing.class) && !classById(existing.class)) {
@@ -9068,12 +7859,12 @@ const UserLibraryFormat = (() => {
       return !stored ? "deleted" : stableJson(stored) !== stableJson(base) ? "changed" : null;
     };
     function syncNotice() {
-      const unreadable = libraryStatus !== "ok";
+      const unreadable = session.libraryStatus !== "ok";
       notice.replaceChildren();
       notice.classList.toggle("user-library-banner--info", !unreadable);
       if (unreadable) {
         dismissStatusToast();
-        notice.append(element("strong", "", `⚠ ${STATUS_TEXT[libraryStatus].title}`), element("span", "", unreadableEditorMessage(libraryStatus)));
+        notice.append(element("strong", "", `⚠ ${STATUS_TEXT[session.libraryStatus].title}`), element("span", "", unreadableEditorMessage(session.libraryStatus)));
       } else if (externalChange) {
         const deleted = externalChange === "deleted";
         notice.append(element("strong", "", `ⓘ ${deleted ? "這個子職剛在其他分頁刪除了" : "這個子職剛在其他分頁儲存過"}`),
@@ -9126,7 +7917,7 @@ const UserLibraryFormat = (() => {
             globalScope.setTimeout(syncNotice, 0);
             return fail(subclassWriteFailureMessage({ reason }));
           };
-          if (libraryStatus !== "ok") return refuse(libraryStatus);
+          if (session.libraryStatus !== "ok") return refuse(session.libraryStatus);
           const subclass = readDraft();
           if (!subclass) return false;
           let expectedRevision;
@@ -9148,7 +7939,7 @@ const UserLibraryFormat = (() => {
             }
           }
           const written = await commitSubclass(subclass, { expectedRevision });
-          if (!written.ok) return libraryStatus !== "ok" ? refuse(libraryStatus) : fail(subclassWriteFailureMessage(written));
+          if (!written.ok) return session.libraryStatus !== "ok" ? refuse(session.libraryStatus) : fail(subclassWriteFailureMessage(written));
           return true;
         }
       });
@@ -9271,7 +8062,7 @@ const UserLibraryFormat = (() => {
   // 跑團用的特質文字：給予選的值換成這項特質選的值（{名稱} 留著，跑團顯示時才填數字）。
   function raceTraitTemplate(traitId, text) {
     const found = findSubclassFeature(traitId);
-    return fillGrantNames(String(text ?? ""), found?.feature.grants, [subclassPicks[traitId] || {}]);
+    return fillGrantNames(String(text ?? ""), found?.feature.grants, [session.subclassPicks[traitId] || {}]);
   }
 
   // raceText 的形狀：種族頁 html、特質的純文字、按鈕說明（getter：跑團顯示時才代入選的值）、跑團提示（getter：填目前的數值）、PDF 行。
@@ -9335,7 +8126,7 @@ const UserLibraryFormat = (() => {
       const source = { kind: "race", id, label: trait.name };
       const sources = includeStates ? stateEffectSources(trait, source) : [];
       if (trait.grants) {
-        const stored = subclassPicks[id] || {};
+        const stored = session.subclassPicks[id] || {};
         const picks = cleanPicks(trait.grants, stored);
         const masteries = (Array.isArray(stored.mastery) ? stored.mastery : []).slice(0, trait.grants.weaponMastery || 0).filter(Boolean);
         sources.push({ source, effects: resolveGrants(trait.grants, picks), picks, masteries });
@@ -9355,7 +8146,7 @@ const UserLibraryFormat = (() => {
   function grantPickIssues(id, feature, lead) {
     const issues = [];
     if (!feature.grants) return issues;
-    const picks = subclassPicks[id] || {};
+    const picks = session.subclassPicks[id] || {};
     const target = index => ({ tab: "basic", selector: `#${CSS.escape(`${id}-pick-${index}`)}`, focusSelector: `#${CSS.escape(`${id}-pick-${index}`)}` });
     const check = (key, label, count, options) => {
       const stored = Array.isArray(picks[key]) ? picks[key] : [];
@@ -9569,20 +8360,20 @@ const UserLibraryFormat = (() => {
         });
       }
       activeSubclassFeatures().filter(({ feature }) => feature.spells?.length).forEach(({ subclass, feature, id, level, classId }) => {
-        collect(feature, id, subclassPicks[id], level, "", { kind: "subclass", name: feature.name, owner: subclass.name, classId });
+        collect(feature, id, session.subclassPicks[id], level, "", { kind: "subclass", name: feature.name, owner: subclass.name, classId });
       });
       classChoiceSources(activeUserClassFeatures()).filter(({ feature }) => feature.spells?.length).forEach(({ record, feature, id, level, classId }) => {
-        collect(feature, id, subclassPicks[id], level, "", { kind: "class", name: feature.name, owner: record.name, classId });
+        collect(feature, id, session.subclassPicks[id], level, "", { kind: "class", name: feature.name, owner: record.name, classId });
       });
       const raceLevel = typeof document === "undefined" ? 0 : characterLevelForRace();
       activeRaceTraits().filter(({ trait }) => trait.spells?.length).forEach(({ race, trait, id }) => {
-        collect(trait, id, subclassPicks[id], raceLevel, "", { kind: "race", name: trait.name, owner: race.name });
+        collect(trait, id, session.subclassPicks[id], raceLevel, "", { kind: "race", name: trait.name, owner: race.name });
       });
       // 選項庫（21.37）：生效的每一次；玩家選的法術每一次各自給，指定的法術只在第一次給（重複選不重複給）。
       effectiveLibraryOptions().filter(({ option }) => option.spells?.length).forEach(({ library, option, entries, level, classId }) => {
         entries.forEach((entry, index) => {
           const holder = index === 0 ? option : { ...option, spells: option.spells.filter(row => row.pick) };
-          collect(holder, libraryOptionId(library, option), subclassPicks[entry.pickId], level, entry.k > 1 ? `@${entry.k}` : "",
+          collect(holder, libraryOptionId(library, option), session.subclassPicks[entry.pickId], level, entry.k > 1 ? `@${entry.k}` : "",
             { kind: "option", name: option.name, owner: library.name, ...(classId ? { classId } : {}) });
         });
       });
@@ -9604,7 +8395,7 @@ const UserLibraryFormat = (() => {
    * 子職能力、種族特質給予法術的缺項：施法屬性、法術還沒選或已不在清單（列的取得等級還沒到不提醒）。level 是那一處的等級（職業或角色等級）。
    */
   function spellPickIssues(id, holder, lead, level, abilityLevel) {
-    const picks = subclassPicks[id] || {};
+    const picks = session.subclassPicks[id] || {};
     return spellPickGroups(holder, picks, abilityLevel).filter(group => !group.hidden && (group.minLevel || 0) <= level).flatMap(group => {
       const value = Array.isArray(picks[group.key]) ? picks[group.key][0] || "" : "";
       const selector = `#${CSS.escape(`${id}-pick-${group.key}-1`)}`;
@@ -9637,30 +8428,6 @@ const UserLibraryFormat = (() => {
   const builtinRaceNameList = () => Object.values(globalScope.getAllRaceRules?.() || {}).filter(rules => rules.source !== "user").map(rules => rules.name);
   const raceInUse = raceId => typeof document !== "undefined" && document.getElementById("race")?.value === raceId;
 
-  async function commitRace(race, { remove = false, expectedRevision } = {}) {
-    const result = await writeLibrary(current => {
-      if (workspaceOptions && remove && current.races.some(work => work.id === race.id
-        && stableJson(work) !== stableJson(race))) return { fail: { reason: "stale" } };
-      const list = current.races || [];
-      const exists = list.some(item => item.id === race.id);
-      const races = remove ? list.filter(item => item.id !== race.id) : exists ? list.map(item => item.id === race.id ? race : item) : [...list, race];
-      if (!remove && !exists && races.length > ADD_LIMITS.races) return { fail: { reason: "limit", kind: "races", limit: ADD_LIMITS.races, over: races.length - ADD_LIMITS.races } };
-      return { next: { ...current, races } };
-    }, { expectedRevision });
-    if (result.ok) {
-      refreshRaceSheet();
-      globalScope.saveAllFields?.();
-    }
-    return result;
-  }
-
-  // 種族改了（新增、編輯、刪除、其他分頁）：種族選單、種族頁、速度、體型、資源與提醒重算（index.html 的 applyUserRaceChange）。
-  function refreshRaceSheet() {
-    if (typeof document === "undefined") return;
-    globalScope.applyUserRaceChange?.();
-    refreshSheet();
-  }
-
   async function confirmRaceDelete(race, trigger) {
     const restore = DELETE_RESTORE_TEXT;
     const message = raceInUse(race.id)
@@ -9674,14 +8441,14 @@ const UserLibraryFormat = (() => {
   }
 
   function raceWriteFailureMessage(result) {
-    if (libraryStatus !== "ok") return `無法儲存：${statusMessage(libraryStatus)}`;
+    if (session.libraryStatus !== "ok") return `無法儲存：${statusMessage(session.libraryStatus)}`;
     if (result.reason === "limit") return `無法儲存：自創種族已達上限（${ADD_LIMITS.races} 個），可能是在其他分頁新增的。如需新增，請先刪除不需要的作品。`;
     return writeFailureMessage(result);
   }
 
   // 編輯（raceId 省略為新增）；回傳 "saved"、"deleted" 或 false（取消）。
   async function openRaceEditor(raceId = null, trigger = null) {
-    if (globalScope.SHARE_MODE === true || writesLocked || libraryStatus !== "ok") return false;
+    if (globalScope.SHARE_MODE === true || session.writesLocked || session.libraryStatus !== "ok") return false;
     const existing = raceId ? raceById(raceId) : null;
     if (raceId && !existing) return false;
     if (!existing && (session.state.races || []).length >= ADD_LIMITS.races) return false;
@@ -10188,12 +8955,12 @@ const UserLibraryFormat = (() => {
       return !stored ? "deleted" : stableJson(stored) !== stableJson(base) ? "changed" : null;
     };
     function syncNotice() {
-      const unreadable = libraryStatus !== "ok";
+      const unreadable = session.libraryStatus !== "ok";
       notice.replaceChildren();
       notice.classList.toggle("user-library-banner--info", !unreadable);
       if (unreadable) {
         dismissStatusToast();
-        notice.append(element("strong", "", `⚠ ${STATUS_TEXT[libraryStatus].title}`), element("span", "", unreadableEditorMessage(libraryStatus)));
+        notice.append(element("strong", "", `⚠ ${STATUS_TEXT[session.libraryStatus].title}`), element("span", "", unreadableEditorMessage(session.libraryStatus)));
       } else if (externalChange) {
         const deleted = externalChange === "deleted";
         notice.append(element("strong", "", `ⓘ ${deleted ? "這個種族剛在其他分頁刪除了" : "這個種族剛在其他分頁儲存過"}`),
@@ -10246,7 +9013,7 @@ const UserLibraryFormat = (() => {
             globalScope.setTimeout(syncNotice, 0);
             return fail(raceWriteFailureMessage({ reason }));
           };
-          if (libraryStatus !== "ok") return refuse(libraryStatus);
+          if (session.libraryStatus !== "ok") return refuse(session.libraryStatus);
           const race = readDraft();
           if (!race) return false;
           let expectedRevision;
@@ -10268,7 +9035,7 @@ const UserLibraryFormat = (() => {
             }
           }
           const written = await commitRace(race, { expectedRevision });
-          if (!written.ok) return libraryStatus !== "ok" ? refuse(libraryStatus) : fail(raceWriteFailureMessage(written));
+          if (!written.ok) return session.libraryStatus !== "ok" ? refuse(session.libraryStatus) : fail(raceWriteFailureMessage(written));
           return true;
         }
       });
@@ -10301,11 +9068,10 @@ const UserLibraryFormat = (() => {
   // getBackgroundRules／getBackgroundText／getBackgroundSource 不用改：屬性加值、專長列、技能自動勾選、工具列、魔法學徒的預設列表、
   // 購點、背景選擇記憶、技能提醒與 PDF 都照內建背景的路讀。背景頁的內建路是 innerHTML 拼字串，自創背景改走這裡的 DOM（renderBackgroundFeature）。
   let appliedBackgroundIds = [];
-  // 本機搬家寫不進內容庫時（21.35 #25），這次開頁只掛在記憶體的舊自訂背景：不寫內容庫、不在總覽、不分享；index.html 同時暫停自動存檔。
-  let transientBackgrounds = [];
+
   const backgroundById = id => (session.state.backgrounds || []).find(background => background.id === id)
-    || transientBackgrounds.find(background => background.id === id) || null;
-  const shownBackgrounds = () => [...(session.state.backgrounds || []), ...transientBackgrounds.filter(item => !(session.state.backgrounds || []).some(other => other.id === item.id))];
+    || session.transientBackgrounds.find(background => background.id === id) || null;
+  const shownBackgrounds = () => [...(session.state.backgrounds || []), ...session.transientBackgrounds.filter(item => !(session.state.backgrounds || []).some(other => other.id === item.id))];
   const backgroundStores = () => ({ rules: typeof backgroundRules === "undefined" ? null : backgroundRules,
     text: typeof backgroundText === "undefined" ? null : backgroundText });
   const builtinBackgroundRules = () => {
@@ -10379,7 +9145,7 @@ const UserLibraryFormat = (() => {
 
   /** 本機搬家寫不進內容庫時（index.html，21.35 #25）：這些舊自訂背景只掛在這一頁的記憶體。傳空陣列拿掉。 */
   function setTransientBackgrounds(list) {
-    transientBackgrounds = (Array.isArray(list) ? list : []).map(item => normalizeBackground(item)).filter(Boolean);
+    session.transientBackgrounds = (Array.isArray(list) ? list : []).map(item => normalizeBackground(item)).filter(Boolean);
     detachBackgrounds();
     attachBackgrounds();
     globalScope.syncUserBackgroundOptions?.();
@@ -10470,34 +9236,6 @@ const UserLibraryFormat = (() => {
     return Boolean(background && background.feat.id === featId);
   };
 
-  async function commitBackground(background, { remove = false, expectedRevision } = {}) {
-    const result = await writeLibrary(current => {
-      if (workspaceOptions && remove && current.backgrounds.some(work => work.id === background.id
-        && stableJson(work) !== stableJson(background))) return { fail: { reason: "stale" } };
-      const list = current.backgrounds || [];
-      const exists = list.some(item => item.id === background.id);
-      const backgrounds = remove ? list.filter(item => item.id !== background.id) : exists ? list.map(item => item.id === background.id ? background : item) : [...list, background];
-      if (!remove && !exists && backgrounds.length > ADD_LIMITS.backgrounds) {
-        return { fail: { reason: "limit", kind: "backgrounds", limit: ADD_LIMITS.backgrounds, over: backgrounds.length - ADD_LIMITS.backgrounds } };
-      }
-      return { next: { ...current, backgrounds } };
-    }, { expectedRevision });
-    if (result.ok) {
-      // 寫進內容庫之後，同 ID 的暫時背景（本機搬家沒寫進去的）就不需要了。
-      if (transientBackgrounds.some(item => item.id === background.id)) setTransientBackgrounds(transientBackgrounds.filter(item => item.id !== background.id));
-      refreshBackgroundSheet();
-      globalScope.saveAllFields?.();
-    }
-    return result;
-  }
-
-  // 背景改了（新增、編輯、刪除、其他分頁）：背景選單、背景頁、專長列、工具列與提醒重算（index.html 的 applyUserBackgroundChange）。
-  function refreshBackgroundSheet() {
-    if (typeof document === "undefined") return;
-    globalScope.applyUserBackgroundChange?.();
-    refreshSheet();
-  }
-
   async function confirmBackgroundDelete(background, trigger) {
     const restore = DELETE_RESTORE_TEXT;
     const message = backgroundInUse(background.id)
@@ -10511,7 +9249,7 @@ const UserLibraryFormat = (() => {
   }
 
   function backgroundWriteFailureMessage(result) {
-    if (libraryStatus !== "ok") return `無法儲存：${statusMessage(libraryStatus)}`;
+    if (session.libraryStatus !== "ok") return `無法儲存：${statusMessage(session.libraryStatus)}`;
     if (result.reason === "limit") return `無法儲存：自創背景已達上限（${ADD_LIMITS.backgrounds} 個），可能是在其他分頁新增的。如需新增，請先刪除不需要的作品。`;
     return writeFailureMessage(result);
   }
@@ -10524,7 +9262,7 @@ const UserLibraryFormat = (() => {
 
   // 編輯（backgroundId 省略為新增）；回傳 "saved"、"deleted" 或 false（取消）。入口只在「自創房規資料庫」總覽（21.6）。
   async function openBackgroundEditor(backgroundId = null, trigger = null) {
-    if (globalScope.SHARE_MODE === true || writesLocked || libraryStatus !== "ok") return false;
+    if (globalScope.SHARE_MODE === true || session.writesLocked || session.libraryStatus !== "ok") return false;
     const existing = backgroundId ? (session.state.backgrounds || []).find(background => background.id === backgroundId) || null : null;
     if (backgroundId && !existing) return false;
     if (!existing && (session.state.backgrounds || []).length >= ADD_LIMITS.backgrounds) return false;
@@ -10753,12 +9491,12 @@ const UserLibraryFormat = (() => {
       return !stored ? "deleted" : stableJson(stored) !== stableJson(base) ? "changed" : null;
     };
     function syncNotice() {
-      const unreadable = libraryStatus !== "ok";
+      const unreadable = session.libraryStatus !== "ok";
       notice.replaceChildren();
       notice.classList.toggle("user-library-banner--info", !unreadable);
       if (unreadable) {
         dismissStatusToast();
-        notice.append(element("strong", "", `⚠ ${STATUS_TEXT[libraryStatus].title}`), element("span", "", unreadableEditorMessage(libraryStatus)));
+        notice.append(element("strong", "", `⚠ ${STATUS_TEXT[session.libraryStatus].title}`), element("span", "", unreadableEditorMessage(session.libraryStatus)));
       } else if (externalChange) {
         const deleted = externalChange === "deleted";
         notice.append(element("strong", "", `ⓘ ${deleted ? "這個背景剛在其他分頁刪除了" : "這個背景剛在其他分頁儲存過"}`),
@@ -10812,7 +9550,7 @@ const UserLibraryFormat = (() => {
             globalScope.setTimeout(syncNotice, 0);
             return fail(backgroundWriteFailureMessage({ reason }));
           };
-          if (libraryStatus !== "ok") return refuse(libraryStatus);
+          if (session.libraryStatus !== "ok") return refuse(session.libraryStatus);
           const background = readDraft();
           if (!background) return false;
           let expectedRevision;
@@ -10834,7 +9572,7 @@ const UserLibraryFormat = (() => {
             }
           }
           const written = await commitBackground(background, { expectedRevision });
-          if (!written.ok) return libraryStatus !== "ok" ? refuse(libraryStatus) : fail(backgroundWriteFailureMessage(written));
+          if (!written.ok) return session.libraryStatus !== "ok" ? refuse(session.libraryStatus) : fail(backgroundWriteFailureMessage(written));
           saved = background;
           return true;
         }
@@ -11285,27 +10023,6 @@ const UserLibraryFormat = (() => {
 
   // ── 自訂職業選項的編輯視窗（「自創房規資料庫」總覽的職業選項組進來；入口只在總覽，21.6） ──
 
-  async function commitClassOption(option, { remove = false, expectedRevision } = {}) {
-    const result = await writeLibrary(current => {
-      if (workspaceOptions && remove && current.classOptions.some(work => work.id === option.id
-        && stableJson(work) !== stableJson(option))) return { fail: { reason: "stale" } };
-      const list = current.classOptions || [];
-      const exists = list.some(item => item.id === option.id);
-      const classOptions = remove ? list.filter(item => item.id !== option.id)
-        : exists ? list.map(item => item.id === option.id ? option : item) : [...list, option];
-      const sameKind = classOptions.filter(item => item.kind === option.kind).length;
-      if (!remove && !exists && sameKind > CLASS_OPTION_ADD_LIMITS[option.kind]) {
-        return { fail: { reason: "limit", kind: "classOptions", optionKind: option.kind, limit: CLASS_OPTION_ADD_LIMITS[option.kind], over: sameKind - CLASS_OPTION_ADD_LIMITS[option.kind] } };
-      }
-      return { next: { ...current, classOptions } };
-    }, { expectedRevision });
-    if (result.ok) {
-      afterClassOptionChange();
-      refreshSheet();
-    }
-    return result;
-  }
-
   const classOptionInUse = optionId => Object.values(classOptionPicks).some(list => list.includes(optionId));
 
   async function confirmClassOptionDelete(option, trigger) {
@@ -11324,7 +10041,7 @@ const UserLibraryFormat = (() => {
   }
 
   function classOptionWriteFailureMessage(result) {
-    if (libraryStatus !== "ok") return `無法儲存：${statusMessage(libraryStatus)}`;
+    if (session.libraryStatus !== "ok") return `無法儲存：${statusMessage(session.libraryStatus)}`;
     if (result.reason === "limit") {
       const label = CLASS_OPTION_KINDS[result.optionKind]?.label || "選項";
       return `無法儲存：自創${label}已達上限（${CLASS_OPTION_ADD_LIMITS[result.optionKind] || ADD_LIMITS.classOptions} 個），可能是在其他分頁新增的。如需新增，請先刪除不需要的作品。`;
@@ -11337,7 +10054,7 @@ const UserLibraryFormat = (() => {
    * 魔能祈喚：名稱、先決條件、說明、給予法術、跑團提示、給予（固定值）、跑團按鈕；超魔法：名稱、消耗、說明、骰式。
    */
   async function openClassOptionEditor(optionId = null, kind = "invocation", trigger = null) {
-    if (globalScope.SHARE_MODE === true || writesLocked || libraryStatus !== "ok") return false;
+    if (globalScope.SHARE_MODE === true || session.writesLocked || session.libraryStatus !== "ok") return false;
     const existing = optionId ? classOptionById(optionId) : null;
     if (optionId && !existing) return false;
     const optionKind = existing?.kind || (Object.hasOwn(CLASS_OPTION_KINDS, kind) ? kind : "invocation");
@@ -11698,12 +10415,12 @@ const UserLibraryFormat = (() => {
       return !stored ? "deleted" : stableJson(stored) !== stableJson(base) ? "changed" : null;
     };
     function syncNotice() {
-      const unreadable = libraryStatus !== "ok";
+      const unreadable = session.libraryStatus !== "ok";
       notice.replaceChildren();
       notice.classList.toggle("user-library-banner--info", !unreadable);
       if (unreadable) {
         dismissStatusToast();
-        notice.append(element("strong", "", `⚠ ${STATUS_TEXT[libraryStatus].title}`), element("span", "", unreadableEditorMessage(libraryStatus)));
+        notice.append(element("strong", "", `⚠ ${STATUS_TEXT[session.libraryStatus].title}`), element("span", "", unreadableEditorMessage(session.libraryStatus)));
       } else if (externalChange) {
         const deleted = externalChange === "deleted";
         notice.append(element("strong", "", `ⓘ ${deleted ? `這個${definition.label}剛在其他分頁刪除了` : `這個${definition.label}剛在其他分頁儲存過`}`),
@@ -11756,7 +10473,7 @@ const UserLibraryFormat = (() => {
             globalScope.setTimeout(syncNotice, 0);
             return fail(classOptionWriteFailureMessage({ reason }));
           };
-          if (libraryStatus !== "ok") return refuse(libraryStatus);
+          if (session.libraryStatus !== "ok") return refuse(session.libraryStatus);
           const option = readDraft();
           if (!option) return false;
           let expectedRevision;
@@ -11778,7 +10495,7 @@ const UserLibraryFormat = (() => {
             }
           }
           const written = await commitClassOption(option, { expectedRevision });
-          if (!written.ok) return libraryStatus !== "ok" ? refuse(libraryStatus) : fail(classOptionWriteFailureMessage(written));
+          if (!written.ok) return session.libraryStatus !== "ok" ? refuse(session.libraryStatus) : fail(classOptionWriteFailureMessage(written));
           return true;
         }
       });
@@ -12026,7 +10743,7 @@ const UserLibraryFormat = (() => {
     if (!list.includes(pickId) || globalScope.SHARE_MODE === true) return false;
     libraryPicks[libraryId] = list.filter(item => item !== pickId);
     if (!libraryPicks[libraryId].length) delete libraryPicks[libraryId];
-    delete subclassPicks[pickId];
+    delete session.subclassPicks[pickId];
     afterLibraryChange();
     return true;
   }
@@ -12037,18 +10754,18 @@ const UserLibraryFormat = (() => {
     if (!removed.length || globalScope.SHARE_MODE === true) return false;
     libraryPicks[libraryId] = list.filter(pickId => !removed.includes(pickId));
     if (!libraryPicks[libraryId].length) delete libraryPicks[libraryId];
-    removed.forEach(pickId => { delete subclassPicks[pickId]; });
+    removed.forEach(pickId => { delete session.subclassPicks[pickId]; });
     afterLibraryChange();
     return true;
   }
   // 每一次的玩家選（備註、給予法術）：存進 subclassPicks[選取 ID]。
   function setLibraryPickValue(pickId, key, value) {
     if (globalScope.SHARE_MODE === true) return;
-    const picks = { ...(subclassPicks[pickId] || {}) };
+    const picks = { ...(session.subclassPicks[pickId] || {}) };
     if (value) picks[key] = [value];
     else delete picks[key];
-    if (Object.keys(picks).length) subclassPicks[pickId] = picks;
-    else delete subclassPicks[pickId];
+    if (Object.keys(picks).length) session.subclassPicks[pickId] = picks;
+    else delete session.subclassPicks[pickId];
     afterLibraryChange();
   }
 
@@ -12128,7 +10845,7 @@ const UserLibraryFormat = (() => {
     if (option.prereq?.option !== undefined) parts.push(library.options.find(item => item.n === option.prereq.option)?.name || "找不到的選項");
     return parts.join("・");
   }
-  const libraryNoteOf = pickId => Array.isArray(subclassPicks[pickId]?.note) ? subclassPicks[pickId].note[0] || "" : "";
+  const libraryNoteOf = pickId => Array.isArray(session.subclassPicks[pickId]?.note) ? session.subclassPicks[pickId].note[0] || "" : "";
   // 已選的名稱（照勾選先後）：有備註「灼熱烙印（火焰箭）」；沒有備註的同一個選項合成「灼熱烙印 ×2」。
   function libraryPickNames(effective) {
     const names = [];
@@ -12369,7 +11086,7 @@ const UserLibraryFormat = (() => {
       row.appendChild(holder);
       if (LIBRARY_STATUS_TAGS[entry.status] && entry.status !== "prereq") row.appendChild(libraryTag(LIBRARY_STATUS_TAGS[entry.status]));
     }
-    const picks = subclassPicks[entry.pickId] || {};
+    const picks = session.subclassPicks[entry.pickId] || {};
     if (option.repeatNote) {
       const id = `${entry.pickId}-note`;
       const field = element("label", "option-library-instance__note");
@@ -12386,11 +11103,11 @@ const UserLibraryFormat = (() => {
       // 打字時就存（照全站文字欄位）：只改值與排定自動存檔，不重畫（焦點不跳）；離開欄位時再重畫摘要、跑團與 PDF。
       input.addEventListener("input", () => {
         if (globalScope.SHARE_MODE === true) return;
-        const picks = { ...(subclassPicks[entry.pickId] || {}) };
+        const picks = { ...(session.subclassPicks[entry.pickId] || {}) };
         if (noteValue()) picks.note = [noteValue()];
         else delete picks.note;
-        if (Object.keys(picks).length) subclassPicks[entry.pickId] = picks;
-        else delete subclassPicks[entry.pickId];
+        if (Object.keys(picks).length) session.subclassPicks[entry.pickId] = picks;
+        else delete session.subclassPicks[entry.pickId];
         globalScope.scheduleSaveAllFields?.();
       });
       input.addEventListener("change", () => setLibraryPickValue(entry.pickId, "note", noteValue()));
@@ -12571,27 +11288,8 @@ const UserLibraryFormat = (() => {
   const RESERVED_LIBRARY_TAB_NAMES = Object.freeze(["職業", "特性", "魔祈", "超魔", "背景", "種族", "子職"]);
   const libraryPickCount = library => (libraryPicks[library.id] || []).length;
 
-  async function commitOptionLibrary(library, { remove = false, expectedRevision } = {}) {
-    const result = await writeLibrary(current => {
-      if (workspaceOptions && remove && current.optionLibraries.some(work => work.id === library.id
-        && stableJson(work) !== stableJson(library))) return { fail: { reason: "stale" } };
-      const list = current.optionLibraries || [];
-      const exists = list.some(item => item.id === library.id);
-      const optionLibraries = remove ? list.filter(item => item.id !== library.id)
-        : exists ? list.map(item => item.id === library.id ? library : item) : [...list, library];
-      if (!remove && !exists && optionLibraries.length > ADD_LIMITS.optionLibraries) {
-        return { fail: { reason: "limit", kind: "optionLibraries", limit: ADD_LIMITS.optionLibraries, over: optionLibraries.length - ADD_LIMITS.optionLibraries } };
-      }
-      return { next: { ...current, optionLibraries } };
-    }, { expectedRevision });
-    if (result.ok) {
-      afterLibraryChange();
-      refreshSheet();
-    }
-    return result;
-  }
   function optionLibraryWriteFailureMessage(result) {
-    if (libraryStatus !== "ok") return `無法儲存：${statusMessage(libraryStatus)}`;
+    if (session.libraryStatus !== "ok") return `無法儲存：${statusMessage(session.libraryStatus)}`;
     if (result.reason === "limit") return `無法儲存：自創選項庫已達上限（${ADD_LIMITS.optionLibraries} 組），可能是在其他分頁新增的。如需新增，請先刪除不需要的作品。`;
     return writeFailureMessage(result);
   }
@@ -12635,7 +11333,7 @@ const UserLibraryFormat = (() => {
    * 由上到下：基本（名稱、簡稱、介紹）、掛在哪裡、能選幾個（等級表）、次數資源、使用與跑團、選項清單。
    */
   async function openOptionLibraryEditor(libraryId = null, trigger = null) {
-    if (globalScope.SHARE_MODE === true || writesLocked || libraryStatus !== "ok") return false;
+    if (globalScope.SHARE_MODE === true || session.writesLocked || session.libraryStatus !== "ok") return false;
     const existing = libraryId ? optionLibraryById(libraryId) : null;
     if (libraryId && !existing) return false;
     if (!existing && (session.state.optionLibraries || []).length >= ADD_LIMITS.optionLibraries) return false;
@@ -13645,12 +12343,12 @@ const UserLibraryFormat = (() => {
       return !stored ? "deleted" : stableJson(stored) !== stableJson(base) ? "changed" : null;
     };
     function syncNotice() {
-      const unreadable = libraryStatus !== "ok";
+      const unreadable = session.libraryStatus !== "ok";
       notice.replaceChildren();
       notice.classList.toggle("user-library-banner--info", !unreadable);
       if (unreadable) {
         dismissStatusToast();
-        notice.append(element("strong", "", `⚠ ${STATUS_TEXT[libraryStatus].title}`), element("span", "", unreadableEditorMessage(libraryStatus)));
+        notice.append(element("strong", "", `⚠ ${STATUS_TEXT[session.libraryStatus].title}`), element("span", "", unreadableEditorMessage(session.libraryStatus)));
       } else if (externalChange) {
         const deleted = externalChange === "deleted";
         notice.append(element("strong", "", `ⓘ ${deleted ? "這個選項庫剛在其他分頁刪除了" : "這個選項庫剛在其他分頁儲存過"}`),
@@ -13720,7 +12418,7 @@ const UserLibraryFormat = (() => {
             globalScope.setTimeout(syncNotice, 0);
             return fail(optionLibraryWriteFailureMessage({ reason }));
           };
-          if (libraryStatus !== "ok") return refuse(libraryStatus);
+          if (session.libraryStatus !== "ok") return refuse(session.libraryStatus);
           const library = readDraft();
           if (!library) return false;
           if (!(await confirmRepeatOff(library))) return false;
@@ -13743,7 +12441,7 @@ const UserLibraryFormat = (() => {
             }
           }
           const written = await commitOptionLibrary(library, { expectedRevision });
-          if (!written.ok) return libraryStatus !== "ok" ? refuse(libraryStatus) : fail(optionLibraryWriteFailureMessage(written));
+          if (!written.ok) return session.libraryStatus !== "ok" ? refuse(session.libraryStatus) : fail(optionLibraryWriteFailureMessage(written));
           return true;
         }
       });
@@ -13756,7 +12454,7 @@ const UserLibraryFormat = (() => {
       const removed = await commitOptionLibrary(existing, { remove: true });
       if (removed.ok) {
         // 刪除時照自訂子職、祈喚：清掉目前角色在這個庫的勾選（每一次的玩家選一起清）。
-        (libraryPicks[existing.id] || []).forEach(pickId => { delete subclassPicks[pickId]; });
+        (libraryPicks[existing.id] || []).forEach(pickId => { delete session.subclassPicks[pickId]; });
         delete libraryPicks[existing.id];
         afterLibraryChange();
         globalScope.saveAllFields?.();
@@ -13767,110 +12465,6 @@ const UserLibraryFormat = (() => {
       }
     }
     return result;
-  }
-
-  /** 官方選項（唯讀）：魔能祈喚或超魔法的內建小節，每列一個可展開的名稱（右邊灰字是先決條件或消耗）。 */
-  function openOfficialOptionsViewer(kind, trigger = null) {
-    const definition = CLASS_OPTION_KINDS[kind];
-    if (!definition) return Promise.resolve(false);
-    const parts = builtinClassOptionParts(kind);
-    let content;
-    let rulePopups;
-    const closed = globalScope.AppDialog.showContent({
-      title: `${definition.label}（官方）`, variant: "user-official-options", trigger, allowNested: true, initialFocus: "content",
-      renderContent(body) {
-        content = body;
-        const lead = element("p", "user-content-note", `共 ${parts.length} 個。官方選項僅供查看，無法修改。如需調整，請新增一個自創選項。`);
-        const list = element("div", "option-library-official");
-        parts.forEach(part => {
-          const item = element("details", "option-library-official__item");
-          const summary = element("summary");
-          summary.appendChild(element("strong", "", part.name));
-          const meta = kind === "metamagic" ? (part.cost ? `消耗 ${part.cost} 點術法點` : "") : part.prerequisite || "不需要先決條件";
-          if (meta) summary.appendChild(element("span", "option-library-official__meta", meta));
-          const text = element("div", "option-library-official__text");
-          // 沿用職業內容建置產生的小節 HTML，只有官方選項走這個入口。
-          text.innerHTML = part.html || "";
-          text.querySelectorAll("span.beast-tip, span.skill-tip").forEach(tip => {
-            const control = element("button", `${tip.className} feature-rule-tip`, tip.textContent);
-            control.type = "button";
-            Object.assign(control.dataset, tip.dataset);
-            control.setAttribute("aria-controls", tip.dataset.beast ? "beastPopup" : "skillPopup");
-            tip.replaceWith(control);
-          });
-          item.append(summary, text);
-          list.appendChild(item);
-        });
-        body.append(lead, list);
-      },
-      onEscape(event) {
-        if (!rulePopups?.dismiss()) return true;
-        event.stopPropagation();
-        return false;
-      },
-      onClose() { rulePopups?.restore(); },
-      confirmLabel: "關閉"
-    });
-    rulePopups = globalScope.mountRulePopups(content.closest(".app-dialog__surface"));
-    return closed;
-  }
-
-  // 總覽「選項庫」組：官方庫兩個小框（自創選項的列、＋新增、查看官方選項），接著玩家建的庫。
-  function renderLibraryOverviewGroup(inner, { unreadable, close }) {
-    Object.entries(CLASS_OPTION_KINDS).forEach(([kind, definition]) => {
-      const box = element("div", "option-library-official-box");
-      box.dataset.officialLibrary = kind;
-      const head = element("div", "option-library-official-box__head");
-      const view = element("button", "option-library-link", "查看官方選項 ›");
-      view.type = "button";
-      view.addEventListener("click", () => close({ viewOfficial: kind }));
-      const items = classOptionsOfKind(kind);
-      const limit = CLASS_OPTION_ADD_LIMITS[kind];
-      head.append(element("strong", "option-library-official-box__name", definition.label), element("span", "option-library-badge", `官方・${classLabel(definition.classId)}`), view);
-      box.append(head, element("p", "option-library-official-box__meta", `官方 ${builtinClassOptionParts(kind).length} 個・自創 ${items.length} 個（上限 ${limit}）`));
-      if (items.length) {
-        const list = element("ul", "user-library-items");
-        items.forEach(item => list.appendChild(overviewItem("classOptions", item, { unreadable, close })));
-        box.appendChild(list);
-      } else {
-        box.appendChild(element("p", "user-library-empty", unreadable ? "這部分的資料無法讀取，暫時不列出。" : `目前沒有自創的${definition.label}。`));
-      }
-      const add = element("button", "option-library-add", `＋新增${definition.label}`);
-      add.type = "button";
-      add.appendChild(element("small", "", ` ${items.length}／${limit}`));
-      add.disabled = unreadable || items.length >= limit;
-      add.addEventListener("click", () => close({ newClassOption: kind }));
-      box.appendChild(add);
-      if (!unreadable && items.length >= limit) {
-        box.appendChild(element("p", "user-content-note", items.length > limit
-          ? `自創${definition.label}已超過上限（${limit} 個）。現有的作品可以照常使用，但需刪除到少於 ${limit} 個才能新增。`
-          : `自創${definition.label}已達上限（${limit} 個）。如需新增，請先刪除不需要的作品。`));
-      }
-      inner.appendChild(box);
-    });
-    const libraries = session.state.optionLibraries || [];
-    const own = element("div", "option-library-own");
-    own.append(element("strong", "option-library-own__title", "自創選項庫"), element("span", "user-content-note", "自行建立的選項清單，可以指定掛在哪裡、能選幾個。"));
-    inner.appendChild(own);
-    if (libraries.length) {
-      const list = element("ul", "user-library-items");
-      libraries.forEach(library => list.appendChild(overviewItem("optionLibraries", library, { unreadable, close })));
-      inner.appendChild(list);
-    } else {
-      inner.appendChild(element("p", "user-library-empty", unreadable ? "這部分的資料無法讀取，暫時不列出。" : "目前沒有自創的選項庫。"));
-    }
-    const limit = ADD_LIMITS.optionLibraries;
-    const add = element("button", "option-library-add", "＋新增選項庫");
-    add.type = "button";
-    add.appendChild(element("small", "", ` ${libraries.length}／${limit}`));
-    add.disabled = unreadable || libraries.length >= limit;
-    add.addEventListener("click", () => close("newOptionLibrary"));
-    inner.appendChild(add);
-    if (!unreadable && libraries.length >= limit) {
-      inner.appendChild(element("p", "user-content-note", libraries.length > limit
-        ? `自創選項庫已超過上限（${limit} 組）。現有的作品可以照常使用，但需刪除到少於 ${limit} 組才能新增。`
-        : `自創選項庫已達上限（${limit} 組）。如需新增，請先刪除不需要的作品。`));
-    }
   }
 
   const creatureById = id => (session.state.creatures || []).find(creature => creature.id === id) || null;
@@ -13968,37 +12562,8 @@ const UserLibraryFormat = (() => {
   };
   const creatureUsageText = id => [creatureInUse(id) ? "異獸夥伴" : "", creatureDruidUse(id).known || creatureDruidUse(id).current ? "已知形態" : ""].filter(Boolean).join("、");
 
-  // 生物改了（新增、編輯、刪除、其他分頁）：專長說明（{生物名稱} 的連結）、異獸夥伴區塊與提醒、開著的怪物資料視窗。
-  function refreshCreatureViews() {
-    if (typeof document === "undefined") return;
-    refreshSheet();
-    globalScope.syncBeastCompanionBlocks?.();
-    globalScope.updateClassFeatureChoiceReminder?.();
-    globalScope.BestiaryViewer?.refresh?.();
-    // 德魯伊荒野形態（5e）：自創野獸改了、刪了，清單與目前形態跟著換。
-    if (globalScope.TabletopMode?.getMode?.() === "tabletop") globalScope.TabletopMode.refresh?.();
-    globalScope.TabletopDruid?.render?.();
-  }
-
-  async function commitCreature(creature, { remove = false, expectedRevision } = {}) {
-    const result = await writeLibrary(current => {
-      if (workspaceOptions && remove && current.creatures.some(work => work.id === creature.id
-        && stableJson(work) !== stableJson(creature))) return { fail: { reason: "stale" } };
-      const list = current.creatures || [];
-      const exists = list.some(item => item.id === creature.id);
-      const creatures = remove ? list.filter(item => item.id !== creature.id) : exists ? list.map(item => item.id === creature.id ? creature : item) : [...list, creature];
-      if (!remove && !exists && creatures.length > ADD_LIMITS.creatures) return { fail: { reason: "limit", kind: "creatures", limit: ADD_LIMITS.creatures, over: creatures.length - ADD_LIMITS.creatures } };
-      return { next: { ...current, creatures } };
-    }, { expectedRevision });
-    if (result.ok) {
-      refreshCreatureViews();
-      globalScope.saveAllFields?.();
-    }
-    return result;
-  }
-
   function creatureWriteFailureMessage(result) {
-    if (libraryStatus !== "ok") return `無法儲存：${statusMessage(libraryStatus)}`;
+    if (session.libraryStatus !== "ok") return `無法儲存：${statusMessage(session.libraryStatus)}`;
     if (result.reason === "limit") return `無法儲存：自創生物已達上限（${ADD_LIMITS.creatures} 隻），可能是在其他分頁新增的。如需新增，請先刪除不需要的作品。`;
     return writeFailureMessage(result);
   }
@@ -14225,7 +12790,7 @@ const UserLibraryFormat = (() => {
 
   // 編輯（creatureId 省略為新增）；template：從怪物資料複製來的欄位（copyNotes 是改了什麼）。回傳 "saved"、"deleted" 或 false（取消）。
   async function openCreatureEditor(creatureId = null, trigger = null, { template = null, copyNotes = null, copiedFrom = "" } = {}) {
-    if (globalScope.SHARE_MODE === true || writesLocked || libraryStatus !== "ok" || !globalScope.BestiaryCatalog || typeof document === "undefined") return false;
+    if (globalScope.SHARE_MODE === true || session.writesLocked || session.libraryStatus !== "ok" || !globalScope.BestiaryCatalog || typeof document === "undefined") return false;
     const existing = creatureId ? creatureById(creatureId) : null;
     if (creatureId && !existing) return false;
     if (!existing && (session.state.creatures || []).length >= ADD_LIMITS.creatures) return false;
@@ -15348,12 +13913,12 @@ const UserLibraryFormat = (() => {
       return !stored ? "deleted" : stableJson(stored) !== stableJson(base) ? "changed" : null;
     };
     function syncNotice() {
-      const unreadable = libraryStatus !== "ok";
+      const unreadable = session.libraryStatus !== "ok";
       notice.replaceChildren();
       notice.classList.toggle("user-library-banner--info", !unreadable);
       if (unreadable) {
         dismissStatusToast();
-        notice.append(element("strong", "", `⚠ ${STATUS_TEXT[libraryStatus].title}`), element("span", "", unreadableEditorMessage(libraryStatus)));
+        notice.append(element("strong", "", `⚠ ${STATUS_TEXT[session.libraryStatus].title}`), element("span", "", unreadableEditorMessage(session.libraryStatus)));
       } else if (externalChange) {
         const deleted = externalChange === "deleted";
         notice.append(element("strong", "", `ⓘ ${deleted ? "這個生物剛在其他分頁刪除了" : "這個生物剛在其他分頁儲存過"}`),
@@ -15408,7 +13973,7 @@ const UserLibraryFormat = (() => {
             globalScope.setTimeout(syncNotice, 0);
             return fail(creatureWriteFailureMessage({ reason }));
           };
-          if (libraryStatus !== "ok") return refuse(libraryStatus);
+          if (session.libraryStatus !== "ok") return refuse(session.libraryStatus);
           const creature = readDraft();
           if (!creature) return false;
           let expectedRevision;
@@ -15430,7 +13995,7 @@ const UserLibraryFormat = (() => {
             }
           }
           const written = await commitCreature(creature, { expectedRevision });
-          if (!written.ok) return libraryStatus !== "ok" ? refuse(libraryStatus) : fail(creatureWriteFailureMessage(written));
+          if (!written.ok) return session.libraryStatus !== "ok" ? refuse(session.libraryStatus) : fail(creatureWriteFailureMessage(written));
           return true;
         }
       });
@@ -15625,7 +14190,7 @@ const UserLibraryFormat = (() => {
       line.append(element("strong", "", "效果："), document.createTextNode(`${grantLine}。`));
       container.appendChild(line);
     }
-    if (!readOnly && globalScope.SHARE_MODE !== true && libraryStatus === "ok" && !writesLocked) {
+    if (!readOnly && globalScope.SHARE_MODE !== true && session.libraryStatus === "ok" && !session.writesLocked) {
       const link = element("button", "user-item-detail__edit", "到「自創房規資料庫」編輯");
       link.type = "button";
       link.appendChild(element("span", "user-item-detail__arrow", " ›"));
@@ -15692,40 +14257,8 @@ const UserLibraryFormat = (() => {
     return "";
   }
 
-  // 寫進內容庫；renames（[[舊目錄名稱, 新目錄名稱]]）交給 sheet-attacks.js 的 afterUserItemsChange()，同一批更新目前角色的裝備欄位再對應物品欄（規劃 22.6 第 3 點）。
-  let pendingItemRenames = [];
-  async function commitItem(item, { remove = false, expectedRevision, renames = [] } = {}) {
-    const result = await writeLibrary(current => {
-      if (workspaceOptions && remove && current.items.some(work => work.id === item.id
-        && stableJson(work) !== stableJson(item))) return { fail: { reason: "stale" } };
-      const list = current.items || [];
-      const exists = list.some(entry => entry.id === item.id);
-      const items = remove ? list.filter(entry => entry.id !== item.id) : exists ? list.map(entry => entry.id === item.id ? item : entry) : [...list, item];
-      if (!remove && !exists && items.length > ADD_LIMITS.items) return { fail: { reason: "limit", kind: "items", limit: ADD_LIMITS.items, over: items.length - ADD_LIMITS.items } };
-      return { next: { ...current, items } };
-    }, {
-      expectedRevision,
-      beforeAdopt() {
-        pendingItemRenames = renames;
-        // 武器改名也要換掉目前角色按名稱保存的武器精通，交易失敗時保留原值。
-        renames.forEach(([from, to]) => Object.values(subclassPicks).forEach(picks => {
-          if (Array.isArray(picks?.mastery)) picks.mastery = picks.mastery.map(value => value === from ? to : value);
-        }));
-      }
-    });
-    if (result.ok) globalScope.saveAllFields?.();
-    return result;
-  }
-
-  // 掛上自訂物品之後（開頁、儲存、刪除、其他分頁改了內容庫）：通知 index.html 重畫裝備下拉與物品欄、重算效果。
-  function notifyItemsChange() {
-    const renames = pendingItemRenames;
-    pendingItemRenames = [];
-    globalScope.afterUserItemsChange?.(renames);
-  }
-
   function itemWriteFailureMessage(result) {
-    if (libraryStatus !== "ok") return `無法儲存：${statusMessage(libraryStatus)}`;
+    if (session.libraryStatus !== "ok") return `無法儲存：${statusMessage(session.libraryStatus)}`;
     if (result.reason === "limit") return `無法儲存：自創物品已達上限（${ADD_LIMITS.items} 件），可能是在其他分頁新增的。如需新增，請先刪除不需要的作品。`;
     return writeFailureMessage(result);
   }
@@ -16176,7 +14709,7 @@ const UserLibraryFormat = (() => {
   }
 
   async function openItemEditor(itemId = null, trigger = null, { prefill = null } = {}) {
-    if (globalScope.SHARE_MODE === true || writesLocked || libraryStatus !== "ok") return false;
+    if (globalScope.SHARE_MODE === true || session.writesLocked || session.libraryStatus !== "ok") return false;
     const existing = itemId ? itemById(itemId) : null;
     if (itemId && !existing) return false;
     if (!existing && (session.state.items || []).length >= ADD_LIMITS.items) {
@@ -16629,12 +15162,12 @@ const UserLibraryFormat = (() => {
       return !stored ? "deleted" : stableJson(stored) !== stableJson(base) ? "changed" : null;
     };
     function syncNotice() {
-      const unreadable = libraryStatus !== "ok";
+      const unreadable = session.libraryStatus !== "ok";
       notice.replaceChildren();
       notice.classList.toggle("user-library-banner--info", !unreadable);
       if (unreadable) {
         dismissStatusToast();
-        notice.append(element("strong", "", `⚠ ${STATUS_TEXT[libraryStatus].title}`), element("span", "", unreadableEditorMessage(libraryStatus)));
+        notice.append(element("strong", "", `⚠ ${STATUS_TEXT[session.libraryStatus].title}`), element("span", "", unreadableEditorMessage(session.libraryStatus)));
       } else if (externalChange) {
         const deleted = externalChange === "deleted";
         notice.append(element("strong", "", `ⓘ ${deleted ? "這個物品剛在其他分頁刪除了" : "這個物品剛在其他分頁儲存過"}`),
@@ -16688,7 +15221,7 @@ const UserLibraryFormat = (() => {
             globalScope.setTimeout(syncNotice, 0);
             return fail(itemWriteFailureMessage({ reason }));
           };
-          if (libraryStatus !== "ok") return refuse(libraryStatus);
+          if (session.libraryStatus !== "ok") return refuse(session.libraryStatus);
           const item = readDraft();
           if (!item) return false;
           let current = itemById(item.id);
@@ -16714,7 +15247,7 @@ const UserLibraryFormat = (() => {
           // 改名：目前角色的裝備欄位跟著換（同一批更新，再對應物品欄，規劃 22.6 第 3 點）。
           const renames = current && current.name !== item.name ? [[itemCatalogName(current), itemCatalogName(item)]] : [];
           const written = await commitItem(item, { renames, expectedRevision });
-          if (!written.ok) return libraryStatus !== "ok" ? refuse(libraryStatus) : fail(itemWriteFailureMessage(written));
+          if (!written.ok) return session.libraryStatus !== "ok" ? refuse(session.libraryStatus) : fail(itemWriteFailureMessage(written));
           savedId = item.id;
           return true;
         }
@@ -16736,702 +15269,6 @@ const UserLibraryFormat = (() => {
       if (removed.reason !== "cancel") globalScope.AppDialog.notify(itemWriteFailureMessage(removed), { tone: "warning" });
     }
     return false;
-  }
-
-  // ── 「自創房規資料庫」總覽（選單「角色資料」區）：所有自訂內容的唯一入口 ──
-
-  // 到上限的說明；超過新上限（以前的版本存的）時說明現有的照常使用（21.36）。
-  const kindLimitNote = (kind, count) => {
-    const unit = KIND_COUNT_UNITS[kind] || "個";
-    const limit = KIND_LIMITS[kind];
-    if (count > limit) return `${KIND_LIMIT_NOUNS[kind]}已超過上限（${limit} ${unit}）。現有的作品可以照常使用，但需刪除到少於 ${limit} ${unit}才能新增。`;
-    if (count === limit) return `${KIND_LIMIT_NOUNS[kind]}已達上限（${limit} ${unit}）。如需新增，請先刪除不需要的作品。`;
-    return `最多 ${limit} ${unit}。`;
-  };
-
-  const overviewKinds = library => [...OVERVIEW_KINDS, ...libraryKinds(library).filter(kind => !EDITABLE_KINDS.includes(kind))];
-
-  // 底部按鈕列的「從 JSON 檔加入」（AppDialog 的 actions 第 0 個）。
-  const MERGE_ACTION_INDEX = 0;
-  // index.html 的隱藏檔案欄位（選了檔案後由 index.html 讀檔、預檢，再呼叫 showMergeOutcome）。
-  const MERGE_FILE_INPUT_ID = "user-library-merge-file";
-  const featInUse = featId => selectionLocations(featId).length > 0 || featUsedBySelectedBackground(featId);
-
-  function pickMergeFile() {
-    if (libraryStatus !== "ok" || writesLocked || typeof document === "undefined") return;
-    const input = document.getElementById(MERGE_FILE_INPUT_ID);
-    if (!input) return;
-    // 同一個檔案再選一次也要觸發 change。
-    input.value = "";
-    input.click();
-  }
-
-  // 一筆作品：專長是「名稱｜類別｜這個角色：使用中｜編輯」；自創法術是「名稱／環階・職業清單｜這個角色：…｜編輯」；其他種類只有名稱。
-  async function editWorkState(kind, id, trigger) {
-    const find = library => library[kind]?.find(work => itemId(kind, work) === id);
-    const work = find(session.state);
-    if (!work || !KINDS.includes(kind)) return;
-    const original = work.workState;
-    const body = element("div", "user-content-list");
-    const label = textInput("user-work-state-name", original?.label || "", 6, { truncate: false });
-    const keep = choice("checkbox", { id: "user-work-state-keep", checked: original?.keepOnLongRest === true, text: "長休後保留狀態" });
-    let sequence = 0;
-    const editor = createGrantEditor({ prefix: "user-work-state", nextIndex: () => ++sequence, grants0: original?.grants || {},
-      fixedOnly: true, strictFixedChoices: true, stateGrants: true, legend: "啟用後套用的效果", allowGrant: key => STATE_GRANT_KEYS.has(key) });
-    const error = element("p", "user-content-field-message");
-    error.setAttribute("role", "alert");
-    const remove = original && choice("checkbox", { id: "user-work-state-remove", text: "移除這件作品的房規狀態" });
-    const guide = element("p", "user-content-note", "儲存後，到跑團模式的「總覽」選「＋ 啟用房規狀態」。角色即使沒有這件作品，也能手動啟用。");
-    body.append(guide, labeled("狀態名稱（1～6 字）", label), keep.row, editor.box, ...(remove ? [remove.row] : []), error);
-    await globalScope.AppDialog.showContent({ title: `〈${itemName(kind, work)}〉的房規狀態`, content: body, trigger,
-      confirmLabel: "儲存", cancelLabel: "取消", initialFocus: "content", dismissOnBackdrop: false,
-      onEscape: () => !closeNameTips(),
-      async resolveConfirm() {
-        error.textContent = "";
-        const name = cleanToggleStateLabel(label.value);
-        const removing = Boolean(remove?.input.checked);
-        if (!removing && !name) {
-          error.textContent = "請填寫 1～6 字的狀態名稱。";
-          label.focus();
-          return false;
-        }
-        let firstField;
-        const grants = removing ? null : editor.read((message, field) => {
-          if (!error.textContent) { error.textContent = message; firstField = field; }
-        }, original?.grants);
-        if (error.textContent) { firstField?.focus(); return false; }
-        const result = await writeLibrary(current => {
-          const latest = find(current);
-          if (!latest || stableJson(latest.workState || null) !== stableJson(original || null)) return { fail: { reason: "stale" } };
-          const updated = { ...latest };
-          if (removing) delete updated.workState;
-          else updated.workState = { ...extrasOf(original, ["label", "keepOnLongRest", "grants"]), label: name, ...(keep.input.checked ? { keepOnLongRest: true } : {}),
-            ...(Object.keys(grants).length ? { grants } : {}) };
-          return { next: { ...current, [kind]: current[kind].map(entry => entry === latest ? updated : entry) } };
-        });
-        if (!result.ok) {
-          error.textContent = result.reason === "stale" ? "作品的房規狀態已變更，請關閉後重新開啟。" : "無法儲存房規狀態，請重新確認設定。";
-          return false;
-        }
-        refreshSheet();
-        return true;
-      }
-    });
-    closeNameTips();
-  }
-
-  function overviewItem(kind, item, options) {
-    const row = overviewItemDetails(kind, item, options);
-    const edit = row.querySelector(".user-library-item__edit");
-    if (!edit) return row;
-    const actions = element("span", "user-library-item__actions");
-    const stateButton = element("button", "user-library-item__state", item.workState ? "編輯房規狀態" : "新增房規狀態");
-    stateButton.type = "button";
-    stateButton.disabled = options.unreadable;
-    stateButton.setAttribute("aria-label", `${itemName(kind, item)}：${stateButton.textContent}`);
-    stateButton.addEventListener("click", () => options.close({ workState: { kind, id: itemId(kind, item) } }));
-    edit.replaceWith(actions);
-    actions.append(edit, stateButton);
-    return row;
-  }
-
-  function overviewItemDetails(kind, item, { unreadable, close }) {
-    const editable = EDITABLE_KINDS.includes(kind);
-    const row = element("li", editable ? `user-library-item${kind === "spells" ? " user-library-item--spell" : ""}` : "user-library-item user-library-item--raw");
-    const title = element("div", "user-library-item__title");
-    const name = element("span", "user-library-item__name", itemName(kind, item));
-    if (editable) appendEnglishName(name, item.nameEn);
-    title.appendChild(name);
-    row.appendChild(title);
-    if (!editable) return row;
-    if (kind === "classes") {
-      row.dataset.userClassId = item.id;
-      title.appendChild(element("span", "user-library-item__type", `D${item.hitDie}・${item.features.length} 項能力`));
-      row.appendChild(element("span", "user-library-item__usage", characterClassLevel(item.id) ? "這個角色：使用中" : ""));
-      const edit = element("button", "user-library-item__edit", "編輯");
-      edit.type = "button";
-      edit.disabled = unreadable;
-      edit.setAttribute("aria-label", `編輯${item.name}`);
-      edit.addEventListener("click", () => close({ editClass: item.id }));
-      row.appendChild(edit);
-      return row;
-    }
-    if (kind === "spells") {
-      row.dataset.spellId = item.spellId;
-      title.appendChild(element("span", "user-library-item__type", `${SPELL_LEVEL_LABELS[item.level] || `${item.level} 環`}・${spellClassText(item.classes)}`));
-      // 只是狀態文字（tabletop-custom-spells.js 依目前角色算），不是勾選；沒用到時不寫。
-      const usage = globalScope.TabletopCustomSpells?.getUsageLabels?.(item.spellId) || [];
-      const legacyOnly = usage.length === 1 && usage[0] === "額外法術（舊資料）";
-      row.appendChild(element("span", `user-library-item__usage${legacyOnly ? " user-library-item__usage--legacy" : ""}`,
-        usage.length ? `這個角色：${usage.join("、")}` : ""));
-      const edit = element("button", "user-library-item__edit", "編輯");
-      edit.type = "button";
-      edit.disabled = unreadable;
-      edit.setAttribute("aria-label", `編輯${item.nameZh}`);
-      edit.addEventListener("click", () => close({ editSpell: item.spellId }));
-      row.appendChild(edit);
-      return row;
-    }
-    if (kind === "optionLibraries") {
-      // 選項庫：「名稱｜掛在：契術師・12 個選項｜這個角色：使用中｜編輯」；掛的位置找不到時第二欄紅字。
-      row.classList.add("option-library-row");
-      row.dataset.optionLibraryId = item.id;
-      const info = libraryAttachInfo(item);
-      const type = element("span", "user-library-item__type option-library-row__where");
-      const count = `${item.options.length} 個選項${item.options.length >= OPTION_LIBRARY_LIMITS.options ? `（上限 ${OPTION_LIBRARY_LIMITS.options}）` : ""}`;
-      if (info.status === "missing") {
-        type.append(element("span", "option-library-row__warn", "掛的位置找不到"), element("span", "option-library-row__sub", libraryMissingTargetText(item)));
-      } else if (info.status === "unsupported") {
-        type.append(document.createTextNode("掛在："), element("span", "option-library-row__sub", "目前版本不支援的位置"));
-      } else {
-        type.textContent = `掛在：${info.label}・${count}`;
-      }
-      title.appendChild(type);
-      row.appendChild(element("span", "user-library-item__usage", libraryAppliesTo(item) && libraryPickCount(item) ? "這個角色：使用中" : ""));
-      const edit = element("button", "user-library-item__edit", "編輯");
-      edit.type = "button";
-      edit.disabled = unreadable;
-      edit.setAttribute("aria-label", `編輯${item.name}`);
-      edit.addEventListener("click", () => close({ editOptionLibrary: item.id }));
-      row.appendChild(edit);
-      return row;
-    }
-    if (kind === "classOptions") {
-      row.dataset.classOptionId = item.id;
-      title.appendChild(element("span", "user-library-item__type", "自創選項"));
-      row.appendChild(element("span", "user-library-item__usage", classOptionInUse(item.id) ? "這個角色：使用中" : ""));
-      const edit = element("button", "user-library-item__edit", "編輯");
-      edit.type = "button";
-      edit.disabled = unreadable;
-      edit.setAttribute("aria-label", `編輯${item.name}`);
-      edit.addEventListener("click", () => close({ editClassOption: item.id }));
-      row.appendChild(edit);
-      return row;
-    }
-    if (kind === "creatures") {
-      // 自訂生物（5c）：「名稱／CR 1/2・中型野獸｜這個角色：異獸夥伴｜編輯」；和怪物資料同名（網站之後改了譯名）時第二行提醒。
-      row.classList.add("user-library-item--spell");
-      row.dataset.creatureId = item.id;
-      title.appendChild(element("span", "user-library-item__type", creatureMetaText(item)));
-      row.appendChild(element("span", "user-library-item__usage", creatureUsageText(item.id) ? `這個角色：${creatureUsageText(item.id)}` : ""));
-      const edit = element("button", "user-library-item__edit", "編輯");
-      edit.type = "button";
-      edit.disabled = unreadable;
-      edit.setAttribute("aria-label", `編輯${item.name}`);
-      edit.addEventListener("click", () => close({ editCreature: item.id }));
-      row.appendChild(edit);
-      const shadow = globalScope.BestiaryCatalog?.findByName?.(item.name);
-      if (shadow && shadow !== item.id && !isUserCreatureId(shadow)) {
-        const warn = element("span", "user-library-item__intro user-creature-shadowed", `和怪物資料同名，說明裡的 {${item.name}} 會指到怪物資料，請改名。`);
-        row.appendChild(warn);
-      }
-      return row;
-    }
-    if (kind === "items") {
-      // 自訂物品（6a）：「名稱／奇物・非常見・需同調｜目前角色：物品欄 1 件・裝備於主手｜編輯」。
-      row.classList.add("user-library-item--spell");
-      row.dataset.itemId = item.id;
-      title.appendChild(element("span", "user-library-item__type", itemMetaText(item)));
-      const usage = itemUsageText(item.id);
-      row.appendChild(element("span", "user-library-item__usage", usage ? `目前角色：${usage}` : ""));
-      const edit = element("button", "user-library-item__edit", "編輯");
-      edit.type = "button";
-      edit.disabled = unreadable;
-      edit.setAttribute("aria-label", `編輯${item.name}`);
-      edit.addEventListener("click", () => close({ editItem: item.id }));
-      row.appendChild(edit);
-      return row;
-    }
-    if (kind === "backgrounds") {
-      // 自訂背景（第 8 步）：「名稱｜敏・感・魅｜這個角色：使用中｜編輯」，第二行是介紹的第一行。
-      row.dataset.backgroundId = item.id;
-      title.appendChild(element("span", "user-library-item__type", item.abilities.map(id => Array.from(ABILITY_LABELS[id] || "")[0] || "").join("・")));
-      row.appendChild(element("span", "user-library-item__usage", backgroundInUse(item.id) ? "這個角色：使用中" : ""));
-      const edit = element("button", "user-library-item__edit", "編輯");
-      edit.type = "button";
-      edit.disabled = unreadable;
-      edit.setAttribute("aria-label", `編輯${item.name}`);
-      edit.addEventListener("click", () => close({ editBackground: item.id }));
-      row.appendChild(edit);
-      const introLine = typeof item.intro === "string" ? item.intro.split("\n").map(line => line.trim()).find(Boolean) : "";
-      if (introLine) {
-        const intro = element("span", "user-library-item__intro", introLine);
-        intro.title = introLine;
-        row.appendChild(intro);
-      }
-      return row;
-    }
-    if (kind === "races") {
-      // 自訂種族（5a）：「名稱｜速度 30｜這個角色：使用中｜編輯」，第二行是介紹的第一行。
-      row.dataset.raceId = item.id;
-      title.appendChild(element("span", "user-library-item__type", `速度 ${item.speed}`));
-      row.appendChild(element("span", "user-library-item__usage", raceInUse(item.id) ? "這個角色：使用中" : ""));
-      const edit = element("button", "user-library-item__edit", "編輯");
-      edit.type = "button";
-      edit.disabled = unreadable;
-      edit.setAttribute("aria-label", `編輯${item.name}`);
-      edit.addEventListener("click", () => close({ editRace: item.id }));
-      row.appendChild(edit);
-      const introLine = typeof item.intro === "string" ? item.intro.split("\n").map(line => line.trim()).find(Boolean) : "";
-      if (introLine) {
-        const intro = element("span", "user-library-item__intro", introLine);
-        intro.title = introLine;
-        row.appendChild(intro);
-      }
-      return row;
-    }
-    if (kind === "subclasses") {
-      row.dataset.subclassId = item.id;
-      // 三行：名稱、職業（會施法的接「・會施法（法師的法術清單）」，B2、B12）、「這個角色：使用中」；「編輯」在右邊垂直置中。
-      row.classList.add("user-library-item--subclass");
-      const casting = item.spellcasting?.list ? `・會施法（${classLabel(item.spellcasting.list)}的法術清單）` : "";
-      const parent = isUserClassId(item.class) && !classById(item.class) ? "找不到的自創職業" : classLabel(item.class);
-      title.appendChild(element("span", "user-library-item__type", `${parent}${casting}`));
-      row.appendChild(element("span", "user-library-item__usage", subclassInUse(item.id) ? "這個角色：使用中" : ""));
-      const edit = element("button", "user-library-item__edit", "編輯");
-      edit.type = "button";
-      edit.disabled = unreadable;
-      edit.setAttribute("aria-label", `編輯${item.name}`);
-      edit.addEventListener("click", () => close({ editSubclass: item.id }));
-      row.appendChild(edit);
-      // 子職介紹（4c）：只露第一行，太長用省略號（CSS）。
-      const introLine = typeof item.intro === "string" ? item.intro.split("\n").map(line => line.trim()).find(Boolean) : "";
-      if (introLine) {
-        const intro = element("span", "user-library-item__intro", introLine);
-        intro.title = introLine;
-        row.appendChild(intro);
-      }
-      return row;
-    }
-    row.dataset.featId = item.id;
-    title.appendChild(element("span", "user-library-item__type", featTypeShort(item.type)));
-    // 只是狀態文字，不是勾選；沒用到時不寫。
-    row.appendChild(element("span", "user-library-item__usage", featInUse(item.id) ? "這個角色：使用中" : ""));
-    const edit = element("button", "user-library-item__edit", "編輯");
-    edit.type = "button";
-    edit.disabled = unreadable;
-    edit.setAttribute("aria-label", `編輯${item.name}`);
-    edit.addEventListener("click", () => close({ edit: item.id }));
-    row.appendChild(edit);
-    return row;
-  }
-
-  // 總覽回傳編輯／新增的選項、LEAVE_OVERVIEW（玩家關閉）或 false（被其他視窗取代）。
-  // 其他分頁改了內容庫、或從 JSON 檔加入之後重畫；內容庫讀不懂時最上面一個黃框，「編輯」「＋新增」「從 JSON 檔加入」停用。
-  // reopened：從編輯視窗回來時重新打開。這時連點「儲存」的第二下（click 的 detail ≥ 2）可能落在總覽的按鈕上
-  // （總覽變高後「關閉」剛好在「儲存」的位置），打開後 OVERVIEW_SETTLE_MS 內這種點擊不理會；單獨的一下照常。
-  const OVERVIEW_SETTLE_MS = 600;
-  const LEAVE_OVERVIEW = Symbol("leave overview");
-  async function showOverview(trigger, view, reopened) {
-    const openedAt = typeof performance === "undefined" ? 0 : performance.now();
-    const swallowRepeatClick = event => {
-      if (!reopened || event.detail < 2 || performance.now() - openedAt >= OVERVIEW_SETTLE_MS) return;
-      if (!event.target?.closest?.('.app-dialog[data-variant="user-library-overview"] button, .app-dialog[data-variant="user-library-overview"] summary')) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-    };
-    if (reopened && typeof document !== "undefined") {
-      document.addEventListener("click", swallowRepeatClick, true);
-      globalScope.setTimeout(() => document.removeEventListener("click", swallowRepeatClick, true), OVERVIEW_SETTLE_MS);
-    }
-    let playerRequestedClose = false;
-    const choice = await globalScope.AppDialog.showContent({
-      title: "自創房規資料庫（這台裝置）", variant: "user-library-overview", trigger, initialFocus: "content",
-      // 「從 JSON 檔加入」的結果疊在總覽上面；連點「儲存專長」時多出來的那一下不因點背景而關閉總覽。
-      allowNested: true, dismissOnBackdrop: false,
-      // 只有叉與 Esc 走 confirmClose。AppDialog 直接取代視窗時也回傳 false，但不會呼叫這裡。
-      confirmClose: () => { playerRequestedClose = true; return true; },
-      onClose: () => { activeOverview = null; },
-      actions: [
-        { label: "從 JSON 檔加入", disabled: libraryStatus !== "ok", resolve: () => { pickMergeFile(); return false; } },
-        { label: "關閉", value: LEAVE_OVERVIEW }
-      ],
-      renderContent(body, dialog) {
-        const banner = element("div", "user-library-banner");
-        banner.setAttribute("role", "status");
-        const backupReminder = element("p", "user-library-kind__note", "你的房規存在目前使用的瀏覽器裡。清除瀏覽資料前，記得先備份。");
-        const capacity = element("p", "user-content-note");
-        const mib = bytes => (bytes / (1024 * 1024)).toLocaleString("zh-TW", { maximumFractionDigits: 2 });
-        const notes = element("dl", "user-library-notes");
-        for (const [title, text] of [
-          ["備份全部房規", workspaceOptions ? "到選角頁面按「匯出 JSON」，再選「自創房規資料庫」。"
-            : "到選單「角色資料」按「匯出 JSON」，備份角色和全部房規。"],
-          ["換裝置或改用離線版", "在新裝置或離線版打開「自創房規資料庫」，按「從 JSON 檔加入」，選擇備份檔。朋友傳來的房規檔也可以從這裡加入。"],
-          ["分享角色卡", "角色連結只附上這個角色用到的房規。"]
-        ]) {
-          notes.append(element("dt", "", title), element("dd", "", text));
-        }
-        const storageInfo = element("details", "user-library-storage");
-        const storageBody = element("div", "user-library-kind__body");
-        storageBody.append(backupReminder, notes, capacity);
-        storageInfo.append(element("summary", "", "備份與分享房規"), storageBody);
-
-        const filters = element("div", "user-library-filters");
-        const category = selectInput("user-library-category", [], "");
-        let displayedLibrary;
-        const search = element("input");
-        search.type = "text";
-        search.setAttribute("role", "searchbox");
-        search.enterKeyHint = "search";
-        search.id = "user-library-search";
-        search.dataset.stateTransient = "true";
-        search.placeholder = "搜尋中英文名稱";
-        search.value = view.query;
-        filters.append(labeled("作品類型", category), labeled("搜尋作品", search));
-        const groups = element("div", "user-library-kinds");
-        const savedNotice = element("div", "user-library-banner user-library-banner--info");
-        savedNotice.setAttribute("role", "status");
-        function renderSavedNotice() {
-          savedNotice.replaceChildren();
-          const saved = view.saved;
-          const work = saved && session.state[saved.kind].find(record => record.id === saved.id);
-          savedNotice.hidden = !work || libraryStatus !== "ok";
-          if (savedNotice.hidden) return;
-          savedNotice.appendChild(element("strong", "", `已儲存「${work.name}」`));
-          const hasCharacter = Boolean(globalScope.WorkspaceCharacters?.getActive());
-          const isItem = saved.kind === "items";
-          const isFeat = saved.kind === "feats";
-          if (!hasCharacter) {
-            const instructions = isItem ? "到「裝備 → 自訂物品 → 從資料庫選」加入物品。"
-              : isFeat ? "到數值頁的專長欄選用。" : "到數值頁的職業選單選用。";
-            savedNotice.appendChild(element("span", "", "開啟角色卡後，" + instructions));
-            return;
-          }
-          const toInventory = isItem && !itemUsage(work.id).count;
-          const nextLabel = { items: toInventory ? "加入目前角色的物品欄…" : "前往角色裝備", feats: "前往角色專長", classes: "前往角色職業" };
-          const next = element("button", "user-content-add", nextLabel[saved.kind]);
-          next.type = "button";
-          next.addEventListener("click", () => dialog.close({ destination: isItem ? "equipment" : "basic", workId: work.id, kind: saved.kind, toInventory }));
-          savedNotice.appendChild(next);
-        }
-
-        category.addEventListener("change", () => { view.kind = category.value; render(); });
-        search.addEventListener("input", () => { view.query = search.value; render(); });
-        function render() {
-          const unreadable = libraryStatus !== "ok";
-          const focusedRow = document.activeElement?.closest?.("[data-feat-id], [data-subclass-id], [data-race-id], [data-background-id], [data-spell-id], [data-item-id], [data-class-option-id], [data-creature-id], [data-option-library-id]");
-          const focusedSelector = focusedRow?.dataset.featId ? `[data-feat-id="${CSS.escape(focusedRow.dataset.featId)}"]`
-            : focusedRow?.dataset.subclassId ? `[data-subclass-id="${CSS.escape(focusedRow.dataset.subclassId)}"]`
-            : focusedRow?.dataset.raceId ? `[data-race-id="${CSS.escape(focusedRow.dataset.raceId)}"]`
-            : focusedRow?.dataset.backgroundId ? `[data-background-id="${CSS.escape(focusedRow.dataset.backgroundId)}"]`
-              : focusedRow?.dataset.spellId ? `[data-spell-id="${CSS.escape(focusedRow.dataset.spellId)}"]`
-                : focusedRow?.dataset.itemId ? `[data-item-id="${CSS.escape(focusedRow.dataset.itemId)}"]`
-                : focusedRow?.dataset.classOptionId ? `[data-class-option-id="${CSS.escape(focusedRow.dataset.classOptionId)}"]`
-                  : focusedRow?.dataset.creatureId ? `[data-creature-id="${CSS.escape(focusedRow.dataset.creatureId)}"]`
-                    : focusedRow?.dataset.optionLibraryId ? `[data-option-library-id="${CSS.escape(focusedRow.dataset.optionLibraryId)}"]`
-                      : focusedRow?.dataset.userClassId ? `[data-user-class-id="${CSS.escape(focusedRow.dataset.userClassId)}"]` : "";
-          groups.querySelectorAll(":scope > .user-library-kind:not([data-search-results])").forEach(group => {
-            if (group.open) view.collapsed.delete(group.dataset.kind);
-            else view.collapsed.add(group.dataset.kind);
-          });
-          banner.hidden = !unreadable;
-          backupReminder.hidden = unreadable;
-          capacity.hidden = unreadable || !workspaceOptions;
-          if (displayedLibrary !== session.state) {
-            const kinds = overviewKinds(session.state);
-            category.replaceChildren(new Option("全部類型", ""), ...kinds.map(kind =>
-              new Option(kind === "items" ? "物品（武器、護甲、奇物）" : kind === "classOptions" ? "選項庫" : kindLabel(kind), kind)));
-            if (!kinds.includes(view.kind)) view.kind = "";
-            category.value = view.kind;
-            if (workspaceOptions) {
-              const data = globalScope.Twd20Data;
-              capacity.textContent = `已用空間　${mib(data.bytes(session.state))}／${mib(data.LIMITS.libraryBytes)} MiB`;
-            }
-            displayedLibrary = session.state;
-          }
-          banner.replaceChildren();
-          if (unreadable) {
-            // 黃框已經說明：開頁時跳的提示還在的話收掉，不蓋住視窗底部的按鈕。
-            dismissStatusToast();
-            banner.append(element("strong", "", `⚠ ${STATUS_TEXT[libraryStatus].title}`),
-              element("span", "", libraryStatus === "newer"
-                ? "這個頁面無法讀取較新版本網站存的資料，請重新整理頁面。重新整理之前，無法新增、修改、刪除作品，也無法從 JSON 檔加入。"
-                : workspaceOptions ? "請重新整理頁面後再試。" : "請重新整理頁面。若重新整理後仍出現這則訊息，可以在「清除紀錄」時勾選「同時刪除自創房規資料庫」。重新整理之前，無法新增、修改、刪除作品，也無法從 JSON 檔加入。"));
-          }
-          renderSavedNotice();
-          groups.replaceChildren();
-          const query = view.query.trim().toLocaleLowerCase();
-          overviewKinds(session.state).forEach(kind => {
-            if (view.kind && view.kind !== kind) return;
-            const items = session.state[kind] || [];
-            const editable = EDITABLE_KINDS.includes(kind);
-            if (!editable && !items.length) return;
-            const group = element("details", "user-library-kind");
-            group.dataset.kind = kind;
-            group.open = query ? true : !view.collapsed.has(kind);
-            const summary = element("summary");
-            const libraryGroup = kind === "classOptions";
-            summary.append(element("span", "user-library-kind__label", libraryGroup ? "選項庫" : kindLabel(kind)),
-              element("span", "user-library-kind__count", libraryGroup ? `自創庫 ${(session.state.optionLibraries || []).length} 組（上限 ${ADD_LIMITS.optionLibraries}）`
-                : editable ? `${items.length} ${KIND_COUNT_UNITS[kind] || "個"}（上限 ${KIND_LIMITS[kind]}）` : `${items.length} 個`));
-            const inner = element("div", "user-library-kind__body");
-            if (query) {
-              const kinds = libraryGroup ? ["classOptions", "optionLibraries"] : [kind];
-              const list = element("ul", "user-library-items");
-              for (const source of kinds) {
-                for (const item of session.state[source] || []) {
-                  if (itemName(source, item).toLocaleLowerCase().includes(query) || (editable && item.nameEn?.toLocaleLowerCase().includes(query))) {
-                    list.appendChild(overviewItem(source, item, { unreadable, close: result => dialog.close(result) }));
-                  }
-                }
-              }
-              if (!list.childElementCount) return;
-              summary.lastChild.textContent = `找到 ${list.childElementCount} 筆`;
-              group.dataset.searchResults = "true";
-              inner.appendChild(list);
-              group.append(summary, inner);
-              groups.appendChild(group);
-              return;
-            }
-            if (libraryGroup) {
-              renderLibraryOverviewGroup(inner, { unreadable, close: result => dialog.close(result) });
-              group.append(summary, inner);
-              groups.appendChild(group);
-              return;
-            }
-            if (!editable) inner.appendChild(element("p", "user-library-kind__note", `這一版的網站還不能使用或編輯${kindLabel(kind)}，會原樣保留；換上新版網站就能用。`));
-            if (!items.length) {
-              // 讀不懂時記憶體裡可能是空的（剛開頁），但裝置上其實有作品：不說「還沒有」。
-              inner.appendChild(element("p", "user-library-empty", unreadable ? "這部分的資料無法讀取，暫時不列出。" : KIND_EMPTY_TEXT[kind] || `還沒有自創${kindLabel(kind)}。`));
-            } else {
-              const list = element("ul", "user-library-items");
-              // dialog.close 在第一次畫的時候還是 AppDialog 的暫時函式：按下時才去拿。
-              items.forEach(item => list.appendChild(overviewItem(kind, item, { unreadable, close: result => dialog.close(result) })));
-              inner.appendChild(list);
-            }
-            if (editable && kind === "classOptions") {
-              const tools = element("div", "user-library-kind__tools");
-              const full = items.length >= KIND_LIMITS[kind];
-              CLASS_OPTION_ADD_BUTTONS.forEach(([optionKind, text]) => {
-                const add = element("button", "user-content-add", text);
-                add.type = "button";
-                add.disabled = unreadable || full;
-                add.addEventListener("click", () => dialog.close({ newClassOption: optionKind }));
-                tools.appendChild(add);
-              });
-              if (!unreadable && full) tools.appendChild(element("span", "user-content-note", kindLimitNote(kind, items.length)));
-              inner.appendChild(tools);
-            } else if (editable) {
-              const tools = element("div", "user-library-kind__tools");
-              const add = element("button", "user-content-add", KIND_ADD_LABELS[kind]);
-              add.type = "button";
-              // 子職達到同一職業上限時，該職業不能再新增。
-              const classesFull = kind === "subclasses" && !userSubclassClassIds().some(id => subclassCountForClass(id) < SUBCLASS_LIMITS.perClass);
-              add.disabled = unreadable || items.length >= KIND_LIMITS[kind] || classesFull;
-              add.addEventListener("click", () => dialog.close(KIND_NEW_CHOICES[kind]));
-              tools.appendChild(add);
-              if (!unreadable && add.disabled) tools.appendChild(element("span", "user-content-note", classesFull && items.length < KIND_LIMITS[kind]
-                ? `每個職業的自創子職都已達上限（各 ${SUBCLASS_LIMITS.perClass} 個）。如需新增，請先刪除不需要的作品。` : kindLimitNote(kind, items.length)));
-              if (kind === "creatures") tools.appendChild(element("span", "user-content-note", `說明裡寫 {${items[0]?.name || "狼"}} 會變成可點開資料卡的名稱。`));
-              if (kind === "items") tools.appendChild(element("span", "user-content-note", "在物品欄點「自訂物品」，選「從資料庫選」加入角色。"));
-              inner.appendChild(tools);
-            }
-            group.append(summary, inner);
-            groups.appendChild(group);
-          });
-          if (query && !groups.childElementCount) groups.appendChild(element("p", "user-content-note", "找不到符合的作品。請更換名稱或作品類型。"));
-          const focusTarget = focusedSelector ? groups.querySelector(`${focusedSelector} .user-library-item__edit:not(:disabled)`) : null;
-          focusTarget?.focus();
-          // 第一次畫時按鈕列還沒建好，由 actions 的 disabled 決定。
-          dialog.setActionDisabled?.(MERGE_ACTION_INDEX, unreadable);
-        }
-        render();
-        activeOverview = { refresh: render };
-        body.append(banner, savedNotice, filters, groups, storageInfo);
-      }
-    });
-    return choice === false && playerRequestedClose ? LEAVE_OVERVIEW : choice;
-  }
-
-  async function maybeShowLibraryInstallGuide(trigger) {
-    if (globalScope.SHARE_MODE === true || globalScope.location?.protocol === "file:" || writesLocked || libraryStatus !== "ok") return;
-    const guide = globalScope.LibraryInstallGuide;
-    if (!guide?.getPlatform()) return;
-    const storage = globalScope.dndStorage;
-    const show = () => {
-      if (installGuideShownInPage || storage?.getItem(INSTALL_GUIDE_SEEN_KEY) === "true" || document.querySelector(".app-dialog")) return;
-      const platform = guide.getPlatform();
-      // 鎖到手時再確認，避免蓋掉玩家剛打開的視窗，或在其他分頁把資料庫換成讀不懂的版本後顯示。
-      if (!platform || readStoredLibrary().status !== "ok" || !guide.open(platform, { trigger })) return;
-      installGuideShownInPage = true;
-      try {
-        if (storage?.setItem(INSTALL_GUIDE_SEEN_KEY, "true") === true) installGuideShownInPage = false;
-      } catch (_error) { /* 無法寫入時用頁面記憶。 */ }
-    };
-    // 同源分頁共用一次。只鎖檢查、顯示與記錄，不等玩家關閉提醒。
-    const locks = globalScope.navigator?.locks;
-    if (typeof locks?.request === "function") {
-      try { await locks.request(INSTALL_GUIDE_SEEN_KEY, show); return; }
-      catch (_error) { /* 不能取得鎖時仍讀共享的記錄。 */ }
-    }
-    show();
-  }
-
-  /** 選單「角色資料」區的「自創房規資料庫」：總覽 → 編輯 → 回到總覽，直到玩家關閉總覽。分享模式沒有這個入口。 */
-  async function openLibraryOverview(trigger = document.getElementById("utility-menu-toggle")) {
-    if (overviewOpen || globalScope.SHARE_MODE === true) return;
-    overviewOpen = true;
-    const view = { kind: "", query: "", collapsed: new Set(), saved: null };
-    try {
-      for (let reopened = false; ; reopened = true) {
-        const choice = await showOverview(trigger, view, reopened);
-        view.saved = null;
-        if (choice?.destination) {
-          globalScope.showTab(choice.destination, document.querySelector(`.tab-button[aria-controls="tab-${choice.destination}"]`));
-          if (choice.toInventory) {
-            const result = await globalScope.InventoryUI.openCustomDialog(document.getElementById("inventory-add"), choice.workId);
-            if (result !== "added") break;
-          }
-          let target = choice.kind === "feats" ? "feat-management-section" : "class";
-          if (choice.destination === "equipment") {
-            const item = itemById(choice.workId);
-            const kind = item?.kind === "base" ? itemBaseKind(item.base) : item?.kind;
-            if (kind === "weapon" || item?.use === "held") target = "mainHand";
-            else if (kind === "shield" || item?.armor?.category === "shield") target = "offHand";
-            else if (kind === "armor") target = "armor";
-            else target = "inventory-add";
-          }
-          const field = document.getElementById(target);
-          if (field && choice.kind === "feats") field.tabIndex = -1;
-          field?.focus();
-          break;
-        }
-        if (choice === "new" || choice?.edit) {
-          await openFeatEditor(choice.edit || null, trigger, id => { view.saved = { kind: "feats", id }; });
-        }
-        else if (choice?.workState) await editWorkState(choice.workState.kind, choice.workState.id, trigger);
-        else if (choice === "newClass" || choice?.editClass) await globalScope.UserClassEditor?.open({
-          classId: choice.editClass || "", trigger, onSaved: id => { view.saved = { kind: "classes", id }; }
-        });
-        else if (choice === "newSubclass") await openSubclassEditor(null, trigger);
-        else if (choice?.editSubclass) await openSubclassEditor(choice.editSubclass, trigger);
-        else if (choice === "newRace") await openRaceEditor(null, trigger);
-        else if (choice?.editRace) await openRaceEditor(choice.editRace, trigger);
-        else if (choice === "newBackground") await openBackgroundEditor(null, trigger);
-        else if (choice?.editBackground) await openBackgroundEditor(choice.editBackground, trigger);
-        else if (choice === "newSpell") await globalScope.TabletopCustomSpells?.openEditor(null, trigger);
-        else if (choice?.editSpell) await globalScope.TabletopCustomSpells?.openEditor(choice.editSpell, trigger);
-        else if (choice?.newClassOption) await openClassOptionEditor(null, choice.newClassOption, trigger);
-        else if (choice?.editClassOption) await openClassOptionEditor(choice.editClassOption, "invocation", trigger);
-        else if (choice === "newOptionLibrary") await openOptionLibraryEditor(null, trigger);
-        else if (choice?.editOptionLibrary) await openOptionLibraryEditor(choice.editOptionLibrary, trigger);
-        else if (choice?.viewOfficial) await openOfficialOptionsViewer(choice.viewOfficial, trigger);
-        else if (choice === "newCreature") await openCreatureEditor(null, trigger);
-        else if (choice === "newItem" || choice?.editItem) {
-          const result = await openItemEditor(choice.editItem || null, trigger);
-          if (result?.saved) view.saved = { kind: "items", id: result.saved };
-        }
-        else if (choice?.editCreature) await openCreatureEditor(choice.editCreature, trigger);
-        else {
-          if (choice === LEAVE_OVERVIEW) await maybeShowLibraryInstallGuide(trigger);
-          break;
-        }
-      }
-    } finally {
-      overviewOpen = false;
-    }
-  }
-
-  // 「從 JSON 檔加入」失敗的說明（都沒有加入任何東西）。
-  function mergeFailureMessage(outcome) {
-    const nothing = "這次沒有加入任何東西。";
-    switch (outcome?.reason) {
-      case "noLibrary":
-        return { title: "這個檔案沒有作品",
-          message: `這個檔案裡沒有可以加入的作品（舊版網站匯出的檔案，或資料庫無法讀取時匯出的檔案都會這樣）。${nothing}\n\n「從 JSON 檔加入」只加入作品、不換角色；要換成檔案裡的角色，請用選單「角色資料」的「匯入JSON」。` };
-      case "newerFile":
-        return { title: "無法從這個檔案加入", message: `這個檔案是較新版本的網站存的，這個頁面無法讀取；請重新整理頁面，或改用最新的網站／離線檔。${nothing}` };
-      case "limit": {
-        // 官方庫的自創選項照種類說（「自訂魔能祈喚」）；選項庫是「自訂選項庫」。
-        // 句子寫「自創${label}」：種類名稱本身已經是「自創選項」時不重複。
-        const label = (outcome.optionKind ? CLASS_OPTION_KINDS[outcome.optionKind]?.label || kindLabel(outcome.kind) : kindLabel(outcome.kind)).replace(/^自創/u, "");
-        const total = outcome.limit + outcome.over;
-        return { title: `無法加入：自創${label}會超過上限`,
-          message: `這台裝置已經有 ${outcome.current} 個自創${label}，檔案裡有 ${total - outcome.current} 個新的；全部加入會有 ${total} 個，超過上限 ${outcome.limit} 個。\n\n請先刪除 ${outcome.over} 個不需要的自創${label}，再加入一次。${nothing}` };
-      }
-      case "storage":
-        return { title: "無法加入", message: `瀏覽器的儲存空間可能已滿。${nothing}請先刪除不需要的資料後再試。` };
-      case "bytes":
-        return { title: "自創房規資料庫容量不足", message: `${writeFailureMessage(outcome)}${nothing}` };
-      case "unsupported":
-        return { title: "無法加入", message: `這個檔案裡有這一版網站還無法處理的${kindLabel(outcome.kind)}。${nothing}請改用最新版的網站再加入。` };
-      case "newer":
-      case "invalid":
-        if (libraryStatus !== "ok") return { title: "無法加入", message: `${statusMessage(libraryStatus)}${nothing}` };
-        break;
-      default:
-        break;
-    }
-    if (outcome?.reason === "invalidFile") {
-      return { title: "無法從這個檔案加入", message: `這不是角色卡匯出的 JSON 檔，或檔案已損壞、超過 2 MiB、裡面的作品格式不正確。${nothing}` };
-    }
-    return { title: "無法加入", message: `原本的資料庫沒有改變，請重試。${nothing}` };
-  }
-
-  // 加入的結果：加入了哪些（另存成新名稱的標出來）、略過幾個一模一樣的；角色沒有改變。
-  function showMergeResult(report) {
-    const renamed = new Map(report.renamed.filter(entry => entry.from !== entry.to).map(entry => [entry.id, entry]));
-    const added = report.added.length;
-    return globalScope.AppDialog.showContent({
-      title: added ? `已加入 ${added} 個作品` : "沒有新的作品",
-      variant: "user-library-merge",
-      renderContent(body) {
-        if (added) {
-          const section = element("section", "user-library-result");
-          section.appendChild(element("h3", "user-library-result__title", "加入了這些作品："));
-          const list = element("ul", "user-library-list");
-          report.added.forEach(entry => {
-            const item = element("li");
-            const rename = renamed.get(entry.id);
-            if (rename) {
-              // 「夜行者 → 另存成 夜行者(2)」：一般的行內文字（複製或朗讀時中間有空格）。
-              item.append(document.createTextNode(`${rename.from} `), element("span", "user-library-renamed__arrow", "→ 另存成"),
-                document.createTextNode(" "), element("strong", "", rename.to));
-            } else {
-              item.appendChild(document.createTextNode(entry.name));
-            }
-            item.appendChild(element("small", "", `（${entry.kind === "classOptions" ? CLASS_OPTION_KINDS[classOptionById(entry.id)?.kind]?.label || kindLabel(entry.kind) : kindLabel(entry.kind)}）`));
-            list.appendChild(item);
-          });
-          section.appendChild(list);
-          if (renamed.size) section.appendChild(element("p", "user-library-group__note", "「另存成」：這台裝置已經有同名、內容不一樣的作品，兩個都留著，檔案裡的那個名稱後面加上編號。"));
-          const renamedCreatures = report.renamed.filter(entry => entry.kind === "creatures" && entry.from !== entry.to);
-          if (renamedCreatures.length) {
-            const creatureNote = element("p", "user-library-group__note", `生物改了名稱：檔案裡的作品說明寫的 ${renamedCreatures.map(entry => `{${entry.from}}`).join("、")} 會指到這台裝置原本的那一隻（或怪物資料），要指到加入的這隻，請把說明改成新名稱。`);
-            creatureNote.dataset.creatureLinks = "off";
-            section.appendChild(creatureNote);
-          }
-          body.appendChild(section);
-        }
-        if (report.skipped || !added) {
-          body.appendChild(element("p", "user-library-result__skipped", added ? `另外 ${report.skipped} 個和這台裝置上的一模一樣，略過。`
-            : report.skipped ? `檔案裡的 ${report.skipped} 個作品和這台裝置上的一模一樣，沒有加入任何東西。` : "這個檔案的資料庫是空的，沒有可以加入的作品。"));
-        }
-        if (added) {
-          const addedClasses = report.added.some(entry => entry.kind === "classes");
-          const addedOther = report.added.some(entry => entry.kind !== "classes");
-          const nextSteps = ["目前的角色沒有改變。"];
-          if (addedClasses) nextSteps.push("要使用加入的職業，請在數值頁的職業選單選擇。");
-          if (addedOther) nextSteps.push("如需使用加入的作品，請在角色卡上選擇專長、準備法術等原本的位置選取。");
-          body.appendChild(element("p", "user-library-group__note", nextSteps.join("")));
-        }
-      },
-      confirmLabel: "知道了"
-    });
-  }
-
-  /**
-   * 「從 JSON 檔加入」的結果（index.html 讀檔、照匯入預檢之後呼叫）：outcome 是 mergeLibrary() 的回傳，
-   * 或 { reason: "invalidFile" | "newerFile" | "noLibrary" }。成功時重列選單、總覽重畫；角色資料與 autosave 不動。
-   */
-  function showMergeOutcome(outcome) {
-    if (outcome?.ok) {
-      refreshSheet();
-      activeOverview?.refresh();
-      return showMergeResult(outcome);
-    }
-    const { title, message } = mergeFailureMessage(outcome);
-    return globalScope.AppDialog.showMessage({ title, message, confirmLabel: "知道了" });
   }
 
   globalScope.UserContent = Object.freeze({
