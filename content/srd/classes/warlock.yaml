@@ -229,6 +229,8 @@ appendix:
     parts:
       - id: warlock-pact-of-the-blade
         name: 刃之魔契
+        hint: {panels: [weaponSwitch]}
+        summary: 聯結武器可用魅力計算命中與傷害，傷害類型可改為黯蝕、心靈或光耀。
         actions:
           - {mode: bonus, key: dynamic-bonus-invocation-olkvgk, level: 1, source: invocation}
         text: |
@@ -257,6 +259,8 @@ appendix:
           若是召喚武器，聯結結束時武器會一併消失。
       - id: warlock-pact-of-the-chain
         name: 鏈之魔契
+        hint: {panels: [weapons]}
+        summary: 執行攻擊動作時，可放棄其中 1 次攻擊，改讓魔寵用反應攻擊。
         spell: {id: find-familiar, use: at-will}
         actions:
           - {mode: action, key: dynamic-action-invocation-c4a0ir, level: 1, source: invocation}
@@ -348,6 +352,8 @@ appendix:
           可重複：可多次選此祈喚，但每次必須選不同的起源專長。
       - id: warlock-agonizing-blast
         name: 苦痛魔爆
+        hint: {panels: [spells]}
+        summary: 傷害擲骰可加上魅力調整值，自動擲傷害時已計入。
         prerequisite: 2 級以上契術師、一個能造成傷害的契術師戲法
         level: 2
         repeatable: true
@@ -428,6 +434,8 @@ appendix:
           連結期間，你可獲得該生物所有特殊感官；若你們距離在 60 呎內，你可視同身在該生物位置施法。
       - id: warlock-eldritch-smite
         name: 魔能斬擊
+        hint: {panels: [weapons]}
+        summary: 每回合 1 次，契約武器命中生物時，可花 1 個契術師法術位，追加 1d8＋每環 1d8 力場傷害，並可使巨型或更小的目標倒地。
         prerequisite: 5 級以上契術師、「刃之魔契」祈喚
         level: 5
         requires: warlock-pact-of-the-blade
@@ -441,6 +449,8 @@ appendix:
           每回合一次，當你用契約武器命中生物時，可消耗 1 個契術師法術位，造成額外力場傷害：1d8＋該法術位每環階再加 1d8，並可使巨型或更小目標[[倒地]]。
       - id: warlock-thirsting-blade
         name: 饑渴魔刃
+        hint: {panels: [weapons]}
+        summary: 自己的回合以契約武器執行攻擊動作時，可攻擊 2 次。
         prerequisite: 5 級以上契術師、「刃之魔契」祈喚
         level: 5
         requires: warlock-pact-of-the-blade
@@ -487,6 +497,8 @@ appendix:
           你召喚**影之書**時，書中多出一頁：經你允許，生物可用一個動作在這頁簽名，最多可簽等同你魅力調整值的人數（至少 1 人）。名字在頁上的生物生命值降至 0 而沒有當場死亡時，改為降至 1；觸發 1 次後，要等你完成長休才能再觸發。你可用魔法動作觸碰頁上的 1 個名字將它擦去。
       - id: warlock-lifedrinker
         name: 啜飲生機
+        hint: {panels: [weapons]}
+        summary: 每回合 1 次，契約武器命中生物時，可追加 1d6 黯蝕、心靈或光耀傷害，並可花 1 顆生命骰恢復骰值＋體質調整值的 HP（至少 1）。
         prerequisite: 9 級以上契術師、「刃之魔契」祈喚
         level: 9
         requires: warlock-pact-of-the-blade
@@ -507,6 +519,8 @@ appendix:
           你可以隨意施放祕法眼，且不消耗法術位。
       - id: warlock-devouring-blade
         name: 饕餮魔刃
+        hint: {panels: [weapons]}
+        summary: 自己的回合以契約武器執行攻擊動作時，可攻擊 3 次。
         prerequisite: 12 級以上契術師、「饑渴魔刃」祈喚
         level: 12
         requires: warlock-thirsting-blade

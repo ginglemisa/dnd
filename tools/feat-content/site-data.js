@@ -44,6 +44,7 @@ function featRules(feat) {
     ...(feat.spellAbility ? { spellAbility: { kind: feat.spellAbility.kind, ...(feat.spellAbility.ability ? { ability: feat.spellAbility.ability } : {}),
       ...(feat.spellAbility.from ? { from: ["str", "dex", "con", "int", "wis", "cha"].filter(id => feat.spellAbility.from.includes(id)) } : {}) } } : {}),
     // 跑團提示（tabletop-mode.js 的 getContentFeatHintEntries 讀）。
+    ...(feat.truesight ? { truesight: feat.truesight } : {}),
     ...(feat.hints ? { hints: feat.hints.map(hint => ({ ...hint, panels: [...hint.panels] })) } : {}),
     actions: (feat.actions || []).map(action => ({
       key: action.key,

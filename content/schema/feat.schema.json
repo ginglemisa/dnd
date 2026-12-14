@@ -698,10 +698,11 @@
       }
     },
     "stateGrants": { "$ref": "feature.schema.json#/definitions/stateGrants" },
+    "truesight": { "$ref": "#/definitions/feet" },
     "hints": {
       "type": "array",
       "minItems": 1,
-      "description": "跑團模式的提示（選了而且可用時出現在總覽、技能、法術頁）；角色卡上自訂專長的跑團提示是同一種東西（每項效果的 hint）。",
+      "description": "跑團模式的提示（選了而且可用時出現在總覽、技能、行動、法術頁）；角色卡上自訂專長的跑團提示是同一種東西（每項效果的 hint）。",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -722,6 +723,11 @@
             "description": "提示的文字；{熟練} 換成目前的熟練加值。"
           },
           "while": { "$ref": "feature.schema.json#/definitions/stateId" },
+          "castSlotLevels": {
+            "type": "array", "minItems": 1, "uniqueItems": true,
+            "items": { "type": "integer", "minimum": 1, "maximum": 9 },
+            "description": "使用這些環階的法術位時，也在施法確認視窗顯示。"
+          },
           "panels": {
             "type": "array",
             "minItems": 1,
@@ -730,10 +736,14 @@
               "enum": [
                 "overview",
                 "skills",
-                "spells"
+                "weapons",
+                "spells",
+                "shortRest",
+                "longRest",
+                "longRestComplete"
               ]
             },
-            "description": "顯示的頁籤：overview 總覽、skills 技能、spells 法術。"
+            "description": "顯示的頁籤：overview 總覽、skills 技能、weapons 行動、spells 法術、shortRest 短休、longRest 長休、longRestComplete 長休完成後。"
           },
           "group": {
             "enum": [

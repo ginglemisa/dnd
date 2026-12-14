@@ -628,6 +628,9 @@
       { id: "offHand", key: "off", label: () => document.getElementById("offHandLabel")?.textContent.trim() || "副手" }
     ];
     const content = createElement("div", "tabletop-cast-form tabletop-weapon-switch");
+    const pactHint = globalScope.TabletopMode.getClassHintEntries("weaponSwitch")[0];
+    const pactNote = pactHint && createElement("p", "tabletop-panel-intro", `${pactHint.label}：${pactHint.detail}`);
+    if (pactNote) pactNote.id = "tabletop-weapon-switch-pact-note";
     const fields = hands.map(hand => {
       const field = createElement("div", "tabletop-cast-form__field tabletop-weapon-switch__hand");
       const head = createElement("div", "tabletop-weapon-switch__head");
@@ -648,6 +651,7 @@
         const input = createElement("input");
         input.type = "checkbox";
         input.dataset.stateTransient = "true";
+        if (pactNote && config.key === "pact") input.setAttribute("aria-describedby", pactNote.id);
         row.append(input, document.createTextNode(config.text));
         input.addEventListener("change", () => {
           const source = document.getElementById(sourceId);
@@ -676,6 +680,7 @@
       content.appendChild(field);
       return { hand, caption, select, toggles, damageSlot, unarmed };
     });
+    if (pactNote) content.appendChild(pactNote);
     const note = createElement("p", "tabletop-panel-intro");
     content.appendChild(note);
     function syncDamageType(field) {
@@ -727,6 +732,7 @@
         select.selectedIndex = source ? source.selectedIndex : -1;
         select.disabled = !source || source.disabled;
       });
+      if (pactNote) pactNote.hidden = !fields.some(field => field.toggles.some(({ config, row }) => config.key === "pact" && !row.hidden));
       note.textContent = globalScope.isWeaponAttackAutomationEnabled?.() === false
         ? "武器攻擊自動化已關閉，更換裝備不會更新攻擊欄位。"
         : "更換後立即套用，與裝備頁的主手、副手相同。";
@@ -869,18 +875,13 @@
   }
 
   function getWeaponRuleEntries() {
-    // 職業能力的武器提示（職業內容檔的 hint，例如強化重擊、真力駐拳）。
-    const entries = [...(globalScope.TabletopMode?.getClassHintEntries?.("weapons") || []),
-      ...(globalScope.UserContent?.getUserFeatHintEntries?.("weapons") || [])].map(entry => [entry.label, entry.detail]);
+    const entries = globalScope.TabletopMode.getWeaponHintEntries().map(entry => [entry.label, entry.detail]);
     const form = globalScope.TabletopMode?.getShapeForm?.();
     const equipment = globalScope.TabletopMode?.getDruidContext?.().druid.equipment;
     const equippedWeapons = ["main", "off"].filter(hand => !form || equipment?.[hand] === "wear").map(getEquippedWeapon).filter(Boolean);
     // 荒野形態中暫時不顯示受訓善戰（使用者決定，只影響顯示，不論是否持用武器）。
     if (hasSelectedFeat("兇蠻打手") && !form) {
       entries.push(["受訓善戰", "每回合 1 次，武器命中時傷害骰擲 2 次，取其一。"]);
-    }
-    if (hasSelectedFeat("擒抱者")) {
-      entries.push(["攻擊優勢", "對被你擒抱的目標攻擊有優勢。"]);
     }
     if (
       hasSelectedFeat("巨武器戰鬥")

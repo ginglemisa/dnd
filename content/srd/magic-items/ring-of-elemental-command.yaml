@@ -16,7 +16,12 @@ options:
       - { value: fire, label: 火, hints: [ { languages: [ 火族語 ], immunities: [ fire ] } ] }
       - { value: water, label: 水, effects: { movement: { swim: 60 } }, hints: [ { languages: [ 水族語 ], text: 可在水下呼吸。 } ] }
 hints:
-  - text: 對元素生物的攻擊檢定有優勢，元素生物對你的攻擊檢定有劣勢。
+  - panel: overview
+    text: 元素生物對你的攻擊檢定有劣勢。
+  - panel: weapons
+    text: 你對元素生物的攻擊檢定有優勢。
+  - panel: spells
+    text: 你對元素生物的攻擊檢定有優勢。
 pools:
   - { id: charges, label: 充能, max: 5, recover: dawn, amount: 1d4 + 1 }
 actions:

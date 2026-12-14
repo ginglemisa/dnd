@@ -27,6 +27,7 @@ choice:
         1: [附贈傳送30呎, 內可見無人空間]
     - value: fire
       name: 星火燎原
+      hint: {panels: [weapons, spells], summary: 攻擊命中時，可使用祖源能力追加 1d10 火焰傷害。}
       subtitle: 火巨人
       label: 火裔
       pdfLabel: 火巨人
@@ -37,6 +38,7 @@ choice:
         1: [命中+1d10火傷]
     - value: frost
       name: 凜若冰霜
+      hint: {panels: [weapons, spells], summary: 攻擊命中時，可追加 1d6 冷凍傷害，並使目標速度降低 10 呎，直到你的下回合開始。}
       subtitle: 霜巨人
       label: 霜裔
       pdfLabel: 霜巨人
@@ -47,6 +49,7 @@ choice:
         1: [命中+1d6冷凍, 目標速度-10呎]
     - value: hill
       name: 地動山搖
+      hint: {panels: [weapons, spells], summary: 攻擊命中大型或更小的生物時，可使其倒地。}
       subtitle: 山丘巨人
       label: 丘陵裔
       pdfLabel: 丘陵巨人
@@ -57,6 +60,7 @@ choice:
         1: [大型以下可擊倒]
     - value: stone
       name: 堅若磐石
+      hint: {panels: [overview], group: defense, summary: 受到傷害時，可用反應減少 1d12＋體質調整值的傷害。}
       subtitle: 石巨人
       label: 石裔
       pdfLabel: 石巨人
@@ -67,6 +71,7 @@ choice:
         1: ["反應減1d12{conModifier}傷"]
     - value: storm
       name: 轟雷掣電
+      hint: {panels: [overview], group: defense, resource: goliath-giant-ancestry-uses, summary: 60 呎內的生物對你造成傷害時，可用反應對它造成 1d8 雷鳴傷害。}
       subtitle: 風暴巨人
       label: 風暴裔
       pdfLabel: 風暴巨人

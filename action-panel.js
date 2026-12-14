@@ -498,8 +498,9 @@
 
   // 跑團總覽是一句話提醒：與動作按鈕同一段落（summaries 有不同版本時改讀 summaries），清單併為一行。
   // 顯示條件與等級門檻由呼叫端決定；段落缺少時回傳空字串。
-  function getClassOverviewDescription(className, descriptionId) {
-    const block = getClassTextBlock(className, "summaries", descriptionId) || getClassTextBlock(className, "tabletop", descriptionId);
+  function getClassOverviewDescription(className, descriptionId, panel) {
+    const block = ((panel === "weapons" || panel === "spells") && getClassTextBlock(className, "summaries", `${descriptionId}:attack`))
+      || getClassTextBlock(className, "summaries", descriptionId) || getClassTextBlock(className, "tabletop", descriptionId);
     if (!block) return "";
     return getTabletopBlockText(block, className, { overview: true })
       .split("\n")

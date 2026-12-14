@@ -7,6 +7,8 @@ features:
   - id: monk-open-hand-technique
     level: 3
     name: 散打技巧
+    hint: {panels: [weapons]}
+    summary: 疾風連擊命中時，可選截擊、擊退或擊倒其中 1 項效果。
     text: |
       你用「疾風連擊」命中時，可使目標承受下列 1 種效果。
 
@@ -32,11 +34,15 @@ features:
   - id: monk-fleet-step
     level: 11
     name: 流雲步
+    hint: {panels: [weapons]}
+    summary: 執行疾步如風以外的附贈動作後，可立即再使用疾步如風。
     text: |
       執行疾步如風以外的**附贈**後，可立即再使用疾步如風。
   - id: monk-quivering-palm
     level: 17
     name: 震顫掌
+    hint: {panels: [weapons], resources: [{key: monk-focus-points, minimum: 4}]}
+    summary: 徒手命中生物時，可花 4 點專注點施加震動。同時只能影響 1 個生物。
     actions:
       - mode: action
         key: dynamic-action-monk-curated-quivering-palm

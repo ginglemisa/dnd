@@ -26,4 +26,17 @@ actions:
     label: 翻身落地
     key: dynamic-reaction-feat-freerunner
     level: 4
+hints:
+  - label: 險地立足
+    text: 在狹窄、不穩或傾斜表面維持平衡時，敏捷（體操）檢定有優勢。
+    panels: [skills]
+  - label: 翻身落地
+    text: 墜落時，可用反應進行 DC 10 敏捷（體操）檢定。
+    panels: [overview]
+  - label: 翻身落地
+    text: 通過 DC 10 敏捷（體操）檢定時，墜落傷害減半，落地時不會倒地。
+    panels: [skills]
+  - label: 攀援自如與踏壁而行
+    text: 攀爬不多花移動力。每回合 1 次，沿地面直行至少 10 呎後，可踏壁移動最多 15 呎，途中不能用動作或附贈。
+    panels: [overview]
 pdf: [跑酷高手(通用), 攀爬速度同步行, 踏壁15/摔減半]

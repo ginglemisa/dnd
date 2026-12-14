@@ -257,6 +257,8 @@ features:
     options:
       - id: druid-elemental-fury-potent-spellcasting
         name: 強力施法
+        hint: {panels: [spells], append: [druid-improved-elemental-fury]}
+        summary: 德魯伊戲法傷害加上感知調整值（自動擲骰已計入）。
         actions:
           - mode: action
             key: dynamic-action-druid-potent-spellcasting
@@ -298,8 +300,7 @@ features:
   - id: druid-improved-elemental-fury
     level: 15
     name: 強化元素狂怒
-    hint: {panels: [spells]}
-    summary: 若「元素狂怒」選擇強力施法：施放射程至少 10 呎的德魯伊戲法時，該戲法的射程增加 300 呎。
+    summary: 若該戲法射程至少 10 呎，射程增加 300 呎。
     tabletop: |
       施放射程至少 10 呎的德魯伊戲法時，該戲法的射程增加 300 呎。
     text: |
@@ -342,6 +343,8 @@ features:
   - id: druid-archdruid
     level: 20
     name: 大德魯伊
+    hint: {panels: [overview], resources: [{key: druid-wild-shape, recoverTo: 1}]}
+    summary: 常青荒野形態：擲先攻時，若荒野形態次數已用完，恢復 1 次。
     resource:
       key: druid-nature-magician
       label: 自然術者（荒野形態轉法術位）

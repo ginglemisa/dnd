@@ -7,6 +7,10 @@ category: ring
 rarity: rare
 attunement: true
 use: worn
+hints:
+  - panel: skills
+    group: defense
+    text: 敏捷豁免失敗時，可用反應消耗 1 次充能，改為成功。
 pools:
   - { id: charges, label: 充能, max: 3, recover: dawn, amount: 1d3 }
 actions:

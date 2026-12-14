@@ -16,6 +16,8 @@ features:
   - id: wizard-potent-cantrip
     level: 3
     name: 強力戲法
+    hint: {panels: [spells]}
+    summary: 對生物施放傷害戲法時，即使攻擊未命中或目標豁免成功，仍造成一半傷害，但不附加其他效果。
     actions:
       - mode: action
         key: dynamic-action-wizard-curated-potent-cantrip
@@ -24,6 +26,8 @@ features:
   - id: wizard-sculpt-spells
     level: 6
     name: 法術塑形
+    hint: {panels: [spells]}
+    summary: 施放塑能法術時，可保護最多「法術環階＋1」個受影響且看得見的其他生物。它們自動通過豁免，且不受豁免成功仍會造成的傷害。
     actions:
       - mode: action
         key: dynamic-action-wizard-curated-sculpt-spells

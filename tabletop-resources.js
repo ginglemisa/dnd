@@ -408,6 +408,11 @@
       const ending = globalScope.TabletopMode.getStatesEndingAtRest(kind);
       if (ending.length) summary.appendChild(createElement("li", "", ending.map(state => state.label).join("、") + "結束。"));
       if (isLong && grantsInspiration(context.race)) summary.appendChild(createElement("li", "", "獲得英雄激勵。"));
+      const featHints = globalScope.TabletopMode.getRestFeatHints(kind);
+      const companionHint = featHints.find(item => item.featId === "最佳旅伴");
+      for (const hint of featHints) {
+        if (hint !== companionHint) summary.appendChild(createElement("li", "", `${hint.label}：${hint.detail}`));
+      }
       // 魔法物品寫明短休或長休恢復的次數池（Inventory.recoverRestCharges 在完成時恢復）。
       const restPools = isLong ? ["shortRest", "longRest"] : ["shortRest"];
       const inventory = globalScope.Inventory;
@@ -460,6 +465,7 @@
       const optionFields = context.optionGroups.filter(group => [kind, "either"].includes(group.when)).map(group => {
         const section = createElement("fieldset", "tabletop-rest-choice");
         section.appendChild(createElement("legend", "", group.label));
+        if (group.hint) section.appendChild(createElement("p", "", group.hint));
         content.appendChild(section);
         if (group.type === "select") {
           const select = document.createElement("select");
@@ -551,7 +557,6 @@
       if (companionChoice) {
         const section = createElement("fieldset", "tabletop-rest-choice");
         section.appendChild(createElement("legend", "", "最佳旅伴"));
-        section.appendChild(createElement("p", "", "與你一起休息的至多 5 名隊友也可獲得相同臨時 HP。"));
         const use = restCheck(section, "套用最佳旅伴");
         const label = createElement("label", "app-dialog__number-field", "此專長提升的屬性");
         const ability = document.createElement("select");
@@ -564,10 +569,22 @@
         const amount = restNumber(section, "臨時 HP（等級＋屬性調整值，可修改）", 0);
         amount.value = "0";
         ability.disabled = amount.disabled = true;
-        use.addEventListener("change", () => { ability.disabled = amount.disabled = !use.checked; });
+        const reminder = createElement("p", "");
+        section.appendChild(reminder);
+        const updateReminder = () => {
+          const value = use.checked && ability.value && amount.value && amount.validity.valid ? ` ${amount.value} 點` : "等量";
+          reminder.textContent = companionHint ? `${companionHint.label}：${companionHint.detail.replace("{臨時HP}", value)}` : "";
+        };
+        updateReminder();
+        use.addEventListener("change", () => {
+          ability.disabled = amount.disabled = !use.checked;
+          updateReminder();
+        });
         ability.addEventListener("change", () => {
           amount.value = String(Math.max(0, companionChoice.level + globalScope.calculateAbilityModifier((globalScope.getEffectiveAbilityValue?.(ability.value) ?? document.getElementById(ability.value)?.value) || 10)));
+          updateReminder();
         });
+        amount.addEventListener("input", updateReminder);
         section.appendChild(createElement("p", "", isLong ? "長休先清空臨時 HP，再套用此數值。"
           : `目前臨時 HP：${globalScope.TabletopMode.collectState().temporaryHp}。套用會替換，不相加。`));
         content.appendChild(section);
@@ -622,8 +639,11 @@
         ? `${recoveredEntityCommands.map(entry => entry.label).join("、")}的指揮次數已恢復。` : "";
       const modes = armorModeUpdates.map(update => `${update.label}已套用${update.mode}。`).join("");
       const alchemy = alchemyResults.map(({ roll, label }) => `已調製${label}，放入物品欄。${roll.expression} 擲出 ${roll.total}。`).join("");
-      globalScope.AppDialog.notify(`${name}完成。${itemNames.length ? `${itemNames.join("、")}的次數已恢復。` : ""}${expired}${dismissed}${recoveredCommands}${modes}${alchemy}`,
-        { tone: "success", passive: armorModeUpdates.length > 0 || alchemyResults.length > 0, ...(alchemy ? { variant: "alchemy-prepared" } : {}) });
+      const completion = isLong && grantsInspiration(context.race) ? "完成長休，獲得英雄激勵。" : `${name}完成。`;
+      const reminders = isLong ? globalScope.TabletopMode.getRestFeatHints("longRestComplete")
+        .map(hint => `${hint.label}：${hint.detail}`).join("") : "";
+      globalScope.AppDialog.notify(`${completion}${reminders}${itemNames.length ? `${itemNames.join("、")}的次數已恢復。` : ""}${expired}${dismissed}${recoveredCommands}${modes}${alchemy}`,
+        { tone: "success", passive: Boolean(reminders) || armorModeUpdates.length > 0 || alchemyResults.length > 0, ...(alchemy ? { variant: "alchemy-prepared" } : {}) });
     } finally {
       restDialogOpen = false;
       if (!document.querySelector(".app-dialog")) document.querySelector(`[data-rest="${kind}"]`)?.focus();

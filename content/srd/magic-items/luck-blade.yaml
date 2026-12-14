@@ -9,6 +9,16 @@ attunement: true
 base: { from: [ 長柄刀, 巨劍, 長劍, 刺劍, 彎刀, 鐮刀, 短劍 ] }
 effects: { attack: 1, damage: 1, saves: 1 }
 manualEffect: true
+hints:
+  - panel: skills
+    when: owned
+    text: 武器在身上且未失能時，可重擲失敗的 D20 檢定，必須採用第二次結果。下次黎明恢復。
+  - panel: weapons
+    when: owned
+    text: 武器在身上且未失能時，可重擲失敗的 D20 檢定，必須採用第二次結果。下次黎明恢復。
+  - panel: spells
+    when: owned
+    text: 武器在身上且未失能時，可重擲失敗的 D20 檢定，必須採用第二次結果。下次黎明恢復。
 pools:
   - { id: luck, label: 幸運, max: 1, recover: dawn }
   - { id: wish, label: 祈願（今日）, max: 1, recover: dawn }

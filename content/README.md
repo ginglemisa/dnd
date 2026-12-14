@@ -110,11 +110,12 @@ hint: {panels: [skills], hideWhenIncapacitated: true}
 summary: 你的敏捷豁免有優勢。
 ```
 
-- `panels`：`overview`（總覽）、`skills`（技能頁的豁免與檢定）、`spells`（法術頁）、`weapons`（動作頁的武器提示），可寫多個。
+- `panels`：`overview`（總覽）、`skills`（技能頁的豁免與檢定）、`spells`（法術頁）、`weapons`（行動頁的武器提示）、`weaponSwitch`（更換武器視窗的契約說明）、`spellCard`（`spellChoices` 選定的法術卡，按來源鍵配對），可寫多個。
 - `hideWhenIncapacitated: true`：失能時隱藏（只影響總覽與技能頁籤）。
 - `group: defense`：總覽與技能頁的分組放「防禦」（豁免優勢、閃避、減傷、免疫這類，例如險境感知、不屈、反射閃避）；沒寫算「能力提醒」。只用於 `panels` 含 `overview` 或 `skills` 的提示（建置檢查）。
 - 選項也可寫 `hint`：勾選該選項時才顯示，標題為選項名稱（例如防守戰術的衝出重圍、多重防禦）。
-- 會依角色數值計算的提示（守護靈氣的豁免加值、黑暗之賜的臨時生命值、元素親和）仍由網站程式產生。
+- 選項可用 `summary` 縮短提示。能力的 `attackSummary` 只在行動與法術頁取代 `summary`。能力與選項的 `hint.append` 依序列出要接在同一列的能力 ID，只接上目前已取得的能力摘要。`hint.after` 讓提示緊接在同檔較早的指定能力提示後。
+- `hint.resources` 的條件須全部符合才顯示。每項以 `key` 指定資源，`minimum` 是剩餘量下限，`recoverTo` 在剩餘量低於恢復目標時顯示（數字取上限以內，`max` 表示補滿）。`hint.hideWhileActive: true` 在該能力已啟動時隱藏提示。`restHint` 放在休息時可改選的控制項旁，沿用該選項的休息時機。
 
 達到能力等級後永久、無條件有優勢的 D20 擲骰寫 `advantage`，角色卡在對應文字旁標圓框 A（和護甲等來源的劣勢抵銷）：
 
@@ -499,7 +500,8 @@ pdf: [擒抱者(通用), 拳打抱/打抱優]
 | `grants` | 選了此專長（而且可用）就實際生效的給予，形狀同角色卡自訂專長的 `grants`，讀取端一律經 `character-rules.js` 的 `getActiveEffectSources()`：`weapons: { categories, items, withProperty }`（武器熟練，三種寫法取聯集：`categories` 是 `simple`／`martial`／`improvised`（臨時武器，命中加熟練加值）／`special`；`items` 是 `weapons.yaml` 的武器名稱，建置檢查，例如鐵索使的 `[鏈條（武器）]`；`withProperty` 是 `[{ categories: [simple, martial], properties: [finesse, light…] }]`，屬性符合任一即可；特殊武器只有 `categories` 含 `special` 或 `items` 指名才熟練）、`unarmedStrike: { dice, freeHandsDice, type, ability }`（徒手打擊：骰子 1d4～1d12，`freeHandsDice` 是雙手都空時的骰，`type` 是 `bludgeoning`／`piercing`／`slashing`（省略為鈍擊），`ability` 是 `str`／`dex`／`strOrDex`（省略為力量），至少寫一項；每個來源是一種徒手攻擊，和武藝、魔法物品有兩種以上時玩家在裝備頁選，預設骰子最大的）、`tools: N`（工具熟練名額，技能頁提醒「還要填工具 N 項」，不限定種類，例如苦中作樂）、`movement: { swim, climb, fly, hover, minimum }`（呎數或 `speed`＝等於步行速度；跑團速度格第二行與速度的計算說明列出，各來源同一種取最大，例如跑酷高手的 `climb: speed`）、`meleeThrown: [一般, 遠]`（只給內容檔專長，自訂內容的給予沒有：持用的近戰武器沒有投擲時攻擊列多「投擲 (射程 20/60)」，命中傷害不變，徒手、武藝、臨時武器不套用，例如活俠忘形）；第 7 步的固定加值（形狀同自訂內容的給予，角色卡、跑團、荒野形態與 PDF 一起算，計算說明列出「名稱／專長」）：`acBonus: { value, condition? }`（AC 加值；`value` 是 1～10、`proficiency` 或 `{ ability, minimum: 1 }`；`condition` 是 `armor`／`noArmor`／`noShield`／`unarmored`，省略是一律，例如防禦的 `{ value: 1, condition: armor }`）、`unarmoredAc: { ability 或 base, condition }`（無甲 AC，和職業無甲防禦擇優）、`mediumArmorDexMax: 3`、`speedBonus: { value, condition? }`（呎，5～60；`condition` 是 `notHeavyArmor`／`unarmored`，例如迅捷步法的 `{ value: 10 }`）、`hitPoints: { perLevel }` 或 `{ fixed }`（例如強韌體魄的 `{ perLevel: 2 }`）；7b：`saveBonus: { value, saves? }`（沒寫 `saves` 是全部豁免）、`checkBonus: { value, skills? }`（沒寫 `skills` 是所有屬性檢定，也加先攻）、`initiativeBonus: { value }`（例如警覺的 `{ value: proficiency }`）、`attackBonus: { attack?, damage?, weapons? }`（命中、傷害至少一個，`weapons` 是 `melee`（近戰含徒手）或 `ranged`（遠程武器，看武器定義），省略是所有武器；例如箭術的 `{ attack: 2, weapons: ranged }`）、`spellBonus: { attack?, dc? }`（只有固定數字）。其他給予（豁免、抗性等）的鍵還沒開放（規劃 21.10）。說明文字仍寫在 `effects`，兩邊要一致。 |
 | `resource` | 次數資源（一個專長最多一個），形狀同角色卡自訂專長：`key`（`feat-` 開頭，跑團記住用了幾次，不可改字，列在基準檔）、`label`（資源名稱，省略時是專長名稱）、`uses`（`{ kind: fixed, count }`、`{ kind: proficiency }` 熟練加值、`{ kind: ability, ability }` 屬性調整值至少 1）、`recover.short`（短休 `0` 不恢復、`1` 恢復 1 次、`all` 全部；長休一律全部恢復）。選了而且可用時出現在跑團資源區，休息恢復照職業資源（`character-rules.js` 的 `getCharacterResourceSpecs`）。 |
 | `spells`、`spellAbility` | 給予法術（形狀同角色卡自訂專長，選了而且可用時列在法術頁、不占準備名額）：`spells` 一列一個指定的法術 `{ spell, use, level? }`（`use` 是 `prepared` 始終準備、`longRest` 每長休免費 1 次、`proficiency` 每長休免費熟練加值次、`shortRest` 每短休或長休免費 1 次、`shortRestProficiency` 每短休或長休免費熟練加值次、`atWill` 隨意施放；法術要有網站版，建置檢查），來源識別碼是「專長 ID-s<序號>」，序號照清單從 1 起算，不可調換順序；`spellAbility` 是施法屬性：`{ kind: sheet }`（角色卡的，省略時同此）、`{ kind: fixed, ability }`、`{ kind: choose, from: [wis, cha] }`（玩家在專長列選）。例如異獸之友的動物交談。 |
-| `hints` | 跑團提示（選了而且可用時出現）：`label`（粗體標題）、`text`（`{熟練}` 換成目前的熟練加值）、`panels`（`overview` 總覽、`skills` 技能、`spells` 法術）、`group`（總覽與技能頁的分組：`defense` 防禦、省略是能力提醒；法術頁不分組，防禦類排在專注提示前面、其他排在後面）、`hideWhenIncapacitated: true`（失能時隱藏）、`when: heavyArmor`（只在穿重甲時出現）。例如警覺、醫療兵、重甲減傷的「裝甲吸收」。角色卡上自訂專長的跑團提示是同一種東西，寫在每項效果裡。 |
+| `truesight` | 真實視覺呎數。技能頁感官取所有來源的最大值。 |
+| `hints` | 跑團提示（選了而且可用時出現）：`label`（粗體標題）、`text`（`{熟練}` 換成目前的熟練加值，`{熟練十倍}` 為其十倍）、`panels`（`overview` 總覽、`skills` 技能、`weapons` 行動、`spells` 法術、`shortRest` 短休、`longRest` 長休、`longRestComplete` 長休完成後）、`castSlotLevels`（在法術頁之外，也於消耗指定環階法術位的施法確認視窗顯示）、`group`（總覽與技能頁的分組：`defense` 防禦、省略是能力提醒；法術頁不分組，防禦類排在專注提示前面、其他排在後面）、`hideWhenIncapacitated: true`（失能時隱藏）、`when: heavyArmor`（只在穿重甲時出現）。例如警覺、醫療兵、重甲減傷的「裝甲吸收」。角色卡上自訂專長的跑團提示是同一種東西，寫在每項效果裡。 |
 | `pdf` | PDF 專長欄的各行，第一行是空間不夠時只列的標題。省略時只有一行「名稱(類別)」。魔法學徒選了法表後，PDF 改列「法師表2戲1環」這樣的一行，這裡的行是還沒選法表時的提示。 |
 
 - 建置檢查檔名與選單順位、只有通用專長與傳奇恩惠可寫 `prerequisite`、`skillChoice` 的技能 ID、效果名稱不重複、動作的效果存在、動作 key 的分頁與 `mode` 相同且不重複、`[[提示]]` 是已知名稱；背景的起源專長須是 `type: origin`。
@@ -616,7 +618,7 @@ pdf:
 | `choice: true`、`afterChoice` | 在此特質的文字之後顯示血統選擇（表格或各選項小節）；`afterChoice` 是接在表格後的文字。 |
 | `resource` | 跑團資源。`key` 進存檔（列在基準檔）；`uses` 是數字或 `proficiencyBonus`；`recover: { short: all }` 表示短休也全部恢復。`kind: checkboxes` 是角色卡上的勾選框（`container` 為外框 ID，`checkbox` 為勾選框 ID 前綴，`requiresChoice` 表示選了血統才出現）；`kind: inspiration` 是長休獲得英雄激勵。 |
 | `actions` | 跑團按鈕：`key` 進跑團隱藏偏好（列在基準檔，不可改字）、`mode`、`label`、`resource`（資源 `key` 或勾選框的 `container`）、`level`、`className`、`tabletopOnly`、`proficiencyValue`。說明和特質文字不同時寫 `tabletop`；`tabletopSuffix` 空一行接在說明後；需依角色數值計算的說明寫 `behavior`（由 `action-panel.js` 的同名函式產生）。 |
-| `hint` | 跑團提示：`panels`（`overview`／`skills`）與 `summary`，標題為特質名稱。豁免優勢、減傷這類寫 `group: defense`（放「防禦」組，例如矮人體魄），沒寫算「能力提醒」。 |
+| `hint` | 跑團提示：`panels`（`overview`／`skills`／`weapons`／`spells`）與 `summary`，標題為特質名稱。種族選項也能寫 `hint`，只顯示所選項目的提示。`hint.resource` 指定動作使用的資源 key 或勾選容器 ID，次數用完就隱藏。豁免優勢、減傷這類寫 `group: defense`（放「防禦」組，例如矮人體魄），沒寫算「能力提醒」。 |
 | `advantage` | 達到特質等級後永久、無條件有優勢的擲骰（例如侏儒狡黠的 `[智力豁免, 感知豁免, 魅力豁免]`），寫法同職業能力的 `advantage`；只對特定狀態或來源的優勢不寫。 |
 | `spells` | 種族特質給予的法術（例如提夫林的奇術）：`spell` 是法術 ID，`level` 是取得等級，`freeUses` 是免費施展次數；戲法或環階由法術目錄決定。 |
 | `resistances` | 固定的傷害抗性（傷害類型 ID，例如 `poison`），名稱由 `character-rules.js` 的 `getDamageTypeLabel` 決定。 |
@@ -934,16 +936,18 @@ text: |-
 
 | 詞 | 寫法與顯示 |
 | --- | --- |
-| `panel` | 顯示位置：`overview` 跑團總覽（預設）、`skills` 跑團技能頁籤（有條件的技能加值與優勢、豁免優勢）、`weapon` 武器說明（裝備摘要的那一手、跑團武器卡的備註框；看目標、擲 20、命中後選用或豁免的效果；只用於武器類）。 |
+| `panel` | 顯示位置：`overview` 跑團總覽（預設）、`skills` 跑團技能頁籤（有條件的技能加值與優勢、豁免優勢）、`weapons` 跑團行動頁、`spells` 跑團法術頁、`weapon` 武器說明（裝備摘要的那一手、跑團武器卡的備註框；看目標、擲 20、命中後選用或豁免的效果；只用於武器類）。 |
 | `when` | `owned`：持有就顯示（需同調的要已同調），不看裝備位置與穿戴，例如狂戰斧的詛咒。省略時依上面的生效條件。武器說明不寫。 |
 | `group` | 跑團總覽與技能頁的分組：`defense` 放「防禦」（抗性、免疫、豁免優勢這類，例如抗性戒指、法術抗性披肩），沒寫算「能力提醒」。結構化詞和其他內容混在一起的提示（例如矮人腰帶的語言＋黑暗視覺＋抗性）不寫。武器說明不寫（建置檢查）。 |
 | `resistances`、`immunities` | 傷害類型 ID 的清單，顯示為「火焰傷害抗性」「免疫毒素傷害」。 |
 | `darkvision` | 呎數，顯示為「黑暗視覺 60 呎」。 |
 | `languages` | 語言名稱的清單，顯示為「懂矮人語」；不改角色卡的語言欄。 |
-| `advantage` | 無條件有優勢的檢定：技能 ID 或「先攻」，顯示為「隱匿檢定有優勢」「先攻擲骰有優勢」，角色卡技能格、跑團技能按鈕與先攻格另加「優勢」標籤（`getMagicItemAdvantages()`）。有條件的優勢寫 `text`。 |
+| `advantage` | 無條件有優勢的檢定：技能 ID 或「先攻」，顯示為「隱匿檢定有優勢」「先攻擲骰有優勢」，角色卡技能格、跑團技能按鈕與先攻格另加「優勢」標籤（`getMagicItemAdvantages()`）。形態限制須附在既有技能優勢標籤時，使用 `panel: skills` 並以 `text` 寫明限制。其他有條件的優勢只寫 `text`。 |
+| `requiresPool` | 次數池 ID。只有這件物品的指定次數池尚有剩餘時才顯示本筆提示。 |
+| `range` | `text` 中的 `{範圍}` 會依 `classId` 指定的職業等級填入 `base`，達到 `level` 時改用 `upgraded`。 |
 | `text` | 自由文字，以句號結尾，接在上面幾個詞產生的句子後面。 |
 
-`resistances`、`immunities`、`darkvision`、`languages`、`advantage` 只放在跑團總覽。提示的標題是物品名稱，同一件物品在同一處的提示接成一段。每筆至少要有 `text` 或其中一個詞。
+`resistances`、`immunities`、`darkvision`、`languages` 只放在跑團總覽。`advantage` 可放在總覽或上述附限制的技能提示。提示的標題是物品名稱，同一件物品在同一處的提示接成一段。每筆至少要有 `text` 或其中一個詞。
 
 ### 次數池與能力
 

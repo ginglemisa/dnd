@@ -7,6 +7,8 @@ features:
   - id: barbarian-frenzy
     level: 3
     name: 狂怒
+    hint: {panels: [weapons], while: barbarian-rage}
+    summary: 狂暴中使用魯莽攻擊時，本回合以力量攻擊命中的第一個目標可額外受到 {frenzyDice|狂怒骰} 同類型傷害。
     actions:
       - mode: action
         key: dynamic-action-barbarian-ekb4kt
@@ -32,6 +34,7 @@ features:
   - id: barbarian-retaliation
     level: 10
     name: 報復
+    hint: {panels: [overview]}
     actions:
       - mode: reaction
         key: dynamic-reaction-barbarian-curated-retaliation

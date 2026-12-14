@@ -7,6 +7,8 @@ features:
   - id: rogue-fast-hands
     level: 3
     name: 快手
+    hint: {panels: [skills]}
+    summary: 可用附贈進行敏捷（巧手）檢定來扒竊，或用盜賊工具開鎖、解除陷阱。
     actions:
       - mode: bonus
         key: dynamic-bonus-rogue-curated-fast-hands
@@ -19,6 +21,8 @@ features:
   - id: rogue-second-story-work
     level: 3
     name: 高來高去
+    hint: {panels: [overview]}
+    summary: 攀爬速度等於你的速度。決定跳躍距離時，可用敏捷取代力量。
     actions:
       - mode: movement
         key: dynamic-movement-rogue-curated-second-story-work
@@ -30,6 +34,7 @@ features:
   - id: rogue-supreme-sneak
     level: 9
     name: 神出鬼沒
+    summary: 因躲藏而隱形時，可花 1d6 偷襲骰使用伏擊。若回合結束時有四分之三或全掩蔽，這次攻擊不會結束隱形。
     text: |
       你獲得新的靈巧打擊效果：
 

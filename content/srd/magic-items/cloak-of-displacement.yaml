@@ -8,5 +8,9 @@ group: wearable
 rarity: rare
 attunement: true
 use: worn
+hints:
+  - panel: overview
+    group: defense
+    text: 對你的攻擊檢定有劣勢。受傷後效果暫停至你的下回合開始，速度為 0 時也不生效。
 text: |-
   穿戴這件斗篷時，它會以魔法投射出一個幻象，使你看起來站在靠近你實際位置的某處，讓任何生物對你進行的攻擊檢定都具有劣勢。若你受到傷害，此特性在你的下個回合開始前停止作用。當你的速度為0時，此特性受到抑制。

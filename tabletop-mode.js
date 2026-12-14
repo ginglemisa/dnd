@@ -2727,20 +2727,21 @@
     };
   }
 
-  // 契術師「洞幽燭微」祈喚（15 級以上）：30 呎真實視覺。荒野形態等其他感官來源不在這裡。
-  function getWitchSightEntry() {
-    // 契術師的職業等級（等級未填時 0 級）。
-    const warlockLevel = getClassEntry("warlock", { blank: 0 })?.level ?? 0;
-    const hasWitchSight = warlockLevel >= 15
-      && Boolean(globalScope.hasWarlockInvocation?.("warlock-witch-sight"));
-    return hasWitchSight ? { label: "真實視覺", value: "30 呎" } : null;
+  // 真實視覺的各個來源保留在展開列，範圍取最大值。
+  function getTruesightSources() {
+    const sources = [];
+    if ((getClassEntry("warlock", { blank: 0 })?.level ?? 0) >= 15 && globalScope.hasWarlockInvocation?.("warlock-witch-sight")) {
+      sources.push({ label: "洞幽燭微（魔能祈喚）", feet: 30 });
+    }
+    for (const [id, rule] of Object.entries(globalScope.getAllFeatRules?.() || {})) {
+      if (rule.truesight && hasSelectedFeat(id)) sources.push({ label: formatSourceLabel("feat", id), feet: rule.truesight });
+    }
+    return sources;
   }
 
-  // 技能頁「感官」一行（規劃 21.12）：黑暗視覺（取最大）與真實視覺合成「感官：黑暗視覺 120 呎、真實視覺 30 呎。」，
-  // 來源點那一行展開；荒野形態的「形態感官」照舊自己一行。都在「能力提醒」組。
   function getSensesEntries() {
     const darkvision = getDarkvisionEntry();
-    const witchSight = getWitchSightEntry();
+    const truesight = getTruesightSources();
     const entries = [];
     const parts = [];
     const sources = [];
@@ -2749,9 +2750,9 @@
       parts.push(`黑暗視覺 ${darkvision.value}${darkvision.detail ? `（${darkvision.detail.replace(/。$/u, "")}）` : ""}`);
       sources.push({ name: "黑暗視覺", text: darkvision.source });
     }
-    if (witchSight) {
-      parts.push(`真實視覺 ${witchSight.value}`);
-      sources.push({ name: "真實視覺", text: "洞幽燭微（魔能祈喚）" });
+    if (truesight.length) {
+      parts.push(`真實視覺 ${Math.max(...truesight.map(item => item.feet))} 呎`);
+      sources.push({ name: "真實視覺", text: truesight.map(item => `${item.label} ${item.feet} 呎`).join("、") });
     }
     if (parts.length) entries.push({ label: "感官", detail: `${parts.join("、")}。`, sources });
     return entries.map(entry => ({ ...entry, group: "ability" }));
@@ -2868,37 +2869,65 @@
     return Number.isFinite(proficiencyBonus) ? proficiencyBonus : null;
   }
 
-  // 與跑團動作按鈕重複的總覽提醒改讀職業描述（class-content.generated.js）同一段落；段落缺少時不顯示，並由回歸檢查回報。
-  function getClassOverviewEntry(label, className, descriptionId, extra = {}) {
-    const detail = globalScope.ActionPanel?.getClassOverviewDescription?.(className, descriptionId) || "";
-    return detail ? { label, detail, ...extra } : null;
+  // 按目前職業等級合併已取得的強化說明。按鈕仍使用原本的完整段落。
+  function getClassOverviewEntry(label, className, descriptionId, hint = {}, panel, features = []) {
+    const ids = [descriptionId, ...(hint.append || []).filter(id => features.some(feature => feature.id === id))];
+    const detail = ids.map(id => globalScope.ActionPanel?.getClassOverviewDescription?.(className, id, panel)).join("");
+    return detail ? { label, detail, ...(panel ? { group: getHintGroupKey(hint.group) } : {}),
+      ...(hint.hideWhenIncapacitated ? { hiddenWhenIncapacitated: true } : {}) } : null;
   }
 
-  // 職業能力的跑團提示：職業內容檔能力（與勾選中的選項）的 hint，panel 為 overview／skills／spells／weapons。
-  // 文字取自 summary（沒有時為職業頁段落），依職業頁順序；hideWhenIncapacitated 的提示在失能時隱藏。
-  // 總覽與技能頁的分組看 hint.group（defense 防禦，省略＝能力提醒）。
+  // 讀取與操作按鈕相同的剩餘次數。恢復目標不能超過目前上限。
+  function meetsHintResource({ key, minimum, recoverTo }) {
+    const resource = globalScope.TabletopActions?.getActionResourceState({ resourceKey: key });
+    if (!resource) return false;
+    if (minimum != null) return resource.remaining >= minimum;
+    const target = recoverTo === "max" ? resource.maximum : Math.min(recoverTo, resource.maximum);
+    return resource.remaining < target;
+  }
+
   function getClassHintEntries(panel) {
     const activeIds = getActiveStateIds();
-    const isVisible = hint => hint?.panels.includes(panel) && (!hint.while || activeIds.includes(hint.while));
-    // 每個職業看自己的職業等級（等級未填時 0 級）。
-    return getClassEntries({ blank: 0 }).flatMap(({ classId: selectedClass, level: characterLevel, subclassId }) =>
-      (globalScope.getClassFeatureRules?.(selectedClass, subclassId) || []).filter(feature => feature.level <= characterLevel).flatMap(feature => {
-        const hints = [];
-        // 自訂子職能力的單選組選了選項時，標題接選項名稱（「鏽紋刻印（寒鏽）」，user-content.js）。
-        if (isVisible(feature.hint)) {
-          hints.push({ label: globalScope.UserContent?.getSubclassFeatureLabel?.(feature.id) || feature.name, descriptionId: feature.id, hint: feature.hint });
+    const checked = id => globalScope.isCharacterClassOptionChecked?.(id) ?? document.getElementById(id)?.checked;
+    const isVisible = hint => hint?.panels.includes(panel) && (!hint.while || activeIds.includes(hint.while))
+      && (!hint.resources || hint.resources.every(meetsHintResource));
+    const entries = [];
+    let regularAttacks = 1;
+    for (const { classId, level, subclassId } of getClassEntries({ blank: 0 })) {
+      const features = (globalScope.getClassFeatureRules?.(classId, subclassId) || []).filter(feature => feature.level <= level);
+      const byId = new Map();
+      for (const feature of features) {
+        if (feature.extraAttack) regularAttacks = Math.max(regularAttacks, feature.extraAttack.attacks);
+        if (isVisible(feature.hint) && !(feature.hint.hideWhileActive && activeIds.includes(feature.id))) {
+          const label = globalScope.UserContent?.getSubclassFeatureLabel?.(feature.id) || feature.name;
+          const entry = getClassOverviewEntry(label, classId, feature.id, feature.hint, panel, features);
+          if (entry && panel === "spellCard") entry.sourceKeys = feature.spellChoices.keys;
+          const previous = byId.get(feature.hint.after);
+          if (previous) entries.splice(entries.indexOf(previous) + 1, 0, entry);
+          else entries.push(entry);
+          byId.set(feature.id, entry);
         }
-        (feature.options || []).forEach(option => {
-          if (!isVisible(option.hint) || !(globalScope.isCharacterClassOptionChecked?.(option.id) ?? document.getElementById(option.id)?.checked)) return;
-          hints.push({ label: option.name, descriptionId: `${selectedClass}-${option.id.slice(feature.id.length + 1)}`, hint: option.hint });
-        });
-        return hints.map(({ label, descriptionId, hint }) => getClassOverviewEntry(label, selectedClass, descriptionId,
-          { group: getHintGroupKey(hint.group), ...(hint.hideWhenIncapacitated ? { hiddenWhenIncapacitated: true } : {}) }));
-      })).concat((globalScope.getEffectiveBuiltinInvocations?.() || []).filter(invocation => isVisible(invocation.hint))
-      // 內建魔能祈喚（勾著而且生效）的 hint：標題為祈喚名稱，文字為小節的 summary（class-features-ui.js）。
-      .map(invocation => getClassOverviewEntry(invocation.name, "warlock", invocation.id,
-        { group: getHintGroupKey(invocation.hint.group), ...(invocation.hint.hideWhenIncapacitated ? { hiddenWhenIncapacitated: true } : {}) })))
-      .filter(Boolean);
+        for (const option of feature.options || []) {
+          if (!isVisible(option.hint) || !checked(option.id)) continue;
+          const id = `${classId}-${option.id.slice(feature.id.length + 1)}`;
+          entries.push(getClassOverviewEntry(option.name, classId, id, option.hint, panel, features));
+        }
+      }
+    }
+    const invocations = (globalScope.getEffectiveBuiltinInvocations?.() || []).filter(item => isVisible(item.hint));
+    // 和額外攻擊按鈕相同，只有契約武器可多攻擊時才顯示，並只列最強的一項。
+    const pactAttacks = Math.max(0, ...invocations.map(item => item.extraAttack?.attacks || 0));
+    for (const invocation of invocations) {
+      if (invocation.extraAttack && (invocation.extraAttack.attacks < pactAttacks || pactAttacks <= regularAttacks)) continue;
+      const entry = getClassOverviewEntry(invocation.name, "warlock", invocation.id, invocation.hint, panel);
+      if (entry && invocation.id === "warlock-agonizing-blast") {
+        const names = (globalScope.getAgonizingBlastSelections?.() || []).map(id => globalScope.SpellCatalog?.getDisplayName(id)).filter(Boolean);
+        if (!names.length) continue;
+        entry.detail = `「${names.join("」、「")}」的${entry.detail}`;
+      }
+      entries.push(entry);
+    }
+    return entries.filter(Boolean);
   }
 
   // 角色目前職業（含子職）在此等級已取得的能力，依職業內容檔的能力 ID 判斷，不讀職業頁標題。
@@ -2940,25 +2969,24 @@
     };
   }
 
-  function getCharacterDefenseEntries() {
+  function getRaceHintEntries(panel) {
     const race = getSelectedRace();
-    // 每個條目明確指定頁籤（總覽或技能），不依文字內容推斷。
-    const inPanel = (entry, summaryPanel) => entry ? { ...entry, summaryPanel } : null;
-    const entries = [
-      ...getSensesEntries().map(entry => inPanel(entry, "skills")),
-      // 抗性（種族、職業、元素親和、給予、魔法物品）合成一行；免疫、狀態免疫放在抗性後面。
-      inPanel(getDamageDefenseEntries("resistances"), "overview"),
-      inPanel(getDamageDefenseEntries("immunities"), "overview"),
-      inPanel(getConditionImmunityEntry(), "overview")
-    ].filter(Boolean);
-    // 種族特質的跑團提示（種族內容檔的 hint）：標題為特質名稱，文字為 raceText 的 hints，頁籤為 hint.panels，分組為 hint.group。
-    const raceHints = globalScope.getRaceText?.(race)?.hints || {};
-    // 種族特質看總等級（沒選職業時照等級欄，空白時 0）。
+    const text = globalScope.getRaceText?.(race);
     const level = globalScope.getCharacterTotalLevel?.(null, { withoutClass: true, blank: 0 }) || 0;
-    const racialDefenses = (globalScope.getRaceRules?.(race)?.traits || [])
-      .filter(trait => trait.hint && (!trait.hint.while || isStateActive(trait.hint.while)) && Math.max(level, 1) >= trait.level)
-      .flatMap(trait => trait.hint.panels.map(summaryPanel => ({ label: trait.name, detail: raceHints[trait.id], summaryPanel, group: getHintGroupKey(trait.hint.group) })));
-    return entries.concat(racialDefenses);
+    const entries = [];
+    function add(trait, detail) {
+      const hint = trait?.hint;
+      if (detail && hint?.panels.includes(panel) && (!hint.while || isStateActive(hint.while))
+        && (!hint.resource || meetsHintResource({ key: hint.resource, minimum: 1 }))) {
+        entries.push({ label: trait.name, detail, group: getHintGroupKey(hint.group) });
+      }
+    }
+    for (const trait of globalScope.getRaceRules?.(race)?.traits || []) {
+      if (Math.max(level, 1) >= trait.level) add(trait, text?.hints?.[trait.id]);
+    }
+    const option = globalScope.getRaceChoiceOption?.(race, getSelectedRaceChoice());
+    if (option) add(option, text?.optionHints?.[option.value]);
+    return entries;
   }
 
   // 失能（含麻痺、石化、震懾、昏迷帶入的失能）期間，失效的能力提醒直接隱藏。
@@ -2988,7 +3016,7 @@
     return globalScope.formatSignedValue(modifier + auraBonus);
   }
 
-  // 魔法物品的提示（內容檔 hints；getActiveMagicEffects() 只列目前生效的）：標題是物品名稱，panel 為 overview 或 skills，分組為 hint.group。
+  // 魔法物品的提示（內容檔 hints；getActiveMagicEffects() 只列目前生效的）：標題是物品名稱，依頁籤分流，分組為 hint.group。
   // 荒野形態只列穿戴中的魔法護甲與盾牌的提示（getMagicEffects）。
   // 抗性、免疫只列在合併的「抗性」「免疫」那一行（getDamageDefenseEntries，來源寫物品名稱），物品的提示行只列其他部分（otherDetail），沒有其他部分就不列（規劃 21.32）。
   function getMagicItemHintEntries(panel) {
@@ -3001,11 +3029,16 @@
   // when: heavyArmor 只在穿重甲時出現。只列 group 符合 filter 的（法術頁把防禦類排在專注提示前面）。
   function getContentFeatHintEntries(panel, filter = () => true) {
     const rules = globalScope.getAllFeatRules?.() || {};
-    return Object.entries(rules).flatMap(([featId, rule]) => (rule.source === "user" || !Array.isArray(rule.hints) || !hasSelectedFeat(featId) ? []
+    // 一次取得本頁可用的專長，避免為每個有提示的專長重算整份先決條件。
+    const usage = globalScope.getFeatUsageEntries?.();
+    const selected = usage && new Set(usage.filter(entry => entry.usable).map(entry => entry.value));
+    const usable = id => selected ? selected.has(id) : hasSelectedFeat(id);
+    return Object.entries(rules).flatMap(([featId, rule]) => (rule.source === "user" || !Array.isArray(rule.hints) || !usable(featId) ? []
       : rule.hints.filter(hint => hint.panels.includes(panel) && (!hint.while || isStateActive(hint.while)) && filter(hint) && (hint.when !== "heavyArmor" || isWearingHeavyArmor())).map(hint => {
-        const proficiencyBonus = getCharacterProficiencyBonus();
-        const detail = hint.text.split("{熟練}").join(proficiencyBonus === null ? "「熟練加值」" : String(proficiencyBonus));
-        return { label: hint.label, detail, ...(hint.hideWhenIncapacitated ? { hiddenWhenIncapacitated: true } : {}),
+        const proficiencyBonus = hint.text.includes("{熟練") ? getCharacterProficiencyBonus() : null;
+        const detail = hint.text.split("{熟練}").join(proficiencyBonus === null ? "「熟練加值」" : String(proficiencyBonus))
+          .replace("{熟練十倍}", proficiencyBonus === null ? "「熟練加值 × 10」" : String(proficiencyBonus * 10));
+        return { label: hint.label, detail, featId, ...(hint.hideWhenIncapacitated ? { hiddenWhenIncapacitated: true } : {}),
           ...(panel === "spells" ? {} : { group: getHintGroupKey(hint.group) }) };
       }))).concat([...(globalScope.UserContent?.getUserFeatHintEntries?.(panel) || []), ...(globalScope.UserContent?.getOptionLibraryHintEntries?.(panel) || [])]
       .filter(filter).map(entry => ({
@@ -3016,7 +3049,7 @@
 
   // 技能頁的提示（規劃 21.12 的分組）。
   function getDefenseEntries() {
-    const entries = getCharacterDefenseEntries().filter(entry => entry.summaryPanel === "skills");
+    const entries = [...getSensesEntries(), ...getRaceHintEntries("skills")];
     entries.push(...getClassHintEntries("skills"));
     entries.push(...getMagicItemHintEntries("skills"));
     if (hasCurrentClassFeature("paladin-aura-of-protection")) {
@@ -3043,7 +3076,8 @@
 
   // 總覽的提示（規劃 21.12 的分組；職業選項缺項不分組，放在所有組上面）。
   function getOverviewRuleEntries() {
-    const entries = getCharacterDefenseEntries().filter(entry => entry.summaryPanel === "overview");
+    const entries = [getDamageDefenseEntries("resistances"), getDamageDefenseEntries("immunities"),
+      getConditionImmunityEntry(), ...getRaceHintEntries("overview")];
     entries.push(...getClassChoiceAlerts());
     entries.push(...getClassHintEntries("overview"));
     entries.push(...getMagicItemHintEntries("overview"));
@@ -3053,8 +3087,17 @@
     return withoutIncapacitatedEntries(entries.filter(Boolean)).concat(getConditionRuleEntries("overview"));
   }
 
+  function getWeaponHintEntries() {
+    return withoutIncapacitatedEntries([...getClassHintEntries("weapons"), ...getRaceHintEntries("weapons"),
+      ...getMagicItemHintEntries("weapons"), ...getContentFeatHintEntries("weapons")]);
+  }
+
+  function getCastSlotHintEntries(level) {
+    return getContentFeatHintEntries("spells", hint => hint.castSlotLevels?.includes(level));
+  }
+
   function getSpellRuleEntries() {
-    const entries = getClassHintEntries("spells");
+    const entries = [...getClassHintEntries("spells"), ...getRaceHintEntries("spells"), ...getMagicItemHintEntries("spells")];
     const sorcererElementalAffinity = getSorcererElementalAffinitySpellEntry();
     if (sorcererElementalAffinity) entries.push(sorcererElementalAffinity);
     entries.push(...getContentFeatHintEntries("spells", hint => hint.group === "defense"));
@@ -4658,7 +4701,7 @@
     getSpellCastOptions,
     formatFreeSpellCastCost,
     getBlessedHealerEntry,
-    getClassHintEntries,
+    getClassHintEntries, getWeaponHintEntries, getCastSlotHintEntries, getRestFeatHints: getContentFeatHintEntries,
     getConditionRuleEntries,
     createRuleSummaryItem: createDefenseSummaryItem,
     getCanonicalSpellSlotGroups,

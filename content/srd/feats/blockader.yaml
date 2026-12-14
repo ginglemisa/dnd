@@ -18,4 +18,8 @@ actions:
     label: 封鎖者
     key: dynamic-reaction-feat-curated-2630aj
     level: 4
+hints:
+  - label: 封鎖者
+    text: 5 呎內生物撤離或攻擊命中他人時，你可對它藉機攻擊。命中後，它的速度降為 0，直到你的下回合開始。
+    panels: [overview]
 pdf: [封鎖者(通用), 撤離傷人可藉機, 命中速度歸0]

@@ -14,4 +14,8 @@ actions:
     label: 廢料利用
     key: dynamic-action-feat-second-life
     effects: [廢料利用, 臨時用品]
+hints:
+  - label: 廢料利用
+    text: 上次製成的臨時用品失效。可用廢料製作最多 2 件或組非魔法冒險用品，總價上限 {熟練十倍} 金幣。
+    panels: [longRestComplete]
 pdf: [廢物新生(起源), 長休造2件用品, 價至多熟×10金]

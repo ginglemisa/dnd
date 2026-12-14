@@ -20,4 +20,8 @@ actions:
     key: dynamic-action-feat-hearsay
     effects: [江湖見聞, 廣結人脈]
     useResource: true
+hints:
+  - label: 廣結人脈
+    text: 為蒐集當地傳聞而進行的魅力（遊說）檢定有優勢。
+    panels: [skills]
 pdf: [道聽塗說(起源), 10分打聽傳聞, 熟練次/長休]

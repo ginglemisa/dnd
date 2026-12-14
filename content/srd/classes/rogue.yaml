@@ -57,6 +57,8 @@ features:
   - id: rogue-sneak-attack
     level: 1
     name: 偷襲
+    hint: {panels: [weapons]}
+    summary: 每回合 1 次，靈巧或遠程武器命中時，若攻擊有優勢，或目標 5 呎內有未失能的友方且攻擊無劣勢，可追加 {sneakAttackDice|1d6} 同類型傷害。
     pdfMerge: true
     actions:
       - mode: action
@@ -110,6 +112,8 @@ features:
   - id: rogue-steady-aim
     level: 3
     name: 手穩就準
+    hint: {panels: [weapons, spells]}
+    summary: 若本回合尚未移動，可用附贈使本回合下一次攻擊檢定有優勢，速度變為 0 直到回合結束。
     actions:
       - mode: bonus
         key: dynamic-bonus-rogue-curated-steady-aim
@@ -128,6 +132,8 @@ features:
   - id: rogue-cunning-strike
     level: 5
     name: 靈巧打擊
+    hint: {panels: [weapons], append: [rogue-devious-strikes, rogue-supreme-sneak]}
+    summary: 擲偷襲傷害前，可放棄部分偷襲骰，{cunningStrikeEffectsText|最多套用 1 種}靈巧打擊效果（淬毒、摔絆、撤步）。
     pdfMerge: true
     text: |
       造成偷襲傷害時，可放棄部分偷襲傷害骰，{cunningStrikeEffectsText|套用 1 種}靈巧打擊效果。{cunningStrikeTiming|}
@@ -208,6 +214,7 @@ features:
   - id: rogue-devious-strikes
     level: 14
     name: 詭詐打擊
+    summary: 另可選恍神、悶棍、障目。
     text: |
       你的靈巧打擊新增下列選項，豁免 DC 為 **{cunningStrikeDc|8＋熟練加值＋敏捷調整值}**。
 
@@ -250,8 +257,8 @@ features:
   - id: rogue-stroke-of-luck
     level: 20
     name: 逢凶化吉
-    hint: {panels: [skills, weapons]}
-    summary: D20 檢定失敗時，可把這次 d20 擲骰結果改成 20；短休或長休後恢復。
+    hint: {panels: [skills, weapons, spells]}
+    summary: D20 檢定失敗時，可將這次 d20 的結果改為 20。短休或長休後恢復。
     resource:
       key: rogue-stroke-of-luck
       uses: 1

@@ -19,4 +19,11 @@ actions:
   - mode: action
     label: 博戲好手
     key: dynamic-action-feat-good-cheer-gaming
+hints:
+  - label: 博戲好手
+    text: 用熟練賭具與人對局時，為贏得遊戲而做的屬性檢定有優勢。純靠運氣、作弊或識破作弊不適用。
+    panels: [skills]
+  - label: 共享歡樂
+    text: 若休息期間有帶大家娛樂，可讓最多 {熟練} 名參與且自願的盟友各獲得英雄激勵。每次休息限 1 次。
+    panels: [shortRest, longRest]
 pdf: [苦中作樂(起源), 休後隊友得激勵, 賭局檢定優勢]

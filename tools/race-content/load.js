@@ -122,6 +122,9 @@ function checkRace(race, errors) {
   });
 
   const resources = new Set(race.traits.flatMap(trait => trait.resource ? [trait.resource.key, trait.resource.container].filter(Boolean) : []));
+  for (const item of [...race.traits, ...(choice?.options || [])]) {
+    if (item.hint?.resource && !resources.has(item.hint.resource)) errors.push(`${where}：找不到提示所需的資源 ${item.hint.resource}`);
+  }
   getRaceActions(race).forEach(({ action }) => {
     if (action.resource && !resources.has(action.resource)) errors.push(`${where} 動作「${action.id}」：resource「${action.resource}」不是此種族的資源 key 或 container`);
     if (action.behavior && action.tabletop) errors.push(`${where} 動作「${action.id}」：behavior 與 tabletop 只能擇一`);

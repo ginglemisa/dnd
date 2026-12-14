@@ -59,6 +59,7 @@ values:
   flurryOfBlowsCount: {byLevel: {10: 3 次}}
   patientDefenseTempHp: {minLevel: 10, formula: "{heightenedFocusTempHp}", format: "，並獲得 {} 點臨時生命值"}
   stepOfTheWindRider: {byLevel: {10: 花這 1 點時，你還可帶著 5 呎內 1 名大型或更小的自願生物一起移動，直到回合結束。它的移動不引發藉機攻擊。}}
+  deflectSummaryTrigger: {byLevel: {13: 攻擊命中你時，無論傷害類型}}
   deflectAttackTrigger: {byLevel: {13: 撥擋萬象：攻擊檢定命中你時，無論傷害類型}}
 features:
   - id: monk-martial-arts
@@ -129,6 +130,8 @@ features:
   - id: monk-uncanny-metabolism
     level: 2
     name: 吐故納新
+    hint: {panels: [overview]}
+    summary: 擲先攻時，可恢復所有專注點及{uncannyMetabolismHealing|「武藝骰＋武僧等級」}點 HP。長休後恢復。
     pdfMerge: true
     resource:
       key: monk-uncanny-metabolism
@@ -145,6 +148,8 @@ features:
   - id: monk-deflect-attacks
     level: 3
     name: 撥擋化勁
+    hint: {panels: [overview], group: defense}
+    summary: "{deflectSummaryTrigger|攻擊命中你且傷害包含鈍擊、穿刺或揮砍時}，可用反應減少 {deflectAttacksReduction|1d10＋敏捷調整值＋武僧等級} 點傷害。減至 0 時可花 1 點專注點反擊。"
     actions:
       - mode: reaction
         key: dynamic-reaction-monk-curated-deflect-attacks
@@ -197,6 +202,8 @@ features:
   - id: monk-stunning-strike
     level: 5
     name: 震懾打擊
+    hint: {panels: [weapons]}
+    summary: 每回合 1 次，以武僧武器或徒手命中時，可花 1 點專注點讓目標進行體質豁免{stunningStrikeDc|}。失敗則震懾，成功仍會減速並讓下一次對它的攻擊有優勢。
     pdfMerge: true
     actions:
       - mode: action
@@ -304,7 +311,7 @@ features:
   - id: monk-perfect-focus
     level: 15
     name: 凝神入化
-    hint: {panels: [overview]}
+    hint: {panels: [overview], after: monk-uncanny-metabolism}
     text: |
       **擲先攻**時，若這次未使用吐故納新且專注點剩 **3 點或更少**，恢復已消耗的專注點至 **4 點**。
   - level: 15

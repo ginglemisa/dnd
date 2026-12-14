@@ -34,6 +34,8 @@ features:
   - id: cleric-disciple-of-life
     level: 3
     name: 生命門徒
+    hint: {panels: [spells]}
+    summary: 消耗法術位治療時，目標在本回合額外恢復「2＋所用法術位環階」點 HP（自動結算已計入）。
     actions:
       - mode: action
         key: dynamic-action-cleric-1ocjvx6
@@ -55,7 +57,8 @@ features:
   - id: cleric-blessed-healer
     level: 6
     name: 神佑醫者
-    hint: {panels: [overview, spells, weapons]}
+    hint: {panels: [overview, spells]}
+    summary: 消耗法術位治療其他生物後，你立即恢復「2＋所用法術位環階」點 HP（施法時選擇治療他人會自動結算）。
     text: |
       消耗法術位施放法術並恢復其他生物的生命值後，你立即恢復「2＋該法術位環階」生命值。
   - id: cleric-supreme-healing

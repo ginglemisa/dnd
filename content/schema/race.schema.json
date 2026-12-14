@@ -92,6 +92,18 @@
       "patternProperties": { "^[0-9]+$": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } } },
       "description": "PDF 依等級插入的行（{ choice: 等級 } 讀取）。"
     },
+    "hint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["panels", "summary"],
+      "description": "跑團提示：標題為特質或選項名稱。",
+      "properties": {
+        "panels": { "type": "array", "minItems": 1, "items": { "enum": ["overview", "skills", "weapons", "spells"] } },
+        "summary": { "type": "string", "minLength": 1 },
+        "resource": { "type": "string", "minLength": 1, "description": "資源有剩餘次數時才顯示。" },
+        "group": { "enum": ["defense", "ability"], "description": "跑團總覽與技能頁的分組：defense 防禦（豁免優勢、減傷這類），ability 能力提醒（省略時）。" }
+      }
+    },
     "option": {
       "type": "object",
       "additionalProperties": false,
@@ -125,6 +137,7 @@
           }
         },
         "actions": { "type": "array", "items": { "$ref": "#/definitions/action" } },
+        "hint": { "$ref": "#/definitions/hint" },
         "pdf": { "$ref": "#/definitions/optionPdf" }
       }
     },
@@ -140,17 +153,7 @@
         "text": { "$ref": "#/definitions/text" },
         "choice": { "const": true, "description": "在此特質文字之後顯示種族的 choice（表格或各選項小節）。" },
         "afterChoice": { "$ref": "#/definitions/text", "description": "接在選項表格之後的文字。" },
-        "hint": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["panels", "summary"],
-          "description": "跑團提示：標題為特質名稱。",
-          "properties": {
-            "panels": { "type": "array", "minItems": 1, "items": { "enum": ["overview", "skills"] } },
-            "summary": { "type": "string", "minLength": 1 },
-            "group": { "enum": ["defense", "ability"], "description": "跑團總覽與技能頁的分組：defense 防禦（豁免優勢、減傷這類），ability 能力提醒（省略時）。" }
-          }
-        },
+        "hint": { "$ref": "#/definitions/hint" },
         "resource": { "$ref": "#/definitions/resource" },
         "actions": { "type": "array", "items": { "$ref": "#/definitions/action" } },
         "spells": { "type": "array", "items": { "$ref": "#/definitions/spell" } },

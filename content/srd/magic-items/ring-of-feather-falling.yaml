@@ -7,5 +7,9 @@ category: ring
 rarity: rare
 attunement: true
 use: worn
+hints:
+  - panel: overview
+    group: defense
+    text: 墜落時每輪下降 60 呎，且不受墜落傷害。
 text: |-
   穿戴這枚戒指時墜落，你每輪下降60呎，且不會受到墜落傷害。

@@ -35,6 +35,8 @@ features:
   - id: paladin-sacred-weapon
     level: 3
     name: 祝聖武器
+    hint: {panels: [weapons], resources: [{key: paladin-channel-divinity, minimum: 1}], hideWhileActive: true}
+    summary: 執行攻擊動作時，可花 1 次引導神力祝聖手中一把近戰武器。啟動後，命中加值自動計入魅力調整值（至少 +1）。
     state:
       label: 祝聖武器
       activeLabel: 祝聖武器生效中
@@ -88,6 +90,8 @@ features:
   - id: paladin-holy-nimbus
     level: 20
     name: 聖潔光輪
+    hint: {panels: [skills], while: paladin-holy-nimbus, group: defense}
+    summary: 邪魔或不死生物迫使你進行的豁免有優勢。
     resource:
       key: paladin-holy-nimbus
       uses: 1

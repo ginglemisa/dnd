@@ -90,6 +90,8 @@ features:
   - id: sorcerer-innate-sorcery
     level: 1
     name: 天生術法
+    hint: {panels: [spells], while: sorcerer-innate-sorcery, append: [sorcerer-sorcery-incarnate, sorcerer-arcane-apotheosis]}
+    summary: 術士法術 DC +1（已計算），術士法術攻擊檢定有優勢。
     pdfMerge: true
     resource:
       key: sorcerer-innate-sorcery
@@ -197,6 +199,7 @@ features:
   - id: sorcerer-sorcery-incarnate
     level: 7
     name: 術法化身
+    summary: 每道法術最多可套用 2 個超魔法選項。
     actions:
       - mode: bonus
         key: dynamic-bonus-class-1lfxnv8
@@ -296,6 +299,7 @@ features:
   - id: sorcerer-arcane-apotheosis
     level: 20
     name: 奧術昇華
+    summary: 自己的每個回合可免除 1 個超魔法選項的術法點消耗。
     text: |
       **天生術法生效期間**，在你自己的每個回合，可使用 1 個超魔法選項而無須為該選項消耗術法點。
   - level: 20

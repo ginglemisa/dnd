@@ -21,4 +21,15 @@ actions:
     level: 4
     effects: [赴險相救, 生死一線]
     useResource: true
+hints:
+  - label: 生死一線
+    text: 你未失能且在生死之交 5 呎內時，對方的死亡豁免有優勢。
+    panels: [overview]
+    hideWhenIncapacitated: true
+  - label: 赴險相救
+    text: 看得見的生死之交在 60 呎內降至 0 HP 且未即死時，可用反應朝對方移動最多一半速度，不引發藉機攻擊，並可立即用原需動作或附贈的方式治療或穩定對方。
+    panels: [overview]
+  - label: 生死相託
+    text: 選擇 1 名自願盟友作為生死之交，持續到下次長休完成。
+    panels: [longRestComplete]
 pdf: [生死之交(通用), 反應移半速救援, 5呎內死豁優]

@@ -9,8 +9,15 @@ attunement: true
 base: { from: [ 戰斧, 巨斧, 長戟 ] }
 effects: { attack: 1, damage: 1, hitPoints: { perLevel: 1, when: owned } }
 hints:
-  - when: owned
-    text: 用這件武器以外的武器攻擊有劣勢；持有期間受到傷害時須通過 DC 15 感知豁免，否則陷入狂暴。
+  - panel: overview
+    when: owned
+    text: 持有狂戰斧時，若其他生物對你造成傷害，須通過 DC 15 感知豁免，否則陷入狂暴。
+  - panel: skills
+    when: owned
+    text: 持有狂戰斧時，若其他生物對你造成傷害，須通過 DC 15 感知豁免，否則陷入狂暴。
+  - panel: weapons
+    when: owned
+    text: 使用狂戰斧以外的武器攻擊有劣勢。
   - panel: weapon
     text: 狂暴期間把最近的生物視為敵人並攻擊它（見說明）。
 text: |-

@@ -7,6 +7,7 @@ features:
   - id: druid-circle-of-the-land-spells
     level: 3
     name: 大地結社法術
+    restHint: 可改選地貌，調整結社準備的法術。
     spellsByChoice:
       control: druid-land
       choices:

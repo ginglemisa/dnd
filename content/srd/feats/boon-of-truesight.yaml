@@ -3,6 +3,7 @@ id: 真實視覺恩惠
 menuOrder: 360
 source: srd
 type: epic
+truesight: 60
 effects:
   - name: 屬性提升
     text: 自選一項屬性 +1（最高 30）。

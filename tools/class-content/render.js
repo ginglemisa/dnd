@@ -182,6 +182,7 @@ function renderOptions(feature, context, where) {
     // 選項自己的按鈕：說明段落為選項文字（不含勾選框與「：」），段落 ID 同為「職業-選項名」，取代整個選項的段落。
     if (option.actions && !suffix) throw new ContentError(`${at}：有 actions 的選項 ID 須以「${feature.id}-」開頭`);
     if (option.actions) addBlock(context, blockId, text);
+    if (option.summary && context.summaries) context.summaries[blockId] = renderInline(option.summary, context, `${at} summary`);
     const body = `${label}${separator}${text}`;
     const inner = cards ? `<div class="druid-mission-option__heading">${body}</div>${details}` : body;
     if (inTabletop && !option.actions) addBlock(context, blockId, inner);
@@ -291,6 +292,7 @@ function renderFeature({ feature, owner }, context) {
   let body = renderMarkdown(feature.text, tableOptions, where);
   if (context.view && appended && !feature.tabletop) body = addAppendedPrefix(body, feature, where);
   if (feature.summary && context.summaries) context.summaries[feature.id] = renderInline(feature.summary, context, `${where} summary`);
+  if (feature.attackSummary && context.summaries) context.summaries[`${feature.id}:attack`] = renderInline(feature.attackSummary, context, `${where} attackSummary`);
   // 可收合小節：預設收合，標題為粗體。
   if (feature.collapsible) body += feature.collapsible.map(item => `<details class="class-rule-subsection"><summary><strong>${escapeHtml(item.name)}</strong></summary>${renderMarkdown(item.text, markdownOptions, `${where} 可收合小節 ${item.name}`)}</details>`).join("");
   if (feature.parts) body += feature.parts.map(part => renderPart(part, feature, owner, context, where)).join("");

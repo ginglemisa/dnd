@@ -9,7 +9,9 @@ attunement: true
 base: { fixed: 長棍 }
 effects: { attack: 2, damage: 2, thrown: [ 30, 120 ] }
 hints:
-  - advantage: [ 體操 ]
+  - panel: skills
+    advantage: [ 體操 ]
+    text: 體操檢定優勢僅限長棍或 10 呎長桿形態。
   - panel: weapon
     text: 體操優勢限長棍與 10 呎長桿形態；攻擊偏轉與投擲限長棍形態；投擲後飛回手中。
 pools:

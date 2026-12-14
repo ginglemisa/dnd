@@ -428,6 +428,11 @@
     const focusedSpellId = focused?.dataset.spellId;
     const focusedGroupKey = focused?.dataset.spellGroupToggle;
     const disclosure = getSpellGroupDisclosure();
+    // 以能力自選法術的來源鍵配對，同名的其他來源不套用。
+    const cardHints = new Map();
+    for (const hint of globalScope.TabletopMode.getClassHintEntries("spellCard")) {
+      for (const key of hint.sourceKeys) cardHints.set(key, hint);
+    }
     const spellGroups = LEVEL_LABELS.map((label, level) => ({
       key: level === 0 ? "cantrips" : String(level),
       label,
@@ -485,13 +490,15 @@
             ? WILD_COMPANION_TIMING_LABELS
             : getSpellTimingLabels(entry.spell);
         timingLabels.forEach(label => timing.appendChild(createElement("span", "", label)));
-        button.setAttribute("aria-label", [entry.spell.nameZh, entry.spell.nameEn, ...timingLabels, entry.source].join(" "));
+        const hint = cardHints.get(entry.sourceKey);
+        const sourceLabel = hint?.label || entry.source;
+        button.setAttribute("aria-label", [entry.spell.nameZh, entry.spell.nameEn, ...timingLabels, sourceLabel, hint?.detail].filter(Boolean).join(" "));
         button.append(names, timing);
         button.addEventListener("click", () => entry.customSpell
           ? globalScope.TabletopCustomSpells.showDetail(entry.customSpell, button, { castable: true, entry, castNumbers: getEntryCastNumbers(entry) })
           : showSpellDetail(entry, button));
         const source = createElement("div", "tabletop-spell-card__source tabletop-source-tag");
-        source.appendChild(createElement("span", "tabletop-spell-card__source-label", entry.source));
+        source.appendChild(createElement("span", "tabletop-spell-card__source-label", sourceLabel));
         // 物品法術：物品名稱後接剩餘次數；不能施放（次數不夠、沒有施法屬性）時整張卡變灰，仍可點開看說明與原因。
         if (entry.itemSpell) {
           const state = getItemSpellState(entry);
@@ -504,6 +511,7 @@
         const useMirrors = createSpellUseMirrors(entry);
         if (useMirrors) source.appendChild(useMirrors);
         card.append(button, source);
+        if (hint) card.appendChild(createElement("span", "tabletop-spell-card__hint", hint.detail));
         list.appendChild(card);
       });
       section.appendChild(list);
@@ -1278,7 +1286,9 @@
       let resource = "不消耗資源";
       const classGrantUse = methodId === "free" && globalScope.SpellManagement?.isUserClassGrant(entry);
       if (classGrantUse) resource = globalScope.TabletopMode.formatFreeSpellCastCost(entry);
-      else if (methodId === "free") resource = method?.resourceLabel || "免費施法次數";
+      else if (methodId === "free" && method?.resourceId === "druid-natural-recovery-used") {
+        resource = "自然恢復：所有結社法術共用 1 次，長休後恢復。";
+      } else if (methodId === "free") resource = method?.resourceLabel || "免費施法次數";
       else if (methodId === "slot") resource = slot ? `${slot.level} 環法術位（剩餘 ${slot.available}）` : "沒有可用法術位";
       else if (methodId === "pact-slot") resource = method?.resourceLabel || "契約法術位";
       else if (methodId === "ritual") resource = `不消耗法術位；${metadata.ritualExtraTime}`;
@@ -1310,6 +1320,9 @@
         createSummaryRow("方式", cantrip ? "戲法" : method?.label || "無可用方式"),
         createSummaryRow("有效環位", formatCastLevel(effectiveLevel)),
         createSummaryRow("消耗", resource),
+        ...((methodId === "slot" || methodId === "pact-slot") && method
+          ? globalScope.TabletopMode.getCastSlotHintEntries(effectiveLevel).map(hint => createSummaryRow(hint.label, hint.detail))
+          : []),
         createSummaryRow("升環", entry.spell.level === 0 ? "依角色總等級成長" : upcast),
         ...(selectableTypes.length > 1 ? [createSummaryRow(
           "傷害類型",

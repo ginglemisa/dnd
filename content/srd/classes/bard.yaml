@@ -165,6 +165,8 @@ features:
   - id: bard-countercharm
     level: 7
     name: 反迷惑
+    hint: {panels: [overview, skills], group: defense}
+    summary: 你或 30 呎內的生物對抗魅惑或恐慌的豁免失敗時，你可用反應讓失敗者以優勢重擲。
     actions:
       - mode: reaction
         key: dynamic-reaction-class-ul9dq
@@ -231,6 +233,8 @@ features:
   - id: bard-superior-inspiration
     level: 18
     name: 卓越激勵
+    hint: {panels: [overview], resources: [{key: bard-inspiration, recoverTo: 2}]}
+    summary: 擲先攻時，若吟遊詩人激勵剩下不到 2 次，恢復至 2 次，不超過上限。
     text: |
       **擲先攻時**，若吟遊詩人激勵剩餘不到 2 次，恢復已消耗的次數，直到剩餘 **2 次**。
   - level: 18

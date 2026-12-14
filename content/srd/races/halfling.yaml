@@ -28,12 +28,13 @@ traits:
           不能停在同一格
   - id: luck
     name: 吉運
+    hint: {panels: [skills, weapons, spells], summary: D20 檢定擲出 1 時，可重擲一次。}
     text: D20 檢定擲出 1 時，可以重擲一次。
-    hint: { panels: [skills], summary: D20 檢定中擲出 1 時，可以重擲一次。 }
     actions:
       - { id: lucky, mode: action, label: 吉運, key: dynamic-action-race-1migdkt, tabletopOnly: true, tabletop: 任何 D20 檢定中擲出 1 都可以重擲一次。 }
   - id: naturally-stealthy
     name: 天生善匿
+    hint: {panels: [skills], summary: 即使只有體型比你大的生物提供遮擋，也能使用躲藏動作。}
     text: 只被體型比你大的生物遮擋時，也能使用**躲藏動作**。
     actions:
       - { id: naturally-stealthy, mode: action, label: 天生善匿, key: dynamic-action-race-150qsdc, tabletopOnly: true, tabletop: 你可以在體型比你大的生物後方使用躲藏動作。 }

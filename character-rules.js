@@ -2158,9 +2158,14 @@
       hint.immunities && `免疫${labels(hint.immunities)}傷害`,
       hint.darkvision && `黑暗視覺 ${hint.darkvision} 呎`,
       hint.languages && `懂${hint.languages.join("、")}`,
-      hint.advantage && `${hint.advantage.map(target => target === "先攻" ? "先攻擲骰" : `${target}檢定`).join("、")}有優勢`
+      hint.advantage && hint.panel !== "skills" && `${hint.advantage.map(target => target === "先攻" ? "先攻擲骰" : `${target}檢定`).join("、")}有優勢`
     ].filter(Boolean);
-    return `${parts.length ? `${parts.join("；")}。` : ""}${hint.text || ""}`;
+    let text = hint.text || "";
+    if (hint.range) {
+      const { classId, level, base, upgraded } = hint.range;
+      text = text.replace("{範圍}", String(getCharacterClassLevel(classId) >= level ? upgraded : base));
+    }
+    return `${parts.length ? `${parts.join("；")}。` : ""}${text}`;
   }
 
   /**
@@ -2180,7 +2185,7 @@
    *   weapons（射手護腕等）與 unarmedStrike 來自裝備著的物品，依那一手的基本款（context.handBases）套用。
    * - abilities：屬性效果 { str: [{ label, itemId, set }｜{ label, itemId, bonus, max }｜{ label, itemId, setBonus, max, from }], … }，
    *   物品生效（已同調；有基本款的要裝備著，沒有基本款的依使用方式；效果寫 when: owned 時持有就算）才列；有效值由 getEffectiveAbilityScore() 計算。
-   * - hints：提示 [{ uid, label, panel, group, detail, otherDetail, advantage, resistances, immunities, darkvision }]，同一件物品在同一處、同一組合成一筆；panel 為 overview 或 skills，
+   * - hints：提示 [{ uid, label, panel, group, detail, otherDetail, advantage, resistances, immunities, darkvision }]，同一件物品在同一處、同一組合成一筆；panel 為 overview、skills、weapons 或 spells，
    *   otherDetail 是 detail 去掉抗性、免疫的部分（跑團另有合併的「抗性」「免疫」行，物品的提示行只列其他部分）；
    *   group 是跑團的分組（內容檔 hint.group：defense 防禦，空字串＝能力提醒）。
    *   resistances、immunities（傷害類型 ID）與 darkvision（呎，沒有是 0）是提示的原值，給跑團合併用，文字照 detail。
@@ -2260,6 +2265,7 @@
       const hand = result.hands[entry.slot] || null;
       catalog.getHints(rule.id, selection).forEach((hint) => {
         if (hint.when !== "owned" && !equipped) return;
+        if (hint.requiresPool && !inventory.getCharges(entry).some(pool => pool.id === hint.requiresPool && pool.left > 0)) return;
         const panel = hint.panel || "overview";
         const detail = formatMagicItemHint(hint);
         if (panel === "weapon") {
@@ -2398,14 +2404,15 @@
   }
 
   /**
-   * 魔法物品給的無條件優勢（hints 的 advantage）：{ 技能 ID 或「先攻」: [來源物品名稱…] }，只列目前生效的。
+   * 魔法物品給的優勢標籤（hints 的 advantage，有形態限制時附上說明）：{ 技能 ID 或「先攻」: [來源物品名稱…] }，只列目前生效的。
    * 角色卡技能格、跑團技能按鈕與先攻格的「優勢」標籤都讀這裡；effects 可傳已算好的 getActiveMagicEffects()。
    */
   function getMagicItemAdvantages(effects = getActiveMagicEffects()) {
     const result = {};
     (effects.hints || []).forEach(hint => hint.advantage.forEach((target) => {
       result[target] ||= [];
-      if (!result[target].includes(hint.label)) result[target].push(hint.label);
+      const source = hint.panel === "skills" ? `${hint.label}（${hint.detail.replace(/。$/u, "")}）` : hint.label;
+      if (!result[target].includes(source)) result[target].push(source);
     }));
     return result;
   }

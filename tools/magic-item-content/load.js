@@ -90,10 +90,14 @@ function checkHints(hints, at, { item, skills }, errors) {
     const where = `${at} hints[${index}]`;
     const structured = STRUCTURED_HINT_KEYS.filter(key => hint[key] !== undefined);
     if (!structured.length && !hint.text) errors.push(`${where}：要有 text 或 ${STRUCTURED_HINT_KEYS.join("、")} 其中之一`);
-    if (structured.length && (hint.panel || "overview") !== "overview") errors.push(`${where}：${structured.join("、")} 只放在跑團總覽（panel 省略或 overview）`);
+    // 附條件的技能優勢沿用原標籤，限制寫在技能頁的文字和標籤來源。
+    const skillNote = hint.panel === "skills" && hint.text && structured.length === 1 && hint.advantage && !hint.advantage.includes("先攻");
+    if (structured.length && (hint.panel || "overview") !== "overview" && !skillNote) errors.push(`${where}：${structured.join("、")} 只放在跑團總覽或附說明的技能優勢`);
+    if (hint.requiresPool && !item.pools?.some(pool => pool.id === hint.requiresPool)) errors.push(`${where}：找不到次數池 ${hint.requiresPool}`);
+    if (Boolean(hint.range) !== Boolean(hint.text?.includes("{範圍}"))) errors.push(`${where}：range 與 {範圍} 標記必須一起使用`);
     if (hint.panel === "weapon" && !isWeaponLike(item)) errors.push(`${where}：panel: weapon 只用於武器類`);
     if (hint.panel === "weapon" && hint.when) errors.push(`${where}：武器說明跟著拿在手上的武器，不寫 when`);
-    if (hint.panel === "weapon" && hint.group) errors.push(`${where}：group 只用於跑團總覽與技能頁（panel 省略、overview 或 skills）`);
+    if (hint.panel && !["overview", "skills"].includes(hint.panel) && hint.group) errors.push(`${where}：group 只用於跑團總覽與技能頁（panel 省略、overview 或 skills）`);
     (hint.advantage || []).filter(target => target !== "先攻" && !Object.hasOwn(skills, target)).forEach(target => errors.push(`${where}：advantage 的「${target}」不是技能 ID 或「先攻」`));
     if (hint.text && !/[。！？）]$/.test(hint.text)) errors.push(`${where}：text 以句號結尾`);
   });

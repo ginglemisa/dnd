@@ -8,6 +8,10 @@ group: wearable
 rarity: uncommon
 attunement: true
 use: worn
+hints:
+  - panel: overview
+    group: defense
+    text: 被遠程或投擲武器命中且有一隻空手時，可用反應減少 1d10＋敏捷調整值的傷害。減至 0 且物體能單手握住時，可接住它。
 actions:
   - { id: snare, name: 接住飛彈, type: reaction, text: 被遠程武器或投擲武器的攻擊命中且有一隻空手時，傷害減少 1d10＋敏捷調整值；減到 0 且東西小到能握住時，你接住它。 }
 text: |-

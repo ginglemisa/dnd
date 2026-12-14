@@ -132,6 +132,8 @@ features:
   - id: paladin-paladins-smite
     level: 2
     name: 聖騎士斬技
+    hint: {panels: [weapons]}
+    summary: 以近戰武器或徒手打擊命中後，可立即用附贈動作施放「至聖斬」。每次長休後可免費施放 1 次。
     spells:
       - id: divine-smite
         sourceKey: class-paladin-divine-smite

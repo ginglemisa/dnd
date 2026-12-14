@@ -4905,6 +4905,13 @@ button.tabletop-spell-level__toggle {
   font-variant-numeric: tabular-nums;
 }
 
+.tabletop-spell-card__hint {
+  padding: 0.2rem 0.5rem 0.45rem;
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
 .tabletop-spell-card.is-depleted {
   background: var(--disabled-bg);
   color: var(--disabled-text);

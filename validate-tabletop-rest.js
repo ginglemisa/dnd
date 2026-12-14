@@ -285,6 +285,8 @@ async function main() {
       field("elf-lineage", "wood_elf");
       check(!context().optionGroups.length && !rest("longRest", { options: { "high-elf-cantrip": "mage-hand" } }).ok, "high elf option restricted to lineage");
       prepare("druid"); field("druid-land", "arid");
+      check(context().optionGroups.some(group => group.key === "druid-land" && group.when === "longRest"
+        && group.hint === "可改選地貌，調整結社準備的法術。" && group.choices.length >= 4), "terrain reminder accompanies the long rest selector");
       check(!rest("shortRest", { options: { "druid-land": "polar" } }).ok, "land change requires long rest");
       check(rest("longRest", { options: { "druid-land": "polar" } }).ok
         && document.getElementById("druid-land").value === "polar", "land changes on long rest");
@@ -625,6 +627,10 @@ async function main() {
       { uid: "boots", quantity: 1, magic: { id: "boots-of-speed" }, attuned: true, worn: true, charges: { minutes: 3 } }
     ] }));
     await page.locator('[data-rest="shortRest"]').click();
+    assert.doesNotMatch(await dialog.innerText(), /斬殺者與破陣者之間改選|衝出重圍與多重防禦之間改選/u);
+    for (const name of ["斬殺者", "破陣者", "衝出重圍", "多重防禦"]) {
+      assert.equal(await dialog.getByLabel(name, { exact: true }).count(), 1, "each hunter option remains available");
+    }
     assert.equal(await dialog.locator(".tabletop-rest-summary li", { hasText: "魔法物品" }).textContent(), "魔法物品：特技師長棍的次數恢復。", "short rest lists only items with short-rest pools that are not full");
     await dialog.getByLabel("衝出重圍", { exact: true }).check();
     assert.equal(await dialog.getByLabel("多重防禦", { exact: true }).isChecked(), false, "modal choices stay exclusive");
@@ -646,6 +652,7 @@ async function main() {
     await dialog.getByLabel("多重防禦", { exact: true }).check();
     await dialog.getByRole("button", { name: "完成長休", exact: true }).click();
     assert.equal(await page.locator("#ranger-defensive-tactics-multiattack-defense").isChecked(), true, "long rest also replaces hunter selection");
+    await page.getByText("完成長休，獲得英雄激勵。", { exact: true }).waitFor();
     await page.locator('[data-rest="shortRest"]').click();
     await dialog.getByRole("button", { name: "完成短休", exact: true }).click();
     await page.getByRole("heading", { name: "短休：生命骰", exact: true }).waitFor();
@@ -683,6 +690,7 @@ async function main() {
     await dialog.getByRole("button", { name: "完成短休", exact: true }).click();
     assert.match(await dialog.locator("#tabletop-rest-error").innerText(), /請選擇屬性/);
     await dialog.getByLabel("此專長提升的屬性").selectOption("wis");
+    assert.match(await dialog.innerText(), /妙語如珠：你和最多 5 名一同休息的隊友各獲得 11 點臨時 HP/u);
     await dialog.getByLabel("2 環法術位 1", { exact: true }).check();
     await dialog.getByRole("button", { name: "完成短休", exact: true }).click();
     await page.getByRole("heading", { name: "短休：生命骰", exact: true }).waitFor();
@@ -715,6 +723,7 @@ async function main() {
     await dialog.getByLabel("套用最佳旅伴").check();
     await dialog.getByLabel("此專長提升的屬性").selectOption("cha");
     await dialog.getByLabel("臨時 HP（等級＋屬性調整值，可修改）").fill("14");
+    assert.match(await dialog.innerText(), /妙語如珠：你和最多 5 名一同休息的隊友各獲得 14 點臨時 HP/u);
     const [bounds] = await stableRects(dialog);
     assert(bounds.x >= 0 && bounds.x + bounds.width <= 360 && bounds.y >= 0 && bounds.y + bounds.height <= 800, "mobile dialog fits");
     await dialog.getByRole("button", { name: "完成長休", exact: true }).click();

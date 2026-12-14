@@ -196,6 +196,8 @@ features:
   - id: wizard-spell-mastery
     level: 18
     name: 爐火純青
+    hint: {panels: [spellCard]}
+    summary: 原環階隨意施放，升環消耗法術位。
     spellChoices: {from: spellbook, use: at-will, castingTime: action, rings: [1, 2]}
     text: |
       從法術書選擇 1 個 1 環和 1 個 2 環法術，施法時間都須為 **1 個動作**。你**始終準備**這 2 個法術。
@@ -217,6 +219,8 @@ features:
   - id: wizard-signature-spells
     level: 20
     name: 成名法術
+    hint: {panels: [spellCard]}
+    summary: 3 環免費 1 次，短休或長休恢復。
     spellChoices: {from: spellbook, use: once, recover: short, rings: [3, 3]}
     text: |
       從法術書選擇 2 個 3 環法術作為成名法術。你**始終準備**這 2 個法術。

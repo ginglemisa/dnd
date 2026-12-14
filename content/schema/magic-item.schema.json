@@ -164,7 +164,17 @@
       "minProperties": 1,
       "description": "提示（只顯示，不計算）：標題是物品名稱，同一件物品在同一處的提示接成一段。結構化的詞產生固定說法，text 接在後面。",
       "properties": {
-        "panel": { "enum": ["overview", "skills", "weapon"], "description": "顯示位置：overview 跑團總覽（預設）、skills 跑團技能頁籤、weapon 武器說明（裝備摘要與跑團武器卡；只用於武器類）。" },
+        "requiresPool": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "description": "此物品的指定次數池還有剩餘時才顯示。" },
+        "range": {
+          "type": "object", "additionalProperties": false, "required": ["base", "classId", "level", "upgraded"],
+          "properties": {
+            "base": { "type": "integer", "minimum": 1 },
+            "classId": { "type": "string", "minLength": 1 },
+            "level": { "type": "integer", "minimum": 1, "maximum": 20 },
+            "upgraded": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "panel": { "enum": ["overview", "skills", "weapons", "spells", "weapon"], "description": "顯示位置：overview 跑團總覽（預設）、skills 技能、weapons 行動、spells 法術、weapon 武器說明（裝備摘要與跑團武器卡；只用於武器類）。" },
         "when": { "enum": ["owned"], "description": "owned：持有（需同調的要已同調）就顯示，不看裝備位置與穿戴。省略時和自動計算相同：有基本款的物品要裝備（拿在手上或穿著），沒有基本款的依 use。" },
         "resistances": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/definitions/damageType" }, "description": "傷害抗性（「火焰傷害抗性」）。" },
         "immunities": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/definitions/damageType" }, "description": "傷害免疫（「免疫毒素傷害」）。" },

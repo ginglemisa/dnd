@@ -123,8 +123,8 @@ features:
   - id: fighter-tactical-mind
     level: 2
     name: 戰術思維
-    hint: {panels: [overview, skills]}
-    summary: 屬性檢定失敗時，可消耗 1 次回氣，在該檢定加上 1d10；若仍失敗，不消耗回氣。
+    hint: {panels: [skills]}
+    summary: 屬性檢定失敗時，可消耗 1 次回氣加上 1d10。仍失敗則不消耗回氣。
     pdfMerge: true
     text: |
       你在戰場內外都具有卓越的戰術思維。**屬性檢定失敗**時，可消耗 1 次回氣使用次數，改為擲 1d10 加入該次檢定，而非恢復生命值，使結果可能變為成功。
@@ -233,7 +233,8 @@ features:
   - id: fighter-studied-attacks
     level: 13
     name: 鑽研攻擊
-    hint: {panels: [weapons]}
+    hint: {panels: [weapons, spells]}
+    summary: 攻擊未命中生物後，直到你的下回合結束，對同一生物的下一次攻擊檢定有優勢。
     text: |
       對生物進行攻擊檢定卻未命中時，直到**你的下個回合結束**，你對同一生物進行的下一次攻擊檢定具有優勢。
   - id: fighter-ability-score-improvement-14

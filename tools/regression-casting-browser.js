@@ -20,6 +20,12 @@ async function verifyInvocationRestore(page) {
   await page.evaluate(data => applyStateObject(data), state);
   const selections = () => page.evaluate(() => getAgonizingBlastSelections());
   assert.deepEqual(await selections(), values, "依照祈喚的永久 ID 還原兩格，與 JSON 欄位順序無關");
+  const blastHints = () => page.evaluate(() => TabletopMode.getClassHintEntries("spells")
+    .filter(entry => entry.label === "苦痛魔爆").map(entry => entry.detail));
+  const names = await page.evaluate(ids => ids.map(id => SpellCatalog.getDisplayName(id)), values);
+  const hints = await blastHints();
+  assert.equal(hints.length, 1);
+  assert.ok(names.every(name => hints[0].includes(`「${name}」`)));
   const saved = await page.evaluate(() => collectStateObject());
   assert.deepEqual([saved[first], saved[second]], values);
   await page.evaluate(data => {
@@ -38,6 +44,79 @@ async function verifyInvocationRestore(page) {
   }, { first, second });
   assert.deepEqual(duplicate, [values[0], ""], "重複的第二格應清空");
   assert.deepEqual(await selections(), [values[0]]);
+  const [remaining] = await blastHints();
+  assert.ok(remaining.includes(names[0]) && !remaining.includes(names[1]));
+}
+
+async function verifySpellChoiceHints(page) {
+  const choices = {
+    "class-wizard-spell-mastery-1": "magic-missile", "class-wizard-spell-mastery-2": "invisibility",
+    "class-wizard-signature-spells-1": "fireball", "class-wizard-signature-spells-2": "haste"
+  };
+  const originalSize = page.viewportSize();
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.evaluate(chosen => {
+    applyStateObject({
+      class: "wizard", level: "20", int: "18", race: "human",
+      __wizardSpellbook: { version: 2, wizardSpellIds: [...Object.values(chosen), "shield"], manualSpellIds: [] },
+      __spellManagement: { version: 2, manual: false, classFeatureCantrips: chosen, entries: [{ spellId: "shield", spellClass: "wizard" }] }
+    });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("spells");
+  }, choices);
+  const cards = page.locator("#tabletop-selected-spells .tabletop-spell-card");
+  await cards.locator(".tabletop-spell-card__hint").first().waitFor({ timeout: 5000 });
+  assert.equal(await cards.locator(".tabletop-spell-card__hint").count(), 4);
+  for (const [key, spellId] of Object.entries(choices)) {
+    const card = cards.filter({ has: page.locator(`button[data-spell-source-key="${key}"][data-spell-id="${spellId}"]`) });
+    const once = key.includes("signature");
+    assert.match(await card.innerText(), once ? /成名法術[\s\S]*3 環免費 1 次，短休或長休恢復/u : /爐火純青[\s\S]*原環階隨意施放，升環消耗法術位/u);
+    assert.equal(await card.locator("input[data-spell-use-id]").count(), once ? 1 : 0);
+    assert.ok(await card.evaluate(el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth), "the hint fits the mobile card");
+  }
+  assert.doesNotMatch(await page.locator("#tabletop-spell-rule-summary").textContent(), /爐火純青|成名法術/u);
+  await page.evaluate(() => {
+    applyStateObject({ class: "druid", level: "6", wis: "18", "druid-land": "arid",
+      __spellManagement: { version: 2, manual: false, entries: [] } });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("spells");
+  });
+  await cards.locator('button[data-spell-id="burning-hands"]').click({ timeout: 5000 });
+  await page.getByRole("dialog").getByRole("button", { name: "施法", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: /^施放/ });
+  const reminder = dialog.getByText("自然恢復：所有結社法術共用 1 次，長休後恢復。");
+  await reminder.waitFor({ timeout: 5000 });
+  await dialog.locator('input[name="tabletop-cast-method"][value="slot"]').check();
+  assert.equal(await reminder.count(), 0);
+  await dialog.locator('input[name="tabletop-cast-method"][value="free"]').check();
+  assert.equal(await reminder.count(), 1);
+  await dialog.getByRole("button", { name: "取消", exact: true }).click();
+  assert.equal(await page.locator("#druid-natural-recovery-used").isChecked(), false);
+  await page.setViewportSize(originalSize);
+}
+
+async function verifySpellRecall(page) {
+  await page.evaluate(() => {
+    applyStateObject({
+      class: "wizard", level: "20", int: "16", race: "human", "feat-choice-wizard-level-19": "法術回憶恩惠",
+      __spellManagement: { version: 2, manual: false, entries: [{ spellId: "shield", spellClass: "wizard" }] },
+      __wizardSpellbook: { version: 1, spellIds: ["shield"] }
+    });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("spells");
+  });
+  await page.locator('#tabletop-selected-spells button[data-spell-id="shield"]').click();
+  await page.getByRole("dialog").getByRole("button", { name: "施法", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: /^施放/ });
+  const slot = dialog.locator("[data-cast-slot-field] select");
+  for (const level of [1, 5, 4]) {
+    await slot.selectOption(String(level));
+    const text = await dialog.innerText();
+    assert.equal(text.includes("法術回憶恩惠"), level <= 4);
+    if (level <= 4) assert.match(text, /自行擲 1d4.*「法術」頁取消勾選/u);
+  }
+  await dialog.getByRole("button", { name: "取消", exact: true }).click();
+  assert.equal(await page.locator("#spellslot4-row input:checked").count(), 0);
 }
 
 async function verifyDiceToggle(page) {
@@ -187,6 +266,51 @@ async function verifyHuntersMark(page) {
   await dialog.getByRole("button", { name: "關閉", exact: true }).click();
 }
 
+async function verifyRelentlessHunterDamage(page) {
+  // 固定總等級為 20，以兼職遊俠的等級判斷。變身後仍沿用同一份專注與受傷流程。
+  const prepare = (level, spellId, shape = false) => page.evaluate(({ level, spellId, shape }) => {
+    applyStateObject({ class: "druid", level: String(20 - level), hp: "40", con: "14", wis: "16",
+      __multiclass: { enabled: true, classes: [{ classId: "ranger", level }] } });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("overview");
+    TabletopMode.applyState({ concentrationSpellId: spellId });
+    DiceRoller.setEnabled(true);
+    if (shape) {
+      const run = (op, data) => TabletopMode.commitDruidOperation(op, data, TabletopMode.getDruidContext().token);
+      if (!run("known", { keys: ["wolf"] }).ok || !run("shape", { key: "wolf" }).ok) throw new Error("無法啟動荒野形態");
+    }
+  }, { level, spellId, shape });
+  const damage = async amount => {
+    await page.locator("#tabletop-life-amount").fill(String(amount));
+    await page.locator('#tabletop-life-form button[value="damage"]').click();
+    await page.waitForFunction(n => document.getElementById("tabletop-live-status").textContent.startsWith(`受到 ${n} 點傷害`), amount);
+    return page.locator("#tabletop-live-status").textContent();
+  };
+  const status = () => page.evaluate(() => {
+    const { currentHp, temporaryHp } = TabletopMode.getLifeStatus();
+    return [currentHp, temporaryHp, TabletopMode.getConcentrationSpellId()];
+  });
+  await prepare(12, "hunters-mark");
+  assert.match(await damage(30), /體質豁免，難度 15/u);
+  await prepare(13, "bless");
+  assert.match(await damage(24), /體質豁免，難度 12/u);
+  const history = () => page.evaluate(() => dndStorage.getItem("dnd.diceRollHistory.v1"));
+  const before = await history();
+  await prepare(13, "hunters-mark");
+  assert.doesNotMatch(await damage(22), /豁免/u);
+  assert.deepEqual(await status(), [18, 0, "hunters-mark"]);
+  assert.equal(await page.locator("#tabletop-concentration-overview").getByRole("button", { name: "擲獵人印記專注體質豁免" }).isEnabled(), true,
+    "玩家仍可為受傷以外的原因主動擲豁免");
+  await prepare(13, "hunters-mark", true);
+  assert.doesNotMatch(await damage(5), /豁免/u);
+  assert.deepEqual(await status(), [40, 2, "hunters-mark"]);
+  assert.doesNotMatch(await damage(12), /豁免/u);
+  assert.deepEqual(await status(), [30, 0, "hunters-mark"]);
+  assert.equal(await history(), before, "受傷不會自動擲出獵人印記的專注豁免");
+  assert.doesNotMatch(await damage(30), /專注中受傷|頑強追獵/u);
+  assert.deepEqual(await status(), [0, 0, ""], "失能仍會中斷獵人印記的專注");
+}
+
 async function verifyCastingInBrowser() {
   const server = await serve();
   let browser;
@@ -210,9 +334,12 @@ async function verifyCastingInBrowser() {
     if (await page.locator("#legal-close-btn").isVisible()) await page.locator("#legal-close-btn").click();
     await verifyInvocationRestore(page);
     await verifyDiceToggle(page);
+    await verifySpellChoiceHints(page);
+    await verifySpellRecall(page);
     await verifyCastingResource(page);
     await verifySubclassSpellDetails(page);
     await verifyHuntersMark(page);
+    await verifyRelentlessHunterDamage(page);
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();

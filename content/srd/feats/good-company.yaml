@@ -14,4 +14,8 @@ actions:
     label: 妙語如珠
     key: dynamic-action-feat-curated-6sujmi
     level: 4
+hints:
+  - label: 妙語如珠
+    text: 你和最多 5 名一同休息的隊友各獲得{臨時HP}臨時 HP。
+    panels: [shortRest, longRest]
 pdf: [最佳旅伴(通用), 休後6人+臨HP, 等級+屬性調整]

@@ -29,10 +29,14 @@ features:
     options:
       - id: ranger-hunters-prey-colossus-slayer
         name: 斬殺者
+        hint: {panels: [weapons]}
+        summary: 每回合 1 次，武器命中已失去 HP 的目標時，額外造成 1d8 傷害。
         text: |
           **每回合 1 次**，你用武器命中先前已失去生命值的目標時，額外造成 1d8 傷害。
       - id: ranger-hunters-prey-horde-breaker
         name: 破陣者
+        hint: {panels: [weapons]}
+        summary: 自己的回合限 1 次，用武器攻擊時，可用同一武器再攻擊原目標 5 呎內另一個生物。它須在射程內，且本回合尚未被你攻擊。
         text: |
           **你的每個回合 1 次**，你用武器攻擊時，可用同一把武器再攻擊另一個生物。該生物必須在原目標 5 呎內、在武器射程內，且本回合尚未被你攻擊過。
   - id: ranger-defensive-tactics
@@ -60,13 +64,15 @@ features:
   - id: ranger-superior-hunters-prey
     level: 11
     name: 卓越狩獵目標
-    hint: {panels: [weapons]}
-    summary: 每回合 1 次，當你對「獵人印記」的標記目標造成傷害時，可讓另一個生物也受到印記的額外傷害。你必須看得見它，且它須在標記目標 30 呎內。
+    hint: {panels: [weapons, spells]}
+    summary: 每回合 1 次，對印記目標造成傷害時，可讓你看得見、距標記目標 30 呎內的另一個生物也受到印記的額外傷害。
     text: |
       **每回合 1 次**，你對被自己「獵人印記」標記的生物造成傷害時，可再對另一個你看得見、且在該生物 30 呎內的生物造成該法術的額外傷害。
   - id: ranger-superior-hunters-defense
     level: 15
     name: 卓越狩獵防禦
+    hint: {panels: [overview], group: defense}
+    summary: 受到傷害時，可用反應讓自己對這次傷害及本回合結束前的同類型傷害具有抗性。
     actions:
       - mode: reaction
         key: dynamic-reaction-ranger-curated-superior-hunters-defense

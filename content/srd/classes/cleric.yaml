@@ -195,6 +195,8 @@ features:
     options:
       - id: cleric-blessed-strikes-divine-strike
         name: 神聖打擊
+        hint: {panels: [weapons]}
+        summary: 自己的回合限 1 次，武器攻擊命中生物時，可額外造成 {divineStrikeDice|1d8} 黯蝕或光耀傷害。
         attackNote: +1d8光/黯傷害
         attackNoteByLevel: {14: +2d8光/黯傷害}
         actions:
@@ -204,6 +206,8 @@ features:
           在自己的回合中限 1 次，以武器攻擊檢定命中生物時，可使目標額外受到 {divineStrikeDice|1d8} 黯蝕或光耀傷害（由你選擇）。
       - id: cleric-blessed-strikes-potent-spellcasting
         name: 強力施法
+        hint: {panels: [spells], append: [cleric-improved-blessed-strikes]}
+        summary: 牧師戲法傷害加上感知調整值（自動擲骰已計入）。
         actions:
           - mode: action
             key: dynamic-action-cleric-potent-spellcasting
@@ -264,8 +268,7 @@ features:
   - id: cleric-improved-blessed-strikes
     level: 14
     name: 強化神佑打擊
-    hint: {panels: [spells]}
-    summary: 若「神佑打擊」選擇強力施法：施放牧師戲法並對生物造成傷害時，可讓自己或距你 60 呎內的另一個生物獲得{potentSpellcastingTempHp|等同感知調整值兩倍的}臨時生命值。
+    summary: 該戲法對生物造成傷害時，可讓自己或 60 呎內另一個生物獲得{potentSpellcastingTempHp|等同感知調整值兩倍的}臨時 HP。
     tabletop: |
       以牧師戲法對生物造成傷害時，可讓自己或距你 60 呎內的另一個生物獲得{potentSpellcastingTempHp|等同感知調整值兩倍的}臨時生命值。
     text: |

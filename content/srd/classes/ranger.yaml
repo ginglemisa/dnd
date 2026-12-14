@@ -248,7 +248,8 @@ features:
   - id: ranger-precise-hunter
     level: 17
     name: 精準追獵
-    hint: {panels: [weapons]}
+    hint: {panels: [weapons, spells]}
+    summary: 對你以「獵人印記」標記的生物進行攻擊檢定時有優勢。
     text: |
       你對目前被自己「獵人印記」標記的生物進行攻擊檢定時，具有優勢。
   - level: 17

@@ -335,6 +335,7 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
   }
   const sources = [{ owner: classDef, features: classDef.features }, ...classDef.subclasses.map(subclass => ({ owner: subclass, features: subclass.features }))];
   for (const { owner, features } of sources) {
+    const available = owner === classDef ? sources.flatMap(source => source.features) : [...classDef.features, ...features];
     let previousLevel = 0;
     features.forEach((feature, index) => {
       const where = `${owner.file} features[${index}]${feature.name ? `（${feature.name}）` : ""}`;
@@ -349,6 +350,20 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
       // 跑團提示的分組只影響總覽與技能頁（tabletop-mode.js）。
       [feature, ...(feature.options || [])].filter(item => item.hint?.group && !item.hint.panels.some(panel => panel === "overview" || panel === "skills"))
         .forEach(item => errors.push(`${where}${item === feature ? "" : ` 選項 ${item.id}`}：hint.group 只用於 panels 含 overview 或 skills 的提示`));
+      if (feature.attackSummary && !feature.hint?.panels.some(panel => ["weapons", "spells"].includes(panel))) errors.push(`${where}：attackSummary 需要行動或法術頁提示`);
+      if (feature.hint?.after && !features.slice(0, index).some(entry => entry.id === feature.hint.after && entry.hint)) {
+        errors.push(`${where}：hint.after 必須指定同一檔案中較早的能力提示`);
+      }
+      if (feature.hint?.panels.includes("spellCard") && !feature.spellChoices) errors.push(`${where}：spellCard 提示需要 spellChoices`);
+      if (feature.hint?.hideWhileActive && !feature.state) errors.push(`${where}：hint.hideWhileActive 需要能力狀態`);
+      for (const item of [feature, ...(feature.options || [])]) {
+        for (const { key } of item.hint?.resources || []) {
+          if (!available.some(entry => entry.resource?.key === key)) errors.push(`${where}：找不到提示所需的資源 ${key}`);
+        }
+        for (const id of item.hint?.append || []) {
+          if (id === feature.id || !available.some(entry => entry.id === id && entry.summary)) errors.push(`${where}：hint.append 需要其他能力的 summary（${id}）`);
+        }
+      }
       if (feature.options && !feature.choose) errors.push(`${where}：有 options 時須寫 choose`);
       if (feature.choose && (!feature.options || feature.choose > feature.options.length)) errors.push(`${where}：choose 超過選項數`);
       if ((feature.changeOn || feature.choiceGroup || feature.optionStyle) && !feature.options) errors.push(`${where}：changeOn／choiceGroup／optionStyle 只用於有 options 的能力`);
@@ -458,7 +473,7 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
       if (feature.mount) claim(persistedIds, feature.mount.id, where, "插入點 ID");
       const partTexts = (feature.parts || []).flatMap(part => [part.text, part.tabletop, part.summary]);
       const collapsibleTexts = (feature.collapsible || []).map(item => item.text);
-      for (const text of [feature.text, feature.tabletop, feature.summary, feature.afterFeatChoice, feature.select?.text, ...collapsibleTexts, ...partTexts, ...(feature.options || []).map(option => option.text)].filter(Boolean)) {
+      for (const text of [feature.text, feature.tabletop, feature.summary, feature.attackSummary, feature.afterFeatChoice, feature.select?.text, ...collapsibleTexts, ...partTexts, ...(feature.options || []).flatMap(option => [option.text, option.summary])].filter(Boolean)) {
         for (const match of text.matchAll(/\{([A-Za-z][A-Za-z0-9]*)\|/g)) {
           if (!valueNames.has(match[1])) errors.push(`${where}：文字引用了不存在的數值 {${match[1]}|…}`);
         }

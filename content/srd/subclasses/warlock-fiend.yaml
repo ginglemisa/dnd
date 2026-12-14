@@ -7,7 +7,8 @@ features:
   - id: warlock-dark-ones-blessing
     level: 3
     name: 黑暗之賜
-    hint: {panels: [overview]}
+    hint: {panels: [overview, weapons, spells]}
+    attackSummary: 你將敵人 HP 降至 0 時，獲得 {darkOnesBlessingTempHp|至少 1} 點臨時 HP。
     summary: 你將敵人的生命值降至 0 時，獲得 {darkOnesBlessingTempHp|至少 1} 點臨時生命值。其他人將距你 10 呎內的敵人生命值降至 0 時，你也獲得相同的臨時生命值。
     text: |
       當你將**敵人的生命值降至 0**時，你獲得等同「魅力調整值＋契術師等級」的臨時生命值（至少 1）。
@@ -44,6 +45,8 @@ features:
   - id: warlock-dark-ones-own-luck
     level: 6
     name: 黑暗強運
+    hint: {panels: [skills]}
+    summary: 屬性檢定或豁免擲完後、結果生效前，可加 1d10。每次擲骰限用 1 次。
     resource:
       key: warlock-dark-ones-own-luck
       uses: darkOnesOwnLuckUses
@@ -60,6 +63,7 @@ features:
   - id: warlock-fiendish-resilience
     level: 10
     name: 邪魔淬體
+    restHint: 可重新選擇 1 種力場以外的傷害抗性。
     choiceName: 邪魔淬體傷害類型
     resistancesByChoice:
       control: warlock-fiendish-resilience-damage-type
@@ -98,6 +102,8 @@ features:
   - id: warlock-hurl-through-hell
     level: 14
     name: 打入地獄
+    hint: {panels: [weapons, spells], resources: [{key: warlock-hurl-through-hell, minimum: 1}]}
+    summary: 每回合 1 次，攻擊檢定命中生物時，可迫使它進行魅力豁免。失敗則放逐至你的下回合結束，非邪魔另受 8d10 心靈傷害。
     resource:
       key: warlock-hurl-through-hell
       uses: 1

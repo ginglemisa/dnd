@@ -41,6 +41,10 @@ function resolveSpells(spells) {
 
 const traitText = (race, trait) => trait.text || `你擁有 ${race.darkvision} 呎黑暗視覺。`;
 
+function hintRules({ panels, group, resource }) {
+  return { panels: [...panels], ...(group ? { group } : {}), ...(resource ? { resource } : {}) };
+}
+
 function raceRules(race) {
   const traits = race.traits;
   const choice = race.choice;
@@ -48,6 +52,7 @@ function raceRules(race) {
     value: option.value,
     name: option.name,
     heading: optionHeading(option),
+    ...(option.hint ? { hint: hintRules(option.hint) } : {}),
     label: optionLabel(option),
     pdfLabel: optionPdfLabel(option),
     draftValue: optionDraftValue(option),
@@ -97,7 +102,7 @@ function raceRules(race) {
       // 每級 HP 上限加值的來源特性（計算說明視窗顯示特性名稱；總和在種族的 hpPerLevel）。
       ...(trait.hpPerLevel ? { hpPerLevel: trait.hpPerLevel } : {}),
       // 跑團提示的頁籤與分組（group 省略＝能力提醒，tabletop-mode.js 讀）。
-      ...(trait.hint ? { hint: { panels: [...trait.hint.panels], ...(trait.hint.group ? { group: trait.hint.group } : {}) } } : {}),
+      ...(trait.hint ? { hint: hintRules(trait.hint) } : {}),
       // 永久、無條件的優勢（角色卡的圓框 A，character-rules.js 的 getRollModeMarks）。
       ...(trait.advantage ? { advantage: [...trait.advantage] } : {}),
       ...(trait.resource ? { resource: { ...trait.resource, label: trait.resource.label || trait.name } } : {}),
@@ -216,6 +221,7 @@ function raceText(race) {
     ...(Object.keys(options).length ? { options } : {}),
     actions,
     hints,
+    optionHints: Object.fromEntries((race.choice?.options || []).filter(option => option.hint).map(option => [option.value, option.hint.summary])),
     pdf: { ...(race.pdf.choiceFallback ? { choiceFallback: race.pdf.choiceFallback } : {}), lines: race.pdf.lines, ...(Object.keys(pdfOptions).length ? { options: pdfOptions } : {}) }
   };
 }

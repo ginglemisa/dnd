@@ -19,10 +19,16 @@ const createTabletopRest = (globalScope, session, {
           .map(option => ({ value: option.value, label: option.textContent })) }];
     });
     // 每個職業看自己的職業等級（等級未填時 0 級）。
-    const features = getClassEntries({ blank: 0 }).flatMap(({ classId: className, level }) => {
+    const features = getClassEntries({ blank: 0 }).flatMap(({ classId: className, level, subclassId }) => {
       const subclass = globalScope.getSelectedSubclass?.(className);
-      return (globalScope.getClassFeatureRules?.(className) || []).flatMap(feature => {
-        if (feature.changeOn !== "rest" || feature.level > level) return [];
+      return (globalScope.getClassFeatureRules?.(className, subclassId) || []).flatMap(feature => {
+        if (feature.level > level) return [];
+        if (feature.restHint) {
+          const control = feature.select?.id || feature.spellsByChoice?.control;
+          const group = selects.find(item => item.key === control);
+          if (group) group.hint = feature.restHint;
+        }
+        if (feature.changeOn !== "rest") return [];
         const inputs = feature.options.map(option => document.getElementById(option.id));
         if (inputs.some(input => !(input instanceof HTMLInputElement) || input.disabled)) return [];
         return [{ key: feature.id, when: "either", type: "checkboxes",

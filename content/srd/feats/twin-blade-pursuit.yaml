@@ -30,4 +30,8 @@ actions:
     label: 快速換手
     key: dynamic-action-feat-curated-1y6ydu8
     level: 4
+hints:
+  - label: 雙持追擊
+    text: 用輕型武器攻擊後，可用附贈以另一把非雙手近戰武器再攻擊 1 次，可與迅切並用。沒有雙武器戰鬥時，這次傷害不加正值屬性調整值。
+    panels: [weapons]
 pdf: [雙持追擊(通用), 輕武後附贈追擊]

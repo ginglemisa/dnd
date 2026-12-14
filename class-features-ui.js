@@ -617,6 +617,7 @@ function loadEldritchInvocationOptions() {
     // 先決祈喚（小節 ID）、給予（效果來源）與跑團提示（tabletop-mode.js 的 getClassHintEntries），見 syncWarlockInvocationStates。
     ...(part.requires ? { requires: part.requires } : {}),
     ...(part.grants ? { grants: part.grants } : {}),
+    ...(part.extraAttack ? { extraAttack: part.extraAttack } : {}),
     ...(part.hint ? { hint: part.hint } : {})
   })));
 }

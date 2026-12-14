@@ -156,6 +156,8 @@ features:
   - id: barbarian-reckless-attack
     level: 2
     name: 魯莽攻擊
+    hint: {panels: [weapons]}
+    summary: 本回合首次力量攻擊前可宣告。本回合力量攻擊有優勢，直到你的下回合開始，對你的攻擊也有優勢。
     pdfMerge: true
     actions:
       - mode: action
@@ -253,6 +255,8 @@ features:
   - id: barbarian-brutal-strike
     level: 9
     name: 殘暴打擊
+    hint: {panels: [weapons]}
+    summary: 使用魯莽攻擊的回合，可放棄一次沒有劣勢的力量攻擊優勢。命中時額外造成 {brutalStrikeDice|1d10} 傷害，並選 {brutalStrikeEffectsText|1 種效果}。
     text: |
       使用**魯莽攻擊**的回合，可以放棄 1 次力量攻擊檢定的**優勢**（這次檢定不能有劣勢）。命中時，目標額外受到 **{brutalStrikeDice|1d10}** 傷害（類型同武器或徒手打擊），你還可以選 {brutalStrikeEffectsText|1 種效果}：
 
@@ -296,6 +300,8 @@ features:
   - id: barbarian-persistent-rage
     level: 15
     name: 持久狂暴
+    hint: {panels: [overview], resources: [{key: barbarian-rage, recoverTo: max}, {key: barbarian-persistent-rage, minimum: 1}]}
+    summary: 擲先攻時，可恢復所有已消耗的狂暴次數。長休後才能再用。
     resource:
       key: barbarian-persistent-rage
       uses: 1

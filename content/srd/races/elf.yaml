@@ -71,6 +71,7 @@ traits:
     skillChoice: [洞悉, 察覺, 求生]
   - id: trance
     name: 傳思
+    hint: {panels: [overview], summary: 魔法無法使你入睡。保持清醒並冥想 4 小時即可完成長休。}
     text: 你不需要睡眠，魔法也無法使你入睡。你的長休改為 4 小時的冥想靜修，期間保持清醒。
     longRest: 傳思 4 小時
 pdf:

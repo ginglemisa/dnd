@@ -432,6 +432,8 @@ async function verifyCoverage(page) {
       setClass("warlock", level);
       el("cha").value = cha;
       const blessing = TabletopMode.getClassHintEntries("overview").filter(entry => entry.label === "黑暗之賜");
+      for (const panel of ["weapons", "spells"]) check(TabletopMode.getClassHintEntries(panel).some(entry =>
+        entry.label === "黑暗之賜" && entry.detail === `你將敵人 HP 降至 0 時，獲得 ${hp} 點臨時 HP。`), "Dark One's Blessing uses the short attack reminder");
       check(blessing.length === 1 && blessing[0].detail.includes(`你將敵人的生命值降至 0 時，獲得 ${hp} 點臨時生命值`)
         && blessing[0].detail.includes("其他人將距你 10 呎內的敵人生命值降至 0"), "Dark One's Blessing: distance applies only to other people's kills");
     }
@@ -490,6 +492,7 @@ async function verifyCoverage(page) {
       const wind = classOption("bonus", "回氣").description;
       check(wind.includes(`1d10 + ${level}`) && wind.includes("戰術轉移") === (level >= 5), "Second Wind scales and includes Tactical Shift at level 5");
       check(wind.includes(`使用次數：${level >= 4 ? 3 : 2} 次`), "Second Wind shows current uses");
+      check(!TabletopMode.getClassHintEntries("overview").some(item => item.label === "戰術轉移"), "Tactical Shift stays with Second Wind and movement");
       check(!classOption("bonus", "戰術轉移") && !!classOption("movement", "戰術轉移") === (level >= 5), "Tactical Shift uses Movement shortcut");
     }
     // 戰士 11–20 級：額外攻擊的按鈕名稱與次數、動作如潮與不屈的次數（按鈕說明與跑團資源）。
@@ -517,6 +520,8 @@ async function verifyCoverage(page) {
       check(rage.includes("持久狂暴") === (level >= 15), `Barbarian ${level}: Persistent Rage folded into Rage at 15`);
       check(rage.includes("陷入昏迷") === (level >= 15) && rage.includes("下個回合結束") === (level < 15),
         "Rage replaces its duration and ending conditions");
+      const strikeHint = TabletopMode.getClassHintEntries("weapons").find(item => item.label === "殘暴打擊");
+      check(strikeHint?.detail.includes(level >= 17 ? "2d10" : "1d10") && strikeHint.detail.includes(level >= 17 ? "2 種" : "1 種"), "Brutal Strike hint scales once");
       const reckless = classOption("action", "魯莽").description;
       check(reckless.includes(`額外受到 ${level >= 17 ? "2d10" : "1d10"} 傷害`) && reckless.includes(level >= 17 ? "選 2 種不同效果" : "選 1 種效果"), `Barbarian ${level}: Brutal Strike dice and effect count`);
       check(reckless.includes("踉蹌一擊") === (level >= 13) && reckless.includes("破甲一擊") === (level >= 13), `Barbarian ${level}: Improved Brutal Strike effects at 13`);
@@ -536,6 +541,11 @@ async function verifyCoverage(page) {
       check(getCharacterSpeedBreakdown({ baseSpeed: 30, race: "human", className: "monk", level }).total === 30 + bonus, `Monk ${level}: Unarmored Movement +${bonus}`);
       check(classOption("bonus", "聚氣凝神").description.includes("流雲步") === (level >= 11), `Monk ${level}: Fleet Step folded into Focus`);
       check(classOption("reaction", "撥擋化勁").description.includes("撥擋萬象") === (level >= 13), `Monk ${level}: Deflect Energy folded into Deflect Attacks`);
+      const reminders = TabletopMode.getClassHintEntries("overview");
+      const deflection = reminders.find(item => item.label === "撥擋化勁");
+      check(deflection?.detail.startsWith(level >= 13 ? "攻擊命中你時，無論傷害類型" : "攻擊命中你且傷害包含鈍擊、穿刺或揮砍時"), "Deflection hint tracks the level 13 upgrade");
+      const metabolism = reminders.findIndex(item => item.label === "吐故納新");
+      check(metabolism >= 0 && (reminders[metabolism + 1]?.label === "凝神入化") === (level >= 15), "Initiative reminders stay together");
       const focus = classOption("bonus", "聚氣凝神").description;
       check(focus.includes(`進行 ${level >= 10 ? 3 : 2} 次徒手打擊`) && focus.includes("自願生物") === (level >= 10)
         && focus.includes(`獲得 2d${die} 點臨時生命值`) === (level >= 10), "Focus upgrades all three techniques in place");
@@ -549,6 +559,10 @@ async function verifyCoverage(page) {
     // 盜賊 11–20 級：偷襲骰、強化靈巧打擊（最多 2 種）、詭詐打擊接在偷襲說明、逢凶化吉資源。
     for (const [level, dice] of [[10, 5], [11, 6], [13, 7], [14, 7], [15, 8], [17, 9], [19, 10], [20, 10]]) {
       setClass("rogue", level);
+      const hints = TabletopMode.getClassHintEntries("weapons");
+      const cunning = hints.find(item => item.label === "靈巧打擊")?.detail;
+      check(hints.find(item => item.label === "偷襲")?.detail.includes(`${dice}d6`) && cunning.includes(level >= 11 ? "2 種" : "1 種")
+        && cunning.includes("悶棍") === (level >= 14), "Rogue hints include only unlocked dice and effects");
       const sneak = classOption("action", "偷襲").description;
       check(sneak.includes(`${dice}d6`), `Rogue ${level}: Sneak Attack ${dice}d6`);
       check(sneak.includes(level >= 11 ? "可放棄部分偷襲傷害骰，最多套用 2 種靈巧打擊效果" : "可放棄部分偷襲傷害骰，套用 1 種靈巧打擊效果"), `Rogue ${level}: Cunning Strike effect count`);
@@ -614,8 +628,13 @@ async function verifyCoverage(page) {
     const multiattack = ActionPanel.getClassOverviewDescription("ranger", "ranger-multiattack-defense");
     check(escape.startsWith("以你為目標") && multiattack.startsWith("一個生物的攻擊檢定命中你時") && !multiattack.includes("衝出重圍"), "Defensive Tactics overview shows one choice without its name");
     setClass("fighter", 3);
+    for (const panel of ["overview", "skills", "weapons", "spells"]) {
+      check(TabletopMode.getClassHintEntries(panel).some(entry => entry.label === "戰術思維") === (panel === "skills"), "Tactical Mind only appears with checks");
+    }
     const athlete = ActionPanel.getClassOverviewDescription("fighter", "fighter-remarkable-athlete");
-    check(!athlete.includes("\n") &&athlete.includes("運動") && athlete.includes("不會引發藉機攻擊") && !athlete.includes("平日的訓練"), "Remarkable Athlete overview is one line from the class source");
+    check(athlete === "先攻與力量（運動）檢定有優勢。", "Remarkable Athlete overview only lists the checks");
+    check(TabletopMode.getClassHintEntries("weapons").some(item => item.label === "運動健將"
+      && item.detail === "造成重擊後，可立即移動最多一半速度，不引發藉機攻擊。"), "Remarkable Athlete movement appears on Actions");
     const rings = ["1 環：2 點（2 級起）", "2 環：3 點（3 級起）", "3 環：5 點（5 級起）", "4 環：6 點（7 級起）", "5 環：7 點（9 級起）"];
     for (const [level, count] of [[2, 1], [3, 2], [5, 3], [7, 4], [9, 5], [20, 5], [6, 3]]) {
       setClass("sorcerer", level);
@@ -644,9 +663,19 @@ async function verifyCoverage(page) {
         const potent = el(id + "-potent-spellcasting");
         const strike = el(id + (name === "cleric" ? "-divine-strike" : "-primal-strike"));
         potent.checked = true;
+        const potentHints = () => TabletopMode.getClassHintEntries("spells").filter(item =>
+          ["強力施法", "強化神佑打擊", "強化元素狂怒"].includes(item.label));
+        const hints = potentHints();
+        check(hints.length === 1 && hints[0].label === "強力施法" && hints[0].detail.includes("自動擲骰已計入"),
+          name + ": one reminder for the selected branch");
+        check(hints[0].detail.includes(name === "cleric" ? "臨時 HP" : "300 呎") === (level >= upgrade),
+          name + ": upgraded effect joins the base reminder at the correct level");
         check(classOption("action", "強力施法").description.includes(detail) === (level >= upgrade), name + ": Potent Spellcasting");
         potent.checked = false;
         strike.checked = true;
+        check(!potentHints().length, name + ": strike branch hides both spell effects");
+        if (name === "cleric") check(TabletopMode.getClassHintEntries("weapons").some(item => item.label === "神聖打擊"
+          && item.detail.includes(level >= upgrade ? "2d8" : "1d8")), "Divine Strike hint uses the selected die");
         check(!classOption("action", "強力施法") && classOption("action", name === "cleric" ? "神聖打擊" : "原初打擊")
           .description.includes(level >= upgrade ? "2d8" : "1d8"), name + ": only selected strike appears with correct die");
         strike.checked = false;
@@ -774,6 +803,8 @@ async function verifyCoverage(page) {
       el("level").value = String(level);
       syncWarlockInvocationAvailability();
       inputs.forEach(input => { input.checked = true; });
+      const blades = TabletopMode.getClassHintEntries("weapons").filter(item => item.label.endsWith("魔刃"));
+      check(blades.length === 1 && blades[0].detail.includes(level >= 12 ? "攻擊 3 次" : "攻擊 2 次"), "Pact weapon attack counts do not stack");
       const devouring = options("action", "職業").find(o => o.label === "饕餮魔刃");
       check(Boolean(devouring) === (level >= 12), `Devouring Blade appears from level 12 (${level})`);
       if (devouring) check(devouring.key === "dynamic-action-warlock-curated-devouring-blade" && devouring.description.includes("從 1 次增為 2 次"), "Devouring Blade button keeps its key and text");
@@ -1247,7 +1278,93 @@ async function verifySrdSubclassTabletop(browser, url) {
   }
 }
 
+async function verifyContextualHints(page) {
+  const checks = await page.evaluate(async () => {
+    const results = {};
+    const setup = (classId, extra = {}) => {
+      applyStateObject({ class: classId, level: "20", race: "human", cha: "18", wis: "16", ...extra });
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("overview");
+    };
+    const show = (label, panel = "overview") => TabletopMode.getClassHintEntries(panel).some(item => item.label === label);
+    const spend = (resourceKey, amount) => {
+      const { maximum } = TabletopActions.getActionResourceState({ resourceKey });
+      TabletopMode.setBuiltInResourceSpent(resourceKey, amount, maximum);
+    };
+    setup("barbarian");
+    results.retaliation = show("報復");
+    results.rage = [show("持久狂暴")];
+    spend("barbarian-rage", 1);
+    results.rage.push(show("持久狂暴"));
+    spend("barbarian-persistent-rage", 1);
+    results.rage.push(show("持久狂暴"));
+    for (const [classId, key, label, panel, remaining] of [
+      ["bard", "bard-inspiration", "卓越激勵", "overview", [2, 1, 2]],
+      ["druid", "druid-wild-shape", "大德魯伊", "overview", [1, 0, 1]],
+      ["monk", "monk-focus-points", "震顫掌", "weapons", [3, 4, 0]]
+    ]) {
+      setup(classId);
+      const { maximum } = TabletopActions.getActionResourceState({ resourceKey: key });
+      results[classId] = remaining.map(value => {
+        spend(key, maximum - value);
+        return show(label, panel);
+      });
+    }
+    setup("bard", { cha: "10" });
+    results.lowInspirationCap = show("卓越激勵");
+    setup("paladin");
+    const sacred = () => show("祝聖武器", "weapons");
+    results.sacred = [sacred()];
+    TabletopMode.startState("paladin-sacred-weapon");
+    results.sacred.push(sacred());
+    TabletopMode.endState("paladin-sacred-weapon");
+    results.sacred.push(sacred());
+    spend("paladin-channel-divinity", 99);
+    results.sacred.push(sacred());
+    setup("fighter", { race: "goliath", "goliath-ancestry": "storm" });
+    const storm = () => document.getElementById("tabletop-overview-rule-summary").textContent.includes("轟雷掣電");
+    const boxes = document.querySelectorAll('#goliath-giant-ancestry-uses input[type="checkbox"]');
+    results.storm = [storm()];
+    for (const box of boxes) TabletopResources.setCanonicalCheckbox(box, true);
+    // 表單變更透過 scheduleRender 在下一幀更新總覽。
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    results.storm.push(storm());
+    TabletopResources.setCanonicalCheckbox(boxes[0], false);
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    results.storm.push(storm());
+    setup("wizard", { mainHand: "萬法帽", __inventory: { version: 1,
+      items: [{ uid: "hat", quantity: 1, attuned: true, magic: { id: "hat-of-many-spells" } }] } });
+    TabletopMode.setPanel("spells");
+    results.hat = [1, 0, 1].map(left => {
+      Inventory.setCharges("hat", "unknown-spell", left);
+      TabletopMode.refresh();
+      const text = document.getElementById("tabletop-spell-rule-summary").textContent;
+      return [text.includes("伸手入帽"), text.includes("未知的法師法術")];
+    });
+    return results;
+  });
+  assert.deepEqual(checks, {
+    retaliation: true, rage: [false, true, false], bard: [false, true, false], druid: [false, true, false],
+    monk: [false, true, false], lowInspirationCap: false, sacred: [true, false, true, false],
+    storm: [true, false, true], hat: [[true, true], [true, false], [true, true]]
+  }, JSON.stringify(checks));
+
+  await page.evaluate(() => {
+    applyStateObject({ class: "warlock", level: "3", cha: "16", "eldritch-invocation-0-1": true,
+      mainHand: "長劍", __inventory: { version: 1, items: [{ uid: "sword", itemId: "長劍", quantity: 1 }] } });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("actions");
+  });
+  assert.doesNotMatch(await page.locator("#tabletop-weapon-rule-summary").textContent(), /刃之魔契/u);
+  await page.locator("#tabletop-weapon-summary [data-weapon-switch]").first().click();
+  const dialog = page.getByRole("dialog", { name: "更換武器" });
+  assert.match(await dialog.innerText(), /刃之魔契：聯結武器可用魅力/u);
+  assert.equal(await dialog.locator(".tabletop-weapon-switch__pact input").first().getAttribute("aria-describedby"), "tabletop-weapon-switch-pact-note");
+  await dialog.getByRole("button", { name: "完成" }).click();
+}
+
 async function verifyClassTabletopUpdates(page) {
+  await verifyContextualHints(page);
   const setCharacter = async (name, level) => {
     await page.evaluate(({name, level}) => {
       SpellManagement.withRestoreBatch(() => {
@@ -1299,9 +1416,10 @@ async function verifyClassTabletopUpdates(page) {
   await choose("action", "dynamic-action-cleric-1c18bru");
   assert.match(await page.locator("#tabletop-action-panel-action .tabletop-action-description").innerText(), /1d8 \+ 4/);
   assert.match(await page.locator("#tabletop-action-panel-action .tabletop-action-description").innerText(), /體質豁免（DC 15）/);
-  for (const panel of ["overview", "actions", "spells"]) {
+  assert.doesNotMatch(await page.locator("#tabletop-weapon-rule-summary").textContent(), /神佑醫者/u);
+  for (const panel of ["overview", "spells"]) {
     await page.evaluate(panel => TabletopMode.setPanel(panel), panel);
-    await page.waitForFunction(panel => document.getElementById(`tabletop-panel-${panel}`).textContent.includes("神佑醫者"), panel);
+    await page.waitForFunction(panel => document.getElementById(`tabletop-panel-${panel}`).textContent.includes("神佑醫者：消耗法術位"), panel);
   }
   await setCharacter("ranger", 7);
   await page.evaluate(() => {
@@ -1314,6 +1432,9 @@ async function verifyClassTabletopUpdates(page) {
   await choose("action", "dynamic-action-ranger-vdr4tc");
   const prey = await page.locator("#tabletop-action-panel-action .tabletop-action-description").innerText();
   assert.match(prey, /破陣者：/); assert.doesNotMatch(prey, /斬殺者：/);
+  const preyHint = await page.locator("#tabletop-weapon-rule-summary").textContent();
+  assert.match(preyHint, /破陣者：自己的回合限 1 次/u);
+  assert.doesNotMatch(preyHint, /斬殺者/u);
   await page.evaluate(() => TabletopMode.setPanel("overview"));
   await page.waitForFunction(() => document.getElementById("tabletop-overview-rule-summary").textContent.includes("多重防禦"));
   assert.match(await page.locator("#tabletop-overview-rule-summary").innerText(), /攀爬速度與游泳速度/);
@@ -1425,6 +1546,29 @@ async function verifyClassTabletopUpdates(page) {
   const lockout = await page.evaluate(() => TabletopMode.getBuiltInResourceSpent("cleric-greater-divine-intervention"));
   assert.ok(lockout >= 2 && lockout <= 8, `高等神聖干預的等待次數為 2d4（${lockout}）`);
   await page.keyboard.press("Escape");
+
+  for (const level of [6, 7, 20]) {
+    await setCharacter("sorcerer", level);
+    const [before, active, after] = await page.evaluate(() => {
+      const hints = () => TabletopMode.getClassHintEntries("spells").filter(item => item.label === "天生術法").map(item => item.detail);
+      const before = hints();
+      TabletopMode.startState("sorcerer-innate-sorcery");
+      const active = hints();
+      TabletopMode.endState("sorcerer-innate-sorcery");
+      return [before, active, hints()];
+    });
+    assert.deepEqual([before, active.length, after], [[], 1, []]);
+    assert.match(active[0], /DC \+1（已計算）/u);
+    assert.equal(active[0].includes("2 個超魔法"), level >= 7);
+    assert.equal(active[0].includes("免除"), level >= 20);
+  }
+  await setCharacter("warlock", 14);
+  assert.deepEqual(await page.evaluate(() => {
+    const available = () => ["weapons", "spells"].map(panel => TabletopMode.getClassHintEntries(panel).some(item => item.label === "打入地獄"));
+    const before = available();
+    TabletopMode.setBuiltInResourceSpent("warlock-hurl-through-hell", 1, 1);
+    return [before, available()];
+  }), [[true, true], [false, false]], "Hurl Through Hell requires an available use");
 
   // 天生術法用完後才可改扣術法點，若確認期間恢復次數，舊確認不得改扣另一種資源。
   for (const level of [6, 7]) {
@@ -2158,12 +2302,21 @@ async function verifyEquipmentLoadout(browser, url) {
     }, [magicBase, extra]);
     assert.deepEqual(await hints({ mainHand: "霜銘（長劍）", ...inventoryOf(frost) }), ["overview|霜銘（長劍）|火焰傷害抗性。"], "Frost Brand resists fire while held");
     assert.deepEqual(await hints(inventoryOf(frost)), [], "Frost Brand in the pack gives no resistance");
+    const avenger = { ...frost, magic: { id: "holy-avenger" } };
+    for (const level of ["16", "17"]) {
+      const rows = await hints({ class: "paladin", level, mainHand: "神聖復仇者（長劍）", ...inventoryOf(avenger) });
+      assert.deepEqual(rows.map(row => row.split("|")[0]), ["overview", "skills"]);
+      assert.ok(rows[0].includes(level === "17" ? "30 呎內" : "10 呎內"));
+    }
+    const blade = { ...frost, magic: { id: "luck-blade" } };
+    assert.deepEqual(await hints(inventoryOf({ ...blade, attuned: false })), []);
+    assert.deepEqual((await hints(inventoryOf(blade))).map(row => row.split("|")[0]), ["skills", "weapons", "spells"]);
     assert.deepEqual(await hints(inventoryOf({ uid: "belt", quantity: 1, attuned: true, worn: true, magic: { id: "belt-of-dwarvenkind" } })), [
       "overview|矮人腰帶|毒素傷害抗性；黑暗視覺 60 呎；懂矮人語。",
       "skills|矮人腰帶|與矮人、灰矮人互動的魅力（遊說）檢定有優勢；避免或結束中毒狀態的豁免有優勢。"
     ], "structured words make fixed sentences, skill hints go to the skills panel");
     assert.deepEqual(await hints(inventoryOf({ uid: "ring", quantity: 1, worn: true, magic: { id: "ring-of-resistance", damageType: "thunder" } })), ["overview|抗性戒指（雷鳴）|雷鳴傷害抗性。"], "hints can come from the chosen option");
-    assert.deepEqual(await hints(inventoryOf({ uid: "axe", itemId: "戰斧", quantity: 1, attuned: true, magic: { id: "berserker-axe" } })).then(list => list.map(item => item.split("|")[0])), ["overview"], "a curse marked when: owned shows without holding the axe");
+    assert.deepEqual(await hints(inventoryOf({ uid: "axe", itemId: "戰斧", quantity: 1, attuned: true, magic: { id: "berserker-axe" } })).then(list => list.map(item => item.split("|")[0])), ["overview", "skills", "weapons"], "the owned axe warns about saves and attacks on the relevant panels");
     assert.deepEqual(await hints(inventoryOf({ uid: "boots", quantity: 1, magic: { id: "boots-of-elvenkind" } })), [], "boots in the pack give no advantage");
     assert.deepEqual(await hints(inventoryOf({ uid: "boots", quantity: 1, worn: true, magic: { id: "boots-of-elvenkind" } })), ["overview|精靈之靴|隱匿檢定有優勢。腳步不會發出聲音。"], "worn boots give stealth advantage");
     await page.evaluate(() => TabletopMode.setPanel("overview"));

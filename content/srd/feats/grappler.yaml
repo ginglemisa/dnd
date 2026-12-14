@@ -22,4 +22,11 @@ actions:
     label: 迅捷摔技
     key: dynamic-movement-feat-curated-1sgt8ux
     level: 4
+hints:
+  - label: 攻擊優勢
+    text: 對被你擒抱的目標進行攻擊檢定時有優勢。
+    panels: [weapons, spells]
+  - label: 重拳擒抱
+    text: 每回合 1 次，徒手打擊命中時，可同時造成傷害並擒抱目標。
+    panels: [weapons]
 pdf: [擒抱者(通用), 拳打抱/打抱優, 拖同型內不減速]

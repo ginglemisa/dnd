@@ -18,5 +18,8 @@ options:
 effects: { spellAttack: bonus }
 displayName: "戰法魔杖{bonus}"
 manualEffect: true
+hints:
+  - panel: spells
+    text: 手持魔杖進行法術攻擊檢定時，無視半掩蔽。
 text: |-
   手持這根魔杖時，你的法術攻擊檢定獲得一個由魔杖稀有度決定的加值。此外，你進行法術攻擊檢定時無視半掩蔽。

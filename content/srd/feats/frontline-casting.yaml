@@ -23,4 +23,13 @@ hints:
     text: 維持專注的體質豁免有優勢。
     panels: [skills, spells]
     group: defense
+  - label: 持械施法
+    text: 施放需要姿勢成分（S）的法術時，不必放開手中的武器或盾牌。
+    panels: [spells]
+  - label: 迎擊法術
+    text: 生物離開你的觸及範圍而觸發藉機攻擊時，可改用反應對它施法。
+    panels: [overview]
+  - label: 迎擊法術
+    text: 可用反應施放施法時間為「動作」的法術，且只能以觸發藉機攻擊的生物為目標。
+    panels: [spells]
 pdf: [臨陣施法(通用), 專注優/藉機法]

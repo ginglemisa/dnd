@@ -33,6 +33,7 @@ traits:
     choice: true
   - id: breath-weapon
     name: 吐息元素
+    hint: {panels: [weapons], summary: 執行攻擊動作時，可把其中 1 次攻擊換成吐息，選擇 15 呎錐形或 5 呎寬、30 呎長的直線。}
     text: |
       進行**攻擊**時，可將其中一次攻擊換成吐息。
       - 每次吐息時選擇範圍，15 呎錐形或 5 呎寬、30 呎長的直線
