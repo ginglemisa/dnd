@@ -43,7 +43,6 @@ progression:
 values:
   cunningStrikeDc: 8 + {proficiencyBonus} + {dexModifier}
   cunningStrikeEffectsText: {byLevel: {11: 最多套用 2 種}}
-  cunningStrikeTiming: {byLevel: {5: 擲傷害骰前先扣除每種效果所需的骰數，造成傷害後立即套用效果。}}
 features:
   - id: rogue-expertise-1
     level: 1
@@ -136,13 +135,13 @@ features:
     summary: 擲偷襲傷害前，可放棄部分偷襲骰，{cunningStrikeEffectsText|最多套用 1 種}靈巧打擊效果（淬毒、摔絆、撤步）。
     pdfMerge: true
     text: |
-      造成偷襲傷害時，可放棄部分偷襲傷害骰，{cunningStrikeEffectsText|套用 1 種}靈巧打擊效果。{cunningStrikeTiming|}
+      造成偷襲傷害時，可放棄部分偷襲傷害骰，{cunningStrikeEffectsText|套用 1 種}靈巧打擊效果。擲傷害骰前扣除每個效果所需的偷襲傷害骰，效果在這次攻擊造成傷害後立即發生。
 
       - **豁免 DC：**效果需要豁免時，DC＝{cunningStrikeDc|8＋熟練加值＋敏捷調整值}。
 
       #### 靈巧打擊效果
 
-      - **淬毒（消耗 1d6）：**目標進行體質豁免，失敗時[[中毒]] 1 分鐘；它可在每個回合結束時重新豁免，成功即結束。使用此效果時，你必須攜帶製毒師工具。
+      - **淬毒（消耗 1d6）：**目標進行體質豁免，失敗時[[中毒]] 1 分鐘。目標在自己的每個回合結束時重做豁免，成功即結束。使用此效果時，你必須攜帶製毒師工具。
       - **摔絆（消耗 1d6）：**大型或更小的目標進行敏捷豁免，失敗時[[倒地]]。
       - **撤步（消耗 1d6）：**攻擊後，你可立刻移動最多一半速度，且不引發[[藉機攻擊]]。
   - id: rogue-uncanny-dodge

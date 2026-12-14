@@ -1677,6 +1677,7 @@ async function main() {
     const recoveryRow = page.locator('[data-resource-key="druid-natural-recovery-spell-slots"]');
     const recoveryButton = recoveryRow.getByRole("button", { name: "恢復法術位", exact: true });
     const recoveryCheckbox = recoveryRow.getByRole("checkbox", { name: "自然恢復：恢復法術位已使用" });
+    assert.match(await recoveryRow.innerText(), /環階總和上限 \d+、每個最高 5 環/u, "natural recovery displays a maximum, not a required total");
     // 德魯伊資源只在資源列裡操作：野性復甦一列（兩種轉換＋已使用勾選），自然恢復一列（恢復法術位＋免費施法）。
     assert.equal(await page.getByText("德魯伊資源操作").count(), 0, "no separate druid resource section");
     const resurgenceRow = page.locator('[data-resource-key="druid-wild-resurgence-spell-slot"]');

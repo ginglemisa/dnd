@@ -2186,7 +2186,8 @@ async function openBeastCompanionPicker(trigger = null) {
   if (!state.criteria) return;
   const [condition, levels] = beastCompanionConditionText(state.criteria);
   const banner = document.createDocumentFragment();
-  banner.append("只列出符合「異獸夥伴」條件的生物：", createBeastCompanionElement("strong", "", condition), `${levels}。是否適合仍由 DM 決定。`);
+  const guidance = window.getFeatText(BEAST_FRIEND_FEAT_ID).companion.guidance;
+  banner.append("清單只列出", createBeastCompanionElement("strong", "", condition), `的生物${levels}。${guidance}`);
   const extra = [];
   if (state.row && (state.over || state.unfit)) {
     const level = state.over ? state.requiredLevel : null;

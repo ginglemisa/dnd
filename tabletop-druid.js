@@ -181,7 +181,7 @@
     const row = resourceSection(key, "druid-natural-recovery", "自然恢復", "短休時");
     const recover = button("恢復", trigger => openOperation("recover", trigger), used);
     recover.setAttribute("aria-label", "恢復法術位");
-    resourceLine(row, { title: "恢復法術位", limit: `環階總和 ${Math.ceil(c.level / 2)}、每個低於 6 環・每次長休 1 次`, used, usedLabel: "自然恢復：恢復法術位已使用",
+    resourceLine(row, { title: "恢復法術位", limit: `環階總和上限 ${Math.ceil(c.level / 2)}、每個最高 5 環・每次長休 1 次`, used, usedLabel: "自然恢復：恢復法術位已使用",
       onUsedChange: checked => api().setBuiltInResourceSpent(key, checked ? 1 : 0, 1), action: recover });
     const canonical = document.getElementById("druid-natural-recovery-used");
     if (canonical) {

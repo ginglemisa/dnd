@@ -486,6 +486,10 @@ async function verifyCoverage(page) {
       check(sneak.includes(`${Math.ceil(level / 2)}d6`), "Sneak Attack scales with level");
       check(sneak.includes("命中時") && sneak.includes("與武器傷害類型相同"), "Sneak Attack retains hit requirement and damage type");
       check(sneak.includes("靈巧打擊") === (level >= 5), "Cunning Strike is folded into Sneak Attack at level 5");
+      if (level === 5) {
+        check(sneak.includes("擲傷害骰前扣除每個效果所需的偷襲傷害骰，效果在這次攻擊造成傷害後立即發生"), "Cunning Strike timing is clear at level 5");
+        check(sneak.includes("目標在自己的每個回合結束時重做豁免"), "Poison saves repeat on the target's turns");
+      }
       check(sneak.includes(`DC＝${level >= 5 ? 15 : 14}`) === (level >= 5), "Cunning Strike shows the current save DC");
       check(!classOption("action", "靈巧打擊"), "no standalone Cunning Strike duplicate");
       setClass("fighter", level);
@@ -603,6 +607,7 @@ async function verifyCoverage(page) {
     }
     setClass("barbarian", 3);
     const frenzy = classOption("action", "狂怒").description;
+    check(frenzy.includes("以力量攻擊命中的第一個目標會受到額外傷害"), "Frenzy applies on the first qualifying hit");
     check(frenzy.includes("2d6") && frenzy.includes("骰數等於狂暴傷害加值") && frenzy.includes("與該次攻擊相同"), "Frenzy retains dice source and damage type");
     for (const name of ["barbarian", "fighter", "monk", "paladin", "ranger"]) {
       setClass(name, 5);

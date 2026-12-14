@@ -15089,9 +15089,11 @@ async function verifyBeastFriend(browser, url) {
     // 動物交談用不到豁免 DC 與法術攻擊：施法屬性不出現、不提醒（21.27 補充）。
     assert.equal(await page.evaluate(() => document.getElementById("derived-feat-ranger-level-4-user-pick-spellAbility-1").closest("[data-user-feat-line]").hidden), true,
       "speak with animals needs no numbers, so there is no ability menu");
+    const guidance = "由法術或職業能力召喚或創造的生物不能成為夥伴。部分生物的能力特別強（例如雞蛇獸的石化、鏽蝕怪破壞裝備），選擇前請先跟 DM 確認。";
     assert.deepEqual([await block(), await issues()], [{ current: "目前夥伴： 還沒有 挑選夥伴", warn: "", buttons: ["挑選夥伴"],
-      condition: "從智力 4 以下、不是邪惡、不是集群、CR 1 以下的生物挑一隻（角色 13 級）。是否適合、是不是召喚出來的生物由 DM 決定；部分生物的能力特別強（例如雞蛇獸的石化、鏽蝕怪破壞裝備），選擇前請先跟 DM 確認。" },
+      condition: "從智力 4 以下、不是邪惡、不是集群、CR 1 以下的生物挑一隻（角色 13 級）。" + guidance },
       []], "the companion block sits in the feat box; no companion is not a reminder");
+    assert.match(await page.locator("#feats-area .beast-companion__rules").innerText(), /夥伴使用原本的資料卡/u);
     // 挑選：怪物資料查詢視窗的挑選模式（21.28）：只列符合條件的（智力、陣營、集群、CR），上方說明條件，點列開資料卡（表頭「屬性值」），「選擇」寫進 beastCompanion。
     await page.locator("#feats-area [data-beast-companion-pick]").click();
     const picker = page.locator('.app-dialog[data-variant="bestiary-viewer"]');
@@ -15105,7 +15107,7 @@ async function verifyBeastFriend(browser, url) {
     assert.deepEqual(await picker.evaluate(dialog => [dialog.querySelector("h2").textContent, dialog.querySelector(".bestiary-viewer__banner").textContent,
       dialog.querySelectorAll(".bestiary-viewer__star, .bestiary-viewer__bookmark-toggle").length, dialog.querySelectorAll(".bestiary-viewer__choose").length === dialog.querySelectorAll(".bestiary-viewer__item").length,
       dialog.querySelectorAll(".bestiary-viewer__hint").length]),
-    ["挑選異獸夥伴", "只列出符合「異獸夥伴」條件的生物：智力 4 以下、不是邪惡、不是集群、CR 1 以下（角色 13 級）。是否適合仍由 DM 決定。", 0, true, 0],
+    ["挑選異獸夥伴", "清單只列出智力 4 以下、不是邪惡、不是集群、CR 1 以下的生物（角色 13 級）。" + guidance, 0, true, 0],
     "the pick mode explains the rule, has 選擇 on every row, no bookmark stars and no browse hint");
     await picker.locator('.bestiary-viewer__item[data-creature-id="giant_spider"] .bestiary-viewer__row').click();
     const pickCard = page.locator('.app-dialog[data-variant="bestiary-card"]');
