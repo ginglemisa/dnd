@@ -1876,14 +1876,23 @@ async function verifyPdf(page, fieldsOnly) {
         const start = order.indexOf(expected[0]);
         if (start < 0 || expected.some((name, i) => order[start + i] !== name)) throw new Error(`Landscape PDF tab order: ${expected.join(" → ")}`);
       };
-      sequence("specie_features1", "originFeat1", "originFeat2", "feats1");
-      sequence("toolsProficiency1", "proficiencyBonus1", "strSaveChk1");
+      // 豁免勾選與屬性值各自先左欄再右欄。調整值則在熟練欄之後逐列填寫。
+      const abilityColumns = ["str", "con", "wis", "dex", "int", "cha"];
+      sequence("language1", "proficiencyBonus1",
+        ...abilityColumns.map(stat => stat + "SaveChk1"), ...abilityColumns.map(stat => stat + "1"),
+        "SIZE-CHK-S", "SIZE-CHK-M", "specie_features1", "originFeat1", "originFeat2", "feats1",
+        "chk_light1", "chk_medium1", "chk_heavy1", "chk_shld1", "weaponsProficiency1", "toolsProficiency1",
+        ...["str", "dex", "con", "int", "wis", "cha"].flatMap(stat => [stat + "Mod1", stat + "SaveMod1"]),
+        "athleticsChk1");
       sequence("persuasionMod1", "attunedItem1", "attunedItem2", "attunedItem3", "hp_max1");
       sequence("spell_cast_toHit1", "deathSaveFail1", "deathSaveFail2", "deathSaveFail3", "deathSaveSuccess1", "deathSaveSuccess2", "deathSaveSuccess3", "attack-weap-name-1");
-      sequence("classFeatures2", ...Array.from({ length: 20 }, (_, i) =>
-        ["sp-level-", "sp-name-", "sp-cast-time-", "sp-range-", "sp-c-", "sp-r-", "sp-m-", "note"].map(prefix => prefix + (i + 1))
-      ).flat(), "spell-level-1", "Check Box1");
-      sequence("Check Box22", "cp-coin1", "sp-coin1", "gp-coin1", "pp-coin1", "equipment1", "extra1");
+      sequence("classFeatures2",
+        ...Array.from({ length: 20 }, (_, i) =>
+          ["sp-level-", "sp-name-", "sp-cast-time-", "sp-range-", "sp-c-", "sp-r-", "sp-m-", "note"].map(prefix => prefix + (i + 1))
+        ).flat(),
+        ...Array.from({ length: 9 }, (_, i) => "spell-level-" + (i + 1)),
+        ...Array.from({ length: 22 }, (_, i) => "Check Box" + (i + 1)),
+        "cp-coin1", "sp-coin1", "gp-coin1", "pp-coin1", "equipment1", "extra1");
     };
     checkTabOrder(template);
     const landscapeState = {
