@@ -90,6 +90,7 @@ features:
       languages: [{ id: druidic, field: language-extra-1 }]
     spells:
       - id: speak-with-animals
+        sourceKey: class-druid-druidic-spells-speak-with-animals
     text: |
       你學會德魯伊的祕密語言「德魯伊語」，並**始終準備**法術「動物交談」。
 
@@ -203,6 +204,7 @@ features:
     name: 荒野夥伴
     spells:
       - id: find-familiar
+        ritualAllowed: false
     actions:
       - mode: action
         key: dynamic-action-class-wild-companion

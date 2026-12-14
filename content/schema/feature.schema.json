@@ -618,6 +618,11 @@
       "required": ["id"],
       "properties": {
         "id": { "$ref": "#/definitions/id", "description": "法術 ID（spellId），例如 hunters-mark。" },
+        "sourceKey": {
+          "type": "string", "pattern": "^class-[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+          "description": "只供主職能力沿用舊存檔的法術來源鍵。新內容省略，由能力 ID 和法術 ID 產生。"
+        },
+        "ritualAllowed": { "const": false, "description": "此來源不允許儀式施法時寫 false。省略時照法術資料。" },
         "level": { "$ref": "#/definitions/level", "description": "取得此法術的職業等級（例如子職法術的 5 級、7 級）；省略時同能力等級。" },
         "freeUses": {
           "anyOf": [{ "type": "integer", "minimum": 1 }, { "type": "string" }],

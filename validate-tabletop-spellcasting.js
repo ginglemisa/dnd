@@ -291,6 +291,28 @@ assertSameValues(candidatesWithoutOutcome, [
 const rulesSandbox = { window: { SpellCatalog: catalog } };
 // character-rules.js reads class mechanics (spell slots) from the generated class content (npm run build).
 loadScripts(rulesSandbox, "core-rules.generated.js", "class-content.generated.js", "character-rules.js");
+{
+  const sandbox = { SpellCatalog: catalog, getMissionCantripChoices: () => [] };
+  const { getClassRules, evaluateClassValue } = rulesSandbox.window;
+  sandbox.window = { getClassRules, evaluateClassValue };
+  loadScripts(sandbox, "spell-sources.js");
+  const specs = (id, level) => Array.from(sandbox.getClassBaseSpellSpecs(id, level), spell =>
+    [spell.key, spell.spellId, spell.freeUses, spell.ritualAllowed]);
+  assert.deepEqual(specs("druid", 2), [
+    ["class-druid-druidic-spells-speak-with-animals", "speak-with-animals", undefined, true],
+    ["class-druid-wild-companion-find-familiar", "find-familiar", undefined, false]
+  ]);
+  assert.deepEqual(specs("paladin", 5), [
+    ["class-paladin-divine-smite", "divine-smite", 1, true], ["class-paladin-find-steed", "find-steed", 1, true]
+  ]);
+  assert.deepEqual(specs("ranger", 1), [["class-ranger-favored-enemy-hunters-mark", "hunters-mark", 2, true]]);
+  // 原本沒固定法術的職業新增一項能力，法術可晚於能力等級取得，次數採用特性表欄位。
+  const granted = { id: "detect-magic", level: 3, sourceKey: "class-wizard-test-detect-magic", freeUses: "cantrips" };
+  const feature = { id: "wizard-test", level: 2, name: "測試能力", spells: [granted] };
+  sandbox.window.getClassRules = id => ({ ...getClassRules(id), features: [...getClassRules(id).features, feature] });
+  assert.deepEqual(specs("wizard", 2), []);
+  assert.deepEqual(specs("wizard", 3), [[granted.sourceKey, granted.id, evaluateClassValue("wizard", "cantrips", { level: 3 }), true]]);
+}
 const { TabletopMode } = loadScripts({
   getSpellSlotCounts: rulesSandbox.window.getSpellSlotCounts,
   getDamageTypeLabel: rulesSandbox.window.getDamageTypeLabel

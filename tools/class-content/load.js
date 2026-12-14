@@ -92,7 +92,9 @@ function loadContent({ packs = PACKS, spells = loadSpells() } = {}) {
     else if (owner.subclasses.some(item => item.id === subclass.id)) errors.push(`${subclass.file}：子職 ID「${subclass.id}」重複`);
     else owner.subclasses.push(subclass);
   }
-  if (!errors.length) classes.forEach(classDef => checkClass(classDef, spells, errors));
+  // 多職業共用法術清單，先保留魔法發現的兩格，再檢查各職業的固定與自選法術。
+  const spellSourceKeys = new Map([1, 2].map(slot => [`class-bard-magical-discovery-${slot}`, "吟遊詩人魔法發現"]));
+  if (!errors.length) classes.forEach(classDef => checkClass(classDef, spells, spellSourceKeys, errors));
   // class-features-ui.js 的兩種戲法選單都讀主職；單格選單還需要卡片容器。
   const cantrips = [...spells.values()].filter(spell => spell.site && spell.level === 0);
   if (!errors.length) classes.forEach(classDef => [classDef, ...classDef.subclasses].forEach(owner => owner.features.forEach(feature => {
@@ -107,6 +109,12 @@ function loadContent({ packs = PACKS, spells = loadSpells() } = {}) {
       if (!classes.has(grant.list)) errors.push(`${where}.list「${grant.list}」不是職業 ID`);
       else if (cantrips.filter(spell => spell.classes.includes(grant.list)).length < grant.count) {
         errors.push(`${where}.list「${grant.list}」沒有足夠的可用戲法（需要 ${grant.count} 個）`);
+      } else {
+        for (let n = 1; n <= grant.count; n++) {
+          const key = `class-${option.id}-cantrip${grant.count > 1 ? "-" + n : ""}`;
+          if (spellSourceKeys.has(key)) errors.push(`${where} 的來源鍵「${key}」重複（${spellSourceKeys.get(key)}）`);
+          else spellSourceKeys.set(key, where);
+        }
       }
     }
   })));
@@ -265,7 +273,7 @@ function checkSrd(classDef, errors) {
   }
 }
 
-function checkClass(classDef, spells, errors) {
+function checkClass(classDef, spells, spellSourceKeys, errors) {
   const featureIds = new Map();
   const persistedIds = new Map();
   const valueNames = getValueNames(classDef);
@@ -390,6 +398,12 @@ function checkClass(classDef, spells, errors) {
       const choiceSpells = (feature.spellsByChoice?.choices || []).flatMap(choice => choice.spells);
       for (const spell of [...(feature.spells || []), ...choiceSpells]) {
         if (!spells.get(spell.id)?.site) errors.push(`${where}：法術 ID「${spell.id}」不存在或沒有網站版`);
+        if (spell.ritualAllowed === false && !spells.get(spell.id)?.ritual) errors.push(`${where}：${spell.id} 不是儀式法術，不需寫 ritualAllowed`);
+        if (owner === classDef) {
+          // 在這裡決定完整的持久化鍵，ID 基準與網站使用同一個值。
+          spell.sourceKey ??= `class-${feature.id}-${spell.id}`;
+          claim(spellSourceKeys, spell.sourceKey, where, "職業法術來源鍵");
+        } else if (spell.sourceKey) errors.push(`${where}：法術 ${spell.id} 的 sourceKey 只供主職沿用舊存檔`);
         if (typeof spell.freeUses === "string" && (!valueNames.has(spell.freeUses) || textValues.has(spell.freeUses))) errors.push(`${where}：法術 ${spell.id} 的 freeUses「${spell.freeUses}」不是特性表欄位或數值公式`);
         if (spell.level !== undefined && (spell.level < feature.level || spell.level > classDef.maxLevel)) errors.push(`${where}：法術 ${spell.id} 的 level 須介於能力等級與 maxLevel 之間`);
       }
@@ -422,7 +436,10 @@ function checkClass(classDef, spells, errors) {
       checkPicks(classDef, feature, where, errors, id => claim(persistedIds, id, where, "選擇欄位 ID"));
       // 自選法術（spellChoices）：存檔鍵與其他欄位共用命名空間；法術書只有法師有。
       if (feature.spellChoices) {
-        getSpellChoiceKeys(feature).forEach(key => claim(persistedIds, key, where, "自選法術存檔鍵"));
+        getSpellChoiceKeys(feature).forEach(key => {
+          claim(persistedIds, key, where, "自選法術存檔鍵");
+          claim(spellSourceKeys, key, where, "職業法術來源鍵");
+        });
         if (feature.spellChoices.from === "spellbook" && classDef.id !== "wizard") errors.push(`${where}：spellChoices.from: spellbook 只用於法師`);
         if (feature.spellChoices.recover && feature.spellChoices.use !== "once") errors.push(`${where}：spellChoices.recover 只用於 use: once`);
         if (classDef.spellcasting.progression === "none") errors.push(`${where}：不施法的職業不可寫 spellChoices`);

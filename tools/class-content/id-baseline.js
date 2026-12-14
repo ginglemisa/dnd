@@ -21,7 +21,7 @@ const CATEGORIES = Object.freeze({
   selects: "下拉選單 ID",
   selectValues: "下拉選單的選項值（下拉選單 ID=值）",
   attackNotes: "選項與能力的攻擊備註（存進角色攻擊備註欄，取消勾選或不適用時以相同字串移除）",
-  spellSourceKeys: "子職法術的來源識別碼（存進角色法術清單）",
+  spellSourceKeys: "職業與子職法術的來源識別碼（存進角色法術清單）",
   fields: "職業選擇的存檔欄位 ID（武器精通、職業額外語言、職業工具、選項戲法、能力自選法術）",
   equipmentOptions: "起始裝備組合 ID（職業/組合，快速創角草稿記錄所選組合）",
   invocations: "魔能祈喚的勾選框序號與小節 ID（序號=ID；勾選框 eldritch-invocation-<序號>-<次數> 寫進存檔，祈喚只能接在最後、不可換順序或改 ID）"
@@ -39,6 +39,7 @@ function collectPersistedIds(classes) {
       (feature.picks || []).forEach(pick => getPickFields(classDef, feature, pick).forEach(id => add(pack, "fields", id)));
       (feature.grants?.languages || []).forEach(language => add(pack, "fields", language.field));
       getSpellChoiceKeys(feature).forEach(key => add(pack, "fields", key));
+      if (!subclass) for (const spell of feature.spells || []) add(pack, "spellSourceKeys", spell.sourceKey);
       // 網站的子職法術來源識別碼為「subclass-職業-名稱-環階-法術-序號」，名稱改字會讓舊存檔的法術清單對不上。
       const sourceName = feature.spellSourceKey || subclass?.name;
       if (subclass && feature.spells) add(pack, "spellSourceKeys", `subclass-${classId}-${sourceName}`);
