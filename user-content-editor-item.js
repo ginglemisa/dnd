@@ -27,6 +27,9 @@ const createUserEditorItem = ({
     itemPools, normalizeItem, isBuiltinItemName
   },
   ids: { createItemId },
+  effects: { element },
+  characterClasses: { isArmorModeBoundUid },
+  catalogs: { itemCatalogName, itemById, ITEM_SLOT_LABELS, itemUsage },
   writes: { commitItem },
   fields: {
     writeFailureMessage, counters, counter, fieldMessages, attachFieldMessage, setFieldMessage, textInput,
@@ -35,10 +38,7 @@ const createUserEditorItem = ({
   },
   grantEditor: { grantExpanders, createGrantEditor },
   spellEditor: { spellChooserField },
-  actionEditor: { createHintEditor },
-  getCharacterClasses,
-  getCatalogs,
-  getEffects
+  actionEditor: { createHintEditor }
 }) => {
   function itemWriteFailureMessage(result) {
     if (session.libraryStatus !== "ok") return `無法儲存：${statusMessage(session.libraryStatus)}`;
@@ -46,19 +46,19 @@ const createUserEditorItem = ({
     return writeFailureMessage(result);
   }
 
-  const itemRetainsDeletedTemplate = entry => Boolean(entry.crafted || entry.storedSpell || getCharacterClasses().isArmorModeBoundUid(entry.uid));
+  const itemRetainsDeletedTemplate = entry => Boolean(entry.crafted || entry.storedSpell || isArmorModeBoundUid(entry.uid));
 
   async function confirmItemDelete(item, trigger) {
-    const usage = getCatalogs().itemUsage(item.id);
+    const usage = itemUsage(item.id);
     const ordinary = usage.entries.filter(entry => !itemRetainsDeletedTemplate(entry));
     const craftedCount = usage.entries.filter(entry => entry.crafted).length;
     const hasStoredSpell = usage.entries.some(entry => entry.storedSpell);
-    const hasBoundArmorMode = usage.entries.some(entry => getCharacterClasses().isArmorModeBoundUid(entry.uid));
+    const hasBoundArmorMode = usage.entries.some(entry => isArmorModeBoundUid(entry.uid));
     const extra = session.state.classes.some(record => classCraftingTemplates(record).some(template => template.id === item.id))
       ? "使用這件模板的方案會保留選擇。重新加入同一件作品後，可繼續製作。" : "";
     const effects = [];
     if (ordinary.length) {
-      const slots = ordinary.filter(entry => entry.slot).map(entry => getCatalogs().ITEM_SLOT_LABELS[entry.slot] || entry.slot);
+      const slots = ordinary.filter(entry => entry.slot).map(entry => ITEM_SLOT_LABELS[entry.slot] || entry.slot);
       const slotText = slots.length ? `${slots.join("、")}會改為未裝備。` : "";
       const max = itemNoteDescMax();
       const truncated = (item.text || "").length > max ? `說明只保留前 ${max} 字。` : "";
@@ -109,18 +109,18 @@ const createUserEditorItem = ({
   function createItemChargeEditor({ draft, nextIndex }) {
     const pools = [];
     let poolSeq = draft.poolSeq || 0;
-    const poolBox = getEffects().element("fieldset", "user-content-box user-content-compact user-item-pool");
-    poolBox.appendChild(getEffects().element("legend", "", "使用次數（選填）"));
-    const poolList = getEffects().element("div", "user-item-pools");
-    const addPool = getEffects().element("button", "user-content-add", "＋新增一組次數");
+    const poolBox = element("fieldset", "user-content-box user-content-compact user-item-pool");
+    poolBox.appendChild(element("legend", "", "使用次數（選填）"));
+    const poolList = element("div", "user-item-pools");
+    const addPool = element("button", "user-content-add", "＋新增一組次數");
     addPool.type = "button";
-    poolBox.append(poolList, addPool, getEffects().element("p", "user-content-note", "多個法術或用法可以共用同一組次數。"));
+    poolBox.append(poolList, addPool, element("p", "user-content-note", "多個法術或用法可以共用同一組次數。"));
     let actionSeq = Number.isInteger(draft.actionSeq) ? draft.actionSeq : 0;
     const renders = new Set();
-    const choiceText = text => getEffects().element("span", "user-content-choice-text", text);
+    const choiceText = text => element("span", "user-content-choice-text", text);
     // 擲骰、固定 DC 與攻擊的下拉選單在窄螢幕時整組移到下一行。
     const group = (...items) => {
-      const wrap = getEffects().element("span", "user-item-charge__group");
+      const wrap = element("span", "user-item-charge__group");
       wrap.append(...items);
       return wrap;
     };
@@ -131,11 +131,11 @@ const createUserEditorItem = ({
     }
     function addPoolRow(id, pool0) {
       const prefix = id === ITEM_POOL_ID ? "user-item-pool" : `user-item-pool-${id}`;
-      const wrap = getEffects().element("div", "user-item-pool-row");
+      const wrap = element("div", "user-item-pool-row");
       wrap.dataset.poolId = id;
       const poolOn = choice("checkbox", { id: prefix + "-on", checked: true, text: "啟用這組次數" });
-      const title = getEffects().element("strong", "user-item-pool__title");
-      const poolBody = getEffects().element("div", "user-item-pool__body");
+      const title = element("strong", "user-item-pool__title");
+      const poolBody = element("div", "user-item-pool__body");
       const poolLabelInput = textInput(prefix + "-label", pool0?.label || (id === ITEM_POOL_ID ? "充能" : "充能" + (poolSeq + 1)), ITEM_POOL_LIMITS.label);
       poolLabelInput.classList.add("user-item-pool__label");
       poolLabelInput.setAttribute("aria-label", "次數名稱");
@@ -147,9 +147,9 @@ const createUserEditorItem = ({
       const recoverName = prefix + "-recover";
       const recoverChoices = [...Object.entries(ITEM_POOL_RECOVERS), ["none", "不恢復"]].map(([value, text]) =>
         choice("radio", { name: recoverName, id: `${recoverName}-${value}`, value, checked: recover0 === value, text }));
-      const recoverTicks = getEffects().element("div", "user-content-ticks");
+      const recoverTicks = element("div", "user-content-ticks");
       recoverTicks.append(...recoverChoices.map(item => item.row));
-      const recoverNote = getEffects().element("p", "user-content-note user-item-pool__recover-note");
+      const recoverNote = element("p", "user-content-note user-item-pool__recover-note");
       const amount0 = pool0?.amount;
       const dice0 = typeof amount0 === "string" ? amount0.match(ITEM_POOL_DICE_PATTERN) : null;
       const amountKind0 = Number.isInteger(amount0) ? "fixed" : dice0 ? "dice" : "all";
@@ -166,15 +166,15 @@ const createUserEditorItem = ({
       const allChoice = choice("radio", { name: amountName, id: `${amountName}-all`, value: "all", checked: amountKind0 === "all", text: "全部" });
       const fixedChoice = choice("radio", { name: amountName, id: `${amountName}-fixed`, value: "fixed", checked: amountKind0 === "fixed", text: "固定", extra: [amountFixed, "次"] });
       const diceChoice = choice("radio", { name: amountName, id: `${amountName}-dice`, value: "dice", checked: amountKind0 === "dice", text: "擲骰", extra: [diceGroup] });
-      const diceNote = getEffects().element("span", "user-content-choice-text user-item-pool__dice-note", "只有黎明恢復能擲骰");
+      const diceNote = element("span", "user-content-choice-text user-item-pool__dice-note", "只有黎明恢復能擲骰");
       diceChoice.row.appendChild(diceNote);
-      const amountTicks = getEffects().element("div", "user-content-ticks user-content-ticks--stack");
+      const amountTicks = element("div", "user-content-ticks user-content-ticks--stack");
       amountTicks.append(allChoice.row, fixedChoice.row, diceChoice.row);
       const amountLine = compactLine("恢復量", amountTicks);
       poolBody.append(compactLine("次數名稱", poolLabelInput, choiceText("例如充能、珠子"), fieldMessages.get(poolLabelInput)).line,
         compactLine("最多", poolMax, choiceText("次"), fieldMessages.get(poolMax)).line,
         compactLine("恢復", recoverTicks, recoverNote).line, amountLine.line,
-        getEffects().element("p", "user-content-note", "用完最後一次的後果（例如擲 d20 毀壞）請寫在說明。"));
+        element("p", "user-content-note", "用完最後一次的後果（例如擲 d20 毀壞）請寫在說明。"));
       wrap.append(title, poolOn.row, poolBody);
       const recoverValue = () => recoverChoices.find(item => item.input.checked)?.input.value || "dawn";
       function syncPool() {
@@ -191,9 +191,9 @@ const createUserEditorItem = ({
         diceGroup.hidden = !dawn;
         diceNote.hidden = dawn;
       }
-      const up = getEffects().element("button", "user-content-add", "上移");
+      const up = element("button", "user-content-add", "上移");
       up.type = "button";
-      const remove = getEffects().element("button", "user-content-item__remove", "刪除這組次數");
+      const remove = element("button", "user-content-item__remove", "刪除這組次數");
       remove.type = "button";
       wrap.append(up, remove);
       const row = { id, up, poolLabel, enabled: () => poolOn.input.checked, read(flag, stripControls) {
@@ -257,7 +257,7 @@ const createUserEditorItem = ({
       const paid = row ? row.cost !== 0 : pools.some(pool => pool.enabled());
       const free = choice("radio", { name: modeName, id: `${modeName}-free`, value: "free", checked: !paid, text: "不消耗次數" });
       const each = choice("radio", { name: modeName, id: `${modeName}-each`, value: "each", checked: paid, text: "消耗次數" });
-      const ticks = getEffects().element("div", "user-content-ticks");
+      const ticks = element("div", "user-content-ticks");
       ticks.append(free.row, each.row);
       const modeLine = compactLine(spell ? "施放花費" : "使用花費", ticks).line;
       const poolSelect = selectInput(id + "-pool", [], "");
@@ -272,8 +272,8 @@ const createUserEditorItem = ({
       maxSelect.setAttribute("aria-label", "一次最多花幾次");
       const maxRow = compactLine("一次最多花", maxSelect, choiceText("次"), attachFieldMessage(maxSelect)).line;
       maxRow.classList.add("user-item-charge__max");
-      if (spell) maxRow.appendChild(getEffects().element("p", "user-content-note", "每多花 1 次，法術提高 1 環。"));
-      const upcastWrap = getEffects().element("div", "user-item-charge__upcast");
+      if (spell) maxRow.appendChild(element("p", "user-content-note", "每多花 1 次，法術提高 1 環。"));
+      const upcastWrap = element("div", "user-item-charge__upcast");
       upcastWrap.append(upcast.row, maxRow);
       let selected = row?.pool || (row?.cost ? ITEM_POOL_ID : "");
       let selectedLabel = "";
@@ -321,20 +321,20 @@ const createUserEditorItem = ({
     }
 
     // 施放法術
-    const castBox = getEffects().element("fieldset", "user-content-box user-content-compact user-content-spell-grants user-item-casts");
-    castBox.appendChild(getEffects().element("legend", "", "施放法術（選填）"));
-    const castList = getEffects().element("div", "user-content-spell-grants__rows");
-    const castAdd = getEffects().element("button", "user-content-add user-content-spell-grants__add");
+    const castBox = element("fieldset", "user-content-box user-content-compact user-content-spell-grants user-item-casts");
+    castBox.appendChild(element("legend", "", "施放法術（選填）"));
+    const castList = element("div", "user-content-spell-grants__rows");
+    const castAdd = element("button", "user-content-add user-content-spell-grants__add");
     castAdd.type = "button";
     castBox.append(castList, castAdd,
-      getEffects().element("p", "user-content-note", "從物品施法不用法術位，也不必在職業法表裡。物品生效時（同調、並依使用方式手持或穿戴）才能施放。"),
-      getEffects().element("p", "user-content-note", "可選內建法術或房規庫中的自創法術。"));
+      element("p", "user-content-note", "從物品施法不用法術位，也不必在職業法表裡。物品生效時（同調、並依使用方式手持或穿戴）才能施放。"),
+      element("p", "user-content-note", "可選內建法術或房規庫中的自創法術。"));
     const castRows = [];
     const itemSpells = () => globalScope.SpellCatalog?.getAllSpells?.({ includeUser: true }) || [];
     function addCastRow(row, focus = false) {
       const n = row?.n ?? ++actionSeq;
       const id = `user-item-cast-${nextIndex()}`;
-      const wrap = getEffects().element("div", "user-content-spell-row user-item-cast");
+      const wrap = element("div", "user-content-spell-row user-item-cast");
       wrap.dataset.itemAction = `s${n}`;
       const chooser = spellChooserField(`${id}-spell`, row?.spell || "", { label: "法術", spells: itemSpells });
       const spellLine = compactLine("法術", chooser.root);
@@ -352,9 +352,9 @@ const createUserEditorItem = ({
       const sheet = choice("radio", { name: dcName, id: `${dcName}-sheet`, value: "sheet", checked: !fixed0, text: "用角色卡的數字" });
       const fixed = choice("radio", { name: dcName, id: `${dcName}-fixed`, value: "fixed", checked: fixed0, text: "固定",
         extra: [group(choiceText("DC"), dcSelect, choiceText("攻擊"), attackSelect)] });
-      const dcTicks = getEffects().element("div", "user-content-ticks user-content-ticks--stack");
+      const dcTicks = element("div", "user-content-ticks user-content-ticks--stack");
       dcTicks.append(sheet.row, fixed.row);
-      const remove = getEffects().element("button", "user-content-item__remove user-content-spell-row__remove", "刪除");
+      const remove = element("button", "user-content-item__remove user-content-spell-row__remove", "刪除");
       remove.type = "button";
       remove.setAttribute("aria-label", "刪除這個法術");
       let shownSpell = null;
@@ -396,17 +396,17 @@ const createUserEditorItem = ({
     castAdd.addEventListener("click", () => { if (castRows.length < ITEM_POOL_LIMITS.spells) addCastRow(null, true); });
 
     // 其他用法（不是法術的按鈕）
-    const useBox = getEffects().element("fieldset", "user-content-box user-content-compact user-content-spell-grants user-item-uses");
-    useBox.appendChild(getEffects().element("legend", "", "其他用法（選填）"));
-    const useList = getEffects().element("div", "user-content-spell-grants__rows");
-    const useAdd = getEffects().element("button", "user-content-add user-content-spell-grants__add");
+    const useBox = element("fieldset", "user-content-box user-content-compact user-content-spell-grants user-item-uses");
+    useBox.appendChild(element("legend", "", "其他用法（選填）"));
+    const useList = element("div", "user-content-spell-grants__rows");
+    const useAdd = element("button", "user-content-add user-content-spell-grants__add");
     useAdd.type = "button";
-    useBox.append(useList, useAdd, getEffects().element("p", "user-content-note", "按鈕會依動作類型放在跑團的動作、附贈動作或反應頁。若有設定花費，使用時會扣除指定次數。"));
+    useBox.append(useList, useAdd, element("p", "user-content-note", "按鈕會依動作類型放在跑團的動作、附贈動作或反應頁。若有設定花費，使用時會扣除指定次數。"));
     const useRows = [];
     function addUseRow(row, focus = false) {
       const n = row?.n ?? ++actionSeq;
       const id = `user-item-use-${nextIndex()}`;
-      const wrap = getEffects().element("div", "user-content-spell-row user-item-use-row");
+      const wrap = element("div", "user-content-spell-row user-item-use-row");
       wrap.dataset.itemAction = `u${n}`;
       const name = textInput(`${id}-name`, row?.name || "", ITEM_POOL_LIMITS.useName);
       name.setAttribute("aria-label", "用法名稱");
@@ -418,7 +418,7 @@ const createUserEditorItem = ({
       text.rows = 2;
       text.setAttribute("aria-label", "用法說明");
       const textCount = counter(text, () => ITEM_POOL_LIMITS.useText);
-      const remove = getEffects().element("button", "user-content-item__remove user-content-spell-row__remove", "刪除");
+      const remove = element("button", "user-content-item__remove user-content-spell-row__remove", "刪除");
       remove.type = "button";
       remove.setAttribute("aria-label", "刪除這個用法");
       const sync = () => cost.sync();
@@ -493,7 +493,7 @@ const createUserEditorItem = ({
 
   async function openItemEditor(itemId = null, trigger = null, { prefill = null } = {}) {
     if (globalScope.SHARE_MODE === true || session.writesLocked || session.libraryStatus !== "ok") return false;
-    const existing = itemId ? getCatalogs().itemById(itemId) : null;
+    const existing = itemId ? itemById(itemId) : null;
     if (itemId && !existing) return false;
     if (!existing && (session.state.items || []).length >= ADD_LIMITS.items) {
       globalScope.AppDialog?.notify?.(`自創物品已達上限（${ADD_LIMITS.items} 件）。如需新增，請先刪除不需要的作品。`, { tone: "warning" });
@@ -510,23 +510,23 @@ const createUserEditorItem = ({
     let externalChange = null;
     const fields = {};
 
-    const content = getEffects().element("div", "user-content-form user-item-form");
-    const notice = getEffects().element("div", "user-library-banner");
+    const content = element("div", "user-content-form user-item-form");
+    const notice = element("div", "user-library-banner");
     notice.setAttribute("role", "status");
     notice.hidden = true;
     content.appendChild(notice);
 
-    const kindField = getEffects().element("div", "user-content-field user-item-kind");
-    const kindHead = getEffects().element("div", "user-content-field__head");
+    const kindField = element("div", "user-content-field user-item-kind");
+    const kindHead = element("div", "user-content-field__head");
     const kindLabelId = "user-item-kind-label";
-    const kindLabel = getEffects().element("span", "user-content-field__label", "種類");
+    const kindLabel = element("span", "user-content-field__label", "種類");
     kindLabel.id = kindLabelId;
     kindHead.appendChild(kindLabel);
-    const kindGroup = getEffects().element("div", "magic-item-segmented user-item-kind__choices");
+    const kindGroup = element("div", "magic-item-segmented user-item-kind__choices");
     kindGroup.setAttribute("role", "group");
     kindGroup.setAttribute("aria-labelledby", kindLabelId);
     const kindButtons = ITEM_KIND_BUTTONS.map(([value, text]) => {
-      const button = getEffects().element("button", "magic-item-segmented__button", text);
+      const button = element("button", "magic-item-segmented__button", text);
       button.type = "button";
       button.dataset.itemKind = value;
       button.disabled = Boolean(existing);
@@ -534,11 +534,11 @@ const createUserEditorItem = ({
       kindGroup.appendChild(button);
       return button;
     });
-    const kindNote = getEffects().element("p", "user-content-note");
+    const kindNote = element("p", "user-content-note");
     if (existing) {
-      kindField.appendChild(getEffects().element("p", "user-content-note", `種類：${ITEM_KINDS[kind]}（已固定）`));
+      kindField.appendChild(element("p", "user-content-note", `種類：${ITEM_KINDS[kind]}（已固定）`));
     } else {
-      kindField.append(kindHead, kindGroup, kindNote, getEffects().element("p", "user-content-note", "儲存後無法變更種類。"));
+      kindField.append(kindHead, kindGroup, kindNote, element("p", "user-content-note", "儲存後無法變更種類。"));
     }
     content.appendChild(kindField);
 
@@ -547,7 +547,7 @@ const createUserEditorItem = ({
     const nameCounter = counter(fields.name, () => LIMITS.name + nameAllowance);
     fields.name.required = true;
     const nameField = labeled("名稱（必填）", fields.name, nameCounter.output);
-    nameField.appendChild(getEffects().element("p", "user-content-note", "不能和內建或其他自創物品同名。"));
+    nameField.appendChild(element("p", "user-content-note", "不能和內建或其他自創物品同名。"));
     content.append(nameField, englishNameField(fields, draft));
 
     fields.rarity = selectInput("user-item-rarity", ITEM_RARITIES.map(rarity => [rarity, itemRarityLabel(rarity)]), draft.rarity);
@@ -555,15 +555,15 @@ const createUserEditorItem = ({
     rarityField.classList.add("user-item-rarity");
 
     // 奇物：使用方式、同調、重量。
-    const useBox = getEffects().element("fieldset", "user-content-box user-content-compact user-item-use");
-    useBox.appendChild(getEffects().element("legend", "", "使用方式"));
+    const useBox = element("fieldset", "user-content-box user-content-compact user-item-use");
+    useBox.appendChild(element("legend", "", "使用方式"));
     const useName = "user-item-use";
     const useChoices = Object.entries(ITEM_USES).map(([value, text]) => choice("radio", { name: useName, id: `${useName}-${value}`, value, checked: (draft.use || "worn") === value, text }));
     fields.use = useChoices.map(item => item.input);
-    const useWrap = getEffects().element("div", "user-content-ticks");
+    const useWrap = element("div", "user-content-ticks");
     useWrap.append(...useChoices.map(item => item.row));
     const attuneWondrous = choice("checkbox", { id: "user-item-attune-wondrous", checked: draft.attunement === true, text: "需要同調" });
-    fields.weight = getEffects().element("input");
+    fields.weight = element("input");
     fields.weight.type = "number";
     fields.weight.id = "user-item-weight";
     fields.weight.min = "0";
@@ -577,13 +577,13 @@ const createUserEditorItem = ({
     fields.weight.classList.add("user-item-weight");
     attachFieldMessage(fields.weight);
     useBox.append(compactLine("方式", useWrap).line, compactLine("同調", attuneWondrous.row).line,
-      compactLine("重量", fields.weight, getEffects().element("span", "user-content-choice-text", "磅（選填）"), fieldMessages.get(fields.weight)).line,
-      getEffects().element("p", "user-content-note", "手持的物品放在主手或副手。穿戴的物品在物品欄點「穿戴」。"));
+      compactLine("重量", fields.weight, element("span", "user-content-choice-text", "磅（選填）"), fieldMessages.get(fields.weight)).line,
+      element("p", "user-content-note", "手持的物品放在主手或副手。穿戴的物品在物品欄點「穿戴」。"));
     content.appendChild(useBox);
 
     // 魔法武器・護甲：基本款、傷害類型、同調。
-    const baseBox = getEffects().element("fieldset", "user-content-box user-content-compact user-item-base");
-    baseBox.appendChild(getEffects().element("legend", "", "基本款"));
+    const baseBox = element("fieldset", "user-content-box user-content-compact user-item-base");
+    baseBox.appendChild(element("legend", "", "基本款"));
     fields.base = document.createElement("select");
     fields.base.id = "user-item-base";
     fields.base.dataset.stateTransient = "true";
@@ -599,19 +599,19 @@ const createUserEditorItem = ({
     if (!fields.base.value && fields.base.options.length) fields.base.selectedIndex = 0;
     function masteryFields(prefix, values) {
       const checks = NEW_WEAPON_MASTERIES.map((value, index) => compactCheck(prefix + "-" + index, value, values.includes(value), value));
-      const group = getEffects().element("div", "user-content-ticks");
+      const group = element("div", "user-content-ticks");
       group.append(...checks.map(check => check.label));
       return { group, read: () => checks.filter(check => check.input.checked).map(check => check.input.value) };
     }
     const baseMasteries = masteryFields("user-item-base-mastery", draft.masteries || []);
     const baseMasteryLine = compactLine("額外精通", baseMasteries.group);
-    const baseSummary = getEffects().element("p", "user-content-note user-item-base__summary");
+    const baseSummary = element("p", "user-content-note user-item-base__summary");
     fields.damageType = selectInput("user-item-damage-type", [["", "照基本款"], ...damageTypes().map(id => [id, damageLabel(id)])], draft.damageType || "");
     fields.damageType.setAttribute("aria-label", "傷害類型");
     const damageLine = compactLine("傷害類型", fields.damageType);
     const attuneBase = choice("checkbox", { id: "user-item-attune-base", checked: draft.attunement === true, text: "需要同調" });
     baseBox.append(compactLine("基本款", fields.base).line, baseSummary, damageLine.line, baseMasteryLine.line,
-      getEffects().element("p", "user-content-note", "傷害骰與屬性照基本款。基本款不能選彈藥。"), compactLine("同調", attuneBase.row).line);
+      element("p", "user-content-note", "傷害骰與屬性照基本款。基本款不能選彈藥。"), compactLine("同調", attuneBase.row).line);
     content.appendChild(baseBox);
     const syncBase = () => {
       const name = fields.base.value;
@@ -629,12 +629,12 @@ const createUserEditorItem = ({
 
     // ── 新武器・護甲（6b）：類型、武器或護甲的欄位（全部從固定清單選，規劃 21.32 第 4、5 項） ──
     const segmented = (id, entries, value, label, onPick) => {
-      const group = getEffects().element("div", "magic-item-segmented user-item-segmented");
+      const group = element("div", "magic-item-segmented user-item-segmented");
       group.id = id;
       group.setAttribute("role", "group");
       group.setAttribute("aria-label", label);
       const buttons = entries.map(([optionValue, text]) => {
-        const button = getEffects().element("button", "magic-item-segmented__button", text);
+        const button = element("button", "magic-item-segmented__button", text);
         button.type = "button";
         button.dataset.value = optionValue;
         button.addEventListener("click", () => { set(optionValue); onPick?.(optionValue); });
@@ -651,24 +651,24 @@ const createUserEditorItem = ({
     };
     const weapon0 = draft.weapon || { category: "martial", kind: "melee", damage: { dice: "1d8", type: "slashing" }, properties: [] };
     const propertyOf = id => weapon0.properties.find(property => (typeof property === "string" ? property : Object.keys(property)[0]) === id);
-    const weaponBox = getEffects().element("fieldset", "user-content-box user-content-compact user-item-weapon");
-    weaponBox.appendChild(getEffects().element("legend", "", "武器"));
+    const weaponBox = element("fieldset", "user-content-box user-content-compact user-item-weapon");
+    weaponBox.appendChild(element("legend", "", "武器"));
     const weaponCategory = segmented("user-item-weapon-category", Object.entries(NEW_WEAPON_CATEGORIES), weapon0.category, "分類", () => syncNew());
     // 分類按鈕是等寬格子（.user-item-category，窄螢幕換行時不撐滿整排）。
     weaponCategory.group.classList.add("user-item-category");
-    const specialWeaponNote = getEffects().element("p", "user-content-note user-item-special-note", "⚠ 目前角色沒有特殊武器熟練，裝備不了這把武器。");
+    const specialWeaponNote = element("p", "user-content-note user-item-special-note", "⚠ 目前角色沒有特殊武器熟練，裝備不了這把武器。");
     const attackName = "user-item-weapon-kind";
     const attackChoices = Object.entries(NEW_WEAPON_KINDS).map(([value, text]) => choice("radio", { name: attackName, id: `${attackName}-${value}`, value, checked: weapon0.kind === value, text }));
-    const attackWrap = getEffects().element("div", "user-content-ticks");
+    const attackWrap = element("div", "user-content-ticks");
     attackWrap.append(...attackChoices.map(item => item.row));
     fields.weaponDice = selectInput("user-item-weapon-dice", NEW_WEAPON_DICE.map(dice => [dice, dice]), weapon0.damage.dice);
     fields.weaponDice.setAttribute("aria-label", "傷害骰");
     fields.weaponDamageType = selectInput("user-item-weapon-damage-type", Object.entries(NEW_WEAPON_DAMAGE_TYPES), weapon0.damage.type);
     fields.weaponDamageType.setAttribute("aria-label", "傷害類型");
     const propertyChecks = Object.entries(NEW_WEAPON_PROPERTIES).map(([id, text]) => compactCheck(`user-item-weapon-property-${id}`, id, Boolean(propertyOf(id)), text));
-    const propertyWrap = getEffects().element("div", "user-content-ticks user-item-properties");
+    const propertyWrap = element("div", "user-content-ticks user-item-properties");
     propertyWrap.append(...propertyChecks.map(check => check.label));
-    const rangedNote = getEffects().element("p", "user-content-note", "遠程武器需勾選「投擲」或「彈藥」。攻擊時使用物品欄中已裝備的彈藥。");
+    const rangedNote = element("p", "user-content-note", "遠程武器需勾選「投擲」或「彈藥」。攻擊時使用物品欄中已裝備的彈藥。");
     const weaponMasteries = masteryFields("user-item-weapon-mastery", newWeaponMasteries(weapon0));
     fields.weaponWeight = selectInput("user-item-weapon-weight", [["", "（未列）"], ...NEW_WEAPON_WEIGHTS.map(weight => [weight, weight])], weapon0.weight || "");
     fields.weaponWeight.setAttribute("aria-label", "重量");
@@ -694,8 +694,8 @@ const createUserEditorItem = ({
     fields.ammoType.setAttribute("aria-label", "彈藥");
     fields.versatileDice = selectInput("user-item-weapon-versatile", NEW_WEAPON_VERSATILE.map(dice => [dice, dice]), propertyOf("versatile")?.versatile || "1d10");
     fields.versatileDice.setAttribute("aria-label", "雙手傷害");
-    const propertySetBox = getEffects().element("fieldset", "user-content-box user-content-compact user-item-weapon-settings");
-    propertySetBox.appendChild(getEffects().element("legend", "", "屬性設定"));
+    const propertySetBox = element("fieldset", "user-content-box user-content-compact user-item-weapon-settings");
+    propertySetBox.appendChild(element("legend", "", "屬性設定"));
     const thrownLine = compactLine("投擲射程", fields.thrownRange);
     const ammoLine = compactLine("射程與彈藥", fields.ammoRange, fields.ammoType);
     const versatileLine = compactLine("雙手傷害", fields.versatileDice);
@@ -703,17 +703,17 @@ const createUserEditorItem = ({
     content.append(weaponBox, propertySetBox);
 
     const armor0 = draft.armor || { category: "light", ac: 11 };
-    const armorBox = getEffects().element("fieldset", "user-content-box user-content-compact user-item-armor");
-    armorBox.appendChild(getEffects().element("legend", "", "護甲"));
+    const armorBox = element("fieldset", "user-content-box user-content-compact user-item-armor");
+    armorBox.appendChild(element("legend", "", "護甲"));
     const armorCategory = segmented("user-item-armor-category", Object.entries(NEW_ARMOR_CATEGORIES), armor0.category, "分類", () => {
       syncNew();
       grantEditor?.syncAllowed();
     });
     armorCategory.group.classList.add("user-item-category");
-    const specialArmorNote = getEffects().element("p", "user-content-note user-item-special-note", "⚠ 目前角色沒有特殊護甲訓練，穿不上這件護甲。");
+    const specialArmorNote = element("p", "user-content-note user-item-special-note", "⚠ 目前角色沒有特殊護甲訓練，穿不上這件護甲。");
     fields.armorAc = selectInput("user-item-armor-ac", NEW_ARMOR_AC.map(ac => [String(ac), String(ac)]), String(armor0.ac || 11));
     fields.armorAc.setAttribute("aria-label", "AC");
-    const acDexText = getEffects().element("span", "user-content-choice-text");
+    const acDexText = element("span", "user-content-choice-text");
     fields.armorDex = selectInput("user-item-armor-dex", Object.entries(NEW_ARMOR_DEX), armor0.dex || "full");
     fields.armorDex.setAttribute("aria-label", "敏捷");
     fields.armorStrength = selectInput("user-item-armor-strength", [["", "（沒有）"], ...NEW_ARMOR_STRENGTH.map(value => [String(value), `力量 ${value}`])], armor0.strength ? String(armor0.strength) : "");
@@ -724,8 +724,8 @@ const createUserEditorItem = ({
     const attuneArmor = choice("checkbox", { id: "user-item-attune-armor", checked: draft.attunement === true && draft.kind === "armor", text: "需要同調" });
     const acLine = compactLine("AC", fields.armorAc, acDexText);
     const dexLine = compactLine("敏捷", fields.armorDex);
-    const armorNote = getEffects().element("p", "user-content-note", "AC 加上的敏捷調整值依分類：輕甲全加，中甲最多 +2，重甲不加。盾牌固定 +2。");
-    const shieldNote = getEffects().element("p", "user-content-note", "盾牌固定 AC +2，熟練與重量照網站的盾牌。");
+    const armorNote = element("p", "user-content-note", "AC 加上的敏捷調整值依分類：輕甲全加，中甲最多 +2，重甲不加。盾牌固定 +2。");
+    const shieldNote = element("p", "user-content-note", "盾牌固定 AC +2，熟練與重量照網站的盾牌。");
     const strengthLine = compactLine("力量需求", fields.armorStrength);
     const stealthLine = compactLine("隱匿", stealthCheck.row);
     const armorWeightLine = compactLine("重量", fields.armorWeight);
@@ -784,11 +784,11 @@ const createUserEditorItem = ({
     const chargeEditor = createItemChargeEditor({ draft, nextIndex });
     const hintEditor = createHintEditor({ prefix: "user-item-hint", nextIndex, value: draft, tipsGrantKeys: () => grantEditor?.keys() || [], titleName: "物品名稱" });
     const transformation = globalScope.Transformation.itemEditor(draft.transformationCr);
-    const advanced = getEffects().element("details", "user-library-kind");
+    const advanced = element("details", "user-library-kind");
     advanced.open = Boolean(draft.grants || draft.effects || draft.pool || draft.uses?.length || draft.spells?.length || draft.summary || draft.hint || draft.hideGrantLine || draft.transformationCr);
-    const advancedBody = getEffects().element("div", "user-library-kind__body");
+    const advancedBody = element("div", "user-library-kind__body");
     advancedBody.append(grantEditor.box, transformation.box, ...chargeEditor.boxes, hintEditor.box);
-    advanced.append(getEffects().element("summary", "", "效果、次數與跑團設定（選填）"), advancedBody);
+    advanced.append(element("summary", "", "效果、次數與跑團設定（選填）"), advancedBody);
     content.appendChild(advanced);
 
     function setKind(value) {
@@ -808,7 +808,7 @@ const createUserEditorItem = ({
     syncKind();
 
     if (existing) {
-      const removeButton = getEffects().element("button", "user-content-delete", "刪除這個物品");
+      const removeButton = element("button", "user-content-delete", "刪除這個物品");
       removeButton.type = "button";
       removeButton.addEventListener("click", async () => {
         if (await confirmItemDelete(existing, removeButton)) dialogControls?.close("delete");
@@ -816,7 +816,7 @@ const createUserEditorItem = ({
       content.appendChild(removeButton);
       deleteButton = removeButton;
     }
-    const summaryLine = getEffects().element("p", "user-content-error-summary");
+    const summaryLine = element("p", "user-content-error-summary");
     summaryLine.id = "user-item-error";
     summaryLine.setAttribute("role", "alert");
     content.appendChild(summaryLine);
@@ -857,7 +857,7 @@ const createUserEditorItem = ({
       const other = errors.find(error => !error.input);
       if (other) summaryLine.textContent = other.message;
       else if (fieldErrors.length) {
-        const link = getEffects().element("button", "user-content-error-summary__link", `有 ${fieldErrors.length} 個欄位需要修正。`);
+        const link = element("button", "user-content-error-summary__link", `有 ${fieldErrors.length} 個欄位需要修正。`);
         link.type = "button";
         link.addEventListener("click", () => {
           fieldErrors[0].input.scrollIntoView?.({ block: "center" });
@@ -950,11 +950,11 @@ const createUserEditorItem = ({
       notice.classList.toggle("user-library-banner--info", !unreadable);
       if (unreadable) {
         dismissStatusToast();
-        notice.append(getEffects().element("strong", "", `⚠ ${STATUS_TEXT[session.libraryStatus].title}`), getEffects().element("span", "", unreadableEditorMessage(session.libraryStatus)));
+        notice.append(element("strong", "", `⚠ ${STATUS_TEXT[session.libraryStatus].title}`), element("span", "", unreadableEditorMessage(session.libraryStatus)));
       } else if (externalChange) {
         const deleted = externalChange === "deleted";
-        notice.append(getEffects().element("strong", "", `ⓘ ${deleted ? "這個物品剛在其他分頁刪除了" : "這個物品剛在其他分頁儲存過"}`),
-          getEffects().element("span", "", `你可以繼續編輯；按「儲存物品」時會再詢問你要放棄這裡的修改，還是${deleted ? "把它存回去" : "覆蓋另一個分頁存的內容"}。`));
+        notice.append(element("strong", "", `ⓘ ${deleted ? "這個物品剛在其他分頁刪除了" : "這個物品剛在其他分頁儲存過"}`),
+          element("span", "", `你可以繼續編輯；按「儲存物品」時會再詢問你要放棄這裡的修改，還是${deleted ? "把它存回去" : "覆蓋另一個分頁存的內容"}。`));
       }
       notice.hidden = !unreadable && !externalChange;
       dialogControls?.setConfirmDisabled?.(unreadable);
@@ -1007,7 +1007,7 @@ const createUserEditorItem = ({
           if (session.libraryStatus !== "ok") return refuse(session.libraryStatus);
           const item = readDraft();
           if (!item) return false;
-          let current = getCatalogs().itemById(item.id);
+          let current = itemById(item.id);
           let expectedRevision;
           if (base) {
             const stored = await getFreshEditorLibrary();
@@ -1028,7 +1028,7 @@ const createUserEditorItem = ({
             }
           }
           // 改名：目前角色的裝備欄位跟著換（同一批更新，再對應物品欄，規劃 22.6 第 3 點）。
-          const renames = current && current.name !== item.name ? [[getCatalogs().itemCatalogName(current), getCatalogs().itemCatalogName(item)]] : [];
+          const renames = current && current.name !== item.name ? [[itemCatalogName(current), itemCatalogName(item)]] : [];
           const written = await commitItem(item, { renames, expectedRevision });
           if (!written.ok) return session.libraryStatus !== "ok" ? refuse(session.libraryStatus) : fail(itemWriteFailureMessage(written));
           savedId = item.id;
@@ -1041,7 +1041,7 @@ const createUserEditorItem = ({
     }
     if (outcome === true && savedId) return { saved: savedId };
     if (outcome === "delete" && existing) {
-      const previousEntries = getCatalogs().itemUsage(existing.id).entries;
+      const previousEntries = itemUsage(existing.id).entries;
       const removed = await commitItem(existing, { remove: true });
       if (removed.ok) {
         convertDeletedItem(existing, previousEntries);

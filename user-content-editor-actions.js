@@ -16,12 +16,12 @@ const createUserEditorActions = ({
     DICE_TEMPLATE_MAX_LENGTH, DICE_ABILITY_NAMES, DICE_MESSAGES, parseDiceTemplate, resolveDiceTemplate,
     describeSkippedDice, tableValueAt
   },
+  effects: { getUserTextValues, nameWord, element },
   fields: {
     readResolutionField, counter, attachFieldMessage, textInput, numberInput, labeled, attachNameTips, selectInput,
     createCombinedUsesEditor, choice, compactCheck, compactLine
   },
-  grantEditor: { createGrantEditor },
-  getEffects
+  grantEditor: { createGrantEditor }
 }) => {
 
   const builtinStateChoices = (classId = "", restrict = false) => Object.entries(BUILTIN_TOGGLE_STATES)
@@ -69,14 +69,14 @@ const createUserEditorActions = ({
     const cost = selectInput(fieldId("cost"), Array.from({ length: SUBCLASS_LIMITS.poolCost }, (_, offset) => [String(offset + 1), String(offset + 1)]),
       String(existingUse?.cost || 1));
     cost.setAttribute("aria-label", "消耗點數");
-    const unit = getEffects().element("span", "user-content-choice-text");
-    const box = getEffects().element("div", "user-content-choice-row user-subclass-action-use");
+    const unit = element("span", "user-content-choice-text");
+    const box = element("div", "user-content-choice-row user-subclass-action-use");
     const minLevel = allowSpellSlot ? selectInput(fieldId("slot-min-level"), Array.from({ length: 9 }, (_, index) => {
       const level = String(index + 1);
       return [level, level + " 環"];
     }), String(existingUse?.minLevel || 1)) : null;
     const minLevelField = minLevel && labeled("最低環位", minLevel);
-    box.append(getEffects().element("span", "user-content-choice-text", label), select, cost, unit);
+    box.append(element("span", "user-content-choice-text", label), select, cost, unit);
     if (minLevelField) box.appendChild(minLevelField);
     if (message) box.appendChild(message);
     let selected = initialUse;
@@ -109,22 +109,22 @@ const createUserEditorActions = ({
   }
 
   function createFeatureStateEditor({ prefix, definition, getTargets, getLevel, onStateChange, ownerLabel }) {
-    const box = getEffects().element("fieldset", "user-content-box user-content-compact user-subclass-state");
-    box.appendChild(getEffects().element("legend", "", `${ownerLabel === "種族" ? "種族特質" : ownerLabel}狀態（選填）`));
+    const box = element("fieldset", "user-content-box user-content-compact user-subclass-state");
+    box.appendChild(element("legend", "", `${ownerLabel === "種族" ? "種族特質" : ownerLabel}狀態（選填）`));
     const enabled = choice("checkbox", { id: prefix + "-enabled", checked: Boolean(definition), text: "在跑團模式中手動啟用或結束" });
-    const limitNote = ["專長", "種族"].includes(ownerLabel) ? null : getEffects().element("p", "user-content-note", `每個${ownerLabel}最多 ${CUSTOM_WORK_STATE_MAX} 個狀態。`);
-    const fieldsBox = getEffects().element("div", "user-content-list");
+    const limitNote = ["專長", "種族"].includes(ownerLabel) ? null : element("p", "user-content-note", `每個${ownerLabel}最多 ${CUSTOM_WORK_STATE_MAX} 個狀態。`);
+    const fieldsBox = element("div", "user-content-list");
     const label = textInput(prefix + "-label", definition?.label || "", 6, { truncate: false });
-    const preview = getEffects().element("p", "user-content-note");
+    const preview = element("p", "user-content-note");
     const resource = createFeatureUseEditor(getTargets, name => prefix + "-" + name, definition?.start?.use, "啟用時消耗",
       { missingMessage: ownerLabel === "職業" ? "請重新選擇要消耗的資源，或改為不消耗。" : undefined });
     const endsOn = Object.entries(CUSTOM_STATE_ENDS_ON).map(([key, text]) =>
       compactCheck(prefix + "-" + key, key, definition?.endsOn?.includes(key) === true, text));
-    const endings = getEffects().element("div", "user-content-ticks");
+    const endings = element("div", "user-content-ticks");
     endings.append(...endsOn.map(check => check.label));
-    const endConditions = ownerLabel === "子職" ? compactLine("自動結束條件", endings).line : getEffects().element("div", "user-content-field");
+    const endConditions = ownerLabel === "子職" ? compactLine("自動結束條件", endings).line : element("div", "user-content-field");
     if (ownerLabel !== "子職") {
-      const title = getEffects().element("span", "user-content-field__head", "自動結束條件");
+      const title = element("span", "user-content-field__head", "自動結束條件");
       title.id = prefix + "-end-conditions";
       endConditions.setAttribute("role", "group");
       endConditions.setAttribute("aria-labelledby", title.id);
@@ -151,7 +151,7 @@ const createUserEditorActions = ({
     label.addEventListener("input", () => { refresh(); onStateChange(); });
     hpChoice.addEventListener("change", refresh);
     fieldsBox.append(labeled("狀態名稱", label), preview, resource.box, endConditions,
-      keep.row, getEffects().element("p", "user-content-note", "請在能力說明填寫時限，跑團時自行計時。"),
+      keep.row, element("p", "user-content-note", "請在能力說明填寫時限，跑團時自行計時。"),
       casting.row, labeled("啟用時獲得臨時 HP", hpChoice), multiplierField, fixedField);
     box.append(enabled.row, ...(limitNote ? [limitNote] : []), fieldsBox);
     refresh();
@@ -206,10 +206,10 @@ const createUserEditorActions = ({
   }
 
   function createFeatureResourceEditor({ resource, fieldId, nextIndex, getLevel, getClassLevel, editorTable, onUseChange, mainClass = false }) {
-    const box = getEffects().element("fieldset", "user-content-box user-content-resource user-subclass-resource");
-    box.appendChild(getEffects().element("legend", "", "次數資源（選填）"));
+    const box = element("fieldset", "user-content-box user-content-resource user-subclass-resource");
+    box.appendChild(element("legend", "", "次數資源（選填）"));
     const enabled = mainClass ? null : choice("checkbox", { id: fieldId("enabled"), checked: Boolean(resource), text: "這項能力有使用次數" });
-    const fieldsBox = getEffects().element("div", "user-content-resource-fields");
+    const fieldsBox = element("div", "user-content-resource-fields");
     const usesKind = resource?.uses.kind || "fixed";
     const count = numberInput(fieldId("count"), resource?.uses.count ?? (mainClass ? "" : 1), 1, RESOURCE_MAX_USES);
     count.setAttribute("aria-label", "固定次數");
@@ -220,7 +220,7 @@ const createUserEditorActions = ({
     attachFieldMessage(tableColumn);
     const usesRadio = (kind, text, extra) => choice("radio", { name: fieldId("uses"), id: fieldId("uses-" + kind),
       value: kind, checked: kind === usesKind, text, extra });
-    const tableNote = getEffects().element("span", "user-content-choice-text");
+    const tableNote = element("span", "user-content-choice-text");
     const usesRows = mainClass ? [] : [
       usesRadio("fixed", "固定", [count, "次"]),
       usesRadio("proficiency", "等於熟練加值"),
@@ -239,16 +239,16 @@ const createUserEditorActions = ({
     const customColumn = mainClass ? labeled("等級表數字欄", tableColumn) : null;
     const short = selectInput(fieldId("short"), SHORT_RECOVERY_OPTIONS, String(resource?.recover.short ?? 0));
     short.setAttribute("aria-label", mainClass ? "短休恢復" : "短休");
-    const recoveryRow = getEffects().element("div", "user-content-choice-row");
-    recoveryRow.append(short, getEffects().element("span", "user-content-choice-text", "長休全部恢復"));
-    const stageList = getEffects().element("div", "user-subclass-stage-list");
-    const addStage = getEffects().element("button", "user-content-add", "＋之後的等級改恢復方式");
+    const recoveryRow = element("div", "user-content-choice-row");
+    recoveryRow.append(short, element("span", "user-content-choice-text", "長休全部恢復"));
+    const stageList = element("div", "user-subclass-stage-list");
+    const addStage = element("button", "user-content-add", "＋之後的等級改恢復方式");
     addStage.type = "button";
     if (mainClass) addStage.id = fieldId("add-stage");
-    const stageLimit = getEffects().element("span", "user-content-note", `最多 ${SUBCLASS_LIMITS.recoverStages} 段`);
-    const stageTools = getEffects().element("div", "user-content-tools");
+    const stageLimit = element("span", "user-content-note", `最多 ${SUBCLASS_LIMITS.recoverStages} 段`);
+    const stageTools = element("div", "user-content-tools");
     stageTools.append(addStage, stageLimit);
-    const summaryLine = getEffects().element("p", "user-content-note user-subclass-recovery-summary");
+    const summaryLine = element("p", "user-content-note user-subclass-recovery-summary");
     summaryLine.setAttribute("aria-live", "polite");
     const pool = choice("checkbox", { id: fieldId("pool"), checked: resource?.pool === true, text: "改成點數池：跑團時顯示剩餘點數，每次使用可以扣 1～5 點。" });
     const shownUnit = () => mainClass && pool.input.checked ? "點" : "次";
@@ -256,17 +256,17 @@ const createUserEditorActions = ({
       text: "允許子職和選項庫使用這個資源" }) : null;
     const label = textInput(fieldId("label"), resource?.label || "", LIMITS.name);
     const labelCounter = counter(label, () => LIMITS.name);
-    const details = getEffects().element("div", "user-content-resource-fields");
+    const details = element("div", "user-content-resource-fields");
     details.append(recoveryRow, stageList, stageTools, summaryLine, pool.row,
       labeled("資源名稱（選填，預設是能力名稱）", label, labelCounter.output));
     let countUnit;
     if (mainClass) {
-      const amount = getEffects().element("div", "user-content-choice-row");
-      countUnit = getEffects().element("span", "user-content-choice-text");
+      const amount = element("div", "user-content-choice-row");
+      countUnit = element("span", "user-content-choice-text");
       count.replaceWith(amount);
       amount.append(count, countUnit);
       fieldsBox.append(labeled("次數來源", source), customCount, customAbility, customColumn, tableNote, combined.box, details);
-      details.append(share.row, getEffects().element("p", "user-content-note", "子職或選項庫仍須在各自的「使用」設定中選擇這個資源。"));
+      details.append(share.row, element("p", "user-content-note", "子職或選項庫仍須在各自的「使用」設定中選擇這個資源。"));
       box.appendChild(fieldsBox);
     } else {
       fieldsBox.append(...usesRows.map(item => item.row), combined.box, ...details.children);
@@ -299,7 +299,7 @@ const createUserEditorActions = ({
       if (!options.length) return;
       const used = new Set(stages.map(item => item.level.value));
       const initialLevel = stage ? String(stage.level) : options.find(option => !used.has(option)) || options[0];
-      const line = getEffects().element("div", "user-content-choice-row user-subclass-stage");
+      const line = element("div", "user-content-choice-row user-subclass-stage");
       const levelSelect = selectInput(fieldId("stage-level", stageIndex), options.map(option => [option, option]), initialLevel);
       if (stage && !options.includes(initialLevel)) {
         levelSelect.appendChild(new Option(initialLevel, initialLevel));
@@ -310,10 +310,10 @@ const createUserEditorActions = ({
         String(stage ? stage.short : (shortValue(short.value) === 0 ? 1 : "all")));
       shortSelect.setAttribute("aria-label", "那一級起的短休");
       const shortMessage = attachFieldMessage(shortSelect);
-      const removeStage = getEffects().element("button", "user-content-item__remove", "移除");
+      const removeStage = element("button", "user-content-item__remove", "移除");
       removeStage.type = "button";
       const entry = { level: levelSelect, short: shortSelect, line, original: stage };
-      line.append(getEffects().element("span", "user-content-choice-text", "從"), levelSelect, getEffects().element("span", "user-content-choice-text", "級起"), shortSelect, removeStage);
+      line.append(element("span", "user-content-choice-text", "從"), levelSelect, element("span", "user-content-choice-text", "級起"), shortSelect, removeStage);
       const message = attachFieldMessage(levelSelect);
       line.append(message, shortMessage);
       [levelSelect, shortSelect].forEach(select => select.addEventListener("change", syncSummary));
@@ -443,17 +443,17 @@ const createUserEditorActions = ({
     mainClass = false, onActionsChange = () => {} }) {
     let actionSeq = Math.max(value.actionSeq || 0, ...(value.actions || []).map(action => action.n));
     row.actionRows = [];
-    const section = getEffects().element("section", "user-content-section user-subclass-actions");
-    section.append(getEffects().element("h3", "user-content-section__title", "跑團按鈕（選填）"),
-      getEffects().element("p", "user-content-note", `每項能力最多 ${SUBCLASS_LIMITS.actionsPerFeature} 個按鈕，會出現在跑團「行動」頁對應的分頁。`
+    const section = element("section", "user-content-section user-subclass-actions");
+    section.append(element("h3", "user-content-section__title", "跑團按鈕（選填）"),
+      element("p", "user-content-note", `每項能力最多 ${SUBCLASS_LIMITS.actionsPerFeature} 個按鈕，會出現在跑團「行動」頁對應的分頁。`
         + (mainClass ? "有設定消耗時，確認後會扣除；有填骰式時才會擲骰。"
           : "填寫骰式後，跑團說明會多一個擲骰按鈕；設定扣資源時，按鈕會改成「使用能力」，按下後先扣資源再擲骰。")));
-    const list = getEffects().element("div", "user-content-list");
-    const addAction = getEffects().element("button", "user-content-add", "＋新增跑團按鈕");
+    const list = element("div", "user-content-list");
+    const addAction = element("button", "user-content-add", "＋新增跑團按鈕");
     addAction.type = "button";
     if (mainClass) addAction.id = fieldId("add");
-    const actionLimitNote = getEffects().element("span", "user-content-note");
-    const actionTools = getEffects().element("div", "user-content-tools");
+    const actionLimitNote = element("span", "user-content-note");
+    const actionTools = element("div", "user-content-tools");
     actionTools.append(addAction, actionLimitNote);
     section.append(list, actionTools);
 
@@ -476,15 +476,15 @@ const createUserEditorActions = ({
       const featureLevel = Number(row.level.value) || 1;
       const current = action || { n: ++actionSeq, mode: "action", label: row.name.value.trim().slice(0, LIMITS.name), level: featureLevel };
       const index = mainClass ? current.n : nextIndex();
-      const fieldset = getEffects().element("fieldset", "user-content-item user-content-item--action");
-      const legend = getEffects().element("legend", "user-content-item__legend");
+      const fieldset = element("fieldset", "user-content-item user-content-item--action");
+      const legend = element("legend", "user-content-item__legend");
       const mode = selectInput(fieldId("mode", index), Object.entries(ACTION_MODES), current.mode);
       const label = textInput(fieldId("label", index), current.label, LIMITS.name);
       const labelCounter = counter(label, () => LIMITS.name);
       const level = numberInput(fieldId("level", index), current.level, 1, MAX_LEVEL);
-      const grid = getEffects().element("div", "user-content-action-grid");
+      const grid = element("div", "user-content-action-grid");
       const levelField = labeled("幾級起出現", level);
-      const levelNote = mainClass ? getEffects().element("p", "user-content-note", "出現等級不能早於這項能力的取得等級。") : null;
+      const levelNote = mainClass ? element("p", "user-content-note", "出現等級不能早於這項能力的取得等級。") : null;
       if (levelNote) levelField.append(levelNote);
       label.required = true;
       grid.append(labeled("動作類型", mode), labeled("按鈕名稱（必填）", label, labelCounter.output), levelField);
@@ -499,13 +499,13 @@ const createUserEditorActions = ({
       dice.spellcheck = false;
       dice.placeholder = "例如 1d8+{感知}";
       const diceCounter = counter(dice, () => DICE_TEMPLATE_MAX_LENGTH);
-      const dicePreview = getEffects().element("p", "user-content-note user-content-dice-preview");
+      const dicePreview = element("p", "user-content-note user-content-dice-preview");
       dicePreview.id = fieldId("dice-preview", index);
       dicePreview.setAttribute("aria-live", "polite");
       const fieldDescription = dice.getAttribute("aria-describedby");
       const previewDescription = `${dicePreview.id} ${fieldDescription}`;
       dice.setAttribute("aria-describedby", previewDescription);
-      const diceReminder = getEffects().element("p", "user-content-note", "屬性調整值可能是 0 或負數，那時這組骰子不會擲。");
+      const diceReminder = element("p", "user-content-note", "屬性調整值可能是 0 或負數，那時這組骰子不會擲。");
       const syncDiceNotice = invalid => {
         if (!mainClass) return;
         dicePreview.hidden = invalid && dice.hasAttribute("aria-invalid");
@@ -526,17 +526,17 @@ const createUserEditorActions = ({
           dicePreview.textContent = parsed.error;
           return;
         }
-        const resolved = resolveDiceTemplate(parsed.terms, getEffects().getUserTextValues(context));
+        const resolved = resolveDiceTemplate(parsed.terms, getUserTextValues(context));
         const skipped = describeSkippedDice(resolved.skipped);
         dicePreview.textContent = resolved.ok ? `目前會擲：${resolved.expression}${resolved.note ? `（${resolved.note}）` : ""}${skipped ? `；${skipped}` : ""}`
-          : resolved.reason === "missing" ? `目前會擲：角色卡沒有${getEffects().nameWord(resolved.name, context)}，按下時不擲骰。`
+          : resolved.reason === "missing" ? `目前會擲：角色卡沒有${nameWord(resolved.name, context)}，按下時不擲骰。`
             : resolved.reason === "noDice" ? `目前會擲：沒有骰子（${skipped}）。` : DICE_MESSAGES.tooMany;
       }
       dice.addEventListener("input", updateDicePreview);
       const diceField = labeled("骰式（選填）", dice, diceCounter.output);
       attachNameTips(diceField, dice, { kind: "dice", context: editorContext });
       diceField.append(dicePreview, diceReminder);
-      const remove = getEffects().element("button", "user-content-item__remove", "移除這個按鈕");
+      const remove = element("button", "user-content-item__remove", "移除這個按鈕");
       remove.type = "button";
       const resolutionEditor = globalScope.TabletopResolutionEditor.create(current.resolution);
       const entry = { n: current.n, fieldset, legend, mode, label, level, levelNote, resource, statePicker, dice, syncUse, updateDicePreview, syncDiceNotice,
@@ -589,12 +589,12 @@ const createUserEditorActions = ({
   }
 
   function createStateGrantEditor({ prefix, nextIndex, value = [], stateChoices = defaultStateChoices }) {
-    const box = getEffects().element("fieldset", "user-content-box user-content-compact user-content-state-grants");
-    const list = getEffects().element("div", "user-content-grant-list");
-    const add = getEffects().element("button", "user-content-add", "＋ 新增一組效果");
+    const box = element("fieldset", "user-content-box user-content-compact user-content-state-grants");
+    const list = element("div", "user-content-grant-list");
+    const add = element("button", "user-content-add", "＋ 新增一組效果");
     add.type = "button";
-    const limit = getEffects().element("p", "user-content-note", "已達 2 組上限。刪除一組後即可新增。");
-    const note = getEffects().element("p", "user-content-note", "指定的狀態在跑團模式生效時，才會套用效果。");
+    const limit = element("p", "user-content-note", "已達 2 組上限。刪除一組後即可新增。");
+    const note = element("p", "user-content-note", "指定的狀態在跑團模式生效時，才會套用效果。");
     let rows = [];
     function updateLimit() {
       add.disabled = rows.length >= STATE_GRANT_MAX;
@@ -602,9 +602,9 @@ const createUserEditorActions = ({
     }
     function addRow(entry = {}, focus = false) {
       const rowPrefix = prefix + "-state-grant-" + nextIndex();
-      const group = getEffects().element("div", "user-content-item");
+      const group = element("div", "user-content-item");
       const picker = createToggleStatePicker(rowPrefix + "-state", entry.state, stateChoices, "請選擇");
-      const remove = getEffects().element("button", "user-content-item__remove", "刪除這組效果");
+      const remove = element("button", "user-content-item__remove", "刪除這組效果");
       remove.type = "button";
       const editor = createGrantEditor({ prefix: rowPrefix, nextIndex, grants0: entry.grants || {}, fixedOnly: true, strictFixedChoices: true, stateGrants: true,
         legend: "狀態生效時自動給予", allowGrant: key => STATE_GRANT_KEYS.has(key) || (picker.select.value === "druid-wild-shape" && WILD_SHAPE_STATE_GRANT_KEYS.has(key)) });
@@ -625,7 +625,7 @@ const createUserEditorActions = ({
     add.addEventListener("click", () => addRow({}, true));
     value.forEach(entry => addRow(entry));
     updateLimit();
-    box.append(getEffects().element("legend", "", "依狀態套用的效果（選填）"), note, list, add, limit);
+    box.append(element("legend", "", "依狀態套用的效果（選填）"), note, list, add, limit);
     return {
       box,
       sync() {
@@ -646,15 +646,15 @@ const createUserEditorActions = ({
   // 「跑團提示」區塊（自訂專長的每項效果、子職的每項能力共用）：一句話摘要、顯示在哪幾頁、分組（只有總覽或技能才有分組）。
   function createHintEditor({ prefix, nextIndex, value = {}, tipsGrantKeys = () => [], tipsContext = () => null, titleName = "此項目的名稱", stateChoices = null }) {
     const index = nextIndex();
-    const box = getEffects().element("fieldset", "user-content-box user-content-compact user-content-hint");
-    box.appendChild(getEffects().element("legend", "", "跑團提示（選填）"));
+    const box = element("fieldset", "user-content-box user-content-compact user-content-hint");
+    box.appendChild(element("legend", "", "跑團提示（選填）"));
     const summary = textInput(`${prefix}-summary-${index}`, value.summary || "", SUBCLASS_LIMITS.summary);
     const summaryCounter = counter(summary, () => SUBCLASS_LIMITS.summary);
     const summaryField = labeled("摘要", summary, summaryCounter.output);
     attachNameTips(summaryField, summary, { kind: "text", grantKeys: tipsGrantKeys, context: tipsContext });
-    summaryField.appendChild(getEffects().element("p", "user-content-note", "留空時顯示完整說明。"));
+    summaryField.appendChild(element("p", "user-content-note", "留空時顯示完整說明。"));
     const panels = Object.entries(HINT_PANELS).map(([panel, text]) => compactCheck(`${prefix}-panel-${index}-${panel}`, panel, Boolean(value.hint?.panels.includes(panel)), text));
-    const panelWrap = getEffects().element("div", "user-content-ticks");
+    const panelWrap = element("div", "user-content-ticks");
     panelWrap.append(...panels.map(check => check.label));
     const panelLine = compactLine("顯示在", panelWrap);
     // 「顯示在」與四個勾選框同一個小間距，放不下才換行（規劃 21.18）。
@@ -662,7 +662,7 @@ const createUserEditorActions = ({
     const group = selectInput(`${prefix}-group-${index}`, [["ability", "能力提醒"], ["defense", "防禦"]], value.hint?.group === "defense" ? "defense" : "ability");
     group.classList.add("user-content-hint-group");
     group.setAttribute("aria-label", "跑團提示的分組");
-    const groupLine = compactLine("分組", group, getEffects().element("span", "user-content-note", "只影響總覽與技能頁"));
+    const groupLine = compactLine("分組", group, element("span", "user-content-note", "只影響總覽與技能頁"));
     const picker = stateChoices ? createToggleStatePicker(prefix + "-while-" + index, value.hint?.while, stateChoices) : null;
     const stateField = picker && labeled("只在指定狀態下顯示", picker.select);
     const syncGroup = () => {
@@ -673,7 +673,7 @@ const createUserEditorActions = ({
     syncGroup();
     box.append(summaryField, panelLine.line, groupLine.line);
     if (stateField) box.appendChild(stateField);
-    box.append(getEffects().element("p", "user-content-note", `至少勾選一頁才會在跑團顯示，標題使用${titleName}。`));
+    box.append(element("p", "user-content-note", `至少勾選一頁才會在跑團顯示，標題使用${titleName}。`));
     return {
       box,
       syncStates: () => picker?.sync(),

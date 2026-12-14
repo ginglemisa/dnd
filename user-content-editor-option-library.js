@@ -20,6 +20,12 @@ const createUserEditorOptionLibrary = ({
   classValidation: { classSubclassResources },
   validation: { normalizeOptionLibrary },
   ids: { createWorkId },
+  effects: { element },
+  characterClasses: { subclassById },
+  options: {
+    optionLibraryById, parseLibraryPickId, libraryClassIds, libraryAttachInfo, libraryNameContext,
+    afterLibraryChange, libraryRecoverKey, libraryTag
+  },
   writes: { commitOptionLibrary },
   fields: {
     readResolutionField, tableCellFromInput, writeFailureMessage, counters, counter, fieldMessages,
@@ -28,10 +34,7 @@ const createUserEditorOptionLibrary = ({
   },
   grantEditor: { grantExpanders, createGrantEditor },
   spellEditor: { createSpellGrantEditor },
-  actionEditor: { builtinStateChoices, createStateGrantEditor, createHintEditor },
-  getOptions,
-  getEffects,
-  getCharacterClasses
+  actionEditor: { builtinStateChoices, createStateGrantEditor, createHintEditor }
 }) => {
   // ── 選項庫：編輯視窗（「自創房規資料庫」總覽的選項庫組進來；入口只在總覽，21.6） ──
 
@@ -57,9 +60,9 @@ const createUserEditorOptionLibrary = ({
 
   // 掛在哪裡的對象：[{ value, label, user? }]（自創的收在最後一組）。
   function libraryAttachTargets(kind) {
-    if (kind === "class") return getOptions().libraryClassIds().map(id => ({ value: id, label: classLabel(id), user: isUserClassId(id) }));
+    if (kind === "class") return libraryClassIds().map(id => ({ value: id, label: classLabel(id), user: isUserClassId(id) }));
     if (kind === "subclass") {
-      return getOptions().libraryClassIds().flatMap(classId => (globalScope.getClassRules?.(classId)?.subclasses || [])
+      return libraryClassIds().flatMap(classId => (globalScope.getClassRules?.(classId)?.subclasses || [])
         .map(item => ({ value: item.id, label: `${item.name}（${classLabel(classId)}）`, user: isUserSubclassId(item.id) })));
     }
     if (kind === "feat") {
@@ -85,7 +88,7 @@ const createUserEditorOptionLibrary = ({
    */
   async function openOptionLibraryEditor(libraryId = null, trigger = null) {
     if (globalScope.SHARE_MODE === true || session.writesLocked || session.libraryStatus !== "ok") return false;
-    const existing = libraryId ? getOptions().optionLibraryById(libraryId) : null;
+    const existing = libraryId ? optionLibraryById(libraryId) : null;
     if (libraryId && !existing) return false;
     if (!existing && (session.state.optionLibraries || []).length >= ADD_LIMITS.optionLibraries) return false;
     const draft = existing ? copyState(existing) : { name: "", shortName: "", attach: { kind: "class", id: "warlock" }, picks: [{ level: 1, value: 1 }], optionSeq: 0, options: [] };
@@ -99,65 +102,65 @@ const createUserEditorOptionLibrary = ({
     let result = false;
     const fields = {};
 
-    const content = getEffects().element("div", "user-content-form option-library-form");
-    const notice = getEffects().element("div", "user-library-banner");
+    const content = element("div", "user-content-form option-library-form");
+    const notice = element("div", "user-library-banner");
     notice.setAttribute("role", "status");
     notice.hidden = true;
-    content.append(notice, getEffects().element("p", "user-content-intro", "說明文字僅供閱讀，網站不會自動計算。需要角色卡自動套用的效果，請在各選項的「給予」或「給予法術」中設定。"));
+    content.append(notice, element("p", "user-content-intro", "說明文字僅供閱讀，網站不會自動計算。需要角色卡自動套用的效果，請在各選項的「給予」或「給予法術」中設定。"));
 
     // ── 基本 ──
     const nameAllowance = draft.name.length - nameBase(draft.name).length;
     fields.name = textInput("user-ol-name", draft.name, OPTION_LIBRARY_LIMITS.name + nameAllowance);
     const nameField = labeled("名稱", fields.name, counter(fields.name, () => OPTION_LIBRARY_LIMITS.name + nameAllowance).output);
-    nameField.appendChild(getEffects().element("p", "user-content-note", "名稱不能與其他選項庫或「魔能祈喚」「超魔法」相同。"));
+    nameField.appendChild(element("p", "user-content-note", "名稱不能與其他選項庫或「魔能祈喚」「超魔法」相同。"));
     fields.shortName = textInput("user-ol-short", draft.shortName, OPTION_LIBRARY_LIMITS.shortName);
     fields.shortName.classList.add("option-library-form__short");
     const shortField = labeled("簡稱", fields.shortName, counter(fields.shortName, () => OPTION_LIBRARY_LIMITS.shortName).output);
-    const tabPreview = getEffects().element("span", "option-library-tab-preview");
-    const shortNote = getEffects().element("p", "user-content-note option-library-form__tab-note");
+    const tabPreview = element("span", "option-library-tab-preview");
+    const shortNote = element("p", "user-content-note option-library-form__tab-note");
     shortNote.append(document.createTextNode("頁籤 "), tabPreview);
     shortField.appendChild(shortNote);
     fields.intro = textInput("user-ol-intro", draft.intro || "", OPTION_LIBRARY_LIMITS.intro, { multiline: true });
     const introField = labeled("介紹（選填）", fields.intro, counter(fields.intro, () => OPTION_LIBRARY_LIMITS.intro).output);
-    introField.appendChild(getEffects().element("p", "user-content-note", "可以換行。網站無法自動檢查的規則（例如「每回合限用一次」），請寫在這裡。"));
+    introField.appendChild(element("p", "user-content-note", "可以換行。網站無法自動檢查的規則（例如「每回合限用一次」），請寫在這裡。"));
     // 名稱與簡稱同一列（名稱撐滿、簡稱窄欄）。
-    const nameRow = getEffects().element("div", "option-library-form__name-row");
+    const nameRow = element("div", "option-library-form__name-row");
     nameRow.append(nameField, shortField);
     content.append(nameRow, englishNameField(fields, draft), introField);
 
     // ── 掛在哪裡 ──
-    const attachBox = getEffects().element("fieldset", "user-content-box user-content-compact option-library-form__attach");
-    attachBox.appendChild(getEffects().element("legend", "", "掛在哪裡"));
+    const attachBox = element("fieldset", "user-content-box user-content-compact option-library-form__attach");
+    attachBox.appendChild(element("legend", "", "掛在哪裡"));
     const knownAttach = ["class", "subclass", "feat", "race"].includes(draft.attach.kind);
     let attachKind = knownAttach ? draft.attach.kind : "class";
-    const segment = getEffects().element("div", "option-library-segment");
+    const segment = element("div", "option-library-segment");
     segment.setAttribute("role", "group");
     segment.setAttribute("aria-label", "掛的種類");
     const attachButtons = Object.entries(OPTION_LIBRARY_ATTACH_LABELS).map(([kind, text]) => {
-      const button = getEffects().element("button", "option-library-segment__button", text);
+      const button = element("button", "option-library-segment__button", text);
       button.type = "button";
       button.dataset.attachKind = kind;
       segment.appendChild(button);
       return button;
     });
-    const targetLabel = getEffects().element("label", "user-content-line__label");
+    const targetLabel = element("label", "user-content-line__label");
     fields.target = document.createElement("select");
     fields.target.id = "user-ol-target";
     fields.target.dataset.stateTransient = "true";
     targetLabel.htmlFor = fields.target.id;
     attachFieldMessage(fields.target);
-    const targetLine = getEffects().element("div", "user-content-line");
-    const targetBody = getEffects().element("div", "user-content-line__body");
+    const targetLine = element("div", "user-content-line");
+    const targetBody = element("div", "user-content-line__body");
     targetBody.appendChild(fields.target);
     if (fieldMessages.get(fields.target)) targetBody.appendChild(fieldMessages.get(fields.target));
     targetLine.append(targetLabel, targetBody);
-    const attachNote = getEffects().element("p", "user-content-note");
+    const attachNote = element("p", "user-content-note");
     attachBox.appendChild(segment);
     if (existing && knownAttach) {
       attachButtons.forEach(button => { button.disabled = button.dataset.attachKind !== attachKind; });
-      attachBox.appendChild(getEffects().element("p", "user-content-note option-library-form__locked", "🔒 選項庫建立後無法更改種類，但可以改掛到其他對象。"));
+      attachBox.appendChild(element("p", "user-content-note option-library-form__locked", "🔒 選項庫建立後無法更改種類，但可以改掛到其他對象。"));
     }
-    attachBox.append(targetLine, attachNote, getEffects().element("p", "user-content-note", "選項庫無法掛在背景上。"));
+    attachBox.append(targetLine, attachNote, element("p", "user-content-note", "選項庫無法掛在背景上。"));
     content.appendChild(attachBox);
     function fillTargets(kind, value) {
       fields.target.replaceChildren();
@@ -173,11 +176,11 @@ const createUserEditorOptionLibrary = ({
       fields.target.value = value && Array.from(fields.target.options).some(option => option.value === value) ? value : fields.target.options[0]?.value || "";
     }
     const currentAttach = () => ({ kind: attachKind, id: fields.target.value });
-    const libraryStateChoices = () => [["內建狀態", builtinStateChoices(getOptions().libraryAttachInfo({ attach: currentAttach() }).classId)]];
+    const libraryStateChoices = () => [["內建狀態", builtinStateChoices(libraryAttachInfo({ attach: currentAttach() }).classId)]];
     // 等級的說法：掛職業、子職是「契術師等級」，掛專長、種族是「角色等級」。
     const levelWord = () => {
       if (attachKind !== "class" && attachKind !== "subclass") return "角色等級";
-      const classId = getOptions().libraryAttachInfo({ attach: currentAttach() }).classId;
+      const classId = libraryAttachInfo({ attach: currentAttach() }).classId;
       return classId ? `${classLabel(classId)}等級` : "職業等級";
     };
     function syncAttach() {
@@ -204,25 +207,25 @@ const createUserEditorOptionLibrary = ({
     fields.shortName.addEventListener("input", syncAttach);
 
     // ── 能選幾個（等級表）──
-    const picksBox = getEffects().element("fieldset", "user-content-box user-content-compact option-library-form__picks");
-    picksBox.appendChild(getEffects().element("legend", "", "能選幾個"));
+    const picksBox = element("fieldset", "user-content-box user-content-compact option-library-form__picks");
+    picksBox.appendChild(element("legend", "", "能選幾個"));
     const fixedPicks = numberInput("user-ol-picks-fixed", Number.isInteger(draft.picks) ? draft.picks : 1, 1, OPTION_LIBRARY_LIMITS.picksMax);
-    const fixedLine = getEffects().element("p", "option-library-form__fixed");
+    const fixedLine = element("p", "option-library-form__fixed");
     fixedLine.append(document.createTextNode("角色能選 "), fixedPicks, document.createTextNode(` 個（1～${OPTION_LIBRARY_LIMITS.picksMax}）`));
-    const tableHelp = getEffects().element("p", "user-content-note", "只需填寫數量有變化的等級，其他等級會沿用上一列。角色等級低於第一列時無法選擇。");
-    const tableWrap = getEffects().element("div", "option-library-table-wrap");
-    const tableGrid = getEffects().element("table", "option-library-table");
+    const tableHelp = element("p", "user-content-note", "只需填寫數量有變化的等級，其他等級會沿用上一列。角色等級低於第一列時無法選擇。");
+    const tableWrap = element("div", "option-library-table-wrap");
+    const tableGrid = element("table", "option-library-table");
     tableWrap.appendChild(tableGrid);
-    const tableTools = getEffects().element("div", "option-library-form__table-tools");
-    const addRowButton = getEffects().element("button", "option-library-add", "＋新增一列");
+    const tableTools = element("div", "option-library-form__table-tools");
+    const addRowButton = element("button", "option-library-add", "＋新增一列");
     addRowButton.type = "button";
-    const addColumnButton = getEffects().element("button", "option-library-add", "＋新增一欄");
+    const addColumnButton = element("button", "option-library-add", "＋新增一欄");
     addColumnButton.type = "button";
-    const columnCount = getEffects().element("small", "", "");
+    const columnCount = element("small", "", "");
     addColumnButton.appendChild(columnCount);
     tableTools.append(addRowButton, addColumnButton);
-    const columnList = getEffects().element("div", "option-library-columns");
-    const carryNote = getEffects().element("p", "user-content-note", "空白格會沿用上一列的值（以灰字顯示）。");
+    const columnList = element("div", "option-library-columns");
+    const carryNote = element("p", "user-content-note", "空白格會沿用上一列的值（以灰字顯示）。");
     picksBox.append(fixedLine, tableHelp, tableWrap, carryNote, tableTools, columnList);
     content.appendChild(picksBox);
     let tableSeq = Math.max(draft.tableSeq || 0, ...(draft.table || []).map(column => column.n));
@@ -246,7 +249,7 @@ const createUserEditorOptionLibrary = ({
       row.level.setAttribute("aria-label", "等級");
       row.picks.setAttribute("aria-label", "能選幾個");
       tableColumns.forEach(column => makeCell(row, column, values[column.n] ?? ""));
-      row.remove = getEffects().element("button", "user-content-icon-button option-library-table__remove", "✕");
+      row.remove = element("button", "user-content-icon-button option-library-table__remove", "✕");
       row.remove.type = "button";
       row.remove.setAttribute("aria-label", "刪除這一列");
       row.remove.addEventListener("click", () => {
@@ -269,12 +272,12 @@ const createUserEditorOptionLibrary = ({
       entry.label = textInput(`user-ol-column-${nextIndex()}`, value.label, SUBCLASS_LIMITS.tableLabel);
       entry.label.placeholder = "欄名，例如 星芒骰";
       entry.labelCounter = counter(entry.label, () => SUBCLASS_LIMITS.tableLabel);
-      entry.kindText = getEffects().element("span", "user-content-note option-library-columns__kind");
-      entry.remove = getEffects().element("button", "user-content-delete option-library-columns__remove", "刪除這欄");
+      entry.kindText = element("span", "user-content-note option-library-columns__kind");
+      entry.remove = element("button", "user-content-delete option-library-columns__remove", "刪除這欄");
       entry.remove.type = "button";
-      entry.wrap = getEffects().element("div", "option-library-columns__item");
+      entry.wrap = element("div", "option-library-columns__item");
       const field = labeled("欄名", entry.label, entry.labelCounter.output);
-      entry.hint = getEffects().element("p", "user-content-note", "");
+      entry.hint = element("p", "user-content-note", "");
       entry.wrap.append(field, entry.kindText, entry.hint, entry.remove);
       entry.label.addEventListener("input", () => { renderTableHead(); syncColumnHints(); optionRows.forEach(row => row.onContextChange()); syncSpend(); });
       entry.remove.addEventListener("click", () => {
@@ -293,10 +296,10 @@ const createUserEditorOptionLibrary = ({
     function renderTableHead() {
       const head = document.createElement("thead");
       const row = document.createElement("tr");
-      row.append(getEffects().element("th", "option-library-table__sticky", levelWord()),
-        getEffects().element("th", "", "能選幾個"));
-      tableColumns.forEach((column, index) => row.appendChild(getEffects().element("th", "", column.label.value.trim() || `欄 ${index + 1}`)));
-      row.appendChild(getEffects().element("th", "", ""));
+      row.append(element("th", "option-library-table__sticky", levelWord()),
+        element("th", "", "能選幾個"));
+      tableColumns.forEach((column, index) => row.appendChild(element("th", "", column.label.value.trim() || `欄 ${index + 1}`)));
+      row.appendChild(element("th", "", ""));
       head.appendChild(row);
       tableGrid.querySelector("thead")?.remove();
       tableGrid.prepend(head);
@@ -307,7 +310,7 @@ const createUserEditorOptionLibrary = ({
       const body = document.createElement("tbody");
       tableRows.forEach(row => {
         const tr = document.createElement("tr");
-        const levelCell = getEffects().element("td", "option-library-table__sticky");
+        const levelCell = element("td", "option-library-table__sticky");
         levelCell.appendChild(row.level);
         const picksCell = document.createElement("td");
         picksCell.appendChild(row.picks);
@@ -389,8 +392,8 @@ const createUserEditorOptionLibrary = ({
     addColumnButton.addEventListener("click", () => addTableColumn(null, true));
 
     // ── 次數資源 ──
-    const resourceBox = getEffects().element("fieldset", "user-content-box user-content-compact option-library-form__resource");
-    resourceBox.appendChild(getEffects().element("legend", "", "次數資源（選填）"));
+    const resourceBox = element("fieldset", "user-content-box user-content-compact option-library-form__resource");
+    resourceBox.appendChild(element("legend", "", "次數資源（選填）"));
     const resource0 = draft.resource || null;
     const hasResource = choice("checkbox", { id: "user-ol-resource-on", checked: Boolean(resource0), text: "這個庫有次數資源" });
     fields.resourceLabel = textInput("user-ol-resource-label", resource0?.label || "", OPTION_LIBRARY_LIMITS.resourceLabel);
@@ -410,19 +413,19 @@ const createUserEditorOptionLibrary = ({
       choice("radio", { name: usesName, id: `${usesName}-table`, value: "table", checked: uses0.kind === "table", text: "照等級表", extra: [columnSelect] }),
       ...combinedUsesKinds.map(([kind, label]) => choice("radio", { name: usesName, id: `${usesName}-${kind}`, value: kind, checked: uses0.kind === kind, text: label }))
     ];
-    const usesWrap = getEffects().element("div", "user-content-ticks user-content-ticks--stack");
+    const usesWrap = element("div", "user-content-ticks user-content-ticks--stack");
     usesChoices.forEach(item => usesWrap.appendChild(item.row));
     attachFieldMessage(usesChoices[3].input);
     const usesLine = compactLine("次數", usesWrap, fieldMessages.get(usesChoices[3].input));
-    const recoverKey0 = resource0 ? getOptions().libraryRecoverKey(resource0) : "all";
+    const recoverKey0 = resource0 ? libraryRecoverKey(resource0) : "all";
     fields.shortRest = selectInput("user-ol-resource-short", [["all", "全部恢復"], ["1", "恢復 1 次"], ["0", "不恢復"]],
       resource0 ? String(resource0.recover.short) : "all");
     fields.longRest = selectInput("user-ol-resource-long", [["all", "全部恢復"], ["none", "不恢復"]], recoverKey0 === "none" ? "none" : "all");
     fields.shortRest.setAttribute("aria-label", "短休");
     fields.longRest.setAttribute("aria-label", "長休");
-    const recoverLine = compactLine("短休", fields.shortRest, getEffects().element("span", "user-content-line__label option-library-form__long-label", "長休"), fields.longRest);
+    const recoverLine = compactLine("短休", fields.shortRest, element("span", "user-content-line__label option-library-form__long-label", "長休"), fields.longRest);
     const pool = choice("checkbox", { id: "user-ol-resource-pool", checked: resource0?.pool === true, text: "改成點數池：跑團時顯示剩餘點數，每次使用可以扣 1～5 點。" });
-    const resourceFields = getEffects().element("div", "user-content-resource-fields");
+    const resourceFields = element("div", "user-content-resource-fields");
     const combined = createCombinedUsesEditor("user-ol-resource-combined", uses0, editorTable, () => attachKind === "feat");
     resourceFields.append(resourceLabelField, usesLine.line, combined.box, recoverLine.line, pool.row);
     resourceBox.append(hasResource.row, resourceFields);
@@ -445,8 +448,8 @@ const createUserEditorOptionLibrary = ({
     fields.resourceLabel.addEventListener("input", syncSpend);
 
     // ── 使用與跑團 ──
-    const useBox = getEffects().element("fieldset", "user-content-box user-content-compact option-library-form__use");
-    useBox.appendChild(getEffects().element("legend", "", "使用與跑團"));
+    const useBox = element("fieldset", "user-content-box user-content-compact option-library-form__use");
+    useBox.appendChild(element("legend", "", "使用與跑團"));
     const spendName = "user-ol-spend";
     const spend0 = draft.spend || null;
     const classResourceSelect = selectInput("user-ol-spend-class", [], spend0?.from === "class" ? spend0.key : "");
@@ -460,29 +463,29 @@ const createUserEditorOptionLibrary = ({
       feature: choice("radio", { name: spendName, id: `${spendName}-feature`, value: "feature", checked: spend0?.from === "feature", text: "子職能力的資源", extra: [featureResourceSelect] })
     };
     const spendReasons = {};
-    const spendWrap = getEffects().element("div", "user-content-ticks user-content-ticks--stack");
+    const spendWrap = element("div", "user-content-ticks user-content-ticks--stack");
     Object.entries(spendChoices).forEach(([key, item]) => {
-      spendReasons[key] = getEffects().element("span", "user-content-note option-library-form__why");
+      spendReasons[key] = element("span", "user-content-note option-library-form__why");
       item.row.appendChild(spendReasons[key]);
       spendWrap.appendChild(item.row);
     });
     attachFieldMessage(spendChoices.library.input);
-    const spendTitle = getEffects().element("p", "option-library-form__subtitle", "「使用」扣哪個資源");
+    const spendTitle = element("p", "option-library-form__subtitle", "「使用」扣哪個資源");
     const spendMessage = fieldMessages.get(spendChoices.library.input);
-    const spendNote = getEffects().element("p", "user-content-note", "每個選項要扣幾點，請在各選項的「使用」中設定。");
-    const panelsTitle = getEffects().element("p", "option-library-form__subtitle", "跑團");
-    const panelsNote = getEffects().element("p", "user-content-note");
+    const spendNote = element("p", "user-content-note", "每個選項要扣幾點，請在各選項的「使用」中設定。");
+    const panelsTitle = element("p", "option-library-form__subtitle", "跑團");
+    const panelsNote = element("p", "user-content-note");
     const alsoSpells = choice("checkbox", { id: "user-ol-panels-spells", checked: Boolean(draft.panels?.includes("spells")), text: "也放在法術頁（像超魔法區）" });
     useBox.append(spendTitle, spendWrap, ...(spendMessage ? [spendMessage] : []), spendNote, panelsTitle, panelsNote, alsoSpells.row);
     content.appendChild(useBox);
     const spendValue = () => Object.entries(spendChoices).find(([, item]) => item.input.checked)?.[0] || "none";
     function syncSpend() {
-      const classId = getOptions().libraryAttachInfo({ attach: currentAttach() }).classId || "";
+      const classId = libraryAttachInfo({ attach: currentAttach() }).classId || "";
       const classResources = classId ? classSubclassResources(classId) : [];
       const keepClass = classResourceSelect.value || (spend0?.from === "class" ? spend0.key : "");
       classResourceSelect.replaceChildren(...(classResources.length ? classResources.map(item => new Option(item.label, item.key)) : [new Option("（沒有）", "")]));
       classResourceSelect.value = classResources.some(item => item.key === keepClass) ? keepClass : classResourceSelect.options[0]?.value || "";
-      const subclass = attachKind === "subclass" ? getCharacterClasses().subclassById(fields.target.value) : null;
+      const subclass = attachKind === "subclass" ? subclassById(fields.target.value) : null;
       const features = (subclass?.features || []).filter(feature => feature.name && feature.resource);
       const keepFeature = featureResourceSelect.value || (spend0?.from === "feature" ? String(spend0.n) : "");
       featureResourceSelect.replaceChildren(...(features.length ? features.map(feature => new Option(feature.resource.label || feature.name, String(feature.n))) : [new Option("（沒有）", "")]));
@@ -514,11 +517,11 @@ const createUserEditorOptionLibrary = ({
       const value = spendValue();
       if (value === "library") return pool.input.checked;
       if (value === "class") {
-        const classId = getOptions().libraryAttachInfo({ attach: currentAttach() }).classId || "";
+        const classId = libraryAttachInfo({ attach: currentAttach() }).classId || "";
         return classSubclassResources(classId).find(item => item.key === classResourceSelect.value)?.points === true;
       }
       if (value === "feature") {
-        const feature = (getCharacterClasses().subclassById(fields.target.value)?.features || []).find(item => String(item.n) === featureResourceSelect.value);
+        const feature = (subclassById(fields.target.value)?.features || []).find(item => String(item.n) === featureResourceSelect.value);
         return feature?.resource?.pool === true;
       }
       return false;
@@ -541,21 +544,21 @@ const createUserEditorOptionLibrary = ({
     }
 
     // ── 選項清單 ──
-    const optionSection = getEffects().element("section", "user-content-section option-library-form__options");
-    const optionHead = getEffects().element("div", "user-content-section__head");
-    const optionTotals = getEffects().element("span", "user-content-counter user-content-totals");
-    optionHead.append(getEffects().element("h3", "user-content-section__title", "選項"), optionTotals);
-    const optionList = getEffects().element("div", "user-content-list option-library-form__option-list");
-    const addOption = getEffects().element("button", "option-library-add", "＋新增選項");
+    const optionSection = element("section", "user-content-section option-library-form__options");
+    const optionHead = element("div", "user-content-section__head");
+    const optionTotals = element("span", "user-content-counter user-content-totals");
+    optionHead.append(element("h3", "user-content-section__title", "選項"), optionTotals);
+    const optionList = element("div", "user-content-list option-library-form__option-list");
+    const addOption = element("button", "option-library-add", "＋新增選項");
     addOption.type = "button";
-    const addOptionCount = getEffects().element("small", "", "");
+    const addOptionCount = element("small", "", "");
     addOption.appendChild(addOptionCount);
-    const poolTotals = getEffects().element("p", "user-content-note option-library-form__pool-totals");
+    const poolTotals = element("p", "user-content-note option-library-form__pool-totals");
     optionSection.append(optionHead, poolTotals, optionList, addOption);
     content.appendChild(optionSection);
     let optionSeq = Math.max(draft.optionSeq || 0, ...(draft.options || []).map(option => option.n));
     const optionRows = [];
-    const editorContext = () => getOptions().libraryNameContext({ ...draft, attach: currentAttach() }, undefined, editorTable(), currentAttach());
+    const editorContext = () => libraryNameContext({ ...draft, attach: currentAttach() }, undefined, editorTable(), currentAttach());
     const textUsed = () => optionRows.reduce((total, row) => total + row.text.value.length, 0);
     // 整個庫的跑團按鈕與給予法術列數（方案 E）：到上限時新增停用；開視窗時已經超過的（舊資料）可以照存，但不能再多。
     const actionsUsed = () => optionRows.reduce((total, row) => total + (row.actionRows?.length || 0), 0);
@@ -610,21 +613,21 @@ const createUserEditorOptionLibrary = ({
       const index = nextIndex();
       const value = option || { n: ++optionSeq, name: "", text: "" };
       const row = { n: value.n, extras: extrasOf(option, LIBRARY_OPTION_KEYS), original: option ? copyState(option) : null };
-      const box = getEffects().element("details", "user-subclass-feature option-library-option");
+      const box = element("details", "user-subclass-feature option-library-option");
       box.open = !option;
-      const summary = getEffects().element("summary", "option-library-option__summary");
-      const title = getEffects().element("span", "option-library-option__title");
-      const titleName = getEffects().element("strong", "", "");
-      const titleTags = getEffects().element("span", "option-library-option__tags");
-      const titleMeta = getEffects().element("span", "option-library-option__meta");
+      const summary = element("summary", "option-library-option__summary");
+      const title = element("span", "option-library-option__title");
+      const titleName = element("strong", "", "");
+      const titleTags = element("span", "option-library-option__tags");
+      const titleMeta = element("span", "option-library-option__meta");
       title.append(titleName, titleTags, titleMeta);
-      row.up = getEffects().element("button", "user-content-icon-button", "↑");
+      row.up = element("button", "user-content-icon-button", "↑");
       row.up.type = "button";
       row.up.setAttribute("aria-label", "往上移");
-      row.down = getEffects().element("button", "user-content-icon-button", "↓");
+      row.down = element("button", "user-content-icon-button", "↓");
       row.down.type = "button";
       row.down.setAttribute("aria-label", "往下移");
-      const tools = getEffects().element("span", "option-library-option__tools");
+      const tools = element("span", "option-library-option__tools");
       tools.append(row.up, row.down);
       summary.append(title, tools);
       [[row.up, -1], [row.down, 1]].forEach(([button, delta]) => button.addEventListener("click", event => {
@@ -633,10 +636,10 @@ const createUserEditorOptionLibrary = ({
         moveOption(row, delta);
         button.focus();
       }));
-      const body = getEffects().element("div", "user-subclass-feature__body option-library-option__body");
+      const body = element("div", "user-subclass-feature__body option-library-option__body");
       row.name = textInput(`user-ol-o${index}-name`, value.name, OPTION_LIBRARY_LIMITS.name);
       const nameFieldRow = labeled("名稱", row.name, counter(row.name, () => OPTION_LIBRARY_LIMITS.name).output);
-      nameFieldRow.appendChild(getEffects().element("p", "user-content-note", "同一個選項庫內不能有相同名稱。"));
+      nameFieldRow.appendChild(element("p", "user-content-note", "同一個選項庫內不能有相同名稱。"));
       row.text = textInput(`user-ol-o${index}-text`, value.text, OPTION_LIBRARY_LIMITS.text, { multiline: true });
       row.textCounter = counter(row.text, () => OPTION_LIBRARY_LIMITS.text);
       const textField = labeled("規則文字（供玩家閱讀）", row.text, row.textCounter.output);
@@ -644,21 +647,21 @@ const createUserEditorOptionLibrary = ({
       row.text.addEventListener("input", syncOptions);
       row.name.addEventListener("input", () => { row.syncTitle(); optionRows.forEach(item => item.syncPrereqOptions()); });
       // 先決條件。
-      const prereqBox = getEffects().element("fieldset", "user-content-box user-content-compact");
-      prereqBox.appendChild(getEffects().element("legend", "", "先決條件（選填）"));
+      const prereqBox = element("fieldset", "user-content-box user-content-compact");
+      prereqBox.appendChild(element("legend", "", "先決條件（選填）"));
       row.prereqLevel = selectInput(`user-ol-o${index}-prereq-level`, [["", "不限"], ...Array.from({ length: MAX_LEVEL }, (_, levelIndex) => [String(levelIndex + 1), `${levelIndex + 1} 級以上`])],
         value.prereq?.level ? String(value.prereq.level) : "");
       row.prereqOption = selectInput(`user-ol-o${index}-prereq-option`, [["", "（不需要）"]], "");
       attachFieldMessage(row.prereqOption);
-      const prereqLevelLabel = getEffects().element("span", "user-content-line__label");
-      const prereqLevelLine = getEffects().element("div", "user-content-line");
-      const prereqLevelBody = getEffects().element("div", "user-content-line__body");
+      const prereqLevelLabel = element("span", "user-content-line__label");
+      const prereqLevelLine = element("div", "user-content-line");
+      const prereqLevelBody = element("div", "user-content-line__body");
       prereqLevelBody.appendChild(row.prereqLevel);
       prereqLevelLine.append(prereqLevelLabel, prereqLevelBody);
       row.prereqLevel.setAttribute("aria-label", "等級");
       row.prereqOption.setAttribute("aria-label", "需要的選項");
       prereqBox.append(prereqLevelLine, compactLine("需要的選項", row.prereqOption, fieldMessages.get(row.prereqOption)).line,
-        getEffects().element("p", "user-content-note", "不符合條件時無法勾選；已勾選的會保留，但標示為「不生效」。其他條件請寫在說明中。"));
+        element("p", "user-content-note", "不符合條件時無法勾選；已勾選的會保留，但標示為「不生效」。其他條件請寫在說明中。"));
       let prereqTarget = value.prereq?.option;
       row.syncPrereqOptions = () => {
         const current = row.prereqOption.value ? Number(row.prereqOption.value) : prereqTarget;
@@ -674,28 +677,28 @@ const createUserEditorOptionLibrary = ({
       row.prereqOption.addEventListener("change", () => { prereqTarget = row.prereqOption.value ? Number(row.prereqOption.value) : undefined; row.syncTitle(); });
       row.prereqLevel.addEventListener("change", row.syncTitle);
       // 可以重複選。
-      const repeatBox = getEffects().element("div", "option-library-option__repeat");
+      const repeatBox = element("div", "option-library-option__repeat");
       row.repeatable = choice("checkbox", { id: `user-ol-o${index}-repeat`, checked: value.repeatable === true, text: "可以重複選", extra: ["（每選一次算一個名額）"] });
       row.noteLabel = textInput(`user-ol-o${index}-note-label`, value.repeatNote?.label || "", OPTION_LIBRARY_LIMITS.noteLabel);
       const noteField = labeled("每一次記一句（選填）：標籤", row.noteLabel, counter(row.noteLabel, () => OPTION_LIBRARY_LIMITS.noteLabel).output);
-      const repeatDetails = getEffects().element("div", "option-library-option__repeat-details");
-      repeatDetails.append(noteField, getEffects().element("p", "user-content-note", `玩家每選一次，就會多一欄記錄這次的選擇（${OPTION_LIBRARY_LIMITS.note} 字以內）。`),
-        getEffects().element("p", "user-content-note", "「給予法術」中由玩家選擇的法術，每次可以各自選擇；固定的給予與法術不會重複計算。"));
+      const repeatDetails = element("div", "option-library-option__repeat-details");
+      repeatDetails.append(noteField, element("p", "user-content-note", `玩家每選一次，就會多一欄記錄這次的選擇（${OPTION_LIBRARY_LIMITS.note} 字以內）。`),
+        element("p", "user-content-note", "「給予法術」中由玩家選擇的法術，每次可以各自選擇；固定的給予與法術不會重複計算。"));
       repeatBox.append(row.repeatable.row, repeatDetails);
       const syncRepeat = () => { repeatDetails.hidden = !row.repeatable.input.checked; row.syncTitle(); };
       row.repeatable.input.addEventListener("change", syncRepeat);
       // 使用（扣幾點、骰式）。
-      const useFieldBox = getEffects().element("fieldset", "user-content-box user-content-compact");
-      useFieldBox.appendChild(getEffects().element("legend", "", "使用（選填）"));
+      const useFieldBox = element("fieldset", "user-content-box user-content-compact");
+      useFieldBox.appendChild(element("legend", "", "使用（選填）"));
       row.cost = selectInput(`user-ol-o${index}-cost`, [["0", "不扣"], ...Array.from({ length: OPTION_LIBRARY_LIMITS.cost }, (_, costIndex) => [String(costIndex + 1), `扣 ${costIndex + 1} 點`])],
         String(value.use?.cost || 0));
       row.cost.setAttribute("aria-label", "扣幾點");
       attachFieldMessage(row.cost);
-      const costUnit = getEffects().element("span", "user-content-choice-text", "");
+      const costUnit = element("span", "user-content-choice-text", "");
       row.dice = textInput(`user-ol-o${index}-dice`, value.use?.dice || "", DICE_TEMPLATE_MAX_LENGTH, { truncate: false });
       row.dice.spellcheck = false;
       row.dice.placeholder = "例如 {星芒骰}";
-      const dicePreview = getEffects().element("p", "user-content-note user-content-dice-preview");
+      const dicePreview = element("p", "user-content-note user-content-dice-preview");
       dicePreview.setAttribute("aria-live", "polite");
       const updateDice = () => {
         const template = row.dice.value.trim();
@@ -705,7 +708,7 @@ const createUserEditorOptionLibrary = ({
       const diceField = labeled("骰式", row.dice, counter(row.dice, () => DICE_TEMPLATE_MAX_LENGTH).output);
       attachNameTips(diceField, row.dice, { kind: "dice", context: editorContext });
       diceField.appendChild(dicePreview);
-      const costNote = getEffects().element("p", "user-content-note", "");
+      const costNote = element("p", "user-content-note", "");
       row.useResolutionEditor = globalScope.TabletopResolutionEditor.create(value.use?.resolution);
       useFieldBox.append(compactLine("扣", row.cost, costUnit, fieldMessages.get(row.cost)).line, costNote, diceField, row.useResolutionEditor.element);
       row.onSpendChange = () => {
@@ -728,17 +731,17 @@ const createUserEditorOptionLibrary = ({
         getLocalResources: () => hasResource.input.checked ? [{ value: "self", text: fields.resourceLabel.value.trim() || "這個選項庫的資源", points: pool.input.checked }] : [],
         spellLineText: "在角色卡顯示「法術」那一行" });
       // 跑團按鈕。
-      const actionSection = getEffects().element("fieldset", "user-content-box user-content-compact option-library-option__actions");
-      actionSection.appendChild(getEffects().element("legend", "", `跑團按鈕（選填，最多 ${OPTION_LIBRARY_LIMITS.actions} 個）`));
-      const actionList = getEffects().element("div", "user-content-list");
-      const addActionButton = getEffects().element("button", "option-library-add option-library-add--small", "＋新增按鈕");
+      const actionSection = element("fieldset", "user-content-box user-content-compact option-library-option__actions");
+      actionSection.appendChild(element("legend", "", `跑團按鈕（選填，最多 ${OPTION_LIBRARY_LIMITS.actions} 個）`));
+      const actionList = element("div", "user-content-list");
+      const addActionButton = element("button", "option-library-add option-library-add--small", "＋新增按鈕");
       addActionButton.type = "button";
-      const actionCount = getEffects().element("small", "", "");
+      const actionCount = element("small", "", "");
       addActionButton.appendChild(actionCount);
-      actionSection.append(getEffects().element("p", "user-content-note", `每個選項最多 ${OPTION_LIBRARY_LIMITS.actions} 個按鈕，會出現在跑團「行動」頁對應的分頁，說明使用這個選項的說明。填寫骰式後，跑團說明會多一個擲骰按鈕；設定扣點數時，按下後會先扣資源再擲骰。`), actionList, addActionButton);
+      actionSection.append(element("p", "user-content-note", `每個選項最多 ${OPTION_LIBRARY_LIMITS.actions} 個按鈕，會出現在跑團「行動」頁對應的分頁，說明使用這個選項的說明。填寫骰式後，跑團說明會多一個擲骰按鈕；設定扣點數時，按下後會先扣資源再擲骰。`), actionList, addActionButton);
       let actionSeq = Math.max(value.actionSeq || 0, ...(value.actions || []).map(action => action.n));
       row.actionRows = [];
-      const actionPoolNote = getEffects().element("p", "user-content-note option-library-option__pool");
+      const actionPoolNote = element("p", "user-content-note option-library-option__pool");
       actionPoolNote.hidden = true;
       addActionButton.after(actionPoolNote);
       row.syncActionPool = () => {
@@ -759,17 +762,17 @@ const createUserEditorOptionLibrary = ({
       const addAction = (action = null, focus = false) => {
         const actionIndex = nextIndex();
         const current = action || { n: ++actionSeq, mode: "action", label: row.name.value.trim().slice(0, OPTION_LIBRARY_LIMITS.name) };
-        const fieldset = getEffects().element("fieldset", "user-content-item user-content-item--action");
-        const legend = getEffects().element("legend", "user-content-item__legend");
+        const fieldset = element("fieldset", "user-content-item user-content-item--action");
+        const legend = element("legend", "user-content-item__legend");
         const mode = selectInput(`user-ol-o${index}-a${actionIndex}-mode`, Object.entries(ACTION_MODES), current.mode);
         const label = textInput(`user-ol-o${index}-a${actionIndex}-label`, current.label, OPTION_LIBRARY_LIMITS.name);
         const dice = textInput(`user-ol-o${index}-a${actionIndex}-dice`, current.dice || "", DICE_TEMPLATE_MAX_LENGTH, { truncate: false });
         dice.spellcheck = false;
         const cost = selectInput(`user-ol-o${index}-a${actionIndex}-cost`, [["0", "不扣"], ...Array.from({ length: OPTION_LIBRARY_LIMITS.cost }, (_, costIndex) => [String(costIndex + 1), `扣 ${costIndex + 1} 點`])],
           String(current.cost || 0));
-        const grid = getEffects().element("div", "user-content-action-grid option-library-option__action-grid");
+        const grid = element("div", "user-content-action-grid option-library-option__action-grid");
         grid.append(labeled("分頁", mode), labeled("名稱", label, counter(label, () => OPTION_LIBRARY_LIMITS.name).output), labeled("骰式（選填）", dice), labeled("扣資源", cost));
-        const remove = getEffects().element("button", "user-content-item__remove", "移除這個按鈕");
+        const remove = element("button", "user-content-item__remove", "移除這個按鈕");
         remove.type = "button";
         const resolutionEditor = globalScope.TabletopResolutionEditor.create(current.resolution);
         const item = { n: current.n, legend, mode, label, dice, cost, resolutionEditor,
@@ -790,11 +793,11 @@ const createUserEditorOptionLibrary = ({
       addActionButton.addEventListener("click", () => { if (!actionsFullText()) addAction(null, true); });
       (value.actions || []).forEach(action => addAction(action));
       row.actionSeq = () => actionSeq;
-      const removeOption = getEffects().element("button", "user-content-delete option-library-option__delete", "刪除這個選項");
+      const removeOption = element("button", "user-content-delete option-library-option__delete", "刪除這個選項");
       removeOption.type = "button";
       removeOption.addEventListener("click", async () => {
         const name = row.name.value.trim() || "這個選項";
-        const picked = existing && (session.libraryPicks[existing.id] || []).some(pickId => getOptions().parseLibraryPickId(pickId)?.n === row.n);
+        const picked = existing && (session.libraryPicks[existing.id] || []).some(pickId => parseLibraryPickId(pickId)?.n === row.n);
         if (picked) {
           const decision = await globalScope.AppDialog.requestDecision({
             title: `刪除「${name}」？`, message: `目前角色已勾選「${name}」。刪除後，角色卡上會顯示為「找不到的選項」，取消勾選即可移除。`,
@@ -812,7 +815,7 @@ const createUserEditorOptionLibrary = ({
       row.box = box;
       row.syncTitle = () => {
         titleName.textContent = row.name.value.trim() || "（還沒取名）";
-        titleTags.replaceChildren(...(row.repeatable.input.checked ? [getOptions().libraryTag("可重複", "plain")] : []));
+        titleTags.replaceChildren(...(row.repeatable.input.checked ? [libraryTag("可重複", "plain")] : []));
         const parts = [];
         const prereqName = row.prereqOption.value ? optionRows.find(other => String(other.n) === row.prereqOption.value)?.name.value.trim() : "";
         const prereq = [row.prereqLevel.value ? `${row.prereqLevel.value} 級` : "", prereqName].filter(Boolean).join("、");
@@ -848,14 +851,14 @@ const createUserEditorOptionLibrary = ({
     syncOptions();
 
     if (existing) {
-      deleteButton = getEffects().element("button", "user-content-delete", "刪除選項庫");
+      deleteButton = element("button", "user-content-delete", "刪除選項庫");
       deleteButton.type = "button";
       deleteButton.addEventListener("click", async () => {
         if (await confirmOptionLibraryDelete(existing, deleteButton)) dialogControls?.close("delete");
       });
       content.appendChild(deleteButton);
     }
-    const summaryLine = getEffects().element("p", "user-content-error-summary");
+    const summaryLine = element("p", "user-content-error-summary");
     summaryLine.setAttribute("role", "alert");
     content.appendChild(summaryLine);
 
@@ -915,7 +918,7 @@ const createUserEditorOptionLibrary = ({
       else if (fieldErrors.length) {
         summaryLine.appendChild(document.createTextNode(`有 ${fieldErrors.length} 個欄位需要修正：`));
         fieldErrors.slice(0, 5).forEach(error => {
-          const link = getEffects().element("button", "user-content-error-summary__link", error.short || error.message);
+          const link = element("button", "user-content-error-summary__link", error.short || error.message);
           link.type = "button";
           link.addEventListener("click", () => {
             error.input.scrollIntoView?.({ block: "center" });
@@ -1099,11 +1102,11 @@ const createUserEditorOptionLibrary = ({
       notice.classList.toggle("user-library-banner--info", !unreadable);
       if (unreadable) {
         dismissStatusToast();
-        notice.append(getEffects().element("strong", "", `⚠ ${STATUS_TEXT[session.libraryStatus].title}`), getEffects().element("span", "", unreadableEditorMessage(session.libraryStatus)));
+        notice.append(element("strong", "", `⚠ ${STATUS_TEXT[session.libraryStatus].title}`), element("span", "", unreadableEditorMessage(session.libraryStatus)));
       } else if (externalChange) {
         const deleted = externalChange === "deleted";
-        notice.append(getEffects().element("strong", "", `ⓘ ${deleted ? "這個選項庫剛在其他分頁刪除了" : "這個選項庫剛在其他分頁儲存過"}`),
-          getEffects().element("span", "", `你可以繼續編輯；按「儲存選項庫」時會再詢問你要放棄這裡的修改，還是${deleted ? "把它存回去" : "覆蓋另一個分頁存的內容"}。`));
+        notice.append(element("strong", "", `ⓘ ${deleted ? "這個選項庫剛在其他分頁刪除了" : "這個選項庫剛在其他分頁儲存過"}`),
+          element("span", "", `你可以繼續編輯；按「儲存選項庫」時會再詢問你要放棄這裡的修改，還是${deleted ? "把它存回去" : "覆蓋另一個分頁存的內容"}。`));
       }
       notice.hidden = !unreadable && !externalChange;
       dialogControls?.setConfirmDisabled?.(unreadable);
@@ -1124,7 +1127,7 @@ const createUserEditorOptionLibrary = ({
       if (!existing) return true;
       for (const option of library.options) {
         const before = existing.options.find(item => item.n === option.n);
-        const times = (session.libraryPicks[existing.id] || []).filter(pickId => getOptions().parseLibraryPickId(pickId)?.n === option.n).length;
+        const times = (session.libraryPicks[existing.id] || []).filter(pickId => parseLibraryPickId(pickId)?.n === option.n).length;
         if (before?.repeatable && !option.repeatable && times > 1) {
           const decision = await globalScope.AppDialog.requestDecision({
             title: "改為不可重複選擇？",
@@ -1185,7 +1188,7 @@ const createUserEditorOptionLibrary = ({
             if (conflict) {
               const decision = await askConflict(conflict);
               if (decision === "discard") {
-                if (load() === "ok") getOptions().afterLibraryChange();
+                if (load() === "ok") afterLibraryChange();
                 return "discarded";
               }
               if (decision !== "keep") return false;
@@ -1207,7 +1210,7 @@ const createUserEditorOptionLibrary = ({
         // 刪除時照自訂子職、祈喚：清掉目前角色在這個庫的勾選（每一次的玩家選一起清）。
         (session.libraryPicks[existing.id] || []).forEach(pickId => { delete session.subclassPicks[pickId]; });
         delete session.libraryPicks[existing.id];
-        getOptions().afterLibraryChange();
+        afterLibraryChange();
         globalScope.saveAllFields?.();
         globalScope.AppDialog.notify(`已刪除選項庫「${existing.name}」。`, { tone: "success" });
         result = "deleted";

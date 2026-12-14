@@ -17,13 +17,13 @@ const createUserEditorCreature = ({
     creatureNameProblem
   },
   ids: { createCreatureId },
+  effects: { element },
+  catalogs: { creatureById, toCreatureCard, creatureNameReferences },
   writes: { refreshCreatureViews, commitCreature },
   fields: {
     writeFailureMessage, counters, counter, fieldMessages, setFieldMessage, textInput, numberInput, labeled,
     closeNameTips, attachNameTips, selectInput, choice
-  },
-  getEffects,
-  getCatalogs
+  }
 }) => {
   const companionInput = () => typeof document === "undefined" ? null : document.getElementById("beastCompanion");
   const creatureInUse = id => companionInput()?.value === id;
@@ -45,24 +45,24 @@ const createUserEditorCreature = ({
     const decision = await globalScope.AppDialog.showContent({
       title: `刪除自創生物「${creature.name}」？`, variant: "user-creature-delete", trigger, allowNested: true,
       renderContent(body) {
-        const wrap = getEffects().element("div", "user-creature-delete");
+        const wrap = element("div", "user-creature-delete");
         wrap.dataset.creatureLinks = "off";
         const companion = creatureInUse(creature.id);
-        if (companion) wrap.appendChild(getEffects().element("p", "", `目前角色的異獸夥伴是「${creature.name}」。刪除後會解除這個夥伴，之後可以再選一隻。`));
+        if (companion) wrap.appendChild(element("p", "", `目前角色的異獸夥伴是「${creature.name}」。刪除後會解除這個夥伴，之後可以再選一隻。`));
         const druidUse = creatureDruidUse(creature.id);
         if (druidUse.known || druidUse.current) {
-          wrap.appendChild(getEffects().element("p", "", `目前角色的荒野形態已知形態有「${creature.name}」。刪除後，已知形態會移除這隻生物${druidUse.current ? "；角色目前正變成它，也會一併解除（已用的次數不會退回）" : ""}。`));
+          wrap.appendChild(element("p", "", `目前角色的荒野形態已知形態有「${creature.name}」。刪除後，已知形態會移除這隻生物${druidUse.current ? "；角色目前正變成它，也會一併解除（已用的次數不會退回）" : ""}。`));
         }
-        if (!companion && !druidUse.known && !druidUse.current) wrap.appendChild(getEffects().element("p", "", "刪除後，角色卡就無法再選用這個作品。"));
-        const references = getCatalogs().creatureNameReferences(creature.name, { exceptId: creature.id });
+        if (!companion && !druidUse.known && !druidUse.current) wrap.appendChild(element("p", "", "刪除後，角色卡就無法再選用這個作品。"));
+        const references = creatureNameReferences(creature.name, { exceptId: creature.id });
         if (references.length) {
-          wrap.appendChild(getEffects().element("p", "", `以下說明寫了 {${creature.name}}，刪除後會照原文顯示：`));
-          const list = getEffects().element("ul", "user-library-list");
-          references.forEach(text => list.appendChild(getEffects().element("li", "", text)));
+          wrap.appendChild(element("p", "", `以下說明寫了 {${creature.name}}，刪除後會照原文顯示：`));
+          const list = element("ul", "user-library-list");
+          references.forEach(text => list.appendChild(element("li", "", text)));
           wrap.appendChild(list);
         }
-        wrap.appendChild(getEffects().element("p", "", "怪物資料裡這隻生物的書籤會保留，但不會顯示。"));
-        wrap.appendChild(getEffects().element("p", "user-content-note", DELETE_RESTORE_TEXT));
+        wrap.appendChild(element("p", "", "怪物資料裡這隻生物的書籤會保留，但不會顯示。"));
+        wrap.appendChild(element("p", "user-content-note", DELETE_RESTORE_TEXT));
         body.appendChild(wrap);
       },
       cancelLabel: "取消", confirmLabel: "刪除", intent: "danger"
@@ -229,10 +229,10 @@ const createUserEditorCreature = ({
     const chosen = await globalScope.AppDialog.showContent({
       title, variant: "user-creature-pick", trigger, allowNested: true,
       renderContent(body) {
-        const grid = getEffects().element("div", "user-creature-pick");
+        const grid = element("div", "user-creature-pick");
         boxes = entries.map(([key, text], index) => {
           const id = `uc-pick-${index}`;
-          const label = getEffects().element("label", "user-creature-pick__item");
+          const label = element("label", "user-creature-pick__item");
           const input = document.createElement("input");
           input.type = "checkbox";
           input.id = id;
@@ -243,7 +243,7 @@ const createUserEditorCreature = ({
           grid.appendChild(label);
           return input;
         });
-        const limitNote = getEffects().element("p", "user-content-note", max ? `最多 ${max} 項。` : "");
+        const limitNote = element("p", "user-content-note", max ? `最多 ${max} 項。` : "");
         limitNote.hidden = !max;
         const sync = () => {
           if (!max) return;
@@ -263,7 +263,7 @@ const createUserEditorCreature = ({
   // 編輯（creatureId 省略為新增）；template：從怪物資料複製來的欄位（copyNotes 是改了什麼）。回傳 "saved"、"deleted" 或 false（取消）。
   async function openCreatureEditor(creatureId = null, trigger = null, { template = null, copyNotes = null, copiedFrom = "" } = {}) {
     if (globalScope.SHARE_MODE === true || session.writesLocked || session.libraryStatus !== "ok" || !globalScope.BestiaryCatalog || typeof document === "undefined") return false;
-    const existing = creatureId ? getCatalogs().creatureById(creatureId) : null;
+    const existing = creatureId ? creatureById(creatureId) : null;
     if (creatureId && !existing) return false;
     if (!existing && (session.state.creatures || []).length >= ADD_LIMITS.creatures) return false;
     const catalog = globalScope.BestiaryCatalog;
@@ -283,13 +283,13 @@ const createUserEditorCreature = ({
     const fields = {};
     const sections = {};
 
-    const wrap = getEffects().element("div", "user-creature-editor");
+    const wrap = element("div", "user-creature-editor");
     wrap.dataset.tab = "edit";
-    const tabs = getEffects().element("div", "user-creature-editor__tabs");
+    const tabs = element("div", "user-creature-editor__tabs");
     tabs.setAttribute("role", "group");
     tabs.setAttribute("aria-label", "編輯或預覽");
     const tabButtons = [["edit", "編輯"], ["preview", "預覽"]].map(([value, text]) => {
-      const button = getEffects().element("button", "", text);
+      const button = element("button", "", text);
       button.type = "button";
       button.dataset.tab = value;
       button.setAttribute("aria-pressed", String(value === "edit"));
@@ -301,33 +301,33 @@ const createUserEditorCreature = ({
       tabs.appendChild(button);
       return button;
     });
-    const content = getEffects().element("div", "user-content-form user-subclass-form user-creature-form");
-    const preview = getEffects().element("aside", "user-creature-preview");
+    const content = element("div", "user-content-form user-subclass-form user-creature-form");
+    const preview = element("aside", "user-creature-preview");
     preview.setAttribute("aria-label", "資料卡預覽");
-    const previewHead = getEffects().element("div", "user-creature-preview__head");
-    const previewTitle = getEffects().element("p", "user-creature-preview__title");
-    previewHead.append(previewTitle, getEffects().element("small", "", "預覽・儲存後才會出現在怪物資料"));
-    const previewCard = getEffects().element("div", "spell-version__srd-body bestiary-card user-creature-preview__card");
+    const previewHead = element("div", "user-creature-preview__head");
+    const previewTitle = element("p", "user-creature-preview__title");
+    previewHead.append(previewTitle, element("small", "", "預覽・儲存後才會出現在怪物資料"));
+    const previewCard = element("div", "spell-version__srd-body bestiary-card user-creature-preview__card");
     preview.append(previewHead, previewCard);
     wrap.append(tabs, content, preview);
 
-    const notice = getEffects().element("div", "user-library-banner");
+    const notice = element("div", "user-library-banner");
     notice.setAttribute("role", "status");
     notice.hidden = true;
-    content.append(notice, getEffects().element("p", "user-content-intro", "填好欄位後，網站會排成和怪物資料相同的資料卡。自行輸入的說明會照原樣顯示，不會自動計算數字。"));
+    content.append(notice, element("p", "user-content-intro", "填好欄位後，網站會排成和怪物資料相同的資料卡。自行輸入的說明會照原樣顯示，不會自動計算數字。"));
     if (copyNotes) {
-      const copied = getEffects().element("div", "user-library-banner user-library-banner--info user-creature-copied");
+      const copied = element("div", "user-library-banner user-library-banner--info user-creature-copied");
       copied.dataset.creatureLinks = "off";
-      copied.append(getEffects().element("strong", "", `ⓘ 已從「${copiedFrom}」複製`),
-        getEffects().element("span", "", copyNotes.length ? `這些地方改成文字或沒有帶過來：${copyNotes.join("、")}。` : "全部欄位都帶過來了。"),
-        getEffects().element("span", "", "儲存前，請先把名稱改成你想要的名稱。"));
+      copied.append(element("strong", "", `ⓘ 已從「${copiedFrom}」複製`),
+        element("span", "", copyNotes.length ? `這些地方改成文字或沒有帶過來：${copyNotes.join("、")}。` : "全部欄位都帶過來了。"),
+        element("span", "", "儲存前，請先把名稱改成你想要的名稱。"));
       content.appendChild(copied);
     }
-    const copyRow = getEffects().element("div", "user-content-tools user-creature-copy");
-    const copyButton = getEffects().element("button", "user-content-add", "從怪物資料複製…");
+    const copyRow = element("div", "user-content-tools user-creature-copy");
+    const copyButton = element("button", "user-content-add", "從怪物資料複製…");
     copyButton.type = "button";
     copyButton.disabled = !dataReady;
-    copyRow.append(copyButton, getEffects().element("span", "user-content-note", "選一隻怪物當範本，欄位會自動填好，再依需要修改。"));
+    copyRow.append(copyButton, element("span", "user-content-note", "選一隻怪物當範本，欄位會自動填好，再依需要修改。"));
     content.appendChild(copyRow);
 
     // 文字欄位（算進合計）：data-creature-text。
@@ -340,25 +340,25 @@ const createUserEditorCreature = ({
     const field = (labelText, input, limit, { note = "", tips = false } = {}) => {
       const out = limit ? counter(input, () => limit) : null;
       const wrapField = labeled(labelText, input, out?.output || null);
-      if (note) wrapField.appendChild(getEffects().element("p", "user-content-note", note));
+      if (note) wrapField.appendChild(element("p", "user-content-note", note));
       if (tips) attachNameTips(wrapField, input, { kind: "creature" });
       return wrapField;
     };
     const grid = (className, ...children) => {
-      const node = getEffects().element("div", `user-creature-grid ${className}`);
+      const node = element("div", `user-creature-grid ${className}`);
       node.append(...children);
       return node;
     };
     const box = (legend, ...children) => {
-      const node = getEffects().element("fieldset", "user-content-box user-creature-box");
-      node.appendChild(getEffects().element("legend", "", legend));
+      const node = element("fieldset", "user-content-box user-creature-box");
+      node.appendChild(element("legend", "", legend));
       node.append(...children);
       return node;
     };
-    const subhead = text => getEffects().element("p", "user-creature-subhead", text);
+    const subhead = text => element("p", "user-creature-subhead", text);
     const optionList = table => Object.entries(table || {});
     const smallButton = (className, text, label = "") => {
-      const button = getEffects().element("button", className, text);
+      const button = element("button", className, text);
       button.type = "button";
       if (label) button.setAttribute("aria-label", label);
       return button;
@@ -372,7 +372,7 @@ const createUserEditorCreature = ({
     const nameAllowance = Array.from(draft.name || "").length - Array.from(nameBase(draft.name || "")).length;
     fields.name = textInput("uc-name", draft.name || "", CREATURE_LIMITS.name + nameAllowance);
     const nameField = field("名稱", fields.name, CREATURE_LIMITS.name + nameAllowance);
-    const renameWarning = getEffects().element("p", "user-creature-warn");
+    const renameWarning = element("p", "user-creature-warn");
     renameWarning.dataset.creatureLinks = "off";
     renameWarning.hidden = true;
     nameField.appendChild(renameWarning);
@@ -398,17 +398,17 @@ const createUserEditorCreature = ({
     fields.initiative.addEventListener("input", () => { initiativeEdited = true; });
     fields.hp = textInput("uc-hp", draft.hp?.dice || "", 12, { truncate: false });
     fields.hp.inputMode = "text";
-    const hpNote = getEffects().element("p", "user-content-note");
+    const hpNote = element("p", "user-content-note");
     const hpField = labeled("HP 骰式", fields.hp);
     hpField.appendChild(hpNote);
-    const xpOut = getEffects().element("output", "user-creature-out");
+    const xpOut = element("output", "user-creature-out");
     xpOut.id = "uc-xp";
-    const xpField = getEffects().element("div", "user-content-field");
-    const xpHead = getEffects().element("div", "user-content-field__head");
-    xpHead.appendChild(getEffects().element("span", "user-creature-label", "經驗值／熟練加值"));
-    xpField.append(xpHead, xpOut, getEffects().element("p", "user-content-note", "照 CR 自動算"));
+    const xpField = element("div", "user-content-field");
+    const xpHead = element("div", "user-content-field__head");
+    xpHead.appendChild(element("span", "user-creature-label", "經驗值／熟練加值"));
+    xpField.append(xpHead, xpOut, element("p", "user-content-note", "照 CR 自動算"));
     const initiativeField = labeled("先攻", fields.initiative);
-    initiativeField.appendChild(getEffects().element("p", "user-content-note", "預設是敏捷調整值"));
+    initiativeField.appendChild(element("p", "user-content-note", "預設是敏捷調整值"));
     fields.speed = {};
     const speedFields = CREATURE_SPEEDS.map(mode => {
       fields.speed[mode] = numberInput(`uc-speed-${mode}`, draft.speed?.[mode] ?? "", mode === "walk" ? 0 : 5, 300);
@@ -434,15 +434,15 @@ const createUserEditorCreature = ({
     fields.abilities = {};
     fields.saves = {};
     const abilityBoxes = ABILITIES.map(([id, label]) => {
-      const cell = getEffects().element("div", "user-creature-ability");
+      const cell = element("div", "user-creature-ability");
       const input = numberInput(`uc-ability-${id}`, draft.abilities?.[id] ?? 10, 1, 30);
       input.setAttribute("aria-label", label);
-      const modOut = getEffects().element("small", "user-creature-ability__mod");
+      const modOut = element("small", "user-creature-ability__mod");
       const save = choice("checkbox", { id: `uc-save-${id}`, checked: draft.saves?.[id] !== undefined, text: "豁免熟練" });
       const saveValue = numberInput(`uc-save-value-${id}`, draft.saves?.[id] ?? "", -10, 30);
       saveValue.setAttribute("aria-label", `${label}豁免`);
       saveValue.classList.add("user-creature-ability__save");
-      const head = getEffects().element("label", "user-creature-ability__label", label);
+      const head = element("label", "user-creature-ability__label", label);
       head.htmlFor = input.id;
       cell.append(head, input, modOut, save.row, saveValue);
       fields.abilities[id] = input;
@@ -450,9 +450,9 @@ const createUserEditorCreature = ({
       return cell;
     });
     const skillRows = [];
-    const skillList = getEffects().element("div", "user-creature-rows");
+    const skillList = element("div", "user-creature-rows");
     const addSkill = smallButton("user-content-add", "＋技能");
-    const skillNote = getEffects().element("span", "user-content-note", `最多 ${CREATURE_LIMITS.skills} 項；選技能時先填「調整值＋熟練加值」，可以改`);
+    const skillNote = element("span", "user-content-note", `最多 ${CREATURE_LIMITS.skills} 項；選技能時先填「調整值＋熟練加值」，可以改`);
     const skillOptions = () => Object.keys(globalScope.CharacterSkillAbilities || {}).map(skill => [skill, skill]);
     const proficiency = () => catalog.proficiencyBonus(fields.cr.value);
     const skillDefault = skill => abilityMod(intValue(fields.abilities[globalScope.CharacterSkillAbilities?.[skill]] || fields.abilities.wis, 10)) + proficiency();
@@ -460,7 +460,7 @@ const createUserEditorCreature = ({
       const index = nextIndex();
       const used = new Set(skillRows.map(row => row.skill.value));
       const firstFree = skillOptions().map(([skill]) => skill).find(skill => !used.has(skill)) || "察覺";
-      const row = getEffects().element("div", "user-creature-row");
+      const row = element("div", "user-creature-row");
       const skill = selectInput(`uc-skill-${index}`, skillOptions(), item?.skill || firstFree);
       skill.setAttribute("aria-label", "技能");
       const bonus = numberInput(`uc-skill-bonus-${index}`, item?.bonus ?? skillDefault(skill.value), -10, 30);
@@ -484,7 +484,7 @@ const createUserEditorCreature = ({
     }
     const syncSkillTools = () => { addSkill.disabled = skillRows.length >= CREATURE_LIMITS.skills; };
     addSkill.addEventListener("click", () => { addSkillRow().skill.focus(); syncPassive(); schedulePreview(); });
-    const skillTools = getEffects().element("div", "user-content-tools");
+    const skillTools = element("div", "user-content-tools");
     skillTools.append(addSkill, skillNote);
     content.appendChild(box("屬性與技能", grid("user-creature-grid--abilities", ...abilityBoxes), subhead("技能"), skillList, skillTools));
 
@@ -492,14 +492,14 @@ const createUserEditorCreature = ({
     const chipLines = {};
     function chipLine(key, labelText, table, values, max) {
       let selected = [...(values || [])];
-      const line = getEffects().element("div", "user-content-line user-creature-chipline");
-      const body = getEffects().element("div", "user-content-line__body user-creature-chips");
-      const labelNode = getEffects().element("span", "user-content-line__label", labelText);
+      const line = element("div", "user-content-line user-creature-chipline");
+      const body = element("div", "user-content-line__body user-creature-chips");
+      const labelNode = element("span", "user-content-line__label", labelText);
       line.append(labelNode, body);
       const render = () => {
         body.replaceChildren();
         selected.forEach(value => {
-          const chip = getEffects().element("span", "user-creature-chip", table[value] || value);
+          const chip = element("span", "user-creature-chip", table[value] || value);
           const remove = smallButton("user-creature-chip__remove", "×", `移除${table[value] || value}`);
           remove.addEventListener("click", () => { selected = selected.filter(item => item !== value); render(); schedulePreview(); });
           chip.appendChild(remove);
@@ -524,12 +524,12 @@ const createUserEditorCreature = ({
     const conditionTable = bestiaryNames().condition;
     const languageTable = bestiaryNames().language;
     const senseRows = [];
-    const senseList = getEffects().element("div", "user-creature-rows");
+    const senseList = element("div", "user-creature-rows");
     const addSense = smallButton("user-content-add", "＋感官");
     function addSenseRow(sense = null, feet = 60) {
       const index = nextIndex();
       const used = new Set(senseRows.map(row => row.sense.value));
-      const row = getEffects().element("div", "user-creature-row");
+      const row = element("div", "user-creature-row");
       const select = selectInput(`uc-sense-${index}`, CREATURE_SENSES.map(key => [key, creatureLabels().SENSE?.[key] || key]),
         sense || CREATURE_SENSES.find(key => !used.has(key)) || "darkvision");
       select.setAttribute("aria-label", "感官");
@@ -537,7 +537,7 @@ const createUserEditorCreature = ({
       distance.step = "5";
       distance.setAttribute("aria-label", "距離（呎）");
       const remove = smallButton("user-content-item__remove", "刪除", "刪除這種感官");
-      row.append(select, distance, getEffects().element("span", "user-content-choice-text", "呎"), remove);
+      row.append(select, distance, element("span", "user-content-choice-text", "呎"), remove);
       const entry = { row, sense: select, feet: distance };
       remove.addEventListener("click", () => {
         senseRows.splice(senseRows.indexOf(entry), 1);
@@ -552,8 +552,8 @@ const createUserEditorCreature = ({
       return entry;
     }
     addSense.addEventListener("click", () => { addSenseRow().sense.focus(); schedulePreview(); });
-    const senseTools = getEffects().element("div", "user-content-tools");
-    senseTools.append(addSense, getEffects().element("span", "user-content-note", `最多 ${CREATURE_LIMITS.senses} 種`));
+    const senseTools = element("div", "user-content-tools");
+    senseTools.append(addSense, element("span", "user-content-note", `最多 ${CREATURE_LIMITS.senses} 種`));
     fields.passive = numberInput("uc-passive", draft.passivePerception ?? 10, 0, 40);
     const passiveDefault = () => {
       const perception = skillRows.find(row => row.skill.value === "察覺");
@@ -566,19 +566,19 @@ const createUserEditorCreature = ({
     fields.passive.addEventListener("input", () => { passiveEdited = true; });
     const syncPassive = () => { if (!passiveEdited) fields.passive.value = String(Math.min(40, Math.max(0, passiveDefault()))); };
     const passiveField = labeled("被動察覺", fields.passive);
-    passiveField.appendChild(getEffects().element("p", "user-content-note", "預設 10＋察覺（沒有察覺時用感知調整值）"));
+    passiveField.appendChild(element("p", "user-content-note", "預設 10＋察覺（沒有察覺時用感知調整值）"));
     fields.telepathy = numberInput("uc-telepathy", draft.languages?.telepathy ?? "", 5, 1000);
     fields.telepathy.step = "5";
     content.appendChild(box("防禦、感官與語言",
       subhead("防禦"),
       ...Object.entries(CREATURE_DEFENSES).map(([key, label]) => chipLine(key, label, key === "conditionImmunities" ? conditionTable : damageTable, draft[key], 0)),
       subhead("感官（呎）"), senseList, senseTools,
-      grid("user-creature-grid--2", passiveField, getEffects().element("div")),
+      grid("user-creature-grid--2", passiveField, element("div")),
       subhead("語言"),
       chipLine("speaks", "會說", languageTable, draft.languages?.speaks, CREATURE_LIMITS.languages),
       chipLine("understands", "聽得懂但不會說", languageTable, draft.languages?.understands, CREATURE_LIMITS.languages),
-      grid("user-creature-grid--2", labeled("心靈感應（呎）", fields.telepathy), getEffects().element("div")),
-      getEffects().element("p", "user-content-note", "語言都沒填時，資料卡寫「語言 無」。")));
+      grid("user-creature-grid--2", labeled("心靈感應（呎）", fields.telepathy), element("div")),
+      element("p", "user-content-note", "語言都沒填時，資料卡寫「語言 無」。")));
 
     // ── 條目 ──
     const attackRowsOf = ({ actionsOnly = false } = {}) => Object.entries(sections).flatMap(([key, section]) => actionsOnly && key !== "actions" ? [] : section.rows)
@@ -586,11 +586,11 @@ const createUserEditorCreature = ({
     const syncReferences = () => Object.values(sections).forEach(section => section.rows.forEach(row => row.refreshReferences()));
 
     function damageEditor(prefix, list) {
-      const holder = getEffects().element("div", "user-creature-damage");
-      const rowsBox = getEffects().element("div", "user-creature-rows");
+      const holder = element("div", "user-creature-damage");
+      const rowsBox = element("div", "user-creature-rows");
       const add = smallButton("user-content-add", "＋再加一段傷害");
-      const tools = getEffects().element("div", "user-content-tools");
-      tools.append(add, getEffects().element("span", "user-content-note", `最多 ${CREATURE_LIMITS.damageParts} 段`));
+      const tools = element("div", "user-content-tools");
+      tools.append(add, element("span", "user-content-note", `最多 ${CREATURE_LIMITS.damageParts} 段`));
       holder.append(rowsBox, tools);
       const rows = [];
       const sync = () => {
@@ -600,12 +600,12 @@ const createUserEditorCreature = ({
       };
       function addRow(item = null) {
         const index = nextIndex();
-        const row = getEffects().element("div", "user-creature-row user-creature-damage__row");
+        const row = element("div", "user-creature-row user-creature-damage__row");
         const dice = textInput(`${prefix}-dice-${index}`, item?.dice || "1d6", 12, { truncate: false });
         dice.setAttribute("aria-label", "傷害骰式");
         const type = selectInput(`${prefix}-type-${index}`, Object.entries(damageTable), item?.type || Object.keys(damageTable)[0]);
         type.setAttribute("aria-label", "傷害類型");
-        const average = getEffects().element("span", "user-creature-damage__avg");
+        const average = element("span", "user-creature-damage__avg");
         const remove = smallButton("user-content-item__remove", "刪除", "刪除這段傷害");
         row.append(dice, type, average, remove);
         const entry = { row, dice, type, remove, average };
@@ -649,7 +649,7 @@ const createUserEditorCreature = ({
     // 各種類的欄位；read(flag) 回傳條目的那一部分（不含 id、name、uses）。
     const kindEditors = {
       attack(row, value, index) {
-        const panel = getEffects().element("div", "user-creature-kind-panel");
+        const panel = element("div", "user-creature-kind-panel");
         const attack = value?.attack || { kind: "melee", bonus: 4, reach: 5 };
         const kind = selectInput(`uc-atk-kind-${index}`, optionList(creatureLabels().ATTACK), attack.kind);
         const bonus = numberInput(`uc-atk-bonus-${index}`, attack.bonus, -10, 30);
@@ -660,11 +660,11 @@ const createUserEditorCreature = ({
         near.setAttribute("aria-label", "射程（近，呎）");
         far.setAttribute("aria-label", "射程（遠，呎；選填）");
         const reachField = labeled("觸及（呎）", reach);
-        const rangeField = getEffects().element("div", "user-content-field");
-        const rangeHead = getEffects().element("div", "user-content-field__head");
-        rangeHead.appendChild(getEffects().element("span", "user-creature-label", "射程（呎）"));
-        const rangeBody = getEffects().element("div", "user-creature-row user-creature-range");
-        rangeBody.append(near, getEffects().element("span", "user-content-choice-text", "／"), far);
+        const rangeField = element("div", "user-content-field");
+        const rangeHead = element("div", "user-content-field__head");
+        rangeHead.appendChild(element("span", "user-creature-label", "射程（呎）"));
+        const rangeBody = element("div", "user-creature-row user-creature-range");
+        rangeBody.append(near, element("span", "user-content-choice-text", "／"), far);
         rangeField.append(rangeHead, rangeBody);
         const syncKind = () => {
           reachField.hidden = kind.value === "ranged";
@@ -690,7 +690,7 @@ const createUserEditorCreature = ({
         syncCondition();
         const text = creatureTextInput(`uc-atk-text-${index}`, value?.text || "", CREATURE_LIMITS.note, { multiline: true });
         panel.append(grid("user-creature-grid--attack", labeled("攻擊種類", kind), labeled("命中加值", bonus), reachField, rangeField),
-          getEffects().element("span", "user-creature-label", "傷害"), damage.box,
+          element("span", "user-creature-label", "傷害"), damage.box,
           grid("user-creature-grid--2", labeled("命中後狀態", condition), labeled("體型上限", maxSize)), conditionExtra,
           field("補充說明（選填）", text, CREATURE_LIMITS.note, { tips: true }));
         return {
@@ -727,7 +727,7 @@ const createUserEditorCreature = ({
         };
       },
       save(row, value, index) {
-        const panel = getEffects().element("div", "user-creature-kind-panel");
+        const panel = element("div", "user-creature-kind-panel");
         const save = value?.save || { ability: "dex", dc: 12, targetText: "" };
         const ability = selectInput(`uc-save-ability-${index}`, ABILITIES, save.ability);
         const dc = numberInput(`uc-save-dc-${index}`, save.dc, 5, 30);
@@ -771,17 +771,17 @@ const createUserEditorCreature = ({
         };
       },
       multi(row, value, index) {
-        const panel = getEffects().element("div", "user-creature-kind-panel");
+        const panel = element("div", "user-creature-kind-panel");
         const parts = [];
-        const list = getEffects().element("div", "user-creature-rows");
+        const list = element("div", "user-creature-rows");
         const add = smallButton("user-content-add", "＋再加一種攻擊");
-        const tools = getEffects().element("div", "user-content-tools");
-        tools.append(add, getEffects().element("span", "user-content-note", `最多 ${CREATURE_LIMITS.multiParts} 種；只能選這隻「動作」裡的攻擊條目`));
-        const empty = getEffects().element("p", "user-content-note", "「動作」裡還沒有攻擊條目：先加一個「攻擊」條目，再回來選。");
-        panel.append(getEffects().element("span", "user-creature-label", "進行哪些攻擊"), empty, list, tools);
+        const tools = element("div", "user-content-tools");
+        tools.append(add, element("span", "user-content-note", `最多 ${CREATURE_LIMITS.multiParts} 種；只能選這隻「動作」裡的攻擊條目`));
+        const empty = element("p", "user-content-note", "「動作」裡還沒有攻擊條目：先加一個「攻擊」條目，再回來選。");
+        panel.append(element("span", "user-creature-label", "進行哪些攻擊"), empty, list, tools);
         function addPart(item = null) {
           const partIndex = nextIndex();
-          const partRow = getEffects().element("div", "user-creature-row");
+          const partRow = element("div", "user-creature-row");
           const ref = selectInput(`uc-multi-ref-${partIndex}`, [], "");
           ref.setAttribute("aria-label", "攻擊");
           ref.dataset.wanted = item?.ref || "";
@@ -826,7 +826,7 @@ const createUserEditorCreature = ({
         };
       },
       common(row, value, index) {
-        const panel = getEffects().element("div", "user-creature-kind-panel");
+        const panel = element("div", "user-creature-kind-panel");
         const options = commonAbilityOptions();
         const select = selectInput(`uc-common-${index}`, options.map(option => [option.id, option.name]), value?.std || options[0]?.id || "");
         if (value?.std && !options.some(option => option.id === value.std)) select.appendChild(new Option(value.std, value.std));
@@ -834,10 +834,10 @@ const createUserEditorCreature = ({
         const attack = selectInput(`uc-common-attack-${index}`, [], "");
         attack.dataset.wanted = value?.params?.attack || "";
         const attackField = labeled("用哪個攻擊", attack);
-        const emptyAttack = getEffects().element("p", "user-content-note", "這項能力要指一個攻擊條目：先加一個「攻擊」條目。");
+        const emptyAttack = element("p", "user-content-note", "這項能力要指一個攻擊條目：先加一個「攻擊」條目。");
         attackField.appendChild(emptyAttack);
         panel.append(labeled("能力", select), attackField,
-          getEffects().element("p", "user-content-note", options.length ? "句子照怪物資料的寫法，主詞換成簡稱。撲擊、甩尾、祕法潛行還要選用哪一個攻擊。" : "怪物資料還沒載入，暫時不能選常見能力。"));
+          element("p", "user-content-note", options.length ? "句子照怪物資料的寫法，主詞換成簡稱。撲擊、甩尾、祕法潛行還要選用哪一個攻擊。" : "怪物資料還沒載入，暫時不能選常見能力。"));
         const needsAttack = () => commonAbility(select.value)?.attack === true;
         function refresh() {
           const attacks = attackRowsOf();
@@ -865,7 +865,7 @@ const createUserEditorCreature = ({
         };
       },
       text(row, value, index) {
-        const panel = getEffects().element("div", "user-creature-kind-panel");
+        const panel = element("div", "user-creature-kind-panel");
         const text = creatureTextInput(`uc-text-${index}`, value?.text || "", CREATURE_LIMITS.text, { multiline: true });
         text.rows = 3;
         panel.appendChild(field("說明", text, CREATURE_LIMITS.text, { tips: true }));
@@ -879,7 +879,7 @@ const createUserEditorCreature = ({
         };
       },
       trigger(row, value, index) {
-        const panel = getEffects().element("div", "user-creature-kind-panel");
+        const panel = element("div", "user-creature-kind-panel");
         const trigger = creatureTextInput(`uc-trigger-${index}`, value?.trigger || "", CREATURE_LIMITS.trigger);
         const response = creatureTextInput(`uc-response-${index}`, value?.response || "", CREATURE_LIMITS.response, { multiline: true });
         panel.append(field("觸發", trigger, CREATURE_LIMITS.trigger, { tips: true }), field("回應", response, CREATURE_LIMITS.response, { tips: true }));
@@ -897,15 +897,15 @@ const createUserEditorCreature = ({
 
     function createEntrySection(key, list) {
       const definition = CREATURE_SECTIONS[key];
-      const node = getEffects().element("section", "user-content-section user-creature-section");
+      const node = element("section", "user-content-section user-creature-section");
       node.dataset.creatureSection = key;
-      const head = getEffects().element("div", "user-content-section__head");
-      const count = getEffects().element("span", "user-content-counter");
-      head.append(getEffects().element(key === "legendary" ? "h4" : "h3", "user-content-section__title", definition.label), count);
-      const listNode = getEffects().element("div", "user-content-list");
+      const head = element("div", "user-content-section__head");
+      const count = element("span", "user-content-counter");
+      head.append(element(key === "legendary" ? "h4" : "h3", "user-content-section__title", definition.label), count);
+      const listNode = element("div", "user-content-list");
       const add = smallButton("user-content-add", `＋${definition.label}`);
-      const tools = getEffects().element("div", "user-content-tools");
-      tools.append(add, getEffects().element("span", "user-content-note", `最多 ${definition.max} 項`));
+      const tools = element("div", "user-content-tools");
+      tools.append(add, element("span", "user-content-note", `最多 ${definition.max} 項`));
       node.append(head, listNode, tools);
       const section = { key, node, list: listNode, rows: [], add, count };
       sections[key] = section;
@@ -933,25 +933,25 @@ const createUserEditorCreature = ({
       const id = value?.id || `e${++entrySeq}`;
       const kinds = CREATURE_SECTIONS[section.key].kinds;
       const startKind = value ? creatureEntryKind(value) : CREATURE_DEFAULT_KIND[section.key];
-      const details = getEffects().element("details", "user-subclass-feature user-creature-entry");
+      const details = element("details", "user-subclass-feature user-creature-entry");
       details.open = open;
       details.dataset.entryId = id;
-      const summary = getEffects().element("summary");
-      const sum = getEffects().element("div", "user-creature-entry__sum");
-      const title = getEffects().element("span", "user-subclass-feature__title");
-      const tools = getEffects().element("span", "user-subclass-feature__tools");
+      const summary = element("summary");
+      const sum = element("div", "user-creature-entry__sum");
+      const title = element("span", "user-subclass-feature__title");
+      const tools = element("span", "user-subclass-feature__tools");
       const up = smallButton("user-content-icon-button", "↑", "上移這一項");
       const down = smallButton("user-content-icon-button", "↓", "下移這一項");
       const remove = smallButton("user-content-item__remove", "刪除", "刪除這一項");
       tools.append(up, down, remove);
-      const line = getEffects().element("p", "user-creature-entry__line");
+      const line = element("p", "user-creature-entry__line");
       sum.append(title, tools, line);
       summary.appendChild(sum);
-      const body = getEffects().element("div", "user-subclass-feature__body");
+      const body = element("div", "user-subclass-feature__body");
       const name = textInput(`uc-entry-name-${index}`, value?.name || "", CREATURE_LIMITS.entryName);
       const uses = section.key === "legendary" ? null : selectInput(`uc-entry-uses-${index}`, CREATURE_USES, usesValue(value?.uses));
       const headGrid = grid("user-creature-grid--2", field("名稱", name, CREATURE_LIMITS.entryName), ...(uses ? [labeled("使用次數", uses)] : []));
-      const kindSwitch = getEffects().element("div", "user-creature-kinds");
+      const kindSwitch = element("div", "user-creature-kinds");
       kindSwitch.setAttribute("role", "group");
       kindSwitch.setAttribute("aria-label", "種類");
       const row = { id, details, title, line, up, down, remove, name, uses, kind: startKind, editors: {}, extras: extrasOf(value, CREATURE_ENTRY_KEYS) };
@@ -979,9 +979,9 @@ const createUserEditorCreature = ({
       row.refreshReferences = () => Object.values(row.editors).forEach(editor => editor.refresh?.());
       row.syncTitle = () => {
         const text = name.value.trim() || row.editors[row.kind]?.defaultName?.() || "";
-        title.replaceChildren(text ? document.createTextNode(text) : getEffects().element("small", "", "（還沒取名）"));
+        title.replaceChildren(text ? document.createTextNode(text) : element("small", "", "（還沒取名）"));
         const usesLabel = uses?.value ? CREATURE_USES.find(([key]) => key === uses.value)?.[1] : "";
-        title.appendChild(getEffects().element("small", "", ` ${CREATURE_ENTRY_KINDS[row.kind]}${usesLabel ? `・${usesLabel}` : ""}`));
+        title.appendChild(element("small", "", ` ${CREATURE_ENTRY_KINDS[row.kind]}${usesLabel ? `・${usesLabel}` : ""}`));
       };
       row.read = (flag, strict) => {
         const entryName = name.value.replace(TEXT_CONTROL_CHARS_GLOBAL, "").trim() || row.editors[row.kind]?.defaultName?.() || "";
@@ -1032,26 +1032,26 @@ const createUserEditorCreature = ({
     ["traits", "actions", "bonusActions", "reactions"].forEach(key => content.appendChild(createEntrySection(key, draft[key]).node));
 
     // 傳奇動作、巢穴（選填）
-    const legend = getEffects().element("details", "user-content-box user-creature-legend");
+    const legend = element("details", "user-content-box user-creature-legend");
     legend.open = Boolean(draft.legendary || draft.lair);
-    legend.appendChild(getEffects().element("summary", "", "傳奇動作、巢穴（選填）"));
+    legend.appendChild(element("summary", "", "傳奇動作、巢穴（選填）"));
     fields.legendUses = selectInput("uc-legend-uses", Array.from({ length: CREATURE_LIMITS.legendaryUses }, (_, i) => [String(i + 1), String(i + 1)]), String(draft.legendary?.uses || 3));
     fields.legendLair = selectInput("uc-legend-lair", [["", "一樣"], ...Array.from({ length: CREATURE_LIMITS.legendaryLair }, (_, i) => [String(i + 1), String(i + 1)])], String(draft.legendary?.lair || ""));
     const legendSection = createEntrySection("legendary", draft.legendary?.actions);
     fields.lairText = creatureTextInput("uc-lair-text", draft.lair?.text || "", CREATURE_LIMITS.lairText, { multiline: true });
     const lairLists = {};
     function lairList(key, labelText, items) {
-      const holder = getEffects().element("div", "user-creature-lair");
-      const listNode = getEffects().element("div", "user-creature-rows");
+      const holder = element("div", "user-creature-lair");
+      const listNode = element("div", "user-creature-rows");
       const add = smallButton("user-content-add", `＋${labelText}`);
-      const tools = getEffects().element("div", "user-content-tools");
-      tools.append(add, getEffects().element("span", "user-content-note", `最多 ${CREATURE_LIMITS.lairItems} 項`));
-      holder.append(getEffects().element("span", "user-creature-label", labelText), listNode, tools);
+      const tools = element("div", "user-content-tools");
+      tools.append(add, element("span", "user-content-note", `最多 ${CREATURE_LIMITS.lairItems} 項`));
+      holder.append(element("span", "user-creature-label", labelText), listNode, tools);
       const rows = [];
       const sync = () => { add.disabled = rows.length >= CREATURE_LIMITS.lairItems; };
       function addItem(item = null) {
         const index = nextIndex();
-        const itemBox = getEffects().element("div", "user-creature-lair__item");
+        const itemBox = element("div", "user-creature-lair__item");
         const name = textInput(`uc-lair-${key}-name-${index}`, item?.name || "", CREATURE_LIMITS.entryName);
         const text = creatureTextInput(`uc-lair-${key}-text-${index}`, item?.text || "", CREATURE_LIMITS.lairItemText, { multiline: true });
         const remove = smallButton("user-content-item__remove", "刪除", `刪除這項${labelText}`);
@@ -1080,7 +1080,7 @@ const createUserEditorCreature = ({
     }
     legend.append(subhead("傳奇動作"),
       grid("user-creature-grid--2", labeled("每輪次數", fields.legendUses), labeled("在巢穴中的次數", fields.legendLair)),
-      getEffects().element("p", "user-content-note", "開頭那段說明（在另一個生物的回合結束後……）由網站產生；沒有傳奇動作條目時這兩個次數不用填。"),
+      element("p", "user-content-note", "開頭那段說明（在另一個生物的回合結束後……）由網站產生；沒有傳奇動作條目時這兩個次數不用填。"),
       legendSection.node,
       subhead("巢穴"),
       field("巢穴描述", fields.lairText, CREATURE_LIMITS.lairText, { tips: true }),
@@ -1088,10 +1088,10 @@ const createUserEditorCreature = ({
       lairList("effects", "區域效應", draft.lair?.effects?.list));
     content.appendChild(legend);
 
-    const totals = getEffects().element("p", "user-content-counter user-content-totals user-creature-totals");
+    const totals = element("p", "user-content-counter user-content-totals user-creature-totals");
     content.appendChild(totals);
     if (existing) {
-      const removeButton = getEffects().element("button", "user-content-delete", "刪除這個生物");
+      const removeButton = element("button", "user-content-delete", "刪除這個生物");
       removeButton.type = "button";
       removeButton.addEventListener("click", async () => {
         if (await confirmCreatureDelete(existing, removeButton)) dialogControls?.close("delete");
@@ -1099,7 +1099,7 @@ const createUserEditorCreature = ({
       content.appendChild(removeButton);
       deleteButton = removeButton;
     }
-    const summaryLine = getEffects().element("p", "user-content-error-summary");
+    const summaryLine = element("p", "user-content-error-summary");
     summaryLine.setAttribute("role", "alert");
     content.appendChild(summaryLine);
 
@@ -1128,7 +1128,7 @@ const createUserEditorCreature = ({
       totals.textContent = `文字合計 ${used}／${CREATURE_LIMITS.total}`;
       totals.classList.toggle("user-content-counter--full", used > CREATURE_LIMITS.total);
       const newName = fields.name.value.trim();
-      const references = base && newName !== base.name ? getCatalogs().creatureNameReferences(base.name, { exceptId: base.id }) : [];
+      const references = base && newName !== base.name ? creatureNameReferences(base.name, { exceptId: base.id }) : [];
       renameWarning.hidden = !references.length;
       renameWarning.textContent = references.length ? `⚠ 改名後，${references.join("、")}說明裡的 {${base.name}} 會失效，變成普通文字。` : "";
     }
@@ -1249,7 +1249,7 @@ const createUserEditorCreature = ({
       previewTimer = 0;
       syncAuto();
       let card = null;
-      try { card = getCatalogs().toCreatureCard(readCreature(false)); } catch (_error) { card = null; }
+      try { card = toCreatureCard(readCreature(false)); } catch (_error) { card = null; }
       previewTitle.textContent = fields.name.value.trim() || "（還沒取名）";
       const html = card ? catalog.renderCard(card) : null;
       // 資料卡由 bestiary.js 從結構產生（玩家的文字已跳脫）。
@@ -1355,7 +1355,7 @@ const createUserEditorCreature = ({
       const other = errors.find(error => !error.input);
       if (other) summaryLine.textContent = other.message;
       else if (fieldErrors.length) {
-        const link = getEffects().element("button", "user-content-error-summary__link", `有 ${fieldErrors.length} 個欄位需要修正。`);
+        const link = element("button", "user-content-error-summary__link", `有 ${fieldErrors.length} 個欄位需要修正。`);
         link.type = "button";
         link.addEventListener("click", () => {
           fieldErrors[0].input.scrollIntoView?.({ block: "center" });
@@ -1390,11 +1390,11 @@ const createUserEditorCreature = ({
       notice.classList.toggle("user-library-banner--info", !unreadable);
       if (unreadable) {
         dismissStatusToast();
-        notice.append(getEffects().element("strong", "", `⚠ ${STATUS_TEXT[session.libraryStatus].title}`), getEffects().element("span", "", unreadableEditorMessage(session.libraryStatus)));
+        notice.append(element("strong", "", `⚠ ${STATUS_TEXT[session.libraryStatus].title}`), element("span", "", unreadableEditorMessage(session.libraryStatus)));
       } else if (externalChange) {
         const deleted = externalChange === "deleted";
-        notice.append(getEffects().element("strong", "", `ⓘ ${deleted ? "這個生物剛在其他分頁刪除了" : "這個生物剛在其他分頁儲存過"}`),
-          getEffects().element("span", "", `你可以繼續編輯；按「儲存生物」時會再詢問你要放棄這裡的修改，還是${deleted ? "把它存回去" : "覆蓋另一個分頁存的內容"}。`));
+        notice.append(element("strong", "", `ⓘ ${deleted ? "這個生物剛在其他分頁刪除了" : "這個生物剛在其他分頁儲存過"}`),
+          element("span", "", `你可以繼續編輯；按「儲存生物」時會再詢問你要放棄這裡的修改，還是${deleted ? "把它存回去" : "覆蓋另一個分頁存的內容"}。`));
       }
       notice.hidden = !unreadable && !externalChange;
       dialogControls?.setConfirmDisabled?.(unreadable);

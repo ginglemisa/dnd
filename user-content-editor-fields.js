@@ -11,7 +11,7 @@ const createUserEditorFields = ({
     DICE_TEMPLATE_NAMES, DICE_ABILITY_NAMES, isDiceValue, diceValueText, DICE_MESSAGES, toHalfWidth,
     parseDiceTemplate, signedNumber, plainNumber, resolveDiceTemplate, describeSkippedDice, textNameInfo
   },
-  getEffects
+  effects: { getUserTextValues, nameWord, element }
 }) => {
   function readResolutionField(editor, flag) {
     try {
@@ -51,7 +51,7 @@ const createUserEditorFields = ({
   const counters = new WeakMap();
 
   function counter(input, limit) {
-    const output = getEffects().element("span", "user-content-counter");
+    const output = element("span", "user-content-counter");
     output.setAttribute("aria-hidden", "true");
     if (input.id) output.id = `${input.id}-counter`;
     counters.set(input, output);
@@ -69,7 +69,7 @@ const createUserEditorFields = ({
   const fieldMessages = new WeakMap();
 
   function attachFieldMessage(input) {
-    const message = getEffects().element("p", "user-content-field-message");
+    const message = element("p", "user-content-field-message");
     message.id = `${input.id}-message`;
     message.hidden = true;
     input.setAttribute("aria-describedby", message.id);
@@ -137,9 +137,9 @@ const createUserEditorFields = ({
   }
 
   function labeled(labelText, input, counterOutput = null) {
-    const wrap = getEffects().element("div", "user-content-field");
-    const head = getEffects().element("div", "user-content-field__head");
-    const label = getEffects().element("label", "", labelText);
+    const wrap = element("div", "user-content-field");
+    const head = element("div", "user-content-field__head");
+    const label = element("label", "", labelText);
     label.htmlFor = input.id;
     head.appendChild(label);
     if (counterOutput) head.appendChild(counterOutput);
@@ -201,49 +201,49 @@ const createUserEditorFields = ({
   // 「生物名稱」一組（5c，21.28 第 9 項）：說明欄位（text）與自訂生物自己的文字（creature）最後一組；
   // 「從怪物資料挑…」打開怪物資料查詢視窗的挑選模式（插入），把 {名稱} 放進游標位置。
   function creatureNameGroup(insert) {
-    const box = getEffects().element("div", "user-name-tips__group user-name-tips__group--creature");
+    const box = element("div", "user-name-tips__group user-name-tips__group--creature");
     box.dataset.creatureLinks = "off";
-    const pick = getEffects().element("button", "user-content-add user-name-tips__pick", "從怪物資料挑…");
+    const pick = element("button", "user-content-add user-name-tips__pick", "從怪物資料挑…");
     pick.type = "button";
     pick.addEventListener("click", async () => {
       const id = await globalScope.BestiaryViewer?.openPicker?.({ title: "插入生物名稱", trigger: pick, eligible: () => true, chooseLabel: "插入", cardChooseLabel: "插入這隻" });
       const row = typeof id === "string" && id ? globalScope.BestiaryCatalog?.list?.().find(item => item.id === id) : null;
       if (row) insert(row.name);
     });
-    box.append(getEffects().element("p", "user-name-tips__group-title", "生物名稱"),
-      getEffects().element("p", "user-name-tips__lead", "寫怪物資料或自創生物的名稱，例如 {狼}，會變成可點開資料卡的名稱。"), pick);
+    box.append(element("p", "user-name-tips__group-title", "生物名稱"),
+      element("p", "user-name-tips__lead", "寫怪物資料或自創生物的名稱，例如 {狼}，會變成可點開資料卡的名稱。"), pick);
     return box;
   }
 
   // 在同一塊提示裡挑選，跑團自訂按鈕的編輯視窗也能保留草稿與游標。
   function showRuleReferencePicker(panel, insert, goBack) {
     const catalog = globalScope.RuleReferences;
-    const controls = getEffects().element("div", "user-reference-picker__controls");
+    const controls = element("div", "user-reference-picker__controls");
     const kind = selectInput(`${panel.id}-kind`, Object.entries(catalog.labels), "spell");
     kind.setAttribute("aria-label", "資料類別");
-    const search = getEffects().element("input");
+    const search = element("input");
     search.type = "search";
     search.autocomplete = "off";
     search.placeholder = "搜尋中英文名稱";
     search.setAttribute("aria-label", "搜尋名稱");
     search.dataset.stateTransient = "true";
-    const back = getEffects().element("button", "user-content-add", "返回");
+    const back = element("button", "user-content-add", "返回");
     back.type = "button";
     back.addEventListener("click", goBack);
     controls.append(kind, search, back);
 
-    const summary = getEffects().element("p", "user-name-tips__lead");
+    const summary = element("p", "user-name-tips__lead");
     summary.setAttribute("role", "status");
-    const results = getEffects().element("div", "user-reference-picker__results");
+    const results = element("div", "user-reference-picker__results");
     let records = catalog.list(kind.value);
     const filter = () => {
       const query = search.value.trim().toLowerCase();
       const matches = records.filter(row => row.name.toLowerCase().includes(query) || row.nameEn?.toLowerCase().includes(query));
       const buttons = matches.map(row => {
-        const button = getEffects().element("button", "user-reference-picker__result", row.name);
+        const button = element("button", "user-reference-picker__result", row.name);
         button.type = "button";
         button.setAttribute("aria-label", `插入${catalog.labels[kind.value]}「${row.name}」`);
-        if (row.nameEn) button.appendChild(getEffects().element("small", "", row.nameEn));
+        if (row.nameEn) button.appendChild(element("small", "", row.nameEn));
         button.addEventListener("click", () => insert(catalog.formatToken(kind.value, row.name)));
         return button;
       });
@@ -271,22 +271,22 @@ const createUserEditorFields = ({
     const labelElement = head?.matches("label") ? head : head?.querySelector("label");
     if (!head || !labelElement) return null;
     if (head === labelElement) {
-      head = getEffects().element("div", "user-content-field__head");
+      head = element("div", "user-content-field__head");
       labelElement.replaceWith(head);
       labelElement.classList.remove("user-content-field__head");
       head.appendChild(labelElement);
     }
-    const button = getEffects().element("button", "user-name-tip-button");
+    const button = element("button", "user-name-tip-button");
     button.type = "button";
     button.setAttribute("aria-expanded", "false");
     button.setAttribute("aria-label", `${label || labelElement.textContent}${kind === "creature" ? "可以寫的生物名稱" : "可以用的名稱"}`);
-    const icon = getEffects().element("span", "info-icon", "i");
+    const icon = element("span", "info-icon", "i");
     icon.setAttribute("aria-hidden", "true");
     button.appendChild(icon);
-    const labelWrap = getEffects().element("span", "user-content-field__label");
+    const labelWrap = element("span", "user-content-field__label");
     labelElement.replaceWith(labelWrap);
     labelWrap.append(labelElement, button);
-    const panel = getEffects().element("div", "user-name-tips");
+    const panel = element("div", "user-name-tips");
     panel.id = `${input.id}-name-tips`;
     panel.setAttribute("role", "region");
     panel.setAttribute("aria-label", button.getAttribute("aria-label"));
@@ -305,10 +305,10 @@ const createUserEditorFields = ({
       return true;
     };
     const chipButton = ({ name, value }) => {
-      const chip = getEffects().element("button", "user-name-chip", `{${name}}`);
+      const chip = element("button", "user-name-chip", `{${name}}`);
       chip.type = "button";
       chip.setAttribute("aria-label", `插入 {${name}}${value !== undefined ? `（目前 ${value}）` : ""}`);
-      if (value !== undefined) chip.appendChild(getEffects().element("small", "", value));
+      if (value !== undefined) chip.appendChild(element("small", "", value));
       chip.addEventListener("click", () => insert(name));
       return chip;
     };
@@ -318,10 +318,10 @@ const createUserEditorFields = ({
         return;
       }
       const extra = (() => { try { return context(); } catch { return null; } })();
-      const values = (() => { try { return getEffects().getUserTextValues(extra); } catch { return {}; } })();
-      panel.replaceChildren(getEffects().element("p", "user-name-tips__lead", kind === "label" ? "點一下插入，會換成這裡選的值。" : "點一下插入，跑團時會變成灰色的數字。"));
+      const values = (() => { try { return getUserTextValues(extra); } catch { return {}; } })();
+      panel.replaceChildren(element("p", "user-name-tips__lead", kind === "label" ? "點一下插入，會換成這裡選的值。" : "點一下插入，跑團時會變成灰色的數字。"));
       if (kind === "text") {
-        const pick = getEffects().element("button", "user-content-add user-reference-picker__open", "插入資料連結…");
+        const pick = element("button", "user-content-add user-reference-picker__open", "插入資料連結…");
         pick.type = "button";
         pick.addEventListener("click", () => {
           const start = input.selectionStart ?? input.value.length;
@@ -335,14 +335,14 @@ const createUserEditorFields = ({
         });
         panel.prepend(pick);
       }
-      if (kind !== "label") panel.appendChild(getEffects().element("p", "user-name-tips__example", nameTipExample(values)));
+      if (kind !== "label") panel.appendChild(element("p", "user-name-tips__example", nameTipExample(values)));
       const groups = nameTipGroups(kind, grantKeys, values, extra);
-      if (kind === "label" && !groups.length) panel.appendChild(getEffects().element("p", "user-name-tips__lead", "目前還沒有設定「給予」，所以沒有可以插入按鈕名稱的名稱。"));
+      if (kind === "label" && !groups.length) panel.appendChild(element("p", "user-name-tips__lead", "目前還沒有設定「給予」，所以沒有可以插入按鈕名稱的名稱。"));
       groups.forEach(group => {
-        const box = getEffects().element("div", "user-name-tips__group");
-        const list = getEffects().element("div", "user-name-tips__chips");
+        const box = element("div", "user-name-tips__group");
+        const list = element("div", "user-name-tips__chips");
         list.append(...group.chips.map(chipButton));
-        box.append(getEffects().element("p", "user-name-tips__group-title", group.title), list);
+        box.append(element("p", "user-name-tips__group-title", group.title), list);
         panel.appendChild(box);
       });
       if (kind === "text") panel.appendChild(creatureNameGroup(insert));
@@ -391,27 +391,27 @@ const createUserEditorFields = ({
       ]) })
   });
   function attachInfoTip(anchor, line, id, { label, title, lead, points }, { inside = false } = {}) {
-    const button = getEffects().element("button", "user-name-tip-button user-info-tip-button");
+    const button = element("button", "user-name-tip-button user-info-tip-button");
     button.type = "button";
     button.setAttribute("aria-expanded", "false");
     button.setAttribute("aria-label", label);
-    const icon = getEffects().element("span", "info-icon", "i");
+    const icon = element("span", "info-icon", "i");
     icon.setAttribute("aria-hidden", "true");
     button.appendChild(icon);
     if (inside) anchor.appendChild(button);
     else anchor.after(button);
-    const panel = getEffects().element("div", "user-name-tips user-info-tips");
+    const panel = element("div", "user-name-tips user-info-tips");
     panel.id = id;
     panel.setAttribute("role", "region");
     panel.setAttribute("aria-label", label);
     panel.hidden = true;
-    const list = getEffects().element("ul", "user-info-tips__list");
+    const list = element("ul", "user-info-tips__list");
     points.forEach(([strong, rest]) => {
-      const item = getEffects().element("li");
-      item.append(getEffects().element("strong", "", strong), document.createTextNode(rest));
+      const item = element("li");
+      item.append(element("strong", "", strong), document.createTextNode(rest));
       list.appendChild(item);
     });
-    panel.append(getEffects().element("p", "user-name-tips__group-title", title), getEffects().element("p", "user-info-tips__text", lead), list);
+    panel.append(element("p", "user-name-tips__group-title", title), element("p", "user-info-tips__text", lead), list);
     button.setAttribute("aria-controls", panel.id);
     line.after(panel);
     const onOutside = event => {
@@ -446,35 +446,35 @@ const createUserEditorFields = ({
   }
 
   function createCombinedUsesEditor(prefix, uses = {}, getTable, useInlineTable = () => !getTable) {
-    const box = getEffects().element("div", "user-content-resource-fields");
+    const box = element("div", "user-content-resource-fields");
     const ability = selectInput(prefix + "-ability", ABILITIES, uses.ability || "wis");
     const minimum = numberInput(prefix + "-minimum", uses.minimum ?? "", 0, 99);
     const bonus = numberInput(prefix + "-bonus", uses.bonus ?? 0, 0, 99);
     const bonusField = labeled("固定增加幾次", bonus);
-    const tableField = getEffects().element("div", "user-content-resource-fields");
-    const levelHint = getEffects().element("span", "user-content-note");
+    const tableField = element("div", "user-content-resource-fields");
+    const levelHint = element("span", "user-content-note");
     tableField.appendChild(levelHint);
     const minimumField = labeled("次數上限至少為幾次（選填）", minimum);
-    minimumField.appendChild(getEffects().element("span", "user-content-note", "例如填 2，算出來只有 1 次時，上限仍是 2 次。"));
+    minimumField.appendChild(element("span", "user-content-note", "例如填 2，算出來只有 1 次時，上限仍是 2 次。"));
     box.append(labeled("屬性", ability), bonusField, tableField, minimumField);
     const column = getTable ? selectInput(prefix + "-column", [], "") : null;
     let serial = 0;
     const rows = [];
     const columnField = column && labeled("增加次數的等級表欄位", column);
-    const inlineField = getEffects().element("div", "user-content-resource-fields");
+    const inlineField = element("div", "user-content-resource-fields");
     if (columnField) tableField.appendChild(columnField);
     tableField.appendChild(inlineField);
     function buildStages() {
-      const list = getEffects().element("div", "user-content-resource-fields");
-      const add = getEffects().element("button", "user-content-add", "＋新增級距");
+      const list = element("div", "user-content-resource-fields");
+      const add = element("button", "user-content-add", "＋新增級距");
       add.type = "button";
       inlineField.append(list, add);
       const addStage = (level, value) => {
         const id = prefix + "-stage-" + ++serial;
-        const row = getEffects().element("div", "user-content-choice-row");
+        const row = element("div", "user-content-choice-row");
         const from = numberInput(id + "-level", level, 1, MAX_LEVEL);
         const amount = numberInput(id + "-value", value, 0, 99);
-        const remove = getEffects().element("button", "user-content-remove", "移除");
+        const remove = element("button", "user-content-remove", "移除");
         remove.type = "button";
         const stage = { from, amount };
         rows.push(stage);
@@ -545,8 +545,8 @@ const createUserEditorFields = ({
 
   // 單選鈕或勾選框＋文字；extra 是同一行的附屬控制項（下拉、數字框）與後面的文字。
   function choice(type, { name = "", id, value = "", checked = false, text, extra = [] }) {
-    const row = getEffects().element("div", "user-content-choice-row");
-    const label = getEffects().element("label", "user-content-choice");
+    const row = element("div", "user-content-choice-row");
+    const label = element("label", "user-content-choice");
     const input = document.createElement("input");
     input.type = type;
     if (name) input.name = name;
@@ -555,7 +555,7 @@ const createUserEditorFields = ({
     input.dataset.stateTransient = "true";
     input.checked = checked;
     label.append(input, document.createTextNode(text));
-    row.append(label, ...extra.map(item => typeof item === "string" ? getEffects().element("span", "user-content-choice-text", item) : item));
+    row.append(label, ...extra.map(item => typeof item === "string" ? element("span", "user-content-choice-text", item) : item));
     // 同一行的數字框有自己的錯誤訊息時，接在這一行下面。
     extra.forEach(item => { if (typeof item !== "string" && fieldMessages.has(item)) row.appendChild(fieldMessages.get(item)); });
     return { row, input };
@@ -563,7 +563,7 @@ const createUserEditorFields = ({
 
   // ── 給予與選擇：「＋新增給予」「＋新增選擇」逐項加，畫面只出現加過的項目；小型控制項（.user-content-compact），子職能力、種族特質沿用同一套 ──
   const compactCheck = (id, value, checked, text) => {
-    const label = getEffects().element("label", "user-content-tick");
+    const label = element("label", "user-content-tick");
     const input = document.createElement("input");
     input.type = "checkbox";
     input.id = id;
@@ -575,9 +575,9 @@ const createUserEditorFields = ({
   };
   // 「標籤｜控制項」一行；控制項放不下時換行。
   const compactLine = (labelText, ...items) => {
-    const line = getEffects().element("div", "user-content-line");
-    const head = getEffects().element("span", "user-content-line__label", labelText);
-    const body = getEffects().element("div", "user-content-line__body");
+    const line = element("div", "user-content-line");
+    const head = element("span", "user-content-line__label", labelText);
+    const body = element("div", "user-content-line__body");
     body.append(...items);
     line.append(head, body);
     return { line, body, head };
@@ -602,10 +602,10 @@ const createUserEditorFields = ({
     if (!template) return "不擲骰。";
     const parsed = parseDiceTemplate(template, context);
     if (!parsed.ok) return parsed.error;
-    const resolved = resolveDiceTemplate(parsed.terms, getEffects().getUserTextValues(context));
+    const resolved = resolveDiceTemplate(parsed.terms, getUserTextValues(context));
     const skipped = describeSkippedDice(resolved.skipped);
     return resolved.ok ? `目前會擲：${resolved.expression}${resolved.note ? `（${resolved.note}）` : ""}${skipped ? `；${skipped}` : ""}`
-      : resolved.reason === "missing" ? `目前會擲：角色卡沒有${getEffects().nameWord(resolved.name, context)}，按下時不擲骰。`
+      : resolved.reason === "missing" ? `目前會擲：角色卡沒有${nameWord(resolved.name, context)}，按下時不擲骰。`
         : resolved.reason === "noDice" ? `目前會擲：沒有骰子（${skipped}）。` : DICE_MESSAGES.tooMany;
   }
 

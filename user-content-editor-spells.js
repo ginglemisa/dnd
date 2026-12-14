@@ -9,10 +9,10 @@ const createUserEditorSpells = ({
     SPELL_ABILITY_DEFAULT_CHOICES, isUserSpellId
   },
   common: { extrasOf },
+  effects: { element, spellResourceChoices, missingSpellResource, grantedSpellName },
   fields: {
     fieldMessages, attachFieldMessage, numberInput, selectInput, choice, compactCheck, compactLine
-  },
-  getEffects
+  }
 }) => {
   /**
    * 指定法術的欄位（21.27 第 23 項）：顯示選的法術「迷蹤步　二環　［更換］」，按鈕開「選擇法術」視窗（spellbook.js 的 openSpellChooser：搜尋、環階篩選）。
@@ -24,19 +24,19 @@ const createUserEditorSpells = ({
     input.id = id;
     input.value = value || "";
     input.dataset.stateTransient = "true";
-    const root = getEffects().element("span", "user-content-spell-picked");
-    const name = getEffects().element("span", "user-content-spell-picked__name");
-    const ring = getEffects().element("small", "user-content-spell-picked__ring");
-    const button = getEffects().element("button", "user-content-spell-picked__change");
+    const root = element("span", "user-content-spell-picked");
+    const name = element("span", "user-content-spell-picked__name");
+    const ring = element("small", "user-content-spell-picked__ring");
+    const button = element("button", "user-content-spell-picked__change");
     button.type = "button";
     button.id = `${id}-choose`;
     attachFieldMessage(button);
-    const clear = allowEmpty ? getEffects().element("button", "user-content-spell-picked__change user-content-spell-picked__clear", "不給法術") : null;
+    const clear = allowEmpty ? element("button", "user-content-spell-picked__change user-content-spell-picked__clear", "不給法術") : null;
     if (clear) clear.type = "button";
     const render = () => {
       const spellId = input.value;
       const spell = spellId ? globalScope.SpellCatalog?.getSpell?.(spellId) : null;
-      name.textContent = spellId ? getEffects().grantedSpellName(spellId) : allowEmpty ? "不給法術" : "還沒選法術";
+      name.textContent = spellId ? grantedSpellName(spellId) : allowEmpty ? "不給法術" : "還沒選法術";
       ring.textContent = spell ? SPELL_LEVEL_LABELS[spell.level] || "" : "";
       button.textContent = spellId ? "更換" : "選擇法術";
       button.setAttribute("aria-label", spellId ? `更換${label}（目前：${name.textContent}）` : `選擇${label}`);
@@ -69,22 +69,22 @@ const createUserEditorSpells = ({
     const cost = numberInput(`${id}-resource-cost`, row?.resourceCost || 1, 1, 999);
     cost.setAttribute("aria-label", "每次消耗");
     attachFieldMessage(cost);
-    const summary = getEffects().element("p", "user-content-note user-spell-payment__summary");
+    const summary = element("p", "user-content-note user-spell-payment__summary");
     summary.setAttribute("aria-live", "polite");
     const { line } = compactLine("消耗哪種資源", resource, fieldMessages.get(resource),
-      getEffects().element("span", "user-content-choice-text", "每次消耗"), cost, fieldMessages.get(cost), summary);
+      element("span", "user-content-choice-text", "每次消耗"), cost, fieldMessages.get(cost), summary);
     line.classList.add("user-spell-payment");
     let options;
     const describe = () => {
       const selected = options?.get(resource.value);
       const amount = Number(cost.value);
-      summary.textContent = !resource.value ? "" : !selected ? getEffects().missingSpellResource : !cost.value || !cost.validity.valid ? ""
+      summary.textContent = !resource.value ? "" : !selected ? missingSpellResource : !cost.value || !cost.validity.valid ? ""
         : `每次消耗 ${amount} ${selected.unit}${selected.label}${!slots.label.hidden && slots.input.checked ? "，或改用法術位。兩者擇一。" : "。"}`;
       summary.hidden = !summary.textContent;
     };
     const refresh = () => {
       const selected = resource.value;
-      options = getEffects().spellResourceChoices(getLocalResources());
+      options = spellResourceChoices(getLocalResources());
       resource.replaceChildren(new Option("請選擇資源", ""), ...[...options].map(([key, choice]) => new Option(choice.text, key)));
       if (selected && !options.has(selected)) resource.appendChild(new Option("找不到原本指定的資源", selected));
       resource.value = selected;
@@ -120,8 +120,8 @@ const createUserEditorSpells = ({
     const subclass = kind === "subclass";
     const classFeature = kind === "class" || subclass;
     const max = GRANTED_SPELL_MAX[kind];
-    const box = getEffects().element("fieldset", "user-content-box user-content-compact user-content-spell-grants");
-    box.appendChild(getEffects().element("legend", "", subclass ? "子職法術（選填）" : "給予法術（選填）"));
+    const box = element("fieldset", "user-content-box user-content-compact user-content-spell-grants");
+    box.appendChild(element("legend", "", subclass ? "子職法術（選填）" : "給予法術（選填）"));
     let seq = Math.max(value.spellSeq || 0, ...(value.spells || []).map(row => row.n));
     const rows = [];
     const levelUnit = classFeature ? "職業" : kind === "option" ? "" : "角色";
@@ -131,7 +131,7 @@ const createUserEditorSpells = ({
     const abilityName = `${prefix}-spell-ability`;
     const sheetChoice = choice("radio", { name: abilityName, id: `${abilityName}-sheet`, value: "sheet", checked: ability0.kind === "sheet",
       text: classFeature ? "角色卡的施法屬性（職業）" : "角色卡的施法屬性" });
-    const chooseChecks = getEffects().element("span", "user-content-abilities user-content-spell-grants__abilities");
+    const chooseChecks = element("span", "user-content-abilities user-content-spell-grants__abilities");
     const chooseInputs = ABILITIES.map(([id, label]) => {
       const check = choice("checkbox", { id: `${abilityName}-from-${id}`, value: id, checked: ability0.kind === "choose" ? ability0.from.includes(id) : SPELL_ABILITY_DEFAULT_CHOICES.includes(id), text: label });
       chooseChecks.appendChild(check.row);
@@ -142,7 +142,7 @@ const createUserEditorSpells = ({
     fixedSelect.setAttribute("aria-label", "固定的施法屬性");
     const fixedChoice = choice("radio", { name: abilityName, id: `${abilityName}-fixed`, value: "fixed", checked: ability0.kind === "fixed", text: "固定：", extra: [fixedSelect] });
     attachFieldMessage(chooseChoice.input);
-    const abilityTicks = getEffects().element("div", "user-content-ticks user-content-ticks--stack");
+    const abilityTicks = element("div", "user-content-ticks user-content-ticks--stack");
     abilityTicks.append(sheetChoice.row, chooseChoice.row, fixedChoice.row);
     const abilityLine = compactLine("施法屬性", abilityTicks, fieldMessages.get(chooseChoice.input));
     const abilityKind = () => [sheetChoice, chooseChoice, fixedChoice].find(item => item.input.checked)?.input.value || "sheet";
@@ -153,11 +153,11 @@ const createUserEditorSpells = ({
     [sheetChoice, chooseChoice, fixedChoice].forEach(item => item.input.addEventListener("change", syncAbility));
     box.appendChild(abilityLine.line);
 
-    const list = getEffects().element("div", "user-content-spell-grants__rows");
+    const list = element("div", "user-content-spell-grants__rows");
     box.appendChild(list);
-    const add = getEffects().element("button", "user-content-add user-content-spell-grants__add");
+    const add = element("button", "user-content-add user-content-spell-grants__add");
     add.type = "button";
-    const note = getEffects().element("p", "user-content-note", noteText);
+    const note = element("p", "user-content-note", noteText);
     // 角色卡要不要顯示「給予法術：」那一行（預設顯示；不顯示時作品寫 hideSpellLine: true，同「給予」那一格）。
     const showSpellLine = choice("checkbox", { id: `${prefix}-show-spell-line`, checked: value.hideSpellLine !== true, text: spellLineText });
     box.append(add, note, showSpellLine.row);
@@ -170,7 +170,7 @@ const createUserEditorSpells = ({
 
     // 「任何／不限」和個別項目互斥：勾了個別項目就取消「任何」，全部取消時回到「任何」。
     function chipGroup(idPrefix, anyLabel, entries, selected) {
-      const wrap = getEffects().element("span", "user-content-abilities user-content-spell-grants__chips");
+      const wrap = element("span", "user-content-abilities user-content-spell-grants__chips");
       const any = choice("checkbox", { id: `${idPrefix}-any`, value: "", checked: !selected?.length, text: anyLabel });
       wrap.appendChild(any.row);
       const inputs = entries.map(([id, label]) => {
@@ -190,11 +190,11 @@ const createUserEditorSpells = ({
       const index = nextIndex();
       const n = row?.n || ++seq;
       const id = `${prefix}-spell-${index}`;
-      const wrap = getEffects().element("div", "user-content-spell-row");
+      const wrap = element("div", "user-content-spell-row");
       const level = selectInput(`${id}-level`, levelOptions(), row?.level ? String(row.level) : "");
       level.setAttribute("aria-label", "取得等級");
       attachFieldMessage(level);
-      const remove = getEffects().element("button", "user-content-item__remove user-content-spell-row__remove", "刪除");
+      const remove = element("button", "user-content-item__remove user-content-spell-row__remove", "刪除");
       remove.type = "button";
       remove.setAttribute("aria-label", "刪除這個法術");
       const headLine = compactLine("取得", level, remove, fieldMessages.get(level));
@@ -203,7 +203,7 @@ const createUserEditorSpells = ({
       const chooser = spellChooserField(`${id}-spell`, row?.spell || "");
       const fixedMode = choice("radio", { name: modeName, id: `${modeName}-fixed`, value: "fixed", checked: !row?.pick, text: "指定", extra: [chooser.root] });
       const pickMode = choice("radio", { name: modeName, id: `${modeName}-pick`, value: "pick", checked: Boolean(row?.pick), text: "玩家選" });
-      const modeTicks = getEffects().element("div", "user-content-ticks user-content-ticks--stack");
+      const modeTicks = element("div", "user-content-ticks user-content-ticks--stack");
       modeTicks.append(fixedMode.row, pickMode.row);
       const spellLine = compactLine("法術", modeTicks, chooser.message);
       const ring = selectInput(`${id}-ring`, ringOptions, String(row?.pick?.ring ?? 1));
@@ -220,7 +220,7 @@ const createUserEditorSpells = ({
       use.setAttribute("aria-label", "施放方式");
       const slots = compactCheck(`${id}-allow-slots`, "slots", row?.allowSlots ?? grantUsesSlotsByDefault(use.value), "也可以改用法術位施放");
       const payment = spellPaymentFields(id, row, slots, getLocalResources);
-      const useNote = kind === "class" ? getEffects().element("p", "user-content-note user-class-spell-use-note") : null;
+      const useNote = kind === "class" ? element("p", "user-content-note user-class-spell-use-note") : null;
       const useLine = compactLine("施放", use, slots.label, ...(useNote ? [useNote] : []));
       const isCantrip = () => pickMode.input.checked ? ring.value === "0" : globalScope.SpellCatalog?.getSpell?.(chooser.input.value)?.level === 0;
       const syncUse = () => {
@@ -267,7 +267,7 @@ const createUserEditorSpells = ({
       return entry;
     }
 
-    const poolNote = getEffects().element("p", "user-content-note user-content-spell-grants__pool");
+    const poolNote = element("p", "user-content-note user-content-spell-grants__pool");
     poolNote.hidden = true;
     add.after(poolNote);
     let syncing = false;

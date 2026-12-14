@@ -11,10 +11,15 @@ const createUserContentBackup = ({
     isUserClassOptionId, isUserCreatureId, isUserItemId
   },
   common: { copyState },
-  getCatalogs,
-  getCharacterClasses,
-  getOptions,
-  getEffects
+  effects: { resolveGrantedRow },
+  characterClasses: {
+    activeUserClassFeatures, classChoiceSources, subclassOptionState, effectiveSubclassOptions,
+    eligibleArmorModeArmor, armorModeOption
+  },
+  catalogs: {
+    shownBackgrounds, stringsOf, userRuleReferenceIds, referencedCreatureIds, itemCatalogName, itemBaseItemId
+  },
+  options: { classOptionById, parseLibraryPickId, libraryAppliesTo }
 }) => {
   // 資料裡用到的自訂作品 ID：任何一個字串值剛好是作品 ID（專長選單、自行管理列、自訂背景的起源專長；法術選擇、卷軸）。
   // 只看值、不看鍵（免費次數的鍵是格子，不帶法術 ID）。
@@ -55,12 +60,12 @@ const createUserContentBackup = ({
     for (const item of source?.items || []) {
       const target = targetItems.get(itemIds.get(item.id) || item.id);
       if (!target || item.name === target.name) continue;
-      const from = getCatalogs().itemCatalogName(item);
-      const to = getCatalogs().itemCatalogName(target);
+      const from = itemCatalogName(item);
+      const to = itemCatalogName(target);
       names.set(from, to);
       if (item.kind === "weapon") weapons.set(from, to);
-      const base = getCatalogs().itemBaseItemId(item);
-      const nextBase = getCatalogs().itemBaseItemId(target);
+      const base = itemBaseItemId(item);
+      const nextBase = itemBaseItemId(target);
       if (base && nextBase && base !== nextBase) {
         bases.set(item.id, { from: base, to: nextBase });
         basesByName.set(base, nextBase);
@@ -106,7 +111,7 @@ const createUserContentBackup = ({
   function getBackupDependencies(character, library = getExportState(), { includeAvailable = true, settings = {} } = {}) {
     if (!library) return null;
     const works = new Map(KINDS.flatMap(kind => (library[kind] || []).map(work => [itemId(kind, work), work])));
-    const ruleReferenceIds = getCatalogs().userRuleReferenceIds(library);
+    const ruleReferenceIds = userRuleReferenceIds(library);
     const creaturesByName = new Map((library.creatures || []).map(work => [work.name, work.id]));
     const used = new Set();
     const queue = [];
@@ -158,7 +163,7 @@ const createUserContentBackup = ({
     // 舊存檔的穿戴名稱可能沒有綁定物品 UID。
     const equippedNames = new Set(backupEquipmentFields.flatMap(key => [character?.[key], character?.droppedHands?.[key]]).filter(Boolean));
     (library.items || []).forEach(item => {
-      if (equippedNames.has(item.name) || equippedNames.has(getCatalogs().itemCatalogName(item))) add(item.id);
+      if (equippedNames.has(item.name) || equippedNames.has(itemCatalogName(item))) add(item.id);
     });
     const characterClasses = new Set([character?.class, ...(character?.__multiclass?.classes || []).map(entry => entry.classId)]);
     const usesCustomClass = id => characterClasses.has(id) && isUserClassId(id);
@@ -181,7 +186,7 @@ const createUserContentBackup = ({
   function getShareContentPicks(data) {
     const picks = isPlainObject(data?.__userContentPicks) ? data.__userContentPicks : {};
     if (!Object.keys(picks).some(isClassPickSource)) return picks;
-    const active = new Map(getCharacterClasses().classChoiceSources(getCharacterClasses().activeUserClassFeatures(globalScope.getCharacterClassEntries?.(data, { blank: 0 }) || []), picks)
+    const active = new Map(classChoiceSources(activeUserClassFeatures(globalScope.getCharacterClassEntries?.(data, { blank: 0 }) || []), picks)
       .map(entry => [entry.id, entry]));
     return Object.fromEntries(Object.entries(picks).flatMap(([id, stored]) => {
       if (USER_CLASS_OPTION_ID_PATTERN.test(id)) {
@@ -196,12 +201,12 @@ const createUserContentBackup = ({
       if (!entry?.feature.feat) delete other.feat;
       if (entry && options) {
         const { record, feature, level } = entry;
-        const effective = getCharacterClasses().subclassOptionState(record, feature, id, level, options).effective;
+        const effective = subclassOptionState(record, feature, id, level, options).effective;
         if (effective.length) other.options = effective;
       }
       if (entry && armorMode && data.__inventory?.equipped?.armor === armorMode.uid
         && data.__inventory.items?.some(item => item.uid === armorMode.uid)
-        && getCharacterClasses().eligibleArmorModeArmor(entry)?.uid === armorMode.uid && getCharacterClasses().armorModeOption(entry, armorMode.optionId)) {
+        && eligibleArmorModeArmor(entry)?.uid === armorMode.uid && armorModeOption(entry, armorMode.optionId)) {
         other.armorMode = { ...armorMode };
       }
       return Object.keys(other).length ? [[id, other]] : [];
@@ -218,26 +223,26 @@ const createUserContentBackup = ({
     const { userClassEntities, ...shareData } = data || {};
     const used = collectUsedIds({ ...shareData, __userContentPicks: otherPicks }, new Set([...session.state.feats.map(feat => feat.id), ...(session.state.subclasses || []).map(subclass => subclass.id), ...(session.state.races || []).map(race => race.id),
       ...(session.state.spells || []).map(spell => spell.spellId), ...(session.state.classOptions || []).map(option => option.id), ...(session.state.creatures || []).map(creature => creature.id),
-      ...(session.state.items || []).map(item => item.id), ...getCatalogs().shownBackgrounds().map(background => background.id)]));
+      ...(session.state.items || []).map(item => item.id), ...shownBackgrounds().map(background => background.id)]));
     if (Array.isArray(userClassEntities)) userClassEntities.forEach(entry => {
       if (isUserCreatureId(entry?.templateId)) used.add(entry.templateId);
     });
     const otherClasses = data?.__multiclass?.enabled === true && Array.isArray(data.__multiclass.classes) ? data.__multiclass.classes : [];
     const characterClasses = new Set([data?.class, ...otherClasses.map(entry => entry.classId)]);
-    const activeClassFeatures = getCharacterClasses().classChoiceSources(getCharacterClasses().activeUserClassFeatures(globalScope.getCharacterClassEntries?.(data, { blank: 0 }) || []), contentPicks);
+    const activeClassFeatures = classChoiceSources(activeUserClassFeatures(globalScope.getCharacterClassEntries?.(data, { blank: 0 }) || []), contentPicks);
     activeClassFeatures.forEach(({ record, feature, id, level }) => {
       if (feature.feat && contentPicks[id]?.feat?.[0]) used.add(contentPicks[id].feat[0]);
       if (isUserCreatureId(feature.deployable?.creatureId)) used.add(feature.deployable.creatureId);
       if (feature.crafting) {
         const savedOptions = contentPicks[id]?.options;
-        const selected = getCharacterClasses().subclassOptionState(record, feature, id, level, Array.isArray(savedOptions) ? savedOptions : []);
-        getCharacterClasses().effectiveSubclassOptions(selected).forEach(({ item }) => {
+        const selected = subclassOptionState(record, feature, id, level, Array.isArray(savedOptions) ? savedOptions : []);
+        effectiveSubclassOptions(selected).forEach(({ item }) => {
           if (item.template?.kind === "magic") used.add(item.template.id);
         });
       }
     });
     // 自訂背景（第 8 步）：角色的背景欄（#background）的值（含本機搬家還沒寫進內容庫的）；起源專長是自創專長時一起帶，分享頁才給得出背景專長。
-    const backgrounds = getCatalogs().shownBackgrounds().filter(background => used.has(background.id));
+    const backgrounds = shownBackgrounds().filter(background => used.has(background.id));
     backgrounds.forEach(background => used.add(background.feat.id));
     const feats = session.state.feats.filter(feat => used.has(feat.id));
     // 自訂子職：角色的子職欄（#subclass）的值。
@@ -252,7 +257,7 @@ const createUserContentBackup = ({
     // 自訂職業選項：角色的 __userClassOptions（勾了的作品 ID）；先決條件指到的其他自訂祈喚也帶，分享頁才判斷得出條件。
     const usedOptions = new Set((session.state.classOptions || []).filter(option => used.has(option.id)).map(option => option.id));
     (session.state.classOptions || []).filter(option => usedOptions.has(option.id)).forEach(option => {
-      if (isUserClassOptionId(option.prereq?.invocation) && getOptions().classOptionById(option.prereq.invocation)) usedOptions.add(option.prereq.invocation);
+      if (isUserClassOptionId(option.prereq?.invocation) && classOptionById(option.prereq.invocation)) usedOptions.add(option.prereq.invocation);
     });
     const classOptions = (session.state.classOptions || []).filter(option => usedOptions.has(option.id));
     // 帶上的作品「指定」的自創法術（給予法術、祈喚的給予法術）也帶，分享頁才找得到（玩家選的自創法術是角色資料裡的值，上面已經算到）。
@@ -264,13 +269,13 @@ const createUserContentBackup = ({
     const libraryPickLists = isPlainObject(data?.__userClassOptions?.libraries) ? data.__userClassOptions.libraries : {};
     activeClassFeatures.forEach(({ feature, id, level }) => {
       (feature.spells || []).filter(row => (row.level || 0) <= level).forEach(row => {
-        const spell = row.spell || getEffects().resolveGrantedRow(row, contentPicks[id]);
+        const spell = row.spell || resolveGrantedRow(row, contentPicks[id]);
         if (spell) used.add(spell);
       });
     });
     const classEntries = globalScope.getCharacterClassEntries?.(data) || [];
-    const optionLibraries = (session.state.optionLibraries || []).filter(library => getOptions().libraryAppliesTo(library, classEntries)).map(library => {
-      const picked = new Set((Array.isArray(libraryPickLists[library.id]) ? libraryPickLists[library.id] : []).map(pickId => getOptions().parseLibraryPickId(pickId)?.n).filter(Boolean));
+    const optionLibraries = (session.state.optionLibraries || []).filter(library => libraryAppliesTo(library, classEntries)).map(library => {
+      const picked = new Set((Array.isArray(libraryPickLists[library.id]) ? libraryPickLists[library.id] : []).map(pickId => parseLibraryPickId(pickId)?.n).filter(Boolean));
       for (let round = 0; round < 4; round += 1) {
         library.options.filter(option => picked.has(option.n) && option.prereq?.option !== undefined).forEach(option => picked.add(option.prereq.option));
       }
@@ -283,14 +288,14 @@ const createUserContentBackup = ({
       ...session.state.items.map(item => [item.id, item]),
       ...session.state.creatures.map(({ intro: _intro, ...rest }) => [rest.id, rest])
     ]);
-    const ruleReferenceIds = getCatalogs().userRuleReferenceIds(session.state);
+    const ruleReferenceIds = userRuleReferenceIds(session.state);
     const queued = new Set([...referenceWorks.keys()].filter(id => used.has(id)));
     const queue = [feats, classes, subclasses, races, classOptions, optionLibraries, data?.__tabletopActionPreferences?.customActions || [],
       ...[...queued].map(id => referenceWorks.get(id))];
     for (let cursor = 0; cursor < queue.length; cursor += 1) {
-      const texts = getCatalogs().stringsOf(queue[cursor]);
+      const texts = stringsOf(queue[cursor]);
       const itemSpells = isUserItemId(queue[cursor]?.id) ? (queue[cursor].spells || []).map(row => row.spell) : [];
-      const references = [...itemSpells, ...texts.flatMap(ruleReferenceIds), ...getCatalogs().referencedCreatureIds(texts)];
+      const references = [...itemSpells, ...texts.flatMap(ruleReferenceIds), ...referencedCreatureIds(texts)];
       for (const id of references) {
         if (queued.has(id) || !referenceWorks.has(id)) continue;
         used.add(id);

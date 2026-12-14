@@ -20,11 +20,11 @@ const createUserEditorGrants = ({
     normalizeBonusGrant, BONUS_GRANT_KEYS, ATTACK_BONUS_WEAPON_LABELS, GRANT_KEYS, isPickGrant, fixedPart
   },
   itemValidation: { ITEM_AC_EQUIPMENT_NOTES, itemAllowsEffect },
+  effects: { grantItemText, element },
   fields: {
     fieldMessages, attachFieldMessage, textInput, numberInput, labeled, SPECIAL_GEAR_TIPS, attachInfoTip,
     selectInput, choice, compactCheck, compactLine, addSelect
-  },
-  getEffects
+  }
 }) => {
   // 錯誤時把那一行展開（勾選清單收起時看不到錯誤欄位）：給予的一行 → 展開函式。
   const grantExpanders = new WeakMap();
@@ -44,9 +44,9 @@ const createUserEditorGrants = ({
     allowGrant = key => !GRANT_ITEMS[key].druidSubclassOnly, subclassGrants = false, legend = "角色卡自動套用的給予（選填）", addLabel = "＋ 選擇要給予的項目",
     itemEffects = false, itemKind = () => "", stateGrants = false, strictFixedChoices = false, allowUserEquipment = true, perLevelHpNote = "" }) {
     // ── 給予 ──（自訂物品叫「效果」：legend、addLabel）
-    const grantBox = getEffects().element("fieldset", "user-content-box user-content-compact user-content-grants");
-    grantBox.appendChild(getEffects().element("legend", "", legend));
-    const grantList = getEffects().element("div", "user-content-grant-list");
+    const grantBox = element("fieldset", "user-content-box user-content-compact user-content-grants");
+    grantBox.appendChild(element("legend", "", legend));
+    const grantList = element("div", "user-content-grant-list");
     let grantRows = [];
     // 只給德魯伊子職的項目只放進自訂子職的選單（subclassGrants），其他編輯視窗的選單沒有這一項。
     const grantMenu = addSelect(`${prefix}-grant-add`, addLabel, [], key => addGrantRow(key, null, true));
@@ -79,7 +79,7 @@ const createUserEditorGrants = ({
       if (typeof syncGrantNotes === "function") syncGrantNotes();
     };
     // 可以重複取得、又有固定給予的項目時提醒：固定的部分不會疊加（使用者決定）。
-    const repeatNote = getEffects().element("p", "user-content-note user-content-repeat-note", "重複取得時，固定給予不會疊加（玩家選的、屬性+1 與名額每次都算）。");
+    const repeatNote = element("p", "user-content-note user-content-repeat-note", "重複取得時，固定給予不會疊加（玩家選的、屬性+1 與名額每次都算）。");
     repeatNote.hidden = true;
     const hasFixedGrant = row => {
       if (["armor", "unarmedStrike", "darkvision", "movement", "deathSaveMinimum", "wildShapeMaxCr", "abilityScore", ...BONUS_GRANT_KEYS].includes(row.key)) return true;
@@ -97,9 +97,9 @@ const createUserEditorGrants = ({
     const showGrantLine = choice("checkbox", { id: `${prefix}-show-grant-line`, checked: hideGrantLine !== true, text: grantLineText });
     // 說明（規劃 21.18）：預設只有一句（子職「達到這項能力的等級才生效。」；專長沒有），其他依加了的項目出現在下面：
     // 有玩家選（或武器精通）、有技能熟練或專精、有工具熟練。{豁免} 這類名稱只放在 (i)。
-    const notes = getEffects().element("div", "user-content-grant-notes");
+    const notes = element("div", "user-content-grant-notes");
     const noteLine = (text, kind) => {
-      const line = getEffects().element("p", "user-content-note", text);
+      const line = element("p", "user-content-note", text);
       line.dataset.grantNote = kind;
       return line;
     };
@@ -125,7 +125,7 @@ const createUserEditorGrants = ({
     // 「指定武器／護甲」：已選的是小方塊（✕ 移除），「＋ 加入…」下拉加一項（已選的停用）；值另存在一個隱藏欄位，有沒有改過的比對讀它。
     // groups：[[分組名稱, [[值, 文字]…]]…]；沒有可選的時下拉停用並寫 emptyText。
     function itemPicker(id, placeholder, groups, values, emptyText, ariaLabel) {
-      const list = getEffects().element("span", "user-content-pick-list");
+      const list = element("span", "user-content-pick-list");
       const store = document.createElement("input");
       store.type = "hidden";
       store.id = id;
@@ -149,8 +149,8 @@ const createUserEditorGrants = ({
       const render = () => {
         store.value = JSON.stringify(current);
         list.replaceChildren(...current.map(item => {
-          const chip = getEffects().element("span", "user-content-pick-chip", labelOf(item));
-          const remove = getEffects().element("button", "", "✕");
+          const chip = element("span", "user-content-pick-chip", labelOf(item));
+          const remove = element("button", "", "✕");
           remove.type = "button";
           remove.setAttribute("aria-label", `移除${labelOf(item)}`);
           remove.addEventListener("click", () => {
@@ -237,7 +237,7 @@ const createUserEditorGrants = ({
     }
     // 單選鈕（豁免、檢定的「適用」）。
     const compactRadio = (id, name, value, checked, text) => {
-      const label = getEffects().element("label", "user-content-tick");
+      const label = element("label", "user-content-tick");
       const input = document.createElement("input");
       input.type = "radio";
       input.id = id;
@@ -261,24 +261,24 @@ const createUserEditorGrants = ({
       if (key === "armor" && isPlainObject(value)) value = value.armor || [];
       const index = nextIndex();
       const item = GRANT_ITEMS[key];
-      const element_ = getEffects().element("div", "user-content-grant");
+      const element_ = element("div", "user-content-grant");
       element_.dataset.grant = key;
-      const head = getEffects().element("div", "user-content-grant__head");
-      const title = getEffects().element("span", "user-content-grant__title", item.label);
-      const summary = getEffects().element("span", "user-content-grant__summary");
-      const edit = getEffects().element("button", "user-content-icon-button", "✎");
+      const head = element("div", "user-content-grant__head");
+      const title = element("span", "user-content-grant__title", item.label);
+      const summary = element("span", "user-content-grant__summary");
+      const edit = element("button", "user-content-icon-button", "✎");
       edit.type = "button";
       edit.setAttribute("aria-label", `編輯${item.label}`);
-      const remove = getEffects().element("button", "user-content-icon-button", "✕");
+      const remove = element("button", "user-content-icon-button", "✕");
       remove.type = "button";
       remove.setAttribute("aria-label", `刪除${item.label}`);
       head.append(title, summary, edit, remove);
-      const panel = getEffects().element("div", "user-content-grant__panel");
+      const panel = element("div", "user-content-grant__panel");
       panel.id = `${prefix}-grant-panel-${index}`;
       edit.setAttribute("aria-controls", panel.id);
       const row = { key, element: element_, summary, panel, edit, mode: null, count: null, checks: [], extra: {},
         extras: isPlainObject(value) && !["weapons", "unarmedStrike", "movement", "abilityScore", ...BONUS_GRANT_KEYS].includes(key) ? extrasOf(value, ["choose", "from", "fixed", "expertiseIfProficient"]) : {} };
-      const message = getEffects().element("p", "user-content-field-message");
+      const message = element("p", "user-content-field-message");
       message.id = `${prefix}-grant-${index}-message`;
       message.hidden = true;
       // 這一行在這裡不能用時（換了物品種類、職業）的錯誤寫在這一行下面，焦點放在 ✎。
@@ -298,10 +298,10 @@ const createUserEditorGrants = ({
         row.count = numberInput(`${prefix}-grant-count-${index}`, countValue, mixed ? 0 : 1, 18);
         row.count.setAttribute("aria-label", key === "tools" ? "幾項工具" : mixed ? "玩家選幾項（0 是不選）" : "選幾項");
       }
-      const countWrap = getEffects().element("span", "user-content-group__count");
+      const countWrap = element("span", "user-content-group__count");
       if (row.count) {
-        countWrap.append(getEffects().element("span", "user-content-choice-text", key === "tools" ? "任選" : "擇"), row.count,
-          getEffects().element("span", "user-content-choice-text", mixed ? "項（0 是不選）" : "項"));
+        countWrap.append(element("span", "user-content-choice-text", key === "tools" ? "任選" : "擇"), row.count,
+          element("span", "user-content-choice-text", mixed ? "項（0 是不選）" : "項"));
       }
       const modeLine = compactLine(mixed ? "玩家選" : "方式");
       if (row.mode) modeLine.body.append(row.mode);
@@ -311,7 +311,7 @@ const createUserEditorGrants = ({
         const fixed = fixedPart(value);
         const from = isPlainObject(value) && value.from ? value.from : null;
         const list = (part, isChecked) => {
-          const wrap = getEffects().element("div", "user-content-ticks");
+          const wrap = element("div", "user-content-ticks");
           const inputs = options.map(([optionValue, text]) => {
             const check = compactCheck(`${prefix}-grant-${key}-${part}-${index}-${optionValue}`, optionValue, isChecked(optionValue), text);
             wrap.appendChild(check.label);
@@ -337,8 +337,8 @@ const createUserEditorGrants = ({
             return input;
           });
           const namesLine = compactLine("自己寫", ...row.extra.names);
-          const namesNote = getEffects().element("p", "user-content-note", "清單沒有的語言寫在這裡（最多 2 種、每種 8 字），和清單裡的語言同名時請直接勾清單。");
-          const namesMessage = getEffects().element("p", "user-content-field-message");
+          const namesNote = element("p", "user-content-note", "清單沒有的語言寫在這裡（最多 2 種、每種 8 字），和清單裡的語言同名時請直接勾清單。");
+          const namesMessage = element("p", "user-content-field-message");
           namesMessage.id = `${prefix}-grant-${index}-names-message`;
           namesMessage.hidden = true;
           row.extra.names[0].setAttribute("aria-describedby", namesMessage.id);
@@ -352,7 +352,7 @@ const createUserEditorGrants = ({
         }
         row.checks[0].setAttribute("aria-describedby", message.id);
         fieldMessages.set(row.checks[0], message);
-        const fromMessage = getEffects().element("p", "user-content-field-message");
+        const fromMessage = element("p", "user-content-field-message");
         fromMessage.id = `${prefix}-grant-${index}-from-message`;
         fromMessage.hidden = true;
         row.fromChecks[0].setAttribute("aria-describedby", fromMessage.id);
@@ -383,7 +383,7 @@ const createUserEditorGrants = ({
         const selected = Array.isArray(value) ? value : isPlainObject(value) ? value.from || options.map(([option]) => option) : null;
         const checksLine = compactLine("");
         row.checksHead = checksLine.head;
-        const wrap = getEffects().element("div", "user-content-ticks");
+        const wrap = element("div", "user-content-ticks");
         row.checks = options.map(([optionValue, text]) => {
           const check = compactCheck(`${prefix}-grant-${key}-${index}-${optionValue}`, optionValue,
             selected ? selected.includes(optionValue) : initialMode !== "fixed", text);
@@ -417,23 +417,23 @@ const createUserEditorGrants = ({
         const itemLine = compactLine("指定武器", ...row.extra.items.nodes);
         // 有屬性的：每組「［簡易｜軍用｜簡易或軍用］武器中有［屬性…］（任一即可）✕」，「＋ 再加一組」最多 WITH_PROPERTY_MAX 組。
         const propertyLine = compactLine("有屬性的");
-        const groupsWrap = getEffects().element("div", "user-content-prop-groups");
-        const addGroupButton = getEffects().element("button", "user-content-add", "＋ 再加一組");
+        const groupsWrap = element("div", "user-content-prop-groups");
+        const addGroupButton = element("button", "user-content-add", "＋ 再加一組");
         addGroupButton.type = "button";
         row.extra.propertyGroups = [];
         const syncGroupButton = () => { addGroupButton.hidden = row.extra.propertyGroups.length >= WITH_PROPERTY_MAX; };
         const addPropertyGroup = (group = null) => {
           const n = nextIndex();
-          const box = getEffects().element("div", "user-content-prop-group");
+          const box = element("div", "user-content-prop-group");
           const categoryValue = group ? (group.categories.length > 1 ? "both" : group.categories[0]) : "martial";
           const category = selectInput(`${prefix}-grant-weapon-prop-category-${n}`, [["simple", "簡易"], ["martial", "軍用"], ["both", "簡易或軍用"]], categoryValue);
           category.setAttribute("aria-label", "武器分類");
           const checks = weaponProperties().map(([id, text]) => compactCheck(`${prefix}-grant-weapon-prop-${n}-${id}`, id, Boolean(group?.properties?.includes(id)), text));
-          const removeGroup = getEffects().element("button", "user-content-icon-button", "✕");
+          const removeGroup = element("button", "user-content-icon-button", "✕");
           removeGroup.type = "button";
           removeGroup.setAttribute("aria-label", "刪除這一組屬性");
-          box.append(category, getEffects().element("span", "user-content-choice-text", "武器中有"), ...checks.map(check => check.label),
-            getEffects().element("span", "user-content-choice-text", "（任一即可）"), removeGroup, attachFieldMessage(checks[0].input));
+          box.append(category, element("span", "user-content-choice-text", "武器中有"), ...checks.map(check => check.label),
+            element("span", "user-content-choice-text", "（任一即可）"), removeGroup, attachFieldMessage(checks[0].input));
           const entry = { box, category, checks: checks.map(check => check.input), extras: extrasOf(group, ["categories", "properties"]) };
           removeGroup.addEventListener("click", () => {
             row.extra.propertyGroups = row.extra.propertyGroups.filter(other => other !== entry);
@@ -455,12 +455,12 @@ const createUserEditorGrants = ({
         row.extra.mastery = numberInput(`${prefix}-grant-weaponMastery-${index}`, value?.weaponMastery || 0, 0, PROFICIENCY_GRANT_MAX);
         row.extra.mastery.setAttribute("aria-label", "精通幾種武器");
         const masteryLine = compactLine("精通");
-        masteryLine.body.append(row.extra.mastery, getEffects().element("span", "user-content-choice-text", "種（角色卡上選武器）"));
+        masteryLine.body.append(row.extra.mastery, element("span", "user-content-choice-text", "種（角色卡上選武器）"));
         if (fixedOnly) {
           row.extra.mastery.value = "0";
           masteryLine.line.hidden = true;
         }
-        const note = getEffects().element("p", "user-content-note", "以上三種方式可以同時使用，角色會得到全部的熟練。");
+        const note = element("p", "user-content-note", "以上三種方式可以同時使用，角色會得到全部的熟練。");
         panel.append(categoryLine.line, itemLine.line, propertyLine.line, masteryLine.line, fieldMessages.get(row.extra.mastery), note);
         // 「特殊武器」後面的 (i)：分類的用途與熟練規則。
         const special = row.extra.categories.find(check => check.value === "special");
@@ -474,7 +474,7 @@ const createUserEditorGrants = ({
         row.extra.armorItems = itemPicker(`${prefix}-grant-armor-items-${index}`, "＋ 加入護甲", groups, armorItems0, "（還沒有特殊護甲）", "加入指定護甲");
         const line = compactLine("指定護甲", ...row.extra.armorItems.nodes);
         if (groups.length || allowUserEquipment) {
-          if (!groups.length) line.body.append(getEffects().element("span", "user-content-choice-text user-content-pick-note", "內建沒有特殊護甲。在「自創房規資料庫」建立特殊護甲後，就可以在這裡指定。"));
+          if (!groups.length) line.body.append(element("span", "user-content-choice-text user-content-pick-note", "內建沒有特殊護甲。在「自創房規資料庫」建立特殊護甲後，就可以在這裡指定。"));
           panel.append(line.line);
         }
       }
@@ -485,18 +485,18 @@ const createUserEditorGrants = ({
         row.extra.dice.setAttribute("aria-label", "徒手打擊傷害骰");
         row.extra.freeHands = selectInput(`${prefix}-grant-unarmed-free-hands-${index}`, options, value?.freeHandsDice || "");
         row.extra.freeHands.setAttribute("aria-label", "雙手都空時的徒手打擊傷害骰");
-        line.body.append(getEffects().element("span", "user-content-choice-text", "一般"), row.extra.dice, getEffects().element("span", "user-content-choice-text", "雙手都空"), row.extra.freeHands);
-        row.extra.note = getEffects().element("p", "user-content-note", "雙手都空時的骰沒有比一般的大，網站會用比較大的那顆。");
+        line.body.append(element("span", "user-content-choice-text", "一般"), row.extra.dice, element("span", "user-content-choice-text", "雙手都空"), row.extra.freeHands);
+        row.extra.note = element("p", "user-content-note", "雙手都空時的骰沒有比一般的大，網站會用比較大的那顆。");
         // 傷害類型（沒改就是鈍擊）與攻擊用的屬性（規劃 20.6、21.7）。
         const typeLine = compactLine("類型");
         row.extra.type = selectInput(`${prefix}-grant-unarmed-type-${index}`, UNARMED_DAMAGE_TYPES.map(id => [id, UNARMED_DAMAGE_LABELS[id]]), value?.type || "bludgeoning");
         row.extra.type.setAttribute("aria-label", "徒手打擊傷害類型");
-        typeLine.body.append(row.extra.type, getEffects().element("span", "user-content-choice-text", "（沒改就是鈍擊）"));
+        typeLine.body.append(row.extra.type, element("span", "user-content-choice-text", "（沒改就是鈍擊）"));
         const abilityLine = compactLine("屬性");
         row.extra.ability = selectInput(`${prefix}-grant-unarmed-ability-${index}`, Object.entries(UNARMED_ABILITIES), value?.ability || "str");
         row.extra.ability.setAttribute("aria-label", "徒手打擊用的屬性");
         abilityLine.body.append(row.extra.ability);
-        const howTo = getEffects().element("p", "user-content-note", "角色卡用這個專長的名稱加骰子與類型顯示，例如「天生利爪（1d6 揮砍）」。骰子選「無」就是只改類型或屬性（傷害照舊 1＋屬性）。有兩種以上的徒手攻擊時，玩家在裝備頁選用哪一種。");
+        const howTo = element("p", "user-content-note", "角色卡用這個專長的名稱加骰子與類型顯示，例如「天生利爪（1d6 揮砍）」。骰子選「無」就是只改類型或屬性（傷害照舊 1＋屬性）。有兩種以上的徒手攻擊時，玩家在裝備頁選用哪一種。");
         panel.append(line.line, row.extra.note, typeLine.line, abilityLine.line, howTo);
         row.extra.dice.setAttribute("aria-describedby", message.id);
         fieldMessages.set(row.extra.dice, message);
@@ -507,7 +507,7 @@ const createUserEditorGrants = ({
         row.extra.feet = numberInput(`${prefix}-grant-darkvision-${index}`, Number.isInteger(value) ? value : 60, FEET_MIN, FEET_MAX);
         row.extra.feet.step = "5";
         row.extra.feet.setAttribute("aria-label", "黑暗視覺幾呎");
-        line.body.append(row.extra.feet, getEffects().element("span", "user-content-choice-text", "呎（和種族、魔法物品等取最大，不相加）"));
+        line.body.append(row.extra.feet, element("span", "user-content-choice-text", "呎（和種族、魔法物品等取最大，不相加）"));
         panel.append(line.line, fieldMessages.get(row.extra.feet));
       }
       // 死亡豁免：原骰低於 N 時算 N（同魔法物品的癒合護墜）。
@@ -515,7 +515,7 @@ const createUserEditorGrants = ({
         const line = compactLine("最低值");
         row.extra.minimum = numberInput(`${prefix}-grant-death-save-${index}`, Number.isInteger(value) ? value : 10, DEATH_SAVE_MINIMUM.min, DEATH_SAVE_MINIMUM.max);
         row.extra.minimum.setAttribute("aria-label", "死亡豁免原骰的最低值");
-        line.body.append(getEffects().element("span", "user-content-choice-text", "原骰低於"), row.extra.minimum, getEffects().element("span", "user-content-choice-text", "時算這個數字"));
+        line.body.append(element("span", "user-content-choice-text", "原骰低於"), row.extra.minimum, element("span", "user-content-choice-text", "時算這個數字"));
         panel.append(line.line, fieldMessages.get(row.extra.minimum));
       }
       if (key === "acFinal" || key === "hitDieHealingBonus") {
@@ -523,7 +523,7 @@ const createUserEditorGrants = ({
         row.extra.amount = numberInput(`${prefix}-grant-${key}-${index}`, value ?? (ac ? 10 : 1), ac ? 0 : 1, ac ? 99 : 999);
         panel.append(labeled(ac ? "固定 AC（0～99）" : "每顆額外恢復 HP（1～999）", row.extra.amount), fieldMessages.get(row.extra.amount));
         if (ac) {
-          const note = getEffects().element("p", "user-content-note", "生效時，護甲等級（AC）會直接改成這個數字，即使原本更高也一樣。多個效果同時固定 AC 時，取其中最高的數字。");
+          const note = element("p", "user-content-note", "生效時，護甲等級（AC）會直接改成這個數字，即使原本更高也一樣。多個效果同時固定 AC 時，取其中最高的數字。");
           note.id = row.extra.amount.id + "-note";
           row.extra.amount.setAttribute("aria-describedby", note.id);
           panel.appendChild(note);
@@ -533,7 +533,7 @@ const createUserEditorGrants = ({
           }, { inside: true });
         }
       }
-      if (key === "hitDieMaximum") panel.append(getEffects().element("p", "user-content-note", "短休恢復 HP 時，每顆生命骰以該骰的最大面數計算。"));
+      if (key === "hitDieMaximum") panel.append(element("p", "user-content-note", "短休恢復 HP 時，每顆生命骰以該骰的最大面數計算。"));
       if (key === "acMinimum") {
         row.extra.base = numberInput(`${prefix}-grant-ac-minimum-${index}`, value?.base ?? 13, AC_MINIMUM_BASE.min, AC_MINIMUM_BASE.max);
         row.extra.ability = selectInput(`${prefix}-grant-ac-minimum-ability-${index}`, [["", "不加"], ...ABILITIES], value ? value.ability || "" : "wis");
@@ -551,7 +551,7 @@ const createUserEditorGrants = ({
           [2, 3, 4, 5].map(multiplier => [String(multiplier), "德魯伊等級 × " + multiplier]), String(value?.multiplier || 2));
         panel.append(labeled("獲得的臨時 HP", row.extra.multiplier));
       }
-      if (key === "wildShapeCasting") panel.append(getEffects().element("p", "user-content-note", "荒野形態中可以施法。"));
+      if (key === "wildShapeCasting") panel.append(element("p", "user-content-note", "荒野形態中可以施法。"));
       // 荒野形態 CR 上限：德魯伊等級 ÷ 2／3／4（無條件捨去，至少幾）或固定 CR。
       if (key === "wildShapeMaxCr") {
         const current = isWildShapeCrValue(value) ? value : { divisor: 3, minimum: "1" };
@@ -571,7 +571,7 @@ const createUserEditorGrants = ({
         const syncKind = () => { minimumLine.line.hidden = row.extra.kind.value === "fixed"; crLine.line.hidden = row.extra.kind.value !== "fixed"; };
         row.extra.kind.addEventListener("change", syncKind);
         syncKind();
-        panel.append(kindLine.line, minimumLine.line, crLine.line, getEffects().element("p", "user-content-note", "計算結果無條件捨去，並和德魯伊本身的上限比較，取較高的一個。這裡只放寬 CR：集群仍不會列出，8 級前也一樣不能變成會飛的野獸。"));
+        panel.append(kindLine.line, minimumLine.line, crLine.line, element("p", "user-content-note", "計算結果無條件捨去，並和德魯伊本身的上限比較，取較高的一個。這裡只放寬 CR：集群仍不會列出，8 級前也一樣不能變成會飛的野獸。"));
       }
       // 移動：游泳、攀爬、飛行各選「無／等於步行速度／指定呎數」，飛行可勾懸停；步行至少幾呎（選填）。
       if (key === "movement") {
@@ -586,7 +586,7 @@ const createUserEditorGrants = ({
           const feet = numberInput(`${prefix}-grant-movement-${mode}-feet-${index}`, Number.isInteger(current) ? current : 30, FEET_MIN, FEET_MAX);
           feet.step = "5";
           feet.setAttribute("aria-label", `${label}速度幾呎`);
-          const unit = getEffects().element("span", "user-content-choice-text", "呎");
+          const unit = element("span", "user-content-choice-text", "呎");
           line.body.append(select, feet, unit);
           const entry = { select, feet, unit };
           if (mode === "fly") {
@@ -601,7 +601,7 @@ const createUserEditorGrants = ({
         row.extra.walkMinimum = numberInput(`${prefix}-grant-movement-minimum-${index}`, Number.isInteger(movement.minimum) ? movement.minimum : "", FEET_MIN, FEET_MAX);
         row.extra.walkMinimum.step = "5";
         row.extra.walkMinimum.setAttribute("aria-label", "步行速度至少幾呎");
-        minimumLine.body.append(row.extra.walkMinimum, getEffects().element("span", "user-content-choice-text", "呎（選填；角色原本的步行速度較快時，以原本的為準）"));
+        minimumLine.body.append(row.extra.walkMinimum, element("span", "user-content-choice-text", "呎（選填；角色原本的步行速度較快時，以原本的為準）"));
         panel.append(minimumLine.line, fieldMessages.get(row.extra.walkMinimum));
         row.extra.modes.swim.select.setAttribute("aria-describedby", message.id);
         fieldMessages.set(row.extra.modes.swim.select, message);
@@ -612,7 +612,7 @@ const createUserEditorGrants = ({
         row.extra.condition = conditionSelect(`${prefix}-grant-ac-condition-${index}`, [["", "一律"],
           ...(itemEffects ? ["unarmored"] : BONUS_CONDITIONS.acBonus).map(id => [id, BONUS_CONDITION_LABELS[id]])], value?.condition);
         const conditionLine = compactLine("條件", row.extra.condition);
-        const equipmentNote = getEffects().element("p", "user-content-note");
+        const equipmentNote = element("p", "user-content-note");
         panel.append(compactLine("加值", ...row.extra.value.nodes).line, conditionLine.line, equipmentNote);
         row.syncItemKind = () => {
           const kind = itemEffects ? itemKind() : "";
@@ -634,12 +634,12 @@ const createUserEditorGrants = ({
         row.extra.ability.setAttribute("aria-label", "另一項屬性");
         row.extra.base = numberInput(`${prefix}-grant-unarmored-base-${index}`, Number.isInteger(current.base) ? current.base : 13, UNARMORED_AC_BASE.min, UNARMORED_AC_BASE.max);
         row.extra.base.setAttribute("aria-label", "固定數字");
-        row.extra.baseUnit = getEffects().element("span", "user-content-choice-text", "＋敏捷");
+        row.extra.baseUnit = element("span", "user-content-choice-text", "＋敏捷");
         row.extra.condition = conditionSelect(`${prefix}-grant-unarmored-condition-${index}`, [["noArmor", "沒穿護甲時（可以拿盾牌）"],
           ["unarmored", BONUS_CONDITION_LABELS.unarmored]], current.condition);
         const conditionLine = compactLine("條件", row.extra.condition);
         panel.append(compactLine("算法", row.extra.kind, row.extra.ability, row.extra.base, row.extra.baseUnit).line, fieldMessages.get(row.extra.base),
-          conditionLine.line, getEffects().element("p", "user-content-note", itemEffects ? "沒穿護甲時的基礎 AC（加敏捷調整值），和職業的無甲防禦比較，用最高的那一個。"
+          conditionLine.line, element("p", "user-content-note", itemEffects ? "沒穿護甲時的基礎 AC（加敏捷調整值），和職業的無甲防禦比較，用最高的那一個。"
             : "和職業的無甲防禦、魔法物品的基礎 AC 比較，用最高的那一個。"));
         // 自訂物品照內建魔法物品（大法師法袍）：只有「固定數字＋敏捷」，沒穿護甲時算。
         if (itemEffects) {
@@ -657,7 +657,7 @@ const createUserEditorGrants = ({
         row.extra.kind.addEventListener("change", syncKind);
         syncKind();
       }
-      if (key === "mediumArmorDexMax") panel.append(getEffects().element("p", "user-content-note", "中甲的敏捷調整值最多加到 +3（原本 +2）。"));
+      if (key === "mediumArmorDexMax") panel.append(element("p", "user-content-note", "中甲的敏捷調整值最多加到 +3（原本 +2）。"));
       // 7b：豁免加值（全部豁免／指定豁免）、檢定加值（所有屬性檢定／指定技能）、先攻加值；範圍那一欄叫「適用」。
       if (key === "saveBonus" || key === "checkBonus") {
         const save = key === "saveBonus";
@@ -669,7 +669,7 @@ const createUserEditorGrants = ({
         const pickLine = compactLine("");
         if (save) {
           row.extra.saves = ABILITIES.map(([ability, text]) => compactCheck(`${prefix}-grant-save-${index}-${ability}`, ability, Boolean(range?.includes(ability)), text));
-          const wrap = getEffects().element("div", "user-content-ticks");
+          const wrap = element("div", "user-content-ticks");
           row.extra.saves.forEach(check => wrap.appendChild(check.label));
           pickLine.body.appendChild(wrap);
           row.extra.rangeMessage = attachFieldMessage(row.extra.saves[0].input);
@@ -691,7 +691,7 @@ const createUserEditorGrants = ({
         const syncRange = () => { pickLine.line.hidden = !row.extra.some.input.checked; };
         [row.extra.all.input, row.extra.some.input].forEach(input => input.addEventListener("change", syncRange));
         syncRange();
-        if (!save) panel.append(getEffects().element("p", "user-content-note", "所有屬性檢定也加在先攻。"));
+        if (!save) panel.append(element("p", "user-content-note", "所有屬性檢定也加在先攻。"));
       }
       if (key === "initiativeBonus") {
         row.extra.value = bonusValueControl(`${prefix}-grant-initiative-value-${index}`, value?.value, "先攻加值", { numbersOnly: itemEffects });
@@ -710,12 +710,12 @@ const createUserEditorGrants = ({
         row.extra.bonus.setAttribute("aria-label", "增加多少");
         row.extra.max = numberInput(`${prefix}-grant-ability-max-${index}`, Number.isInteger(current.max) ? current.max : 22, ABILITY_SCORE_EFFECT.min, ABILITY_SCORE_EFFECT.max);
         row.extra.max.setAttribute("aria-label", "最高多少");
-        const plus = getEffects().element("span", "user-content-choice-text", "+");
-        const maxText = getEffects().element("span", "user-content-choice-text", "最高");
+        const plus = element("span", "user-content-choice-text", "+");
+        const maxText = element("span", "user-content-choice-text", "最高");
         panel.append(compactLine("屬性", row.extra.ability, row.extra.mode).line,
           compactLine("數值", row.extra.set, plus, row.extra.bonus, maxText, row.extra.max).line,
           fieldMessages.get(row.extra.set), fieldMessages.get(row.extra.bonus), fieldMessages.get(row.extra.max),
-          getEffects().element("p", "user-content-note", "設為：屬性值比這個低時改成這個數字。增加：加上這個數字，但不超過最高。"));
+          element("p", "user-content-note", "設為：屬性值比這個低時改成這個數字。增加：加上這個數字，但不超過最高。"));
         const syncMode = () => {
           const set = row.extra.mode.value === "set";
           row.extra.set.hidden = !set;
@@ -751,7 +751,7 @@ const createUserEditorGrants = ({
           row.extra.extraDice.setAttribute("aria-label", "額外傷害骰");
           row.extra.extraType.setAttribute("aria-label", "額外傷害類型");
           panel.append(compactLine("額外傷害骰", row.extra.extraDice).line, compactLine("額外傷害類型", row.extra.extraType).line);
-          panel.append(getEffects().element("p", "user-content-note", "只加在拿著這件武器的攻擊。"));
+          panel.append(element("p", "user-content-note", "只加在拿著這件武器的攻擊。"));
         }
       }
       // 法術各欄可選固定數字或「不加」，治療量另可選骰式。
@@ -774,7 +774,7 @@ const createUserEditorGrants = ({
         row.extra.condition = conditionSelect(`${prefix}-grant-speed-condition-${index}`, [["", "一律"],
           ...BONUS_CONDITIONS.speedBonus.map(id => [id, BONUS_CONDITION_LABELS[id]])], value?.condition);
         const conditionLine = compactLine("條件", row.extra.condition);
-        panel.append(compactLine("加值", getEffects().element("span", "user-content-choice-text", "+"), row.extra.feet, getEffects().element("span", "user-content-choice-text", "呎")).line,
+        panel.append(compactLine("加值", element("span", "user-content-choice-text", "+"), row.extra.feet, element("span", "user-content-choice-text", "呎")).line,
           fieldMessages.get(row.extra.feet), conditionLine.line);
         // 自訂物品的速度加值沒有條件（生效就算）。
         if (itemEffects) {
@@ -789,8 +789,8 @@ const createUserEditorGrants = ({
         row.extra.amount = numberInput(`${prefix}-grant-hp-value-${index}`, fixed ? value.fixed : value?.perLevel || 1, 1, fixed ? HIT_POINT_BONUS.fixed : HIT_POINT_BONUS.perLevel);
         row.extra.amount.setAttribute("aria-label", "最大 HP 加多少");
         row.extra.kind.addEventListener("change", () => { row.extra.amount.max = String(HIT_POINT_BONUS[row.extra.kind.value]); });
-        panel.append(compactLine("加值", row.extra.kind, getEffects().element("span", "user-content-choice-text", "+"), row.extra.amount).line, fieldMessages.get(row.extra.amount),
-          getEffects().element("p", "user-content-note", perLevelHpNote || (itemEffects ? "每級依角色總等級計算，固定加值只加一次。" : "每級：專長、種族照角色等級，子職照職業等級。")));
+        panel.append(compactLine("加值", row.extra.kind, element("span", "user-content-choice-text", "+"), row.extra.amount).line, fieldMessages.get(row.extra.amount),
+          element("p", "user-content-note", perLevelHpNote || (itemEffects ? "每級依角色總等級計算，固定加值只加一次。" : "每級：專長、種族照角色等級，子職照職業等級。")));
 
       }
       if (row.count) panel.append(fieldMessages.get(row.count));
@@ -1132,7 +1132,7 @@ const createUserEditorGrants = ({
     const describeGrantRow = row => {
       const value = readGrantRow(row);
       // 左邊已經寫了項目名稱，摘要拿掉開頭的「豁免熟練：」這類字頭。
-      return Object.keys(value).length ? getEffects().grantItemText(row.key, value, [], { abilityMax: abilityMax(), stateGrants, item: itemEffects }).replace(/^[^：（]+：/u, "") : "";
+      return Object.keys(value).length ? grantItemText(row.key, value, [], { abilityMax: abilityMax(), stateGrants, item: itemEffects }).replace(/^[^：（]+：/u, "") : "";
     };
 
     // 既有的給予各一行（收起）。

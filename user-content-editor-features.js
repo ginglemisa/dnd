@@ -14,6 +14,7 @@ const createUserEditorFeatures = ({
     OPTION_CHANGE_LABELS, spellListHasCantrips, CLASS_ALCHEMY_BANKS, CLASS_ARMOR_MODE_TARGETS,
     classFeatureAllowsGrant, classOptionAllowsGrant, CLASS_CRAFTING_MAX, CLASS_CRAFTING_EXPIRY
   },
+  effects: { element },
   fields: {
     tableCellFromInput, counter, fieldMessages, attachFieldMessage, setFieldMessage, textInput, numberInput,
     labeled, attachNameTips, selectInput, choice, compactLine
@@ -23,8 +24,7 @@ const createUserEditorFeatures = ({
   actionEditor: {
     createFeatureStateEditor, createFeatureResourceEditor, createFeatureActionsEditor, createStateGrantEditor,
     createHintEditor
-  },
-  getEffects
+  }
 }) => {
   function createClassFeatureGrantEditor({ prefix, value }) {
     let fieldIndex = 0;
@@ -115,19 +115,19 @@ const createUserEditorFeatures = ({
   }
 
   function createClassAlchemyEditor(prefix, index, value) {
-    const box = getEffects().element("div", "user-content-box user-content-compact");
+    const box = element("div", "user-content-box user-content-compact");
     const toggle = choice("checkbox", { id: `${prefix}-alchemy-enabled-${index}`, checked: Boolean(value), text: "調製藥劑" });
     const templateError = "請至少為一個方案選擇成品模板。";
     const message = attachFieldMessage(toggle.input);
-    const missingHint = getEffects().element("p", "user-content-note", "也可取消勾選「調製藥劑」。");
+    const missingHint = element("p", "user-content-note", "也可取消勾選「調製藥劑」。");
     const bank = selectInput(`${prefix}-alchemy-bank-${index}`, Object.entries(CLASS_ALCHEMY_BANKS), value?.bank || "none");
     const minLevel = selectInput(`${prefix}-alchemy-min-level-${index}`, [["", "請選擇"],
       ...Array.from({ length: SPELL_LEVEL_MAX }, (_, index) => [String(index + 1), `${index + 1} 環`])], String(value?.minLevel ?? ""));
     attachFieldMessage(bank);
     attachFieldMessage(minLevel);
     const selected = labeled("最低法術環階", minLevel);
-    const settings = getEffects().element("div", "user-content-list");
-    settings.append(getEffects().element("p", "user-content-note", "至少要有一個設定成品模板的方案。角色須先學會方案，才能調製。"),
+    const settings = element("div", "user-content-list");
+    settings.append(element("p", "user-content-note", "至少要有一個設定成品模板的方案。角色須先學會方案，才能調製。"),
       labeled("可用的法術位", bank), selected);
     box.append(toggle.row, message, missingHint, settings);
     let hasOptionSet = false;
@@ -168,13 +168,13 @@ const createUserEditorFeatures = ({
     let itemSeq = Math.max(set0?.itemSeq || value.optionSetSeq || 0, ...(set0?.items || []).map(item => item.n));
     let items = [];
     let enabled = Boolean(set0);
-    const wrap = getEffects().element("div", "user-subclass-optionset-wrap");
-    const addSet = getEffects().element("button", "user-content-add user-subclass-optionset__add", "＋ 加上選項清單，讓玩家挑選");
+    const wrap = element("div", "user-subclass-optionset-wrap");
+    const addSet = element("button", "user-content-add user-subclass-optionset__add", "＋ 加上選項清單，讓玩家挑選");
     addSet.type = "button";
-    const box = getEffects().element("fieldset", "user-content-box user-content-compact user-subclass-optionset");
-    box.appendChild(getEffects().element("legend", "", "選項清單"));
+    const box = element("fieldset", "user-content-box user-content-compact user-subclass-optionset");
+    box.appendChild(element("legend", "", "選項清單"));
     const radio = (mode, text) => {
-      const label = getEffects().element("label", "user-content-tick");
+      const label = element("label", "user-content-tick");
       const input = document.createElement("input");
       input.type = "radio";
       input.name = `${prefix}-optionset-mode-${index}`;
@@ -187,7 +187,7 @@ const createUserEditorFeatures = ({
     };
     const singleRadio = radio("single", "只選 1 項");
     const learnRadio = radio("learn", "自訂項數");
-    const ticks = getEffects().element("div", "user-content-ticks");
+    const ticks = element("div", "user-content-ticks");
     ticks.append(singleRadio.label, learnRadio.label);
     const kindLine = compactLine("玩家能選幾項？", ticks);
     kindLine.line.setAttribute("role", "radiogroup");
@@ -214,29 +214,29 @@ const createUserEditorFeatures = ({
     const countColumn = selectInput(`${prefix}-optionset-column-${index}`, [], "");
     countColumn.setAttribute("aria-label", "決定可選項數的等級表欄位");
     attachFieldMessage(countColumn);
-    const countUnit = getEffects().element("span", "user-content-choice-text", "項");
-    const countNote = getEffects().element("span", "user-content-note user-subclass-optionset__levels");
+    const countUnit = element("span", "user-content-choice-text", "項");
+    const countNote = element("span", "user-content-note user-subclass-optionset__levels");
     const countLine = compactLine("項數設定", countKind, countNumber, countUnit, countColumn, countNote);
     [countNumber, countColumn].forEach(input => countLine.line.appendChild(fieldMessages.get(input)));
-    const modeNote = getEffects().element("div", "user-subclass-optionset__guide");
-    const craftingSettings = getEffects().element("div", "user-content-name-row");
+    const modeNote = element("div", "user-subclass-optionset__guide");
+    const craftingSettings = element("div", "user-content-name-row");
     const craftingLimit = createTemplateEditor && numberInput(`${prefix}-crafting-limit-${index}`, value.crafting?.limit ?? 1, 1, CLASS_CRAFTING_MAX);
     const craftingExpiry = createTemplateEditor && selectInput(`${prefix}-crafting-expiry-${index}`,
       Object.entries(CLASS_CRAFTING_EXPIRY), value.crafting?.expiry ?? "nextLongRest");
     const alchemy = createTemplateEditor ? createClassAlchemyEditor(prefix, index, value.alchemy) : null;
     if (createTemplateEditor) craftingSettings.append(labeled("最多同時保有", craftingLimit), labeled("期限", craftingExpiry));
-    const listHead = getEffects().element("div", "user-content-section__head");
-    const listCount = getEffects().element("span", "user-content-counter");
-    const textTotal = getEffects().element("div", "user-content-note");
-    const listTitle = getEffects().element("span", "user-subclass-optionset__title", "填寫選項");
+    const listHead = element("div", "user-content-section__head");
+    const listCount = element("span", "user-content-counter");
+    const textTotal = element("div", "user-content-note");
+    const listTitle = element("span", "user-subclass-optionset__title", "填寫選項");
     listHead.append(listTitle, listCount);
-    const list = getEffects().element("div", "user-content-list user-subclass-optionset__items");
-    const addItem = getEffects().element("button", "user-content-add", "＋ 新增選項");
+    const list = element("div", "user-content-list user-subclass-optionset__items");
+    const addItem = element("button", "user-content-add", "＋ 新增選項");
     addItem.id = `${prefix}-optionset-add-${index}`;
     addItem.type = "button";
-    const removeSet = getEffects().element("button", "user-content-item__remove", "移除整份清單");
+    const removeSet = element("button", "user-content-item__remove", "移除整份清單");
     removeSet.type = "button";
-    const tools = getEffects().element("div", "user-content-tools");
+    const tools = element("div", "user-content-tools");
     tools.append(addItem, removeSet);
     box.append(kindLine.line, changeLine.line, countLine.line);
     if (armorModes) box.append(armorToggle.row, armorTargetField);
@@ -281,25 +281,25 @@ const createUserEditorFeatures = ({
       } else if (mode() === "learn") {
         const count = Number(countNumber.value);
         if (isInt(count, 1, items.length)) {
-          modeNote.replaceChildren(getEffects().element("strong", "", `玩家從 ${items.length} 項中選 ${count} 項`),
+          modeNote.replaceChildren(element("strong", "", `玩家從 ${items.length} 項中選 ${count} 項`),
             "升級時可以換掉 1 項。想提供更多選擇，請在清單底部新增選項。");
         } else modeNote.textContent = `目前有 ${items.length} 個選項。請填入 1～${items.length}，或先新增選項。`;
       } else if (hasChoice) {
-        const heading = getEffects().element("strong", "", `玩家從 ${items.length} 項中選 1 項`);
+        const heading = element("strong", "", `玩家從 ${items.length} 項中選 1 項`);
         modeNote.replaceChildren(heading, ...items.map(({ name, playerChoice }, position) => {
           const label = name.value.trim() || `選項 ${position + 1}`;
-          return getEffects().element("div", "", `${label} → ${playerChoice.selectedOptions[0].textContent}`);
+          return element("div", "", `${label} → ${playerChoice.selectedOptions[0].textContent}`);
         }));
       } else if (classChoices && items.length === 2 && items.some(item => !item.name.value.trim())) {
-        modeNote.replaceChildren(getEffects().element("strong", "", "二選一範例"),
+        modeNote.replaceChildren(element("strong", "", "二選一範例"),
           "填好名稱和說明就能二選一。若要再選專長或戲法，請用下拉選單。",
-          getEffects().element("div", "", "戰鬥訓練 → 選 1 個戰鬥風格專長"),
-          getEffects().element("div", "", "自然之聲 → 選 2 種德魯伊戲法"));
+          element("div", "", "戰鬥訓練 → 選 1 個戰鬥風格專長"),
+          element("div", "", "自然之聲 → 選 2 種德魯伊戲法"));
       } else {
         modeNote.textContent = `玩家在職業頁從 ${items.length} 項中選 1 項，角色卡只會套用該項的效果。`;
       }
       if (hasChoice && (usingArmorMode() || mode() === "learn")) {
-        modeNote.appendChild(getEffects().element("strong", "", "儲存後會移除各選項的專長與戲法設定。要保留設定，請選「只選 1 項」並取消護甲模式。"));
+        modeNote.appendChild(element("strong", "", "儲存後會移除各選項的專長與戲法設定。要保留設定，請選「只選 1 項」並取消護甲模式。"));
       }
     }
 
@@ -365,20 +365,20 @@ const createUserEditorFeatures = ({
     function addOptionItem(item = null, focus = false) {
       const itemIndex = nextIndex();
       const current = item || { n: ++itemSeq, name: "", text: "" };
-      const fieldset = getEffects().element("fieldset", "user-content-item user-subclass-option-item");
-      const legend = getEffects().element("span", "user-content-item__legend");
+      const fieldset = element("fieldset", "user-content-item user-subclass-option-item");
+      const legend = element("span", "user-content-item__legend");
       legend.id = `${prefix}-option-title-${itemIndex}`;
       fieldset.setAttribute("aria-labelledby", legend.id);
-      const head = getEffects().element("div", "user-subclass-option-item__tools");
+      const head = element("div", "user-subclass-option-item__tools");
       const iconButton = (text, label) => {
-        const button = getEffects().element("button", "user-content-icon-button", text);
+        const button = element("button", "user-content-icon-button", text);
         button.type = "button";
         button.setAttribute("aria-label", label);
         return button;
       };
       const up = iconButton("↑", "上移這個選項");
       const down = iconButton("↓", "下移這個選項");
-      const remove = getEffects().element("button", "user-content-item__remove", "刪除");
+      const remove = element("button", "user-content-item__remove", "刪除");
       remove.type = "button";
       remove.setAttribute("aria-label", "刪除這個選項");
       head.append(legend, up, down, remove);
@@ -400,8 +400,8 @@ const createUserEditorFeatures = ({
         playerChoice.addEventListener("change", syncGuide);
       }
       let grantEditor = null;
-      const grantBox = getEffects().element("div", "user-subclass-option-item__grants");
-      const addGrant = getEffects().element("button", "user-content-add", "＋ 設定角色卡自動套用的效果");
+      const grantBox = element("div", "user-subclass-option-item__grants");
+      const addGrant = element("button", "user-content-add", "＋ 設定角色卡自動套用的效果");
       addGrant.type = "button";
       const showGrants = () => {
         if (!grantEditor) {
@@ -532,7 +532,7 @@ const createUserEditorFeatures = ({
   function createFeatureTableEditor({ prefix, draft, nextIndex, onChange, collapsible = false }) {
     let tableSeq = Math.max(draft.tableSeq || 0, ...(draft.table || []).map(column => column.n));
     let tableColumns = [];
-    const tableSection = getEffects().element(collapsible ? "details" : "section", "user-content-section user-subclass-table");
+    const tableSection = element(collapsible ? "details" : "section", "user-content-section user-subclass-table");
     const allColumns = new Map();
     let ready = false;
     let columnCache = null;
@@ -540,36 +540,36 @@ const createUserEditorFeatures = ({
       columnCache = null;
       if (ready) onChange();
     };
-    const tableHead = getEffects().element("div", "user-content-section__head");
-    const heading = getEffects().element("summary", "", "等級表（選填）");
-    const tableCount = getEffects().element("span", "user-content-counter");
-    tableHead.append(getEffects().element("h3", "user-content-section__title", "等級表（選填）"), tableCount);
-    const tableColumnList = getEffects().element("div", "user-subclass-table__columns");
-    const addColumn = getEffects().element("button", "user-content-add", "＋新增一欄");
+    const tableHead = element("div", "user-content-section__head");
+    const heading = element("summary", "", "等級表（選填）");
+    const tableCount = element("span", "user-content-counter");
+    tableHead.append(element("h3", "user-content-section__title", "等級表（選填）"), tableCount);
+    const tableColumnList = element("div", "user-subclass-table__columns");
+    const addColumn = element("button", "user-content-add", "＋新增一欄");
     addColumn.type = "button";
-    const columnLimitNote = getEffects().element("span", "user-content-note", `最多 ${SUBCLASS_LIMITS.tableColumns} 欄`);
-    const tableTools = getEffects().element("div", "user-content-tools");
+    const columnLimitNote = element("span", "user-content-note", `最多 ${SUBCLASS_LIMITS.tableColumns} 欄`);
+    const tableTools = element("div", "user-content-tools");
     tableTools.append(addColumn, columnLimitNote);
-    const tableGrid = getEffects().element("table", "user-subclass-table__grid");
+    const tableGrid = element("table", "user-subclass-table__grid");
     tableGrid.hidden = true;
-    const empty = getEffects().element("p", "user-content-note", "還沒有等級表欄位。");
-    const referenceMessage = getEffects().element("p", "user-content-field-message");
+    const empty = element("p", "user-content-note", "還沒有等級表欄位。");
+    const referenceMessage = element("p", "user-content-field-message");
     referenceMessage.tabIndex = -1;
     referenceMessage.dataset.kind = "error";
     referenceMessage.hidden = true;
-    const gridWrap = getEffects().element("div", "option-library-table-wrap");
+    const gridWrap = element("div", "option-library-table-wrap");
     gridWrap.setAttribute("role", "region");
     gridWrap.setAttribute("aria-label", "等級表欄值");
     gridWrap.tabIndex = 0;
     gridWrap.append(tableGrid);
     if (collapsible) {
       tableSection.append(heading,
-        getEffects().element("p", "user-content-note", "只填數值改變的等級；之後各級會沿用。第一個值之前沒有數值。"),
-        getEffects().element("p", "user-content-note", "例如 3、d6、2d6。數字與骰子請分欄。整數欄可用於次數或能力選項數。"),
+        element("p", "user-content-note", "只填數值改變的等級；之後各級會沿用。第一個值之前沒有數值。"),
+        element("p", "user-content-note", "例如 3、d6、2d6。數字與骰子請分欄。整數欄可用於次數或能力選項數。"),
         referenceMessage, empty, tableColumnList, tableTools, gridWrap);
     } else {
-      tableSection.append(tableHead, getEffects().element("p", "user-content-note", "像職業特性表：每一欄是一個會隨等級變化的數值，只在數值改變的那一級填，之後的等級會自動沿用（灰字）。"),
-        getEffects().element("p", "user-content-note", "例如野蠻人的「狂暴次數」1 級填 2、3 級填 3；吟遊詩人的「激勵骰」1 級填 d6、5 級填 d8；盜賊的「偷襲」1 級填 1d6、3 級填 2d6。"),
+      tableSection.append(tableHead, element("p", "user-content-note", "像職業特性表：每一欄是一個會隨等級變化的數值，只在數值改變的那一級填，之後的等級會自動沿用（灰字）。"),
+        element("p", "user-content-note", "例如野蠻人的「狂暴次數」1 級填 2、3 級填 3；吟遊詩人的「激勵骰」1 級填 d6、5 級填 d8；盜賊的「偷襲」1 級填 1d6、3 級填 2d6。"),
         tableColumnList, tableTools, tableGrid);
     }
 
@@ -603,13 +603,13 @@ const createUserEditorFeatures = ({
       empty.hidden = Boolean(tableColumns.length);
       const head = document.createElement("thead");
       const headRow = document.createElement("tr");
-      headRow.appendChild(getEffects().element("th", "", "等級"));
-      tableColumns.forEach(column => headRow.appendChild(getEffects().element("th", "", column.label.value.trim() || `欄 ${tableColumns.indexOf(column) + 1}`)));
+      headRow.appendChild(element("th", "", "等級"));
+      tableColumns.forEach(column => headRow.appendChild(element("th", "", column.label.value.trim() || `欄 ${tableColumns.indexOf(column) + 1}`)));
       head.appendChild(headRow);
       const body = document.createElement("tbody");
       for (let level = 1; level <= MAX_LEVEL; level += 1) {
         const row = document.createElement("tr");
-        row.appendChild(getEffects().element("th", "", String(level)));
+        row.appendChild(element("th", "", String(level)));
         tableColumns.forEach(column => {
           const cell = document.createElement("td");
           cell.appendChild(column.cells[level - 1]);
@@ -648,13 +648,13 @@ const createUserEditorFeatures = ({
     function addTableColumn(column = null, focus = false) {
       const index = nextIndex();
       const value = column || { n: ++tableSeq, label: "", values: [] };
-      const wrap = getEffects().element("div", "user-subclass-table__column");
-      const legend = getEffects().element("span", "user-subclass-table__legend");
+      const wrap = element("div", "user-subclass-table__column");
+      const legend = element("span", "user-subclass-table__legend");
       const label = textInput(`${prefix}-table-label-${index}`, value.label, SUBCLASS_LIMITS.tableLabel);
       label.setAttribute("aria-label", "欄名");
       label.placeholder = collapsible ? "欄名，例如 潮紋次數" : "欄名，例如 鏽紋骰";
-      const kindNote = getEffects().element("span", "user-subclass-table__kind");
-      const remove = getEffects().element("button", "user-content-item__remove", "刪除這欄");
+      const kindNote = element("span", "user-subclass-table__kind");
+      const remove = element("button", "user-content-item__remove", "刪除這欄");
       remove.type = "button";
       const storedRows = new Map((value.values || []).map(row => [row.level, row]));
       const cells = Array.from({ length: MAX_LEVEL }, (_, levelIndex) => {

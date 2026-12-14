@@ -18,9 +18,9 @@ const createUserContentMerge = ({
     createWorkId, createFeatId, createSpellId, createSubclassId, createRaceId, createBackgroundId,
     createClassOptionId, createCreatureId, createItemId
   },
-  getCharacterClasses,
-  getCatalogs,
-  getOptions
+  characterClasses: { builtinClassEntries },
+  catalogs: { builtinBackgroundNameList },
+  options: { builtinClassOptionNames }
 }) => {
   // 同名時名稱加遞增的編號「(2)」「(3)」，不疊成「(2)(2)」。
   function numberedName(name, taken, reserved = () => false) {
@@ -354,7 +354,7 @@ const createUserContentMerge = ({
     if (plan.fail) return plan.fail;
     const { movedClasses, movedSpells } = plan;
     const remapGrantedSpells = holder => remapGrantedSpellIds(holder, id => movedSpells.get(id) || id);
-    const classNames = new Set([...next.classes.map(record => record.name), ...getCharacterClasses().builtinClassEntries().map(([, rules]) => rules.name)]);
+    const classNames = new Set([...next.classes.map(record => record.name), ...builtinClassEntries().map(([, rules]) => rules.name)]);
     for (const { record, id, existing } of plan.classes) {
       if (existing) {
         report.skipped += 1;
@@ -475,7 +475,7 @@ const createUserContentMerge = ({
     next.backgrounds = next.backgrounds || [];
     const backgroundIds = new Set([...next.backgrounds, ...source.backgrounds].map(background => background.id));
     const movedBackgrounds = new Map();
-    const builtinBackgroundNames = getCatalogs().builtinBackgroundNameList();
+    const builtinBackgroundNames = builtinBackgroundNameList();
     for (const background of source.backgrounds || []) {
       const incoming = movedIds.has(background.feat.id) ? { ...background, feat: { ...background.feat, id: movedIds.get(background.feat.id) } } : background;
       const existing = next.backgrounds.find(item => item.id === incoming.id);
@@ -533,7 +533,7 @@ const createUserContentMerge = ({
         copy.id = createClassOptionId(optionIds);
         movedOptionIds.set(option.id, copy.id);
       }
-      const taken = new Set([...next.classOptions.filter(item => item.kind === copy.kind).map(item => item.name), ...getOptions().builtinClassOptionNames(copy.kind)]);
+      const taken = new Set([...next.classOptions.filter(item => item.kind === copy.kind).map(item => item.name), ...builtinClassOptionNames(copy.kind)]);
       if (taken.has(copy.name)) copy.name = numberedName(copy.name, taken);
       if (!copy.name) return { fail: { reason: "invalid" } };
       optionIds.add(copy.id);

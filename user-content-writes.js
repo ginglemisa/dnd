@@ -13,9 +13,9 @@ const createUserContentWrites = ({
   classValidation: { classSubclassResource, subclassActionUseValid, classCanCast, normalizeClass },
   validation: { isBuiltInSpellName, normalizeSpell, optionLibraryClassReferenceProblem },
   ids: { createSpellId },
-  getCharacterClasses,
-  getCatalogs,
-  getOptions
+  characterClasses: { builtinClassEntries },
+  catalogs: { setTransientBackgrounds },
+  options: { afterClassOptionChange, afterLibraryChange }
 }) => {
   function saveClass(value, { previous } = {}) {
     const record = normalizeClass(value);
@@ -57,7 +57,7 @@ const createUserContentWrites = ({
       const classes = current.classes.filter(item => item.id !== id);
       if (record) {
         if (!existing && classes.length >= ADD_LIMITS.classes) return { fail: { reason: "limit", kind: "classes", limit: ADD_LIMITS.classes } };
-        const others = new Set([...classes.map(item => item.name), ...getCharacterClasses().builtinClassEntries().map(([, rules]) => rules.name)]);
+        const others = new Set([...classes.map(item => item.name), ...builtinClassEntries().map(([, rules]) => rules.name)]);
         if (record.name !== existing?.name && others.has(record.name)) return { fail: { reason: "name" } };
         const conflicts = current.subclasses.filter(item => item.class === id)
           .map(item => ({ id: item.id, name: item.name, features: item.features
@@ -249,7 +249,7 @@ const createUserContentWrites = ({
     }, { expectedRevision });
     if (result.ok) {
       // 寫進內容庫之後，同 ID 的暫時背景（本機搬家沒寫進去的）就不需要了。
-      if (session.transientBackgrounds.some(item => item.id === background.id)) getCatalogs().setTransientBackgrounds(session.transientBackgrounds.filter(item => item.id !== background.id));
+      if (session.transientBackgrounds.some(item => item.id === background.id)) setTransientBackgrounds(session.transientBackgrounds.filter(item => item.id !== background.id));
       refreshBackgroundSheet();
       globalScope.saveAllFields?.();
     }
@@ -278,7 +278,7 @@ const createUserContentWrites = ({
       return { next: { ...current, classOptions } };
     }, { expectedRevision });
     if (result.ok) {
-      getOptions().afterClassOptionChange();
+      afterClassOptionChange();
       refreshSheet();
     }
     return result;
@@ -298,7 +298,7 @@ const createUserContentWrites = ({
       return { next: { ...current, optionLibraries } };
     }, { expectedRevision });
     if (result.ok) {
-      getOptions().afterLibraryChange();
+      afterLibraryChange();
       refreshSheet();
     }
     return result;

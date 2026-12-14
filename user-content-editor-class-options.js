@@ -16,6 +16,8 @@ const createUserEditorClassOptions = ({
   templates: { DICE_TEMPLATE_MAX_LENGTH, parseDiceTemplate, classOptionNameContext },
   validation: { normalizeClassOption },
   ids: { createClassOptionId },
+  effects: { element },
+  options: { classOptionById, classOptionsOfKind, builtinClassOptionNames, afterClassOptionChange },
   writes: { commitClassOption },
   fields: {
     readResolutionField, writeFailureMessage, counters, counter, fieldMessages, setFieldMessage, textInput,
@@ -24,9 +26,7 @@ const createUserEditorClassOptions = ({
   },
   grantEditor: { grantExpanders, createGrantEditor },
   spellEditor: { spellChooserField, spellPaymentFields },
-  actionEditor: { defaultStateChoices, createStateGrantEditor, createHintEditor },
-  getOptions,
-  getEffects
+  actionEditor: { defaultStateChoices, createStateGrantEditor, createHintEditor }
 }) => {
   // ── 自訂職業選項的編輯視窗（「自創房規資料庫」總覽的職業選項組進來；入口只在總覽，21.6） ──
 
@@ -35,7 +35,7 @@ const createUserEditorClassOptions = ({
   async function confirmClassOptionDelete(option, trigger) {
     const label = CLASS_OPTION_KINDS[option.kind].label;
     const restore = DELETE_RESTORE_TEXT;
-    const dependents = getOptions().classOptionsOfKind("invocation").filter(other => other.id !== option.id && other.prereq?.invocation === option.id).map(other => other.name);
+    const dependents = classOptionsOfKind("invocation").filter(other => other.id !== option.id && other.prereq?.invocation === option.id).map(other => other.name);
     const dependentText = dependents.length ? `有 ${dependents.length} 個自創魔能祈喚把它當先決條件：${dependents.join("、")}。刪除後，這些作品的這項先決條件將無法符合。` : "";
     const message = classOptionInUse(option.id)
       ? `目前角色已勾選「${option.name}」。刪除後會取消勾選，角色卡也無法再選用這個作品。${dependentText}${restore}`
@@ -62,11 +62,11 @@ const createUserEditorClassOptions = ({
    */
   async function openClassOptionEditor(optionId = null, kind = "invocation", trigger = null) {
     if (globalScope.SHARE_MODE === true || session.writesLocked || session.libraryStatus !== "ok") return false;
-    const existing = optionId ? getOptions().classOptionById(optionId) : null;
+    const existing = optionId ? classOptionById(optionId) : null;
     if (optionId && !existing) return false;
     const optionKind = existing?.kind || (Object.hasOwn(CLASS_OPTION_KINDS, kind) ? kind : "invocation");
     // 新增的上限照種類（魔能祈喚 10、超魔法 5；21.37）。
-    if (!existing && getOptions().classOptionsOfKind(optionKind).length >= CLASS_OPTION_ADD_LIMITS[optionKind]) return false;
+    if (!existing && classOptionsOfKind(optionKind).length >= CLASS_OPTION_ADD_LIMITS[optionKind]) return false;
     const definition = CLASS_OPTION_KINDS[optionKind];
     const invocation = optionKind === "invocation";
     const draft = existing ? copyState(existing) : { kind: optionKind, name: "", text: "", ...(invocation ? {} : { cost: 1 }) };
@@ -80,42 +80,42 @@ const createUserEditorClassOptions = ({
     const fields = {};
     const editorContext = () => classOptionNameContext(optionKind);
 
-    const content = getEffects().element("div", "user-content-form user-class-option-form");
-    const notice = getEffects().element("div", "user-library-banner");
+    const content = element("div", "user-content-form user-class-option-form");
+    const notice = element("div", "user-library-banner");
     notice.setAttribute("role", "status");
     notice.hidden = true;
     // 若草稿的說明超過目前上限，完整顯示以便編輯。
     const overText = Math.max(0, (draft.text || "").length - CLASS_OPTION_LIMITS.editText);
     if (overText) {
-      const over = getEffects().element("div", "user-library-banner user-library-banner--warning option-library-over");
+      const over = element("div", "user-library-banner user-library-banner--warning option-library-over");
       over.setAttribute("role", "status");
-      over.append(getEffects().element("strong", "", "說明超過字數上限"),
-        getEffects().element("span", "", `這個${definition.label}的說明有 ${draft.text.length} 字，目前上限為 ${CLASS_OPTION_LIMITS.editText} 字。現有內容可以照常使用；若要儲存修改，請先刪減 ${overText} 字。`));
+      over.append(element("strong", "", "說明超過字數上限"),
+        element("span", "", `這個${definition.label}的說明有 ${draft.text.length} 字，目前上限為 ${CLASS_OPTION_LIMITS.editText} 字。現有內容可以照常使用；若要儲存修改，請先刪減 ${overText} 字。`));
       content.appendChild(over);
     }
-    content.append(notice, getEffects().element("p", "user-content-intro", invocation
+    content.append(notice, element("p", "user-content-intro", invocation
       ? "說明文字僅供閱讀，網站不會自動計算。需要角色卡自動套用的效果，請在「給予」或「給予法術」中設定。"
       : "說明文字僅供閱讀，網站不會自動計算。「消耗」的術法點會在跑團使用時扣除。"));
-    content.appendChild(getEffects().element("p", "user-content-note", `這個${definition.label}會加在官方清單的最後，供${classLabel(definition.classId)}選用。`));
+    content.appendChild(element("p", "user-content-note", `這個${definition.label}會加在官方清單的最後，供${classLabel(definition.classId)}選用。`));
 
     const nameAllowance = draft.name.length - nameBase(draft.name).length;
     fields.name = textInput("user-co-name", draft.name, LIMITS.name + nameAllowance);
     const nameCounter = counter(fields.name, () => LIMITS.name + nameAllowance);
     const nameField = labeled("名稱", fields.name, nameCounter.output);
-    nameField.appendChild(getEffects().element("p", "user-content-note", `不能和官方或其他自創的${definition.label}同名。`));
+    nameField.appendChild(element("p", "user-content-note", `不能和官方或其他自創的${definition.label}同名。`));
     content.append(nameField, englishNameField(fields, draft));
 
     if (invocation) {
       // 先決條件：契術師等級、需要的祈喚（內建或其他自訂）。
-      const box = getEffects().element("fieldset", "user-content-box user-content-compact user-class-option-prereq");
-      box.appendChild(getEffects().element("legend", "", "先決條件（選填）"));
+      const box = element("fieldset", "user-content-box user-content-compact user-class-option-prereq");
+      box.appendChild(element("legend", "", "先決條件（選填）"));
       fields.prereqLevel = selectInput("user-co-prereq-level", [["", "不限"], ...Array.from({ length: MAX_LEVEL }, (_, index) => [String(index + 1), `${index + 1} 級以上`])],
         draft.prereq?.level ? String(draft.prereq.level) : "");
       fields.prereqLevel.setAttribute("aria-label", "契術師等級");
       const reference = draft.prereq?.invocation || "";
       // 其他自創祈喚收進最後一組「自創魔能祈喚」（規劃 21.24）；找不到的接在內建後面。
-      const references = [["", "（不需要）"], ...getOptions().builtinClassOptionNames("invocation").map(name => [name, name])];
-      const userReferences = getOptions().classOptionsOfKind("invocation").filter(other => other.id !== existing?.id).map(other => ({ value: other.id, label: other.name, user: true }));
+      const references = [["", "（不需要）"], ...builtinClassOptionNames("invocation").map(name => [name, name])];
+      const userReferences = classOptionsOfKind("invocation").filter(other => other.id !== existing?.id).map(other => ({ value: other.id, label: other.name, user: true }));
       if (reference && !references.some(([value]) => value === reference) && !userReferences.some(option => option.value === reference)) {
         references.push([reference, isUserClassOptionId(reference) ? "找不到的自創魔能祈喚" : `找不到的祈喚「${reference}」`]);
       }
@@ -124,14 +124,14 @@ const createUserEditorClassOptions = ({
       fields.prereqInvocation.value = reference;
       fields.prereqInvocation.setAttribute("aria-label", "需要的祈喚");
       box.append(compactLine("契術師等級", fields.prereqLevel).line, compactLine("需要的祈喚", fields.prereqInvocation).line,
-        getEffects().element("p", "user-content-note", "不符合條件時無法勾選；已勾選的會保留，但標示為「不生效」。其他條件（例如「一個傷害戲法」）請寫在說明中。"));
+        element("p", "user-content-note", "不符合條件時無法勾選；已勾選的會保留，但標示為「不生效」。其他條件（例如「一個傷害戲法」）請寫在說明中。"));
       content.appendChild(box);
     } else {
       fields.cost = selectInput("user-co-cost", Array.from({ length: CLASS_OPTION_LIMITS.cost }, (_, index) => [String(index + 1), String(index + 1)]), String(draft.cost || 1));
       fields.cost.setAttribute("aria-label", "消耗幾點術法點");
       // 小型下拉（.user-content-compact），「消耗［2］點術法點」同一行。
-      const costRow = getEffects().element("div", "user-content-compact user-class-option-cost");
-      costRow.appendChild(compactLine("消耗", fields.cost, getEffects().element("span", "user-content-choice-text", `點術法點（1～${CLASS_OPTION_LIMITS.cost}）`)).line);
+      const costRow = element("div", "user-content-compact user-class-option-cost");
+      costRow.appendChild(compactLine("消耗", fields.cost, element("span", "user-content-choice-text", `點術法點（1～${CLASS_OPTION_LIMITS.cost}）`)).line);
       content.appendChild(costRow);
     }
 
@@ -154,8 +154,8 @@ const createUserEditorClassOptions = ({
     let addAction = null;
     let actionLimitNote = null;
     if (invocation) {
-      const spellBox = getEffects().element("fieldset", "user-content-box user-content-compact user-class-option-spell");
-      spellBox.appendChild(getEffects().element("legend", "", "給予法術（選填）"));
+      const spellBox = element("fieldset", "user-content-box user-content-compact user-class-option-spell");
+      spellBox.appendChild(element("legend", "", "給予法術（選填）"));
       // 選法術：「選擇法術」視窗（搜尋、環階篩選；21.27 第 23 項），值存在隱藏的 input。
       const spellField = spellChooserField("user-co-spell", draft.spell?.id || "", { allowEmpty: true, label: "給予的法術" });
       fields.spell = spellField.input;
@@ -168,7 +168,7 @@ const createUserEditorClassOptions = ({
       const slots = compactCheck("user-co-spell-slots", "slots", draft.spell?.allowSlots ?? draft.spell?.use === "once", "也可以改用法術位施放");
       fields.payment = spellPaymentFields("user-co-spell", draft.spell, slots);
       fields.spellSlots = slots.input;
-      const useWrap = getEffects().element("div", "user-content-ticks");
+      const useWrap = element("div", "user-content-ticks");
       useWrap.append(useAtWill.row, useOnce.row, useResource.row, slots.label);
       const useLine = compactLine("施放方式", useWrap);
       // 職業頁要不要顯示「法術：」那一段（預設顯示；不顯示時作品寫 hideSpellLine: true，同「給予」那一格）。
@@ -187,7 +187,7 @@ const createUserEditorClassOptions = ({
       fields.spell.addEventListener("change", syncSpell);
       syncSpell();
       spellBox.append(compactLine("法術", spellField.root, spellField.message).line, useLine.line, fields.payment.line,
-        getEffects().element("p", "user-content-note", "一個祈喚最多一個法術，可以選內建或自創法術。出現在法術頁，來源寫「魔能祈喚（名稱）」，不占準備名額。"), showSpellLine.row);
+        element("p", "user-content-note", "一個祈喚最多一個法術，可以選內建或自創法術。出現在法術頁，來源寫「魔能祈喚（名稱）」，不占準備名額。"), showSpellLine.row);
       content.appendChild(spellBox);
 
       hintEditor = createHintEditor({ prefix: "user-co-hint", nextIndex, value: draft, tipsGrantKeys: () => grantEditor?.keys() || [], tipsContext: editorContext, stateChoices: defaultStateChoices });
@@ -199,14 +199,14 @@ const createUserEditorClassOptions = ({
       content.append(grantEditor.box, stateGrantEditor.box);
 
       // 跑團按鈕：分頁、名稱、骰式（不扣資源、沒有等級）。
-      const section = getEffects().element("section", "user-content-section user-class-option-actions");
-      section.append(getEffects().element("h3", "user-content-section__title", "跑團按鈕（選填）"),
-        getEffects().element("p", "user-content-note", `最多 ${CLASS_OPTION_LIMITS.actions} 個按鈕，會出現在跑團「行動」頁對應的分頁，說明使用這個祈喚的說明。填寫骰式後，跑團說明會多一個擲骰按鈕。魔能祈喚的按鈕不扣資源，和內建祈喚相同。`));
-      const list = getEffects().element("div", "user-content-list");
-      addAction = getEffects().element("button", "user-content-add", "＋新增跑團按鈕");
+      const section = element("section", "user-content-section user-class-option-actions");
+      section.append(element("h3", "user-content-section__title", "跑團按鈕（選填）"),
+        element("p", "user-content-note", `最多 ${CLASS_OPTION_LIMITS.actions} 個按鈕，會出現在跑團「行動」頁對應的分頁，說明使用這個祈喚的說明。填寫骰式後，跑團說明會多一個擲骰按鈕。魔能祈喚的按鈕不扣資源，和內建祈喚相同。`));
+      const list = element("div", "user-content-list");
+      addAction = element("button", "user-content-add", "＋新增跑團按鈕");
       addAction.type = "button";
-      actionLimitNote = getEffects().element("span", "user-content-note", `最多 ${CLASS_OPTION_LIMITS.actions} 個按鈕`);
-      const tools = getEffects().element("div", "user-content-tools");
+      actionLimitNote = element("span", "user-content-note", `最多 ${CLASS_OPTION_LIMITS.actions} 個按鈕`);
+      const tools = element("div", "user-content-tools");
       tools.append(addAction, actionLimitNote);
       section.append(list, tools);
       const syncActionLimits = () => {
@@ -217,18 +217,18 @@ const createUserEditorClassOptions = ({
       const addActionRow = (action = null, focus = false) => {
         const index = nextIndex();
         const current = action || { n: ++actionSeq, mode: "action", label: fields.name.value.trim().slice(0, LIMITS.name) };
-        const fieldset = getEffects().element("fieldset", "user-content-item user-content-item--action");
-        const legend = getEffects().element("legend", "user-content-item__legend");
+        const fieldset = element("fieldset", "user-content-item user-content-item--action");
+        const legend = element("legend", "user-content-item__legend");
         const mode = selectInput(`user-co-action-mode-${index}`, Object.entries(ACTION_MODES), current.mode);
         const label = textInput(`user-co-action-label-${index}`, current.label, LIMITS.name);
         const labelCounter = counter(label, () => LIMITS.name);
-        const grid = getEffects().element("div", "user-content-action-grid");
+        const grid = element("div", "user-content-action-grid");
         grid.append(labeled("分頁", mode), labeled("按鈕名稱", label, labelCounter.output));
         const dice = textInput(`user-co-action-dice-${index}`, current.dice || "", DICE_TEMPLATE_MAX_LENGTH, { truncate: false });
         dice.spellcheck = false;
         dice.placeholder = "例如 1d8+{魅力}";
         const diceCounter = counter(dice, () => DICE_TEMPLATE_MAX_LENGTH);
-        const preview = getEffects().element("p", "user-content-note user-content-dice-preview");
+        const preview = element("p", "user-content-note user-content-dice-preview");
         preview.setAttribute("aria-live", "polite");
         const updatePreview = () => { preview.textContent = dicePreviewText(dice.value.trim(), editorContext()); };
         dice.addEventListener("input", updatePreview);
@@ -236,7 +236,7 @@ const createUserEditorClassOptions = ({
         const diceField = labeled("骰式（選填）", dice, diceCounter.output);
         attachNameTips(diceField, dice, { kind: "dice", context: editorContext });
         diceField.appendChild(preview);
-        const remove = getEffects().element("button", "user-content-item__remove", "移除這個按鈕");
+        const remove = element("button", "user-content-item__remove", "移除這個按鈕");
         remove.type = "button";
         const resolutionEditor = globalScope.TabletopResolutionEditor.create(current.resolution);
         const row = { n: current.n, legend, mode, label, dice, resolutionEditor,
@@ -262,7 +262,7 @@ const createUserEditorClassOptions = ({
       fields.dice.spellcheck = false;
       fields.dice.placeholder = "例如 1d6+{魅力}";
       const diceCounter = counter(fields.dice, () => DICE_TEMPLATE_MAX_LENGTH);
-      const preview = getEffects().element("p", "user-content-note user-content-dice-preview");
+      const preview = element("p", "user-content-note user-content-dice-preview");
       preview.setAttribute("aria-live", "polite");
       const updatePreview = () => {
         const template = fields.dice.value.trim();
@@ -275,11 +275,11 @@ const createUserEditorClassOptions = ({
       diceField.appendChild(preview);
       useResolutionEditor = globalScope.TabletopResolutionEditor.create(draft.resolution);
       content.append(diceField, useResolutionEditor.element,
-        getEffects().element("p", "user-content-note", "跑團「超魔法」區的這張卡片會多一個「使用」按鈕，按下後先扣術法點。職業頁會和內建超魔法一樣顯示「－消耗：N 術法點」。"));
+        element("p", "user-content-note", "跑團「超魔法」區的這張卡片會多一個「使用」按鈕，按下後先扣術法點。職業頁會和內建超魔法一樣顯示「－消耗：N 術法點」。"));
     }
 
     if (existing) {
-      const removeButton = getEffects().element("button", "user-content-delete", `刪除這個${definition.label}`);
+      const removeButton = element("button", "user-content-delete", `刪除這個${definition.label}`);
       removeButton.type = "button";
       removeButton.addEventListener("click", async () => {
         if (await confirmClassOptionDelete(existing, removeButton)) dialogControls?.close("delete");
@@ -287,7 +287,7 @@ const createUserEditorClassOptions = ({
       content.appendChild(removeButton);
       deleteButton = removeButton;
     }
-    const summaryLine = getEffects().element("p", "user-content-error-summary");
+    const summaryLine = element("p", "user-content-error-summary");
     summaryLine.id = "user-co-error";
     summaryLine.setAttribute("role", "alert");
     content.appendChild(summaryLine);
@@ -340,7 +340,7 @@ const createUserEditorClassOptions = ({
       const other = errors.find(error => !error.input);
       if (other) summaryLine.textContent = other.message;
       else if (fieldErrors.length) {
-        const link = getEffects().element("button", "user-content-error-summary__link", `有 ${fieldErrors.length} 個欄位需要修正。`);
+        const link = element("button", "user-content-error-summary__link", `有 ${fieldErrors.length} 個欄位需要修正。`);
         link.type = "button";
         link.addEventListener("click", () => {
           fieldErrors[0].input.scrollIntoView?.({ block: "center" });
@@ -362,8 +362,8 @@ const createUserEditorClassOptions = ({
       const name = stripControls(fields.name.value).trim();
       if (!name) flag("名稱不能只有空白。", fields.name, !fields.name.value.length);
       else if (!cleanItemName(name)) flag(`名稱請填 1～${LIMITS.name} 字。`, fields.name);
-      else if (getOptions().builtinClassOptionNames(optionKind).includes(name)) flag(`已有同名的內建${definition.label}，請換一個名稱。`, fields.name);
-      else if (getOptions().classOptionsOfKind(optionKind).some(other => other.id !== existing?.id && other.name === name)) flag(`資料庫裡已有同名的自創${definition.label}，請換一個名稱。`, fields.name);
+      else if (builtinClassOptionNames(optionKind).includes(name)) flag(`已有同名的內建${definition.label}，請換一個名稱。`, fields.name);
+      else if (classOptionsOfKind(optionKind).some(other => other.id !== existing?.id && other.name === name)) flag(`資料庫裡已有同名的自創${definition.label}，請換一個名稱。`, fields.name);
       const text = stripControls(fields.text.value.replace(/\r\n?/gu, "\n")).trim();
       if (!text) flag("說明不能只有空白。", fields.text, !fields.text.value.length);
       else if (text.length > CLASS_OPTION_LIMITS.editText) flag(`已超過 ${text.length - CLASS_OPTION_LIMITS.editText} 字，請刪減後再儲存。`, fields.text);
@@ -427,11 +427,11 @@ const createUserEditorClassOptions = ({
       notice.classList.toggle("user-library-banner--info", !unreadable);
       if (unreadable) {
         dismissStatusToast();
-        notice.append(getEffects().element("strong", "", `⚠ ${STATUS_TEXT[session.libraryStatus].title}`), getEffects().element("span", "", unreadableEditorMessage(session.libraryStatus)));
+        notice.append(element("strong", "", `⚠ ${STATUS_TEXT[session.libraryStatus].title}`), element("span", "", unreadableEditorMessage(session.libraryStatus)));
       } else if (externalChange) {
         const deleted = externalChange === "deleted";
-        notice.append(getEffects().element("strong", "", `ⓘ ${deleted ? `這個${definition.label}剛在其他分頁刪除了` : `這個${definition.label}剛在其他分頁儲存過`}`),
-          getEffects().element("span", "", `你可以繼續編輯；按「儲存${definition.label}」時會再詢問你要放棄這裡的修改，還是${deleted ? "把它存回去" : "覆蓋另一個分頁存的內容"}。`));
+        notice.append(element("strong", "", `ⓘ ${deleted ? `這個${definition.label}剛在其他分頁刪除了` : `這個${definition.label}剛在其他分頁儲存過`}`),
+          element("span", "", `你可以繼續編輯；按「儲存${definition.label}」時會再詢問你要放棄這裡的修改，還是${deleted ? "把它存回去" : "覆蓋另一個分頁存的內容"}。`));
       }
       notice.hidden = !unreadable && !externalChange;
       dialogControls?.setConfirmDisabled?.(unreadable);
@@ -495,7 +495,7 @@ const createUserEditorClassOptions = ({
             if (conflict) {
               const decision = await askConflict(conflict);
               if (decision === "discard") {
-                if (load() === "ok") getOptions().afterClassOptionChange();
+                if (load() === "ok") afterClassOptionChange();
                 return "discarded";
               }
               if (decision !== "keep") return false;
@@ -516,7 +516,7 @@ const createUserEditorClassOptions = ({
       const removed = await commitClassOption(existing, { remove: true });
       if (removed.ok) {
         Object.keys(CLASS_OPTION_LISTS).forEach(key => { session.classOptionPicks[key] = session.classOptionPicks[key].filter(id => id !== existing.id); });
-        getOptions().afterClassOptionChange();
+        afterClassOptionChange();
         globalScope.saveAllFields?.();
         globalScope.AppDialog.notify(`已刪除自創${definition.label}「${existing.name}」。`, { tone: "success" });
         result = "deleted";

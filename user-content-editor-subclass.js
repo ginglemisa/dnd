@@ -24,6 +24,8 @@ const createUserEditorSubclass = ({
     subclassFeatureLevels
   },
   ids: { createSubclassId },
+  effects: { element },
+  characterClasses: { classById, subclassById, classStores },
   writes: { commitSubclass, refreshSubclassSheet },
   fields: {
     writeFailureMessage, counters, counter, fieldMessages, attachFieldMessage, setFieldMessage, textInput,
@@ -35,13 +37,11 @@ const createUserEditorSubclass = ({
     builtinStateChoices, createFeatureStateEditor, createFeatureResourceEditor, createFeatureActionsEditor,
     createStateGrantEditor, createHintEditor
   },
-  featureEditor: { createFeatureOptionEditor, createFeatureTableEditor },
-  getCharacterClasses,
-  getEffects
+  featureEditor: { createFeatureOptionEditor, createFeatureTableEditor }
 }) => {
   // ── 自訂子職的編輯視窗（「自創房規資料庫」總覽的子職組進來；入口只在總覽，21.6） ──
 
-  const userSubclassClassIds = () => Object.keys(getCharacterClasses().classStores().rules || {}).filter(id => subclassFeatureLevels(id).length);
+  const userSubclassClassIds = () => Object.keys(classStores().rules || {}).filter(id => subclassFeatureLevels(id).length);
   const subclassCountForClass = (classId, exceptId = "") => (session.state.subclasses || []).filter(subclass => subclass.class === classId && subclass.id !== exceptId).length;
   const subclassTextLength = subclass => subclass.features.reduce((total, feature) => total + feature.text.length, 0);
 
@@ -72,9 +72,9 @@ const createUserEditorSubclass = ({
   // 編輯（subclassId 省略為新增，classId 是新增時預設的職業）；回傳 "saved"、"deleted" 或 false（取消）。
   async function openSubclassEditor(subclassId = null, trigger = null) {
     if (globalScope.SHARE_MODE === true || session.writesLocked || session.libraryStatus !== "ok") return false;
-    const existing = subclassId ? getCharacterClasses().subclassById(subclassId) : null;
+    const existing = subclassId ? subclassById(subclassId) : null;
     if (subclassId && !existing) return false;
-    if (existing && isUserClassId(existing.class) && !getCharacterClasses().classById(existing.class)) {
+    if (existing && isUserClassId(existing.class) && !classById(existing.class)) {
       const remove = await globalScope.AppDialog.requestDecision({
         title: existing.name, trigger,
         message: "找不到這個子職所屬的自創職業。從 JSON 檔加入原職業後，就可以繼續編輯這個子職。",
@@ -104,21 +104,21 @@ const createUserEditorSubclass = ({
     let externalChange = null;
     const fields = {};
 
-    const content = getEffects().element("div", "user-content-form user-subclass-form");
-    const notice = getEffects().element("div", "user-library-banner");
+    const content = element("div", "user-content-form user-subclass-form");
+    const notice = element("div", "user-library-banner");
     notice.id = "user-sc-library-notice";
     notice.setAttribute("role", "status");
     notice.hidden = true;
-    content.append(notice, getEffects().element("p", "user-content-intro", "說明文字僅供閱讀，網站不會自動計算。需要角色卡自動套用的效果，請在「給予」或「給予法術」中設定。"));
+    content.append(notice, element("p", "user-content-intro", "說明文字僅供閱讀，網站不會自動計算。需要角色卡自動套用的效果，請在「給予」或「給予法術」中設定。"));
 
     const nameAllowance = draft.name.length - nameBase(draft.name).length;
     fields.name = textInput("user-sc-name", draft.name, SUBCLASS_LIMITS.name + nameAllowance);
     const nameCounter = counter(fields.name, () => SUBCLASS_LIMITS.name + nameAllowance);
     fields.shortName = textInput("user-sc-short-name", draft.shortName, SUBCLASS_LIMITS.shortName);
     const shortCounter = counter(fields.shortName, () => SUBCLASS_LIMITS.shortName);
-    const nameRow = getEffects().element("div", "user-content-name-row");
+    const nameRow = element("div", "user-content-name-row");
     nameRow.append(labeled("子職名稱", fields.name, nameCounter.output), labeled("簡稱", fields.shortName, shortCounter.output));
-    const shortNote = getEffects().element("p", "user-content-note", "");
+    const shortNote = element("p", "user-content-note", "");
     const syncShortNote = () => {
       const short = fields.shortName.value.trim() || "簡稱";
       shortNote.textContent = `簡稱顯示在能力標題後面：「等級 3：能力名稱（${short}子職）」。`;
@@ -129,14 +129,14 @@ const createUserEditorSubclass = ({
     fields.intro = textInput("user-sc-intro", draft.intro || "", SUBCLASS_LIMITS.intro, { multiline: true });
     const introCounter = counter(fields.intro, () => SUBCLASS_LIMITS.intro);
     const introField = labeled("子職介紹（選填）", fields.intro, introCounter.output);
-    introField.appendChild(getEffects().element("p", "user-content-note", "顯示在職業頁這個子職最前面，總覽只顯示第一行。可以換行，不算進 4000 字；{感知} 這類名稱不會換成數字。"));
+    introField.appendChild(element("p", "user-content-note", "顯示在職業頁這個子職最前面，總覽只顯示第一行。可以換行，不算進 4000 字；{感知} 這類名稱不會換成數字。"));
     fields.class = selectInput("user-sc-class", classIds.map(id => {
       const full = !existing && subclassCountForClass(id) >= SUBCLASS_LIMITS.perClass;
       return [id, `${classLabel(id)}${full ? `（已滿 ${SUBCLASS_LIMITS.perClass} 個）` : ""}`];
     }), draft.class);
     Array.from(fields.class.options).forEach(option => { option.disabled = !existing && subclassCountForClass(option.value) >= SUBCLASS_LIMITS.perClass; });
     fields.class.disabled = Boolean(existing);
-    const classNote = getEffects().element("p", "user-content-note");
+    const classNote = element("p", "user-content-note");
     classNote.id = "user-sc-class-note";
     fields.class.setAttribute("aria-describedby", classNote.id);
     const syncClassNote = () => {
@@ -148,55 +148,55 @@ const createUserEditorSubclass = ({
     // 勾了才展開：法術清單、施法屬性、戲法與準備法術的每級數字（只填有變的等級，灰字沿用），右邊是唯讀的法術位預覽。
     // 職業頁不自動產生施法說明（A2②）：提示框請建立者自己寫，按鈕插一次可以改的範本（Q2）。
     const casting0 = draft.spellcasting || null;
-    const castingBox = getEffects().element("fieldset", "user-content-box user-content-compact user-subclass-casting");
-    castingBox.appendChild(getEffects().element("legend", "", "施法能力（選填）"));
+    const castingBox = element("fieldset", "user-content-box user-content-compact user-subclass-casting");
+    castingBox.appendChild(element("legend", "", "施法能力（選填）"));
     const castingOn = choice("checkbox", { id: "user-sc-casting-on", checked: Boolean(casting0), text: "這個子職會施法" });
-    const castingIntro = getEffects().element("p", "user-content-note");
-    const castingOffNote = getEffects().element("p", "user-content-note", "取消勾選並儲存後，這個區塊的設定會一併移除。");
-    const castingWarning = getEffects().element("p", "user-subclass-options__warning user-subclass-casting__warning");
+    const castingIntro = element("p", "user-content-note");
+    const castingOffNote = element("p", "user-content-note", "取消勾選並儲存後，這個區塊的設定會一併移除。");
+    const castingWarning = element("p", "user-subclass-options__warning user-subclass-casting__warning");
     castingWarning.setAttribute("role", "status");
-    const castingBody = getEffects().element("div", "user-subclass-casting__body");
+    const castingBody = element("div", "user-subclass-casting__body");
     castingBody.id = "user-sc-casting-body";
     castingOn.input.setAttribute("aria-controls", castingBody.id);
     // A2 的提示框：粗體標題＋一段灰字＋插入範本的按鈕。
-    const castingTip = getEffects().element("div", "user-subclass-casting__tip");
-    const castingTipText = getEffects().element("p", "user-subclass-casting__tip-text");
-    const castingTemplateButton = getEffects().element("button", "user-content-add user-subclass-casting__template");
+    const castingTip = element("div", "user-subclass-casting__tip");
+    const castingTipText = element("p", "user-subclass-casting__tip-text");
+    const castingTemplateButton = element("button", "user-content-add user-subclass-casting__template");
     castingTemplateButton.type = "button";
     // 停用時說原因（3 級已經有「施法」能力）。
-    const castingTemplateNote = getEffects().element("p", "user-subclass-casting__tip-text user-subclass-casting__template-note");
+    const castingTemplateNote = element("p", "user-subclass-casting__tip-text user-subclass-casting__template-note");
     castingTemplateNote.id = "user-sc-casting-template-note";
-    castingTip.append(getEffects().element("p", "user-subclass-casting__tip-title", "職業頁不會自動加上施法說明"), castingTipText, castingTemplateButton, castingTemplateNote);
+    castingTip.append(element("p", "user-subclass-casting__tip-title", "職業頁不會自動加上施法說明"), castingTipText, castingTemplateButton, castingTemplateNote);
     const castingListSelect = selectInput("user-sc-casting-list", [["", "請選擇"], ...castingClassIds().map(id => [id, classLabel(id)])], casting0?.list || "");
     castingListSelect.setAttribute("aria-label", "法術清單");
     castingListSelect.classList.add("user-subclass-casting__list");
     attachFieldMessage(castingListSelect);
     const castingListLine = compactLine("法術清單", castingListSelect, fieldMessages.get(castingListSelect),
-      getEffects().element("p", "user-content-note", "角色從這個職業的法術清單準備法術。你在資料庫建立的自創法術，只要職業清單勾了這個職業，也會一起列出。"));
+      element("p", "user-content-note", "角色從這個職業的法術清單準備法術。你在資料庫建立的自創法術，只要職業清單勾了這個職業，也會一起列出。"));
     const castingAbilityChoices = SUBCLASS_CASTING_ABILITIES.map(ability => choice("radio", { name: "user-sc-casting-ability", id: `user-sc-casting-ability-${ability}`,
       value: ability, checked: casting0?.ability === ability, text: ABILITY_LABELS[ability] }));
-    const castingAbilityTicks = getEffects().element("div", "user-content-ticks");
+    const castingAbilityTicks = element("div", "user-content-ticks");
     castingAbilityTicks.setAttribute("role", "radiogroup");
     castingAbilityTicks.setAttribute("aria-label", "施法屬性");
     castingAbilityTicks.append(...castingAbilityChoices.map(item => item.row));
-    const castingAbilityMessage = getEffects().element("p", "user-content-field-message");
+    const castingAbilityMessage = element("p", "user-content-field-message");
     castingAbilityMessage.id = "user-sc-casting-ability-message";
     castingAbilityMessage.hidden = true;
     fieldMessages.set(castingAbilityChoices[0].input, castingAbilityMessage);
     castingAbilityChoices[0].input.setAttribute("aria-describedby", castingAbilityMessage.id);
     const castingAbilityLine = compactLine("施法屬性", castingAbilityTicks, castingAbilityMessage,
-      getEffects().element("p", "user-content-note", "這個屬性會寫在準備法術視窗，提醒玩家該選哪一項。角色的豁免難度與命中加值，仍以玩家在法術頁選的施法屬性計算。"));
-    const castingNoCantrips = getEffects().element("p", "user-content-note user-subclass-casting__no-cantrips");
-    const castingTableWrap = getEffects().element("div", "option-library-table-wrap user-subclass-casting__table-wrap");
-    const castingTable = getEffects().element("table", "option-library-table user-subclass-casting__table");
+      element("p", "user-content-note", "這個屬性會寫在準備法術視窗，提醒玩家該選哪一項。角色的豁免難度與命中加值，仍以玩家在法術頁選的施法屬性計算。"));
+    const castingNoCantrips = element("p", "user-content-note user-subclass-casting__no-cantrips");
+    const castingTableWrap = element("div", "option-library-table-wrap user-subclass-casting__table-wrap");
+    const castingTable = element("table", "option-library-table user-subclass-casting__table");
     castingTableWrap.appendChild(castingTable);
-    const castingMessages = getEffects().element("div", "user-subclass-casting__messages");
+    const castingMessages = element("div", "user-subclass-casting__messages");
     castingMessages.setAttribute("aria-live", "polite");
     castingBody.append(castingTip, castingListLine.line, castingAbilityLine.line,
-      getEffects().element("p", "user-subclass-casting__subtitle", "戲法與準備法術"),
-      getEffects().element("p", "user-content-note", "和職業特性表一樣，只要在數量改變的等級填寫，之後的等級會沿用（以灰字顯示）。3 級必須填寫準備法術的數量。右側的法術位由網站自動計算，撰寫能力說明時可以對照。"),
+      element("p", "user-subclass-casting__subtitle", "戲法與準備法術"),
+      element("p", "user-content-note", "和職業特性表一樣，只要在數量改變的等級填寫，之後的等級會沿用（以灰字顯示）。3 級必須填寫準備法術的數量。右側的法術位由網站自動計算，撰寫能力說明時可以對照。"),
       castingNoCantrips, castingTableWrap, castingMessages,
-      getEffects().element("p", "user-content-note", `戲法可填 0～${SUBCLASS_CASTING_LIMITS.cantrips} 個、準備法術可填 1～${SUBCLASS_CASTING_LIMITS.prepared} 個，每一級都不能少於前面的等級。`));
+      element("p", "user-content-note", `戲法可填 0～${SUBCLASS_CASTING_LIMITS.cantrips} 個、準備法術可填 1～${SUBCLASS_CASTING_LIMITS.prepared} 個，每一級都不能少於前面的等級。`));
     castingBox.append(castingOn.row, castingIntro, castingOffNote, castingWarning, castingBody);
     content.appendChild(castingBox);
     const CASTING_SLOT_RINGS = ["一環", "二環", "三環", "四環"];
@@ -222,7 +222,7 @@ const createUserEditorSubclass = ({
       const valueAt = (rows, level) => rows?.find(row => row.level === level)?.value;
       castingRows = [];
       const headCell = (text, { className = "", rowSpan = 0, colSpan = 0, scope = "col" } = {}) => {
-        const cell = getEffects().element("th", className, text);
+        const cell = element("th", className, text);
         if (rowSpan) cell.rowSpan = rowSpan;
         if (colSpan) cell.colSpan = colSpan;
         cell.scope = scope;
@@ -242,7 +242,7 @@ const createUserEditorSubclass = ({
           cantrips: castingCell(`user-sc-casting-cantrips-${level}`, `${level} 級的戲法數量`, earlier ? earlier.cantrips : valueAt(casting0?.cantrips, level)),
           prepared: castingCell(`user-sc-casting-prepared-${level}`, `${level} 級的準備法術數量`, earlier ? earlier.prepared : valueAt(casting0?.prepared, level)) };
         const tr = document.createElement("tr");
-        const levelCell = getEffects().element("th", "option-library-table__sticky", String(level));
+        const levelCell = element("th", "option-library-table__sticky", String(level));
         levelCell.scope = "row";
         tr.appendChild(levelCell);
         [row.cantrips, row.prepared].forEach(input => {
@@ -251,7 +251,7 @@ const createUserEditorSubclass = ({
           tr.appendChild(cell);
         });
         const slots = globalScope.getThirdCasterSpellSlots?.(level) || [];
-        CASTING_SLOT_RINGS.forEach((_, ring) => tr.appendChild(getEffects().element("td", "user-subclass-casting__slot", slots[ring] ? String(slots[ring]) : "—")));
+        CASTING_SLOT_RINGS.forEach((_, ring) => tr.appendChild(element("td", "user-subclass-casting__slot", slots[ring] ? String(slots[ring]) : "—")));
         body.appendChild(tr);
         castingRows.push(row);
       }
@@ -393,17 +393,17 @@ const createUserEditorSubclass = ({
     const editorContext = () => subclassNameContext(fields.class.value, editorTable());
 
     // 能力清單：每項一個 <details>（新加的展開、其他收合），標題即時顯示「等級 N：名稱」；↑↓ 排序、不拖曳。
-    const featureSection = getEffects().element("section", "user-content-section");
-    const sectionHead = getEffects().element("div", "user-content-section__head");
-    const totals = getEffects().element("span", "user-content-counter user-content-totals");
-    sectionHead.append(getEffects().element("h3", "user-content-section__title", "能力"), totals);
-    const featureList = getEffects().element("div", "user-content-list");
-    const addFeature = getEffects().element("button", "user-content-add", "＋新增能力");
+    const featureSection = element("section", "user-content-section");
+    const sectionHead = element("div", "user-content-section__head");
+    const totals = element("span", "user-content-counter user-content-totals");
+    sectionHead.append(element("h3", "user-content-section__title", "能力"), totals);
+    const featureList = element("div", "user-content-list");
+    const addFeature = element("button", "user-content-add", "＋新增能力");
     addFeature.type = "button";
-    const featureLimitNote = getEffects().element("span", "user-content-note", `最多 ${SUBCLASS_LIMITS.features} 項能力`);
-    const featureTools = getEffects().element("div", "user-content-tools");
+    const featureLimitNote = element("span", "user-content-note", `最多 ${SUBCLASS_LIMITS.features} 項能力`);
+    const featureTools = element("div", "user-content-tools");
     featureTools.append(addFeature, featureLimitNote);
-    featureSection.append(sectionHead, getEffects().element("p", "user-content-note", "空一行可以分段；行首加「- 」會變成清單；用兩個星號包住的字（**粗體**）會變粗體；{感知} 這類名稱在跑團時會換成數值，可用的名稱請點說明旁的 i 查看。"),
+    featureSection.append(sectionHead, element("p", "user-content-note", "空一行可以分段；行首加「- 」會變成清單；用兩個星號包住的字（**粗體**）會變粗體；{感知} 這類名稱在跑團時會換成數值，可用的名稱請點說明旁的 i 查看。"),
       featureList, featureTools);
     content.appendChild(featureSection);
 
@@ -482,29 +482,29 @@ const createUserEditorSubclass = ({
     function addFeatureRow(feature = null, open = false) {
       const index = nextIndex();
       const value = feature || { n: ++featureSeq, level: subclassFeatureLevels(fields.class.value)[0], name: "", text: "" };
-      const details = getEffects().element("details", "user-subclass-feature");
+      const details = element("details", "user-subclass-feature");
       details.open = open;
-      const summary = getEffects().element("summary");
-      const title = getEffects().element("span", "user-subclass-feature__title");
-      const tools = getEffects().element("span", "user-subclass-feature__tools");
+      const summary = element("summary");
+      const title = element("span", "user-subclass-feature__title");
+      const tools = element("span", "user-subclass-feature__tools");
       const iconButton = (text, label) => {
-        const button = getEffects().element("button", "user-content-icon-button", text);
+        const button = element("button", "user-content-icon-button", text);
         button.type = "button";
         button.setAttribute("aria-label", label);
         return button;
       };
       const up = iconButton("↑", "上移這項能力");
       const down = iconButton("↓", "下移這項能力");
-      const remove = getEffects().element("button", "user-content-item__remove", "刪除");
+      const remove = element("button", "user-content-item__remove", "刪除");
       remove.type = "button";
       remove.setAttribute("aria-label", "刪除這項能力");
       tools.append(up, down, remove);
       summary.append(title, tools);
-      const body = getEffects().element("div", "user-subclass-feature__body");
+      const body = element("div", "user-subclass-feature__body");
       const level = selectInput(`user-sc-feature-level-${index}`, levelOptions(), String(value.level));
       const name = textInput(`user-sc-feature-name-${index}`, value.name || "", LIMITS.name);
       const nameCounterOut = counter(name, () => LIMITS.name);
-      const levelRow = getEffects().element("div", "user-subclass-level-row");
+      const levelRow = element("div", "user-subclass-level-row");
       levelRow.append(labeled("等級", level), labeled("能力名稱", name, nameCounterOut.output));
       const supplement = choice("checkbox", { id: `user-sc-feature-supplement-${index}`, checked: Boolean(feature) && !value.name,
         text: "這是補充段落（不寫名稱，接在同等級後面；沒有跑團提示與給予）" });
@@ -545,9 +545,9 @@ const createUserEditorSubclass = ({
         const supplementOn = row.supplement.checked;
         const nameText = name.value.trim();
         title.replaceChildren(document.createTextNode(`等級 ${level.value}：`));
-        if (supplementOn) title.appendChild(getEffects().element("small", "", "（補充段落）"));
+        if (supplementOn) title.appendChild(element("small", "", "（補充段落）"));
         else if (nameText) title.appendChild(document.createTextNode(nameText));
-        else title.appendChild(getEffects().element("small", "", "（還沒取名）"));
+        else title.appendChild(element("small", "", "（還沒取名）"));
       };
       const syncSupplement = () => {
         const on = row.supplement.checked;
@@ -636,7 +636,7 @@ const createUserEditorSubclass = ({
     syncClassNote();
 
     if (existing) {
-      const removeButton = getEffects().element("button", "user-content-delete", "刪除這個子職");
+      const removeButton = element("button", "user-content-delete", "刪除這個子職");
       removeButton.type = "button";
       removeButton.addEventListener("click", async () => {
         if (await confirmSubclassDelete(existing, removeButton)) dialogControls?.close("delete");
@@ -644,7 +644,7 @@ const createUserEditorSubclass = ({
       content.appendChild(removeButton);
       deleteButton = removeButton;
     }
-    const summaryLine = getEffects().element("p", "user-content-error-summary");
+    const summaryLine = element("p", "user-content-error-summary");
     summaryLine.id = "user-sc-error";
     summaryLine.setAttribute("role", "alert");
     content.appendChild(summaryLine);
@@ -703,7 +703,7 @@ const createUserEditorSubclass = ({
         if (grantRow) grantExpanders.get(grantRow)?.();
         // 施法區塊的每級數字：格子只標紅框，訊息（開頭帶等級）列在表格正下方（M4）。
         if (input.dataset.castingCell) {
-          const line = getEffects().element("p", "user-content-field-message", message);
+          const line = element("p", "user-content-field-message", message);
           line.dataset.kind = "error";
           castingMessages.appendChild(line);
           return;
@@ -720,7 +720,7 @@ const createUserEditorSubclass = ({
       const other = errors.find(error => !error.input);
       if (other) summaryLine.textContent = other.message;
       else if (fieldErrors.length) {
-        const link = getEffects().element("button", "user-content-error-summary__link", `有 ${fieldErrors.length} 個欄位需要修正。`);
+        const link = element("button", "user-content-error-summary__link", `有 ${fieldErrors.length} 個欄位需要修正。`);
         link.type = "button";
         link.addEventListener("click", () => {
           fieldErrors[0].input.scrollIntoView?.({ block: "center" });
@@ -738,7 +738,7 @@ const createUserEditorSubclass = ({
       const remaining = Array.from(content.querySelectorAll('[aria-invalid="true"]'));
       summaryLine.replaceChildren();
       if (!remaining.length) return;
-      const link = getEffects().element("button", "user-content-error-summary__link", `有 ${remaining.length} 個欄位要修正`);
+      const link = element("button", "user-content-error-summary__link", `有 ${remaining.length} 個欄位要修正`);
       link.type = "button";
       link.addEventListener("click", () => {
         remaining[0].scrollIntoView?.({ block: "center" });
@@ -833,11 +833,11 @@ const createUserEditorSubclass = ({
       notice.classList.toggle("user-library-banner--info", !unreadable);
       if (unreadable) {
         dismissStatusToast();
-        notice.append(getEffects().element("strong", "", `⚠ ${STATUS_TEXT[session.libraryStatus].title}`), getEffects().element("span", "", unreadableEditorMessage(session.libraryStatus)));
+        notice.append(element("strong", "", `⚠ ${STATUS_TEXT[session.libraryStatus].title}`), element("span", "", unreadableEditorMessage(session.libraryStatus)));
       } else if (externalChange) {
         const deleted = externalChange === "deleted";
-        notice.append(getEffects().element("strong", "", `ⓘ ${deleted ? "這個子職剛在其他分頁刪除了" : "這個子職剛在其他分頁儲存過"}`),
-          getEffects().element("span", "", `你可以繼續編輯；按「儲存子職」時會再詢問你要放棄這裡的修改，還是${deleted ? "把它存回去" : "覆蓋另一個分頁存的內容"}。`));
+        notice.append(element("strong", "", `ⓘ ${deleted ? "這個子職剛在其他分頁刪除了" : "這個子職剛在其他分頁儲存過"}`),
+          element("span", "", `你可以繼續編輯；按「儲存子職」時會再詢問你要放棄這裡的修改，還是${deleted ? "把它存回去" : "覆蓋另一個分頁存的內容"}。`));
       }
       notice.hidden = !unreadable && !externalChange;
       dialogControls?.setConfirmDisabled?.(unreadable);
