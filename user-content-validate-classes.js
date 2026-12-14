@@ -29,10 +29,10 @@ const createUserValidateClasses = ({
   // 成為施法者（B2）的上限：戲法、準備法術的數量是內建職業的最大值（術士戲法 6、法師準備 25）。
   const SUBCLASS_CASTING_LIMITS = Object.freeze({ cantrips: 6, prepared: 25 });
   const SUBCLASS_CASTING_ABILITIES = Object.freeze(["int", "wis", "cha"]);
-  const SUBCLASS_FEATURE_KEYS = Object.freeze(["state", "stateGrants", "n", "level", "name", "text", "summary", "hint", "grants", "hideGrantLine", "resource", "actionSeq", "actions", "optionSet",
+  const SUBCLASS_FEATURE_KEYS = Object.freeze(["modeCondition", "optionSetSeq", "state", "stateGrants", "n", "level", "name", "text", "summary", "hint", "grants", "hideGrantLine", "resource", "actionSeq", "actions", "optionSet",
     "spells", "spellSeq", "spellAbility", "hideSpellLine", "transformation"]);
-  // 選項清單的換法（單選組）：rest 短休或長休後、never 不能換、longRest 長休後。
-  const OPTION_CHANGE_LABELS = Object.freeze({ rest: "短休或長休後", never: "選定後不能改選", longRest: "長休後" });
+  // 一般單選的改選時機。綁定護甲另有裝備和休息條件。
+  const OPTION_CHANGE_LABELS = Object.freeze({ rest: "短休或長休後", never: "選定後不能改選", longRest: "長休後", levelUp: "升級時", anytime: "隨時" });
   // 子職按鈕可以扣的職業資源（規劃 21.18 使用者決定）：key 是職業內容檔的資源 key；次數類一次扣 1，點數池（kind: points）一次扣 1～5。
   // 名稱與種類一律讀職業內容檔（classSubclassResource），這裡只列開放哪幾個。
   const SUBCLASS_CLASS_RESOURCES = Object.freeze({
@@ -231,7 +231,7 @@ const createUserValidateClasses = ({
     const numbers = new Set();
     const actions = [];
     for (const action of item.actions) {
-      const extras = takeExtras(action, ["n", "mode", "label", "level", "dice", "use", "while", "resolution"], budget);
+      const extras = takeExtras(action, ["n", "mode", "label", "level", "dice", "use", "while", "resolution", "modeCondition"], budget);
       if (!extras || !Number.isInteger(action.n) || action.n < 1 || action.n > (item.actionSeq ?? 0) || numbers.has(action.n)) return null;
       const resolution = normalizeResolutionField(action);
       if (!resolution) return null;
@@ -255,6 +255,7 @@ const createUserValidateClasses = ({
         if (!stateIds.has(action.while)) return null;
         normalized.while = action.while;
       }
+      copyFeatureCondition(normalized, action);
       actions.push({ ...normalized, ...resolution, ...extras });
     }
     return actions;
@@ -294,17 +295,27 @@ const createUserValidateClasses = ({
   // 一項能力的選項清單；不合格回傳 null。table 是整理過的等級表（數量照數字欄時，能力等級那一級要有 ≥1 的值、最大值不超過項數）。
   function normalizeSubclassOptionSet(value, feature, table, budget, { validateItem = () => true, normalizeTemplate, classChoices = false } = {}) {
     const single = value?.mode === "single";
-    const extras = takeExtras(value, ["mode", "changeOn", "count", "itemSeq", "items"], budget);
+    const extras = takeExtras(value, ["mode", "changeOn", "count", "itemSeq", "items", "sheet", "sheetLabel"], budget);
     if (!extras || !["single", "learn"].includes(value.mode)) return null;
     // 單選組固定選 1 個、從清單選 N 項固定升級時換：寫了另一種的欄位整份拒絕，不當成不認得的欄位收下。
     if (single ? value.count !== undefined : value.changeOn !== undefined) return null;
+    if ((!single || feature.armorMode) && (value.sheet !== undefined || value.sheetLabel !== undefined)) return null;
     if (!Number.isInteger(value.itemSeq) || value.itemSeq < 1 || value.itemSeq > SUBCLASS_LIMITS.itemSeq) return null;
     const [min, max] = single ? SUBCLASS_LIMITS.singleOptions : SUBCLASS_LIMITS.learnOptions;
     if (!Array.isArray(value.items) || value.items.length < min || value.items.length > max) return null;
     const result = { mode: value.mode };
     if (single) {
-      if (!Object.hasOwn(OPTION_CHANGE_LABELS, value.changeOn)) return null;
+      if (typeof value.changeOn !== "string" || !Object.hasOwn(OPTION_CHANGE_LABELS, value.changeOn)) return null;
       result.changeOn = value.changeOn;
+      if (value.sheet !== undefined) {
+        if (typeof value.sheet !== "boolean") return null;
+        result.sheet = value.sheet;
+      }
+      if (value.sheetLabel !== undefined) {
+        const label = cleanName(value.sheetLabel);
+        if (!label || label.length > 16) return null;
+        result.sheetLabel = label;
+      }
     } else if (Number.isInteger(value.count)) {
       if (value.count < 1 || value.count > value.items.length) return null;
       result.count = value.count;
@@ -352,6 +363,50 @@ const createUserValidateClasses = ({
     }
     return { ...result, ...extras };
   }
+  function featureSpellLimit(feature, max) {
+    return feature.modeCondition || (Array.isArray(feature.spells) && feature.spells.some(row => row?.modeCondition)) ? GRANTED_SPELL_MAX.conditionalFeature : max;
+  }
+
+  // 條件只讀同一作品內已取得的單選。來源本身不得有條件，避免循環或隱藏的選項仍然生效。
+  function validModeLinks(features) {
+    const sources = new Map(features.map(feature => [feature.n, feature]));
+    return features.every(feature => {
+      const valid = row => {
+        const condition = row.modeCondition;
+        if (condition === undefined) return true;
+        if (!onlyKeys(condition, ["feature", "options"]) || !feature.name) return false;
+        const source = sources.get(condition.feature);
+        const ids = condition.options;
+        const validSource = source && source !== row && source.level <= (row.level ?? feature.level)
+          && source.modeCondition === undefined && !source.armorMode && source.optionSet?.mode === "single"
+          && Array.isArray(ids) && ids.length > 0 && ids.length <= source.optionSet.items.length
+          && new Set(ids).size === ids.length && ids.every(n => source.optionSet.items.some(item => item.n === n));
+        if (!validSource) return false;
+        row.modeCondition = { feature: condition.feature, options: [...ids] };
+        return true;
+      };
+      return valid(feature) && (feature.spells || []).every(valid) && (feature.actions || []).every(valid);
+    });
+  }
+
+  function copyFeatureCondition(target, source) {
+    if (source.modeCondition !== undefined) target.modeCondition = source.modeCondition;
+  }
+
+  // 專長與種族特質沿用同一套單選及永久序號。
+  function copySingleOptions(target, source, budget) {
+    if (source.optionSet !== undefined) {
+      if (source.optionSet?.mode !== "single" || source.optionSetSeq !== undefined) return false;
+      const set = normalizeSubclassOptionSet(source.optionSet, source, [], budget);
+      if (!set) return false;
+      target.optionSet = set;
+    } else if (source.optionSetSeq !== undefined) {
+      if (!isInt(source.optionSetSeq, 1, SUBCLASS_LIMITS.itemSeq)) return false;
+      target.optionSetSeq = source.optionSetSeq;
+    }
+    return true;
+  }
+
   const optionSetTextLength = optionSet => (optionSet?.items || []).reduce((total, item) => total + item.text.length, 0);
 
   // 一個自訂子職；已知欄位不合格就回傳 null（匯入整份拒絕）。職業要存在、能力等級要是那個職業的子職能力等級。
@@ -403,6 +458,8 @@ const createUserValidateClasses = ({
       // 補充段落沒有標題：不能有跑團提示與給予。
       if (!tips || (supplement && (tips.summary || tips.hint || item.grants !== undefined || item.stateGrants !== undefined || item.state !== undefined))) return null;
       const feature = { n: item.n, level: item.level, name: featureName, text, ...tips };
+      copyFeatureCondition(feature, item);
+      if (item.optionSetSeq !== undefined && (item.optionSet !== undefined || !copySingleOptions(feature, item, budget))) return null;
       if (!copyStateGrants(feature, item, stateIds, budget)) return null;
       if (item.state !== undefined) {
         const definition = normalizeFeatureState(item.state, item, budget);
@@ -445,12 +502,12 @@ const createUserValidateClasses = ({
       }
       // 子職法術（5b）：補充段落不能有；取得等級是職業等級，不低於能力的等級。
       if (supplement && (item.spells !== undefined || item.spellSeq !== undefined || item.spellAbility !== undefined)) return null;
-      const granted = normalizeGrantedSpells(item, budget, GRANTED_SPELL_MAX.subclass, item.level);
+      const granted = normalizeGrantedSpells(item, budget, featureSpellLimit(item, GRANTED_SPELL_MAX.subclass), item.level, true);
       if (!granted) return null;
       Object.assign(feature, granted);
       features.push({ ...feature, ...featureExtras });
     }
-    if (total > SUBCLASS_LIMITS.subclassText || optionTotal > SUBCLASS_LIMITS.optionTextTotal) return null;
+    if (!validModeLinks(features) || total > SUBCLASS_LIMITS.subclassText || optionTotal > SUBCLASS_LIMITS.optionTextTotal) return null;
     let intro = "";
     if (value.intro !== undefined) {
       intro = cleanText(value.intro, SUBCLASS_LIMITS.intro);
@@ -513,7 +570,7 @@ const createUserValidateClasses = ({
 
   const CLASS_KEYS = Object.freeze(["id", "name", "nameEn", "intro", "shortName", "hitDie", "primaryAbility", "saves", "skills", "proficiencies", "multiclass",
     "subclassLevels", "spellcasting", "featureSeq", "features", "tableSeq", "table", "equipment"]);
-  const CLASS_FEATURE_KEYS = Object.freeze(["n", "level", "name", "text", "summary", "hint", "resource", "actionSeq", "actions", "extraAttack", "optionSet", "optionSetSeq", "crafting", "alchemy",
+  const CLASS_FEATURE_KEYS = Object.freeze(["modeCondition", "n", "level", "name", "text", "summary", "hint", "resource", "actionSeq", "actions", "extraAttack", "optionSet", "optionSetSeq", "crafting", "alchemy",
     "spells", "spellSeq", "spellAbility", "hideSpellLine", "feat", "grants", "hideGrantLine", "state", "stateGrants", "attunementLimit", "chargeConversion", "spellStorage", "spellbook", "armorMode", "deployable", "dyingRescue", "transformation"]);
   const CLASS_FEAT_TYPES = Object.freeze(["general", "style", "epic"]);
   const CLASS_ATTUNEMENT_LIMITS = Object.freeze([4, 5, 6]);
@@ -708,6 +765,7 @@ const createUserValidateClasses = ({
       const tips = normalizeTabletopHint(source, budget, stateIds);
       if (!featureName || !text || !tips) return null;
       const feature = { n: source.n, level: source.level, name: featureName, text, ...tips, ...featureExtras };
+      copyFeatureCondition(feature, source);
       if (!copyStateGrants(feature, source, stateIds, budget)) return null;
       if (source.state !== undefined) {
         const definition = normalizeFeatureState(source.state, feature, budget);
@@ -796,7 +854,7 @@ const createUserValidateClasses = ({
           validateItem: validateClassOptionItem, normalizeTemplate: normalizeClassCraftingTemplate, classChoices: true
         });
         if (!optionSet || source.optionSetSeq !== undefined || optionSet.grants !== undefined || hasMisplacedClassOptionRules(optionSet)) return null;
-        if (source.armorMode && optionSet.items.some(item => item.playerChoice)) return null;
+        if (source.armorMode && (optionSet.items.some(item => item.playerChoice) || optionSet.sheet !== undefined || optionSet.sheetLabel !== undefined || !["rest", "longRest", "never"].includes(optionSet.changeOn))) return null;
         feature.optionSet = optionSet;
         optionTotal += optionSetTextLength(optionSet);
       } else if (source.optionSetSeq !== undefined) {
@@ -826,7 +884,7 @@ const createUserValidateClasses = ({
           || (selected && !isInt(alchemy.minLevel, 1, SPELL_LEVEL_MAX))) return null;
         feature.alchemy = selected ? { bank: alchemy.bank, minLevel: alchemy.minLevel } : { bank: "none" };
       }
-      const granted = normalizeGrantedSpells(source, budget, GRANTED_SPELL_MAX.class, feature.level);
+      const granted = normalizeGrantedSpells(source, budget, featureSpellLimit(source, GRANTED_SPELL_MAX.class), feature.level, true);
       if (!granted || granted.spells?.some(row => row.spell && globalScope.SpellCatalog?.getReferenceSpell?.(row.spell)?.playable === false)) return null;
       Object.assign(feature, granted);
       features.push(feature);
@@ -836,7 +894,7 @@ const createUserValidateClasses = ({
       multiclass: { ...(multiclassProficiencies ? { proficiencies: multiclassProficiencies } : {}), ...(multiclassSkills ? { skills: multiclassSkills } : {}) },
       subclassLevels: [...levels], spellcasting, featureSeq: value.featureSeq, features, ...(equipment ? { equipment } : {}),
       ...(table.length ? { table } : {}), ...(value.tableSeq !== undefined ? { tableSeq: value.tableSeq } : {}), ...extras };
-    if (optionTotal > SUBCLASS_LIMITS.optionTextTotal || features.reduce((count, feature) => count + feature.text.length, 0) > CLASS_LIMITS.text
+    if (!validModeLinks(features) || optionTotal > SUBCLASS_LIMITS.optionTextTotal || features.reduce((count, feature) => count + feature.text.length, 0) > CLASS_LIMITS.text
       || features.some(feature => feature.actions?.some(action => !subclassActionUseValid(record, feature, action))
         || !subclassActionUseValid(record, feature, { use: feature.state?.start?.use, level: feature.level }))) return null;
     return record;
@@ -855,7 +913,7 @@ const createUserValidateClasses = ({
 
   return Object.freeze({
     SUBCLASS_KEYS, SUBCLASS_CASTING_LIMITS, SUBCLASS_CASTING_ABILITIES, SUBCLASS_FEATURE_KEYS,
-    OPTION_CHANGE_LABELS, SUBCLASS_CLASS_RESOURCES, classSubclassResource, classSubclassResources,
+    validModeLinks, copySingleOptions, OPTION_CHANGE_LABELS, SUBCLASS_CLASS_RESOURCES, classSubclassResource, classSubclassResources,
     classCastsSpells, castingClassIds, spellListHasCantrips, normalizeSubclassTable, normalizeSubclassResource,
     normalizeFeatureState, subclassActionTarget, subclassActionUseValid, optionSetCount, normalizeSubclass,
     CLASS_FEAT_TYPES, CLASS_ATTUNEMENT_LIMITS, CLASS_DYING_RESCUE_MAX_ITEMS, CLASS_DYING_RESCUE_MAX_HP,

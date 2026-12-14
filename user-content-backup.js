@@ -186,7 +186,7 @@ const createUserContentBackup = ({
   function getShareContentPicks(data) {
     const picks = isPlainObject(data?.__userContentPicks) ? data.__userContentPicks : {};
     if (!Object.keys(picks).some(isClassPickSource)) return picks;
-    const active = new Map(classChoiceSources(activeUserClassFeatures(globalScope.getCharacterClassEntries?.(data, { blank: 0 }) || []), picks)
+    const active = new Map(classChoiceSources(activeUserClassFeatures(globalScope.getCharacterClassEntries?.(data, { blank: 0 }) || [], picks), picks)
       .map(entry => [entry.id, entry]));
     return Object.fromEntries(Object.entries(picks).flatMap(([id, stored]) => {
       if (USER_CLASS_OPTION_ID_PATTERN.test(id)) {
@@ -229,7 +229,7 @@ const createUserContentBackup = ({
     });
     const otherClasses = data?.__multiclass?.enabled === true && Array.isArray(data.__multiclass.classes) ? data.__multiclass.classes : [];
     const characterClasses = new Set([data?.class, ...otherClasses.map(entry => entry.classId)]);
-    const activeClassFeatures = classChoiceSources(activeUserClassFeatures(globalScope.getCharacterClassEntries?.(data, { blank: 0 }) || []), contentPicks);
+    const activeClassFeatures = classChoiceSources(activeUserClassFeatures(globalScope.getCharacterClassEntries?.(data, { blank: 0 }) || [], contentPicks), contentPicks);
     activeClassFeatures.forEach(({ record, feature, id, level }) => {
       if (feature.feat && contentPicks[id]?.feat?.[0]) used.add(contentPicks[id].feat[0]);
       if (isUserCreatureId(feature.deployable?.creatureId)) used.add(feature.deployable.creatureId);

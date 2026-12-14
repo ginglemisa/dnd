@@ -17,7 +17,7 @@ const createUserEditorFeatures = ({
   effects: { element },
   fields: {
     tableCellFromInput, counter, fieldMessages, attachFieldMessage, setFieldMessage, textInput, numberInput,
-    labeled, attachNameTips, selectInput, choice, compactLine
+    labeled, attachNameTips, selectInput, choice, compactLine, compactCheck
   },
   grantEditor: { grantExpanders, createGrantEditor },
   spellEditor: { createSpellGrantEditor },
@@ -51,7 +51,7 @@ const createUserEditorFeatures = ({
     };
   }
 
-  function createClassFeatureAuthorEditors({ prefix, value, classId, getClassName, level, name, textField, getTargets, editorTable, stateChoices, grantKeys, onUseChange }) {
+  function createClassFeatureAuthorEditors({ prefix, value, classId, getClassName, level, name, textField, getTargets, editorTable, stateChoices, grantKeys, onUseChange, modeOptions }) {
     const editorContext = () => subclassNameContext(classId, editorTable(), undefined, getClassName());
     if (textField) attachNameTips(textField.wrapper, textField.control, { grantKeys, context: editorContext });
     let stageIndex = 0;
@@ -63,7 +63,7 @@ const createUserEditorFeatures = ({
     });
     const hintEditor = createHintEditor({ prefix: prefix + "-hint", nextIndex: () => 1, value, stateChoices,
       tipsGrantKeys: grantKeys, tipsContext: editorContext, titleName: "能力名稱" });
-    const actionsEditor = createFeatureActionsEditor({ row: { level, name }, value, editorContext, getTargets, stateChoices, mainClass: true,
+    const actionsEditor = createFeatureActionsEditor({ row: { level, name }, value, editorContext, getTargets, stateChoices, mainClass: true, modeOptions,
       fieldId: (field, n) => prefix + "-action-" + (n === undefined ? "" : n + "-") + field });
     return {
       resourceEditor: withGrantFieldValidation(resourceEditor),
@@ -72,9 +72,9 @@ const createUserEditorFeatures = ({
     };
   }
 
-  function createClassSpellGrantEditor({ prefix, value, minLevel, getLocalResources }) {
+  function createClassSpellGrantEditor({ prefix, value, minLevel, getLocalResources, modeOptions }) {
     let fieldIndex = 0;
-    const editor = createSpellGrantEditor({ prefix, kind: "class", value, minLevel, getLocalResources, nextIndex: () => ++fieldIndex,
+    const editor = createSpellGrantEditor({ prefix, kind: "class", value, minLevel, getLocalResources, modeOptions, nextIndex: () => ++fieldIndex,
       noteText: "達到這項能力的職業等級才生效。", spellLineText: "在職業頁顯示「給予法術」那一行" });
     return withGrantFieldValidation(editor);
   }
@@ -162,7 +162,81 @@ const createUserEditorFeatures = ({
     };
   }
 
-  function createFeatureOptionEditor({ prefix, index, nextIndex, value, level, editorTable, editorContext, optionTextUsed, syncOptionCounts,
+  // 全部欄位建立後再同步。來源或選項被刪除時保留勾選，讓作者明確修正。
+  function createModeConditionEditor({ id, value, getModeSources, getLevel = () => 1, onModeChange = () => {}, mainClass = false }) {
+    const box = element("div", "user-content-compact user-mode-condition");
+    const source = selectInput(id + "-source", [], "");
+    const sourceLine = compactLine("依哪份清單？", source);
+    sourceLine.head.id = id + "-label";
+    source.setAttribute("aria-labelledby", sourceLine.head.id);
+    sourceLine.line.appendChild(attachFieldMessage(source));
+    const checks = element("div", "user-content-ticks");
+    checks.setAttribute("role", "group");
+    checks.setAttribute("aria-label", "玩家選到哪一項時生效？");
+    const choiceLine = compactLine("適用選項", checks);
+    choiceLine.body.appendChild(element("span", "user-content-note", "玩家選到其中一項才會生效。"));
+    box.hidden = true;
+    let feature = value?.feature || 0;
+    let options = [...(value?.options || [])];
+    let lastItems = "";
+    const sources = () => getModeSources().filter(entry => entry.level <= getLevel() && entry.items.length);
+    function sync() {
+      const available = sources();
+      box.hidden = !feature && !available.length;
+      if (box.hidden) {
+        if (box.firstChild) box.replaceChildren();
+        return;
+      }
+      if (!box.firstChild) box.append(sourceLine.line, choiceLine.line);
+      const current = available.find(entry => entry.n === feature);
+      source.replaceChildren(new Option("不限制選項", ""), ...available.map(entry =>
+        new Option((entry.hideLevel ? "" : entry.level + " 級　") + (entry.name || "未命名"), String(entry.n))));
+      if (feature && !current) source.appendChild(new Option("原選擇已無法使用，請重選", String(feature)));
+      source.value = feature ? String(feature) : "";
+      source.title = source.selectedOptions[0]?.textContent || "";
+      choiceLine.line.hidden = !current;
+      const items = current ? [...current.items, ...options.filter(n => !current.items.some(item => item.n === n))
+        .map(n => ({ n, name: "已刪除，請取消勾選" }))] : [];
+      const signature = JSON.stringify([feature, items]);
+      if (signature === lastItems) return;
+      lastItems = signature;
+      checks.replaceChildren(...items.map(({ n, name }, index) => {
+        const { label, input } = compactCheck(id + "-item-" + n, String(n), options.includes(n), name || "選項 " + (index + 1));
+        input.addEventListener("change", () => {
+          options = input.checked ? [...options, n] : options.filter(value => value !== n);
+          if (options.length && options.every(n => current.items.some(item => item.n === n))) {
+            source.removeAttribute("aria-invalid");
+            setFieldMessage(source, "");
+          }
+          sync();
+        });
+        return label;
+      }));
+    }
+    source.addEventListener("change", () => {
+      feature = Number(source.value);
+      options = [];
+      sync();
+      onModeChange();
+    });
+    const editor = {
+      box, sync, selected: () => feature,
+      read(flag = () => {}) {
+        if (!feature) return {};
+        const current = sources().find(entry => entry.n === feature);
+        if (!current) flag(getModeSources().some(entry => entry.hideLevel)
+          ? "請先加上選項清單，或選「不限制選項」。"
+          : "請改選同級或更早取得的選項清單，或選「不限制選項」。", source);
+        else if (!options.length) flag("請至少勾選一個適用選項。", source);
+        else if (options.some(n => !current.items.some(item => item.n === n))) flag("請取消勾選已刪除的選項。", source);
+        return { modeCondition: { feature, options: [...options] } };
+      }
+    };
+    return mainClass ? withGrantFieldValidation(editor) : editor;
+  }
+
+  function createFeatureOptionEditor({ prefix, index, nextIndex, value, level, editorTable = () => [], editorContext = () => null,
+    optionTextUsed = () => 0, syncOptionCounts, onModeChange = () => {}, singleOnly = false, featMode = false, ownerLabel = "能力",
     strictFixedChoices = false, createTemplateEditor, armorModes = false, classChoices = false }) {
     const set0 = value.optionSet || null;
     let itemSeq = Math.max(set0?.itemSeq || value.optionSetSeq || 0, ...(set0?.items || []).map(item => item.n));
@@ -193,15 +267,34 @@ const createUserEditorFeatures = ({
     kindLine.line.setAttribute("role", "radiogroup");
     kindLine.line.setAttribute("aria-label", "玩家能選幾項？");
     kindLine.line.classList.add("user-subclass-optionset__kind");
+    kindLine.line.hidden = singleOnly;
     const armorToggle = armorModes ? choice("checkbox", { id: `${prefix}-armor-mode-${index}`, checked: Boolean(value.armorMode), text: "把選項設為護甲模式" }) : null;
     const armorTarget = armorModes && selectInput(`${prefix}-armor-mode-target-${index}`,
       [["", "請選擇"], ...Object.entries(CLASS_ARMOR_MODE_TARGETS)], value.armorMode?.target || "");
     if (armorTarget) attachFieldMessage(armorTarget);
     const armorTargetField = armorTarget && labeled("可用護甲", armorTarget);
-    const changeOn = selectInput(`${prefix}-optionset-change-${index}`, Object.entries(OPTION_CHANGE_LABELS), set0?.changeOn || "rest");
+    const changeOn = selectInput(`${prefix}-optionset-change-${index}`, Object.entries(OPTION_CHANGE_LABELS), set0?.changeOn || (singleOnly ? "never" : "rest"));
     changeOn.setAttribute("aria-label", "改選時機");
     const changeLine = compactLine("改選時機", changeOn);
+    let sheet = set0?.sheet;
+    const showOnSheet = choice("checkbox", { id: `${prefix}-optionset-sheet-${index}`, checked: sheet === true,
+      text: "讓玩家在數值頁直接選擇" });
+    const sheetLabel = textInput(`${prefix}-optionset-sheet-label-${index}`, set0?.sheetLabel || "", 16);
+    const sheetField = labeled("數值頁欄位名稱（選填）", sheetLabel, counter(sheetLabel, () => 16).output);
+    sheetField.appendChild(element("p", "user-content-note", "留空時使用" + ownerLabel + "名稱。"));
+    const sheetSettings = element("div", "user-content-list");
+    sheetSettings.append(showOnSheet.row, sheetField);
+    function syncSheet(referenced) {
+      showOnSheet.input.checked = sheet ?? Boolean(referenced);
+      sheetField.hidden = !showOnSheet.input.checked;
+    }
+    showOnSheet.input.addEventListener("change", () => {
+      sheet = showOnSheet.input.checked;
+      syncSheet();
+    });
+    syncSheet();
     const blankChangeOn = armorModes && new Option("請選擇", "");
+    const generalTimings = Array.from(changeOn.options).filter(option => ["levelUp", "anytime"].includes(option.value));
     if (armorModes) {
       attachFieldMessage(changeOn);
       changeLine.line.appendChild(fieldMessages.get(changeOn));
@@ -238,7 +331,7 @@ const createUserEditorFeatures = ({
     removeSet.type = "button";
     const tools = element("div", "user-content-tools");
     tools.append(addItem, removeSet);
-    box.append(kindLine.line, changeLine.line, countLine.line);
+    box.append(kindLine.line, changeLine.line, countLine.line, sheetSettings);
     if (armorModes) box.append(armorToggle.row, armorTargetField);
     box.appendChild(modeNote);
     if (createTemplateEditor) box.appendChild(craftingSettings);
@@ -276,6 +369,8 @@ const createUserEditorFeatures = ({
         modeNote.textContent = `請列出 ${min}～${max} 個${usingArmorMode() ? "護甲模式" : "選項"}，讓玩家挑選。`;
       } else if (usingArmorMode()) {
         modeNote.textContent = "玩家選擇模式時，會把它綁定在當時穿的護甲上。換下那件護甲，效果就會暫停。";
+      } else if (featMode) {
+        modeNote.textContent = "玩家在專長下方選 1 項，角色卡會套用所選的效果。";
       } else if (countKind.value === "table" && mode() === "learn") {
         modeNote.textContent = "玩家能選幾項，取決於該職業等級在這一欄的數字。升級時可換掉 1 項，名額增加時會提醒補選。";
       } else if (mode() === "learn") {
@@ -296,7 +391,7 @@ const createUserEditorFeatures = ({
           element("div", "", "戰鬥訓練 → 選 1 個戰鬥風格專長"),
           element("div", "", "自然之聲 → 選 2 種德魯伊戲法"));
       } else {
-        modeNote.textContent = `玩家在職業頁從 ${items.length} 項中選 1 項，角色卡只會套用該項的效果。`;
+        modeNote.textContent = `玩家從 ${items.length} 項中選 1 項，角色卡只會套用該項的效果。`;
       }
       if (hasChoice && (usingArmorMode() || mode() === "learn")) {
         modeNote.appendChild(element("strong", "", "儲存後會移除各選項的專長與戲法設定。要保留設定，請選「只選 1 項」並取消護甲模式。"));
@@ -309,6 +404,7 @@ const createUserEditorFeatures = ({
       syncGuide();
       listCount.textContent = `已列 ${items.length} 項，最多 ${max} 項`;
       const used = optionTextUsed();
+      textTotal.hidden = singleOnly;
       textTotal.textContent = `所有能力的選項說明合計 ${used}／${SUBCLASS_LIMITS.optionTextTotal} 字`;
       textTotal.classList.toggle("user-content-counter--full", used >= SUBCLASS_LIMITS.optionTextTotal);
       addItem.disabled = items.length >= max || itemSeq >= SUBCLASS_LIMITS.itemSeq;
@@ -321,16 +417,25 @@ const createUserEditorFeatures = ({
         item.syncTitle(itemIndex);
       });
     }
+    function syncAllCounts() {
+      if (syncOptionCounts) syncOptionCounts();
+      else syncCounts();
+    }
     function syncMode() {
       const learnMode = mode() === "learn";
       const armorMode = usingArmorMode();
       if (armorModes) {
         armorToggle.row.hidden = learnMode;
         armorTargetField.hidden = !armorMode;
-        if (armorMode && !blankChangeOn.parentNode) changeOn.prepend(blankChangeOn);
+        if (armorMode && !blankChangeOn.parentNode) {
+          changeOn.prepend(blankChangeOn);
+          if (generalTimings.some(option => option.selected)) changeOn.value = "";
+          generalTimings.forEach(option => option.remove());
+        }
         if (!armorMode && blankChangeOn.parentNode) {
           if (!changeOn.value) changeOn.value = "rest";
           blankChangeOn.remove();
+          changeOn.append(...generalTimings);
         }
         listTitle.textContent = armorMode ? "填寫護甲模式" : "填寫選項";
         addItem.textContent = armorMode ? "＋ 新增護甲模式" : "＋ 新增選項";
@@ -343,6 +448,7 @@ const createUserEditorFeatures = ({
         });
       }
       changeLine.line.hidden = learnMode;
+      sheetSettings.hidden = featMode || learnMode || armorMode;
       countLine.line.hidden = !learnMode;
       const table = countKind.value === "table";
       countNumber.hidden = table;
@@ -359,8 +465,9 @@ const createUserEditorFeatures = ({
         addOptionItem(null);
         addOptionItem(null);
       }
-      syncOptionCounts();
-      if (focus) (on ? singleRadio.input : addSet).focus();
+      syncAllCounts();
+      onModeChange();
+      if (focus) (on ? (singleOnly ? changeOn : singleRadio.input) : addSet).focus();
     }
     function addOptionItem(item = null, focus = false) {
       const itemIndex = nextIndex();
@@ -426,8 +533,8 @@ const createUserEditorFeatures = ({
           legend.textContent = `${usingArmorMode() ? "模式" : "選項"} ${position + 1}`;
         } };
       if (current.grants) showGrants();
-      name.addEventListener("input", () => syncCounts());
-      text.addEventListener("input", syncOptionCounts);
+      name.addEventListener("input", () => { syncCounts(); onModeChange(); });
+      text.addEventListener("input", syncAllCounts);
       const move = offset => {
         const position = items.indexOf(entry);
         const target = position + offset;
@@ -437,6 +544,7 @@ const createUserEditorFeatures = ({
         if (offset < 0) list.insertBefore(fieldset, items[target + 1].fieldset);
         else list.insertBefore(fieldset, items[target - 1].fieldset.nextSibling);
         syncCounts();
+        onModeChange();
         (offset < 0 ? up : down).focus();
       };
       up.addEventListener("click", () => move(-1));
@@ -444,7 +552,8 @@ const createUserEditorFeatures = ({
       remove.addEventListener("click", () => {
         items = items.filter(other => other !== entry);
         fieldset.remove();
-        syncOptionCounts();
+        syncAllCounts();
+        onModeChange();
         addItem.focus();
       });
       fieldset.append(head, nameField, textField);
@@ -453,13 +562,18 @@ const createUserEditorFeatures = ({
       if (templateEditor) fieldset.appendChild(templateEditor.box);
       list.appendChild(fieldset);
       items.push(entry);
-      syncOptionCounts();
-      if (focus) name.focus();
+      syncAllCounts();
+      if (focus) {
+        onModeChange();
+        name.focus();
+      }
     }
     addSet.addEventListener("click", () => setEnabled(true, true));
     removeSet.addEventListener("click", () => setEnabled(false, true));
-    [singleRadio.input, learnRadio.input].forEach(input => input.addEventListener("change", syncMode));
-    armorToggle?.input.addEventListener("change", syncMode);
+    [singleRadio.input, learnRadio.input, armorToggle?.input].forEach(input => input?.addEventListener("change", () => {
+      syncMode();
+      onModeChange();
+    }));
     countKind.addEventListener("change", syncMode);
     countNumber.addEventListener("input", syncGuide);
     countColumn.addEventListener("change", syncColumnOptions);
@@ -470,6 +584,9 @@ const createUserEditorFeatures = ({
     syncMode();
     return {
       box: wrap,
+      modeItems: () => enabled && mode() === "single" && !usingArmorMode() ? items.map(item => ({ n: item.n, name: item.name.value.trim() })) : [],
+      // 移除整份清單只會收起欄位。勾選值也可能來自自動判定，關閉編輯器前要比對作者的實際設定。
+      syncSheet, snapshot: () => [enabled, sheet],
       textLength: () => enabled ? items.reduce((total, item) => total + item.text.value.length, 0) : 0,
       syncCounts,
       issuedSequence: () => itemSeq,
@@ -497,8 +614,14 @@ const createUserEditorFeatures = ({
         if (items.length < min) flag(armorMode ? armorCountError : `請新增選項，讓玩家至少有 ${min} 項可以挑選。`, addItem);
         else if (items.length > max) flag(armorMode ? armorCountError : `這份清單最多能有 ${max} 個選項，請刪除多出的選項。`, items[max].name);
         const result = { mode: mode() };
-        if (mode() === "single") result.changeOn = changeOn.value;
-        else if (countKind.value === "fixed") {
+        if (mode() === "single") {
+          result.changeOn = changeOn.value;
+          if (!armorMode) {
+            if (typeof sheet === "boolean") result.sheet = sheet;
+            const label = sheetLabel.value.replace(TEXT_CONTROL_CHARS_GLOBAL, "").trim();
+            if (label) result.sheetLabel = label;
+          }
+        } else if (countKind.value === "fixed") {
           const count = Number(countNumber.value);
           if (!Number.isInteger(count) || count < 1 || count > Math.max(1, items.length)) flag(`請填 1～${Math.max(1, items.length)}（不能比選項多）。`, countNumber);
           result.count = count;
@@ -522,7 +645,7 @@ const createUserEditorFeatures = ({
           return { n: item.n, name, text, ...(playerChoice ? { playerChoice } : {}),
             ...(Object.keys(grants).length ? { grants } : {}), ...(template ? { template } : {}), ...item.extras };
         });
-        return { ...result, ...extrasOf(set0, ["mode", "changeOn", "count", "itemSeq", "items"]) };
+        return { ...result, ...extrasOf(set0, ["mode", "changeOn", "sheet", "sheetLabel", "count", "itemSeq", "items"]) };
       },
       setDisabled(on) { wrap.hidden = on; }
     };
@@ -742,9 +865,9 @@ const createUserEditorFeatures = ({
     return withGrantFieldValidation(editor);
   }
 
-  function createClassFeatureOptionEditor({ index, nextIndex, value, level, classId, editorTable, optionTextUsed, syncOptionCounts, createTemplateEditor }) {
+  function createClassFeatureOptionEditor({ index, nextIndex, value, level, classId, editorTable, optionTextUsed, syncOptionCounts, createTemplateEditor, onModeChange }) {
     const editor = createFeatureOptionEditor({ prefix: "user-cl", index, nextIndex, value, level, editorTable,
-      editorContext: () => subclassNameContext(classId, editorTable()), optionTextUsed, syncOptionCounts, strictFixedChoices: true, createTemplateEditor, armorModes: true, classChoices: true });
+      editorContext: () => subclassNameContext(classId, editorTable()), optionTextUsed, syncOptionCounts, onModeChange, strictFixedChoices: true, createTemplateEditor, armorModes: true, classChoices: true });
     return withGrantFieldValidation({
       ...editor,
       read(flag = () => {}) {
@@ -758,7 +881,7 @@ const createUserEditorFeatures = ({
 
   return Object.freeze({
     createClassFeatureGrantEditor, createClassFeatureStateEditors, createClassFeatureAuthorEditors,
-    createClassSpellGrantEditor, createFeatureOptionEditor, createFeatureTableEditor,
+    createClassSpellGrantEditor, createFeatureOptionEditor, createFeatureTableEditor, createModeConditionEditor,
     createClassFeatureTableEditor, createClassFeatureOptionEditor
   });
 };

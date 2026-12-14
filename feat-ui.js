@@ -86,7 +86,7 @@ let manualFeatRowEntries = [];
 let automaticFeatMagicValues = {};
 // 也包含自訂專長方框裡玩家選的給予與武器精通下拉（-user-pick-<項目>-N、-user-mastery-N），存法相同。
 // 給予法術（5b）的玩家選也是同一種下拉：組是 spell<n>（第 n 列選的法術）與 spellAbility（施法屬性），各 1 格。
-const DERIVED_FEAT_MAGIC_ID_PATTERN = /^derived-feat-(.+)-(?:magic-initiate-(?:class|cantrip-1|cantrip-2|level-1)|user-pick-(?:saves|languages|resistances|advantage|spell[1-9][0-9]{0,2}|spellAbility)-[1-9][0-9]?|user-mastery-[1-9])$/u;
+const DERIVED_FEAT_MAGIC_ID_PATTERN = /^derived-feat-(.+)-(?:magic-initiate-(?:class|cantrip-1|cantrip-2|level-1)|user-pick-(?:saves|languages|resistances|advantage|mode|spell[1-9][0-9]{0,2}|spellAbility)-[1-9][0-9]?|user-mastery-[1-9])$/u;
 // 自創職業的來源列暫時消失時，仍保留這個能力所選專長的次選擇；存檔沿用 derived-feat-* 欄位。
 const userClassFeatSubchoices = new Map();
 const MAGIC_INITIATE_FIELDS = ["class", "cantrip1", "cantrip2", "level1"];
@@ -1055,9 +1055,13 @@ function getFeatUsageEntries(changedSelect = null, overrideValue = "") {
         ...(conditions.length ? { conditions, conditionMode: window.getFeatRules(value).prerequisite.mode, laterFeats: claimed } : {}) };
       return;
     }
-    (window.getFeatRules?.(value)?.source === "user" ? window.getFeatRules(value).grants?.armor || [] : [])
-      .forEach(id => grantedArmor.add(ARMOR_TRAINING_LABELS[id]));
-    (window.getFeatRules?.(value)?.grants?.weapons?.categories || []).forEach(id => grantedWeapons.add(id));
+    const rule = window.getFeatRules?.(value);
+    const modeId = rule?.modePick && value === entry.select.value ? getUserFeatRowChoice(entry.row).picks.mode?.[0] : null;
+    const mode = modeId && rule.modePick.options.find(item => item.value === modeId);
+    for (const grants of [rule?.grants, mode?.grants]) {
+      if (rule?.source === "user") (grants?.armor || []).forEach(id => grantedArmor.add(ARMOR_TRAINING_LABELS[id]));
+      (grants?.weapons?.categories || []).forEach(id => grantedWeapons.add(id));
+    }
     claimed.add(value);
     if (spec.source === "invocation") lessons.add(value);
     if (value === MAGIC_INITIATE_FEAT_NAME) magicFeatCount += 1;
@@ -1547,17 +1551,17 @@ function refreshFeatMenusForContentChange() {
 // 項數變少時多出來的下拉隱藏但保留選擇，提醒那一格不再生效。
 // 同一項不能選重複的值：同一格的幾個下拉之間、同一個可重複專長的各格之間都擋（已被選的選項停用）。
 const USER_FEAT_STALE_SUFFIX = Object.freeze({ pick: "（已不在清單）", mastery: "（舊資料）" });
-const USER_FEAT_PICK_KEYS = Object.freeze(["saves", "languages", "resistances", "advantage"]);
+const USER_FEAT_PICK_KEYS = Object.freeze(["saves", "languages", "resistances", "advantage", "mode"]);
 const isUserFeatPickKey = key => USER_FEAT_PICK_KEYS.includes(key) || /^spell[1-9][0-9]{0,2}$/u.test(key) || key === "spellAbility";
 // 這一格專長的玩家選下拉：自訂專長的給予（豁免、抗性…）接著給予法術的施法屬性與法術（自訂專長、內容檔專長都有，user-content.js）。
 // row：那一格專長列（給的法術都用不到數字時，施法屬性那一組標 hidden，見 user-content.js 的 spellPickGroups）。
 function getUserFeatPickGroups(featId, row = null) {
   const rule = window.getFeatRules?.(featId);
-  return [...(rule?.source === "user" ? rule.picks || [] : []),
+  return [...(rule?.modePick ? [rule.modePick] : []), ...(rule?.source === "user" ? rule.picks || [] : []),
     ...(window.UserContent?.getFeatSpellPickGroups?.(featId, row ? getUserFeatRowChoice(row).picks : {}) || [])];
 }
 // 下拉 ID → [, 專長選單 ID, saves|languages|resistances|advantage|mastery, 第幾格]。
-const USER_FEAT_CONTROL_ID_PATTERN = /^(.+)-user-(?:pick-(saves|languages|resistances|advantage|spell[1-9][0-9]{0,2}|spellAbility)|(mastery))-(\d+)$/u;
+const USER_FEAT_CONTROL_ID_PATTERN = /^(.+)-user-(?:pick-(saves|languages|resistances|advantage|mode|spell[1-9][0-9]{0,2}|spellAbility)|(mastery))-(\d+)$/u;
 
 function getUserFeatControls(row) {
   return row?.querySelector?.("[data-user-feat-controls]") || null;
@@ -1590,7 +1594,8 @@ function restoreUserFeatControlValue(select, value) {
     const label = (typeof CharacterAbilityLabels !== "undefined" && CharacterAbilityLabels[saved]) || window.getDamageTypeLabel?.(saved)
       || window.getGrantLanguageOptions?.().find(option => option.value === saved)?.label
       || window.getClassRules?.(saved)?.name || window.SpellCatalog?.getSpell?.(saved)?.nameZh || saved;
-    const option = new Option(`${label}${USER_FEAT_STALE_SUFFIX[select.dataset.userFeatField] || "（舊資料）"}`, saved);
+    const option = new Option(select.dataset.userFeatGroup === "mode" ? "原選項已移除，請重新選擇"
+      : `${label}${USER_FEAT_STALE_SUFFIX[select.dataset.userFeatField] || "（舊資料）"}`, saved);
     option.dataset.restoredUnknown = "true";
     option.dataset.keepLabel = "true";
     select.add(option);
@@ -1701,6 +1706,10 @@ function syncUserFeatControls(row, slots = {}) {
   // 自行管理列由 __managedFeatRows 存，自創職業列由同一能力與專長的次選擇記憶寫回原本欄位。
   const transient = !isDerivedFeatRow(row) || row.dataset.userClassFeat === "true";
   const groups = getUserFeatPickGroups(featId, row);
+  // 作品暫時缺少整組選項時保留原值，等清單恢復再啟用。
+  if (!rule?.modePick && (slots.mode || getUserFeatFields(row, "pick", "mode").length)) {
+    groups.push({ key: "mode", count: 0, label: "選項", options: [], hidden: true });
+  }
   const keep = new Set([...groups.map(group => group.key), "mastery"]);
   controls.querySelectorAll(":scope > [data-user-feat-line]").forEach(line => { if (!keep.has(line.dataset.userFeatLine)) line.remove(); });
   groups.forEach(group => {
@@ -1768,8 +1777,8 @@ function refreshUserFeatControlsVisibility(row) {
 function syncUserFeatChoiceExclusion() {
   const buckets = new Map();
   document.querySelectorAll("#feats-area > .form-row [data-user-feat-controls] select[data-user-feat-field=\"pick\"]").forEach(select => {
-    // 施法屬性（給予法術）每一格各選各的，可以一樣。
-    if (!isUserFeatSelectShown(select) || select.dataset.userFeatGroup === "spellAbility") return;
+    // 施法屬性和單選模式每一格各選各的，可以一樣。
+    if (!isUserFeatSelectShown(select) || ["spellAbility", "mode"].includes(select.dataset.userFeatGroup)) return;
     const key = `${select.closest("[data-user-feat-controls]").dataset.featId}|${select.dataset.userFeatGroup}`;
     buckets.set(key, [...(buckets.get(key) || []), select]);
   });
@@ -1916,6 +1925,21 @@ function featRowPlace(row) {
   return (label?.dataset.featRowTitle || label?.textContent || "").trim();
 }
 
+// 專長可以重複取得。休息時仍使用各格原有的下拉和存檔鍵。
+function getFeatRestModeGroups() {
+  if (window.SHARE_MODE === true || !document.querySelector('#feats-area select[data-user-feat-group="mode"]')) return [];
+  return getFeatUsageEntries().flatMap(({ usable, row, value }) => {
+    const group = usable && window.getFeatRules?.(value)?.modePick;
+    if (!group || !["rest", "longRest"].includes(group.changeOn)) return [];
+    const select = getUserFeatFields(row, "pick", "mode")[0];
+    if (!select || select.disabled || isUserFeatValueStale(select)) return [];
+    return [{ key: select.id, label: [featRowPlace(row), window.getFeatName(value)].filter(Boolean).join("・"),
+      type: "select", when: group.changeOn === "rest" ? "either" : "longRest", value: select.value,
+      choices: Array.from(select.options).filter(option => !option.disabled && !option.hidden)
+        .map(option => ({ value: option.value, label: option.textContent })) }];
+  });
+}
+
 function getUserFeatChoiceIssues() {
   const issues = [];
   const classMasteries = typeof getWeaponMasteryPickControls === "function"
@@ -1947,7 +1971,8 @@ function getUserFeatChoiceIssues() {
       const selects = all.filter(isUserFeatSelectShown);
       const stale = selects.find(isUserFeatValueStale);
       const missing = selects.filter(select => !select.value);
-      if (stale) issues.push({ ...base, message: `${lead}選的${group.label}「${stale.selectedOptions[0].textContent.replace(USER_FEAT_STALE_SUFFIX.pick, "")}」已不在清單，請重選。`, ...target(stale) });
+      if (stale) issues.push({ ...base, message: group.key === "mode" ? `${lead}原選項已移除，請重新選擇。`
+        : `${lead}選的${group.label}「${stale.selectedOptions[0].textContent.replace(USER_FEAT_STALE_SUFFIX.pick, "")}」已不在清單，請重選。`, ...target(stale) });
       else if (missing.length) {
         const done = selects.length - missing.length;
         issues.push({ ...base, message: selects.length > 1 ? `${lead}${group.label}尚未選完（${done}/${selects.length}）。` : `${lead}${group.label}尚未選擇。`,
@@ -1956,7 +1981,7 @@ function getUserFeatChoiceIssues() {
       // 既有資料選了重複的值：保留，提醒改選。
       // 寫出是和哪一格重複（同一格的兩個下拉選了一樣的值時寫「同一格」）。
       const others = select => (groupValues.get(`${entry.value}|${group.key}`) || []).filter(item => item.value === select.value && item.select !== select);
-      const duplicate = group.key === "spellAbility" ? null : selects.find(select => select.value && others(select).length);
+      const duplicate = ["spellAbility", "mode"].includes(group.key) ? null : selects.find(select => select.value && others(select).length);
       if (duplicate) {
         const other = others(duplicate)[0];
         const where = other.row === entry.row ? "同一格的另一個下拉" : other.place || "其他格";

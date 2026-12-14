@@ -61,6 +61,36 @@ function verifyUserValidation({ api, inside, own, readStored }) {
     unchanged(label);
   }
 
+  // 同一份選擇能同時限制某個能力、個別動作與不同等級的法術。
+  const set = { mode: "single", changeOn: "levelUp", itemSeq: 4, sheet: true, sheetLabel: "流派",
+    items: [1, 2, 3, 4].map(n => ({ n, name: "選項" + n, text: "效果" + n })) };
+  const condition = { feature: 1, options: [2, 4] };
+  const spell = { n: 1, spell: "misty-step", use: "prepared", modeCondition: condition };
+  const modes = { version: api.VERSION, classes: [{ ...works.classes[0], features: [
+    { n: 1, level: 1, name: "流派", text: "選擇流派", optionSet: set, spellSeq: 24,
+      spells: Array.from({ length: 24 }, (_, index) => ({ ...spell, n: index + 1 })) },
+    { n: 2, level: 3, name: "分支", text: "分支效果", modeCondition: condition, actionSeq: 1,
+      actions: [{ n: 1, mode: "action", label: "施展", level: 3, modeCondition: condition }] }
+  ] }] };
+  const original = inside(modes);
+  const normalized = api.normalizeLibrary(original);
+  assert.deepEqual(own(normalized.classes), modes.classes);
+  normalized.classes[0].features[1].modeCondition.options.pop();
+  assert.deepEqual(own(original), modes, "預演不與匯入資料共用條件陣列");
+  function rejectMode(change, label) {
+    const invalid = structuredClone(modes);
+    change(...invalid.classes[0].features);
+    reject(invalid, label);
+  }
+  rejectMode(source => { source.modeCondition = condition; }, "能力不可依自己的選項生效");
+  rejectMode(source => { source.spells[0].modeCondition = { feature: 2, options: [1] }; }, "不可連動未取得的能力");
+  rejectMode((source, target) => { target.modeCondition = { feature: 1, options: [] }; }, "不能指定空條件");
+  rejectMode((source, target) => { target.actions[0].modeCondition = { feature: 1, options: [5] }; }, "動作引用不存在的選項");
+  rejectMode(source => { source.optionSet.sheet = 1; }, "捷徑顯示設定需為布林值");
+  rejectMode(source => { source.optionSet.sheetLabel = "字".repeat(17); }, "自訂捷徑欄名過長");
+  rejectMode(source => { source.spells.push({ ...spell, n: 25 }); source.spellSeq++; }, "連動法術最多 24 列");
+  rejectMode(source => { source.spells.forEach(row => delete row.modeCondition); }, "普通能力仍限制 10 列法術");
+
   for (const kind of kinds) {
     const [work] = works[kind];
     const name = kind === "spells" ? "nameZh" : "name";

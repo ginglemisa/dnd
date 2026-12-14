@@ -29,7 +29,7 @@ const createUserValidateLibrary = ({
   },
   templates: { parseDiceTemplate, textNameInfo, classOptionNameContext, libraryDiceSyntaxOk },
   classValidation: {
-    SUBCLASS_CLASS_RESOURCES, classSubclassResource, normalizeSubclassTable, normalizeSubclassResource,
+    validModeLinks, copySingleOptions, SUBCLASS_CLASS_RESOURCES, classSubclassResource, normalizeSubclassTable, normalizeSubclassResource,
     normalizeFeatureState, normalizeSubclass, classCanCast, classEquipmentRuleIsFixed, normalizeClass
   },
   creatureValidation: { normalizeCreature },
@@ -153,7 +153,7 @@ const createUserValidateLibrary = ({
     const numbers = new Set();
     const actions = [];
     for (const action of trait.actions) {
-      const extras = takeExtras(action, ["n", "mode", "label", "dice", "use", "resolution"], budget);
+      const extras = takeExtras(action, ["n", "mode", "label", "dice", "use", "resolution", "modeCondition"], budget);
       if (!extras || !Number.isInteger(action.n) || action.n < 1 || action.n > (trait.actionSeq ?? 0) || numbers.has(action.n)) return null;
       const resolution = normalizeResolutionField(action);
       if (!resolution) return null;
@@ -161,6 +161,7 @@ const createUserValidateLibrary = ({
       const label = cleanName(action.label);
       if (!label || !Object.hasOwn(ACTION_MODES, action.mode)) return null;
       const normalized = { n: action.n, mode: action.mode, label };
+      if (action.modeCondition !== undefined) normalized.modeCondition = action.modeCondition;
       if (action.dice !== undefined) {
         if (typeof action.dice !== "string" || !parseDiceTemplate(action.dice.trim(), null).ok) return null;
         normalized.dice = action.dice.trim();
@@ -221,6 +222,8 @@ const createUserValidateLibrary = ({
       const tips = normalizeTabletopHint(item, budget, stateIds);
       if (!tips) return null;
       const trait = { n: item.n, level: item.level, name: traitName, text, ...tips };
+      if (!copySingleOptions(trait, item, budget)) return null;
+      if (item.modeCondition !== undefined) trait.modeCondition = item.modeCondition;
       if (!copyStateGrants(trait, item, stateIds, budget)) return null;
       if (item.state !== undefined) {
         const definition = normalizeFeatureState(item.state, item, budget);
@@ -247,12 +250,12 @@ const createUserValidateLibrary = ({
       } else if (item.actionSeq !== undefined && (!Number.isInteger(item.actionSeq) || item.actionSeq < 1 || item.actionSeq > RACE_LIMITS.actionSeq)) return null;
       if (item.actionSeq !== undefined) trait.actionSeq = item.actionSeq;
       // 給予法術（5b）：取得等級是角色等級，不低於特質的等級。
-      const granted = normalizeGrantedSpells(item, budget, GRANTED_SPELL_MAX.race, item.level);
+      const granted = normalizeGrantedSpells(item, budget, GRANTED_SPELL_MAX.race, item.level, true);
       if (!granted) return null;
       Object.assign(trait, granted);
       traits.push({ ...trait, ...traitExtras });
     }
-    if (total > RACE_LIMITS.raceText) return null;
+    if (!validModeLinks(traits) || total > RACE_LIMITS.raceText) return null;
     const race = { id: value.id, name, creatureType, sizes: [...value.sizes], speed: value.speed, ...(value.darkvision ? { darkvision: value.darkvision } : {}),
       ...(value.originFeatChoice ? { originFeatChoice: true } : {}), ...(intro ? { intro } : {}),
       ...(value.traitSeq !== undefined ? { traitSeq: value.traitSeq } : {}), traits, ...extras };
@@ -660,7 +663,7 @@ const createUserValidateLibrary = ({
       const actions = [];
       const numbers = new Set();
       for (const action of value.actions) {
-        const actionExtras = takeExtras(action, ["n", "mode", "label", "level", "dice", "useResource", "resolution"], budget);
+        const actionExtras = takeExtras(action, ["n", "mode", "label", "level", "dice", "useResource", "resolution", "modeCondition"], budget);
         if (!actionExtras) return null;
         const resolution = normalizeResolutionField(action);
         if (!resolution) return null;
@@ -674,15 +677,18 @@ const createUserValidateLibrary = ({
         // 骰式（選填）：存模板（「1d8+{感知}」），和編輯視窗用同一個 parseDiceTemplate 檢查；不填時不寫這個鍵。
         if (action.dice !== undefined && (typeof action.dice !== "string" || !action.dice.trim() || !parseDiceTemplate(action.dice.trim()).ok)) return null;
         actions.push({ n: action.n, mode: action.mode, label, level: action.level, ...(action.useResource ? { useResource: true } : {}),
+          ...(action.modeCondition !== undefined ? { modeCondition: action.modeCondition } : {}),
           ...(action.dice !== undefined ? { dice: action.dice.trim() } : {}), ...resolution, ...actionExtras });
       }
       if (actions.length) feat.actions = actions;
     }
     if (value.actionSeq !== undefined) feat.actionSeq = value.actionSeq;
     // 給予法術（5b）：取得等級是角色等級。
-    const granted = normalizeGrantedSpells(value, budget, GRANTED_SPELL_MAX.feat);
+    if (!copySingleOptions(feat, value, budget)) return null;
+    const granted = normalizeGrantedSpells(value, budget, GRANTED_SPELL_MAX.feat, 1, true);
     if (!granted) return null;
     Object.assign(feat, granted);
+    if (!validModeLinks([{ ...feat, n: 1, level: 1 }])) return null;
     return { ...feat, ...extras };
   }
 

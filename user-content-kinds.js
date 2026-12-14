@@ -40,7 +40,7 @@ const createUserContentKinds = ({
   const FEAT_ID_PATTERN = /^user-feat-[a-z0-9]{8}$/u;
   // proficiencies 是第一版的給予名額（只有 skills／expertise／tools），讀進來時併進 grants。
   // hideGrantLine：角色卡專長說明不顯示「給予：」那一行（只在不顯示時寫 true；21.11）。hideSpellLine：同樣地不顯示「給予法術：」那一行（12-02）。
-  const FEAT_KEYS = new Set(["state", "stateGrants", "id", "name", "nameEn", "type", "prerequisite", "repeatable", "choices", "grants", "hideGrantLine", "proficiencies", "resource", "effects", "actions", "actionSeq",
+  const FEAT_KEYS = new Set(["optionSet", "optionSetSeq", "state", "stateGrants", "id", "name", "nameEn", "type", "prerequisite", "repeatable", "choices", "grants", "hideGrantLine", "proficiencies", "resource", "effects", "actions", "actionSeq",
     "spells", "spellSeq", "spellAbility", "hideSpellLine"]);
   // 不認得的欄位（之後的版本新增的）原樣保存、不使用：鍵名要像識別字、不能是危險鍵，
   // 值只能是 JSON 的基本型別、陣列與一般物件，每一筆作品合計不超過 EXTRA_LIMIT 字（JSON 長度）、最深 EXTRA_MAX_DEPTH 層。
@@ -143,7 +143,7 @@ const createUserContentKinds = ({
   const RACE_ID_PATTERN = /^user-race-[a-z0-9]{8}$/u;
   const RACE_TRAIT_ID_PATTERN = /^(user-race-[a-z0-9]{8})-t([1-9][0-9]{0,2})$/u;
   const RACE_KEYS = Object.freeze(["id", "name", "nameEn", "creatureType", "sizes", "speed", "darkvision", "originFeatChoice", "intro", "traitSeq", "traits"]);
-  const RACE_TRAIT_KEYS = Object.freeze(["state", "stateGrants", "n", "level", "name", "text", "summary", "hint", "grants", "hideGrantLine", "resource", "actionSeq", "actions",
+  const RACE_TRAIT_KEYS = Object.freeze(["modeCondition", "optionSet", "optionSetSeq", "state", "stateGrants", "n", "level", "name", "text", "summary", "hint", "grants", "hideGrantLine", "resource", "actionSeq", "actions",
     "spells", "spellSeq", "spellAbility", "hideSpellLine"]);
   const RACE_TRAIT_LEVELS = Object.freeze([1, 3, 5]);
   const RACE_SIZES = Object.freeze(["中型", "小型"]);
@@ -201,9 +201,9 @@ const createUserContentKinds = ({
   // 簡短的寫法（說明裡「給予法術」那一行）。
   const GRANTED_SPELL_USE_SHORT = Object.freeze({ prepared: "始終準備", longRest: "每長休免費 1 次，也能用法術位", proficiency: "每長休免費熟練加值次，也能用法術位",
     shortRest: "每短休或長休免費 1 次，也能用法術位", shortRestProficiency: "每短休或長休免費熟練加值次，也能用法術位", atWill: "隨意施放" });
-  const GRANTED_SPELL_MAX = Object.freeze({ feat: 5, race: 4, class: 10, subclass: 10, option: 3 });
+  const GRANTED_SPELL_MAX = Object.freeze({ feat: 5, race: 4, class: 10, subclass: 10, conditionalFeature: 24, option: 3 });
   const GRANTED_SPELL_SEQ_MAX = 999;
-  const GRANTED_SPELL_ROW_KEYS = Object.freeze(["n", "level", "spell", "pick", "use", "resourceKey", "resourceCost", "allowSlots"]);
+  const GRANTED_SPELL_ROW_KEYS = Object.freeze(["modeCondition", "n", "level", "spell", "pick", "use", "resourceKey", "resourceCost", "allowSlots"]);
   const grantUsesSlotsByDefault = use => !["atWill", "at-will", "resource"].includes(use);
   const SPELL_RESOURCE_KEY = /^(?:[a-z0-9][a-z0-9-]{0,79}|[ft]:[1-9][0-9]{0,2}|personal:[A-Za-z0-9][A-Za-z0-9_.:-]{0,79})$/u;
   const SPELL_PICK_KEYS = Object.freeze(["ring", "classes", "schools", "ritual"]);

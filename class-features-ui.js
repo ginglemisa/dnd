@@ -2964,9 +2964,13 @@ function jumpToClassFeature(link) {
     return;
   }
   showCharacterFeatureTab("class");
+  focusCharacterFeatureSection(target);
+}
+
+function focusCharacterFeatureSection(target) {
   const body = target.closest(".app-dialog__body");
   if (body) {
-    const offset = target.getBoundingClientRect().top - body.getBoundingClientRect().top - parseFloat(getComputedStyle(body).paddingTop);
+    const offset = target.getBoundingClientRect().top - getCharacterFeatureLevelNavTop(body);
     body.scrollTop = Math.max(0, body.scrollTop + offset);
   }
   const heading = target.querySelector(":scope > h3");
@@ -3024,6 +3028,7 @@ function openCharacterFeatures(tab = "class", trigger, options = {}) {
   }
   classViewId = options.classId || getStartingClassValue() || classViewId;
   classViewHigh = false;
+  if (options.userFeatureId) characterFeatureLibraryView = "";
   // 背景、種族每次打開都看角色目前的（兼職 C3 延伸）。
   originViewIds.background = "";
   originViewIds.race = "";
@@ -3078,6 +3083,11 @@ function openCharacterFeatures(tab = "class", trigger, options = {}) {
   }
   selectCharacterFeatureTab(tab);
   tabs.querySelector('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
+  if (options.userFeatureId) {
+    const container = tab === "race" ? document.getElementById("raceFeatures") : getClassFeatureContainer(classViewId);
+    const section = container?.querySelector(`section[data-user-feature="${CSS.escape(options.userFeatureId)}"]`);
+    if (section) focusCharacterFeatureSection(section);
+  }
   return true;
 }
 

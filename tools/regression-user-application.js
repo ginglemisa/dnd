@@ -16,9 +16,10 @@ async function verifyUserApplication(browser, url) {
   const wind = { n: 1, name: "順風", text: "速度增加。", grants: { speedBonus: { value: 5 } } };
   const tide = { n: 2, name: "順流", text: "速度增加。", grants: { speedBonus: { value: 10 } } };
   const calm = { n: 3, name: "平靜", text: "速度不變。" };
-  const saveOptions = async items => {
-    const work = { ...base, name: "引航者", spellcasting: { progression: "none" }, featureSeq: 1, features: [
-      { n: 1, level: 1, name: "引航", text: "選擇航線。", optionSet: { mode: "single", changeOn: "rest", itemSeq: 3, items } }
+  const saveOptions = async (items, linked = []) => {
+    const work = { ...base, name: "引航者", spellcasting: { progression: "none" }, featureSeq: 1 + linked.length, features: [
+      { n: 1, level: 1, name: "引航", text: "選擇航線。", optionSet: { mode: "single", changeOn: "rest", itemSeq: 3, items } },
+      ...linked
     ] };
     const result = await page.evaluate(record => UserContent.saveClass(record), work);
     assert.equal(result.ok, true, JSON.stringify(result));
@@ -98,8 +99,57 @@ async function verifyUserApplication(browser, url) {
     await open(a);
     await check({ speed: 30 });
     assert.deepEqual(await library(), restored, "取消角色選擇不應改寫職業定義");
+
+    // 同一個選擇跨級影響法術與給予。新增連動後預設在數值頁提供捷徑，未選時只有共通法術。
+    const windOnly = { feature: 1, options: [1] };
+    const tideOnly = { feature: 1, options: [2] };
+    await saveOptions([tide, calm, revised], [
+      { n: 2, level: 2, name: "引航法術", text: "依航線取得法術。", spellSeq: 3, spells: [
+        { n: 1, spell: "light", use: "prepared" },
+        { n: 2, spell: "gust-of-wind", use: "prepared", modeCondition: windOnly },
+        { n: 3, spell: "fog-cloud", use: "prepared", modeCondition: tideOnly }
+      ] },
+      { n: 3, level: 3, name: "順風守護", text: "獲得閃電抗性。", modeCondition: windOnly, grants: { resistances: ["lightning"] } }
+    ]);
+    const linkedLibrary = await library();
+    const readMode = target => target.evaluate(classId => ({
+      pick: document.getElementById("sheet-mode-" + classId + "-f1").value,
+      spells: SpellManagement.getSourceEntries().filter(entry => entry.sourceKey?.startsWith(classId + "-f2-s"))
+        .map(entry => entry.spellId).sort(),
+      resistance: getActiveEffectSources().find(entry => entry.source.id === classId + "-f3")?.effects.resistances || []
+    }), base.id);
+    const windResult = { pick: first, spells: ["gust-of-wind", "light"], resistance: ["lightning"] };
+    const tideResult = { pick: second, spells: ["fog-cloud", "light"], resistance: [] };
+    const choose = value => page.locator("#sheet-mode-" + feature).selectOption(value);
+    assert.deepEqual(await readMode(page), { pick: "", spells: ["light"], resistance: [] });
+    await choose(first);
+    assert.deepEqual(await readMode(page), windResult);
+    await choose(second);
+    assert.deepEqual(await readMode(page), tideResult);
+    await choose(first);
+    await saveCharacter(first);
+    await open(b);
+    assert.deepEqual(await readMode(page), tideResult);
+    await open(a);
+    assert.deepEqual(await readMode(page), windResult);
+    assert.deepEqual(await library(), linkedLibrary, "角色改選不改寫共用能力及分支");
+
+    const address = new URL(url);
+    address.hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    const viewer = await browser.newPage({ reducedMotion: "reduce" });
+    viewer.on("pageerror", error => errors.push(error.message));
+    try {
+      await viewer.goto(address.href);
+      const control = viewer.locator("#sheet-mode-" + feature);
+      await control.waitFor({ state: "attached" });
+      assert.deepEqual(await readMode(viewer), windResult);
+      assert.equal(await control.isDisabled(), true);
+      assert.equal(await viewer.evaluate(([feature, value]) => UserContent.setSheetModeChoice(feature, value), [feature, second]), false);
+      assert.deepEqual(await readMode(viewer), windResult);
+      assert.equal(await viewer.evaluate(async () => (await indexedDB.databases()).some(record => record.name === Twd20Data.DATABASE)), false);
+    } finally { await viewer.close(); }
     assert.deepEqual(errors, []);
-    console.log("自創職業共用、選項重排與重算、缺失復原及角色選擇隔離通過。");
+    console.log("自創職業共用、選項重排與重算、缺失復原、模式連動、角色選擇隔離與唯讀分享通過。");
   } finally {
     await page.close();
   }

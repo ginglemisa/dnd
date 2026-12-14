@@ -672,7 +672,7 @@ const createUserValidateGrants = ({
    * 一處（專長、子職能力、種族特質）的給予法術：回傳 { spells?, spellSeq?, spellAbility? }（沒寫的鍵不放），不合格回傳 null（整份拒絕）。
    * max 是這一處最多幾列；minLevel 是列的取得等級下限（子職能力、種族特質的等級）。
    */
-  function normalizeGrantedSpells(value, budget, max, minLevel = 1) {
+  function normalizeGrantedSpells(value, budget, max, minLevel = 1, allowModes = false) {
     const result = {};
     if (value.spellSeq !== undefined && (!Number.isInteger(value.spellSeq) || value.spellSeq < 1 || value.spellSeq > GRANTED_SPELL_SEQ_MAX)) return null;
     if (value.spells !== undefined) {
@@ -686,6 +686,10 @@ const createUserValidateGrants = ({
         numbers.add(row.n);
         if (!Object.hasOwn(GRANTED_SPELL_USES, row.use) || (row.spell === undefined) === (row.pick === undefined)) return null;
         const entry = { n: row.n };
+        if (row.modeCondition !== undefined) {
+          if (!allowModes) return null;
+          entry.modeCondition = row.modeCondition;
+        }
         if (row.level !== undefined) {
           if (!Number.isInteger(row.level) || row.level < minLevel || row.level > MAX_LEVEL) return null;
           entry.level = row.level;

@@ -34,6 +34,7 @@ const createUserEditorFeat = ({
     createCombinedUsesEditor, choice, compactCheck, stripText, addSelect
   },
   grantEditor: { grantExpanders, createGrantEditor },
+  featureEditor: { createFeatureOptionEditor, createModeConditionEditor },
   spellEditor: { createSpellGrantEditor },
   actionEditor: { defaultStateChoices, createFeatureStateEditor, createStateGrantEditor, createHintEditor }
 }) => {
@@ -226,8 +227,11 @@ const createUserEditorFeat = ({
       updateDicePreview();
       const use = choice("checkbox", { id: `user-feat-action-use-${index}`, checked: value.useResource === true, text: "使用時扣 1 次次數資源" });
       const resolutionEditor = globalScope.TabletopResolutionEditor.create(value.resolution);
-      const row = { n: value.n, fieldset, legend, mode, label, level, dice, useResource: use.input, resolutionEditor,
-        extras: extrasOf(action, ["n", "mode", "label", "level", "dice", "useResource", "resolution"]) };
+      const condition = createModeConditionEditor({ id: `user-feat-action-${index}`, value: value.modeCondition,
+        getModeSources, onModeChange: syncModes });
+      condition.sync();
+      const row = { n: value.n, fieldset, legend, mode, label, level, dice, useResource: use.input, resolutionEditor, condition,
+        extras: extrasOf(action, ["n", "mode", "label", "level", "dice", "useResource", "resolution", "modeCondition"]) };
       const remove = element("button", "user-content-item__remove", "移除這個按鈕");
       remove.type = "button";
       remove.addEventListener("click", () => {
@@ -244,7 +248,7 @@ const createUserEditorFeat = ({
       const diceField = labeled("骰式（選填）", dice, diceCounter.output);
       attachNameTips(diceField, dice, { kind: "dice" });
       diceField.append(dicePreview, diceReminder);
-      fieldset.append(legend, grid, use.row, diceField, resolutionEditor.element, remove);
+      fieldset.append(legend, grid, condition.box, use.row, diceField, resolutionEditor.element, remove);
       actionList.appendChild(fieldset);
       actionRows.push(row);
       syncResourceControls();
@@ -393,7 +397,7 @@ const createUserEditorFeat = ({
 
     // ── 選擇（只存資料，角色卡先不顯示） ──
     const choiceBox = element("fieldset", "user-content-box user-content-compact user-content-choice-box");
-    choiceBox.appendChild(element("legend", "", "選擇（選填）"));
+    choiceBox.appendChild(element("legend", "", "選擇記錄（選填）"));
     const groupList = element("div", "user-content-groups");
     let groupRows = [];
     const choiceMenu = addSelect("user-feat-choice-add", "＋ 新增選擇", Object.entries(CHOICE_KINDS), kind => addGroupRow(null, true, kind));
@@ -402,16 +406,30 @@ const createUserEditorFeat = ({
     groupTools.append(choiceMenu, groupLimitNote);
     choiceBox.append(groupList, groupTools, element("p", "user-content-note", "這裡的內容只做記錄，角色卡不會顯示，也不會計算。"));
     // 給予法術（5b）：放在「給予」下面；說明的「{專長名稱}」跟著名稱欄。
+    let modesReady = false;
+    function syncModes() {
+      if (!modesReady) return;
+      spellEditor.syncModes();
+      actionRows.forEach(row => row.condition.sync());
+    }
+    const optionEditor = createFeatureOptionEditor({ prefix: "user-feat", index: ++fieldSequence, nextIndex: () => ++fieldSequence,
+      value: draft, level: { value: "1" }, singleOnly: true, featMode: true, ownerLabel: "專長", onModeChange: syncModes });
+    // 專長本身就是唯一的選項來源，選擇由每一格專長各自保存。
+    const getModeSources = () => [{ n: 1, name: fields.name.value.trim() || "這項專長", level: 1, hideLevel: true, items: optionEditor.modeItems() }];
     const spellEditor = createSpellGrantEditor({ prefix: "user-feat", kind: "feat", value: draft, nextIndex: () => ++fieldSequence,
+      modeOptions: { createModeConditionEditor, getModeSources, onModeChange: syncModes },
       getLocalResources: () => resourceEnabled.input.checked ? [{ value: "self", text: resourceLabel.value.trim() || "這個專長的資源" }] : [] });
-    const spellNote = spellEditor.box.querySelector(":scope > .user-content-note");
+    const spellNote = spellEditor.note;
     const syncSpellNote = () => {
       const featName = stripText(fields.name.value).trim() || "專長名稱";
       spellNote.textContent = `法術會列在法術頁，標示「${featName}（專長）」，不占準備名額。設成「玩家選」的法術和施法屬性，由角色在角色卡的專長欄位挑選，自創法術也能選。`;
     };
     fields.name.addEventListener("input", syncSpellNote);
     syncSpellNote();
-    content.appendChild(choiceBox);
+    content.append(choiceBox, optionEditor.box);
+    modesReady = true;
+    fields.name.addEventListener("input", syncModes);
+    syncModes();
     const groupNumber = row => groupRows.indexOf(row) + 1;
     // 每種組的選項（編輯時的全集）：[[值, 文字]]。
     const kindOptions = kind => kind === "damage" ? damageTypes().map(id => [id, damageLabel(id)])
@@ -670,7 +688,7 @@ const createUserEditorFeat = ({
     syncLimits();
 
     // 有沒有改過：開視窗時記下所有欄位的值，關閉前比對。
-    const snapshot = () => JSON.stringify([effectRows.length, actionRows.map(row => row.n),
+    const snapshot = () => JSON.stringify([effectRows.length, actionRows.map(row => row.n), optionEditor.snapshot(),
       Array.from(content.querySelectorAll("input, select, textarea"), control => [control.id, control.type === "checkbox" || control.type === "radio" ? control.checked : control.value])]);
     const initialSnapshot = snapshot();
 
@@ -839,6 +857,9 @@ const createUserEditorFeat = ({
       const stateGrants = stateGrantEditor.read(flag);
       if (stateGrants.length) feat.stateGrants = stateGrants;
       if (!fields.showGrantLine.checked) feat.hideGrantLine = true;
+      const set = optionEditor.read(flag, []);
+      if (set) feat.optionSet = set;
+      else if (optionEditor.issuedSequence()) feat.optionSetSeq = optionEditor.issuedSequence();
       Object.assign(feat, spellEditor.read(flag));
       const effectNames = new Set();
       feat.effects = [];
@@ -881,7 +902,7 @@ const createUserEditorFeat = ({
           if (!parsed.ok) flag(parsed.error, row.dice);
         }
         actions.push({ n: row.n, mode: row.mode.value, label, level, ...(feat.resource && row.useResource.checked ? { useResource: true } : {}),
-          ...(diceText ? { dice: diceText } : {}), ...readResolutionField(row.resolutionEditor, flag), ...row.extras });
+          ...(diceText ? { dice: diceText } : {}), ...readResolutionField(row.resolutionEditor, flag), ...row.condition.read(flag), ...row.extras });
       }
       // 出錯的欄位在收起的給予裡：先展開那一行，錯誤才看得到、焦點才進得去。
       errors.forEach(error => { const row = error.input?.closest?.(".user-content-grant"); if (row) grantExpanders.get(row)?.(); });

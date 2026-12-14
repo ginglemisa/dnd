@@ -5,8 +5,8 @@
     return Object.hasOwn(rules, classKey) ? rules[classKey] : null;
   }
 
-  function getClassFeatureRules(classKey) {
-    return globalScope.getClassFeatureRules?.(classKey) || [];
+  function getClassFeatureRules(classKey, state) {
+    return globalScope.getClassFeatureRules?.(classKey, state?.subclass, state ? state.__userContentPicks || {} : undefined) || [];
   }
 
   // 背景的規則與顯示文字（background-content.generated.js；自創背景由 user-content.js 掛在同一份，PDF 只印名稱）。
@@ -179,16 +179,16 @@
     return `等級 ${feature.level}：${feature.name}${subclass ? `（${subclass.shortName}）` : ''}`;
   }
 
-  function getClassFeatureHeadings(classKey, levelLimit) {
+  function getClassFeatureHeadings(classKey, levelLimit, state) {
     const limit = Number.parseInt(levelLimit, 10);
-    return [...new Set(getClassFeatureRules(classKey)
+    return [...new Set(getClassFeatureRules(classKey, state)
       .filter((feature) => feature.type !== 'subclass' && !(Number.isFinite(limit) && feature.level > limit))
       .map((feature) => getClassFeatureHeading(feature, classKey)))];
   }
 
   // 選項與下拉選擇卡片：勾選的選項接在標題後（「／選項」）。短休或長休可改選的選項（changeOn）與給予專長的選項不列。
-  function getClassFeatureChoiceSpecs(classKey) {
-    const derived = getClassFeatureRules(classKey).flatMap((feature) => {
+  function getClassFeatureChoiceSpecs(classKey, state) {
+    const derived = getClassFeatureRules(classKey, state).flatMap((feature) => {
       const heading = getClassFeatureHeading(feature, classKey);
       if (feature.select) {
         return [{ heading, selectStateKey: feature.select.id, labels: Object.fromEntries(feature.select.choices.map((choice) => [choice.value, choice.name])) }];
@@ -292,6 +292,7 @@
     const fill = (line) => line.replace(/\{([A-Za-z]+)\}/g, (all, name) => values[name] ?? all);
     const expand = (lines) => lines.flatMap((line) => {
       if (typeof line === 'string') return [fill(line)];
+      if (line.modeSource && !globalScope.UserContent?.ruleMatchesMode?.(line, state?.__userContentPicks || {})) return [];
       if (line.lines) return shouldShowAtOrAboveSelectedLevel(totalLevel, line.minLevel) ? expand(line.lines) : [];
       return (option ? (pdf.options?.[option.value]?.[line.choice] || []) : line.fallback).map(fill);
     });
@@ -765,7 +766,7 @@
   }
 
   function insertSelectedClassFeatureChoices(lines, classKey, state) {
-    const specs = getClassFeatureChoiceSpecs(classKey);
+    const specs = getClassFeatureChoiceSpecs(classKey, state);
     if (!specs.length) return lines;
 
     const specByHeading = new Map(specs.map((spec) => [spec.heading, spec]));
@@ -1534,7 +1535,7 @@ function isWeaponRowEmpty(payload, slot) {
       const blockState = item.state;
       const merged = mergeClassFeatureHeadings(
         insertSelectedClassFeatureChoices(
-          getClassFeatureHeadings(blockClass, item.entry ? blockState.level : level),
+          getClassFeatureHeadings(blockClass, item.entry ? blockState.level : level, blockState),
           blockClass,
           blockState
         ),

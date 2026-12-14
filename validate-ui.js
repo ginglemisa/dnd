@@ -10575,7 +10575,7 @@ function userFeatCharacter(extra = {}) {
 
 // 目前版本的整份內容庫（沒有作品的種類是空陣列）。
 function fullUserLibrary({ version: _oldVersion, ...content } = {}) {
-  return { version: 7, feats: [], classes: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [], ...content };
+  return { version: 8, feats: [], classes: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [], ...content };
 }
 
 // 作品存在裝置上的內容庫：autosave 不帶 __userContent，重新整理後還在；JSON 匯出帶整個內容庫、分享只帶用到的；
@@ -11554,6 +11554,185 @@ function userSubclassOptionCharacter(extra = {}) {
     __userContent: userSubclassOptionContent(), ...extra };
 }
 
+async function verifyModeEffects(browser, url) {
+  const page = await newUiPage(browser, { reducedMotion: "reduce" });
+  const featId = "user-feat-mode0001";
+  const data = userSubclassOptionCharacter({ race: USER_RACE.id, con: "14", hp: "30", "manual-feat-management": true,
+    __managedFeatRows: [{ type: "origin", value: featId, userPicks: { mode: ["o1"] } }] });
+  const library = data.__userContent;
+  const [source, , , later] = library.subclasses[0].features;
+  const id = library.subclasses[0].id + "-f1";
+  const when = n => ({ feature: 1, options: [n] });
+  const action = (n, label) => ({ n, mode: "bonus", level: 3, label, modeCondition: when(n) });
+  const spell = (n, spell, option) => ({ n, spell, use: "prepared", ...(option ? { modeCondition: when(option) } : {}) });
+  source.optionSet.changeOn = "levelUp";
+  Object.assign(source, { spellSeq: 3, spells: [spell(1, "light"), spell(2, "fire-bolt", 1), spell(3, "ray-of-frost", 2)],
+    resource: { uses: { kind: "fixed", count: 2 }, recover: { short: 0 } }, actionSeq: 2,
+    actions: [action(1, "熾熱"), action(2, "寒霜")].map(row => ({ ...row, use: { from: "self" } })) });
+  later.modeCondition = when(1);
+  const optionSet = { ...source.optionSet, changeOn: "never" };
+  library.feats = [{ id: featId, type: "origin", name: "海風", effects: [{ name: "潮汐", text: "選擇潮汐。" }], optionSet: { ...optionSet, changeOn: "longRest" },
+    actionSeq: 1, actions: [action(1, "漲潮")], spellSeq: 1, spells: [spell(1, "fog-cloud", 1)] }];
+  library.races = [{ ...USER_RACE, traitSeq: 2, traits: [{ n: 1, level: 1, name: "季節", text: "選擇季節。", optionSet },
+    { n: 2, level: 3, name: "盛夏", text: "夏季的力量。", modeCondition: when(1),
+      spellSeq: 1, spells: [spell(1, "burning-hands")] }] }];
+  try {
+    await gotoWorkspaceSheet(page, url);
+    await page.evaluate(data => applyWorkspaceCharacterWithLibrary(data), data);
+    await page.addScriptTag({ url: "/pdf-field-map.js" });
+    const current = () => page.evaluate(({ id, featId }) => ({
+      actions: ActionPanel.getTabletopOptions("bonus").filter(row => row.key.startsWith(id) || row.key.startsWith(featId)).map(row => row.label).sort(),
+      spells: UserContent.getActiveGrantedSpells().map(row => row.spellId).sort(),
+      later: hasClassFeature("fighter", "user-sc-rustopt1-f4", 7),
+      spent: TabletopMode.getBuiltInResourceSpent(id + "-r"),
+      rest: TabletopMode.getRestContext().optionGroups.some(group => group.key === id)
+    }), { id, featId });
+    const first = await current();
+    assert.deepEqual(first, { actions: ["寒霜", "漲潮"], spells: ["fog-cloud", "light", "ray-of-frost"], later: false, spent: 0, rest: false });
+    await page.evaluate(id => TabletopMode.setBuiltInResourceSpent(id + "-r", 1), id);
+    await page.locator("#sheet-mode-" + id).selectOption(id + "-o1");
+    await page.locator("#sheet-mode-" + USER_RACE.id + "-t1").selectOption(USER_RACE.id + "-t1-o1");
+    await page.locator('#feats-area select[data-user-feat-group="mode"]').selectOption("o2");
+    assert.deepEqual(await current(), { actions: ["熾熱"], spells: ["burning-hands", "fire-bolt", "light"], later: true, spent: 1, rest: false });
+    const saved = await page.evaluate(() => collectStateObject());
+    assert.deepEqual(saved.__managedFeatRows[0].userPicks.mode, ["o2"]);
+    assert.deepEqual(await page.evaluate(([current, original]) => [current, original].map(state => {
+      const pdf = buildPdfFieldPayload(state);
+      return [pdf.specie_features1.includes("盛夏"), (pdf.classFeatures1 + pdf.classFeatures2).includes("鏽紋冥想")];
+    }), [saved, data]), [[true, true], [false, false]], "PDF 依該份角色資料列出當下生效的種族和子職能力");
+    const rest = await page.evaluate(() => {
+      const context = TabletopMode.getRestContext({ kind: "longRest", includeCraftedExpiration: true });
+      const group = context.optionGroups.find(item => item.label.includes("海風"));
+      if (group?.when !== "longRest") throw new Error("缺少長休可改選的專長");
+      return TabletopMode.commitRest("longRest", { options: { [group.key]: "o1" } }, context.token);
+    });
+    assert.equal(rest.ok, true, rest.reason);
+    assert.equal((await current()).spells.includes("fog-cloud"), true);
+    await page.evaluate(({ __userContent, ...state }) => applyStateObject(state), data);
+    assert.deepEqual(await current(), first, "還原原本的角色選擇也要更新法術、動作與資源");
+    const missing = structuredClone(data);
+    missing.__managedFeatRows[0].userPicks.mode = ["o99"];
+    await page.evaluate(({ __userContent, ...state }) => applyStateObject(state), missing);
+    const stale = await page.evaluate(() => [
+      document.querySelector('#feats-area select[data-user-feat-group="mode"]').selectedOptions[0].textContent,
+      getUserFeatChoiceIssues().some(issue => issue.message.includes("原選項已移除，請重新選擇。")),
+      collectStateObject().__managedFeatRows[0].userPicks.mode
+    ]);
+    assert.deepEqual(stale, ["原選項已移除，請重新選擇", true, ["o99"]]);
+    const removed = structuredClone(data);
+    const feat = removed.__userContent.feats[0];
+    delete feat.optionSet;
+    delete feat.spells;
+    delete feat.actions;
+    await page.evaluate(data => applyWorkspaceCharacterWithLibrary(data), removed);
+    assert.deepEqual(await page.evaluate(() => collectStateObject().__managedFeatRows[0].userPicks.mode), ["o1"]);
+    await page.evaluate(data => applyWorkspaceCharacterWithLibrary(data), data);
+    assert.deepEqual(await current(), first, "專長清單恢復後套用原本選項");
+
+    // 作者從同一份子職調整捷徑和高等能力適用的選項，保留法術與動作各自的條件。
+    await page.evaluate(id => { void UserContent.openSubclassEditor(id); }, library.subclasses[0].id);
+    const editor = page.locator('.app-dialog[data-variant="user-subclass-editor"]');
+    await editor.waitFor();
+    const features = editor.locator(".user-subclass-feature");
+    const base = features.first();
+    const target = features.nth(3);
+    for (const row of [base, target]) await row.evaluate(details => { details.open = true; });
+    assert.equal(await base.getByLabel("讓玩家在數值頁直接選擇").isChecked(), true);
+    await base.locator('input[id^="user-sc-optionset-sheet-label-"]').fill("刻印");
+    await target.locator('[id^="user-sc-condition-"][id$="-item-2"]').check();
+    await editor.getByRole("button", { name: "儲存子職" }).click();
+    await editor.waitFor({ state: "detached", timeout: 5000 });
+    const edited = await page.evaluate(id => UserContent.getSubclass(id).features, library.subclasses[0].id);
+    assert.deepEqual(edited[3].modeCondition, { feature: 1, options: [1, 2] });
+    assert.equal(edited[0].optionSet.sheetLabel, "刻印");
+    assert.deepEqual(edited[0].spells.map(row => row.modeCondition), source.spells.map(row => row.modeCondition));
+    assert.deepEqual(edited[0].actions.map(row => row.modeCondition), source.actions.map(row => row.modeCondition));
+    assert.equal(await page.locator("#sheet-mode-" + id).getAttribute("aria-label"), "刻印");
+    assert.equal((await current()).later, true);
+  } finally { await page.close(); }
+}
+
+// 模式的數值頁捷徑：職業、子職、種族各在自己的位置，角色能力視窗與休息共用同一份選擇。
+async function verifySheetModeChoices(browser, url) {
+  const page = await newUiPage(browser, { reducedMotion: "reduce" });
+  const data = userSubclassOptionCharacter({ race: USER_RACE.id, __multiclass: { enabled: true, classes: [{ classId: "user-cl-star0001", level: 1 }] } });
+  const library = data.__userContent;
+  const [mark, , vow, focus] = library.subclasses[0].features;
+  Object.assign(mark.optionSet, { sheet: true, sheetLabel: "刻印" });
+  Object.assign(vow.optionSet, { sheet: true, changeOn: "levelUp" });
+  const set = changeOn => ({ ...focus.optionSet, changeOn, sheet: true });
+  library.classes = [{ id: "user-cl-star0001", name: "星術師", shortName: { medium: "星術", narrow: "星", pdf: "星術" },
+    hitDie: 8, primaryAbility: { all: ["智力"] }, saves: ["敏捷", "智力"], skills: { choose: 2, from: "any" },
+    proficiencies: {}, multiclass: {}, subclassLevels: [], spellcasting: { progression: "none" }, featureSeq: 1,
+    features: [{ n: 1, level: 1, name: "星術", text: "選擇一種星術。", optionSet: set("anytime") }] }];
+  library.races = [{ ...USER_RACE, traits: [{ n: 1, level: 1, name: "血統", text: "選擇血統。", optionSet: set("never") }] }];
+  const sc = "user-sc-rustopt1-f1";
+  const fixed = "user-sc-rustopt1-f3";
+  const extra = "user-cl-star0001-f1";
+  const race = USER_RACE.id + "-t1";
+  const select = id => page.locator(`#sheet-mode-${id}`);
+  const toggle = page.locator("#basic-overview-toggle");
+  try {
+    await gotoWorkspaceSheet(page, url);
+    await page.evaluate(data => applyWorkspaceCharacterWithLibrary(data), data);
+    assert.deepEqual(await page.locator("#basic-identity-box [data-sheet-mode]").evaluateAll(rows => rows.map(row => [
+      row.dataset.sheetMode, row.querySelector("select").dataset.stateTransient, row.querySelector("select").getAttribute("aria-label"),
+      row.querySelector(".sheet-mode__timing").textContent, !!row.closest(".multiclass-entry"), !!row.closest(".basic-row--origin")
+    ])), [[sc, "true", "刻印", "短休或長休後可換", false, false], [fixed, "true", "鏽紋誓約", "升級時可換", false, false],
+      [extra, "true", "星術", "隨時可換", true, false], [race, "true", "血統", "選定後固定", false, true]]);
+    for (const [width, family, theme] of [[320, "warm", "dark"], [360, "classic", "light"], [414, "classic", "dark"], [1280, "warm", "light"]]) {
+      await page.setViewportSize({ width, height: 880 });
+      assert.equal(await page.evaluate(({ family, theme }) => {
+        Object.assign(document.documentElement.dataset, { uiTheme: family, theme });
+        return [...document.querySelectorAll("#basic-identity-box [data-sheet-mode]")].every(row =>
+          row.scrollWidth <= row.clientWidth + 1 && row.getBoundingClientRect().right <= innerWidth);
+      }, { family, theme }), true, `mode rows fit at ${width}px`);
+    }
+    await select(sc).selectOption(sc + "-o3");
+    assert.deepEqual(await page.evaluate(sc => {
+      const saved = collectStateObject();
+      return [saved.__userContentPicks[sc].options, Object.keys(saved).filter(key => key.startsWith("sheet-mode-")),
+        TabletopMode.getRestContext().optionGroups.filter(row => row.key.endsWith(sc)).map(row => row.key)];
+    }, sc), [[sc + "-o3"], [], [sc]], "single canonical pick and rest entry");
+    await page.setViewportSize({ width: 320, height: 800 });
+    await toggle.click();
+    assert.equal(await page.locator(`[data-sheet-mode="${race}"] .sheet-mode__summary`).innerText(), "尚未選擇");
+    await toggle.click();
+    for (const id of [sc, extra, race]) {
+      const trigger = page.locator(`#sheet-mode-title-${id}`);
+      await trigger.click();
+      const modal = page.locator("#character-features-modal");
+      const section = modal.locator(`section[data-user-feature="${id}"]`);
+      assert.equal(await section.locator(":scope > h3").evaluate(node => node === document.activeElement &&
+        node.getBoundingClientRect().top < node.closest(".app-dialog__body").getBoundingClientRect().bottom), true, id);
+      if (id === sc) assert.equal(await section.locator(`#${sc}-o3`).isChecked(), true);
+      await section.locator(`#${id}-o1`).check();
+      await modal.locator(".app-dialog__close").click();
+      await modal.waitFor({ state: "detached" });
+      assert.equal(await trigger.evaluate(node => node === document.activeElement), true, "return to the original title");
+      assert.equal(await select(id).inputValue(), id + "-o1");
+    }
+    await toggle.click();
+    assert.deepEqual(await Promise.all([sc, fixed, extra, race].map(id => select(id).isVisible())), [true, false, true, false]);
+    assert.deepEqual(await page.locator("#basic-identity-box .sheet-mode__summary:visible").allTextContents(), ["守護之誓", "靜鏽"]);
+    await select(extra).selectOption(extra + "-o2");
+    await toggle.click();
+    assert.equal(await select(extra).inputValue(), extra + "-o2");
+    await select(race).selectOption(race + "-o2");
+    assert.deepEqual(await page.evaluate(race => collectStateObject().__userContentPicks[race].options, race), [race + "-o2"]);
+    assert.equal(await page.evaluate(sc => TabletopMode.commitRest("shortRest", {
+      options: { [sc]: [sc + "-o2"] }
+    }, TabletopMode.getRestContext().token).ok, sc), true);
+    assert.equal(await select(sc).inputValue(), sc + "-o2", "rest updates the sheet shortcut");
+    data.__userContentPicks[sc].options = [sc + "-o9"];
+    await page.evaluate(({ __userContent, ...state }) => applyStateObject(state), data);
+    assert.equal(await select(sc).locator("option:checked").textContent(), "原選項已移除，請重新選擇");
+    assert.deepEqual(await page.evaluate(sc => collectStateObject().__userContentPicks[sc].options, sc), [sc + "-o9"]);
+    await page.evaluate(() => applyStateObject({ class: "fighter", level: "1", race: "human" }));
+    assert.equal(await page.locator("#basic-identity-box [data-sheet-mode]").count(), 0, "switching characters clears all shortcuts");
+  } finally { await page.close(); }
+}
+
 // 資料：作品格式（單選組、從清單選 N 項、子職介紹、選項的給予只收固定值、5b 的 spells 原樣保存）；選擇存在 __userContentPicks 的 options（autosave、JSON、分享都帶）；
 // 職業頁的勾選框是鏡像、勾了才生效（給予經效果來源）；數量變少與選項被刪時保留並標示；子職介紹是純文字、不做數值填空；總覽卡片只露第一行；PDF 接「選了就固定」的選項。
 async function verifyUserSubclassOptions(browser, url) {
@@ -11569,7 +11748,8 @@ async function verifyUserSubclassOptions(browser, url) {
       const items = count => Array.from({ length: count }, (_, index) => ({ n: index + 1, name: `選項${index + 1}`, text: "說明。" }));
       const normalized = UserContent.normalizeLibrary({ version: 1, subclasses: [base] }).subclasses[0];
       return [accepts(base), normalized.features[1].optionSet.items[2].spells, normalized.intro.split("\n")[0],
-        accepts(set(0, { items: items(5), itemSeq: 5 })), accepts(set(0, { count: 1 })), accepts(set(0, { changeOn: "levelUp" })),
+        accepts(set(0, { items: items(5), itemSeq: 5 })), accepts(set(0, { count: 1 })),
+        ["levelUp", "anytime", "unknown"].map(changeOn => accepts(set(0, { changeOn }))),
         accepts(set(1, { count: 5 })), accepts(set(1, { count: 2 })), accepts(set(1, { changeOn: "rest" })),
         accepts({ ...base, table: [{ ...base.table[0], values: [{ level: 7, value: 2 }] }] }),
         accepts({ ...base, table: [{ ...base.table[0], values: [{ level: 3, value: 2 }, { level: 7, value: 5 }] }] }),
@@ -11579,7 +11759,7 @@ async function verifyUserSubclassOptions(browser, url) {
         accepts({ ...base, features: [...base.features, { n: 5, level: 10, name: "", text: "補充。", optionSet: base.features[2].optionSet }], featureSeq: 5 }),
         [600, 601].map(length => accepts({ ...base, intro: "長".repeat(length) })), accepts({ ...base, intro: 3 }), accepts(set(0, { items: items(2).map(item => ({ ...item, n: 1 })), itemSeq: 2 }))];
     }, userSubclassOptionContent()),
-    [true, [{ id: "future-5b" }], "把鏽蝕刻進武器的劍士。", false, false, false, false, true, false, false, false, false, [true, false], false, false, [true, false], false, false],
+    [true, [{ id: "future-5b" }], "把鏽蝕刻進武器的劍士。", false, false, [true, true, false], false, true, false, false, false, false, [true, false], false, false, [true, false], false, false],
     "option lists follow the format: single 2-4 without count, learn with a count or a table column that has a value at the feature level and fits the list, fixed grants only, 1000/12000 characters, no list on a supplement, a 600-character intro");
     assert.deepEqual(await page.evaluate(() => [
       UserContent.isValidPickState({ __userContentPicks: { "user-sc-rustopt1-f1": { options: ["user-sc-rustopt1-f1-o2"] } } }),
@@ -14940,7 +15120,7 @@ async function verifyUserGrantedSpellEditor(browser, url) {
     await page.fill("#user-feat-name", "林語者");
     await editor.locator(".user-content-item input").first().fill("林中低語");
     await editor.locator(".user-content-item textarea").first().fill("你學會迷蹤步與一個一環法術。");
-    assert.deepEqual(await box.evaluate(node => [node.querySelector("legend").textContent, node.querySelector(":scope > .user-content-note").textContent,
+    assert.deepEqual(await box.evaluate(node => [node.querySelector("legend").textContent, node.querySelector(":scope > .user-content-note:not([hidden])").textContent,
       node.querySelector(".user-content-spell-grants__add").textContent, node.querySelector(".user-content-line").hidden,
       node.previousElementSibling.classList.contains("user-content-grants")]),
     ["給予法術（選填）", "法術會列在法術頁，標示「林語者（專長）」，不占準備名額。設成「玩家選」的法術和施法屬性，由角色在角色卡的專長欄位挑選，自創法術也能選。",
@@ -16443,7 +16623,7 @@ function verifyUserLibraryMigrations() {
   const plain = value => JSON.parse(JSON.stringify(value));
   const feat = { id: "user-feat-migrate1", name: "舊版", type: "general", effects: [{ name: "效果", text: "說明" }] };
   const current = context.window.UserContent;
-  assert.equal(current.VERSION, 7);
+  assert.equal(current.VERSION, 8);
   const versions = Array.from({ length: current.VERSION }, (_, i) => i + 1);
   assert.deepEqual([...versions, current.VERSION + 1, 0, 1.5].map(version => current.inspectLibrary({ version, feats: [feat] }).status),
     [...versions.map(() => "ok"), "newer", "invalid", "invalid"], "only whole versions from 1 up to the current one are readable");
@@ -19096,7 +19276,15 @@ async function main() {
       await verifyClassFeatureChoicePrompt(browser, url);
     }
     if (sections.has("--first-load-only")) await verifyFirstLoadDefaults(browser, url);
-    if (sections.has("--subclass-only")) { await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); }
+    if (all || sections.has("--subclass-only") || sections.has("--data-only")) await verifyModeEffects(browser, url);
+    if (all || sections.has("--subclass-only") || sections.has("--data-only")) await verifySheetModeChoices(browser, url);
+    if (sections.has("--subclass-only")) {
+      await verifySubclassSelection(browser, url);
+      await verifySubclassAppend(browser, url);
+      await verifyUserSubclassOptions(browser, url);
+      await verifyUserSubclassOptionEditor(browser, url);
+      await verifyUserSubclassOptionsShare(browser, url);
+    }
     if (sections.has("--subclass-resources-only")) { await verifyUserSubclassResources(browser, url); await verifyUserSubclassResourceEditor(browser, url); }
     // 兼職的回歸單獨重跑（都已包含在 --data-only 與 --dialogs-only 裡）。
     if (sections.has("--multiclass-only")) { await verifyMulticlassSaveFormat(browser, url); await verifyMulticlassSheetUi(browser, url); await verifyMulticlassProficienciesAndHp(browser, url); await verifyMulticlassClassOptions(browser, url); await verifyMulticlassHitDice(browser, url); await verifyClassViewRow(browser, url); await verifyMulticlassC7Data(browser, url); }

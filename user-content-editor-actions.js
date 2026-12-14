@@ -440,7 +440,7 @@ const createUserEditorActions = ({
   }
 
   function createFeatureActionsEditor({ row, value, fieldId, nextIndex, getTargets, stateChoices, editorContext,
-    mainClass = false, onActionsChange = () => {} }) {
+    mainClass = false, onActionsChange = () => {}, modeOptions }) {
     let actionSeq = Math.max(value.actionSeq || 0, ...(value.actions || []).map(action => action.n));
     row.actionRows = [];
     const section = element("section", "user-content-section user-subclass-actions");
@@ -482,6 +482,9 @@ const createUserEditorActions = ({
       const label = textInput(fieldId("label", index), current.label, LIMITS.name);
       const labelCounter = counter(label, () => LIMITS.name);
       const level = numberInput(fieldId("level", index), current.level, 1, MAX_LEVEL);
+      const condition = modeOptions?.createModeConditionEditor({ ...modeOptions, id: fieldId("condition", index),
+        value: current.modeCondition, getLevel: () => Number(level.value) });
+      if (condition) level.addEventListener("input", condition.sync);
       const grid = element("div", "user-content-action-grid");
       const levelField = labeled("幾級起出現", level);
       const levelNote = mainClass ? element("p", "user-content-note", "出現等級不能早於這項能力的取得等級。") : null;
@@ -540,25 +543,32 @@ const createUserEditorActions = ({
       remove.type = "button";
       const resolutionEditor = globalScope.TabletopResolutionEditor.create(current.resolution);
       const entry = { n: current.n, fieldset, legend, mode, label, level, levelNote, resource, statePicker, dice, syncUse, updateDicePreview, syncDiceNotice,
-        resolutionEditor, extras: extrasOf(action, ["n", "mode", "label", "level", "dice", "use", "while", "resolution"]) };
+        resolutionEditor, condition, extras: extrasOf(action, ["n", "mode", "label", "level", "dice", "use", "while", "resolution", "modeCondition"]) };
       remove.addEventListener("click", () => {
         row.actionRows = row.actionRows.filter(item => item !== entry);
         fieldset.remove();
         actionListChanged();
+        modeOptions?.onModeChange();
         addAction.focus();
       });
       fieldset.append(legend, grid, resource.box, labeled("只在指定狀態下顯示", statePicker.select), diceField, resolutionEditor.element, remove);
+      if (condition) grid.after(condition.box);
       list.appendChild(fieldset);
       row.actionRows.push(entry);
       syncUse();
       actionListChanged();
-      if (focus) mode.focus();
+      if (focus) {
+        condition?.sync();
+        mode.focus();
+      }
     }
     addAction.addEventListener("click", () => addActionRow(null, true));
     (value.actions || []).forEach(action => addActionRow(action));
     syncLimits();
     return {
       box: section, syncLimits,
+      syncModes: () => row.actionRows.forEach(entry => entry.condition?.sync()),
+      modeReferences: () => row.actionRows.map(entry => entry.condition?.selected()).filter(Boolean),
       syncUse: () => row.actionRows.forEach(entry => entry.syncUse()),
       syncStates: () => row.actionRows.forEach(entry => entry.statePicker.sync()),
       nextSeq: () => actionSeq,
@@ -582,7 +592,7 @@ const createUserEditorActions = ({
           const whileState = entry.statePicker.select.value;
           if (whileState && !entry.statePicker.isValid()) flag("請重新選擇狀態，或改為不限。", entry.statePicker.select);
           return { n: entry.n, mode: entry.mode.value, label, level, ...(diceText ? { dice: diceText } : {}),
-            ...(use ? { use } : {}), ...(whileState ? { while: whileState } : {}), ...readResolutionField(entry.resolutionEditor, flag), ...entry.extras };
+            ...entry.condition?.read(flag), ...(use ? { use } : {}), ...(whileState ? { while: whileState } : {}), ...readResolutionField(entry.resolutionEditor, flag), ...entry.extras };
         });
       }
     };

@@ -21,7 +21,7 @@
 const UserLibraryFormat = (() => {
   "use strict";
 
-  const VERSION = 7;
+  const VERSION = 8;
   // 內容庫的版本轉換（比照 index.html 的 CHARACTER_STATE_MIGRATIONS）：LIBRARY_MIGRATIONS[n] 把第 n 版轉成第 n+1 版，
   // 回傳新物件、不改傳入的資料；轉完才驗證。VERSION 加 1 時一定要補上一版到這一版的轉換：JSON 備份與分享連結會一直帶著舊版本。
   const LIBRARY_MIGRATIONS = Object.freeze({
@@ -31,7 +31,9 @@ const UserLibraryFormat = (() => {
     4: library => ({ ...library }),
     // 多個固定職業工具與多骰攻擊加值需要新版讀取端，舊作品可原樣沿用。
     5: library => ({ ...library }),
-    6: library => ({ ...library })
+    6: library => ({ ...library }),
+    // 舊版會把有選項條件的能力全部套用。舊作品不需要補欄位。
+    7: library => ({ ...library })
   });
 
   // 一般物件（JSON 物件）：原型是 null 或某個 realm 的 Object.prototype（原型的原型是 null），不收陣列與類別實例。
@@ -249,11 +251,11 @@ const UserLibraryFormat = (() => {
   });
   const {
     createClassFeatureGrantEditor, createClassFeatureStateEditors, createClassFeatureAuthorEditors,
-    createClassSpellGrantEditor, createClassFeatureTableEditor, createClassFeatureOptionEditor
+    createClassSpellGrantEditor, createClassFeatureTableEditor, createClassFeatureOptionEditor, createModeConditionEditor
   } = featureEditor;
   const featEditor = createUserEditorFeat({
     globalScope, session, store, kinds, common, templates, validation, ids, effects, catalogs, writes, fields,
-    grantEditor, spellEditor, actionEditor
+    grantEditor, spellEditor, actionEditor, featureEditor
   });
   const { openFeatEditor } = featEditor;
   const subclassEditor = createUserEditorSubclass({
@@ -263,7 +265,7 @@ const UserLibraryFormat = (() => {
   const { openSubclassEditor } = subclassEditor;
   const originsEditor = createUserEditorOrigins({
     globalScope, session, store, kinds, common, templates, validation, ids, effects, catalogs, writes, fields,
-    grantEditor, spellEditor, actionEditor
+    grantEditor, spellEditor, actionEditor, featureEditor
   });
   const { openRaceEditor, openBackgroundEditor } = originsEditor;
   const classOptionEditor = createUserEditorClassOptions({
@@ -337,6 +339,7 @@ const UserLibraryFormat = (() => {
     if (mountedClasses || appliedClassIds.size || session.appliedSubclassClasses.size) globalScope.markClassContentChanged?.();
     notifyItemsChange();
     globalScope.syncStartingClassOptions?.();
+    globalScope.MulticlassUI?.renderSheetModes?.();
   }
 
   // 讀不懂（newer／invalid）時提示一次，並通知開著的清單與編輯視窗停用；之後讀得懂了再恢復。
@@ -671,7 +674,7 @@ const UserLibraryFormat = (() => {
     createClassFeatureAuthorEditors,
     createClassFeatureStateEditors,
     createClassSpellGrantEditor,
-    createClassFeatureOptionEditor,
+    createClassFeatureOptionEditor, createModeConditionEditor,
     getClassCraftingChoices,
     getCraftingFeatures,
     getChargeConversionFeatures,
@@ -782,6 +785,9 @@ const UserLibraryFormat = (() => {
     MISSING_BACKGROUND_TEXT,
     renderUserFeatureTabletopText,
     getSubclassFeatureLabel,
+    getSheetModeChoices: characterClasses.getSheetModeChoices,
+    setSheetModeChoice: characterClasses.setSheetModeChoice,
+    ruleMatchesMode: characterClasses.ruleMatchesMode,
     getRestOptionGroups,
     setRestOptionChoice,
     getSubclassPickIssues,

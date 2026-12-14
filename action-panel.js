@@ -190,6 +190,8 @@
       if (!selectedFeats.has(feat)) return [];
       return rules.actions.flatMap(action => {
         if (action.mode !== mode || getCharacterLevel() < action.level) return [];
+        if (action.modeOptions && !globalScope.getFeatUsageEntries?.().some(entry => entry.value === feat && entry.usable
+          && action.modeOptions.includes(globalScope.getUserFeatRowChoice?.(entry.row)?.picks.mode?.[0]))) return [];
         let description = globalScope.getFeatText(feat).actions[action.key];
         if (action.proficiencyValue && globalScope.isCharacterLevelSet?.()) {
           description = description.replace(/熟練加值/gu, String(getProficiencyBonus()));

@@ -31,7 +31,8 @@ const createTabletopRest = (globalScope, session, {
             detail: globalScope.ActionPanel?.getClassDescription?.(className, `${className}-${option.id.slice(feature.id.length + 1)}`) || "" })) }];
       });
     });
-    return [...selects, ...features, ...(globalScope.UserContent?.getRestOptionGroups?.() || [])];
+    return [...selects, ...features, ...(globalScope.UserContent?.getRestOptionGroups?.() || []),
+      ...(globalScope.getFeatRestModeGroups?.() || [])];
   }
 
   // 生命骰（C4）：每個職業一筆（沒開兼職時只有起始職業，見 character-rules.js 的 getCharacterHitDice()），

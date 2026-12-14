@@ -418,6 +418,56 @@
   text-align: left;
 }
 
+/* 數值頁的自創模式。休息或隨時可改選的模式與大地結社地貌一樣，收合後仍可操作。 */
+.sheet-mode--race {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.sheet-mode--race select {
+  width: 100%;
+  margin: 0;
+  font-weight: 800;
+}
+
+.sheet-mode__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.65rem;
+  margin-bottom: 0.35rem;
+  overflow-wrap: anywhere;
+}
+
+.sheet-mode__head .mini-stat-label {
+  max-width: 100%;
+  margin: 0;
+  text-align: left;
+  white-space: normal;
+}
+
+.sheet-mode__timing {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.sheet-mode__summary,
+.basic-identity-box[data-collapsed] .sheet-mode--fold :is(select, .sheet-mode__timing) {
+  display: none;
+}
+
+.basic-identity-box[data-collapsed] .sheet-mode--fold .sheet-mode__head {
+  margin-bottom: 0;
+}
+
+.basic-identity-box[data-collapsed] .sheet-mode--fold .sheet-mode__summary {
+  display: block;
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
 /* 子職仍是停用的原生選單。只有可說明的灰欄才用整格按鈕承接操作。 */
 .class-feature-option[data-subclass-help] {
   position: relative;

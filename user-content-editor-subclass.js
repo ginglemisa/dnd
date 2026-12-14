@@ -37,7 +37,7 @@ const createUserEditorSubclass = ({
     builtinStateChoices, createFeatureStateEditor, createFeatureResourceEditor, createFeatureActionsEditor,
     createStateGrantEditor, createHintEditor
   },
-  featureEditor: { createFeatureOptionEditor, createFeatureTableEditor }
+  featureEditor: { createFeatureOptionEditor, createFeatureTableEditor, createModeConditionEditor }
 }) => {
   // ── 自訂子職的編輯視窗（「自創房規資料庫」總覽的子職組進來；入口只在總覽，21.6） ──
 
@@ -473,10 +473,25 @@ const createUserEditorSubclass = ({
       featureRows.forEach(row => row.actionsEditor?.syncLimits(full));
     }
 
-    // ── 能力的選項清單（4c，規劃 21.19）：單選組（2～4 選 1，三種換法）或從清單選 N 項（固定數量或等級表數字欄）。
+    // ── 能力的選項清單：單選組或從清單選 N 項（固定數量或等級表數字欄）。
     // 能力說明與整個子職的選項說明分開計算。
     const optionTextUsed = () => featureRows.reduce((total, row) => total + (row.supplement.checked ? 0 : row.optionEditor?.textLength() || 0), 0);
     const syncOptionCounts = () => featureRows.forEach(row => row.optionEditor?.syncCounts());
+    const getModeSources = () => featureRows.filter(row => !row.supplement.checked && !row.condition.selected()).map(row => ({
+      n: row.n, level: Number(row.level.value), name: row.name.value.trim(), items: row.optionEditor.modeItems()
+    }));
+    function syncModes() {
+      const referenced = new Set(featureRows.flatMap(row => row.supplement.checked ? [] : [
+        row.condition.selected(), ...row.spellEditor.modeReferences(), ...row.actionsEditor.modeReferences()
+      ]));
+      featureRows.forEach(row => {
+        row.condition.sync();
+        if (row.supplement.checked) row.condition.box.hidden = true;
+        row.optionEditor.syncSheet(referenced.has(row.n));
+        row.spellEditor.syncModes();
+        row.actionsEditor.syncModes();
+      });
+    }
 
     const levelOptions = () => subclassFeatureLevels(fields.class.value).map(level => [String(level), String(level)]);
     function addFeatureRow(feature = null, open = false) {
@@ -523,19 +538,22 @@ const createUserEditorSubclass = ({
         baseNote: "達到這項能力的等級才生效。", pickNote: "角色在職業頁這項能力下方選。",
         allowGrant: key => !GRANT_ITEMS[key].druidSubclassOnly || fields.class.value === "druid", subclassGrants: true });
       row.stateGrantEditor = createStateGrantEditor({ prefix: "user-sc-f" + index, nextIndex, value: value.stateGrants, stateChoices: subclassStateChoices });
+      row.condition = createModeConditionEditor({ id: "user-sc-condition-" + index, value: value.modeCondition,
+        getModeSources: () => getModeSources().filter(entry => entry.n !== row.n), getLevel: () => Number(level.value), onModeChange: syncModes });
+      const modeOptions = { createModeConditionEditor, getModeSources, getFeatureMode: row.condition.selected, onModeChange: syncModes };
       // 子職法術（5b）：預設「角色卡的施法屬性（職業）」「始終準備」。
       row.spellEditor = createSpellGrantEditor({ prefix: `user-sc-f${index}`, kind: "subclass", value, nextIndex, minLevel: () => Number(level.value) || 1,
-        getLocalResources: () => useTargets(row),
+        getLocalResources: () => useTargets(row), modeOptions,
         spellLineText: "在職業頁顯示「子職法術」那一行",
         noteText: "「始終準備」不占準備名額，用這個職業的法術位施放。角色到了每一列的取得等級才出現；設成「玩家選」的法術和施法屬性，由角色在職業頁這項能力下方挑選。" });
       row.optionEditor = createFeatureOptionEditor({ prefix: "user-sc", index, nextIndex, value, level,
-        editorTable, editorContext, optionTextUsed, syncOptionCounts });
+        editorTable, editorContext, optionTextUsed, syncOptionCounts, onModeChange: syncModes });
       row.resourceEditor = createFeatureResourceEditor({ resource: value.resource, fieldId: (field, suffix = index) => "user-sc-resource-" + field + "-" + suffix,
         nextIndex, getLevel: () => Number(level.value), getClassLevel: () => characterClassLevel(fields.class.value), editorTable, onUseChange: syncUseOptions });
       row.stateEditor = createFeatureStateEditor({ prefix: "user-sc-state-" + index, definition: value.state, ownerLabel: "子職",
         getTargets: () => useTargets(row), getLevel: () => Number(row.level.value), onStateChange: syncToggleOptions });
       row.actionsEditor = createFeatureActionsEditor({ row, value, fieldId: (field, suffix) => "user-sc-action-" + field + "-" + suffix,
-        nextIndex, getTargets: () => useTargets(row), stateChoices: subclassStateChoices, editorContext, onActionsChange: syncActionLimits });
+        nextIndex, getTargets: () => useTargets(row), stateChoices: subclassStateChoices, editorContext, onActionsChange: syncActionLimits, modeOptions });
       row.onTableChange = () => {
         row.optionEditor.onTableChange();
         row.resourceEditor.onTableChange();
@@ -566,10 +584,13 @@ const createUserEditorSubclass = ({
         syncUseOptions();
         syncToggleOptions();
         syncActionLimits();
+        syncModes();
       };
       row.supplement.addEventListener("change", syncSupplement);
       [level, name].forEach(control => control.addEventListener("input", row.syncTitle));
       level.addEventListener("change", row.syncTitle);
+      level.addEventListener("change", syncModes);
+      name.addEventListener("input", syncModes);
       level.addEventListener("change", () => row.resourceEditor.onLevelChange());
       name.addEventListener("input", syncUseOptions);
       text.addEventListener("input", syncLimits);
@@ -581,6 +602,7 @@ const createUserEditorSubclass = ({
         featureRows.splice(position - 1, 0, row);
         featureList.insertBefore(details, featureRows[position].details);
         syncLimits();
+        syncModes();
         up.focus();
       });
       down.addEventListener("click", event => {
@@ -591,6 +613,7 @@ const createUserEditorSubclass = ({
         featureRows.splice(position + 1, 0, row);
         featureList.insertBefore(details, featureRows[position].details.nextSibling);
         syncLimits();
+        syncModes();
         down.focus();
       });
       remove.addEventListener("click", event => {
@@ -602,9 +625,10 @@ const createUserEditorSubclass = ({
         syncUseOptions();
         syncToggleOptions();
         syncActionLimits();
+        syncModes();
         (featureRows[0]?.details.querySelector("summary") || addFeature).focus();
       });
-      body.append(levelRow, supplement.row, textField, row.optionEditor.box, row.hintEditor.box, row.grantEditor.box, row.spellEditor.box,
+      body.append(levelRow, supplement.row, row.condition.box, textField, row.optionEditor.box, row.hintEditor.box, row.grantEditor.box, row.spellEditor.box,
         row.resourceEditor.box, row.stateEditor.box, row.stateGrantEditor.box, row.actionsEditor.box, row.transformation.box);
       details.append(summary, body);
       featureList.appendChild(details);
@@ -632,6 +656,7 @@ const createUserEditorSubclass = ({
       featureRows.forEach(row => row.onTableChange?.());
       syncUseOptions();
       syncToggleOptions();
+      syncModes();
     });
     syncClassNote();
 
@@ -655,7 +680,7 @@ const createUserEditorSubclass = ({
     renderCastingTable();
     syncCasting();
 
-    const snapshot = () => JSON.stringify([featureRows.map(row => row.n),
+    const snapshot = () => JSON.stringify([featureRows.map(row => [row.n, row.optionEditor.snapshot()]),
       Array.from(content.querySelectorAll("input, select, textarea"), control => [control.id, control.type === "checkbox" || control.type === "radio" ? control.checked : control.value])]);
     const initialSnapshot = snapshot();
 
@@ -786,6 +811,7 @@ const createUserEditorSubclass = ({
         else requireText(row.text, text, "說明不能只有空白。");
         const feature = { n: row.n, level: Number(row.level.value), name: featureName, text, ...row.extras };
         if (!supplementOn) {
+          Object.assign(feature, row.condition.read(flag));
           Object.assign(feature, row.hintEditor.read(flag, stripControls));
           const grants = row.grantEditor.read(flag, base?.features.find(item => item.n === row.n)?.grants);
           if (Object.keys(grants).length) feature.grants = grants;
@@ -805,6 +831,8 @@ const createUserEditorSubclass = ({
           const optionSet = row.optionEditor.read(flag, table);
           if (optionSet) feature.optionSet = optionSet;
         }
+        // 改為補充段落後再改回能力，也不能重用角色曾經選過的序號。
+        if (!feature.optionSet && row.optionEditor.issuedSequence()) feature.optionSetSeq = row.optionEditor.issuedSequence();
         return feature;
       });
       const optionUsed = optionTextUsed();

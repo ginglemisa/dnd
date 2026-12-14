@@ -29,6 +29,7 @@ const createUserEditorOrigins = ({
     createCombinedUsesEditor, choice, compactCheck, compactLine
   },
   grantEditor: { grantExpanders, createGrantEditor },
+  featureEditor: { createFeatureOptionEditor, createModeConditionEditor },
   spellEditor: { createSpellGrantEditor },
   actionEditor: { defaultStateChoices, createFeatureStateEditor, createStateGrantEditor, createHintEditor }
 }) => {
@@ -282,15 +283,19 @@ const createUserEditorOrigins = ({
         const remove = element("button", "user-content-item__remove", "移除這個按鈕");
         remove.type = "button";
         const resolutionEditor = globalScope.TabletopResolutionEditor.create(current.resolution);
-        const entry = { n: current.n, legend, mode, label, use, dice, syncUse, chosen: () => chosen,
-          resolutionEditor, extras: extrasOf(action, ["n", "mode", "label", "dice", "use", "resolution"]), useExtras: extrasOf(action?.use, ["from", "n"]) };
+        const condition = createModeConditionEditor({ id: `ur-action-${index}`, value: current.modeCondition, getModeSources,
+          getLevel: () => Number(row.level.value), onModeChange: syncModes });
+        const entry = { n: current.n, legend, mode, label, use, dice, syncUse, chosen: () => chosen, condition,
+          resolutionEditor, extras: extrasOf(action, ["n", "mode", "label", "dice", "use", "resolution", "modeCondition"]), useExtras: extrasOf(action?.use, ["from", "n"]) };
         remove.addEventListener("click", () => {
           row.actionRows = row.actionRows.filter(item => item !== entry);
           fieldset.remove();
           syncActionLimits();
+          syncModes();
           addAction.focus();
         });
-        fieldset.append(legend, grid, useRow, diceField, resolutionEditor.element, remove);
+        fieldset.append(legend, grid, condition.box, useRow, diceField, resolutionEditor.element, remove);
+        condition.sync();
         list.appendChild(fieldset);
         row.actionRows.push(entry);
         syncUse();
@@ -320,10 +325,24 @@ const createUserEditorOrigins = ({
             else if (target && target.level > level) flag(`這項次數要到 ${target.level} 級才有，比這項特質（${level} 級）晚。`, entry.use);
             const use = !chosen ? null : chosen === "self" ? { from: "self" } : { from: "trait", n: Number(chosen.slice(2)) };
             return { n: entry.n, mode: entry.mode.value, label, ...(diceText ? { dice: diceText } : {}), ...(use ? { use: { ...use, ...entry.useExtras } } : {}),
-              ...readResolutionField(entry.resolutionEditor, flag), ...entry.extras };
+              ...readResolutionField(entry.resolutionEditor, flag), ...entry.condition.read(flag), ...entry.extras };
           });
         }
       };
+    }
+
+    const getModeSources = () => traitRows.filter(row => !row.condition.selected()).map(row => ({
+      n: row.n, name: row.name.value.trim(), level: Number(row.level.value), items: row.optionEditor.modeItems()
+    }));
+    function syncModes() {
+      const refs = new Set(traitRows.flatMap(row => [row.condition.selected(), ...row.spellEditor.modeReferences(),
+        ...row.actionRows.map(action => action.condition.selected())]));
+      traitRows.forEach(row => {
+        row.condition.sync();
+        row.optionEditor.syncSheet(refs.has(row.n));
+        row.spellEditor.syncModes();
+        row.actionRows.forEach(action => action.condition.sync());
+      });
     }
 
     function addTraitRow(trait = null, open = false) {
@@ -367,7 +386,12 @@ const createUserEditorOrigins = ({
         grantLineText: "在種族頁列出給予摘要（僅影響顯示）",
         baseNote: "角色等級達到這項特質的取得等級才生效。", pickNote: "角色在角色能力的種族頁這項特質下方選。" });
       row.stateGrantEditor = createStateGrantEditor({ prefix: "ur-t" + index, nextIndex, value: value.stateGrants, stateChoices });
+      row.optionEditor = createFeatureOptionEditor({ prefix: "ur", index, nextIndex, value, level,
+        singleOnly: true, ownerLabel: "特質", onModeChange: syncModes });
+      row.condition = createModeConditionEditor({ id: `ur-trait-${index}`, value: value.modeCondition, getLevel: () => Number(level.value),
+        getModeSources: () => getModeSources().filter(source => source.n !== row.n), onModeChange: syncModes });
       row.spellEditor = createSpellGrantEditor({ prefix: `ur-t${index}`, kind: "race", value, nextIndex, minLevel: () => Number(level.value) || 1,
+        modeOptions: { createModeConditionEditor, getModeSources, onModeChange: syncModes },
         getLocalResources: () => useTargets(row),
         spellLineText: "在種族頁顯示「給予法術」那一行",
         noteText: "法術會列在法術頁，標示「特質名稱（種族名稱）」，不占準備名額。設成「玩家選」的法術和施法屬性，由角色在角色能力的種族頁這項特質下方挑選，自創法術也能選。" });
@@ -383,8 +407,8 @@ const createUserEditorOrigins = ({
         title.replaceChildren(nameText ? document.createTextNode(nameText) : element("small", "", "（還沒取名）"));
         if (Number(level.value) > 1) title.appendChild(element("small", "", `（${level.value} 級）`));
       };
-      level.addEventListener("change", () => { row.syncTitle(); syncUseOptions(); });
-      name.addEventListener("input", () => { row.syncTitle(); syncUseOptions(); });
+      level.addEventListener("change", () => { row.syncTitle(); syncUseOptions(); syncModes(); });
+      name.addEventListener("input", () => { row.syncTitle(); syncUseOptions(); syncModes(); });
       text.addEventListener("input", syncLimits);
       const move = offset => event => {
         event.preventDefault();
@@ -405,12 +429,14 @@ const createUserEditorOrigins = ({
         details.remove();
         syncLimits();
         syncUseOptions();
+        syncModes();
         (traitRows[0]?.details.querySelector("summary") || addTrait).focus();
       });
-      body.append(levelRow, textField, row.hintEditor.box, row.grantEditor.box, row.spellEditor.box, row.resourceEditor.box, row.stateEditor.box, row.stateGrantEditor.box, row.actionsEditor.box);
+      body.append(levelRow, textField, row.condition.box, row.optionEditor.box, row.hintEditor.box, row.grantEditor.box, row.spellEditor.box, row.resourceEditor.box, row.stateEditor.box, row.stateGrantEditor.box, row.actionsEditor.box);
       details.append(summary, body);
       traitList.appendChild(details);
       traitRows.push(row);
+      syncModes();
       row.resourceEditor.sync();
       syncLimits();
       if (open) name.focus();
@@ -434,7 +460,7 @@ const createUserEditorOrigins = ({
     if (!draft.traits.length) addTraitRow(null, false).details.open = true;
     syncUseOptions();
 
-    const snapshot = () => JSON.stringify([traitRows.map(row => row.n),
+    const snapshot = () => JSON.stringify([traitRows.map(row => row.n), traitRows.map(row => row.optionEditor.snapshot()),
       Array.from(content.querySelectorAll("input, select, textarea"), control => [control.id, control.type === "checkbox" || control.type === "radio" ? control.checked : control.value])]);
     const initialSnapshot = snapshot();
 
@@ -540,7 +566,10 @@ const createUserEditorOrigins = ({
         const stateGrants = row.stateGrantEditor.read(flag);
         if (stateGrants.length) trait.stateGrants = stateGrants;
         if (!row.grantEditor.showGrantLine.checked) trait.hideGrantLine = true;
-        Object.assign(trait, row.spellEditor.read(flag));
+        const set = row.optionEditor.read(flag, []);
+        if (set) trait.optionSet = set;
+        else if (row.optionEditor.issuedSequence()) trait.optionSetSeq = row.optionEditor.issuedSequence();
+        Object.assign(trait, row.condition.read(flag), row.spellEditor.read(flag));
         const resource = row.resourceEditor.read(flag);
         if (resource) trait.resource = resource;
         const definition = row.stateEditor.read(flag);

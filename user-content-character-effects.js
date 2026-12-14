@@ -26,7 +26,7 @@ const createUserCharacterEffects = ({
     DICE_TOTAL_LIMIT, parseDiceTemplate, resolveDiceTemplate, describeSkippedDice, nameInfo, describeUserText,
     substituteUserText, classOptionNameContext, subclassNameContext
   },
-  classValidation: { subclassActionTarget },
+  classValidation: { subclassActionTarget, OPTION_CHANGE_LABELS },
   getCharacterClasses,
   getOptions,
   getCatalogs
@@ -251,6 +251,16 @@ const createUserCharacterEffects = ({
     return `${type?.full || ""}${sourceLabel}${prerequisite ? `（${prerequisite}）` : ""}`;
   }
 
+  function selectedFeatOption(feat, picks) {
+    return feat.optionSet?.items.find(item => `o${item.n}` === picks?.mode?.[0]);
+  }
+
+  function featSpellsForChoice(feat, picks) {
+    if (!feat?.spells?.some(row => row.modeCondition)) return feat;
+    const chosen = selectedFeatOption(feat, picks);
+    return { ...feat, spells: feat.spells.filter(row => !row.modeCondition || row.modeCondition.options.includes(chosen?.n)) };
+  }
+
   // 說明 HTML 與內容檔建置的結構相同（標題、副標，每個效果前空一段），由 DOM 序列化產生。
   // picksList：這一格（或這個專長每一格）選的值，說明的 {豁免}、{抗性}、{優勢} 與「給予」代入；沒有時寫「［豁免］」。
   function renderFeatHtml(feat, picksList = []) {
@@ -265,7 +275,7 @@ const createUserCharacterEffects = ({
     // 「選擇」「給予」各一行，放在效果前面。
     // 「給予」一行放在效果前面（「選擇」只存資料，角色卡不顯示）；作品設了 hideGrantLine 時不顯示這一行（效果、玩家選的下拉照舊）。
     [["給予", feat.hideGrantLine ? "" : grantsText(feat.grants, picksList, { abilityMax: abilityMaxForType(feat.type), compact: true })],
-      ["給予法術", feat.hideSpellLine ? "" : grantedSpellsText(feat)]].filter(([, text]) => text).forEach(([label, text]) => {
+      ["給予法術", feat.hideSpellLine ? "" : grantedSpellsText(picksList.length ? featSpellsForChoice(feat, picksList[0]) : feat)]].filter(([, text]) => text).forEach(([label, text]) => {
       const line = div("feat-desc-grants");
       const head = document.createElement("strong");
       head.textContent = label;
@@ -297,6 +307,16 @@ const createUserCharacterEffects = ({
         body.appendChild(line);
       });
     });
+    if (feat.optionSet) {
+      const chosen = selectedFeatOption(feat, picksList[0]);
+      for (const item of feat.optionSet.items) {
+        const line = div();
+        if (chosen === item) line.appendChild(element("strong", "", "已選　"));
+        appendInline(line, item.name + "：" + describeUserText(fillGrantNames(item.text, item.grants, [])));
+        body.appendChild(line);
+        if (item.grants && !feat.hideGrantLine) body.appendChild(div("feat-desc-grants", grantsText(item.grants, [], { compact: true })));
+      }
+    }
     const title = div("feat-desc-title", feat.name);
     appendEnglishName(title, feat.nameEn);
     root.append(title, div("feat-desc-subtitle", featSubtitle(feat)), body);
@@ -310,6 +330,9 @@ const createUserCharacterEffects = ({
       type: feat.type,
       source: "user",
       ...(feat.repeatable ? { repeatable: true } : {}),
+      ...(feat.optionSet ? { modePick: { key: "mode", count: 1, changeOn: feat.optionSet.changeOn,
+        label: `選項（${OPTION_CHANGE_LABELS[feat.optionSet.changeOn]}${feat.optionSet.changeOn === "never" ? "" : "可換"}）`,
+        options: feat.optionSet.items.map(item => ({ value: `o${item.n}`, label: item.name, grants: copyState(item.grants || {}) })) } } : {}),
       // 自訂專長的先決條件（feat-ui.js 的 isFeatChoiceEligible 讀；內建專長仍是 abilities／heavyArmor／spellcasting）。
       // 不認得的條件只留 kind，判斷時當成不符合。
       ...(feat.prerequisite ? { prerequisite: { mode: feat.prerequisite.mode, conditions: feat.prerequisite.conditions.map(condition =>
@@ -327,6 +350,7 @@ const createUserCharacterEffects = ({
       ...(feat.resource ? { resource: { key: `${feat.id}-r`, label: feat.resource.label || feat.name, uses: { ...feat.resource.uses },
         recover: { short: feat.resource.recover.short } } } : {}),
       actions: (feat.actions || []).map(action => ({ key: actionKey(feat, action), mode: action.mode, label: action.label, level: action.level,
+        ...(action.modeCondition ? { modeOptions: action.modeCondition.options.map(n => `o${n}`) } : {}),
         ...(action.useResource ? { useResource: true } : {}), ...(action.dice ? { dice: action.dice } : {}),
         ...(action.resolution ? { resolution: copyState(action.resolution) } : {}) }))
     };
@@ -395,7 +419,7 @@ const createUserCharacterEffects = ({
     if (computingGrants) return [];
     const cached = includeStates ? featStateGrantCache : grantCache;
     if (cached) return cached;
-    if (!session.state.feats.some(feat => feat.grants || (includeStates && feat.stateGrants?.length)) && !hasBuiltinFeatGrants(includeStates)) return [];
+    if (!session.state.feats.some(feat => feat.optionSet || feat.grants || (includeStates && feat.stateGrants?.length)) && !hasBuiltinFeatGrants(includeStates)) return [];
     computingGrants = true;
     try {
       const byId = new Map(session.state.feats.map(feat => [feat.id, feat]));
@@ -413,8 +437,12 @@ const createUserCharacterEffects = ({
         if (!feat) {
           const builtin = getBuiltinFeatGrants(entry.value);
           if (builtin) result.push({ source, effects: copyState(builtin), picks: {}, masteries: [], row: entry.row });
-        } else if (feat.grants) {
+        } else if (feat.grants || feat.optionSet) {
           const picked = globalScope.getUserFeatRowChoice?.(entry.row) || { picks: {}, masteries: [] };
+          const choice = selectedFeatOption(feat, picked.picks);
+          if (choice?.grants) result.push({ source: { ...source, id: `${feat.id}-o${choice.n}`, label: feat.name + "・" + choice.name },
+            effects: resolveGrants(choice.grants, {}), picks: {}, masteries: [], row: entry.row });
+          if (!feat.grants) return result;
           const picks = cleanPicks(feat.grants, picked.picks);
           result.push({ source, effects: resolveGrants(feat.grants, picks), picks, masteries: picked.masteries, row: entry.row });
         }
@@ -492,8 +520,8 @@ const createUserCharacterEffects = ({
   // 每一種玩家選的給予最多幾格：那一種可能的值的總數（豁免 6、語言 16、抗性 13、優勢＝可選目標的總數）。
   // 「選 N 項」改少後多出來的格子仍保留在存檔裡，所以不照目前的 N 擋。
   // 給予法術的 spell<n>、spellAbility 各 1 格（5b）。
-  const pickSlotLimit = key => isSpellPickKey(key) ? 1 : GRANT_ITEMS[key].universe().length;
-  const PICK_CONTROL_PATTERN = /^derived-feat-.+-user-pick-(saves|languages|resistances|advantage|spell[1-9][0-9]{0,2}|spellAbility)-(\d+)$/u;
+  const pickSlotLimit = key => key === "mode" || isSpellPickKey(key) ? 1 : GRANT_ITEMS[key].universe().length;
+  const PICK_CONTROL_PATTERN = /^derived-feat-.+-user-pick-(saves|languages|resistances|advantage|mode|spell[1-9][0-9]{0,2}|spellAbility)-(\d+)$/u;
 
   /**
    * 匯入檢查：專長方框裡玩家選的值（自動那套的控制項 derived-feat-…-user-pick-<項目>-<N>，自行管理列的 __managedFeatRows[].userPicks）。
@@ -514,7 +542,7 @@ const createUserCharacterEffects = ({
     return rows.every(row => {
       if (!isPlainObject(row) || row.userPicks === undefined) return true;
       if (!isPlainObject(row.userPicks)) return false;
-      return Object.entries(row.userPicks).every(([key, list]) => (PICK_KEYS.includes(key) || isSpellPickKey(key)) && Array.isArray(list) && list.length <= pickSlotLimit(key)
+      return Object.entries(row.userPicks).every(([key, list]) => (key === "mode" || PICK_KEYS.includes(key) || isSpellPickKey(key)) && Array.isArray(list) && list.length <= pickSlotLimit(key)
         && list.every(item => typeof item === "string") && new Set(list.filter(Boolean)).size === list.filter(Boolean).length);
     });
   }
@@ -929,7 +957,15 @@ const createUserCharacterEffects = ({
   }
 
   /** 專長列下面給予法術的玩家選下拉（feat-ui.js 的 syncUserFeatControls、缺項提醒讀；picks 是那一格選的值）；沒有時是空陣列。 */
-  const getFeatSpellPickGroups = (featId, picks = {}) => spellPickGroups(featSpellHolder(featId), picks);
+  function getFeatSpellPickGroups(featId, picks = {}) {
+    const holder = featSpellHolder(featId);
+    const active = featSpellsForChoice(holder, picks);
+    const groups = spellPickGroups(holder, picks);
+    if (active === holder) return groups;
+    // 保留其他選項已選的法術，切回時可直接沿用。
+    const visible = new Set(spellPickGroups(active, picks).filter(group => !group.hidden).map(group => group.key));
+    return groups.map(group => ({ ...group, hidden: !visible.has(group.key) }));
+  }
 
   // 一列的法術：指定的（目錄找不到時不給）或玩家選的（還在清單上才給）。picks 是那一處選的值（{ spell<n>: [ID], spellAbility: [屬性] }）。
   const selectedGrantedSpellId = (row, picks) => row.spell || picks?.[`spell${row.n}`]?.[0] || "";
@@ -1001,7 +1037,8 @@ const createUserCharacterEffects = ({
           if (!holder) return;
           const count = (counts.get(holder.id) || 0) + 1;
           counts.set(holder.id, count);
-          collect(holder, holder.id, globalScope.getUserFeatRowChoice?.(entry.row)?.picks || {}, level, count > 1 ? `@${count}` : "", { kind: "feat", name: holder.name });
+          const picks = globalScope.getUserFeatRowChoice?.(entry.row)?.picks || {};
+          collect(featSpellsForChoice(holder, picks), holder.id, picks, level, count > 1 ? `@${count}` : "", { kind: "feat", name: holder.name });
         });
       }
       getCharacterClasses().activeSubclassFeatures().filter(({ feature }) => feature.spells?.length).forEach(({ subclass, feature, id, level, classId }) => {

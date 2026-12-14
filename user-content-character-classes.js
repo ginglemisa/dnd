@@ -41,6 +41,32 @@ const createUserCharacterClasses = ({
   // 職業頁的段落、跑團文字與 classRules 的子職由 attach() 掛上（attachSubclasses），選擇存在角色的 #subclass；
   // 子職能力「玩家選」的值存在角色的 __userContentPicks（subclassPicks，畫面上的下拉只是鏡像）。
 
+  // 作品保留所有分支。讀取時由同一份角色選擇判斷目前生效的能力、法術與動作。
+  function modeRule(owner, row) {
+    const condition = row.modeCondition;
+    if (!condition) return {};
+    const modeSource = owner.traits ? `${owner.id}-t${condition.feature}` : subclassFeatureId(owner, { n: condition.feature });
+    return { modeSource, modeOptions: [...condition.options] };
+  }
+
+  function ruleMatchesMode(rule, picks = session.subclassPicks) {
+    const id = rule.modeSource;
+    if (!id) return true;
+    const found = findClassFeature(id) || findSubclassFeature(id);
+    if (!found?.feature.optionSet || found.feature.armorMode) return false;
+    const owner = found.record || found.subclass || found.race;
+    const state = subclassOptionState(owner, found.feature, id, found.feature.level, picks[id]?.options || []);
+    return rule.modeOptions.some(n => state.effective[0] === subclassOptionId(id, { n }));
+  }
+
+  function effectiveFeature(owner, feature, picks = session.subclassPicks) {
+    const applies = row => !row.modeCondition || ruleMatchesMode(modeRule(owner, row), picks);
+    if (!applies(feature)) return null;
+    if (!feature.spells?.some(row => row.modeCondition) && !feature.actions?.some(row => row.modeCondition)) return feature;
+    return { ...feature, ...(feature.spells ? { spells: feature.spells.filter(applies) } : {}),
+      ...(feature.actions ? { actions: feature.actions.filter(applies) } : {}) };
+  }
+
   // 能力依等級排（同一等級照清單順序）。
   const sortedSubclassFeatures = subclass => subclass.features.map((feature, index) => ({ feature, index }))
     .sort((a, b) => a.feature.level - b.feature.level || a.index - b.index).map(item => item.feature);
@@ -121,7 +147,7 @@ const createUserCharacterClasses = ({
         const featureId = subclassFeatureId(record, feature);
         const actions = (feature.actions || []).map(action => subclassActionRule(record, feature, action));
         if (feature.extraAttack) actions.push({ mode: "action", key: `${featureId}-extra-attack`, label: feature.name, level: feature.level, userFeature: featureId });
-        return { id: featureId, name: feature.name, level: feature.level, ...(feature.hint ? { hint: feature.hint } : {}),
+        return { id: featureId, name: feature.name, level: feature.level, ...modeRule(record, feature), ...(feature.hint ? { hint: feature.hint } : {}),
           ...(feature.feat ? { feat: feature.feat } : {}),
           ...(feature.attunementLimit ? { attunementLimit: feature.attunementLimit } : {}),
           ...(feature.extraAttack ? { extraAttack: feature.extraAttack } : {}), ...(actions.length ? { actions } : {}),
@@ -421,7 +447,7 @@ const createUserCharacterClasses = ({
   function subclassActionRule(subclass, feature, action) {
     const target = subclassActionTarget(subclass, feature, action.use);
     return {
-      mode: action.mode, key: `${subclassFeatureId(subclass, feature)}-a${action.n}`, label: action.label, level: action.level,
+      ...modeRule(subclass, action), mode: action.mode, key: `${subclassFeatureId(subclass, feature)}-a${action.n}`, label: action.label, level: action.level,
       userFeature: subclassFeatureId(subclass, feature), ...(action.dice ? { dice: action.dice } : {}), ...(action.while ? { while: action.while } : {}),
       ...(action.resolution ? { resolution: copyState(action.resolution) } : {}),
       ...(action.use?.from === "spellSlot" ? { spellSlotMinLevel: action.use.minLevel } : {}),
@@ -441,7 +467,7 @@ const createUserCharacterClasses = ({
       ...(casting ? { spellcasting: casting.progression, spellcastingRules: { list: casting.list, ability: casting.ability,
         cantrips: castingByLevel(casting.cantrips), prepared: castingByLevel(casting.prepared) } } : {}),
       features: sortedSubclassFeatures(subclass).filter(feature => feature.name).map(feature => ({
-        id: subclassFeatureId(subclass, feature), level: feature.level, name: feature.name,
+        id: subclassFeatureId(subclass, feature), level: feature.level, name: feature.name, ...modeRule(subclass, feature),
         ...(feature.hint ? { hint: { panels: [...feature.hint.panels], ...(feature.hint.group ? { group: feature.hint.group } : {}), ...(feature.hint.while ? { while: feature.hint.while } : {}) } } : {}),
         ...(feature.resource ? { resource: subclassResourceRule(subclass, feature) } : {}),
         ...(feature.actions?.length ? { actions: feature.actions.map(action => subclassActionRule(subclass, feature, action)) } : {}),
@@ -527,28 +553,57 @@ const createUserCharacterClasses = ({
     return chosen ? `${found.feature.name}（${chosen.item.name}）` : null;
   }
 
+  function modeEntries() {
+    const races = getCatalogs().activeRaceTraits().map(({ race, trait, id }) =>
+      ({ race, feature: trait, id, level: getCatalogs().characterLevelForRace() }));
+    return [...activeUserClassFeatures(), ...activeSubclassFeatures(), ...races]
+      .filter(({ feature }) => feature.optionSet?.mode === "single" && !feature.armorMode);
+  }
+
+  function getSheetModeChoices() {
+    return modeEntries().flatMap(({ record, subclass, race, feature, id, level, classId }) => {
+      const owner = record || subclass || race;
+      const set = feature.optionSet;
+      const referenced = row => row.modeCondition?.feature === feature.n;
+      if (!(set.sheet ?? (owner.features || owner.traits).some(item =>
+        referenced(item) || item.actions?.some(referenced) || item.spells?.some(referenced)))) return [];
+      const state = subclassOptionState(owner, feature, id, level);
+      return [{ id, kind: race ? "race" : record ? "class" : "subclass", classId, ownerName: owner.name,
+        name: feature.name, label: set.sheetLabel || feature.name, changeOn: set.changeOn,
+        value: state.effective[0] || "", missing: !state.effective.length && Boolean(state.missing.length),
+        items: state.items.map(entry => ({ id: entry.id, name: entry.item.name })) }];
+    });
+  }
+
+  function setSheetModeChoice(id, value) {
+    if (globalScope.SHARE_MODE === true) return false;
+    const mode = getSheetModeChoices().find(item => item.id === id);
+    if (!mode || (value !== "" && !mode.items.some(item => item.id === value)) || (!value && mode.missing)) return false;
+    return setSingleOptionChoice(id, value ? [value] : []);
+  }
+
   /**
    * 休息視窗的選項（tabletop-rest.js 的 getRestOptionGroups 讀）：已取得、可以換的單選組，「短休或長休後」兩種休息都列（when: either），
    * 「長休後」只在長休列；說明填目前的數值。[{ key: 能力 ID, when, type: "userOptions", label, choices: [{ id, checked, label, detail }] }]
    */
   function getRestOptionGroups() {
     if (typeof document === "undefined") return [];
-    return [...activeUserClassFeatures(), ...activeSubclassFeatures()].flatMap(({ record, subclass, feature, id, classId, level }) => {
+    return modeEntries().flatMap(({ record, subclass, race, feature, id, classId, level }) => {
       const set = feature.optionSet;
-      if (feature.armorMode || set?.mode !== "single" || set.changeOn === "never") return [];
-      const owner = record || subclass;
+      if (!["rest", "longRest"].includes(set.changeOn)) return [];
+      const owner = record || subclass || race;
       const optionState = subclassOptionState(owner, feature, id, level);
-      const context = subclassNameContext(classId, owner.table, level);
+      const context = race ? null : subclassNameContext(classId, owner.table, level);
       const values = getUserTextValues(context);
       return [{ key: id, when: set.changeOn === "longRest" ? "longRest" : "either", type: "userOptions",
-        label: `等級 ${feature.level}：${feature.name}（${record?.name || subclass.shortName + "子職"}）`,
+        label: `等級 ${feature.level}：${feature.name}（${record?.name || race?.name || subclass.shortName + "子職"}）`,
         choices: optionState.items.map(({ item, id: optionId }) => ({ id: optionId, checked: optionState.effective.includes(optionId), label: item.name,
           detail: plainTextOf(optionFillText(item, values, context)) })) }];
     });
   }
 
-  /** 休息時換選項（tabletop-rest.js 的 commitRest 檢查過後呼叫）：ids 是這項能力要勾的選項（0～1 個）。 */
-  function setRestOptionChoice(featureId, ids) {
+  // 數值頁與休息視窗共用同一份選擇。ids 是這項能力要勾的選項（0～1 個）。
+  function setSingleOptionChoice(featureId, ids) {
     const found = findClassFeature(featureId) || findSubclassFeature(featureId);
     if (!found?.feature.optionSet || found.feature.armorMode) return false;
     const picks = { ...(session.subclassPicks[featureId] || {}) };
@@ -598,6 +653,7 @@ const createUserCharacterClasses = ({
   /** 套用角色資料（applyStateObject）：沒有這個欄位時清空。格式已由 isValidPickState 檢查過。 */
   function setContentPicksState(value) {
     session.subclassPicks = isPlainObject(value) ? copyState(value) : {};
+    globalScope.markClassContentChanged?.();
     invalidateGrants();
   }
 
@@ -633,21 +689,23 @@ const createUserCharacterClasses = ({
       const subclass = subclassById(entry.subclassId);
       if (!subclass || subclass.class !== entry.classId) return [];
       return sortedSubclassFeatures(subclass).filter(feature => feature.name && feature.level <= entry.level)
+        .map(feature => effectiveFeature(subclass, feature)).filter(Boolean)
         .map(feature => ({ subclass, feature, id: subclassFeatureId(subclass, feature), classId: entry.classId, level: entry.level }));
     });
   }
 
   // 主職能力看其擁有者的職業等級，與是否起始職、其他職業等級及子職選擇無關。
-  function activeUserClassFeatures(classEntries = globalScope.getCharacterClassEntries?.(null, { blank: 0 }) || []) {
+  function activeUserClassFeatures(classEntries = globalScope.getCharacterClassEntries?.(null, { blank: 0 }) || [], picks = session.subclassPicks) {
     return classEntries.flatMap(({ classId, level, missing }) => {
       const record = !missing && classById(classId);
       return record ? sortedSubclassFeatures(record).filter(feature => feature.level <= level)
+        .map(feature => effectiveFeature(record, feature, picks)).filter(Boolean)
         .map(feature => ({ record, feature, id: subclassFeatureId(record, feature), classId, level })) : [];
     });
   }
 
   function getActiveClassSpellbooks(state) {
-    return activeUserClassFeatures(globalScope.getCharacterCasterEntries?.(state, { blank: 0 }) || [])
+    return activeUserClassFeatures(globalScope.getCharacterCasterEntries?.(state, { blank: 0 }) || [], state ? state.__userContentPicks || {} : session.subclassPicks)
       .filter(({ feature }) => feature.spellbook)
       .map(({ feature, id, classId, level }) => ({ id, classId, level, ...feature.spellbook }));
   }
@@ -717,6 +775,7 @@ const createUserCharacterClasses = ({
   const effectiveSubclassOptions = optionState => optionState.items.filter(entry => optionState.effective.includes(entry.id));
   function getEffectiveFeatureOptions(found, id) {
     if (!found?.feature.optionSet) return [];
+    if (found.race) return effectiveSubclassOptions(subclassOptionState(found.race, found.feature, id, getCatalogs().characterLevelForRace()));
     const { record, subclass, feature } = found;
     const classId = record?.id || subclass.class;
     const entry = (globalScope.getCharacterClassEntries?.(null, { blank: 0 }) || [])
@@ -842,6 +901,7 @@ const createUserCharacterClasses = ({
     const { set, count, valid } = optionState;
     if (set.mode === "learn") return [`選 ${count} 項（已選 ${valid.length}／${count}）・`, "升級時", "可以換"];
     if (set.changeOn === "never") return ["選 1 項・", "選了就固定", ""];
+    if (set.changeOn === "levelUp" || set.changeOn === "anytime") return ["選 1 項・", set.changeOn === "levelUp" ? "升級時" : "隨時", "可以換"];
     return ["選 1 項・", set.changeOn === "longRest" ? "長休後" : "短休或長休後", "可以換"];
   }
   // 選項說明的數值填空（跑團填數字；context 省略時是角色卡的文字版）。
@@ -936,9 +996,15 @@ const createUserCharacterClasses = ({
   // 玩家選或選項改了：重畫這段（section 是 null 時重畫職業頁所有自訂子職段落），重算給予（豁免自動勾、精通、提醒）並存檔。
   function afterSubclassChoiceChange(section, changedFeature) {
     invalidateGrants();
-    if (section) renderUserFeatureSection(section);
+    // 跑團動作清單有快取。改選和還原角色時都要讓它重新讀取目前的動作。
+    if (changedFeature?.optionSet) globalScope.markClassContentChanged?.();
+    if (section && !changedFeature?.optionSet) renderUserFeatureSection(section);
     else if (typeof document !== "undefined") document.querySelectorAll("#classFeatures section[data-user-feature], .class-features-extra section[data-user-feature], #raceFeatures section[data-user-feature]").forEach(renderUserFeatureSection);
-    if (changedFeature?.optionSet?.items.some(item => item.playerChoice?.kind === "style")) globalScope.syncDerivedFeatRows?.();
+    if (changedFeature?.optionSet && typeof document !== "undefined" && typeof globalScope.CustomEvent === "function") {
+      document.dispatchEvent(new globalScope.CustomEvent("user-mode-change"));
+    }
+    if (changedFeature?.optionSet?.items.some(item => item.playerChoice?.kind === "style")
+      || (changedFeature?.optionSet && session.state.classes.some(record => record.features.some(item => item.feat && item.modeCondition)))) globalScope.syncDerivedFeatRows?.();
     else globalScope.refreshFeatDerivedEffects?.();
     globalScope.updateWeaponMasteryBadges?.();
     globalScope.syncClassPickChoices?.();
@@ -954,15 +1020,24 @@ const createUserCharacterClasses = ({
     const featureId = section.dataset.userFeature;
     const found = findClassFeature(featureId) || findSubclassFeature(featureId);
     if (!found) return;
-    const { feature } = found;
+    const owner = found.record || found.subclass || found.race;
+    const active = effectiveFeature(owner, found.feature);
+    const feature = active || found.feature;
     const picks = session.subclassPicks[featureId] || {};
     const focusedId = section.contains(document.activeElement) ? document.activeElement.id : "";
     Array.from(section.children).filter(child => child.tagName !== "H3").forEach(child => child.remove());
     const context = found.record ? subclassNameContext(found.record.id, found.record.table, null) : contextForSubclass(found.subclass, null);
-    appendSubclassFeatureBody(section, feature, picks, context, found.record || found.subclass || found.race, found.subclass ? "子職法術" : "給予法術");
+    if (feature.modeCondition) {
+      const source = (owner.features || owner.traits).find(item => item.n === feature.modeCondition.feature);
+      const names = source.optionSet.items.filter(item => feature.modeCondition.options.includes(item.n)).map(item => item.name);
+      section.appendChild(element("p", "user-subclass-options__lead",
+        `在「${source.name}」選擇「${names.join("」或「")}」時生效${active ? "" : "（目前未生效）"}`));
+    }
+    appendSubclassFeatureBody(section, feature, picks, context, owner, found.subclass ? "子職法術" : "給予法術");
+    if (!active) return;
     if (feature.transformation) globalScope.Transformation?.appendFeatureControls(section, featureId);
     globalScope.BestiaryViewer?.linkCreatureNames?.(section);
-    if (found.record || found.subclass) appendSubclassOptions(section, found.record || found.subclass, feature, featureId, context);
+    appendSubclassOptions(section, owner, feature, featureId, context);
     const spellLevel = found.record ? characterClassLevel(found.record.id) || 0 : undefined;
     const spellGroups = spellPickGroups(feature, picks, spellLevel)
       .filter(group => !group.hidden && (spellLevel === undefined || (group.minLevel || feature.level) <= spellLevel));
@@ -1049,7 +1124,7 @@ const createUserCharacterClasses = ({
   function appendSubclassOptions(section, owner, feature, featureId, context) {
     if (feature.armorMode) return;
     const isMain = isUserClassId(owner.id);
-    const optionState = subclassOptionState(owner, feature, featureId, characterClassLevel(isMain ? owner.id : owner.class));
+    const optionState = subclassOptionState(owner, feature, featureId, owner.traits ? getCatalogs().characterLevelForRace() : characterClassLevel(isMain ? owner.id : owner.class));
     const { set } = optionState;
     if (!set && !optionState.missing.length) return;
     const box = element("div", "user-subclass-options");
@@ -1077,7 +1152,7 @@ const createUserCharacterClasses = ({
       const item = element("li", "user-subclass-option user-subclass-option--missing");
       const label = document.createElement("label");
       label.append(checkbox(id, true, "找不到的選項"), document.createTextNode(" 找不到的選項"));
-      const missingText = isMain ? MISSING_OPTION_TEXT.replace("子職", "職業") : MISSING_OPTION_TEXT;
+      const missingText = MISSING_OPTION_TEXT.replace("子職", owner.traits ? "種族" : isMain ? "職業" : "子職");
       item.append(label, document.createTextNode(`：${missingText}`));
       list.appendChild(item);
     });
@@ -1193,10 +1268,11 @@ const createUserCharacterClasses = ({
   }
 
   return Object.freeze({
+    modeRule, ruleMatchesMode, effectiveFeature, optionEffectSources, featureOptionIssue, getSheetModeChoices, setSheetModeChoice,
     classById, builtinClassEntries, builtinClassRules, subclassById, findSubclassFeature, appliedClassIds,
     classStores, attachClasses, detachClasses, findClassFeature, userFeatureTextContext, appendClassText,
     appendSubclassFeatureBody, detachSubclasses, attachSubclasses, renderUserFeatureTabletopText,
-    getSubclassFeatureLabel, getRestOptionGroups, setRestOptionChoice, getContentPicksState, setContentPicksState,
+    getSubclassFeatureLabel, getRestOptionGroups, setRestOptionChoice: setSingleOptionChoice, getContentPicksState, setContentPicksState,
     isValidContentPicks, subclassPickGroups, masteryWeaponOptions, activeSubclassFeatures, activeUserClassFeatures,
     getActiveClassSpellbooks, classChoiceSources, getClassFeatSlots, getClassFeatSelection, setClassFeatSelection,
     subclassOptionState, effectiveSubclassOptions, getCraftingFeatures, getChargeConversionFeatures,

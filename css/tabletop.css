@@ -2727,6 +2727,21 @@ button.user-reference-picker__result {
   opacity: 0.6;
 }
 
+.user-mode-condition {
+  display: grid;
+  min-width: 0;
+}
+
+.user-mode-condition .user-content-line {
+  grid-template-columns: 6em minmax(0, 1fr);
+}
+
+.user-mode-condition .user-content-tick {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* 選項清單先說明玩家怎麼選，再編輯各項內容。 */
 .user-subclass-optionset__guide {
   min-width: 0;

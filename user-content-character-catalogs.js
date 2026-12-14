@@ -29,7 +29,7 @@ const createUserCharacterCatalogs = ({
   characterClasses: {
     classById, findSubclassFeature, attachClasses, detachClasses, appendClassText, appendSubclassFeatureBody,
     detachSubclasses, attachSubclasses, renderUserFeatureTabletopText, subclassPickGroups, masteryWeaponOptions,
-    getTransformationTargets, renderUserFeatureSection
+    getTransformationTargets, renderUserFeatureSection, modeRule, effectiveFeature, optionEffectSources, featureOptionIssue
   },
   getItemEditor
 }) => {
@@ -142,14 +142,14 @@ const createUserCharacterCatalogs = ({
       name: race.name, nameEn: race.nameEn, source: "user", creatureType: race.creatureType, sizes: [...race.sizes], speed: race.speed,
       ...(race.darkvision ? { darkvision: race.darkvision } : {}), resistances: [], spellcasting: false, spells: [],
       ...(race.originFeatChoice ? { originFeat: { key: `${race.id}-origin`, label: `${race.name}：起源專長` } } : {}),
-      traits: race.traits.map(trait => ({ id: raceTraitId(race, trait), name: trait.name, level: trait.level,
+      traits: race.traits.map(trait => ({ ...modeRule(race, trait), id: raceTraitId(race, trait), name: trait.name, level: trait.level,
         ...(trait.hint ? { hint: { panels: [...trait.hint.panels], ...(trait.hint.group ? { group: trait.hint.group } : {}), ...(trait.hint.while ? { while: trait.hint.while } : {}) } } : {}),
         ...(trait.resource ? { resource: raceResourceRule(race, trait) } : {}) })),
       // 按鈕跟著特質的取得等級；userFeature 讓跑團用自訂內容的方式顯示（數值填空、骰式可點、「使用能力」先扣再擲）。
       actions: race.traits.flatMap(trait => (trait.actions || []).map(action => {
         const target = raceActionTarget(race, trait, action.use);
         const key = `${raceTraitId(race, trait)}-a${action.n}`;
-        return { id: key, key, mode: action.mode, label: action.label, level: trait.level, trait: raceTraitId(race, trait), userFeature: raceTraitId(race, trait),
+        return { ...modeRule(race, action), id: key, key, mode: action.mode, label: action.label, level: trait.level, trait: raceTraitId(race, trait), userFeature: raceTraitId(race, trait),
           ...(action.dice ? { dice: action.dice } : {}), ...(action.resolution ? { resolution: copyState(action.resolution) } : {}),
           ...(target ? { resource: target.key, resourceLabel: target.label } : {}) };
       }))
@@ -193,7 +193,8 @@ const createUserCharacterCatalogs = ({
 
   // PDF 種族特質欄（12.5、21.24）：黑暗視覺 → 固定的傷害抗性 → 每項特質一行名稱（有次數的下一行「限用N次」）；3、5 級的照角色等級出現。
   function racePdfLines(race) {
-    const gated = (trait, lines) => trait.level > 1 ? [{ minLevel: trait.level, lines }] : lines;
+    const gated = (trait, lines) => trait.level > 1 || trait.modeCondition
+      ? [{ minLevel: trait.level, ...modeRule(race, trait), lines }] : lines;
     const lines = race.darkvision ? [`黑暗視覺${race.darkvision}呎`] : [];
     race.traits.forEach(trait => {
       const resistances = fixedPart(trait.grants?.resistances).map(type => `${damageLabel(type)}抗性`);
@@ -204,6 +205,12 @@ const createUserCharacterCatalogs = ({
       const uses = !rule ? [] : rule.kind === "fixed" ? [`限用${rule.count}次`] : rule.kind === "proficiency" ? ["限用{proficiency}次"]
         : [`次數：${ABILITY_LABELS[rule.ability]}調整值＋${rule.kind === "abilityFixed" ? rule.bonus : "等級表數字"}${rule.minimum ? `（至少 ${rule.minimum}）` : ""}`];
       lines.push(...gated(trait, [trait.name, ...uses]));
+      for (const option of trait.optionSet?.items || []) {
+        const details = fixedPart(option.grants?.resistances).map(type => `${damageLabel(type)}抗性`);
+        if (trait.optionSet.changeOn === "never") details.unshift(option.name);
+        if (details.length) lines.push(...gated(trait, [{ minLevel: trait.level, modeSource: raceTraitId(race, trait),
+          modeOptions: [option.n], lines: details }]));
+      }
     });
     return lines;
   }
@@ -258,7 +265,8 @@ const createUserCharacterCatalogs = ({
     const race = raceById(document.getElementById("race")?.value || "");
     if (!race) return [];
     const level = characterLevelForRace();
-    return race.traits.filter(trait => trait.level <= level).map(trait => ({ race, trait, id: raceTraitId(race, trait) }));
+    return race.traits.filter(trait => trait.level <= level).map(trait => effectiveFeature(race, trait)).filter(Boolean)
+      .map(trait => ({ race, trait, id: raceTraitId(race, trait) }));
   }
 
   /**
@@ -272,6 +280,7 @@ const createUserCharacterCatalogs = ({
     const entries = activeRaceTraits().flatMap(({ trait, id }) => {
       const source = { kind: "race", id, label: trait.name };
       const sources = includeStates ? stateEffectSources(trait, source) : [];
+      if (trait.optionSet) sources.push(...optionEffectSources(race, trait, id, characterLevelForRace(), "race"));
       if (trait.grants) {
         const stored = session.subclassPicks[id] || {};
         const picks = cleanPicks(trait.grants, stored);
@@ -320,7 +329,8 @@ const createUserCharacterCatalogs = ({
     const level = characterLevelForRace();
     return activeRaceTraits().flatMap(({ race, trait, id }) => {
       const lead = `${trait.name}（${race.name}）：`;
-      return [...grantPickIssues(id, trait, lead), ...spellPickIssues(id, trait, lead, level)];
+      const issue = featureOptionIssue(race, trait, id, level, lead);
+      return [...(issue ? [issue] : []), ...grantPickIssues(id, trait, lead), ...spellPickIssues(id, trait, lead, level)];
     }).map(issue => ({ ...issue, characterFeaturesTab: "race" }));
   }
 

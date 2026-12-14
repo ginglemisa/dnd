@@ -321,6 +321,90 @@
     return wrap;
   }
 
+  // 自創能力的捷徑只鏡像角色選擇。休息由 UserContent 提供選項，這些下拉不再標 data-rest-change。
+  const MODE_TIMING = Object.freeze({
+    rest: "短休或長休後可換", longRest: "長休後可換", levelUp: "升級時可換", anytime: "隨時可換", never: "選定後固定"
+  });
+
+  function createSheetMode({ kind, id, classId, label }) {
+    const race = kind === "race";
+    const row = createNode("div", race ? "sheet-mode sheet-mode--race" : "sheet-mode class-feature-option");
+    row.dataset.sheetMode = id;
+    const head = createNode("div", "sheet-mode__head");
+    const title = createNode("button", "mini-stat-label mini-stat-label--features");
+    title.type = "button";
+    title.id = `sheet-mode-title-${id}`;
+    title.setAttribute("aria-haspopup", "dialog");
+    title.setAttribute("aria-controls", "character-features-modal");
+    title.addEventListener("click", () => {
+      globalScope.markFieldDetailsIntroSeen?.();
+      globalScope.openCharacterFeatures?.(race ? "race" : "class", title, { classId, userFeatureId: id });
+    });
+    const timing = createNode("span", "sheet-mode__timing");
+    timing.id = `sheet-mode-timing-${id}`;
+    head.append(title, timing, createNode("span", "sheet-mode__summary"));
+    const select = createSelect(`sheet-mode-${id}`, label);
+    select.setAttribute("aria-describedby", timing.id);
+    select.addEventListener("change", () => {
+      if (inShareMode() || !globalScope.UserContent?.setSheetModeChoice?.(id, select.value)) renderSheetModes();
+    });
+    if (inShareMode()) {
+      select.disabled = true;
+      select.dataset.shareLocked = "true";
+    }
+    row.append(head, select);
+    return row;
+  }
+
+  function updateSheetMode(row, mode, label) {
+    row.classList.toggle("sheet-mode--fold", mode.changeOn === "never" || mode.changeOn === "levelUp");
+    const title = row.querySelector("button");
+    title.textContent = label;
+    title.setAttribute("aria-label", `查看${label}`);
+    const arrow = createNode("span", "field-details-arrow", "›");
+    arrow.setAttribute("aria-hidden", "true");
+    title.appendChild(arrow);
+    row.querySelector(".sheet-mode__timing").textContent = MODE_TIMING[mode.changeOn];
+    const select = row.querySelector("select");
+    select.setAttribute("aria-label", label);
+    const placeholder = new Option(mode.missing ? "原選項已移除，請重新選擇" : "請選擇", "");
+    placeholder.disabled = mode.missing;
+    select.replaceChildren(placeholder, ...mode.items.map(item => new Option(item.name, item.id)));
+    select.value = mode.missing ? "" : mode.value;
+    row.querySelector(".sheet-mode__summary").textContent = select.value ? select.selectedOptions[0].text
+      : mode.missing ? placeholder.text : "尚未選擇";
+  }
+
+  // 保留同一個標題按鈕和下拉，從角色能力視窗改選後關閉時，焦點仍能回到原位置。
+  function renderSheetModes() {
+    const box = byId("basic-identity-box");
+    if (!box) return;
+    const modes = (globalScope.UserContent?.getSheetModeChoices?.() || []).filter(mode => mode.kind !== "feat");
+    const old = new Map(Array.from(box.querySelectorAll("[data-sheet-mode]"), row => [row.dataset.sheetMode, row]));
+    if (!modes.length && !old.size) return;
+    const classes = new Map([[getStartingClass(), byId("subclass-control")?.parentElement]]);
+    getEntries().forEach((entry, index) => {
+      classes.set(entry.classId, box.querySelector(`[data-multiclass-index="${index}"] .class-feature-options`));
+    });
+    const groups = new Map();
+    for (const mode of modes) {
+      const parent = mode.kind === "race" ? byId("race-options-control")?.parentElement : classes.get(mode.classId);
+      if (!parent) continue;
+      const label = modes.some(other => other !== mode && other.label === mode.label)
+        ? `${mode.ownerName}・${mode.label}` : mode.label;
+      const row = old.get(mode.id) || createSheetMode(mode);
+      old.delete(mode.id);
+      updateSheetMode(row, mode, label);
+      if (!groups.has(parent)) groups.set(parent, []);
+      groups.get(parent).push(row);
+    }
+    old.forEach(row => row.remove());
+    groups.forEach((rows, parent) => {
+      const current = parent.querySelectorAll(":scope > [data-sheet-mode]");
+      if (rows.some((row, index) => current[index] !== row)) parent.append(...rows);
+    });
+  }
+
   // 兼職那一組的「兼職 ›」「等級 ›」：認得的職業是按鈕，打開角色能力視窗的「職業」「特性」頁看那個職業（C3，定案 A3）；
   // 職業待選、找不到的職業照 C2 是灰字、不能點。
   function buildEntryLabel(text, tab, entry, info) {
@@ -378,7 +462,8 @@
     if (rules && globalScope.hasClassFeature?.(entry.classId, DRUID_LAND_FEATURE, level, entry.subclassId || rules.defaultSubclass)) {
       options.appendChild(optionWrap(buildDruidLandSelect(entry, index), { collapsedLabel: "兼職德魯伊的大地結社地貌" }));
     }
-    if (options.childElementCount) root.appendChild(options);
+    // 自創主職即使還沒取得子職也可能有模式。空列由樣式隱藏。
+    if (options.childElementCount || rules?.source === "user") root.appendChild(options);
 
     if (info.kind === "missing") {
       const note = document.createElement("p");
@@ -435,6 +520,7 @@
     footer.hidden = !enabled;
     syncStartingControls(entries);
     syncFooter(entries);
+    renderSheetModes();
     if (!enabled || isStartingChangeValid()) rememberStartingFields();
     if (focusedId) byId(focusedId)?.focus({ preventScroll: true });
     syncMenuSwitch();
@@ -942,6 +1028,7 @@
   function handleStartingChange(event) {
     if (!isEnabled()) {
       rememberStartingFields();
+      renderSheetModes();
       return;
     }
     const select = event.target;
@@ -967,13 +1054,15 @@
     // 收合後的文字跟著職業、等級、子職、陣營、背景、種族變（在 index.html 的處理之後，子職列是否出現已經算好）；
     // 角色名稱沒有 change 事件，看名字框的文字（tabletop-display.js 的 renderSheetCharacterName）。
     ["class", "level", "subclass", "alignment", "background", "race"].forEach(id => byId(id)?.addEventListener("change", renderSummary));
+    document.addEventListener("user-mode-change", renderSheetModes);
+    byId("race")?.addEventListener("change", renderSheetModes);
     const nameDisplay = byId("character-name-display");
     if (nameDisplay && typeof MutationObserver === "function") {
       new MutationObserver(() => { if (isCollapsedShown()) renderSummary(); }).observe(nameDisplay, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["class", "title"] });
     }
     // 起始職業、等級、子職改變後重算停用選項與標籤（在 index.html 的處理之後）；不合法的值退回上一個合法的值。
     ["class", "level"].forEach(id => byId(id)?.addEventListener("change", handleStartingChange));
-    byId("subclass")?.addEventListener("change", () => { if (isEnabled()) render(); });
+    byId("subclass")?.addEventListener("change", () => isEnabled() ? render() : renderSheetModes());
     // 屬性改變時重算屬性 13 的提醒。
     Object.keys(ABILITY_LABELS).forEach(id => byId(id)?.addEventListener("change", () => {
       if (isEnabled() && typeof globalScope.updateClassFeatureChoiceReminder === "function") globalScope.updateClassFeatureChoiceReminder();
@@ -1080,7 +1169,7 @@
     });
   }
 
-  globalScope.MulticlassUI = Object.freeze({ render, syncMenuSwitch, openAddDialog, buildMulticlassInfo, setTourExpanded, revealOverview, revealOverviewFor, getPrerequisiteIssues, getTotalLevelTip, getDisplayTotal, openHitDiceDialog });
+  globalScope.MulticlassUI = Object.freeze({ render, renderSheetModes, syncMenuSwitch, openAddDialog, buildMulticlassInfo, setTourExpanded, revealOverview, revealOverviewFor, getPrerequisiteIssues, getTotalLevelTip, getDisplayTotal, openHitDiceDialog });
 
   if (typeof document !== "undefined") {
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });

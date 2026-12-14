@@ -115,11 +115,12 @@ const createUserEditorSpells = ({
    */
   // poolBlocked：外面另有合計上限時（選項庫整個庫的給予法術 20 列）回傳停用的原因（空字串＝可以新增）；onRowsChange：列數改了時通知。
   function createSpellGrantEditor({ prefix, kind, value = {}, nextIndex, minLevel = () => 1, noteText = "", poolBlocked = () => "", onRowsChange = null,
-    getLocalResources = () => [],
+    getLocalResources = () => [], modeOptions,
     spellLineText = "在角色卡顯示「給予法術」那一行" }) {
     const subclass = kind === "subclass";
     const classFeature = kind === "class" || subclass;
-    const max = GRANTED_SPELL_MAX[kind];
+    const limit = () => classFeature && (modeOptions?.getFeatureMode?.() || rows.some(row => row.condition?.selected()))
+      ? GRANTED_SPELL_MAX.conditionalFeature : GRANTED_SPELL_MAX[kind];
     const box = element("fieldset", "user-content-box user-content-compact user-content-spell-grants");
     box.appendChild(element("legend", "", subclass ? "子職法術（選填）" : "給予法術（選填）"));
     let seq = Math.max(value.spellSeq || 0, ...(value.spells || []).map(row => row.n));
@@ -192,6 +193,9 @@ const createUserEditorSpells = ({
       const id = `${prefix}-spell-${index}`;
       const wrap = element("div", "user-content-spell-row");
       const level = selectInput(`${id}-level`, levelOptions(), row?.level ? String(row.level) : "");
+      const condition = modeOptions?.createModeConditionEditor({ ...modeOptions, id: id + "-condition",
+        value: row?.modeCondition, getLevel: () => Number(level.value) || minLevel() });
+      if (condition) level.addEventListener("change", condition.sync);
       level.setAttribute("aria-label", "取得等級");
       attachFieldMessage(level);
       const remove = element("button", "user-content-item__remove user-content-spell-row__remove", "刪除");
@@ -251,28 +255,36 @@ const createUserEditorSpells = ({
       [fixedMode.input, pickMode.input, ring].forEach(input => input.addEventListener("change", sync));
       chooser.input.addEventListener("change", sync);
       const entry = { n, wrap, level, chooser, originalSpell: row?.spell, fixedMode: fixedMode.input, pickMode: pickMode.input, ring, classes, schools, ritual: ritual.input, use, isCantrip,
-        payment, slots: slots.input, extras: extrasOf(row, GRANTED_SPELL_ROW_KEYS), pickExtras: extrasOf(row?.pick, SPELL_PICK_KEYS) };
+        condition, payment, slots: slots.input, extras: extrasOf(row, GRANTED_SPELL_ROW_KEYS),
+        pickExtras: extrasOf(row?.pick, SPELL_PICK_KEYS) };
       remove.addEventListener("click", () => {
         rows.splice(rows.indexOf(entry), 1);
         wrap.remove();
         syncRows();
+        modeOptions?.onModeChange();
         (rows[0]?.level || add).focus();
       });
       wrap.append(headLine.line, spellLine.line, ...pickLines.map(item => item.line), useLine.line, payment.line);
+      if (condition) headLine.line.after(condition.box);
       list.appendChild(wrap);
       rows.push(entry);
       sync();
       syncRows();
-      if (focus) level.focus();
+      if (focus) {
+        condition?.sync();
+        level.focus();
+      }
       return entry;
     }
 
     const poolNote = element("p", "user-content-note user-content-spell-grants__pool");
     poolNote.hidden = true;
-    add.after(poolNote);
+    note.after(poolNote);
     let syncing = false;
     function syncRows() {
-      const reason = rows.length < max ? poolBlocked() : "";
+      const max = limit();
+      const reason = rows.length < max ? poolBlocked() : classFeature && max === 10
+        ? "每項能力最多可給予 10 個法術。若為這項能力或其中的法術設定適用選項，上限為 " + GRANTED_SPELL_MAX.conditionalFeature + " 個。" : "";
       add.textContent = `＋新增法術（${rows.length}／${max}）`;
       add.disabled = rows.length >= max || Boolean(reason);
       poolNote.textContent = reason;
@@ -284,7 +296,7 @@ const createUserEditorSpells = ({
         try { onRowsChange(); } finally { syncing = false; }
       }
     }
-    add.addEventListener("click", () => { if (rows.length < max && !poolBlocked()) addRow(null, true); });
+    add.addEventListener("click", () => { if (rows.length < limit() && !poolBlocked()) addRow(null, true); });
     (value.spells || []).forEach(row => addRow(row));
     syncRows();
     syncAbility();
@@ -292,8 +304,9 @@ const createUserEditorSpells = ({
     function read(flag = () => {}) {
       const result = {};
       const floor = minLevel();
+      if (classFeature && rows.length > limit()) flag("請將法術減到 10 個以內，或設定適用選項。", rows[10].level);
       const spells = rows.map(row => {
-        const entry = { ...row.extras, n: row.n };
+        const entry = { ...row.extras, n: row.n, ...row.condition?.read(flag) };
         const levelValue = Number(row.level.value);
         if (row.level.value) {
           if (levelValue < floor) flag(`取得等級不能早於這一項的等級（${floor} 級）。`, row.level);
@@ -335,7 +348,10 @@ const createUserEditorSpells = ({
       if (seq > 0) result.spellSeq = seq;
       return result;
     }
-    return { box, read, count: () => rows.length, showSpellLine: showSpellLine.input, refresh: () => { syncing = true; try { syncRows(); } finally { syncing = false; } } };
+    const refresh = () => { syncing = true; try { syncRows(); } finally { syncing = false; } };
+    return { box, note, read, count: () => rows.length, showSpellLine: showSpellLine.input, refresh,
+      syncModes() { rows.forEach(row => row.condition?.sync()); refresh(); },
+      modeReferences: () => rows.map(row => row.condition?.selected()).filter(Boolean) };
   }
 
   return Object.freeze({ spellChooserField, spellPaymentFields, createSpellGrantEditor });

@@ -773,6 +773,20 @@
     const nextOptionIndex = () => ++optionIndex;
     const optionTextUsed = () => featureRows.reduce((sum, entry) => sum + entry.optionEditor.textLength(), 0);
     const syncOptionCounts = () => featureRows.forEach(entry => entry.optionEditor.syncCounts());
+    const getModeSources = () => featureRows.filter(entry => !entry.condition.selected()).map(entry => ({
+      n: entry.number, level: Number(entry.level.control.value), name: entry.name.control.value.trim(), items: entry.optionEditor.modeItems()
+    }));
+    function syncModes() {
+      const referenced = new Set(featureRows.flatMap(entry => [
+        entry.condition.selected(), ...entry.spellEditor.modeReferences(), ...entry.actionsEditor.modeReferences()
+      ]));
+      featureRows.forEach(entry => {
+        entry.condition.sync();
+        entry.optionEditor.syncSheet(referenced.has(entry.number));
+        entry.spellEditor.syncModes();
+        entry.actionsEditor.syncModes();
+      });
+    }
     let dialogControls;
 
     // 欄位被刪除或暫時不是數字時，保留能力選的欄號並指出受影響的設定。
@@ -870,16 +884,22 @@
       ]));
       feat.wrapper.append(node("p", "user-content-note", "角色達到這項能力的職業等級時，可在數值頁的專長列選擇 1 個符合資格的專長。"));
       const grantEditor = library.createClassFeatureGrantEditor({ prefix: key, value: existing || {} });
+      const condition = library.createModeConditionEditor({ id: key + "-condition", value: existing?.modeCondition, mainClass: true,
+        getModeSources: () => getModeSources().filter(entry => entry.n !== number),
+        getLevel: () => Number(level.control.value), onModeChange: syncModes });
+      const modeOptions = { createModeConditionEditor: library.createModeConditionEditor, getModeSources,
+        getFeatureMode: condition.selected, onModeChange: syncModes };
       const spellEditor = library.createClassSpellGrantEditor({
-        prefix: key, value: existing || {}, minLevel: () => Number(level.control.value) || 1,
+        prefix: key, value: existing || {}, minLevel: () => Number(level.control.value) || 1, modeOptions,
         getLocalResources: () => stateResourceTargets(entry)
       });
       const optionEditor = library.createClassFeatureOptionEditor({
         index: number, nextIndex: nextOptionIndex, value: existing || {}, level: level.control, classId: id, editorTable: tableEditor.current,
-        optionTextUsed, syncOptionCounts, createTemplateEditor: settings => craftingTemplateEditor(library, dialogs, settings)
+        optionTextUsed, syncOptionCounts, onModeChange: syncModes, createTemplateEditor: settings => craftingTemplateEditor(library, dialogs, settings)
       });
       optionEditor.box.addEventListener("click", syncTableReferences);
       level.control.addEventListener("input", () => {
+        syncModes();
         spellEditor.refreshValidation();
         optionEditor.refreshValidation();
       });
@@ -889,14 +909,15 @@
         syncOptionCounts();
         syncTableReferences();
         syncFeatureEditors();
+        syncModes();
         redraw();
         add.focus();
       }, "user-content-delete");
-      const entry = { number, section, existing, level, name: title, text, attack, attunement, chargeConversion, spellStorage, spellbook, dyingRescue, feat, grantEditor, spellEditor, optionEditor };
+      const entry = { number, section, existing, level, name: title, text, attack, attunement, chargeConversion, spellStorage, spellbook, dyingRescue, feat, grantEditor, spellEditor, optionEditor, condition };
       const authorEditors = library.createClassFeatureAuthorEditors({ prefix: key, value: existing || {}, classId: id,
         getClassName: () => name.control.value.trim() || "這個職業",
         level: level.control, name: title.control, textField: text, getTargets: () => stateResourceTargets(entry), editorTable: tableEditor.current,
-        stateChoices, grantKeys: grantEditor.keys, onUseChange: syncFeatureEditors });
+        stateChoices, grantKeys: grantEditor.keys, onUseChange: syncFeatureEditors, modeOptions });
       Object.assign(entry, authorEditors);
       entry.deployable = deployableFields(key + "-deployable", existing?.deployable, options.deployable, entry.resourceEditor);
       entry.transformation = globalScope.Transformation.editor(existing?.transformation);
@@ -905,9 +926,10 @@
       const { resourceEditor, hintEditor, actionsEditor } = authorEditors;
       level.control.addEventListener("input", resourceEditor.onLevelChange);
       title.control.addEventListener("input", syncFeatureEditors);
+      title.control.addEventListener("input", syncModes);
       title.control.required = true;
       text.control.required = true;
-      body.append(row(level, title), text.wrapper, actionsEditor.box, resourceEditor.box, hintEditor.box, grantEditor.box, entry.stateEditors.stateEditor.box,
+      body.append(row(level, title), condition.box, text.wrapper, actionsEditor.box, resourceEditor.box, hintEditor.box, grantEditor.box, entry.stateEditors.stateEditor.box,
         entry.stateEditors.stateGrants.box, optionEditor.box, attack.wrapper, attunement.wrapper, dyingRescue.area, chargeConversion.area,
         spellStorage.area, spellbook.area, entry.deployable.area, entry.transformation.box, feat.wrapper, spellEditor.box, remove);
       featureRows.push(entry);
@@ -915,9 +937,13 @@
       syncOptionCounts();
       syncFeatureEditors();
       redraw();
-      if (focus) title.control.focus();
+      if (focus) {
+        syncModes();
+        title.control.focus();
+      }
     }
     draft.features.forEach(feature => addFeature(feature));
+    syncModes();
     name.control.addEventListener("input", syncFeatureEditors);
     content.addEventListener("input", redraw);
     content.addEventListener("change", redraw);
@@ -929,6 +955,8 @@
     function featureValue(entry, flagDetailError) {
       const level = Number(entry.level.control.value);
       const value = { ...entry.existing, n: entry.number, level, name: entry.name.control.value.trim(), text: entry.text.control.value.trim() };
+      delete value.modeCondition;
+      Object.assign(value, entry.condition.read(flagDetailError));
       const resource = entry.resourceEditor.read(flagDetailError);
       if (resource) value.resource = resource;
       else delete value.resource;

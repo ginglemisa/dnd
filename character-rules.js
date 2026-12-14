@@ -139,7 +139,10 @@
   // 沒有選擇或不認得的種族回傳 null。
   function getRaceRules(race) {
     const rules = typeof raceRules === "undefined" ? null : raceRules;
-    return rules && Object.hasOwn(rules, race) ? rules[race] : null;
+    const rule = rules && Object.hasOwn(rules, race) ? rules[race] : null;
+    if (rule?.source !== "user" || !rule.traits?.some(trait => trait.modeSource) && !rule.actions?.some(action => action.modeSource)) return rule;
+    const traits = rule.traits.filter(trait => matchesUserMode(trait));
+    return { ...rule, traits, actions: rule.actions.filter(action => matchesUserMode(action) && traits.some(trait => trait.id === action.trait)) };
   }
 
   /** 種族的顯示文字（raceText：種族頁 HTML、特質與血統選項的跑團純文字、動作說明、跑團提示、PDF 種族特質欄）。 */
@@ -1011,15 +1014,22 @@
     return features;
   }
 
+  function matchesUserMode(rule, picks) {
+    return !rule.modeSource || globalScope.UserContent?.ruleMatchesMode?.(rule, picks) === true;
+  }
+
   /** 職業能力（含指定子職的能力；未指定或無效時為目前子職）；每項加上 subclass（子職 ID，職業能力為 null），依等級排列。 */
-  function getClassFeatureRules(className, subclassId) {
-    return getOrderedClassFeatures(className, subclassId).map(feature => ({ ...feature }));
+  function getClassFeatureRules(className, subclassId, picks) {
+    const active = rule => matchesUserMode(rule, picks);
+    return getOrderedClassFeatures(className, subclassId).filter(active).map(feature =>
+      feature.actions?.some(action => action.modeSource)
+        ? { ...feature, actions: feature.actions.filter(active) } : { ...feature });
   }
 
   /** 角色在此等級是否具有職業能力（含目前子職或指定子職的能力，以內容檔的能力 ID 判斷）。 */
   function hasClassFeature(className, featureId, level, subclassId) {
     const numericLevel = Number.parseInt(level, 10) || 0;
-    return getOrderedClassFeatures(className, subclassId).some(feature => feature.id === featureId && numericLevel >= feature.level);
+    return getOrderedClassFeatures(className, subclassId).some(feature => feature.id === featureId && numericLevel >= feature.level && matchesUserMode(feature));
   }
 
   // 魔法物品同調上限：一般 3 件；盜賊（妙手）13 級「物盡其用」起 4 件，自創主職能力可給 4～6 件。ATTUNEMENT_LIMIT_MAX 是任何角色可能的最大值，
@@ -1030,7 +1040,7 @@
   /** 指定職業／等級／子職的同調上限（子職未指定時為目前子職）。 */
   function getAttunementLimit(className, level, subclassId) {
     const numericLevel = Number.parseInt(level, 10) || 0;
-    return getOrderedClassFeatures(className, subclassId).reduce((limit, feature) => {
+    return getOrderedClassFeatures(className, subclassId).filter(feature => matchesUserMode(feature)).reduce((limit, feature) => {
       if (feature.level > numericLevel) return limit;
       if (feature.id === "rogue-use-magic-device") return Math.max(limit, 4);
       const value = feature.attunementLimit;
