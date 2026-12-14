@@ -3,14 +3,9 @@
 
   const STORAGE_KEY = "dnd.quickBuildDraft.v1";
   // 快速創角不列自創法術（內容庫的使用者法術；第 16.2a 節唯一的例外）：列清單一律帶這個選項。
-  // 放在最前面：載入草稿時（模組初始化）就會用到。
   const NO_USER_SPELLS = Object.freeze({ includeUser: false });
   const DRAFT_VERSION = 12;
-  const storage = window.dndStorage || {
-    getItem(key) { try { return localStorage.getItem(key); } catch (_error) { return null; } },
-    setItem(key, value) { try { localStorage.setItem(key, value); return true; } catch (_error) { return false; } },
-    removeItem(key) { try { localStorage.removeItem(key); return true; } catch (_error) { return false; } }
-  };
+  const storage = window.dndStorage;
   const MOBILE_INITIAL_EQUIPMENT_PREFIX = "初始裝備：";
   const BASE_STEPS = [
     { id: "background", title: "背景" },
@@ -427,46 +422,47 @@
     return Boolean(value) && typeof value === "object" && !Array.isArray(value);
   }
 
-  function loadDraft() {
-    try {
-      const serialized = storage.getItem(STORAGE_KEY);
-      if (!serialized) return createDraft();
-      // 技能「奧秘」在 2026-11 改寫成「奧祕」：草稿是程式產生的 JSON，技能選擇、熟練字串與確認簽章都以名稱記錄，直接換字。
-      const saved = JSON.parse(serialized.split("奧秘").join("奧祕"));
-      if (!isPlainObject(saved) || saved.version !== DRAFT_VERSION) throw new Error("Unsupported quick-build draft");
-      const blank = createDraft();
-      return reconcileDraft({
-        ...blank,
-        ...saved,
-        version: DRAFT_VERSION,
-        choices: {
-          ...blank.choices,
-          ...(isPlainObject(saved.choices) ? saved.choices : {}),
-          backgroundMagic: {
-            ...blank.choices.backgroundMagic,
-            ...(isPlainObject(saved.choices?.backgroundMagic) ? saved.choices.backgroundMagic : {})
-          },
-          backgroundCurrency: {
-            ...blank.choices.backgroundCurrency,
-            ...(isPlainObject(saved.choices?.backgroundCurrency) ? saved.choices.backgroundCurrency : {})
-          },
-          levelOne: isPlainObject(saved.choices?.levelOne) ? saved.choices.levelOne : {}
-        },
-        selections: { ...blank.selections, ...(isPlainObject(saved.selections) ? saved.selections : {}) },
-        acquisitions: { ...blank.acquisitions, ...(isPlainObject(saved.acquisitions) ? saved.acquisitions : {}) },
-        ui: isPlainObject(saved.ui) ? {
-          ...blank.ui,
-          ...saved.ui,
-          confirmedStepSignatures: isPlainObject(saved.ui.confirmedStepSignatures) ? saved.ui.confirmedStepSignatures : {}
-        } : { ...blank.ui }
-      });
-    } catch (_error) {
-      storage.removeItem(STORAGE_KEY);
-      return createDraft();
+  function loadDraft(serialized) {
+    if (serialized === null) return createDraft();
+    // 技能「奧秘」在 2026-11 改寫成「奧祕」：草稿是程式產生的 JSON，技能選擇、熟練字串與確認簽章都以名稱記錄，直接換字。
+    const saved = JSON.parse(serialized.split("奧秘").join("奧祕"));
+    if (!isPlainObject(saved) || saved.version !== DRAFT_VERSION || !isPlainObject(saved.choices)
+      || ["selections", "acquisitions", "ui"].some(key => Object.hasOwn(saved, key) && !isPlainObject(saved[key]))) {
+      throw new Error("Unsupported quick-build draft");
     }
+    const blank = createDraft();
+    return reconcileDraft({
+      ...blank,
+      ...saved,
+      version: DRAFT_VERSION,
+      choices: {
+        ...blank.choices,
+        ...saved.choices,
+        backgroundMagic: {
+          ...blank.choices.backgroundMagic,
+          ...(isPlainObject(saved.choices?.backgroundMagic) ? saved.choices.backgroundMagic : {})
+        },
+        backgroundCurrency: {
+          ...blank.choices.backgroundCurrency,
+          ...(isPlainObject(saved.choices?.backgroundCurrency) ? saved.choices.backgroundCurrency : {})
+        },
+        levelOne: isPlainObject(saved.choices?.levelOne) ? saved.choices.levelOne : {}
+      },
+      selections: { ...blank.selections, ...(isPlainObject(saved.selections) ? saved.selections : {}) },
+      acquisitions: { ...blank.acquisitions, ...(isPlainObject(saved.acquisitions) ? saved.acquisitions : {}) },
+      ui: isPlainObject(saved.ui) ? {
+        ...blank.ui,
+        ...saved.ui,
+        confirmedStepSignatures: isPlainObject(saved.ui.confirmedStepSignatures) ? saved.ui.confirmedStepSignatures : {}
+      } : { ...blank.ui }
+    });
   }
 
-  let draft = loadDraft();
+  // 等開啟精靈時再讀取該角色的設定。undefined 代表沒有成功讀取，不准寫入。
+  const readDraft = () => storage.getItem(STORAGE_KEY, { strict: true });
+  let draftSource;
+  let draft = createDraft();
+  let importing = false;
   let shopCartFunding = shopFundingSignature(draft);
   let previouslyFocused = null;
   let spellDetailTrigger = null;
@@ -494,13 +490,17 @@
   }
 
   function saveDraft() {
+    if (draftSource === undefined) return false;
     const previousShopItems = shopItems();
     reconcileDraft(draft);
     // 只有這次被歸零的已購品項才退回購物清單。
     syncShopCartFunding(draft.choices.shop ? [] : normalizeShopItems(previousShopItems) || []);
     draft.updatedAt = new Date().toISOString();
     try {
-      return storage.setItem(STORAGE_KEY, JSON.stringify(draft));
+      const serialized = JSON.stringify(draft);
+      if (readDraft() !== draftSource || !storage.setItem(STORAGE_KEY, serialized)) return false;
+      draftSource = serialized;
+      return true;
     } catch (_error) {
       return false;
     }
@@ -3156,34 +3156,13 @@
     if (typeof updateSpellCastingStats === "function") updateSpellCastingStats();
     if (typeof updateHPDisplay === "function") updateHPDisplay();
     setMobileField("hp", document.getElementById("hp-display")?.value, warnings, "目前 HP", "input");
-    if (typeof saveAllFields === "function") saveAllFields();
   }
 
-  async function importDraftToMobileCard(event) {
-    if (window.SHARE_MODE === true) return;
-    const confirmed = await window.AppDialog.requestDecision({
-      title: "匯入至角色卡",
-      message: "這會清除目前角色卡的所有角色資料，且無法復原。",
-      cancelLabel: "保留目前資料",
-      confirmLabel: "刪除並匯入",
-      intent: "danger",
-      trigger: event?.currentTarget
-    });
-    if (!confirmed) return;
-    saveDraft();
-    const warnings = [];
+  async function applyDraftToMobileCard(warnings) {
+    if (!saveDraft()) return { ok: false };
     window.SpellManagement?.beginRestoreBatch();
-    if (!resetMobileCardForImport(warnings)) {
-      window.SpellManagement?.endRestoreBatch();
-      await window.AppDialog.showMessage({
-        title: "匯入失敗",
-        message: warnings.join("\n") || "無法重置目前角色卡。",
-        confirmLabel: "關閉"
-      });
-      return;
-    }
-    let completed = false;
     try {
+      if (!resetMobileCardForImport(warnings)) return { ok: false };
       setMobileField("background", draft.choices.background, warnings, "背景");
       setMobileField("class", draft.choices.class, warnings, "職業");
       setMobileField("level", 1, warnings, "等級");
@@ -3204,23 +3183,57 @@
       await importMobileShopPurchases(warnings);
       importMobileSpells(warnings);
       finishMobileImport(warnings);
-      completed = true;
-    } catch (error) {
-      console.warn("創角小幫手匯入角色卡時發生錯誤：", error);
-      mobileImportWarning(`匯入流程中斷：${error?.message || "未知錯誤"}`, warnings);
     } finally {
       window.SpellManagement?.endRestoreBatch();
-      window.SpellManagement?.setPlayerEntries(window.SpellManagement.getPlayerEntries());
     }
-    closeWizard();
-    if (completed) window.twAnalytics?.track?.("quick_build_complete");
-    if (completed && warnings.length) window.twAnalytics?.track?.("quick_build_with_warnings");
+    window.SpellManagement?.setPlayerEntries(window.SpellManagement.getPlayerEntries());
+    return { ok: true };
+  }
+
+  async function importDraftToMobileCard(event) {
+    if (window.SHARE_MODE === true || importing) return;
+    const confirmed = await window.AppDialog.requestDecision({
+      title: "匯入至角色卡",
+      message: "這會清除目前角色卡的所有角色資料，且無法復原。可先從「匯出 JSON」下載角色備份。",
+      cancelLabel: "保留目前資料",
+      confirmLabel: "刪除並匯入",
+      intent: "danger",
+      trigger: event?.currentTarget
+    });
+    if (!confirmed || importing) return;
+    const warnings = [];
+    let completed = false;
+    importing = true;
+    const modal = document.getElementById("quick-build-wizard");
+    modal.inert = true;
+    try {
+      const result = await runCharacterTransaction(() => applyDraftToMobileCard(warnings), { replaceCharacter: true });
+      completed = result.ok;
+    } catch (error) {
+      console.warn("創角小幫手匯入角色卡時發生錯誤：", error);
+    } finally {
+      importing = false;
+      if (!completed) draftSource = undefined;
+      closeWizard(false);
+    }
+    if (!completed) {
+      await window.AppDialog.showMessage({
+        title: "角色卡匯入失敗",
+        message: autosaveRestoreBlocked
+          ? "匯入未完成，本頁已停止自動儲存。請重新載入最新存檔。"
+          : "無法完成匯入或儲存，已保留原本的角色卡。請檢查儲存空間後再試。",
+        confirmLabel: "知道了"
+      });
+      return;
+    }
+    window.twAnalytics?.track?.("quick_build_complete");
+    if (warnings.length) window.twAnalytics?.track?.("quick_build_with_warnings");
     const warningText = warnings.length ? `\n\n以下項目未完成匯入：\n${warnings.map(item => `• ${item}`).join("\n")}` : "";
     const completionAction = await window.AppDialog.showMessage({
-      title: completed ? "角色卡匯入完成" : "角色卡部分匯入",
-      variant: completed ? "quick-build-complete" : undefined,
-      message: completed ? "" : `角色卡只完成部分匯入，請依下列問題檢查。${warningText}`,
-      renderContent: completed ? body => {
+      title: "角色卡匯入完成",
+      variant: "quick-build-complete",
+      message: "",
+      renderContent: body => {
         body.innerHTML = `<p><strong>角色完成，可以開始冒險了！</strong></p>
           <ul>
             <li>下載PDF：下載可列印的角色卡，方便面團使用。</li>
@@ -3232,19 +3245,19 @@
           warning.textContent = warningText.trim();
           body.appendChild(warning);
         }
-      } : undefined,
-      actions: completed ? [
+      },
+      actions: [
         { label: "下載PDF", intent: "secondary", value: "download-compact-pdf" },
         { label: "分享角卡", intent: "secondary", value: "share-card" },
         { label: "初次遊玩", intent: "primary", value: "first-table", disabled: warnings.length > 0 }
-      ] : undefined,
+      ],
       confirmLabel: "知道了"
     });
     if (completionAction === "download-compact-pdf") {
       await window.downloadQuickBuildCompactPdf?.();
-    } else if (completionAction === "share-card" && completed) {
+    } else if (completionAction === "share-card") {
       await window.copyShareUrl?.();
-    } else if (completionAction === "first-table" && completed && warnings.length === 0) {
+    } else if (completionAction === "first-table" && warnings.length === 0) {
       await window.onboardingTour?.startTabletop?.();
     }
   }
@@ -4300,7 +4313,21 @@
 
   function openWizard() {
     // Share mode keeps the shared identity and never imports a draft over it.
-    if (window.SHARE_MODE === true) return;
+    if (window.SHARE_MODE === true || importing) return;
+    draftSource = undefined;
+    let serialized;
+    try {
+      serialized = readDraft();
+      draft = loadDraft(serialized);
+      draftSource = serialized;
+    } catch (_error) {
+      if (serialized === undefined) {
+        window.AppDialog.notify("無法讀取快速創角草稿，請稍後再試。", { tone: "warning" });
+      } else {
+        void discardDraft(null, serialized);
+      }
+      return;
+    }
     window.twAnalytics?.track?.("quick_build_start");
     const modal = ensureWizard();
     const wizardShell = modal.querySelector(".quick-build-shell");
@@ -4323,7 +4350,6 @@
       abilityChoiceModal.classList.remove("open");
       abilityChoiceModal.setAttribute("aria-hidden", "true");
     }
-    draft = loadDraft();
     syncShopCartFunding();
     expandedChoiceGroups.clear();
     pendingChoiceCardScrollGroup = null;
@@ -4337,17 +4363,27 @@
     modal.querySelector(".quick-build-close")?.focus();
   }
 
-  async function discardDraft(event) {
+  async function discardDraft(event, source = draftSource) {
+    const unreadable = !event;
     const confirmed = await window.AppDialog.requestDecision({
-      title: "重置快速創角",
-      message: "背景、種族、職業、裝備與其他選擇都會清除，且無法復原。",
+      title: unreadable ? "無法還原快速創角草稿" : "重置快速創角",
+      message: unreadable
+        ? "草稿格式不符或版本不支援。可先保留進度，從「匯出 JSON」下載角色備份，或使用原本的版本開啟。重置會清除這份草稿，且無法復原。"
+        : "背景、種族、職業、裝備與其他選擇都會清除，且無法復原。",
       cancelLabel: "保留進度",
       confirmLabel: "重置快速創角",
       intent: "danger",
       trigger: event?.currentTarget
     });
     if (!confirmed) return;
-    storage.removeItem(STORAGE_KEY);
+    try {
+      if (source === undefined || readDraft() !== source || !storage.removeItem(STORAGE_KEY)) throw new Error();
+    } catch (_error) {
+      window.AppDialog.notify("無法重置快速創角草稿，請重新開啟再試。", { tone: "warning" });
+      return;
+    }
+    draftSource = null;
+    if (unreadable) return openWizard();
     draft = createDraft();
     syncShopCartFunding();
     expandedChoiceGroups.clear();
@@ -4360,6 +4396,7 @@
   }
 
   function closeWizard(save = true) {
+    if (importing) return;
     const modal = document.getElementById("quick-build-wizard");
     if (!modal?.classList.contains("open")) return;
     closeSpellDetail();

@@ -7,7 +7,7 @@ let autosaveSuspended = false;
 let autosaveClearing = false;
 let autosaveRestoreBlocked = false;
 let workspaceAutosaveGeneration = 0;
-let craftedInventoryTransactionActive = false;
+let characterTransactionActive = false;
 
 // 自動存檔失敗的提示一次失敗只跳一次（不是每次按鍵都跳），之後存成功就重新計算（21.36 F2）。
 let autosaveFailureNoticed = "";
@@ -70,8 +70,8 @@ function writeProtectedAutosave(json) {
 }
 
 function saveAllFields({ preserveProtection = false } = {}) {
-  // 已在成品交易內的儲存請求由外層一次處理。
-  if (craftedInventoryTransactionActive) return true;
+  // 成品操作與快速創角的中間狀態不得存檔，由外層一次提交。
+  if (characterTransactionActive) return true;
   const workspace = window.WorkspaceCharacters;
   const useWorkspace = workspace?.ready();
   if (SHARE_MODE || autosaveRestoreBlocked || window.SpellManagement?.canPersistCurrentState?.() === false
@@ -130,14 +130,23 @@ function saveAllFields({ preserveProtection = false } = {}) {
   return saved;
 }
 
-async function runCraftedInventoryTransaction(apply, { allowShare = false } = {}) {
-  if (craftedInventoryTransactionActive || typeof apply !== "function") return { ok: false, reason: "busy" };
+function runCraftedInventoryTransaction(apply, { allowShare = false } = {}) {
+  return runCharacterTransaction(apply, { allowShare });
+}
+
+async function runCharacterTransaction(apply, { allowShare = false, replaceCharacter = false } = {}) {
+  if (characterTransactionActive || typeof apply !== "function") return { ok: false, reason: "busy" };
   if (SHARE_MODE && !allowShare) return { ok: false, reason: "readonly" };
+  // 覆寫需要角色設定與角色資料同時提交，不能退回分開寫入的舊儲存介面。
+  if (replaceCharacter && (autosaveSuspended || autosaveClearing || window.SpellManagement?.canPersistCurrentState?.() === false
+    || !window.WorkspaceCharacters?.ready()
+    || !window.WorkspaceCharacters.getActive())) return { ok: false, reason: "storage" };
   if (!SHARE_MODE && (autosaveRestoreBlocked || isCharacterStorageGuarded()
     || (!window.WorkspaceCharacters?.ready() && (warnNewerAutosave() || warnOrphanAutosaveMarker())))) {
     return { ok: false, reason: "storage" };
   }
   const checkpoint = collectStateObject();
+  if (replaceCharacter) validateCharacterState(checkpoint);
   const before = JSON.stringify(checkpoint);
   const previousSuspended = autosaveSuspended;
   const previousDirty = autosaveDirty;
@@ -147,30 +156,41 @@ async function runCraftedInventoryTransaction(apply, { allowShare = false } = {}
   const restoreWorkspaceSettings = window.WorkspaceCharacters?.captureSettings();
   const stagedWrites = new Map(pausedWrites);
   let rolledBack = false;
-  autosaveSuspended = true;
-  craftedInventoryTransactionActive = true;
+  // 創角依賴一般欄位事件更新裝備、專長與法術。autosaveSuspended 會改用讀檔規則。
+  if (!replaceCharacter) autosaveSuspended = true;
+  characterTransactionActive = true;
   const rollback = () => {
     rolledBack = true;
-    withCharacterUpdateBatch(() => {
-      if (JSON.stringify(collectStateObject()) !== before) applyStateObject(checkpoint);
-      restoreInventory?.();
-    });
-    pausedWrites.clear();
-    stagedWrites.forEach((value, key) => pausedWrites.set(key, value));
-    restoreWorkspaceSettings?.();
-    autosaveDirty = previousDirty;
+    autosaveSuspended = true;
+    try {
+      withCharacterUpdateBatch(() => {
+        if (replaceCharacter || JSON.stringify(collectStateObject()) !== before) applyStateObject(checkpoint);
+        restoreInventory?.();
+      });
+    } catch (error) {
+      // 連畫面都無法還原時，絕不能把殘留欄位寫回原存檔。
+      autosaveRestoreBlocked = true;
+      throw error;
+    } finally {
+      pausedWrites.clear();
+      stagedWrites.forEach((value, key) => pausedWrites.set(key, value));
+      restoreWorkspaceSettings?.();
+      if (replaceCharacter) window.dispatchEvent(new Event("workspace:character-scope"));
+      autosaveDirty = previousDirty;
+    }
   };
   try {
-    const result = apply();
+    const operation = apply();
+    const result = operation?.then ? await operation : operation;
     if (!result?.ok) {
       rollback();
       return result?.ok === false ? result : { ok: false, reason: "invalid" };
     }
     if (SHARE_MODE) validateCharacterState(collectStateObject());
     else {
-      craftedInventoryTransactionActive = false;
+      characterTransactionActive = false;
       const saving = saveAllFields();
-      craftedInventoryTransactionActive = true;
+      characterTransactionActive = true;
       const saved = await saving;
       if (!saved || isCharacterStorageGuarded()) {
         rollback();
@@ -179,12 +199,12 @@ async function runCraftedInventoryTransaction(apply, { allowShare = false } = {}
     }
     return result;
   } catch (error) {
-    craftedInventoryTransactionActive = true;
-    rollback();
-    console.warn("成品交易中止：", error);
+    characterTransactionActive = true;
+    if (!rolledBack) rollback();
+    console.warn("角色交易中止：", error);
     return { ok: false, reason: "invalid" };
   } finally {
-    craftedInventoryTransactionActive = false;
+    characterTransactionActive = false;
     autosaveSuspended = previousSuspended;
     if (rolledBack && previousDirty) {
       if (pendingInputSave && saveAllFieldsDebounceTimer === null) scheduleSaveAllFields();
@@ -194,7 +214,7 @@ async function runCraftedInventoryTransaction(apply, { allowShare = false } = {}
 }
 
 function scheduleSaveAllFields() {
-  if (autosaveSuspended || SHARE_MODE || (window.WorkspaceCharacters?.ready() && !window.WorkspaceCharacters.getActive())) return;
+  if (characterTransactionActive || autosaveSuspended || SHARE_MODE || (window.WorkspaceCharacters?.ready() && !window.WorkspaceCharacters.getActive())) return;
   workspaceAutosaveGeneration++;
   autosaveDirty = true;
   window.clearTimeout(saveAllFieldsDebounceTimer);
@@ -207,7 +227,7 @@ function scheduleSaveAllFields() {
 }
 
 function scheduleStructuralSaveAllFields() {
-  if (autosaveSuspended || SHARE_MODE || (window.WorkspaceCharacters?.ready() && !window.WorkspaceCharacters.getActive())) return;
+  if (characterTransactionActive || autosaveSuspended || SHARE_MODE || (window.WorkspaceCharacters?.ready() && !window.WorkspaceCharacters.getActive())) return;
   workspaceAutosaveGeneration++;
   autosaveDirty = true;
   window.clearTimeout(structureSaveDebounceTimer);
@@ -220,6 +240,7 @@ function scheduleStructuralSaveAllFields() {
 }
 
 function flushPendingAutosave() {
+  if (characterTransactionActive) return false;
   if (window.WorkspaceCharacters?.ready()) {
     if (SHARE_MODE || !window.WorkspaceCharacters.getActive()) return true;
     if (autosaveSuspended || autosaveClearing || autosaveRestoreBlocked) return false;

@@ -1093,6 +1093,7 @@ async function main() {
     await openCharacter(page, url);
     await page.waitForFunction(() => window.onboardingTour && window.quickBuild && window.TabletopMode);
     if (process.argv.includes("--imports-only")) {
+      await verifyQuickBuildSafety(browser, url);
       await verifyCharacterHome(browser, url);
       await verifyQuickBuildBackgroundCards(browser, url);
       await verifyQuickBuildRaceCards(browser, url);
@@ -1117,6 +1118,7 @@ async function main() {
       () => verifyHomeGuides(browser, url),
       () => verifySubclassHelp(browser, url),
       () => verifySheetExitSafety(browser, url),
+      () => verifyQuickBuildSafety(browser, url),
       () => verifyIdentityGuidance(browser, url),
       () => verifyImports(browser, url),
       () => verifyImports(browser, url, { width: 390, height: 844 }),
@@ -2613,6 +2615,89 @@ async function makeOnboardingPurchase(page, url) {
   assert.deepEqual(amounts, ["12 金幣 3 銀幣 4 銅幣", "1 白金幣 2 金幣 3 銀幣 4 銅幣"], "創角／角色卡的幣值進位");
   assert.equal(purchased, true);
   return choices;
+}
+
+async function verifyQuickBuildSafety(browser, url) {
+  const page = await browser.newPage({ reducedMotion: "reduce" });
+  try {
+    const choices = await makeOnboardingPurchase(page, url);
+    await page.evaluate(async () => {
+      applyStateObject({ ...collectStateObject(), characterName: "保留的角色", class: "wizard", level: "3" });
+      Inventory.add({ itemId: "長劍", quantity: 1 });
+      ClassOptionMemory.remember("druid", { level: 3, values: { "druid-land": "arid" } });
+      dndStorage.setItem("dnd.spellManagementMemories.v1", JSON.stringify({ version: 1, classes: { wizard: { level: 3, entries: [] } } }));
+      if (!await saveAllFields()) throw new Error("未建立原始角色");
+    });
+    for (const scenario of ["abort", "exception", "commit"]) {
+      await seedQuickBuild(page, choices);
+      const before = await page.evaluate(async scenario => {
+        if (!await flushPendingAutosave()) throw new Error("未儲存草稿");
+        const original = WorkspaceCharacters.getActive();
+        quickBuild.open();
+        window.writes = 0;
+        const put = IDBObjectStore.prototype.put;
+        const fill = window.fillSaves;
+        window.undoQuickFailure = () => { IDBObjectStore.prototype.put = put; window.fillSaves = fill; };
+        if (scenario === "exception") window.fillSaves = () => { window.fillSaves = fill; throw new Error("test quick import"); };
+        IDBObjectStore.prototype.put = function (...args) {
+          const request = put.apply(this, args);
+          if (this.name === "characters") {
+            window.writes++;
+            this.transaction.addEventListener("complete", () => {
+              window.earlySuccess = Boolean(document.querySelector('[data-variant="quick-build-complete"]'));
+            });
+            if (scenario === "abort") this.transaction.abort();
+          }
+          return request;
+        };
+        return original;
+      }, scenario);
+      await page.locator("[data-import-mobile-card]").click();
+      await page.getByRole("button", { name: "刪除並匯入", exact: true }).click();
+      await page.waitForFunction(() => document.querySelector(".app-dialog__header h2")?.textContent.startsWith("角色卡"));
+      const after = await page.evaluate(async () => {
+        window.undoQuickFailure();
+        const active = WorkspaceCharacters.getActive();
+        return { active, stored: await WorkspaceCharacters.get(active.id), state: collectStateObject(),
+          completed: Boolean(document.querySelector('[data-variant="quick-build-complete"]')), writes, earlySuccess: window.earlySuccess };
+      });
+      assert.equal(after.completed, scenario === "commit", scenario);
+      assert.equal(after.writes, scenario === "exception" ? 0 : 1);
+      if (scenario === "commit") assert.equal(after.earlySuccess, false, "角色提交前不能顯示成功");
+      assert.deepEqual(after.active, after.stored);
+      assert.deepEqual(after.state, after.stored.state);
+      if (scenario !== "commit") {
+        assert.deepEqual(after.stored, before);
+        assert.equal(await page.evaluate(() => ClassOptionMemory.get("druid")?.values["druid-land"]), "arid");
+        const flushed = await page.evaluate(async () => {
+          if (!await flushPendingAutosave()) throw new Error("復原後無法存檔");
+          return WorkspaceCharacters.get(WorkspaceCharacters.getActive().id);
+        });
+        assert.deepEqual(flushed, before, "復原後的下一次自動存檔也不能改動原角色、設定和草稿");
+      } else {
+        assert.equal(after.stored.state.class, "barbarian");
+        assert.notEqual(after.stored.revision, before.revision);
+      }
+      await page.locator(".app-dialog__close").click();
+    }
+    for (const raw of ['{"version":99,"choices":{"future":true}}', "{", "", '{"version":12,"choices":[]}']) {
+      const retained = await page.evaluate(async raw => {
+        dndStorage.setItem(quickBuild.storageKey, raw);
+        if (!await flushPendingAutosave()) throw new Error("無法存入測試草稿");
+        quickBuild.open();
+        quickBuild.close();
+        return dndStorage.getItem(quickBuild.storageKey);
+      }, raw);
+      assert.equal(retained, raw, "不能清除或覆寫無法還原的草稿");
+      await page.getByRole("button", { name: "保留進度", exact: true }).click();
+      assert.equal(await page.evaluate(() => quickBuild.saveDraft()), false);
+      assert.equal(await page.evaluate(() => dndStorage.getItem(quickBuild.storageKey)), raw);
+    }
+    await page.evaluate(() => quickBuild.open());
+    await page.getByRole("button", { name: "重置快速創角", exact: true }).click();
+    await page.locator(".quick-build-close").click();
+    assert.equal(await page.evaluate(() => JSON.parse(dndStorage.getItem(quickBuild.storageKey)).version === quickBuild.createDraft().version), true);
+  } finally { await page.close(); }
 }
 
 async function verifyImports(browser, url, viewport = { width: 1280, height: 800 }) {
