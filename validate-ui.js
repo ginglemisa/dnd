@@ -1123,14 +1123,25 @@ async function verifyAppearanceAndLayout(browser, page, url) {
   await page.evaluate(() => { dndStorage.removeItem("dnd.uiTheme.v1"); dndStorage.setItem("dnd.theme.v1", "dark"); });
   await page.reload();
   assert.deepEqual(await page.evaluate(() => [document.documentElement.dataset.uiTheme, document.documentElement.dataset.theme]), ["warm", "dark"]);
-  const blocked = await newUiPage(browser);
+  const { context, page: blocked, newTab } = await newUiContext(browser);
   await blocked.addInitScript(() => Object.defineProperty(window, "localStorage", { get() { throw new Error("Unavailable storage"); } }));
+  // 首次不能讀舊資料時不得當作空庫搬遷。讓另一分頁完成初始化後，
+  // 回到仍封鎖 localStorage 的分頁，驗證 IndexedDB 角色卡與外觀控制。
+  await blocked.goto(url);
+  await blocked.locator("#workspace-home").getByRole("heading", { name: "無法開啟本機資料", exact: true }).waitFor();
+  assert.equal(await blocked.evaluate(async () => (await Twd20Data.readLibrary()).value), null);
+  assert.deepEqual(await blocked.evaluate(() => WorkspaceCharacters.list()), []);
+  const setup = await newTab();
+  await setup.goto(url);
+  await setup.locator("#workspace-home").getByRole("button", { name: "新增角色", exact: true }).waitFor();
+  await setup.close();
   await gotoWorkspaceSheet(blocked, url);
+  assert.equal(await blocked.evaluate(() => dndStorage.setItem("dnd.theme.v1", "dark")), false);
   await blocked.locator("#utility-menu-toggle").click();
   await blocked.locator(".utility-menu__setting--dark").click();
   await blocked.locator(".utility-menu__setting--theme").click();
   assert.deepEqual(await blocked.evaluate(() => [document.documentElement.dataset.uiTheme, document.documentElement.dataset.theme]), ["classic", "dark"]);
-  await blocked.close();
+  await context.close();
   console.log("Appearance: four themes, persistence, keyboard, blocked storage, menu, skill layouts, tabletop and Quick Build passed.");
 }
 
