@@ -3,7 +3,7 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
-const { ROOT, loadSkillAbilities, loadConditionLabels, loadSpellCatalog, loadEquipmentData, loadLanguageOptions, isUserTextName } = require("../content/site-sources");
+const { ROOT, loadSkillAbilities, loadConditionLabels, loadSpellCatalog, loadEquipmentData, loadInventoryCatalog, loadLanguageOptions, isUserTextName } = require("../content/site-sources");
 const { ContentError } = require("../content/errors");
 const { CONTENT_DIR, createSchemaValidators, schemaErrors, readYamlFile, listYaml } = require("../content/yaml");
 const { siteLabels, loadBestiaryCatalog } = require("./catalog");
@@ -144,11 +144,13 @@ function checkCreature(creature, where, context, errors) {
   checkTexts(creature, where, errors);
 }
 
-// 中文名：彼此不重複；不得和自訂內容的數值名稱（{熟練}、{力量DC}…）相撞。
-// （舊的 91 隻退役前，這裡也檢查同 id 同名、條目 ID 沿用；ID 現在由 bestiary-id-baseline.json 把關。）
+// .yaml 與 .yml 可以同名，轉成以 ID 為鍵的資料前先檢查。中文名也不得重複或和自訂內容的數值名稱相撞。
 function checkNames(creatures, errors) {
+  const files = new Map();
   const owners = new Map();
   for (const creature of creatures) {
+    if (files.has(creature.id)) errors.push(`${creature.file}：怪物 ID「${creature.id}」與 ${files.get(creature.id)} 重複`);
+    files.set(creature.id, creature.file);
     if (owners.has(creature.name)) errors.push(`${creature.file}：中文名「${creature.name}」與 ${owners.get(creature.name)} 重複`);
     owners.set(creature.name, creature.id);
     if (isUserTextName(creature.name)) errors.push(`${creature.file}：中文名「${creature.name}」和自訂內容說明的數值名稱相同（{${creature.name}}），請換一個`);
@@ -182,7 +184,7 @@ function loadBestiary() {
     labels, shared, warnings,
     skills: loadSkillAbilities(),
     conditions: loadConditionLabels(),
-    gearNames: new Set(Object.keys(loadEquipmentData().EQUIPMENT_ENGLISH_NAMES)),
+    gearNames: new Set(loadInventoryCatalog(loadEquipmentData()).map(item => item.id)),
     spells: id => Boolean(catalog.getReferenceSpell(id)),
     averageOf: dice => {
       const match = String(dice).match(/^(\d+)d(\d+)(?:([+-])(\d+))?$/);

@@ -747,10 +747,19 @@ async function validateToolProficiencyDetails(page) {
 
 // 使用同一份 YAML 編譯圖鑑、商店與物品欄。說明文字即使像商品或重量，也只能影響顯示。
 function validateEquipmentSource() {
-  const { loadEquipment } = require("./tools/equipment-content/load");
+  const { loadEquipment, compileEquipment } = require("./tools/equipment-content/load");
   const { deriveShopItems } = require("./tools/equipment-content/shop-items");
   const { createSchemaValidators } = require("./tools/content/yaml");
   const { data, shopItems } = loadEquipment();
+  const missing = structuredClone(data);
+  delete missing.names.english.背包;
+  assert.throws(() => compileEquipment(missing), /names\.yaml english.*背包/u);
+  const extra = structuredClone(data);
+  extra.names.english.不存在的商品 = "Unknown";
+  assert.throws(() => compileEquipment(extra), /names\.yaml english.*不存在的商品/u);
+  const invalidAmmo = structuredClone(data);
+  invalidAmmo.weapons.weapons.flatMap(weapon => weapon.properties).find(property => property.ammunition).ammunition.ammo = "不存在的彈藥";
+  assert.throws(() => compileEquipment(invalidAmmo), /weapons\.yaml.*ammo.*不存在的彈藥/u);
   const gear = data.notes.sections.冒險用品.items;
   const backpack = gear.find(entry => entry.name === "背包");
   backpack.description = "背包 (2 金幣)\n重量: 99 磅\n另一個品項（3 金幣）\n重量：1 磅";
@@ -1392,14 +1401,16 @@ async function validateMagicItemCatalog(page) {
   const result = await page.evaluate(async () => {
     const catalog = window.MagicItemCatalog;
     const all = catalog.getAll();
-    const equipment = [...weapons_simple_melee, ...weapons_simple_ranged, ...weapons_martial_melee, ...weapons_martial_ranged, ...armors, ...shield].map(item => item["名稱"]);
-    const known = new Set([...equipment, ...Object.keys(EQUIPMENT_ENGLISH_NAMES)]);
+    const known = new Set(Inventory.getCatalog().map(item => item.id));
     const textBefore = typeof globalThis.magicItemText;
     const text = await catalog.loadText();
     return {
       ids: all.map(item => item.id).sort(),
       categories: catalog.getCategories().map(category => [category.id, category.count, category.groups.map(group => [group.id, group.count])]),
       badBases: all.flatMap(item => catalog.getBaseChoices(item.id).filter(name => !known.has(name)).map(name => `${item.id}:${name}`)),
+      badLinks: all.filter(item => item.equipmentName && (!known.has(item.equipmentName) || catalog.getByEquipmentName(item.equipmentName)?.id !== item.id)).map(item => item.id),
+      ammunition: [...known].filter(Inventory.getAmmunitionType),
+      magicAmmunition: catalog.getBaseChoices("ammunition-plus"),
       missingBases: all.filter(item => ["weapon", "armor", "staff"].includes(item.category) && !catalog.getBaseChoices(item.id).length).map(item => item.id),
       textBefore,
       missingText: all.filter(item => !text[item.id]?.html).map(item => item.id),
@@ -1452,6 +1463,8 @@ async function validateMagicItemCatalog(page) {
     ["wondrous", 127, [["wearable", 57], ["container", 11], ["consumable", 11], ["tool", 27], ["book", 7], ["curio", 14]]]
   ], "magic item categories and wondrous groups");
   assert.deepEqual(result.badBases, [], "magic item base names exist in equipment data");
+  assert.deepEqual(result.badLinks, [], "ordinary equipment names identify exactly one linked magic item");
+  assert.deepEqual(result.magicAmmunition, result.ammunition, "magic ammunition follows the complete inventory list in order");
   assert.deepEqual(result.missingBases, [], "weapons, armor and staves have a base item");
   assert.equal(result.textBefore, "undefined", "magic item text is loaded on demand");
   assert.deepEqual(result.missingText, [], "every magic item has text");

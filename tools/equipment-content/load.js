@@ -2,7 +2,7 @@
 // 算出商店品項（EQUIPMENT_SHOP_ITEMS）與物品欄目錄 ID，並產生網站資料檔的原始碼。任何錯誤都丟出 ContentError。
 "use strict";
 const path = require("path");
-const { ROOT, loadInventoryCatalog } = require("../content/site-sources");
+const { ROOT, loadInventory } = require("../content/site-sources");
 const { ContentError } = require("../content/errors");
 const { CONTENT_DIR, createSchemaValidators, schemaErrors, readYamlFile, listYaml } = require("../content/yaml");
 const { deriveShopItems } = require("./shop-items");
@@ -36,7 +36,7 @@ function readFiles() {
 const duplicates = values => [...new Set(values.filter((value, index) => values.indexOf(value) !== index))];
 
 // 跨檔檢查：都是網站原本就依賴的關係（品名對得上物品欄目錄、分類 id 存在等），不新增規則。
-function checkRelations(data, catalogIds) {
+function checkRelations(data, catalogIds, ammunitionTypes) {
   const { weapons: { weapons }, armor, names, inventory, tools, notes, shop } = data;
   const errors = [];
   const known = new Set(catalogIds);
@@ -48,6 +48,9 @@ function checkRelations(data, catalogIds) {
   // 簡易、軍用武器是商品（商店與物品欄目錄用重量、價格），要有精通；特殊武器只供手持，重量與價格算物品欄那一件，不寫。
   weapons.forEach(weapon => {
     const special = weapon.category === "special";
+    for (const { ammunition } of weapon.properties) {
+      if (ammunition && !ammunitionTypes.has(ammunition.ammo)) errors.push(`weapons.yaml：「${weapon.name}」的 ammo「${ammunition.ammo}」不是物品欄的彈藥種類`);
+    }
     ["weight", "price", "mastery"].filter(key => !special && weapon[key] === undefined).forEach(key => errors.push(`weapons.yaml：「${weapon.name}」缺少 ${key}`));
     ["weight", "price"].filter(key => special && weapon[key] !== undefined).forEach(key => errors.push(`weapons.yaml：特殊武器「${weapon.name}」不寫 ${key}（不是商品）`));
     if (special && known.has(weapon.name)) errors.push(`weapons.yaml：特殊武器「${weapon.name}」和物品欄目錄的品名相同（特殊武器的名稱不能是物品）`);
@@ -97,19 +100,31 @@ function checkRelations(data, catalogIds) {
   }
   Object.keys(shop.groupCategories).filter(name => !groups.has(name)).forEach(name => errors.push(`shop.yaml groupCategories：「${name}」不是裝備群組`));
   Object.keys(shop.itemCategories).forEach(name => checkItem("shop.yaml itemCategories", name));
-  Object.keys(names.english).length || errors.push("names.yaml english：不可為空");
+  // 詳情與搜尋另有群組標題（例如「彈藥」），不能把標題當成物品欄品名。
+  const displayNames = new Set([...known, ...groups]);
+  for (const name of displayNames) {
+    if (!Object.hasOwn(names.english, name)) errors.push(`names.yaml english：缺少「${name}」的英文名`);
+  }
+  for (const name of Object.keys(names.english)) {
+    if (!displayNames.has(name)) errors.push(`names.yaml english：「${name}」不是物品欄品名或裝備群組`);
+  }
   if (errors.length) throw new ContentError(`裝備內容檔的跨檔關係有誤：\n- ${errors.join("\n- ")}`);
 }
 
 // data 保留 YAML 原始欄位，只有產生網站清單時才轉成舊版顯示格式。
-function loadEquipment() {
-  const data = readFiles();
+function compileEquipment(data) {
   const shopItems = deriveShopItems(data);
   const weaponData = deriveWeaponData(data.weapons);
   const sources = renderEquipmentSources({ ...data, weaponData, shopItems });
-  const catalogIds = loadInventoryCatalog(sources.content.globals).map(item => item.id);
-  checkRelations(data, catalogIds);
+  const inventory = loadInventory(sources.content.globals);
+  const catalogIds = inventory.getCatalog().map(item => item.id);
+  const ammunitionTypes = new Set(catalogIds.map(inventory.getAmmunitionType).filter(Boolean));
+  checkRelations(data, catalogIds, ammunitionTypes);
   return { data, shopItems, catalogIds, sources };
 }
 
-module.exports = { loadEquipment };
+function loadEquipment() {
+  return compileEquipment(readFiles());
+}
+
+module.exports = { loadEquipment, compileEquipment };
