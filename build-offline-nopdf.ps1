@@ -527,8 +527,8 @@ for (const match of html.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/sc
   new vm.Script(match[1]);
 }
 const stateScripts = [
-  "transformation.js", "tabletop-casting.js", "tabletop-mode.js", "bestiary-viewer.js",
-  "creature-dialog.js", "tabletop-states.js", "tabletop-druid.js"
+  "transformation.js", "tabletop-casting.js", "tabletop-resource-pools.js", "tabletop-mode.js",
+  "bestiary-viewer.js", "creature-dialog.js", "tabletop-states.js", "tabletop-druid.js"
 ];
 let previousStateScript = -1;
 for (const file of stateScripts) {
