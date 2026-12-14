@@ -21,17 +21,17 @@ const createUserContentOverview = ({
   writes: { refreshSheet },
   fields: { writeFailureMessage, textInput, labeled, closeNameTips, selectInput, choice },
   grantEditor: { createGrantEditor },
+  featEditor: { featTypeShort, selectionLocations, openFeatEditor },
+  subclassEditor: { userSubclassClassIds, subclassCountForClass, subclassInUse, openSubclassEditor },
+  originsEditor: { raceInUse, openRaceEditor, openBackgroundEditor },
+  classOptionEditor: { classOptionInUse, openClassOptionEditor },
+  optionEditor: { libraryPickCount, openOptionLibraryEditor },
+  creatureEditor: { creatureUsageText, openCreatureEditor },
+  itemEditor: { openItemEditor },
   getOptions,
   getEffects,
-  getFeatEditor,
   getCatalogs,
-  getOptionEditor,
-  getClassOptionEditor,
-  getCreatureEditor,
-  getOriginsEditor,
-  getCharacterClasses,
-  getSubclassEditor,
-  getItemEditor
+  getCharacterClasses
 }) => {
   let overviewOpen = false;
 
@@ -156,7 +156,7 @@ const createUserContentOverview = ({
   const MERGE_ACTION_INDEX = 0;
   // index.html 的隱藏檔案欄位（選了檔案後由 index.html 讀檔、預檢，再呼叫 showMergeOutcome）。
   const MERGE_FILE_INPUT_ID = "user-library-merge-file";
-  const featInUse = featId => getFeatEditor().selectionLocations(featId).length > 0 || getCatalogs().featUsedBySelectedBackground(featId);
+  const featInUse = featId => selectionLocations(featId).length > 0 || getCatalogs().featUsedBySelectedBackground(featId);
 
   function pickMergeFile() {
     if (session.libraryStatus !== "ok" || session.writesLocked || typeof document === "undefined") return;
@@ -288,7 +288,7 @@ const createUserContentOverview = ({
         type.textContent = `掛在：${info.label}・${count}`;
       }
       title.appendChild(type);
-      row.appendChild(getEffects().element("span", "user-library-item__usage", getOptions().libraryAppliesTo(item) && getOptionEditor().libraryPickCount(item) ? "這個角色：使用中" : ""));
+      row.appendChild(getEffects().element("span", "user-library-item__usage", getOptions().libraryAppliesTo(item) && libraryPickCount(item) ? "這個角色：使用中" : ""));
       const edit = getEffects().element("button", "user-library-item__edit", "編輯");
       edit.type = "button";
       edit.disabled = unreadable;
@@ -300,7 +300,7 @@ const createUserContentOverview = ({
     if (kind === "classOptions") {
       row.dataset.classOptionId = item.id;
       title.appendChild(getEffects().element("span", "user-library-item__type", "自創選項"));
-      row.appendChild(getEffects().element("span", "user-library-item__usage", getClassOptionEditor().classOptionInUse(item.id) ? "這個角色：使用中" : ""));
+      row.appendChild(getEffects().element("span", "user-library-item__usage", classOptionInUse(item.id) ? "這個角色：使用中" : ""));
       const edit = getEffects().element("button", "user-library-item__edit", "編輯");
       edit.type = "button";
       edit.disabled = unreadable;
@@ -314,7 +314,7 @@ const createUserContentOverview = ({
       row.classList.add("user-library-item--spell");
       row.dataset.creatureId = item.id;
       title.appendChild(getEffects().element("span", "user-library-item__type", getCatalogs().creatureMetaText(item)));
-      row.appendChild(getEffects().element("span", "user-library-item__usage", getCreatureEditor().creatureUsageText(item.id) ? `這個角色：${getCreatureEditor().creatureUsageText(item.id)}` : ""));
+      row.appendChild(getEffects().element("span", "user-library-item__usage", creatureUsageText(item.id) ? `這個角色：${creatureUsageText(item.id)}` : ""));
       const edit = getEffects().element("button", "user-library-item__edit", "編輯");
       edit.type = "button";
       edit.disabled = unreadable;
@@ -366,7 +366,7 @@ const createUserContentOverview = ({
       // 自訂種族（5a）：「名稱｜速度 30｜這個角色：使用中｜編輯」，第二行是介紹的第一行。
       row.dataset.raceId = item.id;
       title.appendChild(getEffects().element("span", "user-library-item__type", `速度 ${item.speed}`));
-      row.appendChild(getEffects().element("span", "user-library-item__usage", getOriginsEditor().raceInUse(item.id) ? "這個角色：使用中" : ""));
+      row.appendChild(getEffects().element("span", "user-library-item__usage", raceInUse(item.id) ? "這個角色：使用中" : ""));
       const edit = getEffects().element("button", "user-library-item__edit", "編輯");
       edit.type = "button";
       edit.disabled = unreadable;
@@ -388,7 +388,7 @@ const createUserContentOverview = ({
       const casting = item.spellcasting?.list ? `・會施法（${classLabel(item.spellcasting.list)}的法術清單）` : "";
       const parent = isUserClassId(item.class) && !getCharacterClasses().classById(item.class) ? "找不到的自創職業" : classLabel(item.class);
       title.appendChild(getEffects().element("span", "user-library-item__type", `${parent}${casting}`));
-      row.appendChild(getEffects().element("span", "user-library-item__usage", getSubclassEditor().subclassInUse(item.id) ? "這個角色：使用中" : ""));
+      row.appendChild(getEffects().element("span", "user-library-item__usage", subclassInUse(item.id) ? "這個角色：使用中" : ""));
       const edit = getEffects().element("button", "user-library-item__edit", "編輯");
       edit.type = "button";
       edit.disabled = unreadable;
@@ -405,7 +405,7 @@ const createUserContentOverview = ({
       return row;
     }
     row.dataset.featId = item.id;
-    title.appendChild(getEffects().element("span", "user-library-item__type", getFeatEditor().featTypeShort(item.type)));
+    title.appendChild(getEffects().element("span", "user-library-item__type", featTypeShort(item.type)));
     // 只是狀態文字，不是勾選；沒用到時不寫。
     row.appendChild(getEffects().element("span", "user-library-item__usage", featInUse(item.id) ? "這個角色：使用中" : ""));
     const edit = getEffects().element("button", "user-library-item__edit", "編輯");
@@ -617,7 +617,7 @@ const createUserContentOverview = ({
               const add = getEffects().element("button", "user-content-add", KIND_ADD_LABELS[kind]);
               add.type = "button";
               // 子職達到同一職業上限時，該職業不能再新增。
-              const classesFull = kind === "subclasses" && !getSubclassEditor().userSubclassClassIds().some(id => getSubclassEditor().subclassCountForClass(id) < SUBCLASS_LIMITS.perClass);
+              const classesFull = kind === "subclasses" && !userSubclassClassIds().some(id => subclassCountForClass(id) < SUBCLASS_LIMITS.perClass);
               add.disabled = unreadable || items.length >= KIND_LIMITS[kind] || classesFull;
               add.addEventListener("click", () => dialog.close(KIND_NEW_CHOICES[kind]));
               tools.appendChild(add);
@@ -698,31 +698,31 @@ const createUserContentOverview = ({
           break;
         }
         if (choice === "new" || choice?.edit) {
-          await getFeatEditor().openFeatEditor(choice.edit || null, trigger, id => { view.saved = { kind: "feats", id }; });
+          await openFeatEditor(choice.edit || null, trigger, id => { view.saved = { kind: "feats", id }; });
         }
         else if (choice?.workState) await editWorkState(choice.workState.kind, choice.workState.id, trigger);
         else if (choice === "newClass" || choice?.editClass) await globalScope.UserClassEditor?.open({
           classId: choice.editClass || "", trigger, onSaved: id => { view.saved = { kind: "classes", id }; }
         });
-        else if (choice === "newSubclass") await getSubclassEditor().openSubclassEditor(null, trigger);
-        else if (choice?.editSubclass) await getSubclassEditor().openSubclassEditor(choice.editSubclass, trigger);
-        else if (choice === "newRace") await getOriginsEditor().openRaceEditor(null, trigger);
-        else if (choice?.editRace) await getOriginsEditor().openRaceEditor(choice.editRace, trigger);
-        else if (choice === "newBackground") await getOriginsEditor().openBackgroundEditor(null, trigger);
-        else if (choice?.editBackground) await getOriginsEditor().openBackgroundEditor(choice.editBackground, trigger);
+        else if (choice === "newSubclass") await openSubclassEditor(null, trigger);
+        else if (choice?.editSubclass) await openSubclassEditor(choice.editSubclass, trigger);
+        else if (choice === "newRace") await openRaceEditor(null, trigger);
+        else if (choice?.editRace) await openRaceEditor(choice.editRace, trigger);
+        else if (choice === "newBackground") await openBackgroundEditor(null, trigger);
+        else if (choice?.editBackground) await openBackgroundEditor(choice.editBackground, trigger);
         else if (choice === "newSpell") await globalScope.TabletopCustomSpells?.openEditor(null, trigger);
         else if (choice?.editSpell) await globalScope.TabletopCustomSpells?.openEditor(choice.editSpell, trigger);
-        else if (choice?.newClassOption) await getClassOptionEditor().openClassOptionEditor(null, choice.newClassOption, trigger);
-        else if (choice?.editClassOption) await getClassOptionEditor().openClassOptionEditor(choice.editClassOption, "invocation", trigger);
-        else if (choice === "newOptionLibrary") await getOptionEditor().openOptionLibraryEditor(null, trigger);
-        else if (choice?.editOptionLibrary) await getOptionEditor().openOptionLibraryEditor(choice.editOptionLibrary, trigger);
+        else if (choice?.newClassOption) await openClassOptionEditor(null, choice.newClassOption, trigger);
+        else if (choice?.editClassOption) await openClassOptionEditor(choice.editClassOption, "invocation", trigger);
+        else if (choice === "newOptionLibrary") await openOptionLibraryEditor(null, trigger);
+        else if (choice?.editOptionLibrary) await openOptionLibraryEditor(choice.editOptionLibrary, trigger);
         else if (choice?.viewOfficial) await openOfficialOptionsViewer(choice.viewOfficial, trigger);
-        else if (choice === "newCreature") await getCreatureEditor().openCreatureEditor(null, trigger);
+        else if (choice === "newCreature") await openCreatureEditor(null, trigger);
         else if (choice === "newItem" || choice?.editItem) {
-          const result = await getItemEditor().openItemEditor(choice.editItem || null, trigger);
+          const result = await openItemEditor(choice.editItem || null, trigger);
           if (result?.saved) view.saved = { kind: "items", id: result.saved };
         }
-        else if (choice?.editCreature) await getCreatureEditor().openCreatureEditor(choice.editCreature, trigger);
+        else if (choice?.editCreature) await openCreatureEditor(choice.editCreature, trigger);
         else {
           if (choice === LEAVE_OVERVIEW) await maybeShowLibraryInstallGuide(trigger);
           break;
