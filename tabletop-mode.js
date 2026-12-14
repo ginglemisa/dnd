@@ -2,7 +2,6 @@
   const PANEL_PREFERENCE_KEY = "dnd.tabletopPanel.v1";
   const TABLETOP_PANELS = Object.freeze(["overview", "skills", "actions", "spells", "resources"]);
   const ABILITY_KEYS = Object.freeze(["str", "dex", "con", "int", "wis", "cha"]);
-  const ENDED_CONCENTRATION_LIMIT = 12;
   const TABLETOP_ACTION_PREFERENCES_KEY = "dnd.tabletopActionPreferences.v1";
   const TABLETOP_ACTION_PREFERENCES_VERSION = 1;
   const TABLETOP_ACTION_MODES = Object.freeze(["basic", "action", "bonus", "reaction", "movement"]);
@@ -238,42 +237,6 @@
     return `custom-action-${Date.now().toString(36)}-${stableKeyHash(Math.random())}`;
   }
 
-  function normalizeEndedConcentrations(value) {
-    if (!Array.isArray(value)) return [];
-    const usedIds = new Set();
-
-    return value.slice(-ENDED_CONCENTRATION_LIMIT).flatMap((entry, index) => {
-      if (!entry || typeof entry !== "object" || Array.isArray(entry)) return [];
-      const spellId = normalizeConcentrationSpellId(entry.spellId);
-      const replacementSpellId = normalizeConcentrationSpellId(entry.replacementSpellId);
-      if (!spellId || !replacementSpellId) return [];
-
-      const rawId = typeof entry.id === "string" ? entry.id.trim().slice(0, 100) : "";
-      const validId = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,99}$/.test(rawId);
-      const fingerprint = `${spellId}|${replacementSpellId}|${index}`;
-      const baseId = validId ? rawId : `concentration-${stableKeyHash(fingerprint)}`;
-      let id = baseId;
-      let duplicateIndex = 2;
-      while (usedIds.has(id)) {
-        id = `${baseId.slice(0, 94)}-${duplicateIndex}`;
-        duplicateIndex += 1;
-      }
-      usedIds.add(id);
-
-      return [{ id, spellId, replacementSpellId }];
-    });
-  }
-
-  function createConcentrationNoticeId(spellId, replacementSpellId) {
-    const randomId = globalScope.crypto?.randomUUID?.();
-    if (randomId) return `concentration-${randomId}`;
-    return `concentration-${Date.now().toString(36)}-${stableKeyHash(`${spellId}|${replacementSpellId}|${Math.random()}`)}`;
-  }
-
-  function normalizeConcentrationSpellId(value) {
-    return typeof value === "string" ? value.trim().slice(0, 160) : "";
-  }
-
   function normalizeCharacterName(value) {
     return typeof value === "string" ? value.trim() : "";
   }
@@ -324,17 +287,6 @@
     return Object.freeze({
       currentHp: safeCurrentHp + restoredHp,
       restoredHp
-    });
-  }
-
-  function getExhaustionEffects(level) {
-    const safeLevel = toBoundedInteger(level, 0, 6, 0);
-
-    return Object.freeze({
-      level: safeLevel,
-      d20Penalty: safeLevel * 2,
-      speedPenaltyFeet: safeLevel * 5,
-      heroicSacrifice: safeLevel >= 6
     });
   }
 
@@ -665,44 +617,6 @@
     return Object.freeze({ ok: true, restored });
   }
 
-  function getConditionData() {
-    return Array.isArray(globalScope.DND_CONDITIONS)
-      ? globalScope.DND_CONDITIONS
-      : [];
-  }
-
-  function getHazardData() {
-    return Array.isArray(globalScope.DND_HAZARDS)
-      ? globalScope.DND_HAZARDS
-      : [];
-  }
-
-  function getTrackableStatusData() {
-    return [
-      ...getConditionData(),
-      ...getHazardData()
-    ];
-  }
-
-  function getTrackableStatusKeys() {
-    return new Set(
-      getTrackableStatusData().map((item) => item.key)
-    );
-  }
-
-  function normalizeActiveConditions(keys) {
-    const data = getTrackableStatusData();
-    const allowedKeys = getTrackableStatusKeys();
-    const active = new Set((Array.isArray(keys) ? keys : []).map(String)
-      .filter(key => key !== "exhaustion" && allowedKeys.has(key)));
-    for (const condition of data) {
-      if (!active.has(condition.key)) continue;
-      for (const key of condition.impliedConditions || []) active.add(key);
-      for (const key of condition.removedConditions || []) active.delete(key);
-    }
-    return [...active];
-  }
-
   // 昏迷時掉落的手持物（index.html 的 dropHeldEquipment 回傳的 saved）：撿回前保留，autosave、JSON、分享都帶（index.html 的 isValidDroppedHands 是匯入預檢）。
   function normalizeDroppedHands(value) {
     if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -741,273 +655,6 @@
     if (!dropped) return [];
     return [dropped.mainHand, dropped.offHand, dropped.main2Shield ? dropped.main2ShieldItem || "盾牌" : ""].filter(Boolean)
       .map(name => globalScope.formatEquipmentName?.(name) ?? name);
-  }
-
-  const ACTIVE_STATE_LIMIT = 20;
-  const POLYMORPH_STATE_ID = "spell-polymorph";
-  const activeStateLabels = new Map();
-  const stateEndMessages = Object.freeze({
-    incapacitated: "你陷入失能",
-    unconscious: "你陷入昏迷",
-    heavyArmor: "你穿上了重甲",
-    armor: "你穿上了護甲"
-  });
-
-  function normalizeActiveStates(value) {
-    if (!Array.isArray(value)) return [];
-    const seen = new Set();
-    const result = [];
-    for (const entry of value) {
-      if (result.length >= ACTIVE_STATE_LIMIT) break;
-      if (typeof entry?.id !== "string" || !isTabletopStateId(entry.id) || seen.has(entry.id)) continue;
-      seen.add(entry.id);
-      const record = { id: entry.id };
-      if (typeof entry.form === "string" && entry.form.length > 0 && entry.form.length <= 100) record.form = entry.form;
-      if (entry.by === "self" || entry.by === "other") record.by = entry.by;
-      const used = Object.entries(entry.used || {}).filter(([key, count]) =>
-        /^[a-z0-9][a-z0-9_-]{0,59}$/i.test(key) && Number.isInteger(count) && count > 0 && count <= 20).slice(0, 30);
-      if (used.length) record.used = Object.fromEntries(used);
-      result.push(record);
-    }
-    return result;
-  }
-
-  function getStateDefinitions() {
-    const definitions = [];
-    const druid = getClassEntry("druid", { blank: 0 });
-    if (druid?.level >= 2) definitions.push({
-      id: "druid-wild-shape", label: "荒野形態", activeLabel: "荒野形態中",
-      owner: { kind: "class", classId: "druid", featureId: "druid-wild-shape" }, derived: true,
-      blocksCasting: isWildShapeCastingBlocked()
-    });
-    for (const { classId, subclassId, level } of getClassEntries({ blank: 0 })) {
-      for (const feature of globalScope.getClassFeatureRules?.(classId, subclassId) || []) {
-        if (!feature.state || !feature.id || feature.level > level || feature.userFeature || feature.id.startsWith("user-sc-")) continue;
-        const state = feature.state;
-        const levelOverride = field => state[field]?.reduce((current, entry) =>
-          entry.level <= level && (!current || entry.level > current.level) ? entry : current, null);
-        definitions.push({
-          ...state, id: feature.id, activeLabel: state.activeLabel || state.label + "中",
-          owner: { kind: feature.subclass ? "subclass" : "class", classId, featureId: feature.id },
-          endsOn: levelOverride("endsOnByLevel")?.endsOn || state.endsOn || [],
-          duration: levelOverride("durationByLevel")?.duration || state.duration,
-          summary: String(state.summary || "").replace(/\{([a-z][a-z0-9]*)\}/gi, (match, key) =>
-            globalScope.getClassValueText?.(classId, key, { level }) ?? match)
-        });
-      }
-    }
-    definitions.push(...(globalScope.UserContent?.getStateDefinitions?.() || []));
-    for (const { id } of combatState.activeStates) {
-      if (id.startsWith("ws:") && !definitions.some(definition => definition.id === id)) {
-        definitions.push({ id, label: "缺少房規狀態", activeLabel: "缺少房規狀態", keepOnLongRest: true, hideWhenInactive: true,
-          summary: "找不到來源作品。目前沒有套用效果，可手動結束或匯入原作品。", start: {} });
-      }
-    }
-    if (globalScope.TabletopPolymorph?.definition) definitions.push(globalScope.TabletopPolymorph.definition);
-    for (const definition of definitions) activeStateLabels.set(definition.id, definition.label);
-    return definitions;
-  }
-
-  function getActiveStateRecord(id) {
-    return normalizeActiveStates(combatState.activeStates.filter(entry => entry.id === id))[0] || null;
-  }
-
-  function updateActiveStateRecord(id, changes) {
-    if (!getActiveStateRecord(id)) return false;
-    combatState.activeStates = normalizeActiveStates(combatState.activeStates.map(entry =>
-      entry.id === id ? { ...entry, ...changes, id } : entry));
-    markStateChanged();
-    return true;
-  }
-
-  function getActiveStateIds() {
-    if (!combatState.activeStates.length) return getDruidForm() ? ["druid-wild-shape"] : [];
-    const definitions = getStateDefinitions();
-    const active = definitions.filter(definition => definition.derived
-      ? definition.id === "druid-wild-shape" && Boolean(getDruidForm())
-      : combatState.activeStates.some(entry => entry.id === definition.id));
-    return active.map(definition => definition.id);
-  }
-
-  function isStateActive(id) {
-    if (id === "druid-wild-shape") return Boolean(getDruidForm());
-    return combatState.activeStates.some(entry => entry.id === id) && getActiveStateIds().includes(id);
-  }
-
-  function getEffectSources(states = getActiveStateIds()) {
-    return globalScope.getActiveEffectSources?.({ states }) || [];
-  }
-
-  function getCastingBlocker() {
-    const active = new Set(combatState.activeStates.map(entry => entry.id));
-    const blocker = active.size && getStateDefinitions().find(definition => definition.blocksCasting && !definition.derived && active.has(definition.id));
-    if (blocker) return {
-      blocked: true, id: blocker.id, reason: (blocker.castingReason || blocker.label + "中不能施法。"),
-      note: blocker.endsConcentration ? blocker.label + "中不能施法，也不能維持專注。" : blocker.castingReason || blocker.label + "中不能施法。"
-    };
-    if (isWildShapeCastingBlocked()) {
-      const shape = getActiveTransformationProfile();
-      const name = shape?.name || "荒野形態";
-      return { blocked: true, id: shape?.featureId || "druid-wild-shape",
-        reason: name + "期間不能施法。", note: name + "中不能施法；正在維持的專注照常維持。" };
-    }
-    return { blocked: false, reason: "", note: "" };
-  }
-
-  function getStateStartDetails(id, options = {}) {
-    const definition = getStateDefinitions().find(item => item.id === id);
-    const fail = message => ({ ok: false, message, definition });
-    if (!definition || definition.derived) return fail("這項能力目前無法啟動。");
-    if (combatState.activeStates.some(entry => entry.id === id)) return fail(definition.activeLabel + "。");
-    if (combatState.activeStates.length >= ACTIVE_STATE_LIMIT) return fail("同時生效的狀態已達上限。請先結束一個狀態。");
-    const startLabel = definition.startLabel || "啟動" + definition.label;
-    if (definition.owner?.kind !== "user-work" && !(id === POLYMORPH_STATE_ID && options.by === "other") && isCharacterIncapacitated())
-      return fail("失能時不能" + startLabel + "。");
-    if (definition.start?.requires?.includes("notHeavyArmor") && isWearingHeavyArmor())
-      return fail("穿著重甲時不能" + startLabel + "。請先卸下重甲。");
-
-    const resourceOption = definition.start?.resource
-      ? { resourceKey: definition.start.resource, resourceCost: definition.start.cost, label: definition.start.resourceLabel || definition.label }
-      : null;
-    const resource = resourceOption && globalScope.TabletopActions?.getActionResourceState(resourceOption);
-    if (resourceOption && !resource) return { ...fail("目前沒有可用的" + resourceOption.label + "。"), resourceOption };
-    if (resource && resource.remaining < resource.cost) {
-      const unit = resource.points ? "點" : "次";
-      const recovery = [];
-      if (resource.recovery?.shortRest === "all") recovery.push("短休後全部恢復");
-      else if (resource.recovery?.shortRest > 0) recovery.push("短休後恢復 " + resource.recovery.shortRest + " " + unit);
-      if (resource.recovery?.longRest === "all") recovery.push("長休後全部恢復");
-      return { ...fail(resource.label + (resource.remaining ? "不足。" : (resource.points ? "用完了。" : "次數用完了。"))
-        + (recovery.length ? recovery.join("，") + "。" : "")), resource, resourceOption };
-    }
-
-    let data = null;
-    if (id === POLYMORPH_STATE_ID) {
-      data = globalScope.TabletopPolymorph?.validateStart(options);
-      if (!data?.ok) return fail(data?.message || "目前不能變形。");
-    }
-    const concentration = definition.endsConcentration ? combatState.concentrationSpellId : "";
-    const spellName = concentration
-      ? globalScope.SpellCatalog?.getDisplayName?.(concentration) || concentration
-      : "";
-    const currentStates = combatState.activeConditions.length ? getActiveStateIds() : [];
-    const conditionImmunities = states => globalScope.getActiveEffectValues?.("conditionImmunities", getEffectSources(states)) || [];
-    const before = new Set(combatState.activeConditions.length ? conditionImmunities(currentStates).map(item => item.value) : []);
-    const prevented = combatState.activeConditions.length
-      ? conditionImmunities([...currentStates, id]).filter(item =>
-        !before.has(item.value) && combatState.activeConditions.includes(item.value))
-      : [];
-    const conditions = prevented.map(item => ({
-      id: item.value,
-      label: getConditionData().find(condition => condition.key === item.value)?.zh || item.value,
-      sources: item.sources
-    }));
-    const temporaryHp = data?.temporaryHp ?? definition.start?.temporaryHp ?? 0;
-    const hasGrantPreview = ["user-class", "user-subclass", "user-feat", "user-race", "user-work"].includes(definition.owner?.kind);
-    const stateGrants = hasGrantPreview ? getEffectSources([id]).filter(entry => entry.state === id) : [];
-    const preview = hasGrantPreview ? {
-      blocksCasting: definition.blocksCasting === true,
-      effects: globalScope.UserContent?.formatStateGrantSummary?.(stateGrants) || []
-    } : null;
-    const token = JSON.stringify([id, startLabel, resource?.key, resource?.label, resource?.points, resource?.remaining, resource?.cost, concentration,
-      conditions, temporaryHp, combatState.temporaryHp, data?.record, preview, stateGrants.map(({ source, effects }) => [source.id, effects])]);
-    return { ok: true, definition, resourceOption, resource, startLabel, spellName, conditions, temporaryHp, data, preview, token };
-  }
-
-  function startState(id, options = {}) {
-    const details = getStateStartDetails(id, options);
-    if (!details.ok) return { ok: false, message: details.message };
-    if (options.token !== undefined && options.token !== details.token)
-      return { ok: false, message: "角色狀態已變更，請重新開啟確認視窗。" };
-    const { resourceOption, startLabel, spellName, conditions, temporaryHp, data } = details;
-    const remaining = resourceOption && globalScope.TabletopActions?.consumeActionResource(resourceOption, { deferUpdate: true });
-    if (resourceOption && !remaining) return { ok: false, message: "剩餘資源已變更，請重新開啟確認視窗。" };
-    if (spellName) setConcentrationSpellId("", "", { silent: true });
-    if (data?.record.by === "self") setConcentrationSpellId("polymorph", "", { silent: true });
-    combatState.activeStates.push(data?.record || { id });
-    if (conditions.length) {
-      const immune = new Set(conditions.map(item => item.id));
-      updateActiveConditions(combatState.activeConditions.filter(key => !immune.has(key)));
-    }
-    if (temporaryHp > combatState.temporaryHp) combatState.temporaryHp = temporaryHp;
-    undoSnapshot = null;
-    if (remaining?.changedControl) dispatchCanonicalCastUpdate(remaining.changedControl);
-    const message = "已" + startLabel + (remaining ? "，" + remaining.label + "剩餘 " + remaining.remaining + "／" + remaining.maximum : "") + "。"
-      + (spellName ? spellName + "的專注結束。" : "")
-      + (conditions.length ? conditions.map(item => item.label).join("、") + "已解除。" : "");
-    markStateChanged(message);
-    if (data?.record.by !== "self") globalScope.AppDialog?.notify(message);
-    return { ok: true, message };
-  }
-
-  function removeStateRecord(id) {
-    const record = combatState.activeStates.find(entry => entry.id === id);
-    if (!record) return false;
-    combatState.activeStates = combatState.activeStates.filter(entry => entry.id !== id);
-    if (id === POLYMORPH_STATE_ID) {
-      combatState.temporaryHp = 0;
-      if (record.by === "self" && combatState.concentrationSpellId === "polymorph") setConcentrationSpellId("", "", { silent: true });
-    }
-    return true;
-  }
-
-  function endState(id, reason = "") {
-    if (!removeStateRecord(id)) return { ok: false, message: "這個狀態已經結束。" };
-    undoSnapshot = null;
-    const message = reason || (activeStateLabels.get(id) || "狀態") + "結束。";
-    markStateChanged(message);
-    globalScope.AppDialog?.notify(message, reason ? { tone: "warning" } : {});
-    return { ok: true, message };
-  }
-
-  function getStatesEndingAtRest(kind) {
-    const definitions = new Map(getStateDefinitions().map(definition => [definition.id, definition]));
-    return combatState.activeStates.flatMap(({ id }) => {
-      const definition = definitions.get(id);
-      const ends = kind === "longRest" ? !definition?.keepOnLongRest : definition?.endsOn?.includes("shortRest");
-      return ends ? [definition || { id, label: activeStateLabels.get(id) || "未識別狀態" }] : [];
-    });
-  }
-
-  function synchronizeActiveStates() {
-    if (!combatState.activeStates.length || restoringState) return false;
-    const definitions = new Map(getStateDefinitions().map(definition => [definition.id, definition]));
-    const messages = [];
-    for (const record of combatState.activeStates) {
-      const definition = definitions.get(record.id);
-      const label = definition?.label || activeStateLabels.get(record.id) || record.id;
-      let message = "";
-      if (!definition || definition.derived) message = "角色沒有" + label + "這項能力了，" + label + "結束。";
-      else if (record.id === POLYMORPH_STATE_ID) message = globalScope.TabletopPolymorph?.endReason(record, combatState);
-      else {
-        const ends = definition.endsOn || [];
-        const reason = ends.find(trigger => {
-          switch (trigger) {
-            case "incapacitated": return isCharacterIncapacitated();
-            case "unconscious": return combatState.activeConditions.includes("unconscious");
-            case "heavyArmor": return isWearingHeavyArmor();
-            case "armor": return !canApplyMageArmor();
-            default: return false;
-          }
-        });
-        if (reason) message = stateEndMessages[reason] + "，" + label + "結束。";
-      }
-      if (!message) continue;
-      removeStateRecord(record.id);
-      messages.push(message);
-    }
-    if (combatState.concentrationSpellId) {
-      const blocker = combatState.activeStates.map(record => definitions.get(record.id))
-        .find(definition => definition?.blocksCasting && definition.endsConcentration);
-      if (blocker) {
-        const spellId = combatState.concentrationSpellId;
-        const spell = globalScope.SpellCatalog?.getDisplayName?.(spellId) || spellId;
-        setConcentrationSpellId("", "", { silent: true });
-        messages.push(blocker.activeLabel + "不能維持專注，" + spell + "的專注結束。");
-      }
-    }
-    for (const message of messages) globalScope.AppDialog?.notify(message, { tone: "warning" });
-    return messages.length > 0;
   }
 
   function normalizeCombatState(data = {}) {
@@ -1162,14 +809,6 @@
     };
   }
 
-  function getConcentrationSpellId() {
-    return combatState.concentrationSpellId;
-  }
-
-  function getEndedConcentrations() {
-    return combatState.endedConcentrations.map(entry => Object.freeze({ ...entry }));
-  }
-
   function getCharacterName() {
     return combatState.characterName;
   }
@@ -1227,103 +866,6 @@
     }
   }
 
-  function setConcentrationSpellId(spellId, message = "", { silent = false } = {}) {
-    const normalizedId = normalizeConcentrationSpellId(spellId);
-    if (combatState.concentrationSpellId === normalizedId) return false;
-    const previousId = combatState.concentrationSpellId;
-    if (previousId && normalizedId) {
-      combatState.endedConcentrations = [
-        ...combatState.endedConcentrations,
-        {
-          id: createConcentrationNoticeId(previousId, normalizedId),
-          spellId: previousId,
-          replacementSpellId: normalizedId
-        }
-      ].slice(-ENDED_CONCENTRATION_LIMIT);
-    }
-    combatState.concentrationSpellId = normalizedId;
-    if (!silent) markStateChanged(message);
-    return true;
-  }
-
-  function stopConcentration(message = "已停止專注。") {
-    return setConcentrationSpellId("", message);
-  }
-
-  function dismissEndedConcentration(noticeId, message = "已關閉專注提醒。") {
-    const normalizedId = typeof noticeId === "string" ? noticeId.trim() : "";
-    const next = combatState.endedConcentrations.filter(entry => entry.id !== normalizedId);
-    if (!normalizedId || next.length === combatState.endedConcentrations.length) return false;
-    combatState.endedConcentrations = next;
-    markStateChanged(message);
-    return true;
-  }
-
-  function canApplyMageArmor() {
-    if (getShapeForm() && getShapeEquipment().armor !== "wear") return true;
-    const armorName = document.getElementById("armor")?.value || "";
-    return !armorName || Boolean(globalScope.isShieldItem?.(armorName));
-  }
-
-  // 持續效果的數值與名稱來自法術目錄。這裡保留各自的存檔鍵、顯示順序與解除流程。
-  // 部分純邏輯測試會單獨載入本檔，不初始化網站的法術目錄。
-  const mageArmorRule = globalScope.SpellCatalog?.getPersistentEffect?.("mage-armor");
-  const barkskinRule = globalScope.SpellCatalog?.getPersistentEffect?.("barkskin");
-  const longstriderRule = globalScope.SpellCatalog?.getPersistentEffect?.("longstrider");
-  const shillelaghRule = globalScope.SpellCatalog?.getPersistentEffect?.("shillelagh");
-
-  function getMageArmorEffect() {
-    const dexterity = getShapeForm()?.abilities.dex ?? readAbilityScore("dex") ?? 10;
-    const modifier = globalScope.calculateAbilityModifier(dexterity);
-    // 法師護甲取代護甲的計算，戒指、斗篷等魔法物品的加值仍要算（荒野形態依變身時「其他」格的選擇）。
-    const magicBonus = getMagicEffects()?.ac.other || 0;
-    return { active: combatState.mageArmorActive, ac: mageArmorRule.unarmoredBaseAc + modifier + magicBonus, dexterityModifier: modifier };
-  }
-
-  function shillelaghSummary({ weaponDamage, duration }) {
-    const shortDie = formula => formula.replace(/^1d/u, "d");
-    const upgrades = weaponDamage.upgrades.map(({ level, die }) => `${level} 級起 ${shortDie(die)}`).join("、");
-    return `${weaponDamage.weapons.join("或")}改用施法屬性與 ${shortDie(weaponDamage.formula)} 傷害骰（${upgrades}）；持續 ${duration}，請手動解除；放開武器或再次施放會結束。`;
-  }
-
-  const PERSISTENT_SPELL_EFFECTS = Object.freeze([
-    mageArmorRule && { ...mageArmorRule, stateKey: "mageArmorActive", stat: "AC", note: "AC",
-      summary: `AC＝${mageArmorRule.unarmoredBaseAc}＋敏捷調整值；持續 ${mageArmorRule.duration}，請手動解除；穿上護甲會結束。` },
-    barkskinRule && { ...barkskinRule, stateKey: "barkskinActive", stat: "AC", note: `AC 至少 ${barkskinRule.acMinimum}`,
-      summary: `AC 不足 ${barkskinRule.acMinimum} 時視為 ${barkskinRule.acMinimum}；持續 ${barkskinRule.duration}，請手動解除。` },
-    longstriderRule && { ...longstriderRule, stateKey: "longstriderActive", stat: "速度", note: `速度 +${longstriderRule.speedBonus} 呎`,
-      summary: `速度增加 ${longstriderRule.speedBonus} 呎；持續 ${longstriderRule.duration}，請手動解除。` },
-    shillelaghRule && { ...shillelaghRule, stateKey: "shillelaghActive", stat: "武器", selfOnly: true,
-      weaponDamageTypeChoice: "shillelagh", summary: shillelaghSummary(shillelaghRule) }
-  ].filter(Boolean).map(Object.freeze));
-
-  // 橡棍術生效的一手（sheet-weapon-rules.js 的 getActiveShillelaghHand）；未生效或手上沒有短棒、長棍時為 null。
-  function getActiveShillelaghHand() {
-    return combatState.shillelaghActive ? globalScope.getActiveShillelaghHand?.() || null : null;
-  }
-
-  // 施放橡棍術的條件：手上有短棒或長棍，且沒有昏迷（昏迷時手上的東西會掉落）。回傳不能施放的原因，可以時為空字串。
-  function getShillelaghCastBlocker() {
-    if (combatState.activeConditions.includes("unconscious")) return `昏迷時手上的東西會掉落，不能套用${shillelaghRule.name}。`;
-    const weapons = shillelaghRule.weaponDamage.weapons.join("或");
-    return globalScope.getActiveShillelaghHand?.() ? "" : `手上沒有${weapons}，不能套用${shillelaghRule.name}。請先在裝備頁持用${weapons}。`;
-  }
-
-  function getPersistentSpellEffects() {
-    return PERSISTENT_SPELL_EFFECTS.map(effect => ({ ...effect, active: combatState[effect.stateKey] }));
-  }
-
-  function setPersistentSpellEffect(spellId, active) {
-    const effect = PERSISTENT_SPELL_EFFECTS.find(item => item.spellId === spellId);
-    if (!effect) return false;
-    if (spellId === "mage-armor") return setMageArmorActive(active);
-    const next = active === true;
-    if (combatState[effect.stateKey] === next) return false;
-    combatState[effect.stateKey] = next;
-    markStateChanged(`已${next ? "啟用" : "解除"}${effect.name}。`);
-    return true;
-  }
-
   // 暫時改變的數值（荒野形態、樹膚術、大步奔行、法師護甲）：綠字，來源寫在數值下面的一行說明（renderStatEffectNote；5e 使用者決定，
   // 取代以前接在數字後面的「(狼)」「(樹膚)」）。有來源時這一格的報讀說明指到那一行（aria-describedby）。
   function renderEffectStat(element, text, sources = []) {
@@ -1374,15 +916,6 @@
     const strong = document.createElement("strong");
     strong.textContent = "綠字";
     note.replaceChildren(strong, document.createTextNode(`＝${parts.join("；")}`));
-  }
-
-  function setMageArmorActive(active) {
-    const next = active === true;
-    if (next && !canApplyMageArmor()) return false;
-    if (combatState.mageArmorActive === next) return false;
-    combatState.mageArmorActive = next;
-    markStateChanged(`已${next ? "啟用" : "解除"}${mageArmorRule.name}。`);
-    return true;
   }
 
   function getRestContext({ includeCraftedExpiration = false, kind = "" } = {}) {
@@ -2162,52 +1695,6 @@
       deathSaveChanged
       || sacrificeChanged
     );
-  }
-
-  function interruptIncapacitatedConcentration() {
-    if (!isCharacterIncapacitated() || !combatState.concentrationSpellId) return false;
-    combatState.concentrationSpellId = "";
-    globalScope.AppDialog?.notify("你因失能失去專注。", { tone: "warning" });
-    return true;
-  }
-
-  function updateActiveConditions(keys, previous = combatState.activeConditions) {
-    const next = normalizeActiveConditions(keys);
-    const changed = JSON.stringify(previous) !== JSON.stringify(next);
-    combatState.activeConditions = next;
-    interruptIncapacitatedConcentration();
-    // 昏迷時手上的東西掉落，橡棍術隨之結束（放開武器即結束）。
-    const droppedShillelagh = next.includes("unconscious") && combatState.shillelaghActive;
-    if (droppedShillelagh) combatState.shillelaghActive = false;
-    if (next.includes("unconscious") && !previous.includes("unconscious")) {
-      // 主手、副手（主手 2）與主手 2 的盾牌清空、回到物品欄，記下原本的選擇讓醒來後撿回；還原存檔時不動角色卡。
-      const dropped = restoringState ? null : globalScope.dropHeldEquipment?.() || null;
-      if (dropped) combatState.droppedHands = normalizeDroppedHands(dropped.saved);
-      const items = dropped?.labels?.length ? `：${dropped.labels.join("、")}` : "";
-      globalScope.AppDialog?.notify(`你手上的東西因昏迷掉落${items}${droppedShillelagh ? `，${shillelaghRule.name}結束` : ""}。`, { tone: "warning" });
-    }
-    return changed || droppedShillelagh;
-  }
-
-  function addActiveCondition(conditionKey) {
-    return updateActiveConditions([...combatState.activeConditions, conditionKey]);
-  }
-
-  function removeActiveCondition(conditionKey) {
-    if (!combatState.activeConditions.includes(conditionKey)) {
-      return false;
-    }
-
-    updateActiveConditions(combatState.activeConditions.filter(key => key !== conditionKey));
-    return !combatState.activeConditions.includes(conditionKey);
-  }
-
-  function enterDeathSaveCondition() {
-    const unconsciousAdded = addActiveCondition("unconscious");
-    const proneAdded = addActiveCondition("prone");
-    const incapacitatedAdded = addActiveCondition("incapacitated");
-
-    return unconsciousAdded || proneAdded || incapacitatedAdded;
   }
 
   // 荒野形態清單（character-rules.js 的 getDruidBeastForms()，由怪物資料庫的同步索引算出）裡的形態才會在跑團顯示、可以變形。
@@ -7321,7 +6808,8 @@
   const session = {
     get combatState() { return combatState; },
     get undoSnapshot() { return undoSnapshot; },
-    set undoSnapshot(value) { undoSnapshot = value; }
+    set undoSnapshot(value) { undoSnapshot = value; },
+    get restoringState() { return restoringState; }
   };
 
   const {
@@ -7334,6 +6822,24 @@
     removeCustomResource
   } = createTabletopResourcePools(globalScope, session, {
     toBoundedInteger, toNonNegativeInteger, stableKeyHash, getRestContext, markStateChanged
+  });
+
+  const {
+    normalizeEndedConcentrations, normalizeConcentrationSpellId, getExhaustionEffects, getConditionData,
+    getHazardData, getTrackableStatusData, normalizeActiveConditions, POLYMORPH_STATE_ID,
+    normalizeActiveStates, getStateDefinitions, getActiveStateRecord, updateActiveStateRecord,
+    getActiveStateIds, isStateActive, getEffectSources, getCastingBlocker, getStateStartDetails, startState,
+    removeStateRecord, endState, getStatesEndingAtRest, synchronizeActiveStates, getConcentrationSpellId,
+    getEndedConcentrations, setConcentrationSpellId, stopConcentration, dismissEndedConcentration,
+    canApplyMageArmor, mageArmorRule, barkskinRule, longstriderRule, shillelaghRule, getMageArmorEffect,
+    PERSISTENT_SPELL_EFFECTS, getActiveShillelaghHand, getShillelaghCastBlocker, getPersistentSpellEffects,
+    setPersistentSpellEffect, setMageArmorActive, interruptIncapacitatedConcentration,
+    updateActiveConditions, addActiveCondition, removeActiveCondition, enterDeathSaveCondition
+  } = createTabletopEffects(globalScope, session, {
+    toBoundedInteger, stableKeyHash, dispatchCanonicalCastUpdate, normalizeDroppedHands, readAbilityScore,
+    getMagicEffects, isWildShapeCastingBlocked, getDruidForm, getActiveTransformationProfile,
+    getShapeEquipment, getShapeForm, markStateChanged, getClassEntries, getClassEntry, isWearingHeavyArmor,
+    isCharacterIncapacitated
   });
 
   const {
