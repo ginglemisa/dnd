@@ -4,8 +4,13 @@
 	  (function () {
 	    const themeKey = "dnd.theme.v1";
 	    const local = Object.freeze({
-	      getItem(key) {
-	        try { return localStorage.getItem(key); } catch (_error) { return null; }
+	      // 搬遷或覆寫前用 strict 區分「沒有資料」和「暫時無法讀取」。
+	      getItem(key, options) {
+	        try { return localStorage.getItem(key); }
+	        catch (error) {
+	          if (options?.strict) throw error;
+	          return null;
+	        }
 	      },
 	      setItem(key, value) {
 	        try { localStorage.setItem(key, value); return true; } catch (_error) { return false; }
@@ -26,11 +31,11 @@
     let guard = null;
     let characterScope = null;
     const guarded = Object.freeze({
-      getItem(key) {
+      getItem(key, options) {
         const value = guard?.read(key);
         if (value !== undefined) return value;
         const scoped = characterScope?.read(key);
-        return scoped === undefined ? local.getItem(key) : scoped;
+        return scoped === undefined ? local.getItem(key, options) : scoped;
       },
       setItem(key, value) { return guard?.write(key, String(value)) ?? characterScope?.write(key, String(value)) ?? local.setItem(key, value); },
       removeItem(key) { return guard?.write(key, null) ?? characterScope?.write(key, null) ?? local.removeItem(key); },
@@ -42,7 +47,7 @@
     const demo = new URL(location.href).searchParams.get("demoTour");
     window.demoTour = !isSharePage && ["sheet", "tabletop"].includes(demo) ? { kind: demo } : null;
     const storage = !isSharePage && !window.demoTour ? guarded : Object.freeze({
-	      getItem(key) { return deviceKeys.has(key) ? local.getItem(key) : pageOnly.get(key) ?? null; },
+	      getItem(key, options) { return deviceKeys.has(key) ? local.getItem(key, options) : pageOnly.get(key) ?? null; },
 	      setItem(key, value) {
 	        if (deviceKeys.has(key)) return local.setItem(key, value);
 	        pageOnly.set(key, String(value));
@@ -181,7 +186,7 @@
   <script src="workspace-characters.js?v=20261213-guides" defer></script>
   <script src="workspace-backup.js?v=20261212-homebrew" defer></script>
   <script src="workspace-ui.js?v=20261213-guides" defer></script>
-  <script src="workspace-app.js?v=20261213-guides" defer></script>
+  <script src="workspace-app.js?v=20261214-legacy" defer></script>
   <script src="share-short.js?v=20261204-workspace" defer></script>
   <script src="tabletop-resolution.js?v=20261211-weapon-actions" defer></script>
   <script src="tabletop-resolution-editor.js?v=20261205-spell-scaling" defer></script>
@@ -215,7 +220,7 @@
   <script src="user-content-editor-creature.js?v=20261214-content6" defer></script>
   <script src="user-content-editor-item.js?v=20261214-content6" defer></script>
   <script src="user-content-overview.js?v=20261214-content6" defer></script>
-  <script src="user-content.js?v=20261214-content7" defer></script>
+  <script src="user-content.js?v=20261214-legacy" defer></script>
   <script src="user-class-editor.js?v=20261212-homebrew-ux" defer></script>
   <script src="adventure-journal.js?v=20261206-share-attachments" defer></script>
   <script src="tabletop-casting.js?v=20261214-tabletop" defer></script>

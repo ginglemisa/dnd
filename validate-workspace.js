@@ -188,6 +188,35 @@ async function verifyLegacyMigrationRetry(browser, url) {
   } finally { await context.close(); }
 }
 
+async function verifyLegacyLibraryReadFailure(browser, url) {
+  const page = await browser.newPage();
+  const library = sample();
+  const key = "dnd.userContentLibrary.v1";
+  try {
+    await page.addInitScript(({ key, library }) => {
+      if (sessionStorage.getItem("seeded-library")) return;
+      sessionStorage.setItem("seeded-library", "yes");
+      localStorage.setItem(key, JSON.stringify(library));
+      localStorage.setItem("dndchar_autosave_v1", JSON.stringify({ __saveVersion: 9, class: library.classes[0].id, level: "3" }));
+      const read = Storage.prototype.getItem;
+      Storage.prototype.getItem = function (name) {
+        if (this === localStorage && name === key) throw new DOMException("Synthetic read failure", "SecurityError");
+        return read.call(this, name);
+      };
+    }, { key, library });
+    await page.goto(url);
+    const home = page.locator("#workspace-home");
+    await home.getByRole("heading", { name: "無法開啟本機資料", exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => Twd20Data.readLibrary().then(item => item.value)), null, "房規讀取失敗不得遷入空庫");
+    assert.deepEqual(await page.evaluate(() => WorkspaceCharacters.list()), []);
+    assert.equal(await page.evaluate(() => UserContent.replaceLibrary({ version: UserContent.VERSION }).reason), "invalid");
+    await enterHome(page, url);
+    assert.deepEqual(await page.evaluate(key => JSON.parse(dndStorage.raw.getItem(key)), key), library);
+    assert.deepEqual(await page.evaluate(() => WorkspaceCharacters.list().then(roles => roles.map(role => role.state.class))), [classId]);
+    assert.deepEqual(await page.evaluate(() => UserContent.getLibrary().classes.map(item => item.id)), [classId]);
+  } finally { await page.close(); }
+}
+
 async function verifyDamagedLegacyAutosave(browser, url) {
   const saveKey = "dndchar_autosave_v1";
   const protectedKey = "dndchar_autosave_protected_v1";
@@ -1102,6 +1131,7 @@ async function main() {
       await verifyRebuiltCharacterFields(browser, url);
       await verifyGuideSettings(browser, url);
       await verifyLegacyMigrationRetry(browser, url);
+      await verifyLegacyLibraryReadFailure(browser, url);
       await verifyDamagedLegacyAutosave(browser, url);
       await verifySharedFirstMigration(browser, url);
       await verifyEquipmentRemaps(browser, url);

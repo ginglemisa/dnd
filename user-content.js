@@ -320,9 +320,11 @@ const UserLibraryFormat = (() => {
     if (session.workspaceOptions) {
       return { status: session.libraryStatus, library: workspaceLibrary ? copyState(workspaceLibrary) : null };
     }
-    let raw = null;
-    try { raw = globalScope.dndStorage?.getItem(LIBRARY_KEY) ?? null; } catch (_error) { raw = null; }
-    return inspectLibrarySnapshot(raw);
+    let raw;
+    try { raw = globalScope.dndStorage.getItem(LIBRARY_KEY, { strict: true }); }
+    catch (_error) { return { status: "invalid", library: null }; }
+    // LocalStorage 只有 null 代表不存在。不能讓缺少回傳值也通過快照的空庫判斷。
+    return raw === null || typeof raw === "string" ? inspectLibrarySnapshot(raw) : { status: "invalid", library: null };
   }
 
   // 換上一份已驗證的內容庫：先拿下上一次掛的，再掛新的。

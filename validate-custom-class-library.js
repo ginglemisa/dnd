@@ -311,6 +311,25 @@ const unusedSpell = { ...craftedSpell, spellId: unusedSpellId, nameZh: "亮面�
 verifyUserValidation({ api, inside, own, readStored: () => stored });
 
 {
+  const original = stored;
+  const mounted = own(api.getLibrary());
+  const read = context.dndStorage.getItem;
+  for (const failedRead of [() => { throw new Error("storage unavailable"); }, () => undefined]) {
+    context.dndStorage.getItem = failedRead;
+    assert.equal(api.load(), "invalid", "讀取失敗不能卸下現有作品、改掛空庫");
+    assert.equal(api.getExportState(), null);
+    assert.equal(replace({ version: api.VERSION }).reason, "invalid");
+    assert.equal(merge({ version: api.VERSION, classes: [record] }).reason, "invalid");
+    assert.equal(api.mergeLegacyState(inside({ version: api.VERSION, classes: [record] })).reason, "skipped");
+    assert.equal(stored, original, "只有讀取失敗、仍可寫入時也須保留原始資料");
+    assert.deepEqual(own(api.getLibrary()), mounted);
+  }
+  context.dndStorage.getItem = read;
+  assert.equal(api.load(), "ok");
+  assert.deepEqual(own(api.getExportState()), mounted);
+}
+
+{
   const spellcasting = { ...caster.spellcasting, spells: [craftedSpellId] };
   const native = { ...caster, spellcasting, features: caster.features.map(feature => feature.n === 1
     ? { ...feature, spellSeq: 1, spells: [{ n: 1, spell: craftedSpellId, use: "shortRest" }] } : feature) };
