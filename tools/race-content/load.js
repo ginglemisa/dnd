@@ -52,11 +52,19 @@ function checkRace(race, errors) {
   const skills = loadSkillAbilities();
   const choice = race.choice;
   const options = choice?.options || [];
+  // 草稿的欄位不能互相覆蓋。現行精靈只有一格種族技能，人類的專長另有專屬匯入流程。
+  if (race.traits.filter(trait => trait.skillChoice).length > 1) errors.push(where + "：目前只支援一個種族技能選擇");
+  if (race.sizes.length > 1 && race.sizes[0].size === race.sizes[1].size) errors.push(where + "：種族體型不可重複");
   const display = choice?.display.type;
   const traitIds = new Set();
   race.traits.forEach(trait => {
     if (traitIds.has(trait.id)) errors.push(`${where}：特質 ID「${trait.id}」重複`);
     traitIds.add(trait.id);
+    if (trait.skillChoice && trait.level > 1) errors.push(where + "：種族技能選擇須在 1 級取得");
+    if (trait.feat && (race.id !== "human" || trait.feat.key !== "human-origin" || trait.level > 1)) {
+      errors.push(where + "：目前只支援人類 1 級的起源專長選擇（human-origin）");
+    }
+    if (trait.spells && !choice) errors.push(where + "：目前種族法術須透過血統選單產生施法來源");
     if (!trait.text && !(trait.id === "darkvision" && race.darkvision)) errors.push(`${where}：特質「${trait.name}」須有 text（只有 id 為 darkvision 且種族有 darkvision 時可省略）`);
     if (trait.afterChoice && !trait.choice) errors.push(`${where}：特質「${trait.name}」有 afterChoice 時須寫 choice: true`);
     if (trait.afterChoice && display !== "lineage-table") errors.push(`${where}：afterChoice 只能接在 lineage-table 表格之後`);
@@ -85,6 +93,9 @@ function checkRace(race, errors) {
     values.add(option.value);
     if (drafts.has(optionDraftValue(option))) errors.push(`${at}：快速創角的值「${optionDraftValue(option)}」重複`);
     drafts.add(optionDraftValue(option));
+    if (["lineage", "legacy"].includes(choice.draftField) !== Boolean(option.quickBuildIntro)) {
+      errors.push(at + "：draftField 為 lineage 或 legacy 時須寫 quickBuildIntro，其他選項不使用");
+    }
     if (option.description && !option.short) errors.push(`${at}：有 description 時須寫 short`);
     if (Boolean(option.text) !== (display === "sections")) errors.push(`${at}：text ${display === "sections" ? "必填（display 為 sections）" : "只能用在 display 為 sections"}`);
     if (option.actions && display !== "sections") errors.push(`${at}：選項的 actions 只能用在 display 為 sections`);

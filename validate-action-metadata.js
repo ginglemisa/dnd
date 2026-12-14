@@ -3674,8 +3674,17 @@ async function verifyLegacyEmptyFeatRows(browser, url) {
   } finally { await context.close(); }
 }
 
-function verifyFeatMenuOrder() {
+function verifyFeatContent() {
   const { sortByMenuOrder } = require("./tools/content/menu-order");
+  const { createSchemaValidators } = require("./tools/content/yaml");
+  const validate = createSchemaValidators(["feature", "feat"]).feat;
+  const base = { id: "新專長", source: "extended", effects: [{ name: "效果", text: "說明。" }] };
+  for (const type of ["origin", "style", "general", "epic"]) {
+    const needsIntro = type === "origin" || type === "style";
+    assert.equal(validate({ ...base, type }), !needsIntro);
+    assert.equal(validate({ ...base, type, quickBuildIntro: "簡介。" }), needsIntro);
+    assert.equal(validate({ ...base, type, quickBuildIntro: " " }), false);
+  }
   const feats = new Map([
     ["乙", { file: "b.yaml" }], ["甲", { file: "a.yaml" }],
     ["先", { file: "c.yaml", menuOrder: 10 }], ["後", { file: "d.yaml", menuOrder: 20 }]
@@ -8489,7 +8498,7 @@ async function verifyRageStateLifecycle(browser, url) {
 }
 
 async function main() {
-  verifyFeatMenuOrder();
+  verifyFeatContent();
   verifyUserDiceTemplates();
   verifyUserGrantShapes();
   const root = __dirname;

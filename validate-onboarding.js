@@ -2096,9 +2096,15 @@ function verifyQuickBuildContent() {
   const schema = createSchemaValidators(["core-rules", "quick-build"])["quick-build"];
   assert.ok(schema(data));
   assert.equal(schema({ ...data, backgroundOrder: ["stale"] }), false);
-  assert.equal(schema({ ...data, originFeatBlurbs: { ...data.originFeatBlurbs, 熟習: "  " } }), false);
-  const feats = require("./tools/feat-content/load").loadFeats();
-  const check = changes => checkQuickBuildGuidance({ ...data, ...changes }, feats);
+  assert.equal(schema({ ...data, originFeatBlurbs: {} }), false);
+  const validateRace = createSchemaValidators(["feature", "feat", "race"]).race;
+  const elf = readYamlFile(path.join(__dirname, "content/srd/races/elf.yaml"));
+  assert.ok(validateRace(elf));
+  assert.equal(validateRace({ ...elf, quickBuildIntro: " " }), false);
+  for (const draftField of ["skill", "size", "cantrip", "feat"]) {
+    assert.equal(validateRace({ ...elf, choice: { ...elf.choice, draftField } }), false);
+  }
+  const check = changes => checkQuickBuildGuidance({ ...data, ...changes });
   check({});
   const { checkCatalogSelects } = require("./tools/content/site-sources");
   const withChoice = id => checkCatalogSelects(new Map([["elf", { id: "elf", file: "elf.yaml", choice: { id } }]]));
@@ -2108,7 +2114,7 @@ function verifyQuickBuildContent() {
   assert.deepEqual([...sortByMenuOrder(sample, "quickBuildOrder").keys()], ["b", "a", "c"]);
   sample.get("a").quickBuildOrder = 1;
   assert.throws(() => sortByMenuOrder(sample, "quickBuildOrder"), /quickBuildOrder/u);
-  for (const field of ["originFeatBlurbs", "fightingStyleIntros", "classTypeCopy", "weaponMasterySummaries", "mainHandNotes"]) {
+  for (const field of ["classTypeCopy", "weaponMasterySummaries", "mainHandNotes"]) {
     const { [Object.keys(data[field])[0]]: entry, ...others } = data[field];
     assert.throws(() => check({ [field]: { ...others, typo: entry } }),
       error => error.message.includes(field) && error.message.includes("typo"));
@@ -2681,9 +2687,11 @@ async function verifyQuickBuildSafety(browser, url) {
           const request = put.apply(this, args);
           if (this.name === "characters") {
             window.writes++;
-            this.transaction.addEventListener("complete", () => {
-              window.earlySuccess = Boolean(document.querySelector('[data-variant="quick-build-complete"]'));
-            });
+            // 先扣住 IndexedDB 的完成通知，避免在工作區已經解開 Promise 之後才觀察。
+            const complete = this.transaction.oncomplete;
+            this.transaction.oncomplete = function (event) {
+              window.finishQuickSave = () => complete.call(this, event);
+            };
             if (scenario === "abort") this.transaction.abort();
           }
           return request;
@@ -2692,16 +2700,20 @@ async function verifyQuickBuildSafety(browser, url) {
       }, scenario);
       await page.locator("[data-import-mobile-card]").click();
       await page.getByRole("button", { name: "刪除並匯入", exact: true }).click();
+      if (scenario === "commit") {
+        await page.waitForFunction(() => Boolean(window.finishQuickSave));
+        assert.equal(await page.locator('[data-variant="quick-build-complete"]').count(), 0, "角色提交前不能顯示成功");
+        await page.evaluate(() => window.finishQuickSave());
+      }
       await page.waitForFunction(() => document.querySelector(".app-dialog__header h2")?.textContent.startsWith("角色卡"));
       const after = await page.evaluate(async () => {
         window.undoQuickFailure();
         const active = WorkspaceCharacters.getActive();
         return { active, stored: await WorkspaceCharacters.get(active.id), state: collectStateObject(),
-          completed: Boolean(document.querySelector('[data-variant="quick-build-complete"]')), writes, earlySuccess: window.earlySuccess };
+          completed: Boolean(document.querySelector('[data-variant="quick-build-complete"]')), writes };
       });
       assert.equal(after.completed, scenario === "commit", scenario);
       assert.equal(after.writes, scenario === "exception" ? 0 : 1);
-      if (scenario === "commit") assert.equal(after.earlySuccess, false, "角色提交前不能顯示成功");
       assert.deepEqual(after.active, after.stored);
       assert.deepEqual(after.state, after.stored.state);
       if (scenario !== "commit") {

@@ -3,6 +3,9 @@ id: 防禦
 menuOrder: 260
 source: srd
 type: style
+quickBuildIntro: |-
+  只要穿著護甲，AC（護甲等級）+1，更難被打中。
+  適合所有穿甲的戰士。
 grants: { acBonus: { value: 1, condition: armor } }
 effects:
   - name: 銅牆鐵壁

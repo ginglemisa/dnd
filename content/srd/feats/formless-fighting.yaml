@@ -3,6 +3,9 @@ id: 活俠忘形
 menuOrder: 290
 source: extended
 type: style
+quickBuildIntro: |-
+  手上的近戰武器都能丟出去攻擊（射程 20/60 呎）。
+  適合想近戰、偶爾也要遠攻的戰士。
 grants: { meleeThrown: [20, 60] }
 effects:
   - name: 飛擲百兵

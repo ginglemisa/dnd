@@ -347,10 +347,6 @@
 
   // 卡片與短評是快速創角專用文案，完成摘要的數值與血統選項取自種族內容檔。
   const RACE_CARD_DESCRIPTIONS = recommendations.raceCards;
-  const RACE_LINEAGE_DESCRIPTIONS = recommendations.lineages;
-  function raceLineageNote(value) {
-    return (RACE_LINEAGE_DESCRIPTIONS[value] || "").replace("{熟練加值}", quickBuildProficiencyBonus());
-  }
   const RACE_SIZE_HEIGHTS = recommendations.sizeHeights;
   const RACE_SIZE_NOTE = "兩者主要差在身高，照你想像中的角色選就好；移動速度和能背多重都一樣。";
   const KNOWN_PROFICIENCY_NOTE = "標示「已熟練」的技能你已經會了（例如來自背景），再選也不會更強，建議換別的。";
@@ -1526,22 +1522,13 @@
     const rules = raceRules(key);
     const choice = rules?.choice;
     const choiceMissing = choice && !raceChoiceDraftValues(key).includes(options[choice.draftField]);
-    if (key === "dragonborn" && choiceMissing) pending.push(choice.quickBuildLabel);
-    if (key === "elf") {
-      if (choiceMissing) pending.push(choice.quickBuildLabel);
-      if (!raceSkillChoices(key).includes(options.skill)) pending.push(`${raceSkillTrait(key).name}技能`);
-      const cantripChoice = raceChoiceOption(key, options)?.cantripChoice;
-      if (cantripChoice && !options.cantrip) pending.push(`${CLASS_LABELS[cantripChoice.spellList]}戲法`);
-    }
-    if (key === "gnome") {
-      if (choiceMissing) pending.push(choice.quickBuildLabel);
-    }
-    if (key === "goliath") {
-      if (choiceMissing) pending.push(choice.quickBuildLabel);
-    }
+    if (rules?.sizes.length > 1 && !rules.sizes.includes(options.size)) pending.push("體型");
+    if (choiceMissing) pending.push(choice.quickBuildLabel);
+    const skill = raceSkillTrait(key);
+    if (skill && !raceSkillChoices(key).includes(options.skill)) pending.push(key === "human" ? "技能熟練" : skill.name + "技能");
+    const cantripChoice = raceChoiceOption(key, options)?.cantripChoice;
+    if (cantripChoice && !options.cantrip) pending.push(CLASS_LABELS[cantripChoice.spellList] + "戲法");
     if (key === "human") {
-      if (!rules.sizes.includes(options.size)) pending.push("體型");
-      if (!SKILL_OPTIONS.includes(options.skill)) pending.push("技能熟練");
       if (!humanOriginFeatValues().includes(options.feat)) pending.push("起源專長");
       if ((target.acquisitions.feats || []).some(item => item.sourceType === "background" && item.name === options.feat)) pending.push("起源專長已由背景取得");
       const featOptions = isPlainObject(options.featOptions) ? options.featOptions : {};
@@ -1555,10 +1542,6 @@
         const proficiencies = Array.isArray(featOptions.proficiencies) ? featOptions.proficiencies : [];
         if (proficiencies.length !== 3 || proficiencies.some(value => !value) || new Set(proficiencies).size !== 3) pending.push("熟習的 3 項不同技能或工具");
       }
-    }
-    if (key === "tiefling") {
-      if (!rules.sizes.includes(options.size)) pending.push("體型");
-      if (choiceMissing) pending.push(choice.quickBuildLabel);
     }
     return pending;
   }
@@ -1841,25 +1824,17 @@
         note: `血統決定你吐息的傷害種類，受到同種傷害時也只會承受一半。元素相同的龍，規則效果完全一樣，挑喜歡的顏色就好。${damage ? `\n吐息造成${damage}傷害；受到${damage}傷害時減半。` : ""}`
       }));
     }
-    if (key === "elf") {
-      fields.push(choiceSelect({ note: raceLineageNote(options.lineage) }));
-      fields.push(raceSelect("skill", `${raceSkillTrait(key).name}：多熟練 1 項技能`, raceSkillChoices(key), { disabled: backgroundSkills, note: KNOWN_PROFICIENCY_NOTE }));
-      const cantripChoice = raceChoiceOption(key, options)?.cantripChoice;
-      if (cantripChoice) fields.push(raceSelectWithDetail("cantrip", `${raceChoiceOption(key, options)?.label}：自選 1 個${CLASS_LABELS[cantripChoice.spellList]}戲法`, SpellCatalog.getSpells(cantripChoice.spellList, "cantrips", NO_USER_SPELLS).map(spell => spell.spellId), { showSpellView: true, formatOption: spellNameZh, note: `戲法是小型法術，想用幾次就用幾次。每次長休後，可以換成別的${CLASS_LABELS[cantripChoice.spellList]}戲法。` }));
-    }
-    if (key === "gnome") {
-      fields.push(choiceSelect({ note: raceLineageNote(options.lineage) }));
-    }
+    if (rules.sizes.length > 1) fields.push(raceSelect("size", "體型", rules.sizes, sizeSelectOptions));
+    const selected = raceChoiceOption(key, options);
     if (key === "goliath") fields.push(raceSelectWithDetail(choice.draftField, choice.quickBuildLabel, raceChoiceDraftValues(key), { formatOption: value => { const option = choice.options.find(item => item.draftValue === value); return option ? `${option.label}（${option.name}）` : value; } }));
-    if (key === "human") {
-      fields.push(raceSelect("size", "體型", rules.sizes, sizeSelectOptions));
-      fields.push(raceSelect("skill", `${raceSkillTrait(key).name}：多熟練 1 項技能`, raceSkillChoices(key), { disabled: backgroundSkills, note: KNOWN_PROFICIENCY_NOTE }));
-      fields.push(raceFeatSelect("靈活人才：選 1 個起源專長", originFeats, { disabled: backgroundFeats, note: ORIGIN_FEAT_BLURBS[options.feat] || "起源專長是角色一開始就擁有的特殊能力。不知道選什麼的話，推薦「熟習」。" }));
+    else if (choice && key !== "dragonborn") {
+      const intro = window.getRaceText(key)?.quickBuildIntros?.[selected?.value] || "";
+      fields.push(choiceSelect({ note: intro.replace("{熟練加值}", quickBuildProficiencyBonus()) }));
     }
-    if (key === "tiefling") {
-      fields.push(raceSelect("size", "體型", rules.sizes, sizeSelectOptions));
-      fields.push(choiceSelect({ note: raceLineageNote(options.legacy) }));
-    }
+    if (raceSkillTrait(key)) fields.push(raceSelect("skill", `${raceSkillTrait(key).name}：多熟練 1 項技能`, raceSkillChoices(key), { disabled: backgroundSkills, note: KNOWN_PROFICIENCY_NOTE }));
+    const cantripChoice = selected?.cantripChoice;
+    if (cantripChoice) fields.push(raceSelectWithDetail("cantrip", `${selected.label}：自選 1 個${CLASS_LABELS[cantripChoice.spellList]}戲法`, SpellCatalog.getSpells(cantripChoice.spellList, "cantrips", NO_USER_SPELLS).map(spell => spell.spellId), { showSpellView: true, formatOption: spellNameZh, note: `戲法是小型法術，想用幾次就用幾次。每次長休後，可以換成別的${CLASS_LABELS[cantripChoice.spellList]}戲法。` }));
+    if (key === "human") fields.push(raceFeatSelect("靈活人才：選 1 個起源專長", originFeats, { disabled: backgroundFeats, note: ORIGIN_FEAT_BLURBS[options.feat] || "起源專長是角色一開始就擁有的特殊能力。不知道選什麼的話，推薦「熟習」。" }));
     const humanFeatPanel = key === "human" && options.feat === "魔法學徒" ? renderHumanMagicFeatOptions() : key === "human" && options.feat === "熟習" ? renderHumanSkilledFeatOptions() : "";
     // 歌利亞的祖源能力說明：所選血統選項的種族頁文字（純文字）。
     const ancestryOption = key === "goliath" ? raceChoiceOption(key, options) : null;
@@ -1929,7 +1904,9 @@
     if (key === "tiefling") {
       return [...basics, `邪魔遺贈：${option?.short || ""}`, `傷害抗性：${window.getDamageTypeLabel(option?.resistance)}（此傷害減半）`, darkvision, `種族法術：${raceSpellSummary(rules, option)}`];
     }
-    return [];
+    return [...basics, ...(option ? [rules.choice.quickBuildLabel + "：" + option.label] : []),
+      ...(option?.darkvision || rules.darkvision ? [darkvision] : []),
+      ...(raceSkillTrait(key) ? ["技能熟練：" + options.skill] : []), RACE_CARD_DESCRIPTIONS[key]];
   }
 
   function renderRaceComplete(body) {

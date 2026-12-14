@@ -85,11 +85,7 @@ function checkAbilityPresetKeys({ classCards, classTypes, abilityPresets }) {
   checkKeys(abilityPresets, expected, "abilityPresets");
 }
 
-// 創角只列內建內容。卡片順序與短評可以獨立編輯，涵蓋的選項須與各自的目錄一致。
-function checkQuickBuildGuidance(data, feats) {
-  const featIds = type => new Set([...feats.values()].filter(feat => feat.type === type).map(feat => feat.id));
-  checkKeys(data.originFeatBlurbs, featIds("origin"), "originFeatBlurbs");
-  checkKeys(data.fightingStyleIntros, featIds("style"), "fightingStyleIntros");
+function checkQuickBuildGuidance(data) {
   checkKeys(data.classTypeCopy, new Set(Object.keys(data.classTypes)), "classTypeCopy");
   const weapons = loadEquipmentData().EQUIPMENT_WEAPON_DEFINITIONS;
   checkKeys(data.weaponMasterySummaries, new Set(weapons.map(weapon => weapon.mastery).filter(Boolean)), "weaponMasterySummaries");
@@ -193,7 +189,6 @@ function checkQuickBuildLoadouts(loadouts, classes) {
 
 function loadQuickBuild(classes, backgrounds, races, feats) {
   checkCatalogSelects(races);
-  const { optionDraftValue } = require("./race-content/load");
   const { pointBuy } = loadCoreRules();
   const data = read("quick-build.yaml", createSchemaValidators(["core-rules", "quick-build"])["quick-build"]);
   const fail = message => { throw new ContentError("quick-build.yaml：" + message); };
@@ -206,8 +201,7 @@ function loadQuickBuild(classes, backgrounds, races, feats) {
   checkKeys(pointBuy.presets, ids, "rules/core.yaml pointBuy.presets");
   checkKeys(data.classCards, ids, "classCards");
   checkQuickBuildLoadouts(data.loadouts, classes);
-  checkKeys(data.raceCards, new Set(races.keys()), "raceCards");
-  checkQuickBuildGuidance(data, feats);
+  checkQuickBuildGuidance(data);
   checkLevelOneDefaults(data.levelOneDefaults, classes, loadSpellCatalog());
   // 陣營的值、文字與順序沿用角色卡靜態選單，快速創角只補一句短評。
   const alignmentOptions = (readIndexSelectOptions("alignment") || []).filter(option => option.value).map(({ value, label }) => [value, label]);
@@ -226,9 +220,6 @@ function loadQuickBuild(classes, backgrounds, races, feats) {
       }
     }
   }
-  const lineages = [...races.values()].filter(race => ["lineage", "legacy"].includes(race.choice?.draftField))
-    .flatMap(race => race.choice.options.map(optionDraftValue));
-  checkKeys(data.lineages, new Set(lineages), "lineages");
   for (const id of ids) checkScores(pointBuy.presets[id], "rules/core.yaml pointBuy.presets." + id);
   checkAbilityPresetKeys(data);
   for (const [key, presets] of Object.entries(data.abilityPresets)) {
@@ -244,7 +235,13 @@ function loadQuickBuild(classes, backgrounds, races, feats) {
   const sizeHeights = Object.fromEntries([...races.values()].filter(race => race.sizes.length > 1)
     .map(race => [race.id, Object.fromEntries(race.sizes.map(size => [size.size, size.height]))]));
   const backgroundOrder = [...sortByMenuOrder(backgrounds, "quickBuildOrder").keys()];
-  return { backgroundOrder, ...data, sizeHeights, alignmentOptions, alignmentDescriptions, weaponMasterySummaries };
+  const raceCards = Object.fromEntries([...races].map(([id, item]) => [id, item.quickBuildIntro]));
+  const intros = type => Object.fromEntries([...feats.values()].filter(feat => feat.type === type)
+    .map(feat => [feat.id, feat.quickBuildIntro]));
+  const originFeatBlurbs = intros("origin");
+  const fightingStyleIntros = intros("style");
+  return { backgroundOrder, raceCards, originFeatBlurbs, fightingStyleIntros, ...data,
+    sizeHeights, alignmentOptions, alignmentDescriptions, weaponMasterySummaries };
 }
 
 function writeCoreRules(quickBuild, options) {

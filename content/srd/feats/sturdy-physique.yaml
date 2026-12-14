@@ -3,6 +3,7 @@ id: 強韌體魄
 menuOrder: 60
 source: extended
 type: origin
+quickBuildIntro: HP 上限增加「角色等級 × 2」（1 級時 +2）。
 grants: { hitPoints: { perLevel: 2 } }
 effects:
   - name: 生命強化

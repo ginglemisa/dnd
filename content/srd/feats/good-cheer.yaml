@@ -3,6 +3,7 @@ id: 苦中作樂
 menuOrder: 90
 source: extended
 type: origin
+quickBuildIntro: 多 1 種賭具或樂器熟練；休息時陪隊友玩樂，讓他們獲得英雄激勵。
 grants: { tools: 1 }
 effects:
   - name: 消遣

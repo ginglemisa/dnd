@@ -4,7 +4,7 @@
   "title": "twD20 種族內容檔",
   "type": "object",
   "additionalProperties": false,
-  "required": ["id", "name", "source", "creatureType", "sizes", "speed", "description", "traits", "pdf"],
+  "required": ["id", "name", "quickBuildIntro", "source", "creatureType", "sizes", "speed", "description", "traits", "pdf"],
   "definitions": {
     "text": { "type": "string", "minLength": 1, "description": "寫法同職業 text 的子集：段落、「- 」清單、**粗體**、[[提示]]；不可有 HTML、數值標記、小節或表格。" },
     "level": { "type": "integer", "minimum": 1, "maximum": 20 },
@@ -97,6 +97,7 @@
       "additionalProperties": false,
       "required": ["value", "name"],
       "properties": {
+        "quickBuildIntro": {"type":"string","pattern":"\\S","description":"快速創角血統選項的純文字短評。"},
         "value": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "description": "選單值：寫進存檔、JSON 與分享網址，不可改字（列在 ID 基準檔）。" },
         "name": { "type": "string", "minLength": 1, "description": "種族頁上的名稱（表格欄名、小節標題）。" },
         "subtitle": { "type": "string", "minLength": 1, "description": "小節標題括號內的文字，例如「雲遊四方（雲巨人）」的「雲巨人」。" },
@@ -186,6 +187,7 @@
     "$schema": { "type": "string" },
     "id": { "$ref": "feature.schema.json#/definitions/id", "description": "種族 key，與存檔、分享網址的 race 值相同：不可改名。須等於檔名。" },
     "name": { "type": "string", "minLength": 1, "maxLength": 4 },
+    "quickBuildIntro": {"type":"string","pattern":"\\S","description":"快速創角卡片的純文字短評。"},
     "source": { "enum": ["srd", "extended"], "description": "內容來源。srd：出自 SRD 5.2.1；extended：本站另外撰寫。" },
     "creatureType": { "type": "string", "minLength": 1 },
     "sizes": {
@@ -216,7 +218,7 @@
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "description": "index.html 的選單 ID，也是存檔欄位名：不可改字。" },
         "label": { "type": "string", "minLength": 1, "description": "選擇的名稱（選單 aria-label、未選提醒、PDF 匯出標題）。" },
         "quickBuildLabel": { "type": "string", "minLength": 1, "description": "快速創角的欄位名稱；省略時為 label。" },
-        "draftField": { "type": "string", "pattern": "^[a-z]+$", "description": "快速創角草稿 raceOptions 中存放此選擇的欄位名（例如 ancestry）：進草稿，不可改字（列在 ID 基準檔）。" },
+        "draftField": { "type": "string", "pattern": "^[a-z]+$", "not": { "enum": ["skill", "size", "cantrip", "feat"] }, "description": "快速創角草稿 raceOptions 中存放此選擇的欄位名，不可占用其他選項的欄位。進草稿後不可改字（列在 ID 基準檔）。" },
         "display": {
           "type": "object",
           "additionalProperties": false,

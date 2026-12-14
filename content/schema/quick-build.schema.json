@@ -2,11 +2,10 @@
   "$id": "quick-build.schema.json",
   "type": "object", "additionalProperties": false,
   "required": [
-    "originFeatBlurbs", "classCards", "classTypes", "classTypeCopy", "raceCards", "lineages",
-    "levelOneDefaults", "fightingStyleIntros", "weaponMasterySummaries", "alignmentDescriptions", "mainHandNotes", "loadouts", "abilityPresets"
+    "classCards", "classTypes", "classTypeCopy",
+    "levelOneDefaults", "weaponMasterySummaries", "alignmentDescriptions", "mainHandNotes", "loadouts", "abilityPresets"
   ],
   "properties": {
-    "originFeatBlurbs": { "$ref": "#/definitions/textMap" },
     "classCards": { "$ref": "#/definitions/textMap" },
     "classTypeCopy": {
       "type": "object",
@@ -32,8 +31,6 @@
         }
       }
     },
-    "raceCards": { "$ref": "#/definitions/textMap" },
-    "lineages": { "$ref": "#/definitions/textMap" },
     "levelOneDefaults": {
       "type": "object",
       "additionalProperties": {
@@ -47,7 +44,6 @@
         }
       }
     },
-    "fightingStyleIntros": { "$ref": "#/definitions/textMap" },
     "weaponMasterySummaries": { "$ref": "#/definitions/textMap" },
     "alignmentDescriptions": { "$ref": "#/definitions/textMap" },
     "mainHandNotes": { "type": "object", "additionalProperties": { "$ref": "#/definitions/textMap" } },

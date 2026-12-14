@@ -3,6 +3,7 @@ id: 熟習
 menuOrder: 40
 source: srd
 type: origin
+quickBuildIntro: 多 3 項技能或工具熟練，任意組合；下方會請你選。
 repeatable: true
 skillChoice: { count: 3, from: any, orTool: true }
 effects:

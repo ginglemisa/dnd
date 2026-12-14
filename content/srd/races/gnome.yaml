@@ -1,6 +1,7 @@
 # yaml-language-server: $schema=../../schema/race.schema.json
 id: gnome
 name: 侏儒
+quickBuildIntro: 小型。黑暗中可視物；智力、感知、魅力豁免有優勢；血統帶來戲法。
 source: srd
 creatureType: 人型生物
 sizes:
@@ -17,6 +18,7 @@ choice:
   options:
     - value: forest_gnome
       name: 森林侏儒
+      quickBuildIntro: 與森林生靈淵源深厚。學會次級幻影；始終準備動物交談，可免費施展 {熟練加值} 次，長休恢復。
       text: 你學會**次級幻影**，並始終準備**動物交談**。動物交談可免費施展，次數＝熟練加值，長休後恢復；也可用法術位施展。
       spells:
         - { spell: minor-illusion, level: 1 }
@@ -25,6 +27,7 @@ choice:
         1: [次級幻影戲法, 動物交談法術, "可免費施展{proficiency}次", 長休後恢復]
     - value: rock_gnome
       name: 岩石侏儒
+      quickBuildIntro: 以巧思機關聞名。學會修復術和魔法伎倆；花 10 分鐘可做出微型發條裝置。
       text: |
         你學會**修復術**和**魔法伎倆**。
         - 花 10 分鐘可製造一個**微型發條裝置**（AC 5，HP 1），例如玩具、打火機或音樂盒

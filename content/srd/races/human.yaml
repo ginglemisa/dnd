@@ -1,6 +1,7 @@
 # yaml-language-server: $schema=../../schema/race.schema.json
 id: human
 name: 人類
+quickBuildIntro: 中型或小型。多 1 項技能熟練和 1 個起源專長；長休後可獲得重擲機會。
 source: srd
 creatureType: 人型生物
 sizes:

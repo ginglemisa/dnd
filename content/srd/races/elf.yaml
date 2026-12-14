@@ -1,6 +1,7 @@
 # yaml-language-server: $schema=../../schema/race.schema.json
 id: elf
 name: 精靈
+quickBuildIntro: 中型。黑暗中可視物；不易被魅惑；多 1 項技能熟練；傳承帶來魔法；長休只要 4 小時。
 source: srd
 creatureType: 人型生物
 sizes:
@@ -17,6 +18,7 @@ choice:
   options:
     - value: drow
       name: 卓爾血統
+      quickBuildIntro: 又稱黑暗精靈，多居地底。黑暗視覺增為 120 呎；學會舞光術，3 級妖火、5 級黑暗術。
       label: 卓爾
       darkvision: 120
       spells:
@@ -29,6 +31,7 @@ choice:
         5: [黑暗術 ◇]
     - value: high_elf
       name: 高等精靈血統
+      quickBuildIntro: 優雅高貴，天生具奧術天賦。自選 1 個法師戲法，3 級偵測魔法、5 級迷蹤步。
       label: 高等精靈
       cantripChoice: { field: high-elf-cantrip, spellList: wizard, default: prestidigitation, detail: [長休後可換成, 其他法師戲法] }
       spells:
@@ -40,6 +43,7 @@ choice:
         5: [迷蹤步 ◇]
     - value: wood_elf
       name: 木精靈血統
+      quickBuildIntro: 身手矯健，熟悉自然。速度增為 35 呎；學會德魯伊伎倆，3 級大步奔行、5 級行動無蹤。
       label: 木精靈
       speed: 35
       spells:

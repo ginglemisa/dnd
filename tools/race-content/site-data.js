@@ -206,9 +206,12 @@ function raceText(race) {
     ...(action.tabletopSuffix ? { suffix: action.tabletopSuffix } : {})
   }]));
   const hints = Object.fromEntries(race.traits.filter(trait => trait.hint).map(trait => [trait.id, trait.hint.summary]));
+  const intros = Object.fromEntries((race.choice?.options || []).filter(option => option.quickBuildIntro)
+    .map(option => [option.value, option.quickBuildIntro]));
   const pdfOptions = Object.fromEntries((race.choice?.options || []).filter(option => option.pdf).map(option => [option.value, option.pdf]));
   return {
     html: raceHtml(race),
+    ...(Object.keys(intros).length ? { quickBuildIntros: intros } : {}),
     traits,
     ...(Object.keys(options).length ? { options } : {}),
     actions,

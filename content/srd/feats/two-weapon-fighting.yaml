@@ -3,6 +3,9 @@ id: 雙武器戰鬥
 menuOrder: 280
 source: srd
 type: style
+quickBuildIntro: |-
+  兩手各拿輕型武器時，額外那一擊的傷害也能加屬性調整值。
+  適合彎刀配短劍這類組合。
 effects:
   - name: 幫撐十秒
     text: 以「輕型」武器進行額外攻擊時，傷害可加上屬性調整值。

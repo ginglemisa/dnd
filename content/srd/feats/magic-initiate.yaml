@@ -3,6 +3,7 @@ id: 魔法學徒
 menuOrder: 20
 source: srd
 type: origin
+quickBuildIntro: 學 2 個戲法和 1 個一環法術，任何職業都能施展；下方會請你選。
 repeatable: true
 grantsSpellcasting: true
 effects:

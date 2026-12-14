@@ -1,6 +1,7 @@
 # yaml-language-server: $schema=../../schema/race.schema.json
 id: orc
 name: 獸人
+quickBuildIntro: 中型。黑暗中可視物（120 呎）；可短暫加速並得到臨時 HP；HP 歸零時可改留 1 點。
 source: srd
 creatureType: 人型生物
 sizes:
