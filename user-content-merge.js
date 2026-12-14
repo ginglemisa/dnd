@@ -653,13 +653,6 @@ const createUserContentMerge = ({
     return { next };
   }
 
-  /**
-   * 只把 incoming 的作品加進內容庫（從 JSON 檔加入、沒有確認標記的匯入暫存、本機搬家）；角色資料不動。
-   * limits：數量上限怎麼算（mergeLimitFailure 的 mode：add、file、keep），預設 add。
-   * 回傳 writeLibrary 的結果加上 added（加入的 [{ kind, id, name }]）、renamed（改了編號或名稱的）、skipped（一模一樣略過的筆數）。
-   * referenceRemaps 是角色匯入可用的 [{ kind, sourceId, id }]，也包含辨認到的既有副本。
-   */
-
   function mergeReferenceRows(kind, work) {
     const result = new Map();
     const holders = kind === "classes" || kind === "subclasses" ? work.features
@@ -804,8 +797,6 @@ const createUserContentMerge = ({
     });
     return { removed, changed };
   }
-
-  /** 開發中的本機資料：autosave 裡的舊 __userContent 在內容庫是空的時併入一次。 */
 
   return Object.freeze({ planMerge, checkMerge, compareLibrary, compareLibraries, compareNormalizedLibraries });
 };

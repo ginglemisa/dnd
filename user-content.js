@@ -1,5 +1,5 @@
 /**
- * 自訂內容（全域 UserContent）：玩家自己寫的專長與自創法術，之後的自訂子職、種族、物品、背景也接在同一份資料。
+ * 自創作品的組裝與共用交易。網站各處只透過 window.UserContent 存取這份內容庫。
  *
  * - 角色用作品 ID 引用裝置共用的 IndexedDB 房規庫。單張角色備份帶完整相依作品（getBackupDependencies），
  *   分享快照只帶角色當下用到的資料（getShareState）。舊版搬遷及分享初始化仍經 dndStorage。
@@ -11,12 +11,11 @@
  *   分享頁的內容庫只留在頁面記憶體，分享模式鎖定後不能寫。
  * - 自創法術（spells，沿用已上線的 ID 前綴 custom-spell-）經 SpellCatalog.setUserSpells() 掛進法術目錄，和內建法術走同一條選擇路；
  *   編輯視窗與刪除確認在 tabletop-custom-spells.js（TabletopCustomSpells），寫入經這裡的 saveSpell()／removeSpell()。
- * - apply()／load() 把內容庫轉成和內容檔建置產物相同的形狀，掛進 featRules／featText（先拿下上一次掛的，再掛新的），
+ * - adopt() 先卸下舊作品，再由 attach() 將新作品掛入既有規則和目錄，
  *   選單、資格、跑團按鈕、PDF 等既有讀取路徑都不用另寫一套。自訂專長的 ID 是 user-feat- 加 8 碼，
  *   內建內容不得使用 user- 開頭的 ID（建置檢查，見 tools/build.js）。
  * - 使用者的文字只用 DOM API 組成 HTML（textContent、createElement），不放進 innerHTML。
- * - 頂層只宣告，不碰 DOM；編輯視窗在玩家按按鈕時才建立。index.html 以 defer 載入，排在產生檔與 character-rules.js 之後；
- *   頁面啟動時、還原角色之前由 index.html 呼叫 load()。
+ * - sheet-init.js 在還原角色前呼叫 load()。目錄模組會監聽物品欄變動，編輯視窗在玩家操作時才建立。
  */
 // 只處理版本與逐版轉換。所有步驟成功後，才交由內容庫驗證各類作品。
 const UserLibraryFormat = (() => {
@@ -131,6 +130,8 @@ const UserLibraryFormat = (() => {
     afterLibraryWrite, getExportState, getFreshEditorLibrary
   };
 
+  // 驗證、掛載與效果會互相查詢。getCharacterClasses、getCatalogs 等延遲取用的入口
+  // 只能在組裝完成後呼叫，建立模組時不要讀取角色或啟動編輯器。
   const common = createUserValidateCommon({ globalScope, format: UserLibraryFormat, kinds });
   const { WEAPON_CATEGORIES, ARMOR_TRAINING, SPELL_LEVEL_MAX, skillNames, copyState } = common;
   const grants = createUserValidateGrants({ globalScope, format: UserLibraryFormat, kinds, common });
@@ -295,7 +296,6 @@ const UserLibraryFormat = (() => {
   let workspaceRevision;
   let workspaceReadRequest = 0;
   let statusNotified = false;
-
   let watchingStorage = false;
 
   // ── 內容庫：讀、寫、合併 ──
@@ -456,6 +456,12 @@ const UserLibraryFormat = (() => {
     return writeLibrary(() => ({ next: library }));
   }
 
+  /**
+   * 只把 incoming 的作品加進內容庫（從 JSON 檔加入、沒有確認標記的匯入暫存、本機搬家）；角色資料不動。
+   * limits：數量上限怎麼算（mergeLimitFailure 的 mode：add、file、keep），預設 add。
+   * 回傳 writeLibrary 的結果加上 added（加入的 [{ kind, id, name }]）、renamed（改了編號或名稱的）、skipped（一模一樣略過的筆數）。
+   * referenceRemaps 是角色匯入可用的 [{ kind, sourceId, id }]，也包含辨認到的既有副本。
+   */
   function mergeLibrary(incoming, { limits = "add" } = {}) {
     let planned;
     const result = writeLibrary(current => {
@@ -469,6 +475,7 @@ const UserLibraryFormat = (() => {
     });
   }
 
+  /** 開發中的本機資料：autosave 裡的舊 __userContent 在內容庫是空的時併入一次。 */
   function mergeLegacyState(value) {
     if (value === undefined || value === null) return { ok: false, reason: "none" };
     const current = readStoredLibrary();

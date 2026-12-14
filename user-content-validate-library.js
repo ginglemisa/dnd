@@ -3,7 +3,7 @@
 // 正規化各類作品並核對整份候選庫的識別與相依。
 const createUserValidateLibrary = ({
   globalScope,
-  format: { isPlainObject, VERSION },
+  format: { isPlainObject, VERSION, inspect: inspectVersion },
   kinds: {
     KINDS, LIMITS, UNKNOWN_KIND_MAX, MAX_LEVEL, FEAT_ID_PATTERN, FEAT_KEYS, EXTRA_LIMIT, EXTRA_KEY_PATTERN,
     DANGEROUS_KEYS, ACTION_SEQ_MAX, RESOURCE_MAX_USES, ABILITY_LABELS, ACTION_MODES, CONTROL_CHARS, SPELL_LIMITS,
@@ -780,7 +780,7 @@ const createUserValidateLibrary = ({
    * 還沒實作的種類與頂層不認得的種類（頂層由一般物件組成的陣列）各自套數量與大小上限，接在 KINDS 後面。
    */
   function inspectLibrary(value) {
-    return UserLibraryFormat.inspect(value, validateLibrary);
+    return inspectVersion(value, validateLibrary);
   }
 
   function validateLibrary(source) {
