@@ -85,12 +85,33 @@ async function verifyCastingResource(page) {
   });
   assert.equal(spent, true);
   assert.equal(await used(), 1);
-  await submit.click();
-  await dialog.getByRole("status").filter({ hasText: "施法資源已變更" }).waitFor();
-  assert.equal(await used(), 1);
-  await submit.click();
-  await dialog.waitFor({ state: "detached" });
-  assert.equal(await used(), 2);
+
+  // 保留正式扣用邏輯，核對兩次確認都經過同一個公開入口。
+  const trace = await page.evaluateHandle(() => {
+    const original = window.TabletopMode;
+    const outcomes = [];
+    window.TabletopMode = Object.freeze({
+      ...original,
+      commitSpellCastResource(entry, selection) {
+        const result = original.commitSpellCastResource(entry, selection);
+        outcomes.push([entry.spellId, result.ok]);
+        return result;
+      }
+    });
+    return { outcomes, restore() { window.TabletopMode = original; } };
+  });
+  try {
+    await submit.click();
+    await dialog.getByRole("status").filter({ hasText: "施法資源已變更" }).waitFor();
+    assert.equal(await used(), 1);
+    await submit.click();
+    await dialog.waitFor({ state: "detached" });
+    assert.equal(await used(), 2);
+    assert.deepEqual(await trace.evaluate(log => log.outcomes), [["shield", false], ["shield", true]]);
+  } finally {
+    await trace.evaluate(log => log.restore());
+    await trace.dispose();
+  }
 }
 
 async function verifyCastingInBrowser() {
