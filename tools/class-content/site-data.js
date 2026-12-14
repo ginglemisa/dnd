@@ -35,9 +35,9 @@ const sortKeys = map => Object.fromEntries(Object.keys(map).sort().map(key => [k
 function renderEntries(classes, ids) {
   const rendered = ids.map(id => [id, renderClass(classes.get(id))]);
   const rules = ids.map((id, index) => [id, classRules(classes.get(id), rendered[index][1].appendix)]);
-  const features = rendered.map(([id, output]) => `  ${id}: ${template(output.html)}`).join(",\n");
-  const text = rendered.map(([id, output]) => `  ${id}: {\n    tabletop: ${textMap(output.tabletop, "    ")},\n    summaries: ${textMap(output.summaries, "    ")}\n  }`).join(",\n");
-  const rulesSource = rules.map(([id, data]) => `  ${id}: ${JSON.stringify(data)}`).join(",\n");
+  const features = rendered.map(([id, output]) => `  ${JSON.stringify(id)}: ${template(output.html)}`).join(",\n");
+  const text = rendered.map(([id, output]) => `  ${JSON.stringify(id)}: {\n    tabletop: ${textMap(output.tabletop, "    ")},\n    summaries: ${textMap(output.summaries, "    ")}\n  }`).join(",\n");
+  const rulesSource = rules.map(([id, data]) => `  ${JSON.stringify(id)}: ${JSON.stringify(data)}`).join(",\n");
   return { rendered, rules, features, text, rulesSource };
 }
 

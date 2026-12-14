@@ -179,7 +179,7 @@
   <script src="spell-list.js?v=20261213-rules" defer></script>
   <script src="condition.js?v=20261213-rules" defer></script>
   <script src="action-panel.js?v=20261214-actions" defer></script>
-  <script src="character-rules.js?v=20261213-restore" defer></script>
+  <script src="character-rules.js?v=20261214-catalog" defer></script>
   <script src="app-dialog.js?v=20261212-homebrew-ux" defer></script>
   <script src="subclass-control.js?v=20261206-subclass-copy" defer></script>
   <script src="workspace-data.js?v=20261204-character-journals" defer></script>
@@ -814,18 +814,6 @@
         <button type="button" class="mini-stat-label mini-stat-label--features" data-character-features-tab="creation" aria-haspopup="dialog" aria-controls="character-features-modal" aria-label="查看職業"><span data-class-field-label>職業</span><span class="field-details-arrow" aria-hidden="true">›</span></button>
         <select id="class" data-character-field>
           <option value="">待選</option>
-          <option value="barbarian">野蠻人</option>
-          <option value="bard">吟遊詩人</option>
-          <option value="cleric">牧師</option>
-          <option value="druid">德魯伊</option>
-          <option value="fighter">戰士</option>
-          <option value="monk">武僧</option>
-          <option value="paladin">聖騎士</option>
-          <option value="ranger">遊俠</option>
-          <option value="rogue">盜賊</option>
-          <option value="sorcerer">術士</option>
-          <option value="warlock">契術師</option>
-          <option value="wizard">法師</option>
         </select>
       </div>
       <div class="basic-pair-field basic-pair-field--level">
@@ -888,14 +876,6 @@
         <div class="sheet-select-caption">
           <select id="background" aria-label="背景" data-character-field>
             <option value="">待選</option>
-            <option value="acolyte">侍僧</option>
-            <option value="criminal">罪犯</option>
-            <option value="sage">賢者</option>
-            <option value="soldier">士兵</option>
-            <option value="fieldhand">耕者(擴充)</option>
-            <option value="seeker">孤芳(擴充)</option>
-            <option value="salvager">拾荒客(擴充)</option>
-            <option value="storyteller">說書人(擴充)</option>
           </select>
           <span aria-hidden="true" hidden></span>
         </div>
@@ -905,15 +885,6 @@
         <div class="race-select-control">
         <select id="race" data-character-field>
           <option value="">待選</option>
-          <option value="dragonborn">龍裔</option>
-          <option value="dwarf">矮人</option>
-          <option value="elf">精靈</option>
-          <option value="gnome">侏儒</option>
-          <option value="goliath">歌利亞</option>
-          <option value="halfling">半身人</option>
-          <option value="human">人類</option>
-          <option value="orc">獸人</option>
-          <option value="tiefling">提夫林</option>
         </select>
         </div>
       </div>
@@ -922,19 +893,7 @@
     <div id="human-origin-row" class="race-option-row race-origin-row is-hidden" data-race-option-for="human"></div>
     <div id="user-race-origin-row" class="race-option-row race-origin-row is-hidden" data-race-option-for="user-race"></div>
     <span id="dragonborn-ancestry-row" class="race-option-row is-hidden" data-race-option-for="dragonborn">
-      <select id="dragonborn-ancestry" aria-label="龍族血統" data-character-field>
-        <option value="">--請選擇龍族血統--</option>
-        <option value="black_acid">黑龍－酸</option>
-        <option value="blue_lightning">藍龍－電</option>
-        <option value="brass_fire">黃銅龍－火</option>
-        <option value="bronze_lightning">青銅龍－電</option>
-        <option value="copper_acid">赤銅龍－酸</option>
-        <option value="gold_fire">金龍－火</option>
-        <option value="green_poison">綠龍－毒</option>
-        <option value="red_fire">紅龍－火</option>
-        <option value="silver_cold">銀龍－冰</option>
-        <option value="white_cold">白龍－冰</option>
-      </select>
+      <select id="dragonborn-ancestry" data-character-field></select>
       <span id="dragonborn-breath-uses" class="dragonborn-breath-uses is-hidden" aria-label="吐息次數" aria-hidden="true" hidden>
         <span class="dragonborn-breath-uses__label">吐息次數</span>
         <input type="checkbox" id="race-ab-check1" aria-label="吐息次數 1" data-character-field>
@@ -952,30 +911,13 @@
         </select>
         <button type="button" id="high-elf-cantrip-view" class="feat-choice-view" aria-label="查看高等精靈戲法詳情" disabled>查看</button>
       </span>
-      <select id="elf-lineage" aria-label="精靈傳承" data-character-field>
-        <option value="">--請選擇精靈傳承--</option>
-        <option value="drow">卓爾</option>
-        <option value="high_elf">高等精靈</option>
-        <option value="wood_elf">木精靈</option>
-      </select>
+      <select id="elf-lineage" data-character-field></select>
     </span>
     <span id="gnome-lineage-row" class="race-option-row is-hidden" data-race-option-for="gnome">
-      <select id="gnome-lineage" aria-label="侏儒血統" data-character-field>
-        <option value="">--請選擇侏儒血統--</option>
-        <option value="forest_gnome">森林侏儒</option>
-        <option value="rock_gnome">岩石侏儒</option>
-      </select>
+      <select id="gnome-lineage" data-character-field></select>
     </span>
     <span id="goliath-ancestry-row" class="race-option-row is-hidden" data-race-option-for="goliath">
-      <select id="goliath-ancestry" aria-label="巨人裔祖源" data-character-field>
-        <option value="">--請選擇巨人裔祖源--</option>
-        <option value="cloud">雲裔</option>
-        <option value="fire">火裔</option>
-        <option value="frost">霜裔</option>
-        <option value="hill">丘陵裔</option>
-        <option value="stone">石裔</option>
-        <option value="storm">風暴裔</option>
-      </select>
+      <select id="goliath-ancestry" data-character-field></select>
       <span id="goliath-giant-ancestry-uses" class="proficiency-use-checks is-hidden" aria-label="巨人血統異能" aria-hidden="true" hidden>
         <span class="proficiency-use-checks__label">巨人血統異能</span>
         <input type="checkbox" id="goliath-giant-ancestry-check1" aria-label="巨人血統異能 1" data-character-field>
@@ -987,12 +929,7 @@
       </span>
     </span>
     <span id="tiefling-legacy-row" class="race-option-row is-hidden" data-race-option-for="tiefling">
-      <select id="tiefling-legacy" aria-label="邪魔遺贈" data-character-field>
-        <option value="">--請選擇邪魔遺贈--</option>
-        <option value="abyssal">深淵血統</option>
-        <option value="chthonic">冥界血統</option>
-        <option value="infernal">煉獄血統</option>
-      </select>
+      <select id="tiefling-legacy" data-character-field></select>
     </span>
     </div>
     <select id="character-size-select" class="race-size-select is-hidden" aria-label="角色體型" data-character-field>
@@ -1776,7 +1713,7 @@
   <script src="class-features-ui.js?v=20261213-dom"></script>
   <script src="sheet-character.js?v=20261213-restore"></script>
   <script src="sheet-proficiencies.js?v=20261213-fields"></script>
-  <script src="sheet-features.js?v=20261213-restore"></script>
+  <script src="sheet-features.js?v=20261214-catalog"></script>
   <script src="sheet-abilities.js?v=20261213-rules"></script>
 
 <script>

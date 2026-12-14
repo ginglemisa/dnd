@@ -172,7 +172,7 @@ function loadLanguageOptions() {
 // 核對表單是否支援 YAML 的選項，快速創角也沿用靜態陣營選單。首頁有變才重解析。
 let indexSource;
 let indexSelects;
-function readIndexSelectOptions(id) {
+function indexSelect(id) {
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   if (html !== indexSource) {
     const selects = DomUtils.getElementsByTagName("select", parseDocument(html).children);
@@ -180,11 +180,36 @@ function readIndexSelectOptions(id) {
       const entries = DomUtils.getElementsByTagName("option", select.children)
         .filter(option => Object.hasOwn(option.attribs, "value"))
         .map(option => ({ value: option.attribs.value, label: DomUtils.textContent(option) }));
-      return [select.attribs.id, entries];
+      return [select.attribs.id, { select, entries }];
     }));
     indexSource = html;
   }
   return indexSelects.get(id) ?? null;
+}
+
+function readIndexSelectOptions(id) {
+  return indexSelect(id)?.entries ?? null;
+}
+
+// 選項由目錄填入。表單仍須有可保存的欄位，血統還要由正確的種族控制顯示。
+function checkCatalogSelects(races) {
+  const { ContentError } = require("./errors");
+  function check(id, owner) {
+    const entry = indexSelect(id);
+    const where = (owner ? owner.file + "：" : "") + "index.html #" + id;
+    if (!entry || !Object.hasOwn(entry.select.attribs, "data-character-field")) {
+      throw new ContentError(where + " 缺少可存檔的 select");
+    }
+    const { select, entries } = entry;
+    if (owner && select.parent?.attribs?.["data-race-option-for"] !== owner.id) {
+      throw new ContentError(where + " 不在對應的種族選項列");
+    }
+    if (owner ? entries.length : entries.length !== 1 || entries[0].value !== "") {
+      throw new ContentError(where + " 的內容選項由 YAML 產生，主選單只保留空白項，血統選單留空");
+    }
+  }
+  for (const id of ["class", "background", "race"]) check(id);
+  for (const race of races.values()) if (race.choice) check(race.choice.id, race);
 }
 
 // equipment-content.generated.js 的裝備清單（魔法物品檢查基本款用）；只讀不複製。
@@ -213,4 +238,4 @@ function loadBeastCompanionCriteria() {
   return loadCharacterRules().getBeastCompanionCriteria(companion, companion.crCaps[companion.crCaps.length - 1].level);
 }
 
-module.exports = { ROOT, crValue, loadBeastCompanionCriteria, loadDiceTemplateParser, isUserTextName, loadMagicItemCatalog, loadEquipmentData, useEquipmentContent, loadInventory, loadInventoryCatalog, useBestiaryContent, loadTipTables, loadWildShapeBeasts, loadReferenceOnlyBeasts, loadSkillAbilities, loadRollModeTargets, loadConditionLabels, contentSourceLabel, contentSourceName, contentSourceNotice, damageTypeLabel, featTypeLabel, featTypeMinLevel, useSpellContent, loadSpellCatalog, loadToolCatalog, loadPackNames, loadLanguageOptions, readIndexSelectOptions };
+module.exports = { ROOT, crValue, loadBeastCompanionCriteria, loadDiceTemplateParser, isUserTextName, loadMagicItemCatalog, loadEquipmentData, useEquipmentContent, loadInventory, loadInventoryCatalog, useBestiaryContent, loadTipTables, loadWildShapeBeasts, loadReferenceOnlyBeasts, loadSkillAbilities, loadRollModeTargets, loadConditionLabels, contentSourceLabel, contentSourceName, contentSourceNotice, damageTypeLabel, featTypeLabel, featTypeMinLevel, useSpellContent, loadSpellCatalog, loadToolCatalog, loadPackNames, loadLanguageOptions, readIndexSelectOptions, checkCatalogSelects };

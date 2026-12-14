@@ -12,6 +12,8 @@
     "$schema": { "type": "string" },
     "id": { "$ref": "feature.schema.json#/definitions/id", "description": "背景 key，與存檔、分享網址的 background 值相同：不可改名。須等於檔名。" },
     "name": { "type": "string", "minLength": 1, "maxLength": 4, "description": "背景名稱（最多四字，同自訂背景）。" },
+    "menuOrder": { "type": "integer", "minimum": 1, "maximum": 9007199254740991, "description": "角色卡選單順位。省略時依檔名附加於末尾。" },
+    "quickBuildOrder": { "type": "integer", "minimum": 1, "maximum": 9007199254740991, "description": "快速創角卡片順位。省略時依檔名附加於末尾。" },
     "source": { "enum": ["srd", "extended"], "description": "內容來源。srd：出自 SRD 5.2.1；extended：本站另外撰寫（選單名稱與背景頁加上來源標籤，背景頁顯示說明）。" },
     "abilities": {
       "type": "array",

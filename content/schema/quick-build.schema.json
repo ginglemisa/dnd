@@ -2,11 +2,10 @@
   "$id": "quick-build.schema.json",
   "type": "object", "additionalProperties": false,
   "required": [
-    "backgroundOrder", "originFeatBlurbs", "classCards", "classTypes", "classTypeCopy", "raceCards", "lineages",
+    "originFeatBlurbs", "classCards", "classTypes", "classTypeCopy", "raceCards", "lineages",
     "levelOneDefaults", "fightingStyleIntros", "weaponMasterySummaries", "alignmentDescriptions", "mainHandNotes", "loadouts", "abilityPresets"
   ],
   "properties": {
-    "backgroundOrder": { "$ref": "#/definitions/choices" },
     "originFeatBlurbs": { "$ref": "#/definitions/textMap" },
     "classCards": { "$ref": "#/definitions/textMap" },
     "classTypeCopy": {

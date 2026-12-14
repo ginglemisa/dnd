@@ -1,9 +1,8 @@
 // 讀取 content/srd/races 的種族內容檔，做 schema 驗證與跨檔檢查。任何錯誤都丟出 ContentError。
-// 私人內容包目前不支援種族：種族與血統選單是 index.html 的固定選項，沒有插入私人選項的機制。
 "use strict";
 const fs = require("fs");
 const path = require("path");
-const { ROOT, loadSkillAbilities, loadRollModeTargets, contentSourceName, loadSpellCatalog, loadLanguageOptions, readIndexSelectOptions } = require("../content/site-sources");
+const { ROOT, loadSkillAbilities, loadRollModeTargets, loadSpellCatalog, loadLanguageOptions } = require("../content/site-sources");
 const { ContentError } = require("../content/errors");
 const { CONTENT_DIR, createSchemaValidators, schemaErrors, readYamlFile, listYaml } = require("../content/yaml");
 
@@ -27,7 +26,7 @@ function getRaceActions(race) {
 function loadRaces() {
   const errors = [];
   const privateDir = path.join(CONTENT_DIR, "private", "races");
-  if (fs.existsSync(privateDir)) errors.push("content/private/races/：私人內容包尚未支援種族（種族與血統選單是 index.html 的固定選項），請移除此資料夾");
+  if (fs.existsSync(privateDir)) errors.push("content/private/races/：私人內容包尚未支援種族，請移除此資料夾");
   const validate = createSchemaValidators(["feature", "feat", "race"]).race;
   const races = new Map();
   for (const file of listYaml(path.join(CONTENT_DIR, "srd", "races"))) {
@@ -42,7 +41,6 @@ function loadRaces() {
   if (!errors.length) {
     races.forEach(race => checkRace(race, errors));
     checkUniqueAcrossRaces(races, errors);
-    checkIndexSelects(races, errors);
   }
   if (errors.length) throw new ContentError(`種族內容檢查失敗（${errors.length} 項）：\n- ${errors.join("\n- ")}`);
   return races;
@@ -163,27 +161,6 @@ function checkUniqueAcrossRaces(races, errors) {
     getRaceActions(race).forEach(({ action }) => claim("動作 key", action.key, race.file));
     race.traits.forEach(trait => { if (trait.resource) claim("資源 key", trait.resource.key, race.file); });
     if (race.choice) claim("選單 ID", race.choice.id, race.file);
-  });
-}
-
-// index.html 的種族選單與各血統選單（固定選項）須與內容檔相同：選項值、顯示文字與空值選項的提示文字。
-function checkIndexSelects(races, errors) {
-  const raceOptions = readIndexSelectOptions("race");
-  if (!raceOptions) { errors.push("index.html 找不到 <select id=\"race\">"); return; }
-  const listed = raceOptions.filter(option => option.value);
-  listed.forEach(option => {
-    const race = races.get(option.value);
-    if (!race) { errors.push(`index.html 的種族選單有「${option.value}」，但沒有 content/srd/races/${option.value}.yaml`); return; }
-    const expected = contentSourceName(race.name, race.source);
-    if (option.label !== expected) errors.push(`index.html 的種族選單「${option.value}」顯示為「${option.label}」，應為「${expected}」`);
-  });
-  if (listed.map(option => option.value).join() !== [...races.keys()].join()) errors.push(`index.html 的種族選單應依序列出：${[...races.keys()].join("、")}`);
-  races.forEach(race => {
-    if (!race.choice) return;
-    const options = readIndexSelectOptions(race.choice.id);
-    if (!options) { errors.push(`${race.file}：index.html 找不到 <select id="${race.choice.id}">`); return; }
-    const expected = [{ value: "", label: `--請選擇${race.choice.label}--` }, ...race.choice.options.map(option => ({ value: option.value, label: optionLabel(option) }))];
-    if (JSON.stringify(options) !== JSON.stringify(expected)) errors.push(`${race.file}：index.html 的 <select id="${race.choice.id}"> 應為 ${expected.map(option => `${option.value || "（空）"}=${option.label}`).join("、")}`);
   });
 }
 

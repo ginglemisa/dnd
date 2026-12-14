@@ -10,6 +10,11 @@
     return rules && Object.hasOwn(rules, background) ? rules[background] : null;
   }
 
+  /** 全部背景的規則，內建背景依角色卡選單順序排列。 */
+  function getAllBackgroundRules() {
+    return typeof backgroundRules === "undefined" ? {} : backgroundRules;
+  }
+
   /** 背景的顯示文字（backgroundText：屬性、專長、技能提示框 HTML、工具、裝備 A／B、描述）；自創背景的背景頁由 user-content.js 用 DOM 組。 */
   function getBackgroundText(background) {
     const text = typeof backgroundText === "undefined" ? null : backgroundText;
@@ -3128,6 +3133,7 @@
     getRaceChoiceOption,
     getRaceChoiceOptionKey,
     getBackgroundRules,
+    getAllBackgroundRules,
     getBackgroundText,
     getBackgroundSource,
     getContentSourceLabel,

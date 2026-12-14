@@ -1,7 +1,5 @@
 # yaml-language-server: $schema=../schema/quick-build.schema.json
 # 快速創角專用的推薦與短評。職業機制和初始裝備內容由各職業提供。
-# 背景卡片的順序不同於角色卡選單。
-backgroundOrder: [acolyte, criminal, sage, seeker, fieldhand, soldier, salvager, storyteller]
 
 originFeatBlurbs:
   警覺: 戰鬥時更容易搶先行動，也能和隊友交換順序。

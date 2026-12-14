@@ -2055,6 +2055,22 @@ async function verifyQuickBuildBackgroundCards(browser, url) {
   try {
     await openCharacter(page, url);
     await page.waitForFunction(() => window.quickBuild && window.getBackgroundRules);
+    const fields = await page.evaluate(() => {
+      const checks = {};
+      function check(id, expected) {
+        const select = document.getElementById(id);
+        checks[id] = { actual: [...select.options].map(item => [item.value, item.label]), expected };
+      }
+      check("class", [["", "待選"], ...getCharacterClassCatalog().map(item => [item.id, item.name])]);
+      for (const [id, catalog] of [["background", getAllBackgroundRules()], ["race", getAllRaceRules()]]) {
+        check(id, [["", "待選"], ...Object.entries(catalog).map(([value, item]) => [value, formatContentSourceName(item.name, item.source)])]);
+      }
+      for (const { choice } of Object.values(getAllRaceRules())) {
+        if (choice) check(choice.id, [["", "--請選擇" + choice.label + "--"], ...choice.options.map(item => [item.value, item.label])]);
+      }
+      return checks;
+    });
+    for (const [id, { actual, expected }] of Object.entries(fields)) assert.deepEqual(actual, expected, id + " 依內容目錄填入");
     const { cards, expected, summaries, order } = await page.evaluate(() => {
       quickBuild.open();
       const cards = Array.from(document.querySelectorAll("#quick-build-wizard [data-background]"), card => [card.dataset.background, card.querySelector("h4").textContent]);
@@ -2075,17 +2091,23 @@ async function verifyQuickBuildBackgroundCards(browser, url) {
 function verifyQuickBuildContent() {
   const { readYamlFile, createSchemaValidators } = require("./tools/content/yaml");
   const { checkAbilityPresetKeys, checkQuickBuildGuidance, checkLevelOneDefaults, checkQuickBuildLoadouts } = require("./tools/core-rules");
-  const { readIndexSelectOptions } = require("./tools/content/site-sources");
+  const { sortByMenuOrder } = require("./tools/content/menu-order");
   const data = readYamlFile(path.join(__dirname, "content/srd/quick-build.yaml"));
   const schema = createSchemaValidators(["core-rules", "quick-build"])["quick-build"];
   assert.ok(schema(data));
-  assert.equal(schema({ ...data, backgroundOrder: [...data.backgroundOrder, data.backgroundOrder[0]] }), false);
+  assert.equal(schema({ ...data, backgroundOrder: ["stale"] }), false);
   assert.equal(schema({ ...data, originFeatBlurbs: { ...data.originFeatBlurbs, 熟習: "  " } }), false);
-  const backgrounds = new Set(readIndexSelectOptions("background").map(option => option.value).filter(Boolean));
   const feats = require("./tools/feat-content/load").loadFeats();
-  const check = changes => checkQuickBuildGuidance({ ...data, ...changes }, backgrounds, feats);
+  const check = changes => checkQuickBuildGuidance({ ...data, ...changes }, feats);
   check({});
-  assert.throws(() => check({ backgroundOrder: data.backgroundOrder.slice(1) }), /backgroundOrder/u);
+  const { checkCatalogSelects } = require("./tools/content/site-sources");
+  const withChoice = id => checkCatalogSelects(new Map([["elf", { id: "elf", file: "elf.yaml", choice: { id } }]]));
+  assert.throws(() => withChoice("missing-choice"), /elf.yaml.*missing-choice/u);
+  assert.throws(() => withChoice("gnome-lineage"), /elf.yaml.*gnome-lineage/u);
+  const sample = new Map([["a", { file: "a", menuOrder: 1, quickBuildOrder: 2 }], ["b", { file: "b", menuOrder: 2, quickBuildOrder: 1 }], ["c", { file: "c" }]]);
+  assert.deepEqual([...sortByMenuOrder(sample, "quickBuildOrder").keys()], ["b", "a", "c"]);
+  sample.get("a").quickBuildOrder = 1;
+  assert.throws(() => sortByMenuOrder(sample, "quickBuildOrder"), /quickBuildOrder/u);
   for (const field of ["originFeatBlurbs", "fightingStyleIntros", "classTypeCopy", "weaponMasterySummaries", "mainHandNotes"]) {
     const { [Object.keys(data[field])[0]]: entry, ...others } = data[field];
     assert.throws(() => check({ [field]: { ...others, typo: entry } }),

@@ -2,6 +2,8 @@
 id: fieldhand
 name: 耕者
 source: extended
+menuOrder: 50
+quickBuildOrder: 50
 abilities: [str, con, wis]
 feat: 強韌體魄
 skills: [自然, 馴獸]

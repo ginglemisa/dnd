@@ -2,6 +2,8 @@
 id: storyteller
 name: 說書人
 source: extended
+menuOrder: 80
+quickBuildOrder: 80
 abilities: [int, wis, cha]
 feat: 道聽塗說
 skills: [歷史, 表演]

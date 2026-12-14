@@ -7,6 +7,7 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 const { ROOT, contentSourceLabel, contentSourceName, contentSourceNotice, featTypeLabel, featTypeMinLevel } = require("../content/site-sources");
+const { loadCoreRules } = require("../core-rules");
 const { ContentError } = require("../content/errors");
 const { renderInline } = require("../content/markdown");
 const { writeIfChanged, contentVersion, stampScriptVersion } = require("../content/output");
@@ -15,7 +16,6 @@ const { actionEffectNames } = require("./load");
 const OUTPUT_NAME = "feat-content.generated.js";
 const OUTPUT_FILE = path.join(ROOT, OUTPUT_NAME);
 const INDEX_FILE = path.join(ROOT, "index.html");
-const ABILITY_LABELS = Object.freeze({ str: "力量", dex: "敏捷", con: "體質", int: "智力", wis: "感知", cha: "魅力" });
 
 function featRules(feat) {
   const { guidance, notes, ...companion } = feat.companion || {};
@@ -62,7 +62,7 @@ function prerequisiteText(feat) {
   if (feat.type === "style") return "需具備職業特性「戰鬥風格」";
   const minLevel = featTypeMinLevel(feat.type);
   const prerequisite = feat.prerequisite || {};
-  const condition = prerequisite.abilities ? `${prerequisite.abilities.map(id => ABILITY_LABELS[id]).join("或")} 13+`
+  const condition = prerequisite.abilities ? `${prerequisite.abilities.map(id => loadCoreRules().abilities[id]).join("或")} 13+`
     : prerequisite.heavyArmor ? "具重甲訓練"
       : prerequisite.spellcasting ? "具施法或契約魔法能力" : "";
   return [minLevel > 1 ? `${minLevel} 級以上` : "", condition].filter(Boolean).join("；");

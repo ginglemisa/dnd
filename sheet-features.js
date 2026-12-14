@@ -249,7 +249,30 @@ function renderBackgroundFeatureInto(el, value) {
 }
 
 
+// defer 內容已載入，工作區還沒掛上自創選項或還原存檔。保留原本的 select 與欄位 ID。
+function populateCharacterCatalogs() {
+  const classes = document.getElementById("class");
+  for (const rules of getCharacterClassCatalog()) {
+    if (rules.source !== "user") classes.add(new Option(rules.name, rules.id));
+  }
+  const backgrounds = document.getElementById("background");
+  for (const [id, rules] of Object.entries(getAllBackgroundRules())) {
+    if (rules.source !== "user") backgrounds.add(new Option(formatContentSourceName(rules.name, rules.source), id));
+  }
+  const races = document.getElementById("race");
+  for (const [id, { name, source, choice }] of Object.entries(getAllRaceRules())) {
+    if (source === "user") continue;
+    races.add(new Option(formatContentSourceName(name, source), id));
+    if (!choice) continue;
+    const field = document.getElementById(choice.id);
+    field.setAttribute("aria-label", choice.label);
+    field.add(new Option("--請選擇" + choice.label + "--", ""));
+    for (const option of choice.options) field.add(new Option(option.label, option.value));
+  }
+}
+
 document.addEventListener("DOMContentLoaded", () => withCharacterUpdateBatch(() => {
+  populateCharacterCatalogs();
   // 魔能祈喚與超魔法選項取自職業內容檔（class-content.generated.js 為 defer 載入，此時才可讀取）。
   loadEldritchInvocationOptions();
   loadMetamagicOptions();

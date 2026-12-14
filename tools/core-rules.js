@@ -1,9 +1,10 @@
 "use strict";
 
 const path = require("path");
-const { ROOT, loadEquipmentData, loadInventory, loadSpellCatalog, readIndexSelectOptions, damageTypeLabel } = require("./content/site-sources");
+const { ROOT, loadEquipmentData, loadInventory, loadSpellCatalog, checkCatalogSelects, readIndexSelectOptions, damageTypeLabel } = require("./content/site-sources");
 const { CONTENT_DIR, createSchemaValidators, readYamlFile, schemaErrors } = require("./content/yaml");
 const { ContentError } = require("./content/errors");
+const { sortByMenuOrder } = require("./content/menu-order");
 const { writeDataScript } = require("./content/output");
 
 function read(file, validate) {
@@ -85,9 +86,8 @@ function checkAbilityPresetKeys({ classCards, classTypes, abilityPresets }) {
 }
 
 // 創角只列內建內容。卡片順序與短評可以獨立編輯，涵蓋的選項須與各自的目錄一致。
-function checkQuickBuildGuidance(data, backgrounds, feats) {
+function checkQuickBuildGuidance(data, feats) {
   const featIds = type => new Set([...feats.values()].filter(feat => feat.type === type).map(feat => feat.id));
-  checkKeys(data.backgroundOrder, new Set(backgrounds.keys()), "backgroundOrder");
   checkKeys(data.originFeatBlurbs, featIds("origin"), "originFeatBlurbs");
   checkKeys(data.fightingStyleIntros, featIds("style"), "fightingStyleIntros");
   checkKeys(data.classTypeCopy, new Set(Object.keys(data.classTypes)), "classTypeCopy");
@@ -192,6 +192,7 @@ function checkQuickBuildLoadouts(loadouts, classes) {
 }
 
 function loadQuickBuild(classes, backgrounds, races, feats) {
+  checkCatalogSelects(races);
   const { optionDraftValue } = require("./race-content/load");
   const { pointBuy } = loadCoreRules();
   const data = read("quick-build.yaml", createSchemaValidators(["core-rules", "quick-build"])["quick-build"]);
@@ -206,7 +207,7 @@ function loadQuickBuild(classes, backgrounds, races, feats) {
   checkKeys(data.classCards, ids, "classCards");
   checkQuickBuildLoadouts(data.loadouts, classes);
   checkKeys(data.raceCards, new Set(races.keys()), "raceCards");
-  checkQuickBuildGuidance(data, backgrounds, feats);
+  checkQuickBuildGuidance(data, feats);
   checkLevelOneDefaults(data.levelOneDefaults, classes, loadSpellCatalog());
   // 陣營的值、文字與順序沿用角色卡靜態選單，快速創角只補一句短評。
   const alignmentOptions = (readIndexSelectOptions("alignment") || []).filter(option => option.value).map(({ value, label }) => [value, label]);
@@ -242,7 +243,8 @@ function loadQuickBuild(classes, backgrounds, races, feats) {
   // 只有多種體型可選的種族需要在創角選單列身高。
   const sizeHeights = Object.fromEntries([...races.values()].filter(race => race.sizes.length > 1)
     .map(race => [race.id, Object.fromEntries(race.sizes.map(size => [size.size, size.height]))]));
-  return { ...data, sizeHeights, alignmentOptions, alignmentDescriptions, weaponMasterySummaries };
+  const backgroundOrder = [...sortByMenuOrder(backgrounds, "quickBuildOrder").keys()];
+  return { backgroundOrder, ...data, sizeHeights, alignmentOptions, alignmentDescriptions, weaponMasterySummaries };
 }
 
 function writeCoreRules(quickBuild, options) {

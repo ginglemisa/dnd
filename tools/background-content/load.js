@@ -1,20 +1,17 @@
 // 讀取 content/srd/backgrounds 的背景內容檔，做 schema 驗證與跨檔檢查。任何錯誤都丟出 ContentError。
-// 私人內容包目前不支援背景：背景選單是 index.html 的固定選項，沒有插入私人選項的機制。
 "use strict";
 const fs = require("fs");
 const path = require("path");
-const { ROOT, loadSkillAbilities, contentSourceName, loadToolCatalog, readIndexSelectOptions } = require("../content/site-sources");
+const { ROOT, loadSkillAbilities, loadToolCatalog } = require("../content/site-sources");
+const { sortByMenuOrder } = require("../content/menu-order");
 const { ContentError } = require("../content/errors");
 const { CONTENT_DIR, createSchemaValidators, schemaErrors, readYamlFile, listYaml } = require("../content/yaml");
 
-// 選單中不是背景內容檔的選項：未選擇（自創背景的「自創背景」一組在執行時由 index.html 加上，不在 HTML 裡）。
-const NON_CONTENT_OPTIONS = new Set([""]);
-
-// classes：職業內容（魔法學徒的 spellList 須是職業 ID）；feats：專長內容（背景專長須是起源專長）。回傳 Map（背景 ID → 內容，依檔名排序）。
+// classes：職業內容（魔法學徒的 spellList 須是職業 ID）；feats：專長內容（背景專長須是起源專長）。回傳 Map（背景 ID → 內容，依角色卡選單順序）。
 function loadBackgrounds(classes, feats) {
   const errors = [];
   const privateDir = path.join(CONTENT_DIR, "private", "backgrounds");
-  if (fs.existsSync(privateDir)) errors.push("content/private/backgrounds/：私人內容包尚未支援背景（背景選單是 index.html 的固定選項），請移除此資料夾");
+  if (fs.existsSync(privateDir)) errors.push("content/private/backgrounds/：私人內容包尚未支援背景，請移除此資料夾");
   const validate = createSchemaValidators(["feature", "feat", "background"]).background;
   const backgrounds = new Map();
   for (const file of listYaml(path.join(CONTENT_DIR, "srd", "backgrounds"))) {
@@ -28,10 +25,9 @@ function loadBackgrounds(classes, feats) {
   }
   if (!errors.length) {
     backgrounds.forEach(background => checkBackground(background, classes, feats, errors));
-    checkIndexSelect(backgrounds, errors);
   }
   if (errors.length) throw new ContentError(`背景內容檢查失敗（${errors.length} 項）：\n- ${errors.join("\n- ")}`);
-  return backgrounds;
+  return sortByMenuOrder(backgrounds);
 }
 
 function checkBackground(background, classes, feats, errors) {
@@ -53,24 +49,6 @@ function checkBackground(background, classes, feats, errors) {
   else if (feats.get(featId).type !== "origin") errors.push(`${where}：專長「${featId}」不是起源專長（type 須為 origin）`);
   if (background.feat.spellList && !classes.has(background.feat.spellList)) errors.push(`${where}：魔法學徒的法術列表「${background.feat.spellList}」不是職業 ID`);
   if (/\n./.test(background.description.replace(/\n+$/, ""))) errors.push(`${where}：description 只能有一段（不可換行）`);
-}
-
-// index.html 的背景選單（固定選項）須剛好列出全部背景內容檔，顯示文字為名稱，有來源標籤時加「(標籤)」（character-rules.js 的 formatContentSourceName）。
-function checkIndexSelect(backgrounds, errors) {
-  const options = readIndexSelectOptions("background");
-  if (!options) { errors.push("index.html 找不到 <select id=\"background\">"); return; }
-  const listed = options.filter(option => !NON_CONTENT_OPTIONS.has(option.value));
-  listed.forEach(option => {
-    const background = backgrounds.get(option.value);
-    if (!background) errors.push(`index.html 的背景選單有「${option.value}」，但沒有 content/srd/backgrounds/${option.value}.yaml`);
-    else {
-      const expected = contentSourceName(background.name, background.source);
-      if (option.label !== expected) errors.push(`index.html 的背景選單「${option.value}」顯示為「${option.label}」，應為「${expected}」`);
-    }
-  });
-  backgrounds.forEach((background, id) => {
-    if (!listed.some(option => option.value === id)) errors.push(`${background.file}：index.html 的背景選單沒有「${id}」選項`);
-  });
 }
 
 module.exports = { loadBackgrounds };
