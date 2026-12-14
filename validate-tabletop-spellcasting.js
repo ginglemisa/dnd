@@ -7,7 +7,7 @@ const { referenceOnlySpellPatch } = require("./tools/regression-reference-only-s
 const { verifyCastingInBrowser } = require("./tools/regression-casting-browser");
 const tabletopScripts = [
   "tabletop-casting.js", "tabletop-resource-pools.js", "tabletop-rest.js", "tabletop-effects.js",
-  "tabletop-display.js", "tabletop-mode.js"
+  "tabletop-display.js", "tabletop-condition-dialog.js", "tabletop-mode.js"
 ];
 
 // 每份傳統 script 獨立執行、共用同一個全域環境，與網站相同。
