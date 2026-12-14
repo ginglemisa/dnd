@@ -115,6 +115,30 @@ assertSameValues(
   "既有 spellId 不得遺失或新增意外 ID"
 );
 
+// 同一個開發伺服器反覆建置，基準檔未變也要以本輪法術內容檢查引用。
+{
+  const { loadContent } = require("./tools/class-content/load");
+  const { loadSpells } = require("./tools/spell-content/load");
+  const current = loadSpells();
+  const load = spells => loadContent({ packs: ["srd"], spells });
+  const missing = new Map(current);
+  missing.delete("hunters-mark");
+  for (const id of ["bless", "fire-bolt", "mage-armor"]) missing.set(id, { ...current.get(id), site: undefined });
+  assert.throws(() => load(missing), error => {
+    for (const [file, id] of [["classes/ranger.yaml", "hunters-mark"], ["subclasses/cleric-life.yaml", "bless"],
+      ["subclasses/druid-land.yaml", "fire-bolt"], ["classes/warlock.yaml", "mage-armor"]]) {
+      assert.ok(error.message.split("\n").some(line => line.includes(file) && line.includes(id)), file + " 應拒絕 " + id);
+    }
+    return true;
+  });
+  const noCantrips = new Map(current);
+  for (const [id, spell] of current) {
+    if (!spell.level) noCantrips.set(id, { ...spell, classes: spell.classes.filter(name => name !== "cleric") });
+  }
+  assert.throws(() => load(noCantrips), /grants\.cantrips\.list「cleric」/u);
+  assert.doesNotThrow(() => load(current));
+}
+
 const expectedCantripIds = [
   "starry-wisp",
   "vicious-mockery",

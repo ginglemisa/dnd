@@ -17,7 +17,7 @@ const DICE = /^\d+d(?:4|6|8|10|12|20|100)(?:\+\d+)?$/;
 function loadSpells() {
   const errors = [];
   const validate = createSchemaValidators(["spell"]).spell;
-  const spells = [];
+  const byId = new Map();
   for (const file of listYaml(path.join(CONTENT_DIR, "srd", "spells"))) {
     const where = path.relative(ROOT, file).replace(/\\/g, "/");
     let data;
@@ -25,8 +25,10 @@ function loadSpells() {
     if (!validate(data)) { errors.push(...schemaErrors(validate, where)); continue; }
     if (path.basename(file).replace(/\.ya?ml$/, "") !== data.id) errors.push(`${where}：檔名應為 ${data.id}.yaml`);
     checkSpell(data, where, errors);
-    spells.push({ ...data, file: where });
+    if (byId.has(data.id)) errors.push(`${where}：法術 ID「${data.id}」重複（${byId.get(data.id).file}）`);
+    else byId.set(data.id, { ...data, file: where });
   }
+  const spells = [...byId.values()];
   checkNames(spells, errors);
   if (errors.length) throw new ContentError(`法術內容檢查失敗（${errors.length} 項）：\n- ${errors.join("\n- ")}`);
   spells.sort((a, b) => a.level - b.level || (a.id < b.id ? -1 : 1));

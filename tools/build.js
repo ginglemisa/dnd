@@ -183,7 +183,7 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
   useBestiaryContent(bestiary);
   // 魔法物品檢查傷害類型時讀取法術目錄，放在法術之後。
   const magicItems = loadMagicItems();
-  const { classes, multiclassRules } = loadContent();
+  const { classes, multiclassRules } = loadContent({ spells });
   const feats = loadFeats();
   const backgrounds = loadBackgrounds(classes, feats);
   const races = loadRaces();
@@ -191,7 +191,7 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
   checkReservedUserSpellPrefix(spells);
   checkFeatSpells(feats, spells);
   // 快速創角僅依公開職業驗證與產生，私人子職和兼職補充另寫入本機的私人資料檔。
-  const { classes: publicClasses, multiclassRules: publicMulticlassRules } = loadContent({ packs: ["srd"] });
+  const { classes: publicClasses, multiclassRules: publicMulticlassRules } = loadContent({ packs: ["srd"], spells });
   const quickBuild = loadQuickBuild(publicClasses, backgrounds, races, feats);
   const idProblems = [
     ...checkRuleIdBaseline(reference, core, quickBuild, { update: updateIdBaseline }),

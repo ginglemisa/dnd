@@ -6,18 +6,13 @@ const { ROOT, loadSkillAbilities, loadRollModeTargets, loadToolCatalog, readInde
 const { ContentError } = require("../content/errors");
 const { tableValueText, slotCreationRows } = require("../content/markdown");
 const { CONTENT_DIR, createSchemaValidators, schemaErrors, readYamlFile, listYaml } = require("../content/yaml");
+const { loadSpells } = require("../spell-content/load");
 
 // 公開內容包在前；私人內容包（gitignore）存在時一併載入。
 const PACKS = ["srd", "private"];
 const BUILT_IN_VALUES = Object.freeze({ level: "character-level", proficiencyBonus: "proficiency-bonus" });
 // 只能在 values 公式中引用的屬性調整值（沒有屬性值時視為 0）；文字不可直接寫 {dexModifier|…}。
 const ABILITY_MODIFIERS = Object.freeze(["strModifier", "dexModifier", "conModifier", "intModifier", "wisModifier", "chaModifier"]);
-
-let spellIds = null;
-function getSpellIds() {
-  spellIds ||= new Set(JSON.parse(fs.readFileSync(path.join(ROOT, "spell-id-baseline.json"), "utf8")));
-  return spellIds;
-}
 
 // index.html 中下拉選單的選項值（spellsByChoice 的 control）；找不到選單時回傳 null。
 function getIndexSelectValues(id) {
@@ -32,7 +27,8 @@ function createValidators() {
   return Object.fromEntries(Object.entries(kinds).map(([kind, name]) => [kind, validators[name]]));
 }
 
-function loadContent({ packs = PACKS } = {}) {
+// 建置共用本輪讀取的法術。獨立載入也直接讀內容檔，不依賴舊的產物或持久化 ID 基準。
+function loadContent({ packs = PACKS, spells = loadSpells() } = {}) {
   const validators = createValidators();
   const errors = [];
   const classes = new Map();
@@ -96,11 +92,23 @@ function loadContent({ packs = PACKS } = {}) {
     else if (owner.subclasses.some(item => item.id === subclass.id)) errors.push(`${subclass.file}：子職 ID「${subclass.id}」重複`);
     else owner.subclasses.push(subclass);
   }
-  if (!errors.length) classes.forEach(classDef => checkClass(classDef, errors));
-  // 選項給予的戲法須指向存在的職業法術列表。
+  if (!errors.length) classes.forEach(classDef => checkClass(classDef, spells, errors));
+  // class-features-ui.js 的兩種戲法選單都讀主職；單格選單還需要卡片容器。
+  const cantrips = [...spells.values()].filter(spell => spell.site && spell.level === 0);
   if (!errors.length) classes.forEach(classDef => [classDef, ...classDef.subclasses].forEach(owner => owner.features.forEach(feature => {
-    (feature.options || []).filter(option => option.grants?.cantrips && !classes.has(option.grants.cantrips.list))
-      .forEach(option => errors.push(`${owner.file}（${feature.name}）：選項 ${option.id} 的 grants.cantrips.list「${option.grants.cantrips.list}」不是職業 ID`));
+    for (const option of feature.options || []) {
+      const grant = option.grants?.cantrips;
+      if (!grant) continue;
+      const where = `${owner.file}（${feature.name}）：選項 ${option.id} 的 grants.cantrips`;
+      if (owner !== classDef) errors.push(`${where} 只支援主職能力`);
+      if (grant.count === 1 && (feature.optionStyle !== "cards" || feature.level !== 1 || grant.list !== classDef.id)) {
+        errors.push(`${where} 單格戲法須用 1 級的 optionStyle: cards，且 list 為本職業`);
+      }
+      if (!classes.has(grant.list)) errors.push(`${where}.list「${grant.list}」不是職業 ID`);
+      else if (cantrips.filter(spell => spell.classes.includes(grant.list)).length < grant.count) {
+        errors.push(`${where}.list「${grant.list}」沒有足夠的可用戲法（需要 ${grant.count} 個）`);
+      }
+    }
   })));
   // 子職讓職業施法（成為施法者，B2）：法術清單要是會施法的職業；有戲法時清單要有戲法；每級數字從子職取得的等級起、不變少。
   if (!errors.length) classes.forEach(classDef => classDef.subclasses.filter(subclass => subclass.spellcasting).forEach(subclass => {
@@ -257,7 +265,7 @@ function checkSrd(classDef, errors) {
   }
 }
 
-function checkClass(classDef, errors) {
+function checkClass(classDef, spells, errors) {
   const featureIds = new Map();
   const persistedIds = new Map();
   const valueNames = getValueNames(classDef);
@@ -379,10 +387,9 @@ function checkClass(classDef, errors) {
       if (feature.behavior && (feature.text || "").split(/\r?\n/).filter(line => /^#### /.test(line) && line.trimEnd().endsWith(`{#${feature.behavior}}`)).length !== 1) {
         errors.push(`${where}：behavior: ${feature.behavior} 的 text 須有一個「#### 標題 {#${feature.behavior}}」小節`);
       }
-      // spell-id-baseline.json 由建置與法術內容檔比對（只列角色可用、有網站版的法術）。
       const choiceSpells = (feature.spellsByChoice?.choices || []).flatMap(choice => choice.spells);
       for (const spell of [...(feature.spells || []), ...choiceSpells]) {
-        if (!getSpellIds().has(spell.id)) errors.push(`${where}：法術 ID「${spell.id}」不存在於 spell-id-baseline.json`);
+        if (!spells.get(spell.id)?.site) errors.push(`${where}：法術 ID「${spell.id}」不存在或沒有網站版`);
         if (typeof spell.freeUses === "string" && (!valueNames.has(spell.freeUses) || textValues.has(spell.freeUses))) errors.push(`${where}：法術 ${spell.id} 的 freeUses「${spell.freeUses}」不是特性表欄位或數值公式`);
         if (spell.level !== undefined && (spell.level < feature.level || spell.level > classDef.maxLevel)) errors.push(`${where}：法術 ${spell.id} 的 level 須介於能力等級與 maxLevel 之間`);
       }
@@ -446,6 +453,8 @@ function checkClass(classDef, errors) {
     const where = `${classDef.file} appendix[${index}]（${item.name}）`;
     if (item.parts && /^#/m.test(item.text || "")) errors.push(`${where}：有 parts 時 text 不可使用「#### 」小節（小節寫在 parts）`);
     if (item.kind && !item.parts) errors.push(`${where}：kind 附錄的選項須寫成 parts`);
+    if (item.kind === "invocations" && classDef.id !== "warlock") errors.push(`${where}：invocations 只用於契術師`);
+    if (item.kind === "metamagic" && classDef.id !== "sorcerer") errors.push(`${where}：metamagic 只用於術士`);
     if (item.kind && classDef.appendix.filter(other => other.kind === item.kind).length > 1) errors.push(`${where}：kind「${item.kind}」重複`);
     const partNames = new Set();
     for (const part of item.parts || []) {
@@ -460,9 +469,9 @@ function checkClass(classDef, errors) {
       if (item.kind === "metamagic" && part.cost === undefined) errors.push(`${where} 附錄小節 ${part.name}：超魔法須寫 cost（消耗的術法點）`);
       if (item.kind === "metamagic" && part.cost !== undefined && part.detail !== `－消耗：${part.cost} 術法點`) errors.push(`${where} 附錄小節 ${part.name}：detail 須寫成「－消耗：${part.cost} 術法點」（與 cost 一致）`);
       if (part.level > classDef.maxLevel) errors.push(`${where} 附錄小節 ${part.name}：level 超過 maxLevel`);
-      if (part.spell && !getSpellIds().has(part.spell.id)) errors.push(`${where} 附錄小節 ${part.name}：法術 ID「${part.spell.id}」不存在於 spell-id-baseline.json`);
+      if (part.spell && !spells.get(part.spell.id)?.site) errors.push(`${where} 附錄小節 ${part.name}：法術 ID「${part.spell.id}」不存在或沒有網站版`);
       // 魔能祈喚的先決祈喚、給予與跑團提示（只用於 kind: invocations）。
-      ["requires", "grants", "summary", "hint"].filter(field => part[field] !== undefined && item.kind !== "invocations")
+      ["requires", "grants", "summary", "hint", "spell"].filter(field => part[field] !== undefined && item.kind !== "invocations")
         .forEach(field => errors.push(`${where} 附錄小節 ${part.name}：${field} 只用於 kind: invocations 的附錄`));
       if (part.requires !== undefined) {
         const required = (item.parts || []).find(other => other.id === part.requires);
