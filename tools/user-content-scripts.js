@@ -13,7 +13,7 @@ new Parser({
   onopentag(tag, attributes) {
     if (tag !== "script" || !attributes.src) return;
     const file = attributes.src.split("?")[0];
-    if (!/^user-content(?:-[a-z-]+)?\.js$/.test(file)) return;
+    if (!/^user-content(?:-[a-z0-9-]+)?\.js$/.test(file)) return;
     if (!Object.hasOwn(attributes, "defer") || Object.hasOwn(attributes, "async") || attributes.type === "module") {
       throw new Error(file + " 必須使用依序執行的 defer 傳統腳本");
     }

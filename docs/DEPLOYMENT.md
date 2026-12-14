@@ -16,6 +16,10 @@ node tools/pwa-release.js _site
 
 `_site` 應是依 workflow 準備的發布內容，不是原始碼目錄。壓縮只作用於發布副本，產物不提交；壓縮範圍與排除項目直接查 [minify-site.js](../tools/minify-site.js)。傳統 script 共用頂層名稱，不能任意套用模組式改名；程式也不能依賴原始碼的排版、註解或函式原文。
 
+單檔壓縮完成後，`minify-site.js` 依發布首頁 `head` 的順序合併相鄰的 `user-content-*.js` 或 `tabletop-*.js`，兩組分開處理。只有單純的 `src` 與 `defer` 標籤參與，遇到其他標籤或不同嚴格模式就分段。`user-content.js` 仍在工廠之後獨立執行。新增模組只需在原始首頁安排載入位置。依賴 `document.currentScript`、逐檔執行間的微任務或頂層宣告時機的腳本，應放在合併範圍外。修改合併工具時可跑 `node --test tools/minify-site.test.js`。
+
+合併檔的 `?v=` 取自合併後內容的 SHA-256 前 16 碼。發布目錄保留壓縮單檔供仍使用舊首頁的瀏覽器請求，PWA 只預快取新首頁實際引用的版本。單檔離線版在此步驟前由原始首頁另行產生。
+
 [check-site.js](../tools/check-site.js) 驗證發布檔案能載入並操作主要入口，失敗就不部署。新增必要的全域物件或延遲載入資料時，檢查它是否也需納入這道發布檢查。
 
 ## 資源版本與 PWA
