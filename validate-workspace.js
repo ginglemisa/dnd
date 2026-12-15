@@ -680,6 +680,63 @@ async function dismissImportFailure(page) {
   return content;
 }
 
+async function verifyJsonImportErrors(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 360, height: 640 } });
+  try {
+    await enterHome(page, url);
+    const before = await inspectCurrent(page);
+    const upload = text => ({ name: "data.json", mimeType: "application/json", buffer: Buffer.from(text) });
+    const syntax = page.getByRole("dialog", { name: "無法讀取這份 JSON", exact: true });
+    for (const [text, hint] of [
+      [" ", /沒有 JSON/u], ["```json\n{}\n```", /Markdown/u],
+      ['{\r\n  "private-note": [1,\r\n  ]}', /第 3 行第 3 欄.*逗號/su],
+      ['{"private-note": [1}', /括號不成對.*\]/su],
+      ['{"private-note": ["}\\"["', /尚未關閉.*\] \}/su],
+      ['{"private-note": "abc', /結尾雙引號/u],
+      ['{ "version" 9, "feats":[] }', /第 1 行第 13 欄.*缺少冒號/su],
+      ['{"a": [1 2]}', /第 1 行第 10 欄.*缺少逗號/su],
+      ['{"a": 1 "private-note": 2}', /逗號/u],
+      ['{"a": 1} private-note', /結尾還有其他內容/u]
+    ]) {
+      await page.locator("#import-json-file").setInputFiles(upload(text));
+      const message = await syntax.textContent();
+      assert.match(message, hint);
+      assert.doesNotMatch(message, /private-note/u);
+      await syntax.getByRole("button", { name: "取消", exact: true }).click();
+    }
+    const version = await page.evaluate(() => UserContent.VERSION);
+    const library = { version, subclasses: [{ id: "invalid-code", name: "霧谷觀察者", nameEn: "Watcher", source: "private-note",
+      classId: "barbarian", features: [3, 6, 10, 14].map(level => ({ level, name: "觀察", nameEn: "Watch", text: "private-note" })) }] };
+    for (const [data, reason] of [
+      [[], /最外層.*物件/u], [{ library }, /format.*twd20-backup/u],
+      [{ ...format, type: "library", version: 99, library }, /最外層 version/u],
+      [{ ...format, type: "library", library: [] }, /library.*物件/u],
+      [{ version, subclasses: {} }, /subclasses.*陣列/u],
+      [{ __userContent: { version, feats: [{ id: "invalid-code" }] } }, /__userContent\.feats\[0\].*user-feat-/su],
+      [library, /請檢查 subclasses\[0\].*user-sc-/su]
+    ]) {
+      await importFile(page, data, { confirm: false });
+      const message = await dismissImportFailure(page);
+      assert.match(message, reason);
+      assert.doesNotMatch(message, /private-note|invalid-code/u);
+    }
+    await page.getByRole("button", { name: "自創房規資料庫", exact: true }).click();
+    const [picker] = await Promise.all([page.waitForEvent("filechooser"),
+      page.getByRole("button", { name: "從 JSON 檔加入", exact: true }).click()]);
+    await picker.setFiles(upload(JSON.stringify({ ...format, type: "library", library })));
+    const body = page.getByRole("dialog", { name: "匯入失敗" }).locator(".app-dialog__body");
+    assert.equal(await body.evaluate(node => node.scrollWidth <= node.clientWidth), true);
+    const message = await dismissImportFailure(page);
+    assert.match(message, /library\.subclasses\[0\]/u);
+    for (const field of ["user-sc-", "classId", "shortName", "featureSeq", ...library.subclasses[0].features.map((_, i) => `features[${i}].n`)]) {
+      assert.ok(message.includes(field), field);
+    }
+    assert.doesNotMatch(message, /private-note|invalid-code|霧谷觀察者/u);
+    assert.deepEqual(await inspectCurrent(page), before, "拒絕匯入後工作區保持原樣");
+    assert.equal(await page.getByRole("dialog", { name: "匯入預覽" }).count(), 0);
+  } finally { await page.close(); }
+}
+
 async function verifyHomeLibraryImport(browser, url, full) {
   const page = await browser.newPage();
   const errors = [];
@@ -1139,6 +1196,7 @@ async function main() {
   const browser = await engine.launch();
   try {
     if (!process.argv.includes("--capacity-only")) {
+      await verifyJsonImportErrors(browser, url);
       await verifyRebuiltCharacterFields(browser, url);
       await verifyGuideSettings(browser, url);
       await verifyLegacyMigrationRetry(browser, url);

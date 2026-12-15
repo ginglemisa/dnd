@@ -14,7 +14,7 @@ const createUserValidateGrants = ({
     WEAPON_CATEGORIES, WEAPON_GRANT_KEYS, cleanName, ARMOR_GRANTS, takeExtras, SPELL_LEVEL_MAX, skillNames,
     damageTypes, damageLabel, abilityIds, languageIds, languageLabel, normalizeLanguageNames, conditionIds,
     conditionLabel, normalizeIdList, normalizeEquipmentItems, weaponDefinitionNames, specialArmorNames,
-    normalizeWithProperty, cleanToggleStateLabel
+    normalizeWithProperty, cleanToggleStateLabel, invalidField
   }
 }) => {
   // 有作品等級表時保存欄位序號；專長和種族沒有共用表，將級距保存在規則內。
@@ -95,9 +95,9 @@ const createUserValidateGrants = ({
       }
     }
     if (!fields || value.nameEn === undefined) return fields;
-    if (typeof value.nameEn !== "string") return null;
+    if (typeof value.nameEn !== "string") return invalidField(budget, "nameEn", "請用字串填寫英文名稱。");
     const nameEn = value.nameEn.trim();
-    if (nameEn.length > LIMITS.nameEn || CONTROL_CHARS.test(nameEn)) return null;
+    if (nameEn.length > LIMITS.nameEn || CONTROL_CHARS.test(nameEn)) return invalidField(budget, "nameEn", `英文名稱最多 ${LIMITS.nameEn} 字，不能含控制字元。`);
     if (nameEn) fields.nameEn = nameEn;
     return fields;
   }

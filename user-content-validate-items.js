@@ -7,7 +7,7 @@ const createUserValidateItems = ({
   kinds: { EXTRA_LIMIT, SPELL_ID_PATTERN, isUserSpellId, ITEM_LIMITS, ITEM_KINDS, isUserItemId },
   common: {
     cleanName, cleanItemName, cleanText, takeExtras, skillNames, damageTypes, abilityIds, normalizeTabletopHint,
-    onlyKeys, isIntIn
+    onlyKeys, isIntIn, invalidField, invalidWorkId
   },
   grants: {
     normalizeWorkFields, SPEED_BONUS, UNARMORED_AC_BASE, HIT_POINT_BONUS, ABILITY_SCORE_EFFECT, isBonusNumber,
@@ -443,11 +443,14 @@ const createUserValidateItems = ({
   function normalizeItem(value, budget = { left: EXTRA_LIMIT }) {
     if (!isPlainObject(value)) return null;
     const extras = normalizeWorkFields(value, ITEM_KEYS, budget);
-    if (!extras || !isUserItemId(value.id) || !Object.hasOwn(ITEM_KINDS, value.kind)) return null;
+    if (!extras) return null;
+    if (!isUserItemId(value.id)) return invalidWorkId(budget, "user-item-");
+    if (!Object.hasOwn(ITEM_KINDS, value.kind)) return invalidField(budget, "kind", `請指定物品種類，可用 ${Object.keys(ITEM_KINDS).join("、")}。`);
     if (Object.entries(ITEM_ONLY_KEYS).some(([kind, keys]) => kind !== value.kind && keys.some(key => value[key] !== undefined && !ITEM_ONLY_KEYS[value.kind].includes(key)))) return null;
     const name = cleanItemName(value.name);
     // 「(自訂)」是目錄名稱的結尾（裝備欄位的值），作品名稱不能自己寫。
-    if (!name || name.includes(USER_ITEM_NAME_SUFFIX) || !ITEM_RARITIES.includes(value.rarity)) return null;
+    if (!name || name.includes(USER_ITEM_NAME_SUFFIX)) return invalidField(budget, "name", `請填寫物品名稱，勿加上「${USER_ITEM_NAME_SUFFIX}」。`);
+    if (!ITEM_RARITIES.includes(value.rarity)) return invalidField(budget, "rarity", `請指定稀有度，可用 ${ITEM_RARITIES.join("、")}。`);
     const item = { id: value.id, kind: value.kind, name, rarity: value.rarity };
     if (value.text !== undefined) {
       const text = cleanText(value.text, ITEM_LIMITS.text);

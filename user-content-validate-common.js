@@ -27,6 +27,14 @@ const createUserValidateCommon = ({
 
   // ── 驗證 ──
 
+  // 由拒絕該欄位的檢查直接提供原因。只記錄程式指定的欄位與提示，不帶入玩家的值。
+  function invalidField(budget, field, message) {
+    budget.issues?.push({ field, message });
+    return null;
+  }
+
+  const invalidWorkId = (budget, prefix) => invalidField(budget, "id", `請用 ${prefix} 加上 8 碼小寫英文字母或數字，例如 ${prefix}abcd1234。`);
+
   function cleanName(value) {
     if (typeof value !== "string") return null;
     const name = value.trim();
@@ -374,7 +382,7 @@ const createUserValidateCommon = ({
 
   return Object.freeze({
     WEAPON_CATEGORIES, WEAPON_GRANT_KEYS, WITH_PROPERTY_CATEGORIES, WITH_PROPERTY_MAX, EQUIPMENT_ITEM_MAX,
-    weaponProperties, featTypes, cleanName, nameBase, cleanItemName, TEXT_CONTROL_CHARS, TEXT_CONTROL_CHARS_GLOBAL,
+    weaponProperties, featTypes, invalidField, invalidWorkId, cleanName, nameBase, cleanItemName, TEXT_CONTROL_CHARS, TEXT_CONTROL_CHARS_GLOBAL,
     cleanText, ARMOR_TRAINING, ARMOR_GRANTS, takeExtras, normalizeResolutionField, normalizeActionUpgrades, sortedAbilities, isAbilityList,
     PREREQUISITE_KINDS, isFeatReference, PREREQUISITE_MODES, PREREQUISITE_MAX, normalizePrerequisite,
     CLASS_ID_PATTERN, SPELL_LEVEL_MAX, skillNames, damageTypes, classIds, spellClassIds, damageLabel, classLabel,

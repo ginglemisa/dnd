@@ -9,7 +9,7 @@ const createUserValidateCreatures = ({
     EXTRA_LIMIT, ABILITIES, ABILITY_LABELS, CONTROL_CHARS, CREATURE_LIMITS, CREATURE_ID_PATTERN,
     CREATURE_ENTRY_ID_PATTERN, isUserCreatureId
   },
-  common: { nameBase, TEXT_CONTROL_CHARS, cleanText, takeExtras, isInt, keyList, onlyKeys },
+  common: { nameBase, TEXT_CONTROL_CHARS, cleanText, takeExtras, isInt, keyList, onlyKeys, invalidField, invalidWorkId },
   grants: { normalizeWorkFields },
   templates: { textNameInfo }
 }) => {
@@ -208,13 +208,14 @@ const createUserValidateCreatures = ({
    * 同名時 {名稱} 指到怪物資料）。不認得的欄位（任何一層）照其他作品原樣保存。
    */
   function normalizeCreature(value, budget = { left: EXTRA_LIMIT }) {
-    if (!isPlainObject(value) || !CREATURE_ID_PATTERN.test(value.id)) return null;
+    if (!isPlainObject(value)) return null;
+    if (!CREATURE_ID_PATTERN.test(value.id)) return invalidWorkId(budget, "user-creature-");
     const extras = normalizeWorkFields(value, CREATURE_KEYS, budget);
     if (!extras) return null;
     const labels = creatureLabels();
     const counter = { used: 0 };
     const name = cleanCreatureName(value.name);
-    if (!name) return null;
+    if (!name) return invalidField(budget, "name", `請填寫生物名稱，最多 ${CREATURE_LIMITS.name} 字。`);
     const creature = { id: value.id, name };
     if (value.self !== undefined) {
       const self = typeof value.self === "string" ? value.self.trim() : "";
@@ -227,8 +228,10 @@ const createUserValidateCreatures = ({
       if (intro.length > CREATURE_LIMITS.intro || TEXT_CONTROL_CHARS.test(intro)) return null;
       if (intro.trim()) creature.intro = intro.trim();
     }
-    if (!Object.hasOwn(labels.SIZE || {}, value.size) || !Object.hasOwn(labels.TYPE || {}, value.type) || !Object.hasOwn(labels.ALIGNMENT || {}, value.alignment)
-      || typeof value.cr !== "string" || !Object.hasOwn(labels.XP_BY_CR || {}, value.cr)) return null;
+    if (!Object.hasOwn(labels.SIZE || {}, value.size)) return invalidField(budget, "size", "請核對生物的體型代碼。");
+    if (!Object.hasOwn(labels.TYPE || {}, value.type)) return invalidField(budget, "type", "請核對生物的類型代碼。");
+    if (!Object.hasOwn(labels.ALIGNMENT || {}, value.alignment)) return invalidField(budget, "alignment", "請核對生物的陣營代碼。");
+    if (typeof value.cr !== "string" || !Object.hasOwn(labels.XP_BY_CR || {}, value.cr)) return invalidField(budget, "cr", "請用字串填寫有效的挑戰等級。");
     Object.assign(creature, { size: value.size, type: value.type, alignment: value.alignment, cr: value.cr });
     if (!isInt(value.ac, 1, 30) || !isInt(value.initiative, -10, 20)) return null;
     if (!onlyKeys(value.hp, ["dice"]) || !CREATURE_DICE_PATTERN.test(value.hp.dice) || !(creatureDiceAverage(value.hp.dice) >= 1)) return null;
