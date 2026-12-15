@@ -85,6 +85,85 @@ const craftedSpell = {
 const unusedSpell = { ...craftedSpell, spellId: unusedSpellId, nameZh: "亮面閃爍" };
 
 {
+  // 只有前置作品內容不同。後續作品與本機同 ID、同內容，仍須跟著本次匯入的版本。
+  function verifyCollision(local, incoming) {
+    const before = inspect(local).library;
+    assert.ok(before);
+    const source = inside(incoming);
+    const first = own(api.planMerge(inside(local), source));
+    assert.equal(first.ok, true, JSON.stringify(first.reason));
+    assert.deepEqual(own(source), incoming);
+    const moved = new Map(first.referenceRemaps.map(move => [move.sourceId, move.id]));
+    const copy = (kind, work) => {
+      assert.ok(moved.has(work.id), work.id + " 應有獨立副本");
+      return first.library[kind].find(item => item.id === moved.get(work.id));
+    };
+    for (const kind of api.KINDS) {
+      assert.deepEqual(first.library[kind].slice(0, before[kind].length), before[kind]);
+    }
+    const again = own(api.planMerge(inside(first.library), source));
+    assert.equal(again.ok, true);
+    assert.deepEqual(again.added, []);
+    assert.deepEqual(again.referenceRemaps, first.referenceRemaps);
+    assert.deepEqual(again.library, first.library);
+    return copy;
+  }
+
+  const first = { id: "user-feat-bell0001", name: "聽鐘", type: "general", effects: [{ name: "辨聲", text: "辨識鐘聲。" }] };
+  const next = { ...first, id: "user-feat-bell0002", name: "和鳴",
+    prerequisite: { mode: "all", conditions: [{ kind: "feat", feat: first.id }] } };
+  const start = { id: "user-co-bell0001", kind: "invocation", name: "初響", text: "鐘聲響起。" };
+  const middle = { ...start, id: "user-co-bell0002", name: "重奏", prereq: { invocation: start.id } };
+  const last = { ...start, id: "user-co-bell0003", name: "尾音", prereq: { invocation: middle.id } };
+  for (const reverse of [false, true]) {
+    const order = (...list) => reverse ? list.reverse() : list;
+    const chain = { version: api.VERSION, feats: order(first, next), classOptions: order(start, middle, last) };
+    const copy = verifyCollision({ ...chain, feats: order({ ...first, repeatable: true }, next),
+      classOptions: order({ ...start, text: "舊版鐘聲。" }, middle, last) }, chain);
+    assert.equal(copy("feats", next).prerequisite.conditions[0].feat, copy("feats", first).id);
+    assert.equal(copy("classOptions", last).prereq.invocation, copy("classOptions", middle).id);
+    assert.equal(copy("classOptions", middle).prereq.invocation, copy("classOptions", start).id);
+  }
+
+  const armor = { id: "user-item-bell0001", kind: "armor", name: "鐘罩", rarity: "common", armor: { category: "special", ac: 12, dex: "full" } };
+  const mallet = { id: "user-item-bell0002", kind: "weapon", name: "鐘槌", rarity: "common",
+    weapon: { category: "special", kind: "melee", damage: { dice: "1d4", type: "bludgeoning" }, properties: [] } };
+  const grants = { armorItems: [armor.id], weapons: { items: [mallet.id, "user-item-missing1"] } };
+  const optionSet = { mode: "single", changeOn: "rest", itemSeq: 2, items: [
+    { n: 1, name: "鳴鐘", text: "使用鐘具。", grants }, { n: 2, name: "靜默", text: "收起鐘具。" }
+  ] };
+  const healing = classId => ({ effect: { kind: "healing", fixed: 1, add: { source: "class-level", classId } } });
+  const resolution = [healing(ownerId), healing("wizard"), healing(casterId), { effect: { kind: "manual", text: ownerId } }];
+  const action = { n: 1, label: "回音", mode: "action", resolution };
+  const features = { actionSeq: 1, actions: [action], grants };
+  const source = { version: api.VERSION, items: [armor, mallet],
+    classes: [{ ...record, features: [{ ...record.features[0], optionSet, actions: [{ ...action, level: 1 }] }] }],
+    subclasses: [{ ...subclass, features: [{ ...subclass.features[0], grants, optionSet, actions: [{ ...action, level: 3 }] }] }],
+    feats: [{ ...first, grants, optionSet, actionSeq: 1, actions: [{ ...action, level: 1 }], n: { toString: 1 }, future: { grants, resolution } }],
+    races: [{ id: "user-race-bell0001", name: "鐘靈", creatureType: "人型生物", sizes: ["中型"], speed: 30, traitSeq: 1,
+      traits: [{ n: 1, level: 1, name: "回聲", text: "回音繞梁。", optionSet, ...features }] }],
+    classOptions: [{ ...start, ...features }, { id: "user-co-bell0004", kind: "metamagic", name: "延響", text: "持續鳴響。", cost: 1, resolution }],
+    optionLibraries: [{ ...optionLibrary, options: [{ ...optionLibrary.options[0], ...features, use: { resolution } }] }]
+  };
+  const copy = verifyCollision({ ...source, classes: [{ ...source.classes[0], hitDie: 6 }],
+    items: source.items.map(item => ({ ...item, rarity: "rare" })) }, source);
+  const expectedGrants = { armorItems: [copy("items", armor).id], weapons: { items: [copy("items", mallet).id, "user-item-missing1"] } };
+  const expectedResolution = [healing(copy("classes", record).id), ...resolution.slice(1)];
+  const feat = copy("feats", first);
+  const option = copy("optionLibraries", optionLibrary).options[0];
+  const withOptions = [feat, copy("races", source.races[0]).traits[0], copy("subclasses", subclass).features[0]];
+  const feature = copy("classes", record).features[0];
+  const withGrants = [...withOptions, copy("classOptions", start), option];
+  for (const holder of withGrants) assert.deepEqual(holder.grants, expectedGrants);
+  for (const holder of [...withOptions, feature]) assert.deepEqual(holder.optionSet.items[0].grants, expectedGrants);
+  for (const holder of [...withGrants, feature]) assert.deepEqual(holder.actions[0].resolution, expectedResolution);
+  assert.deepEqual(feat.n, { toString: 1 });
+  assert.deepEqual(feat.future, { grants, resolution });
+  assert.deepEqual(option.use.resolution, expectedResolution);
+  assert.deepEqual(copy("classOptions", source.classOptions[1]).resolution, expectedResolution);
+}
+
+{
   const library = inside({ version: api.VERSION, spells: [craftedSpell] });
   const dependencies = id => own(api.getBackupDependencies(inside({ activeStates: [{ id: "ws:" + id }] }), library));
   assert.deepEqual(dependencies(craftedSpellId).spells, [craftedSpell]);

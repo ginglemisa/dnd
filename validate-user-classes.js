@@ -128,6 +128,52 @@ async function boot(page, url) {
   await closeLegalNotice(page);
 }
 
+async function testUnchangedWorks(browser, url) {
+  const page = await browser.newPage({ reducedMotion: "reduce" });
+  try {
+    await boot(page, url);
+    const heritage = { id: "user-race-frost001", name: "霜裔", creatureType: "人型生物", sizes: ["中型"], speed: 30,
+      traitSeq: 1, traits: [{ n: 1, level: 1, name: "霜花", text: "在窗上描繪冰晶。", spellSeq: 6, spells: [
+        { n: 1, spell: "ray-of-frost", level: 1, use: "atWill", allowSlots: true },
+        { n: 3, pick: { ring: 0 }, use: "shortRest", allowSlots: false },
+        { n: 4, spell: "shield", use: "longRest", allowSlots: false }
+      ] }] };
+    const profession = { id: "user-cl-frost001", name: "刻霜師", shortName: { medium: "刻霜", narrow: "霜", pdf: "霜" }, hitDie: 8,
+      primaryAbility: { all: ["智力"] }, saves: ["敏捷", "智力"], skills: { choose: 2, from: "any" },
+      proficiencies: { weapons: { categories: ["simple"] } }, multiclass: { skills: 1 },
+      subclassLevels: [], spellcasting: { progression: "none" }, featureSeq: 1,
+      features: [{ n: 1, level: 1, name: "霜雕", text: "使霜花發亮。", spellSeq: 1,
+        spells: [{ n: 1, spell: "light", use: "prepared" }] }] };
+    const invocation = { id: "user-co-frost001", name: "霜霧", kind: "invocation", text: "在薄霧中投射霜影。",
+      spell: { id: "minor-illusion", use: "once", allowSlots: false } };
+    const works = { races: [heritage], classes: [profession], classOptions: [invocation] };
+    assert.equal(await page.evaluate(async works => (await UserContent.replaceLibrary({ version: UserContent.VERSION, ...works })).ok, works), true);
+    await page.evaluate(race => applyStateObject({ class: "fighter", level: "2", race }), heritage.id);
+    const read = () => page.evaluate(async () => ({
+      library: (await Twd20Data.readLibrary()).value,
+      spells: UserContent.getActiveGrantedSpells().filter(entry => entry.kind === "race")
+    }));
+    const before = await read();
+    assert.deepEqual(before.spells.map(({ spellId, use, allowSlots }) => [spellId, use, allowSlots]),
+      [["ray-of-frost", "atWill", true], ["shield", "longRest", false]]);
+    await openLibrary(page);
+    for (const [kind, label] of [["races", "種族"], ["classes", "職業"], ["classOptions", "魔能祈喚"]]) {
+      if (kind === "classes") await page.setViewportSize({ width: 390, height: 844 });
+      await openKind(page, kind);
+      await action(page, "編輯" + works[kind][0].name).click();
+      await action(page, "儲存" + label).click();
+      await library(page).waitFor();
+    }
+    assert.deepEqual(await read(), before);
+    const repeat = await page.evaluate(works => UserContent.planMerge(UserContent.getState(), { version: UserContent.VERSION, ...works }), works);
+    assert.equal(repeat.ok, true);
+    assert.deepEqual(repeat.added, []);
+    console.log("重存種族、職業與魔能祈喚後，法術用法、施法屬性及熟練資料維持原樣，重匯無副本。");
+  } finally {
+    await page.close();
+  }
+}
+
 async function closeLegalNotice(page) {
   const close = page.locator("#legal-close-btn");
   if (await close.isVisible()) await close.click();
@@ -2257,7 +2303,8 @@ async function testClassCrafting(browser, url) {
     await action(page, "取消").click();
     await page.locator('[data-rest="longRest"]').click();
     await action(page, "完成長休").click();
-    await page.getByText("長休完成。已移除 1 件到期成品。", { exact: true }).waitFor();
+    await page.getByText("完成長休，獲得英雄激勵。已移除 1 件到期成品。", { exact: true }).waitFor();
+    assert.ok(await page.locator("#heroic-inspiration").isChecked());
     assert.deepEqual(await read(), [ordinary]);
     await boot(page, url);
     await page.waitForFunction(uid => Inventory.entries().some(entry => entry.uid === uid), ordinary.uid);
@@ -3135,6 +3182,7 @@ async function main() {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
     await verifyUserApplication(browser, url);
+    await testUnchangedWorks(browser, url);
     await testClassOptionChoices(browser, url);
     await testIndependentState(browser, url);
     await testSpellSlotActions(browser, url);

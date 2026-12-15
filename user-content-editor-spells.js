@@ -128,7 +128,9 @@ const createUserEditorSpells = ({
     const levelUnit = classFeature ? "職業" : kind === "option" ? "" : "角色";
 
     // 施法屬性：角色卡的／讓玩家選（勾 2～6 個）／固定。預設：專長、種族讓玩家選智感魅；子職用角色卡的。
-    const ability0 = value.spellAbility || (classFeature ? { kind: "sheet" } : { kind: "choose", from: [...SPELL_ABILITY_DEFAULT_CHOICES] });
+    // 既有作品省略施法屬性時，角色端沿用角色卡。新作品才套用編輯器的預設選項。
+    const implicitSheet = value.spells?.length && !value.spellAbility;
+    const ability0 = value.spellAbility || (implicitSheet || classFeature ? { kind: "sheet" } : { kind: "choose", from: [...SPELL_ABILITY_DEFAULT_CHOICES] });
     const abilityName = `${prefix}-spell-ability`;
     const sheetChoice = choice("radio", { name: abilityName, id: `${abilityName}-sheet`, value: "sheet", checked: ability0.kind === "sheet",
       text: classFeature ? "角色卡的施法屬性（職業）" : "角色卡的施法屬性" });
@@ -163,8 +165,9 @@ const createUserEditorSpells = ({
     const showSpellLine = choice("checkbox", { id: `${prefix}-show-spell-line`, checked: value.hideSpellLine !== true, text: spellLineText });
     box.append(add, note, showSpellLine.row);
 
-    // 取得等級的選項：取得時（不寫）＋ 2～20 級。
-    const levelOptions = () => [["", kind === "feat" ? "專長取得時" : classFeature ? "取得這項能力時" : kind === "option" ? "選這個選項時" : "取得這項特質時"],
+    // 新列沿用取得時或 2～20 級，匯入的列可保留明列的 1 級。
+    const levelOptions = original => [["", kind === "feat" ? "專長取得時" : classFeature ? "取得這項能力時" : kind === "option" ? "選這個選項時" : "取得這項特質時"],
+      ...(original === 1 ? [["1", `${levelUnit} 1 級起`.trim()]] : []),
       ...Array.from({ length: MAX_LEVEL - 1 }, (_, index) => [String(index + 2), `${levelUnit} ${index + 2} 級起`.trim()])];
     const ringOptions = SPELL_LEVEL_LABELS.map((label, ring) => [String(ring), ring === 0 ? "戲法" : label]);
     const schoolEntries = Object.entries(SPELL_SCHOOL_IDS);
@@ -192,7 +195,7 @@ const createUserEditorSpells = ({
       const n = row?.n || ++seq;
       const id = `${prefix}-spell-${index}`;
       const wrap = element("div", "user-content-spell-row");
-      const level = selectInput(`${id}-level`, levelOptions(), row?.level ? String(row.level) : "");
+      const level = selectInput(`${id}-level`, levelOptions(row?.level), row?.level ? String(row.level) : "");
       const condition = modeOptions?.createModeConditionEditor({ ...modeOptions, id: id + "-condition",
         value: row?.modeCondition, getLevel: () => Number(level.value) || minLevel() });
       if (condition) level.addEventListener("change", condition.sync);
@@ -254,7 +257,7 @@ const createUserEditorSpells = ({
       };
       [fixedMode.input, pickMode.input, ring].forEach(input => input.addEventListener("change", sync));
       chooser.input.addEventListener("change", sync);
-      const entry = { n, wrap, level, chooser, originalSpell: row?.spell, fixedMode: fixedMode.input, pickMode: pickMode.input, ring, classes, schools, ritual: ritual.input, use, isCantrip,
+      const entry = { n, wrap, level, chooser, original: row, fixedMode: fixedMode.input, pickMode: pickMode.input, ring, classes, schools, ritual: ritual.input, use, isCantrip,
         condition, payment, slots: slots.input, extras: extrasOf(row, GRANTED_SPELL_ROW_KEYS),
         pickExtras: extrasOf(row?.pick, SPELL_PICK_KEYS) };
       remove.addEventListener("click", () => {
@@ -323,14 +326,18 @@ const createUserEditorSpells = ({
         } else {
           const spellId = row.chooser.input.value;
           if (!spellId) flag("請選一個法術，或改成「玩家選」。", row.chooser.button);
-          else if (!globalScope.SpellCatalog?.getSpell?.(spellId) && !(kind === "class" && row.originalSpell === spellId && isUserSpellId(spellId))) {
+          else if (!globalScope.SpellCatalog?.getSpell?.(spellId) && !(kind === "class" && row.original?.spell === spellId && isUserSpellId(spellId))) {
             flag("這個法術已不在法術目錄，請改選。", row.chooser.button);
           }
           entry.spell = spellId;
         }
-        entry.use = row.use.value;
+        // 表單將未扣資源的戲法合併顯示為「一般戲法」並隱藏法術位，重存時保留原設定。
+        const cantrip = row.isCantrip();
+        const sameCantrip = cantrip && row.original && (entry.pick ? row.original.pick?.ring === 0 : entry.spell === row.original.spell);
+        entry.use = sameCantrip && row.use.value === "prepared" && row.original.use !== "resource" ? row.original.use : row.use.value;
         if (entry.use === "resource") Object.assign(entry, row.payment.read(flag));
-        if (!row.isCantrip() && entry.use !== "prepared" && row.slots.checked !== grantUsesSlotsByDefault(entry.use)) entry.allowSlots = row.slots.checked;
+        if (sameCantrip && row.original.use === entry.use && row.original.allowSlots !== undefined) entry.allowSlots = row.original.allowSlots;
+        if (!cantrip && entry.use !== "prepared" && row.slots.checked !== grantUsesSlotsByDefault(entry.use)) entry.allowSlots = row.slots.checked;
         return entry;
       });
       if (spells.length) {
@@ -342,7 +349,7 @@ const createUserEditorSpells = ({
           if (from.length < 2) flag("讓玩家選時請至少勾 2 個屬性。", chooseChoice.input);
           result.spellAbility = { ...extras, kind: "choose", from };
         } else if (kindValue === "fixed") result.spellAbility = { ...extras, kind: "fixed", ability: fixedSelect.value };
-        else result.spellAbility = { ...extras, kind: "sheet" };
+        else if (!implicitSheet) result.spellAbility = { ...extras, kind: "sheet" };
         if (!showSpellLine.input.checked) result.hideSpellLine = true;
       }
       if (seq > 0) result.spellSeq = seq;
