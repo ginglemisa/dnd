@@ -381,7 +381,8 @@ const createUserEditorClassOptions = ({
           const use = fields.spellUse.find(input => input.checked)?.value || "at-will";
           option.spell = { ...extrasOf(existing?.spell, ["id", "use", "resourceKey", "resourceCost", "allowSlots"]), id: fields.spell.value, use };
           if (use === "resource") Object.assign(option.spell, fields.payment.read(flag));
-          if (globalScope.SpellCatalog?.getSpell?.(fields.spell.value)?.level > 0 && fields.spellSlots.checked !== grantUsesSlotsByDefault(use)) {
+          const sameSpell = existing?.spell?.id === fields.spell.value && existing.spell.use === use;
+          if ((sameSpell || globalScope.SpellCatalog?.getSpell?.(fields.spell.value)?.level > 0) && fields.spellSlots.checked !== grantUsesSlotsByDefault(use)) {
             option.spell.allowSlots = fields.spellSlots.checked;
           }
           if (!fields.showSpellLine.checked) option.hideSpellLine = true;

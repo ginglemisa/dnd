@@ -181,12 +181,15 @@
     parent.append(area);
     return () => {
       const categories = weapons.values();
-      const result = { ...value, armor: armor.values() };
+      // 原稿省略的熟練只在勾選後寫入。已明列的空清單仍保留。
+      const result = { ...value };
+      const training = armor.values();
+      if (training.length || value.armor) result.armor = training;
       if (categories.length || value.weapons?.martialWithProperty) {
         result.weapons = { ...value.weapons };
         if (categories.length) result.weapons.categories = categories;
         else delete result.weapons.categories;
-      } else delete result.weapons;
+      } else if (value.weapons?.categories) delete result.weapons;
       return result;
     };
   }
@@ -701,7 +704,8 @@
     const id = saved?.id || library.createClassId();
     const draft = saved || {
       id, name: "", hitDie: 8, primaryAbility: { all: [] }, saves: [], skills: { choose: 2, from: [] },
-      proficiencies: {}, multiclass: {}, subclassLevels: [], spellcasting: { progression: "none" }, featureSeq: 0, features: []
+      proficiencies: { armor: [] }, multiclass: { proficiencies: { armor: [] } },
+      subclassLevels: [], spellcasting: { progression: "none" }, featureSeq: 0, features: []
     };
     let featureSeq = draft.featureSeq;
     const content = node("div", "user-content-form user-subclass-form");
@@ -1039,13 +1043,16 @@
       const table = tableEditor.read(flagDetailError);
       const gear = equipment.read(flagDetailError);
       const proficiencies = starting();
+      const secondary = multiclass();
+      const multiclassRules = { ...draft.multiclass };
+      if (draft.multiclass.proficiencies || Object.keys(secondary).length) multiclassRules.proficiencies = secondary;
       const tools = toolFields.read(flagDetailError);
       if (tools) proficiencies.tools = tools;
       else delete proficiencies.tools;
       return { ...base, name: className, nameEn: nameEn.control.value.trim(), ...(description ? { intro: description } : {}), shortName, hitDie: Number(die.control.value),
         primaryAbility: { [mode.control.value]: primary.values() }, saves: saves.values(),
         skills: { choose: Number(skillCount.control.value), from: selectedSkills.length === skills.length ? "any" : selectedSkills },
-        proficiencies, multiclass: { ...draft.multiclass, proficiencies: multiclass() },
+        proficiencies, multiclass: multiclassRules,
         ...(gear ? { equipment: gear } : {}), ...(table.length ? { table } : {}), ...tableEditor.sequence(),
         subclassLevels: milestones.values().map(Number), spellcasting: casting.read(), featureSeq,
         features: featureRows.map(entry => featureValue(entry, flagDetailError)) };

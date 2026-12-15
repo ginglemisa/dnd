@@ -5,7 +5,7 @@ const createUserContentMerge = ({
   globalScope,
   store: { stableJson, inspectLibrarySnapshot, readStoredLibrary, checkLibrarySize },
   kinds: {
-    ADD_LIMITS, SPELL_ID_PATTERN, SUBCLASS_LIMITS, CLASS_RESOURCE_KEY_PATTERN, isUserClassId,
+    ADD_LIMITS, SPELL_ID_PATTERN, FEAT_ID_PATTERN, SUBCLASS_LIMITS, CLASS_RESOURCE_KEY_PATTERN, isUserClassId, isUserClassOptionId, isUserItemId,
     CLASS_OPTION_ADD_LIMITS, OFFICIAL_LIBRARY_NAMES, rawKindLimit, libraryKinds, topLevelExtrasOf, rawItemId,
     itemId, itemName, IMPLEMENTED_KINDS, READ_COUNT_LIMITS, subclassFeatureId
   },
@@ -373,9 +373,7 @@ const createUserContentMerge = ({
     }
     const ids = new Set([...next.feats, ...source.feats].map(feat => feat.id));
     const names = new Set(next.feats.map(feat => feat.name));
-    // 加入的作品換了 ID（或和本機另存的那一筆相同而略過）時，同一份檔案裡其他作品的先決條件「已有某專長」跟著指到新的 ID。
     const movedIds = new Map();
-    const addedFeats = [];
     for (const original of source.feats) {
       const feat = remapGrantedSpells(original);
       const existing = next.feats.find(item => item.id === feat.id);
@@ -390,7 +388,6 @@ const createUserContentMerge = ({
       if (existing) {
         movedIds.set(feat.id, copy.id);
       }
-      addedFeats.push(copy);
       if (names.has(copy.name)) copy.name = numberedName(copy.name, names);
       if (!copy.name) return { fail: { reason: "invalid" } };
       ids.add(copy.id);
@@ -401,9 +398,6 @@ const createUserContentMerge = ({
     }
     const featLimit = mergeLimitFailure("feats", current, next, source, mode);
     if (featLimit) return featLimit;
-    addedFeats.forEach(feat => (feat.prerequisite?.conditions || []).forEach(condition => {
-      if (condition.kind === "feat" && movedIds.has(condition.feat)) condition.feat = movedIds.get(condition.feat);
-    }));
     // 自訂子職：同專長（能力 ID 由子職 ID 推出，換 ID 時跟著換）；名稱和同職業的內建子職相同時也加編號。
     const sourceSubclassIds = new Set(source.subclasses.map(subclass => subclass.id));
     const subclassIds = new Set([...next.subclasses.map(subclass => subclass.id), ...sourceSubclassIds]);
@@ -514,10 +508,9 @@ const createUserContentMerge = ({
       report.added.push({ kind: "spells", id: copy.spellId, name: copy.nameZh });
       if (copy.spellId !== spell.spellId || copy.nameZh !== spell.nameZh) report.renamed.push({ kind: "spells", id: copy.spellId, sourceId: spell.spellId, from: spell.nameZh, to: copy.nameZh });
     }
-    // 自訂職業選項：同子職；名稱和同種類的內建（祈喚、超魔法）或自訂相同時加編號；先決條件「需要的祈喚」指到換了 ID 的作品時跟著換。
+    // 自訂職業選項：同子職；名稱和同種類的內建（祈喚、超魔法）或自訂相同時加編號。
     const optionIds = new Set([...next.classOptions, ...source.classOptions].map(option => option.id));
     const movedOptionIds = new Map();
-    const addedOptions = [];
     for (const original of source.classOptions || []) {
       const spell = original.spell;
       const option = spell && movedSpells.has(spell.id) ? { ...original, spell: { ...spell, id: movedSpells.get(spell.id) } } : original;
@@ -530,23 +523,19 @@ const createUserContentMerge = ({
       }
       const copy = copyState(option);
       if (existing) {
-        copy.id = createClassOptionId(optionIds);
+        copy.id = copyId(option.id, () => createClassOptionId(optionIds));
         movedOptionIds.set(option.id, copy.id);
       }
       const taken = new Set([...next.classOptions.filter(item => item.kind === copy.kind).map(item => item.name), ...builtinClassOptionNames(copy.kind)]);
       if (taken.has(copy.name)) copy.name = numberedName(copy.name, taken);
       if (!copy.name) return { fail: { reason: "invalid" } };
       optionIds.add(copy.id);
-      addedOptions.push(copy);
       next.classOptions.push(copy);
       report.added.push({ kind: "classOptions", id: copy.id, name: copy.name });
       if (copy.id !== option.id || copy.name !== option.name) report.renamed.push({ kind: "classOptions", id: copy.id, sourceId: option.id, from: option.name, to: copy.name });
     }
     const classOptionLimit = mergeLimitFailure("classOptions", current, next, source, mode) || classOptionKindLimitFailure(current, next, source, mode);
     if (classOptionLimit) return classOptionLimit;
-    addedOptions.forEach(option => {
-      if (option.prereq?.invocation && movedOptionIds.has(option.prereq.invocation)) option.prereq.invocation = movedOptionIds.get(option.prereq.invocation);
-    });
     const movedTransformationOwners = new Map([...movedClasses, ...movedSubclasses]);
     const remappedItems = source.items.map(item => {
       const boost = item.transformationCr;
@@ -653,14 +642,45 @@ const createUserContentMerge = ({
     return { next };
   }
 
-  function mergeReferenceRows(kind, work) {
+  // 先決條件等引用也參與作品比對。即使後續作品與本機同 ID、同內容，前置作品換號後仍須另存。
+  function mergeReferenceRows(kind, work, incoming = false) {
     const result = new Map();
+    const add = (key, row, field) => result.set(key, { row, field, owner: row[field], suffix: "" });
+    if (kind === "feats") work.prerequisite?.conditions.forEach((condition, index) => {
+      if (condition.kind === "feat" && FEAT_ID_PATTERN.test(condition.feat)) add("feat:" + index, condition, "feat");
+    });
+    if (kind === "classOptions" && isUserClassOptionId(work.prereq?.invocation)) add("invocation", work.prereq, "invocation");
+
+    function addEquipment(grants, key) {
+      for (const [name, list] of [["armor", grants?.armorItems], ["weapon", grants?.weapons?.items]]) {
+        list?.forEach((id, index) => { if (isUserItemId(id)) add(key + ":" + name + ":" + index, list, index); });
+      }
+    }
+    function addResolution(holder, key) {
+      const steps = holder?.resolution;
+      steps?.forEach(({ effect }, index) => {
+        if (effect?.add?.source !== "class-level" || !isUserClassId(effect.add.classId)) return;
+        // 結算步驟經驗證後會凍結，只複製匯入側要改寫的結算。
+        if (incoming && holder.resolution === steps) holder.resolution = copyState(steps);
+        add(key + ":" + index, holder.resolution[index].effect.add, "classId");
+      });
+    }
     const holders = kind === "classes" || kind === "subclasses" ? work.features
       : kind === "races" ? work.traits : kind === "optionLibraries" ? work.options : [work];
     for (const holder of holders) {
+      const prefix = holder === work ? 0 : holder.n;
+      if (kind === "classOptions" && work.kind === "metamagic") addResolution(work, "metamagic");
+      else if (kind !== "items") {
+        addEquipment(holder.grants, prefix);
+        if (kind !== "classOptions" && kind !== "optionLibraries") {
+          holder.optionSet?.items.forEach(item => addEquipment(item.grants, prefix + ":option:" + item.n));
+        }
+        if (kind === "optionLibraries") addResolution(holder.use, prefix + ":use");
+        for (const action of holder.actions || []) addResolution(action, prefix + ":action:" + action.n);
+      }
       const rows = kind === "classOptions" ? (holder.spell ? [holder.spell] : []) : holder.spells || [];
       for (const row of rows) {
-        const key = (holder.n || 0) + ":" + (row.n || 0);
+        const key = prefix + ":" + (kind === "classOptions" ? 0 : row.n);
         if (kind === "items") {
           if (SPELL_ID_PATTERN.test(row.spell)) result.set(key, { row, field: "spell", owner: row.spell, suffix: "" });
         } else {
@@ -681,7 +701,7 @@ const createUserContentMerge = ({
     const refs = [];
     for (const kind of ["feats", "classes", "subclasses", "races", "optionLibraries", "classOptions", "items"]) {
       for (const work of source.library[kind]) {
-        const rows = mergeReferenceRows(kind, work);
+        const rows = mergeReferenceRows(kind, work, true);
         if (!rows.size) continue;
         grantors.set(work.id, { kind, work, rows });
         refs.push(...rows.values());
