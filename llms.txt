@@ -8,10 +8,25 @@
 
 ## AI 查閱順序
 
-優先使用玩家提供的同版檔案。原始碼在 [GitHub](https://github.com/ginglemisa/dnd)，可將檔案路徑接在 `https://raw.githubusercontent.com/ginglemisa/dnd/main/` 後直接讀取。若讀不到必要資料，請點名缺少的檔案，勿猜測格式。
+優先使用玩家提供的同版檔案。需要查原始碼時，直接開啟下列連結。若讀不到必要資料，請點名缺少的檔案並請玩家上傳，勿猜測格式。
 
-- [房規 JSON 基本規格](https://raw.githubusercontent.com/ginglemisa/dnd/main/docs/HOMEBREW.md) 有完整範例與十類作品的查找表。只追查本次需要的驗證函式、編輯器和角色效果。
+- [房規 JSON 基本規格](https://raw.githubusercontent.com/ginglemisa/dnd/main/docs/HOMEBREW.md) 有可匯入的範例、十類作品的驗證函式和交付前檢查。
 - [規則翻譯術語表](https://raw.githubusercontent.com/ginglemisa/dnd/main/docs/RULE-GLOSSARY.md) 協助辨認異譯。依基本規格核對技能名稱與法術 ID。
+
+## 各類作品的驗證器
+
+先查[共用定義](https://raw.githubusercontent.com/ginglemisa/dnd/main/user-content-kinds.js)的 ID 格式、允許值與上限。只讀這次作品需要的驗證器，再依基本規格追查編輯器和角色效果。
+
+- [專長](https://raw.githubusercontent.com/ginglemisa/dnd/main/user-content-validate-library.js) `feats`
+- [種族](https://raw.githubusercontent.com/ginglemisa/dnd/main/user-content-validate-library.js) `races`
+- [背景](https://raw.githubusercontent.com/ginglemisa/dnd/main/user-content-validate-library.js) `backgrounds`
+- [法術](https://raw.githubusercontent.com/ginglemisa/dnd/main/user-content-validate-library.js) `spells`
+- [魔能祈喚、超魔法](https://raw.githubusercontent.com/ginglemisa/dnd/main/user-content-validate-library.js) `classOptions`
+- [自創選項庫](https://raw.githubusercontent.com/ginglemisa/dnd/main/user-content-validate-library.js) `optionLibraries`
+- [職業](https://raw.githubusercontent.com/ginglemisa/dnd/main/user-content-validate-classes.js) `classes`
+- [子職](https://raw.githubusercontent.com/ginglemisa/dnd/main/user-content-validate-classes.js) `subclasses`
+- [物品](https://raw.githubusercontent.com/ginglemisa/dnd/main/user-content-validate-items.js) `items`
+- [生物](https://raw.githubusercontent.com/ginglemisa/dnd/main/user-content-validate-creatures.js) `creatures`
 
 ## 交付與確認
 
