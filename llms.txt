@@ -1,0 +1,20 @@
+# twD20 自創房規
+
+> AI 協助製作可匯入 twD20 的房規 JSON 檔，由玩家確認規則與匯入內容。
+
+## 玩家可複製的指令
+
+請先讀我附上的 twD20 房規指南，若沒有附件就從 https://raw.githubusercontent.com/ginglemisa/dnd/main/llms.txt 開始。請自行查閱相關 JS，幫我製作可匯入的 .json 檔。遇到譯名或規則有歧義時先問我。請在檔案外說明哪些效果需手動處理。我的需求是【填入作品種類和規則原文】。
+
+## AI 查閱順序
+
+優先使用玩家提供的同版檔案。原始碼在 [GitHub](https://github.com/ginglemisa/dnd)，可將檔案路徑接在 `https://raw.githubusercontent.com/ginglemisa/dnd/main/` 後直接讀取。若讀不到必要資料，請點名缺少的檔案，勿猜測格式。
+
+- [房規 JSON 基本規格](https://raw.githubusercontent.com/ginglemisa/dnd/main/docs/HOMEBREW.md) 有完整範例與十類作品的查找表。只追查本次需要的驗證函式、編輯器和角色效果。
+- [規則翻譯術語表](https://raw.githubusercontent.com/ginglemisa/dnd/main/docs/RULE-GLOSSARY.md) 協助辨認異譯。依基本規格核對技能名稱與法術 ID。
+
+## 交付與確認
+
+規則不明時先請玩家確認。只將本次作品與必要的相依作品放入 `.json` 檔，另列哪些效果會自動生效、哪些需手動處理。能執行程式時請依指南驗證檔案並回報結果，未執行時請明說。
+
+請玩家在「自創房規資料庫」選「從 JSON 檔加入」，核對預覽後自行決定是否「合併並匯入」。若提示取代整庫，請先取消。
