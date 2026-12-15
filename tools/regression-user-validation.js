@@ -59,6 +59,7 @@ function verifyUserValidation({ api, inside, own, readStored }) {
     assert.equal(api.replaceLibrary(candidate).ok, false, label);
     assert.deepEqual(own(candidate), value, label + " 不應修改來源");
     unchanged(label);
+    return own(result);
   }
 
   // 同一份選擇能同時限制某個能力、個別動作與不同等級的法術。
@@ -120,8 +121,36 @@ function verifyUserValidation({ api, inside, own, readStored }) {
     const name = kind === "spells" ? "nameZh" : "name";
     const renamed = { ...work, [name]: "另一件" };
     assert.equal(api.inspectLibrary(inside({ ...works, [kind]: [renamed] })).status, "ok", kind + " 改名後仍是有效作品");
-    reject({ ...works, [kind]: [work, renamed] }, kind + " 異名同 ID 仍拒絕整庫");
+    const id = kind === "spells" ? "spellId" : "id";
+    const duplicate = reject({ ...works, [kind]: [work, renamed] }, kind + " 異名同 ID 仍拒絕整庫");
+    assert.equal(duplicate.path, kind + "[1]");
+    assert.equal(duplicate.issues[0].field, id);
+    assert.match(duplicate.issues[0].message, /重複/u);
+    for (const field of [id, name]) {
+      const invalid = { ...work };
+      delete invalid[field];
+      const problem = reject({ ...works, [kind]: [invalid] }, kind + " 缺少 " + field);
+      assert.equal(problem.path, kind + "[0]");
+      assert.equal(problem.issues[0].field, field, kind);
+    }
+    const list = reject({ ...works, [kind]: work }, kind + " 必須為陣列");
+    assert.equal(list.path, kind);
+    assert.match(list.issues[0].message, /陣列/u);
   }
+  const broken = { id: "not-a-work", name: "水紋", classId: works.classes[0].id, source: "舊備註",
+    features: works.classes[0].subclassLevels.map(level => ({ level, name: "觀測", nameEn: "Look", text: "說明" })) };
+  const pack = { version: api.VERSION, classes: works.classes, subclasses: [broken] };
+  const report = reject(pack, "子職基本欄位錯誤一次列出");
+  assert.equal(report.path, "subclasses[0]");
+  assert.deepEqual(report.issues.map(issue => issue.field),
+    ["id", "class", "shortName", "featureSeq", ...broken.features.map((_, index) => `features[${index}].n`)]);
+  const repaired = { ...broken, id: "user-sc-ripple01", class: broken.classId, shortName: "紋", featureSeq: broken.features.length,
+    features: broken.features.map((item, index) => ({ ...item, n: index + 1 })) };
+  assert.deepEqual(own(api.inspectLibrary(inside({ ...pack, subclasses: [repaired] })).library.subclasses), [repaired],
+    "通過驗證的額外欄位仍照常保留");
+  const badFeatures = repaired.features.map((row, i) => i === 1 ? { ...row, level: 0, n: 1, text: "" } : row);
+  const rows = reject({ ...pack, subclasses: [{ ...repaired, features: badFeatures }] }, "同列多個問題");
+  assert.deepEqual(rows.issues.map(issue => issue.field), ["features[1].n", "features[1].level", "features[1].text"]);
   const [background] = works.backgrounds;
   for (const key of ["intro", "equipmentA"]) {
     reject({ ...works, backgrounds: [{ ...background, [key]: background[key] + "字" }] }, "舊背景 " + key + " 超過可讀範圍");

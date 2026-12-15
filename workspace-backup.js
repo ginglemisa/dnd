@@ -31,7 +31,12 @@
     const avatar = settings["dnd.tabletopAvatar.v1"];
     if (avatar !== undefined) hooks.validate({ __tabletopAvatar: avatar });
     const preferences = settings[actionPreferencesKey];
-    if (preferences !== undefined) hooks.validate({ __tabletopActionPreferences: JSON.parse(preferences) });
+    if (preferences !== undefined) {
+      let parsed;
+      try { parsed = JSON.parse(preferences); }
+      catch (_error) { throw new Error("角色 settings 裡的跑團按鈕設定無法解析，請重新匯出角色備份。"); }
+      hooks.validate({ __tabletopActionPreferences: parsed });
+    }
     return settings;
   }
 
@@ -48,10 +53,31 @@
     return { id, updatedAt, state, settings: validateSettings(settings) };
   }
 
-  function readLibrary(value) {
+  // 只顯示驗證器提供的位置和原因。多個欄位需要同一種修正時，一起列出。
+  function libraryProblem(value, root, inspected) {
+    const at = path => [root, path].filter(Boolean).join(".");
+    const version = at("version");
+    if (inspected.status === "newer") return `自創房規資料庫來自較新版本的網站（${version}）。請改用最新版網站或離線檔讀取。`;
+    const title = "自創房規資料庫的格式不正確。\n";
+    if (!value || typeof value !== "object" || Array.isArray(value)) return title + `請在 ${root} 放入包含 version 和作品清單的物件 { }。`;
+    if (!Number.isInteger(value.version) || value.version < 1) {
+      return title + `${version} 應為正整數。請核對原始房規版本，或重新匯出備份。`;
+    }
+    const groups = new Map();
+    for (const { field, message } of inspected.issues || []) {
+      if (!groups.has(message)) groups.set(message, []);
+      if (field) groups.get(message).push(field);
+    }
+    const path = at(inspected.path);
+    const location = path ? `請檢查 ${path}` : "請檢查房規資料庫";
+    if (!groups.size) return title + location + " 的欄位、數值和容量限制。可對照本站匯出的同類備份。";
+    return title + location + "\n\n" + [...groups].map(([message, fields]) =>
+      fields.length ? `• ${fields.join("、")}\n${message}` : message).join("\n");
+  }
+
+  function readLibrary(value, root = "library") {
     const inspected = user().inspectLibrary(value);
-    if (!inspected.library) throw new Error(inspected.status === "newer"
-      ? "自創房規資料庫來自較新版本的網站。" : "自創房規資料庫的格式不正確，或有作品超過上限。");
+    if (!inspected.library) throw new Error(libraryProblem(value, root, inspected));
     if (db.bytes(inspected.library) > db.LIMITS.libraryBytes) {
       throw db.issue("capacity", "檔案中的自創房規超過 " + miB(db.LIMITS.libraryBytes) + "。");
     }
@@ -62,23 +88,28 @@
 
   function fromLegacyCharacter(value) {
     const { __userContent: original, ...core } = value;
-    const legacyWorks = original === undefined ? undefined : readLibrary(original);
+    const legacyWorks = original === undefined ? undefined : readLibrary(original, "__userContent");
     hooks.validate(core, { library: legacyWorks });
     const moved = hooks.migrate(legacyWorks === undefined ? core : { ...core, __userContent: legacyWorks });
     const { __userContent: works, __tabletopAvatar: avatar, __tabletopActionPreferences: preferences, ...state } = moved;
     const settings = {};
     if (avatar !== undefined) settings["dnd.tabletopAvatar.v1"] = avatar;
     if (preferences !== undefined) settings[actionPreferencesKey] = JSON.stringify(preferences);
-    const library = works === undefined ? null : readLibrary(works);
+    const library = works === undefined ? null : readLibrary(works, "__userContent");
     return { type: "character", roles: [normalizeRole(characters.createRecord(state, settings), library)], library, journals: new Map() };
   }
 
   function parse(value) {
-    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("請選擇 twD20 匯出的 JSON 檔案。");
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      throw new Error("JSON 最外層應為一個物件 { }。請選擇 twD20 匯出的完整備份，或含 version 和作品清單的房規資料庫。");
+    }
     if (value.kind === "twd20-adventure-journal") return { type: "journal", journal: readBook(value) };
     if (value.format === FORMAT) {
-      if (![1, VERSION].includes(value.version) || !["character", "library", "all"].includes(value.type)) {
-        throw new Error("這個版本的備份無法讀取。");
+      if (![1, VERSION].includes(value.version)) {
+        throw new Error(`這個版本的備份無法讀取。最外層 version 支援 1 或 ${VERSION}，和 library.version 分開計算。請核對原檔或改用最新版網站。`);
+      }
+      if (!["character", "library", "all"].includes(value.type)) {
+        throw new Error("備份的 type 應為 character（角色）、library（自創房規）或 all（全部備份）。");
       }
       const library = readLibrary(value.library);
       if (value.type === "library") return { type: "library", library };
@@ -115,12 +146,20 @@
       return { type: "all", roles, library, journals };
     }
     if (Number.isInteger(value.version) && user().KINDS.some(kind => Array.isArray(value[kind]))) {
-      return { type: "library", library: readLibrary(value) };
+      return { type: "library", library: readLibrary(value, "") };
     }
     if (["__saveVersion", "class", "level", "characterName", "__userContent"].some(key => Object.hasOwn(value, key))) {
       return fromLegacyCharacter(value);
     }
-    throw new Error("請選擇 twD20 匯出的 JSON 檔案。");
+    if (Object.hasOwn(value, "library") || Object.hasOwn(value, "format")) {
+      throw new Error(`備份的 format 應為 "${FORMAT}"。請選擇 twD20 匯出的完整 JSON 檔案。`);
+    }
+    const kind = user().KINDS.find(key => Object.hasOwn(value, key));
+    if (kind) {
+      if (!Number.isInteger(value.version)) throw new Error("房規資料庫最外層的 version 應為整數。請核對原始版本或重新匯出。");
+      throw new Error(`房規資料庫的 ${kind} 應為陣列 [ ]，即使只有一件作品也要加上方括號。`);
+    }
+    throw new Error("無法辨識這份 JSON。請選擇 twD20 匯出的完整備份。單獨匯入房規時，最外層需包含 version 和作品清單，例如 feats 或 subclasses。");
   }
 
   function storesFor(parts) {
@@ -646,11 +685,75 @@
     }
   }
 
+  // JSON.parse 失敗才定位常見筆誤。瀏覽器的錯誤常夾帶原文，只取數字位置。
+  function syntaxHint(text, error) {
+    const at = (offset, message) => {
+      let line = 1, start = 0;
+      for (let i = 0; i < offset; i++) {
+        if (text[i] === "\r" || text[i] === "\n") {
+          if (text[i] === "\r" && text[i + 1] === "\n") i++;
+          line++;
+          start = i + 1;
+        }
+      }
+      return "第 " + line + " 行第 " + (offset - start + 1) + " 欄附近\n" + message;
+    };
+    if (!text.trim()) return "檔案裡沒有 JSON 內容。請確認檔案下載完整，或重新匯出備份。";
+    const position = /\bposition (\d+)(?: \(line \d+ column \d+\))?$/u.exec(error.message);
+    const offset = position ? Math.min(Number(position[1]), text.length) : text.length;
+    const expected = [];
+    let quoted = false, previous = "";
+    for (let i = 0; i < text.length && i <= offset; i++) {
+      const ch = text[i];
+      if (quoted) {
+        if (ch === "\\") i++;
+        else if (ch === '"') quoted = false;
+        else if (ch < " ") return at(i, "字串內不能直接換行或使用控制字元。換行請寫成 \\n。");
+        continue;
+      }
+      if (/\s/u.test(ch)) continue;
+      if (text.startsWith("```", i)) return at(i, "請移除 Markdown 程式碼區塊標記和說明文字，只保留 JSON。");
+      if (!expected.length && previous) return at(i, "JSON 結尾還有其他內容。請只保留一份完整的 JSON。");
+      if (ch === "/" && (text[i + 1] === "/" || text[i + 1] === "*")) return at(i, "JSON 不支援註解，請移除註解。");
+      if (ch === "'" || ch === "“" || ch === "”") return at(i, '欄位名稱與字串請用半形雙引號 " 包起來。');
+      const object = expected[expected.length - 1] === "}";
+      if (previous === "key" && ch !== ":") return at(i, "欄位名稱後缺少冒號，請用半形冒號分隔名稱和值。");
+      if (previous === ":" && (ch === "," || ch === "}" || ch === "]")) return at(i, "冒號後缺少值，請填入完整的 JSON 值。");
+      if (previous && !"{[:,".includes(previous) && ('"{['.includes(ch) ||
+        (['"', "}", "]"].includes(previous) || /\s/u.test(text[i - 1])) && /[-0-9tfn]/u.test(ch))) {
+        return at(i, "項目之間缺少逗號，請用半形逗號分隔。");
+      }
+      if (ch === "}" || ch === "]") {
+        const close = expected.pop();
+        if (ch !== close) return at(i, close ? "括號不成對。請檢查這一層是否應以 " + close + " 結束。" : "請移除多餘的結尾括號。");
+        if (previous === ",") return at(i, "最後一項後面多了逗號，請移除結尾括號前的逗號。");
+      } else if (ch === "{" || ch === "[") {
+        if (expected.length >= 64) return at(i, "巢狀層數過多，請核對物件和陣列的括號。");
+        expected.push(ch === "{" ? "}" : "]");
+      } else if (ch === '"') {
+        quoted = true;
+        previous = object && (previous === "{" || previous === ",") ? "key" : ch;
+        continue;
+      } else if (object && (previous === "{" || previous === ",")) {
+        return at(i, '欄位名稱請用半形雙引號 " 包起來。');
+      } else if (!expected.length) break;
+      previous = ch;
+    }
+    if (offset === text.length && quoted) return at(offset, "字串缺少結尾雙引號。請確認檔案下載完整。");
+    if (offset === text.length && expected.length) {
+      return at(offset, "括號尚未關閉，請依序檢查 " + expected.reverse().join(" ") + "。請確認檔案下載完整。");
+    }
+    const hint = "請確認檔案下載完整，並檢查雙引號、冒號、逗號和欄位值。";
+    return position ? at(offset, hint) : hint;
+  }
+
   async function importFile(file, options = {}) {
     if (!file) return false;
+    let text;
     try {
       if (file.size > db.LIMITS.backupBytes) throw db.issue("capacity", "這份檔案超過 " + miB(db.LIMITS.backupBytes) + "。");
-      let value = JSON.parse(await file.text());
+      text = await file.text();
+      let value = JSON.parse(text);
       if (options.libraryOnly) {
         const { library } = parse(value);
         if (!library) throw new Error("這份備份沒有自創房規資料。");
@@ -658,9 +761,9 @@
       }
       return await importData(value, { ...options, fileName: file.name, [verifiedFileSize]: true });
     } catch (error) {
-      if (error instanceof SyntaxError) {
+      if (error instanceof SyntaxError && typeof text === "string") {
         await globalScope.WorkspaceUI.showError({
-          title: "無法讀取這份 JSON", message: "請確認檔案下載完整，或重新匯出備份。",
+          title: "無法讀取這份 JSON", message: syntaxHint(text, error),
           trigger: options.trigger, actionLabel: "選擇其他檔案",
           onAction: options.chooseAnother || (() => hooks.chooseFile(options.trigger))
         });

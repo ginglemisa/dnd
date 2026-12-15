@@ -5,7 +5,7 @@ const createUserValidateLibrary = ({
   globalScope,
   format: { isPlainObject, VERSION, inspect: inspectVersion },
   kinds: {
-    KINDS, LIMITS, UNKNOWN_KIND_MAX, MAX_LEVEL, FEAT_ID_PATTERN, FEAT_KEYS, EXTRA_LIMIT, EXTRA_KEY_PATTERN,
+    KINDS, LIMITS, READ_COUNT_LIMITS, UNKNOWN_KIND_MAX, MAX_LEVEL, FEAT_ID_PATTERN, FEAT_KEYS, EXTRA_LIMIT, EXTRA_KEY_PATTERN,
     DANGEROUS_KEYS, ACTION_SEQ_MAX, RESOURCE_MAX_USES, ABILITY_LABELS, ACTION_MODES, CONTROL_CHARS, SPELL_LIMITS,
     SPELL_ID_PATTERN, SPELL_CLASS_IDS, SPELL_OPTIONS, SPELL_KEYS, SPELL_LEGACY_KEYS, SPELL_BOOLEAN_KEYS,
     SPELL_SHORT_TEXT_KEYS, SUBCLASS_LIMITS, CLASS_RESOURCE_KEY_PATTERN, CLASS_LIMITS, isUserClassId, RACE_LIMITS,
@@ -17,7 +17,7 @@ const createUserValidateLibrary = ({
     isOptionLibraryId, isKindList, isUserSubclassId, CREATURE_LIMITS, ITEM_LIMITS
   },
   common: {
-    featTypes, cleanName, nameBase, cleanItemName, TEXT_CONTROL_CHARS, cleanText, takeExtras,
+    featTypes, invalidField, invalidWorkId, cleanName, nameBase, cleanItemName, TEXT_CONTROL_CHARS, cleanText, takeExtras,
     normalizeResolutionField, normalizeActionUpgrades, isFeatReference, normalizePrerequisite, CLASS_ID_PATTERN, SPELL_LEVEL_MAX,
     damageTypes, classIds, damageLabel, classLabel, normalizeIdList, isKnownSkill, isKnownTool,
     normalizeTabletopHint, normalizeRawKind
@@ -190,12 +190,18 @@ const createUserValidateLibrary = ({
   function normalizeRace(value, budget = { left: EXTRA_LIMIT }) {
     if (!isPlainObject(value)) return null;
     const extras = normalizeWorkFields(value, [...RACE_KEYS], budget);
-    if (!extras || !isUserRaceId(value.id)) return null;
+    if (!extras) return null;
+    if (!isUserRaceId(value.id)) return invalidWorkId(budget, "user-race-");
     const name = cleanRaceName(value.name);
     const creatureType = typeof value.creatureType === "string" ? value.creatureType.trim() : "";
-    if (!name || !creatureType || Array.from(creatureType).length > RACE_LIMITS.creatureType || CONTROL_CHARS.test(creatureType)) return null;
-    if (!Array.isArray(value.sizes) || !value.sizes.length || value.sizes.some(size => !RACE_SIZES.includes(size)) || new Set(value.sizes).size !== value.sizes.length) return null;
-    if (!RACE_SPEEDS.includes(value.speed)) return null;
+    if (!name) return invalidField(budget, "name", `請填寫種族名稱，最多 ${RACE_LIMITS.name} 字。`);
+    if (!creatureType || Array.from(creatureType).length > RACE_LIMITS.creatureType || CONTROL_CHARS.test(creatureType)) {
+      return invalidField(budget, "creatureType", `請填寫生物類型，最多 ${RACE_LIMITS.creatureType} 字。`);
+    }
+    if (!Array.isArray(value.sizes) || !value.sizes.length || value.sizes.some(size => !RACE_SIZES.includes(size)) || new Set(value.sizes).size !== value.sizes.length) {
+      return invalidField(budget, "sizes", `請用陣列列出至少一種體型，不可重複。可用 ${RACE_SIZES.join("、")}。`);
+    }
+    if (!RACE_SPEEDS.includes(value.speed)) return invalidField(budget, "speed", `請填入速度數值，可用 ${RACE_SPEEDS.join("、")}。`);
     if (value.originFeatChoice !== undefined && typeof value.originFeatChoice !== "boolean") return null;
     if (value.darkvision !== undefined && !RACE_DARKVISION.includes(value.darkvision)) return null;
     let intro = "";
@@ -276,19 +282,24 @@ const createUserValidateLibrary = ({
   function normalizeBackground(value, budget = { left: EXTRA_LIMIT }) {
     if (!isPlainObject(value)) return null;
     const extras = normalizeWorkFields(value, [...BACKGROUND_KEYS], budget);
-    if (!extras || !isUserBackgroundId(value.id)) return null;
+    if (!extras) return null;
+    if (!isUserBackgroundId(value.id)) return invalidWorkId(budget, "user-bg-");
     const name = cleanBackgroundName(value.name);
-    if (!name) return null;
+    if (!name) return invalidField(budget, "name", `請填寫背景名稱，最多 ${BACKGROUND_LIMITS.name} 字。`);
     let intro = "";
     if (value.intro !== undefined) {
       intro = cleanText(value.intro, BACKGROUND_LIMITS.legacyIntro);
-      if (!intro) return null;
+      if (!intro) return invalidField(budget, "intro", `請填寫背景介紹，最多 ${BACKGROUND_LIMITS.legacyIntro} 字。`);
     }
     const abilities = value.abilities;
-    if (!Array.isArray(abilities) || abilities.length !== 3 || new Set(abilities).size !== 3 || abilities.some(id => !Object.hasOwn(ABILITY_LABELS, id))) return null;
+    if (!Array.isArray(abilities) || abilities.length !== 3 || new Set(abilities).size !== 3 || abilities.some(id => !Object.hasOwn(ABILITY_LABELS, id))) {
+      return invalidField(budget, "abilities", `請用陣列列出 3 種不同屬性，可用 ${Object.keys(ABILITY_LABELS).join("、")}。`);
+    }
     const skills = value.skills;
-    if (!Array.isArray(skills) || skills.length !== 2 || new Set(skills).size !== 2 || !skills.every(isKnownSkill)) return null;
-    if (!isPlainObject(value.feat)) return null;
+    if (!Array.isArray(skills) || skills.length !== 2 || new Set(skills).size !== 2 || !skills.every(isKnownSkill)) {
+      return invalidField(budget, "skills", "請用陣列列出 2 種不同的技能。");
+    }
+    if (!isPlainObject(value.feat)) return invalidField(budget, "feat", "請用物件指定起源專長，並填入 id。");
     const featExtras = takeExtras(value.feat, ["id", "spellList"], budget);
     const featId = value.feat.id;
     if (!featExtras || !isFeatReference(featId)) return null;
@@ -338,12 +349,15 @@ const createUserValidateLibrary = ({
   function normalizeClassOption(value, budget = { left: EXTRA_LIMIT }) {
     if (!isPlainObject(value)) return null;
     const extras = normalizeWorkFields(value, [...CLASS_OPTION_KEYS], budget);
-    if (!extras || typeof value.id !== "string" || !CLASS_OPTION_ID_PATTERN.test(value.id) || !Object.hasOwn(CLASS_OPTION_KINDS, value.kind)) return null;
+    if (!extras) return null;
+    if (typeof value.id !== "string" || !CLASS_OPTION_ID_PATTERN.test(value.id)) return invalidWorkId(budget, "user-co-");
+    if (!Object.hasOwn(CLASS_OPTION_KINDS, value.kind)) return invalidField(budget, "kind", `請指定選項種類，可用 ${Object.keys(CLASS_OPTION_KINDS).join("、")}。`);
     const invocation = value.kind === "invocation";
     if ((invocation ? METAMAGIC_ONLY_KEYS : INVOCATION_ONLY_KEYS).some(key => value[key] !== undefined)) return null;
     const name = cleanItemName(value.name);
     const text = cleanText(value.text, CLASS_OPTION_LIMITS.text);
-    if (!name || !text) return null;
+    if (!name) return invalidField(budget, "name", `請填寫選項名稱，最多 ${LIMITS.name} 字。`);
+    if (!text) return invalidField(budget, "text", `請填寫選項說明，最多 ${CLASS_OPTION_LIMITS.text} 字。`);
     const option = { id: value.id, kind: value.kind, name, text };
     const context = classOptionNameContext(value.kind, null);
     if (invocation) {
@@ -547,10 +561,14 @@ const createUserValidateLibrary = ({
   function normalizeOptionLibrary(value, budget = { left: EXTRA_LIMIT }) {
     if (!isPlainObject(value)) return null;
     const extras = normalizeWorkFields(value, [...OPTION_LIBRARY_KEYS], budget);
-    if (!extras || !isOptionLibraryId(value.id)) return null;
+    if (!extras) return null;
+    if (!isOptionLibraryId(value.id)) return invalidWorkId(budget, "user-ol-");
     const name = cleanItemName(value.name);
     const shortName = typeof value.shortName === "string" ? value.shortName.trim() : "";
-    if (!name || !shortName || shortName !== value.shortName || shortName.length > OPTION_LIBRARY_LIMITS.shortName || CONTROL_CHARS.test(shortName)) return null;
+    if (!name) return invalidField(budget, "name", `請填寫選項庫名稱，最多 ${LIMITS.name} 字。`);
+    if (!shortName || shortName !== value.shortName || shortName.length > OPTION_LIBRARY_LIMITS.shortName || CONTROL_CHARS.test(shortName)) {
+      return invalidField(budget, "shortName", `請填寫不含首尾空白的簡稱，最多 ${OPTION_LIBRARY_LIMITS.shortName} 字。`);
+    }
     const library = { id: value.id, name, shortName };
     if (value.intro !== undefined) {
       const intro = cleanText(value.intro, OPTION_LIBRARY_LIMITS.intro);
@@ -558,7 +576,7 @@ const createUserValidateLibrary = ({
       library.intro = intro;
     }
     const attach = normalizeLibraryAttach(value.attach, budget);
-    if (!attach) return null;
+    if (!attach) return invalidField(budget, "attach", "請用物件指定掛載對象，核對 kind 和 id。");
     library.attach = attach;
     const picks = normalizeLibraryPicks(value.picks, attach.kind, budget);
     if (picks === null) return null;
@@ -607,9 +625,10 @@ const createUserValidateLibrary = ({
   function normalizeFeat(value, budget = { left: EXTRA_LIMIT }) {
     const extras = normalizeWorkFields(value, [...FEAT_KEYS], budget);
     if (!extras) return null;
-    if (typeof value.id !== "string" || !FEAT_ID_PATTERN.test(value.id)) return null;
+    if (typeof value.id !== "string" || !FEAT_ID_PATTERN.test(value.id)) return invalidWorkId(budget, "user-feat-");
     const name = cleanItemName(value.name);
-    if (!name || !featTypes().includes(value.type)) return null;
+    if (!name) return invalidField(budget, "name", `請填寫專長名稱，最多 ${LIMITS.name} 字。`);
+    if (!featTypes().includes(value.type)) return invalidField(budget, "type", `請指定專長種類，可用 ${featTypes().join("、")}。`);
     const feat = { id: value.id, name, type: value.type };
     if (value.resource !== undefined) {
       const resource = normalizeResource(value.resource, budget);
@@ -647,22 +666,25 @@ const createUserValidateLibrary = ({
     // 只收布林，照 repeatable：false 不寫，其他型別整份拒絕。
     if (value.hideGrantLine !== undefined && typeof value.hideGrantLine !== "boolean") return null;
     if (value.hideGrantLine) feat.hideGrantLine = true;
-    if (!Array.isArray(value.effects) || !value.effects.length || value.effects.length > LIMITS.effects) return null;
+    if (!Array.isArray(value.effects) || !value.effects.length || value.effects.length > LIMITS.effects) {
+      return invalidField(budget, "effects", `請用陣列列出 1 至 ${LIMITS.effects} 項效果。`);
+    }
     feat.effects = [];
     let textLength = 0;
-    for (const effect of value.effects) {
+    for (const [index, effect] of value.effects.entries()) {
       const effectExtras = takeExtras(effect, ["name", "text", "summary", "hint"], budget);
-      if (!effectExtras) return null;
+      if (!effectExtras) return invalidField(budget, `effects[${index}]`, "請使用效果物件並檢查額外欄位。");
       const effectName = cleanName(effect.name);
       const text = cleanText(effect.text, LIMITS.effectText);
-      if (!effectName || !text) return null;
+      if (!effectName) return invalidField(budget, `effects[${index}].name`, `請填寫效果名稱，最多 ${LIMITS.name} 字。`);
+      if (!text) return invalidField(budget, `effects[${index}].text`, `請填寫效果說明，最多 ${LIMITS.effectText} 字。`);
       // 跑團提示（選填，4a）：標題是效果名稱，同子職能力的 summary／hint。
       const tips = normalizeTabletopHint(effect, budget, stateIds);
       if (!tips) return null;
       textLength += text.length;
       feat.effects.push({ name: effectName, text, ...tips, ...effectExtras });
     }
-    if (textLength > LIMITS.featText) return null;
+    if (textLength > LIMITS.featText) return invalidField(budget, "effects", `效果說明合計最多 ${LIMITS.featText} 字，請縮短說明。`);
     if (value.actionSeq !== undefined && (!Number.isInteger(value.actionSeq) || value.actionSeq < 1 || value.actionSeq > ACTION_SEQ_MAX)) return null;
     if (value.actions !== undefined) {
       if (!Array.isArray(value.actions) || value.actions.length > LIMITS.actions) return null;
@@ -729,10 +751,15 @@ const createUserValidateLibrary = ({
     if (!isPlainObject(value)) return null;
     const extras = normalizeWorkFields(value, [...SPELL_KEYS, ...SPELL_LEGACY_KEYS], budget);
     const resolution = normalizeResolutionField(value, value.level);
-    if (!extras || !resolution || typeof value.spellId !== "string" || !SPELL_ID_PATTERN.test(value.spellId)) return null;
+    if (!extras) return null;
+    if (typeof value.spellId !== "string" || !SPELL_ID_PATTERN.test(value.spellId)) {
+      return invalidField(budget, "spellId", "請用 custom-spell- 加上 1 至 80 碼英數字或 _ . : -。");
+    }
+    if (!resolution) return invalidField(budget, "resolution", "請核對法術結算的欄位與數值。");
     const nameZh = cleanSpellName(value.nameZh);
     const description = cleanText(value.description, SPELL_LIMITS.description);
-    if (!nameZh || !description) return null;
+    if (!nameZh) return invalidField(budget, "nameZh", `請填寫法術名稱，最多 ${SPELL_LIMITS.name} 字。`);
+    if (!description) return invalidField(budget, "description", `請填寫法術說明，最多 ${SPELL_LIMITS.description} 字。`);
     const text = {};
     for (const key of SPELL_SHORT_TEXT_KEYS) {
       const raw = value[key] === undefined ? "" : value[key];
@@ -808,80 +835,93 @@ const createUserValidateLibrary = ({
 
   function validateLibrary(source) {
     const invalid = { status: "invalid", library: null };
+    // 仍在第一件不合格的作品停止。path 保留作品位置，issues 是該作品內的相對欄位。
+    const issues = [];
+    const workBudget = () => ({ left: EXTRA_LIMIT, issues });
+    const invalidList = kind => ({ ...invalid, path: kind, issues: [{ field: "", message: Array.isArray(source[kind])
+      ? `每份資料庫最多可讀取 ${READ_COUNT_LIMITS()[kind]} 筆，請核對作品數量。` : "請用陣列 [ ] 列出作品，即使只有一筆也要加上方括號。" }] });
+    function invalidWork(kind, index, duplicate) {
+      if (!isPlainObject(source[kind][index])) issues.push({ field: "", message: "每件作品都要用一個物件 { } 表示。" });
+      else if (duplicate) issues.push({ field: kind === "spells" ? "spellId" : "id", message: "與前面的作品重複。請核對作品編號和引用。" });
+      return { ...invalid, path: `${kind}[${index}]`, issues };
+    }
     const unknownKinds = Object.keys(source).filter(key => key !== "version" && !KINDS.includes(key) && isKindList(source[key]));
     if (unknownKinds.length > UNKNOWN_KIND_MAX || unknownKinds.some(key => DANGEROUS_KEYS.has(key) || !EXTRA_KEY_PATTERN.test(key))) return invalid;
     // 頂層其他不認得的欄位：自己一份額度。
     const extras = takeExtras(source, ["version", ...KINDS, ...unknownKinds], { left: EXTRA_LIMIT });
     if (!extras) return invalid;
     const feats = source.feats === undefined ? [] : source.feats;
-    if (!Array.isArray(feats) || feats.length > LIMITS.feats) return invalid;
+    if (!Array.isArray(feats) || feats.length > LIMITS.feats) return invalidList("feats");
     const ids = new Set();
     const result = [];
-    for (const item of feats) {
-      const feat = normalizeFeat(item, { left: EXTRA_LIMIT });
+    for (const [index, item] of feats.entries()) {
+      const feat = normalizeFeat(item, workBudget());
       // 同名只在編輯視窗擋：存檔與匯入照常接受（ID 是 user-feat-…，不會撞；網站日後新增同名的內建專長時舊存檔仍讀得進來）。
-      if (!feat || ids.has(feat.id)) return invalid;
+      if (!feat || ids.has(feat.id)) return invalidWork("feats", index, feat);
       ids.add(feat.id);
       result.push(feat);
     }
     const classSource = source.classes === undefined ? [] : source.classes;
-    if (!Array.isArray(classSource) || classSource.length > CLASS_LIMITS.classes) return { ...invalid, path: "classes" };
+    if (!Array.isArray(classSource) || classSource.length > CLASS_LIMITS.classes) return invalidList("classes");
     const classes = new Map();
     for (const [index, item] of classSource.entries()) {
-      const record = normalizeClass(item);
-      if (!record || classes.has(record.id)) return { ...invalid, path: `classes[${index}]` };
+      const record = normalizeClass(item, workBudget());
+      if (!record || classes.has(record.id)) return invalidWork("classes", index, record);
       classes.set(record.id, record);
     }
     const subclassSource = source.subclasses === undefined ? [] : source.subclasses;
-    if (!Array.isArray(subclassSource) || subclassSource.length > SUBCLASS_LIMITS.subclasses) return invalid;
+    if (!Array.isArray(subclassSource) || subclassSource.length > SUBCLASS_LIMITS.subclasses) return invalidList("subclasses");
     const subclassIds = new Set();
     const perClass = new Map();
     const subclasses = [];
     for (const [index, item] of subclassSource.entries()) {
-      const subclass = normalizeSubclass(item, { left: EXTRA_LIMIT }, classes);
-      if (!subclass || subclassIds.has(subclass.id)) return { ...invalid, path: `subclasses[${index}]` };
+      const subclass = normalizeSubclass(item, workBudget(), classes);
+      if (!subclass || subclassIds.has(subclass.id)) return invalidWork("subclasses", index, subclass);
       perClass.set(subclass.class, (perClass.get(subclass.class) || 0) + 1);
-      if (perClass.get(subclass.class) > SUBCLASS_LIMITS.perClass) return invalid;
+      if (perClass.get(subclass.class) > SUBCLASS_LIMITS.perClass) {
+        invalidField({ issues }, "class", `每個職業最多可讀取 ${SUBCLASS_LIMITS.perClass} 個子職，請核對所屬職業。`);
+        return invalidWork("subclasses", index);
+      }
       subclassIds.add(subclass.id);
       subclasses.push(subclass);
     }
     // 自訂種族（5a）：正式檢查取代 1a 的暫定檢查；同名只在編輯視窗擋。
     const raceSource = source.races === undefined ? [] : source.races;
-    if (!Array.isArray(raceSource) || raceSource.length > RACE_LIMITS.races) return invalid;
+    if (!Array.isArray(raceSource) || raceSource.length > RACE_LIMITS.races) return invalidList("races");
     const raceIds = new Set();
     const races = [];
-    for (const item of raceSource) {
-      const race = normalizeRace(item, { left: EXTRA_LIMIT });
-      if (!race || raceIds.has(race.id)) return invalid;
+    for (const [index, item] of raceSource.entries()) {
+      const race = normalizeRace(item, workBudget());
+      if (!race || raceIds.has(race.id)) return invalidWork("races", index, race);
       raceIds.add(race.id);
       races.push(race);
     }
     const spellSource = source.spells === undefined ? [] : source.spells;
-    if (!Array.isArray(spellSource) || spellSource.length > SPELL_LIMITS.spells) return invalid;
+    if (!Array.isArray(spellSource) || spellSource.length > SPELL_LIMITS.spells) return invalidList("spells");
     const spellIds = new Set();
     const spells = [];
     for (const [index, item] of spellSource.entries()) {
-      const spell = normalizeSpell(item, { left: EXTRA_LIMIT }, classes);
-      if (!spell || spellIds.has(spell.spellId)) return { ...invalid, path: `spells[${index}]` };
+      const spell = normalizeSpell(item, workBudget(), classes);
+      if (!spell || spellIds.has(spell.spellId)) return invalidWork("spells", index, spell);
       spellIds.add(spell.spellId);
       spells.push(spell);
     }
     // 自訂背景（第 8 步）：正式檢查取代 1a 的暫定檢查；同名只在編輯視窗擋。
     const backgroundSource = source.backgrounds === undefined ? [] : source.backgrounds;
-    if (!Array.isArray(backgroundSource) || backgroundSource.length > BACKGROUND_LIMITS.backgrounds) return invalid;
+    if (!Array.isArray(backgroundSource) || backgroundSource.length > BACKGROUND_LIMITS.backgrounds) return invalidList("backgrounds");
     const backgrounds = [];
-    for (const item of backgroundSource) {
-      const background = normalizeBackground(item, { left: EXTRA_LIMIT });
-      if (!background || backgrounds.some(other => other.id === background.id)) return invalid;
+    for (const [index, item] of backgroundSource.entries()) {
+      const background = normalizeBackground(item, workBudget());
+      if (!background || backgrounds.some(other => other.id === background.id)) return invalidWork("backgrounds", index, background);
       backgrounds.push(background);
     }
     const classOptionSource = source.classOptions === undefined ? [] : source.classOptions;
-    if (!Array.isArray(classOptionSource) || classOptionSource.length > CLASS_OPTION_LIMITS.options) return invalid;
+    if (!Array.isArray(classOptionSource) || classOptionSource.length > CLASS_OPTION_LIMITS.options) return invalidList("classOptions");
     const classOptionIds = new Set();
     const classOptions = [];
-    for (const item of classOptionSource) {
-      const option = normalizeClassOption(item, { left: EXTRA_LIMIT });
-      if (!option || classOptionIds.has(option.id)) return invalid;
+    for (const [index, item] of classOptionSource.entries()) {
+      const option = normalizeClassOption(item, workBudget());
+      if (!option || classOptionIds.has(option.id)) return invalidWork("classOptions", index, option);
       classOptionIds.add(option.id);
       classOptions.push(option);
     }
@@ -892,11 +932,15 @@ const createUserValidateLibrary = ({
       else if (kind === "items") {
         // 自訂物品（6a）：顯示名稱（裝備欄位的值）不能重複，否則整份拒絕（規劃 22.6 第 1 點：resolveEquipmentName 用 Map，同名會配錯）。
         const list = source.items === undefined ? [] : source.items;
-        if (!Array.isArray(list) || list.length > ITEM_LIMITS.items) return invalid;
+        if (!Array.isArray(list) || list.length > ITEM_LIMITS.items) return invalidList(kind);
         const items = [];
-        for (const entry of list) {
-          const item = normalizeItem(entry, { left: EXTRA_LIMIT });
-          if (!item || items.some(other => other.id === item.id || other.name === item.name)) return invalid;
+        for (const [index, entry] of list.entries()) {
+          const item = normalizeItem(entry, workBudget());
+          if (!item || items.some(other => other.id === item.id)) return invalidWork(kind, index, item);
+          if (items.some(other => other.name === item.name)) {
+            invalidField({ issues }, "name", "與前面的物品同名。請為每件物品使用不同的名稱。");
+            return invalidWork(kind, index);
+          }
           items.push(item);
         }
         library.items = items;
@@ -908,11 +952,11 @@ const createUserValidateLibrary = ({
       else if (kind === "optionLibraries") {
         // 選項庫（21.37）：同名只在編輯視窗擋。
         const list = source.optionLibraries === undefined ? [] : source.optionLibraries;
-        if (!Array.isArray(list) || list.length > OPTION_LIBRARY_LIMITS.libraries) return invalid;
+        if (!Array.isArray(list) || list.length > OPTION_LIBRARY_LIMITS.libraries) return invalidList(kind);
         const libraries = [];
         for (const [index, item] of list.entries()) {
-          const entry = normalizeOptionLibrary(item, { left: EXTRA_LIMIT });
-          if (!entry || libraries.some(other => other.id === entry.id)) return { ...invalid, path: `optionLibraries[${index}]` };
+          const entry = normalizeOptionLibrary(item, workBudget());
+          if (!entry || libraries.some(other => other.id === entry.id)) return invalidWork(kind, index, entry);
           const problem = optionLibraryClassReferenceProblem(entry, classes, subclasses);
           if (problem) return { ...invalid, path: `optionLibraries[${index}].${problem}` };
           libraries.push(entry);
@@ -923,11 +967,11 @@ const createUserValidateLibrary = ({
       else if (kind === "creatures") {
         // 自訂生物（5c）：同名只在編輯視窗擋。
         const list = source.creatures === undefined ? [] : source.creatures;
-        if (!Array.isArray(list) || list.length > CREATURE_LIMITS.creatures) return invalid;
+        if (!Array.isArray(list) || list.length > CREATURE_LIMITS.creatures) return invalidList(kind);
         const creatures = [];
-        for (const item of list) {
-          const creature = normalizeCreature(item, { left: EXTRA_LIMIT });
-          if (!creature || creatures.some(other => other.id === creature.id)) return invalid;
+        for (const [index, item] of list.entries()) {
+          const creature = normalizeCreature(item, workBudget());
+          if (!creature || creatures.some(other => other.id === creature.id)) return invalidWork(kind, index, creature);
           creatures.push(creature);
         }
         library.creatures = creatures;

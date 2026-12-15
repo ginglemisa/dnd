@@ -5,14 +5,14 @@ const createUserValidateClasses = ({
   globalScope,
   format: { isPlainObject },
   kinds: {
-    MAX_LEVEL, EXTRA_LIMIT, DANGEROUS_KEYS, isCombinedUses, ABILITIES, ACTION_MODES, SPELL_CLASS_IDS,
+    LIMITS, MAX_LEVEL, EXTRA_LIMIT, DANGEROUS_KEYS, isCombinedUses, ABILITIES, ACTION_MODES, SPELL_CLASS_IDS,
     SUBCLASS_LIMITS, SUBCLASS_ID_PATTERN, CLASS_RESOURCE_KEY_PATTERN, CLASS_LIMITS, isUserClassId,
     CLASS_OPTION_SPELL_ID_PATTERN, GRANTED_SPELL_MAX, subclassFeatureId, isUserCreatureId, isUserItemId
   },
   common: {
     cleanName, cleanItemName, cleanText, ARMOR_TRAINING, takeExtras, normalizeResolutionField, normalizeActionUpgrades, SPELL_LEVEL_MAX,
     skillNames, normalizeIdList, isKnownTool, cleanToggleStateLabel, cleanShortName, normalizeTabletopHint, isInt,
-    onlyKeys
+    onlyKeys, invalidField, invalidWorkId
   },
   grants: {
     normalizeCombinedUses, normalizeResource, normalizeWorkFields, GRANT_ITEMS, BUILTIN_TOGGLE_STATES,
@@ -416,18 +416,47 @@ const createUserValidateClasses = ({
   function normalizeSubclass(value, budget = { left: EXTRA_LIMIT }, candidateClasses = null) {
     if (!isPlainObject(value)) return null;
     const extras = normalizeWorkFields(value, [...SUBCLASS_KEYS], budget);
-    if (!extras || typeof value.id !== "string" || !SUBCLASS_ID_PATTERN.test(value.id)) return null;
-    if (typeof value.class !== "string") return null;
+    // 先一起檢查能獨立判斷的欄位，再用合格的職業、能力序號檢查引用。
+    const issues = budget.issues || [];
+    const problem = (field, message) => issues.push({ field, message });
+    if (typeof value.id !== "string" || !SUBCLASS_ID_PATTERN.test(value.id)) invalidWorkId({ issues }, "user-sc-");
     const customClass = isUserClassId(value.class)
       ? (candidateClasses ? candidateClasses.get(value.class) || null : getCharacterClasses().classById(value.class)) : undefined;
     const orphan = customClass === null;
-    const levels = customClass?.subclassLevels || (orphan ? [] : getSubclassFeatureLevels(getCharacterClasses().builtinClassRules(value.class)));
-    if (!orphan && !levels.length) return null;
+    const levels = customClass?.subclassLevels || (orphan || typeof value.class !== "string" ? [] : getSubclassFeatureLevels(getCharacterClasses().builtinClassRules(value.class)));
+    if (!orphan && !levels.length) problem("class", value.class === undefined && value.classId !== undefined
+      ? "請把 classId 改為 class，填入所屬職業的 ID。" : "請填入有子職能力等級的職業 ID。");
     const name = cleanItemName(value.name);
     const shortName = cleanShortName(value.shortName);
-    if (!name || !shortName) return null;
-    if (!Number.isInteger(value.featureSeq) || value.featureSeq < 1 || value.featureSeq > SUBCLASS_LIMITS.featureSeq) return null;
-    if (!Array.isArray(value.features) || !value.features.length || value.features.length > SUBCLASS_LIMITS.features) return null;
+    if (!name) problem("name", `請填寫子職名稱，最多 ${LIMITS.name} 字。`);
+    if (!shortName) problem("shortName", `請填寫子職簡稱，最多 ${SUBCLASS_LIMITS.shortName} 字。`);
+    const validSeq = isInt(value.featureSeq, 1, SUBCLASS_LIMITS.featureSeq);
+    if (!validSeq) problem("featureSeq", `請填入已用過的最大能力序號，須為 1 至 ${SUBCLASS_LIMITS.featureSeq} 的整數。`);
+    if (!Array.isArray(value.features) || !value.features.length || value.features.length > SUBCLASS_LIMITS.features) {
+      problem("features", `請用陣列列出 1 至 ${SUBCLASS_LIMITS.features} 項能力。`);
+      return null;
+    }
+    const numbers = new Set();
+    const features = [];
+    for (const [index, item] of value.features.entries()) {
+      const row = `features[${index}]`;
+      if (!isPlainObject(item)) {
+        problem(row, "請用物件 { } 表示一項能力。");
+        continue;
+      }
+      if (!isInt(item.n, 1, validSeq ? value.featureSeq : SUBCLASS_LIMITS.featureSeq) || numbers.has(item.n)) {
+        problem(row + ".n", "請填入不重複的正整數序號，不可大於 featureSeq。");
+      }
+      numbers.add(item.n);
+      if (orphan && !isInt(item.level, 1, MAX_LEVEL)) problem(row + ".level", `請填入 1 至 ${MAX_LEVEL} 的整數。`);
+      if (levels.length && !levels.includes(item.level)) problem(row + ".level", `這個職業的子職能力等級可用 ${levels.join("、")}。`);
+      const featureName = item.name === "" ? "" : cleanName(item.name);
+      if (featureName === null) problem(row + ".name", `請填寫能力名稱，最多 ${LIMITS.name} 字。補充段落請填空字串。`);
+      const text = cleanText(item.text, SUBCLASS_LIMITS.featureText);
+      if (!text) problem(row + ".text", `請填寫能力說明，最多 ${SUBCLASS_LIMITS.featureText} 字。`);
+      features.push({ n: item.n, level: item.level, name: featureName, text });
+    }
+    if (!extras || issues.length) return null;
     // 等級表（4b）：欄的序號只增不減，次數資源與名稱照欄的 n／欄名查。
     if (value.tableSeq !== undefined && (!Number.isInteger(value.tableSeq) || value.tableSeq < 1 || value.tableSeq > SUBCLASS_LIMITS.tableSeq)) return null;
     let table = [];
@@ -440,27 +469,18 @@ const createUserValidateClasses = ({
     if (ownStates.length > CUSTOM_WORK_STATE_MAX) return null;
     const stateIds = new Set([...Object.entries(BUILTIN_TOGGLE_STATES).filter(([, definition]) => definition.classId === value.class).map(([id]) => id),
       ...ownStates.filter(feature => Number.isInteger(feature.n)).map(feature => subclassFeatureId(value, feature))]);
-    const numbers = new Set();
-    const features = [];
     let total = 0;
     let optionTotal = 0;
-    for (const item of value.features) {
-      if (!isPlainObject(item)) return null;
+    for (const [index, item] of value.features.entries()) {
       const featureExtras = takeExtras(item, [...SUBCLASS_FEATURE_KEYS], budget);
       if (!featureExtras) return null;
-      if (!Number.isInteger(item.n) || item.n < 1 || item.n > value.featureSeq || numbers.has(item.n)) return null;
-      numbers.add(item.n);
-      if (orphan ? !Number.isInteger(item.level) || item.level < 1 || item.level > MAX_LEVEL : !levels.includes(item.level)) return null;
-      const supplement = item.name === "";
-      const featureName = supplement ? "" : cleanName(item.name);
-      if (!supplement && !featureName) return null;
-      const text = cleanText(item.text, SUBCLASS_LIMITS.featureText);
-      if (!text) return null;
-      total += text.length;
+      const feature = features[index];
+      const supplement = feature.name === "";
+      total += feature.text.length;
       const tips = normalizeTabletopHint(item, budget, stateIds);
       // 補充段落沒有標題：不能有跑團提示與給予。
       if (!tips || (supplement && (tips.summary || tips.hint || item.grants !== undefined || item.stateGrants !== undefined || item.state !== undefined))) return null;
-      const feature = { n: item.n, level: item.level, name: featureName, text, ...tips };
+      Object.assign(feature, tips);
       copyFeatureCondition(feature, item);
       if (item.optionSetSeq !== undefined && (item.optionSet !== undefined || !copySingleOptions(feature, item, budget))) return null;
       if (!copyStateGrants(feature, item, stateIds, budget)) return null;
@@ -484,7 +504,7 @@ const createUserValidateClasses = ({
         feature.resource = resource;
       }
       if (item.transformation !== undefined) {
-        const transformation = globalScope.Transformation?.normalizeFeature(item.transformation, Boolean(feature.resource), featureName);
+        const transformation = globalScope.Transformation?.normalizeFeature(item.transformation, Boolean(feature.resource), feature.name);
         if (supplement || !transformation) return null;
         feature.transformation = transformation;
       }
@@ -508,7 +528,7 @@ const createUserValidateClasses = ({
       const granted = normalizeGrantedSpells(item, budget, featureSpellLimit(item, GRANTED_SPELL_MAX.subclass), item.level, true);
       if (!granted) return null;
       Object.assign(feature, granted);
-      features.push({ ...feature, ...featureExtras });
+      Object.assign(feature, featureExtras);
     }
     if (!validModeLinks(features) || total > SUBCLASS_LIMITS.subclassText || optionTotal > SUBCLASS_LIMITS.optionTextTotal) return null;
     let intro = "";
@@ -716,15 +736,19 @@ const createUserValidateClasses = ({
 
   function normalizeClass(value, budget = { left: EXTRA_LIMIT }) {
     const extras = normalizeWorkFields(value, CLASS_KEYS, budget);
-    if (!extras || !isUserClassId(value.id) || getCharacterClasses().builtinClassRules(value.id) || ![6, 8, 10, 12].includes(value.hitDie)) return null;
+    if (!extras) return null;
+    if (!isUserClassId(value.id)) return invalidWorkId(budget, "user-cl-");
+    if (getCharacterClasses().builtinClassRules(value.id)) return invalidField(budget, "id", "請使用不同於內建職業的編號。");
+    if (![6, 8, 10, 12].includes(value.hitDie)) return invalidField(budget, "hitDie", "請填入生命骰面數 6、8、10 或 12。");
     const equipment = value.equipment === undefined ? null : normalizeClassEquipment(value.equipment);
     if (value.equipment !== undefined && !equipment) return null;
     const intro = cleanText(value.intro, CLASS_LIMITS.intro);
     if (value.intro !== undefined && !intro) return null;
     const name = cleanItemName(value.name);
-    if (!name || !onlyKeys(value.shortName, ["medium", "narrow", "pdf"])) return null;
+    if (!name) return invalidField(budget, "name", `請填寫職業名稱，最多 ${LIMITS.name} 字。`);
+    if (!onlyKeys(value.shortName, ["medium", "narrow", "pdf"])) return invalidField(budget, "shortName", "請用物件指定 medium、narrow 和 pdf 三種簡稱。");
     const shortName = Object.fromEntries(["medium", "narrow", "pdf"].map(key => [key, cleanShortName(value.shortName[key])]));
-    if (Object.values(shortName).some(label => !label)) return null;
+    if (Object.values(shortName).some(label => !label)) return invalidField(budget, "shortName", `請填寫 medium、narrow 和 pdf，每個簡稱最多 ${SUBCLASS_LIMITS.shortName} 字。`);
     if (!onlyKeys(value.primaryAbility, ["all", "any"]) || Object.keys(value.primaryAbility).length !== 1) return null;
     const [[requirement, baseAbilities]] = Object.entries(value.primaryAbility);
     const abilities = normalizeIdList(baseAbilities, CLASS_ABILITIES);
