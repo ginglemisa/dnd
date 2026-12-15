@@ -144,7 +144,7 @@
 
     if (!loading && !error) {
       const heading = element("div", "workspace-home__heading");
-      const guide = button("使用說明", "workspace-home__guide", trigger => {
+      const guide = button(null, "workspace-home__guide", trigger => {
         void openAction(async () => {
           const kind = await chooseGuide(trigger, true);
           if (!kind) return;
@@ -155,6 +155,11 @@
         }, "無法開啟使用說明，請重試。");
       });
       guide.setAttribute("aria-haspopup", "dialog");
+      guide.innerHTML = `<span class="workspace-home__guide-label">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"
+             fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 6Q8 3 1.8 4.5v14Q7 17 12 20q5-3 10.2-1.5v-14Q16 3 12 6v14M5 8q2-.4 4 .6M5 11.5q2-.4 4 .6M15 8.6q2-1 4-.6M15 12.1q2-1 4-.6"/>
+        </svg>使用說明</span>`;
       heading.append(element("h2", null, "我的角色"), guide);
       intro.append(heading, element("p", "workspace-home__caption", "角色資料會自動儲存於此瀏覽器，建議定期備份。"));
       controls.append(button("新增角色", "workspace-home__primary", trigger => {

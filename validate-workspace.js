@@ -380,7 +380,7 @@ async function verifyWorkspace(browser, url) {
     const title = page.getByRole("heading", { name: "選角頁面", exact: true });
     assert.equal((await title.innerText()).trim(), "", "the home masthead shows only the logo");
     assert.equal(await page.locator(".workspace-home__caption").textContent(), "角色資料會自動儲存於此瀏覽器，建議定期備份。");
-    for (const width of [320, 768, 1280, 390]) {
+    for (const width of [320, 720, 768, 1280, 390]) {
       await page.setViewportSize({ width, height: 844 });
       const logo = await page.locator("#workspace-home .legal-modal-logo:visible").boundingBox();
       const intro = await page.getByRole("heading", { name: "我的角色", exact: true }).boundingBox();
@@ -395,6 +395,17 @@ async function verifyWorkspace(browser, url) {
       const actions = await page.locator(".workspace-home__actions").boundingBox();
       const links = await tools.locator("button, a").evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
       const roles = await page.locator(".workspace-home__roles").boundingBox();
+      const guide = page.locator("#workspace-home").getByRole("button", { name: "使用說明", exact: true });
+      const target = await guide.boundingBox();
+      const label = await guide.locator(".workspace-home__guide-label").boundingBox();
+      assert(target.height >= 44 && label.height < target.height, "the compact guide keeps its touch target");
+      assert(Math.abs(target.y + target.height / 2 - (intro.y + intro.height / 2)) <= 1, "guide aligns with the title");
+      if (width <= 520) {
+        assert(Math.abs(target.x + target.width - (roles.x + roles.width)) <= 1, "mobile guide stays at the right edge");
+      } else {
+        const gap = target.x - (intro.x + intro.width);
+        assert(gap > 0 && gap <= rem, "wide guide stays next to the title");
+      }
       assert(links.every(link => link.y === links[0].y && link.y >= actions.y + actions.height && link.bottom <= roles.y));
       assert(Math.abs(links[2].right - (roles.x + roles.width)) <= 1, "tools align to the right edge of the roster");
     }
