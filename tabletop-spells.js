@@ -246,8 +246,7 @@
     return getSelectedSpellEntries().some(entry => entry.spellId === spellId);
   }
 
-  function createSpellUseMirrors(entry) {
-    const useControls = globalScope.getSpellFreeUseControls?.(entry) || [];
+  function createSpellUseMirrors(entry, useControls) {
     if (!useControls.length) return null;
 
     const controls = createElement("span", "tabletop-spell-card__uses");
@@ -428,10 +427,13 @@
     const focusedSpellId = focused?.dataset.spellId;
     const focusedGroupKey = focused?.dataset.spellGroupToggle;
     const disclosure = getSpellGroupDisclosure();
-    // 以能力自選法術的來源鍵配對，同名的其他來源不套用。
+    // 以能力給予或自選法術的來源鍵配對，同名的其他來源不套用。
     const cardHints = new Map();
     for (const hint of globalScope.TabletopMode.getClassHintEntries("spellCard")) {
-      for (const key of hint.sourceKeys) cardHints.set(key, hint);
+      for (const key of hint.sourceKeys) {
+        if (!cardHints.has(key)) cardHints.set(key, []);
+        cardHints.get(key).push(hint);
+      }
     }
     const spellGroups = LEVEL_LABELS.map((label, level) => ({
       key: level === 0 ? "cantrips" : String(level),
@@ -484,15 +486,19 @@
           createElement("span", "", entry.spell.nameEn)
         );
         const timing = createElement("span", "tabletop-spell-button__timing");
+        const useControls = entry.freeUseControls || globalScope.getSpellFreeUseControls?.(entry) || [];
+        const freeUse = !useControls.length ? null : useControls.some(({ canonical }) => !canonical.checked) ? "available" : "spent";
+        const hints = (cardHints.get(entry.sourceKey) || []).filter(hint => !hint.freeUse || hint.freeUse === freeUse);
+        const magicAction = isWildCompanionEntry(entry) || hints.some(hint => hint.invocationId === "warlock-pact-of-the-chain");
         const timingLabels = entry.customSpell
           ? globalScope.TabletopCustomSpells.getTimingLabels(entry.customSpell)
-          : entry.itemSpell ? getItemSpellTimingLabels(entry) : isWildCompanionEntry(entry)
-            ? WILD_COMPANION_TIMING_LABELS
+          : entry.itemSpell ? getItemSpellTimingLabels(entry) : magicAction
+            ? [SPELL_TIMING_LABELS.action]
             : getSpellTimingLabels(entry.spell);
         timingLabels.forEach(label => timing.appendChild(createElement("span", "", label)));
-        const hint = cardHints.get(entry.sourceKey);
-        const sourceLabel = hint?.label || entry.source;
-        button.setAttribute("aria-label", [entry.spell.nameZh, entry.spell.nameEn, ...timingLabels, sourceLabel, hint?.detail].filter(Boolean).join(" "));
+        const sourceLabel = hints[0]?.label || entry.source;
+        const detail = hints.map(hint => hint.label === sourceLabel ? hint.detail : hint.label + "：" + hint.detail).join("");
+        button.setAttribute("aria-label", [entry.spell.nameZh, entry.spell.nameEn, ...timingLabels, sourceLabel, detail].filter(Boolean).join(" "));
         button.append(names, timing);
         button.addEventListener("click", () => entry.customSpell
           ? globalScope.TabletopCustomSpells.showDetail(entry.customSpell, button, { castable: true, entry, castNumbers: getEntryCastNumbers(entry) })
@@ -508,10 +514,10 @@
           }
           if (state.blocked) card.classList.add("is-depleted");
         }
-        const useMirrors = createSpellUseMirrors(entry);
+        const useMirrors = createSpellUseMirrors(entry, useControls);
         if (useMirrors) source.appendChild(useMirrors);
         card.append(button, source);
-        if (hint) card.appendChild(createElement("span", "tabletop-spell-card__hint", hint.detail));
+        if (detail) card.appendChild(createElement("span", "tabletop-spell-card__hint", detail));
         list.appendChild(card);
       });
       section.appendChild(list);
@@ -536,8 +542,6 @@
   }
 
   const SPELL_TIMING_LABELS = Object.freeze({ action: "動作", "bonus-action": "附贈", reaction: "反應" });
-  // 荒野夥伴以魔法動作施放獲得魔寵（消耗法術位或荒野形態），不是法術本身的 1 小時／儀式。
-  const WILD_COMPANION_TIMING_LABELS = Object.freeze([SPELL_TIMING_LABELS.action]);
 
   // 按鈕上的施法時間小標讀法術目錄的結構化施法時間（可有多種），儀式另列。
   function getSpellTimingLabels(spell) {
@@ -597,7 +601,7 @@
     return { ability, label, modifier: breakdown.modifier, ...numbers, text: `${label}・${formatCastNumbers(numbers)}` };
   }
 
-  function createSpellDetailContent(spell, entry = null) {
+  function createSpellDetailContent(spell, entry = null, { hideSummonLinks = false } = {}) {
     const content = createElement("div", "tabletop-spell-detail");
     const blocker = globalScope.TabletopMode?.getCastingBlocker?.();
     if (blocker?.blocked) content.appendChild(createElement("p", "druid-resource-note", blocker.note));
@@ -617,7 +621,7 @@
       const numbers = getItemSpellState(entry).numbers;
       content.appendChild(globalScope.TabletopCustomSpells.createDetailBody(custom, numbers ? { ...numbers, text: formatCastNumbers(numbers) } : null, entry.storedSpell));
     } else if (!entry?.missing) content.appendChild(createSpellDescriptionView(spell, {
-      wildCompanion: isWildCompanionEntry(entry), stored: Boolean(entry?.storedSpell)
+      wildCompanion: isWildCompanionEntry(entry), stored: Boolean(entry?.storedSpell), hideSummonLinks
     }));
     return content;
   }
@@ -652,7 +656,7 @@
 
   // 法術說明本文（含網站版／SRD 版切換與野獸資料）；法術詳情與行動頁的荒野夥伴共用。
   // wildCompanion：網站版改用荒野夥伴施放時的說明；SRD 版是法術原文的譯文，不變。
-  function createSpellDescriptionView(spell, { wildCompanion = false, stored = false } = {}) {
+  function createSpellDescriptionView(spell, { wildCompanion = false, stored = false, hideSummonLinks = false } = {}) {
     // 只有 SRD 版的法術（從魔法物品施放）沒有網站版說明。
     if (spell.playable === false && typeof globalScope.createSpellVersionView === "function") return globalScope.createSpellVersionView(spell.spellId, null);
     const copy = createElement("div", "tabletop-spell-detail__copy");
@@ -660,7 +664,7 @@
       || globalScope.SpellCatalog?.getTabletopText(spell) || spell.desc || "");
     const description = stored ? text : getClassSpellText(spell.spellId, text);
     if (typeof globalScope.appendSpellDescription === "function") {
-      globalScope.appendSpellDescription(copy, spell.spellId, description, (target, text) => appendDiceText(target, text, spell));
+      globalScope.appendSpellDescription(copy, spell.spellId, description, (target, text) => appendDiceText(target, text, spell), { hideSummonLinks });
     } else {
       appendDiceText(copy, description, spell);
     }
@@ -975,6 +979,7 @@
     let attackMode;
     let radiant = false;
     const selectableTypes = globalScope.SpellCatalog.getSelectableCastDamageTypes(entry.spellId);
+    const damageLabel = entry.spellId === "summon-dragon" ? "吐息傷害類型" : "本次傷害類型";
     const canRestoreOtherCreatureHitPoints = globalScope.SpellCatalog.hasCastOutcomeTag(
       entry.spellId,
       "can-restore-other-creature-hit-points"
@@ -1166,9 +1171,9 @@
 
       if (selectableTypes.length > 1) {
         const damageField = createElement("label", "tabletop-cast-form__field");
-        damageField.appendChild(createElement("span", "", "本次傷害類型"));
+        damageField.appendChild(createElement("span", "", damageLabel));
         const select = document.createElement("select");
-        select.setAttribute("aria-label", "本次傷害類型");
+        select.setAttribute("aria-label", damageLabel);
         selectableTypes.forEach(type => {
           const option = document.createElement("option");
           option.value = type;
@@ -1325,7 +1330,7 @@
           : []),
         createSummaryRow("升環", entry.spell.level === 0 ? "依角色總等級成長" : upcast),
         ...(selectableTypes.length > 1 ? [createSummaryRow(
-          "傷害類型",
+          entry.spellId === "summon-dragon" ? damageLabel : "傷害類型",
           globalScope.SpellCatalog.damageTypeLabels[damageType] || damageType || "尚未選擇"
         )] : []),
         ...(blessedHealerEligible ? [createSummaryRow(
@@ -1354,7 +1359,9 @@
         const preview = globalScope.TabletopCustomSpells.castDescription(customItemSpell, entry, { effectiveLevel, numbers: item?.numbers });
         if (preview) summary.after(preview);
       } else {
-        const buttons = globalScope.createSpellSummonButtons?.(entry.spellId, effectiveLevel);
+        const buttons = globalScope.createSpellSummonButtons?.(entry.spellId, effectiveLevel, {
+          numbers: getResolutionCastNumbers(entry, { scroll, numbers: item?.numbers }), damageType
+        });
         if (buttons?.length) {
           const row = createSummaryRow("召喚物", "");
           row.querySelector("dd").append(...buttons);
@@ -1707,7 +1714,16 @@
   async function resolveSpellCast(entry, castResult, options) {
     const numbers = getResolutionCastNumbers(entry, castResult);
     const outcomes = getResolvedSpellOutcomes(entry, castResult, numbers);
-    if (!outcomes.length) return null;
+    if (!outcomes.length) {
+      const buttons = globalScope.createSpellSummonButtons?.(entry.spellId, castResult.effectiveLevel, {
+        numbers, damageType: castResult.damageType, storedSpell: castResult.storedSpell, committed: true
+      });
+      if (!buttons?.length) return null;
+      const content = createElement("div", "tabletop-spell-detail");
+      content.append(createElement("p", "", options.summary), ...buttons);
+      await globalScope.AppDialog.showContent({ title: options.title, content, trigger: options.trigger, confirmLabel: "關閉", allowNested: true });
+      return { ok: true };
+    }
     const steps = buildResolutionSteps(entry, castResult, numbers, outcomes);
     if (steps.length) return globalScope.TabletopResolution.run(steps, { ...options, numbers, healingTarget: castResult.healingTarget });
     if (!globalScope.DiceRoller?.isEnabled?.()) return { ok: false, reason: "disabled" };
@@ -1921,9 +1937,13 @@
     const healingTarget = structuredCustom ? globalScope.TabletopResolution.createHealingTargetControl(customSpell.resolution)
       : getSpellHealingTarget(globalScope.SpellCatalog.getCastMetadata(spellId)?.outcomes || []);
     const shouldRoll = canRollStoredSpell(entry);
-    const types = shouldRoll ? globalScope.SpellCatalog.getSelectableCastDamageTypes(spellId) : [];
+    const summonButtons = damageType => globalScope.createSpellSummonButtons?.(spellId, record.level,
+      { numbers: record.stats, storedSpell: true, damageType }) || [];
+    const hasSummon = summonButtons().length > 0;
+    const types = shouldRoll || hasSummon ? globalScope.SpellCatalog.getSelectableCastDamageTypes(spellId) : [];
     const body = createElement("div", "tabletop-cast-form");
-    body.appendChild(createSpellDetailContent(spell, entry));
+    // 儲法確認視窗只保留摘要中套用儲法快照、隨傷害選擇更新的召喚物連結。
+    body.appendChild(createSpellDetailContent(spell, entry, { hideSummonLinks: hasSummon }));
     const summary = createElement("dl", "tabletop-cast-summary");
     const currentId = mode.getConcentrationSpellId();
     const concentration = requiresConcentration(entry);
@@ -1933,15 +1953,21 @@
       ? `會取代目前專注：${getConcentrationName(currentId)}` : "施法成功後開始專注"));
     body.appendChild(summary);
     if (healingTarget) body.appendChild(healingTarget.element);
-    if (!shouldRoll && !structuredCustom) body.appendChild(createElement("p", "", STORED_SPELL_MANUAL));
+    if (!shouldRoll && !structuredCustom && !hasSummon) body.appendChild(createElement("p", "", STORED_SPELL_MANUAL));
     let damageType = types[0] || "";
+    const summonRow = hasSummon ? createSummaryRow("召喚物", "") : null;
+    const previewSummon = () => summonRow?.querySelector("dd").replaceChildren(...summonButtons(damageType));
+    if (summonRow) {
+      summary.append(summonRow);
+      previewSummon();
+    }
     if (types.length > 1) {
       const field = createElement("label", "tabletop-cast-form__field");
       const select = document.createElement("select");
       select.dataset.stateTransient = "true";
       types.forEach(type => select.add(new Option(globalScope.getDamageTypeLabel?.(type) || type, type)));
-      select.addEventListener("change", () => { damageType = select.value; });
-      field.append("傷害類型", select);
+      select.addEventListener("change", () => { damageType = select.value; previewSummon(); });
+      field.append(spellId === "summon-dragon" ? "吐息傷害類型" : "傷害類型", select);
       body.appendChild(field);
     }
     const error = createElement("p", "tabletop-cast-form__error");
@@ -1977,13 +2003,13 @@
     const focus = afterCommit?.() || getStableSpellTrigger(entry, trigger);
     const success = `已從${entry.itemSpell.label}施放${spell.nameZh}。`;
     mode.refresh();
-    if (shouldRoll || customSpell) {
+    if (shouldRoll || customSpell || hasSummon) {
       try {
         const castResult = { storedSpell: true, effectiveLevel: record.level, damageType, numbers: record.stats, healingTarget: healingTarget?.read() };
         if (customSpell) {
           if (await resolveCustomCast(customSpell, entry, castResult, focus, success)) return true;
         } else {
-          const result = await resolveSpellCast(entry, castResult, { title: `${spell.nameZh}施法結果`, trigger: focus, sourceLabel: spell.nameZh });
+          const result = await resolveSpellCast(entry, castResult, { title: `${spell.nameZh}施法結果`, trigger: focus, sourceLabel: spell.nameZh, summary: success });
           if (result?.ok || result?.canceled) return true;
         }
       } catch (error) {

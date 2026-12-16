@@ -308,8 +308,11 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["spell"],
-      "description": "法術召喚物（召喚坐騎的異界坐騎這類法術內附的數據塊）：不列在怪物資料的清單與搜尋，也沒有跑團數值；spell 是召喚它的網站法術 ID。",
-      "properties": { "spell": { "type": "string", "pattern": "^[a-z0-9-]+$" } }
+      "description": "法術附帶的召喚物資料卡，依本次施法代入數值，不列入一般怪物搜尋或變形候選。spell 是召喚它的網站法術 ID。",
+      "properties": {
+        "spell": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+        "flyFrom": { "type": "integer", "minimum": 1, "maximum": 9, "description": "達到此法術環階才有飛行速度。" }
+      }
     },
     "tags": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/definitions/key" }, "description": "類型標籤（_shared.yaml 的 labels.tags）。" },
     "alignment": { "enum": ["unaligned", "lawful-good", "neutral-good", "chaotic-good", "lawful-neutral", "neutral", "chaotic-neutral", "lawful-evil", "neutral-evil", "chaotic-evil"] },
@@ -321,13 +324,14 @@
     "hp": {
       "type": "object",
       "additionalProperties": false,
-      "description": "{ average, dice }；法術召喚物（summon）可以寫 { base, perSpellLevel, hitDie }（「5 + 每法術環階10（坐騎的生命骰 [d10] 數量等於法術環階）」）。",
-      "oneOf": [{ "type": "object", "required": ["average", "dice"] }, { "type": "object", "required": ["base", "perSpellLevel", "hitDie"] }],
+      "description": "通常寫 { average, dice }。法術召喚物可寫 { base, perSpellLevel }，有升環門檻時加 above，原法術明列生命骰種類才加 hitDie。",
+      "oneOf": [{ "type": "object", "required": ["average", "dice"] }, { "type": "object", "required": ["base", "perSpellLevel"] }],
       "properties": {
         "average": { "type": "integer", "minimum": 1 },
         "dice": { "$ref": "#/definitions/dice" },
         "base": { "type": "integer", "minimum": 0 },
         "perSpellLevel": { "type": "integer", "minimum": 1 },
+        "above": { "type": "integer", "minimum": 1, "maximum": 9, "description": "只計算高於此環階的部分。" },
         "hitDie": { "enum": ["d4", "d6", "d8", "d10", "d12", "d20"] }
       }
     },

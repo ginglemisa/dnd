@@ -80,6 +80,16 @@ features:
   - id: ranger-favored-enemy
     level: 1
     name: 宿敵
+    hints:
+      - panels: [weapons, spells]
+        concentration: hunters-mark
+        text: 攻擊檢定命中「獵人印記」的目標時，額外造成 {huntersMarkDice|1d6} 力場傷害。
+      - panels: [skills]
+        concentration: hunters-mark
+        text: 尋找「獵人印記」的目標時，感知（察覺或求生）檢定有優勢。
+      - panels: [overview]
+        concentration: hunters-mark
+        text: 標記目標的 HP 降至 0 後，可用附贈動作將「獵人印記」轉移到射程內看得見的另一個生物。
     pdfMerge: true
     spells:
       - id: hunters-mark
@@ -184,8 +194,6 @@ features:
   - id: ranger-tireless
     level: 10
     name: 不知疲倦
-    hint: {panels: [overview]}
-    summary: 每次完成短休，你的力竭等級（如果有）減少 1；跑團的短休會自動套用。
     exhaustionRecovery: {shortRest: 1}
     resource:
       key: ranger-tireless
@@ -211,8 +219,6 @@ features:
   - id: ranger-relentless-hunter
     level: 13
     name: 頑強追獵
-    hint: {panels: [spells]}
-    summary: 受到傷害不會中斷你對「獵人印記」的專注；跑團受傷時不再提醒這個法術的專注豁免。
     text: |
       受到傷害不會中斷你對「獵人印記」的專注。
   - level: 13
@@ -248,7 +254,7 @@ features:
   - id: ranger-precise-hunter
     level: 17
     name: 精準追獵
-    hint: {panels: [weapons, spells]}
+    hint: {panels: [weapons, spells], concentration: hunters-mark}
     summary: 對你以「獵人印記」標記的生物進行攻擊檢定時有優勢。
     text: |
       你對目前被自己「獵人印記」標記的生物進行攻擊檢定時，具有優勢。
@@ -276,7 +282,6 @@ features:
   - id: ranger-foe-slayer
     level: 20
     name: 宿敵剋星
-    hint: {panels: [spells, weapons]}
     text: |
       你的「獵人印記」傷害骰由 **1d6 提升為 1d10**。
 srd:

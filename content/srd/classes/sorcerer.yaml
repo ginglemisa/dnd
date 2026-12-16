@@ -90,7 +90,7 @@ features:
   - id: sorcerer-innate-sorcery
     level: 1
     name: 天生術法
-    hint: {panels: [spells], while: sorcerer-innate-sorcery, append: [sorcerer-sorcery-incarnate, sorcerer-arcane-apotheosis]}
+    hint: {panels: [spells], while: sorcerer-innate-sorcery, requiresCasting: true, append: [sorcerer-sorcery-incarnate, sorcerer-arcane-apotheosis]}
     summary: 術士法術 DC +1（已計算），術士法術攻擊檢定有優勢。
     pdfMerge: true
     resource:
@@ -199,6 +199,12 @@ features:
   - id: sorcerer-sorcery-incarnate
     level: 7
     name: 術法化身
+    hint:
+      panels: [spells]
+      canStart: sorcerer-innate-sorcery
+      resources: [{key: sorcerer-innate-sorcery, recoverTo: 1}]
+      requiresCasting: true
+      text: 天生術法次數已用完。仍可用附贈動作消耗 2 點術法點啟動。
     summary: 每道法術最多可套用 2 個超魔法選項。
     actions:
       - mode: bonus

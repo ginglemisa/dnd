@@ -313,6 +313,50 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
   // 依等級的文字值（values 的 byLevel）只能用在文字的 {名稱|…}，不可用於公式、次數。
   const textValues = new Set(Object.entries(classDef.values || {}).filter(([, value]) => value.byLevel || value.fromTable).map(([name]) => name));
   const allFeatures = [classDef, ...classDef.subclasses].flatMap(owner => owner.features);
+  function checkHints(item, where, available, feature, previous = []) {
+    if (item.hint && item.hints) errors.push(`${where}：hint 和 hints 只能擇一`);
+    const hints = item.hints || (item.hint ? [item.hint] : []);
+    if (item.attackSummary && !hints.some(hint => !hint.text && hint.panels.some(panel => ["weapons", "spells"].includes(panel)))) {
+      errors.push(`${where}：attackSummary 需要行動或法術頁提示`);
+    }
+    hints.forEach((hint, index) => {
+      const at = `${where} ${item.hints ? `hints[${index}]` : "hint"}`;
+      if (hint.text) {
+        // 只有段落 ID 進規則資料。文字與數值代入沿用 action-panel 的 summaries。
+        hint.textId = `${item.id}:hint:${index}`;
+        for (const [, name] of hint.text.matchAll(/\{([A-Za-z][A-Za-z0-9]*)\|/g)) {
+          if (!valueNames.has(name)) errors.push(`${at}：文字引用了不存在的數值 {${name}|…}`);
+        }
+      }
+      if (hint.group && !hint.panels.some(panel => panel === "overview" || panel === "skills")) errors.push(`${at}.group 只用於 panels 含 overview 或 skills 的提示`);
+      if (hint.after && (item !== feature || !previous.some(entry => entry.id === hint.after && (entry.hint || entry.hints)))) {
+        errors.push(`${at}.after 必須指定同一檔案中較早的能力提示`);
+      }
+      if (hint.panels.includes("spellCard") && !(item.spellChoices || item.spells || (!feature && item.spell))) {
+        errors.push(`${at}：spellCard 提示需要 spellChoices、spells 或祈喚給予的 spell`);
+      }
+      if (hint.freeUse && (hint.panels.length !== 1 || hint.panels[0] !== "spellCard"
+        || !(item.spellChoices?.use === "once" || item.spells?.some(spell => spell.freeUses)))) {
+        errors.push(`${at}.freeUse 只用於有免費次數的法術卡`);
+      }
+      if (hint.requiresCasting === "grantedSpell" && (item !== feature || item.spells?.length !== 1
+        || !(spells.get(item.spells[0].id)?.level > 0))) {
+        errors.push(`${at}.requiresCasting 的 grantedSpell 僅適用於固定給予一個 1 環以上法術的能力`);
+      }
+      if (hint.hideWhileActive && !item.state) errors.push(`${at}.hideWhileActive 需要能力狀態`);
+      if (hint.while && (hint.unless || hint.while === hint.canStart || (hint.hideWhileActive && hint.while === item.id))) {
+        errors.push(`${at}：狀態條件互相矛盾`);
+      }
+      if (hint.canStart && !available.some(entry => entry.state && entry.id === hint.canStart)) errors.push(`${at}.canStart 找不到職業狀態 ${hint.canStart}`);
+      if (hint.concentration && !spells.get(hint.concentration)?.concentration) errors.push(`${at}.concentration 找不到專注法術 ${hint.concentration}`);
+      for (const { key } of hint.resources || []) {
+        if (!available.some(entry => entry.resource?.key === key)) errors.push(`${at}：找不到提示所需的資源 ${key}`);
+      }
+      for (const id of hint.append || []) {
+        if (!feature || id === feature.id || !available.some(entry => entry.id === id && entry.summary)) errors.push(`${at}.append 需要其他能力的 summary（${id}）`);
+      }
+    });
+  }
   allFeatures.filter(feature => feature.slotCreation).forEach(feature => {
     try { slotCreationRows(feature, `${classDef.file} ${feature.id}`); } catch (error) { errors.push(error.message); }
   });
@@ -347,23 +391,8 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
       if (feature.id) claim(featureIds, feature.id, where, "能力 ID");
       (feature.advantage || []).filter(target => !loadRollModeTargets().includes(target))
         .forEach(target => errors.push(`${where}：advantage 的「${target}」不是技能 ID、「先攻」或「力量豁免」等豁免`));
-      // 跑團提示的分組只影響總覽與技能頁（tabletop-mode.js）。
-      [feature, ...(feature.options || [])].filter(item => item.hint?.group && !item.hint.panels.some(panel => panel === "overview" || panel === "skills"))
-        .forEach(item => errors.push(`${where}${item === feature ? "" : ` 選項 ${item.id}`}：hint.group 只用於 panels 含 overview 或 skills 的提示`));
-      if (feature.attackSummary && !feature.hint?.panels.some(panel => ["weapons", "spells"].includes(panel))) errors.push(`${where}：attackSummary 需要行動或法術頁提示`);
-      if (feature.hint?.after && !features.slice(0, index).some(entry => entry.id === feature.hint.after && entry.hint)) {
-        errors.push(`${where}：hint.after 必須指定同一檔案中較早的能力提示`);
-      }
-      if (feature.hint?.panels.includes("spellCard") && !feature.spellChoices) errors.push(`${where}：spellCard 提示需要 spellChoices`);
-      if (feature.hint?.hideWhileActive && !feature.state) errors.push(`${where}：hint.hideWhileActive 需要能力狀態`);
-      for (const item of [feature, ...(feature.options || [])]) {
-        for (const { key } of item.hint?.resources || []) {
-          if (!available.some(entry => entry.resource?.key === key)) errors.push(`${where}：找不到提示所需的資源 ${key}`);
-        }
-        for (const id of item.hint?.append || []) {
-          if (id === feature.id || !available.some(entry => entry.id === id && entry.summary)) errors.push(`${where}：hint.append 需要其他能力的 summary（${id}）`);
-        }
-      }
+      checkHints(feature, where, available, feature, features.slice(0, index));
+      for (const option of feature.options || []) checkHints(option, `${where} 選項 ${option.id}`, available, feature);
       if (feature.options && !feature.choose) errors.push(`${where}：有 options 時須寫 choose`);
       if (feature.choose && (!feature.options || feature.choose > feature.options.length)) errors.push(`${where}：choose 超過選項數`);
       if ((feature.changeOn || feature.choiceGroup || feature.optionStyle) && !feature.options) errors.push(`${where}：changeOn／choiceGroup／optionStyle 只用於有 options 的能力`);
@@ -503,7 +532,7 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
       if (part.level > classDef.maxLevel) errors.push(`${where} 附錄小節 ${part.name}：level 超過 maxLevel`);
       if (part.spell && !spells.get(part.spell.id)?.site) errors.push(`${where} 附錄小節 ${part.name}：法術 ID「${part.spell.id}」不存在或沒有網站版`);
       // 魔能祈喚的先決祈喚、給予與跑團提示（只用於 kind: invocations）。
-      ["requires", "grants", "summary", "hint", "spell"].filter(field => part[field] !== undefined && item.kind !== "invocations")
+      ["requires", "grants", "summary", "hint", "hints", "spell"].filter(field => part[field] !== undefined && item.kind !== "invocations")
         .forEach(field => errors.push(`${where} 附錄小節 ${part.name}：${field} 只用於 kind: invocations 的附錄`));
       if (part.requires !== undefined) {
         const required = (item.parts || []).find(other => other.id === part.requires);
@@ -512,8 +541,8 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
       }
       (part.grants?.advantage || []).filter(target => !loadRollModeTargets().includes(target))
         .forEach(target => errors.push(`${where} 附錄小節 ${part.name}：grants.advantage 的「${target}」不是技能 ID、「先攻」、豁免或「專注」等目標`));
-      if (part.hint?.group && !part.hint.panels.some(panel => panel === "overview" || panel === "skills")) errors.push(`${where} 附錄小節 ${part.name}：hint.group 只用於 panels 含 overview 或 skills 的提示`);
-      if (part.summary && !part.hint) errors.push(`${where} 附錄小節 ${part.name}：summary 只給跑團提示用，須同時寫 hint`);
+      checkHints(part, `${where} 附錄小節 ${part.name}`, allFeatures);
+      if (part.summary && !part.hint && !part.hints) errors.push(`${where} 附錄小節 ${part.name}：summary 只給跑團提示用，須同時寫 hint 或 hints`);
       for (const match of [part.text, part.summary || ""].join("\n").matchAll(/\{([A-Za-z][A-Za-z0-9]*)\|/g)) {
         if (!valueNames.has(match[1])) errors.push(`${where} 附錄小節 ${part.name}：文字引用了不存在的數值 {${match[1]}|…}`);
       }

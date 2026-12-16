@@ -45,7 +45,7 @@ features:
   - id: warlock-dark-ones-own-luck
     level: 6
     name: 黑暗強運
-    hint: {panels: [skills]}
+    hint: {panels: [skills], resources: [{key: warlock-dark-ones-own-luck, minimum: 1}]}
     summary: 屬性檢定或豁免擲完後、結果生效前，可加 1d10。每次擲骰限用 1 次。
     resource:
       key: warlock-dark-ones-own-luck
@@ -102,8 +102,14 @@ features:
   - id: warlock-hurl-through-hell
     level: 14
     name: 打入地獄
-    hint: {panels: [weapons, spells], resources: [{key: warlock-hurl-through-hell, minimum: 1}]}
-    summary: 每回合 1 次，攻擊檢定命中生物時，可迫使它進行魅力豁免。失敗則放逐至你的下回合結束，非邪魔另受 8d10 心靈傷害。
+    hints:
+      - panels: [weapons, spells]
+        resources: [{key: warlock-hurl-through-hell, minimum: 1}]
+        text: 每回合 1 次，攻擊檢定命中生物時，可迫使它進行魅力豁免。失敗則消失並失能直到你的下回合結束，非邪魔另受 8d10 心靈傷害。
+      - panels: [overview]
+        resources: [{key: warlock-hurl-through-hell, recoverTo: 1}]
+        slot: pact
+        text: 可消耗 1 個契約魔法法術位恢復 1 次，無須動作。
     resource:
       key: warlock-hurl-through-hell
       uses: 1

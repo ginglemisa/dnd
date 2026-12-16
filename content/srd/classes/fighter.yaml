@@ -123,7 +123,7 @@ features:
   - id: fighter-tactical-mind
     level: 2
     name: 戰術思維
-    hint: {panels: [skills]}
+    hint: {panels: [skills], resources: [{key: fighter-second-wind, minimum: 1}]}
     summary: 屬性檢定失敗時，可消耗 1 次回氣加上 1d10。仍失敗則不消耗回氣。
     pdfMerge: true
     text: |
@@ -185,8 +185,8 @@ features:
     name: 不屈
     tableName: 不屈（一次使用）
     pdfMerge: true
-    hint: {panels: [skills], group: defense}
-    summary: 豁免失敗時，可消耗 1 次不屈重擲這次豁免，並加上等同戰士等級的加值{indomitableBonusText|}；必須採用新的結果。
+    hint: {panels: [skills], group: defense, resources: [{key: fighter-indomitable, minimum: 1}]}
+    summary: 豁免失敗時，可消耗 1 次不屈重擲並加上戰士等級{indomitableBonusText|}。必須採用新結果。
     resource:
       key: fighter-indomitable
       uses: indomitableUses
@@ -199,9 +199,7 @@ features:
     level: 9
     name: 戰術大師
     pdfMerge: true
-    hint: {panels: [weapons]}
     masteryOptions: [推離, 削弱, 緩速]
-    summary: 用可使用精通屬性的武器攻擊時，可把這次攻擊的精通屬性換成推離、削弱或緩速。
     text: |
       用你能使用精通屬性的武器攻擊時，可以把這次的精通屬性換成：
 

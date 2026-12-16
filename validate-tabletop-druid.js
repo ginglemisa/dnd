@@ -292,10 +292,14 @@ async function checkHighLevelDruid(page) {
     TabletopMode.setMode("tabletop");
     const c = () => TabletopMode.getDruidContext();
     const run = (op, data) => TabletopMode.commitDruidOperation(op, data, c().token);
+    const primalHints = () => TabletopMode.getClassHintEntries("weapons").filter(item => item.label === "原初打擊").map(item => item.detail);
+    output.primalHints = [primalHints()];
     run("known", { keys: ["wolf"] });
     run("shape", { key: "wolf" });
+    output.primalHints.push(primalHints());
     output.blocked17 = [TabletopMode.isWildShapeCastingBlocked(), TabletopMode.getSpellCastOptions({ spellId: "cure-wounds", spell: SpellCatalog.getSpell("cure-wounds") }).methods.length];
     run("end");
+    output.primalHints.push(primalHints());
     TabletopMode.setMode("sheet");
     load(20);
     TabletopMode.setMode("tabletop");
@@ -333,6 +337,10 @@ async function checkHighLevelDruid(page) {
   assert.ok(!results.note15.includes("+1d8冷凍"), "the level 7 note is replaced, not duplicated");
   assert.ok(!results.noteBack.includes("+2d8冷凍") && results.noteBack.includes("+1d8冷凍"), "lowering the level restores the 1d8 note");
   assert.deepEqual(results.blocked17, [true, 0], "no casting in beast form before Beast Spells");
+  assert.deepEqual(results.primalHints.map(hints => hints.length), [1, 1, 1]);
+  assert.match(results.primalHints[0][0], /武器命中生物/u);
+  assert.match(results.primalHints[1][0], /野獸形態的攻擊命中生物/u);
+  assert.deepEqual(results.primalHints[2], results.primalHints[0]);
   assert.equal(results.shaped, true);
   assert.deepEqual(results.beastCasting, [false, true], "Beast Spells allows slot casting in beast form");
   assert.equal(results.evergreenFull, false, "Evergreen Wild Shape needs zero uses left");
@@ -1563,9 +1571,11 @@ async function main() {
     assert.equal(await bite.getByText(primalNote, { exact: true }).count(), 0, "no primal strike note unless the option is chosen");
     await setPrimalStrike(true);
     await bite.getByText(primalNote, { exact: true }).waitFor({ timeout: 3000 });
+    await weaponRules.getByText(/野獸形態的攻擊命中生物/u).waitFor({ timeout: 3000 });
     await actionStrip.getByRole("button", { name: "原初打擊 +1d8", exact: true }).waitFor({ timeout: 3000 });
     await setPrimalStrike(false);
     await bite.getByText(primalNote, { exact: true }).waitFor({ state: "detached", timeout: 3000 });
+    await weaponRules.getByText(/野獸形態的攻擊命中生物/u).waitFor({ state: "detached", timeout: 3000 });
     await page.evaluate(() => TabletopMode.setPanel("overview"));
     assert.equal(await page.locator("#tabletop-ac").innerText(), "12", "AC has no text mark");
     assert.equal(await page.locator("#tabletop-ac .tabletop-stat--spell-effect").count(), 1, "AC from the form is green");

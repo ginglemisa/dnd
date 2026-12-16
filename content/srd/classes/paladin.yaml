@@ -132,8 +132,10 @@ features:
   - id: paladin-paladins-smite
     level: 2
     name: 聖騎士斬技
-    hint: {panels: [weapons]}
-    summary: 以近戰武器或徒手打擊命中後，可立即用附贈動作施放「至聖斬」。每次長休後可免費施放 1 次。
+    hints:
+      - {panels: [weapons], requiresCasting: grantedSpell, append: [paladin-smite-of-protection]}
+      - {panels: [spellCard], requiresCasting: grantedSpell, text: 目標是邪魔或不死生物時，請另擲 1d8 光耀傷害。}
+    summary: 近戰武器或徒手打擊命中後，可立即用附贈動作施放「至聖斬」。
     spells:
       - id: divine-smite
         sourceKey: class-paladin-divine-smite
@@ -199,6 +201,8 @@ features:
   - id: paladin-faithful-steed
     level: 5
     name: 忠誠坐騎
+    hint: {panels: [spellCard]}
+    summary: 施法時選擇生物類型。用 4 環以上法術位時，坐騎可飛行。
     pdfMerge: true
     spells:
       - id: find-steed
@@ -258,7 +262,7 @@ features:
     attackNote: +1d8光耀傷害
     attackNoteWeapons: melee
     hint: {panels: [weapons]}
-    summary: 用近戰武器或徒手打擊進行攻擊檢定並命中時，目標額外受到 1d8 光耀傷害（近戰武器的攻擊備註已自動加上）。
+    summary: 近戰武器或徒手打擊命中時，額外造成 1d8 光耀傷害（近戰武器已列在備註）。
     text: |
       用近戰武器或徒手打擊進行攻擊檢定並命中時，目標額外受到 **1d8 光耀傷害**。
   - level: 11

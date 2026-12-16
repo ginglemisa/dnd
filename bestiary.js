@@ -44,7 +44,7 @@
     23: 50000, 24: 62000, 25: 75000, 26: 90000, 27: 105000, 28: 120000, 29: 135000, 30: 155000
   });
   // 中文句裡的代入記號（content/README.md「怪物資料庫」）；其他 {…} 只有共用句的參數。
-  const TOKEN_PATTERN = /\{(self|spell|dice|cond|creature|entry)(?::([^{}]*))?\}/g;
+  const TOKEN_PATTERN = /\{(self|spell|dice|cond|creature|entry|cast)(?::([^{}]*))?\}/g;
 
   const hasOwn = (object, key) => Boolean(object) && Object.prototype.hasOwnProperty.call(object, key);
   const escapeHtml = text => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -103,7 +103,7 @@
     return Number.isInteger(value) ? format(value) : escapeHtml(raw);
   }
   function rollHtml(ctx, expression, text, label) {
-    if (!ctx.user || !ctx.values) return text;
+    if ((!ctx.user && !ctx.creature.summon) || !ctx.values) return text;
     return `<button type="button" class="tabletop-dice-expression" data-bestiary-roll="${escapeHtml(expression)}" aria-label="擲${escapeHtml(label)} ${escapeHtml(expression)}">${text}</button>`;
   }
   function diceHtml(ctx, dice, minimum, label) {
@@ -158,9 +158,35 @@
     // 「20呎」顯示成「20 呎」（內容檔照 SRD 譯文不空格，網站其他地方都空一格；5e 使用者決定）。
     return marked.replace(/\u0000(\d+)\u0000/g, (_, index) => fillToken(ctx, tokens[Number(index)], params, paramKinds)).replace(/(\d)呎/g, "$1 呎");
   }
+  // 內建召喚物只讀這一張卡的試算值。法術已有的延後傷害直接引用 outcomes，不在這裡套用角色的法術傷害加值。
+  function summonText(ctx, arg) {
+    const spell = ctx.creature.summon.spell;
+    const { 法術環階: level, 法術命中: attack, 法術DC: dc, damageType } = ctx.values || {};
+    if (arg === "attack") return Number.isInteger(attack)
+      ? rollHtml(ctx, "1d20" + signed(attack).replace("−", "-"), signed(attack), "攻擊命中") : "加值等於你的法術攻擊調整值";
+    if (arg === "dc") return Number.isInteger(dc) ? `DC ${dc}` : "DC 等於你的法術豁免 DC";
+    if (arg === "half") return Number.isInteger(level) ? countText(Math.floor(level / 2)) : "法術環階一半（無條件捨去）";
+    const roll = /^(\d+d\d+)\+level$/u.exec(arg);
+    if (roll) {
+      if (!Number.isInteger(level)) return `${roll[1]} 加上法術環階`;
+      const expression = `${roll[1]}+${level}`;
+      return rollHtml(ctx, expression, spacedDice(expression), "骰");
+    }
+    const index = Number(/^outcome-([1-9]\d*)$/u.exec(arg)?.[1]) - 1;
+    const catalog = globalScope.SpellCatalog;
+    const outcome = catalog?.getCastMetadata(spell)?.outcomes[index];
+    if (!outcome?.formula || outcome.kind !== "damage" || outcome.autoOnCast) return problem(ctx, `找不到延後結算的傷害「${arg}」`);
+    const type = outcome.damageTypes
+      ? outcome.damageTypes.includes(damageType) ? damageLabel(ctx, damageType) : "施法時所選類型的"
+      : damageLabel(ctx, outcome.damageType);
+    if (!Number.isInteger(level) && outcome.addSlotLevel) return `${spacedDice(outcome.formula)} 加上法術環階的${type}傷害`;
+    const { expression } = catalog.resolveCastOutcomes(spell, { effectiveLevel: level, damageType }).find(item => item.outcomeIndex === index);
+    return `${rollHtml(ctx, expression, spacedDice(expression), type + "傷害")} 點${type}傷害`;
+  }
   function fillToken(ctx, token, params, paramKinds) {
     return token.replace(/^\{([a-z]+)(?::([^{}]*))?\}$/, (whole, name, arg) => {
       if (name === "self" && arg === undefined) return ctx.self;
+      if (name === "cast" && ctx.creature.summon) return summonText(ctx, arg);
       if (name === "spell") {
         const match = String(arg || "").match(/^([a-z0-9-]+)(?:@(\d))?$/);
         return match ? spellHtml(ctx, { id: match[1], ...(match[2] ? { level: Number(match[2]) } : {}) }) : problem(ctx, `記號「${whole}」格式不對`);
@@ -324,7 +350,7 @@
     return parts.join("");
   }
   // 自創生物的段落標上條目 ID（編輯視窗點開條目時預覽捲到那一段）。
-  const entryHtml = (ctx, entry) => `<p${ctx.user ? ` data-bestiary-entry="${escapeHtml(entry.id)}"` : ""}><strong><em>${escapeHtml(entry.name)}${suffixText(ctx, entry)}。</em></strong> ${entryBody(ctx, entry)}</p>`;
+  const entryHtml = (ctx, entry) => `<p${ctx.user || ctx.creature.summon ? ` data-bestiary-entry="${escapeHtml(entry.id)}"` : ""}><strong><em>${escapeHtml(entry.name)}${suffixText(ctx, entry)}。</em></strong> ${entryBody(ctx, entry)}</p>`;
 
   // ── 頭部 ──
   function typeLine(ctx) {
@@ -339,8 +365,14 @@
   }
   function speedText(ctx) {
     const speed = ctx.creature.speed || {};
-    const parts = Object.keys(SPEED).filter(mode => speed[mode] !== undefined)
-      .map(mode => `${SPEED[mode]}${speed[mode]} 呎${mode === "fly" && speed.hover ? "（懸浮）" : ""}${ctx.creature.speedNotes?.[mode] ? `（${textOf(ctx, ctx.creature.speedNotes[mode])}）` : ""}`);
+    const flyFrom = ctx.creature.summon?.flyFrom;
+    const level = ctx.values?.法術環階;
+    const parts = Object.keys(SPEED).filter(mode => speed[mode] !== undefined
+      && !(mode === "fly" && Number.isInteger(level) && level < flyFrom))
+      .map(mode => {
+        const note = mode === "fly" && flyFrom && !Number.isInteger(level) ? `需${flyFrom}環以上法術` : ctx.creature.speedNotes?.[mode];
+        return `${SPEED[mode]}${speed[mode]} 呎${mode === "fly" && speed.hover ? "（懸浮）" : ""}${note ? `（${textOf(ctx, note)}）` : ""}`;
+      });
     (speed.forms || []).forEach(item => parts.push(`${SPEED[item.mode]}${item.feet} 呎${formsText(ctx, item.forms)}`));
     if (speed.oneOf) parts.push(`${speed.oneOf.modes.map(mode => SPEED_NAME[mode]).join("或")}${speed.oneOf.feet} 呎${speed.oneOf.note ? `（${textOf(ctx, speed.oneOf.note)}）` : ""}`);
     return parts.join("，");
@@ -397,13 +429,14 @@
     const cr = summon ? `無（XP 0；PB 等於你的熟練加值${Number.isInteger(pb) ? " " + signed(pb) : ""}）`
       : `${escapeHtml(creature.cr)}（XP ${thousands(xp)}${creature.xpLair ? `，在巢穴中為${thousands(creature.xpLair)}` : ""}；PB +${proficiencyBonus(creature.cr)}）`;
     const level = ctx.values?.法術環階;
-    const perLevel = value => Number.isInteger(level) ? value.base + value.perSpellLevel * level : `${value.base} + 每法術環階${value.perSpellLevel}`;
+    const perLevel = value => Number.isInteger(level) ? value.base + value.perSpellLevel * Math.max(0, level - (value.above || 0))
+      : value.above ? `${value.base} + 每高於${value.above}環一環加${value.perSpellLevel}` : `${value.base} + 每法術環階${value.perSpellLevel}`;
     const ac = !ctx.user && typeof creature.ac === "object" ? perLevel(creature.ac) : cardNumber(ctx, creature.ac, "ac");
     const initiative = creature.initiative === "shared" ? "　<strong>先攻</strong> 與施法者共用"
       : creature.initiative === undefined ? "" : `　<strong>先攻</strong> ${signed(creature.initiative)}（${10 + creature.initiative}）`;
     const hp = ctx.user ? (creature.hp.dice ? diceHtml(ctx, creature.hp.dice, 1, "生命值") : cardNumber(ctx, creature.hp.average, "hp"))
       : creature.hp.dice ? `${creature.hp.average}（${spacedDice(creature.hp.dice)}）`
-      : `${perLevel(creature.hp)}（${ctx.self}的生命骰 [${escapeHtml(creature.hp.hitDie)}] 數量等於法術環階）`;
+      : perLevel(creature.hp) + (creature.hp.hitDie ? `（${ctx.self}的生命骰 [${escapeHtml(creature.hp.hitDie)}] 數量等於法術環階）` : "");
     const gear = (creature.gear || []).map(item => typeof item === "string" ? { name: item } : item)
       .map(item => `<button type="button" class="bestiary-link" data-bestiary-gear="${escapeHtml(item.name)}">${escapeHtml(item.name)}</button>${item.count ? `（${item.count}）` : ""}`).join("、");
     const notes = creature.defenseNotes || {};

@@ -157,7 +157,7 @@ features:
     level: 2
     name: 魯莽攻擊
     hint: {panels: [weapons]}
-    summary: 本回合首次力量攻擊前可宣告。本回合力量攻擊有優勢，直到你的下回合開始，對你的攻擊也有優勢。
+    summary: 自己回合的第一次攻擊檢定時可宣告。直到你的下回合開始前，你用力量進行的攻擊檢定和對你的攻擊檢定都有優勢。
     pdfMerge: true
     actions:
       - mode: action
@@ -165,10 +165,10 @@ features:
         label: 魯莽
         append: [barbarian-brutal-strike, barbarian-improved-brutal-strike-13]
     text: |
-      在你的回合中，第一次用力量攻擊前可以宣告魯莽攻擊。
+      在你的回合中，進行第一次攻擊檢定時可以宣告魯莽攻擊。以下效果持續到你的下個回合開始前。
 
-      - **好處：**本回合你的力量攻擊具有**優勢**。
-      - **代價：**直到你的下個回合開始前，攻擊你的檢定也具有**優勢**。
+      - **好處：**你用力量進行的攻擊檢定具有**優勢**。
+      - **代價：**對你的攻擊檢定也具有**優勢**。
   - id: barbarian-subclass
     level: 3
     name: 野蠻人子職
@@ -181,7 +181,7 @@ features:
     picks:
       - { kind: skill, count: 1, from: class }
     hint: {panels: [skills], while: barbarian-rage}
-    summary: 狂暴時你可用力量做以下技能檢定，體操、威嚇、察覺、隱匿、求生。
+    summary: 狂暴時，體操、威嚇、察覺、隱匿與求生檢定可改用力量，享有力量檢定的優勢。
     tabletop: |
       狂暴時，可改用力量進行體操、威嚇、察覺、隱匿、求生檢定。
     text: |
@@ -214,7 +214,6 @@ features:
   - id: barbarian-fast-movement
     level: 5
     name: 快速移動
-    hint: {panels: [overview]}
     pdfMerge: true
     actions:
       - mode: movement
@@ -227,15 +226,14 @@ features:
   - id: barbarian-feral-instinct
     level: 7
     name: 野性直覺
-    hint: {panels: [overview]}
     advantage: [先攻]
-    summary: 你的先攻擲骰有優勢。
     pdfMerge: true
     text: |
       你的先攻擲骰具有**優勢**。
   - id: barbarian-instinctive-pounce
     level: 7
     name: 本能飛撲
+    hint: {panels: [overview], canStart: barbarian-rage}
     pdfMerge: true
     actions:
       - mode: movement

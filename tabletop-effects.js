@@ -140,8 +140,14 @@ const createTabletopEffects = (globalScope, session, {
           owner: { kind: feature.subclass ? "subclass" : "class", classId, featureId: feature.id },
           endsOn: levelOverride("endsOnByLevel")?.endsOn || state.endsOn || [],
           duration: levelOverride("durationByLevel")?.duration || state.duration,
-          summary: String(state.summary || "").replace(/\{([a-z][a-z0-9]*)\}/gi, (match, key) =>
-            globalScope.getClassValueText?.(classId, key, { level }) ?? match)
+          // 只有顯示狀態卡才讀有效屬性，避免在判斷狀態是否生效時又查詢效果來源。
+          get summary() {
+            let context;
+            return String(state.summary || "").replace(/\{([a-z][a-z0-9]*)\}/gi, (match, key) => {
+              context ??= globalScope.ActionPanel?.getClassValueContext?.(classId) ?? { level };
+              return globalScope.getClassValueText?.(classId, key, context) ?? match;
+            });
+          }
         });
       }
     }

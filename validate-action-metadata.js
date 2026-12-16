@@ -548,8 +548,8 @@ async function verifyCoverage(page) {
       const reminders = TabletopMode.getClassHintEntries("overview");
       const deflection = reminders.find(item => item.label === "撥擋化勁");
       check(deflection?.detail.startsWith(level >= 13 ? "攻擊命中你時，無論傷害類型" : "攻擊命中你且傷害包含鈍擊、穿刺或揮砍時"), "Deflection hint tracks the level 13 upgrade");
-      const metabolism = reminders.findIndex(item => item.label === "吐故納新");
-      check(metabolism >= 0 && (reminders[metabolism + 1]?.label === "凝神入化") === (level >= 15), "Initiative reminders stay together");
+      check(reminders.some(item => item.label === "吐故納新") && !reminders.some(item => item.label === "凝神入化"),
+        "專注點滿時仍可用吐故納新治療，不必提醒恢復至 4 點");
       const focus = classOption("bonus", "聚氣凝神").description;
       check(focus.includes(`進行 ${level >= 10 ? 3 : 2} 次徒手打擊`) && focus.includes("自願生物") === (level >= 10)
         && focus.includes(`獲得 2d${die} 點臨時生命值`) === (level >= 10), "Focus upgrades all three techniques in place");
@@ -636,10 +636,12 @@ async function verifyCoverage(page) {
     for (const panel of ["overview", "skills", "weapons", "spells"]) {
       check(TabletopMode.getClassHintEntries(panel).some(entry => entry.label === "戰術思維") === (panel === "skills"), "Tactical Mind only appears with checks");
     }
-    const athlete = ActionPanel.getClassOverviewDescription("fighter", "fighter-remarkable-athlete");
-    check(athlete === "先攻與力量（運動）檢定有優勢。", "Remarkable Athlete overview only lists the checks");
-    check(TabletopMode.getClassHintEntries("weapons").some(item => item.label === "運動健將"
-      && item.detail === "造成重擊後，可立即移動最多一半速度，不引發藉機攻擊。"), "Remarkable Athlete movement appears on Actions");
+    for (const panel of ["overview", "skills", "weapons", "spells"]) {
+      const athlete = TabletopMode.getClassHintEntries(panel).filter(item => item.label === "運動健將");
+      check(["weapons", "spells"].includes(panel)
+        ? athlete.length === 1 && athlete[0].detail === "造成重擊後，可立即移動最多一半速度，不引發藉機攻擊。"
+        : !athlete.length, "運動健將只在攻擊頁提醒重擊後移動，不重複先攻與運動的優勢標籤");
+    }
     const rings = ["1 環：2 點（2 級起）", "2 環：3 點（3 級起）", "3 環：5 點（5 級起）", "4 環：6 點（7 級起）", "5 環：7 點（9 級起）"];
     for (const [level, count] of [[2, 1], [3, 2], [5, 3], [7, 4], [9, 5], [20, 5], [6, 3]]) {
       setClass("sorcerer", level);
@@ -795,6 +797,7 @@ async function verifyCoverage(page) {
     const inputs = Array.from(document.querySelectorAll("#eldritch-invocations-output input[data-invocation-name]"));
     inputs.forEach(input => { input.checked = true; });
     const expectedInvocations = { action: ["鏈之魔契"], bonus: ["刃之魔契", "共視感官", "鏈主賦能"], reaction: ["鏈主賦能"] };
+    const chainHints = panel => TabletopMode.getClassHintEntries(panel).filter(item => item.label === "鏈主賦能");
     for (const level of [1, 4, 5, 8]) {
       el("level").value = String(level);
       for (const mode of modes) {
@@ -802,6 +805,11 @@ async function verifyCoverage(page) {
         check(JSON.stringify(options(mode, "魔能祈喚").map(e => e.label).sort()) === JSON.stringify(wanted.sort()), `invocation gate ${level} ${mode}`);
       }
       check(options("action", "職業").filter(o => ["饑渴魔刃", "魔能斬擊"].includes(o.label)).length === (level >= 5 ? 2 : 0), "selected blade invocations respect level 5");
+      const defense = chainHints("overview"), attack = chainHints("weapons");
+      check(level < 5 ? !defense.length && !attack.length
+        : defense.length === 1 && defense[0].group === "defense" && /反應.*抗性/u.test(defense[0].detail)
+          && attack.length === 1 && /附贈.*攻擊.*黯蝕.*光耀/u.test(attack[0].detail) && !attack[0].detail.includes("抗性"),
+      "鏈主賦能從 5 級起分頁提示魔寵防禦和攻擊");
     }
     // 饕餮魔刃（12 級以上，先決「饑渴魔刃」）：比照饑渴魔刃的按鈕；洞幽燭微（15 級以上）沒有按鈕。
     for (const level of [11, 12, 15, 20]) {
@@ -824,6 +832,7 @@ async function verifyCoverage(page) {
     check(!options("action", "職業").some(o => ["饑渴魔刃", "魔能斬擊"].includes(o.label)), "blade action shortcuts require Blade Pact");
     inputs.filter(i => i.dataset.invocationName === "鏈之魔契").forEach(i => { i.checked = false; });
     check(!options("bonus", "魔能祈喚").some(e => e.label === "鏈主賦能") && !options("reaction", "魔能祈喚").length, "chain master requires selected chain pact");
+    check(!chainHints("overview").length && !chainHints("weapons").length, "取消先決祈喚後，鏈主賦能兩頁提示都消失");
     el("class").value = "fighter";
     check(modes.every(m => !options(m, "魔能祈喚").length), "stale invocation selections leaked to other class");
     setClass("sorcerer", 8);
@@ -1277,6 +1286,47 @@ async function verifySrdSubclassTabletop(browser, url) {
     });
     assert.deepEqual(checks, [[true, false, true], [[true, true, true], [true, false, false], [true, true, true]], [true, false, true]],
       "兼職切換子職只移除子職效果，保留主職的無畏靈氣");
+    // 固定給予的法術也依來源鍵顯示提示，不將關聯法術的說明放回整頁。
+    for (const [classId, level, spells, label, detail] of [
+      ["bard", "20", ["power-word-heal", "power-word-kill"], "創世之言", /10 呎/u],
+      ["warlock", "9", ["contact-other-plane"], "直謁宗主", /宗主.*豁免.*成功/u],
+      ["paladin", "5", ["find-steed"], "忠誠坐騎", /4 環.*飛行/u],
+      ["druid", "2", ["find-familiar"], "荒野夥伴", /荒野形態.*材料/u],
+      ["sorcerer", "17", ["summon-dragon"], "與龍同行", null],
+      ["sorcerer", "18", ["summon-dragon"], "與龍同行", /免材料.*免專注.*1 分鐘/u]
+    ]) {
+      await page.evaluate(([classId, level]) => {
+        applyStateObject({ class: classId, level, cha: "18", __spellManagement: { version: 2, manual: false, entries: [] } });
+        TabletopMode.setMode("tabletop");
+        TabletopMode.setPanel("spells");
+      }, [classId, level]);
+      const cards = page.locator("#tabletop-selected-spells .tabletop-spell-card");
+      if (classId === "paladin") {
+        const smite = cards.filter({ has: page.locator('button[data-spell-id="divine-smite"]') });
+        assert.match(await smite.locator(".tabletop-spell-card__hint").innerText(), /邪魔或不死生物.*另擲 1d8/u);
+      }
+      assert.equal(await cards.locator(".tabletop-spell-card__hint").count(), (detail ? spells.length : 0) + (classId === "paladin" ? 1 : 0), label);
+      for (const spell of spells) {
+        const card = cards.filter({ has: page.locator('button[data-spell-id="' + spell + '"]') });
+        assert.equal(await card.count(), 1);
+        if (spell === "summon-dragon") {
+          assert.equal(await card.locator("button").getAttribute("data-spell-source-key"), "subclass-sorcerer-龍族術法-5-summon-dragon-9");
+          assert.equal(await card.locator("input[data-spell-use-id]").count(), level === "18" ? 1 : 0);
+        }
+        if (!detail) continue;
+        assert.equal(await card.locator(".tabletop-spell-card__source-label").innerText(), label);
+        assert.match(await card.locator(".tabletop-spell-card__hint").innerText(), detail);
+        assert.ok(await card.evaluate(el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth), label + "窄螢幕法術卡");
+        if (spell === "contact-other-plane") {
+          const use = card.locator("input[data-spell-use-id]");
+          await use.check();
+          await card.locator(".tabletop-spell-card__hint").waitFor({ state: "detached", timeout: 5000 });
+          await use.uncheck();
+          await card.locator(".tabletop-spell-card__hint").waitFor({ timeout: 5000 });
+        }
+      }
+      assert.ok(!(await page.locator("#tabletop-spell-rule-summary").textContent()).includes(label));
+    }
     assert.deepEqual(errors, []);
   } finally {
     await page.close();
@@ -1287,11 +1337,23 @@ async function verifyContextualHints(page) {
   const checks = await page.evaluate(async () => {
     const results = {};
     const setup = (classId, extra = {}) => {
-      applyStateObject({ class: classId, level: "20", race: "human", cha: "18", wis: "16", ...extra });
+      // 兼職的獨立契約法術位卡要在種族、背景與主職都選好後才會出現。
+      applyStateObject({ class: classId, level: "20", race: "human", background: "sage", cha: "18", wis: "16",
+        __spellManagement: { version: 2, manual: false, entries: [] }, ...extra });
       TabletopMode.setMode("tabletop");
       TabletopMode.setPanel("overview");
     };
     const show = (label, panel = "overview") => TabletopMode.getClassHintEntries(panel).some(item => item.label === label);
+    // 各頁比對同一能力，不應同時看到兩種時機的提醒。未指定的頁面必須沒有這筆。
+    const expectHints = (label, expected = {}) => {
+      for (const panel of ["overview", "skills", "weapons", "spells"]) {
+        const details = TabletopMode.getClassHintEntries(panel).filter(item => item.label === label).map(item => item.detail);
+        const pattern = expected[panel];
+        if (pattern ? details.length !== 1 || !pattern.test(details[0]) : details.length) {
+          throw new Error([label, panel, pattern || "應隱藏", JSON.stringify(details)].join(" "));
+        }
+      }
+    };
     const spend = (resourceKey, amount) => {
       const { maximum } = TabletopActions.getActionResourceState({ resourceKey });
       TabletopMode.setBuiltInResourceSpent(resourceKey, amount, maximum);
@@ -1303,6 +1365,26 @@ async function verifyContextualHints(page) {
     results.rage.push(show("持久狂暴"));
     spend("barbarian-persistent-rage", 1);
     results.rage.push(show("持久狂暴"));
+    expectHints("本能飛撲", { overview: /狂暴.*移動.*一半/u });
+    expectHints("魯莽攻擊", { weapons: /第一次攻擊檢定.*下回合開始前.*力量.*優勢/u });
+    expectHints("先祖學識");
+    expectHints("狂怒");
+    expectHints("懾人氣勢");
+    spend("barbarian-intimidating-presence", 1);
+    expectHints("懾人氣勢", { weapons: /狂暴.*恢復/u });
+    TabletopMode.startState("barbarian-rage");
+    expectHints("本能飛撲");
+    expectHints("先祖學識", { skills: /求生.*力量/u });
+    expectHints("狂怒", { weapons: /魯莽攻擊.*4d6/u });
+    expectHints("無我狂暴");
+    TabletopMode.endState("barbarian-rage");
+    spend("barbarian-rage", 99);
+    expectHints("本能飛撲");
+    expectHints("懾人氣勢");
+    setup("barbarian", { armor: "鎖子甲" });
+    expectHints("本能飛撲");
+    setup("barbarian", { level: "6" });
+    expectHints("本能飛撲");
     for (const [classId, key, label, panel, remaining] of [
       ["bard", "bard-inspiration", "卓越激勵", "overview", [2, 1, 2]],
       ["druid", "druid-wild-shape", "大德魯伊", "overview", [1, 0, 1]],
@@ -1317,15 +1399,213 @@ async function verifyContextualHints(page) {
     }
     setup("bard", { cha: "10" });
     results.lowInspirationCap = show("卓越激勵");
+    expectHints("激勵之源");
+    expectHints("無雙絕技", { skills: /^屬性檢定.*1d12/u, weapons: /^攻擊檢定.*1d12/u, spells: /法術攻擊.*1d12/u });
+    expectHints("語出驚人", { overview: /1d12/u });
+    spend("bard-inspiration", 1);
+    expectHints("無雙絕技");
+    expectHints("語出驚人");
+    expectHints("激勵之源", { spells: /法術位.*恢復/u });
+    // 同一角色的兩組法術位。激勵之源可用任一組，魔能斬擊與恢復打入地獄限契約法術位。
+    const parts = getClassRules("warlock").appendix.find(item => item.kind === "invocations").parts;
+    const invocation = id => "eldritch-invocation-" + parts.findIndex(part => part.id === id) + "-1";
+    setup("warlock", { level: "5", [invocation("warlock-pact-of-the-chain")]: true, [invocation("warlock-one-with-shadows")]: true,
+      [invocation("warlock-investment-of-the-chain-master")]: true });
+    TabletopMode.setPanel("spells");
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    const invocationCard = id => document.querySelector('#tabletop-selected-spells button[data-spell-id="' + id + '"]')?.closest(".tabletop-spell-card");
+    const chain = invocationCard("find-familiar");
+    if (chain?.querySelector(".tabletop-spell-button__timing")?.textContent !== "動作" || !chain.textContent.includes("特殊形態")) {
+      throw new Error("鏈之魔契應顯示魔法動作與特殊形態 " + chain?.textContent);
+    }
+    if (!invocationCard("invisibility")?.textContent.includes("微光或黑暗")) throw new Error("融身入影應提醒施法條件");
+    TabletopMode.applyState({ activeConditions: ["stunned"] });
+    expectHints("鏈之魔契");
+    expectHints("鏈主賦能", { weapons: /^魔寵造成.*光耀.*豁免 DC/u });
+    setup("warlock", { level: "14", [invocation("warlock-pact-of-the-blade")]: true, [invocation("warlock-eldritch-smite")]: true,
+      [invocation("warlock-eldritch-spear")]: true, __multiclass: { enabled: true, classes: [{ classId: "bard", level: 6 }] } });
+    spend("bard-inspiration", 1);
+    spend("warlock-hurl-through-hell", 1);
+    expectHints("魔能長槍", { spells: /420 呎/u });
+    expectHints("魔能斬擊", { weapons: /6d8/u });
+    expectHints("打入地獄", { overview: /契約魔法法術位.*恢復/u });
+    const spendSlots = groups => groups.forEach(group => group.controls.forEach(control => { document.getElementById(control.id).checked = true; }));
+    const pact = TabletopMode.getCanonicalPactSlotGroup();
+    spendSlots([pact]);
+    expectHints("魔能斬擊");
+    expectHints("打入地獄");
+    expectHints("激勵之源", { spells: /法術位.*恢復/u });
+    spendSlots(TabletopMode.getCanonicalSpellSlotGroups());
+    expectHints("激勵之源");
+    document.getElementById(pact.controls[0].id).checked = false;
+    expectHints("激勵之源", { spells: /法術位.*恢復/u });
+    expectHints("魔能斬擊", { weapons: /6d8/u });
+    setup("cleric");
+    expectHints("至高治療", { overview: /神聖火花.*35 點/u, spells: /法術.*治療骰.*最大/u });
+    spend("cleric-channel-divinity", 99);
+    expectHints("至高治療", { spells: /法術.*治療骰.*最大/u });
+    spendSlots(TabletopMode.getCanonicalSpellSlotGroups());
+    expectHints("神佑醫者");
+    expectHints("生命門徒");
+    expectHints("神聖干預", { spells: /5 環.*祈願術.*2d4/u });
+    spend("cleric-divine-intervention", 1);
+    expectHints("神聖干預");
+    for (const [classId, resource, label, panels] of [
+      ["fighter", "fighter-second-wind", "戰術思維", ["skills"]],
+      ["fighter", "fighter-indomitable", "不屈", ["skills"]],
+      ["rogue", "rogue-stroke-of-luck", "逢凶化吉", ["skills", "weapons", "spells"]],
+      ["warlock", "warlock-dark-ones-own-luck", "黑暗強運", ["skills"]]
+    ]) {
+      setup(classId);
+      const available = Object.fromEntries(panels.map(panel => [panel, /./u]));
+      expectHints(label, available);
+      spend(resource, 99);
+      expectHints(label);
+      spend(resource, 0);
+      expectHints(label, available);
+    }
+    setup("fighter");
+    for (const checked of [false, true, false]) {
+      TabletopResources.setCanonicalCheckbox(document.getElementById("heroic-inspiration"), checked);
+      expectHints("戰場英雄", checked ? {} : { overview: /回合開始.*英雄激勵/u });
+    }
+    setup("rogue");
+    expectHints("靈巧打擊", { weapons: /淬毒.*體質豁免.*摔絆.*大型或更小.*敏捷豁免.*撤步（無豁免）/u });
+    expectHints("快手", { skills: /巧手.*扒竊/u, weapons: /魔法物品/u });
+    expectHints("神出鬼沒");
+    TabletopMode.applyState({ activeConditions: ["invisible"] });
+    expectHints("神出鬼沒", { weapons: /躲藏.*伏擊/u });
+    if (TabletopMode.getClassHintEntries("weapons").filter(item => item.detail.includes("伏擊")).length !== 1) {
+      throw new Error("伏擊不應同時重複列在靈巧打擊");
+    }
+    for (const activeConditions of [[], ["stunned"], []]) {
+      TabletopMode.applyState({ activeConditions });
+      for (const panel of ["actions", "spells"]) {
+        TabletopMode.setPanel(panel);
+        // 行動頁在 tabletop-panelchange 後的下一個動畫影格才會重繪。
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        const summary = document.getElementById(panel === "actions" ? "tabletop-weapon-rule-summary" : "tabletop-spell-rule-summary");
+        if (summary.textContent.includes("手穩就準") !== !activeConditions.length) throw new Error(panel + " 未同步失能狀態");
+      }
+    }
+    setup("monk");
+    spend("monk-focus-points", 16);
+    expectHints("凝神入化");
+    spend("monk-focus-points", 17);
+    const initiative = TabletopMode.getClassHintEntries("overview").map(item => item.label);
+    if (initiative.indexOf("吐故納新") < 0 || initiative.indexOf("凝神入化") !== initiative.indexOf("吐故納新") + 1) {
+      throw new Error("剩 3 點時，兩筆先攻提醒須相鄰");
+    }
+    expectHints("撥擋化勁", { overview: /減少.*反擊/u });
+    expectHints("千錘百鍊", { skills: /熟練.*重擲/u });
+    expectHints("震懾打擊", { weapons: /體質豁免/u });
+    spend("monk-focus-points", 20);
+    spend("monk-uncanny-metabolism", 1);
+    expectHints("吐故納新");
+    expectHints("凝神入化", { overview: /4 點/u });
+    expectHints("撥擋化勁", { overview: /減少.*點傷害。$/u });
+    expectHints("千錘百鍊", { skills: /熟練。$/u });
+    expectHints("震懾打擊");
+    for (const activeConditions of [["poisoned"], ["charmed", "frightened"], ["blinded"], []]) {
+      TabletopMode.applyState({ activeConditions });
+      expectHints("返本歸元", activeConditions.length && !activeConditions.includes("blinded") ? { overview: /移除/u } : {});
+    }
+    setup("paladin", { level: "14" });
+    expectHints("聖騎士斬技", { weapons: /至聖斬/u });
+    const smite = SpellManagement.getEntries({ availableOnly: true }).find(entry => entry.sourceKey === "class-paladin-divine-smite");
+    const smiteUse = getSpellFreeUseControls(smite)[0].canonical;
+    spendSlots(TabletopMode.getCanonicalSpellSlotGroups());
+    expectHints("聖騎士斬技", { weapons: /至聖斬/u });
+    TabletopResources.setCanonicalCheckbox(smiteUse, true);
+    expectHints("聖騎士斬技");
+    TabletopResources.setCanonicalCheckbox(smiteUse, false);
+    expectHints("聖騎士斬技", { weapons: /至聖斬/u });
+    if (TabletopMode.getClassHintEntries("weapons").some(item => item.detail.includes("半掩蔽"))) throw new Error("護佑斬技提前出現");
     setup("paladin");
-    const sacred = () => show("祝聖武器", "weapons");
-    results.sacred = [sacred()];
+    expectHints("聖騎士斬技", { weapons: /至聖斬.*半掩蔽/u });
+    expectHints("護佑斬技");
+    const activate = { weapons: /攻擊動作.*引導神力/u };
+    expectHints("祝聖武器", activate);
     TabletopMode.startState("paladin-sacred-weapon");
-    results.sacred.push(sacred());
+    expectHints("祝聖武器", { weapons: /命中.*光耀傷害/u });
+    const stateCards = () => document.getElementById("tabletop-state-overview").textContent;
+    if (!/近戰武器攻擊 \+4/u.test(stateCards())) throw new Error("祝聖武器狀態卡未套用魅力調整值 " + stateCards());
     TabletopMode.endState("paladin-sacred-weapon");
-    results.sacred.push(sacred());
+    expectHints("祝聖武器", activate);
+    TabletopMode.startState("paladin-sacred-weapon");
     spend("paladin-channel-divinity", 99);
-    results.sacred.push(sacred());
+    expectHints("祝聖武器", { weapons: /命中.*光耀傷害/u });
+    TabletopMode.endState("paladin-sacred-weapon");
+    expectHints("祝聖武器");
+    expectHints("聖潔光輪");
+    TabletopMode.startState("paladin-holy-nimbus");
+    expectHints("聖潔光輪", { skills: /邪魔.*不死生物.*豁免.*優勢/u });
+    const nimbus = stateCards();
+    if (!/守護靈氣內開始回合.*10.*光耀傷害.*陽光/u.test(nimbus)) throw new Error("聖潔光輪應在狀態卡顯示 " + nimbus);
+    TabletopMode.endState("paladin-holy-nimbus");
+    expectHints("聖潔光輪", { spells: /5 環.*恢復/u });
+    spendSlots(TabletopMode.getCanonicalSpellSlotGroups().filter(group => group.level === 5));
+    expectHints("聖潔光輪");
+    setup("wizard");
+    expectHints("雷霆萬鈞", { spells: /1–5 環/u });
+    spendSlots(TabletopMode.getCanonicalSpellSlotGroups().filter(group => group.level <= 5));
+    expectHints("雷霆萬鈞");
+    for (const level of [2, 3, 10, 11, 16, 17, 20]) {
+      setup("ranger", { level: String(level), subclass: "hunter", concentrationSpellId: "hunters-mark" });
+      const damage = level === 20 ? /1d10.*力場/u : /1d6.*力場/u;
+      expectHints("宿敵", { overview: /降至 0.*轉移/u, weapons: damage, spells: damage, skills: /察覺.*求生/u });
+      expectHints("獵人學識", level >= 3 ? { overview: /免疫.*抗性.*易傷/u } : {});
+      expectHints("卓越狩獵目標", level >= 11 ? { weapons: /30 呎/u, spells: /30 呎/u } : {});
+      expectHints("精準追獵", level >= 17 ? { weapons: /優勢/u, spells: /優勢/u } : {});
+    }
+    for (const spellId of ["bless", ""]) {
+      TabletopMode.setConcentrationSpellId("hunters-mark");
+      TabletopMode.setConcentrationSpellId(spellId);
+      for (const label of ["宿敵", "獵人學識", "卓越狩獵目標", "精準追獵"]) expectHints(label);
+    }
+    for (const level of ["17", "18"]) {
+      setup("druid", { level, "druid-elemental-fury-potent-spellcasting": true });
+      const shape = (op, data) => TabletopMode.commitDruidOperation(op, data, TabletopMode.getDruidContext().token).ok;
+      expectHints("強力施法", { spells: /300 呎/u });
+      if (!shape("known", { keys: ["wolf"] }) || !shape("shape", { key: "wolf" })) throw new Error("無法進入荒野形態");
+      expectHints("強力施法", level === "18" ? { spells: /300 呎/u } : {});
+      if (!shape("end")) throw new Error("無法結束荒野形態");
+      expectHints("強力施法", { spells: /300 呎/u });
+    }
+    setup("sorcerer", { level: "7" });
+    expectHints("術法化身");
+    spend("sorcerer-innate-sorcery", 2);
+    const alternate = { spells: /2 點術法點/u };
+    expectHints("術法化身", alternate);
+    TabletopMode.startState("sorcerer-innate-sorcery");
+    expectHints("術法化身");
+    TabletopMode.endState("sorcerer-innate-sorcery");
+    spend("sorcerer-sorcery-points", 5);
+    expectHints("術法化身", alternate);
+    spend("sorcerer-sorcery-points", 6);
+    expectHints("術法化身");
+    // 兼職的地貌與元素親和來自各自的職業選項。切換狀態只隱藏施法提醒，不移除抗性。
+    setup("fighter", { level: "4", __multiclass: { enabled: true, classes: [
+      { classId: "druid", level: 10, subclassId: "land", options: { values: { "druid-land": "polar" } } },
+      { classId: "sorcerer", level: 6, subclassId: "draconic", options: { values: { "sorcerer-elemental-affinity-damage-type": "fire" } } }
+    ] } });
+    for (const activeConditions of [[], ["stunned"], []]) {
+      TabletopMode.applyState({ activeConditions });
+      TabletopMode.setPanel("overview");
+      const overview = document.getElementById("tabletop-overview-rule-summary").textContent;
+      if (!overview.includes("冷凍") || !overview.includes("火焰")) throw new Error("兼職的抗性提示未依選項顯示 " + overview);
+      TabletopMode.setPanel("spells");
+      const hints = document.getElementById("tabletop-spell-rule-summary").textContent;
+      if (/元素親和：施放造成火焰傷害.*\+4/u.test(hints) !== !activeConditions.length) throw new Error("兼職的元素親和提示 " + hints);
+    }
+    const typeId = "sorcerer-elemental-affinity-damage-type";
+    setup("fighter", { level: "4", __multiclass: { enabled: true, classes: [
+      { classId: "sorcerer", level: 6, subclassId: "draconic", options: { values: { [typeId]: "force" } } }
+    ] } });
+    if (getCharacterClassControlValue("sorcerer", typeId) !== "force") throw new Error("暫缺的元素親和選項不可遺失");
+    if (document.getElementById("tabletop-overview-rule-summary").textContent.includes("力場")) throw new Error("無效選項不應提供抗性");
+    TabletopMode.setPanel("spells");
+    if (document.getElementById("tabletop-spell-rule-summary").textContent.includes("元素親和")) throw new Error("無效選項不應提供傷害加值");
     setup("fighter", { race: "goliath", "goliath-ancestry": "storm" });
     const storm = () => document.getElementById("tabletop-overview-rule-summary").textContent.includes("轟雷掣電");
     const boxes = document.querySelectorAll('#goliath-giant-ancestry-uses input[type="checkbox"]');
@@ -1350,7 +1630,7 @@ async function verifyContextualHints(page) {
   });
   assert.deepEqual(checks, {
     retaliation: true, rage: [false, true, false], bard: [false, true, false], druid: [false, true, false],
-    monk: [false, true, false], lowInspirationCap: false, sacred: [true, false, true, false],
+    monk: [false, true, false], lowInspirationCap: false,
     storm: [true, false, true], hat: [[true, true], [true, false], [true, true]]
   }, JSON.stringify(checks));
 
@@ -1422,10 +1702,10 @@ async function verifyClassTabletopUpdates(page) {
   assert.match(await page.locator("#tabletop-action-panel-action .tabletop-action-description").innerText(), /1d8 \+ 4/);
   assert.match(await page.locator("#tabletop-action-panel-action .tabletop-action-description").innerText(), /體質豁免（DC 15）/);
   assert.doesNotMatch(await page.locator("#tabletop-weapon-rule-summary").textContent(), /神佑醫者/u);
-  for (const panel of ["overview", "spells"]) {
-    await page.evaluate(panel => TabletopMode.setPanel(panel), panel);
-    await page.waitForFunction(panel => document.getElementById(`tabletop-panel-${panel}`).textContent.includes("神佑醫者：消耗法術位"), panel);
-  }
+  await page.evaluate(() => TabletopMode.setPanel("overview"));
+  assert.doesNotMatch(await page.locator("#tabletop-overview-rule-summary").textContent(), /神佑醫者/u);
+  await page.evaluate(() => TabletopMode.setPanel("spells"));
+  assert.match(await page.locator("#tabletop-spell-rule-summary").textContent(), /神佑醫者：消耗法術位/u);
   await setCharacter("ranger", 7);
   await page.evaluate(() => {
     for (const id of ["ranger-hunters-prey-colossus-slayer", "ranger-hunters-prey-horde-breaker", "ranger-defensive-tactics-multiattack-defense"]) {
@@ -7368,13 +7648,14 @@ async function verifyUserGrantDisplays(browser, url) {
     // 物品自己的提示行只列抗性、免疫以外的部分（規劃 21.32：抗性只留合併的那一行）。
     assert.ok(overview.some(line => line.startsWith("矮人腰帶：黑暗視覺 60 呎；懂矮人語。")), "the item's own hint keeps the other parts");
     assert.ok(!overview.some(line => line.startsWith("矮人腰帶：") && line.includes("傷害抗性")), "the item's resistance only appears in the merged line");
-    // 組的順序與歸屬：沒寫 group 的提示（勇士「運動健將」、矮人腰帶）在能力提醒；標題寫數量。
+    // 沒寫 group 的提示在能力提醒。「運動健將」的優勢已標在先攻與運動，不在總覽重列。
     const groupSummary = panel => page.evaluate(panel => Array.from(document.querySelectorAll(`#tabletop-panel-${panel} .tabletop-hint-group`), group => [
       group.dataset.hintGroup, group.querySelector(".tabletop-hint-group__count").textContent,
       Array.from(group.querySelectorAll(":scope > .tabletop-defense-summary__list > .tabletop-defense-summary__item"), item => item.querySelector("strong")?.textContent.replace(/：$/u, ""))]), panel);
     const overviewGroups = await groupSummary("overview");
     assert.deepEqual(overviewGroups.map(([key, count]) => [key, count]), [["defense", "3"], ["ability", String(overviewGroups[1]?.[2].length)]], "overview groups: defense then ability");
-    assert.ok(["運動健將", "矮人腰帶"].every(label => overviewGroups[1][2].includes(label)), "hints without a group sit in the ability group");
+    assert.ok(overviewGroups[1][2].includes("矮人腰帶") && !overviewGroups[1][2].includes("運動健將"));
+    assert.match(await page.locator("#tabletop-initiative .magic-advantage-tag").getAttribute("title"), /運動健將/u);
     // 點合併行展開來源（真的按鈕：滑鼠與鍵盤都能開關），重畫後保留展開；再按一次收起。
     const resistanceRow = page.locator("#tabletop-panel-overview .tabletop-hint-row__toggle").first();
     await resistanceRow.click();

@@ -34,8 +34,8 @@ features:
   - id: cleric-disciple-of-life
     level: 3
     name: 生命門徒
-    hint: {panels: [spells]}
-    summary: 消耗法術位治療時，目標在本回合額外恢復「2＋所用法術位環階」點 HP（自動結算已計入）。
+    hint: {panels: [spells], requiresCasting: true, slot: either}
+    summary: 消耗法術位治療時，目標在施法當回合多恢復「2＋環階」點 HP（自動結算已計入）。
     actions:
       - mode: action
         key: dynamic-action-cleric-1ocjvx6
@@ -57,15 +57,21 @@ features:
   - id: cleric-blessed-healer
     level: 6
     name: 神佑醫者
-    hint: {panels: [overview, spells]}
-    summary: 消耗法術位治療其他生物後，你立即恢復「2＋所用法術位環階」點 HP（施法時選擇治療他人會自動結算）。
+    hint: {panels: [spells], requiresCasting: true, slot: either}
+    summary: 消耗法術位治療他人後，你立即恢復「2＋環階」點 HP（選擇治療他人時自動結算）。
     text: |
       消耗法術位施放法術並恢復其他生物的生命值後，你立即恢復「2＋該法術位環階」生命值。
   - id: cleric-supreme-healing
     level: 17
     name: 至高治療
-    hint: {panels: [overview, spells]}
-    summary: 用法術或引導神力恢復生命值時，治療骰一律取最大點數。跑團施法的治療結果已自動取最大值；神聖火花用於治療時恢復{divineSparkMax|骰子最大值加感知調整值}。
+    hints:
+      - panels: [overview]
+        resources: [{key: cleric-channel-divinity, minimum: 1}]
+        hideWhenIncapacitated: true
+        text: 引導神力的治療骰取最大值。神聖火花治療時恢復{divineSparkMax|骰子最大值加感知調整值的} HP。
+      - panels: [spells]
+        requiresCasting: true
+        text: 法術的治療骰取最大值（自動結算已計入）。
     text: |
       用法術或引導神力為生物恢復生命值時，若原本需要擲骰，改為**每顆治療骰取最大點數**。
 srd:

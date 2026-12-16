@@ -127,7 +127,14 @@ function checkStateGrants(classes, feats, spells) {
   const conditions = loadConditionLabels();
   const skills = loadSkillAbilities();
   const check = (item, where, classDef) => {
-    [item.hint, ...(item.hints || [])].forEach(hint => checkId(hint?.while, where));
+    (item.hints || (item.hint ? [item.hint] : [])).forEach((hint, index) => {
+      const at = `${where} ${item.hints ? `hints[${index}]` : "hint"}`;
+      checkId(hint.while, at);
+      checkId(hint.unless, at);
+      for (const key of hint.anyConditions || []) {
+        if (!Object.hasOwn(conditions, key)) errors.push(`${at}：不認得的狀態「${key}」`);
+      }
+    });
     const seen = new Set();
     for (const { state, grants } of item.stateGrants || []) {
       checkId(state, where);
@@ -161,6 +168,9 @@ function checkStateGrants(classes, feats, spells) {
         check(feature, where, classDef);
         for (const option of feature.options || []) check(option, `${where} ${option.id}`, classDef);
       }
+    }
+    for (const appendix of classDef.appendix || []) {
+      for (const part of appendix.parts || []) check(part, `${classDef.file} ${part.id}`, classDef);
     }
   }
   for (const feat of feats.values()) check(feat, feat.file);

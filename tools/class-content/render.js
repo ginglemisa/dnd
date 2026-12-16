@@ -158,6 +158,14 @@ function addBlock(context, id, html) {
   context.blocks.set(id, html);
 }
 
+function addHintSummaries(item, blockId, context, where) {
+  if (!context.summaries) return;
+  if (item.summary) context.summaries[blockId] = renderInline(item.summary, context, `${where} summary`);
+  (item.hints || (item.hint ? [item.hint] : [])).forEach((hint, index) => {
+    if (hint.text) context.summaries[hint.textId] = renderInline(hint.text, context, `${where} ${item.hints ? `hints[${index}]` : "hint"}.text`);
+  });
+}
+
 function renderOptions(feature, context, where) {
   const { classDef, view } = context;
   // 有跑團按鈕、或短休／長休後可改選（休息對話框顯示選項說明）的能力，各選項都產生跑團說明段落。
@@ -175,17 +183,18 @@ function renderOptions(feature, context, where) {
     const label = view ? "" : `<label><input type="checkbox" id="${option.id}" data-character-field> ${escapeHtml(option.name)}</label>`;
     const suffix = option.id.startsWith(`${feature.id}-`) ? option.id.slice(feature.id.length + 1) : null;
     if (inTabletop && !suffix) throw new ContentError(`${at}：跑團動作的選項 ID 須以「${feature.id}-」開頭`);
-    const blockId = `${classDef.id}-${suffix}`;
+    const blockId = suffix ? `${classDef.id}-${suffix}` : option.id;
     const separator = !inTabletop ? (text ? "：" : "")
       : !view ? "："
       : view === "overview" && cards ? "" : `${escapeHtml(option.name)}：`;
     // 選項自己的按鈕：說明段落為選項文字（不含勾選框與「：」），段落 ID 同為「職業-選項名」，取代整個選項的段落。
     if (option.actions && !suffix) throw new ContentError(`${at}：有 actions 的選項 ID 須以「${feature.id}-」開頭`);
     if (option.actions) addBlock(context, blockId, text);
-    if (option.summary && context.summaries) context.summaries[blockId] = renderInline(option.summary, context, `${at} summary`);
+    addHintSummaries(option, blockId, context, at);
     const body = `${label}${separator}${text}`;
     const inner = cards ? `<div class="druid-mission-option__heading">${body}</div>${details}` : body;
     if (inTabletop && !option.actions) addBlock(context, blockId, inner);
+    if (!inTabletop && !option.actions && (option.hint || option.hints)) addBlock(context, blockId, text + details);
     return cards ? `<div class="druid-mission-option">${inner}</div>` : `<li>${inner}</li>`;
   }).join("");
   return cards ? `<div class="druid-mission-options">${items}</div>` : `<ul class="class-rule-list">${items}</ul>`;
@@ -249,7 +258,7 @@ function addAppendixBlocks(item, context) {
   (item.parts || []).filter(part => part.id).forEach(part => {
     addBlock(context, part.id, `<h4>${escapeHtml(part.name)}${appendixPartHeadingSuffix(part)}</h4>${renderAppendixPartBody(item, part, context)}`);
     // 魔能祈喚的跑團提示一句話（summary）：跑團總覽與提示讀 summaries。
-    if (part.summary && context.summaries) context.summaries[part.id] = renderInline(part.summary, context, `${context.classDef.file} 附錄 ${item.name} 附錄小節 ${part.name} summary`);
+    addHintSummaries(part, part.id, context, `${context.classDef.file} 附錄 ${item.name} 附錄小節 ${part.name}`);
   });
 }
 
@@ -291,7 +300,7 @@ function renderFeature({ feature, owner }, context) {
   const tableOptions = { ...markdownOptions, tables: feature.tables || [], behavior, ...(cantripMark && !feature.name ? { blockAttributes: cantripMark } : {}) };
   let body = renderMarkdown(feature.text, tableOptions, where);
   if (context.view && appended && !feature.tabletop) body = addAppendedPrefix(body, feature, where);
-  if (feature.summary && context.summaries) context.summaries[feature.id] = renderInline(feature.summary, context, `${where} summary`);
+  addHintSummaries(feature, feature.id, context, where);
   if (feature.attackSummary && context.summaries) context.summaries[`${feature.id}:attack`] = renderInline(feature.attackSummary, context, `${where} attackSummary`);
   // 可收合小節：預設收合，標題為粗體。
   if (feature.collapsible) body += feature.collapsible.map(item => `<details class="class-rule-subsection"><summary><strong>${escapeHtml(item.name)}</strong></summary>${renderMarkdown(item.text, markdownOptions, `${where} 可收合小節 ${item.name}`)}</details>`).join("");

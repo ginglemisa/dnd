@@ -150,6 +150,8 @@ features:
   - id: bard-font-of-inspiration
     level: 5
     name: 激勵之源
+    hint: {panels: [spells], slot: either, resources: [{key: bard-inspiration, recoverTo: max}]}
+    summary: 可消耗 1 個法術位恢復 1 次吟遊詩人激勵，無須動作。
     tabletop: |
       吟遊詩人激勵的恢復變得更快，也能用法術位換回使用次數。
 
@@ -165,7 +167,7 @@ features:
   - id: bard-countercharm
     level: 7
     name: 反迷惑
-    hint: {panels: [overview, skills], group: defense}
+    hint: {panels: [overview, skills], group: defense, hideWhenIncapacitated: true}
     summary: 你或 30 呎內的生物對抗魅惑或恐慌的豁免失敗時，你可用反應讓失敗者以優勢重擲。
     actions:
       - mode: reaction
@@ -192,8 +194,6 @@ features:
     level: 10
     name: 魔法奧祕
     extraSpellLists: [cleric, druid, wizard]
-    hint: {panels: [spells]}
-    summary: 補選或替換準備法術（1 環以上）時，也可以從牧師、德魯伊與法師法術列表挑選，選到的法術視為吟遊詩人法術。
     text: |
       準備法術數量增加時補選的法術，以及升級時替換的法術（1 環以上），也可以從**牧師、德魯伊與法師**法術列表挑選；選到的法術視為吟遊詩人法術。戲法仍只能選吟遊詩人戲法。
   - level: 10
@@ -255,8 +255,8 @@ features:
     spells:
       - id: power-word-heal
       - id: power-word-kill
-    hint: {panels: [spells]}
-    summary: 施放律令醫療或律令死亡時，可再指定 1 個距離第一個目標 10 呎內的生物為目標。
+    hint: {panels: [spellCard]}
+    summary: 可再指定第一個目標 10 呎內的另一個生物。
     text: |
       你**始終準備**律令醫療與律令死亡。施放其中任一法術時，可再指定 1 個距離第一個目標 **10 呎內**的生物為目標。
   - level: 20

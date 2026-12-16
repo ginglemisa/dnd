@@ -7,8 +7,13 @@ features:
   - id: rogue-fast-hands
     level: 3
     name: 快手
-    hint: {panels: [skills]}
-    summary: 可用附贈進行敏捷（巧手）檢定來扒竊，或用盜賊工具開鎖、解除陷阱。
+    hints:
+      - panels: [skills]
+        hideWhenIncapacitated: true
+        text: 可用附贈進行敏捷（巧手）檢定來扒竊，或用盜賊工具開鎖、解除陷阱。
+      - panels: [weapons]
+        hideWhenIncapacitated: true
+        text: 可用附贈執行使用物件動作，或啟動需要魔法動作的魔法物品。
     actions:
       - mode: bonus
         key: dynamic-bonus-rogue-curated-fast-hands
@@ -34,6 +39,7 @@ features:
   - id: rogue-supreme-sneak
     level: 9
     name: 神出鬼沒
+    hint: {panels: [weapons], anyConditions: [invisible]}
     summary: 因躲藏而隱形時，可花 1d6 偷襲骰使用伏擊。若回合結束時有四分之三或全掩蔽，這次攻擊不會結束隱形。
     text: |
       你獲得新的靈巧打擊效果：
@@ -43,6 +49,7 @@ features:
     level: 13
     name: 物盡其用
     hint: {panels: [overview]}
+    summary: 使用會消耗充能的魔法物品特性時，擲 1d6。擲出 6 就不消耗充能，若已自動扣除，請手動補回。
     text: |
       - **同調：**可同時與最多 4 件魔法物品同調。
       - **充能：**每當使用魔法物品中會消耗充能的特性時，擲 1d6。擲出 6 時，照常使用該特性，無須消耗充能。

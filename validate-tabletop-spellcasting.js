@@ -136,6 +136,9 @@ assertSameValues(
     if (!spell.level) noCantrips.set(id, { ...spell, classes: spell.classes.filter(name => name !== "cleric") });
   }
   assert.throws(() => load(noCantrips), /grants\.cantrips\.list「cleric」/u);
+  const noConcentration = new Map(current);
+  noConcentration.set("hunters-mark", { ...current.get("hunters-mark"), concentration: false });
+  assert.throws(() => load(noConcentration), /classes\/ranger\.yaml.*hints\[1\]\.concentration.*hunters-mark/u);
   assert.doesNotThrow(() => load(current));
 }
 

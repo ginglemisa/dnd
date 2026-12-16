@@ -14,8 +14,8 @@ features:
   - id: bard-cutting-words
     level: 3
     name: 語出驚人
-    hint: {panels: [overview]}
-    summary: 看得見的 60 呎內生物擲傷害骰，或屬性、攻擊檢定成功時，可用反應消耗 1 次激勵，從結果扣除激勵骰點數。
+    hint: {panels: [overview], resources: [{key: bard-inspiration, minimum: 1}], hideWhenIncapacitated: true}
+    summary: 60 呎內你看得見的生物擲傷害骰，或屬性、攻擊檢定成功時，可用反應消耗 1 次激勵，從結果扣除 1{inspirationDie|d6}。
     actions:
       - mode: reaction
         key: dynamic-reaction-class-1y0uv3b
@@ -47,8 +47,17 @@ features:
   - id: bard-peerless-skill
     level: 14
     name: 無雙絕技
-    hint: {panels: [skills, weapons, spells]}
-    summary: 屬性或攻擊檢定失敗時，可消耗 1 次吟遊詩人激勵，加上激勵骰。仍失敗則不消耗。
+    hints:
+      - panels: [skills]
+        resources: [{key: bard-inspiration, minimum: 1}]
+        text: 屬性檢定失敗時，可消耗 1 次激勵加上 1{inspirationDie|d10}。仍失敗則不消耗。
+      - panels: [weapons]
+        resources: [{key: bard-inspiration, minimum: 1}]
+        text: 攻擊檢定失敗時，可消耗 1 次激勵加上 1{inspirationDie|d10}。仍失敗則不消耗。
+      - panels: [spells]
+        requiresCasting: true
+        resources: [{key: bard-inspiration, minimum: 1}]
+        text: 法術攻擊或施法屬性檢定失敗時，可消耗 1 次激勵加上 1{inspirationDie|d10}。仍失敗則不消耗。
     text: |
       你的**能力檢定或攻擊檢定失敗**時，可消耗 1 次吟遊詩人激勵，擲激勵骰並將點數加到該次 d20 的結果上。若結果仍失敗，**不消耗**這次吟遊詩人激勵。
 

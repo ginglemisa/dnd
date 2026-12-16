@@ -16,8 +16,8 @@ features:
   - id: wizard-potent-cantrip
     level: 3
     name: 強力戲法
-    hint: {panels: [spells]}
-    summary: 對生物施放傷害戲法時，即使攻擊未命中或目標豁免成功，仍造成一半傷害，但不附加其他效果。
+    hint: {panels: [spells], requiresCasting: true}
+    summary: 傷害戲法未命中生物或對方豁免成功時，仍造成一半傷害，不附加其他效果。
     actions:
       - mode: action
         key: dynamic-action-wizard-curated-potent-cantrip
@@ -26,8 +26,8 @@ features:
   - id: wizard-sculpt-spells
     level: 6
     name: 法術塑形
-    hint: {panels: [spells]}
-    summary: 施放塑能法術時，可保護最多「法術環階＋1」個受影響且看得見的其他生物。它們自動通過豁免，且不受豁免成功仍會造成的傷害。
+    hint: {panels: [spells], requiresCasting: true}
+    summary: 施放塑能法術時，可保護最多「法術環階＋1」個受影響且看得見的其他生物。它們自動通過豁免，原本豁免成功會減半的傷害改為 0。
     actions:
       - mode: action
         key: dynamic-action-wizard-curated-sculpt-spells
@@ -38,8 +38,8 @@ features:
   - id: wizard-empowered-evocation
     level: 10
     name: 強效塑能
-    hint: {panels: [spells]}
-    summary: 施放塑能學派的法師法術時，可將智力調整值加到該法術的一次傷害擲骰；跑團模式自動擲骰時會自動加上。
+    hint: {panels: [spells], requiresCasting: true}
+    summary: 法師的塑能法術可在一次傷害擲骰加上智力調整值（自動擲骰已計入）。
     text: |
       施放**塑能學派**的法師法術時，可將**智力調整值**加到該法術的**一次傷害擲骰**中。
   - level: 11
@@ -48,8 +48,8 @@ features:
   - id: wizard-overchannel
     level: 14
     name: 雷霆萬鈞
-    hint: {panels: [spells]}
-    summary: 用 1–5 環法術位施放會造成傷害的法師法術時，可讓該法術在施法當回合造成最大傷害。每次長休後第 1 次沒有副作用；之後每次使用，施法後立即受到所用法術位每環 2d12 黯蝕傷害（第 3 次起每次每環再加 1d12），無視抗性與免疫。
+    hint: {panels: [spells], requiresCasting: true, slot: [1, 2, 3, 4, 5]}
+    summary: 用 1–5 環法術位施放傷害型法師法術時，可讓該法術在施法當回合造成最大傷害。長休後第 2 次起，施法後立即受到每環 2d12 黯蝕傷害，第 3 次起每次每環再加 1d12，無視抗性與免疫。
     text: |
       用 **1–5 環法術位**施放會造成傷害的**法師法術**時，可讓該法術在**施法當回合**造成最大傷害。
 

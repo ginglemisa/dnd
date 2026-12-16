@@ -1171,6 +1171,9 @@ function appendSpellDescTextWithBreaks(target, text) {
 
 // 法術說明裡可點開的野獸資料，依法術 ID 判斷，不從說明文字反推。法術 YAML 只寫純文字，不內嵌 beast-tip。
 const SPELL_BEAST_REFERENCES = Object.freeze({
+  "summon-dragon": Object.freeze([
+    ["龍族靈體", "draconic_spirit"]
+  ]),
   "find-steed": Object.freeze([
     ["異界坐騎", "otherworldly_steed"]
   ]),
@@ -1218,23 +1221,26 @@ function createBeastReferenceButton(label, beastKey, cast = null) {
   return button;
 }
 
-// 只將內建法術明列、且目錄標為召喚物的資料卡帶進施法確認視窗。
-function createSpellSummonButtons(spellId, level) {
+// 只將內建法術明列、且目錄標為召喚物的資料卡帶進施法確認與結果視窗。
+function createSpellSummonButtons(spellId, level, { numbers, storedSpell, damageType, committed = false } = {}) {
   const references = SPELL_BEAST_REFERENCES[spellId] || [];
   return references.filter(([, id]) => window.BestiaryCatalog?.getRow(id)?.summon)
     .map(([label, id]) => createBeastReferenceButton(label, id, {
-      locked: true, values: { 法術環階: level, 熟練: window.getProficiencyBonus?.() }
+      locked: true, committed, values: {
+        法術環階: level, 法術命中: numbers?.attackBonus, 法術DC: numbers?.saveDc, damageType,
+        熟練: storedSpell ? numbers?.proficiencyBonus : window.getProficiencyBonus?.()
+      }
     }));
 }
 
 // 法術說明的網站版：「- 」清單、野獸資料按鈕，其餘文字交給 appendText（預設保留換行；跑團另外加擲骰按鈕）。
-function appendSpellDescription(container, spellId, raw, appendText = appendSpellDescTextWithBreaks) {
+function appendSpellDescription(container, spellId, raw, appendText = appendSpellDescTextWithBreaks, { hideSummonLinks = false } = {}) {
   if (window.RuleReferences && window.SpellCatalog?.isUserSpell?.(spellId)) {
     appendSpellDescContent(container, raw, (node, text) => window.RuleReferences.appendText(node, text, appendText));
     return container;
   }
-  const beasts = SPELL_BEAST_REFERENCES[spellId];
-  if (!beasts) {
+  const beasts = SPELL_BEAST_REFERENCES[spellId]?.filter(([, id]) => !hideSummonLinks || !window.BestiaryCatalog?.getRow(id)?.summon);
+  if (!beasts?.length) {
     appendSpellDescContent(container, raw, appendText);
     return container;
   }

@@ -130,7 +130,7 @@ features:
   - id: monk-uncanny-metabolism
     level: 2
     name: 吐故納新
-    hint: {panels: [overview]}
+    hint: {panels: [overview], resources: [{key: monk-uncanny-metabolism, minimum: 1}]}
     summary: 擲先攻時，可恢復所有專注點及{uncannyMetabolismHealing|「武藝骰＋武僧等級」}點 HP。長休後恢復。
     pdfMerge: true
     resource:
@@ -148,8 +148,17 @@ features:
   - id: monk-deflect-attacks
     level: 3
     name: 撥擋化勁
-    hint: {panels: [overview], group: defense}
-    summary: "{deflectSummaryTrigger|攻擊命中你且傷害包含鈍擊、穿刺或揮砍時}，可用反應減少 {deflectAttacksReduction|1d10＋敏捷調整值＋武僧等級} 點傷害。減至 0 時可花 1 點專注點反擊。"
+    hints:
+      - panels: [overview]
+        group: defense
+        hideWhenIncapacitated: true
+        resources: [{key: monk-focus-points, minimum: 1}]
+        text: "{deflectSummaryTrigger|攻擊命中你且傷害包含鈍擊、穿刺或揮砍時}，可用反應減少 {deflectAttacksReduction|1d10＋敏捷調整值＋武僧等級} 點傷害。減至 0 時可花 1 點專注點反擊。"
+      - panels: [overview]
+        group: defense
+        hideWhenIncapacitated: true
+        resources: [{key: monk-focus-points, recoverTo: 1}]
+        text: "{deflectSummaryTrigger|攻擊命中你且傷害包含鈍擊、穿刺或揮砍時}，可用反應減少 {deflectAttacksReduction|1d10＋敏捷調整值＋武僧等級} 點傷害。"
     actions:
       - mode: reaction
         key: dynamic-reaction-monk-curated-deflect-attacks
@@ -182,7 +191,7 @@ features:
   - id: monk-slow-fall
     level: 4
     name: 輕身墜
-    hint: {panels: [overview]}
+    hint: {panels: [overview], hideWhenIncapacitated: true, group: defense}
     actions:
       - mode: reaction
         key: dynamic-reaction-monk-curated-slow-fall
@@ -202,8 +211,8 @@ features:
   - id: monk-stunning-strike
     level: 5
     name: 震懾打擊
-    hint: {panels: [weapons]}
-    summary: 每回合 1 次，以武僧武器或徒手命中時，可花 1 點專注點讓目標進行體質豁免{stunningStrikeDc|}。失敗則震懾，成功仍會減速並讓下一次對它的攻擊有優勢。
+    hint: {panels: [weapons], resources: [{key: monk-focus-points, minimum: 1}]}
+    summary: 每回合 1 次，以武僧武器或徒手命中時，可花 1 點專注點讓目標進行體質豁免{stunningStrikeDc|}。直到你的下回合開始，失敗則震懾，成功則速度減半，且對它的下一次攻擊檢定有優勢。
     pdfMerge: true
     actions:
       - mode: action
@@ -221,8 +230,6 @@ features:
   - id: monk-empowered-strikes
     level: 6
     name: 真力駐拳
-    hint: {panels: [weapons]}
-    summary: 你的徒手打擊造成傷害時，可以將傷害類型改為力場傷害。
     text: |
       你的徒手打擊造成傷害時，可以將傷害類型改為力場傷害。
   - level: 6
@@ -266,8 +273,8 @@ features:
     level: 10
     name: 返本歸元
     pdfMerge: true
-    hint: {panels: [overview]}
-    summary: 你的每個回合結束時，可移除自己身上的魅惑、恐慌或中毒其中 1 種狀態；不吃不喝也不會因此獲得力竭。
+    hint: {panels: [overview], anyConditions: [charmed, frightened, poisoned], group: defense}
+    summary: 你的回合結束時，可移除自己身上的魅惑、恐慌或中毒其中 1 種狀態。
     text: |
       你的每個回合結束時，可以移除自己身上[[魅惑]]、[[恐慌]]或[[中毒]]其中 1 種狀態。不吃不喝也不會讓你獲得[[力竭]]等級。
   - level: 10
@@ -299,7 +306,14 @@ features:
   - id: monk-disciplined-survivor
     level: 14
     name: 千錘百鍊
-    hint: {panels: [skills], group: defense}
+    hints:
+      - panels: [skills]
+        group: defense
+        resources: [{key: monk-focus-points, minimum: 1}]
+      - panels: [skills]
+        group: defense
+        resources: [{key: monk-focus-points, recoverTo: 1}]
+        text: 你獲得所有豁免的熟練。
     text: |
       你獲得**所有豁免**的熟練。豁免失敗時，可消耗 **1 點專注點**重擲該次豁免，且必須採用新結果。
   - level: 14
@@ -311,7 +325,7 @@ features:
   - id: monk-perfect-focus
     level: 15
     name: 凝神入化
-    hint: {panels: [overview], after: monk-uncanny-metabolism}
+    hint: {panels: [overview], after: monk-uncanny-metabolism, resources: [{key: monk-focus-points, recoverTo: 4}]}
     text: |
       **擲先攻**時，若這次未使用吐故納新且專注點剩 **3 點或更少**，恢復已消耗的專注點至 **4 點**。
   - level: 15
@@ -337,7 +351,7 @@ features:
     name: 卓越護體
     state:
       label: 卓越護體
-      startHint: 你的回合開始時，可以使用卓越護體。
+      startHint: 你的回合開始時，可花 3 點專注點，獲得力場以外所有傷害的抗性，持續 1 分鐘。
       start: {resource: monk-focus-points, cost: 3}
       endsOn: [incapacitated, shortRest]
       duration: 卓越護體持續 1 分鐘

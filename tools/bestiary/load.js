@@ -74,6 +74,7 @@ function checkCreature(creature, where, context, errors) {
   if (creature.hp.dice && creature.hp.average !== context.averageOf(creature.hp.dice)) errors.push(`${where}：hp.average 應為 ${context.averageOf(creature.hp.dice)}（${creature.hp.dice} 的平均）`);
   // 法術召喚物（summon）：召喚它的法術要在網站法術目錄；隨法術環階變化的 AC、HP 與類型陣列只用於 summon（其他由 schema 擋）。
   if (creature.summon && !spells(creature.summon.spell)) errors.push(`${where}：summon.spell「${creature.summon.spell}」不在網站法術目錄`);
+  if (creature.summon?.flyFrom && (!creature.speed.fly || creature.speedNotes?.fly)) errors.push(`${where}：summon.flyFrom 須有飛行速度，飛行門檻說明由環階產生`);
   Object.keys(creature.speedNotes || {}).filter(mode => creature.speed[mode] === undefined).forEach(mode => errors.push(`${where}：speedNotes.${mode} 沒有對應的速度`));
   if (creature.xp !== undefined && creature.cr !== "0") errors.push(`${where}：xp 只用於 CR 0 而 XP 是 0 的生物`);
   if (creature.lair) errors.push(`${where}：source: srd 的生物不寫 lair（SRD 5.2.1 沒有巢穴動作與區域效應；這個欄位預留給自訂生物）`);

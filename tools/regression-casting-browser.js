@@ -76,6 +76,20 @@ async function verifySpellChoiceHints(page) {
     assert.ok(await card.evaluate(el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth), "the hint fits the mobile card");
   }
   assert.doesNotMatch(await page.locator("#tabletop-spell-rule-summary").textContent(), /爐火純青|成名法術/u);
+  const signatures = cards.filter({ has: page.locator("input[data-spell-use-id]") });
+  const use = signatures.first().locator("input[data-spell-use-id]");
+  await use.check();
+  await signatures.first().getByText(/免費次數已用完/u).waitFor({ timeout: 5000 });
+  assert.equal(await signatures.first().locator(".tabletop-spell-card__hint").count(), 1);
+  assert.match(await signatures.nth(1).innerText(), /3 環免費 1 次/u);
+  await use.uncheck();
+  await signatures.first().getByText(/3 環免費 1 次/u).waitFor({ timeout: 5000 });
+  assert.equal(await page.evaluate(() => SpellManagement.setManual(true, { confirm: false })), true);
+  await cards.locator(".tabletop-spell-card__hint").first().waitFor({ state: "detached", timeout: 5000 });
+  assert.equal(await cards.locator('button[data-spell-id="magic-missile"]').count(), 1, "手動清單仍保留法術");
+  assert.equal(await page.evaluate(() => SpellManagement.setManual(false, { confirm: false })), true);
+  await cards.getByText(/原環階隨意施放/u).first().waitFor({ timeout: 5000 });
+  assert.equal(await cards.locator(".tabletop-spell-card__hint").count(), 4);
   await page.evaluate(() => {
     applyStateObject({ class: "druid", level: "6", wis: "18", "druid-land": "arid",
       __spellManagement: { version: 2, manual: false, entries: [] } });
@@ -312,6 +326,70 @@ async function verifyRelentlessHunterDamage(page) {
   assert.deepEqual(await status(), [0, 0, ""], "失能仍會中斷獵人印記的專注");
 }
 
+async function verifyDraconicSpirit(page) {
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.evaluate(() => {
+    applyStateObject({ class: "sorcerer", level: "18", subclass: "draconic", cha: "18",
+      "auto-calculate-key-stats-toggle": true, "spellcasting-ability": "cha",
+      __spellManagement: { version: 2, manual: false, entries: [] } });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("spells");
+    TabletopMode.startState("sorcerer-innate-sorcery");
+    DiceRoller.setEnabled(true);
+  });
+  const history = () => page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1") || "[]"));
+  const used = () => page.evaluate(() => collectStateObject().__spellSlotsUsed || {});
+  const original = await used(), before = await history();
+  const open = async () => {
+    await page.locator('#tabletop-selected-spells button[data-spell-id="summon-dragon"]').click();
+    await page.getByRole("dialog", { name: "龍族召喚術", exact: true }).getByRole("button", { name: "施法" }).click();
+  };
+  const cast = page.getByRole("dialog", { name: "施放龍族召喚術", exact: true });
+  const result = page.getByRole("dialog", { name: "龍族召喚術施法結果", exact: true });
+  const card = page.locator('.beast-card[data-beast="draconic_spirit"]');
+  const inspect = async (dialog, stage, stats, count, expression) => {
+    await dialog.locator('[data-beast="draconic_spirit"]').click();
+    await card.locator(".monster-srd__type").waitFor({ timeout: 5000 });
+    assert.match(await card.locator(".bestiary-cast").textContent(), stage);
+    assert.match(await card.locator(".monster-srd__stats").first().textContent(), stats);
+    assert.match(await card.locator('[data-bestiary-entry="multi"]').textContent(), count);
+    assert.match(await card.locator('[data-bestiary-entry="breath"]').textContent(), /DC 19.*2d6.*閃電傷害/u);
+    assert.equal(await card.locator('[data-bestiary-roll="1d20+10"]').count(), 1);
+    const roll = card.locator('[data-bestiary-roll="' + expression + '"]');
+    assert.equal(await roll.count(), 1);
+    assert.ok(await card.evaluate(el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth));
+    if (dialog === result) {
+      await roll.click();
+      assert.equal((await history())[0].expression, expression);
+    }
+    await page.keyboard.press("Escape");
+    await card.waitFor({ state: "detached" });
+  };
+  await open();
+  await cast.getByLabel("吐息傷害類型").selectOption("lightning");
+  await inspect(cast, /預覽.*5 環/u, /AC 19.*HP 50/u, /兩次撕裂/u, "1d6+4+5");
+  await cast.getByRole("button", { name: "取消", exact: true }).click();
+  assert.deepEqual(await used(), original);
+  await open();
+  await cast.locator('input[name="tabletop-cast-method"][value="slot"]').check();
+  await cast.getByLabel("使用環位").selectOption("7");
+  await cast.getByLabel("吐息傷害類型").selectOption("lightning");
+  await inspect(cast, /預覽.*7 環/u, /AC 21.*HP 70/u, /三次撕裂/u, "1d6+4+7");
+  await cast.getByRole("button", { name: "施法", exact: true }).click();
+  await result.waitFor({ timeout: 5000 });
+  assert.deepEqual(await history(), before, "召喚不會自動擲出後續攻擊與傷害");
+  await inspect(result, /本次施法.*7 環/u, /AC 21.*HP 70/u, /三次撕裂/u, "1d6+4+7");
+  await result.getByRole("button", { name: "關閉", exact: true }).last().click();
+  assert.deepEqual(await used(), { ...original, "7": 1 });
+  assert.deepEqual(await page.evaluate(() => [
+    BestiaryCatalog.list().some(row => row.id === "draconic_spirit"),
+    BestiaryCatalog.findByName("龍族靈體"), BestiaryCatalog.getTabletopView("draconic_spirit"),
+    BestiaryCatalog.get("draconic_spirit").hp
+  ]), [false, null, null, { base: 50, perSpellLevel: 10, above: 5 }]);
+  await page.setViewportSize(size);
+}
+
 async function verifySummonCast(page) {
   const library = makeSummonLibrary();
   const [guard] = library.creatures;
@@ -488,6 +566,7 @@ async function verifyCastingInBrowser() {
     await verifyCastingResource(page);
     await verifySubclassSpellDetails(page);
     await verifyHuntersMark(page);
+    await verifyDraconicSpirit(page);
     await verifySummonCast(page);
     await verifyRelentlessHunterDamage(page);
     assert.deepEqual(errors, []);

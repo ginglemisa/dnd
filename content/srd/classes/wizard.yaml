@@ -97,7 +97,6 @@ features:
   - id: wizard-ritual-adept
     level: 1
     name: 儀式精通
-    hint: {panels: [spells]}
     pdfMerge: true
     text: |
       法術書中有「儀式」標籤的法術，**即使未準備，也能以儀式施放**，但施法時必須閱讀法術書。
@@ -219,8 +218,9 @@ features:
   - id: wizard-signature-spells
     level: 20
     name: 成名法術
-    hint: {panels: [spellCard]}
-    summary: 3 環免費 1 次，短休或長休恢復。
+    hints:
+      - {panels: [spellCard], freeUse: available, text: 3 環免費 1 次，短休或長休恢復。}
+      - {panels: [spellCard], freeUse: spent, text: 免費次數已用完，短休或長休恢復。}
     spellChoices: {from: spellbook, use: once, recover: short, rings: [3, 3]}
     text: |
       從法術書選擇 2 個 3 環法術作為成名法術。你**始終準備**這 2 個法術。

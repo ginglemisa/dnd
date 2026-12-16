@@ -53,6 +53,8 @@ values:
   magicalCunningSlotsText: {formula: "{magicalCunningSlots}", format: "最多 {} 個"}
   darkOnesOwnLuckUses: max(1, {chaModifier})
   darkOnesBlessingTempHp: max(1, {level} + {chaModifier})
+  eldritchSpearRange: "{level} * 30"
+  eldritchSmiteDice: {formula: "{spellSlotLevel} + 1", format: "{}d8"}
 features:
   - id: warlock-eldritch-invocations
     level: 1
@@ -130,6 +132,8 @@ features:
   - id: warlock-contact-patron
     level: 9
     name: 直謁宗主
+    hint: {panels: [spellCard], freeUse: available, requiresCasting: true}
+    summary: 用本特性的免費次數聯絡宗主時，智力豁免自動成功。
     spells:
       - id: contact-other-plane
         freeUses: 1
@@ -259,7 +263,9 @@ appendix:
           若是召喚武器，聯結結束時武器會一併消失。
       - id: warlock-pact-of-the-chain
         name: 鏈之魔契
-        hint: {panels: [weapons]}
+        hints:
+          - {panels: [weapons], hideWhenIncapacitated: true}
+          - {panels: [spellCard], text: 可用魔法動作施放，無須法術位。魔寵也可選擇鏈之魔契的特殊形態。}
         summary: 執行攻擊動作時，可放棄其中 1 次攻擊，改讓魔寵用反應攻擊。
         spell: {id: find-familiar, use: at-will}
         actions:
@@ -294,6 +300,7 @@ appendix:
           你可用這本書作為施法法器。
       - id: warlock-armor-of-shadows
         name: 幽影護甲
+        hint: {panels: [spellCard], text: 可隨意施放，僅限自己。}
         spell: {id: mage-armor, use: at-will}
         text: |
           你可隨意對自己施放法師護甲，且不消耗法術位。
@@ -327,6 +334,7 @@ appendix:
           你可隨意施放無聲幻影，且不消耗法術位。
       - id: warlock-otherworldly-leap
         name: 超凡跳躍
+        hint: {panels: [spellCard], text: 可隨意施放，僅限自己。}
         prerequisite: 2 級以上契術師
         level: 2
         spell: {id: jump, use: at-will}
@@ -352,7 +360,7 @@ appendix:
           可重複：可多次選此祈喚，但每次必須選不同的起源專長。
       - id: warlock-agonizing-blast
         name: 苦痛魔爆
-        hint: {panels: [spells]}
+        hint: {panels: [spells], requiresCasting: true}
         summary: 傷害擲骰可加上魅力調整值，自動擲傷害時已計入。
         prerequisite: 2 級以上契術師、一個能造成傷害的契術師戲法
         level: 2
@@ -368,8 +376,8 @@ appendix:
         prerequisite: 2 級以上契術師、一個能造成傷害的契術師戲法
         level: 2
         repeatable: true
-        summary: 所選戲法的射程額外增加「契術師等級 × 30 呎」。
-        hint: { panels: [spells] }
+        summary: 所選戲法的射程增加 {eldritchSpearRange|契術師等級 × 30} 呎。
+        hint: {panels: [spells], requiresCasting: true}
         text: |
           選 1 個你已知、射程至少 10 呎且可造成傷害的契術師戲法。施放時，該法術射程額外增加「契術師等級 × 30 呎」。
 
@@ -382,7 +390,7 @@ appendix:
         level: 2
         repeatable: true
         summary: 所選戲法命中大型或更小生物時，可把它往遠離你的方向推開最多 10 呎。
-        hint: { panels: [spells] }
+        hint: {panels: [spells], requiresCasting: true}
         text: |
           選 1 個你已知、需要攻擊檢定的契術師戲法。當你用該戲法命中大型或更小生物時，可將其往遠離你的方向推開最多 10 呎。
 
@@ -391,6 +399,7 @@ appendix:
           可重複：可多次選此祈喚，但每次要選不同戲法。
       - id: warlock-ascendant-step
         name: 星移步法
+        hint: {panels: [spellCard], text: 可隨意施放，僅限自己。}
         prerequisite: 5 級以上契術師
         level: 5
         spell: {id: levitate, use: at-will}
@@ -405,6 +414,7 @@ appendix:
           你可隨意施放變造自身，且不消耗法術位。
       - id: warlock-one-with-shadows
         name: 融身入影
+        hint: {panels: [spellCard], text: 在微光或黑暗中，可隨意對自己施放。}
         prerequisite: 5 級以上契術師
         level: 5
         spell: {id: invisibility, use: at-will}
@@ -426,6 +436,8 @@ appendix:
         name: 共視感官
         prerequisite: 5 級以上契術師
         level: 5
+        hint: {panels: [spells], requiresCasting: true}
+        summary: 感官連結期間，若你與對方相距 60 呎內，也可從對方的位置施法。
         actions:
           - {mode: bonus, key: dynamic-bonus-invocation-1mgtzqp, level: 5, source: invocation}
         text: |
@@ -434,8 +446,8 @@ appendix:
           連結期間，你可獲得該生物所有特殊感官；若你們距離在 60 呎內，你可視同身在該生物位置施法。
       - id: warlock-eldritch-smite
         name: 魔能斬擊
-        hint: {panels: [weapons]}
-        summary: 每回合 1 次，契約武器命中生物時，可花 1 個契術師法術位，追加 1d8＋每環 1d8 力場傷害，並可使巨型或更小的目標倒地。
+        hint: {panels: [weapons], slot: pact}
+        summary: 每回合 1 次，契約武器命中生物時，可消耗 1 個契約魔法法術位，追加 {eldritchSmiteDice|1d8＋每環 1d8} 力場傷害，並可使巨型或更小的目標倒地。
         prerequisite: 5 級以上契術師、「刃之魔契」祈喚
         level: 5
         requires: warlock-pact-of-the-blade
@@ -468,6 +480,16 @@ appendix:
         prerequisite: 5 級以上契術師、「鏈之魔契」祈喚
         level: 5
         requires: warlock-pact-of-the-chain
+        hints:
+          - panels: [overview]
+            group: defense
+            hideWhenIncapacitated: true
+            text: 魔寵受到傷害時，可用反應讓牠對這次傷害具有抗性。
+          - panels: [weapons]
+            hideWhenIncapacitated: true
+            text: 可用附贈動作命令魔寵執行攻擊動作。
+          - panels: [weapons]
+            text: 魔寵造成的鈍擊、穿刺或揮砍傷害可改為黯蝕或光耀。牠迫使目標豁免時，使用你的法術豁免 DC。
         actions:
           - {mode: bonus, key: dynamic-bonus-invocation-remlxd, level: 5, source: invocation, requiresInvocation: warlock-pact-of-the-chain}
           - {mode: reaction, key: dynamic-reaction-invocation-remlxd, level: 5, source: invocation, requiresInvocation: warlock-pact-of-the-chain}

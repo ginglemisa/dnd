@@ -2824,8 +2824,12 @@
 
   // 元素親和（術士）選的傷害類型：能力生效而且選了時回傳類型 ID，否則空字串（跑團「抗性」併進同一種的那一行）。
   function getSorcererElementalAffinityType(className, level) {
-    const damageType = document.getElementById("sorcerer-elemental-affinity-damage-type")?.value || "";
-    return damageType && hasSubclassFeature(className, "sorcerer-elemental-affinity", level, "sorcerer", 6) ? damageType : "";
+    if (className !== "sorcerer" || !hasSubclassFeature(className, "sorcerer-elemental-affinity", level, "sorcerer", 6)) return "";
+    const id = "sorcerer-elemental-affinity-damage-type";
+    const value = globalScope.getCharacterClassControlValue?.(className, id) ?? document.getElementById(id)?.value ?? "";
+    // 兼職保留暫缺選項的舊值，但只有目前子職可選的傷害類型能生效。
+    const field = globalScope.getClassFeatureRules?.(className)?.find(feature => feature.select?.id === id)?.select;
+    return field?.choices.some(choice => choice.value === value) ? value : "";
   }
 
   // 角色的職業與等級（character-rules.js 的 getCharacterClassEntries()，options 同它的 blank；純 Node 驗證沒有那個函式時讀角色卡欄位）。
@@ -2877,7 +2881,7 @@
 
   // 按目前職業等級合併已取得的強化說明。按鈕仍使用原本的完整段落。
   function getClassOverviewEntry(label, className, descriptionId, hint = {}, panel, features = []) {
-    const ids = [descriptionId, ...(hint.append || []).filter(id => features.some(feature => feature.id === id))];
+    const ids = [hint.textId || descriptionId, ...(hint.append || []).filter(id => features.some(feature => feature.id === id))];
     const detail = ids.map(id => globalScope.ActionPanel?.getClassOverviewDescription?.(className, id, panel)).join("");
     return detail ? { label, detail, ...(panel ? { group: getHintGroupKey(hint.group) } : {}),
       ...(hint.hideWhenIncapacitated ? { hiddenWhenIncapacitated: true } : {}) } : null;
@@ -2892,11 +2896,50 @@
     return resource.remaining < target;
   }
 
+  function getHintSpellSources(feature, classId, level) {
+    if (feature.spellChoices) return globalScope.SpellManagement?.isManual?.() ? [] : feature.spellChoices.keys;
+    const spells = feature.spells.filter(spell => level >= (spell.level ?? feature.level));
+    if (!feature.subclass) return spells.map(spell => spell.sourceKey);
+    // 高等級再次給予同一法術時，取法術清單合併後保留的來源鍵。
+    return (globalScope.getSubclassDerivedSpellSpecs?.() || [])
+      .filter(spec => spec.spellClass === classId && spells.some(spell => spell.id === spec.spellId))
+      .map(spec => spec.key);
+  }
+
   function getClassHintEntries(panel) {
     const activeIds = getActiveStateIds();
+    const incapacitated = isCharacterIncapacitated();
     const checked = id => globalScope.isCharacterClassOptionChecked?.(id) ?? document.getElementById(id)?.checked;
-    const isVisible = hint => hint?.panels.includes(panel) && (!hint.while || activeIds.includes(hint.while))
-      && (!hint.resources || hint.resources.every(meetsHintResource));
+    let slots, castingBlocked, prepared;
+    function visibleHints(item, classId, level) {
+      const hints = item.hints || (item.hint ? [item.hint] : []);
+      return hints.filter(hint => {
+        if (!hint.panels.includes(panel)) return false;
+        if (hint.while && !activeIds.includes(hint.while)) return false;
+        if (hint.unless && activeIds.includes(hint.unless)) return false;
+        if (hint.hideWhileActive && activeIds.includes(item.id)) return false;
+        if (incapacitated && (hint.hideWhenIncapacitated || hint.requiresCasting)) return false;
+        if (hint.hideWithInspiration && document.getElementById("heroic-inspiration")?.checked) return false;
+        if (hint.concentration && getConcentrationSpellId() !== hint.concentration) return false;
+        if (hint.anyConditions && !hint.anyConditions.some(key => combatState.activeConditions.includes(key))) return false;
+        if (hint.requiresCasting && (castingBlocked ??= getCastingBlocker().blocked)) return false;
+        if (hint.requiresCasting === "grantedSpell") {
+          // 施法方式沿用確認視窗。免費次數、一般、契約與臨時法術位都可能讓這個法術仍可施放。
+          prepared ??= globalScope.SpellManagement?.getEntries({ availableOnly: true }) || [];
+          const sources = getHintSpellSources(item, classId, level);
+          const manual = globalScope.SpellManagement?.isManual?.();
+          if (!prepared.some(entry => entry.spellId === item.spells[0].id && (manual || sources.includes(entry.sourceKey))
+            && getSpellCastOptions(entry).methods.length)) return false;
+        }
+        if (hint.resources && !hint.resources.every(meetsHintResource)) return false;
+        if (hint.slot) {
+          slots ??= getActionSpellSlotChoices(1);
+          if (!slots.some(slot => Array.isArray(hint.slot) ? hint.slot.includes(slot.level)
+            : hint.slot === "either" || slot.bank === hint.slot)) return false;
+        }
+        return !hint.canStart || getStateStartDetails(hint.canStart).ok;
+      });
+    }
     const entries = [];
     let regularAttacks = 1;
     for (const { classId, level, subclassId } of getClassEntries({ blank: 0 })) {
@@ -2905,33 +2948,50 @@
       for (const feature of features) {
         if (feature.extraAttack) regularAttacks = Math.max(regularAttacks, feature.extraAttack.attacks);
         if (feature.hasUserHints) entries.push(...globalScope.UserContent.getFeatureHintEntries(feature.id, panel));
-        if (isVisible(feature.hint) && !(feature.hint.hideWhileActive && activeIds.includes(feature.id))) {
-          const entry = getClassOverviewEntry(feature.name, classId, feature.id, feature.hint, panel, features);
-          if (entry && panel === "spellCard") entry.sourceKeys = feature.spellChoices.keys;
-          const previous = byId.get(feature.hint.after);
+        for (const hint of visibleHints(feature, classId, level)) {
+          const entry = getClassOverviewEntry(feature.name, classId, feature.id, hint, panel, features);
+          if (!entry) continue;
+          if (panel === "spellCard") {
+            entry.sourceKeys = getHintSpellSources(feature, classId, level);
+            if (hint.freeUse) entry.freeUse = hint.freeUse;
+          }
+          const previous = byId.get(hint.after);
           if (previous) entries.splice(entries.indexOf(previous) + 1, 0, entry);
           else entries.push(entry);
+          if (previous) byId.set(hint.after, entry);
           byId.set(feature.id, entry);
         }
         for (const option of feature.options || []) {
-          if (!isVisible(option.hint) || !checked(option.id)) continue;
-          const id = `${classId}-${option.id.slice(feature.id.length + 1)}`;
-          entries.push(getClassOverviewEntry(option.name, classId, id, option.hint, panel, features));
+          if (!(option.hint || option.hints) || !checked(option.id)) continue;
+          const id = option.id.startsWith(feature.id + "-") ? `${classId}-${option.id.slice(feature.id.length + 1)}` : option.id;
+          for (const hint of visibleHints(option)) entries.push(getClassOverviewEntry(option.name, classId, id, hint, panel, features));
         }
       }
     }
-    const invocations = (globalScope.getEffectiveBuiltinInvocations?.() || []).filter(item => isVisible(item.hint));
+    const invocations = (globalScope.getEffectiveBuiltinInvocations?.() || [])
+      .flatMap(item => visibleHints(item).map(hint => ({ invocation: item, hint })));
     // 和額外攻擊按鈕相同，只有契約武器可多攻擊時才顯示，並只列最強的一項。
-    const pactAttacks = Math.max(0, ...invocations.map(item => item.extraAttack?.attacks || 0));
-    for (const invocation of invocations) {
+    const pactAttacks = Math.max(0, ...invocations.map(({ invocation }) => invocation.extraAttack?.attacks || 0));
+    let previousInvocation;
+    for (const { invocation, hint } of invocations) {
       if (invocation.extraAttack && (invocation.extraAttack.attacks < pactAttacks || pactAttacks <= regularAttacks)) continue;
-      const entry = getClassOverviewEntry(invocation.name, "warlock", invocation.id, invocation.hint, panel);
+      const entry = getClassOverviewEntry(invocation.name, "warlock", invocation.id, hint, panel);
+      if (entry && panel === "spellCard") {
+        if (globalScope.SpellManagement?.isManual?.()) continue;
+        entry.sourceKeys = [globalScope.getBuiltinInvocationSpellKey(invocation)];
+        entry.invocationId = invocation.id;
+      }
       if (entry && invocation.id === "warlock-agonizing-blast") {
         const names = (globalScope.getAgonizingBlastSelections?.() || []).map(id => globalScope.SpellCatalog?.getDisplayName(id)).filter(Boolean);
         if (!names.length) continue;
         entry.detail = `「${names.join("」、「")}」的${entry.detail}`;
       }
-      entries.push(entry);
+      if (!entry) continue;
+      // 同一祈喚在同一分組可以有多個獨立條件，保留一個標題。
+      const last = entries[entries.length - 1];
+      if (previousInvocation === invocation && last.group === entry.group) last.detail += entry.detail;
+      else entries.push(entry);
+      previousInvocation = invocation;
     }
     return entries.filter(Boolean);
   }
@@ -2960,11 +3020,9 @@
   function getSorcererElementalAffinitySpellEntry() {
     // 術士的職業等級（等級未填時 0 級）。
     const sorcerer = getClassEntry("sorcerer", { blank: 0 });
-    if (!sorcerer || !hasSubclassFeature(sorcerer.classId, "sorcerer-elemental-affinity", sorcerer.level, "sorcerer", 6)) return null;
-    const damageTypeSelect = document.getElementById("sorcerer-elemental-affinity-damage-type");
-    if (!damageTypeSelect?.value) return null;
-    const damageType = String(damageTypeSelect.selectedOptions?.[0]?.textContent || "").trim();
-    if (!damageType) return null;
+    if (!sorcerer) return null;
+    const damageType = globalScope.getDamageTypeLabel?.(getSorcererElementalAffinityType(sorcerer.classId, sorcerer.level));
+    if (!damageType || isCharacterIncapacitated() || getCastingBlocker().blocked) return null;
     const rawCharisma = String(readAbilityScore("cha") || "").trim();
     const charismaModifier = rawCharisma ? globalScope.calculateAbilityModifier?.(rawCharisma) : 0;
     const bonus = Number.isFinite(charismaModifier) ? charismaModifier : 0;

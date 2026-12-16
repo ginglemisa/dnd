@@ -111,7 +111,7 @@ features:
   - id: rogue-steady-aim
     level: 3
     name: 手穩就準
-    hint: {panels: [weapons, spells]}
+    hint: {panels: [weapons, spells], hideWhenIncapacitated: true}
     summary: 若本回合尚未移動，可用附贈使本回合下一次攻擊檢定有優勢，速度變為 0 直到回合結束。
     actions:
       - mode: bonus
@@ -131,8 +131,8 @@ features:
   - id: rogue-cunning-strike
     level: 5
     name: 靈巧打擊
-    hint: {panels: [weapons], append: [rogue-devious-strikes, rogue-supreme-sneak]}
-    summary: 擲偷襲傷害前，可放棄部分偷襲骰，{cunningStrikeEffectsText|最多套用 1 種}靈巧打擊效果（淬毒、摔絆、撤步）。
+    hint: {panels: [weapons], append: [rogue-devious-strikes]}
+    summary: 擲偷襲傷害前，可扣除偷襲骰，{cunningStrikeEffectsText|最多套用 1 種}效果。淬毒（須攜帶製毒師工具，體質豁免）、摔絆（大型或更小，敏捷豁免）、撤步（無豁免）各耗 1d6。豁免 DC {cunningStrikeDc|8＋熟練加值＋敏捷調整值}。
     pdfMerge: true
     text: |
       造成偷襲傷害時，可放棄部分偷襲傷害骰，{cunningStrikeEffectsText|套用 1 種}靈巧打擊效果。擲傷害骰前扣除每個效果所需的偷襲傷害骰，效果在這次攻擊造成傷害後立即發生。
@@ -147,7 +147,7 @@ features:
   - id: rogue-uncanny-dodge
     level: 5
     name: 直覺閃避
-    hint: {panels: [overview], group: defense}
+    hint: {panels: [overview], group: defense, hideWhenIncapacitated: true}
     pdfMerge: true
     actions:
       - mode: reaction
@@ -177,7 +177,7 @@ features:
     level: 7
     name: 可靠才能
     hint: {panels: [skills]}
-    summary: 當你使用有熟練的技能或工具進行屬性檢定時，可以將d20骰中9或以下的結果視為10。
+    summary: 使用熟練的技能或工具進行屬性檢定時，d20 擲出 9 或以下可視為 10。
     pdfMerge: true
     text: |
       使用**有熟練的技能或工具**進行屬性檢定時，可將 d20 擲出 9 或以下的結果視為 10。
@@ -213,7 +213,7 @@ features:
   - id: rogue-devious-strikes
     level: 14
     name: 詭詐打擊
-    summary: 另可選恍神、悶棍、障目。
+    summary: 另可選恍神（2d6，體質豁免）、悶棍（6d6，體質豁免）或障目（3d6，敏捷豁免）。
     text: |
       你的靈巧打擊新增下列選項，豁免 DC 為 **{cunningStrikeDc|8＋熟練加值＋敏捷調整值}**。
 
@@ -256,7 +256,7 @@ features:
   - id: rogue-stroke-of-luck
     level: 20
     name: 逢凶化吉
-    hint: {panels: [skills, weapons, spells]}
+    hint: {panels: [skills, weapons, spells], resources: [{key: rogue-stroke-of-luck, minimum: 1}]}
     summary: D20 檢定失敗時，可將這次 d20 的結果改為 20。短休或長休後恢復。
     resource:
       key: rogue-stroke-of-luck

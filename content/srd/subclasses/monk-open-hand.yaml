@@ -8,7 +8,7 @@ features:
     level: 3
     name: 散打技巧
     hint: {panels: [weapons]}
-    summary: 疾風連擊命中時，可選截擊、擊退或擊倒其中 1 項效果。
+    summary: 疾風連擊每次命中可選截擊（目標到它下回合開始前不能藉機攻擊）、擊退（力量豁免失敗，推離最多 15 呎）或擊倒（敏捷豁免失敗，倒地）。豁免 DC {saveDc|8＋熟練加值＋感知調整值}。
     text: |
       你用「疾風連擊」命中時，可使目標承受下列 1 種效果。
 
@@ -34,7 +34,7 @@ features:
   - id: monk-fleet-step
     level: 11
     name: 流雲步
-    hint: {panels: [weapons]}
+    hint: {panels: [weapons], hideWhenIncapacitated: true}
     summary: 執行疾步如風以外的附贈動作後，可立即再使用疾步如風。
     text: |
       執行疾步如風以外的**附贈**後，可立即再使用疾步如風。

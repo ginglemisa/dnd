@@ -350,6 +350,7 @@
         },
         "summary": { "type": "string", "minLength": 1, "description": "跑團提示的一句話（魔能祈喚有 hint 時用；省略時用 text）。只顯示在跑團。" },
         "hint": { "$ref": "feature.schema.json#/definitions/hint", "description": "魔能祈喚（kind: invocations）勾了而且生效時的跑團提示，標題為祈喚名稱，文字為 summary（沒有時為小節內文）。" },
+        "hints": { "$ref": "feature.schema.json#/definitions/hints" },
         "text": { "$ref": "feature.schema.json#/definitions/text", "description": "內文（不可有表格）；「#### 標題」只輸出標題，不另包小節。" },
         "actions": {
           "type": "array",

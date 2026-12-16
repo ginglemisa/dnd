@@ -14,9 +14,8 @@ features:
   - id: fighter-remarkable-athlete
     level: 3
     name: 運動健將
-    hint: {panels: [overview, weapons]}
-    summary: 先攻與力量（運動）檢定有優勢。
-    attackSummary: 造成重擊後，可立即移動最多一半速度，不引發藉機攻擊。
+    hint: {panels: [weapons, spells]}
+    summary: 造成重擊後，可立即移動最多一半速度，不引發藉機攻擊。
     advantage: [運動, 先攻]
     actions:
       - mode: movement
@@ -35,8 +34,8 @@ features:
   - id: fighter-heroic-warrior
     level: 10
     name: 戰場英雄
-    hint: {panels: [overview]}
-    summary: 戰鬥中，若你在自己的回合開始時沒有英雄激勵，可以給自己英雄激勵。
+    hint: {panels: [overview], hideWithInspiration: true}
+    summary: 戰鬥中，你的回合開始時若沒有英雄激勵，可給自己 1 次。
     text: |
       **戰鬥中**，你的回合開始時若沒有[[英雄激勵]]，可以給自己 1 次。
   - id: fighter-superior-critical

@@ -452,6 +452,55 @@ async function verifyProficiencySnapshot(browser, url) {
   }
 }
 
+async function verifyStoredSummon(browser, url) {
+  const page = await browser.newPage({ reducedMotion: "reduce" });
+  page.setDefaultTimeout(8000);
+  try {
+    await open(page, url);
+    const { uid, stats } = await page.evaluate(async author => {
+      author.features[0].spellStorage.maxLevel = 5;
+      if (!(await UserContent.replaceLibrary({ version: 3, classes: [author] })).ok) throw new Error("無法載入儲法職業");
+      applyStateObject({ class: author.id, level: "9", race: "human", background: "soldier", int: "18", "spellcasting-ability": "int" });
+      if (!SpellManagement.addPlayerSpell("summon-dragon", { spellClass: author.id })) throw new Error("無法準備龍族召喚術");
+      Inventory.add({ itemId: "長劍", quantity: 1 });
+      const uid = Inventory.entries().find(entry => entry.itemId === "長劍").uid;
+      const feature = author.id + "-f1";
+      const context = TabletopMode.getSpellStorageContext(feature);
+      const { key } = context.spells.find(item => item.record.spellId === "summon-dragon");
+      const preview = TabletopMode.getSpellStoragePreview(context, key, uid);
+      if (!(await TabletopMode.commitSpellStorage(feature, key, uid, preview.token)).ok) throw new Error("無法儲存召喚法術");
+      DiceRoller.setEnabled(false);
+      return { uid, stats: Inventory.getEntry(uid).storedSpell.stats };
+    }, CLASS);
+    assert.deepEqual([stats.attackBonus, stats.saveDc], [8, 16]);
+    await page.locator("#level").selectOption("13");
+    assert.equal(await page.evaluate(() => getProficiencyBonus()), 5);
+    await page.evaluate(uid => InventoryUI.openItemDialog(uid), uid);
+    await page.locator('[data-item-spell="stored-spell"]').getByRole("button", { name: /^從.*施放/u }).click();
+    const cast = page.locator('[data-variant="stored-spell-cast"]');
+    await cast.getByLabel("吐息傷害類型").selectOption("cold");
+    const inspect = async dialog => {
+      await dialog.locator('[data-beast="draconic_spirit"]').click();
+      const card = page.locator('.beast-card[data-beast="draconic_spirit"]');
+      assert.match(await card.locator('[data-bestiary-entry="breath"]').innerText(), /DC 16.*2d6.*冷凍傷害/u);
+      assert.equal(await card.locator('[data-bestiary-roll="1d20+8"]').isDisabled(), true);
+      await page.keyboard.press("Escape");
+      await card.waitFor({ state: "detached" });
+    };
+    const stored = () => page.evaluate(uid => Inventory.getEntry(uid).storedSpell, uid);
+    const before = await stored();
+    assert.equal(before.used ?? 0, 0);
+    assert.equal(await cast.locator('[data-beast="draconic_spirit"]').count(), 1, "確認視窗只留帶有儲法快照的連結");
+    await inspect(cast);
+    assert.deepEqual(await stored(), before);
+    await cast.getByRole("button", { name: "施放", exact: true }).click();
+    await inspect(page.getByRole("dialog", { name: "龍族召喚術施法結果", exact: true }));
+    assert.deepEqual(await stored(), { ...before, used: 1 });
+  } finally {
+    await page.close();
+  }
+}
+
 async function main() {
   const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
     ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp" };
@@ -474,6 +523,7 @@ async function main() {
     browser = await chromium.launch({ headless: true });
     const url = "http://127.0.0.1:" + server.address().port + "/index.html?analytics=owner";
     await verifyProficiencySnapshot(browser, url);
+    await verifyStoredSummon(browser, url);
     await runCore(browser, url);
     console.log("物品儲法：來源、UID、快照、取消、配額、原子專注、物品與跑團施放、耗盡、舊檔與分享通過。");
   } finally {

@@ -20,11 +20,9 @@ features:
   - id: barbarian-mindless-rage
     level: 6
     name: 無我狂暴
-    hint: {panels: [overview], while: barbarian-rage}
     stateGrants:
       - state: barbarian-rage
         grants: {conditionImmunities: [charmed, frightened]}
-    summary: 狂暴期間，你免疫魅惑與恐慌狀態；進入狂暴時，若你正處於其中一種狀態，該狀態立即終止。
     tabletop: |
       進入狂暴時，解除身上的[[魅惑]]與[[恐慌]]。狂暴期間免疫這兩種狀態。
     text: |
@@ -34,7 +32,7 @@ features:
   - id: barbarian-retaliation
     level: 10
     name: 報復
-    hint: {panels: [overview]}
+    hint: {panels: [overview], hideWhenIncapacitated: true}
     actions:
       - mode: reaction
         key: dynamic-reaction-barbarian-curated-retaliation
@@ -43,6 +41,8 @@ features:
   - id: barbarian-intimidating-presence
     level: 14
     name: 懾人氣勢
+    hint: {panels: [weapons], resources: [{key: barbarian-intimidating-presence, recoverTo: 1}, {key: barbarian-rage, minimum: 1}]}
+    summary: 可花 1 次狂暴恢復懾人氣勢，無須動作。
     resource:
       key: barbarian-intimidating-presence
       uses: 1

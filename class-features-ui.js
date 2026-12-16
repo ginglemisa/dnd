@@ -618,7 +618,8 @@ function loadEldritchInvocationOptions() {
     ...(part.requires ? { requires: part.requires } : {}),
     ...(part.grants ? { grants: part.grants } : {}),
     ...(part.extraAttack ? { extraAttack: part.extraAttack } : {}),
-    ...(part.hint ? { hint: part.hint } : {})
+    ...(part.hint ? { hint: part.hint } : {}),
+    ...(part.hints ? { hints: part.hints } : {})
   })));
 }
 

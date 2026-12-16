@@ -1684,8 +1684,18 @@ async function verifyFamiliarReferences(browser, url) {
           "find steed opens the bestiary card with spell-level formulas");
         const previewLevel = steed.getByLabel("施法環階");
         assert.equal(await previewLevel.locator('option[value="1"]').count(), 0, "steed starts at its spell level");
+        await previewLevel.selectOption("3");
+        assert.doesNotMatch(await steed.locator(".monster-srd__stats").first().innerText(), /飛行/u);
+        assert.equal(await steed.locator('[data-bestiary-roll^="1d20"]').count(), 0);
+        assert.equal(await steed.locator('[data-bestiary-roll="1d8+3"]').count(), 1);
         await previewLevel.selectOption("4");
-        assert.match(await steed.locator(".monster-srd__stats").first().innerText(), /AC 14[\s\S]*HP 45/u);
+        assert.match(await steed.locator(".monster-srd__stats").first().innerText(), /AC 14[\s\S]*HP 45[\s\S]*飛行 60 呎/u);
+        assert.equal(await steed.locator('[data-bestiary-roll="2d8+4"]').count(), 1);
+        await steed.getByText("手填施法者數值", { exact: true }).click();
+        await steed.getByLabel("法術命中", { exact: true }).fill("7");
+        await steed.getByLabel("法術DC", { exact: true }).fill("15");
+        assert.equal(await steed.locator('[data-bestiary-roll="1d20+7"]').count(), 1);
+        assert.match(await steed.locator('[data-bestiary-entry="fell-glare"]').innerText(), /DC 15/u);
         await steed.locator(".app-dialog__button--primary").click();
         await steed.waitFor({ state: "detached" });
         assert.deepEqual(await page.evaluate(() => [BestiaryCatalog.list().some(row => row.id === "otherworldly_steed"),

@@ -900,6 +900,11 @@ function getSubclassSpellGrantSpecsFor(classValue, level) {
   });
 }
 
+// 來源 key 用祈喚名稱（免費次數 __spellManagement.freeUses 以此記錄，不可改成 ID）。
+function getBuiltinInvocationSpellKey(invocation) {
+  return `invocation-${invocation.name}-${invocation.spellId}`;
+}
+
 function getEldritchInvocationDerivedSpellSpecs() {
   if (!window.hasCharacterClass?.("warlock")) return [];
   const specs = eldritchInvocations.flatMap((invocation, index) => {
@@ -910,8 +915,7 @@ function getEldritchInvocationDerivedSpellSpecs() {
     return [{
       ring,
       spellId: invocation.spellId,
-      // 來源 key 用祈喚名稱（免費次數 __spellManagement.freeUses 以此記錄，不可改成 ID）。
-      key: `invocation-${invocation.name}-${invocation.spellId}`,
+      key: getBuiltinInvocationSpellKey(invocation),
       source: ELDRITCH_INVOCATION_SPELL_SOURCE,
       sourceName: "契術師",
       spellClass: "warlock",

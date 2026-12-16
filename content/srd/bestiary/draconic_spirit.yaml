@@ -1,0 +1,36 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+# 撕裂與吐息武器的傷害沿用 summon-dragon 的兩筆延後結算。
+id: draconic_spirit
+name: 龍族靈體
+nameEn: Draconic Spirit
+self: 靈體
+source: srd
+summon: { spell: summon-dragon }
+size: large
+type: dragon
+alignment: neutral
+ac: { base: 14, perSpellLevel: 1 }
+hp: { base: 50, perSpellLevel: 10, above: 5 }
+speed: { walk: 30, fly: 60, swim: 30 }
+abilities: { str: 19, dex: 14, con: 17, int: 10, wis: 14, cha: 14 }
+damageResistances: [ acid, cold, fire, lightning, poison ]
+conditionImmunities: [ charmed, frightened, poisoned ]
+senses: { blindsight: 30, darkvision: 60 }
+passivePerception: 12
+languages: { speaks: [ draconic ], note: 理解你所知的語言 }
+
+traits:
+  - id: shared-resistances
+    name: 共享抗性
+    text: 召喚{self}時，選擇它的其中一種抗性。在法術結束前，你對所選的傷害類型具有抗性。
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    text: "{self}進行{cast:half}次{entry:rend}攻擊，並使用{entry:breath}。"
+  - id: rend
+    name: 撕裂
+    text: _近戰攻擊檢定：_ {cast:attack}，觸及10呎。_命中：_ {cast:outcome-1}。
+  - id: breath
+    name: 吐息武器
+    text: _敏捷豁免：_ {cast:dc}，30呎錐形區域內的每個生物。_失敗：_ {cast:outcome-2}。_成功：_ 傷害減半。

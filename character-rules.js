@@ -1129,11 +1129,13 @@
     const doc = globalScope.document;
     return getClassFeatureRules(className, subclassId).filter(feature => numericLevel >= feature.level).flatMap((feature) => {
       const label = `${feature.name}（${getEffectSourceKindLabel(feature.subclass ? "subclass" : "class")}）`;
+      // 兼職德魯伊的地貌在該職業的選項中，不能讀起始職業的地貌下拉選單。
+      const choice = feature.resistancesByChoice;
+      const selected = choice && getCharacterClassControlValue(className, choice.control);
       return [
         ...(feature.resistances || []),
         ...(feature.options || []).filter(option => option.resistances && doc?.getElementById?.(option.id)?.checked).flatMap(option => option.resistances),
-        ...(feature.resistancesByChoice ? feature.resistancesByChoice.choices
-          .find(choice => choice.value === doc?.getElementById?.(feature.resistancesByChoice.control)?.value)?.resistances || [] : [])
+        ...(choice?.choices.find(item => item.value === selected)?.resistances || [])
       ].map(type => ({ type, label }));
     });
   }

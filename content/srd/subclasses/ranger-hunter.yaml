@@ -7,6 +7,7 @@ features:
   - id: ranger-hunters-lore
     level: 3
     name: 獵人學識
+    hint: {panels: [overview], concentration: hunters-mark}
     actions:
       - mode: bonus
         key: dynamic-bonus-ranger-we5ttw
@@ -64,14 +65,14 @@ features:
   - id: ranger-superior-hunters-prey
     level: 11
     name: 卓越狩獵目標
-    hint: {panels: [weapons, spells]}
+    hint: {panels: [weapons, spells], concentration: hunters-mark}
     summary: 每回合 1 次，對印記目標造成傷害時，可讓你看得見、距標記目標 30 呎內的另一個生物也受到印記的額外傷害。
     text: |
       **每回合 1 次**，你對被自己「獵人印記」標記的生物造成傷害時，可再對另一個你看得見、且在該生物 30 呎內的生物造成該法術的額外傷害。
   - id: ranger-superior-hunters-defense
     level: 15
     name: 卓越狩獵防禦
-    hint: {panels: [overview], group: defense}
+    hint: {panels: [overview], group: defense, hideWhenIncapacitated: true}
     summary: 受到傷害時，可用反應讓自己對這次傷害及本回合結束前的同類型傷害具有抗性。
     actions:
       - mode: reaction

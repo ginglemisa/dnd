@@ -272,7 +272,7 @@
   function paintCard(body, id, cast = null) {
     const creature = catalog().get(id);
     if (!creature) return false;
-    const names = creature.castNames || [];
+    const names = creature.castNames || (creature.summon ? ["法術命中", "法術DC", "熟練"] : []);
     const values = { ...cast?.values };
     const controls = el("div", "bestiary-cast");
     const stats = el("div", "bestiary-cast__stats");

@@ -75,7 +75,7 @@ progression:
     byLevel: {1: 1, 7: 2, 13: 3, 18: 4}
 values:
   divineSparkRoll: "{divineSparkDice}d8 + {wisModifier}"
-  divineSparkMax: {formula: "{divineSparkDice} * 8 + {wisModifier}", format: "（目前 {} 點）"}
+  divineSparkMax: {formula: "{divineSparkDice} * 8 + {wisModifier}", format: " {} 點", blank: "keep"}
   divineStrikeDice: {byLevel: {14: 2d8}}
   potentSpellcastingBonus: {formula: "{wisModifier}", format: "感知調整值（目前 {}）", blank: "keep"}
   potentSpellcastingTempHp: {formula: "max(0, 2 * {wisModifier})", format: "等同感知調整值兩倍（目前 {} 點）的"}
@@ -206,7 +206,7 @@ features:
           在自己的回合中限 1 次，以武器攻擊檢定命中生物時，可使目標額外受到 {divineStrikeDice|1d8} 黯蝕或光耀傷害（由你選擇）。
       - id: cleric-blessed-strikes-potent-spellcasting
         name: 強力施法
-        hint: {panels: [spells], append: [cleric-improved-blessed-strikes]}
+        hint: {panels: [spells], requiresCasting: true, append: [cleric-improved-blessed-strikes]}
         summary: 牧師戲法傷害加上感知調整值（自動擲骰已計入）。
         actions:
           - mode: action
@@ -227,6 +227,8 @@ features:
   - id: cleric-divine-intervention
     level: 10
     name: 神聖干預
+    hint: {panels: [spells], requiresCasting: true, resources: [{key: cleric-divine-intervention, minimum: 1}], append: [cleric-greater-divine-intervention]}
+    summary: 可用魔法動作施放 5 環以下、施法時間非反應的牧師法術，無須準備、法術位或材料。
     resource:
       key: cleric-divine-intervention
       uses: 1
@@ -309,6 +311,7 @@ features:
   - id: cleric-greater-divine-intervention
     level: 20
     name: 高等神聖干預
+    summary: 也可改施放祈願術，之後須完成 2d4 次長休才能再用神聖干預。
     resource:
       key: cleric-greater-divine-intervention
       label: 高等神聖干預（等待長休）

@@ -964,7 +964,7 @@ function getModeOptions(mode) {
     getInactiveActionLabels,
     LIST_BULLET,
     getClassDescription: getClassActionDescription,
-    getClassOverviewDescription,
+    getClassOverviewDescription, getClassValueContext,
     getClassDescriptionIssues,
     requestRefresh: scheduleDynamicRefresh,
     refreshUnarmedDescription

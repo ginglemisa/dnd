@@ -61,6 +61,11 @@ features:
   - id: sorcerer-dragon-wings
     level: 14
     name: 龍族之翼
+    hint:
+      panels: [overview]
+      unless: sorcerer-dragon-wings
+      resources: [{key: sorcerer-dragon-wings, recoverTo: 1}, {key: sorcerer-sorcery-points, minimum: 3}]
+      text: 可消耗 3 點術法點恢復 1 次使用，無須動作。
     resource:
       key: sorcerer-dragon-wings
       uses: 1
@@ -93,7 +98,8 @@ features:
     spells:
       - id: summon-dragon
         freeUses: 1
-    hint: {panels: [spells]}
+    hint: {panels: [spellCard]}
+    summary: 免材料。可改為免專注、持續 1 分鐘。若要保留原專注，請手動扣除免費次數或法術位，避免系統施法切換專注。
     text: |
       施放「龍族召喚術」時，無須材料成分。
 
