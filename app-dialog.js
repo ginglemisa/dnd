@@ -272,6 +272,7 @@
 
     const titleId = `app-dialog-title-${Date.now()}`;
     const descriptionId = `app-dialog-description-${Date.now()}`;
+    const descriptions = [];
     surface.setAttribute("aria-labelledby", titleId);
 
     const header = document.createElement("header");
@@ -284,7 +285,16 @@
     closeButton.className = "app-dialog__close";
     closeButton.setAttribute("aria-label", "關閉訊息");
     closeButton.textContent = "×";
-    header.appendChild(title);
+    if (options.headerNote instanceof HTMLElement) {
+      const heading = document.createElement("div");
+      const note = options.headerNote;
+      note.id = `${titleId}-note`;
+      heading.append(title, note);
+      header.appendChild(heading);
+      descriptions.push(note.id);
+    } else {
+      header.appendChild(title);
+    }
     if (options.showCloseButton !== false) header.appendChild(closeButton);
 
     const body = document.createElement("div");
@@ -295,8 +305,9 @@
     if (message) {
       description.textContent = message;
       body.appendChild(description);
-      surface.setAttribute("aria-describedby", descriptionId);
+      descriptions.push(descriptionId);
     }
+    if (descriptions.length) surface.setAttribute("aria-describedby", descriptions.join(" "));
 
     // Content-owned choices (for example share cards) resolve through close().
     const contentControls = { close: () => {} };

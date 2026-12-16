@@ -3268,8 +3268,28 @@ button.user-reference-picker__result {
 
 /* 「自創房規資料庫」總覽 user-library-overview：灰字短句說明、每類一個可收合的框（▸ 沿用全站 details > summary），
    專長每筆「名稱｜類別｜這個角色：使用中｜編輯」，欄寬固定讓各列對齊；底部按鈕列「從 JSON 檔加入」靠左、「關閉」靠右。 */
+.app-dialog[data-variant="user-library-overview"] .app-dialog__header {
+  gap: 0.5rem;
+  padding-block: 0.7rem;
+}
+
 .app-dialog[data-variant="user-library-overview"] .app-dialog__actions {
   justify-content: space-between;
+}
+
+.user-library-backup-hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+}
+
+.user-library-backup-hint span {
+  display: inline-block;
+}
+
+.user-library-backup-hint strong {
+  white-space: nowrap;
 }
 
 .user-library-notes {
@@ -5393,6 +5413,7 @@ html.app-dialog-open {
   .tabletop-summary,
   .tabletop-section,
   .tabletop-condition-modal__body,
+  .app-dialog[data-variant="user-library-overview"] .app-dialog__header,
   .app-dialog__body {
     padding-inline: 0.8rem;
   }

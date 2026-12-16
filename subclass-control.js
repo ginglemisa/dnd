@@ -2,7 +2,17 @@
   "use strict";
 
   const TITLE = "為什麼只有一個子職？";
-  const MESSAGE = "本站僅內建官方公開授權的子職。\n如果你有其他子職的資料，可以自行新增，儲存後即可在角色卡上選用。";
+  const MESSAGE = "本站僅內建官方公開授權的子職（SRD 5.2.1）。大多數子職收錄於付費規則書中，未開放自由轉載。";
+
+  function renderDetails(body) {
+    const aside = document.createElement("p");
+    const emphasis = document.createElement("em");
+    emphasis.textContent = "我們也想多放幾個，但沒辦法，創站時選了守序善良。";
+    aside.appendChild(emphasis);
+    const instructions = document.createElement("p");
+    instructions.textContent = "如果你有其他子職的資料，可以自行新增，儲存後即可在角色卡上選用。";
+    body.append(aside, instructions);
+  }
 
   function sync(select, eligible) {
     const field = select?.closest(".class-feature-option--subclass");
@@ -28,7 +38,8 @@
       trigger.append(icon);
       trigger.addEventListener("click", () => {
         void globalScope.AppDialog?.showMessage({
-          variant: "subclass-help", title: TITLE, message: MESSAGE, cancelLabel: "關閉", confirmLabel: "新增子職", trigger,
+          variant: "subclass-help", title: TITLE, message: MESSAGE, renderContent: renderDetails,
+          cancelLabel: "關閉", confirmLabel: "新增子職", trigger,
           onClose: add => {
             if (!add) return;
             const origin = document.querySelector('.app-dialog[data-variant="subclass-help"] .app-dialog__button--primary');

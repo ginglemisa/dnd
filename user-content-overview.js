@@ -442,8 +442,12 @@ const createUserContentOverview = ({
       globalScope.setTimeout(() => document.removeEventListener("click", swallowRepeatClick, true), OVERVIEW_SETTLE_MS);
     }
     let playerRequestedClose = false;
+    const headerNote = element("p", "user-library-backup-hint", "房規僅存於此瀏覽器。");
+    const backup = element("span", "", session.workspaceOptions ? "備份請到選角頁面按「" : "備份請到右上角選單按「");
+    backup.append(element("strong", "", "匯出 JSON"), "」。");
+    headerNote.appendChild(backup);
     const choice = await globalScope.AppDialog.showContent({
-      title: "自創房規資料庫（這台裝置）", variant: "user-library-overview", trigger, initialFocus: "content",
+      title: "自創房規資料庫", headerNote, variant: "user-library-overview", trigger, initialFocus: "content",
       // 「從 JSON 檔加入」的結果疊在總覽上面；連點「儲存專長」時多出來的那一下不因點背景而關閉總覽。
       allowNested: true, dismissOnBackdrop: false,
       // 只有叉與 Esc 走 confirmClose。AppDialog 直接取代視窗時也回傳 false，但不會呼叫這裡。

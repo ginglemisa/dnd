@@ -17239,6 +17239,22 @@ async function verifyUserLibraryOverviewLayout(browser, url) {
     await page.click("#utility-menu-toggle");
     await page.click("#user-library-btn");
     await overview.waitFor();
+    const header = overview.locator(".app-dialog__header");
+    assert.equal(await header.locator("h2").textContent(), "自創房規資料庫");
+    assert.equal(await header.locator("strong").textContent(), "匯出 JSON");
+    assert.equal(await overview.getByRole("dialog", { name: "自創房規資料庫", exact: true }).evaluate(dialog => {
+      const note = document.getElementById(dialog.getAttribute("aria-describedby"));
+      return note?.textContent;
+    }), "房規僅存於此瀏覽器。備份請到選角頁面按「匯出 JSON」。");
+    assert(await header.evaluate(el => {
+      const title = el.querySelector("h2");
+      const note = el.querySelector(".user-library-backup-hint");
+      const close = el.querySelector(".app-dialog__close").getBoundingClientRect();
+      const box = note.getBoundingClientRect();
+      return box.top >= title.getBoundingClientRect().bottom - 1 && box.right <= close.left
+        && parseFloat(getComputedStyle(note).fontSize) < parseFloat(getComputedStyle(title).fontSize)
+        && close.width >= 44 && close.height >= 44 && el.scrollWidth <= el.clientWidth;
+    }), "the backup hint fits below the title and leaves a full close target");
   };
   try {
     await gotoWorkspaceSheet(page, url);
@@ -17248,7 +17264,6 @@ async function verifyUserLibraryOverviewLayout(browser, url) {
       applyStateObject({ class: "fighter", level: "4", race: "human", background: "soldier", "feat-choice-fighter-level-4": feats[0].id });
     }, feats);
     await openOverview();
-    assert.equal(await overview.locator("h2").textContent(), "自創房規資料庫（這台裝置）");
     const backupReminder = overview.getByText("你的房規存在目前使用的瀏覽器裡。清除瀏覽資料前，記得先備份。", { exact: true });
     await overview.getByText("備份與分享房規", { exact: true }).click();
     assert.equal(await backupReminder.isVisible(), true, "the overview highlights where the works live and how to back them up");

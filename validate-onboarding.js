@@ -137,12 +137,17 @@ async function verifySubclassMenuGuide(page, trigger, info, width) {
   const toggle = page.locator("#utility-menu-toggle");
   const button = page.locator("#user-library-btn");
   const library = page.locator('.app-dialog[data-variant="user-library-overview"]');
-  const open = async () => {
+  const open = async (uiTheme = "warm", theme = "light") => {
+    await page.evaluate(settings => Object.assign(document.documentElement.dataset, settings), { uiTheme, theme });
     await trigger[activate]();
     const add = info.getByRole("button", { name: "新增子職", exact: true });
     assert(await add.evaluate(el => el.classList.contains("app-dialog__button--primary")));
-    await add[activate]({ trial: true });
-    const start = await add.boundingBox();
+    // 經典主題會在懸停時移動按鈕，取點擊當下的實際位置。
+    const start = await add.evaluateHandle(el => {
+      const box = {};
+      el.addEventListener("click", () => Object.assign(box, el.getBoundingClientRect().toJSON()), { capture: true, once: true });
+      return box;
+    });
     await add[activate]();
     if (width !== 320) {
       assert(await page.evaluate(start => {
@@ -155,13 +160,27 @@ async function verifySubclassMenuGuide(page, trigger, info, width) {
           && Math.abs(ring.width - start.width - 8) < 1 && Math.abs(ring.height - start.height - 8) < 1;
       }, start), "the guide starts on the visible add button at its original position");
     }
+    await start.dispose();
     await page.locator("#tour-overlay").waitFor();
     assert(await info.isHidden());
     assert(await page.locator("#tour-tooltip").isHidden());
-    assert.equal(await page.locator(".tour-mask:visible").first().evaluate(el => getComputedStyle(el).backgroundColor), "rgb(0, 0, 0)");
+    const colors = await page.locator(".tour-mask:visible").first().evaluate(mask => {
+      const overlay = mask.closest("#tour-overlay");
+      const original = overlay.dataset.tourKind;
+      try {
+        return [original, "sheet", "tabletop"].map(kind => {
+          overlay.dataset.tourKind = kind;
+          return getComputedStyle(mask).backgroundColor;
+        });
+      } finally {
+        overlay.dataset.tourKind = original;
+      }
+    });
+    assert.match(colors[0], /^rgba\(.+, 0\.\d+\)$/u, "the guide dims the page while keeping it visible");
+    assert.deepEqual(colors, [colors[0], colors[0], colors[0]], `${uiTheme} ${theme} uses the same mask for all three guides`);
   };
   if (width === 390) {
-    await open();
+    await open("warm", "dark");
     await page.keyboard.press("Escape");
     await closed(page);
     assert.equal(await toggle.getAttribute("aria-expanded"), "false");
@@ -171,7 +190,7 @@ async function verifySubclassMenuGuide(page, trigger, info, width) {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width, height: 440 });
   }
-  await open();
+  await open(width === 1280 ? "classic" : "warm");
   if (width === 1280) {
     await page.waitForFunction(() => {
       const ring = document.getElementById("tour-focus-ring").getBoundingClientRect();
@@ -207,7 +226,7 @@ async function verifySubclassMenuGuide(page, trigger, info, width) {
     await closed(page);
     assert.equal(await toggle.getAttribute("aria-expanded"), "false");
     assert(await trigger.evaluate(el => document.activeElement === el));
-    await open();
+    await open("classic", "dark");
     await ready(page, 0);
   }
   if (width === 1280) {
@@ -226,7 +245,11 @@ async function verifySubclassMenuGuide(page, trigger, info, width) {
 }
 
 async function verifySubclassHelp(browser, url) {
-  const message = "本站僅內建官方公開授權的子職。\n如果你有其他子職的資料，可以自行新增，儲存後即可在角色卡上選用。";
+  const paragraphs = [
+    "本站僅內建官方公開授權的子職（SRD 5.2.1）。大多數子職收錄於付費規則書中，未開放自由轉載。",
+    "我們也想多放幾個，但沒辦法，創站時選了守序善良。",
+    "如果你有其他子職的資料，可以自行新增，儲存後即可在角色卡上選用。"
+  ];
   const character = {
     class: "fighter", level: "3", subclass: "champion",
     __multiclass: { enabled: true, classes: [{ classId: "barbarian", level: 3, subclassId: "berserker" }] }
@@ -253,7 +276,13 @@ async function verifySubclassHelp(browser, url) {
         assert.ok(box.height >= 44 && box.width > 44);
         for (const x of [2, box.width / 2, box.width - 2]) {
           await trigger[touch ? "tap" : "click"]({ position: { x, y: box.height / 2 } });
-          assert.equal(await info.locator(".app-dialog__body").innerText(), message);
+          const body = info.locator(".app-dialog__body");
+          assert.deepEqual(await body.locator("p").allInnerTexts(), paragraphs);
+          assert.equal(await body.locator("em").innerText(), paragraphs[1]);
+          assert(await body.evaluate(el => {
+            const [intro, aside, instructions] = Array.from(el.children, p => p.getBoundingClientRect());
+            return intro.bottom < aside.top && aside.bottom < instructions.top && el.scrollWidth <= el.clientWidth;
+          }), "the three paragraphs have space between them and fit the dialog width");
           await info.getByRole("button", { name: "關閉", exact: true }).click();
           assert.equal(await trigger.evaluate(button => document.activeElement === button), true);
         }
