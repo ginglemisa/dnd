@@ -893,7 +893,7 @@
         getModeSources: () => getModeSources().filter(entry => entry.n !== number),
         getLevel: () => Number(level.control.value), onModeChange: syncModes });
       const modeOptions = { createModeConditionEditor: library.createModeConditionEditor, getModeSources,
-        getFeatureMode: condition.selected, onModeChange: syncModes };
+        getFeatureMode: condition.selected, parentCondition: condition, onModeChange: syncModes };
       const spellEditor = library.createClassSpellGrantEditor({
         prefix: key, value: existing || {}, minLevel: () => Number(level.control.value) || 1, modeOptions,
         getLocalResources: () => stateResourceTargets(entry)

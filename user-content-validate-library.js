@@ -215,7 +215,7 @@ const createUserValidateLibrary = ({
     const numbers = new Set();
     const traits = [];
     let total = 0;
-    for (const item of traitSource) {
+    for (const [index, item] of traitSource.entries()) {
       if (!isPlainObject(item)) return null;
       const traitExtras = takeExtras(item, [...RACE_TRAIT_KEYS], budget);
       if (!traitExtras || !Number.isInteger(item.n) || item.n < 1 || item.n > (value.traitSeq ?? 0) || numbers.has(item.n)) return null;
@@ -227,7 +227,7 @@ const createUserValidateLibrary = ({
       total += text.length;
       const stateIds = new Set(BUILTIN_STATE_IDS);
       if (item.state !== undefined) stateIds.add(`${value.id}-t${item.n}`);
-      const tips = normalizeTabletopHint(item, budget, stateIds, { allowMode: true });
+      const tips = normalizeTabletopHint(item, budget, stateIds, { allowMode: true, prefix: `traits[${index}].` });
       if (!tips) return null;
       const trait = { n: item.n, level: item.level, name: traitName, text, ...tips };
       if (!copySingleOptions(trait, item, budget)) return null;
@@ -263,7 +263,7 @@ const createUserValidateLibrary = ({
       Object.assign(trait, granted);
       traits.push({ ...trait, ...traitExtras });
     }
-    if (!validModeLinks(traits) || total > RACE_LIMITS.raceText) return null;
+    if (!validModeLinks(traits, budget) || total > RACE_LIMITS.raceText) return null;
     const race = { id: value.id, name, creatureType, sizes: [...value.sizes], speed: value.speed, ...(value.darkvision ? { darkvision: value.darkvision } : {}),
       ...(value.originFeatChoice ? { originFeatChoice: true } : {}), ...(intro ? { intro } : {}),
       ...(value.traitSeq !== undefined ? { traitSeq: value.traitSeq } : {}), traits, ...extras };
@@ -353,6 +353,10 @@ const createUserValidateLibrary = ({
     if (typeof value.id !== "string" || !CLASS_OPTION_ID_PATTERN.test(value.id)) return invalidWorkId(budget, "user-co-");
     if (!Object.hasOwn(CLASS_OPTION_KINDS, value.kind)) return invalidField(budget, "kind", `請指定選項種類，可用 ${Object.keys(CLASS_OPTION_KINDS).join("、")}。`);
     const invocation = value.kind === "invocation";
+    if (!invocation && (value.hint !== undefined || value.hints !== undefined)) {
+      budget.onInvalidHint?.(value);
+      return invalidField(budget, value.hints === undefined ? "hint" : "hints", "超魔法不支援跑團提示，請移除提示設定。");
+    }
     if ((invocation ? METAMAGIC_ONLY_KEYS : INVOCATION_ONLY_KEYS).some(key => value[key] !== undefined)) return null;
     const name = cleanItemName(value.name);
     const text = cleanText(value.text, CLASS_OPTION_LIMITS.text);
@@ -477,7 +481,7 @@ const createUserValidateLibrary = ({
   }
 
   // 一個選項；不合格回傳 null。spend 是整理過的「扣哪個資源」（沒有時不能扣）。
-  function normalizeLibraryOption(value, optionSeq, spend, budget) {
+  function normalizeLibraryOption(value, optionSeq, spend, budget, index) {
     if (!isPlainObject(value)) return null;
     const extras = takeExtras(value, [...LIBRARY_OPTION_KEYS], budget);
     if (!extras || !Number.isInteger(value.n) || value.n < 1 || value.n > optionSeq) return null;
@@ -485,7 +489,7 @@ const createUserValidateLibrary = ({
     const text = cleanText(value.text, OPTION_LIBRARY_LIMITS.text);
     if (!name || !text) return null;
     const option = { n: value.n, name, text };
-    const tips = normalizeTabletopHint(value, budget, BUILTIN_STATE_IDS);
+    const tips = normalizeTabletopHint(value, budget, BUILTIN_STATE_IDS, { prefix: `options[${index}].` });
     if (!tips) return null;
     Object.assign(option, tips);
     if (!copyStateGrants(option, value, BUILTIN_STATE_IDS, budget)) return null;
@@ -608,8 +612,8 @@ const createUserValidateLibrary = ({
     library.optionSeq = value.optionSeq;
     if (!Array.isArray(value.options) || value.options.length > OPTION_LIBRARY_LIMITS.options) return null;
     const options = [];
-    for (const item of value.options) {
-      const option = normalizeLibraryOption(item, value.optionSeq, library.spend || null, budget);
+    for (const [index, item] of value.options.entries()) {
+      const option = normalizeLibraryOption(item, value.optionSeq, library.spend || null, budget, index);
       if (!option || options.some(other => other.n === option.n || other.name === option.name)) return null;
       options.push(option);
     }
@@ -679,7 +683,7 @@ const createUserValidateLibrary = ({
       if (!effectName) return invalidField(budget, `effects[${index}].name`, `請填寫效果名稱，最多 ${LIMITS.name} 字。`);
       if (!text) return invalidField(budget, `effects[${index}].text`, `請填寫效果說明，最多 ${LIMITS.effectText} 字。`);
       // 跑團提示（選填，4a）：標題是效果名稱，同子職能力的 summary／hint。
-      const tips = normalizeTabletopHint(effect, budget, stateIds, { allowMode: true });
+      const tips = normalizeTabletopHint(effect, budget, stateIds, { allowMode: true, prefix: `effects[${index}].` });
       if (!tips) return null;
       textLength += text.length;
       feat.effects.push({ name: effectName, text, ...tips, ...effectExtras });
@@ -719,7 +723,7 @@ const createUserValidateLibrary = ({
     if (!granted) return null;
     Object.assign(feat, granted);
     // 所有效果的提示都引用專長本身的單選，沿用動作與法術的虛擬能力序號 1。
-    if (!validModeLinks([{ ...feat, n: 1, level: 1, hints: feat.effects.flatMap(tabletopHints) }])) return null;
+    if (!validModeLinks([{ ...feat, n: 1, level: 1, hints: feat.effects.flatMap(tabletopHints) }], budget)) return null;
     return { ...feat, ...extras };
   }
 
@@ -823,6 +827,34 @@ const createUserValidateLibrary = ({
       ? "spend.key" : "";
   }
 
+  // 第 9 版以前，這些鍵只是額外資料。只在新格式無法讀取時改用同層、等長的保留鍵，
+  // 讓舊資料仍受原本的字數、深度及安全檢查。單筆的 panels、group 和非物品的 while 仍須有效。
+  function preserveLegacyHint(owner, item) {
+    if (!isPlainObject(owner)) return null;
+    const copy = { ...owner };
+    function reserve(target, key) {
+      const upper = key.toUpperCase();
+      let alias = Object.hasOwn(target, upper) ? upper[0] + key.slice(1) : upper;
+      for (let i = 1; Object.hasOwn(target, alias); i += 1) {
+        const suffix = i.toString(36);
+        alias = upper.slice(0, -suffix.length) + suffix;
+      }
+      target[alias] = target[key];
+      delete target[key];
+    }
+    if (Object.hasOwn(owner, "hints")) reserve(copy, "hints");
+    else {
+      if (!isPlainObject(owner.hint)) return null;
+      const fields = ["text", "unless", "modeCondition"];
+      if (item) fields.push("while");
+      const keys = fields.filter(key => Object.hasOwn(owner.hint, key));
+      if (!keys.length) return null;
+      copy.hint = { ...owner.hint };
+      keys.forEach(key => reserve(copy.hint, key));
+    }
+    return copy;
+  }
+
   /**
    * 驗證整份內容庫並回傳 { status, library }：status 是 ok（library 是整理過的複本，KINDS 的種類都有）、
    * newer（version 比程式認得的新）或 invalid（任何一處不合格；匯入時整份拒絕、不覆寫原存檔）。
@@ -831,14 +863,32 @@ const createUserValidateLibrary = ({
    * 還沒實作的種類與頂層不認得的種類（頂層由一般物件組成的陣列）各自套數量與大小上限，接在 KINDS 後面。
    */
   function inspectLibrary(value) {
-    return inspectVersion(value, validateLibrary);
+    return inspectVersion(value, source => validateLibrary(source, value.version < 10));
   }
 
-  function validateLibrary(source) {
+  function validateLibrary(source, legacyHints) {
     const invalid = { status: "invalid", library: null };
     // 仍在第一件不合格的作品停止。path 保留作品位置，issues 是該作品內的相對欄位。
     const issues = [];
     const workBudget = () => ({ left: EXTRA_LIMIT, issues });
+    function normalizeWork(normalize, work, list, context) {
+      if (!legacyHints) return normalize(work, workBudget(), context);
+      // 每次只處理驗證器指出的那一筆，其他能力及可讀的新格式提示不受影響。
+      let candidate = work;
+      while (true) {
+        let owner;
+        const result = normalize(candidate, { ...workBudget(), onInvalidHint: value => { owner = value; } }, context);
+        if (result || !owner) return result;
+        const copy = preserveLegacyHint(owner, normalize === normalizeItem);
+        if (!copy) return null;
+        if (owner === candidate) candidate = copy;
+        else {
+          if (!candidate[list]?.includes(owner)) return null;
+          candidate = { ...candidate, [list]: candidate[list].map(entry => entry === owner ? copy : entry) };
+        }
+        issues.length = 0;
+      }
+    }
     const invalidList = kind => ({ ...invalid, path: kind, issues: [{ field: "", message: Array.isArray(source[kind])
       ? `每份資料庫最多可讀取 ${READ_COUNT_LIMITS()[kind]} 筆，請核對作品數量。` : "請用陣列 [ ] 列出作品，即使只有一筆也要加上方括號。" }] });
     function invalidWork(kind, index, duplicate) {
@@ -856,7 +906,7 @@ const createUserValidateLibrary = ({
     const ids = new Set();
     const result = [];
     for (const [index, item] of feats.entries()) {
-      const feat = normalizeFeat(item, workBudget());
+      const feat = normalizeWork(normalizeFeat, item, "effects");
       // 同名只在編輯視窗擋：存檔與匯入照常接受（ID 是 user-feat-…，不會撞；網站日後新增同名的內建專長時舊存檔仍讀得進來）。
       if (!feat || ids.has(feat.id)) return invalidWork("feats", index, feat);
       ids.add(feat.id);
@@ -866,7 +916,7 @@ const createUserValidateLibrary = ({
     if (!Array.isArray(classSource) || classSource.length > CLASS_LIMITS.classes) return invalidList("classes");
     const classes = new Map();
     for (const [index, item] of classSource.entries()) {
-      const record = normalizeClass(item, workBudget());
+      const record = normalizeWork(normalizeClass, item, "features");
       if (!record || classes.has(record.id)) return invalidWork("classes", index, record);
       classes.set(record.id, record);
     }
@@ -876,7 +926,7 @@ const createUserValidateLibrary = ({
     const perClass = new Map();
     const subclasses = [];
     for (const [index, item] of subclassSource.entries()) {
-      const subclass = normalizeSubclass(item, workBudget(), classes);
+      const subclass = normalizeWork(normalizeSubclass, item, "features", classes);
       if (!subclass || subclassIds.has(subclass.id)) return invalidWork("subclasses", index, subclass);
       perClass.set(subclass.class, (perClass.get(subclass.class) || 0) + 1);
       if (perClass.get(subclass.class) > SUBCLASS_LIMITS.perClass) {
@@ -892,7 +942,7 @@ const createUserValidateLibrary = ({
     const raceIds = new Set();
     const races = [];
     for (const [index, item] of raceSource.entries()) {
-      const race = normalizeRace(item, workBudget());
+      const race = normalizeWork(normalizeRace, item, "traits");
       if (!race || raceIds.has(race.id)) return invalidWork("races", index, race);
       raceIds.add(race.id);
       races.push(race);
@@ -921,7 +971,7 @@ const createUserValidateLibrary = ({
     const classOptionIds = new Set();
     const classOptions = [];
     for (const [index, item] of classOptionSource.entries()) {
-      const option = normalizeClassOption(item, workBudget());
+      const option = normalizeWork(normalizeClassOption, item);
       if (!option || classOptionIds.has(option.id)) return invalidWork("classOptions", index, option);
       classOptionIds.add(option.id);
       classOptions.push(option);
@@ -936,7 +986,7 @@ const createUserValidateLibrary = ({
         if (!Array.isArray(list) || list.length > ITEM_LIMITS.items) return invalidList(kind);
         const items = [];
         for (const [index, entry] of list.entries()) {
-          const item = normalizeItem(entry, workBudget());
+          const item = normalizeWork(normalizeItem, entry);
           if (!item || items.some(other => other.id === item.id)) return invalidWork(kind, index, item);
           if (items.some(other => other.name === item.name)) {
             invalidField({ issues }, "name", "與前面的物品同名。請為每件物品使用不同的名稱。");
@@ -956,7 +1006,7 @@ const createUserValidateLibrary = ({
         if (!Array.isArray(list) || list.length > OPTION_LIBRARY_LIMITS.libraries) return invalidList(kind);
         const libraries = [];
         for (const [index, item] of list.entries()) {
-          const entry = normalizeOptionLibrary(item, workBudget());
+          const entry = normalizeWork(normalizeOptionLibrary, item, "options");
           if (!entry || libraries.some(other => other.id === entry.id)) return invalidWork(kind, index, entry);
           const problem = optionLibraryClassReferenceProblem(entry, classes, subclasses);
           if (problem) return { ...invalid, path: `optionLibraries[${index}].${problem}` };

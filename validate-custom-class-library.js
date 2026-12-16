@@ -389,6 +389,45 @@ const unusedSpell = { ...craftedSpell, spellId: unusedSpellId, nameZh: "亮面�
 
 verifyUserValidation({ api, inside, own, readStored: () => stored });
 
+// 匯入問題要指回原始 JSON。即使單筆 hints 轉成 hint、專長各效果的提示合併檢查，也不改寫位置。
+{
+  const sample = makeWorkspaceLibrary();
+  const single = { panels: ["overview"] };
+  const mode = { feature: 1, options: [99] };
+  const set = { mode: "single", changeOn: "levelUp", itemSeq: 2,
+    items: [1, 2].map(n => ({ n, name: "潮向" + n, text: "潮向說明" })) };
+  const check = (kind, work, field, message) => {
+    const result = inspect({ version: 10, [kind]: [work] });
+    assert.equal(result.status, "invalid");
+    assert.equal(result.path, kind + "[0]");
+    assert.deepEqual(result.issues.map(issue => issue.field), [field]);
+    assert.match(result.issues[0].message, message);
+  };
+  const sub = sample.subclasses[0];
+  sub.features[0].optionSet = set;
+  for (const [bad, field, message] of [
+    [{ panels: ["other"] }, "panels", /overview/u],
+    [{ text: "字".repeat(121) }, "text", /120/u],
+    [{ while: "x", unless: "x" }, "unless", /while/u],
+    [{ modeCondition: { feature: 99, options: [1] } }, "modeCondition.feature", /來源/u],
+    [{ modeCondition: mode }, "modeCondition.options", /序號/u]
+  ]) {
+    sub.features[1].hints = [single, { ...single, ...bad }];
+    check("subclasses", sub, "features[1].hints[1]." + field, message);
+  }
+  const feat = sample.feats[0];
+  feat.optionSet = set;
+  feat.effects[0].hint = single;
+  feat.effects[1].hints = [{ ...single, modeCondition: mode }];
+  check("feats", feat, "effects[1].hints[0].modeCondition.options", /序號/u);
+  for (const [kind, rows] of [["classes", "features"], ["races", "traits"], ["optionLibraries", "options"], ["classOptions"], ["items"]]) {
+    const work = sample[kind][0];
+    const target = rows ? work[rows][1] : work;
+    target.hint = { ...single, while: "missing" };
+    check(kind, work, (rows ? rows + "[1]." : "") + "hint.while", /狀態/u);
+  }
+}
+
 {
   const original = stored;
   const mounted = own(api.getLibrary());

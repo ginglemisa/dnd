@@ -151,6 +151,7 @@ async function testConditionalHints(browser, url) {
     const rows = editor.locator(".user-content-hint-row");
     const add = editor.getByRole("button", { name: /新增跑團提示/u });
     const save = action(page, "儲存子職");
+    const errors = dialog(page).locator("#user-sc-error");
     const first = rows.nth(0);
     await first.getByLabel("跑團狀態").selectOption(state);
     await first.getByLabel("狀態條件").selectOption("unless");
@@ -158,10 +159,12 @@ async function testConditionalHints(browser, url) {
     await save.click();
     assert.equal(await first.getByLabel("依哪份清單？").getAttribute("aria-invalid"), "true");
     await first.getByLabel("漲潮").check();
+    assert.equal(await errors.innerText(), "");
+    assert.match(await first.innerText(), /選到任一項，且符合跑團狀態時才顯示這筆提示/u);
     await add.click();
     const second = rows.nth(1);
     await second.getByLabel("武器", { exact: true }).check();
-    await second.getByLabel("這筆提示的文字", { exact: true }).fill("退潮 {職業等級}。");
+    await second.getByLabel("提示文字", { exact: true }).fill("退潮 {職業等級}。");
     await second.getByLabel("依哪份清單？").selectOption("1");
     await second.getByLabel("退潮").check();
     await second.getByLabel("跑團狀態").selectOption(state);
@@ -170,7 +173,7 @@ async function testConditionalHints(browser, url) {
     const third = rows.nth(2);
     await third.getByLabel("武器", { exact: true }).check();
     await third.getByLabel("法術", { exact: true }).check();
-    await third.getByLabel("這筆提示的文字", { exact: true }).fill("任選潮向。");
+    await third.getByLabel("提示文字", { exact: true }).fill("任選潮向。");
     await third.getByLabel("跑團狀態").selectOption(state);
     for (const width of [320, 1280]) {
       await page.setViewportSize({ width, height: 812 });
@@ -188,8 +191,18 @@ async function testConditionalHints(browser, url) {
     await open();
     assert.equal(await rows.count(), 3);
     await add.click();
+    await add.click();
     await save.click();
     assert.match(await rows.last().innerText(), /請勾選至少一頁/u);
+    assert.equal(await errors.innerText(), "有 2 個欄位需要修正。");
+    await rows.nth(3).getByLabel("武器", { exact: true }).check();
+    assert.equal(await rows.nth(3).getByLabel("總覽", { exact: true }).getAttribute("aria-invalid"), null);
+    assert.doesNotMatch(await rows.nth(3).innerText(), /請勾選至少一頁/u);
+    assert.equal(await errors.innerText(), "有 1 個欄位需要修正。");
+    await errors.getByRole("button").click();
+    assert.ok(await rows.last().getByLabel("總覽", { exact: true }).evaluate(input => document.activeElement === input));
+    await rows.last().getByRole("button", { name: "移除提示 5" }).click();
+    assert.equal(await errors.innerText(), "");
     await rows.last().getByRole("button", { name: "移除提示 4" }).click();
     await save.click();
     await editor.waitFor({ state: "hidden" });
@@ -209,6 +222,18 @@ async function testConditionalHints(browser, url) {
     assert.deepEqual(await hints(), [["weapons", "退潮 7。", "ability"]]);
     assert.equal(await choice.inputValue(), source + "-o6");
     assert.deepEqual(await saved(), expected);
+    await open();
+    const parent = dialog(page).locator(".user-subclass-feature[open] .user-mode-condition").first();
+    await parent.getByLabel("依哪份清單？").selectOption("1");
+    await parent.getByLabel("漲潮").check();
+    assert.doesNotMatch(await first.innerText(), /這筆提示不會顯示/u);
+    assert.match(await second.innerText(), /這筆提示不會顯示。請勾選「漲潮」/u);
+    await parent.getByLabel("退潮").check();
+    assert.doesNotMatch(await second.innerText(), /這筆提示不會顯示/u);
+    await parent.getByLabel("退潮").uncheck();
+    await save.click();
+    await editor.waitFor({ state: "hidden" });
+    assert.deepEqual(await saved(), { ...expected, modeCondition: { feature: 1, options: [4] } }, "互斥提醒不阻擋儲存或修改提示");
     console.log("多筆跑團提示通過編輯、條件驗證、分頁、狀態切換及原選項還原。");
   } finally { await page.close(); }
 }

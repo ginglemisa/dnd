@@ -85,6 +85,39 @@ const createUserEditorFields = ({
     message.hidden = !text;
   }
 
+  // 提示列可以在儲存失敗後直接移除。只更新仍存在的錯誤和連結，不重新驗證或移動焦點。
+  function createFieldErrorSummary(content, summary, { individual = false } = {}) {
+    let errors = [];
+    function show(fields) {
+      errors = fields;
+      summary.replaceChildren();
+      if (!errors.length) return;
+      if (individual) summary.append(`有 ${errors.length} 個欄位需要修正：`);
+      errors.slice(0, individual ? 5 : 1).forEach(({ input, short, message }) => {
+        const link = element("button", "user-content-error-summary__link",
+          individual ? short || message : `有 ${errors.length} 個欄位需要修正。`);
+        link.type = "button";
+        link.addEventListener("click", () => {
+          input.scrollIntoView?.({ block: "center" });
+          input.focus();
+        });
+        summary.appendChild(link);
+      });
+    }
+    function refresh() {
+      if (!errors.length || !summary.querySelector(".user-content-error-summary__link")) return;
+      const remaining = errors.filter(({ input }) => content.contains(input) && input.getAttribute("aria-invalid") === "true");
+      if (remaining.length !== errors.length) show(remaining);
+    }
+    ["input", "change"].forEach(type => content.addEventListener(type, event => {
+      if (!event.target.closest(".user-content-hint")) return;
+      const details = event.target.closest("details[data-invalid]");
+      if (details && !details.querySelector('[aria-invalid="true"]')) details.removeAttribute("data-invalid");
+      refresh();
+    }));
+    return { show, refresh };
+  }
+
   // 貼上的字超過上限被截掉時，欄位下方說一聲（maxlength 會悄悄截斷）。
   function watchTruncation(input) {
     let truncated = false;
@@ -610,7 +643,7 @@ const createUserEditorFields = ({
   }
 
   return Object.freeze({
-    readResolutionField, tableCellFromInput, writeFailureMessage, counters, counter, fieldMessages,
+    readResolutionField, tableCellFromInput, writeFailureMessage, counters, counter, fieldMessages, createFieldErrorSummary,
     attachFieldMessage, setFieldMessage, textInput, englishNameField, numberInput, labeled, closeNameTips,
     attachNameTips, SPECIAL_GEAR_TIPS, attachInfoTip, selectInput, createCombinedUsesEditor, choice, compactCheck,
     compactLine, stripText, addSelect, dicePreviewText

@@ -103,9 +103,9 @@ async function verifyUserApplication(browser, url) {
     // 同一個選擇跨級影響法術與給予。新增連動後預設在數值頁提供捷徑，未選時只有共通法術。
     const windOnly = { feature: 1, options: [1] };
     const tideOnly = { feature: 1, options: [2] };
+    const hints = [{ panels: ["spells"], text: "乘風", modeCondition: windOnly }, { panels: ["spells"], text: "順流", modeCondition: tideOnly }];
     await saveOptions([tide, calm, revised], [
-      { n: 2, level: 2, name: "引航法術", text: "依航線取得法術。",
-        hints: [{ panels: ["spells"], text: "乘風", modeCondition: windOnly }, { panels: ["spells"], text: "順流", modeCondition: tideOnly }],
+      { n: 2, level: 2, name: "引航法術", text: "依航線取得法術。", hints,
         spellSeq: 3, spells: [
         { n: 1, spell: "light", use: "prepared" },
         { n: 2, spell: "gust-of-wind", use: "prepared", modeCondition: windOnly },
@@ -145,6 +145,8 @@ async function verifyUserApplication(browser, url) {
       await viewer.goto(address.href);
       const control = viewer.locator("#sheet-mode-" + feature);
       await control.waitFor({ state: "attached" });
+      assert.deepEqual(await viewer.evaluate(id => UserContent.getLibrary().classes.find(work => work.id === id)
+        .features.find(feature => feature.n === 2).hints, base.id), hints, "分享保留未選分支，只顯示目前符合的提示");
       assert.deepEqual(await readMode(viewer), windResult);
       assert.equal(await control.isDisabled(), true);
       assert.equal(await viewer.evaluate(([feature, value]) => UserContent.setSheetModeChoice(feature, value), [feature, second]), false);

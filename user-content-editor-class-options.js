@@ -20,7 +20,7 @@ const createUserEditorClassOptions = ({
   options: { classOptionById, classOptionsOfKind, builtinClassOptionNames, afterClassOptionChange },
   writes: { commitClassOption },
   fields: {
-    readResolutionField, writeFailureMessage, counters, counter, fieldMessages, setFieldMessage, textInput,
+    readResolutionField, writeFailureMessage, counters, counter, createFieldErrorSummary, fieldMessages, setFieldMessage, textInput,
     englishNameField, labeled, closeNameTips, attachNameTips, selectInput, choice, compactCheck, compactLine,
     dicePreviewText
   },
@@ -321,6 +321,7 @@ const createUserEditorClassOptions = ({
       if (target?.getAttribute?.("aria-invalid") === "true") clearFieldError(target);
       target?.closest?.(".user-content-grant__panel")?.querySelectorAll("[aria-invalid=\"true\"]").forEach(clearFieldError);
     }));
+    const errorSummary = createFieldErrorSummary(content, summaryLine);
     function showErrors(errors) {
       content.querySelectorAll("[aria-invalid]").forEach(clearFieldError);
       summaryLine.replaceChildren();
@@ -342,15 +343,7 @@ const createUserEditorClassOptions = ({
       });
       const other = errors.find(error => !error.input);
       if (other) summaryLine.textContent = other.message;
-      else if (fieldErrors.length) {
-        const link = element("button", "user-content-error-summary__link", `有 ${fieldErrors.length} 個欄位需要修正。`);
-        link.type = "button";
-        link.addEventListener("click", () => {
-          fieldErrors[0].input.scrollIntoView?.({ block: "center" });
-          fieldErrors[0].input.focus();
-        });
-        summaryLine.appendChild(link);
-      }
+      else errorSummary.show(fieldErrors);
       fieldErrors[0]?.input.focus();
       return false;
     }

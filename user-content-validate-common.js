@@ -337,37 +337,52 @@ const createUserValidateCommon = ({
   const tabletopHints = value => value.hints ?? (value.hint ? [value.hint] : []);
   const hintFields = rows => rows.length === 1 ? { hint: rows[0] } : rows.length ? { hints: rows } : {};
 
-  function normalizeTabletopHint(value, budget, stateIds, { allowMode = false } = {}) {
+  function normalizeTabletopHint(value, budget, stateIds, { allowMode = false, prefix = "" } = {}) {
+    const problem = (field, message) => {
+      budget.onInvalidHint?.(value);
+      return invalidField(budget, prefix + field, message);
+    };
     const result = {};
     if (value.summary !== undefined) {
       const summary = cleanText(value.summary, SUBCLASS_LIMITS.summary);
-      if (!summary) return null;
+      if (!summary) return problem("summary", `請填寫 1 至 ${SUBCLASS_LIMITS.summary} 字的摘要，或省略此欄位。`);
       result.summary = summary;
     }
     if (value.hint === undefined && value.hints === undefined) return result;
-    if (value.hint !== undefined && value.hints !== undefined) return null;
+    if (value.hint !== undefined && value.hints !== undefined) return problem("hints", "hint 和 hints 只能擇一填寫。");
     const rows = value.hints !== undefined ? value.hints : [value.hint];
-    if (!Array.isArray(rows) || !rows.length || rows.length > SUBCLASS_LIMITS.hints) return null;
+    if (!Array.isArray(rows) || !rows.length || rows.length > SUBCLASS_LIMITS.hints) {
+      return problem("hints", `請用陣列列出 1 至 ${SUBCLASS_LIMITS.hints} 筆提示。`);
+    }
     const hints = [];
-    for (const hint of rows) {
+    for (const [index, hint] of rows.entries()) {
+      const path = value.hints === undefined ? "hint" : `hints[${index}]`;
       const extras = takeExtras(hint, HINT_KEYS, budget);
-      if (!extras || !keyList(hint.panels, HINT_PANELS, Object.keys(HINT_PANELS).length)) return null;
+      if (!extras) return problem(path, "請用物件表示提示，並檢查額外欄位。");
+      if (!keyList(hint.panels, HINT_PANELS, Object.keys(HINT_PANELS).length)) {
+        return problem(path + ".panels", `請用陣列列出至少一個頁面，不可重複。可用 ${Object.keys(HINT_PANELS).join("、")}。`);
+      }
       const entry = { panels: Object.keys(HINT_PANELS).filter(panel => hint.panels.includes(panel)), ...extras };
       if (hint.text !== undefined) {
         entry.text = cleanText(hint.text, SUBCLASS_LIMITS.summary);
-        if (!entry.text) return null;
+        if (!entry.text) return problem(path + ".text", `請填寫 1 至 ${SUBCLASS_LIMITS.summary} 字的提示，或省略此欄位。`);
       }
-      if (hint.group !== undefined && !["defense", "ability"].includes(hint.group)) return null;
+      if (hint.group !== undefined && !["defense", "ability"].includes(hint.group)) return problem(path + ".group", "請填寫 defense 或 ability。");
       if (hint.group === "defense") entry.group = hint.group;
-      if (hint.while !== undefined && hint.unless !== undefined) return null;
+      if (hint.while !== undefined && hint.unless !== undefined) return problem(path + ".unless", "同一筆提示只能設定 while 或 unless 其中一種。");
       for (const key of ["while", "unless"]) {
         if (hint[key] === undefined) continue;
-        if (!stateIds.has(hint[key])) return null;
+        if (!stateIds.has(hint[key])) return problem(path + "." + key, "請填入這筆提示可用的跑團狀態 ID。");
         entry[key] = hint[key];
       }
       // 等所有能力與選項完成正規化後，由 validModeLinks 驗證並複製條件。
       if (hint.modeCondition !== undefined) {
-        if (!allowMode) return null;
+        if (!allowMode) return problem(path + ".modeCondition", "這類作品的提示不支援選項條件，請移除 modeCondition。");
+        // 單筆陣列會轉成 hint，專長效果會攤平。保留原欄位位置供稍後檢查引用。
+        if (budget.issues || budget.onInvalidHint) {
+          budget.hintErrors ??= new Map();
+          budget.hintErrors.set(entry, (suffix, message) => problem(path + ".modeCondition" + suffix, message));
+        }
         entry.modeCondition = hint.modeCondition;
       }
       hints.push(entry);

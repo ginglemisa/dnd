@@ -28,7 +28,7 @@ const createUserEditorOptionLibrary = ({
   },
   writes: { commitOptionLibrary },
   fields: {
-    readResolutionField, tableCellFromInput, writeFailureMessage, counters, counter, fieldMessages,
+    readResolutionField, tableCellFromInput, writeFailureMessage, counters, counter, createFieldErrorSummary, fieldMessages,
     attachFieldMessage, setFieldMessage, textInput, englishNameField, numberInput, labeled, closeNameTips,
     attachNameTips, selectInput, createCombinedUsesEditor, choice, compactLine, dicePreviewText
   },
@@ -885,7 +885,8 @@ const createUserEditorOptionLibrary = ({
         message.textContent = "";
       }
       counters.get(input)?.classList.remove("user-content-counter--invalid");
-      input.closest(".option-library-option")?.removeAttribute("data-invalid");
+      const option = input.closest(".option-library-option");
+      if (option && !option.querySelector('[aria-invalid="true"]')) option.removeAttribute("data-invalid");
       if (describedBy.has(input)) {
         const original = describedBy.get(input);
         if (original) input.setAttribute("aria-describedby", original);
@@ -898,6 +899,7 @@ const createUserEditorOptionLibrary = ({
       if (target?.getAttribute?.("aria-invalid") === "true") clearFieldError(target);
       target?.closest?.(".user-content-grant__panel")?.querySelectorAll("[aria-invalid=\"true\"]").forEach(clearFieldError);
     }));
+    const errorSummary = createFieldErrorSummary(content, summaryLine, { individual: true });
     function showErrors(errors) {
       content.querySelectorAll("[aria-invalid]").forEach(clearFieldError);
       summaryLine.replaceChildren();
@@ -924,18 +926,7 @@ const createUserEditorOptionLibrary = ({
       });
       const other = errors.find(error => !error.input);
       if (other) summaryLine.textContent = other.message;
-      else if (fieldErrors.length) {
-        summaryLine.appendChild(document.createTextNode(`有 ${fieldErrors.length} 個欄位需要修正：`));
-        fieldErrors.slice(0, 5).forEach(error => {
-          const link = element("button", "user-content-error-summary__link", error.short || error.message);
-          link.type = "button";
-          link.addEventListener("click", () => {
-            error.input.scrollIntoView?.({ block: "center" });
-            error.input.focus();
-          });
-          summaryLine.appendChild(link);
-        });
-      }
+      else errorSummary.show(fieldErrors);
       fieldErrors[0]?.input.focus();
       return false;
     }

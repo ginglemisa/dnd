@@ -24,7 +24,7 @@ const createUserEditorOrigins = ({
   catalogs: { raceById, builtinBackgroundNameList, MAGIC_INITIATE_ID, toolGroupOf, backgroundInUse },
   writes: { commitRace, refreshRaceSheet, commitBackground, refreshBackgroundSheet },
   fields: {
-    readResolutionField, writeFailureMessage, counters, counter, fieldMessages, attachFieldMessage,
+    readResolutionField, writeFailureMessage, counters, counter, createFieldErrorSummary, fieldMessages, attachFieldMessage,
     setFieldMessage, textInput, englishNameField, numberInput, labeled, closeNameTips, attachNameTips, selectInput,
     createCombinedUsesEditor, choice, compactCheck, compactLine
   },
@@ -386,16 +386,16 @@ const createUserEditorOrigins = ({
       attachNameTips(textField, text, { kind: "text", grantKeys: grantKeysOf });
       const stateChoices = () => [["這項特質的狀態", row.stateEditor?.enabled.checked
         ? [[`${draftId}-t${row.n}`, (cleanToggleStateLabel(row.stateEditor.label.value) || "未命名狀態") + "中"]] : []], ...defaultStateChoices()];
+      row.condition = createModeConditionEditor({ id: `ur-trait-${index}`, value: value.modeCondition, getLevel: () => Number(level.value),
+        getModeSources: () => getModeSources().filter(source => source.n !== row.n), onModeChange: syncModes });
       row.hintEditor = createHintEditor({ prefix: "ur-trait-hint", nextIndex, value, tipsGrantKeys: grantKeysOf, stateChoices,
-        modeOptions: { createModeConditionEditor, getModeSources, onModeChange: syncModes }, getLevel: () => Number(level.value) });
+        modeOptions: { createModeConditionEditor, getModeSources, parentCondition: row.condition, onModeChange: syncModes }, getLevel: () => Number(level.value) });
       row.grantEditor = createGrantEditor({ prefix: `ur-t${index}`, nextIndex, grants0: value.grants || {}, hideGrantLine: value.hideGrantLine === true,
         grantLineText: "在種族頁列出給予摘要（僅影響顯示）",
         baseNote: "角色等級達到這項特質的取得等級才生效。", pickNote: "角色在角色能力的種族頁這項特質下方選。" });
       row.stateGrantEditor = createStateGrantEditor({ prefix: "ur-t" + index, nextIndex, value: value.stateGrants, stateChoices });
       row.optionEditor = createFeatureOptionEditor({ prefix: "ur", index, nextIndex, value, level,
         singleOnly: true, ownerLabel: "特質", onModeChange: syncModes });
-      row.condition = createModeConditionEditor({ id: `ur-trait-${index}`, value: value.modeCondition, getLevel: () => Number(level.value),
-        getModeSources: () => getModeSources().filter(source => source.n !== row.n), onModeChange: syncModes });
       row.spellEditor = createSpellGrantEditor({ prefix: `ur-t${index}`, kind: "race", value, nextIndex, minLevel: () => Number(level.value) || 1,
         modeOptions: { createModeConditionEditor, getModeSources, onModeChange: syncModes },
         getLocalResources: () => useTargets(row),
@@ -497,6 +497,7 @@ const createUserEditorOrigins = ({
       if (target?.getAttribute?.("aria-invalid") === "true") clearFieldError(target);
       target?.closest?.(".user-content-grant__panel")?.querySelectorAll("[aria-invalid=\"true\"]").forEach(clearFieldError);
     }));
+    const errorSummary = createFieldErrorSummary(content, summaryLine);
     function showErrors(errors) {
       clearErrors();
       const actions = content.closest(".app-dialog__surface")?.querySelector(".app-dialog__actions");
@@ -522,15 +523,7 @@ const createUserEditorOrigins = ({
       });
       const other = errors.find(error => !error.input);
       if (other) summaryLine.textContent = other.message;
-      else if (fieldErrors.length) {
-        const link = element("button", "user-content-error-summary__link", `有 ${fieldErrors.length} 個欄位需要修正。`);
-        link.type = "button";
-        link.addEventListener("click", () => {
-          fieldErrors[0].input.scrollIntoView?.({ block: "center" });
-          fieldErrors[0].input.focus();
-        });
-        summaryLine.appendChild(link);
-      }
+      else errorSummary.show(fieldErrors);
       fieldErrors[0]?.input.focus();
       return false;
     }

@@ -371,20 +371,23 @@ const createUserValidateClasses = ({
   }
 
   // 條件只讀同一作品內已取得的單選。來源本身不得有條件，避免循環或隱藏的選項仍然生效。
-  function validModeLinks(features) {
+  function validModeLinks(features, budget) {
     const sources = new Map(features.map(feature => [feature.n, feature]));
     return features.every(feature => {
       const valid = (row, level) => {
         const condition = row.modeCondition;
         if (condition === undefined) return true;
-        if (!onlyKeys(condition, ["feature", "options"]) || !feature.name) return false;
+        const problem = budget.hintErrors?.get(row);
+        if (!onlyKeys(condition, ["feature", "options"]) || !feature.name) return problem?.("", "請用物件指定 feature 和 options，不可加入其他欄位。") ?? false;
         const source = sources.get(condition.feature);
         const ids = condition.options;
         const validSource = source && source !== row && source.level <= level
-          && source.modeCondition === undefined && !source.armorMode && source.optionSet?.mode === "single"
-          && Array.isArray(ids) && ids.length > 0 && ids.length <= source.optionSet.items.length
-          && new Set(ids).size === ids.length && ids.every(n => source.optionSet.items.some(item => item.n === n));
-        if (!validSource) return false;
+          && source.modeCondition === undefined && !source.armorMode && source.optionSet?.mode === "single";
+        if (!validSource) return problem?.(".feature", "請填入同級或更早取得的單選來源序號 n，專長填 1。來源不能附帶條件或綁定護甲。") ?? false;
+        if (!Array.isArray(ids) || !ids.length || ids.length > source.optionSet.items.length
+          || new Set(ids).size !== ids.length || !ids.every(n => source.optionSet.items.some(item => item.n === n))) {
+          return problem?.(".options", "請用陣列列出該清單中至少一個選項的序號 n，不可重複。") ?? false;
+        }
         row.modeCondition = { feature: condition.feature, options: [...ids] };
         return true;
       };
@@ -479,9 +482,14 @@ const createUserValidateClasses = ({
       const feature = features[index];
       const supplement = feature.name === "";
       total += feature.text.length;
-      const tips = normalizeTabletopHint(item, budget, stateIds, { allowMode: true });
+      const tips = normalizeTabletopHint(item, budget, stateIds, { allowMode: true, prefix: `features[${index}].` });
       // 補充段落沒有標題：不能有跑團提示與給予。
-      if (!tips || (supplement && (tips.summary || tips.hint || tips.hints || item.grants !== undefined || item.stateGrants !== undefined || item.state !== undefined))) return null;
+      if (!tips) return null;
+      if (supplement && (tips.summary || tips.hint || tips.hints)) {
+        budget.onInvalidHint?.(item);
+        return invalidField(budget, `features[${index}]`, "補充段落不能設定摘要或跑團提示，請填寫能力名稱或移除提示設定。");
+      }
+      if (supplement && (item.grants !== undefined || item.stateGrants !== undefined || item.state !== undefined)) return null;
       Object.assign(feature, tips);
       copyFeatureCondition(feature, item);
       if (item.optionSetSeq !== undefined && (item.optionSet !== undefined || !copySingleOptions(feature, item, budget))) return null;
@@ -532,7 +540,7 @@ const createUserValidateClasses = ({
       Object.assign(feature, granted);
       Object.assign(feature, featureExtras);
     }
-    if (!validModeLinks(features) || total > SUBCLASS_LIMITS.subclassText || optionTotal > SUBCLASS_LIMITS.optionTextTotal) return null;
+    if (!validModeLinks(features, budget) || total > SUBCLASS_LIMITS.subclassText || optionTotal > SUBCLASS_LIMITS.optionTextTotal) return null;
     let intro = "";
     if (value.intro !== undefined) {
       intro = cleanText(value.intro, SUBCLASS_LIMITS.intro);
@@ -783,7 +791,7 @@ const createUserValidateClasses = ({
     const features = [];
     const numbers = new Set();
     let optionTotal = 0;
-    for (const source of value.features) {
+    for (const [index, source] of value.features.entries()) {
       const featureExtras = takeExtras(source, CLASS_FEATURE_KEYS, budget);
       if (!featureExtras || CLASS_UNSUPPORTED_FEATURE_KEYS.some(key => source[key] !== undefined)
         || !Number.isInteger(source.n) || source.n < 1 || source.n > value.featureSeq || numbers.has(source.n)
@@ -791,7 +799,7 @@ const createUserValidateClasses = ({
       numbers.add(source.n);
       const featureName = cleanName(source.name);
       const text = cleanText(source.text, CLASS_LIMITS.featureText);
-      const tips = normalizeTabletopHint(source, budget, stateIds, { allowMode: true });
+      const tips = normalizeTabletopHint(source, budget, stateIds, { allowMode: true, prefix: `features[${index}].` });
       if (!featureName || !text || !tips) return null;
       const feature = { n: source.n, level: source.level, name: featureName, text, ...tips, ...featureExtras };
       copyFeatureCondition(feature, source);
@@ -923,7 +931,7 @@ const createUserValidateClasses = ({
       multiclass: { ...(multiclassProficiencies ? { proficiencies: multiclassProficiencies } : {}), ...(multiclassSkills ? { skills: multiclassSkills } : {}) },
       subclassLevels: [...levels], spellcasting, featureSeq: value.featureSeq, features, ...(equipment ? { equipment } : {}),
       ...(table.length ? { table } : {}), ...(value.tableSeq !== undefined ? { tableSeq: value.tableSeq } : {}), ...extras };
-    if (!validModeLinks(features) || optionTotal > SUBCLASS_LIMITS.optionTextTotal || features.reduce((count, feature) => count + feature.text.length, 0) > CLASS_LIMITS.text
+    if (!validModeLinks(features, budget) || optionTotal > SUBCLASS_LIMITS.optionTextTotal || features.reduce((count, feature) => count + feature.text.length, 0) > CLASS_LIMITS.text
       || features.some(feature => feature.actions?.some(action => !subclassActionUseValid(record, feature, action))
         || !subclassActionUseValid(record, feature, { use: feature.state?.start?.use, level: feature.level }))) return null;
     return record;

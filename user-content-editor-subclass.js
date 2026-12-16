@@ -28,7 +28,7 @@ const createUserEditorSubclass = ({
   characterClasses: { classById, subclassById, classStores },
   writes: { commitSubclass, refreshSubclassSheet },
   fields: {
-    writeFailureMessage, counters, counter, fieldMessages, attachFieldMessage, setFieldMessage, textInput,
+    writeFailureMessage, counters, counter, createFieldErrorSummary, fieldMessages, attachFieldMessage, setFieldMessage, textInput,
     englishNameField, labeled, closeNameTips, attachNameTips, selectInput, choice, compactLine
   },
   grantEditor: { grantExpanders, createGrantEditor },
@@ -333,7 +333,7 @@ const createUserEditorSubclass = ({
       if (!castingOn.input.checked) {
         castingBox.querySelectorAll("[aria-invalid]").forEach(clearFieldError);
         castingMessages.replaceChildren();
-        refreshErrorSummary();
+        errorSummary.refresh();
       }
       syncCasting();
     });
@@ -540,7 +540,7 @@ const createUserEditorSubclass = ({
       row.stateGrantEditor = createStateGrantEditor({ prefix: "user-sc-f" + index, nextIndex, value: value.stateGrants, stateChoices: subclassStateChoices });
       row.condition = createModeConditionEditor({ id: "user-sc-condition-" + index, value: value.modeCondition,
         getModeSources: () => getModeSources().filter(entry => entry.n !== row.n), getLevel: () => Number(level.value), onModeChange: syncModes });
-      const modeOptions = { createModeConditionEditor, getModeSources, getFeatureMode: row.condition.selected, onModeChange: syncModes };
+      const modeOptions = { createModeConditionEditor, getModeSources, getFeatureMode: row.condition.selected, parentCondition: row.condition, onModeChange: syncModes };
       row.hintEditor = createHintEditor({ prefix: "user-sc-feature-hint", nextIndex, value, tipsGrantKeys: grantKeysOf, tipsContext: editorContext,
         stateChoices: subclassStateChoices, modeOptions, getLevel: () => Number(level.value) });
       // 子職法術（5b）：預設「角色卡的施法屬性（職業）」「始終準備」。
@@ -714,6 +714,7 @@ const createUserEditorSubclass = ({
       if (target?.getAttribute?.("aria-invalid") === "true") clearFieldError(target);
       target?.closest?.(".user-content-grant__panel")?.querySelectorAll("[aria-invalid=\"true\"]").forEach(clearFieldError);
     }));
+    const errorSummary = createFieldErrorSummary(content, summaryLine);
     function showErrors(errors) {
       clearErrors();
       const actions = content.closest(".app-dialog__surface")?.querySelector(".app-dialog__actions");
@@ -746,33 +747,11 @@ const createUserEditorSubclass = ({
       });
       const other = errors.find(error => !error.input);
       if (other) summaryLine.textContent = other.message;
-      else if (fieldErrors.length) {
-        const link = element("button", "user-content-error-summary__link", `有 ${fieldErrors.length} 個欄位需要修正。`);
-        link.type = "button";
-        link.addEventListener("click", () => {
-          fieldErrors[0].input.scrollIntoView?.({ block: "center" });
-          fieldErrors[0].input.focus();
-        });
-        summaryLine.appendChild(link);
-      }
+      else errorSummary.show(fieldErrors);
       fieldErrors[0]?.input.focus();
       return false;
     }
     const fail = message => showErrors([{ message }]);
-    // 部分欄位的錯誤被清掉後（施法區塊取消勾選）重算底部摘要：還有標錯的欄位時更新數量、點了捲到第一個，沒有時清掉。
-    function refreshErrorSummary() {
-      if (!summaryLine.querySelector(".user-content-error-summary__link")) return;
-      const remaining = Array.from(content.querySelectorAll('[aria-invalid="true"]'));
-      summaryLine.replaceChildren();
-      if (!remaining.length) return;
-      const link = element("button", "user-content-error-summary__link", `有 ${remaining.length} 個欄位要修正`);
-      link.type = "button";
-      link.addEventListener("click", () => {
-        remaining[0].scrollIntoView?.({ block: "center" });
-        remaining[0].focus();
-      });
-      summaryLine.appendChild(link);
-    }
 
     function readDraft() {
       const errors = [];

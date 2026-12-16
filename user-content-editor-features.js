@@ -163,7 +163,8 @@ const createUserEditorFeatures = ({
   }
 
   // 全部欄位建立後再同步。來源或選項被刪除時保留勾選，讓作者明確修正。
-  function createModeConditionEditor({ id, value, getModeSources, getLevel = () => 1, onModeChange = () => {}, mainClass = false }) {
+  function createModeConditionEditor({ id, value, getModeSources, getLevel = () => 1, onModeChange = () => {}, mainClass = false,
+    hintState, parentCondition }) {
     const box = element("div", "user-content-compact user-mode-condition");
     const source = selectInput(id + "-source", [], "");
     const sourceLine = compactLine("依哪份清單？", source);
@@ -172,13 +173,16 @@ const createUserEditorFeatures = ({
     sourceLine.line.appendChild(attachFieldMessage(source));
     const checks = element("div", "user-content-ticks");
     checks.setAttribute("role", "group");
-    checks.setAttribute("aria-label", "玩家選到哪一項時生效？");
+    checks.setAttribute("aria-label", hintState ? "選到哪一項時顯示這筆提示？" : "玩家選到哪一項時生效？");
     const choiceLine = compactLine("適用選項", checks);
-    choiceLine.body.appendChild(element("span", "user-content-note", "玩家選到其中一項才會生效。"));
+    const note = element("span", "user-content-note", "玩家選到其中一項才會生效。");
+    if (hintState) note.setAttribute("aria-live", "polite");
+    choiceLine.body.appendChild(note);
     box.hidden = true;
     let feature = value?.feature || 0;
     let options = [...(value?.options || [])];
     let lastItems = "";
+    const optionName = (item, index) => item.name || "選項 " + (index + 1);
     const sources = () => getModeSources().filter(entry => entry.level <= getLevel() && entry.items.length);
     function sync() {
       const available = sources();
@@ -195,13 +199,24 @@ const createUserEditorFeatures = ({
       source.value = feature ? String(feature) : "";
       source.title = source.selectedOptions[0]?.textContent || "";
       choiceLine.line.hidden = !current;
+      if (hintState && current) {
+        const parent = parentCondition?.selection();
+        const allowed = parent?.feature === feature ? current.items.filter(item => parent.options.includes(item.n)) : [];
+        const conflict = allowed.length > 0 && options.length > 0 && !allowed.some(item => options.includes(item.n));
+        const names = allowed.map(item => optionName(item, current.items.indexOf(item)));
+        const message = conflict ? `這筆提示不會顯示。請勾選「${names.join("」或「")}」，或選「不限制選項」。`
+          : hintState() ? "選到任一項，且符合跑團狀態時才顯示這筆提示。" : "選到任一項才顯示這筆提示。";
+        note.classList.toggle("user-subclass-options__warning", conflict);
+        if (note.textContent !== message) note.textContent = message;
+      }
       const items = current ? [...current.items, ...options.filter(n => !current.items.some(item => item.n === n))
         .map(n => ({ n, name: "已刪除，請取消勾選" }))] : [];
       const signature = JSON.stringify([feature, items]);
       if (signature === lastItems) return;
       lastItems = signature;
-      checks.replaceChildren(...items.map(({ n, name }, index) => {
-        const { label, input } = compactCheck(id + "-item-" + n, String(n), options.includes(n), name || "選項 " + (index + 1));
+      checks.replaceChildren(...items.map((item, index) => {
+        const { n } = item;
+        const { label, input } = compactCheck(id + "-item-" + n, String(n), options.includes(n), optionName(item, index));
         input.addEventListener("change", () => {
           options = input.checked ? [...options, n] : options.filter(value => value !== n);
           if (options.length && options.every(n => current.items.some(item => item.n === n))) {
@@ -220,7 +235,7 @@ const createUserEditorFeatures = ({
       onModeChange();
     });
     const editor = {
-      box, sync, selected: () => feature,
+      box, sync, selected: () => feature, selection: () => ({ feature, options: [...options] }),
       read(flag = () => {}) {
         if (!feature) return {};
         const current = sources().find(entry => entry.n === feature);
@@ -229,7 +244,7 @@ const createUserEditorFeatures = ({
           : "請改選同級或更早取得的選項清單，或選「不限制選項」。", source);
         else if (!options.length) flag("請至少勾選一個適用選項。", source);
         else if (options.some(n => !current.items.some(item => item.n === n))) flag("請取消勾選已刪除的選項。", source);
-        return { modeCondition: { feature, options: [...options] } };
+        return { modeCondition: editor.selection() };
       }
     };
     return mainClass ? withGrantFieldValidation(editor) : editor;

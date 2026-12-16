@@ -712,6 +712,10 @@ async function verifyJsonImportErrors(browser, url) {
       [{ ...format, type: "library", version: 99, library }, /最外層 version/u],
       [{ ...format, type: "library", library: [] }, /library.*物件/u],
       [{ version, subclasses: {} }, /subclasses.*陣列/u],
+      [{ version, feats: [{ id: "user-feat-hint0001", type: "origin", name: "觀潮", effects: [
+        { name: "潮聲", text: "private-note", hints: [{ panels: ["overview"] },
+          { panels: ["skills"], modeCondition: { feature: 1, options: [1] } }] }
+      ] }] }, /feats\[0\].*effects\[0\]\.hints\[1\]\.modeCondition\.feature.*單選/su],
       [{ __userContent: { version, feats: [{ id: "invalid-code" }] } }, /__userContent\.feats\[0\].*user-feat-/su],
       [library, /請檢查 subclasses\[0\].*user-sc-/su]
     ]) {

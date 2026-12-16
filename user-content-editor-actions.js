@@ -18,7 +18,7 @@ const createUserEditorActions = ({
   },
   effects: { getUserTextValues, nameWord, element },
   fields: {
-    readResolutionField, counter, attachFieldMessage, textInput, numberInput, labeled, attachNameTips, selectInput,
+    readResolutionField, counter, attachFieldMessage, setFieldMessage, textInput, numberInput, labeled, attachNameTips, selectInput,
     createCombinedUsesEditor, choice, compactCheck, compactLine, stripText, dicePreviewText
   },
   grantEditor: { createGrantEditor }
@@ -787,13 +787,14 @@ const createUserEditorActions = ({
     box.appendChild(element("legend", "", "跑團提示（選填）"));
     const summary = textInput(`${prefix}-summary-${index}`, value.summary || "", SUBCLASS_LIMITS.summary);
     const summaryCounter = counter(summary, () => SUBCLASS_LIMITS.summary);
-    const summaryField = labeled("摘要", summary, summaryCounter.output);
+    const summaryField = labeled("共用摘要", summary, summaryCounter.output);
     attachNameTips(summaryField, summary, { kind: "text", grantKeys: tipsGrantKeys, context: tipsContext });
     summaryField.appendChild(element("p", "user-content-note", "留空時顯示完整說明。"));
     const list = element("div", "user-content-list");
     const add = element("button", "user-content-add", "＋ 新增跑團提示");
     add.type = "button";
-    box.append(summaryField, list, element("p", "user-content-note", `至少勾選一頁才會在跑團顯示，標題使用${titleName}。`));
+    const note = element("p", "user-content-note");
+    box.append(summaryField, list, note);
     const rows = [];
     let sequence = 0;
 
@@ -803,6 +804,11 @@ const createUserEditorActions = ({
         row.title.textContent = "提示 " + (i + 1);
         row.wrap.setAttribute("aria-label", row.title.textContent);
         row.remove.setAttribute("aria-label", "移除提示 " + (i + 1));
+        const first = row.panels[0].input;
+        if (first.hasAttribute("aria-invalid") && (row.panels.some(check => check.input.checked) || (!multiple && !row.enabled()))) {
+          first.removeAttribute("aria-invalid");
+          setFieldMessage(first, "");
+        }
         if (multiple || row.enabled()) {
           if (!row.head.parentNode) {
             row.wrap.prepend(row.head);
@@ -814,7 +820,9 @@ const createUserEditorActions = ({
         }
         row.groupLine.hidden = !row.panels.some(({ input }) => input.checked && ["overview", "skills"].includes(input.value));
       });
-      if (!multiple && !rows[0].enabled()) add.remove();
+      const empty = !multiple && !rows[0].enabled();
+      note.textContent = (empty ? "先勾選頁面，再設定文字和條件。" : "") + `標題使用${titleName}。`;
+      if (empty) add.remove();
       else if (!add.parentNode) list.after(add);
       add.disabled = rows.length >= SUBCLASS_LIMITS.hints;
       add.textContent = add.disabled ? `最多 ${SUBCLASS_LIMITS.hints} 筆提示` : "＋ 新增跑團提示";
@@ -840,8 +848,8 @@ const createUserEditorActions = ({
       const fields = element("div", "user-content-hint-fields");
       const text = textInput(prefix + "-text-" + key, hint.text, SUBCLASS_LIMITS.summary, { multiline: true });
       text.rows = 2;
-      text.placeholder = "留空沿用摘要或完整說明";
-      const textField = labeled("這筆提示的文字", text, counter(text, () => SUBCLASS_LIMITS.summary).output);
+      text.placeholder = "留空用共用摘要，沒有摘要就用完整說明";
+      const textField = labeled("提示文字", text, counter(text, () => SUBCLASS_LIMITS.summary).output);
       attachNameTips(textField, text, { grantKeys: tipsGrantKeys, context: tipsContext });
       const group = selectInput(prefix + "-group-" + key, [["ability", "能力提醒"], ["defense", "防禦"]], hint.group || "ability");
       group.classList.add("user-content-hint-group");
@@ -857,10 +865,10 @@ const createUserEditorActions = ({
         stateLine.line.hidden = picker.select.options.length <= 1;
         when.hidden = !picker.select.value;
       };
-      picker.select.addEventListener("change", syncState);
-      syncState();
       const condition = modeOptions?.createModeConditionEditor({ ...modeOptions, getLevel,
-        id: prefix + "-condition-" + key, value: hint.modeCondition });
+        id: prefix + "-condition-" + key, value: hint.modeCondition, hintState: () => picker.select.value });
+      picker.select.addEventListener("change", () => { syncState(); condition?.sync(); });
+      syncState();
       fields.append(textField, groupLine);
       if (condition) fields.appendChild(condition.box);
       fields.appendChild(stateLine.line);
@@ -895,6 +903,7 @@ const createUserEditorActions = ({
         if (!rows.length) addRow();
         refresh();
         modeOptions?.onModeChange();
+        box.dispatchEvent(new Event("change", { bubbles: true }));
         (rows[i] || rows[i - 1]).panels[0].input.focus();
       });
       return row;
@@ -904,6 +913,8 @@ const createUserEditorActions = ({
     if (saved.length) saved.forEach(addRow);
     else addRow();
     refresh();
+    const syncModes = () => rows.forEach(row => row.condition?.sync());
+    modeOptions?.parentCondition?.box.addEventListener("change", syncModes);
     add.addEventListener("click", () => {
       const row = addRow();
       refresh();
@@ -913,11 +924,11 @@ const createUserEditorActions = ({
     return {
       box,
       syncStates: () => rows.forEach(row => row.syncState()),
-      syncModes: () => rows.forEach(row => row.condition?.sync()),
+      syncModes,
       modeReferences: () => rows.map(row => row.condition?.selected()).filter(Boolean),
       read(flag, stripControls) {
         const text = stripControls(summary.value).trim();
-        if (!text && summary.value.length) flag("摘要不能只有空白；不填就用整段說明。", summary);
+        if (!text && summary.value.length) flag("共用摘要不能只有空白，留空可用完整說明。", summary);
         return { ...(text ? { summary: text } : {}), ...hintFields(rows.flatMap(row => row.read(flag, stripControls))) };
       },
       setDisabled(disabled) {

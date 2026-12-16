@@ -29,7 +29,7 @@ const createUserEditorFeat = ({
   catalogs: { backgroundsUsingFeat },
   writes: { refreshSheet, commitFeat },
   fields: {
-    readResolutionField, writeFailureMessage, counters, counter, fieldMessages, attachFieldMessage,
+    readResolutionField, writeFailureMessage, counters, counter, createFieldErrorSummary, fieldMessages, attachFieldMessage,
     setFieldMessage, textInput, englishNameField, numberInput, labeled, closeNameTips, attachNameTips, selectInput,
     createCombinedUsesEditor, choice, compactCheck, stripText, addSelect
   },
@@ -731,6 +731,7 @@ const createUserEditorFeat = ({
         .forEach(group => group?.querySelectorAll("[aria-invalid=\"true\"]").forEach(clearFieldError));
     }));
 
+    const errorSummary = createFieldErrorSummary(content, summary);
     function showErrors(errors) {
       clearErrors();
       const actions = content.closest(".app-dialog__surface")?.querySelector(".app-dialog__actions");
@@ -750,15 +751,7 @@ const createUserEditorFeat = ({
       });
       const other = errors.find(error => !error.input);
       if (other) summary.textContent = other.message;
-      else if (fieldErrors.length) {
-        const link = element("button", "user-content-error-summary__link", `有 ${fieldErrors.length} 個欄位需要修正。`);
-        link.type = "button";
-        link.addEventListener("click", () => {
-          fieldErrors[0].input.scrollIntoView?.({ block: "center" });
-          fieldErrors[0].input.focus();
-        });
-        summary.appendChild(link);
-      }
+      else errorSummary.show(fieldErrors);
       fieldErrors[0]?.input.focus();
       return false;
     }

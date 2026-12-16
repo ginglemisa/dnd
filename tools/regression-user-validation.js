@@ -111,6 +111,47 @@ function verifyUserValidation({ api, inside, own, readStored }) {
   legacyHint.version = 9;
   legacyHint.classes[0].features[0].hint = single;
   assert.deepEqual(own(api.inspectLibrary(inside(legacyHint)).library.classes), legacyHint.classes);
+  // 9 版的同名額外欄位可能與新版不相容。只搬動出錯的那一項，單筆舊設定照常顯示。
+  const oldHint = (fields, rest = {}) => ({ version: 9, feats: [{ id: feat.id, name: "潮間帶", type: "origin",
+    effects: [{ name: "觀潮", text: "辨認潮向。", ...fields }, { name: "聽潮", text: "聆聽。", ...rest }] }] });
+  const readable = { hints: [{ ...single, unless: "barbarian-rage" }, { ...single, text: "狂暴時", while: "barbarian-rage" }] };
+  const longText = "字".repeat(121);
+  const mixed = oldHint({ hint: { ...single, text: longText, TEXT: "先前的值", unless: "未知", group: "defense" }, hints: [] }, readable);
+  const raw = inside(mixed);
+  const restored = api.inspectLibrary(raw);
+  assert.equal(restored.status, "ok");
+  assert.deepEqual(own(restored.library.feats[0].effects[0]), { name: "觀潮", text: "辨認潮向。",
+    hint: { ...single, Text: longText, TEXT: "先前的值", UNLESS: "未知", group: "defense" }, HINTS: [] });
+  assert.deepEqual(own(restored.library.feats[0].effects[1].hints), readable.hints);
+  assert.deepEqual(own(raw), mixed);
+  assert.deepEqual(own(api.normalizeLibrary(restored.library)), own(restored.library));
+  assert.deepEqual(own(api.planMerge(null, raw).library), own(restored.library));
+  reject({ ...mixed, version: api.VERSION }, "新版不套用舊提示的相容處理");
+  const brokenMode = { feature: 42, options: [7] };
+  const oldModes = oldHint({ hint: { ...single, modeCondition: brokenMode } }, { hints: { note: "舊註記" } });
+  oldModes.items = [{ ...works.items[0], hint: { ...single, while: "未知" } }];
+  const migrated = own(api.inspectLibrary(inside(oldModes)).library);
+  assert.deepEqual(migrated.feats[0].effects[0].hint, { ...single, MODECONDITION: brokenMode });
+  assert.deepEqual(migrated.feats[0].effects[1].HINTS, { note: "舊註記" });
+  assert.deepEqual(migrated.items[0].hint, { ...single, WHILE: "未知" });
+  const unsupported = { version: 9,
+    subclasses: [{ id: works.subclasses[0].id, class: "fighter", name: "潮衛", shortName: "潮衛", featureSeq: 2,
+      features: [{ n: 1, level: 3, name: "看潮", text: "觀察。" }, { n: 2, level: 3, name: "", text: "補充。", hints: [single] }] }],
+    classOptions: [{ id: works.classOptions[0].id, kind: "metamagic", name: "潮音", text: "共鳴。", cost: 1, hints: [single] }] };
+  const inactive = own(api.inspectLibrary(inside(unsupported)).library);
+  for (const row of [inactive.subclasses[0].features[1], inactive.classOptions[0]]) {
+    assert.deepEqual(row.HINTS, [single]);
+    assert.equal(row.hint, undefined);
+    assert.equal(row.hints, undefined);
+  }
+  const full = "字".repeat(8000 - JSON.stringify({ text: "" }).length);
+  assert.equal(api.inspectLibrary(inside(oldHint({ hint: { ...single, text: full } }))).status, "ok");
+  reject(oldHint({ hint: { ...single, text: full + "字" } }), "舊提示額外欄位不得超額");
+  reject(oldHint({ hints: { constructor: {} } }), "舊提示不得藏危險鍵");
+  reject(oldHint({ hint: { ...single, while: "未知", unless: "未知" } }), "專長的 while 在舊版也須有效");
+  reject(oldHint({ hint: { panels: [], text: longText } }), "舊提示仍須指定頁面");
+  const otherError = reject(oldHint({ hints: [] }, { name: "" }), "提示以外的無效欄位照常拒絕");
+  assert.deepEqual(otherError.issues.map(issue => issue.field), ["effects[1].name"]);
   for (const hints of [[], null, {}, [null], Array(9).fill(single), [{ panels: [] }], [{ panels: ["overview", "overview"] }],
     [{ panels: ["actions"] }], [{ ...single, group: "x" }], [{ ...single, text: " " }], [{ ...single, text: "字".repeat(121) }],
     [{ ...single, unless: "missing" }], [{ ...single, while: state, unless: state }], [{ ...single, future: "x".repeat(8100) }],

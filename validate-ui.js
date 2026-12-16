@@ -13149,9 +13149,9 @@ async function verifyUserItems(browser, url) {
     assert.deepEqual(await itemMenu(), [[...plainEffects, ...commonBonuses, "法術加值", "屬性值"], 0],
       "a shield can grant character bonuses, including an alternative unarmored AC");
     await editor.getByRole("button", { name: "奇物" }).click();
-    // 共用的跑團提示元件（全站一起改的文案）：「摘要」下面一行「留空時顯示完整說明。」，最後一行寫標題用物品名稱。
+    // 尚未選頁面時，先說明共用摘要及如何開始設定提示。
     await editor.getByText("效果、次數與跑團設定（選填）", { exact: true }).click();
-    assert.match(await editor.locator(".user-content-hint").innerText(), /摘要[\s\S]*留空時顯示完整說明。[\s\S]*至少勾選一頁才會在跑團顯示，標題使用物品名稱。/u, "the shared tabletop hint wording");
+    assert.match(await editor.locator(".user-content-hint").innerText(), /共用摘要[\s\S]*留空時顯示完整說明。[\s\S]*先勾選頁面，再設定文字和條件。標題使用物品名稱。/u, "the shared tabletop hint wording");
     await editor.locator("#user-item-name").fill("夜梟護符");
     await editor.getByRole("button", { name: "儲存物品" }).click();
     assert.equal(await editor.locator("#user-item-name-message").textContent(), "資料庫裡已有同名的自創物品，請換一個名稱。");
