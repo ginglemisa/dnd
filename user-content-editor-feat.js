@@ -157,12 +157,14 @@ const createUserEditorFeat = ({
       const name = textInput(`user-feat-effect-name-${index}`, effect.name, LIMITS.name);
       const nameCounter = counter(name, () => LIMITS.name);
       const text = textInput(`user-feat-effect-text-${index}`, effect.text, LIMITS.effectText, { multiline: true });
-      const row = { fieldset, legend, name, text, remove: null, textCounter: null, extras: extrasOf(effect, ["name", "text", "summary", "hint"]) };
+      const row = { fieldset, legend, name, text, remove: null, textCounter: null, extras: extrasOf(effect, ["name", "text", "summary", "hint", "hints"]) };
       row.textCounter = counter(text, () => text.maxLength);
       text.addEventListener("input", syncLimits);
       // 跑團提示（4a）：標題是這項效果的名稱；(i) 列出說明能用的名稱（給予選的值只列這個專長已加的給予）。
       const grantKeysOf = () => grantEditor.keys();
-      row.hintEditor = createHintEditor({ prefix: "user-feat-effect-hint", nextIndex: () => ++fieldSequence, value: effect, tipsGrantKeys: grantKeysOf, stateChoices: featStateChoices });
+      row.hintEditor = createHintEditor({ prefix: "user-feat-effect-hint", nextIndex: () => ++fieldSequence, value: effect, tipsGrantKeys: grantKeysOf, stateChoices: featStateChoices,
+        modeOptions: { createModeConditionEditor, getModeSources, onModeChange: syncModes } });
+      row.hintEditor.syncModes();
       const remove = element("button", "user-content-item__remove", "刪除這段規則");
       remove.type = "button";
       remove.addEventListener("click", () => {
@@ -412,6 +414,7 @@ const createUserEditorFeat = ({
     function syncModes() {
       if (!modesReady) return;
       spellEditor.syncModes();
+      effectRows.forEach(row => row.hintEditor.syncModes());
       actionRows.forEach(row => row.condition.sync());
     }
     const optionEditor = createFeatureOptionEditor({ prefix: "user-feat", index: ++fieldSequence, nextIndex: () => ++fieldSequence,

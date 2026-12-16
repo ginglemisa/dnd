@@ -7,7 +7,7 @@ const createUserEditorActions = ({
     LIMITS, MAX_LEVEL, RESOURCE_MAX_USES, RESOURCE_SHORT_RECOVERY, combinedUsesKinds, isCombinedUses, ABILITIES,
     ACTION_MODES, SUBCLASS_LIMITS
   },
-  common: { TEXT_CONTROL_CHARS_GLOBAL, cleanToggleStateLabel, HINT_PANELS, extrasOf },
+  common: { TEXT_CONTROL_CHARS_GLOBAL, cleanToggleStateLabel, HINT_PANELS, HINT_KEYS, tabletopHints, hintFields, extrasOf },
   grants: {
     BUILTIN_TOGGLE_STATES, STATE_GRANT_KEYS, WILD_SHAPE_STATE_GRANT_KEYS, STATE_GRANT_MAX, CUSTOM_WORK_STATE_MAX,
     CUSTOM_STATE_ENDS_ON
@@ -31,7 +31,7 @@ const createUserEditorActions = ({
 
   function createToggleStatePicker(id, value, getChoices, emptyLabel = "不限") {
     const select = selectInput(id, [], "");
-    attachFieldMessage(select);
+    const message = attachFieldMessage(select);
     let selected = value || "";
     select.addEventListener("change", () => { selected = select.value; });
     function sync() {
@@ -51,7 +51,7 @@ const createUserEditorActions = ({
       return getChoices().some(([, choices]) => choices.some(([id]) => id === selected));
     }
     sync();
-    return { select, sync, isValid };
+    return { select, sync, isValid, message };
   }
 
   const defaultStateChoices = () => [["內建狀態", builtinStateChoices()]];
@@ -779,8 +779,9 @@ const createUserEditorActions = ({
     };
   }
 
-  // 「跑團提示」區塊（自訂專長的每項效果、子職的每項能力共用）：一句話摘要、顯示在哪幾頁、分組（只有總覽或技能才有分組）。
-  function createHintEditor({ prefix, nextIndex, value = {}, tipsGrantKeys = () => [], tipsContext = () => null, titleName = "此項目的名稱", stateChoices = null }) {
+  // 摘要也供狀態與按鈕使用。提示可各自覆寫文字，不改動共用摘要。
+  function createHintEditor({ prefix, nextIndex, value = {}, tipsGrantKeys = () => [], tipsContext = () => null, titleName = "此項目的名稱",
+    stateChoices = defaultStateChoices, modeOptions, getLevel }) {
     const index = nextIndex();
     const box = element("fieldset", "user-content-box user-content-compact user-content-hint");
     box.appendChild(element("legend", "", "跑團提示（選填）"));
@@ -789,43 +790,135 @@ const createUserEditorActions = ({
     const summaryField = labeled("摘要", summary, summaryCounter.output);
     attachNameTips(summaryField, summary, { kind: "text", grantKeys: tipsGrantKeys, context: tipsContext });
     summaryField.appendChild(element("p", "user-content-note", "留空時顯示完整說明。"));
-    const panels = Object.entries(HINT_PANELS).map(([panel, text]) => compactCheck(`${prefix}-panel-${index}-${panel}`, panel, Boolean(value.hint?.panels.includes(panel)), text));
-    const panelWrap = element("div", "user-content-ticks");
-    panelWrap.append(...panels.map(check => check.label));
-    const panelLine = compactLine("顯示在", panelWrap);
-    // 「顯示在」與四個勾選框同一個小間距，放不下才換行（規劃 21.18）。
-    panelLine.line.classList.add("user-content-line--inline");
-    const group = selectInput(`${prefix}-group-${index}`, [["ability", "能力提醒"], ["defense", "防禦"]], value.hint?.group === "defense" ? "defense" : "ability");
-    group.classList.add("user-content-hint-group");
-    group.setAttribute("aria-label", "跑團提示的分組");
-    const groupLine = compactLine("分組", group, element("span", "user-content-note", "只影響總覽與技能頁"));
-    const picker = stateChoices ? createToggleStatePicker(prefix + "-while-" + index, value.hint?.while, stateChoices) : null;
-    const stateField = picker && labeled("只在指定狀態下顯示", picker.select);
-    const syncGroup = () => {
-      if (stateField) stateField.hidden = !panels.some(check => check.input.checked);
-      groupLine.line.hidden = !panels.some(check => ["overview", "skills"].includes(check.input.value) && check.input.checked);
-    };
-    panels.forEach(check => check.input.addEventListener("change", syncGroup));
-    syncGroup();
-    box.append(summaryField, panelLine.line, groupLine.line);
-    if (stateField) box.appendChild(stateField);
-    box.append(element("p", "user-content-note", `至少勾選一頁才會在跑團顯示，標題使用${titleName}。`));
+    const list = element("div", "user-content-list");
+    const add = element("button", "user-content-add", "＋ 新增跑團提示");
+    add.type = "button";
+    box.append(summaryField, list, element("p", "user-content-note", `至少勾選一頁才會在跑團顯示，標題使用${titleName}。`));
+    const rows = [];
+    let sequence = 0;
+
+    function refresh() {
+      const multiple = rows.length > 1;
+      rows.forEach((row, i) => {
+        row.title.textContent = "提示 " + (i + 1);
+        row.wrap.setAttribute("aria-label", row.title.textContent);
+        row.remove.setAttribute("aria-label", "移除提示 " + (i + 1));
+        if (multiple || row.enabled()) {
+          if (!row.head.parentNode) {
+            row.wrap.prepend(row.head);
+            row.wrap.appendChild(row.fields);
+          }
+        } else {
+          row.head.remove();
+          row.fields.remove();
+        }
+        row.groupLine.hidden = !row.panels.some(({ input }) => input.checked && ["overview", "skills"].includes(input.value));
+      });
+      if (!multiple && !rows[0].enabled()) add.remove();
+      else if (!add.parentNode) list.after(add);
+      add.disabled = rows.length >= SUBCLASS_LIMITS.hints;
+      add.textContent = add.disabled ? `最多 ${SUBCLASS_LIMITS.hints} 筆提示` : "＋ 新增跑團提示";
+    }
+
+    function addRow(hint = {}) {
+      sequence += 1;
+      const key = sequence === 1 ? index : index + "-" + sequence;
+      const wrap = element("div", "user-content-hint-row");
+      const head = element("div", "user-content-field__head");
+      const title = element("span");
+      wrap.setAttribute("role", "group");
+      const remove = element("button", "user-content-item__remove", "移除");
+      remove.type = "button";
+      head.append(title, remove);
+      const panels = Object.entries(HINT_PANELS).map(([panel, name]) =>
+        compactCheck(`${prefix}-panel-${key}-${panel}`, panel, Boolean(hint.panels?.includes(panel)), name));
+      const panelWrap = element("div", "user-content-ticks");
+      panelWrap.append(...panels.map(check => check.label));
+      const panelLine = compactLine("顯示在", panelWrap);
+      panelLine.line.classList.add("user-content-line--inline");
+      panelLine.line.appendChild(attachFieldMessage(panels[0].input));
+      const fields = element("div", "user-content-hint-fields");
+      const text = textInput(prefix + "-text-" + key, hint.text, SUBCLASS_LIMITS.summary, { multiline: true });
+      text.rows = 2;
+      text.placeholder = "留空沿用摘要或完整說明";
+      const textField = labeled("這筆提示的文字", text, counter(text, () => SUBCLASS_LIMITS.summary).output);
+      attachNameTips(textField, text, { grantKeys: tipsGrantKeys, context: tipsContext });
+      const group = selectInput(prefix + "-group-" + key, [["ability", "能力提醒"], ["defense", "防禦"]], hint.group || "ability");
+      group.classList.add("user-content-hint-group");
+      group.setAttribute("aria-label", "跑團提示的分組");
+      const groupLine = compactLine("分組", group, element("span", "user-content-note", "只影響總覽與技能頁")).line;
+      const picker = createToggleStatePicker(prefix + "-while-" + key, hint.while || hint.unless, stateChoices);
+      picker.select.setAttribute("aria-label", "跑團狀態");
+      const when = selectInput(prefix + "-when-" + key, [["while", "開啟時顯示"], ["unless", "未開啟時顯示"]], hint.unless ? "unless" : "while");
+      when.setAttribute("aria-label", "狀態條件");
+      const stateLine = compactLine("跑團狀態", picker.select, when);
+      stateLine.line.appendChild(picker.message);
+      const syncState = () => {
+        stateLine.line.hidden = picker.select.options.length <= 1;
+        when.hidden = !picker.select.value;
+      };
+      picker.select.addEventListener("change", syncState);
+      syncState();
+      const condition = modeOptions?.createModeConditionEditor({ ...modeOptions, getLevel,
+        id: prefix + "-condition-" + key, value: hint.modeCondition });
+      fields.append(textField, groupLine);
+      if (condition) fields.appendChild(condition.box);
+      fields.appendChild(stateLine.line);
+      wrap.appendChild(panelLine.line);
+      list.appendChild(wrap);
+      const row = { wrap, head, title, remove, panels, groupLine, fields, condition,
+        enabled: () => Boolean(text.value || picker.select.value || condition?.selected() || panels.some(check => check.input.checked)),
+        syncState() { picker.sync(); syncState(); },
+        read(flag, stripControls) {
+          const checked = panels.filter(check => check.input.checked).map(check => check.input.value);
+          if (!checked.length) {
+            if (rows.length > 1 || row.enabled()) {
+              flag("請勾選至少一頁，或移除這筆提示。", panels[0].input);
+            }
+            return [];
+          }
+          const content = stripControls(text.value).trim();
+          if (text.value && !content) flag("提示不能只有空白，留空可沿用摘要。", text);
+          const state = picker.select.value;
+          if (state && !picker.isValid()) flag("請重新選擇狀態，或改為不限。", picker.select);
+          return [{ ...extrasOf(hint, HINT_KEYS), panels: checked, ...(content ? { text: content } : {}),
+            ...(group.value === "defense" ? { group: "defense" } : {}), ...condition?.read(flag),
+            ...(state ? { [when.value]: state } : {}) }];
+        }
+      };
+      rows.push(row);
+      panels.forEach(check => check.input.addEventListener("change", refresh));
+      remove.addEventListener("click", () => {
+        const i = rows.indexOf(row);
+        rows.splice(i, 1);
+        wrap.remove();
+        if (!rows.length) addRow();
+        refresh();
+        modeOptions?.onModeChange();
+        (rows[i] || rows[i - 1]).panels[0].input.focus();
+      });
+      return row;
+    }
+
+    const saved = tabletopHints(value);
+    if (saved.length) saved.forEach(addRow);
+    else addRow();
+    refresh();
+    add.addEventListener("click", () => {
+      const row = addRow();
+      refresh();
+      row.condition?.sync();
+      row.panels[0].input.focus();
+    });
     return {
       box,
-      syncStates: () => picker?.sync(),
+      syncStates: () => rows.forEach(row => row.syncState()),
+      syncModes: () => rows.forEach(row => row.condition?.sync()),
+      modeReferences: () => rows.map(row => row.condition?.selected()).filter(Boolean),
       read(flag, stripControls) {
-        const result = {};
         const text = stripControls(summary.value).trim();
-        if (text) result.summary = text;
-        else if (summary.value.length) flag("摘要不能只有空白；不填就用整段說明。", summary);
-        const checked = panels.filter(check => check.input.checked).map(check => check.input.value);
-        if (checked.length) {
-          const whileState = picker?.select.value;
-          if (whileState && !picker.isValid()) flag("請重新選擇狀態，或改為不限。", picker.select);
-          result.hint = { ...extrasOf(value.hint, ["panels", "group", ...(picker ? ["while"] : [])]), panels: checked,
-            ...(group.value === "defense" ? { group: "defense" } : {}), ...(whileState ? { while: whileState } : {}) };
-        }
-        return result;
+        if (!text && summary.value.length) flag("摘要不能只有空白；不填就用整段說明。", summary);
+        return { ...(text ? { summary: text } : {}), ...hintFields(rows.flatMap(row => row.read(flag, stripControls))) };
       },
       setDisabled(disabled) {
         box.hidden = disabled;

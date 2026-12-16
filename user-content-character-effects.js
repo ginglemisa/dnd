@@ -13,7 +13,7 @@ const createUserCharacterEffects = ({
   common: {
     WEAPON_CATEGORIES, WITH_PROPERTY_CATEGORIES, weaponProperties, ARMOR_TRAINING, ARMOR_GRANTS, sortedAbilities,
     isAbilityList, PREREQUISITE_KINDS, skillNames, damageTypes, damageLabel, abilityIds, equipmentItemLabel,
-    copyState
+    copyState, tabletopHints
   },
   grants: {
     COUNT_GRANTS, UNARMED_STRIKE_DICE, UNARMED_DAMAGE_LABELS, UNARMED_ABILITIES, advantageTargets, GRANT_ITEMS,
@@ -780,21 +780,34 @@ const createUserCharacterEffects = ({
     return [...definitions, ...Array.from(workStates().values(), entry => entry.definition)];
   }
 
-  const matchingStateHint = (hint, panel) => hint?.panels.includes(panel)
-    && (!hint.while || globalScope.TabletopMode?.isStateActive?.(hint.while));
+  // 每列獨立判斷。未選、選項失效時，不讓有選項限制的提示退回無條件顯示。
+  function matchingHints(value, panel, matchesMode) {
+    const active = id => globalScope.TabletopMode?.isStateActive?.(id);
+    return tabletopHints(value).filter(hint => hint.panels.includes(panel)
+      && (!hint.while || active(hint.while)) && (!hint.unless || !active(hint.unless))
+      && (!hint.modeCondition || matchesMode?.(hint)));
+  }
 
-  /**
-   * 自訂專長每項效果的跑團提示（tabletop-mode.js、tabletop-actions.js 讀）：選了而且可用的自訂專長，效果的 hint 含這一頁時一筆
-   * { label: 效果名稱, detail, group? }；文字是摘要（沒有時整段說明），給予選的值與 {感知} 這類名稱數值填空（目前的值）。
-   * 同一個專長拿兩次只列一次（給予選的值合在一起）。
-   */
+  function plainHintEntries(value, panel, { context, matchesMode, grants, picks, values } = {}) {
+    const hints = matchingHints(value, panel, matchesMode);
+    if (!hints.length) return [];
+    const current = values || getUserTextValues(context);
+    return hints.map(hint => {
+      const template = hint.text || value.summary || value.text || "";
+      const text = substituteUserText(grants ? fillGrantNames(template, grants, picks) : template, current, context);
+      const detail = textBlocks(text).filter(block => block.kind !== "spacer").map(block => plainInline(block.text)).join("");
+      return { label: value.name, detail, ...(hint.group ? { group: hint.group } : {}) };
+    });
+  }
+
   function getUserFeatHintEntries(panel) {
     if (typeof document === "undefined") return [];
     // 自訂魔能祈喚的跑團提示（4d）接在自訂專長後面，自訂物品（6a）再接在後面。
     return [...featHintEntries(panel), ...getOptions().getClassOptionHintEntries(panel), ...getCatalogs().getUserItemHintEntries(panel)];
   }
+  // 同一專長重複取得時，每筆提示最多顯示一次。條件只看可用的專長格。
   function featHintEntries(panel) {
-    if (!session.state.feats.some(feat => feat.effects.some(effect => effect.hint))) return [];
+    if (!session.state.feats.some(feat => feat.effects.some(effect => tabletopHints(effect).length))) return [];
     const byId = new Map(session.state.feats.map(feat => [feat.id, feat]));
     const picksByFeat = new Map();
     (globalScope.getFeatUsageEntries?.() || []).filter(entry => entry.usable && byId.has(entry.value)).forEach(entry => {
@@ -804,11 +817,10 @@ const createUserCharacterEffects = ({
     const values = getUserTextValues();
     return [...picksByFeat.entries()].flatMap(([featId, picksList]) => {
       const feat = byId.get(featId);
-      return feat.effects.filter(effect => matchingStateHint(effect.hint, panel)).map(effect => {
-        const text = substituteUserText(fillGrantNames(effect.summary || effect.text, feat.grants, picksList), values);
-        const detail = textBlocks(text).filter(block => block.kind !== "spacer").map(block => plainInline(block.text)).join("");
-        return { label: effect.name, detail, ...(effect.hint.group ? { group: effect.hint.group } : {}) };
-      });
+      return feat.effects.flatMap(effect => plainHintEntries(effect, panel, {
+        values, grants: feat.grants, picks: picksList,
+        matchesMode: hint => picksList.some(picks => hint.modeCondition.options.includes(selectedFeatOption(feat, picks)?.n))
+      }));
     });
   }
 
@@ -1094,7 +1106,7 @@ const createUserCharacterEffects = ({
     summarizeGrants, renderFeatDescription, fillFeatGrantText, pickSlotLimit, isValidPickState,
     normalizeTickedSaves, abilityModifier, getUserTextValues, nameWord, rollUserDice, describeActionDice,
     renderUserActionDescription, element, appendEnglishName, getWorkStateEffectSources, getToggleStateLabel,
-    getStateDefinitions, matchingStateHint, getUserFeatHintEntries, spellResourceChoices, missingSpellResource,
+    getStateDefinitions, matchingHints, plainHintEntries, getUserFeatHintEntries, spellResourceChoices, missingSpellResource,
     spellResourceUnavailableMessage, spellPaymentText, grantedSpellName, spellPickCandidates, grantedSpellsText,
     spellPickGroups, getFeatSpellPickGroups, resolveGrantedRow, getActiveGrantedSpells,
     hasActiveGrantedSpellSource, spellPickIssues

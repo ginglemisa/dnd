@@ -84,6 +84,86 @@ function verifyUserValidation({ api, inside, own, readStored }) {
     reject(invalid, label);
   }
 
+  // 提示共用同一套單選與狀態來源。低等級能力可依較晚才取得的狀態切換，但不能提前取用選項。
+  const hinted = structuredClone(modes);
+  const [source, target] = hinted.classes[0].features;
+  const state = hinted.classes[0].id + "-f2";
+  target.state = { label: "合流" };
+  source.summary = "一般摘要";
+  source.hints = [
+    { panels: ["overview", "weapons"], group: "defense", text: "選定的流派", modeCondition: condition, unless: state, future: { note: "保留" } },
+    { panels: ["spells"], while: state }
+  ];
+  const checked = api.inspectLibrary(inside(hinted));
+  assert.equal(checked.status, "ok");
+  assert.deepEqual(own(checked.library.classes), hinted.classes);
+  assert.deepEqual(own(api.normalizeLibrary(checked.library)), own(checked.library));
+  const collision = api.planMerge(inside(modes), inside(hinted));
+  assert.equal(collision.ok, true);
+  const copy = collision.library.classes[1];
+  assert.notEqual(copy.id, hinted.classes[0].id);
+  assert.deepEqual(own(copy.features[0].hints), [
+    { ...source.hints[0], unless: copy.id + "-f2" }, { ...source.hints[1], while: copy.id + "-f2" }
+  ]);
+  assert.equal(api.planMerge(collision.library, inside(hinted)).library.classes.length, 2, "再匯入不新增相同副本");
+  const single = { panels: ["overview"] };
+  const legacyHint = structuredClone(modes);
+  legacyHint.version = 9;
+  legacyHint.classes[0].features[0].hint = single;
+  assert.deepEqual(own(api.inspectLibrary(inside(legacyHint)).library.classes), legacyHint.classes);
+  for (const hints of [[], null, {}, [null], Array(9).fill(single), [{ panels: [] }], [{ panels: ["overview", "overview"] }],
+    [{ panels: ["actions"] }], [{ ...single, group: "x" }], [{ ...single, text: " " }], [{ ...single, text: "字".repeat(121) }],
+    [{ ...single, unless: "missing" }], [{ ...single, while: state, unless: state }], [{ ...single, future: "x".repeat(8100) }],
+    ...[null, { feature: 1, options: [] }, { feature: 1, options: [4, 4] }, { feature: 1, options: [5] },
+      { feature: 2, options: [1] }].map(modeCondition => [{ ...single, modeCondition }])]) {
+    const bad = structuredClone(hinted);
+    bad.classes[0].features[0].hints = hints;
+    reject(bad, "無效的提示 " + JSON.stringify(hints).slice(0, 120));
+  }
+  rejectMode(first => { first.hint = single; first.hints = [single]; }, "不混用單筆與多筆");
+  rejectMode((first, other) => {
+    other.optionSet = set;
+    delete other.modeCondition;
+    first.hint = { ...single, level: 20, modeCondition: { feature: other.n, options: [1] } };
+  }, "提示不能靠未知等級欄位越級取用選項");
+  const allHints = structuredClone(works);
+  allHints.version = api.VERSION;
+  const targets = [allHints.items[0], allHints.classOptions[0], allHints.optionLibraries[0].options[0]];
+  for (const item of targets) {
+    item.hints = [{ ...single, unless: "barbarian-rage" }, { panels: ["skills"], text: "提示", while: "barbarian-rage" }];
+    assert.equal(api.inspectLibrary(inside(allHints)).status, "ok");
+    item.hints[0].modeCondition = condition;
+    reject(allHints, "沒有單選來源不可設定提示的選項條件");
+    delete item.hints[0].modeCondition;
+  }
+  const race = allHints.races[0];
+  const talent = allHints.feats[0];
+  race.traits[0].optionSet = set;
+  talent.optionSet = set;
+  for (const item of [race.traits[1], talent.effects[0]]) {
+    item.hints = [{ ...single, modeCondition: condition }, { panels: ["skills"], text: "提示" }];
+    assert.equal(api.inspectLibrary(inside(allHints)).status, "ok");
+    item.hints[0].modeCondition = { feature: 1, options: [5] };
+    reject(allHints, "特質與專長效果都須檢查選項序號");
+    item.hints[0].modeCondition = condition;
+  }
+  // 專長與特質以自己的狀態 ID 成對切換。重新編號只改副本內的引用。
+  const pair = id => [{ ...single, unless: id }, { ...single, while: id }];
+  const custom = { version: api.VERSION,
+    feats: [{ ...talent, state: { label: "滿潮" }, effects: [{ name: "觀潮", text: "辨認潮向。", hints: pair(talent.id) }] }],
+    races: [{ ...race, traits: [{ ...race.traits[0], state: { label: "滿潮" }, hints: pair(race.id + "-t1") }] }]
+  };
+  const merged = api.planMerge(inside(works), inside(custom));
+  assert.equal(merged.ok, true);
+  const [, addedFeat] = merged.library.feats;
+  const [, addedRace] = merged.library.races;
+  assert.notEqual(addedFeat.id, talent.id);
+  assert.notEqual(addedRace.id, race.id);
+  assert.deepEqual(own(addedFeat.effects[0].hints), pair(addedFeat.id));
+  assert.deepEqual(own(addedRace.traits[0].hints), pair(addedRace.id + "-t1"));
+  assert.deepEqual(own(api.planMerge(merged.library, inside(custom)).added), []);
+  unchanged("提示預演");
+
   // 升級只改當前按鈕的部分欄位，不重編序號。未來欄位仍須通過整庫與匯入預演。
   const leveled = structuredClone(modes);
   const feature = leveled.classes[0].features[1];

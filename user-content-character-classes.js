@@ -13,7 +13,7 @@ const createUserCharacterClasses = ({
   },
   common: {
     WEAPON_CATEGORIES, TEXT_CONTROL_CHARS, ARMOR_TRAINING, languageOptions, USER_PICK_STALE_SUFFIX, copyState,
-    onlyKeys
+    onlyKeys, tabletopHints
   },
   grants: {
     PROFICIENCY_GRANT_MAX, PICK_KEYS, PICK_LABELS, grantValueLabel, stateEffectSources, isPickGrant, pickOptions,
@@ -28,7 +28,7 @@ const createUserCharacterClasses = ({
     getClassEquipmentItemLabel, isFixedCraftingGear
   },
   effects: {
-    textBlocks, appendInline, plainInline, grantsText, invalidateGrants, pickSlotLimit, getUserTextValues, element,
+    textBlocks, appendInline, plainInline, matchingHints, grantsText, invalidateGrants, pickSlotLimit, getUserTextValues, element,
     appendEnglishName, grantedSpellName, grantedSpellsText, spellPickGroups, spellPickIssues
   },
   getCatalogs
@@ -147,7 +147,7 @@ const createUserCharacterClasses = ({
         const featureId = subclassFeatureId(record, feature);
         const actions = (feature.actions || []).map(action => subclassActionRule(record, feature, action));
         if (feature.extraAttack) actions.push({ mode: "action", key: `${featureId}-extra-attack`, label: feature.name, level: feature.level, userFeature: featureId });
-        return { id: featureId, name: feature.name, level: feature.level, ...modeRule(record, feature), ...(feature.hint ? { hint: feature.hint } : {}),
+        return { id: featureId, name: feature.name, level: feature.level, ...modeRule(record, feature), ...(tabletopHints(feature).length ? { hasUserHints: true } : {}),
           ...(feature.feat ? { feat: feature.feat } : {}),
           ...(feature.attunementLimit ? { attunementLimit: feature.attunementLimit } : {}),
           ...(feature.extraAttack ? { extraAttack: feature.extraAttack } : {}), ...(actions.length ? { actions } : {}),
@@ -469,7 +469,7 @@ const createUserCharacterClasses = ({
         cantrips: castingByLevel(casting.cantrips), prepared: castingByLevel(casting.prepared) } } : {}),
       features: sortedSubclassFeatures(subclass).filter(feature => feature.name).map(feature => ({
         id: subclassFeatureId(subclass, feature), level: feature.level, name: feature.name, ...modeRule(subclass, feature),
-        ...(feature.hint ? { hint: { panels: [...feature.hint.panels], ...(feature.hint.group ? { group: feature.hint.group } : {}), ...(feature.hint.while ? { while: feature.hint.while } : {}) } } : {}),
+        ...(tabletopHints(feature).length ? { hasUserHints: true } : {}),
         ...(feature.resource ? { resource: subclassResourceRule(subclass, feature) } : {}),
         ...(feature.actions?.length ? { actions: feature.actions.map(action => subclassActionRule(subclass, feature, action)) } : {}),
         // 選項清單（4c）：PDF 職業特性欄照內建規則，只有「選了就固定」的單選組把選的選項接在標題後（pdf-field-map.js）。
@@ -529,7 +529,7 @@ const createUserCharacterClasses = ({
    */
   // 選項清單（4c）：說明後面接生效的選項。總覽（overview: true，一句話提醒）：單選組接選項說明（標題由 getSubclassFeatureLabel 接選項名稱），
   // 從清單選 N 項只接名稱；按鈕說明：「已選：」清單列出每個選項的名稱與說明。
-  function renderUserFeatureTabletopText(featureId, text, { overview = false } = {}) {
+  function renderUserFeatureTabletopText(featureId, text, { overview = false, includeOptions = true } = {}) {
     const found = findClassFeature(featureId) || findSubclassFeature(featureId);
     const picks = session.subclassPicks[featureId] || {};
     const template = fillGrantNames(String(text ?? ""), found?.feature.grants, [picks]);
@@ -538,15 +538,32 @@ const createUserCharacterClasses = ({
     const context = userFeatureTextContext(featureId);
     const values = getUserTextValues(context);
     const filled = substituteUserText(template, values, context);
-    const bullet = globalScope.ActionPanel.LIST_BULLET;
-    const lines = textBlocks(filled).filter(block => block.kind !== "spacer").map(block => `${block.kind === "item" ? bullet : ""}${plainInline(block.text)}`);
-    const chosen = getEffectiveFeatureOptions(found, featureId);
+    const compact = overview && !found?.race;
+    const lines = compact ? [plainTextOf(filled)] : textBlocks(filled).filter(block => block.kind !== "spacer")
+      .map(block => `${block.kind === "item" ? globalScope.ActionPanel.LIST_BULLET : ""}${plainInline(block.text)}`);
+    const chosen = includeOptions ? getEffectiveFeatureOptions(found, featureId) : [];
     if (chosen.length) {
       if (overview && found.feature.optionSet.mode === "single") lines.push(plainTextOf(optionFillText(chosen[0].item, values, context)));
       else if (overview) lines.push(`已選：${chosen.map(entry => entry.item.name).join("、")}。`);
-      else lines.push("", "已選：", ...chosen.map(entry => `${bullet}${entry.item.name}：${plainTextOf(optionFillText(entry.item, values, context))}`));
+      else lines.push("", "已選：", ...chosen.map(entry => `${globalScope.ActionPanel.LIST_BULLET}${entry.item.name}：${plainTextOf(optionFillText(entry.item, values, context))}`));
     }
-    return lines.join("\n");
+    return lines.join(compact ? "" : "\n");
+  }
+
+  // 呼叫端已按等級與能力本身的條件篩選。自填文字只呈現這一列，沿用摘要時保留原本的選項說明。
+  function getFeatureHintEntries(id, panel) {
+    const found = findClassFeature(id) || findSubclassFeature(id);
+    if (!found) return [];
+    const { feature, record, subclass, race } = found;
+    const matches = hint => ruleMatchesMode(modeRule(record || subclass || race, hint));
+    const hints = matchingHints(feature, panel, matches);
+    if (!hints.length) return [];
+    const label = (!race && getSubclassFeatureLabel(id)) || feature.name;
+    return hints.map(hint => {
+      const detail = renderUserFeatureTabletopText(id, hint.text || feature.summary || feature.text,
+        { overview: true, includeOptions: !hint.text });
+      return { label, detail, group: hint.group || "ability" };
+    }).filter(entry => entry.detail);
   }
 
   /** 跑團提示的標題：自創主職或自訂子職能力的單選組選了選項時，將選項名稱接在能力名稱後。 */
@@ -570,7 +587,7 @@ const createUserCharacterClasses = ({
       const set = feature.optionSet;
       const referenced = row => row.modeCondition?.feature === feature.n;
       if (!(set.sheet ?? (owner.features || owner.traits).some(item =>
-        referenced(item) || item.actions?.some(referenced) || item.spells?.some(referenced)))) return [];
+        referenced(item) || tabletopHints(item).some(referenced) || item.actions?.some(referenced) || item.spells?.some(referenced)))) return [];
       const state = subclassOptionState(owner, feature, id, level);
       return [{ id, kind: race ? "race" : record ? "class" : "subclass", classId, ownerName: owner.name,
         name: feature.name, label: set.sheetLabel || feature.name, changeOn: set.changeOn,
@@ -1276,7 +1293,7 @@ const createUserCharacterClasses = ({
     classById, builtinClassEntries, builtinClassRules, subclassById, findSubclassFeature, appliedClassIds,
     classStores, attachClasses, detachClasses, findClassFeature, userFeatureTextContext, appendClassText,
     appendSubclassFeatureBody, detachSubclasses, attachSubclasses, renderUserFeatureTabletopText,
-    getSubclassFeatureLabel, getRestOptionGroups, setRestOptionChoice: setSingleOptionChoice, getContentPicksState, setContentPicksState,
+    getFeatureHintEntries, getSubclassFeatureLabel, getRestOptionGroups, setRestOptionChoice: setSingleOptionChoice, getContentPicksState, setContentPicksState,
     isValidContentPicks, subclassPickGroups, masteryWeaponOptions, activeSubclassFeatures, activeUserClassFeatures,
     getActiveClassSpellbooks, classChoiceSources, getClassFeatSlots, getClassFeatSelection, setClassFeatSelection,
     subclassOptionState, effectiveSubclassOptions, getCraftingFeatures, getChargeConversionFeatures,

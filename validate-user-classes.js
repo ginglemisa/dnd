@@ -128,6 +128,91 @@ async function boot(page, url) {
   await closeLegalNotice(page);
 }
 
+async function testConditionalHints(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 320, height: 720 }, reducedMotion: "reduce" });
+  const id = "user-sc-hint0001";
+  const state = id + "-f3";
+  const source = id + "-f1";
+  const subclass = { id, class: "fighter", name: "潮衛", shortName: "潮衛", featureSeq: 3, features: [
+    { n: 1, level: 3, name: "潮向", text: "選擇潮向。", optionSet: { mode: "single", changeOn: "levelUp", itemSeq: 6,
+      items: [{ n: 4, name: "漲潮", text: "漲潮時。" }, { n: 6, name: "退潮", text: "退潮時。" }] } },
+    { n: 2, level: 3, name: "潮聲", text: "完整說明。", summary: "共用摘要。", hint: { panels: ["overview"], group: "defense", future: 5 } },
+    { n: 3, level: 7, name: "滿潮", text: "同時使用兩種潮向。", state: { label: "滿潮" } }
+  ] };
+  try {
+    await boot(page, url);
+    assert.equal(await page.evaluate(async work => (await UserContent.replaceLibrary({ version: 9, subclasses: [work] })).ok, subclass), true);
+    const open = async () => {
+      await page.evaluate(id => { void UserContent.openSubclassEditor(id); }, id);
+      await dialog(page).locator("summary").filter({ hasText: "等級 3：潮聲" }).click();
+    };
+    await open();
+    const editor = dialog(page).locator(".user-subclass-feature[open] .user-content-hint");
+    const rows = editor.locator(".user-content-hint-row");
+    const add = editor.getByRole("button", { name: /新增跑團提示/u });
+    const save = action(page, "儲存子職");
+    const first = rows.nth(0);
+    await first.getByLabel("跑團狀態").selectOption(state);
+    await first.getByLabel("狀態條件").selectOption("unless");
+    await first.getByLabel("依哪份清單？").selectOption("1");
+    await save.click();
+    assert.equal(await first.getByLabel("依哪份清單？").getAttribute("aria-invalid"), "true");
+    await first.getByLabel("漲潮").check();
+    await add.click();
+    const second = rows.nth(1);
+    await second.getByLabel("武器", { exact: true }).check();
+    await second.getByLabel("這筆提示的文字", { exact: true }).fill("退潮 {職業等級}。");
+    await second.getByLabel("依哪份清單？").selectOption("1");
+    await second.getByLabel("退潮").check();
+    await second.getByLabel("跑團狀態").selectOption(state);
+    await second.getByLabel("狀態條件").selectOption("unless");
+    await add.click();
+    const third = rows.nth(2);
+    await third.getByLabel("武器", { exact: true }).check();
+    await third.getByLabel("法術", { exact: true }).check();
+    await third.getByLabel("這筆提示的文字", { exact: true }).fill("任選潮向。");
+    await third.getByLabel("跑團狀態").selectOption(state);
+    for (const width of [320, 1280]) {
+      await page.setViewportSize({ width, height: 812 });
+      assert.ok(await editor.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "多筆提示在 " + width + "px 不溢出");
+    }
+    await save.click();
+    await editor.waitFor({ state: "hidden" });
+    const saved = () => page.evaluate(() => UserContent.getState().subclasses[0].features[1]);
+    const expected = { n: 2, level: 3, name: "潮聲", text: "完整說明。", summary: "共用摘要。", hints: [
+      { panels: ["overview"], group: "defense", future: 5, modeCondition: { feature: 1, options: [4] }, unless: state },
+      { panels: ["weapons"], text: "退潮 {職業等級}。", modeCondition: { feature: 1, options: [6] }, unless: state },
+      { panels: ["spells", "weapons"], text: "任選潮向。", while: state }
+    ] };
+    assert.deepEqual(await saved(), expected);
+    await open();
+    assert.equal(await rows.count(), 3);
+    await add.click();
+    await save.click();
+    assert.match(await rows.last().innerText(), /請勾選至少一頁/u);
+    await rows.last().getByRole("button", { name: "移除提示 4" }).click();
+    await save.click();
+    await editor.waitFor({ state: "hidden" });
+    assert.deepEqual(await saved(), expected);
+    await page.evaluate(id => applyStateObject({ class: "fighter", level: "7", race: "human", subclass: id, hp: "40" }), id);
+    const hints = () => page.evaluate(() => ["overview", "weapons", "spells"].flatMap(panel =>
+      TabletopMode.getClassHintEntries(panel).filter(entry => entry.label === "潮聲").map(entry => [panel, entry.detail, entry.group])));
+    const choice = page.locator("#sheet-mode-" + source);
+    assert.deepEqual(await hints(), []);
+    await choice.selectOption(source + "-o4");
+    assert.deepEqual(await hints(), [["overview", "共用摘要。", "defense"]]);
+    await choice.selectOption(source + "-o6");
+    assert.deepEqual(await hints(), [["weapons", "退潮 7。", "ability"]]);
+    assert.equal(await page.evaluate(state => TabletopMode.startState(state).ok, state), true);
+    assert.deepEqual(await hints(), [["weapons", "任選潮向。", "ability"], ["spells", "任選潮向。", "ability"]]);
+    await page.evaluate(state => TabletopMode.endState(state), state);
+    assert.deepEqual(await hints(), [["weapons", "退潮 7。", "ability"]]);
+    assert.equal(await choice.inputValue(), source + "-o6");
+    assert.deepEqual(await saved(), expected);
+    console.log("多筆跑團提示通過編輯、條件驗證、分頁、狀態切換及原選項還原。");
+  } finally { await page.close(); }
+}
+
 async function testUnchangedWorks(browser, url) {
   const page = await browser.newPage({ reducedMotion: "reduce" });
   try {
@@ -3181,6 +3266,7 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
+    await testConditionalHints(browser, url);
     await verifyUserApplication(browser, url);
     await testUnchangedWorks(browser, url);
     await testClassOptionChoices(browser, url);

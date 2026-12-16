@@ -782,13 +782,14 @@
     }));
     function syncModes() {
       const referenced = new Set(featureRows.flatMap(entry => [
-        entry.condition.selected(), ...entry.spellEditor.modeReferences(), ...entry.actionsEditor.modeReferences()
+        entry.condition.selected(), ...entry.spellEditor.modeReferences(), ...entry.actionsEditor.modeReferences(), ...entry.hintEditor.modeReferences()
       ]));
       featureRows.forEach(entry => {
         entry.condition.sync();
         entry.optionEditor.syncSheet(referenced.has(entry.number));
         entry.spellEditor.syncModes();
         entry.actionsEditor.syncModes();
+        entry.hintEditor.syncModes();
       });
     }
     let dialogControls;
@@ -978,6 +979,7 @@
       const actionSeq = entry.actionsEditor.nextSeq();
       if (actionSeq) value.actionSeq = actionSeq;
       delete value.hint;
+      delete value.hints;
       delete value.summary;
       Object.assign(value, entry.hintEditor.read(flagDetailError));
       if (entry.attack.control.value) value.extraAttack = { attacks: Number(entry.attack.control.value) };

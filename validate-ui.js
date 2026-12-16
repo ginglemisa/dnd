@@ -10575,7 +10575,7 @@ function userFeatCharacter(extra = {}) {
 
 // 目前版本的整份內容庫（沒有作品的種類是空陣列）。
 function fullUserLibrary({ version: _oldVersion, ...content } = {}) {
-  return { version: 9, feats: [], classes: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [], ...content };
+  return { version: 10, feats: [], classes: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [], ...content };
 }
 
 // 作品存在裝置上的內容庫：autosave 不帶 __userContent，重新整理後還在；JSON 匯出帶整個內容庫、分享只帶用到的；
@@ -11667,10 +11667,13 @@ async function verifyModeEffects(browser, url) {
     actions: [action(1, "熾熱"), action(2, "寒霜")].map(row => ({ ...row, use: { from: "self" } })) });
   later.modeCondition = when(1);
   const optionSet = { ...source.optionSet, changeOn: "never" };
-  library.feats = [{ id: featId, type: "origin", name: "海風", effects: [{ name: "潮汐", text: "選擇潮汐。" }], optionSet: { ...optionSet, changeOn: "longRest" },
+  library.feats = [{ id: featId, type: "origin", name: "海風", effects: [{ name: "潮汐", text: "選擇潮汐。", hints: [
+    { panels: ["weapons"], text: "漲潮提示", modeCondition: when(1) }, { panels: ["weapons"], text: "退潮提示", modeCondition: when(2) }
+  ] }], optionSet: { ...optionSet, changeOn: "longRest" },
     actionSeq: 1, actions: [action(1, "漲潮")], spellSeq: 1, spells: [spell(1, "fog-cloud", 1)] }];
   library.races = [{ ...USER_RACE, traitSeq: 2, traits: [{ n: 1, level: 1, name: "季節", text: "選擇季節。", optionSet },
     { n: 2, level: 3, name: "盛夏", text: "夏季的力量。", modeCondition: when(1),
+      hints: [{ panels: ["weapons"], text: "盛夏提示", modeCondition: when(1) }, { panels: ["weapons"], text: "不符", modeCondition: when(2) }],
       spellSeq: 1, spells: [spell(1, "burning-hands")] }] }];
   try {
     await gotoWorkspaceSheet(page, url);
@@ -11683,12 +11686,16 @@ async function verifyModeEffects(browser, url) {
       spent: TabletopMode.getBuiltInResourceSpent(id + "-r"),
       rest: TabletopMode.getRestContext().optionGroups.some(group => group.key === id)
     }), { id, featId });
+    const hints = () => page.evaluate(() => TabletopMode.getWeaponHintEntries().filter(entry => ["潮汐", "盛夏"].includes(entry.label))
+      .map(entry => entry.detail));
     const first = await current();
+    assert.deepEqual(await hints(), ["漲潮提示"]);
     assert.deepEqual(first, { actions: ["寒霜", "漲潮"], spells: ["fog-cloud", "light", "ray-of-frost"], later: false, spent: 0, rest: false });
     await page.evaluate(id => TabletopMode.setBuiltInResourceSpent(id + "-r", 1), id);
     await page.locator("#sheet-mode-" + id).selectOption(id + "-o1");
     await page.locator("#sheet-mode-" + USER_RACE.id + "-t1").selectOption(USER_RACE.id + "-t1-o1");
     await page.locator('#feats-area select[data-user-feat-group="mode"]').selectOption("o2");
+    assert.deepEqual(await hints(), ["盛夏提示", "退潮提示"]);
     assert.deepEqual(await current(), { actions: ["熾熱"], spells: ["burning-hands", "fire-bolt", "light"], later: true, spent: 1, rest: false });
     const saved = await page.evaluate(() => collectStateObject());
     assert.deepEqual(saved.__managedFeatRows[0].userPicks.mode, ["o2"]);
@@ -11715,9 +11722,11 @@ async function verifyModeEffects(browser, url) {
       collectStateObject().__managedFeatRows[0].userPicks.mode
     ]);
     assert.deepEqual(stale, ["原選項已移除，請重新選擇", true, ["o99"]]);
+    assert.deepEqual(await hints(), [], "已失效的專長選項保留原值，不顯示該分支的提示");
     const removed = structuredClone(data);
     const feat = removed.__userContent.feats[0];
     delete feat.optionSet;
+    delete feat.effects[0].hints;
     delete feat.spells;
     delete feat.actions;
     await page.evaluate(data => applyWorkspaceCharacterWithLibrary(data), removed);
@@ -12740,10 +12749,14 @@ async function verifyUserClassOptions(browser, url) {
     [true, false, false, false, false], "the saved picks must be lists of class option IDs");
 
     await page.evaluate(async content => {
+      content.classOptions[0].hints = [{ panels: ["skills"], text: "凝視" },
+        { panels: ["skills"], text: "看穿黑暗", unless: "barbarian-rage" }];
       await applyWorkspaceCharacterWithLibrary({ class: "warlock", level: "5", race: "human", background: "soldier", cha: "16", __userContent: content,
         "eldritch-invocation-0-1": true, "eldritch-invocation-3-1": true, __userClassOptions: { invocations: ["user-co-rustgaze", "user-co-gone0000"] } });
       await saveAllFields();
     }, userClassOptionContent());
+    assert.deepEqual(await page.evaluate(() => UserContent.getUserFeatHintEntries("skills").map(entry => entry.detail)),
+      ["凝視", "看穿黑暗"]);
     const sheet = () => page.evaluate(() => ({
       cards: Array.from(document.querySelectorAll("#eldritch-invocations-output [data-user-class-option-card]"), card => {
         const input = card.querySelector("input");
@@ -12842,7 +12855,8 @@ function userItemContent() {
   return { version: 1, feats: [], items: [
     { id: "user-item-owl00001", kind: "wondrous", name: "夜梟護符", rarity: "uncommon", use: "worn", attunement: true, weight: 0.5,
       text: "銀色<img src=x onerror=\"window.__itemXss=1\">護符。", grants: { resistances: ["necrotic"], darkvision: 60 },
-      summary: "黑暗中看得見。", hint: { panels: ["overview"] } },
+      summary: "黑暗中看得見。", hints: [{ panels: ["overview"] },
+        { panels: ["overview"], text: "保持警覺。", unless: "barbarian-rage" }, { panels: ["overview"], text: "狂暴中。", while: "barbarian-rage" }] },
     { id: "user-item-unused01", kind: "wondrous", name: "沒用到", rarity: "common", use: "carried" }
   ] };
 }
@@ -13196,7 +13210,7 @@ async function verifyUserItems(browser, url) {
       Inventory.setAttuned(owl.uid, true);
       return { before, wornOnly, active: read() };
     });
-    assert.deepEqual(effects, { before: [[], "", ""], wornOnly: [[], "", ""], active: [["夜梟護符"], "夜梟護符（物品）", "夜梟護符：黑暗中看得見。"] },
+    assert.deepEqual(effects, { before: [[], "", ""], wornOnly: [[], "", ""], active: [["夜梟護符"], "夜梟護符（物品）", "夜梟護符：黑暗中看得見。|夜梟護符：保持警覺。"] },
       "a worn and attuned custom item gives its effects and tabletop hint");
 
     // 物品詳情：玩家的文字是純文字（不會變成元素），「效果：…」一行，「到「自創房規資料庫」編輯 ›」。
@@ -13971,7 +13985,8 @@ function optionLibrarySample() {
       optionSeq: 4, options: [
         { n: 1, name: "灼熱烙印", text: `命中時目標額外受到 {星芒骰} 火焰傷害。${OPTION_LIBRARY_XSS}`, repeatable: true, repeatNote: { label: "選的戲法" },
           use: { cost: 1, dice: "{星芒骰}" }, actions: [{ n: 1, mode: "bonus", label: "烙印爆發", cost: 1 }], actionSeq: 1 },
-        { n: 2, name: "星光護罩", text: "你對光耀傷害具有抗性。", prereq: { level: 5 }, grants: { resistances: ["radiant"] }, summary: "光耀抗性", hint: { panels: ["overview"] } },
+        { n: 2, name: "星光護罩", text: "你對光耀傷害具有抗性。", prereq: { level: 5 }, grants: { resistances: ["radiant"] }, summary: "光耀抗性", hints: [{ panels: ["overview"] },
+          { panels: ["weapons"], text: "以星光防護", unless: "barbarian-rage" }] },
         { n: 3, name: "群星之眼", text: "你獲得黑暗視覺。", prereq: { option: 2 } },
         { n: 4, name: "星落", text: "……", prereq: { level: 17 } }
       ] },
@@ -14072,6 +14087,8 @@ async function verifyOptionLibraries(browser, url) {
     assert.deepEqual([first.saved, first.notes], [{ libraries: { "user-ol-star0001": ["user-ol-star0001-o1", "user-ol-star0001-o2", "user-ol-star0001-o1@2"] } },
       { "user-ol-star0001-o1@2": { note: ["寒冰射線"] } }],
     "picks are kept in order; a repeatable option is picked twice; the second time has its own note");
+    assert.deepEqual(await page.evaluate(() => ["overview", "weapons"].map(panel =>
+      UserContent.getOptionLibraryHintEntries(panel).map(entry => entry.detail))), [["光耀抗性"], ["以星光防護"]]);
     assert.deepEqual([first.sources, first.lines, first.xss, first.race, first.issues],
       [["星光護罩（選項）"], [{ name: "星契印記", picks: ["灼熱烙印", "星光護罩", "灼熱烙印（寒冰射線）"] }], false, ["影羽", "風羽"],
         ["星辰刻印：還可以再選 1 項。", "鴉羽祕術：還可以再選 1 項。"]],
@@ -16721,7 +16738,7 @@ function verifyUserLibraryMigrations() {
   const plain = value => JSON.parse(JSON.stringify(value));
   const feat = { id: "user-feat-migrate1", name: "舊版", type: "general", effects: [{ name: "效果", text: "說明" }] };
   const current = context.window.UserContent;
-  assert.equal(current.VERSION, 9);
+  assert.equal(current.VERSION, 10);
   const versions = Array.from({ length: current.VERSION }, (_, i) => i + 1);
   assert.deepEqual([...versions, current.VERSION + 1, 0, 1.5].map(version => current.inspectLibrary({ version, feats: [feat] }).status),
     [...versions.map(() => "ok"), "newer", "invalid", "invalid"], "only whole versions from 1 up to the current one are readable");
@@ -16749,7 +16766,8 @@ function verifyUserLibraryMigrations() {
   const next = format.inspect(old, validateNext, nextVersion, migrations);
   assert.deepEqual(plain(next), { status: "ok", library: { ...expected, feats: [{ ...feat, name: "舊版新" }] } });
   const invalidFeat = { ...migrations, [current.VERSION]: library => ({ ...library, feats: [{ ...feat, name: "" }] }) };
-  assert.deepEqual(plain(format.inspect(old, validateNext, nextVersion, invalidFeat)), { status: "invalid", library: null });
+  assert.deepEqual(plain(format.inspect(old, validateNext, nextVersion, invalidFeat)), { status: "invalid", library: null,
+    path: "feats[0]", issues: [{ field: "name", message: "請填寫專長名稱，最多 16 字。" }] });
   assert.equal(JSON.stringify(old), before);
   const unexpected = () => assert.fail("an incomplete migration must not reach validation");
   for (const version of versions) {
@@ -19302,7 +19320,7 @@ async function verifyTabLock(browser, url) {
 
 async function main() {
   const sections = new Set(process.argv.slice(2));
-  for (const flag of sections) assert(["--guides-only", "--appearance-only", "--dialogs-only", "--gestures-only", "--journal-only", "--pdf-only", "--pdf-fields-only", "--data-only", "--character-fields-only", "--character-safety-only", "--first-load-only", "--library-limits-only", "--work-names-only", "--user-items-only", "--fixed-bonuses-only", "--share-only", "--subclass-only", "--subclass-resources-only", "--multiclass-only", "--tab-lock-only", "--offline-cache-only", "--action-upgrades-only"].includes(flag), `Unknown option: ${flag}`);
+  for (const flag of sections) assert(["--guides-only", "--appearance-only", "--dialogs-only", "--gestures-only", "--journal-only", "--pdf-only", "--pdf-fields-only", "--data-only", "--character-fields-only", "--character-safety-only", "--first-load-only", "--library-limits-only", "--work-names-only", "--user-items-only", "--fixed-bonuses-only", "--share-only", "--subclass-only", "--subclass-resources-only", "--multiclass-only", "--tab-lock-only", "--offline-cache-only", "--action-upgrades-only", "--hints-only"].includes(flag), `Unknown option: ${flag}`);
   assert(sections.size <= 1, "Choose at most one UI section");
   const all = sections.size === 0;
   const html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
@@ -19377,6 +19395,17 @@ async function main() {
     if (all || sections.has("--data-only") || sections.has("--action-upgrades-only")) await verifyUserActionUpgrades(browser, url);
     if (all || sections.has("--subclass-only") || sections.has("--data-only")) await verifyModeEffects(browser, url);
     if (all || sections.has("--subclass-only") || sections.has("--data-only")) await verifySheetModeChoices(browser, url);
+    if (sections.has("--hints-only")) {
+      verifyUserLibraryMigrations();
+      await verifyModeEffects(browser, url);
+      await verifyUserToggleStates(browser, url);
+      await verifyUserSubclassEditor(browser, url);
+      await verifyUserFeatDialogs(browser, url);
+      await verifyUserRace(browser, url);
+      await verifyUserClassOptions(browser, url);
+      await verifyOptionLibraries(browser, url);
+      await verifyUserItems(browser, url);
+    }
     if (sections.has("--subclass-only")) {
       await verifySubclassSelection(browser, url);
       await verifySubclassAppend(browser, url);

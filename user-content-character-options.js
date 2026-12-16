@@ -19,7 +19,7 @@ const createUserCharacterOptions = ({
   classValidation: { classSubclassResource },
   effects: {
     textBlocks, plainInline, effectPlain, grantsText, invalidateGrants, abilityModifier, getUserTextValues,
-    element, appendEnglishName, matchingStateHint, spellPaymentText, grantedSpellName, grantedSpellsText,
+    element, appendEnglishName, plainHintEntries, spellPaymentText, grantedSpellName, grantedSpellsText,
     spellPickGroups
   },
   characterClasses: { subclassById, classStores, appendClassText },
@@ -409,12 +409,8 @@ const createUserCharacterOptions = ({
 
   /** 跑團提示（自訂魔能祈喚的 hint，接在自訂專長後面）：{ label, detail, group? }。 */
   function getClassOptionHintEntries(panel) {
-    return activeClassOptions("invocations").filter(option => matchingStateHint(option.hint, panel)).map(option => {
-      const context = classOptionNameContext(option.kind);
-      const text = substituteUserText(option.summary || option.text, getUserTextValues(context), context);
-      const detail = textBlocks(text).filter(block => block.kind !== "spacer").map(block => plainInline(block.text)).join("");
-      return { label: option.name, detail, ...(option.hint.group ? { group: option.hint.group } : {}) };
-    });
+    return activeClassOptions("invocations").flatMap(option =>
+      plainHintEntries(option, panel, { context: classOptionNameContext(option.kind) }));
   }
 
   // 換職業時的記憶（class-features-ui.js 的職業選項記憶）：這個職業的清單；還原時只收作品 ID。
@@ -1104,12 +1100,8 @@ const createUserCharacterOptions = ({
 
   /** 跑團提示（接在自訂魔能祈喚後面）：{ label, detail, group? }。 */
   function getOptionLibraryHintEntries(panel) {
-    return effectiveLibraryOptions().filter(({ option }) => matchingStateHint(option.hint, panel)).map(({ library, option }) => {
-      const context = libraryNameContext(library);
-      const text = substituteUserText(option.summary || option.text, getUserTextValues(context), context);
-      const detail = textBlocks(text).filter(block => block.kind !== "spacer").map(block => plainInline(block.text)).join("");
-      return { label: option.name, detail, ...(option.hint.group ? { group: option.hint.group } : {}) };
-    });
+    return effectiveLibraryOptions().flatMap(({ library, option }) =>
+      plainHintEntries(option, panel, { context: libraryNameContext(library) }));
   }
 
   /**

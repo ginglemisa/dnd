@@ -104,7 +104,9 @@ async function verifyUserApplication(browser, url) {
     const windOnly = { feature: 1, options: [1] };
     const tideOnly = { feature: 1, options: [2] };
     await saveOptions([tide, calm, revised], [
-      { n: 2, level: 2, name: "引航法術", text: "依航線取得法術。", spellSeq: 3, spells: [
+      { n: 2, level: 2, name: "引航法術", text: "依航線取得法術。",
+        hints: [{ panels: ["spells"], text: "乘風", modeCondition: windOnly }, { panels: ["spells"], text: "順流", modeCondition: tideOnly }],
+        spellSeq: 3, spells: [
         { n: 1, spell: "light", use: "prepared" },
         { n: 2, spell: "gust-of-wind", use: "prepared", modeCondition: windOnly },
         { n: 3, spell: "fog-cloud", use: "prepared", modeCondition: tideOnly }
@@ -116,12 +118,13 @@ async function verifyUserApplication(browser, url) {
       pick: document.getElementById("sheet-mode-" + classId + "-f1").value,
       spells: SpellManagement.getSourceEntries().filter(entry => entry.sourceKey?.startsWith(classId + "-f2-s"))
         .map(entry => entry.spellId).sort(),
+      hints: TabletopMode.getClassHintEntries("spells").filter(entry => entry.label === "引航法術").map(entry => entry.detail),
       resistance: getActiveEffectSources().find(entry => entry.source.id === classId + "-f3")?.effects.resistances || []
     }), base.id);
-    const windResult = { pick: first, spells: ["gust-of-wind", "light"], resistance: ["lightning"] };
-    const tideResult = { pick: second, spells: ["fog-cloud", "light"], resistance: [] };
+    const windResult = { pick: first, hints: ["乘風"], spells: ["gust-of-wind", "light"], resistance: ["lightning"] };
+    const tideResult = { pick: second, hints: ["順流"], spells: ["fog-cloud", "light"], resistance: [] };
     const choose = value => page.locator("#sheet-mode-" + feature).selectOption(value);
-    assert.deepEqual(await readMode(page), { pick: "", spells: ["light"], resistance: [] });
+    assert.deepEqual(await readMode(page), { pick: "", hints: [], spells: ["light"], resistance: [] });
     await choose(first);
     assert.deepEqual(await readMode(page), windResult);
     await choose(second);

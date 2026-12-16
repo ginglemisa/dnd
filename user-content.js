@@ -21,7 +21,7 @@
 const UserLibraryFormat = (() => {
   "use strict";
 
-  const VERSION = 9;
+  const VERSION = 10;
   // 內容庫的版本轉換（比照 index.html 的 CHARACTER_STATE_MIGRATIONS）：LIBRARY_MIGRATIONS[n] 把第 n 版轉成第 n+1 版，
   // 回傳新物件、不改傳入的資料；轉完才驗證。VERSION 加 1 時一定要補上一版到這一版的轉換：JSON 備份與分享連結會一直帶著舊版本。
   const LIBRARY_MIGRATIONS = Object.freeze({
@@ -35,7 +35,9 @@ const UserLibraryFormat = (() => {
     // 舊版會把有選項條件的能力全部套用。舊作品不需要補欄位。
     7: library => ({ ...library }),
     // 舊版會忽略按鈕強化，依初始值扣點和擲骰。舊作品保留原按鈕。
-    8: library => ({ ...library })
+    8: library => ({ ...library }),
+    // 舊版會漏掉多筆提示，或忽略單筆提示的選項與反向狀態限制。
+    9: library => ({ ...library })
   });
 
   // 一般物件（JSON 物件）：原型是 null 或某個 realm 的 Object.prototype（原型的原型是 null），不收陣列與類別實例。
@@ -788,6 +790,7 @@ const UserLibraryFormat = (() => {
     MISSING_BACKGROUND_TEXT,
     renderUserFeatureTabletopText,
     getSubclassFeatureLabel,
+    getFeatureHintEntries: characterClasses.getFeatureHintEntries,
     getSheetModeChoices: characterClasses.getSheetModeChoices,
     setSheetModeChoice: characterClasses.setSheetModeChoice,
     ruleMatchesMode: characterClasses.ruleMatchesMode,

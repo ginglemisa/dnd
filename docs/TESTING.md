@@ -43,6 +43,7 @@ npm test -- validate-spellbook.js validate-workspace.js
 - 快速創角沿用 [草稿工具](../tools/regression-quick-build.js)，讓正式還原流程計算選項，勿攔截網站取得私有函式。測取消或失敗時只準備草稿。核對提交前未報成功、失敗後角色與物品仍在、舊資料讀取失敗可重試。
 - 跑團施法的來源與選擇可在 VM 核對。涉及還原、視窗或擲骰歷史時用[瀏覽器案例](../tools/regression-casting-browser.js)，確認選擇後資源改變不會改扣另一格。
 - 房規格式與拒絕匯入用[既有作品的 VM](../tools/regression-user-validation.js)，同查回傳值、掛載與儲存結果。跨角色使用走[實際工作區](../tools/regression-user-application.js)。作品暫缺時分別驗證生效結果與原引用，補回後再驗效果。
+- 跑團提示可用 `node validate-ui.js --hints-only` 核對各類作品的選項與狀態。另跑 `node validate-user-classes.js` 檢查新增、刪除、重存多筆提示，以及狀態切換前後的分頁結果。
 
 ## 設計工程檢查
 

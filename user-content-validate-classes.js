@@ -11,7 +11,7 @@ const createUserValidateClasses = ({
   },
   common: {
     cleanName, cleanItemName, cleanText, ARMOR_TRAINING, takeExtras, normalizeResolutionField, normalizeActionUpgrades, SPELL_LEVEL_MAX,
-    skillNames, normalizeIdList, isKnownTool, cleanToggleStateLabel, cleanShortName, normalizeTabletopHint, isInt,
+    skillNames, normalizeIdList, isKnownTool, cleanToggleStateLabel, cleanShortName, normalizeTabletopHint, tabletopHints, isInt,
     onlyKeys, invalidField, invalidWorkId
   },
   grants: {
@@ -29,7 +29,7 @@ const createUserValidateClasses = ({
   // 成為施法者（B2）的上限：戲法、準備法術的數量是內建職業的最大值（術士戲法 6、法師準備 25）。
   const SUBCLASS_CASTING_LIMITS = Object.freeze({ cantrips: 6, prepared: 25 });
   const SUBCLASS_CASTING_ABILITIES = Object.freeze(["int", "wis", "cha"]);
-  const SUBCLASS_FEATURE_KEYS = Object.freeze(["modeCondition", "optionSetSeq", "state", "stateGrants", "n", "level", "name", "text", "summary", "hint", "grants", "hideGrantLine", "resource", "actionSeq", "actions", "optionSet",
+  const SUBCLASS_FEATURE_KEYS = Object.freeze(["modeCondition", "optionSetSeq", "state", "stateGrants", "n", "level", "name", "text", "summary", "hint", "hints", "grants", "hideGrantLine", "resource", "actionSeq", "actions", "optionSet",
     "spells", "spellSeq", "spellAbility", "hideSpellLine", "transformation"]);
   // 一般單選的改選時機。綁定護甲另有裝備和休息條件。
   const OPTION_CHANGE_LABELS = Object.freeze({ rest: "短休或長休後", never: "選定後不能改選", longRest: "長休後", levelUp: "升級時", anytime: "隨時" });
@@ -374,13 +374,13 @@ const createUserValidateClasses = ({
   function validModeLinks(features) {
     const sources = new Map(features.map(feature => [feature.n, feature]));
     return features.every(feature => {
-      const valid = row => {
+      const valid = (row, level) => {
         const condition = row.modeCondition;
         if (condition === undefined) return true;
         if (!onlyKeys(condition, ["feature", "options"]) || !feature.name) return false;
         const source = sources.get(condition.feature);
         const ids = condition.options;
-        const validSource = source && source !== row && source.level <= (row.level ?? feature.level)
+        const validSource = source && source !== row && source.level <= level
           && source.modeCondition === undefined && !source.armorMode && source.optionSet?.mode === "single"
           && Array.isArray(ids) && ids.length > 0 && ids.length <= source.optionSet.items.length
           && new Set(ids).size === ids.length && ids.every(n => source.optionSet.items.some(item => item.n === n));
@@ -388,7 +388,9 @@ const createUserValidateClasses = ({
         row.modeCondition = { feature: condition.feature, options: [...ids] };
         return true;
       };
-      return valid(feature) && (feature.spells || []).every(valid) && (feature.actions || []).every(valid);
+      const validChild = row => valid(row, row.level ?? feature.level);
+      return valid(feature, feature.level) && (feature.spells || []).every(validChild) && (feature.actions || []).every(validChild)
+        && tabletopHints(feature).every(hint => valid(hint, feature.level));
     });
   }
 
@@ -477,9 +479,9 @@ const createUserValidateClasses = ({
       const feature = features[index];
       const supplement = feature.name === "";
       total += feature.text.length;
-      const tips = normalizeTabletopHint(item, budget, stateIds);
+      const tips = normalizeTabletopHint(item, budget, stateIds, { allowMode: true });
       // 補充段落沒有標題：不能有跑團提示與給予。
-      if (!tips || (supplement && (tips.summary || tips.hint || item.grants !== undefined || item.stateGrants !== undefined || item.state !== undefined))) return null;
+      if (!tips || (supplement && (tips.summary || tips.hint || tips.hints || item.grants !== undefined || item.stateGrants !== undefined || item.state !== undefined))) return null;
       Object.assign(feature, tips);
       copyFeatureCondition(feature, item);
       if (item.optionSetSeq !== undefined && (item.optionSet !== undefined || !copySingleOptions(feature, item, budget))) return null;
@@ -593,7 +595,7 @@ const createUserValidateClasses = ({
 
   const CLASS_KEYS = Object.freeze(["id", "name", "nameEn", "intro", "shortName", "hitDie", "primaryAbility", "saves", "skills", "proficiencies", "multiclass",
     "subclassLevels", "spellcasting", "featureSeq", "features", "tableSeq", "table", "equipment"]);
-  const CLASS_FEATURE_KEYS = Object.freeze(["modeCondition", "n", "level", "name", "text", "summary", "hint", "resource", "actionSeq", "actions", "extraAttack", "optionSet", "optionSetSeq", "crafting", "alchemy",
+  const CLASS_FEATURE_KEYS = Object.freeze(["modeCondition", "n", "level", "name", "text", "summary", "hint", "hints", "resource", "actionSeq", "actions", "extraAttack", "optionSet", "optionSetSeq", "crafting", "alchemy",
     "spells", "spellSeq", "spellAbility", "hideSpellLine", "feat", "grants", "hideGrantLine", "state", "stateGrants", "attunementLimit", "chargeConversion", "spellStorage", "spellbook", "armorMode", "deployable", "dyingRescue", "transformation"]);
   const CLASS_FEAT_TYPES = Object.freeze(["general", "style", "epic"]);
   const CLASS_ATTUNEMENT_LIMITS = Object.freeze([4, 5, 6]);
@@ -789,7 +791,7 @@ const createUserValidateClasses = ({
       numbers.add(source.n);
       const featureName = cleanName(source.name);
       const text = cleanText(source.text, CLASS_LIMITS.featureText);
-      const tips = normalizeTabletopHint(source, budget, stateIds);
+      const tips = normalizeTabletopHint(source, budget, stateIds, { allowMode: true });
       if (!featureName || !text || !tips) return null;
       const feature = { n: source.n, level: source.level, name: featureName, text, ...tips, ...featureExtras };
       copyFeatureCondition(feature, source);

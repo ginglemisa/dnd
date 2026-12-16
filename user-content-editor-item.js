@@ -785,7 +785,7 @@ const createUserEditorItem = ({
     const hintEditor = createHintEditor({ prefix: "user-item-hint", nextIndex, value: draft, tipsGrantKeys: () => grantEditor?.keys() || [], titleName: "物品名稱" });
     const transformation = globalScope.Transformation.itemEditor(draft.transformationCr);
     const advanced = element("details", "user-library-kind");
-    advanced.open = Boolean(draft.grants || draft.effects || draft.pool || draft.uses?.length || draft.spells?.length || draft.summary || draft.hint || draft.hideGrantLine || draft.transformationCr);
+    advanced.open = Boolean(draft.grants || draft.effects || draft.pool || draft.uses?.length || draft.spells?.length || draft.summary || draft.hint || draft.hints || draft.hideGrantLine || draft.transformationCr);
     const advancedBody = element("div", "user-library-kind__body");
     advancedBody.append(grantEditor.box, transformation.box, ...chargeEditor.boxes, hintEditor.box);
     advanced.append(element("summary", "", "效果、次數與跑團設定（選填）"), advancedBody);

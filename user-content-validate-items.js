@@ -12,7 +12,7 @@ const createUserValidateItems = ({
   grants: {
     normalizeWorkFields, SPEED_BONUS, UNARMORED_AC_BASE, HIT_POINT_BONUS, ABILITY_SCORE_EFFECT, isBonusNumber,
     HEALING_BONUS_DICE, ATTACK_DAMAGE_DICE, isFixedOrDiceBonus, ITEM_SPELL_EFFECTS, normalizeGrants, GRANT_KEYS,
-    hasPlayerPickGrant
+    hasPlayerPickGrant, BUILTIN_STATE_IDS
   }
 }) => {
   const ITEM_KIND_BUTTONS = Object.freeze([["wondrous", "奇物"], ["weapon", "武器"], ["armor", "護甲／盾牌"], ["base", "改造既有裝備"]]);
@@ -272,7 +272,7 @@ const createUserValidateItems = ({
   // 不改數字的效果（規劃 21.32 第 3 項）：語言（含自己寫的名稱）、傷害抗性、傷害免疫、狀態免疫、檢定優勢、檢定劣勢、黑暗視覺、移動、死亡豁免最低值。
   const ITEM_GRANT_KEYS = Object.freeze(["languages", "languageNames", "resistances", "immunities", "conditionImmunities", "advantage", "disadvantage", "darkvision", "movement", "deathSaveMinimum", "acMinimum", "acFinal", "hitDieHealingBonus", "hitDieMaximum"]);
   const ITEM_KEYS = Object.freeze(["id", "kind", "name", "nameEn", "rarity", "text", "weight", "use", "attunement", "base", "damageType", "masteries", "weapon", "armor", "grants", "hideGrantLine",
-    "summary", "hint", "effects", "pool", "pools", "poolSeq", "spells", "uses", "actionSeq", "transformationCr"]);
+    "summary", "hint", "hints", "effects", "pool", "pools", "poolSeq", "spells", "uses", "actionSeq", "transformationCr"]);
   // 第 6c 步：次數池與從物品施法（規劃 21.34）。四種物品都可以有；轉成內建魔法物品同一種 pools／actions（toItemRule），
   // 跑團、物品詳情、休息恢復、施法視窗都走內建的路。
   // pool?: { label（≤6 字）, max: 1～50, recover?: "dawn"|"longRest"|"shortRest"（沒寫＝不恢復）, amount?: 整數 1～max 或骰式「XdY」「XdY + Z」（骰式只有黎明；沒寫＝全部） }
@@ -496,7 +496,7 @@ const createUserValidateItems = ({
     }
     if (value.hideGrantLine !== undefined && typeof value.hideGrantLine !== "boolean") return null;
     if (value.hideGrantLine) item.hideGrantLine = true;
-    const tips = normalizeTabletopHint(value, budget);
+    const tips = normalizeTabletopHint(value, budget, BUILTIN_STATE_IDS);
     if (!tips) return null;
     Object.assign(item, tips);
     // 第 7c 步的數值加值：依物品種類只收用得到的鍵（itemEffectGroup），不認得的鍵原樣保存。

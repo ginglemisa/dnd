@@ -61,7 +61,7 @@ const createUserEditorFeatures = ({
       fieldId: (field, stage) => prefix + "-" + (resourceFields[field] || "resource-" + field) + (stage === undefined ? "" : "-" + stage),
       getLevel: () => Number(level.value), getClassLevel: () => characterClassLevel(classId), editorTable, onUseChange
     });
-    const hintEditor = createHintEditor({ prefix: prefix + "-hint", nextIndex: () => 1, value, stateChoices,
+    const hintEditor = createHintEditor({ prefix: prefix + "-hint", nextIndex: () => 1, value, stateChoices, modeOptions, getLevel: () => Number(level.value),
       tipsGrantKeys: grantKeys, tipsContext: editorContext, titleName: "能力名稱" });
     const actionsEditor = createFeatureActionsEditor({ row: { level, name }, value, editorContext, getTargets, stateChoices, mainClass: true, modeOptions,
       fieldId: (field, n) => prefix + "-action-" + (n === undefined ? "" : n + "-") + field });

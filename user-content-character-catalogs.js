@@ -9,7 +9,7 @@ const createUserCharacterCatalogs = ({
     SPELL_OPTIONS, SPELL_CASTING_TIME_IDS, isUserRaceId, BACKGROUND_SPELL_LISTS, BACKGROUND_GOLD_B,
     CLASS_OPTION_KINDS, isUserCreatureId, ITEM_KINDS, isUserItemId
   },
-  common: { damageLabel, copyState },
+  common: { damageLabel, copyState, tabletopHints },
   grants: { stateEffectSources, fixedPart, cleanPicks, resolveGrants, fillGrantNames },
   templates: { describeUserText, substituteUserText },
   classValidation: { classCanCast },
@@ -23,7 +23,7 @@ const createUserCharacterCatalogs = ({
   },
   validation: { raceActionTarget, normalizeBackground },
   effects: {
-    textBlocks, plainInline, grantsText, toFeatRules, toFeatText, getUserTextValues, element, appendEnglishName,
+    textBlocks, plainInline, plainHintEntries, grantsText, toFeatRules, toFeatText, getUserTextValues, element, appendEnglishName,
     spellPickIssues
   },
   characterClasses: {
@@ -143,7 +143,7 @@ const createUserCharacterCatalogs = ({
       ...(race.darkvision ? { darkvision: race.darkvision } : {}), resistances: [], spellcasting: false, spells: [],
       ...(race.originFeatChoice ? { originFeat: { key: `${race.id}-origin`, label: `${race.name}：起源專長` } } : {}),
       traits: race.traits.map(trait => ({ ...modeRule(race, trait), id: raceTraitId(race, trait), name: trait.name, level: trait.level,
-        ...(trait.hint ? { hint: { panels: [...trait.hint.panels], ...(trait.hint.group ? { group: trait.hint.group } : {}), ...(trait.hint.while ? { while: trait.hint.while } : {}) } } : {}),
+        ...(tabletopHints(trait).length ? { hasUserHints: true } : {}),
         ...(trait.resource ? { resource: raceResourceRule(race, trait) } : {}) })),
       // 按鈕跟著特質的取得等級；userFeature 讓跑團用自訂內容的方式顯示（數值填空、骰式可點、「使用能力」先扣再擲）。
       actions: race.traits.flatMap(trait => (trait.actions || []).map(action => {
@@ -216,22 +216,18 @@ const createUserCharacterCatalogs = ({
     return lines;
   }
 
-  // raceText 的形狀：種族頁 html、特質的純文字、按鈕說明（getter：跑團顯示時才代入選的值）、跑團提示（getter：填目前的數值）、PDF 行。
+  // raceText 的形狀：種族頁 html、特質的純文字、按鈕說明（getter：跑團顯示時才代入選的值）、PDF 行。
   function toRaceText(race) {
     const traits = {};
     const actions = {};
-    const hints = {};
     race.traits.forEach(trait => {
       const id = raceTraitId(race, trait);
       traits[id] = textBlocks(describeUserText(fillGrantNames(trait.text, trait.grants, []))).filter(block => block.kind !== "spacer").map(block => plainInline(block.text)).join("\n");
       (trait.actions || []).forEach(action => {
         Object.defineProperty(actions, `${id}-a${action.n}`, { enumerable: true, get: () => ({ text: renderUserFeatureTabletopText(id, trait.text) }) });
       });
-      if (trait.hint) {
-        Object.defineProperty(hints, id, { enumerable: true, get: () => renderUserFeatureTabletopText(id, trait.summary || trait.text, { overview: true }) });
-      }
     });
-    return { html: raceHtml(race), traits, actions, hints, pdf: { lines: racePdfLines(race) } };
+    return { html: raceHtml(race), traits, actions, pdf: { lines: racePdfLines(race) } };
   }
 
   function detachRaces() {
@@ -721,7 +717,7 @@ const createUserCharacterCatalogs = ({
 
   // 自訂物品的跑團提示（生效中的；接在自訂專長、自訂魔能祈喚後面，getUserFeatHintEntries 讀）。
   function getUserItemHintEntries(panel) {
-    if (!(session.state.items || []).some(item => item.hint?.panels.includes(panel))) return [];
+    if (!(session.state.items || []).some(item => tabletopHints(item).some(hint => hint.panels.includes(panel)))) return [];
     const inventory = globalScope.Inventory;
     if (!inventory || typeof globalScope.isMagicItemEntryActive !== "function") return [];
     const wildShape = globalScope.TabletopMode?.getWildShapeEquipmentWear?.() || null;
@@ -729,11 +725,9 @@ const createUserCharacterCatalogs = ({
     const values = getUserTextValues();
     return inventory.entries().flatMap((entry) => {
       const item = isUserItemId(entry.magic?.id) ? itemById(entry.magic.id) : null;
-      if (!item?.hint?.panels.includes(panel) || seen.has(item.id) || !globalScope.isMagicItemEntryActive(entry, wildShape ? { wildShape } : {})) return [];
+      if (!item || !tabletopHints(item).length || seen.has(item.id) || !globalScope.isMagicItemEntryActive(entry, wildShape ? { wildShape } : {})) return [];
       seen.add(item.id);
-      const text = substituteUserText(item.summary || item.text || "", values);
-      const detail = textBlocks(text).filter(block => block.kind !== "spacer").map(block => plainInline(block.text)).join("");
-      return [{ label: item.name, detail, ...(item.hint.group ? { group: item.hint.group } : {}) }];
+      return plainHintEntries(item, panel, { values });
     });
   }
 

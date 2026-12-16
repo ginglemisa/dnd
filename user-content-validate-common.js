@@ -332,26 +332,47 @@ const createUserValidateCommon = ({
     return name && name.length <= SUBCLASS_LIMITS.shortName && !CONTROL_CHARS.test(name) ? name : null;
   }
 
-  // 跑團摘要與提示（自訂專長的每項效果、子職的每項能力共用）：回傳 { summary?, hint? }，不合格回傳 null。
-  function normalizeTabletopHint(value, budget, stateIds = null) {
+  // 單筆沿用 hint，複數用 hints。所有讀取端都按清單順序處理，不合併兩種寫法。
+  const HINT_KEYS = ["panels", "text", "group", "while", "unless", "modeCondition"];
+  const tabletopHints = value => value.hints ?? (value.hint ? [value.hint] : []);
+  const hintFields = rows => rows.length === 1 ? { hint: rows[0] } : rows.length ? { hints: rows } : {};
+
+  function normalizeTabletopHint(value, budget, stateIds, { allowMode = false } = {}) {
     const result = {};
     if (value.summary !== undefined) {
       const summary = cleanText(value.summary, SUBCLASS_LIMITS.summary);
       if (!summary) return null;
       result.summary = summary;
     }
-    if (value.hint !== undefined) {
-      const hint = value.hint;
-      if (!isPlainObject(hint)) return null;
-      const hintExtras = takeExtras(hint, ["panels", "group", ...(stateIds ? ["while"] : [])], budget);
-      if (!hintExtras || !Array.isArray(hint.panels) || !hint.panels.length || new Set(hint.panels).size !== hint.panels.length
-        || hint.panels.some(panel => !Object.hasOwn(HINT_PANELS, panel))) return null;
+    if (value.hint === undefined && value.hints === undefined) return result;
+    if (value.hint !== undefined && value.hints !== undefined) return null;
+    const rows = value.hints !== undefined ? value.hints : [value.hint];
+    if (!Array.isArray(rows) || !rows.length || rows.length > SUBCLASS_LIMITS.hints) return null;
+    const hints = [];
+    for (const hint of rows) {
+      const extras = takeExtras(hint, HINT_KEYS, budget);
+      if (!extras || !keyList(hint.panels, HINT_PANELS, Object.keys(HINT_PANELS).length)) return null;
+      const entry = { panels: Object.keys(HINT_PANELS).filter(panel => hint.panels.includes(panel)), ...extras };
+      if (hint.text !== undefined) {
+        entry.text = cleanText(hint.text, SUBCLASS_LIMITS.summary);
+        if (!entry.text) return null;
+      }
       if (hint.group !== undefined && !["defense", "ability"].includes(hint.group)) return null;
-      if (stateIds && hint.while !== undefined && !stateIds.has(hint.while)) return null;
-      result.hint = { panels: Object.keys(HINT_PANELS).filter(panel => hint.panels.includes(panel)), ...(hint.group === "defense" ? { group: "defense" } : {}),
-        ...(stateIds && hint.while ? { while: hint.while } : {}), ...hintExtras };
+      if (hint.group === "defense") entry.group = hint.group;
+      if (hint.while !== undefined && hint.unless !== undefined) return null;
+      for (const key of ["while", "unless"]) {
+        if (hint[key] === undefined) continue;
+        if (!stateIds.has(hint[key])) return null;
+        entry[key] = hint[key];
+      }
+      // 等所有能力與選項完成正規化後，由 validModeLinks 驗證並複製條件。
+      if (hint.modeCondition !== undefined) {
+        if (!allowMode) return null;
+        entry.modeCondition = hint.modeCondition;
+      }
+      hints.push(entry);
     }
-    return result;
+    return { ...result, ...hintFields(hints) };
   }
 
   // 還沒實作或不認得的種類：一筆是一個一般物件，原樣複製（危險鍵、控制字元、過深、過大都整份拒絕）。
@@ -389,7 +410,7 @@ const createUserValidateCommon = ({
     abilityIds, languageOptions, languageIds, languageLabel, LANGUAGE_NAME_LIMITS, normalizeLanguageNames,
     listLanguageForName, conditionIds, conditionLabel, normalizeIdList, normalizeEquipmentItems,
     weaponDefinitionNames, specialArmorNames, normalizeWithProperty, equipmentItemLabel, isKnownSkill, isKnownTool,
-    cleanToggleStateLabel, HINT_PANELS, USER_PICK_STALE_SUFFIX, cleanShortName, normalizeTabletopHint,
+    cleanToggleStateLabel, HINT_PANELS, HINT_KEYS, tabletopHints, hintFields, USER_PICK_STALE_SUFFIX, cleanShortName, normalizeTabletopHint,
     normalizeRawKind, copyState, extrasOf, isInt, keyList, onlyKeys, isIntIn
   });
 };

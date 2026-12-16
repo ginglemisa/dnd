@@ -9,7 +9,7 @@ const createUserContentMerge = ({
     CLASS_OPTION_ADD_LIMITS, OFFICIAL_LIBRARY_NAMES, rawKindLimit, libraryKinds, topLevelExtrasOf, rawItemId,
     itemId, itemName, IMPLEMENTED_KINDS, READ_COUNT_LIMITS, subclassFeatureId
   },
-  common: { nameBase, classLabel, copyState },
+  common: { nameBase, classLabel, copyState, tabletopHints },
   classValidation: { classCraftingTemplates },
   creatureValidation: { creatureNameProblem },
   itemValidation: { isBuiltinItemName },
@@ -37,6 +37,14 @@ const createUserContentMerge = ({
   // 超過上限的失敗帶 { kind, limit, over（超過幾筆）, current（本機原有幾筆） }。
   // 同一份檔案加入兩次不多東西：上一次另存的那筆（換了編號或名稱加了「(2)」，其他都一樣）也算已經有了。
   // 只在檔案這一筆的編號已經被本機另一筆用掉時才這樣比（否則它照原編號加入，角色的引用才對得上）。
+  function remapHintStates(value, states) {
+    for (const hint of tabletopHints(value)) {
+      for (const key of ["while", "unless"]) {
+        if (states.has(hint[key])) hint[key] = states.get(hint[key]);
+      }
+    }
+  }
+
   function copyWorkWithId(work, id) {
     const copy = copyState(work);
     if (copy.id === id) return copy;
@@ -48,7 +56,7 @@ const createUserContentMerge = ({
     };
     copy.features.forEach(feature => {
       (feature.stateGrants || []).forEach(entry => move(entry, "state"));
-      move(feature.hint, "while");
+      remapHintStates(feature, states);
       (feature.actions || []).forEach(action => move(action, "while"));
     });
     return copy;
@@ -61,7 +69,7 @@ const createUserContentMerge = ({
     copy.traits.forEach(trait => {
       const oldId = `${race.id}-t${trait.n}`, newId = `${id}-t${trait.n}`;
       (trait.stateGrants || []).forEach(grant => { if (grant.state === oldId) grant.state = newId; });
-      if (trait.hint?.while === oldId) trait.hint.while = newId;
+      remapHintStates(trait, new Map([[oldId, newId]]));
     });
     return copy;
   }
@@ -71,7 +79,8 @@ const createUserContentMerge = ({
     copy.id = id;
     if (feat.state && feat.id !== id) {
       for (const grant of copy.stateGrants || []) if (grant.state === feat.id) grant.state = id;
-      for (const effect of copy.effects) if (effect.hint?.while === feat.id) effect.hint.while = id;
+      const states = new Map([[feat.id, id]]);
+      for (const effect of copy.effects) remapHintStates(effect, states);
     }
     return copy;
   }

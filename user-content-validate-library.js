@@ -20,7 +20,7 @@ const createUserValidateLibrary = ({
     featTypes, invalidField, invalidWorkId, cleanName, nameBase, cleanItemName, TEXT_CONTROL_CHARS, cleanText, takeExtras,
     normalizeResolutionField, normalizeActionUpgrades, isFeatReference, normalizePrerequisite, CLASS_ID_PATTERN, SPELL_LEVEL_MAX,
     damageTypes, classIds, damageLabel, classLabel, normalizeIdList, isKnownSkill, isKnownTool,
-    normalizeTabletopHint, normalizeRawKind
+    normalizeTabletopHint, tabletopHints, normalizeRawKind
   },
   grants: {
     normalizeCombinedUses, normalizeResource, normalizeWorkFields, GRANT_TEXT_NAMES, BUILTIN_STATE_IDS,
@@ -227,7 +227,7 @@ const createUserValidateLibrary = ({
       total += text.length;
       const stateIds = new Set(BUILTIN_STATE_IDS);
       if (item.state !== undefined) stateIds.add(`${value.id}-t${item.n}`);
-      const tips = normalizeTabletopHint(item, budget, stateIds);
+      const tips = normalizeTabletopHint(item, budget, stateIds, { allowMode: true });
       if (!tips) return null;
       const trait = { n: item.n, level: item.level, name: traitName, text, ...tips };
       if (!copySingleOptions(trait, item, budget)) return null;
@@ -672,14 +672,14 @@ const createUserValidateLibrary = ({
     feat.effects = [];
     let textLength = 0;
     for (const [index, effect] of value.effects.entries()) {
-      const effectExtras = takeExtras(effect, ["name", "text", "summary", "hint"], budget);
+      const effectExtras = takeExtras(effect, ["name", "text", "summary", "hint", "hints"], budget);
       if (!effectExtras) return invalidField(budget, `effects[${index}]`, "請使用效果物件並檢查額外欄位。");
       const effectName = cleanName(effect.name);
       const text = cleanText(effect.text, LIMITS.effectText);
       if (!effectName) return invalidField(budget, `effects[${index}].name`, `請填寫效果名稱，最多 ${LIMITS.name} 字。`);
       if (!text) return invalidField(budget, `effects[${index}].text`, `請填寫效果說明，最多 ${LIMITS.effectText} 字。`);
       // 跑團提示（選填，4a）：標題是效果名稱，同子職能力的 summary／hint。
-      const tips = normalizeTabletopHint(effect, budget, stateIds);
+      const tips = normalizeTabletopHint(effect, budget, stateIds, { allowMode: true });
       if (!tips) return null;
       textLength += text.length;
       feat.effects.push({ name: effectName, text, ...tips, ...effectExtras });
@@ -718,7 +718,8 @@ const createUserValidateLibrary = ({
     const granted = normalizeGrantedSpells(value, budget, GRANTED_SPELL_MAX.feat, 1, true);
     if (!granted) return null;
     Object.assign(feat, granted);
-    if (!validModeLinks([{ ...feat, n: 1, level: 1 }])) return null;
+    // 所有效果的提示都引用專長本身的單選，沿用動作與法術的虛擬能力序號 1。
+    if (!validModeLinks([{ ...feat, n: 1, level: 1, hints: feat.effects.flatMap(tabletopHints) }])) return null;
     return { ...feat, ...extras };
   }
 

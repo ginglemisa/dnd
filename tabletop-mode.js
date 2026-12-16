@@ -2898,9 +2898,9 @@
       const byId = new Map();
       for (const feature of features) {
         if (feature.extraAttack) regularAttacks = Math.max(regularAttacks, feature.extraAttack.attacks);
+        if (feature.hasUserHints) entries.push(...globalScope.UserContent.getFeatureHintEntries(feature.id, panel));
         if (isVisible(feature.hint) && !(feature.hint.hideWhileActive && activeIds.includes(feature.id))) {
-          const label = globalScope.UserContent?.getSubclassFeatureLabel?.(feature.id) || feature.name;
-          const entry = getClassOverviewEntry(label, classId, feature.id, feature.hint, panel, features);
+          const entry = getClassOverviewEntry(feature.name, classId, feature.id, feature.hint, panel, features);
           if (entry && panel === "spellCard") entry.sourceKeys = feature.spellChoices.keys;
           const previous = byId.get(feature.hint.after);
           if (previous) entries.splice(entries.indexOf(previous) + 1, 0, entry);
@@ -2982,7 +2982,9 @@
       }
     }
     for (const trait of globalScope.getRaceRules?.(race)?.traits || []) {
-      if (Math.max(level, 1) >= trait.level) add(trait, text?.hints?.[trait.id]);
+      if (Math.max(level, 1) < trait.level) continue;
+      if (trait.hasUserHints) entries.push(...globalScope.UserContent.getFeatureHintEntries(trait.id, panel));
+      else add(trait, text?.hints?.[trait.id]);
     }
     const option = globalScope.getRaceChoiceOption?.(race, getSelectedRaceChoice());
     if (option) add(option, text?.optionHints?.[option.value]);

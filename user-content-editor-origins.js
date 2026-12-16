@@ -339,12 +339,13 @@ const createUserEditorOrigins = ({
       n: row.n, name: row.name.value.trim(), level: Number(row.level.value), items: row.optionEditor.modeItems()
     }));
     function syncModes() {
-      const refs = new Set(traitRows.flatMap(row => [row.condition.selected(), ...row.spellEditor.modeReferences(),
+      const refs = new Set(traitRows.flatMap(row => [row.condition.selected(), ...row.spellEditor.modeReferences(), ...row.hintEditor.modeReferences(),
         ...row.actionRows.map(action => action.condition.selected())]));
       traitRows.forEach(row => {
         row.condition.sync();
         row.optionEditor.syncSheet(refs.has(row.n));
         row.spellEditor.syncModes();
+        row.hintEditor.syncModes();
         row.actionRows.forEach(action => action.condition.sync());
       });
     }
@@ -385,7 +386,8 @@ const createUserEditorOrigins = ({
       attachNameTips(textField, text, { kind: "text", grantKeys: grantKeysOf });
       const stateChoices = () => [["這項特質的狀態", row.stateEditor?.enabled.checked
         ? [[`${draftId}-t${row.n}`, (cleanToggleStateLabel(row.stateEditor.label.value) || "未命名狀態") + "中"]] : []], ...defaultStateChoices()];
-      row.hintEditor = createHintEditor({ prefix: "ur-trait-hint", nextIndex, value, tipsGrantKeys: grantKeysOf, stateChoices });
+      row.hintEditor = createHintEditor({ prefix: "ur-trait-hint", nextIndex, value, tipsGrantKeys: grantKeysOf, stateChoices,
+        modeOptions: { createModeConditionEditor, getModeSources, onModeChange: syncModes }, getLevel: () => Number(level.value) });
       row.grantEditor = createGrantEditor({ prefix: `ur-t${index}`, nextIndex, grants0: value.grants || {}, hideGrantLine: value.hideGrantLine === true,
         grantLineText: "在種族頁列出給予摘要（僅影響顯示）",
         baseNote: "角色等級達到這項特質的取得等級才生效。", pickNote: "角色在角色能力的種族頁這項特質下方選。" });

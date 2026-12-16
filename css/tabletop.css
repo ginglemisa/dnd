@@ -2065,7 +2065,19 @@ button.user-name-chip {
   font-weight: 700;
 }
 
-/* 跑團提示區塊（自訂專長的每項效果、子職的每項能力）。 */
+/* 各作品共用的跑團提示，保留單筆時的緊湊排版。 */
+.user-content-hint-row,
+.user-content-hint-fields {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.user-content-hint-row + .user-content-hint-row {
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--border);
+}
+
 .user-content-form select.user-content-hint-group {
   width: auto;
 }

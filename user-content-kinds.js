@@ -103,7 +103,7 @@ const createUserContentKinds = ({
   //   table?: [{ n, label（欄名 1～6 字）, kind: "number"|"die"|"dice"（由值算出、照存）, values: [{ level（1～20）, value（數字 0～99 或 "d8"／"2d6"） }] }]（最多 3 欄，稀疏、往後沿用，依等級排）,
   //   tableSeq?（欄的序號只增不減；次數資源記欄的 n）,
   //   features: [{ n, level（只能是該職業的子職能力等級）, name（空字串＝補充段落）, text（≤1000，全部合計 ≤4000）,
-  //     summary?（跑團摘要 ≤120）, hint?: { panels: [overview|skills|spells|weapons], group?: "defense" }, grants?, hideGrantLine?,
+  //     summary?（跑團摘要 ≤120）, hints?: [{ panels, text?, group?, modeCondition?, while? 或 unless? }]（單筆可用 hint）, grants?, hideGrantLine?,
   //     resource?: { uses（normalizeSubclassResource 驗證上限規則）,
   //       recover: { short: 0|1|"all", byLevel?: [{ level（比能力等級高）, short: 0|1|"all" }]（最多 3 段，依等級排） }, label?, pool?: true（點數池） },
   //     actionSeq?（按鈕序號只增不減）, actions?: [{ n, mode, label, level（不低於能力等級）, dice?,
@@ -123,7 +123,7 @@ const createUserContentKinds = ({
   //     cantrips: [{ level, value 0～6 }]（法術清單沒有戲法時是空陣列）, prepared: [{ level, value 1～25 }]（第一列是子職取得的等級） }
   //   每級數字只寫有變的等級、等級遞增、數字不能變少（用陣列不用物件：舊版網站原樣保存時數字鍵會讓整份被拒）。法術位不存，照兼職施法者表算。
   //   B2 以前的網站把它當成不認得的欄位原樣保存（那邊的角色不會施法），所以不加內容庫版本。
-  const SUBCLASS_LIMITS = Object.freeze({ subclasses: 24, perClass: 8, features: 20, name: 16, shortName: 4, featureText: 2000, subclassText: 10000, summary: 120, featureSeq: 999,
+  const SUBCLASS_LIMITS = Object.freeze({ subclasses: 24, perClass: 8, features: 20, name: 16, shortName: 4, featureText: 2000, subclassText: 10000, summary: 120, hints: 8, featureSeq: 999,
     tableColumns: 3, tableLabel: 6, tableNumber: 99, tableDiceCount: 20, tableSeq: 999, actionsPerFeature: 3, actionsPerSubclass: 30, actionSeq: 999, recoverStages: 3, poolCost: 5,
     intro: 600, optionText: 1000, optionTextTotal: 12000, singleOptions: [2, 4], learnOptions: [2, 30], itemSeq: 999 });
   const SUBCLASS_ID_PATTERN = /^user-sc-[a-z0-9]{8}$/u;
@@ -134,7 +134,7 @@ const createUserContentKinds = ({
 
   // ── 自訂種族（races，規劃第 12 節、第 19 節 5a、21.23、21.24）：資料形狀與檢查 ──
   // 一筆：{ id: user-race-<8 碼>, name（≤4 字）, creatureType（≤6 字）, sizes: [中型|小型…], speed（25／30／35／40）, darkvision?（60／120）,
-  //   intro?（純文字）, traitSeq, traits: [{ n, level（1／3／5）, name, text, summary?, hint?, grants?, hideGrantLine?, resource?, actionSeq?, actions? }] }。
+  //   intro?（純文字）, traitSeq, traits: [{ n, level（1／3／5）, name, text, summary?, hints?, grants?, hideGrantLine?, resource?, actionSeq?, actions? }] }。
   // 特質 ID <種族 ID>-t<n>、資源 key <特質 ID>-r、按鈕 key <特質 ID>-a<n>；序號只增不減。特質的次數只有固定 N 次或熟練加值，
   // 短休不恢復或全部恢復、長休全部恢復（21.24：不開子職的進階功能）；按鈕跟著特質的取得等級，每項最多 2 個，
   // 能扣這項或同種族另一項特質的次數。不認得的欄位原樣保存。
@@ -143,7 +143,7 @@ const createUserContentKinds = ({
   const RACE_ID_PATTERN = /^user-race-[a-z0-9]{8}$/u;
   const RACE_TRAIT_ID_PATTERN = /^(user-race-[a-z0-9]{8})-t([1-9][0-9]{0,2})$/u;
   const RACE_KEYS = Object.freeze(["id", "name", "nameEn", "creatureType", "sizes", "speed", "darkvision", "originFeatChoice", "intro", "traitSeq", "traits"]);
-  const RACE_TRAIT_KEYS = Object.freeze(["modeCondition", "optionSet", "optionSetSeq", "state", "stateGrants", "n", "level", "name", "text", "summary", "hint", "grants", "hideGrantLine", "resource", "actionSeq", "actions",
+  const RACE_TRAIT_KEYS = Object.freeze(["modeCondition", "optionSet", "optionSetSeq", "state", "stateGrants", "n", "level", "name", "text", "summary", "hint", "hints", "grants", "hideGrantLine", "resource", "actionSeq", "actions",
     "spells", "spellSeq", "spellAbility", "hideSpellLine"]);
   const RACE_TRAIT_LEVELS = Object.freeze([1, 3, 5]);
   const RACE_SIZES = Object.freeze(["中型", "小型"]);
@@ -168,7 +168,7 @@ const createUserContentKinds = ({
 
   // ── 自訂職業選項（classOptions，規劃第 19 節 4d、21.20）：掛在內建清單最後的魔能祈喚、超魔法 ──
   // 一筆 = 一個作品：{ id: user-co-<8 碼>, kind: invocation|metamagic, name, text,
-  //   魔能祈喚另有 prereq?: { level?, invocation?（內建名稱或 user-co-…） }、spell?: { id, use: at-will|once }、summary?、hint?、grants?（只收固定值）、
+  //   魔能祈喚另有 prereq?: { level?, invocation?（內建名稱或 user-co-…） }、spell?: { id, use: at-will|once }、summary?、hints?、grants?（只收固定值）、
   //   hideGrantLine?、actionSeq?、actions?: [{ n, mode, label, dice? }]（最多 3 個，不扣資源）；
   //   超魔法另有 cost（1～5 術法點，必填）、dice?（使用時擲）}。kind 決定職業（建立後無法變更），不另存職業。
   // 角色勾的存在 __userClassOptions：{ invocations?: [作品 ID…], metamagic?: [作品 ID…] }（照勾選先後），職業頁的勾選框只是鏡像。
@@ -181,9 +181,9 @@ const createUserContentKinds = ({
     metamagic: Object.freeze({ classId: "sorcerer", label: "超魔法", list: "metamagic", minLevel: 2 })
   });
   const CLASS_OPTION_LISTS = Object.freeze({ invocations: "invocation", metamagic: "metamagic" });
-  const CLASS_OPTION_KEYS = Object.freeze(["stateGrants", "id", "kind", "name", "nameEn", "text", "prereq", "spell", "hideSpellLine", "summary", "hint", "grants", "hideGrantLine", "actionSeq", "actions", "cost", "dice", "resolution"]);
+  const CLASS_OPTION_KEYS = Object.freeze(["stateGrants", "id", "kind", "name", "nameEn", "text", "prereq", "spell", "hideSpellLine", "summary", "hint", "hints", "grants", "hideGrantLine", "actionSeq", "actions", "cost", "dice", "resolution"]);
   // 只有魔能祈喚、只有超魔法才有的欄位（寫了另一種的欄位整份拒絕，不當成不認得的欄位收下）。
-  const INVOCATION_ONLY_KEYS = Object.freeze(["stateGrants", "prereq", "spell", "hideSpellLine", "summary", "hint", "grants", "hideGrantLine", "actionSeq", "actions"]);
+  const INVOCATION_ONLY_KEYS = Object.freeze(["stateGrants", "prereq", "spell", "hideSpellLine", "summary", "hint", "hints", "grants", "hideGrantLine", "actionSeq", "actions"]);
   const METAMAGIC_ONLY_KEYS = Object.freeze(["cost", "dice", "resolution"]);
   const CLASS_OPTION_SPELL_USES = Object.freeze({ "at-will": "隨意施放", once: "每長休免費 1 次", resource: "消耗指定資源" });
   // 給予法術的法術 ID：內建法術（小寫英數與 -）或自創法術（custom-spell-…）。
@@ -222,7 +222,7 @@ const createUserContentKinds = ({
   //   spend?（選項的「使用」與按鈕扣哪個資源）：{ from: "library" } 庫自己的｜{ from: "class", key } 職業資源（照子職按鈕開放的清單）｜
   //     { from: "feature", n } 掛的自訂子職第 n 項能力的資源,
   //   panels?: ["spells"]（跑團的庫區塊也放在法術頁）, optionSeq, options }
-  // 一個選項：{ n, name（同庫不重名）, text, summary?, hint?, grants?（只收固定值）, hideGrantLine?, spells?、spellSeq?、spellAbility?,
+  // 一個選項：{ n, name（同庫不重名）, text, summary?, hints?, grants?（只收固定值）, hideGrantLine?, spells?、spellSeq?、spellAbility?,
   //   prereq?: { level?, option?（同庫另一個選項的 n） }, use?: { cost?（1～5）, dice? }（庫區塊卡片上的「使用」）,
   //   actionSeq?, actions?: [{ n, mode, label, dice?, cost? }]（動作分頁的按鈕，最多 3 個）, repeatable?: true, repeatNote?: { label（1～8 字） } }
   // 選項 ID 是 <庫 ID>-o<n>；可以重複選的第 2 次起是 <選項 ID>@<k>（選取 ID）。角色勾的存在 __userClassOptions.libraries[庫 ID]（照勾選先後），
@@ -238,7 +238,7 @@ const createUserContentKinds = ({
   const OPTION_LIBRARY_ATTACH_KINDS = Object.freeze(["class", "subclass", "feat", "race", "multiclass"]);
   const OPTION_LIBRARY_ATTACH_LABELS = Object.freeze({ class: "職業", subclass: "子職", feat: "專長", race: "種族" });
   const OPTION_LIBRARY_KEYS = Object.freeze(["id", "name", "nameEn", "shortName", "intro", "attach", "picks", "table", "tableSeq", "resource", "spend", "panels", "optionSeq", "options"]);
-  const LIBRARY_OPTION_KEYS = Object.freeze(["stateGrants", "n", "name", "text", "summary", "hint", "grants", "hideGrantLine", "spells", "spellSeq", "spellAbility", "hideSpellLine", "prereq", "use",
+  const LIBRARY_OPTION_KEYS = Object.freeze(["stateGrants", "n", "name", "text", "summary", "hint", "hints", "grants", "hideGrantLine", "spells", "spellSeq", "spellAbility", "hideSpellLine", "prereq", "use",
     "actionSeq", "actions", "repeatable", "repeatNote"]);
   const isOptionLibraryId = value => typeof value === "string" && OPTION_LIBRARY_ID_PATTERN.test(value);
   // 官方庫的名稱（玩家的庫不能同名）。
@@ -312,7 +312,7 @@ const createUserContentKinds = ({
   // - armor（新護甲，6b）：armor { category: light|medium|heavy|shield|special, ac（11～18，盾牌沒有，固定 +2）, dex（只有 special：full／max2／none）,
   //   strength?（13／15）, stealthDisadvantage?: true, weight? }。全部欄位只收內建裝備出現過的值（規劃 21.32 第 4、5 項）。
   // 共通：name（結尾的「(2)」不算）、rarity（魔法物品的稀有度鍵）、text?（數值填空）、attunement?: true、
-  // grants?（固定效果：ITEM_GRANT_KEYS）、hideGrantLine?、summary?／hint?（跑團提示）、
+  // grants?（固定效果：ITEM_GRANT_KEYS）、hideGrantLine?、summary?／hints?（跑團提示）、
   // effects?（第 7c 步 B 層的數值加值，形狀照魔法物品 schema 的 effects，由 getActiveMagicEffects() 算）：
   //   武器專屬：attack、damage（1～10，damage 也可選單骰，只加這一把）。ac（1～10）各類皆可設定；acCondition（"unarmored"）只適用武器與奇物。
   //   unarmoredAc（11～20，沒穿護甲時的基礎 AC＋敏捷）適用武器、盾牌、奇物；以下各類皆可設定：saves（全部豁免）、

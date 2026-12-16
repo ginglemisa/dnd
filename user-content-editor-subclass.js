@@ -482,7 +482,7 @@ const createUserEditorSubclass = ({
     }));
     function syncModes() {
       const referenced = new Set(featureRows.flatMap(row => row.supplement.checked ? [] : [
-        row.condition.selected(), ...row.spellEditor.modeReferences(), ...row.actionsEditor.modeReferences()
+        row.condition.selected(), ...row.spellEditor.modeReferences(), ...row.actionsEditor.modeReferences(), ...row.hintEditor.modeReferences()
       ]));
       featureRows.forEach(row => {
         row.condition.sync();
@@ -490,6 +490,7 @@ const createUserEditorSubclass = ({
         row.optionEditor.syncSheet(referenced.has(row.n));
         row.spellEditor.syncModes();
         row.actionsEditor.syncModes();
+        row.hintEditor.syncModes();
       });
     }
 
@@ -532,7 +533,6 @@ const createUserEditorSubclass = ({
       textField.querySelector(".user-content-field__head").appendChild(row.textCounter.output);
       const grantKeysOf = () => row.grantEditor?.keys() || [];
       attachNameTips(textField, text, { kind: "text", grantKeys: grantKeysOf, context: editorContext });
-      row.hintEditor = createHintEditor({ prefix: "user-sc-feature-hint", nextIndex, value, tipsGrantKeys: grantKeysOf, tipsContext: editorContext, stateChoices: subclassStateChoices });
       row.grantEditor = createGrantEditor({ prefix: `user-sc-f${index}`, nextIndex, grants0: value.grants || {}, hideGrantLine: value.hideGrantLine === true,
         grantLineText: "在職業頁列出給予摘要（僅影響顯示）",
         baseNote: "達到這項能力的等級才生效。", pickNote: "角色在職業頁這項能力下方選。",
@@ -541,6 +541,8 @@ const createUserEditorSubclass = ({
       row.condition = createModeConditionEditor({ id: "user-sc-condition-" + index, value: value.modeCondition,
         getModeSources: () => getModeSources().filter(entry => entry.n !== row.n), getLevel: () => Number(level.value), onModeChange: syncModes });
       const modeOptions = { createModeConditionEditor, getModeSources, getFeatureMode: row.condition.selected, onModeChange: syncModes };
+      row.hintEditor = createHintEditor({ prefix: "user-sc-feature-hint", nextIndex, value, tipsGrantKeys: grantKeysOf, tipsContext: editorContext,
+        stateChoices: subclassStateChoices, modeOptions, getLevel: () => Number(level.value) });
       // 子職法術（5b）：預設「角色卡的施法屬性（職業）」「始終準備」。
       row.spellEditor = createSpellGrantEditor({ prefix: `user-sc-f${index}`, kind: "subclass", value, nextIndex, minLevel: () => Number(level.value) || 1,
         getLocalResources: () => useTargets(row), modeOptions,
