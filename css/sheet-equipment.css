@@ -2578,6 +2578,8 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] .equipment-summary-row .eq
 }
 
 .money-modal-card h4 { margin: 0 3rem 0.75rem 0; color: var(--text); }
+#money-adjust-title { margin-bottom: 0; }
+#money-adjust-hint { margin: 0 3rem 0.75rem 0; }
 .money-adjust-grid { margin-bottom: 0.65rem; }
 .money-panel-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.65rem; }
 
@@ -2753,6 +2755,17 @@ html[data-theme="dark"] .money-log-list li {
   font-size: 1.65rem;
   line-height: 1;
 }
+
+.money-transaction-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: -0.55rem -0.55rem 0.25rem 0;
+}
+
+.money-transaction-header h4 { margin: 0; }
+.money-transaction-header .money-modal-close { position: static; flex: none; }
 
 .money-modal-card > label {
   display: grid;

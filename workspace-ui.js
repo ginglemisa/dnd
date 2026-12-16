@@ -35,9 +35,9 @@
     return element("p", tone ? `workspace-dialog__note workspace-dialog__note--${tone}` : "workspace-dialog__note", text);
   }
 
-  function showChoices({ title, choices, trigger, description, hasCharacter = true }) {
+  function showChoices({ title, choices, trigger, description, headerNote, hasCharacter = true }) {
     return window.AppDialog.showContent({
-      title, trigger, variant: "workspace-choices", initialFocus: "content",
+      title, trigger, headerNote, variant: "workspace-choices", initialFocus: "content",
       actions: [{ label: "取消", value: false }],
       renderContent(body, dialog) {
         const list = element("div", "workspace-choices");
@@ -77,6 +77,7 @@
       : SHARE_EXPORT_CHOICES;
     return showChoices({
       title: "匯出 JSON", trigger, hasCharacter,
+      headerNote: element("p", "dialog-header-note", "下載備份，換裝置時可匯入。"),
       choices: shareMode ? sharedChoices : EXPORT_CHOICES
     });
   }

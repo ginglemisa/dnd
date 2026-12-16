@@ -609,10 +609,19 @@
 }
 
 .dice-roller-empty {
+  text-align: center;
   color: var(--text-muted);
   font-size: clamp(0.82rem, 2.2vw, 1rem);
   font-weight: 800;
   letter-spacing: 0.04em;
+}
+
+.dice-roller-hint {
+  display: block;
+  margin-top: 0.35rem;
+  font-size: min(1em, var(--fs-sm));
+  font-weight: 400;
+  letter-spacing: normal;
 }
 
 .dice-roller-animation {

@@ -225,12 +225,16 @@
     return `消耗 ${range} 次${state.pool.label}${state.alsoPool ? `與 1 次${state.alsoPool.label}` : ""}`;
   }
 
+  function storedSpellUsage(record, state) {
+    return [`剩餘 ${state.remaining}／${record.maxUses} 次`, state.numbersText].filter(Boolean).join("・");
+  }
+
   // 物品法術的說明：「消耗 1～3 次充能（剩餘 5/7）・豁免 DC 15。只能以你自己為目標。」；withItem 時前面加「火球魔杖：」。
   function getItemSpellSummary(entry, { state = getItemSpellState(entry), withItem = true } = {}) {
     if (entry.storedSpell) {
       const spell = `儲存法術：${entry.spell.nameZh}`;
       if (globalScope.SHARE_MODE === true) return `${spell}；可施放 ${entry.storedSpell.maxUses} 次`;
-      return [withItem ? entry.itemSpell.label : "", spell, `剩餘 ${state.remaining}／${entry.storedSpell.maxUses} 次`, state.numbersText].filter(Boolean).join("・");
+      return [withItem ? entry.itemSpell.label : "", spell, storedSpellUsage(entry.storedSpell, state)].filter(Boolean).join("・");
     }
     const cost = getItemSpellCostText(entry, state);
     const parts = [cost ? `${cost}（剩餘 ${state.pool.left}/${state.pool.max}）` : "隨意施放", state.numbersText].filter(Boolean);
@@ -601,7 +605,7 @@
     return { ability, label, modifier: breakdown.modifier, ...numbers, text: `${label}・${formatCastNumbers(numbers)}` };
   }
 
-  function createSpellDetailContent(spell, entry = null, { hideSummonLinks = false } = {}) {
+  function createSpellDetailContent(spell, entry = null, { hideSummonLinks = false, itemSummary } = {}) {
     const content = createElement("div", "tabletop-spell-detail");
     const blocker = globalScope.TabletopMode?.getCastingBlocker?.();
     if (blocker?.blocked) content.appendChild(createElement("p", "druid-resource-note", blocker.note));
@@ -610,7 +614,7 @@
     if (!custom) content.appendChild(createElement("p", "tabletop-spell-detail__english", spell.nameEn));
     if (entry?.itemSpell) {
       const state = getItemSpellState(entry);
-      content.appendChild(createElement("p", "tabletop-spell-detail__source", getItemSpellSummary(entry, { state })));
+      content.appendChild(createElement("p", "tabletop-spell-detail__source", itemSummary ?? getItemSpellSummary(entry, { state })));
       if (state.blocked) content.appendChild(createElement("p", "druid-resource-note", state.blocked));
     } else if (entry?.sourceLabel) {
       content.appendChild(createElement("p", "tabletop-spell-detail__source", entry.sourceLabel));
@@ -1943,7 +1947,9 @@
     const types = shouldRoll || hasSummon ? globalScope.SpellCatalog.getSelectableCastDamageTypes(spellId) : [];
     const body = createElement("div", "tabletop-cast-form");
     // 儲法確認視窗只保留摘要中套用儲法快照、隨傷害選擇更新的召喚物連結。
-    body.appendChild(createSpellDetailContent(spell, entry, { hideSummonLinks: hasSummon }));
+    body.appendChild(createSpellDetailContent(spell, entry, {
+      hideSummonLinks: hasSummon, itemSummary: storedSpellUsage(record, state)
+    }));
     const summary = createElement("dl", "tabletop-cast-summary");
     const currentId = mode.getConcentrationSpellId();
     const concentration = requiresConcentration(entry);
@@ -1976,6 +1982,7 @@
     const initialSpell = JSON.stringify(customSpell || spell);
     const committed = await globalScope.AppDialog.showContent({
       title: `施放${spell.nameZh}`, variant: "stored-spell-cast", content: body, trigger, allowNested: true,
+      headerNote: createElement("p", "dialog-header-note", `使用「${entry.itemSpell.label}」儲存的法術`),
       initialFocus: "primary", dismissOnBackdrop: false,
       actions: [
         { label: "取消", value: false },

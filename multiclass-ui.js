@@ -1095,7 +1095,7 @@
     const dice = globalScope.getCharacterHitDice?.() || [];
     if (!dialog || !isEnabled() || !dice.length) return;
     const content = createNode("div", "hit-dice-dialog");
-    content.appendChild(createNode("p", "hit-dice-dialog__intro", "每個職業的生命骰分開計算。這裡只調整剩下幾顆，不會擲骰；要擲生命骰恢復 HP，請到跑團模式短休。"));
+    content.appendChild(createNode("p", "hit-dice-dialog__intro", "各職業的生命骰分開計算。要擲骰恢復 HP，請到跑團模式短休。"));
     const cards = createNode("div", "hit-dice-dialog__cards");
     const live = createNode("p", "sr-only");
     live.setAttribute("aria-live", "polite");
@@ -1165,6 +1165,7 @@
     const anyEnabled = views.some(view => !view.decrease.disabled || !view.increase.disabled);
     await dialog.showContent({
       title: "生命骰", variant: "hit-dice", content, trigger, confirmLabel: "完成",
+      headerNote: createNode("p", "dialog-header-note", "這裡只調整顆數，不會擲骰。"),
       initialFocus: anyEnabled ? "content" : "primary"
     });
   }

@@ -39,6 +39,7 @@
 
     const viewTabs = historyButton.parentElement;
     const totalBar = totalOutput.parentElement;
+    const emptyStage = stage.querySelector(".dice-roller-empty");
 
     const counts = new Map(DICE_SIDES.map(sides => [sides, 0]));
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -148,7 +149,7 @@
       }
     };
 
-    const renderEmptyStage = (message = "選取骰子後按 ROLL") => {
+    const renderEmptyStage = () => {
       restoreHistoryHeader();
       currentResults = [];
       currentView = "results";
@@ -156,10 +157,7 @@
       stage.tabIndex = -1;
       stage.removeAttribute("aria-busy");
       stage.removeAttribute("aria-label");
-      stage.replaceChildren(Object.assign(document.createElement("span"), {
-        className: "dice-roller-empty",
-        textContent: message
-      }));
+      stage.replaceChildren(emptyStage);
       totalOutput.textContent = "—";
       updateHistoryButton();
     };

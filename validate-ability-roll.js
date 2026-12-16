@@ -126,6 +126,12 @@ async function validateDiceHistory(browser, url) {
     await page.locator("#dice-system-toggle").check();
     await page.locator("#utility-menu-toggle").click();
     await page.locator("#dice-roller-fab").click();
+    const hint = page.locator("#dice-roller-stage .dice-roller-empty .dice-roller-hint");
+    assert.equal(await hint.innerText(), "長按骰子清空，長按 ROLL 加備註。");
+    await page.locator("#dice-roller-history-view").click();
+    assert.equal(await hint.count(), 0);
+    await page.locator("#dice-roller-total-view").click();
+    assert.equal(await hint.isVisible(), true);
     await page.locator('.dice-roller-die[data-die="20"]').click();
 
     const roll = page.locator("#dice-roller-roll");
@@ -157,6 +163,7 @@ async function validateDiceHistory(browser, url) {
     assert.equal(await roll.evaluate(element => document.activeElement === element), true);
     await roll.click();
     await settledCount(3);
+    assert.equal(await hint.count(), 0);
 
     // After release over the dialog there may be no click to consume the flag.
     // Both normal keyboard activation methods must still work immediately.

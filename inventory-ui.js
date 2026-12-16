@@ -1535,10 +1535,11 @@
     if (!lines.length || !globalScope.AppDialog) return;
     globalScope.AppDialog.showContent({
       title: "整理成標籤",
+      headerNote: el("p", "dialog-header-note", "轉成標籤後，會移除下列文字。"),
       variant: "inventory-tidy",
       trigger,
       renderContent(body) {
-        body.appendChild(el("p", "inventory-item-note", "以下文字會轉成物品標籤，並從攜帶物品文字移除；其他文字保留不動。目錄找不到的會建立成自訂物品（未列重量）；物品欄已有、因裝備而補上的同名物品不會重複加入。"));
+        body.appendChild(el("p", "inventory-item-note", "「攜帶物品與備註」的其他文字會保留。目錄找不到的會建立成自訂物品（未列重量）。因裝備而補進物品欄的同名物品不會重複加入。"));
         lines.forEach((line) => {
           body.appendChild(el("h3", "inventory-add-heading", line.prefix.replace("：", "")));
           const tags = el("ul", "inventory-tags inventory-tags--preview");
@@ -1780,7 +1781,8 @@
     const before = readAttunementNumbers();
     let body = null;
     let slotsRoot = null;
-    let limitLine = null;
+    const limitLine = el("p", "dialog-header-note");
+    limitLine.setAttribute("aria-live", "polite");
     let overLine = null;
     let errorLine = null;
     let changeLine = null;
@@ -1838,8 +1840,8 @@
         slots.splice(0, slots.length, ...kept, ...extra);
       }
       const limitText = globalScope.SHARE_MODE
-        ? `同調上限：${max} 件。分享模式只能查看同調狀態。`
-        : `同調上限：${max} 件。選了立刻生效。`;
+        ? `上限 ${max} 件，僅供查看。`
+        : `上限 ${max} 件，選了立即生效。`;
       if (limitLine.textContent !== limitText) limitLine.textContent = limitText;
       const overText = describeAttunementOver(status);
       if (overLine.textContent !== overText) overLine.textContent = overText;
@@ -1889,18 +1891,17 @@
     };
     globalScope.AppDialog.showContent({
       title: "同調物品",
+      headerNote: limitLine,
       variant: "attunement",
       trigger,
       initialFocus: "content",
       confirmLabel: "完成",
       renderContent(container) {
         body = container;
-        limitLine = el("p", "inventory-item-note");
-        limitLine.setAttribute("aria-live", "polite");
         overLine = el("p", "attunement-over");
         overLine.setAttribute("role", "status");
         slotsRoot = el("div", "attunement-slots");
-        body.append(limitLine, overLine);
+        body.appendChild(overLine);
         if (!globalScope.SHARE_MODE) {
           errorLine = el("p", "inventory-attunement is-over-limit attunement-error");
           errorLine.setAttribute("role", "alert");

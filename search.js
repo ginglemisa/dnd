@@ -272,7 +272,10 @@
     nameSelect.addEventListener("change", showDetail);
     body.append(fields, detail);
     refreshOptions();
-    return globalScope.AppDialog.showContent({ title: "查閱法術", content: body, variant: "spell-browser",
+    const headerNote = document.createElement("p");
+    headerNote.className = "dialog-header-note";
+    headerNote.textContent = "只供查閱，不會加入準備清單。";
+    return globalScope.AppDialog.showContent({ title: "查閱法術", headerNote, content: body, variant: "spell-browser",
       confirmLabel: "關閉", trigger, allowNested: true });
   }
 

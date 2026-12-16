@@ -4,7 +4,7 @@
 //
 // 用兩個角色量：極端角色（8 個職業的兼職、長角色名、能開的子職都開、自創長名稱作品、大量法術與物品）與單職業的一般角色（對照）。
 // 寬度 375（手機）與 1280（桌機），排版用預設外觀量；四種外觀（warm／classic × 亮／暗）只在 375 量少數畫面的對比。
-// 畫面：數值頁（展開／三列收合：兼職區塊、生命骰、專長列、工具卡片、提醒清單都在這頁）、技能、裝備（物品欄）、動作、法術（施法能力表、
+// 畫面：數值頁（展開／三列收合：兼職區塊、生命骰、專長列、工具卡片、提醒清單都在這頁）、技能、裝備（物品欄、記錄收支）、動作、法術（施法能力表、
 // 法術清單、契約卡）、準備法術視窗、角色能力視窗（職業／特性／背景／種族，角色版與查看版）、兼職視窗、生命骰視窗、跑團（總覽、技能、
 // 行動、法術、資源）、選單、自創房規資料庫總覽、自訂子職編輯視窗、分享頁（數值、法術）；另外逐一比對 8 個背景與 9 個種族的查看版與角色版。
 // 減少動態（reducedMotion）開著、等字型、動畫與 transition 跑完、版面連續兩幀不變才量。
@@ -155,6 +155,14 @@ function auditInPage({ rootSelector, scrollers, singleLine, contrast }) {
       const style = getComputedStyle(element);
       // 讀屏專用（clip 成 0 的 sr-only 等）看不到，不量。
       if (style.clip !== "auto" || style.clipPath !== "none") continue;
+      if (element.matches(".app-dialog__header > h2:first-child, #money-transaction-title")) {
+        const close = element.parentElement.querySelector(":scope > .app-dialog__close, :scope > .money-modal-close");
+        if (close) {
+          const button = close.getBoundingClientRect();
+          const offset = Math.abs((rect.top + rect.bottom - button.top - button.bottom) / 2);
+          if (offset > 1) report("alignment", element, `標題與關閉鈕的垂直中心相差 ${offset.toFixed(1)}px`);
+        }
+      }
       const overflowX = style.overflowX;
       // 橫向捲動：可以捲的容器真的有東西超出（白名單的容器除外）。
       if ((overflowX === "auto" || overflowX === "scroll") && element.scrollWidth > element.clientWidth + 1 && !isScroller(element) && !inScroller(element)) {
@@ -357,6 +365,10 @@ function sheetScreens({ extreme }) {
     { name: "數值頁（三列收合）", open: async page => { await tab("basic")(page); await page.evaluate(() => { if (document.getElementById("basic-overview-toggle")?.getAttribute("aria-expanded") !== "false") document.getElementById("basic-overview-toggle")?.click(); }); }, root: "#tab-basic", after: async page => page.evaluate(() => { if (document.getElementById("basic-overview-toggle")?.getAttribute("aria-expanded") === "false") document.getElementById("basic-overview-toggle").click(); }) },
     { name: "技能頁", open: tab("skills"), root: "#tab-skills" },
     { name: "裝備頁", open: tab("equipment"), root: "#tab-equipment" },
+    { name: "記錄收支", open: async page => {
+      await tab("equipment")(page);
+      await page.locator(extreme ? "#money-type-expense" : "#money-type-income").click();
+    }, root: "#money-transaction-modal", after: page => page.locator("#money-transaction-modal .money-modal-close").click() },
     { name: "動作頁", open: tab("actions"), root: "#tab-actions" },
     { name: "法術頁", open: tab("spells"), root: "#tab-spells", contrast: true },
     { name: "準備法術視窗", open: async page => { await tab("spells")(page); await page.evaluate(() => { void window.Spellbook.openPreparedManager(); }); await page.locator(".app-dialog").last().waitFor(); }, root: lastDialog },

@@ -2723,6 +2723,11 @@ async function verifyShareDialog(browser, url) {
     const cards = dialog.locator("button.share-dialog__option");
     const open = async () => { await page.evaluate(() => { copyShareUrl(); }); await dialog.waitFor(); };
     await open();
+    assert.equal(await dialog.evaluate(el => {
+      const note = document.getElementById(el.getAttribute("aria-describedby"));
+      return el.querySelector(".app-dialog__header").contains(note) && note.innerText;
+    }), "有連結的人都能查看分享內容。");
+    assert.match(await dialog.locator(".share-dialog__privacy").innerText(), /請勿填寫個人資料或敏感資訊/);
     assert.equal(await dialog.getByText("無法分享跑團模式").count(), 0, "tabletop data is shared now, so the old warning is gone");
     assert.deepEqual(await dialog.locator(".app-dialog__actions button").allInnerTexts(), ["取消"]);
     assert.equal(await cards.count(), 2);
@@ -10007,8 +10012,9 @@ async function verifyMulticlassHitDice(browser, url) {
       ["德魯伊 5 級，生命骰 D8", "2／5", "德魯伊的生命骰剩 2 顆，共 5 顆", 2, false, false],
       ["法師 3 級，生命骰 D6", "3／3", "法師的生命骰剩 3 顆，共 3 顆", 3, false, true]
     ], "one card per class with the right buttons disabled");
-    assert.deepEqual(await hitDice.locator(".hit-dice-dialog__note, .hit-dice-dialog__total, .hit-dice-dialog__intro").allTextContents(), [
-      "每個職業的生命骰分開計算。這裡只調整剩下幾顆，不會擲骰；要擲生命骰恢復 HP，請到跑團模式短休。",
+    assert.deepEqual(await hitDice.locator(".app-dialog__header .dialog-header-note, .hit-dice-dialog__note, .hit-dice-dialog__total, .hit-dice-dialog__intro").allTextContents(), [
+      "這裡只調整顆數，不會擲骰。",
+      "各職業的生命骰分開計算。要擲骰恢復 HP，請到跑團模式短休。",
       "有一個兼職還沒選職業（1 級），合計不包含它。選好職業後，這裡會出現它的生命骰。",
       "合計剩 5 顆，共 8 顆"
     ]);
@@ -14998,6 +15004,26 @@ async function verifyUserCreatureEditor(browser, url) {
     // 新增：從怪物資料複製「狼」，名稱改掉後存起來。
     await overview.getByRole("button", { name: "＋新增自創生物", exact: true }).click();
     await editor.waitFor();
+    const pickKeys = page.locator('.app-dialog[data-variant="user-creature-pick"]');
+    const countNote = pickKeys.locator(".app-dialog__header .dialog-header-note");
+    const languages = editor.getByRole("button", { name: "選擇聽得懂但不會說", exact: true });
+    await languages.click();
+    assert.equal(await countNote.innerText(), "已選 0／8");
+    const boxes = pickKeys.getByRole("checkbox");
+    for (let i = 0; i < 8; i++) await boxes.nth(i).check();
+    assert.equal(await countNote.innerText(), "已選 8／8");
+    assert.equal(await boxes.nth(8).isDisabled(), true);
+    await boxes.first().uncheck();
+    assert.equal(await countNote.innerText(), "已選 7／8");
+    assert.equal(await boxes.nth(8).isEnabled(), true);
+    await page.keyboard.press("Escape");
+    await languages.click();
+    assert.equal(await countNote.innerText(), "已選 0／8", "取消後不保留未確認的語言");
+    await page.keyboard.press("Escape");
+    await editor.getByRole("button", { name: "選擇抗性", exact: true }).click();
+    await pickKeys.waitFor();
+    assert.equal(await countNote.count(), 0, "不限數量的防禦選項不顯示上限");
+    await page.keyboard.press("Escape");
     await editor.locator(".user-creature-copy .user-content-add").click();
     const picker = page.locator('.app-dialog[data-variant="bestiary-viewer"]');
     await picker.waitFor();

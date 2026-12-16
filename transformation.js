@@ -256,8 +256,11 @@
     if (!context || globalScope.SHARE_MODE === true) return;
     const content = node("div", "", "druid-operation");
     const known = [...context.known];
+    const headerNote = node("p", "", "dialog-header-note");
+    headerNote.setAttribute("aria-live", "polite");
     const list = node("div");
     const draw = () => {
+      headerNote.textContent = `已選 ${known.length}／${context.profile.known}`;
       list.replaceChildren(...known.map(id => {
         const row = node("p", catalog().getRow(id)?.name || "找不到的生物");
         row.append(button("移除", () => { known.splice(known.indexOf(id), 1); draw(); }, context.active?.formId === id));
@@ -273,7 +276,7 @@
     error.setAttribute("role", "alert");
     content.append(list, add, error);
     draw();
-    return dialog().showContent({ title: `${context.profile.name}・已知形態`, trigger, content, allowNested: true, confirmLabel: "儲存", cancelLabel: "取消",
+    return dialog().showContent({ title: `${context.profile.name}・已知形態`, headerNote, trigger, content, allowNested: true, confirmLabel: "儲存", cancelLabel: "取消",
       resolveConfirm() {
         const result = api().setTransformationKnown(featureId, known, context.known);
         if (!result.ok) { error.textContent = result.message; return false; }

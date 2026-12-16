@@ -2712,11 +2712,11 @@
     if (typeof globalScope.AppDialog?.showContent !== "function") return;
     const content = createElement("div", "tabletop-action-manager");
     renderActionManagerContent(content);
+    const shared = globalScope.SHARE_MODE === true;
     await globalScope.AppDialog.showContent({
       title: `管理${MODE_LABELS[currentMode]}按鈕`,
-      message: globalScope.SHARE_MODE === true
-        ? "調整只留在這個分享頁。要保留請選「匯出 JSON → 角色備份」。"
-        : "按鈕設定屬於目前角色，會隨角色備份與分享連結帶出。",
+      headerNote: createElement("p", "dialog-header-note", shared ? "調整只留在這個分享頁。" : "設定只套用到目前角色。"),
+      message: shared ? "要保留設定，請選「匯出 JSON」。" : "角色備份和分享連結都會包含設定。",
       content,
       variant: "action-manager",
       confirmLabel: "完成",

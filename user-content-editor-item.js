@@ -976,6 +976,7 @@ const createUserEditorItem = ({
     try {
       outcome = await globalScope.AppDialog.showContent({
         title: existing ? "編輯自創物品" : "新增自創物品",
+        headerNote: existing || prefill ? null : element("p", "dialog-header-note", "儲存後，可再加入角色物品欄。"),
         variant: "user-item-editor", trigger, allowNested: true,
         renderContent(body, dialog) {
           dialogControls = dialog;

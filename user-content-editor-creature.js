@@ -227,8 +227,10 @@ const createUserEditorCreature = ({
   // 「選擇…」的小視窗：勾選清單，回傳選的鍵（取消時 null）。
   async function pickCreatureKeys({ title, entries, selected, max, trigger }) {
     let boxes = [];
+    const headerNote = max ? element("p", "dialog-header-note") : null;
+    headerNote?.setAttribute("aria-live", "polite");
     const chosen = await globalScope.AppDialog.showContent({
-      title, variant: "user-creature-pick", trigger, allowNested: true,
+      title, headerNote, variant: "user-creature-pick", trigger, allowNested: true,
       renderContent(body) {
         const grid = element("div", "user-creature-pick");
         boxes = entries.map(([key, text], index) => {
@@ -244,16 +246,15 @@ const createUserEditorCreature = ({
           grid.appendChild(label);
           return input;
         });
-        const limitNote = element("p", "user-content-note", max ? `最多 ${max} 項。` : "");
-        limitNote.hidden = !max;
         const sync = () => {
           if (!max) return;
           const count = boxes.filter(box => box.checked).length;
+          headerNote.textContent = `已選 ${count}／${max}`;
           boxes.forEach(box => { box.disabled = !box.checked && count >= max; });
         };
         grid.addEventListener("change", sync);
         sync();
-        body.append(grid, limitNote);
+        body.appendChild(grid);
       },
       cancelLabel: "取消", confirmLabel: "確定",
       resolveConfirm: () => boxes.filter(box => box.checked).map(box => box.value)

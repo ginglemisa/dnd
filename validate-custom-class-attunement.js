@@ -74,7 +74,9 @@ async function verifyAttuning(browser, url) {
     const slots = attunement.getByRole("combobox");
     await page.evaluate(() => InventoryUI.openAttunementDialog(document.getElementById("attunement-open")));
     assert.equal(await slots.count(), 6);
-    await attunement.getByText("同調上限：6 件。選了立刻生效。", { exact: true }).waitFor();
+    const limit = attunement.locator(".app-dialog__header").getByText("上限 6 件，選了立即生效。", { exact: true });
+    await limit.waitFor();
+    assert.equal(await limit.getAttribute("aria-live"), "polite");
     assert.equal(await slots.nth(1).locator('option[value="duplicate-ring"]').evaluate(option => option.disabled), true);
     const inventory = () => page.evaluate(() => Inventory.getState());
     const before = await inventory();
@@ -173,6 +175,7 @@ async function verifyImportAndShare(browser, url, exported) {
     assert.deepEqual(await snapshot(shared), expected);
     await shared.evaluate(() => InventoryUI.openAttunementDialog(document.getElementById("attunement-open")));
     const dialog = shared.locator('[data-variant="attunement"]');
+    await dialog.locator(".app-dialog__header").getByText("上限 3 件，僅供查看。", { exact: true }).waitFor();
     assert.equal(await dialog.getByRole("combobox").count(), 0);
     assert.equal(await dialog.locator(".attunement-slot--readonly").count(), 6);
     assert.equal(await shared.evaluate(uid => Inventory.setAttuned(uid, false), expected.uids[0]), "unavailable");
@@ -206,7 +209,7 @@ async function verifyLiveDialog(browser, url, width) {
     await owner.evaluate(() => InventoryUI.openAttunementDialog(document.getElementById("attunement-open")));
     const dialog = owner.locator('[data-variant="attunement"]');
     const slots = dialog.getByRole("combobox");
-    const awaitLimit = n => dialog.getByText("同調上限：" + n + " 件。選了立刻生效。", { exact: true }).waitFor();
+    const awaitLimit = n => dialog.locator(".app-dialog__header").getByText(`上限 ${n} 件，選了立即生效。`, { exact: true }).waitFor();
     const focused = () => dialog.evaluate(element => [element.contains(document.activeElement),
       document.activeElement?.getAttribute("aria-label"), document.activeElement?.value]);
     await slots.nth(5).focus();

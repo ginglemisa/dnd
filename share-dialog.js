@@ -106,8 +106,11 @@ async function copyShareUrl() {
     let permanentUrl;
     let closed = false;
     let shortUrlController = null;
+    const headerNote = document.createElement("p");
+    headerNote.className = "dialog-header-note";
+    headerNote.textContent = "有連結的人都能查看分享內容。";
     const shareUrl = await window.AppDialog.showContent({
-      title: "分享角色卡",
+      title: "分享角色卡", headerNote,
       variant: "share-character",
       trigger: document.getElementById("utility-menu-toggle"),
       onClose() {
@@ -290,7 +293,7 @@ async function copyShareUrl() {
         privacy.className = "share-dialog__privacy";
         privacy.append(
           makeShareDialogIcon("info"),
-          document.createTextNode("取得分享網址的人都能查看其中的角色資料，請勿填寫個人隱私或敏感資訊。")
+          document.createTextNode("請勿填寫個人資料或敏感資訊。")
         );
 
         status.className = "share-dialog__status";

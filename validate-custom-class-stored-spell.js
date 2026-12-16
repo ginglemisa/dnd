@@ -51,6 +51,9 @@ async function runCore(browser, url) {
     await openItem(uid);
     await itemDialog.locator('[data-item-spell="stored-spell"]').getByRole("button", { name: /^從.*施放/u }).click();
     await castDialog.waitFor();
+    const label = await page.evaluate(id => Inventory.getLabel(Inventory.getEntry(id)), uid);
+    assert.equal(await castDialog.locator(".app-dialog__header .dialog-header-note").innerText(), `使用「${label}」儲存的法術`);
+    assert.match(await castDialog.locator(".tabletop-spell-detail__source").first().innerText(), /^剩餘 \d+／\d+ 次/u);
   };
   const read = (target = page) => target.evaluate(async dice => ({
     items: Inventory.getState().items, concentration: TabletopMode.getConcentrationSpellId(),

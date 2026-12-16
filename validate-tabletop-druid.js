@@ -1136,11 +1136,14 @@ async function checkTransformations(browser, baseUrl) {
 
     const card = page.locator("#tabletop-transformation-overview").getByText("天界化身", { exact: true }).locator("..");
     await card.getByRole("button", { name: "已知形態 0／4" }).click();
+    const knownCount = page.getByRole("dialog", { name: "天界化身・已知形態", exact: true }).locator(".app-dialog__header .dialog-header-note");
+    assert.equal(await knownCount.innerText(), "已選 0／4");
     await page.getByRole("button", { name: "新增形態", exact: true }).click();
     const picker = page.getByRole("dialog").last();
     assert.equal(await picker.getByRole("button", { name: "選擇狼", exact: true }).count(), 0);
     assert.equal(await picker.getByRole("button", { name: "選擇獨角獸", exact: true }).count(), 0);
     await picker.getByRole("button", { name: "選擇羽蛇", exact: true }).click();
+    assert.equal(await knownCount.innerText(), "已選 1／4");
     await page.getByRole("button", { name: "儲存", exact: true }).click();
     await card.getByRole("button", { name: "變身", exact: true }).click();
     await page.getByRole("button", { name: "選擇羽蛇", exact: true }).click();

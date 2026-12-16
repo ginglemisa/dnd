@@ -1151,6 +1151,7 @@ const createUserEditorOptionLibrary = ({
     try {
       outcome = await globalScope.AppDialog.showContent({
         title: existing ? "編輯選項庫" : "新增選項庫",
+        headerNote: existing ? null : element("p", "dialog-header-note", "建立一組讓玩家勾選的選項。"),
         variant: "user-option-library-editor", trigger, allowNested: true,
         renderContent(body, dialog) {
           dialogControls = dialog;

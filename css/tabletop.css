@@ -3268,15 +3268,21 @@ button.user-reference-picker__result {
 
 /* 「自創房規資料庫」總覽 user-library-overview：灰字短句說明、每類一個可收合的框（▸ 沿用全站 details > summary），
    專長每筆「名稱｜類別｜這個角色：使用中｜編輯」，欄寬固定讓各列對齊；底部按鈕列「從 JSON 檔加入」靠左、「關閉」靠右。 */
+.app-dialog__header:has(.dialog-header-note),
 .app-dialog[data-variant="user-library-overview"] .app-dialog__header {
   gap: 0.5rem;
   padding-block: 0.7rem;
+}
+
+.app-dialog__header:has(.dialog-header-note) {
+  overflow-wrap: anywhere;
 }
 
 .app-dialog[data-variant="user-library-overview"] .app-dialog__actions {
   justify-content: space-between;
 }
 
+.dialog-header-note,
 .user-library-backup-hint {
   margin: 0;
   color: var(--text-muted);
@@ -3617,6 +3623,12 @@ button.user-reference-picker__result {
   gap: 1rem;
   padding: 1rem;
   border-bottom: 1px solid var(--border);
+}
+
+/* 只對齊直接並排的標題與關閉鈕，保留副標、頁籤及工具列的排列。 */
+.app-dialog__header:has(> h2:first-child + .app-dialog__close:last-child) {
+  align-items: center;
+  overflow-wrap: anywhere;
 }
 
 .tabletop-condition-modal__header h2,
@@ -5413,6 +5425,7 @@ html.app-dialog-open {
   .tabletop-summary,
   .tabletop-section,
   .tabletop-condition-modal__body,
+  .app-dialog__header:has(.dialog-header-note),
   .app-dialog[data-variant="user-library-overview"] .app-dialog__header,
   .app-dialog__body {
     padding-inline: 0.8rem;

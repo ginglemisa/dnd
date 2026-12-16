@@ -677,6 +677,7 @@
       getState: spell => ({ checked: selected.has(spell.spellId), disabled: !selected.has(spell.spellId) && selected.size >= limit }),
       onToggle: (spell, checked) => checked ? selected.add(spell.spellId) : selected.delete(spell.spellId) });
     const applied = await globalScope.AppDialog.showContent({ title: "編輯可選法術", content: picker.body,
+      headerNote: node("p", "dialog-header-note", "設定這個職業能選的法術。"),
       variant: "spellbook", confirmLabel: "套用", cancelLabel: "取消", trigger, allowNested: true });
     return applied ? [...selected] : null;
   }
@@ -1344,6 +1345,7 @@
     };
     selects.forEach(select => select.addEventListener("change", sync));
     const decision = globalScope.AppDialog.showContent({ title: "管理法術書：影之書", content: body,
+      headerNote: node("p", "dialog-header-note", "選 3 個戲法和 2 個一環儀式。"),
       variant: "spellbook", confirmLabel: "儲存", cancelLabel: "取消", trigger: options.trigger });
     sync();
     const saved = await decision;
