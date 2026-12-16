@@ -132,8 +132,101 @@ async function verifyCharacterHome(browser, url) {
   console.log("Character home: empty view, separate license, quick build, refresh, switch and opening the saved character passed.");
 }
 
+async function verifySubclassMenuGuide(page, trigger, info, width) {
+  const activate = width < 500 ? "tap" : "click";
+  const toggle = page.locator("#utility-menu-toggle");
+  const button = page.locator("#user-library-btn");
+  const library = page.locator('.app-dialog[data-variant="user-library-overview"]');
+  const open = async () => {
+    await trigger[activate]();
+    const add = info.getByRole("button", { name: "新增子職", exact: true });
+    assert(await add.evaluate(el => el.classList.contains("app-dialog__button--primary")));
+    await add[activate]({ trial: true });
+    const start = await add.boundingBox();
+    await add[activate]();
+    if (width !== 320) {
+      assert(await page.evaluate(start => {
+        const preview = document.querySelector("#tour-overlay .app-dialog__button--primary");
+        const rect = preview?.getBoundingClientRect();
+        const ring = document.getElementById("tour-focus-ring").getBoundingClientRect();
+        return preview?.textContent === "新增子職" && preview.inert
+          && Math.abs(rect.x - start.x) < 1 && Math.abs(rect.y - start.y) < 1
+          && Math.abs(ring.left - (start.x - 4)) < 1 && Math.abs(ring.top - (start.y - 4)) < 1
+          && Math.abs(ring.width - start.width - 8) < 1 && Math.abs(ring.height - start.height - 8) < 1;
+      }, start), "the guide starts on the visible add button at its original position");
+    }
+    await page.locator("#tour-overlay").waitFor();
+    assert(await info.isHidden());
+    assert(await page.locator("#tour-tooltip").isHidden());
+    assert.equal(await page.locator(".tour-mask:visible").first().evaluate(el => getComputedStyle(el).backgroundColor), "rgb(0, 0, 0)");
+  };
+  if (width === 390) {
+    await open();
+    await page.keyboard.press("Escape");
+    await closed(page);
+    assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+    assert(await trigger.evaluate(el => document.activeElement === el));
+  }
+  if (width === 320) {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width, height: 440 });
+  }
+  await open();
+  if (width === 1280) {
+    await page.waitForFunction(() => {
+      const ring = document.getElementById("tour-focus-ring").getBoundingClientRect();
+      const toggle = document.getElementById("utility-menu-toggle");
+      const origin = document.querySelector("#tour-overlay .app-dialog__button--primary");
+      return origin && ring.top < origin.getBoundingClientRect().top - 12 && ring.top > toggle.getBoundingClientRect().bottom
+        && toggle.getAttribute("aria-expanded") === "false";
+    });
+    await page.waitForFunction(() => document.getElementById("utility-menu-toggle").getAttribute("aria-expanded") === "true");
+    assert(await toggle.evaluate(el => {
+      const ring = document.getElementById("tour-focus-ring").getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      return ring.left <= box.left && ring.right >= box.right && ring.top <= box.top && ring.bottom >= box.bottom;
+    }));
+  }
+  await ready(page, 0);
+  assert.equal(await page.locator("#tour-overlay .app-dialog__button--primary").count(), 0);
+  assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+  assert.equal(await library.count(), 0);
+  assert(await button.evaluate(el => {
+    const ring = document.getElementById("tour-focus-ring").getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    const menu = document.getElementById("utility-menu").getBoundingClientRect();
+    return document.activeElement === el && box.top >= menu.top && box.bottom <= menu.bottom
+      && ring.left <= box.left && ring.right >= box.right && ring.top <= box.top && ring.bottom >= box.bottom;
+  }), "only the library button is highlighted, visible and focused");
+  if (width === 320) {
+    const menu = page.locator("#utility-menu");
+    const scroll = await menu.evaluate(el => el.scrollTop);
+    await page.keyboard.press("Home");
+    assert.equal(await menu.evaluate(el => el.scrollTop), scroll);
+    await page.touchscreen.tap(12, 120);
+    await closed(page);
+    assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+    assert(await trigger.evaluate(el => document.activeElement === el));
+    await open();
+    await ready(page, 0);
+  }
+  if (width === 1280) {
+    await page.keyboard.press("Tab");
+    assert(await button.evaluate(el => document.activeElement === el));
+    await page.keyboard.press("Enter");
+  } else {
+    await button.tap();
+  }
+  await library.waitFor();
+  assert(await page.locator("#tour-overlay").isHidden());
+  assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+  await page.keyboard.press("Escape");
+  await library.waitFor({ state: "hidden" });
+  await closed(page);
+}
+
 async function verifySubclassHelp(browser, url) {
-  const message = "目前只有一個可選子職，這個欄位暫時無法更換。\n本站只內建官方公開授權的子職。\n想使用其他子職？請到右上角選單的「自創房規資料庫」新增。";
+  const message = "本站僅內建官方公開授權的子職。\n如果你有其他子職的資料，可以自行新增，儲存後即可在角色卡上選用。";
   const character = {
     class: "fighter", level: "3", subclass: "champion",
     __multiclass: { enabled: true, classes: [{ classId: "barbarian", level: 3, subclassId: "berserker" }] }
@@ -148,7 +241,7 @@ async function verifySubclassHelp(browser, url) {
       const state = () => page.evaluate(async () => [collectStateObject(), (await WorkspaceCharacters.get(WorkspaceCharacters.getActive().id)).state]);
       const before = await state();
       const controls = ["#subclass", "#multiclass-subclass-0"];
-      const info = page.getByRole("dialog", { name: "子職選擇說明", exact: true });
+      const info = page.getByRole("dialog", { name: "為什麼只有一個子職？", exact: true });
       for (const [index, selector] of controls.entries()) {
         const select = page.locator(selector);
         const trigger = page.locator(`${selector} + button.subclass-help-button`);
@@ -175,6 +268,8 @@ async function verifySubclassHelp(browser, url) {
         assert.equal(await select.inputValue(), value);
       }
       assert.deepEqual(await state(), before, "opening the help never changes shown or saved character data");
+      await verifySubclassMenuGuide(page, page.locator(`${controls[width === 390 ? 1 : 0]} + button.subclass-help-button`), info, width);
+      assert.deepEqual(await state(), before, "following the guide never changes character data");
 
       if (width === 390) {
         const shared = new URL(url);
@@ -219,7 +314,7 @@ async function verifySubclassHelp(browser, url) {
       }
     } finally { await page.close(); }
   }
-  console.log("Subclass help: both roles, touch/mouse across the whole disabled field, Enter/Space, focus, persisted values, level, missing work and share guards passed.");
+  console.log("Subclass help: both roles, touch/mouse, keyboard, spotlight from add to menu to library, cancellation, saved values, level, missing work and share guards passed.");
 }
 
 async function assertSheetCopy(page, stage) {

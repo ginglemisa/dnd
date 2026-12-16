@@ -4,6 +4,7 @@
   const TAB_HEADER_OFFSET = 96;
   const SCROLL_DURATION = 480;
   const PRESENTATION_DURATION = 320;
+  const MENU_GUIDE_DURATION = 850;
   const pointBuy = CoreRules.pointBuy;
 
   function prefersReducedMotion() {
@@ -552,18 +553,91 @@
     // 不切分頁、不捲回頂端、不暫停自動存檔，收起後焦點回到開啟前的位置。已有導覽或提示進行中時不顯示，回傳 false。
     async showTip({ text = "", getTargets, confirmLabel = "知道了", onTargetClick, onClose, menu, trigger = document.activeElement } = {}) {
       if (menu) await waitForLayoutStability();
+      const transitionId = this.beginTip({ text, getTargets, confirmLabel, onTargetClick, onClose, menu, trigger });
+      if (!transitionId) return false;
+      this.nextBtn.focus({ preventScroll: true });
+      try {
+        // 目標不在畫面裡時，捲到第一個目標在頂部選單下方。
+        const rect = getUnionRect(this.tipOptions.targets());
+        const header = document.querySelector(".tabs-shell")?.getBoundingClientRect().bottom || 0;
+        if (!menu && rect && (rect.top < header + 16 || rect.bottom > window.innerHeight - 16)) {
+          await this.animateScrollTo(window.scrollY + rect.top - Math.max(80, header + 16));
+          await waitForLayoutStability();
+        }
+        this.lastTourScrollY = window.scrollY;
+        if (!this.active || transitionId !== this.transitionId) return true;
+        await this.renderStep();
+      } finally {
+        if (transitionId === this.transitionId) this.isTransitioning = false;
+      }
+      return true;
+    }
+
+    // 只移動聚光框，不顯示提示卡。選單由導覽開啟，最後的按鈕留給玩家操作。
+    async guideToMenuButton(button, trigger, origin) {
+      const menu = document.getElementById("utility-menu");
+      const toggle = document.getElementById("utility-menu-toggle");
+      if (!menu?.contains(button) || !isElementVisible(toggle) || window.SHARE_MODE) return;
+      let target = toggle;
+      let preview;
+      const originalScroll = menu.scrollTop;
+      const transitionId = this.beginTip({
+        menuGuide: true, menu, trigger, getTargets: () => [target],
+        onClose: hit => {
+          preview?.remove();
+          if (!hit) this.setAbilityMenuOpen(false);
+          menu.scrollTop = originalScroll;
+        }
+      });
+      if (!transitionId) return;
+      const isCurrent = () => this.active && transitionId === this.transitionId;
+      try {
+        // AppDialog 在 onClose 返回後移除視窗，保留按鈕的外觀和位置直到聚光框離開。
+        if (origin && !prefersReducedMotion()) {
+          const { left, top, width, height } = origin.getBoundingClientRect();
+          preview = origin.cloneNode(true);
+          preview.inert = true;
+          preview.setAttribute("aria-hidden", "true");
+          preview.style.cssText = `position:fixed;left:${left}px;top:${top}px;width:${width}px;height:${height}px;pointer-events:none;`;
+          this.overlay.prepend(preview);
+          target = preview;
+          await this.renderStep({ animate: false });
+          await new Promise(resolve => window.setTimeout(resolve, 280));
+          if (!isCurrent()) return;
+          target = toggle;
+        }
+        await this.renderStep();
+        if (!isCurrent()) return;
+        preview?.remove();
+        this.setAbilityMenuOpen(true);
+        await Promise.all((menu.getAnimations?.() || []).map(animation => animation.finished.catch(() => {})));
+        if (!isCurrent()) return;
+        target = button;
+        await this.renderStep();
+        if (!isCurrent()) return;
+        this.isTransitioning = false;
+        this.refreshTourInteractionRoots();
+        button.focus({ preventScroll: true });
+      } catch (error) {
+        if (isCurrent()) this.stop();
+        throw error;
+      }
+    }
+
+    beginTip({ text, getTargets, confirmLabel, onTargetClick, onClose, menu, trigger, menuGuide = false }) {
       if (this.active || !this.overlay || !this.tooltip) return false;
       const targets = () => (typeof getTargets === "function" ? getTargets() : []).filter(isElementVisible).slice(0, 4);
       if (!targets().length) return false;
       this.kind = "tip";
-      this.tipOptions = { targets, confirmLabel, onTargetClick, onClose, menu, focus: trigger };
+      this.tipOptions = { targets, confirmLabel, onTargetClick, onClose, menu, focus: trigger, menuGuide };
       const transitionId = ++this.transitionId;
-      this.overlay.dataset.tourKind = "tip";
+      this.overlay.dataset.tourKind = menuGuide ? "menu-guide" : "tip";
       this.text.replaceChildren();
       this.renderedContentStep = null;
       this.renderedContentKey = null;
       this.resetHighlightState();
       this.tooltip.style.visibility = "hidden";
+      this.maskPointerEvents = "";
       this.applyMasksForHoles([]);
       this.steps = [{
         title: "提示",
@@ -587,22 +661,7 @@
       this.overlay.inert = false;
       this.overlay.style.display = "block";
       this.overlay.setAttribute("aria-hidden", "false");
-      this.nextBtn.focus({ preventScroll: true });
-      try {
-        // 目標不在畫面裡時，捲到第一個目標在頂部選單下方。
-        const rect = getUnionRect(targets());
-        const header = document.querySelector(".tabs-shell")?.getBoundingClientRect().bottom || 0;
-        if (!menu && rect && (rect.top < header + 16 || rect.bottom > window.innerHeight - 16)) {
-          await this.animateScrollTo(window.scrollY + rect.top - Math.max(80, header + 16));
-          await waitForLayoutStability();
-        }
-        this.lastTourScrollY = window.scrollY;
-        if (!this.active || transitionId !== this.transitionId) return true;
-        await this.renderStep();
-      } finally {
-        if (transitionId === this.transitionId) this.isTransitioning = false;
-      }
-      return true;
+      return transitionId;
     }
 
     getSteps() {
@@ -1697,7 +1756,7 @@
     }
 
     getAllowedTourElements() {
-      if (!this.active) return [];
+      if (!this.active || (this.tipOptions?.menuGuide && this.isTransitioning)) return [];
       if (this.kind === "tip") return this.tipOptions?.targets() || [];
       if (this.abilityMenuGuideActive) return [document.getElementById("set-default-abilities")].filter(Boolean);
       if (this.kind === "tabletop") {
@@ -2000,7 +2059,10 @@
         }
         event.preventDefault();
         event.stopImmediatePropagation();
-        if (!hit) return;
+        if (!hit) {
+          if (this.tipOptions?.menuGuide && target.closest(".tour-mask")) this.stop();
+          return;
+        }
         const onTargetClick = this.tipOptions?.onTargetClick;
         this.stop();
         onTargetClick?.(hit);
@@ -2185,6 +2247,17 @@
       const step = this.steps[this.currentIndex];
       if (!step) return;
       this.cancelPresentation();
+      if (this.tipOptions?.menuGuide) {
+        const [target] = this.tipOptions.targets();
+        if (!target) return this.stop();
+        if (this.tipOptions.menu.contains(target)) {
+          target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+        }
+        const hole = this.getVisibleHole(this.getHoleFromElements([target], 4));
+        if (!hole) return this.stop();
+        this.activeHoles = [hole];
+        return this.presentStep(this.activeHoles, null, null, animate, MENU_GUIDE_DURATION);
+      }
       const previousPosition = this.hasPresentedStep ? {
         left: parseFloat(this.tooltip.style.left) || 0,
         top: parseFloat(this.tooltip.style.top) || 0
@@ -2280,7 +2353,7 @@
       this.presentationResolve = null;
     }
 
-    presentStep(holes, position, previousPosition, animate) {
+    presentStep(holes, position, previousPosition, animate, duration = PRESENTATION_DURATION) {
       const previousHoles = this.presentedHoles;
       const collapse = hole => ({
         left: (hole.left + hole.right) / 2, right: (hole.left + hole.right) / 2,
@@ -2300,7 +2373,7 @@
         this.presentedHoles = currentHoles;
         this.applyMasksForHoles([...currentHoles, ...maskOnlyHoles]);
         this.focusRings.forEach((ring, i) => this.setFocusRing(ring, currentHoles[i]));
-        if (this.tooltipDragPointerId === null && !this.tooltipDragPosition) {
+        if (position && this.tooltipDragPointerId === null && !this.tooltipDragPosition) {
           this.tooltip.style.left = `${lerp(startPosition.left, position.left)}px`;
           this.tooltip.style.top = `${lerp(startPosition.top, position.top)}px`;
         }
@@ -2315,7 +2388,7 @@
         this.presentationResolve = resolve;
         const startedAt = performance.now();
         const tick = now => {
-          const progress = Math.min(1, (now - startedAt) / PRESENTATION_DURATION);
+          const progress = Math.min(1, (now - startedAt) / duration);
           paint(progress * progress * (3 - 2 * progress));
           if (progress < 1) this.presentationFrame = requestAnimationFrame(tick);
           else {
@@ -2655,13 +2728,19 @@
         this.trapTourTab(event);
         return;
       }
-      if (this.tooltip?.contains(event.target) || this.isAllowedTourInteraction(event.target)) return;
-      const blockedKeys = ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " ", "Spacebar"];
-      if (blockedKeys.includes(event.key)) event.preventDefault();
+      // 焦點停在選單按鈕時，仍可按 Enter 或空白鍵，但不能把按鈕捲出聚光框。
+      const allowed = this.isAllowedTourInteraction(event.target);
+      if (allowed && !this.tipOptions?.menuGuide) return;
+      const scrollKeys = ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"];
+      if (scrollKeys.includes(event.key) || (!allowed && [" ", "Spacebar"].includes(event.key))) event.preventDefault();
     }
 
     handleFocusIn(event) {
       if (!this.active || this.isDiceRollerOpen() || this.isAllowedTourInteraction(event.target)) return;
+      if (this.tipOptions?.menuGuide) {
+        this.getAllowedTourElements()[0]?.focus({ preventScroll: true });
+        return;
+      }
       this.nextBtn?.focus({ preventScroll: true });
     }
 
@@ -2702,6 +2781,10 @@
 
     preventScrollEvent(event) {
       if (!this.active || this.isDiceRollerOpen()) return;
+      if (this.tipOptions?.menuGuide) {
+        event.preventDefault();
+        return;
+      }
       if (this.tooltip?.contains(event.target) && (this.kind === "tabletop" || this.isScrollableTourText(event.target))) return;
       if (event.type === "touchmove" && this.highlightDragState) {
         const point = this.getEventViewportPoint(event);

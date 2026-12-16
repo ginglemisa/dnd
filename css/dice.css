@@ -970,6 +970,10 @@ html.onboarding-app-bar-hidden .tabs-shell {
   background: var(--overlay-strong);
 }
 
+#tour-overlay[data-tour-kind="menu-guide"] .tour-mask {
+  background: black;
+}
+
 #tour-focus-ring,
 #tour-focus-ring-secondary,
 #tour-focus-ring-3,

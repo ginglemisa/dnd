@@ -1,8 +1,8 @@
 (function(globalScope) {
   "use strict";
 
-  const TITLE = "子職選擇說明";
-  const MESSAGE = "目前只有一個可選子職，這個欄位暫時無法更換。\n本站只內建官方公開授權的子職。\n想使用其他子職？請到右上角選單的「自創房規資料庫」新增。";
+  const TITLE = "為什麼只有一個子職？";
+  const MESSAGE = "本站僅內建官方公開授權的子職。\n如果你有其他子職的資料，可以自行新增，儲存後即可在角色卡上選用。";
 
   function sync(select, eligible) {
     const field = select?.closest(".class-feature-option--subclass");
@@ -28,7 +28,12 @@
       trigger.append(icon);
       trigger.addEventListener("click", () => {
         void globalScope.AppDialog?.showMessage({
-          title: TITLE, message: MESSAGE, confirmLabel: "關閉", trigger
+          variant: "subclass-help", title: TITLE, message: MESSAGE, cancelLabel: "關閉", confirmLabel: "新增子職", trigger,
+          onClose: add => {
+            if (!add) return;
+            const origin = document.querySelector('.app-dialog[data-variant="subclass-help"] .app-dialog__button--primary');
+            void globalScope.onboardingTour.guideToMenuButton(document.getElementById("user-library-btn"), trigger, origin);
+          }
         });
       });
       field.append(trigger);
