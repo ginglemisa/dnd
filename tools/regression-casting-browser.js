@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 require("./regression-legal-notice");
 const { gotoWorkspaceSheet, disableClassPrompts } = require("./regression-workspace");
+const { makeSummonLibrary } = require("./workspace-library-fixture");
 const { serve } = require("./performance/server");
 
 async function verifyInvocationRestore(page) {
@@ -311,6 +312,154 @@ async function verifyRelentlessHunterDamage(page) {
   assert.deepEqual(await status(), [0, 0, ""], "失能仍會中斷獵人印記的專注");
 }
 
+async function verifySummonCast(page) {
+  const library = makeSummonLibrary();
+  const [guard] = library.creatures;
+  const [spell] = library.spells;
+  // 角色本身用感知，這次施法由種族給予，應套用智力的 DC 15、命中 +7。
+  library.races = [{ id: "user-race-fogguard", name: "霧裔", creatureType: "人型生物", sizes: ["中型"], speed: 30, traitSeq: 1,
+    traits: [{ n: 1, level: 1, name: "霧裔魔法", text: "你可以召來守衛。", spellSeq: 1,
+      spells: [{ n: 1, spell: spell.spellId, use: "longRest", allowSlots: true }], spellAbility: { kind: "fixed", ability: "int" } }] }];
+  const setup = await page.evaluate(async library => {
+    if (!(await UserContent.replaceLibrary(library)).ok) throw new Error("無法建立召喚物測試房規");
+    applyStateObject({ class: "cleric", level: "9", race: library.races[0].id, background: "sage",
+      int: "16", wis: "12", "spellcasting-ability": "wis", "spell-save-dc": "13", "spell-attack-bonus": "+5",
+      "auto-calculate-key-stats-toggle": true, __spellManagement: { version: 2, manual: false, entries: [] } });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("spells");
+    DiceRoller.setEnabled(true);
+    const id = library.creatures[0].id;
+    return [BestiaryCatalog.findByName(library.creatures[0].name), BestiaryCatalog.getTabletopView(id),
+      collectShareState().__userContent?.creatures];
+  }, library);
+  assert.deepEqual(setup, [guard.id, null, [guard]], "法術可連到召喚物並隨角色分享，不借用固定數值的變形資料");
+  assert.deepEqual(await page.evaluate(spell => {
+    // 物品只給 DC 時，不能拿角色的命中補上，也不能只擲缺值骰式的前半段。
+    const list = TabletopCustomSpells.castDescription({ ...spell, description: "{法術環階} 環，1d8+{法術命中}，DC {法術DC}，另擲 2d6。" },
+      { spellId: spell.spellId }, { effectiveLevel: 6, numbers: { saveDc: 17 } });
+    return [list.textContent, Array.from(list.querySelectorAll(".tabletop-dice-expression"), button => button.textContent)];
+  }, spell), ["6 環，1d8+{法術命中}，DC 17，另擲 2d6。", ["2d6"]]);
+  const history = () => page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1") || "[]"));
+  const before = await history();
+  const used = () => page.evaluate(() => collectStateObject().__spellSlotsUsed || {});
+  const card = page.locator('.app-dialog[data-variant="bestiary-card"]');
+  const level = card.getByLabel("施法環階", { exact: true });
+  const stats = card.locator(".monster-srd__stats").first();
+  const entry = id => card.locator('[data-bestiary-entry="' + id + '"]');
+  const closeCard = async () => {
+    await page.keyboard.press("Escape");
+    await card.waitFor({ state: "detached" });
+  };
+
+  // 直接查閱時，先看原式。只填環階不應默認套用正在查看的角色。
+  await page.evaluate(() => { void BestiaryViewer.open(); });
+  const viewer = page.locator('.app-dialog[data-variant="bestiary-viewer"]');
+  await viewer.locator(".bestiary-viewer__search").fill(guard.name);
+  await viewer.locator('[data-creature-id="' + guard.id + '"] .bestiary-viewer__row').click();
+  assert.equal(await level.inputValue(), "");
+  assert.match(await stats.textContent(), /11\+\{法術環階\}/u);
+  assert.equal(await card.locator("[data-bestiary-roll]").count(), 0);
+  await level.selectOption("3");
+  assert.match(await stats.textContent(), /AC 14.*先攻.*共用.*HP 30/u);
+  assert.match(await entry("e1").textContent(), /一次霜爪/u);
+  assert.match(await entry("e2").textContent(), /\{法術命中\}.*\{法術DC\}/u);
+  assert.equal(await card.locator('[data-bestiary-roll^="1d20"]').count(), 0);
+  await card.getByText("手填施法者數值", { exact: true }).click();
+  await card.getByLabel("法術命中", { exact: true }).fill("-1");
+  await card.getByLabel("法術DC", { exact: true }).fill("11");
+  assert.equal(await entry("e2").locator('[data-bestiary-roll="1d20-1"]').count(), 1);
+  assert.match(await entry("e3").textContent(), /DC 11/u);
+  await card.getByRole("button", { name: "套用目前角色" }).click();
+  assert.match(await entry("e2").textContent(), /\+5.*掙脫DC 13/u);
+  await closeCard();
+  await page.keyboard.press("Escape");
+  await viewer.waitFor({ state: "detached" });
+
+  const cast = page.getByRole("dialog", { name: "施放" + spell.nameZh, exact: true });
+  const link = dialog => dialog.locator('[data-bestiary-creature="' + guard.id + '"]');
+  const openCast = async () => {
+    await page.locator('#tabletop-selected-spells button[data-spell-id="' + spell.spellId + '"]').click();
+    await page.getByRole("dialog", { name: spell.nameZh, exact: true }).getByRole("button", { name: "施法" }).click();
+  };
+  const chooseSlot = async () => {
+    await openCast();
+    await cast.locator('input[name="tabletop-custom-cast-method"][value="slot"]').check();
+    await cast.getByLabel("使用環位").selectOption("5");
+  };
+  const originalSlots = await used();
+  await chooseSlot();
+  await link(cast).click();
+  assert.match(await card.locator(".bestiary-cast").textContent(), /施法預覽.*5 環/u);
+  assert.match(await stats.textContent(), /AC 16.*HP 50/u);
+  assert.match(await entry("e2").textContent(), /\+7.*掙脫DC 15/u);
+  await closeCard();
+  await cast.getByRole("button", { name: "取消", exact: true }).click();
+  assert.deepEqual(await used(), originalSlots);
+  assert.deepEqual(await history(), before, "查閱、預覽和取消皆不擲骰");
+
+  await chooseSlot();
+  await cast.getByRole("button", { name: "施法", exact: true }).click();
+  const result = page.getByRole("dialog", { name: spell.nameZh + "施法結果", exact: true });
+  await result.waitFor();
+  assert.match(await result.innerText(), /以 5 環召來霧中守衛。傷害 5d6，DC 15/u);
+  assert.deepEqual(await used(), { ...originalSlots, "5": 1 }, "只扣本次選定的五環法術位");
+  await link(result).click();
+  assert.match(await card.locator(".bestiary-cast").textContent(), /本次施法.*5 環/u);
+  assert.match(await stats.textContent(), /AC 16.*HP 50/u);
+  assert.match(await card.locator(".monster-srd__stats").last().textContent(), /察覺 \+5.*被動察覺15.*CR 無.*\+4/u);
+  assert.match(await entry("e1").textContent(), /兩次霜爪/u);
+  assert.match(await entry("e3").textContent(), /DC 15.*5d6/u);
+  for (const expression of ["1d20+7", "1d8+8"]) {
+    await entry("e2").locator('button[data-bestiary-roll="' + expression + '"]').click();
+    assert.equal((await history())[0].expression, expression);
+  }
+  await closeCard();
+  await page.keyboard.press("Escape");
+  await result.waitFor({ state: "detached" });
+
+  // 經卷軸的施法入口，預覽與結果皆應取用卷軸自己的法術數值，並回到原環階。
+  const scroll = page.evaluate(async id => {
+    let spent = 0;
+    const ok = await TabletopSpells.castSpellScroll(id, {
+      scroll: { saveDc: 17, attackBonus: 9 }, commit() { spent++; return document.body; }
+    });
+    return [ok, spent];
+  }, spell.spellId);
+  for (const dialog of [cast, result]) {
+    await link(dialog).click();
+    assert.match(await stats.textContent(), /AC 14.*HP 30/u);
+    assert.match(await entry("e2").textContent(), /\+9.*掙脫DC 17/u);
+    await closeCard();
+    if (dialog === cast) await cast.getByRole("button", { name: "施法", exact: true }).click();
+    else await page.keyboard.press("Escape");
+  }
+  assert.deepEqual(await scroll, [true, 1]);
+  // 儲法快照不借用持有者的熟練、法術命中和 DC。
+  const stored = page.evaluate(spellId => TabletopSpells.resolveCustomCast(UserContent.getSpellRecord(spellId), { spellId },
+    { storedSpell: true, effectiveLevel: 4, numbers: { attackBonus: 6, saveDc: 14, proficiencyBonus: 3, characterLevel: 7 } },
+    null, "儲法施放"), spell.spellId);
+  await link(result).click();
+  assert.match(await stats.textContent(), /AC 15.*HP 40/u);
+  assert.match(await entry("e2").textContent(), /\+6.*掙脫DC 14/u);
+  assert.match(await card.locator(".monster-srd__stats").last().textContent(), /察覺 \+4.*被動察覺14/u);
+  await closeCard();
+  await page.keyboard.press("Escape");
+  assert.equal(await stored, true);
+
+  // 術文本身沒有任何數值填空，只有召喚物會用到施法屬性。免費施放仍取用種族來源並使用原環階。
+  assert.ok(await page.evaluate(async spell => (await UserContent.saveSpell({ ...spell, description: "{霧中守衛}" }, spell.spellId)).ok, spell));
+  await openCast();
+  await cast.locator('input[name="tabletop-custom-cast-method"][value="free"]').check();
+  await cast.getByRole("button", { name: "施法", exact: true }).click();
+  await link(result).click();
+  assert.match(await stats.textContent(), /AC 14.*HP 30/u);
+  assert.match(await entry("e2").textContent(), /\+7.*掙脫DC 15/u);
+  await closeCard();
+  await page.keyboard.press("Escape");
+  assert.deepEqual(await used(), { ...originalSlots, "5": 1 });
+  assert.deepEqual(await page.evaluate(() => UserContent.getCreatures()), [guard], "本次施法結果不寫回作品");
+}
+
 async function verifyCastingInBrowser() {
   const server = await serve();
   let browser;
@@ -339,6 +488,7 @@ async function verifyCastingInBrowser() {
     await verifyCastingResource(page);
     await verifySubclassSpellDetails(page);
     await verifyHuntersMark(page);
+    await verifySummonCast(page);
     await verifyRelentlessHunterDamage(page);
     assert.deepEqual(errors, []);
   } finally {

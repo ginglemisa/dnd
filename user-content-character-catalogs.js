@@ -11,10 +11,10 @@ const createUserCharacterCatalogs = ({
   },
   common: { damageLabel, copyState, tabletopHints },
   grants: { stateEffectSources, fixedPart, cleanPicks, resolveGrants, fillGrantNames },
-  templates: { describeUserText, substituteUserText },
+  templates: { describeUserText, substituteUserText, canonicalName, nameInfo, castingContext, toHalfWidth },
   classValidation: { classCanCast },
   creatureValidation: {
-    CREATURE_KEYS, CREATURE_ENTRY_KEYS, CREATURE_DICE_PATTERN, creatureLabels, creatureDiceAverage
+    CREATURE_KEYS, CREATURE_ENTRY_KEYS, creatureLabels, creatureDiceAverage
   },
   itemValidation: {
     NEW_WEAPON_CATEGORIES, NEW_WEAPON_KINDS, NEW_WEAPON_DAMAGE_TYPES, NEW_WEAPON_PROPERTIES, NEW_ARMOR_CATEGORIES,
@@ -59,7 +59,7 @@ const createUserCharacterCatalogs = ({
         concentration: spell.concentration, ritual: spell.ritual, hasMaterial: spell.material },
       desc: [`學派: ${header.school}`, `施法時間: ${header.castingTime}`, `射程: ${header.range}`, `成分: ${header.components}`,
         ...(spell.material ? [`材料: ${spell.materials}`] : []), `持續時間: ${header.duration}`, "",
-        ...spell.description.split("\n").filter(line => line.trim()).map(line => `- ${describeUserText(line)}`)].join("\n")
+        ...spell.description.split("\n").filter(line => line.trim()).map(line => `- ${describeUserText(line, castingContext)}`)].join("\n")
     };
   }
 
@@ -522,19 +522,43 @@ const createUserCharacterCatalogs = ({
     const pickEntry = entry => Object.fromEntries(CREATURE_ENTRY_KEYS.filter(key => entry[key] !== undefined).map(key => [key, copyState(entry[key])]));
     const card = Object.fromEntries(CREATURE_KEYS.filter(key => key !== "entrySeq" && creature[key] !== undefined).map(key => [key, copyState(creature[key])]));
     const average = creatureDiceAverage(creature.hp?.dice);
-    card.hp = { average: Number.isFinite(average) ? average : 1, dice: CREATURE_DICE_PATTERN.test(creature.hp?.dice) ? creature.hp.dice : "1d4" };
+    if (Number.isFinite(average)) card.hp = { average, dice: creature.hp.dice };
+    else if (creature.hp?.value !== undefined) card.hp = { average: creature.hp.value };
+    else card.hp = { dice: creature.hp?.dice || "1d4" };
     if (Array.isArray(creature.skills)) card.skills = Object.fromEntries(creature.skills.map(item => [item.skill, item.bonus]));
     ["traits", "actions", "bonusActions", "reactions"].forEach(section => { if (card[section]) card[section] = creature[section].map(pickEntry); });
     if (creature.legendary) card.legendary = { ...card.legendary, actions: creature.legendary.actions.map(pickEntry) };
     card.self = creature.self || creature.name;
     card.user = true;
+    // 只看資料卡會使用的欄位。純文字提及施法者時，原有固定數值仍可供變形使用。
+    const names = new Set();
+    const collect = (value, prose = false) => {
+      if (typeof value === "string") {
+        const source = prose ? value : toHalfWidth(value).replace(/\s/gu, "");
+        for (const match of source.matchAll(/\{([^{}\n]{1,17})\}/gu)) {
+          if (!nameInfo(match[1], castingContext)) continue;
+          names.add(canonicalName(match[1]));
+          if (!prose) card.summon = true;
+        }
+      } else if (value && typeof value === "object") {
+        for (const [key, part] of Object.entries(value)) {
+          if (key !== "name" && key !== "intro" && key !== "nameEn") {
+            collect(part, prose || ["text", "until", "targetText", "trigger", "response"].includes(key));
+          }
+        }
+      }
+    };
+    collect(card);
+    if (card.cr === "none" || card.initiative === "shared") card.summon = true;
+    if (card.cr === "none") names.add("熟練");
+    if (names.size) card.castNames = [...names];
     return card;
   }
 
   // 生物的一行說明：「CR 1/2・中型野獸」。
   function creatureMetaText(creature) {
     const labels = creatureLabels();
-    return `CR ${creature.cr}・${labels.SIZE?.[creature.size] || creature.size}${labels.TYPE?.[creature.type] || creature.type}`;
+    return `${creature.cr === "none" ? "無 CR" : "CR " + creature.cr}・${labels.SIZE?.[creature.size] || creature.size}${labels.TYPE?.[creature.type] || creature.type}`;
   }
 
   // ── {生物名稱}（21.28 第 9 項）：說明裡寫怪物資料或自創生物的名稱，角色卡與跑團變成可點開資料卡的名稱（BestiaryViewer.linkCreatureNames）。

@@ -10,10 +10,11 @@ const createUserEditorCreature = ({
   },
   kinds: { ADD_LIMITS, DELETE_RESTORE_TEXT, ABILITIES, CREATURE_LIMITS, CREATURE_ENTRY_ID_PATTERN },
   common: { nameBase, TEXT_CONTROL_CHARS_GLOBAL, cleanText, copyState, extrasOf, isInt },
+  templates: { toHalfWidth },
   creatureValidation: {
     CREATURE_SECTIONS, CREATURE_ENTRY_KINDS, CREATURE_KEYS, CREATURE_ENTRY_KEYS, CREATURE_COMMON_EXCLUDED,
     CREATURE_SPEEDS, CREATURE_SENSES, CREATURE_DICE_PATTERN, CREATURE_DEFENSES, creatureLabels, bestiaryNames,
-    creatureDiceAverage, isCreatureFeet, normalizeCreatureUses, normalizeCreature, creatureTextTotal,
+    creatureDiceAverage, creatureNumberError, creatureDiceError, isCreatureFeet, normalizeCreatureUses, normalizeCreature, creatureTextTotal,
     creatureNameProblem
   },
   ids: { createCreatureId },
@@ -314,7 +315,7 @@ const createUserEditorCreature = ({
     const notice = element("div", "user-library-banner");
     notice.setAttribute("role", "status");
     notice.hidden = true;
-    content.append(notice, element("p", "user-content-intro", "填好欄位後，網站會排成和怪物資料相同的資料卡。自行輸入的說明會照原樣顯示，不會自動計算數字。"));
+    content.append(notice, element("p", "user-content-intro", "填好欄位就能預覽資料卡。在法術或其他作品的說明寫 {生物名稱}，就能從說明開啟這張卡。"));
     if (copyNotes) {
       const copied = element("div", "user-library-banner user-library-banner--info user-creature-copied");
       copied.dataset.creatureLinks = "off";
@@ -368,6 +369,55 @@ const createUserEditorCreature = ({
       return input.value.trim() !== "" && Number.isInteger(value) ? value : fallback;
     };
 
+    // 展開範例時切換手機鍵盤與欄寬。已使用公式的生物即使收合範例也保留寬欄位。
+    const formulaHelp = element("details", "user-creature-formulas");
+    formulaHelp.dataset.creatureLinks = "off";
+    formulaHelp.open = draft.cr === "none";
+    const examples = element("div", "user-creature-formulas__examples user-content-note");
+    for (const text of ["AC　11+{法術環階}", "HP　30+10*({法術環階}-3)", "傷害　1d8+3+{法術環階}", "多重攻擊　{法術環階}/2（5 環攻擊 2 次）"]) {
+      examples.appendChild(element("span", "", text));
+    }
+    formulaHelp.append(element("summary", "", "輸入召喚物公式與變數"),
+      element("p", "user-content-note", "把公式直接填入欄位。{法術環階} 代入本次施法的環階，{法術命中}、{法術DC} 和 {熟練} 取自施法者。"),
+      element("p", "user-content-note", "數值可用 + − * / 和括號，除數須為正整數，結果向下取整。骰式只用加減。"), examples);
+    let formulaMode = false;
+    const formulaInput = (id, value, example = "") => {
+      const input = textInput(id, String(value), null, { truncate: false });
+      input.classList.add("user-creature-number");
+      input.placeholder = example;
+      input.inputMode = formulaMode ? "text" : "numeric";
+      return input;
+    };
+    function syncFormulaInputs(card) {
+      const enabled = formulaHelp.open || card?.summon === true;
+      if (enabled === formulaMode) return;
+      formulaMode = enabled;
+      content.classList.toggle("user-creature-form--formulas", enabled);
+      content.querySelectorAll(".user-creature-number").forEach(input => {
+        input.inputMode = enabled ? "text" : "numeric";
+      });
+    }
+    formulaHelp.addEventListener("toggle", schedulePreview);
+    const numberOrFormula = input => {
+      if (/[{｛]/u.test(input.value)) return input.value;
+      const value = toHalfWidth(input.value.trim());
+      return /^[+-]?[0-9]+$/u.test(value) ? Number(value) : value;
+    };
+    function readNumber(input, field, flag) {
+      const value = numberOrFormula(input);
+      const error = creatureNumberError(value, field);
+      if (error) flag(error, input);
+      return error ? "—" : value;
+    }
+    const diceText = input => /[{｛]/u.test(input.value) ? input.value : toHalfWidth(input.value).replace(/\s+/gu, "").replace(/D/gu, "d");
+    const readAmount = (input, kind) => {
+      const dice = diceText(input);
+      const isHp = kind === "value";
+      if (/[dD]\s*[0-9]/u.test(toHalfWidth(dice))) return { amount: { dice }, error: creatureDiceError(dice, isHp ? 1 : 0) };
+      const value = numberOrFormula(input);
+      return { amount: { [kind]: value }, error: creatureNumberError(value, isHp ? "hp" : "damage") };
+    };
+
     // 基本
     const nameAllowance = Array.from(draft.name || "").length - Array.from(nameBase(draft.name || "")).length;
     fields.name = textInput("uc-name", draft.name || "", CREATURE_LIMITS.name + nameAllowance);
@@ -383,7 +433,9 @@ const createUserEditorCreature = ({
     fields.size = selectInput("uc-size", optionList(labels.SIZE), draft.size);
     fields.type = selectInput("uc-type", optionList(labels.TYPE), draft.type);
     fields.alignment = selectInput("uc-alignment", optionList(labels.ALIGNMENT), draft.alignment);
-    fields.cr = selectInput("uc-cr", Object.keys(labels.XP_BY_CR || {}).sort((a, b) => crNumber(a) - crNumber(b)).map(cr => [cr, cr]), String(draft.cr));
+    const crChoices = Object.keys(labels.XP_BY_CR || {}).sort((a, b) => crNumber(a) - crNumber(b)).map(cr => [cr, cr]);
+    fields.cr = selectInput("uc-cr", [["none", "無 CR"], ...crChoices], String(draft.cr));
+    const noCr = () => fields.cr.value === "none";
     content.appendChild(box("基本",
       grid("user-creature-grid--names", nameField,
         field("簡稱", fields.self, CREATURE_LIMITS.self, { note: "資料卡句子裡的稱呼，例如「狼咬住目標」；不填就用名稱" }),
@@ -392,23 +444,32 @@ const createUserEditorCreature = ({
       grid("user-creature-grid--4", labeled("體型", fields.size), labeled("類型", fields.type), labeled("陣營", fields.alignment), labeled("CR", fields.cr))));
 
     // 數值與速度
-    fields.ac = numberInput("uc-ac", draft.ac, 1, 30);
-    fields.initiative = numberInput("uc-initiative", draft.initiative, -10, 20);
-    let initiativeEdited = Boolean(existing || template) && draft.initiative !== abilityMod(draft.abilities.dex);
+    fields.ac = formulaInput("uc-ac", draft.ac, "11+{法術環階}");
+    const shared = choice("checkbox", { id: "uc-shared-initiative", checked: draft.initiative === "shared", text: "與施法者共用先攻" });
+    fields.initiative = numberInput("uc-initiative", shared.input.checked ? abilityMod(draft.abilities.dex) : draft.initiative, -10, 20);
+    let initiativeEdited = !shared.input.checked && Boolean(existing || template) && draft.initiative !== abilityMod(draft.abilities.dex);
     fields.initiative.addEventListener("input", () => { initiativeEdited = true; });
-    fields.hp = textInput("uc-hp", draft.hp?.dice || "", 12, { truncate: false });
-    fields.hp.inputMode = "text";
+    fields.hp = textInput("uc-hp", draft.hp?.dice ?? draft.hp?.value ?? "", null, { truncate: false });
+    fields.hp.placeholder = "30 或 4d8+4";
     const hpNote = element("p", "user-content-note");
-    const hpField = labeled("HP 骰式", fields.hp);
+    const hpField = labeled("HP", fields.hp);
     hpField.appendChild(hpNote);
     const xpOut = element("output", "user-creature-out");
     xpOut.id = "uc-xp";
     const xpField = element("div", "user-content-field");
     const xpHead = element("div", "user-content-field__head");
     xpHead.appendChild(element("span", "user-creature-label", "經驗值／熟練加值"));
-    xpField.append(xpHead, xpOut, element("p", "user-content-note", "照 CR 自動算"));
+    const xpNote = element("p", "user-content-note", "照 CR 自動算");
+    xpField.append(xpHead, xpOut, xpNote);
     const initiativeField = labeled("先攻", fields.initiative);
     initiativeField.appendChild(element("p", "user-content-note", "預設是敏捷調整值"));
+    let sharedEdited = Boolean(existing || template) && noCr() !== shared.input.checked;
+    shared.input.addEventListener("change", () => { sharedEdited = true; syncAuto(); });
+    fields.cr.addEventListener("change", () => {
+      if (!sharedEdited) shared.input.checked = noCr();
+      if (noCr()) formulaHelp.open = true;
+      syncAuto();
+    });
     fields.speed = {};
     const speedFields = CREATURE_SPEEDS.map(mode => {
       fields.speed[mode] = numberInput(`uc-speed-${mode}`, draft.speed?.[mode] ?? "", mode === "walk" ? 0 : 5, 300);
@@ -427,7 +488,7 @@ const createUserEditorCreature = ({
       fields.hover.row.classList.toggle("is-disabled", !flying);
     };
     fields.speed.fly.addEventListener("input", syncHover);
-    content.appendChild(box("數值與速度", grid("user-creature-grid--4", labeled("AC", fields.ac), initiativeField, hpField, xpField),
+    content.appendChild(box("數值與速度", formulaHelp, grid("user-creature-grid--4 user-creature-grid--stats", labeled("AC", fields.ac), initiativeField, hpField, xpField), shared.row,
       subhead("速度（呎）"), grid("user-creature-grid--speed", ...speedFields)));
 
     // 屬性與技能
@@ -439,12 +500,12 @@ const createUserEditorCreature = ({
       input.setAttribute("aria-label", label);
       const modOut = element("small", "user-creature-ability__mod");
       const save = choice("checkbox", { id: `uc-save-${id}`, checked: draft.saves?.[id] !== undefined, text: "豁免熟練" });
-      const saveValue = numberInput(`uc-save-value-${id}`, draft.saves?.[id] ?? "", -10, 30);
+      const saveValue = formulaInput(`uc-save-value-${id}`, draft.saves?.[id] ?? "");
       saveValue.setAttribute("aria-label", `${label}豁免`);
       saveValue.classList.add("user-creature-ability__save");
       const head = element("label", "user-creature-ability__label", label);
       head.htmlFor = input.id;
-      cell.append(head, input, modOut, save.row, saveValue);
+      cell.append(head, input, modOut, save.row, saveValue, fieldMessages.get(saveValue));
       fields.abilities[id] = input;
       fields.saves[id] = { check: save.input, value: saveValue, mod: modOut };
       return cell;
@@ -454,8 +515,11 @@ const createUserEditorCreature = ({
     const addSkill = smallButton("user-content-add", "＋技能");
     const skillNote = element("span", "user-content-note", `最多 ${CREATURE_LIMITS.skills} 項；選技能時先填「調整值＋熟練加值」，可以改`);
     const skillOptions = () => Object.keys(globalScope.CharacterSkillAbilities || {}).map(skill => [skill, skill]);
-    const proficiency = () => catalog.proficiencyBonus(fields.cr.value);
-    const skillDefault = skill => abilityMod(intValue(fields.abilities[globalScope.CharacterSkillAbilities?.[skill]] || fields.abilities.wis, 10)) + proficiency();
+    const proficientBonus = score => {
+      const mod = abilityMod(intValue(score, 10));
+      return noCr() ? (mod ? `${mod}+{熟練}` : "{熟練}") : mod + catalog.proficiencyBonus(fields.cr.value);
+    };
+    const skillDefault = skill => proficientBonus(fields.abilities[globalScope.CharacterSkillAbilities?.[skill]] || fields.abilities.wis);
     function addSkillRow(item = null) {
       const index = nextIndex();
       const used = new Set(skillRows.map(row => row.skill.value));
@@ -463,10 +527,10 @@ const createUserEditorCreature = ({
       const row = element("div", "user-creature-row");
       const skill = selectInput(`uc-skill-${index}`, skillOptions(), item?.skill || firstFree);
       skill.setAttribute("aria-label", "技能");
-      const bonus = numberInput(`uc-skill-bonus-${index}`, item?.bonus ?? skillDefault(skill.value), -10, 30);
+      const bonus = formulaInput(`uc-skill-bonus-${index}`, item?.bonus ?? skillDefault(skill.value));
       bonus.setAttribute("aria-label", "加值");
       const remove = smallButton("user-content-item__remove", "刪除", "刪除這項技能");
-      row.append(skill, bonus, remove);
+      row.append(skill, bonus, remove, fieldMessages.get(bonus));
       const entry = { row, skill, bonus };
       skill.addEventListener("change", () => { bonus.value = String(skillDefault(skill.value)); schedulePreview(); syncPassive(); });
       remove.addEventListener("click", () => {
@@ -554,17 +618,17 @@ const createUserEditorCreature = ({
     addSense.addEventListener("click", () => { addSenseRow().sense.focus(); schedulePreview(); });
     const senseTools = element("div", "user-content-tools");
     senseTools.append(addSense, element("span", "user-content-note", `最多 ${CREATURE_LIMITS.senses} 種`));
-    fields.passive = numberInput("uc-passive", draft.passivePerception ?? 10, 0, 40);
+    (draft.skills || []).forEach(item => addSkillRow(item));
+    fields.passive = formulaInput("uc-passive", draft.passivePerception ?? 10);
     const passiveDefault = () => {
       const perception = skillRows.find(row => row.skill.value === "察覺");
-      return 10 + (perception ? intValue(perception.bonus, 0) : abilityMod(intValue(fields.abilities.wis, 10)));
+      const bonus = perception ? numberOrFormula(perception.bonus) : abilityMod(intValue(fields.abilities.wis, 10));
+      if (typeof bonus === "string" && !creatureNumberError(bonus, "bonus")) return `10+(${bonus})`;
+      return Math.min(40, Math.max(0, 10 + (typeof bonus === "number" ? bonus : 0)));
     };
-    let passiveEdited = Boolean(existing || template) && draft.passivePerception !== (() => {
-      const perception = (draft.skills || []).find(item => item.skill === "察覺");
-      return 10 + (perception ? perception.bonus : abilityMod(draft.abilities.wis));
-    })();
+    let passiveEdited = Boolean(existing || template) && draft.passivePerception !== passiveDefault();
     fields.passive.addEventListener("input", () => { passiveEdited = true; });
-    const syncPassive = () => { if (!passiveEdited) fields.passive.value = String(Math.min(40, Math.max(0, passiveDefault()))); };
+    const syncPassive = () => { if (!passiveEdited) fields.passive.value = String(passiveDefault()); };
     const passiveField = labeled("被動察覺", fields.passive);
     passiveField.appendChild(element("p", "user-content-note", "預設 10＋察覺（沒有察覺時用感知調整值）"));
     fields.telepathy = numberInput("uc-telepathy", draft.languages?.telepathy ?? "", 5, 1000);
@@ -585,7 +649,7 @@ const createUserEditorCreature = ({
       .filter(row => row.kind === "attack").map(row => ({ id: row.id, name: row.name.value.trim() || "（還沒取名的攻擊）" }));
     const syncReferences = () => Object.values(sections).forEach(section => section.rows.forEach(row => row.refreshReferences()));
 
-    function damageEditor(prefix, list) {
+    function damageEditor(prefix, list, canOmit = () => false) {
       const holder = element("div", "user-creature-damage");
       const rowsBox = element("div", "user-creature-rows");
       const add = smallButton("user-content-add", "＋再加一段傷害");
@@ -595,23 +659,27 @@ const createUserEditorCreature = ({
       const rows = [];
       const sync = () => {
         add.hidden = rows.length >= CREATURE_LIMITS.damageParts;
+        add.textContent = rows.length ? "＋再加一段傷害" : "＋新增傷害";
         tools.hidden = add.hidden;
-        rows.forEach(row => { row.remove.hidden = rows.length <= 1; });
+        rows.forEach(row => { row.remove.hidden = rows.length <= 1 && !canOmit(); });
       };
       function addRow(item = null) {
         const index = nextIndex();
         const row = element("div", "user-creature-row user-creature-damage__row");
-        const dice = textInput(`${prefix}-dice-${index}`, item?.dice || "1d6", 12, { truncate: false });
-        dice.setAttribute("aria-label", "傷害骰式");
+        const dice = textInput(`${prefix}-dice-${index}`, String(item?.dice ?? item?.fixed ?? "1d6"), null, { truncate: false });
+        dice.placeholder = "1d8+3+{法術環階}";
+        dice.setAttribute("aria-label", "傷害骰式或數值");
         const type = selectInput(`${prefix}-type-${index}`, Object.entries(damageTable), item?.type || Object.keys(damageTable)[0]);
         type.setAttribute("aria-label", "傷害類型");
         const average = element("span", "user-creature-damage__avg");
         const remove = smallButton("user-content-item__remove", "刪除", "刪除這段傷害");
-        row.append(dice, type, average, remove);
+        row.append(dice, type, average, remove, fieldMessages.get(dice));
         const entry = { row, dice, type, remove, average };
         const syncAverage = () => {
-          const value = creatureDiceAverage(dice.value.trim());
-          average.textContent = Number.isFinite(value) ? `平均 ${value}` : "格式像 1d8+3";
+          const { amount, error } = readAmount(dice, "fixed");
+          const value = creatureDiceAverage(amount.dice);
+          average.textContent = error ? "填數值或骰式" : Number.isFinite(value) ? `平均 ${value}`
+            : typeof amount.fixed === "number" ? "固定傷害" : "施法時計算";
         };
         dice.addEventListener("input", syncAverage);
         syncAverage();
@@ -628,14 +696,15 @@ const createUserEditorCreature = ({
         return entry;
       }
       add.addEventListener("click", () => { addRow().dice.focus(); schedulePreview(); });
-      (list?.length ? list : [null]).forEach(item => addRow(item));
+      (list || (canOmit() ? [] : [null])).forEach(item => addRow(item));
+      sync();
       return {
-        box: holder,
+        box: holder, sync,
         read(flag) {
           return rows.map(row => {
-            const dice = row.dice.value.replace(/\s+/gu, "");
-            if (!CREATURE_DICE_PATTERN.test(dice)) flag("骰式的寫法像 1d8+3（骰子用 d4、d6、d8、d10、d12、d20）。", row.dice);
-            return { dice, type: row.type.value };
+            const { amount, error } = readAmount(row.dice, "fixed");
+            if (error) flag(error, row.dice);
+            return { ...(error ? { dice: "1d6" } : amount), type: row.type.value };
           });
         }
       };
@@ -652,7 +721,7 @@ const createUserEditorCreature = ({
         const panel = element("div", "user-creature-kind-panel");
         const attack = value?.attack || { kind: "melee", bonus: 4, reach: 5 };
         const kind = selectInput(`uc-atk-kind-${index}`, optionList(creatureLabels().ATTACK), attack.kind);
-        const bonus = numberInput(`uc-atk-bonus-${index}`, attack.bonus, -10, 30);
+        const bonus = formulaInput(`uc-atk-bonus-${index}`, attack.bonus, "{法術命中}");
         const reach = numberInput(`uc-atk-reach-${index}`, attack.reach ?? 5, 5, 100);
         reach.step = "5";
         const near = numberInput(`uc-atk-range-near-${index}`, attack.range?.[0] ?? 30, 5, 1000);
@@ -672,16 +741,18 @@ const createUserEditorCreature = ({
         };
         kind.addEventListener("change", syncKind);
         syncKind();
-        const damage = damageEditor(`uc-atk-${index}`, value?.hit);
         const onHit = value?.onHit?.[0] || {};
         const condition = selectInput(`uc-atk-cond-${index}`, conditionOptions(), onHit.condition || "");
+        // 攻擊可以只附加狀態，例如以施法者 DC 掙脫。重存時不替這類攻擊補上傷害。
+        const damage = damageEditor(`uc-atk-${index}`, value?.hit, () => Boolean(condition.value));
         const maxSize = selectInput(`uc-atk-size-${index}`, sizeLimitOptions(), onHit.maxSize || "");
-        const escape = numberInput(`uc-atk-escape-${index}`, onHit.escapeDc ?? "", 5, 30);
+        const escape = formulaInput(`uc-atk-escape-${index}`, onHit.escapeDc ?? "", "{法術DC}");
         const until = creatureTextInput(`uc-atk-until-${index}`, onHit.until || "", CREATURE_LIMITS.until);
         const escapeField = labeled("掙脫 DC（選填）", escape);
         const untilField = field("持續到（選填）", until, CREATURE_LIMITS.until, { tips: true });
         const conditionExtra = grid("user-creature-grid--2", escapeField, untilField);
         const syncCondition = () => {
+          damage.sync();
           maxSize.disabled = !condition.value;
           conditionExtra.hidden = !condition.value;
           escapeField.hidden = condition.value !== "grappled";
@@ -696,8 +767,7 @@ const createUserEditorCreature = ({
         return {
           panel,
           read(flag) {
-            const attackValue = { kind: kind.value, bonus: intValue(bonus, NaN) };
-            if (!isInt(attackValue.bonus, -10, 30)) flag("命中加值請填 −10～30 的整數。", bonus);
+            const attackValue = { kind: kind.value, bonus: readNumber(bonus, "bonus", flag) };
             if (kind.value !== "ranged") {
               attackValue.reach = intValue(reach, NaN);
               if (!isCreatureFeet(attackValue.reach, 5, 100)) flag("觸及請填 5～100 呎（5 的倍數）。", reach);
@@ -709,12 +779,14 @@ const createUserEditorCreature = ({
                 flag("射程請填 5～1000 呎（5 的倍數）；有遠射程時要比近的大，沒有就留空。", near);
               }
             }
-            const result = { attack: attackValue, hit: damage.read(flag) };
+            const result = { attack: attackValue };
+            const hit = damage.read(flag);
+            if (hit.length) result.hit = hit;
+            else if (!condition.value) flag("請新增傷害或選擇命中後的狀態。", condition);
             if (condition.value) {
               const effect = { condition: condition.value, ...(maxSize.value ? { maxSize: maxSize.value } : {}) };
               if (condition.value === "grappled" && escape.value.trim()) {
-                effect.escapeDc = intValue(escape, NaN);
-                if (!isInt(effect.escapeDc, 5, 30)) flag("掙脫 DC 請填 5～30。", escape);
+                effect.escapeDc = readNumber(escape, "dc", flag);
               }
               const untilText = until.value.trim();
               if (untilText) effect.until = untilText;
@@ -730,7 +802,7 @@ const createUserEditorCreature = ({
         const panel = element("div", "user-creature-kind-panel");
         const save = value?.save || { ability: "dex", dc: 12, targetText: "" };
         const ability = selectInput(`uc-save-ability-${index}`, ABILITIES, save.ability);
-        const dc = numberInput(`uc-save-dc-${index}`, save.dc, 5, 30);
+        const dc = formulaInput(`uc-save-dc-${index}`, save.dc, "{法術DC}");
         const target = creatureTextInput(`uc-save-target-${index}`, save.targetText || "", CREATURE_LIMITS.target);
         const failureKind = selectInput(`uc-save-fail-${index}`, [["", "無"], ["damage", "受到傷害"], ["condition", "陷入狀態"]],
           save.failure ? "damage" : save.onFail ? "condition" : "");
@@ -755,8 +827,7 @@ const createUserEditorCreature = ({
         return {
           panel,
           read(flag) {
-            const result = { save: { ability: ability.value, dc: intValue(dc, NaN), targetText: target.value.trim() } };
-            if (!isInt(result.save.dc, 5, 30)) flag("豁免 DC 請填 5～30。", dc);
+            const result = { save: { ability: ability.value, dc: readNumber(dc, "dc", flag), targetText: target.value.trim() } };
             if (!result.save.targetText) flag("請寫目標（例如「20呎內的每個生物」）。", target, !target.value.length);
             if (failureKind.value === "damage") {
               result.save.failure = damage.read(flag);
@@ -785,11 +856,22 @@ const createUserEditorCreature = ({
           const ref = selectInput(`uc-multi-ref-${partIndex}`, [], "");
           ref.setAttribute("aria-label", "攻擊");
           ref.dataset.wanted = item?.ref || "";
-          const count = selectInput(`uc-multi-count-${partIndex}`, Array.from({ length: CREATURE_LIMITS.multiCount }, (_, i) => [String(i + 1), `${i + 1} 次`]), String(item?.count || 2));
+          const choices = Array.from({ length: CREATURE_LIMITS.multiCount }, (_, i) => [String(i + 1), `${i + 1} 次`]);
+          const useFormula = typeof item?.count === "string";
+          const count = selectInput(`uc-multi-count-${partIndex}`, [...choices, ["formula", "公式…"]], useFormula ? "formula" : String(item?.count || 2));
           count.setAttribute("aria-label", "次數");
+          const formula = textInput(`uc-multi-formula-${partIndex}`, useFormula ? item.count : "", null, { truncate: false });
+          formula.setAttribute("aria-label", "攻擊次數公式");
+          formula.placeholder = "{法術環階}/2";
+          formula.hidden = !useFormula;
+          count.addEventListener("change", () => {
+            formula.hidden = count.value !== "formula";
+            if (formula.hidden) clearFieldError(formula);
+            else formula.focus();
+          });
           const remove = smallButton("user-content-item__remove", "刪除", "刪除這種攻擊");
-          partRow.append(ref, count, remove);
-          const part = { row: partRow, ref, count, remove };
+          partRow.append(ref, count, formula, remove, fieldMessages.get(formula));
+          const part = { row: partRow, ref, count, formula, remove };
           remove.addEventListener("click", () => { parts.splice(parts.indexOf(part), 1); partRow.remove(); sync(); schedulePreview(); add.focus(); });
           ref.addEventListener("change", () => { ref.dataset.wanted = ref.value; });
           parts.push(part);
@@ -818,7 +900,10 @@ const createUserEditorCreature = ({
           panel, refresh,
           read(flag) {
             const attacks = new Set(attackRowsOf({ actionsOnly: true }).map(item => item.id));
-            const multiattack = parts.map(part => ({ ref: part.ref.value, count: Number(part.count.value) }));
+            const multiattack = parts.map(part => ({
+              ref: part.ref.value,
+              count: part.count.value === "formula" ? readNumber(part.formula, "count", flag) : Number(part.count.value)
+            }));
             multiattack.forEach((item, partIndex) => { if (!attacks.has(item.ref)) flag("請選「動作」裡的攻擊條目。", parts[partIndex].ref); });
             if (new Set(multiattack.map(item => item.ref)).size !== multiattack.length) flag("同一種攻擊只能列一次，如需攻擊多次請修改次數。", parts[parts.length - 1].ref);
             return { multiattack };
@@ -1104,7 +1189,6 @@ const createUserEditorCreature = ({
     content.appendChild(summaryLine);
 
     // 初值
-    (draft.skills || []).forEach(item => addSkillRow(item));
     Object.entries(draft.senses || {}).forEach(([sense, feet]) => addSenseRow(sense, feet));
     syncHover();
     syncReferences();
@@ -1113,10 +1197,14 @@ const createUserEditorCreature = ({
     function syncAuto() {
       const dex = intValue(fields.abilities.dex, 10);
       if (!initiativeEdited) fields.initiative.value = String(Math.min(20, Math.max(-10, abilityMod(dex))));
-      const average = creatureDiceAverage(fields.hp.value.replace(/\s+/gu, ""));
-      hpNote.textContent = Number.isFinite(average) && average >= 1 ? `平均 ${average}（自動算）` : "寫法像 4d8+4";
+      initiativeField.hidden = shared.input.checked;
+      const { amount: hp, error } = readAmount(fields.hp, "value");
+      const average = creatureDiceAverage(hp.dice);
+      hpNote.textContent = error ? "請填數字、公式或骰式" : Number.isFinite(average) ? `平均 ${average}（自動算）` :
+        typeof hp.value === "number" ? "固定生命值" : "施法時計算";
       const xp = creatureLabels().XP_BY_CR?.[fields.cr.value];
-      xpOut.textContent = `${xp === undefined ? "—" : String(xp).replace(/\B(?=(\d{3})+(?!\d))/gu, ",")}／+${proficiency()}`;
+      xpOut.textContent = noCr() ? "0 XP／同施法者" : `${String(xp).replace(/\B(?=(\d{3})+(?!\d))/gu, ",")}／+${catalog.proficiencyBonus(fields.cr.value)}`;
+      xpNote.hidden = noCr();
       ABILITIES.forEach(([id]) => {
         const score = intValue(fields.abilities[id], 10);
         const save = fields.saves[id];
@@ -1135,7 +1223,8 @@ const createUserEditorCreature = ({
     ABILITIES.forEach(([id]) => {
       fields.saves[id].check.addEventListener("change", () => {
         const save = fields.saves[id];
-        if (save.check.checked && save.value.value.trim() === "") save.value.value = String(abilityMod(intValue(fields.abilities[id], 10)) + proficiency());
+        if (save.check.checked && save.value.value.trim() === "") save.value.value = String(proficientBonus(fields.abilities[id]));
+        if (!save.check.checked) clearFieldError(save.value);
         syncAuto();
       });
     });
@@ -1163,13 +1252,12 @@ const createUserEditorCreature = ({
       if (strict && fields.intro.value.length > CREATURE_LIMITS.intro) flag(`怪物介紹不可超過 ${CREATURE_LIMITS.intro} 字。`, fields.intro);
       if (intro) creature.intro = intro;
       Object.assign(creature, { size: fields.size.value, type: fields.type.value, alignment: fields.alignment.value, cr: fields.cr.value });
-      creature.ac = intValue(fields.ac, strict ? NaN : 10);
-      if (strict && !isInt(creature.ac, 1, 30)) flag("AC 請填 1～30。", fields.ac);
-      creature.initiative = intValue(fields.initiative, strict ? NaN : 0);
-      if (strict && !isInt(creature.initiative, -10, 20)) flag("先攻請填 −10～+20。", fields.initiative);
-      const dice = fields.hp.value.replace(/\s+/gu, "");
-      if (strict && !(CREATURE_DICE_PATTERN.test(dice) && creatureDiceAverage(dice) >= 1)) flag("HP 骰式的寫法像 4d8+4（平均至少 1）。", fields.hp);
-      creature.hp = { dice: CREATURE_DICE_PATTERN.test(dice) || strict ? dice : "1d8" };
+      creature.ac = readNumber(fields.ac, "ac", flag);
+      creature.initiative = shared.input.checked ? "shared" : intValue(fields.initiative, strict ? NaN : 0);
+      if (strict && !shared.input.checked && !isInt(creature.initiative, -10, 20)) flag("先攻請填 −10～+20。", fields.initiative);
+      const { amount: hp, error } = readAmount(fields.hp, "value");
+      if (error) flag(error, fields.hp);
+      creature.hp = error ? { dice: "1d8" } : hp;
       creature.speed = {};
       CREATURE_SPEEDS.forEach(mode => {
         const input = fields.speed[mode];
@@ -1185,20 +1273,14 @@ const createUserEditorCreature = ({
         return [id, score];
       }));
       const saves = {};
-      ABILITIES.forEach(([id, label]) => {
+      ABILITIES.forEach(([id]) => {
         const save = fields.saves[id];
         if (!save.check.checked) return;
-        const bonus = intValue(save.value, strict ? NaN : 0);
-        if (strict && !isInt(bonus, -10, 30)) flag(`${label}豁免請填 −10～30。`, save.value);
-        saves[id] = bonus;
+        saves[id] = readNumber(save.value, "bonus", flag);
       });
       if (Object.keys(saves).length) creature.saves = saves;
       if (skillRows.length) {
-        creature.skills = skillRows.map(row => {
-          const bonus = intValue(row.bonus, strict ? NaN : 0);
-          if (strict && !isInt(bonus, -10, 30)) flag("技能加值請填 −10～30。", row.bonus);
-          return { skill: row.skill.value, bonus };
-        });
+        creature.skills = skillRows.map(row => ({ skill: row.skill.value, bonus: readNumber(row.bonus, "bonus", flag) }));
         if (strict && new Set(creature.skills.map(item => item.skill)).size !== creature.skills.length) flag("同一個技能只能列一次。", skillRows[skillRows.length - 1].skill);
       }
       Object.keys(CREATURE_DEFENSES).forEach(key => { const list = chipLines[key].get(); if (list.length) creature[key] = list; });
@@ -1211,8 +1293,7 @@ const createUserEditorCreature = ({
           creature.senses[row.sense.value] = feet;
         });
       }
-      creature.passivePerception = intValue(fields.passive, strict ? NaN : 10);
-      if (strict && !isInt(creature.passivePerception, 0, 40)) flag("被動察覺請填 0～40。", fields.passive);
+      creature.passivePerception = readNumber(fields.passive, "passive", flag);
       const speaks = chipLines.speaks.get();
       const understands = chipLines.understands.get();
       const telepathy = fields.telepathy.value.trim() === "" ? null : intValue(fields.telepathy, NaN);
@@ -1250,6 +1331,7 @@ const createUserEditorCreature = ({
       syncAuto();
       let card = null;
       try { card = toCreatureCard(readCreature(false)); } catch (_error) { card = null; }
+      syncFormulaInputs(card);
       previewTitle.textContent = fields.name.value.trim() || "（還沒取名）";
       const html = card ? catalog.renderCard(card) : null;
       // 資料卡由 bestiary.js 從結構產生（玩家的文字已跳脫）。

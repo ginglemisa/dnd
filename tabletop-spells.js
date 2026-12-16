@@ -615,7 +615,7 @@
     }
     if (custom) {
       const numbers = getItemSpellState(entry).numbers;
-      content.appendChild(globalScope.TabletopCustomSpells.createDetailBody(custom, numbers ? { ...numbers, text: formatCastNumbers(numbers) } : null));
+      content.appendChild(globalScope.TabletopCustomSpells.createDetailBody(custom, numbers ? { ...numbers, text: formatCastNumbers(numbers) } : null, entry.storedSpell));
     } else if (!entry?.missing) content.appendChild(createSpellDescriptionView(spell, {
       wildCompanion: isWildCompanionEntry(entry), stored: Boolean(entry?.storedSpell)
     }));
@@ -1349,6 +1349,18 @@
           ? persistentEffect.summary
           : "套用於其他生物；自身數值不變。")] : [])
       );
+      if (customItemSpell) {
+        content.querySelector(".tabletop-custom-spell-description")?.remove();
+        const preview = globalScope.TabletopCustomSpells.castDescription(customItemSpell, entry, { effectiveLevel, numbers: item?.numbers });
+        if (preview) summary.after(preview);
+      } else {
+        const buttons = globalScope.createSpellSummonButtons?.(entry.spellId, effectiveLevel);
+        if (buttons?.length) {
+          const row = createSummaryRow("召喚物", "");
+          row.querySelector("dd").append(...buttons);
+          summary.append(row);
+        }
+      }
     };
 
     healingTarget?.element.addEventListener("change", () => { clearError(); updateSummary(); });
@@ -1742,6 +1754,16 @@
   }
 
   async function resolveCustomCast(spell, entry, castResult, trigger, summary) {
+    const description = spell && globalScope.TabletopCustomSpells?.castDescription?.(spell, entry, castResult, true);
+    const resolved = await runCustomSteps(spell, entry, castResult, trigger, summary);
+    if (!description) return resolved;
+    const content = createElement("div", "tabletop-spell-detail");
+    content.append(createElement("p", "", summary), description);
+    await globalScope.AppDialog.showContent({ title: `${spell.nameZh}施法結果`, content, trigger, confirmLabel: "關閉", allowNested: true });
+    return true;
+  }
+
+  async function runCustomSteps(spell, entry, castResult, trigger, summary) {
     if (!spell?.resolution?.length) return false;
     const stored = castResult.storedSpell === true;
     const healsOther = spell.resolution.some(({ effect }) => effect?.kind === "healing" && effect.target !== "self"
@@ -1955,12 +1977,15 @@
     const focus = afterCommit?.() || getStableSpellTrigger(entry, trigger);
     const success = `已從${entry.itemSpell.label}施放${spell.nameZh}。`;
     mode.refresh();
-    if (shouldRoll || structuredCustom) {
+    if (shouldRoll || customSpell) {
       try {
         const castResult = { storedSpell: true, effectiveLevel: record.level, damageType, numbers: record.stats, healingTarget: healingTarget?.read() };
-        if (structuredCustom) return await resolveCustomCast(customSpell, entry, castResult, focus, success);
-        const result = await resolveSpellCast(entry, castResult, { title: `${spell.nameZh}施法結果`, trigger: focus, sourceLabel: spell.nameZh });
-        if (result?.ok || result?.canceled) return true;
+        if (customSpell) {
+          if (await resolveCustomCast(customSpell, entry, castResult, focus, success)) return true;
+        } else {
+          const result = await resolveSpellCast(entry, castResult, { title: `${spell.nameZh}施法結果`, trigger: focus, sourceLabel: spell.nameZh });
+          if (result?.ok || result?.canceled) return true;
+        }
       } catch (error) {
         console.warn("儲存法術的擲骰無法完成", error);
       }

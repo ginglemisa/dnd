@@ -1194,17 +1194,17 @@ const SPELL_BEAST_REFERENCES = Object.freeze({
 
 // 野獸資料以疊加的 AppDialog 顯示，在任何對話框或視窗裡都能操作，關閉後回到原本的畫面。
 // 資料卡來自怪物資料庫（bestiary-viewer.js 的 createCardElement，只有 SRD 版；異界坐騎是不列在清單的法術召喚物，一樣畫得出來）。
-function openBeastReference(beastKey, trigger, title = trigger?.textContent || "") {
-  const card = window.BestiaryViewer?.createCardElement?.(beastKey) || null;
+function openBeastReference(beastKey, trigger, title = trigger?.textContent || "", cast = null) {
+  const card = window.BestiaryViewer?.createCardElement?.(beastKey, { cast }) || null;
   if (!card || !window.AppDialog) return null;
   const content = document.createElement("div");
   content.className = "spell-readonly-beast";
   content.appendChild(card);
   return window.AppDialog.showContent({ title, content, variant: "spell-readonly",
-    confirmLabel: "關閉", trigger, allowNested: true });
+    confirmLabel: "關閉", trigger, allowNested: true, stackOnTrigger: true });
 }
 
-function createBeastReferenceButton(label, beastKey) {
+function createBeastReferenceButton(label, beastKey, cast = null) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "spell-readonly-reference";
@@ -1213,9 +1213,18 @@ function createBeastReferenceButton(label, beastKey) {
   button.setAttribute("aria-haspopup", "dialog");
   button.addEventListener("click", event => {
     event.stopPropagation();
-    openBeastReference(beastKey, button, label);
+    openBeastReference(beastKey, button, label, cast);
   });
   return button;
+}
+
+// 只將內建法術明列、且目錄標為召喚物的資料卡帶進施法確認視窗。
+function createSpellSummonButtons(spellId, level) {
+  const references = SPELL_BEAST_REFERENCES[spellId] || [];
+  return references.filter(([, id]) => window.BestiaryCatalog?.getRow(id)?.summon)
+    .map(([label, id]) => createBeastReferenceButton(label, id, {
+      locked: true, values: { 法術環階: level, 熟練: window.getProficiencyBonus?.() }
+    }));
 }
 
 // 法術說明的網站版：「- 」清單、野獸資料按鈕，其餘文字交給 appendText（預設保留換行；跑團另外加擲骰按鈕）。

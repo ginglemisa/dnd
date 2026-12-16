@@ -4915,6 +4915,51 @@ button.inventory-arrange-done {
   text-align: center;
 }
 
+.bestiary-cast {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding-block: 0.5rem;
+  margin-bottom: 0.5rem;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-sm);
+}
+
+.bestiary-cast label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.bestiary-cast :is(input, select) {
+  width: auto;
+  font-size: max(var(--ios-control-font-floor), var(--fs-sm));
+}
+
+.bestiary-cast input {
+  width: 5.5em;
+}
+
+.bestiary-cast summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.bestiary-cast details label {
+  margin: 0.35rem 0.5rem 0 0;
+}
+
+.bestiary-cast small {
+  flex-basis: 100%;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.bestiary-cast__stats {
+  overflow-wrap: anywhere;
+}
+
 .bestiary-card__retry {
   display: block;
   width: auto;

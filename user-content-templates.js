@@ -50,7 +50,7 @@ const createUserContentTemplates = ({
   const diceValueText = value => `${value.count}d${value.sides}`;
   // 舊名稱（2026-11-26 改名，規劃 21.16）：照樣認得、代入同一個值，編輯視窗、錯誤訊息與 (i) 只列新名稱；已存的作品不轉換。
   const NAME_ALIASES = Object.freeze({ 法術攻擊: "法術命中", ...Object.fromEntries(DICE_ABILITY_NAMES.map(name => [`DC${name}`, `${name}DC`])) });
-  const canonicalName = name => NAME_ALIASES[name] || name;
+  const canonicalName = name => Object.hasOwn(NAME_ALIASES, name) ? NAME_ALIASES[name] : name;
   const DICE_MESSAGES = Object.freeze({
     tooLong: `骰式最多 ${DICE_TEMPLATE_MAX_LENGTH} 字。`,
     characters: "骰式只能用數字、d、＋、－ 和下方的名稱。",
@@ -219,7 +219,8 @@ const createUserContentTemplates = ({
     if (totalDice > DICE_TOTAL_LIMIT || Math.abs(constant) > DICE_CONSTANT_LIMIT) return { ok: false, reason: "tooMany", expression: "", note, skipped };
     const expression = ordered.map((term, index) => `${index ? (term.sign < 0 ? "-" : "+") : ""}${term.count}d${term.sides}`).join("")
       + (constant ? `${constant < 0 ? "-" : "+"}${Math.abs(constant)}` : "");
-    return { ok: true, reason: "", expression, note, skipped };
+    const average = Math.floor(ordered.reduce((sum, term) => sum + term.sign * term.count * (term.sides + 1) / 2, constant));
+    return { ok: true, reason: "", expression, note, skipped, average };
   }
 
   // 「{力量}d6 的骰數是 −1，這組不擲」。
@@ -241,6 +242,80 @@ const createUserContentTemplates = ({
   function textNameInfo(name) {
     const key = canonicalName(name);
     return Object.hasOwn(TEXT_NAMES, key) ? TEXT_NAMES[key] : null;
+  }
+  // 僅在施法情境保留這個名稱。一般作品的同名等級表欄位仍可讀寫。
+  const castingContext = Object.freeze({ names: Object.freeze({
+    法術環階: Object.freeze({ word: "法術環階", kind: "number", max: 9 })
+  }) });
+  const creatureDiceContext = { names: { ...TEXT_NAMES, ...castingContext.names } };
+  function parseCreatureDice(text) {
+    const parsed = parseDiceTemplate(text, creatureDiceContext);
+    if (parsed.ok && !parsed.terms.some(term => term.countName || term.name)) {
+      return { ok: false, error: "固定骰式請用 1d8+3 這類寫法。", terms: [] };
+    }
+    return parsed;
+  }
+
+  // 只接受整數、白名單內的數值、四則與括號。除數限正整數常數，避免角色換了才遇到除以零。
+  // 同一個分析器負責匯入、編輯與資料卡；缺值仍檢查完整語法，最後才向下取整。
+  function parseCreatureFormula(text, values = null) {
+    const fail = error => ({ ok: false, error, value: null });
+    if (typeof text !== "string" || text.length > 80 || /[\u0000-\u001f\u007f]/u.test(text)) return fail("公式請填一行，最多 80 字。");
+    const source = toHalfWidth(text).replace(/[（）＊／]/gu, char => String.fromCharCode(char.charCodeAt(0) - 0xFEE0))
+      .replace(/×/gu, "*").replace(/÷/gu, "/").replace(/\s/gu, "");
+    let pos = 0;
+    let named = false;
+    let error = "";
+    const invalid = message => { error ||= message; return NaN; };
+    function integer() {
+      const token = /^\d+/u.exec(source.slice(pos))?.[0];
+      if (!token || Number(token) > 9999) return invalid("公式中的整數請填 0～9999。");
+      pos += token.length;
+      return Number(token);
+    }
+    function factor(depth) {
+      if (source[pos] === "(") {
+        if (depth >= 8) return invalid("括號最多 8 層。");
+        pos++;
+        const result = sum(depth + 1);
+        if (source[pos++] !== ")") return invalid("請補上右括號。");
+        return result;
+      }
+      const token = /^\{([^{}]+)\}/u.exec(source.slice(pos));
+      if (!token) return integer();
+      const name = canonicalName(token[1]);
+      if (!nameInfo(name, castingContext)) return invalid(`不認得「${token[0]}」。`);
+      named = true;
+      pos += token[0].length;
+      const n = values?.[name];
+      return Number.isSafeInteger(n) && (name !== "法術環階" || (n >= 0 && n <= 9)) ? n : NaN;
+    }
+    function product(depth) {
+      let n = factor(depth);
+      while (!error && (source[pos] === "*" || source[pos] === "/")) {
+        if (source[pos++] === "*") n *= factor(depth);
+        else {
+          const divisor = integer();
+          if (!divisor) return invalid("除數請填 1～9999 的整數。");
+          n /= divisor;
+        }
+      }
+      return n;
+    }
+    function sum(depth) {
+      const negative = source[pos] === "-";
+      if (negative) pos++;
+      let n = (negative ? -1 : 1) * product(depth);
+      while (!error && (source[pos] === "+" || source[pos] === "-")) {
+        const sign = source[pos++] === "+" ? 1 : -1;
+        n += sign * product(depth);
+      }
+      return n;
+    }
+    const n = Math.floor(sum(0));
+    if (error || pos !== source.length) return fail(error || "請用整數、數值名稱、加減乘除和括號。");
+    if (!named) return fail("公式需含數值名稱，例如 11+{法術環階}。");
+    return { ok: true, error: "", value: Number.isSafeInteger(n) ? n : null };
   }
   // 名稱前面緊接的正負號一起處理（「+{力量}」在力量 −1 時是「-1」）；名稱後面緊接「d數字」時是骰數，只寫數字。
   const TEXT_NAME_PATTERN = /([+＋\-−－]?)([ \t]*)\{([^{}\n]{1,17})\}([dD](?=\d))?/gu;
@@ -271,7 +346,7 @@ const createUserContentTemplates = ({
       }
       const raw = values?.[canonicalName(name)];
       const value = raw === null || raw === undefined || !Number.isFinite(Number(raw)) ? null : Math.trunc(Number(raw));
-      if (value === null) return `${sign}${space}—${die || ""}`;
+      if (value === null) return context === castingContext ? whole : `${sign}${space}—${die || ""}`;
       // 骰數 0 以下（例如感知 −1 的 {感知}d8）：顯示「−1d8」但不能變成可點的骰式（DiceRoller.findExpressions 會從「−」後面掃到 1d8）。
       // 數字和 d 之間放一個看不見的 U+2060（字連接符），掃描就接不起來；正數照舊。
       if (die) return value > 0 ? `${sign}${space}${value}${die}` : `${sign}${space}${plainNumber(value)}\u2060${die}`;
@@ -389,6 +464,7 @@ const createUserContentTemplates = ({
   }
 
   return Object.freeze({
+    castingContext, parseCreatureFormula, parseCreatureDice, canonicalName,
     DICE_TEMPLATE_MAX_LENGTH, DICE_TOTAL_LIMIT, DICE_TEMPLATE_NAMES, DICE_ABILITY_NAMES, isDiceValue,
     diceValueText, DICE_MESSAGES, toHalfWidth, parseDiceTemplate, signedNumber, plainNumber, resolveDiceTemplate,
     describeSkippedDice, textNameInfo, nameInfo, describeUserText, substituteUserText, classOptionNameContext,

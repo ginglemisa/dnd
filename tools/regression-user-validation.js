@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { makeWorkspaceLibrary } = require("./workspace-library-fixture");
+const { makeWorkspaceLibrary, makeSummonLibrary } = require("./workspace-library-fixture");
 
 // 沿用 validate-custom-class-library.js 的網站 VM 與已掛載的非空內容庫。
 // inside 把 JSON 轉入該環境，own 取回可用 strict 斷言比對的資料。
@@ -61,6 +61,79 @@ function verifyUserValidation({ api, inside, own, readStored }) {
     unchanged(label);
     return own(result);
   }
+
+  // 公式只在有情境時求值。預演、重讀和匯出一律保留作者的公式與骰式。
+  const summon = makeSummonLibrary();
+  const [guard] = summon.creatures;
+  const preview = api.planMerge(null, inside(summon));
+  assert.equal(preview.ok, true);
+  assert.equal(preview.library.version, 10);
+  assert.deepEqual(own(preview.library.creatures), [guard]);
+  assert.deepEqual(own(api.inspectLibrarySnapshot(JSON.stringify(preview.library)).library), own(preview.library));
+  const sameName = structuredClone(summon);
+  sameName.creatures[0].ac = 11;
+  const summonCollision = api.planMerge(inside(sameName), inside(summon));
+  assert.equal(summonCollision.ok, true);
+  assert.equal(summonCollision.library.spells.length, 2);
+  assert.equal(summonCollision.library.spells[0].description, sameName.spells[0].description);
+  assert.equal(summonCollision.library.spells[1].description, summon.spells[0].description.replace("{霧中守衛}", "{霧中守衛(2)}"));
+  assert.equal(summonCollision.library.creatures[1].ac, guard.ac);
+  const repeatedSummon = api.planMerge(summonCollision.library, inside(summon));
+  assert.equal(repeatedSummon.ok, true);
+  assert.equal(repeatedSummon.skipped, 2, "重複加入已改名的召喚物及法術時，連結仍有效且不再新增副本");
+  const values = inside({ 法術環階: 5, 法術命中: 7, 法術DC: 15, 熟練: 3 });
+  for (const [formula, value] of [[guard.ac, 16], [guard.hp.value, 50], ["{法術環階}/2", 2], ["３＋２×（｛法術環階｝－１）", 11],
+    ["{法術環階}/2*2", 5], ["(2-{法術環階})/2", -2], ["{法術命中}+{熟練}", 10], ["{法術DC}", 15]]) {
+    const result = api.parseCreatureFormula(formula, values);
+    assert.equal(result.ok, true, formula);
+    assert.equal(result.value, value, formula);
+  }
+  for (const level of [null, -1, 10, 1.5]) {
+    assert.equal(api.parseCreatureFormula(guard.ac, inside({ 法術環階: level })).value, null, "缺少或無效環階不當作 0");
+  }
+  assert.equal(api.resolveCreatureNumber(guard.ac, "ac", inside({ 法術環階: 0 })), 11, "戲法環階為 0");
+  assert.equal(api.resolveCreatureNumber("30+{法術環階}", "ac", values), null, "公式超出欄位範圍不可當有效 AC");
+  assert.equal(api.resolveCreatureNumber("30+{法術環階}", "hp", values), 35);
+  assert.equal(api.resolveCreatureNumber("{法術環階}/2", "count", inside({ 法術環階: 1 })), null);
+  assert.equal(api.substituteUserText("{法術環階}d8", values, api.castingContext), "5d8");
+  assert.equal(api.substituteUserText("{法術環階}d8", values), "{法術環階}d8", "一般作品保留原有的同名填空");
+  const namedFeat = { ...feat, choices: [{ ...feat.choices[0], label: "法術環階" }] };
+  assert.equal(api.inspectLibrary(inside({ version: 10, feats: [namedFeat] })).status, "ok", "同名選項仍可匯入");
+  const dice = api.parseCreatureDice("{法術環階}d6+{熟練}");
+  assert.equal(dice.ok, true);
+  assert.equal(api.resolveDiceTemplate(dice.terms, values).expression, "5d6+3");
+  assert.equal(api.resolveDiceTemplate(dice.terms, inside({ 熟練: 3 })).reason, "missing");
+  const mixedDice = api.resolveDiceTemplate(api.parseCreatureDice("1d8+{法術環階}d6-{熟練}").terms, values);
+  assert.deepEqual([mixedDice.expression, mixedDice.average], ["1d8+5d6-3", 19], "加總各組後才向下取整");
+  for (const hp of [{ value: 40 }, { dice: "{法術環階}d8+{熟練}" }, { dice: "99d20+999" }]) {
+    assert.deepEqual(own(api.normalizeCreature(inside({ ...guard, hp }))).hp, hp, "固定 HP、新舊骰式皆可重讀");
+  }
+  for (const fixed of [0, 999, "2*{法術環階}"]) {
+    const card = structuredClone(guard);
+    card.actions[1].hit = [{ fixed, type: "cold" }];
+    card.actions[2].save.failure = [{ fixed, type: "cold" }];
+    assert.deepEqual(own(api.normalizeCreature(inside(card))), card, "固定傷害可用在攻擊與豁免");
+  }
+  unchanged("召喚物預演");
+  const rejectGuard = (change, label) => {
+    const invalid = structuredClone(summon);
+    change(invalid.creatures[0]);
+    reject(invalid, label);
+  };
+  for (const ac of ["{法術環階}+alert(1)", "{constructor}", "{__proto__}", "{未知}", "1d8+{熟練}", "{熟練}**2",
+    "{法術環階}/0", "{法術環階}/{熟練}", "{熟練}+10000", "(".repeat(9) + "{熟練}" + ")".repeat(9),
+    "{熟練}" + "+1".repeat(40), ["{熟練}"]]) {
+    rejectGuard(card => { card.ac = ac; }, "拒絕無效公式 " + ac);
+  }
+  for (const hp of [{ value: 0 }, { value: 10000 }, { value: 30, dice: "1d8" }, { dice: "{熟練}d7" }]) {
+    rejectGuard(card => { card.hp = hp; }, "拒絕無效 HP " + JSON.stringify(hp));
+  }
+  rejectGuard(card => { card.actions[0].multiattack[0].count = "{法術環階}/"; }, "多重攻擊公式不完整");
+  for (const amount of [{}, { fixed: -1 }, { fixed: 1000 }, { fixed: "2*{未知}" }, { fixed: 5, dice: "1d6" }]) {
+    rejectGuard(card => { card.actions[1].hit = [{ ...amount, type: "cold" }]; }, "拒絕無效傷害 " + JSON.stringify(amount));
+  }
+  rejectGuard(card => { card.actions[1].hit[0].dice = "{法術命中}d6+{法術命中}d6+{法術命中}d6+{法術命中}d6"; }, "超過 100 顆骰");
+  rejectGuard(card => { card.actions[2].save.dc = "{法術DC}.valueOf()"; }, "豁免 DC 不能執行程式");
 
   // 同一份選擇能同時限制某個能力、個別動作與不同等級的法術。
   const set = { mode: "single", changeOn: "levelUp", itemSeq: 4, sheet: true, sheetLabel: "流派",

@@ -911,12 +911,14 @@ const createUserCharacterEffects = ({
   }
 
   // 法術用不用得到施法屬性的數字（豁免 DC、法術攻擊、加施法調整值）：內建法術看法術目錄（SpellCatalog.usesCastingNumbers），
-  // 自創法術看敘述有沒有 {法術DC}／{法術命中}（含舊名稱 {法術攻擊}）。
+  // 自創法術看敘述和所連結的生物是否使用施法數值。
   const CASTING_NUMBER_NAMES = /\{(法術DC|法術命中|法術攻擊)\}/u;
   function spellUsesCastingNumbers(spellId) {
     if (isUserSpellId(spellId)) {
       const spell = session.state.spells.find(spell => spell.spellId === spellId);
-      return CASTING_NUMBER_NAMES.test(spell?.description || "") || Boolean(spell?.resolution?.some(({ check, effect }) =>
+      return CASTING_NUMBER_NAMES.test(spell?.description || "")
+        || globalScope.BestiaryCatalog?.linkedCastNames?.(spell?.description).some(name => name === "法術DC" || name === "法術命中")
+        || Boolean(spell?.resolution?.some(({ check, effect }) =>
         check?.attack === "spell" || check?.ability === "spellcasting" || check?.dc?.source === "spell" || effect?.add?.source === "spellcasting"));
     }
     return globalScope.SpellCatalog?.usesCastingNumbers?.(spellId) === true;

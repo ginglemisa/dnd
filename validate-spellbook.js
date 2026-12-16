@@ -1682,6 +1682,10 @@ async function verifyFamiliarReferences(browser, url) {
         await steed.locator(".monster-srd__type").waitFor();
         assert.match(await steed.locator(".beast-card").innerText(), /異界坐騎[\s\S]*Otherworldly Steed[\s\S]*天界生物、精類或邪魔（由你選擇）[\s\S]*AC 10 \+ 每法術環階1[\s\S]*需4環以上法術[\s\S]*兇惡凝視（長休後恢復；僅限邪魔）/u,
           "find steed opens the bestiary card with spell-level formulas");
+        const previewLevel = steed.getByLabel("施法環階");
+        assert.equal(await previewLevel.locator('option[value="1"]').count(), 0, "steed starts at its spell level");
+        await previewLevel.selectOption("4");
+        assert.match(await steed.locator(".monster-srd__stats").first().innerText(), /AC 14[\s\S]*HP 45/u);
         await steed.locator(".app-dialog__button--primary").click();
         await steed.waitFor({ state: "detached" });
         assert.deepEqual(await page.evaluate(() => [BestiaryCatalog.list().some(row => row.id === "otherworldly_steed"),

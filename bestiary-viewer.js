@@ -30,6 +30,7 @@
   const storage = () => globalScope.dndStorage;
   const labels = () => catalog()?.labels || { SIZE: {}, TYPE: {}, XP_BY_CR: {} };
   const crValue = cr => String(cr).includes("/") ? String(cr).split("/").reduce((a, b) => Number(a) / Number(b)) : Number(cr);
+  const crLabel = cr => cr === "none" ? "無 CR" : `CR ${cr}`;
   const thousands = value => String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   const sizesOf = row => [].concat(row.size || []);
   const sizeTypeText = row => `${sizesOf(row).map(size => labels().SIZE[size] || size).join("或")}${labels().TYPE[row.type] || row.type || ""}`;
@@ -127,6 +128,7 @@
     if (state.source === "user" && !row.user) return false;
     if (state.types.size && !state.types.has(row.type)) return false;
     if (state.sizes.size && !sizesOf(row).some(size => state.sizes.has(size))) return false;
+    if (row.cr === "none" && (state.crMin || state.crMax)) return false;
     if (state.crMin && crValue(row.cr) < crValue(state.crMin)) return false;
     if (state.crMax && crValue(row.cr) > crValue(state.crMax)) return false;
     return true;
@@ -266,7 +268,90 @@
     return hint;
   }
 
-  function openCard(id, { trigger = null, pick = false, pickLabel = "選擇這隻" } = {}) {
+  // 每張卡各自持有這次查閱的數值，不寫回角色、作品或共用的跑團快取。
+  function paintCard(body, id, cast = null) {
+    const creature = catalog().get(id);
+    if (!creature) return false;
+    const names = creature.castNames || [];
+    const values = { ...cast?.values };
+    const controls = el("div", "bestiary-cast");
+    const stats = el("div", "bestiary-cast__stats");
+    const dynamic = names.length || creature.summon;
+    const content = dynamic ? stats : body;
+    const paint = () => {
+      content.innerHTML = catalog().renderCard(id, dynamic ? values : null);
+      content.querySelectorAll("[data-bestiary-roll]").forEach(roll => {
+        const expression = roll.dataset.bestiaryRoll;
+        const action = roll.closest("[data-bestiary-entry]")?.querySelector("strong")?.textContent || "生命值";
+        const dice = globalScope.DiceRoller;
+        roll.disabled = !dice?.isEnabled?.() || !dice.canRollExpression(expression);
+        if (roll.disabled) roll.title = "請先開啟擲骰系統";
+        roll.addEventListener("click", () => dice.rollExpression(expression, { label: `${creature.name}・${action} ${expression}` }));
+      });
+      decorateCard(content);
+    };
+    if (dynamic) {
+      const level = values.法術環階;
+      if (cast?.locked) {
+        controls.append(el("strong", "", `${cast.committed ? "本次施法" : "施法預覽"}・${level ? level + " 環" : "戲法"}`));
+      } else if (names.includes("法術環階") || (!creature.user && creature.summon)) {
+        const label = el("label", "", "施法環階");
+        const select = el("select");
+        select.dataset.stateTransient = "true";
+        select.setAttribute("aria-label", "施法環階");
+        select.add(new Option("顯示公式", ""));
+        const minimum = cast?.minimum ?? (creature.summon?.spell ? globalScope.SpellCatalog?.getSpell?.(creature.summon.spell)?.level : null);
+        for (let i = minimum ?? 0; i <= 9; i++) select.add(new Option(i ? `${i} 環` : "戲法", String(i)));
+        select.value = level == null ? "" : String(level);
+        select.addEventListener("change", () => {
+          values.法術環階 = select.value ? Number(select.value) : null;
+          paint();
+        });
+        label.append(select);
+        controls.append(label);
+      }
+      const inputs = names.filter(name => name !== "法術環階" && (!cast?.locked || !Number.isInteger(values[name])));
+      if (inputs.length) {
+        const details = el("details");
+        details.append(el("summary", "", cast?.locked ? "補填施法者數值" : "手填施法者數值"));
+        const fields = inputs.map(name => {
+          const label = el("label", "", name);
+          const input = el("input");
+          input.type = "number";
+          input.step = "1";
+          input.dataset.stateTransient = "true";
+          input.value = values[name] ?? "";
+          input.placeholder = "未填";
+          input.addEventListener("input", () => {
+            values[name] = Number.isSafeInteger(input.valueAsNumber) && Math.abs(input.valueAsNumber) <= 999 ? input.valueAsNumber : null;
+            paint();
+          });
+          label.append(input);
+          details.append(label);
+          return [name, input];
+        });
+        if (!cast?.locked) {
+          const apply = button("tabletop-compact-button", "套用目前角色");
+          apply.addEventListener("click", () => {
+            const current = globalScope.UserContent.getUserTextValues();
+            for (const [name, input] of fields) {
+              values[name] = current[name];
+              input.value = values[name] ?? "";
+            }
+            paint();
+          });
+          controls.append(apply);
+        }
+        controls.append(details);
+      }
+      if (!cast?.locked && controls.childElementCount) controls.append(el("small", "", "只預覽這張卡，不消耗法術位。"));
+      body.replaceChildren(...(controls.childElementCount ? [controls] : []), stats);
+    }
+    paint();
+    return true;
+  }
+
+  function openCard(id, { trigger = null, pick = false, pickLabel = "選擇這隻", cast = null } = {}) {
     const row = catalog()?.list().find(item => item.id === id);
     if (!row || !globalScope.AppDialog) return Promise.resolve(false);
     let star = null;
@@ -275,6 +360,7 @@
       title: row.name,
       variant: "bestiary-card",
       allowNested: true,
+      stackOnTrigger: Boolean(cast),
       trigger,
       showActions: pick,
       actions: pick ? [{ label: pickLabel, intent: "primary", value: "pick" }] : undefined,
@@ -293,14 +379,10 @@
           // 自訂生物的資料在內容庫裡；常見能力的句子在延遲載入的怪物資料裡，載入失敗時照樣畫（常見能力那一句缺）。
           const ready = row.user ? catalog().load().catch(() => null) : catalog().load();
           ready.then(() => {
-            const html = catalog().renderCard(id);
-            if (!html) {
+            if (!paintCard(card, id, cast)) {
               card.replaceChildren(el("p", "bestiary-card__status", "找不到這隻生物的資料。"));
               return;
             }
-            // 資料卡由怪物資料庫的結構產生（bestiary.js，文字已跳脫），不是使用者輸入。
-            card.innerHTML = html;
-            decorateCard(card);
             source.hidden = false;
             if (hint) hint.hidden = false;
           }, () => {
@@ -340,7 +422,7 @@
    * 野獸與自創生物直接畫好；其他怪物資料先寫「載入資料卡…」，延遲載入完成後再畫，失敗時可重試。
    * onChange() 在內文換掉之後呼叫（浮層重新定位用）。清單裡沒有這隻時 null。
    */
-  function createCardElement(id, { onChange = null } = {}) {
+  function createCardElement(id, { onChange = null, cast = null } = {}) {
     // 不在清單的法術召喚物（召喚坐騎的異界坐騎）也畫得出來。
     const row = catalog()?.getRow(id);
     if (!row) return null;
@@ -351,14 +433,7 @@
     if (nameEn) title.append(" ", el("span", "muted", nameEn));
     const body = el("div", "spell-version__srd-body bestiary-card");
     card.append(title, body);
-    const paint = () => {
-      const html = catalog().renderCard(id);
-      if (!html) return false;
-      // 資料卡由怪物資料庫的結構產生（bestiary.js，文字已跳脫；自創生物走純文字路徑），不是未處理的使用者輸入。
-      body.innerHTML = html;
-      decorateCard(body);
-      return true;
-    };
+    const paint = () => paintCard(body, id, cast);
     const load = () => {
       body.replaceChildren(el("p", "bestiary-card__status", "載入資料卡…"));
       catalog().load().then(() => {
@@ -540,7 +615,7 @@
       if (row.user) nameLine.appendChild(el("span", "bestiary-viewer__tag", "自創"));
       names.append(nameLine, el("small", "bestiary-viewer__name-en", row.nameEn || ""));
       const meta = el("span", "bestiary-viewer__meta");
-      meta.append(el("b", "", `CR ${row.cr}`), el("span", "", sizeTypeText(row)));
+      meta.append(el("b", "", crLabel(row.cr)), el("span", "", sizeTypeText(row)));
       if (note) meta.appendChild(el("span", "bestiary-viewer__note", note));
       trigger.append(names, meta);
       trigger.addEventListener("click", async () => {
@@ -564,7 +639,7 @@
     function groupHeading(cr, count) {
       const heading = el("h3", "bestiary-viewer__group");
       const xp = labels().XP_BY_CR?.[cr];
-      heading.append(el("span", "", `CR ${cr}`), el("small", "", `${xp !== undefined ? `XP ${thousands(xp)}・` : ""}${count} 隻`));
+      heading.append(el("span", "", crLabel(cr)), el("small", "", `${xp !== undefined ? `XP ${thousands(xp)}・` : ""}${count} 隻`));
       return heading;
     }
 
@@ -603,7 +678,7 @@
         const groups = new Map();
         rows.forEach(row => groups.set(row.cr, [...(groups.get(row.cr) || []), row]));
         const direction = state.sort === "cr-desc" ? -1 : 1;
-        [...groups.entries()].sort((a, b) => direction * (crValue(a[0]) - crValue(b[0]))).forEach(([cr, members]) => {
+        [...groups.entries()].sort((a, b) => a[0] === "none" ? 1 : b[0] === "none" ? -1 : direction * (crValue(a[0]) - crValue(b[0]))).forEach(([cr, members]) => {
           const ul = el("ul", "bestiary-viewer__items");
           members.forEach(row => ul.appendChild(rowElement(row)));
           fragment.append(groupHeading(cr, members.length), ul);
@@ -747,7 +822,7 @@
   // 不動按鈕、連結、表單控制項裡的文字，也不動標了 data-creature-links="off" 的地方（例如編輯視窗的提醒、刪除確認裡的原文）。
   const NAME_PATTERN = /\{([^{}\n]{1,17})\}/gu;
   const SKIP_SELECTOR = "button, a, select, option, textarea, input, script, style, code, .bestiary-link, [contenteditable], [data-creature-links=\"off\"]";
-  function linkCreatureNames(root) {
+  function linkCreatureNames(root, cast = null) {
     if (!root || !catalog()?.findByName || typeof document === "undefined") return root;
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
       acceptNode: node => node.nodeValue.includes("{") && !node.parentElement?.closest(SKIP_SELECTOR) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT
@@ -767,6 +842,10 @@
         link.dataset.creatureNameLink = "true";
         link.setAttribute("aria-haspopup", "dialog");
         link.setAttribute("aria-label", `${match[1]}的資料卡`);
+        if (cast) link.addEventListener("click", event => {
+          event.preventDefault();
+          void openCard(id, { trigger: link, cast });
+        });
         fragment.appendChild(link);
         cursor = match.index + match[0].length;
       }
@@ -779,7 +858,7 @@
   // 點了開資料卡（資料卡裡的連結由 decorateCard 自己處理）。
   document.addEventListener("click", event => {
     const link = event.target.closest?.("[data-creature-name-link]");
-    if (!link || link.closest("[data-bestiary-links=\"true\"]")) return;
+    if (!link || event.defaultPrevented || link.closest("[data-bestiary-links=\"true\"]")) return;
     event.preventDefault();
     void openCard(link.dataset.bestiaryCreature, { trigger: link }).then(opened => {
       if (opened === false) notify("找不到這隻生物的資料。", "warning");

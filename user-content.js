@@ -283,7 +283,7 @@ const UserLibraryFormat = (() => {
   });
   const { openOptionLibraryEditor } = optionEditor;
   const creatureEditor = createUserEditorCreature({
-    globalScope, session, store, kinds, common, creatureValidation, ids, effects, catalogs, writes, fields
+    globalScope, session, store, kinds, common, templates, creatureValidation, ids, effects, catalogs, writes, fields
   });
   const { creatureDraftFromSrd, openCreatureEditor } = creatureEditor;
   const itemEditor = createUserEditorItem({
@@ -744,6 +744,10 @@ const UserLibraryFormat = (() => {
     removeSpell,
     // 骰式與數值填空：純函式（Node 可測）與跑團用的讀值、擲骰、說明顯示；子職與種族沿用。
     parseDiceTemplate,
+    castingContext: templates.castingContext,
+    parseCreatureFormula: templates.parseCreatureFormula,
+    resolveCreatureNumber: creatureValidation.resolveCreatureNumber,
+    parseCreatureDice: templates.parseCreatureDice,
     resolveDiceTemplate,
     describeUserText,
     resolveActionUpgrades: templates.resolveActionUpgrades,

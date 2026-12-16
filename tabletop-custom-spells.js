@@ -75,7 +75,35 @@
 
   // ── 詳情與施法 ──
 
-  function createDetailBody(spell, numbers = null) {
+  // 只為需要施法資訊的敘述加上預覽與結果。讀取同一套 {生物名稱} 連結，不從敘述猜召喚規則。
+  function usesCastValues(spell) {
+    const description = spell.description || "";
+    return description.includes("{法術環階}") || Boolean(globalScope.BestiaryCatalog?.linkedCastNames?.(description).length);
+  }
+
+  function descriptionList(spell, numbers, level, { committed = false, locked = false, stored = false, reading = false } = {}) {
+    const list = element("ul", "tabletop-custom-spell-description");
+    const user = content();
+    const values = stored ? { 等級: numbers.characterLevel, 熟練: numbers.proficiencyBonus } : reading ? {} : user.getUserTextValues();
+    if (numbers) Object.assign(values, { 法術DC: numbers.saveDc, 法術命中: numbers.attackBonus });
+    values.法術環階 = level;
+    const cast = { values, minimum: spell.level, locked, committed, reading };
+    spell.description.split(/\r?\n/).filter(line => line.trim()).forEach(line => {
+      const item = element("li");
+      const text = reading ? line : user.substituteUserText(line, values, user.castingContext);
+      globalScope.TabletopMode.appendCustomDiceText(item, text, spell.nameZh, cast);
+      list.appendChild(item);
+    });
+    return list;
+  }
+
+  function castDescription(spell, entry, result, committed = false) {
+    if (!usesCastValues(spell)) return null;
+    const numbers = globalScope.TabletopSpells.getResolutionCastNumbers(entry, result);
+    return descriptionList(spell, numbers, result.effectiveLevel, { committed, locked: true, stored: result.storedSpell });
+  }
+
+  function createDetailBody(spell, numbers = null, stored = null) {
     const opts = options();
     const body = element("div", "tabletop-spell-detail");
     const range = spell.rangeType === "custom" ? spell.rangeText
@@ -88,23 +116,22 @@
       ["射程", range], ["成分", components], ...(spell.material ? [["材料", spell.materials || "未填寫"]] : []),
       ["持續時間", `${spell.concentration ? "專注，" : ""}${duration}`], ["職業清單", content().spellClassText(spell.classes)]];
     rows.forEach(([label, value]) => meta.append(element("dt", "", label), element("dd", "", value)));
-    const list = element("ul", "tabletop-custom-spell-description");
     // 跑團填上目前的數字，角色卡（法術頁、法術書的閱讀）換成文字；骰式照舊可點。
     const tabletop = globalScope.TabletopMode?.getMode?.() === "tabletop";
     // 給予法術的來源施法屬性和角色卡不同時（castNumbers，tabletop-spells.js 的 getEntryCastNumbers）：{法術DC}／{法術命中} 換成那一組。
     const castNumbers = tabletop ? numbers : null;
-    const values = tabletop ? content().getUserTextValues(castNumbers ? { values: { 法術DC: castNumbers.saveDc, 法術命中: castNumbers.attackBonus } } : null) : null;
-    spell.description.split(/\r?\n/).filter(line => line.trim()).forEach(line => {
-      const item = element("li");
-      globalScope.TabletopMode.appendCustomDiceText(item, tabletop ? content().substituteUserText(line, values) : content().describeUserText(line), spell.nameZh);
-      list.appendChild(item);
-    });
+    const list = descriptionList(spell, stored?.stats || castNumbers, stored?.level ?? spell.level, { reading: !tabletop, stored: Boolean(stored) });
     if (spell.nameEn) {
       const english = element("p", "tabletop-spell-detail__english", spell.nameEn);
       english.lang = "en";
       body.appendChild(english);
     }
-    body.append(meta, list, ...(castNumbers ? [element("p", "tabletop-spell-detail__source tabletop-spell-detail__ability", `施法屬性：${castNumbers.text}`)] : []),
+    body.append(meta);
+    if (tabletop && usesCastValues(spell)) {
+      const level = stored?.level ?? spell.level;
+      body.append(element("p", "tabletop-spell-detail__source", `預覽${level ? level + " 環" : "戲法"}。施法時會依選擇更新數值。`));
+    }
+    body.append(list, ...(castNumbers ? [element("p", "tabletop-spell-detail__source tabletop-spell-detail__ability", `施法屬性：${castNumbers.text}`)] : []),
       element("p", "tabletop-spell-detail__source", spell.resolution?.length ? "施法時會結算已設定的步驟，說明中的骰式也可點擊。"
         : "點擊骰式可擲骰。施法會扣除所選的資源並處理專注，法術效果請手動處理。"));
     return body;
@@ -221,6 +248,8 @@
       error.setAttribute("role", "status");
       error.setAttribute("aria-live", "polite");
       body.append(summary);
+      const preview = castDescription(spell, entry, { effectiveLevel });
+      if (preview) body.append(preview);
       if (healingTarget) body.append(healingTarget.element);
       body.append(error);
     };
@@ -354,6 +383,8 @@
     const error = element("p", "tabletop-cast-form__error");
     error.setAttribute("role", "status");
     body.append(summary);
+    const preview = castDescription(spell, { spellId }, { effectiveLevel: spell.level, scroll });
+    if (preview) body.append(preview);
     if (healingTarget) body.append(healingTarget.element);
     body.append(error);
     const confirmed = await globalScope.AppDialog.showContent({ title: `施放${spell.nameZh}`, content: body, cancelLabel: "取消", confirmLabel: "施法",
@@ -496,7 +527,7 @@
         head.appendChild(labelElement);
         wrap.append(head, input);
         parent.appendChild(wrap);
-        content().attachNameTips(wrap, input, { kind: "text", label: "敘述" });
+        content().attachNameTips(wrap, input, { kind: "spell", label: "敘述" });
         return wrap;
       }
       wrap.append(element("span", "", label), input);
@@ -521,7 +552,7 @@
     const formatCount = number => number.toLocaleString("en-US");
     const outcome = await globalScope.AppDialog.showContent({
       title: record ? "編輯自創法術" : "新增自創法術",
-      message: "每一行敘述會顯示為一個條列項目。骰式（例如 2d6、1d8+3）可以點擊擲骰；敘述裡可以寫 {感知}、{法術DC} 這類名稱，跑團時會換成目前的數值，可用的名稱請點敘述旁的 i 查看。",
+      message: "每行敘述顯示為一個項目。點敘述旁的 i 插入數值或生物名稱。施法時可點名稱查看資料卡，也可點骰式擲骰，例如 1d8+{法術環階}。",
       variant: "action-editor", cancelLabel: "取消", confirmLabel: record ? "儲存變更" : "新增法術",
       initialFocus: "content", dismissOnBackdrop: false, trigger, allowNested: true,
       // Esc 先收起 (i) 名稱提示，不關視窗。
@@ -779,5 +810,5 @@
     return outcome && typeof outcome === "object" ? "saved" : false;
   }
 
-  globalScope.TabletopCustomSpells = Object.freeze({ getRecord, getTimingLabels, getUsage, getUsageLabels, createDetailBody, showDetail, castFromScroll, openEditor });
+  globalScope.TabletopCustomSpells = Object.freeze({ getRecord, getTimingLabels, getUsage, getUsageLabels, createDetailBody, castDescription, showDetail, castFromScroll, openEditor });
 })(window);

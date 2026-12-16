@@ -218,7 +218,8 @@ const createUserEditorFields = ({
     return [
       abilityMods,
       { title: "屬性值", chips: chips(DICE_ABILITY_NAMES.map(name => `${name}值`)) },
-      { title: "熟練／等級／法術", chips: chips(["熟練", "等級", "法術命中", "法術DC"]) },
+      { title: "熟練／等級／法術", chips: [...chips(["熟練", "等級", "法術命中", "法術DC"]),
+        ...(["creature", "spell"].includes(kind) ? [{ name: "法術環階" }] : [])] },
       { title: "屬性 DC", chips: chips(DICE_ABILITY_NAMES.map(name => `${name}DC`)) },
       ...subclassGroups,
       ...grantGroup
@@ -312,7 +313,7 @@ const createUserEditorFields = ({
     const button = element("button", "user-name-tip-button");
     button.type = "button";
     button.setAttribute("aria-expanded", "false");
-    button.setAttribute("aria-label", `${label || labelElement.textContent}${kind === "creature" ? "可以寫的生物名稱" : "可以用的名稱"}`);
+    button.setAttribute("aria-label", `${label || labelElement.textContent}可以用的名稱`);
     const icon = element("span", "info-icon", "i");
     icon.setAttribute("aria-hidden", "true");
     button.appendChild(icon);
@@ -346,14 +347,13 @@ const createUserEditorFields = ({
       return chip;
     };
     const render = () => {
-      if (kind === "creature") {
-        panel.replaceChildren(creatureNameGroup(insert));
-        return;
-      }
       const extra = (() => { try { return context(); } catch { return null; } })();
       const values = (() => { try { return getUserTextValues(extra); } catch { return {}; } })();
       panel.replaceChildren(element("p", "user-name-tips__lead", kind === "label" ? "點一下插入，會換成這裡選的值。" : "點一下插入，跑團時會變成灰色的數字。"));
-      if (kind === "text") {
+      if (kind === "spell" || kind === "creature") {
+        panel.replaceChildren(element("p", "user-name-tips__lead", "點一下插入。施法時會填入本次環階和施法者的數值。"), creatureNameGroup(insert));
+      }
+      if (kind === "text" || kind === "spell") {
         const pick = element("button", "user-content-add user-reference-picker__open", "插入資料連結…");
         pick.type = "button";
         pick.addEventListener("click", () => {

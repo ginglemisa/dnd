@@ -2965,7 +2965,7 @@
     const assess = row => {
       const cr = crNumberOf(row.cr);
       const over = !Number.isFinite(cr) || cr > ceiling;
-      const unfit = !(Number(row.int) <= maxIntelligence) || (excludeSwarms && Boolean(row.swarm))
+      const unfit = Boolean(row.summon) || !(Number(row.int) <= maxIntelligence) || (excludeSwarms && Boolean(row.swarm))
         || (excludeEvil && String(row.alignment || "").includes("evil"));
       const requiredLevel = over ? crCaps.find(step => cr <= crNumberOf(step.cr))?.level : null;
       return { over, unfit, requiredLevel, eligible: !over && !unfit };

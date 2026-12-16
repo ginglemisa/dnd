@@ -11,7 +11,7 @@ const createUserValidateCreatures = ({
   },
   common: { nameBase, TEXT_CONTROL_CHARS, cleanText, takeExtras, isInt, keyList, onlyKeys, invalidField, invalidWorkId },
   grants: { normalizeWorkFields },
-  templates: { textNameInfo }
+  templates: { nameInfo, castingContext, parseCreatureFormula, parseCreatureDice }
 }) => {
   const CREATURE_SECTIONS = Object.freeze({ traits: { label: "特性", max: 6, kinds: ["common", "text"] },
     actions: { label: "動作", max: 8, kinds: ["attack", "save", "multi", "common", "text"] },
@@ -44,6 +44,35 @@ const createUserValidateCreatures = ({
     return match ? Math.floor(Number(match[1]) * (Number(match[2]) + 1) / 2 + (match[3] === "-" ? -1 : 1) * Number(match[4] || 0)) : NaN;
   };
 
+  // 編輯、匯入和施法後的數值共用上下限。施法環階或施法者尚未確定時保留原式。
+  const numberRanges = {
+    ac: [1, 30], hp: [1, 9999], bonus: [-10, 30], dc: [5, 30],
+    damage: [0, 999], count: [1, CREATURE_LIMITS.multiCount], passive: [0, 40]
+  };
+  function resolveCreatureNumber(text, field, values) {
+    if (!Object.hasOwn(numberRanges, field)) return null;
+    const { value } = parseCreatureFormula(text, values);
+    return isInt(value, ...numberRanges[field]) ? value : null;
+  }
+
+  function creatureNumberError(value, field) {
+    const [min, max] = numberRanges[field];
+    if (isInt(value, min, max)) return "";
+    if (typeof value !== "string" || !/[{｛]/u.test(value)) return `請填 ${min}～${max} 的整數或含變數的公式。`;
+    const parsed = parseCreatureFormula(value);
+    return parsed.ok ? "" : parsed.error;
+  }
+
+  function creatureDiceError(dice, minimum) {
+    if (typeof dice !== "string" || CONTROL_CHARS.test(dice)) return "骰式請填一行文字。";
+    if (/[{｛]/u.test(dice)) {
+      const parsed = parseCreatureDice(dice);
+      return parsed.ok ? "" : parsed.error;
+    }
+    if (!CREATURE_DICE_PATTERN.test(dice)) return "請填骰式，例如 1d8+3 或 1d8+3+{法術環階}。";
+    return creatureDiceAverage(dice) >= minimum ? "" : `骰式平均值至少要有 ${minimum}。`;
+  }
+
   const isCreatureFeet = (value, min = 5, max = 300) => isInt(value, min, max) && value % 5 === 0;
 
   function cleanCreatureName(value) {
@@ -71,9 +100,10 @@ const createUserValidateCreatures = ({
     if (!Array.isArray(list) || list.length < 1 || list.length > CREATURE_LIMITS.damageParts) return null;
     const result = [];
     for (const item of list) {
-      if (!onlyKeys(item, ["dice", "type"]) || !CREATURE_DICE_PATTERN.test(item.dice) || !(creatureDiceAverage(item.dice) >= 0)
-        || !Object.hasOwn(bestiaryNames().damage, item.type)) return null;
-      result.push({ dice: item.dice, type: item.type });
+      if (!onlyKeys(item, ["dice", "fixed", "type"]) || !Object.hasOwn(bestiaryNames().damage, item.type)
+        || Object.hasOwn(item, "dice") === Object.hasOwn(item, "fixed")) return null;
+      if (Object.hasOwn(item, "dice") ? creatureDiceError(item.dice, 0) : creatureNumberError(item.fixed, "damage")) return null;
+      result.push({ ...item });
     }
     return result;
   }
@@ -87,7 +117,7 @@ const createUserValidateCreatures = ({
       result.maxSize = effect.maxSize;
     }
     if (effect.escapeDc !== undefined) {
-      if (effect.condition !== "grappled" || !isInt(effect.escapeDc, 5, 30)) return null;
+      if (effect.condition !== "grappled" || creatureNumberError(effect.escapeDc, "dc")) return null;
       result.escapeDc = effect.escapeDc;
     }
     if (effect.until !== undefined) {
@@ -122,7 +152,7 @@ const createUserValidateCreatures = ({
     if (kind === "attack") {
       const attack = value.attack;
       const table = creatureLabels().ATTACK || {};
-      if (!onlyKeys(attack, ["kind", "bonus", "reach", "range"]) || !Object.hasOwn(table, attack.kind) || !isInt(attack.bonus, -10, 30)) return null;
+      if (!onlyKeys(attack, ["kind", "bonus", "reach", "range"]) || !Object.hasOwn(table, attack.kind) || creatureNumberError(attack.bonus, "bonus")) return null;
       const needsReach = attack.kind !== "ranged";
       const needsRange = attack.kind !== "melee";
       if (needsReach !== (attack.reach !== undefined) || needsRange !== (attack.range !== undefined)) return null;
@@ -144,7 +174,7 @@ const createUserValidateCreatures = ({
       if (!entry.hit && !entry.onHit) return null;
     } else if (kind === "save") {
       const save = value.save;
-      if (!onlyKeys(save, ["ability", "dc", "targetText", "failure", "onFail", "success"]) || !Object.hasOwn(ABILITY_LABELS, save.ability) || !isInt(save.dc, 5, 30)) return null;
+      if (!onlyKeys(save, ["ability", "dc", "targetText", "failure", "onFail", "success"]) || !Object.hasOwn(ABILITY_LABELS, save.ability) || creatureNumberError(save.dc, "dc")) return null;
       const targetText = creatureText(save.targetText, CREATURE_LIMITS.target, counter);
       if (targetText === null || (save.failure !== undefined && save.onFail !== undefined)) return null;
       entry.save = { ability: save.ability, dc: save.dc, targetText };
@@ -165,7 +195,7 @@ const createUserValidateCreatures = ({
     } else if (kind === "multi") {
       const list = value.multiattack;
       if (!Array.isArray(list) || list.length < 1 || list.length > CREATURE_LIMITS.multiParts) return null;
-      if (!list.every(item => onlyKeys(item, ["ref", "count"]) && CREATURE_ENTRY_ID_PATTERN.test(item.ref) && isInt(item.count, 1, CREATURE_LIMITS.multiCount))) return null;
+      if (!list.every(item => onlyKeys(item, ["ref", "count"]) && CREATURE_ENTRY_ID_PATTERN.test(item.ref) && !creatureNumberError(item.count, "count"))) return null;
       if (new Set(list.map(item => item.ref)).size !== list.length) return null;
       entry.multiattack = list.map(item => ({ ref: item.ref, count: item.count }));
     } else if (kind === "common") {
@@ -231,11 +261,14 @@ const createUserValidateCreatures = ({
     if (!Object.hasOwn(labels.SIZE || {}, value.size)) return invalidField(budget, "size", "請核對生物的體型代碼。");
     if (!Object.hasOwn(labels.TYPE || {}, value.type)) return invalidField(budget, "type", "請核對生物的類型代碼。");
     if (!Object.hasOwn(labels.ALIGNMENT || {}, value.alignment)) return invalidField(budget, "alignment", "請核對生物的陣營代碼。");
-    if (typeof value.cr !== "string" || !Object.hasOwn(labels.XP_BY_CR || {}, value.cr)) return invalidField(budget, "cr", "請用字串填寫有效的挑戰等級。");
+    if (typeof value.cr !== "string" || (value.cr !== "none" && !Object.hasOwn(labels.XP_BY_CR || {}, value.cr))) return invalidField(budget, "cr", "請用字串填寫有效的挑戰等級，無 CR 時填「none」。");
     Object.assign(creature, { size: value.size, type: value.type, alignment: value.alignment, cr: value.cr });
-    if (!isInt(value.ac, 1, 30) || !isInt(value.initiative, -10, 20)) return null;
-    if (!onlyKeys(value.hp, ["dice"]) || !CREATURE_DICE_PATTERN.test(value.hp.dice) || !(creatureDiceAverage(value.hp.dice) >= 1)) return null;
-    Object.assign(creature, { ac: value.ac, initiative: value.initiative, hp: { dice: value.hp.dice } });
+    if (creatureNumberError(value.ac, "ac")) return invalidField(budget, "ac", "請填 1～30 的整數或含變數的公式。");
+    if (value.initiative !== "shared" && !isInt(value.initiative, -10, 20)) return null;
+    if (!onlyKeys(value.hp, ["dice", "value"]) || Object.keys(value.hp).length !== 1) return invalidField(budget, "hp", "HP 請擇一填寫 dice 或 value。");
+    const hpError = Object.hasOwn(value.hp, "dice") ? creatureDiceError(value.hp.dice, 1) : creatureNumberError(value.hp.value, "hp");
+    if (hpError) return invalidField(budget, "hp", "請檢查生命值、骰式或公式。");
+    Object.assign(creature, { ac: value.ac, initiative: value.initiative, hp: { ...value.hp } });
     const speed = value.speed;
     if (!onlyKeys(speed, [...CREATURE_SPEEDS, "hover"]) || !isCreatureFeet(speed.walk, 0)) return null;
     creature.speed = {};
@@ -251,14 +284,14 @@ const createUserValidateCreatures = ({
     if (!onlyKeys(value.abilities, ABILITIES.map(([id]) => id)) || !ABILITIES.every(([id]) => isInt(value.abilities[id], 1, 30))) return null;
     creature.abilities = Object.fromEntries(ABILITIES.map(([id]) => [id, value.abilities[id]]));
     if (value.saves !== undefined) {
-      if (!onlyKeys(value.saves, ABILITIES.map(([id]) => id)) || !Object.keys(value.saves).length || !Object.values(value.saves).every(bonus => isInt(bonus, -10, 30))) return null;
+      if (!onlyKeys(value.saves, ABILITIES.map(([id]) => id)) || !Object.keys(value.saves).length || Object.values(value.saves).some(bonus => creatureNumberError(bonus, "bonus"))) return null;
       creature.saves = Object.fromEntries(ABILITIES.filter(([id]) => value.saves[id] !== undefined).map(([id]) => [id, value.saves[id]]));
     }
     if (value.skills !== undefined) {
       const skills = value.skills;
       const known = globalScope.CharacterSkillAbilities || {};
       if (!Array.isArray(skills) || skills.length < 1 || skills.length > CREATURE_LIMITS.skills
-        || !skills.every(item => onlyKeys(item, ["skill", "bonus"]) && Object.hasOwn(known, item.skill) && isInt(item.bonus, -10, 30))
+        || !skills.every(item => onlyKeys(item, ["skill", "bonus"]) && Object.hasOwn(known, item.skill) && !creatureNumberError(item.bonus, "bonus"))
         || new Set(skills.map(item => item.skill)).size !== skills.length) return null;
       creature.skills = skills.map(item => ({ skill: item.skill, bonus: item.bonus }));
     }
@@ -272,7 +305,7 @@ const createUserValidateCreatures = ({
       if (!onlyKeys(value.senses, CREATURE_SENSES) || !Object.keys(value.senses).length || !Object.values(value.senses).every(feet => isCreatureFeet(feet))) return null;
       creature.senses = Object.fromEntries(CREATURE_SENSES.filter(sense => value.senses[sense] !== undefined).map(sense => [sense, value.senses[sense]]));
     }
-    if (!isInt(value.passivePerception, 0, 40)) return null;
+    if (creatureNumberError(value.passivePerception, "passive")) return null;
     creature.passivePerception = value.passivePerception;
     if (value.languages !== undefined) {
       const languages = value.languages;
@@ -373,14 +406,17 @@ const createUserValidateCreatures = ({
     const srd = globalScope.BestiaryCatalog?.findByName?.(name);
     if (srd && !isUserCreatureId(srd)) return "和怪物資料的生物同名，請換一個名稱。";
     if ((library.creatures || []).some(item => item.id !== exceptId && item.name === name)) return "資料庫裡已有同名的自創生物，請換一個名稱。";
-    if (textNameInfo(name)) return `「${name}」是說明裡會換成數字的名稱，請換一個名稱。`;
+    if (nameInfo(name, castingContext) && !(library.creatures || []).some(item => item.id === exceptId && item.name === name)) {
+      return `「${name}」是說明裡會換成數字的名稱，請換一個名稱。`;
+    }
     return "";
   }
 
   return Object.freeze({
     CREATURE_SECTIONS, CREATURE_ENTRY_KINDS, CREATURE_KEYS, CREATURE_ENTRY_KEYS, CREATURE_COMMON_EXCLUDED,
     CREATURE_SPEEDS, CREATURE_SENSES, CREATURE_DICE_PATTERN, CREATURE_DEFENSES, MISSING_CREATURE_TEXT,
-    creatureLabels, bestiaryNames, creatureDiceAverage, isCreatureFeet, normalizeCreatureUses, normalizeCreature,
+    creatureLabels, bestiaryNames, creatureDiceAverage, creatureNumberError, resolveCreatureNumber, creatureDiceError,
+    isCreatureFeet, normalizeCreatureUses, normalizeCreature,
     creatureTextTotal, creatureNameProblem
   });
 };

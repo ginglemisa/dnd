@@ -207,17 +207,23 @@
     });
   }
 
-  function appendCustomDiceText(target, value, label) {
+  function appendCustomDiceText(target, value, label, cast = null) {
     const text = String(value || "");
-    if (globalScope.RuleReferences) globalScope.RuleReferences.appendText(target, text, (node, part) => appendDiceExpressions(node, part, label));
-    else appendDiceExpressions(target, text, label);
-    globalScope.BestiaryViewer?.linkCreatureNames?.(target);
+    const append = (node, part) => appendDiceExpressions(node, part, label, cast);
+    if (globalScope.RuleReferences) globalScope.RuleReferences.appendText(target, text, append);
+    else append(target, text);
+    globalScope.BestiaryViewer?.linkCreatureNames?.(target, cast);
   }
 
-  function appendDiceExpressions(target, text, label) {
+  function appendDiceExpressions(target, text, label, cast) {
+    const plain = value => target.appendChild(document.createTextNode(cast?.reading
+      ? globalScope.UserContent.describeUserText(value, globalScope.UserContent.castingContext) : value));
     let cursor = 0;
     for (const match of globalScope.DiceRoller?.findExpressions?.(text) || []) {
-      target.appendChild(document.createTextNode(text.slice(cursor, match.index)));
+      // 例如 1d8+{法術命中} 未填時，不能只把前半段 1d8 變成按鈕。
+      if (cast && (/^\s*[+＋−－-]\s*\{/u.test(text.slice(match.index + match.text.length))
+        || /\}(?:[dD]\d+)?\s*[+＋−－-]\s*$/u.test(text.slice(0, match.index)))) continue;
+      plain(text.slice(cursor, match.index));
       const button = document.createElement("button");
       button.type = "button";
       button.className = "tabletop-dice-expression";
@@ -228,7 +234,7 @@
       target.appendChild(button);
       cursor = match.index + match.text.length;
     }
-    target.appendChild(document.createTextNode(text.slice(cursor)));
+    plain(text.slice(cursor));
   }
 
   function createCustomTabletopActionId() {

@@ -5559,14 +5559,17 @@ async function verifyFillValuesInSpellsAndActions(browser, url) {
     await page.evaluate(id => { TabletopCustomSpells.openEditor(id); }, spellId);
     const spellEditor = page.locator('.app-dialog[data-variant="action-editor"]');
     await spellEditor.waitFor();
-    assert.match(await spellEditor.locator(".app-dialog__body > p").first().textContent(), /敘述裡可以寫 \{感知\}、\{法術DC\}/u);
+    assert.match(await spellEditor.locator(".app-dialog__body > p").first().textContent(), /插入數值或生物名稱.*1d8\+\{法術環階\}/u);
     await spellEditor.getByRole("button", { name: "敘述可以用的名稱" }).click();
-    assert.deepEqual(await tipsOf(spellEditor), expectedTips, "the spell editor (i) lists the description names");
+    assert.deepEqual(await tipsOf(spellEditor), { lead: "點一下插入。施法時會填入本次環階和施法者的數值。", example: expectedTips.example,
+      groups: ["生物名稱", "屬性調整值", "屬性值", "熟練／等級／法術", "屬性 DC"] }, "the spell editor (i) lists the description names");
     assert.deepEqual(await spellEditor.locator(".user-name-tips:not([hidden]) .user-name-chip").evaluateAll(chips => chips.slice(0, 6).map(chip => chip.lastChild.textContent)),
       ["−1", "1", "2", "0", "3", "1"], "the grey values match what tabletop shows (no plus sign on a lone modifier)");
     await spellEditor.locator("#tabletop-custom-spell-description").evaluate(input => input.setSelectionRange(0, 0));
     await spellEditor.getByRole("button", { name: "插入 {法術DC}（目前 14）" }).click();
     assert.match(await spellEditor.locator("#tabletop-custom-spell-description").inputValue(), /^\{法術DC\}最多/u, "a name inserts at the cursor");
+    await spellEditor.getByRole("button", { name: "插入 {法術環階}", exact: true }).click();
+    assert.match(await spellEditor.locator("#tabletop-custom-spell-description").inputValue(), /^\{法術DC\}\{法術環階\}最多/u);
     await page.keyboard.press("Escape");
     assert.deepEqual([await spellEditor.locator(".user-name-tips").isVisible(), await spellEditor.isVisible()], [false, true], "Esc closes the tips, not the editor");
     await spellEditor.getByRole("button", { name: "取消", exact: true }).click();

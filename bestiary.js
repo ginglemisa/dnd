@@ -6,7 +6,7 @@
 // - bestiary-data.generated.js（延遲載入，離線版內嵌）：bestiaryData（野獸以外每隻的完整結構與中文句、共用句）。
 // 德魯伊荒野形態（tabletop-mode.js、tabletop-druid.js）經 getTabletopView() 讀野獸數值。建置用 Node 載入同一支檔案，把每隻都畫一次（checkCreature），
 // 畫不出來或有沒代入的記號就失敗；自創生物（5c，UserContent 經 setUserCreatures() 掛上）也用同一支產生器，SRD 怪物和自創生物才會長得一樣。
-// 自創生物（creature.user === true）的文字是玩家打的：一律跳脫、不解析內容檔的記號（{self}、_斜體_ 這些照原文），只認 {生物名稱}（變成可點的名稱）。
+// 自創生物的文字一律跳脫，只認數值填空和 {生物名稱}，不解析內容檔的記號。
 (function (globalScope) {
   "use strict";
 
@@ -60,7 +60,7 @@
     const match = String(dice).match(DICE_PATTERN);
     return match ? Math.floor(Number(match[1]) * (Number(match[2]) + 1) / 2 + (match[3] === "-" ? -1 : 1) * Number(match[4] || 0)) : NaN;
   };
-  const spacedDice = dice => String(dice).replace(/([+-])/, " $1 ");
+  const spacedDice = dice => String(dice).replace(/([+-])/g, " $1 ");
 
   const index = () => globalScope.bestiaryIndex || { creatures: [], dataFile: "bestiary-data.generated.js" };
   const labels = () => globalScope.bestiaryLabels || { damage: {}, condition: {}, language: {}, tag: {} };
@@ -69,10 +69,10 @@
   const beasts = () => globalScope.bestiaryBeasts || null;
 
   // ── 畫資料卡：ctx 收集問題（建置的 checkCreature 讀；網頁上照樣畫出能畫的部分） ──
-  function createContext(creature, shared) {
+  function createContext(creature, shared, values = null) {
     const entries = new Map();
     [...SECTIONS.map(([key]) => creature[key] || []), creature.legendary?.actions || []].flat().forEach(entry => entries.set(entry.id, entry));
-    return { creature, shared: shared || data()?.shared || beasts()?.shared || { sentences: {} }, entries, problems: [], self: escapeHtml(creature.self || creature.name || ""), user: creature.user === true };
+    return { creature, values, shared: shared || data()?.shared || beasts()?.shared || { sentences: {} }, entries, problems: [], self: escapeHtml(creature.self || creature.name || ""), user: creature.user === true };
   }
   const problem = (ctx, message) => { ctx.problems.push(message); return "？"; };
   const label = (ctx, table, key, kind) => hasOwn(table, key) ? table[key] : problem(ctx, `不認得的${kind}「${key}」`);
@@ -96,20 +96,42 @@
   }
   const conditionHtml = (ctx, key) => `<button type="button" class="bestiary-link" data-bestiary-condition="${escapeHtml(key)}">${escapeHtml(conditionLabel(ctx, key))}</button>`;
 
+  // 編輯器也會傳入尚未驗證的草稿。公式只在顯示時求值，缺值或超界時保留已跳脫的原式。
+  function cardNumber(ctx, raw, field, format = String) {
+    if (Number.isInteger(raw)) return format(raw);
+    const value = ctx.user && globalScope.UserContent?.resolveCreatureNumber?.(raw, field, ctx.values);
+    return Number.isInteger(value) ? format(value) : escapeHtml(raw);
+  }
+  function rollHtml(ctx, expression, text, label) {
+    if (!ctx.user || !ctx.values) return text;
+    return `<button type="button" class="tabletop-dice-expression" data-bestiary-roll="${escapeHtml(expression)}" aria-label="擲${escapeHtml(label)} ${escapeHtml(expression)}">${text}</button>`;
+  }
+  function diceHtml(ctx, dice, minimum, label) {
+    let average = averageOf(dice);
+    if (!Number.isFinite(average)) {
+      if (!ctx.user) return problem(ctx, `骰式「${dice}」格式不對`);
+      const parsed = globalScope.UserContent?.parseCreatureDice?.(dice);
+      const result = parsed?.ok && globalScope.UserContent.resolveDiceTemplate(parsed.terms, ctx.values);
+      if (!result?.ok || result.average < minimum) return escapeHtml(dice);
+      average = result.average;
+      dice = result.expression;
+    }
+    return `${average}（${rollHtml(ctx, dice, escapeHtml(spacedDice(dice)), label)}）`;
+  }
   function damageItem(ctx, item) {
     if (item.dice !== undefined) {
-      const average = averageOf(item.dice);
-      if (!Number.isFinite(average)) return problem(ctx, `骰式「${item.dice}」格式不對`);
-      return `${average}（${spacedDice(item.dice)}）${damageLabel(ctx, item.type)}傷害`;
+      const label = `${damageLabel(ctx, item.type)}傷害`;
+      return `${diceHtml(ctx, item.dice, 0, label)}${label}`;
     }
-    return `${item.fixed}點${damageLabel(ctx, item.type)}傷害`;
+    return `${cardNumber(ctx, item.fixed, "damage")}點${damageLabel(ctx, item.type)}傷害`;
   }
   const damageList = (ctx, list) => (list || []).map((item, index) => `${index ? "外加" : ""}${damageItem(ctx, item)}`).join("");
 
-  // 自創生物的文字：跳脫後只把 {生物名稱}（怪物資料的中文名或自創生物的名稱；同名時怪物資料優先）換成可點的名稱，其他照原文。
+  // 自創生物的文字先代入施法數值，再連結生物名稱。
   const NAME_TOKEN_PATTERN = /\{([^{}\n]{1,17})\}/gu;
   function userText(ctx, text) {
-    const source = String(text ?? "");
+    const user = globalScope.UserContent;
+    const source = ctx.values && user ? user.substituteUserText(text, ctx.values, user.castingContext) : String(text ?? "");
     let html = "";
     let cursor = 0;
     for (const match of source.matchAll(NAME_TOKEN_PATTERN)) {
@@ -179,7 +201,7 @@
   // 「若目標是中型或更小的生物，目標陷入擒抱狀態（掙脫DC 12）」。
   function conditionEffect(ctx, effect) {
     const size = effect.maxSize ? `若目標是${label(ctx, SIZE, effect.maxSize, "體型")}或更小的生物，` : "";
-    const escape = effect.escapeDc ? `（掙脫DC ${effect.escapeDc}）` : "";
+    const escape = effect.escapeDc ? `（掙脫DC ${cardNumber(ctx, effect.escapeDc, "dc")}）` : "";
     const until = effect.until ? `，直到${textOf(ctx, effect.until)}` : "";
     return `${size}目標陷入${conditionHtml(ctx, effect.condition)}狀態${escape}${until}`;
   }
@@ -206,7 +228,8 @@
     const after = entry.text ? textOf(ctx, entry.text) : "";
     const miss = entry.miss ? `<em>未命中：</em> ${textOf(ctx, entry.miss)}` : "";
     const either = entry.hitOrMiss ? `<em>命中或未命中：</em> ${textOf(ctx, entry.hitOrMiss)}` : "";
-    return `<em>${label(ctx, ATTACK, attack.kind, "攻擊方式")}攻擊檢定：</em> ${signed(attack.bonus)}${advantage}，${where}。${hit}${after}${miss}${either}`;
+    const bonus = cardNumber(ctx, attack.bonus, "bonus", n => rollHtml(ctx, "1d20" + signed(n).replace("−", "-"), signed(n), "攻擊命中"));
+    return `<em>${label(ctx, ATTACK, attack.kind, "攻擊方式")}攻擊檢定：</em> ${bonus}${advantage}，${where}。${hit}${after}${miss}${either}`;
   }
 
   function areaText(ctx, area) {
@@ -238,7 +261,7 @@
   function saveText(ctx, entry, prefix = "") {
     const save = entry.save;
     const target = targetText(ctx, save, entry.lead);
-    let text = `<em>${prefix}${label(ctx, ABILITY, save.ability, "屬性")}豁免：</em> DC ${save.dc}${target ? `，${target}` : ""}。`;
+    let text = `<em>${prefix}${label(ctx, ABILITY, save.ability, "屬性")}豁免：</em> DC ${cardNumber(ctx, save.dc, "dc")}${target ? `，${target}` : ""}。`;
     const failure = [save.failure ? damageList(ctx, save.failure) : "", save.onFail?.length ? conditionEffects(ctx, save.onFail) : ""].filter(Boolean);
     const failureText = [failure.join("，且"), save.failureText ? textOf(ctx, save.failureText) : ""].filter(Boolean).join(failure.length ? "。" : "");
     if (failureText) text += `<em>失敗：</em> ${failureText}。`;
@@ -257,7 +280,7 @@
   function multiattackText(ctx, list) {
     const parts = list.map(item => item.any
       ? `${countText(item.count)}次攻擊，可任意組合使用${item.any.map(ref => escapeHtml(ctx.entries.get(ref)?.name || problem(ctx, `多重攻擊指的條目「${ref}」不存在`))).join("或")}`
-      : `${countText(item.count)}次${attackName(ctx, item.ref)}`);
+      : `${cardNumber(ctx, item.count, "count", countText)}次${attackName(ctx, item.ref)}`);
     return `${ctx.self}進行${parts.join("與")}。`;
   }
 
@@ -346,7 +369,7 @@
     const creature = ctx.creature, notes = creature.senseNotes || {};
     const senses = Object.keys(SENSE).filter(sense => creature.senses?.[sense] !== undefined)
       .map(sense => `${SENSE[sense]}${creature.senses[sense]} 呎${notes[sense] ? `（${textOf(ctx, notes[sense])}）` : ""}`).join("，");
-    return [senses, `被動察覺${creature.passivePerception}`].filter(Boolean).join("；");
+    return [senses, `被動察覺${cardNumber(ctx, creature.passivePerception, "passive")}`].filter(Boolean).join("；");
   }
 
   function lairHtml(ctx) {
@@ -364,18 +387,22 @@
     const rows = Object.keys(ABILITY).map(key => {
       const score = creature.abilities?.[key];
       if (!Number.isInteger(score)) return problem(ctx, `缺少屬性值 ${key}`);
-      return `<tr><th>${ABILITY[key]}</th><td>${score}</td><td>${signed(modifier(score))}</td><td>${signed(hasOwn(saves, key) ? saves[key] : modifier(score))}</td></tr>`;
+      return `<tr><th>${ABILITY[key]}</th><td>${score}</td><td>${signed(modifier(score))}</td><td>${cardNumber(ctx, hasOwn(saves, key) ? saves[key] : modifier(score), "bonus", signed)}</td></tr>`;
     }).join("");
     // 法術召喚物（summon）沒有 CR、先攻，AC 與 HP 可以隨法術環階變化（照 SRD 寫成公式）。
-    const summon = Boolean(creature.summon);
+    const summon = ctx.user ? creature.cr === "none" : Boolean(creature.summon);
     const xp = summon ? 0 : xpOf(creature);
     if (xp === undefined) problem(ctx, `不認得的 CR「${creature.cr}」`);
-    const cr = summon ? "無（XP 0；PB 等於你的熟練加值）"
+    const pb = ctx.values?.熟練;
+    const cr = summon ? `無（XP 0；PB 等於你的熟練加值${Number.isInteger(pb) ? " " + signed(pb) : ""}）`
       : `${escapeHtml(creature.cr)}（XP ${thousands(xp)}${creature.xpLair ? `，在巢穴中為${thousands(creature.xpLair)}` : ""}；PB +${proficiencyBonus(creature.cr)}）`;
-    const perLevel = value => `${value.base} + 每法術環階${value.perSpellLevel}`;
-    const ac = typeof creature.ac === "object" ? perLevel(creature.ac) : creature.ac;
-    const initiative = creature.initiative === undefined ? "" : `　<strong>先攻</strong> ${signed(creature.initiative)}（${10 + creature.initiative}）`;
-    const hp = creature.hp.dice ? `${creature.hp.average}（${spacedDice(creature.hp.dice)}）`
+    const level = ctx.values?.法術環階;
+    const perLevel = value => Number.isInteger(level) ? value.base + value.perSpellLevel * level : `${value.base} + 每法術環階${value.perSpellLevel}`;
+    const ac = !ctx.user && typeof creature.ac === "object" ? perLevel(creature.ac) : cardNumber(ctx, creature.ac, "ac");
+    const initiative = creature.initiative === "shared" ? "　<strong>先攻</strong> 與施法者共用"
+      : creature.initiative === undefined ? "" : `　<strong>先攻</strong> ${signed(creature.initiative)}（${10 + creature.initiative}）`;
+    const hp = ctx.user ? (creature.hp.dice ? diceHtml(ctx, creature.hp.dice, 1, "生命值") : cardNumber(ctx, creature.hp.average, "hp"))
+      : creature.hp.dice ? `${creature.hp.average}（${spacedDice(creature.hp.dice)}）`
       : `${perLevel(creature.hp)}（${ctx.self}的生命骰 [${escapeHtml(creature.hp.hitDie)}] 數量等於法術環階）`;
     const gear = (creature.gear || []).map(item => typeof item === "string" ? { name: item } : item)
       .map(item => `<button type="button" class="bestiary-link" data-bestiary-gear="${escapeHtml(item.name)}">${escapeHtml(item.name)}</button>${item.count ? `（${item.count}）` : ""}`).join("、");
@@ -389,7 +416,7 @@
       + `<p class="monster-srd__stats"><strong>AC</strong> ${ac}${initiative}<br><strong>HP</strong> ${hp}<br>${line("速度", speedText(ctx))}</p>`
       + `<table class="spell-srd-table monster-srd__abilities"><thead><tr><th></th><th>屬性值</th><th>調整值</th><th>豁免</th></tr></thead><tbody>${rows}</tbody></table>`
       + `<p class="monster-srd__stats">${[
-        line("技能", Object.entries(creature.skills || {}).map(([skill, value]) => `${escapeHtml(skill)} ${signed(value)}`).join("，")),
+        line("技能", Object.entries(creature.skills || {}).map(([skill, value]) => `${escapeHtml(skill)} ${cardNumber(ctx, value, "bonus", signed)}`).join("，")),
         line("抗性", defenseText(ctx, creature.damageResistances, notes.resistances, "damage")),
         line("易傷", defenseText(ctx, creature.damageVulnerabilities, notes.vulnerabilities, "damage")),
         line("免疫", immunities),
@@ -399,8 +426,8 @@
   }
 
   // 建置與核對用：畫一次，回傳 { html, problems }；problems 包含不認得的名稱、沒代入的記號與格式錯誤。
-  function checkCreature(creature, shared) {
-    const ctx = createContext(creature, shared);
+  function checkCreature(creature, shared, values) {
+    const ctx = createContext(creature, shared, values);
     let html = "";
     try {
       html = renderHtml(ctx);
@@ -495,7 +522,7 @@
       name: `${creature.name} (${creature.nameEn || ""}) CR:${creature.cr}`,
       size_type: plain(typeLine(ctx)).replace(/，[^，]*$/, ""),
       ac: creature.ac,
-      hp: `${creature.hp.average} (${creature.hp.dice})`,
+      hp: creature.hp.dice ? `${creature.hp.average} (${creature.hp.dice})` : String(creature.hp.average),
       hpAverage: creature.hp.average,
       passivePerception: creature.passivePerception,
       speed: plain(speedText(ctx)).replace(/，/g, "、"),
@@ -536,7 +563,7 @@
   let userRows = new Map();
   let userNames = new Map();
   const userRow = creature => ({ id: creature.id, name: creature.name, nameEn: creature.nameEn || "", size: creature.size, type: creature.type, tags: [],
-    cr: creature.cr, alignment: creature.alignment, int: creature.abilities?.int, ...(creature.speed?.fly ? { fly: true } : {}),
+    cr: creature.cr, alignment: creature.alignment, int: creature.abilities?.int, ...(creature.summon ? { summon: true } : {}), ...(creature.speed?.fly ? { fly: true } : {}),
     ...(creature.speed?.swim ? { swim: true } : {}), ...(creature.speed?.climb ? { climb: true } : {}), user: true });
   function setUserCreatures(list) {
     userCreatures = new Map();
@@ -555,6 +582,16 @@
   function findIdByName(name) {
     rows();
     return rowsByName.has(name) ? rowsByName.get(name) : userNames.get(name) || null;
+  }
+
+  // 法術可能只連結生物，本身沒有命中或豁免填空。施法來源和視窗都須檢查連結的數值。
+  function linkedCastNames(text) {
+    const names = new Set();
+    for (const match of String(text || "").matchAll(NAME_TOKEN_PATTERN)) {
+      const creature = userCreatures.get(findIdByName(match[1]));
+      for (const name of creature?.castNames || []) names.add(name);
+    }
+    return [...names];
   }
 
   let loadPromise = null;
@@ -601,6 +638,7 @@
     isUser: id => userRows.has(id),
     // 中文名 → id（{生物名稱} 查表；只認中文名，怪物資料優先、再找自創生物）；找不到時 null。
     findByName: name => findIdByName(name),
+    linkedCastNames,
     // 自創生物（UserContent 掛上，整份換）：[資料卡形狀的生物]；ID 和怪物資料相同的略過。
     setUserCreatures,
     // 完整資料：野獸與自創生物一直都有，其他怪物資料要 load() 完成後才有；還沒載入或沒有這隻時 null。
@@ -609,9 +647,9 @@
     load,
     // SRD 版資料卡的 HTML（不含標題列；樣式沿用野獸 SRD 版的 monster-srd__*、spell-srd-*）。參數可以是 id 或生物物件（5c 自訂生物）；
     // 資料還沒載入（野獸不用等）或沒有這隻時 null。
-    renderCard(idOrCreature) {
+    renderCard(idOrCreature, values = null) {
       const creature = getCreature(idOrCreature);
-      return creature ? checkCreature(creature).html : null;
+      return creature ? checkCreature(creature, null, values).html : null;
     },
     // 跑團用的數值（德魯伊荒野形態讀這裡）；野獸與自創生物一直都有，其他怪物資料要 load() 完成後才有，沒有這隻時 null。
     // 同一隻回傳同一個物件（快取），呼叫端不可以改它。

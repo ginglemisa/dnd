@@ -2277,7 +2277,8 @@ async function validateMagicAmmunition(page) {
   await open("a2");
   await item.getByRole("button", { name: "裝備箭矢+1" }).click();
   await page.waitForFunction(() => Inventory.getEntry("a2").ammo === true && !Inventory.getEntry("a1").ammo);
-  assert.match(await page.locator("#app-toast > .app-toast:last-child .app-toast__message").textContent(), /改為裝備箭矢\+1（原本是箭矢）。/u, "swapping names the ammunition taken off");
+  // AppDialog 在下一個動畫幀才填入提示文字。
+  assert.match(await page.locator("#app-toast > .app-toast:last-child .app-toast__message:not(:empty)").textContent(), /改為裝備箭矢\+1（原本是箭矢）。/u, "swapping names the ammunition taken off");
   await close();
   await open("rope");
   assert.equal(await item.getByRole("button", { name: /^裝備繩索$/u }).count(), 0, "other items have no ammunition button");

@@ -290,11 +290,11 @@ const createUserContentKinds = ({
   const isUserSpellId = id => typeof id === "string" && id.startsWith("custom-spell-");
 
   // ── 自訂生物（creatures，規劃第 19 節 5c、21.29）：沿用怪物資料庫的新格式與資料卡產生器（bestiary.js），存在內容庫 ──
-  // 作品 ID user-creature- 加 8 碼，內容庫最多 8 隻（21.25）。內容庫裡的形狀和怪物資料的 YAML 幾乎一樣，差別：
+  // 作品 ID user-creature- 加 8 碼。內容庫裡的形狀和怪物資料的 YAML 幾乎一樣，差別：
   // - 技能存成陣列 [{ skill, bonus }]（舊版頁面原樣保存不認得的種類時，物件的鍵只收英文；SRD 的 { 察覺: 4 } 會讓舊版頁面拒絕整份內容庫）；
-  // - HP 只存骰式 { dice }（平均由骰式算）；簡稱 self 選填（預設＝名稱）；條目編號 e1、e2…（entrySeq 記最大號，只增不減）。
+  // - HP 存 { dice } 或 { value }；簡稱 self 選填（預設＝名稱）；條目編號 e1、e2…（entrySeq 記最大號，只增不減）。
   // 畫資料卡前由 toCreatureCard() 轉成怪物資料的形狀（只帶認得的欄位，user: true），經 BestiaryCatalog.setUserCreatures() 掛上：
-  // 怪物資料查詢視窗、資料卡、{生物名稱}、異獸夥伴都經 BestiaryCatalog 讀。玩家的文字一律純文字（只認 {生物名稱}，bestiary.js 的 userText）。
+  // 怪物資料查詢視窗、資料卡、{生物名稱}、異獸夥伴都經 BestiaryCatalog 讀。玩家文字只代入數值與生物連結。
   const CREATURE_LIMITS = Object.freeze({ creatures: 12, name: 12, self: 8, nameEn: LIMITS.nameEn, intro: 400, entryName: 12, text: 800, note: 400, target: 40, until: 30,
     trigger: 100, response: 200, lairText: 300, lairItems: 3, lairItemText: 200, total: 8000, skills: 6, senses: 4, languages: 8, damageParts: 3,
     multiParts: 3, multiCount: 5, entrySeq: 999, legendaryUses: 5, legendaryLair: 6 });

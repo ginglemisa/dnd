@@ -57,6 +57,57 @@
 - 種族動作查 `normalizeRaceActions`、`normalizeRaceResource` 與[種族編輯器](https://raw.githubusercontent.com/ginglemisa/dnd/main/user-content-editor-origins.js)。同一特質有 `actions` 就要核對 `actionSeq`。使用 `"from":"self"` 前，確認該特質有可扣的資源。分清[骰式](https://raw.githubusercontent.com/ginglemisa/dnd/main/user-content-templates.js)和[結算步驟](https://raw.githubusercontent.com/ginglemisa/dnd/main/tabletop-resolution.js)。
 - 未知欄位可能被保存卻不生效。查不到實際套用程式的效果，保留完整說明並標示需手動處理。
 
+## 法術召喚物
+
+把新法術放在 `spells`，新生物放在同一份第 10 版房規庫的 `creatures`。在法術 `description` 寫 `{生物名稱}`，大括號內填生物的 `name`。請避開已有生物和數值填空的名稱。匯入因同名而另存召喚物時，同檔法術會跟著更新能唯一辨認的連結。其他作品與事後手動改名的連結仍需自行核對。多種形態數值不同時，可各建一隻，讓玩家點選要看的資料卡。
+
+- `{法術環階}` 取本次施法的有效環階。使用法術位時取實際使用的環階，其他施法方式依該來源的有效環階，戲法為 0。`{法術命中}` 和 `{法術DC}` 取這次施法的攻擊加值和豁免難度。`{熟練}`、`{等級}`、`{感知}` 等指施法者的數值。
+- 法術敘述與生物能力說明可以填入名稱，例如「照亮周圍 {法術環階} 呎」。說明只代入數值，算式要寫在下表的欄位。生物介紹 `intro` 保留原文。一般跑團按鈕和其他作品沒有本次施法環階。
+- 無 CR 且共用施法者熟練加值時填 `"cr": "none"`，共用先攻另填 `"initiative": "shared"`。需要加計熟練的欄位仍要寫出公式，例如敏捷調整值為 +2 的召喚物，熟練的敏捷豁免填 `"saves": { "dex": "2+{熟練}" }`。
+- 無 CR、共用先攻或在數值與骰式欄位使用變數的生物，不列為變形、異獸夥伴或自創職業的砲台與夥伴模板。只有說明文字使用數值填空時，仍按原有條件判斷資格。
+
+| 欄位 | 寫法 |
+| --- | --- |
+| `ac`、`hp.value`、`passivePerception`、`saves` 各加值、`skills[].bonus` | 固定整數或含名稱的公式字串。HP 二選一，填 `value`（固定值 1～9999 或公式）或 `dice`（取平均） |
+| 條目的 `attack.bonus`、`onHit[].escapeDc`、`save.dc`、`multiattack[].count` | 固定整數或含名稱的公式字串。多重攻擊的 `ref` 指向同一生物 `actions` 中攻擊條目的 `id` |
+| `hp.dice`、`hit[].dice`、`save.failure[].dice` | 既有固定骰式或含名稱的骰式。以骰子開頭，用加減串接，例如 `{法術環階}d6+2`。乘除與括號只用於數值公式 |
+| `hit[].fixed`、`save.failure[].fixed` | 不擲骰的傷害，填 0～999 的整數或公式，例如 `"2*{法術環階}"`。每段傷害必填 `type`，`fixed` 和 `dice` 只能選一個 |
+
+[數值公式與骰式](https://raw.githubusercontent.com/ginglemisa/dnd/main/user-content-templates.js)分別查 `parseCreatureFormula` 與 `parseCreatureDice`。數值公式最多 80 字，使用整數、名稱、`+ - * /` 和括號（最多 8 層），常數最大 9999，除數限正整數常數。先乘除後加減，最後向下取整。含名稱的骰式最多 40 字、6 項、4 個名稱。不要寫函式或腳本。
+
+下例可直接匯入。3 環的礁潮衛有 25 點 HP，每升一環增加 10 點。
+
+```json
+{
+  "version": 10,
+  "spells": [{
+    "spellId": "custom-spell-reef-warden", "nameZh": "喚潮衛", "level": 3,
+    "school": "咒法", "castingTime": "action", "ritual": false,
+    "rangeType": "60", "rangeFeet": 60, "verbal": true, "somatic": true, "material": false,
+    "duration": "minute", "concentration": true, "classes": ["wizard"],
+    "description": "在射程內一處空地召喚{礁潮衛}。它在你的回合後行動，法術結束時消失。"
+  }],
+  "creatures": [{
+    "id": "user-creature-reef0001", "name": "礁潮衛",
+    "size": "medium", "type": "elemental", "alignment": "unaligned",
+    "cr": "none", "initiative": "shared", "ac": "11+{法術環階}",
+    "hp": { "value": "25+10*({法術環階}-3)" }, "speed": { "walk": 30, "swim": 40 },
+    "abilities": { "str": 16, "dex": 14, "con": 14, "int": 6, "wis": 12, "cha": 8 },
+    "saves": { "dex": "2+{熟練}" }, "passivePerception": 11,
+    "entrySeq": 3,
+    "actions": [
+      { "id": "e1", "name": "多重攻擊", "multiattack": [{ "ref": "e2", "count": "{法術環階}/2" }] },
+      { "id": "e2", "name": "浪擊", "attack": { "kind": "melee", "bonus": "{法術命中}", "reach": 5 },
+        "hit": [{ "dice": "1d8+3+{法術環階}", "type": "bludgeoning" }] },
+      { "id": "e3", "name": "冰湧", "save": { "ability": "dex", "dc": "{法術DC}",
+        "targetText": "15呎錐形區域內的每個生物", "failure": [{ "dice": "{法術環階}d6", "type": "cold" }] } }
+    ]
+  }]
+}
+```
+
+用 5 環法術位施放並點「礁潮衛」，應看到 AC 16、HP 45、多重攻擊兩次，浪擊每次命中造成 `1d8+8` 傷害，冰湧豁免失敗受 `5d6` 傷害。從怪物資料庫開卡可以試算環階。請試算原環階與升環結果，缺值或超出欄位範圍時會保留公式。玩家自行追蹤召喚物的回合與剩餘 HP。
+
 ## 依選項與狀態顯示跑團提示
 
 能力生效後，才逐筆判斷提示。`modeCondition` 寫在提示內只影響這一筆，寫在能力上則連給予、按鈕和法術都受限制。兩處引用同一份單選清單時，至少要有一個共同選項，否則這筆提示永遠不會顯示。

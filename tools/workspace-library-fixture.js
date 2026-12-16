@@ -96,4 +96,28 @@ function fillLibraryBytes(library, targetBytes) {
   }
 }
 
-module.exports = { makeWorkspaceLibrary };
+// 同一份 V10 範例從匯入、編輯到跑團施法。選 5 環時可同時核對升環與奇數除法。
+function makeSummonLibrary() {
+  const creature = {
+    id: "user-creature-fogguard", name: "霧中守衛", size: "medium", type: "undead", alignment: "unaligned",
+    cr: "none", ac: "11+{法術環階}", initiative: "shared", hp: { value: "30+10*({法術環階}-3)" }, speed: { walk: 30 },
+    abilities: { str: 14, dex: 12, con: 14, int: 8, wis: 12, cha: 8 }, saves: { dex: "1+{熟練}" },
+    skills: [{ skill: "察覺", bonus: "1+{熟練}" }], passivePerception: "11+{熟練}", entrySeq: 3,
+    actions: [
+      { id: "e1", name: "連擊", multiattack: [{ ref: "e2", count: "{法術環階}/2" }] },
+      { id: "e2", name: "霜爪", attack: { kind: "melee", bonus: "{法術命中}", reach: 5 },
+        hit: [{ dice: "1d8+3+{法術環階}", type: "cold" }], onHit: [{ condition: "grappled", escapeDc: "{法術DC}" }] },
+      { id: "e3", name: "寒霧", save: { ability: "con", dc: "{法術DC}", targetText: "範圍內每個生物",
+        failure: [{ dice: "{法術環階}d6", type: "cold" }], success: "half" } }
+    ]
+  };
+  const spell = {
+    spellId: "custom-spell-fogguard", nameZh: "召來守衛", level: 3, school: "咒法", castingTime: "action", castingTimeText: "",
+    ritual: false, rangeType: "touch", rangeFeet: 10, rangeText: "", verbal: true, somatic: true, material: false, materials: "",
+    duration: "instant", durationText: "", concentration: false, classes: ["wizard"],
+    description: "以 {法術環階} 環召來{霧中守衛}。傷害 {法術環階}d6，DC {法術DC}。"
+  };
+  return { version: 10, creatures: [creature], spells: [spell] };
+}
+
+module.exports = { makeWorkspaceLibrary, makeSummonLibrary };

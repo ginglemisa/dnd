@@ -19,7 +19,7 @@ const createUserContentMerge = ({
     createClassOptionId, createCreatureId, createItemId
   },
   characterClasses: { builtinClassEntries },
-  catalogs: { builtinBackgroundNameList },
+  catalogs: { builtinBackgroundNameList, toCreatureCard },
   options: { builtinClassOptionNames }
 }) => {
   // 同名時名稱加遞增的編號「(2)」「(3)」，不疊成「(2)(2)」。
@@ -337,6 +337,23 @@ const createUserContentMerge = ({
     return mergeLimitFailure("creatures", current, { creatures }, source, mode) || { creatures, moved, added, renamed, skipped };
   }
 
+  // 同檔的召喚物若已另存，匯入的法術須連到那個副本。重新加入時也先換名再比對法術。
+  // 不改本機已有的法術、數值名稱、內建生物或來源檔中無法唯一辨認的名稱。
+  function linkImportedSummons(source, plan) {
+    const moved = new Map();
+    for (const { name, id } of source.creatures) {
+      const target = plan.creatures.find(item => item.id === plan.moved.get(id));
+      if (!target || target.name === name || source.creatures.filter(item => item.name === name).length !== 1) continue;
+      if (creatureNameProblem(name, "", { creatures: [] })) continue;
+      const card = toCreatureCard(target);
+      if (card.summon || card.castNames?.length) moved.set(name, target.name);
+    }
+    if (!moved.size) return source.spells;
+    return source.spells.map(spell => ({
+      ...spell, description: spell.description.replace(/\{([^{}\n]{1,17})\}/gu, (token, name) => moved.has(name) ? `{${moved.get(name)}}` : token)
+    }));
+  }
+
   function mergeInto(current, source, report, mode, copyId) {
     const next = copyState(current);
     let itemPlan = planClassEquipmentItems(current, source, mode, copyId);
@@ -359,7 +376,7 @@ const createUserContentMerge = ({
         };
       })
     }));
-    const plan = planClassSpellMerge(current, { ...source, classes }, mode, copyId);
+    const plan = planClassSpellMerge(current, { ...source, classes, spells: linkImportedSummons(source, creaturePlan) }, mode, copyId);
     if (plan.fail) return plan.fail;
     const { movedClasses, movedSpells } = plan;
     const remapGrantedSpells = holder => remapGrantedSpellIds(holder, id => movedSpells.get(id) || id);

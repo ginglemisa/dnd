@@ -11,6 +11,7 @@
 優先使用玩家提供的同版檔案。需要查原始碼時，直接開啟下列連結。若讀不到必要資料，請點名缺少的檔案並請玩家上傳，勿猜測格式。
 
 - [房規 JSON 基本規格](https://raw.githubusercontent.com/ginglemisa/dnd/main/docs/HOMEBREW.md) 有可匯入的範例、十類作品的驗證函式和交付前檢查。需要跑團提示時，讀「依選項與狀態顯示跑團提示」。每筆必填 `panels`，選項和狀態條件皆可省略。
+- 製作召喚物時，讀基本規格的「法術召喚物」。查[數值公式與骰式](https://raw.githubusercontent.com/ginglemisa/dnd/main/user-content-templates.js)，用 `{法術環階}` 表示本次施法環階。新法術和新生物放在同一份房規 JSON，法術敘述用 `{生物名稱}` 連到資料卡。
 - [規則翻譯術語表](https://raw.githubusercontent.com/ginglemisa/dnd/main/docs/RULE-GLOSSARY.md) 協助辨認異譯。依基本規格核對技能名稱與法術 ID。
 
 ## 各類作品的驗證器

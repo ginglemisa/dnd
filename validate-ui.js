@@ -14786,6 +14786,19 @@ async function verifyUserCreatures(browser, url) {
         normalize("字".repeat(401)), normalize({ value: "無效" }), normalize("有控制\u0001字元")];
     }, wolf), [undefined, undefined, "一\n二", 400, null, null, null], "the optional introduction has a separate 400-character limit and preserves normalized line breaks");
 
+    // 有 CR 的野獸也可能需要施法者。只在說明用填空時，仍保留固定數值的用途。
+    assert.deepEqual(await page.evaluate(async wolf => {
+      const creatures = [
+        { ...wolf, hp: { value: 22 }, traits: [{ id: "e1", name: "祝福", text: "守護 {熟練} 名盟友。" }] },
+        { ...wolf, id: "user-creature-magic001", name: "霧靈狼", ac: "11+{法術環階}" }
+      ];
+      await window.seedWorkspaceTestLibrary({ version: 10, creatures });
+      const companion = getBeastCompanionCriteria(getFeatRules("異獸之友").companion, 13);
+      const forms = getDruidBeastForms(1);
+      return creatures.map(({ id }) => [companion.assess(BestiaryCatalog.getRow(id)).eligible,
+        forms.some(form => form.key === id), BestiaryCatalog.getTabletopView(id)?.hp ?? null]);
+    }, wolf), [[true, true, "22"], [false, false, null]], "動態數值不進入異獸夥伴、荒野形態與固定跑團快取");
+
     // 掛上：怪物資料清單接在最後（自創標籤）、{名稱} 查表怪物資料優先、資料卡畫得出來、玩家文字跳脫。
     const xss = "<img src=x onerror=window.__creatureXss=1>";
     await page.evaluate(async ([wolf, xss]) => {
@@ -15021,6 +15034,102 @@ async function verifyUserCreatureEditor(browser, url) {
     await editor.locator(".app-dialog__close").click();
     await page.locator('.app-dialog .app-dialog__button--danger, .app-dialog button:has-text("放棄修改")').last().click();
     await editor.waitFor({ state: "detached" });
+  } finally {
+    await page.close();
+  }
+}
+
+async function verifySummonEditor(browser, url) {
+  const { makeSummonLibrary } = require("./tools/workspace-library-fixture");
+  const [guard] = makeSummonLibrary().creatures;
+  guard.future = { note: "保留舊作品的額外資料" };
+  const fixed = structuredClone(guard);
+  Object.assign(fixed, { cr: "1/2", ac: 12, initiative: 1, hp: { dice: "3d8+6" }, saves: { dex: 3 }, passivePerception: 13 });
+  fixed.skills[0].bonus = 3;
+  fixed.actions[0].multiattack[0].count = 2;
+  fixed.actions[1].attack.bonus = 4;
+  fixed.actions[1].hit[0].dice = "1d8+2";
+  fixed.actions[1].onHit[0].escapeDc = 12;
+  fixed.actions[2].save.dc = 12;
+  fixed.actions[2].save.failure[0].dice = "2d6";
+  const page = await newUiPage(browser, { viewport: { width: 375, height: 812 }, reducedMotion: "reduce" });
+  try {
+    await gotoWorkspaceSheet(page, url);
+    await page.evaluate(creature => window.seedWorkspaceTestLibrary({ version: 9, creatures: [creature] }), fixed);
+    const editor = page.locator('.app-dialog[data-variant="user-creature-editor"]');
+    const open = async () => {
+      await page.evaluate(id => { void UserContent.openCreatureEditor(id); }, guard.id);
+      await editor.waitFor();
+    };
+    const save = async expected => {
+      await editor.locator(".app-dialog__button--primary").click();
+      await editor.waitFor({ state: "detached" });
+      assert.deepEqual(await page.evaluate(async () => {
+        const { version, creatures } = (await Twd20Data.readLibrary()).value;
+        return [version, creatures];
+      }), [10, [expected]], "重存 V10 保留數值型別、公式原文與額外欄位");
+    };
+    await open();
+    await save(fixed);
+    await open();
+    await editor.locator("#uc-cr").selectOption("none");
+    assert.ok(await editor.locator("#uc-shared-initiative").isChecked());
+    await editor.locator("#uc-ac").fill("{法術環階}/0");
+    await editor.locator(".app-dialog__button--primary").click();
+    assert.deepEqual(await page.evaluate(() => UserContent.getCreatures()), [fixed], "錯誤公式不可覆寫舊作品");
+    await editor.locator("#uc-ac").fill(guard.ac);
+    await editor.locator("#uc-hp").fill(guard.hp.value);
+    await editor.locator("#uc-save-value-dex").fill(guard.saves.dex);
+    await editor.locator('input[id^="uc-skill-bonus-"]').fill(guard.skills[0].bonus);
+    await editor.locator("#uc-passive").fill(guard.passivePerception);
+    for (const action of guard.actions) {
+      const row = editor.locator('[data-entry-id="' + action.id + '"]');
+      await row.locator(":scope > summary").click();
+      if (action.multiattack) {
+        await row.locator('select[id^="uc-multi-count-"]').selectOption("formula");
+        await row.locator('input[id^="uc-multi-formula-"]').fill(action.multiattack[0].count);
+      } else if (action.attack) {
+        await row.locator('input[id^="uc-atk-bonus-"]').fill(action.attack.bonus);
+        await row.locator('input[id^="uc-atk-escape-"]').fill(action.onHit[0].escapeDc);
+        await row.getByRole("textbox", { name: "傷害骰式" }).fill(action.hit[0].dice);
+      } else {
+        await row.locator('input[id^="uc-save-dc-"]').fill(action.save.dc);
+        await row.getByRole("textbox", { name: "傷害骰式" }).fill(action.save.failure[0].dice);
+      }
+    }
+    const fits = () => editor.locator(".app-dialog__body").evaluate(node => node.scrollWidth <= node.clientWidth);
+    assert.ok(await fits(), "窄螢幕編輯公式不橫向捲動");
+    await editor.locator('[data-tab="preview"]').click();
+    await editor.locator(".user-creature-preview .monster-srd__stats").filter({ hasText: "{法術環階}" }).first().waitFor();
+    assert.ok(await fits(), "窄螢幕預覽公式不橫向捲動");
+    await save(guard);
+    await open();
+    await save(guard);
+    // 與骰式共用輸入欄，數字和公式以 fixed 保存。
+    await open();
+    const claw = editor.locator('[data-entry-id="e2"]');
+    await claw.locator(":scope > summary").click();
+    await claw.getByRole("textbox", { name: "傷害骰式或數值" }).fill("2*{法術環階}");
+    const fog = editor.locator('[data-entry-id="e3"]');
+    await fog.locator(":scope > summary").click();
+    await fog.getByRole("textbox", { name: "傷害骰式或數值" }).fill("5");
+    guard.actions[1].hit = [{ fixed: "2*{法術環階}", type: "cold" }];
+    guard.actions[2].save.failure = [{ fixed: 5, type: "cold" }];
+    await save(guard);
+    assert.deepEqual(await page.evaluate(id => {
+      const body = document.createElement("div");
+      body.innerHTML = BestiaryCatalog.renderCard(id, { 法術環階: 5 });
+      return [body.textContent.includes("10點冷凍傷害"), body.textContent.includes("5點冷凍傷害"), body.querySelectorAll("[data-bestiary-roll]").length];
+    }, guard.id), [true, true, 0], "固定傷害只計算點數，不建立擲骰按鈕");
+    // 攻擊可以只有命中附帶的擒抱效果，重開時不可憑空增加預設傷害。
+    await open();
+    await claw.locator(":scope > summary").click();
+    assert.equal(await claw.getByRole("textbox", { name: "傷害骰式或數值" }).inputValue(), "2*{法術環階}");
+    await claw.getByRole("button", { name: "刪除這段傷害" }).click();
+    delete guard.actions[1].hit;
+    await save(guard);
+    await open();
+    await save(guard);
   } finally {
     await page.close();
   }
@@ -17469,7 +17578,7 @@ async function verifyUserFeatGrantLine(browser, url) {
       const kept = value => UserContent.inspectLibrary({ version: 1, feats: [{ ...feat, hideGrantLine: value }] }).library?.feats[0].hideGrantLine;
       return { accepted: [true, false].map(accepts), rejected: ["true", 1, null, {}].map(accepts), kept: [kept(true), kept(false)],
         replace: UserContent.replaceLibrary({ version: 1, feats: [{ ...feat, hideGrantLine: "yes" }] }) };
-    }, grantFeat(false)), { accepted: [true, true], rejected: [false, false, false, false], kept: [true, undefined], replace: { ok: false, reason: "invalid" } },
+    }, grantFeat(false)), { accepted: [true, true], rejected: [false, false, false, false], kept: [true, undefined], replace: { ok: false, reason: "invalid", path: "feats[0]" } },
     "hideGrantLine only takes a boolean, keeps true and drops false");
 
     for (const hide of [false, true]) {
@@ -19320,7 +19429,7 @@ async function verifyTabLock(browser, url) {
 
 async function main() {
   const sections = new Set(process.argv.slice(2));
-  for (const flag of sections) assert(["--guides-only", "--appearance-only", "--dialogs-only", "--gestures-only", "--journal-only", "--pdf-only", "--pdf-fields-only", "--data-only", "--character-fields-only", "--character-safety-only", "--first-load-only", "--library-limits-only", "--work-names-only", "--user-items-only", "--fixed-bonuses-only", "--share-only", "--subclass-only", "--subclass-resources-only", "--multiclass-only", "--tab-lock-only", "--offline-cache-only", "--action-upgrades-only", "--hints-only"].includes(flag), `Unknown option: ${flag}`);
+  for (const flag of sections) assert(["--guides-only", "--appearance-only", "--dialogs-only", "--creatures-only", "--gestures-only", "--journal-only", "--pdf-only", "--pdf-fields-only", "--data-only", "--character-fields-only", "--character-safety-only", "--first-load-only", "--library-limits-only", "--work-names-only", "--user-items-only", "--fixed-bonuses-only", "--share-only", "--subclass-only", "--subclass-resources-only", "--multiclass-only", "--tab-lock-only", "--offline-cache-only", "--action-upgrades-only", "--hints-only"].includes(flag), `Unknown option: ${flag}`);
   assert(sections.size <= 1, "Choose at most one UI section");
   const all = sections.size === 0;
   const html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
@@ -19438,9 +19547,15 @@ async function main() {
       await verifyUserLibraryOverviewLayout(browser, url);
       await verifyLibraryOverviewInstallReminder(browser, url);
       await verifyOfficialOptionsViewer(browser, url);
+    }
+    if (sections.has("--creatures-only")) await verifyUserCreatures(browser, url);
+    if (all || sections.has("--dialogs-only") || sections.has("--creatures-only")) {
       await verifyBestiaryViewer(browser, url);
       await verifyUserCreatureEditor(browser, url);
+      await verifySummonEditor(browser, url);
       await verifyUserCreatureTouchPreview(browser, url);
+    }
+    if (all || sections.has("--dialogs-only")) {
       await verifyUserItemDeleteNotice(browser, url);
       await verifyUserFeatGrantDialogs(browser, url);
       await verifyUserFeatGrantLineEditor(browser, url);

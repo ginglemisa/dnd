@@ -804,7 +804,7 @@ const createUserContentOverview = ({
           if (renamed.size) section.appendChild(element("p", "user-library-group__note", "「另存成」：這台裝置已經有同名、內容不一樣的作品，兩個都留著，檔案裡的那個名稱後面加上編號。"));
           const renamedCreatures = report.renamed.filter(entry => entry.kind === "creatures" && entry.from !== entry.to);
           if (renamedCreatures.length) {
-            const creatureNote = element("p", "user-library-group__note", `生物改了名稱：檔案裡的作品說明寫的 ${renamedCreatures.map(entry => `{${entry.from}}`).join("、")} 會指到這台裝置原本的那一隻（或怪物資料），要指到加入的這隻，請把說明改成新名稱。`);
+            const creatureNote = element("p", "user-library-group__note", `生物已改名，請核對作品中的 ${renamedCreatures.map(entry => `{${entry.from}}`).join("、")}。同檔法術會更新可辨認的召喚物連結，其他說明請手動改成新名稱。`);
             creatureNote.dataset.creatureLinks = "off";
             section.appendChild(creatureNote);
           }

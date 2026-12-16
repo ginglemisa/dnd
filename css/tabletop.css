@@ -2251,6 +2251,24 @@ button.user-name-chip {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.user-creature-form--formulas :is(.user-creature-grid--stats, .user-creature-grid--attack, .user-creature-grid--abilities) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.user-creature-formulas {
+  overflow-wrap: anywhere;
+}
+
+.user-creature-formulas .user-content-note {
+  margin-top: 0.25rem;
+}
+
+.user-creature-formulas__examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 1rem;
+}
+
 .user-creature-grid > [hidden] {
   display: none;
 }
@@ -2344,8 +2362,17 @@ button.user-name-chip {
   width: auto;
 }
 
-.user-content-form .user-creature-row > input[type="number"] {
+.user-content-form .user-creature-row > input[type="number"],
+.user-creature-form:not(.user-creature-form--formulas) .user-creature-row > input.user-creature-number {
   flex: 0 1 6rem;
+}
+
+.user-creature-form--formulas .user-creature-damage__row > input {
+  flex-basis: 12rem;
+}
+
+.user-creature-row > .user-content-field-message {
+  flex: 1 0 100%;
 }
 
 .user-creature-row .user-content-item__remove {
@@ -2493,7 +2520,8 @@ button.user-name-chip {
   display: none;
 }
 
-.user-creature-legend > summary {
+.user-creature-legend > summary,
+.user-creature-formulas > summary {
   font-size: var(--fs-sm);
   font-weight: 850;
   cursor: pointer;
@@ -2660,6 +2688,10 @@ button.user-reference-picker__result {
 
   .user-creature-grid--attack > :first-child {
     grid-column: 1 / -1;
+  }
+
+  .user-creature-form--formulas :is(.user-creature-grid--stats, .user-creature-grid--attack) {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
