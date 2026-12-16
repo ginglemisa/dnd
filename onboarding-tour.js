@@ -9,10 +9,11 @@
   function prefersReducedMotion() {
     return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   }
+  const MOVEMENT_EXAMPLE = "假設能走 6 格，你可以先走 2 格，攻擊後再走 4 格。";
   // Used by the repeatable turn reminder.
   const TURN_GUIDANCE = [
     "通常是先「移動」，再做一次「動作」；\n規則允許時，可再使用「附贈」。",
-    "移動與動作的順序通常可以交錯\n例如先走 2 格，攻擊，再走 3 格",
+    `移動與動作的順序通常可以交錯\n${MOVEMENT_EXAMPLE}`,
     "「反應」要符合條件才能使用，\n可以在別人的回合宣告觸發。"
   ].join("\n\n");
 
@@ -140,7 +141,6 @@
       this.tabletopSpellPreviewDialog = null;
       this.tabletopResourceSpacer = null;
       this.tabletopActionPreview = null;
-      this.tabletopActionPanelDisplaySnapshot = null;
       this.tabletopActionSpacer = null;
       this.currentIndex = -1;
       this.stepPhase = 0;
@@ -288,31 +288,21 @@
             this.stopTourInitiativePulse();
             window.TabletopMode.setOnboardingKeyStatPreview(false);
           } },
-        { ...step("actions", "在你的回合中採取行動",
-          "你的回合通常包含移動與一次動作；若能力或規則允許，也可以使用一次附贈。\n\n移動不一定要一次完成，也不需要固定在動作之前。\n例如，你可以先移動 2 格、進行攻擊，再移動剩下的 3 格。\n\n反應則需要符合特定的觸發條件才能使用，通常在其他角色的回合中發生。", ".tabletop-action-browser", ["移動", "動作", "附贈", "移動", "動作", "移動", "移動", "反應"]),
+        { ...step("actions", "戰鬥中，你能做什麼？",
+          `切換上方四個頁籤，點選範例看說明。\n\n輪到你時，通常可以移動並做一次動作。若能力或規則允許，還能做一次附贈動作。\n\n移動可以分段。${MOVEMENT_EXAMPLE}\n\n只要符合觸發條件，別人的回合也能用反應。`, ".tabletop-action-browser", ["移動", "動作", "附贈動作", "移動", "反應"]),
           placement: "action-corner",
           // Put 可用選項 at the top so the guidance fits below the example.
           getScrollTarget: () => {
             const element = document.querySelector(".tabletop-action-browser .tabletop-section-heading");
             return element ? { element, offset: 8 } : null;
           },
-          beforePosition: () => {
-            this.tabletopActionMode = window.TabletopActions?.getMode();
-            window.TabletopActions?.setMode("action", { persist: false });
-            this.openTabletopActionPreview();
-          },
-          afterLeave: () => {
-            this.closeTabletopActionPreview();
-            if (this.tabletopActionMode) window.TabletopActions?.setMode(this.tabletopActionMode, { persist: false });
-            this.tabletopActionMode = null;
-          },
-          getHoles: () => [
-            this.getHoleFromElements([
-              document.querySelector(".tabletop-action-browser .tabletop-section-heading"),
-              document.querySelector(".tabletop-action-browser .tabletop-action-tabs")
-            ], 8),
-            this.getHoleForSelector("#tabletop-tour-action-preview .tabletop-action-layout", 8)
-          ].filter(Boolean) },
+          beforePosition: () => this.openTabletopActionPreview(),
+          afterLeave: () => this.closeTabletopActionPreview(),
+          getHoles: () => [this.getHoleFromElements([
+            document.querySelector(".tabletop-action-browser .tabletop-section-heading"),
+            document.querySelector(".tabletop-action-browser .tabletop-action-tabs"),
+            this.tabletopActionPreview
+          ])].filter(Boolean) },
         { ...step("spells", "如果你想施放魔法",
           "先告訴 DM 你要用什麼法術，閱讀文字確認條件滿足後，就可以選擇目標。\n\n部分法術需要維持專注。\n一般情況下，玩家無法同時維持兩個需要專注的法術。", '.app-dialog[data-tour-spell-preview] .tabletop-spell-detail__copy'),
           placement: "spell-details-bottom",
@@ -466,41 +456,65 @@
       this.overlay.classList.remove("onboarding-resource-step");
     }
 
-    // A display-only example replaces the character's own options for this step.
+    // 教學只切換範例說明，不接上角色的擲骰、資源或偏好設定。
     openTabletopActionPreview() {
-      const panel = document.getElementById("tabletop-action-panel-action");
-      if (!panel) throw new Error("找不到動作教學內容");
+      const example = (mode, key, description) => {
+        const option = window.ActionPanel.getOptions(mode).find(item => item.key === key);
+        return { label: option.label, description: description || option.description };
+      };
+      const dodge = window.getClassFeatureRules("rogue").find(feature => feature.id === "rogue-uncanny-dodge");
+      const examples = {
+        action: [
+          example("basic", "attack", "你可以用武器攻擊，也可以徒手打擊。"),
+          example("basic", "disengage", "撤離後，本回合的移動不會引發藉機攻擊。")
+        ],
+        bonus: [example("bonus", "drink-potion")],
+        movement: [
+          example("movement", "climbing", "沒有攀爬速度時，爬 1 格通常要花 10 呎移動力。"),
+          example("movement", "long-jump", "力量值為 12 時，助跑至少 10 呎後，最多能跳 12 呎。跳躍也會消耗移動力。")
+        ],
+        reaction: [
+          example("reaction", "opportunity-attack", "看得見的敵人自行走出你的觸及範圍前，你可以對它做一次近戰攻擊。"),
+          { label: dodge.name, tag: `${window.getClassRules("rogue").name} ${dodge.level} 級`, description: "看得見的敵人命中你時，你可以讓這次攻擊的傷害減半（無條件捨去）。" }
+        ]
+      };
       const create = (tag, className, text) => {
         const element = document.createElement(tag);
         if (className) element.className = className;
         if (text) element.textContent = text;
         return element;
       };
-      const example = (label, description, className) => {
-        const layout = create("div", "tabletop-action-layout");
-        const options = create("div", "tabletop-action-options");
-        const button = create("button", className);
-        button.type = "button";
-        button.append(create("span", "", label));
-        options.append(button);
-        const copy = create("div", "tabletop-action-description");
-        copy.append(create("div", "tabletop-action-description__copy", description));
-        layout.append(options, copy);
-        return layout;
-      };
-      const preview = create("section", "tabletop-action-panel");
+      const preview = create("div", "tabletop-action-layout");
       preview.id = "tabletop-tour-action-preview";
-      preview.inert = true;
-      const context = panel.querySelector(".tabletop-action-context")?.cloneNode(true);
-      if (context) preview.append(context);
-      preview.append(
-        example("攻擊", "拾取或拔出一把武器進行攻擊。", "tabletop-action-option tabletop-basic-toggle"),
-        example("喝藥水", "使用附贈，喝下一瓶治療藥水，恢復生命。", "tabletop-action-option")
-      );
-      this.tabletopActionPanelDisplaySnapshot = panel.style.display;
-      panel.style.display = "none";
-      panel.after(preview);
+      const options = create("div", "tabletop-action-options");
+      const description = create("div", "tabletop-action-description");
+      const copy = create("div", "tabletop-action-description__copy");
+      copy.setAttribute("aria-live", "polite");
+      description.append(copy);
+      preview.append(options, description);
       this.tabletopActionPreview = preview;
+      const select = (selected, text, reposition = true) => {
+        for (const button of options.children) {
+          button.setAttribute("aria-pressed", String(button === selected));
+          button.classList.toggle("is-selected", button === selected);
+        }
+        copy.textContent = text;
+        if (reposition) this.renderStep({ refreshInteractionRoots: false, ensureFocus: false });
+      };
+      window.TabletopActions.setOnboardingPreview((mode, panel) => {
+        const switching = preview.isConnected;
+        panel.prepend(preview);
+        const entries = examples[mode];
+        options.replaceChildren(...entries.map(({ label, tag, description }) => {
+          const button = create("button", "tabletop-action-option");
+          button.type = "button";
+          button.append(create("span", "", label));
+          if (tag) button.append(create("span", "tabletop-source-tag", tag));
+          button.addEventListener("click", () => select(button, description));
+          return button;
+        }));
+        select(options.firstElementChild, entries[0].description, switching);
+      });
       // Short pages cannot otherwise scroll 可用選項 to the top.
       const spacer = document.createElement("div");
       spacer.setAttribute("aria-hidden", "true");
@@ -511,13 +525,12 @@
     }
 
     closeTabletopActionPreview() {
+      if (!this.tabletopActionPreview) return;
       this.tabletopActionSpacer?.remove();
       this.tabletopActionSpacer = null;
       this.tabletopActionPreview?.remove();
       this.tabletopActionPreview = null;
-      const panel = document.getElementById("tabletop-action-panel-action");
-      if (panel && this.tabletopActionPanelDisplaySnapshot !== null) panel.style.display = this.tabletopActionPanelDisplaySnapshot;
-      this.tabletopActionPanelDisplaySnapshot = null;
+      window.TabletopActions.setOnboardingPreview(null);
       this.setAppBarHidden(false);
     }
 
@@ -1688,6 +1701,10 @@
       if (this.kind === "tip") return this.tipOptions?.targets() || [];
       if (this.abilityMenuGuideActive) return [document.getElementById("set-default-abilities")].filter(Boolean);
       if (this.kind === "tabletop") {
+        if (this.tabletopActionPreview) return [
+          ...document.querySelectorAll(".tabletop-action-tabs [role=tab]:not([hidden])"),
+          ...this.tabletopActionPreview.querySelectorAll("button")
+        ];
         const rollSelector = this.steps[this.currentIndex]?.rollSelector;
         if (!rollSelector || !window.DiceRoller?.isEnabled?.()) return [];
         return [
@@ -2442,10 +2459,10 @@
       }
 
       if (placement === "action-corner") {
-        const attackHole = holes[1] || hole;
-        const position = this.clampTooltipPosition(attackHole.left, attackHole.bottom + margin);
-        this.tooltip.style.left = `${position.left}px`;
-        this.tooltip.style.top = `${position.top}px`;
+        // 短螢幕讓說明內文捲動，保留範例與導覽按鈕的操作空間。
+        const available = window.innerHeight - hole.bottom - margin * 2;
+        this.tooltip.style.maxHeight = `${Math.max(135, available)}px`;
+        this.tooltip.style.top = `${this.clampTooltipPosition(hole.left, hole.bottom + margin).top}px`;
         return;
       }
 
@@ -2569,6 +2586,10 @@
       if (!this.active) return;
       requestAnimationFrame(() => {
         if (!this.active || (this.isTransitioning && this.presentationFrame === null)) return;
+        if (this.tabletopActionPreview) {
+          const target = this.steps[this.currentIndex].getScrollTarget();
+          window.scrollBy(0, target.element.getBoundingClientRect().top - target.offset);
+        }
         // A size that now fits both targets snaps back to the locked layout.
         if (this.isPointBuyTutorialPhase()) {
           const layout = this.getPointBuyTutorialLayout();
@@ -2646,7 +2667,7 @@
 
     getTourFocusableButtons() {
       return [
-        ...this.getAllowedTourElements(),
+        ...this.getAllowedTourElements().filter(element => !this.tabletopActionPreview || element.tabIndex >= 0),
         ...(this.kind === "tabletop" ? Array.from(this.text.querySelectorAll("summary")) : []),
         this.prevBtn,
         this.skipBtn,

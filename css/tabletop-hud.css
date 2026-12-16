@@ -1429,6 +1429,24 @@ button.tabletop-hint-row__toggle:focus-visible {
   padding-top: 0;
 }
 
+/* 導覽只在目前頁籤的開頭放入範例，保留玩家原來的選項與選取狀態。 */
+#tabletop-tour-action-preview ~ * {
+  display: none;
+}
+
+#tabletop-tour-action-preview .tabletop-action-options {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* 手機橫放時，按鈕和說明並排，讓下方的導覽視窗不遮住範例。 */
+@media (min-width: 540px) and (max-height: 420px) {
+  #tabletop-tour-action-preview {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: center;
+    padding-top: 0;
+  }
+}
+
 .tabletop-action-context {
   align-items: center;
   gap: 0.4rem;

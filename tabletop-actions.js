@@ -25,6 +25,7 @@
   const selectedOptionKeys = new Map(MODES.map(mode => [mode, ""]));
   const elements = {};
   let currentMode = "action";
+  let renderOnboardingPreview = null;
   let tabToReveal = null;
   let basicExpanded = false;
   let finishDisclosureMotion = null;
@@ -2796,6 +2797,7 @@
   }
 
   function renderActionPanel(mode, { animate = false, focusToggle = false } = {}) {
+    if (renderOnboardingPreview) return;
     const panel = elements.panels?.find(candidate => candidate.dataset.tabletopActionPanel === mode);
     const api = globalScope.ActionPanel;
     if (!panel || !api) return;
@@ -3208,12 +3210,27 @@ function render() {
     const key = JSON.stringify([preferences.customActions, preferences.hiddenKeys, preferences.order, preferences.favorites]);
     if (key === actionPreferencesKey) return;
     actionPreferencesKey = key;
+    if (renderOnboardingPreview) return;
     elements.favoriteTab.hidden = !preferences.favorites?.length;
     if (currentMode === "favorites" && elements.favoriteTab.hidden) setMode("action", { persist: false });
     scheduleRender();
   }
 
+  // 導覽沿用真正的頁籤與鍵盤操作，保留原頁籤、選項及儲存偏好。
+  function setOnboardingPreview(renderPreview) {
+    renderOnboardingPreview = renderPreview;
+    elements.manage.parentElement.hidden = Boolean(renderPreview);
+    if (renderPreview) elements.favoriteTab.hidden = true;
+    setMode(renderPreview ? "action" : currentMode, { persist: false });
+  }
+
   function setMode(mode, { persist = true, focusTab = false } = {}) {
+  if (renderOnboardingPreview) {
+    if (!MODES.includes(mode)) return;
+    showActionTab(mode, focusTab);
+    renderOnboardingPreview(mode, elements.panels.find(panel => panel.dataset.tabletopActionPanel === mode));
+    return;
+  }
   const api = globalScope.ActionPanel;
 
   const hasFavorites = Boolean(getActionPreferences().favorites?.length);
@@ -3232,9 +3249,18 @@ function render() {
   }
 
   currentMode = nextMode;
+  showActionTab(currentMode, focusTab);
 
+  if (persist) {
+    globalScope.dndStorage?.setItem(MODE_PREFERENCE_KEY, currentMode);
+  }
+
+  if (isVisible() && globalScope.TabletopMode.getPanel() === "actions") renderActionPanel(currentMode);
+}
+
+function showActionTab(mode, focusTab) {
   elements.tabs?.forEach(tab => {
-    const selected = tab.dataset.tabletopActionTab === currentMode;
+    const selected = tab.dataset.tabletopActionTab === mode;
     tab.setAttribute("aria-selected", String(selected));
     tab.tabIndex = selected ? 0 : -1;
     tab.classList.toggle("is-active", selected);
@@ -3242,18 +3268,12 @@ function render() {
     if (selected && focusTab) {
       tab.focus({ preventScroll: true });
     }
-    if (selected) tabToReveal = tab;
+    if (selected && !renderOnboardingPreview) tabToReveal = tab;
   });
 
   elements.panels?.forEach(panel => {
-    panel.hidden = panel.dataset.tabletopActionPanel !== currentMode;
+    panel.hidden = panel.dataset.tabletopActionPanel !== mode;
   });
-
-  if (persist) {
-    globalScope.dndStorage?.setItem(MODE_PREFERENCE_KEY, currentMode);
-  }
-
-  if (isVisible() && globalScope.TabletopMode.getPanel() === "actions") renderActionPanel(currentMode);
 }
 
   function handleTabKeydown(event) {
@@ -3334,7 +3354,7 @@ function render() {
   }
 
   globalScope.TabletopActions = Object.freeze({
-    getMode: () => currentMode, setMode, getActionResourceState, consumeActionResource, getResolutionAttack,
+    getMode: () => currentMode, setMode, setOnboardingPreview, getActionResourceState, consumeActionResource, getResolutionAttack,
     getAttackAmmoBlocker, spendAttackAmmo
   });
 

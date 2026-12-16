@@ -14,7 +14,7 @@ const TABLETOP_COPY = [
   ["描述你的行動", "DM 會描述目前的情況，你只需要告訴 DM，你的角色打算採取什麼行動。\n\n例如：「我靠近木門，聽聽裡面有沒有聲音。」", []],
   ["需要判定時，再進行擲骰", "當 DM 要求進行檢定時，找到對應的數字加值，擲出 D20，再將兩者相加。\n\n如果手邊沒有骰子，可以從右上角選單開啟擲骰功能。", ["開啟擲骰功能"]],
   ["戰鬥開始時，決定行動順序", "當 DM 說請擲先攻時，擲出 D20 + 先攻加值，決定角色在戰鬥中的行動順序。\n\n你也可以開啟擲骰功能，點擊角色卡上的先攻數值進行擲骰。\n\n角色的速度代表一個回合中可以移動的距離。\n\n使用格線地圖時，通常 5 呎 = 1 格。", ["請擲先攻", "開啟擲骰功能", "速度", "5 呎 = 1 格"]],
-  ["在你的回合中採取行動", "你的回合通常包含移動與一次動作；若能力或規則允許，也可以使用一次附贈。\n\n移動不一定要一次完成，也不需要固定在動作之前。\n例如，你可以先移動 2 格、進行攻擊，再移動剩下的 3 格。\n\n反應則需要符合特定的觸發條件才能使用，通常在其他角色的回合中發生。", ["移動", "動作", "附贈", "移動", "動作", "移動", "移動", "反應"]],
+  ["戰鬥中，你能做什麼？", "切換上方四個頁籤，點選範例看說明。\n\n輪到你時，通常可以移動並做一次動作。若能力或規則允許，還能做一次附贈動作。\n\n移動可以分段。假設能走 6 格，你可以先走 2 格，攻擊後再走 4 格。\n\n只要符合觸發條件，別人的回合也能用反應。", ["移動", "動作", "附贈動作", "移動", "反應"]],
   ["如果你想施放魔法", "先告訴 DM 你要用什麼法術，閱讀文字確認條件滿足後，就可以選擇目標。\n\n部分法術需要維持專注。\n一般情況下，玩家無法同時維持兩個需要專注的法術。", []],
   ["記錄角色狀態", "使用具有次數限制的能力或施放法術後，記得更新資源的數字，確認還剩下多少可用次數。\n\n受到傷害、恢復生命值，或罹患狀態時，也應立即記錄。", ["法術"]],
   ["基本遊戲流程", "1. DM 描述場景：你們在哪裡、看到什麼\n2. 你說出角色想做什麼，例如「我想撬開這扇門」\n3. DM 判斷需不需要擲骰；需要的話，擲出對應的檢定\n4. DM 依結果說明發生什麼事，你再更新 HP、法術位等狀態\n不斷重複這個循環，故事就會往前推進。準備好了嗎？", []]
@@ -537,6 +537,35 @@ async function assertAbilityMenuGuide(page) {
   }, "step 3 opens the menu with two highlights and places its instruction below 決定屬性");
 }
 
+async function assertActionPreview(page, mode, labels, selected, description) {
+  await page.waitForFunction(() => onboardingTour.presentationFrame === null);
+  const preview = page.locator("#tabletop-tour-action-preview");
+  const tabs = page.locator(".tabletop-action-tabs [role=tab]:visible");
+  assert.deepEqual(await tabs.allTextContents(), ["動作", "附贈", "移動", "反應"]);
+  assert.equal(await page.locator("#tabletop-turn-help:visible, #tabletop-action-manage:visible").count(), 0);
+  assert.equal(await page.locator("#tabletop-action-tab-" + mode).getAttribute("aria-selected"), "true");
+  assert.equal(await page.locator("#tabletop-action-panel-" + mode + " > #tabletop-tour-action-preview").isVisible(), true);
+  assert.deepEqual(await page.locator(".tabletop-action-panel:visible button:visible > span:first-child").allTextContents(), labels);
+  assert.equal(await preview.locator('button[aria-pressed="true"].is-selected > span:first-child').textContent(), selected);
+  assert.equal(await page.locator(".tabletop-action-context:visible").count(), 0);
+  assert.equal(await page.locator(".tabletop-action-description__copy:visible").textContent(), description);
+  const bounds = await page.evaluate(() => {
+    const rect = selector => document.querySelector(selector).getBoundingClientRect();
+    const ring = rect("#tour-focus-ring");
+    const tip = rect("#tour-tooltip");
+    const targets = [".tabletop-action-browser .tabletop-section-heading", ".tabletop-action-tabs",
+      "#tabletop-tour-action-preview", "#tabletop-tour-action-preview .tabletop-action-description"].map(rect);
+    return {
+      holes: onboardingTour.activeHoles.length, atTop: Math.abs(ring.top) <= 1,
+      covered: targets.every(r => ring.left <= r.left && ring.right >= r.right && ring.top <= r.top && ring.bottom >= r.bottom),
+      fits: Math.abs(tip.top - ring.bottom - 10) <= 1 && tip.bottom <= innerHeight,
+      step: document.getElementById("tour-step-progress").textContent
+    };
+  });
+  assert.deepEqual(bounds, { holes: 1, atTop: true, covered: true, fits: true, step: "5/8" }, mode);
+  await assertLayout(page);
+}
+
 async function verifyTour(page, { width, height, caster, mode, complete }) {
   await page.setViewportSize({ width, height });
   await page.evaluate(({ caster, mode }) => {
@@ -613,36 +642,39 @@ async function verifyTour(page, { width, height, caster, mode, complete }) {
         "leaving the skills step restores the character's own values");
     }
     if (index === 4) {
-      assert.equal(await page.evaluate(() => {
-        const holes = onboardingTour.activeHoles;
-        const bar = [".tabletop-action-browser .tabletop-section-heading", ".tabletop-action-browser .tabletop-action-tabs"]
-          .map(selector => document.querySelector(selector).getBoundingClientRect());
-        const preview = document.getElementById("tabletop-tour-action-preview");
-        const [attack, potion] = [...preview.querySelectorAll(".tabletop-action-option")];
-        const copies = [...preview.querySelectorAll(".tabletop-action-description__copy")];
-        const tip = document.getElementById("tour-tooltip").getBoundingClientRect();
-        const expectedTop = Math.min(Math.max(10, holes[1].bottom + 10), Math.max(10, innerHeight - tip.height - 10));
-        const covered = element => {
-          const rect = element.getBoundingClientRect();
-          return holes[1].left <= rect.left && holes[1].right >= rect.right && holes[1].top <= rect.top && holes[1].bottom >= rect.bottom;
-        };
-        return holes.length === 2 && preview.inert
-          && attack.textContent === "攻擊" && potion.textContent === "喝藥水"
-          && copies.map(copy => copy.textContent).join("|") === "拾取或拔出一把武器進行攻擊。|使用附贈，喝下一瓶治療藥水，恢復生命。"
-          && getComputedStyle(document.getElementById("tabletop-action-panel-action")).display === "none"
-          && Math.abs(holes[0].top) <= 1
-          && bar.every(rect => holes[0].left <= rect.left && holes[0].right >= rect.right && holes[0].top <= rect.top && holes[0].bottom >= rect.bottom)
-          && [attack, potion, ...copies].every(covered)
-          && Math.abs(tip.top - expectedTop) <= 1;
-      }), true, "action step puts 可用選項 at the top and highlights the tabs and the attack/potion example, with the tooltip below");
+      const attack = () => assertActionPreview(page, "action", ["攻擊", "撤離"], "攻擊", "你可以用武器攻擊，也可以徒手打擊。");
+      await attack();
       assert.equal(await page.locator(".tabs-shell").evaluate(el => getComputedStyle(el).visibility), "hidden",
         "action step hides the menu button");
       if (process.env.DND_ONBOARDING_SCREENSHOT_DIR && width === 390 && !caster && mode === "sheet" && !complete) {
         await page.screenshot({ path: path.join(process.env.DND_ONBOARDING_SCREENSHOT_DIR, "actions-mobile.png") });
       }
+      if (!caster && mode === "sheet" && !complete) {
+        const preview = page.locator("#tabletop-tour-action-preview");
+        await page.keyboard.press("Tab");
+        assert.equal(await page.evaluate(() => document.activeElement.id), "tabletop-action-tab-action");
+        await page.keyboard.press("ArrowRight");
+        await assertActionPreview(page, "bonus", ["喝藥水"], "喝藥水", "以附贈喝下一瓶治療藥水，恢復 2d4 + 2 點生命值。");
+        await preview.getByRole("button", { name: "喝藥水" }).click();
+        await page.locator("#tabletop-action-tab-movement").click();
+        await assertActionPreview(page, "movement", ["攀爬", "跳遠"], "攀爬", "沒有攀爬速度時，爬 1 格通常要花 10 呎移動力。");
+        await preview.getByRole("button", { name: "跳遠" }).click();
+        await assertActionPreview(page, "movement", ["攀爬", "跳遠"], "跳遠", "力量值為 12 時，助跑至少 10 呎後，最多能跳 12 呎。跳躍也會消耗移動力。");
+        await page.locator("#tabletop-action-tab-reaction").click();
+        await assertActionPreview(page, "reaction", ["藉機攻擊", "直覺閃避"], "藉機攻擊", "看得見的敵人自行走出你的觸及範圍前，你可以對它做一次近戰攻擊。");
+        await preview.getByRole("button", { name: "直覺閃避 盜賊 5 級" }).click();
+        await assertActionPreview(page, "reaction", ["藉機攻擊", "直覺閃避"], "直覺閃避", "看得見的敵人命中你時，你可以讓這次攻擊的傷害減半（無條件捨去）。");
+        await page.locator("#tabletop-action-tab-action").click();
+        await preview.getByRole("button", { name: "撤離" }).click();
+        await assertActionPreview(page, "action", ["攻擊", "撤離"], "撤離", "撤離後，本回合的移動不會引發藉機攻擊。");
+        await page.locator("#tabletop-action-tab-bonus").click();
+        await page.locator("#tabletop-action-tab-action").click();
+        await attack();
+      }
       await page.locator("#tour-prev-btn").click();
       await ready(page, index - 1);
       assert.equal(await page.locator("#tabletop-tour-action-preview").count(), 0);
+      assert.equal(await page.locator("#tabletop-action-manage").evaluate(el => el.parentElement.hidden), false);
       assert.equal(await page.locator(".tabs-shell").evaluate(el => getComputedStyle(el).visibility), "visible");
       await page.locator("#tour-next-btn").click();
       await ready(page, index);
@@ -1184,6 +1216,7 @@ async function main() {
     await page.locator("#tabletop-turn-help").click();
     const turnHelp = await page.locator(".app-dialog__body").innerText();
     assert.equal(turnHelp.includes("常見動作："), false);
+    assert.match(turnHelp, /假設能走 6 格，你可以先走 2 格，攻擊後再走 4 格。/);
     assert.match(turnHelp, /可以在別人的回合宣告觸發。\n\n也可以直接告訴 DM，你想嘗試什麼。/);
     await page.keyboard.press("Escape");
     assert.equal(await page.evaluate(() => document.activeElement.id), "tabletop-turn-help");
@@ -1969,6 +2002,8 @@ async function verifyTouch(browser, url) {
       field.dispatchEvent(new Event("change", { bubbles: true }));
     }
     TabletopMode.applyState({ temporaryHp: 7, builtInResourceUsage: { "fighter-second-wind": 1 } });
+    TabletopMode.setTabletopFavorites(["official:basic:attack"]);
+    TabletopActions.setMode("favorites");
     const diceToggle = document.getElementById("dice-system-toggle");
     diceToggle.checked = true;
     diceToggle.dispatchEvent(new Event("change", { bubbles: true }));
@@ -2041,6 +2076,39 @@ async function verifyTouch(browser, url) {
   await closed(page);
   const after = await snapshot(page);
   for (const key of ["data", "storage", "dice", "mode", "panel", "scroll", "focus"]) assert.deepEqual(after[key], before[key], `touch ${key}`);
+
+  // 從「常用」進入導覽，換頁籤、旋轉手機再關閉，原選項及角色資料都要保留。
+  await page.evaluate(() => onboardingTour.start(4, "tabletop"));
+  await ready(page, 4);
+  assert.equal(await page.locator("#tabletop-action-tab-favorites").isVisible(), false);
+  const initialBottom = await page.locator("#tour-focus-ring").evaluate(ring => ring.getBoundingClientRect().bottom);
+  await page.locator("#tabletop-action-tab-reaction").tap();
+  await page.locator("#tabletop-tour-action-preview button").last().tap();
+  const dodge = () => assertActionPreview(page, "reaction", ["藉機攻擊", "直覺閃避"], "直覺閃避", "看得見的敵人命中你時，你可以讓這次攻擊的傷害減半（無條件捨去）。");
+  await dodge();
+  assert(await page.locator("#tour-focus-ring").evaluate(ring => ring.getBoundingClientRect().bottom) > initialBottom);
+  const rotate = async (width, height) => {
+    await page.setViewportSize({ width, height });
+    await page.waitForFunction(() => {
+      const preview = document.getElementById("tabletop-tour-action-preview").getBoundingClientRect();
+      const ring = document.getElementById("tour-focus-ring").getBoundingClientRect();
+      return Math.abs(ring.bottom - preview.bottom - 8) <= 1;
+    });
+  };
+  await rotate(568, 320);
+  await dodge();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.locator("#tabletop-action-tab-action").tap();
+  assert.equal(await page.evaluate(() => onboardingTour.presentationFrame), null);
+  await assertActionPreview(page, "action", ["攻擊", "撤離"], "攻擊", "你可以用武器攻擊，也可以徒手打擊。");
+  await rotate(320, 568);
+  await page.locator("#tour-skip-btn").tap();
+  await closed(page);
+  assert.equal(await page.locator("#tabletop-tour-action-preview").count(), 0);
+  assert.deepEqual(await page.locator("#tabletop-action-tab-favorites").evaluate(tab =>
+    [tab.hidden, tab.getAttribute("aria-selected"), TabletopActions.getMode()]), [false, "true", "favorites"]);
+  const restored = await snapshot(page);
+  for (const key of ["data", "storage", "dice", "mode", "panel", "scroll", "focus"]) assert.deepEqual(restored[key], before[key], `action preview ${key}`);
   await page.close();
   console.log("Touch: collapsed examples, internal swipe, visible controls, blocked background operation and existing HP/resource/dice state preservation passed.");
 }

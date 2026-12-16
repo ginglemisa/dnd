@@ -910,6 +910,15 @@ html.onboarding-app-bar-hidden .tabs-shell {
   visibility: hidden;
 }
 
+/* 全站減少動態效果的極短過場仍會延後 visibility，導覽關閉時選單須能立即接回焦點。 */
+@media (prefers-reduced-motion: reduce) {
+  .tabs-shell,
+  .tabs-shell .tabs-row,
+  .tabs-shell .utility-menu-toggle {
+    transition-property: none;
+  }
+}
+
 #tour-overlay[data-tour-kind="tabletop"].onboarding-spell-preview #tour-tooltip,
 #tour-overlay[data-tour-kind="tabletop"].onboarding-resource-step #tour-tooltip {
   max-height: min(38dvh, calc(100dvh - 32px));
