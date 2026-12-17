@@ -429,7 +429,7 @@ const createUserContentOverview = ({
   // （總覽變高後「關閉」剛好在「儲存」的位置），打開後 OVERVIEW_SETTLE_MS 內這種點擊不理會；單獨的一下照常。
   const OVERVIEW_SETTLE_MS = 600;
   const LEAVE_OVERVIEW = Symbol("leave overview");
-  async function showOverview(trigger, view, reopened) {
+  async function showOverview(trigger, view, reopened, onOpen) {
     const openedAt = typeof performance === "undefined" ? 0 : performance.now();
     const swallowRepeatClick = event => {
       if (!reopened || event.detail < 2 || performance.now() - openedAt >= OVERVIEW_SETTLE_MS) return;
@@ -446,7 +446,7 @@ const createUserContentOverview = ({
     const backup = element("span", "", session.workspaceOptions ? "備份請到選角頁面按「" : "備份請到右上角選單按「");
     backup.append(element("strong", "", "匯出 JSON"), "」。");
     headerNote.appendChild(backup);
-    const choice = await globalScope.AppDialog.showContent({
+    const pendingChoice = globalScope.AppDialog.showContent({
       title: "自創房規資料庫", headerNote, variant: "user-library-overview", trigger, initialFocus: "content",
       // 「從 JSON 檔加入」的結果疊在總覽上面；連點「儲存專長」時多出來的那一下不因點背景而關閉總覽。
       allowNested: true, dismissOnBackdrop: false,
@@ -651,6 +651,8 @@ const createUserContentOverview = ({
         body.append(banner, savedNotice, filters, groups, storageInfo);
       }
     });
+    if (!reopened) onOpen?.();
+    const choice = await pendingChoice;
     return choice === false && playerRequestedClose ? LEAVE_OVERVIEW : choice;
   }
 
@@ -679,13 +681,13 @@ const createUserContentOverview = ({
   }
 
   /** 選單「角色資料」區的「自創房規資料庫」：總覽 → 編輯 → 回到總覽，直到玩家關閉總覽。分享模式沒有這個入口。 */
-  async function openLibraryOverview(trigger = document.getElementById("utility-menu-toggle")) {
+  async function openLibraryOverview(trigger = document.getElementById("utility-menu-toggle"), { kind = "", onOpen } = {}) {
     if (overviewOpen || globalScope.SHARE_MODE === true) return;
     overviewOpen = true;
-    const view = { kind: "", query: "", collapsed: new Set(), saved: null };
+    const view = { kind, query: "", collapsed: new Set(), saved: null };
     try {
       for (let reopened = false; ; reopened = true) {
-        const choice = await showOverview(trigger, view, reopened);
+        const choice = await showOverview(trigger, view, reopened, onOpen);
         view.saved = null;
         if (choice?.destination) {
           globalScope.showTab(choice.destination, document.querySelector(`.tab-button[aria-controls="tab-${choice.destination}"]`));

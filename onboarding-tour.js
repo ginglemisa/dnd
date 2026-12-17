@@ -574,7 +574,7 @@
     }
 
     // 只移動聚光框，不顯示提示卡。選單由導覽開啟，最後的按鈕留給玩家操作。
-    async guideToMenuButton(button, trigger, origin) {
+    async guideToMenuButton(button, trigger, origin, onTargetClick) {
       const menu = document.getElementById("utility-menu");
       const toggle = document.getElementById("utility-menu-toggle");
       if (!menu?.contains(button) || !isElementVisible(toggle) || window.SHARE_MODE) return;
@@ -582,7 +582,7 @@
       let preview;
       const originalScroll = menu.scrollTop;
       const transitionId = this.beginTip({
-        menuGuide: true, menu, trigger, getTargets: () => [target],
+        menuGuide: true, menu, trigger, onTargetClick, getTargets: () => [target],
         onClose: hit => {
           preview?.remove();
           if (!hit) this.setAbilityMenuOpen(false);
@@ -2052,7 +2052,7 @@
       if (this.kind === "tip") {
         // 點亮著的元素：先收起提示，再交給 onTargetClick（原本的點擊不執行，避免重複開啟）。
         const hit = this.getAllowedTourElements().find((element) => element.contains(target));
-        if (this.tipOptions?.menu && hit) {
+        if (this.tipOptions?.menu && hit && !this.tipOptions.onTargetClick) {
           // 恢復正常選單事件，讓這次點擊直接交給原按鈕。
           this.stop({ tipTarget: hit });
           return;

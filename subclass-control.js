@@ -3,6 +3,8 @@
 
   const TITLE = "為什麼只有一個子職？";
   const MESSAGE = "本站僅內建官方公開授權的子職（SRD 5.2.1）。大多數子職收錄於付費規則書中，未開放自由轉載。";
+  const LIBRARY_GUIDE_KEY = "dnd.userLibraryMenuGuideSeen.v1";
+  let guideSeenInPage = false;
 
   function renderDetails(body) {
     const aside = document.createElement("p");
@@ -12,6 +14,25 @@
     const instructions = document.createElement("p");
     instructions.textContent = "如果你有其他子職的資料，可以自行新增，儲存後即可在角色卡上選用。";
     body.append(aside, instructions);
+  }
+
+  function openSubclassLibrary(trigger) {
+    const storage = globalScope.dndStorage;
+    if (guideSeenInPage || storage.getItem(LIBRARY_GUIDE_KEY) === "true") {
+      // 等 AppDialog 的 onClose 返回、說明視窗移除後再開啟資料庫。
+      queueMicrotask(() => globalScope.UserContent.openLibraryOverview(trigger, { kind: "subclasses" }));
+      return;
+    }
+    const origin = document.querySelector('.app-dialog[data-variant="subclass-help"] .app-dialog__button--primary');
+    void globalScope.onboardingTour.guideToMenuButton(document.getElementById("user-library-btn"), trigger, origin, () => {
+      void globalScope.UserContent.openLibraryOverview(trigger, {
+        kind: "subclasses",
+        onOpen: () => {
+          // 裝置無法儲存偏好時，至少同一頁不重播。
+          if (!storage.setItem(LIBRARY_GUIDE_KEY, "true")) guideSeenInPage = true;
+        }
+      });
+    });
   }
 
   function sync(select, eligible) {
@@ -41,9 +62,7 @@
           variant: "subclass-help", title: TITLE, message: MESSAGE, renderContent: renderDetails,
           cancelLabel: "關閉", confirmLabel: "新增子職", trigger,
           onClose: add => {
-            if (!add) return;
-            const origin = document.querySelector('.app-dialog[data-variant="subclass-help"] .app-dialog__button--primary');
-            void globalScope.onboardingTour.guideToMenuButton(document.getElementById("user-library-btn"), trigger, origin);
+            if (add) openSubclassLibrary(trigger);
           }
         });
       });

@@ -132,6 +132,26 @@ async function verifyCharacterHome(browser, url) {
   console.log("Character home: empty view, separate license, quick build, refresh, switch and opening the saved character passed.");
 }
 
+async function checkSubclassLibrary(page, trigger) {
+  const library = page.locator('.app-dialog[data-variant="user-library-overview"]');
+  await library.waitFor();
+  assert(await page.locator("#tour-overlay").isHidden());
+  assert.equal(await page.locator("#utility-menu-toggle").getAttribute("aria-expanded"), "false");
+  assert.equal(await library.locator("#user-library-category").inputValue(), "subclasses");
+  assert.deepEqual(await library.locator(".user-library-kind").evaluateAll(groups =>
+    groups.map(group => [group.dataset.kind, group.open])), [["subclasses", true]]);
+  await page.keyboard.press("Escape");
+  await library.waitFor({ state: "hidden" });
+  assert(await trigger.evaluate(el => document.activeElement === el), "closing the library returns focus to subclass help");
+}
+
+async function verifySubclassShortcut(page, trigger, info, activate) {
+  await trigger[activate]();
+  await info.getByRole("button", { name: "新增子職", exact: true })[activate]();
+  assert.equal(await page.evaluate(() => onboardingTour.active), false, "the shortcut skips the menu guide");
+  await checkSubclassLibrary(page, trigger);
+}
+
 async function verifySubclassMenuGuide(page, trigger, info, width) {
   const activate = width < 500 ? "tap" : "click";
   const toggle = page.locator("#utility-menu-toggle");
@@ -189,6 +209,14 @@ async function verifySubclassMenuGuide(page, trigger, info, width) {
   if (width === 320) {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width, height: 440 });
+    // 模擬無法寫入裝置偏好；同頁再次使用仍應直接開啟子職分類。
+    await page.evaluate(() => {
+      const write = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key === "dnd.userLibraryMenuGuideSeen.v1") throw new DOMException("Storage full", "QuotaExceededError");
+        return write.call(this, key, value);
+      };
+    });
   }
   await open(width === 1280 ? "classic" : "warm");
   if (width === 1280) {
@@ -236,11 +264,7 @@ async function verifySubclassMenuGuide(page, trigger, info, width) {
   } else {
     await button.tap();
   }
-  await library.waitFor();
-  assert(await page.locator("#tour-overlay").isHidden());
-  assert.equal(await toggle.getAttribute("aria-expanded"), "false");
-  await page.keyboard.press("Escape");
-  await library.waitFor({ state: "hidden" });
+  await checkSubclassLibrary(page, trigger);
   await closed(page);
 }
 
@@ -299,6 +323,27 @@ async function verifySubclassHelp(browser, url) {
       assert.deepEqual(await state(), before, "opening the help never changes shown or saved character data");
       await verifySubclassMenuGuide(page, page.locator(`${controls[width === 390 ? 1 : 0]} + button.subclass-help-button`), info, width);
       assert.deepEqual(await state(), before, "following the guide never changes character data");
+      const shortcut = page.locator(`${controls[width === 390 ? 0 : 1]} + button.subclass-help-button`);
+      await verifySubclassShortcut(page, shortcut, info, touch ? "tap" : "click");
+      assert.deepEqual(await state(), before, "using the shortcut never changes character data");
+
+      if (width === 1280) {
+        const original = await page.evaluate(() => WorkspaceCharacters.getActive().id);
+        await page.reload();
+        await page.waitForFunction(() => window.WorkspaceCharacters?.getActive() && window.onboardingTour);
+        await verifySubclassShortcut(page, shortcut, info, "click");
+        await page.locator("#utility-menu-toggle").click();
+        await page.locator("#user-library-btn").click();
+        assert.equal(await page.locator("#user-library-category").inputValue(), "", "the normal menu still opens all categories");
+        await page.keyboard.press("Escape");
+        await page.locator("#utility-menu-toggle").click();
+        await page.locator("#switch-character-btn").click();
+        await page.locator("#workspace-home").getByRole("button", { name: "新增角色", exact: true }).click();
+        await page.getByRole("button", { name: "建立空白角色", exact: true }).click();
+        await page.waitForFunction(id => window.WorkspaceCharacters?.getActive() && WorkspaceCharacters.getActive().id !== id && window.onboardingTour, original);
+        await page.evaluate(value => applyStateObject(value), character);
+        await verifySubclassShortcut(page, page.locator("#subclass + button.subclass-help-button"), info, "click");
+      }
 
       if (width === 390) {
         const shared = new URL(url);
@@ -343,7 +388,7 @@ async function verifySubclassHelp(browser, url) {
       }
     } finally { await page.close(); }
   }
-  console.log("Subclass help: both roles, touch/mouse, keyboard, spotlight from add to menu to library, cancellation, saved values, level, missing work and share guards passed.");
+  console.log("Subclass help: both roles, touch/mouse, keyboard, guide cancellation, subclass shortcut across reload and characters, saved values, level, missing work and share guards passed.");
 }
 
 async function assertSheetCopy(page, stage) {
