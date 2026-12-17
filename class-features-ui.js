@@ -1563,6 +1563,29 @@ function createClassViewDivider(level) {
   return Object.assign(document.createElement("p"), { className: "class-view-divider", textContent: `以下是 ${level} 級以後的特性` });
 }
 
+// 私人能力逐項切換，保留原有選項節點及其事件，不改整頁的 SRD 篩選。
+function addFeatureReferences(root, classId) {
+  const byId = typeof privateFeatureReferences !== "undefined" && privateFeatureReferences[classId];
+  if (!byId) return;
+  root.querySelectorAll("section[data-feature-id], section[data-view-feature-id]").forEach(section => {
+    const references = byId[section.dataset.featureId || section.dataset.viewFeatureId];
+    if (!references) return;
+    if (references.reference || references.referenceEn) {
+      const heading = section.querySelector(":scope > h3");
+      const nodes = Array.from(section.childNodes).filter(node => node !== heading);
+      section.appendChild(createContentVersionView({ references, renderSite: site => site.append(...nodes) }));
+    }
+    if (references.intro) {
+      const intro = document.createElement("details");
+      intro.className = "class-rule-subsection";
+      const summary = document.createElement("summary");
+      summary.textContent = "子職簡介";
+      intro.append(summary, createContentVersionView({ references: references.intro }));
+      section.prepend(intro);
+    }
+  });
+}
+
 // 「特性」頁某個職業的能力段落（文字版）：from < 等級 ≤ to。
 function getClassViewFeatureSections(ctx, from, to) {
   const template = document.createElement("template");
@@ -1573,7 +1596,9 @@ function getClassViewFeatureSections(ctx, from, to) {
     const level = Number(section.dataset.featureLevel);
     if (level <= from || level > to) section.remove();
   });
-  return toClassViewText(panel.outerHTML);
+  const content = toClassViewText(panel.outerHTML);
+  addFeatureReferences(content, ctx.classId);
+  return content;
 }
 
 // ===== 角色的表格（兼職 C3，使用者 12-02）=====
@@ -2003,6 +2028,7 @@ function renderMulticlassFeatureContainer(entry, container) {
   template.innerHTML = highlightSpellNamesInClassFeature(getClassFeatureHtmlBeforeLevel(classFeatures[entry.classId], entry.level + 1, entry.subclassId));
   const abilities = template.content.querySelector('[data-class-feature-panel="class"]');
   container.replaceChildren(abilities || document.createTextNode("無資料"));
+  addFeatureReferences(container, entry.classId);
   // 屬性值提升（含傳奇恩惠）的專長格放在數值頁的隱藏收納處、頂層 ID（C5），這裡只畫戰鬥風格這類專長選單；屬性值提升段落只有文字。
   renderClassFeatChoices(entry.classId, spec => spec.type !== "level");
   renderMissionCantripChoices(container);
@@ -3749,6 +3775,7 @@ function updateClassFeature() {
   const hasMetamagic = getCharacterAppendixOwner("metamagic") !== "";
   const visibleHtml = getClassFeatureHtmlBeforeLevel(raw, level && !isNaN(level) ? parseInt(level) + 1 : Infinity, window.getSelectedSubclassId?.(selectedClass) || "");
   renderClassFeaturePanels(highlightSpellNamesInClassFeature(visibleHtml), output, creationOutput);
+  addFeatureReferences(output, selectedClass);
 
   renderBardMagicalDiscoveryControls();
   renderClassFeatChoices(selectedClass);

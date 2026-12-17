@@ -142,7 +142,16 @@ ${entries(ids, text)}
 
 function renderPrivateSpells(spells) {
   const data = [...spells.values()].filter(spell => spell.source === "private")
-    .map(spell => [spell.id, spellRules(spell), spellText(spell)]);
+    .map(spell => {
+      const text = spellText(spell);
+      for (const key of ["reference", "referenceEn"]) {
+        const block = spell[key];
+        if (!block?.body.trim()) continue;
+        text.references ??= {};
+        text.references[key] = { header: headerText(spell, { ...spell.site, ...block }), body: block.body };
+      }
+      return [spell.id, spellRules(spell), text];
+    });
   return data.length ? "\nconst privateSpellContent = " + JSON.stringify(data) + ";\n" : "";
 }
 

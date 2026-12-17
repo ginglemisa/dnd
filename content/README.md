@@ -93,12 +93,16 @@
 
 `content/private/` 只供本機使用，Git 僅保留子目錄的 `.gitkeep`。私人原文、名稱、筆記與基準不得提交或複製到公開檔案。新 worktree 不自帶這些資料。
 
-私人職業與子職沿用公開格式，省略 `srd`。私人法術尚未啟用，建置不讀取 `private/spells/`。私人職業與子職的 ID 基準是 `private/class-id-baseline.json`，與公開基準分開。
+私人職業與子職沿用公開格式，省略 `srd`。法術放在 `private/spells/`，標記 `source: private`。職業與法術的 ID 基準和公開基準分開保存。
+
+職業與子職給予的法術可用 `ritualOnly: true` 限制該來源只能以儀式施放，並用 `castAbility` 指定施法屬性。
+
+每次啟動狀態時重新選擇的效果使用 `stateChoice`。同一狀態的各組選擇分別以能力 ID 與選項 ID 存入角色，結束狀態時一併清除。休息後改選並保留的選項沿用 `options` 與 `changeOn`。
 
 ## 檢查與預覽
 
 在專案根目錄執行 `npm run build`。預覽公開內容用 `npm run build -- --public-only`，本機預覽用 `npm run dev`。測試網址須帶 `analytics=owner`，放在 `#` 前。
 
-`--public-only` 只限制產物。建置仍會驗證本機內容包，`--update-id-baseline` 也可能更新私人基準。先確認本機沒有無關的私人變更，公開提交只納入公開檔案。
+`--public-only` 與 `--stamp-version` 都只載入公開規則。要一起驗證本機內容包，請使用一般建置。
 
 只有確認 ID 或來源鍵變動符合預期且相容性已處理，才執行 `npm run build -- --update-id-baseline`。審查基準差異後重新建置，依影響用新角色與舊存檔核對。只提交公開來源和必要的公開基準，不提交產物。

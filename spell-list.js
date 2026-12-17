@@ -496,6 +496,12 @@ globalThis.SpellCatalog = (() => {
     return [...allReferenceSpells];
   }
 
+  // 私人查閱文字只隨本機內容包載入，和 SRD、角色施法資料分開。
+  function getPrivateReferences(spellOrId) {
+    const id = spellIdOf(spellOrId);
+    return Object.hasOwn(spellText, id) ? spellText[id].references : undefined;
+  }
+
   // SRD 版（法術詳情的「SRD 版」，SRD 5.2.1 繁中直譯）：spell-srd.generated.js 在第一次需要時才載入，離線版已內嵌。
   function hasSrdText(spellOrId) {
     const spellId = spellIdOf(spellOrId);
@@ -621,6 +627,7 @@ globalThis.SpellCatalog = (() => {
     getReferenceSpell,
     getAllReferenceSpells,
     getItemSpell,
+    getPrivateReferences,
     hasSrdText,
     loadSrdText,
     isConcentration,

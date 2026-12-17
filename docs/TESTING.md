@@ -26,9 +26,14 @@ npm test -- validate-spellbook.js validate-workspace.js
 
 子腳本參數不經 runner 轉送。先 `npm run build` 再直接執行，例如裝好 WebKit 後用 `node validate-workspace.js --webkit`。
 
+## 公開與私人規則回歸
+
+- `npm test` 先驗證本機 YAML，回歸階段使用公開產物，完成後恢復本機預覽。共用功能用虛構資料測試，乾淨的 checkout 不需私人包。單跑腳本則使用目前的產物。
+- `npm run test:isolation` 比較本機與公開建置的共用產物，並確認公開版私人檔為空白範本。這些命令共用產物，請依序執行。
+
 ## 私人 PDF 資源與唯一略過例外
 
-直式角色卡的範本與字型不公開。`npm test` 只自動補缺檔。要更新既有資源，用 `npm run assets:private`。來源由 `PRIVATE_PAGES_DIR` 指定或由[複製工具](../tools/copy-private-assets.js)尋找主要 checkout 旁的私人 repo，複製的檔案不提交。
+直式角色卡的範本與字型不隨公開 repo 提供，正式站部署時另行加入。`npm test` 只自動補缺檔。要更新既有資源，用 `npm run assets:private`。來源由 `PRIVATE_PAGES_DIR` 指定或由[複製工具](../tools/copy-private-assets.js)尋找主要 checkout 旁的私人 repo，複製的檔案不提交。
 
 確實無法取得私人資源時可用 `npm test -- --no-private-assets`。單跑腳本時設 `DND_NO_PRIVATE_ASSETS=1`。只略過依賴缺少的私人 PDF 資源的檢查，檔案齊全時不生效。回報實際略過範圍，其他失敗照常處理。
 

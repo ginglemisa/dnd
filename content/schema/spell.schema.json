@@ -186,7 +186,7 @@
       "additionalProperties": false
     },
     "en": { "$ref": "#/definitions/textBlock", "description": "SRD 英文原文，只供校對，建置不會送到網站。" },
-    "reference": { "$ref": "#/definitions/textBlock", "description": "私人法術的直譯參考，僅供校對，不輸出到網站。" },
-    "referenceEn": { "$ref": "#/definitions/textBlock", "description": "私人法術的英文原文，僅供校對，不輸出到網站。" }
+    "reference": { "$ref": "#/definitions/textBlock", "description": "私人法術的中文直譯，只在本機私人版顯示。" },
+    "referenceEn": { "$ref": "#/definitions/textBlock", "description": "私人法術的英文原文，只在本機私人版顯示。" }
   }
 }

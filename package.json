@@ -1,6 +1,8 @@
 {
   "scripts": {
     "build": "node tools/build.js",
+    "build:public": "node tools/build.js --public-only",
+    "test:isolation": "node tools/test-content-isolation.js",
     "dev": "node tools/dev-server.js",
     "perf": "node tools/performance/run.js",
     "test": "node tools/build.js && npm run check:types && npm run check:design && node --test tools/minify-site.test.js && node tools/run-validations.js",

@@ -11,6 +11,8 @@
     "class": { "$ref": "feature.schema.json#/definitions/id", "description": "所屬職業 ID。" },
     "name": { "type": "string", "minLength": 1, "description": "子職全名。" },
     "shortName": { "type": "string", "minLength": 1, "description": "標題後綴用的簡稱，顯示為「（簡稱子職）」。" },
+    "reference": { "$ref": "feature.schema.json#/definitions/privateReference", "description": "私人子職簡介的中文直譯。" },
+    "referenceEn": { "$ref": "feature.schema.json#/definitions/privateReference", "description": "私人子職簡介的英文原文。" },
     "spellcasting": {
       "type": "object",
       "additionalProperties": false,

@@ -130,6 +130,22 @@ function renderPrivateData(classes) {
     return classDef.pack !== "srd" || classDef.extendedBy || classDef.subclasses.some(subclass => subclass.pack !== "srd");
   });
   if (!ids.length) return PRIVATE_STUB;
+  // 查閱文字依職業與能力 ID 索引，不混入機制、跑團說明或公開 SRD。
+  const references = {};
+  for (const id of ids) {
+    const def = classes.get(id);
+    for (const owner of [def, ...def.subclasses]) {
+      if (owner.pack !== "private") continue;
+      for (const feature of owner.features) {
+        const { reference, referenceEn } = feature;
+        const intro = feature === owner.features[0] && (owner.reference || owner.referenceEn)
+          ? { reference: owner.reference, referenceEn: owner.referenceEn } : undefined;
+        if (!reference && !referenceEn && !intro) continue;
+        references[id] ??= {};
+        references[id][feature.id] = { reference, referenceEn, intro };
+      }
+    }
+  }
   const entries = renderEntries(classes, ids);
   const source = `// ${PRIVATE_OUTPUT_NAME}：由 npm run build 從私人內容包（content/private）產生，只在本機使用：
 // 不提交、不分享，上線建置與離線角色卡都不含這些內容。請勿手動修改。
@@ -147,7 +163,9 @@ ${entries.rulesSource}
 })();
 `;
   verifySource(PRIVATE_OUTPUT_NAME, source, entries, "const classFeatures = {}, classTabletopText = {}, classRules = {};\n");
-  return source;
+  return Object.keys(references).length
+    ? source + "const privateFeatureReferences = " + JSON.stringify(references) + ";\n"
+    : source;
 }
 
 // 寫入產生檔：publicClasses 為公開內容包（職業資料與 SRD 版），multiclassRules 為公開內容包的兼職規則，privateClasses 為含私人內容包的全部內容（null 時私人資料檔為空檔）；

@@ -8,7 +8,7 @@ const { equipmentRules } = require("./equipment");
 
 const { loadCoreRules } = require("../core-rules");
 // 只供職業頁與跑團說明使用的文字與排版欄位：機制資料不含這些欄位。
-const TEXT_FIELDS = new Set(["text", "tabletop", "summary", "attackSummary", "afterFeatChoice", "collapsible", "tables", "mount"]);
+const TEXT_FIELDS = new Set(["text", "reference", "referenceEn", "tabletop", "summary", "attackSummary", "afterFeatChoice", "collapsible", "tables", "mount"]);
 
 function stripText(value) {
   if (Array.isArray(value)) return value.map(stripText);

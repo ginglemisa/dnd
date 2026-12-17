@@ -1068,19 +1068,39 @@ function appendSpellDescContent(container, raw, appendText = (target, text) => t
   return container;
 }
 
-// 「網站版｜SRD 版」切換：法術詳情（法術頁、法術書、跑團與搜尋）用。
-// renderSite(container) 畫出網站版（各處原本的內容），每次開啟都先顯示網站版；SRD 版唯讀、沒有擲骰按鈕，
-// 第一次切換時才以 loadSrd() 載入譯文（回傳 { header?, html }，沒有時為 null，載入失敗時 reject）。
-// loadSrd 為 null 時只畫網站版；renderSite 為 null（只供查閱的法術）時只顯示 SRD 版。onChange(version) 在切換後呼叫。
-function createContentVersionView({ renderSite, loadSrd, onChange = null }) {
+// 私人查閱文字以純文字顯示，保留段落與換行，不解析 HTML 或擲骰語法。
+function createReferencePanel({ header, body }, english) {
+  const panel = document.createElement("div");
+  panel.className = "spell-version__srd";
+  if (header) {
+    const title = document.createElement("div");
+    title.className = "spell-version__srd-header";
+    title.innerText = header;
+    panel.appendChild(title);
+  }
+  const content = document.createElement("div");
+  content.className = "spell-version__srd-body";
+  if (english) content.lang = "en";
+  for (const paragraph of body.trim().split(/\n{2,}/)) {
+    const p = document.createElement("p");
+    p.innerText = paragraph;
+    content.appendChild(p);
+  }
+  panel.appendChild(content);
+  return panel;
+}
+
+// 預設顯示網站版。公開 SRD 版第一次切換時才載入，私人查閱版隨私人包提供。
+// 沒有網站版時直接顯示第一份查閱文字。onChange 供內容改變後重排視窗。
+function createContentVersionView({ renderSite, loadSrd, references, onChange = null }) {
   const view = document.createElement("div");
   view.className = "spell-version";
-  const site = document.createElement("div");
-  site.className = "spell-version__site";
-  if (renderSite) renderSite(site);
-  if (!loadSrd) {
-    view.appendChild(site);
-    return view;
+  const versions = [];
+  if (renderSite) {
+    const site = document.createElement("div");
+    site.className = "spell-version__site";
+    renderSite(site);
+    versions.push(["site", "網站版", site]);
   }
   const srd = document.createElement("div");
   srd.className = "spell-version__srd";
@@ -1111,16 +1131,21 @@ function createContentVersionView({ renderSite, loadSrd, onChange = null }) {
     }));
     onChange?.("srd");
   };
-  if (!renderSite) {
-    view.appendChild(srd);
-    void renderSrd();
+  if (loadSrd) versions.push(["srd", "SRD 版", srd]);
+  for (const [key, label] of [["reference", "中文直譯"], ["referenceEn", "英文原文"]]) {
+    const text = references?.[key];
+    if (text?.body.trim()) versions.push([key, label, createReferencePanel(text, key === "referenceEn")]);
+  }
+  if (versions.length <= 1) {
+    if (versions.length) view.appendChild(versions[0][2]);
+    if (loadSrd) void renderSrd();
     return view;
   }
   const tabs = document.createElement("div");
   tabs.className = "spell-version__tabs";
   tabs.setAttribute("role", "group");
   tabs.setAttribute("aria-label", "說明版本");
-  const buttons = [["site", "網站版"], ["srd", "SRD 版"]].map(([version, label]) => {
+  const buttons = versions.map(([version, label]) => {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "spell-version__tab";
@@ -1131,30 +1156,36 @@ function createContentVersionView({ renderSite, loadSrd, onChange = null }) {
   const separator = document.createElement("span");
   separator.setAttribute("aria-hidden", "true");
   separator.textContent = "｜";
-  tabs.append(buttons[0], separator, buttons[1]);
+  buttons.forEach((button, index) => {
+    if (index) tabs.appendChild(separator.cloneNode(true));
+    tabs.appendChild(button);
+  });
   const show = version => {
     buttons.forEach(button => {
       const active = button.dataset.spellVersion === version;
       button.classList.toggle("is-active", active);
       button.setAttribute("aria-pressed", String(active));
     });
-    site.hidden = version !== "site";
-    srd.hidden = version !== "srd";
+    versions.forEach(([key, , panel]) => { panel.hidden = version !== key; });
     if (version === "srd") void renderSrd();
   };
   buttons.forEach(button => button.addEventListener("click", () => {
     show(button.dataset.spellVersion);
     onChange?.(button.dataset.spellVersion);
   }));
-  show("site");
-  view.append(tabs, site, srd);
+  show(versions[0][0]);
+  view.append(tabs, ...versions.map(([, , panel]) => panel));
   return view;
 }
 
-// 法術詳情的版本切換。法術沒有 SRD 版（例如自創法術）時只畫網站版。
+// 法術詳情共用同一個入口，沒有查閱文字（例如自創法術）時只畫網站版。
 function createSpellVersionView(spellId, renderSite) {
   const hasSrd = window.SpellCatalog?.hasSrdText?.(spellId);
-  return createContentVersionView({ renderSite, loadSrd: hasSrd ? () => window.SpellCatalog.loadSrdText(spellId) : null });
+  return createContentVersionView({
+    renderSite,
+    loadSrd: hasSrd ? () => window.SpellCatalog.loadSrdText(spellId) : null,
+    references: window.SpellCatalog?.getPrivateReferences?.(spellId)
+  });
 }
 
 // 純 HTML 版的法術說明（目前只有苦痛魔爆的戲法設定使用）；需要可點的野獸資料時改用 appendSpellDescription。

@@ -118,7 +118,9 @@ async function main() {
   console.log(`開頁檢查通過（${((Date.now() - started) / 1000).toFixed(1)} 秒）：角色卡、法術頁、跑團模式、延遲載入的資料與其他頁面都正常。`);
 }
 
-main().catch(error => {
+module.exports = { TYPES };
+
+if (require.main === module) main().catch(error => {
   console.error(error.message || error);
   process.exit(1);
 });

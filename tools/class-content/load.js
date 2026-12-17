@@ -379,6 +379,9 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
   }
   const sources = [{ owner: classDef, features: classDef.features }, ...classDef.subclasses.map(subclass => ({ owner: subclass, features: subclass.features }))];
   for (const { owner, features } of sources) {
+    if ((owner.reference || owner.referenceEn) && (owner.pack !== "private" || !features[0]?.id)) {
+      errors.push(owner.file + "：子職簡介只適用於第一項能力有 ID 的私人子職");
+    }
     const available = owner === classDef ? sources.flatMap(source => source.features) : [...classDef.features, ...features];
     let previousLevel = 0;
     features.forEach((feature, index) => {
@@ -388,6 +391,9 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
       if (feature.level > classDef.maxLevel) errors.push(`${where}：等級超過職業的 maxLevel ${classDef.maxLevel}`);
       if (owner !== classDef && feature.level < classDef.subclassLevel) errors.push(`${where}：子職能力等級低於 subclassLevel`);
       if (owner !== classDef && feature.type) errors.push(`${where}：子職能力不可使用 type`);
+      if ((feature.reference || feature.referenceEn) && (owner.pack !== "private" || !feature.id)) {
+        errors.push(where + "：reference、referenceEn 只適用於有 ID 的私人能力");
+      }
       if (feature.id) claim(featureIds, feature.id, where, "能力 ID");
       (feature.advantage || []).filter(target => !loadRollModeTargets().includes(target))
         .forEach(target => errors.push(`${where}：advantage 的「${target}」不是技能 ID、「先攻」或「力量豁免」等豁免`));
