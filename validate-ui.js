@@ -6709,14 +6709,24 @@ async function verifyAutoCalculatedChecks(browser, url) {
     await page.evaluate(() => fillSaves());
     assert.deepEqual(await values(["prof-wis", "prof-dex", "save-wis"]), [true, true, "+3"], "calculating no longer clears save ticks");
 
-    // Changing class swaps only the class saves; picking no class changes nothing.
+    // Swapping classes keeps manual ticks. Returning to 待選 clears all six saves once.
     await set("class", "fighter");
     assert.deepEqual(await values(["prof-str", "prof-con", "prof-dex", "prof-int", "prof-wis"]), [true, true, false, false, true], "class swap keeps the manual tick");
     assert.deepEqual(await values(["save-str", "save-dex", "save-wis"]), ["+4", "+3", "+3"]);
+    const saveTicks = ["prof-str", "prof-dex", "prof-con", "prof-int", "prof-wis", "prof-cha"];
+    for (const id of ["prof-dex", "prof-int", "prof-cha"]) await tick(id);
+    assert.deepEqual(await values(saveTicks), [true, true, true, true, true, true]);
     await set("class", "");
-    assert.deepEqual(await values(["prof-str", "prof-con", "prof-wis"]), [true, true, true], "no class leaves save ticks alone");
+    assert.deepEqual(await values(saveTicks), [false, false, false, false, false, false], "clearing the class resets all save ticks");
+    assert.deepEqual(await values(["save-str", "save-dex", "save-con", "save-int", "save-wis", "save-cha"]), ["+2", "+3", "+2", "+1", "+1", "-1"]);
+    await tick("prof-int");
+    await set("class", "");
+    assert.equal(await value("prof-int"), true, "remaining at 待選 keeps new manual ticks");
+    await set("class", "fighter");
+    assert.deepEqual(await values(saveTicks), [true, false, true, true, false, false], "reselecting the same class restores its saves");
+    await set("class", "");
     await set("class", "cleric");
-    assert.deepEqual(await values(["prof-str", "prof-con", "prof-wis", "prof-cha"]), [false, false, true, true], "the previous class is still removed after a blank pick");
+    assert.deepEqual(await values(saveTicks), [false, false, false, false, true, true], "only the newly selected class grants saves");
 
     // Class options with a check bonus apply immediately, and saved data holds the new numbers.
     assert.equal(await value("skill-宗教"), "+1");

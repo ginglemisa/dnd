@@ -227,13 +227,16 @@ function applyClassSaveProficiencies() {
   saveProficiencyClass = selectedClass;
 }
 
-// 換職業：移除舊職業給的豁免熟練、勾上新職業的，玩家另外勾的保留；選回空白職業時不動。
+// 直接換職業時保留玩家和自訂內容額外勾選的豁免熟練；改回「待選」時清除六項勾選。
 function syncClassSaveProficiencies() {
   if (!derivedChecksReady || characterStateLoadDepth) return;
   const selectedClass = getCharacterStartingClassEntry()?.classId || "";
-  if (!selectedClass || selectedClass === saveProficiencyClass) return;
-  // 自訂內容（專長）給的豁免熟練留著。
-  getClassSaveProficiencies(saveProficiencyClass).filter(ability => !userGrantedSaves.has(ability)).forEach(ability => {
+  if (selectedClass === saveProficiencyClass) return;
+  const savesToClear = selectedClass
+    ? getClassSaveProficiencies(saveProficiencyClass).filter(ability => !userGrantedSaves.has(ability))
+    : SAVE_ABILITY_IDS;
+  if (!selectedClass) userTickedSaves.clear();
+  savesToClear.forEach(ability => {
     const checkbox = document.getElementById("prof-" + ability);
     if (checkbox) checkbox.checked = false;
   });

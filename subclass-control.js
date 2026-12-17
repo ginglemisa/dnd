@@ -7,7 +7,7 @@
   function renderDetails(body) {
     const aside = document.createElement("p");
     const emphasis = document.createElement("em");
-    emphasis.textContent = "我們也想多放幾個，但沒辦法，創站時選了守序善良。";
+    emphasis.textContent = "我們也想多放幾個，但密斯特拉女神正透過魔網監控版權，而我們創站時選了守序善良。";
     aside.appendChild(emphasis);
     const instructions = document.createElement("p");
     instructions.textContent = "如果你有其他子職的資料，可以自行新增，儲存後即可在角色卡上選用。";

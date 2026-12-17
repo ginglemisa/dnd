@@ -247,7 +247,7 @@ async function verifySubclassMenuGuide(page, trigger, info, width) {
 async function verifySubclassHelp(browser, url) {
   const paragraphs = [
     "本站僅內建官方公開授權的子職（SRD 5.2.1）。大多數子職收錄於付費規則書中，未開放自由轉載。",
-    "我們也想多放幾個，但沒辦法，創站時選了守序善良。",
+    "我們也想多放幾個，但密斯特拉女神正透過魔網監控版權，而我們創站時選了守序善良。",
     "如果你有其他子職的資料，可以自行新增，儲存後即可在角色卡上選用。"
   ];
   const character = {
