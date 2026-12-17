@@ -399,7 +399,7 @@ const shortener = {
           return shareError(400, "invalid_share", corsHeaders());
         }
         try {
-          body = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+          body = JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes));
         } catch {
           return shareError(400, "invalid_share", corsHeaders());
         }
