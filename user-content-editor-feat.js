@@ -29,11 +29,12 @@ const createUserEditorFeat = ({
   catalogs: { backgroundsUsingFeat },
   writes: { refreshSheet, commitFeat },
   fields: {
+    foldEditor,
     readResolutionField, writeFailureMessage, counters, counter, createFieldErrorSummary, fieldMessages, attachFieldMessage,
     setFieldMessage, textInput, englishNameField, numberInput, labeled, closeNameTips, attachNameTips, selectInput,
     createCombinedUsesEditor, choice, compactCheck, stripText, addSelect
   },
-  grantEditor: { grantExpanders, createGrantEditor },
+  grantEditor: { grantExpanders, createGrantEditor, createWorkStateEditor },
   featureEditor: { createFeatureOptionEditor, createModeConditionEditor },
   spellEditor: { createSpellGrantEditor },
   actionEditor: { defaultStateChoices, createFeatureStateEditor, createStateGrantEditor, createHintEditor, createActionUpgradesEditor }
@@ -145,7 +146,7 @@ const createUserEditorFeat = ({
       addEffect.disabled = effectRows.length >= LIMITS.effects || remaining <= 0;
       effectLimitNote.textContent = remaining <= 0 ? budgetMessage() : `最多 ${LIMITS.effects} 段規則文字`;
       effectLimitNote.hidden = !addEffect.disabled;
-      actionRows.forEach((row, index) => { row.legend.textContent = `跑團按鈕 ${index + 1}`; });
+      actionRows.forEach((row, index) => { row.legend.textContent = `跑團快捷按鈕 ${index + 1}`; });
       addAction.disabled = actionRows.length >= LIMITS.actions;
       actionLimitNote.hidden = !addAction.disabled;
     }
@@ -176,7 +177,7 @@ const createUserEditorFeat = ({
       row.remove = remove;
       name.required = true;
       text.required = true;
-      const textField = labeled("規則內文（必填）", text, row.textCounter.output);
+      const textField = labeled("說明內容（必填）", text, row.textCounter.output);
       attachNameTips(textField, text, { kind: "text", grantKeys: grantKeysOf });
       fieldset.append(legend, labeled("小標題（必填）", name, nameCounter.output), textField, row.hintEditor.box, remove);
       effectList.appendChild(fieldset);
@@ -227,7 +228,7 @@ const createUserEditorFeat = ({
       };
       dice.addEventListener("input", updateDicePreview);
       updateDicePreview();
-      const use = choice("checkbox", { id: `user-feat-action-use-${index}`, checked: value.useResource === true, text: "使用時扣 1 次次數資源" });
+      const use = choice("checkbox", { id: `user-feat-action-use-${index}`, checked: value.useResource === true, text: "使用時消耗 1 次" });
       const resolutionEditor = globalScope.TabletopResolutionEditor.create(value.resolution);
       const condition = createModeConditionEditor({ id: `user-feat-action-${index}`, value: value.modeCondition,
         getModeSources, onModeChange: syncModes });
@@ -248,7 +249,7 @@ const createUserEditorFeat = ({
       const labelField = labeled("按鈕名稱", label, labelCounter.output);
       // (i)：按鈕名稱只能用給予選的值；骰式列出骰式能用的名稱（點了插在游標位置，手機上不必打大括號）。
       attachNameTips(labelField, label, { kind: "label", grantKeys: () => grantEditor.keys() });
-      grid.append(labeled("分頁", mode), labelField, labeled("幾級起出現", level));
+      grid.append(labeled("動作類型", mode), labelField, labeled("顯示所需角色等級", level));
       const diceField = labeled("骰式（選填）", dice, diceCounter.output);
       attachNameTips(diceField, dice, { kind: "dice" });
       diceField.append(dicePreview, diceReminder);
@@ -310,8 +311,9 @@ const createUserEditorFeat = ({
     conditionTools.append(conditionEmpty, addCondition, conditionLimitNote);
     prerequisiteBox.append(modeRow, conditionList, conditionTools);
     const prerequisiteNote = element("p", "user-content-note", "只有通用專長與傳奇恩惠能設定先決條件。");
-    content.append(prerequisiteBox, prerequisiteNote);
     let conditionRows = [];
+    const prerequisite = foldEditor(prerequisiteBox, () => conditionRows.length ? conditionRows.length + " 項" : "");
+    content.append(prerequisite, prerequisiteNote);
 
     function syncConditions() {
       modeRow.hidden = conditionRows.length < 2;
@@ -386,7 +388,7 @@ const createUserEditorFeat = ({
 
     function syncPrerequisite() {
       const allowed = ["general", "epic"].includes(fields.type.value);
-      prerequisiteBox.hidden = !allowed;
+      prerequisite.hidden = !allowed;
       prerequisiteNote.hidden = allowed;
     }
 
@@ -401,14 +403,14 @@ const createUserEditorFeat = ({
 
     // ── 選擇（只存資料，角色卡先不顯示） ──
     const choiceBox = element("fieldset", "user-content-box user-content-compact user-content-choice-box");
-    choiceBox.appendChild(element("legend", "", "選擇記錄（選填）"));
+    choiceBox.appendChild(element("legend", "", "選擇備註（僅供記錄）"));
     const groupList = element("div", "user-content-groups");
     let groupRows = [];
     const choiceMenu = addSelect("user-feat-choice-add", "＋ 新增選擇", Object.entries(CHOICE_KINDS), kind => addGroupRow(null, true, kind));
     const groupLimitNote = element("span", "user-content-note", `最多 ${CHOICE_GROUPS_MAX} 組`);
     const groupTools = element("div", "user-content-tools");
     groupTools.append(choiceMenu, groupLimitNote);
-    choiceBox.append(groupList, groupTools, element("p", "user-content-note", "這裡的內容只做記錄，角色卡不會顯示，也不會計算。"));
+    choiceBox.append(groupList, groupTools, element("p", "user-content-note", "這裡只記錄選擇規則，角色卡不會顯示或套用。要讓玩家實際挑選，請使用「玩家選項」。"));
     // 給予法術（5b）：放在「給予」下面；說明的「{專長名稱}」跟著名稱欄。
     let modesReady = false;
     function syncModes() {
@@ -431,7 +433,7 @@ const createUserEditorFeat = ({
     };
     fields.name.addEventListener("input", syncSpellNote);
     syncSpellNote();
-    content.append(choiceBox, optionEditor.box);
+    content.append(optionEditor.box);
     modesReady = true;
     fields.name.addEventListener("input", syncModes);
     syncModes();
@@ -509,7 +511,7 @@ const createUserEditorFeat = ({
       items.setAttribute("aria-label", "自訂清單");
       fromWraps.list = items;
       const spellClass = selectInput(`user-feat-group-spell-class-${index}`, spellClassIds().map(id => [id, classLabel(id)]), value.spellClass || "wizard");
-      spellClass.setAttribute("aria-label", "哪個職業的法術表");
+      spellClass.setAttribute("aria-label", "哪個職業的法術清單");
       if (value.spellClass && !spellClassIds().includes(value.spellClass)) {
         spellClass.appendChild(new Option(`${value.spellClass}（不在清單）`, value.spellClass));
         spellClass.value = value.spellClass;
@@ -563,7 +565,7 @@ const createUserEditorFeat = ({
     const effectSection = element("section", "user-content-section");
     const effectHead = element("div", "user-content-section__head");
     const totals = element("span", "user-content-counter user-content-totals");
-    const rulesTitle = element("h3", "user-content-section__title", "規則文字（顯示給玩家）");
+    const rulesTitle = element("h3", "user-content-section__title", "專長說明");
     rulesTitle.id = "user-feat-rules-heading";
     effectSection.setAttribute("aria-labelledby", rulesTitle.id);
     effectHead.append(rulesTitle, totals);
@@ -572,32 +574,33 @@ const createUserEditorFeat = ({
       element("p", "", "空一行可分段，行首加「- 」可列出清單，用 ** 包住文字可顯示粗體。跑團時，{感知} 會顯示為角色的數值。可用名稱見內文旁的提示。"));
     effectSection.appendChild(effectHead);
     const effectList = element("div", "user-content-list");
-    const addEffect = element("button", "user-content-add", "＋新增一段規則");
+    const addEffect = element("button", "user-content-add", "＋ 新增說明段落");
     addEffect.type = "button";
     addEffect.addEventListener("click", () => addEffectRow(undefined, true));
     const effectLimitNote = element("span", "user-content-note");
     const effectTools = element("div", "user-content-tools");
     effectTools.append(addEffect, effectLimitNote);
-    effectSection.append(effectList, effectTools, formatHelp);
+    effectSection.append(element("p", "user-content-note", "說明供玩家閱讀。需要角色卡自動計算時，請在「角色卡設定」新增效果。"), effectList, effectTools, formatHelp);
     const jumps = element("div", "user-content-tools");
     jumps.setAttribute("role", "group");
     jumps.setAttribute("aria-label", "前往專長編輯區塊");
-    for (const [label, section] of [["編寫玩家閱讀的規則", effectSection], ["設定角色卡自動給予", grantBox]]) {
+    for (const [label, section] of [["編寫玩家閱讀的規則", effectSection], ["設定自動套用的效果", grantBox]]) {
       const jump = element("button", "user-content-add", label);
       jump.type = "button";
       section.tabIndex = -1;
       jump.addEventListener("click", () => {
+        if (section === grantBox) grantBox.open = true;
         section.focus({ preventScroll: true });
         section.scrollIntoView({ block: "start" });
       });
       jumps.appendChild(jump);
     }
-    repeatable.row.after(jumps, effectSection);
-    effectSection.after(grantBox, spellEditor.box);
+    prerequisiteNote.after(jumps, effectSection);
+    effectSection.after(element("h3", "user-content-section__title", "角色卡設定"), grantBox, spellEditor.box);
 
     // 勾選次數資源後再設定上限及恢復。
     const resourceBox = element("fieldset", "user-content-box user-content-resource");
-    resourceBox.appendChild(element("legend", "", "次數資源（選填）"));
+    resourceBox.appendChild(element("legend", "", "使用次數（選填）"));
     const resourceEnabled = choice("checkbox", { id: "user-feat-resource-enabled", checked: Boolean(draft.resource), text: "這個專長有使用次數" });
     const resourceFields = element("div", "user-content-resource-fields");
     const usesKind = draft.resource?.uses.kind || "fixed";
@@ -609,7 +612,7 @@ const createUserEditorFeat = ({
       value: kind, checked: kind === usesKind, text, extra });
     const usesRows = [
       usesRadio("fixed", "固定", [usesCount, "次"]),
-      usesRadio("proficiency", "等於熟練加值"),
+      usesRadio("proficiency", "依熟練加值決定"),
       usesRadio("ability", "等於", [usesAbility, "調整值（至少 1）"]),
       ...combinedUsesKinds.map(([kind, label]) => usesRadio(kind, label))
     ];
@@ -635,7 +638,11 @@ const createUserEditorFeat = ({
       ...defaultStateChoices()
     ];
     const stateGrantEditor = createStateGrantEditor({ prefix: "user-feat", nextIndex: () => ++fieldSequence, value: draft.stateGrants, stateChoices: featStateChoices });
-    content.append(resourceBox, stateEditor.box, stateGrantEditor.box);
+    const workState = createWorkStateEditor(existing?.workState);
+    content.append(element("h3", "user-content-section__title", "跑團設定"),
+      foldEditor(resourceBox, () => !resourceEnabled.input.checked ? ""
+        : usesRows[0].input.checked ? usesCount.value + " 次" : resourceLabel.value.trim() || "依規則計算"),
+      stateEditor.box, workState.box, stateGrantEditor.box);
     function syncResourceControls() {
       const enabled = resourceEnabled.input.checked;
       resourceFields.hidden = !enabled;
@@ -653,17 +660,18 @@ const createUserEditorFeat = ({
     usesRows.forEach(({ input }) => input.addEventListener("change", syncResourceControls));
 
     const actionSection = element("section", "user-content-section");
-    actionSection.append(element("h3", "user-content-section__title", "跑團按鈕（選填）"),
-      element("p", "user-content-note", "填寫骰式後，跑團說明會多一個擲骰按鈕。"));
+    actionSection.append(element("h3", "user-content-section__title", "跑團快捷按鈕（選填）"),
+      element("p", "user-content-note", "在跑團模式的「行動」頁新增快捷按鈕。填寫骰式後可以擲骰，也能設定使用時消耗次數。"));
     const actionList = element("div", "user-content-list");
-    const addAction = element("button", "user-content-add", "＋新增跑團按鈕");
+    const addAction = element("button", "user-content-add", "＋ 新增快捷按鈕");
     addAction.type = "button";
     addAction.addEventListener("click", () => addActionRow(null, true));
     const actionLimitNote = element("span", "user-content-note", `最多 ${LIMITS.actions} 個按鈕`);
     const actionTools = element("div", "user-content-tools");
     actionTools.append(addAction, actionLimitNote);
     actionSection.append(actionList, actionTools);
-    content.appendChild(actionSection);
+    content.append(foldEditor(actionSection, () => actionRows.length ? actionRows.length + " 個" : ""),
+      foldEditor(choiceBox, () => groupRows.length ? groupRows.length + " 組" : ""));
 
     if (existing) {
       const remove = element("button", "user-content-delete", "刪除這個專長");
@@ -931,7 +939,7 @@ const createUserEditorFeat = ({
       } else if (externalChange) {
         const deleted = externalChange === "deleted";
         notice.append(element("strong", "", `ⓘ ${deleted ? "這個專長剛在其他分頁刪除了" : "這個專長剛在其他分頁儲存過"}`),
-          element("span", "", `你可以繼續編輯；按「儲存專長」時會再詢問你要放棄這裡的修改，還是${deleted ? "把它存回去" : "覆蓋另一個分頁存的內容"}。`));
+          element("span", "", `你可以繼續編輯；按「儲存專長」時會再詢問你要放棄這裡的修改，還是${deleted ? "重新儲存" : "覆蓋另一個分頁存的內容"}。`));
       }
       notice.hidden = !unreadable && !externalChange;
       dialogControls?.setConfirmDisabled?.(unreadable);
@@ -944,9 +952,9 @@ const createUserEditorFeat = ({
       return globalScope.AppDialog.requestDecision({
         title: deleted ? "這個專長已在其他分頁刪除，要怎麼處理？" : "這個專長已在其他分頁修改過，要怎麼處理？",
         message: deleted
-          ? `你在編輯「${base.name}」的時候，另一個分頁刪除了它。\n\n放棄我的修改：關掉這個視窗，不留下這個專長。\n存回去：用這裡的內容把它存回去。\n\n按 ✕ 回到編輯。`
-          : `你在編輯「${base.name}」的時候，另一個分頁儲存了它。\n\n放棄我的修改：關掉這個視窗，改用另一個分頁存的內容。\n覆蓋：用這裡的內容取代另一個分頁存的內容。\n\n按 ✕ 回到編輯。`,
-        actions: [{ label: "放棄我的修改", value: "discard" }, deleted ? { label: "存回去", intent: "primary", value: "keep" } : { label: "覆蓋", intent: "danger", value: "keep" }]
+          ? `你在編輯「${base.name}」的時候，另一個分頁刪除了它。\n\n放棄這次修改：關掉這個視窗，不留下這個專長。\n重新儲存：用這裡的內容重新儲存。\n\n按 ✕ 回到編輯。`
+          : `你在編輯「${base.name}」的時候，另一個分頁儲存了它。\n\n放棄這次修改：關掉這個視窗，改用另一個分頁存的內容。\n覆蓋其他分頁的修改：保留這裡的內容。\n\n按 ✕ 回到編輯。`,
+        actions: [{ label: "放棄這次修改", value: "discard" }, deleted ? { label: "重新儲存", intent: "primary", value: "keep" } : { label: "覆蓋其他分頁的修改", intent: "danger", value: "keep" }]
       });
     }
 
@@ -987,7 +995,7 @@ const createUserEditorFeat = ({
           };
           if (session.libraryStatus !== "ok") return refuse(session.libraryStatus);
           const feat = readDraft();
-          if (!feat) return false;
+          if (!feat || !workState.apply(feat)) return false;
           let expectedRevision;
           if (base) {
             // 先重讀那一格：其他分頁在編輯期間改了或刪了這一筆（就算沒收到 storage 事件）時先問。

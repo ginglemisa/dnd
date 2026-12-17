@@ -16,6 +16,7 @@ const createUserEditorFeatures = ({
   },
   effects: { element },
   fields: {
+    foldEditor,
     tableCellFromInput, counter, fieldMessages, attachFieldMessage, setFieldMessage, textInput, numberInput,
     labeled, attachNameTips, selectInput, choice, compactLine, compactCheck
   },
@@ -29,7 +30,7 @@ const createUserEditorFeatures = ({
   function createClassFeatureGrantEditor({ prefix, value }) {
     let fieldIndex = 0;
     const editor = createGrantEditor({ prefix, nextIndex: () => ++fieldIndex, grants0: value.grants || {}, hideGrantLine: value.hideGrantLine === true,
-      grantLineText: "在職業頁列出給予摘要（僅影響顯示）", baseNote: "達到這項能力的職業等級才生效。", pickNote: "角色在職業頁這項能力下方選。",
+      grantLineText: "在職業頁顯示效果摘要", baseNote: "達到這項能力的職業等級才生效。", pickNote: "角色在職業頁這項能力下方選。",
       allowGrant: classFeatureAllowsGrant, allowUserEquipment: false, perLevelHpNote: "每級加值依這個職業的等級計算。" });
     return withGrantFieldValidation({ ...editor, read: flag => editor.read(flag, value.grants) }, { revealGrant: true });
   }
@@ -75,7 +76,7 @@ const createUserEditorFeatures = ({
   function createClassSpellGrantEditor({ prefix, value, minLevel, getLocalResources, modeOptions }) {
     let fieldIndex = 0;
     const editor = createSpellGrantEditor({ prefix, kind: "class", value, minLevel, getLocalResources, modeOptions, nextIndex: () => ++fieldIndex,
-      noteText: "達到這項能力的職業等級才生效。", spellLineText: "在職業頁顯示「給予法術」那一行" });
+      noteText: "達到這項能力的職業等級才生效。", spellLineText: "在職業頁顯示「獲得的法術」那一行" });
     return withGrantFieldValidation(editor);
   }
 
@@ -117,7 +118,7 @@ const createUserEditorFeatures = ({
   function createClassAlchemyEditor(prefix, index, value) {
     const box = element("div", "user-content-box user-content-compact");
     const toggle = choice("checkbox", { id: `${prefix}-alchemy-enabled-${index}`, checked: Boolean(value), text: "調製藥劑" });
-    const templateError = "請至少為一個方案選擇成品模板。";
+    const templateError = "請至少為一個方案選擇製作物品的範本。";
     const message = attachFieldMessage(toggle.input);
     const missingHint = element("p", "user-content-note", "也可取消勾選「調製藥劑」。");
     const bank = selectInput(`${prefix}-alchemy-bank-${index}`, Object.entries(CLASS_ALCHEMY_BANKS), value?.bank || "none");
@@ -127,7 +128,7 @@ const createUserEditorFeatures = ({
     attachFieldMessage(minLevel);
     const selected = labeled("最低法術環階", minLevel);
     const settings = element("div", "user-content-list");
-    settings.append(element("p", "user-content-note", "至少要有一個設定成品模板的方案。角色須先學會方案，才能調製。"),
+    settings.append(element("p", "user-content-note", "請至少為一個方案選擇物品範本。角色學會該方案後才能調製。"),
       labeled("可用的法術位", bank), selected);
     box.append(toggle.row, message, missingHint, settings);
     let hasOptionSet = false;
@@ -258,10 +259,10 @@ const createUserEditorFeatures = ({
     let items = [];
     let enabled = Boolean(set0);
     const wrap = element("div", "user-subclass-optionset-wrap");
-    const addSet = element("button", "user-content-add user-subclass-optionset__add", "＋ 加上選項清單，讓玩家挑選");
+    const addSet = element("button", "user-content-add user-subclass-optionset__add", "＋ 新增玩家選項");
     addSet.type = "button";
     const box = element("fieldset", "user-content-box user-content-compact user-subclass-optionset");
-    box.appendChild(element("legend", "", "選項清單"));
+    box.appendChild(element("legend", "", "玩家選項"));
     const radio = (mode, text) => {
       const label = element("label", "user-content-tick");
       const input = document.createElement("input");
@@ -274,13 +275,13 @@ const createUserEditorFeatures = ({
       label.append(input, document.createTextNode(text));
       return { label, input };
     };
-    const singleRadio = radio("single", "只選 1 項");
-    const learnRadio = radio("learn", "自訂項數");
+    const singleRadio = radio("single", "單選");
+    const learnRadio = radio("learn", "指定可選數量");
     const ticks = element("div", "user-content-ticks");
     ticks.append(singleRadio.label, learnRadio.label);
-    const kindLine = compactLine("玩家能選幾項？", ticks);
+    const kindLine = compactLine("可選數量", ticks);
     kindLine.line.setAttribute("role", "radiogroup");
-    kindLine.line.setAttribute("aria-label", "玩家能選幾項？");
+    kindLine.line.setAttribute("aria-label", "可選數量");
     kindLine.line.classList.add("user-subclass-optionset__kind");
     kindLine.line.hidden = singleOnly;
     const armorToggle = armorModes ? choice("checkbox", { id: `${prefix}-armor-mode-${index}`, checked: Boolean(value.armorMode), text: "把選項設為護甲模式" }) : null;
@@ -289,8 +290,8 @@ const createUserEditorFeatures = ({
     if (armorTarget) attachFieldMessage(armorTarget);
     const armorTargetField = armorTarget && labeled("可用護甲", armorTarget);
     const changeOn = selectInput(`${prefix}-optionset-change-${index}`, Object.entries(OPTION_CHANGE_LABELS), set0?.changeOn || (singleOnly ? "never" : "rest"));
-    changeOn.setAttribute("aria-label", "改選時機");
-    const changeLine = compactLine("改選時機", changeOn);
+    changeOn.setAttribute("aria-label", "何時可以更換選項");
+    const changeLine = compactLine("何時可以更換選項", changeOn);
     let sheet = set0?.sheet;
     const showOnSheet = choice("checkbox", { id: `${prefix}-optionset-sheet-${index}`, checked: sheet === true,
       text: "讓玩家在數值頁直接選擇" });
@@ -314,17 +315,17 @@ const createUserEditorFeatures = ({
       attachFieldMessage(changeOn);
       changeLine.line.appendChild(fieldMessages.get(changeOn));
     }
-    const countKind = selectInput(`${prefix}-optionset-count-kind-${index}`, [["fixed", "固定項數"], ["table", "依等級表調整"]],
+    const countKind = selectInput(`${prefix}-optionset-count-kind-${index}`, [["fixed", "固定項數"], ["table", "依等級成長表調整"]],
       isPlainObject(set0?.count) ? "table" : "fixed");
-    countKind.setAttribute("aria-label", "項數設定");
+    countKind.setAttribute("aria-label", "可選數量的計算方式");
     const countNumber = numberInput(`${prefix}-optionset-count-${index}`, Number.isInteger(set0?.count) ? set0.count : 1, 1, SUBCLASS_LIMITS.learnOptions[1]);
     countNumber.setAttribute("aria-label", "選幾項");
     const countColumn = selectInput(`${prefix}-optionset-column-${index}`, [], "");
-    countColumn.setAttribute("aria-label", "決定可選項數的等級表欄位");
+    countColumn.setAttribute("aria-label", "決定可選項數的等級成長表欄位");
     attachFieldMessage(countColumn);
     const countUnit = element("span", "user-content-choice-text", "項");
     const countNote = element("span", "user-content-note user-subclass-optionset__levels");
-    const countLine = compactLine("項數設定", countKind, countNumber, countUnit, countColumn, countNote);
+    const countLine = compactLine("可選數量的計算方式", countKind, countNumber, countUnit, countColumn, countNote);
     [countNumber, countColumn].forEach(input => countLine.line.appendChild(fieldMessages.get(input)));
     const modeNote = element("div", "user-subclass-optionset__guide");
     const craftingSettings = element("div", "user-content-name-row");
@@ -342,7 +343,7 @@ const createUserEditorFeatures = ({
     const addItem = element("button", "user-content-add", "＋ 新增選項");
     addItem.id = `${prefix}-optionset-add-${index}`;
     addItem.type = "button";
-    const removeSet = element("button", "user-content-item__remove", "移除整份清單");
+    const removeSet = element("button", "user-content-item__remove", "移除所有選項");
     removeSet.type = "button";
     const tools = element("div", "user-content-tools");
     tools.append(addItem, removeSet);
@@ -351,7 +352,12 @@ const createUserEditorFeatures = ({
     box.appendChild(modeNote);
     if (createTemplateEditor) box.appendChild(craftingSettings);
     box.append(listHead, list, tools, textTotal);
-    wrap.append(addSet, box);
+    const optionsFold = foldEditor(box, () => {
+      if (!enabled) return "";
+      const count = learnRadio.input.checked ? countKind.value === "table" ? "" : countNumber.value : "1";
+      return items.length + " 項" + (count ? "選 " + count : "，依等級決定數量");
+    }, "玩家在角色卡選擇後，會自動套用所選項目的效果。");
+    wrap.append(addSet, optionsFold);
     if (alchemy) wrap.appendChild(alchemy.box);
     const mode = () => learnRadio.input.checked ? "learn" : "single";
     const usingArmorMode = () => mode() === "single" && armorToggle?.input.checked === true;
@@ -363,7 +369,7 @@ const createUserEditorFeatures = ({
       const previous = countColumn.value || (isPlainObject(set0?.count) ? String(set0.count.column) : "");
       const numberColumns = editorTable().filter(column => column.kind === "number");
       countColumn.replaceChildren(...(numberColumns.length ? numberColumns.map(column => new Option(column.label, String(column.n)))
-        : [new Option("等級表沒有數字欄", "")]));
+        : [new Option("等級成長表沒有數字欄", "")]));
       if (previous && !numberColumns.some(column => String(column.n) === previous)) countColumn.appendChild(new Option("（這一欄已不在或不是數字）", previous));
       countColumn.value = previous && Array.from(countColumn.options).some(option => option.value === previous) ? previous : countColumn.options[0]?.value || "";
       const column = numberColumns.find(item => String(item.n) === countColumn.value);
@@ -409,7 +415,7 @@ const createUserEditorFeatures = ({
         modeNote.textContent = `玩家從 ${items.length} 項中選 1 項，角色卡只會套用該項的效果。`;
       }
       if (hasChoice && (usingArmorMode() || mode() === "learn")) {
-        modeNote.appendChild(element("strong", "", "儲存後會移除各選項的專長與戲法設定。要保留設定，請選「只選 1 項」並取消護甲模式。"));
+        modeNote.appendChild(element("strong", "", "儲存後會移除各選項的專長與戲法設定。要保留設定，請選「單選」並取消護甲模式。"));
       }
     }
 
@@ -474,7 +480,8 @@ const createUserEditorFeatures = ({
     }
     function setEnabled(on, focus = false) {
       enabled = on;
-      box.hidden = !on;
+      optionsFold.hidden = !on;
+      optionsFold.open = on;
       addSet.hidden = on;
       if (on && !items.length) {
         addOptionItem(null);
@@ -529,7 +536,7 @@ const createUserEditorFeatures = ({
         if (!grantEditor) {
           grantEditor = createGrantEditor({ prefix: `${prefix}-o${itemIndex}`, nextIndex, grants0: current.grants || {}, fixedOnly: true, strictFixedChoices,
             ...(strictFixedChoices ? { allowGrant: classOptionAllowsGrant } : {}),
-            legend: "角色卡自動套用的效果", addLabel: "＋ 選擇效果",
+            inline: true, legend: "角色卡自動套用的效果", addLabel: "＋ 選擇效果",
             baseNote: optionGrantNote() });
           grantBox.appendChild(grantEditor.box);
         }
@@ -594,7 +601,7 @@ const createUserEditorFeatures = ({
     countColumn.addEventListener("change", syncColumnOptions);
     addItem.addEventListener("click", () => addOptionItem(null, true));
     (set0?.items || []).forEach(item => addOptionItem(item));
-    box.hidden = !enabled;
+    optionsFold.hidden = !enabled;
     addSet.hidden = enabled;
     syncMode();
     return {
@@ -624,7 +631,7 @@ const createUserEditorFeatures = ({
         const featureLevel = Number(level.value) || 1;
         const armorMode = usingArmorMode();
         const [min, max] = limits();
-        if (armorMode && !Object.hasOwn(OPTION_CHANGE_LABELS, changeOn.value)) flag("請選擇改選時機。", changeOn);
+        if (armorMode && !Object.hasOwn(OPTION_CHANGE_LABELS, changeOn.value)) flag("請選擇何時可以更換選項。", changeOn);
         const armorCountError = "請設定 2～4 個護甲模式。";
         if (items.length < min) flag(armorMode ? armorCountError : `請新增選項，讓玩家至少有 ${min} 項可以挑選。`, addItem);
         else if (items.length > max) flag(armorMode ? armorCountError : `這份清單最多能有 ${max} 個選項，請刪除多出的選項。`, items[max].name);
@@ -642,7 +649,7 @@ const createUserEditorFeatures = ({
           result.count = count;
         } else {
           const column = table.find(item => item.kind === "number" && String(item.n) === countColumn.value);
-          if (!column) flag("請在等級表新增數字欄，或將項數設定改為「固定項數」。", countColumn);
+          if (!column) flag("請在等級成長表新增數字欄，或將可選數量的計算方式改為「固定項數」。", countColumn);
           else if (!(tableValueAt(column, featureLevel) >= 1)) flag(`「${column.label}」在 ${featureLevel} 級還沒有值（至少要 1）。`, countColumn);
           else if (tableColumnMax(column) > items.length) flag(`「${column.label}」最多是 ${tableColumnMax(column)}，選項只有 ${items.length} 個。`, countColumn);
           result.count = { column: Number(countColumn.value) };
@@ -679,9 +686,9 @@ const createUserEditorFeatures = ({
       if (ready) onChange();
     };
     const tableHead = element("div", "user-content-section__head");
-    const heading = element("summary", "", "等級表（選填）");
+    const heading = element("summary", "", "等級成長表（選填）");
     const tableCount = element("span", "user-content-counter");
-    tableHead.append(element("h3", "user-content-section__title", "等級表（選填）"), tableCount);
+    tableHead.append(element("h3", "user-content-section__title", "等級成長表（選填）"), tableCount);
     const tableColumnList = element("div", "user-subclass-table__columns");
     const addColumn = element("button", "user-content-add", "＋新增一欄");
     addColumn.type = "button";
@@ -690,14 +697,14 @@ const createUserEditorFeatures = ({
     tableTools.append(addColumn, columnLimitNote);
     const tableGrid = element("table", "user-subclass-table__grid");
     tableGrid.hidden = true;
-    const empty = element("p", "user-content-note", "還沒有等級表欄位。");
+    const empty = element("p", "user-content-note", "還沒有等級成長表欄位。");
     const referenceMessage = element("p", "user-content-field-message");
     referenceMessage.tabIndex = -1;
     referenceMessage.dataset.kind = "error";
     referenceMessage.hidden = true;
     const gridWrap = element("div", "option-library-table-wrap");
     gridWrap.setAttribute("role", "region");
-    gridWrap.setAttribute("aria-label", "等級表欄值");
+    gridWrap.setAttribute("aria-label", "各等級的數值");
     gridWrap.tabIndex = 0;
     gridWrap.append(tableGrid);
     if (collapsible) {
@@ -789,7 +796,7 @@ const createUserEditorFeatures = ({
       const wrap = element("div", "user-subclass-table__column");
       const legend = element("span", "user-subclass-table__legend");
       const label = textInput(`${prefix}-table-label-${index}`, value.label, SUBCLASS_LIMITS.tableLabel);
-      label.setAttribute("aria-label", "欄名");
+      label.setAttribute("aria-label", "欄位名稱");
       label.placeholder = collapsible ? "欄名，例如 潮紋次數" : "欄名，例如 鏽紋骰";
       const kindNote = element("span", "user-subclass-table__kind");
       const remove = element("button", "user-content-item__remove", "刪除這欄");

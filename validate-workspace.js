@@ -726,7 +726,7 @@ async function verifyJsonImportErrors(browser, url) {
     }
     await page.getByRole("button", { name: "自創房規資料庫", exact: true }).click();
     const [picker] = await Promise.all([page.waitForEvent("filechooser"),
-      page.getByRole("button", { name: "從 JSON 檔加入", exact: true }).click()]);
+      page.getByRole("button", { name: "從檔案加入房規", exact: true }).click()]);
     await picker.setFiles(upload(JSON.stringify({ ...format, type: "library", library })));
     const body = page.getByRole("dialog", { name: "匯入失敗" }).locator(".app-dialog__body");
     assert.equal(await body.evaluate(node => node.scrollWidth <= node.clientWidth), true);
@@ -751,7 +751,7 @@ async function verifyHomeLibraryImport(browser, url, full) {
     await page.getByRole("button", { name: "自創房規資料庫", exact: true }).click();
     const [picker] = await Promise.all([
       page.waitForEvent("filechooser"),
-      page.getByRole("button", { name: "從 JSON 檔加入", exact: true }).click()
+      page.getByRole("button", { name: "從檔案加入房規", exact: true }).click()
     ]);
     await picker.setFiles({ name: "full.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(full)) });
     await page.getByRole("button", { name: "合併並匯入", exact: true }).click();

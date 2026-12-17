@@ -31,7 +31,7 @@ const createUserEditorSubclass = ({
     writeFailureMessage, counters, counter, createFieldErrorSummary, fieldMessages, attachFieldMessage, setFieldMessage, textInput,
     englishNameField, labeled, closeNameTips, attachNameTips, selectInput, choice, compactLine
   },
-  grantEditor: { grantExpanders, createGrantEditor },
+  grantEditor: { grantExpanders, createGrantEditor, createWorkStateEditor },
   spellEditor: { createSpellGrantEditor },
   actionEditor: {
     builtinStateChoices, createFeatureStateEditor, createFeatureResourceEditor, createFeatureActionsEditor,
@@ -77,7 +77,7 @@ const createUserEditorSubclass = ({
     if (existing && isUserClassId(existing.class) && !classById(existing.class)) {
       const remove = await globalScope.AppDialog.requestDecision({
         title: existing.name, trigger,
-        message: "找不到這個子職所屬的自創職業。從 JSON 檔加入原職業後，就可以繼續編輯這個子職。",
+        message: "找不到這個子職所屬的自創職業。從檔案加入房規原職業後，就可以繼續編輯這個子職。",
         actions: [{ label: "關閉", value: false }, { label: "刪除子職", value: true }]
       });
       if (remove !== true || !await confirmSubclassDelete(existing, trigger)) return false;
@@ -109,7 +109,7 @@ const createUserEditorSubclass = ({
     notice.id = "user-sc-library-notice";
     notice.setAttribute("role", "status");
     notice.hidden = true;
-    content.append(notice, element("p", "user-content-intro", "說明文字僅供閱讀，網站不會自動計算。需要角色卡自動套用的效果，請在「給予」或「給予法術」中設定。"));
+    content.append(notice, element("p", "user-content-intro", "說明文字僅供閱讀，網站不會自動計算。需要角色卡自動套用的效果，請在「自動套用的效果」或「獲得的法術」中設定。"));
 
     const nameAllowance = draft.name.length - nameBase(draft.name).length;
     fields.name = textInput("user-sc-name", draft.name, SUBCLASS_LIMITS.name + nameAllowance);
@@ -523,9 +523,9 @@ const createUserEditorSubclass = ({
       const levelRow = element("div", "user-subclass-level-row");
       levelRow.append(labeled("等級", level), labeled("能力名稱", name, nameCounterOut.output));
       const supplement = choice("checkbox", { id: `user-sc-feature-supplement-${index}`, checked: Boolean(feature) && !value.name,
-        text: "這是補充段落（不寫名稱，接在同等級後面；沒有跑團提示與給予）" });
+        text: "補充說明（接在同等級的能力後方，不含名稱、跑團提醒或自動效果）" });
       const text = textInput(`user-sc-feature-text-${index}`, value.text || "", SUBCLASS_LIMITS.featureText, { multiline: true });
-      const textField = labeled("規則文字（供玩家閱讀）", text, null);
+      const textField = labeled("能力說明", text, null);
       const row = { n: value.n, details, title, up, down, remove, level, name, supplement: supplement.input, text, textCounter: null,
         extras: extrasOf(value, SUBCLASS_FEATURE_KEYS) };
       row.transformation = globalScope.Transformation.editor(value.transformation);
@@ -534,7 +534,7 @@ const createUserEditorSubclass = ({
       const grantKeysOf = () => row.grantEditor?.keys() || [];
       attachNameTips(textField, text, { kind: "text", grantKeys: grantKeysOf, context: editorContext });
       row.grantEditor = createGrantEditor({ prefix: `user-sc-f${index}`, nextIndex, grants0: value.grants || {}, hideGrantLine: value.hideGrantLine === true,
-        grantLineText: "在職業頁列出給予摘要（僅影響顯示）",
+        grantLineText: "在職業頁顯示效果摘要",
         baseNote: "達到這項能力的等級才生效。", pickNote: "角色在職業頁這項能力下方選。",
         allowGrant: key => !GRANT_ITEMS[key].druidSubclassOnly || fields.class.value === "druid", subclassGrants: true });
       row.stateGrantEditor = createStateGrantEditor({ prefix: "user-sc-f" + index, nextIndex, value: value.stateGrants, stateChoices: subclassStateChoices });
@@ -671,6 +671,8 @@ const createUserEditorSubclass = ({
       content.appendChild(removeButton);
       deleteButton = removeButton;
     }
+    const workState = createWorkStateEditor(existing?.workState);
+    content.insertBefore(workState.box, deleteButton || null);
     const summaryLine = element("p", "user-content-error-summary");
     summaryLine.id = "user-sc-error";
     summaryLine.setAttribute("role", "alert");
@@ -821,7 +823,7 @@ const createUserEditorSubclass = ({
         const firstText = featureRows.map(row => row.details.querySelector(".user-subclass-option-item textarea")).find(Boolean);
         if (firstText) flag(`選項的說明合計最多 ${SUBCLASS_LIMITS.optionTextTotal} 字（目前 ${optionUsed} 字），請縮短。`, firstText);
       }
-      if (actionTotal() > SUBCLASS_LIMITS.actionsPerSubclass) flag(`一個子職最多 ${SUBCLASS_LIMITS.actionsPerSubclass} 個跑團按鈕。`, featureRows.find(row => row.actionRows.length)?.actionRows[0].label);
+      if (actionTotal() > SUBCLASS_LIMITS.actionsPerSubclass) flag(`一個子職最多 ${SUBCLASS_LIMITS.actionsPerSubclass} 個跑團快捷按鈕。`, featureRows.find(row => row.actionRows.length)?.actionRows[0].label);
       if (used > SUBCLASS_LIMITS.subclassText && featureRows[0]) flag(`說明合計已達 ${SUBCLASS_LIMITS.subclassText} 字（目前 ${used} 字），請縮短說明。`, featureRows[0].text);
       const spellcasting = readCasting(flag);
       if (errors.length) return showErrors(errors);
@@ -846,7 +848,7 @@ const createUserEditorSubclass = ({
       } else if (externalChange) {
         const deleted = externalChange === "deleted";
         notice.append(element("strong", "", `ⓘ ${deleted ? "這個子職剛在其他分頁刪除了" : "這個子職剛在其他分頁儲存過"}`),
-          element("span", "", `你可以繼續編輯；按「儲存子職」時會再詢問你要放棄這裡的修改，還是${deleted ? "把它存回去" : "覆蓋另一個分頁存的內容"}。`));
+          element("span", "", `你可以繼續編輯；按「儲存子職」時會再詢問你要放棄這裡的修改，還是${deleted ? "重新儲存" : "覆蓋另一個分頁存的內容"}。`));
       }
       notice.hidden = !unreadable && !externalChange;
       dialogControls?.setConfirmDisabled?.(unreadable);
@@ -857,9 +859,9 @@ const createUserEditorSubclass = ({
       return globalScope.AppDialog.requestDecision({
         title: deleted ? "這個子職已在其他分頁刪除，要怎麼處理？" : "這個子職已在其他分頁修改過，要怎麼處理？",
         message: deleted
-          ? `你在編輯「${base.name}」的時候，另一個分頁刪除了它。\n\n放棄我的修改：關掉這個視窗，不留下這個子職。\n存回去：用這裡的內容把它存回去。\n\n按 ✕ 回到編輯。`
-          : `你在編輯「${base.name}」的時候，另一個分頁儲存了它。\n\n放棄我的修改：關掉這個視窗，改用另一個分頁存的內容。\n覆蓋：用這裡的內容取代另一個分頁存的內容。\n\n按 ✕ 回到編輯。`,
-        actions: [{ label: "放棄我的修改", value: "discard" }, deleted ? { label: "存回去", intent: "primary", value: "keep" } : { label: "覆蓋", intent: "danger", value: "keep" }]
+          ? `你在編輯「${base.name}」的時候，另一個分頁刪除了它。\n\n放棄這次修改：關掉這個視窗，不留下這個子職。\n重新儲存：用這裡的內容重新儲存。\n\n按 ✕ 回到編輯。`
+          : `你在編輯「${base.name}」的時候，另一個分頁儲存了它。\n\n放棄這次修改：關掉這個視窗，改用另一個分頁存的內容。\n覆蓋其他分頁的修改：保留這裡的內容。\n\n按 ✕ 回到編輯。`,
+        actions: [{ label: "放棄這次修改", value: "discard" }, deleted ? { label: "重新儲存", intent: "primary", value: "keep" } : { label: "覆蓋其他分頁的修改", intent: "danger", value: "keep" }]
       });
     }
     const editorHandle = {
@@ -897,7 +899,7 @@ const createUserEditorSubclass = ({
           };
           if (session.libraryStatus !== "ok") return refuse(session.libraryStatus);
           const subclass = readDraft();
-          if (!subclass) return false;
+          if (!subclass || !workState.apply(subclass)) return false;
           let expectedRevision;
           if (base) {
             const stored = await getFreshEditorLibrary();
@@ -918,6 +920,7 @@ const createUserEditorSubclass = ({
           }
           const written = await commitSubclass(subclass, { expectedRevision });
           if (!written.ok) return session.libraryStatus !== "ok" ? refuse(session.libraryStatus) : fail(subclassWriteFailureMessage(written));
+          if (!existing) globalScope.AppDialog.notify(`已儲存「${subclass.name}」。角色達到所屬職業的子職等級後，就能選用。`, { tone: "success" });
           return true;
         }
       });

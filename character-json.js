@@ -154,7 +154,7 @@ function confirmUserLibraryReplacement({ removed, changed }) {
           "檔案裡也有，但內容和這台裝置上的不一樣（例如備份之後又改過），匯入後會變回檔案裡的內容：", true));
       }
       const backup = element("div", "user-library-backup");
-      backup.appendChild(element("p", "", "想留著這些作品，請先匯出一份目前的備份；之後可以用選單「自創房規資料庫」的「從 JSON 檔加入」把作品加回來。"));
+      backup.appendChild(element("p", "", "想留著這些作品，請先匯出一份目前的備份；之後可以用選單「自創房規資料庫」的「從檔案加入房規」把作品加回來。"));
       const row = element("div", "user-library-backup__row");
       const exportButton = element("button", "app-dialog__button app-dialog__button--secondary", "先匯出目前的備份");
       exportButton.type = "button";
@@ -274,7 +274,7 @@ async function addUserLibraryFromJsonFile(file) {
     if (file.size > CHARACTER_DATA_LIMITS.bytes) throw new RangeError("角色檔案超過 2 MiB 安全限制");
     migrated = migrateCharacterState(parseCharacterStateJson(await file.text()));
   } catch (e) {
-    console.warn("從 JSON 檔加入失敗：", e);
+    console.warn("從檔案加入房規失敗：", e);
     await window.UserContent.showMergeOutcome({ reason: e?.newerCharacterState ? "newerFile" : "invalidFile" });
     return;
   }

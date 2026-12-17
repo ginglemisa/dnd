@@ -64,7 +64,7 @@ const createUserCharacterCatalogs = ({
   }
 
   // 職業清單的顯示：只有八個內建施法職業全勾時寫「全部施法職業」，另有自創職業則列出名稱。
-  const spellClassText = classes => !classes.length ? "不加入任何職業的法術表" : classes.length === SPELL_CLASS_IDS.length && classes.every(id => SPELL_CLASS_IDS.includes(id)) ? "全部施法職業"
+  const spellClassText = classes => !classes.length ? "不加入任何職業的法術清單" : classes.length === SPELL_CLASS_IDS.length && classes.every(id => SPELL_CLASS_IDS.includes(id)) ? "全部施法職業"
     : classes.map(id => SPELL_CLASS_LABELS[id] || classById(id)?.name || "找不到的自創職業").join("、");
 
   const getSpellClassOptions = () => [
@@ -204,7 +204,7 @@ const createUserCharacterCatalogs = ({
     race.traits.forEach(trait => {
       const rule = trait.resource?.uses;
       const uses = !rule ? [] : rule.kind === "fixed" ? [`限用${rule.count}次`] : rule.kind === "proficiency" ? ["限用{proficiency}次"]
-        : [`次數：${ABILITY_LABELS[rule.ability]}調整值＋${rule.kind === "abilityFixed" ? rule.bonus : "等級表數字"}${rule.minimum ? `（至少 ${rule.minimum}）` : ""}`];
+        : [`次數：${ABILITY_LABELS[rule.ability]}調整值＋${rule.kind === "abilityFixed" ? rule.bonus : "等級成長表數字"}${rule.minimum ? `（至少 ${rule.minimum}）` : ""}`];
       lines.push(...gated(trait, [trait.name, ...uses]));
       for (const option of trait.optionSet?.items || []) {
         const details = fixedPart(option.grants?.resistances).map(type => `${damageLabel(type)}抗性`);
@@ -335,7 +335,7 @@ const createUserCharacterCatalogs = ({
     container.querySelectorAll("section[data-user-feature]").forEach(renderUserFeatureSection);
     const value = document.getElementById("race")?.value || "";
     if (!isUserRaceId(value) || raceById(value)) return;
-    container.replaceChildren(element("p", "user-subclass-missing user-race-missing", `${MISSING_RACE_TEXT}如需找回，請在「自創房規資料庫」用「從 JSON 檔加入」，加入當初匯出的備份檔。`));
+    container.replaceChildren(element("p", "user-subclass-missing user-race-missing", `${MISSING_RACE_TEXT}如需找回，請在「自創房規資料庫」用「從檔案加入房規」，加入當初匯出的備份檔。`));
   }
 
   /** 種族選單最後一組「自創種族」的選項（index.html 的 syncUserRaceOptions 讀）：[{ value, label, user: true }]；名稱在分享頁加「(自創)」。 */
@@ -455,7 +455,7 @@ const createUserCharacterCatalogs = ({
     if (!container || typeof document === "undefined") return;
     const background = backgroundById(value);
     if (!background) {
-      container.replaceChildren(element("p", "user-subclass-missing user-background-missing", `${MISSING_BACKGROUND_TEXT}如需找回，請在「自創房規資料庫」用「從 JSON 檔加入」，加入當初匯出的備份檔。`));
+      container.replaceChildren(element("p", "user-subclass-missing user-background-missing", `${MISSING_BACKGROUND_TEXT}如需找回，請在「自創房規資料庫」用「從檔案加入房規」，加入當初匯出的備份檔。`));
       return;
     }
     const guide = element("div", "background-guide-block user-background-page");

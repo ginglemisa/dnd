@@ -21,6 +21,7 @@ const createUserEditorCreature = ({
   effects: { element },
   catalogs: { creatureById, toCreatureCard, creatureNameReferences },
   writes: { refreshCreatureViews, commitCreature },
+  grantEditor: { createWorkStateEditor },
   fields: {
     writeFailureMessage, counters, counter, fieldMessages, setFieldMessage, textInput, numberInput, labeled,
     closeNameTips, attachNameTips, selectInput, choice
@@ -378,7 +379,7 @@ const createUserEditorCreature = ({
     for (const text of ["AC　11+{法術環階}", "HP　30+10*({法術環階}-3)", "傷害　1d8+3+{法術環階}", "多重攻擊　{法術環階}/2（5 環攻擊 2 次）"]) {
       examples.appendChild(element("span", "", text));
     }
-    formulaHelp.append(element("summary", "", "輸入召喚物公式與變數"),
+    formulaHelp.append(element("summary", "", "設定召喚物的數值公式"),
       element("p", "user-content-note", "把公式直接填入欄位。{法術環階} 代入本次施法的環階，{法術命中}、{法術DC} 和 {熟練} 取自施法者。"),
       element("p", "user-content-note", "數值可用 + − * / 和括號，除數須為正整數，結果向下取整。骰式只用加減。"), examples);
     let formulaMode = false;
@@ -460,7 +461,7 @@ const createUserEditorCreature = ({
     const xpField = element("div", "user-content-field");
     const xpHead = element("div", "user-content-field__head");
     xpHead.appendChild(element("span", "user-creature-label", "經驗值／熟練加值"));
-    const xpNote = element("p", "user-content-note", "照 CR 自動算");
+    const xpNote = element("p", "user-content-note", "依挑戰等級（CR）自動計算");
     xpField.append(xpHead, xpOut, xpNote);
     const initiativeField = labeled("先攻", fields.initiative);
     initiativeField.appendChild(element("p", "user-content-note", "預設是敏捷調整值"));
@@ -680,7 +681,7 @@ const createUserEditorCreature = ({
           const { amount, error } = readAmount(dice, "fixed");
           const value = creatureDiceAverage(amount.dice);
           average.textContent = error ? "填數值或骰式" : Number.isFinite(value) ? `平均 ${value}`
-            : typeof amount.fixed === "number" ? "固定傷害" : "施法時計算";
+            : typeof amount.fixed === "number" ? "固定傷害" : "依施法時的數值計算";
         };
         dice.addEventListener("input", syncAverage);
         syncAverage();
@@ -763,7 +764,7 @@ const createUserEditorCreature = ({
         const text = creatureTextInput(`uc-atk-text-${index}`, value?.text || "", CREATURE_LIMITS.note, { multiline: true });
         panel.append(grid("user-creature-grid--attack", labeled("攻擊種類", kind), labeled("命中加值", bonus), reachField, rangeField),
           element("span", "user-creature-label", "傷害"), damage.box,
-          grid("user-creature-grid--2", labeled("命中後狀態", condition), labeled("體型上限", maxSize)), conditionExtra,
+          grid("user-creature-grid--2", labeled("命中後附加的狀態", condition), labeled("體型上限", maxSize)), conditionExtra,
           field("補充說明（選填）", text, CREATURE_LIMITS.note, { tips: true }));
         return {
           panel,
@@ -812,7 +813,7 @@ const createUserEditorCreature = ({
         const until = creatureTextInput(`uc-save-until-${index}`, save.onFail?.[0]?.until || "", CREATURE_LIMITS.until);
         const conditionBox = grid("user-creature-grid--2", labeled("狀態", condition), field("持續到（選填）", until, CREATURE_LIMITS.until, { tips: true }));
         const success = selectInput(`uc-save-success-${index}`, [["", "沒有效果"], ["half", "傷害減半"]], save.success || "");
-        const successField = labeled("成功時", success);
+        const successField = labeled("豁免成功時", success);
         const syncFailure = () => {
           damage.box.hidden = failureKind.value !== "damage";
           conditionBox.hidden = failureKind.value !== "condition";
@@ -823,7 +824,7 @@ const createUserEditorCreature = ({
         const text = creatureTextInput(`uc-save-text-${index}`, value?.text || "", CREATURE_LIMITS.note, { multiline: true });
         panel.append(grid("user-creature-grid--2", labeled("豁免屬性", ability), labeled("豁免 DC", dc)),
           field("目標", target, CREATURE_LIMITS.target, { tips: true, note: "例如「20呎內的每個生物」「一個看得見的生物」" }),
-          labeled("失敗時", failureKind), damage.box, conditionBox, successField,
+          labeled("豁免失敗時", failureKind), damage.box, conditionBox, successField,
           field("補充說明（選填）", text, CREATURE_LIMITS.note, { tips: true }));
         return {
           panel,
@@ -859,7 +860,7 @@ const createUserEditorCreature = ({
           ref.dataset.wanted = item?.ref || "";
           const choices = Array.from({ length: CREATURE_LIMITS.multiCount }, (_, i) => [String(i + 1), `${i + 1} 次`]);
           const useFormula = typeof item?.count === "string";
-          const count = selectInput(`uc-multi-count-${partIndex}`, [...choices, ["formula", "公式…"]], useFormula ? "formula" : String(item?.count || 2));
+          const count = selectInput(`uc-multi-count-${partIndex}`, [...choices, ["formula", "設定公式"]], useFormula ? "formula" : String(item?.count || 2));
           count.setAttribute("aria-label", "次數");
           const formula = textInput(`uc-multi-formula-${partIndex}`, useFormula ? item.count : "", null, { truncate: false });
           formula.setAttribute("aria-label", "攻擊次數公式");
@@ -919,7 +920,7 @@ const createUserEditorCreature = ({
         select.value = value?.std || options[0]?.id || "";
         const attack = selectInput(`uc-common-attack-${index}`, [], "");
         attack.dataset.wanted = value?.params?.attack || "";
-        const attackField = labeled("用哪個攻擊", attack);
+        const attackField = labeled("選擇攻擊方式", attack);
         const emptyAttack = element("p", "user-content-note", "這項能力要指一個攻擊條目：先加一個「攻擊」條目。");
         attackField.appendChild(emptyAttack);
         panel.append(labeled("能力", select), attackField,
@@ -1185,6 +1186,8 @@ const createUserEditorCreature = ({
       content.appendChild(removeButton);
       deleteButton = removeButton;
     }
+    const workState = createWorkStateEditor(existing?.workState);
+    content.insertBefore(workState.box, deleteButton || null);
     const summaryLine = element("p", "user-content-error-summary");
     summaryLine.setAttribute("role", "alert");
     content.appendChild(summaryLine);
@@ -1202,7 +1205,7 @@ const createUserEditorCreature = ({
       const { amount: hp, error } = readAmount(fields.hp, "value");
       const average = creatureDiceAverage(hp.dice);
       hpNote.textContent = error ? "請填數字、公式或骰式" : Number.isFinite(average) ? `平均 ${average}（自動算）` :
-        typeof hp.value === "number" ? "固定生命值" : "施法時計算";
+        typeof hp.value === "number" ? "固定生命值" : "依施法時的數值計算";
       const xp = creatureLabels().XP_BY_CR?.[fields.cr.value];
       xpOut.textContent = noCr() ? "0 XP／同施法者" : `${String(xp).replace(/\B(?=(\d{3})+(?!\d))/gu, ",")}／+${catalog.proficiencyBonus(fields.cr.value)}`;
       xpNote.hidden = noCr();
@@ -1365,8 +1368,8 @@ const createUserEditorCreature = ({
     copyButton.addEventListener("click", async () => {
       if (snapshot() !== initialSnapshot || existing) {
         const decision = await globalScope.AppDialog.requestDecision({
-          title: "換掉目前填的內容？", message: "複製會用那隻怪物的欄位換掉這裡現在的內容。", trigger: copyButton,
-          actions: [{ label: "取消", value: false }, { label: "換掉", intent: "danger", value: true }]
+          title: "要取代目前的內容嗎？", message: "複製會用那隻怪物的欄位換掉這裡現在的內容。", trigger: copyButton,
+          actions: [{ label: "取消", value: false }, { label: "確認取代", intent: "danger", value: true }]
         });
         if (decision !== true) return;
       }
@@ -1477,7 +1480,7 @@ const createUserEditorCreature = ({
       } else if (externalChange) {
         const deleted = externalChange === "deleted";
         notice.append(element("strong", "", `ⓘ ${deleted ? "這個生物剛在其他分頁刪除了" : "這個生物剛在其他分頁儲存過"}`),
-          element("span", "", `你可以繼續編輯；按「儲存生物」時會再詢問你要放棄這裡的修改，還是${deleted ? "把它存回去" : "覆蓋另一個分頁存的內容"}。`));
+          element("span", "", `你可以繼續編輯；按「儲存生物」時會再詢問你要放棄這裡的修改，還是${deleted ? "重新儲存" : "覆蓋另一個分頁存的內容"}。`));
       }
       notice.hidden = !unreadable && !externalChange;
       dialogControls?.setConfirmDisabled?.(unreadable);
@@ -1489,9 +1492,9 @@ const createUserEditorCreature = ({
       return globalScope.AppDialog.requestDecision({
         title: deleted ? "這個生物已在其他分頁刪除，要怎麼處理？" : "這個生物已在其他分頁修改過，要怎麼處理？",
         message: deleted
-          ? `你在編輯「${base.name}」的時候，另一個分頁刪除了它。\n\n放棄我的修改：關掉這個視窗，不留下這個生物。\n存回去：用這裡的內容把它存回去。\n\n按 ✕ 回到編輯。`
-          : `你在編輯「${base.name}」的時候，另一個分頁儲存了它。\n\n放棄我的修改：關掉這個視窗，改用另一個分頁存的內容。\n覆蓋：用這裡的內容取代另一個分頁存的內容。\n\n按 ✕ 回到編輯。`,
-        actions: [{ label: "放棄我的修改", value: "discard" }, deleted ? { label: "存回去", intent: "primary", value: "keep" } : { label: "覆蓋", intent: "danger", value: "keep" }]
+          ? `你在編輯「${base.name}」的時候，另一個分頁刪除了它。\n\n放棄這次修改：關掉這個視窗，不留下這個生物。\n重新儲存：用這裡的內容重新儲存。\n\n按 ✕ 回到編輯。`
+          : `你在編輯「${base.name}」的時候，另一個分頁儲存了它。\n\n放棄這次修改：關掉這個視窗，改用另一個分頁存的內容。\n覆蓋其他分頁的修改：保留這裡的內容。\n\n按 ✕ 回到編輯。`,
+        actions: [{ label: "放棄這次修改", value: "discard" }, deleted ? { label: "重新儲存", intent: "primary", value: "keep" } : { label: "覆蓋其他分頁的修改", intent: "danger", value: "keep" }]
       });
     }
     const editorHandle = {
@@ -1530,7 +1533,7 @@ const createUserEditorCreature = ({
           };
           if (session.libraryStatus !== "ok") return refuse(session.libraryStatus);
           const creature = readDraft();
-          if (!creature) return false;
+          if (!creature || !workState.apply(creature, () => tabButtons[0].click())) return false;
           let expectedRevision;
           if (base) {
             const stored = await getFreshEditorLibrary();
@@ -1551,6 +1554,7 @@ const createUserEditorCreature = ({
           }
           const written = await commitCreature(creature, { expectedRevision });
           if (!written.ok) return session.libraryStatus !== "ok" ? refuse(session.libraryStatus) : fail(creatureWriteFailureMessage(written));
+          if (!existing) globalScope.AppDialog.notify(`已儲存「${creature.name}」。可在「怪物資料」搜尋這隻生物。`, { tone: "success" });
           return true;
         }
       });

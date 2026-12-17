@@ -175,7 +175,7 @@
       const result = normalizeFeature({ types: types.filter(([, control]) => control.checked).map(([type]) => type),
         maxCr: cr.value, known: known.valueAsNumber, mode: mode.value, hours: hours.valueAsNumber,
         tempHp: tempHp.valueAsNumber, flight: flight.checked, casting: casting.checked, spend: spend.checked }, Boolean(resource), nameField.value);
-      if (!result) flag(spend.checked && !resource ? "變身消耗需要先設定本能力的次數資源。" : "請檢查變身的類型、形態上限、時限及臨時 HP。", enabled);
+      if (!result) flag(spend.checked && !resource ? "變身消耗需要先設定本能力的使用次數。" : "請檢查變身的類型、形態上限、時限及臨時 HP。", enabled);
       return result;
     } };
   }

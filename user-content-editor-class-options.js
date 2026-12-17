@@ -20,11 +20,12 @@ const createUserEditorClassOptions = ({
   options: { classOptionById, classOptionsOfKind, builtinClassOptionNames, afterClassOptionChange },
   writes: { commitClassOption },
   fields: {
+    foldEditor,
     readResolutionField, writeFailureMessage, counters, counter, createFieldErrorSummary, fieldMessages, setFieldMessage, textInput,
     englishNameField, labeled, closeNameTips, attachNameTips, selectInput, choice, compactCheck, compactLine,
     dicePreviewText
   },
-  grantEditor: { grantExpanders, createGrantEditor },
+  grantEditor: { grantExpanders, createGrantEditor, createWorkStateEditor },
   spellEditor: { spellChooserField, spellPaymentFields },
   actionEditor: { defaultStateChoices, createStateGrantEditor, createHintEditor, createActionUpgradesEditor }
 }) => {
@@ -94,7 +95,7 @@ const createUserEditorClassOptions = ({
       content.appendChild(over);
     }
     content.append(notice, element("p", "user-content-intro", invocation
-      ? "說明文字僅供閱讀，網站不會自動計算。需要角色卡自動套用的效果，請在「給予」或「給予法術」中設定。"
+      ? "說明文字僅供閱讀，網站不會自動計算。需要角色卡自動套用的效果，請在「自動套用的效果」或「獲得的法術」中設定。"
       : "說明文字僅供閱讀，網站不會自動計算。「消耗」的術法點會在跑團使用時扣除。"));
     content.appendChild(element("p", "user-content-note", `這個${definition.label}會加在官方清單的最後，供${classLabel(definition.classId)}選用。`));
 
@@ -141,13 +142,14 @@ const createUserEditorClassOptions = ({
     const syncTextOver = () => textCounter.output.classList.toggle("user-content-counter--invalid", fields.text.value.length > CLASS_OPTION_LIMITS.editText);
     fields.text.addEventListener("input", syncTextOver);
     syncTextOver();
-    const textField = labeled("規則文字（供玩家閱讀）", fields.text, textCounter.output);
+    const textField = labeled("能力說明", fields.text, textCounter.output);
     let grantEditor = null;
     let stateGrantEditor = null;
     attachNameTips(textField, fields.text, { kind: "text", grantKeys: () => grantEditor?.keys() || [], context: editorContext });
     content.appendChild(textField);
 
     let hintEditor = null;
+    const workState = createWorkStateEditor(existing?.workState);
     const actionRows = [];
     let useResolutionEditor = null;
     let actionSeq = Math.max(draft.actionSeq || 0, ...(draft.actions || []).map(action => action.n));
@@ -155,14 +157,14 @@ const createUserEditorClassOptions = ({
     let actionLimitNote = null;
     if (invocation) {
       const spellBox = element("fieldset", "user-content-box user-content-compact user-class-option-spell");
-      spellBox.appendChild(element("legend", "", "給予法術（選填）"));
+      spellBox.appendChild(element("legend", "", "獲得的法術（選填）"));
       // 選法術：「選擇法術」視窗（搜尋、環階篩選；21.27 第 23 項），值存在隱藏的 input。
-      const spellField = spellChooserField("user-co-spell", draft.spell?.id || "", { allowEmpty: true, label: "給予的法術" });
+      const spellField = spellChooserField("user-co-spell", draft.spell?.id || "", { allowEmpty: true, label: "獲得的法術" });
       fields.spell = spellField.input;
       fields.spellButton = spellField.button;
       const useName = "user-co-spell-use";
       const useAtWill = choice("radio", { name: useName, id: `${useName}-at-will`, value: "at-will", checked: !draft.spell || draft.spell.use === "at-will", text: "隨意施放" });
-      const useOnce = choice("radio", { name: useName, id: `${useName}-once`, value: "once", checked: draft.spell?.use === "once", text: "每長休免費 1 次" });
+      const useOnce = choice("radio", { name: useName, id: `${useName}-once`, value: "once", checked: draft.spell?.use === "once", text: "每次長休後可免費施放 1 次" });
       const useResource = choice("radio", { name: useName, id: `${useName}-resource`, value: "resource", checked: draft.spell?.use === "resource", text: "消耗指定資源" });
       fields.spellUse = [useAtWill.input, useOnce.input, useResource.input];
       const slots = compactCheck("user-co-spell-slots", "slots", draft.spell?.allowSlots ?? draft.spell?.use === "once", "也可以改用法術位施放");
@@ -188,29 +190,29 @@ const createUserEditorClassOptions = ({
       syncSpell();
       spellBox.append(compactLine("法術", spellField.root, spellField.message).line, useLine.line, fields.payment.line,
         element("p", "user-content-note", "一個祈喚最多一個法術，可以選內建或自創法術。出現在法術頁，來源寫「魔能祈喚（名稱）」，不占準備名額。"), showSpellLine.row);
-      content.appendChild(spellBox);
+      content.appendChild(foldEditor(spellBox, () => fields.spell.value ? "1 個" : ""));
 
       hintEditor = createHintEditor({ prefix: "user-co-hint", nextIndex, value: draft, tipsGrantKeys: () => grantEditor?.keys() || [], tipsContext: editorContext, stateChoices: defaultStateChoices });
       content.appendChild(hintEditor.box);
       grantEditor = createGrantEditor({ prefix: "user-co", nextIndex, grants0: draft.grants || {}, hideGrantLine: draft.hideGrantLine === true,
-        fixedOnly: true, keepGrantLine: true, grantLineText: "在職業頁列出給予摘要（僅影響顯示）",
-        baseNote: "勾了這個祈喚、而且符合先決條件才生效。只能給固定的值（不能讓玩家選）。" });
+        fixedOnly: true, keepGrantLine: true, grantLineText: "在職業頁顯示效果摘要",
+        baseNote: "角色選擇這個祈喚且符合先決條件時才會生效。只能設定固定值。" });
       stateGrantEditor = createStateGrantEditor({ prefix: "user-co", nextIndex, value: draft.stateGrants });
-      content.append(grantEditor.box, stateGrantEditor.box);
+      content.append(grantEditor.box, workState.box, stateGrantEditor.box);
 
       // 跑團按鈕：分頁、名稱、骰式（不扣資源、沒有等級）。
       const section = element("section", "user-content-section user-class-option-actions");
-      section.append(element("h3", "user-content-section__title", "跑團按鈕（選填）"),
-        element("p", "user-content-note", `最多 ${CLASS_OPTION_LIMITS.actions} 個按鈕，會出現在跑團「行動」頁對應的分頁，說明使用這個祈喚的說明。填寫骰式後，跑團說明會多一個擲骰按鈕。魔能祈喚的按鈕不扣資源，和內建祈喚相同。`));
+      section.append(element("h3", "user-content-section__title", "跑團快捷按鈕（選填）"),
+        element("p", "user-content-note", `最多可新增 ${CLASS_OPTION_LIMITS.actions} 個按鈕。玩家可在跑團模式的「行動」頁查看祈喚說明。填寫骰式後還能擲骰，不會消耗資源。`));
       const list = element("div", "user-content-list");
-      addAction = element("button", "user-content-add", "＋新增跑團按鈕");
+      addAction = element("button", "user-content-add", "＋ 新增快捷按鈕");
       addAction.type = "button";
       actionLimitNote = element("span", "user-content-note", `最多 ${CLASS_OPTION_LIMITS.actions} 個按鈕`);
       const tools = element("div", "user-content-tools");
       tools.append(addAction, actionLimitNote);
       section.append(list, tools);
       const syncActionLimits = () => {
-        actionRows.forEach((row, index) => { row.legend.textContent = `跑團按鈕 ${index + 1}`; });
+        actionRows.forEach((row, index) => { row.legend.textContent = `跑團快捷按鈕 ${index + 1}`; });
         addAction.disabled = actionRows.length >= CLASS_OPTION_LIMITS.actions;
         actionLimitNote.hidden = !addAction.disabled;
       };
@@ -223,7 +225,7 @@ const createUserEditorClassOptions = ({
         const label = textInput(`user-co-action-label-${index}`, current.label, LIMITS.name);
         const labelCounter = counter(label, () => LIMITS.name);
         const grid = element("div", "user-content-action-grid");
-        grid.append(labeled("分頁", mode), labeled("按鈕名稱", label, labelCounter.output));
+        grid.append(labeled("動作類型", mode), labeled("按鈕名稱", label, labelCounter.output));
         const dice = textInput(`user-co-action-dice-${index}`, current.dice || "", DICE_TEMPLATE_MAX_LENGTH, { truncate: false });
         dice.spellcheck = false;
         dice.placeholder = "例如 1d8+{魅力}";
@@ -259,7 +261,7 @@ const createUserEditorClassOptions = ({
       addAction.addEventListener("click", () => addActionRow(null, true));
       (draft.actions || []).forEach(action => addActionRow(action));
       syncActionLimits();
-      content.appendChild(section);
+      content.appendChild(foldEditor(section, () => actionRows.length ? actionRows.length + " 個" : ""));
     } else {
       fields.dice = textInput("user-co-dice", draft.dice || "", DICE_TEMPLATE_MAX_LENGTH, { truncate: false });
       fields.dice.spellcheck = false;
@@ -277,7 +279,7 @@ const createUserEditorClassOptions = ({
       attachNameTips(diceField, fields.dice, { kind: "dice", context: editorContext });
       diceField.appendChild(preview);
       useResolutionEditor = globalScope.TabletopResolutionEditor.create(draft.resolution);
-      content.append(diceField, useResolutionEditor.element,
+      content.append(workState.box, diceField, useResolutionEditor.element,
         element("p", "user-content-note", "跑團「超魔法」區的這張卡片會多一個「使用」按鈕，按下後先扣術法點。職業頁會和內建超魔法一樣顯示「－消耗：N 術法點」。"));
     }
 
@@ -429,7 +431,7 @@ const createUserEditorClassOptions = ({
       } else if (externalChange) {
         const deleted = externalChange === "deleted";
         notice.append(element("strong", "", `ⓘ ${deleted ? `這個${definition.label}剛在其他分頁刪除了` : `這個${definition.label}剛在其他分頁儲存過`}`),
-          element("span", "", `你可以繼續編輯；按「儲存${definition.label}」時會再詢問你要放棄這裡的修改，還是${deleted ? "把它存回去" : "覆蓋另一個分頁存的內容"}。`));
+          element("span", "", `你可以繼續編輯；按「儲存${definition.label}」時會再詢問你要放棄這裡的修改，還是${deleted ? "重新儲存" : "覆蓋另一個分頁存的內容"}。`));
       }
       notice.hidden = !unreadable && !externalChange;
       dialogControls?.setConfirmDisabled?.(unreadable);
@@ -440,9 +442,9 @@ const createUserEditorClassOptions = ({
       return globalScope.AppDialog.requestDecision({
         title: deleted ? `這個${definition.label}已在其他分頁刪除，要怎麼處理？` : `這個${definition.label}已在其他分頁修改過，要怎麼處理？`,
         message: deleted
-          ? `你在編輯「${base.name}」的時候，另一個分頁刪除了它。\n\n放棄我的修改：關掉這個視窗，不留下它。\n存回去：用這裡的內容把它存回去。\n\n按 ✕ 回到編輯。`
-          : `你在編輯「${base.name}」的時候，另一個分頁儲存了它。\n\n放棄我的修改：關掉這個視窗，改用另一個分頁存的內容。\n覆蓋：用這裡的內容取代另一個分頁存的內容。\n\n按 ✕ 回到編輯。`,
-        actions: [{ label: "放棄我的修改", value: "discard" }, deleted ? { label: "存回去", intent: "primary", value: "keep" } : { label: "覆蓋", intent: "danger", value: "keep" }]
+          ? `你在編輯「${base.name}」的時候，另一個分頁刪除了它。\n\n放棄這次修改：關掉這個視窗，不留下它。\n重新儲存：用這裡的內容重新儲存。\n\n按 ✕ 回到編輯。`
+          : `你在編輯「${base.name}」的時候，另一個分頁儲存了它。\n\n放棄這次修改：關掉這個視窗，改用另一個分頁存的內容。\n覆蓋其他分頁的修改：保留這裡的內容。\n\n按 ✕ 回到編輯。`,
+        actions: [{ label: "放棄這次修改", value: "discard" }, deleted ? { label: "重新儲存", intent: "primary", value: "keep" } : { label: "覆蓋其他分頁的修改", intent: "danger", value: "keep" }]
       });
     }
     const editorHandle = {
@@ -480,7 +482,7 @@ const createUserEditorClassOptions = ({
           };
           if (session.libraryStatus !== "ok") return refuse(session.libraryStatus);
           const option = readDraft();
-          if (!option) return false;
+          if (!option || !workState.apply(option)) return false;
           let expectedRevision;
           if (base) {
             const stored = await getFreshEditorLibrary();
@@ -501,6 +503,7 @@ const createUserEditorClassOptions = ({
           }
           const written = await commitClassOption(option, { expectedRevision });
           if (!written.ok) return session.libraryStatus !== "ok" ? refuse(session.libraryStatus) : fail(classOptionWriteFailureMessage(written));
+          if (!existing) globalScope.AppDialog.notify(`已儲存「${option.name}」。可在「${definition.label}」清單中選用。`, { tone: "success" });
           return true;
         }
       });

@@ -223,7 +223,7 @@ const createUserCharacterOptions = ({
     appendClassText(body, describeUserText(option.text, classOptionNameContext(option.kind)));
     const extra = [];
     const grantLine = option.grants && !option.hideGrantLine ? grantsText(option.grants, [], { compact: true }) : "";
-    if (grantLine) extra.push(`給予：${grantLine}`);
+    if (grantLine) extra.push(`效果：${grantLine}`);
     if (option.spell && !option.hideSpellLine) {
       const spellName = globalScope.SpellCatalog?.getSpell?.(option.spell.id)?.nameZh || (isUserSpellId(option.spell.id) ? "找不到的自創法術" : option.spell.id);
       const usage = option.spell.use === "resource" ? spellPaymentText(option.spell) : CLASS_OPTION_SPELL_USES[option.spell.use];
@@ -291,7 +291,7 @@ const createUserCharacterOptions = ({
       if (option && kind === "metamagic") heading.appendChild(element("span", "feature-choice-card__meta", `－消耗：${option.cost} 術法點`));
       const body = element("div", "feature-choice-card__body");
       if (option) appendClassOptionBody(body, option);
-      else body.appendChild(element("p", "", `這個${label}已從資料庫刪除，不會生效，也不計入數量。取消勾選即可移除；之後用「從 JSON 檔加入」加回來，就會自動恢復。`));
+      else body.appendChild(element("p", "", `這個${label}已從資料庫刪除，不會生效，也不計入數量。取消勾選即可移除；之後用「從檔案加入房規」加回來，就會自動恢復。`));
       article.append(heading, body);
       return article;
     };
@@ -720,7 +720,7 @@ const createUserCharacterOptions = ({
   function libraryOptionExtraLines(library, option, context) {
     const lines = [];
     const grantLine = option.grants && !option.hideGrantLine ? grantsText(option.grants, [], { compact: true }) : "";
-    if (grantLine) lines.push(["給予", grantLine]);
+    if (grantLine) lines.push(["效果", grantLine]);
     const spellLine = option.hideSpellLine ? "" : grantedSpellsText(option, library);
     if (spellLine) lines.push(["法術", spellLine]);
     const use = libraryUseText(library, option.use, context);
@@ -1079,7 +1079,7 @@ const createUserCharacterOptions = ({
       if (room > 0 && selectable) issues.push({ ...base, message: `${library.name}：還可以再選 ${room} 項。` });
     });
     const unknown = Object.keys(session.libraryPicks).filter(libraryId => session.libraryPicks[libraryId].length && !optionLibraryById(libraryId)).length;
-    if (unknown) issues.push({ libraryId: "", kind: "", message: `這個角色使用了 ${unknown} 組這台裝置上沒有的選項庫，相關選項在找回之前不會生效。如需找回，請在「自創房規資料庫」用「從 JSON 檔加入」，加入當初匯出的備份檔。` });
+    if (unknown) issues.push({ libraryId: "", kind: "", message: `這個角色使用了 ${unknown} 組這台裝置上沒有的選項庫，相關選項在找回之前不會生效。如需找回，請在「自創房規資料庫」用「從檔案加入房規」，加入當初匯出的備份檔。` });
     return issues;
   }
 

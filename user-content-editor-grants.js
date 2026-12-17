@@ -9,7 +9,7 @@ const createUserEditorGrants = ({
   common: {
     WEAPON_CATEGORIES, WEAPON_GRANT_KEYS, WITH_PROPERTY_MAX, EQUIPMENT_ITEM_MAX, weaponProperties, ARMOR_GRANTS,
     skillNames, damageTypes, damageLabel, LANGUAGE_NAME_LIMITS, listLanguageForName, specialArmorNames,
-    equipmentItemLabel, extrasOf
+    equipmentItemLabel, extrasOf, cleanToggleStateLabel
   },
   grants: {
     PROFICIENCY_GRANT_MAX, UNARMED_STRIKE_DICE, UNARMED_DAMAGE_TYPES, UNARMED_DAMAGE_LABELS, UNARMED_ABILITIES,
@@ -17,12 +17,12 @@ const createUserEditorGrants = ({
     WILD_SHAPE_DIVISORS, isWildShapeCrValue, MOVEMENT_MODES, MOVEMENT_KEYS, BONUS_VALUE_MAX, BONUS_CONDITIONS,
     BONUS_CONDITION_LABELS, SPEED_BONUS, UNARMORED_AC_BASE, AC_MINIMUM_BASE, HIT_POINT_BONUS, MEDIUM_ARMOR_DEX_MAX,
     ABILITY_SCORE_EFFECT, HEALING_BONUS_DICE, ATTACK_DAMAGE_DICE, SPELL_BONUS_LABELS, SPELL_BONUS_PARTS,
-    normalizeBonusGrant, BONUS_GRANT_KEYS, ATTACK_BONUS_WEAPON_LABELS, GRANT_KEYS, isPickGrant, fixedPart
+    normalizeBonusGrant, BONUS_GRANT_KEYS, ATTACK_BONUS_WEAPON_LABELS, GRANT_KEYS, isPickGrant, fixedPart, STATE_GRANT_KEYS
   },
   itemValidation: { ITEM_AC_EQUIPMENT_NOTES, itemAllowsEffect },
   effects: { grantItemText, element },
   fields: {
-    fieldMessages, attachFieldMessage, textInput, numberInput, labeled, SPECIAL_GEAR_TIPS, attachInfoTip,
+    foldEditor, revealField, fieldMessages, setFieldMessage, attachFieldMessage, textInput, numberInput, labeled, SPECIAL_GEAR_TIPS, attachInfoTip,
     selectInput, choice, compactCheck, compactLine, addSelect
   }
 }) => {
@@ -39,10 +39,10 @@ const createUserEditorGrants = ({
    * itemKind() 回傳 weapon／armor／shield／wondrous（換種類時呼叫 syncAllowed()）。
    */
   function createGrantEditor({ prefix, nextIndex, grants0 = {}, hideGrantLine = false, isRepeatable = () => false, abilityMax = () => 20,
-    grantLineText = "在角色卡列出給予摘要（僅影響顯示）",
+    grantLineText = "在角色卡顯示效果摘要",
     baseNote = "", pickNote = "角色在專長列下方選。", fixedOnly = false, keepGrantLine = false,
-    allowGrant = key => !GRANT_ITEMS[key].druidSubclassOnly, subclassGrants = false, legend = "角色卡自動套用的給予（選填）", addLabel = "＋ 選擇要給予的項目",
-    itemEffects = false, itemKind = () => "", stateGrants = false, strictFixedChoices = false, allowUserEquipment = true, perLevelHpNote = "" }) {
+    allowGrant = key => !GRANT_ITEMS[key].druidSubclassOnly, subclassGrants = false, legend = "自動套用的效果（選填）", addLabel = "＋ 新增效果",
+    inline = false, itemEffects = false, itemKind = () => "", stateGrants = false, strictFixedChoices = false, allowUserEquipment = true, perLevelHpNote = "" }) {
     // ── 給予 ──（自訂物品叫「效果」：legend、addLabel）
     const grantBox = element("fieldset", "user-content-box user-content-compact user-content-grants");
     grantBox.appendChild(element("legend", "", legend));
@@ -79,7 +79,7 @@ const createUserEditorGrants = ({
       if (typeof syncGrantNotes === "function") syncGrantNotes();
     };
     // 可以重複取得、又有固定給予的項目時提醒：固定的部分不會疊加（使用者決定）。
-    const repeatNote = element("p", "user-content-note user-content-repeat-note", "重複取得時，固定給予不會疊加（玩家選的、屬性+1 與名額每次都算）。");
+    const repeatNote = element("p", "user-content-note user-content-repeat-note", "重複取得時，固定效果不會重複套用（玩家選的、屬性+1 與名額每次都算）。");
     repeatNote.hidden = true;
     const hasFixedGrant = row => {
       if (["armor", "unarmedStrike", "darkvision", "movement", "deathSaveMinimum", "wildShapeMaxCr", "abilityScore", ...BONUS_GRANT_KEYS].includes(row.key)) return true;
@@ -114,7 +114,13 @@ const createUserEditorGrants = ({
       notes.hidden = Array.from(notes.children).every(line => line.hidden);
     }
     ["change", "input"].forEach(type => grantBox.addEventListener(type, () => syncGrantNotes()));
-    grantBox.append(grantList, repeatNote, grantMenu, notes, showGrantLine.row);
+    grantBox.append(grantList, ...(stateGrants ? [] : [repeatNote]), grantMenu, notes, showGrantLine.row);
+    if (!stateGrants && (!fixedOnly || keepGrantLine)) {
+      const note = element("p", "user-content-note", "取消勾選只會隱藏摘要，效果仍會生效。");
+      note.hidden = showGrantLine.input.checked;
+      showGrantLine.input.addEventListener("change", () => { note.hidden = showGrantLine.input.checked; });
+      showGrantLine.row.before(note);
+    }
     // 自訂魔能祈喚（4d）只給固定的值，但有自己的「顯示給予那一行」開關（keepGrantLine）。
     showGrantLine.row.hidden = stateGrants || (fixedOnly && !keepGrantLine);
     const MODE_LABELS = Object.freeze({ fixed: "固定", choose: "玩家選", sheet: "技能頁勾" });
@@ -1151,7 +1157,9 @@ const createUserEditorGrants = ({
     syncGrantMenu();
     syncGrantNotes();
     return {
-      box: grantBox,
+      box: stateGrants || itemEffects || inline ? grantBox
+        : foldEditor(grantBox, () => grantRows.length ? grantRows.length + " 項" : "",
+          "符合條件時，角色卡會自動套用以下效果。例如，取得這項能力後，移動速度增加 10 呎。"),
       showGrantLine: showGrantLine.input,
       syncRepeatNote,
       // 換了允許的項目（自訂子職換職業）時重新整理「＋新增給予」選單。
@@ -1175,5 +1183,79 @@ const createUserEditorGrants = ({
     };
   }
 
-  return Object.freeze({ grantExpanders, createGrantEditor });
+  // 編輯器只更新草稿，由作品原有的寫入流程處理修訂與儲存。
+  function createWorkStateEditor(original) {
+    const fields = element("fieldset", "user-content-box user-content-compact");
+    const label = textInput("user-work-state-name", original?.label || "", 6, { truncate: false });
+    label.placeholder = "例如：守護祝福";
+    const keep = choice("checkbox", { id: "user-work-state-keep", checked: Boolean(original?.keepOnLongRest), text: "長休後仍保留效果" });
+    const remove = original && choice("checkbox", { id: "user-work-state-remove", text: "儲存時移除此效果" });
+    let sequence = 0;
+    const editor = createGrantEditor({ prefix: "user-work-state", nextIndex: () => ++sequence, grants0: original?.grants || {},
+      fixedOnly: true, strictFixedChoices: true, stateGrants: true, legend: "開啟時套用的效果", allowGrant: key => STATE_GRANT_KEYS.has(key) });
+    const error = element("p", "user-content-field-message");
+    error.hidden = true;
+    error.setAttribute("role", "alert");
+    fields.append(element("legend", "", "可開關的自訂效果（選填）"),
+      labeled("效果名稱（1～6 字）", label), keep.row, editor.box,
+      element("p", "user-content-note", "儲存後，到跑團模式的「總覽」選「＋ 開啟自訂效果」，再選擇效果名稱。"),
+      ...(remove ? [remove.row] : []), error);
+    const box = foldEditor(fields, () => remove?.input.checked ? "待移除" : label.value.trim(),
+      "所有角色都能在跑團時開關這個效果，不必先取得這項房規。例如，隊友施放「守護祝福」時，開啟效果讓護甲等級（AC）＋2，結束後恢復原狀。");
+    const snapshot = () => JSON.stringify(Array.from(fields.querySelectorAll("input, select, textarea"), input =>
+      [input.id, input.type === "checkbox" || input.type === "radio" ? input.checked : input.value]));
+    const initial = snapshot();
+    let invalidField;
+    const clearError = () => {
+      if (invalidField) {
+        invalidField.removeAttribute("aria-invalid");
+        setFieldMessage(invalidField, "");
+        invalidField = null;
+      }
+      error.hidden = true;
+      error.textContent = "";
+    };
+    fields.addEventListener("input", clearError);
+    fields.addEventListener("change", clearError);
+    function apply(work, onInvalid) {
+      clearError();
+      if (remove?.input.checked) {
+        delete work.workState;
+        return true;
+      }
+      if (initial === snapshot()) {
+        if (original) work.workState = original;
+        return true;
+      }
+      const name = cleanToggleStateLabel(label.value);
+      if (!name && !label.value.trim() && !original && !keep.input.checked && !editor.keys().length) return true;
+      let first;
+      function flag(message, field) {
+        if (first) return;
+        first = field || label;
+        invalidField = first;
+        first.setAttribute("aria-invalid", "true");
+        if (fieldMessages.has(first)) setFieldMessage(first, message);
+        else {
+          error.hidden = false;
+          error.textContent = message;
+        }
+      }
+      if (!name) flag("請填寫 1～6 字的效果名稱。", label);
+      const grants = editor.read(flag, original?.grants);
+      if (first) {
+        onInvalid?.();
+        grantExpanders.get(first.closest(".user-content-grant"))?.();
+        revealField(first);
+        first.focus();
+        return false;
+      }
+      work.workState = { ...extrasOf(original, ["label", "keepOnLongRest", "grants"]), label: name,
+        ...(keep.input.checked ? { keepOnLongRest: true } : {}), ...(Object.keys(grants).length ? { grants } : {}) };
+      return true;
+    }
+    return { box, snapshot, apply };
+  }
+
+  return Object.freeze({ grantExpanders, createGrantEditor, createWorkStateEditor });
 };

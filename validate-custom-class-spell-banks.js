@@ -192,7 +192,7 @@ async function testSpellAuthoring(browser, url) {
     await editor.getByLabel("法師", { exact: true }).check();
     const editorSteps = editor.locator(".tabletop-resolution-editor");
     await editorSteps.locator("summary").click();
-    const add = editorSteps.getByRole("button", { name: /新增結算步驟/ });
+    const add = editorSteps.getByRole("button", { name: "＋ 新增步驟", exact: true });
     await add.click();
     const healing = editorSteps.getByRole("group", { name: "步驟 1" });
     await healing.getByLabel("效果", { exact: true }).selectOption("healing");

@@ -141,7 +141,7 @@
     const spell = getRecord(record?.spellId);
     if (!spell) {
       await globalScope.AppDialog.showMessage({ title: globalScope.SpellCatalog?.getMissingSpellLabel?.(record?.spellId) || "找不到這個法術",
-        message: "這台裝置的資料庫裡找不到這個自創法術。角色卡會保留這個選擇，但在找回之前不會生效；不需要時可以在「準備法術」移除。如需找回，請在「自創房規資料庫」用「從 JSON 檔加入」，加入當初匯出的備份檔。",
+        message: "這台裝置的資料庫裡找不到這個自創法術。角色卡會保留這個選擇，但在找回之前不會生效；不需要時可以在「準備法術」移除。如需找回，請在「自創房規資料庫」用「從檔案加入房規」，加入當初匯出的備份檔。",
         confirmLabel: "關閉", trigger, allowNested: dialogOptions.allowNested === true });
       return;
     }
@@ -236,7 +236,7 @@
       const summary = element("dl", "tabletop-cast-summary");
       summary.append(
         summaryRow("法術", spell.nameZh),
-        summaryRow("有效環位", spell.level === 0 ? "戲法" : `${effectiveLevel} 環`),
+        summaryRow("本次施放環階", spell.level === 0 ? "戲法" : `${effectiveLevel} 環`),
         summaryRow("消耗", cantrip ? "不消耗資源" : methodId === "slot" ? slot ? `${slot.level} 環法術位（剩餘 ${slot.available}）` : "沒有可用法術位"
           : methodId === "ritual" ? "不消耗法術位，額外 10 分鐘"
             : methodId === "free" ? mode.formatFreeSpellCastCost(source) : method?.resourceLabel || "無可用方式"),
@@ -372,7 +372,7 @@
     const numbers = `豁免 DC ${scroll.saveDc}・攻擊 +${scroll.attackBonus}`;
     const body = element("div", "tabletop-cast-form");
     const summary = element("dl", "tabletop-cast-summary");
-    [["法術", spell.nameZh], ["有效環位", spell.level ? `${spell.level} 環` : "戲法"], ["消耗", `法術卷軸，${numbers}`],
+    [["法術", spell.nameZh], ["本次施放環階", spell.level ? `${spell.level} 環` : "戲法"], ["消耗", `法術卷軸，${numbers}`],
       ["專注", !spell.concentration ? "不需專注" : currentId && currentId !== spell.spellId ? `會取代目前專注：${getConcentrationLabel(currentId)}`
         : currentId === spell.spellId ? "繼續專注於同一法術" : "施法成功後開始專注"]].forEach(([term, detail]) => {
       const row = element("div", "tabletop-cast-summary__row");
@@ -446,7 +446,7 @@
       body.appendChild(element("p", "user-library-lead", `刪除後，${parts.join("；")}，角色卡也無法再選用這個作品。`));
     } else body.appendChild(element("p", "user-library-lead", "刪除後，角色卡就無法再選用這個作品。"));
     body.append(
-      element("p", "user-library-group__note", globalScope.UserContent?.DELETE_RESTORE_TEXT || "這個作品只會從這台裝置刪除。先前匯出的 JSON 檔不受影響，之後可以用「從 JSON 檔加入」加回來。"));
+      element("p", "user-library-group__note", globalScope.UserContent?.DELETE_RESTORE_TEXT || "這個作品只會從這台裝置刪除。先前匯出的 JSON 檔不受影響，之後可以用「從檔案加入房規」加回來。"));
     return globalScope.AppDialog.showContent({ title: `刪除自創法術「${spell.nameZh}」？`, content: body, trigger, allowNested: true,
       actions: [{ label: "取消", value: false }, { label: "刪除", intent: "danger", value: true }] });
   }
@@ -493,6 +493,7 @@
       duration: "instant", durationText: "", concentration: false, description: "", classes: [] };
     let error;
     let classFieldset;
+    const workState = content().createWorkStateEditor(record?.workState);
     let resolutionEditor;
     let deleteRequested = null;
     let dialogControls = null;
@@ -527,7 +528,7 @@
         head.appendChild(labelElement);
         wrap.append(head, input);
         parent.appendChild(wrap);
-        content().attachNameTips(wrap, input, { kind: "spell", label: "敘述" });
+        content().attachNameTips(wrap, input, { kind: "spell", label: "法術說明" });
         return wrap;
       }
       wrap.append(element("span", "", label), input);
@@ -552,7 +553,7 @@
     const formatCount = number => number.toLocaleString("en-US");
     const outcome = await globalScope.AppDialog.showContent({
       title: record ? "編輯自創法術" : "新增自創法術",
-      message: "每行敘述顯示為一個項目。點敘述旁的 i 插入數值或生物名稱。施法時可點名稱查看資料卡，也可點骰式擲骰，例如 1d8+{法術環階}。",
+      message: "每行法術說明顯示為一個項目。點說明旁的 i 插入數值或生物名稱。施法時可點名稱查看資料卡，也可點骰式擲骰，例如 1d8+{法術環階}。",
       variant: "action-editor", cancelLabel: "取消", confirmLabel: record ? "儲存變更" : "新增法術",
       initialFocus: "content", dismissOnBackdrop: false, trigger, allowNested: true,
       // Esc 先收起 (i) 名稱提示，不關視窗。
@@ -591,7 +592,7 @@
         components.appendChild(componentOptions);
         const materials = field(components, "materials", "材料說明（選填）", null, limits.materials);
         form.append(duration, components);
-        const description = field(form, "description", "敘述（Enter 換行）", null, Math.max(editLimit, String(values.description || "").length));
+        const description = field(form, "description", "法術說明", null, Math.max(editLimit, String(values.description || "").length));
         description.classList.add("tabletop-custom-spell-wide");
         const descriptionCounter = element("span", "user-content-counter");
         descriptionCounter.setAttribute("aria-hidden", "true");
@@ -614,14 +615,14 @@
         if (storedLength > editLimit) {
           const over = element("div", "user-library-banner option-library-over tabletop-custom-spell-wide");
           over.setAttribute("role", "status");
-          over.append(element("strong", "", "敘述超過字數上限"),
-            element("span", "", `這個法術的敘述有 ${formatCount(storedLength)} 字，目前上限為 ${formatCount(editLimit)} 字。法術可以照常使用；若要儲存修改，請先刪減 ${formatCount(storedLength - editLimit)} 字。`));
+          over.append(element("strong", "", "法術說明超過字數上限"),
+            element("span", "", `法術說明有 ${formatCount(storedLength)} 字，目前上限為 ${formatCount(editLimit)} 字。法術可以照常使用；若要儲存修改，請先刪減 ${formatCount(storedLength - editLimit)} 字。`));
           form.prepend(over);
         }
         // 職業清單：法術本身的屬性（哪些職業的法表有它），不是角色的選擇；新增時不預先勾（角色卡選擇不代填）。
         classFieldset = element("fieldset", "tabletop-custom-spell-classes tabletop-custom-spell-wide");
         classFieldset.setAttribute("aria-describedby", "tabletop-custom-spell-error");
-        classFieldset.appendChild(element("legend", "", "職業法術表"));
+        classFieldset.appendChild(element("legend", "", "職業法術清單"));
         const classMode = (id, text, checked) => {
           const label = element("label", "tabletop-custom-spell-check");
           const radio = document.createElement("input");
@@ -635,8 +636,8 @@
           return radio;
         };
         const unlisted = Boolean(record && !record.classes.length);
-        classMode("tabletop-custom-spell-on-list", "加入指定職業的法術表", !unlisted);
-        noClassList = classMode("tabletop-custom-spell-no-class", "不加入任何職業的法術表", unlisted);
+        classMode("tabletop-custom-spell-on-list", "加入指定職業的法術清單", !unlisted);
+        noClassList = classMode("tabletop-custom-spell-no-class", "不加入任何職業的法術清單", unlisted);
         const hint = element("p", "tabletop-custom-spell-classes__hint", "仍可查詢這個法術，也能透過能力或物品取得。");
         const grid = element("div", "tabletop-custom-spell-classes__grid");
         const classOptions = content().getSpellClassOptions();
@@ -679,7 +680,8 @@
         resolutionEditor = globalScope.TabletopResolutionEditor.create(record?.resolution, { spellLevel: Number(fields.level.value) });
         fields.level.addEventListener("change", () => resolutionEditor.setSpellLevel(Number(fields.level.value)));
         resolutionEditor.element.classList.add("tabletop-custom-spell-wide");
-        form.appendChild(resolutionEditor.element);
+        workState.box.classList.add("tabletop-custom-spell-wide");
+        form.append(workState.box, resolutionEditor.element);
         if (record) {
           const remove = element("button", "user-content-delete tabletop-custom-spell-wide", "刪除這個法術");
           remove.type = "button";
@@ -725,14 +727,14 @@
           fields[key].focus();
           return false;
         };
-        for (const [key, label] of [["nameZh", "法術名稱"], ["description", "敘述"],
+        for (const [key, label] of [["nameZh", "法術名稱"], ["description", "法術說明"],
           ...(next.castingTime === "custom" ? [["castingTimeText", "自訂施法時間"]] : []),
           ...(next.rangeType === "custom" ? [["rangeText", "自訂射程"]] : []),
           ...(next.duration === "custom" ? [["durationText", "自訂持續時間"]] : [])]) {
           if (!next[key]) return fail(key, `請輸入${label}。`);
         }
         if (/[\u0000-\u001f\u007f]/u.test(next.nameZh)) return fail("nameZh", "法術名稱不能包含換行、Tab 這類控制字元。");
-        if (next.description.length > editLimit) return fail("description", `敘述已超過 ${formatCount(next.description.length - editLimit)} 字，請刪減後再儲存。`);
+        if (next.description.length > editLimit) return fail("description", `法術說明已超過 ${formatCount(next.description.length - editLimit)} 字，請刪減後再儲存。`);
         next.level = Number(next.level);
         next.rangeFeet = Number(next.rangeFeet);
         if (!Number.isInteger(next.rangeFeet) || next.rangeFeet < 1 || next.rangeFeet > 9999) {
@@ -747,7 +749,7 @@
         next.classes = noClassList.checked ? [] : [...classInputs].filter(([, input]) => input.checked).map(([classId]) => classId);
         if (!noClassList.checked && !next.classes.length) {
           classFieldset.setAttribute("aria-invalid", "true");
-          error.textContent = "請至少選一個職業，或改選「不加入任何職業的法術表」。";
+          error.textContent = "請至少選一個職業，或改選「不加入任何職業的法術清單」。";
           classInputs.values().next().value?.focus();
           return false;
         }
@@ -775,24 +777,27 @@
             const deleted = conflict === "deleted";
             const decision = await globalScope.AppDialog.requestDecision({
               title: deleted ? "這個法術已在其他分頁刪除，要怎麼處理？" : "這個法術已在其他分頁修改過，要怎麼處理？",
-              message: deleted ? "另一個分頁剛刪了這個自創法術。要放棄這裡的修改，還是用這裡的內容存回去？"
+              message: deleted ? "另一個分頁剛刪了這個自創法術。要放棄這裡的修改，還是用這裡的內容重新儲存？"
                 : "另一個分頁剛儲存過這個自創法術。要放棄這裡的修改，還是用這裡的內容覆蓋？",
               allowNested: true,
-              actions: [{ label: "放棄我的修改", value: "discard" }, deleted ? { label: "存回去", intent: "primary", value: "keep" } : { label: "覆蓋", intent: "danger", value: "keep" }]
+              actions: [{ label: "放棄這次修改", value: "discard" }, deleted ? { label: "重新儲存", intent: "primary", value: "keep" } : { label: "覆蓋其他分頁的修改", intent: "danger", value: "keep" }]
             });
             if (decision === "discard") return "discarded";
             if (decision !== "keep") return false;
             restore = deleted;
           }
         }
-        const saved = await content().saveSpell(next, record?.spellId || "", { restore, expected });
+        if (!workState.apply(next)) return false;
+        // 清除時也明確傳入空值，避免 saveSpell 沿用舊檔中的效果。
+        const saved = await content().saveSpell({ workState: undefined, ...next }, record?.spellId || "", { restore, expected });
         if (!saved.ok) {
           if (saved.reason === "builtin" || saved.reason === "duplicate") return fail("nameZh", failureMessage(saved));
           error.textContent = failureMessage(saved);
           return false;
         }
         globalScope.AppDialog.notify(record ? `已更新「${saved.spell.nameZh}」。`
-          : `已新增「${saved.spell.nameZh}」。到「準備法術」或法術書選它。`, { tone: "success" });
+          : `已新增「${saved.spell.nameZh}」。` + (saved.spell.classes.length
+            ? "符合條件的角色可以在「準備法術」或法術書中選擇。" : "可透過能力或物品取得，也能在法術資料中查詢。"), { tone: "success" });
         return saved.spell;
       }
     });

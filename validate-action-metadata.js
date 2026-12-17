@@ -5840,7 +5840,7 @@ async function verifyFillValuesInSpellsAndActions(browser, url) {
     const spellEditor = page.locator('.app-dialog[data-variant="action-editor"]');
     await spellEditor.waitFor();
     assert.match(await spellEditor.locator(".app-dialog__body > p").first().textContent(), /插入數值或生物名稱.*1d8\+\{法術環階\}/u);
-    await spellEditor.getByRole("button", { name: "敘述可以用的名稱" }).click();
+    await spellEditor.getByRole("button", { name: "法術說明可以用的名稱" }).click();
     assert.deepEqual(await tipsOf(spellEditor), { lead: "點一下插入。施法時會填入本次環階和施法者的數值。", example: expectedTips.example,
       groups: ["生物名稱", "屬性調整值", "屬性值", "熟練／等級／法術", "屬性 DC"] }, "the spell editor (i) lists the description names");
     assert.deepEqual(await spellEditor.locator(".user-name-tips:not([hidden]) .user-name-chip").evaluateAll(chips => chips.slice(0, 6).map(chip => chip.lastChild.textContent)),
@@ -5954,7 +5954,7 @@ async function verifyFillValuesInSpellsAndActions(browser, url) {
     const featEditor = page.getByRole("dialog", { name: "新增自創專長", exact: true });
     await featEditor.locator("#user-feat-name").fill("查閱驗證");
     await featEditor.getByLabel("小標題（必填）", { exact: true }).fill("用法");
-    await featEditor.getByRole("button", { name: "規則內文（必填）可以用的名稱" }).click();
+    await featEditor.getByRole("button", { name: "說明內容（必填）可以用的名稱" }).click();
     await featEditor.getByRole("button", { name: "插入資料連結…" }).click();
     await featEditor.getByLabel("資料類別").selectOption("userItem");
     await featEditor.getByLabel("搜尋名稱").fill("次元");
@@ -6017,8 +6017,8 @@ async function verifyCustomSpellScaling(browser, url) {
       await editor.locator("#tabletop-custom-spell-level").selectOption(String(level));
       await editor.locator("#tabletop-custom-spell-description").fill("向目標釋出能量。");
       await editor.getByLabel("法師", { exact: true }).check();
-      await editor.getByText("結算步驟（選填）", { exact: true }).click();
-      await editor.getByRole("button", { name: "＋ 新增結算步驟" }).click();
+      await editor.getByText("擲骰與效果結算（選填）", { exact: true }).click();
+      await editor.getByRole("button", { name: "＋ 新增步驟" }).click();
       await editor.getByLabel("骰式", { exact: true }).fill("1d6");
       await editor.getByText(level ? "升環加成（選填）" : "戲法成長（選填）", { exact: true }).click();
     };
@@ -6043,8 +6043,8 @@ async function verifyCustomSpellScaling(browser, url) {
     await addSpell("驗證升環結算", 1);
     await editor.getByLabel("每環額外骰數", { exact: true }).fill("1d8");
     await editor.getByLabel("每環額外固定值", { exact: true }).fill("2");
-    await editor.getByLabel("每環額外結算次數", { exact: true }).fill("1");
-    await editor.getByRole("button", { name: "＋ 新增結算步驟" }).click();
+    await editor.getByLabel("每升一環增加的執行次數", { exact: true }).fill("1");
+    await editor.getByRole("button", { name: "＋ 新增步驟" }).click();
     const extra = editor.getByRole("group", { name: "步驟 2", exact: true });
     await extra.getByLabel("步驟名稱（選填）", { exact: true }).fill("射程（呎）");
     await extra.getByLabel("效果", { exact: true }).selectOption("value");
@@ -6281,8 +6281,8 @@ async function verifyCustomSpellUi(browser, url) {
     await spellGroup.getByRole("button", { name: "＋新增自創法術", exact: true }).click();
     await editor.waitFor();
     // 新增時職業清單不預先勾。
-    const listed = editor.getByRole("radio", { name: "加入指定職業的法術表", exact: true });
-    const unlisted = editor.getByRole("radio", { name: "不加入任何職業的法術表", exact: true });
+    const listed = editor.getByRole("radio", { name: "加入指定職業的法術清單", exact: true });
+    const unlisted = editor.getByRole("radio", { name: "不加入任何職業的法術清單", exact: true });
     const classGrid = editor.locator(".tabletop-custom-spell-classes__grid");
     assert.equal(await listed.isChecked(), true);
     assert.equal(await classGrid.locator("input:checked").count(), 0, "classes start unchecked");
@@ -6328,7 +6328,7 @@ async function verifyCustomSpellUi(browser, url) {
     await editor.getByRole("button", { name: "清除勾選", exact: true }).click();
     await editor.getByRole("button", { name: "新增法術", exact: true }).click();
     assert.equal(await editor.locator(".tabletop-custom-spell-classes").getAttribute("aria-invalid"), "true");
-    assert.match(await field("error").innerText(), /至少選一個職業，或改選「不加入任何職業的法術表」/);
+    assert.match(await field("error").innerText(), /至少選一個職業，或改選「不加入任何職業的法術清單」/);
     await editor.getByLabel("法師", { exact: true }).check();
     await editor.getByLabel("術士", { exact: true }).check();
     assert.equal(await editor.locator(".tabletop-custom-spell-classes").getAttribute("aria-invalid"), null);
@@ -6422,7 +6422,7 @@ async function verifyCustomSpellUi(browser, url) {
     assert.equal(await castDialog.getByRole("radio").count(), 2, "slot and ritual methods");
     assert.deepEqual(await castDialog.getByLabel("使用環位").locator("option").evaluateAll(nodes => nodes.map(node => node.value)), ["2", "3"]);
     await castDialog.getByLabel("使用環位").selectOption("3");
-    assert.match(await castDialog.innerText(), /有效環位\s*3 環/);
+    assert.match(await castDialog.innerText(), /本次施放環階\s*3 環/);
     await castDialog.getByRole("button", { name: "施法", exact: true }).click();
     await castDialog.waitFor({ state: "detached" });
     assert.deepEqual(await slotsChecked(), [0, 1], "upcast spends the chosen higher slot");
@@ -6506,7 +6506,7 @@ async function verifyCustomSpellUi(browser, url) {
 另一個分頁加的` }, current.spellId); });
     await editor.getByRole("button", { name: "儲存變更", exact: true }).click();
     const conflict = page.locator(".app-dialog", { hasText: "這個法術已在其他分頁修改過，要怎麼處理？" }).last();
-    await conflict.getByRole("button", { name: "放棄我的修改", exact: true }).click();
+    await conflict.getByRole("button", { name: "放棄這次修改", exact: true }).click();
     await overview.waitFor();
     assert.deepEqual(await page.evaluate(() => [UserContent.getSpells()[0].nameZh, UserContent.getSpells()[0].description.endsWith("另一個分頁加的")]), ["自創霜火改名", true],
       "a conflicting save can discard this tab's edits");

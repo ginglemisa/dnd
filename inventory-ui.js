@@ -1216,11 +1216,11 @@
         if (entry.magic && !hasDetail && api().isUserItem?.(entry)) {
           // 內容庫的自訂物品找不到作品（刪了、別台裝置；規劃 22.6 第 5 點）：保留這一筆，效果不算。
           body.append(el("p", "inventory-item-note", "這台裝置的資料庫裡找不到這件自創物品。物品欄會保留這一筆，但在找回之前效果不會計算。"),
-            el("p", "inventory-item-note", "如需找回，請在「自創房規資料庫」用「從 JSON 檔加入」，加入當初匯出的備份檔。"));
+            el("p", "inventory-item-note", "如需找回，請在「自創房規資料庫」用「從檔案加入房規」，加入當初匯出的備份檔。"));
         } else if (entry.magic && !hasDetail) body.appendChild(el("p", "inventory-item-note", "網站找不到這件魔法物品的資料，可能來自較新的版本或內容已移除；這一筆會保留在物品欄。"));
         // 卷軸記載的自創法術已經不在自訂內容裡：說明放在最上面（下面照舊是卷軸的通用說明）。
         const missingScrollSpell = api().getMissingScrollSpellLabel?.(entry);
-        if (missingScrollSpell) body.prepend(el("p", "inventory-item-note", `這張卷軸記載的法術是「${missingScrollSpell}」：這台裝置的資料庫裡已經沒有這個自創法術，卷軸照樣保留，不能施放。作品回到資料庫（例如用「從 JSON 檔加入」）後就會恢復。`));
+        if (missingScrollSpell) body.prepend(el("p", "inventory-item-note", `這張卷軸記載的法術是「${missingScrollSpell}」：這台裝置的資料庫裡已經沒有這個自創法術，卷軸照樣保留，不能施放。作品回到資料庫（例如用「從檔案加入房規」）後就會恢復。`));
         const holding = el("section", "inventory-holding");
         holding.classList.toggle("has-detail", hasDetail);
         holding.setAttribute("aria-label", "持有");

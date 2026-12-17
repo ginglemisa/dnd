@@ -2168,7 +2168,7 @@ async function verifyWorkspaceEditors() {
     await guide.getByText("你的房規存在目前使用的瀏覽器裡。清除瀏覽資料前，記得先備份。", { exact: true }).waitFor();
     assert.deepEqual(await guide.locator("dt, dd").allTextContents(), [
       "備份全部房規", "到選角頁面按「匯出 JSON」，再選「自創房規資料庫」。",
-      "換裝置或改用離線版", "在新裝置或離線版打開「自創房規資料庫」，按「從 JSON 檔加入」，選擇備份檔。朋友傳來的房規檔也可以從這裡加入。",
+      "換裝置或改用離線版", "在新裝置或離線版打開「自創房規資料庫」，按「從檔案加入房規」，選擇 JSON 備份或朋友分享的房規檔。原有房規會保留，角色卡也不會被取代。",
       "分享角色卡", "角色連結只附上這個角色用到的房規。"
     ]);
     await guide.getByText(/已用空間\s+0／16 MiB/u).waitFor();
@@ -2226,7 +2226,7 @@ async function verifyWorkspaceEditors() {
     await gotoWorkspaceSheet(page, url);
     await page.locator("#utility-menu-toggle").click();
     await button("自創房規資料庫").click();
-    await page.getByLabel("作品類型", { exact: true }).selectOption("items");
+    await page.getByLabel("房規類型", { exact: true }).selectOption("items");
     await button("＋新增自創物品").click();
     await button("武器").click();
     await button("儲存物品").click();
@@ -2241,7 +2241,7 @@ async function verifyWorkspaceEditors() {
     await page.locator("#mainHand").selectOption("巡橋短刃(自訂)");
     await page.locator("#utility-menu-toggle").click();
     await button("自創房規資料庫").click();
-    await page.getByRole("searchbox", { name: "搜尋作品" }).fill("巡橋");
+    await page.getByRole("searchbox", { name: "搜尋房規" }).fill("巡橋");
     await page.getByText(/目前角色：物品欄 1 件.*裝備於主手/).waitFor();
     await button("編輯巡橋短刃").click();
     await page.locator("#user-item-name").fill("取消的改名");
@@ -2253,18 +2253,18 @@ async function verifyWorkspaceEditors() {
     await button("＋新增自創專長").click();
     await page.locator("#user-feat-name").fill("守夜人的耳力");
     await button("編寫玩家閱讀的規則").click();
-    const rules = page.getByRole("region", { name: "規則文字（顯示給玩家）" });
+    const rules = page.getByRole("region", { name: "專長說明" });
     await rules.getByLabel("小標題（必填）").fill("守夜");
-    await rules.getByRole("textbox", { name: "規則內文（必填）", exact: true }).fill("測試內文寫著先攻 +7。");
-    await button("設定角色卡自動給予").click();
-    const grants = page.getByRole("group", { name: "角色卡自動套用的給予（選填）", exact: true });
-    assert.equal(await grants.evaluate(el => el === document.activeElement), true);
+    await rules.getByRole("textbox", { name: "說明內容（必填）", exact: true }).fill("測試內文寫著先攻 +7。");
+    await button("設定自動套用的效果").click();
+    const grants = page.getByRole("group", { name: "自動套用的效果（選填）", exact: true });
+    assert.equal(await grants.evaluate(el => el.closest("details") === document.activeElement && el.closest("details").open), true);
     await grants.locator("#user-feat-grant-add").selectOption({ label: "先攻加值" });
     await grants.getByRole("combobox", { name: "先攻加值", exact: true }).selectOption({ label: "+2" });
-    await grants.getByLabel("在角色卡列出給予摘要（僅影響顯示）").uncheck();
+    await grants.getByLabel("在角色卡顯示效果摘要").uncheck();
     await button("儲存專長").click();
     await page.getByText("已儲存「守夜人的耳力」", { exact: true }).waitFor();
-    await button("前往角色專長").click();
+    await button("到角色卡查看專長欄").click();
     await page.waitForFunction(() => document.activeElement?.id === "feat-management-section");
     await page.locator("#dex").fill("10");
     await page.locator("#dex").blur();
@@ -2274,7 +2274,7 @@ async function verifyWorkspaceEditors() {
     await page.getByText(/守夜：測試內文寫著先攻 \+7。/).first().waitFor();
     assert.equal(await page.locator("#initiative-input").inputValue(), "+2");
     assert.deepEqual(errors, []);
-    console.log("自創專長：玩家讀到規則內文，隱藏給予摘要後先攻仍採用設定的 +2。");
+    console.log("自創專長：玩家讀到說明內容，隱藏效果摘要後先攻仍採用設定的 +2。");
     console.log("自創武器：必填提示、儲存回饋、從庫加入指定武器、主手裝備、搜尋與取消修改通過。");
     console.log("房規庫瀏覽器：新增、另一分頁同步、交易失敗保留資料及草稿、重試、移除影響與取消均通過。");
   } finally {

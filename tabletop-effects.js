@@ -154,8 +154,8 @@ const createTabletopEffects = (globalScope, session, {
     definitions.push(...(globalScope.UserContent?.getStateDefinitions?.() || []));
     for (const { id } of session.combatState.activeStates) {
       if (id.startsWith("ws:") && !definitions.some(definition => definition.id === id)) {
-        definitions.push({ id, label: "缺少房規狀態", activeLabel: "缺少房規狀態", keepOnLongRest: true, hideWhenInactive: true,
-          summary: "找不到來源作品。目前沒有套用效果，可手動結束或匯入原作品。", start: {} });
+        definitions.push({ id, label: "找不到自訂效果", activeLabel: "找不到自訂效果", keepOnLongRest: true, hideWhenInactive: true,
+          summary: "找不到提供這個效果的房規。效果已暫停，可手動結束或從備份加回房規。", start: {} });
       }
     }
     if (globalScope.TabletopPolymorph?.definition) definitions.push(globalScope.TabletopPolymorph.definition);
@@ -319,7 +319,8 @@ const createTabletopEffects = (globalScope, session, {
   function endState(id, reason = "") {
     if (!removeStateRecord(id)) return { ok: false, message: "這個狀態已經結束。" };
     session.undoSnapshot = null;
-    const message = reason || (activeStateLabels.get(id) || "狀態") + "結束。";
+    const label = activeStateLabels.get(id) || "狀態";
+    const message = reason || (id.startsWith("ws:") ? `已關閉「${label}」。` : label + "結束。");
     markStateChanged(message);
     globalScope.AppDialog?.notify(message, reason ? { tone: "warning" } : {});
     return { ok: true, message };

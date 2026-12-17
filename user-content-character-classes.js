@@ -330,12 +330,12 @@ const createUserCharacterClasses = ({
   }
 
   // 一項能力的說明與「給予：」一行（picks：這項能力選的值；沒有時「［抗性］」）。名稱換成文字（角色卡顯示）。
-  function appendSubclassFeatureBody(parent, feature, picks, context, owner, spellLabel = "給予法術") {
+  function appendSubclassFeatureBody(parent, feature, picks, context, owner, spellLabel = "獲得的法術") {
     const picksList = picks ? [picks] : [];
     appendClassText(parent, describeUserText(fillGrantNames(feature.text, feature.grants, picksList), context));
     const grantLine = feature.grants && !feature.hideGrantLine ? grantsText(feature.grants, picksList, { compact: true }) : "";
     // 給予法術（5b）：子職叫「子職法術」，種族特質叫「給予法術」。
-    [["給予", grantLine], [spellLabel, feature.hideSpellLine ? "" : grantedSpellsText(feature, owner)]].filter(([, text]) => text).forEach(([label, text]) => {
+    [["效果", grantLine], [spellLabel, feature.hideSpellLine ? "" : grantedSpellsText(feature, owner)]].filter(([, text]) => text).forEach(([label, text]) => {
       const line = element("p", "user-grant-line");
       const head = document.createElement("strong");
       head.textContent = label;
@@ -1054,7 +1054,7 @@ const createUserCharacterClasses = ({
       section.appendChild(element("p", "user-subclass-options__lead",
         `在「${source.name}」選擇「${names.join("」或「")}」時生效${active ? "" : "（目前未生效）"}`));
     }
-    appendSubclassFeatureBody(section, feature, picks, context, owner, found.subclass ? "子職法術" : "給予法術");
+    appendSubclassFeatureBody(section, feature, picks, context, owner, found.subclass ? "子職法術" : "獲得的法術");
     if (!active) return;
     if (feature.transformation) globalScope.Transformation?.appendFeatureControls(section, featureId);
     globalScope.BestiaryViewer?.linkCreatureNames?.(section);
@@ -1193,7 +1193,7 @@ const createUserCharacterClasses = ({
         appendInline(item, `${block.kind === "item" ? "·" : ""}${block.text}`);
       });
       const grantLine = option.grants && !feature.hideGrantLine ? grantsText(option.grants, [], { compact: true }) : "";
-      if (grantLine) item.appendChild(element("span", "user-subclass-option__grant", `給予：${grantLine}`));
+      if (grantLine) item.appendChild(element("span", "user-subclass-option__grant", `效果：${grantLine}`));
       list.appendChild(item);
     });
     box.appendChild(list);
@@ -1228,7 +1228,7 @@ const createUserCharacterClasses = ({
     const note = document.createElement("section");
     note.className = `${classId}-feature class-feature-section user-subclass-missing-section`;
     note.dataset.featureLevel = String(entry.level);
-    note.appendChild(element("p", "user-subclass-missing", `${MISSING_SUBCLASS_TEXT}如需找回，請在「自創房規資料庫」用「從 JSON 檔加入」，加入當初匯出的備份檔。`));
+    note.appendChild(element("p", "user-subclass-missing", `${MISSING_SUBCLASS_TEXT}如需找回，請在「自創房規資料庫」用「從檔案加入房規」，加入當初匯出的備份檔。`));
     anchor.after(note);
   }
 

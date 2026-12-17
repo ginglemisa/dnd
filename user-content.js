@@ -283,7 +283,7 @@ const UserLibraryFormat = (() => {
   });
   const { openOptionLibraryEditor } = optionEditor;
   const creatureEditor = createUserEditorCreature({
-    globalScope, session, store, kinds, common, templates, creatureValidation, ids, effects, catalogs, writes, fields
+    globalScope, session, store, kinds, common, templates, creatureValidation, ids, effects, catalogs, writes, fields, grantEditor
   });
   const { creatureDraftFromSrd, openCreatureEditor } = creatureEditor;
   const itemEditor = createUserEditorItem({
@@ -293,7 +293,7 @@ const UserLibraryFormat = (() => {
   const { openItemEditor } = itemEditor;
   const overview = createUserContentOverview({
     globalScope, session, store, kinds, common, grants, templates, itemValidation, effects, characterClasses,
-    catalogs, options, writes, fields, grantEditor, featEditor, subclassEditor, originsEditor, classOptionEditor,
+    catalogs, options, writes, fields, featEditor, subclassEditor, originsEditor, classOptionEditor,
     optionEditor, creatureEditor, itemEditor
   });
   const { openOfficialOptionsViewer, openLibraryOverview, showMergeOutcome } = overview;
@@ -697,6 +697,7 @@ const UserLibraryFormat = (() => {
     getClasses: () => copyState(session.state.classes),
     getClassRecord: id => { const record = classById(id); return record ? copyState(record) : null; },
     getClassDependentSubclasses: id => session.state.subclasses.filter(item => item.class === id).map(({ id, name }) => ({ id, name })),
+    createWorkStateEditor: grantEditor.createWorkStateEditor,
     createClassFeatureGrantEditor,
     createClassFeatureAuthorEditors,
     createClassFeatureStateEditors,

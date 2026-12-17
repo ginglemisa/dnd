@@ -3,8 +3,8 @@
 
   const abilities = { str: "力量", dex: "敏捷", con: "體質", int: "智力", wis: "感知", cha: "魅力" };
   const checks = { direct: "直接生效", attack: "攻擊", "target-save": "目標豁免", "self-save": "自身豁免", check: "屬性／技能檢定" };
-  const effects = { damage: "傷害", healing: "治療", "temporary-hp": "臨時 HP", manual: "說明／手動處理", "": "只有判定" };
-  const damageTypes = { "": "依來源或不指定", acid: "強酸", bludgeoning: "鈍擊", cold: "冷凍", fire: "火焰",
+  const effects = { damage: "傷害", healing: "治療", "temporary-hp": "臨時 HP", manual: "說明／手動處理", "": "只進行判定" };
+  const damageTypes = { "": "沿用原本設定或不指定", acid: "強酸", bludgeoning: "鈍擊", cold: "冷凍", fire: "火焰",
     force: "力場", lightning: "閃電", necrotic: "黯蝕", piercing: "穿刺", poison: "毒素", psychic: "心靈",
     radiant: "光耀", slashing: "揮砍", thunder: "雷鳴" };
   const results = { hit: "命中", miss: "未命中", failure: "失敗", success: "成功" };
@@ -29,20 +29,19 @@
     const resolution = globalScope.TabletopResolution;
     const spell = spellLevel !== undefined;
     const element = node("details", "tabletop-resolution-editor");
-    const title = node("summary", "", "結算步驟（選填）");
+    const title = node("summary", "", "擲骰與效果結算（選填）");
     const body = node("div", "tabletop-resolution-editor__body");
     const list = node("div", "tabletop-resolution-editor__list");
     const preview = node("div", "tabletop-resolution-editor__preview");
     preview.setAttribute("aria-live", "polite");
-    const add = node("button", "tabletop-compact-button", "＋ 新增結算步驟");
+    const add = node("button", "tabletop-compact-button", "＋ 新增步驟");
     add.type = "button";
     const rows = [];
     let edited = false;
     const hint = spell ? "新增步驟後，施法時會依這些設定結算。"
       : "新增步驟後，玩家可在跑團使用這個動作時結算。";
-    body.append(node("p", "user-content-note", hint), list, add, preview);
+    body.append(node("p", "user-content-note", hint + "可設定攻擊、豁免、傷害或治療，並依上一步的結果決定下一步。"), list, add, preview);
     element.append(title, body);
-    element.open = Boolean(saved?.length);
 
     function read() {
       if (!rows.length) return undefined;
@@ -53,6 +52,7 @@
     }
 
     function refresh() {
+      title.textContent = "擲骰與效果結算（選填）" + (rows.length ? "　" + rows.length + " 步" : "");
       add.disabled = rows.length >= resolution.MAX_STEPS;
       rows.forEach((row, index) => row.update(index));
       if (!rows.length) {
@@ -120,7 +120,7 @@
       input("ability", "使用屬性", check.ability || "current", { current: "照來源", spellcasting: "施法屬性", ...abilities });
       input("save", "豁免屬性", check.abilities?.[0] || check.ability || "dex", abilities);
       for (let index = 1; index < 6; index += 1) {
-        input(`saveAlt${index}`, "目標也可選（選填）", check.abilities?.[index] || "", { "": "無", ...abilities });
+        input(`saveAlt${index}`, "目標可改用的豁免屬性（選填）", check.abilities?.[index] || "", { "": "無", ...abilities });
       }
       const dcSources = { fixed: "固定 DC", spell: "施法來源的 DC", ability: "8＋熟練＋屬性調整值" };
       input("dcSource", "難度等級", typeof dc === "number" ? "fixed" : dc?.source || (check.kind === "check" ? "" : spell ? "spell" : "fixed"),
@@ -142,17 +142,17 @@
         .filter(option => option.value).map(option => [option.value, option.text])) };
       if (effect.add?.classId && !Object.hasOwn(classes, effect.add.classId)) classes[effect.add.classId] = effect.add.classId;
       input("addClass", "使用職業", effect.add?.classId || "", { "": "請選擇職業", ...classes });
-      input("min", "最少效果量（選填）", effect.min, null, { type: "number" });
+      input("min", "效果最低值（選填）", effect.min, null, { type: "number" });
       input("damageType", "傷害類型", effect.damageType || "", { ...damageTypes,
         ...(effect.damageType && !Object.hasOwn(damageTypes, effect.damageType) ? { [effect.damageType]: effect.damageType } : {}) });
-      input("damageTarget", "傷害套用", effect.kind === "damage" ? effect.target || "display" : "display",
-        { display: "顯示傷害", self: "對自己套用傷害" });
+      input("damageTarget", "傷害處理方式", effect.kind === "damage" ? effect.target || "display" : "display",
+        { display: "只顯示傷害數值", self: "對自己套用傷害" });
       input("healingTarget", "可以治療誰", effect.kind === "healing" ? effect.target || "display" : "display",
         { display: "僅限他人", self: "僅限自己", choice: "自己或他人" });
       const healingNote = node("small", "", "顯示治療量，由玩家告知他人。");
       fields.healingTarget.wrap.append(healingNote);
       input("temporaryTarget", "臨時 HP 套用", effect.kind === "temporary-hp" ? effect.target || "display" : "display",
-        { display: "顯示臨時 HP", self: "套用自身臨時 HP" });
+        { display: "顯示臨時 HP", self: "自動更新自己的臨時 HP" });
       input("text", "說明", effect.text, null, { maxLength: 400 });
       input("onSuccess", "豁免成功時", value.onSuccess || "none", { none: "無效果", half: "傷害減半" });
       const scaling = node("details", "tabletop-resolution-editor__scaling");
@@ -175,7 +175,7 @@
         upcast.append(node("p", "user-content-note", `每比原環位高一環，就加上填入的骰數、固定值或額外次數。升至九環時，每個骰式最多 100 顆骰，每步最多結算 ${resolution.MAX_REPEATS} 次。`));
         input("upcastDice", "每環額外骰數", perSlot?.dice, null, { maxLength: 12, parent: upcast }).placeholder = "例如 1d6";
         input("upcastFixed", "每環額外固定值", perSlot?.fixed, null, { type: "number", parent: upcast }).placeholder = "例如 2";
-        input("upcastRepeat", "每環額外結算次數", perSlot?.repeat, null, { type: "number", parent: upcast }).placeholder = "例如 1";
+        input("upcastRepeat", "每升一環增加的執行次數", perSlot?.repeat, null, { type: "number", parent: upcast }).placeholder = "例如 1";
       }
 
       function readScaling() {

@@ -238,7 +238,7 @@
     status.id = key + "-status";
     const choose = button("從目錄選擇", async () => {
       const chosen = await chooseCatalogItem(dialogs, { choices: library.getClassCraftingChoices(), trigger: choose,
-        title: "選擇成品模板", confirmLabel: "選用", prefix: key });
+        title: "選擇製作物品的範本", confirmLabel: "選用", prefix: key });
       if (chosen) {
         template = { kind: chosen.kind, id: chosen.id };
         update();
@@ -259,7 +259,7 @@
     function update() {
       const exists = template && library.getClassCraftingChoices().some(item => item.kind === template.kind && item.id === template.id);
       status.textContent = template ? exists ? library.getClassEquipmentItemLabel(template)
-        : `找不到的成品模板（${template.id}）` : "尚未指定物品";
+        : `找不到的製作物品的範本（${template.id}）` : "尚未指定物品";
       remove.hidden = !template;
     }
     update();
@@ -400,7 +400,7 @@
     const progression = field("施法進度", select("user-cl-casting", value.progression, Object.entries(settings.progressions)));
     const ability = field("施法屬性", select("user-cl-casting-ability", value.ability || "",
       [["", "請選擇"], ...Object.entries(settings.abilities)]));
-    const source = field("借用法術清單（選填）", select("user-cl-casting-list", value.list || "",
+    const source = field("使用其他職業的法術清單（選填）", select("user-cl-casting-list", value.list || "",
       [["", "自訂法術清單"], ...Object.entries(settings.lists)]));
     const body = node("div", "user-content-form user-subclass-casting__body");
     let spells = value.spells || [];
@@ -559,8 +559,8 @@
 
   function spellbookFields(prefix, value, lists, maxNameLength) {
     const name = field("書名", input(prefix + "-name", value?.name, { maxLength: maxNameLength }));
-    const list = field("可收錄的法表", select(prefix + "-list", value?.list ?? "self",
-      [["self", "本職業的法表"], ...Object.entries(lists)]));
+    const list = field("可收錄的法術清單", select(prefix + "-list", value?.list ?? "self",
+      [["self", "本職業的法術清單"], ...Object.entries(lists)]));
     return optionalAbilityFields({
       prefix, value, title: "收錄與準備法術",
       note: "可收錄一環以上的法術。從書中準備時，使用本職業的環階、名額及施法屬性。",
@@ -606,8 +606,8 @@
       templateSelect.append(new Option(`找不到的生物（${value.creatureId}）`, value.creatureId));
     }
     templateSelect.value = value?.creatureId || "";
-    const creature = field("生物模板", templateSelect);
-    const limit = field("同時保有上限", options("limit", value?.limit, Array.from({ length: maxLimit }, (_, index) => [index + 1, `${index + 1} 座`])));
+    const creature = field("生物範本", templateSelect);
+    const limit = field("同時存在的數量上限", options("limit", value?.limit, Array.from({ length: maxLimit }, (_, index) => [index + 1, `${index + 1} 座`])));
     const lifetime = field("期限", options("expiry", value?.expiry, Object.entries(expiry)));
     const command = field("指揮時機", options("command-mode", value?.commandMode, Object.entries(commandModes)));
     function costFields(suffix, label, initial) {
@@ -653,8 +653,8 @@
     const note = node("p", "user-content-note");
     const baseChecks = [
       [kind, () => Object.hasOwn(kinds, kind.control.value) ? "" : "請選擇類型。"],
-      [creature, () => candidates.has(creature.control.value) ? "" : "請選擇生物模板。"],
-      [limit, () => within(Number(limit.control.value), 1, maxLimit) ? "" : "請選擇同時保有上限。"],
+      [creature, () => candidates.has(creature.control.value) ? "" : "請選擇生物範本。"],
+      [limit, () => within(Number(limit.control.value), 1, maxLimit) ? "" : "請選擇同時存在的數量上限。"],
       [lifetime, () => Object.hasOwn(expiry, lifetime.control.value) ? "" : "請選擇期限。"],
       ...deploy.checks,
       [command, () => Object.hasOwn(commandModes, command.control.value) ? "" : "請選擇指揮時機。"],
@@ -721,7 +721,7 @@
     intro.control.placeholder = "介紹這個職業的特色，顯示在核心創角資訊上方。";
     const die = field("生命骰", select("user-cl-die", draft.hitDie, [6, 8, 10, 12].map(die => [die, "d" + die])));
     const shorts = box("簡稱（選填）");
-    const shortFields = [["narrow", "一字頁籤"], ["medium", "兩字頁籤"], ["pdf", "PDF"]].map(([key, label]) => (
+    const shortFields = [["narrow", "頁籤簡稱（1 字）"], ["medium", "頁籤簡稱（2 字）"], ["pdf", "PDF"]].map(([key, label]) => (
       [key, field(label, input("user-cl-short-" + key, draft.shortName?.[key], { maxLength: limits.shortName }))]
     ));
     const tabShorts = node("div", "user-class-tab-shorts");
@@ -872,7 +872,7 @@
       level.control.addEventListener("input", syncTitle);
       title.control.addEventListener("input", syncTitle);
       syncTitle();
-      const text = field("規則文字（供玩家閱讀，必填）", input(key + "-text", existing?.text, { maxLength: limits.featureText, multiline: true }));
+      const text = field("能力說明（必填）", input(key + "-text", existing?.text, { maxLength: limits.featureText, multiline: true }));
       const attack = field("執行攻擊動作的次數", select(key + "-attacks", existing?.extraAttack?.attacks ?? "", [
         ["", "依角色原有規則"], ["2", "2 次"], ["3", "3 次"], ["4", "4 次"]
       ]));
@@ -1102,12 +1102,15 @@
           const kind = item.kind === "subclasses" ? "子職" : "選項庫";
           return `${kind}「${item.name}」${item.detail ? `的${item.detail}` : ""}${item.resource ? `（${item.resource}）` : ""}`;
         });
-        return `以下作品仍在使用${pools.length ? pools.join("、") : "這項職業能力"}的次數資源：${references.join("、")}。請先到這些作品調整資源設定，再回來儲存。`;
+        return `以下作品仍在使用${pools.length ? pools.join("、") : "這項職業能力"}的使用次數：${references.join("、")}。請先到這些作品調整資源設定，再回來儲存。`;
       }
       return "無法儲存職業。請檢查職業名稱、能力與子職設定。";
     }
-    const initial = JSON.stringify(read());
-    const discard = () => JSON.stringify(read()) === initial || dialogs.requestDecision({
+    const workState = library.createWorkStateEditor(saved?.workState);
+    content.append(workState.box);
+    const snapshot = () => JSON.stringify([read(), workState.snapshot()]);
+    const initial = snapshot();
+    const discard = () => snapshot() === initial || dialogs.requestDecision({
       title: "放棄這次的修改？",
       message: "還沒儲存的修改會消失。",
       actions: [{ label: "繼續編輯", value: false }, { label: "放棄修改", value: true, intent: "danger" }]
@@ -1144,6 +1147,7 @@
         const optionTextLength = record.features.reduce((size, feature) =>
           size + (feature.optionSet?.items || []).reduce((total, item) => total + item.text.length, 0), 0);
         if (optionTextLength > limits.optionTextTotal) return showError(`選項說明合計最多 ${limits.optionTextTotal} 字。`);
+        if (!workState.apply(record)) return false;
         const result = await library.saveClass(record, { previous: saved });
         if (result.reason === "subclassLevels" && result.conflicts?.length) {
           const affected = result.conflicts.map(item => `${item.name}的${item.features
@@ -1169,7 +1173,7 @@
         const decision = await dialogs.requestDecision({ title: `刪除自創職業「${saved.name}」？`,
           message: "刪除後，這個職業的規則暫時不會生效。角色的職業選擇與等級會保留。"
             + (children.length ? `這些子職也會保留：${children.map(item => item.name).join("、")}。` : "")
-            + "可用「從 JSON 檔加入」加回備份中的同一個職業。",
+            + "可用「從檔案加入房規」加回備份中的同一個職業。",
           trigger: remove, actions: [{ label: "取消", value: false }, { label: "刪除職業", value: true, intent: "danger" }] });
         if (decision !== true) return;
         remove.disabled = true;

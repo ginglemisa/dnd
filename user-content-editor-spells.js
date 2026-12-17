@@ -11,6 +11,7 @@ const createUserEditorSpells = ({
   common: { extrasOf },
   effects: { element, spellResourceChoices, missingSpellResource, grantedSpellName },
   fields: {
+    foldEditor,
     fieldMessages, attachFieldMessage, numberInput, selectInput, choice, compactCheck, compactLine
   }
 }) => {
@@ -31,12 +32,12 @@ const createUserEditorSpells = ({
     button.type = "button";
     button.id = `${id}-choose`;
     attachFieldMessage(button);
-    const clear = allowEmpty ? element("button", "user-content-spell-picked__change user-content-spell-picked__clear", "不給法術") : null;
+    const clear = allowEmpty ? element("button", "user-content-spell-picked__change user-content-spell-picked__clear", "不提供法術") : null;
     if (clear) clear.type = "button";
     const render = () => {
       const spellId = input.value;
       const spell = spellId ? globalScope.SpellCatalog?.getSpell?.(spellId) : null;
-      name.textContent = spellId ? grantedSpellName(spellId) : allowEmpty ? "不給法術" : "還沒選法術";
+      name.textContent = spellId ? grantedSpellName(spellId) : allowEmpty ? "不提供法術" : "還沒選法術";
       ring.textContent = spell ? SPELL_LEVEL_LABELS[spell.level] || "" : "";
       button.textContent = spellId ? "更換" : "選擇法術";
       button.setAttribute("aria-label", spellId ? `更換${label}（目前：${name.textContent}）` : `選擇${label}`);
@@ -116,13 +117,13 @@ const createUserEditorSpells = ({
   // poolBlocked：外面另有合計上限時（選項庫整個庫的給予法術 20 列）回傳停用的原因（空字串＝可以新增）；onRowsChange：列數改了時通知。
   function createSpellGrantEditor({ prefix, kind, value = {}, nextIndex, minLevel = () => 1, noteText = "", poolBlocked = () => "", onRowsChange = null,
     getLocalResources = () => [], modeOptions,
-    spellLineText = "在角色卡顯示「給予法術」那一行" }) {
+    spellLineText = "在角色卡顯示「獲得的法術」那一行" }) {
     const subclass = kind === "subclass";
     const classFeature = kind === "class" || subclass;
     const limit = () => classFeature && (modeOptions?.getFeatureMode?.() || rows.some(row => row.condition?.selected()))
       ? GRANTED_SPELL_MAX.conditionalFeature : GRANTED_SPELL_MAX[kind];
     const box = element("fieldset", "user-content-box user-content-compact user-content-spell-grants");
-    box.appendChild(element("legend", "", subclass ? "子職法術（選填）" : "給予法術（選填）"));
+    box.appendChild(element("legend", "", subclass ? "子職法術（選填）" : "獲得的法術（選填）"));
     let seq = Math.max(value.spellSeq || 0, ...(value.spells || []).map(row => row.n));
     const rows = [];
     const levelUnit = classFeature ? "職業" : kind === "option" ? "" : "角色";
@@ -133,7 +134,7 @@ const createUserEditorSpells = ({
     const ability0 = value.spellAbility || (implicitSheet || classFeature ? { kind: "sheet" } : { kind: "choose", from: [...SPELL_ABILITY_DEFAULT_CHOICES] });
     const abilityName = `${prefix}-spell-ability`;
     const sheetChoice = choice("radio", { name: abilityName, id: `${abilityName}-sheet`, value: "sheet", checked: ability0.kind === "sheet",
-      text: classFeature ? "角色卡的施法屬性（職業）" : "角色卡的施法屬性" });
+      text: classFeature ? "使用職業的施法屬性" : "角色卡的施法屬性" });
     const chooseChecks = element("span", "user-content-abilities user-content-spell-grants__abilities");
     const chooseInputs = ABILITIES.map(([id, label]) => {
       const check = choice("checkbox", { id: `${abilityName}-from-${id}`, value: id, checked: ability0.kind === "choose" ? ability0.from.includes(id) : SPELL_ABILITY_DEFAULT_CHOICES.includes(id), text: label });
@@ -217,7 +218,7 @@ const createUserEditorSpells = ({
       ring.setAttribute("aria-label", "玩家選的環階");
       const ringLine = compactLine("環階", ring);
       const classes = chipGroup(`${id}-classes`, "任何", SPELL_CLASS_IDS.map(classId => [classId, SPELL_CLASS_LABELS[classId]]), row?.pick?.classes);
-      const classLine = compactLine("法表", classes.wrap);
+      const classLine = compactLine("法術清單", classes.wrap);
       const schools = chipGroup(`${id}-schools`, "不限", schoolEntries.map(([label, schoolId]) => [schoolId, label]), row?.pick?.schools);
       const schoolLine = compactLine("學派", schools.wrap);
       const ritual = choice("checkbox", { id: `${id}-ritual`, checked: row?.pick?.ritual === true, text: "只能選儀式法術" });
@@ -356,7 +357,7 @@ const createUserEditorSpells = ({
       return result;
     }
     const refresh = () => { syncing = true; try { syncRows(); } finally { syncing = false; } };
-    return { box, note, read, count: () => rows.length, showSpellLine: showSpellLine.input, refresh,
+    return { box: foldEditor(box, () => rows.length ? rows.length + " 個" : ""), note, read, count: () => rows.length, showSpellLine: showSpellLine.input, refresh,
       syncModes() { rows.forEach(row => row.condition?.sync()); refresh(); },
       modeReferences: () => rows.map(row => row.condition?.selected()).filter(Boolean) };
   }

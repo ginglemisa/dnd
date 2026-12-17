@@ -274,8 +274,8 @@ const createUserCharacterEffects = ({
     const body = div("feat-desc-body");
     // 「選擇」「給予」各一行，放在效果前面。
     // 「給予」一行放在效果前面（「選擇」只存資料，角色卡不顯示）；作品設了 hideGrantLine 時不顯示這一行（效果、玩家選的下拉照舊）。
-    [["給予", feat.hideGrantLine ? "" : grantsText(feat.grants, picksList, { abilityMax: abilityMaxForType(feat.type), compact: true })],
-      ["給予法術", feat.hideSpellLine ? "" : grantedSpellsText(picksList.length ? featSpellsForChoice(feat, picksList[0]) : feat)]].filter(([, text]) => text).forEach(([label, text]) => {
+    [["效果", feat.hideGrantLine ? "" : grantsText(feat.grants, picksList, { abilityMax: abilityMaxForType(feat.type), compact: true })],
+      ["獲得的法術", feat.hideSpellLine ? "" : grantedSpellsText(picksList.length ? featSpellsForChoice(feat, picksList[0]) : feat)]].filter(([, text]) => text).forEach(([label, text]) => {
       const line = div("feat-desc-grants");
       const head = document.createElement("strong");
       head.textContent = label;
@@ -368,7 +368,7 @@ const createUserCharacterEffects = ({
       // 選單文字「名稱(類別)」（選單收進最後一組「自創專長」；分享頁是「名稱(類別・自創)」，規劃 21.24）。
       label: format(feat.name, "user", [type?.short].filter(Boolean)),
       html: renderFeatHtml(feat),
-      plain: [feat.name, featSubtitle(feat), "", ...[["給予", grantsText(feat.grants, [], { abilityMax: abilityMaxForType(feat.type), compact: true })]]
+      plain: [feat.name, featSubtitle(feat), "", ...[["效果", grantsText(feat.grants, [], { abilityMax: abilityMaxForType(feat.type), compact: true })]]
         .filter(([, text]) => text).map(([label, text]) => `${label}：${text}`), effectsPlain({ describe: true })].join("\n"),
       // PDF 專長欄只印名稱（規劃 21.24 推翻舊決定「名稱（自訂）」）。
       pdf: [feat.name],
@@ -703,6 +703,8 @@ const createUserCharacterEffects = ({
         const id = `ws:${workId}`;
         const name = itemName(kind, work);
         const definition = toToggleStateDefinition(id, work.workState, { kind: "user-work", workId, name }, {}, name);
+        definition.startLabel = `開啟「${definition.label}」`;
+        definition.endLabel = `關閉「${definition.label}」`;
         definition.hideWhenInactive = true;
         entries.set(id, { definition, effects: work.workState.grants || {}, source: { id: workId, kind: "work", label: name } });
       }
@@ -884,7 +886,7 @@ const createUserCharacterEffects = ({
   // 篩選的文字：「德魯伊、法師法表；惑控、預言；儀式」。
   function spellPickFilterText(pick) {
     const schoolLabels = Object.fromEntries(Object.entries(SPELL_SCHOOL_IDS).map(([label, id]) => [id, label]));
-    return [pick.classes ? `${pick.classes.map(id => SPELL_CLASS_LABELS[id]).join("、")}法表` : "",
+    return [pick.classes ? `${pick.classes.map(id => SPELL_CLASS_LABELS[id]).join("、")}法術清單` : "",
       pick.schools ? pick.schools.map(id => schoolLabels[id]).join("、") : "", pick.ritual ? "儀式" : ""].filter(Boolean).join("；");
   }
 

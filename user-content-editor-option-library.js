@@ -28,11 +28,12 @@ const createUserEditorOptionLibrary = ({
   },
   writes: { commitOptionLibrary },
   fields: {
+    foldEditor,
     readResolutionField, tableCellFromInput, writeFailureMessage, counters, counter, createFieldErrorSummary, fieldMessages,
     attachFieldMessage, setFieldMessage, textInput, englishNameField, numberInput, labeled, closeNameTips,
     attachNameTips, selectInput, createCombinedUsesEditor, choice, compactLine, dicePreviewText
   },
-  grantEditor: { grantExpanders, createGrantEditor },
+  grantEditor: { grantExpanders, createGrantEditor, createWorkStateEditor },
   spellEditor: { createSpellGrantEditor },
   actionEditor: { builtinStateChoices, createStateGrantEditor, createHintEditor, createActionUpgradesEditor }
 }) => {
@@ -106,7 +107,7 @@ const createUserEditorOptionLibrary = ({
     const notice = element("div", "user-library-banner");
     notice.setAttribute("role", "status");
     notice.hidden = true;
-    content.append(notice, element("p", "user-content-intro", "說明文字僅供閱讀，網站不會自動計算。需要角色卡自動套用的效果，請在各選項的「給予」或「給予法術」中設定。"));
+    content.append(notice, element("p", "user-content-intro", "說明文字僅供閱讀，網站不會自動計算。需要角色卡自動套用的效果，請在各選項的「自動套用的效果」或「獲得的法術」中設定。"));
 
     // ── 基本 ──
     const nameAllowance = draft.name.length - nameBase(draft.name).length;
@@ -130,12 +131,12 @@ const createUserEditorOptionLibrary = ({
 
     // ── 掛在哪裡 ──
     const attachBox = element("fieldset", "user-content-box user-content-compact option-library-form__attach");
-    attachBox.appendChild(element("legend", "", "掛在哪裡"));
+    attachBox.appendChild(element("legend", "", "適用對象"));
     const knownAttach = ["class", "subclass", "feat", "race"].includes(draft.attach.kind);
     let attachKind = knownAttach ? draft.attach.kind : "class";
     const segment = element("div", "option-library-segment");
     segment.setAttribute("role", "group");
-    segment.setAttribute("aria-label", "掛的種類");
+    segment.setAttribute("aria-label", "對象類型");
     const attachButtons = Object.entries(OPTION_LIBRARY_ATTACH_LABELS).map(([kind, text]) => {
       const button = element("button", "option-library-segment__button", text);
       button.type = "button";
@@ -158,9 +159,9 @@ const createUserEditorOptionLibrary = ({
     attachBox.appendChild(segment);
     if (existing && knownAttach) {
       attachButtons.forEach(button => { button.disabled = button.dataset.attachKind !== attachKind; });
-      attachBox.appendChild(element("p", "user-content-note option-library-form__locked", "🔒 選項庫建立後無法更改種類，但可以改掛到其他對象。"));
+      attachBox.appendChild(element("p", "user-content-note option-library-form__locked", "🔒 建立後只能更換同類型的適用對象，例如從戰士改為法師。"));
     }
-    attachBox.append(targetLine, attachNote, element("p", "user-content-note", "選項庫無法掛在背景上。"));
+    attachBox.append(targetLine, attachNote, element("p", "user-content-note", "背景不能作為適用對象。"));
     content.appendChild(attachBox);
     function fillTargets(kind, value) {
       fields.target.replaceChildren();
@@ -208,7 +209,7 @@ const createUserEditorOptionLibrary = ({
 
     // ── 能選幾個（等級表）──
     const picksBox = element("fieldset", "user-content-box user-content-compact option-library-form__picks");
-    picksBox.appendChild(element("legend", "", "能選幾個"));
+    picksBox.appendChild(element("legend", "", "可選數量"));
     const fixedPicks = numberInput("user-ol-picks-fixed", Number.isInteger(draft.picks) ? draft.picks : 1, 1, OPTION_LIBRARY_LIMITS.picksMax);
     const fixedLine = element("p", "option-library-form__fixed");
     fixedLine.append(document.createTextNode("角色能選 "), fixedPicks, document.createTextNode(` 個（1～${OPTION_LIBRARY_LIMITS.picksMax}）`));
@@ -247,7 +248,7 @@ const createUserEditorOptionLibrary = ({
       row.picks.value = picks === "" ? "" : String(picks);
       row.picks.classList.add("option-library-table__picks");
       row.level.setAttribute("aria-label", "等級");
-      row.picks.setAttribute("aria-label", "能選幾個");
+      row.picks.setAttribute("aria-label", "可選數量");
       tableColumns.forEach(column => makeCell(row, column, values[column.n] ?? ""));
       row.remove = element("button", "user-content-icon-button option-library-table__remove", "✕");
       row.remove.type = "button";
@@ -276,7 +277,7 @@ const createUserEditorOptionLibrary = ({
       entry.remove = element("button", "user-content-delete option-library-columns__remove", "刪除這欄");
       entry.remove.type = "button";
       entry.wrap = element("div", "option-library-columns__item");
-      const field = labeled("欄名", entry.label, entry.labelCounter.output);
+      const field = labeled("欄位名稱", entry.label, entry.labelCounter.output);
       entry.hint = element("p", "user-content-note", "");
       entry.wrap.append(field, entry.kindText, entry.hint, entry.remove);
       entry.label.addEventListener("input", () => { renderTableHead(); syncColumnHints(); optionRows.forEach(row => row.onContextChange()); syncSpend(); });
@@ -297,7 +298,7 @@ const createUserEditorOptionLibrary = ({
       const head = document.createElement("thead");
       const row = document.createElement("tr");
       row.append(element("th", "option-library-table__sticky", levelWord()),
-        element("th", "", "能選幾個"));
+        element("th", "", "可選數量"));
       tableColumns.forEach((column, index) => row.appendChild(element("th", "", column.label.value.trim() || `欄 ${index + 1}`)));
       row.appendChild(element("th", "", ""));
       head.appendChild(row);
@@ -393,9 +394,9 @@ const createUserEditorOptionLibrary = ({
 
     // ── 次數資源 ──
     const resourceBox = element("fieldset", "user-content-box user-content-compact option-library-form__resource");
-    resourceBox.appendChild(element("legend", "", "次數資源（選填）"));
+    resourceBox.appendChild(element("legend", "", "使用次數（選填）"));
     const resource0 = draft.resource || null;
-    const hasResource = choice("checkbox", { id: "user-ol-resource-on", checked: Boolean(resource0), text: "這個庫有次數資源" });
+    const hasResource = choice("checkbox", { id: "user-ol-resource-on", checked: Boolean(resource0), text: "這個庫有使用次數" });
     fields.resourceLabel = textInput("user-ol-resource-label", resource0?.label || "", OPTION_LIBRARY_LIMITS.resourceLabel);
     const resourceLabelField = labeled("名稱", fields.resourceLabel, counter(fields.resourceLabel, () => OPTION_LIBRARY_LIMITS.resourceLabel).output);
     const usesName = "user-ol-resource-uses";
@@ -405,12 +406,12 @@ const createUserEditorOptionLibrary = ({
     const abilitySelect = selectInput("user-ol-resource-ability", ABILITIES, uses0.kind === "ability" ? uses0.ability : "cha");
     abilitySelect.setAttribute("aria-label", "屬性");
     const columnSelect = selectInput("user-ol-resource-column", [], "");
-    columnSelect.setAttribute("aria-label", "等級表的數字欄");
+    columnSelect.setAttribute("aria-label", "等級成長表的數字欄");
     const usesChoices = [
       choice("radio", { name: usesName, id: `${usesName}-fixed`, value: "fixed", checked: uses0.kind === "fixed", text: "固定", extra: [fixedCount, "次"] }),
       choice("radio", { name: usesName, id: `${usesName}-proficiency`, value: "proficiency", checked: uses0.kind === "proficiency", text: "熟練加值" }),
       choice("radio", { name: usesName, id: `${usesName}-ability`, value: "ability", checked: uses0.kind === "ability", text: "屬性調整值", extra: [abilitySelect, "（至少 1）"] }),
-      choice("radio", { name: usesName, id: `${usesName}-table`, value: "table", checked: uses0.kind === "table", text: "照等級表", extra: [columnSelect] }),
+      choice("radio", { name: usesName, id: `${usesName}-table`, value: "table", checked: uses0.kind === "table", text: "照等級成長表", extra: [columnSelect] }),
       ...combinedUsesKinds.map(([kind, label]) => choice("radio", { name: usesName, id: `${usesName}-${kind}`, value: kind, checked: uses0.kind === kind, text: label }))
     ];
     const usesWrap = element("div", "user-content-ticks user-content-ticks--stack");
@@ -424,12 +425,13 @@ const createUserEditorOptionLibrary = ({
     fields.shortRest.setAttribute("aria-label", "短休");
     fields.longRest.setAttribute("aria-label", "長休");
     const recoverLine = compactLine("短休", fields.shortRest, element("span", "user-content-line__label option-library-form__long-label", "長休"), fields.longRest);
-    const pool = choice("checkbox", { id: "user-ol-resource-pool", checked: resource0?.pool === true, text: "改成點數池：跑團時顯示剩餘點數，每次使用可以扣 1～5 點。" });
+    const pool = choice("checkbox", { id: "user-ol-resource-pool", checked: resource0?.pool === true, text: "改用點數計算。跑團時顯示剩餘點數，每次使用可以扣 1～5 點。" });
     const resourceFields = element("div", "user-content-resource-fields");
     const combined = createCombinedUsesEditor("user-ol-resource-combined", uses0, editorTable, () => attachKind === "feat");
     resourceFields.append(resourceLabelField, usesLine.line, combined.box, recoverLine.line, pool.row);
     resourceBox.append(hasResource.row, resourceFields);
-    content.appendChild(resourceBox);
+    content.appendChild(foldEditor(resourceBox, () => hasResource.input.checked
+      ? fields.resourceLabel.value.trim() || "已啟用" : ""));
     function syncResource() {
       resourceFields.hidden = !hasResource.input.checked;
       combined.sync(usesChoices.find(choice => choice.input.checked)?.input.value, attachKind === "class" || attachKind === "subclass");
@@ -449,7 +451,7 @@ const createUserEditorOptionLibrary = ({
 
     // ── 使用與跑團 ──
     const useBox = element("fieldset", "user-content-box user-content-compact option-library-form__use");
-    useBox.appendChild(element("legend", "", "使用與跑團"));
+    useBox.appendChild(element("legend", "", "跑團使用設定"));
     const spendName = "user-ol-spend";
     const spend0 = draft.spend || null;
     const classResourceSelect = selectInput("user-ol-spend-class", [], spend0?.from === "class" ? spend0.key : "");
@@ -457,8 +459,8 @@ const createUserEditorOptionLibrary = ({
     const featureResourceSelect = selectInput("user-ol-spend-feature", [], spend0?.from === "feature" ? String(spend0.n) : "");
     featureResourceSelect.setAttribute("aria-label", "子職能力");
     const spendChoices = {
-      none: choice("radio", { name: spendName, id: `${spendName}-none`, value: "none", checked: !spend0, text: "不扣" }),
-      library: choice("radio", { name: spendName, id: `${spendName}-library`, value: "library", checked: spend0?.from === "library", text: "這個庫的次數資源" }),
+      none: choice("radio", { name: spendName, id: `${spendName}-none`, value: "none", checked: !spend0, text: "不消耗" }),
+      library: choice("radio", { name: spendName, id: `${spendName}-library`, value: "library", checked: spend0?.from === "library", text: "這個庫的使用次數" }),
       class: choice("radio", { name: spendName, id: `${spendName}-class`, value: "class", checked: spend0?.from === "class", text: "職業資源", extra: [classResourceSelect] }),
       feature: choice("radio", { name: spendName, id: `${spendName}-feature`, value: "feature", checked: spend0?.from === "feature", text: "子職能力的資源", extra: [featureResourceSelect] })
     };
@@ -470,15 +472,15 @@ const createUserEditorOptionLibrary = ({
       spendWrap.appendChild(item.row);
     });
     attachFieldMessage(spendChoices.library.input);
-    const spendTitle = element("p", "option-library-form__subtitle", "「使用」扣哪個資源");
+    const spendTitle = element("p", "option-library-form__subtitle", "使用時消耗的資源");
     const spendMessage = fieldMessages.get(spendChoices.library.input);
-    const spendNote = element("p", "user-content-note", "每個選項要扣幾點，請在各選項的「使用」中設定。");
+    const spendNote = element("p", "user-content-note", "請在各選項的「使用」中設定每次消耗的點數。");
     const panelsTitle = element("p", "option-library-form__subtitle", "跑團");
     const panelsNote = element("p", "user-content-note");
-    const alsoSpells = choice("checkbox", { id: "user-ol-panels-spells", checked: Boolean(draft.panels?.includes("spells")), text: "也放在法術頁（像超魔法區）" });
+    const alsoSpells = choice("checkbox", { id: "user-ol-panels-spells", checked: Boolean(draft.panels?.includes("spells")), text: "同時顯示在跑團模式的法術頁" });
     useBox.append(spendTitle, spendWrap, ...(spendMessage ? [spendMessage] : []), spendNote, panelsTitle, panelsNote, alsoSpells.row);
-    content.appendChild(useBox);
     const spendValue = () => Object.entries(spendChoices).find(([, item]) => item.input.checked)?.[0] || "none";
+    content.appendChild(foldEditor(useBox, () => [spendLabel(), alsoSpells.input.checked ? "顯示在法術頁" : ""].filter(Boolean).join("、")));
     function syncSpend() {
       const classId = libraryAttachInfo({ attach: currentAttach() }).classId || "";
       const classResources = classId ? classSubclassResources(classId) : [];
@@ -493,11 +495,11 @@ const createUserEditorOptionLibrary = ({
       const label = fields.resourceLabel.value.trim();
       const reasons = {
         none: "",
-        library: hasResource.input.checked ? "" : "這個庫還沒有次數資源。",
-        class: classResources.length ? "" : classId ? `${classLabel(classId)}沒有可扣除的職業資源。` : "只有掛在職業或子職時才能選擇。",
-        feature: features.length ? "" : attachKind === "subclass" && isUserSubclassId(fields.target.value) ? "這個子職的能力沒有次數資源。" : "只有掛在自創子職時才能選擇。"
+        library: hasResource.input.checked ? "" : "這個庫還沒有使用次數。",
+        class: classResources.length ? "" : classId ? `${classLabel(classId)}沒有可扣除的職業資源。` : "適用對象為職業或子職時才能選擇。",
+        feature: features.length ? "" : attachKind === "subclass" && isUserSubclassId(fields.target.value) ? "這個子職的能力沒有使用次數。" : "適用對象為自創子職時才能選擇。"
       };
-      spendChoices.library.row.querySelector("label").lastChild.textContent = label ? `這個庫的次數資源（${label}）` : "這個庫的次數資源";
+      spendChoices.library.row.querySelector("label").lastChild.textContent = label ? `這個庫的使用次數（${label}）` : "這個庫的使用次數";
       Object.entries(reasons).forEach(([key, reason]) => {
         spendChoices[key].input.disabled = Boolean(reason);
         spendReasons[key].textContent = reason;
@@ -531,13 +533,13 @@ const createUserEditorOptionLibrary = ({
       const points = spendIsPoints();
       const current = Number(select.value) || 0;
       const max = points ? OPTION_LIBRARY_LIMITS.cost : 1;
-      select.replaceChildren(new Option("不扣", "0"), ...Array.from({ length: max }, (_, index) => new Option(`扣 ${index + 1} ${points ? "點" : "次"}`, String(index + 1))));
+      select.replaceChildren(new Option("不消耗", "0"), ...Array.from({ length: max }, (_, index) => new Option(`扣 ${index + 1} ${points ? "點" : "次"}`, String(index + 1))));
       select.value = String(Math.min(current, max));
     }
     // 「使用」扣的資源名稱（選項的「扣 [N] 點○○」）；不扣時空字串。
     function spendLabel() {
       const value = spendValue();
-      if (value === "library") return fields.resourceLabel.value.trim() || "次數資源";
+      if (value === "library") return fields.resourceLabel.value.trim() || "使用次數";
       if (value === "class") return classResourceSelect.selectedOptions[0]?.text || "";
       if (value === "feature") return featureResourceSelect.selectedOptions[0]?.text || "";
       return "";
@@ -568,17 +570,17 @@ const createUserEditorOptionLibrary = ({
     const actionLimit = () => Math.max(OPTION_LIBRARY_LIMITS.libraryActions, initialActions);
     const spellRowLimit = () => Math.max(OPTION_LIBRARY_LIMITS.librarySpellRows, initialSpellRows);
     const actionsFullText = () => actionsUsed() >= OPTION_LIBRARY_LIMITS.libraryActions
-      ? `這個選項庫的跑團按鈕已達上限（${OPTION_LIBRARY_LIMITS.libraryActions} 個）。如需新增，請先刪除其他選項的按鈕。` : "";
+      ? `這個選項庫的跑團快捷按鈕已達上限（${OPTION_LIBRARY_LIMITS.libraryActions} 個）。如需新增，請先刪除其他選項的按鈕。` : "";
     const spellsFullText = () => spellRowsUsed() >= OPTION_LIBRARY_LIMITS.librarySpellRows
-      ? `這個選項庫的給予法術已達上限（${OPTION_LIBRARY_LIMITS.librarySpellRows} 列）。如需新增，請先刪除其他選項的法術。` : "";
+      ? `這個選項庫的法術已達上限（${OPTION_LIBRARY_LIMITS.librarySpellRows} 列）。如需新增，請先刪除其他選項的法術。` : "";
     let syncingPools = false;
     function syncPools() {
       if (syncingPools) return;
       syncingPools = true;
       try {
         optionRows.forEach(row => { row.syncActionPool?.(); row.spellEditor?.refresh?.(); });
-        optionTotals.title = `跑團按鈕已用 ${actionsUsed()}／${OPTION_LIBRARY_LIMITS.libraryActions}・給予法術已用 ${spellRowsUsed()}／${OPTION_LIBRARY_LIMITS.librarySpellRows}`;
-        poolTotals.textContent = `跑團按鈕已用 ${actionsUsed()}／${OPTION_LIBRARY_LIMITS.libraryActions}・給予法術已用 ${spellRowsUsed()}／${OPTION_LIBRARY_LIMITS.librarySpellRows} 列`;
+        optionTotals.title = `跑團快捷按鈕已用 ${actionsUsed()}／${OPTION_LIBRARY_LIMITS.libraryActions}・已設定法術 ${spellRowsUsed()}／${OPTION_LIBRARY_LIMITS.librarySpellRows}`;
+        poolTotals.textContent = `跑團快捷按鈕已用 ${actionsUsed()}／${OPTION_LIBRARY_LIMITS.libraryActions}・已設定法術 ${spellRowsUsed()}／${OPTION_LIBRARY_LIMITS.librarySpellRows} 列`;
       } finally {
         syncingPools = false;
       }
@@ -642,7 +644,7 @@ const createUserEditorOptionLibrary = ({
       nameFieldRow.appendChild(element("p", "user-content-note", "同一個選項庫內不能有相同名稱。"));
       row.text = textInput(`user-ol-o${index}-text`, value.text, OPTION_LIBRARY_LIMITS.text, { multiline: true });
       row.textCounter = counter(row.text, () => OPTION_LIBRARY_LIMITS.text);
-      const textField = labeled("規則文字（供玩家閱讀）", row.text, row.textCounter.output);
+      const textField = labeled("能力說明", row.text, row.textCounter.output);
       attachNameTips(textField, row.text, { kind: "text", grantKeys: () => row.grantEditor?.keys() || [], context: editorContext });
       row.text.addEventListener("input", syncOptions);
       row.name.addEventListener("input", () => { row.syncTitle(); optionRows.forEach(item => item.syncPrereqOptions()); });
@@ -680,19 +682,19 @@ const createUserEditorOptionLibrary = ({
       const repeatBox = element("div", "option-library-option__repeat");
       row.repeatable = choice("checkbox", { id: `user-ol-o${index}-repeat`, checked: value.repeatable === true, text: "可以重複選", extra: ["（每選一次算一個名額）"] });
       row.noteLabel = textInput(`user-ol-o${index}-note-label`, value.repeatNote?.label || "", OPTION_LIBRARY_LIMITS.noteLabel);
-      const noteField = labeled("每一次記一句（選填）：標籤", row.noteLabel, counter(row.noteLabel, () => OPTION_LIBRARY_LIMITS.noteLabel).output);
+      const noteField = labeled("每次選擇的備註欄名稱（選填）", row.noteLabel, counter(row.noteLabel, () => OPTION_LIBRARY_LIMITS.noteLabel).output);
       const repeatDetails = element("div", "option-library-option__repeat-details");
       repeatDetails.append(noteField, element("p", "user-content-note", `玩家每選一次，就會多一欄記錄這次的選擇（${OPTION_LIBRARY_LIMITS.note} 字以內）。`),
-        element("p", "user-content-note", "「給予法術」中由玩家選擇的法術，每次可以各自選擇；固定的給予與法術不會重複計算。"));
+        element("p", "user-content-note", "「獲得的法術」中由玩家選擇的法術，每次可以各自選擇；固定效果與法術不會重複計算。"));
       repeatBox.append(row.repeatable.row, repeatDetails);
       const syncRepeat = () => { repeatDetails.hidden = !row.repeatable.input.checked; row.syncTitle(); };
       row.repeatable.input.addEventListener("change", syncRepeat);
       // 使用（扣幾點、骰式）。
       const useFieldBox = element("fieldset", "user-content-box user-content-compact");
       useFieldBox.appendChild(element("legend", "", "使用（選填）"));
-      row.cost = selectInput(`user-ol-o${index}-cost`, [["0", "不扣"], ...Array.from({ length: OPTION_LIBRARY_LIMITS.cost }, (_, costIndex) => [String(costIndex + 1), `扣 ${costIndex + 1} 點`])],
+      row.cost = selectInput(`user-ol-o${index}-cost`, [["0", "不消耗"], ...Array.from({ length: OPTION_LIBRARY_LIMITS.cost }, (_, costIndex) => [String(costIndex + 1), `扣 ${costIndex + 1} 點`])],
         String(value.use?.cost || 0));
-      row.cost.setAttribute("aria-label", "扣幾點");
+      row.cost.setAttribute("aria-label", "每次消耗幾點");
       attachFieldMessage(row.cost);
       const costUnit = element("span", "user-content-choice-text", "");
       row.dice = textInput(`user-ol-o${index}-dice`, value.use?.dice || "", DICE_TEMPLATE_MAX_LENGTH, { truncate: false });
@@ -717,7 +719,7 @@ const createUserEditorOptionLibrary = ({
         row.actionRows?.forEach(item => syncCostSelect(item.cost));
         row.cost.disabled = !label;
         costUnit.textContent = label;
-        costNote.textContent = label ? "" : "要扣點數，請先在「使用與跑團」選擇扣哪個資源。";
+        costNote.textContent = label ? "" : "要消耗點數，請先在「跑團使用設定」選擇資源。";
         costNote.hidden = Boolean(label);
         row.syncTitle();
       };
@@ -725,20 +727,20 @@ const createUserEditorOptionLibrary = ({
       // 跑團提示、給予、給予法術（共用元件）。
       row.hintEditor = createHintEditor({ prefix: `user-ol-o${index}-hint`, nextIndex, value, tipsGrantKeys: () => row.grantEditor?.keys() || [], tipsContext: editorContext, titleName: "這個選項的名稱", stateChoices: libraryStateChoices });
       row.grantEditor = createGrantEditor({ prefix: `user-ol-o${index}`, nextIndex, grants0: value.grants || {}, hideGrantLine: value.hideGrantLine === true,
-        fixedOnly: true, keepGrantLine: true, grantLineText: "在角色卡列出給予摘要（僅影響顯示）", baseNote: "勾選且符合先決條件時才會生效，只能設定固定值。" });
+        fixedOnly: true, keepGrantLine: true, grantLineText: "在角色卡顯示效果摘要", baseNote: "勾選且符合先決條件時才會生效，只能設定固定值。" });
       row.stateGrantEditor = createStateGrantEditor({ prefix: "user-ol-o" + index, nextIndex, value: value.stateGrants, stateChoices: libraryStateChoices });
       row.spellEditor = createSpellGrantEditor({ prefix: `user-ol-o${index}`, kind: "option", value, nextIndex, poolBlocked: spellsFullText, onRowsChange: syncPools,
         getLocalResources: () => hasResource.input.checked ? [{ value: "self", text: fields.resourceLabel.value.trim() || "這個選項庫的資源", points: pool.input.checked }] : [],
         spellLineText: "在角色卡顯示「法術」那一行" });
       // 跑團按鈕。
       const actionSection = element("fieldset", "user-content-box user-content-compact option-library-option__actions");
-      actionSection.appendChild(element("legend", "", `跑團按鈕（選填，最多 ${OPTION_LIBRARY_LIMITS.actions} 個）`));
+      actionSection.appendChild(element("legend", "", `跑團快捷按鈕（選填，最多 ${OPTION_LIBRARY_LIMITS.actions} 個）`));
       const actionList = element("div", "user-content-list");
-      const addActionButton = element("button", "option-library-add option-library-add--small", "＋新增按鈕");
+      const addActionButton = element("button", "option-library-add option-library-add--small", "＋ 新增快捷按鈕");
       addActionButton.type = "button";
       const actionCount = element("small", "", "");
       addActionButton.appendChild(actionCount);
-      actionSection.append(element("p", "user-content-note", `每個選項最多 ${OPTION_LIBRARY_LIMITS.actions} 個按鈕，會出現在跑團「行動」頁對應的分頁，說明使用這個選項的說明。填寫骰式後，跑團說明會多一個擲骰按鈕；設定扣點數時，按下後會先扣資源再擲骰。`), actionList, addActionButton);
+      actionSection.append(element("p", "user-content-note", `按鈕會出現在跑團模式的「行動」頁，並顯示這個選項的說明。填寫骰式後即可擲骰。若設定消耗點數，會先扣點再擲骰。`), actionList, addActionButton);
       let actionSeq = Math.max(value.actionSeq || 0, ...(value.actions || []).map(action => action.n));
       row.actionRows = [];
       const actionPoolNote = element("p", "user-content-note option-library-option__pool");
@@ -769,16 +771,16 @@ const createUserEditorOptionLibrary = ({
         const label = textInput(`user-ol-o${index}-a${actionIndex}-label`, current.label, OPTION_LIBRARY_LIMITS.name);
         const dice = textInput(`user-ol-o${index}-a${actionIndex}-dice`, current.dice || "", DICE_TEMPLATE_MAX_LENGTH, { truncate: false });
         dice.spellcheck = false;
-        const cost = selectInput(`user-ol-o${index}-a${actionIndex}-cost`, [["0", "不扣"], ...Array.from({ length: OPTION_LIBRARY_LIMITS.cost }, (_, costIndex) => [String(costIndex + 1), `扣 ${costIndex + 1} 點`])],
+        const cost = selectInput(`user-ol-o${index}-a${actionIndex}-cost`, [["0", "不消耗"], ...Array.from({ length: OPTION_LIBRARY_LIMITS.cost }, (_, costIndex) => [String(costIndex + 1), `扣 ${costIndex + 1} 點`])],
           String(current.cost || 0));
         const grid = element("div", "user-content-action-grid option-library-option__action-grid");
-        grid.append(labeled("分頁", mode), labeled("名稱", label, counter(label, () => OPTION_LIBRARY_LIMITS.name).output), labeled("骰式（選填）", dice), labeled("扣資源", cost));
+        grid.append(labeled("動作類型", mode), labeled("名稱", label, counter(label, () => OPTION_LIBRARY_LIMITS.name).output), labeled("骰式（選填）", dice), labeled("消耗資源", cost));
         const remove = element("button", "user-content-item__remove", "移除這個按鈕");
         remove.type = "button";
         const resolutionEditor = globalScope.TabletopResolutionEditor.create(current.resolution);
         const upgrades = createActionUpgradesEditor({ prefix: `user-ol-o${index}-a${actionIndex}-upgrade`, action: current,
           start: row.prereqLevel, levelLabel: () => ["class", "subclass"].includes(attachKind) ? "職業幾級起生效" : "角色幾級起生效", editorContext,
-          usesPoints: () => Boolean(spendLabel() && spendIsPoints() && Number(cost.value)), spendField: "扣資源" });
+          usesPoints: () => Boolean(spendLabel() && spendIsPoints() && Number(cost.value)), spendField: "消耗資源" });
         cost.addEventListener("change", upgrades.sync);
         const item = { n: current.n, legend, mode, label, dice, cost, resolutionEditor, upgrades,
           extras: extrasOf(action, ["n", "mode", "label", "dice", "cost", "resolution", "upgrades"]) };
@@ -816,7 +818,8 @@ const createUserEditorOptionLibrary = ({
         syncOptions();
         addOption.focus();
       });
-      body.append(nameFieldRow, textField, prereqBox, repeatBox, useFieldBox, row.hintEditor.box, row.grantEditor.box, row.spellEditor.box, row.stateGrantEditor.box, actionSection, removeOption);
+      body.append(nameFieldRow, textField, prereqBox, repeatBox, useFieldBox, row.hintEditor.box, row.grantEditor.box, row.spellEditor.box, row.stateGrantEditor.box,
+        foldEditor(actionSection, () => row.actionRows.length ? row.actionRows.length + " 個" : ""), removeOption);
       box.append(summary, body);
       row.box = box;
       row.syncTitle = () => {
@@ -867,6 +870,8 @@ const createUserEditorOptionLibrary = ({
       });
       content.appendChild(deleteButton);
     }
+    const workState = createWorkStateEditor(existing?.workState);
+    content.insertBefore(workState.box, deleteButton || null);
     const summaryLine = element("p", "user-content-error-summary");
     summaryLine.setAttribute("role", "alert");
     content.appendChild(summaryLine);
@@ -953,13 +958,13 @@ const createUserEditorOptionLibrary = ({
       const library = { ...extrasOf(existing, OPTION_LIBRARY_KEYS), id: libraryKey, name, nameEn: fields.nameEn.value, shortName };
       if (intro) library.intro = intro;
       const attach = { ...extrasOf(existing?.attach, ["kind", "id"]), kind: attachKind, id: fields.target.value };
-      if (!attach.id) flag(`請選擇要掛在哪個${OPTION_LIBRARY_ATTACH_LABELS[attachKind]}。`, fields.target, false, "掛在哪裡");
+      if (!attach.id) flag(`請選擇適用的${OPTION_LIBRARY_ATTACH_LABELS[attachKind]}。`, fields.target, false, "適用對象");
       // 編輯舊庫、這一版不認得的掛法：原樣保留（編輯視窗只能改其他欄位）。
       library.attach = existing && !knownAttach ? copyState(existing.attach) : attach;
       const context = editorContext();
       if (attachKind === "feat") {
         const count = Number(fixedPicks.value);
-        if (!Number.isInteger(count) || count < 1 || count > OPTION_LIBRARY_LIMITS.picksMax) flag(`能選幾個請填 1～${OPTION_LIBRARY_LIMITS.picksMax}。`, fixedPicks, false, "能選幾個");
+        if (!Number.isInteger(count) || count < 1 || count > OPTION_LIBRARY_LIMITS.picksMax) flag(`可選數量請填 1～${OPTION_LIBRARY_LIMITS.picksMax}。`, fixedPicks, false, "可選數量");
         library.picks = count;
       } else {
         const seen = new Set();
@@ -971,29 +976,29 @@ const createUserEditorOptionLibrary = ({
           const text = row.picks.value.trim();
           if (!text) return;
           const value = Number(text);
-          if (!Number.isInteger(value) || value < 0 || value > OPTION_LIBRARY_LIMITS.picksMax) flag(`能選幾個請填 0～${OPTION_LIBRARY_LIMITS.picksMax}。`, row.picks, false, "能選幾個");
+          if (!Number.isInteger(value) || value < 0 || value > OPTION_LIBRARY_LIMITS.picksMax) flag(`可選數量請填 0～${OPTION_LIBRARY_LIMITS.picksMax}。`, row.picks, false, "可選數量");
           else picks.push({ level, value });
         });
-        if (!picks.length) flag("至少要有一列：從幾級開始能選幾個。", tableRows[0]?.picks || addRowButton, false, "能選幾個");
+        if (!picks.length) flag("至少要有一列：從幾級開始可選數量。", tableRows[0]?.picks || addRowButton, false, "可選數量");
         library.picks = picks;
         const labels = new Set();
         const reservedNames = new Set([...Object.keys(context?.names || {}).filter(key => !tableColumns.some(column => column.label.value.trim() === key))]);
         const table = tableColumns.map(column => {
           const label = column.label.value.trim();
           const problem = tableLabelProblem(label) || (labels.has(label) || reservedNames.has(label) ? "欄名重複，請換一個。" : "");
-          if (problem) flag(problem, column.label, !label, "欄名");
+          if (problem) flag(problem, column.label, !label, "欄位名稱");
           labels.add(label);
           const values = [];
           tableRows.forEach(row => {
             const input = row.cells.get(column.n);
             const raw = tableCellFromInput(input?.value || "");
             if (raw === "") return;
-            if (raw === null || !parseTableCell(raw)) flag("請填 0～99 的數字、一顆骰（d8）或幾顆骰（2d6）。", input, false, "等級表的格子");
+            if (raw === null || !parseTableCell(raw)) flag("請填 0～99 的數字、一顆骰（d8）或幾顆骰（2d6）。", input, false, "等級成長表的格子");
             else values.push({ level: Number(row.level.value), value: raw });
           });
-          if (!values.length) flag("這一欄至少要填一格，或刪除這一欄。", column.label, false, "等級表的欄");
+          if (!values.length) flag("這一欄至少要填一格，或刪除這一欄。", column.label, false, "等級成長表的欄");
           const kind = values.length ? tableColumnKind(values.map(entry => parseTableCell(entry.value))) : null;
-          if (values.length && !kind) flag("這一欄同時有數字和骰子，請統一格式。", column.label, false, "等級表的欄");
+          if (values.length && !kind) flag("這一欄同時有數字和骰子，請統一格式。", column.label, false, "等級成長表的欄");
           return { ...column.extras, n: column.n, label, kind: kind || "number", values };
         });
         if (table.length) library.table = table;
@@ -1001,7 +1006,7 @@ const createUserEditorOptionLibrary = ({
       }
       if (hasResource.input.checked) {
         const label = stripControls(fields.resourceLabel.value).trim();
-        if (!label) flag("請填寫次數資源的名稱。", fields.resourceLabel, !fields.resourceLabel.value.length, "次數資源的名稱");
+        if (!label) flag("請填寫使用次數的名稱。", fields.resourceLabel, !fields.resourceLabel.value.length, "使用次數的名稱");
         const usesKind = usesChoices.find(item => item.input.checked)?.input.value || "fixed";
         let uses = { kind: "fixed", count: Number(fixedCount.value) };
         if (usesKind === "fixed" && (!Number.isInteger(uses.count) || uses.count < 1 || uses.count > RESOURCE_MAX_USES)) flag(`次數請填 1～${RESOURCE_MAX_USES}。`, fixedCount, false, "次數");
@@ -1009,7 +1014,7 @@ const createUserEditorOptionLibrary = ({
         if (usesKind === "proficiency") uses = { kind: "proficiency" };
         if (usesKind === "ability") uses = { kind: "ability", ability: abilitySelect.value };
         if (usesKind === "table") {
-          if (!columnSelect.value) flag("等級表沒有數字欄，請改用其他算法。", usesChoices[3].input, false, "次數");
+          if (!columnSelect.value) flag("等級成長表沒有數字欄，請改用其他算法。", usesChoices[3].input, false, "次數");
           uses = { kind: "table", column: Number(columnSelect.value) };
         }
         const longNone = fields.longRest.value === "none";
@@ -1026,8 +1031,8 @@ const createUserEditorOptionLibrary = ({
       if (total > OPTION_LIBRARY_LIMITS.textTotal) {
         flag(`所有選項的說明合計超過 ${OPTION_LIBRARY_LIMITS.textTotal} 字，請刪減 ${total - OPTION_LIBRARY_LIMITS.textTotal} 字。`, optionRows[optionRows.length - 1]?.text || addOption, false, `說明合計超過 ${OPTION_LIBRARY_LIMITS.textTotal} 字`);
       }
-      if (actionsUsed() > actionLimit()) flag(`這個選項庫的跑團按鈕合計超過 ${OPTION_LIBRARY_LIMITS.libraryActions} 個，請刪除 ${actionsUsed() - actionLimit()} 個。`, addOption, false, "跑團按鈕太多");
-      if (spellRowsUsed() > spellRowLimit()) flag(`這個選項庫的給予法術合計超過 ${OPTION_LIBRARY_LIMITS.librarySpellRows} 列，請刪除 ${spellRowsUsed() - spellRowLimit()} 列。`, addOption, false, "給予法術太多");
+      if (actionsUsed() > actionLimit()) flag(`這個選項庫的跑團快捷按鈕合計超過 ${OPTION_LIBRARY_LIMITS.libraryActions} 個，請刪除 ${actionsUsed() - actionLimit()} 個。`, addOption, false, "跑團快捷按鈕太多");
+      if (spellRowsUsed() > spellRowLimit()) flag(`這個選項庫的法術合計超過 ${OPTION_LIBRARY_LIMITS.librarySpellRows} 列，請刪除 ${spellRowsUsed() - spellRowLimit()} 列。`, addOption, false, "獲得的法術太多");
       const optionNames = new Set();
       library.options = optionRows.map(row => {
         const optionName = stripControls(row.name.value).trim();
@@ -1106,7 +1111,7 @@ const createUserEditorOptionLibrary = ({
       } else if (externalChange) {
         const deleted = externalChange === "deleted";
         notice.append(element("strong", "", `ⓘ ${deleted ? "這個選項庫剛在其他分頁刪除了" : "這個選項庫剛在其他分頁儲存過"}`),
-          element("span", "", `你可以繼續編輯；按「儲存選項庫」時會再詢問你要放棄這裡的修改，還是${deleted ? "把它存回去" : "覆蓋另一個分頁存的內容"}。`));
+          element("span", "", `你可以繼續編輯；按「儲存選項庫」時會再詢問你要放棄這裡的修改，還是${deleted ? "重新儲存" : "覆蓋另一個分頁存的內容"}。`));
       }
       notice.hidden = !unreadable && !externalChange;
       dialogControls?.setConfirmDisabled?.(unreadable);
@@ -1117,9 +1122,9 @@ const createUserEditorOptionLibrary = ({
       return globalScope.AppDialog.requestDecision({
         title: deleted ? "這個選項庫已在其他分頁刪除，要怎麼處理？" : "這個選項庫已在其他分頁修改過，要怎麼處理？",
         message: deleted
-          ? `你在編輯「${base.name}」的時候，另一個分頁刪除了它。\n\n放棄我的修改：關掉這個視窗，不留下它。\n存回去：用這裡的內容把它存回去。\n\n按 ✕ 回到編輯。`
-          : `你在編輯「${base.name}」的時候，另一個分頁儲存了它。\n\n放棄我的修改：關掉這個視窗，改用另一個分頁存的內容。\n覆蓋：用這裡的內容取代另一個分頁存的內容。\n\n按 ✕ 回到編輯。`,
-        actions: [{ label: "放棄我的修改", value: "discard" }, deleted ? { label: "存回去", intent: "primary", value: "keep" } : { label: "覆蓋", intent: "danger", value: "keep" }]
+          ? `你在編輯「${base.name}」的時候，另一個分頁刪除了它。\n\n放棄這次修改：關掉這個視窗，不留下它。\n重新儲存：用這裡的內容重新儲存。\n\n按 ✕ 回到編輯。`
+          : `你在編輯「${base.name}」的時候，另一個分頁儲存了它。\n\n放棄這次修改：關掉這個視窗，改用另一個分頁存的內容。\n覆蓋其他分頁的修改：保留這裡的內容。\n\n按 ✕ 回到編輯。`,
+        actions: [{ label: "放棄這次修改", value: "discard" }, deleted ? { label: "重新儲存", intent: "primary", value: "keep" } : { label: "覆蓋其他分頁的修改", intent: "danger", value: "keep" }]
       });
     }
     // 關掉「可以重複選」而角色已經選了好幾次：先問。
@@ -1175,7 +1180,7 @@ const createUserEditorOptionLibrary = ({
           };
           if (session.libraryStatus !== "ok") return refuse(session.libraryStatus);
           const library = readDraft();
-          if (!library) return false;
+          if (!library || !workState.apply(library)) return false;
           if (!(await confirmRepeatOff(library))) return false;
           let expectedRevision;
           if (base) {
@@ -1197,6 +1202,7 @@ const createUserEditorOptionLibrary = ({
           }
           const written = await commitOptionLibrary(library, { expectedRevision });
           if (!written.ok) return session.libraryStatus !== "ok" ? refuse(session.libraryStatus) : fail(optionLibraryWriteFailureMessage(written));
+          if (!existing) globalScope.AppDialog.notify(`已儲存「${library.name}」。符合適用條件的角色就能挑選其中的選項。`, { tone: "success" });
           return true;
         }
       });

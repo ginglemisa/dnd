@@ -26,7 +26,7 @@ const createUserContentKinds = ({
   // 整庫容量另以 UTF-8 位元組計算。classOptions 是魔能祈喚與超魔法合計，各類上限見 CLASS_OPTION_ADD_LIMITS。
   const ADD_LIMITS = Object.freeze({ feats: 30, classes: 6, subclasses: 24, races: 12, spells: 80, items: 50, backgrounds: 12, classOptions: 40, creatures: 12, optionLibraries: 8 });
   // 刪除作品的確認視窗都用這一句說明怎麼還原（自創法術的刪除視窗在 tabletop-custom-spells.js，經 UserContent 讀）。
-  const DELETE_RESTORE_TEXT = "這個作品只會從這台裝置刪除。先前匯出的 JSON 檔不受影響，之後可以用「從 JSON 檔加入」加回來。";
+  const DELETE_RESTORE_TEXT = "這個作品只會從這台裝置刪除。先前匯出的 JSON 檔不受影響，之後可以用「從檔案加入房規」加回來。";
   // 還沒實作的種類：每種最多幾筆、每一筆的 JSON 長度與結構上限（寬鬆，只為了不收到怪資料；實作那一種時換成正式的檢查）。
   // 頂層種類現在全部有實作（背景在第 8 步換成正式檢查），這裡只剩頂層不認得的種類用 UNKNOWN_KIND_ITEMS。
   const RAW_KIND_LIMITS = Object.freeze({});
@@ -185,7 +185,7 @@ const createUserContentKinds = ({
   // 只有魔能祈喚、只有超魔法才有的欄位（寫了另一種的欄位整份拒絕，不當成不認得的欄位收下）。
   const INVOCATION_ONLY_KEYS = Object.freeze(["stateGrants", "prereq", "spell", "hideSpellLine", "summary", "hint", "hints", "grants", "hideGrantLine", "actionSeq", "actions"]);
   const METAMAGIC_ONLY_KEYS = Object.freeze(["cost", "dice", "resolution"]);
-  const CLASS_OPTION_SPELL_USES = Object.freeze({ "at-will": "隨意施放", once: "每長休免費 1 次", resource: "消耗指定資源" });
+  const CLASS_OPTION_SPELL_USES = Object.freeze({ "at-will": "隨意施放", once: "每次長休後可免費施放 1 次", resource: "消耗指定資源" });
   // 給予法術的法術 ID：內建法術（小寫英數與 -）或自創法術（custom-spell-…）。
   const CLASS_OPTION_SPELL_ID_PATTERN = /^(?:[a-z0-9][a-z0-9-]{0,79}|custom-spell-[A-Za-z0-9_.:-]{1,80})$/u;
   // ── 給予法術（5b，規劃 21.27）：自訂專長（整個專長）、自訂子職能力、自訂種族特質與內容檔專長共用 ──
@@ -195,12 +195,12 @@ const createUserContentKinds = ({
   // spellAbility：施法屬性，一個專長／能力／特質一份，套用到那一處全部的法術：sheet 角色卡的施法屬性、fixed 固定、choose 讓玩家選。
   // shortRest／shortRestProficiency（12-02）：免費次數短休或長休都恢復（同網站其他短休恢復的資源；spell-sources.js 寫 freeUsesRecover: "short"）。
   // 下拉照這個順序：長休的兩種後面接短休的兩種。
-  const GRANTED_SPELL_USES = Object.freeze({ prepared: "始終準備（用法術位施放）", longRest: "每長休免費 1 次（也能用法術位）",
-    proficiency: "每長休免費「熟練加值」次（也能用法術位）", shortRest: "每短休或長休免費 1 次（也能用法術位）",
+  const GRANTED_SPELL_USES = Object.freeze({ prepared: "始終準備（用法術位施放）", longRest: "每次長休後可免費施放 1 次（也能用法術位）",
+    proficiency: "每長休免費「熟練加值」次（也能用法術位）", shortRest: "每次短休或長休後可免費施放 1 次（也能用法術位）",
     shortRestProficiency: "每短休或長休免費「熟練加值」次（也能用法術位）", atWill: "隨意施放（不耗法術位）", resource: "消耗指定資源" });
   // 簡短的寫法（說明裡「給予法術」那一行）。
-  const GRANTED_SPELL_USE_SHORT = Object.freeze({ prepared: "始終準備", longRest: "每長休免費 1 次，也能用法術位", proficiency: "每長休免費熟練加值次，也能用法術位",
-    shortRest: "每短休或長休免費 1 次，也能用法術位", shortRestProficiency: "每短休或長休免費熟練加值次，也能用法術位", atWill: "隨意施放" });
+  const GRANTED_SPELL_USE_SHORT = Object.freeze({ prepared: "始終準備", longRest: "每次長休後可免費施放 1 次，也能用法術位", proficiency: "每長休免費熟練加值次，也能用法術位",
+    shortRest: "每次短休或長休後可免費施放 1 次，也能用法術位", shortRestProficiency: "每短休或長休免費熟練加值次，也能用法術位", atWill: "隨意施放" });
   const GRANTED_SPELL_MAX = Object.freeze({ feat: 5, race: 4, class: 10, subclass: 10, conditionalFeature: 24, option: 3 });
   const GRANTED_SPELL_SEQ_MAX = 999;
   const GRANTED_SPELL_ROW_KEYS = Object.freeze(["modeCondition", "n", "level", "spell", "pick", "use", "resourceKey", "resourceCost", "allowSlots"]);

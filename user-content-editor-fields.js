@@ -13,6 +13,29 @@ const createUserEditorFields = ({
   },
   effects: { getUserTextValues, nameWord, element }
 }) => {
+  // 收合只改可見性。保留原欄位、驗證與草稿，摘要由各編輯器的資料更新。
+  function foldEditor(box, describe, guide = "") {
+    const details = element("details", "user-editor-fold");
+    const summary = element("summary", "", box.firstElementChild.textContent);
+    const value = element("span", "user-editor-fold__value");
+    summary.appendChild(value);
+    const refresh = () => { value.textContent = describe() || ""; };
+    details.append(summary);
+    if (guide) details.append(element("p", "user-content-note", guide));
+    details.append(box);
+    details.addEventListener("toggle", refresh);
+    for (const event of ["input", "change", "click"]) box.addEventListener(event, refresh);
+    // 等待同一輪建立的既有資料列全部就緒。
+    Promise.resolve().then(refresh);
+    return details;
+  }
+
+  function revealField(input) {
+    for (let parent = input?.parentElement; parent; parent = parent.parentElement) {
+      if (parent.tagName === "DETAILS") parent.open = true;
+    }
+  }
+
   function readResolutionField(editor, flag) {
     try {
       const resolution = editor.read();
@@ -90,6 +113,7 @@ const createUserEditorFields = ({
     let errors = [];
     function show(fields) {
       errors = fields;
+      errors.forEach(({ input }) => revealField(input));
       summary.replaceChildren();
       if (!errors.length) return;
       if (individual) summary.append(`有 ${errors.length} 個欄位需要修正：`);
@@ -98,6 +122,7 @@ const createUserEditorFields = ({
           individual ? short || message : `有 ${errors.length} 個欄位需要修正。`);
         link.type = "button";
         link.addEventListener("click", () => {
+          revealField(input);
           input.scrollIntoView?.({ block: "center" });
           input.focus();
         });
@@ -206,12 +231,12 @@ const createUserEditorFields = ({
     };
     const chips = names => names.map(name => ({ name, value: shown(name) }));
     const grants = Object.entries(NAME_TIP_GRANT_NAMES).filter(([key]) => grantKeys().includes(key)).map(([, name]) => ({ name }));
-    const grantGroup = grants.length ? [{ title: "給予選的值", chips: grants }] : [];
+    const grantGroup = grants.length ? [{ title: "已設定的效果", chips: grants }] : [];
     if (kind === "label") return grantGroup;
     const extraNames = group => Object.entries(context?.names || {}).filter(([, info]) => info.group === group).map(([name]) => name);
     const subclassGroups = [
       ...(extraNames("class").length ? [{ title: context.classTitle || "職業", chips: chips(extraNames("class")) }] : []),
-      ...(extraNames("table").length ? [{ title: "等級表", chips: chips(extraNames("table")) }] : [])
+      ...(extraNames("table").length ? [{ title: "等級成長表", chips: chips(extraNames("table")) }] : [])
     ];
     const abilityMods = { title: "屬性調整值", chips: chips(DICE_ABILITY_NAMES) };
     if (kind === "dice") return [abilityMods, { title: "熟練／等級／法術", chips: chips(["熟練", "等級", "法術命中"]) }, ...subclassGroups];
@@ -370,7 +395,7 @@ const createUserEditorFields = ({
       }
       if (kind !== "label") panel.appendChild(element("p", "user-name-tips__example", nameTipExample(values)));
       const groups = nameTipGroups(kind, grantKeys, values, extra);
-      if (kind === "label" && !groups.length) panel.appendChild(element("p", "user-name-tips__lead", "目前還沒有設定「給予」，所以沒有可以插入按鈕名稱的名稱。"));
+      if (kind === "label" && !groups.length) panel.appendChild(element("p", "user-name-tips__lead", "請先設定自動套用的效果，再插入對應的名稱。"));
       groups.forEach(group => {
         const box = element("div", "user-name-tips__group");
         const list = element("div", "user-name-tips__chips");
@@ -412,14 +437,14 @@ const createUserEditorFields = ({
       lead: "「特殊」分類用來做規則裡沒有的武器，例如網站內建的鏈條（武器）。",
       points: Object.freeze([
         ["需要熟練", "：職業的簡易、軍用武器熟練不包含特殊武器。"],
-        ["取得熟練", "：在自創專長、子職、種族或魔能祈喚的「給予 → 武器」勾「特殊武器」，或指定這把。"],
+        ["取得熟練", "：在自創專長、子職、種族或魔能祈喚的「自動套用的效果 → 武器」勾「特殊武器」，或指定這把。"],
         ["下拉選單", "：沒有熟練時，主手、副手選不到這把武器。"]
       ]) }),
     armor: Object.freeze({ label: "特殊護甲是什麼", title: "自創 SRD 沒有的護甲",
       lead: "「特殊」分類用來做輕甲、中甲、重甲以外的護甲，可以自己設定敏捷怎麼加進 AC。",
       points: Object.freeze([
         ["需要訓練", "：輕甲、中甲、重甲訓練不包含特殊護甲。"],
-        ["取得訓練", "：在自創專長、子職、種族或魔能祈喚的「給予 → 護甲」勾「特殊護甲」，或指定這件。"],
+        ["取得訓練", "：在自創專長、子職、種族或魔能祈喚的「自動套用的效果 → 護甲」勾「特殊護甲」，或指定這件。"],
         ["下拉選單", "：沒有訓練時，護甲欄選不到這件護甲。"]
       ]) })
   });
@@ -487,13 +512,13 @@ const createUserEditorFields = ({
     const tableField = element("div", "user-content-resource-fields");
     const levelHint = element("span", "user-content-note");
     tableField.appendChild(levelHint);
-    const minimumField = labeled("次數上限至少為幾次（選填）", minimum);
+    const minimumField = labeled("最少可使用次數（選填）", minimum);
     minimumField.appendChild(element("span", "user-content-note", "例如填 2，算出來只有 1 次時，上限仍是 2 次。"));
     box.append(labeled("屬性", ability), bonusField, tableField, minimumField);
     const column = getTable ? selectInput(prefix + "-column", [], "") : null;
     let serial = 0;
     const rows = [];
-    const columnField = column && labeled("增加次數的等級表欄位", column);
+    const columnField = column && labeled("增加次數的等級成長表欄位", column);
     const inlineField = element("div", "user-content-resource-fields");
     if (columnField) tableField.appendChild(columnField);
     tableField.appendChild(inlineField);
@@ -560,7 +585,7 @@ const createUserEditorFields = ({
         if (kind === "abilityFixed") result.bonus = integer(bonus, 0, 99);
         else if (column && !useInlineTable()) {
           result.column = Number(column.value);
-          if (!getTable().some(item => item.kind === "number" && item.n === result.column)) flag("請選擇有效的等級表數字欄。", column);
+          if (!getTable().some(item => item.kind === "number" && item.n === result.column)) flag("請選擇有效的等級成長表的數字欄。", column);
         } else {
           const levels = new Set();
           result.stages = rows.map(({ from, amount }) => {
@@ -643,7 +668,7 @@ const createUserEditorFields = ({
   }
 
   return Object.freeze({
-    readResolutionField, tableCellFromInput, writeFailureMessage, counters, counter, fieldMessages, createFieldErrorSummary,
+    foldEditor, revealField, readResolutionField, tableCellFromInput, writeFailureMessage, counters, counter, fieldMessages, createFieldErrorSummary,
     attachFieldMessage, setFieldMessage, textInput, englishNameField, numberInput, labeled, closeNameTips,
     attachNameTips, SPECIAL_GEAR_TIPS, attachInfoTip, selectInput, createCombinedUsesEditor, choice, compactCheck,
     compactLine, stripText, addSelect, dicePreviewText

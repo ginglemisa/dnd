@@ -235,8 +235,8 @@
         const available = definitions.filter(definition => definition.owner?.kind === "user-work" && !active.has(definition.id));
         if (available.length) {
           const select = element("select", "tabletop-compact-button");
-          select.setAttribute("aria-label", "啟用房規狀態");
-          select.appendChild(new Option("＋ 啟用房規狀態", ""));
+          select.setAttribute("aria-label", "開啟自訂效果");
+          select.appendChild(new Option("＋ 開啟自訂效果", ""));
           for (const definition of available) select.appendChild(new Option(`${definition.label}（${definition.owner.name}）`, definition.id));
           select.addEventListener("change", () => {
             const id = select.value;

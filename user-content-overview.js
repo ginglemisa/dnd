@@ -5,17 +5,16 @@ const createUserContentOverview = ({
   globalScope,
   session,
   store: {
-    INSTALL_GUIDE_SEEN_KEY, stableJson, STATUS_TEXT, statusMessage, readStoredLibrary, dismissStatusToast,
-    writeLibrary, removeSelectedWorks
+    INSTALL_GUIDE_SEEN_KEY, STATUS_TEXT, statusMessage, readStoredLibrary, dismissStatusToast,
+    removeSelectedWorks
   },
   kinds: {
-    KINDS, ADD_LIMITS, ABILITY_LABELS, SPELL_LEVEL_LABELS, SUBCLASS_LIMITS, isUserClassId, CLASS_OPTION_ADD_LIMITS,
-    CLASS_OPTION_KINDS, OPTION_LIBRARY_LIMITS, libraryKinds, kindLabel, itemId, itemName, isUserCreatureId,
+    ADD_LIMITS, ABILITY_LABELS, SPELL_LEVEL_LABELS, SUBCLASS_LIMITS, isUserClassId, CLASS_OPTION_ADD_LIMITS,
+    CLASS_OPTION_KINDS, OPTION_LIBRARY_LIMITS, libraryKinds, kindLabel, itemName, isUserCreatureId,
     EDITABLE_KINDS, KIND_LIMITS, KIND_ADD_LABELS, KIND_EMPTY_TEXT, KIND_LIMIT_NOUNS, KIND_NEW_CHOICES,
     OVERVIEW_KINDS, KIND_COUNT_UNITS, CLASS_OPTION_ADD_BUTTONS
   },
-  common: { classLabel, cleanToggleStateLabel, extrasOf },
-  grants: { STATE_GRANT_KEYS },
+  common: { classLabel },
   templates: { characterClassLevel },
   itemValidation: { itemBaseKind },
   effects: { element, appendEnglishName },
@@ -29,8 +28,7 @@ const createUserContentOverview = ({
     libraryAppliesTo
   },
   writes: { refreshSheet },
-  fields: { writeFailureMessage, textInput, labeled, closeNameTips, selectInput, choice },
-  grantEditor: { createGrantEditor },
+  fields: { writeFailureMessage, labeled, selectInput },
   featEditor: { featTypeShort, selectionLocations, openFeatEditor },
   subclassEditor: { userSubclassClassIds, subclassCountForClass, subclassInUse, openSubclassEditor },
   originsEditor: { raceInUse, openRaceEditor, openBackgroundEditor },
@@ -122,7 +120,7 @@ const createUserContentOverview = ({
     });
     const libraries = session.state.optionLibraries || [];
     const own = element("div", "option-library-own");
-    own.append(element("strong", "option-library-own__title", "自創選項庫"), element("span", "user-content-note", "自行建立的選項清單，可以指定掛在哪裡、能選幾個。"));
+    own.append(element("strong", "option-library-own__title", "自創選項庫"), element("span", "user-content-note", "建立一組讓玩家挑選的能力，例如魔能祈喚。你可以指定哪些角色能選，以及能選幾項。"));
     inner.appendChild(own);
     if (libraries.length) {
       const list = element("ul", "user-library-items");
@@ -174,71 +172,14 @@ const createUserContentOverview = ({
   }
 
   // 一筆作品：專長是「名稱｜類別｜這個角色：使用中｜編輯」；自創法術是「名稱／環階・職業清單｜這個角色：…｜編輯」；其他種類只有名稱。
-  async function editWorkState(kind, id, trigger) {
-    const find = library => library[kind]?.find(work => itemId(kind, work) === id);
-    const work = find(session.state);
-    if (!work || !KINDS.includes(kind)) return;
-    const original = work.workState;
-    const body = element("div", "user-content-list");
-    const label = textInput("user-work-state-name", original?.label || "", 6, { truncate: false });
-    const keep = choice("checkbox", { id: "user-work-state-keep", checked: original?.keepOnLongRest === true, text: "長休後保留狀態" });
-    let sequence = 0;
-    const editor = createGrantEditor({ prefix: "user-work-state", nextIndex: () => ++sequence, grants0: original?.grants || {},
-      fixedOnly: true, strictFixedChoices: true, stateGrants: true, legend: "啟用後套用的效果", allowGrant: key => STATE_GRANT_KEYS.has(key) });
-    const error = element("p", "user-content-field-message");
-    error.setAttribute("role", "alert");
-    const remove = original && choice("checkbox", { id: "user-work-state-remove", text: "移除這件作品的房規狀態" });
-    const guide = element("p", "user-content-note", "儲存後，到跑團模式的「總覽」選「＋ 啟用房規狀態」。角色即使沒有這件作品，也能手動啟用。");
-    body.append(guide, labeled("狀態名稱（1～6 字）", label), keep.row, editor.box, ...(remove ? [remove.row] : []), error);
-    await globalScope.AppDialog.showContent({ title: `〈${itemName(kind, work)}〉的房規狀態`, content: body, trigger,
-      confirmLabel: "儲存", cancelLabel: "取消", initialFocus: "content", dismissOnBackdrop: false,
-      onEscape: () => !closeNameTips(),
-      async resolveConfirm() {
-        error.textContent = "";
-        const name = cleanToggleStateLabel(label.value);
-        const removing = Boolean(remove?.input.checked);
-        if (!removing && !name) {
-          error.textContent = "請填寫 1～6 字的狀態名稱。";
-          label.focus();
-          return false;
-        }
-        let firstField;
-        const grants = removing ? null : editor.read((message, field) => {
-          if (!error.textContent) { error.textContent = message; firstField = field; }
-        }, original?.grants);
-        if (error.textContent) { firstField?.focus(); return false; }
-        const result = await writeLibrary(current => {
-          const latest = find(current);
-          if (!latest || stableJson(latest.workState || null) !== stableJson(original || null)) return { fail: { reason: "stale" } };
-          const updated = { ...latest };
-          if (removing) delete updated.workState;
-          else updated.workState = { ...extrasOf(original, ["label", "keepOnLongRest", "grants"]), label: name, ...(keep.input.checked ? { keepOnLongRest: true } : {}),
-            ...(Object.keys(grants).length ? { grants } : {}) };
-          return { next: { ...current, [kind]: current[kind].map(entry => entry === latest ? updated : entry) } };
-        });
-        if (!result.ok) {
-          error.textContent = result.reason === "stale" ? "作品的房規狀態已變更，請關閉後重新開啟。" : "無法儲存房規狀態，請重新確認設定。";
-          return false;
-        }
-        refreshSheet();
-        return true;
-      }
-    });
-    closeNameTips();
-  }
-
   function overviewItem(kind, item, options) {
     const row = overviewItemDetails(kind, item, options);
     const edit = row.querySelector(".user-library-item__edit");
-    if (!edit) return row;
-    const actions = element("span", "user-library-item__actions");
-    const stateButton = element("button", "user-library-item__state", item.workState ? "編輯房規狀態" : "新增房規狀態");
-    stateButton.type = "button";
-    stateButton.disabled = options.unreadable;
-    stateButton.setAttribute("aria-label", `${itemName(kind, item)}：${stateButton.textContent}`);
-    stateButton.addEventListener("click", () => options.close({ workState: { kind, id: itemId(kind, item) } }));
-    edit.replaceWith(actions);
-    actions.append(edit, stateButton);
+    if (edit) {
+      const actions = element("span", "user-library-item__actions");
+      edit.replaceWith(actions);
+      actions.append(edit);
+    }
     return row;
   }
 
@@ -254,7 +195,7 @@ const createUserContentOverview = ({
     if (kind === "classes") {
       row.dataset.userClassId = item.id;
       title.appendChild(element("span", "user-library-item__type", `D${item.hitDie}・${item.features.length} 項能力`));
-      row.appendChild(element("span", "user-library-item__usage", characterClassLevel(item.id) ? "這個角色：使用中" : ""));
+      row.appendChild(element("span", "user-library-item__usage", characterClassLevel(item.id) ? "目前角色使用中" : ""));
       const edit = element("button", "user-library-item__edit", "編輯");
       edit.type = "button";
       edit.disabled = unreadable;
@@ -280,21 +221,21 @@ const createUserContentOverview = ({
       return row;
     }
     if (kind === "optionLibraries") {
-      // 選項庫：「名稱｜掛在：契術師・12 個選項｜這個角色：使用中｜編輯」；掛的位置找不到時第二欄紅字。
+      // 選項庫：「名稱｜掛在：契術師・12 個選項｜這個角色：使用中｜編輯」；找不到適用對象時第二欄紅字。
       row.classList.add("option-library-row");
       row.dataset.optionLibraryId = item.id;
       const info = libraryAttachInfo(item);
       const type = element("span", "user-library-item__type option-library-row__where");
       const count = `${item.options.length} 個選項${item.options.length >= OPTION_LIBRARY_LIMITS.options ? `（上限 ${OPTION_LIBRARY_LIMITS.options}）` : ""}`;
       if (info.status === "missing") {
-        type.append(element("span", "option-library-row__warn", "掛的位置找不到"), element("span", "option-library-row__sub", libraryMissingTargetText(item)));
+        type.append(element("span", "option-library-row__warn", "找不到適用對象"), element("span", "option-library-row__sub", libraryMissingTargetText(item)));
       } else if (info.status === "unsupported") {
-        type.append(document.createTextNode("掛在："), element("span", "option-library-row__sub", "目前版本不支援的位置"));
+        type.append(document.createTextNode("適用："), element("span", "option-library-row__sub", "目前版本不支援的對象"));
       } else {
-        type.textContent = `掛在：${info.label}・${count}`;
+        type.textContent = `適用：${info.label}・${count}`;
       }
       title.appendChild(type);
-      row.appendChild(element("span", "user-library-item__usage", libraryAppliesTo(item) && libraryPickCount(item) ? "這個角色：使用中" : ""));
+      row.appendChild(element("span", "user-library-item__usage", libraryAppliesTo(item) && libraryPickCount(item) ? "目前角色使用中" : ""));
       const edit = element("button", "user-library-item__edit", "編輯");
       edit.type = "button";
       edit.disabled = unreadable;
@@ -306,7 +247,7 @@ const createUserContentOverview = ({
     if (kind === "classOptions") {
       row.dataset.classOptionId = item.id;
       title.appendChild(element("span", "user-library-item__type", "自創選項"));
-      row.appendChild(element("span", "user-library-item__usage", classOptionInUse(item.id) ? "這個角色：使用中" : ""));
+      row.appendChild(element("span", "user-library-item__usage", classOptionInUse(item.id) ? "目前角色使用中" : ""));
       const edit = element("button", "user-library-item__edit", "編輯");
       edit.type = "button";
       edit.disabled = unreadable;
@@ -353,7 +294,7 @@ const createUserContentOverview = ({
       // 自訂背景（第 8 步）：「名稱｜敏・感・魅｜這個角色：使用中｜編輯」，第二行是介紹的第一行。
       row.dataset.backgroundId = item.id;
       title.appendChild(element("span", "user-library-item__type", item.abilities.map(id => Array.from(ABILITY_LABELS[id] || "")[0] || "").join("・")));
-      row.appendChild(element("span", "user-library-item__usage", backgroundInUse(item.id) ? "這個角色：使用中" : ""));
+      row.appendChild(element("span", "user-library-item__usage", backgroundInUse(item.id) ? "目前角色使用中" : ""));
       const edit = element("button", "user-library-item__edit", "編輯");
       edit.type = "button";
       edit.disabled = unreadable;
@@ -372,7 +313,7 @@ const createUserContentOverview = ({
       // 自訂種族（5a）：「名稱｜速度 30｜這個角色：使用中｜編輯」，第二行是介紹的第一行。
       row.dataset.raceId = item.id;
       title.appendChild(element("span", "user-library-item__type", `速度 ${item.speed}`));
-      row.appendChild(element("span", "user-library-item__usage", raceInUse(item.id) ? "這個角色：使用中" : ""));
+      row.appendChild(element("span", "user-library-item__usage", raceInUse(item.id) ? "目前角色使用中" : ""));
       const edit = element("button", "user-library-item__edit", "編輯");
       edit.type = "button";
       edit.disabled = unreadable;
@@ -394,7 +335,7 @@ const createUserContentOverview = ({
       const casting = item.spellcasting?.list ? `・會施法（${classLabel(item.spellcasting.list)}的法術清單）` : "";
       const parent = isUserClassId(item.class) && !classById(item.class) ? "找不到的自創職業" : classLabel(item.class);
       title.appendChild(element("span", "user-library-item__type", `${parent}${casting}`));
-      row.appendChild(element("span", "user-library-item__usage", subclassInUse(item.id) ? "這個角色：使用中" : ""));
+      row.appendChild(element("span", "user-library-item__usage", subclassInUse(item.id) ? "目前角色使用中" : ""));
       const edit = element("button", "user-library-item__edit", "編輯");
       edit.type = "button";
       edit.disabled = unreadable;
@@ -413,7 +354,7 @@ const createUserContentOverview = ({
     row.dataset.featId = item.id;
     title.appendChild(element("span", "user-library-item__type", featTypeShort(item.type)));
     // 只是狀態文字，不是勾選；沒用到時不寫。
-    row.appendChild(element("span", "user-library-item__usage", featInUse(item.id) ? "這個角色：使用中" : ""));
+    row.appendChild(element("span", "user-library-item__usage", featInUse(item.id) ? "目前角色使用中" : ""));
     const edit = element("button", "user-library-item__edit", "編輯");
     edit.type = "button";
     edit.disabled = unreadable;
@@ -460,7 +401,7 @@ const createUserContentOverview = ({
       count.textContent = `已選 ${selected.size} 筆`;
       if (hidden) count.append(element("span", "", `含篩選外 ${hidden} 筆`));
       clear.disabled = !selected.size;
-      dialog.setActionLabel?.(1, selected.size ? `刪除 ${selected.size} 筆` : "刪除所選");
+      dialog.setActionLabel?.(1, selected.size ? `刪除 ${selected.size} 筆` : "刪除已選房規");
       dialog.setActionDisabled?.(1, !selected.size);
     }
     all.addEventListener("change", () => {
@@ -564,9 +505,9 @@ const createUserContentOverview = ({
       onClose: () => { session.activeOverview = null; },
       actions: selecting ? [
         { label: "取消", value: BACK_TO_OVERVIEW },
-        { label: "刪除所選", disabled: true, intent: "danger", busyLabel: "處理中…", resolve: signal => deleteSelection(selected, signal) }
+        { label: "刪除已選房規", disabled: true, intent: "danger", busyLabel: "處理中…", resolve: signal => deleteSelection(selected, signal) }
       ] : [
-        { label: "從 JSON 檔加入", disabled: session.libraryStatus !== "ok", resolve: () => { pickMergeFile(); return false; } },
+        { label: "從檔案加入房規", disabled: session.libraryStatus !== "ok", resolve: () => { pickMergeFile(); return false; } },
         { label: "關閉", value: LEAVE_OVERVIEW }
       ],
       renderContent(body, dialog) {
@@ -579,7 +520,7 @@ const createUserContentOverview = ({
         for (const [title, text] of [
           ["備份全部房規", session.workspaceOptions ? "到選角頁面按「匯出 JSON」，再選「自創房規資料庫」。"
             : "到選單「角色資料」按「匯出 JSON」，備份角色和全部房規。"],
-          ["換裝置或改用離線版", "在新裝置或離線版打開「自創房規資料庫」，按「從 JSON 檔加入」，選擇備份檔。朋友傳來的房規檔也可以從這裡加入。"],
+          ["換裝置或改用離線版", "在新裝置或離線版打開「自創房規資料庫」，按「從檔案加入房規」，選擇 JSON 備份或朋友分享的房規檔。原有房規會保留，角色卡也不會被取代。"],
           ["分享角色卡", "角色連結只附上這個角色用到的房規。"]
         ]) {
           notes.append(element("dt", "", title), element("dd", "", text));
@@ -600,9 +541,9 @@ const createUserContentOverview = ({
         search.dataset.stateTransient = "true";
         search.placeholder = "中英文名稱";
         search.value = view.query;
-        filters.append(labeled("作品類型", category), labeled("搜尋作品", search));
+        filters.append(labeled("房規類型", category), labeled("搜尋房規", search));
         const selectWorks = element("button", "user-library-select");
-        selectWorks.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-13M10 10v7m4-7v7"/></svg><span>勾選刪除</span>';
+        selectWorks.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-13M10 10v7m4-7v7"/></svg><span>批次刪除</span>';
         selectWorks.setAttribute("aria-label", selectWorks.textContent);
         selectWorks.setAttribute("aria-haspopup", "dialog");
         selectWorks.title = selectWorks.textContent;
@@ -620,6 +561,8 @@ const createUserContentOverview = ({
           savedNotice.hidden = !work || session.libraryStatus !== "ok";
           if (savedNotice.hidden) return;
           savedNotice.appendChild(element("strong", "", `已儲存「${work.name}」`));
+          if (work.workState) savedNotice.appendChild(element("span", "",
+            `在跑團模式的「總覽」選「＋ 開啟自訂效果」，再選「${work.workState.label}」。`));
           const hasCharacter = Boolean(globalScope.WorkspaceCharacters?.getActive());
           const isItem = saved.kind === "items";
           const isFeat = saved.kind === "feats";
@@ -630,7 +573,7 @@ const createUserContentOverview = ({
             return;
           }
           const toInventory = isItem && !itemUsage(work.id).count;
-          const nextLabel = { items: toInventory ? "加入目前角色的物品欄…" : "前往角色裝備", feats: "前往角色專長", classes: "前往角色職業" };
+          const nextLabel = { items: toInventory ? "加入目前角色的物品欄…" : "前往角色裝備", feats: "到角色卡查看專長欄", classes: "前往角色職業" };
           const next = element("button", "user-content-add", nextLabel[saved.kind]);
           next.type = "button";
           next.addEventListener("click", () => dialog.close({ destination: isItem ? "equipment" : "basic", workId: work.id, kind: saved.kind, toInventory }));
@@ -683,8 +626,8 @@ const createUserContentOverview = ({
             dismissStatusToast();
             banner.append(element("strong", "", `⚠ ${STATUS_TEXT[session.libraryStatus].title}`),
               element("span", "", session.libraryStatus === "newer"
-                ? "這個頁面無法讀取較新版本網站存的資料，請重新整理頁面。重新整理之前，無法新增、修改、刪除作品，也無法從 JSON 檔加入。"
-                : session.workspaceOptions ? "請重新整理頁面後再試。" : "請重新整理頁面。若重新整理後仍出現這則訊息，可以在「清除紀錄」時勾選「同時刪除自創房規資料庫」。重新整理之前，無法新增、修改、刪除作品，也無法從 JSON 檔加入。"));
+                ? "這個頁面無法讀取較新版本網站存的資料，請重新整理頁面。重新整理之前，無法新增、修改、刪除作品，也無法從檔案加入房規。"
+                : session.workspaceOptions ? "請重新整理頁面後再試。" : "請重新整理頁面。若重新整理後仍出現這則訊息，可以在「清除紀錄」時勾選「同時刪除自創房規資料庫」。重新整理之前，無法新增、修改、刪除作品，也無法從檔案加入房規。"));
           }
           if (!selecting) renderSavedNotice();
           groups.replaceChildren();
@@ -768,7 +711,7 @@ const createUserContentOverview = ({
             group.append(summary, inner);
             groups.appendChild(group);
           });
-          if ((query || selecting) && !unreadable && !groups.childElementCount) groups.appendChild(element("p", "user-content-note", "找不到符合的作品。請更換名稱或作品類型。"));
+          if ((query || selecting) && !unreadable && !groups.childElementCount) groups.appendChild(element("p", "user-content-note", "找不到符合的作品。請更換名稱或房規類型。"));
           const focusTarget = focusedSelector ? groups.querySelector(`${focusedSelector} ${selecting ? "input" : ".user-library-item__edit:not(:disabled)"}`) : null;
           focusTarget?.focus();
           // 第一次畫時按鈕列還沒建好，由 actions 的 disabled 決定。
@@ -846,7 +789,6 @@ const createUserContentOverview = ({
         if (choice === "new" || choice?.edit) {
           await openFeatEditor(choice.edit || null, trigger, id => { view.saved = { kind: "feats", id }; });
         }
-        else if (choice?.workState) await editWorkState(choice.workState.kind, choice.workState.id, trigger);
         else if (choice === "newClass" || choice?.editClass) await globalScope.UserClassEditor?.open({
           classId: choice.editClass || "", trigger, onSaved: id => { view.saved = { kind: "classes", id }; }
         });
@@ -885,7 +827,7 @@ const createUserContentOverview = ({
     switch (outcome?.reason) {
       case "noLibrary":
         return { title: "這個檔案沒有作品",
-          message: `這個檔案裡沒有可以加入的作品（舊版網站匯出的檔案，或資料庫無法讀取時匯出的檔案都會這樣）。${nothing}\n\n「從 JSON 檔加入」只加入作品、不換角色；要換成檔案裡的角色，請用選單「角色資料」的「匯入JSON」。` };
+          message: `這個檔案裡沒有可以加入的作品（舊版網站匯出的檔案，或資料庫無法讀取時匯出的檔案都會這樣）。${nothing}\n\n「從檔案加入房規」只加入作品、不換角色；要換成檔案裡的角色，請用選單「角色資料」的「匯入JSON」。` };
       case "newerFile":
         return { title: "無法從這個檔案加入", message: `這個檔案是較新版本的網站存的，這個頁面無法讀取；請重新整理頁面，或改用最新的網站／離線檔。${nothing}` };
       case "limit": {
