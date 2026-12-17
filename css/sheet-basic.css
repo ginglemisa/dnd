@@ -506,6 +506,11 @@
   outline-offset: 2px;
 }
 
+.app-dialog[data-variant="subclass-help"] .app-dialog__body :is(strong, em) {
+  color: var(--accent-strong);
+  font-weight: 700;
+}
+
 /* 兼職（C2，multiclass-ui.js）：開了兼職時，職業卡片在起始職業下面接著每個兼職一組（「兼職 ›…移除｜等級 ›」、下拉、子職列），
    最下面一列是「＋新增兼職」與總等級；欄線和上面的「職業｜等級」對齊，組和組之間的分隔線同子職列。沒開兼職時都不出現、不預留空間。 */
 .multiclass-entries,

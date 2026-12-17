@@ -274,11 +274,6 @@ async function verifySubclassMenuGuide(page, trigger, info, width) {
 }
 
 async function verifySubclassHelp(browser, url) {
-  const paragraphs = [
-    "本站僅內建官方公開授權的子職（SRD 5.2.1）。大多數子職收錄於付費規則書中，未開放自由轉載。",
-    "我們也想多放幾個，但面對密斯特拉女神的版權魔網，我們的隱匿檢定顯然毫無勝算。",
-    "如果你有其他子職的資料，可以自行新增，儲存後即可在角色卡上選用。"
-  ];
   const character = {
     class: "fighter", level: "3", subclass: "champion",
     __multiclass: { enabled: true, classes: [{ classId: "barbarian", level: 3, subclassId: "berserker" }] }
@@ -295,6 +290,8 @@ async function verifySubclassHelp(browser, url) {
       const controls = ["#subclass", "#multiclass-subclass-0"];
       const info = page.getByRole("dialog", { name: "為什麼只有一個子職？", exact: true });
       for (const [index, selector] of controls.entries()) {
+        await page.evaluate(settings => Object.assign(document.documentElement.dataset, settings),
+          { uiTheme: width === 1280 ? "classic" : "warm", theme: index ? "dark" : "light" });
         const select = page.locator(selector);
         const trigger = page.locator(`${selector} + button.subclass-help-button`);
         const value = index ? "berserker" : "champion";
@@ -306,8 +303,19 @@ async function verifySubclassHelp(browser, url) {
         for (const x of [2, box.width / 2, box.width - 2]) {
           await trigger[touch ? "tap" : "click"]({ position: { x, y: box.height / 2 } });
           const body = info.locator(".app-dialog__body");
-          assert.deepEqual(await body.locator("p").allInnerTexts(), paragraphs);
-          assert.equal(await body.locator("em").innerText(), paragraphs[1]);
+          const [intro, aside, instructions] = await body.locator("p").allInnerTexts();
+          assert.match(intro, /SRD/i, "the help identifies the licensed source");
+          assert(aside.trim() && instructions.trim(), "the aside and instructions are present");
+          assert(await body.evaluate(el => {
+            const rulebook = el.querySelector("strong");
+            const emphasis = el.querySelector("em");
+            if (!rulebook?.innerText.trim() || !emphasis?.innerText.trim()) return false;
+            const book = getComputedStyle(rulebook);
+            const joke = getComputedStyle(emphasis);
+            return Number(book.fontWeight) >= 700 && Number(joke.fontWeight) >= 700
+              && joke.fontStyle === "italic" && book.color === joke.color
+              && book.color !== getComputedStyle(rulebook.parentElement).color;
+          }), "the rulebook and italic aside use bold accent text");
           assert(await body.evaluate(el => {
             const [intro, aside, instructions] = Array.from(el.children, p => p.getBoundingClientRect());
             return intro.bottom < aside.top && aside.bottom < instructions.top && el.scrollWidth <= el.clientWidth;

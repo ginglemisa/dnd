@@ -2,14 +2,19 @@
   "use strict";
 
   const TITLE = "為什麼只有一個子職？";
-  const MESSAGE = "本站僅內建官方公開授權的子職（SRD 5.2.1）。大多數子職收錄於付費規則書中，未開放自由轉載。";
+  const MESSAGE = "本站僅內建官方公開授權的子職（SRD 5.2.1）。";
   const LIBRARY_GUIDE_KEY = "dnd.userLibraryMenuGuideSeen.v1";
   let guideSeenInPage = false;
 
   function renderDetails(body) {
+    // 接在 AppDialog 已用 aria-describedby 關聯的說明段落內。
+    const rulebook = document.createElement("strong");
+    rulebook.textContent = "付費規則書";
+    body.firstElementChild.append("大多數子職收錄於", rulebook, "中，未開放自由轉載。");
+
     const aside = document.createElement("p");
     const emphasis = document.createElement("em");
-    emphasis.textContent = "我們也想多放幾個，但面對密斯特拉女神的版權魔網，我們的隱匿檢定顯然毫無勝算。";
+    emphasis.textContent = "我們也想多放幾個，但在密斯特拉女神的版權魔網下，我們的隱匿檢定顯然沒有勝算。";
     aside.appendChild(emphasis);
     const instructions = document.createElement("p");
     instructions.textContent = "如果你有其他子職的資料，可以自行新增，儲存後即可在角色卡上選用。";
