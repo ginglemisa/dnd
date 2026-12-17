@@ -698,6 +698,7 @@ const UserLibraryFormat = (() => {
     getClassRecord: id => { const record = classById(id); return record ? copyState(record) : null; },
     getClassDependentSubclasses: id => session.state.subclasses.filter(item => item.class === id).map(({ id, name }) => ({ id, name })),
     createWorkStateEditor: grantEditor.createWorkStateEditor,
+    foldEditor: fields.foldEditor,
     createClassFeatureGrantEditor,
     createClassFeatureAuthorEditors,
     createClassFeatureStateEditors,

@@ -1212,9 +1212,13 @@ async function checkTransformations(browser, baseUrl) {
     await author.getByRole("button", { name: "＋新增能力", exact: true }).click();
     await page.locator("#user-cl-feature-1-name").fill("荒野形態");
     await page.locator("#user-cl-feature-1-text").fill("變成已知的天界生物。");
-    const editor = author.getByRole("group", { name: "變身能力", exact: true });
+    const fold = author.locator(".user-editor-fold > summary").filter({ hasText: "變身能力" });
+    await fold.click();
+    const editor = author.locator(".user-editor-fold[open]").getByRole("group", { name: "變身能力", exact: true });
     await editor.getByLabel("設定為變身能力（使用能力名稱）").check();
     await editor.getByLabel("天界生物", { exact: true }).check();
+    await fold.click();
+    assert.match(await fold.innerText(), /1 種生物類型，最高 CR 2/u);
     await author.getByRole("button", { name: "儲存職業", exact: true }).click();
     await author.getByText(/請為自創變身填寫名稱/u).waitFor();
     await page.locator("#user-cl-feature-1-name").fill("星火變身");

@@ -389,6 +389,18 @@ const unusedSpell = { ...craftedSpell, spellId: unusedSpellId, nameZh: "亮面�
 
 verifyUserValidation({ api, inside, own, readStored: () => stored });
 
+{
+  const types = ["origin", "general"];
+  const feature = { n: 1, level: 4, name: "屬性值提升", text: "選擇一個專長。", feat: types };
+  assert.equal(replace({ version: api.VERSION, classes: [{ ...record, features: [feature] }] }).ok, true);
+  assert.equal(api.getClassFeatSlots(ownerId, 3).length, 0);
+  const slots = api.getClassFeatSlots(ownerId, 4);
+  assert.deepEqual(own(slots), [{ key: ownerId + "-f1", label: feature.name, type: types, level: 4 }]);
+  slots[0].type.pop();
+  context.getClassRules(ownerId).features[0].feat.pop();
+  assert.deepEqual(own(api.getClassRecord(ownerId).features[0].feat), types, "專長選單與職業規則不能改寫共用作品");
+}
+
 // 匯入問題要指回原始 JSON。即使單筆 hints 轉成 hint、專長各效果的提示合併檢查，也不改寫位置。
 {
   const sample = makeWorkspaceLibrary();

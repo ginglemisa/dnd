@@ -164,7 +164,12 @@
     enabled.addEventListener("change", sync);
     box.append(checkbox("設定為變身能力（使用能力名稱）", enabled), fields, error);
     sync();
-    return { box, error, read(flag, resource, nameField) {
+    const describe = () => {
+      if (!enabled.checked) return "";
+      const count = types.filter(([, control]) => control.checked).length;
+      return count ? `${count} 種生物類型，最高 CR ${cr.value}` : "待選擇生物類型";
+    };
+    return { box, error, describe, read(flag, resource, nameField) {
       error.hidden = true;
       error.textContent = "";
       if (!enabled.checked) return undefined;

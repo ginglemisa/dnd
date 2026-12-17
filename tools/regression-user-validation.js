@@ -62,6 +62,16 @@ function verifyUserValidation({ api, inside, own, readStored }) {
     return own(result);
   }
 
+  const classWithSlot = feat => ({ version: api.VERSION, classes: [{ ...works.classes[0],
+    features: [{ n: 1, level: 4, name: "屬性值提升", text: "選擇一個專長。", feat }] }] });
+  for (const types of ["general", "origin", ["origin", "general"], ["style", "epic"]]) {
+    const data = classWithSlot(types);
+    assert.deepEqual(own(api.inspectLibrarySnapshot(JSON.stringify(data)).library.classes), data.classes);
+  }
+  for (const invalid of [[], ["general", "general"], ["origin", "level"], ["general", null], "orig"]) {
+    reject(classWithSlot(invalid), "自創職業的專長格須指定有效且不重複的類別");
+  }
+
   // 公式只在有情境時求值。預演、重讀和匯出一律保留作者的公式與骰式。
   const summon = makeSummonLibrary();
   const [guard] = summon.creatures;

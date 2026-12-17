@@ -321,11 +321,19 @@ async function testClassSpellbooks(browser, url) {
     }, { record, spell, role });
     const nameField = page.getByLabel("書名", { exact: true }).first();
     await page.locator(".user-subclass-feature > summary").filter({ hasText: "曉光筆記" }).click();
+    const book = page.locator(".user-subclass-feature[open] .user-editor-fold > summary").filter({ hasText: "收錄與準備法術" });
+    assert.match(await book.innerText(), /曉光簿/u);
+    await book.click();
     assert.equal(await nameField.inputValue(), "曉光簿");
     await nameField.fill(" 法術書 ");
+    await book.click();
+    assert.match(await book.innerText(), /待補齊/u);
     await page.getByRole("button", { name: "儲存職業", exact: true }).click();
     assert.equal(await page.getByText("請為這本書取一個自訂名稱。").isVisible(), true);
+    assert.ok(await nameField.evaluate(el => el === document.activeElement));
     await nameField.fill("晨光簿");
+    await book.click();
+    assert.match(await book.innerText(), /晨光簿/u);
     await page.getByRole("button", { name: "儲存職業", exact: true }).click();
     await page.waitForFunction(id => UserContent.getActiveClassSpellbooks().some(book => book.id === id && book.name === "晨光簿"), first);
 

@@ -1259,6 +1259,15 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
   color: var(--text-muted);
 }
 
+.user-class-form :is(.user-editor-fold, .user-class-option-crafting) > summary {
+  display: grid;
+  grid-template-columns: auto fit-content(65%) minmax(0, 1fr);
+}
+
+.user-class-form .user-editor-fold__value {
+  margin-inline-start: 0;
+}
+
 .user-editor-fold > :is(fieldset, section) {
   margin: 0 0 0.5rem;
   padding: 0;
@@ -1624,6 +1633,11 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
 .user-class-checks {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--user-class-check-width, 100%)), 1fr));
+}
+
+.user-class-feat-types {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr));
 }
 
 .user-class-checks > .user-content-choice {

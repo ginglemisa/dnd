@@ -11,7 +11,7 @@ const createUserValidateClasses = ({
   },
   common: {
     cleanName, cleanItemName, cleanText, ARMOR_TRAINING, takeExtras, normalizeResolutionField, normalizeActionUpgrades, SPELL_LEVEL_MAX,
-    skillNames, normalizeIdList, isKnownTool, cleanToggleStateLabel, cleanShortName, normalizeTabletopHint, tabletopHints, isInt,
+    skillNames, featTypes, normalizeIdList, isKnownTool, cleanToggleStateLabel, cleanShortName, normalizeTabletopHint, tabletopHints, isInt,
     onlyKeys, invalidField, invalidWorkId
   },
   grants: {
@@ -605,7 +605,7 @@ const createUserValidateClasses = ({
     "subclassLevels", "spellcasting", "featureSeq", "features", "tableSeq", "table", "equipment"]);
   const CLASS_FEATURE_KEYS = Object.freeze(["modeCondition", "n", "level", "name", "text", "summary", "hint", "hints", "resource", "actionSeq", "actions", "extraAttack", "optionSet", "optionSetSeq", "crafting", "alchemy",
     "spells", "spellSeq", "spellAbility", "hideSpellLine", "feat", "grants", "hideGrantLine", "state", "stateGrants", "attunementLimit", "chargeConversion", "spellStorage", "spellbook", "armorMode", "deployable", "dyingRescue", "transformation"]);
-  const CLASS_FEAT_TYPES = Object.freeze(["general", "style", "epic"]);
+  const CLASS_FEAT_TYPES = Object.freeze(featTypes());
   const CLASS_ATTUNEMENT_LIMITS = Object.freeze([4, 5, 6]);
   const CLASS_DYING_RESCUE_MAX_ITEMS = 3;
   const CLASS_DYING_RESCUE_MAX_HP = 20;
@@ -818,8 +818,10 @@ const createUserValidateClasses = ({
       if (source.hideGrantLine !== undefined && typeof source.hideGrantLine !== "boolean") return null;
       if (source.hideGrantLine) feature.hideGrantLine = true;
       if (source.feat !== undefined) {
-        if (!CLASS_FEAT_TYPES.includes(source.feat)) return null;
-        feature.feat = source.feat;
+        const types = normalizeIdList([].concat(source.feat), CLASS_FEAT_TYPES);
+        if (!types) return null;
+        // 單一類別沿用舊格式，多個類別共用一格。
+        feature.feat = types.length === 1 ? types[0] : types;
       }
       if (source.resource !== undefined) {
         if (source.resource?.shareWithSubclass !== undefined && source.resource.shareWithSubclass !== true) return null;

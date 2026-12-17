@@ -542,13 +542,18 @@ function hasFightingStyleFeature() {
   const isChecked = id => typeof window.isCharacterClassOptionChecked === "function"
     ? window.isCharacterClassOptionChecked(id) : document.getElementById(id)?.checked === true;
   return (window.getCharacterClassEntries?.() || []).some(({ classId, level }) =>
-    window.UserContent?.isUserClassId(classId) ? window.UserContent.getClassFeatSlots(classId, level).some(slot => slot.type === "style")
+    window.UserContent?.isUserClassId(classId) ? window.UserContent.getClassFeatSlots(classId, level).some(slot => featChoiceAllowsType(slot, "style"))
     : (window.getClassFeatureRules?.(classId) || []).some(feature => level >= feature.level && (feature.feat === "style"
       || (feature.options || []).some(option => option.featChoice && isChecked(option.id)))));
 }
 
+function featChoiceAllowsType(spec, type) {
+  if (spec.type === "level") return type !== "style";
+  return Array.isArray(spec.type) ? spec.type.includes(type) : spec.type === type;
+}
+
 function getFeatChoiceOptions(spec) {
-  return getFeatMenuOptions(rule => spec.type === "level" ? rule.type !== "style" : rule.type === spec.type);
+  return getFeatMenuOptions(rule => featChoiceAllowsType(spec, rule.type));
 }
 
 // 重列來源專長選單（第一個空白選項之外）；keepValue（目前或即將還原的選擇）即使未達等級也列出。選項沒變時不動 DOM。
@@ -709,10 +714,7 @@ function normalizeFeatEligibilityContext(context) {
 }
 
 function isFeatChoiceTypeAndLevelEligible(rule, spec) {
-  if (spec.type === "level") {
-    if (rule.type === "style") return false;
-  } else if (rule.type !== spec.type) return false;
-  return getFeatCharacterLevel() >= window.getFeatTypeMinLevel(rule.type);
+  return featChoiceAllowsType(spec, rule.type) && getFeatCharacterLevel() >= window.getFeatTypeMinLevel(rule.type);
 }
 
 // 自訂專長沒達到的先決條件（類別與等級都符合、只差條件時）；其他情況回傳空陣列。

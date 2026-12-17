@@ -50,6 +50,13 @@
     area.append(node("legend", "", label));
     return area;
   }
+  const fold = (area, describe) => globalScope.UserContent.foldEditor(area, describe);
+  function foldSelect(entry) {
+    const area = box(entry.heading.textContent);
+    entry.heading.className = "sr-only";
+    area.append(entry.wrapper);
+    return fold(area, () => entry.control.value ? entry.control.selectedOptions[0].text : "");
+  }
   function setError(entry, message) {
     entry.error.textContent = message;
     entry.error.hidden = !message;
@@ -58,8 +65,10 @@
     return !message;
   }
   function focusFieldError(control, message) {
-    for (let parent = control.parentElement; parent; parent = parent.parentElement) {
-      if (parent.tagName === "DETAILS") parent.open = true;
+    for (const target of [control, message]) {
+      for (let parent = target?.parentElement; parent; parent = parent.parentElement) {
+        if (parent.tagName === "DETAILS") parent.open = true;
+      }
     }
     control.focus({ preventScroll: true });
     const body = control.closest(".app-dialog__body");
@@ -73,9 +82,9 @@
     const margin = Math.max(0, (body.clientHeight - (bottom - top)) / 2);
     body.scrollTop += top - bodyTop - margin;
   }
-  function checks(id, label, options, checked = []) {
+  function checks(id, label, options, checked = [], layout = "user-class-checks") {
     const area = box(label);
-    const line = node("div", "user-content-ticks user-class-checks");
+    const line = node("div", "user-content-ticks " + layout);
     const controls = Object.entries(options).map(([key, text], index) => {
       const control = input(id + "-" + index, key, { type: "checkbox" });
       control.checked = checked.includes(key);
@@ -155,7 +164,12 @@
     count.control.addEventListener("change", sync);
     area.append(mode.wrapper, count.wrapper, ...fixed.map(entry => entry.wrapper), allowed.wrapper);
     sync();
-    return { area, read(flag) {
+    const describe = () => {
+      if (mode.control.value === "choose") return `由角色選 ${count.control.value} 項`;
+      if (!mode.control.value) return "";
+      return fixed.slice(0, Number(count.control.value)).map(entry => entry.control.value || "待選擇").join("、");
+    };
+    return { area: fold(area, describe), read(flag) {
       const n = Number(count.control.value);
       if (mode.control.value === "choose") {
         const chooseFrom = allowed.values();
@@ -173,12 +187,16 @@
     } };
   }
 
-  function proficiencyFields(parent, id, label, value, options) {
+  function proficiencyFields(parent, id, label, value, options, mode) {
     const area = box(label);
     const armor = checks(id + "-armor", "護甲訓練", options.armor, value.armor);
     const weapons = checks(id + "-weapons", "武器熟練", options.weapons, value.weapons?.categories);
     area.append(armor.wrapper, weapons.wrapper);
-    parent.append(area);
+    if (mode) area.append(mode.wrapper);
+    parent.append(fold(area, () => [
+      ...armor.values().map(key => options.armor[key]), ...weapons.values().map(key => options.weapons[key]),
+      ...(mode?.control.value === "any" ? ["屬性擇一達標"] : [])
+    ].join("、")));
     return () => {
       const categories = weapons.values();
       // 原稿省略的熟練只在勾選後寫入。已明列的空清單仍保留。
@@ -233,6 +251,8 @@
     wrapper.open = Boolean(value);
     const status = node("p", "user-content-note");
     const heading = node("summary", "", "讓玩家製作物品（選填）");
+    const selected = node("span", "user-editor-fold__value");
+    heading.append(selected);
     const key = `user-cl-option-template-${index}`;
     heading.id = key + "-label";
     status.id = key + "-status";
@@ -260,6 +280,7 @@
       const exists = template && library.getClassCraftingChoices().some(item => item.kind === template.kind && item.id === template.id);
       status.textContent = template ? exists ? library.getClassEquipmentItemLabel(template)
         : `找不到的製作物品的範本（${template.id}）` : "尚未指定物品";
+      selected.textContent = template ? status.textContent : "";
       remove.hidden = !template;
     }
     update();
@@ -373,6 +394,7 @@
       if (result) {
         items = result;
         sync();
+        area.dispatchEvent(new Event("change"));
       }
     }
     enabled.addEventListener("change", sync);
@@ -392,7 +414,12 @@
       return { A: { items, gold: readNumber(gearGold, 0, maxGold, "請填寫有效的金幣數量。") },
         B: { gold: readNumber(goldOnly, 1, maxGold, "請填寫至少 1 金幣。") } };
     }
-    return { area, read };
+    function describe() {
+      if (!enabled.checked) return "";
+      const money = goldOnly.control.value ? `${goldOnly.control.value} 金幣` : "金幣待填";
+      return `A 組 ${items.length} 筆物品、${gearGold.control.value || 0} 金幣／B 組 ${money}`;
+    }
+    return { area: fold(area, describe), read };
   }
 
   function castingFields(value, settings) {
@@ -410,6 +437,7 @@
       if (selected) {
         spells = selected;
         updateCount();
+        area.dispatchEvent(new Event("change"));
       }
     });
     editSpells.setAttribute("aria-haspopup", "dialog");
@@ -479,15 +507,19 @@
       spellCount, editSpells, node("p", "user-content-note", "只填數量改變的等級，之後各級會沿用。1 級需填寫準備法術數，戲法可填 0 個。"), tableWrap);
     area.append(progression.wrapper, body);
     sync();
-    return { area, read, validate };
+    return { area: fold(area, () => progression.control.value === "none" ? "" : [
+      settings.progressions[progression.control.value], settings.abilities[ability.control.value],
+      settings.lists[source.control.value], spells.length ? `另選 ${spells.length} 個法術` : ""
+    ].filter(Boolean).join("、")), read, validate };
   }
 
-  function optionalAbilityFields({ prefix, value, title, note, checks, fields = checks.map(([entry]) => entry.wrapper), readValue }) {
-    const area = node("div", "user-content-box user-content-compact");
+  function optionalAbilityFields({ prefix, value, title, note, checks, fields = checks.map(([entry]) => entry.wrapper), describe, readValue }) {
+    const area = box(title);
+    area.classList.add("user-content-compact");
     const enabled = input(prefix + "-enabled", "", { type: "checkbox" });
     enabled.checked = Boolean(value);
     const label = node("label", "user-content-choice");
-    label.append(enabled, title);
+    label.append(enabled, "啟用", node("span", "sr-only", title));
     const details = node("div", "user-content-list");
     details.append(...fields, typeof note === "string" ? node("p", "user-content-note", note) : note);
     area.append(label, details);
@@ -503,7 +535,10 @@
     });
     sync();
     return {
-      area,
+      area: fold(area, () => {
+        if (!enabled.checked) return "";
+        return checks.some(([, message]) => message()) ? "待補齊" : describe(readValue());
+      }),
       read(flag) {
         if (!enabled.checked) return null;
         if (flag) checks.forEach(([entry, message]) => { if (!setError(entry, message())) flag(entry.control, entry.error); });
@@ -531,6 +566,7 @@
     const amount = numberFieldWithUnit("補充充能", prefix + "-amount", value?.amount, maxAmount, "點");
     return optionalAbilityFields({
       prefix, value, title: "法術位轉充能", note: "每次消耗 1 格法術位，替這個職業製作的成品補充指定點數的充能。",
+      describe: rule => `${rule.minLevel} 環以上，補充 ${rule.amount} 點`,
       checks: [
         [bank, () => Object.hasOwn(banks, bank.control.value) ? "" : "請選擇可用的法術位。"],
         [minLevel, () => within(Number(minLevel.control.value), 1, maxLevel) ? "" : `請選擇 1～${maxLevel} 環。`],
@@ -547,6 +583,7 @@
     const uses = numberFieldWithUnit("可施放次數", prefix + "-uses", value?.uses, maxUses, "次");
     return optionalAbilityFields({
       prefix, value, title: "將法術存入物品", note: "角色可將符合條件的法術存入一件物品，存入時不消耗法術位。",
+      describe: rule => `最高 ${rule.maxLevel} 環，可施放 ${rule.uses} 次`,
       checks: [
         [target, () => Object.hasOwn(targets, target.control.value) ? "" : "請選擇可儲法的物品。"],
         [level, () => within(Number(level.control.value), 1, maxLevel) ? "" : `請選擇 1～${maxLevel} 環。`],
@@ -563,6 +600,7 @@
       [["self", "本職業的法術清單"], ...Object.entries(lists)]));
     return optionalAbilityFields({
       prefix, value, title: "收錄與準備法術",
+      describe: rule => rule.name,
       note: "可收錄一環以上的法術。從書中準備時，使用本職業的環階、名額及施法屬性。",
       checks: [[name, () => {
         const title = name.control.value.trim();
@@ -578,6 +616,7 @@
     const hp = field("恢復至 HP", input(prefix + "-hp", value?.hp, { type: "number", min: 1, max: maxHp }));
     return optionalAbilityFields({
       prefix, value, title: "瀕死救援",
+      describe: rule => `消耗 ${rule.items} 件，恢復至 ${rule.hp} HP`,
       note: "角色目前 HP 為 0 且未死亡時，可移除指定數量已同調的本職業成品，將 HP 設為指定數值。",
       checks: [
         [items, () => within(Number(items.control.value), 1, maxItems) ? "" : `請填寫 1～${maxItems} 的整數。`],
@@ -663,6 +702,7 @@
     const checks = [...baseChecks, ...growthChecks];
     const editor = optionalAbilityFields({
       prefix, value, title: "砲台或夥伴", note, checks, fields: [...baseChecks.map(([entry]) => entry.wrapper), growth],
+      describe: rule => `${kinds[rule.kind]}・${templateSelect.selectedOptions[0].text}`,
       readValue: () => ({ kind: kind.control.value, creatureId: creature.control.value, limit: Number(limit.control.value), expiry: lifetime.control.value,
         deployCost: deploy.read(), commandMode: command.control.value, commandCost: order.read(),
         ...(isCompanion() ? { growth: { hpPerLevel: Number(hp.control.value), armor: armor.control.value, attack: attack.control.value,
@@ -708,7 +748,7 @@
       subclassLevels: [], spellcasting: { progression: "none" }, featureSeq: 0, features: []
     };
     let featureSeq = draft.featureSeq;
-    const content = node("div", "user-content-form user-subclass-form");
+    const content = node("div", "user-content-form user-subclass-form user-class-form");
     const formError = node("p", "user-content-field-message");
     formError.dataset.kind = "error";
     formError.setAttribute("role", "alert");
@@ -742,7 +782,7 @@
     saves.wrapper.querySelector("legend").append(node("small", "user-content-note", "（選兩項）"));
     content.append(row(name, die), nameEn.wrapper, intro.wrapper, primary.wrapper, saves.wrapper, skillBox, toolFields.area);
     const starting = proficiencyFields(content, "user-cl-starting", "起始職業熟練", draft.proficiencies, options);
-    const multiclass = proficiencyFields(content, "user-cl-mc", "兼職熟練", draft.multiclass.proficiencies || {}, options);
+    const multiclass = proficiencyFields(content, "user-cl-mc", "兼職熟練與屬性條件", draft.multiclass.proficiencies || {}, options, mode);
     const milestones = checks("user-cl-subclass-levels", "子職能力等級", Object.fromEntries(
       Array.from({ length: 20 }, (_, index) => [index + 1, (index + 1) + " 級"])), draft.subclassLevels.map(String));
     milestones.error.tabIndex = -1;
@@ -761,7 +801,8 @@
       syncTableReferences();
       syncFeatureEditors();
     } });
-    content.append(mode.wrapper, equipment.area, milestones.wrapper, casting.area, tableEditor.box, shorts);
+    content.append(equipment.area, fold(milestones.wrapper, () => milestones.values().map(level => level + " 級").join("、")),
+      casting.area, tableEditor.box, fold(shorts, () => shortFields.map(([, entry]) => entry.control.value.trim()).filter(Boolean).join("／")));
 
     const features = box("能力");
     const list = node("div", "user-content-form");
@@ -884,10 +925,8 @@
       const spellStorage = spellStorageFields(key + "-spell-storage", existing?.spellStorage, options.spellStorage);
       const spellbook = spellbookFields(key + "-spellbook", existing?.spellbook, options.spellcasting.lists, limits.name);
       const dyingRescue = dyingRescueFields(key + "-dying-rescue", existing?.dyingRescue, options.dyingRescue);
-      const feat = field("專長格（選填）", select(key + "-feat", existing?.feat || "", [
-        ["", "不給予"], ...Object.entries(options.featTypes)
-      ]));
-      feat.wrapper.append(node("p", "user-content-note", "角色達到這項能力的職業等級時，可在數值頁的專長列選擇 1 個符合資格的專長。"));
+      const feat = checks(key + "-feat", "專長格（選填）", options.featTypes, [].concat(existing?.feat || []), "user-class-feat-types");
+      feat.wrapper.append(node("p", "user-content-note", "可複選類別，全部留空就不給予專長格。角色達到這項能力的職業等級時，可在數值頁從勾選的類別中選 1 個符合資格的專長。"));
       const grantEditor = library.createClassFeatureGrantEditor({ prefix: key, value: existing || {} });
       const condition = library.createModeConditionEditor({ id: key + "-condition", value: existing?.modeCondition, mainClass: true,
         getModeSources: () => getModeSources().filter(entry => entry.n !== number),
@@ -935,8 +974,9 @@
       title.control.required = true;
       text.control.required = true;
       body.append(row(level, title), condition.box, text.wrapper, actionsEditor.box, resourceEditor.box, hintEditor.box, grantEditor.box, entry.stateEditors.stateEditor.box,
-        entry.stateEditors.stateGrants.box, optionEditor.box, attack.wrapper, attunement.wrapper, dyingRescue.area, chargeConversion.area,
-        spellStorage.area, spellbook.area, entry.deployable.area, entry.transformation.box, feat.wrapper, spellEditor.box, remove);
+        entry.stateEditors.stateGrants.box, optionEditor.box, foldSelect(attack), foldSelect(attunement), dyingRescue.area, chargeConversion.area,
+        spellStorage.area, spellbook.area, entry.deployable.area, fold(entry.transformation.box, entry.transformation.describe),
+        fold(feat.wrapper, () => feat.values().map(type => options.featTypes[type]).join("、")), spellEditor.box, remove);
       featureRows.push(entry);
       list.append(section);
       syncOptionCounts();
@@ -1001,7 +1041,8 @@
       const deployable = entry.deployable.read(flagDetailError);
       if (deployable) value.deployable = deployable;
       else delete value.deployable;
-      if (entry.feat.control.value) value.feat = entry.feat.control.value;
+      const featTypes = entry.feat.values();
+      if (featTypes.length) value.feat = featTypes.length === 1 ? featTypes[0] : featTypes;
       else delete value.feat;
       const grants = entry.grantEditor.read(flagDetailError);
       if (Object.keys(grants).length) value.grants = grants;
@@ -1153,7 +1194,7 @@
           const affected = result.conflicts.map(item => `${item.name}的${item.features
             .map(feature => `${feature.name || "補充說明"}（${feature.level} 級）`).join("、")}`).join("。");
           setError(milestones, `${affected}。請保留這些等級，或取消這次修改，先到「子職」調整能力等級。`);
-          milestones.error.focus();
+          focusFieldError(milestones.error);
           return false;
         }
         if (result.reason === "name") {

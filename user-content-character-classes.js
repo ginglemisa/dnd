@@ -148,7 +148,7 @@ const createUserCharacterClasses = ({
         const actions = (feature.actions || []).map(action => subclassActionRule(record, feature, action));
         if (feature.extraAttack) actions.push({ mode: "action", key: `${featureId}-extra-attack`, label: feature.name, level: feature.level, userFeature: featureId });
         return { id: featureId, name: feature.name, level: feature.level, ...modeRule(record, feature), ...(tabletopHints(feature).length ? { hasUserHints: true } : {}),
-          ...(feature.feat ? { feat: feature.feat } : {}),
+          ...(feature.feat ? { feat: feature.feat.slice() } : {}),
           ...(feature.attunementLimit ? { attunementLimit: feature.attunementLimit } : {}),
           ...(feature.extraAttack ? { extraAttack: feature.extraAttack } : {}), ...(actions.length ? { actions } : {}),
           ...(feature.resource ? { resource: subclassResourceRule(record, feature) } : {}),
@@ -753,7 +753,7 @@ const createUserCharacterClasses = ({
 
   function getClassFeatSlots(classId, level) {
     return classChoiceSources(activeUserClassFeatures([{ classId, level }])).filter(({ feature }) => feature.feat)
-      .map(({ feature, id }) => ({ key: id, label: feature.name, type: feature.feat, level: feature.level }));
+      .map(({ feature, id }) => ({ key: id, label: feature.name, type: feature.feat.slice(), level: feature.level }));
   }
 
   function getClassFeatSelection(featureId) {
@@ -763,7 +763,7 @@ const createUserCharacterClasses = ({
   function setClassFeatSelection(featureId, featId) {
     if (globalScope.SHARE_MODE === true || typeof featId !== "string") return false;
     const entry = classChoiceSources(activeUserClassFeatures()).find(item => item.id === featureId && item.feature.feat);
-    if (!entry || (featId && globalScope.getFeatRules?.(featId)?.type !== entry.feature.feat)) return false;
+    if (!entry || (featId && ![].concat(entry.feature.feat).includes(globalScope.getFeatRules?.(featId)?.type))) return false;
     const picks = { ...session.subclassPicks[featureId] };
     if (featId) picks.feat = [featId];
     else delete picks.feat;

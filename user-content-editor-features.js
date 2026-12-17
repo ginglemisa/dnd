@@ -167,6 +167,13 @@ const createUserEditorFeatures = ({
   function createModeConditionEditor({ id, value, getModeSources, getLevel = () => 1, onModeChange = () => {}, mainClass = false,
     hintState, parentCondition }) {
     const box = element("div", "user-content-compact user-mode-condition");
+    const container = mainClass ? element("details", "user-editor-fold") : box;
+    const summary = mainClass ? element("span", "user-editor-fold__value") : null;
+    if (mainClass) {
+      const heading = element("summary", "", "能力生效條件");
+      heading.append(summary);
+      container.append(heading, box);
+    }
     const source = selectInput(id + "-source", [], "");
     const sourceLine = compactLine("依哪份清單？", source);
     sourceLine.head.id = id + "-label";
@@ -179,7 +186,7 @@ const createUserEditorFeatures = ({
     const note = element("span", "user-content-note", "玩家選到其中一項才會生效。");
     if (hintState) note.setAttribute("aria-live", "polite");
     choiceLine.body.appendChild(note);
-    box.hidden = true;
+    container.hidden = true;
     let feature = value?.feature || 0;
     let options = [...(value?.options || [])];
     let lastItems = "";
@@ -187,8 +194,8 @@ const createUserEditorFeatures = ({
     const sources = () => getModeSources().filter(entry => entry.level <= getLevel() && entry.items.length);
     function sync() {
       const available = sources();
-      box.hidden = !feature && !available.length;
-      if (box.hidden) {
+      container.hidden = !feature && !available.length;
+      if (container.hidden) {
         if (box.firstChild) box.replaceChildren();
         return;
       }
@@ -199,6 +206,11 @@ const createUserEditorFeatures = ({
       if (feature && !current) source.appendChild(new Option("原選擇已無法使用，請重選", String(feature)));
       source.value = feature ? String(feature) : "";
       source.title = source.selectedOptions[0]?.textContent || "";
+      if (summary) {
+        const chosen = current?.items.filter(item => options.includes(item.n)) || [];
+        const valid = chosen.length && chosen.length === options.length;
+        summary.textContent = !feature ? "" : valid ? `${source.title}（${chosen.length} 項）` : "待選擇適用選項";
+      }
       choiceLine.line.hidden = !current;
       if (hintState && current) {
         const parent = parentCondition?.selection();
@@ -236,7 +248,7 @@ const createUserEditorFeatures = ({
       onModeChange();
     });
     const editor = {
-      box, sync, selected: () => feature, selection: () => ({ feature, options: [...options] }),
+      box: container, sync, selected: () => feature, selection: () => ({ feature, options: [...options] }),
       read(flag = () => {}) {
         if (!feature) return {};
         const current = sources().find(entry => entry.n === feature);
@@ -708,6 +720,9 @@ const createUserEditorFeatures = ({
     gridWrap.tabIndex = 0;
     gridWrap.append(tableGrid);
     if (collapsible) {
+      tableSection.classList.add("user-editor-fold");
+      tableCount.className = "user-editor-fold__value";
+      heading.append(tableCount);
       tableSection.append(heading,
         element("p", "user-content-note", "只填數值改變的等級；之後各級會沿用。第一個值之前沒有數值。"),
         element("p", "user-content-note", "例如 3、d6、2d6。數字與骰子請分欄。整數欄可用於次數或能力選項數。"),
@@ -782,7 +797,7 @@ const createUserEditorFeatures = ({
         column.legend.textContent = `欄 ${index + 1}`;
         syncTableColumn(column);
       });
-      tableCount.textContent = `${tableColumns.length}／${SUBCLASS_LIMITS.tableColumns} 欄`;
+      tableCount.textContent = collapsible && !tableColumns.length ? "" : `${tableColumns.length}／${SUBCLASS_LIMITS.tableColumns} 欄`;
       addColumn.disabled = tableColumns.length >= SUBCLASS_LIMITS.tableColumns || tableSeq >= SUBCLASS_LIMITS.tableSeq;
       columnLimitNote.hidden = !collapsible && !addColumn.disabled;
       columnLimitNote.textContent = tableSeq >= SUBCLASS_LIMITS.tableSeq ? "已達欄位序號上限" : "最多 " + SUBCLASS_LIMITS.tableColumns + " 欄";

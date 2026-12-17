@@ -15,6 +15,7 @@ const LIBRARY_KEY = "dnd.userContentLibrary.v1";
 const dialog = page => page.locator('.app-dialog[aria-hidden="false"]').last();
 const action = (page, name) => dialog(page).getByRole("button", { name, exact: true });
 const library = page => page.locator('.app-dialog[data-variant="user-library-overview"]');
+const setting = (page, selector) => dialog(page).locator(`.user-editor-fold:has(${selector}) > summary`);
 const tableResource = (page, id) => page.evaluate(id => TabletopMode.collectState().builtInResourceUsage?.[id + "-f1-r"] || 0, id);
 
 async function openMenu(page) {
@@ -54,14 +55,18 @@ async function createClass(page) {
   assert.equal(await page.locator("#user-cl-name").getAttribute("aria-invalid"), "true");
   assert.equal(await page.locator("#user-cl-name").evaluate(el => el === document.activeElement), true);
   await fillClassBasics(page, "聽潮師");
+  await setting(page, "#user-cl-tool-mode").click();
   await page.locator("#user-cl-tool-mode").selectOption("choose");
   await page.locator("#user-cl-tool-count").selectOption("3");
   const groups = dialog(page).getByRole("group", { name: "可選工具類別" });
   for (const label of ["其他工具", "工匠工具", "賭具"]) await groups.getByLabel(label, { exact: true }).uncheck();
+  await setting(page, "#user-cl-starting-armor-0").click();
   const starting = dialog(page).getByRole("group", { name: "起始職業熟練" });
   await starting.getByLabel("輕甲", { exact: true }).check();
   await starting.getByLabel("簡易武器", { exact: true }).check();
+  await setting(page, "#user-cl-primary-mode").click();
   await dialog(page).getByRole("group", { name: "兼職熟練" }).getByLabel("輕甲", { exact: true }).check();
+  await setting(page, "#user-cl-subclass-levels-error").click();
   for (const level of [3, 5, 9, 15]) await dialog(page).getByLabel(`${level} 級`, { exact: true }).check();
   await action(page, "＋新增能力").click();
   await page.locator("#user-cl-feature-1-name").fill("聽潮辨位");
@@ -76,7 +81,11 @@ async function createClass(page) {
   await page.locator("#user-cl-feature-2-level").fill("5");
   await page.locator("#user-cl-feature-2-name").fill("連擊");
   await page.locator("#user-cl-feature-2-text").fill("執行攻擊動作時可攻擊兩次。");
+  const attacks = setting(page, "#user-cl-feature-2-attacks");
+  await attacks.click();
   await page.locator("#user-cl-feature-2-attacks").selectOption("2");
+  await attacks.click();
+  assert.match(await attacks.innerText(), /2 次/u);
   await action(page, "儲存職業").click();
   assert.equal(await page.evaluate(() => document.getElementById("class").value), "", "adding a work keeps the current character");
   await page.waitForFunction(() => UserContent.getClasses().length === 1);
@@ -414,7 +423,11 @@ async function test(browser, url) {
     assert.equal(await mobile.locator("#user-cl-tool-count").inputValue(), "3");
     assert.deepEqual(await mobile.locator('[data-tool-source="class"] select').evaluateAll(nodes => nodes.map(el => el.value)), ["長笛", "鼓", "里拉琴"]);
     const conflicts = mobile.locator("#user-cl-subclass-levels-error");
+    const levels = setting(mobile, "#user-cl-subclass-levels-error");
+    assert.match(await levels.innerText(), /3 級、5 級、9 級、15 級/u);
+    await levels.click();
     await dialog(mobile).getByLabel("9 級", { exact: true }).uncheck();
+    await levels.click();
     await action(mobile, "儲存職業").click();
     await conflicts.waitFor();
     assert.match(await conflicts.innerText(), /觀潮守望者的深潮聽覺（9 級）/u);
@@ -426,6 +439,7 @@ async function test(browser, url) {
     await action(mobile, "取消").click();
     await action(mobile, "放棄修改").click();
     await classes.locator(".user-library-item__edit").click();
+    await setting(mobile, "#user-cl-tool-mode").click();
     await mobile.locator("#user-cl-tool-mode").selectOption("fixed");
     for (const [index, name] of ["鐵匠工具", "鐵匠工具", "盜賊工具"].entries()) await mobile.locator("#user-cl-tool-" + (index + 1)).selectOption(name);
     await action(mobile, "儲存職業").click();
@@ -769,7 +783,7 @@ async function verifyMainClassOptions(page, classId) {
 
 async function verifyMainClassFeatChoice(page, classId) {
   const featId = "user-feat-tidebone";
-  const { featureId, background, classRecord } = await page.evaluate(async ({ classId, featId }) => {
+  const { featureId, background } = await page.evaluate(async ({ classId, featId }) => {
     const library = UserContent.getState();
     const original = UserContent.getClassRecord(classId);
     const n = original.featureSeq + 1;
@@ -783,13 +797,77 @@ async function verifyMainClassFeatChoice(page, classId) {
     const definition = { ...library, feats: [...library.feats, feat], classes: library.classes.map(record => record.id === classId ? classRecord : record) };
     if (!(await UserContent.replaceLibrary(definition)).ok) throw new Error("Expected to attach the feat-granting class.");
     const background = library.backgrounds[0].id;
-    applyStateObject({ class: "fighter", level: "4", background, race: "human",
-      __multiclass: { enabled: true, classes: [{ classId, level: 5 }] } });
+    applyStateObject({ class: classId, level: "4", background });
     TabletopMode.setMode("sheet");
     showTab("basic");
-    return { featureId: `${classId}-f${n}`, background, classRecord };
+    return { featureId: `${classId}-f${n}`, background };
   }, { classId, featId });
   const source = page.locator(`#feats-area [data-source-key="${featureId}"] select`).first();
+  const types = () => source.evaluate(select => [...new Set(Array.from(select.options)
+    .filter(option => option.value).map(option => getFeatRules(option.value).type))].sort());
+  assert.deepEqual(await types(), ["general"]);
+  await openLibrary(page);
+  const classes = await openKind(page, "classes");
+  const openSlot = async expected => {
+    await classes.locator(".user-library-item__edit").first().click();
+    const feature = dialog(page).locator(".user-subclass-feature").filter({ hasText: "潮岸練習" });
+    await feature.locator(":scope > summary").click();
+    const toggle = feature.locator(".user-editor-fold > summary").filter({ hasText: "專長格（選填）" });
+    assert.equal(await toggle.locator(".user-editor-fold__value").textContent(), expected);
+    assert.equal(await toggle.evaluate(el => el.parentElement.open), false);
+    await toggle.click();
+    return feature.locator("fieldset").filter({ has: page.locator('input[id$="-feat-0"]') });
+  };
+  const slot = await openSlot("通用");
+  const saveSlot = async () => {
+    await action(page, "儲存職業").click();
+    await page.locator("#user-cl-name").waitFor({ state: "hidden" });
+  };
+  const checked = () => slot.locator("input:checked").evaluateAll(inputs => inputs.map(input => input.value));
+  assert.deepEqual(await checked(), ["general"]);
+  assert.deepEqual(await slot.locator("label").allTextContents(), ["起源", "通用", "戰鬥風格", "傳奇恩惠"]);
+  await slot.getByLabel("起源").check();
+  const featToggle = dialog(page).locator(".user-subclass-feature[open] .user-editor-fold > summary").filter({ hasText: "專長格（選填）" });
+  await featToggle.click();
+  assert.match(await featToggle.innerText(), /起源、通用/u);
+  await saveSlot();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openSlot("起源、通用");
+  assert.deepEqual(await checked(), ["origin", "general"]);
+  assert.ok(await slot.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  await slot.getByLabel("起源").uncheck();
+  await slot.getByLabel("通用").uncheck();
+  await saveSlot();
+  assert.equal(await source.count(), 0);
+  await openSlot("");
+  assert.deepEqual(await checked(), []);
+  await slot.getByLabel("戰鬥風格").check();
+  await slot.getByLabel("傳奇恩惠").check();
+  await saveSlot();
+  assert.deepEqual(await types(), ["style"], "未滿 19 級不列出傳奇恩惠");
+  assert.equal(await page.evaluate(() => hasFightingStyleFeature()), true);
+  await openSlot("戰鬥風格、傳奇恩惠");
+  await slot.getByLabel("戰鬥風格").uncheck();
+  await slot.getByLabel("傳奇恩惠").uncheck();
+  await slot.getByLabel("起源").check();
+  await slot.getByLabel("通用").check();
+  await saveSlot();
+  await action(page, "關閉").click();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  assert.deepEqual(await types(), ["general", "origin"]);
+  assert.equal(await page.evaluate(() => hasFightingStyleFeature()), false);
+  await source.selectOption("強韌體魄");
+  const activeSlot = () => page.evaluate(key => getFeatUsageEntries().filter(entry => entry.spec.key === key && entry.usable)
+    .map(entry => entry.value), featureId);
+  assert.deepEqual(await activeSlot(), ["強韌體魄"]);
+  assert.equal(await page.evaluate(key => UserContent.setClassFeatSelection(key, "箭術"), featureId), false);
+  await source.selectOption(featId);
+  assert.deepEqual(await activeSlot(), [featId]);
+  const classRecord = await page.evaluate(({ classId, background }) => {
+    applyStateObject({ class: "fighter", level: "4", background, race: "human",
+      __multiclass: { enabled: true, classes: [{ classId, level: 5 }] } });
+    return UserContent.getClassRecord(classId);
+  }, { classId, background });
   const subchoiceId = `derived-feat-${featureId}-user-pick-resistances-1`;
   await page.locator('#feats-area [data-source-key="fighter-level-4"] select').first().selectOption("強韌體魄");
   await source.selectOption(featId);
@@ -812,7 +890,8 @@ async function verifyMainClassFeatChoice(page, classId) {
   assert.deepEqual(active.resistances, ["cold"]);
   assert.equal(active.owned.filter(id => id === "user-feat-docksong").length, 1);
   assert.ok(active.works.includes(featId));
-  assert.deepEqual(await page.evaluate(id => getFeatChoiceSpecs().filter(spec => spec.classId === id).map(spec => spec.type), classId), ["general", "style"]);
+  assert.deepEqual(await page.evaluate(id => getFeatChoiceSpecs().filter(spec => spec.classId === id).map(spec => spec.type), classId),
+    [["origin", "general"], "style"]);
   const shareUrl = new URL(page.url());
   shareUrl.hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
   const viewer = await page.context().browser().newPage();
@@ -848,7 +927,8 @@ async function verifyMainClassFeatChoice(page, classId) {
   assert.ok(high.owned.includes(featId));
   assert.deepEqual(high.resistances, ["cold"]);
   assert.deepEqual(await page.evaluate(id => getFeatChoiceSpecs().filter(spec => spec.classId === id).map(spec => spec.type), classId),
-    ["general", "style", "epic"]);
+    [["origin", "general"], "style", "epic"]);
+  assert.deepEqual(await types(), ["general", "origin"]);
   console.log("潮岸練習：主職專長類別、背景起源專長、缺件與降級保存、重開和分享通過。");
 }
 
@@ -862,6 +942,7 @@ async function verifyStartingEquipment(page, classId) {
   await openLibrary(page);
   const classes = await openKind(page, "classes");
   await classes.locator(".user-library-item__edit").first().click();
+  await setting(page, "#user-cl-equipment-on").click();
   await page.getByLabel("設定起始裝備", { exact: true }).check();
   await action(page, "編輯裝備清單").click();
   const addGear = async name => {
@@ -958,6 +1039,12 @@ async function testLargeClassLists(browser, url) {
     for (const width of [320, 375, 1280]) {
       await page.setViewportSize({ width, height: 812 });
       await page.evaluate(classId => { void UserClassEditor.open({ classId }); }, id);
+      for (const [id, count] of [["#user-cl-casting", spellCount], ["#user-cl-equipment-on", itemCount]]) {
+        const toggle = setting(page, id);
+        assert.ok((await toggle.innerText()).includes(String(count)));
+        assert.ok(await toggle.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+        await toggle.click();
+      }
       await dialog(page).getByText(`已選 ${spellCount} 個可選法術。`, { exact: true }).waitFor();
       await dialog(page).getByText(`已加入 ${itemCount} 筆物品。`, { exact: true }).waitFor();
       assert.equal(await dialog(page).locator('.spellbook-option, input[id^="user-cl-equipment-quantity-"]').count(), 0);
@@ -994,6 +1081,8 @@ async function testCasting(browser, url) {
     await openLibrary(page);
     await openKind(page, "classes");
     await action(page, "＋新增自創職業").click();
+    await setting(page, "#user-cl-short-narrow").click();
+    await setting(page, "#user-cl-subclass-levels-error").click();
     await page.locator("#user-cl-short-narrow").focus();
     for (const id of ["user-cl-short-medium", "user-cl-short-pdf"]) {
       await page.keyboard.press("Tab");
@@ -1019,6 +1108,7 @@ async function testCasting(browser, url) {
     assert.ok(rows.length > 1 && rows[0] > 1 && rows.slice(0, -1).every(count => count === rows[0]) && rows.at(-1) <= rows[0],
       `手機的子職能力等級應以一致欄數分成多行（末行可不足）。實測 ${rows.join("／")}`);
     await fillClassBasics(page, "霧燈匠");
+    await setting(page, "#user-cl-casting").click();
     await page.locator("#user-cl-casting").selectOption("half");
     await page.locator("#user-cl-casting-ability").selectOption("int");
     await page.locator("#user-cl-casting-list").selectOption("wizard");
@@ -1652,7 +1742,7 @@ async function testClassFeatureTable(browser, url) {
     await openKind(page, "classes");
     await action(page, "＋新增自創職業").click();
     await fillClassBasics(page, "潮印繪圖師");
-    const table = dialog(page).locator("details").filter({ has: page.getByText("等級成長表（選填）", { exact: true }) }).last();
+    const table = dialog(page).locator("details.user-subclass-table");
     await table.locator("summary").first().click();
     await table.getByRole("button", { name: "＋新增一欄", exact: true }).click();
     await table.getByRole("textbox", { name: "欄位名稱", exact: true }).fill("潮刻");
@@ -2479,7 +2569,11 @@ async function testClassAttunement(browser, url) {
       await page.locator(ability + "-level").fill(String(2 * (index + 1)));
       await page.locator(ability + "-name").fill(name);
       await page.locator(ability + "-text").fill("將物品繫上星紋，保持你與它的聯繫。");
+      const limit = setting(page, ability + "-attunement-limit");
+      await limit.click();
       await page.locator(ability + "-attunement-limit").selectOption(String(4 + index));
+      await limit.click();
+      assert.ok((await limit.innerText()).includes(`${4 + index} 件`));
     }
     await action(page, "儲存職業").click();
     await page.locator("#user-cl-name").waitFor({ state: "hidden" });
@@ -2677,11 +2771,15 @@ async function testClassSpellStorage(browser, url) {
     const prefix = "#user-cl-feature-1";
     await page.locator(`${prefix}-name`).fill("收存回音");
     await page.locator(`${prefix}-text`).fill("將術文封在一件可攜帶的物品中。");
+    const storage = setting(page, prefix + "-spell-storage-enabled");
+    await storage.click();
     await page.locator(`${prefix}-spell-storage-enabled`).check();
     await page.locator(`${prefix}-spell-storage-target`).selectOption("weaponOrFocus");
     await page.locator(`${prefix}-spell-storage-max-level`).selectOption("1");
     await page.locator(`${prefix}-spell-storage-casting-time`).selectOption("action");
     await page.locator(`${prefix}-spell-storage-uses`).fill("3");
+    await storage.click();
+    assert.match(await storage.innerText(), /最高 1 環，可施放 3 次/u);
     await action(page, "儲存職業").click();
     await page.locator("#user-cl-name").waitFor({ state: "hidden" });
     const id = await page.evaluate(() => UserContent.getClasses()[0].id);
