@@ -25,8 +25,8 @@
     }
     const origin = document.querySelector('.app-dialog[data-variant="subclass-help"] .app-dialog__button--primary');
     void globalScope.onboardingTour.guideToMenuButton(document.getElementById("user-library-btn"), trigger, origin, () => {
+      // 首次導覽與直接點選單一樣開啟總覽，之後的捷徑才篩選子職。
       void globalScope.UserContent.openLibraryOverview(trigger, {
-        kind: "subclasses",
         onOpen: () => {
           // 裝置無法儲存偏好時，至少同一頁不重播。
           if (!storage.setItem(LIBRARY_GUIDE_KEY, "true")) guideSeenInPage = true;

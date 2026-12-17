@@ -132,14 +132,19 @@ async function verifyCharacterHome(browser, url) {
   console.log("Character home: empty view, separate license, quick build, refresh, switch and opening the saved character passed.");
 }
 
-async function checkSubclassLibrary(page, trigger) {
+async function checkSubclassLibrary(page, trigger, expectedKind) {
   const library = page.locator('.app-dialog[data-variant="user-library-overview"]');
   await library.waitFor();
   assert(await page.locator("#tour-overlay").isHidden());
   assert.equal(await page.locator("#utility-menu-toggle").getAttribute("aria-expanded"), "false");
-  assert.equal(await library.locator("#user-library-category").inputValue(), "subclasses");
-  assert.deepEqual(await library.locator(".user-library-kind").evaluateAll(groups =>
-    groups.map(group => [group.dataset.kind, group.open])), [["subclasses", true]]);
+  assert.equal(await library.locator("#user-library-category").inputValue(), expectedKind);
+  const groups = library.locator(".user-library-kind");
+  if (expectedKind === "subclasses") {
+    assert.deepEqual(await groups.evaluateAll(items => items.map(group => [group.dataset.kind, group.open])), [["subclasses", true]]);
+  } else {
+    assert(await groups.count() > 1, "the first guide opens the unfiltered library overview");
+    assert(await library.locator('.user-library-kind[data-kind="subclasses"]').isVisible());
+  }
   await page.keyboard.press("Escape");
   await library.waitFor({ state: "hidden" });
   assert(await trigger.evaluate(el => document.activeElement === el), "closing the library returns focus to subclass help");
@@ -149,7 +154,7 @@ async function verifySubclassShortcut(page, trigger, info, activate) {
   await trigger[activate]();
   await info.getByRole("button", { name: "新增子職", exact: true })[activate]();
   assert.equal(await page.evaluate(() => onboardingTour.active), false, "the shortcut skips the menu guide");
-  await checkSubclassLibrary(page, trigger);
+  await checkSubclassLibrary(page, trigger, "subclasses");
 }
 
 async function verifySubclassMenuGuide(page, trigger, info, width) {
@@ -264,7 +269,7 @@ async function verifySubclassMenuGuide(page, trigger, info, width) {
   } else {
     await button.tap();
   }
-  await checkSubclassLibrary(page, trigger);
+  await checkSubclassLibrary(page, trigger, "");
   await closed(page);
 }
 
