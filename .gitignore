@@ -1,5 +1,7 @@
 # Dependencies
 node_modules/
+# Local Codex environment settings
+/.codex/environments/
 # Playwright CLI output (may contain credentials)
 .playwright-cli/
 # Local high-resolution OG source
