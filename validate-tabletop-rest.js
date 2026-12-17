@@ -31,6 +31,56 @@ function stableRects(locator, selector = "") {
   }, selector);
 }
 
+// 公開子職目前只有 changeOn: rest，以合成子職走內建能力的驗證、渲染與休息流程。
+async function verifyBuiltInLongRestChoice(browser, url) {
+  const { createSchemaValidators } = require("./tools/content/yaml");
+  const { loadContent } = require("./tools/class-content/load");
+  const { renderPrivateData } = require("./tools/class-content/site-data");
+  const subclass = { id: "test", class: "fighter", name: "測試子職", shortName: "測試", features: [
+    { id: "test-stance", level: 3, name: "測試架式", text: "選擇一項。", choose: 1, changeOn: "longRest", restHint: "長休後可更換架式。",
+      options: [{ id: "test-stance-a", name: "甲式", text: "甲。" }, { id: "test-stance-b", name: "乙式", text: "乙。" }] }
+  ] };
+  const validate = createSchemaValidators(["feature", "feat", "subclass"]).subclass;
+  assert.ok(validate(subclass), JSON.stringify(validate.errors));
+  const { classes } = loadContent({ packs: ["srd"] });
+  classes.get("fighter").subclasses.push({ ...subclass, pack: "test", file: "test" });
+  const fixture = renderPrivateData(classes);
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  try {
+    await page.route("**/class-content.private.generated.js*", route => route.fulfill({ contentType: "text/javascript; charset=utf-8", body: fixture }));
+    await gotoWorkspaceSheet(page, url);
+    await page.evaluate(() => {
+      document.getElementById("legal-close-btn")?.click();
+      window.onboardingTour?.finish?.();
+      applyStateObject({ class: "fighter", level: "3", subclass: "test", race: "human", background: "soldier", con: "14", hp: "1", "test-stance-a": true });
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("resources");
+    });
+    const dialog = page.getByRole("dialog");
+    await page.locator('[data-rest="shortRest"]').click();
+    assert.doesNotMatch(await dialog.innerText(), /測試架式|甲式|乙式/u);
+    await page.keyboard.press("Escape");
+    assert.equal(await page.evaluate(() => {
+      const { token } = TabletopMode.getRestContext({ kind: "shortRest" });
+      return TabletopMode.commitRest("shortRest", { options: { "test-stance": ["test-stance-b"] } }, token).ok;
+    }), false, "short rest rejects a submitted long-rest choice");
+    await page.locator('[data-rest="longRest"]').click();
+    assert.match(await dialog.innerText(), /長休後可更換架式。/u);
+    assert.equal(await dialog.getByLabel("甲式", { exact: true }).isChecked(), true);
+    await dialog.getByLabel("乙式", { exact: true }).check();
+    await dialog.getByRole("button", { name: "完成長休", exact: true }).click();
+    assert.equal(await page.locator("#test-stance-a").isChecked(), false);
+    assert.equal(await page.locator("#test-stance-b").isChecked(), true);
+
+    const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    await page.goto("about:blank");
+    await page.goto(url + hash);
+    await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
+    assert.deepEqual(await page.locator("#test-stance-b").evaluate(input => [input.checked, input.inert, input.disabled]),
+      [true, false, false], "share restores the long-rest choice and keeps it editable");
+  } finally { await page.close(); }
+}
+
 async function main() {
   const server = http.createServer((req, res) => {
     const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
@@ -46,11 +96,13 @@ async function main() {
   let browser;
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
+    const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
+    await verifyBuiltInLongRestChoice(browser, url);
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
     const errors = [];
     page.on("pageerror", error => errors.push(String(error)));
-    await gotoWorkspaceSheet(page, `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => Boolean(window.TabletopResources));
     await page.evaluate(() => UserContent.useWorkspace({ onRemoval: () => true }));
     if (await page.locator("#legal-dismiss").isVisible()) await page.check("#legal-dismiss");

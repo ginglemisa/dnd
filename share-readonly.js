@@ -98,7 +98,7 @@
   // 短休或長休可改選的職業選項（勾選框）與長休可改選的武器精通（下拉）。
   function getRestChangeOptionIds() {
     const features = globalScope.getClassFeatureRules?.(currentClass()) || [];
-    return new Set(features.filter(feature => feature.changeOn === "rest")
+    return new Set(features.filter(feature => ["rest", "longRest"].includes(feature.changeOn))
       .flatMap(feature => feature.options.map(option => option.id)));
   }
 

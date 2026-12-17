@@ -28,10 +28,10 @@ const createTabletopRest = (globalScope, session, {
           const group = selects.find(item => item.key === control);
           if (group) group.hint = feature.restHint;
         }
-        if (feature.changeOn !== "rest") return [];
+        if (!["rest", "longRest"].includes(feature.changeOn)) return [];
         const inputs = feature.options.map(option => document.getElementById(option.id));
         if (inputs.some(input => !(input instanceof HTMLInputElement) || input.disabled)) return [];
-        return [{ key: feature.id, when: "either", type: "checkboxes",
+        return [{ key: feature.id, when: feature.changeOn === "longRest" ? "longRest" : "either", type: "checkboxes", hint: feature.restHint,
           label: `等級 ${feature.level}：${feature.name}${feature.subclass ? `（${subclass?.shortName || ""}子職）` : ""}`,
           choices: feature.options.map((option, index) => ({ id: option.id, checked: inputs[index].checked, label: option.name,
             detail: globalScope.ActionPanel?.getClassDescription?.(className, `${className}-${option.id.slice(feature.id.length + 1)}`) || "" })) }];
