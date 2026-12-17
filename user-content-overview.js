@@ -6,7 +6,7 @@ const createUserContentOverview = ({
   session,
   store: {
     INSTALL_GUIDE_SEEN_KEY, stableJson, STATUS_TEXT, statusMessage, readStoredLibrary, dismissStatusToast,
-    writeLibrary
+    writeLibrary, removeSelectedWorks
   },
   kinds: {
     KINDS, ADD_LIMITS, ABILITY_LABELS, SPELL_LEVEL_LABELS, SUBCLASS_LIMITS, isUserClassId, CLASS_OPTION_ADD_LIMITS,
@@ -21,7 +21,7 @@ const createUserContentOverview = ({
   effects: { element, appendEnglishName },
   characterClasses: { classById },
   catalogs: {
-    spellClassText, backgroundInUse, featUsedBySelectedBackground, creatureMetaText, itemById, itemUsage,
+    spellClassText, backgroundInUse, backgroundsUsingFeat, featUsedBySelectedBackground, creatureMetaText, itemById, itemUsage,
     itemUsageText, itemMetaText
   },
   options: {
@@ -245,7 +245,7 @@ const createUserContentOverview = ({
   function overviewItemDetails(kind, item, { unreadable, close }) {
     const editable = EDITABLE_KINDS.includes(kind);
     const row = element("li", editable ? `user-library-item${kind === "spells" ? " user-library-item--spell" : ""}` : "user-library-item user-library-item--raw");
-    const title = element("div", "user-library-item__title");
+    const title = element("span", "user-library-item__title");
     const name = element("span", "user-library-item__name", itemName(kind, item));
     if (editable) appendEnglishName(name, item.nameEn);
     title.appendChild(name);
@@ -423,6 +423,111 @@ const createUserContentOverview = ({
     return row;
   }
 
+  const SELECT_WORKS = Symbol("select works");
+  const BACK_TO_OVERVIEW = Symbol("back to overview");
+
+  function selectionControls(dialog, selected, search) {
+    const bar = element("div", "user-library-selection");
+    const label = element("label");
+    const checkbox = () => {
+      const input = element("input");
+      input.type = "checkbox";
+      input.dataset.stateTransient = "true";
+      return input;
+    };
+    const all = checkbox();
+    const scope = element("span");
+    label.append(all, scope);
+    const count = element("span", "user-content-note");
+    count.setAttribute("role", "status");
+    const clear = element("button", "user-library-selection__clear", "清除勾選");
+    clear.type = "button";
+    bar.append(label, count, clear);
+
+    // 勾選可跨搜尋與類型保留，全選只影響目前的篩選結果。
+    const matches = new Map();
+    function update() {
+      let checked = 0;
+      for (const [item, { input }] of matches) {
+        input.checked = selected.has(item);
+        if (input.checked) checked++;
+      }
+      all.disabled = !matches.size;
+      all.checked = checked > 0 && checked === matches.size;
+      all.indeterminate = checked > 0 && checked < matches.size;
+      scope.textContent = `全選 ${matches.size} 筆`;
+      const hidden = selected.size - checked;
+      count.textContent = `已選 ${selected.size} 筆`;
+      if (hidden) count.append(element("span", "", `含篩選外 ${hidden} 筆`));
+      clear.disabled = !selected.size;
+      dialog.setActionLabel?.(1, selected.size ? `刪除 ${selected.size} 筆` : "刪除所選");
+      dialog.setActionDisabled?.(1, !selected.size);
+    }
+    all.addEventListener("change", () => {
+      for (const [item, { kind }] of matches) {
+        if (all.checked) selected.set(item, kind);
+        else selected.delete(item);
+      }
+      update();
+    });
+    clear.addEventListener("click", () => {
+      selected.clear();
+      update();
+      (all.disabled ? search : all).focus();
+    });
+    function row(kind, item) {
+      const details = overviewItemDetails(kind, item, {});
+      const title = details.querySelector(".user-library-item__title");
+      const usage = details.querySelector(".user-library-item__usage");
+      const input = checkbox();
+      input.setAttribute("aria-label", `勾選${kindLabel(kind)}「${itemName(kind, item)}」`);
+      input.addEventListener("change", () => {
+        if (input.checked) selected.set(item, kind);
+        else selected.delete(item);
+        update();
+      });
+      matches.set(item, { kind, input });
+      const pick = element("label");
+      pick.append(input, title, usage);
+      details.className = "user-library-pick";
+      details.replaceChildren(pick);
+      return details;
+    }
+    return { bar, row, reset: () => matches.clear(), update };
+  }
+
+  async function deleteSelection(selected, signal) {
+    if (!selected.size) return false;
+    const conflicts = [];
+    for (const [item, kind] of selected) {
+      if (kind !== "feats") continue;
+      const retained = backgroundsUsingFeat(item.id).filter(background => !selected.has(background));
+      if (!retained.length) continue;
+      const names = retained.map(background => `「${background.name}」`).join("、");
+      conflicts.push(`背景${names}仍使用「${item.name}」。`);
+    }
+    if (conflicts.length) {
+      await globalScope.AppDialog.showMessage({
+        title: "無法刪除起源專長", confirmLabel: "返回勾選",
+        message: `${conflicts.join("\n")}\n\n請取消勾選這些專長，或先替背景換一個起源專長。這次沒有刪除任何作品。`
+      });
+      return false;
+    }
+    const count = selected.size;
+    const result = await removeSelectedWorks(selected, signal);
+    if (result.ok) {
+      globalScope.AppDialog.notify(`已刪除 ${count} 筆房規作品。`, { tone: "success" });
+      return BACK_TO_OVERVIEW;
+    }
+    if (!signal.aborted && result.reason !== "cancel") {
+      await globalScope.AppDialog.showMessage({
+        title: "未刪除任何作品", confirmLabel: "返回勾選",
+        message: result.reason === "stale" ? "資料庫已在其他分頁更新，請重新勾選要刪除的作品。" : writeFailureMessage(result)
+      });
+    }
+    return false;
+  }
+
   // 總覽回傳編輯／新增的選項、LEAVE_OVERVIEW（玩家關閉）或 false（被其他視窗取代）。
   // 其他分頁改了內容庫、或從 JSON 檔加入之後重畫；內容庫讀不懂時最上面一個黃框，「編輯」「＋新增」「從 JSON 檔加入」停用。
   // reopened：從編輯視窗回來時重新打開。這時連點「儲存」的第二下（click 的 detail ≥ 2）可能落在總覽的按鈕上
@@ -442,18 +547,25 @@ const createUserContentOverview = ({
       globalScope.setTimeout(() => document.removeEventListener("click", swallowRepeatClick, true), OVERVIEW_SETTLE_MS);
     }
     let playerRequestedClose = false;
+    const selecting = view.selecting;
+    const selected = new Map();
     const headerNote = element("p", "user-library-backup-hint", "房規僅存於此瀏覽器。");
     const backup = element("span", "", session.workspaceOptions ? "備份請到選角頁面按「" : "備份請到右上角選單按「");
     backup.append(element("strong", "", "匯出 JSON"), "」。");
     headerNote.appendChild(backup);
     const pendingChoice = globalScope.AppDialog.showContent({
-      title: "自創房規資料庫", headerNote, variant: "user-library-overview", trigger, initialFocus: "content",
+      title: selecting ? "勾選要刪除的作品" : "自創房規資料庫",
+      headerNote: selecting ? element("p", "dialog-header-note", "切換類型或搜尋時會保留勾選。") : headerNote,
+      variant: "user-library-overview", trigger, initialFocus: "content",
       // 「從 JSON 檔加入」的結果疊在總覽上面；連點「儲存專長」時多出來的那一下不因點背景而關閉總覽。
       allowNested: true, dismissOnBackdrop: false,
       // 只有叉與 Esc 走 confirmClose。AppDialog 直接取代視窗時也回傳 false，但不會呼叫這裡。
       confirmClose: () => { playerRequestedClose = true; return true; },
       onClose: () => { session.activeOverview = null; },
-      actions: [
+      actions: selecting ? [
+        { label: "取消", value: BACK_TO_OVERVIEW },
+        { label: "刪除所選", disabled: true, intent: "danger", busyLabel: "處理中…", resolve: signal => deleteSelection(selected, signal) }
+      ] : [
         { label: "從 JSON 檔加入", disabled: session.libraryStatus !== "ok", resolve: () => { pickMergeFile(); return false; } },
         { label: "關閉", value: LEAVE_OVERVIEW }
       ],
@@ -486,9 +598,18 @@ const createUserContentOverview = ({
         search.enterKeyHint = "search";
         search.id = "user-library-search";
         search.dataset.stateTransient = "true";
-        search.placeholder = "搜尋中英文名稱";
+        search.placeholder = "中英文名稱";
         search.value = view.query;
         filters.append(labeled("作品類型", category), labeled("搜尋作品", search));
+        const selectWorks = element("button", "user-library-select");
+        selectWorks.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-13M10 10v7m4-7v7"/></svg><span>勾選刪除</span>';
+        selectWorks.setAttribute("aria-label", selectWorks.textContent);
+        selectWorks.setAttribute("aria-haspopup", "dialog");
+        selectWorks.title = selectWorks.textContent;
+        selectWorks.type = "button";
+        selectWorks.addEventListener("click", () => dialog.close(SELECT_WORKS));
+        if (!selecting) filters.append(selectWorks);
+        const selection = selecting ? selectionControls(dialog, selected, search) : null;
         const groups = element("div", "user-library-kinds");
         const savedNotice = element("div", "user-library-banner user-library-banner--info");
         savedNotice.setAttribute("role", "status");
@@ -520,7 +641,12 @@ const createUserContentOverview = ({
         search.addEventListener("input", () => { view.query = search.value; render(); });
         function render() {
           const unreadable = session.libraryStatus !== "ok";
-          const focusedRow = document.activeElement?.closest?.("[data-feat-id], [data-subclass-id], [data-race-id], [data-background-id], [data-spell-id], [data-item-id], [data-class-option-id], [data-creature-id], [data-option-library-id]");
+          const changedSelection = selected.size > 0 && (unreadable || displayedLibrary !== session.state);
+          if (changedSelection) selected.clear();
+          selection?.reset();
+          selectWorks.hidden = !session.workspaceOptions?.onRemoval || session.writesLocked || unreadable
+            || !EDITABLE_KINDS.some(kind => session.state[kind]?.length);
+          const focusedRow = document.activeElement?.closest?.("[data-feat-id], [data-subclass-id], [data-race-id], [data-background-id], [data-spell-id], [data-item-id], [data-class-option-id], [data-creature-id], [data-option-library-id], [data-user-class-id]");
           const focusedSelector = focusedRow?.dataset.featId ? `[data-feat-id="${CSS.escape(focusedRow.dataset.featId)}"]`
             : focusedRow?.dataset.subclassId ? `[data-subclass-id="${CSS.escape(focusedRow.dataset.subclassId)}"]`
             : focusedRow?.dataset.raceId ? `[data-race-id="${CSS.escape(focusedRow.dataset.raceId)}"]`
@@ -535,22 +661,23 @@ const createUserContentOverview = ({
             if (group.open) view.collapsed.delete(group.dataset.kind);
             else view.collapsed.add(group.dataset.kind);
           });
-          banner.hidden = !unreadable;
+          banner.hidden = !unreadable && !changedSelection;
           backupReminder.hidden = unreadable;
           capacity.hidden = unreadable || !session.workspaceOptions;
+          const kinds = selecting ? OVERVIEW_KINDS : overviewKinds(session.state);
           if (displayedLibrary !== session.state) {
-            const kinds = overviewKinds(session.state);
             category.replaceChildren(new Option("全部類型", ""), ...kinds.map(kind =>
               new Option(kind === "items" ? "物品（武器、護甲、奇物）" : kind === "classOptions" ? "選項庫" : kindLabel(kind), kind)));
             if (!kinds.includes(view.kind)) view.kind = "";
             category.value = view.kind;
-            if (session.workspaceOptions) {
+            if (!selecting && session.workspaceOptions) {
               const data = globalScope.Twd20Data;
               capacity.textContent = `已用空間　${mib(data.bytes(session.state))}／${mib(data.LIMITS.libraryBytes)} MiB`;
             }
             displayedLibrary = session.state;
           }
           banner.replaceChildren();
+          if (changedSelection && !unreadable) banner.textContent = "資料庫已更新，請重新勾選要刪除的作品。";
           if (unreadable) {
             // 黃框已經說明：開頁時跳的提示還在的話收掉，不蓋住視窗底部的按鈕。
             dismissStatusToast();
@@ -559,35 +686,36 @@ const createUserContentOverview = ({
                 ? "這個頁面無法讀取較新版本網站存的資料，請重新整理頁面。重新整理之前，無法新增、修改、刪除作品，也無法從 JSON 檔加入。"
                 : session.workspaceOptions ? "請重新整理頁面後再試。" : "請重新整理頁面。若重新整理後仍出現這則訊息，可以在「清除紀錄」時勾選「同時刪除自創房規資料庫」。重新整理之前，無法新增、修改、刪除作品，也無法從 JSON 檔加入。"));
           }
-          renderSavedNotice();
+          if (!selecting) renderSavedNotice();
           groups.replaceChildren();
           const query = view.query.trim().toLocaleLowerCase();
-          overviewKinds(session.state).forEach(kind => {
-            if (view.kind && view.kind !== kind) return;
+          kinds.forEach(kind => {
+            if ((selecting && unreadable) || (view.kind && view.kind !== kind)) return;
             const items = session.state[kind] || [];
             const editable = EDITABLE_KINDS.includes(kind);
             if (!editable && !items.length) return;
             const group = element("details", "user-library-kind");
             group.dataset.kind = kind;
-            group.open = query ? true : !view.collapsed.has(kind);
+            group.open = selecting || Boolean(query) || !view.collapsed.has(kind);
             const summary = element("summary");
             const libraryGroup = kind === "classOptions";
             summary.append(element("span", "user-library-kind__label", libraryGroup ? "選項庫" : kindLabel(kind)),
               element("span", "user-library-kind__count", libraryGroup ? `自創庫 ${(session.state.optionLibraries || []).length} 組（上限 ${ADD_LIMITS.optionLibraries}）`
                 : editable ? `${items.length} ${KIND_COUNT_UNITS[kind] || "個"}（上限 ${KIND_LIMITS[kind]}）` : `${items.length} 個`));
             const inner = element("div", "user-library-kind__body");
-            if (query) {
+            if (query || selecting) {
               const kinds = libraryGroup ? ["classOptions", "optionLibraries"] : [kind];
               const list = element("ul", "user-library-items");
               for (const source of kinds) {
                 for (const item of session.state[source] || []) {
-                  if (itemName(source, item).toLocaleLowerCase().includes(query) || (editable && item.nameEn?.toLocaleLowerCase().includes(query))) {
-                    list.appendChild(overviewItem(source, item, { unreadable, close: result => dialog.close(result) }));
+                  if (!query || itemName(source, item).toLocaleLowerCase().includes(query) || (editable && item.nameEn?.toLocaleLowerCase().includes(query))) {
+                    list.appendChild(selection ? selection.row(source, item)
+                      : overviewItem(source, item, { unreadable, close: result => dialog.close(result) }));
                   }
                 }
               }
               if (!list.childElementCount) return;
-              summary.lastChild.textContent = `找到 ${list.childElementCount} 筆`;
+              summary.lastChild.textContent = `${query ? "找到 " : ""}${list.childElementCount} 筆`;
               group.dataset.searchResults = "true";
               inner.appendChild(list);
               group.append(summary, inner);
@@ -640,20 +768,22 @@ const createUserContentOverview = ({
             group.append(summary, inner);
             groups.appendChild(group);
           });
-          if (query && !groups.childElementCount) groups.appendChild(element("p", "user-content-note", "找不到符合的作品。請更換名稱或作品類型。"));
-          const focusTarget = focusedSelector ? groups.querySelector(`${focusedSelector} .user-library-item__edit:not(:disabled)`) : null;
+          if ((query || selecting) && !unreadable && !groups.childElementCount) groups.appendChild(element("p", "user-content-note", "找不到符合的作品。請更換名稱或作品類型。"));
+          const focusTarget = focusedSelector ? groups.querySelector(`${focusedSelector} ${selecting ? "input" : ".user-library-item__edit:not(:disabled)"}`) : null;
           focusTarget?.focus();
           // 第一次畫時按鈕列還沒建好，由 actions 的 disabled 決定。
-          dialog.setActionDisabled?.(MERGE_ACTION_INDEX, unreadable);
+          if (selection) selection.update();
+          else dialog.setActionDisabled?.(MERGE_ACTION_INDEX, unreadable);
         }
         render();
         session.activeOverview = { refresh: render };
-        body.append(banner, savedNotice, filters, groups, storageInfo);
+        if (selection) body.append(banner, filters, selection.bar, groups);
+        else body.append(banner, savedNotice, filters, groups, storageInfo);
       }
     });
     if (!reopened) onOpen?.();
     const choice = await pendingChoice;
-    return choice === false && playerRequestedClose ? LEAVE_OVERVIEW : choice;
+    return choice === false && playerRequestedClose ? (selecting ? BACK_TO_OVERVIEW : LEAVE_OVERVIEW) : choice;
   }
 
   async function maybeShowLibraryInstallGuide(trigger) {
@@ -684,10 +814,14 @@ const createUserContentOverview = ({
   async function openLibraryOverview(trigger = document.getElementById("utility-menu-toggle"), { kind = "", onOpen } = {}) {
     if (overviewOpen || globalScope.SHARE_MODE === true) return;
     overviewOpen = true;
-    const view = { kind, query: "", collapsed: new Set(), saved: null };
+    const view = { kind, query: "", collapsed: new Set(), saved: null, selecting: false };
     try {
       for (let reopened = false; ; reopened = true) {
         const choice = await showOverview(trigger, view, reopened, onOpen);
+        if (choice === SELECT_WORKS || choice === BACK_TO_OVERVIEW) {
+          view.selecting = choice === SELECT_WORKS;
+          continue;
+        }
         view.saved = null;
         if (choice?.destination) {
           globalScope.showTab(choice.destination, document.querySelector(`.tab-button[aria-controls="tab-${choice.destination}"]`));

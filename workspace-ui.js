@@ -285,25 +285,29 @@
     return confirmed ? roleId : null;
   }
 
+  function appendBackupButton(body, dialog, label, onBackup) {
+    const status = note("");
+    status.setAttribute("role", "status");
+    const control = button(label, "app-dialog__button app-dialog__button--secondary workspace-dialog__backup", async () => {
+      control.disabled = true;
+      dialog.setConfirmDisabled(true);
+      try {
+        status.textContent = await onBackup(control) ? "已開始下載備份。" : "無法下載備份，請重試。";
+      } finally {
+        control.disabled = false;
+        dialog.setConfirmDisabled(false);
+        control.focus({ preventScroll: true });
+      }
+    });
+    body.append(control, status);
+  }
+
   function confirmCharacterDeletion({ name, trigger, onBackup }) {
     return window.AppDialog.requestDecision({
       title: "刪除角色？", message: `將從這台裝置刪除「${name}」及其冒險日誌。`,
       trigger, cancelLabel: "取消", confirmLabel: "刪除角色", intent: "danger", variant: "workspace-import", allowNested: true,
       renderContent(body, dialog) {
-        const status = note("");
-        status.setAttribute("role", "status");
-        const control = button("匯出角色備份", "app-dialog__button app-dialog__button--secondary workspace-dialog__backup", async () => {
-          control.disabled = true;
-          dialog.setConfirmDisabled(true);
-          try {
-            status.textContent = await onBackup(control) ? "已開始下載備份。" : "無法下載備份，請重試。";
-          } finally {
-            control.disabled = false;
-            dialog.setConfirmDisabled(false);
-            control.focus({ preventScroll: true });
-          }
-        });
-        body.append(control, status);
+        appendBackupButton(body, dialog, "匯出角色備份", onBackup);
       }
     });
   }
@@ -464,7 +468,20 @@
     return confirmReplacement(preview.replacement, { trigger, onBackup });
   }
 
-  function confirmWorkRemoval({ name, affectedCharacters, trigger } = {}) {
+  function confirmWorkRemoval({ name, works, affectedCharacters, trigger, onBackup } = {}) {
+    if (works) return window.AppDialog.requestDecision({
+      title: `刪除 ${works.length} 筆房規作品？`, trigger, cancelLabel: "取消", confirmLabel: `確認刪除 ${works.length} 筆`,
+      intent: "danger", variant: "workspace-import", allowNested: true,
+      message: "刪除後，所有角色都無法再使用這些作品。角色卡會保留原有選擇，可從 JSON 備份加回作品。",
+      renderContent(body, dialog) {
+        if (affectedCharacters.length) body.append(affectedRoles(affectedCharacters));
+        appendBackupButton(body, dialog, "匯出全部房規備份", onBackup);
+        const list = element("section", "workspace-dialog__impact");
+        const names = works.map(work => `${window.UserContent.kindLabel(work.kind)}・${work.name}`);
+        list.append(element("h3", null, "將刪除的作品"), textList(names, "workspace-dialog__list"));
+        body.append(list);
+      }
+    });
     return window.AppDialog.requestDecision({
       title: `移除「${name}」？`, trigger, cancelLabel: "取消", confirmLabel: "移除作品",
       intent: "danger", variant: "workspace-import",

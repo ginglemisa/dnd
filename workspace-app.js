@@ -129,8 +129,16 @@
     return { state, library: library || libraryRaw, settings, skippedAutosave };
   }
 
-  async function confirmWorkRemoval({ removed, current, revision }) {
-    const affected = backup().affectedCharacters(await cards.list(), current, removed);
+  async function confirmWorkRemoval({ removed, current, revision }, selection) {
+    const roles = await cards.list();
+    const affected = backup().affectedCharacters(roles, current, removed);
+    if (selection) {
+      if (selection.signal.aborted) return false;
+      return ui().confirmWorkRemoval({
+        works: removed, affectedCharacters: affected, trigger: document.activeElement,
+        onBackup: trigger => backup().download("library", { trigger })
+      });
+    }
     if (!affected.length) return true;
     return ui().confirmWorkRemoval({
       name: removed.map(work => work.name).join("、"), affectedCharacters: affected,

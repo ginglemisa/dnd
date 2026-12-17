@@ -133,7 +133,7 @@ const UserLibraryFormat = (() => {
   const store = {
     INSTALL_GUIDE_SEEN_KEY, stableJson, STATUS_TEXT, statusMessage, unreadableEditorMessage,
     inspectLibrarySnapshot, readStoredLibrary, dismissStatusToast, setStatus, load, writeLibrary, checkLibrarySize,
-    afterLibraryWrite, getExportState, getFreshEditorLibrary
+    afterLibraryWrite, getExportState, getFreshEditorLibrary, removeSelectedWorks
   };
 
   // 驗證、掛載與效果會互相查詢。getCharacterClasses、getCatalogs 等延遲取用的入口
@@ -413,7 +413,7 @@ const UserLibraryFormat = (() => {
     return { reason: "bytes", bytes, limit };
   }
 
-  async function writeWorkspaceLibrary(mutate, { expectedRevision, beforeAdopt } = {}) {
+  async function writeWorkspaceLibrary(mutate, { expectedRevision, beforeAdopt, selection } = {}) {
     const data = globalScope.Twd20Data;
     let result;
     try {
@@ -434,7 +434,7 @@ const UserLibraryFormat = (() => {
       result = changed;
       if (changed.review) {
         const review = changed.review;
-        if (!await session.workspaceOptions.onRemoval(review)) return { ok: false, reason: "cancel" };
+        if (!await session.workspaceOptions.onRemoval(review, selection)) return { ok: false, reason: "cancel" };
         result = await data.changeLibrary(snapshot => snapshot.revision === review.revision
           ? { ok: true, next: review.library } : { ok: false, reason: "stale" });
       }
@@ -450,6 +450,29 @@ const UserLibraryFormat = (() => {
     applyWorkspaceSnapshot({ revision: result.revision, value: result.next }, false);
     data.publish?.("library");
     return { ok: true, library: copyState(result.next) };
+  }
+
+  // 總覽只移除共用作品。角色比照其他分頁移除作品時重算，保留原引用供日後補回。
+  async function removeSelectedWorks(selected, signal) {
+    if (!session.workspaceOptions?.onRemoval || session.libraryStatus !== "ok" || !selected.size
+      || globalScope.SHARE_MODE === true) return { ok: false, reason: "locked" };
+    const before = session.state;
+    const ids = new Map();
+    for (const [work, kind] of selected) {
+      if (!kinds.EDITABLE_KINDS.includes(kind) || !before[kind].includes(work)) return { ok: false, reason: "stale" };
+      if (!ids.has(kind)) ids.set(kind, new Set());
+      ids.get(kind).add(kinds.itemId(kind, work));
+    }
+    const result = await writeLibrary(current => {
+      for (const [kind, keys] of ids) {
+        const kept = current[kind].filter(work => !keys.has(kinds.itemId(kind, work)));
+        if (current[kind].length - kept.length !== keys.size) return { fail: { reason: "stale" } };
+        current[kind] = kept;
+      }
+      return { next: current };
+    }, { expectedRevision: workspaceRevision, selection: { signal } });
+    if (result.ok) refreshChangedLibrary(before);
+    return result;
   }
 
   // 舊搬遷呼叫端需要同步回傳，編輯器則等資料庫完成提交。

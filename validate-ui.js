@@ -16334,13 +16334,157 @@ async function verifyWorkspaceLibraryLimitOverview(browser, url) {
       if (full) {
         const note = overview.locator('[data-kind="feats"] .user-library-kind__tools .user-content-note');
         assert.equal(await note.textContent(), `自創專長已達上限（${limits.feats} 個）。如需新增，請先刪除不需要的作品。`);
+        const total = Object.keys(limits).reduce((sum, kind) => sum + library[kind].length, 0);
+        await overview.getByRole("button", { name: "勾選刪除" }).click();
+        await overview.getByRole("checkbox", { name: `全選 ${total} 筆` }).check();
+        await overview.getByRole("button", { name: `刪除 ${total} 筆` }).click();
+        const removal = page.getByRole("alertdialog", { name: `刪除 ${total} 筆房規作品？` });
+        await removal.waitFor();
+        assert.equal(await removal.locator("li").count(), total);
+        await removal.getByRole("button", { name: `確認刪除 ${total} 筆` }).click();
+        await overview.getByRole("button", { name: "從 JSON 檔加入" }).waitFor();
+        assert.equal(await overview.locator(".user-library-item").count(), 0);
+        assert.deepEqual(await page.evaluate(() => UserContent.countLibrary()), {});
       }
+      assert.equal(await overview.getByRole("button", { name: "勾選刪除" }).count(), 0);
       await overview.getByRole("button", { name: "關閉", exact: true }).click();
     }
     console.log("Workspace library overview: counts, add buttons and editable works for empty and full categories passed.");
   } finally {
     await page.close();
   }
+}
+
+async function verifyWorkspaceLibraryDeletion(browser, url) {
+  const { context, page, newTab } = await newUiContext(browser, { reducedMotion: "reduce" });
+  const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
+  const button = (name, root = overview) => root.getByRole("button", { name, exact: true });
+  const all = overview.locator(".user-library-selection input");
+  const search = overview.getByRole("searchbox");
+  const category = overview.locator("#user-library-category");
+  const review = page.getByRole("alertdialog");
+  const snapshot = () => page.evaluate(() => Twd20Data.readLibrary());
+  const spell = { spellId: "custom-spell-pick", nameZh: "流星" + "雨".repeat(60), nameEn: "Night Sky", level: 1,
+    school: "幻術", castingTime: "action", ritual: false, rangeType: "self", rangeFeet: 10, verbal: true, somatic: false,
+    material: false, duration: "instant", concentration: false, description: "星光。", classes: ["wizard"] };
+  const library = { version: 3, feats: [USER_BACKGROUND_FEAT], backgrounds: [USER_BACKGROUND], races: [USER_RACE],
+    spells: [spell], classOptions: [userClassOptionContent().classOptions[3]], optionLibraries: [optionLibrarySample()[1]],
+    futureWorks: [{ id: "keep", name: "保留的未知作品" }] };
+  const back = (name = "未刪除任何作品") => button("返回勾選", page.getByRole("dialog", { name })).click();
+  const race = () => page.evaluate(() => [collectStateObject().race, document.getElementById("speed-display").value]);
+  try {
+    await gotoWorkspaceSheet(page, url);
+    assert.ok(await page.evaluate(async data => {
+      await applyWorkspaceCharacterWithLibrary({ class: "fighter", level: "4", characterName: "共用角色",
+        race: data.races[0].id, __userContent: data });
+      return saveAllFields();
+    }, library));
+    const before = await snapshot();
+    assert.deepEqual(await race(), [USER_RACE.id, "35"]);
+    await page.locator("#utility-menu-toggle").click();
+    await page.locator("#user-library-btn").click();
+    for (const width of [1280, 520, 414, 360, 320]) {
+      await page.setViewportSize({ width, height: 720 });
+      const control = await button("勾選刪除").evaluate(node => {
+        const box = node.getBoundingClientRect();
+        const filters = node.closest(".user-library-filters");
+        const fields = [...filters.querySelectorAll("select, input")].map(field => field.getBoundingClientRect());
+        return { label: node.innerText.trim(), icon: node.querySelector("svg").getBoundingClientRect().width > 0,
+          fits: box.width >= 44 && box.height >= 44 && filters.scrollWidth <= filters.clientWidth
+            && fields.length === 2 && fields.every(field => box.left >= field.right
+              && Math.abs(box.top - field.top) < 1 && Math.abs(box.bottom - field.bottom) < 1) };
+      });
+      assert.deepEqual(control, { label: width <= 520 ? "" : "勾選刪除", icon: true, fits: true }, "刪除入口 " + width);
+    }
+    await button("勾選刪除").click();
+    assert.equal(await overview.locator(".user-library-pick").count(), 6);
+    assert.equal(await overview.locator('input[type="checkbox"]:not([data-state-transient="true"])').count(), 0);
+    assert.ok(await button("刪除所選").isDisabled());
+    await overview.getByText(USER_BACKGROUND_FEAT.name, { exact: true }).click();
+    assert.ok(await all.evaluate(input => input.indeterminate));
+    await button("刪除 1 筆").click();
+    await back("無法刪除起源專長");
+    assert.deepEqual(await snapshot(), before);
+    await button("清除勾選").click();
+    await category.selectOption("classOptions");
+    await all.check();
+    assert.equal(await overview.locator(".user-library-pick :checked").count(), 2);
+    await button("清除勾選").click();
+    await category.selectOption("");
+    await overview.getByText(USER_RACE.name, { exact: true }).click();
+    await search.fill("nIgHt");
+    await all.check();
+    assert.equal(await overview.locator(".user-library-pick :checked").count(), 1);
+    assert.match(await overview.locator(".user-library-selection").innerText(), /篩選外 1 筆/u);
+    for (const width of [320, 360, 414, 1280]) {
+      await page.setViewportSize({ width, height: 720 });
+      assert.ok(await overview.evaluate(root => {
+        const body = root.querySelector(".app-dialog__body");
+        const row = root.querySelector(".user-library-pick label");
+        const bar = root.querySelector(".user-library-selection");
+        return body.scrollWidth <= body.clientWidth && row.scrollWidth <= row.clientWidth
+          && row.getBoundingClientRect().height >= 44 && bar.scrollHeight <= bar.clientHeight + 1;
+      }), "selection and long names fit " + width);
+    }
+    await search.fill("星辰刻印");
+    await all.check();
+    await button("刪除 3 筆").click();
+    assert.match(await review.innerText(), /共用角色/u);
+    assert.deepEqual(await review.locator("section").last().locator("li").allTextContents(),
+      ["種族・" + USER_RACE.name, "法術・" + spell.nameZh, "選項庫・星辰刻印"]);
+    const [download] = await Promise.all([page.waitForEvent("download"), button("匯出全部房規備份", review).click()]);
+    const exported = JSON.parse(await fs.promises.readFile(await download.path(), "utf8"));
+    assert.deepEqual(exported.library, before.value);
+    await page.keyboard.press("Escape");
+    assert.deepEqual(await snapshot(), before);
+    await button("刪除 3 筆").click();
+    await review.waitFor();
+    // 確認途中另一分頁提交，不能沿用舊預覽。
+    const other = await newTab();
+    await other.goto(url);
+    await other.locator("#workspace-home .workspace-character").first().waitFor();
+    assert.ok((await other.evaluate(work => UserContent.mergeLibrary({ version: 1, feats: [work] }),
+      { ...USER_BACKGROUND_FEAT, id: "user-feat-keep0001", name: "其他分頁新增" })).ok);
+    const updated = await snapshot();
+    await button("確認刪除 3 筆", review).click();
+    await back();
+    assert.deepEqual(await snapshot(), updated);
+    assert.ok(await button("刪除所選").isDisabled());
+    await search.fill("");
+    await all.check();
+    await overview.getByText("其他分頁新增", { exact: true }).click();
+    await button("刪除 6 筆").click();
+    // 刪除第二筆時中止交易，前面已送出的刪除也必須回滾。
+    await page.evaluate(() => {
+      const remove = IDBObjectStore.prototype.delete;
+      let remaining = 2;
+      IDBObjectStore.prototype.delete = function (...args) {
+        const request = remove.apply(this, args);
+        if (this.name === "works" && --remaining === 0) {
+          IDBObjectStore.prototype.delete = remove;
+          this.transaction.abort();
+        }
+        return request;
+      };
+    });
+    await button("確認刪除 6 筆", review).click();
+    await back();
+    assert.deepEqual(await snapshot(), updated);
+    assert.equal(await overview.locator(".user-library-pick :checked").count(), 6);
+    await button("刪除 6 筆").click();
+    await button("確認刪除 6 筆", review).click();
+    await button("勾選刪除").waitFor();
+    assert.deepEqual((await snapshot()).value, { ...updated.value, feats: updated.value.feats.slice(1),
+      backgrounds: [], races: [], spells: [], optionLibraries: [], classOptions: [] });
+    assert.deepEqual(await race(), [USER_RACE.id, ""], "刪除共用作品後保留角色引用，移除速度效果");
+    assert.equal(await page.locator("#race option:checked").textContent(), "找不到的自創種族");
+    await button("關閉").click();
+    assert.ok(await page.evaluate(() => saveAllFields()));
+    assert.ok((await other.evaluate(data => UserContent.mergeLibrary(data), exported.library)).ok);
+    await page.waitForFunction(() => document.getElementById("speed-display").value === "35");
+    assert.deepEqual(await race(), [USER_RACE.id, "35"]);
+    console.log("房規勾選刪除、篩選、跨頁衝突、備份、交易失敗與角色引用復原通過。");
+  } finally { await context.close(); }
 }
 
 // 工作區的作品額度和舊角色備份共用同一份房規庫。
@@ -16733,6 +16877,7 @@ async function verifyUnreadableLibraryTabs(browser, url) {
     assert.match(await banner.innerText(), /較新版本/u);
     assert.ok(await merge.isDisabled());
     assert.ok(await group.locator(".user-content-add").isDisabled());
+    assert.equal(await overview.getByRole("button", { name: "勾選刪除" }).count(), 0);
     assert.equal(await group.locator(".user-library-item__edit:disabled").count(), 2);
     assert.deepEqual(await group.locator(".user-library-item__name").allTextContents(), [feat.name, added.name]);
     assert.equal(await toast.count(), 0);
@@ -19538,6 +19683,7 @@ async function main() {
       verifyUserLibraryMigrations();
       await verifyUserLibraryImport(browser, url);
       await verifyWorkspaceLibraryLimitOverview(browser, url);
+      await verifyWorkspaceLibraryDeletion(browser, url);
       await verifyWorkspaceLibraryLimits(browser, url);
       await verifyWorkspaceSaveLimits(browser, url);
     }

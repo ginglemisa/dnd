@@ -3328,6 +3328,177 @@ button.user-reference-picker__result {
   min-width: 0;
   width: 100%;
 }
+
+.user-library-filters:has(.user-library-select:not([hidden])) {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+}
+
+/* WebKit 的原生選單、文字欄位和按鈕有不同的預設行高。 */
+.user-library-filters :is(select, input, .user-library-select) {
+  height: max(44px, 3.25rem);
+  padding-block: 0.5rem;
+}
+
+.user-library-select:not([hidden]) {
+  display: inline-flex;
+  align-self: end;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding-inline: 0.75rem;
+  background: var(--surface-strong);
+  border-color: var(--danger-border);
+  color: var(--danger);
+}
+
+@media (max-width: 520px) {
+  .user-library-filters :is(select, input) {
+    padding-inline: 0.5rem;
+  }
+  .user-library-select:not([hidden]) {
+    width: 44px;
+    padding-inline: 0;
+  }
+  .user-library-select svg {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+  .user-library-select span {
+    display: none;
+  }
+}
+
+/* 搜尋結果縮短時，選取工具列和底部刪除鈕留在原位。 */
+.app-dialog__surface:has(.user-library-selection) {
+  height: 100vh;
+}
+
+.app-dialog__body:has(.user-library-selection) {
+  align-content: start;
+  grid-auto-rows: max-content;
+}
+
+.user-library-selection {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding-block: 0.2rem;
+  border-block: 1px solid var(--border);
+}
+
+.user-library-selection label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+}
+
+.user-library-selection .user-content-note {
+  text-align: center;
+  font-size: var(--fs-sm);
+}
+
+.user-library-selection .user-content-note span {
+  display: inline-block;
+  margin-inline: 0.25em;
+}
+
+@media (max-width: 24rem) {
+  .user-library-selection .user-content-note span {
+    display: block;
+    margin-inline: 0;
+  }
+}
+
+@media (max-width: 18rem) {
+  .user-library-selection {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .user-library-selection .user-content-note {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}
+
+.user-library-selection label,
+.user-library-pick label {
+  margin: 0;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.user-library-selection__clear {
+  width: auto;
+  min-height: 44px;
+  padding: 0.35rem 0.5rem;
+  font-size: var(--fs-sm);
+}
+
+.user-library-pick label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.2rem 0.7rem;
+  min-height: 44px;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-strong);
+  overflow-wrap: anywhere;
+}
+
+.user-library-pick .user-library-item__title {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.1rem 0.6rem;
+}
+
+.user-library-pick :is(.user-library-item__name, .user-library-item__type, .user-library-item__usage) {
+  white-space: normal;
+}
+
+.user-library-pick .user-library-item__usage:empty {
+  display: none;
+}
+
+.user-library-pick .user-library-item__usage {
+  max-width: 12em;
+}
+
+@media (max-width: 520px) {
+  .user-library-pick label {
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 0;
+  }
+  .user-library-pick :is(.user-library-item__title, .user-library-item__usage) {
+    grid-column: 2;
+  }
+  .user-library-pick input {
+    grid-row: 1 / span 2;
+  }
+  .user-library-pick .user-library-item__usage {
+    max-width: none;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .user-library-filters .user-library-select:hover {
+    background: var(--danger-soft);
+    border-color: var(--danger);
+  }
+  .user-library-pick label:hover {
+    border-color: var(--accent);
+    background: var(--surface-soft);
+  }
+}
+
+.user-library-pick label:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
 .user-item-kind__choices {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
