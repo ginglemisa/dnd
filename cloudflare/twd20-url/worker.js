@@ -20,6 +20,44 @@ function escapeHtml(text) {
   })[character]);
 }
 
+function missingSharePage() {
+  return new Response(`<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>分享連結已失效 | twD20</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center;
+      background: #faf5e9; color: #3d3027; font: 1rem/1.7 system-ui, sans-serif; }
+    main { margin: 1rem; padding: clamp(1rem, 5vw, 2.5rem); text-align: center;
+      background: #fff9ef; border: 2px solid; box-shadow: 4px 4px; }
+    strong { color: #a82f28; font: bold 1.25rem Georgia, serif; }
+    h1 { margin: .5rem 0; font-size: 1.5rem; }
+    p { margin: 0 0 1.5rem; }
+    a { display: inline-block; padding: .625rem 1.25rem; border: 2px solid #3d3027;
+      background: #a82f28; color: white; font-weight: bold; text-decoration: none; }
+    a:hover { background: #8e2923; }
+    a:focus-visible { outline-offset: 4px; }
+  </style>
+</head>
+<body>
+  <main>
+    <strong>twD20</strong>
+    <h1>分享連結已失效</h1>
+    <p>連結可能已過期，或網址不完整。<br>請向分享者索取新的角色卡連結。</p>
+    <a href="${TWD20_ORIGIN}/">前往 twD20 首頁</a>
+  </main>
+</body>
+</html>`, {
+    status: 404,
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
 function sharePreviewHtml(code, destination) {
   const shortUrl = `${TWD20_ORIGIN}/s/${code}`;
 
@@ -301,7 +339,7 @@ async function createJsonShare(request, env, snapshot, bytes) {
   }
 }
 
-export default {
+const shortener = {
   async fetch(request, env) {
     const url = new URL(request.url);
 
@@ -460,19 +498,11 @@ export default {
       env.HMAC_SECRET
     );
 
-    if (!id) {
-      return new Response("Not Found", {
-        status: 404,
-      });
-    }
+    if (!id) return missingSharePage();
 
     const record = await env.URLS.getWithMetadata(id, "arrayBuffer");
 
-    if (!record.value) {
-      return new Response("Not Found", {
-        status: 404,
-      });
-    }
+    if (!record.value) return missingSharePage();
 
     const hash = isShareRecord(record) ? "#share=" + code : getLegacyHash(record.value);
     if (!hash) return new Response("Invalid stored data", { status: 500 });
@@ -501,5 +531,13 @@ export default {
         "Location": new URL(destination).href,
       },
     });
+  },
+};
+
+export default {
+  async fetch(request, env) {
+    const response = await shortener.fetch(request, env);
+    response.headers.set("X-Robots-Tag", "noindex, nofollow, nosnippet");
+    return response;
   },
 };

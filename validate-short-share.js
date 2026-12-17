@@ -124,6 +124,16 @@ async function expectError(response, status, error) {
   assert.equal(response.headers.get("Access-Control-Allow-Origin"), SITE);
 }
 
+async function expectMissingPage(response) {
+  assert.equal(response.status, 404);
+  assert.equal(response.headers.get("Content-Type"), "text/html; charset=utf-8");
+  assert.equal(response.headers.get("Cache-Control"), "no-store");
+  assert.equal(response.headers.get("Location"), null);
+  const html = await response.text();
+  assert.ok(html.includes("<h1>分享連結已失效</h1>"));
+  assert.ok(html.includes(`href="${SITE}/"`));
+}
+
 async function getCode(response) {
   assert.equal(response.status, 201);
   const { shortUrl } = await response.json();
@@ -133,7 +143,11 @@ async function getCode(response) {
 
 async function testWorker(worker) {
   const env = mockEnv();
-  const send = request => worker.fetch(request, env);
+  const send = async request => {
+    const response = await worker.fetch(request, env);
+    assert.equal(response.headers.get("X-Robots-Tag"), "noindex, nofollow, nosnippet");
+    return response;
+  };
   const request = (pathname, headers) => send(new Request(WORKER + pathname, { headers }));
   const read = (code, headers) => request("/api/share/" + code, headers);
 
@@ -274,11 +288,13 @@ async function testWorker(worker) {
   assert.equal((await request("/s/" + legacyCreated)).status, 302);
   env.advance(1);
   await expectError(await read(code), 404, "share_not_found");
-  assert.equal((await request("/s/" + code)).status, 404);
-  assert.equal((await request("/s/" + legacyCreated)).status, 404);
+  await expectMissingPage(await request("/s/invalid-test"));
+  await expectMissingPage(await request("/s/" + code));
+  await expectMissingPage(await request("/s/" + legacyCreated));
   assert.equal((await request("/s/" + legacyCode)).status, 302);
   env.advance(PREVIOUS_TTL - TTL);
-  assert.equal((await request("/s/" + legacyCode)).status, 404);
+  await expectMissingPage(await request("/s/" + legacyCode));
+  await expectMissingPage(await request("/" + legacyCode));
 }
 
 async function testHttp(worker, env, code, stored) {
