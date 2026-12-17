@@ -1,9 +1,9 @@
-// 部署時壓縮發布目錄（GitHub Actions 的 Jekyll 建置之後、tools/pwa-release.js 之前）：node tools/minify-site.js _site
+// 部署時壓縮發布目錄（tools/publish-site.js 準備副本後、tools/pwa-release.js 之前）：node tools/minify-site.js _site
 // 就地去掉本站自己的 HTML、JS、CSS 的空白、換行與註解；repo 原始碼維持可讀，壓縮後的檔案不提交。
 // 只壓根目錄的 *.html、*.js（含 *.generated.js）、*.css 與 css/*.css；不壓：
 // - 已經壓過的第三方檔（*.min.js）、sw.js（pwa-release.js 之後會用 repo 的範本重寫）、
 // - 離線單檔 twd20.html（這次不壓）、從私人 repo 併入的 /al/*.html 與 ddex01xx.html（不是這個 repo 的程式）、
-// - 子資料夾與根目錄的 validate-*.js（tools/、content/、cloudflare/、回歸測試跟著 git archive 進發布目錄，網站不載入）。
+// - 子資料夾與根目錄的 validate-*.js。
 // iOS 15（Safari 15.4）：terser ecma 2020、safari10；傳統 <script> 共用全域，頂層名稱一律不縮（toplevel: false），
 // 函式與類別名稱保留、不做 unsafe 壓縮。HTML 只收合空白（保留一個空白，pre／textarea 不動）、拿掉註解，屬性一律不動。
 "use strict";
@@ -67,7 +67,7 @@ function listFiles(root) {
   for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
     if (!entry.isFile()) continue;
     const name = entry.name;
-    // validate-*.js 是回歸測試（Node 執行），跟著 git archive 進發布目錄，網站不載入。
+    // validate-*.js 是回歸測試（Node 執行），網站不載入。
     if (SKIP.has(name) || name.endsWith(".min.js") || /^ddex\d+\.html$/u.test(name) || /^validate-.*\.js$/u.test(name)) continue;
     if ([".html", ".js", ".css"].includes(path.extname(name))) files.push(name);
   }

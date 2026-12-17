@@ -1,4 +1,4 @@
-// Jekyll 完成後才算雜湊，讓瀏覽器能驗證實際收到的每個檔案。
+// 壓縮與合併完成後才算雜湊，讓瀏覽器能驗證實際收到的每個檔案。
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
@@ -13,13 +13,15 @@ const lazyScripts = [
   "pdf-lib.custom.min.js", "fontkit.custom.min.js", "pdf-field-map.js", "pdf-export.js"
 ];
 
-function pageScripts(html) {
+function pageAssets(html, includeStyles = false) {
   const files = new Set();
   const base = "https://local.invalid/";
   new Parser({
-    onopentag(tag, { src }) {
-      if (tag !== "script" || !src) return;
-      const url = new URL(src, base);
+    onopentag(tag, { src, href, rel }) {
+      const stylesheet = includeStyles && tag === "link" && rel === "stylesheet";
+      const asset = stylesheet ? href : tag === "script" && src;
+      if (!asset) return;
+      const url = new URL(asset, base);
       if (url.origin + "/" === base) files.add(url.pathname.slice(1));
     }
   }).end(html);
@@ -39,7 +41,7 @@ function hash(bytes) {
 
 function buildWorker(root, readAsset = file => fs.readFileSync(file)) {
   const html = readAsset(path.join(root, "index.html")).toString("utf8");
-  const files = ["index.html", "manifest.webmanifest", ...pageScripts(html), ...lazyScripts];
+  const files = ["index.html", "manifest.webmanifest", ...pageAssets(html), ...lazyScripts];
   // Cloudflare 會改寫 HTML 裡的 email（每次內容不同），首頁雜湊就永遠不合、離線資料永遠下載不完。部署不中斷，只在 Actions 標出警告。
   if (/[\w.%+-]+@[\w-]+\.[a-z]{2,}/i.test(html)) {
     console.log("::warning file=index.html::index.html 含有 email 地址，Cloudflare 會改寫它，PWA 離線資料將無法下載完成");
@@ -66,4 +68,4 @@ if (require.main === module) {
   if (root === path.resolve(__dirname, "..")) throw new Error("請指定發布目錄，避免覆寫 sw.js 原始碼");
   fs.writeFileSync(path.join(root, "sw.js"), buildWorker(root));
 }
-module.exports = { buildWorker, pdfAssetNames };
+module.exports = { buildWorker, pdfAssetNames, pageAssets, lazyScripts };

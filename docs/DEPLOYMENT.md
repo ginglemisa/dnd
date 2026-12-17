@@ -4,12 +4,18 @@
 
 ## 發布副本與快取
 
-**PWA 雜湊必須依最終發布檔案計算。** Jekyll 與壓縮都會改變內容。只在依 workflow 準備好的發布副本執行下列步驟，勿對原始碼目錄執行。
+Pages 直接發布靜態檔案。[發布清單](../tools/publish-site.js)從首頁取得腳本與樣式，與 PWA 共用延遲載入及 PDF 清單。新增圖片、其他頁面或只走網路的資源時，需同步更新清單。工程文件、測試、工具、原始資料與未列出的檔案均不發布。這項限制只適用網站，公開 repo 的檔案與歷史仍可查閱。
+
+**PWA 雜湊必須依最終發布檔案計算。** 本機請先在乾淨副本執行公開建置和單檔建置。以下指令建立全新的 `_site` 並在壓縮後檢查，勿將輸出指向原始碼目錄。
 
 ```sh
+npm run build:public
+npm run build:offline
+node tools/publish-site.js prepare _site
 node tools/minify-site.js _site
 node tools/check-site.js _site
 node tools/pwa-release.js _site
+node tools/publish-site.js verify _site
 ```
 
 傳統 script 共用頂層名稱，避免模組式改名及依賴原始碼文字。需要 `document.currentScript`、逐檔間微任務或特定宣告時機的腳本，須放在[合併範圍](../tools/minify-site.js)外。保留未合併的壓縮單檔，讓使用舊首頁的瀏覽器仍能載入。
@@ -29,7 +35,7 @@ node tools/pwa-release.js _site
 
 ## 私人內容與發布資源
 
-[私人規則包](../content/README.md#私人內容包)只供本機使用，公開部署與離線單檔均排除。另有私人 repo 供部署取得直式角色卡 PDF 與字型。本機取得方式與缺檔例外見[測試說明](TESTING.md#私人-pdf-資源與唯一略過例外)。
+[私人規則包](../content/README.md#私人內容包)只供本機使用，公開部署與離線單檔均排除。直式角色卡 PDF 與字型由另一個 repo 提供，部署時加入正式站供瀏覽器下載，不隨公開原始碼提供。本機取得方式與缺檔例外見[測試說明](TESTING.md#私人-pdf-資源與唯一略過例外)。
 
 AL 指南與 DDEX 冒險譯文暫停公開，保留私人來源及產物排除檢查。來源更新不會觸發本站部署。需要實際發布或下架時，調整發布清單後手動執行「網站上線」並確認正式站。
 

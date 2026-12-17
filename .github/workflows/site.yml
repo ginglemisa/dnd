@@ -3,8 +3,8 @@
 # - magic-item-content.generated.js（魔法物品資料）、magic-item-text.generated.js（魔法物品說明，網站延遲載入）、bestiary-index.generated.js（怪物資料庫清單）、bestiary-data.generated.js（怪物資料庫完整資料，網站延遲載入）、spell-content.generated.js（法術資料）、spell-srd.generated.js（法術 SRD 版譯文，網站延遲載入）、class-content.generated.js（職業資料）、class-srd.generated.js（職業 SRD 版譯文，網站延遲載入）、feat-content.generated.js（專長資料）、background-content.generated.js（背景資料）、race-content.generated.js（種族資料）、tool-content.generated.js、equipment-text.generated.js、equipment-content.generated.js（工具與裝備資料）與 twd20.html（離線角色卡）是衍生產物，不在 repo 裡，由這裡產生。
 #   class-content.private.generated.js 在上線建置一律是空檔（網站固定會載入它；私人內容包只存在使用者電腦）。
 # - 內容檔有錯時 npm run build 會失敗，不會部署，正式站維持上一個版本。
-# - 發布內容為此 commit 的 repo 檔案加上產生的檔案，以 GitHub Pages 原本使用的 Jekyll 建置。
-# - Jekyll 之後壓縮本站自己的 HTML、JS、CSS（tools/minify-site.js；repo 原始碼維持可讀），再開頁檢查壓縮後的網站
+# - tools/publish-site.js 只複製網站所需檔案，上傳前再核對完整清單。
+# - 壓縮本站自己的 HTML、JS、CSS（tools/minify-site.js；repo 原始碼維持可讀），再開頁檢查壓縮後的網站
 #   （tools/check-site.js，用 runner 內建的 Chrome），不通過就不部署；最後才依實際檔案算 PWA 的雜湊。
 # - 5e_char_sheet_of.pdf 與 fonts/AdobeFanHeitiStd-Bold.otf 來自私人 repo，需要 secret PRIVATE_PAGES_DEPLOY_KEY；AL 指南與冒險譯文暫停發布，來源檔保留。
 name: 網站上線
@@ -49,12 +49,8 @@ jobs:
         shell: pwsh
         run: ./build-offline-nopdf.ps1
 
-      - name: 準備發布內容
-        run: |
-          mkdir -p _publish
-          git archive HEAD | tar -x -C _publish
-          # 產生的檔案一律用萬用字元複製，新增產物時不會漏掉（各產物見檔頭）。
-          cp index.html *.generated.js twd20.html _publish/
+      - name: 依公開清單建立網站副本
+        run: node tools/publish-site.js prepare _site
 
       # 私人資源只在部署時取得，不進公開 repo；翻譯頁面暫停複製，保留私人來源。
       # 沒設定金鑰時略過這段，網站照常部署；有金鑰但取不到時部署失敗，正式站維持上一個版本。
@@ -67,13 +63,17 @@ jobs:
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: 取得私人頁面
+      - name: 取得直式角色卡資源
         if: steps.private_pages.outputs.enabled == 'true'
         uses: actions/checkout@v5
         with:
           repository: ginglemisa/twd20-private-pages
           ssh-key: ${{ secrets.PRIVATE_PAGES_DEPLOY_KEY }}
           path: _private_pages
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /5e_char_sheet_of.pdf
+            /fonts/AdobeFanHeitiStd-Bold.otf
           persist-credentials: false
 
       - name: 放入私人角色卡資源（檔案不存在時略過）
@@ -81,31 +81,12 @@ jobs:
         run: |
           for asset in 5e_char_sheet_of.pdf fonts/AdobeFanHeitiStd-Bold.otf; do
             if [ -f "_private_pages/$asset" ]; then
-              cp "_private_pages/$asset" "_publish/$asset"
-            fi
-          done
-
-
-      - name: Jekyll 建置（與 GitHub Pages 分支發布相同）
-        uses: actions/jekyll-build-pages@v1
-        with:
-          source: ./_publish
-          destination: ./_site
-
-      - name: 確認暫停公開的譯文未進入發布產物
-        run: |
-          for page in al/DnDALPG.html al/DnDALDMG.html al/DnDALSR.html ddex01{01,02,03,04,05,06,07,08,09,10}.html; do
-            if [ -e "_site/$page" ]; then
-              echo "::error file=$page::暫停公開的譯文不得發布"
-              exit 1
+              cp "_private_pages/$asset" "_site/$asset"
             fi
           done
 
       - name: 壓縮網站程式（本站的 HTML、JS、CSS）
-        run: |
-          # Jekyll 容器產生的檔案可能由 root 擁有，壓縮要就地改寫。
-          sudo chown -R "$(id -u)" _site
-          node tools/minify-site.js _site
+        run: node tools/minify-site.js _site
 
       - name: 開頁檢查（壓縮後的網站，不通過就不部署）
         env:
@@ -114,10 +95,10 @@ jobs:
         run: node tools/check-site.js _site
 
       - name: 依實際發布內容建立離線角色卡快取版本
-        run: |
-          # Jekyll 容器產生的檔案可能由 root 擁有，只需讓 runner 寫入這一個檔案。
-          if [ ! -w _site/sw.js ]; then sudo chown "$(id -u)" _site/sw.js; fi
-          node tools/pwa-release.js _site
+        run: node tools/pwa-release.js _site
+
+      - name: 核對發布清單，排除工程檔與暫停公開的譯文
+        run: node tools/publish-site.js verify _site
 
       - name: 上傳發布內容
         uses: actions/upload-pages-artifact@v4

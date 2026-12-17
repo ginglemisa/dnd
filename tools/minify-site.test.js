@@ -7,6 +7,40 @@ const { test } = require("node:test");
 const vm = require("node:vm");
 const { bundleScripts } = require("./minify-site");
 const { buildWorker } = require("./pwa-release");
+const { prepare, publicFiles, verify } = require("./publish-site");
+const { PRIVATE_OUTPUT_NAME, PRIVATE_STUB } = require("./class-content/site-data");
+
+test("Pages 只複製公開資源，拒絕私人產物、殘留目錄與額外檔案", t => {
+  const root = fs.mkdtempSync(path.join(__dirname, ".publish-test-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const output = path.join(root, "_site");
+  const html = '<link rel="stylesheet" href="css/base.css?v=1"><script src="main.js?v=1"></script>'
+    + `<script src="${PRIVATE_OUTPUT_NAME}"></script>`;
+  fs.writeFileSync(path.join(root, "index.html"), html);
+  const excluded = ["AGENTS.md", "docs/DEPLOYMENT.md", "tools/build.js", "validate-ui.js",
+    "content/private/test.yaml", "images/source/logo.webp", "ddex0101.html", "al/DnDALPG.html",
+    "5e_char_sheet_of.pdf", "fonts/AdobeFanHeitiStd-Bold.otf", "other.generated.js"];
+  for (const name of [...publicFiles(root), ...excluded]) {
+    if (name === "index.html") continue;
+    const file = path.join(root, name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, name);
+  }
+  assert.throws(() => prepare(root, output), /本機內容包/);
+  fs.writeFileSync(path.join(root, PRIVATE_OUTPUT_NAME), PRIVATE_STUB);
+  prepare(root, output);
+  assert.throws(() => prepare(root, output), /EEXIST/);
+  for (const name of excluded) assert.equal(fs.existsSync(path.join(output, name)), false, name);
+  for (const name of ["main.js", "css/base.css", "qrcode-generator.js", "pdf-export.js", "twd20.html"]) {
+    assert.ok(fs.existsSync(path.join(output, name)), name);
+  }
+  fs.writeFileSync(path.join(output, "sw.js"), "");
+  assert.throws(() => verify(root, output), /私人資料檔/);
+  fs.writeFileSync(path.join(output, PRIVATE_OUTPUT_NAME), "");
+  verify(root, output);
+  fs.writeFileSync(path.join(output, "ddex0101.html"), "");
+  assert.throws(() => verify(root, output), /非發布檔案/);
+});
 
 function publish(t, head, files) {
   const root = fs.mkdtempSync(path.join(__dirname, ".bundle-test-"));
