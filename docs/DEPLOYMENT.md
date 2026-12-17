@@ -1,6 +1,6 @@
 # 部署、PWA、離線版與私人資源
 
-推送至 `main` 或手動執行「網站上線」會[部署 GitHub Pages](../.github/workflows/site.yml)。本機[回歸](TESTING.md)與部署檢查分開。短網址 [Worker](../cloudflare/twd20-url/README.md) 獨立部署，分享格式改版先讓讀取端相容。
+本機開發依[變更範圍驗證](TESTING.md)，可在發布副本檢查壓縮與快取。推送至 `main` 或手動執行「網站上線」會[部署 GitHub Pages](../.github/workflows/site.yml)。短網址 [Worker](../cloudflare/twd20-url/README.md) 獨立部署，分享格式改版先讓讀取端相容。
 
 ## 發布副本與快取
 
@@ -31,7 +31,7 @@ node tools/pwa-release.js _site
 
 [私人規則包](../content/README.md#私人內容包)只供本機使用，公開部署與離線單檔均排除。另有私人 repo 供部署取得直式角色卡 PDF 與字型。本機取得方式與缺檔例外見[測試說明](TESTING.md#私人-pdf-資源與唯一略過例外)。
 
-AL 指南與 DDEX 冒險譯文暫停公開，保留私人來源及產物排除檢查。來源更新不會觸發本站部署。更新或下架時調整發布清單，手動執行「網站上線」並確認正式站。
+AL 指南與 DDEX 冒險譯文暫停公開，保留私人來源及產物排除檢查。來源更新不會觸發本站部署。需要實際發布或下架時，調整發布清單後手動執行「網站上線」並確認正式站。
 
 若停用整批來源，先移除 `PRIVATE_PAGES_DEPLOY_KEY`，重新部署並驗收後才考慮刪除來源 repo。金鑰仍啟用卻取不到來源時，部署會失敗，先前版本仍在線上。
 

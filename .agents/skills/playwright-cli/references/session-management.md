@@ -1,6 +1,6 @@
 # Browser Session Management
 
-Run multiple isolated browser sessions concurrently with state persistence.
+Use tabs in one session to test a shared workspace. Use separate named sessions with independent profiles to model different viewers or devices. Every twD20 navigation needs `analytics=owner` before the fragment, including [new tabs and share links](../../../../docs/TESTING.md#瀏覽器操作).
 
 ## Named Browser Sessions
 
@@ -20,7 +20,7 @@ playwright-cli -s=public snapshot
 
 ## Browser Session Isolation Properties
 
-Each browser session has independent:
+Sessions with independent profiles have separate browser data.
 - Cookies
 - LocalStorage / SessionStorage
 - IndexedDB
@@ -38,15 +38,8 @@ playwright-cli list
 playwright-cli close                # stop the default browser
 playwright-cli -s=mysession close   # stop a named browser
 
-# Stop all browser sessions
-playwright-cli close-all
-
-# Forcefully kill all daemon processes (for stale/zombie processes)
-playwright-cli kill-all
-
-# Delete browser session user data (profile directory)
-playwright-cli delete-data                # delete default browser data
-playwright-cli -s=mysession delete-data   # delete named browser data
+# Disconnect from an attached browser without closing it
+playwright-cli -s=msedge detach
 ```
 
 ## Environment Variable
@@ -59,27 +52,6 @@ playwright-cli open example.com  # Uses "mysession" automatically
 ```
 
 ## Common Patterns
-
-### Concurrent Scraping
-
-```bash
-#!/bin/bash
-# Scrape multiple sites concurrently
-
-# Start all browsers
-playwright-cli -s=site1 open https://site1.com &
-playwright-cli -s=site2 open https://site2.com &
-playwright-cli -s=site3 open https://site3.com &
-wait
-
-# Take snapshots from each
-playwright-cli -s=site1 snapshot
-playwright-cli -s=site2 snapshot
-playwright-cli -s=site3 snapshot
-
-# Cleanup
-playwright-cli close-all
-```
 
 ### A/B Testing Sessions
 
@@ -190,36 +162,6 @@ playwright-cli open https://example.com --headed
 playwright-cli open https://example.com --persistent
 ```
 
-## Best Practices
+## Cleanup
 
-### 1. Name Browser Sessions Semantically
-
-```bash
-# GOOD: Clear purpose
-playwright-cli -s=github-auth open https://github.com
-playwright-cli -s=docs-scrape open https://docs.example.com
-
-# AVOID: Generic names
-playwright-cli -s=s1 open https://github.com
-```
-
-### 2. Always Clean Up
-
-```bash
-# Stop browsers when done
-playwright-cli -s=auth close
-playwright-cli -s=scrape close
-
-# Or stop all at once
-playwright-cli close-all
-
-# If browsers become unresponsive or zombie processes remain
-playwright-cli kill-all
-```
-
-### 3. Delete Stale Browser Data
-
-```bash
-# Remove old browser data to free disk space
-playwright-cli -s=oldsession delete-data
-```
+Close only the sessions started for this task. For an attached session use `detach`. A persistent profile can contain work from previous runs. Reserve `delete-data` for disposable test profiles whose contents can be discarded.

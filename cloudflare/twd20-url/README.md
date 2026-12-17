@@ -1,6 +1,6 @@
 # twd20-url 短網址服務
 
-此 Worker 與網站分開部署。改動前對照 [Worker](worker.js)、[正式設定](wrangler.jsonc)與[網站端](../../share-short.js)。完整資料網址不依賴此服務。
+短網址由 [Worker](worker.js) 處理，與網站分開部署。路由與綁定見[正式設定](wrangler.jsonc)，建立與讀取請求見[網站端](../../share-short.js)。完整資料網址不依賴此服務。
 
 短網址自建立起有效 30 天，舊記錄沿用原到期日。持有連結即可讀取分享快照，包含分享者選擇附上的頭像及日誌。HMAC 校驗短碼，不能用來限制觀看者。預覽只顯示固定文案及正式站的 `og-image.jpg`。
 

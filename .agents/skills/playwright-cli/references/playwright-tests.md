@@ -1,39 +1,11 @@
-# Running Playwright Tests
+# 執行與排查 twD20 瀏覽器回歸
 
-To run Playwright tests, use the `npx playwright test` command, or a package manager script. To avoid opening the interactive html report, use `PLAYWRIGHT_HTML_OPEN=never` environment variable.
+專案用 Node 腳本呼叫 Playwright。[回歸清單](../../../../tools/run-validations.js)列出 `npm test` 接受的檔名，[執行方式](../../../../docs/TESTING.md#執行方式)說明建置、環境與個別腳本參數。
 
-```bash
-# Run all tests
-PLAYWRIGHT_HTML_OPEN=never npx playwright test
+以工作區為例，`npm test -- validate-workspace.js` 會包含共用檢查。已建置且只需重跑案例時，可直接用 `node validate-workspace.js`。要重現單一步驟，可在獨立測試環境沿用相同的初始資料、瀏覽器與視窗寬度。所有本站測試網址都須在 `#` 前帶 `analytics=owner`。
 
-# Run all tests through a custom npm script
-PLAYWRIGHT_HTML_OPEN=never npm run special-test-command
-```
+## 判讀失敗
 
-# Debugging Playwright Tests
-
-To debug a failing Playwright test, run it with `--debug=cli` option. This command will pause the test at the start and print the debugging instructions.
-
-**IMPORTANT**: run the command in the background and check the output until "Debugging Instructions" is printed. Make sure to stop the command after you have finished.
-
-Once instructions containing a session name are printed, use `playwright-cli` to attach the session and explore the page.
-
-```bash
-# Run the test
-PLAYWRIGHT_HTML_OPEN=never npx playwright test --debug=cli
-# ...
-# ... debugging instructions for "tw-abcdef" session ...
-# ...
-
-# Attach to the test
-playwright-cli attach tw-abcdef
-```
-
-Keep the test running in the background while you explore and look for a fix.
-The test is paused at the start, so you should step over or pause at a particular location
-where the problem is most likely to be.
-
-Every action you perform with `playwright-cli` generates corresponding Playwright TypeScript code.
-This code appears in the output and can be copied directly into the test. Most of the time, a specific locator or an expectation should be updated, but it could also be a bug in the app. Use your judgement.
-
-After fixing the test, stop the background test run. Rerun to check that test passes.
+- 找不到元素時，可用 `snapshot` 檢查可存取名稱、目前頁面、視窗與焦點。互動時機不穩時，等候該操作應有的狀態，例如選項出現或儲存完成。
+- 結果不符時，對照需求、[產品意圖](../../../../BEHAVIOR.md)與原斷言。`console`、`requests` 或[追蹤檔](tracing.md)能協助分辨頁面錯誤、網路失敗與測試資料污染。
+- 修正造成差異的實作或測試，再執行受影響的案例。只有預期行為確實改變時才同步更新預期值。保留未解決的失敗，回報重現條件與實際差異。

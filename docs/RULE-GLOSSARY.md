@@ -1,6 +1,6 @@
 # twD20 規則翻譯術語表
 
-採台灣繁體。既有名稱先查[同類內容](../content/README.md#檔案位置)，優先沿用站內譯名。仍需定案的新詞在翻譯稿列出英文、暫譯和原句。校對另查數字、觸發時機、適用對象及擲骰種類。
+採台灣繁體，優先沿用[同類內容](../content/README.md#檔案位置)的站內譯名。依正文、跑團速查或介面的用途調整句子，數字、觸發時機、適用對象及擲骰種類須與原文一致。新詞仍需定案時，在翻譯稿附英文、暫譯和原句。
 
 常用對照見[技能](../tools/bestiary/srd-convert.js)、[動作](../content/srd/rules/actions.yaml)、[狀態](../content/srd/rules/conditions.yaml)、[傷害與專長分類](../character-rules.js)、[魔法學派](../tools/spell-content/site-data.js)、[生物類型](../content/srd/bestiary/_shared.yaml)及[武器](../content/srd/equipment/weapons.yaml)。下列保留正文、介面與不同語境間的取捨。
 

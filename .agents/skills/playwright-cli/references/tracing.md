@@ -1,139 +1,22 @@
-# Tracing
+# 追查瀏覽器互動
 
-Capture detailed execution traces for debugging and analysis. Traces include DOM snapshots, screenshots, network activity, and console logs.
+要找出哪一步發生偏差，可用追蹤檔比對操作前後的 DOM、畫面、主控台訊息與網路請求。單看版面可直接截圖，示範操作則可用[錄影](video-recording.md)。
 
-## Basic Usage
+## 擷取問題發生的區段
 
-```bash
-# Start trace recording
-playwright-cli tracing-start
+在同一個瀏覽器工作階段開始和停止追蹤。若問題發生在載入期間，可先開空白分頁再導向測試網址。以下使用 `npm run dev` 的預設埠，已有工作階段時可從 `tracing-start` 開始。
 
-# Perform actions
-playwright-cli open https://example.com
-playwright-cli click e1
-playwright-cli fill e2 "test"
-
-# Stop trace recording
-playwright-cli tracing-stop
+```sh
+npx --no-install playwright cli -s=layout open
+npx --no-install playwright cli -s=layout tracing-start
+npx --no-install playwright cli -s=layout goto "http://127.0.0.1:8080/index.html?analytics=owner"
+npx --no-install playwright cli -s=layout find "新增角色"
+npx --no-install playwright cli -s=layout tracing-stop
+npx --no-install playwright cli -s=layout close
 ```
 
-## Trace Output Files
+## 判讀與清理
 
-When you start tracing, Playwright creates a `.playwright-cli/traces/` directory with several files:
+CLI 會列出 `.playwright-cli/traces/` 下的檔案。`.trace` 記錄操作與畫面狀態，`.network` 記錄請求和回應，`resources/` 存放重播用的資源。追蹤會增加執行成本，動態內容也可能無法完全重播。正式量測見[效能比較](../../../../docs/TESTING.md#效能比較)。
 
-### `trace-{timestamp}.trace`
-
-**Action log** - The main trace file containing:
-- Every action performed (clicks, fills, navigations)
-- DOM snapshots before and after each action
-- Screenshots at each step
-- Timing information
-- Console messages
-- Source locations
-
-### `trace-{timestamp}.network`
-
-**Network log** - Complete network activity:
-- All HTTP requests and responses
-- Request headers and bodies
-- Response headers and bodies
-- Timing (DNS, connect, TLS, TTFB, download)
-- Resource sizes
-- Failed requests and errors
-
-### `resources/`
-
-**Resources directory** - Cached resources:
-- Images, fonts, stylesheets, scripts
-- Response bodies for replay
-- Assets needed to reconstruct page state
-
-## What Traces Capture
-
-| Category | Details |
-|----------|---------|
-| **Actions** | Clicks, fills, hovers, keyboard input, navigations |
-| **DOM** | Full DOM snapshot before/after each action |
-| **Screenshots** | Visual state at each step |
-| **Network** | All requests, responses, headers, bodies, timing |
-| **Console** | All console.log, warn, error messages |
-| **Timing** | Precise timing for each operation |
-
-## Use Cases
-
-### Debugging Failed Actions
-
-```bash
-playwright-cli tracing-start
-playwright-cli open https://app.example.com
-
-# This click fails - why?
-playwright-cli click e5
-
-playwright-cli tracing-stop
-# Open trace to see DOM state when click was attempted
-```
-
-### Analyzing Performance
-
-```bash
-playwright-cli tracing-start
-playwright-cli open https://slow-site.com
-playwright-cli tracing-stop
-
-# View network waterfall to identify slow resources
-```
-
-### Capturing Evidence
-
-```bash
-# Record a complete user flow for documentation
-playwright-cli tracing-start
-
-playwright-cli open https://app.example.com/checkout
-playwright-cli fill e1 "4111111111111111"
-playwright-cli fill e2 "12/25"
-playwright-cli fill e3 "123"
-playwright-cli click e4
-
-playwright-cli tracing-stop
-# Trace shows exact sequence of events
-```
-
-## Trace vs Video vs Screenshot
-
-| Feature | Trace | Video | Screenshot |
-|---------|-------|-------|------------|
-| **Format** | .trace file | .webm video | .png/.jpeg image |
-| **DOM inspection** | Yes | No | No |
-| **Network details** | Yes | No | No |
-| **Step-by-step replay** | Yes | Continuous | Single frame |
-| **File size** | Medium | Large | Small |
-| **Best for** | Debugging | Demos | Quick capture |
-
-## Best Practices
-
-### 1. Start Tracing Before the Problem
-
-```bash
-# Trace the entire flow, not just the failing step
-playwright-cli tracing-start
-playwright-cli open https://example.com
-# ... all steps leading to the issue ...
-playwright-cli tracing-stop
-```
-
-### 2. Clean Up Old Traces
-
-Traces can consume significant disk space:
-
-```bash
-# Remove traces older than 7 days
-find .playwright-cli/traces -mtime +7 -delete
-```
-
-## Limitations
-
-- Traces add overhead to automation
-- Large traces can consume significant disk space
-- Some dynamic content may not replay perfectly
+追蹤檔可能包含請求內容、角色資料和畫面。使用測試資料，避免提交或公開這些檔案。清理範圍限於本次產生且不需保留的檔案。

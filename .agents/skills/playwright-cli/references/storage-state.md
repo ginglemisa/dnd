@@ -4,7 +4,7 @@ Manage cookies, localStorage, sessionStorage, and browser storage state.
 
 ## Storage State
 
-Save and restore complete browser state including cookies and storage.
+Use disposable profiles for storage experiments. A CLI state file can restore cookies and localStorage. For twD20, verify character data through the [workspace and backup interfaces](../../../../docs/DATA-COMPATIBILITY.md). A state file alone does not establish that the character, journal and shared works can be restored.
 
 ### Save Storage State
 
@@ -13,17 +13,17 @@ Save and restore complete browser state including cookies and storage.
 playwright-cli state-save
 
 # Save to specific filename
-playwright-cli state-save my-auth-state.json
+playwright-cli state-save .playwright-cli/test-state.json
 ```
 
 ### Restore Storage State
 
 ```bash
 # Load storage state from file
-playwright-cli state-load my-auth-state.json
+playwright-cli state-load .playwright-cli/test-state.json
 
-# Reload page to apply cookies
-playwright-cli open https://example.com
+# Navigate in the same session after loading the file
+playwright-cli goto https://example.com
 ```
 
 ### Storage State File Format
@@ -227,49 +227,6 @@ playwright-cli run-code "async page => {
 }"
 ```
 
-## Common Patterns
+## Using state files safely
 
-### Authentication State Reuse
-
-```bash
-# Step 1: Login and save state
-playwright-cli open https://app.example.com/login
-playwright-cli snapshot
-playwright-cli fill e1 "user@example.com"
-playwright-cli fill e2 "password123"
-playwright-cli click e3
-
-# Save the authenticated state
-playwright-cli state-save auth.json
-
-# Step 2: Later, restore state and skip login
-playwright-cli state-load auth.json
-playwright-cli open https://app.example.com/dashboard
-# Already logged in!
-```
-
-### Save and Restore Roundtrip
-
-```bash
-# Set up authentication state
-playwright-cli open https://example.com
-playwright-cli eval "() => { document.cookie = 'session=abc123'; localStorage.setItem('user', 'john'); }"
-
-# Save state to file
-playwright-cli state-save my-session.json
-
-# ... later, in a new session ...
-
-# Restore state
-playwright-cli state-load my-session.json
-playwright-cli open https://example.com
-# Cookies and localStorage are restored!
-```
-
-## Security Notes
-
-- Never commit storage state files containing auth tokens
-- Add `*.auth-state.json` to `.gitignore`
-- Delete state files after automation completes
-- Use environment variables for sensitive data
-- By default, sessions run in-memory mode which is safer for sensitive operations
+State files may contain credentials and player data. Keep test output in the ignored `.playwright-cli/` directory or a temporary location outside the repository. Never commit secrets or private data. Remove temporary files created for this check and leave the user's storage intact.

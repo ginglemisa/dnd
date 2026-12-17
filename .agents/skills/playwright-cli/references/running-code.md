@@ -1,6 +1,6 @@
 # Running Custom Playwright Code
 
-Use `run-code` to execute arbitrary Playwright code for advanced scenarios not covered by CLI commands.
+Use `run-code` for operations that need Playwright's page or context API. The syntax below applies to CLI snippets. The project's Node regression scripts can use their existing modules and helpers.
 
 ## Syntax
 
@@ -18,8 +18,7 @@ playwright-cli run-code --filename=./my-script.js
 ```
 
 
-The code must be a single function expression, it is wrapped in `(...)` and evaluated.
-import/export/require syntax is not supported.
+The CLI evaluates the snippet as a single function expression wrapped in `(...)`. It does not support `import`, `export` or `require` in this context.
 
 ## Geolocation
 
@@ -90,7 +89,7 @@ playwright-cli run-code "async page => {
 ## Wait Strategies
 
 ```bash
-# Wait for network idle
+# Observe a quiet network period. For UI readiness, wait for the expected UI state.
 playwright-cli run-code "async page => {
   await page.waitForLoadState('networkidle');
 }"
@@ -202,15 +201,11 @@ playwright-cli run-code "async page => {
 
 ## Error Handling
 
+An action can fail because of an overlay, a timeout, a closed page or a missing element. Keep the original Playwright error for diagnosis. If absence is an expected outcome, query the relevant state directly.
+
 ```bash
-# Try-catch in run-code
 playwright-cli run-code "async page => {
-  try {
-    await page.getByRole('button', { name: 'Submit' }).click({ timeout: 1000 });
-    return 'clicked';
-  } catch (e) {
-    return 'element not found';
-  }
+  return page.getByRole('button', { name: 'Submit' }).isVisible();
 }"
 ```
 
@@ -224,7 +219,7 @@ playwright-cli run-code "async page => {
   await page.getByRole('textbox', { name: 'Password' }).fill('secret');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.waitForURL('**/dashboard');
-  await page.context().storageState({ path: 'auth.json' });
+  await page.context().storageState({ path: '.playwright-cli/auth.json' });
   return 'Login successful';
 }"
 

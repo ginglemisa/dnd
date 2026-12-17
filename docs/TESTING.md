@@ -2,11 +2,13 @@
 
 ## 選擇驗證範圍
 
-依差異、資料流與呼叫端查[回歸腳本](../tools/run-validations.js)的實際斷言。先簡述驗證範圍，共用修改須涵蓋受影響的使用路徑。推送前在本機跑適用回歸，發布流程不跑整套，結果分開回報。
+從變更可能影響的結果選測，依[回歸腳本](../tools/run-validations.js)的實際斷言判斷涵蓋範圍。共用邏輯要涵蓋受影響的使用路徑。
+
+回歸案例優先補在既有腳本。失敗時查明是實作、測試、環境或既有問題，修正後重跑相關案例。不削弱斷言或跳過失敗。只有[缺少私人 PDF 資源](#私人-pdf-資源與唯一略過例外)時可略過依賴該資源的檢查。發布流程不跑整套回歸，發布檢查與本機結果分開回報。
 
 | 變更 | 應核對 |
 | --- | --- |
-| 文件 | 內容、連結、章節引用與命令。 |
+| 純文件 | 核對內容、連結、章節引用與命令即可。 |
 | JavaScript 或規則 | 修改的 JS 執行 `node --check`。依實際行為核對規則、計算及受影響的畫面。 |
 | 持久化、匯入、分享 | [資料範圍](DATA-COMPATIBILITY.md)、自動存檔、JSON、分享還原、仍支援的舊資料及寫入失敗。 |
 | 畫面、樣式、版面文字 | 桌機與窄螢幕操作，執行 `node validate-layout.js`。純 CSS 重構另比快照。 |
@@ -14,7 +16,7 @@
 
 ## 執行方式
 
-從專案根目錄執行，Node 版本依 [site.yml](../.github/workflows/site.yml)。新環境先 `npm ci`，再依需要安裝瀏覽器，如 `npx --no-install playwright install chromium`。
+從專案根目錄執行，Node 版本依 [site.yml](../.github/workflows/site.yml)。需要執行專案腳本的新環境用 `npm ci` 安裝依賴。瀏覽器按案例安裝，例如 `npx --no-install playwright install chromium`。
 
 `npm test` 依 [package.json](../package.json) 先建置、檢查型別與設計、測試壓縮工具，再執行回歸。指定腳本只縮小最後一步。
 
@@ -34,9 +36,11 @@ npm test -- validate-spellbook.js validate-workspace.js
 
 **任何測試載入本站都須帶 `analytics=owner`，置於 `#` 前。** 包含本機、正式站、`file://`、新分頁、新 context 與分享網址，例如 `/?analytics=owner#share=…`。禁止向真實 GA4 送測試事件。
 
-臨時檢查先讀 [Playwright CLI 技能](../.agents/skills/playwright-cli/SKILL.md)，僅操作必要元素，遇法律聲明視窗先關閉，結束時關閉瀏覽器並刪除臨時腳本。稽核警告要實際確認，不為消除警告替換原生下拉或文字區垂直縮放。
+[首頁](../index.html)儲存站主偏好後會從網址列移除 `analytics`。再次載入時用原測試網址，或在目前網址補回參數並保留其他查詢條件與片段。
 
-新增 Chromium 回歸在載入 Playwright 後沿用 [法律聲明 helper](../tools/regression-legal-notice.js)。它只掛接 `chromium.launch`，其他引擎須自行確認。測試聲明本身時不得干擾視窗。
+臨時檢查可直接使用既有回歸、Playwright 或[專案 CLI 技能](../.agents/skills/playwright-cli/SKILL.md)。法律聲明擋住操作時可關閉。結束時關閉本次開啟的瀏覽器並清除臨時腳本。稽核警告依實際畫面判斷，保留原生下拉與文字區垂直縮放。
+
+為 Chromium 新增回歸時，在載入 Playwright 後沿用 [法律聲明 helper](../tools/regression-legal-notice.js)。它只掛接 `chromium.launch`，其他引擎須自行確認。測試聲明本身時不得干擾視窗。
 
 ## 容易漏掉的案例
 

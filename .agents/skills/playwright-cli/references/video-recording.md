@@ -27,26 +27,9 @@ playwright-cli fill e2 "test input"
 playwright-cli video-stop
 ```
 
-## Best Practices
+## Optional narration and highlights
 
-### 1. Use Descriptive Filenames
-
-```bash
-# Include context in filename
-playwright-cli video-start recordings/login-flow-2024-01-15.webm
-playwright-cli video-start recordings/checkout-test-run-42.webm
-```
-
-### 2. Record entire hero scripts.
-
-When recording a video for the user or as a proof of work, it is best to create a code snippet and execute it with run-code.
-It allows inserting appropriate pauses between the actions and annotating the video. There are new Playwright APIs for that.
-
-1) Perform scenario using CLI and take note of all locators and actions. You'll need those locators to request their bounding boxes for highlight.
-2) Create a file with the intended script for video (below). Use pressSequentially w/ delay for nice typing, make reasonable pauses.
-3) Use playwright-cli run-code --filename your-script.js
-
-**Important**: Overlays are `pointer-events: none` — they do not interfere with page interactions. You can safely keep sticky overlays visible while clicking, filling, or performing any actions on the page.
+For a short recording, the CLI commands above are enough. For precise timing, reusable scenes or custom annotations, `playwright-cli run-code --filename=demo.js` can run a function like the one below. Pauses here control playback pacing. Overlays allow pointer events to reach the page.
 
 ```js
 async page => {
@@ -55,8 +38,6 @@ async page => {
 
   // Show a chapter card — blurs the page and shows a dialog.
   // Blocks until duration expires, then auto-removes.
-  // Use this for simple use cases, but always feel free to hand-craft your own beautiful
-  // overlay via await page.screencast.showOverlay().
   await page.screencast.showChapter('Adding Todo Items', {
     description: 'We will add several items to the todo list.',
     duration: 2000,
@@ -116,8 +97,6 @@ async page => {
   await page.screencast.stop();
 }
 ```
-
-Embrace creativity, overlays are powerful.
 
 ### Overlay API Summary
 

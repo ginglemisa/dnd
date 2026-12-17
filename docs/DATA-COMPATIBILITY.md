@@ -1,6 +1,6 @@
 # 資料相容、備份與分享
 
-玩家何時可以取代、刪除或消耗資料，見[產品行為](../BEHAVIOR.md)。改動前分清資料歸屬、可讀範圍與提交時機。
+玩家何時可以取代、刪除或消耗資料，見[產品行為](../BEHAVIOR.md)。讀寫依資料歸屬走 `Twd20Data`、`WorkspaceCharacters`、`window.dndStorage`、`UserContent` 或 `Inventory` 的介面。
 
 ## 工作區與舊資料
 
@@ -18,7 +18,7 @@
 
 ## 提交與回復
 
-以 `Twd20Data.transaction()` 提交完成為成功。匯入預演不鎖資料，提交前仍須重查修訂版本。房規沿用 `UserContent` 寫入流程，成功後才重掛與通知。
+匯入先驗證並轉換資料。預演不鎖資料，提交前仍須重查修訂版本，清理範圍限於玩家確認取代的資料。以 `Twd20Data.transaction()` 提交完成為成功。房規沿用 `UserContent` 寫入流程，成功後才重掛與通知。
 
 消耗資源並產生或改變物品時，沿用 `runCraftedInventoryTransaction()`。快速創角覆寫沿用 `runCharacterTransaction()`。操作期間更新衍生欄位，暫停分段存檔，角色、物品與設定一起保存。操作或提交失敗還原快照，還原失敗則停止自動存檔。
 
