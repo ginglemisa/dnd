@@ -3684,16 +3684,6 @@ button.user-reference-picker__result {
   margin-top: 0.4rem;
 }
 
-.app-dialog[data-variant="quick-build-complete"] .app-dialog__actions {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.app-dialog[data-variant="quick-build-complete"] .app-dialog__actions button {
-  min-width: 0;
-  padding-inline: 0.5rem;
-}
-
 .tabletop-condition-fieldset {
   min-width: 0;
   margin: 1rem 0 0;
@@ -3804,6 +3794,26 @@ button.user-reference-picker__result {
   min-width: 7rem;
 }
 
+/* 放大字體後若標題與操作列已占滿視窗，仍能捲到內文與最後一顆按鈕。 */
+.app-dialog__surface:has(> .app-dialog__actions > button):not(:has(> .app-dialog__actions > :not(button))) {
+  overflow-y: auto;
+  --dialog-body-min-height: 3rem;
+}
+
+/* 純按鈕列依內容換列，過高時可捲動。勾選列、生命骰說明與結帳群組沿用原排版。 */
+.app-dialog__actions:not(:has(> :not(button))) {
+  flex-wrap: wrap;
+  max-height: clamp(96px, 90dvh - 8rem, 40dvh);
+  overflow-y: auto;
+}
+
+.app-dialog__actions:not(:has(> :not(button))) > button {
+  min-height: max(44px, 2.9rem);
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .tabletop-condition-modal__apply,
 .app-dialog__button--primary {
   border-color: var(--accent-strong);
@@ -3813,6 +3823,7 @@ button.user-reference-picker__result {
 
 .app-dialog__body {
   display: grid;
+  min-height: var(--dialog-body-min-height, 0);
   gap: 0.85rem;
 }
 
@@ -5409,6 +5420,12 @@ html.app-dialog-open {
     max-height: 92dvh;
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   }
+
+  /* 抽屜逐列分配餘寬。 */
+  .app-dialog__actions:not(:has(> :not(button))) > button {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
 }
 
 @media (max-width: 520px) and (prefers-reduced-motion: no-preference) {
@@ -5500,13 +5517,21 @@ html.app-dialog-open {
 
   .tabletop-condition-modal__actions,
   .app-dialog__actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
     padding-inline: 0.8rem;
   }
 
+  .app-dialog__actions:not(:has(> :not(button))) > button {
+    padding-inline: 0.5rem;
+  }
+
+  .tabletop-condition-modal__actions,
+  .app-dialog__actions:has(> :not(button)) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .tabletop-condition-modal__actions button,
-  .app-dialog__actions button {
+  .app-dialog__actions:has(> :not(button)) button {
     width: 100%;
     min-width: 0;
   }

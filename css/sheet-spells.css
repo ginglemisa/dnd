@@ -997,7 +997,6 @@ button.spell-readonly-reference:active { translate: none; transform: none; box-s
 .spell-prepared-draft-counts { font-weight: 750; }
 .spell-prepared-manager .spell-prepared-draft-counts.is-over-limit { color: var(--warning); }
 .spell-prepared-limit-warning:not([hidden]) { margin: 4px 0; }
-.app-dialog[data-variant="spellbook"] .app-dialog__actions:has(.spell-prepared-clear:not([hidden])) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .spell-prepared-clear[hidden] { display: none; }
 .class-feature-table tbody tr.is-current-level { background: var(--warning-soft); font-weight: 750; }
 

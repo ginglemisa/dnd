@@ -17335,6 +17335,18 @@ async function verifyUserLibraryOverviewLayout(browser, url) {
 
     await page.setViewportSize({ width: 320, height: 568 });
     await openOverview();
+    assert.equal(await overview.locator(".app-dialog__actions").evaluate(footer => {
+      const buttons = [...footer.querySelectorAll("button")];
+      const [add, close] = buttons.map(button => button.getBoundingClientRect());
+      return add.width > close.width && add.right <= close.left && Math.abs(add.top - close.top) < 1
+        && footer.scrollWidth <= footer.clientWidth && buttons.every(button => {
+          const text = document.createRange();
+          text.selectNodeContents(button);
+          const lines = new Set([...text.getClientRects()].map(rect => Math.round(rect.top / 4)));
+          return lines.size === 1 && button.scrollWidth <= button.clientWidth
+            && button.getBoundingClientRect().height >= 44;
+        });
+    }), true, "at 320px 從 JSON 檔加入 gets more space than 關閉 and both labels stay on one line");
     assert.equal(await overview.getByRole("searchbox").evaluate(search => {
       const body = search.closest(".app-dialog__body");
       const top = body.getBoundingClientRect().top;
@@ -17344,6 +17356,18 @@ async function verifyUserLibraryOverviewLayout(browser, url) {
     }), true, "the work search fits in the initially visible content at 320px");
     await overview.getByText("備份與分享房規", { exact: true }).click();
     assert.equal(await backupReminder.isVisible(), true);
+    await page.evaluate(() => { document.documentElement.style.fontSize = "32px"; });
+    const actions = overview.locator(".app-dialog__actions > button");
+    await actions.first().focus();
+    await page.keyboard.press("Tab");
+    assert.equal(await actions.last().evaluate(button => {
+      const box = button.getBoundingClientRect();
+      const footer = button.parentElement.getBoundingClientRect();
+      const body = button.closest(".app-dialog__surface").querySelector(".app-dialog__body");
+      const style = getComputedStyle(body);
+      return document.activeElement === button && box.top >= footer.top - 1 && box.bottom <= Math.min(innerHeight, footer.bottom) + 1
+        && body.clientHeight > parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+    }), true, "at double font size the body still has space and Tab brings 關閉 into view");
     await overview.getByRole("button", { name: "關閉", exact: true }).click();
   } finally {
     await context.close();
