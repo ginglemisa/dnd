@@ -778,7 +778,8 @@
     const thrown = base.modes.length > 1 ? getResolutionAttack({ kind, hand: weapon.hand, mode: "ranged" }) : null;
     // 命中、傷害或彈藥消耗不同時才需要玩家選擇。
     const split = thrown && (base.attackBonus !== thrown.attackBonus
-      || JSON.stringify(base.damage) !== JSON.stringify(thrown.damage) || Boolean(weapon.ammo));
+      || JSON.stringify(base.damage) !== JSON.stringify(thrown.damage) || Boolean(weapon.ammo)
+      || globalScope.TabletopMode?.getActiveStateChoices?.().some(item => item.enabled && item.choice.meleeHit));
     const controls = createElement("div", "tabletop-weapon-controls");
     for (const mode of split ? base.modes : [base.mode]) {
       const text = split ? (mode === "ranged" ? "投擲" : "近戰") : "攻擊";

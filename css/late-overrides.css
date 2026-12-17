@@ -721,3 +721,7 @@ body[data-manual-spells] :is(.magic-initiate-controls, .class-feature-mission-ca
 .tabletop-state-card__summary { margin: 0; padding-inline-start: 1.75rem; }
 .tabletop-state-card__timing { color: var(--text-muted); }
 .tabletop-state-confirm p { margin: 0 0 .55rem; }
+.tabletop-state-choices { min-width: 0; margin: .65rem 0; padding: 0; border: 0; }
+.tabletop-state-choices legend { font-weight: 700; }
+.tabletop-state-choices label { display: flex; align-items: flex-start; gap: .5rem; padding: .45rem 0; cursor: pointer; }
+.tabletop-state-choices input { flex: none; margin: .25rem 0 0; }

@@ -8,10 +8,10 @@ const { ContentError } = require("../content/errors");
 const { CONTENT_DIR, createSchemaValidators, schemaErrors, readYamlFile, listYaml } = require("../content/yaml");
 
 // classes：職業內容（魔法學徒的 spellList 須是職業 ID）；feats：專長內容（背景專長須是起源專長）。回傳 Map（背景 ID → 內容，依角色卡選單順序）。
-function loadBackgrounds(classes, feats) {
+function loadBackgrounds(classes, feats, { includePrivate = true } = {}) {
   const errors = [];
   const privateDir = path.join(CONTENT_DIR, "private", "backgrounds");
-  if (fs.existsSync(privateDir)) errors.push("content/private/backgrounds/：私人內容包尚未支援背景，請移除此資料夾");
+  if (includePrivate && fs.existsSync(privateDir)) errors.push("content/private/backgrounds/：私人內容包尚未支援背景，請移除此資料夾");
   const validate = createSchemaValidators(["feature", "feat", "background"]).background;
   const backgrounds = new Map();
   for (const file of listYaml(path.join(CONTENT_DIR, "srd", "backgrounds"))) {

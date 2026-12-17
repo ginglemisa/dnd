@@ -57,12 +57,20 @@ if (noPrivateAssets) {
     console.log(`直式角色卡的檔案都在，${privateAssets.SKIP_FLAG} 不生效，照常執行全部檢查。`);
   }
 }
+// npm test 先完整驗證本機 YAML。公開案例一律只讀公開產物，結束後恢復本機預覽。
+const { PRIVATE_OUTPUT_NAME, PRIVATE_STUB } = require("./class-content/site-data");
+const local = require("node:fs").readFileSync(path.join(ROOT, PRIVATE_OUTPUT_NAME), "utf8") !== PRIVATE_STUB;
 const results = [];
-for (const script of selected.length ? selected : SCRIPTS) {
-  console.log(`\n▶ node ${script}`);
-  const started = Date.now();
-  const { status } = spawnSync(process.execPath, [script], { cwd: ROOT, stdio: "inherit", env });
-  results.push({ script, ok: status === 0, seconds: Math.round((Date.now() - started) / 1000) });
+try {
+  if (local) require("./build").build({ quiet: true, publicOnly: true });
+  for (const script of selected.length ? selected : SCRIPTS) {
+    console.log(`\n▶ node ${script}`);
+    const started = Date.now();
+    const { status } = spawnSync(process.execPath, [script], { cwd: ROOT, stdio: "inherit", env });
+    results.push({ script, ok: status === 0, seconds: Math.round((Date.now() - started) / 1000) });
+  }
+} finally {
+  if (local) require("./build").build({ quiet: true });
 }
 console.log("\n結果：");
 results.forEach(({ script, ok, seconds }) => console.log(`  ${ok ? "✔" : "✘"} ${script}（${seconds} 秒）`));

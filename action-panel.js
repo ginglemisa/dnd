@@ -782,14 +782,19 @@ function getModeOptions(mode) {
   }
 
   function getPublicTabletopModeOptions(mode, { forFavorites = false } = {}) {
+    const selected = globalScope.TabletopMode?.getActiveStateChoices?.() || [];
+    const bonus = mode === "bonus" ? selected.filter(item => item.enabled && item.choice.bonusAction)
+      .map(({ source, choice, state }) => ({ key: "state-" + source.id + "-" + choice.id,
+        label: choice.bonusAction, description: choice.detail, while: state })) : [];
     return Object.freeze(
-      [...(actions.tabletop[mode] || []), ...getModeOptions(mode), ...getTabletopAlsoOptions(mode)]
+      [...(actions.tabletop[mode] || []), ...getModeOptions(mode), ...getTabletopAlsoOptions(mode), ...bonus]
         .filter(option => {
           // 「獵人學識」已併入獵人印記。只有舊常用清單保留查看說明的捷徑。
           if (getCurrentClassActionRule(option)?.rule.tabletopHidden) return forFavorites && option.featureId === "ranger-hunters-lore";
           if (mode !== "movement") return true;
           if (option.key === "special-speeds" || option.key === "speed-changes") return false;
           return option.key !== "flying"
+            || selected.some(item => item.enabled && item.choice.grants?.movement?.fly)
             || (globalScope.getRaceRules?.(document.getElementById("race")?.value || "")?.traits || []).some(trait => trait.flight && getCharacterLevel() >= trait.level)
             || Boolean(globalScope.TabletopMode?.getShapeForm?.()?.speeds?.["飛行"] || globalScope.TabletopMode?.getShapeForm?.()?.speeds?.["游泳"])
             || (getClassLevel("wizard") > 0 && globalScope.TabletopSpells?.isSpellCurrentlySelected?.("fly"));

@@ -2719,8 +2719,9 @@
     sources.push(...(globalScope.getActiveEffectNumbers?.("darkvision", getEffectSources()) || []));
     (getMagicEffects()?.hints || []).filter(hint => hint.darkvision > 0 && !sources.some(item => item.label === formatSourceLabel("item", hint.label)))
       .forEach(hint => sources.push({ value: hint.darkvision, label: formatSourceLabel("item", hint.label) }));
-    if (!sources.length) return null;
-    const range = Math.max(...sources.map(item => item.value));
+    const bonuses = globalScope.getActiveEffectNumbers?.("darkvisionBonus", getEffectSources()) || [];
+    if (!sources.length && !bonuses.length) return null;
+    const range = Math.max(0, ...sources.map(item => item.value)) + bonuses.reduce((sum, entry) => sum + entry.value, 0);
     const ordered = [...sources].sort((a, b) => b.value - a.value);
 
     return {
@@ -2729,7 +2730,8 @@
       detail: hasDevilsSight
         ? "可在魔法黑暗、非魔法黑暗與微光中正常視物。"
         : "",
-      source: ordered.length > 1 ? `取最大：${ordered.map(item => `${item.label}${item.value} 呎`).join("、")}` : ordered[0].label
+      source: [ordered.length > 1 ? `取最大：${ordered.map(item => `${item.label}${item.value} 呎`).join("、")}` : ordered[0]?.label,
+        ...bonuses.map(item => item.label + " ＋" + item.value + " 呎")].filter(Boolean).join("；")
     };
   }
 
@@ -3146,6 +3148,7 @@
       getConditionImmunityEntry(), ...getRaceHintEntries("overview")];
     entries.push(...getClassChoiceAlerts());
     entries.push(...getClassHintEntries("overview"));
+    for (const { source, choice } of getActiveStateChoices()) entries.push({ label: source.label, detail: choice.detail });
     entries.push(...getMagicItemHintEntries("overview"));
     entries.push(...getContentFeatHintEntries("overview"));
     const paladinAura = getPaladinAuraOverviewEntry();
@@ -3154,7 +3157,9 @@
   }
 
   function getWeaponHintEntries() {
-    return withoutIncapacitatedEntries([...getClassHintEntries("weapons"), ...getRaceHintEntries("weapons"),
+    const hits = getActiveStateChoices().filter(item => item.enabled && item.choice.meleeHit)
+      .map(({ source, choice }) => ({ label: source.label, detail: choice.detail }));
+    return withoutIncapacitatedEntries([...hits, ...getClassHintEntries("weapons"), ...getRaceHintEntries("weapons"),
       ...getMagicItemHintEntries("weapons"), ...getContentFeatHintEntries("weapons")]);
   }
 
@@ -4658,7 +4663,7 @@
   const {
     normalizeEndedConcentrations, normalizeConcentrationSpellId, getExhaustionEffects, getConditionData,
     getHazardData, getTrackableStatusData, normalizeActiveConditions, POLYMORPH_STATE_ID,
-    normalizeActiveStates, getStateDefinitions, getActiveStateRecord, updateActiveStateRecord,
+    normalizeActiveStates, getStateDefinitions, getActiveStateChoices, getActiveStateRecord, updateActiveStateRecord,
     getActiveStateIds, isStateActive, getEffectSources, getCastingBlocker, getStateStartDetails, startState,
     removeStateRecord, endState, getStatesEndingAtRest, synchronizeActiveStates, getConcentrationSpellId,
     getEndedConcentrations, setConcentrationSpellId, stopConcentration, dismissEndedConcentration,
@@ -4820,7 +4825,7 @@
     getDivineInterventionLockout,
     isWildShapeCastingBlocked,
     isCharacterIncapacitated,
-    getStateDefinitions,
+    getStateDefinitions, getActiveStateChoices,
     getActiveStateIds,
     getActiveStateRecord,
     updateActiveStateRecord,

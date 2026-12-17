@@ -81,6 +81,101 @@ async function verifyBuiltInLongRestChoice(browser, url) {
   } finally { await page.close(); }
 }
 
+// 只使用公開規則和合成的子職，覆蓋狀態選擇與休息、施法來源共存的完整流程。
+async function verifyStateChoices(browser, url) {
+  const { classes } = require("./tools/class-content/load").loadContent({ packs: ["srd"] });
+  const { renderPrivateData } = require("./tools/class-content/site-data");
+  classes.get("barbarian").subclasses.push({
+    id: "test", class: "barbarian", name: "測試道途", shortName: "測試", pack: "test", file: "test",
+    features: [
+      { id: "trial-one", level: 3, name: "甲組", text: "選一項。", spells: [{ id: "detect-magic", ritualOnly: true, castAbility: "wis" }],
+        stateChoice: { state: "barbarian-rage", choices: [
+          { id: "a", name: "甲", detail: "測試抗性。", grants: { resistances: ["acid"] } },
+          { id: "b", name: "乙", detail: "測試附贈。", bonusAction: "測試移動" }
+        ] } },
+      { id: "trial-two", level: 5, name: "乙組", text: "選一項。",
+        stateChoice: { state: "barbarian-rage", choices: [
+          { id: "c", name: "丙", detail: "測試移動。", unarmored: true, grants: { movement: { fly: "speed" } } },
+          { id: "d", name: "丁", detail: "測試命中。", meleeHit: true }
+        ] } },
+      { id: "trial-rest", level: 4, name: "休息選擇", text: "選一項。", choose: 1, changeOn: "longRest",
+        options: [
+          { id: "trial-rest-x", name: "感官", text: "增加視覺。", grants: { darkvisionBonus: 30 } },
+          { id: "trial-rest-y", name: "移動", text: "增加速度。", grants: { movement: { swim: "speed" } } }
+        ] }
+    ]
+  });
+  const fixture = renderPrivateData(classes);
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const errors = [];
+  page.on("pageerror", error => errors.push(String(error)));
+  page.setDefaultTimeout(7000);
+  try {
+    await page.route("**/class-content.private.generated.js*", route => route.fulfill({ contentType: "text/javascript; charset=utf-8", body: fixture }));
+    await gotoWorkspaceSheet(page, url);
+    await page.evaluate(() => {
+      document.getElementById("legal-close-btn")?.click();
+      window.onboardingTour?.finish?.();
+      applyStateObject({ class: "barbarian", level: "5", subclass: "test", race: "dwarf", background: "soldier",
+        con: "14", wis: "16", __inventory: { version: 1, items: [{ uid: "testarmor", itemId: "皮甲", quantity: 1 }] }, "trial-rest-x": true, __multiclass: { enabled: true, classes: [{ classId: "druid", level: 3 }] } });
+      TabletopMode.setMode("tabletop");
+    });
+    const start = page.locator('[data-state-control="barbarian-rage"]:visible').first();
+    await start.click();
+    const confirm = page.locator(".app-dialog__button--primary:visible").last();
+    assert.equal(await page.locator(".tabletop-state-choices").count(), 2);
+    assert(await confirm.isDisabled());
+    await page.locator(".tabletop-state-choices input[value=a]").check();
+    assert(await confirm.isDisabled());
+    await page.keyboard.press("Escape");
+    await page.locator(".tabletop-state-choices").first().waitFor({ state: "detached" });
+    assert.equal(await page.evaluate(() => TabletopMode.isStateActive("barbarian-rage")), false);
+    await start.click();
+    await page.locator(".tabletop-state-choices input[value=a]").check();
+    await page.locator(".tabletop-state-choices input[value=c]").check();
+    await confirm.click();
+    await page.waitForFunction(() => TabletopMode.isStateActive("barbarian-rage"));
+    await page.waitForFunction(() => document.getElementById("tabletop-mode").textContent.includes("黑暗視覺 150 呎"));
+    await page.evaluate(async () => {
+      const mode = TabletopMode, id = "barbarian-rage";
+      const check = (ok, label) => { if (!ok) throw Error(label); };
+      const has = key => mode.getEffectSources().some(entry => entry.effects.movement?.[key] === "speed");
+      check(has("fly") && getActiveEffectValues("resistances", mode.getEffectSources()).some(item => item.value === "acid"), "selected grants");
+      const saved = JSON.parse(JSON.stringify(collectStateObject()));
+      validateCharacterState(saved);
+      check(!collectShareState().activeStates, "share omits state choices");
+      mode.endState(id);
+      check(!has("fly"), "effects end with state");
+      applyStateObject(saved);
+      check(has("fly") && mode.getActiveStateChoices().length === 2, "restore choices");
+      const armor = document.getElementById("armor");
+      armor.value = "皮甲";
+      check(armor.value === "皮甲", "armor available");
+      check(!has("fly"), "armor suppresses movement");
+      armor.value = "";
+      mode.endState(id);
+      const before = mode.getStateStartDetails(id).resource.remaining;
+      check(!mode.startState(id, { choices: { "trial-one": "b" } }).ok && mode.getStateStartDetails(id).resource.remaining === before, "incomplete choice costs nothing");
+      check(mode.startState(id, { choices: { "trial-one": "b", "trial-two": "d" } }).ok, "choose again");
+      check(ActionPanel.getTabletopOptions("bonus").some(item => item.label === "測試移動") && mode.getWeaponHintEntries().some(item => item.detail === "測試命中。"), "selected action and hit reminder");
+      const rest = kind => mode.commitRest(kind, { options: { "trial-rest": ["trial-rest-y"] } },
+        mode.getRestContext({ kind, includeCraftedExpiration: kind === "longRest" }).token);
+      check(!(await rest("shortRest")).ok && !has("swim"), "short rest rejects long rest option");
+      check((await rest("longRest")).ok && has("swim") && !mode.isStateActive(id), "long rest switches movement and clears state");
+      check(!ActionPanel.getTabletopOptions("bonus").some(item => item.label === "測試移動"), "bonus action cleared");
+      check(SpellManagement.addPlayerSpell("detect-magic", { spellClass: "druid" }), "independent preparation");
+      const entries = TabletopSpells.getSelectedSpellEntries().filter(item => item.spellId === "detect-magic");
+      const methods = cls => mode.getSpellCastOptions(entries.find(item => item.spellClass === cls)).methods.map(item => item.id);
+      check(methods("barbarian").join() === "ritual" && methods("druid").includes("slot"), "distinct methods");
+      mode.setMode("tabletop");
+      mode.setPanel("spells");
+    });
+    await page.locator('[data-spell-id="detect-magic"][aria-label*="僅限儀式"]').first().waitFor({ state: "attached" });
+    assert.deepEqual(errors, []);
+    console.log("State choices: cancellation, grants, restore, action hints, long rest and ritual source separation passed.");
+  } finally { await page.close(); }
+}
+
 async function main() {
   const server = http.createServer((req, res) => {
     const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
@@ -98,6 +193,7 @@ async function main() {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
     await verifyBuiltInLongRestChoice(browser, url);
+    await verifyStateChoices(browser, url);
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
     const errors = [];

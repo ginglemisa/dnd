@@ -1,5 +1,5 @@
 // 讀取 content/srd/feats 的專長內容檔，做 schema 驗證與跨檔檢查。任何錯誤都丟出 ContentError。
-// 私人內容包目前不支援專長：私人資料檔（class-content.private.generated.js）只放職業資料，私人專長另需私人基準檔與產物合併。
+// 私人內容包目前不支援專長：私人資料檔（class-content.private.generated.js）只放職業與法術資料，私人專長另需私人基準檔與產物合併。
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -15,10 +15,10 @@ const FILE_NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 const actionEffectNames = action => action.effects || [action.label];
 
 // 回傳 Map（專長 ID → 內容，依選單順序）。
-function loadFeats() {
+function loadFeats({ includePrivate = true } = {}) {
   const errors = [];
   const privateDir = path.join(CONTENT_DIR, "private", "feats");
-  if (fs.existsSync(privateDir)) errors.push("content/private/feats/：私人內容包尚未支援專長（私人資料檔只放職業資料），請移除此資料夾");
+  if (includePrivate && fs.existsSync(privateDir)) errors.push("content/private/feats/：私人內容包尚未支援專長（私人資料檔只放職業與法術資料），請移除此資料夾");
   const validate = createSchemaValidators(["feature", "feat"]).feat;
   const byId = new Map();
   for (const file of listYaml(path.join(CONTENT_DIR, "srd", "feats"))) {

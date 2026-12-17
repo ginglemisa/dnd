@@ -812,6 +812,8 @@ function getClassFeatureSpellSpecs(classValue, level) {
       sourcePriority: 25,
       ...(classValue === "druid" || classValue === "ranger" ? {} : { sourceTag: "職業" }),
       ...(spell.freeUses ? { freeUses: getSubclassSpellFreeUses(classValue, spell.freeUses, level), castMode: "free-or-slot", fixedCastLevel: spellLevel } : {}),
+      ...(spell.ritualOnly ? { castMode: "ritual-only" } : {}),
+      ...(spell.castAbility ? { castAbility: spell.castAbility } : {}),
       ritualAllowed: spell.ritualAllowed !== false,
       areaId: getAreaIdForSpellRing(ring)
     }];
@@ -893,6 +895,8 @@ function getSubclassSpellGrantSpecsFor(classValue, level) {
         sourceLabel: `來源：${label}`,
         sourcePriority: 30,
         ...(spell.freeUses ? { freeUses: getSubclassSpellFreeUses(classValue, spell.freeUses, level), castMode: "free-or-slot", fixedCastLevel: spellLevel } : {}),
+        ...(spell.ritualOnly ? { castMode: "ritual-only" } : {}),
+        ...(spell.castAbility ? { castAbility: spell.castAbility } : {}),
         ritualAllowed: spell.ritualAllowed !== false,
         areaId: getAreaIdForSpellRing(ring)
       }];

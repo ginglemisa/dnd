@@ -11,8 +11,22 @@ globalThis.SpellCatalog = (() => {
   }
   const CLASS_IDS = Object.freeze(["bard", "cleric", "druid", "paladin", "ranger", "sorcerer", "warlock", "wizard"]);
 
+  // 本機私人資料與公開產物分開，建立索引前才合併。
+  const pack = typeof privateSpellContent !== "undefined" ? privateSpellContent : [];
+  if (pack.length) {
+    for (const [id, rules, text] of pack) {
+      if (Object.hasOwn(spellRules, id)) throw new Error("私人法術 ID 與公開法術重複：" + id);
+      spellRules[id] = rules;
+      spellText[id] = text;
+    }
+  }
+  const ruleEntries = Object.entries(spellRules);
+  if (pack.length) {
+    ruleEntries.sort(([a, left], [b, right]) => left.level - right.level || (a < b ? -1 : a > b ? 1 : 0));
+  }
+
   // spellRules 依環階、再依 spellId 排序；每個法術的紀錄只建立一次並有永久 ID。
-  const spellsById = Object.freeze(Object.fromEntries(Object.entries(spellRules)
+  const spellsById = Object.freeze(Object.fromEntries(ruleEntries
     .filter(([, rules]) => rules.playable)
     .map(([spellId, rules]) => [spellId, Object.freeze({
       spellId,
@@ -233,7 +247,7 @@ globalThis.SpellCatalog = (() => {
 
   // tabletopCast：角色可以從跑團法術頁施放（只有角色可用的法術）；只有 SRD 版的法術只能從魔法物品施放。
   const castMetadataBySpellId = Object.freeze(Object.fromEntries(
-    Object.entries(spellRules).map(([spellId, rules]) => [spellId, Object.freeze({
+    ruleEntries.map(([spellId, rules]) => [spellId, Object.freeze({
       spellId,
       baseLevel: rules.level,
       tabletopCast: Boolean(rules.playable) && (rules.level > 0 || outcomeMetadataBySpellId[spellId].length > 0),
@@ -463,7 +477,7 @@ globalThis.SpellCatalog = (() => {
   // 查閱用：全部法術（含只供查閱、沒有網站版的 SRD 法術）的名稱、環階與職業，依環階、spellId 排序。
   // classIds 是網站法表與 SRD 職業清單（srdClasses）的聯集，只用於查閱分類；角色可準備的職業法表一律用 getClassIds 等 API。
   // playable 為角色可用的法術；只供查閱的法術不在 getSpell 等其他 API，任何情況下都不能準備或加入角色。
-  const referenceSpellsById = Object.freeze(Object.fromEntries(Object.entries(spellRules).map(([spellId, rules]) => [spellId, Object.freeze({
+  const referenceSpellsById = Object.freeze(Object.fromEntries(ruleEntries.map(([spellId, rules]) => [spellId, Object.freeze({
     spellId,
     nameZh: rules.name,
     nameEn: rules.nameEn,
@@ -517,7 +531,7 @@ globalThis.SpellCatalog = (() => {
 
   // 從魔法物品施放的法術（含只有 SRD 版、角色不能學的法術）：名稱、環階、施法時間、專注、儀式、成分；
   // playable 為角色可用的法術（才有網站版說明）。只給物品施法使用，不會讓法術出現在職業法表、準備法術或搜尋的可用法術。
-  const itemSpellsById = Object.freeze(Object.fromEntries(Object.entries(spellRules).map(([spellId, rules]) => [spellId, Object.freeze({
+  const itemSpellsById = Object.freeze(Object.fromEntries(ruleEntries.map(([spellId, rules]) => [spellId, Object.freeze({
     spellId,
     nameZh: rules.name,
     nameEn: rules.nameEn,
@@ -624,6 +638,7 @@ globalThis.SpellCatalog = (() => {
     damageTypeLabels: DAMAGE_TYPE_LABELS,
     // 有法術表的職業 ID（角色卡自訂內容的「職業法術」選擇用）。
     spellClassIds: CLASS_IDS,
+    privateSpellCount: pack.length,
     tabletopDamageCantripIds: TABLETOP_DAMAGE_CANTRIP_IDS,
     compatSpellList
   });

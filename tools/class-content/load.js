@@ -28,7 +28,7 @@ function createValidators() {
 }
 
 // 建置共用本輪讀取的法術。獨立載入也直接讀內容檔，不依賴舊的產物或持久化 ID 基準。
-function loadContent({ packs = PACKS, spells = loadSpells() } = {}) {
+function loadContent({ packs = PACKS, spells = loadSpells({ includePrivate: packs.includes("private") }) } = {}) {
   const validators = createValidators();
   const errors = [];
   const classes = new Map();
@@ -395,6 +395,11 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
       for (const option of feature.options || []) checkHints(option, `${where} 選項 ${option.id}`, available, feature);
       if (feature.options && !feature.choose) errors.push(`${where}：有 options 時須寫 choose`);
       if (feature.choose && (!feature.options || feature.choose > feature.options.length)) errors.push(`${where}：choose 超過選項數`);
+      if (feature.stateChoice) {
+        const { state, choices } = feature.stateChoice;
+        if (!feature.id || feature.id.length > 100 || !feature.name || !available.some(item => item.id === state && item.state)) errors.push(where + "：狀態選擇須有 ID、名稱及可用的職業狀態");
+        if (new Set(choices.map(choice => choice.id)).size !== choices.length) errors.push(where + "：狀態選項 ID 重複");
+      }
       if ((feature.changeOn || feature.choiceGroup || feature.optionStyle) && !feature.options) errors.push(`${where}：changeOn／choiceGroup／optionStyle 只用於有 options 的能力`);
       if (feature.choiceName && !feature.options && !feature.select) errors.push(`${where}：choiceName 只用於有 options 或 select 的能力`);
       if (feature.changeOn && feature.choiceGroup) errors.push(`${where}：changeOn 已自動標記選擇組，不必再寫 choiceGroup`);
@@ -442,6 +447,7 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
       const choiceSpells = (feature.spellsByChoice?.choices || []).flatMap(choice => choice.spells);
       for (const spell of [...(feature.spells || []), ...choiceSpells]) {
         if (!spells.get(spell.id)?.site) errors.push(`${where}：法術 ID「${spell.id}」不存在或沒有網站版`);
+        if (spell.ritualOnly && (!spells.get(spell.id)?.ritual || spell.ritualAllowed === false || spell.freeUses !== undefined)) errors.push(`${where}：${spell.id} 的 ritualOnly 只適用於允許儀式且沒有免費次數的儀式法術`);
         if (spell.ritualAllowed === false && !spells.get(spell.id)?.ritual) errors.push(`${where}：${spell.id} 不是儀式法術，不需寫 ritualAllowed`);
         if (owner === classDef) {
           // 在這裡決定完整的持久化鍵，ID 基準與網站使用同一個值。

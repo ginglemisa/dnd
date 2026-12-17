@@ -7,12 +7,22 @@ const { ROOT } = require("../content/site-sources");
 
 const BASELINE_FILE = path.join(ROOT, "spell-id-baseline.json");
 
-function checkSpellIdBaseline(spells, { update = false } = {}) {
-  const current = [...spells.values()].filter(spell => spell.site).map(spell => spell.id).sort();
-  const where = path.relative(ROOT, BASELINE_FILE).replace(/\\/g, "/");
-  const baseline = fs.existsSync(BASELINE_FILE) ? JSON.parse(fs.readFileSync(BASELINE_FILE, "utf8")) : null;
+function checkSpellIdBaseline(spells, { update = false, includePrivate = true } = {}) {
+  const playable = [...spells.values()].filter(spell => spell.site);
+  const privateFile = path.join(ROOT, "content", "private", "spell-id-baseline.json");
+  const privateIds = playable.filter(spell => spell.source === "private").map(spell => spell.id);
+  return [
+    ...compareSpellIds(BASELINE_FILE, playable.filter(spell => spell.source !== "private").map(spell => spell.id), update),
+    ...(includePrivate && (privateIds.length || fs.existsSync(privateFile)) ? compareSpellIds(privateFile, privateIds, update) : [])
+  ];
+}
+
+function compareSpellIds(file, ids, update) {
+  const current = ids.sort();
+  const where = path.relative(ROOT, file).replace(/\\/g, "/");
+  const baseline = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : null;
   if (update) {
-    if (!baseline || JSON.stringify([...baseline].sort()) !== JSON.stringify(current)) fs.writeFileSync(BASELINE_FILE, `${JSON.stringify(current, null, 2)}\n`);
+    if (!baseline || JSON.stringify([...baseline].sort()) !== JSON.stringify(current)) fs.writeFileSync(file, `${JSON.stringify(current, null, 2)}\n`);
     return [];
   }
   if (!baseline) return [`${where} 不存在：執行 npm run build -- --update-id-baseline 建立`];

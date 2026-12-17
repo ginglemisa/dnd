@@ -671,7 +671,18 @@
       ...(globalScope.UserContent?.getActiveRaceEffectSources?.(options) || []),
       ...(globalScope.UserContent?.getActiveArmorModeEffectSources?.({ wildShape }) || []),
       ...(globalScope.UserContent?.getActiveItemEffectSources?.({ wildShape }) || [])];
+    for (const { classId, subclassId, level } of getCharacterClassEntries()) {
+      for (const { feature, option, grants } of getClassGrants(classId, level, isCharacterClassOptionChecked, subclassId)) {
+        if (!grants.movement && !grants.darkvisionBonus) continue;
+        const source = { kind: feature.subclass ? "subclass" : "class", classId, id: option?.id || feature.id,
+          label: option ? feature.name + "・" + option.name : feature.name, builtin: true };
+        sources.push({ source, effects: { movement: grants.movement, darkvisionBonus: grants.darkvisionBonus }, picks: {}, masteries: [] });
+      }
+    }
     if (!states?.length) return sources.filter(entry => !entry.state);
+    for (const { source, state, choice, enabled } of globalScope.TabletopMode?.getActiveStateChoices?.() || []) {
+      if (enabled && choice.grants) sources.push({ source, state, effects: choice.grants, picks: {}, masteries: [] });
+    }
     return [...getActiveClassStateEffectSources(), ...(globalScope.UserContent?.getWorkStateEffectSources?.(states) || []), ...sources].filter(entry => !entry.state || states.includes(entry.state));
   }
 

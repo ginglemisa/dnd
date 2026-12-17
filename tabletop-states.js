@@ -86,14 +86,39 @@
       preview.effects.forEach(text => effects.append(element("li", "", text)));
       content.append(element("p", "", "生效期間的效果"), effects);
     }
+    const choices = {};
     confirmationOpen = true;
     try {
       const confirmed = await globalScope.AppDialog.requestDecision({
-        title: startLabel + "？", content, trigger, confirmLabel: startLabel, cancelLabel: "取消",
+        title: startLabel + "？", trigger, confirmLabel: startLabel, cancelLabel: "取消",
+        confirmDisabled: details.groups.length > 0,
+        renderContent(body, controls) {
+          for (const group of details.groups) {
+            const fieldset = element("fieldset", "tabletop-state-choices");
+            fieldset.append(element("legend", "", group.label + "（選 1 項）"));
+            for (const choice of group.choices) {
+              const label = element("label");
+              const input = element("input");
+              input.type = "radio";
+              input.name = "state-" + group.id;
+              input.value = choice.id;
+              input.addEventListener("change", () => {
+                choices[group.id] = choice.id;
+                controls.setConfirmDisabled(!details.groups.every(item => choices[item.id]));
+              });
+              const copy = element("span");
+              copy.append(element("strong", "", choice.name + "："), choice.detail);
+              label.append(input, copy);
+              fieldset.append(label);
+            }
+            content.append(fieldset);
+          }
+          body.append(content);
+        },
         initialFocus: "cancel", dismissOnBackdrop: false
       });
       if (!confirmed) return;
-      const result = mode.startState(id, { token });
+      const result = mode.startState(id, { token, choices });
       if (!result.ok) globalScope.AppDialog.notify(result.message, { tone: "warning" });
     } finally {
       confirmationOpen = false;
@@ -171,6 +196,9 @@
       const resource = stateResource(definition);
       if (resource) head.append(usagePips(resource));
       const summary = String(definition.summary || "").split("\n").map(line => line.trim()).filter(Boolean);
+      for (const item of globalScope.TabletopMode.getActiveStateChoices()) {
+        if (item.state === definition.id) summary.push(item.source.label + "：" + item.choice.detail);
+      }
       if (summary.length) {
         const list = element("ul", "druid-card__traits tabletop-state-card__summary");
         summary.forEach(line => list.append(element("li", "", line)));

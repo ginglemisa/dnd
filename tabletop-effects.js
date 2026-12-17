@@ -113,6 +113,9 @@ const createTabletopEffects = (globalScope, session, {
       const record = { id: entry.id };
       if (typeof entry.form === "string" && entry.form.length > 0 && entry.form.length <= 100) record.form = entry.form;
       if (entry.by === "self" || entry.by === "other") record.by = entry.by;
+      const choices = Object.entries(entry.choices || {}).filter(pair => pair.every(id =>
+        typeof id === "string" && id.length <= 100 && /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(id))).slice(0, 20);
+      if (choices.length) record.choices = Object.fromEntries(choices);
       const used = Object.entries(entry.used || {}).filter(([key, count]) =>
         /^[a-z0-9][a-z0-9_-]{0,59}$/i.test(key) && Number.isInteger(count) && count > 0 && count <= 20).slice(0, 30);
       if (used.length) record.used = Object.fromEntries(used);
@@ -187,6 +190,28 @@ const createTabletopEffects = (globalScope, session, {
   function isStateActive(id) {
     if (id === "druid-wild-shape") return Boolean(getDruidForm());
     return session.combatState.activeStates.some(entry => entry.id === id) && getActiveStateIds().includes(id);
+  }
+
+  // 只解讀目前職業與等級仍可用的選項。暫缺內容不動存檔中的選擇。
+  function getStateChoiceGroups(id) {
+    return getClassEntries({ blank: 0 }).flatMap(({ classId, subclassId, level }) =>
+      (globalScope.getClassFeatureRules?.(classId, subclassId) || [])
+        .filter(feature => feature.level <= level && feature.stateChoice?.state === id)
+        .map(feature => ({ id: feature.id, classId, kind: feature.subclass ? "subclass" : "class",
+          label: feature.name, choices: feature.stateChoice.choices })));
+  }
+
+  function getActiveStateChoices() {
+    return session.combatState.activeStates.flatMap(record => {
+      if (!record.choices || !isStateActive(record.id)) return [];
+      return getStateChoiceGroups(record.id).flatMap(group => {
+        const choice = group.choices.find(item => item.id === record.choices[group.id]);
+        if (!choice) return [];
+        const source = { kind: group.kind, classId: group.classId, id: group.id,
+          label: group.label + "・" + choice.name, builtin: true };
+        return [{ state: record.id, source, choice, enabled: !choice.unarmored || canApplyMageArmor() }];
+      });
+    });
   }
 
   function getEffectSources(states = getActiveStateIds()) {
@@ -274,9 +299,10 @@ const createTabletopEffects = (globalScope, session, {
       blocksCasting: definition.blocksCasting === true,
       effects: globalScope.UserContent?.formatStateGrantSummary?.(stateGrants) || []
     } : null;
-    const token = JSON.stringify([id, startLabel, resource?.key, resource?.label, resource?.points, resource?.remaining, resource?.cost, concentration,
+    const groups = getStateChoiceGroups(id);
+    const token = JSON.stringify([id, groups, startLabel, resource?.key, resource?.label, resource?.points, resource?.remaining, resource?.cost, concentration,
       conditions, temporaryHp, session.combatState.temporaryHp, data?.record, preview, stateGrants.map(({ source, effects }) => [source.id, effects])]);
-    return { ok: true, definition, resourceOption, resource, startLabel, spellName, conditions, temporaryHp, data, preview, token };
+    return { ok: true, groups, definition, resourceOption, resource, startLabel, spellName, conditions, temporaryHp, data, preview, token };
   }
 
   function startState(id, options = {}) {
@@ -285,11 +311,17 @@ const createTabletopEffects = (globalScope, session, {
     if (options.token !== undefined && options.token !== details.token)
       return { ok: false, message: "角色狀態已變更，請重新開啟確認視窗。" };
     const { resourceOption, startLabel, spellName, conditions, temporaryHp, data } = details;
+    const choices = {};
+    for (const group of details.groups) {
+      const value = options.choices?.[group.id];
+      if (!group.choices.some(choice => choice.id === value)) return { ok: false, message: "請選擇「" + group.label + "」。" };
+      choices[group.id] = value;
+    }
     const remaining = resourceOption && globalScope.TabletopActions?.consumeActionResource(resourceOption, { deferUpdate: true });
     if (resourceOption && !remaining) return { ok: false, message: "剩餘資源已變更，請重新開啟確認視窗。" };
     if (spellName) setConcentrationSpellId("", "", { silent: true });
     if (data?.record.by === "self") setConcentrationSpellId("polymorph", "", { silent: true });
-    session.combatState.activeStates.push(data?.record || { id });
+    session.combatState.activeStates.push(data?.record || (details.groups.length ? { id, choices } : { id }));
     if (conditions.length) {
       const immune = new Set(conditions.map(item => item.id));
       updateActiveConditions(session.combatState.activeConditions.filter(key => !immune.has(key)));
@@ -539,7 +571,7 @@ const createTabletopEffects = (globalScope, session, {
   return {
     normalizeEndedConcentrations, normalizeConcentrationSpellId, getExhaustionEffects, getConditionData,
     getHazardData, getTrackableStatusData, normalizeActiveConditions, POLYMORPH_STATE_ID,
-    normalizeActiveStates, getStateDefinitions, getActiveStateRecord, updateActiveStateRecord,
+    normalizeActiveStates, getStateDefinitions, getActiveStateChoices, getActiveStateRecord, updateActiveStateRecord,
     getActiveStateIds, isStateActive, getEffectSources, getCastingBlocker, getStateStartDetails, startState,
     removeStateRecord, endState, getStatesEndingAtRest, synchronizeActiveStates, getConcentrationSpellId,
     getEndedConcentrations, setConcentrationSpellId, stopConcentration, dismissEndedConcentration,

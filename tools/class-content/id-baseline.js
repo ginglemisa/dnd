@@ -2,6 +2,7 @@
 // 公開內容包對照根目錄 class-id-baseline.json；私人內容包對照 content/private/class-id-baseline.json（不進公開 repo）。
 // 確實要新增、移除或改名時（移除／改名須先處理舊資料相容），執行 npm run build -- --update-id-baseline。
 "use strict";
+const fs = require("node:fs");
 const path = require("path");
 const { ROOT } = require("../content/site-sources");
 const { CONTENT_DIR } = require("../content/yaml");
@@ -36,6 +37,7 @@ function collectPersistedIds(classes) {
   const addFeatures = (pack, features, classDef, subclass) => {
     const classId = classDef.id;
     for (const feature of features) {
+      for (const choice of feature.stateChoice?.choices || []) add(pack, "options", feature.id + "/" + choice.id);
       (feature.picks || []).forEach(pick => getPickFields(classDef, feature, pick).forEach(id => add(pack, "fields", id)));
       (feature.grants?.languages || []).forEach(language => add(pack, "fields", language.field));
       getSpellChoiceKeys(feature).forEach(key => add(pack, "fields", key));
@@ -83,8 +85,13 @@ function collectPersistedIds(classes) {
 }
 
 // 回傳問題清單；update 為 true 時改寫基準檔並回傳空清單。
-function checkIdBaseline(classes, { update = false } = {}) {
-  return Object.entries(collectPersistedIds(classes))
+function checkIdBaseline(classes, { update = false, includePrivate = true } = {}) {
+  const ids = collectPersistedIds(classes);
+  // 最後一個私人子職遺失時，仍要比對原有基準。
+  if (includePrivate && !ids.private && fs.existsSync(BASELINE_FILES.private)) {
+    ids.private = Object.fromEntries(Object.keys(CATEGORIES).map(key => [key, []]));
+  }
+  return Object.entries(ids)
     .flatMap(([pack, current]) => compareBaseline(BASELINE_FILES[pack], current, CATEGORIES, { update }));
 }
 

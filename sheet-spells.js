@@ -419,7 +419,9 @@ function updateSpellListStatusNote() {
   const note = document.getElementById("spell-list-status-note");
   if (!note) return;
   const hasDuplicates = hasDuplicateSelectedSpells();
-  const nextText = hasDuplicates ? DUPLICATE_SPELL_LIST_NOTE : DEFAULT_SPELL_LIST_NOTE;
+  const count = window.SpellCatalog?.privateSpellCount;
+  const nextText = hasDuplicates ? DUPLICATE_SPELL_LIST_NOTE
+    : count ? `本機法術庫另含 ${count} 道私人法術。` : DEFAULT_SPELL_LIST_NOTE;
   if (note.textContent !== nextText) note.textContent = nextText;
   note.classList.toggle("spell-note-muted--warning", hasDuplicates);
 }

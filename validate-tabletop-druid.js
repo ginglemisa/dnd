@@ -690,6 +690,14 @@ async function checkWildShapeFixedBonuses(page) {
   console.log("Fixed bonuses in wild shape: speed, AC conditions, no unarmored AC comparison and PDF speed passed.");
 }
 
+async function openSubclassGrantMenu(editor) {
+  const feature = editor.locator(".user-subclass-feature").first();
+  if (await feature.getAttribute("open") === null) await feature.locator("summary").first().click();
+  const grants = feature.locator("details.user-editor-fold").filter({ has: editor.page().locator("fieldset.user-content-grants") }).first();
+  if (await grants.getAttribute("open") === null) await grants.locator("summary").first().click();
+  return feature.locator("fieldset.user-content-grants > select[id$='-grant-add']").first();
+}
+
 async function checkCustomAcMinimum(browser, baseUrl) {
   const page = await browser.newPage({ viewport: { width: 375, height: 820 } });
   const errors = [];
@@ -708,8 +716,7 @@ async function checkCustomAcMinimum(browser, baseUrl) {
     await page.evaluate(id => { void UserContent.openSubclassEditor(id); }, druid.id);
     const editor = page.locator('.app-dialog[data-variant="user-subclass-editor"]');
     const feature = editor.locator(".user-subclass-feature").first();
-    if (await feature.getAttribute("open") === null) await feature.locator("summary").first().click();
-    await feature.locator("fieldset.user-content-grants > select[id$='-grant-add']").first().selectOption("acMinimum");
+    await (await openSubclassGrantMenu(editor)).selectOption("acMinimum");
     const row = feature.locator('[data-grant="acMinimum"]');
     assert.equal(await row.getByLabel("基礎 AC 下限").inputValue(), "13");
     assert.deepEqual(await row.getByLabel("加上屬性調整值").locator("option").evaluateAll(options => options.map(option => option.value)),
@@ -1072,7 +1079,7 @@ async function checkCustomBeastsAndCrGrant(browser, baseUrl) {
   // 編輯視窗：「荒野形態 CR 上限」只在德魯伊的自訂子職出現。
   await page.evaluate(() => { TabletopMode.setMode("sheet"); void UserContent.openSubclassEditor(); });
   const editor = page.locator(".app-dialog").last();
-  const menu = editor.locator('select[id$="-grant-add"]').first();
+  const menu = await openSubclassGrantMenu(editor);
   await menu.waitFor();
   const optionHidden = () => menu.evaluate(select => select.querySelector('option[value="wildShapeMaxCr"]').hidden);
   const classSelect = editor.locator("#user-sc-class");

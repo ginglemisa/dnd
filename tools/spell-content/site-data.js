@@ -140,6 +140,12 @@ ${entries(ids, text)}
   return source;
 }
 
+function renderPrivateSpells(spells) {
+  const data = [...spells.values()].filter(spell => spell.source === "private")
+    .map(spell => [spell.id, spellRules(spell), spellText(spell)]);
+  return data.length ? "\nconst privateSpellContent = " + JSON.stringify(data) + ";\n" : "";
+}
+
 function renderSpellData(spells, srdSource) {
   const ids = [...spells.keys()];
   const playableIds = ids.filter(id => spells.get(id).site);
@@ -169,6 +175,7 @@ const spellSrdFile = ${JSON.stringify(srdFile)};
 
 // 建置時其他內容（種族法術）讀取法術目錄用：產生檔的原始碼（不寫檔）。
 function renderSpellSources(spells) {
+  if ([...spells.values()].some(spell => spell.source === "private")) throw new ContentError("公開法術產物不可包含私人法術");
   const srdSource = renderSrdData(spells);
   return { srdSource, source: renderSpellData(spells, srdSource) };
 }
@@ -188,4 +195,4 @@ function writeSpellData(spells, { stampIndex = false } = {}) {
   return changed;
 }
 
-module.exports = { renderSpellSources, writeSpellData, headerText };
+module.exports = { renderPrivateSpells, renderSpellSources, writeSpellData, headerText };

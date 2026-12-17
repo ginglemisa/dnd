@@ -158,7 +158,7 @@
   <link rel="stylesheet" href="css/tabletop-hud.css?v=20261216-tour">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261212-weapon-layout">
   <link rel="stylesheet" href="css/tabletop-resolution-editor.css?v=20261205-spell-scaling">
-  <link rel="stylesheet" href="css/late-overrides.css?v=20261203-state-disclosure">
+  <link rel="stylesheet" href="css/late-overrides.css?v=20261217-state-choices">
   <link rel="stylesheet" href="css/quick-build.css?v=20261114-ability-float">
   <link rel="stylesheet" href="css/workspace.css?v=20261215-guide">
   <script src="scroll-to-top.js?v=20261213-dom" defer></script>
@@ -176,10 +176,10 @@
   <script src="equipment-text.generated.js?v=0" defer></script>
   <script src="equipment-notes.js?v=20261213-restore" defer></script>
   <script src="spell-content.generated.js?v=0" defer></script>
-  <script src="spell-list.js?v=20261213-rules" defer></script>
+  <script src="spell-list.js?v=20261217-local-spells" defer></script>
   <script src="condition.js?v=20261213-rules" defer></script>
-  <script src="action-panel.js?v=20261216-class-hints" defer></script>
-  <script src="character-rules.js?v=20261216-class-hints" defer></script>
+  <script src="action-panel.js?v=20261217-state-choices" defer></script>
+  <script src="character-rules.js?v=20261217-state-choices" defer></script>
   <script src="app-dialog.js?v=20261217-library-hint" defer></script>
   <script src="subclass-control.js?v=20261217-subclass-copy" defer></script>
   <script src="workspace-data.js?v=20261204-character-journals" defer></script>
@@ -188,7 +188,7 @@
   <script src="workspace-ui.js?v=20261217-library-delete" defer></script>
   <script src="workspace-app.js?v=20261217-library-delete" defer></script>
   <script src="share-short.js?v=20261204-workspace" defer></script>
-  <script src="tabletop-resolution.js?v=20261211-weapon-actions" defer></script>
+  <script src="tabletop-resolution.js?v=20261217-state-choices" defer></script>
   <script src="tabletop-resolution-editor.js?v=20261205-spell-scaling" defer></script>
   <script src="transformation.js?v=20261217-class-folds" defer></script>
   <script src="user-content-kinds.js?v=20261216-summons" defer></script>
@@ -225,26 +225,26 @@
   <script src="adventure-journal.js?v=20261206-share-attachments" defer></script>
   <script src="tabletop-casting.js?v=20261214-tabletop" defer></script>
   <script src="tabletop-resource-pools.js?v=20261214-tabletop" defer></script>
-  <script src="tabletop-rest.js?v=20261214-tabletop" defer></script>
-  <script src="tabletop-effects.js?v=20261216-class-hints" defer></script>
+  <script src="tabletop-rest.js?v=20261217-state-choices" defer></script>
+  <script src="tabletop-effects.js?v=20261217-state-choices" defer></script>
   <script src="tabletop-display.js?v=20261214-tabletop" defer></script>
   <script src="tabletop-condition-dialog.js?v=20261214-tabletop" defer></script>
-  <script src="tabletop-mode.js?v=20261216-class-hints" defer></script>
+  <script src="tabletop-mode.js?v=20261217-state-choices" defer></script>
   <script src="tabletop-avatar.js?v=20261214-tabletop" defer></script>
   <script src="bestiary-viewer.js?v=20261216-class-hints" defer></script>
   <script src="creature-dialog.js?v=20261205-homebrew" defer></script>
-  <script src="tabletop-states.js?v=20261215-actions" defer></script>
+  <script src="tabletop-states.js?v=20261217-state-choices" defer></script>
   <script src="tabletop-druid.js?v=20261215-recovery" defer></script>
   <script src="tabletop-resources.js?v=20261212-homebrew-ux" defer></script>
-  <script src="tabletop-actions.js?v=20261217-modal-hints" defer></script>
+  <script src="tabletop-actions.js?v=20261217-state-choices" defer></script>
   <script src="tabletop-custom-spells.js?v=20261216-summons" defer></script>
-  <script src="tabletop-spells.js?v=20261217-modal-hints" defer></script>
+  <script src="tabletop-spells.js?v=20261217-state-choices" defer></script>
   <script src="legal-modal.js?v=20261207-official-books" defer></script>
   <script src="onboarding-tour.js?v=20261216-menu-guide" defer></script>
   <script src="quick-build.js?v=20261214-race" defer></script>
   <script src="spellbook.js?v=20261217-modal-hints" defer></script>
-  <script src="spell-management.js?v=20261212-homebrew" defer></script>
-  <script src="share-readonly.js?v=20261213-rules" defer></script>
+  <script src="spell-management.js?v=20261217-state-choices" defer></script>
+  <script src="share-readonly.js?v=20261217-state-choices" defer></script>
   <script src="class-option-memory.js?v=20261204-workspace" defer></script>
   <script src="proficiency-check.js?v=20261213-rules" defer></script>
   <script src="multiclass-ui.js?v=20261217-modal-hints" defer></script>
@@ -1712,7 +1712,7 @@
   <script src="core-rules.generated.js?v=0"></script>
   <script src="sheet-utils.js?v=20261213-rules"></script>
   <script src="feat-ui.js?v=20261217-class-feats"></script>
-  <script src="spell-sources.js?v=20261216-class-hints"></script>
+  <script src="spell-sources.js?v=20261217-ritual"></script>
   <script src="class-features-ui.js?v=20261216-class-hints"></script>
   <script src="sheet-character.js?v=20261213-restore"></script>
   <script src="sheet-proficiencies.js?v=20261213-fields"></script>
@@ -1741,11 +1741,11 @@
   <script src="sheet-weapon-rules.js?v=20261213-rules"></script>
   <script src="sheet-loadout.js?v=20261213-restore"></script>
   <script src="sheet-attacks.js?v=20261213-rules"></script>
-<script src="sheet-spells.js?v=20261216-class-hints"></script>
+<script src="sheet-spells.js?v=20261217-local-spells"></script>
 <script src="rule-tips.js?v=20261213-rules"></script>
   <script src="sheet-menu.js?v=20261213-rules"></script>
   <script src="character-migrations.js?v=20261213-rules"></script>
-  <script src="character-validation.js?v=20261213-rules"></script>
+  <script src="character-validation.js?v=20261217-state-choices"></script>
   <script src="character-storage.js?v=20261213-rules"></script>
   <script src="character-fields.js?v=20261213-rules"></script>
   <script src="character-state.js?v=20261213-rules"></script>
@@ -1753,7 +1753,7 @@
   <script src="character-restore.js?v=20261213-restore"></script>
   <script src="share-dialog.js?v=20261217-dialog-notes"></script>
   <script src="character-json.js?v=20261213-rules"></script>
-  <script src="character-autosave.js?v=20261214-commit"></script>
+  <script src="character-autosave.js?v=20261217-state-choices"></script>
   <script src="character-tab-lock.js?v=20261213-rules"></script>
   <script src="character-import.js?v=20261213-rules"></script>
   <script src="sheet-money.js?v=20261213-rules"></script>

@@ -23,7 +23,7 @@ const { checkMagicItemIdBaseline } = require("./magic-item-content/id-baseline")
 const { writeMagicItemData } = require("./magic-item-content/site-data");
 const { loadSpells } = require("./spell-content/load");
 const { checkSpellIdBaseline } = require("./spell-content/id-baseline");
-const { renderSpellSources, writeSpellData } = require("./spell-content/site-data");
+const { renderSpellSources, renderPrivateSpells, writeSpellData } = require("./spell-content/site-data");
 const { loadContent } = require("./class-content/load");
 const { checkIdBaseline } = require("./class-content/id-baseline");
 const { writeSiteData } = require("./class-content/site-data");
@@ -185,43 +185,47 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
   const equipment = loadEquipment();
   useEquipmentContent(equipment.sources);
   // 法術先載入：種族檢查與產生資料時讀取的法術目錄，用建置中的法術內容（不讀舊的產生檔）。
-  const spells = loadSpells();
-  useSpellContent(renderSpellSources(spells).source);
+  const includePrivate = !publicOnly && !stampVersion && fs.existsSync(path.join(__dirname, "..", "content", "private"));
+  const packs = includePrivate ? ["srd", "private"] : ["srd"];
+  const spells = loadSpells({ includePrivate });
+  const publicSpells = new Map([...spells].filter(([, spell]) => spell.source !== "private"));
+  useSpellContent(renderSpellSources(publicSpells).source);
   // 怪物資料庫（content/srd/bestiary）：檢查法術 ID、裝備品名，放在法術之後。
   const bestiary = loadBestiary();
   // 職業頁的 [[野獸名]] 提示框與「查看其他動物」（荒野形態清單）讀取建置中的怪物資料庫（不讀舊的產生檔）。
   useBestiaryContent(bestiary);
   // 魔法物品檢查傷害類型時讀取法術目錄，放在法術之後。
   const magicItems = loadMagicItems();
-  const { classes, multiclassRules } = loadContent({ spells });
-  const feats = loadFeats();
-  const backgrounds = loadBackgrounds(classes, feats);
-  const races = loadRaces();
+  const publicContent = loadContent({ packs: ["srd"], spells: publicSpells });
+  const { classes: publicClasses, multiclassRules: publicMulticlassRules } = publicContent;
+  const { classes, multiclassRules } = includePrivate ? loadContent({ packs, spells }) : publicContent;
+  const feats = loadFeats({ includePrivate });
+  const backgrounds = loadBackgrounds(publicClasses, feats, { includePrivate });
+  const races = loadRaces({ includePrivate });
   checkReservedUserPrefix({ classes, feats, backgrounds, races, bestiary: bestiary.creatures, magicItems: magicItems.items });
   checkReservedUserSpellPrefix(spells);
-  checkFeatSpells(feats, spells);
+  checkFeatSpells(feats, publicSpells);
   // 快速創角僅依公開職業驗證與產生，私人子職和兼職補充另寫入本機的私人資料檔。
-  const { classes: publicClasses, multiclassRules: publicMulticlassRules } = loadContent({ packs: ["srd"], spells });
   const quickBuild = loadQuickBuild(publicClasses, backgrounds, races, feats);
   const idProblems = [
     ...checkRuleIdBaseline(reference, core, quickBuild, { update: updateIdBaseline }),
     ...checkEquipmentIdBaseline(equipment, { update: updateIdBaseline }),
     ...checkMagicItemIdBaseline(magicItems.items, { update: updateIdBaseline }),
     ...checkBestiaryIdBaseline(bestiary, { update: updateIdBaseline }),
-    ...checkSpellIdBaseline(spells, { update: updateIdBaseline }),
-    ...checkIdBaseline(classes, { update: updateIdBaseline }),
-    ...checkFeatIdBaseline(feats, { classes, races, backgrounds }, { update: updateIdBaseline }),
+    ...checkSpellIdBaseline(spells, { update: updateIdBaseline, includePrivate }),
+    ...checkIdBaseline(classes, { update: updateIdBaseline, includePrivate }),
+    ...checkFeatIdBaseline(feats, { classes: publicClasses, races, backgrounds }, { update: updateIdBaseline }),
     ...checkBackgroundIdBaseline(backgrounds, { update: updateIdBaseline }),
     ...checkRaceIdBaseline(races, { update: updateIdBaseline })
   ];
   if (idProblems.length) throw new ContentError(`持久化 ID 與基準檔不符：\n- ${idProblems.join("\n- ")}`);
-  checkSpellSlotRingsHaveSpells(classes, spells);
+  checkSpellSlotRingsHaveSpells(publicClasses, publicSpells);
+  if (includePrivate) checkSpellSlotRingsHaveSpells(classes, spells);
   if (updateIdBaseline) log("已更新持久化 ID 基準檔。");
   bestiary.warnings.forEach(warning => log(`警告：${warning}`));
   // 上線建置（--stamp-version）或 --public-only 時私人資料檔為空檔。
-  const packs = ["srd", "private"].filter(pack => fs.existsSync(path.join(__dirname, "..", "content", pack)));
-  const privateClasses = packs.includes("private") && !publicOnly ? classes : null;
-  checkStateGrants(publicClasses, feats, spells);
+  const privateClasses = includePrivate ? classes : null;
+  checkStateGrants(publicClasses, feats, publicSpells);
   if (privateClasses) checkStateGrants(privateClasses, feats, spells);
   const changed = [
     ...writeReferenceData(publicClasses, { stampIndex: stampVersion }),
@@ -229,8 +233,8 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
     ...writeEquipmentData(equipment, { stampIndex: stampVersion }),
     ...writeMagicItemData(magicItems, { stampIndex: stampVersion }),
     ...writeBestiaryData(bestiary, { stampIndex: stampVersion }),
-    ...writeSpellData(spells, { stampIndex: stampVersion }),
-    ...writeSiteData(publicClasses, { privateClasses, multiclassRules: publicMulticlassRules, stampIndex: stampVersion }),
+    ...writeSpellData(publicSpells, { stampIndex: stampVersion }),
+    ...writeSiteData(publicClasses, { privateClasses, privateSpellSource: privateClasses ? renderPrivateSpells(spells) : "", multiclassRules: publicMulticlassRules, stampIndex: stampVersion }),
     ...writeFeatData(feats, { stampIndex: stampVersion }),
     ...writeBackgroundData(backgrounds, publicClasses, { stampIndex: stampVersion }),
     ...writeRaceData(races, { stampIndex: stampVersion })

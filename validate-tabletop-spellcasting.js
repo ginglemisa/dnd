@@ -38,6 +38,35 @@ function canParseDiceExpression(expression) {
 
 // 法術資料來自 npm run build 產生的 spell-content.generated.js（spell-list.js 只建立索引與 API）。
 const catalog = loadSpellCatalog();
+{
+  const { renderPrivateSpells, renderSpellSources } = require("./tools/spell-content/site-data");
+  const id = "test-pack-ritual";
+  const fixture = { id, name: "測試儀式", nameEn: "Test Ritual", source: "private", level: 1, school: "divination",
+    classes: ["bard"], castingTime: ["action"], ritual: true, range: "self", components: ["V"],
+    duration: "instantaneous", site: { body: "測試說明" } };
+  const spells = new Map([[id, fixture]]);
+  assert.throws(() => renderSpellSources(spells), /公開法術產物不可包含私人法術/);
+  const beforeReferences = renderPrivateSpells(spells);
+  fixture.reference = { body: "校對用直譯" };
+  fixture.referenceEn = { body: "Proofreading only" };
+  assert.equal(renderPrivateSpells(spells), beforeReferences, "校對文字不得進入私人網站產物");
+  const local = loadSpellCatalog(context => vm.runInContext(renderPrivateSpells(spells), context));
+  assert.equal(catalog.getSpell(id), undefined);
+  assert(local.getSpellIds("bard", 1).includes(id));
+  assert(!local.getSpellIds("wizard", 1).includes(id));
+  assert(local.isRitual(id));
+  const sandbox = { SpellCatalog: local, document: { querySelector: () => null },
+    window: { getSelectedSubclass: () => ({ name: "測試", features: [
+      { level: 3, spells: [{ id, ritualOnly: true, castAbility: "wis" }] }
+    ] }) } };
+  loadScripts(sandbox, "spell-sources.js");
+  assert.equal(sandbox.getSubclassSpellGrantSpecsFor("bard", 2).length, 0);
+  const [spec] = sandbox.getSubclassSpellGrantSpecsFor("bard", 3);
+  const entry = sandbox.spellEntryFromSourceSpec(spec);
+  assert.equal(entry.castMode, "ritual-only");
+  assert.equal(entry.castAbility, "wis");
+  assert.equal(entry.ritualAllowed, true);
+}
 assert.deepEqual([...catalog.getAllSpells()].filter(spell => catalog.getPersistentEffect(spell.spellId))
   .map(spell => spell.spellId).sort(), ["barkskin", "longstrider", "mage-armor", "shillelagh"]);
 assert.equal(catalog.getPersistentEffect("custom-spell-longstrider"), undefined);

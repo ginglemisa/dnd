@@ -23,10 +23,10 @@ function getRaceActions(race) {
 }
 
 // 回傳 Map（種族 ID → 內容，依檔名排序）。
-function loadRaces() {
+function loadRaces({ includePrivate = true } = {}) {
   const errors = [];
   const privateDir = path.join(CONTENT_DIR, "private", "races");
-  if (fs.existsSync(privateDir)) errors.push("content/private/races/：私人內容包尚未支援種族，請移除此資料夾");
+  if (includePrivate && fs.existsSync(privateDir)) errors.push("content/private/races/：私人內容包尚未支援種族，請移除此資料夾");
   const validate = createSchemaValidators(["feature", "feat", "race"]).race;
   const races = new Map();
   for (const file of listYaml(path.join(CONTENT_DIR, "srd", "races"))) {

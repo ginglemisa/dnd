@@ -541,7 +541,9 @@ async function verifySpellOverview(browser, url) {
     await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.SpellManagement?.getEntries);
     await apply(page, fixture);
-    assert.equal(await page.locator("#spell-list-status-note").textContent(), "本頁僅提供 SRD 法術；部分 PHB 專屬內容未列入。");
+    const privateCount = await page.evaluate(() => SpellCatalog.privateSpellCount);
+    assert.equal(await page.locator("#spell-list-status-note").textContent(), privateCount
+      ? `本機法術庫另含 ${privateCount} 道私人法術。` : "本頁僅提供 SRD 法術；部分 PHB 專屬內容未列入。");
     assert.equal(await page.locator("#manual-spell-management").count(), 0, "manual toggle moved into the preparation dialog");
     assert.equal(await page.locator("#no-spell-slots-message").isVisible(), false, "characters with slots hide the no-slot message");
     for (const ring of ["cantrips", "1", "2", "3", "4"]) {

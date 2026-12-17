@@ -104,10 +104,12 @@ function isValidActiveStates(value) {
   const ids = new Set();
   return value.every(entry => {
     if (!isRecord(entry) || !isTabletopStateId(entry.id)
-      || ids.has(entry.id) || Object.keys(entry).some(key => !["id", "form", "by", "used"].includes(key))) return false;
+      || ids.has(entry.id) || Object.keys(entry).some(key => !["id", "form", "by", "used", "choices"].includes(key))) return false;
     ids.add(entry.id);
     if ("form" in entry && (typeof entry.form !== "string" || !entry.form.length || entry.form.length > 100)) return false;
     if ("by" in entry && entry.by !== "self" && entry.by !== "other") return false;
+    if ("choices" in entry && (!isRecord(entry.choices) || Object.keys(entry.choices).length > 20
+      || Object.entries(entry.choices).some(pair => pair.some(id => typeof id !== "string" || id.length > 100 || !/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(id))))) return false;
     if ("used" in entry && (!isRecord(entry.used) || Object.keys(entry.used).length > 30
       || Object.entries(entry.used).some(([key, count]) =>
         !/^[a-z0-9][a-z0-9_-]{0,59}$/i.test(key) || !Number.isInteger(count) || count < 1 || count > 20))) return false;

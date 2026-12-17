@@ -1,6 +1,5 @@
-// 讀取 content/srd/spells 的法術內容檔，做 schema 驗證與檢查。任何錯誤都丟出 ContentError。
+// 讀取指定內容包的法術內容檔，做 schema 驗證與檢查。任何錯誤都丟出 ContentError。
 // 有 site 區塊的法術才是角色可用的法術（職業法表、準備法術、跑團、PDF）；只有 srd 區塊的法術只供查閱。
-// 私人法術尚未啟用，建置不讀取 content/private/spells/。
 "use strict";
 const path = require("path");
 const { ROOT, loadEquipmentData } = require("../content/site-sources");
@@ -14,16 +13,18 @@ const UPCAST_TEXT = /(?:升環施法|更高環階|提升法術位|高階法術�
 const DICE = /^\d+d(?:4|6|8|10|12|20|100)(?:\+\d+)?$/;
 
 // 回傳 Map（法術 ID → 內容，依環階再依 ID 排序）。
-function loadSpells() {
+function loadSpells({ includePrivate = false } = {}) {
   const errors = [];
   const validate = createSchemaValidators(["spell"]).spell;
   const byId = new Map();
-  for (const file of listYaml(path.join(CONTENT_DIR, "srd", "spells"))) {
+  const packs = includePrivate ? ["srd", "private"] : ["srd"];
+  for (const pack of packs) for (const file of listYaml(path.join(CONTENT_DIR, pack, "spells"))) {
     const where = path.relative(ROOT, file).replace(/\\/g, "/");
     let data;
     try { data = readYamlFile(file); } catch (error) { errors.push(error.message); continue; }
     if (!validate(data)) { errors.push(...schemaErrors(validate, where)); continue; }
     if (path.basename(file).replace(/\.ya?ml$/, "") !== data.id) errors.push(`${where}：檔名應為 ${data.id}.yaml`);
+    if ((pack === "private") !== (data.source === "private")) errors.push(`${where}：私人法術須放在 content/private/spells/ 並標記 source: private`);
     checkSpell(data, where, errors);
     if (byId.has(data.id)) errors.push(`${where}：法術 ID「${data.id}」重複（${byId.get(data.id).file}）`);
     else byId.set(data.id, { ...data, file: where });
@@ -57,10 +58,9 @@ function checkPersistentEffect(spell, where, errors) {
 
 function checkSpell(spell, where, errors) {
   checkPersistentEffect(spell, where, errors);
-  if (spell.source === "private") errors.push(`${where}：source: private 只用於私人內容包（content/private/spells/）`);
   if (spell.source === "srd" && !spell.srd) errors.push(`${where}：SRD 法術須有 srd 區塊`);
   if (spell.source !== "srd" && (spell.srd || spell.en)) errors.push(`${where}：只有 source: srd 的法術可寫 srd、en 區塊`);
-  if (spell.reference || spell.referenceEn) errors.push(`${where}：reference、referenceEn 只用於私人內容包`);
+  if (spell.source !== "private" && (spell.reference || spell.referenceEn)) errors.push(`${where}：reference、referenceEn 只用於私人內容包`);
   if (!spell.site && !spell.srd) errors.push(`${where}：至少要有 site 或 srd 區塊`);
   const times = spell.castingTime.map(time => typeof time === "string" ? time : JSON.stringify(time));
   if (new Set(times).size !== times.length) errors.push(`${where}：castingTime 重複`);

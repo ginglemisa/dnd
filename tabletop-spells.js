@@ -442,12 +442,12 @@
     const spellGroups = LEVEL_LABELS.map((label, level) => ({
       key: level === 0 ? "cantrips" : String(level),
       label,
-      spells: entries.filter(entry => entry.spellSource !== "wizard-spellbook" && entry.spell.level === level)
+      spells: entries.filter(entry => entry.castMode !== "ritual-only" && entry.spell.level === level)
     }));
     spellGroups.splice(1, 0, {
       key: "ritual",
       label: "儀式",
-      spells: entries.filter(entry => entry.spellSource === "wizard-spellbook")
+      spells: entries.filter(entry => entry.castMode === "ritual-only")
     });
     spellGroups.push({ key: "items", label: "物品", spells: itemEntries });
     const groups = spellGroups.flatMap(({ key, label, spells }) => {
@@ -494,7 +494,7 @@
         const freeUse = !useControls.length ? null : useControls.some(({ canonical }) => !canonical.checked) ? "available" : "spent";
         const hints = (cardHints.get(entry.sourceKey) || []).filter(hint => !hint.freeUse || hint.freeUse === freeUse);
         const magicAction = isWildCompanionEntry(entry) || hints.some(hint => hint.invocationId === "warlock-pact-of-the-chain");
-        const timingLabels = entry.customSpell
+        const timingLabels = entry.castMode === "ritual-only" ? ["僅限儀式"] : entry.customSpell
           ? globalScope.TabletopCustomSpells.getTimingLabels(entry.customSpell)
           : entry.itemSpell ? getItemSpellTimingLabels(entry) : magicAction
             ? [SPELL_TIMING_LABELS.action]

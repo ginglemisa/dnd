@@ -273,7 +273,11 @@
       const type = { weapon: "武器", unarmed: "徒手", spell: "法術" }[check.attack];
       const distance = hideAttackMode ? "" : ({ melee: "近戰", ranged: "遠程" }[check.mode || attack?.mode] || "");
       const attackLabel = distance + type + "攻擊";
-      return { kind: check.kind, bonus, attackLabel, label: attackLabel + "命中", detail: parts(attack?.label, "對照目標 AC 判定命中") };
+      const reminders = !hideAttackMode && (check.mode || attack?.mode) === "melee"
+        ? (globalScope.TabletopMode?.getActiveStateChoices?.() || []).filter(item => item.enabled && item.choice.meleeHit)
+          .map(item => item.source.label + "：" + item.choice.detail) : [];
+      return { kind: check.kind, bonus, attackLabel, label: attackLabel + "命中",
+        detail: parts(attack?.label, "對照目標 AC 判定命中", ...reminders) };
     }
     const dc = readDc(check.dc, numbers);
     const dcText = check.dc ? (dc === null ? "請確認豁免或檢定 DC" : "DC " + dc) : "";
