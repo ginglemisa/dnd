@@ -1,7 +1,8 @@
 # yaml-language-server: $schema=../../schema/spell.schema.json
 id: chill-touch
-name: 凍寒之觸
+name: 幽冥之觸
 nameEn: Chill Touch
+formerNames: [ 凍寒之觸 ]
 source: srd
 level: 0
 school: necromancy

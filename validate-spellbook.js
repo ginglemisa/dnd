@@ -1005,7 +1005,7 @@ async function verifyWarlockContactPatron(page) {
 
 // 契術師 11／13／15／17 級幽玄祕傳（spellChoices from: class, use: once）：各選 1 個 6～9 環契術師法術，
 // 跑團只能用免費次數施放（契約法術位最高 5 環），短休不恢復、長休恢復；17 級起五環契約法術位 4 格。
-// 龍族術法 18 級與龍同行：子職已給予的龍族召喚術多 1 次免費施放，不另加一筆。
+// 龍族術法 18 級與龍同行：子職已給予的龍族喚靈術多 1 次免費施放，不另加一筆。
 async function verifyHighLevelPactAndDraconicSpells(page) {
   const chosen = { "class-warlock-mystic-arcanum-11-1": "circle-of-death", "class-warlock-mystic-arcanum-13-1": "finger-of-death",
     "class-warlock-mystic-arcanum-15-1": "power-word-stun", "class-warlock-mystic-arcanum-17-1": "power-word-kill" };
@@ -1628,7 +1628,7 @@ async function verifyClassOptionCantrips(page) {
 
 // Every path into the preparation dialog goes through #spell-prepare / openPreparedManager;
 // the ability requirement follows the field's visibility so it can never become a dead end.
-// 獲得魔寵的一般形態在每個法術詳情入口都能點開資料，疊在原視窗上、關閉後回到原視窗。
+// 尋獲魔寵的一般形態在每個法術詳情入口都能點開資料，疊在原視窗上、關閉後回到原視窗。
 async function verifyFamiliarReferences(browser, url) {
   const context = await browser.newContext({ viewport: { width: 1100, height: 850 } });
   const page = await context.newPage();
@@ -1726,7 +1726,7 @@ async function verifyFamiliarReferences(browser, url) {
       assert.equal(await readOnly.locator('button.spell-readonly-reference[data-beast="riding_horse"]').textContent(), "騎乘馬", "phantom steed links the riding horse");
       await readOnly.locator(".app-dialog__button--primary").click();
 
-      // 魔祈頁的「獲得魔寵」：角色能力視窗上的法術詳情（快速創角視窗）
+      // 魔祈頁的「尋獲魔寵」：角色能力視窗上的法術詳情（快速創角視窗）
       await page.evaluate(() => { openCharacterFeatures("invocations", document.getElementById("spell-prepare")); });
       const abilities = page.locator("#character-features-modal");
       await abilities.locator('.spell-highlight-action[data-spell-id="find-familiar"]').first().click();

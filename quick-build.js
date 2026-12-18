@@ -349,7 +349,7 @@
     { id: "misty-visions", label: "幻象迷蹤", description: "隨時可施展無聲幻影，不耗法術位。" },
     { id: "otherworldly-leap", label: "超凡跳躍", description: "隨時可施展跳躍術，不耗法術位。" },
     { id: "pact-of-the-blade", label: "刃之魔契", description: "召喚一把近戰武器並自動熟練，攻擊與傷害可改用魅力。\n適合想拿武器近戰的契術師。" },
-    { id: "pact-of-the-chain", label: "鏈之魔契", description: "學會獲得魔寵，施放不耗法術位。\n魔寵聽你指揮，你攻擊時也能讓牠代打一次。" },
+    { id: "pact-of-the-chain", label: "鏈之魔契", description: "學會「尋獲魔寵」，施放不耗法術位。\n魔寵聽你指揮，你攻擊時也能讓牠代打一次。" },
     { id: "pact-of-the-tome", label: "書之魔契", description: "得到一本影之書，多會 3 個戲法和 2 個儀式法術，任一職業都能選。\n下方法術區會多一組欄位。", extra: { type: "tomeSpells", cantrips: 3, rituals: 2 } }
   ];
 

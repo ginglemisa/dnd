@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=../../schema/bestiary.schema.json
-# 異界坐騎不在 SRD 的怪物章，是召喚坐騎（find-steed）法術內附的數據塊；譯文照該法術的 SRD 譯文（content/srd/spells/find-steed.yaml）。
-# summon 只供召喚坐騎使用。flyFrom 是取得飛行速度的最低施法環階。
+# 異界坐騎不在 SRD 的怪物章，是「召來坐騎」（find-steed）法術內附的數據塊；譯文照該法術的 SRD 譯文（content/srd/spells/find-steed.yaml）。
+# summon 只供「召來坐騎」使用。flyFrom 是取得飛行速度的最低施法環階。
 id: otherworldly_steed
 name: 異界坐騎
 nameEn: Otherworldly Steed

@@ -1,7 +1,8 @@
 # yaml-language-server: $schema=../../schema/spell.schema.json
 id: ensnaring-strike
-name: 誘捕打擊
+name: 藤縛閃
 nameEn: Ensnaring Strike
+formerNames: [ 誘捕打擊 ]
 source: srd
 level: 1
 school: conjuration

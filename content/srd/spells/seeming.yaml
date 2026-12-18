@@ -1,7 +1,8 @@
 # yaml-language-server: $schema=../../schema/spell.schema.json
 id: seeming
-name: 偽裝術
+name: 群體易容術
 nameEn: Seeming
+formerNames: [ 偽裝術 ]
 source: srd
 level: 5
 school: illusion

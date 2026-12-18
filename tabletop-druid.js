@@ -302,7 +302,7 @@
     let confirmLabel = "確認使用";
     if (operation === "companion") {
       confirmLabel = "召喚荒野夥伴";
-      content.append(el("p", "魔法動作：施放獲得魔寵，不需材料成分。魔寵為精類，完成長休後消失。高環位不提供額外效果。"));
+      content.append(el("p", "魔法動作：施放「尋獲魔寵」，不需材料成分。魔寵為精類，完成長休後消失。高環位不提供額外效果。"));
       const slots = spellSlotChoices(c);
       const method = selectField(content, "消耗方式", [
         { value: "wild", label: `荒野形態 1 次（剩餘 ${c.remaining}／${c.rules.maximum}）`, disabled: !c.remaining },
@@ -734,7 +734,7 @@
     }
   }
 
-  // 荒野夥伴施放的是獲得魔寵：按鈕下方附法術說明，不必另外開視窗查。
+  // 荒野夥伴施放的是尋獲魔寵：按鈕下方附法術說明，不必另外開視窗查。
   function appendCompanionSpell(target) {
     const spell = globalScope.SpellCatalog?.getSpell("find-familiar");
     const view = spell && globalScope.TabletopSpells?.createSpellDescriptionView?.(spell, { wildCompanion: true });

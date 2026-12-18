@@ -1,7 +1,8 @@
 # yaml-language-server: $schema=../../schema/spell.schema.json
 id: conjure-fey
-name: 精類召喚術
+name: 精類幻影
 nameEn: Conjure Fey
+formerNames: [ 精類召喚術 ]
 source: srd
 level: 6
 school: conjuration

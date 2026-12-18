@@ -660,7 +660,7 @@
 
   globalScope.BestiaryCatalog = Object.freeze({
     // 清單（同步，不用等 load）：[{ id, name, nameEn, size, type, tags, cr, alignment, int, swarm, fly, swim }]，依 CR、中文名排序；
-    // 自創生物接在最後（多 user: true）。{ includeUser: false } 只列怪物資料。法術召喚物（summon: true，例如召喚坐騎的異界坐騎）
+    // 自創生物接在最後（多 user: true）。{ includeUser: false } 只列怪物資料。法術召喚物（summon: true，例如「召來坐騎」的異界坐騎）
     // 不列在清單與搜尋（不是怪物章的生物），{ includeSummons: true } 才列；get()、renderCard()、getRow() 照樣認得。
     list: ({ includeUser = true, includeSummons = false } = {}) => [...(index().creatures || []).filter(row => includeSummons || !row.summon),
       ...(includeUser ? userRows.values() : [])].map(row => ({ ...row })),

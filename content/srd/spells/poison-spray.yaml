@@ -1,7 +1,8 @@
 # yaml-language-server: $schema=../../schema/spell.schema.json
 id: poison-spray
-name: 毒氣噴濺
+name: 毒霧噴射
 nameEn: Poison Spray
+formerNames: [ 毒氣噴濺, 毒物噴射 ]
 source: srd
 level: 0
 school: necromancy

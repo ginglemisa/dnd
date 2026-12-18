@@ -1,7 +1,8 @@
 # yaml-language-server: $schema=../../schema/spell.schema.json
 id: gentle-repose
-name: 遺體防腐
+name: 安息術
 nameEn: Gentle Repose
+formerNames: [ 遺體防腐 ]
 source: srd
 level: 2
 school: necromancy

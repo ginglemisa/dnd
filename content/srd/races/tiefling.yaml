@@ -20,7 +20,7 @@ choice:
   options:
     - value: abyssal
       name: 深淵血統
-      quickBuildIntro: 源自混亂扭曲的異界。毒素傷害減半；學會毒氣噴濺，3 級致病射線、5 級人型定身術。
+      quickBuildIntro: 源自混亂扭曲的異界。毒素傷害減半；學會毒霧噴射，3 級致病射線、5 級人型定身術。
       short: 深淵
       description: 血統源自代表失序與扭曲的邪惡存在。
       resistance: poison
@@ -29,12 +29,12 @@ choice:
         - { spell: ray-of-sickness, level: 3, freeUses: 1 }
         - { spell: hold-person, level: 5, freeUses: 1 }
       pdf:
-        1: [毒素傷害抗性, 毒氣噴濺戲法]
+        1: [毒素傷害抗性, 毒霧噴射戲法]
         3: [致病射線 ◇]
         5: [人型定身術 ◇]
     - value: chthonic
       name: 冥界血統
-      quickBuildIntro: 與陰鬱的死亡之境相關。黯蝕傷害減半；學會凍寒之觸，3 級虛假生命、5 級衰弱射線。
+      quickBuildIntro: 與陰鬱的死亡之境相關。黯蝕傷害減半；學會幽冥之觸，3 級虛假生命、5 級衰弱射線。
       short: 冥界
       description: 血統與亡者國度或陰影之境相關。
       resistance: necrotic
@@ -43,7 +43,7 @@ choice:
         - { spell: false-life, level: 3, freeUses: 1 }
         - { spell: ray-of-enfeeblement, level: 5, freeUses: 1 }
       pdf:
-        1: [黯蝕傷害抗性, 凍寒之觸戲法]
+        1: [黯蝕傷害抗性, 幽冥之觸戲法]
         3: [虛假生命 ◇]
         5: [衰弱射線 ◇]
     - value: infernal

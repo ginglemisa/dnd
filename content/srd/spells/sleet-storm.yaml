@@ -1,7 +1,8 @@
 # yaml-language-server: $schema=../../schema/spell.schema.json
 id: sleet-storm
-name: 雪雨暴
+name: 凍雨術
 nameEn: Sleet Storm
+formerNames: [ 雪雨暴 ]
 source: srd
 level: 3
 school: conjuration

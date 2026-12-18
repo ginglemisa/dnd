@@ -1660,7 +1660,7 @@ async function main() {
     await page.click("#tabletop-action-tab-action");
     await page.getByRole("button", { name: "荒野夥伴", exact: false }).first().click();
     const companionSpell = page.locator(".tabletop-action-description:visible .druid-companion-spell");
-    assert.match(await companionSpell.locator(".druid-companion-spell__title").innerText(), /獲得魔寵\s*Find Familiar/, "wild companion action names the spell");
+    assert.match(await companionSpell.locator(".druid-companion-spell__title").innerText(), /尋獲魔寵\s*Find Familiar/, "wild companion action names the spell");
     assert.match(await companionSpell.innerText(), /心靈連結/, "wild companion action shows the spell text");
     assert.equal(await companionSpell.locator(".spell-version__tab").count(), 3, "wild companion action offers all three spell versions");
     assert.equal(await companionSpell.locator("button.spell-readonly-reference[data-beast]").count(), 11, "wild companion action links the familiar forms");
@@ -1680,7 +1680,7 @@ async function main() {
     await dialog.getByLabel("消耗方式").selectOption("slot");
     await dialog.getByRole("button", { name: "召喚荒野夥伴" }).click();
     assert.equal(await page.evaluate(() => TabletopMode.collectState().druid.companion), true);
-    // 法術頁的獲得魔寵和其他法術一樣先看說明，按施法才進荒野夥伴的消耗視窗。
+    // 法術頁的尋獲魔寵和其他法術一樣先看說明，按施法才進荒野夥伴的消耗視窗。
     await page.evaluate(() => { TabletopMode.setPanel("spells"); });
     const familiarButton = page.locator('.tabletop-spell-button[data-spell-source-key="class-druid-wild-companion-find-familiar"]');
     assert.equal(await familiarButton.locator(".tabletop-spell-button__timing").innerText(), "動作", "spell tab timing follows Wild Companion (Magic action, no ritual)");

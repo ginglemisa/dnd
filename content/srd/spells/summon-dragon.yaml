@@ -1,7 +1,8 @@
 # yaml-language-server: $schema=../../schema/spell.schema.json
 id: summon-dragon
-name: 龍族召喚術
+name: 龍族喚靈術
 nameEn: Summon Dragon
+formerNames: [ 龍族召喚術 ]
 source: srd
 level: 5
 school: conjuration
@@ -29,7 +30,7 @@ site:
 srd:
   material: 刻有龍的圖像、價值500+ GP的物品
   body: |-
-    你召喚出一個龍類靈體。它會顯現在射程內你能看見的一個未被佔據空間，並使用龍族靈體數據塊。該生物在生命值降至0時或法術結束時消失。
+    你召喚出一個龍族靈體。它會顯現在射程內你能看見的一個未被佔據空間，並使用龍族靈體數據塊。該生物在生命值降至0時或法術結束時消失。
 
     該生物是你與你盟友的盟友。戰鬥中，該生物與你共用先攻順位，但在你之後立即行動。它服從你的口頭命令（你不需要消耗動作）。如果你沒有下達任何命令，它會採取閃避動作，並用其移動力避開危險。
 

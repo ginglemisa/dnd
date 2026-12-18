@@ -1,7 +1,8 @@
 # yaml-language-server: $schema=../../schema/spell.schema.json
 id: gaseous-form
-name: 氣化形體
+name: 化身為霧
 nameEn: Gaseous Form
+formerNames: [ 氣化形體 ]
 source: srd
 level: 3
 school: transmutation

@@ -72,7 +72,7 @@ function englishHeader(spell, block) {
   ];
 }
 
-// 德魯伊荒野夥伴施放獲得魔寵的版本：施法時間、成分與持續時間照能力規則，沒有材料；學派與射程同法術。
+// 德魯伊荒野夥伴施放尋獲魔寵的版本：施法時間、成分與持續時間照能力規則，沒有材料；學派與射程同法術。
 function wildCompanionText(spell, variant) {
   const lines = [
     ["學派", SCHOOL_LABELS[spell.school]],
@@ -126,7 +126,7 @@ function spellRules(spell) {
 }
 
 // 網站版顯示文字：desc 是標頭加說明（法術詳情、搜尋）；tabletop 是跑團版說明（沒寫時網站用 desc）；
-// wildCompanion 是荒野夥伴施放時的跑團說明（只有獲得魔寵）；
+// wildCompanion 是荒野夥伴施放時的跑團說明（只有尋獲魔寵）；
 // header 是標頭各項的顯示字串（PDF、跑團與法術書讀取，不再解析 desc）。
 function spellText(spell) {
   const site = spell.site;

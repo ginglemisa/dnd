@@ -385,10 +385,10 @@ async function verifyDraconicSpirit(page) {
   const original = await used(), before = await history();
   const open = async () => {
     await page.locator('#tabletop-selected-spells button[data-spell-id="summon-dragon"]').click();
-    await page.getByRole("dialog", { name: "龍族召喚術", exact: true }).getByRole("button", { name: "施法" }).click();
+    await page.getByRole("dialog", { name: "龍族喚靈術", exact: true }).getByRole("button", { name: "施法" }).click();
   };
-  const cast = page.getByRole("dialog", { name: "施放龍族召喚術", exact: true });
-  const result = page.getByRole("dialog", { name: "龍族召喚術施法結果", exact: true });
+  const cast = page.getByRole("dialog", { name: "施放龍族喚靈術", exact: true });
+  const result = page.getByRole("dialog", { name: "龍族喚靈術施法結果", exact: true });
   const card = page.locator('.beast-card[data-beast="draconic_spirit"]');
   const inspect = async (dialog, stage, stats, count, expression) => {
     await dialog.locator('[data-beast="draconic_spirit"]').click();

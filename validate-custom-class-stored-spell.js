@@ -464,7 +464,7 @@ async function verifyStoredSummon(browser, url) {
       author.features[0].spellStorage.maxLevel = 5;
       if (!(await UserContent.replaceLibrary({ version: 3, classes: [author] })).ok) throw new Error("無法載入儲法職業");
       applyStateObject({ class: author.id, level: "9", race: "human", background: "soldier", int: "18", "spellcasting-ability": "int" });
-      if (!SpellManagement.addPlayerSpell("summon-dragon", { spellClass: author.id })) throw new Error("無法準備龍族召喚術");
+      if (!SpellManagement.addPlayerSpell("summon-dragon", { spellClass: author.id })) throw new Error("無法準備龍族喚靈術");
       Inventory.add({ itemId: "長劍", quantity: 1 });
       const uid = Inventory.entries().find(entry => entry.itemId === "長劍").uid;
       const feature = author.id + "-f1";
@@ -497,7 +497,7 @@ async function verifyStoredSummon(browser, url) {
     await inspect(cast);
     assert.deepEqual(await stored(), before);
     await cast.getByRole("button", { name: "施放", exact: true }).click();
-    await inspect(page.getByRole("dialog", { name: "龍族召喚術施法結果", exact: true }));
+    await inspect(page.getByRole("dialog", { name: "龍族喚靈術施法結果", exact: true }));
     assert.deepEqual(await stored(), { ...before, used: 1 });
   } finally {
     await page.close();

@@ -1094,7 +1094,7 @@ assert.deepEqual(buildItemRolls("disintegrate").map(roll => roll.expression), ["
 assert.deepEqual(buildItemRolls("mass-cure-wounds").map(roll => roll.expression), ["5d8+3"], "群體療傷術加上角色的施法屬性調整值");
 assert.deepEqual(buildItemRolls("heal").map(roll => roll.fixed), [70]);
 assert.deepEqual(buildItemRolls("wall-of-ice").map(roll => roll.expression), ["10d6"], "之後才發生的傷害不在施法時擲");
-assert.deepEqual(buildItemRolls("conjure-elemental"), [], "元素召喚術沒有施法時擲的骰");
+assert.deepEqual(buildItemRolls("conjure-elemental"), [], "元素顯化沒有施法時擲的骰");
 assert.deepEqual(buildItemRolls("wish"), []);
 assert.deepEqual(buildItemRolls("scorching-ray", { numbers: { saveDc: 13, attackBonus: 5 } }).slice(0, 2).map(roll => roll.expression),
   ["1d20+5", "2d6"], "物品固定的攻擊加值取代角色的法術攻擊");

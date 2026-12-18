@@ -841,7 +841,7 @@ function getClassBaseSpellSpecs(classValue, level) {
 // 子職法術：目前子職內容檔能力的 spells（或依下拉選單的 spellsByChoice，例如大地結社地貌），達到法術的等級才給予。
 // 來源識別碼「subclass-職業-名稱-環階-法術-序號」寫進角色法術清單，名稱為 spellSourceKey 或子職名稱
 // （依選項時接「・選項名稱」），序號為達到等級的法術中的位置；class-id-baseline.json 把關名稱。
-// 較高等級的能力再列出已給予的法術並寫 freeUses（例如龍族術法 18 級「與龍同行」的龍族召喚術）：不另加一筆，
+// 較高等級的能力再列出已給予的法術並寫 freeUses（例如龍族術法 18 級「與龍同行」的龍族喚靈術）：不另加一筆，
 // 只讓原本那筆多出免費施放次數，來源識別碼不變。
 function getSubclassDerivedSpellSpecs() {
   const specs = getSubclassSpellGrantSpecs();

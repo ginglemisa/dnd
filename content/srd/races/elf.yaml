@@ -43,7 +43,7 @@ choice:
         5: [迷蹤步 ◇]
     - value: wood_elf
       name: 木精靈血統
-      quickBuildIntro: 身手矯健，熟悉自然。速度增為 35 呎；學會德魯伊伎倆，3 級大步奔行、5 級行動無蹤。
+      quickBuildIntro: 身手矯健，熟悉自然。速度增為 35 呎；學會德魯伊伎倆，3 級大步奔行、5 級踏雪無痕。
       label: 木精靈
       speed: 35
       spells:
@@ -53,7 +53,7 @@ choice:
       pdf:
         1: [德魯伊伎倆戲法, 速度加５呎]
         3: [大步奔行 ◇]
-        5: [行動無蹤 ◇]
+        5: [踏雪無痕 ◇]
 traits:
   - { id: darkvision, name: 黑暗視覺 }
   - id: elven-lineage

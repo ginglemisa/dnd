@@ -1,7 +1,8 @@
 # yaml-language-server: $schema=../../schema/spell.schema.json
 id: insect-plague
-name: 疫病蟲群
+name: 飛蝗成災
 nameEn: Insect Plague
+formerNames: [ 疫病蟲群 ]
 source: srd
 level: 5
 school: conjuration

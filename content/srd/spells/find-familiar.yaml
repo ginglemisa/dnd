@@ -1,7 +1,8 @@
 # yaml-language-server: $schema=../../schema/spell.schema.json
 id: find-familiar
-name: 獲得魔寵
+name: 尋獲魔寵
 nameEn: Find Familiar
+formerNames: [ 獲得魔寵 ]
 source: srd
 level: 1
 school: conjuration

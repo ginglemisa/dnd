@@ -1,7 +1,8 @@
 # yaml-language-server: $schema=../../schema/spell.schema.json
 id: find-steed
-name: 召喚坐騎
+name: 召來坐騎
 nameEn: Find Steed
+formerNames: [ 召喚坐騎 ]
 source: srd
 level: 2
 school: conjuration
