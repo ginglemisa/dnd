@@ -7,6 +7,7 @@ const path = require("node:path");
 const http = require("node:http");
 const { chromium, devices, webkit } = require("playwright");
 require("./tools/regression-legal-notice");
+const { reloadAsOwner } = require("./tools/regression-workspace");
 const { seedQuickBuild, importQuickBuild } = require("./tools/regression-quick-build");
 
 const TABLETOP_COPY = [
@@ -118,7 +119,7 @@ async function verifyCharacterHome(browser, url) {
     const roleId = new URL(page.url()).searchParams.get("character");
     assert.ok(roleId, "creating a character opens its own route");
     await page.locator(".quick-build-close").click();
-    await page.reload();
+    await reloadAsOwner(page);
     await page.waitForFunction(() => Boolean(window.WorkspaceCharacters?.getActive() && window.onboardingTour));
     assert.equal(await page.locator("#quick-build-wizard.open").count(), 0, "refresh keeps the card without relaunching its wizard");
     assert.equal(new URL(page.url()).searchParams.get("character"), roleId);
@@ -342,7 +343,7 @@ async function verifySubclassHelp(browser, url) {
 
       if (width === 1280) {
         const original = await page.evaluate(() => WorkspaceCharacters.getActive().id);
-        await page.reload();
+        await reloadAsOwner(page);
         await page.waitForFunction(() => window.WorkspaceCharacters?.getActive() && window.onboardingTour);
         await verifySubclassShortcut(page, shortcut, info, "click");
         await page.locator("#utility-menu-toggle").click();
@@ -1785,7 +1786,7 @@ async function verifyTabletopDiceAndKeyStats(browser, url) {
   assert.deepEqual(await keyStats(), ["—", "—"], "closing the tour restores the original values");
   await page.evaluate(() => onboardingTour.start(3, "tabletop"));
   await ready(page, 3);
-  await page.reload();
+  await reloadAsOwner(page);
   await page.waitForFunction(() => window.onboardingTour && window.TabletopMode);
   await page.evaluate(() => TabletopMode.setMode("tabletop", { restoreScroll: false }));
   assert.notEqual((await keyStats())[0], "+2", "reloading mid-tour shows no example initiative");
@@ -1922,7 +1923,7 @@ async function verifyTabletopDiceAndKeyStats(browser, url) {
     toggle.click();
   });
   assert.equal(await page.locator("#dice-roller-fab").evaluate(el => el.classList.contains("dice-roller-fab--announce")), true);
-  await page.reload();
+  await reloadAsOwner(page);
   await page.waitForFunction(() => window.DiceRoller?.isEnabled());
   assert.equal(await page.locator("#dice-roller-fab").evaluate(el => el.classList.contains("dice-roller-fab--announce")), false);
   await page.close();
@@ -3058,7 +3059,7 @@ async function verifyImports(browser, url, viewport = { width: 1280, height: 800
         saveAllFields();
         await flushPendingAutosave();
       });
-      await page.reload();
+      await reloadAsOwner(page);
       await page.waitForFunction(() => window.quickBuild && window.onboardingTour);
       assert.equal(await page.inputValue("#atk-main-name"), "舊角色的自訂攻擊");
     }
@@ -3077,7 +3078,7 @@ async function verifyImports(browser, url, viewport = { width: 1280, height: 800
           effects: [{ name: "效果", text: "說明" }] }], spells: [customSpell("custom-spell-qbcantrip", "快創戲法", 0), customSpell("custom-spell-qblevel1", "快創一環", 1)] });
         await flushPendingAutosave();
       });
-      await page.reload();
+      await reloadAsOwner(page);
       await page.waitForFunction(() => window.quickBuild && window.onboardingTour);
     }
     await seedQuickBuild(page, choices);

@@ -33,4 +33,14 @@ function disableClassPrompts(target) {
   });
 }
 
-module.exports = { gotoWorkspaceSheet, disableClassPrompts };
+// 首頁儲存站主偏好後會移除查詢參數。重載時保留角色、分享片段與原本的 reload 行為。
+async function reloadAsOwner(page) {
+  await page.evaluate(() => {
+    const url = new URL(location.href);
+    url.searchParams.set("analytics", "owner");
+    history.replaceState(history.state, "", url);
+  });
+  return page.reload();
+}
+
+module.exports = { gotoWorkspaceSheet, disableClassPrompts, reloadAsOwner };

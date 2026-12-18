@@ -12,7 +12,7 @@ const http = require("node:http");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
 const { importQuickBuild } = require("./tools/regression-quick-build");
-const { gotoWorkspaceSheet, disableClassPrompts } = require("./tools/regression-workspace");
+const { reloadAsOwner, gotoWorkspaceSheet, disableClassPrompts } = require("./tools/regression-workspace");
 
 // Captured from parser-assisted output at 76a4172, before disconnecting it.
 // Each class row is [mode, minimum level, label, persisted option key].
@@ -5169,7 +5169,7 @@ async function verifyFavoriteActions(browser, url) {
     await finish(viewer);
     assert.equal(await tab(viewer, "favorites").isVisible(), false);
     assert.equal(await tab(viewer, "action").getAttribute("aria-selected"), "true");
-    await viewer.reload();
+    await reloadAsOwner(viewer);
     await viewer.waitForFunction(() => window.SHARE_MODE && TabletopActions.getMode() === "favorites");
     await viewer.close();
 
@@ -5391,7 +5391,7 @@ async function verifyMergedActionUi(browser, url) {
     await viewer.getByRole("button", { name: "完成", exact: true }).click();
     assert.equal(await sharedAttack.count(), 0);
     assert.ok((await viewer.evaluate(() => JSON.parse(collectJsonExportText().text).__tabletopActionPreferences.order.basic)).includes("official:basic:attack"));
-    await viewer.reload();
+    await reloadAsOwner(viewer);
     await viewer.waitForFunction(() => window.SHARE_MODE && TabletopMode.getTabletopActionPreferences().order);
     assert.deepEqual(await viewer.evaluate(() => TabletopMode.getTabletopActionPreferences().order), { action: ["official:basic:attack"] });
     await viewer.close();
@@ -5735,7 +5735,7 @@ async function verifyTabletopSpellPanelLayout(browser, url) {
     await toggle("cantrips").click();
     const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
     assert.equal(await page.evaluate(() => saveAllFields()), true, "the role and selected spells were saved before reloading");
-    await page.reload();
+    await reloadAsOwner(page);
     await page.waitForFunction(() => window.WorkspaceCharacters?.getActive() && document.getElementById("alignment")?.dataset.autosaveBound === "true");
     await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("spells"); });
     await toggle("cantrips").waitFor();
@@ -6060,7 +6060,7 @@ async function verifyCustomSpellScaling(browser, url) {
     ]);
     assert.deepEqual(await page.evaluate(ids => ids.map(id => SpellManagement.addPlayerSpell(id)), spells.map(spell => spell.spellId)), [true, true]);
     assert.equal(await page.evaluate(() => flushPendingAutosave()), true);
-    await page.reload();
+    await reloadAsOwner(page);
     await page.waitForFunction(() => window.WorkspaceCharacters?.getActive() && document.getElementById("alignment")?.dataset.autosaveBound === "true");
     await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("spells"); });
     assert.deepEqual(await page.evaluate(() => UserContent.getSpells()), spells, "scaled spells reload from the library");
@@ -6172,7 +6172,7 @@ async function verifyCustomSpellClassFeatures(browser, url) {
     assert.equal(await page.evaluate(id => collectStateObject()[id], await target.getAttribute("id")), damage);
     assert.equal(await page.evaluate(id => collectShareState().__userContent.spells.some(spell => spell.spellId === id), damage), true);
     assert.equal(await page.evaluate(() => flushPendingAutosave()), true);
-    await page.reload();
+    await reloadAsOwner(page);
     await page.waitForFunction(() => window.WorkspaceCharacters?.getActive() && document.getElementById("alignment")?.dataset.autosaveBound === "true");
     assert.equal(await target.inputValue(), damage, "a custom spell ID survives reloading the character");
     const unknown = "custom-spell-missing-agonizing";
