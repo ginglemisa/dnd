@@ -2744,7 +2744,7 @@
       sources.push({ label: "洞幽燭微（魔能祈喚）", feet: 30 });
     }
     for (const [id, rule] of Object.entries(globalScope.getAllFeatRules?.() || {})) {
-      if (rule.truesight && hasSelectedFeat(id)) sources.push({ label: formatSourceLabel("feat", id), feet: rule.truesight });
+      if (rule.truesight && hasSelectedFeat(id)) sources.push({ label: formatSourceLabel("feat", globalScope.getFeatName?.(id) || id), feet: rule.truesight });
     }
     return sources;
   }
@@ -3108,7 +3108,7 @@
         const proficiencyBonus = hint.text.includes("{熟練") ? getCharacterProficiencyBonus() : null;
         const detail = hint.text.split("{熟練}").join(proficiencyBonus === null ? "「熟練加值」" : String(proficiencyBonus))
           .replace("{熟練十倍}", proficiencyBonus === null ? "「熟練加值 × 10」" : String(proficiencyBonus * 10));
-        return { label: hint.label, detail, featId, ...(hint.hideWhenIncapacitated ? { hiddenWhenIncapacitated: true } : {}),
+        return { label: hint.label === featId ? globalScope.getFeatName(featId) : hint.label, detail, featId, ...(hint.hideWhenIncapacitated ? { hiddenWhenIncapacitated: true } : {}),
           ...(panel === "spells" ? {} : { group: getHintGroupKey(hint.group) }) };
       }))).concat([...(globalScope.UserContent?.getUserFeatHintEntries?.(panel) || []), ...(globalScope.UserContent?.getOptionLibraryHintEntries?.(panel) || [])]
       .filter(filter).map(entry => ({

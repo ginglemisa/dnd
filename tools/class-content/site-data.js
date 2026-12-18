@@ -170,7 +170,7 @@ ${entries.rulesSource}
 
 // 寫入產生檔：publicClasses 為公開內容包（職業資料與 SRD 版），multiclassRules 為公開內容包的兼職規則，privateClasses 為含私人內容包的全部內容（null 時私人資料檔為空檔）；
 // stampIndex 為 true 時一併更新 index.html 的快取版本。內容沒變時不改檔案。回傳有變更的檔名。
-function writeSiteData(publicClasses, { privateClasses = null, privateSpellSource = "", multiclassRules = null, stampIndex = false } = {}) {
+function writeSiteData(publicClasses, { privateClasses = null, privateSource = "", multiclassRules = null, stampIndex = false } = {}) {
   const { source, srdSource } = renderSiteData(publicClasses, multiclassRules);
   const changed = [];
   const html = fs.readFileSync(INDEX_FILE, "utf8");
@@ -178,7 +178,7 @@ function writeSiteData(publicClasses, { privateClasses = null, privateSpellSourc
   if (!html.includes(`<script src="${PRIVATE_OUTPUT_NAME}" defer></script>`)) throw new ContentError(`index.html 應有 <script src="${PRIVATE_OUTPUT_NAME}" defer></script> 標籤`);
   writeIfChanged(OUTPUT_FILE, source, changed);
   writeIfChanged(SRD_OUTPUT_FILE, srdSource, changed);
-  writeIfChanged(PRIVATE_OUTPUT_FILE, privateClasses ? renderPrivateData(privateClasses) + privateSpellSource : PRIVATE_STUB, changed);
+  writeIfChanged(PRIVATE_OUTPUT_FILE, privateClasses ? renderPrivateData(privateClasses) + privateSource : PRIVATE_STUB, changed);
   if (stampIndex && updated !== html) {
     fs.writeFileSync(INDEX_FILE, updated);
     changed.push("index.html");

@@ -255,7 +255,7 @@ function getMissingUnarmedStrikeSourceLabel(key) {
   const [kind, ...rest] = String(key).split(":");
   const id = rest.join(":");
   if (key === "martial-arts") return MONK_UNARMED_NAME;
-  if (kind === "feat") return (window.UserContent?.getFeats?.() || []).find(feat => feat.id === id)?.name || (window.getFeatRules?.(id) ? id : "找不到的來源");
+  if (kind === "feat") return (window.UserContent?.getFeats?.() || []).find(feat => feat.id === id)?.name || (window.getFeatRules?.(id) ? window.getFeatName(id) : "找不到的來源");
   if (kind === "item") return window.MagicItemCatalog?.get?.(id)?.name || id || "找不到的來源";
   return "找不到的來源";
 }

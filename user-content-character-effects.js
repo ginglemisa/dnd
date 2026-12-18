@@ -81,7 +81,7 @@ const createUserCharacterEffects = ({
     const own = session.state.feats.find(feat => feat.id === id);
     if (own) return own.name;
     const rules = globalScope.getFeatRules?.(id);
-    if (rules && rules.source !== "user") return id;
+    if (rules && rules.source !== "user") return globalScope.getFeatName?.(id) || id;
     return MISSING_FEAT_REFERENCE;
   }
   const MISSING_FEAT_REFERENCE = "找不到的自創專長";
@@ -427,7 +427,7 @@ const createUserCharacterEffects = ({
       const seenStateGrants = new Set();
       const sources = (globalScope.getFeatUsageEntries?.() || []).filter(entry => entry.usable).flatMap(entry => {
         const feat = byId.get(entry.value);
-        const source = { kind: "feat", id: entry.value, label: feat?.name || entry.value, ...(!feat ? { builtin: true } : {}) };
+        const source = { kind: "feat", id: entry.value, label: feat?.name || globalScope.getFeatName?.(entry.value) || entry.value, ...(!feat ? { builtin: true } : {}) };
         const result = [];
         // 固定給予不因同一專長重複取得而疊加。
         if (includeStates && !seenStateGrants.has(entry.value)) {
@@ -970,7 +970,7 @@ const createUserCharacterEffects = ({
     const feat = session.state.feats.find(item => item.id === featId);
     if (feat) return feat.spells?.length ? feat : null;
     const rules = globalScope.getFeatRules?.(featId);
-    return rules && rules.source !== "user" && rules.spells?.length ? { id: featId, name: featId, spells: rules.spells, ...(rules.spellAbility ? { spellAbility: rules.spellAbility } : {}) } : null;
+    return rules && rules.source !== "user" && rules.spells?.length ? { id: featId, name: globalScope.getFeatName?.(featId) || featId, spells: rules.spells, ...(rules.spellAbility ? { spellAbility: rules.spellAbility } : {}) } : null;
   }
 
   /** 專長列下面給予法術的玩家選下拉（feat-ui.js 的 syncUserFeatControls、缺項提醒讀；picks 是那一格選的值）；沒有時是空陣列。 */

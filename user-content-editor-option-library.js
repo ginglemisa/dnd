@@ -67,7 +67,7 @@ const createUserEditorOptionLibrary = ({
         .map(item => ({ value: item.id, label: `${item.name}（${classLabel(classId)}）`, user: isUserSubclassId(item.id) })));
     }
     if (kind === "feat") {
-      const builtin = Object.entries(globalScope.getAllFeatRules?.() || {}).filter(([, rules]) => rules?.source !== "user").map(([id]) => ({ value: id, label: id }));
+      const builtin = Object.entries(globalScope.getAllFeatRules?.() || {}).filter(([, rules]) => rules?.source !== "user").map(([id]) => ({ value: id, label: globalScope.getFeatName?.(id) || id }));
       return [...builtin, ...session.state.feats.map(feat => ({ value: feat.id, label: feat.name, user: true }))];
     }
     const races = Object.entries(globalScope.getAllRaceRules?.() || {}).filter(([, rules]) => rules?.source !== "user").map(([id, rules]) => ({ value: id, label: rules.name }));

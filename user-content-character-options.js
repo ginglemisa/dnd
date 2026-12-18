@@ -459,7 +459,7 @@ const createUserCharacterOptions = ({
     if (attach.kind === "feat") {
       const custom = session.state.feats.find(feat => feat.id === attach.id);
       if (!globalScope.getFeatRules?.(attach.id)) return { status: "missing", kind: "feat", name: attach.id };
-      const name = custom?.name || attach.id;
+      const name = custom?.name || globalScope.getFeatName?.(attach.id) || attach.id;
       return { status: "ok", kind: "feat", name, label: `專長「${name}」`, user: Boolean(custom) };
     }
     const race = globalScope.getRaceRules?.(attach.id);

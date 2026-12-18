@@ -1,0 +1,18 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "feat-names.schema.json",
+  "title": "本機專長名稱覆蓋（以既有專長 ID 為鍵）",
+  "type": "object",
+  "additionalProperties": {
+    "type": "object",
+    "required": ["name"],
+    "additionalProperties": false,
+    "properties": {
+      "name": { "$ref": "#/definitions/name" },
+      "nameEn": { "$ref": "#/definitions/name" }
+    }
+  },
+  "definitions": {
+    "name": { "type": "string", "pattern": "^\\S(?:[^\\r\\n]*\\S)?$", "not": { "pattern": "[<>\\r\\n]" } }
+  }
+}

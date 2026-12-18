@@ -553,11 +553,12 @@
         }
       }
       let companion = null;
-      const companionChoice = context.specs.find(spec => spec.key === "travel-companion")?.restChoice;
+      const companionSpec = context.specs.find(spec => spec.key === "travel-companion");
+      const companionChoice = companionSpec?.restChoice;
       if (companionChoice) {
         const section = createElement("fieldset", "tabletop-rest-choice");
-        section.appendChild(createElement("legend", "", "最佳旅伴"));
-        const use = restCheck(section, "套用最佳旅伴");
+        section.appendChild(createElement("legend", "", companionSpec.label));
+        const use = restCheck(section, `套用${companionSpec.label}`);
         const label = createElement("label", "app-dialog__number-field", "此專長提升的屬性");
         const ability = document.createElement("select");
         ability.dataset.stateTransient = "true";

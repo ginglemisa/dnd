@@ -1082,6 +1082,30 @@ function createReferencePanel({ header, body }, english) {
   content.className = "spell-version__srd-body";
   if (english) panel.lang = "en";
   for (const paragraph of body.trim().split(/\n{2,}/)) {
+    // 純文字表格以標題獨立一行，接著是以 Tab 分欄的欄名及各列。
+    if (paragraph.includes("\t")) {
+      const [caption, ...lines] = paragraph.split("\n");
+      const rows = lines.map(line => line.split("\t"));
+      if (!caption.includes("\t") && rows.length >= 2 && rows[0].length > 1 && rows.every(row => row.length === rows[0].length)) {
+        const table = document.createElement("table");
+        table.className = "spell-srd-table";
+        table.createCaption().textContent = caption;
+        const head = table.createTHead().insertRow();
+        for (const label of rows[0]) {
+          const th = document.createElement("th");
+          th.scope = "col";
+          th.textContent = label;
+          head.appendChild(th);
+        }
+        const tbody = table.createTBody();
+        for (const cells of rows.slice(1)) {
+          const row = tbody.insertRow();
+          for (const cell of cells) row.insertCell().textContent = cell;
+        }
+        content.appendChild(table);
+        continue;
+      }
+    }
     const p = document.createElement("p");
     p.innerText = paragraph;
     content.appendChild(p);
@@ -1092,7 +1116,7 @@ function createReferencePanel({ header, body }, english) {
 
 // 預設顯示網站版。公開 SRD 版第一次切換時才載入，私人查閱版隨私人包提供。
 // 沒有網站版時直接顯示第一份查閱文字。onChange 供內容改變後重排視窗。
-function createContentVersionView({ renderSite, loadSrd, references, spell = false, onChange = null }) {
+function createContentVersionView({ renderSite, loadSrd, references, spell = false, phb = spell, onChange = null }) {
   const view = document.createElement("div");
   view.className = "spell-version";
   const versions = [];
@@ -1142,7 +1166,7 @@ function createContentVersionView({ renderSite, loadSrd, references, spell = fal
     addSrdVersion("srd", spell ? "SRD" : "SRD 版");
     if (spell && renderSite) addSrdVersion("en", "原文", true);
   }
-  for (const [key, label] of [["reference", spell ? "PHB" : "中文直譯"], ["referenceEn", spell ? "原文" : "英文原文"]]) {
+  for (const [key, label] of [["reference", phb ? "PHB" : "中文直譯"], ["referenceEn", phb ? "原文" : "英文原文"]]) {
     const text = references?.[key];
     if (text?.body.trim()) versions.push([key, label, createReferencePanel(text, key === "referenceEn")]);
   }

@@ -27,9 +27,9 @@ const { renderSpellSources, renderPrivateSpells, writeSpellData } = require("./s
 const { loadContent } = require("./class-content/load");
 const { checkIdBaseline } = require("./class-content/id-baseline");
 const { writeSiteData } = require("./class-content/site-data");
-const { loadFeats } = require("./feat-content/load");
-const { checkFeatIdBaseline } = require("./feat-content/id-baseline");
-const { writeFeatData } = require("./feat-content/site-data");
+const { loadFeats, loadPrivateFeatNames } = require("./feat-content/load");
+const { checkFeatIdBaseline, checkPrivateFeatIdBaseline } = require("./feat-content/id-baseline");
+const { renderPrivateFeatText, writeFeatData } = require("./feat-content/site-data");
 const { loadBackgrounds } = require("./background-content/load");
 const { checkBackgroundIdBaseline } = require("./background-content/id-baseline");
 const { writeBackgroundData } = require("./background-content/site-data");
@@ -200,14 +200,17 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
   const publicContent = loadContent({ packs: ["srd"], spells: publicSpells });
   const { classes: publicClasses, multiclassRules: publicMulticlassRules } = publicContent;
   const { classes, multiclassRules } = includePrivate ? loadContent({ packs, spells }) : publicContent;
-  const feats = loadFeats({ includePrivate });
-  const backgrounds = loadBackgrounds(publicClasses, feats, { includePrivate });
+  const publicFeats = loadFeats();
+  const feats = includePrivate ? loadFeats({ includePrivate, publicFeats }) : publicFeats;
+  const privateFeatNames = includePrivate ? loadPrivateFeatNames(feats) : {};
+  const backgrounds = loadBackgrounds(publicClasses, publicFeats, { includePrivate });
   const races = loadRaces({ includePrivate });
   checkReservedUserPrefix({ classes, feats, backgrounds, races, bestiary: bestiary.creatures, magicItems: magicItems.items });
   checkReservedUserSpellPrefix(spells);
-  checkFeatSpells(feats, publicSpells);
+  checkFeatSpells(publicFeats, publicSpells);
+  if (includePrivate) checkFeatSpells(feats, spells);
   // 快速創角僅依公開職業驗證與產生，私人子職和兼職補充另寫入本機的私人資料檔。
-  const quickBuild = loadQuickBuild(publicClasses, backgrounds, races, feats);
+  const quickBuild = loadQuickBuild(publicClasses, backgrounds, races, publicFeats);
   const idProblems = [
     ...checkRuleIdBaseline(reference, core, quickBuild, { update: updateIdBaseline }),
     ...checkEquipmentIdBaseline(equipment, { update: updateIdBaseline }),
@@ -215,7 +218,8 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
     ...checkBestiaryIdBaseline(bestiary, { update: updateIdBaseline }),
     ...checkSpellIdBaseline(spells, { update: updateIdBaseline, includePrivate }),
     ...checkIdBaseline(classes, { update: updateIdBaseline, includePrivate }),
-    ...checkFeatIdBaseline(feats, { classes: publicClasses, races, backgrounds }, { update: updateIdBaseline }),
+    ...checkFeatIdBaseline(publicFeats, { classes: publicClasses, races, backgrounds }, { update: updateIdBaseline }),
+    ...(includePrivate ? checkPrivateFeatIdBaseline(feats, { update: updateIdBaseline }) : []),
     ...checkBackgroundIdBaseline(backgrounds, { update: updateIdBaseline }),
     ...checkRaceIdBaseline(races, { update: updateIdBaseline })
   ];
@@ -226,7 +230,7 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
   bestiary.warnings.forEach(warning => log(`警告：${warning}`));
   // 上線建置（--stamp-version）或 --public-only 時私人資料檔為空檔。
   const privateClasses = includePrivate ? classes : null;
-  checkStateGrants(publicClasses, feats, publicSpells);
+  checkStateGrants(publicClasses, publicFeats, publicSpells);
   if (privateClasses) checkStateGrants(privateClasses, feats, spells);
   const changed = [
     ...writeReferenceData(publicClasses, { stampIndex: stampVersion }),
@@ -235,8 +239,9 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
     ...writeMagicItemData(magicItems, { stampIndex: stampVersion }),
     ...writeBestiaryData(bestiary, { stampIndex: stampVersion }),
     ...writeSpellData(publicSpells, { stampIndex: stampVersion }),
-    ...writeSiteData(publicClasses, { privateClasses, privateSpellSource: privateClasses ? renderPrivateSpells(spells, privateNames) : "", multiclassRules: publicMulticlassRules, stampIndex: stampVersion }),
-    ...writeFeatData(feats, { stampIndex: stampVersion }),
+    ...writeSiteData(publicClasses, { privateClasses, multiclassRules: publicMulticlassRules, stampIndex: stampVersion,
+      privateSource: privateClasses ? renderPrivateSpells(spells, privateNames) + renderPrivateFeatText(feats, privateFeatNames) : "" }),
+    ...writeFeatData(publicFeats, { stampIndex: stampVersion }),
     ...writeBackgroundData(backgrounds, publicClasses, { stampIndex: stampVersion }),
     ...writeRaceData(races, { stampIndex: stampVersion })
   ];

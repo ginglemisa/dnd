@@ -97,12 +97,21 @@
   function humanOriginFeatOptions() {
     return Object.entries(window.getAllFeatRules?.() || {})
       .filter(([, rule]) => rule.type === "origin" && rule.source !== "user")
-      .map(([id, rule]) => ({ value: id, label: window.formatContentSourceName(id, rule.source) }));
+      .map(([id, rule]) => ({ value: id, label: window.formatContentSourceName(window.getFeatName(id), rule.source) }));
   }
 
   // 戰鬥風格專長（專長內容檔 type: style）的專長 ID，依專長選單順序。
   function fightingStyleFeatIds() {
     return Object.entries(window.getAllFeatRules?.() || {}).filter(([, rule]) => rule.type === "style" && rule.source !== "user").map(([id]) => id);
+  }
+
+  // 技能或工具沿用原草稿格式。只有指定工具清單的專長限制可選項目。
+  function humanFeatTraining(id) {
+    if (id === "熟習") return { count: 3, label: "技能或工具", key: "skilled", feature: "靈活人才：熟習" };
+    const rules = window.getFeatRules?.(id);
+    if (!rules?.toolOptions) return null;
+    return { count: rules.grants.tools, label: "工具", tools: rules.toolOptions, key: "feat:" + id,
+      feature: "靈活人才：" + window.getFeatName(id) };
   }
 
   function humanOriginFeatValues() {
@@ -303,7 +312,6 @@
   function levelOneFeatureNames(key) {
     return (LEVEL_ONE_FEATURE_INTROS[key] || []).map(({ id }) => levelOneFeatureName(key, id));
   }
-  const FIGHTING_STYLE_INTROS = recommendations.fightingStyleIntros;
   const WEAPON_MASTERY_SUMMARIES = recommendations.weaponMasterySummaries;
   const ALIGNMENT_DESCRIPTIONS = recommendations.alignmentDescriptions;
   const MAIN_HAND_NOTES = recommendations.mainHandNotes;
@@ -350,10 +358,12 @@
   const RACE_SIZE_HEIGHTS = recommendations.sizeHeights;
   const RACE_SIZE_NOTE = "兩者主要差在身高，照你想像中的角色選就好；移動速度和能背多重都一樣。";
   const KNOWN_PROFICIENCY_NOTE = "標示「已熟練」的技能你已經會了（例如來自背景），再選也不會更強，建議換別的。";
-  const ORIGIN_FEAT_BLURBS = recommendations.originFeatBlurbs;
+  function featIntro(id) {
+    return window.getFeatText?.(id)?.quickBuildIntro || recommendations.originFeatBlurbs[id] || recommendations.fightingStyleIntros[id] || "";
+  }
   function backgroundFeatBlurb(feat) {
     if (feat?.spellList) return `學 2 個${CLASS_LABELS[feat.spellList]}戲法和 1 個一環法術，任何職業都能施展。`;
-    return ORIGIN_FEAT_BLURBS[feat?.id] || "";
+    return featIntro(feat?.id);
   }
   const BACKGROUND_TOOL_COPY = {
     賭具: {
@@ -758,13 +768,14 @@
       (humanFeatOptions.cantrips || []).filter(Boolean).forEach(name => addRaceSpell(target, key, name, "cantrip", 1, spellFeature));
       (humanFeatOptions.levelOneSpells || []).filter(Boolean).forEach(name => addRaceSpell(target, key, name, 1, 1, spellFeature));
     }
-    if (key === "human" && options.feat === "熟習") {
+    const training = key === "human" && humanFeatTraining(options.feat);
+    if (training) {
       const proficiencies = Array.isArray(humanFeatOptions.proficiencies) ? humanFeatOptions.proficiencies : [];
       proficiencies.forEach(value => {
         const [type, name] = String(value).split(":");
-        if (type === "skill" && SKILL_OPTIONS.includes(name)) addDerivedAcquisition(target, "skills", { id: `race:human:skilled:skill:${name}`, name, sourceType: "race", sourceId: key, source: { ...source, feature: "靈活人才：熟習", dataFile: "feats.js" }, content: { proficiency: "skill" } });
-        const allTools = TOOL_OPTIONS.concat(GAME_TOOL_OPTIONS, INSTRUMENT_TOOL_OPTIONS);
-        if (type === "tool" && allTools.includes(name)) addDerivedAcquisition(target, "tools", { id: `race:human:skilled:tool:${name}`, name, sourceType: "race", sourceId: key, source: { ...source, feature: "靈活人才：熟習", dataFile: "equipment-notes.js" }, content: { proficiency: "tool" } });
+        if (!training.tools && type === "skill" && SKILL_OPTIONS.includes(name)) addDerivedAcquisition(target, "skills", { id: `race:human:skilled:skill:${name}`, name, sourceType: "race", sourceId: key, source: { ...source, feature: "靈活人才：熟習", dataFile: "feats.js" }, content: { proficiency: "skill" } });
+        const allTools = training.tools || TOOL_OPTIONS.concat(GAME_TOOL_OPTIONS, INSTRUMENT_TOOL_OPTIONS);
+        if (type === "tool" && allTools.includes(name)) addDerivedAcquisition(target, "tools", { id: `race:human:${training.key}:tool:${name}`, name, sourceType: "race", sourceId: key, source: { ...source, feature: training.feature, dataFile: "equipment-notes.js" }, content: { proficiency: "tool" } });
       });
     }
     // 種族法術：血統法術、血統的自選戲法（來源記為血統的草稿值），再加種族特質的法術（來源記為特質名稱）。
@@ -935,7 +946,7 @@
     if (!toolChoices) target.choices.backgroundToolChoice = null;
     const backgroundTool = toolChoices ? (toolChoices.includes(target.choices.backgroundToolChoice) ? target.choices.backgroundToolChoice : null) : background.rules.tool.fixed;
     // 專長名稱（例如「魔法學徒（牧師）」）與裝備原文會存進草稿的取得項目，須與既有草稿逐字相同。
-    const featName = background.text.feat;
+    const featName = background.text.draftFeat ?? background.text.feat;
     target.selections.background = {
       id: key, label: background.rules.name, source,
       content: { skills, feat: featName, tool: backgroundTool, adjustableAbilities: abilities, abilityBonuses: structuredClone(target.choices.backgroundAbilityBonuses) }
@@ -1538,9 +1549,13 @@
         if (!Array.isArray(featOptions.cantrips) || featOptions.cantrips.length !== 2 || featOptions.cantrips.some(name => !name) || new Set(featOptions.cantrips).size !== 2) pending.push("魔法學徒的 2 個不同戲法");
         if (!Array.isArray(featOptions.levelOneSpells) || featOptions.levelOneSpells.length !== 1 || !featOptions.levelOneSpells[0]) pending.push("魔法學徒的 1 個一環法術");
       }
-      if (options.feat === "熟習") {
+      const training = humanFeatTraining(options.feat);
+      if (training) {
         const proficiencies = Array.isArray(featOptions.proficiencies) ? featOptions.proficiencies : [];
-        if (proficiencies.length !== 3 || proficiencies.some(value => !value) || new Set(proficiencies).size !== 3) pending.push("熟習的 3 項不同技能或工具");
+        const allowed = training.tools?.map(name => "tool:" + name);
+        if (proficiencies.length !== training.count || proficiencies.some(value => !value || (allowed && !allowed.includes(value))) || new Set(proficiencies).size !== training.count) {
+          pending.push(window.getFeatName(options.feat) + "的 " + training.count + " 項不同" + training.label);
+        }
       }
     }
     return pending;
@@ -1689,7 +1704,7 @@
     const magic = draft.choices.backgroundMagic;
     const cantrips = spellOptions("cantrips");
     const levelOne = spellOptions("1");
-    body.innerHTML = `<h3>${backgroundName(draft.choices.background)}：選擇法術</h3><p class="quick-build-lead">起源專長「${escapeHtml(presetBackground(draft.choices.background)?.rules.feat.id || "")}」讓你學會這些法術。</p>${optionNote("戲法：小型法術，想用幾次就用幾次。\n一環法術：效果較強，每次長休（休息 8 小時）後可以免費施放 1 次。\n施法要靠哪項屬性，會在步驟 3 決定；按「查看」可以看法術效果。")}<div class="quick-build-spell-layout"><div class="quick-build-spell-fields">${spellSelect("quick-build-cantrip-1", "戲法 1", cantrips, magic.cantrips[0], magic.cantrips[1])}${spellSelect("quick-build-cantrip-2", "戲法 2", cantrips, magic.cantrips[1], magic.cantrips[0])}${spellSelect("quick-build-level-one", "一環法術", levelOne, magic.levelOneSpells[0])}</div></div>`;
+    body.innerHTML = `<h3>${backgroundName(draft.choices.background)}：選擇法術</h3><p class="quick-build-lead">起源專長「${escapeHtml(window.getFeatName(presetBackground(draft.choices.background)?.rules.feat.id))}」讓你學會這些法術。</p>${optionNote("戲法：小型法術，想用幾次就用幾次。\n一環法術：效果較強，每次長休（休息 8 小時）後可以免費施放 1 次。\n施法要靠哪項屬性，會在步驟 3 決定；按「查看」可以看法術效果。")}<div class="quick-build-spell-layout"><div class="quick-build-spell-fields">${spellSelect("quick-build-cantrip-1", "戲法 1", cantrips, magic.cantrips[0], magic.cantrips[1])}${spellSelect("quick-build-cantrip-2", "戲法 2", cantrips, magic.cantrips[1], magic.cantrips[0])}${spellSelect("quick-build-level-one", "一環法術", levelOne, magic.levelOneSpells[0])}</div></div>`;
     body.querySelectorAll("[data-spell-field]").forEach(select => {
       select.addEventListener("change", event => updateBackgroundSpells(event.currentTarget));
     });
@@ -1761,8 +1776,15 @@
     return `<section class="quick-build-choice-panel"><h4>魔法學徒選項</h4><p class="quick-build-option-note">選一個職業的法術列表，從中學 2 個戲法和 1 個一環法術。</p><div class="quick-build-spell-fields"><div class="quick-build-field"><label for="quick-build-human-spell-class">法術列表</label><select id="quick-build-human-spell-class" data-human-spell-class><option value="">請選擇</option><option value="cleric"${spellClass === "cleric" ? " selected" : ""}${blockedSpellClass === "cleric" ? " disabled" : ""}>牧師${blockedSpellClass === "cleric" ? "（背景已選）" : ""}</option><option value="druid"${spellClass === "druid" ? " selected" : ""}>德魯伊</option><option value="wizard"${spellClass === "wizard" ? " selected" : ""}${blockedSpellClass === "wizard" ? " disabled" : ""}>法師${blockedSpellClass === "wizard" ? "（背景已選）" : ""}</option></select></div>${humanMagicSpellSelect("quick-build-human-cantrip-1", "戲法 1", cantrips, selectedCantrips[0], selectedCantrips[1])}${humanMagicSpellSelect("quick-build-human-cantrip-2", "戲法 2", cantrips, selectedCantrips[1], selectedCantrips[0])}${humanMagicSpellSelect("quick-build-human-level-one", "一環法術", levelOne, featOptions.levelOneSpells?.[0] || "")}</div></section>`;
   }
 
-  function mixedProficiencySelect(index, selected, excluded, acquiredSkills, acquiredTools) {
-    const options = [`<option value="">請選擇</option>`, `<option disabled>--------- 技能 ---------</option>`]
+  function mixedProficiencySelect(index, selected, excluded, acquiredSkills, acquiredTools, toolOptions) {
+    const toolOption = name => {
+      const value = `tool:${name}`;
+      const peerDuplicate = excluded.includes(value);
+      const sources = duplicateSourceLabels("tools", name, "race");
+      if (acquiredTools.has(name)) sources.push(raceName(draft.choices.race) || "種族");
+      return `<option value="tool:${escapeHtml(name)}"${selected === value ? " selected" : ""}${peerDuplicate ? " disabled" : ""}${sources.length && !peerDuplicate ? ' class="quick-build-known-option"' : ""}>工具：${escapeHtml(name)}${peerDuplicate ? "（本頁已選）" : sources.length ? `（${escapeHtml(sources.join("、"))}已熟練）` : ""}</option>`;
+    };
+    const groups = toolOptions ? toolOptions.map(toolOption) : [`<option disabled>--------- 技能 ---------</option>`]
       .concat(SKILL_OPTIONS.map(name => {
         const value = `skill:${name}`;
         const peerDuplicate = excluded.includes(value);
@@ -1771,21 +1793,10 @@
         return `<option value="skill:${escapeHtml(name)}"${selected === value ? " selected" : ""}${peerDuplicate ? " disabled" : ""}${sources.length && !peerDuplicate ? ' class="quick-build-known-option"' : ""}>技能：${escapeHtml(skillOptionLabel(name))}${peerDuplicate ? "（本頁已選）" : sources.length ? `（${escapeHtml(sources.join("、"))}已熟練）` : ""}</option>`;
       }))
       .concat(`<option disabled>--------- 工具 ---------</option>`)
-      .concat(TOOL_OPTIONS.map(name => {
-        const value = `tool:${name}`;
-        const peerDuplicate = excluded.includes(value);
-        const sources = duplicateSourceLabels("tools", name, "race");
-        if (acquiredTools.has(name)) sources.push(raceName(draft.choices.race) || "種族");
-        return `<option value="tool:${escapeHtml(name)}"${selected === value ? " selected" : ""}${peerDuplicate ? " disabled" : ""}${sources.length && !peerDuplicate ? ' class="quick-build-known-option"' : ""}>工具：${escapeHtml(name)}${peerDuplicate ? "（本頁已選）" : sources.length ? `（${escapeHtml(sources.join("、"))}已熟練）` : ""}</option>`;
-      }))
+      .concat(TOOL_OPTIONS.map(toolOption))
       .concat(`<option disabled>--------- 賭具與樂器 ---------</option>`)
-      .concat(GAME_TOOL_OPTIONS.concat(INSTRUMENT_TOOL_OPTIONS).map(name => {
-        const value = `tool:${name}`;
-        const peerDuplicate = excluded.includes(value);
-        const sources = duplicateSourceLabels("tools", name, "race");
-        if (acquiredTools.has(name)) sources.push(raceName(draft.choices.race) || "種族");
-        return `<option value="tool:${escapeHtml(name)}"${selected === value ? " selected" : ""}${peerDuplicate ? " disabled" : ""}${sources.length && !peerDuplicate ? ' class="quick-build-known-option"' : ""}>工具：${escapeHtml(name)}${peerDuplicate ? "（本頁已選）" : sources.length ? `（${escapeHtml(sources.join("、"))}已熟練）` : ""}</option>`;
-      }));
+      .concat(GAME_TOOL_OPTIONS.concat(INSTRUMENT_TOOL_OPTIONS).map(toolOption));
+    const options = [`<option value="">請選擇</option>`, ...groups];
     const selectId = `quick-build-human-skilled-${index}`;
     const selectedValue = String(selected || "");
     const selectedSkill = selectedValue.startsWith("skill:") ? selectedValue.slice("skill:".length) : "";
@@ -1794,13 +1805,14 @@
     return `<div class="quick-build-field"><label for="${selectId}">熟練項目 ${index + 1}</label><div class="quick-build-field-control"><select id="${selectId}" data-human-skilled>${options.join("")}</select>${detailButton}</div></div>`;
   }
 
-  function renderHumanSkilledFeatOptions() {
+  function renderHumanSkilledFeatOptions(training) {
+    const name = window.getFeatName(draft.choices.raceOptions.feat);
     const featOptions = isPlainObject(draft.choices.raceOptions.featOptions) ? draft.choices.raceOptions.featOptions : {};
-    const selected = Array.isArray(featOptions.proficiencies) ? featOptions.proficiencies.slice(0, 3) : [];
-    while (selected.length < 3) selected.push("");
-    const acquiredSkills = new Set((draft.acquisitions.skills || []).filter(item => item.source?.feature !== "靈活人才：熟習").map(item => item.name));
-    const acquiredTools = new Set((draft.acquisitions.tools || []).filter(item => item.source?.feature !== "靈活人才：熟習").map(item => item.name));
-    return `<section class="quick-build-choice-panel"><h4>熟習選項</h4><p class="quick-build-option-note">選 3 項不同的技能或工具。標示「已熟練」的你已經會了，再選也不會更強。</p><div class="quick-build-race-options">${selected.map((value, index) => mixedProficiencySelect(index, value, selected.filter((_, other) => other !== index), acquiredSkills, acquiredTools)).join("")}</div></section>`;
+    const selected = Array.isArray(featOptions.proficiencies) ? featOptions.proficiencies.slice(0, training.count) : [];
+    while (selected.length < training.count) selected.push("");
+    const acquiredSkills = new Set((draft.acquisitions.skills || []).filter(item => item.source?.feature !== training.feature).map(item => item.name));
+    const acquiredTools = new Set((draft.acquisitions.tools || []).filter(item => item.source?.feature !== training.feature).map(item => item.name));
+    return `<section class="quick-build-choice-panel"><h4>${escapeHtml(name)}選項</h4><p class="quick-build-option-note">選 ${training.count} 項不同的${training.label}。標示「已熟練」的你已經會了，再選也不會更強。</p><div class="quick-build-race-options">${selected.map((value, index) => mixedProficiencySelect(index, value, selected.filter((_, other) => other !== index), acquiredSkills, acquiredTools, training.tools)).join("")}</div></section>`;
   }
 
   function renderRaceOptions(body) {
@@ -1834,8 +1846,9 @@
     if (raceSkillTrait(key)) fields.push(raceSelect("skill", `${raceSkillTrait(key).name}：多熟練 1 項技能`, raceSkillChoices(key), { disabled: backgroundSkills, note: KNOWN_PROFICIENCY_NOTE }));
     const cantripChoice = selected?.cantripChoice;
     if (cantripChoice) fields.push(raceSelectWithDetail("cantrip", `${selected.label}：自選 1 個${CLASS_LABELS[cantripChoice.spellList]}戲法`, SpellCatalog.getSpells(cantripChoice.spellList, "cantrips", NO_USER_SPELLS).map(spell => spell.spellId), { showSpellView: true, formatOption: spellNameZh, note: `戲法是小型法術，想用幾次就用幾次。每次長休後，可以換成別的${CLASS_LABELS[cantripChoice.spellList]}戲法。` }));
-    if (key === "human") fields.push(raceFeatSelect("靈活人才：選 1 個起源專長", originFeats, { disabled: backgroundFeats, note: ORIGIN_FEAT_BLURBS[options.feat] || "起源專長是角色一開始就擁有的特殊能力。不知道選什麼的話，推薦「熟習」。" }));
-    const humanFeatPanel = key === "human" && options.feat === "魔法學徒" ? renderHumanMagicFeatOptions() : key === "human" && options.feat === "熟習" ? renderHumanSkilledFeatOptions() : "";
+    if (key === "human") fields.push(raceFeatSelect("靈活人才：選 1 個起源專長", originFeats, { disabled: backgroundFeats, note: featIntro(options.feat) || "起源專長是角色一開始就擁有的特殊能力。不知道選什麼的話，推薦「熟習」。" }));
+    const training = key === "human" && humanFeatTraining(options.feat);
+    const humanFeatPanel = key === "human" && options.feat === "魔法學徒" ? renderHumanMagicFeatOptions() : training ? renderHumanSkilledFeatOptions(training) : "";
     // 歌利亞的祖源能力說明：所選血統選項的種族頁文字（純文字）。
     const ancestryOption = key === "goliath" ? raceChoiceOption(key, options) : null;
     const ancestryDetail = ancestryOption ? window.getRaceText?.(key)?.options?.[ancestryOption.value] : "";
@@ -1881,7 +1894,7 @@
     if (key === "human") {
       const featOptions = isPlainObject(options.featOptions) ? options.featOptions : {};
       const featName = options.feat === "魔法學徒" && MAGIC_INITIATE_SPELL_CLASSES.has(featOptions.spellClass)
-        ? `魔法學徒（${CLASS_LABELS[featOptions.spellClass]}）`
+        ? `${window.getFeatName(options.feat)}（${CLASS_LABELS[featOptions.spellClass]}）`
         : humanOriginFeatLabel(options.feat || "");
       const lines = [...basics, `技能熟練：${options.skill || ""}`, "長休後獲得英雄激勵（可重擲自己剛擲的一顆骰子）", `起源專長：${featName}`];
       if (options.feat === "魔法學徒") {
@@ -1889,7 +1902,7 @@
         lines.push(`戲法：${(featOptions.cantrips || []).map(spellNameZh).filter(Boolean).join("、")}`);
         lines.push(`一環法術：${(featOptions.levelOneSpells || []).map(spellNameZh).filter(Boolean).join("、")}`);
       }
-      if (options.feat === "熟習") {
+      if (humanFeatTraining(options.feat)) {
         const groups = { skill: [], tool: [] };
         (featOptions.proficiencies || []).filter(Boolean).forEach(value => {
           const [type, name] = String(value).split(":");
@@ -2474,7 +2487,7 @@
     if (definition.fightingStyle) {
       const mainHand = draft.selections.classEquipment?.content?.loadout?.mainHand;
       const styleLead = `選一種你擅長的戰鬥方式，依你主要用的武器來挑。不確定就選「防禦」。${mainHand ? `\n你的主手武器：${mainHand}` : ""}`;
-      panels.push(`<section class="quick-build-choice-panel"><h4>戰鬥風格</h4>${optionNote(styleLead)}<div class="quick-build-field"><label class="sr-only" for="quick-build-fighting-style">戰鬥風格</label><div class="quick-build-field-control"><select id="quick-build-fighting-style" data-level-one-fighting-style><option value="">請選擇</option>${fightingStyleFeatIds().map(id => `<option value="${escapeHtml(id)}"${choices.fightingStyle === id ? " selected" : ""}>${escapeHtml(id)}</option>`).join("")}</select><button type="button" class="quick-build-spell-view" data-fighting-style-view${choices.fightingStyle ? "" : " disabled"}>查看</button></div>${optionNote(FIGHTING_STYLE_INTROS[choices.fightingStyle])}</div></section>`);
+      panels.push(`<section class="quick-build-choice-panel"><h4>戰鬥風格</h4>${optionNote(styleLead)}<div class="quick-build-field"><label class="sr-only" for="quick-build-fighting-style">戰鬥風格</label><div class="quick-build-field-control"><select id="quick-build-fighting-style" data-level-one-fighting-style><option value="">請選擇</option>${fightingStyleFeatIds().map(id => `<option value="${escapeHtml(id)}"${choices.fightingStyle === id ? " selected" : ""}>${escapeHtml(window.getFeatName(id))}</option>`).join("")}</select><button type="button" class="quick-build-spell-view" data-fighting-style-view${choices.fightingStyle ? "" : " disabled"}>查看</button></div>${optionNote(featIntro(choices.fightingStyle))}</div></section>`);
     }
     if (definition.invocations) {
       const selected = choices.invocations?.[0] || "";
@@ -2646,7 +2659,7 @@
     const pending = content.pendingChoices || [];
     const classOptionLabel = LEVEL_ONE_DEFINITIONS[draft.choices.class]?.classOption?.options
       ?.find(option => option.id === content.classOption)?.label;
-    const optionSummary = [classOptionLabel, content.fightingStyle, ...(content.invocations || []).map(id => ELDRITCH_INVOCATION_OPTIONS.find(option => option.id === id)?.label || id)]
+    const optionSummary = [classOptionLabel, window.getFeatName(content.fightingStyle), ...(content.invocations || []).map(id => ELDRITCH_INVOCATION_OPTIONS.find(option => option.id === id)?.label || id)]
       .filter(Boolean).join("、");
     const summaryRow = (label, value) => {
       const text = String(value ?? "").trim();
@@ -2750,7 +2763,7 @@
         spellClass = draft.choices.raceOptions?.featOptions?.spellClass || "";
       }
       const classLabel = MAGIC_INITIATE_SPELL_CLASSES.has(spellClass) ? CLASS_LABELS[spellClass] : "";
-      return classLabel ? `${featId}（${classLabel}，${sourceLabel}${gainedAt}）` : `${item.name}（${sourceLabel}${gainedAt}）`;
+      return `${window.getFeatName(featId)}（${classLabel ? classLabel + "，" : ""}${sourceLabel}${gainedAt}）`;
     }).join("、");
   }
 
@@ -2773,7 +2786,7 @@
     });
     const languageSummary = [selectedLanguages === "無" ? "" : selectedLanguages, ...fixedSpecialLanguages].filter(Boolean).join("\n") || "無";
     const levelOneOptions = [classOption, ...invocations].filter(Boolean).join("、") || "無";
-    const fightingStyle = levelOne.fightingStyle || "無";
+    const fightingStyle = window.getFeatName(levelOne.fightingStyle) || "無";
     const weaponMasteries = (levelOne.weaponMasteries || []).map(name => {
       const { simple, martial } = weaponMasteryCatalog();
       const mastery = [...simple, ...martial].find(weapon => weapon.名稱 === name)?.精通;
@@ -4072,7 +4085,7 @@
     settleSpellPrepareDecision(false);
     content.classList.toggle("is-rich-text", Boolean(detail?.html));
     if (detail?.feat) {
-      content.innerHTML = getFeatDescriptionHtml(detail.feat);
+      renderFeatDescription(content, detail.feat);
     } else if (detail?.html) {
       content.innerHTML = decorateDndConditionTips(detail.html);
     } else if (detail) {

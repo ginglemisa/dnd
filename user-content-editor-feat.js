@@ -784,7 +784,7 @@ const createUserEditorFeat = ({
       if (requireText(fields.name, name, "名稱不能只有空白。")) {
         if (!cleanItemName(name)) flag(`名稱請填 1～${LIMITS.name} 字。`, fields.name);
         // 同名只在這裡擋（存檔與匯入照常接受）。
-        else if (isBuiltInFeatName(name)) flag("已有同名的內建專長，請換一個名稱。", fields.name);
+        else if (isBuiltInFeatName(name, existing?.name)) flag("已有同名的內建專長，請換一個名稱。", fields.name);
         else if (session.state.feats.some(feat => feat.id !== existing?.id && feat.name === name)) flag("資料庫裡已有同名的自創專長，請換一個名稱。", fields.name);
       }
       const type = fields.type.value;

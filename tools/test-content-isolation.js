@@ -7,6 +7,8 @@ const { build } = require("./build");
 const { loadSpells } = require("./spell-content/load");
 const { renderSpellSources } = require("./spell-content/site-data");
 const { loadContent } = require("./class-content/load");
+const { loadFeats } = require("./feat-content/load");
+const { renderFeatData, renderPrivateFeatText } = require("./feat-content/site-data");
 const { renderSiteData, PRIVATE_OUTPUT_NAME, PRIVATE_STUB } = require("./class-content/site-data");
 
 const root = path.resolve(__dirname, "..");
@@ -16,6 +18,39 @@ const snapshot = () => Object.fromEntries(fs.readdirSync(root)
   .filter(name => name.endsWith(".generated.js") && name !== PRIVATE_OUTPUT_NAME)
   .map(name => [name, hash(read(name))]));
 
+// 以虛構資料覆蓋一筆公開專長、再新增一筆，沒有私人包的環境也可測。
+function checkFeatReplacements() {
+  const publicFeats = loadFeats();
+  const privateDir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "feat-pack-"));
+  const readPack = () => loadFeats({ includePrivate: true, publicFeats, privateDir });
+  const write = (name, data) => fs.writeFileSync(path.join(privateDir, name), JSON.stringify(data));
+  const sample = { source: "private", type: "origin", name: "測試專長", nameEn: "Test",
+    effects: [{ name: "測試", text: "測試效果" }], quickBuildIntro: "測試簡介",
+    reference: { body: "測試譯文" }, referenceEn: { body: "Test text" } };
+  try {
+    write("replace.yaml", { ...sample, id: "警覺" });
+    assert.throws(readPack, /重複/);
+    write("replace.yaml", { ...sample, id: "警覺", replaces: true });
+    write("extra.yaml", { ...sample, id: "test-extra", name: "新增測試", nameEn: "Extra", replaces: true });
+    assert.throws(readPack, /replaces/);
+    write("extra.yaml", { ...sample, id: "test-extra", name: "新增測試", nameEn: "Extra" });
+    const merged = readPack();
+    assert.equal(merged.size, publicFeats.size + 1);
+    assert.throws(() => renderFeatData(merged), /私人專長/);
+    const source = renderPrivateFeatText(merged, {}) + renderFeatData(publicFeats);
+    const result = require("node:vm").runInNewContext(source + "\n[featRules, privateFeatText]");
+    assert.deepEqual(Object.keys(result[0]), [...merged.keys()]);
+    assert.equal(result[0]["警覺"].grants, undefined);
+    assert.equal(result[0]["警覺"].source, "private");
+    assert.equal(result[1]["test-extra"].referenceEn.body, "Test text");
+    assert.ok(publicFeats.get("警覺").grants);
+  } finally {
+    for (const file of ["replace.yaml", "extra.yaml"]) fs.rmSync(path.join(privateDir, file), { force: true });
+    fs.rmdirSync(privateDir);
+  }
+}
+
+checkFeatReplacements();
 build({ quiet: true });
 const local = snapshot();
 const localPrivate = hash(read(PRIVATE_OUTPUT_NAME));
@@ -25,6 +60,7 @@ try {
   assert.equal(hash(read(PRIVATE_OUTPUT_NAME)), hash(PRIVATE_STUB), "公開版須清空私人檔案");
   // 兩次建置若都誤用了私人資料，仍須比對僅讀公開來源的結果。
   const spells = loadSpells();
+  assert.equal(local["feat-content.generated.js"], hash(renderFeatData(loadFeats({ includePrivate: false }))), "專長產物須只含公開內容");
   const { classes, multiclassRules } = loadContent({ packs: ["srd"], spells });
   const expected = { spell: renderSpellSources(spells), class: renderSiteData(classes, multiclassRules) };
   for (const [key, { source, srdSource }] of Object.entries(expected)) {
@@ -35,4 +71,4 @@ try {
   build({ quiet: true });
 }
 assert.equal(hash(read(PRIVATE_OUTPUT_NAME)), localPrivate, "本機資料須完整還原");
-console.log("公開法術、職業、查閱內容與私人檔隔離檢查通過。");
+console.log("公開法術、專長、職業、查閱內容與私人檔隔離檢查通過。");

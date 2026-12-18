@@ -727,10 +727,11 @@ const createUserValidateLibrary = ({
     return { ...feat, ...extras };
   }
 
-  // 內建專長的 ID 就是名稱；自訂專長（source: user）掛進 featRules 時鍵是 user-feat-…，不會和名稱相撞。
-  function isBuiltInFeatName(name) {
+  // 編輯器檢查內建 ID 與本機譯名。已存在的自創專長即使和新譯名相同，仍可保留原名。
+  function isBuiltInFeatName(name, existingName) {
     const rules = typeof featRules === "undefined" ? null : featRules;
-    return Boolean(rules && Object.hasOwn(rules, name) && rules[name]?.source !== "user");
+    if (rules && Object.hasOwn(rules, name) && rules[name]?.source !== "user") return true;
+    return name !== existingName && typeof privateFeatText !== "undefined" && Object.values(privateFeatText).some(text => text.name === name);
   }
 
   const featTextLength = feat => feat.effects.reduce((total, effect) => total + effect.text.length, 0);

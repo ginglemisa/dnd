@@ -2,6 +2,7 @@
 // 會寫進存檔、分享網址、快速創角草稿或跑團偏好，不見或改名就讓建置失敗。
 "use strict";
 const path = require("path");
+const fs = require("fs");
 const { ROOT } = require("../content/site-sources");
 const { compareBaseline } = require("../content/baseline");
 const { backgroundFeatName } = require("../background-content/site-data");
@@ -49,4 +50,17 @@ function checkFeatIdBaseline(feats, { classes, races, backgrounds }, { update = 
   return compareBaseline(BASELINE_FILE, current, CATEGORIES, { update });
 }
 
-module.exports = { checkFeatIdBaseline };
+function checkPrivateFeatIdBaseline(feats, { update = false } = {}) {
+  const file = path.join(ROOT, "content", "private", "feat-id-baseline.json");
+  const entries = [...feats.values()].filter(feat => feat.source === "private");
+  if (!entries.length && !fs.existsSync(file)) return [];
+  return compareBaseline(file, {
+    feats: entries.map(feat => feat.id).sort(),
+    featFields: [],
+    draftNames: entries.filter(feat => feat.type !== "general").map(feat => feat.id).sort(),
+    actionKeys: entries.flatMap(feat => (feat.actions || []).map(action => action.key)).sort(),
+    resourceKeys: entries.flatMap(feat => feat.resource ? [feat.resource.key] : []).sort()
+  }, CATEGORIES, { update });
+}
+
+module.exports = { checkFeatIdBaseline, checkPrivateFeatIdBaseline };

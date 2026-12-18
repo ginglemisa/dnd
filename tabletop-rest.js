@@ -194,9 +194,9 @@ const createTabletopRest = (globalScope, session, {
     }
     let temporaryHp = kind === "longRest" ? 0 : session.combatState.temporaryHp;
     if (selection.companion) {
-      const choice = context.specs.find(spec => spec.key === "travel-companion")?.restChoice;
+      const companion = context.specs.find(spec => spec.key === "travel-companion");
       const { ability, amount } = selection.companion;
-      if (!choice?.abilities.includes(ability) || !Number.isSafeInteger(amount) || amount < 0 || amount > 999) return fail("請設定最佳旅伴的屬性與臨時 HP（0～999）。");
+      if (!companion?.restChoice?.abilities.includes(ability) || !Number.isSafeInteger(amount) || amount < 0 || amount > 999) return fail(`請設定${companion?.label || "最佳旅伴"}的屬性與臨時 HP（0～999）。`);
       temporaryHp = amount;
     }
     const controls = [...updates].map(([id, checked]) => ({ control: document.getElementById(id), checked }));

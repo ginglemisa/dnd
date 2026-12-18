@@ -18,7 +18,16 @@
   /** 背景的顯示文字（backgroundText：屬性、專長、技能提示框 HTML、工具、裝備 A／B、描述）；自創背景的背景頁由 user-content.js 用 DOM 組。 */
   function getBackgroundText(background) {
     const text = typeof backgroundText === "undefined" ? null : backgroundText;
-    return text && Object.hasOwn(text, background) ? text[background] : null;
+    if (!text || !Object.hasOwn(text, background)) return null;
+    const entry = text[background];
+    if (typeof privateFeatText === "undefined") return entry;
+    const rules = getBackgroundRules(background);
+    const id = rules?.feat?.id;
+    // 背景專長可能附帶職業法表。快速創角的取得名稱仍用原值。
+    if (id && rules.source !== "user" && Object.hasOwn(privateFeatText, id)) {
+      return { ...entry, draftFeat: entry.feat, feat: getFeatName(id) + entry.feat.slice(id.length) };
+    }
+    return entry;
   }
 
   // 內容來源標籤：內容檔（背景、專長等）source 為 extended（本站另外撰寫）標「擴充」；srd 不加標籤。
@@ -78,11 +87,12 @@
 
   /** 專長的顯示文字（featText：選單文字、說明 HTML、純文字說明、PDF 專長欄各行、跑團動作說明）。 */
   function getFeatText(feat) {
+    if (typeof privateFeatText !== "undefined" && Object.hasOwn(privateFeatText, feat)) return privateFeatText[feat];
     const text = typeof featText === "undefined" ? null : featText;
     return text && Object.hasOwn(text, feat) ? text[feat] : null;
   }
 
-  /** 專長的顯示名稱：內建專長的 ID 就是名稱；角色卡上的自訂專長（user-content.js）ID 是 user-feat-…，名稱在 featText.name。 */
+  /** 專長顯示名稱可來自本機譯名或自創作品。角色、草稿和規則判斷一律沿用 ID。 */
   function getFeatName(feat) {
     return getFeatText(feat)?.name || String(feat ?? "");
   }
@@ -1760,7 +1770,7 @@
       const maximum = userUses(resource.uses, level);
       if (maximum < 1) return;
       const shortRest = resource.recover.short === 0 ? null : resource.recover.short;
-      addUses(resource.key, resource.label, maximum, recoveryNoteFor(maximum, shortRest), shortRest);
+      addUses(resource.key, resource.label === featId ? getFeatName(featId) : resource.label, maximum, recoveryNoteFor(maximum, shortRest), shortRest);
     });
     // 選項庫的次數資源（21.37，user-content.js）：角色符合掛的位置的庫；key <庫 ID>-r，用量在跑團 builtInResourceUsage。
     (globalScope.UserContent?.getOptionLibraryResourceSpecs?.({ proficiency, abilityModifierOf }) || []).forEach(spec => {
@@ -1799,7 +1809,7 @@
       recovery: Object.freeze({ shortRest: null, longRest: "grant" })
     }));
     if (options.hasTravelCompanion) resources.push({
-      key: "travel-companion", label: "最佳旅伴", kind: "restChoice",
+      key: "travel-companion", label: getFeatName("最佳旅伴"), kind: "restChoice",
       target: Object.freeze({ type: "state", key: "temporaryHp" }),
       restChoice: Object.freeze({ when: "either", effect: "temporaryHp", level,
         abilities: Object.freeze(["wis", "cha"]) })

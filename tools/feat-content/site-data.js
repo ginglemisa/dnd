@@ -29,9 +29,10 @@ function featRules(feat) {
     ...(feat.prerequisite?.spellcasting ? { spellcasting: true } : {}),
     ...(feat.grantsSpellcasting ? { grantsSpellcasting: true } : {}),
     ...(feat.grants ? { grants: JSON.parse(JSON.stringify(feat.grants)) } : {}),
+    ...(feat.toolOptions ? { toolOptions: feat.toolOptions } : {}),
     ...(feat.stateGrants ? { stateGrants: feat.stateGrants } : {}),
     // 次數資源：形狀同角色卡自訂專長（user-content-character-effects.js 的 toFeatRules），character-rules.js 的 getCharacterResourceSpecs 讀。
-    ...(feat.resource ? { resource: { key: feat.resource.key, label: feat.resource.label || feat.id, uses: { ...feat.resource.uses },
+    ...(feat.resource ? { resource: { key: feat.resource.key, label: feat.resource.label || feat.name || feat.id, uses: { ...feat.resource.uses },
       recover: { short: feat.resource.recover.short } } } : {}),
     ...(feat.skillChoice ? { skillChoice: {
       count: feat.skillChoice.count,
@@ -77,8 +78,10 @@ const afterParagraphs = effect => effect.after === undefined ? [] : [].concat(ef
 // 效果的純文字（跑團動作說明、快速創角草稿）：內容、「·」清單、空一行的補充段落。
 const effectPlain = effect => plain(`${effect.text}${(effect.list || []).map(item => `\n·${item}`).join("")}${afterParagraphs(effect).map(paragraph => `\n\n${paragraph}`).join("")}`);
 
-function featText(feat) {
+function featText(feat, names) {
   const where = feat.file;
+  const name = names?.name || feat.id;
+  const english = names?.nameEn ? ` <small class="user-work-name-en" lang="en" data-creature-links="off">${escapeHtml(names.nameEn)}</small>` : "";
   // 類別：選單與 PDF 的簡稱、說明副標的全名。
   const type = featTypeLabel(feat.type);
   if (!type) throw new ContentError(`${where}：專長類別「${feat.type}」沒有 character-rules.js 的顯示名稱`);
@@ -95,13 +98,15 @@ function featText(feat) {
       + afterParagraphs(effect).map(paragraph => spacer + `<div>${inline(paragraph, at)}</div>`).join("");
   }).join("") + (notice ? spacer + `<div class="feat-expansion-notice">${escapeHtml(notice)}</div>` : "");
   const effects = new Map(feat.effects.map(effect => [effect.name, effect]));
+  const pdf = feat.pdf && (name === feat.id || feat.source === "private") ? [...feat.pdf] : [contentSourceName(name, "", [type.short]), ...(feat.pdf || []).slice(1)];
   return {
-    label: contentSourceName(feat.id, feat.source, [type.short]),
+    ...names,
+    label: contentSourceName(name, feat.source, [type.short]),
     ...(feat.companion ? { companion: { guidance: feat.companion.guidance, notes: feat.companion.notes } } : {}),
-    html: `<div class="feat-desc-title">${escapeHtml(feat.id)}</div><div class="feat-desc-subtitle">${escapeHtml(subtitle)}</div><div class="feat-desc-body">${body}</div>`,
-    plain: [feat.id, subtitle, "", feat.effects.map(effect => `${effect.name}：${effectPlain(effect)}`).join("\n\n"), ...(notice ? ["", notice] : [])].join("\n"),
+    html: `<div class="feat-desc-title">${escapeHtml(name)}${english}</div><div class="feat-desc-subtitle">${escapeHtml(subtitle)}</div><div class="feat-desc-body">${body}</div>`,
+    plain: [name, subtitle, "", feat.effects.map(effect => `${effect.name}：${effectPlain(effect)}`).join("\n\n"), ...(notice ? ["", notice] : [])].join("\n"),
     // PDF 不列來源標籤。
-    pdf: feat.pdf ? [...feat.pdf] : [contentSourceName(feat.id, "", [type.short])],
+    pdf,
     // 跑團說明：一個效果時只有內容；列多個效果時每段寫「名稱：內容」，段落之間空一行。
     actions: Object.fromEntries((feat.actions || []).map(action => {
       const names = actionEffectNames(action);
@@ -111,7 +116,23 @@ function featText(feat) {
   };
 }
 
+function renderPrivateFeatText(feats, names) {
+  const entries = Object.entries(names).map(([id, entry]) => [id, featText(feats.get(id), entry)]);
+  const rules = [];
+  for (const [id, feat] of feats) {
+    if (feat.source !== "private") continue;
+    const { name, nameEn, reference, referenceEn, quickBuildIntro } = feat;
+    entries.push([id, { ...featText(feat, { name, nameEn }), reference, referenceEn, quickBuildIntro }]);
+    rules.push([id, featRules(feat)]);
+  }
+  const text = entries.length ? "\nconst privateFeatText = " + JSON.stringify(Object.fromEntries(entries)) + ";\n" : "";
+  if (!rules.length) return text;
+  const data = { order: [...feats.keys()], rules: Object.fromEntries(rules) };
+  return text + "const privateFeatData = " + JSON.stringify(data) + ";\n";
+}
+
 function renderFeatData(feats) {
+  if ([...feats.values()].some(feat => feat.source === "private")) throw new ContentError("公開專長產物不可包含私人專長");
   const ids = [...feats.keys()];
   const rules = Object.fromEntries(ids.map(id => [id, featRules(feats.get(id))]));
   const text = Object.fromEntries(ids.map(id => [id, featText(feats.get(id))]));
@@ -119,9 +140,13 @@ function renderFeatData(feats) {
   const source = `// ${OUTPUT_NAME}：由 npm run build 從 content/srd/feats 的專長內容檔產生，請勿手動修改。
 // featRules：各專長的結構化規則（類別、來源、可否重複、先決條件、技能熟練選擇、給予（grants）、給予法術（spells、spellAbility）、次數資源、跑團動作的 key／分頁／名稱／等級／扣次數／骰式），依專長選單順序。
 // featText：建置組好的顯示文字（label 選單文字、html 說明、plain 純文字說明、pdf PDF 專長欄各行、actions 跑團動作說明）。
-const featRules = {
+const featRules = (() => {
+  const rules = {
 ${entries(rules)}
-};
+  };
+  if (typeof privateFeatData === "undefined") return rules;
+  return Object.fromEntries(privateFeatData.order.map(id => [id, privateFeatData.rules[id] || rules[id]]));
+})();
 
 const featText = {
 ${entries(text)}
@@ -148,4 +173,4 @@ function writeFeatData(feats, { stampIndex = false } = {}) {
   return changed;
 }
 
-module.exports = { renderFeatData, writeFeatData };
+module.exports = { renderFeatData, renderPrivateFeatText, writeFeatData };

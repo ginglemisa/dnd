@@ -30,7 +30,12 @@
 
   const isToolItem = item => item.startsWith(TOOL_PREFIX);
   // 名額收不收這個項目：skills 為 null 表示任何技能；工具只有 orTool 的名額收。
-  const accepts = (slot, item) => isToolItem(item) ? slot.orTool === true : slot.skills === null || slot.skills.has(item);
+  function accepts(slot, item) {
+    if (!isToolItem(item)) return slot.skills === null || slot.skills.has(item);
+    if (!slot.orTool) return false;
+    if (!slot.toolOptions || item.startsWith(TOOL_PREFIX + "new:")) return true;
+    return slot.toolOptions.includes(item.slice(item.indexOf(":", TOOL_PREFIX.length) + 1));
+  }
   // 填名額的先後：可選範圍小的先填，只收工具的最先、技能或工具都收的最後。
   const slotBreadth = slot => slot.toolOnly ? 0 : slot.orTool ? Infinity : slot.skills === null ? 1000 : slot.skills.size;
 
@@ -198,7 +203,10 @@
         const group = userGroup("userEither", source);
         for (let index = 0; index < skills.choose; index += 1) eitherFeats.push({ group, skills: toSkillSet(skills.from) });
       } else if (skills?.choose) addSlots(skillSlots, userGroup("userSkill", source), skills.choose, { skills: toSkillSet(skills.from) });
-      if (Number.isInteger(grants.tools)) addSlots(skillSlots, userGroup("userTool", source), grants.tools, { skills: new Set(), orTool: true, toolOnly: true });
+      if (Number.isInteger(grants.tools)) {
+        const toolOptions = source.kind === "feat" ? globalScope.getFeatRules?.(source.id)?.toolOptions : null;
+        addSlots(skillSlots, userGroup("userTool", source), grants.tools, { skills: new Set(), orTool: true, toolOnly: true, toolOptions });
+      }
       const expertise = grants.expertise;
       if (Array.isArray(expertise)) expertise.forEach(skill => addSlots(expertiseSlots, userGroup("userNamedExpertise", source), 1, { skills: new Set([skill]) }));
       else if (expertise?.choose) addSlots(expertiseSlots, userGroup("userExpertise", source), expertise.choose, { skills: toSkillSet(expertise.from) });

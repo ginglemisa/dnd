@@ -98,6 +98,10 @@
 
 只想替換既有 SRD 法術的中英文名稱時，在 `content/private/spell-names.yaml` 以法術 ID 為鍵，每筆填寫 `name` 與 `nameEn`，格式見[名稱覆蓋 schema](schema/spell-names.schema.json)。本機建置沿用原 ID、規則和查閱文字，公開名稱仍可搜尋與讀取。私人譯名更動時，將先前的中文名稱保留在同一筆的 `formerNames` 清單，供舊存檔使用。移除對應項目後重新建置即可還原。新增名稱不計入私人法術數量，也不需要更新 ID 基準。公開建置不讀取此檔。
 
+本機新增或完整替換專長時，每筆在 `content/private/feats/` 放一份 [專長 YAML](schema/feat.schema.json)，使用 `source: private`，填好 `name`、`nameEn`、網站版效果、`reference.body` 譯文與 `referenceEn.body` 原文。整筆替換要沿用公開 ID 與類別，標記 `replaces: true`，保留仍適用的動作和資源 key。新增 ID 用小寫英文、數字和連字號。另以 `content/private/feat-id-baseline.json` 檢查私人 ID。私人專長只寫進私人包，公開版仍讀原本的公開條目。
+
+本機只要替換既有專長的名稱，在 `content/private/feat-names.yaml` 以原專長 ID 為鍵，填寫 `name`，有英文名時可加 `nameEn`，見[專長名稱 schema](schema/feat-names.schema.json)。專長的原中文名就是 ID，角色、分享和快速創角草稿仍用原值，不需更新基準。名稱覆蓋保留原來源、效果與先決條件，不會新增專長。移除該筆後重新建置即可還原，沒有覆蓋項目時可刪檔或填 `{}`。公開建置略過此檔。
+
 職業與子職給予的法術可用 `ritualOnly: true` 限制該來源只能以儀式施放，並用 `castAbility` 指定施法屬性。
 
 每次啟動狀態時重新選擇的效果使用 `stateChoice`。同一狀態的各組選擇分別以能力 ID 與選項 ID 存入角色，結束狀態時一併清除。休息後改選並保留的選項沿用 `options` 與 `changeOn`。

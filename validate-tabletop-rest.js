@@ -6,7 +6,7 @@ const path = require("node:path");
 const http = require("node:http");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
-const { gotoWorkspaceSheet } = require("./tools/regression-workspace");
+const { reloadAsOwner, gotoWorkspaceSheet } = require("./tools/regression-workspace");
 
 // 手機底部抽屜滑入、或視窗換成下一步的內容時，位置還在動：先等有限的動畫跑完、再等連續兩幀的位置都相同，
 // 然後在同一幀量完所有元素（root 本身，或 root 底下符合 selector 的元素），回傳 [{ x, y, width, height }]。
@@ -29,6 +29,64 @@ function stableRects(locator, selector = "") {
     }
     return JSON.parse(previous);
   }, selector);
+}
+
+// 用公開專長配虛構譯名，切回公開版也能用同一組 ID 還原。
+async function verifyPrivateFeatNames(browser, url) {
+  const { loadFeats, loadPrivateFeatNames } = require("./tools/feat-content/load");
+  const { renderPrivateFeatText } = require("./tools/feat-content/site-data");
+  const feats = loadFeats({ includePrivate: false });
+  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "feat-names-"));
+  const file = path.join(dir, "names.yaml");
+  const read = data => {
+    fs.writeFileSync(file, JSON.stringify(data));
+    return loadPrivateFeatNames(feats, file);
+  };
+  const title = { name: "測試休息專長", nameEn: "Rest Test" };
+  let fixture;
+  try {
+    assert.deepEqual(loadPrivateFeatNames(feats, file), {});
+    assert.throws(() => read({ 未知專長: title }), /未知專長/);
+    assert.throws(() => read({ 警覺: { name: "熟習" } }), /重複/);
+    assert.throws(() => read({ 警覺: title, 熟習: title }), /重複/);
+    assert.throws(() => read({ 警覺: { ...title, type: "general" } }), /type/);
+    fixture = renderPrivateFeatText(feats, read({ 最佳旅伴: title, 強韌體魄: { name: "測試起源" } }));
+  } finally {
+    fs.rmSync(file, { force: true });
+    fs.rmdirSync(dir);
+  }
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  try {
+    await page.route("**/class-content.private.generated.js*", route => route.fulfill({ contentType: "text/javascript; charset=utf-8", body: fixture }));
+    await gotoWorkspaceSheet(page, url);
+    const key = "feat-choice-fighter-level-4";
+    const result = await page.evaluate(async key => {
+      window.onboardingTour?.finish?.();
+      applyStateObject({ class: "fighter", level: "4", wis: "14", race: "orc", background: "fieldhand", [key]: "最佳旅伴" });
+      const saved = collectStateObject();
+      const shared = collectShareState();
+      const text = getFeatText("最佳旅伴");
+      const option = document.getElementById(key).selectedOptions[0];
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("resources");
+      return [saved[key], shared[key], option.text, text.html, text.pdf, getBackgroundText("fieldhand"), await encodeStateToHash(shared)];
+    }, key);
+    const [saved, shared, option, html, pdf, background, hash] = result;
+    assert.deepEqual([saved, shared], ["最佳旅伴", "最佳旅伴"]);
+    assert.match(option, /測試休息專長/);
+    assert.match(html, /測試休息專長.*Rest Test/);
+    assert.deepEqual(pdf, ["測試休息專長(通用)", ...feats.get("最佳旅伴").pdf.slice(1)]);
+    assert.equal(background.feat, "測試起源");
+    assert.equal(background.draftFeat, "強韌體魄");
+    await page.locator('[data-rest="shortRest"]').click();
+    await page.getByLabel("套用測試休息專長").waitFor();
+    fixture = "";
+    await page.goto("about:blank");
+    await page.goto(url + hash);
+    await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
+    assert.equal(await page.locator("#" + key).inputValue(), "最佳旅伴");
+    assert.equal(await page.evaluate(() => getFeatName("最佳旅伴")), "最佳旅伴");
+  } finally { await page.close(); }
 }
 
 // 公開子職目前只有 changeOn: rest，以合成子職走內建能力的驗證、渲染與休息流程。
@@ -192,6 +250,7 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
+    await verifyPrivateFeatNames(browser, url);
     await verifyBuiltInLongRestChoice(browser, url);
     await verifyStateChoices(browser, url);
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
@@ -859,7 +918,7 @@ async function main() {
     assert.equal(await page.evaluate(() => TabletopMode.collectState().temporaryHp), 11);
     // Wait for the existing autosave rather than forcing a save in the test.
     await page.waitForFunction(hp => JSON.parse(getStoredCharacterAutosave() || "{}").hp === hp, healedHp);
-    await page.reload();
+    await reloadAsOwner(page);
     await page.waitForFunction(() => window.TabletopMode?.getBuiltInResourceSpent("wizard-arcane-recovery") === 1);
     assert.equal(await page.locator("#lifedicen").inputValue(), "2", "rest dice survive autosave");
     assert.equal(await page.evaluate(() => TabletopMode.collectState().temporaryHp), 11, "companion survives autosave");
@@ -886,7 +945,7 @@ async function main() {
       const saved = JSON.parse(getStoredCharacterAutosave() || "{}");
       return saved["high-elf-cantrip"] === "mage-hand" && saved.concentrationSpellId === "" && saved.temporaryHp === 14;
     });
-    await page.reload();
+    await reloadAsOwner(page);
     await page.waitForFunction(() => document.getElementById("alignment")?.dataset.autosaveBound === "true"
       && document.getElementById("high-elf-cantrip")?.value === "mage-hand");
     assert.equal(await page.evaluate(() => TabletopMode.getConcentrationSpellId()), "", "cleared concentration survives autosave");

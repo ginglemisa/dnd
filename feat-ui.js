@@ -563,7 +563,9 @@ function syncFeatChoiceSelectOptions(select, keepValue = select?.value || "", sp
   if (!select || !spec) return;
   const value = select.value;
   const desired = getFeatChoiceOptions(spec).filter(option => !isFeatHiddenFromMenu(option.value, keepValue));
-  if (spec.userClassFeat && keepValue && !desired.some(option => option.value === keepValue)) {
+  // 公開版暫缺私人專長時也要保留來源欄位，讓角色回到有該內容的版本後能還原。
+  const missing = keepValue && !window.getFeatRules?.(keepValue);
+  if (keepValue && (missing || spec.userClassFeat) && !desired.some(option => option.value === keepValue)) {
     const rule = window.getFeatRules?.(keepValue);
     const label = rule ? `${window.getFeatName(keepValue)}（類別不符）` : "找不到原先選擇的專長";
     const user = rule?.source === "user";
@@ -785,7 +787,7 @@ function showFeatChoiceDetail(select, trigger) {
   if (!select.value) return;
   const content = document.createElement("div");
   content.className = "output feat-choice-detail";
-  content.innerHTML = getFeatDescriptionHtml(select.value);
+  renderFeatDescription(content, select.value);
   const popup = document.getElementById("skillPopup");
   const popupParent = popup.parentElement;
   window.AppDialog.showContent({
@@ -1250,7 +1252,7 @@ function updateFeatDesc(selectId, descId) {
   if (unmet) select.setAttribute("aria-describedby", warningId);
   else select.removeAttribute("aria-describedby");
   const row = select.closest("#feats-area > .form-row");
-  const html = (unmet ? getFeatEligibilityWarningHtml(warningId, unmet) : "") + getFeatDescriptionHtml(select.value, row);
+  const warning = unmet ? getFeatEligibilityWarningHtml(warningId, unmet) : "";
   // 自訂專長玩家選的下拉放在方框內部、說明下方：說明另放一層，只換那一層，下拉不重建（焦點與選的值不受影響）。
   const controls = row ? getUserFeatControls(row) : null;
   if (controls) {
@@ -1260,11 +1262,11 @@ function updateFeatDesc(selectId, descId) {
       content.className = "feat-desc-content";
       el.replaceChildren(content);
     }
-    setCharacterHtml(content, html);
+    renderFeatDescription(content, select.value, row, warning);
     if (controls.parentNode !== el) el.appendChild(controls);
     window.BestiaryViewer?.linkCreatureNames?.(content);
   } else {
-    setCharacterHtml(el, html);
+    renderFeatDescription(el, select.value, row, warning);
     // 自訂專長說明的 {生物名稱}（5c）。
     window.BestiaryViewer?.linkCreatureNames?.(el);
   }
@@ -1301,6 +1303,22 @@ function getFeatDescriptionHtml(featId, row = null) {
   template.innerHTML = html;
   template.content.querySelectorAll("span.skill-tip").forEach(tip => tip.replaceWith(createFeatureRuleTip(tip.dataset.skill)));
   return decorateDndConditionTips(template.innerHTML);
+}
+
+// 標題與資格警告在分頁外。角色重算時保留正在閱讀的版本。
+const featReferenceViews = new WeakMap();
+function renderFeatDescription(container, id, row = null, warning = "") {
+  const references = window.getFeatText?.(id);
+  const html = warning + getFeatDescriptionHtml(id, row);
+  const previous = featReferenceViews.get(container);
+  if (previous && previous.html === html && previous.references === references && previous.view.parentNode === container) return;
+  featReferenceViews.delete(container);
+  setCharacterHtml(container, html);
+  if (!references?.reference) return;
+  const body = container.querySelector(".feat-desc-body");
+  const view = createContentVersionView({ references, phb: true, renderSite: site => site.appendChild(body) });
+  container.appendChild(view);
+  featReferenceViews.set(container, { html, references, view });
 }
 
 function updateFeatControlStates() {
