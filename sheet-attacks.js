@@ -1,3 +1,21 @@
+// 跑團的武器強化跟著物品走。未連結物品欄的手持欄位只能用原手別及名稱辨識。
+function getSpellWeaponTarget(hand) {
+  if (hand !== "main" && hand !== "off") return null;
+  const slot = hand + "Hand";
+  const weaponName = document.getElementById(slot)?.value;
+  const weapon = weaponName && getWeaponOrShieldByName(weaponName);
+  if (!weapon || getEquipmentRuleName(weapon) === "盾牌" || isUnarmedHandChoice(getEquipmentRuleName(weapon))
+    || window.MagicItemCatalog?.resolveEquipmentName(weaponName)) return null;
+  const weaponUid = window.Inventory?.entries().find(entry => entry.slot === slot)?.uid || "";
+  return { weaponHand: hand, weaponName, weaponUid };
+}
+
+function matchesSpellWeapon(cast, hand) {
+  const current = getSpellWeaponTarget(hand);
+  return Boolean(current && cast.weaponName === current.weaponName && (cast.weaponUid
+    ? cast.weaponUid === current.weaponUid : !current.weaponUid && cast.weaponHand === hand));
+}
+
 // 動作命中傷害
 // options.shillelaghHand：跑團模式依橡棍術持續效果指定生效的一手（null 為不生效）；沒給時依角色卡的「☐橡棍術」。
 // options.magicEffects：要用的魔法物品效果（荒野形態傳 TabletopMode.getMagicEffects()，依變身時每一格的選擇）；沒給時是目前全部生效的物品。
@@ -74,6 +92,15 @@ function calculateHandAttacks(options = {}) {
     const effectAttack = getEffectAttackBonuses(magicEffects, isRanged, {
       ability, meleeWeapon: getWeaponDefinition(weapon)?.kind === "melee", sources: options.effectSources
     });
+    const cast = options.concentrationCast;
+    const buff = cast?.weaponHand && window.SpellCatalog.getWeaponBuff(cast.spellId, cast.effectiveLevel);
+    if (buff && matchesSpellWeapon(cast, hand.key)
+      && window.SpellCatalog.getSelectableCastDamageTypes(cast.spellId).includes(cast.damageType)) {
+      const label = window.SpellCatalog.getSpell(cast.spellId).nameZh;
+      effectAttack.attack += buff.bonus;
+      effectAttack.sources.push({ label, attack: buff.bonus, damage: 0 });
+      effectAttack.extraDamage.push({ label, dice: buff.formula, type: cast.damageType });
+    }
     const magicAttack = (magicHand?.attack || 0) + effectAttack.attack;
     const magicDamage = (magicHand?.damage || 0) + effectAttack.damage;
     // 箭術（遠程命中 +2）寫在專長內容檔的給予，算在效果來源的攻擊加值裡。

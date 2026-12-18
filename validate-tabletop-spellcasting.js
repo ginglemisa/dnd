@@ -239,7 +239,8 @@ const castableCantripIds = spells
   .filter(spell => spell.level === 0 && catalog.canCastFromTabletop(spell.spellId))
   .map(spell => spell.spellId);
 assertSameValues(catalog.tabletopDamageCantripIds, expectedCantripIds, "戲法白名單必須恰好為指定 13 個");
-assertSameValues(castableCantripIds, [...expectedCantripIds, "true-strike"], "傷害戲法與真擊術可顯示施法按鈕");
+assertSameValues(castableCantripIds, [...expectedCantripIds, "true-strike", "dancing-lights", "guidance", "resistance"],
+  "傷害戲法、真擊術和沒有擲骰結果的專注戲法可顯示施法按鈕");
 assert.equal(
   spells.filter(spell => spell.level > 0 && catalog.canCastFromTabletop(spell.spellId)).length,
   312,

@@ -16,7 +16,7 @@ const DICE = /^\d+d(?:4|6|8|10|12|20|100)(?:\+\d+)?$/;
 // 回傳 Map（法術 ID → 內容，依環階再依 ID 排序）。
 function loadSpells({ includePrivate = false } = {}) {
   const errors = [];
-  const validate = createSchemaValidators(["spell"]).spell;
+  const validate = createSchemaValidators(["bestiary", "spell"]).spell;
   const byId = new Map();
   const packs = includePrivate ? ["srd", "private"] : ["srd"];
   for (const pack of packs) for (const file of listYaml(path.join(CONTENT_DIR, pack, "spells"))) {
@@ -57,7 +57,36 @@ function checkPersistentEffect(spell, where, errors) {
   }
 }
 
+function checkSummon(spell, where, errors) {
+  const summon = spell.site?.summon;
+  if (!summon) return;
+  const forms = new Set(summon.forms.map(form => form.id));
+  if (forms.size !== summon.forms.length) errors.push(`${where}：召喚物形態 ID 重複`);
+  if (!spell.site.body.includes(summon.name)) errors.push(`${where}：網站版說明缺少召喚物名稱「${summon.name}」，無法連結資料卡`);
+  const entries = new Set();
+  for (const section of ["traits", "actions", "bonusActions", "reactions"]) {
+    for (const entry of summon[section] || []) {
+      const at = `${where} site.summon.${section} ${entry.id}`;
+      if (entries.has(entry.id)) errors.push(`${at}：條目 ID 重複`);
+      entries.add(entry.id);
+      for (const id of entry.only || []) if (!forms.has(id)) errors.push(`${at}：未定義形態「${id}」`);
+      for (const [, index] of entry.text.matchAll(/\{cast:outcome-(\d+)\}/g)) {
+        const outcome = spell.site.outcomes?.[Number(index) - 1];
+        if (!outcome || outcome.autoOnCast || (!outcome.formula && outcome.fixed === undefined)) {
+          errors.push(`${at}：找不到第 ${index} 筆延後效果`);
+        } else if (outcome.damageTypes) {
+          for (const form of summon.forms) {
+            if (entry.only && !entry.only.includes(form.id)) continue;
+            if (!outcome.damageTypes.includes(form.damageType)) errors.push(`${at}：形態「${form.id}」的傷害類型不在第 ${index} 筆效果中`);
+          }
+        }
+      }
+    }
+  }
+}
+
 function checkSpell(spell, where, errors) {
+  checkSummon(spell, where, errors);
   checkPersistentEffect(spell, where, errors);
   if (spell.source === "srd" && !spell.srd) errors.push(`${where}：SRD 法術須有 srd 區塊`);
   if (spell.source === "srd" && !spell.en?.body.trim()) errors.push(`${where}：SRD 法術須有 en 原文`);
@@ -96,6 +125,26 @@ function checkSpell(spell, where, errors) {
   if (spell.srd?.outcomes && spell.site) errors.push(`${where}：srd.outcomes 只用於沒有 site 的法術（有 site 的寫在 site.outcomes）`);
   checkOutcomes(spell, spell.srd?.outcomes, `${where} srd.outcomes`, errors);
   if (!spell.site) return;
+  const outcomes = spell.site.outcomes || [];
+  const tiers = spell.site.weaponBuff;
+  if (tiers && (!spell.concentration || tiers[0].level !== spell.level
+    || tiers.some((tier, i) => i && tier.level <= tiers[i - 1].level)
+    || outcomes.length !== 1 || outcomes[0].kind !== "damage" || !outcomes[0].triggerLabel
+    || !outcomes[0].damageTypes || outcomes[0].formula !== tiers[0].formula)) {
+    errors.push(`${where}：武器強化須專注、從基礎環階遞增，並對應一項同骰式、可選傷害類型的命中效果`);
+  }
+  const conditions = outcomes.filter(row => row.targetHealth);
+  if (conditions.length && (conditions.length !== 2 || new Set(conditions.map(row => row.targetHealth)).size !== 2
+    || conditions.some(row => !row.autoOnCast))) errors.push(`${where}：targetHealth 須各有一個全滿和受傷的施法結果`);
+  if (outcomes.some(row => row.triggerLabel && (!spell.concentration || row.autoOnCast))) {
+    errors.push(`${where}：triggerLabel 只能用於專注期間手動觸發的結果`);
+  }
+  if (spell.site.chooseUpcastDamage && new Set(outcomes.filter(row => row.upcastDice && row.damageType).map(row => row.damageType)).size < 2) {
+    errors.push(`${where}：chooseUpcastDamage 需要至少兩種可升環的傷害`);
+  }
+  if (spell.site.hitDiceHealing && (!spell.level || outcomes.length || !spell.usesSpellcasting)) {
+    errors.push(`${where}：生命骰治療須使用施法屬性、有環階且不可重複設定結算項目`);
+  }
   if (spell.level > 0 && Boolean(spell.upcast) !== UPCAST_TEXT.test(spell.site.body)) {
     errors.push(`${where}：${spell.upcast ? "upcast: true 但網站版說明沒有以更高環位施放的段落" : "網站版說明有以更高環位施放的段落，但沒有 upcast: true"}`);
   }
@@ -112,6 +161,17 @@ function checkOutcomes(spell, outcomes, where, errors) {
     if (outcome.attackMode && !outcome.attack) errors.push(`${at}：attackMode 需要先指定 attack`);
     if (outcome.save && (outcome.attack || ![].concat(spell.save || []).includes(outcome.save))) errors.push(`${at}：效果豁免須列於法術的 save，且不能與這段攻擊並列`);
     if (outcome.onSuccess && (!outcome.save || outcome.kind !== "damage")) errors.push(`${at}：onSuccess 需要有豁免的傷害`);
+    if (outcome.halfOnMiss && (!outcome.autoOnCast || outcome.kind !== "damage" || !outcome.formula || outcome.attack || outcome.save)) {
+      errors.push(`${at}：halfOnMiss 只用於施法時直接擲骰的傷害`);
+    }
+    if (outcome.sharePreviousSave) {
+      const previous = outcomes[index - 1];
+      if (!previous || previous.sharePreviousSave || !outcome.save || previous.save !== outcome.save
+        || [previous, outcome].some(part => !part.autoOnCast || part.kind !== "damage" || part.onSuccess !== "half"
+          || part.repeat || part.repeatPerSlot || part.repeatAt5)) {
+        errors.push(`${at}：sharePreviousSave 需要相鄰兩段各擲一次的傷害，且兩段的豁免相同、成功時減半`);
+      }
+    }
     if (outcome.target && !["healing", "temporary-hp"].includes(outcome.kind)) errors.push(`${at}：target 只用於治療與臨時生命值`);
     if (outcome.target === "choice" && outcome.kind !== "healing") errors.push(`${at}：只有治療可以設定施放時選擇目標`);
     const cantripFields = ["cantripAt5", "cantripAt11", "cantripAt17", "repeatAt5", "repeatAt11", "repeatAt17"];

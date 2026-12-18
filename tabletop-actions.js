@@ -357,6 +357,7 @@
   function projectHandAttacks(overrides = {}) {
     return globalScope.calculateHandAttacks?.({
       shillelaghHand: globalScope.TabletopMode?.getActiveShillelaghHand?.() ?? null,
+      concentrationCast: globalScope.TabletopMode?.getConcentrationCast?.(),
       magicEffects: globalScope.TabletopMode?.getMagicEffects?.() || undefined,
       effectSources: globalScope.TabletopMode?.getEffectSources?.(),
       ...(globalScope.getTabletopAttackAbilityModifiers?.() || {}),

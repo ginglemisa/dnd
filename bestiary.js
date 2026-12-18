@@ -158,7 +158,7 @@
     // 「20呎」顯示成「20 呎」（內容檔照 SRD 譯文不空格，網站其他地方都空一格；5e 使用者決定）。
     return marked.replace(/\u0000(\d+)\u0000/g, (_, index) => fillToken(ctx, tokens[Number(index)], params, paramKinds)).replace(/(\d)呎/g, "$1 呎");
   }
-  // 內建召喚物只讀這一張卡的試算值。法術已有的延後傷害直接引用 outcomes，不在這裡套用角色的法術傷害加值。
+  // 內建召喚物只讀這一張卡的試算值。延後效果直接引用法術的 outcomes，不套用角色的法術傷害或治療加值。
   function summonText(ctx, arg) {
     const spell = ctx.creature.summon.spell;
     const { 法術環階: level, 法術命中: attack, 法術DC: dc, damageType } = ctx.values || {};
@@ -175,13 +175,14 @@
     const index = Number(/^outcome-([1-9]\d*)$/u.exec(arg)?.[1]) - 1;
     const catalog = globalScope.SpellCatalog;
     const outcome = catalog?.getCastMetadata(spell)?.outcomes[index];
-    if (!outcome?.formula || outcome.kind !== "damage" || outcome.autoOnCast) return problem(ctx, `找不到延後結算的傷害「${arg}」`);
-    const type = outcome.damageTypes
+    if (!outcome || outcome.autoOnCast || (!outcome.formula && outcome.fixed === undefined)) return problem(ctx, `找不到延後結算的效果「${arg}」`);
+    const type = outcome.kind !== "damage" ? "" : outcome.damageTypes
       ? outcome.damageTypes.includes(damageType) ? damageLabel(ctx, damageType) : "施法時所選類型的"
       : damageLabel(ctx, outcome.damageType);
-    if (!Number.isInteger(level) && outcome.addSlotLevel) return `${spacedDice(outcome.formula)} 加上法術環階的${type}傷害`;
-    const { expression } = catalog.resolveCastOutcomes(spell, { effectiveLevel: level, damageType }).find(item => item.outcomeIndex === index);
-    return `${rollHtml(ctx, expression, spacedDice(expression), type + "傷害")} 點${type}傷害`;
+    const unit = type ? type + "傷害" : outcome.kind === "temporary-hp" ? "臨時生命值" : "生命值";
+    if (!Number.isInteger(level) && outcome.addSlotLevel) return `${spacedDice(outcome.formula)} 加上法術環階的${unit}`;
+    const { expression, fixed } = catalog.resolveCastOutcomes(spell, { effectiveLevel: level, damageType }).find(item => item.outcomeIndex === index);
+    return `${expression ? rollHtml(ctx, expression, spacedDice(expression), unit) : fixed} 點${unit}`;
   }
   function fillToken(ctx, token, params, paramKinds) {
     return token.replace(/^\{([a-z]+)(?::([^{}]*))?\}$/, (whole, name, arg) => {

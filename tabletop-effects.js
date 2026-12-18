@@ -43,6 +43,26 @@ const createTabletopEffects = (globalScope, session, {
     return typeof value === "string" ? value.trim().slice(0, 160) : "";
   }
 
+  // 專注的施法資料隨角色保存。即使裝置暫時缺少該法術，仍保留本次選擇。
+  function normalizeConcentrationCast(value, spellId) {
+    if (!spellId || !value || value.spellId !== spellId || !Number.isInteger(value.effectiveLevel)
+      || value.effectiveLevel < 0 || value.effectiveLevel > 9) return null;
+    const cast = { spellId, effectiveLevel: value.effectiveLevel };
+    for (const key of ["damageType", "summonForm", "spellClass", "weaponHand", "weaponName", "weaponUid"]) {
+      if (typeof value[key] === "string" && value[key]) cast[key] = value[key].slice(0, 160);
+    }
+    if (value.storedSpell === true) cast.storedSpell = true;
+    if (Array.isArray(value.usedOnceModifiers)) {
+      cast.usedOnceModifiers = Object.freeze(value.usedOnceModifiers.filter(id =>
+        typeof id === "string" && id.length <= 160).slice(0, 32));
+    }
+    const numbers = {};
+    for (const key of ["modifier", "saveDc", "attackBonus", "proficiencyBonus", "characterLevel"]) {
+      if (Number.isSafeInteger(value.numbers?.[key])) numbers[key] = value.numbers[key];
+    }
+    return Object.freeze({ ...cast, numbers: Object.freeze(numbers) });
+  }
+
   function getExhaustionEffects(level) {
     const safeLevel = toBoundedInteger(level, 0, 6, 0);
 
@@ -416,11 +436,11 @@ const createTabletopEffects = (globalScope, session, {
     return session.combatState.endedConcentrations.map(entry => Object.freeze({ ...entry }));
   }
 
-  function setConcentrationSpellId(spellId, message = "", { silent = false } = {}) {
+  function setConcentrationSpellId(spellId, message = "", { silent = false, cast } = {}) {
     const normalizedId = normalizeConcentrationSpellId(spellId);
-    if (session.combatState.concentrationSpellId === normalizedId) return false;
     const previousId = session.combatState.concentrationSpellId;
-    if (previousId && normalizedId) {
+    if (previousId === normalizedId && !cast) return false;
+    if (previousId && normalizedId && previousId !== normalizedId) {
       session.combatState.endedConcentrations = [
         ...session.combatState.endedConcentrations,
         {
@@ -431,6 +451,7 @@ const createTabletopEffects = (globalScope, session, {
       ].slice(-ENDED_CONCENTRATION_LIMIT);
     }
     session.combatState.concentrationSpellId = normalizedId;
+    session.combatState.concentrationCast = normalizeConcentrationCast(cast, normalizedId);
     if (!silent) markStateChanged(message);
     return true;
   }
@@ -525,6 +546,7 @@ const createTabletopEffects = (globalScope, session, {
   function interruptIncapacitatedConcentration() {
     if (!isCharacterIncapacitated() || !session.combatState.concentrationSpellId) return false;
     session.combatState.concentrationSpellId = "";
+    session.combatState.concentrationCast = null;
     globalScope.AppDialog?.notify("你因失能失去專注。", { tone: "warning" });
     return true;
   }
@@ -569,7 +591,7 @@ const createTabletopEffects = (globalScope, session, {
   }
 
   return {
-    normalizeEndedConcentrations, normalizeConcentrationSpellId, getExhaustionEffects, getConditionData,
+    normalizeEndedConcentrations, normalizeConcentrationSpellId, normalizeConcentrationCast, getExhaustionEffects, getConditionData,
     getHazardData, getTrackableStatusData, normalizeActiveConditions, POLYMORPH_STATE_ID,
     normalizeActiveStates, getStateDefinitions, getActiveStateChoices, getActiveStateRecord, updateActiveStateRecord,
     getActiveStateIds, isStateActive, getEffectSources, getCastingBlocker, getStateStartDetails, startState,

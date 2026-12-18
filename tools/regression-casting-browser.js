@@ -153,6 +153,48 @@ async function verifyDiceToggle(page) {
   await page.locator("#dice-roller-close").click();
 }
 
+async function verifyConcentrationCantrips(page) {
+  await page.evaluate(() => {
+    applyStateObject({
+      class: "cleric", level: "1", wis: "16", race: "human", background: "soldier",
+      __spellManagement: { version: 2, manual: false,
+        entries: ["guidance", "resistance", "light"].map(spellId => ({ spellId, spellClass: "cleric" })) }
+    });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("spells");
+  });
+  const resources = () => page.evaluate(() => [
+    collectStateObject().__spellSlotsUsed || {},
+    dndStorage.getItem("dnd.diceRollHistory.v1")
+  ]);
+  const before = await resources();
+  const open = spellId => page.locator(`#tabletop-selected-spells button[data-spell-id="${spellId}"]`).click();
+  const form = page.getByRole("dialog", { name: /^施放/ });
+  const cast = (dialog = page.getByRole("dialog")) => dialog.getByRole("button", { name: "施法", exact: true }).click();
+  const waitForConcentration = id => page.waitForFunction(id => TabletopMode.getConcentrationSpellId() === id, id);
+  await open("light");
+  assert.equal(await page.getByRole("dialog").getByRole("button", { name: "施法", exact: true }).count(), 0);
+  await page.keyboard.press("Escape");
+  await open("guidance");
+  await cast();
+  assert.match(await form.innerText(), /不消耗資源[\s\S]*施法成功後開始專注/u);
+  await cast(form);
+  await waitForConcentration("guidance");
+  await open("resistance");
+  await cast();
+  assert.match(await form.innerText(), /會取代目前專注：神導術/u);
+  await form.getByRole("button", { name: "取消", exact: true }).click();
+  assert.equal(await page.evaluate(() => TabletopMode.getConcentrationSpellId()), "guidance");
+  await open("resistance");
+  await cast();
+  await cast(form);
+  await waitForConcentration("resistance");
+  await open("resistance");
+  await page.getByRole("dialog").getByRole("button", { name: "停止專注" }).click();
+  await waitForConcentration("");
+  assert.deepEqual(await resources(), before, "專注戲法不消耗法術位或新增擲骰紀錄");
+}
+
 async function verifyCastingResource(page) {
   await page.evaluate(() => {
     applyStateObject({
@@ -538,6 +580,48 @@ async function verifySummonCast(page) {
   assert.deepEqual(await page.evaluate(() => UserContent.getCreatures()), [guard], "本次施法結果不寫回作品");
 }
 
+async function verifyCompoundDamage(page) {
+  for (const mode of ["shared", "hit", "miss"]) {
+    const { saves, results, history, text, aria } = await page.evaluate(async mode => {
+      DiceRoller.setEnabled(true);
+      const entry = { spell: { nameZh: "複合傷害測試" } };
+      const numbers = { saveDc: 16, label: "測試" };
+      const damage = { kind: "damage", modifierLabels: [] };
+      const save = { ...damage, save: "str", onSuccess: "half" };
+      const outcomes = mode === "shared"
+        ? [{ ...save, fixed: 3 }, { ...save, fixed: 5, sharePreviousSave: true }]
+        : [{ ...damage, expression: "1d6+1d4+3", halfOnMiss: true }, { ...save, expression: "1d4" }];
+      const cast = { effectiveLevel: 2, missed: mode === "miss" };
+      const steps = TabletopSpells.logic.buildResolutionSteps(entry, cast, numbers, outcomes);
+      const { results } = await TabletopResolution.run(steps, { numbers, builtInSpell: true });
+      const stage = document.getElementById("dice-roller-stage");
+      return { saves: steps.filter(step => step.check?.kind === "target-save").length,
+        results, text: stage.textContent, aria: stage.getAttribute("aria-label"),
+        history: JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1")).slice(0, 2).reverse() };
+    }, mode);
+    assert.equal(saves, 1);
+    assert.equal(results.length, 2);
+    assert.deepEqual(history.map(row => row.total), results.map(row => row.total));
+    for (const output of [text, aria]) {
+      assert.equal(output.match(/目標力量豁免/g)?.length, 1);
+      assert.equal(output.match(/成功減半/g)?.length, 1);
+      assert.equal(output.match(/DC 16/g)?.length, 1);
+    }
+    if (mode === "shared") {
+      assert.deepEqual(results.map(row => row.total), [3, 5]);
+      assert.match(text, /兩項合計 8，成功減半 4/);
+    } else {
+      const full = results[0].values.reduce((sum, value) => sum + value, 3);
+      assert.ok(history[0].label.includes(mode === "miss" ? "主目標（未命中）" : "主目標（命中）"));
+      assert.equal(results[0].total, mode === "miss" ? Math.floor(full / 2) : full);
+      assert.equal(history[0].note.includes("未命中減半"), mode === "miss");
+      assert.equal(results[1].total, results[1].values[0]);
+      assert.ok(text.includes("成功減半 " + Math.floor(results[1].total / 2)));
+    }
+    await page.locator("#dice-roller-close").click();
+  }
+}
+
 async function verifyCastingInBrowser() {
   const server = await serve();
   let browser;
@@ -563,12 +647,14 @@ async function verifyCastingInBrowser() {
     await verifyDiceToggle(page);
     await verifySpellChoiceHints(page);
     await verifySpellRecall(page);
+    await verifyConcentrationCantrips(page);
     await verifyCastingResource(page);
     await verifySubclassSpellDetails(page);
     await verifyHuntersMark(page);
     await verifyDraconicSpirit(page);
     await verifySummonCast(page);
     await verifyRelentlessHunterDamage(page);
+    await verifyCompoundDamage(page);
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();

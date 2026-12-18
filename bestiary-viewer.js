@@ -9,7 +9,7 @@
  *   其他分頁改了書籤時聽 storage 事件、經 dndStorage 重讀。
  * - 挑選模式（openPicker，異獸之友用）：同一個視窗只列符合條件的生物，列尾是「選擇」，資料卡底部多「選擇這隻」。
  * - 嵌在原地的資料卡（createCardElement）：德魯伊荒野形態（已知形態的展開、「野獸資料」視窗）、職業頁的野獸浮層與法術頁的野獸按鈕共用；
- *   只有 SRD 版（怪物資料庫沒有網站版），野獸跟著索引同步就有，其他怪物資料延遲載入後再畫。
+ *   野獸跟著索引同步就有，法術內附的召喚卡由法術提供，其他怪物資料延遲載入後再畫。
  * - 資料卡裡的連結（decorateCard）：法術開法術詳情、狀態開狀態說明浮層、生物開那隻的資料卡；裝備對得到網站裝備才開裝備說明，對不到的換成純文字。
  * - 自訂生物（5c，BestiaryCatalog 的使用者層）：清單排在同一個 CR 組最後、名稱後「自創」標籤；有自訂生物時篩選多「來源：全部｜SRD｜自創」；
  *   資料卡標題下寫「自創生物」，分享頁的 ☆ 停用（看的人的裝置上沒有這隻）。
@@ -268,9 +268,22 @@
     return hint;
   }
 
+  // 法術內附的召喚物只在這張卡合併所選形態，無須加入怪物清單或變形候選。
+  function spellSummonCreature(id, summon, form) {
+    const creature = { ...summon, ...form, id, name: summon.name, summon: { spell: id } };
+    creature.ac = { base: creature.ac, perSpellLevel: 1 };
+    creature.hp = { base: creature.hp, perSpellLevel: summon.hpPerLevel, above: globalScope.SpellCatalog.getSpell(id).level };
+    for (const key of ["traits", "actions", "bonusActions", "reactions"]) {
+      if (summon[key]) creature[key] = summon[key].filter(entry => !entry.only || entry.only.includes(form.id));
+    }
+    return creature;
+  }
+
   // 每張卡各自持有這次查閱的數值，不寫回角色、作品或共用的跑團快取。
   function paintCard(body, id, cast = null) {
-    const creature = catalog().get(id);
+    const summon = cast?.summon;
+    let form = summon?.forms.find(item => item.id === cast.summonForm) || summon?.forms[0];
+    let creature = summon ? spellSummonCreature(id, summon, form) : catalog().get(id);
     if (!creature) return false;
     const names = creature.castNames || (creature.summon ? ["法術命中", "法術DC", "熟練"] : []);
     const values = { ...cast?.values };
@@ -279,7 +292,8 @@
     const dynamic = names.length || creature.summon;
     const content = dynamic ? stats : body;
     const paint = () => {
-      content.innerHTML = catalog().renderCard(id, dynamic ? values : null);
+      if (form) values.damageType = form.damageType;
+      content.innerHTML = catalog().renderCard(summon ? creature : id, dynamic ? values : null);
       content.querySelectorAll("[data-bestiary-roll]").forEach(roll => {
         const expression = roll.dataset.bestiaryRoll;
         const action = roll.closest("[data-bestiary-entry]")?.querySelector("strong")?.textContent || "生命值";
@@ -292,8 +306,24 @@
     };
     if (dynamic) {
       const level = values.法術環階;
+      if (summon && (!cast.locked || !cast.summonForm)) {
+        const label = el("label", "", "形態");
+        const select = el("select");
+        select.dataset.stateTransient = "true";
+        select.setAttribute("aria-label", "形態");
+        for (const item of summon.forms) select.add(new Option(item.name, item.id));
+        select.value = form.id;
+        select.addEventListener("change", () => {
+          form = summon.forms[select.selectedIndex];
+          creature = spellSummonCreature(id, summon, form);
+          paint();
+        });
+        label.append(select);
+        controls.append(label);
+      }
       if (cast?.locked) {
-        controls.append(el("strong", "", `${cast.committed ? "本次施法" : "施法預覽"}・${level ? level + " 環" : "戲法"}`));
+        const suffix = form && cast.summonForm ? "・" + form.name : "";
+        controls.append(el("strong", "", `${cast.committed ? "本次施法" : "施法預覽"}・${level ? level + " 環" : "戲法"}${suffix}`));
       } else if (names.includes("法術環階") || (!creature.user && creature.summon)) {
         const label = el("label", "", "施法環階");
         const select = el("select");
@@ -424,7 +454,7 @@
    */
   function createCardElement(id, { onChange = null, cast = null } = {}) {
     // 不在清單的法術召喚物（召喚坐騎的異界坐騎）也畫得出來。
-    const row = catalog()?.getRow(id);
+    const row = cast?.summon || catalog()?.getRow(id);
     if (!row) return null;
     const card = el("div", "beast-card");
     card.dataset.beast = id;

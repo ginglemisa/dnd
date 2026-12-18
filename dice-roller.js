@@ -696,8 +696,9 @@
         return sum + term.sign * term.values.reduce((termSum, value) => termSum + value, 0);
       }, 0);
       const minimum = Number.isFinite(options.min) ? options.min : null;
-      const total = minimum !== null ? Math.max(rawTotal, minimum) : rawTotal;
-      const isRaised = total !== rawTotal;
+      const fullTotal = minimum !== null ? Math.max(rawTotal, minimum) : rawTotal;
+      const isRaised = fullTotal !== rawTotal;
+      const total = options.halveOnMiss ? Math.floor(Math.max(0, fullTotal) / 2) : fullTotal;
       const expressionText = rolledTerms.map((term, index) => {
         const sign = index === 0 ? (term.sign < 0 ? "-" : "") : (term.sign < 0 || term.value < 0 ? "-" : "+");
         const value = term.type === "dice"
@@ -718,16 +719,17 @@
       });
       const calculation = equationParts.join(" ");
       const raisedNote = isRaised ? `原 ${rawTotal}，最少 ${minimum}` : "";
-      const equation = isRaised
-        ? `${equationParts.length > 1 ? `${calculation} = ${rawTotal}` : String(rawTotal)} → ${total}（最少 ${minimum}）`
-        : equationParts.length > 1 ? `${calculation} = ${total}` : String(total);
+      const fullEquation = isRaised
+        ? `${equationParts.length > 1 ? `${calculation} = ${rawTotal}` : String(rawTotal)} → ${fullTotal}（最少 ${minimum}）`
+        : equationParts.length > 1 ? `${calculation} = ${fullTotal}` : String(fullTotal);
+      const equation = options.halveOnMiss ? `${fullEquation} → ${total}（未命中減半）` : fullEquation;
       const label = String(options.label || "擲骰").trim() || "擲骰";
 
       addHistoryEntry({
         expression: expressionText,
         total,
         label,
-        note: raisedNote,
+        note: options.halveOnMiss ? [raisedNote, `原傷害 ${fullTotal}，未命中減半`].filter(Boolean).join("；") : raisedNote,
         values: rolledTerms.flatMap(term => term.type === "dice"
           ? term.values.map(value => ({ value, sides: term.sides }))
           : [])
@@ -810,7 +812,8 @@
         note.textContent = summary;
         list.appendChild(note);
       }
-      rolls.forEach(({ entry, result }) => {
+      const ariaLines = [];
+      rolls.forEach(({ entry, result }, index) => {
         const item = document.createElement("article");
         item.className = "dice-roller-automated-result";
         const heading = document.createElement("strong");
@@ -821,19 +824,24 @@
           ? `${result.total}（固定值）`
           : result.equation;
         item.append(heading, equation);
-        if (entry.detail || entry.halfOnSuccess) {
+        let half = "";
+        if (entry.halfOnSuccess) {
+          // 同一次豁免的兩種傷害保留個別擲骰記錄，合計後才減半，避免兩個奇數各自捨去。
+          const previous = entry.sharePreviousSave && index > 0 ? rolls[index - 1].result : null;
+          const damage = Math.max(0, result.total) + (previous ? Math.max(0, previous.total) : 0);
+          half = (previous ? `兩項合計 ${damage}，` : "") + `成功減半 ${Math.floor(damage / 2)}`;
+        }
+        if (entry.detail || half) {
           const detail = document.createElement("span");
           detail.className = "dice-roller-automated-result__detail";
-          const half = entry.halfOnSuccess ? `成功減半 ${Math.floor(Math.max(0, result.total) / 2)}` : "";
           detail.textContent = [entry.detail, half].filter(Boolean).join("；");
           item.appendChild(detail);
         }
         list.appendChild(item);
+        ariaLines.push(`${entry.label}：${result.fixed ? `${result.total}，固定值` : result.equation}${half ? `；${half}` : ""}`);
       });
 
-      const ariaText = rolls.map(({ entry, result }) => (
-        `${entry.label}：${result.fixed ? `${result.total}，固定值` : result.equation}${entry.halfOnSuccess ? `；成功減半 ${Math.floor(Math.max(0, result.total) / 2)}` : ""}`
-      )).join("；");
+      const ariaText = ariaLines.join("；");
       stage.setAttribute("aria-label", `自動擲骰結果：${summary ? `${summary}。` : ""}${ariaText}`);
       stage.replaceChildren(list);
       totalOutput.textContent = rolls.length === 1 ? formatNumber(rolls[0].result.total) : "—";
@@ -866,7 +874,9 @@
           min: entry?.min !== null && entry?.min !== undefined && Number.isFinite(Number(entry.min)) ? Number(entry.min) : null,
           label: String(entry?.label || `結果 ${index + 1}`).trim() || `結果 ${index + 1}`,
           detail: String(entry?.detail || "").trim(),
-          halfOnSuccess: entry?.onSuccess === "half"
+          halfOnSuccess: entry?.onSuccess === "half",
+          sharePreviousSave: entry?.sharePreviousSave === true,
+          halveOnMiss: entry?.halveOnMiss === true
         });
       });
       const invalidIndex = normalizedEntries.findIndex(entry => !entry);
@@ -884,6 +894,7 @@
           const result = performExpressionRoll(parseExpression(entry.expression), {
             label: entry.label,
             min: entry.min,
+            halveOnMiss: entry.halveOnMiss,
             notify: false
           });
           return result ? { entry, result } : null;

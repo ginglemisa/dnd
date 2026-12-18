@@ -81,6 +81,7 @@ const SHARE_TABLETOP_STATE_KEYS = new Set([
   "activeStates",
   "exhaustionLevel",
   "concentrationSpellId",
+  "concentrationCast",
   "endedConcentrations",
   "builtInResourceUsage",
   "createdSpellSlots",

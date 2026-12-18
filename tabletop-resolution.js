@@ -178,10 +178,12 @@
     return expanded;
   }
 
-  function normalize(steps, spellLevel) {
+  function normalize(steps, spellLevel, builtInSpell = false) {
     if (!Array.isArray(steps) || steps.length > MAX_STEPS) return null;
+    const fields = ["label", "detail", "check", "effect", "when", "onSuccess", "scaling"];
+    if (builtInSpell) fields.push("sharePreviousSave", "halveOnMiss");
     for (const [index, step] of steps.entries()) {
-      if (!hasFields(step, ["label", "detail", "check", "effect", "when", "onSuccess", "scaling"])
+      if (!hasFields(step, fields)
         || !optional(step, "label", value => isText(value, 160))
         || !optional(step, "detail", value => isText(value, 600))
         || !optional(step, "check", isCheck)
@@ -189,7 +191,12 @@
         || (!step.effect && (!step.check || step.check.kind === "direct"))
         || !optional(step, "onSuccess", member("half", "none"))
         || !optional(step, "scaling", value => isScaling(value, step, spellLevel))) return null;
-      if (step.onSuccess === "half" && (step.effect?.kind !== "damage" || !member("target-save", "self-save")(step.check?.kind))) return null;
+      if (step.halveOnMiss && (step.check?.kind !== "direct" || step.effect?.kind !== "damage" || !step.effect.formula)) return null;
+      if (step.sharePreviousSave) {
+        const prior = steps[index - 1];
+        if (step.check || prior?.check?.kind !== "target-save" || prior.onSuccess !== "half"
+          || step.onSuccess !== "half" || step.effect?.kind !== "damage") return null;
+      } else if (step.onSuccess === "half" && (step.effect?.kind !== "damage" || !member("target-save", "self-save")(step.check?.kind))) return null;
       if (step.when) {
         const { step: prior, result } = step.when;
         if (!hasFields(step.when, ["step", "result"]) || !isInteger(prior, 0, index - 1)) return null;
@@ -295,7 +302,7 @@
 
   function buildPlan(steps, options) {
     const numbers = getCastingNumbers(options.numbers);
-    return steps.map(step => {
+    return steps.map((step, index) => {
       const attack = step.check?.kind === "attack" ? getAttack(step.check, step.effect, options, numbers) : null;
       const check = readCheck(step.check, attack, numbers, options.hideAttackMode);
       const effect = step.effect;
@@ -308,6 +315,7 @@
         : [];
       const label = [step.label || check.label || kindLabels[effect?.kind] || "結算", step.repeatLabel].filter(Boolean).join("｜");
       return { step, label, check, attack, modifiers, added: addValue(effect?.add, numbers),
+        sharesSaveWithNext: steps[index + 1]?.sharePreviousSave,
         maximizeHealing: options.maximizeHealing && effect?.kind === "healing" };
     });
   }
@@ -436,14 +444,18 @@
       return {
         ...value, label: resultLabel, detail: parts(condition, note),
         min: effect.min ?? 0,
-        target: actualTarget, kind: effect.kind, onSuccess: step.onSuccess, outcome
+        ...(step.halveOnMiss ? { halveOnMiss: true } : {}),
+        ...(step.sharePreviousSave ? { sharePreviousSave: true } : {}),
+        target: actualTarget, kind: effect.kind, onSuccess: item.sharesSaveWithNext ? undefined : step.onSuccess, outcome
       };
     });
   }
 
   function summarizeRow(row, result = null) {
     const amount = result?.equation ?? row.expression ?? row.fixed;
-    const half = row.onSuccess === "half" && (result || Number.isFinite(row.fixed))
+    const half = row.halveOnMiss && !result ? "未命中時傷害減半（向下取整）"
+      : row.sharePreviousSave ? "豁免成功時，兩項傷害合計減半（向下取整）"
+      : row.onSuccess === "half" && (result || Number.isFinite(row.fixed))
       ? "成功減半 " + reportedHalf(result?.total ?? row.fixed)
       : row.onSuccess === "half" ? "成功時減半（向下取整）" : "";
     return parts(row.label + (amount === undefined || amount === null ? "" : " " + amount), row.detail, half);
@@ -526,11 +538,12 @@
   async function readTotal(row, options, isCheckRoll = false) {
     if (Number.isSafeInteger(row.fixed)) return globalScope.DiceRoller?.recordFixedResult?.(row.fixed, row.label)
       || { total: row.fixed, equation: String(row.fixed) };
-    const result = globalScope.DiceRoller?.rollExpression?.(row.expression, { label: row.label, min: row.min, notify: false });
+    const result = globalScope.DiceRoller?.rollExpression?.(row.expression, { label: row.label, min: row.min, halveOnMiss: row.halveOnMiss, notify: false });
     if (Number.isSafeInteger(result?.total)) return result;
     const manual = await manualTotal(row, options, isCheckRoll);
     if (!Number.isSafeInteger(manual)) return null;
     const total = Math.max(row.min ?? -999, manual);
+    if (row.halveOnMiss) return { total: reportedHalf(total), equation: `${total} → ${reportedHalf(total)}（未命中減半）` };
     return { total, equation: String(total) };
   }
 
@@ -606,7 +619,7 @@
 
   const running = new Set();
   async function run(steps, options = {}) {
-    const normalized = normalize(steps, options.spellCast?.spellLevel);
+    const normalized = normalize(steps, options.spellCast?.spellLevel, options.builtInSpell === true);
     if (!normalized?.length) return { ok: false, reason: "invalid-steps", results: [] };
     const resolved = options.spellCast ? resolveSpellSteps(normalized, options.spellCast) : normalized;
     if (!resolved) return { ok: false, reason: "invalid-steps", results: [] };

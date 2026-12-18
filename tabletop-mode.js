@@ -749,6 +749,7 @@
       activeStates: normalizeActiveStates(data.activeStates),
       exhaustionLevel,
       concentrationSpellId: normalizeConcentrationSpellId(data.concentrationSpellId),
+      concentrationCast: normalizeConcentrationCast(data.concentrationCast, normalizeConcentrationSpellId(data.concentrationSpellId)),
       mageArmorActive: data.mageArmorActive === true,
       barkskinActive: data.barkskinActive === true,
       longstriderActive: data.longstriderActive === true,
@@ -793,6 +794,7 @@
         combatState.exhaustionLevel,
       concentrationSpellId:
         combatState.concentrationSpellId,
+      ...(combatState.concentrationCast ? { concentrationCast: combatState.concentrationCast } : {}),
       endedConcentrations:
         combatState.endedConcentrations.map(entry => ({ ...entry })),
       builtInResourceUsage: {
@@ -3239,7 +3241,7 @@
     if (combatState.druid?.formKey && !getDruidForm()
       && (getDruidContext().incapacitated || (combatState.druid.itemCrForm && getDruidContext().level < 2)
         || isVisibleDruidForm(combatState.druid.formKey))) {
-      if (getDruidContext().incapacitated) combatState.concentrationSpellId = "";
+      if (getDruidContext().incapacitated) setConcentrationSpellId("", "", { silent: true });
       combatState.druid.formKey = "";
       delete combatState.druid.itemCrForm;
       scheduleCharacterSave();
@@ -4661,7 +4663,7 @@
   });
 
   const {
-    normalizeEndedConcentrations, normalizeConcentrationSpellId, getExhaustionEffects, getConditionData,
+    normalizeEndedConcentrations, normalizeConcentrationSpellId, normalizeConcentrationCast, getExhaustionEffects, getConditionData,
     getHazardData, getTrackableStatusData, normalizeActiveConditions, POLYMORPH_STATE_ID,
     normalizeActiveStates, getStateDefinitions, getActiveStateChoices, getActiveStateRecord, updateActiveStateRecord,
     getActiveStateIds, isStateActive, getEffectSources, getCastingBlocker, getStateStartDetails, startState,
@@ -4815,6 +4817,7 @@
     commitDruidOperation,
     commitSpellCastResource,
     getConcentrationSpellId,
+    getConcentrationCast: () => combatState.concentrationCast || null,
     getEndedConcentrations,
     setConcentrationSpellId,
     stopConcentration,

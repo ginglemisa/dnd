@@ -248,6 +248,7 @@ const createTabletopRest = (globalScope, session, {
       }
       if (kind === "longRest") {
         session.combatState.concentrationSpellId = "";
+        session.combatState.concentrationCast = null;
         // 魔力泉湧生成的臨時法術位長休後消散。
         session.combatState.createdSpellSlots = {};
         session.combatState.exhaustionLevel = Math.max(0, session.combatState.exhaustionLevel - 1);

@@ -116,6 +116,10 @@ function spellRules(spell) {
     ...(spell.save ? { save: [].concat(spell.save) } : {}),
     ...(spell.usesSpellcasting ? { usesSpellcasting: true } : {}),
     ...(spell.site?.persistentEffect ? { persistentEffect: persistentEffectRules(spell.site.persistentEffect) } : {}),
+    ...(spell.site?.hitDiceHealing ? { hitDiceHealing: true } : {}),
+    ...(spell.site?.summon ? { summon: spell.site.summon } : {}),
+    ...(spell.site?.chooseUpcastDamage ? { chooseUpcastDamage: true } : {}),
+    ...(spell.site?.weaponBuff ? { weaponBuff: spell.site.weaponBuff } : {}),
     // 只有 SRD 版的法術：outcomes 只供從魔法物品施放（SpellCatalog.getItemSpell），沒有 playable，不是角色可用的法術。
     ...(spell.site ? { playable: true, outcomes: spell.site.outcomes || [] } : spell.srd?.outcomes ? { outcomes: spell.srd.outcomes } : {})
   };

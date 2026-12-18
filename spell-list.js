@@ -98,7 +98,7 @@ globalThis.SpellCatalog = (() => {
   const outcomeMetadataBySpellId = Object.freeze(Object.fromEntries(Object.keys(spellRules)
     .map(spellId => [spellId, Object.freeze((spellRules[spellId].outcomes || []).map(freezeOutcome))])));
 
-  // 有傷害結果的戲法可從跑團施法（另有真擊術以攻擊結果施法）。
+  // 傷害戲法清單不含只有攻擊檢定或專注的戲法。
   const TABLETOP_DAMAGE_CANTRIP_IDS = Object.freeze(Object.keys(spellsById).filter(spellId => (
     spellsById[spellId].level === 0 && outcomeMetadataBySpellId[spellId].some(outcome => outcome.kind === "damage")
   )));
@@ -154,6 +154,11 @@ globalThis.SpellCatalog = (() => {
     return tier ? outcome[`${prefix}${tier}`] : null;
   }
 
+  function getWeaponBuff(spellId, level) {
+    const tiers = getCastMetadata(spellId)?.weaponBuff;
+    return tiers?.reduce((current, tier) => level >= tier.level ? tier : current, null) || null;
+  }
+
   function resolveCastOutcomes(spellId, options = {}) {
     const spell = typeof spellId === "string" && Object.hasOwn(spellRules, spellId) ? spellRules[spellId] : null;
     if (!spell) return Object.freeze([]);
@@ -166,10 +171,19 @@ globalThis.SpellCatalog = (() => {
     const usedOnceModifiers = new Set();
     const resolved = [];
 
-    (outcomeMetadataBySpellId[spellId] || []).forEach((outcome, outcomeIndex) => {
+    // 不同職業的生命骰加總成一次治療，只套用一次施法調整值與治療加值。
+    const outcomes = spell.hitDiceHealing && options.hitDiceFormula
+      ? [{ kind: "healing", formula: options.hitDiceFormula, target: "self", autoOnCast: true,
+          abilityModifier: "spellcasting", modifierTags: ["restores-hit-points"] }]
+      : outcomeMetadataBySpellId[spellId] || [];
+    outcomes.forEach((outcome, outcomeIndex) => {
+      // 選項先於職業加值判定，避免一次性加值被未選的效果用掉。
+      if (outcome.targetHealth && outcome.targetHealth !== (options.targetHealth || "full")) return;
+      if (options.triggerIndex !== undefined && options.triggerIndex !== outcomeIndex) return;
       let expression = getCantripTierValue(outcome, "cantripAt", characterLevel) || outcome.formula || "";
+      if (spell.weaponBuff) expression = getWeaponBuff(spellId, effectiveLevel).formula;
       const slotDifference = Math.max(0, effectiveLevel - spell.level);
-      if (expression && outcome.upcastDice) {
+      if (expression && outcome.upcastDice && (!spell.chooseUpcastDamage || outcome.damageType === options.damageType)) {
         expression = appendExpressionTerm(expression, outcome.upcastDice, slotDifference);
       }
       if (expression && outcome.abilityModifier === "spellcasting") {
@@ -241,6 +255,8 @@ globalThis.SpellCatalog = (() => {
           attack: outcome.attack || "",
           ...(outcome.attackMode ? { attackMode: outcome.attackMode } : {}),
           ...(outcome.save ? { save: outcome.save, onSuccess: outcome.onSuccess || "none" } : {}),
+          ...(outcome.sharePreviousSave ? { sharePreviousSave: true } : {}),
+          ...(outcome.halfOnMiss ? { halfOnMiss: true } : {}),
           ...(outcome.target ? { target: outcome.target } : {}),
           ...(weaponBonusDamage ? { weaponBonusDamage } : {}),
           expression: rollExpression,
@@ -250,6 +266,8 @@ globalThis.SpellCatalog = (() => {
           autoOnCast: Boolean(outcome.autoOnCast),
           maximizedHealing,
           context: outcome.context || "",
+          ...(options.triggerIndex !== undefined && usedOnceModifiers.size
+            ? { usedOnceModifiers: Object.freeze([...usedOnceModifiers]) } : {}),
           modifierLabels: Object.freeze(modifierLabels)
         }));
       }
@@ -262,7 +280,12 @@ globalThis.SpellCatalog = (() => {
     ruleEntries.map(([spellId, rules]) => [spellId, Object.freeze({
       spellId,
       baseLevel: rules.level,
-      tabletopCast: Boolean(rules.playable) && (rules.level > 0 || outcomeMetadataBySpellId[spellId].length > 0),
+      ...(rules.hitDiceHealing ? { hitDiceHealing: true } : {}),
+      ...(rules.summon ? { summon: rules.summon } : {}),
+      ...(rules.chooseUpcastDamage ? { chooseUpcastDamage: true } : {}),
+      ...(rules.weaponBuff ? { weaponBuff: Object.freeze(rules.weaponBuff.map(tier => Object.freeze({ ...tier }))) } : {}),
+      // 專注戲法即使沒有擲骰結果，也需要施法入口來開始或替換專注。
+      tabletopCast: Boolean(rules.playable) && (rules.level > 0 || rules.concentration === true || outcomeMetadataBySpellId[spellId].length > 0),
       ritual: Boolean(rules.ritual),
       ritualExtraTime: rules.ritual ? "額外 10 分鐘" : "",
       hasUpcastEffect: Boolean(rules.upcast),
@@ -652,6 +675,7 @@ globalThis.SpellCatalog = (() => {
     hasUpcastEffect,
     getCastDamageTypes,
     getSelectableCastDamageTypes,
+    getWeaponBuff,
     hasCastOutcomeTag,
     resolveCastOutcomes,
     damageTypeLabels: DAMAGE_TYPE_LABELS,

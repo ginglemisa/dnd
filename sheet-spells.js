@@ -1244,7 +1244,7 @@ const SPELL_BEAST_REFERENCES = Object.freeze({
 });
 
 // 野獸資料以疊加的 AppDialog 顯示，在任何對話框或視窗裡都能操作，關閉後回到原本的畫面。
-// 資料卡來自怪物資料庫（bestiary-viewer.js 的 createCardElement，只有 SRD 版；異界坐騎是不列在清單的法術召喚物，一樣畫得出來）。
+// createCardElement 可畫出怪物資料庫裡的卡與內建法術附帶的召喚物。
 function openBeastReference(beastKey, trigger, title = trigger?.textContent || "", cast = null) {
   const card = window.BestiaryViewer?.createCardElement?.(beastKey, { cast }) || null;
   if (!card || !window.AppDialog) return null;
@@ -1269,16 +1269,24 @@ function createBeastReferenceButton(label, beastKey, cast = null) {
   return button;
 }
 
-// 只將內建法術明列、且目錄標為召喚物的資料卡帶進施法確認與結果視窗。
-function createSpellSummonButtons(spellId, level, { numbers, storedSpell, damageType, committed = false } = {}) {
-  const references = SPELL_BEAST_REFERENCES[spellId] || [];
-  return references.filter(([, id]) => window.BestiaryCatalog?.getRow(id)?.summon)
-    .map(([label, id]) => createBeastReferenceButton(label, id, {
-      locked: true, committed, values: {
-        法術環階: level, 法術命中: numbers?.attackBonus, 法術DC: numbers?.saveDc, damageType,
-        熟練: storedSpell ? numbers?.proficiencyBonus : window.getProficiencyBonus?.()
-      }
-    }));
+// 只將內建法術附帶或目錄標為召喚物的資料卡帶進施法確認與結果視窗。
+function createSpellSummonButtons(spellId, level, { numbers, storedSpell, damageType, summonForm, committed = false } = {}) {
+  const summon = window.SpellCatalog?.getCastMetadata?.(spellId)?.summon;
+  const references = SPELL_BEAST_REFERENCES[spellId]?.filter(([, id]) => window.BestiaryCatalog?.getRow(id)?.summon);
+  if (!summon && !references?.length) return [];
+  const cast = {
+    locked: true, committed, values: {
+      法術環階: level, 法術命中: numbers?.attackBonus, 法術DC: numbers?.saveDc, damageType,
+      熟練: numbers?.proficiencyBonus ?? (storedSpell ? undefined : window.getProficiencyBonus?.())
+    }
+  };
+  if (summon) {
+    const form = summon.forms.find(item => item.id === summonForm)
+      || summon.forms.find(item => damageType && item.damageType === damageType);
+    const label = form ? `${summon.name}（${form.name}）` : summon.name;
+    return [createBeastReferenceButton(label, spellId, { ...cast, summon, summonForm: form?.id })];
+  }
+  return references.map(([label, id]) => createBeastReferenceButton(label, id, cast));
 }
 
 // 法術說明的網站版：「- 」清單、野獸資料按鈕，其餘文字交給 appendText（預設保留換行；跑團另外加擲骰按鈕）。
@@ -1287,7 +1295,9 @@ function appendSpellDescription(container, spellId, raw, appendText = appendSpel
     appendSpellDescContent(container, raw, (node, text) => window.RuleReferences.appendText(node, text, appendText));
     return container;
   }
-  const beasts = SPELL_BEAST_REFERENCES[spellId]?.filter(([, id]) => !hideSummonLinks || !window.BestiaryCatalog?.getRow(id)?.summon);
+  const summon = !hideSummonLinks && window.SpellCatalog?.getCastMetadata?.(spellId)?.summon;
+  const beasts = summon ? [[summon.name, spellId]]
+    : SPELL_BEAST_REFERENCES[spellId]?.filter(([, id]) => !hideSummonLinks || !window.BestiaryCatalog?.getRow(id)?.summon);
   if (!beasts?.length) {
     appendSpellDescContent(container, raw, appendText);
     return container;
@@ -1299,7 +1309,7 @@ function appendSpellDescription(container, spellId, raw, appendText = appendSpel
     let cursor = 0;
     for (const match of text.matchAll(pattern)) {
       if (match.index > cursor) appendText(target, text.slice(cursor, match.index));
-      target.appendChild(createBeastReferenceButton(match[0], keys.get(match[0])));
+      target.appendChild(createBeastReferenceButton(match[0], keys.get(match[0]), summon ? { summon } : null));
       cursor = match.index + match[0].length;
     }
     if (cursor < text.length) appendText(target, text.slice(cursor));
