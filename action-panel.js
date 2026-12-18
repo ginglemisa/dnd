@@ -210,6 +210,10 @@
             // 使用時扣 1 次：說明區的「使用能力」照職業資源（tabletop-actions.js 的 requestActionResourceUse）。
             ...(action.useResource && rules.resource ? { resourceKey: rules.resource.key } : {}) }];
         }
+        if (action.healing) {
+          return [{ key: action.key, label: action.label, source: FEATURE_SOURCE_LABELS.feat, description, dynamic: true,
+            featHealing: { ...action.healing, featId: feat, poolKey: rules.resource?.key } }];
+        }
         // 內容檔專長的按鈕寫了 useResource 時，使用時扣此專長的次數資源 1 次（同自訂專長）。
         const resource = action.useResource && rules.resource ? { resourceKey: rules.resource.key } : {};
         // 內容檔專長的按鈕寫了骰式（actions[].dice）時，說明區照自訂專長多一個「擲骰」按鈕（同一個實作）。

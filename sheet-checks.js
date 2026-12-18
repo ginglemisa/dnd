@@ -214,15 +214,17 @@ function fillSaves() {
   writeSaveValues();
 }
 
-// 目前職業的豁免熟練：快速創角與從未計算過的舊存檔用，只勾這個職業的項目。
+// 快速創角與從未計算過的舊角色，套用起始職業與已取得的額外熟練。
 function applyClassSaveProficiencies() {
   // 豁免熟練只有起始職業給（兼職加入的職業不給）。
   const selectedClass = getCharacterStartingClassEntry()?.classId || "";
   if (!selectedClass) return;
   const proficient = new Set(getClassSaveProficiencies(selectedClass));
+  const granted = getUserContentSaves();
   SAVE_ABILITY_IDS.forEach(ability => {
     const checkbox = document.getElementById("prof-" + ability);
-    if (checkbox) checkbox.checked = proficient.has(ability);
+    if (checkbox) checkbox.checked = proficient.has(ability) || granted.has(ability);
+    if (granted.has(ability) && !proficient.has(ability)) userTickedSaves.add(ability);
   });
   saveProficiencyClass = selectedClass;
 }
@@ -250,7 +252,10 @@ function syncClassSaveProficiencies() {
 // 角色卡自訂內容（user-content.js 的 grants.saves）給的豁免熟練：照職業豁免的做法，來源出現時勾上、來源消失時取消。
 // 只取消程式勾上的（userTickedSaves，存在角色資料）：來源出現前玩家已經勾著的、職業也給的都不動；玩家自己點過那一格後也不再算程式勾的。
 // 載入角色時不動勾選框，只記下目前的來源（finishDerivedChecksLoad）。
-const getUserContentSaves = () => new Set(window.getActiveEffectSummary?.()?.saves || []);
+function hasAllClassSaves() {
+  return typeof getActiveClassGrants === "function" && getActiveClassGrants().some(item => item.grants.allSaves);
+}
+const getUserContentSaves = () => new Set(hasAllClassSaves() ? SAVE_ABILITY_IDS : window.getActiveEffectSummary?.()?.saves || []);
 const USER_TICKED_SAVES_STATE_KEY = "__userGrantedSaves";
 // 自訂子職能力（之後種族特質）玩家選的值：{ 能力 ID: { saves|languages|resistances|advantage|mastery: [值…] } }（user-content.js）。
 const USER_CONTENT_PICKS_STATE_KEY = "__userContentPicks";
@@ -280,6 +285,7 @@ function syncUserGrantedSaves() {
   });
   userGrantedSaves = next;
   if (changed) {
+    window.syncUserFeatChoiceExclusion?.();
     refreshDerivedChecks();
     scheduleSaveAllFields();
   }
@@ -289,6 +295,7 @@ function syncUserGrantedSaves() {
 document.addEventListener("change", event => {
   const match = /^prof-(str|dex|con|int|wis|cha)$/u.exec(event.target?.id || "");
   if (match && event.isTrusted) userTickedSaves.delete(match[1]);
+  if (match) window.syncUserFeatChoiceExclusion?.();
 }, true);
 
 function enforceSkillRankExclusivity(changedInput) {
@@ -701,10 +708,20 @@ function finishDerivedChecksLoad(data) {
   saveProficiencyClass = getCharacterStartingClassEntry()?.classId || "";
   userGrantedSaves = getUserContentSaves();
   if (isAutomaticKeyStatsEnabled()) {
-    if (data?.[DERIVED_CHECKS_STATE_KEY] === true) {
-      writeDerivedChecks();
-    } else if (isLegacyDerivedChecksCurrent()) {
-      if (hasNeverCalculatedSaves()) applyClassSaveProficiencies();
+    // 既有角色升級後首次開啟也要取得新熟練。保留手填欄位與玩家原本的勾選。
+    const automatic = data?.[DERIVED_CHECKS_STATE_KEY] === true;
+    const legacyCurrent = !automatic && isLegacyDerivedChecksCurrent();
+    if (legacyCurrent && hasNeverCalculatedSaves()) applyClassSaveProficiencies();
+    if ((automatic || legacyCurrent) && hasAllClassSaves()) {
+      for (const id of SAVE_ABILITY_IDS) {
+        const box = document.getElementById("prof-" + id);
+        if (box && !box.checked) {
+          box.checked = true;
+          userTickedSaves.add(id);
+        }
+      }
+    }
+    if (automatic || legacyCurrent) {
       writeDerivedChecks();
     } else {
       // 舊分享連結可能沒帶 HP、AC 等欄位：關閉前先算好，避免留空。
@@ -712,6 +729,7 @@ function finishDerivedChecksLoad(data) {
       document.getElementById("auto-calculate-key-stats-toggle").checked = false;
     }
   }
+  window.syncUserFeatChoiceExclusion?.();
   // 法術數值在自動計算時唯讀，載入後仍開著就一律重算（存檔裡手改過的數字換成計算結果）。
   if (isAutomaticKeyStatsEnabled()) updateSpellCastingStats();
   derivedChecksStateKnown = true;

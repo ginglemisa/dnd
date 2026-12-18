@@ -731,6 +731,15 @@ const createTabletopDisplay = (globalScope, session, {
         sides: 20,
         modifier: initiativeModifier,
         includeModifier: true
+      }, "tabletop-inline-roll", () => {
+        if (session.onboardingKeyStatPreview) return;
+        const mode = globalScope.TabletopMode;
+        for (const entry of globalScope.getFeatUsageEntries?.() || []) {
+          const resource = entry.usable && globalScope.getFeatRules(entry.value)?.resource;
+          if (!resource?.recover?.initiative || !mode.getBuiltInResourceSpent(resource.key)) continue;
+          const spec = globalScope.TabletopActions.getActionResourceState({ resourceKey: resource.key });
+          if (spec) mode.setBuiltInResourceSpent(resource.key, 0, spec.maximum);
+        }
       }
     );
     const initiativeLabels = labelsFor("initiative-input");

@@ -3107,9 +3107,18 @@
     return Object.entries(rules).flatMap(([featId, rule]) => (rule.source === "user" || !Array.isArray(rule.hints) || !usable(featId) ? []
       : rule.hints.filter(hint => hint.panels.includes(panel) && (!hint.while || isStateActive(hint.while)) && filter(hint) && (hint.when !== "heavyArmor" || isWearingHeavyArmor())).map(hint => {
         const proficiencyBonus = hint.text.includes("{熟練") ? getCharacterProficiencyBonus() : null;
-        const detail = hint.text.split("{熟練}").join(proficiencyBonus === null ? "「熟練加值」" : String(proficiencyBonus))
+        const selectedTypes = hint.text.includes("{所選類型}") && rule.modePick?.unique ? (usage || [])
+          .filter(entry => entry.usable && entry.value === featId)
+          .flatMap(entry => globalScope.getUserFeatRowChoice(entry.row).picks.mode || [])
+          .map(id => rule.modePick?.options.find(option => option.value === id)?.label).filter(Boolean) : [];
+        const detail = hint.text.replace("{所選類型}", [...new Set(selectedTypes)].join("、") || "尚未選擇")
+          .split("{熟練}").join(proficiencyBonus === null ? "「熟練加值」" : String(proficiencyBonus))
           .replace("{熟練十倍}", proficiencyBonus === null ? "「熟練加值 × 10」" : String(proficiencyBonus * 10));
-        return { label: hint.label === featId ? globalScope.getFeatName(featId) : hint.label, detail, featId, ...(hint.hideWhenIncapacitated ? { hiddenWhenIncapacitated: true } : {}),
+        const resource = rule.resource;
+        const spent = resource?.label === hint.label && resource.uses.kind === "fixed" && getBuiltInResourceSpent(resource.key) >= resource.uses.count;
+        const label = hint.label === featId ? globalScope.getFeatName(featId) : hint.label;
+        return { label: spent ? label + "（已用完）" : label, detail, featId, ...(hint.hideWhenIncapacitated ? { hiddenWhenIncapacitated: true } : {}),
+          ...(panel === "weapons" && hint.weaponCondition ? { weaponCondition: hint.weaponCondition } : {}),
           ...(panel === "spells" ? {} : { group: getHintGroupKey(hint.group) }) };
       }))).concat([...(globalScope.UserContent?.getUserFeatHintEntries?.(panel) || []), ...(globalScope.UserContent?.getOptionLibraryHintEntries?.(panel) || [])]
       .filter(filter).map(entry => ({

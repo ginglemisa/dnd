@@ -6,6 +6,7 @@ type: origin
 quickBuildIntro: 學 2 個戲法和 1 個一環法術，任何職業都能施展；下方會請你選。
 repeatable: true
 grantsSpellcasting: true
+spellAbility: { kind: choose, from: [int, wis, cha] }
 effects:
   - name: 兩個戲法
     text: 從牧師／德魯伊／法師列表擇一，選 2 個戲法。

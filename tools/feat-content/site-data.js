@@ -37,11 +37,14 @@ function featRules(feat) {
     ...(feat.damageChoice ? { modePick: { key: "mode", count: 1, label: "傷害類型", unique: true, options: damageOptions(feat.damageChoice) } } : {}),
     ...(feat.grantsSpellcasting ? { grantsSpellcasting: true } : {}),
     ...(feat.grants ? { grants: JSON.parse(JSON.stringify(feat.grants)) } : {}),
+    ...(feat.weaponDamage ? { weaponDamage: feat.weaponDamage } : {}),
     ...(feat.toolOptions ? { toolOptions: feat.toolOptions } : {}),
+    ...(feat.shopDiscountPercent ? { shopDiscountPercent: feat.shopDiscountPercent } : {}),
     ...(feat.stateGrants ? { stateGrants: feat.stateGrants } : {}),
     // 次數資源：形狀同角色卡自訂專長（user-content-character-effects.js 的 toFeatRules），character-rules.js 的 getCharacterResourceSpecs 讀。
     ...(feat.resource ? { resource: { key: feat.resource.key, label: feat.resource.label || feat.name || feat.id, uses: { ...feat.resource.uses },
-      recover: { short: feat.resource.recover.short } } } : {}),
+      recover: { ...feat.resource.recover } } } : {}),
+    ...(feat.quickRitual ? { quickRitual: true } : {}),
     ...(feat.skillChoice ? { skillChoice: {
       count: feat.skillChoice.count,
       from: Array.isArray(feat.skillChoice.from) ? [...feat.skillChoice.from] : feat.skillChoice.from,
@@ -62,6 +65,7 @@ function featRules(feat) {
       label: action.label,
       level: action.level || 1,
       ...(action.proficiencyValue ? { proficiencyValue: true } : {}),
+      ...(action.healing ? { healing: action.healing } : {}),
       ...(action.useResource ? { useResource: true } : {}),
       ...(action.dice ? { dice: action.dice } : {})
     }))

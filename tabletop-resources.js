@@ -351,6 +351,103 @@
     return input;
   }
 
+  // 專長共用擲骰和實體骰輸入。自身生命骰沿用原本的職業扣用流程，目標的生命骰由對方管理。
+  async function requestFeatHealing({ label, featHealing }, trigger) {
+    const { kind, featId, item, poolKey } = featHealing;
+    const { TabletopMode: mode, Inventory: inventory, AppDialog: dialog, DiceRoller: roller } = globalScope;
+    const error = createElement("p", "app-dialog__number-error");
+    error.setAttribute("role", "alert");
+    error.hidden = true;
+    const warn = message => {
+      if (error.isConnected) {
+        error.textContent = message;
+        error.hidden = false;
+      } else dialog.notify(message, { tone: "warning" });
+      return false;
+    };
+    const pool = () => globalScope.TabletopActions.getActionResourceState({ resourceKey: poolKey });
+    const kit = () => inventory.entries().find(entry => entry.itemId === item && !entry.magic && inventory.getUses(entry)?.left);
+    const target = kind === "kit";
+    const manualKit = target && inventory.isTextOnly();
+    const supply = target && !manualKit && kit();
+    const dice = mode.getHitDiceContext();
+    const available = dice.entries.filter(entry => entry.remaining > 0);
+    const checkHp = current => {
+      if (target) return true;
+      if (current.hp === null || !(current.maximumHp > 0)) return warn("請先設定目前 HP 與最大 HP。");
+      return current.hp < current.maximumHp || warn("生命值已全滿。");
+    };
+    if (!checkHp(dice)) return;
+    const content = createElement("div", "tabletop-rest-dialog");
+    const note = text => content.append(createElement("p", "", text));
+    const field = createElement("label", "app-dialog__number-field");
+    const choice = createElement("select");
+    choice.dataset.stateTransient = "true";
+    if (!target) note(`目前 HP ${dice.hp}/${dice.maximumHp}，確認後自動扣骰並恢復 HP。`);
+    if (target) {
+      if (!manualKit && !supply) return warn(`物品欄中沒有可用的${item}。`);
+      note(manualKit ? `請自行扣除${item} 1 次。` : `${item}剩 ${inventory.getUses(supply).left} 次，確認後扣 1 次。`);
+      note("請先確認對方願意消耗 1 顆生命骰。由對方記錄生命骰和 HP。");
+      field.append("目標的生命骰");
+      for (const die of [4, 6, 8, 10, 12, 20]) choice.add(new Option("D" + die, String(die)));
+    } else if (kind === "pool") {
+      const remaining = pool()?.remaining;
+      if (!remaining) return warn("骰池已用盡。");
+      field.append(`使用顆數（剩 ${remaining} 顆）`);
+      for (let count = 1; count <= remaining; count++) choice.add(new Option(count + "d" + featHealing.die, String(count)));
+    } else {
+      if (!available.length) return warn("生命骰已用盡。");
+      field.append("消耗 1 顆生命骰，僅計骰面點數");
+      for (const entry of available) choice.add(new Option(`${entry.name} D${entry.die}（剩 ${entry.remaining} 顆）`, entry.classId));
+    }
+    field.append(choice);
+    content.append(field);
+    const manual = roller.isEnabled() ? null : restNumber(content, target ? "實體骰點數（擲出 1 可重擲一次，不含熟練加值）" : "實體骰點數合計", 1);
+    content.append(error);
+    content.addEventListener("input", () => { error.hidden = true; });
+    const result = await dialog.showContent({
+      title: label, content, trigger, cancelLabel: "取消", confirmLabel: manual ? "套用" : "確認擲骰",
+      async resolveConfirm() {
+        if (!globalScope.hasSelectedFeat(featId)) return warn("專長已變更，請重新開啟。");
+        const current = mode.getHitDiceContext();
+        if (!checkHp(current)) return false;
+        const entry = current.entries.find(row => row.classId === choice.value);
+        const count = kind === "pool" ? Number(choice.value) : 1;
+        const die = target ? Number(choice.value) : featHealing.die || entry?.die;
+        const amount = manual ? Number(manual.value) : null;
+        if (manual && (!Number.isSafeInteger(amount) || amount < count || amount > count * die)) return warn(`請輸入 ${count}～${count * die} 的整數。`);
+        if (kind === "hitDie") {
+          const spent = mode.spendHitDice({ classId: choice.value, dieOnly: true, manualHealing: amount });
+          return spent.ok || warn(spent.reason);
+        }
+        const resource = !target && pool();
+        if (target) {
+          if (manualKit !== inventory.isTextOnly() || (!manualKit && kit()?.uid !== supply.uid)) return warn("物品已變更，請重新開啟。");
+        } else if (!resource || count > resource.remaining) return warn("骰池剩餘數量不足。");
+        const total = amount ?? roller.rollExpression(`${count}d${die}`, { label, notify: false })?.total;
+        if (!Number.isSafeInteger(total)) return warn("無法擲骰，請再試一次。");
+        if (target) {
+          if (!manualKit && !inventory.consume(supply.uid, { charge: true })) return warn(`無法扣除${item}次數。`);
+          return { total, die, bonus: globalScope.getProficiencyBonus(mode.getMagicEffects()) };
+        }
+        const spent = resource.maximum - resource.remaining;
+        if (!mode.setBuiltInResourceSpent(poolKey, spent + count, resource.maximum, { silent: true })) return warn("無法扣除骰池。");
+        const healed = await mode.applyLifeOperation("heal", total);
+        if (healed.ok) return true;
+        mode.setBuiltInResourceSpent(poolKey, spent, resource.maximum);
+        return warn(healed.message);
+      }
+    });
+    if (!target || !result) return;
+    let { total } = result;
+    if (!manual && total === 1 && await dialog.requestDecision({ title: "擲出 1，要重擲嗎？",
+      message: "重擲後須採用新結果，不會再扣物品次數。", confirmLabel: "重擲", cancelLabel: "保留 1", trigger })) {
+      total = roller.rollExpression("1d" + result.die, { label, notify: false })?.total ?? total;
+    }
+    await dialog.showContent({ title: label, message: `目標恢復 ${total + result.bonus} HP（骰面 ${total}＋熟練 ${result.bonus}）。請對方扣除 1 顆 D${result.die}。`,
+      trigger, confirmLabel: "完成" });
+  }
+
   function appendEntityRestSection(content, entries, title, note) {
     if (!entries.length) return;
     const section = createElement("section", "tabletop-rest-choice");
@@ -1313,6 +1410,7 @@
   }
 
   globalScope.TabletopResources = Object.freeze({
+    requestFeatHealing,
     renderSpellSlots,
     setCanonicalCheckbox,
     refresh: scheduleRender

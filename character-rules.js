@@ -1770,7 +1770,8 @@
       const maximum = userUses(resource.uses, level);
       if (maximum < 1) return;
       const shortRest = resource.recover.short === 0 ? null : resource.recover.short;
-      addUses(resource.key, resource.label === featId ? getFeatName(featId) : resource.label, maximum, recoveryNoteFor(maximum, shortRest), shortRest);
+      const note = recoveryNoteFor(maximum, shortRest) + (resource.recover.initiative ? "擲先攻時也會恢復。" : "");
+      addUses(resource.key, resource.label === featId ? getFeatName(featId) : resource.label, maximum, note, shortRest);
     });
     // 選項庫的次數資源（21.37，user-content.js）：角色符合掛的位置的庫；key <庫 ID>-r，用量在跑團 builtInResourceUsage。
     (globalScope.UserContent?.getOptionLibraryResourceSpecs?.({ proficiency, abilityModifierOf }) || []).forEach(spec => {

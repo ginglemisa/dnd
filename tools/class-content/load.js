@@ -205,7 +205,7 @@ function checkPicks(classDef, feature, where, errors, claimField) {
     (grants.languages || []).forEach(language => claimField(language.field));
     if (grants.checkBonus) checkSkills(grants.checkBonus.skills, `${label}.checkBonus `);
   });
-  if (feature.grants && Object.keys(feature.grants).some(key => key !== "languages")) errors.push(`${where}：能力的 grants 目前只支援 languages（其他項目寫在選項）`);
+  if (feature.grants && Object.keys(feature.grants).some(key => !["languages", "allSaves"].includes(key))) errors.push(`${where}：能力的 grants 目前只支援 languages、allSaves（其他項目寫在選項）`);
 }
 
 // 職業層的熟練機制資料：工具須存在於 content/srd/equipment/tools.yaml 的工具目錄。

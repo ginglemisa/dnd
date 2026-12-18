@@ -1585,8 +1585,12 @@ const isUserFeatPickKey = key => USER_FEAT_PICK_KEYS.includes(key) || /^spell[1-
 function getUserFeatPickGroups(featId, row = null) {
   const rule = window.getFeatRules?.(featId);
   let picks = rule?.picks || [];
+  if (featId === MAGIC_INITIATE_FEAT_NAME && rule?.spellAbility?.kind === "choose") {
+    picks = [...picks, { key: "spellAbility", label: "施法屬性", count: 1, optional: true,
+      placeholder: "沿用角色卡", options: rule.spellAbility.from.map(value => ({ value, label: CoreRules.abilities[value] })) }];
+  }
   if (rule?.grants?.saves?.untrainedOnly) {
-    // 只排除起始職業固定給予的熟練，避免把這一格自己勾上的豁免誤判成已熟練。
+    // 其他來源的熟練可能隨時變動，改由 syncUserFeatChoiceExclusion 停用，不移除本格的值。
     const classSaves = getClassSaveProficiencies(getCharacterStartingClassEntry()?.classId || "");
     picks = picks.map(group => group.key !== "saves" ? group : {
       ...group, options: group.options.filter(option => !classSaves.includes(option.value))
@@ -1752,7 +1756,7 @@ function syncUserFeatControls(row, slots = {}) {
   groups.forEach(group => {
     const line = getUserFeatLine(controls, group.key, group.label);
     syncUserFeatLineSelects(line, "pick", group.count, { group: group.key, idPrefix: `${select.id}-user-pick-${group.key}`, options: group.options,
-      placeholder: "請選擇", label: group.label, transient, slots: slots[group.key] || 0 });
+      placeholder: group.placeholder || "請選擇", label: group.label, transient, slots: slots[group.key] || 0 });
     if (/^spell\d+$/u.test(group.key)) syncUserFeatSpellView(line);
     // 用不到數字的施法屬性：下拉留著（值照存），整行不顯示、不算選的值、不提醒。
     if (group.hidden) line.dataset.userFeatHidden = "true";
@@ -1829,6 +1833,12 @@ function syncUserFeatChoiceExclusion() {
   });
   buckets.forEach(selects => selects.forEach(select => {
     const taken = new Set(selects.filter(other => other !== select).map(other => other.value).filter(Boolean));
+    if (select.dataset.userFeatGroup === "saves" && window.getFeatRules(select.closest("[data-user-feat-controls]").dataset.featId)?.grants?.saves?.untrainedOnly) {
+      const all = typeof hasAllClassSaves === "function" && hasAllClassSaves();
+      for (const option of select.options) {
+        if (all || document.getElementById("prof-" + option.value)?.checked) taken.add(option.value);
+      }
+    }
     Array.from(select.options).forEach(option => { option.disabled = Boolean(option.value) && taken.has(option.value) && option.value !== select.value; });
   }));
 }
@@ -2018,7 +2028,7 @@ function getUserFeatChoiceIssues() {
       const missing = selects.filter(select => !select.value);
       if (stale) issues.push({ ...base, message: group.key === "mode" ? `${lead}原選項已移除，請重新選擇。`
         : `${lead}選的${group.label}「${stale.selectedOptions[0].textContent.replace(USER_FEAT_STALE_SUFFIX.pick, "")}」已不在清單，請重選。`, ...target(stale) });
-      else if (missing.length) {
+      else if (missing.length && !group.optional) {
         const done = selects.length - missing.length;
         issues.push({ ...base, message: selects.length > 1 ? `${lead}${group.label}尚未選完（${done}/${selects.length}）。` : `${lead}${group.label}尚未選擇。`,
           highlightSelector: missing.map(select => `#${select.id}`).join(", "), focusSelector: `#${missing[0].id}` });

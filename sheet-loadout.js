@@ -315,7 +315,7 @@ function updateEquipmentLoadoutSummary() {
     // 徒手（武藝）：骰子由徒手骰的來源決定（專長、武藝骰、魔法物品取最大），沒有骰子時寫「1＋力量」。
     const unarmed = isUnarmedHandChoice(getEquipmentRuleName(weapon)) ? calculateUnarmedAttack({
       hand: { key: hand, usesMainHandRules: hand === "main" || isOffHandAlternateMain() }, weapon, magicHand: magicHandOf(hand), magicEffects: magic,
-      strMod: getModifier("str"), dexMod: getModifier("dex"), hasTwoWeaponFighting: hasTwoWeaponFightingStyleFeat(), damageTypeChoice: kind
+      strMod: getModifier("str"), dexMod: getModifier("dex"), damageTypeChoice: kind
     }).details : null;
     const ownType = unarmed ? unarmed.originalDamageType : getWeaponOwnDamageType(weapon);
     // 沒有徒手骰時寫「1＋力量」；副手不加調整值時只寫「1」，和攻擊列一致。

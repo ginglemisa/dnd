@@ -557,7 +557,8 @@
       if (options.radiant) damage.forEach(part => { part.damageType = "radiant"; });
     } else {
       const base = attackMode === "ranged" && details.thrownDie ? details.thrownDie : details.baseDamage;
-      const modifier = (details.damageModifier || 0) + details.magicDamageBonus;
+      const modifier = (details.damageModifier || 0) + details.magicDamageBonus
+        + (attackMode === "ranged" ? details.thrownBonus || 0 : 0);
       damage = [
         ...(base ? [{ ...damageAmount(base, modifier), damageType: damageTypeId(options.radiant ? radiantType : details.damageType) }] : []),
         ...details.extraDamage.map(extra => ({ expression: extra.dice, damageType: damageTypeId(extra.typeLabel), label: extra.label }))
@@ -877,35 +878,73 @@
     if (focusedLabel) [...elements.weaponSummary.querySelectorAll("[data-bonus-transfer] [aria-label]")].find(item => item.getAttribute("aria-label") === focusedLabel)?.focus();
   }
 
+  // 由跑團攻擊列判斷目前的傷害類型與已計入的效果，包含魔法武器、額外傷害與變更傷害類型。
+  function currentWeaponHints(hints, hands) {
+    if (!hints.some(hint => hint.weaponCondition)) return hints;
+    const automated = globalScope.isWeaponAttackAutomationEnabled();
+    const details = automated ? projectHandAttacks().filter(row => hands.includes(row.key) && row.details).map(row => row.details) : [];
+    let lightExtraShown = false;
+    return hints.flatMap(hint => {
+      const condition = hint.weaponCondition;
+      if (!condition) return [hint];
+      // 手填數字可能與裝備欄不同，不能據此斷定武器條件或自動加入數值。
+      if (!automated) return [condition === "damageBonus" ? { ...hint, detail: hint.detail + "請自行計入傷害。" } : hint];
+      if (condition === "damageBonus") {
+        const applied = details.flatMap(item => item.featDamage || []).filter(feat => feat.id === hint.featId);
+        if (!applied.length) {
+          const rule = globalScope.getFeatRules(hint.featId)?.weaponDamage;
+          if (rule?.when === "lightExtra" && !rule.weapons && !globalScope.isOffHandAlternateMain()
+            && details.some(row => weaponHasProperty(row.weapon, "輕型"))) {
+            return [{ ...hint, detail: hint.detail + "目前未搭配兩把輕型武器。" }];
+          }
+          return [];
+        }
+        if (applied[0].ability) {
+          if (lightExtraShown) return [];
+          lightExtraShown = true;
+        }
+        const note = applied.every(feat => feat.thrownOnly) ? "已計入投擲攻擊，近戰傷害不含此加值。"
+          : applied[0].ability ? "副手傷害已計入一次調整值。" : "已計入傷害。";
+        return [{ ...hint, detail: hint.detail + note }];
+      }
+      const matches = details.some(({ weapon, damageType, extraDamage }) => {
+        if (condition === "listedWeapon") return globalScope.getFeatRules(hint.featId)?.weaponDamage?.weapons?.includes(globalScope.getEquipmentRuleName(weapon));
+        if (condition === "heavy") return weaponHasProperty(weapon, "重型");
+        if (condition === "ranged") return globalScope.isRangedWeapon(weapon);
+        if (condition === "rangedAttack") return globalScope.isRangedWeapon(weapon) || weaponHasProperty(weapon, "投擲");
+        const label = globalScope.getDamageTypeLabel(condition);
+        return damageType === label || extraDamage.some(damage => damage.typeLabel === label);
+      });
+      return matches ? [hint] : [];
+    });
+  }
+
   function getWeaponRuleEntries() {
-    const hints = globalScope.TabletopMode.getWeaponHintEntries();
-    // 這三個專長有裝備或變形條件。完整內容包提供提示時沿用顯示條件，只列該版本的說明。
-    const conditional = new Set(["兇蠻打手", "巨武器戰鬥", "雙武器戰鬥"]);
+    const form = globalScope.TabletopMode?.getShapeForm?.();
+    const equipment = globalScope.TabletopMode?.getDruidContext?.().druid.equipment;
+    const hands = ["main", "off"].filter(hand => !form || equipment?.[hand] === "wear");
+    const hints = currentWeaponHints(globalScope.TabletopMode.getWeaponHintEntries(), hands);
+    // 這兩個專長有裝備或變形條件。完整內容包提供提示時沿用顯示條件，只列該版本的說明。
+    const conditional = new Set(["兇蠻打手", "巨武器戰鬥"]);
     const entries = hints.filter(entry => !conditional.has(entry.featId)).map(entry => [entry.label, entry.detail]);
     function addFeatHint(id, label, detail) {
       const authored = hints.filter(entry => entry.featId === id);
       if (authored.length) entries.push(...authored.map(entry => [entry.label, entry.detail]));
       else entries.push([label, detail]);
     }
-    const form = globalScope.TabletopMode?.getShapeForm?.();
-    const equipment = globalScope.TabletopMode?.getDruidContext?.().druid.equipment;
-    const equippedWeapons = ["main", "off"].filter(hand => !form || equipment?.[hand] === "wear").map(getEquippedWeapon).filter(Boolean);
     // 荒野形態中暫時不顯示受訓善戰（使用者決定，只影響顯示，不論是否持用武器）。
     if (hasSelectedFeat("兇蠻打手") && !form) {
       addFeatHint("兇蠻打手", "受訓善戰", "每回合 1 次，武器命中時傷害骰擲 2 次，取其一。");
     }
-    if (
-      hasSelectedFeat("巨武器戰鬥")
-      && equippedWeapons.some(weapon => (weaponHasProperty(weapon, "雙手") || weaponHasProperty(weapon, "兩用"))
-        && (globalScope.getFeatRules("巨武器戰鬥")?.source !== "private" || !globalScope.isRangedWeapon(weapon)))
-    ) {
+    if (hasSelectedFeat("巨武器戰鬥") && hands.some(hand => {
+      const weapon = getEquippedWeapon(hand);
+      if (!weapon) return false;
+      if (globalScope.getFeatRules("巨武器戰鬥")?.source !== "private") {
+        return weaponHasProperty(weapon, "雙手") || weaponHasProperty(weapon, "兩用");
+      }
+      return !globalScope.isRangedWeapon(weapon) && (weaponHasProperty(weapon, "雙手") || globalScope.getHandVersatileDie(weapon, hand));
+    })) {
       addFeatHint("巨武器戰鬥", "寸長寸強", "將「雙手」或「兩用」武器的傷害骰 1 或 2 視為 3。");
-    }
-    if (
-      hasSelectedFeat("雙武器戰鬥")
-      && equippedWeapons.some(weapon => weaponHasProperty(weapon, "輕型"))
-    ) {
-      addFeatHint("雙武器戰鬥", "幫撐十秒", "以「輕型」武器進行額外攻擊時，傷害可加上屬性調整值。");
     }
     return entries;
   }
@@ -972,6 +1011,14 @@
       copy.textContent = option.description;
     }
     description.append(heading, copy);
+    if (option.featHealing) {
+      const button = createElement("button", "tabletop-compact-button tabletop-primary-button",
+        option.featHealing.kind === "kit" ? "使用醫療包" : "恢復 HP");
+      button.type = "button";
+      button.addEventListener("click", () => void globalScope.TabletopResources.requestFeatHealing(option, button));
+      description.append(button);
+      return description;
+    }
     if (option.craftingFeatureId) {
       appendCraftingAction(description, option.craftingFeatureId);
       return description;

@@ -56,7 +56,7 @@ const createTabletopRest = (globalScope, session, {
   }
 
   // classId：只擲這個職業的骰子；沒給時從大的骰子開始擲（同種照職業順序，C4 A3）。
-  function spendHitDice({ count = 1, classId = "", manualHealing = null, preserveConditions = false, forceRoll = false, healingEffects } = {}) {
+  function spendHitDice({ count = 1, classId = "", manualHealing = null, preserveConditions = false, forceRoll = false, healingEffects, dieOnly = false } = {}) {
     const context = getHitDiceContext(healingEffects);
     const fail = reason => ({ ok: false, reason });
     if (context.hp === null || !(context.maximumHp > 0) || !context.entries.length) return fail("請先設定有效的 HP、職業與等級。");
@@ -67,7 +67,7 @@ const createTabletopRest = (globalScope, session, {
     if (!pool.some(item => item.remaining > 0)) return fail(classId && context.multiple ? `${pool[0].name}的生命骰已用盡。` : "生命骰已用盡。");
     if (!Number.isSafeInteger(count) || count < 1) return fail("請選擇有效的生命骰數量。");
     if (manualHealing !== null && (!Number.isSafeInteger(manualHealing) || manualHealing < 1 || manualHealing > 999 || count !== 1)) return fail("請輸入本顆恢復的 HP（1～999）。");
-    if (manualHealing === null && !context.maximize && !forceRoll && !globalScope.DiceRoller?.isEnabled()) return fail("請啟用擲骰，或輸入實體骰的回血結果。");
+    if (manualHealing === null && (dieOnly || !context.maximize) && !forceRoll && !globalScope.DiceRoller?.isEnabled()) return fail("請啟用擲骰，或輸入實體骰的回血結果。");
     let hp = context.hp;
     const records = [];
     const spentByClass = new Map();
@@ -77,6 +77,7 @@ const createTabletopRest = (globalScope, session, {
       const label = context.multiple ? `生命骰（${entry.name} D${entry.die}）` : `第 ${index + 1} 顆生命骰`;
       let result;
       if (manualHealing !== null) result = { total: manualHealing, equation: `手動 ${manualHealing}` };
+      else if (dieOnly) result = globalScope.DiceRoller?.rollExpression(`1d${entry.die}`, { label, notify: false, force: forceRoll });
       else if (context.maximize) result = { total: entry.die + context.modifier,
         equation: `D${entry.die} 取最大值 ${entry.die} ${globalScope.formatSignedValue(context.modifier)}` };
       else result = globalScope.DiceRoller?.rollExpression(entry.expression, { label, notify: false, force: forceRoll });

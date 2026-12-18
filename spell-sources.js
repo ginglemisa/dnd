@@ -514,6 +514,7 @@ function getMagicInitiateConfigs() {
       const featId = getFeatSelectFromRow(row)?.id || `feat-${rowIndex}`;
       return {
         featKey: featId,
+        castAbility: getUserFeatRowChoice(row).picks.spellAbility?.[0] || "",
         sourcePriority: row.dataset.featSource === "background" ? 10 : 40,
         classValue: getMagicInitiateSelect(row, "class")?.value || "",
         cantrip1: getMagicInitiateSelect(row, "cantrip1")?.value || "",
@@ -529,6 +530,7 @@ function getMagicInitiateDerivedSpellSpecs() {
   getMagicInitiateConfigs().forEach((config) => {
     specs.push({
       key: `${config.featKey}-cantrip-1`,
+      castAbility: config.castAbility,
       areaId: "cantrips-area",
       level: "cantrips",
       classValue: config.classValue,
@@ -537,6 +539,7 @@ function getMagicInitiateDerivedSpellSpecs() {
     });
     specs.push({
       key: `${config.featKey}-cantrip-2`,
+      castAbility: config.castAbility,
       areaId: "cantrips-area",
       level: "cantrips",
       classValue: config.classValue,
@@ -545,6 +548,7 @@ function getMagicInitiateDerivedSpellSpecs() {
     });
     specs.push({
       key: `${config.featKey}-level-1`,
+      castAbility: config.castAbility,
       areaId: "level1spells-area",
       level: 1,
       classValue: config.classValue,

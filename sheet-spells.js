@@ -847,7 +847,7 @@ function resetSpellSlotsAfterCharacterChange() {
 // 只在專長、種族、給予法術用得到時出現，見 sheet-checks.js 的 isPrimarySpellcastingRowNeeded()），下面每個會施法的兼職職業一列：
 // 施法屬性下拉是 __multiclass 那一筆 options 的鏡像（data-state-transient），三個數字唯讀、一律照算（C6 的 B1）。
 const OTHER_SPELL_SOURCE_LABEL = "其他來源";
-const OTHER_SPELL_SOURCE_TIP = "專長（例如魔法學徒）、種族給的法術，以及施法屬性設成「角色卡的施法屬性」的法術，都用這一列的數字。";
+const OTHER_SPELL_SOURCE_TIP = "種族與專長給予的法術若有另選施法屬性，就用該屬性計算。其餘沿用這一列的數字。";
 
 // 兩個以上的列要顯示職業名稱：開了兼職、起始職業以外有會施法的職業。
 function getMulticlassCastingRowClasses() {

@@ -2121,7 +2121,8 @@
   // 都只留在記憶體並須重新結帳；載入或重新開始草稿則整份清空。
   function syncShopCartFunding(previousItems = null) {
     const funding = shopFundingSignature();
-    if (funding === shopCartFunding) return;
+    // 改選專長可能讓折扣消失，資金雖相同，超出預算的品項也要退回清單。
+    if (funding === shopCartFunding && !previousItems?.length) return;
     const fromId = `quick-build:${shopCartFunding}`;
     shopCartFunding = funding;
     if (!previousItems) {
@@ -2132,7 +2133,7 @@
     if (!previousItems.length) return;
     const returned = previousItems.filter(item => !missing.includes(item));
     window.AppDialog?.notify?.([
-      returned.length && `起始資金已變更，已購買的${formatShopItems(returned)}退回購物清單，可在商店重新結帳。`,
+      returned.length && `起始資金或折扣已變更，已購買的${formatShopItems(returned)}退回購物清單，可在商店重新結帳。`,
       missing.length && `${formatShopItems(missing)}已不在商店，無法退回。`
     ].filter(Boolean).join(""), { tone: missing.length ? "warning" : "info" });
   }
@@ -2143,8 +2144,17 @@
         .reduce((subtotal, [key, rate]) => subtotal + (Number(selection.content?.currency?.[key]) || 0) * rate, 0), 0);
   }
 
-  function shopItemsCopper(items) {
-    return items.reduce((sum, item) => sum + item.amount * SHOP_CURRENCY_COPPER[item.currency] * item.quantity, 0);
+  function draftDiscount(target = draft) {
+    const ids = (target.acquisitions?.feats || []).map(item => item.name);
+    return window.EquipmentShop?.discountFor?.(ids) || 0;
+  }
+
+  function shopItemsCopper(items, target = draft) {
+    const discount = draftDiscount(target);
+    return items.reduce((sum, item) => {
+      const copper = item.amount * SHOP_CURRENCY_COPPER[item.currency] * item.quantity;
+      return sum + (discount ? window.EquipmentShop.subtotal(item, copper, discount) : copper);
+    }, 0);
   }
 
   function shopItems(target = draft) {
@@ -2152,7 +2162,7 @@
   }
 
   function shopBalanceCopper(target = draft) {
-    return shopStartingCopper(target) - shopItemsCopper(shopItems(target));
+    return shopStartingCopper(target) - shopItemsCopper(shopItems(target), target);
   }
 
   function reconcileShopDraft(target) {
@@ -2160,7 +2170,7 @@
     const items = saved ? normalizeShopItems(saved.items) : null;
     // 套裝選項暫時失效（例如移除已選樂器的熟練）不代表起始資金改變。
     const funding = shopFundingSignature(target);
-    target.choices.shop = funding && items?.length && saved.funding === funding && shopItemsCopper(items) <= shopStartingCopper(target)
+    target.choices.shop = funding && items?.length && saved.funding === funding && shopItemsCopper(items, target) <= shopStartingCopper(target)
       ? { funding, items }
       : null;
     return target;
@@ -2288,14 +2298,14 @@
   // 商店只在合計不超過剩餘金額時允許結帳；這裡再檢查一次，並把同名同價的品項合併數量。
   function purchaseDraftShopItems(requestedItems) {
     const purchased = normalizeShopItems(requestedItems);
-    if (!purchased?.length || !equipmentComplete() || shopItemsCopper(purchased) > shopBalanceCopper()) return false;
+    if (!purchased?.length || !equipmentComplete()) return false;
     const items = shopItems().map(item => ({ ...item }));
     for (const item of purchased) {
       const existing = items.find(entry => entry.name === item.name && entry.gearName === item.gearName && entry.amount === item.amount && entry.currency === item.currency);
       if (existing) existing.quantity += item.quantity;
       else items.push(item);
     }
-    if (items.length > SHOP_ITEM_LIMIT || items.some(item => item.quantity > SHOP_QUANTITY_MAX)) return false;
+    if (items.length > SHOP_ITEM_LIMIT || items.some(item => item.quantity > SHOP_QUANTITY_MAX) || shopItemsCopper(items) > shopStartingCopper()) return false;
     draft.choices.shop = { funding: shopFundingSignature(), items };
     saveDraft();
     return true;
@@ -2313,6 +2323,12 @@
       wallet: {
         id: `quick-build:${shopFundingSignature()}`,
         readTotal: () => shopBalanceCopper(),
+        discount: draftDiscount(),
+        lineTotal: line => {
+          const previous = shopItems().find(item => item.name === line.name && item.gearName === line.gearName && item.amount === line.amount && item.currency === line.currency);
+          return previous ? shopItemsCopper([{ ...line, quantity: previous.quantity + line.quantity }]) - shopItemsCopper([previous])
+            : shopItemsCopper([line]);
+        },
         formatAmount: formatCopperAmount,
         purchaseItems: async items => purchaseDraftShopItems(items),
         balanceLabel: "剩餘金額",
@@ -3003,7 +3019,7 @@
       mobileImportWarning(`商店購買「${label}」：找不到角色卡的結帳介面`, warnings);
     } else if (shopItemsCopper(items) > (window.MoneyTracker.readTotal?.() ?? 0)) {
       mobileImportWarning(`商店購買「${label}」：角色卡財產不足，未匯入`, warnings);
-    } else if (!(await window.MoneyTracker.purchaseItems(items))) {
+    } else if (!(await window.MoneyTracker.purchaseItems(items, { discount: draftDiscount() }))) {
       mobileImportWarning(`商店購買「${label}」：無法寫入角色卡`, warnings);
     }
   }

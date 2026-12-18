@@ -472,6 +472,7 @@
       "additionalProperties": false,
       "minProperties": 1,
       "properties": {
+        "allSaves": { "const": true, "description": "獲得所有屬性的豁免熟練。" },
         "darkvisionBonus": { "type": "integer", "minimum": 5, "maximum": 300, "multipleOf": 5 },
         "movement": { "$ref": "feat.schema.json#/properties/grants/properties/movement" },
         "weapons": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["simple", "martial"] }, "description": "武器熟練：simple 簡易武器、martial 軍用武器。" },

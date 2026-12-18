@@ -231,6 +231,7 @@
     "dynamic-reaction-feat-life-bond"
   ],
   "resourceKeys": [
+    "feat-boon-of-fate",
     "feat-hearsay",
     "feat-life-bond",
     "feat-trace-reader"

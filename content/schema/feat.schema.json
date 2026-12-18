@@ -86,6 +86,20 @@
     "reference": { "$ref": "#/definitions/reference" },
     "referenceEn": { "$ref": "#/definitions/reference" },
     "damageChoice": { "$ref": "#/definitions/damageChoices", "description": "選擇一種傷害類型，僅記錄選項。" },
+    "weaponDamage": {
+      "description": "依手持與攻擊方式套用。輕型額外攻擊只補一次屬性調整值。weapons 限定使用的武器基本款。",
+      "type": "object", "additionalProperties": false, "required": ["when"],
+      "properties": {
+        "when": { "enum": ["oneHandedMelee", "thrown", "lightExtra"] },
+        "bonus": { "type": "integer", "minimum": 1 },
+        "weapons": { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1, "uniqueItems": true }
+      },
+      "if": { "properties": { "when": { "const": "lightExtra" } } },
+      "then": { "not": { "required": ["bonus"] } },
+      "else": { "required": ["bonus"] }
+    },
+    "shopDiscountPercent": { "type": "integer", "minimum": 1, "maximum": 99, "description": "購買非魔法物品的折扣百分比。" },
+    "quickRitual": { "const": true, "description": "可用該專長資源依原施法時間施放已準備的儀式法術。" },
     "toolOptions": {
       "description": "限制 grants.tools 可選的工具，填工具組 ID 或工具名稱清單。",
       "oneOf": [
@@ -637,7 +651,8 @@
                 "all"
               ],
               "description": "短休恢復：0 不恢復、1 恢復 1 次、all 全部恢復；長休一律全部恢復。"
-            }
+            },
+            "initiative": { "const": true }
           }
         }
       }
@@ -736,6 +751,22 @@
             "const": true,
             "description": "已選等級時，說明中的「熟練加值」換成數值。"
           },
+          "healing": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind"],
+            "properties": {
+              "kind": { "enum": ["hitDie", "pool", "kit"] },
+              "die": { "type": "integer", "enum": [4, 6, 8, 10, 12, 20] },
+              "item": { "type": "string", "minLength": 1 }
+            },
+            "oneOf": [
+              { "properties": { "kind": { "const": "hitDie" } }, "maxProperties": 1 },
+              { "properties": { "kind": { "const": "pool" } }, "required": ["die"], "maxProperties": 2 },
+              { "properties": { "kind": { "const": "kit" } }, "required": ["item"], "maxProperties": 2 }
+            ],
+            "description": "消耗自身生命骰、專長骰池或醫療用品。醫療用品擲目標生命骰，可重擲一次 1，再加熟練。"
+          },
           "useResource": {
             "const": true,
             "description": "使用時扣此專長的次數資源 1 次（說明區的「使用能力」，同角色卡自訂專長）；專長要有 resource。"
@@ -809,6 +840,10 @@
               "ability"
             ],
             "description": "總覽與技能頁的分組：defense 防禦，ability 能力提醒（省略時）；法術頁不分組，防禦類排在專注提示之前、其他排在之後。"
+          },
+          "weaponCondition": {
+            "description": "行動頁依目前武器顯示提示。damageBonus 對應此專長的 weaponDamage，listedWeapon 只檢查其武器清單。",
+            "enum": ["damageBonus", "listedWeapon", "bludgeoning", "piercing", "slashing", "heavy", "ranged", "rangedAttack"]
           },
           "hideWhenIncapacitated": {
             "const": true,

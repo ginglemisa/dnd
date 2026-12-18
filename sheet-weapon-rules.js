@@ -549,6 +549,28 @@ function openWeaponDamageTypeDialog(kind, trigger) {
   });
 }
 
-function hasTwoWeaponFightingStyleFeat() {
-  return hasSelectedFeat("雙武器戰鬥");
+// 逐手檢查武器專長。主手 2 是替換裝備，不視為同時持有另一把武器。
+// 近戰武器的「投擲」另算，避免把投擲加值混入一般傷害。
+function getFeatWeaponDamage(ids, hand, weapon, versatileDie) {
+  const kind = getWeaponDefinition(weapon)?.kind;
+  if (!kind || !ids.size) return [];
+  const other = isOffHandAlternateMain() ? null : getWeaponByName(getHandWeaponName(hand === "main" ? "off" : "main"));
+  const otherWeapon = other && !isUnarmedHandChoice(getEquipmentRuleName(other));
+  const lightExtra = hand === "off" && otherWeapon && weaponHasProp(other, "輕型") && weaponHasProp(weapon, "輕型");
+  const oneMelee = kind === "melee" && !otherWeapon && !hasTwoHandedProperty(weapon);
+  const throwable = weaponHasProp(weapon, "投擲");
+  const result = [];
+  for (const id of ids) {
+    const rule = window.getFeatRules(id)?.weaponDamage;
+    if (!rule || (rule.weapons && !rule.weapons.includes(getEquipmentRuleName(weapon)))) continue;
+    if (rule.when === "lightExtra" && !lightExtra) continue;
+    if (rule.when === "oneHandedMelee" && (!oneMelee || (versatileDie && !throwable))) continue;
+    if (rule.when === "thrown" && !throwable) continue;
+    result.push({
+      id, label: window.getFeatName(id), ability: rule.when === "lightExtra",
+      bonus: rule.bonus || 0,
+      thrownOnly: rule.when === "thrown" ? kind === "melee" : rule.when === "oneHandedMelee" && Boolean(versatileDie)
+    });
+  }
+  return result;
 }

@@ -47,7 +47,7 @@ const createTabletopCasting = (globalScope, {
         label: String(feature.label || "能力"),
         effectiveLevel: baseLevel,
         resourceId: `builtin:${feature.resource}`,
-        resourceLabel: `1 次${feature.label}（剩餘 ${feature.remaining}）；不消耗法術位`
+        resourceLabel: `1 次${feature.label}（剩餘 ${feature.remaining}）${feature.quickRitual ? "，一般施法時間，" : "；"}不消耗法術位`
       }));
     });
 
@@ -227,9 +227,22 @@ const createTabletopCasting = (globalScope, {
       pactGroup: getCanonicalPactSlotGroup()
     };
     const custom = entry.customSpell;
+    // 只供已準備的儀式法術。沿用能力施法的資源複查與扣用，法術書與物品不消耗專長。
+    function featureMethods(spell, ritual) {
+      const methods = manualSpell ? [] : getFreeCastFeatureMethods(spell);
+      if (!ritual || entry.itemSpell || entry.spellSource === "wizard-spellbook" || entry.castMode === "ritual-only") return methods;
+      for (const feat of globalScope.getFeatUsageEntries?.() || []) {
+        if (!feat.usable) continue;
+        const rule = globalScope.getFeatRules(feat.value);
+        if (!rule?.quickRitual || !rule.resource) continue;
+        const { key, label } = rule.resource;
+        methods.push({ resource: key, label, remaining: getBuiltInResourceRemaining(key), quickRitual: true });
+      }
+      return methods;
+    }
     if (custom && typeof custom === "object") return buildSpellCastOptions({
       ...resources,
-      featureMethods: manualSpell ? [] : getFreeCastFeatureMethods(custom),
+      featureMethods: featureMethods(custom, custom.ritual === true),
       baseLevel: custom.level,
       ritual: custom.ritual === true,
       ritualAllowed: manualSpell || entry.ritualAllowed === true,
@@ -242,7 +255,7 @@ const createTabletopCasting = (globalScope, {
     const fiendishVigorLevel = getCurrentFiendishVigorCastLevel(entry);
     return buildSpellCastOptions({
       ...resources,
-      featureMethods: manualSpell ? [] : getFreeCastFeatureMethods(spell),
+      featureMethods: featureMethods(spell, metadata.ritual),
       baseLevel: spell.level,
       castMode: fiendishVigorLevel ? "at-will" : resources.castMode,
       fixedCastLevel: fiendishVigorLevel || resources.fixedCastLevel,

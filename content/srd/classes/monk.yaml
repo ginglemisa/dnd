@@ -306,6 +306,7 @@ features:
   - id: monk-disciplined-survivor
     level: 14
     name: 千錘百鍊
+    grants: { allSaves: true }
     hints:
       - panels: [skills]
         group: defense

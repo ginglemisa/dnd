@@ -366,7 +366,7 @@ function setupMoneyTracker() {
     const name = gearName || label;
     return name.endsWith("法術卷軸") && window.Inventory?.getCatalogItem("法術卷軸") ? { itemId: "法術卷軸", name, ...(spellId ? { spellId } : {}), quantity } : { name, quantity };
   });
-  const purchaseItems = async (requestedItems, { free = false } = {}) => {
+  const purchaseItems = async (requestedItems, { free = false, discount = 0 } = {}) => {
     const items = (Array.isArray(requestedItems) ? requestedItems : []).map((item) => {
       const label = String(item?.name || "").trim();
       const currencyId = purchaseCurrencyIds[item?.currency];
@@ -393,7 +393,9 @@ function setupMoneyTracker() {
       const amountParts = Object.fromEntries(ids.map((id) => [id, items
         .filter((item) => item.currencyId === id)
         .reduce((sum, item) => sum + item.total, 0)]));
-      if (!(await recordTransaction({ type: "expense", note: `購買${note}`, amountCopper: toCopperValue(amountParts), amountParts }))) return false;
+      const amountCopper = discount ? items.reduce((sum, item, index) => sum +
+        window.EquipmentShop.subtotal(requestedItems[index], item.total * rates[item.currencyId], discount), 0) : toCopperValue(amountParts);
+      if (!(await recordTransaction({ type: "expense", note: `購買${note}`, amountCopper, amountParts: discount ? null : amountParts }))) return false;
     }
     if (textOnly) mergePurchasedGear(items);
     else window.Inventory.add(inventoryRequests, { newStack: true });

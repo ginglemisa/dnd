@@ -84,8 +84,10 @@ function checkFeat(feat, errors) {
   }
   // 給予法術的施法屬性：fixed 要寫 ability、choose 要寫 from（不能兩個都寫），而且要有 spells。
   const spellAbility = feat.spellAbility;
+  if (feat.quickRitual && !feat.resource) errors.push(`${where}：quickRitual 必須提供 resource`);
   if (spellAbility) {
-    if (!feat.spells) errors.push(`${where}：spellAbility 要和 spells 一起寫`);
+    // 魔法學徒的法術來自各格專用選單。
+    if (!feat.spells && !(feat.id === "魔法學徒" && spellAbility.kind === "choose")) errors.push(`${where}：spellAbility 要和 spells 一起寫`);
     if (spellAbility.kind === "fixed" ? !spellAbility.ability || spellAbility.from : spellAbility.kind === "choose" ? !spellAbility.from || spellAbility.ability : spellAbility.ability || spellAbility.from) {
       errors.push(`${where}：spellAbility 的 kind 是 fixed 時只寫 ability、choose 時只寫 from、sheet 時都不寫`);
     }
@@ -94,6 +96,16 @@ function checkFeat(feat, errors) {
   if (feat.grants?.meleeThrown && feat.grants.meleeThrown[1] < feat.grants.meleeThrown[0]) errors.push(`${where}：grants.meleeThrown 的遠射程不能比一般射程短`);
   // 指定武器寫武器名稱（weapons.yaml，含特殊武器）。
   const weaponNames = new Set((loadEquipmentData().EQUIPMENT_WEAPON_DEFINITIONS || []).map(weapon => weapon.name));
+  for (const name of feat.weaponDamage?.weapons || []) {
+    if (!weaponNames.has(name)) errors.push(`${where}：weaponDamage.weapons 的「${name}」不在武器目錄`);
+  }
+  for (const hint of feat.hints || []) {
+    if (!hint.weaponCondition) continue;
+    if (!hint.panels.includes("weapons") || (hint.weaponCondition === "damageBonus" && !feat.weaponDamage)
+      || (hint.weaponCondition === "listedWeapon" && !feat.weaponDamage?.weapons)) {
+      errors.push(`${where}：請核對 weaponCondition 的頁籤與 weaponDamage 設定`);
+    }
+  }
   (feat.grants?.weapons?.items || []).filter(name => !weaponNames.has(name))
     .forEach(name => errors.push(`${where}：grants.weapons.items 的「${name}」不是 content/srd/equipment/weapons.yaml 的武器`));
   (feat.actions || []).forEach(action => {
@@ -102,6 +114,8 @@ function checkFeat(feat, errors) {
     if (action.tabletop && action.effects) errors.push(`${where}：動作「${action.label}」寫了 tabletop，不需要 effects`);
     if (!action.tabletop) actionEffectNames(action).filter(name => !names.has(name)).forEach(name => errors.push(`${where}：動作「${action.label}」的效果「${name}」不存在`));
     // 骰式和角色卡自訂專長的按鈕同一個檢查（user-content-templates.js 的 parseDiceTemplate）。
+    if (action.healing && (action.dice || action.useResource)) errors.push(`${where}：治療動作已有擲骰及扣用機制，不可另設 dice 或 useResource`);
+    if (action.healing?.kind === "pool" && !feat.resource) errors.push(`${where}：治療骰池需要 resource`);
     if (action.dice) {
       const parsed = loadDiceTemplateParser()(action.dice.trim());
       if (!parsed.ok || action.dice !== action.dice.trim()) errors.push(`${where}：動作「${action.label}」的骰式「${action.dice}」不合格${parsed.error ? `：${parsed.error}` : ""}`);

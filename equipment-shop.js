@@ -74,8 +74,19 @@
     return item.bundle ? `${item.name} (${item.bundle})` : item.name;
   }
 
+  // 保留原價與數量，只有同品項合計後才向上取整到銅幣。快速創角只讀草稿的專長。
+  const magicNames = new Set(CURATED_CATEGORIES.magic.flatMap(([, names]) => names));
+  function discountFor(feats) {
+    return Math.max(0, ...feats.map(id => globalScope.getFeatRules?.(id)?.shopDiscountPercent || 0));
+  }
+  function subtotal(item, copper, discount) {
+    return !discount || item.spellId || Number.isInteger(item.spellLevel) || item.name.endsWith("法術卷軸") || magicNames.has(item.name)
+      ? copper : Math.ceil(copper * (100 - discount) / 100);
+  }
+  let discount = 0;
   function formatPrice(item) {
-    return `${item.amount} ${item.currency}`;
+    const price = subtotal(item, item.copper, discount);
+    return price === item.copper ? `${item.amount} ${item.currency}` : `${formatCopper(price)}（已折 ${discount}%）`;
   }
 
   function formatCopper(copper) {
@@ -173,7 +184,12 @@
   }
 
   function getCartTotal() {
-    return getCartLines().reduce((sum, line) => sum + line.copper * line.quantity, 0);
+    return getCartLines().reduce((sum, line) => sum + lineTotal(line), 0);
+  }
+
+  function lineTotal(line) {
+    const copper = line.copper * line.quantity;
+    return wallet?.lineTotal ? wallet.lineTotal(line) : subtotal(line, copper, discount);
   }
 
   // 說明原文未列重量的品項不計入總重，另標示項數。
@@ -387,7 +403,7 @@
     const shopItem = getItems().find(candidate => candidate.key === line.itemKey);
     if (shopItem) name.appendChild(createItemNameButton(shopItem, line.label));
     else name.textContent = line.label;
-    const subtotal = createElement("span", "equipment-shop__subtotal", `${line.amount * line.quantity} ${line.currency}`);
+    const subtotal = createElement("span", "equipment-shop__subtotal", discount ? formatCopper(lineTotal(line)) : `${line.amount * line.quantity} ${line.currency}`);
     const controls = createElement("div", "equipment-shop__quantity");
     const minus = createButton("equipment-shop__step", "−");
     minus.dataset.shopControl = "minus";
@@ -456,7 +472,7 @@
     if (!(await confirmCheckout(free, lines))) return false;
     const purchased = await purchaseItems(
       lines.map(({ name, gearName, spellId, amount, currency, quantity }) => ({ name, gearName, spellId, amount, currency, quantity })),
-      { free }
+      { free, discount }
     );
     if (!purchased) {
       renderCartState();
@@ -483,6 +499,9 @@
       createElement("span", "", free ? `合計 ${formatCopper(total)}，免費取得不扣錢` : `合計 ${formatCopper(total)}`),
       createElement("span", "", free ? `${wallet?.balanceLabel || "目前財產"}維持 ${formatCopper(balance)}` : `結帳後剩 ${formatCopper(balance - total)}`)
     );
+    if (!free && discount && lines.some(line => lineTotal(line) < line.copper * line.quantity)) {
+      summary.append(createElement("span", "", `非魔法物品折 ${discount}%，同品項${wallet ? "含創角已購數量" : ""}合計後，折後價向上取整至銅幣。`));
+    }
     content.append(list, summary);
     return globalScope.AppDialog.requestDecision({
       title: free ? "免費取得這些物品？" : "確定結帳？",
@@ -810,6 +829,8 @@
     if (view || !globalScope.AppDialog) return Promise.resolve(false);
     if (requestedWallet && (typeof requestedWallet.readTotal !== "function" || typeof requestedWallet.purchaseItems !== "function")) return Promise.resolve(false);
     wallet = requestedWallet;
+    discount = wallet ? wallet.discount || 0 : discountFor((globalScope.getFeatUsageEntries?.() || [])
+      .filter(entry => entry.usable).map(entry => entry.value));
     if (wallet && walletCart.id !== wallet.id) walletCart = { id: wallet.id, lines: new Map() };
     cart = wallet ? walletCart.lines : sheetCart;
     const items = getItems();
@@ -883,5 +904,5 @@
     return missing;
   }
 
-  globalScope.EquipmentShop = Object.freeze({ open, clearWalletCart, moveWalletCart, getSpellOptions });
+  globalScope.EquipmentShop = Object.freeze({ open, clearWalletCart, moveWalletCart, getSpellOptions, discountFor, subtotal });
 })(window);

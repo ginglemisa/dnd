@@ -21,7 +21,7 @@ function matchesSpellWeapon(cast, hand) {
 // options.magicEffects：要用的魔法物品效果（荒野形態傳 TabletopMode.getMagicEffects()，依變身時每一格的選擇）；沒給時是目前全部生效的物品。
 // options.ignoreMagicEffects：完全不算魔法物品的武器效果（武器資料本身的比較用）。
 function calculateHandAttacks(options = {}) {
-  const hasTwoWeaponFighting = hasTwoWeaponFightingStyleFeat();
+  const featIds = new Set(getFeatUsageEntries().filter(entry => entry.usable).map(entry => entry.value));
   const shillelaghTargetHand = Object.hasOwn(options, "shillelaghHand") ? options.shillelaghHand : getSheetShillelaghHand();
   const offHandAsMain = isOffHandAlternateMain();
   const magicEffects = options.magicEffects || getActiveMagicEffects();
@@ -45,7 +45,7 @@ function calculateHandAttacks(options = {}) {
     const dexMod = options.dexModifier ?? getModifier("dex");
     const abilityOverride = options.attackAbility?.hand === hand.key ? options.attackAbility : null;
     if (isUnarmedHandChoice(getEquipmentRuleName(weapon))) {
-      return { ...hand, ...calculateUnarmedAttack({ hand, weapon, magicHand, magicEffects, strMod, dexMod, hasTwoWeaponFighting,
+      return { ...hand, ...calculateUnarmedAttack({ hand, weapon, magicHand, magicEffects, strMod, dexMod,
         effectSources: options.effectSources, abilityOverride, forceDamageAbility: options.forceDamageAbility,
         damageTypeChoice: getHandDamageTypeChoiceKind(hand.key, { shillelaghHand: shillelaghTargetHand }) }) };
     }
@@ -101,6 +101,13 @@ function calculateHandAttacks(options = {}) {
       effectAttack.sources.push({ label, attack: buff.bonus, damage: 0 });
       effectAttack.extraDamage.push({ label, dice: buff.formula, type: cast.damageType });
     }
+    const featDamage = getFeatWeaponDamage(featIds, hand.key, weapon, versatileDie);
+    for (const feat of featDamage) {
+      if (!feat.bonus || feat.thrownOnly) continue;
+      effectAttack.damage += feat.bonus;
+      effectAttack.sources.push({ label: feat.label, attack: 0, damage: feat.bonus });
+    }
+    const thrownBonus = featDamage.reduce((sum, feat) => sum + (feat.thrownOnly ? feat.bonus : 0), 0);
     const magicAttack = (magicHand?.attack || 0) + effectAttack.attack;
     const magicDamage = (magicHand?.damage || 0) + effectAttack.damage;
     // 箭術（遠程命中 +2）寫在專長內容檔的給予，算在效果來源的攻擊加值裡。
@@ -108,7 +115,7 @@ function calculateHandAttacks(options = {}) {
     const hit = formatSigned(hitBonus);
     // 傷害部分
     const shouldApplyDamageMod = Boolean(abilityOverride && options.forceDamageAbility)
-      || shouldApplyDamageModForSummary(hand.key, hasTwoWeaponFighting, attackAbilityMod, hand.usesMainHandRules);
+      || shouldApplyDamageModForSummary(hand.key, featDamage.some(feat => feat.ability), attackAbilityMod, hand.usesMainHandRules);
     let damage = "";
     // 投擲不是雙手近戰，傷害骰不採兩用；武僧仍比較武藝骰。
     let thrownDie = oneHandedDie;
@@ -167,6 +174,8 @@ function calculateHandAttacks(options = {}) {
           ? shillelaghEffect.damageDie
           : (useMonkProficientFormula ? damage.match(/^\d+d\d+/u)?.[0] || oneHandedDie : versatileDie || oneHandedDie),
         usesVersatileDie,
+        featDamage,
+        thrownBonus,
         thrownDie: usesVersatileDie && weaponHasProp(weapon, "投擲") ? thrownDie : "",
         damageModifier: useMonkProficientFormula || shouldApplyDamageMod ? attackAbilityMod : null,
         omittedOffHandModifier: !useMonkProficientFormula && !shouldApplyDamageMod && attackAbilityMod > 0,
@@ -351,7 +360,7 @@ function openUnarmedStrikeDialog(kind, trigger) {
 /**
  * 徒手打擊的一手（主手、副手選「徒手」，武僧是「武藝」）。命中＝力量＋熟練加值；傷害＝1＋力量（最低 0），有徒手骰時是骰子＋力量，
  * 多個來源的骰取最大（getUnarmedStrikeDieOptions）。武僧武藝生效時（未穿甲未持盾）改用力量、敏捷較高者，副手也加調整值（附贈的徒手打擊）；
- * 武藝不生效時照一般徒手算。其他人的副手照一般副手武器：傷害不加屬性調整值（雙武器戰鬥風格、主手 2、調整值是負的除外）。
+ * 武藝不生效時照一般徒手算。徒手不算輕型武器，副手傷害不加屬性調整值（主手 2、調整值是負的除外）。
  * 回傳 { name, hit, damage, details }，details 的欄位同 calculateHandAttacks。
  */
 // 效果來源的攻擊加值（第 7 步）適用這次攻擊的部分：{ attack, damage, sources: [{ label（「鏽紋精通（子職・近戰）」）, attack, damage }] }。
@@ -372,7 +381,7 @@ function getEffectAttackBonuses(magicEffects, ranged, { ability, meleeWeapon = f
   };
 }
 
-function calculateUnarmedAttack({ hand, weapon, magicHand, magicEffects, strMod, dexMod, hasTwoWeaponFighting,
+function calculateUnarmedAttack({ hand, weapon, magicHand, magicEffects, strMod, dexMod,
   damageTypeChoice = "", effectSources, abilityOverride, forceDamageAbility = false }) {
   const name = weapon.名稱;
   const monk = name === MONK_UNARMED_NAME && isMonkMartialArtsActive(name);
@@ -389,7 +398,7 @@ function calculateUnarmedAttack({ hand, weapon, magicHand, magicEffects, strMod,
   const originalDamageType = getDamageTypeLabel(option?.type || "bludgeoning");
   const damageType = damageTypeChoice ? getWeaponDamageTypeLabel(damageTypeChoice, originalDamageType) : originalDamageType;
   const applyMod = monk || Boolean(abilityOverride && forceDamageAbility)
-    || shouldApplyDamageModForSummary(hand.key, hasTwoWeaponFighting, abilityModifier, hand.usesMainHandRules);
+    || shouldApplyDamageModForSummary(hand.key, false, abilityModifier, hand.usesMainHandRules);
   // 效果來源的攻擊加值（第 7 步）：徒手算近戰。
   const effectAttack = getEffectAttackBonuses(magicEffects, false, { ability, sources: effectSources });
   const magicAttack = (magicHand?.attack || 0) + effectAttack.attack;
@@ -472,15 +481,15 @@ function getUnarmedStrikeSummary({ tabletop = false, abilityOverride, includeDet
     hand: { key: "main", usesMainHandRules: true }, weapon, magicHand, magicEffects,
     abilityOverride,
     effectSources: tabletop ? window.TabletopMode?.getEffectSources?.() : undefined,
-    strMod: abilities.strModifier ?? getModifier("str"), dexMod: abilities.dexModifier ?? getModifier("dex"), hasTwoWeaponFighting: false,
+    strMod: abilities.strModifier ?? getModifier("str"), dexMod: abilities.dexModifier ?? getModifier("dex"),
     damageTypeChoice: monk && isMonkUnarmedDamageChoiceAvailable() ? "monk" : ""
   });
   if (includeDetails) return result;
   return { name: result.name, hit: result.hit, damage: result.damage };
 }
 
-function shouldApplyDamageModForSummary(handKey, hasTwoWeaponFighting, attackAbilityMod, usesMainHandRules = false) {
-  return handKey !== "off" || usesMainHandRules || hasTwoWeaponFighting || attackAbilityMod < 0;
+function shouldApplyDamageModForSummary(handKey, lightExtraModifier, attackAbilityMod, usesMainHandRules = false) {
+  return handKey !== "off" || usesMainHandRules || lightExtraModifier || attackAbilityMod < 0;
 }
 
 function isWeaponAttackAutomationEnabled() {
@@ -564,11 +573,16 @@ function buildAttackCalculationTip(details, calculationType) {
     rows.push([details.baseDamageLabel || (details.usesVersatileDie ? "武器傷害（兩用，雙手）" : "武器傷害"), details.baseDamage]);
     if (details.thrownDie) rows.push(["投擲時武器傷害", details.thrownDie]);
     if (details.damageModifier !== null) {
-      rows.push([`${details.abilityLabel}調整值`, formatSigned(details.damageModifier)]);
+      const abilityFeats = details.featDamage?.filter(feat => feat.ability).map(feat => feat.label) || [];
+      const source = abilityFeats.length ? `（${abilityFeats.join("、")}）` : "";
+      rows.push([`${details.abilityLabel}調整值${source}`, formatSigned(details.damageModifier)]);
     } else if (details.omittedOffHandModifier) {
       rows.push([`${details.abilityLabel}調整值`, "副手傷害不加入"]);
     }
     (details.magicSources || []).filter(source => source.damage).forEach(source => rows.push([source.label, formatSigned(source.damage)]));
+    for (const feat of details.featDamage || []) {
+      if (feat.thrownOnly) rows.push([`${feat.label}（僅投擲時另加）`, formatSigned(feat.bonus)]);
+    }
     if (details.minimumDamage) rows.push(["最低傷害", "0"]);
     if (details.thrownRange) rows.push(["投擲射程", details.thrownRange]);
     if (details.improvised) rows.push(["像某種武器時", "DM 可以照那種武器算"]);

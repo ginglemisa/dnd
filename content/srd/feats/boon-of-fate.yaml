@@ -3,6 +3,11 @@ id: 命運恩惠
 menuOrder: 320
 source: srd
 type: epic
+resource:
+  key: feat-boon-of-fate
+  label: 改善命運
+  uses: { kind: fixed, count: 1 }
+  recover: { short: all, initiative: true }
 effects:
   - name: 屬性提升
     text: 自選一項屬性 +1（最高 30）。

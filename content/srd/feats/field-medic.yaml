@@ -13,10 +13,12 @@ actions:
   - mode: action
     label: 急救處置
     key: dynamic-action-feat-curated-wg0piw
+    healing: { kind: kit, item: 醫療包 }
     proficiencyValue: true
   - mode: action
     label: 穩定療效
     key: dynamic-action-feat-curated-1g8q2rg
+    tabletop: 被動效果。急救處置擲出 1 時可選擇重擲。法術或實體骰的恢復骰若擲出 1，請自行決定是否重擲一次。
 hints:
   - label: 醫療兵
     text: 以法術或照護恢復 HP 時，恢復骰擲出 1 可重擲一次。
