@@ -6,7 +6,7 @@
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
-const { ROOT, contentSourceLabel, contentSourceName, contentSourceNotice, featTypeLabel, featTypeMinLevel } = require("../content/site-sources");
+const { ROOT, contentSourceLabel, contentSourceName, contentSourceNotice, featTypeLabel, featTypeMinLevel, damageTypeLabel } = require("../content/site-sources");
 const { loadCoreRules } = require("../core-rules");
 const { ContentError } = require("../content/errors");
 const { renderInline } = require("../content/markdown");
@@ -17,16 +17,24 @@ const OUTPUT_NAME = "feat-content.generated.js";
 const OUTPUT_FILE = path.join(ROOT, OUTPUT_NAME);
 const INDEX_FILE = path.join(ROOT, "index.html");
 
+const armorPrerequisites = { lightArmor: "輕甲", mediumArmor: "中甲", heavyArmor: "重甲", shield: "盾牌" };
+const armorRequirement = feat => Object.keys(armorPrerequisites).find(key => feat.prerequisite?.[key]);
 function featRules(feat) {
   const { guidance, notes, ...companion } = feat.companion || {};
+  const picks = [];
+  const damageOptions = values => values.map(value => ({ value, label: damageTypeLabel(value) }));
+  const { saves, resistances } = feat.grants || {};
+  if (saves) picks.push({ key: "saves", count: saves.choose, label: "豁免熟練",
+    options: Object.entries(loadCoreRules().abilities).map(([value, label]) => ({ value, label })) });
+  if (resistances) picks.push({ key: "resistances", count: resistances.choose, label: "傷害抗性", options: damageOptions(resistances.from) });
   return {
     type: feat.type,
     ...(feat.companion ? { companion } : {}),
     source: feat.source,
     ...(feat.repeatable ? { repeatable: true } : {}),
-    ...(feat.prerequisite?.abilities ? { abilities: [...feat.prerequisite.abilities] } : {}),
-    ...(feat.prerequisite?.heavyArmor ? { heavyArmor: true } : {}),
-    ...(feat.prerequisite?.spellcasting ? { spellcasting: true } : {}),
+    ...feat.prerequisite,
+    ...(picks.length ? { picks } : {}),
+    ...(feat.damageChoice ? { modePick: { key: "mode", count: 1, label: "傷害類型", unique: true, options: damageOptions(feat.damageChoice) } } : {}),
     ...(feat.grantsSpellcasting ? { grantsSpellcasting: true } : {}),
     ...(feat.grants ? { grants: JSON.parse(JSON.stringify(feat.grants)) } : {}),
     ...(feat.toolOptions ? { toolOptions: feat.toolOptions } : {}),
@@ -41,11 +49,12 @@ function featRules(feat) {
       ...(feat.skillChoice.expertiseIfProficient ? { expertiseIfProficient: true } : {})
     } } : {}),
     // 給予法術（同角色卡自訂專長的形狀，user-content-character-effects.js 的 getActiveGrantedSpells 讀）：序號照清單從 1 起算。
-    ...(feat.spells ? { spells: feat.spells.map((spell, index) => ({ n: index + 1, ...(spell.level ? { level: spell.level } : {}), spell: spell.spell, use: spell.use })) } : {}),
+    ...(feat.spells ? { spells: feat.spells.map((spell, index) => ({ n: index + 1, ...spell })) } : {}),
     ...(feat.spellAbility ? { spellAbility: { kind: feat.spellAbility.kind, ...(feat.spellAbility.ability ? { ability: feat.spellAbility.ability } : {}),
       ...(feat.spellAbility.from ? { from: ["str", "dex", "con", "int", "wis", "cha"].filter(id => feat.spellAbility.from.includes(id)) } : {}) } } : {}),
     // 跑團提示（tabletop-mode.js 的 getContentFeatHintEntries 讀）。
     ...(feat.truesight ? { truesight: feat.truesight } : {}),
+    ...(feat.blindsight ? { blindsight: feat.blindsight } : {}),
     ...(feat.hints ? { hints: feat.hints.map(hint => ({ ...hint, panels: [...hint.panels] })) } : {}),
     actions: (feat.actions || []).map(action => ({
       key: action.key,
@@ -65,7 +74,8 @@ function prerequisiteText(feat) {
   const minLevel = featTypeMinLevel(feat.type);
   const prerequisite = feat.prerequisite || {};
   const condition = prerequisite.abilities ? `${prerequisite.abilities.map(id => loadCoreRules().abilities[id]).join("或")} 13+`
-    : prerequisite.heavyArmor ? "具重甲訓練"
+    : armorRequirement(feat) ? `具${armorPrerequisites[armorRequirement(feat)]}訓練`
+      : prerequisite.spellcastingFeature ? (prerequisite.spellcastingFeature === "either" ? "具施法或契約魔法特性" : "具施法特性")
       : prerequisite.spellcasting ? "具施法或契約魔法能力" : "";
   return [minLevel > 1 ? `${minLevel} 級以上` : "", condition].filter(Boolean).join("；");
 }

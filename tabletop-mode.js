@@ -2738,20 +2738,19 @@
   }
 
   // 真實視覺的各個來源保留在展開列，範圍取最大值。
-  function getTruesightSources() {
+  function getSightSources(sense) {
     const sources = [];
-    if ((getClassEntry("warlock", { blank: 0 })?.level ?? 0) >= 15 && globalScope.hasWarlockInvocation?.("warlock-witch-sight")) {
+    if (sense === "truesight" && (getClassEntry("warlock", { blank: 0 })?.level ?? 0) >= 15 && globalScope.hasWarlockInvocation?.("warlock-witch-sight")) {
       sources.push({ label: "洞幽燭微（魔能祈喚）", feet: 30 });
     }
     for (const [id, rule] of Object.entries(globalScope.getAllFeatRules?.() || {})) {
-      if (rule.truesight && hasSelectedFeat(id)) sources.push({ label: formatSourceLabel("feat", globalScope.getFeatName?.(id) || id), feet: rule.truesight });
+      if (rule[sense] && hasSelectedFeat(id)) sources.push({ label: formatSourceLabel("feat", globalScope.getFeatName?.(id) || id), feet: rule[sense] });
     }
     return sources;
   }
 
   function getSensesEntries() {
     const darkvision = getDarkvisionEntry();
-    const truesight = getTruesightSources();
     const entries = [];
     const parts = [];
     const sources = [];
@@ -2760,9 +2759,11 @@
       parts.push(`黑暗視覺 ${darkvision.value}${darkvision.detail ? `（${darkvision.detail.replace(/。$/u, "")}）` : ""}`);
       sources.push({ name: "黑暗視覺", text: darkvision.source });
     }
-    if (truesight.length) {
-      parts.push(`真實視覺 ${Math.max(...truesight.map(item => item.feet))} 呎`);
-      sources.push({ name: "真實視覺", text: truesight.map(item => `${item.label} ${item.feet} 呎`).join("、") });
+    for (const [sense, name] of [["blindsight", "盲視"], ["truesight", "真實視覺"]]) {
+      const sight = getSightSources(sense);
+      if (!sight.length) continue;
+      parts.push(`${name} ${Math.max(...sight.map(item => item.feet))} 呎`);
+      sources.push({ name, text: sight.map(item => `${item.label} ${item.feet} 呎`).join("、") });
     }
     if (parts.length) entries.push({ label: "感官", detail: `${parts.join("、")}。`, sources });
     return entries.map(entry => ({ ...entry, group: "ability" }));

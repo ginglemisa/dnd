@@ -66,6 +66,13 @@ function checkFeat(feat, errors) {
       errors.push(`${where}：toolOptions 需提供足夠的目錄工具供 grants.tools 選擇`);
     } else feat.toolOptions = [...options];
   }
+  for (const key of ["skills", "expertise", "resistances"]) {
+    const grant = feat.grants?.[key];
+    if (!grant) continue;
+    if (grant.from && grant.choose > grant.from.length) errors.push(`${where}：${key} 選項不足`);
+    if (key !== "resistances" && grant.from?.some(skill => !Object.hasOwn(loadSkillAbilities(), skill))) errors.push(`${where}：${key} 含未定義的技能`);
+    if (grant.expertiseIfProficient && (key !== "skills" || grant.choose !== 1)) errors.push(`${where}：expertiseIfProficient 只適用於選一項技能`);
+  }
   const skillChoice = feat.skillChoice;
   if (skillChoice) {
     const skills = loadSkillAbilities();

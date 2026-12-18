@@ -437,7 +437,11 @@ const createUserCharacterEffects = ({
         }
         if (!feat) {
           const builtin = getBuiltinFeatGrants(entry.value);
-          if (builtin) result.push({ source, effects: copyState(builtin), picks: {}, masteries: [], row: entry.row });
+          if (builtin) {
+            const picked = globalScope.getUserFeatRowChoice?.(entry.row) || { picks: {}, masteries: [] };
+            const picks = cleanPicks(builtin, picked.picks);
+            result.push({ source, effects: resolveGrants(builtin, picks), picks, masteries: builtin.weaponMastery ? picked.masteries : [], row: entry.row });
+          }
         } else if (feat.grants || feat.optionSet) {
           const picked = globalScope.getUserFeatRowChoice?.(entry.row) || { picks: {}, masteries: [] };
           const choice = selectedFeatOption(feat, picked.picks);

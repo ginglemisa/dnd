@@ -101,8 +101,13 @@ function checkReservedUserSpellPrefix(spells) {
 
 // 內容檔專長的給予法術要是有網站版、角色可用的法術。
 function checkFeatSpells(feats, spells) {
-  const problems = [...feats.values()].flatMap(feat => (feat.spells || []).filter(item => !spells.get(item.spell)?.site)
-    .map(item => `${feat.file}：給予法術「${item.spell}」不是有網站版的法術`));
+  const problems = [];
+  for (const feat of feats.values()) for (const { spell, pick } of feat.spells || []) {
+    if (pick) {
+      if (![...spells.values()].some(item => item.site && item.level === pick.ring && (!pick.ritual || item.ritual)
+        && (!pick.schools || pick.schools.includes(item.school)))) problems.push(`${feat.file}：給予法術的選項中沒有可用的法術`);
+    } else if (!spells.get(spell)?.site) problems.push(`${feat.file}：給予法術「${spell}」不是有網站版的法術`);
+  }
   if (problems.length) throw new ContentError(`專長的給予法術不正確：\n- ${problems.join("\n- ")}`);
 }
 

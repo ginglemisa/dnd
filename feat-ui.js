@@ -744,9 +744,16 @@ function isFeatChoiceEligible(value, spec, context = null) {
   }
   if (rule.abilities && !meetsAbilityPrerequisite(rule.abilities)) return false;
   // 護甲訓練：職業的 proficiencies.armor、生效中選項的 grants.armor 與自訂內容的 grants.armor（index.html 的 getArmorTrainingProficiencies，內容檔為準）。
-  if (rule.heavyArmor && !armorTraining().has(ARMOR_TRAINING_LABELS.heavy)) return false;
+  for (const [key, id] of Object.entries({ lightArmor: "light", mediumArmor: "medium", heavyArmor: "heavy", shield: "shield" })) {
+    if (rule[key] && !armorTraining().has(ARMOR_TRAINING_LABELS[id])) return false;
+  }
   if (rule.fightingStyle && !hasFightingStyleFeature()) return false;
   if (rule.spellcasting && !meetsSpellcastingPrerequisite()) return false;
+  // 明指特性時，只看各職業與子職的施法進程。種族法術與單獨給予的法術不算特性。
+  if (rule.spellcastingFeature && !getCharacterClassEntries().some(entry => {
+    const progression = getClassEntrySpellcasting(entry);
+    return progression !== "none" && (progression !== "pact" || rule.spellcastingFeature === "either");
+  })) return false;
   return true;
 }
 
@@ -1063,7 +1070,7 @@ function getFeatUsageEntries(changedSelect = null, overrideValue = "") {
     const modeId = rule?.modePick && value === entry.select.value ? getUserFeatRowChoice(entry.row).picks.mode?.[0] : null;
     const mode = modeId && rule.modePick.options.find(item => item.value === modeId);
     for (const grants of [rule?.grants, mode?.grants]) {
-      if (rule?.source === "user") (grants?.armor || []).forEach(id => grantedArmor.add(ARMOR_TRAINING_LABELS[id]));
+      (grants?.armor || []).forEach(id => grantedArmor.add(ARMOR_TRAINING_LABELS[id]));
       (grants?.weapons?.categories || []).forEach(id => grantedWeapons.add(id));
     }
     claimed.add(value);
@@ -1577,7 +1584,15 @@ const isUserFeatPickKey = key => USER_FEAT_PICK_KEYS.includes(key) || /^spell[1-
 // row：那一格專長列（給的法術都用不到數字時，施法屬性那一組標 hidden，見 user-content.js 的 spellPickGroups）。
 function getUserFeatPickGroups(featId, row = null) {
   const rule = window.getFeatRules?.(featId);
-  return [...(rule?.modePick ? [rule.modePick] : []), ...(rule?.source === "user" ? rule.picks || [] : []),
+  let picks = rule?.picks || [];
+  if (rule?.grants?.saves?.untrainedOnly) {
+    // 只排除起始職業固定給予的熟練，避免把這一格自己勾上的豁免誤判成已熟練。
+    const classSaves = getClassSaveProficiencies(getCharacterStartingClassEntry()?.classId || "");
+    picks = picks.map(group => group.key !== "saves" ? group : {
+      ...group, options: group.options.filter(option => !classSaves.includes(option.value))
+    });
+  }
+  return [...(rule?.modePick ? [rule.modePick] : []), ...picks,
     ...(window.UserContent?.getFeatSpellPickGroups?.(featId, row ? getUserFeatRowChoice(row).picks : {}) || [])];
 }
 // 下拉 ID → [, 專長選單 ID, saves|languages|resistances|advantage|mastery, 第幾格]。
@@ -1718,7 +1733,6 @@ function syncUserFeatControls(row, slots = {}) {
     });
   }
   const rule = window.getFeatRules?.(featId);
-  const userRule = rule?.source === "user" ? rule : null;
   if (controls.dataset.featId !== featId) {
     controls.replaceChildren();
     controls.dataset.featId = featId;
@@ -1727,8 +1741,11 @@ function syncUserFeatControls(row, slots = {}) {
   const transient = !isDerivedFeatRow(row) || row.dataset.userClassFeat === "true";
   const groups = getUserFeatPickGroups(featId, row);
   // 作品暫時缺少整組選項時保留原值，等清單恢復再啟用。
-  if (!rule?.modePick && (slots.mode || getUserFeatFields(row, "pick", "mode").length)) {
-    groups.push({ key: "mode", count: 0, label: "選項", options: [], hidden: true });
+  const retained = new Set([...Object.keys(slots), ...getUserFeatFields(row, "pick").map(field => field.dataset.userFeatGroup)]);
+  for (const key of retained) {
+    if (isUserFeatPickKey(key) && (!rule || key === "mode") && !groups.some(group => group.key === key)) {
+      groups.push({ key, count: 0, label: "選項", options: [], hidden: true });
+    }
   }
   const keep = new Set([...groups.map(group => group.key), "mastery"]);
   controls.querySelectorAll(":scope > [data-user-feat-line]").forEach(line => { if (!keep.has(line.dataset.userFeatLine)) line.remove(); });
@@ -1741,7 +1758,7 @@ function syncUserFeatControls(row, slots = {}) {
     if (group.hidden) line.dataset.userFeatHidden = "true";
     else delete line.dataset.userFeatHidden;
   });
-  const count = userRule?.grants?.weaponMastery || 0;
+  const count = rule?.grants?.weaponMastery || 0;
   const existingMastery = getUserFeatFields(row, "mastery").length;
   if (count || existingMastery || slots.mastery) {
     const line = getUserFeatLine(controls, "mastery", "武器精通");
@@ -1793,13 +1810,21 @@ function refreshUserFeatControlsVisibility(row) {
   controls.hidden = !controls.querySelector(":scope > [data-user-feat-line]:not([hidden])");
 }
 
+// 內容檔專長的每個法術名額有自己的存檔鍵，比對重複時合成一組。
+function featChoiceBucket(id, group) {
+  const shared = /^spell\d+$/u.test(group) && window.getFeatRules(id)?.source !== "user";
+  return `${id}|${shared ? "spells" : group}`;
+}
+
 // 同一項不能選重複的值：同一個專長每一格、同一項的下拉，已被其他下拉選走的選項停用（自己選的那個照常可選）。
 function syncUserFeatChoiceExclusion() {
   const buckets = new Map();
   document.querySelectorAll("#feats-area > .form-row [data-user-feat-controls] select[data-user-feat-field=\"pick\"]").forEach(select => {
     // 施法屬性和單選模式每一格各選各的，可以一樣。
-    if (!isUserFeatSelectShown(select) || ["spellAbility", "mode"].includes(select.dataset.userFeatGroup)) return;
-    const key = `${select.closest("[data-user-feat-controls]").dataset.featId}|${select.dataset.userFeatGroup}`;
+    const id = select.closest("[data-user-feat-controls]").dataset.featId;
+    const group = select.dataset.userFeatGroup;
+    if (!isUserFeatSelectShown(select) || group === "spellAbility" || (group === "mode" && !window.getFeatRules(id)?.modePick?.unique)) return;
+    const key = featChoiceBucket(id, group);
     buckets.set(key, [...(buckets.get(key) || []), select]);
   });
   buckets.forEach(selects => selects.forEach(select => {
@@ -1965,7 +1990,7 @@ function getUserFeatChoiceIssues() {
   const classMasteries = typeof getWeaponMasteryPickControls === "function"
     ? getWeaponMasteryPickControls().filter(select => !isClassPickSlotHidden(select)).map(select => select.value).filter(Boolean) : [];
   // 自訂專長，加上有給予法術玩家選的內容檔專長（異獸之友的施法屬性）。
-  const entries = getFeatUsageEntries().filter(entry => entry.usable && (window.getFeatRules?.(entry.value)?.source === "user" || getUserFeatPickGroups(entry.value, entry.row).length));
+  const entries = getFeatUsageEntries().filter(entry => entry.usable && (window.getFeatRules?.(entry.value)?.source === "user" || window.getFeatRules?.(entry.value)?.grants?.weaponMastery || getUserFeatPickGroups(entry.value, entry.row).length));
   const characterLevel = Math.max(Number(window.getCharacterTotalLevel?.()) || 0, 1);
   const userMasteries = entries.flatMap(entry => getUserFeatRowChoice(entry.row).masteries);
   // 同一個專長、同一項在各格選的值（找重複用）：[{ value, select, place }]，place 是專長列的標題（「８級專長」）。
@@ -1973,7 +1998,7 @@ function getUserFeatChoiceIssues() {
   const groupValues = new Map();
   entries.forEach(entry => getUserFeatFields(entry.row, "pick").filter(isUserFeatSelectShown).forEach(select => {
     if (!select.value) return;
-    const key = `${entry.value}|${select.dataset.userFeatGroup}`;
+    const key = featChoiceBucket(entry.value, select.dataset.userFeatGroup);
     groupValues.set(key, [...(groupValues.get(key) || []), { value: select.value, select, place: placeOf(entry.row), row: entry.row }]);
   }));
   entries.forEach(entry => {
@@ -2000,8 +2025,8 @@ function getUserFeatChoiceIssues() {
       }
       // 既有資料選了重複的值：保留，提醒改選。
       // 寫出是和哪一格重複（同一格的兩個下拉選了一樣的值時寫「同一格」）。
-      const others = select => (groupValues.get(`${entry.value}|${group.key}`) || []).filter(item => item.value === select.value && item.select !== select);
-      const duplicate = ["spellAbility", "mode"].includes(group.key) ? null : selects.find(select => select.value && others(select).length);
+      const others = select => (groupValues.get(featChoiceBucket(entry.value, group.key)) || []).filter(item => item.value === select.value && item.select !== select);
+      const duplicate = group.key === "spellAbility" || (group.key === "mode" && !group.unique) ? null : selects.find(select => select.value && others(select).length);
       if (duplicate) {
         const other = others(duplicate)[0];
         const where = other.row === entry.row ? "同一格的另一個下拉" : other.place || "其他格";
