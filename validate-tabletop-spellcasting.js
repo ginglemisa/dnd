@@ -54,6 +54,8 @@ const catalog = loadSpellCatalog();
   const local = loadPack();
   assert.equal(local.getPrivateReferences(id).reference.body, fixture.reference.body);
   assert.equal(local.getPrivateReferences(id).referenceEn.body, fixture.referenceEn.body);
+  assert.equal(local.getPrivateReferences(id).referenceEn.header,
+    "School: Divination\nCasting Time: Action or Ritual\nRange: Self\nComponents: V\nDuration: Instantaneous");
   assert.equal(local.hasSrdText(id), false);
   assert.equal(catalog.getPrivateReferences(id), undefined);
   assert.throws(() => renderSpellSources(spells), /公開法術產物不可包含私人法術/);
@@ -72,6 +74,48 @@ const catalog = loadSpellCatalog();
   assert.equal(entry.castMode, "ritual-only");
   assert.equal(entry.castAbility, "wis");
   assert.equal(entry.ritualAllowed, true);
+}
+// 私人名稱與公開名稱共用 ID，不能增加法術、改變施法或擋住舊名稱。
+{
+  const path = require("node:path");
+  const { loadSpells, loadPrivateSpellNames } = require("./tools/spell-content/load");
+  const { renderPrivateSpells } = require("./tools/spell-content/site-data");
+  const spells = loadSpells();
+  const id = "true-strike";
+  const publicSpell = catalog.getSpell(id);
+  const title = { name: "測試具名真擊", nameEn: "Named Test Strike", formerNames: ["測試舊譯真擊"] };
+  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "spell-names-"));
+  const file = path.join(dir, "names.yaml");
+  const read = data => {
+    fs.writeFileSync(file, JSON.stringify(data));
+    return loadPrivateSpellNames(spells, file);
+  };
+  try {
+    assert.deepEqual(loadPrivateSpellNames(spells, file), {});
+    const source = renderPrivateSpells(spells, read({ [id]: title }));
+    const local = loadSpellCatalog(context => vm.runInContext(source, context));
+    assert.equal(local.getDisplayName(id), `${title.name} ${title.nameEn}`);
+    assert.equal(local.getItemSpell(id).nameZh, title.name);
+    assert.equal(local.getReferenceSpell(id).nameEn, title.nameEn);
+    assert.equal(local.getSpell(id).desc, publicSpell.desc);
+    assert.equal(local.hasSrdText(id), true);
+    assert.equal(local.privateSpellCount, 0);
+    assert.deepEqual([...local.getSpellIds("wizard", 0)], [...catalog.getSpellIds("wizard", 0)]);
+    assert.equal(JSON.stringify(local.resolveCastOutcomes(id)), JSON.stringify(catalog.resolveCastOutcomes(id)));
+    for (const alias of [title.name, title.nameEn, local.getDisplayName(id), publicSpell.nameZh, publicSpell.nameEn,
+      publicSpell.name, "克敵機先", "克敵機先 True Strike", "測試舊譯真擊", "測試舊譯真擊 Named Test Strike"])
+      assert.equal(local.resolveSpellId(alias), id);
+    assert.equal(catalog.resolveSpellId(title.name), undefined);
+    assert.equal(spells.get(id).name, publicSpell.nameZh);
+    assert.throws(() => read({ "missing-spell": title }), /missing-spell/);
+    assert.throws(() => read({ [id]: { ...title, level: 9 } }), /level/);
+    assert.throws(() => read({ [id]: { ...title, name: "人類定身術" } }), /重複/);
+    assert.throws(() => read({ [id]: { ...title, formerNames: ["人類定身術"] } }), /重複/);
+    assert.throws(() => read({ [id]: title, aid: title }), /重複/);
+  } finally {
+    fs.rmSync(file, { force: true });
+    fs.rmdirSync(dir);
+  }
 }
 assert.deepEqual([...catalog.getAllSpells()].filter(spell => catalog.getPersistentEffect(spell.spellId))
   .map(spell => spell.spellId).sort(), ["barkskin", "longstrider", "mage-armor", "shillelagh"]);

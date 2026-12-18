@@ -1,8 +1,7 @@
 // 網站讀取的法術資料：npm run build 由 content/srd/spells 產生根目錄的兩個檔案（衍生產物，不提交）。
 // - spell-content.generated.js：spellRules（全部法術的結構化規則；playable 為角色可用）、spellText（可用法術的網站版顯示文字）、
 //   spellSrdFile（SRD 版產物的檔名與快取版本）。網站經 spell-list.js 的 SpellCatalog 讀取。
-// - spell-srd.generated.js：spellSrdText（SRD 版的標頭與說明 HTML），法術詳情切到「SRD 版」時才載入；離線版內嵌。
-// 英文原文（en 區塊）只供校對，不寫進任何產物。
+// - spell-srd.generated.js：spellSrdText（SRD 中英標頭與說明 HTML），第一次查閱任一語言時載入，離線版內嵌。
 // index.html 載入 spell-content.generated.js 的快取版本（?v=）是檔案內容的雜湊，只在上線建置（--stamp-version）時改寫。
 "use strict";
 const fs = require("fs");
@@ -48,6 +47,30 @@ function headerLines(spell, block) {
 }
 
 const headerText = (spell, block) => headerLines(spell, block).map(([label, value]) => `${label}: ${value}`).join("\n");
+
+// 中英文標頭共用規則欄位，材料與反應觸發條件則取自各自的原文。
+const EN_LABELS = {
+  action: "Action", "bonus-action": "Bonus Action", reaction: "Reaction", self: "Self", touch: "Touch",
+  sight: "Sight", unlimited: "Unlimited", special: "Special", instantaneous: "Instantaneous",
+  "until-dispelled": "Until dispelled", "until-dispelled-or-triggered": "Until dispelled or triggered"
+};
+function englishValue(value) {
+  if (typeof value === "string") return EN_LABELS[value];
+  const unit = Object.keys(value).find(key => key !== "upTo");
+  const amount = value[unit];
+  return `${amount} ${amount === 1 ? (unit === "feet" ? "foot" : unit.slice(0, -1)) : unit}`;
+}
+function englishHeader(spell, block) {
+  const casting = [...spell.castingTime.map(englishValue), ...(spell.ritual ? ["Ritual"] : [])].join(" or ");
+  const duration = spell.concentration ? "Concentration, up to " : spell.duration.upTo ? "Up to " : "";
+  return [
+    ["School", spell.school[0].toUpperCase() + spell.school.slice(1)],
+    ["Casting Time", casting + (block.trigger ? ", " + block.trigger : "")],
+    ["Range", englishValue(spell.range)],
+    ["Components", spell.components.join(", ") + (block.material ? ` (${block.material})` : "")],
+    ["Duration", duration + englishValue(spell.duration)]
+  ];
+}
 
 // 德魯伊荒野夥伴施放獲得魔寵的版本：施法時間、成分與持續時間照能力規則，沒有材料；學派與射程同法術。
 function wildCompanionText(spell, variant) {
@@ -126,10 +149,12 @@ function renderSrdData(spells) {
   const ids = [...spells.keys()].filter(id => spells.get(id).srd);
   const text = Object.fromEntries(ids.map(id => {
     const spell = spells.get(id);
-    return [id, renderSrdText(headerLines(spell, spell.srd), spell.srd.body, spell.file)];
+    const zh = renderSrdText(headerLines(spell, spell.srd), spell.srd.body, spell.file);
+    const en = renderSrdText(englishHeader(spell, spell.en), spell.en.body, spell.file);
+    return [id, { ...zh, en }];
   }));
-  const source = `// ${SRD_OUTPUT_NAME}：由 npm run build 從 content/srd/spells 的 srd 區塊產生，請勿手動修改。
-// 法術詳情的「SRD 版」（SRD 5.2.1 繁中直譯，CC BY 4.0）：header 是標頭各行的 HTML，html 是說明。網頁版在第一次切到 SRD 版時才載入。
+  const source = `// ${SRD_OUTPUT_NAME}：由 npm run build 從 content/srd/spells 的 srd 和 en 區塊產生，請勿手動修改。
+// SRD 5.2.1（CC BY 4.0）：header 和 html 是繁中標頭與說明，en 是同格式的英文原文。
 globalThis.spellSrdText = {
 ${entries(ids, text)}
 };
@@ -140,7 +165,7 @@ ${entries(ids, text)}
   return source;
 }
 
-function renderPrivateSpells(spells) {
+function renderPrivateSpells(spells, names = {}) {
   const data = [...spells.values()].filter(spell => spell.source === "private")
     .map(spell => {
       const text = spellText(spell);
@@ -148,11 +173,15 @@ function renderPrivateSpells(spells) {
         const block = spell[key];
         if (!block?.body.trim()) continue;
         text.references ??= {};
-        text.references[key] = { header: headerText(spell, { ...spell.site, ...block }), body: block.body };
+        const header = key === "referenceEn"
+          ? englishHeader(spell, block).map(([label, value]) => `${label}: ${value}`).join("\n")
+          : headerText(spell, { ...spell.site, ...block });
+        text.references[key] = { header, body: block.body };
       }
       return [spell.id, spellRules(spell), text];
     });
-  return data.length ? "\nconst privateSpellContent = " + JSON.stringify(data) + ";\n" : "";
+  const content = data.length ? "\nconst privateSpellContent = " + JSON.stringify(data) + ";\n" : "";
+  return Object.keys(names).length ? content + "\nconst privateSpellNames = " + JSON.stringify(names) + ";\n" : content;
 }
 
 function renderSpellData(spells, srdSource) {

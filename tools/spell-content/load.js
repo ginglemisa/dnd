@@ -1,6 +1,7 @@
 // 讀取指定內容包的法術內容檔，做 schema 驗證與檢查。任何錯誤都丟出 ContentError。
 // 有 site 區塊的法術才是角色可用的法術（職業法表、準備法術、跑團、PDF）；只有 srd 區塊的法術只供查閱。
 "use strict";
+const fs = require("fs");
 const path = require("path");
 const { ROOT, loadEquipmentData } = require("../content/site-sources");
 const { ContentError } = require("../content/errors");
@@ -30,7 +31,7 @@ function loadSpells({ includePrivate = false } = {}) {
     else byId.set(data.id, { ...data, file: where });
   }
   const spells = [...byId.values()];
-  checkNames(spells, errors);
+  checkNames(byId, errors);
   if (errors.length) throw new ContentError(`法術內容檢查失敗（${errors.length} 項）：\n- ${errors.join("\n- ")}`);
   spells.sort((a, b) => a.level - b.level || (a.id < b.id ? -1 : 1));
   return new Map(spells.map(spell => [spell.id, spell]));
@@ -59,6 +60,7 @@ function checkPersistentEffect(spell, where, errors) {
 function checkSpell(spell, where, errors) {
   checkPersistentEffect(spell, where, errors);
   if (spell.source === "srd" && !spell.srd) errors.push(`${where}：SRD 法術須有 srd 區塊`);
+  if (spell.source === "srd" && !spell.en?.body.trim()) errors.push(`${where}：SRD 法術須有 en 原文`);
   if (spell.source !== "srd" && (spell.srd || spell.en)) errors.push(`${where}：只有 source: srd 的法術可寫 srd、en 區塊`);
   if (spell.source !== "private" && (spell.reference || spell.referenceEn)) errors.push(`${where}：reference、referenceEn 只用於私人內容包`);
   if (!spell.site && !spell.srd) errors.push(`${where}：至少要有 site 或 srd 區塊`);
@@ -128,13 +130,42 @@ function checkOutcomes(spell, outcomes, where, errors) {
 }
 
 // 中文名、英文名與「中文名 英文名」會用來把舊存檔的名稱轉成 ID，不可重複；改名前的舊名（formerNames）也一樣。
-function checkNames(spells, errors) {
+function checkNames(spells, errors, overrides = {}) {
   const owners = new Map();
-  spells.forEach(spell => [spell.name, ...(spell.formerNames || [])].flatMap(zh => [zh, `${zh} ${spell.nameEn}`]).concat(spell.nameEn).forEach(name => {
+  function claim(id, name, file) {
     const owner = owners.get(name);
-    if (owner && owner !== spell.id) errors.push(`${spell.file}：名稱「${name}」與 ${owner} 重複`);
-    owners.set(name, spell.id);
-  }));
+    if (owner && owner !== id) errors.push(`${file}：名稱「${name}」與 ${owner} 重複`);
+    owners.set(name, id);
+  }
+  function claimNames(id, { name, nameEn, formerNames = [] }, file) {
+    for (const zh of [name, ...formerNames]) {
+      claim(id, zh, file);
+      claim(id, `${zh} ${nameEn}`, file);
+    }
+    claim(id, nameEn, file);
+  }
+  for (const spell of spells.values()) claimNames(spell.id, spell, spell.file);
+  for (const [id, names] of Object.entries(overrides)) {
+    const base = spells.get(id);
+    if (base?.source !== "srd" || !base.site) {
+      errors.push(`${NAME_FILE}：${id} 不是有網站版的公開 SRD 法術`);
+      continue;
+    }
+    claimNames(id, names, NAME_FILE);
+  }
 }
 
-module.exports = { loadSpells };
+// 名稱另存，不改動建置共用資料與 ID 基準使用的法術物件。
+const NAME_FILE = "content/private/spell-names.yaml";
+function loadPrivateSpellNames(spells, file = path.join(ROOT, NAME_FILE)) {
+  if (!fs.existsSync(file)) return {};
+  const names = readYamlFile(file);
+  const validate = createSchemaValidators(["spell-names"])["spell-names"];
+  if (!validate(names)) throw new ContentError(schemaErrors(validate, NAME_FILE).join("\n"));
+  const errors = [];
+  checkNames(spells, errors, names);
+  if (errors.length) throw new ContentError(errors.join("\n"));
+  return names;
+}
+
+module.exports = { loadSpells, loadPrivateSpellNames };

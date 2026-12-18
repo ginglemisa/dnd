@@ -1662,7 +1662,7 @@ async function main() {
     const companionSpell = page.locator(".tabletop-action-description:visible .druid-companion-spell");
     assert.match(await companionSpell.locator(".druid-companion-spell__title").innerText(), /獲得魔寵\s*Find Familiar/, "wild companion action names the spell");
     assert.match(await companionSpell.innerText(), /心靈連結/, "wild companion action shows the spell text");
-    assert.equal(await companionSpell.locator(".spell-version__tab").count(), 2, "wild companion action offers both spell versions");
+    assert.equal(await companionSpell.locator(".spell-version__tab").count(), 3, "wild companion action offers all three spell versions");
     assert.equal(await companionSpell.locator("button.spell-readonly-reference[data-beast]").count(), 11, "wild companion action links the familiar forms");
     const assertWildCompanionText = (text, label) => {
       assert.match(text, /施法時間: 魔法動作，消耗 1 個法術位或 1 次荒野形態/, `${label}: casting time follows Wild Companion`);
@@ -1674,7 +1674,7 @@ async function main() {
     assertWildCompanionText(await companionSpell.locator(".spell-version__site").innerText(), "action tab");
     await companionSpell.locator('.spell-version__tab[data-spell-version="srd"]').click();
     await companionSpell.locator(".spell-version__attribution").waitFor();
-    assert.match(await companionSpell.locator(".spell-version__srd").innerText(), /1小時或儀式[\s\S]*天界生物、精類或邪魔/, "SRD version stays the original spell text");
+    assert.match(await companionSpell.locator(".spell-version__srd:visible").innerText(), /1小時或儀式[\s\S]*天界生物、精類或邪魔/, "SRD version stays the original spell text");
     await companionSpell.locator('.spell-version__tab[data-spell-version="site"]').click();
     await page.locator(".tabletop-action-description:visible").getByRole("button", { name: "荒野夥伴", exact: true }).click();
     await dialog.getByLabel("消耗方式").selectOption("slot");

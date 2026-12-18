@@ -1435,7 +1435,7 @@ async function verifyPreparedRingRange(page) {
     await lookup.locator("#spell-browse-class").selectOption("wizard");
     await lookup.locator("#spell-browse-ring").selectOption("9");
     await lookup.locator("#spell-browse-name").selectOption("wish");
-    assert.deepEqual(await lookup.locator(".spell-version__tab").allInnerTexts(), ["網站版", "SRD 版"], "ninth-level spells show both versions");
+    assert.deepEqual(await lookup.locator(".spell-version__tab").allInnerTexts(), ["網站版", "SRD", "原文"], "ninth-level spells show all three versions");
     await page.keyboard.press("Escape");
     await lookup.waitFor({ state: "detached" });
     assert.deepEqual(await candidateIds(), before, "looking up all SRD spells leaves the preparation list unchanged");

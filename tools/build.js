@@ -21,7 +21,7 @@ const { writeBestiaryData } = require("./bestiary/site-data");
 const { loadMagicItems } = require("./magic-item-content/load");
 const { checkMagicItemIdBaseline } = require("./magic-item-content/id-baseline");
 const { writeMagicItemData } = require("./magic-item-content/site-data");
-const { loadSpells } = require("./spell-content/load");
+const { loadSpells, loadPrivateSpellNames } = require("./spell-content/load");
 const { checkSpellIdBaseline } = require("./spell-content/id-baseline");
 const { renderSpellSources, renderPrivateSpells, writeSpellData } = require("./spell-content/site-data");
 const { loadContent } = require("./class-content/load");
@@ -188,6 +188,7 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
   const includePrivate = !publicOnly && !stampVersion && fs.existsSync(path.join(__dirname, "..", "content", "private"));
   const packs = includePrivate ? ["srd", "private"] : ["srd"];
   const spells = loadSpells({ includePrivate });
+  const privateNames = includePrivate ? loadPrivateSpellNames(spells) : {};
   const publicSpells = new Map([...spells].filter(([, spell]) => spell.source !== "private"));
   useSpellContent(renderSpellSources(publicSpells).source);
   // 怪物資料庫（content/srd/bestiary）：檢查法術 ID、裝備品名，放在法術之後。
@@ -234,7 +235,7 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
     ...writeMagicItemData(magicItems, { stampIndex: stampVersion }),
     ...writeBestiaryData(bestiary, { stampIndex: stampVersion }),
     ...writeSpellData(publicSpells, { stampIndex: stampVersion }),
-    ...writeSiteData(publicClasses, { privateClasses, privateSpellSource: privateClasses ? renderPrivateSpells(spells) : "", multiclassRules: publicMulticlassRules, stampIndex: stampVersion }),
+    ...writeSiteData(publicClasses, { privateClasses, privateSpellSource: privateClasses ? renderPrivateSpells(spells, privateNames) : "", multiclassRules: publicMulticlassRules, stampIndex: stampVersion }),
     ...writeFeatData(feats, { stampIndex: stampVersion }),
     ...writeBackgroundData(backgrounds, publicClasses, { stampIndex: stampVersion }),
     ...writeRaceData(races, { stampIndex: stampVersion })

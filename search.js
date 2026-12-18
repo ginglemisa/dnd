@@ -110,7 +110,9 @@
         user: isUserReference(reference),
         levelKey: reference.level === 0 ? "cantrips" : String(reference.level),
         classKeys: [...reference.classIds],
-        searchText: `${reference.nameZh}\n${reference.nameEn}\n${reference.nameZh} ${reference.nameEn}\n${spell?.desc || ""}`.toLowerCase()
+        searchText: [`${reference.nameZh} ${reference.nameEn}`,
+          ...(reference.publicNameZh ? [`${reference.publicNameZh} ${reference.publicNameEn}`] : []),
+          spell?.desc || ""].join("\n").toLowerCase()
       };
     });
   }
@@ -745,6 +747,11 @@
   }
 
   function formatRuleReference(kind, name) {
+    // 文字引用可能匯到只有公開資料的裝置，寫入時使用公開名稱。
+    if (kind === "spell") {
+      const entry = findRuleReferenceByName(kind, name);
+      if (entry) name = globalScope.SpellCatalog.getReferenceSpell(entry.key)?.publicNameZh || name;
+    }
     // 自創名稱可含大括號與星號，插入時避開資料連結與粗體語法。
     const value = isUserRuleReference(kind) ? name.replace(/[%*{}]/gu, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`) : name;
     const token = `${referenceLabels[kind]}：${value}`;
@@ -783,6 +790,12 @@
       if (!index.has(row.name)) index.set(row.name, Object.freeze(row));
     }
     const list = Object.freeze([...index.values()]);
+    if (kind === "spell") {
+      for (const row of list) {
+        const spell = globalScope.SpellCatalog.getReferenceSpell(row.key);
+        for (const alias of spell.aliasesZh || []) index.set(alias, row);
+      }
+    }
     referencesByName.set(kind, index);
     referenceLists.set(kind, list);
     return list;

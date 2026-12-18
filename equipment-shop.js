@@ -216,7 +216,8 @@
   function findPurchasedItem({ name, gearName, amount, currency }) {
     const samePrice = getItems().filter(item => item.amount === amount && item.currency === currency);
     for (const item of samePrice.filter(candidate => Number.isInteger(candidate.spellLevel))) {
-      const spell = gearName && getSpellOptions(item.spellLevel).find(candidate => `${candidate.nameZh}法術卷軸` === gearName);
+      const spell = gearName && getSpellOptions(item.spellLevel).find(candidate =>
+        `${candidate.nameZh}法術卷軸` === gearName || candidate.aliasesZh?.some(alias => `${alias}法術卷軸` === gearName));
       if (spell) return { item, spell };
     }
     const item = samePrice.find(candidate => candidate.name === name && !Number.isInteger(candidate.spellLevel));

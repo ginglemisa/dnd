@@ -425,7 +425,8 @@
     const line = text.split(/\r?\n/).find(value => /^法術書[（(]一環[）)][:：]/.test(value));
     if (!line) return [];
     const names = line.replace(/^.*?[:：]/, "").split("、").map(value => value.replace(/（儀式）/g, "").trim());
-    return wizardSpells().filter(spell => spell.level === 1 && names.includes(spell.nameZh)).map(spell => spell.spellId);
+    return wizardSpells().filter(spell => spell.level === 1 && (names.includes(spell.nameZh)
+      || spell.aliasesZh?.some(alias => names.includes(alias)))).map(spell => spell.spellId);
   }
 
   // 自創法術（含內容庫找不到的 custom-spell-…）由 TabletopCustomSpells 顯示詳情（說明當文字顯示、骰式可點）。
@@ -587,7 +588,9 @@
         : (!filter.value || schoolOf(spell) === filter.value)
           && (selectedRings.includes(spell.level) || (spell.level === -1 && selectedRings.length === ringInputs.length)))
         && (selectedOnly.getAttribute("aria-pressed") !== "true" || options.getState(spell).checked)
-        && `${spell.nameZh || spell.spellId} ${spell.nameEn || ""}`.toLowerCase().includes(search.value.trim().toLowerCase()));
+        && [`${spell.nameZh || spell.spellId} ${spell.nameEn || ""}`,
+          ...(spell.publicNameZh ? [`${spell.publicNameZh} ${spell.publicNameEn}`] : [])]
+          .some(name => name.toLowerCase().includes(search.value.trim().toLowerCase())));
       // 自創法術排在同一環最後（照內容庫順序）。
       const isUser = spell => spell.source === "user";
       spells.sort((a, b) => a.level - b.level || Number(isUser(a)) - Number(isUser(b))

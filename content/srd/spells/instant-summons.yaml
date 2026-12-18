@@ -1,6 +1,7 @@
 # yaml-language-server: $schema=../../schema/spell.schema.json
 id: instant-summons
 name: 瞬間召喚術
+formerNames: [ 瞬間召喚 ]
 nameEn: Instant Summons
 source: srd
 level: 6

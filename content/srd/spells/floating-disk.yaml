@@ -1,6 +1,7 @@
 # yaml-language-server: $schema=../../schema/spell.schema.json
 id: floating-disk
-name: 漂浮碟
+name: 浮碟術
+formerNames: [ 漂浮碟 ]
 nameEn: Floating Disk
 source: srd
 level: 1

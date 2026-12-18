@@ -25,13 +25,25 @@ globalThis.SpellCatalog = (() => {
     ruleEntries.sort(([a, left], [b, right]) => left.level - right.level || (a < b ? -1 : a > b ? 1 : 0));
   }
 
+  // 同一 ID 只換顯示名稱。保留公開名稱，讓舊存檔及跨版本的文字引用仍能解析。
+  const localNames = typeof privateSpellNames !== "undefined" ? privateSpellNames : {};
+  function spellNames(id, rules) {
+    const local = Object.hasOwn(localNames, id) ? localNames[id] : null;
+    const aliases = [...(rules.formerNames || [])];
+    if (local) aliases.push(rules.name, ...(local.formerNames || []));
+    return {
+      nameZh: local?.name ?? rules.name, nameEn: local?.nameEn ?? rules.nameEn,
+      ...(local ? { publicNameZh: rules.name, publicNameEn: rules.nameEn } : {}),
+      ...(aliases.length ? { aliasesZh: Object.freeze(aliases) } : {})
+    };
+  }
+
   // spellRules 依環階、再依 spellId 排序；每個法術的紀錄只建立一次並有永久 ID。
   const spellsById = Object.freeze(Object.fromEntries(ruleEntries
     .filter(([, rules]) => rules.playable)
     .map(([spellId, rules]) => [spellId, Object.freeze({
       spellId,
-      nameZh: rules.name,
-      nameEn: rules.nameEn,
+      ...spellNames(spellId, rules),
       get name() { return `${this.nameZh} ${this.nameEn}`; },
       desc: spellText[spellId].desc,
       level: rules.level
@@ -311,15 +323,17 @@ globalThis.SpellCatalog = (() => {
     }
     exactNameToSpellId.set(name, spellId);
   }
-  for (const spell of Object.values(spellsById)) {
-    addExactNameAlias(spell.nameZh, spell.spellId);
-    addExactNameAlias(spell.nameEn, spell.spellId);
-    addExactNameAlias(spell.name, spell.spellId);
-    // 改名前的中文名：舊存檔記的是「舊名 英文名」或舊名，仍要轉回同一個 ID。
-    for (const former of spellRules[spell.spellId].formerNames || []) {
-      addExactNameAlias(former, spell.spellId);
-      addExactNameAlias(`${former} ${spell.nameEn}`, spell.spellId);
+  // 舊存檔可能記錄「舊名 英文名」，各版中文舊名搭配當時的英文名。
+  function indexSpellNames(id, { name, nameEn, formerNames = [] }) {
+    addExactNameAlias(nameEn, id);
+    for (const zh of [name, ...formerNames]) {
+      addExactNameAlias(zh, id);
+      addExactNameAlias(`${zh} ${nameEn}`, id);
     }
+  }
+  for (const id of Object.keys(spellsById)) {
+    indexSpellNames(id, spellRules[id]);
+    if (Object.hasOwn(localNames, id)) indexSpellNames(id, localNames[id]);
   }
 
   function normalizeLevel(level) {
@@ -479,8 +493,7 @@ globalThis.SpellCatalog = (() => {
   // playable 為角色可用的法術；只供查閱的法術不在 getSpell 等其他 API，任何情況下都不能準備或加入角色。
   const referenceSpellsById = Object.freeze(Object.fromEntries(ruleEntries.map(([spellId, rules]) => [spellId, Object.freeze({
     spellId,
-    nameZh: rules.name,
-    nameEn: rules.nameEn,
+    ...spellNames(spellId, rules),
     level: rules.level,
     playable: Boolean(rules.playable),
     classIds: Object.freeze(CLASS_IDS.filter(classId => rules.classes.includes(classId) || rules.srdClasses?.includes(classId)))
@@ -527,7 +540,7 @@ globalThis.SpellCatalog = (() => {
     return srdTextPromise;
   }
 
-  // 回傳 { header, html }（建置產生的 HTML）；沒有 SRD 版時為 null，載入失敗時 reject（之後可再試）。
+  // 回傳 { header, html, en }，en 也有 header 與 html。沒有 SRD 時為 null，載入失敗時可再試。
   async function loadSrdText(spellOrId) {
     const spellId = spellIdOf(spellOrId);
     if (!hasSrdText(spellId)) return null;
@@ -539,8 +552,7 @@ globalThis.SpellCatalog = (() => {
   // playable 為角色可用的法術（才有網站版說明）。只給物品施法使用，不會讓法術出現在職業法表、準備法術或搜尋的可用法術。
   const itemSpellsById = Object.freeze(Object.fromEntries(ruleEntries.map(([spellId, rules]) => [spellId, Object.freeze({
     spellId,
-    nameZh: rules.name,
-    nameEn: rules.nameEn,
+    ...spellNames(spellId, rules),
     get name() { return `${this.nameZh} ${this.nameEn}`; },
     level: rules.level,
     playable: Boolean(rules.playable),

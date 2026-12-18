@@ -952,6 +952,13 @@
     return part;
   }
 
+  function legacyScrollSpell(name) {
+    if (typeof name !== "string" || !name.endsWith(SPELL_SCROLL_ID)) return undefined;
+    const title = name.slice(0, -SPELL_SCROLL_ID.length);
+    return globalScope.SpellCatalog?.getAllReferenceSpells().find(spell =>
+      spell.nameZh === title || spell.aliasesZh?.includes(title));
+  }
+
   /** 法術卷軸記載的法術環階（含只有 SRD 版的法術）；舊資料依完整名稱對回法術，對不到或不是卷軸時回傳 null。 */
   function getScrollSpellLevel(entry) {
     if (entry?.itemId !== SPELL_SCROLL_ID) return null;
@@ -959,7 +966,7 @@
     // 自創法術（custom-spell-…）不在查閱用的清單，改從法術目錄找；舊資料（沒有 spellId）照名稱只對內建法術。
     const spell = entry.spellId
       ? catalogApi?.getReferenceSpell(entry.spellId) || catalogApi?.getSpell(entry.spellId)
-      : catalogApi?.getAllReferenceSpells().find(candidate => `${candidate.nameZh}${SPELL_SCROLL_ID}` === entry.name);
+      : legacyScrollSpell(entry.name);
     return spell ? spell.level : null;
   }
 
@@ -968,7 +975,8 @@
     if (entry?.itemId !== SPELL_SCROLL_ID) return "";
     const catalogApi = globalScope.SpellCatalog;
     if (entry.spellId) return catalogApi?.getSpell(entry.spellId) ? entry.spellId : "";
-    return catalogApi?.getAllSpells({ includeUser: false }).find(spell => `${spell.nameZh}${SPELL_SCROLL_ID}` === entry.name)?.spellId || "";
+    const spell = legacyScrollSpell(entry.name);
+    return spell?.playable ? spell.spellId : "";
   }
 
   /** 物品剩餘次數：{ left, max }（left 是目前這件的剩餘次數）；沒有使用次數的物品回傳 null。 */

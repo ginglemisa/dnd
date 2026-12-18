@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "spell.schema.json",
   "title": "twD20 法術內容檔",
-  "description": "一個法術一個檔。頂層是規則欄位（只寫一次）；site 是網站版（有它才是角色可用的法術），srd 是 SRD 5.2.1 繁中直譯（唯讀查閱），en 是 SRD 英文原文（只供校對，不送到網站）。",
+  "description": "一個法術一個檔。頂層是規則欄位（只寫一次）；site 是網站版（有它才是角色可用的法術），srd 是 SRD 5.2.1 繁中直譯（唯讀查閱），en 是 SRD 英文原文（唯讀查閱）。",
   "type": "object",
   "additionalProperties": false,
   "required": ["id", "name", "nameEn", "source", "level", "school", "classes", "castingTime", "range", "components", "duration"],
@@ -185,7 +185,7 @@
       },
       "additionalProperties": false
     },
-    "en": { "$ref": "#/definitions/textBlock", "description": "SRD 英文原文，只供校對，建置不會送到網站。" },
+    "en": { "$ref": "#/definitions/textBlock", "description": "SRD 英文原文，與繁中直譯一起延遲載入。" },
     "reference": { "$ref": "#/definitions/textBlock", "description": "私人法術的中文直譯，只在本機私人版顯示。" },
     "referenceEn": { "$ref": "#/definitions/textBlock", "description": "私人法術的英文原文，只在本機私人版顯示。" }
   }

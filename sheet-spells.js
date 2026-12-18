@@ -1080,7 +1080,7 @@ function createReferencePanel({ header, body }, english) {
   }
   const content = document.createElement("div");
   content.className = "spell-version__srd-body";
-  if (english) content.lang = "en";
+  if (english) panel.lang = "en";
   for (const paragraph of body.trim().split(/\n{2,}/)) {
     const p = document.createElement("p");
     p.innerText = paragraph;
@@ -1092,7 +1092,7 @@ function createReferencePanel({ header, body }, english) {
 
 // 預設顯示網站版。公開 SRD 版第一次切換時才載入，私人查閱版隨私人包提供。
 // 沒有網站版時直接顯示第一份查閱文字。onChange 供內容改變後重排視窗。
-function createContentVersionView({ renderSite, loadSrd, references, onChange = null }) {
+function createContentVersionView({ renderSite, loadSrd, references, spell = false, onChange = null }) {
   const view = document.createElement("div");
   view.className = "spell-version";
   const versions = [];
@@ -1102,43 +1102,55 @@ function createContentVersionView({ renderSite, loadSrd, references, onChange = 
     renderSite(site);
     versions.push(["site", "網站版", site]);
   }
-  const srd = document.createElement("div");
-  srd.className = "spell-version__srd";
-  const note = text => Object.assign(document.createElement("p"), { className: "spell-note-muted", textContent: text });
-  let loaded = false;
-  const renderSrd = async () => {
-    if (loaded) return;
-    srd.replaceChildren(note("SRD 版載入中…"));
-    const text = await loadSrd().catch(() => null);
-    if (!text) {
-      srd.replaceChildren(note("SRD 版載入失敗，請檢查網路連線後再切換一次。"));
-      onChange?.("srd");
-      return;
-    }
-    loaded = true;
-    const parts = [];
-    if (text.header) {
-      const header = document.createElement("div");
-      header.className = "spell-version__srd-header";
-      header.innerHTML = text.header;
-      parts.push(header);
-    }
-    const body = document.createElement("div");
-    body.className = "spell-version__srd-body";
-    body.innerHTML = text.html;
-    srd.replaceChildren(...parts, body, Object.assign(document.createElement("p"), {
-      className: "spell-version__attribution", textContent: "譯自 SRD 5.2.1（CC BY 4.0）"
-    }));
-    onChange?.("srd");
-  };
-  if (loadSrd) versions.push(["srd", "SRD 版", srd]);
-  for (const [key, label] of [["reference", "中文直譯"], ["referenceEn", "英文原文"]]) {
+  // 法術的兩個 SRD 分頁共用延遲載入檔，各自保留已排好的內容。物品仍只有 SRD 譯文。
+  function addSrdVersion(key, label, english = false) {
+    const panel = document.createElement("div");
+    panel.className = "spell-version__srd";
+    if (english) panel.lang = "en";
+    const note = text => Object.assign(document.createElement("p"), { className: "spell-note-muted", textContent: text });
+    let loaded = false;
+    const render = async () => {
+      if (loaded) return;
+      loaded = true;
+      panel.replaceChildren(note(label + "載入中…"));
+      const source = await loadSrd().catch(() => null);
+      const text = english ? source?.en : source;
+      if (!text) {
+        loaded = false;
+        panel.replaceChildren(note(label + "載入失敗，請檢查網路連線後再切換一次。"));
+        onChange?.(key);
+        return;
+      }
+      const parts = [];
+      if (text.header) {
+        const header = document.createElement("div");
+        header.className = "spell-version__srd-header";
+        header.innerHTML = text.header;
+        parts.push(header);
+      }
+      const body = document.createElement("div");
+      body.className = "spell-version__srd-body";
+      body.innerHTML = text.html;
+      panel.replaceChildren(...parts, body, Object.assign(document.createElement("p"), {
+        className: "spell-version__attribution", textContent: english ? "SRD 5.2.1 (CC BY 4.0)" : "譯自 SRD 5.2.1（CC BY 4.0）"
+      }));
+      onChange?.(key);
+    };
+    versions.push([key, label, panel, render]);
+  }
+  if (loadSrd) {
+    addSrdVersion("srd", spell ? "SRD" : "SRD 版");
+    if (spell && renderSite) addSrdVersion("en", "原文", true);
+  }
+  for (const [key, label] of [["reference", spell ? "PHB" : "中文直譯"], ["referenceEn", spell ? "原文" : "英文原文"]]) {
     const text = references?.[key];
     if (text?.body.trim()) versions.push([key, label, createReferencePanel(text, key === "referenceEn")]);
   }
   if (versions.length <= 1) {
-    if (versions.length) view.appendChild(versions[0][2]);
-    if (loadSrd) void renderSrd();
+    if (versions.length) {
+      view.appendChild(versions[0][2]);
+      versions[0][3]?.();
+    }
     return view;
   }
   const tabs = document.createElement("div");
@@ -1166,8 +1178,10 @@ function createContentVersionView({ renderSite, loadSrd, references, onChange = 
       button.classList.toggle("is-active", active);
       button.setAttribute("aria-pressed", String(active));
     });
-    versions.forEach(([key, , panel]) => { panel.hidden = version !== key; });
-    if (version === "srd") void renderSrd();
+    versions.forEach(([key, , panel, render]) => {
+      panel.hidden = version !== key;
+      if (!panel.hidden) render?.();
+    });
   };
   buttons.forEach(button => button.addEventListener("click", () => {
     show(button.dataset.spellVersion);
@@ -1183,6 +1197,7 @@ function createSpellVersionView(spellId, renderSite) {
   const hasSrd = window.SpellCatalog?.hasSrdText?.(spellId);
   return createContentVersionView({
     renderSite,
+    spell: true,
     loadSrd: hasSrd ? () => window.SpellCatalog.loadSrdText(spellId) : null,
     references: window.SpellCatalog?.getPrivateReferences?.(spellId)
   });

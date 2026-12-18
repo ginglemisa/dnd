@@ -239,7 +239,7 @@ async function verifySubclassSpellDetails(page) {
   await page.locator('#tabletop-selected-spells button[data-spell-id="divine-smite"]').click();
   const dialog = page.getByRole("dialog", { name: "至聖斬" });
   assert.match(await dialog.innerText(), /護佑斬技.*下個回合開始.*守護靈氣內享有半掩蔽/u);
-  await dialog.getByRole("button", { name: "SRD 版" }).click();
+  await dialog.getByRole("button", { name: "SRD", exact: true }).click();
   assert.doesNotMatch(await dialog.locator(".spell-version__srd-body").textContent(), /護佑斬技|半掩蔽/u);
   await dialog.getByRole("button", { name: "關閉", exact: true }).click();
 }
@@ -274,7 +274,7 @@ async function verifyHuntersMark(page) {
   assert.match(await dialog.innerText(), /卓越狩獵目標.*每回合 1 次.*看得見.*標記目標 30 呎內/u);
   await dialog.getByRole("button", { name: "擲 1d10", exact: true }).click();
   assert.equal(await page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1"))[0].expression), "1d10");
-  await dialog.getByRole("button", { name: "SRD 版" }).click();
+  await dialog.getByRole("button", { name: "SRD", exact: true }).click();
   await dialog.locator(".spell-version__srd-body").waitFor();
   assert.match(await dialog.locator(".spell-version__srd-body").textContent(), /1d6/);
   assert.doesNotMatch(await dialog.locator(".spell-version__srd-body").textContent(), /獵人學識|卓越狩獵目標/u);

@@ -81,19 +81,25 @@ async function main() {
       await dialog.locator("#spell-browse-ring").selectOption("4");
       await dialog.locator("#spell-browse-name").selectOption("ice-storm");
       assert.match(await dialog.locator(".spell-browser-detail").innerText(), /學派/);
-      // 網站版｜SRD 版：每次先開網站版；SRD 版第一次切換才載入，唯讀、沒有按鈕，頁尾註明出處。
+      // 網站版｜SRD｜原文：每次先開網站版；SRD 版第一次切換才載入，唯讀、沒有按鈕，頁尾註明出處。
       const versionTabs = dialog.locator(".spell-browser-detail .spell-version__tab");
-      assert.deepEqual(await versionTabs.allInnerTexts(), ["網站版", "SRD 版"], "spell detail offers 網站版｜SRD 版");
+      assert.deepEqual(await versionTabs.allInnerTexts(), ["網站版", "SRD", "原文"], "spell detail offers 網站版｜SRD｜原文");
       assert.equal(await versionTabs.first().getAttribute("aria-pressed"), "true", "spell detail opens on 網站版");
       if (width === 1100) assert.equal(await page.evaluate(() => typeof globalThis.spellSrdText), "undefined", "SRD text loads lazily");
       await versionTabs.nth(1).click();
-      const srdView = dialog.locator(".spell-browser-detail .spell-version__srd");
+      const srdView = dialog.locator(".spell-browser-detail .spell-version__srd:visible");
       await srdView.locator(".spell-version__attribution").waitFor();
       assert.match(await srdView.innerText(), /^學派: 塑能\n施法時間: 動作\n射程: 300呎/u, "SRD 版 uses the shared header");
       assert.match(await srdView.innerText(), /譯自 SRD 5\.2\.1（CC BY 4\.0）$/u);
       assert.equal(await dialog.locator(".spell-browser-detail .spell-version__site").isVisible(), false, "SRD 版 replaces 網站版");
       assert.equal(await srdView.locator("button").count(), 0, "SRD 版 has no dice buttons");
       assert.equal(await versionTabs.nth(1).getAttribute("aria-pressed"), "true");
+      await versionTabs.nth(2).click();
+      await srdView.locator(".spell-version__attribution").waitFor();
+      assert.equal(await srdView.getAttribute("lang"), "en");
+      assert.match(await srdView.innerText(), /^School: Evocation\nCasting Time: Action\nRange: 300 feet/u);
+      assert.match(await srdView.innerText(), /2d10 Bludgeoning damage and 4d6 Cold damage/u);
+      assert.equal(await srdView.locator("button").count(), 0);
       await versionTabs.first().click();
       assert.equal(await dialog.locator(".spell-browser-detail .spell-version__site").isVisible(), true, "switching back shows 網站版");
       assert.equal(await page.evaluate(() => JSON.stringify(collectStateObject())), beforeBrowse, "reading higher spells does not change character data");
@@ -116,11 +122,11 @@ async function main() {
       assert.equal(await dialog.locator("#spell-browse-ring").inputValue(), "2", "valid second level survives switching classes");
       await dialog.locator("#spell-browse-class").selectOption("wizard");
       assert.deepEqual(await ringValues(), ["", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"], "wizard lists cantrips through ninth level");
-      // 九環法術也有網站版：和其他法術一樣是「網站版｜SRD 版」，查閱不改角色資料（只供查閱的法術見 validateReferenceOnlySpells）。
+      // 九環法術也有網站版：和其他法術一樣是「網站版｜SRD｜原文」，查閱不改角色資料（只供查閱的法術見 validateReferenceOnlySpells）。
       await dialog.locator("#spell-browse-ring").selectOption("9");
       await dialog.locator("#spell-browse-name").selectOption("wish");
       const wishDetail = dialog.locator(".spell-browser-detail");
-      assert.deepEqual(await wishDetail.locator(".spell-version__tab").allInnerTexts(), ["網站版", "SRD 版"], "ninth-level spells offer 網站版｜SRD 版");
+      assert.deepEqual(await wishDetail.locator(".spell-version__tab").allInnerTexts(), ["網站版", "SRD", "原文"], "ninth-level spells offer 網站版｜SRD｜原文");
       assert.match(await wishDetail.locator(".spell-version__site").innerText(), /^學派: 咒法\n施法時間: 動作/u);
       assert.equal(await page.evaluate(() => SpellCatalog.getSpell("wish")?.level), 9, "ninth-level spells are playable");
       assert.equal(await page.evaluate(() => JSON.stringify(collectStateObject())), beforeBrowse, "reading ninth-level spells does not change character data");
@@ -2459,7 +2465,7 @@ async function validateItemSpells(page) {
   await item.getByRole("button", { name: "查看以太化的法術內容" }).click();
   const detail = page.locator(".app-dialog").last();
   await detail.locator(".spell-version__tab").first().waitFor();
-  assert.deepEqual([await detail.locator(".spell-version__tab").allInnerTexts(), await detail.getByRole("button", { name: "施法", exact: true }).count()], [["網站版", "SRD 版"], 0], "spell links show the spell text without casting");
+  assert.deepEqual([await detail.locator(".spell-version__tab").allInnerTexts(), await detail.getByRole("button", { name: "施法", exact: true }).count()], [["網站版", "SRD", "原文"], 0], "spell links show the spell text without casting");
   await page.keyboard.press("Escape");
   await closeItem();
 
