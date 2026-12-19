@@ -243,16 +243,18 @@ window.setCharacterSize = setCharacterSize;
 window.getCharacterSize = () => characterSize;
 
 // 種族選單最後一組「自創種族」（自訂內容庫的種族，user-content.js 掛上後呼叫）：值是作品 ID（user-race-…），文字只寫名稱（分享頁加「(自創)」）。
-// 角色選的自訂種族找不到時保留原值，多一個停用的「找不到的自訂種族」並選著（規劃 15.5、21.24）；規則當成沒有種族（getRaceRules 是 null），
-// 改選別的種族時拿掉。固定選項（內建種族）照舊寫在 HTML，建置的種族選單檢查只讀它們。
+// 自創種族或本機內容包暫缺時，保留原值但不套用規則，改選其他種族時移除。
 const MISSING_USER_RACE_LABEL = "找不到的自創種族";
+function isSavedRaceId(value) {
+  return window.UserContent?.isUserRaceId?.(value) || (typeof value === "string" && !value.startsWith("user-") && /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(value));
+}
 function syncUserRaceOptions() {
   const select = document.getElementById("race");
   if (!select) return;
   const value = select.value;
   select.querySelectorAll('optgroup[data-user-content-group="race"], option[data-missing-race]').forEach(node => node.remove());
   appendUserGroupedOptions(select, window.UserContent?.getRaceSelectOptions?.() || [], "race");
-  if (window.UserContent?.isUserRaceId?.(value) && !Array.from(select.options).some(option => option.value === value)) addMissingUserRaceOption(select, value);
+  if (isSavedRaceId(value) && !Array.from(select.options).some(option => option.value === value)) addMissingUserRaceOption(select, value);
   select.value = value;
   if (typeof renderCharacterFeaturePicker === "function") {
     renderCharacterFeaturePicker();
@@ -262,20 +264,20 @@ function syncUserRaceOptions() {
 window.syncUserRaceOptions = syncUserRaceOptions;
 
 function addMissingUserRaceOption(select, value) {
-  const option = new Option(MISSING_USER_RACE_LABEL, value);
+  const option = new Option(window.UserContent?.isUserRaceId?.(value) ? MISSING_USER_RACE_LABEL : "找不到的種族", value);
   option.disabled = true;
   option.dataset.missingRace = "true";
   select.add(option);
   return option;
 }
 
-// 讀檔時種族是找不到的自訂種族：保留原值（停用的選項選著），回傳 true；之後由呼叫端提示一次。
+// 讀檔時保留缺少的種族，找不到自創作品時另由呼叫端提示一次。
 let userRaceMissingOnRestore = false;
 function keepMissingUserRaceOption(select, value) {
-  if (select?.id !== "race" || !window.UserContent?.isUserRaceId?.(value) || Array.from(select.options).some(option => option.value === value && !option.dataset.missingRace)) return false;
+  if (select?.id !== "race" || !isSavedRaceId(value) || Array.from(select.options).some(option => option.value === value && !option.dataset.missingRace)) return false;
   if (!select.querySelector(`option[data-missing-race][value="${CSS.escape(value)}"]`)) addMissingUserRaceOption(select, value);
   select.value = value;
-  userRaceMissingOnRestore = true;
+  userRaceMissingOnRestore = Boolean(window.UserContent?.isUserRaceId?.(value));
   return true;
 }
 

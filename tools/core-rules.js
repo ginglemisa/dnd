@@ -231,11 +231,8 @@ function loadQuickBuild(classes, backgrounds, races, feats) {
           Object.values(bonuses).reduce((sum, bonus) => sum + bonus, 0) !== pointBuy.background.budget) fail(label + " 的背景或加值不合法");
     }
   }
-  // 只有多種體型可選的種族需要在創角選單列身高。
-  const sizeHeights = Object.fromEntries([...races.values()].filter(race => race.sizes.length > 1)
-    .map(race => [race.id, Object.fromEntries(race.sizes.map(size => [size.size, size.height]))]));
+  const { raceCards, sizeHeights } = raceQuickBuild(races);
   const backgroundOrder = [...sortByMenuOrder(backgrounds, "quickBuildOrder").keys()];
-  const raceCards = Object.fromEntries([...races].map(([id, item]) => [id, item.quickBuildIntro]));
   const intros = type => Object.fromEntries([...feats.values()].filter(feat => feat.type === type)
     .map(feat => [feat.id, feat.quickBuildIntro]));
   const originFeatBlurbs = intros("origin");
@@ -244,8 +241,15 @@ function loadQuickBuild(classes, backgrounds, races, feats) {
     sizeHeights, alignmentOptions, alignmentDescriptions, weaponMasterySummaries };
 }
 
+function raceQuickBuild(races) {
+  const raceCards = Object.fromEntries([...races].map(([id, item]) => [id, item.quickBuildIntro]));
+  const sizeHeights = Object.fromEntries([...races.values()].filter(race => race.sizes.length > 1)
+    .map(race => [race.id, Object.fromEntries(race.sizes.map(size => [size.size, size.height]))]));
+  return { raceCards, sizeHeights };
+}
+
 function writeCoreRules(quickBuild, options) {
   return writeDataScript(ROOT, "core-rules.generated.js", "CoreRules", { ...loadCoreRules(), quickBuild }, options);
 }
 
-module.exports = { loadCoreRules, loadQuickBuild, checkAbilityPresetKeys, checkQuickBuildGuidance, checkLevelOneDefaults, checkQuickBuildLoadouts, writeCoreRules };
+module.exports = { loadCoreRules, loadQuickBuild, raceQuickBuild, checkAbilityPresetKeys, checkQuickBuildGuidance, checkLevelOneDefaults, checkQuickBuildLoadouts, writeCoreRules };

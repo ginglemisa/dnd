@@ -1,6 +1,5 @@
-// 讀取 content/srd/races 的種族內容檔，做 schema 驗證與跨檔檢查。任何錯誤都丟出 ContentError。
+// 讀取公開種族與選用的私人包，做 schema 驗證與跨檔檢查。任何錯誤都丟出 ContentError。
 "use strict";
-const fs = require("fs");
 const path = require("path");
 const { ROOT, loadSkillAbilities, loadRollModeTargets, loadSpellCatalog, loadLanguageOptions } = require("../content/site-sources");
 const { ContentError } = require("../content/errors");
@@ -22,18 +21,20 @@ function getRaceActions(race) {
   ]);
 }
 
-// 回傳 Map（種族 ID → 內容，依檔名排序）。
-function loadRaces({ includePrivate = true } = {}) {
+// 回傳 Map（種族 ID → 內容，各包依檔名排序，私人種族接在公開種族之後）。
+function loadRaces({ includePrivate = false, publicRaces, privateDir = path.join(CONTENT_DIR, "private", "races") } = {}) {
   const errors = [];
-  const privateDir = path.join(CONTENT_DIR, "private", "races");
-  if (includePrivate && fs.existsSync(privateDir)) errors.push("content/private/races/：私人內容包尚未支援種族，請移除此資料夾");
   const validate = createSchemaValidators(["feature", "feat", "race"]).race;
-  const races = new Map();
-  for (const file of listYaml(path.join(CONTENT_DIR, "srd", "races"))) {
+  const races = includePrivate ? new Map(publicRaces || loadRaces()) : new Map();
+  for (const file of listYaml(includePrivate ? privateDir : path.join(CONTENT_DIR, "srd", "races"))) {
     const where = path.relative(ROOT, file).replace(/\\/g, "/");
     let data;
     try { data = readYamlFile(file); } catch (error) { errors.push(error.message); continue; }
     if (!validate(data)) { errors.push(...schemaErrors(validate, where)); continue; }
+    if ((data.source === "private") !== includePrivate) errors.push(`${where}：私人種族須放在 content/private/races 並標記 source: private`);
+    if (includePrivate && (data.choice || data.traits.some(trait => trait.resource?.kind === "checkboxes"))) {
+      errors.push(`${where}：私人種族不支援需要在首頁預留欄位的血統選單與資源勾選框`);
+    }
     if (path.basename(file).replace(/\.ya?ml$/, "") !== data.id) errors.push(`${where}：檔名應為 ${data.id}.yaml`);
     if (races.has(data.id)) errors.push(`${where}：種族 ID「${data.id}」重複（${races.get(data.id).file}）`);
     else races.set(data.id, { ...data, file: where });
@@ -64,7 +65,6 @@ function checkRace(race, errors) {
     if (trait.feat && (race.id !== "human" || trait.feat.key !== "human-origin" || trait.level > 1)) {
       errors.push(where + "：目前只支援人類 1 級的起源專長選擇（human-origin）");
     }
-    if (trait.spells && !choice) errors.push(where + "：目前種族法術須透過血統選單產生施法來源");
     if (!trait.text && !(trait.id === "darkvision" && race.darkvision)) errors.push(`${where}：特質「${trait.name}」須有 text（只有 id 為 darkvision 且種族有 darkvision 時可省略）`);
     if (trait.afterChoice && !trait.choice) errors.push(`${where}：特質「${trait.name}」有 afterChoice 時須寫 choice: true`);
     if (trait.afterChoice && display !== "lineage-table") errors.push(`${where}：afterChoice 只能接在 lineage-table 表格之後`);
@@ -128,6 +128,7 @@ function checkRace(race, errors) {
   getRaceActions(race).forEach(({ action }) => {
     if (action.resource && !resources.has(action.resource)) errors.push(`${where} 動作「${action.id}」：resource「${action.resource}」不是此種族的資源 key 或 container`);
     if (action.behavior && action.tabletop) errors.push(`${where} 動作「${action.id}」：behavior 與 tabletop 只能擇一`);
+    if (action.behavior && action.healingDie) errors.push(`${where} 動作「${action.id}」：behavior 與 healingDie 只能擇一`);
   });
 
   if (!choice && (race.pdf.choiceFallback || pdfChoiceLevels(race.pdf.lines).size)) errors.push(`${where}：沒有 choice 的種族，pdf 不可用 choiceFallback 或 { choice }`);

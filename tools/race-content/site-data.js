@@ -7,6 +7,7 @@ const path = require("path");
 const vm = require("vm");
 const { ROOT, loadSpellCatalog, damageTypeLabel } = require("../content/site-sources");
 const { ContentError } = require("../content/errors");
+const { raceQuickBuild } = require("../core-rules");
 const { escapeHtml, renderInline, parseBlocks } = require("../content/markdown");
 const { writeIfChanged, contentVersion, stampScriptVersion } = require("../content/output");
 const { getRaceActions, optionHeading, optionLabel, optionPdfLabel, optionDraftValue } = require("./load");
@@ -75,6 +76,7 @@ function raceRules(race) {
     ...(action.className ? { className: action.className } : {}),
     ...(action.resource ? { resource: action.resource } : {}),
     ...(action.behavior ? { behavior: action.behavior } : {}),
+    ...(action.healingDie ? { healingDie: action.healingDie } : {}),
     ...(action.proficiencyValue ? { proficiencyValue: true } : {}),
     ...(action.tabletopOnly ? { tabletopOnly: true } : {})
   }));
@@ -90,6 +92,7 @@ function raceRules(race) {
     ...(race.darkvision ? { darkvision: race.darkvision } : {}),
     resistances: traits.flatMap(trait => trait.resistances || []),
     spellcasting: Boolean(spells.length || options?.some(option => option.spells.length || option.cantripChoice)),
+    ...(race.castAbility ? { castAbility: race.castAbility } : {}),
     ...(race.languageOptions ? { languageOptions: [...race.languageOptions] } : {}),
     ...(hpPerLevel ? { hpPerLevel } : {}),
     ...(carryMultiplier ? { carryMultiplier } : {}),
@@ -226,10 +229,22 @@ function raceText(race) {
   };
 }
 
+function raceData(races) {
+  const rules = Object.fromEntries([...races].map(([id, race]) => [id, raceRules(race)]));
+  const text = Object.fromEntries([...races].map(([id, race]) => [id, raceText(race)]));
+  return { rules, text };
+}
+
+function renderPrivateRaces(races) {
+  const items = new Map([...races].filter(([, race]) => race.source === "private"));
+  if (!items.size) return "";
+  return "\nconst privateRaceData = " + JSON.stringify({ ...raceData(items), ...raceQuickBuild(items) }) + ";\n";
+}
+
 function renderRaceData(races) {
+  if ([...races.values()].some(race => race.source === "private")) throw new ContentError("公開種族產物不可包含私人種族");
   const ids = [...races.keys()];
-  const rules = Object.fromEntries(ids.map(id => [id, raceRules(races.get(id))]));
-  const text = Object.fromEntries(ids.map(id => [id, raceText(races.get(id))]));
+  const { rules, text } = raceData(races);
   const entries = map => ids.map(id => `  ${JSON.stringify(id)}: ${JSON.stringify(map[id])}`).join(",\n");
   const source = `// ${OUTPUT_NAME}：由 npm run build 從 content/srd/races 的種族內容檔產生，請勿手動修改。
 // raceRules：各種族的結構化規則（來源、體型、速度、黑暗視覺、抗性、血統選項與其法術、特質的資源與提示、跑團動作）。
@@ -241,6 +256,10 @@ ${entries(rules)}
 const raceText = {
 ${entries(text)}
 };
+if (typeof privateRaceData !== "undefined") {
+  Object.assign(raceRules, privateRaceData.rules);
+  Object.assign(raceText, privateRaceData.text);
+}
 `;
   // 確認產生的程式執行結果與資料相同。
   const context = {};
@@ -263,4 +282,4 @@ function writeRaceData(races, { stampIndex = false } = {}) {
   return changed;
 }
 
-module.exports = { renderRaceData, writeRaceData };
+module.exports = { renderPrivateRaces, renderRaceData, writeRaceData };

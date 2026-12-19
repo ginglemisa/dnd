@@ -695,7 +695,7 @@ function getAreaIdForSpellRing(ring) {
   return ring === "cantrips" ? "cantrips-area" : `level${ring}spells-area`;
 }
 
-// 種族法術（種族內容檔）：選了血統選項後，依序為種族特質的法術、血統選項的自選戲法、血統法術；
+// 有血統選單時須先選擇血統。依序為種族特質的法術、血統選項的自選戲法、血統法術；
 // 來源識別碼含順序編號，列在 race-id-baseline.json。
 function getRacialDerivedSpellSpecs() {
   // 種族特質看總等級（沒選職業時照等級欄，空白時 0）。
@@ -704,22 +704,22 @@ function getRacialDerivedSpellSpecs() {
   const rules = window.getRaceRules?.(race);
   const lineage = rules?.choice ? document.getElementById(rules.choice.id)?.value || "" : "";
   const option = window.getRaceChoiceOption?.(race, lineage);
-  if (!level || !lineage || !option) return [];
+  if (!level || !rules?.spellcasting || (rules.choice && !option)) return [];
   const raceName = rules.name;
-  const lineageName = option.label;
   const toSpec = spell => ({ level: spell.level, ring: spell.ring, spellId: spell.spellId, ...(spell.freeUses ? { freeUses: spell.freeUses === "proficiencyBonus" ? "proficiency" : spell.freeUses } : {}) });
-  const cantrip = option.cantripChoice ? document.getElementById(option.cantripChoice.field)?.value || "" : "";
+  const cantrip = option?.cantripChoice ? document.getElementById(option.cantripChoice.field)?.value || "" : "";
   const spells = [
     ...rules.spells.map(toSpec),
     ...(cantrip ? [{ level: 1, ring: "cantrips", spellId: cantrip }] : []),
-    ...option.spells.map(toSpec)
+    ...(option?.spells || []).map(toSpec)
   ];
   return spells.filter(spell => level >= spell.level).map((spell, index) => ({
     ...spell,
-    key: `race-${race}-${lineage}-${spell.ring}-${spell.spellId}-${index}`,
+    key: `race-${race}-${lineage || "base"}-${spell.ring}-${spell.spellId}-${index}`,
     source: RACE_SPELL_SOURCE,
     sourceName: raceName,
-    sourceLabel: `來源：${raceName}（${lineageName}）`,
+    sourceLabel: option ? `來源：${raceName}（${option.label}）` : `來源：${raceName}`,
+    ...(rules.castAbility ? { castAbility: rules.castAbility } : {}),
     sourcePriority: 20,
     spellClass: "",
     castMode: spell.freeUses ? "free-or-slot" : "slot",

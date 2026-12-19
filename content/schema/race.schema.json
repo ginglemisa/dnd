@@ -39,6 +39,7 @@
         "tabletopSuffix": { "type": "string", "minLength": 1, "description": "接在說明之後（空一行）的文字。" },
         "behavior": { "enum": ["dragonborn-breath", "goliath-stone-endurance"], "description": "說明含依角色數值計算的部分，由 action-panel.js 的同名函式產生。" },
         "proficiencyValue": { "const": true, "description": "說明中的「熟練加值」換成目前數值。" },
+        "healingDie": { "enum": ["d4", "d6", "d8", "d10", "d12"], "description": "觸碰治療，骰數等於熟練加值，使用時選自己或其他生物。" },
         "tabletopOnly": { "const": true, "description": "只在跑團模式出現。" }
       }
     },
@@ -141,7 +142,7 @@
         "pdf": { "$ref": "#/definitions/optionPdf" }
       }
     },
-    "damageType": { "enum": ["acid", "cold", "fire", "lightning", "necrotic", "poison"] },
+    "damageType": { "enum": ["acid", "cold", "fire", "lightning", "necrotic", "poison", "radiant"] },
     "trait": {
       "type": "object",
       "additionalProperties": false,
@@ -191,7 +192,8 @@
     "id": { "$ref": "feature.schema.json#/definitions/id", "description": "種族 key，與存檔、分享網址的 race 值相同：不可改名。須等於檔名。" },
     "name": { "type": "string", "minLength": 1, "maxLength": 4 },
     "quickBuildIntro": {"type":"string","pattern":"\\S","description":"快速創角卡片的純文字短評。"},
-    "source": { "enum": ["srd", "extended"], "description": "內容來源。srd：出自 SRD 5.2.1；extended：本站另外撰寫。" },
+    "source": { "enum": ["srd", "extended", "private"], "description": "內容來源。srd：出自 SRD 5.2.1；extended：本站另外撰寫；private：僅供本機使用。" },
+    "castAbility": { "enum": ["int", "wis", "cha"], "description": "種族法術固定使用的施法屬性，不影響其他來源。" },
     "creatureType": { "type": "string", "minLength": 1 },
     "sizes": {
       "type": "array",

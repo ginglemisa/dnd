@@ -291,6 +291,9 @@
       ...(action.proficiencyValue ? { proficiencyValue: true } : {}),
       ...(action.tabletopOnly ? { tabletopOnly: true } : {}),
       ...(action.resolution ? { resolution: action.resolution } : {}),
+      ...(action.healingDie ? {
+        resolveSteps: () => [{ effect: { kind: "healing", formula: getProficiencyBonus() + action.healingDie, target: "choice" } }]
+      } : {}),
       ...(action.behavior === "dragonborn-breath" ? {
         resolveSteps: () => getDragonbornBreathResolution(globalScope.getRaceChoiceOption?.(
           race, document.getElementById(rules.choice?.id)?.value || ""

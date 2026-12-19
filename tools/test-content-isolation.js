@@ -9,6 +9,8 @@ const { renderSpellSources } = require("./spell-content/site-data");
 const { loadContent } = require("./class-content/load");
 const { loadFeats } = require("./feat-content/load");
 const { renderFeatData, renderPrivateFeatText } = require("./feat-content/site-data");
+const { loadRaces } = require("./race-content/load");
+const { renderRaceData, renderPrivateRaces } = require("./race-content/site-data");
 const { renderSiteData, PRIVATE_OUTPUT_NAME, PRIVATE_STUB } = require("./class-content/site-data");
 
 const root = path.resolve(__dirname, "..");
@@ -50,8 +52,49 @@ function checkFeatReplacements() {
   }
 }
 
+function checkRacePack() {
+  const publicRaces = loadRaces();
+  const privateDir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "race-pack-"));
+  const readPack = () => loadRaces({ includePrivate: true, publicRaces, privateDir });
+  const file = path.join(privateDir, "test-race.yaml");
+  const sample = { id: "test-race", source: "private", name: "測試族", quickBuildIntro: "測試短評",
+    creatureType: "人型生物", sizes: [{ size: "小型", height: "測試身高" }, { size: "中型", height: "較高" }],
+    speed: 25, description: "測試用", castAbility: "wis", pdf: { lines: ["測試"] },
+    traits: [{ id: "test", name: "測試", text: "測試特質", spells: [{ spell: "mage-hand", level: 1 }] }] };
+  try {
+    fs.writeFileSync(file, JSON.stringify({ ...sample, source: "srd" }));
+    assert.throws(readPack, /source: private/);
+    fs.writeFileSync(file, JSON.stringify(sample));
+    const merged = readPack();
+    assert.equal(merged.size, publicRaces.size + 1);
+    assert.throws(() => renderRaceData(merged), /私人種族/);
+    const fields = { race: sample.id };
+    const context = { document: { getElementById: id => ({ value: fields[id] }) },
+      window: { getCharacterTotalLevel: () => 1 } };
+    require("node:vm").runInNewContext(renderPrivateRaces(merged) + renderRaceData(publicRaces)
+      + read("spell-sources.js") + `
+        window.getRaceRules = id => raceRules[id];
+        window.getRaceChoiceOption = (id, value) => raceRules[id]?.choice?.options.find(option => option.value === value);
+        this.pack = privateRaceData;`, context);
+    assert.equal(context.pack.raceCards[sample.id], sample.quickBuildIntro);
+    assert.equal(context.pack.sizeHeights[sample.id]["小型"], "測試身高");
+    assert.match(context.pack.text[sample.id].html, /測試特質/);
+    const [spell] = context.getRacialDerivedSpellSpecs();
+    assert.equal(spell.key, "race-test-race-base-cantrips-mage-hand-0");
+    assert.equal(spell.castAbility, "wis");
+    fields.race = "elf";
+    assert.equal(context.getRacialDerivedSpellSpecs().length, 0);
+    fields["elf-lineage"] = "drow";
+    assert.equal(context.getRacialDerivedSpellSpecs()[0].key, "race-elf-drow-cantrips-dancing-lights-0");
+  } finally {
+    fs.rmSync(file, { force: true });
+    fs.rmdirSync(privateDir);
+  }
+}
+
 checkFeatReplacements();
 build({ quiet: true });
+checkRacePack();
 const local = snapshot();
 const localPrivate = hash(read(PRIVATE_OUTPUT_NAME));
 try {
@@ -60,6 +103,7 @@ try {
   assert.equal(hash(read(PRIVATE_OUTPUT_NAME)), hash(PRIVATE_STUB), "公開版須清空私人檔案");
   // 兩次建置若都誤用了私人資料，仍須比對僅讀公開來源的結果。
   const spells = loadSpells();
+  assert.equal(local["race-content.generated.js"], hash(renderRaceData(loadRaces())), "種族產物須只含公開內容");
   assert.equal(local["feat-content.generated.js"], hash(renderFeatData(loadFeats({ includePrivate: false }))), "專長產物須只含公開內容");
   const { classes, multiclassRules } = loadContent({ packs: ["srd"], spells });
   const expected = { spell: renderSpellSources(spells), class: renderSiteData(classes, multiclassRules) };
@@ -71,4 +115,4 @@ try {
   build({ quiet: true });
 }
 assert.equal(hash(read(PRIVATE_OUTPUT_NAME)), localPrivate, "本機資料須完整還原");
-console.log("公開法術、專長、職業、查閱內容與私人檔隔離檢查通過。");
+console.log("公開法術、專長、種族、職業、查閱內容與私人檔隔離檢查通過。");

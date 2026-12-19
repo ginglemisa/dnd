@@ -35,7 +35,7 @@ const { checkBackgroundIdBaseline } = require("./background-content/id-baseline"
 const { writeBackgroundData } = require("./background-content/site-data");
 const { loadRaces } = require("./race-content/load");
 const { checkRaceIdBaseline } = require("./race-content/id-baseline");
-const { writeRaceData } = require("./race-content/site-data");
+const { renderPrivateRaces, writeRaceData } = require("./race-content/site-data");
 
 // 職業在 maxLevel 內開放的每一環法術位，都要有至少一個該職業可用（有網站版）的法術；
 // 否則角色有法術位卻沒有法術可準備（例如提高 maxLevel 時漏了高環法術的網站版）。
@@ -209,13 +209,14 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
   const feats = includePrivate ? loadFeats({ includePrivate, publicFeats }) : publicFeats;
   const privateFeatNames = includePrivate ? loadPrivateFeatNames(feats) : {};
   const backgrounds = loadBackgrounds(publicClasses, publicFeats, { includePrivate });
-  const races = loadRaces({ includePrivate });
+  const publicRaces = loadRaces();
+  const races = includePrivate ? loadRaces({ includePrivate, publicRaces }) : publicRaces;
   checkReservedUserPrefix({ classes, feats, backgrounds, races, bestiary: bestiary.creatures, magicItems: magicItems.items });
   checkReservedUserSpellPrefix(spells);
   checkFeatSpells(publicFeats, publicSpells);
   if (includePrivate) checkFeatSpells(feats, spells);
-  // 快速創角僅依公開職業驗證與產生，私人子職和兼職補充另寫入本機的私人資料檔。
-  const quickBuild = loadQuickBuild(publicClasses, backgrounds, races, publicFeats);
+  // 共用的快速創角資料只讀公開來源，私人種族的短評與身高隨私人包載入。
+  const quickBuild = loadQuickBuild(publicClasses, backgrounds, publicRaces, publicFeats);
   const idProblems = [
     ...checkRuleIdBaseline(reference, core, quickBuild, { update: updateIdBaseline }),
     ...checkEquipmentIdBaseline(equipment, { update: updateIdBaseline }),
@@ -223,10 +224,10 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
     ...checkBestiaryIdBaseline(bestiary, { update: updateIdBaseline }),
     ...checkSpellIdBaseline(spells, { update: updateIdBaseline, includePrivate }),
     ...checkIdBaseline(classes, { update: updateIdBaseline, includePrivate }),
-    ...checkFeatIdBaseline(publicFeats, { classes: publicClasses, races, backgrounds }, { update: updateIdBaseline }),
+    ...checkFeatIdBaseline(publicFeats, { classes: publicClasses, races: publicRaces, backgrounds }, { update: updateIdBaseline }),
     ...(includePrivate ? checkPrivateFeatIdBaseline(feats, { update: updateIdBaseline }) : []),
     ...checkBackgroundIdBaseline(backgrounds, { update: updateIdBaseline }),
-    ...checkRaceIdBaseline(races, { update: updateIdBaseline })
+    ...checkRaceIdBaseline(races, { update: updateIdBaseline, includePrivate })
   ];
   if (idProblems.length) throw new ContentError(`持久化 ID 與基準檔不符：\n- ${idProblems.join("\n- ")}`);
   checkSpellSlotRingsHaveSpells(publicClasses, publicSpells);
@@ -245,10 +246,10 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
     ...writeBestiaryData(bestiary, { stampIndex: stampVersion }),
     ...writeSpellData(publicSpells, { stampIndex: stampVersion }),
     ...writeSiteData(publicClasses, { privateClasses, multiclassRules: publicMulticlassRules, stampIndex: stampVersion,
-      privateSource: privateClasses ? renderPrivateSpells(spells, privateNames) + renderPrivateFeatText(feats, privateFeatNames) : "" }),
+      privateSource: privateClasses ? renderPrivateSpells(spells, privateNames) + renderPrivateFeatText(feats, privateFeatNames) + renderPrivateRaces(races) : "" }),
     ...writeFeatData(publicFeats, { stampIndex: stampVersion }),
     ...writeBackgroundData(backgrounds, publicClasses, { stampIndex: stampVersion }),
-    ...writeRaceData(races, { stampIndex: stampVersion })
+    ...writeRaceData(publicRaces, { stampIndex: stampVersion })
   ];
   const playableCount = [...spells.values()].filter(spell => spell.site).length;
   log(`內容檢查通過：${playableCount} 個可用法術（另 ${spells.size - playableCount} 個只供查閱）、${classes.size} 個職業、${[...classes.values()].reduce((sum, classDef) => sum + classDef.subclasses.length, 0)} 個子職、${feats.size} 個專長、${backgrounds.size} 個背景、${races.size} 個種族、怪物資料庫 ${bestiary.creatures.size} 隻、${magicItems.items.size} 件魔法物品、${equipment.catalogIds.length} 種物品欄品項（內容包：${packs.join("、")}${multiclassRules ? "，含兼職規則" : ""}）。`);

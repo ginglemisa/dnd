@@ -354,8 +354,9 @@
   ];
 
   // 卡片與短評是快速創角專用文案，完成摘要的數值與血統選項取自種族內容檔。
-  const RACE_CARD_DESCRIPTIONS = recommendations.raceCards;
-  const RACE_SIZE_HEIGHTS = recommendations.sizeHeights;
+  const localRaces = typeof privateRaceData === "undefined" ? {} : privateRaceData;
+  const RACE_CARD_DESCRIPTIONS = { ...recommendations.raceCards, ...localRaces.raceCards };
+  const RACE_SIZE_HEIGHTS = { ...recommendations.sizeHeights, ...localRaces.sizeHeights };
   const RACE_SIZE_NOTE = "兩者主要差在身高，照你想像中的角色選就好；移動速度和能背多重都一樣。";
   const KNOWN_PROFICIENCY_NOTE = "標示「已熟練」的技能你已經會了（例如來自背景），再選也不會更強，建議換別的。";
   function featIntro(id) {
@@ -626,12 +627,16 @@
     }
     const raceId = target.choices.race;
     const humanMagicInitiate = raceId === "human" && target.choices.raceOptions?.feat === "魔法學徒";
-    if (raceRules(raceId)?.spellcasting || humanMagicInitiate) {
-      return { type: "race", id: raceId, label: raceName(raceId), fixedAbility: null };
+    const race = raceRules(raceId);
+    if ((race?.spellcasting && !race.castAbility) || humanMagicInitiate) {
+      return { type: "race", id: raceId, label: race.name, fixedAbility: null };
     }
     const backgroundId = target.choices.background;
     if (backgroundSpellList(backgroundId)) {
       return { type: "background", id: backgroundId, label: backgroundName(backgroundId), fixedAbility: null };
+    }
+    if (race?.spellcasting && race.castAbility) {
+      return { type: "race", id: raceId, label: race.name, fixedAbility: race.castAbility };
     }
     return null;
   }
@@ -725,6 +730,8 @@
 
     const key = target.choices.race;
     if (!raceIds().includes(key) || !raceData(key)) {
+      // 內容包暫缺時，保留草稿的種族與體型，恢復後再推導取得項目。
+      if (isSavedRaceId(key) && !key.startsWith("user-")) return target;
       target.choices.race = null;
       target.choices.raceOptions = {};
       return target;
@@ -1084,7 +1091,7 @@
     const toolChoices = toolSlots.filter(Boolean);
     const spellcastingSource = spellcastingSourceForDraft(target);
     const spellcastingSourceKey = spellcastingSource ? `${spellcastingSource.type}:${spellcastingSource.id}` : null;
-    const fixedSpellcastingAbility = spellcastingSource?.type === "class" ? spellcastingSource.fixedAbility : null;
+    const fixedSpellcastingAbility = spellcastingSource?.fixedAbility || null;
     if (options.spellcastingSourceKey !== spellcastingSourceKey) options.spellcastingAbilityManual = false;
     options.spellcastingSourceKey = spellcastingSourceKey;
     if (!spellcastingSource) {
@@ -1126,7 +1133,7 @@
         totals: Object.fromEntries(ABILITY_ORDER.map(ability => [ability, abilityTotal(target, ability)])),
         spellcastingAbility: target.choices.spellcastingAbility,
         spellcastingSource: spellcastingSource ? structuredClone(spellcastingSource) : null,
-        spellcastingAbilitySource: !spellcastingSource ? "none" : fixedSpellcastingAbility ? "class" : options.spellcastingAbilityManual ? "player-override" : "highest-mental-ability",
+        spellcastingAbilitySource: !spellcastingSource ? "none" : fixedSpellcastingAbility ? spellcastingSource.type : options.spellcastingAbilityManual ? "player-override" : "highest-mental-ability",
         saves: [...effectiveDefinition.saves], skills: [...skillChoices], tools: [...selectedTools],
         weaponProficiencies: effectiveDefinition.weaponProficiencies, armorTraining: effectiveDefinition.armorTraining,
         pendingChoices, conflicts
@@ -1169,7 +1176,7 @@
       id: `class:${key}:armor`, name: effectiveDefinition.armorTraining, sourceType: "class", sourceId: key,
       source: { ...source, feature: "護甲訓練" }, content: { type: "armorTraining", text: effectiveDefinition.armorTraining }
     });
-    if (fixedSpellcastingAbility) addDerivedAcquisition(target, "other", {
+    if (fixedSpellcastingAbility && spellcastingSource.type === "class") addDerivedAcquisition(target, "other", {
       id: `class:${key}:spellcasting-ability`, name: `施法屬性：${ABILITY_LABELS[fixedSpellcastingAbility]}`,
       sourceType: "class", sourceId: key, source: { ...source, feature: "施法" },
       content: { type: "spellcastingAbility", ability: fixedSpellcastingAbility, abilityLabel: ABILITY_LABELS[fixedSpellcastingAbility] }
@@ -1528,7 +1535,7 @@
   }
 
   function racePendingChoices(key = draft.choices.race, options = draft.choices.raceOptions, target = draft) {
-    if (!key) return ["種族"];
+    if (!key || !raceRules(key)) return ["種族"];
     const pending = [];
     const rules = raceRules(key);
     const choice = rules?.choice;
@@ -1754,7 +1761,7 @@
   }
 
   function renderRaceCards(body) {
-    const raceDetail = draft.choices.race ? `<div class="quick-build-card-detail"><button type="button" class="quick-build-spell-view" data-race-detail-view>查看種族完整能力</button></div>` : "";
+    const raceDetail = draft.selections.race ? `<div class="quick-build-card-detail"><button type="button" class="quick-build-spell-view" data-race-detail-view>查看種族完整能力</button></div>` : "";
     body.innerHTML = `<h3>選擇種族</h3><p class="quick-build-lead">種族決定角色的外貌、體型、移動速度，以及與生俱來的特殊能力。</p><div class="quick-build-background-grid">${raceIds().map(key => `<button type="button" class="quick-build-card" data-race="${key}"><h4>${raceName(key)}</h4><p>${escapeHtml(RACE_CARD_DESCRIPTIONS[key])}</p></button>`).join("")}</div>${raceDetail}`;
     body.querySelectorAll("[data-race]").forEach(card => card.addEventListener("click", () => handleChoiceCardSelection("race", card.dataset.race, chooseRace)));
     body.querySelector("[data-race-detail-view]")?.addEventListener("click", event => {
@@ -2020,7 +2027,7 @@
       renderClassProficiencies(body);
       return;
     }
-    const fixed = castingSource.type === "class" ? castingSource.fixedAbility : null;
+    const fixed = castingSource.fixedAbility;
     const selected = draft.choices.spellcastingAbility || preferredMentalAbility(draft);
     const label = escapeHtml(castingSource.label);
     if (fixed) {
@@ -2071,7 +2078,8 @@
     const skillSummary = content.skills?.length ? content.skills.map(name => annotatedDuplicateName("skills", name, "class", "已熟練")).join("、") : "無";
     const toolSummary = content.tools?.length ? content.tools.map(name => annotatedDuplicateName("tools", name, "class", "已熟練")).join("、") : "無";
     const hitDieSummary = String(content.hitDie || "").replace(/，每級多一顆$/, "");
-    const spellcastingSourceLabel = content.spellcastingAbilitySource === "class" ? "職業固定" : content.spellcastingAbilitySource === "player-override" ? `${content.spellcastingSource?.label || "來源"}選擇` : `${content.spellcastingSource?.label || "來源"}預選`;
+    const spellcastingSourceLabel = content.spellcastingAbilitySource === "class" ? "職業固定" : content.spellcastingAbilitySource === "race" ? "種族固定"
+      : content.spellcastingAbilitySource === "player-override" ? `${content.spellcastingSource?.label || "來源"}選擇` : `${content.spellcastingSource?.label || "來源"}預選`;
     const spellcastingSummary = content.spellcastingSource ? `<dt>施法屬性</dt><dd>${escapeHtml(ABILITY_LABELS[content.spellcastingAbility] || "")}（${escapeHtml(spellcastingSourceLabel)}）</dd>` : "";
     const skillBonusSummary = groupedSourceAcquisitions("skillBonuses", item => item.sourceType === "class", compactFeatureSource);
     const optionalRow = (label, value) => !value || value === "無" ? "" : `<dt>${summaryLabel(label)}</dt><dd>${escapeHtml(value)}</dd>`;
