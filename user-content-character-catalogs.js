@@ -268,7 +268,7 @@ const createUserCharacterCatalogs = ({
     const cached = includeStates ? session.raceStateGrantCache : session.raceGrantCache;
     if (cached) return cached;
     if (!(session.state.races || []).length) return [];
-    const entries = activeRaceTraits().flatMap(({ trait, id }) => {
+    const entries = activeRaceTraits().flatMap(({ race, trait, id }) => {
       const source = { kind: "race", id, label: trait.name };
       const sources = includeStates ? stateEffectSources(trait, source) : [];
       if (trait.optionSet) sources.push(...optionEffectSources(race, trait, id, characterLevelForRace(), "race"));

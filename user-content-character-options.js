@@ -431,6 +431,12 @@ const createUserCharacterOptions = ({
   // 每一次的玩家選（給予法術、備註 note）存在 subclassPicks[選取 ID]（和子職、種族同一個 __userContentPicks）。
   // 庫掛的位置不符合角色時不出現、不生效；掛的位置找不到、這台裝置沒有這個庫時勾選照留（15.5）。
   const optionLibraryById = id => (session.state.optionLibraries || []).find(library => library.id === id) || null;
+  // 庫的資源、選項和給予法術共用庫 ID 前綴，不需改寫角色的選擇或來源鍵。
+  function isRaceLibrarySource(key) {
+    const id = String(key || "").split("-").slice(0, 3).join("-");
+    return isOptionLibraryId(id) && optionLibraryById(id)?.attach.kind === "race";
+  }
+  const availableInTabletop = ({ library }) => library.attach.kind !== "race" || !globalScope.TabletopMode?.getDruidForm?.();
   const libraryOptionId = (library, option) => `${library.id}-o${option.n}`;
   function parseLibraryPickId(pickId) {
     const match = LIBRARY_PICK_ID_PATTERN.exec(String(pickId || ""));
@@ -1100,7 +1106,7 @@ const createUserCharacterOptions = ({
 
   /** 跑團提示（接在自訂魔能祈喚後面）：{ label, detail, group? }。 */
   function getOptionLibraryHintEntries(panel) {
-    return effectiveLibraryOptions().flatMap(({ library, option }) =>
+    return effectiveLibraryOptions().filter(availableInTabletop).flatMap(({ library, option }) =>
       plainHintEntries(option, panel, { context: libraryNameContext(library) }));
   }
 
@@ -1109,7 +1115,7 @@ const createUserCharacterOptions = ({
    * 扣資源的帶 resourceKey／resourceCost（照「使用能力」的確認視窗）。
    */
   function getOptionLibraryActionEntries(mode) {
-    return effectiveLibraryOptions().flatMap(({ library, option, level }) => (option.actions || []).filter(action => action.mode === mode).map(action => {
+    return effectiveLibraryOptions().filter(availableInTabletop).flatMap(({ library, option, level }) => (option.actions || []).filter(action => action.mode === mode).map(action => {
       const target = action.cost ? librarySpendTarget(library) : null;
       const current = resolveActionUpgrades(action, level, option.text);
       return { key: `${libraryOptionId(library, option)}-a${action.n}`, label: current.label, source: library.name,
@@ -1144,7 +1150,7 @@ const createUserCharacterOptions = ({
    *   cards: [{ pickId, optionId, name, note, text（數值填好）, cost, dice（目前的骰式）, diceTemplate, missingTarget, resourceKey, resourceLabel, points }] }]。
    */
   function getOptionLibraryTabletopBlocks(panel = "actions") {
-    return activeLibraryStates().filter(item => panel === "actions" || item.library.panels?.includes("spells")).map(item => {
+    return activeLibraryStates().filter(availableInTabletop).filter(item => panel === "actions" || item.library.panels?.includes("spells")).map(item => {
       const { library } = item;
       const context = libraryNameContext(library);
       const values = getUserTextValues(context);
@@ -1196,7 +1202,7 @@ const createUserCharacterOptions = ({
     libraryNameContext, effectiveLibraryOptions, afterLibraryChange, addLibraryPick, removeLibraryPick,
     removeLibraryOption, setLibraryPickValue, libraryRecoverKey, getOptionLibraryResourceSpecs, libraryTag,
     renderOptionLibraryBlock, getCharacterOptionLibraryTabs, appendAttachedLibraries, getOptionLibraryIssues,
-    getActiveOptionLibraryEffectSources, getActiveOptionLibraryLines, getOptionLibraryHintEntries,
+    getActiveOptionLibraryEffectSources, getActiveOptionLibraryLines, getOptionLibraryHintEntries, isRaceLibrarySource,
     getOptionLibraryActionEntries, libraryContextForOptionId, getLibraryOptionTabletopText,
     getOptionLibraryTabletopBlocks, getClassLibraryPicksFor, setClassLibraryPicksFor
   });

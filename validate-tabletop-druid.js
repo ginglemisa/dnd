@@ -271,6 +271,76 @@ async function checkPersistentSpells(page) {
 // 的加值不算，只有選了穿著的護甲與盾牌照算；法師護甲與樹膚術照常。
 // 11–20 級：荒野形態 17 級 4 次、15 級原初打擊 2d8（按鈕與攻擊備註）、18 級獸形施法、20 級大德魯伊（常青荒野形態、自然術者）、
 // 大地結社 14 級自然聖域。
+async function checkWildShapeSpecies(page) {
+  await page.evaluate(async () => {
+    const mode = TabletopMode;
+    const check = (value, message) => { if (!value) throw new Error(message); };
+    const run = (op, data) => check(mode.commitDruidOperation(op, data, mode.getDruidContext().token).ok, op);
+    const shape = () => run("shape", { key: "wolf" });
+    const load = async (race, extra = {}) => {
+      mode.setMode("sheet");
+      mode.applyState({});
+      await applyStateObject({ class: "druid", level: "18", subclass: "land", "druid-land": "arid", race, background: "soldier",
+        str: "10", dex: "14", con: "14", int: "12", wis: "18", cha: "10", hp: "80", "spellcasting-ability": "wis",
+        __autoCalculatedChecks: true, ...extra });
+      mode.setMode("tabletop");
+      mode.setPanel("overview");
+      run("known", { keys: ["wolf"] });
+    };
+    const summary = () => document.getElementById("tabletop-overview-rule-summary").textContent;
+    await load("dwarf");
+    const ability = () => ActionPanel.getTabletopOptions("bonus").find(item => item.resourceKey === "dwarf-stonecunning");
+    const old = ability();
+    check(old && summary().includes("矮人（種族）"), "dwarf action and resistance");
+    check(TabletopActions.consumeActionResource(old), "spend before shaping");
+    const remaining = TabletopActions.getActionResourceState(old).remaining;
+    shape();
+    check(!ability() && !TabletopActions.consumeActionResource(old), "cannot activate a stale species action");
+    check(!summary().includes("矮人（種族）") && summary().includes("自然守護（子職）"), "only species resistance suspended");
+    run("end");
+    check(ability() && TabletopActions.getActionResourceState(old).remaining === remaining, "no refund on reverting");
+
+    await load("tiefling", { "tiefling-legacy": "abyssal",
+      __spellManagement: { version: 2, manual: false, entries: [{ spellId: "hold-person", level: 2, spellClass: "druid" }] } });
+    const spells = () => TabletopSpells.getSelectedSpellEntries();
+    const hold = () => spells().find(entry => entry.spellId === "hold-person");
+    const racial = hold();
+    check(racial?.spellSource === "race" && mode.getSpellCastOptions(racial).methods.length, "racial spell available");
+    mode.setConcentrationSpellId(racial.spellId);
+    shape();
+    check(!spells().some(entry => entry.spellSource === "race") && !mode.getSpellCastOptions(racial).methods.length, "beast spells exclude species");
+    check(hold()?.spellSource === "manual" && mode.getSpellCastOptions(hold()).methods.length, "class preparation still available");
+    check(mode.getConcentrationSpellId() === racial.spellId, "maintain prior concentration");
+    run("end");
+    check(hold()?.sourceKey === racial.sourceKey, "restore racial spell");
+
+    mode.setMode("sheet");
+    const race = "user-race-tidefolk", trait = race + "-t1", library = "user-ol-tidefolk";
+    const work = { id: race, name: "潮裔", creatureType: "人型生物", sizes: ["中型"], speed: 30, traitSeq: 1,
+      traits: [{ n: 1, level: 1, name: "潮痕", text: "形成潮痕。", grants: { saveBonus: { value: 2 }, spellBonus: { dc: 1 } },
+        spellSeq: 1, spells: [{ n: 1, spell: "fire-bolt", use: "prepared" }], spellAbility: { kind: "fixed", ability: "int" },
+        state: { label: "潮痕", endsOn: ["shortRest"] }, stateGrants: [{ state: trait, grants: { acBonus: { value: 2 } } }] }] };
+    const options = { id: library, name: "潮汐", shortName: "潮汐", attach: { kind: "race", id: race },
+      picks: [{ level: 1, value: 1 }], optionSeq: 1, options: [{ n: 1, name: "潮聲", text: "潮聲。", grants: { resistances: ["cold"] },
+        spellSeq: 1, spells: [{ n: 1, spell: "ray-of-frost", use: "prepared" }], spellAbility: { kind: "fixed", ability: "int" } }] };
+    check((await UserContent.replaceLibrary({ version: UserContent.VERSION, races: [work], optionLibraries: [options] })).ok, "species fixture");
+    await load(race, { __userClassOptions: { libraries: { [library]: [library + "-o1"] } } });
+    const libraryActive = () => UserContent.getOptionLibraryTabletopBlocks().some(block => block.id === library);
+    const granted = () => spells().filter(entry => entry.spellSource === "granted").length;
+    check(libraryActive() && granted() === 2 && mode.startState(trait).ok, "custom race and library");
+    const dc = Number(document.getElementById("spell-save-dc").value);
+    const save = Number(mode.getDruidEffectiveValue("save-cha"));
+    shape();
+    check(!libraryActive() && !granted() && !summary().includes("潮聲"), "attached library and spells suspended");
+    check(mode.isStateActive(trait) && mode.getEffectSources().some(entry => entry.state === trait && entry.effects.acBonus), "active effect remains");
+    check(Number(mode.getDruidEffectiveValue("save-cha")) === save - 2, "passive save bonus suspended");
+    check(TabletopSpells.getEntryCastNumbers(spells().find(entry => entry.spellId === "fire-bolt"))?.saveDc === dc - 1, "class spell loses species DC bonus");
+    check(mode.endState(trait).ok && !mode.startState(trait).ok, "can end but not restart");
+    run("end");
+    check(libraryActive() && granted() === 2 && mode.getStateStartDetails(trait).ok, "custom species restored");
+  });
+}
+
 async function checkHighLevelDruid(page) {
   const results = await page.evaluate(() => {
     TabletopMode.setMode("sheet");
@@ -1890,6 +1960,7 @@ async function main() {
     await checkWildShapeMagicWeaponCard(page);
     await checkMagicItemButtonsInWildShape(page);
     await checkHighLevelDruid(page);
+    await checkWildShapeSpecies(page);
     await checkCustomAcMinimum(browser, `http://127.0.0.1:${server.address().port}`);
     await checkPolymorph(browser, `http://127.0.0.1:${server.address().port}`);
     await checkLegacyDruidSaves(browser, `http://127.0.0.1:${server.address().port}`);

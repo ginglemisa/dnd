@@ -221,7 +221,7 @@ const UserLibraryFormat = (() => {
     setClassOptionPicksFor, addLibraryPick, removeLibraryPick, removeLibraryOption, setLibraryPickValue,
     getOptionLibraryResourceSpecs, renderOptionLibraryBlock, getCharacterOptionLibraryTabs,
     appendAttachedLibraries, getOptionLibraryIssues, getActiveOptionLibraryEffectSources,
-    getActiveOptionLibraryLines, getOptionLibraryHintEntries, getOptionLibraryActionEntries,
+    getActiveOptionLibraryLines, getOptionLibraryHintEntries, getOptionLibraryActionEntries, isRaceLibrarySource,
     getLibraryOptionTabletopText, getOptionLibraryTabletopBlocks, getClassLibraryPicksFor, setClassLibraryPicksFor
   } = options;
   const merge = createUserContentMerge({
@@ -892,6 +892,7 @@ getClassOptionActionEntries,
     getActiveOptionLibraryEffectSources,
     getActiveOptionLibraryLines,
     getOptionLibraryHintEntries,
+    isRaceLibrarySource,
     getOptionLibraryActionEntries,
     getOptionLibraryTabletopBlocks,
     getLibraryOptionTabletopText,

@@ -235,16 +235,26 @@ const createTabletopEffects = (globalScope, session, {
   }
 
   function getEffectSources(states = getActiveStateIds()) {
-    return globalScope.getActiveEffectSources?.({ states }) || [];
+    const sources = globalScope.getActiveEffectSources?.({ states }) || [];
+    if (!getDruidForm()) return sources;
+    // 變身前啟動的種族狀態照常維持，其他狀態觸發的種族被動給予則暫停。
+    return sources.filter(({ source, state }) => {
+      if (source.kind === "race") return state === source.id;
+      return source.kind !== "option" || !globalScope.UserContent?.isRaceLibrarySource?.(source.id);
+    });
   }
 
-  function getCastingBlocker() {
+  function getCastingBlocker(entry) {
     const active = new Set(session.combatState.activeStates.map(entry => entry.id));
     const blocker = active.size && getStateDefinitions().find(definition => definition.blocksCasting && !definition.derived && active.has(definition.id));
     if (blocker) return {
       blocked: true, id: blocker.id, reason: (blocker.castingReason || blocker.label + "中不能施法。"),
       note: blocker.endsConcentration ? blocker.label + "中不能施法，也不能維持專注。" : blocker.castingReason || blocker.label + "中不能施法。"
     };
+    if (entry && globalScope.SpellManagement?.isRaceSpell?.(entry) && getDruidForm()) {
+      const reason = "荒野形態期間不能使用種族特質施法。";
+      return { blocked: true, id: "druid-wild-shape", reason, note: reason };
+    }
     if (isWildShapeCastingBlocked()) {
       const shape = getActiveTransformationProfile();
       const name = shape?.name || "荒野形態";
@@ -258,6 +268,7 @@ const createTabletopEffects = (globalScope, session, {
     const definition = getStateDefinitions().find(item => item.id === id);
     const fail = message => ({ ok: false, message, definition });
     if (!definition || definition.derived) return fail("這項能力目前無法啟動。");
+    if (definition.owner?.kind === "user-race" && getDruidForm()) return fail("荒野形態期間不能啟動種族特質。");
     if (session.combatState.activeStates.some(entry => entry.id === id)) return fail(definition.activeLabel + "。");
     if (session.combatState.activeStates.length >= ACTIVE_STATE_LIMIT) return fail("同時生效的狀態已達上限。請先結束一個狀態。");
     const startLabel = definition.startLabel || "啟動" + definition.label;

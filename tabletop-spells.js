@@ -35,10 +35,11 @@
   }
 
   // 角色選了的法術（含舊資料的額外法術）。自創法術帶內容庫作品，保留自己的施法入口。
-  function getSelectedSpellEntries() {
+  function getSelectedSpellEntries({ includeSuppressed = false } = {}) {
     if (!globalScope.SpellCatalog) return [];
     const management = globalScope.SpellManagement;
-    return [...(management?.getEntries({ availableOnly: true }) || []), ...(management?.getLegacyEntries?.({ availableOnly: true }) || [])]
+    const excludeRace = !includeSuppressed && Boolean(globalScope.TabletopMode?.getDruidForm?.());
+    return [...(management?.getEntries({ availableOnly: true, excludeRace }) || []), ...(management?.getLegacyEntries?.({ availableOnly: true }) || [])]
       .flatMap(entry => {
         const spellId = entry.spellId || "";
         const spell = globalScope.SpellCatalog.getSpell(spellId);
@@ -300,7 +301,17 @@
   }
 
   function getPrimaryCastNumbers(classId) {
-    const bonuses = (globalScope.getActiveEffectSpellBonuses?.(globalScope.TabletopMode?.getEffectSources?.()) || [])
+    const sources = globalScope.TabletopMode?.getEffectSources?.();
+    // 角色卡自動算出的施法數字可能已含種族加值，獸形須依可用來源重算。
+    if (globalScope.TabletopMode?.getDruidForm?.() && globalScope.isAutomaticKeyStatsEnabled?.()) {
+      const breakdown = globalScope.getSpellCastingBreakdown?.("", { classId, sources });
+      if (breakdown) {
+        const saveDc = String(breakdown.saveDc.total);
+        const attack = signedCastNumber(breakdown.attack.total);
+        return { saveDc, attack, modified: saveDc !== getFieldValue("spell-save-dc") || attack !== getFieldValue("spell-attack-bonus") };
+      }
+    }
+    const bonuses = (globalScope.getActiveEffectSpellBonuses?.(sources) || [])
       .filter(item => item.state && (!item.classId || item.classId === classId));
     const value = (id, part) => {
       const original = getFieldValue(id);
@@ -607,7 +618,7 @@
 
   function createSpellDetailContent(spell, entry = null, { hideSummonLinks = false, itemSummary } = {}) {
     const content = createElement("div", "tabletop-spell-detail");
-    const blocker = globalScope.TabletopMode?.getCastingBlocker?.();
+    const blocker = globalScope.TabletopMode?.getCastingBlocker?.(entry);
     if (blocker?.blocked) content.appendChild(createElement("p", "druid-resource-note", blocker.note));
     else if (globalScope.TabletopMode?.getDruidForm?.()) content.appendChild(createElement("p", "druid-resource-note", "獸形施法：野獸形態可以施法，但材料成分標有價格或會消耗材料的法術不行。"));
     const custom = entry?.itemSpell && spell.source === "user" ? globalScope.TabletopCustomSpells?.getRecord(spell.spellId) : null;
@@ -1581,7 +1592,7 @@
           render();
           return false;
         }
-        const blocker = globalScope.TabletopMode?.getCastingBlocker?.();
+        const blocker = globalScope.TabletopMode?.getCastingBlocker?.(entry);
         if (blocker?.blocked) {
           errorMessage = blocker.reason + "施法資源維持原狀。";
           render();
@@ -2097,7 +2108,7 @@
   }
 
   async function castSpell(entry, trigger) {
-    const blocker = globalScope.TabletopMode?.getCastingBlocker?.();
+    const blocker = globalScope.TabletopMode?.getCastingBlocker?.(entry);
     if (blocker?.blocked) {
       globalScope.AppDialog?.notify(blocker.reason, { tone: "warning" });
       return;
@@ -2322,7 +2333,7 @@
       intent: "secondary"
     });
     const castable = entry?.itemSpell ? !getItemSpellState(entry).blocked : entry && canCastSpellFromTabletop(spellId, entry);
-    if (castable && !(entry?.storedSpell && globalScope.SHARE_MODE === true) && !globalScope.TabletopMode?.getCastingBlocker?.().blocked) actions.push({
+    if (castable && !(entry?.storedSpell && globalScope.SHARE_MODE === true) && !globalScope.TabletopMode?.getCastingBlocker?.(entry).blocked) actions.push({
       label: entry?.storedSpell ? "施放" : "施法",
       value: "cast",
       intent: "primary"
@@ -2352,7 +2363,7 @@
     if (!globalScope.SpellCatalog.isConcentration(spell)) {
       return "這筆匯入記錄的來源法術不是專注法術；記錄未被清除，可手動停止專注。";
     }
-    if (!isSpellCurrentlySelected(spellId)
+    if (!getSelectedSpellEntries({ includeSuppressed: true }).some(entry => entry.spellId === spellId)
       && !(globalScope.Inventory?.entries() || []).some(entry => entry.storedSpell?.spellId === spellId)) {
       return "來源法術已移除；專注記錄會保留，直到你手動停止。";
     }

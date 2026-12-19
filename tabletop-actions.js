@@ -1319,7 +1319,7 @@
     });
   }
 
-  function getCharacterResourceSpecs() {
+  function getCharacterResourceSpecs(inWildShape = Boolean(globalScope.TabletopMode?.getDruidForm?.())) {
     if (typeof globalScope.getCharacterResourceSpecs !== "function") return [];
     // 同 tabletop-mode.js 的 getRestContext：職業資源逐一看各職業的職業等級（classEntries，兼職 C7），level 是總等級
     // （種族、熟練加值；沒選職業時照等級欄，空白時是空字串）。
@@ -1327,7 +1327,7 @@
     return globalScope.getCharacterResourceSpecs({
       className: classEntries[0]?.classId || "",
       classEntries,
-      race: document.getElementById("race")?.value || "",
+      race: inWildShape ? "" : document.getElementById("race")?.value || "",
       level: globalScope.getCharacterTotalLevel?.(null, { withoutClass: true, blank: "" }) ?? "",
       wisdomScore: (globalScope.getEffectiveAbilityValue?.("wis") ?? document.getElementById("wis")?.value) || "10",
       charismaScore: (globalScope.getEffectiveAbilityValue?.("cha") ?? document.getElementById("cha")?.value) || "10",
@@ -1346,8 +1346,14 @@
     const key = String(option?.resourceKey || "").trim();
     if (!key) return null;
 
+    const inWildShape = Boolean(globalScope.TabletopMode?.getDruidForm?.());
+    if (inWildShape && (globalScope.UserContent?.isRaceLibrarySource?.(key)
+      || (option.userLibraryOption && globalScope.UserContent?.isRaceLibrarySource?.(option.userLibraryOption)))) return null;
     const canonicalContainer = document.getElementById(key);
     if (canonicalContainer) {
+      // 角色卡仍保留勾選紀錄，荒野形態中不可透過舊的動作視窗扣用。
+      if (inWildShape
+        && globalScope.getRaceRules?.(document.getElementById("race")?.value || "")?.traits?.some(trait => trait.resource?.container === key)) return null;
       const inputs = Array.from(canonicalContainer.querySelectorAll('input[type="checkbox"]'))
         .filter(input => !input.disabled && !input.hidden);
       if (!inputs.length) return null;
@@ -1362,7 +1368,7 @@
       };
     }
 
-    const spec = getCharacterResourceSpecs().find(candidate => candidate.key === key);
+    const spec = getCharacterResourceSpecs(inWildShape).find(candidate => candidate.key === key);
     if (!spec || (spec.kind !== "uses" && spec.kind !== "points") || !Number.isInteger(spec.maximum) || spec.maximum < 1) return null;
     const points = spec.kind === "points";
     const spent = Math.min(
@@ -1640,8 +1646,9 @@
     const actionToken = (action, pool, dice) => JSON.stringify([action.key, action.label, action.while, action.dice,
       pool.key, pool.label, pool.points, pool.remaining, pool.cost, dice?.ok, dice?.text]);
     // 選項庫與超魔法的小卡有自己的資格預檢，沒有正常動作清單的 preferenceKey。
-    const recheckOption = option.preferenceKey && (option.userContent || option.wish || option.featureId === "monk-focus" || openedMode === "favorites");
-    const expected = recheckOption ? actionToken(option, resource, userDice) : null;
+    const recheckOption = option.preferenceKey && (option.source === "種族" || option.userContent || option.wish
+      || option.featureId === "monk-focus" || openedMode === "favorites");
+    const expected = recheckOption || readCurrentOption ? actionToken(option, resource, userDice) : null;
     const spend = `消耗 ${formatResourceCost(resource)}（${resource.remaining} → ${resource.remaining - resource.cost}）`;
     const confirmed = await globalScope.AppDialog.requestDecision({
       title: option.wish ? "施放祈願術" : `使用${option.label}`,
@@ -1656,7 +1663,8 @@
 
     let canSpend = true;
     if (expected) {
-      const currentOption = getModeOptionSet(openedMode).visible.find(action => action.preferenceKey === option.preferenceKey);
+      const currentOption = readCurrentOption ? readCurrentOption()
+        : getModeOptionSet(openedMode).visible.find(action => action.preferenceKey === option.preferenceKey);
       const currentResource = currentOption && getActionResourceState(currentOption);
       canSpend = Boolean(currentResource && currentResource.remaining >= currentResource.cost);
       if (!currentOption || (canSpend && actionToken(currentOption, currentResource, describeDice(currentOption)) !== expected)) {
@@ -3141,6 +3149,7 @@
             box.dataset.stateTransient = "true";
             box.setAttribute("aria-label", `${block.resource.label} ${index}/${state.maximum}，勾選表示已消耗`);
             box.addEventListener("change", () => {
+              if (globalScope.TabletopMode?.getDruidForm?.() && globalScope.UserContent?.isRaceLibrarySource?.(block.resource.key)) return;
               const current = Math.min(state.maximum, Math.max(0, globalScope.TabletopMode?.getBuiltInResourceSpent?.(block.resource.key) || 0));
               const next = box.checked ? Math.max(current, index) : Math.min(current, index - 1);
               globalScope.TabletopMode?.setBuiltInResourceSpent(block.resource.key, next, state.maximum);
@@ -3223,7 +3232,12 @@
         title: `使用「${card.name}」`, message: `${userDice?.text || `擲 ${card.dice || card.diceTemplate}`}。`,
         cancelLabel: "取消", confirmLabel: "使用", dismissOnBackdrop: false, trigger: button
       });
-      if (confirmed && userDice?.ok) globalScope.UserContent.rollUserDice(option.dice, option.label, option);
+      if (!confirmed || !userDice?.ok) return;
+      if (!readCurrent()) {
+        globalScope.AppDialog.notify("能力已變更或不再可用。這次沒有擲骰。", { tone: "warning" });
+        return;
+      }
+      globalScope.UserContent.rollUserDice(option.dice, option.label, option);
     });
     control.append(createElement("span", "tabletop-action-resource-status", card.dice ? `擲 ${card.dice}` : ""), button);
     return control;

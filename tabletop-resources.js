@@ -109,11 +109,18 @@
       mirror.type = "checkbox";
       mirror.checked = canonical.checked;
       mirror.setAttribute("aria-label", `${label} ${index + 1}/${canonicalInputs.length}，勾選表示已消耗`);
-      mirror.addEventListener("change", () => setCanonicalCheckbox(canonical, mirror.checked));
+      mirror.addEventListener("change", () => {
+        if (!globalScope.TabletopMode?.getDruidForm?.()) setCanonicalCheckbox(canonical, mirror.checked);
+      });
       slot.appendChild(mirror);
       controls.appendChild(slot);
     });
     return row;
+  }
+
+  // 資源頁可能還留著變形前的控制項，包含開啟中的點數輸入視窗。
+  function canEditStoredResource(key) {
+    return !globalScope.TabletopMode?.getDruidForm?.() || getAutomaticResourceSpecs().some(spec => spec.key === key);
   }
 
   function createStoredUseRow({ key, label, note, maximum }) {
@@ -133,6 +140,7 @@
       mirror.checked = index <= spent;
       mirror.setAttribute("aria-label", `${label} ${index}/${maximum}，勾選表示已消耗`);
       mirror.addEventListener("change", () => {
+        if (!canEditStoredResource(key)) return;
         const current = readSpent();
         const next = mirror.checked ? Math.max(current, index) : Math.min(current, index - 1);
         globalScope.TabletopMode?.setBuiltInResourceSpent(key, next, maximum);
@@ -163,6 +171,7 @@
     };
 
     const setRemaining = rawValue => {
+      if (!canEditStoredResource(key)) return;
       const parsed = Number.parseInt(String(rawValue), 10);
       const next = Math.min(maximum, Math.max(0, Number.isSafeInteger(parsed) ? parsed : readRemaining()));
       globalScope.TabletopMode?.setBuiltInResourceSpent(key, maximum - next, maximum);
@@ -1010,6 +1019,7 @@
 
   // 種族的勾選框資源（種族內容檔 kind: checkboxes，例如吐息元素）：id 為包住角色卡勾選框的 container。
   function getRaceUseGroups() {
+    if (globalScope.TabletopMode?.getDruidForm?.()) return [];
     const race = document.getElementById("race")?.value || "";
     // 種族特質看總等級（沒選職業時照等級欄，空白時 0）。
     const level = globalScope.getCharacterTotalLevel?.(null, { withoutClass: true, blank: 0 }) || 0;
@@ -1032,19 +1042,22 @@
 
   function getAutomaticResourceSpecs() {
     if (typeof globalScope.getCharacterResourceSpecs !== "function") return [];
+    const inWildShape = Boolean(globalScope.TabletopMode?.getDruidForm?.());
     // 同 tabletop-mode.js 的 getRestContext：職業資源逐一看各職業的職業等級（classEntries，兼職 C7），level 是總等級
     // （種族、熟練加值；沒選職業時照等級欄，空白時是空字串）。
     const classEntries = globalScope.getCharacterClassEntries?.() || [];
     return globalScope.getCharacterResourceSpecs({
       className: classEntries[0]?.classId || "",
       classEntries,
-      race: document.getElementById("race")?.value || "",
+      // 僅隱藏荒野形態中不可用的種族資源。休息恢復仍按 getRestContext 的原種族計算。
+      race: inWildShape ? "" : document.getElementById("race")?.value || "",
       level: globalScope.getCharacterTotalLevel?.(null, { withoutClass: true, blank: "" }) ?? "",
       wisdomScore: (globalScope.getEffectiveAbilityValue?.("wis") ?? document.getElementById("wis")?.value) || "10",
       charismaScore: (globalScope.getEffectiveAbilityValue?.("cha") ?? document.getElementById("cha")?.value) || "10",
       // 荒野形態時熟練加值依變身時的選擇（TabletopMode.getMagicEffects）。
       proficiencyBonus: globalScope.getProficiencyBonus?.(globalScope.TabletopMode?.getMagicEffects?.() || undefined)
-    }).filter(spec => spec.target.type === "builtIn").map(spec => ({
+    }).filter(spec => spec.target.type === "builtIn"
+      && !(inWildShape && globalScope.UserContent?.isRaceLibrarySource?.(spec.key))).map(spec => ({
       ...spec,
       note: spec.kind === "points"
         ? `顯示目前剩餘點數。${spec.recoveryNote}`

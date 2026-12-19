@@ -114,7 +114,7 @@ function getTabletopRollModes(magic = getActiveMagicEffects(), { wildShape = fal
   const advantages = {};
   // 職業與等級經 getCharacterClassEntries()／getCharacterTotalLevel()（兼職預備），不直接讀 #class／#level。
   const contentAdvantages = window.getContentAdvantages?.({ classes: window.getCharacterClassEntries?.() || [],
-    totalLevel: window.getCharacterTotalLevel?.() || 0, race: document.getElementById("race")?.value || "" }) || {};
+    totalLevel: window.getCharacterTotalLevel?.() || 0, race: window.TabletopMode?.getDruidForm?.() ? "" : document.getElementById("race")?.value || "" }) || {};
   [contentAdvantages, getMagicItemAdvantages(magic), window.getActiveEffectAdvantages?.(sources) || {}].forEach(source => Object.entries(source).forEach(([target, labels]) => {
     advantages[target] = [...new Set([...(advantages[target] || []), ...labels])];
   }));

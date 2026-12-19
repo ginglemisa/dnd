@@ -153,7 +153,7 @@
       actions.push({ label: "停止專注", value: "stop-concentration", intent: "secondary" });
     }
     if (dialogOptions.castable === true) {
-      const blocker = mode.getCastingBlocker?.();
+      const blocker = mode.getCastingBlocker?.(dialogOptions.entry);
       if (blocker?.blocked) body.appendChild(element("p", "druid-resource-note", blocker.note));
       else actions.push({ label: "施法", value: "cast", intent: "primary" });
     }
@@ -269,7 +269,7 @@
           render();
           return false;
         }
-        const blocker = mode.getCastingBlocker?.();
+        const blocker = mode.getCastingBlocker?.(entry);
         if (blocker?.blocked) {
           errorMessage = blocker.reason + "施法資源維持原狀。";
           render();
@@ -319,7 +319,7 @@
 
   async function castSelected(spell, trigger, source) {
     const mode = globalScope.TabletopMode;
-    const blocker = mode.getCastingBlocker?.();
+    const blocker = mode.getCastingBlocker?.(source);
     if (blocker?.blocked) {
       globalScope.AppDialog.notify(blocker.reason, { tone: "warning" });
       return;

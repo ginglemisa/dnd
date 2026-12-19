@@ -194,7 +194,7 @@ const createTabletopCasting = (globalScope, {
       if (!current) return buildSpellCastOptions({ baseLevel: 1 });
       entry = current;
     }
-    if (getCastingBlocker().blocked || (!globalScope.SpellManagement?.isManual()
+    if (getCastingBlocker(entry).blocked || (!globalScope.SpellManagement?.isManual()
       && entry.sourceKey === "class-druid-wild-companion-find-familiar")) return buildSpellCastOptions({ baseLevel: 1 });
     if (entry.resourceKey || ["resource", "resource-or-slot"].includes(entry.castMode)) {
       const grant = currentResourceSpellGrant(entry);
@@ -307,7 +307,7 @@ const createTabletopCasting = (globalScope, {
   }
 
   function commitSpellCastResource(entry = {}, selection = {}) {
-    const blocker = getCastingBlocker();
+    const blocker = getCastingBlocker(entry);
     if (blocker.blocked) return Object.freeze({
       ok: false, reason: blocker.id === "druid-wild-shape" ? "wild-shape" : "casting-blocked", message: blocker.reason
     });

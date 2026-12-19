@@ -594,6 +594,7 @@
   }
 
   function getExplicitRaceEntries(mode) {
+    if (globalScope.TabletopMode?.getDruidForm?.()) return [];
     const raceName = document.getElementById("race")?.value || "";
     return resolveFeatureRules(getRaceActionRules(raceName), mode, "race", () => "", getCharacterLevel());
   }
@@ -802,7 +803,8 @@ function getModeOptions(mode) {
           if (option.key === "special-speeds" || option.key === "speed-changes") return false;
           return option.key !== "flying"
             || selected.some(item => item.enabled && item.choice.grants?.movement?.fly)
-            || (globalScope.getRaceRules?.(document.getElementById("race")?.value || "")?.traits || []).some(trait => trait.flight && getCharacterLevel() >= trait.level)
+            || (!globalScope.TabletopMode?.getDruidForm?.()
+              && (globalScope.getRaceRules?.(document.getElementById("race")?.value || "")?.traits || []).some(trait => trait.flight && getCharacterLevel() >= trait.level))
             || Boolean(globalScope.TabletopMode?.getShapeForm?.()?.speeds?.["飛行"] || globalScope.TabletopMode?.getShapeForm?.()?.speeds?.["游泳"])
             || (getClassLevel("wizard") > 0 && globalScope.TabletopSpells?.isSpellCurrentlySelected?.("fly"));
         })

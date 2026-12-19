@@ -2050,14 +2050,16 @@
     const score = key => PHYSICAL_ABILITIES.includes(key) ? getAbilityEffect(key)?.score ?? beast.abilities[key] : own(key);
     const mod = key => globalScope.calculateAbilityModifier(score(key));
     const signed = value => globalScope.formatSignedValue(value);
-    const magicPart = () => {
+    // 自動計算欄位已含種族與物品加值。獸形只重算仍生效的常駐來源，暫時狀態在下方另加。
+    const suppressedBonus = () => {
       if (!globalScope.isAutomaticKeyStatsEnabled?.() || typeof globalScope.getDerivedCheckTotal !== "function") return 0;
       const withItems = globalScope.getDerivedCheckTotal(id);
-      const inForm = globalScope.getDerivedCheckTotal(id, formEffects);
+      const permanent = getActiveTransformation() ? undefined : (effectSources || getEffectSources()).filter(entry => !entry.state);
+      const inForm = globalScope.getDerivedCheckTotal(id, formEffects, permanent);
       return Number.isFinite(withItems) && Number.isFinite(inForm) ? withItems - inForm : 0;
     };
     const check = (ability, beastTotal, rankBonus = 0) =>
-      signed(globalScope.calculateWildShapeCheck(Number(original) - magicPart() + rankBonus, own(ability), score(ability), beastTotal)
+      signed(globalScope.calculateWildShapeCheck(Number(original) - suppressedBonus() + rankBonus, own(ability), score(ability), beastTotal)
         + getStateStatDifference(id, effectSources, formEffects, score) - rankBonus);
     if (/^(str|dex|con|int|wis|cha)-mod$/.test(id)) return signed(mod(id.slice(0, 3)));
     if (/^save-(str|dex|con|int|wis|cha)$/.test(id)) return check(id.slice(5), beast.saves?.[id.slice(5)]);
@@ -2771,6 +2773,7 @@
 
   // 種族的傷害抗性（種族內容檔：特質的 resistances 與所選血統的 resistance，例如龍族血統、邪魔遺贈）：[{ type, label: 「矮人（種族）」 }]。
   function getRaceResistanceSources() {
+    if (getDruidForm()) return [];
     const race = getSelectedRace();
     const option = globalScope.getRaceChoiceOption?.(race, getSelectedRaceChoice());
     const label = formatSourceLabel("race", globalScope.getRaceRules?.(race)?.name || race);
@@ -2930,7 +2933,7 @@
         if (hint.requiresCasting && (castingBlocked ??= getCastingBlocker().blocked)) return false;
         if (hint.requiresCasting === "grantedSpell") {
           // 施法方式沿用確認視窗。免費次數、一般、契約與臨時法術位都可能讓這個法術仍可施放。
-          prepared ??= globalScope.SpellManagement?.getEntries({ availableOnly: true }) || [];
+          prepared ??= globalScope.SpellManagement?.getEntries({ availableOnly: true, excludeRace: Boolean(getDruidForm()) }) || [];
           const sources = getHintSpellSources(item, classId, level);
           const manual = globalScope.SpellManagement?.isManual?.();
           if (!prepared.some(entry => entry.spellId === item.spells[0].id && (manual || sources.includes(entry.sourceKey))
@@ -3042,6 +3045,16 @@
     const race = getSelectedRace();
     const text = globalScope.getRaceText?.(race);
     const level = globalScope.getCharacterTotalLevel?.(null, { withoutClass: true, blank: 0 }) || 0;
+    const traits = globalScope.getRaceRules?.(race)?.traits || [];
+    if (getDruidForm()) {
+      // 能變身飛行的種族特質只記錄次數，無法由已消耗推斷持續時間或形態。保留說明供玩家查閱。
+      if (panel !== "overview") return [];
+      return traits.filter(trait => trait.flight && level >= trait.level && trait.resource?.key
+        && getBuiltInResourceSpent(trait.resource.key) > 0 && text?.traits?.[trait.id]).map(trait => ({
+        label: trait.name, detail: "已使用。若在變形前啟動，請自行判斷效果是否仍在持續。",
+        sources: [{ name: "特質說明", text: text.traits[trait.id] }]
+      }));
+    }
     const entries = [];
     function add(trait, detail) {
       const hint = trait?.hint;
@@ -3050,7 +3063,7 @@
         entries.push({ label: trait.name, detail, group: getHintGroupKey(hint.group) });
       }
     }
-    for (const trait of globalScope.getRaceRules?.(race)?.traits || []) {
+    for (const trait of traits) {
       if (Math.max(level, 1) < trait.level) continue;
       if (trait.hasUserHints) entries.push(...globalScope.UserContent.getFeatureHintEntries(trait.id, panel));
       else add(trait, text?.hints?.[trait.id]);
@@ -3937,7 +3950,7 @@
     const bonus = Number.isSafeInteger(effects?.saves) ? effects.saves : 0;
     const candidates = [
       ...(effects?.deathSave?.minimum ? [{ value: effects.deathSave.minimum, sources: [...effects.deathSave.sources] }] : []),
-      ...(globalScope.getActiveEffectNumbers?.("deathSaveMinimum") || []).map(item => ({ value: item.value, sources: [item.label] }))
+      ...(globalScope.getActiveEffectNumbers?.("deathSaveMinimum", getEffectSources([])) || []).map(item => ({ value: item.value, sources: [item.label] }))
     ];
     const minimum = candidates.reduce((best, item) => Math.max(best, item.value), 0);
     return {

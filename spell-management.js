@@ -115,9 +115,12 @@
   const canManage = () => ["class", "level", "background", "race"].every(id => Boolean(field(id)?.value));
   // 職業記憶只需職業與等級；準備法術等完整管理仍需 canManage。
   const hasClassAndLevel = () => ["class", "level"].every(id => Boolean(field(id)?.value));
-  function getBlockingSpellSources(spellId, { classId = castingEntry()?.classId, entries = sources } = {}) {
+  const isRaceSpell = entry => entry.spellSource === "race" || (entry.spellSource === "granted"
+    && (sourceKeyOf(entry).startsWith("user-race-") || Boolean(globalScope.UserContent?.isRaceLibrarySource?.(sourceKeyOf(entry)))));
+  function getBlockingSpellSources(spellId, { classId = castingEntry()?.classId, entries = sources, excludeRace = false } = {}) {
     return entries.filter(entry => {
       if (!entry.spellSource || entry.spellId !== spellId) return false;
+      if (excludeRace && isRaceSpell(entry)) return false;
       // 個別來源的資源、免費次數或隨意施法與職業準備分別提供施法方式。
       if (entry.resourceKey || ["resource", "resource-or-slot", "free-only", "ritual-only", "at-will", "at-will-with-slots"].includes(entry.castMode || entry.spellUse)) return false;
       // 自創主職的能力給予與同職業的準備互斥，其他職業的準備仍各自有效。
@@ -141,6 +144,7 @@
     const mode = state ? (state.__spellManagement ? state.__spellManagement.manual === true : state["manual-spell-management"] === true) : manual;
     const spell = catalog()?.getSpell(entry.spellId);
     if (!spell) return "找不到此法術的資料，已保留原法術編號。";
+    if (options.excludeRace && isRaceSpell(entry)) return "荒野形態期間不能使用種族特質施法。";
     if (mode || entry.spellSource) return "";
     // 存檔資料（state）照舊只看它的職業與等級；角色卡看準備法術的職業那一筆（法術位看職業＋子職）。
     const live = castingEntry();
@@ -155,7 +159,7 @@
     }
     const cls = other ? other.classId : startingClass, level = other ? other.level : Number(state?.level ?? (live?.level ?? 0));
     const automatic = state?.__spellManagement?.entries || sources;
-    if (getBlockingSpellSources(entry.spellId, { classId: cls, entries: automatic }).length) return "已由來源準備此法術；原玩家選擇仍保留。";
+    if (getBlockingSpellSources(entry.spellId, { classId: cls, entries: automatic, excludeRace: options.excludeRace }).length) return "已由來源準備此法術；原玩家選擇仍保留。";
     // 存檔資料只在職業本身不會施法時看它的子職（子職讓職業施法，B2）；其他職業照舊不看子職。
     const stateSubclass = state && globalScope.getSubclassSpellcastingRules?.(cls, state.subclass || "") ? String(state.subclass) : "";
     const subclassId = other ? other.subclassId
@@ -675,7 +679,7 @@
       globalScope.dispatchEvent(new CustomEvent("spellmanagementchange", { detail: { customSpells: true } }));
     },
     getPlayerEntries: () => clone(players), getSourceEntries: () => manual ? [] : clone(sources),
-    getBlockingSpellSources, getBlockingSpellPreparations, isUserClassGrant,
+    getBlockingSpellSources, getBlockingSpellPreparations, isUserClassGrant, isRaceSpell,
     setPlayerEntries, replaceSources, addPlayerSpell, removePlayerSpell, getAvailabilityReason, isEntryAvailable, getFreeUse, setFreeUse, getFreeUseFlags: () => currentFreeUses(),
     getState, beforeApplyState, restoreState, finishRestore, clearMemories, setManual, confirmManual, previewMode, showMigrationNotice,
     canPersistCurrentState: () => !migrationPending,
