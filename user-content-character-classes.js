@@ -344,6 +344,26 @@ const createUserCharacterClasses = ({
     });
   }
 
+  function appendModeCondition(section, owner, feature, active) {
+    if (feature.modeCondition) {
+      const source = (owner.features || owner.traits).find(item => item.n === feature.modeCondition.feature);
+      const names = source.optionSet.items.filter(item => feature.modeCondition.options.includes(item.n)).map(item => item.name);
+      section.appendChild(element("p", "user-subclass-options__lead",
+        `在「${source.name}」選擇「${names.join("」或「")}」時生效${active === false ? "（目前未生效）" : ""}`));
+    }
+  }
+
+  function appendSubclassOptionText(item, option, feature, context) {
+    item.appendChild(document.createTextNode("："));
+    const blocks = textBlocks(optionFillText(option, null, context)).filter(block => block.kind !== "spacer");
+    blocks.forEach((block, index) => {
+      if (index) item.appendChild(document.createElement("br"));
+      appendInline(item, `${block.kind === "item" ? "·" : ""}${block.text}`);
+    });
+    const grantLine = option.grants && !feature.hideGrantLine ? grantsText(option.grants, [], { compact: true }) : "";
+    if (grantLine) item.appendChild(element("span", "user-subclass-option__grant", `效果：${grantLine}`));
+  }
+
   // 職業頁的一段（標題「等級 3：鏽紋刻印（鏽紋子職）」＋「自訂」小標；補充段落沒有標題）。
   function subclassSectionElement(classId, subclass, feature) {
     const section = document.createElement("section");
@@ -355,11 +375,29 @@ const createUserCharacterClasses = ({
       section.dataset.featureId = id;
       section.dataset.userFeature = id;
       const title = document.createElement("h3");
-      title.append(document.createTextNode(`等級 ${feature.level}：${feature.name}（${subclass.shortName}子職）`),
+      title.append(document.createTextNode(`等級 ${feature.level}：${feature.name}`),
+        element("span", "class-subclass-suffix", `（${subclass.shortName}子職）`),
         element("span", "content-user-tag", globalScope.getContentSourceLabel?.("user") || "自創"));
       section.appendChild(title);
     }
-    appendSubclassFeatureBody(section, feature, null, contextForSubclass(subclass, null), subclass, "子職法術");
+    const context = contextForSubclass(subclass, null);
+    appendModeCondition(section, subclass, feature);
+    appendSubclassFeatureBody(section, feature, null, context, subclass, "子職法術");
+    // 純文字預覽不掛選項控制項。角色已取得的段落由 renderUserFeatureSection 換成可操作版。
+    if (feature.optionSet?.items?.length) {
+      const set = feature.optionSet;
+      const column = subclass.table?.find(item => item.n === set.count?.column);
+      const count = optionSetCount(set, subclass.table, feature.level);
+      section.appendChild(optionLead({ set, count, column }));
+      const list = element("ul", "class-rule-list");
+      feature.optionSet.items.forEach(option => {
+        const item = document.createElement("li");
+        item.appendChild(element("strong", "", option.name));
+        appendSubclassOptionText(item, option, feature, context);
+        list.appendChild(item);
+      });
+      section.appendChild(list);
+    }
     return section;
   }
 
@@ -918,12 +956,21 @@ const createUserCharacterClasses = ({
   }
 
   // 職業頁那行灰字：「選 1 項・短休或長休後可以換」「選 4 項（已選 3／4）・升級時可以換」。回傳 [前段, 粗體, 後段]。
-  function optionLeadParts(optionState) {
-    const { set, count, valid } = optionState;
-    if (set.mode === "learn") return [`選 ${count} 項（已選 ${valid.length}／${count}）・`, "升級時", "可以換"];
+  function optionLeadParts({ set, count, valid, column }) {
+    if (set.mode === "learn") {
+      const amount = column ? `依「${column.label}」決定項數` : `選 ${count} 項`;
+      const selected = valid ? `（已選 ${valid.length}／${count}）` : "";
+      return [amount + selected + "・", "升級時", "可以換"];
+    }
     if (set.changeOn === "never") return ["選 1 項・", "選了就固定", ""];
     if (set.changeOn === "levelUp" || set.changeOn === "anytime") return ["選 1 項・", set.changeOn === "levelUp" ? "升級時" : "隨時", "可以換"];
     return ["選 1 項・", set.changeOn === "longRest" ? "長休後" : "短休或長休後", "可以換"];
+  }
+  function optionLead(optionState) {
+    const [before, strong, after] = optionLeadParts(optionState);
+    const lead = element("p", "user-subclass-options__lead", before);
+    lead.append(element("strong", "", strong), document.createTextNode(after));
+    return lead;
   }
   // 選項說明的數值填空（跑團填數字；context 省略時是角色卡的文字版）。
   const optionFillText = (item, values, context) => values
@@ -1048,12 +1095,7 @@ const createUserCharacterClasses = ({
     const focusedId = section.contains(document.activeElement) ? document.activeElement.id : "";
     Array.from(section.children).filter(child => child.tagName !== "H3").forEach(child => child.remove());
     const context = found.record ? subclassNameContext(found.record.id, found.record.table, null) : contextForSubclass(found.subclass, null);
-    if (feature.modeCondition) {
-      const source = (owner.features || owner.traits).find(item => item.n === feature.modeCondition.feature);
-      const names = source.optionSet.items.filter(item => feature.modeCondition.options.includes(item.n)).map(item => item.name);
-      section.appendChild(element("p", "user-subclass-options__lead",
-        `在「${source.name}」選擇「${names.join("」或「")}」時生效${active ? "" : "（目前未生效）"}`));
-    }
+    appendModeCondition(section, owner, feature, Boolean(active));
     appendSubclassFeatureBody(section, feature, picks, context, owner, found.subclass ? "子職法術" : "獲得的法術");
     if (!active) return;
     if (feature.transformation) globalScope.Transformation?.appendFeatureControls(section, featureId);
@@ -1149,12 +1191,7 @@ const createUserCharacterClasses = ({
     const { set } = optionState;
     if (!set && !optionState.missing.length) return;
     const box = element("div", "user-subclass-options");
-    if (set) {
-      const [before, strong, after] = optionLeadParts(optionState);
-      const lead = element("p", "user-subclass-options__lead", before);
-      lead.append(element("strong", "", strong), document.createTextNode(after));
-      box.appendChild(lead);
-    }
+    if (set) box.appendChild(optionLead(optionState));
     const list = element("ul", "class-rule-list user-subclass-options__list");
     const single = set?.mode === "single";
     const full = set?.mode === "learn" && optionState.valid.length >= optionState.count;
@@ -1186,14 +1223,7 @@ const createUserCharacterClasses = ({
       label.append(input, document.createTextNode(` ${option.name}`));
       item.appendChild(label);
       if (optionState.over.includes(id)) item.appendChild(element("span", "user-subclass-option__tag", "超過數量・不生效"));
-      item.appendChild(document.createTextNode("："));
-      const blocks = textBlocks(optionFillText(option, null, context)).filter(block => block.kind !== "spacer");
-      blocks.forEach((block, index) => {
-        if (index) item.appendChild(document.createElement("br"));
-        appendInline(item, `${block.kind === "item" ? "·" : ""}${block.text}`);
-      });
-      const grantLine = option.grants && !feature.hideGrantLine ? grantsText(option.grants, [], { compact: true }) : "";
-      if (grantLine) item.appendChild(element("span", "user-subclass-option__grant", `效果：${grantLine}`));
+      appendSubclassOptionText(item, option, feature, context);
       list.appendChild(item);
     });
     box.appendChild(list);

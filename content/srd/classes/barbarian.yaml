@@ -402,9 +402,84 @@ srd:
     | 18 | +6 | 不屈之力 | 6 | +4 | 4 |
     | 19 | +6 | 傳奇恩惠 | 6 | +4 | 4 |
     | 20 | +6 | 原初勇者 | 6 | +4 | 4 |
+  overviewEn: |
+    **Core Barbarian Traits**
+
+    | --- | --- |
+    | Primary Ability | Strength |
+    | Hit Point Die | D12 per Barbarian level |
+    | Saving Throw Proficiencies | Strength and Constitution |
+    | Skill Proficiencies | Choose 2: Animal Handling, Athletics, Intimidation, Nature, Perception, or Survival |
+    | Weapon Proficiencies | Simple and Martial weapons |
+    | Armor Training | Light and Medium armor and Shields |
+    | Starting Equipment | Choose A or B: (A) Greataxe, 4 Handaxes, Explorer's Pack, and 15 GP; or (B) 75 GP |
+
+    ### Becoming a Barbarian …
+
+    #### As a Level 1 Character
+
+    - Gain all the traits in the Core Barbarian Traits table.
+    - Gain the Barbarian's level 1 features, which are listed in the Barbarian Features table.
+
+    #### As a Multiclass Character
+
+    - Gain the following traits from the Core Barbarian Traits table: Hit Point Die, proficiency with Martial weapons, and training with Shields.
+    - Gain the Barbarian's level 1 features, which are listed in the Barbarian Features table.
+
+    ### Barbarian Class Features
+
+    As a Barbarian, you gain the following class features when you reach the specified Barbarian levels. These features are listed in the Barbarian Features table.
+
+    **Barbarian Features**
+
+    | Level | Proficiency Bonus | Class Features | Rages | Rage Damage | Weapon Mastery |
+    | --- | --- | --- | --- | --- | --- |
+    | 1 | +2 | Rage, Unarmored Defense, Weapon Mastery | 2 | +2 | 2 |
+    | 2 | +2 | Danger Sense, Reckless Attack | 2 | +2 | 2 |
+    | 3 | +2 | Barbarian Subclass, Primal Knowledge | 3 | +2 | 2 |
+    | 4 | +2 | Ability Score Improvement | 3 | +2 | 3 |
+    | 5 | +3 | Extra Attack, Fast Movement | 3 | +2 | 3 |
+    | 6 | +3 | Subclass feature | 4 | +2 | 3 |
+    | 7 | +3 | Feral Instinct, Instinctive Pounce | 4 | +2 | 3 |
+    | 8 | +3 | Ability Score Improvement | 4 | +2 | 3 |
+    | 9 | +4 | Brutal Strike | 4 | +3 | 3 |
+    | 10 | +4 | Subclass feature | 4 | +3 | 4 |
+    | 11 | +4 | Relentless Rage | 4 | +3 | 4 |
+    | 12 | +4 | Ability Score Improvement | 5 | +3 | 4 |
+    | 13 | +5 | Improved Brutal Strike | 5 | +3 | 4 |
+    | 14 | +5 | Subclass feature | 5 | +3 | 4 |
+    | 15 | +5 | Persistent Rage | 5 | +3 | 4 |
+    | 16 | +5 | Ability Score Improvement | 5 | +4 | 4 |
+    | 17 | +6 | Improved Brutal Strike | 6 | +4 | 4 |
+    | 18 | +6 | Indomitable Might | 6 | +4 | 4 |
+    | 19 | +6 | Epic Boon | 6 | +4 | 4 |
+    | 20 | +6 | Primal Champion | 6 | +4 | 4 |
   features:
     - level: 1
       name: "狂暴 Rage"
+      nameEn: "Rage"
+      textEn: |
+        You can imbue yourself with a primal power called Rage, a force that grants you extraordinary might and resilience. You can enter it as a Bonus Action if you aren't wearing Heavy armor.
+
+        You can enter your Rage the number of times shown for your Barbarian level in the Rages column of the Barbarian Features table. You regain one expended use when you finish a Short Rest, and you regain all expended uses when you finish a Long Rest.
+
+        While active, your Rage follows the rules below.
+
+        _Damage Resistance._ You have Resistance to Bludgeoning, Piercing, and Slashing damage.
+
+        _Rage Damage._ When you make an attack using Strength—with either a weapon or an Unarmed Strike—and deal damage to the target, you gain a bonus to the damage that increases as you gain levels as a Barbarian, as shown in the Rage Damage column of the Barbarian Features table.
+
+        _Strength Advantage._ You have Advantage on Strength checks and Strength saving throws.
+
+        _No Concentration or Spells._ You can't maintain Concentration, and you can't cast spells.
+
+        _Duration._ The Rage lasts until the end of your next turn, and it ends early if you don Heavy armor or have the Incapacitated condition. If your Rage is still active on your next turn, you can extend the Rage for another round by doing one of the following:
+
+        - Make an attack roll against an enemy.
+        - Force an enemy to make a saving throw.
+        - Take a Bonus Action to extend your Rage.
+
+        Each time the Rage is extended, it lasts until the end of your next turn. You can maintain a Rage for up to 10 minutes.
       text: |
         你能讓一股名為「狂暴」的原初力量灌注全身，這股力量賦予你非凡的威力與韌性。如果你沒穿重甲，就可以用附贈動作進入狂暴。
 
@@ -429,54 +504,98 @@ srd:
         每次延長，狂暴都會持續到你的下個回合結束為止。一次狂暴最多可以維持 10 分鐘。
     - level: 1
       name: "無甲防禦 Unarmored Defense"
+      nameEn: "Unarmored Defense"
+      textEn: |
+        While you aren't wearing any armor, your base Armor Class equals 10 plus your Dexterity and Constitution modifiers. You can use a Shield and still gain this benefit.
       text: |
         你沒穿任何護甲時，基礎護甲等級（AC）等於 10 加上你的敏捷調整值與體質調整值。你使用盾牌時，仍能獲得這項好處。
     - level: 1
       name: "武器精通 Weapon Mastery"
+      nameEn: "Weapon Mastery"
+      textEn: |
+        Your training with weapons allows you to use the mastery properties of two kinds of Simple or Martial Melee weapons of your choice, such as Greataxes and Handaxes. Whenever you finish a Long Rest, you can practice weapon drills and change one of those weapon choices.
+
+        When you reach certain Barbarian levels, you gain the ability to use the mastery properties of more kinds of weapons, as shown in the Weapon Mastery column of the Barbarian Features table.
       text: |
         你受過武器訓練，可以使用兩種簡易近戰武器或軍用近戰武器的精通屬性，種類由你選擇，例如巨斧與手斧。每次完成長休時，你都可以進行武器操練，把其中一種選擇換成另一種武器。
 
         當你的野蠻人等級達到特定等級，你能使用精通屬性的武器種類會增加，見「野蠻人特性」表的「武器精通」欄。
     - level: 2
       name: "險境感知 Danger Sense"
+      nameEn: "Danger Sense"
+      textEn: |
+        You gain an uncanny sense of when things aren't as they should be, giving you an edge when you dodge perils. You have Advantage on Dexterity saving throws unless you have the Incapacitated condition.
       text: |
         你能不可思議地察覺事態何時不對勁，讓你在躲避危險時佔得先機。除非你陷入失能狀態，否則你的敏捷豁免具有優勢。
     - level: 2
       name: "魯莽攻擊 Reckless Attack"
+      nameEn: "Reckless Attack"
+      textEn: |
+        You can throw aside all concern for defense to attack with increased ferocity. When you make your first attack roll on your turn, you can decide to attack recklessly. Doing so gives you Advantage on attack rolls using Strength until the start of your next turn, but attack rolls against you have Advantage during that time.
       text: |
         你可以拋開一切防禦上的顧慮，以更加兇猛的方式攻擊。在你的回合中，你進行第一次攻擊檢定時，可以決定魯莽地攻擊。這麼做的話，直到你的下個回合開始前，你用力量進行的攻擊檢定具有優勢；但在這段期間，對你進行的攻擊檢定也具有優勢。
     - level: 3
       name: "野蠻人子職 Barbarian Subclass"
+      nameEn: "Barbarian Subclass"
+      textEn: |
+        You gain a Barbarian subclass of your choice. The Path of the Berserker subclass is detailed after this class's description. A subclass is a specialization that grants you features at certain Barbarian levels. For the rest of your career, you gain each of your subclass's features that are of your Barbarian level or lower.
       text: |
         你獲得一個自選的野蠻人子職。狂戰士道途子職的內容寫在本職業說明之後。子職是一種專精方向，會在特定的野蠻人等級賦予你特性。在往後的冒險生涯中，只要子職特性的等級等於或低於你的野蠻人等級，你就會獲得該特性。
     - level: 3
       name: "先祖學識 Primal Knowledge"
+      nameEn: "Primal Knowledge"
+      textEn: |
+        You gain proficiency in another skill of your choice from the skill list available to Barbarians at level 1.
+
+        In addition, while your Rage is active, you can channel primal power when you attempt certain tasks; whenever you make an ability check using one of the following skills, you can make it as a Strength check even if it normally uses a different ability: Acrobatics, Intimidation, Perception, Stealth, or Survival. When you use this ability, your Strength represents primal power coursing through you, honing your agility, bearing, and senses.
       text: |
         你從野蠻人 1 級可選的技能清單中，再選擇一項技能，獲得該技能的熟練。
 
         此外，狂暴生效期間，你在嘗試某些任務時可以引導原初力量：每當你用下列其中一項技能進行屬性檢定，即使這項檢定平常使用其他屬性，你也可以改用力量檢定進行：體操、威嚇、察覺、隱匿或求生。使用這項能力時，你的力量代表原初力量在你體內奔流，磨練你的身手、氣勢與感官。
     - level: 4
       name: "屬性值提升 Ability Score Improvement"
+      nameEn: "Ability Score Improvement"
+      textEn: |
+        You gain the Ability Score Improvement feat (see "Feats") or another feat of your choice for which you qualify. You gain this feature again at Barbarian levels 8, 12, and 16.
       text: |
         你獲得「屬性值提升」專長（見「專長」），或另選一個你符合條件的專長。野蠻人 8、12 與 16 級時，你會再次獲得這項特性。
     - level: 5
       name: "額外攻擊 Extra Attack"
+      nameEn: "Extra Attack"
+      textEn: |
+        You can attack twice instead of once whenever you take the Attack action on your turn.
       text: |
         每當你在自己的回合執行攻擊動作，你可以攻擊兩次，而不是一次。
     - level: 5
       name: "快速移動 Fast Movement"
+      nameEn: "Fast Movement"
+      textEn: |
+        Your speed increases by 10 feet while you aren't wearing Heavy armor.
       text: |
         你沒穿重甲時，速度增加 10 呎。
     - level: 7
       name: "野性直覺 Feral Instinct"
+      nameEn: "Feral Instinct"
+      textEn: |
+        Your instincts are so honed that you have Advantage on Initiative rolls.
       text: |
         你的直覺極為敏銳，因此你的先攻擲骰具有優勢。
     - level: 7
       name: "本能飛撲 Instinctive Pounce"
+      nameEn: "Instinctive Pounce"
+      textEn: |
+        As part of the Bonus Action you take to enter your Rage, you can move up to half your Speed.
       text: |
         你用附贈動作進入狂暴時，可以在同一個附贈動作中移動，距離最多為你速度的一半。
     - level: 9
       name: "殘暴打擊 Brutal Strike"
+      nameEn: "Brutal Strike"
+      textEn: |
+        If you use Reckless Attack, you can forgo any Advantage on one Strength-based attack roll of your choice on your turn. The chosen attack roll mustn't have Disadvantage. If the chosen attack roll hits, the target takes an extra 1d10 damage of the same type dealt by the weapon or Unarmed Strike, and you can cause one Brutal Strike effect of your choice. You have the following effect options.
+
+        _Forceful Blow._ The target is pushed 15 feet straight away from you. You can then move up to half your Speed straight toward the target without provoking Opportunity Attacks.
+
+        _Hamstring Blow._ The target's Speed is reduced by 15 feet until the start of your next turn. A target can be affected by only one Hamstring Blow at a time—the most recent one.
       text: |
         若你使用了魯莽攻擊，可以在自己的回合中挑選一次用力量進行的攻擊檢定，放棄這次檢定的任何優勢。所選的這次攻擊檢定不能具有劣勢。若這次攻擊命中，目標額外受到 1d10 傷害，傷害類型與該武器或徒手打擊所造成的相同，你還可以造成一種自選的殘暴打擊效果。可選的效果如下。
 
@@ -485,12 +604,24 @@ srd:
         _斷筋一擊 Hamstring Blow。_ 直到你的下個回合開始前，目標的速度減少 15 呎。同一個目標一次只會受到一個斷筋一擊影響，以最近的那一次為準。
     - level: 11
       name: "頑強狂暴 Relentless Rage"
+      nameEn: "Relentless Rage"
+      textEn: |
+        Your Rage can keep you fighting despite grievous wounds. If you drop to 0 Hit Points while your Rage is active and don't die outright, you can make a DC 10 Constitution saving throw. If you succeed, your Hit Points instead change to a number equal to twice your Barbarian level.
+
+        Each time you use this feature after the first, the DC increases by 5. When you finish a Short or Long Rest, the DC resets to 10.
       text: |
         即使身受重傷，你的狂暴也能讓你繼續戰鬥。若你在狂暴期間生命值降到 0，但沒有當場死亡，可以進行一次 DC 10 體質豁免。豁免成功時，你的生命值改為等同你野蠻人等級兩倍的數值。
 
         第一次之後，你每次使用這項特性，DC 就提高 5。你完成短休或長休時，DC 重設為 10。
     - level: 13
       name: "強化殘暴打擊 Improved Brutal Strike"
+      nameEn: "Improved Brutal Strike"
+      textEn: |
+        You have honed new ways to attack furiously. The following effects are now among your Brutal Strike options.
+
+        _Staggering Blow._ The target has Disadvantage on the next saving throw it makes, and it can't make Opportunity Attacks until the start of your next turn.
+
+        _Sundering Blow._ Before the start of your next turn, the next attack roll made by another creature against the target gains a +5 bonus to the roll. An attack roll can gain only one Sundering Blow bonus.
       text: |
         你磨練出猛烈攻擊的新招式。下列效果現在也加入你的殘暴打擊可選效果。
 
@@ -499,23 +630,40 @@ srd:
         _破甲一擊 Sundering Blow。_ 在你的下個回合開始前，除你以外的生物對目標進行的下一次攻擊檢定獲得 +5 加值。一次攻擊檢定只能獲得一次破甲一擊的加值。
     - level: 15
       name: "持久狂暴 Persistent Rage"
+      nameEn: "Persistent Rage"
+      textEn: |
+        When you roll Initiative, you can regain all expended uses of Rage. After you regain uses of Rage in this way, you can't do so again until you finish a Long Rest.
+
+        In addition, your Rage is so fierce that it now lasts for 10 minutes without you needing to do anything to extend it from round to round. Your Rage ends early if you have the Unconscious condition (not just the Incapacitated condition) or don Heavy armor.
       text: |
         你擲先攻時，可以恢復所有已消耗的狂暴次數。以這種方式恢復狂暴次數後，你必須完成一次長休，才能再這麼做。
 
         此外，你的狂暴猛烈至極，現在不需要你每輪做任何事來延長，就能持續 10 分鐘。若你陷入昏迷狀態（只陷入失能狀態則不會）或穿上重甲，狂暴會提前結束。
     - level: 17
       name: "強化殘暴打擊 Improved Brutal Strike"
+      nameEn: "Improved Brutal Strike"
+      textEn: |
+        The extra damage of your Brutal Strike increases to 2d10. In addition, you can use two different Brutal Strike effects whenever you use your Brutal Strike feature.
       text: |
         你的殘暴打擊額外傷害提高為 2d10。此外，每當你使用殘暴打擊特性時，可以使用兩種不同的殘暴打擊效果。
     - level: 18
       name: "不屈之力 Indomitable Might"
+      nameEn: "Indomitable Might"
+      textEn: |
+        If your total for a Strength check or Strength saving throw is less than your Strength score, you can use that score in place of the total.
       text: |
         若你力量檢定或力量豁免的總值低於你的力量值，你可以用力量值取代該總值。
     - level: 19
       name: "傳奇恩惠 Epic Boon"
+      nameEn: "Epic Boon"
+      textEn: |
+        You gain an Epic Boon feat (see "Feats") or another feat of your choice for which you qualify. Boon of Irresistible Offense is recommended.
       text: |
         你獲得一個傳奇恩惠專長（見「專長」），或另選一個你符合條件的專長。建議選擇[[勢不可擋恩惠]]。
     - level: 20
       name: "原初勇者 Primal Champion"
+      nameEn: "Primal Champion"
+      textEn: |
+        You embody primal power. Your Strength and Constitution scores increase by 4, to a maximum of 25.
       text: |
         你是原初力量的化身。你的力量值與體質值各提高 4，最高為 25。

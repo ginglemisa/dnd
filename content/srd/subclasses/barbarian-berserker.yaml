@@ -62,25 +62,44 @@ features:
       **狂怒補充：**16 級起，狂怒額外傷害提升為 4d6，骰數仍等於狂暴傷害加值。
 srd:
   title: "野蠻人子職：狂戰士道途 Path of the Berserker"
+  titleEn: "Barbarian Subclass: Path of the Berserker"
   intro: |
     _化狂暴為暴烈怒火_
 
     走上狂戰士道途的野蠻人，主要把狂暴宣洩在暴力上。這條道途充滿毫無節制的怒火；他們任由狂暴攫住自己、為自己灌注力量，並在戰鬥的混亂中亢奮不已。
+  introEn: |
+    _Channel Rage into Violent Fury_
+
+    Barbarians who walk the Path of the Berserker direct their Rage primarily toward violence. Their path is one of untrammeled fury, and they thrill in the chaos of battle as they allow their Rage to seize and empower them.
   features:
     - level: 3
       name: "狂怒 Frenzy"
+      nameEn: "Frenzy"
+      textEn: |
+        If you use Reckless Attack while your Rage is active, you deal extra damage to the first target you hit on your turn with a Strength-based attack. To determine the extra damage, roll a number of d6s equal to your Rage Damage bonus, and add them together. The damage has the same type as the weapon or Unarmed Strike used for the attack.
       text: |
         若你在狂暴期間使用魯莽攻擊，該回合中你以力量進行的攻擊所命中的第一個目標，會受到額外傷害。額外傷害的算法：擲與你狂暴傷害加值相同數量的 d6，將點數加總。這份傷害的類型與該次攻擊使用的武器或徒手打擊相同。
     - level: 6
       name: "無我狂暴 Mindless Rage"
+      nameEn: "Mindless Rage"
+      textEn: |
+        You have Immunity to the Charmed and Frightened conditions while your Rage is active. If you're Charmed or Frightened when you enter your Rage, the condition ends on you.
       text: |
         狂暴期間，你免疫魅惑與恐慌狀態。若你進入狂暴時正陷入魅惑或恐慌狀態，你身上的該狀態隨之結束。
     - level: 10
       name: "報復 Retaliation"
+      nameEn: "Retaliation"
+      textEn: |
+        When you take damage from a creature that is within 5 feet of you, you can take a Reaction to make one melee attack against that creature, using a weapon or an Unarmed Strike.
       text: |
         當你受到 5 呎內某個生物造成的傷害時，你可以用反應動作對該生物進行一次近戰攻擊，攻擊時使用武器或徒手打擊。
     - level: 14
       name: "懾人氣勢 Intimidating Presence"
+      nameEn: "Intimidating Presence"
+      textEn: |
+        As a Bonus Action, you can strike terror into others with your menacing presence and primal power. When you do so, each creature of your choice in a 30-foot Emanation originating from you must make a Wisdom saving throw (DC 8 plus your Strength modifier and Proficiency Bonus). On a failed save, a creature has the Frightened condition for 1 minute. At the end of each of the Frightened creature's turns, the creature repeats the save, ending the effect on itself on a success.
+
+        Once you use this feature, you can't use it again until you finish a Long Rest unless you expend a use of your Rage (no action required) to restore your use of it.
       text: |
         你可以用附贈動作，以懾人的氣勢與原初力量讓他人心生恐懼。這麼做時，以你為中心的 30 呎發散區域內，由你選擇的每個生物都必須進行感知豁免（DC 等於 8 加上你的力量調整值與熟練加值）。豁免失敗的生物陷入恐慌狀態 1 分鐘。陷入恐慌的生物在它自己的每個回合結束時重複這次豁免，成功就結束它身上的這個效果。
 

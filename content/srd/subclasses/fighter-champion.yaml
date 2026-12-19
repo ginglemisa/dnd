@@ -52,35 +52,64 @@ features:
       - **英勇重振：**你的每個回合開始時，若你處於受創且至少有 1 點生命值，恢復 **{heroicRallyHealing|5 + 體質調整值}** 點生命值。
 srd:
   title: "戰士子職：勇士 Champion"
+  titleEn: "Fighter Subclass: Champion"
   intro: |
     _在戰鬥中追求體魄巔峰_
 
     勇士致力於提升戰鬥技藝，毫不鬆懈地追求勝利。他們結合嚴格的訓練與過人的體魄，打出毀滅性的一擊、挺過危難，並贏得榮耀。無論是在體能競賽還是血腥的戰鬥中，勇士都力求摘下勝利者的桂冠。
+  introEn: |
+    _Pursue Physical Excellence in Combat_
+
+    A Champion focuses on the development of martial prowess in a relentless pursuit of victory. Champions combine rigorous training with physical excellence to deal devastating blows, withstand peril, and garner glory. Whether in athletic contests or bloody battle, Champions strive for the crown of the victor.
   features:
     - level: 3
       name: "強化重擊 Improved Critical"
+      nameEn: "Improved Critical"
+      textEn: |
+        Your attack rolls with weapons and Unarmed Strikes can score a Critical Hit on a roll of 19 or 20 on the d20.
       text: |
         你用武器或徒手打擊進行攻擊檢定時，只要 d20 擲出 19 或 20，就能造成重擊。
     - level: 3
       name: "運動健將 Remarkable Athlete"
+      nameEn: "Remarkable Athlete"
+      textEn: |
+        Thanks to your athleticism, you have Advantage on Initiative rolls and Strength (Athletics) checks.
+
+        In addition, immediately after you score a Critical Hit, you can move up to half your Speed without provoking Opportunity Attacks.
       text: |
         憑藉自身的運動能力，你的先攻擲骰與力量（運動）檢定具有優勢。
 
         此外，你造成重擊後，可以立即移動，距離最多為你速度的一半，且不會引發藉機攻擊。
     - level: 7
       name: "額外戰鬥風格 Additional Fighting Style"
+      nameEn: "Additional Fighting Style"
+      textEn: |
+        You gain another Fighting Style feat of your choice.
       text: |
         你再獲得一個自選的「戰鬥風格」專長。
     - level: 10
       name: "戰場英雄 Heroic Warrior"
+      nameEn: "Heroic Warrior"
+      textEn: |
+        The thrill of battle drives you toward victory. During combat, you can give yourself Heroic Inspiration whenever you start your turn without it.
       text: |
         戰鬥的刺激驅使你邁向勝利。在戰鬥中，每當你在自己的回合開始時沒有英雄激勵，都可以給自己英雄激勵。
     - level: 15
       name: "卓越重擊 Superior Critical"
+      nameEn: "Superior Critical"
+      textEn: |
+        Your attack rolls with weapons and Unarmed Strikes can now score a Critical Hit on a roll of 18–20 on the d20.
       text: |
         你用武器或徒手打擊進行攻擊檢定時，現在只要 d20 擲出 18 到 20，就能造成重擊。
     - level: 18
       name: "屹立不倒 Survivor"
+      nameEn: "Survivor"
+      textEn: |
+        You attain the pinnacle of resilience in battle, giving you these benefits.
+
+        _Defy Death._ You have Advantage on Death Saving Throws. Moreover, when you roll 18–20 on a Death Saving Throw, you gain the benefit of rolling a 20 on it.
+
+        _Heroic Rally._ At the start of each of your turns, you regain Hit Points equal to 5 plus your Constitution modifier if you are Bloodied and have at least 1 Hit Point.
       text: |
         你在戰鬥中的韌性達到巔峰，讓你獲得下列好處。
 

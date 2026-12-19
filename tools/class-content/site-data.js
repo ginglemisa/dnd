@@ -58,14 +58,19 @@ function verifySource(name, source, { rendered, rules }, prelude = "") {
 // 職業頁 SRD 版：職業 ID → HTML（與 classFeatures 相同的頁籤標記；子職段落帶 data-subclass）。只有寫了 srd 區塊的職業。
 function renderSrdData(classes) {
   const ids = [...classes.keys()].sort().filter(id => classes.get(id).srd);
-  const html = Object.fromEntries(ids.map(id => [id, renderClassSrd(classes.get(id), orderedSubclasses(classes.get(id)))]));
+  const render = english => Object.fromEntries(ids.map(id => [id, renderClassSrd(classes.get(id), orderedSubclasses(classes.get(id)), english)]));
+  const html = render(false);
+  const htmlEn = render(true);
   const source = `// ${SRD_OUTPUT_NAME}：由 npm run build 從 content/srd 職業與子職內容檔的 srd 區塊產生，請勿手動修改。
-// 職業頁的「SRD 版」（SRD 5.2.1 繁中直譯，CC BY 4.0）：職業 ID → HTML，只供顯示。網頁版在第一次切到 SRD 版時才載入。
+// 職業頁的 SRD 5.2.1 繁中直譯與英文原文（CC BY 4.0）：職業 ID → HTML，只供顯示。網頁版在第一次切到任一種時才載入。
 globalThis.classSrdText = ${textMap(html, "")};
+globalThis.classSrdTextEn = ${textMap(htmlEn, "")};
 `;
   const context = {};
   vm.runInNewContext(source, context);
-  if (JSON.stringify(context.classSrdText) !== JSON.stringify(sortKeys(html))) throw new ContentError(`${SRD_OUTPUT_NAME}：產生結果與資料不同（樣板字串跳脫有誤）`);
+  for (const [key, expected] of Object.entries({ classSrdText: html, classSrdTextEn: htmlEn })) {
+    if (JSON.stringify(context[key]) !== JSON.stringify(sortKeys(expected))) throw new ContentError(`${SRD_OUTPUT_NAME}：${key} 產生結果與資料不同（樣板字串跳脫有誤）`);
+  }
   return { source, ids };
 }
 
@@ -142,7 +147,7 @@ function renderPrivateData(classes) {
           ? { reference: owner.reference, referenceEn: owner.referenceEn } : undefined;
         if (!reference && !referenceEn && !intro) continue;
         references[id] ??= {};
-        references[id][feature.id] = { reference, referenceEn, intro };
+        references[id][feature.id] = { level: feature.level, subclassId: owner === def ? "" : owner.id, reference, referenceEn, intro };
       }
     }
   }

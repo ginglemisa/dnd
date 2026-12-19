@@ -415,9 +415,156 @@ srd:
     | 問道自然 | 預言 | R |
     | 高等復原術 | 防護 | M |
     | 樹躍術 | 咒法 | C |
+  overviewEn: |
+    **Core Ranger Traits**
+
+    | --- | --- |
+    | Primary Ability | Dexterity and Wisdom |
+    | Hit Point Die | D10 per Ranger level |
+    | Saving Throw Proficiencies | Strength and Dexterity |
+    | Skill Proficiencies | Choose 3: Animal Handling, Athletics, Insight, Investigation, Nature, Perception, Stealth, or Survival |
+    | Weapon Proficiencies | Simple and Martial weapons |
+    | Armor Training | Light and Medium armor and Shields |
+    | Starting Equipment | Choose A or B: (A) Studded Leather Armor, Scimitar, Shortsword, Longbow, 20 Arrows, Quiver, Druidic Focus (sprig of mistletoe), Explorer's Pack, and 7 GP; or (B) 150 GP |
+
+    ### Becoming a Ranger …
+
+    #### As a Level 1 Character
+
+    - Gain all the traits in the Core Ranger Traits table.
+    - Gain the Ranger's level 1 features, which are listed in the Ranger Features table.
+
+    #### As a Multiclass Character
+
+    - Gain the following traits from the Core Ranger Traits table: Hit Point Die, proficiency with Martial weapons, proficiency in one skill of your choice from the Ranger's skill list, and training with Light and Medium armor and Shields.
+    - Gain the Ranger's level 1 features, which are listed in the Ranger Features table. See the multiclassing rules in "Character Creation" to determine your available spell slots.
+
+    ### Ranger Class Features
+
+    As a Ranger, you gain the following class features when you reach the specified Ranger levels. These features are listed in the Ranger Features table.
+
+    **Ranger Features**
+
+    | Level | Proficiency Bonus | Class Features | Favored Enemy | Prepared Spells | ——Spell Slots per Spell Level—— |  |  |  |  |
+    |  |  |  |  |  | 1 | 2 | 3 | 4 | 5 |
+    | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+    | 1 | +2 | Spellcasting, Favored Enemy, Weapon Mastery | 2 | 2 | 2 | — | — | — | — |
+    | 2 | +2 | Deft Explorer, Fighting Style | 2 | 3 | 2 | — | — | — | — |
+    | 3 | +2 | Ranger Subclass | 2 | 4 | 3 | — | — | — | — |
+    | 4 | +2 | Ability Score Improvement | 2 | 5 | 3 | — | — | — | — |
+    | 5 | +3 | Extra Attack | 3 | 6 | 4 | 2 | — | — | — |
+    | 6 | +3 | Roving | 3 | 6 | 4 | 2 | — | — | — |
+    | 7 | +3 | Subclass feature | 3 | 7 | 4 | 3 | — | — | — |
+    | 8 | +3 | Ability Score Improvement | 3 | 7 | 4 | 3 | — | — | — |
+    | 9 | +4 | Expertise | 4 | 9 | 4 | 3 | 2 | — | — |
+    | 10 | +4 | Tireless | 4 | 9 | 4 | 3 | 2 | — | — |
+    | 11 | +4 | Subclass feature | 4 | 10 | 4 | 3 | 3 | — | — |
+    | 12 | +4 | Ability Score Improvement | 4 | 10 | 4 | 3 | 3 | — | — |
+    | 13 | +5 | Relentless Hunter | 5 | 11 | 4 | 3 | 3 | 1 | — |
+    | 14 | +5 | Nature’s Veil | 5 | 11 | 4 | 3 | 3 | 1 | — |
+    | 15 | +5 | Subclass feature | 5 | 12 | 4 | 3 | 3 | 2 | — |
+    | 16 | +5 | Ability Score Improvement | 5 | 12 | 4 | 3 | 3 | 2 | — |
+    | 17 | +6 | Precise Hunter | 6 | 14 | 4 | 3 | 3 | 3 | 1 |
+    | 18 | +6 | Feral Senses | 6 | 14 | 4 | 3 | 3 | 3 | 1 |
+    | 19 | +6 | Epic Boon | 6 | 15 | 4 | 3 | 3 | 3 | 2 |
+    | 20 | +6 | Foe Slayer | 6 | 15 | 4 | 3 | 3 | 3 | 2 |
+
+    ### Ranger Spell List
+
+    This section presents the Ranger spell list. The spells are organized by spell level and then alphabetized, and each spell's school of magic is listed. In the Special column, _C_ means the spell requires Concentration, _R_ means it's a Ritual, and _M_ means it requires a specific Material component.
+
+    #### Level 1 Ranger Spells
+
+    | Spell | School | Special |
+    | --- | --- | --- |
+    | Alarm | Abjuration | R |
+    | Animal Friendship | Enchantment | — |
+    | Cure Wounds | Abjuration | — |
+    | Detect Magic | Divination | C, R |
+    | Detect Poison and Disease | Divination | C, R |
+    | Ensnaring Strike | Conjuration | C |
+    | Entangle | Conjuration | C |
+    | Fog Cloud | Conjuration | C |
+    | Goodberry | Conjuration | — |
+    | Hunter's Mark | Divination | C |
+    | Jump | Transmutation | — |
+    | Longstrider | Transmutation | — |
+    | Speak with Animals | Divination | R |
+
+    #### Level 2 Ranger Spells
+
+    | Spell | School | Special |
+    | --- | --- | --- |
+    | Aid | Abjuration | — |
+    | Animal Messenger | Enchantment | R |
+    | Barkskin | Transmutation | — |
+    | Darkvision | Transmutation | — |
+    | Enhance Ability | Transmutation | C |
+    | Find Traps | Divination | — |
+    | Gust of Wind | Evocation | C |
+    | Lesser Restoration | Abjuration | — |
+    | Locate Animals or Plants | Divination | R |
+    | Locate Object | Divination | C |
+    | Magic Weapon | Transmutation | — |
+    | Pass without Trace | Abjuration | C |
+    | Protection from Poison | Abjuration | — |
+    | Silence | Illusion | C, R |
+    | Spike Growth | Transmutation | C |
+
+    #### Level 3 Ranger Spells
+
+    | Spell | School | Special |
+    | --- | --- | --- |
+    | Conjure Animals | Conjuration | C |
+    | Daylight | Evocation | — |
+    | Dispel Magic | Abjuration | — |
+    | Meld into Stone | Transmutation | R |
+    | Nondetection | Abjuration | M |
+    | Plant Growth | Transmutation | — |
+    | Protection from Energy | Abjuration | C |
+    | Revivify | Necromancy | M |
+    | Speak with Plants | Transmutation | — |
+    | Water Breathing | Transmutation | R |
+    | Water Walk | Transmutation | R |
+    | Wind Wall | Evocation | C |
+
+    #### Level 4 Ranger Spells
+
+    | Spell | School | Special |
+    | --- | --- | --- |
+    | Conjure Woodland Beings | Conjuration | C |
+    | Dominate Beast | Enchantment | C |
+    | Freedom of Movement | Abjuration | — |
+    | Locate Creature | Divination | C |
+    | Stoneskin | Transmutation | C, M |
+
+    #### Level 5 Ranger Spells
+
+    | Spell | School | Special |
+    | --- | --- | --- |
+    | Commune with Nature | Divination | R |
+    | Greater Restoration | Abjuration | M |
+    | Tree Stride | Conjuration | C |
   features:
     - level: 1
       name: "施法 Spellcasting"
+      nameEn: "Spellcasting"
+      textEn: |
+        You have learned to channel the magical essence of nature to cast spells. See "Spells" for the rules on spellcasting. The information below details how you use those rules with Ranger spells, which appear in the Ranger spell list later in the class's description.
+
+        _Spell Slots._ The Ranger Features table shows how many spell slots you have to cast your level 1+ spells. You regain all expended slots when you finish a Long Rest.
+
+        _Prepared Spells of Level 1+._ You prepare the list of level 1+ spells that are available for you to cast with this feature. To start, choose two level 1 Ranger spells. _Cure Wounds_ and _Ensnaring Strike_ are recommended.
+
+        The number of spells on your list increases as you gain Ranger levels, as shown in the Prepared Spells column of the Ranger Features table. Whenever that number increases, choose additional Ranger spells until the number of spells on your list matches the number in the Ranger Features table. The chosen spells must be of a level for which you have spell slots. For example, if you're a level 5 Ranger, your list of prepared spells can include six Ranger spells of level 1 or 2 in any combination.
+
+        If another Ranger feature gives you spells that you always have prepared, those spells don't count against the number of spells you can prepare with this feature, but those spells otherwise count as Ranger spells for you.
+
+        _Changing Your Prepared Spells._ Whenever you finish a Long Rest, you can replace one spell on your list with another Ranger spell for which you have spell slots.
+
+        _Spellcasting Ability._ Wisdom is your spellcasting ability for your Ranger spells.
+
+        _Spellcasting Focus._ You can use a Druidic Focus as a Spellcasting Focus for your Ranger spells.
       text: |
         你學會了引導自然的魔法精髓來施展法術。施法規則見「法術」。下文說明你如何把這些規則套用在遊俠法術上；遊俠法術列在本職業說明後面的遊俠法術列表中。
 
@@ -436,18 +583,35 @@ srd:
         _施法法器 Spellcasting Focus。_ 你可以用德魯伊法器作為遊俠法術的施法法器。
     - level: 1
       name: "宿敵 Favored Enemy"
+      nameEn: "Favored Enemy"
+      textEn: |
+        You always have the _Hunter's Mark_ spell prepared. You can cast it twice without expending a spell slot, and you regain all expended uses of this ability when you finish a Long Rest.
+
+        The number of times you can cast the spell without a spell slot increases when you reach certain Ranger levels, as shown in the Favored Enemy column of the Ranger Features table.
       text: |
         你始終準備_獵人印記_法術。你可以不消耗法術位施放這個法術兩次；完成長休時，你恢復這項能力所有已消耗的使用次數。
 
         你的遊俠等級達到特定等級時，你能不用法術位施放這個法術的次數會增加，見「遊俠特性」表的「宿敵」欄。
     - level: 1
       name: "武器精通 Weapon Mastery"
+      nameEn: "Weapon Mastery"
+      textEn: |
+        Your training with weapons allows you to use the mastery properties of two kinds of weapons of your choice with which you have proficiency, such as Longbows and Shortswords.
+
+        Whenever you finish a Long Rest, you can change the kinds of weapons you chose. For example, you could switch to using the mastery properties of Scimitars and Longswords.
       text: |
         你受過武器訓練，可以使用兩種武器的精通屬性，種類由你從自己熟練的武器中選擇，例如長弓與短劍。
 
         每次完成長休時，你都可以更換你所選的武器種類。例如，你可以改成使用彎刀與長劍的精通屬性。
     - level: 2
       name: "熟練探險家 Deft Explorer"
+      nameEn: "Deft Explorer"
+      textEn: |
+        Thanks to your travels, you gain the following benefits.
+
+        _Expertise._ Choose one of your skill proficiencies with which you lack Expertise. You gain Expertise in that skill.
+
+        _Languages._ You know two languages of your choice from the language tables in "Character Creation."
       text: |
         你的遊歷讓你獲得下列好處。
 
@@ -456,32 +620,59 @@ srd:
         _語言 Languages。_ 你懂兩種自選的語言，從「創建角色」的各語言表中選擇。
     - level: 2
       name: "戰鬥風格 Fighting Style"
+      nameEn: "Fighting Style"
+      textEn: |
+        You gain a Fighting Style feat of your choice (see "Feats"). Instead of choosing one of those feats, you can choose the option below.
+
+        _Druidic Warrior._ You learn two Druid cantrips of your choice (see the Druid class's section for a list of Druid spells). _Guidance_ and _Starry Wisp_ are recommended. The chosen cantrips count as Ranger spells for you, and Wisdom is your spellcasting ability for them. Whenever you gain a Ranger level, you can replace one of these cantrips with another Druid cantrip.
       text: |
         你獲得一個自選的「戰鬥風格」專長（見「專長」）。你也可以不選這類專長，改選下方的選項。
 
         _德魯伊教戰士 Druidic Warrior。_ 你學會兩個自選的德魯伊戲法（德魯伊法術列表見德魯伊職業的章節）。建議選擇_神導術_與_流光閃靈_。所選戲法對你而言視為遊俠法術，並以感知作為施法屬性。每當你提升一個遊俠等級，可以把其中一個戲法換成另一個德魯伊戲法。
     - level: 3
       name: "遊俠子職 Ranger Subclass"
+      nameEn: "Ranger Subclass"
+      textEn: |
+        You gain a Ranger subclass of your choice. The Hunter subclass is detailed after this class's description. A subclass is a specialization that grants you features at certain Ranger levels. For the rest of your career, you gain each of your subclass's features that are of your Ranger level or lower.
       text: |
         你獲得一個自選的遊俠子職。獵人子職的內容寫在本職業說明之後。子職是一種專精方向，會在特定的遊俠等級賦予你特性。在往後的冒險生涯中，只要子職特性的等級等於或低於你的遊俠等級，你就會獲得該特性。
     - level: 4
       name: "屬性值提升 Ability Score Improvement"
+      nameEn: "Ability Score Improvement"
+      textEn: |
+        You gain the Ability Score Improvement feat (see "Feats") or another feat of your choice for which you qualify. You gain this feature again at Ranger levels 8, 12, and 16.
       text: |
         你獲得「屬性值提升」專長（見「專長」），或另選一個你符合條件的專長。遊俠 8、12 與 16 級時，你會再次獲得這項特性。
     - level: 5
       name: "額外攻擊 Extra Attack"
+      nameEn: "Extra Attack"
+      textEn: |
+        You can attack twice instead of once whenever you take the Attack action on your turn.
       text: |
         每當你在自己的回合執行攻擊動作，你可以攻擊兩次，而不是一次。
     - level: 6
       name: "越野 Roving"
+      nameEn: "Roving"
+      textEn: |
+        Your Speed increases by 10 feet while you aren't wearing Heavy armor. You also have a Climb Speed and a Swim Speed equal to your Speed.
       text: |
         你沒穿重甲時，速度增加 10 呎。此外，你還有攀爬速度與游泳速度，兩者都等於你的速度。
     - level: 9
       name: "專精 Expertise"
+      nameEn: "Expertise"
+      textEn: |
+        Choose two of your skill proficiencies with which you lack Expertise. You gain Expertise in those skills.
       text: |
         你從自己已熟練、但還沒有專精的技能中選擇兩項，獲得這兩項技能的專精。
     - level: 10
       name: "不知疲倦 Tireless"
+      nameEn: "Tireless"
+      textEn: |
+        Primal forces now help fuel you on your journeys, granting you the following benefits.
+
+        _Temporary Hit Points._ As a Magic action, you can give yourself a number of Temporary Hit Points equal to 1d8 plus your Wisdom modifier (minimum of 1). You can use this action a number of times equal to your Wisdom modifier (minimum of once), and you regain all expended uses when you finish a Long Rest.
+
+        _Decrease Exhaustion._ Whenever you finish a Short Rest, your Exhaustion level, if any, decreases by 1.
       text: |
         現在，原初力量會在旅途中幫你補充精力，讓你獲得下列好處。
 
@@ -490,25 +681,43 @@ srd:
         _減少力竭 Decrease Exhaustion。_ 每當你完成短休，你的力竭等級（如果有）就減少 1。
     - level: 13
       name: "頑強追獵 Relentless Hunter"
+      nameEn: "Relentless Hunter"
+      textEn: |
+        Taking damage can't break your Concentration on _Hunter's Mark_.
       text: |
         受到傷害不會中斷你對_獵人印記_的專注。
     - level: 14
       name: "自然帷幕 Nature's Veil"
+      nameEn: "Nature's Veil"
+      textEn: |
+        You invoke spirits of nature to magically hide yourself. As a Bonus Action, you can give yourself the Invisible condition until the end of your next turn. You can use this feature a number of times equal to your Wisdom modifier (minimum of once), and you regain all expended uses when you finish a Long Rest.
       text: |
         你呼喚自然精魂，用魔法把自己藏起來。你可以用附贈動作讓自己陷入隱形狀態，直到你的下個回合結束。你可以使用這項特性的次數等於你的感知調整值（至少 1 次）；完成長休時，你恢復所有已消耗的使用次數。
     - level: 17
       name: "精準追獵 Precise Hunter"
+      nameEn: "Precise Hunter"
+      textEn: |
+        You have Advantage on attack rolls against the creature currently marked by your _Hunter's Mark_.
       text: |
         你對目前被你的_獵人印記_標記的生物進行攻擊檢定時，具有優勢。
     - level: 18
       name: "野性知覺 Feral Senses"
+      nameEn: "Feral Senses"
+      textEn: |
+        Your connection to the forces of nature grants you Blindsight with a range of 30 feet.
       text: |
         你與自然的力量之間的連結，賦予你範圍 30 呎的盲視。
     - level: 19
       name: "傳奇恩惠 Epic Boon"
+      nameEn: "Epic Boon"
+      textEn: |
+        You gain an Epic Boon feat (see "Feats") or another feat of your choice for which you qualify. Boon of Dimensional Travel is recommended.
       text: |
         你獲得一個傳奇恩惠專長（見「專長」），或另選一個你符合條件的專長。建議選擇[[次元旅行恩惠]]。
     - level: 20
       name: "宿敵剋星 Foe Slayer"
+      nameEn: "Foe Slayer"
+      textEn: |
+        The damage die of your _Hunter's Mark_ is a d10 rather than a d6.
       text: |
         你的_獵人印記_的傷害骰是 d10，而不是 d6。

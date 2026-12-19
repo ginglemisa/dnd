@@ -378,8 +378,14 @@
   padding-top: 0;
 }
 
-#class-abilities-panel .class-subclass-intro {
-  margin-bottom: 1rem;
+#class-abilities-panel[data-subclass-filter] .class-subclass-suffix {
+  display: none;
+}
+
+.class-subclass-intro h3 small {
+  margin-left: 0.5rem;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
 }
 
 /* 「特性」頁籤的職業頁籤列（兼職 C3-a）：外觀同等級列的格子，在等級列上面；每格「職業名 等級」一行。
@@ -622,15 +628,26 @@
   text-transform: uppercase;
 }
 
-/* 職業頁「網站版｜SRD 版」（class-features-ui.js，只有內容檔有 srd 區塊的職業）：開關在標題列右側、標題下方分隔線之上，
-   外觀沿用法術詳情的文字頁籤（.spell-version__tabs，tabletop.css）；放不下時自成一行，仍靠右。 */
 .character-feature-title > .class-version-switch {
   margin: 0 0 0 auto;
   align-self: center;
 }
 
+/* 窄螢幕讓職業名與版本切換同行。沒有版本可切換時保留英文名。 */
+@media (max-width: 27rem) {
+  .character-feature-title:has(> .class-version-switch) > .character-feature-title__en {
+    display: none;
+  }
+}
+
+@media (max-width: 22rem) {
+  .character-feature-title > .class-version-switch {
+    gap: 0.1em;
+  }
+}
+
 /* 職業頁標題下的一行（兼職 C3，class-features-ui.js 的 renderClassViewRows）：在標題雙底線上面，算標題的一部分（B10）。
-   左邊「子職：…」（有自創子職的角色職業才是下拉，寬度照選著的名稱，B19／C9），右邊按鈕靠右、對齊「網站版｜SRD 版」，
+   左邊「子職：…」（有多項子職才是下拉，寬度照選著的名稱，B19／C9），右邊按鈕靠右、對齊「網站版｜譯文｜原文」，
    放不下時換到下一行仍靠右。文字、下拉、按鈕都是 36px 高。 */
 .character-feature-panel > .character-feature-title.has-class-view-row {
   margin-bottom: 0;
@@ -689,6 +706,17 @@
   font-size: var(--fs-sm);
   font-weight: 800;
   line-height: 1.2;
+}
+
+/* 長名稱先縮下拉，始終讓更換動作緊鄰選單。 */
+.class-view-row__subclass [data-class-view-action="apply-subclass"] {
+  flex: none;
+  margin-left: 0.5rem;
+  padding: 0 0.55rem;
+}
+
+.class-view-row__value {
+  overflow-wrap: anywhere;
 }
 
 /* 「選擇職業」「更換職業」「兼職」用強調色，「查看高等級特性」用一般字色（B11）。 */
@@ -797,8 +825,8 @@
   display: none;
 }
 
-/* 角色擁有的職業「職業」頁的「顯示原表格／顯示角色表格」只換網站版：SRD 版時收起。 */
-.character-feature-panel[data-content-version="srd"] [data-class-view-action="creation-table"] {
+/* 角色擁有的職業「職業」頁的「顯示原表格／顯示角色表格」只換網站版：譯文／原文時收起。 */
+.character-feature-panel[data-content-version] [data-class-view-action="creation-table"] {
   display: none;
 }
 
@@ -806,14 +834,14 @@
   display: none;
 }
 
-/* SRD 版顯示時隱藏網站版的輸出區（只限仍在頁籤內時；補齊職業選項視窗借走 #classFeatures 時照常顯示）。 */
-.character-feature-panel[data-content-version="srd"] > .output:not(.class-srd-output) {
+/* 譯文／原文顯示時隱藏網站版的輸出區（只限仍在頁籤內時；補齊職業選項視窗借走 #classFeatures 時照常顯示）。 */
+.character-feature-panel[data-content-version] > .output:not(.class-srd-output) {
   display: none;
 }
 
-/* 附錄頁籤（超魔、魔祈）的 SRD 版：只顯示譯文，勾選摘要與選項卡片留在網站版。
+/* 附錄頁籤（超魔、魔祈）的 譯文／原文：只顯示說明文字，勾選摘要與選項卡片留在網站版。
    整個區塊被「補齊職業選項」視窗借走時不套用，標題列與 SRD 區也不跟著顯示。 */
-.character-features > .character-feature-panel[data-content-version="srd"] > :is(.selection-summary, .feature-choice-disclosure) {
+.character-features > .character-feature-panel[data-content-version] > :is(.selection-summary, .feature-choice-disclosure) {
   display: none;
 }
 

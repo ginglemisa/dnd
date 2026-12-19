@@ -2589,7 +2589,10 @@ async function verifyPageSwipe(browser, url) {
         return true;
       };
       // 內容短的頁籤（例如還沒選背景）視窗也會變矮，所以只留一點邊距。
-      for (let y = rect.top + 12; y < rect.bottom - 12; y += 6) if (plain(x0, y) && plain(x1, y)) return y;
+      // Chromium 會將貼近按鈕邊界的觸控吸附到按鈕，起手點上下也須避開操作區。
+      for (let y = rect.top + 12; y < rect.bottom - 12; y += 6) {
+        if ([-10, 0, 10].every(offset => plain(x0, y + offset) && plain(x1, y + offset))) return y;
+      }
       return null;
     }, [right, left]);
     assert.equal((await feature()).touchAction, "pan-y pinch-zoom", "the dialog body leaves horizontal drags to the swipe");
@@ -3944,7 +3947,7 @@ async function verifyClassViewRow(browser, url) {
     await action("creation", "choose").click();
     const ritual = dialog("選擇職業");
     await ritual.waitFor();
-    assert.equal(await ritual.locator(".class-ritual__note").textContent(), "角色職業會設為聖騎士，職業能力可以在「特性」頁籤查看與選擇。");
+    assert.equal(await ritual.locator(".class-ritual__note").textContent(), "選擇聖騎士職業，可在特性頁籤查看並選擇能力。");
     assert.equal(await ritual.locator(".class-ritual-stage").count(), 0, "reduced motion has no stage");
     await ritual.getByRole("button", { name: "成為聖騎士", exact: true }).click();
     await ritual.waitFor({ state: "detached" });
@@ -3980,7 +3983,7 @@ async function verifyClassViewRow(browser, url) {
     assert.equal(await rowText("creation"), "子職：塑能師更換職業：法師");
     await action("creation", "change").click();
     await ritual.waitFor();
-    assert.equal(await ritual.locator(".class-ritual__note").textContent(), "職業將由聖騎士切換為法師，可於「特性」頁籤查看及選擇職業能力。原有職業選項將保留，切回時自動還原。");
+    assert.equal(await ritual.locator(".class-ritual__note").textContent(), "職業將由聖騎士變更為法師，可至特性頁籤查看能力。");
     await ritual.getByRole("button", { name: "取消", exact: true }).click();
     await ritual.waitFor({ state: "detached" });
     assert.equal(await page.inputValue("#class"), "paladin", "cancel keeps the class");
@@ -4167,6 +4170,12 @@ async function verifyClassRitualAnimation(browser, url) {
     const playing = page.locator('.class-ritual-stage[data-ritual-state="playing"]');
     await openRitual("paladin");
     await playing.waitFor();
+    const paladinWords = ["征服", "正義", "榮耀", "懲惡揚善", "奉獻", "救贖", "守望"];
+    const columns = () => stage.locator(".class-ritual-depth > div").evaluateAll(nodes =>
+      nodes.sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)
+        .map(node => node.textContent.split("　")[0]));
+    const mobile = await columns();
+    assert.deepEqual(mobile, mobile.length === 5 ? paladinWords.slice(1, -1) : paladinWords);
     assert.equal(await page.locator(".class-ritual__opening").isVisible(), true, "the opening line shows from the start");
     assert.equal(await page.getByRole("button", { name: "成為聖騎士", exact: true }).isEnabled(), true, "confirm does not wait for the animation");
     await stage.click();
@@ -4174,6 +4183,27 @@ async function verifyClassRitualAnimation(browser, url) {
     await page.getByRole("button", { name: "取消", exact: true }).click();
     await page.locator(".app-dialog .class-ritual").waitFor({ state: "detached" });
     assert.equal(await page.locator("#class").inputValue(), "", "cancel keeps the class unset");
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await openRitual("paladin");
+    await playing.waitFor();
+    assert.deepEqual(await columns(), paladinWords);
+    await page.getByRole("button", { name: "取消", exact: true }).click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openRitual("druid");
+    await page.waitForFunction(() => document.querySelector(".class-ritual-orbit g")?.getAttribute("transform")?.startsWith("rotate(-"));
+    await page.getByRole("button", { name: "取消", exact: true }).click();
+    await openRitual("fighter");
+    assert.equal(await page.locator(".class-ritual__opening").textContent(), "你練武多年，才終於削下師父的一片衣襟。");
+    // 兩次得手的暗示都讓末字單獨留在畫面，接著能從頭重播。
+    for (const word of ["得手", "慢半拍"]) {
+      await page.waitForFunction(word => {
+        const [first, second, last] = document.querySelectorAll(".class-ritual-stamp");
+        return last?.textContent === word && last.style.opacity === "1" &&
+          first.style.opacity === "0" && second.style.opacity === "0";
+      }, word);
+    }
+    await stage.getByText("上步", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "取消", exact: true }).click();
     await openRitual("warlock");
     await playing.waitFor();
     await page.getByRole("button", { name: "成為契術師", exact: true }).click();
@@ -4439,7 +4469,7 @@ async function verifyCharacterFeatures(browser, url) {
     // 兼職 C3：點職業圖示只換正在看的職業，不改角色（使用者 12-02 第 6 點）；看別的職業時畫只有文字的版本。
     await pickerOptions("class").filter({ hasText: "法" }).click();
     assert.equal(await page.locator("#class").inputValue(), "rogue", "picker only changes the viewed class");
-    // 法師有 SRD 版後，標題列尾端多了「網站版｜SRD 版」開關：只比對職業名稱的兩個部分。
+    // 標題列另有規則對照入口，只比對職業名稱。
     assert.deepEqual(await modal.locator('#class-creation-panel [data-feature-title="class"] :is(.character-feature-title__name, .character-feature-title__en)').allTextContents(), ["法師", "Wizard"], "table panel title follows the viewed class");
     assert.equal(await picker.locator('[data-feature-picker="class"] [aria-pressed="true"]').getAttribute("aria-label"), "法師");
     assert.deepEqual([await modal.locator("#classCreationInfo").isVisible(), await modal.locator("#classCharacterTable").isVisible()], [false, false], "the starting class table is hidden while viewing another class");
@@ -4678,7 +4708,7 @@ async function verifyCharacterFeatures(browser, url) {
 }
 
 // Reminders whose fields are rebuilt in the abilities dialog, span several selects, or are a single select.
-// 職業頁「網站版｜SRD 版」：只有寫了 SRD 譯文的職業（野蠻人）在標題列右側顯示切換；SRD 版延遲載入，等級篩選與網站版相同。
+// 規則對照依職業、子職及目前等級顯示，原頁表格、選項和能力均留在原位。
 async function verifyClassSrdVersion(browser, url) {
   const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
   const modal = page.locator("#character-features-modal");
@@ -4723,19 +4753,22 @@ async function verifyClassSrdVersion(browser, url) {
     await modal.locator(".app-dialog__close").click();
     await setSrdClasses(srdClassList);
 
-    // 野蠻人：網站版內容維持原樣，SRD 譯文尚未載入。
+    // 野蠻人：網站版內容維持原樣，SRD 譯文與原文尚未載入。
     await set("class", "barbarian");
     await set("level", "");
     const siteFeatures = await page.locator("#classFeatures").innerHTML();
     const siteCreation = await page.locator("#classCreationInfo").innerHTML();
     const state = await page.evaluate(() => collectStateObject());
     assert.equal(await page.evaluate(() => typeof globalThis.classSrdText), "undefined", "SRD text loads lazily");
-    for (const width of [1280, 390, 320]) {
+    assert.equal(await page.evaluate(() => typeof globalThis.classSrdTextEn), "undefined");
+    for (const width of [1280, 414, 360, 320]) {
       await page.setViewportSize({ width, height: 900 });
       await page.evaluate(() => openCharacterFeatures("class"));
       for (const tab of ["creation", "class"]) {
         await showTab(tab);
         assert.equal(await pressed(tab), "site", `${tab} tab opens on 網站版`);
+        assert.deepEqual(await modal.locator(`${panels[tab]} .class-version-switch button`).allTextContents(), ["網站版", "譯文", "原文"]);
+        assert.equal(await modal.locator(`${panels[tab]} .class-view-row__select`).count(), 0, "one subclass needs no picker");
         // 開關在標題列最右側、標題下方分隔線之上，不壓到職業名稱。
         const geometry = await modal.locator(`${panels[tab]} > [data-feature-title="class"]`).evaluate(title => {
           const rect = title.getBoundingClientRect();
@@ -4762,7 +4795,9 @@ async function verifyClassSrdVersion(browser, url) {
     }
     const allLevels = await levels("#classFeaturesSrd");
     assert.equal(Math.max(...allLevels), 20);
-    assert.equal(allHeadings.indexOf("20 級：原初勇者 Primal Champion") < allHeadings.indexOf("野蠻人子職：狂戰士道途 Path of the Berserker"), true, "subclass follows the class features");
+    const renderedLevels = await modal.locator("#classFeaturesSrd section[data-feature-level]").evaluateAll(nodes =>
+      nodes.map(section => Number(section.dataset.featureLevel)));
+    assert.deepEqual(renderedLevels, [...renderedLevels].sort((a, b) => a - b), "translated class and subclass features stay in level order");
     assert.equal(await modal.locator("#classFeaturesSrd [data-feature-id], #classFeaturesSrd [id], #classCreationSrd [id]").count(), 0, "SRD text carries no feature ids or controls");
     await showTab("creation");
     assert.equal(await pressed("creation"), "srd", "both tabs share the version");
@@ -4794,6 +4829,33 @@ async function verifyClassSrdVersion(browser, url) {
     assert.equal(await page.locator("#classFeatures").innerHTML(), siteFeatures, "網站版 features are unchanged");
     assert.equal(await page.locator("#classCreationInfo").innerHTML(), siteCreation, "網站版 creation info is unchanged");
     assert.deepEqual(await page.evaluate(() => collectStateObject()), state, "switching versions keeps character data");
+
+    // 原文在同一頁切換，不能新增角色欄位或替換永久控制項。
+    await modal.locator('#class-abilities-panel .class-version-switch [data-spell-version="en"]').click();
+    await modal.locator("#classFeaturesSrd .spell-version__attribution").waitFor();
+    assert.equal(await pressed("class"), "en");
+    assert.match(await modal.locator("#classFeaturesSrd").innerText(), /Path of the Berserker[\s\S]*Frenzy[\s\S]*Primal Champion/);
+    assert.deepEqual(await levels("#classFeaturesSrd"), allLevels);
+    await showTab("creation");
+    assert.match(await modal.locator("#classCreationSrd").innerText(), /Barbarian[\s\S]*Primary Ability[\s\S]*Rage Damage/);
+    assert.equal(await modal.locator("#classCreationSrd .class-feature-table tbody tr").count(), 20);
+    await modal.locator('#class-creation-panel .class-version-switch [data-spell-version="site"]').click();
+    assert.deepEqual(await page.evaluate(() => collectStateObject()), state);
+    const coverage = await page.evaluate(() => {
+      const structure = html => {
+        const template = document.createElement("template");
+        template.innerHTML = html;
+        const nodes = selector => Array.from(template.content.querySelectorAll(selector));
+        return {
+          levels: nodes("section[data-feature-level]").map(section => [section.dataset.featureLevel, section.dataset.subclass || ""]),
+          panels: nodes("[data-class-feature-panel]").map(section => section.dataset.classFeaturePanel),
+          rows: nodes("table").map(table => table.tBodies[0]?.rows.length),
+          fields: nodes("[id], input, textarea, select").length
+        };
+      };
+      return Object.keys(classSrdText).map(id => [id, structure(classSrdText[id]), structure(classSrdTextEn[id])]);
+    });
+    for (const [id, translated, english] of coverage) assert.deepEqual(english, translated, `${id} English sections, subclass, tables and appendices`);
 
     // 施法職業（吟遊詩人）：特性表的「各環階法術位」是兩列表頭（跨欄＋跨列），法術列表以文字表格接在「職業」頁籤尾端。
     await pickClass("bard");
@@ -4984,6 +5046,9 @@ async function verifyClassSrdVersion(browser, url) {
     assert.match(await modal.locator("#metamagicSrd").innerText(), /消耗：1 點術法點[\s\S]*豁免自動成功，而且如果它原本[\s\S]*譯自 SRD 5\.2\.1/, "the sentence split across two source lines is one line again");
     assert.equal(await modal.locator("#metamagicSrd [id], #metamagicSrd input, #metamagicSrd [data-feature-id]").count(), 0, "appendix SRD text carries no ids or controls");
     assert.equal(await pressed("class"), "srd", "all class tabs share the version");
+    await modal.locator('#metamagic-options-section .class-version-switch [data-spell-version="en"]').click();
+    assert.match(await modal.locator("#metamagicSrd").innerText(), /Metamagic Options[\s\S]*Careful Spell[\s\S]*Twinned Spell/);
+    assert.equal(await modal.locator("#metamagic-options-disclosure").isVisible(), false);
     await modal.locator('#metamagic-options-section .class-version-switch [data-spell-version="site"]').click();
     assert.equal(await modal.locator("#metamagic-options-disclosure").isVisible(), true);
     assert.deepEqual(await page.evaluate(() => collectStateObject()), metamagicState, "switching the appendix version keeps character data");
@@ -5028,6 +5093,9 @@ async function verifyClassSrdVersion(browser, url) {
     assert.match(await modal.locator("#invocationsSrd").innerText(), /先決條件：5 級以上契術師、「刃之魔契」祈喚[\s\S]*對目標額外造成 1d8 力場傷害，這個法術位每一環階再加 1d8[\s\S]*譯自 SRD 5\.2\.1/, "the sentence split across two source lines is one line again");
     assert.equal(await modal.locator("#invocationsSrd [id], #invocationsSrd input, #invocationsSrd [data-feature-id]").count(), 0, "appendix SRD text carries no ids or controls");
     assert.equal(await pressed("class"), "srd", "all class tabs share the version");
+    await modal.locator('#eldritch-invocations-section .class-version-switch [data-spell-version="en"]').click();
+    assert.match(await modal.locator("#invocationsSrd").innerText(), /Eldritch Invocation Options[\s\S]*Agonizing Blast[\s\S]*Witch Sight/);
+    assert.equal(await modal.locator("#invocation-options-disclosure").isVisible(), false);
     await modal.locator('#eldritch-invocations-section .class-version-switch [data-spell-version="site"]').click();
     assert.equal(await modal.locator("#invocation-options-disclosure").isVisible(), true);
     assert.deepEqual(await page.evaluate(() => collectStateObject()), invocationState, "switching the appendix version keeps character data");
@@ -5063,6 +5131,10 @@ async function verifyClassSrdVersion(browser, url) {
     assert.deepEqual(await wizardTables.nth(3).locator("tbody tr", { hasText: "魅影之力" }).locator("td").allTextContents(), ["魅影之力", "幻術", "C"]);
     await showTab("class");
 
+    await showTab("creation");
+    await modal.locator('#class-creation-panel .class-version-switch [data-spell-version="en"]').click();
+    assert.match(await modal.locator("#classCreationSrd").innerText(), /Wizard Spell List[\s\S]*True Strike[\s\S]*Wish/);
+    await showTab("class");
     // 換職業回到網站版、沒有 SRD 的職業移除開關；重新開啟視窗也回到網站版。
     // 先換到契術師並切到 SRD 版，再把法師從頁面上的清單拿掉、換成法師。
     await pickClass("warlock");
@@ -5227,7 +5299,7 @@ async function verifyDruidTerrainTable(browser, url) {
   }
 }
 
-// 「特性」頁籤的等級跳轉列：五格依頁面上的段落啟用；等級格點了捲到該區段第一個段落，捲動時亮目前區段；「子職」是只列子職能力的篩選開關；網站版與 SRD 版共用。
+// 等級列與範圍篩選分開，跳轉和對照均保留篩選。
 async function verifyCharacterFeatureLevelNav(browser, url) {
   const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
   const modal = page.locator("#character-features-modal");
@@ -5365,6 +5437,15 @@ async function verifyCharacterFeatureLevelNav(browser, url) {
     assert.deepEqual((await navState()).enabled, ["1-4", "5-10", "11-16", "17-20", "subclass"], "SRD 版 without a level enables every range");
     await button("11-16").click();
     assert.deepEqual(await landed("classFeaturesSrd"), { level: 11, subclass: null, srdTitle: false }, "11–16 jumps to the first level-11 SRD feature");
+    const versionAt = async version => {
+      await modal.locator(`#class-abilities-panel .class-version-switch [data-spell-version="${version}"]`).evaluate(button => button.click());
+      await page.waitForFunction(() => document.querySelector('[data-level-nav="11-16"]').getAttribute("aria-current") === "location");
+      const active = await landed(version === "site" ? "classFeatures" : "classFeaturesSrd");
+      assert.equal(active?.level, 11, `switching to ${version} keeps the current feature`);
+    };
+    await versionAt("en");
+    await versionAt("site");
+    await versionAt("srd");
     await button("17-20").click();
     assert.equal((await navState()).current, "17-20", "the clicked range stays lit even when the last section cannot reach the top");
     // SRD 版的篩選：從子職標題開始，只列子職段落；換回網站版、再換回 SRD 版時都維持篩選。
@@ -7954,12 +8035,17 @@ function createSubclassFixture() {
   const { loadContent } = require("./tools/class-content/load");
   const { renderPrivateData } = require("./tools/class-content/site-data");
   const { classes } = loadContent({ packs: ["srd"] });
+  const privateClass = classes.get("barbarian");
+  privateClass.pack = "private";
+  privateClass.features.find(feature => feature.id).reference = { body: "職業對照測試。" };
+  privateClass.features.push({ id: "barbarian-test-note", level: 5, text: "無標題網站段落。", referenceEn: { body: "Supplement without a heading." } });
   classes.get("cleric").subclasses.push({ id: "test", class: "cleric", name: "測試領域", shortName: "測試", pack: "private", file: "test",
     reference: { body: "測試領域\n副標\n\n測試介紹。" }, referenceEn: { body: "Test Domain" }, features: [
     { id: "cleric-test-domain-spells", level: 3, name: "測試領域法術", spells: [{ id: "shield" }, { id: "misty-step", level: 5 }], text: "測試領域：始終準備護盾術。\n",
       reference: { body: "測試譯文。" }, referenceEn: { body: "Test text." } },
     { id: "cleric-test-choice", level: 3, name: "測試選擇", choose: 1, text: "選擇 1 項。\n",
-      options: [{ id: "cleric-test-choice-a", name: "甲", text: "甲。" }, { id: "cleric-test-choice-b", name: "乙", text: "乙。" }] }
+      options: [{ id: "cleric-test-choice-a", name: "甲", text: "甲。" }, { id: "cleric-test-choice-b", name: "乙", text: "乙。" }] },
+    { id: "cleric-test-high", level: 17, name: "高等測試", text: "高等測試。", reference: { body: "高等譯文。" }, referenceEn: { body: "High level test." } }
   ] });
   return renderPrivateData(classes);
 }
@@ -8027,7 +8113,7 @@ async function verifySubclassSelection(browser, url) {
     value: document.getElementById("subclass").value,
     options: Array.from(document.getElementById("subclass").options, option => option.value),
     visible: !document.getElementById("subclass-control").classList.contains("is-hidden"),
-    sections: Array.from(document.querySelectorAll("#classFeatures section[data-subclass]"), section => section.dataset.featureId),
+    sections: Array.from(document.querySelectorAll("#classFeatures section[data-subclass][data-feature-id]"), section => section.dataset.featureId),
     spells: SpellManagement.getEntries().filter(entry => entry.spellSource === "subclass").map(entry => entry.sourceKey)
   }));
   const single = await newUiPage(browser);
@@ -8053,6 +8139,20 @@ async function verifySubclassSelection(browser, url) {
   try {
     await withFixture(page);
     await open(page);
+    await page.evaluate(blank => {
+      classSrdClasses.splice(classSrdClasses.indexOf("barbarian"), 1);
+      applyStateObject({ ...blank, class: "barbarian", level: "5" });
+      openCharacterFeatures("class");
+    }, blank);
+    const panel = page.locator("#class-abilities-panel");
+    const version = id => panel.locator('.class-version-switch [data-spell-version="' + id + '"]').click();
+    const reader = panel.locator("#classFeaturesSrd");
+    await version("srd");
+    assert.match(await reader.innerText(), /職業對照測試/);
+    await version("en");
+    assert.match(await reader.innerText(), /職業對照測試[\s\S]*Supplement without a heading/);
+    await version("site");
+    await page.keyboard.press("Escape");
     await page.evaluate(blank => applyStateObject({ ...blank, class: "cleric", level: "2" }), blank);
     assert.equal((await state(page)).visible, false, "the select waits for the subclass level");
     await page.evaluate(blank => applyStateObject({ ...blank, class: "cleric", level: "6" }), blank);
@@ -8060,20 +8160,64 @@ async function verifySubclassSelection(browser, url) {
     assert.deepEqual([current.value, current.options, current.visible], ["life", ["life", "test"], true], "two subclasses show the select with the default first");
     await assertSubclassNotice(page, "生命領域", true);
     assert.ok(current.sections.includes("cleric-blessed-healer") && !current.sections.includes("cleric-test-choice"));
-    await page.locator("#subclass").selectOption("test");
+    await page.setViewportSize({ width: 320, height: 780 });
+    await page.evaluate(() => openCharacterFeatures("class"));
+    const browse = panel.locator(".class-view-row__select");
+    const apply = panel.locator('[data-class-view-action="apply-subclass"]');
+    const preview = panel.locator("#classViewFeatures");
+    const beforePreview = await page.evaluate(() => collectStateObject());
+    assert.equal(await apply.count(), 0);
+    await browse.selectOption("test");
+    assert.equal(await apply.innerText(), "更換子職");
+    assert.equal(await panel.locator("#classFeatures").isVisible(), false);
+    assert.match(await preview.innerText(), /測試介紹[\s\S]*甲[\s\S]*乙[\s\S]*高等測試/);
+    assert.equal(await preview.locator("input, select, textarea").count(), 0);
+    assert.deepEqual(await page.evaluate(() => collectStateObject()), beforePreview);
+    await version("srd");
+    await reader.locator(".spell-version__attribution").waitFor();
+    assert.match(await reader.innerText(), /施法[\s\S]*測試介紹[\s\S]*測試譯文[\s\S]*高等譯文/);
+    assert.doesNotMatch(await reader.innerText(), /生命門徒|祝福醫者/);
+    await version("en");
+    assert.match(await reader.innerText(), /Spellcasting[\s\S]*Test Domain[\s\S]*Test text\.[\s\S]*甲[\s\S]*乙[\s\S]*High level test/);
+    assert.doesNotMatch(await reader.innerText(), /Blessed Healer|Divine Intervention/);
+    assert.equal(await reader.locator("input, select, textarea, .spell-version__tab").count(), 0);
+    assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth));
+    await browse.selectOption("life");
+    assert.equal(await apply.count(), 0);
+    assert.match(await reader.innerText(), /Blessed Healer/);
+    await browse.selectOption("test");
+    await page.keyboard.press("Escape");
+    assert.deepEqual(await page.evaluate(() => collectStateObject()), beforePreview);
+    await page.evaluate(() => openCharacterFeatures("class"));
+    assert.equal(await browse.inputValue(), "life");
+    await version("site");
+    await browse.selectOption("test");
+    await apply.click();
+    assert.equal(await apply.count(), 0);
+    await page.waitForFunction(() => document.getElementById("subclass").value === "test");
     await assertSubclassNotice(page, "生命領域", true);
     current = await state(page);
     assert.deepEqual(current.sections, ["cleric-test-domain-spells", "cleric-test-choice"], "the class page shows only the selected subclass");
     const first = page.locator('#classFeatures section[data-feature-id="cleric-test-domain-spells"]');
-    assert.deepEqual(await first.locator(".spell-version__tab").allTextContents(), ["PHB", "原文", "網站版", "PHB", "原文"]);
+    assert.equal(await first.locator(".spell-version__tab").count(), 0);
     assert.doesNotMatch(await first.textContent(), /子職簡介/u);
-    assert.deepEqual(await first.locator(".class-subclass-intro .spell-version__srd-body p").allTextContents(),
-      ["副標", "測試介紹。", "Test Domain"], "only the duplicate translated name is omitted");
+    assert.deepEqual(await page.locator("#classFeatures .class-subclass-intro .spell-version__srd-body p").allTextContents(),
+      ["副標", "測試介紹。"], "only the duplicate translated name is omitted");
+    await page.locator('[data-level-nav="subclass"]').click();
+    await version("en");
+    assert.match(await reader.innerText(), /Test Domain[\s\S]*Test text/);
+    assert.doesNotMatch(await reader.innerText(), /Spellcasting|Blessed Healer/);
+    await version("srd");
+    assert.match(await reader.innerText(), /測試介紹[\s\S]*測試譯文/);
+    assert.doesNotMatch(await reader.innerText(), /施法/);
+    await version("site");
+    assert.equal(await first.isVisible(), true);
+    await page.keyboard.press("Escape");
     assert.deepEqual(current.spells, ["subclass-cleric-測試領域-1-shield-0", "subclass-cleric-測試領域-2-misty-step-1"], "subclass spells follow the selected subclass");
     assert.equal(await page.locator("#classCreationInfo .class-feature-table tbody tr:nth-child(6) td:nth-child(3)").textContent(), "-", "the table drops subclass features the subclass lacks");
     assert.ok(await page.evaluate(() => getClassFeatureChoiceIssues().some(issue => issue.message === "牧師測試選擇尚未選擇。")), "the selected subclass's options are reminded");
     assert.deepEqual(await page.evaluate(() => getClassFeatureRules("cleric").filter(feature => feature.subclass).map(feature => feature.id)),
-      ["cleric-test-domain-spells", "cleric-test-choice"], "tabletop and PDF features follow the selected subclass");
+      ["cleric-test-domain-spells", "cleric-test-choice", "cleric-test-high"], "tabletop and PDF features follow the selected subclass");
     assert.equal(await page.evaluate(() => getSelectedSubclass("cleric").name), "測試領域");
 
     // Autosave restores the subclass; old data without the field uses the default; an unknown subclass falls back with a warning.
@@ -8098,7 +8242,38 @@ async function verifySubclassSelection(browser, url) {
       const sharedUrl = new URL(url); sharedUrl.searchParams.set("analytics", "owner"); sharedUrl.hash = hash;
       await open(shared, sharedUrl.href);
       assert.deepEqual(await shared.evaluate(() => [window.SHARE_MODE, document.getElementById("subclass").value, document.getElementById("subclass").disabled]), [true, "test", true], "share restores and locks the subclass");
+      await shared.evaluate(() => openCharacterFeatures("class"));
+      await shared.locator('#class-abilities-panel .class-view-row__select').selectOption("life");
+      assert.equal(await shared.locator('#class-abilities-panel [data-class-view-action="apply-subclass"]').count(), 0);
+      assert.equal(await shared.locator('#classViewFeatures [data-subclass="life"]').first().isVisible(), true);
+      await shared.keyboard.press("Escape");
+      assert.equal(await shared.inputValue("#subclass"), "test");
     } finally { await shared.close(); }
+    // 只有目前子職才有選項庫。預覽別的子職時，說明文字仍包含原本下拉選單的選項。
+    const warlock = optionLibraryCharacter();
+    warlock.__userContent.subclasses = [{ id: "user-sc-star0001", class: "warlock", name: "星辰宗主", shortName: "星辰",
+      featureSeq: 1, features: [{ n: 1, level: 3, name: "星光", text: "星光照耀。" }] }];
+    await page.evaluate(async character => {
+      await applyWorkspaceCharacterWithLibrary(character);
+      openCharacterFeatures("class");
+    }, warlock);
+    const filter = page.locator('[data-level-nav="subclass"]');
+    const library = page.locator('[data-option-library-nav="user-ol-mark0002"]');
+    await filter.click();
+    await library.click();
+    await filter.click();
+    assert.equal(await filter.getAttribute("aria-pressed"), "true");
+    await browse.selectOption("user-sc-star0001");
+    assert.equal(await library.isVisible(), false);
+    await browse.selectOption("fiend");
+    assert.equal(await library.isVisible(), true);
+    await browse.selectOption("user-sc-star0001");
+    await apply.click();
+    await browse.selectOption("fiend");
+    const resilience = preview.locator('[data-view-feature-id="warlock-fiendish-resilience"]');
+    assert.match(await resilience.innerText(), /強酸、鈍擊、冷凍、火焰、閃電、黯蝕、穿刺、毒素、心靈、光耀、揮砍、雷鳴/);
+    assert.equal(await resilience.locator("select").count(), 0);
+    await page.keyboard.press("Escape");
     console.log("Subclass selection: single-subclass default, select visibility, class page/spells/reminders/features, autosave, missing and unknown fields and share lock passed.");
   } finally { await page.close(); }
 }
@@ -11967,12 +12142,28 @@ async function verifyUserSubclassOptions(browser, url) {
       UserContent.isValidPickState({ __userContentPicks: { "user-sc-rustopt1-f1": { options: ["user-sc-rustopt1-f1-o9"] } } })]),
     [true, false, false, false, false, true], "option picks must be option IDs of that feature; options that are gone are kept");
 
+    const previewCharacter = userSubclassOptionCharacter({ subclass: "champion", __userContentPicks: {} });
+    previewCharacter.__userContent.subclasses[0].features[3].modeCondition = { feature: 1, options: [1] };
+    await page.evaluate(async state => {
+      await applyWorkspaceCharacterWithLibrary(state);
+      openCharacterFeatures("class");
+    }, previewCharacter);
+    await page.locator("#class-abilities-panel .class-view-row__select").selectOption(sc);
+    const previewText = page.locator("#classViewFeatures");
+    assert.match(await previewText.innerText(), /選 1 項・短休或長休後可以換/);
+    assert.match(await previewText.innerText(), /依「戰技數」決定項數・升級時可以換/);
+    assert.match(await previewText.innerText(), /在「鏽紋刻印」選擇「灼鏽」時生效/);
+    assert.match(await previewText.innerText(), /灼鏽[\s\S]*寒鏽[\s\S]*冷凍傷害[\s\S]*雷鏽[\s\S]*擊退斬[\s\S]*推開 10 呎/);
+    assert.equal(await previewText.locator("input, select, textarea, img").count(), 0);
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator("#subclass").inputValue(), "champion");
     await page.evaluate(async state => { await applyWorkspaceCharacterWithLibrary(state); await saveAllFields(); }, userSubclassOptionCharacter());
     await assertSubclassNotice(page, "勇士", true);
     await page.evaluate(() => openCharacterFeatures("class"));
     assert.doesNotMatch(await page.locator("#classFeatures").innerText(), /基本規則僅提供/u);
     await page.locator('[data-level-nav="subclass"]').click();
     assert.equal(await page.locator("#classFeatures .user-subclass-intro").evaluate(node => getComputedStyle(node).borderTopWidth), "0px");
+    assert.equal(await page.locator("#class-abilities-panel .class-version-switch").isVisible(), false);
     await page.locator('#class-abilities-panel [data-class-view-action="high"]').click();
     assert.equal(await page.locator("#classFeaturesHigh").isVisible(), false, "no empty box after the last custom subclass feature");
     await page.keyboard.press("Escape");
@@ -19809,7 +20000,7 @@ async function verifyTabLock(browser, url) {
 
 async function main() {
   const sections = new Set(process.argv.slice(2));
-  for (const flag of sections) assert(["--guides-only", "--appearance-only", "--dialogs-only", "--creatures-only", "--gestures-only", "--journal-only", "--pdf-only", "--pdf-fields-only", "--data-only", "--character-fields-only", "--character-safety-only", "--first-load-only", "--library-limits-only", "--work-names-only", "--user-items-only", "--fixed-bonuses-only", "--share-only", "--subclass-only", "--subclass-resources-only", "--multiclass-only", "--tab-lock-only", "--offline-cache-only", "--action-upgrades-only", "--hints-only"].includes(flag), `Unknown option: ${flag}`);
+  for (const flag of sections) assert(["--class-reader-only", "--guides-only", "--appearance-only", "--dialogs-only", "--creatures-only", "--gestures-only", "--journal-only", "--pdf-only", "--pdf-fields-only", "--data-only", "--character-fields-only", "--character-safety-only", "--first-load-only", "--library-limits-only", "--work-names-only", "--user-items-only", "--fixed-bonuses-only", "--share-only", "--subclass-only", "--subclass-resources-only", "--multiclass-only", "--tab-lock-only", "--offline-cache-only", "--action-upgrades-only", "--hints-only"].includes(flag), `Unknown option: ${flag}`);
   assert(sections.size <= 1, "Choose at most one UI section");
   const all = sections.size === 0;
   const html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
@@ -19895,6 +20086,14 @@ async function main() {
       await verifyUserClassOptions(browser, url);
       await verifyOptionLibraries(browser, url);
       await verifyUserItems(browser, url);
+    }
+    if (sections.has("--class-reader-only")) {
+      await verifySubclassSelection(browser, url);
+      await verifyCharacterFeatureLevelNav(browser, url);
+      await verifyClassSrdVersion(browser, url);
+      await verifyClassFeatureTableJumps(browser, url);
+      await verifyClassViewRow(browser, url);
+      await verifyClassRitualAnimation(browser, url);
     }
     if (sections.has("--subclass-only")) {
       await verifyUserSubclassCasting(browser, url);

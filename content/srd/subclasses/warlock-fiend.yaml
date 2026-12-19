@@ -125,17 +125,37 @@ features:
       - **使用次數：**使用後須完成長休才能再次使用，也可消耗 1 個契約魔法法術位恢復使用次數（無須動作）。
 srd:
   title: "契術師子職：邪魔宗主 Fiend Patron"
+  titleEn: "Warlock Subclass: Fiend Patron"
   intro: |
     _與下層位面訂下交易_
 
     你的契約從下層位面汲取力量，那裡是沉淪之境。你可能和一位惡魔領主、一位大魔鬼，或另一個格外強大的邪魔談成交易。這位宗主的圖謀是邪惡的——腐化或毀滅萬物，最終連你也不例外——而你會走上什麼樣的道路，就看你奮力對抗這些圖謀到什麼程度。
+  introEn: |
+    _Make a Deal with the Lower Planes_
+
+    Your pact draws on the Lower Planes, the realms of perdition. You might forge a bargain with a demon lord, an archdevil, or another fiend that is especially mighty. That patron's aims are evil—the corruption or destruction of all things, ultimately including you—and your path is defined by the extent to which you strive against those aims.
   features:
     - level: 3
       name: "黑暗之賜 Dark One's Blessing"
+      nameEn: "Dark One's Blessing"
+      textEn: |
+        When you reduce an enemy to 0 Hit Points, you gain Temporary Hit Points equal to your Charisma modifier plus your Warlock level (minimum of 1 Temporary Hit Point). You also gain this benefit if someone else reduces an enemy within 10 feet of you to 0 Hit Points.
       text: |
         你把一個敵人的生命值降到 0 時，獲得臨時生命值，數量等於你的魅力調整值加上你的契術師等級（至少 1 點臨時生命值）。如果是其他人把你 10 呎內一個敵人的生命值降到 0，你也獲得這項好處。
     - level: 3
       name: "邪魔法術 Fiend Spells"
+      nameEn: "Fiend Spells"
+      textEn: |
+        The magic of your patron ensures you always have certain spells ready; when you reach a Warlock level specified in the Fiend Spells table, you thereafter always have the listed spells prepared.
+
+        **Fiend Spells**
+
+        | Warlock Level | Spells |
+        | --- | --- |
+        | 3 | Burning Hands, Command, Scorching Ray, Suggestion |
+        | 5 | Fireball, Stinking Cloud |
+        | 7 | Fire Shield, Wall of Fire |
+        | 9 | Geas, Insect Plague |
       text: |
         你宗主的魔力，確保你始終備妥某些法術；你達到「邪魔法術」表中指定的契術師等級後，從此始終準備著表中該等級列出的法術。
 
@@ -149,16 +169,29 @@ srd:
         | 9 | 指使術、飛蝗成災 |
     - level: 6
       name: "黑暗強運 Dark One's Own Luck"
+      nameEn: "Dark One's Own Luck"
+      textEn: |
+        You can call on your fiendish patron to alter fate in your favor. When you make an ability check or a saving throw, you can use this feature to add 1d10 to your roll. You can do so after seeing the roll but before any of the roll's effects occur.
+
+        You can use this feature a number of times equal to your Charisma modifier (minimum of once), but you can use it no more than once per roll. You regain all expended uses when you finish a Long Rest.
       text: |
         你可以呼喚你的邪魔宗主，改變命運，讓它對你有利。你進行屬性檢定或豁免時，可以使用這項特性，把 1d10 加到這次擲骰上。你可以在看到擲骰結果之後、這次擲骰的任何效果發生之前這麼做。
 
         你可以使用這項特性的次數等於你的魅力調整值（至少 1 次），但同一次擲骰最多只能使用一次。完成長休時，你恢復所有已消耗的使用次數。
     - level: 10
       name: "邪魔淬體 Fiendish Resilience"
+      nameEn: "Fiendish Resilience"
+      textEn: |
+        Choose one damage type, other than Force, whenever you finish a Short or Long Rest. You have Resistance to that damage type until you choose a different one with this feature.
       text: |
         每當你完成短休或長休，選擇一種力場以外的傷害類型。你對這種傷害類型具有抗性，直到你用這項特性另選一種為止。
     - level: 14
       name: "打入地獄 Hurl Through Hell"
+      nameEn: "Hurl Through Hell"
+      textEn: |
+        Once per turn when you hit a creature with an attack roll, you can try to instantly transport the target through the Lower Planes. The target must succeed on a Charisma saving throw against your spell save DC, or the target disappears and hurtles through a nightmare landscape. The target takes 8d10 Psychic damage if it isn't a Fiend, and it has the Incapacitated condition until the end of your next turn, when it returns to the space it previously occupied or the nearest unoccupied space.
+
+        Once you use this feature, you can't use it again until you finish a Long Rest unless you expend a Pact Magic spell slot (no action required) to restore your use of it.
       text: |
         每回合一次，你用攻擊檢定命中一個生物時，可以嘗試瞬間傳送目標，讓它穿越下層位面。目標必須成功通過對抗你法術豁免 DC 的魅力豁免，否則它會消失，在一片噩夢般的景象中疾飛而過。目標如果不是邪魔，就受到 8d10 心靈傷害；而且目標陷入失能狀態，直到你的下個回合結束，那時它會回到原本佔據的空間，或最近的未被佔據空間。
 

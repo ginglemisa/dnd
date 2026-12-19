@@ -2928,7 +2928,7 @@ button.user-reference-picker__result {
   display: contents;
 }
 
-/* 職業頁的自訂子職段落：標題後的「自創」小標、「給予：」一行、找不到的自訂子職的說明、SRD 版的一行提示。
+/* 職業頁的自訂子職段落：標題後的「自創」小標、「給予：」一行、找不到的自訂子職的說明。
    「自創」小標（職業頁段落、祈喚／超魔法卡片與摘要、跑團超魔法）只在分享頁顯示（規劃 21.24），一般頁面只寫名稱。 */
 :root:not(.is-share-mode) .content-user-tag {
   display: none;
@@ -3164,12 +3164,6 @@ button.user-reference-picker__result {
   font-size: var(--fs-sm);
   font-weight: 700;
   line-height: 1.5;
-}
-
-.class-srd-user-subclass__note {
-  color: var(--text-muted);
-  font-size: var(--fs-sm);
-  font-weight: 700;
 }
 
 /* 跑團說明區：自訂專長按鈕的「擲骰：…」。 */
@@ -6541,10 +6535,6 @@ html.app-dialog-open {
 }
 .option-library-instance:has(.option-library-instance__pick) {
   flex-wrap: wrap;
-}
-/* #8：選項庫的頁籤不顯示「網站版｜SRD 版」 */
-.option-library-panel .class-version-switch {
-  display: none;
 }
 /* #9：掛子職的庫的標題（庫名＋灰字子職） */
 .option-library__title--owner {

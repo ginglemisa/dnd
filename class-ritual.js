@@ -72,7 +72,7 @@
     };
   }
 
-  // 聖騎士：15 Depth columns（遠近直書）。中間「懲惡揚善」從上方滑下、0.9 秒定位後不動；左右各 3 欄美德字眼（出自聖騎士內容檔）
+  // 聖騎士：15 Depth columns（遠近直書）。中間「懲惡揚善」從上方滑下、0.9 秒定位後不動；左右各 3 欄文字
   // 上下流動、方向交錯、越外面越小越淡越慢，視窗開著就一直流（使用者 12-02：循環播放）。舞台太矮（最外欄的字小於 10px）時拿掉最外那兩欄。
   // speed 是每秒流過幾個字。
   const PALADIN_COLUMNS = Object.freeze([
@@ -267,7 +267,7 @@
     };
   }
 
-  // 德魯伊：35 Orbit ring（環繞）。中央「萬物共生」，外圈一句繞著轉（每 12 秒一圈）。
+  // 德魯伊：35 Orbit ring（環繞）。中央「萬物共生」，外圈文字逆時針旋轉（每 12 秒一圈）。
   const DRUID_CENTER = ReferenceData.ritual.druidCenter;
   const DRUID_RING = ReferenceData.ritual.druidRing;
 
@@ -300,7 +300,7 @@
             }
           } catch (error) { /* 量不到就維持 */ }
         }
-        group.setAttribute("transform", `rotate(${((t * 30) % 360).toFixed(2)} 160 90)`);
+        group.setAttribute("transform", `rotate(${((-t * 30) % 360).toFixed(2)} 160 90)`);
         center.style.opacity = String(seg(t, 0, 0.6));
         group.style.opacity = String(seg(t, 0, 0.4));
       },
@@ -308,7 +308,7 @@
     };
   }
 
-  // 戰士：03 Stamp（蓋章）。一次三個招式名，歪歪的一顆一顆蓋上去；速度是展示頁的兩倍（使用者 12-02，1.8 秒換下一組）。
+  // 戰士：03 Stamp（蓋章）。每組三枚、1.8 秒。「得手」與「慢半拍」單獨多留 0.9 秒，呼應師徒的兩次交手。
   const FIGHTER_MOVES = ReferenceData.ritual.fighter;
 
   function fighterEffect(root) {
@@ -322,23 +322,27 @@
       return row.appendChild(stamp);
     });
     root.appendChild(row);
-    const D = 3.6;
-    const SPEED = 2;
+    const durations = FIGHTER_MOVES.filter((_, i) => i % 3 === 2)
+      .map(word => word === "得手" || word === "慢半拍" ? 2.7 : 1.8);
+    const cycle = durations.reduce((sum, seconds) => sum + seconds, 0);
     let shown = -1;
     return {
-      settleAt: 1.6 / SPEED,
+      settleAt: 0.8,
       loop: true,
       frame(t) {
-        const u = t * SPEED;
-        const group = Math.floor(u / D);
-        const tt = u % D;
-        const out = seg(tt, 3.2, 3.5);
+        let tt = t % cycle;
+        let group = 0;
+        while (group < durations.length - 1 && tt >= durations[group]) {
+          tt -= durations[group++];
+        }
         if (group !== shown) {
           shown = group;
           stamps.forEach((stamp, i) => setText(stamp, pickAt(FIGHTER_MOVES, group * 3 + i)));
         }
         stamps.forEach((stamp, i) => {
-          const p = seg(tt, 0.25 + i * 0.6, 0.39 + i * 0.6);
+          const p = seg(tt, 0.125 + i * 0.3, 0.195 + i * 0.3);
+          const end = i === 2 ? durations[group] : 1.8;
+          const out = seg(tt, end - 0.2, end - 0.05);
           stamp.style.opacity = String((p > 0 ? 1 : 0) * (1 - out));
           stamp.style.transform = `translateY(${shift[i]}cqh) rotate(${rotate[i]}deg) scale(${lerp(2.6, 1, ease.in(p)).toFixed(3)})`;
         });
@@ -713,7 +717,7 @@
 
   // 視窗內容（舞台＋開場句＋說明句）。開場句與說明句一開始就出現、沒有動畫（使用者 12-02）。
   // 回傳 { element, stage（沒有舞台時 null）, animated }。
-  // fromName：有起始職業時是「更換職業」（定案 A12），說明句改寫成從哪個職業切換、原有選項會保留。
+  // fromName：更換職業時顯示原職業與新職業名稱。
   function buildContent(classId, className, fromName) {
     const content = el("div", "class-ritual");
     const animated = canAnimate(classId);
@@ -725,8 +729,8 @@
     }
     if (opening) content.appendChild(opening);
     content.appendChild(el("p", "class-ritual__note", fromName
-      ? `職業將由${fromName}切換為${className}，可於「特性」頁籤查看及選擇職業能力。原有職業選項將保留，切回時自動還原。`
-      : `角色職業會設為${className}，職業能力可以在「特性」頁籤查看與選擇。`));
+      ? `職業將由${fromName}變更為${className}，可至特性頁籤查看能力。`
+      : `選擇${className}職業，可在特性頁籤查看並選擇能力。`));
     return { element: content, stage, animated };
   }
   // ===== ENGINE END =====

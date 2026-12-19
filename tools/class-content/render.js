@@ -335,7 +335,7 @@ function renderFeature({ feature, owner }, context) {
     owner === classDef ? "" : `data-subclass="${owner.id}"`,
     feature.id ? `data-feature-id="${feature.id}"` : ""
   ].filter(Boolean).join(" ");
-  const suffix = owner === classDef ? "" : `（${escapeHtml(owner.shortName)}子職）`;
+  const suffix = owner === classDef ? "" : `<span class="class-subclass-suffix">（${escapeHtml(owner.shortName)}子職）</span>`;
   const heading = feature.name ? `<h3>等級 ${feature.level}：${escapeHtml(feature.name)}${suffix}</h3>` : "";
   return `<section ${attributes}>${heading}${body}</section>`;
 }

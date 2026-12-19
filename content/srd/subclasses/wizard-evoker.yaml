@@ -57,31 +57,57 @@ features:
       - **長休前再次使用：**第 2 次使用時，施法後立即受到黯蝕傷害，所用法術位每環 **2d12**。完成長休前每再使用 1 次，每環傷害增加 **1d12**。這項黯蝕傷害無視抗性與免疫。
 srd:
   title: "法師子職：塑能師 Evoker"
+  titleEn: "Wizard Subclass: Evoker"
   intro: |
     _創造爆裂的元素效果_
 
     你的研究著重於能創造強大元素效果的魔法，例如刺骨的嚴寒、灼熱的烈焰、滾滾的雷鳴、劈啪作響的閃電，以及燒蝕的強酸。有些塑能師受雇於軍隊，充當火砲，從遠處轟擊大軍。另一些塑能師用自己的力量保護他人，還有一些則為自己謀利。
+  introEn: |
+    _Create Explosive Elemental Effects_
+
+    Your studies focus on magic that creates powerful elemental effects such as bitter cold, searing flame, rolling thunder, crackling lightning, and burning acid. Some Evokers find employment in military forces, serving as artillery to blast armies from afar. Others use their power to protect others, while some seek their own gain.
   features:
     - level: 3
       name: "塑能學者 Evocation Savant"
+      nameEn: "Evocation Savant"
+      textEn: |
+        Choose two Wizard spells from the Evocation school, each of which must be no higher than level 2, and add them to your spellbook for free.
+
+        In addition, whenever you gain access to a new level of spell slots in this class, you can add one Wizard spell from the Evocation school to your spellbook for free. The chosen spell must be of a level for which you have spell slots.
       text: |
         選擇兩個塑能學派的法師法術，每個法術都不能高於 2 環，並把它們免費加入你的法術書。
 
         此外，每當你在本職業取得新環階的法術位，可以把一個塑能學派的法師法術免費加入你的法術書。所選法術的環階，必須是你有法術位的環階。
     - level: 3
       name: "強力戲法 Potent Cantrip"
+      nameEn: "Potent Cantrip"
+      textEn: |
+        Your damaging cantrips affect even creatures that avoid the brunt of the effect. When you cast a cantrip at a creature and you miss with the attack roll or the target succeeds on a saving throw against the cantrip, the target takes half the cantrip's damage (if any) but suffers no additional effect from the cantrip.
       text: |
         你那些會造成傷害的戲法，就連避開了效果主要衝擊的生物也會受到影響。你對一個生物施放戲法時，如果你的攻擊檢定未命中，或目標成功通過對抗這個戲法的豁免，目標會受到這個戲法一半的傷害（如果有），但不受這個戲法的其他效果影響。
     - level: 6
       name: "法術塑形 Sculpt Spells"
+      nameEn: "Sculpt Spells"
+      textEn: |
+        You can create pockets of relative safety within the effects of your evocations. When you cast an Evocation spell that affects other creatures that you can see, you can choose a number of them equal to 1 plus the spell's level. The chosen creatures automatically succeed on their saving throws against the spell, and they take no damage if they would normally take half damage on a successful save.
       text: |
         你可以在自己塑能法術的效果中，創造出一些相對安全的空隙。你施放塑能法術時，如果它會影響你看得見的其他生物，可以從這些生物中選擇若干個，數量最多等於 1 加上這個法術的環階。被選中的生物對抗這個法術的豁免自動成功，而且如果它們原本在豁免成功時會受到一半傷害，就不受傷害。
     - level: 10
       name: "強效塑能 Empowered Evocation"
+      nameEn: "Empowered Evocation"
+      textEn: |
+        Whenever you cast a Wizard spell from the Evocation school, you can add your Intelligence modifier to one damage roll of that spell.
       text: |
         每當你施放塑能學派的法師法術，可以把你的智力調整值加到這個法術的一次傷害擲骰上。
     - level: 14
       name: "雷霆萬鈞 Overchannel"
+      nameEn: "Overchannel"
+      textEn: |
+        You can increase the power of your spells. When you cast a Wizard spell with a spell slot of levels 1–5 that deals damage, you can deal maximum damage with that spell on the turn you cast it.
+
+        The first time you do so, you suffer no adverse effect. If you use this feature again before you finish a Long Rest, you take 2d12 Necrotic damage for each level of the spell slot immediately after you cast it. This damage ignores Resistance and Immunity.
+
+        Each time you use this feature again before finishing a Long Rest, the Necrotic damage per spell level increases by 1d12.
       text: |
         你可以提高自己法術的威力。你用 1 到 5 環的法術位施放會造成傷害的法師法術時，可以在施放這個法術的那個回合，用它造成最大傷害。
 

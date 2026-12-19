@@ -1174,7 +1174,7 @@ function syncOptionLibraryTabs() {
       panel.dataset.optionLibraryPanel = entry.id;
       panel.hidden = true;
       panel.inert = true;
-      // 掛職業的庫有職業標題列（不顯示「網站版｜SRD 版」，見 css）；掛子職的庫改用庫名＋子職的標題（renderOptionLibraryBlock 的 ownerTitle）。
+      // 掛職業的庫有職業標題列；掛子職的庫改用庫名＋子職的標題（renderOptionLibraryBlock 的 ownerTitle）。
       if (entry.kind === "class") {
         const title = document.createElement("h3");
         title.className = "character-feature-title";
@@ -1207,7 +1207,7 @@ window.renderOptionLibraryViews = renderOptionLibraryViews;
 // 掛子職的庫：「特性」頁下排的分頁開關（按下時面板只顯示這個庫，再按一次回到特性）。
 function setCharacterFeatureLibraryView(view) {
   characterFeatureLibraryView = view || "";
-  if (characterFeatureLibraryView && characterFeatureSubclassFilter) setCharacterFeatureSubclassFilter(false);
+  if (characterFeatureLibraryView) setCharacterFeatureSubclassFilter(false);
   selectCharacterFeatureTab(characterFeatureLibraryView || "class");
   const body = document.querySelector(".character-features-tabs")?.closest(".app-dialog")?.querySelector(".app-dialog__body");
   if (body) body.scrollTop = 0;
@@ -1456,7 +1456,7 @@ function buildCharacterFeatureIcon(classValue, className) {
 // （「特性」頁到目前等級、有控制項）；其他職業（角色沒有的、兼職的）畫成只有文字的版本（#classViewCreation／#classViewFeatures：
 // 沒有控制項、沒有 ID，能力段落的 data-feature-id 改名 data-view-feature-id，免得和起始職業的段落混在一起）。
 // 「查看高等級特性」（classViewHigh）把目前等級以後的段落接在後面（起始職業在 #classFeaturesHigh）。
-// 標題下一行（.class-view-row）：左邊子職（只有角色擁有、這台裝置有自創子職的職業才是下拉，鏡像那個職業的子職控制項），
+// 標題下一行（.class-view-row）：左邊的子職下拉切換預覽，只有按「更換子職」才改角色，
 // 右邊「選擇職業」「更換職業」（選職業動畫，class-ritual.js）、「兼職」（兼職視窗，multiclass-ui.js）或「查看高等級特性」。
 // 都只在頁面記憶體，不存檔、不分享。
 let classViewId = "";
@@ -1465,6 +1465,7 @@ let classViewHigh = false;
 // 標題下右邊「顯示原表格」切回原本的創角內容（只在頁面記憶體，換看的職業或打開視窗時回到角色的表格；使用者 12-02）。
 let classViewOriginalTable = false;
 let classViewStarting = null;
+let classViewPreview = "";
 
 const getStartingClassValue = () => document.getElementById("class")?.value || "";
 const hasClassFeatureHtml = classId => Boolean(classId) && typeof classFeatures !== "undefined" && Object.hasOwn(classFeatures, classId);
@@ -1517,7 +1518,10 @@ function getClassViewContext() {
   const isStarting = Boolean(starting) && classId === starting;
   // maxLevel：「特性」頁平常列到第幾級（角色沒有的職業、起始職業等級空白時全部列出）。
   const maxLevel = owned && !owned.levelBlank ? owned.level : Infinity;
-  return { classId, rules, owned, isStarting, maxLevel, subclassId: owned ? owned.subclassId : rules.defaultSubclass || "" };
+  const selected = owned ? owned.subclassId : rules.defaultSubclass || rules.subclasses[0]?.id || "";
+  const preview = Boolean(classViewPreview) && classViewPreview !== selected && maxLevel >= (rules.subclassLevel || 0)
+    && rules.subclasses.some(item => item.id === classViewPreview);
+  return { classId, rules, owned, isStarting, maxLevel, preview, subclassId: preview ? classViewPreview : selected };
 }
 
 /** 正在看的職業 ID（沒有時空字串）。 */
@@ -1526,9 +1530,10 @@ function getCharacterFeatureViewClass() {
 }
 window.getCharacterFeatureViewClass = getCharacterFeatureViewClass;
 
-// 換正在看的職業：「網站版｜SRD 版」回網站版（B12，syncClassContentVersion 看職業有沒有變）、收起高等級特性。
+// 換正在看的職業：重設閱讀範圍、收起高等級特性。
 function setClassView(classId) {
   classViewId = classId || "";
+  classViewPreview = "";
   classViewHigh = false;
   classViewOriginalTable = false;
   characterFeatureLevelNavPinned = null;
@@ -1546,6 +1551,17 @@ function toClassViewText(html) {
   const template = document.createElement("template");
   template.innerHTML = html;
   const content = template.content;
+  // 下拉卡片的可選項有時只寫在選單裡。正文已經列齊時不重複顯示。
+  content.querySelectorAll(".feature-choice-card > select").forEach(select => {
+    const card = select.parentElement;
+    const names = Array.from(select.options).filter(option => option.value).map(option => option.textContent);
+    select.remove();
+    const description = card.closest("section")?.textContent || "";
+    if (names.some(name => !description.includes(name))) {
+      card.prepend(Object.assign(document.createElement("p"), { textContent: names.join("、") }));
+    }
+    if (!card.childElementCount) card.remove();
+  });
   content.querySelectorAll("input, select, textarea").forEach(control => control.remove());
   content.querySelectorAll("[data-starting-equipment]").forEach(button => button.replaceWith(document.createTextNode(button.textContent)));
   // 「＊點按 (A) 或 (B) 取得…」只在角色自己那一份：查看版的 (A)(B) 是文字、不能點（主管 12-02）。
@@ -1584,28 +1600,58 @@ function decorateClassFeatureText(root, classId) {
       section.classList.add("class-subclass-lead");
     }
   }
-  // 私人能力逐項切換，保留原有選項節點及其事件，不改整頁的 SRD 篩選。
+  // 正文永遠保留原有的表單節點。只有缺少整理文字時才補上參考文字。
   if (!byId) return;
   root.querySelectorAll("section[data-feature-id], section[data-view-feature-id]").forEach(section => {
-    const references = byId[section.dataset.featureId || section.dataset.viewFeatureId];
-    if (!references) return;
-    if (references.reference || references.referenceEn) {
-      const heading = section.querySelector(":scope > h3");
-      const nodes = Array.from(section.childNodes).filter(node => node !== heading);
-      section.appendChild(createContentVersionView({ references, renderSite: site => site.append(...nodes) }));
+    const refs = byId[section.dataset.featureId || section.dataset.viewFeatureId];
+    if (!refs) return;
+    const name = rules.subclasses.find(item => item.id === section.dataset.subclass)?.name;
+    if (refs.intro) {
+      const intro = document.createElement("section");
+      intro.className = "class-feature-section class-subclass-intro";
+      intro.dataset.subclass = section.dataset.subclass;
+      intro.dataset.featureLevel = section.dataset.featureLevel;
+      const heading = document.createElement("h3");
+      heading.textContent = name;
+      const source = document.createElement("small");
+      source.textContent = "PHB";
+      heading.appendChild(source);
+      intro.appendChild(heading);
+      appendClassReference(intro, refs.intro, "reference", name);
+      section.before(intro);
     }
-    if (references.intro) {
-      const { reference, referenceEn } = references.intro;
-      const name = rules.subclasses.find(item => item.id === section.dataset.subclass)?.name;
-      // 只有譯文首行與子職選單完全相同才省略，保留副標、正文與英文名稱。
-      const lines = reference?.body.split("\n");
-      const translation = name && lines?.[0].trim() === name
-        ? { ...reference, body: lines.slice(1).join("\n") } : reference;
-      const intro = createContentVersionView({ references: { reference: translation, referenceEn } });
-      intro.classList.add("class-subclass-intro");
-      section.prepend(intro);
-    }
+    const body = Array.from(section.childNodes).some(node =>
+      !node.matches?.("h3, input, select, textarea") && node.textContent.trim());
+    if (!body) appendClassReference(section, refs, "reference", section.querySelector(":scope > h3")?.firstChild?.textContent);
   });
+}
+
+function appendClassReference(parent, refs, key, name = "", heading = null) {
+  const english = key === "referenceEn";
+  const alternate = english ? "reference" : "referenceEn";
+  const actual = refs?.[key]?.body?.trim() ? key : refs?.[alternate]?.body?.trim() ? alternate : "";
+  if (!actual) return false;
+  if (actual !== key) {
+    const note = document.createElement("p");
+    note.className = "spell-note-muted";
+    note.textContent = english ? "未提供英文原文，以下顯示 PHB 譯文。" : "未提供 PHB 譯文，以下顯示英文原文。";
+    parent.appendChild(note);
+  }
+  const ref = refs[actual];
+  const lines = ref.body.split("\n");
+  // 只略過與畫面標題完全相同的首行，副標與英文名稱照常保留。
+  const normalized = text => text.replace(/[\s：:]/g, "");
+  if (name && actual === "reference" && normalized(lines[0]) === normalized(name)) lines.shift();
+  if (heading?.firstChild && actual === "referenceEn" && /^Level \d+:\s+\S/u.test(lines[0]) && !/[.!?]$/u.test(lines[0])) {
+    heading.firstChild.textContent = lines.shift();
+  }
+  const header = name && normalized(ref.header || "") === normalized(name) ? "" : ref.header;
+  if (lines.join("").trim()) {
+    const panel = createReferencePanel({ header, body: lines.join("\n") }, actual === "referenceEn");
+    if (actual === "reference") panel.lang = "zh-Hant";
+    parent.appendChild(panel);
+  }
+  return true;
 }
 
 // 「特性」頁某個職業的能力段落（文字版）：from < 等級 ≤ to。
@@ -1616,7 +1662,7 @@ function getClassViewFeatureSections(ctx, from, to) {
   if (!panel) return null;
   panel.querySelectorAll(":scope > section[data-feature-level]").forEach(section => {
     const level = Number(section.dataset.featureLevel);
-    if (level <= from || level > to) section.remove();
+    if (level <= from || (level > to && !(ctx.preview && section.hasAttribute("data-subclass")))) section.remove();
   });
   const content = toClassViewText(panel.outerHTML);
   decorateClassFeatureText(content, ctx.classId);
@@ -1710,16 +1756,16 @@ function renderClassViewOutputs(ctx) {
   const viewFeatures = document.getElementById("classViewFeatures");
   const high = document.getElementById("classFeaturesHigh");
   if (!creationPanel || !featuresPanel || !viewCreation || !viewFeatures || !high) return;
-  const other = Boolean(ctx.rules) && !ctx.isStarting;
+  const other = Boolean(ctx.rules) && (!ctx.isStarting || ctx.preview);
   // 起始職業的角色表格（網站版預設）：放在 #classCharacterTable，原本的 #classCreationInfo（有記憶與 (A)(B) 的那份）照舊在，只是收起來。
   const characterTable = document.getElementById("classCharacterTable");
-  const showStartingTable = Boolean(characterTable) && ctx.isStarting && Boolean(ctx.owned) && !classViewOriginalTable;
+  const showStartingTable = Boolean(characterTable) && !ctx.preview && ctx.isStarting && Boolean(ctx.owned) && !classViewOriginalTable;
   creationPanel.toggleAttribute("data-class-character-table", showStartingTable);
   characterTable?.replaceChildren(...(showStartingTable ? [buildStartingCharacterTable(ctx)].filter(Boolean) : []));
   [creationPanel, featuresPanel].forEach(panel => panel.toggleAttribute("data-class-view-other", other));
-  const showHigh = Boolean(ctx.owned) && classViewHigh && Number.isFinite(ctx.maxLevel);
+  const showHigh = Boolean(ctx.owned) && !ctx.preview && classViewHigh && Number.isFinite(ctx.maxLevel);
   // 角色擁有的兼職職業（C3-a）：「特性」頁顯示它自己的容器（有職業選項），高等級的文字接在它自己的高等級區。
-  const extra = other && ctx.owned ? getMulticlassFeatureContainer(ctx.classId) : null;
+  const extra = other && !ctx.preview && ctx.owned ? getMulticlassFeatureContainer(ctx.classId) : null;
   document.querySelectorAll("#class-abilities-panel > .class-features-extra").forEach(container => { container.hidden = container !== extra; });
   document.querySelectorAll("#class-abilities-panel > .class-features-extra-high").forEach(output => {
     const mine = Boolean(extra) && output.dataset.classFeaturesClass === ctx.classId && showHigh;
@@ -1743,8 +1789,8 @@ function renderClassViewOutputs(ctx) {
   const template = document.createElement("template");
   template.innerHTML = highlightSpellNamesInClassFeature(getClassFeatureHtmlBeforeLevel(classFeatures[ctx.classId], Infinity, ctx.subclassId));
   const creation = template.content.querySelector('[data-class-feature-panel="creation"]');
-  // 角色已兼職的職業：網站版預設是兼職表格（SRD 版照原樣，在 #classCreationSrd）。
-  const multiclassInfo = ctx.owned && !classViewOriginalTable ? window.MulticlassUI?.buildMulticlassInfo?.(ctx.classId, { level: ctx.maxLevel, subclassId: ctx.subclassId }) : null;
+  // 角色已兼職的職業：網站版預設是兼職表格。
+  const multiclassInfo = !ctx.preview && ctx.owned && !classViewOriginalTable ? window.MulticlassUI?.buildMulticlassInfo?.(ctx.classId, { level: ctx.maxLevel, subclassId: ctx.subclassId }) : null;
   viewCreation.replaceChildren(multiclassInfo || (creation ? toClassViewText(creation.outerHTML) : document.createTextNode("無資料")));
   if (extra) {
     viewFeatures.replaceChildren();
@@ -1782,35 +1828,53 @@ function buildClassViewSubclass(ctx) {
   if (!rules?.subclasses?.length) return null;
   // 角色擁有的職業還沒到子職等級：不顯示（B3）。
   if (ctx.owned && !ctx.owned.levelBlank && ctx.owned.level < rules.subclassLevel) return null;
+  const source = getClassViewSubclassSource(ctx);
+  const subclass = rules.subclasses.find(item => item.id === ctx.subclassId);
   const wrap = document.createElement("span");
   wrap.className = "class-view-row__subclass";
   wrap.appendChild(Object.assign(document.createElement("span"), { className: "class-view-row__label", textContent: "子職：" }));
-  const source = getClassViewSubclassSource(ctx);
-  // 只有角色擁有、而且有得選（這台裝置有自創子職，或選了找不到的自創子職）的職業才是下拉（A5）。
-  if (source && source.options.length > 1) {
-    // 鏡像：選項照抄、值寫回原本的控制項並派 change，規則與存檔照原本那條路（C6）。
-    const select = document.createElement("select");
-    select.className = "class-view-row__select";
-    select.dataset.stateTransient = "true";
-    select.dataset.pageSwipe = "off";
-    select.setAttribute("aria-label", "子職");
-    Array.from(source.children).forEach(child => select.appendChild(child.cloneNode(true)));
-    select.value = source.value;
-    select.disabled = source.disabled;
-    select.addEventListener("change", () => {
-      const current = getClassViewSubclassSource(getClassViewContext());
-      if (!current || current.disabled) return;
-      current.value = select.value;
-      current.dispatchEvent(new Event("change", { bubbles: true }));
-      fitClassViewSubclassSelect(select);
-    });
-    wrap.appendChild(select);
-    requestAnimationFrame(() => fitClassViewSubclassSelect(select));
+  if (rules.subclasses.length === 1 && !(source?.options.length > 1)) {
+    wrap.appendChild(Object.assign(document.createElement("span"), {
+      className: "class-view-row__value", textContent: subclass?.name || source?.selectedOptions[0]?.text || rules.subclasses[0].name
+    }));
     return wrap;
   }
-  const subclass = rules.subclasses.find(item => item.id === ctx.subclassId) || rules.subclasses.find(item => item.id === rules.defaultSubclass);
-  if (!subclass) return null;
-  wrap.appendChild(Object.assign(document.createElement("span"), { className: "class-view-row__value", textContent: subclass.name }));
+  // 下拉只切換閱讀內容。角色資料及控制項留在原處，直到按下「更換子職」才走既有的 change 流程。
+  const select = document.createElement("select");
+  select.className = "class-view-row__select";
+  select.dataset.stateTransient = "true";
+  select.dataset.pageSwipe = "off";
+  select.setAttribute("aria-label", "子職");
+  if (source) {
+    Array.from(source.children).forEach(child => select.appendChild(child.cloneNode(true)));
+  } else {
+    for (const item of rules.subclasses) select.add(new Option(item.name, item.id));
+  }
+  select.value = ctx.subclassId || source?.value || "";
+  const refocus = () => document.querySelector('#character-features-modal [data-feature-panel]:not([hidden]) .class-view-row__select')?.focus({ preventScroll: true });
+  select.addEventListener("change", event => {
+    event.stopPropagation();
+    classViewPreview = select.value === source?.value ? "" : select.value;
+    renderClassView();
+    refocus();
+  });
+  wrap.appendChild(select);
+  requestAnimationFrame(() => fitClassViewSubclassSelect(select));
+  if (ctx.preview && source && !source.disabled && !window.SHARE_MODE) {
+    const apply = createClassViewButton("更換子職", { accent: true });
+    apply.dataset.classViewAction = "apply-subclass";
+    apply.addEventListener("click", () => {
+      const current = getClassViewContext();
+      if (!current.preview || current.classId !== ctx.classId || current.subclassId !== ctx.subclassId ||
+          getClassViewSubclassSource(current) !== source || source.disabled || window.SHARE_MODE ||
+          !Array.from(source.options).some(option => option.value === ctx.subclassId && !option.disabled)) return;
+      classViewPreview = "";
+      source.value = ctx.subclassId;
+      source.dispatchEvent(new Event("change", { bubbles: true }));
+      refocus();
+    });
+    wrap.appendChild(apply);
+  }
   return wrap;
 }
 
@@ -1841,10 +1905,11 @@ async function chooseClassFromView(classId, trigger) {
 }
 
 function buildClassViewAction(ctx, panel) {
+  if (ctx.preview && ctx.owned) return [];
   const rules = ctx.rules;
   const name = rules.name;
   if (ctx.owned) {
-    // 角色擁有的職業（起始職業與兼職），「職業」頁：「顯示原表格」⇄「顯示角色表格」（只換網站版；SRD 版時 CSS 收起這顆）。
+    // 角色擁有的職業（起始職業與兼職），「職業」頁：「顯示原表格」⇄「顯示角色表格」。
     if (panel === "creation" && (ctx.isStarting || window.MulticlassUI?.buildMulticlassInfo)) {
       const button = createClassViewButton(classViewOriginalTable ? "顯示角色表格" : "顯示原表格", {
         label: classViewOriginalTable ? `顯示角色的${name}表格` : `顯示${name}原本的職業表格`
@@ -1923,6 +1988,7 @@ function renderClassView() {
   // 起始職業變了（下拉、選擇或更換職業、讀檔）：正在看的職業跟著換成新的職業（改回待選時留在剛才看的）。
   if (classViewStarting !== null && starting !== classViewStarting) {
     if (starting) classViewId = starting;
+    classViewPreview = "";
     classViewHigh = false;
     classViewOriginalTable = false;
   }
@@ -1932,7 +1998,6 @@ function renderClassView() {
   syncCharacterFeatureTitles();
   renderClassViewRows(ctx);
   syncCharacterFeaturePicker();
-  syncClassContentVersion();
   void renderClassSrdView();
 }
 window.renderClassView = renderClassView;
@@ -2499,7 +2564,6 @@ function syncCharacterFeatureTitles() {
       ? `${field === "class" ? buildCharacterFeatureIcon(value, "character-feature-title__icon") : ""}<span class="character-feature-title__name">${escapeHtml(name)}</span>${subtitle}`
       : "";
   });
-  // 重畫標題會清掉職業頁的「網站版｜SRD 版」開關，畫完再補上。
   syncClassContentVersion();
 }
 
@@ -2664,7 +2728,7 @@ function syncCharacterFeatureClassTabs(show) {
   return true;
 }
 
-// 點職業頁籤：換正在看的職業（同職業圖示：回網站版、收起高等級特性、關掉子職篩選與子職選項庫），內容從頂端開始看（B3）。
+// 點職業頁籤：換正在看的職業（同職業圖示：收起高等級特性、關掉子職篩選與子職選項庫），內容從頂端開始看（B3）。
 function chooseCharacterFeatureClassTab(button) {
   const classId = button?.dataset.classTab || "";
   if (!classId || classId === getCharacterFeatureViewClass()) return;
@@ -2748,10 +2812,10 @@ function chooseCharacterFeaturePickerOption(button) {
   setOriginView(select.id, value === select.value ? "" : value);
 }
 
-// 「特性」頁籤的等級跳轉列：四個等級格（1–4、5–10、11–16、17–20）捲動目前顯示的特性內容（網站版或 SRD 版），
+// 「特性」頁籤的等級跳轉列：四個等級格（1–4、5–10、11–16、17–20）捲動目前顯示的特性內容，
 // 「子職」格是篩選開關：開著時只列子職能力（data-subclass，含 SRD 版的子職標題段落），再按一次或按等級格就回到完整列表。
 // 都只改畫面，不改資料、不存檔，分享模式也可用；關閉視窗或換職業時篩選關掉。
-// 區段看建置加在能力段落上的 data-feature-level／data-subclass（兩個版本都有），不從標題文字反推等級；子職能力照等級算在等級格。
+// 區段看建置加在能力段落上的 data-feature-level／data-subclass，不從標題文字反推等級；子職能力照等級算在等級格。
 // 頁面上沒有段落的區段停用（等級未到、等級未到子職、沒選職業）；換版本、等級、子職後重新計算。
 const CHARACTER_FEATURE_LEVEL_NAV_RANGES = Object.freeze({ "1-4": [1, 4], "5-10": [5, 10], "11-16": [11, 16], "17-20": [17, 20] });
 // 點了某格後，捲動位置沒再變動前維持亮那一格（最後幾段捲不到頂端時，依位置會算成前一段）。
@@ -2805,6 +2869,7 @@ function getCurrentCharacterFeatureLevelNavKey(sections) {
 
 // 篩選用 CSS 隱藏非子職段落（見 css/sheet-equipment.css），重畫內容或換版本時不用重套。
 function setCharacterFeatureSubclassFilter(active) {
+  if (characterFeatureSubclassFilter === Boolean(active)) return;
   characterFeatureSubclassFilter = Boolean(active);
   const panel = document.getElementById("class-abilities-panel");
   if (panel) {
@@ -2812,6 +2877,8 @@ function setCharacterFeatureSubclassFilter(active) {
     panel.querySelectorAll(".class-view-divider").forEach(syncClassViewDivider);
   }
   characterFeatureLevelNavPinned = null;
+  syncClassContentVersion();
+  void renderClassSrdView();
 }
 
 function syncCharacterFeatureLevelNav() {
@@ -2822,12 +2889,13 @@ function syncCharacterFeatureLevelNav() {
   const hasSubclass = sections.some(section => section.hasAttribute("data-subclass"));
   if (hasSubclass) available.add("subclass");
   // 內容已畫好卻沒有子職段落（等級降到子職以下）才關掉篩選；SRD 版載入中還沒有段落時維持原狀。
-  if (characterFeatureSubclassFilter && sections.length && !hasSubclass) setCharacterFeatureSubclassFilter(false);
+  if (characterFeatureSubclassFilter && sections.length && !hasSubclass) return setCharacterFeatureSubclassFilter(false);
   const filtering = characterFeatureSubclassFilter && hasSubclass;
   const current = filtering ? "" : getCurrentCharacterFeatureLevelNavKey(sections);
-  const viewClass = getCharacterFeatureViewClass();
+  const { classId, preview } = getClassViewContext();
   const libraryButtons = Array.from(nav.querySelectorAll("[data-option-library-nav]"));
-  libraryButtons.forEach(button => { button.hidden = Boolean(button.dataset.optionLibraryClass) && button.dataset.optionLibraryClass !== viewClass; });
+  // 子職庫編輯的是已套用的子職，預覽其他子職時不顯示。
+  libraryButtons.forEach(button => { button.hidden = preview || (Boolean(button.dataset.optionLibraryClass) && button.dataset.optionLibraryClass !== classId); });
   nav.style.setProperty("--picker-columns", String(5 + libraryButtons.filter(button => !button.hidden).length));
   const buttons = Array.from(nav.querySelectorAll("[data-level-nav]")).filter(button => !button.hidden);
   buttons.forEach(button => {
@@ -2862,9 +2930,9 @@ function queueCharacterFeatureLevelNavSync() {
 // 等級格：先關掉子職篩選，再捲到該區段第一個段落（子職能力照等級算）。焦點留在跳轉列。
 function jumpToCharacterFeatureLevel(key) {
   const body = getCharacterFeatureLevelNavBody();
+  if (characterFeatureSubclassFilter) setCharacterFeatureSubclassFilter(false);
   const target = getCharacterFeatureLevelNavSections().find(section => getCharacterFeatureLevelNavKey(section) === key);
   if (!body || !target) return;
-  if (characterFeatureSubclassFilter) setCharacterFeatureSubclassFilter(false);
   body.scrollTop = Math.max(0, body.scrollTop + target.getBoundingClientRect().top - getCharacterFeatureLevelNavTop(body));
   characterFeatureLevelNavPinned = { key, scrollTop: body.scrollTop };
   syncCharacterFeatureLevelNav();
@@ -2993,7 +3061,7 @@ function showCharacterFeatureTab(tab) {
 // 有能力 ID 的找 data-feature-id；「子職特性」找目前子職在該等級的第一個能力。特性頁只列到目前等級與目前子職，找不到時以 toast 說明。
 function findClassFeatureJumpTarget(link) {
   // 看的是角色擁有的兼職職業時，「特性」頁是它自己的容器（有控制項、能力 ID 照原本的，C3-a）。
-  const extra = link.closest("#classViewCreation") ? getMulticlassFeatureContainer(getCharacterFeatureViewClass()) : null;
+  const extra = link.closest("#classViewCreation") && !getClassViewContext().preview ? getMulticlassFeatureContainer(getCharacterFeatureViewClass()) : null;
   const other = Boolean(link.closest("#classViewCreation")) && !extra;
   const output = extra || document.getElementById(other ? "classViewFeatures" : "classFeatures");
   const attribute = other ? "viewFeatureId" : "featureId";
@@ -3022,6 +3090,7 @@ function jumpToClassFeature(link) {
       : "選擇子職後才會在「特性」頁列出子職特性。");
     return;
   }
+  if (characterFeatureSubclassFilter && !target.hasAttribute("data-subclass")) setCharacterFeatureSubclassFilter(false);
   showCharacterFeatureTab("class");
   focusCharacterFeatureSection(target);
 }
@@ -3085,6 +3154,8 @@ function openCharacterFeatures(tab = "class", trigger, options = {}) {
     characterFeaturePickerReady = true;
     renderCharacterFeaturePicker();
   }
+  classViewPreview = "";
+  classContentVersion = "site";
   classViewId = options.classId || getStartingClassValue() || classViewId;
   classViewHigh = false;
   if (options.userFeatureId) characterFeatureLibraryView = "";
@@ -3093,9 +3164,8 @@ function openCharacterFeatures(tab = "class", trigger, options = {}) {
   originViewIds.race = "";
   renderOriginView();
   classViewOriginalTable = false;
+  setCharacterFeatureSubclassFilter(false);
   renderClassView();
-  // 職業頁每次開啟都先顯示網站版（同法術與野獸詳情的版本切換）。
-  setClassContentVersion("site");
   syncManualFeatGuidance();
   syncCharacterFeatureTabs();
   selectCharacterFeatureTab(tab);
@@ -3117,6 +3187,7 @@ function openCharacterFeatures(tab = "class", trigger, options = {}) {
       onClose() {
         removeAdditionalChoices();
         setCharacterFeatureSubclassFilter(false);
+        classViewPreview = "";
         content.prepend(nav);
         mount.appendChild(content);
         contextPopups.forEach(popup => {
@@ -3574,13 +3645,6 @@ function renderClassFeaturePanels(html, output, creationOutput) {
   creationOutput.replaceChildren(creation || document.createTextNode("無資料"));
 }
 
-// 職業頁「網站版｜SRD 版」切換：只有內容檔寫了 srd 區塊的職業（classSrdClasses）才在「職業」「特性」與附錄頁籤（術士「超魔」、
-// 契術師「魔祈」）的標題列右側顯示開關，各頁籤的開關共用同一個狀態，外觀與文字沿用法術詳情的切換（.spell-version__tabs）。
-// SRD 版只供顯示（class-srd.generated.js 的 HTML），以和網站版相同的 getClassFeatureHtmlBeforeLevel 依目前等級與子職篩選：
-// 未選等級時列出全部（SRD 為 1–20 級），「職業」頁籤的核心特質與特性表、附錄頁籤的選項同網站版不篩選。
-// 附錄頁籤切到 SRD 版時只顯示原文譯文，勾選卡片留在網站版（切回去照舊，勾選狀態不變）。
-// 每次開啟角色能力視窗或換職業都回到網站版；換等級、子職時保留目前版本並重新篩選。
-// 版本只留在當頁記憶體，不寫進存檔或本機偏好。SRD 版 HTML 在第一次切到 SRD 版時才載入，離線版已內嵌。
 const CLASS_CONTENT_VERSION_PANELS = Object.freeze([
   Object.freeze({ panel: "creation", srdId: "classCreationSrd" }),
   Object.freeze({ panel: "class", srdId: "classFeaturesSrd" }),
@@ -3614,143 +3678,211 @@ function loadClassSrdData() {
   return classSrdPromise;
 }
 
-function createClassContentVersionSwitch() {
+// 只有子職預覽列到滿級，已擁有職業的主職仍沿用目前閱讀範圍。
+function getClassReadingContext() {
+  const ctx = getClassViewContext();
+  if (!ctx.preview && classViewHigh) ctx.maxLevel = Infinity;
+  return ctx;
+}
+
+function getClassReferenceVersions(ctx) {
+  const subclass = ctx.rules?.subclasses.find(item => item.id === ctx.subclassId);
+  if (hasClassSrdText(ctx.classId) && (!characterFeatureSubclassFilter || subclass?.hasSrd)) return ["srd", "en"];
+  const refs = typeof privateFeatureReferences !== "undefined" && privateFeatureReferences[ctx.classId];
+  if (!refs) return [];
+  // 無標題補充段落不在規則清單中，新包以等級、子職配對，舊包仍可依能力 ID 查找。
+  const texts = Object.entries(refs).filter(([id, item]) => {
+    const owner = item.level == null
+      ? (subclass?.features.some(feature => feature.id === id) ? subclass : ctx.rules)
+      : item.subclassId ? subclass : ctx.rules;
+    if (!owner || (owner !== subclass && characterFeatureSubclassFilter)) return false;
+    const limit = owner === subclass && ctx.preview ? Infinity : ctx.maxLevel;
+    return item.level == null ? owner.features.some(feature => feature.id === id && feature.level <= limit)
+      : item.subclassId === (owner === subclass ? ctx.subclassId : "") && item.level <= limit;
+  }).flatMap(([, item]) => [item, item.intro]);
+  return ["srd", "en"].filter(version => texts.some(item => item?.[version === "en" ? "referenceEn" : "reference"]?.body?.trim()));
+}
+
+function createClassContentVersionSwitch(versions) {
   const tabs = document.createElement("span");
   tabs.className = "spell-version__tabs class-version-switch";
   tabs.setAttribute("role", "group");
-  tabs.setAttribute("aria-label", "職業說明版本");
-  // 版本切換鈕上起手不滑動換頁，以免切版本時誤換分頁。
+  tabs.setAttribute("aria-label", "職業文字版本");
   tabs.dataset.pageSwipe = "off";
-  const buttons = [["site", "網站版"], ["srd", "SRD 版"]].map(([version, label]) => {
+  tabs.dataset.versions = versions.join(" ");
+  const labels = { site: "網站版", srd: "譯文", en: "原文" };
+  for (const version of ["site", ...versions]) {
+    if (version !== "site") {
+      const separator = document.createElement("span");
+      separator.setAttribute("aria-hidden", "true");
+      separator.textContent = "｜";
+      tabs.appendChild(separator);
+    }
     const button = document.createElement("button");
     button.type = "button";
     button.className = "spell-version__tab";
     button.dataset.spellVersion = version;
-    button.textContent = label;
+    button.textContent = labels[version];
     button.addEventListener("click", () => setClassContentVersion(version));
-    return button;
-  });
-  const separator = document.createElement("span");
-  separator.setAttribute("aria-hidden", "true");
-  separator.textContent = "｜";
-  tabs.append(buttons[0], separator, buttons[1]);
+    tabs.appendChild(button);
+  }
   return tabs;
 }
 
-// 依目前職業補上或移除開關、同步按鈕狀態與兩個頁籤的顯示。換了職業（或該職業沒有 SRD 版）時回到網站版。
+// 共用版本偏好，但只在各頁有該語言時套用。切回可讀的頁面即恢復，網站版的表單始終留在 DOM。
 function syncClassContentVersion() {
-  const className = getCharacterFeatureViewClass();
-  const available = hasClassSrdText(className);
-  if (!available || className !== classContentVersionClass) classContentVersion = "site";
-  classContentVersionClass = className;
-  document.querySelectorAll('.character-feature-panel > [data-feature-title="class"]').forEach(title => {
+  const ctx = getClassReadingContext();
+  if (ctx.classId !== classContentVersionClass) classContentVersion = "site";
+  classContentVersionClass = ctx.classId;
+  CLASS_CONTENT_VERSION_PANELS.forEach(({ panel, srdId, appendix }) => {
+    const output = document.getElementById(srdId);
+    const container = output?.closest(".character-feature-panel");
+    const title = container?.querySelector(':scope > [data-feature-title="class"]');
+    if (!title) return;
+    const owner = appendix ? getCharacterAppendixOwner(panel) || getStartingClassValue() : ctx.classId;
+    const versions = title.hidden ? [] : panel === "class" ? getClassReferenceVersions(ctx)
+      : hasClassSrdText(owner) ? ["srd", "en"] : [];
     let tabs = title.querySelector(".class-version-switch");
-    if (!available || title.hidden) {
+    if (tabs?.dataset.versions !== versions.join(" ")) {
       tabs?.remove();
-      return;
+      tabs = versions.length ? createClassContentVersionSwitch(versions) : null;
+      if (tabs) title.appendChild(tabs);
     }
-    if (!tabs) {
-      tabs = createClassContentVersionSwitch();
-      title.appendChild(tabs);
-    }
-    tabs.querySelectorAll("[data-spell-version]").forEach(button => {
-      const active = button.dataset.spellVersion === classContentVersion;
+    const version = versions.includes(classContentVersion) ? classContentVersion : "site";
+    tabs?.querySelectorAll("[data-spell-version]").forEach(button => {
+      const active = button.dataset.spellVersion === version;
       button.classList.toggle("is-active", active);
       button.setAttribute("aria-pressed", String(active));
     });
+    output.hidden = version === "site";
+    if (output.hidden) delete container.dataset.contentVersion;
+    else container.dataset.contentVersion = version;
   });
-  CLASS_CONTENT_VERSION_PANELS.forEach(({ panel, srdId }) => {
-    const panelElement = document.querySelector(`.character-feature-panel[data-feature-panel="${panel}"]`);
-    const srd = document.getElementById(srdId);
-    if (!panelElement || !srd) return;
-    if (classContentVersion === "srd") panelElement.dataset.contentVersion = "srd";
-    else delete panelElement.dataset.contentVersion;
-    srd.hidden = classContentVersion !== "srd";
-  });
-  syncCharacterFeatureLevelNav();
 }
 
 function setClassContentVersion(version) {
-  const className = getCharacterFeatureViewClass();
-  classContentVersion = version === "srd" && hasClassSrdText(className) ? "srd" : "site";
-  classContentVersionClass = className;
+  const anchor = getClassReadingAnchor();
+  classContentVersion = version;
   characterFeatureLevelNavPinned = null;
   syncClassContentVersion();
-  void renderClassSrdView();
+  void renderClassSrdView(anchor);
 }
 
-// SRD 版內容：載入（第一次）後依目前等級與子職篩選，分別放進「職業」「特性」頁籤。網站版時不重畫。
-async function renderClassSrdView() {
+// 相同能力優先依 ID 對位；沒有 ID 的 SRD 條目依等級、是否為子職及同級次序對位。
+function getClassReadingAnchor() {
+  const body = getCharacterFeatureLevelNavBody();
+  if (!body?.scrollTop) return null;
+  const top = getCharacterFeatureLevelNavTop(body);
+  const sections = getCharacterFeatureLevelNavSections().filter(section => section.getClientRects().length);
+  const origin = sections.filter(section => section.getBoundingClientRect().top <= top + 2).pop();
+  if (!origin) return null;
+  const matches = section => section.dataset.featureLevel === origin.dataset.featureLevel && section.dataset.subclass === origin.dataset.subclass;
+  return {
+    id: origin.dataset.featureId || origin.dataset.viewFeatureId, matches,
+    index: sections.filter(matches).indexOf(origin), offset: top - origin.getBoundingClientRect().top
+  };
+}
+
+function restoreClassReadingAnchor(anchor) {
+  const body = getCharacterFeatureLevelNavBody();
+  if (!anchor || !body) return;
+  const matching = getCharacterFeatureLevelNavSections().filter(anchor.matches);
+  const target = (anchor.id && matching.find(section => (section.dataset.featureId || section.dataset.viewFeatureId) === anchor.id))
+    || matching[Math.min(anchor.index, matching.length - 1)];
+  if (target) body.scrollTop += target.getBoundingClientRect().top - getCharacterFeatureLevelNavTop(body)
+    + Math.min(anchor.offset, target.offsetHeight - 1);
+}
+
+// 同一職業可混用公開與私人資料。保留網站版的段落順序與等級，缺少指定語言時逐段退回可讀文字。
+function renderPrivateClassReference(ctx, sub) {
+  const content = getClassViewFeatureSections(ctx, 0, ctx.maxLevel);
+  const list = content?.querySelector(".class-feature-content") || document.createElement("div");
+  list.querySelectorAll(":scope > section").forEach(section => {
+    if (!section.hasAttribute("data-feature-level") || section.hasAttribute("data-subclass") !== sub) section.remove();
+  });
+  const refs = (typeof privateFeatureReferences !== "undefined" && privateFeatureReferences[ctx.classId]) || {};
+  const sections = Array.from(list.querySelectorAll(":scope > section[data-feature-level]"));
+  const first = sections.find(section => refs[section.dataset.viewFeatureId]?.intro);
+  const key = classContentVersion === "en" ? "referenceEn" : "reference";
+  const anyReference = sections.some(section => refs[section.dataset.viewFeatureId]);
+  for (const section of sections) {
+    const intro = section.classList.contains("class-subclass-intro");
+    const reference = intro ? refs[first?.dataset.viewFeatureId]?.intro : refs[section.dataset.viewFeatureId];
+    const heading = section.querySelector(":scope > h3");
+    const title = intro ? ctx.rules.subclasses.find(item => item.id === ctx.subclassId)?.name : heading?.firstChild?.textContent;
+    const text = document.createDocumentFragment();
+    if (appendClassReference(text, reference, key, title, intro ? null : heading)) {
+      section.replaceChildren(...(heading ? [heading] : []), text);
+    } else if (anyReference || section === sections[0]) {
+      const note = document.createElement("p");
+      note.className = "spell-note-muted";
+      note.textContent = !anyReference && sub ? "此子職僅提供網站版。" : "此段未提供對照，以下顯示網站版。";
+      if (heading) heading.after(note);
+      else section.prepend(note);
+    }
+  }
+  return list;
+}
+
+function combineClassReference(ctx, srd) {
+  const list = srd || renderPrivateClassReference(ctx, false);
+  if (ctx.subclassId && !list.querySelector("section[data-subclass]")) {
+    const sub = renderPrivateClassReference(ctx, true);
+    list.append(...sub.children);
+  }
+  // SRD 來源先列完職業才列子職，與網站版一致按等級穿插，同級內仍保持原順序。
+  list.append(...Array.from(list.children).sort((a, b) => Number(a.dataset.featureLevel) - Number(b.dataset.featureLevel)));
+  return list;
+}
+
+async function renderClassSrdView(anchor) {
   const token = ++classSrdRenderToken;
-  if (classContentVersion !== "srd") return;
-  const className = classContentVersionClass;
-  const containers = CLASS_CONTENT_VERSION_PANELS.map(({ panel, srdId, appendix }) => ({ panel, appendix, element: document.getElementById(srdId) })).filter(({ element }) => element);
-  const note = text => Object.assign(document.createElement("p"), { className: "spell-note-muted", textContent: text });
-  if (!globalThis.classSrdText) containers.forEach(({ element }) => element.replaceChildren(note("SRD 版載入中…")));
-  const data = await loadClassSrdData().catch(() => null);
-  if (token !== classSrdRenderToken || classContentVersion !== "srd") return;
-  const raw = data && Object.hasOwn(data, className) ? data[className] : "";
-  if (!raw) {
-    containers.forEach(({ element }) => element.replaceChildren(note("SRD 版載入失敗，請檢查網路連線後再切換一次。")));
+  const ctx = getClassReadingContext();
+  const containers = CLASS_CONTENT_VERSION_PANELS.map(({ panel, srdId, appendix }) => ({
+    panel, element: document.getElementById(srdId),
+    owner: appendix ? getCharacterAppendixOwner(panel) || getStartingClassValue() : ctx.classId
+  })).filter(({ element }) => element && !element.hidden);
+  if (!containers.length) {
+    restoreClassReadingAnchor(anchor);
+    syncCharacterFeatureLevelNav();
     return;
   }
-  // 正在看的職業（兼職 C3）：角色擁有的照那個職業的職業等級與子職篩選（查看高等級特性時全部列出），角色沒有的全部列出。
-  const ctx = getClassViewContext();
-  const template = document.createElement("template");
-  const subclassId = ctx.subclassId;
-  const nextLevel = ctx.owned && !classViewHigh && Number.isFinite(ctx.maxLevel) ? ctx.maxLevel + 1 : Infinity;
-  template.innerHTML = getClassFeatureHtmlBeforeLevel(withUserSubclassSrdNote(raw, subclassId), nextLevel, subclassId);
-  // SRD 版內文的規則說明提示框（內容檔的 [[名稱]]，例如傳奇恩惠）：換成和網站版相同、鍵盤可操作的按鈕。
-  const withRuleTips = item => {
-    item.content.querySelectorAll("span.skill-tip").forEach(tip => tip.replaceWith(createFeatureRuleTip(tip.dataset.skill, tip.textContent)));
-    return item;
-  };
-  withRuleTips(template);
-  // 附錄頁籤（超魔、魔祈）屬於擁有它的職業（起始職業或兼職，C3-a；沒有時照起始職業）：看的是別的職業時另外照那個職業的職業等級與子職畫。
-  const appendixTemplates = new Map();
-  const appendixTemplateFor = panel => {
-    const owner = getCharacterAppendixOwner(panel) || getStartingClassValue();
-    if (!owner || owner === ctx.classId || !Object.hasOwn(data, owner)) return template;
-    if (!appendixTemplates.has(owner)) {
-      const ownerTemplate = document.createElement("template");
-      const ownerSubclass = window.getSelectedSubclassId?.(owner) || "";
-      const level = window.getCharacterClassLevel?.(owner, null, { blank: 0 }) || 0;
-      ownerTemplate.innerHTML = getClassFeatureHtmlBeforeLevel(withUserSubclassSrdNote(data[owner], ownerSubclass), level ? level + 1 : Infinity, ownerSubclass);
-      appendixTemplates.set(owner, withRuleTips(ownerTemplate));
+  const note = text => Object.assign(document.createElement("p"), { className: "spell-note-muted", textContent: text });
+  if (!globalThis.classSrdText && containers.some(item => hasClassSrdText(item.owner))) {
+    containers.forEach(({ element }) => element.replaceChildren(note("載入中…")));
+    await loadClassSrdData().catch(() => null);
+    if (token !== classSrdRenderToken) return;
+  }
+  const english = classContentVersion === "en";
+  const data = english ? globalThis.classSrdTextEn : globalThis.classSrdText;
+  const templates = new Map();
+  containers.forEach(({ panel, owner, element }) => {
+    if (!templates.has(owner) && hasClassSrdText(owner) && data && Object.hasOwn(data, owner)) {
+      const template = document.createElement("template");
+      const same = owner === ctx.classId;
+      const subclass = same ? ctx.subclassId : window.getSelectedSubclassId?.(owner) || "";
+      const max = same ? ctx.maxLevel : window.getCharacterClassLevel?.(owner, null, { blank: 0 }) || Infinity;
+      const preview = same && ctx.preview;
+      template.innerHTML = getClassFeatureHtmlBeforeLevel(data[owner], preview ? Infinity : max + 1, subclass);
+      if (preview) template.content.querySelectorAll("section[data-feature-level]:not([data-subclass])").forEach(section => {
+        if (Number(section.dataset.featureLevel) > max) section.remove();
+      });
+      template.content.querySelectorAll("span.skill-tip").forEach(tip => tip.replaceWith(createFeatureRuleTip(tip.dataset.skill, tip.textContent)));
+      templates.set(owner, template);
     }
-    return appendixTemplates.get(owner);
-  };
-  containers.forEach(({ panel, appendix, element }) => {
-    const content = (appendix ? appendixTemplateFor(panel) : template).content.querySelector(`[data-class-feature-panel="${panel}"]`);
-    // 這個職業沒有的附錄頁籤（例如術士沒有「魔祈」）：頁籤本身不顯示，內容清空即可。
-    if (!content && appendix) {
-      element.replaceChildren();
-      return;
+    const srd = templates.get(owner)?.content.querySelector(`[data-class-feature-panel="${panel}"]`);
+    const content = panel === "class" ? combineClassReference(ctx, srd) : srd;
+    element.replaceChildren();
+    if (!srd && hasClassSrdText(owner)) element.appendChild(note("SRD 載入失敗，請檢查網路連線後重試。"));
+    if (content) element.appendChild(content);
+    if (srd && !(panel === "class" && characterFeatureSubclassFilter && !srd.querySelector(".class-srd-subclass"))) {
+      element.appendChild(Object.assign(document.createElement("p"), {
+        className: "spell-version__attribution", textContent: english ? "SRD 5.2.1 (CC BY 4.0)" : "譯自 SRD 5.2.1（CC BY 4.0）"
+      }));
     }
-    element.replaceChildren(content || document.createTextNode("無資料"), Object.assign(document.createElement("p"), {
-      className: "spell-version__attribution", textContent: "譯自 SRD 5.2.1（CC BY 4.0）"
-    }));
   });
+  restoreClassReadingAnchor(anchor);
   syncCharacterFeatureLevelNav();
-}
-
-// SRD 版選了自訂子職：在子職段落的位置寫一行「自訂子職只有網站版。」（比照自創法術沒有 SRD 版）。
-function withUserSubclassSrdNote(raw, subclassId) {
-  if (!window.UserContent?.isUserSubclassId?.(subclassId)) return raw;
-  const template = document.createElement("template");
-  template.innerHTML = raw;
-  const first = template.content.querySelector("section[data-subclass]");
-  if (!first) return raw;
-  const note = document.createElement("section");
-  note.className = "class-feature-section class-srd-user-subclass";
-  note.dataset.subclass = subclassId;
-  if (first.dataset.featureLevel) note.dataset.featureLevel = first.dataset.featureLevel;
-  const text = document.createElement("p");
-  text.className = "class-srd-user-subclass__note";
-  text.textContent = "自創子職只有網站版。";
-  note.appendChild(text);
-  first.before(note);
-  return template.innerHTML;
 }
 
 // 職業能力頁籤：只列到目前等級與目前子職（data-subclass 為子職 ID，特性表的「子職特性」另有 data-subclass-except）；
@@ -3844,7 +3976,7 @@ function updateClassFeature() {
   updateClassFeatureChoiceReminder();
   // 職業詳情現在屬於這組職業與等級；下一次切換由此擷取記憶。
   syncClassOptionOwner();
-  // 正在看的職業、標題下一行與 SRD 版跟著目前等級與子職重新畫（換職業時回到網站版）。
+  // 正在看的職業與標題下一行跟著目前等級與子職重新畫。
   renderClassView();
 }
 

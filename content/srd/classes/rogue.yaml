@@ -320,47 +320,143 @@ srd:
     | 18 | +6 | 飄忽不定 | 9d6 |
     | 19 | +6 | 傳奇恩惠 | 10d6 |
     | 20 | +6 | 逢凶化吉 | 10d6 |
+  overviewEn: |
+    **Core Rogue Traits**
+
+    | --- | --- |
+    | Primary Ability | Dexterity |
+    | Hit Point Die | D8 per Rogue level |
+    | Saving Throw Proficiencies | Dexterity and Intelligence |
+    | Skill Proficiencies | Choose 4: Acrobatics, Athletics, Deception, Insight, Intimidation, Investigation, Perception, Persuasion, Sleight of Hand, or Stealth |
+    | Weapon Proficiencies | Simple weapons and Martial weapons that have the Finesse or Light property |
+    | Tool Proficiencies | Thieves' Tools |
+    | Armor Training | Light armor |
+    | Starting Equipment | Choose A or B: (A) Leather Armor, 2 Daggers, Shortsword, Shortbow, 20 Arrows, Quiver, Thieves' Tools, Burglar's Pack, and 8 GP; or (B) 100 GP |
+
+    ### Becoming a Rogue …
+
+    #### As a Level 1 Character
+
+    - Gain all the traits in the Core Rogue Traits table.
+    - Gain the Rogue's level 1 features, which are listed in the Rogue Features table.
+
+    #### As a Multiclass Character
+
+    - Gain the following traits from the Core Rogue Traits table: Hit Point Die, proficiency in one skill of your choice from the Rogue's skill list, proficiency with Thieves' Tools, and training with Light armor.
+    - Gain the Rogue's level 1 features, which are listed in the Rogue Features table.
+
+    ### Rogue Class Features
+
+    As a Rogue, you gain the following class features when you reach the specified Rogue levels. These features are listed in the Rogue Features table.
+
+    **Rogue Features**
+
+    | Level | Proficiency Bonus | Class Features | Sneak Attack |
+    | --- | --- | --- | --- |
+    | 1 | +2 | Expertise, Sneak Attack, Thieves' Cant, Weapon Mastery | 1d6 |
+    | 2 | +2 | Cunning Action | 1d6 |
+    | 3 | +2 | Rogue Subclass, Steady Aim | 2d6 |
+    | 4 | +2 | Ability Score Improvement | 2d6 |
+    | 5 | +3 | Cunning Strike, Uncanny Dodge | 3d6 |
+    | 6 | +3 | Expertise | 3d6 |
+    | 7 | +3 | Evasion, Reliable Talent | 4d6 |
+    | 8 | +3 | Ability Score Improvement | 4d6 |
+    | 9 | +4 | Subclass feature | 5d6 |
+    | 10 | +4 | Ability Score Improvement | 5d6 |
+    | 11 | +4 | Improved Cunning Strike | 6d6 |
+    | 12 | +4 | Ability Score Improvement | 6d6 |
+    | 13 | +5 | Subclass feature | 7d6 |
+    | 14 | +5 | Devious Strikes | 7d6 |
+    | 15 | +5 | Slippery Mind | 8d6 |
+    | 16 | +5 | Ability Score Improvement | 8d6 |
+    | 17 | +6 | Subclass feature | 9d6 |
+    | 18 | +6 | Elusive | 9d6 |
+    | 19 | +6 | Epic Boon | 10d6 |
+    | 20 | +6 | Stroke of Luck | 10d6 |
   features:
     - level: 1
       name: "專精 Expertise"
+      nameEn: "Expertise"
+      textEn: |
+        You gain Expertise in two of your skill proficiencies of your choice. Sleight of Hand and Stealth are recommended if you have proficiency in them.
+
+        At Rogue level 6, you gain Expertise in two more of your skill proficiencies of your choice.
       text: |
         你從自己已熟練的技能中選擇兩項，獲得專精。如果你熟練巧手與隱匿，建議選擇這兩項。
 
         盜賊 6 級時，你再從已熟練的技能中選擇兩項，獲得專精。
     - level: 1
       name: "偷襲 Sneak Attack"
+      nameEn: "Sneak Attack"
+      textEn: |
+        You know how to strike subtly and exploit a foe's distraction. Once per turn, you can deal an extra 1d6 damage to one creature you hit with an attack roll if you have Advantage on the roll and the attack uses a Finesse or a Ranged weapon. The extra damage's type is the same as the weapon's type.
+
+        You don't need Advantage on the attack roll if at least one of your allies is within 5 feet of the target, the ally doesn't have the Incapacitated condition, and you don't have Disadvantage on the attack roll. The extra damage increases as you gain Rogue levels, as shown in the Sneak Attack column of the Rogue Features table.
       text: |
         你懂得不著痕跡地出手，也懂得利用敵人分心的時機。每回合一次，你以攻擊檢定命中一個生物時，如果這次檢定具有優勢，而且這次攻擊使用的是靈巧武器或遠程武器，你可以對這個生物額外造成 1d6 傷害。額外傷害的類型與武器的傷害類型相同。
 
         如果你至少有一名盟友在目標 5 呎內，這名盟友沒有陷入失能狀態，而且你這次攻擊檢定沒有劣勢，這次攻擊檢定就不需要具有優勢。額外傷害會隨你的盜賊等級提升而增加，見「盜賊特性」表的「偷襲」欄。
     - level: 1
       name: "盜賊黑話 Thieves' Cant"
+      nameEn: "Thieves' Cant"
+      textEn: |
+        You picked up various languages in the communities where you plied your roguish talents. You know Thieves' Cant and one other language of your choice, which you choose from the language tables in "Character Creation."
       text: |
         你在各個社群裡施展盜賊本領時，順道學會了各種語言。你懂盜賊黑話，另外還懂一種自選的語言，這種語言從「創建角色」的各語言表中選擇。
     - level: 1
       name: "武器精通 Weapon Mastery"
+      nameEn: "Weapon Mastery"
+      textEn: |
+        Your training with weapons allows you to use the mastery properties of two kinds of weapons of your choice with which you have proficiency, such as Daggers and Shortbows.
+
+        Whenever you finish a Long Rest, you can change the kinds of weapons you chose. For example, you could switch to using the mastery properties of Scimitars and Shortswords.
       text: |
         你受過武器訓練，可以使用兩種武器的精通屬性，種類由你從自己熟練的武器中選擇，例如匕首與短弓。
 
         每次完成長休時，你都可以更換你所選的武器種類。例如，你可以改成使用彎刀與短劍的精通屬性。
     - level: 2
       name: "靈巧動作 Cunning Action"
+      nameEn: "Cunning Action"
+      textEn: |
+        Your quick thinking and agility allow you to move and act quickly. On your turn, you can take one of the following actions as a Bonus Action: Dash, Disengage, or Hide.
       text: |
         你腦筋轉得快，身手又靈活，因此能迅速移動與行動。在你的回合中，你可以用附贈動作執行下列其中一個動作：疾走、撤離或躲藏。
     - level: 3
       name: "盜賊子職 Rogue Subclass"
+      nameEn: "Rogue Subclass"
+      textEn: |
+        You gain a Rogue subclass of your choice. The Thief subclass is detailed after this class's description. A subclass is a specialization that grants you features at certain Rogue levels. For the rest of your career, you gain each of your subclass's features that are of your Rogue level or lower.
       text: |
         你獲得一個自選的盜賊子職。妙手子職的內容寫在本職業說明之後。子職是一種專精方向，會在特定的盜賊等級賦予你特性。在往後的冒險生涯中，只要子職特性的等級等於或低於你的盜賊等級，你就會獲得該特性。
     - level: 3
       name: "手穩就準 Steady Aim"
+      nameEn: "Steady Aim"
+      textEn: |
+        As a Bonus Action, you give yourself Advantage on your next attack roll on the current turn. You can use this feature only if you haven't moved during this turn, and after you use it, your Speed is 0 until the end of the current turn.
       text: |
         你用附贈動作，讓自己在當前回合的下一次攻擊檢定具有優勢。只有這個回合還沒移動過，你才能使用這項特性；使用之後，你的速度為 0，直到當前回合結束為止。
     - level: 4
       name: "屬性值提升 Ability Score Improvement"
+      nameEn: "Ability Score Improvement"
+      textEn: |
+        You gain the Ability Score Improvement feat (see "Feats") or another feat of your choice for which you qualify. You gain this feature again at Rogue levels 8, 10, 12, and 16.
       text: |
         你獲得「屬性值提升」專長（見「專長」），或另選一個你符合條件的專長。盜賊 8、10、12 與 16 級時，你會再次獲得這項特性。
     - level: 5
       name: "靈巧打擊 Cunning Strike"
+      nameEn: "Cunning Strike"
+      textEn: |
+        You've developed cunning ways to use your Sneak Attack. When you deal Sneak Attack damage, you can add one of the following Cunning Strike effects. Each effect has a die cost, which is the number of Sneak Attack damage dice you must forgo to add the effect. You remove the die before rolling, and the effect occurs immediately after the attack's damage is dealt. For example, if you add the Poison effect, remove 1d6 from the Sneak Attack's damage before rolling.
+
+        If a Cunning Strike effect requires a saving throw, the DC equals 8 plus your Dexterity modifier and Proficiency Bonus.
+
+        _Poison (Cost: 1d6)._ You add a toxin to your strike, forcing the target to make a Constitution saving throw. On a failed save, the target has the Poisoned condition for 1 minute. At the end of each of its turns, the Poisoned target repeats the save, ending the effect on itself on a success.
+
+        To use this effect, you must have a Poisoner's Kit on your person.
+
+        _Trip (Cost: 1d6)._ If the target is Large or smaller, it must succeed on a Dexterity saving throw or have the Prone condition.
+
+        _Withdraw (Cost: 1d6)._ Immediately after the attack, you move up to half your Speed without provoking Opportunity Attacks.
       text: |
         你琢磨出運用偷襲的各種巧妙手法。你造成偷襲傷害時，可以加入下列其中一個靈巧打擊效果。每個效果都有消耗骰數，也就是你為了加入這個效果必須放棄的偷襲傷害骰數量。你要在擲骰之前移除這些骰子，效果則在這次攻擊造成傷害之後立即發生。例如，如果你加入淬毒效果，就要在擲骰之前從偷襲傷害中移除 1d6。
 
@@ -375,22 +471,43 @@ srd:
         _撤步 Withdraw（消耗：1d6）。_ 這次攻擊之後，你立即移動，距離最多為你速度的一半，而且這次移動不會引發藉機攻擊。
     - level: 5
       name: "直覺閃避 Uncanny Dodge"
+      nameEn: "Uncanny Dodge"
+      textEn: |
+        When an attacker that you can see hits you with an attack roll, you can take a Reaction to halve the attack's damage against you (round down).
       text: |
         當一個你看得見的攻擊者以攻擊檢定命中你時，你可以用反應動作，把這次攻擊對你造成的傷害減半（無條件捨去）。
     - level: 7
       name: "反射閃避 Evasion"
+      nameEn: "Evasion"
+      textEn: |
+        You can nimbly dodge out of the way of certain dangers. When you're subjected to an effect that allows you to make a Dexterity saving throw to take only half damage, you instead take no damage if you succeed on the saving throw and only half damage if you fail. You can't use this feature if you have the Incapacitated condition.
       text: |
         你能身手靈活地躲開某些危險。當你受到某個效果影響，而這個效果允許你用敏捷豁免把傷害減為一半時，你改為在豁免成功時不受傷害，豁免失敗時只受一半傷害。如果你陷入失能狀態，就無法使用這項特性。
     - level: 7
       name: "可靠才能 Reliable Talent"
+      nameEn: "Reliable Talent"
+      textEn: |
+        Whenever you make an ability check that uses one of your skill or tool proficiencies, you can treat a d20 roll of 9 or lower as a 10.
       text: |
         每當你進行屬性檢定，而且這次檢定用到你熟練的技能或工具時，如果 d20 擲出 9 或更低，你可以把擲出的點數視為 10。
     - level: 11
       name: "強化靈巧打擊 Improved Cunning Strike"
+      nameEn: "Improved Cunning Strike"
+      textEn: |
+        You can use up to two Cunning Strike effects when you deal Sneak Attack damage, paying the die cost for each effect.
       text: |
         你造成偷襲傷害時，最多可以使用兩種靈巧打擊效果，並為每種效果支付消耗骰數。
     - level: 14
       name: "詭詐打擊 Devious Strikes"
+      nameEn: "Devious Strikes"
+      textEn: |
+        You've practiced new ways to use your Sneak Attack deviously. The following effects are now among your Cunning Strike options.
+
+        _Daze (Cost: 2d6)._ The target must succeed on a Constitution saving throw, or on its next turn, it can do only one of the following: move or take an action or a Bonus Action.
+
+        _Knock Out (Cost: 6d6)._ The target must succeed on a Constitution saving throw, or it has the Unconscious condition for 1 minute or until it takes any damage. The Unconscious target repeats the save at the end of each of its turns, ending the effect on itself on a success.
+
+        _Obscure (Cost: 3d6)._ The target must succeed on a Dexterity saving throw, or it has the Blinded condition until the end of its next turn.
       text: |
         你練就了詭詐地運用偷襲的新手法。下列效果現在納入你的靈巧打擊選項。
 
@@ -401,18 +518,32 @@ srd:
         _障目 Obscure（消耗：3d6）。_ 目標必須成功通過敏捷豁免，否則陷入失明狀態，直到它自己的下個回合結束。
     - level: 15
       name: "滑溜心智 Slippery Mind"
+      nameEn: "Slippery Mind"
+      textEn: |
+        Your cunning mind is exceptionally difficult to control. You gain proficiency in Wisdom and Charisma saving throws.
       text: |
         你心思機巧，格外難以操控。你獲得感知豁免與魅力豁免的熟練。
     - level: 18
       name: "飄忽不定 Elusive"
+      nameEn: "Elusive"
+      textEn: |
+        You're so evasive that attackers rarely gain the upper hand against you. No attack roll can have Advantage against you unless you have the Incapacitated condition.
       text: |
         你太善於躲避，攻擊者很少能佔到你的上風。除非你陷入失能狀態，否則任何對你進行的攻擊檢定都無法具有優勢。
     - level: 19
       name: "傳奇恩惠 Epic Boon"
+      nameEn: "Epic Boon"
+      textEn: |
+        You gain an Epic Boon feat (see "Feats") or another feat of your choice for which you qualify. Boon of the Night Spirit is recommended.
       text: |
         你獲得一個傳奇恩惠專長（見「專長」），或另選一個你符合條件的專長。建議選擇[[暗夜精魂恩惠]]。
     - level: 20
       name: "逢凶化吉 Stroke of Luck"
+      nameEn: "Stroke of Luck"
+      textEn: |
+        You have a marvelous knack for succeeding when you need to. If you fail a D20 Test, you can turn the roll into a 20.
+
+        Once you use this feature, you can't use it again until you finish a Short or Long Rest.
       text: |
         你有一種奇妙的本事，能在需要的時候成功。你的 D20 檢定失敗時，可以把這次擲骰結果變成 20。
 

@@ -107,19 +107,41 @@ features:
       - **免專注：**每當開始施放此法術時，可讓這次施放無須專注，持續時間改為 1 分鐘。
 srd:
   title: "術士子職：龍族術法 Draconic Sorcery"
+  titleEn: "Sorcerer Subclass: Draconic Sorcery"
   intro: |
     _吐納龍的魔力_
 
     你天生的魔力來自龍的餽贈。或許有一條面臨死亡的古龍，把自身的一部分魔法力量遺贈給你或你的祖先。你可能從某個地方吸收了魔力，而那裡灌注著龍的力量。又或許，你曾經手一件取自龍的寶藏、浸染著龍族力量的財寶。也可能，你有一位祖先就是龍。
+  introEn: |
+    _Breathe the Magic of Dragons_
+
+    Your innate magic comes from the gift of a dragon. Perhaps an ancient dragon facing death bequeathed some of its magical power to you or your ancestor. You might have absorbed magic from a site infused with dragons' power. Or perhaps you handled a treasure taken from a dragon's hoard that was steeped in draconic power. Or you might have a dragon for an ancestor.
   features:
     - level: 3
       name: "龍族體魄 Draconic Resilience"
+      nameEn: "Draconic Resilience"
+      textEn: |
+        The magic in your body manifests physical traits of your draconic gift. Your Hit Point maximum increases by 3, and it increases by 1 whenever you gain another Sorcerer level.
+
+        Parts of you are also covered by dragon-like scales. While you aren't wearing armor, your base Armor Class equals 10 plus your Dexterity and Charisma modifiers.
       text: |
         你體內的魔力，讓你的身體顯現出龍族餽贈的特徵。你的生命值上限提高 3；每當你再提升一個術士等級，生命值上限就提高 1。
 
         你身上的某些部位也覆蓋著龍鱗般的鱗片。你沒穿護甲時，基礎護甲等級（AC）等於 10 加上你的敏捷調整值與魅力調整值。
     - level: 3
       name: "龍族法術 Draconic Spells"
+      nameEn: "Draconic Spells"
+      textEn: |
+        When you reach a Sorcerer level specified in the Draconic Spells table, you thereafter always have the listed spells prepared.
+
+        **Draconic Spells**
+
+        | Sorcerer Level | Spells |
+        | --- | --- |
+        | 3 | Alter Self, Chromatic Orb, Command, Dragon's Breath |
+        | 5 | Fear, Fly |
+        | 7 | Arcane Eye, Charm Monster |
+        | 9 | Legend Lore, Summon Dragon |
       text: |
         你達到「龍族法術」表中指定的術士等級後，從此始終準備著表中該等級列出的法術。
 
@@ -133,18 +155,33 @@ srd:
         | 9 | 通曉傳奇、龍族喚靈術 |
     - level: 6
       name: "元素親和 Elemental Affinity"
+      nameEn: "Elemental Affinity"
+      textEn: |
+        Your draconic magic has an affinity with a damage type associated with dragons. Choose one of those types: Acid, Cold, Fire, Lightning, or Poison.
+
+        You have Resistance to that damage type, and when you cast a spell that deals damage of that type, you can add your Charisma modifier to one damage roll of that spell.
       text: |
         你的龍族魔力，對一種與龍相關的傷害類型具有親和力。從這些傷害類型中選擇一種：強酸、冷凍、火焰、閃電或毒素。
 
         你對這種傷害類型具有抗性；你施放會造成這種類型傷害的法術時，可以把你的魅力調整值加到這個法術的一次傷害擲骰上。
     - level: 14
       name: "龍族之翼 Dragon Wings"
+      nameEn: "Dragon Wings"
+      textEn: |
+        As a Bonus Action, you can cause draconic wings to appear on your back. The wings last for 1 hour or until you dismiss them (no action required). For the duration, you have a Fly Speed of 60 feet.
+
+        Once you use this feature, you can't use it again until you finish a Long Rest unless you spend 3 Sorcery Points (no action required) to restore your use of it.
       text: |
         你可以用附贈動作，讓龍翼出現在你的背上。龍翼持續 1 小時，或直到你解除龍翼為止（不需要動作）。在持續時間內，你有 60 呎的飛行速度。
 
         使用這項特性後，你必須完成長休才能再次使用，除非你消耗 3 點術法點（不需要動作）來恢復這項特性的使用次數。
     - level: 18
       name: "與龍同行 Dragon Companion"
+      nameEn: "Dragon Companion"
+      textEn: |
+        You can cast _Summon Dragon_ without a Material component. You can also cast it once without a spell slot, and you regain the ability to cast it in this way when you finish a Long Rest.
+
+        Whenever you start casting the spell, you can modify it so that it doesn't require Concentration. If you do so, the spell's duration becomes 1 minute for that casting.
       text: |
         你可以不用材料成分施放_龍族喚靈術_。你也可以不用法術位施放這個法術一次；完成長休時，你恢復這樣施放的能力。
 

@@ -112,32 +112,36 @@ function blocks(text, where, { headings = [], tables = true, sidebars = true } =
   }).join("");
 }
 
-function featureSection(feature, where, subclassId = "") {
-  const attributes = `data-feature-level="${feature.level}"${subclassId ? ` data-subclass="${escapeHtml(subclassId)}"` : ""}`;
-  return `<section class="class-feature-section class-srd-feature" ${attributes}><h3>${feature.level} 級：${inline(feature.name, where)}</h3>`
-    + `${blocks(feature.text, `${where}（${feature.level} 級：${feature.name}）`)}</section>`;
-}
-
 // subclasses：依網站子職順序（預設子職在前）；沒有 srd 區塊的子職不輸出。沒有 srd 區塊的職業回傳 null。
-function renderClassSrd(classDef, subclasses) {
+function renderClassSrd(classDef, subclasses, english = false) {
   if (!classDef.srd) return null;
-  const where = `${classDef.file} srd`;
+  const lang = english ? ' lang="en"' : "";
+  const where = `${classDef.file} srd${english ? "（原文）" : ""}`;
+  function featureSection(feature, location, subclassId = "") {
+    const attributes = `data-feature-level="${feature.level}"${subclassId ? ` data-subclass="${escapeHtml(subclassId)}"` : ""}`;
+    const title = english ? `Level ${feature.level}: ${feature.nameEn}` : `${feature.level} 級：${feature.name}`;
+    return `<section class="class-feature-section class-srd-feature" ${attributes}><h3>${inline(title, location)}</h3>`
+      + `${blocks(english ? feature.textEn : feature.text, `${location}（${title}）`)}</section>`;
+  }
   const features = classDef.srd.features.map(feature => featureSection(feature, `${where}.features`));
   for (const subclass of subclasses.filter(item => item.srd)) {
-    const subWhere = `${subclass.file} srd`;
+    const subWhere = `${subclass.file} srd${english ? "（原文）" : ""}`;
+    const title = english ? subclass.srd.titleEn : subclass.srd.title;
+    const intro = english ? subclass.srd.introEn : subclass.srd.intro;
     features.push(`<section class="class-feature-section class-srd-subclass" data-feature-level="${classDef.subclassLevel}" data-subclass="${escapeHtml(subclass.id)}">`
-      + `<h3>${inline(subclass.srd.title, `${subWhere}.title`)}</h3>${blocks(subclass.srd.intro, `${subWhere}.intro`, { tables: false })}</section>`);
+      + `<h3>${inline(title, `${subWhere}.title`)}</h3>${blocks(intro, `${subWhere}.intro`, { tables: false })}</section>`);
     features.push(...subclass.srd.features.map(feature => featureSection(feature, `${subWhere}.features`, subclass.id)));
   }
   // 附錄頁籤（超魔、魔祈）的 SRD 版：data-class-feature-panel 是該附錄的 kind（load.js 已確認 name 對得上）。
   const appendix = (classDef.srd.appendix || []).map(item => {
     const kind = classDef.appendix.find(entry => entry.kind && entry.name === item.name).kind;
     const itemWhere = `${where}.appendix（${item.name}）`;
-    return `\n<section class="class-srd-appendix" data-class-feature-panel="${escapeHtml(kind)}"><h3 class="class-srd-heading">${inline(item.name, itemWhere)}</h3>`
-      + `${blocks(item.text, itemWhere, { headings: [4], sidebars: false })}</section>`;
+    return `\n<section class="class-srd-appendix" data-class-feature-panel="${escapeHtml(kind)}"${lang}><h3 class="class-srd-heading">${inline(english ? item.nameEn : item.name, itemWhere)}</h3>`
+      + `${blocks(english ? item.textEn : item.text, itemWhere, { headings: [4], sidebars: false })}</section>`;
   });
-  return `<section class="class-creation-content class-srd-creation" data-class-feature-panel="creation">${blocks(classDef.srd.overview, `${where}.overview`, { headings: [3, 4] })}</section>\n`
-    + `<div class="class-feature-content class-srd-content" data-class-feature-panel="class">\n${features.join("\n")}\n</div>${appendix.join("")}`;
+  const overview = english ? classDef.srd.overviewEn : classDef.srd.overview;
+  return `<section class="class-creation-content class-srd-creation" data-class-feature-panel="creation"${lang}>${blocks(overview, `${where}.overview`, { headings: [3, 4] })}</section>\n`
+    + `<div class="class-feature-content class-srd-content" data-class-feature-panel="class"${lang}>\n${features.join("\n")}\n</div>${appendix.join("")}`;
 }
 
 module.exports = { renderClassSrd };

@@ -89,6 +89,7 @@ function classRules(classDef, appendixHtml = []) {
       id: subclass.id,
       name: subclass.name,
       shortName: subclass.shortName,
+      ...(subclass.srd ? { hasSrd: true } : {}),
       // 子職讓不會施法的職業施法（"third"，形狀同職業的 spellcasting）；SRD 子職都沒有。
       ...(subclass.spellcasting ? { spellcasting: subclass.spellcasting.progression,
         // 成為施法者（B2）：法術清單、施法屬性、戲法與準備法術的每級數字（{ 等級: 數量 }）；自創子職掛上時同一個形狀。

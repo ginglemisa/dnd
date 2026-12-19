@@ -20,6 +20,10 @@
 
 翻譯規則用語時查 [twD20 規則翻譯術語表](../docs/RULE-GLOSSARY.md)。
 
+公開職業與子職的 `srd` 區塊同時保存 SRD 5.2.1 繁中直譯與英文原文。職業介紹與法術列表寫在 `overviewEn`，子職標題和介紹寫在 `titleEn`、`introEn`。能力與附錄的 `nameEn`、`textEn` 跟譯文共用等級和順序。兩種文字共用延遲載入檔，只供查閱。
+
+英文取自 `dnd-5e-srd-markdown` 的 `classes.md`。法術表依庫內 [SRD 法術](srd/spells/) 與譯文補齊吟遊詩人、術士、法師的 Phantasmal Force，術士的 Mind Spike，以及 True Strike 的材料標記 M。聖騎士「違背誓言」側欄依譯文放在神聖感知後。可在專案根目錄執行 `node tools/class-content/verify.js --srd ../dnd-5e-srd-markdown/classes.md` 校核原文，路徑依本機位置調整。建置與執行網站都不需此外部檔案。
+
 職業與子職的網站版特性要讓玩家在跑團時快速判斷何時能用、要花什麼、如何結算。沿用既有譯名，省略風味敘事與可直接推得的例子。
 
 - **規則完整。** 主職、子職正文與逐級特性表互相補充，後續提升也可能寫在低等級特性裡。保留「可以」「必須」「最多」「等於」「至少」的差別。

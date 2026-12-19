@@ -62,13 +62,25 @@ features:
       每場戰鬥的**第一輪**，你可進行 2 個回合。第一個回合在原本的先攻順位，第二個回合在你的先攻減 10 的順位。
 srd:
   title: "盜賊子職：妙手 Thief"
+  titleEn: "Rogue Subclass: Thief"
   intro: |
     _化身經典冒險者，尋找寶藏_
 
     你集竊賊、尋寶者與探險家於一身，正是冒險者的最佳寫照。除了提升身手與潛行本領，你還會獲得一些能力，幫助你深入遺跡，並讓你在遺跡裡找到的魔法物品發揮最大的效益。
+  introEn: |
+    _Hunt for Treasure as a Classic Adventurer_
+
+    A mix of burglar, treasure hunter, and explorer, you are the epitome of an adventurer. In addition to improving your agility and stealth, you gain abilities useful for delving into ruins and getting maximum benefit from the magic items you find there.
   features:
     - level: 3
       name: "快手 Fast Hands"
+      nameEn: "Fast Hands"
+      textEn: |
+        As a Bonus Action, you can do one of the following.
+
+        _Sleight of Hand._ Make a Dexterity (Sleight of Hand) check to pick a lock or disarm a trap with Thieves' Tools or to pick a pocket.
+
+        _Use an Object._ Take the Utilize action, or take the Magic action to use a magic item that requires that action.
       text: |
         你可以用附贈動作做下列其中一件事。
 
@@ -77,6 +89,13 @@ srd:
         _使用物品 Use an Object。_ 執行使用物件動作，或是執行魔法動作來使用需要魔法動作的魔法物品。
     - level: 3
       name: "高來高去 Second-Story Work"
+      nameEn: "Second-Story Work"
+      textEn: |
+        You've trained to get into especially hard-to-reach places, granting you these benefits.
+
+        _Climber._ You gain a Climb Speed equal to your Speed.
+
+        _Jumper._ You can determine your jump distance using your Dexterity rather than your Strength.
       text: |
         你受過訓練，能進入特別難以抵達的地方，這讓你獲得下列好處。
 
@@ -85,12 +104,26 @@ srd:
         _身輕如燕 Jumper。_ 你可以用敏捷而不是力量來決定自己的跳躍距離。
     - level: 9
       name: "神出鬼沒 Supreme Sneak"
+      nameEn: "Supreme Sneak"
+      textEn: |
+        You gain the following Cunning Strike option.
+
+        _Stealth Attack (Cost: 1d6)._ If you have the Hide action's Invisible condition, this attack doesn't end that condition on you if you end the turn behind Three-Quarters Cover or Total Cover.
       text: |
         你獲得下列靈巧打擊選項。
 
         _伏擊 Stealth Attack（消耗：1d6）。_ 如果你處於躲藏動作帶來的隱形狀態，而且你在這個回合結束時位於四分之三掩蔽或全掩蔽後方，這次攻擊就不會結束你身上的這個隱形狀態。
     - level: 13
       name: "物盡其用 Use Magic Device"
+      nameEn: "Use Magic Device"
+      textEn: |
+        You've learned how to maximize use of magic items, granting you the following benefits.
+
+        _Attunement._ You can attune to up to four magic items at once.
+
+        _Charges._ Whenever you use a magic item property that expends charges, roll 1d6. On a roll of 6, you use the property without expending the charges.
+
+        _Scrolls._ You can use any _Spell Scroll_, using Intelligence as your spellcasting ability for the spell. If the spell is a cantrip or a level 1 spell, you can cast it reliably. If the scroll contains a higher-level spell, you must first succeed on an Intelligence (Arcana) check (DC 10 plus the spell's level). On a successful check, you cast the spell from the scroll. On a failed check, the scroll disintegrates.
       text: |
         你學會把魔法物品的用處發揮到極致，這讓你獲得下列好處。
 
@@ -101,5 +134,8 @@ srd:
         _卷軸 Scrolls。_ 你可以使用任何_法術卷軸_，並以智力作為卷軸上法術的施法屬性。如果這個法術是戲法或 1 環法術，你可以穩定施法。如果卷軸所載的法術環階更高，你必須先成功通過智力（奧祕）檢定（DC 10 加上這個法術的環階）。檢定成功時，你從卷軸施放這個法術。檢定失敗時，卷軸瓦解。
     - level: 17
       name: "眼明手快 Thief's Reflexes"
+      nameEn: "Thief's Reflexes"
+      textEn: |
+        You are adept at laying ambushes and quickly escaping danger. You can take two turns during the first round of any combat. You take your first turn at your normal Initiative and your second turn at your Initiative minus 10.
       text: |
         你擅長設下埋伏，也擅長迅速脫離險境。在任何戰鬥的第一輪，你可以進行兩個回合。第一個回合在你原本的先攻順位進行，第二個回合在你的先攻減 10 的順位進行。

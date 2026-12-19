@@ -139,6 +139,7 @@ features:
       - **使用次數：**可使用 1 次，長休後恢復。也可消耗 1 個 **5 環法術位**恢復這次使用，無需動作。
 srd:
   title: "聖騎士子職：奉獻之誓 Oath of Devotion"
+  titleEn: "Paladin Subclass: Oath of Devotion"
   intro: |
     _堅守正義與秩序的理想_
 
@@ -151,9 +152,34 @@ srd:
     - 說出口的話，就是你的承諾。
     - 保護弱者，絕不害怕採取行動。
     - 讓你高尚的作為成為榜樣。
+  introEn: |
+    _Uphold the Ideals of Justice and Order_
+
+    The Oath of Devotion binds Paladins to the ideals of justice and order. These Paladins meet the archetype of the knight in shining armor. They hold themselves to the highest standards of conduct, and some—for better or worse—hold the rest of the world to the same standards.
+
+    Many who swear this oath are devoted to gods of law and good and use their gods' tenets as the measure of personal devotion. Others hold angels as their ideals and incorporate images of angelic wings into their helmets or coats of arms.
+
+    These paladins share the following tenets:
+
+    - Let your word be your promise.
+    - Protect the weak and never fear to act.
+    - Let your honorable deeds be an example.
   features:
     - level: 3
       name: "奉獻之誓法術 Oath of Devotion Spells"
+      nameEn: "Oath of Devotion Spells"
+      textEn: |
+        The magic of your oath ensures you always have certain spells ready; when you reach a Paladin level specified in the Oath of Devotion Spells table, you thereafter always have the listed spells prepared.
+
+        **Oath of Devotion Spells**
+
+        | Paladin Level | Spells |
+        | --- | --- |
+        | 3 | Protection from Evil and Good, Shield of Faith |
+        | 5 | Aid, Zone of Truth |
+        | 9 | Beacon of Hope, Dispel Magic |
+        | 13 | Freedom of Movement, Guardian of Faith |
+        | 17 | Commune, Flame Strike |
       text: |
         你誓言的魔力，確保你始終備妥某些法術；你達到「奉獻之誓法術」表中指定的聖騎士等級後，從此始終準備著表中該等級列出的法術。
 
@@ -168,6 +194,13 @@ srd:
         | 17 | 通神術、焰擊術 |
     - level: 3
       name: "祝聖武器 Sacred Weapon"
+      nameEn: "Sacred Weapon"
+      textEn: |
+        When you take the Attack action, you can expend one use of your Channel Divinity to imbue one Melee weapon that you are holding with positive energy. For 10 minutes or until you use this feature again, you add your Charisma modifier to attack rolls you make with that weapon (minimum bonus of +1), and each time you hit with it, you cause it to deal its normal damage type or Radiant damage.
+
+        The weapon also emits Bright Light in a 20-foot radius and Dim Light 20 feet beyond that.
+
+        You can end this effect early (no action required). This effect also ends if you aren't carrying the weapon.
       text: |
         你執行攻擊動作時，可以消耗 1 次引導神力使用次數，為你握著的一把近戰武器注入正能量。在 10 分鐘內，或直到你再次使用這項特性為止，你用這把武器進行的攻擊檢定都加上你的魅力調整值（加值至少 +1）；每次用它命中時，由你決定它造成的是原本的傷害類型，還是光耀傷害。
 
@@ -176,14 +209,29 @@ srd:
         你可以提早結束這個效果（不需要動作）。如果你沒有攜帶這把武器，這個效果也會結束。
     - level: 7
       name: "奉獻靈氣 Aura of Devotion"
+      nameEn: "Aura of Devotion"
+      textEn: |
+        You and your allies have Immunity to the Charmed condition while in your Aura of Protection. If a Charmed ally enters the aura, that condition has no effect on that ally while there.
       text: |
         你和你的盟友在你的守護靈氣內時，免疫魅惑狀態。如果陷入魅惑狀態的盟友進入靈氣，只要它待在靈氣內，這個狀態就對它沒有效果。
     - level: 15
       name: "護佑斬技 Smite of Protection"
+      nameEn: "Smite of Protection"
+      textEn: |
+        Your magical smite now radiates protective energy. Whenever you cast _Divine Smite_, you and your allies have Half Cover while in your Aura of Protection. The aura has this benefit until the start of your next turn.
       text: |
         你的魔法斬擊現在會散發保護能量。每當你施放_至聖斬_，你和你的盟友在你的守護靈氣內時具有半掩蔽。靈氣會保有這項好處，直到你的下個回合開始為止。
     - level: 20
       name: "聖潔光輪 Holy Nimbus"
+      nameEn: "Holy Nimbus"
+      textEn: |
+        As a Bonus Action, you can imbue your Aura of Protection with holy power, granting the benefits below for 10 minutes or until you end them (no action required). Once you use this feature, you can't use it again until you finish a Long Rest. You can also restore your use of it by expending a level 5 spell slot (no action required).
+
+        _Holy Ward._ You have Advantage on any saving throw you are forced to make by a Fiend or an Undead.
+
+        _Radiant Damage._ Whenever an enemy starts its turn in the aura, that creature takes Radiant damage equal to your Charisma modifier plus your Proficiency Bonus.
+
+        _Sunlight._ The aura is filled with Bright Light that is sunlight.
       text: |
         你可以用附贈動作為你的守護靈氣注入聖潔的力量，帶來下列好處。這些好處持續 10 分鐘，或直到你結束它們為止（不需要動作）。使用這項特性後，你必須完成長休才能再次使用。你也可以消耗一個 5 環法術位（不需要動作），恢復這項特性的使用次數。
 

@@ -26,7 +26,8 @@
     ".equipment-loadout-controls input", ".equipment-loadout-controls select", ".weapon-damage-type-select", ".unarmed-source-select",
     "#weapon-attack-automation", ".weapon-attack-fields input",
     ".money-section input", ".money-section select",
-    "select[data-rest-change]"
+    "select[data-rest-change]",
+    ".class-view-row__subclass select.class-view-row__select" // 僅切換預覽，分享頁沒有更換子職按鈕。
   ].join(", ");
 
   // 點了會開計算說明的數字（rule-tips.js 的計算浮層與說明視窗）：仍照上面的規則鎖住不能改，只是點擊不攔截。

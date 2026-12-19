@@ -76,19 +76,41 @@ features:
       用法術或引導神力為生物恢復生命值時，若原本需要擲骰，改為**每顆治療骰取最大點數**。
 srd:
   title: "牧師子職：生命領域 Life Domain"
+  titleEn: "Cleric Subclass: Life Domain"
   intro: |
     _撫平世間傷痛_
 
     生命領域著重於正能量，這股能量協助維繫多元宇宙中的一切生命。汲取這個領域力量的牧師是治療的大師，他們運用這股生命力治癒種種傷痛。
 
     存在本身就仰賴與這個領域相關的正能量，因此幾乎任何宗教傳統的牧師都可能選擇這個領域。這個領域尤其與農業神祇、治療之神或堅忍之神，以及家園與社群之神有關。以治療為志業的宗教修會，也會追尋這個領域的魔法。
+  introEn: |
+    _Soothe the Hurts of the World_
+
+    The Life Domain focuses on the positive energy that helps sustain all life in the multiverse. Clerics who tap into this domain are masters of healing, using that life force to cure many hurts.
+
+    Existence itself relies on the positive energy associated with this domain, so a Cleric of almost any religious tradition might choose it. This domain is particularly associated with agricultural deities, gods of healing or endurance, and gods of home and community. Religious orders of healing also seek the magic of this domain.
   features:
     - level: 3
       name: "生命門徒 Disciple of Life"
+      nameEn: "Disciple of Life"
+      textEn: |
+        When a spell you cast with a spell slot restores Hit Points to a creature, that creature regains additional Hit Points on the turn you cast the spell. The additional Hit Points equal 2 plus the spell slot's level.
       text: |
         你使用法術位施放的法術為某個生物恢復生命值時，該生物在你施法的那個回合會額外恢復生命值。額外恢復的生命值等於 2 加上所用法術位的環階。
     - level: 3
       name: "生命領域法術 Life Domain Spells"
+      nameEn: "Life Domain Spells"
+      textEn: |
+        Your connection to this divine domain ensures you always have certain spells ready. When you reach a Cleric level specified in the Life Domain Spells table, you thereafter always have the listed spells prepared.
+
+        **Life Domain Spells**
+
+        | Cleric Level | Prepared Spells |
+        | --- | --- |
+        | 3 | Aid, Bless, Cure Wounds, Lesser Restoration |
+        | 5 | Mass Healing Word, Revivify |
+        | 7 | Aura of Life, Death Ward |
+        | 9 | Greater Restoration, Mass Cure Wounds |
       text: |
         你與這個神聖領域的連結，確保你始終備妥某些法術。你達到「生命領域法術」表中指定的牧師等級後，從此始終準備著表中該等級列出的法術。
 
@@ -102,13 +124,22 @@ srd:
         | 9 | 高等復原術、群體療傷術 |
     - level: 3
       name: "維持生命 Preserve Life"
+      nameEn: "Preserve Life"
+      textEn: |
+        As a Magic action, you present your Holy Symbol and expend a use of your Channel Divinity to evoke healing energy that can restore a number of Hit Points equal to five times your Cleric level. Choose Bloodied creatures within 30 feet of yourself (which can include you), and divide those Hit Points among them. This feature can restore a creature to no more than half its Hit Point maximum.
       text: |
         你用魔法動作展示聖徽並消耗 1 次引導神力使用次數，喚出治療能量。這股能量可以恢復的生命值，總數等於你牧師等級的五倍。選擇你 30 呎內處於受創的生物（可以包括你自己），把這些生命值分配給所選的生物。透過這項特性，每個生物的生命值最多只能恢復到它生命值上限的一半。
     - level: 6
       name: "神佑醫者 Blessed Healer"
+      nameEn: "Blessed Healer"
+      textEn: |
+        The healing spells you cast on others heal you as well. Immediately after you cast a spell with a spell slot that restores Hit Points to one or more creatures other than yourself, you regain Hit Points equal to 2 plus the spell slot's level.
       text: |
         你對他人施放的治療法術，也會治療你自己。你使用法術位施放法術，為自己以外的一個或多個生物恢復生命值後，你立即恢復生命值，數值等於 2 加上所用法術位的環階。
     - level: 17
       name: "至高治療 Supreme Healing"
+      nameEn: "Supreme Healing"
+      textEn: |
+        When you would normally roll one or more dice to restore Hit Points to a creature with a spell or Channel Divinity, don't roll those dice for the healing; instead use the highest number possible for each die. For example, instead of restoring 2d6 Hit Points to a creature with a spell, you restore 12.
       text: |
         你用法術或引導神力為某個生物恢復生命值，原本需要擲一顆或多顆骰子時，這次治療不擲這些骰子，改為每顆骰子都取可能的最大點數。例如，原本你用法術為某個生物恢復 2d6 生命值，現在改為恢復 12 點。
