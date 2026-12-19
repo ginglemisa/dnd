@@ -232,6 +232,9 @@
   });
 
   const SPELL_CAST_ABILITY_LABELS = Object.freeze({
+    str: '力量',
+    dex: '敏捷',
+    con: '體質',
     int: '智力',
     wis: '感知',
     cha: '魅力'
@@ -916,7 +919,8 @@
         if (typeof globalScope.SpellManagement?.isEntryAvailable === 'function'
           && !globalScope.SpellManagement.isEntryAvailable(entry, { state })) return [];
         const classKey = entry.spellClass || (spell.source === 'user' && entry.spellSource ? '' : state.class || '');
-        return [{ idx, level: spell.level, classKey, spellId, castAbility: entry.castAbility || '', freeLabel: getSpellFreeUseLabel(entry, state) }];
+        return [{ idx, level: spell.level, classKey, spellId, racial: entry.spellSource === 'race',
+          castAbility: entry.castAbility || '', freeLabel: getSpellFreeUseLabel(entry, state) }];
       }).concat(buildLegacyCustomSpellRows(state, state.__spellManagement.entries.length))
         .sort((a, b) => a.level - b.level || a.idx - b.idx);
     }
@@ -1040,7 +1044,7 @@
       note: [catalog.getSpellHeader(row.spellId)?.range, ability && `${ability}豁免`, onSuccess === 'half' && '成功減半'].filter(Boolean).join('/') };
   }
 
-  function getDamageCantripExportValues(config, row, state) {
+  function getDamageCantripExportValues(config, row, state, caster) {
     const { spellId } = row;
     // 戲法升級看總等級（兼職 C7；單職業照舊是等級欄）。
     const level = getSelectedLevelNumber(getPdfTotalLevelText(state));
@@ -1050,7 +1054,7 @@
     let damage = baseDamage;
 
     if (config.usesSpellAdjustment) {
-      const rawAdjustment = normalizeText(state['spell-adjustment']).replace(/\s+/g, '');
+      const rawAdjustment = normalizeText(caster ? caster.modifier : state['spell-adjustment']).replace(/\s+/g, '');
       const adjustment = /^[+-]?\d+$/.test(rawAdjustment)
         ? formatSkillModifierForPdf(rawAdjustment)
         : '';
@@ -1123,9 +1127,16 @@ function isWeaponRowEmpty(payload, slot) {
       if (slot > maxSlots) break;
       const config = DAMAGE_CANTRIP_EXPORT_MAP[row.spellId] || getCustomDamageCantripConfig(row, state);
       if (!config) continue;
-      const caster = config.custom && castingRows.find(entry => entry?.classId === row.classKey);
+      const caster = row.racial ? castingRows.find(entry => entry.racial)
+        : config.custom && castingRows.find(entry => entry?.classId === row.classKey);
+      // 缺少血統數值時只列在法術欄，避免在武器欄誤用主列命中與 DC。
+      if (row.racial && !caster) {
+        const primary = state['spellcasting-ability'];
+        const choices = globalScope.getRaceRules?.(state.race)?.castAbilityChoices;
+        if (choices && (!choices.includes(primary) || (row.castAbility && row.castAbility !== primary))) continue;
+      }
       if (config.custom && row.classKey && row.classKey !== state.class && !caster) continue;
-      const exportValues = getDamageCantripExportValues(config, row, state);
+      const exportValues = getDamageCantripExportValues(config, row, state, caster);
 
       payload[`attack-weap-name-${slot}`] = config.name;
       const rowSaveDc = caster ? normalizeText(caster.saveDc) : saveDc;

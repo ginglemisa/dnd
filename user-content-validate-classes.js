@@ -28,7 +28,7 @@ const createUserValidateClasses = ({
   const SUBCLASS_KEYS = Object.freeze(["id", "class", "name", "nameEn", "shortName", "intro", "featureSeq", "features", "table", "tableSeq", "spellcasting"]);
   // 成為施法者（B2）的上限：戲法、準備法術的數量是內建職業的最大值（術士戲法 6、法師準備 25）。
   const SUBCLASS_CASTING_LIMITS = Object.freeze({ cantrips: 6, prepared: 25 });
-  const SUBCLASS_CASTING_ABILITIES = Object.freeze(["int", "wis", "cha"]);
+  const SUBCLASS_CASTING_ABILITIES = Object.freeze(ABILITIES.map(([id]) => id));
   const SUBCLASS_FEATURE_KEYS = Object.freeze(["modeCondition", "optionSetSeq", "state", "stateGrants", "n", "level", "name", "text", "summary", "hint", "hints", "grants", "hideGrantLine", "resource", "actionSeq", "actions", "optionSet",
     "spells", "spellSeq", "spellAbility", "hideSpellLine", "transformation"]);
   // 一般單選的改選時機。綁定護甲另有裝備和休息條件。

@@ -80,13 +80,17 @@ function getNextSpellCastingTexts() {
 }
 
 // 自動計算關閉時比照 HP、AC 與技能，不覆蓋玩家填的數字（包括重新整理與載入時），只更新武器攻擊。
-function updateSpellCastingStats() {
+function updatePrimarySpellCastingStats() {
   const inputs = AUTOMATIC_SPELL_STAT_IDS.map(id => document.getElementById(id));
   if (inputs.some(input => !input)) return;
   if (isAutomaticKeyStatsEnabled()) getNextSpellCastingTexts().forEach((text, index) => { inputs[index].value = text; });
+  if (typeof populateHandAttacks === "function") populateHandAttacks();
+}
+
+function updateSpellCastingStats() {
+  updatePrimarySpellCastingStats();
   // 兼職職業那幾列的數字一律照算（C6）。
   if (typeof updateSpellCastingClassRows === "function") updateSpellCastingClassRows();
-  if (typeof populateHandAttacks === "function") populateHandAttacks();
 }
 
 // 魔法物品的法術加值：有加值才重算。載入後的完整重算在 finishDerivedChecksLoad，由關轉開的確認與重算在 handleAutomaticKeyStatsToggle。
@@ -98,8 +102,25 @@ function refreshMagicSpellCastingStats() {
 }
 
 function bindSpellCastingStatsEvents() {
+  const container = document.getElementById("race-casting-choices");
+  for (const [race, rules] of Object.entries(getAllRaceRules())) {
+    if (!rules.castAbilityChoices) continue;
+    const label = document.createElement("label");
+    label.hidden = true;
+    const select = document.createElement("select");
+    select.id = raceCastingFieldId(race);
+    select.setAttribute("data-character-field", "");
+    select.add(new Option("沿用角色卡", ""));
+    rules.castAbilityChoices.forEach(id => select.add(new Option(CharacterAbilityLabels[id], id)));
+    label.append(`${rules.name}施法屬性`, select);
+    container.append(label);
+    select.addEventListener("change", () => {
+      syncOriginAndSubclassDerivedSpellRows();
+      updateRaceCastingChoice();
+    });
+  }
   bindEventById("spellcasting-ability", "change", updateSpellCastingStats);
-  ["int", "wis", "cha", "level"].forEach(id => {
+  [...SAVE_ABILITY_IDS, "level"].forEach(id => {
     bindEventById(id, id === "level" ? "change" : "input", updateSpellCastingStats);
   });
 }

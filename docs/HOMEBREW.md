@@ -51,6 +51,8 @@
 
 ## 從規則追到實際效果
 
+自創職業或讓職業成為施法者的自創子職，`spellcasting.ability` 可填 `str`、`dex`、`con`、`int`、`wis`、`cha`。這項設定提示玩家在法術頁該選哪個屬性，計算採用玩家的選擇。若內建職業本身就能施法，加上自創子職後仍只選智力、感知或魅力。個別能力給予的法術可另設 `spellAbility`。
+
 驗證器決定能否匯入，編輯器決定重存後留下什麼，角色端決定實際效果。以種族特質給予法術為例，`normalizeRace` 透過 [normalizeGrantedSpells](https://raw.githubusercontent.com/ginglemisa/dnd/main/user-content-validate-grants.js) 檢查資料。[法術編輯器](https://raw.githubusercontent.com/ginglemisa/dnd/main/user-content-editor-spells.js)儲存特質時，`spellAbility`、`spells` 與 `spellSeq` 位於同一層。[getActiveGrantedSpells](https://raw.githubusercontent.com/ginglemisa/dnd/main/user-content-character-effects.js) 決定角色取得的法術。只要文字說明時可省略未用欄位，別填空的 `grants`。
 
 - 專長先決條件查 [normalizePrerequisite](https://raw.githubusercontent.com/ginglemisa/dnd/main/user-content-validate-common.js) 與[專長編輯器](https://raw.githubusercontent.com/ginglemisa/dnd/main/user-content-editor-feat.js)。`prerequisite` 使用結構化條件，無法表達的限制寫進規則文字。

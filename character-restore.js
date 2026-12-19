@@ -81,6 +81,8 @@ function applyStateObjectNow(data) {
     // 角色資料裡的 __userContent 由匯入與分享的流程先處理，這裡不讀。給予的快取跟著角色重算。
     window.UserContent?.invalidateGrants();
     window.syncStartingClassOptions?.(data.class);
+    // 舊檔或分享省略的種族施法選擇回到預設，不沿用上一張角色卡。
+    document.querySelectorAll("#race-casting-choices select").forEach(select => { select.value = ""; });
     userTickedSaves = new Set(window.UserContent?.normalizeTickedSaves?.(data[USER_TICKED_SAVES_STATE_KEY]) || []);
     // 沒有這個欄位（舊資料、沒選過）時清空，不留上一張角色選的值。
     window.UserContent?.setContentPicksState?.(data[USER_CONTENT_PICKS_STATE_KEY]);
@@ -126,7 +128,7 @@ function applyStateObjectNow(data) {
 
     const fieldIds = Object.keys(data);
     for (const [index, id] of fieldIds.entries()) {
-      if (id === "class" || id === "level") continue;
+      if (id === "class" || id === "level" || id === "spellcasting-ability") continue;
       // 職業詳情已用相同子職建立，略過無變化的重畫。下方仍核對缺失與無效子職。
       if (id === "subclass" && (hasClass || hasLevel) && data.subclass === document.getElementById(id)?.value) continue;
       if (id === "manual-feat-management" || id === "manual-spell-management") continue;
@@ -141,6 +143,11 @@ function applyStateObjectNow(data) {
       if (SAVE_ABILITY_IDS.includes(id) && !SAVE_ABILITY_IDS.includes(fieldIds[index + 1])) syncDerivedFeatRows();
     }
     subclassReplaced = restoreSubclassSelection(data);
+    // 由實際提供施法的職業或子職決定選單，存檔欄位順序不影響力敏體的還原。
+    if (Object.hasOwn(data, "spellcasting-ability")) {
+      syncCastingAbilityOptions(document.getElementById("spellcasting-ability"), getSpellCastingClassEntry(), data["spellcasting-ability"]);
+      CharacterFields.restore("spellcasting-ability", data["spellcasting-ability"]);
+    }
     // 武器精通選單依職業、等級重建；兩者還原後再補回選擇，不受 JSON 欄位順序影響。
     renderClassPickChoices();
     getWeaponMasteryPickControls().forEach(select => {

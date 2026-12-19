@@ -131,7 +131,7 @@
       const level = stored?.level ?? spell.level;
       body.append(element("p", "tabletop-spell-detail__source", `預覽${level ? level + " 環" : "戲法"}。施法時會依選擇更新數值。`));
     }
-    body.append(list, ...(castNumbers ? [element("p", "tabletop-spell-detail__source tabletop-spell-detail__ability", `施法屬性：${castNumbers.text}`)] : []),
+    body.append(list, ...(castNumbers?.text ? [element("p", "tabletop-spell-detail__source tabletop-spell-detail__ability", `施法屬性：${castNumbers.text}`)] : []),
       element("p", "tabletop-spell-detail__source", spell.resolution?.length ? "施法時會結算已設定的步驟，說明中的骰式也可點擊。"
         : "點擊骰式可擲骰。施法會扣除所選的資源並處理專注，法術效果請手動處理。"));
     return body;
@@ -152,7 +152,7 @@
     if ((dialogOptions.castable || dialogOptions.manageConcentration) && mode.getConcentrationSpellId?.() === spell.spellId) {
       actions.push({ label: "停止專注", value: "stop-concentration", intent: "secondary" });
     }
-    if (dialogOptions.castable === true) {
+    if (dialogOptions.castable === true && !dialogOptions.castNumbers?.missingAbility) {
       const blocker = mode.getCastingBlocker?.(dialogOptions.entry);
       if (blocker?.blocked) body.appendChild(element("p", "druid-resource-note", blocker.note));
       else actions.push({ label: "施法", value: "cast", intent: "primary" });

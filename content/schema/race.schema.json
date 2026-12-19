@@ -194,6 +194,7 @@
     "quickBuildIntro": {"type":"string","pattern":"\\S","description":"快速創角卡片的純文字短評。"},
     "source": { "enum": ["srd", "extended", "private"], "description": "內容來源。srd：出自 SRD 5.2.1；extended：本站另外撰寫；private：僅供本機使用。" },
     "castAbility": { "enum": ["int", "wis", "cha"], "description": "種族法術固定使用的施法屬性，不影響其他來源。" },
+    "castAbilityChoices": { "type": "array", "minItems": 2, "uniqueItems": true, "items": { "enum": ["int", "wis", "cha"] } },
     "creatureType": { "type": "string", "minLength": 1 },
     "sizes": {
       "type": "array",

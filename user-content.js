@@ -183,7 +183,7 @@ const UserLibraryFormat = (() => {
     renderFeatDescription, fillFeatGrantText, isValidPickState, normalizeTickedSaves, getUserTextValues,
     rollUserDice, describeActionDice, renderUserActionDescription, getWorkStateEffectSources, getToggleStateLabel,
     getStateDefinitions, getUserFeatHintEntries, spellResourceUnavailableMessage, spellPickCandidates,
-    grantedSpellsText, getFeatSpellPickGroups, getActiveGrantedSpells, hasActiveGrantedSpellSource
+    grantedSpellsText, getFeatSpellPickGroups, getActiveGrantedSpells, spellUsesCastingNumbers, hasActiveGrantedSpellSource
   } = effects;
   const characterClasses = createUserCharacterClasses({
     globalScope, session, format: UserLibraryFormat, kinds, common, grants, templates, classValidation, effects,
@@ -903,6 +903,7 @@ getClassOptionActionEntries,
     GRANTED_SPELL_USES,
     spellResourceUnavailableMessage,
     getActiveGrantedSpells,
+    spellUsesCastingNumbers,
     hasActiveGrantedSpellSource,
     getFeatSpellPickGroups,
     spellPickCandidates,

@@ -2155,6 +2155,18 @@ button.spell-picked-jump:active {
 .spell-casting-class-rows:not([hidden]) {
   margin-bottom: 1rem;
 }
+#race-casting-choices label:not([hidden]) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.75rem;
+  margin-bottom: 1rem;
+}
+#race-casting-choices select {
+  flex: 1 1 11em;
+  min-width: 0;
+  margin: 0;
+}
 .spell-casting-stats--multiclass .spell-casting-field {
   gap: 0.2rem;
 }

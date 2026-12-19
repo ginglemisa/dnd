@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../schema/race.schema.json
 id: elf
+castAbilityChoices: [int, wis, cha]
 name: 精靈
 quickBuildIntro: 中型。黑暗中可視物；不易被魅惑；多 1 項技能熟練；傳承帶來魔法；長休只要 4 小時。
 source: srd

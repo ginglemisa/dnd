@@ -1110,6 +1110,8 @@ async function testCasting(browser, url) {
     await fillClassBasics(page, "霧燈匠");
     await setting(page, "#user-cl-casting").click();
     await page.locator("#user-cl-casting").selectOption("half");
+    assert.deepEqual(await page.locator("#user-cl-casting-ability option").evaluateAll(options => options.map(o => o.value)),
+      ["", "str", "dex", "con", "int", "wis", "cha"]);
     await page.locator("#user-cl-casting-ability").selectOption("int");
     await page.locator("#user-cl-casting-list").selectOption("wizard");
     await page.locator("#user-cl-casting-cantrips-1").fill("0");
@@ -1299,6 +1301,16 @@ async function verifyMainClassSpellGrant(page, classId) {
       __multiclass: { enabled: true, classes: [{ classId, level: 4, options: { values: { "mc-spellcasting-ability": "wis" }, lists: {} } }] } });
     return { grantKey: `${classId}-f${n}-s1`, record };
   }, { classId, spellId, advancedSpellId });
+  assert.deepEqual(await page.evaluate(({ classId, spellId }) => {
+    const select = document.getElementById(`spellcasting-ability-mc-${classId}`);
+    const check = value => {
+      select.value = value;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      const grant = SpellManagement.getSourceEntries().find(entry => entry.spellId === spellId);
+      return [getCharacterSpellcastingAbility(classId, collectStateObject()), TabletopSpells.getResolutionCastNumbers(grant, {}).ability];
+    };
+    return ["str", "dex", "con", "wis"].map(check);
+  }, { classId, spellId }), [["str", "str"], ["dex", "dex"], ["con", "con"], ["wis", "wis"]]);
   assert.deepEqual(await page.evaluate(({ classId, spellId }) => {
     const grant = SpellManagement.getSourceEntries().find(entry => entry.spellId === spellId);
     const active = SpellManagement.addPlayerSpell(spellId, { spellClass: "wizard" });

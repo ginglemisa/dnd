@@ -83,6 +83,7 @@ function checkRace(race, errors) {
     }
   });
   const choiceTraits = race.traits.filter(trait => trait.choice);
+  if (race.castAbility && race.castAbilityChoices) errors.push(`${where}：castAbility 與 castAbilityChoices 不可同時設定`);
   if (choice ? choiceTraits.length !== 1 : choiceTraits.length) errors.push(`${where}：有 choice 時須剛好一個特質寫 choice: true（沒有 choice 時不可寫）`);
 
   const values = new Set();

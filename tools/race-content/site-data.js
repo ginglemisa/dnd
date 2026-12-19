@@ -93,6 +93,7 @@ function raceRules(race) {
     resistances: traits.flatMap(trait => trait.resistances || []),
     spellcasting: Boolean(spells.length || options?.some(option => option.spells.length || option.cantripChoice)),
     ...(race.castAbility ? { castAbility: race.castAbility } : {}),
+    ...(race.castAbilityChoices ? { castAbilityChoices: race.castAbilityChoices } : {}),
     ...(race.languageOptions ? { languageOptions: [...race.languageOptions] } : {}),
     ...(hpPerLevel ? { hpPerLevel } : {}),
     ...(carryMultiplier ? { carryMultiplier } : {}),

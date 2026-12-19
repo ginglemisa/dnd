@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../schema/race.schema.json
 id: gnome
+castAbilityChoices: [int, wis, cha]
 name: 侏儒
 quickBuildIntro: 小型。黑暗中可視物；智力、感知、魅力豁免有優勢；血統帶來戲法。
 source: srd

@@ -856,6 +856,22 @@ function getMulticlassCastingRowClasses() {
   return getSpellCastingClassEntries().filter(entry => entry.classId !== startingClass);
 }
 
+function syncCastingAbilityOptions(select, entry, saved = select.value) {
+  const ids = window.getClassSpellcastingAbilityIds(entry);
+  // 暫缺作品時保留已存的設定，不開放其他力敏體選項。
+  const missing = entry?.missing || (select.id === "spellcasting-ability" && !entry?.subclassId
+    && document.getElementById("subclass")?.value.startsWith("user-sc-"));
+  const retained = missing && !ids.includes(saved) && Object.hasOwn(CharacterAbilityLabels, saved) ? saved : "";
+  const options = retained ? [...ids, retained] : ids;
+  if (select.options.length === options.length + 1 && options.every((id, i) => select.options[i + 1].value === id)) return;
+  select.replaceChildren(new Option("待選", ""), ...options.map(id => {
+    const option = new Option(CharacterAbilityLabels[id], id);
+    option.disabled = id === retained;
+    return option;
+  }));
+  select.value = options.includes(saved) ? saved : "";
+}
+
 function buildSpellCastingClassRow(classId) {
   const label = getSpellClassLabel(classId);
   const row = document.createElement("div");
@@ -887,7 +903,6 @@ function buildSpellCastingClassRow(classId) {
   select.dataset.stateTransient = "true";
   select.dataset.shareIdentity = "true";
   select.setAttribute("aria-label", `${label}的施法屬性`);
-  [["", "待選"], ["int", "智力"], ["wis", "感知"], ["cha", "魅力"]].forEach(([value, text]) => select.appendChild(new Option(text, value)));
   select.addEventListener("change", () => {
     if (!window.setCharacterSpellcastingAbility?.(classId, select.value)) {
       select.value = window.getCharacterSpellcastingAbility?.(classId) || "";
@@ -913,6 +928,23 @@ function buildSpellCastingClassRow(classId) {
   return row;
 }
 
+function updateRaceCastingChoice() {
+  const container = document.getElementById("race-casting-choices");
+  if (!container) return;
+  const race = document.getElementById("race")?.value || "";
+  const choices = window.getRaceRules?.(race)?.castAbilityChoices;
+  const select = choices && document.getElementById(raceCastingFieldId(race));
+  const spells = select && !window.SpellManagement?.isManual() ? getRacialDerivedSpellSpecs() : [];
+  const visible = spells.some(spell => window.UserContent.spellUsesCastingNumbers(spell.spellId));
+  for (const label of container.children) label.hidden = !visible || !label.contains(select);
+  if (!visible) return;
+  const primary = document.getElementById("spellcasting-ability").value;
+  const required = primary && !choices.includes(primary);
+  select.options[0].textContent = required ? "請選擇施法屬性" : "沿用角色卡";
+  if (required && !select.value) select.setAttribute("aria-invalid", "true");
+  else select.removeAttribute("aria-invalid");
+}
+
 function updateSpellCastingClassRows() {
   const wrap = document.getElementById("spell-casting-stats-wrap");
   const container = document.getElementById("spell-casting-class-rows");
@@ -920,8 +952,16 @@ function updateSpellCastingClassRows() {
   if (!wrap || !container) return;
   const others = getMulticlassCastingRowClasses();
   const show = others.length > 0;
-  const startingClass = getSpellCastingClassEntry()?.classId || "";
+  const starting = getSpellCastingClassEntry();
+  const startingClass = starting?.classId || "";
+  const primary = document.getElementById("spellcasting-ability");
+  if (primary) {
+    const previous = primary.value;
+    syncCastingAbilityOptions(primary, starting);
+    if (previous !== primary.value) updatePrimarySpellCastingStats();
+  }
   const startingCasts = getSpellCastingClassEntries().some(entry => entry.classId === startingClass);
+  updateRaceCastingChoice();
   wrap.classList.toggle("spell-casting-stats--multiclass", show);
   if (primaryName) {
     primaryName.hidden = !show;
@@ -943,10 +983,11 @@ function updateSpellCastingClassRows() {
     if (container.children[index] !== row) container.insertBefore(row, container.children[index] || null);
     const ability = window.getCharacterSpellcastingAbility?.(classId) || "";
     const select = row.querySelector("select");
+    syncCastingAbilityOptions(select, others[index]);
     if (select.value !== ability) select.value = ability;
     select.disabled = window.SHARE_MODE === true;
     // 職業（子職讓它施法時是子職）通常用的施法屬性：只在還沒選時提示。
-    const usual = window.getClassUsualSpellcastingAbility?.(others.find(entry => entry.classId === classId)) || "";
+    const usual = window.getClassUsualSpellcastingAbility?.(others[index]) || "";
     const hint = row.querySelector(".spell-casting-class-name__hint");
     hint.textContent = usual ? `通常用${window.CharacterAbilityLabels?.[usual] || ""}` : "";
     hint.hidden = Boolean(ability) || !usual;

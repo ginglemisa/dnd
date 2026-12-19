@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../schema/race.schema.json
 id: tiefling
+castAbilityChoices: [int, wis, cha]
 name: 提夫林
 quickBuildIntro: 中型或小型。黑暗中可視物；邪魔遺贈決定一種傷害抗性（減半）和魔法。
 source: srd

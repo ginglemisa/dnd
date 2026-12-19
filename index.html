@@ -149,7 +149,7 @@
   <link rel="stylesheet" href="css/base.css?v=20261212-homebrew">
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261212-homebrew-ux">
   <link rel="stylesheet" href="css/sheet-equipment.css?v=20261219-subclass-layout">
-  <link rel="stylesheet" href="css/sheet-spells.css?v=20261217-dialog-actions">
+  <link rel="stylesheet" href="css/sheet-spells.css?v=20261219-casting">
   <link rel="stylesheet" href="css/utility.css?v=20261213-guides">
   <link rel="stylesheet" href="css/dice.css?v=20261217-modal-hints">
   <link rel="stylesheet" href="css/dialogs.css?v=20261209-css-prefix-order">
@@ -179,7 +179,7 @@
   <script src="spell-list.js?v=20261218-cast-choices" defer></script>
   <script src="condition.js?v=20261213-rules" defer></script>
   <script src="action-panel.js?v=20261219-wild-shape" defer></script>
-  <script src="character-rules.js?v=20261218-feat-names" defer></script>
+  <script src="character-rules.js?v=20261219-casting" defer></script>
   <script src="app-dialog.js?v=20261217-library-hint" defer></script>
   <script src="subclass-control.js?v=20261217-subclass-copy" defer></script>
   <script src="workspace-data.js?v=20261204-character-journals" defer></script>
@@ -195,12 +195,12 @@
   <script src="user-content-validate-common.js?v=20261216-hints2" defer></script>
   <script src="user-content-validate-grants.js?v=20261215-import" defer></script>
   <script src="user-content-templates.js?v=20261216-summons" defer></script>
-  <script src="user-content-validate-classes.js?v=20261217-class-feats" defer></script>
+  <script src="user-content-validate-classes.js?v=20261219-casting" defer></script>
   <script src="user-content-validate-creatures.js?v=20261216-summons" defer></script>
   <script src="user-content-validate-items.js?v=20261216-hints" defer></script>
   <script src="user-content-validate-library.js?v=20261218-feat-names" defer></script>
   <script src="user-content-ids.js?v=20261214-content2" defer></script>
-  <script src="user-content-character-effects.js?v=20261218-feat-options" defer></script>
+  <script src="user-content-character-effects.js?v=20261219-casting" defer></script>
   <script src="user-content-character-classes.js?v=20261217-class-feats" defer></script>
   <script src="user-content-character-catalogs.js?v=20261219-wild-shape" defer></script>
   <script src="user-content-character-options.js?v=20261219-wild-shape" defer></script>
@@ -220,7 +220,7 @@
   <script src="user-content-editor-creature.js?v=20261217-modal-hints" defer></script>
   <script src="user-content-editor-item.js?v=20261217-modal-hints" defer></script>
   <script src="user-content-overview.js?v=20261217-library-trash" defer></script>
-  <script src="user-content.js?v=20261219-wild-shape" defer></script>
+  <script src="user-content.js?v=20261219-casting" defer></script>
   <script src="user-class-editor.js?v=20261217-class-folds" defer></script>
   <script src="adventure-journal.js?v=20261206-share-attachments" defer></script>
   <script src="tabletop-casting.js?v=20261219-wild-shape" defer></script>
@@ -237,8 +237,8 @@
   <script src="tabletop-druid.js?v=20261218-spell-names" defer></script>
   <script src="tabletop-resources.js?v=20261219-wild-shape" defer></script>
   <script src="tabletop-actions.js?v=20261219-wild-shape" defer></script>
-  <script src="tabletop-custom-spells.js?v=20261219-wild-shape" defer></script>
-  <script src="tabletop-spells.js?v=20261219-wild-shape" defer></script>
+  <script src="tabletop-custom-spells.js?v=20261219-casting" defer></script>
+  <script src="tabletop-spells.js?v=20261219-casting" defer></script>
   <script src="legal-modal.js?v=20261207-official-books" defer></script>
   <script src="onboarding-tour.js?v=20261216-menu-guide" defer></script>
   <script src="quick-build.js?v=20261219-race" defer></script>
@@ -1654,6 +1654,7 @@
   </div>
   <!-- 兼職（C6）：起始職業以外每個會施法的職業一列（sheet-spells.js 的 updateSpellCastingClassRows）。 -->
   <div id="spell-casting-class-rows" class="spell-casting-class-rows" hidden></div>
+  <div id="race-casting-choices"></div>
   <p id="manual-spell-hint-sheet" class="manual-spell-source-hint" hidden></p>
   <div id="spell-overview-management-wrap">
   <p id="no-spellcasting-capability-message" class="spell-capability-warning" role="status" aria-live="polite" hidden>目前角色沒有施法能力；你仍可使用搜尋與查閱功能閱讀法術。</p>
@@ -1712,7 +1713,7 @@
   <script src="core-rules.generated.js?v=0"></script>
   <script src="sheet-utils.js?v=20261213-rules"></script>
   <script src="feat-ui.js?v=20261219-reference-tabs"></script>
-  <script src="spell-sources.js?v=20261219-race"></script>
+  <script src="spell-sources.js?v=20261219-casting"></script>
   <script src="class-features-ui.js?v=20261219-subclass-notice"></script>
   <script src="sheet-character.js?v=20261219-race"></script>
   <script src="sheet-proficiencies.js?v=20261213-fields"></script>
@@ -1734,14 +1735,14 @@
 <script src="inventory-ui.js?v=20261217-modal-hints" defer></script>
 <script src="magic-item-shop.js?v=20261206-user-references" defer></script>
 
-  <script src="sheet-checks.js?v=20261213-rules"></script>
-<script src="pdf-launcher.js?v=20261218-spell-names"></script>
+  <script src="sheet-checks.js?v=20261219-casting"></script>
+<script src="pdf-launcher.js?v=20261219-casting"></script>
 
   <script src="sheet-equipment.js?v=20261213-rules"></script>
   <script src="sheet-weapon-rules.js?v=20261213-rules"></script>
   <script src="sheet-loadout.js?v=20261219-wild-shape"></script>
   <script src="sheet-attacks.js?v=20261218-feat-names"></script>
-<script src="sheet-spells.js?v=20261219-reference-tabs"></script>
+<script src="sheet-spells.js?v=20261219-casting"></script>
 <script src="rule-tips.js?v=20261213-rules"></script>
   <script src="sheet-menu.js?v=20261213-rules"></script>
   <script src="character-migrations.js?v=20261213-rules"></script>
@@ -1750,7 +1751,7 @@
   <script src="character-fields.js?v=20261213-rules"></script>
   <script src="character-state.js?v=20261213-rules"></script>
   <script src="share-state.js?v=20261218-cast-choices"></script>
-  <script src="character-restore.js?v=20261213-restore"></script>
+  <script src="character-restore.js?v=20261219-casting"></script>
   <script src="share-dialog.js?v=20261217-dialog-notes"></script>
   <script src="character-json.js?v=20261213-rules"></script>
   <script src="character-autosave.js?v=20261217-state-choices"></script>

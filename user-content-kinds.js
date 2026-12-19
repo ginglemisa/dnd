@@ -119,7 +119,7 @@ const createUserContentKinds = ({
   //     items: [{ n（itemSeq 只增不減）, name, text（數值填空同子職說明）, grants?（只能給固定的值，不能再讓玩家選） }]
   //     選項 ID 是 <能力 ID>-o<n>；角色選的存在 __userContentPicks[能力 ID].options（照勾選先後）。
   // 成為施法者（兼職 B2，規劃稿 MULTICLASS-PLAN 決定 22）：只有本身不會施法的職業（野蠻人、戰士、武僧、盜賊）的子職能寫，
-  //   spellcasting?: { progression: "third", list: 會施法的職業 ID, ability: int|wis|cha,
+  //   spellcasting?: { progression: "third", list: 會施法的職業 ID, ability: 六項屬性 ID,
   //     cantrips: [{ level, value 0～6 }]（法術清單沒有戲法時是空陣列）, prepared: [{ level, value 1～25 }]（第一列是子職取得的等級） }
   //   每級數字只寫有變的等級、等級遞增、數字不能變少（用陣列不用物件：舊版網站原樣保存時數字鍵會讓整份被拒）。法術位不存，照兼職施法者表算。
   //   B2 以前的網站把它當成不認得的欄位原樣保存（那邊的角色不會施法），所以不加內容庫版本。

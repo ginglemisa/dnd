@@ -2063,38 +2063,48 @@
     return { slots: [...slots], pact: { level: pactIndex + 1, count: pactCounts[pactIndex] }, slotsArePact: false };
   }
 
+  // 只有提供施法進度的作品能擴充選項。內建施法職業掛上自創子職仍用智感魅。
+  function getClassSpellcastingAbilityIds(entry) {
+    const rules = getClassRules(entry?.classId);
+    const casting = getSubclassSpellcastingRules(entry?.classId, entry?.subclassId);
+    const provider = casting ? rules.subclasses.find(item => item.id === entry.subclassId) : rules;
+    return provider?.source === "user" && provider.spellcasting && provider.spellcasting !== "none"
+      ? Object.keys(CharacterAbilityLabels) : SPELLCASTING_ABILITY_IDS;
+  }
+
   /**
-   * 法術屬於某個職業時用的施法屬性（"int"／"wis"／"cha"，沒選是空字串）：起始職業（classId 空字串或是起始職業）讀角色卡的
+   * 法術屬於某個職業時用的施法屬性（沒選是空字串）：起始職業（classId 空字串或是起始職業）讀角色卡的
    * #spellcasting-ability（state 時讀 state["spellcasting-ability"]），兼職的職業讀那一筆的 options.values["mc-spellcasting-ability"]。
    */
   function getCharacterSpellcastingAbility(classId, state) {
     const fromState = isPlainObject(state);
     const startingClass = fromState ? String(state.class || "") : String(globalScope.document?.getElementById?.("class")?.value || "");
-    const valid = value => SPELLCASTING_ABILITY_IDS.includes(value) ? value : "";
+    const valid = (value, entry) => getClassSpellcastingAbilityIds(entry).includes(value) ? value : "";
     if (!classId || classId === startingClass) {
-      return valid(fromState ? state["spellcasting-ability"] : globalScope.document?.getElementById?.("spellcasting-ability")?.value);
+      return valid(fromState ? state["spellcasting-ability"] : globalScope.document?.getElementById?.("spellcasting-ability")?.value,
+        getCharacterStartingClassEntry(state));
     }
     const multiclass = fromState ? state[MULTICLASS_STATE_KEY] : characterMulticlass;
     const item = isPlainObject(multiclass) && Array.isArray(multiclass.classes) ? multiclass.classes.find(entry => entry?.classId === classId) : null;
-    return valid(item?.options?.values?.[MULTICLASS_SPELLCASTING_ABILITY_KEY]);
+    return valid(item?.options?.values?.[MULTICLASS_SPELLCASTING_ABILITY_KEY], item);
   }
 
   /**
-   * 職業（＋子職）通常用的施法屬性（"int"／"wis"／"cha"），只用來提示，不自動帶入（12-02）：職業內容檔的 spellcasting.ability，
+   * 職業（＋子職）通常用的施法屬性，只用來提示，不自動帶入（12-02）：職業內容檔的 spellcasting.ability，
    * 本身不會施法、子職讓它施法時是子職設定的 ability；都沒有時空字串。entry 是一筆 { classId, subclassId }。
    */
   function getClassUsualSpellcastingAbility(entry) {
     const classId = entry?.classId || "";
     const casting = getSubclassSpellcastingRules(classId, entry?.subclassId || "");
     const ability = casting?.ability || getClassRules(classId)?.spellcastingAbility || "";
-    return SPELLCASTING_ABILITY_IDS.includes(ability) ? ability : "";
+    return getClassSpellcastingAbilityIds(entry).includes(ability) ? ability : "";
   }
 
   /** 設定兼職職業（起始職業以外）的施法屬性（法術頁那一列的下拉）；ability 空字串是待選。不合格、沒有這一筆或分享頁回傳 false。 */
   function setCharacterSpellcastingAbility(classId, ability) {
-    if (isShareMode() || (ability && !SPELLCASTING_ABILITY_IDS.includes(ability))) return false;
+    if (isShareMode()) return false;
     const item = characterMulticlass?.classes?.find(entry => classId && entry.classId === classId);
-    if (!item) return false;
+    if (!item || (ability && !getClassSpellcastingAbilityIds(item).includes(ability))) return false;
     const values = { ...(item.options?.values || {}) };
     if (ability) values[MULTICLASS_SPELLCASTING_ABILITY_KEY] = ability;
     else delete values[MULTICLASS_SPELLCASTING_ABILITY_KEY];
@@ -3290,6 +3300,7 @@
     getCharacterCustomClassStatus,
     getCharacterSpellSlots,
     getCharacterSpellcastingAbility,
+    getClassSpellcastingAbilityIds,
     setCharacterSpellcastingAbility,
     getClassUsualSpellcastingAbility,
     getCharacterClassControlValue,

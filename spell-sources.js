@@ -695,6 +695,8 @@ function getAreaIdForSpellRing(ring) {
   return ring === "cantrips" ? "cantrips-area" : `level${ring}spells-area`;
 }
 
+function raceCastingFieldId(race) { return `race-${race}-spellcasting-ability`; }
+
 // 有血統選單時須先選擇血統。依序為種族特質的法術、血統選項的自選戲法、血統法術；
 // 來源識別碼含順序編號，列在 race-id-baseline.json。
 function getRacialDerivedSpellSpecs() {
@@ -712,14 +714,17 @@ function getRacialDerivedSpellSpecs() {
     ...rules.spells.map(toSpec),
     ...(cantrip ? [{ level: 1, ring: "cantrips", spellId: cantrip }] : []),
     ...(option?.spells || []).map(toSpec)
-  ];
-  return spells.filter(spell => level >= spell.level).map((spell, index) => ({
+  ].filter(spell => level >= spell.level);
+  const choices = rules.castAbilityChoices;
+  const selected = choices && document.getElementById(raceCastingFieldId(race))?.value;
+  const castAbility = rules.castAbility || (choices?.includes(selected) ? selected : "");
+  return spells.map((spell, index) => ({
     ...spell,
     key: `race-${race}-${lineage || "base"}-${spell.ring}-${spell.spellId}-${index}`,
     source: RACE_SPELL_SOURCE,
     sourceName: raceName,
     sourceLabel: option ? `來源：${raceName}（${option.label}）` : `來源：${raceName}`,
-    ...(rules.castAbility ? { castAbility: rules.castAbility } : {}),
+    ...(castAbility ? { castAbility } : {}),
     sourcePriority: 20,
     spellClass: "",
     castMode: spell.freeUses ? "free-or-slot" : "slot",

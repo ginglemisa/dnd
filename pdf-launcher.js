@@ -49,7 +49,7 @@ async function ensurePdfExportReady() {
     pdfExportLoaderPromise = (async () => {
       await loadScriptOnce("pdf-lib.custom.min.js");
       await loadScriptOnce("fontkit.custom.min.js");
-      await loadScriptOnce("pdf-field-map.js?v=20261218-spell-names");
+      await loadScriptOnce("pdf-field-map.js?v=20261219-casting");
       await loadScriptOnce("pdf-export.js?v=20261214-landscape");
     })().catch((error) => {
       pdfExportLoaderPromise = null;
@@ -71,18 +71,22 @@ function getPdfAbilityScores() {
   return Object.fromEntries(["str", "dex", "con", "int", "wis", "cha"].flatMap(id => typeof window.getEffectiveAbilityValue === "function" ? [[id, window.getEffectiveAbilityValue(id)]] : []));
 }
 
-// 兼職（C7）：法術頁兼職職業的施法能力列（sheet-spells.js 的 updateSpellCastingClassRows() 算好的值），照順序帶給 buildPdfFieldPayload；
-// 沒有兼職那幾列時是空陣列（PDF 照舊只寫第一列）。
+// 兼職依照法術頁順序。血統另選屬性時，將該組數值放在最後。
 function getPdfSpellCastingRows() {
   const container = document.getElementById("spell-casting-class-rows");
-  if (!container || container.hidden) return [];
-  return Array.from(container.querySelectorAll("[data-casting-class]")).map(row => {
+  const rows = !container || container.hidden ? [] : Array.from(container.querySelectorAll("[data-casting-class]")).map(row => {
     const number = kind => {
       const value = row.querySelector(`[data-casting-number="${kind}"]`)?.value || "";
       return value === "—" ? "" : value;
     };
     return { classId: row.dataset.castingClass, ability: row.querySelector("select")?.value || "", modifier: number("modifier"), saveDc: number("saveDc"), attack: number("attack") };
   });
+  const ability = document.querySelector("#race-casting-choices label:not([hidden]) select")?.value;
+  if (ability && ability !== document.getElementById("spellcasting-ability").value) {
+    const stats = getSpellCastingBreakdown(ability);
+    rows.push({ racial: true, ability, modifier: formatSignedValue(stats.modifier), saveDc: String(stats.saveDc.total), attack: formatSignedValue(stats.attack.total) });
+  }
+  return rows;
 }
 
 // PDF 用到的魔法物品數值：熟練加值（艾恩石精進）與速度選項（跑跳之靴、祕銀護甲，sheet-character.js 的 getMagicSpeedOptions），
@@ -207,6 +211,8 @@ function buildPdfPrecheckMessages() {
       selector: "#spellcasting-ability"
     });
 
+    const pendingRace = document.querySelector('#race-casting-choices label:not([hidden]) select[aria-invalid="true"]');
+    if (pendingRace) reminders.push({ message: "種族施法屬性未選擇", tab: "spells", selector: `#${pendingRace.id}` });
     const hasSelectedSpell = window.SpellManagement?.getEntries({ availableOnly: true }).length > 0;
     if (!hasSelectedSpell) reminders.push({
       message: "施法者未選法術",

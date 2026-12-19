@@ -1116,7 +1116,7 @@ const createUserCharacterEffects = ({
     renderUserActionDescription, element, appendEnglishName, getWorkStateEffectSources, getToggleStateLabel,
     getStateDefinitions, matchingHints, plainHintEntries, getUserFeatHintEntries, spellResourceChoices, missingSpellResource,
     spellResourceUnavailableMessage, spellPaymentText, grantedSpellName, spellPickCandidates, grantedSpellsText,
-    spellPickGroups, getFeatSpellPickGroups, resolveGrantedRow, getActiveGrantedSpells,
+    spellPickGroups, getFeatSpellPickGroups, resolveGrantedRow, getActiveGrantedSpells, spellUsesCastingNumbers,
     hasActiveGrantedSpellSource, spellPickIssues
   });
 };

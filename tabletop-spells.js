@@ -85,10 +85,11 @@
       const key = JSON.stringify([spellId, source.key, source.classId]);
       if (seen.has(key)) continue;
       const numbers = getEntryCastNumbers(entry);
+      if (numbers?.missingAbility) continue;
       const primary = numbers ? null : getPrimaryCastNumbers(spellClass);
       const values = {
-        ability: numbers?.ability || entry.castAbility || getEntryClassAbility(entry) || getFieldValue("spellcasting-ability"),
-        modifier: numbers?.modifier ?? parseModifier(getFieldValue("spell-adjustment")),
+        ability: numbers ? numbers.ability : entry.castAbility || getEntryClassAbility(entry) || getFieldValue("spellcasting-ability"),
+        modifier: numbers ? numbers.modifier : parseModifier(getFieldValue("spell-adjustment")),
         saveDc: numbers?.saveDc ?? parseModifier(primary?.saveDc),
         attackBonus: numbers?.attackBonus ?? parseModifier(primary?.attack),
         characterLevel: getCharacterLevel(),
@@ -600,6 +601,15 @@
     const classId = !entry.spellSource || entry.spellSource === "manual" || classOwnsSource(entry)
       ? entry.spellClass || "" : "";
     const primaryAbility = getFieldValue("spellcasting-ability");
+    // 種族沿用主列只限血統允許的屬性。不能回傳 null，否則結算會再取主列。
+    if (entry.spellSource === "race" && !entry.castAbility && primaryAbility) {
+      const choices = globalScope.getRaceRules?.(getFieldValue("race"))?.castAbilityChoices;
+      if (choices && !choices.includes(primaryAbility)) {
+        const missingAbility = globalScope.UserContent.spellUsesCastingNumbers(entry.spellId);
+        return { ability: "", modifier: null, saveDc: null, attackBonus: null, missingAbility,
+          text: missingAbility ? "請先到法術頁選擇種族施法屬性" : "" };
+      }
+    }
     const ability = entry.castAbility || getEntryClassAbility(entry) || primaryAbility;
     if (!ability) return null;
     const label = globalScope.CharacterAbilityLabels?.[ability] || ability;
@@ -630,7 +640,7 @@
     } else if (entry?.sourceLabel) {
       content.appendChild(createElement("p", "tabletop-spell-detail__source", entry.sourceLabel));
       const castNumbers = getEntryCastNumbers(entry);
-      if (castNumbers) content.appendChild(createElement("p", "tabletop-spell-detail__source tabletop-spell-detail__ability", `施法屬性：${castNumbers.text}`));
+      if (castNumbers?.text) content.appendChild(createElement("p", "tabletop-spell-detail__source tabletop-spell-detail__ability", `施法屬性：${castNumbers.text}`));
     }
     if (custom) {
       const numbers = getItemSpellState(entry).numbers;
@@ -1517,7 +1527,7 @@
               : "不套用（本次沒有其他生物恢復生命值）"
         )] : []),
         ...(item?.numbersText ? [createSummaryRow("豁免 DC／攻擊", item.numbersText)] : []),
-        ...(!scroll && !item && getEntryCastNumbers(entry) ? [createSummaryRow("施法屬性", getEntryCastNumbers(entry).text)] : []),
+        ...(!scroll && !item && getEntryCastNumbers(entry)?.text ? [createSummaryRow("施法屬性", getEntryCastNumbers(entry).text)] : []),
         // 物盡其用（妙手 13 級）：以智力施放；2 環以上先通過智力（奧祕）檢定，只提示、不自動擲、不阻擋。
         ...(scroll?.ability === "int" ? [createSummaryRow(scroll.feature || "物盡其用", scroll.checkDc
           ? `以智力作為施法屬性；先通過智力（奧祕）檢定 DC ${scroll.checkDc}，失敗時卷軸瓦解，請取消施法並自行刪除卷軸。`
@@ -1788,7 +1798,7 @@
     };
     if (numbers) return { ability: primaryAbility, modifier: primaryModifier, ...numbers, lockAttack: true, label: "物品" };
     const source = getEntryCastNumbers(entry);
-    if (source) return { ...source, label: `施法屬性${source.label}` };
+    if (source) return { ...source, label: source.label ? `施法屬性${source.label}` : "" };
     const primary = getPrimaryCastNumbers(entry?.spellClass);
     return { ability: primaryAbility, modifier: primaryModifier, saveDc: parseModifier(primary.saveDc), attackBonus: parseModifier(primary.attack) };
   }
@@ -2091,6 +2101,7 @@
 
   // 沒有擲骰結果的戲法原本不能在跑團施放；有持續效果的（橡棍術）例外，施放時啟用效果。
   function canCastSpellFromTabletop(spellId, entry) {
+    if (entry?.spellSource === "race" && getEntryCastNumbers(entry)?.missingAbility) return false;
     return Boolean(entry?.resourceKey && globalScope.SpellCatalog.getCastMetadata(spellId))
       || globalScope.SpellCatalog.canCastFromTabletop(spellId)
       || Boolean(globalScope.TabletopMode?.getPersistentSpellEffects?.().some(effect => effect.spellId === spellId));
