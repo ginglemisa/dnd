@@ -10,7 +10,7 @@ const vm = require("node:vm");
 const { loadUserContent } = require("./tools/user-content-scripts");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
-const { gotoWorkspaceSheet, disableClassPrompts } = require("./tools/regression-workspace");
+const { gotoWorkspaceSheet, disableClassPrompts, reloadAsOwner } = require("./tools/regression-workspace");
 const { missingPrivateAssets, privateAssetsSkipped, MISSING_HELP } = require("./tools/copy-private-assets");
 
 // Code moved out of index.html loads in place as local scripts without defer/async.
@@ -5292,7 +5292,19 @@ async function verifyCharacterFeatureLevelNav(browser, url) {
     assert.equal(await scrollTop(), 0, "the filtered list starts at the top");
     const filteredLanding = await firstShown("classFeatures");
     assert.deepEqual([filteredLanding.level, Boolean(filteredLanding.subclass)], [3, true], "the filtered list starts with the subclass's first feature");
+    const borders = id => modal.locator(`#${id} section[data-subclass]`).evaluateAll(nodes =>
+      nodes.map(node => parseFloat(getComputedStyle(node).borderTopWidth)));
+    const [top, second] = await borders("classFeatures");
+    assert.ok(top === 0 && second > 0, "only the first subclass border disappears");
+    const high = modal.locator('#class-abilities-panel [data-class-view-action="high"]');
+    const divider = modal.locator("#classFeaturesHigh .class-view-divider");
+    await high.click();
+    assert.equal(await divider.innerText(), "以下是 10 級以後的特性", "level 8 fighter next gains a subclass feature at 10");
+    assert.equal((await borders("classFeaturesHigh"))[0], 0);
     await button("subclass").click();
+    assert.equal(await divider.innerText(), "以下是 9 級以後的特性");
+    assert.ok((await borders("classFeatures"))[0] > 0, "returning to the full list restores the border");
+    await high.click();
     assert.equal((await navState()).filter, false, "pressing 子職 again turns the filter off");
     assert.equal(await shown("classFeatures"), "all");
     // 篩選開著時按等級格：先關掉篩選，再捲到那一段。
@@ -5349,6 +5361,7 @@ async function verifyCharacterFeatureLevelNav(browser, url) {
     // SRD 版的篩選：從子職標題開始，只列子職段落；換回網站版、再換回 SRD 版時都維持篩選。
     await button("subclass").click();
     assert.equal(await shown("classFeaturesSrd"), "subclass", "SRD 版 filter shows only the subclass sections");
+    assert.equal((await borders("classFeaturesSrd"))[0], 0);
     assert.deepEqual(await firstShown("classFeaturesSrd"), { level: 3, subclass: "champion", srdTitle: true }, "SRD 版 filter starts with the subclass title");
     assert.equal(await scrollTop(), 0);
     await modal.locator('#class-abilities-panel .class-version-switch [data-spell-version="site"]').click();
@@ -7932,8 +7945,10 @@ function createSubclassFixture() {
   const { loadContent } = require("./tools/class-content/load");
   const { renderPrivateData } = require("./tools/class-content/site-data");
   const { classes } = loadContent({ packs: ["srd"] });
-  classes.get("cleric").subclasses.push({ id: "test", class: "cleric", name: "測試領域", shortName: "測試", pack: "test", file: "test", features: [
-    { id: "cleric-test-domain-spells", level: 3, name: "測試領域法術", spells: [{ id: "shield" }, { id: "misty-step", level: 5 }], text: "測試領域：始終準備護盾術。\n" },
+  classes.get("cleric").subclasses.push({ id: "test", class: "cleric", name: "測試領域", shortName: "測試", pack: "private", file: "test",
+    reference: { body: "測試領域\n副標\n\n測試介紹。" }, referenceEn: { body: "Test Domain" }, features: [
+    { id: "cleric-test-domain-spells", level: 3, name: "測試領域法術", spells: [{ id: "shield" }, { id: "misty-step", level: 5 }], text: "測試領域：始終準備護盾術。\n",
+      reference: { body: "測試譯文。" }, referenceEn: { body: "Test text." } },
     { id: "cleric-test-choice", level: 3, name: "測試選擇", choose: 1, text: "選擇 1 項。\n",
       options: [{ id: "cleric-test-choice-a", name: "甲", text: "甲。" }, { id: "cleric-test-choice-b", name: "乙", text: "乙。" }] }
   ] });
@@ -7983,6 +7998,12 @@ async function verifySubclassAppend(browser, url) {
   }
 }
 
+async function assertSubclassNotice(page, name, hidden) {
+  const notice = page.locator("#classFeatures .class-subclass-notice");
+  assert.deepEqual(await notice.evaluateAll(nodes => nodes.map(node => [node.textContent, node.hidden])),
+    [[`基本規則僅提供「${name}」。`, hidden]], "保留原句，依該職業可選的子職數量切換顯示");
+}
+
 async function verifySubclassSelection(browser, url) {
   const fixture = createSubclassFixture();
   const withFixture = async page => page.route("**/class-content.private.generated.js*", route => route.fulfill({ contentType: "text/javascript; charset=utf-8", body: fixture }));
@@ -8007,12 +8028,16 @@ async function verifySubclassSelection(browser, url) {
     await single.evaluate(blank => applyStateObject({ ...blank, class: "cleric", level: "3" }), blank);
     const current = await state(single);
     assert.deepEqual([current.value, current.options, current.visible], ["life", ["life"], true], "a single subclass is selected and shown");
+    await assertSubclassNotice(single, "生命領域", false);
     assert.equal(await single.evaluate(() => document.getElementById("subclass").disabled), true, "a single subclass cannot be changed");
     await single.evaluate(blank => applyStateObject({ ...blank, class: "cleric", level: "2" }), blank);
     assert.equal((await state(single)).visible, false, "a single subclass still waits for the subclass level");
     await single.evaluate(blank => applyStateObject({ ...blank, class: "cleric", level: "3" }), blank);
     assert.equal((await single.evaluate(() => collectStateObject())).subclass, "life");
     assert.ok(current.spells.includes("subclass-cleric-生命領域-1-bless-0"), "subclass spells keep their saved source keys");
+    await single.evaluate(blank => applyStateObject({ ...blank, class: "paladin", level: "3" }), blank);
+    assert.doesNotMatch(await single.locator('#classFeatures [data-feature-id="paladin-subclass"]').textContent(), /常見信條/u);
+    assert.match(await single.locator('#classFeatures [data-subclass="devotion"]').first().textContent(), /常見信條/u);
   } finally { await single.close(); }
 
   const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 } });
@@ -8024,10 +8049,17 @@ async function verifySubclassSelection(browser, url) {
     await page.evaluate(blank => applyStateObject({ ...blank, class: "cleric", level: "6" }), blank);
     let current = await state(page);
     assert.deepEqual([current.value, current.options, current.visible], ["life", ["life", "test"], true], "two subclasses show the select with the default first");
+    await assertSubclassNotice(page, "生命領域", true);
     assert.ok(current.sections.includes("cleric-blessed-healer") && !current.sections.includes("cleric-test-choice"));
     await page.locator("#subclass").selectOption("test");
+    await assertSubclassNotice(page, "生命領域", true);
     current = await state(page);
     assert.deepEqual(current.sections, ["cleric-test-domain-spells", "cleric-test-choice"], "the class page shows only the selected subclass");
+    const first = page.locator('#classFeatures section[data-feature-id="cleric-test-domain-spells"]');
+    assert.deepEqual(await first.locator(".spell-version__tab").allTextContents(), ["PHB", "原文", "網站版", "PHB", "原文"]);
+    assert.doesNotMatch(await first.textContent(), /子職簡介/u);
+    assert.deepEqual(await first.locator(".class-subclass-intro .spell-version__srd-body p").allTextContents(),
+      ["副標", "測試介紹。", "Test Domain"], "only the duplicate translated name is omitted");
     assert.deepEqual(current.spells, ["subclass-cleric-測試領域-1-shield-0", "subclass-cleric-測試領域-2-misty-step-1"], "subclass spells follow the selected subclass");
     assert.equal(await page.locator("#classCreationInfo .class-feature-table tbody tr:nth-child(6) td:nth-child(3)").textContent(), "-", "the table drops subclass features the subclass lacks");
     assert.ok(await page.evaluate(() => getClassFeatureChoiceIssues().some(issue => issue.message === "牧師測試選擇尚未選擇。")), "the selected subclass's options are reminded");
@@ -8037,7 +8069,7 @@ async function verifySubclassSelection(browser, url) {
 
     // Autosave restores the subclass; old data without the field uses the default; an unknown subclass falls back with a warning.
     await page.evaluate(() => saveAllFields());
-    await page.reload();
+    await reloadWorkspaceSheet(page);
     await page.waitForFunction(() => window.SpellManagement && window.TabletopMode && window.WorkspaceCharacters?.getActive() &&
       document.getElementById("alignment")?.dataset.autosaveBound === "true");
     assert.equal((await state(page)).value, "test", "autosave restores the subclass");
@@ -9594,7 +9626,7 @@ async function verifyMulticlassSaveFormat(browser, url) {
 
     // autosave：重新整理後照樣還原。
     await page.evaluate(state => { applyStateObject(state); return saveAllFields(); }, character);
-    await page.reload();
+    await reloadAsOwner(page);
     await page.waitForFunction(() => window.getCharacterClassEntries && !autosaveRestoreBlocked && document.getElementById("class")?.value === "fighter");
     assert.deepEqual(await page.evaluate(() => [getCharacterClassEntries().map(entry => entry.classId), getCharacterTotalLevel(), getCharacterHitDiceUsed("fighter"), getCharacterMulticlassState()]),
       [["fighter", "wizard", "rogue"], 10, 2, character.__multiclass], "autosave restores multiclass after reload");
@@ -10039,7 +10071,7 @@ async function verifyMulticlassHitDice(browser, url) {
       [[true, "5", false, "5／8", "生命骰：剩 5 顆，共 8 顆", "生命骰"], "hit-dice-button"], "done closes and keeps the changes");
     // 自動存檔帶用量與鏡像；重新載入照用量算回來。
     await page.waitForFunction(() => JSON.stringify(JSON.parse(getStoredCharacterAutosave() || "{}").__hitDiceUsed) === JSON.stringify({ druid: 2, wizard: 1 }));
-    await page.reload();
+    await reloadAsOwner(page);
     await page.waitForFunction(() => document.getElementById("hit-dice-button")?.textContent === "5／8");
     // 分享頁：用量不分享（全滿），按鈕與視窗照樣能改，只在頁面記憶體。
     const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
@@ -11898,6 +11930,14 @@ async function verifyUserSubclassOptions(browser, url) {
     [true, false, false, false, false, true], "option picks must be option IDs of that feature; options that are gone are kept");
 
     await page.evaluate(async state => { await applyWorkspaceCharacterWithLibrary(state); await saveAllFields(); }, userSubclassOptionCharacter());
+    await assertSubclassNotice(page, "勇士", true);
+    await page.evaluate(() => openCharacterFeatures("class"));
+    assert.doesNotMatch(await page.locator("#classFeatures").innerText(), /基本規則僅提供/u);
+    await page.locator('[data-level-nav="subclass"]').click();
+    assert.equal(await page.locator("#classFeatures .user-subclass-intro").evaluate(node => getComputedStyle(node).borderTopWidth), "0px");
+    await page.locator('#class-abilities-panel [data-class-view-action="high"]').click();
+    assert.equal(await page.locator("#classFeaturesHigh").isVisible(), false, "no empty box after the last custom subclass feature");
+    await page.keyboard.press("Escape");
     const sheet = () => page.evaluate(sc => ({
       intro: Array.from(document.querySelectorAll(`#classFeatures section[data-user-subclass-intro="${sc}"] p`), p => p.textContent),
       introStyle: (() => { const p = document.querySelector(`#classFeatures section[data-user-subclass-intro="${sc}"] p`); return p ? getComputedStyle(p).fontStyle : ""; })(),
@@ -11939,7 +11979,7 @@ async function verifyUserSubclassOptions(browser, url) {
       ["鏽紋戰技（鏽紋子職）：已勾選 3 項，超過目前可選的 2 項，請取消 1 項。"], { options: [`${sc}-f3-o1`] }], "fewer slots keep every pick and mark the extra one");
     await page.evaluate(async () => { document.getElementById("level").value = "7"; document.getElementById("level").dispatchEvent(new Event("change")); await saveAllFields(); });
     // autosave、JSON、分享都帶 options。
-    await page.reload();
+    await reloadWorkspaceSheet(page);
     await page.waitForFunction(() => document.getElementById("class")?.value === "fighter" && window.UserContent?.getState());
     assert.deepEqual((await sheet()).saved, { [`${sc}-f1`]: { options: [`${sc}-f1-o3`] }, [`${sc}-f2`]: { options: [`${sc}-f2-o1`, `${sc}-f2-o4`, `${sc}-f2-o2`] }, [`${sc}-f3`]: { options: [`${sc}-f3-o1`] } },
       "the autosave restores the option picks");
@@ -11973,6 +12013,14 @@ async function verifyUserSubclassOptions(browser, url) {
     assert.deepEqual(await overview.locator(`[data-subclass-id="${sc}"] .user-library-item__intro`).evaluate(node => [node.textContent, getComputedStyle(node).textOverflow, getComputedStyle(node).whiteSpace]),
       ["把鏽蝕刻進武器的劍士。", "ellipsis", "nowrap"], "the overview card shows the first intro line with an ellipsis");
     await overview.getByRole("button", { name: "關閉", exact: true }).click();
+    // 換回預設子職仍有其他選項，直到移除自創子職才恢復原句。
+    await page.evaluate(() => applyStateObject({ class: "fighter", level: "3", subclass: "champion" }));
+    await assertSubclassNotice(page, "勇士", true);
+    await page.evaluate(async () => {
+      await window.seedWorkspaceTestLibrary();
+      applyStateObject(collectStateObject());
+    });
+    await assertSubclassNotice(page, "勇士", false);
   } finally {
     await page.close();
   }
@@ -19811,6 +19859,7 @@ async function main() {
       await verifyUserItems(browser, url);
     }
     if (sections.has("--subclass-only")) {
+      await verifyCharacterFeatureLevelNav(browser, url);
       await verifySubclassSelection(browser, url);
       await verifySubclassAppend(browser, url);
       await verifyUserSubclassOptions(browser, url);

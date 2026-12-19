@@ -4,6 +4,13 @@ class: paladin
 name: 奉獻之誓
 shortName: 奉獻
 features:
+  - level: 3
+    text: |
+      奉獻之誓重視正義、秩序與榮譽，常見信條包括：
+
+      - **誠信：**不誑語不欺騙，言出必行。
+      - **扶弱：**鋤強扶弱，無畏躬行。
+      - **榮譽：**以榮譽為世人樹立典範。
   - id: paladin-oath-of-devotion-spells
     level: 3
     name: 奉獻之誓法術

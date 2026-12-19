@@ -1559,13 +1559,32 @@ function toClassViewText(html) {
   return content;
 }
 
-function createClassViewDivider(level) {
-  return Object.assign(document.createElement("p"), { className: "class-view-divider", textContent: `以下是 ${level} 級以後的特性` });
+// 子職不一定每級都有特性，分界從篩選後的第一段起算。
+function syncClassViewDivider(divider) {
+  const selector = characterFeatureSubclassFilter ? "section[data-feature-level][data-subclass]" : "section[data-feature-level]";
+  const first = divider.nextElementSibling?.querySelector(selector);
+  divider.textContent = first ? `以下是 ${first.dataset.featureLevel} 級以後的特性` : "";
 }
 
-// 私人能力逐項切換，保留原有選項節點及其事件，不改整頁的 SRD 篩選。
-function addFeatureReferences(root, classId) {
+function decorateClassFeatureText(root, classId) {
+  const rules = window.getClassRules(classId);
   const byId = typeof privateFeatureReferences !== "undefined" && privateFeatureReferences[classId];
+  const entry = rules.features.find(feature => feature.type === "subclass");
+  // 依這個職業實際可選的子職判斷，包含仍選著預設子職的情況。
+  if (entry && rules.source !== "user") {
+    const id = CSS.escape(entry.id);
+    const section = root.querySelector(`section:is([data-feature-id="${id}"], [data-view-feature-id="${id}"])`);
+    section?.querySelectorAll(".class-subclass-notice").forEach(notice => {
+      notice.hidden = rules.subclasses.length > 1;
+    });
+    // 子職介紹可能是獨立的無標題段落，也可能附在第一項能力前。
+    const next = section?.nextElementSibling;
+    if (next?.matches("section[data-subclass]") && (!next.querySelector(":scope > h3")
+      || byId?.[next.dataset.featureId || next.dataset.viewFeatureId]?.intro)) {
+      section.classList.add("class-subclass-lead");
+    }
+  }
+  // 私人能力逐項切換，保留原有選項節點及其事件，不改整頁的 SRD 篩選。
   if (!byId) return;
   root.querySelectorAll("section[data-feature-id], section[data-view-feature-id]").forEach(section => {
     const references = byId[section.dataset.featureId || section.dataset.viewFeatureId];
@@ -1576,11 +1595,14 @@ function addFeatureReferences(root, classId) {
       section.appendChild(createContentVersionView({ references, renderSite: site => site.append(...nodes) }));
     }
     if (references.intro) {
-      const intro = document.createElement("details");
-      intro.className = "class-rule-subsection";
-      const summary = document.createElement("summary");
-      summary.textContent = "子職簡介";
-      intro.append(summary, createContentVersionView({ references: references.intro }));
+      const { reference, referenceEn } = references.intro;
+      const name = rules.subclasses.find(item => item.id === section.dataset.subclass)?.name;
+      // 只有譯文首行與子職選單完全相同才省略，保留副標、正文與英文名稱。
+      const lines = reference?.body.split("\n");
+      const translation = name && lines?.[0].trim() === name
+        ? { ...reference, body: lines.slice(1).join("\n") } : reference;
+      const intro = createContentVersionView({ references: { reference: translation, referenceEn } });
+      intro.classList.add("class-subclass-intro");
       section.prepend(intro);
     }
   });
@@ -1597,7 +1619,13 @@ function getClassViewFeatureSections(ctx, from, to) {
     if (level <= from || level > to) section.remove();
   });
   const content = toClassViewText(panel.outerHTML);
-  addFeatureReferences(content, ctx.classId);
+  decorateClassFeatureText(content, ctx.classId);
+  if (from > 0) {
+    const divider = document.createElement("p");
+    divider.className = "class-view-divider";
+    content.prepend(divider);
+    syncClassViewDivider(divider);
+  }
   return content;
 }
 
@@ -1699,13 +1727,13 @@ function renderClassViewOutputs(ctx) {
     output.replaceChildren();
     if (!mine) return;
     const rest = getClassViewFeatureSections(ctx, ctx.maxLevel, Infinity);
-    if (rest) output.replaceChildren(createClassViewDivider(ctx.maxLevel + 1), rest);
+    if (rest) output.replaceChildren(rest);
   });
   high.hidden = !(showHigh && ctx.isStarting);
   high.replaceChildren();
   if (showHigh && ctx.isStarting) {
     const rest = getClassViewFeatureSections(ctx, ctx.maxLevel, Infinity);
-    if (rest) high.replaceChildren(createClassViewDivider(ctx.maxLevel + 1), rest);
+    if (rest) high.replaceChildren(rest);
   }
   if (!other) {
     viewCreation.replaceChildren();
@@ -1724,7 +1752,7 @@ function renderClassViewOutputs(ctx) {
   }
   const limit = ctx.owned ? ctx.maxLevel : Infinity;
   const nodes = [getClassViewFeatureSections(ctx, 0, limit)];
-  if (showHigh) nodes.push(createClassViewDivider(limit + 1), getClassViewFeatureSections(ctx, limit, Infinity));
+  if (showHigh) nodes.push(getClassViewFeatureSections(ctx, limit, Infinity));
   viewFeatures.replaceChildren(...nodes.filter(Boolean));
 }
 
@@ -2028,7 +2056,7 @@ function renderMulticlassFeatureContainer(entry, container) {
   template.innerHTML = highlightSpellNamesInClassFeature(getClassFeatureHtmlBeforeLevel(classFeatures[entry.classId], entry.level + 1, entry.subclassId));
   const abilities = template.content.querySelector('[data-class-feature-panel="class"]');
   container.replaceChildren(abilities || document.createTextNode("無資料"));
-  addFeatureReferences(container, entry.classId);
+  decorateClassFeatureText(container, entry.classId);
   // 屬性值提升（含傳奇恩惠）的專長格放在數值頁的隱藏收納處、頂層 ID（C5），這裡只畫戰鬥風格這類專長選單；屬性值提升段落只有文字。
   renderClassFeatChoices(entry.classId, spec => spec.type !== "level");
   renderMissionCantripChoices(container);
@@ -2779,7 +2807,10 @@ function getCurrentCharacterFeatureLevelNavKey(sections) {
 function setCharacterFeatureSubclassFilter(active) {
   characterFeatureSubclassFilter = Boolean(active);
   const panel = document.getElementById("class-abilities-panel");
-  if (panel) panel.toggleAttribute("data-subclass-filter", characterFeatureSubclassFilter);
+  if (panel) {
+    panel.toggleAttribute("data-subclass-filter", characterFeatureSubclassFilter);
+    panel.querySelectorAll(".class-view-divider").forEach(syncClassViewDivider);
+  }
   characterFeatureLevelNavPinned = null;
 }
 
@@ -3775,7 +3806,7 @@ function updateClassFeature() {
   const hasMetamagic = getCharacterAppendixOwner("metamagic") !== "";
   const visibleHtml = getClassFeatureHtmlBeforeLevel(raw, level && !isNaN(level) ? parseInt(level) + 1 : Infinity, window.getSelectedSubclassId?.(selectedClass) || "");
   renderClassFeaturePanels(highlightSpellNamesInClassFeature(visibleHtml), output, creationOutput);
-  addFeatureReferences(output, selectedClass);
+  decorateClassFeatureText(output, selectedClass);
 
   renderBardMagicalDiscoveryControls();
   renderClassFeatChoices(selectedClass);

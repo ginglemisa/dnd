@@ -322,6 +322,10 @@ function renderFeature({ feature, owner }, context) {
     addBlock(context, feature.id, tabletop === null ? body : appended ? addAppendedPrefix(tabletop, feature, `${where} tabletop`) : tabletop);
     return "";
   }
+  // 先標出單一子職的提示，讓角色卡在載入私人與自創子職後決定是否顯示。
+  if (feature.type === "subclass") {
+    body = body.replace(/基本規則僅提供「[^」<]+」。/gu, '<span class="class-subclass-notice">$&</span>');
+  }
   // 武器精通選單只在職業頁（跑團說明不含選單）。
   body += renderWeaponMasteryPicks(feature, classDef);
   // 子職能力加上 data-subclass（子職 ID），網站只顯示目前選擇的子職。data-feature-id（能力 ID）是網站在職業頁找能力段落的錨點。

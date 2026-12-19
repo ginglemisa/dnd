@@ -1116,7 +1116,7 @@ function createReferencePanel({ header, body }, english) {
 
 // 預設顯示網站版。公開 SRD 版第一次切換時才載入，私人查閱版隨私人包提供。
 // 沒有網站版時直接顯示第一份查閱文字。onChange 供內容改變後重排視窗。
-function createContentVersionView({ renderSite, loadSrd, references, spell = false, phb = spell, onChange = null }) {
+function createContentVersionView({ renderSite, loadSrd, references, spell = false, onChange = null }) {
   const view = document.createElement("div");
   view.className = "spell-version";
   const versions = [];
@@ -1166,7 +1166,7 @@ function createContentVersionView({ renderSite, loadSrd, references, spell = fal
     addSrdVersion("srd", spell ? "SRD" : "SRD 版");
     if (spell && renderSite) addSrdVersion("en", "原文", true);
   }
-  for (const [key, label] of [["reference", phb ? "PHB" : "中文直譯"], ["referenceEn", phb ? "原文" : "英文原文"]]) {
+  for (const [key, label] of [["reference", "PHB"], ["referenceEn", "原文"]]) {
     const text = references?.[key];
     if (text?.body.trim()) versions.push([key, label, createReferencePanel(text, key === "referenceEn")]);
   }

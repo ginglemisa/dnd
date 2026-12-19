@@ -1323,7 +1323,7 @@ function renderFeatDescription(container, id, row = null, warning = "") {
   setCharacterHtml(container, html);
   if (!references?.reference) return;
   const body = container.querySelector(".feat-desc-body");
-  const view = createContentVersionView({ references, phb: true, renderSite: site => site.appendChild(body) });
+  const view = createContentVersionView({ references, renderSite: site => site.appendChild(body) });
   container.appendChild(view);
   featReferenceViews.set(container, { html, references, view });
 }
