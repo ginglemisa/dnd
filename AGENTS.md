@@ -9,7 +9,7 @@
 - **前端**　沿用原生 HTML、CSS、JavaScript 與傳統 script。保留載入順序與各檔 `defer` 時機。新增前端框架、執行期依賴或測試框架需使用者同意。變更全域 API、DOM ID、data attribute、檔名或載入順序時，同步核對 JS、CSS、驗證腳本與[離線建置](docs/DEPLOYMENT.md#單檔離線版)。
 - **相容性**　以 iOS 15 的 Safari 15.4 為下限，避開正則 lookbehind、class static block，先偵測新 API。只有 `#s2=` 解壓需要 iOS 16.4 以上的 `DecompressionStream`，舊版提示不支援。
 - **畫面與互動**　依[設計原則](DESIGN.md)安排版面與操作。
-- **D&D 規則**　以專案資料為準，未經要求不查網路規則，不憑記憶補完。來源衝突影響計算時列出差異交由使用者裁定。
+- **D&D 規則**　依[規則判讀](docs/RULE-ADJUDICATION.md)核對版本、通則與特例。只有遇到複雜規則交互作用時，才啟動一位乾淨的子智慧體上網查判例。
 - **規則實作**　[內建內容](content/README.md)改 YAML，產物不手改、不提交。[房規 JSON](docs/HOMEBREW.md) 走 `UserContent`。沿用所屬模組與 catalog API，不另建平行規則、狀態、亂數或擲骰歷史。擲骰經 `DiceRoller`。
 - **私人資源、版本、PWA 與發布**　見[部署說明](docs/DEPLOYMENT.md)。私人內容不得提交、複製進公開檔案或成為公開建置依賴。
 
