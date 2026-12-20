@@ -547,23 +547,67 @@
     return { total, equation: String(total) };
   }
 
-  async function pickOutcome(item, result, options) {
+  function turnDamageFor(step) {
+    if (step.check?.kind !== "attack" || step.effect?.kind !== "damage") return null;
+    return globalScope.TabletopMode?.getStateBenefits?.("turnDamage").find(item =>
+      item.available && item.rule.attacks.includes(step.check.attack)) || null;
+  }
+
+  // 玩家判斷是否為自己的回合及第一個命中的生物，不能從攻擊總值或單手武器推斷。
+  async function chooseTurnDamage(benefit, trigger, check, result) {
+    const label = document.createElement("label");
+    const critical = document.createElement("input");
+    critical.type = "checkbox";
+    critical.checked = result?.values?.[0] === 20;
+    label.append(critical, " 重擊（傷害骰加倍）");
+    const types = benefit.rule.types.map(value => ({ value, label: globalScope.getDamageTypeLabel(value) }));
+    const type = await globalScope.AppDialog.showContent({
+      title: benefit.name, trigger, content: label, cancelLabel: "取消",
+      message: [parts(check?.label, result?.equation, check?.detail), benefit.summary,
+        "額外傷害 1d" + benefit.rule.die + suffix(benefit.bonus)].filter(Boolean).join("　"),
+      actions: [...(check ? [{ value: "miss", label: "未命中" }, { value: "hit", label: "命中，不適用" }] : []),
+        ...types.map(item => ({ ...item, label: "命中・" + item.label, intent: "primary" }))]
+    });
+    if (!type || !benefit.isCurrent()) return null;
+    const chosen = types.find(item => item.value === type);
+    if (!chosen) return { outcome: type, critical: critical.checked };
+    const row = { label: benefit.name + "｜" + chosen.label, kind: "damage", target: "display",
+      expression: (critical.checked ? "2d" : "1d") + benefit.rule.die + suffix(benefit.bonus) };
+    return { outcome: "hit", critical: critical.checked, row };
+  }
+
+  async function rollTurnDamage(benefit, trigger) {
+    const choice = await chooseTurnDamage(benefit, trigger);
+    if (!choice?.row) return;
+    const result = await readTotal(choice.row, { trigger, title: benefit.name });
+    if (result && globalScope.TabletopMode.setBenefitUsed(benefit, true)) {
+      globalScope.AppDialog.notify(summarizeRow(choice.row, result));
+    }
+  }
+
+  async function pickOutcome(item, result, options, confirmSave = false) {
     const { check } = item;
+    let expected;
     if (check.dc !== null && check.dc !== undefined && result && check.kind !== "target-save") {
-      return result.total >= check.dc ? "success" : "failure";
+      expected = result.total >= check.dc ? "success" : "failure";
+      if (!confirmSave) return expected;
     }
     const values = check.kind === "attack" ? ["hit", "miss"] : ["failure", "success"];
     return globalScope.AppDialog?.showContent?.({
       title: item.label,
-      message: parts(check.label, result?.equation, check.detail, "選擇這次判定的結果"),
+      message: parts(check.label, result?.equation, check.detail,
+        confirmSave ? "請計入保留的骰子、其他能力或情境調整，確認最終結果。" : "選擇這次判定的結果"),
       trigger: options.trigger,
       cancelLabel: "結束結算",
-      actions: values.map(value => ({ label: outcomeLabels[value], value }))
+      actions: values.map(value => ({ label: outcomeLabels[value], value, intent: value === expected ? "primary" : "secondary" }))
     });
   }
 
   function needsOutcome(item, index, plans, target, options) {
     const { check, step } = item;
+    if (turnDamageFor(step)) return true;
+    if (check.kind === "self-save" && check.dc !== null
+      && globalScope.TabletopMode?.getStateBenefits?.("saveReroll").some(entry => entry.available)) return true;
     if (check.kind === "direct") return false;
     const writes = step.effect?.target === "self" || (step.effect?.target === "choice" && target === "self")
       || (options.onHealOther && step.effect?.kind === "healing");
@@ -581,32 +625,72 @@
       const { check, step } = item;
       if (step.when && outcomes.get(step.when.step) !== step.when.result) continue;
       if (options.canApply?.() === false) break;
-      if (globalScope.TabletopActions?.spendAttackAmmo?.(step.check) === false) {
+      const checkRow = checkRows(item)[0];
+      // 手擲尚未確認攻擊總值時可以取消。確認後即使未命中也要扣彈藥。
+      const manualAttack = check.kind === "attack" && checkRow?.expression && !globalScope.DiceRoller?.isEnabled?.();
+      const pending = manualAttack && turnDamageFor(step);
+      const spendAmmo = () => globalScope.TabletopActions?.spendAttackAmmo?.(step.check) !== false;
+      const noAmmo = () => {
         if (lines.length) void showSummary(lines, options);
         return { ok: false, reason: "ammunition", results };
-      }
-      const checkRow = checkRows(item)[0];
-      const result = checkRow?.expression ? await readTotal(checkRow, options, true) : null;
+      };
+      if (!manualAttack && !spendAmmo()) return noAmmo();
+      const mode = globalScope.TabletopMode;
+      const rerolls = check.kind === "self-save" && mode?.getStateBenefits?.("saveReroll");
+      if (rerolls?.length && checkRow?.expression) checkRow.expression = mode.saveExpression(check.bonus);
+      let result = checkRow?.expression ? await readTotal(checkRow, options, true) : null;
       if (checkRow?.expression && !result) break;
+      if (rerolls?.length && !rerolls[0].isCurrent()) return { ok: false, reason: "canceled", results };
+      if (manualAttack) {
+        if ((pending && !pending.isCurrent()) || options.canApply?.() === false) break;
+        if (!spendAmmo()) return noAmmo();
+      }
+      let saveOutcome;
+      if (rerolls?.length && check.dc !== null && result && result.total < check.dc) {
+        const benefit = rerolls.find(entry => entry.available && entry.isCurrent());
+        if (benefit) {
+          const rerolled = await mode.requestSaveReroll(benefit, { trigger: options.trigger, ability: step.check.ability,
+            modifier: check.bonus, original: summarizeRow(checkRow, result) });
+          if (!rerolled) return { ok: false, reason: "canceled", results };
+          if (rerolled.outcome) saveOutcome = rerolled.outcome;
+          else {
+            lines.push(summarizeRow(checkRow, result), benefit.name + "重擲");
+            result = rerolled;
+          }
+        }
+      }
       if (checkRow) {
         if (result) results.push(result);
         lines.push(summarizeRow(checkRow, result));
       }
-      const outcome = needsOutcome(item, index, plans, target, options) ? await pickOutcome(item, result, options) : null;
-      if (outcome === false || options.canApply?.() === false) break;
+      const benefit = turnDamageFor(step);
+      const hit = benefit && await chooseTurnDamage(benefit, options.trigger, check, result);
+      if (benefit && !hit) break;
+      const guard = rerolls?.length && !saveOutcome && mode.getStateBenefits("saveReroll")[0];
+      const outcome = hit?.outcome || saveOutcome || (needsOutcome(item, index, plans, target, options)
+        ? await pickOutcome(item, result, options, Boolean(guard)) : null);
+      if (outcome === false || (guard && !guard.isCurrent()) || options.canApply?.() === false) break;
       if (outcome) outcomes.set(index, outcome);
       if (outcome === "miss" || (outcome === "success" && member("target-save", "self-save")(check.kind) && step.onSuccess !== "half")
         || (outcome === "failure" && check.kind === "check" && check.dc !== null)) {
         lines.push(item.label + "｜" + outcomeLabels[outcome]);
         continue;
       }
-      for (const row of effectRows(item, target, usedOnce, outcome)) {
+      const rows = effectRows(item, target, usedOnce, outcome);
+      if (hit?.critical) {
+        for (const row of rows) {
+          if (row.expression) row.expression = row.expression.replace(/(\d+)\s*d/gi, (_, n) => (Number(n) * 2) + "d");
+        }
+      }
+      if (hit?.row) rows.push(hit.row);
+      for (const row of rows) {
         const rolled = isNumericRow(row) ? await readTotal(row, options) : null;
         if (isNumericRow(row) && !rolled) {
           void showSummary(lines, options);
           return { ok: true, results };
         }
         if (rolled) {
+          if (row === hit?.row && !globalScope.TabletopMode.setBenefitUsed(benefit, true)) break;
           results.push(rolled);
           if (options.canApply?.() !== false) await applyRow(row, rolled.total, options);
         }
@@ -655,5 +739,5 @@
   }
 
   globalScope.TabletopResolution = Object.freeze({ MAX_STEPS, MAX_REPEATS, CANTRIP_TIERS, normalize, describeSteps,
-    resolveSpellSteps, present, run, applyEffect, createHealingTargetControl });
+    resolveSpellSteps, present, run, applyEffect, createHealingTargetControl, rollTurnDamage });
 })(typeof window !== "undefined" ? window : globalThis);

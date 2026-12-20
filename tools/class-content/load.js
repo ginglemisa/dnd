@@ -426,7 +426,14 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
         if (new Set(choices.map(choice => choice.id)).size !== choices.length) errors.push(where + "：狀態選項 ID 重複");
       }
       const benefit = feature.stateBenefit;
+      const hasPool = key => available.some(item => item.level <= feature.level && item.resource?.key === key
+        && item.resource && (!item.resource.kind || item.resource.kind === "uses"));
       if (benefit) {
+        if ((benefit.turnDamage || benefit.saveReroll) && (!feature.id || feature.id.length > 60 || !feature.summary
+          || [benefit.once, benefit.turnDamage, benefit.saveReroll].filter(Boolean).length !== 1)) {
+          errors.push(where + "：單次標記需要獨立的能力 ID（60 字以內）及 summary");
+        }
+        if (benefit.saveReroll && !classDef.progression?.[benefit.saveReroll.progression]) errors.push(where + "：找不到重擲加值的進程欄位");
         if (!available.some(item => item.id === benefit.state && item.state)) errors.push(where + "：找不到對應的職業狀態");
         if ((benefit.rollLabel || benefit.once) && !feature.summary) errors.push(where + "：狀態卡需要 summary");
         if (benefit.once && (feature.id.length > 60 || !feature.actions?.some(action => action.while === benefit.state))) {
@@ -444,7 +451,18 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
         if (new Set((part.actions || []).map(action => action.resource)).size > 1) errors.push(`${where} 子能力 ${part.name}：按鈕消耗的資源須相同（標題的消耗字樣只有一種）`);
       }
       if (feature.state && (!feature.id || !feature.name)) errors.push(`${where}：state 需要有 ID 與名稱的能力`);
+      const start = feature.state?.start;
+      if (start?.withState && (!hasPool(start.resource) || feature.id.length > 100 || start.requires || start.cost
+        || !available.some(item => item.id === start.withState && item.level <= feature.level && item.state
+          && !item.state.start?.withState && item.state.start?.resource !== start.resource))) {
+        errors.push(where + "：一併啟動的狀態需要可用的主狀態和獨立次數資源");
+      }
+      if (feature.state?.zeroHpReaction && !hasPool(feature.state.zeroHpReaction.resource)) errors.push(where + "：找不到反應所需次數資源");
       getActions(feature).forEach(action => {
+        if ((action.healingDie || action.restoreWith) && (!hasPool(action.resource) || action.state || action.cost
+          || (action.restoreWith && (action.healingDie || action.restoreWith === action.resource || !hasPool(action.restoreWith))))) {
+          errors.push(where + "：治療與恢復動作需要可用的獨立次數資源");
+        }
         if (action.state && (!feature.state || !(feature.actions || []).includes(action))) errors.push(`${where}：action.state 只用於同一個有 state 的能力`);
         if (action.while && (action.state || !available.some(item => item.id === action.while && item.state))) errors.push(`${where}：action.while 須指向現有狀態且不得同時啟動狀態`);
         if (action.cost && !action.resource) errors.push(`${where}：action.cost 需要指定 resource`);
@@ -459,6 +477,10 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
       });
       if (feature.resource) {
         claim(persistedIds, feature.resource.key, where, "資源 key");
+        const stages = feature.resource.uses?.byLevel;
+        if (stages && (Math.min(...Object.keys(stages)) > feature.level || Math.max(...Object.keys(stages)) > classDef.maxLevel)) {
+          errors.push(where + "：資源上限須涵蓋取得能力的等級且不得超過職業等級上限");
+        }
         if (typeof feature.resource.uses === "string" && (!valueNames.has(feature.resource.uses) || textValues.has(feature.resource.uses))) errors.push(`${where}：resource.uses「${feature.resource.uses}」不是特性表欄位或數值公式`);
         for (const match of (feature.resource.note || "").matchAll(/\{([A-Za-z][A-Za-z0-9]*)\}/g)) {
           if (!valueNames.has(match[1]) || textValues.has(match[1])) errors.push(`${where}：resource.note 引用了不存在的數值 {${match[1]}}`);

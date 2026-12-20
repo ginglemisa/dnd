@@ -9303,6 +9303,7 @@ async function verifyRageStateLifecycle(browser, url) {
     });
     assert.deepEqual(overlap, [["frightened"], [true, []], [true, ["frightened"]]], "only Mindless Rage ends both conditions with overlapping immunity");
     await verifyStateBenefits(page);
+    await verifyLinkedStateCosts(page);
     assert.deepEqual(errors, []);
   } finally {
     await page.close();
@@ -9386,6 +9387,92 @@ async function verifyStateBenefits(page) {
     TabletopMode.endState(id);
     return [before.used, TabletopMode.collectState().temporaryHp];
   }), state), [[{ ink: 1 }, 5], [{ ink: 1 }, 0], [{ ink: 1 }, 0]], "dismissal only clears the spell's own remaining temporary HP");
+}
+
+async function verifyLinkedStateCosts(page) {
+  const owner = "sorcerer-innate-sorcery";
+  const linked = "test-mirror";
+  const keys = { owner, linked };
+  const initial = await page.evaluate(({ owner, linked }) => {
+    const features = [
+      { id: linked, level: 2, name: "試映",
+        resource: { key: linked, uses: { byLevel: { 2: 2, 5: 3 } }, recover: { long: "all" } },
+        state: { label: "試映", start: { resource: linked, withState: owner }, endsOn: ["zeroHp"],
+          zeroHpReaction: { resource: linked, hitPoints: "level", label: "回光" } },
+        actions: [{ key: "test-refill", mode: "bonus", resource: linked, restoreWith: owner, label: "補充鏡片" }] },
+      { id: "test-repair", level: 2, name: "修復", actions: [
+        { key: "test-repair", mode: "bonus", resource: linked, healingDie: 4, label: "修復" }] },
+      { id: "test-spark", level: 2, name: "試火", stateBenefit: { state: owner,
+        turnDamage: { attacks: ["unarmed"], die: 8, levelDivisor: 3, types: ["fire"] } } },
+      { id: "test-retry", level: 2, name: "試運", stateBenefit: { state: owner,
+        saveReroll: { progression: "cantrips" } } }
+    ];
+    classRules.sorcerer.features.push(...features);
+    for (const item of features) {
+      classTabletopText.sorcerer.tabletop[item.id] = item.name;
+      classTabletopText.sorcerer.summaries[item.id] = item.name;
+    }
+    markClassContentChanged();
+    const mode = TabletopMode;
+    applyStateObject({ class: "sorcerer", level: "5", con: "14", hp: "8", "auto-calculate-key-stats-toggle": true });
+    mode.setMode("tabletop");
+    mode.setPanel("overview");
+    const history = Object.fromEntries(Array.from({ length: 49 }, (_, i) => ["test-old-" + i, 1]));
+    mode.applyState({ builtInResourceUsage: history });
+    const token = mode.getStateStartDetails(owner).token;
+    mode.setBuiltInResourceSpent(linked, 1, 3);
+    const stale = mode.startState(owner, { token, companions: [linked] });
+    const before = mode.getBuiltInResourceSpent(owner);
+    mode.setBuiltInResourceSpent(linked, 0, 3);
+    const standalone = mode.startState(linked);
+    const start = mode.startState(owner, { companions: [linked] });
+    const saved = mode.collectState();
+    mode.applyState(saved);
+    if (Object.keys(mode.collectState().builtInResourceUsage).length !== 51) throw Error("linked costs lost on reload");
+    const hit = mode.getStateBenefits("turnDamage")[0];
+    const save = mode.getStateBenefits("saveReroll")[0];
+    const marked = mode.setBenefitUsed(hit, true);
+    const active = mode.getActiveStateRecord(owner).used;
+    mode.endState(owner);
+    return [stale.ok, before, standalone.ok, start.ok, hit.bonus, save.bonus, marked, active,
+      mode.setBenefitUsed(save, true), mode.isStateActive(linked),
+      TabletopActions.getActionResourceState({ resourceKey: linked }).remaining];
+  }, keys);
+  assert.deepEqual(initial, [false, 0, false, true, 1, 5, true, { "test-spark": 1 }, false, true, 2]);
+  // 上一例的測試引導同時給予 5 點臨時 HP，復原後仍要先吸收傷害。
+  const pending = page.evaluate(() => TabletopMode.applyLifeOperation("damage", 13));
+  const dialog = page.getByRole("dialog", { name: "即將降至 0 HP" });
+  await dialog.getByRole("button", { name: /回光/ }).click();
+  assert.equal((await pending).ok, true);
+  const status = () => page.evaluate(({ owner, linked }) => [TabletopMode.getLifeStatus().currentHp,
+    TabletopMode.getBuiltInResourceSpent(owner), TabletopMode.getBuiltInResourceSpent(linked),
+    TabletopMode.isStateActive(linked)], keys);
+  assert.deepEqual(await status(), [5, 1, 2, true]);
+  await page.locator("#tabletop-undo").click();
+  assert.deepEqual(await status(), [8, 1, 1, true]);
+  await page.evaluate(() => { TabletopMode.setPanel("actions"); TabletopActions.setMode("bonus"); DiceRoller.setEnabled(false); });
+  const panel = page.locator("#tabletop-action-panel-bonus");
+  await panel.locator('[data-action-option-key="test-repair"]').click();
+  await panel.getByRole("button", { name: /選骰治療/ }).click();
+  const heal = page.getByRole("dialog", { name: "試映" });
+  await heal.locator("select").selectOption("2");
+  await heal.getByRole("button", { name: "輸入骰值" }).click();
+  await heal.locator("input").fill("3");
+  await heal.getByRole("button", { name: "治療" }).click();
+  assert.deepEqual(await status(), [11, 1, 3, true]);
+  await panel.locator('[data-action-option-key="test-refill"]').click();
+  await panel.getByRole("button", { name: /消耗 1 次天生術法恢復/ }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "恢復 1 次" }).click();
+  assert.deepEqual(await status(), [11, 2, 2, true]);
+  await page.evaluate(() => TabletopMode.applyLifeOperation("damage", 6));
+  assert.deepEqual(await status(), [10, 2, 2, true]);
+  const speed = await page.evaluate(() => [4, 5].map(level => {
+    applyStateObject({ class: "druid", level: "5", race: "human", hp: "20", armor: "",
+      druid: { knownForms: ["wolf"], formKey: "wolf" },
+      __multiclass: { enabled: true, classes: [{ classId: "barbarian", level }] } });
+    return TabletopMode.getDruidEffectiveValue("speed-display");
+  }));
+  assert.deepEqual(speed, ["步行 40 呎", "步行 50 呎"], "retained fast movement uses the class level in Wild Shape");
 }
 
 async function main() {

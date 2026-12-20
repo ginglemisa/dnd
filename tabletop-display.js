@@ -512,6 +512,13 @@ const createTabletopDisplay = (globalScope, session, {
           "",
           `${label}豁免`
         );
+        // 重擲預選剛擲過的豁免，保留改選與手擲的入口。
+        item.querySelector(".tabletop-inline-roll").addEventListener("click", () => {
+          const mount = document.getElementById("tabletop-state-skills");
+          for (const button of mount?.querySelectorAll("button[data-save-ability]") || []) {
+            button.dataset.saveAbility = ability;
+          }
+        });
         // 「優勢」「劣勢」標籤接在豁免名稱後面（同技能）。
         if (attachRollModeTag(item.querySelector(".tabletop-inline-roll"), saveModes[`save:${ability}`],
           tag => item.querySelector(".tabletop-saving-throw__label")?.after(tag))) {

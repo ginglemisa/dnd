@@ -1118,7 +1118,8 @@
         rage ? resource.unavailable || `狂暴剩 ${rage.remaining}/${rage.maximum} 次 · 持久狂暴可用 ${resource.remaining} 次`
           : `消耗 ${formatResourceCost(resource)} · 剩餘 ${resource.remaining}/${resource.maximum}`
       );
-      const useLabel = rage ? "恢復狂暴次數" : option.wish ? "施放祈願術"
+      if (option.healingDie) status.textContent = `剩餘 ${resource.remaining}/${resource.maximum} 顆 d${option.healingDie}`;
+      const useLabel = option.healingDie ? "選骰治療" : rage ? "恢復狂暴次數" : option.wish ? "施放祈願術"
         : option.featureId === "monk-focus" ? `消耗 ${formatResourceCost(resource)}` : "使用能力";
       const useButton = createElement(
         "button",
@@ -1127,7 +1128,9 @@
       );
       useButton.type = "button";
       const unavailable = resource.unavailable || option.resolutionUnavailable;
-      useButton.disabled = resource.remaining < resource.cost || Boolean(unavailable);
+      const incapacitated = (option.healingDie || option.restoreWith) && globalScope.TabletopMode.isCharacterIncapacitated();
+      useButton.disabled = resource.remaining < resource.cost || Boolean(unavailable || incapacitated);
+      if (incapacitated) status.textContent += " · 失能時無法使用動作";
       if (unavailable && !rage) status.textContent += ` · ${unavailable}`;
       useButton.setAttribute(
         "aria-label",
@@ -1135,7 +1138,9 @@
           ? `${option.wish ? useLabel : option.label}；${resource.label}${resource.remaining < 1 ? "已耗盡" : "不夠"}`
           : `${option.wish ? useLabel : "使用" + option.label}；將消耗 ${formatResourceCost(resource)}，剩餘 ${resource.remaining}/${resource.maximum}`
       );
-      useButton.addEventListener("click", () => requestActionResourceUse(option, useButton));
+      if (option.healingDie) useButton.setAttribute("aria-label", option.label + "，選骰治療，" + status.textContent);
+      useButton.addEventListener("click", () => option.healingDie
+        ? requestPoolAction(option, useButton) : requestActionResourceUse(option, useButton));
       control.appendChild(status);
       if (option.resourceKey === "bard-inspiration" && option.key === "dynamic-bonus-class-r7asqs" && (getClassEntry("bard", { blank: 0 })?.level ?? 0) >= 5) {
         const restoreButton = createElement("button", "tabletop-compact-button", "激勵之源");
@@ -1156,6 +1161,17 @@
         control.appendChild(superiorButton);
       }
       control.appendChild(useButton);
+      if (option.restoreWith && resource.remaining < resource.maximum) {
+        const source = getActionResourceState({ resourceKey: option.restoreWith });
+        if (source) {
+          const recover = createElement("button", "tabletop-compact-button",
+            `消耗 1 次${source.label}恢復（剩 ${source.remaining}）`);
+          recover.type = "button";
+          recover.disabled = !source.remaining;
+          recover.addEventListener("click", () => requestPoolAction(option, recover));
+          control.append(recover);
+        }
+      }
       description.appendChild(control);
     }
     return description;
@@ -1646,6 +1662,69 @@
     }
   }
 
+  // 選骰與兌換都只在最後確認時改資源。重新核對原動作、兩個池及目前角色。
+  async function requestPoolAction(option, trigger) {
+    const mode = globalScope.TabletopMode;
+    const opened = currentMode;
+    const read = () => {
+      const current = getModeOptionSet(opened).visible.find(item => item.preferenceKey === option.preferenceKey);
+      const pool = current && getActionResourceState(current);
+      const source = current?.restoreWith && getActionResourceState({ resourceKey: current.restoreWith });
+      if (pool?.kind !== "stored" || (current.healingDie ? !pool.remaining || mode.isCharacterIncapacitated()
+        : source?.kind !== "stored" || !source.remaining || pool.remaining >= pool.maximum)) return null;
+      return { id: globalScope.WorkspaceCharacters?.getActive?.()?.id, key: current.key, pool, source,
+        die: current.healingDie, health: current.healingDie ? mode.getLifeStatus() : null };
+    };
+    const before = read();
+    if (!before) return;
+    const { pool, source, die, health } = before;
+    const label = pool.label;
+    const warn = message => globalScope.AppDialog.notify(message, { tone: "warning" });
+    const stale = () => JSON.stringify(before) !== JSON.stringify(read());
+    const changed = "角色或資源已變更，這次沒有消耗資源。";
+    if (source) {
+      if (!await globalScope.AppDialog.requestDecision({
+        title: "恢復" + label + "？", trigger, cancelLabel: "取消", confirmLabel: "恢復 1 次",
+        message: `消耗 1 次${source.label}（${source.remaining} → ${source.remaining - 1}）。只恢復使用次數，不發動${label}。`
+      })) return;
+      if (stale()) return warn(changed);
+      if (!consumeActionResource({ resourceKey: source.key }, { deferUpdate: true })) return warn(changed);
+      if (!mode.setBuiltInResourceSpent(pool.key, pool.maximum - pool.remaining - 1, pool.maximum)) {
+        mode.setBuiltInResourceSpent(source.key, source.maximum - source.remaining, source.maximum, { silent: true });
+        return warn(changed);
+      }
+      globalScope.AppDialog.notify(label + "已恢復 1 次。");
+      return;
+    }
+    if (health.currentHp === null || !(health.maximumHp > 0)) return warn("請先填寫目前與最大 HP。");
+    const auto = globalScope.DiceRoller?.isEnabled?.();
+    const field = createElement("label", "tabletop-cast-form__field");
+    const select = document.createElement("select");
+    for (let n = 1; n <= pool.remaining; n++) select.add(new Option(`${n}d${die}（剩 ${pool.remaining - n} 顆）`, String(n)));
+    field.append("消耗骰數", select);
+    const count = await globalScope.AppDialog.showContent({
+      title: label, trigger, content: field, cancelLabel: "取消", confirmLabel: auto ? "擲骰並治療" : "輸入骰值",
+      message: `目前 HP ${health.currentHp}／${health.maximumHp}。依骰值總和治療自己。`,
+      resolveConfirm: () => Number(select.value)
+    });
+    if (!Number.isInteger(count) || count < 1 || count > pool.remaining) return;
+    const expression = count + "d" + die;
+    const total = auto ? null : await globalScope.AppDialog.requestNumber({
+      title: label, trigger, message: "請手動擲 " + expression + "。", inputLabel: "骰值總和",
+      min: count, max: count * die, confirmLabel: "治療", cancelLabel: "取消"
+    });
+    if (!auto && !Number.isInteger(total)) return;
+    if (stale()) return warn(changed);
+    const roll = auto && globalScope.DiceRoller.rollExpression(expression, { label, notify: false });
+    const amount = auto ? roll?.total : total;
+    if (!Number.isInteger(amount) || amount < count || amount > count * die) return warn("無法取得骰值，未消耗骰子。");
+    if (stale()) return warn(changed);
+    const result = await mode.applyLifeOperation("heal", amount, { poolCost: { key: pool.key, count } });
+    if (!result.ok) return warn(result.message);
+    const restored = mode.getLifeStatus().currentHp - health.currentHp;
+    globalScope.AppDialog.notify(`${label} ${roll?.equation || amount}，恢復 ${restored} 點 HP，剩 ${pool.remaining - count} 顆。`);
+  }
+
   async function requestActionResourceUse(option, trigger, readCurrentOption = null) {
     if (option.resolutionUnavailable) return;
     if (getActionResolution(option)?.length) return requestActionResolutionUse(option, trigger, readCurrentOption);
@@ -1656,11 +1735,12 @@
     const describeDice = action => action.userContent && action.dice ? globalScope.UserContent?.describeActionDice?.(action) || null : null;
     const userDice = describeDice(option);
     const openedMode = currentMode;
-    const actionToken = (action, pool, dice) => JSON.stringify([action.key, action.label, action.while, action.dice,
+    const actionToken = (action, pool, dice) => JSON.stringify([globalScope.WorkspaceCharacters?.getActive?.()?.id,
+      action.key, action.label, action.while, action.dice, action.description, pool.maximum,
       pool.key, pool.label, pool.points, pool.remaining, pool.cost, dice?.ok, dice?.text]);
     // 選項庫與超魔法的小卡有自己的資格預檢，沒有正常動作清單的 preferenceKey。
     const recheckOption = option.preferenceKey && (option.source === "種族" || option.userContent || option.wish
-      || option.featureId === "monk-focus" || openedMode === "favorites");
+      || option.featureId === "monk-focus" || option.while || option.restoreWith || openedMode === "favorites");
     const expected = recheckOption || readCurrentOption ? actionToken(option, resource, userDice) : null;
     const spend = `消耗 ${formatResourceCost(resource)}（${resource.remaining} → ${resource.remaining - resource.cost}）`;
     const recovery = resource.restoresRage;
@@ -1682,7 +1762,8 @@
         : getModeOptionSet(openedMode).visible.find(action => action.preferenceKey === option.preferenceKey);
       const currentResource = currentOption && getActionResourceState(currentOption);
       canSpend = Boolean(currentResource && currentResource.remaining >= currentResource.cost);
-      if (!currentOption || (canSpend && actionToken(currentOption, currentResource, describeDice(currentOption)) !== expected)) {
+      if (!currentOption || (currentOption.restoreWith && globalScope.TabletopMode.isCharacterIncapacitated())
+        || (canSpend && actionToken(currentOption, currentResource, describeDice(currentOption)) !== expected)) {
         globalScope.AppDialog?.notify("能力已變更或不再可用。這次沒有消耗資源，也沒有擲骰。", { tone: "warning" });
         renderActionPanel(currentMode);
         return;
@@ -2660,7 +2741,8 @@
           createElement("span", "tabletop-source-tag", option.customActionId ? "自訂" : (option.buttonTag || option.source || "內建"))
         );
         if (option.while) {
-          const name = globalScope.UserContent?.getToggleStateLabel?.(option.while) || option.while;
+          const name = globalScope.TabletopMode?.getStateDefinitions?.().find(item => item.id === option.while)?.activeLabel
+            || globalScope.UserContent?.getToggleStateLabel?.(option.while) || option.while;
           copy.appendChild(createElement("span", "tabletop-source-tag", name + "才出現"));
         }
         if (managingFavorites) {

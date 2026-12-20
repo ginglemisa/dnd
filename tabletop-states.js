@@ -4,6 +4,7 @@
   const endTriggers = Object.freeze({
     incapacitated: "陷入失能",
     unconscious: "陷入昏迷",
+    zeroHp: "生命值歸零",
     heavyArmor: "穿上重甲",
     armor: "穿上護甲",
     shortRest: "完成短休"
@@ -99,6 +100,18 @@
         ? `本次提供 ${temporaryHp} 點臨時 HP，與目前的臨時 HP 取較高值。`
         : `這次會獲得 ${temporaryHp} 點臨時 HP。`));
     }
+    const companionChecks = new Map();
+    for (const item of details.companions) {
+      const group = element("fieldset", "tabletop-state-choices");
+      const label = element("label");
+      const input = element("input");
+      input.type = "checkbox";
+      companionChecks.set(item.id, input);
+      label.append(input, element("strong", "", (item.startLabel || item.label) + `（剩 ${item.pool.remaining} 次，消耗 1 次）`));
+      group.append(element("legend", "", item.label), label);
+      if (item.hint) group.append(element("p", "", item.hint));
+      content.append(group);
+    }
     const optionalUses = new Map();
     for (const { id, name, once } of details.definition.benefits || []) {
       if (!once) continue;
@@ -149,7 +162,8 @@
       });
       if (!confirmed) return;
       const useBenefits = [...optionalUses.keys()].filter(key => optionalUses.get(key).checked);
-      const result = mode.startState(id, { token, choices, useBenefits, keepTemporaryHp: keepHp?.checked });
+      const companions = [...companionChecks.keys()].filter(key => companionChecks.get(key).checked);
+      const result = mode.startState(id, { token, choices, useBenefits, companions, keepTemporaryHp: keepHp?.checked });
       if (!result.ok) globalScope.AppDialog.notify(result.message, { tone: "warning" });
     } finally {
       confirmationOpen = false;
@@ -302,6 +316,25 @@
         if (panel !== "overview" && enabled) renderStrip(mount, definition, panel);
       }
       if (compact?.childElementCount) mount.prepend(compact);
+      if (panel === "skills" || panel === "actions") {
+        const save = panel === "skills";
+        for (const benefit of mode.getStateBenefits(save ? "saveReroll" : "turnDamage")) {
+          const row = element("div", "druid-strip");
+          const copy = element("p", "druid-strip__copy");
+          const value = (save ? "" : "1d" + benefit.rule.die) + "+" + benefit.bonus;
+          const status = benefit.used ? (save ? "本次已用" : "本回合已用") : value;
+          copy.append(element("strong", "druid-strip__name", benefit.name + " · " + status), benefit.summary);
+          const button = benefit.used
+            ? stateButton(save ? "改為未使用" : "下一回合／重設", () => mode.setBenefitUsed(benefit, false))
+            : stateButton(save ? "失敗後重擲" : "單擲額外傷害", trigger => save
+              ? mode.requestSaveReroll(benefit, { trigger })
+              : globalScope.TabletopResolution.rollTurnDamage(benefit, trigger), { disabled: !benefit.available });
+          button.dataset.stateControl = benefit.id;
+          if (save && !benefit.used) button.dataset.saveAbility = "";
+          row.append(copy, button);
+          mount.append(row);
+        }
+      }
       if (panel === "overview") {
         const available = definitions.filter(definition => definition.owner?.kind === "user-work" && !active.has(definition.id));
         if (available.length) {

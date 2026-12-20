@@ -13,6 +13,7 @@
       "type": "object", "additionalProperties": false, "required": ["body"],
       "properties": { "body": { "type": "string", "minLength": 1, "pattern": "\\S" } }
     },
+    "dieSize": { "enum": [4, 6, 8, 10, 12, 20] },
     "stateId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9:_-]{0,99}$" },
     "stateGrants": {
       "type": "array", "minItems": 1,
@@ -122,7 +123,7 @@
     },
     "stateEndTriggers": {
       "type": "array", "uniqueItems": true,
-      "items": { "enum": ["incapacitated", "unconscious", "heavyArmor", "armor", "shortRest"] }
+      "items": { "enum": ["incapacitated", "unconscious", "zeroHp", "heavyArmor", "armor", "shortRest"] }
     },
     "toggleState": {
       "type": "object", "additionalProperties": false, "required": ["label"],
@@ -138,7 +139,17 @@
           "properties": {
             "resource": { "$ref": "#/definitions/id" },
             "cost": { "type": "integer", "minimum": 1, "maximum": 5 },
+            "withState": { "$ref": "#/definitions/stateId", "description": "僅在啟動指定狀態時一併選用，之後獨立計時。" },
             "requires": { "type": "array", "uniqueItems": true, "items": { "const": "notHeavyArmor" } }
+          }
+        },
+        "zeroHpReaction": {
+          "description": "自身即將降至 0 HP 時，可用反應消耗一次資源替換結果。",
+          "type": "object", "additionalProperties": false, "required": ["label", "resource", "hitPoints"],
+          "properties": {
+            "label": { "type": "string", "minLength": 1 },
+            "resource": { "$ref": "#/definitions/id" },
+            "hitPoints": { "const": "level" }
           }
         },
         "endsOn": { "$ref": "#/definitions/stateEndTriggers" },
@@ -182,6 +193,21 @@
             "state": { "$ref": "#/definitions/stateId" },
             "temporaryHp": { "const": "level" },
             "rollLabel": { "type": "string", "minLength": 1 },
+            "saveReroll": {
+              "description": "狀態中一次，豁免失敗時可重擲並加上職業進程數值。",
+              "type": "object", "additionalProperties": false, "required": ["progression"],
+              "properties": { "progression": { "type": "string", "minLength": 1 } }
+            },
+            "turnDamage": {
+              "description": "每回合首次符合條件的命中，擲一顆骰並加職業等級除以指定數值，向下取整。",
+              "type": "object", "additionalProperties": false, "required": ["attacks", "die", "levelDivisor", "types"],
+              "properties": {
+                "attacks": { "type": "array", "uniqueItems": true, "minItems": 1, "items": { "enum": ["weapon", "unarmed"] } },
+                "die": { "$ref": "#/definitions/dieSize" },
+                "levelDivisor": { "$ref": "#/definitions/level" },
+                "types": { "$ref": "#/definitions/resistances" }
+              }
+            },
             "once": {
               "type": "object", "additionalProperties": false, "required": ["label", "startHint", "detail"],
               "properties": {
@@ -701,6 +727,8 @@
         },
         "level": { "$ref": "#/definitions/level", "description": "按鈕出現的等級；省略時同能力等級。" },
         "resource": { "type": "string", "description": "按鈕消耗的資源 key。" },
+        "healingDie": { "$ref": "#/definitions/dieSize", "description": "每消耗一次資源擲一顆，可一次選多顆治療自己。" },
+        "restoreWith": { "$ref": "#/definitions/id", "description": "可另行消耗此資源一次，恢復本動作資源一次。" },
         "cost": { "type": "integer", "minimum": 1, "maximum": 5, "description": "使用能力消耗的點數，省略為 1。" },
         "state": { "const": "start", "description": "跑團按鈕啟動同一個能力的開關狀態。" },
         "while": { "$ref": "#/definitions/stateId", "description": "內建職業動作只在指定狀態中且未失能時顯示。" },
@@ -771,8 +799,14 @@
         "label": { "type": "string", "minLength": 1, "description": "跑團資源區顯示的名稱，例如「專注點」；省略時使用能力名稱。" },
         "kind": { "enum": ["uses", "points", "counter"], "default": "uses", "description": "uses：使用次數（預設）；points：點數池，可分次消耗任意點數（例如聖療）；counter：只累計使用次數，uses 指起始勾選格數。" },
         "uses": {
-          "anyOf": [{ "type": "integer", "minimum": 1 }, { "type": "string" }],
-          "description": "次數（points 時為點數池總量）：固定數字，或特性表欄位／values 名稱。"
+          "anyOf": [{ "type": "integer", "minimum": 1 }, { "type": "string" }, {
+            "type": "object", "additionalProperties": false, "required": ["byLevel"],
+            "properties": { "byLevel": {
+              "type": "object", "minProperties": 1, "propertyNames": { "pattern": "^([1-9]|1[0-9]|20)$" },
+              "additionalProperties": { "type": "integer", "minimum": 1, "maximum": 999 }
+            } }
+          }],
+          "description": "固定數字、特性表欄位／values 名稱或依職業等級變動的上限。"
         },
         "recover": { "$ref": "#/definitions/recover" },
         "note": { "type": "string", "minLength": 1, "description": "資源區的恢復說明，取代由 recover 自動產生的文字；{名稱} 換成目前數值（特性表欄位或 values），例如「恢復環階總和最多 {arcaneRecoveryBudget} 的已消耗法術位」。" },

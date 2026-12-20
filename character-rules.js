@@ -1105,8 +1105,8 @@
     return getSubclassSpellcastingRules(className, subclassId)?.list || className;
   }
 
-  // 子職施法設定的每級數字（{ 等級: 數量 }，只寫有變的等級）在某一級的值；那一級以前沒有值時 null。
-  function getSubclassSpellcastingValue(byLevel, level) {
+  // 施法和資源共用的分級數字，只列有變動的等級。第一個門檻以前回傳 null。
+  function getValueByLevel(byLevel, level) {
     const numericLevel = Number(level);
     if (!byLevel || !Number.isFinite(numericLevel)) return null;
     let value = null;
@@ -1446,7 +1446,7 @@
     }
     const casting = getSubclassSpellcastingRules(entry.classId, entry.subclassId);
     if (!casting || getClassEntrySpellcasting(entry) === "none") return null;
-    return getSubclassSpellcastingValue(casting.prepared, entry.level);
+    return getValueByLevel(casting.prepared, entry.level);
   }
 
   /** 戲法數量上限：寫法同 getPreparedSpellLimit()；職業特性表的 cantrips 欄，或子職施法設定的戲法（沒有時 0）。 */
@@ -1459,7 +1459,7 @@
     }
     const casting = getSubclassSpellcastingRules(entry.classId, entry.subclassId);
     if (!casting || getClassEntrySpellcasting(entry) === "none") return 0;
-    return getSubclassSpellcastingValue(casting.cantrips, entry.level) || 0;
+    return getValueByLevel(casting.cantrips, entry.level) || 0;
   }
 
   /** 將屬性值換算成屬性調整值；無效輸入視為 0。 */
@@ -1736,13 +1736,14 @@
         const resource = feature.resource;
         if (!resource || classLevel < feature.level) continue;
         const maximum = resource.userUses ? userUses(resource.userUses, classLevel)
+          : resource.uses?.byLevel ? getValueByLevel(resource.uses.byLevel, classLevel)
           : typeof resource.uses === "number" ? resource.uses : evaluateClassValue(classId, resource.uses, valueContext);
         if (resource.userUses && !(maximum >= 1)) continue;
         let recover = resource.recover;
         for (const [from, entry] of Object.entries(resource.recoverByLevel || {})) if (Number(from) <= classLevel) recover = entry;
         const shortRest = recover.short ?? null;
         const recoveryNote = resource.note ? formatClassResourceNote(classId, resource.note, valueContext)
-          : recoveryNoteFor(resource.userUses ? maximum : resource.uses, shortRest, resource.kind === "points" ? "點" : "次");
+          : recoveryNoteFor(resource.userUses || resource.uses?.byLevel ? maximum : resource.uses, shortRest, resource.kind === "points" ? "點" : "次");
         const label = resource.label || feature.name;
         if (resource.kind === "points") addPoints(resource.key, label, maximum, recoveryNote, shortRest);
         else addUses(resource.key, label, maximum, recoveryNote, shortRest, getClassResourceRestChoice(classId, resource.restChoice, valueContext),
@@ -2828,6 +2829,11 @@
     return match ? Number(match[0]) : 0;
   }
 
+  // 一般角色卡及保留職業特性的荒野形態各自提供目前的護甲狀態。
+  function getBarbarianFastMovementBonus(level, heavyArmor) {
+    return level >= 5 && !heavyArmor ? 10 : 0;
+  }
+
   /**
    * 計算角色速度，包含種族（options.raceChoice 為所選血統）速度及武僧、野蠻人、遊俠的職業加值條件。
    * 穿著護甲（options.isWearingArmor）且力量（options.strengthScore）低於護甲的力量需求
@@ -2884,8 +2890,9 @@
       const bonus = getClassProgressionValue("monk", "unarmoredMovement", monkLevel) || 0;
       if (bonus) rows.push({ label: getClassFeatureName("monk", "monk-unarmored-movement"), detail: "沒穿護甲、沒持盾", value: bonus });
     }
-    if (barbarianLevel >= 5 && !options.isWearingHeavyArmor) {
-      rows.push({ label: getClassFeatureName("barbarian", "barbarian-fast-movement"), detail: "沒穿重甲", value: 10 });
+    const fastMovement = getBarbarianFastMovementBonus(barbarianLevel, options.isWearingHeavyArmor);
+    if (fastMovement) {
+      rows.push({ label: getClassFeatureName("barbarian", "barbarian-fast-movement"), detail: "沒穿重甲", value: fastMovement });
     }
     if (rangerLevel >= 6 && !options.isWearingHeavyArmor) {
       rows.push({ label: getClassFeatureName("ranger", "ranger-roving"), detail: "沒穿重甲", value: 10 });
@@ -3173,6 +3180,7 @@
     getEffectiveAbilityValue,
     calculateCharacterMaxHp,
     calculateCharacterSpeed,
+    getBarbarianFastMovementBonus,
     calculateProficiencyBonus,
     calculateWarlockInvocationSelectionLimit,
     classCanAccessSpellLevel,

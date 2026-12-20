@@ -38,7 +38,8 @@ const createTabletopResourcePools = (globalScope, session, {
 
   function normalizeBuiltInResourceUsage(value) {
     if (!value || typeof value !== "object" || Array.isArray(value)) return {};
-    return Object.fromEntries(Object.entries(value).slice(0, 50).flatMap(([key, rawSpent]) => {
+    // 內建用量會跨職業與作品保留，已由角色資料驗證限制大小。截取前幾筆會讓後扣的資源在重載時消失。
+    return Object.fromEntries(Object.entries(value).flatMap(([key, rawSpent]) => {
       if (!/^[a-z0-9][a-z0-9-]{0,79}$/.test(key)) return [];
       const spent = toBoundedInteger(rawSpent, 0, usageLimit(key), 0);
       return spent > 0 ? [[key, spent]] : [];
@@ -292,6 +293,9 @@ const createTabletopResourcePools = (globalScope, session, {
     const safeMaximum = toBoundedInteger(maximum, 1, usageLimit(key), 1);
     const spent = toBoundedInteger(value, 0, safeMaximum, getBuiltInResourceSpent(key));
     if (spent === getBuiltInResourceSpent(key)) return true;
+    // 回補的部分不再屬於上次 HP 操作。之後又用掉的資源也不該隨 HP 一起退回。
+    const cost = session.undoSnapshot?.poolCost;
+    if (cost?.key === key) cost.count = Math.min(cost.count, Math.max(0, spent - cost.before));
     session.combatState.builtInResourceUsage = { ...session.combatState.builtInResourceUsage };
     if (spent > 0) session.combatState.builtInResourceUsage[key] = spent;
     else delete session.combatState.builtInResourceUsage[key];

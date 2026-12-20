@@ -1935,7 +1935,10 @@
     const effectBonus = (globalScope.getEffectSpeedBonuses?.(effects || undefined, sources) || [])
       .filter(item => globalScope.isEffectConditionMet?.(item.condition, worn)).reduce((total, item) => total + item.value, 0);
     // 魔法物品的速度加值（自訂物品的奇物）照變身時的選擇（getMagicEffects：那一格選穿戴才算）。
-    const bonus = effectBonus + (effects?.speed || 0) + extra;
+    const fastMovement = getDruidForm()
+      ? globalScope.getBarbarianFastMovementBonus(getClassEntry("barbarian", { blank: 0 })?.level, worn.heavyArmor)
+      : 0;
+    const bonus = effectBonus + fastMovement + (effects?.speed || 0) + extra;
     const speeds = new Map(Object.entries(beast.speeds).map(([label, feet]) => [label, feet + bonus]));
     // 野獸的速度名稱（bestiary.js 的 getTabletopView()）：步行、游泳、攀爬、飛行、挖掘。
     const label = mode => ({ walk: "步行", swim: "游泳", climb: "攀爬", fly: "飛行" })[mode];
@@ -3404,6 +3407,69 @@
     }).catch(error => console.warn("無法前往目前 HP 欄位：", error));
   }
 
+  function saveExpression(modifier, extra = 0) {
+    if (!Number.isInteger(modifier)) return "";
+    const penalty = getExhaustionEffects(combatState.exhaustionLevel).d20Penalty;
+    return `1d20${modifier >= 0 ? "+" : ""}${modifier}${penalty ? "-" + penalty : ""}${extra ? "+" + extra : ""}`;
+  }
+
+  // 一般豁免由玩家確認失敗。有 DC 的分段結算可傳入當次加值。
+  // HP 對話框須等傷害確認才記次，取消時連同原豁免一起作廢。
+  async function requestSaveReroll(benefit, { trigger, ability, modifier, defer = false, original } = {}) {
+    const field = document.createElement("label");
+    field.className = "tabletop-cast-form__field";
+    const select = document.createElement("select");
+    select.setAttribute("aria-label", "失敗的豁免");
+    const label = key => document.querySelector(`label[for="prof-${key}"] .save-full`)?.textContent.trim() || key;
+    const read = key => saveExpression(modifier ?? parseRollModifier(getTabletopSaveValue(key)), benefit.bonus);
+    const entries = new Map((ability ? [ability] : ABILITY_KEYS).map(key => [key, read(key)]));
+    for (const [key, expression] of entries) select.add(new Option(label(key) + "　" + (expression || "自行結算"), key));
+    if (ability) select.disabled = true;
+    else if (trigger?.dataset.saveAbility) select.value = trigger.dataset.saveAbility;
+    field.append("失敗的豁免", select);
+    const detail = document.createElement("span");
+    detail.textContent = "若原擲有優勢或劣勢，只重擲一顆，另一顆保留。請依原優劣勢判定。";
+    const penalty = getExhaustionEffects(combatState.exhaustionLevel).d20Penalty;
+    if (penalty) detail.textContent += (ability ? "" : "技能頁原擲請自行扣除力竭減值。")
+      + "重擲公式已扣除力竭減值 " + penalty + "。";
+    field.append(detail);
+    // 有 DC 的自身豁免仍可能保留另一顆骰，或採用其他能力替換檢定結果。
+    const confirmed = await globalScope.AppDialog.showContent({
+      title: benefit.name, trigger, allowNested: true, cancelLabel: "取消", confirmLabel: "確認失敗，重擲",
+      actions: original ? [
+        { label: "判定成功", value: "success" },
+        { label: "失敗，不重擲", value: "failure" },
+        { label: "確認失敗，重擲", value: "reroll", intent: "primary" }
+      ] : undefined,
+      message: [original, benefit.summary, "本次額外 +" + benefit.bonus + "。"].filter(Boolean).join(" "), content: field
+    });
+    if (!confirmed) return null;
+    const key = select.value;
+    const expression = entries.get(key);
+    const current = () => benefit.isCurrent() && benefit.available && read(key) === expression;
+    if (current()) {
+      if (confirmed === "success" || confirmed === "failure") return { outcome: confirmed };
+      const name = benefit.name + "・" + label(key) + "豁免";
+      let result;
+      if (expression && globalScope.DiceRoller?.isEnabled?.()) {
+        result = globalScope.DiceRoller.rollExpression(expression, { label: name, notify: false });
+      } else {
+        const total = await globalScope.AppDialog.requestNumber({
+          title: name, message: expression || "請計入原豁免加值、力竭與額外 +" + benefit.bonus + "。",
+          inputLabel: "重擲後的總值", min: -999, max: 999, trigger, allowNested: true
+        });
+        if (!Number.isInteger(total)) return null;
+        result = { total, equation: String(total) };
+      }
+      if (Number.isFinite(result?.total) && current() && (defer || setBenefitUsed(benefit, true))) {
+        if (!defer) globalScope.AppDialog.notify(name + "採用新結果 " + result.equation + "。");
+        return result;
+      }
+    }
+    globalScope.AppDialog.notify("無法完成重擲，未消耗次數。", { tone: "warning" });
+    return null;
+  }
+
   function getRelentlessRageContext(currentHp, amount) {
     if (!(currentHp > 0) || !isStateActive("barbarian-rage") || !hasCurrentClassFeature("barbarian-relentless-rage")) return null;
     const maximumHp = readMaximumHp();
@@ -3416,39 +3482,63 @@
     const dc = value("relentlessRageBaseDc") + spent * value("relentlessRageDcStep");
     const restoredHp = value("relentlessRageHitPoints");
     if (!Number.isSafeInteger(dc) || !Number.isSafeInteger(restoredHp) || restoredHp < 1) return null;
-    return { currentHp, amount, spent, dc, restoredHp,
-      token: JSON.stringify([currentHp, combatState.temporaryHp, maximumHp, amount, level, spent]) };
+    const reroll = getStateBenefits("saveReroll").find(item => item.available);
+    return { currentHp, amount, spent, dc, restoredHp, reroll,
+      token: JSON.stringify([globalScope.WorkspaceCharacters?.getActive?.()?.id, currentHp, combatState.temporaryHp,
+        maximumHp, amount, level, spent, getTabletopSaveValue("con"), combatState.exhaustionLevel, reroll?.id]) };
   }
 
-  async function resolveRelentlessRage(context, trigger) {
+  async function resolveRelentlessRage(context, trigger, reactions) {
     let dialog;
     const content = document.createElement("div");
     const prompt = document.createElement("p");
     prompt.textContent = "進行 DC " + context.dc + " 體質豁免。";
     content.append(prompt);
+    const roll = document.createElement("button");
+    const resultText = document.createElement("p");
+    resultText.setAttribute("aria-live", "polite");
+    let rerolled = false;
+    const reroll = document.createElement("button");
     if (globalScope.DiceRoller?.isEnabled()) {
-      const roll = document.createElement("button");
       roll.type = "button";
       roll.className = "tabletop-compact-button";
       roll.textContent = "擲體質豁免";
-      const resultText = document.createElement("p");
-      resultText.setAttribute("aria-live", "polite");
       roll.addEventListener("click", () => {
         const bonus = parseRollModifier(getTabletopSaveValue("con"));
         if (bonus === null) {
           resultText.textContent = "缺少體質豁免加值，請自行判定豁免結果。";
           return;
         }
-        const penalty = getExhaustionEffects(combatState.exhaustionLevel).d20Penalty;
-        const expression = `1d20${bonus >= 0 ? "+" : ""}${bonus}${penalty ? `-${penalty}` : ""}`;
+        const expression = saveExpression(bonus);
         const result = globalScope.DiceRoller.rollExpression(expression, { label: "頑強狂暴", notify: false });
         if (!Number.isFinite(result?.total)) return;
         resultText.textContent = result.equation + "，" + (result.total >= context.dc ? "成功。" : "失敗。");
+        reroll.disabled = result.total >= context.dc;
         roll.disabled = true;
         // 已擲出豁免就不能再以「不使用」結算傷害而略過 DC 遞增。
         dialog.setActionDisabled(1, true);
       });
-      content.append(roll, resultText);
+      content.append(roll);
+    }
+    content.append(resultText);
+    if (context.reroll) {
+      reroll.type = "button";
+      reroll.className = "tabletop-compact-button";
+      reroll.textContent = context.reroll.name + " · 失敗後重擲 +" + context.reroll.bonus;
+      reroll.addEventListener("click", async () => {
+        const result = await requestSaveReroll(context.reroll, { trigger: reroll, ability: "con", defer: true });
+        if (!result || !reroll.isConnected) return;
+        rerolled = true;
+        roll.disabled = reroll.disabled = true;
+        dialog.setActionDisabled(1, true);
+        resultText.textContent = "採用重擲結果 " + result.equation + "，" + (result.total >= context.dc ? "成功。" : "失敗。");
+      });
+      content.append(reroll);
+    }
+    for (const reaction of reactions) {
+      const note = document.createElement("p");
+      note.textContent = "若 DM 允許在豁免失敗後使用反應，" + reactionCost(reaction) + "改為 " + reaction.hp + " HP。";
+      content.append(note);
     }
     const choice = await globalScope.AppDialog?.showContent({
       title: "頑強狂暴", trigger, allowNested: true, dismissOnBackdrop: false,
@@ -3457,16 +3547,52 @@
         { label: "取消", value: "cancel" },
         { label: "不使用，照常受傷", value: "decline" },
         { label: "失敗", value: "failure" },
+        ...reactions.map(({ label, state }) => ({ label: "失敗，依 DM 裁定使用" + label, value: state })),
         { label: "成功（HP 改為 " + context.restoredHp + "）", value: "success", intent: "primary" }
       ]
     });
-    if (!["decline", "success", "failure"].includes(choice)) return null;
+    const reaction = reactions.find(item => item.state === choice);
+    if (!reaction && !["decline", "success", "failure"].includes(choice)) return null;
     const current = getRelentlessRageContext(readCurrentHp(), context.amount);
-    if (current?.token !== context.token) {
+    if (current?.token !== context.token || (context.reroll && !context.reroll.isCurrent())
+      || (reaction && JSON.stringify(reactions) !== JSON.stringify(zeroHpReactions(readCurrentHp(), context.amount)))) {
       globalScope.AppDialog?.notify("角色狀態已變更，請重新輸入傷害。", { tone: "warning" });
       return null;
     }
-    return choice;
+    return { relentlessContext: { ...context, rerolled }, relentlessResult: reaction ? "failure" : choice, reaction };
+  }
+
+  function zeroHpReactions(currentHp, amount) {
+    if (!(currentHp > 0) || !combatState.activeStates.length || isCharacterIncapacitated()
+      || applyDamageState(currentHp, combatState.temporaryHp, amount).currentHp !== 0) return [];
+    const maximum = readMaximumHp();
+    return getStateDefinitions().flatMap(definition => {
+      const rule = definition.zeroHpReaction;
+      if (!rule || !isStateActive(definition.id)) return [];
+      const pool = globalScope.TabletopActions?.getActionResourceState({ resourceKey: rule.resource });
+      if (pool?.kind !== "stored" || !pool.remaining || pool.unavailable) return [];
+      const level = getClassEntry(definition.owner.classId, { blank: 0 })?.level;
+      const hp = Math.min(level, maximum ?? level);
+      return hp > 0 ? [{ state: definition.id, label: rule.label, pool, hp }] : [];
+    });
+  }
+
+  function reactionCost({ label, pool }) {
+    return `${label}消耗 1 次${pool.label}（${pool.remaining} → ${pool.remaining - 1}）及反應動作。`;
+  }
+
+  async function chooseZeroHpReaction(choices, trigger, save) {
+    const prompt = save ? "也可以不使用反應，接著判定頑強狂暴（DC " + save.dc + "）。" : "";
+    return globalScope.AppDialog.showContent({
+      title: "即將降至 0 HP", trigger, dismissOnBackdrop: false, allowNested: true, cancelLabel: "取消",
+      message: "若仍可用反應動作，可在歸零前改變自己的 HP。" + choices.map(reactionCost).join("") + prompt,
+      actions: [
+        { label: save ? "改擲頑強狂暴" : "照常受傷", value: "decline" },
+        ...choices.map(({ label, hp, state }) => ({
+          label: label + "（改為 " + hp + " HP）", value: state, intent: "primary"
+        }))
+      ]
+    });
   }
 
   async function applyLifeOperation(operation, amount, options = {}) {
@@ -3477,12 +3603,37 @@
       return { ok: false, reason: "missing-current-hp", message: "請先在角色卡填入目前 HP。" };
     }
     const context = operation === "damage" ? getRelentlessRageContext(currentHp, amount) : null;
-    const outcome = context ? await resolveRelentlessRage(context, options.trigger) : null;
-    if (context && !outcome) return { ok: false, canceled: true };
-    return commitLifeOperationWithTween(operation, amount, currentHp, context, outcome);
+    const choices = operation === "damage" ? zeroHpReactions(currentHp, amount) : [];
+    const initial = combatState;
+    if (choices.length) {
+      const key = () => JSON.stringify([getLifeStatus(), zeroHpReactions(readCurrentHp(), amount),
+        getRelentlessRageContext(readCurrentHp(), amount)?.token]);
+      const expected = key();
+      const choice = await chooseZeroHpReaction(choices, options.trigger, context);
+      if (!choice) return { ok: false, canceled: true };
+      if (initial !== combatState || key() !== expected) {
+        globalScope.AppDialog.notify("角色狀態已變更，請重新輸入傷害。", { tone: "warning" });
+        return { ok: false, canceled: true };
+      }
+      const reaction = choices.find(item => item.state === choice);
+      if (reaction) return commitLifeOperationWithTween(operation, amount, currentHp, { reaction });
+    }
+    const outcome = context ? await resolveRelentlessRage(context, options.trigger, choices) : null;
+    if (context && (!outcome || initial !== combatState)) return { ok: false, canceled: true };
+    return commitLifeOperationWithTween(operation, amount, currentHp, outcome || { poolCost: options.poolCost });
   }
 
-  function commitLifeOperation(operation, amount, currentHp, relentlessContext, relentlessResult) {
+  function spendLifeResource(snapshot, key, count) {
+    const pool = globalScope.TabletopActions?.getActionResourceState({ resourceKey: key });
+    if (pool?.kind !== "stored" || !Number.isSafeInteger(count) || count < 1 || count > pool.remaining) return false;
+    const before = getBuiltInResourceSpent(key);
+    if (!setBuiltInResourceSpent(key, before + count, pool.maximum, { silent: true })) return false;
+    snapshot.poolCost = { key, before, count };
+    return true;
+  }
+
+  function commitLifeOperation(operation, amount, currentHp, { relentlessContext, relentlessResult, poolCost, reaction }) {
+    const previousUndo = undoSnapshot;
     undoSnapshot =
       createLifeSnapshot();
 
@@ -3503,13 +3654,26 @@
           amount
         );
 
-      combatState.temporaryHp =
-        result.temporaryHp;
+      if (reaction && !spendLifeResource(undoSnapshot, reaction.pool.key, 1)) {
+        undoSnapshot = previousUndo;
+        return { ok: false, message: "無法消耗反應所需的資源，請重新輸入傷害。" };
+      }
+      combatState.temporaryHp = result.temporaryHp;
 
       // 只有實際使用才提高下次 DC。放棄豁免仍要結算傷害，取消則不進入結算。
       if (relentlessResult === "success" || relentlessResult === "failure") {
+        if (relentlessContext.rerolled) {
+          const benefit = relentlessContext.reroll;
+          const record = combatState.activeStates.find(item => item.id === benefit.state);
+          record.used = { ...record.used, [benefit.id]: 1 };
+        }
         undoSnapshot.relentlessRageSpent = relentlessContext.spent;
         combatState.builtInResourceUsage["barbarian-relentless-rage"] = relentlessContext.spent + 1;
+      }
+      if (reaction) {
+        setCurrentHp(reaction.hp);
+        markStateChanged(appendConcentrationSaveReminder(`已使用${reaction.label}，目前 HP 是 ${reaction.hp}。`, amount));
+        return { ok: true };
       }
       if (relentlessResult === "success") {
         setCurrentHp(relentlessContext.restoredHp);
@@ -3645,11 +3809,15 @@
       readMaximumHp();
 
     if (maximumHp === null || maximumHp <= 0) {
-      undoSnapshot = null;
+      undoSnapshot = previousUndo;
       renderHealth();
       return { ok: false, message: "請先設定有效的最大 HP。" };
     }
 
+    if (poolCost && !spendLifeResource(undoSnapshot, poolCost.key, poolCost.count)) {
+      undoSnapshot = previousUndo;
+      return { ok: false, message: "資源不足，這次沒有消耗骰子。" };
+    }
     const result =
       applyHealingState(
         currentHp,
@@ -3758,6 +3926,12 @@
     if (snapshot.activeTransformation) combatState.transformations.active = snapshot.activeTransformation;
     else delete combatState.transformations.active;
     combatState.activeStates = snapshot.activeStates;
+    if (snapshot.poolCost) {
+      const { key, count } = snapshot.poolCost;
+      const spent = getBuiltInResourceSpent(key);
+      if (spent > count) combatState.builtInResourceUsage[key] = spent - count;
+      else delete combatState.builtInResourceUsage[key];
+    }
     if (snapshot.polymorphConcentration) setConcentrationSpellId("polymorph", "", { silent: true });
     if (snapshot.relentlessRageSpent !== undefined) {
       const key = "barbarian-relentless-rage";
@@ -4707,7 +4881,7 @@
   const {
     normalizeEndedConcentrations, normalizeConcentrationSpellId, normalizeConcentrationCast, getExhaustionEffects, getConditionData,
     getHazardData, getTrackableStatusData, normalizeActiveConditions, POLYMORPH_STATE_ID,
-    normalizeActiveStates, getStateDefinitions, getActiveStateChoices, getActiveStateRecord, updateActiveStateRecord,
+    normalizeActiveStates, getStateDefinitions, getActiveStateChoices, getActiveStateRecord, updateActiveStateRecord, getStateBenefits, setBenefitUsed,
     getActiveStateIds, isStateActive, getEffectSources, getMindlessRageImmunities, getCastingBlocker, getStateStartDetails, startState,
     removeStateRecord, endState, getStatesEndingAtRest, synchronizeActiveStates, getConcentrationSpellId,
     getEndedConcentrations, setConcentrationSpellId, stopConcentration, dismissEndedConcentration,
@@ -4719,7 +4893,7 @@
     toBoundedInteger, stableKeyHash, dispatchCanonicalCastUpdate, normalizeDroppedHands, readAbilityScore,
     getMagicEffects, isWildShapeCastingBlocked, getDruidForm, getActiveTransformationProfile,
     getShapeEquipment, getShapeForm, markStateChanged, getClassEntries, getClassEntry, isWearingHeavyArmor,
-    isCharacterIncapacitated
+    isCharacterIncapacitated, readCurrentHp, getBuiltInResourceSpent, setBuiltInResourceSpent
   });
 
   const {
@@ -4871,6 +5045,7 @@
     isWildShapeCastingBlocked,
     isCharacterIncapacitated,
     getStateDefinitions, getActiveStateChoices,
+    getStateBenefits, setBenefitUsed, requestSaveReroll, saveExpression,
     getActiveStateIds,
     getActiveStateRecord,
     updateActiveStateRecord,
