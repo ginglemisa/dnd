@@ -27,6 +27,25 @@ function createValidators() {
   return Object.fromEntries(Object.entries(kinds).map(([kind, name]) => [kind, validators[name]]));
 }
 
+// 介紹只交給私人檔，不修改職業目錄或公開查閱文字。
+function loadPrivateClassDescriptions(classes, file = path.join(CONTENT_DIR, "private", "class-descriptions.yaml")) {
+  if (!fs.existsSync(file)) return {};
+  const entries = readYamlFile(file);
+  const where = path.relative(ROOT, file).replace(/\\/g, "/");
+  const validate = createSchemaValidators(["class-descriptions"])["class-descriptions"];
+  if (!validate(entries)) throw new ContentError(schemaErrors(validate, where).join("\n"));
+  for (const [id, entry] of Object.entries(entries)) {
+    const owner = classes.get(id);
+    if (!owner?.srd) throw new ContentError(`${where}：找不到 SRD 職業「${id}」`);
+    for (const sub of Object.keys(entry.subclasses || {})) {
+      if (!owner.subclasses.some(item => item.id === sub && item.srd)) {
+        throw new ContentError(`${where}：職業「${id}」找不到 SRD 子職「${sub}」`);
+      }
+    }
+  }
+  return entries;
+}
+
 // 建置共用本輪讀取的法術。獨立載入也直接讀內容檔，不依賴舊的產物或持久化 ID 基準。
 function loadContent({ packs = PACKS, spells = loadSpells({ includePrivate: packs.includes("private") }) } = {}) {
   const validators = createValidators();
@@ -604,4 +623,4 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
   }
 }
 
-module.exports = { loadContent, getActions, getAppendixActions, getPickFields, getSpellChoiceKeys, BUILT_IN_VALUES };
+module.exports = { loadContent, loadPrivateClassDescriptions, getActions, getAppendixActions, getPickFields, getSpellChoiceKeys, BUILT_IN_VALUES };

@@ -100,6 +100,10 @@
 
 私人職業與子職沿用公開格式，省略 `srd`。法術放在 `private/spells/`，標記 `source: private`。職業與法術的 ID 基準和公開基準分開保存。
 
+只補上或替換 SRD 職業與子職的介紹時，在 `content/private/class-descriptions.yaml` 以職業 ID 為鍵，格式見[職業介紹覆蓋 schema](schema/class-descriptions.schema.json)。`reference` 是譯文，`referenceEn` 是原文，各用 `header` 填副標、`body` 填純文字正文，段落之間空一行。網站版用譯文取代原職業簡介，角色表格維持精簡。查閱版只替換有提供的語言，保留核心特質、各級規則與附錄。
+
+`subclasses` 以該職業的 SRD 子職 ID 為鍵。副標和介紹相同時，值填 `srd` 即可在網站版顯示現有 SRD 介紹。內容不同時，按上述格式填寫有差異的語言，缺少的語言沿用 SRD。網站版會把介紹插在第一段子職特性前，保留所有無標題的規則段落。若原本已有信條等導言，請先核對是否重複。介紹可單獨套用，不新增子職或改動 ID 基準。移除設定後重新建置即可還原，公開建置不讀取此檔。
+
 本機背景放在 `content/private/backgrounds/`，每筆使用符合[背景格式](schema/background.schema.json)的 YAML，檔名與 ID 相同，標記 `source: private`。整筆替換時沿用公開 ID 並加上 `replaces: true`。規則與描述都取自該筆，英文標題可用 `nameEn` 指定。背景專長填起源專長的 ID。角色卡與快速創角分別依 `menuOrder`、`quickBuildOrder` 排列，順位須與保留的公開背景錯開。私人 ID 基準存於 `content/private/background-id-baseline.json`。
 
 本機新增種族時，在 `content/private/races/` 放入符合[種族格式](schema/race.schema.json)的 YAML，標記 `source: private`，檔名與 ID 相同，不能覆蓋公開種族。私人 ID 基準存於 `content/private/race-id-baseline.json`。私人種族使用既有體型選單與跑團次數資源，不支援需要在首頁預留欄位的血統選單或資源勾選框。

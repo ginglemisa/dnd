@@ -24,9 +24,9 @@ const { writeMagicItemData } = require("./magic-item-content/site-data");
 const { loadSpells, loadPrivateSpellNames } = require("./spell-content/load");
 const { checkSpellIdBaseline } = require("./spell-content/id-baseline");
 const { renderSpellSources, renderPrivateSpells, writeSpellData } = require("./spell-content/site-data");
-const { loadContent } = require("./class-content/load");
+const { loadContent, loadPrivateClassDescriptions } = require("./class-content/load");
 const { checkIdBaseline } = require("./class-content/id-baseline");
-const { writeSiteData } = require("./class-content/site-data");
+const { writeSiteData, renderPrivateClassDescriptions } = require("./class-content/site-data");
 const { loadFeats, loadPrivateFeatNames } = require("./feat-content/load");
 const { checkFeatIdBaseline, checkPrivateFeatIdBaseline } = require("./feat-content/id-baseline");
 const { renderPrivateFeatText, writeFeatData } = require("./feat-content/site-data");
@@ -204,6 +204,7 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
   const magicItems = loadMagicItems();
   const publicContent = loadContent({ packs: ["srd"], spells: publicSpells });
   const { classes: publicClasses, multiclassRules: publicMulticlassRules } = publicContent;
+  const privateClassDescriptions = includePrivate ? loadPrivateClassDescriptions(publicClasses) : {};
   const { classes, multiclassRules } = includePrivate ? loadContent({ packs, spells }) : publicContent;
   const publicFeats = loadFeats();
   const feats = includePrivate ? loadFeats({ includePrivate, publicFeats }) : publicFeats;
@@ -249,7 +250,8 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
     ...writeBestiaryData(bestiary, { stampIndex: stampVersion }),
     ...writeSpellData(publicSpells, { stampIndex: stampVersion }),
     ...writeSiteData(publicClasses, { privateClasses, multiclassRules: publicMulticlassRules, stampIndex: stampVersion,
-      privateSource: privateClasses ? renderPrivateSpells(spells, privateNames) + renderPrivateFeatText(feats, privateFeatNames)
+      privateSource: privateClasses ? renderPrivateClassDescriptions(publicClasses, privateClassDescriptions)
+        + renderPrivateSpells(spells, privateNames) + renderPrivateFeatText(feats, privateFeatNames)
         + renderPrivateBackgrounds(backgrounds, classes) + renderPrivateRaces(races, privateRaceDescriptions) : "" }),
     ...writeFeatData(publicFeats, { stampIndex: stampVersion }),
     ...writeBackgroundData(publicBackgrounds, publicClasses, { stampIndex: stampVersion }),

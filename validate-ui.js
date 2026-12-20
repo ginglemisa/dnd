@@ -4727,7 +4727,70 @@ async function verifyCharacterFeatures(browser, url) {
   } finally { await page.close(); }
 }
 
-// Reminders whose fields are rebuilt in the abilities dialog, span several selects, or are a single select.
+// 只有介紹覆蓋，沒有新增子職或替換任何規則。
+async function verifyClassDescriptions(browser, url) {
+  const { classes } = require("./tools/class-content/load").loadContent({ packs: ["srd"] });
+  const { renderPrivateClassDescriptions } = require("./tools/class-content/site-data");
+  const fixture = renderPrivateClassDescriptions(classes, {
+    cleric: {
+      reference: { header: "測試副標", body: "測試甲。\n\n測試乙。\n\n測試丙。" },
+      referenceEn: { header: "Test subtitle", body: "Example introduction." },
+      subclasses: { life: "srd" }
+    },
+    bard: { subclasses: { lore: { reference: { header: "另一份副標", body: "另一份介紹。" } } } }
+  });
+  const page = await newUiPage(browser, { viewport: { width: 320, height: 800 }, reducedMotion: "reduce" });
+  await page.route("**/class-content.private.generated.js*", route => route.fulfill({ contentType: "text/javascript; charset=utf-8", body: fixture }));
+  const modal = page.locator("#character-features-modal");
+  const tab = name => modal.locator(`[data-feature-tab="${name}"]`).click();
+  const version = key => modal.locator(`.class-version-switch:visible [data-spell-version="${key}"]`).click();
+  const intro = page.locator("#classCreationInfo .class-creation-content");
+  const sub = page.locator("#classFeatures .class-subclass-intro");
+  const reader = page.locator("#classFeaturesSrd .class-srd-subclass");
+  try {
+    await disableClassPrompts(page);
+    await gotoWorkspaceSheet(page, url);
+    await page.evaluate(() => applyStateObject({ class: "cleric", level: "2", background: "soldier", race: "human" }));
+    assert.equal(await sub.count(), 0);
+    await page.evaluate(() => {
+      applyStateObject({ class: "cleric", level: "3", background: "soldier", race: "human" });
+      openCharacterFeatures("creation");
+    });
+    const state = await page.evaluate(() => collectStateObject());
+    await modal.locator('[data-class-view-action="creation-table"]').click();
+    assert.equal(await intro.locator(".class-feature-tagline").innerText(), "測試副標");
+    assert.deepEqual(await intro.locator(":scope > p").allTextContents(), ["測試甲。", "測試乙。", "測試丙。"]);
+    assert.equal(await intro.locator(".class-flavor-quote").count(), 0);
+    assert.equal(await intro.locator("button[data-starting-equipment]").count(), 2);
+    assert.equal(await page.evaluate(() => typeof globalThis.classSrdText), "undefined");
+    await version("srd");
+    await page.locator("#classCreationSrd .class-srd-profile-table").waitFor();
+    assert.match(await page.locator("#classCreationSrd").innerText(), /測試副標[\s\S]*測試丙。[\s\S]*PHB 2024[\s\S]*SRD/);
+    await version("en");
+    assert.match(await page.locator("#classCreationSrd").innerText(), /Test subtitle[\s\S]*Example introduction\.[\s\S]*Core Cleric Traits/);
+    await tab("class");
+    assert.equal(await reader.count(), 1);
+    await version("srd");
+    const original = await reader.locator("p").allTextContents();
+    assert.ok(original.length >= 2);
+    await version("site");
+    assert.deepEqual(await sub.locator("p").allTextContents(), original);
+    assert.ok(await sub.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await tab("creation");
+    await modal.locator('[data-feature-picker="class"] [data-picker-value="bard"]').click();
+    await tab("class");
+    assert.equal(await page.locator("#classViewFeatures .class-subclass-intro .class-feature-tagline").innerText(), "另一份副標");
+    await version("srd");
+    assert.equal(await reader.locator("p").innerText(), "另一份介紹。");
+    await version("en");
+    assert.ok(await reader.locator("em").count());
+    assert.doesNotMatch(await reader.innerText(), /另一份|測試副標/);
+    assert.deepEqual(await page.evaluate(() => collectStateObject()), state, "browsing descriptions must not change character data");
+    console.log("Class introductions: local overrides, SRD reuse, language fallback, levels, preview and preserved controls passed.");
+  } finally { await page.close(); }
+}
+
 // 規則對照依職業、子職及目前等級顯示，原頁表格、選項和能力均留在原位。
 async function verifyClassSrdVersion(browser, url) {
   const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
@@ -20120,6 +20183,7 @@ async function main() {
       await verifyUserItems(browser, url);
     }
     if (sections.has("--class-reader-only")) {
+      await verifyClassDescriptions(browser, url);
       await verifySubclassSelection(browser, url);
       await verifyCharacterFeatureLevelNav(browser, url);
       await verifyClassSrdVersion(browser, url);
@@ -20184,6 +20248,7 @@ async function main() {
       await verifyCharacterFeatures(browser, url);
       await verifyClassRitualAnimation(browser, url);
       await verifyClassViewRow(browser, url);
+      await verifyClassDescriptions(browser, url);
       await verifyClassSrdVersion(browser, url);
       await verifyClassFeatureTableJumps(browser, url);
       await verifyDruidTerrainTable(browser, url);

@@ -112,6 +112,11 @@ function blocks(text, where, { headings = [], tables = true, sidebars = true } =
   }).join("");
 }
 
+function renderSubclassIntro(subclass, english = false) {
+  const intro = english ? subclass.srd.introEn : subclass.srd.intro;
+  return blocks(intro, `${subclass.file} srd${english ? "（原文）" : ""}.intro`, { tables: false });
+}
+
 // subclasses：依網站子職順序（預設子職在前）；沒有 srd 區塊的子職不輸出。沒有 srd 區塊的職業回傳 null。
 function renderClassSrd(classDef, subclasses, english = false) {
   if (!classDef.srd) return null;
@@ -127,9 +132,8 @@ function renderClassSrd(classDef, subclasses, english = false) {
   for (const subclass of subclasses.filter(item => item.srd)) {
     const subWhere = `${subclass.file} srd${english ? "（原文）" : ""}`;
     const title = english ? subclass.srd.titleEn : subclass.srd.title;
-    const intro = english ? subclass.srd.introEn : subclass.srd.intro;
     features.push(`<section class="class-feature-section class-srd-subclass" data-feature-level="${classDef.subclassLevel}" data-subclass="${escapeHtml(subclass.id)}">`
-      + `<h3>${inline(title, `${subWhere}.title`)}</h3>${blocks(intro, `${subWhere}.intro`, { tables: false })}</section>`);
+      + `<h3>${inline(title, `${subWhere}.title`)}</h3>${renderSubclassIntro(subclass, english)}</section>`);
     features.push(...subclass.srd.features.map(feature => featureSection(feature, `${subWhere}.features`, subclass.id)));
   }
   // 附錄頁籤（超魔、魔祈）的 SRD 版：data-class-feature-panel 是該附錄的 kind（load.js 已確認 name 對得上）。
@@ -144,4 +148,4 @@ function renderClassSrd(classDef, subclasses, english = false) {
     + `<div class="class-feature-content class-srd-content" data-class-feature-panel="class"${lang}>\n${features.join("\n")}\n</div>${appendix.join("")}`;
 }
 
-module.exports = { renderClassSrd };
+module.exports = { renderClassSrd, renderSubclassIntro };

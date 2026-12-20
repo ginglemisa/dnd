@@ -1,0 +1,44 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "class-descriptions.schema.json",
+  "title": "本機職業與子職介紹覆蓋",
+  "type": "object",
+  "additionalProperties": {
+    "type": "object",
+    "minProperties": 1,
+    "additionalProperties": false,
+    "properties": {
+      "reference": { "$ref": "#/definitions/intro" },
+      "referenceEn": { "$ref": "#/definitions/intro" },
+      "subclasses": {
+        "type": "object",
+        "minProperties": 1,
+        "additionalProperties": {
+          "oneOf": [
+            { "const": "srd", "description": "網站版沿用此子職的 SRD 譯文，查閱版維持原樣。" },
+            {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": false,
+              "properties": {
+                "reference": { "$ref": "#/definitions/intro" },
+                "referenceEn": { "$ref": "#/definitions/intro" }
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "definitions": {
+    "intro": {
+      "type": "object",
+      "required": ["header", "body"],
+      "additionalProperties": false,
+      "properties": {
+        "header": { "type": "string", "pattern": "\\S", "not": { "pattern": "[<>\\r\\n\\t]" } },
+        "body": { "type": "string", "pattern": "\\S", "not": { "pattern": "[<>\\t]|\\*\\*|\\[\\[" } }
+      }
+    }
+  }
+}

@@ -1581,6 +1581,19 @@ function syncClassViewDivider(divider) {
   divider.textContent = first ? `以下是 ${first.dataset.featureLevel} 級以後的特性` : "";
 }
 
+function insertSubclassIntro(section, name) {
+  const intro = document.createElement("section");
+  intro.className = "class-feature-section class-subclass-intro";
+  intro.dataset.subclass = section.dataset.subclass;
+  intro.dataset.featureLevel = section.dataset.featureLevel;
+  const heading = document.createElement("h3");
+  heading.textContent = name;
+  heading.appendChild(Object.assign(document.createElement("small"), { textContent: "PHB" }));
+  intro.appendChild(heading);
+  section.before(intro);
+  return intro;
+}
+
 function decorateClassFeatureText(root, classId) {
   const rules = window.getClassRules(classId);
   const byId = typeof privateFeatureReferences !== "undefined" && privateFeatureReferences[classId];
@@ -1594,7 +1607,7 @@ function decorateClassFeatureText(root, classId) {
     });
     // 子職介紹可能是獨立的無標題段落，也可能附在第一項能力前。
     const next = section?.nextElementSibling;
-    if (next?.matches("section[data-subclass]") && (!next.querySelector(":scope > h3")
+    if (next?.matches("section[data-subclass]") && (next.classList.contains("class-subclass-intro") || !next.querySelector(":scope > h3")
       || byId?.[next.dataset.featureId || next.dataset.viewFeatureId]?.intro)) {
       section.classList.add("class-subclass-lead");
     }
@@ -1605,20 +1618,7 @@ function decorateClassFeatureText(root, classId) {
     const refs = byId[section.dataset.featureId || section.dataset.viewFeatureId];
     if (!refs) return;
     const name = rules.subclasses.find(item => item.id === section.dataset.subclass)?.name;
-    if (refs.intro) {
-      const intro = document.createElement("section");
-      intro.className = "class-feature-section class-subclass-intro";
-      intro.dataset.subclass = section.dataset.subclass;
-      intro.dataset.featureLevel = section.dataset.featureLevel;
-      const heading = document.createElement("h3");
-      heading.textContent = name;
-      const source = document.createElement("small");
-      source.textContent = "PHB";
-      heading.appendChild(source);
-      intro.appendChild(heading);
-      appendClassReference(intro, refs.intro, "reference", name);
-      section.before(intro);
-    }
+    if (refs.intro) appendClassReference(insertSubclassIntro(section, name), refs.intro, "reference", name);
     const body = Array.from(section.childNodes).some(node =>
       !node.matches?.("h3, input, select, textarea") && node.textContent.trim());
     if (!body) appendClassReference(section, refs, "reference", section.querySelector(":scope > h3")?.firstChild?.textContent);
@@ -1656,7 +1656,7 @@ function appendClassReference(parent, refs, key, name = "", heading = null) {
 // 「特性」頁某個職業的能力段落（文字版）：from < 等級 ≤ to。
 function getClassViewFeatureSections(ctx, from, to) {
   const template = document.createElement("template");
-  template.innerHTML = highlightSpellNamesInClassFeature(getClassFeatureHtmlBeforeLevel(classFeatures[ctx.classId], Infinity, ctx.subclassId));
+  template.innerHTML = highlightSpellNamesInClassFeature(getClassFeatureHtmlBeforeLevel(classFeatures[ctx.classId], Infinity, ctx.subclassId, ctx.classId));
   const panel = template.content.querySelector('[data-class-feature-panel="class"]');
   if (!panel) return null;
   panel.querySelectorAll(":scope > section[data-feature-level]").forEach(section => {
@@ -1786,7 +1786,7 @@ function renderClassViewOutputs(ctx) {
     return;
   }
   const template = document.createElement("template");
-  template.innerHTML = highlightSpellNamesInClassFeature(getClassFeatureHtmlBeforeLevel(classFeatures[ctx.classId], Infinity, ctx.subclassId));
+  template.innerHTML = highlightSpellNamesInClassFeature(getClassFeatureHtmlBeforeLevel(classFeatures[ctx.classId], Infinity, ctx.subclassId, ctx.classId));
   const creation = template.content.querySelector('[data-class-feature-panel="creation"]');
   // 角色已兼職的職業：網站版預設是兼職表格。
   const multiclassInfo = !ctx.preview && ctx.owned && !classViewOriginalTable ? window.MulticlassUI?.buildMulticlassInfo?.(ctx.classId, { level: ctx.maxLevel, subclassId: ctx.subclassId }) : null;
@@ -2117,7 +2117,7 @@ function applyMulticlassAppendixOptions() {
 
 function renderMulticlassFeatureContainer(entry, container) {
   const template = document.createElement("template");
-  template.innerHTML = highlightSpellNamesInClassFeature(getClassFeatureHtmlBeforeLevel(classFeatures[entry.classId], entry.level + 1, entry.subclassId));
+  template.innerHTML = highlightSpellNamesInClassFeature(getClassFeatureHtmlBeforeLevel(classFeatures[entry.classId], entry.level + 1, entry.subclassId, entry.classId));
   const abilities = template.content.querySelector('[data-class-feature-panel="class"]');
   container.replaceChildren(abilities || document.createTextNode("無資料"));
   decorateClassFeatureText(container, entry.classId);
@@ -3875,7 +3875,7 @@ async function renderClassSrdView(anchor) {
       const subclass = same ? ctx.subclassId : window.getSelectedSubclassId?.(owner) || "";
       const max = same ? ctx.maxLevel : window.getCharacterClassLevel?.(owner, null, { blank: 0 }) || Infinity;
       const preview = same && ctx.preview;
-      template.innerHTML = getClassFeatureHtmlBeforeLevel(data[owner], preview ? Infinity : max + 1, subclass);
+      template.innerHTML = getClassFeatureHtmlBeforeLevel(data[owner], preview ? Infinity : max + 1, subclass, owner, classContentVersion);
       if (preview) template.content.querySelectorAll("section[data-feature-level]:not([data-subclass])").forEach(section => {
         if (Number(section.dataset.featureLevel) > max) section.remove();
       });
@@ -3888,8 +3888,12 @@ async function renderClassSrdView(anchor) {
     if (!srd && hasClassSrdText(owner)) element.appendChild(note("SRD 載入失敗，請檢查網路連線後重試。"));
     if (content) element.appendChild(content);
     if (srd && !(panel === "class" && characterFeatureSubclassFilter && !srd.querySelector(".class-srd-subclass"))) {
+      const mixed = srd.querySelector(".class-feature-tagline");
+      const attribution = mixed
+        ? (english ? "Introduction: PHB 2024 · Rules: SRD 5.2.1 (CC BY 4.0)" : "介紹譯自 PHB 2024，規則譯自 SRD 5.2.1（CC BY 4.0）")
+        : (english ? "SRD 5.2.1 (CC BY 4.0)" : "譯自 SRD 5.2.1（CC BY 4.0）");
       element.appendChild(Object.assign(document.createElement("p"), {
-        className: "spell-version__attribution", textContent: english ? "SRD 5.2.1 (CC BY 4.0)" : "譯自 SRD 5.2.1（CC BY 4.0）"
+        className: "spell-version__attribution", textContent: attribution
       }));
     }
   });
@@ -3897,9 +3901,36 @@ async function renderClassSrdView(anchor) {
   syncCharacterFeatureLevelNav();
 }
 
+// 只處理已篩選的副本，保留網站版的表單與查閱版的核心表格、子職標題及各級能力。
+function applyPrivateClassDescriptions(root, classId, subclassId, version) {
+  const entry = typeof privateClassDescriptions !== "undefined" && privateClassDescriptions[classId];
+  if (!entry) return;
+  const key = version === "en" ? "referenceEn" : "reference";
+  const creation = root.querySelector(".class-creation-content");
+  if (creation && entry[key]) {
+    creation.querySelector(".class-feature-tagline")?.remove();
+    creation.querySelector(".class-flavor-quote")?.remove();
+    creation.insertAdjacentHTML("afterbegin", entry[key]);
+  }
+  const sub = entry.subclasses[subclassId];
+  if (!sub) return;
+  if (version !== "site") {
+    const intro = root.querySelector(".class-srd-subclass");
+    if (intro && sub[key]) {
+      intro.replaceChildren(intro.querySelector("h3"));
+      intro.insertAdjacentHTML("beforeend", sub[key]);
+    }
+    return;
+  }
+  const first = root.querySelector("section[data-subclass]");
+  if (!first) return;
+  const name = window.getClassRules(classId).subclasses.find(item => item.id === subclassId)?.name;
+  if (name) insertSubclassIntro(first, name).insertAdjacentHTML("beforeend", sub.reference || sub.site);
+}
+
 // 職業能力頁籤：只列到目前等級與目前子職（data-subclass 為子職 ID，特性表的「子職特性」另有 data-subclass-except）；
 // 做成選擇卡片的附錄（超魔法、魔能祈喚，data-class-appendix）另在專屬區塊顯示。
-function getClassFeatureHtmlBeforeLevel(raw, nextLevel, subclassId) {
+function getClassFeatureHtmlBeforeLevel(raw, nextLevel, subclassId, classId, version = "site") {
   const template = document.createElement("template");
   template.innerHTML = raw;
   template.content.querySelectorAll("[data-class-appendix]").forEach(section => section.remove());
@@ -3912,6 +3943,7 @@ function getClassFeatureHtmlBeforeLevel(raw, nextLevel, subclassId) {
   template.content.querySelectorAll("section[data-feature-level]").forEach(section => {
     if (Number(section.dataset.featureLevel) >= nextLevel) section.remove();
   });
+  applyPrivateClassDescriptions(template.content, classId, subclassId, version);
   return template.innerHTML;
 }
 
@@ -3948,7 +3980,7 @@ function updateClassFeature() {
   const raw = classFeatures[selectedClass];
   // 超魔法看角色有沒有術士（起始職業或兼職，C3-a）。
   const hasMetamagic = getCharacterAppendixOwner("metamagic") !== "";
-  const visibleHtml = getClassFeatureHtmlBeforeLevel(raw, level && !isNaN(level) ? parseInt(level) + 1 : Infinity, window.getSelectedSubclassId?.(selectedClass) || "");
+  const visibleHtml = getClassFeatureHtmlBeforeLevel(raw, level && !isNaN(level) ? parseInt(level) + 1 : Infinity, window.getSelectedSubclassId?.(selectedClass) || "", selectedClass);
   renderClassFeaturePanels(highlightSpellNamesInClassFeature(visibleHtml), output, creationOutput);
   decorateClassFeatureText(output, selectedClass);
 

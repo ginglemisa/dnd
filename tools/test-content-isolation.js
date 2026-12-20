@@ -6,14 +6,14 @@ const { createHash } = require("node:crypto");
 const { build } = require("./build");
 const { loadSpells } = require("./spell-content/load");
 const { renderSpellSources } = require("./spell-content/site-data");
-const { loadContent } = require("./class-content/load");
+const { loadContent, loadPrivateClassDescriptions } = require("./class-content/load");
 const { loadFeats } = require("./feat-content/load");
 const { renderFeatData, renderPrivateFeatText } = require("./feat-content/site-data");
 const { loadBackgrounds } = require("./background-content/load");
 const { renderBackgroundData, renderPrivateBackgrounds } = require("./background-content/site-data");
 const { loadRaces, loadPrivateRaceDescriptions } = require("./race-content/load");
 const { renderRaceData, renderPrivateRaces } = require("./race-content/site-data");
-const { renderSiteData, PRIVATE_OUTPUT_NAME, PRIVATE_STUB } = require("./class-content/site-data");
+const { renderSiteData, renderPrivateClassDescriptions, PRIVATE_OUTPUT_NAME, PRIVATE_STUB } = require("./class-content/site-data");
 
 const root = path.resolve(__dirname, "..");
 const read = name => fs.readFileSync(path.join(root, name), "utf8");
@@ -95,6 +95,41 @@ function checkBackgroundPack(classes) {
   } finally {
     for (const entry of [replacement, extra]) fs.rmSync(path.join(privateDir, entry.id + ".yaml"), { force: true });
     fs.rmdirSync(privateDir);
+  }
+}
+
+function checkClassDescriptions(classes) {
+  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "class-intro-"));
+  const file = path.join(dir, "class-descriptions.yaml");
+  const load = data => {
+    fs.writeFileSync(file, JSON.stringify(data));
+    return loadPrivateClassDescriptions(classes, file);
+  };
+  const reference = { header: "測試副標", body: "第一段 & 文字\n\n第二段" };
+  try {
+    assert.deepEqual(loadPrivateClassDescriptions(classes, file), {});
+    assert.equal(renderPrivateClassDescriptions(classes, load({})), "");
+    assert.throws(() => load({ missing: { reference } }), /找不到 SRD 職業/);
+    assert.throws(() => load({ bard: { subclasses: { life: "srd" } } }), /找不到 SRD 子職/);
+    for (const entry of [{}, { reference: { ...reference, body: " " } }, { referenceEn: { ...reference, header: "<b>" } },
+      { reference, features: [] }, { subclasses: {} }, { subclasses: { life: "other" } },
+      { subclasses: { life: { reference, name: "測試" } } }]) {
+      assert.throws(() => load({ cleric: entry }), /class-descriptions.yaml/);
+    }
+    const entries = load({ cleric: { reference, subclasses: { life: "srd" } },
+      bard: { subclasses: { lore: { referenceEn: { header: "Example", body: "Text" } } } } });
+    const source = renderPrivateClassDescriptions(classes, entries);
+    assert.doesNotMatch(source, /classFeatures|classRules|classTabletopText|classSrdText/);
+    const data = require("node:vm").runInNewContext(source + "\nprivateClassDescriptions");
+    assert.match(data.cleric.reference, /測試副標<\/div><p>第一段 &amp; 文字<\/p><p>第二段<\/p>/);
+    assert.deepEqual(Object.keys(data.cleric.subclasses.life), ["site"]);
+    assert.ok(read("class-srd.generated.js").includes(data.cleric.subclasses.life.site));
+    assert.match(data.bard.subclasses.lore.referenceEn, /Example/);
+    assert.ok(data.bard.subclasses.lore.site);
+    assert.equal(data.bard.reference, undefined);
+  } finally {
+    fs.rmSync(file, { force: true });
+    fs.rmdirSync(dir);
   }
 }
 
@@ -191,6 +226,7 @@ try {
   assert.equal(local["race-content.generated.js"], hash(renderRaceData(loadRaces())), "種族產物須只含公開內容");
   assert.equal(local["feat-content.generated.js"], hash(renderFeatData(loadFeats({ includePrivate: false }))), "專長產物須只含公開內容");
   const { classes, multiclassRules } = loadContent({ packs: ["srd"], spells });
+  checkClassDescriptions(classes);
   checkBackgroundPack(classes);
   const expected = { spell: renderSpellSources(spells), class: renderSiteData(classes, multiclassRules) };
   for (const [key, { source, srdSource }] of Object.entries(expected)) {

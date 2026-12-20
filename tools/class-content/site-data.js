@@ -12,9 +12,9 @@ const { ROOT } = require("../content/site-sources");
 const { ContentError } = require("../content/errors");
 const { template, writeIfChanged, contentVersion, stampScriptVersion } = require("../content/output");
 const { renderClass, orderedSubclasses } = require("./render");
-const { renderClassSrd } = require("./srd-text");
+const { renderClassSrd, renderSubclassIntro } = require("./srd-text");
 const { classRules } = require("./rules-data");
-const { renderMarkdown } = require("../content/markdown");
+const { escapeHtml, renderMarkdown } = require("../content/markdown");
 
 const OUTPUT_NAME = "class-content.generated.js";
 const OUTPUT_FILE = path.join(ROOT, OUTPUT_NAME);
@@ -129,6 +129,27 @@ this.result = { classSrdFile, classSrdClasses, classMulticlassRules };`, context
 const PRIVATE_STUB = `// ${PRIVATE_OUTPUT_NAME}：沒有私人內容包（或為上線建置），網站只使用公開職業資料。由 npm run build 產生，請勿手動修改。
 `;
 
+// 只輸出介紹片段。即使沒有任何私人職業或子職，也無須重建一份職業或預載整本 SRD。
+function renderPrivateClassDescriptions(classes, entries) {
+  if (!Object.keys(entries).length) return "";
+  const intro = ref => ref && `<div class="class-feature-tagline">${escapeHtml(ref.header)}</div>`
+    + ref.body.trim().split(/\n{2,}/).map(text => `<p>${escapeHtml(text).replace(/\n/g, "<br>")}</p>`).join("");
+  const descriptions = {};
+  for (const [id, entry] of Object.entries(entries)) {
+    const subclasses = {};
+    for (const [key, sub] of Object.entries(entry.subclasses || {})) {
+      const source = classes.get(id).subclasses.find(item => item.id === key);
+      subclasses[key] = {
+        // 網站版才需要補上原本只在查閱版提供的 SRD 介紹。
+        site: sub.reference ? undefined : renderSubclassIntro(source),
+        reference: intro(sub.reference), referenceEn: intro(sub.referenceEn)
+      };
+    }
+    descriptions[id] = { reference: intro(entry.reference), referenceEn: intro(entry.referenceEn), subclasses };
+  }
+  return "const privateClassDescriptions = " + JSON.stringify(descriptions) + ";\n";
+}
+
 function renderPrivateData(classes) {
   const ids = [...classes.keys()].sort().filter(id => {
     const classDef = classes.get(id);
@@ -191,4 +212,4 @@ function writeSiteData(publicClasses, { privateClasses = null, privateSource = "
   return changed;
 }
 
-module.exports = { renderSiteData, renderPrivateData, writeSiteData, PRIVATE_STUB, PRIVATE_OUTPUT_NAME };
+module.exports = { renderSiteData, renderPrivateData, renderPrivateClassDescriptions, writeSiteData, PRIVATE_STUB, PRIVATE_OUTPUT_NAME };
