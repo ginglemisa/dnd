@@ -543,11 +543,10 @@
     return issues;
   }
 
-  // level：職業按鈕是那個職業的職業等級，種族按鈕是總等級。
+  // 一般種族動作看總等級。需要職業能力的動作（例如附贈躲藏）看該職業等級。
   function resolveFeatureRules(rules, mode, source, describe, level) {
     return rules.flatMap(rule => {
-      if (rule.mode !== mode || level < rule.level) return [];
-      if (rule.className && !getClassLevel(rule.className)) return [];
+      if (rule.mode !== mode || (rule.className ? getClassLevel(rule.className) : level) < rule.level) return [];
       if (rule.choiceId && document.getElementById(rule.choiceId)?.value !== rule.choiceValue) return [];
       if (rule.checkedId && !document.getElementById(rule.checkedId)?.checked) return [];
       if (rule.invocation && !hasSelectedEldritchInvocation(rule.invocation)) return [];

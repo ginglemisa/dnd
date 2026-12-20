@@ -6,7 +6,7 @@ const { ROOT, loadSkillAbilities, loadRollModeTargets, loadSpellCatalog, loadLan
 const { ContentError } = require("../content/errors");
 const { CONTENT_DIR, createSchemaValidators, schemaErrors, readYamlFile, listYaml } = require("../content/yaml");
 
-const PDF_PLACEHOLDERS = new Set(["proficiency", "choice", "conModifier", "breathSaveDc", "breathDice"]);
+const PDF_PLACEHOLDERS = new Set(["proficiency", "choice", "cantrip", "conModifier", "breathSaveDc", "breathDice"]);
 
 // 選項的預設文字：label 預設 name、pdfLabel 預設 label、draftValue 預設小節標題（name，有 subtitle 時加括號）。
 const optionHeading = option => option.subtitle ? `${option.name}（${option.subtitle}）` : option.name;

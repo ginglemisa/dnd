@@ -121,6 +121,7 @@ const createTabletopRest = (globalScope, session, {
     if (kind === "longRest" && !(context.maximumHp > 0)) return fail("請先設定有效的最大 HP。");
     const usage = { ...session.combatState.builtInResourceUsage };
     const updates = new Map();
+    const recoveredChecks = new Map();
     const optionUpdates = [];
     const userOptionUpdates = [];
     const brewing = selection.alchemy || [];
@@ -170,6 +171,7 @@ const createTabletopRest = (globalScope, session, {
         setSpent(spec.key, rule === "all" ? 0 : Math.max(0, spent - rule));
       } else if (spec.target.type === "checkboxes") {
         spec.target.ids.forEach(id => updates.set(id, false));
+        recoveredChecks.set(spec.key, spec.target.ids.length);
       } else if (spec.target.type === "checkbox") updates.set(spec.target.id, true);
     }
     for (const [key, chosen] of Object.entries(selection.recovery || {})) {
@@ -263,6 +265,18 @@ const createTabletopRest = (globalScope, session, {
         // 生命骰全部回滿（C4 A1）：兼職時清掉每個職業的用量，#lifedicen 是剩餘合計的鏡像。
         globalScope.resetCharacterHitDiceUsed?.();
         hitDice.value = String(context.level);
+      }
+      // 卸下提高熟練加值的物品後，超出現有格數的用量仍會存檔。只清本次恢復的來源。
+      for (const [key, boxes] of globalScope.getRaceResourceBoxGroups()) {
+        const count = recoveredChecks.get(key);
+        if (count !== undefined) boxes.slice(count).forEach(box => { box.checked = false; });
+      }
+      for (const [key, flags] of Object.entries(globalScope.SpellManagement.getFreeUseFlags())) {
+        const count = recoveredChecks.get(`free-${key}`);
+        if (count === undefined) continue;
+        for (let i = count; i < flags.length; i++) {
+          if (flags[i]) globalScope.SpellManagement.setFreeUse(key, i, false, { silent: true });
+        }
       }
       controls.forEach(({ control, checked }) => { control.checked = checked; });
       controls.forEach(({ control }) => dispatchCanonicalCastUpdate(control));

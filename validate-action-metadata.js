@@ -749,6 +749,13 @@ async function verifyCoverage(page) {
       setClass(name, level);
       check(options("bonus", "種族").length === count, "halfling Cunning Action gate");
     }
+    for (const [level, count] of [[1, 0], [2, 1]]) {
+      check(setCharacterMulticlassState({ enabled: true, classes: [{ classId: "rogue", level }] }), "add rogue levels");
+      check(options("bonus", "種族").length === count, "halfling bonus Hide requires two rogue levels even when multiclassing");
+      check(options("action", "種族").some(entry => entry.label === "天生善匿"), "ordinary Hide is always available");
+    }
+    setCharacterMulticlassState({ enabled: true, classes: [] });
+    setCharacterMulticlassState(null);
     el("race").value = "goliath"; updateRaceFeature(); el("goliath-ancestry").value = "";
     check(options("action", "種族").length === 0 && options("reaction", "種族").length === 0, "unselected Goliath ancestry");
     el("goliath-ancestry").value = "frost";
@@ -765,7 +772,7 @@ async function verifyCoverage(page) {
     el("race").value = "orc"; updateRaceFeature();
     check(options("bonus", "種族")[0].description.includes("數值＝3"), "Orc proficiency value remains numeric");
     el("race").value = "dragonborn"; updateRaceFeature(); el("con").value = "16"; el("dragonborn-ancestry").value = "red_fire";
-    for (const [level, dice, dc] of [[1, "1d10", "13"], [5, "2d10", "14"]]) {
+    for (const [level, dice, dc] of [[1, "1d10", "13"], [5, "2d10", "14"], [11, "3d10", "15"], [17, "4d10", "17"]]) {
       el("level").value = String(level);
       const breath = options("action", "種族")[0].description;
       check(breath.includes(dice) && breath.includes(`DC ${dc}`) && breath.includes("火傷害"), "Dragonborn breath scaling/type/DC");
@@ -2722,6 +2729,39 @@ async function verifyEquipmentLoadout(browser, url) {
     // 艾恩石（精進）：熟練加值 +1，熟練的豁免與武器攻擊跟著變。
     const masteryNumbers = await sheetNumbers({ mainHand: "長劍", "prof-str": true, ...inventoryOf({ uid: "sword", itemId: "長劍", quantity: 1 }, worn("stone", "ioun-stone", { kind: "mastery" })) });
     assert.deepEqual([masteryNumbers.checks[3], masteryNumbers.attack, plain.attack, await page.evaluate(() => getProficiencyBonus())], ["+7", "+7", "+6", 4], "the Ioun Stone of Mastery raises the proficiency bonus by 1");
+    for (const [race, choice] of [["dragonborn", "red_fire"], ["goliath", "stone"]]) {
+      const uses = await page.evaluate(({ race, choice }) => {
+        const rules = getRaceRules(race);
+        const resource = rules.traits.find(trait => trait.resource?.kind === "checkboxes").resource;
+        const state = { ...collectStateObject(), race, level: "17", [rules.choice.id]: choice,
+          __raceResourcesUsed: { [resource.key]: 6 } };
+        applyStateObject(state);
+        const action = { resourceKey: resource.container };
+        const { maximum, remaining } = TabletopActions.getActionResourceState(action);
+        document.getElementById(resource.checkbox + "7")?.click();
+        const saved = collectStateObject();
+        applyStateObject(saved);
+        const loaded = TabletopActions.getActionResourceState(action).remaining;
+        const rest = TabletopMode.commitRest("longRest", {}, TabletopMode.getRestContext().token);
+        return [getProficiencyBonus(), maximum, remaining, saved.__raceResourcesUsed[resource.key],
+          loaded, rest.ok, TabletopActions.getActionResourceState(action).remaining];
+      }, { race, choice });
+      assert.deepEqual(uses, [7, 7, 1, 7, 0, true, 7], `${race} can spend, reload and recover all seven uses with the Ioun Stone of Mastery`);
+    }
+    const freeCasts = await page.evaluate(state => {
+      applyStateObject(state);
+      const controls = () => getSpellFreeUseControls(SpellManagement.getSheetEntries({ availableOnly: true })
+        .find(entry => entry.spellId === "speak-with-animals"));
+      controls()[0].canonical.click();
+      const usage = () => [controls().length, controls().filter(item => item.canonical.checked).length];
+      const before = usage();
+      Inventory.setAttuned("stone", true);
+      const attuned = usage();
+      Inventory.setWorn("stone", false);
+      return [before, attuned, usage()];
+    }, { ...magicBase, race: "gnome", "gnome-lineage": "forest_gnome",
+      ...inventoryOf({ uid: "stone", quantity: 1, magic: { id: "ioun-stone", kind: "mastery" } }) });
+    assert.deepEqual(freeCasts, [[3, 1], [4, 1], [3, 1]], "forest gnome free casts track proficiency changes without losing spent uses");
     // 狂戰斧：同調就每級 +1 生命值上限（不用拿在手上）。
     const axe = { uid: "axe", itemId: "戰斧", quantity: 1, attuned: true, magic: { id: "berserker-axe" } };
     assert.deepEqual([(await sheetNumbers(inventoryOf(axe))).hp, (await sheetNumbers(inventoryOf({ ...axe, attuned: false }))).hp, plain.hp], ["44", "39", "39"], "the attuned Berserker Axe adds 1 hit point per level");

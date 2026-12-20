@@ -39,7 +39,7 @@ choice:
         - { spell: detect-magic, level: 3, freeUses: 1 }
         - { spell: misty-step, level: 5, freeUses: 1 }
       pdf:
-        1: [魔法伎倆, 長休後可換戲法]
+        1: ["{cantrip}", 長休後可換戲法]
         3: [偵測魔法 ◇]
         5: [迷蹤步 ◇]
     - value: wood_elf

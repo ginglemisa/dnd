@@ -1748,6 +1748,13 @@ async function verifyPdf(page, fieldsOnly) {
       const payload = buildPdfFieldPayload({ race, level: String(level) }, { elfLineage: "high_elf", tieflingLegacy: "infernal" });
       if (payload.specie_features1.includes("長休後環法恢復") !== (level >= 3)) throw new Error(`Lineage recovery: ${race}/${level}`);
     }
+    for (const [cantrip, expected, manual = false] of [["", "魔法伎倆"], ["fire-bolt", "火焰箭"], ["missing-spell", "自選戲法"], ["fire-bolt", "自選戲法", true]]) {
+      const state = { race: "elf", level: "5", "high-elf-cantrip": cantrip, __spellManagement: { version: 2, manual, entries: [] } };
+      const text = buildPdfFieldPayload(state, { elfLineage: "high_elf" }).specie_features1;
+      if (!text.includes(expected) || (cantrip && text.includes("魔法伎倆")) || (manual && text.includes("火焰箭"))) {
+        throw new Error(`High elf PDF cantrip: ${cantrip}, manual=${manual}`);
+      }
+    }
     for (const outputMode of ["editable", "compact"]) {
       const notes = buildPdfFieldPayload({ "gear-notes": " 購買物品：箭矢(20)、 、法杖（長棍）\n\n\t長劍 ", "spell-notes": "第一段\n\n\n第二段" }, { outputMode });
       if (notes.equipment1 !== "購買物品：箭矢(20)、法杖（長棍）\n長劍" || !notes.extra1.endsWith("第一段\n\n第二段")) {

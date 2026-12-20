@@ -560,6 +560,26 @@ async function main() {
         check(rest("longRest").ok && ids.every(id => !document.getElementById(id).checked), `${race}/${lineage}: long canonical recovery`);
         check(document.getElementById("heroic-inspiration").checked, "non-human keeps existing inspiration");
       }
+      // 卸下艾恩石後第七格會隱藏，長休仍應恢復該來源的全部用量。
+      const beforeStone = collectStateObject();
+      for (const [race, choice] of [["dragonborn", "red_fire"], ["goliath", "stone"], ["gnome", "forest_gnome"]]) {
+        const stone = { uid: "stone", quantity: 1, attuned: true, worn: true, magic: { id: "ioun-stone", kind: "mastery" } };
+        applyStateObject({ class: "fighter", level: "17", con: "16", hp: "100", race, [getRaceRules(race).choice.id]: choice,
+          __autoCalculatedChecks: true, __inventory: { version: 1, items: [stone] },
+          __spellManagement: { version: 2, manual: false, entries: [] } });
+        const boxes = () => context().specs.flatMap(spec => spec.target.ids || []).map(id => document.getElementById(id));
+        check(boxes().length === 7, `${race}: extra proficiency use`);
+        for (let i = 0; i < 7; i++) boxes()[i].click();
+        Inventory.setWorn("stone", false);
+        check(boxes().length === 6 && rest("shortRest").ok, `${race}: short rest without the stone`);
+        Inventory.setWorn("stone", true);
+        check(boxes().length === 7 && boxes().every(box => box.checked), `${race}: spent uses survive short rest`);
+        Inventory.setWorn("stone", false);
+        check(rest("longRest").ok, `${race}: long rest without the stone`);
+        Inventory.setWorn("stone", true);
+        check(boxes().length === 7 && boxes().every(box => !box.checked), `${race}: long rest restores the hidden use`);
+      }
+      applyStateObject(beforeStone);
       for (const [className, expected] of [["paladin", 2], ["ranger", 3], ["warlock", 1], ["fighter", 1]]) {
         prepare(className, 8, "halfling");
         if (className === "warlock") {

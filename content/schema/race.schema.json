@@ -33,7 +33,7 @@
         "label": { "type": "string", "minLength": 1 },
         "key": { "type": "string", "pattern": "^dynamic-(action|bonus|reaction|movement)-race-[a-z0-9-]+$", "description": "穩定 key：寫進跑團隱藏偏好與自訂動作，不可改字（列在 ID 基準檔）。" },
         "level": { "$ref": "#/definitions/level", "description": "出現等級；省略時為特質等級（沒有時為 1）。" },
-        "className": { "type": "string", "pattern": "^[a-z]+$", "description": "只在此職業出現（職業 ID）。" },
+        "className": { "type": "string", "pattern": "^[a-z]+$", "description": "指定職業 ID 時，level 門檻看該職業等級。" },
         "resource": { "type": "string", "minLength": 1, "description": "消耗的資源：此種族資源的 key，或勾選框資源的 container。" },
         "tabletop": { "type": "string", "minLength": 1, "description": "跑團說明（純文字，可換行）；和特質文字不同時才寫。" },
         "tabletopSuffix": { "type": "string", "minLength": 1, "description": "接在說明之後（空一行）的文字。" },
@@ -64,7 +64,7 @@
       }
     },
     "pdfLine": {
-      "description": "PDF 種族特質欄的一行。字串可用 {proficiency}、{choice}、{conModifier}、{breathSaveDc}、{breathDice}；{ choice: 等級, fallback } 插入所選血統選項該等級的行；{ minLevel, lines } 只在等級達到（或未填等級）時出現。",
+      "description": "PDF 種族特質欄的一行。字串可用 {proficiency}、{choice}、{cantrip}、{conModifier}、{breathSaveDc}、{breathDice}；{ choice: 等級, fallback } 插入所選血統選項該等級的行；{ minLevel, lines } 只在等級達到（或未填等級）時出現。",
       "oneOf": [
         { "type": "string", "minLength": 1 },
         {

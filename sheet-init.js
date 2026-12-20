@@ -15,7 +15,11 @@ window.addEventListener("DOMContentLoaded", async function() {
   refreshArmorSelection();
   let previousMainHand = mainHandSelect.value;
   let previousOffHand = offHandSelect.value;
-  let activeMagicEffectsKey = JSON.stringify(getActiveMagicEffects());
+  const readMagicEffects = () => {
+    const effects = getActiveMagicEffects();
+    return { key: JSON.stringify(effects), proficiencyBonus: effects.proficiencyBonus };
+  };
+  let activeMagicEffects = readMagicEffects();
   let activeArmorModesKey = JSON.stringify(window.UserContent?.getActiveArmorModeEffectSources?.() || []);
   const readEffectiveAbilityScores = () => Object.fromEntries(["str", "dex", "con", "int", "wis", "cha"].map(id => [id, getEffectiveAbilityValue(id)]));
   let activeAbilityScores = readEffectiveAbilityScores();
@@ -30,7 +34,7 @@ window.addEventListener("DOMContentLoaded", async function() {
     if (removedEquipment) updateEquipmentLoadoutSummary();
     scheduleSaveAllFields();
     // 物品欄變動、同調切換、裝備變更只要改到魔法加值就重算；加值沒變時不動既有流程。切換形態時武器資料也會變。
-    const magicKey = JSON.stringify(getActiveMagicEffects());
+    const magic = readMagicEffects();
     const armorModesKey = JSON.stringify(window.UserContent?.getActiveArmorModeEffectSources?.() || []);
     const armorModeChanged = armorModesKey !== activeArmorModesKey;
     activeArmorModesKey = armorModesKey;
@@ -44,8 +48,9 @@ window.addEventListener("DOMContentLoaded", async function() {
     activeAbilityScores = abilityScores;
     if (changedAbilities.length && characterStateLoadDepth) window.refreshAbilityScoreDisplays?.();
     else changedAbilities.forEach(id => document.getElementById(id)?.dispatchEvent(new Event("input", { bubbles: true })));
-    if (!removedEquipment && magicKey === activeMagicEffectsKey && event.detail?.reason !== "form") return;
-    activeMagicEffectsKey = magicKey;
+    if (!removedEquipment && magic.key === activeMagicEffects.key && event.detail?.reason !== "form") return;
+    const proficiencyChanged = magic.proficiencyBonus !== activeMagicEffects.proficiencyBonus;
+    activeMagicEffects = magic;
     updateACDisplay();
     // 生命值上限（狂戰斧）、速度（跑跳之靴、祕銀護甲）與熟練加值的次數（艾恩石精進）也跟著魔法物品變。
     if (!characterStateLoadDepth) {
@@ -54,6 +59,8 @@ window.addEventListener("DOMContentLoaded", async function() {
       updateAutomaticInitiative();
     }
     syncProficiencyUseChecks();
+    // 免費施法格數也可能取決於熟練加值。讀檔時由還原流程在法術來源就緒後重建。
+    if (proficiencyChanged && !characterStateLoadDepth) updatePickedSpellBoxes();
     // 載入存檔時由 applyStateObjectNow 最後算一次；這裡算會用到還沒還原完的欄位。
     if (isAutomaticKeyStatsEnabled() && !characterStateLoadDepth) updateSpellCastingStats();
     else populateHandAttacks();

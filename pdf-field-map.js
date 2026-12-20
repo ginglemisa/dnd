@@ -275,6 +275,11 @@
     雙持追擊: '雙持客'
   });
 
+  function usesManualSpells(state) {
+    return state.__spellManagement?.version === 2
+      ? state.__spellManagement.manual === true : state['manual-spell-management'] === true;
+  }
+
   // PDF 種族特質欄：種族內容檔的 pdf 行（raceText.pdf）。{choice} 為所選血統選項的 pdfLabel（PDF 匯出選項傳入），
   // { choice: 等級 } 插入該選項該等級的行，{ minLevel } 的行在等級達到或未填等級時出現。
   function buildRaceTemplateText(state, options = {}) {
@@ -282,12 +287,16 @@
     const pdf = globalScope.getRaceText?.(raceKey)?.pdf;
     const choiceId = globalScope.getRaceRules?.(raceKey)?.choice?.id;
     const option = choiceId ? globalScope.getRaceChoiceOption?.(raceKey, normalizeText(options[globalScope.getRaceChoiceOptionKey(choiceId)])) : null;
+    const cantrip = option?.cantripChoice;
+    const chosenSpell = cantrip && !usesManualSpells(state)
+      ? getCanonicalSpell(resolveStateSpellId(state[cantrip.field] || cantrip.default)) : null;
     const constitutionModifier = getAbilityModifierNumber(state?.con);
     // 種族特質看總等級（兼職 C7；單職業照舊是等級欄）。
     const totalLevel = state ? getPdfTotalLevelText(state) : undefined;
     const values = {
       proficiency: getPdfProficiencyValueByLevel(totalLevel),
       choice: option?.pdfLabel || pdf?.choiceFallback || '',
+      cantrip: chosenSpell?.level === 0 ? chosenSpell.nameZh : '自選戲法',
       conModifier: formatFormulaModifier(constitutionModifier),
       breathSaveDc: getDragonbornBreathSaveDc(totalLevel, constitutionModifier),
       breathDice: getDragonbornBreathDamageDice(totalLevel)
@@ -1248,9 +1257,7 @@ function isWeaponRowEmpty(payload, slot) {
   }
 
   function getMagicInitiateFeatLines(state, featKey) {
-    const manual = state.__spellManagement?.version === 2
-      ? state.__spellManagement.manual === true : state['manual-spell-management'] === true;
-    if (manual) return [getFeatPdfTitle({ name: '魔法學徒' })];
+    if (usesManualSpells(state)) return [getFeatPdfTitle({ name: '魔法學徒' })];
     const classValue = normalizeText(state[`${featKey}-magic-initiate-class`]);
     // 還沒選法表時，列出內容檔的 PDF 行（選擇方式的提示）；所選法術另列在法術欄。
     if (!classValue) return getFeatPdfLines('魔法學徒');
@@ -1736,8 +1743,7 @@ function isWeaponRowEmpty(payload, slot) {
     }
 
     const spellNotesText = normalizeText(state['spell-notes']);
-    const manualSpellbook = state.__spellManagement?.version === 2
-      ? state.__spellManagement.manual === true : state['manual-spell-management'] === true;
+    const manualSpellbook = usesManualSpells(state);
     // 兼職（C7）：兼職的法師也有法術書。
     const showSpellbook = manualSpellbook || state.class === 'wizard' || getPdfClassEntries(state).some((entry) => entry.classId === 'wizard');
     const bookState = state.__wizardSpellbook;
