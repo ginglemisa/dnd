@@ -2328,7 +2328,8 @@ async function verifyQuickBuildBackgroundCards(browser, url) {
       const summaries = Array.from(document.querySelectorAll("#quick-build-wizard [data-background] .quick-build-summary"), summary => summary.textContent);
       quickBuild.close(false);
       const expected = Object.keys(backgroundRules).map(id => [id, backgroundRules[id].name + getContentSourceLabel(getBackgroundSource(id))]);
-      return { cards, expected, summaries, order: CoreRules.quickBuild.backgroundOrder };
+      const order = typeof privateBackgroundData === "undefined" ? CoreRules.quickBuild.backgroundOrder : privateBackgroundData.quickBuildOrder;
+      return { cards, expected, summaries, order };
     });
     assert.deepEqual(cards.map(([id]) => id), order, "background cards follow the quick-build order");
     assert.deepEqual([...cards].sort(), [...expected].sort(), "quick build shows one card per background content file");

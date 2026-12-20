@@ -245,8 +245,11 @@ window.getCharacterSize = () => characterSize;
 // 種族選單最後一組「自創種族」（自訂內容庫的種族，user-content.js 掛上後呼叫）：值是作品 ID（user-race-…），文字只寫名稱（分享頁加「(自創)」）。
 // 自創種族或本機內容包暫缺時，保留原值但不套用規則，改選其他種族時移除。
 const MISSING_USER_RACE_LABEL = "找不到的自創種族";
+function isSavedBuiltInOriginId(value) {
+  return typeof value === "string" && !value.startsWith("user-") && /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(value);
+}
 function isSavedRaceId(value) {
-  return window.UserContent?.isUserRaceId?.(value) || (typeof value === "string" && !value.startsWith("user-") && /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(value));
+  return window.UserContent?.isUserRaceId?.(value) || isSavedBuiltInOriginId(value);
 }
 function syncUserRaceOptions() {
   const select = document.getElementById("race");
@@ -295,13 +298,16 @@ function applyUserRaceChange() {
 window.applyUserRaceChange = applyUserRaceChange;
 
 // 背景選單最後一組「自創背景」（自訂內容庫的背景，user-content.js 掛上後呼叫，規劃 21.35）：值是作品 ID（user-bg-…），option.text 供其他畫面讀取，數值頁原生選單用 option.label 顯示來源。
-// 角色選的自訂背景找不到時保留原值，多一個停用的「找不到的自訂背景」並選著；規則當成沒有背景（getBackgroundRules 是 null），改選別的背景時拿掉。
-// 固定選項（內建背景）照舊寫在 HTML，建置的背景選單檢查只讀它們。
+// 找不到自創或本機背景時保留選項，改選其他背景才移除。暫缺的背景不參與計算。
 const MISSING_USER_BACKGROUND_LABEL = "找不到的自創背景";
+function isSavedBackgroundId(value) {
+  return window.UserContent?.isUserBackgroundId?.(value) || isSavedBuiltInOriginId(value);
+}
 function syncUserBackgroundOptions() {
   const select = document.getElementById("background");
   if (!select) return;
   const value = select.value;
+  const missing = select.selectedOptions[0]?.dataset.missingBackground ? select.selectedOptions[0] : null;
   select.querySelectorAll('optgroup[data-user-content-group="background"], option[data-missing-background]').forEach(node => node.remove());
   appendUserGroupedOptions(select, window.UserContent?.getBackgroundSelectOptions?.() || [], "background");
   if (!window.SHARE_MODE) {
@@ -309,7 +315,10 @@ function syncUserBackgroundOptions() {
       option.label = formatContentSourceName(option.text, "", [getContentSourceLabel("user")]);
     }
   }
-  if (window.UserContent?.isUserBackgroundId?.(value) && !Array.from(select.options).some(option => option.value === value)) addMissingUserBackgroundOption(select, value);
+  if (isSavedBackgroundId(value) && !Array.from(select.options).some(option => option.value === value)) {
+    if (missing) select.add(missing);
+    else addMissingUserBackgroundOption(select, value);
+  }
   select.value = value;
   syncBackgroundCaption();
   if (typeof renderCharacterFeaturePicker === "function") {
@@ -320,21 +329,21 @@ function syncUserBackgroundOptions() {
 window.syncUserBackgroundOptions = syncUserBackgroundOptions;
 
 function addMissingUserBackgroundOption(select, value) {
-  const option = new Option(MISSING_USER_BACKGROUND_LABEL, value);
+  const option = new Option(window.UserContent?.isUserBackgroundId?.(value) ? MISSING_USER_BACKGROUND_LABEL : "找不到的背景", value);
   option.disabled = true;
   option.dataset.missingBackground = "true";
   select.add(option);
   return option;
 }
 
-// 讀檔時背景是找不到的自訂背景：保留原值（停用的選項選著），回傳 true；之後由呼叫端提示一次。
+// 讀檔時保留缺少的背景，找不到自創作品時另由呼叫端提示一次。
 let userBackgroundMissingOnRestore = false;
 function keepMissingUserBackgroundOption(select, value) {
-  if (select?.id !== "background" || !window.UserContent?.isUserBackgroundId?.(value)
+  if (select?.id !== "background" || !isSavedBackgroundId(value)
     || Array.from(select.options).some(option => option.value === value && !option.dataset.missingBackground)) return false;
   if (!select.querySelector(`option[data-missing-background][value="${CSS.escape(value)}"]`)) addMissingUserBackgroundOption(select, value);
   select.value = value;
-  userBackgroundMissingOnRestore = true;
+  userBackgroundMissingOnRestore = Boolean(window.UserContent?.isUserBackgroundId?.(value));
   return true;
 }
 

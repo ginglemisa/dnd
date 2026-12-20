@@ -213,6 +213,12 @@ function applyStateObjectNow(data) {
     updateBaseLanguageOptions();
     updateExtraLanguageFields();
     updateBackgroundToolRow(data["tool-proficiency-0"] || "");
+    // 缺少本機背景時，保留原本的工具與專長選項供存檔，不讓這些值啟用規則。
+    const backgroundOption = document.getElementById("background")?.selectedOptions[0];
+    if (backgroundOption?.dataset.missingBackground && isSavedBuiltInOriginId(data.background)) {
+      backgroundOption.savedChoices = Object.fromEntries(Object.entries(data).filter(([key, value]) =>
+        (key === "tool-proficiency-0" || /^derived-feat-background(?:-|$)/u.test(key)) && typeof value === "string"));
+    }
     updateSpellCastingStatsVisibility();
     updateSpellsByClassLevel();
     updatePickedSpellBoxes();

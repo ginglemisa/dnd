@@ -100,6 +100,8 @@
 
 私人職業與子職沿用公開格式，省略 `srd`。法術放在 `private/spells/`，標記 `source: private`。職業與法術的 ID 基準和公開基準分開保存。
 
+本機背景放在 `content/private/backgrounds/`，每筆使用符合[背景格式](schema/background.schema.json)的 YAML，檔名與 ID 相同，標記 `source: private`。整筆替換時沿用公開 ID 並加上 `replaces: true`。規則與描述都取自該筆，英文標題可用 `nameEn` 指定。背景專長填起源專長的 ID。角色卡與快速創角分別依 `menuOrder`、`quickBuildOrder` 排列，順位須與保留的公開背景錯開。私人 ID 基準存於 `content/private/background-id-baseline.json`。
+
 本機新增種族時，在 `content/private/races/` 放入符合[種族格式](schema/race.schema.json)的 YAML，標記 `source: private`，檔名與 ID 相同，不能覆蓋公開種族。私人 ID 基準存於 `content/private/race-id-baseline.json`。私人種族使用既有體型選單與跑團次數資源，不支援需要在首頁預留欄位的血統選單或資源勾選框。
 
 沒有血統選單的種族可直接由特質的 `spells` 給予法術。種族的 `castAbility` 只指定該來源的施法屬性。每次使用時才選的效果寫在動作說明中，避免把一次性的選擇存成永久血統。

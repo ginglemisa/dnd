@@ -2401,7 +2401,12 @@
       const rules = globalScope.getBackgroundRules?.(id);
       if (!rules?.equipment) return null;
       const group = typeof rules.tool === "object" ? (globalScope.ToolProficiencyCatalog?.groups || []).find(item => item.id === rules.tool.chooseFrom) : null;
-      const items = rules.equipment.A.items.map(item => item.toolChoice ? toolGroupItem(`${group?.label || "工具"}擇一`, [rules.tool.chooseFrom]) : item);
+      const tool = fieldValue("tool-proficiency-0");
+      const items = rules.equipment.A.items.map(item => {
+        if (!item.toolChoice) return item;
+        if (rules.source === "private" && group?.options.includes(tool)) return tool;
+        return toolGroupItem(`${group?.label || "工具"}擇一`, [rules.tool.chooseFrom]);
+      });
       return { title: `${rules.name}背景裝備`, backgroundId: id, A: [{ id: "default", label: "", items, gold: rules.equipment.A.gold }], B: rules.equipment.B };
     }
     if (!trigger.closest("#classCreationInfo, #classCharacterTable")) return null;

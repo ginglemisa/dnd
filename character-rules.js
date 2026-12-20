@@ -43,7 +43,7 @@
   // 分享頁（sheet-init.js 在掛上內容庫之前設好 SHARE_MODE）才把「自創」寫在名稱後。
   const showsUserContentTag = () => globalScope.SHARE_MODE === true;
 
-  /** 背景來源：內建背景為內容檔的 source（srd／extended），自創背景為 user；沒有選擇或不認得時為空字串。讀取來源只經過這裡。 */
+  /** 背景來源：內建背景為內容檔的 source（srd／extended／private），自創背景為 user；沒有選擇或不認得時為空字串。讀取來源只經過這裡。 */
   function getBackgroundSource(background) {
     return getBackgroundRules(background)?.source || "";
   }

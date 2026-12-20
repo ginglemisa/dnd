@@ -6,6 +6,7 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 const { ROOT, loadToolCatalog } = require("../content/site-sources");
+const { sortByMenuOrder } = require("../content/menu-order");
 const { loadCoreRules } = require("../core-rules");
 const { ContentError } = require("../content/errors");
 const { renderInline } = require("../content/markdown");
@@ -20,6 +21,7 @@ function backgroundRules(background) {
   const tool = typeof background.tool === "string" ? { fixed: background.tool } : { chooseFrom: background.tool.chooseFrom };
   return {
     name: background.name,
+    ...(background.nameEn ? { nameEn: background.nameEn } : {}),
     source: background.source,
     abilities: [...background.abilities],
     feat,
@@ -39,6 +41,8 @@ function backgroundText(background, rules, classes) {
   const where = background.file;
   const group = rules.tool.chooseFrom ? loadToolCatalog().groups.find(item => item.id === rules.tool.chooseFrom) : null;
   const items = rules.equipment.A.items.map(item => typeof item === "string" ? item : item.choose || `${group.label}擇一`);
+  const displayItems = rules.equipment.A.items.map((item, index) =>
+    item.toolChoice && rules.source === "private" ? `${group.label}（同上）` : items[index]);
   return {
     abilities: rules.abilities.map(id => loadCoreRules().abilities[id]).join("、"),
     feat: backgroundFeatName(rules.feat, classes),
@@ -46,27 +50,50 @@ function backgroundText(background, rules, classes) {
     tool: group ? `擇一${group.label}：${group.options.join("、")}` : rules.tool.fixed,
     ...(group ? { toolGroup: group.label } : {}),
     equipmentAItems: items,
-    equipmentA: [...items, ...(rules.equipment.A.gold ? [goldText(rules.equipment.A.gold)] : [])].join("、"),
+    equipmentA: [...displayItems, ...(rules.equipment.A.gold ? [goldText(rules.equipment.A.gold)] : [])].join("、"),
     equipmentB: goldText(rules.equipment.B.gold),
     description: inline(background.description.replace(/\n+$/, ""), `${where} description`)
   };
 }
 
-function renderBackgroundData(backgrounds, classes) {
+function backgroundData(backgrounds, classes) {
   const ids = [...backgrounds.keys()];
   const rules = Object.fromEntries(ids.map(id => [id, backgroundRules(backgrounds.get(id))]));
   const text = Object.fromEntries(ids.map(id => [id, backgroundText(backgrounds.get(id), rules[id], classes)]));
+  return { rules, text };
+}
+
+function renderPrivateBackgrounds(backgrounds, classes) {
+  const items = new Map([...backgrounds].filter(([, bg]) => bg.source === "private"));
+  if (!items.size) return "";
+  const data = {
+    order: [...backgrounds.keys()],
+    quickBuildOrder: [...sortByMenuOrder(backgrounds, "quickBuildOrder").keys()],
+    ...backgroundData(items, classes)
+  };
+  return "\nconst privateBackgroundData = " + JSON.stringify(data) + ";\n";
+}
+
+function renderBackgroundData(backgrounds, classes) {
+  if ([...backgrounds.values()].some(bg => bg.source === "private")) throw new ContentError("公開背景產物不可包含私人背景");
+  const ids = [...backgrounds.keys()];
+  const { rules, text } = backgroundData(backgrounds, classes);
   const entries = map => ids.map(id => `  ${JSON.stringify(id)}: ${JSON.stringify(map[id])}`).join(",\n");
   const source = `// ${OUTPUT_NAME}：由 npm run build 從 content/srd/backgrounds 的背景內容檔產生，請勿手動修改。
 // backgroundRules：各背景的結構化規則（來源、屬性 ID、專長 ID 與魔法學徒法術列表、技能 ID、工具或工具組、裝備項目與金幣）。
 // backgroundText：建置組好的顯示文字（技能含提示框 HTML；toolGroup 為擇一工具組的名稱；equipmentAItems 為裝備 A 各項，與規則的 items 同序）。
-const backgroundRules = {
+const backgroundRules = (() => {
+  const rules = {
 ${entries(rules)}
-};
+  };
+  if (typeof privateBackgroundData === "undefined") return rules;
+  return Object.fromEntries(privateBackgroundData.order.map(id => [id, privateBackgroundData.rules[id] || rules[id]]));
+})();
 
 const backgroundText = {
 ${entries(text)}
 };
+if (typeof privateBackgroundData !== "undefined") Object.assign(backgroundText, privateBackgroundData.text);
 `;
   // 確認產生的程式執行結果與資料相同。
   const context = {};
@@ -89,4 +116,4 @@ function writeBackgroundData(backgrounds, classes, { stampIndex = false } = {}) 
   return changed;
 }
 
-module.exports = { renderBackgroundData, writeBackgroundData, backgroundRules, backgroundFeatName };
+module.exports = { renderBackgroundData, renderPrivateBackgrounds, writeBackgroundData, backgroundRules, backgroundFeatName };

@@ -106,6 +106,8 @@ function collectStateObject(options = {}) {
   // 自動與自行管理兩套專長都存：自行管理那套不論模式都寫入；自行管理時另存自動那套來源列的魔法學徒子選項。
   data.__managedFeatRows = collectManagedFeatRows();
   Object.assign(data, getStoredAutomaticFeatMagicValues());
+  const backgroundOption = document.getElementById("background")?.selectedOptions[0];
+  if (backgroundOption?.dataset.missingBackground) Object.assign(data, backgroundOption.savedChoices);
   data.__spellManagement = window.SpellManagement?.getState() || { version: 2, manual: false, entries: [] };
   // 手動管理勾選框改在準備法術視窗內；舊欄位仍隨 JSON／分享輸出，維持既有格式。
   data["manual-spell-management"] = data.__spellManagement.manual === true;

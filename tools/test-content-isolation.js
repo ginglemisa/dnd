@@ -9,6 +9,8 @@ const { renderSpellSources } = require("./spell-content/site-data");
 const { loadContent } = require("./class-content/load");
 const { loadFeats } = require("./feat-content/load");
 const { renderFeatData, renderPrivateFeatText } = require("./feat-content/site-data");
+const { loadBackgrounds } = require("./background-content/load");
+const { renderBackgroundData, renderPrivateBackgrounds } = require("./background-content/site-data");
 const { loadRaces } = require("./race-content/load");
 const { renderRaceData, renderPrivateRaces } = require("./race-content/site-data");
 const { renderSiteData, PRIVATE_OUTPUT_NAME, PRIVATE_STUB } = require("./class-content/site-data");
@@ -48,6 +50,46 @@ function checkFeatReplacements() {
     assert.ok(publicFeats.get("警覺").grants);
   } finally {
     for (const file of ["replace.yaml", "extra.yaml"]) fs.rmSync(path.join(privateDir, file), { force: true });
+    fs.rmdirSync(privateDir);
+  }
+}
+
+function checkBackgroundPack(classes) {
+  const publicFeats = loadFeats();
+  const base = loadBackgrounds(classes, publicFeats);
+  const feats = new Map(publicFeats).set("test-origin", { type: "origin" });
+  const privateDir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "background-pack-"));
+  const readPack = () => loadBackgrounds(classes, feats, { includePrivate: true, publicBackgrounds: base, privateDir });
+  const write = data => fs.writeFileSync(path.join(privateDir, data.id + ".yaml"), JSON.stringify(data));
+  const replacement = { ...base.get("soldier"), file: undefined, source: "private", name: "測試甲",
+    nameEn: "Example", description: "替換後的描述", feat: "test-origin", tool: "書法工具",
+    equipment: { A: { items: ["書法工具"], gold: 1 }, B: { gold: 50 } } };
+  const extra = { ...replacement, id: "test-extra", name: "測試乙", menuOrder: 1, quickBuildOrder: 99 };
+  try {
+    write(replacement);
+    assert.throws(readPack, /重複/);
+    write({ ...replacement, replaces: true });
+    write({ ...extra, replaces: true });
+    assert.throws(readPack, /replaces/);
+    write({ ...extra, source: "srd" });
+    assert.throws(readPack, /source: private/);
+    write(extra);
+    const merged = readPack();
+    assert.equal(merged.size, base.size + 1);
+    assert.throws(() => renderBackgroundData(merged, classes), /私人背景/);
+    const source = renderPrivateBackgrounds(merged, classes) + renderBackgroundData(base, classes);
+    const [rules, text, order] = require("node:vm").runInNewContext(source + "\n[backgroundRules, backgroundText, privateBackgroundData.quickBuildOrder]");
+    assert.deepEqual(Object.keys(rules), [...merged.keys()]);
+    assert.equal(Object.keys(rules)[0], extra.id);
+    assert.equal(order.at(-1), extra.id);
+    assert.equal(rules.soldier.nameEn, replacement.nameEn);
+    assert.equal(rules.soldier.feat.id, replacement.feat);
+    assert.equal(text.soldier.description, replacement.description);
+    assert.equal(text.soldier.toolGroup, undefined);
+    assert.equal(base.get("soldier").source, "srd");
+    assert.equal(hash(read("background-content.generated.js")), hash(renderBackgroundData(base, classes)));
+  } finally {
+    for (const entry of [replacement, extra]) fs.rmSync(path.join(privateDir, entry.id + ".yaml"), { force: true });
     fs.rmdirSync(privateDir);
   }
 }
@@ -106,6 +148,7 @@ try {
   assert.equal(local["race-content.generated.js"], hash(renderRaceData(loadRaces())), "種族產物須只含公開內容");
   assert.equal(local["feat-content.generated.js"], hash(renderFeatData(loadFeats({ includePrivate: false }))), "專長產物須只含公開內容");
   const { classes, multiclassRules } = loadContent({ packs: ["srd"], spells });
+  checkBackgroundPack(classes);
   const expected = { spell: renderSpellSources(spells), class: renderSiteData(classes, multiclassRules) };
   for (const [key, { source, srdSource }] of Object.entries(expected)) {
     assert.equal(local[key + "-content.generated.js"], hash(source), key + " 產物須只含公開內容");
@@ -115,4 +158,4 @@ try {
   build({ quiet: true });
 }
 assert.equal(hash(read(PRIVATE_OUTPUT_NAME)), localPrivate, "本機資料須完整還原");
-console.log("公開法術、專長、種族、職業、查閱內容與私人檔隔離檢查通過。");
+console.log("公開法術、專長、背景、種族、職業、查閱內容與私人檔隔離檢查通過。");

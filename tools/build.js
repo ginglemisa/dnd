@@ -32,7 +32,7 @@ const { checkFeatIdBaseline, checkPrivateFeatIdBaseline } = require("./feat-cont
 const { renderPrivateFeatText, writeFeatData } = require("./feat-content/site-data");
 const { loadBackgrounds } = require("./background-content/load");
 const { checkBackgroundIdBaseline } = require("./background-content/id-baseline");
-const { writeBackgroundData } = require("./background-content/site-data");
+const { renderPrivateBackgrounds, writeBackgroundData } = require("./background-content/site-data");
 const { loadRaces } = require("./race-content/load");
 const { checkRaceIdBaseline } = require("./race-content/id-baseline");
 const { renderPrivateRaces, writeRaceData } = require("./race-content/site-data");
@@ -208,15 +208,16 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
   const publicFeats = loadFeats();
   const feats = includePrivate ? loadFeats({ includePrivate, publicFeats }) : publicFeats;
   const privateFeatNames = includePrivate ? loadPrivateFeatNames(feats) : {};
-  const backgrounds = loadBackgrounds(publicClasses, publicFeats, { includePrivate });
+  const publicBackgrounds = loadBackgrounds(publicClasses, publicFeats);
+  const backgrounds = includePrivate ? loadBackgrounds(classes, feats, { includePrivate, publicBackgrounds }) : publicBackgrounds;
   const publicRaces = loadRaces();
   const races = includePrivate ? loadRaces({ includePrivate, publicRaces }) : publicRaces;
   checkReservedUserPrefix({ classes, feats, backgrounds, races, bestiary: bestiary.creatures, magicItems: magicItems.items });
   checkReservedUserSpellPrefix(spells);
   checkFeatSpells(publicFeats, publicSpells);
   if (includePrivate) checkFeatSpells(feats, spells);
-  // 共用的快速創角資料只讀公開來源，私人種族的短評與身高隨私人包載入。
-  const quickBuild = loadQuickBuild(publicClasses, backgrounds, publicRaces, publicFeats);
+  // 共用的快速創角資料只讀公開來源，私人背景順序與種族資料隨私人包載入。
+  const quickBuild = loadQuickBuild(publicClasses, publicBackgrounds, publicRaces, publicFeats);
   const idProblems = [
     ...checkRuleIdBaseline(reference, core, quickBuild, { update: updateIdBaseline }),
     ...checkEquipmentIdBaseline(equipment, { update: updateIdBaseline }),
@@ -224,9 +225,10 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
     ...checkBestiaryIdBaseline(bestiary, { update: updateIdBaseline }),
     ...checkSpellIdBaseline(spells, { update: updateIdBaseline, includePrivate }),
     ...checkIdBaseline(classes, { update: updateIdBaseline, includePrivate }),
-    ...checkFeatIdBaseline(publicFeats, { classes: publicClasses, races: publicRaces, backgrounds }, { update: updateIdBaseline }),
+    ...checkFeatIdBaseline(publicFeats, { classes: publicClasses, races: publicRaces, backgrounds: publicBackgrounds }, { update: updateIdBaseline }),
     ...(includePrivate ? checkPrivateFeatIdBaseline(feats, { update: updateIdBaseline }) : []),
-    ...checkBackgroundIdBaseline(backgrounds, { update: updateIdBaseline }),
+    ...checkBackgroundIdBaseline(publicBackgrounds, { update: updateIdBaseline }),
+    ...(includePrivate ? checkBackgroundIdBaseline(backgrounds, { update: updateIdBaseline, privatePack: true }) : []),
     ...checkRaceIdBaseline(races, { update: updateIdBaseline, includePrivate })
   ];
   if (idProblems.length) throw new ContentError(`持久化 ID 與基準檔不符：\n- ${idProblems.join("\n- ")}`);
@@ -246,9 +248,10 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
     ...writeBestiaryData(bestiary, { stampIndex: stampVersion }),
     ...writeSpellData(publicSpells, { stampIndex: stampVersion }),
     ...writeSiteData(publicClasses, { privateClasses, multiclassRules: publicMulticlassRules, stampIndex: stampVersion,
-      privateSource: privateClasses ? renderPrivateSpells(spells, privateNames) + renderPrivateFeatText(feats, privateFeatNames) + renderPrivateRaces(races) : "" }),
+      privateSource: privateClasses ? renderPrivateSpells(spells, privateNames) + renderPrivateFeatText(feats, privateFeatNames)
+        + renderPrivateBackgrounds(backgrounds, classes) + renderPrivateRaces(races) : "" }),
     ...writeFeatData(publicFeats, { stampIndex: stampVersion }),
-    ...writeBackgroundData(backgrounds, publicClasses, { stampIndex: stampVersion }),
+    ...writeBackgroundData(publicBackgrounds, publicClasses, { stampIndex: stampVersion }),
     ...writeRaceData(publicRaces, { stampIndex: stampVersion })
   ];
   const playableCount = [...spells.values()].filter(spell => spell.site).length;

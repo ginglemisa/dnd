@@ -220,7 +220,7 @@ function renderBackgroundFeatureInto(el, value) {
   const bg = getBackgroundRules(value);
   const text = getBackgroundText(value);
   if (!bg || !text) {
-    el.innerText = "請先選擇背景";
+    el.innerText = value ? "這台裝置找不到所選背景，已保留原本的選擇。" : "請先選擇背景";
     return;
   }
   const source = getBackgroundSource(value);

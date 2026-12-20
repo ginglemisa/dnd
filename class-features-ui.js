@@ -2554,7 +2554,7 @@ function syncCharacterFeatureTitles() {
     title.hidden = !name;
     const english = userWork
       ? (field === "race" ? getRaceRules(value) : field === "background" ? getBackgroundRules(value) : getClassRules(value))?.nameEn || ""
-      : value.charAt(0).toUpperCase() + value.slice(1);
+      : (field === "background" && getBackgroundRules(value)?.nameEn) || value.charAt(0).toUpperCase() + value.slice(1);
     const titleKey = name && `${value}\n${name}\n${english}`;
     if (title.dataset.titleValue === titleKey) return;
     title.dataset.titleValue = titleKey;
@@ -2591,7 +2591,7 @@ function renderCharacterFeaturePicker() {
       /<span class="character-features-picker__label">[^<]*<\/span>/u,
       `<span class="character-features-picker__label character-features-picker__label--full">${escapeHtml(text)}</span><span class="character-features-picker__label character-features-picker__label--short" aria-hidden="true">${escapeHtml(Array.from(text)[0] || "")}</span>`)
       .replace("<button ", `<button title="${escapeHtml(text)}" `);
-    // 背景第一列的內建背景（含擴充）也兩種寫法都放（syncCharacterFeaturePickerBuiltInLabels 分三段：全名 → 縮小字 → 第一個字）。
+    // 內建背景也保留全名與單字，視每格寬度切換。
     const builtIn = options.filter(option => !isUserRow(option))
       .map(option => field === "background" ? fullAndShort(option, getCharacterFeaturePickerLabel(field, option)) : button(option)).join("");
     const user = options.filter(isUserRow).map(option => fullAndShort(option, option.text)).join("");
@@ -2600,13 +2600,26 @@ function renderCharacterFeaturePicker() {
   });
 }
 
-// 背景快選第一列（內建 8 個）：照撐開後的實際寬度分三段——每一格都放得下全名就寫全名；放不下時這一列的字縮到 0.8rem；
-// 還是放不下時全部只寫第一個字（侍、罪、賢…）。種族的第一列一直是單字，不用量。
+// 自創作品另列。內建種族只顯示一字，左右各留約四分之一字寬，放不下才平分兩列。
+// 背景較多時先平分列數，盡量保留全名，再依實際寬度判斷是否縮字。
 function syncCharacterFeaturePickerBuiltInLabels(group) {
-  if (group?.dataset.featurePicker !== "background") return;
+  const field = group?.dataset.featurePicker;
+  if (field !== "background" && field !== "race") return;
   const buttons = Array.from(group.children).filter(node => node.matches?.(".character-features-picker__option"));
-  group.dataset.labelFit = "full";
-  if (!group.offsetParent || !buttons.length) return;
+  if (!group.clientWidth || !buttons.length) return;
+  if (field === "background") group.dataset.labelFit = "full";
+  const fontSize = parseFloat(getComputedStyle(buttons[0]).fontSize);
+  const count = buttons.length;
+  const rows = field === "race"
+    ? (group.clientWidth / count >= fontSize * 1.5 + 1 ? 1 : 2)
+    : Math.ceil(count / Math.max(8, Math.floor(group.clientWidth / (fontSize * 3.5))));
+  const columns = Math.ceil(count / rows);
+  group.style.setProperty("--picker-columns", String(columns));
+  buttons.forEach((button, index) => {
+    button.classList.toggle("is-row-start", index % columns === 0);
+    button.classList.toggle("is-next-row", index >= columns);
+  });
+  if (field === "race") return;
   const overflows = () => buttons.some(button => {
     const label = button.querySelector(".character-features-picker__label--full");
     if (!label) return false;
@@ -2618,7 +2631,7 @@ function syncCharacterFeaturePickerBuiltInLabels(group) {
   if (overflows()) group.dataset.labelFit = "short";
 }
 
-// 快選第二列的自創種族：按鈕平均撐滿整列，用撐開後的實際寬度判斷——每一格都放得下全名就寫全名，
+// 快選末列的自創作品：按鈕平均撐滿整列，用撐開後的實際寬度判斷——每一格都放得下全名就寫全名，
 // 有一格放不下時全部只寫第一個字；提示文字與無障礙名稱一律是全名（21.24 #13）。沒有自創種族時沒有這一列。
 function syncCharacterFeaturePickerUserLabels(group) {
   syncCharacterFeaturePickerBuiltInLabels(group);
