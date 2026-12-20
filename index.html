@@ -178,7 +178,7 @@
   <script src="spell-content.generated.js?v=0" defer></script>
   <script src="spell-list.js?v=20261218-cast-choices" defer></script>
   <script src="condition.js?v=20261213-rules" defer></script>
-  <script src="action-panel.js?v=20261220-state-actions" defer></script>
+  <script src="action-panel.js?v=20261220-player-copy" defer></script>
   <script src="character-rules.js?v=20261219-casting" defer></script>
   <script src="app-dialog.js?v=20261217-library-hint" defer></script>
   <script src="subclass-control.js?v=20261217-subclass-copy" defer></script>
@@ -226,17 +226,17 @@
   <script src="tabletop-casting.js?v=20261219-wild-shape" defer></script>
   <script src="tabletop-resource-pools.js?v=20261214-tabletop" defer></script>
   <script src="tabletop-rest.js?v=20261220-recovery" defer></script>
-  <script src="tabletop-effects.js?v=20261220-state-benefits" defer></script>
+  <script src="tabletop-effects.js?v=20261220-player-copy" defer></script>
   <script src="tabletop-display.js?v=20261214-tabletop" defer></script>
   <script src="tabletop-condition-dialog.js?v=20261214-tabletop" defer></script>
-  <script src="tabletop-mode.js?v=20261220-state-benefits" defer></script>
+  <script src="tabletop-mode.js?v=20261220-player-copy" defer></script>
   <script src="tabletop-avatar.js?v=20261214-tabletop" defer></script>
   <script src="bestiary-viewer.js?v=20261218-cast-choices" defer></script>
   <script src="creature-dialog.js?v=20261205-homebrew" defer></script>
-  <script src="tabletop-states.js?v=20261220-state-benefits" defer></script>
-  <script src="tabletop-druid.js?v=20261218-spell-names" defer></script>
+  <script src="tabletop-states.js?v=20261220-player-copy" defer></script>
+  <script src="tabletop-druid.js?v=20261220-player-copy" defer></script>
   <script src="tabletop-resources.js?v=20261219-wild-shape" defer></script>
-  <script src="tabletop-actions.js?v=20261220-state-actions" defer></script>
+  <script src="tabletop-actions.js?v=20261220-player-copy" defer></script>
   <script src="tabletop-custom-spells.js?v=20261219-casting" defer></script>
   <script src="tabletop-spells.js?v=20261219-casting" defer></script>
   <script src="legal-modal.js?v=20261207-official-books" defer></script>
@@ -896,13 +896,13 @@
       <select id="dragonborn-ancestry" data-character-field></select>
       <span id="dragonborn-breath-uses" class="dragonborn-breath-uses is-hidden" aria-label="吐息次數" aria-hidden="true" hidden>
         <span class="dragonborn-breath-uses__label">吐息次數</span>
-        <input type="checkbox" id="race-ab-check1" aria-label="吐息次數 1" data-character-field>
-        <input type="checkbox" id="race-ab-check2" aria-label="吐息次數 2" data-character-field>
-        <input type="checkbox" id="race-ab-check3" aria-label="吐息次數 3" data-character-field>
-        <input type="checkbox" id="race-ab-check4" aria-label="吐息次數 4" data-character-field>
-        <input type="checkbox" id="race-ab-check5" aria-label="吐息次數 5" data-character-field>
-        <input type="checkbox" id="race-ab-check6" aria-label="吐息次數 6" data-character-field>
-        <input type="checkbox" id="race-ab-check7" aria-label="吐息次數 7" data-character-field>
+        <input type="checkbox" id="race-ab-check1" aria-label="第 1 次吐息，勾選表示已使用" data-character-field>
+        <input type="checkbox" id="race-ab-check2" aria-label="第 2 次吐息，勾選表示已使用" data-character-field>
+        <input type="checkbox" id="race-ab-check3" aria-label="第 3 次吐息，勾選表示已使用" data-character-field>
+        <input type="checkbox" id="race-ab-check4" aria-label="第 4 次吐息，勾選表示已使用" data-character-field>
+        <input type="checkbox" id="race-ab-check5" aria-label="第 5 次吐息，勾選表示已使用" data-character-field>
+        <input type="checkbox" id="race-ab-check6" aria-label="第 6 次吐息，勾選表示已使用" data-character-field>
+        <input type="checkbox" id="race-ab-check7" aria-label="第 7 次吐息，勾選表示已使用" data-character-field>
       </span>
     </span>
     <span id="elf-lineage-row" class="race-option-row is-hidden" data-race-option-for="elf">
@@ -921,13 +921,13 @@
       <select id="goliath-ancestry" data-character-field></select>
       <span id="goliath-giant-ancestry-uses" class="proficiency-use-checks is-hidden" aria-label="巨人血統異能" aria-hidden="true" hidden>
         <span class="proficiency-use-checks__label">巨人血統異能</span>
-        <input type="checkbox" id="goliath-giant-ancestry-check1" aria-label="巨人血統異能 1" data-character-field>
-        <input type="checkbox" id="goliath-giant-ancestry-check2" aria-label="巨人血統異能 2" data-character-field>
-        <input type="checkbox" id="goliath-giant-ancestry-check3" aria-label="巨人血統異能 3" data-character-field>
-        <input type="checkbox" id="goliath-giant-ancestry-check4" aria-label="巨人血統異能 4" data-character-field>
-        <input type="checkbox" id="goliath-giant-ancestry-check5" aria-label="巨人血統異能 5" data-character-field>
-        <input type="checkbox" id="goliath-giant-ancestry-check6" aria-label="巨人血統異能 6" data-character-field>
-        <input type="checkbox" id="goliath-giant-ancestry-check7" aria-label="巨人血統異能 7" data-character-field>
+        <input type="checkbox" id="goliath-giant-ancestry-check1" aria-label="第 1 次巨人血統異能，勾選表示已使用" data-character-field>
+        <input type="checkbox" id="goliath-giant-ancestry-check2" aria-label="第 2 次巨人血統異能，勾選表示已使用" data-character-field>
+        <input type="checkbox" id="goliath-giant-ancestry-check3" aria-label="第 3 次巨人血統異能，勾選表示已使用" data-character-field>
+        <input type="checkbox" id="goliath-giant-ancestry-check4" aria-label="第 4 次巨人血統異能，勾選表示已使用" data-character-field>
+        <input type="checkbox" id="goliath-giant-ancestry-check5" aria-label="第 5 次巨人血統異能，勾選表示已使用" data-character-field>
+        <input type="checkbox" id="goliath-giant-ancestry-check6" aria-label="第 6 次巨人血統異能，勾選表示已使用" data-character-field>
+        <input type="checkbox" id="goliath-giant-ancestry-check7" aria-label="第 7 次巨人血統異能，勾選表示已使用" data-character-field>
       </span>
     </span>
     <span id="tiefling-legacy-row" class="race-option-row is-hidden" data-race-option-for="tiefling">
@@ -1742,7 +1742,7 @@
 
   <script src="sheet-equipment.js?v=20261213-rules"></script>
   <script src="sheet-weapon-rules.js?v=20261220-shape-attacks"></script>
-  <script src="sheet-loadout.js?v=20261220-turn-weapon"></script>
+  <script src="sheet-loadout.js?v=20261220-player-copy"></script>
   <script src="sheet-attacks.js?v=20261220-shape-attacks"></script>
 <script src="sheet-spells.js?v=20261219-casting"></script>
 <script src="rule-tips.js?v=20261213-rules"></script>

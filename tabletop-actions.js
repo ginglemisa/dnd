@@ -1111,12 +1111,15 @@
     }
     if (resource) {
       const control = createElement("div", "tabletop-action-resource-control");
+      const rage = resource.restoresRage;
       const status = createElement(
         "span",
         "tabletop-action-resource-status",
-        `消耗 ${formatResourceCost(resource)} · 剩餘 ${resource.remaining}/${resource.maximum}`
+        rage ? resource.unavailable || `狂暴剩 ${rage.remaining}/${rage.maximum} 次 · 持久狂暴可用 ${resource.remaining} 次`
+          : `消耗 ${formatResourceCost(resource)} · 剩餘 ${resource.remaining}/${resource.maximum}`
       );
-      const useLabel = option.wish ? "施放祈願術" : option.featureId === "monk-focus" ? `消耗 ${formatResourceCost(resource)}` : "使用能力";
+      const useLabel = rage ? "恢復狂暴次數" : option.wish ? "施放祈願術"
+        : option.featureId === "monk-focus" ? `消耗 ${formatResourceCost(resource)}` : "使用能力";
       const useButton = createElement(
         "button",
         "tabletop-compact-button tabletop-action-resource-use",
@@ -1125,10 +1128,10 @@
       useButton.type = "button";
       const unavailable = resource.unavailable || option.resolutionUnavailable;
       useButton.disabled = resource.remaining < resource.cost || Boolean(unavailable);
-      if (unavailable) status.textContent += ` · ${unavailable}`;
+      if (unavailable && !rage) status.textContent += ` · ${unavailable}`;
       useButton.setAttribute(
         "aria-label",
-        resource.unavailable ? `${option.label}；${resource.unavailable}` : resource.remaining < resource.cost
+        rage ? `${useLabel}，${status.textContent}` : resource.remaining < resource.cost
           ? `${option.wish ? useLabel : option.label}；${resource.label}${resource.remaining < 1 ? "已耗盡" : "不夠"}`
           : `${option.wish ? useLabel : "使用" + option.label}；將消耗 ${formatResourceCost(resource)}，剩餘 ${resource.remaining}/${resource.maximum}`
       );
@@ -1371,22 +1374,26 @@
       };
     }
 
-    const spec = getCharacterResourceSpecs(inWildShape).find(candidate => candidate.key === key);
+    const specs = getCharacterResourceSpecs(inWildShape);
+    const spec = specs.find(candidate => candidate.key === key);
     if (!spec || (spec.kind !== "uses" && spec.kind !== "points") || !Number.isInteger(spec.maximum) || spec.maximum < 1) return null;
     const points = spec.kind === "points";
     const spent = Math.min(
       spec.maximum,
       Math.max(0, globalScope.TabletopMode?.getBuiltInResourceSpent?.(key) || 0)
     );
+    // 持久狂暴本身的次數與它能恢復的狂暴次數分開顯示。
+    const rage = key === "barbarian-persistent-rage" && specs.find(item => item.key === "barbarian-rage");
+    const rageSpent = rage && (globalScope.TabletopMode?.getBuiltInResourceSpent?.(rage.key) || 0);
     return {
       kind: "stored",
       key,
       label: spec.label,
       maximum: spec.maximum,
       remaining: spec.maximum - spent,
-      // 持久狂暴只在確實恢復次數時消耗。確認後扣用前也會重讀這項條件。
-      unavailable: key === "barbarian-persistent-rage" && !globalScope.TabletopMode?.getBuiltInResourceSpent?.("barbarian-rage")
-        ? "狂暴次數已滿" : "",
+      restoresRage: rage ? { remaining: Math.max(0, rage.maximum - rageSpent), maximum: rage.maximum } : null,
+      unavailable: !rage ? "" : spent >= spec.maximum ? "持久狂暴已用過，長休後可再用。"
+        : !rageSpent ? "狂暴次數已滿，無須恢復。" : "",
       // 點數池（自訂子職按鈕扣專注點、術法點…）一次扣 resourceCost 點（1～5）；次數類一律 1。
       cost: points ? Math.min(5, Math.max(1, Number.parseInt(option.resourceCost, 10) || 1)) : 1,
       points,
@@ -1656,12 +1663,14 @@
       || option.featureId === "monk-focus" || openedMode === "favorites");
     const expected = recheckOption || readCurrentOption ? actionToken(option, resource, userDice) : null;
     const spend = `消耗 ${formatResourceCost(resource)}（${resource.remaining} → ${resource.remaining - resource.cost}）`;
+    const recovery = resource.restoresRage;
     const confirmed = await globalScope.AppDialog.requestDecision({
-      title: option.wish ? "施放祈願術" : `使用${option.label}`,
-      message: option.wish ? `${spend}。擲 2d4 決定完成幾次長休後才能再用神聖干預。`
+      title: recovery ? "使用持久狂暴？" : option.wish ? "施放祈願術" : `使用${option.label}`,
+      message: recovery ? `狂暴次數會從 ${recovery.remaining} 次恢復到 ${recovery.maximum} 次。長休後才能再用持久狂暴。`
+        : option.wish ? `${spend}。擲 2d4 決定完成幾次長休後才能再用神聖干預。`
         : `${spend}${userDice ? `${userDice.ok ? "，" : "；"}${userDice.text}` : ""}。`,
       cancelLabel: "取消",
-      confirmLabel: "使用能力",
+      confirmLabel: recovery ? "恢復狂暴次數" : "使用能力",
       dismissOnBackdrop: false,
       trigger
     });
@@ -1686,13 +1695,15 @@
     const rage = restoresRage && getCharacterResourceSpecs().find(spec => spec.key === "barbarian-rage");
     const remainingResource = canSpend && (!restoresRage || rage) ? consumeActionResource(option, { deferUpdate: restoresRage }) : null;
     if (!remainingResource) {
-      globalScope.AppDialog?.notify("資源已變更或已耗盡，未消耗任何次數。", { tone: "error" });
+      const reason = recovery && getActionResourceState(option)?.unavailable;
+      globalScope.AppDialog?.notify(reason ? reason + "這次沒有消耗次數。" : "資源已變更或已耗盡，未消耗任何次數。", { tone: "error" });
       renderActionPanel(currentMode);
       return;
     }
     if (rage) globalScope.TabletopMode.setBuiltInResourceSpent(rage.key, 0, rage.maximum);
     globalScope.AppDialog?.notify(
-      `已使用${option.label}；${remainingResource.label}剩餘 ${remainingResource.remaining}/${remainingResource.maximum}。`,
+      rage ? `狂暴已恢復至 ${rage.maximum}/${rage.maximum} 次。長休後可再用持久狂暴。`
+        : `已使用${option.label}；${remainingResource.label}剩餘 ${remainingResource.remaining}/${remainingResource.maximum}。`,
       { tone: "success" }
     );
     if (userDice) globalScope.UserContent.rollUserDice(option.dice, option.label, option);

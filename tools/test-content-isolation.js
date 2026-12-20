@@ -89,7 +89,7 @@ function checkBackgroundPack(classes) {
     assert.equal(text.soldier.toolGroup, undefined);
     assert.equal(text.soldier.tool, "書法工具");
     assert.equal(rules[extra.id].tool.chooseFrom, "artisan");
-    assert.equal(text[extra.id].tool, "擇一工匠工具");
+    assert.equal(text[extra.id].tool, "工匠工具選 1 種");
     assert.equal(base.get("soldier").source, "srd");
     assert.equal(hash(read("background-content.generated.js")), hash(renderBackgroundData(base, classes)));
   } finally {

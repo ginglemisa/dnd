@@ -377,7 +377,7 @@ const createTabletopEffects = (globalScope, session, {
     const replaced = takeNewHp && hpChoice?.fromPolymorph
       ? session.combatState.activeStates.find(entry => entry.id === POLYMORPH_STATE_ID) : null;
     if (replaced && Object.keys(replaced.choices || {}).length >= STATE_CHOICE_LIMIT) {
-      return { ok: false, message: "變形術的狀態紀錄已滿，無法記錄臨時 HP 來源。" };
+      return { ok: false, message: "無法改用新的臨時 HP。這次未啟動能力，也沒有消耗次數。" };
     }
     const choices = {};
     for (const group of details.groups) {
@@ -387,10 +387,10 @@ const createTabletopEffects = (globalScope, session, {
     }
     const used = Object.create(null);
     for (const key of options.useBenefits || []) {
-      if (!details.definition.benefits?.some(item => item.id === key && item.once)) return { ok: false, message: "目前無法使用這項能力。" };
+      if (!details.definition.benefits?.some(item => item.id === key && item.once)) return { ok: false, message: "這項能力已無法使用，請重新開啟確認視窗。" };
       used[key] = 1;
     }
-    if (Object.keys(used).length > STATE_USAGE_LIMIT) return { ok: false, message: "這個狀態的用量紀錄已滿。" };
+    if (Object.keys(used).length > STATE_USAGE_LIMIT) return { ok: false, message: "無法記下所有能力，請少勾幾項再試。" };
     const remaining = resourceOption && globalScope.TabletopActions?.consumeActionResource(resourceOption, { deferUpdate: true });
     if (resourceOption && !remaining) return { ok: false, message: "剩餘資源已變更，請重新開啟確認視窗。" };
     if (spellName) setConcentrationSpellId("", "", { silent: true });

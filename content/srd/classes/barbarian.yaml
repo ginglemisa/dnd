@@ -83,7 +83,7 @@ features:
       summary: |
         鈍擊、穿刺、揮砍傷害有抗性。
         力量檢定與力量豁免有優勢。
-        用力量攻擊時，傷害 {rageDamage}（武器傷害自動計算時已計入）。
+        用力量進行武器攻擊或徒手打擊時，傷害 {rageDamage}。開啟武器攻擊自動化時，已算入這項加值。
         不能施法，也不能維持專注。
     stateGrants:
       - state: barbarian-rage

@@ -780,7 +780,7 @@ async function verifyCoverage(page) {
       el("level").value = String(level);
       const breath = options("action", "種族")[0].description;
       check(breath.includes(dice) && breath.includes(`DC ${dc}`) && breath.includes("火傷害"), "Dragonborn breath scaling/type/DC");
-      check(breath.includes("5呎寬、30呎長") && breath.includes("成功傷害減半"), "Dragonborn breath retains area and successful-save damage");
+      check(breath.includes("5 呎寬、30 呎長") && breath.includes("成功則減半"), "Dragonborn breath retains area and successful-save damage");
       check(breath.includes("使用次數＝熟練加值，長休後恢復"), "Dragonborn breath retains usage limit and recovery");
     }
     el("race").value = ""; updateRaceFeature(); setClass("", 8);
@@ -9133,14 +9133,19 @@ async function verifyRageStateLifecycle(browser, url) {
     };
     const recoveryStatus = () => page.evaluate(() => ["barbarian-rage", "barbarian-persistent-rage"]
       .map(key => TabletopMode.getBuiltInResourceSpent(key)));
-    const spend = page.getByRole("alertdialog").getByRole("button", { name: "使用能力" });
+    const recoveryDialog = page.getByRole("alertdialog", { name: "使用持久狂暴？" });
+    const spend = recoveryDialog.getByRole("button", { name: "恢復狂暴次數" });
+    const recoveryHint = page.locator("#tabletop-action-panel-action .tabletop-action-resource-status");
     assert.equal(await (await openRecovery(0)).isDisabled(), true, "full rage cannot consume the daily recovery");
+    assert.match(await recoveryHint.innerText(), /狂暴次數已滿/);
     await (await openRecovery(2)).click();
     await spend.waitFor();
+    assert.match(await recoveryDialog.innerText(), /從 3 次恢復到 5 次/);
     await page.evaluate(() => TabletopMode.setBuiltInResourceSpent("barbarian-rage", 0, 5));
     await spend.click();
     assert.deepEqual(await recoveryStatus(), [0, 0], "recheck after confirmation");
     await (await openRecovery(3)).click();
+    assert.match(await recoveryDialog.innerText(), /從 2 次恢復到 5 次/);
     await page.evaluate(() => {
       window.recoveryEvents = [];
       window.recordRecovery = () => window.recoveryEvents.push(["barbarian-rage", "barbarian-persistent-rage"]
@@ -9149,6 +9154,7 @@ async function verifyRageStateLifecycle(browser, url) {
     });
     await spend.click();
     assert.deepEqual(await recoveryStatus(), [0, 1], "recover all spent rages exactly once");
+    assert.match(await recoveryHint.innerText(), /持久狂暴已用過，長休後可再用/);
     assert.deepEqual(await page.evaluate(() => {
       window.removeEventListener("tabletopstatechange", window.recordRecovery);
       return window.recoveryEvents;
@@ -9324,7 +9330,7 @@ async function verifyStateBenefits(page) {
     TabletopActions.setMode("reaction");
   }, { state, feature });
   const note = page.locator("#tabletop-weapon-summary .weapon-turn-note");
-  assert.match(await note.innerText(), /自己回合觸及 10 呎/);
+  assert.match(await note.innerText(), /僅限你的回合，觸及 10 呎/);
   assert.deepEqual(await note.getByRole("button").allTextContents(), ["緩速"]);
   const panel = page.locator("#tabletop-action-panel-reaction");
   const action = panel.locator('[data-action-option-key="test-channel"]');
@@ -9347,6 +9353,7 @@ async function verifyStateBenefits(page) {
   const dialog = page.getByRole("alertdialog", { name: "啟動天生術法？" });
   const keep = dialog.getByRole("checkbox", { name: /保留目前的 4 點臨時 HP/ });
   assert.equal(await keep.isChecked(), true);
+  assert.match(await dialog.innerText(), /未勾選則改用新的 4 點，兩者不相加/);
   const boost = dialog.getByRole("checkbox", { name: "現在使用 強化" });
   assert.equal(await boost.isChecked(), false);
   await boost.check();

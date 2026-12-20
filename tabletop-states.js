@@ -82,7 +82,7 @@
     }
     let keepHp;
     if (details.endsOwnPolymorph) {
-      content.append(element("p", "", "解除變形後，原有的臨時 HP 消失。" + (temporaryHp ? `接著獲得 ${temporaryHp} 點臨時 HP。` : "")));
+      content.append(element("p", "", "解除變形時，變形術給的臨時 HP 會消失。" + (temporaryHp ? `接著獲得 ${temporaryHp} 點臨時 HP。` : "")));
     } else if (details.hpChoice) {
       const { current, fromPolymorph } = details.hpChoice;
       const group = element("div", "tabletop-state-choices");
@@ -90,12 +90,14 @@
       keepHp = element("input");
       keepHp.type = "checkbox";
       keepHp.checked = current >= temporaryHp;
-      label.append(keepHp, `保留目前的 ${current} 點臨時 HP（取消勾選會改為 ${temporaryHp} 點）`);
+      label.append(keepHp, `保留目前的 ${current} 點臨時 HP（未勾選則改用新的 ${temporaryHp} 點，兩者不相加）`);
       group.append(label);
       if (fromPolymorph) group.append(element("p", "", "解除變形時，只有變形術給的臨時 HP 會消失。"));
       content.append(group);
     } else if (temporaryHp) {
-      content.append(element("p", "", "本次提供 " + temporaryHp + " 點臨時 HP，與目前的臨時 HP 取較高值。"));
+      content.append(element("p", "", mode.getLifeStatus().temporaryHp
+        ? `本次提供 ${temporaryHp} 點臨時 HP，與目前的臨時 HP 取較高值。`
+        : `這次會獲得 ${temporaryHp} 點臨時 HP。`));
     }
     const optionalUses = new Map();
     for (const { id, name, once } of details.definition.benefits || []) {
@@ -239,7 +241,8 @@
           line.append(element("strong", "", (rollLabel || benefit.name) + "　"));
           if (rollLabel) mode.appendCustomDiceText(line, detail, rollLabel);
           else line.append(detail);
-          if (once) line.append(once.label + (mode.getActiveStateRecord(id)?.used?.[benefit.id] ? "已用。" : "可用一次。"));
+          if (once) line.append(mode.getActiveStateRecord(id)?.used?.[benefit.id]
+            ? `本次${definition.label}已用過「${once.label}」。` : `本次${definition.label}可用 1 次「${once.label}」。`);
           list.append(line);
         }
         if (list.childElementCount) card.append(list);
@@ -345,7 +348,7 @@
     if (!once) return;
     const checked = Boolean(mode.getActiveStateRecord(state)?.used?.[featureId]);
     const control = element("div", "tabletop-action-resource-control");
-    const action = stateButton(checked ? "復原使用" : "使用 " + once.label, trigger => {
+    const action = stateButton(checked ? "改為未使用" : "使用 " + once.label, trigger => {
       const record = mode.getActiveStateRecord(state);
       if (!trigger.isConnected || !record || !findBenefit()?.once || mode.isCharacterIncapacitated()
         || Boolean(record.used?.[featureId]) !== checked) return;
@@ -353,9 +356,9 @@
       if (checked) delete used[featureId];
       else used[featureId] = 1;
       if (!mode.updateActiveStateRecord(state, { used })) {
-        globalScope.AppDialog.notify("這個狀態的用量紀錄已滿。", { tone: "warning" });
+        globalScope.AppDialog.notify("這次使用未記下，請自行記錄。", { tone: "warning" });
       }
-    }, { primary: !checked, ariaLabel: (checked ? "復原使用 " : "使用 ") + once.label });
+    }, { primary: !checked, ariaLabel: checked ? `將「${once.label}」改為未使用` : "使用 " + once.label });
     action.classList.add("tabletop-state-benefit-use");
     control.append(element("span", "tabletop-action-resource-status", once.label + (checked ? " · 已用" : " · 可用")), action);
     description.append(element("p", "tabletop-action-description__copy", once.detail), control);

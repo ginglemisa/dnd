@@ -443,7 +443,7 @@
     const effects = el("p", `變形後：臨時 HP ${tempHpGain}・最長 ${c.rules.hours} 小時・${canCast ? "可施法（材料標價或會消耗的除外）" : "不能施法（專注照常維持）"}`, "druid-shape__effects");
     content.append(manage, list, effects);
     const temporaryHp = api().collectState().temporaryHp;
-    const keep = temporaryHp > 0 ? checkField(content, `保留目前的 ${temporaryHp} 點臨時 HP（取消勾選會改為 ${tempHpGain} 點）`, temporaryHp >= tempHpGain) : null;
+    const keep = temporaryHp > 0 ? checkField(content, `保留目前的 ${temporaryHp} 點臨時 HP（未勾選則改用新的 ${tempHpGain} 點，兩者不相加）`, temporaryHp >= tempHpGain) : null;
 
     const advanced = el("details", "", "druid-advanced");
     const summary = el("summary");

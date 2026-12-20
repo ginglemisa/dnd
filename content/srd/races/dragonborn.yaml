@@ -33,7 +33,7 @@ traits:
     choice: true
   - id: breath-weapon
     name: 吐息元素
-    hint: {panels: [weapons], summary: 在自己的回合執行攻擊動作時，可將其中 1 次攻擊換成吐息，選擇 15 呎錐形或 5 呎寬、30 呎長的直線。}
+    hint: {panels: [weapons], summary: 在自己的回合執行攻擊動作時，可將其中 1 次攻擊換成吐息。選擇 15 呎錐形，或 5 呎寬、30 呎長的直線。}
     text: |
       在自己的回合執行**攻擊動作**時，可將其中 1 次攻擊換成吐息。
       - 每次吐息時選擇範圍，15 呎錐形或 5 呎寬、30 呎長的直線
@@ -61,15 +61,15 @@ traits:
     actions:
       - { id: draconic-flight, mode: bonus, label: 等級 5：龍翔天際, key: dynamic-bonus-race-1h4jffx, resource: dragonborn-dragon-flight }
 pdf:
-  choiceFallback: 未選祖源
+  choiceFallback: 未選血統
   lines:
     - 黑暗視覺：60呎
-    - "{choice}抗性"
+    - "抗性：{choice}"
     - 自己回合攻擊動作
-    - 吐息替代一次攻擊
-    - 限用{proficiency}次,長休回
-    - 15呎錐/30呎直
-    - 目標敏豁DC{breathSaveDc}
-    - 傷害：{breathDice}d10
-    - 5級附贈同速飛行
+    - 可用吐息取代1擊
+    - 每長休可用{proficiency}次
+    - 15呎錐／30×5呎線
+    - 敏捷豁免 DC {breathSaveDc}
+    - "{breathDice}d10，成功減半"
+    - 5級附贈：同速飛行
     - 10分鐘，每長休1次

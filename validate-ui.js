@@ -1665,11 +1665,14 @@ async function verifyPdf(page, fieldsOnly) {
       for (const line of absent) if (lines.includes(line)) throw new Error(`PDF class feature extra line: ${state.class}/${line}`);
     }
     const halfling = buildPdfFieldPayload({ race: "halfling" }).specie_features1;
-    if (!halfling.includes("可穿越較大生物") || !halfling.includes("可躲較大生物後")) throw new Error(`PDF halfling size: ${halfling}`);
+    if (!halfling.includes("體型比你大的生物\n可穿過或躲在身後\n不可停在同一格")) throw new Error(`PDF halfling size: ${halfling}`);
     // 龍裔吐息的傷害骰數在 5／11／17 級提升。未選祖源時也要能印出第十行的飛行限制。
     for (const [level, dice] of [["4", "1d10"], ["5", "2d10"], ["11", "3d10"], ["17", "4d10"]]) {
       const breath = buildPdfFieldPayload({ class: "fighter", race: "dragonborn", level }).specie_features1 || "";
-      if (!breath.includes(`傷害：${dice}`)) throw new Error(`PDF dragonborn breath damage at level ${level}: ${breath}`);
+      if (!breath.includes(`${dice}，成功減半`)) throw new Error(`PDF dragonborn breath damage at level ${level}: ${breath}`);
+      if (!breath.includes("抗性：未選血統") || !breath.includes("敏捷豁免 DC __") || breath.split("\n").length !== 10) {
+        throw new Error(`PDF dragonborn fallback or line count: ${breath}`);
+      }
       if (!breath.endsWith("10分鐘，每長休1次")) throw new Error(`PDF dragonborn flight truncated: ${breath}`);
     }
     const pdfSpellState = (spellIds, legacy = false) => legacy
@@ -1754,7 +1757,7 @@ async function verifyPdf(page, fieldsOnly) {
     for (const [cantrip, expected, manual = false] of [["", "魔法伎倆"], ["fire-bolt", "火焰箭"], ["missing-spell", "自選戲法"], ["fire-bolt", "自選戲法", true]]) {
       const state = { race: "elf", level: "5", "high-elf-cantrip": cantrip, __spellManagement: { version: 2, manual, entries: [] } };
       const text = buildPdfFieldPayload(state, { elfLineage: "high_elf" }).specie_features1;
-      if (!text.includes(expected) || (cantrip && text.includes("魔法伎倆")) || (manual && text.includes("火焰箭"))) {
+      if (!text.includes(expected) || !text.includes("長休可換法師戲法") || (cantrip && text.includes("魔法伎倆")) || (manual && text.includes("火焰箭"))) {
         throw new Error(`High elf PDF cantrip: ${cantrip}, manual=${manual}`);
       }
     }
@@ -3733,7 +3736,7 @@ async function verifyUserBackground(browser, url) {
     await page.evaluate(() => { void openCharacterFeatures("background"); });
     await page.locator("#backgroundFeatures .user-background-page").first().waitFor();
     assert.match(await page.locator("#backgroundFeatures").textContent(), /專長：找不到的自創專長/u);
-    assert.equal(await page.locator("#backgroundFeatures .background-guide-block > div").filter({ hasText: "工具熟練：" }).innerText(), "工具熟練：擇一樂器");
+    assert.equal(await page.locator("#backgroundFeatures .background-guide-block > div").filter({ hasText: "工具熟練：" }).innerText(), "工具熟練：樂器選 1 種");
     await page.keyboard.press("Escape");
     // 自創專長被背景用到：不能刪、不能改類別（從角色的背景擴大到內容庫的任何一個背景，21.35 #8）。
     await page.evaluate(library => window.seedWorkspaceTestLibrary(library), content);

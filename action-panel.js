@@ -249,9 +249,9 @@
   function getDragonbornBreathDescription(option) {
     const constitutionModifier = getAbilityModifier("con");
     const saveDc = constitutionModifier === null
-      ? "8+熟練+體質加值"
+      ? "8＋熟練加值＋體質調整值"
       : String(8 + getProficiencyBonus() + constitutionModifier);
-    return `在自己的回合執行攻擊動作時，可將其中 1 次攻擊換成吐息。\n15呎錐形 或 5呎寬、30呎長直線\n範圍內生物敏捷豁免 DC ${saveDc}\n失敗造成 ${getDragonbornBreathDamageDice(getCharacterLevel())} 點${option?.damage || ""}傷害，成功傷害減半。\n使用次數＝熟練加值，長休後恢復。`;
+    return `在自己的回合執行攻擊動作時，可將其中 1 次攻擊換成吐息。\n選擇 15 呎錐形，或 5 呎寬、30 呎長的直線。\n範圍內的生物各自進行敏捷豁免（DC ${saveDc}）。\n失敗受 ${getDragonbornBreathDamageDice(getCharacterLevel())} 點${option?.damage || ""}傷害，成功則減半。\n使用次數＝熟練加值，長休後恢復。`;
   }
 
   function getDragonbornBreathResolution(option) {

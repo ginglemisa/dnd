@@ -40,7 +40,7 @@ function buildTurnWeaponNote(hand, masteries, attack, { tabletop = false, replac
   note.className = "weapon-turn-note";
   const title = document.createElement("strong");
   title.textContent = feature.name;
-  note.append(title, `　自己回合觸及 ${reach} 呎`);
+  note.append(title, `　僅限你的回合，觸及 ${reach} 呎。`);
   if (!masteries.length) return note;
 
   // 魔法武器可能有多項精通，戰術大師另能替換。只有確定使用哪一項時才能排除同名選項。
@@ -48,7 +48,7 @@ function buildTurnWeaponNote(hand, masteries, attack, { tabletop = false, replac
   const extra = additionalMasteries.filter(name => choices.some(choice => choice !== name));
   if (!extra.length) return note;
   const line = document.createElement("div");
-  line.append(choices.length > 1 ? "命中可另選一項不同精通 " : "命中可再用 ");
+  line.append("命中並發動精通時，可再用 ");
   for (const [index, mastery] of extra.entries()) {
     if (index) line.append(" 或 ");
     const button = document.createElement("button");
@@ -60,6 +60,7 @@ function buildTurnWeaponNote(hand, masteries, attack, { tabletop = false, replac
     button.setAttribute("aria-label", `額外精通：${mastery}，點擊查看說明`);
     line.append(button);
   }
+  line.append(choices.length > 1 ? "，不能與這次發動的精通相同。" : "。");
   if (attack && [...masteries, ...extra].includes("失衡")) {
     const effects = tabletop ? window.TabletopMode.getMagicEffects() : undefined;
     const form = tabletop && window.TabletopMode.getShapeForm();
@@ -68,7 +69,7 @@ function buildTurnWeaponNote(hand, masteries, attack, { tabletop = false, replac
     if (/^[+-]?\d+$/u.test(String(score)) && Number.isInteger(attack.abilityModifier)) {
       const dc = 8 + attack.abilityModifier + getProficiencyBonus(effects);
       const save = document.createElement("span");
-      save.textContent = `（失衡：體質 DC ${dc}）`;
+      save.textContent = `若用失衡，目標進行 DC ${dc} 體質豁免。`;
       line.append(save);
     }
   }

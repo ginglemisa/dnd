@@ -51,7 +51,7 @@ function renderTools({ tools }) {
   // 內建與自創背景共用擇一摘要。短清單直接列出，完整選單一律讀 options。
   const groups = tools.groups.map(group => ({
     ...group,
-    chooseOneText: `擇一${group.label}` + (group.options.length <= 4 ? `：${group.options.join("、")}` : "")
+    chooseOneText: `${group.label}選 1 種` + (group.options.length <= 4 ? `（${group.options.join("、")}）` : "")
   }));
   const source = `// ${TOOL_OUTPUT}：由 npm run build 從 content/srd/equipment/tools.yaml 產生，請勿手動修改。
 // 工具目錄 ToolProficiencyCatalog：工具組（groups）與各組的工具名稱；職業、背景內容檔的工具熟練寫工具名稱或工具組 id。
