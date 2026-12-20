@@ -1376,7 +1376,7 @@ async function verifyContextualHints(page) {
     results.rage.push(show("持久狂暴"));
     spend("barbarian-persistent-rage", 1);
     results.rage.push(show("持久狂暴"));
-    expectHints("本能飛撲", { overview: /狂暴.*移動.*一半/u });
+    expectHints("本能飛撲", { overview: /^(?!.*本能飛撲).*狂暴.*移動.*一半/u });
     expectHints("魯莽攻擊", { weapons: /第一次攻擊檢定.*下回合開始前.*力量.*優勢/u });
     expectHints("先祖學識");
     expectHints("狂怒");
@@ -1706,7 +1706,9 @@ async function verifyClassTabletopUpdates(page) {
   });
   await setCharacter("barbarian", 7);
   await choose("bonus", "dynamic-bonus-barbarian-3te1cj");
-  assert.match(await page.locator("#tabletop-action-panel-bonus .tabletop-action-description").innerText(), /本能飛撲/);
+  const rageText = await page.locator("#tabletop-action-panel-bonus .tabletop-action-description").innerText();
+  assert.equal(rageText.match(/本能飛撲/g)?.length, 1);
+  assert.match(rageText, /本能飛撲：.*移動.*一半/u);
   assert.equal(await page.locator('[data-action-option-key*="1iw4zkg"]').count(), 0);
   await setCharacter("cleric", 6);
   await choose("action", "dynamic-action-cleric-1c18bru");

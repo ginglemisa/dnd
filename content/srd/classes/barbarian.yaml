@@ -234,6 +234,7 @@ features:
     level: 7
     name: 本能飛撲
     hint: {panels: [overview], canStart: barbarian-rage}
+    summary: 你以附贈進入狂暴時，可以同時移動，距離至多為你速度的一半。
     pdfMerge: true
     actions:
       - mode: movement
