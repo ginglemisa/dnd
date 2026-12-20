@@ -536,6 +536,10 @@ async function verifyCoverage(page) {
       check(specs.find(spec => spec.key === "barbarian-rage")?.maximum === uses, `Barbarian ${level}: Rage resource`);
       check(!!specs.find(spec => spec.key === "barbarian-relentless-rage") === (level >= 11) && !!specs.find(spec => spec.key === "barbarian-persistent-rage") === (level >= 15), `Barbarian ${level}: Relentless / Persistent Rage resources`);
     }
+    el("str").value = "";
+    check(ActionPanel.getClassDescription("barbarian", "barbarian-intimidating-presence").includes("DC 8 + 力量調整值 + 熟練加值"),
+      "Intimidating Presence keeps the formula when Strength is blank");
+    el("str").value = "18";
     // 武僧 11–20 級：武藝骰、專注點、無甲移動、流雲步與撥擋萬象接在既有按鈕、震顫掌 DC。
     el("wis").value = "16"; el("dex").value = "18";
     for (const [level, die, bonus] of [[9, 8, 15], [10, 8, 20], [11, 10, 20], [13, 10, 20], [14, 10, 25], [17, 12, 25], [18, 12, 30], [20, 12, 30]]) {
@@ -9035,6 +9039,7 @@ async function verifyMulticlassC7(browser, url) {
 
 async function verifyRageStateLifecycle(browser, url) {
   const page = await browser.newPage({ reducedMotion: "reduce" });
+  await addUserLibraryHelper(page);
   const errors = [];
   page.on("pageerror", error => errors.push(String(error)));
   try {
@@ -9088,6 +9093,12 @@ async function verifyRageStateLifecycle(browser, url) {
     }), ["barbarian-rage"]);
     assert.equal(await active(), false);
 
+    await setup(6, { activeStates: [{ id: "barbarian-rage" }], activeConditions: ["charmed", "frightened", "poisoned"] });
+    const negative = () => page.evaluate(() => TabletopMode.getConditionRuleEntries("overview").map(item => item.conditionKey));
+    assert.deepEqual(await negative(), ["poisoned"], "only the conditions covered by Mindless Rage are suppressed");
+    await page.evaluate(() => TabletopMode.endState("barbarian-rage"));
+    assert.deepEqual(await negative(), ["charmed", "frightened", "poisoned"], "restored records are preserved");
+
     await setup(5, { activeStates: [{ id: "barbarian-rage" }], concentrationSpellId: "bless" });
     assert.equal(await page.evaluate(() => TabletopMode.getConcentrationSpellId()), "", "restored rage also disallows concentration");
     await page.evaluate(() => {
@@ -9110,10 +9121,34 @@ async function verifyRageStateLifecycle(browser, url) {
     await setup(15, { activeStates: [{ id: "barbarian-rage" }], activeConditions: ["unconscious"] });
     assert.equal(await active(), false, "persistent rage ends on unconsciousness");
 
+    const openRecovery = async spent => {
+      await setup(15, { builtInResourceUsage: { "barbarian-rage": spent } });
+      await page.evaluate(() => {
+        TabletopMode.setPanel("actions");
+        TabletopActions.setMode("action");
+      });
+      const panel = page.locator("#tabletop-action-panel-action");
+      await panel.locator('[data-action-option-key="dynamic-action-barbarian-curated-persistent-rage"]').click();
+      return panel.locator(".tabletop-action-description .tabletop-action-resource-use");
+    };
+    const recoveryStatus = () => page.evaluate(() => ["barbarian-rage", "barbarian-persistent-rage"]
+      .map(key => TabletopMode.getBuiltInResourceSpent(key)));
+    const spend = page.getByRole("alertdialog").getByRole("button", { name: "使用能力" });
+    assert.equal(await (await openRecovery(0)).isDisabled(), true, "full rage cannot consume the daily recovery");
+    await (await openRecovery(2)).click();
+    await spend.waitFor();
+    await page.evaluate(() => TabletopMode.setBuiltInResourceSpent("barbarian-rage", 0, 5));
+    await spend.click();
+    assert.deepEqual(await recoveryStatus(), [0, 0], "recheck after confirmation");
+    await (await openRecovery(3)).click();
+    await spend.click();
+    assert.deepEqual(await recoveryStatus(), [0, 1], "recover all spent rages exactly once");
+
     const relent = page.getByRole("dialog", { name: "頑強狂暴" });
     const checkRelentless = async (amount, dc, choice) => {
       const pending = page.evaluate(damage => TabletopMode.applyLifeOperation("damage", damage), amount);
       assert.ok((await relent.innerText()).includes(`DC ${dc} 體質豁免`));
+      assert.ok(await relent.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
       await relent.getByRole("button", { name: choice, exact: true }).click();
       const result = await pending;
       if (choice === "取消") assert.equal(result.canceled, true);
@@ -9124,6 +9159,12 @@ async function verifyRageStateLifecycle(browser, url) {
       TabletopMode.isStateActive("barbarian-rage")
     ]);
     await setup(11, { activeStates: [{ id: "barbarian-rage" }] });
+    await page.setViewportSize({ width: 320, height: 800 });
+    await checkRelentless(12, 10, "不使用，照常受傷");
+    assert.deepEqual(await rageStatus(), [0, 0, false], "declining the save takes damage without increasing the DC");
+    await page.locator("#tabletop-undo").click();
+    assert.deepEqual(await rageStatus(), [12, 0, true]);
+    await page.setViewportSize({ width: 1280, height: 800 });
     await checkRelentless(12, 10, "成功（HP 改為 22）");
     assert.deepEqual(await rageStatus(), [22, 1, true]);
     await checkRelentless(22, 15, "失敗");
@@ -9137,6 +9178,25 @@ async function verifyRageStateLifecycle(browser, url) {
     });
     await checkRelentless(12, 20, "取消");
     assert.deepEqual(await rageStatus(), [12, 2, true]);
+
+    await setup(11, { activeStates: [{ id: "barbarian-rage" }], exhaustionLevel: 1 });
+    await page.evaluate(() => DiceRoller.setEnabled(true));
+    const rollSave = async bonus => {
+      await page.evaluate(value => { document.getElementById("save-con").value = value; }, bonus);
+      const pending = page.evaluate(() => TabletopMode.applyLifeOperation("damage", 12));
+      await relent.getByRole("button", { name: "擲體質豁免" }).click();
+      const result = await relent.innerText();
+      await relent.getByRole("button", { name: "取消" }).click();
+      assert.ok((await pending).canceled);
+      return result;
+    };
+    const history = () => page.evaluate(() => dndStorage.getItem("dnd.diceRollHistory.v1"));
+    await rollSave("＋5");
+    const rolls = await history();
+    assert.equal(JSON.parse(rolls)[0].expression, "1d20+5-2");
+    assert.match(await rollSave(""), /缺少體質豁免加值/);
+    assert.equal(await history(), rolls, "an unknown save bonus must not roll as +0");
+    await page.evaluate(() => DiceRoller.setEnabled(false));
 
     // 舊檔的六格已滿仍可使用，重讀第七次的紀錄後 DC 繼續遞增。
     await setup(11, { activeStates: [{ id: "barbarian-rage" }], builtInResourceUsage: { "barbarian-relentless-rage": 6 } });
@@ -9197,6 +9257,16 @@ async function verifyRageStateLifecycle(browser, url) {
     assert.equal(await titles.bear.getAttribute("aria-expanded"), "true");
     assert.match(await overview.locator(".polymorph-card").innerText(), /臨時 HP/);
     assert.equal(await page.evaluate(() => TabletopMode.isStateActive("spell-polymorph")), true, "disclosure preserves the active state");
+    const overlap = await page.evaluate(async () => {
+      const feat = { id: "user-feat-fearless", name: "測試免疫", type: "general",
+        grants: { conditionImmunities: ["frightened"] }, effects: [{ name: "測試", text: "免疫恐慌。" }] };
+      await applyCharacterWithLibrary({ class: "barbarian", level: "6", subclass: "berserker", hp: "12",
+        activeConditions: ["charmed", "frightened"], "derived-feat-barbarian-level-4": feat.id,
+        __userContent: { version: 1, feats: [feat] } });
+      const before = getActiveEffectValues("conditionImmunities", TabletopMode.getEffectSources()).map(item => item.value);
+      return [before, TabletopMode.startState("barbarian-rage").ok, TabletopMode.collectState().activeConditions];
+    });
+    assert.deepEqual(overlap, [["frightened"], true, []], "Mindless Rage ends both conditions even with overlapping immunity");
     assert.deepEqual(errors, []);
   } finally {
     await page.close();

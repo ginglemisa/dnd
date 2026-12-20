@@ -1121,11 +1121,12 @@
         useLabel
       );
       useButton.type = "button";
-      useButton.disabled = resource.remaining < resource.cost || Boolean(option.resolutionUnavailable);
-      if (option.resolutionUnavailable) status.textContent += ` · ${option.resolutionUnavailable}`;
+      const unavailable = resource.unavailable || option.resolutionUnavailable;
+      useButton.disabled = resource.remaining < resource.cost || Boolean(unavailable);
+      if (unavailable) status.textContent += ` · ${unavailable}`;
       useButton.setAttribute(
         "aria-label",
-        resource.remaining < resource.cost
+        resource.unavailable ? `${option.label}；${resource.unavailable}` : resource.remaining < resource.cost
           ? `${option.wish ? useLabel : option.label}；${resource.label}${resource.remaining < 1 ? "已耗盡" : "不夠"}`
           : `${option.wish ? useLabel : "使用" + option.label}；將消耗 ${formatResourceCost(resource)}，剩餘 ${resource.remaining}/${resource.maximum}`
       );
@@ -1381,6 +1382,9 @@
       label: spec.label,
       maximum: spec.maximum,
       remaining: spec.maximum - spent,
+      // 持久狂暴只在確實恢復次數時消耗。確認後扣用前也會重讀這項條件。
+      unavailable: option.featureId === "barbarian-persistent-rage" && !globalScope.TabletopMode?.getBuiltInResourceSpent?.("barbarian-rage")
+        ? "狂暴次數已滿" : "",
       // 點數池（自訂子職按鈕扣專注點、術法點…）一次扣 resourceCost 點（1～5）；次數類一律 1。
       cost: points ? Math.min(5, Math.max(1, Number.parseInt(option.resourceCost, 10) || 1)) : 1,
       points,
@@ -1390,7 +1394,7 @@
 
   function consumeActionResource(option, { deferUpdate = false } = {}) {
     const resource = getActionResourceState(option);
-    if (!resource || resource.remaining < resource.cost) return null;
+    if (!resource || resource.unavailable || resource.remaining < resource.cost) return null;
 
     let changedControl = null;
     if (resource.kind === "canonical") {
@@ -1637,7 +1641,7 @@
     if (option.resolutionUnavailable) return;
     if (getActionResolution(option)?.length) return requestActionResolutionUse(option, trigger, readCurrentOption);
     const resource = getActionResourceState(option);
-    if (!resource || resource.remaining < resource.cost || typeof globalScope.AppDialog?.requestDecision !== "function") return;
+    if (!resource || resource.unavailable || resource.remaining < resource.cost || typeof globalScope.AppDialog?.requestDecision !== "function") return;
     // 自訂內容的按鈕有骰式時，確認文字先寫出會擲什麼；扣成功之後才擲。
     // 精簡寫法（規劃 21.18，全站的「使用能力」一致）：「消耗 2 點專注點（6 → 4），擲 1d8+6。」；擲不了時「…；沒有法術命中加值，不會擲骰。」
     const describeDice = action => action.userContent && action.dice ? globalScope.UserContent?.describeActionDice?.(action) || null : null;

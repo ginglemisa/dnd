@@ -311,12 +311,11 @@ const createTabletopEffects = (globalScope, session, {
     const spellName = concentration
       ? globalScope.SpellCatalog?.getDisplayName?.(concentration) || concentration
       : "";
-    const currentStates = session.combatState.activeConditions.length ? getActiveStateIds() : [];
-    const conditionImmunities = states => globalScope.getActiveEffectValues?.("conditionImmunities", getEffectSources(states)) || [];
-    const before = new Set(session.combatState.activeConditions.length ? conditionImmunities(currentStates).map(item => item.value) : []);
-    const prevented = session.combatState.activeConditions.length
-      ? conditionImmunities([...currentStates, id]).filter(item =>
-        !before.has(item.value) && session.combatState.activeConditions.includes(item.value))
+    // 無我狂暴即使與既有免疫重疊，也要解除身上的狀態。只看這次啟動所給的免疫。
+    const active = session.combatState.activeConditions;
+    const starting = active.length ? getEffectSources([id]).filter(entry => entry.state === id) : [];
+    const prevented = starting.length
+      ? (globalScope.getActiveEffectValues?.("conditionImmunities", starting) || []).filter(item => active.includes(item.value))
       : [];
     const conditions = prevented.map(item => ({
       id: item.value,

@@ -3205,6 +3205,13 @@
 
   function getConditionRuleEntries(panel) {
     const keys = new Set(combatState.activeConditions);
+    // 既有存檔或手動標記仍保留，狂暴期間不把免疫中的狀態列成生效的負面效果。
+    if (keys.size && isStateActive("barbarian-rage")) {
+      for (const entry of getEffectSources()) {
+        if (entry.source.id !== "barbarian-mindless-rage") continue;
+        for (const key of entry.effects.conditionImmunities || []) keys.delete(key);
+      }
+    }
     if (combatState.exhaustionLevel > 0) keys.add("exhaustion");
     return getTrackableStatusData().filter(condition => keys.has(condition.key)).flatMap(condition => {
       const indexes = condition.summaryPanels?.[panel] || [];
@@ -3425,8 +3432,13 @@
       const resultText = document.createElement("p");
       resultText.setAttribute("aria-live", "polite");
       roll.addEventListener("click", () => {
-        const bonus = Number(getTabletopSaveValue("con"));
-        const expression = "1d20" + (Number.isFinite(bonus) && bonus !== 0 ? (bonus > 0 ? "+" : "") + bonus : "");
+        const bonus = parseRollModifier(getTabletopSaveValue("con"));
+        if (bonus === null) {
+          resultText.textContent = "缺少體質豁免加值，請自行判定豁免結果。";
+          return;
+        }
+        const penalty = getExhaustionEffects(combatState.exhaustionLevel).d20Penalty;
+        const expression = `1d20${bonus >= 0 ? "+" : ""}${bonus}${penalty ? `-${penalty}` : ""}`;
         const result = globalScope.DiceRoller.rollExpression(expression, { label: "頑強狂暴", notify: false });
         if (!Number.isFinite(result?.total)) return;
         resultText.textContent = result.equation + "，" + (result.total >= context.dc ? "成功。" : "失敗。");
@@ -3438,17 +3450,18 @@
       title: "頑強狂暴", content, trigger, allowNested: true, dismissOnBackdrop: false,
       actions: [
         { label: "取消", value: "cancel" },
+        { label: "不使用，照常受傷", value: "decline" },
         { label: "失敗", value: "failure" },
         { label: "成功（HP 改為 " + context.restoredHp + "）", value: "success", intent: "primary" }
       ]
     });
-    if (choice !== "success" && choice !== "failure") return null;
+    if (!["decline", "success", "failure"].includes(choice)) return null;
     const current = getRelentlessRageContext(readCurrentHp(), context.amount);
     if (current?.token !== context.token) {
       globalScope.AppDialog?.notify("角色狀態已變更，請重新輸入傷害。", { tone: "warning" });
       return null;
     }
-    return { saved: choice === "success", currentHp: context.restoredHp };
+    return choice;
   }
 
   async function applyLifeOperation(operation, amount, options = {}) {
@@ -3488,14 +3501,14 @@
       combatState.temporaryHp =
         result.temporaryHp;
 
-      // 確認豁免後不論成敗都提高下一次 DC。取消時不會進入本次傷害結算。
-      if (relentlessResult) {
+      // 只有實際使用才提高下次 DC。放棄豁免仍要結算傷害，取消則不進入結算。
+      if (relentlessResult === "success" || relentlessResult === "failure") {
         undoSnapshot.relentlessRageSpent = relentlessContext.spent;
         combatState.builtInResourceUsage["barbarian-relentless-rage"] = relentlessContext.spent + 1;
       }
-      if (relentlessResult?.saved) {
-        setCurrentHp(relentlessResult.currentHp);
-        markStateChanged(`頑強狂暴成功，目前 HP 是 ${relentlessResult.currentHp}，狂暴持續。`);
+      if (relentlessResult === "success") {
+        setCurrentHp(relentlessContext.restoredHp);
+        markStateChanged(`頑強狂暴成功，目前 HP 是 ${relentlessContext.restoredHp}，狂暴持續。`);
         return { ok: true };
       }
 

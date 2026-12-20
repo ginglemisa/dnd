@@ -57,7 +57,7 @@ values:
   relentlessRageBaseDc: "10"
   relentlessRageDcStep: "5"
   relentlessRageHitPoints: {formula: "{level} * 2", format: "（目前 {} 點）"}
-  intimidatingPresenceDc: {formula: "8 + {strModifier} + {proficiencyBonus}", format: "DC {}"}
+  intimidatingPresenceDc: {formula: "8 + {strModifier} + {proficiencyBonus}", format: "DC {}", blank: keep}
 features:
   - id: barbarian-rage
     level: 1
@@ -83,7 +83,7 @@ features:
       summary: |
         鈍擊、穿刺、揮砍傷害有抗性。
         力量檢定與力量豁免有優勢。
-        用力量攻擊時，傷害 {rageDamage}（已算進武器傷害）。
+        用力量攻擊時，傷害 {rageDamage}（武器傷害自動計算時已計入）。
         不能施法，也不能維持專注。
     stateGrants:
       - state: barbarian-rage
