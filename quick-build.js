@@ -388,10 +388,7 @@
     return featIntro(feat?.id);
   }
   const BACKGROUND_TOOL_COPY = {
-    賭具: {
-      lead: "選擇角色擅長的賭具，主要用於角色扮演，不影響戰鬥能力，依喜好選擇即可。",
-      note: "真的遇上賭局時，你也比較能看出誰在作弊。"
-    }
+    賭具: "賭具主要用於角色扮演，依喜好選擇即可。"
   };
 
   function createDraft() {
@@ -1690,7 +1687,7 @@
   }
 
   function renderBackgroundCards(body) {
-    const wizardIntro = draft.choices.background ? "" : `<p class="quick-build-lead">${activeSteps(draft).length - 1} 步建立你的新角色。<br>進度自動保存，隨時可以離開；按下最後的「匯入」，創角才會完成。</p>`;
+    const wizardIntro = draft.choices.background ? "" : `<p class="quick-build-lead">${activeSteps(draft).length - 1} 步建立你的新角色。</p>`;
     const featDetail = draft.choices.background ? `<div class="quick-build-card-detail"><button type="button" class="quick-build-spell-view" data-background-feat-view>查看起源專長</button></div>` : "";
     body.innerHTML = `${wizardIntro}<h3>選擇背景</h3><p class="quick-build-lead">背景是角色在成為冒險者之前的身分，例如侍僧、士兵或賢者。</p>${conceptHelp("卡片上的項目是什麼？")}<div class="quick-build-background-grid">${BACKGROUND_ORDER.map(key => {
       const { rules, text } = presetBackground(key);
@@ -1709,7 +1706,7 @@
     const { items, currency } = backgroundEquipmentDetails(key, "default", draft.choices.backgroundToolChoice);
     const gold = presetBackground(key)?.rules.equipment.B.gold;
     if (currency.gp) items.push(`${currency.gp} 金幣`);
-    body.innerHTML = `<h3>${backgroundName(key)}：背景裝備</h3><p class="quick-build-lead">背景會附一套初始裝備，新手建議直接拿。</p><section class="quick-build-choice-panel"><strong>背景初始裝備</strong>${optionNote(EQUIPMENT_LIST_NOTE)}<div class="quick-build-equipment-list">${equipmentLinks(items)}</div><div class="quick-build-choice-actions quick-build-equipment-actions"><button type="button" data-wealth="default">取得初始裝備</button><button type="button" data-wealth="gold">改拿 ${gold} 金幣，自己買</button></div></section>${conceptHelp("為什麼初始裝備要選兩次？")}`;
+    body.innerHTML = `<h3>${backgroundName(key)}：背景裝備</h3><section class="quick-build-choice-panel"><strong>背景初始裝備</strong>${optionNote(EQUIPMENT_LIST_NOTE)}<div class="quick-build-equipment-list">${equipmentLinks(items)}</div><div class="quick-build-choice-actions quick-build-equipment-actions"><button type="button" data-wealth="default">取得初始裝備</button><button type="button" data-wealth="gold">改拿 ${gold} 金幣，自己買</button></div></section>${conceptHelp("為什麼初始裝備要選兩次？")}`;
     body.querySelectorAll("[data-wealth]").forEach(button => button.addEventListener("click", () => chooseBackgroundWealth(button.dataset.wealth)));
   }
 
@@ -1717,8 +1714,8 @@
     const selected = draft.choices.backgroundToolChoice || "";
     const key = draft.choices.background;
     const group = presetBackground(key)?.text.toolGroup || "";
-    const copy = BACKGROUND_TOOL_COPY[group] || { lead: `選一種你的角色拿手的${group}。不管選哪一種，規則效果都一樣。` };
-    body.innerHTML = `<h3>${backgroundName(key)}：選擇拿手的${group}</h3><p class="quick-build-lead">${escapeHtml(copy.lead)}</p><section class="quick-build-choice-panel"><div class="quick-build-field"><label for="quick-build-background-game-tool">${group}</label><select id="quick-build-background-game-tool"><option value="">請選擇</option>${(backgroundToolChoices(key) || []).map(name => `<option value="${escapeHtml(name)}"${name === selected ? " selected" : ""}>${escapeHtml(name)}</option>`).join("")}</select>${optionNote(copy.note)}</div></section>`;
+    const lead = BACKGROUND_TOOL_COPY[group] || `選一種你的角色拿手的${group}。不管選哪一種，規則效果都一樣。`;
+    body.innerHTML = `<h3>${backgroundName(key)}：選擇拿手的${group}</h3><p class="quick-build-lead">${escapeHtml(lead)}</p><section class="quick-build-choice-panel"><div class="quick-build-field"><label for="quick-build-background-game-tool">${group}</label><select id="quick-build-background-game-tool"><option value="">請選擇</option>${(backgroundToolChoices(key) || []).map(name => `<option value="${escapeHtml(name)}"${name === selected ? " selected" : ""}>${escapeHtml(name)}</option>`).join("")}</select></div></section>`;
     body.querySelector("#quick-build-background-game-tool").addEventListener("change", chooseBackgroundTool);
   }
 
@@ -1736,7 +1733,7 @@
     const magic = draft.choices.backgroundMagic;
     const cantrips = spellOptions("cantrips");
     const levelOne = spellOptions("1");
-    body.innerHTML = `<h3>${backgroundName(draft.choices.background)}：選擇法術</h3><p class="quick-build-lead">起源專長「${escapeHtml(window.getFeatName(presetBackground(draft.choices.background)?.rules.feat.id))}」讓你學會這些法術。</p>${optionNote("戲法：小型法術，想用幾次就用幾次。\n一環法術：效果較強，每次長休（休息 8 小時）後可以免費施放 1 次。\n施法要靠哪項屬性，會在步驟 3 決定；按「查看」可以看法術效果。")}<div class="quick-build-spell-layout"><div class="quick-build-spell-fields">${spellSelect("quick-build-cantrip-1", "戲法 1", cantrips, magic.cantrips[0], magic.cantrips[1])}${spellSelect("quick-build-cantrip-2", "戲法 2", cantrips, magic.cantrips[1], magic.cantrips[0])}${spellSelect("quick-build-level-one", "一環法術", levelOne, magic.levelOneSpells[0])}</div></div>`;
+    body.innerHTML = `<h3>${backgroundName(draft.choices.background)}：選擇法術</h3><p class="quick-build-lead">起源專長「${escapeHtml(window.getFeatName(presetBackground(draft.choices.background)?.rules.feat.id))}」讓你學會這些法術。</p>${optionNote("戲法：小型法術，想用幾次就用幾次。\n一環法術：效果較強，每次長休（休息 8 小時）後可以免費施放 1 次。")}<div class="quick-build-spell-layout"><div class="quick-build-spell-fields">${spellSelect("quick-build-cantrip-1", "戲法 1", cantrips, magic.cantrips[0], magic.cantrips[1])}${spellSelect("quick-build-cantrip-2", "戲法 2", cantrips, magic.cantrips[1], magic.cantrips[0])}${spellSelect("quick-build-level-one", "一環法術", levelOne, magic.levelOneSpells[0])}</div></div>`;
     body.querySelectorAll("[data-spell-field]").forEach(select => {
       select.addEventListener("change", event => updateBackgroundSpells(event.currentTarget));
     });
@@ -1903,7 +1900,7 @@
     const goliathDetail = ancestryDetail
       ? `<div class="quick-build-ancestry-detail"><strong>${escapeHtml(`${ancestryOption.label}（${ancestryOption.name}）`)}</strong>${escapeHtml(ancestryDetail)}</div>`
       : "";
-    body.innerHTML = `<h3>${raceName(key)}種族選項</h3><p class="quick-build-lead">選好下面幾項，你的種族能力就確定了。</p><section class="quick-build-choice-panel quick-build-race-options">${fields.join("")}${goliathDetail}</section>${humanFeatPanel}`;
+    body.innerHTML = `<h3>${raceName(key)}種族選項</h3><section class="quick-build-choice-panel quick-build-race-options">${fields.join("")}${goliathDetail}</section>${humanFeatPanel}`;
     body.querySelectorAll("[data-race-option]").forEach(select => select.addEventListener("change", updateRaceOption));
     body.querySelectorAll("[data-race-spell-view]").forEach(button => button.addEventListener("click", () => showRaceSpellDescription(button.dataset.raceSpellView, button)));
     body.querySelector("[data-race-feat-view]")?.addEventListener("click", event => showHumanFeatDescription(event.currentTarget));
@@ -2318,7 +2315,7 @@
     }
     const fighterNotice = key === "fighter" ? fighterEquipmentNotice() : "";
     const goldNote = draft.choices.classEquipmentMethod === "gold" ? optionNote("你沒有職業裝備，記得在這一步最後的商店買武器和護甲。") : "";
-    body.innerHTML = `<h3>${CLASS_LABELS[key]}：選擇初始裝備</h3><p class="quick-build-lead">新手建議選初始裝備：需要的東西都配好了，還附一點零用金。</p>${fighterNotice}<section class="quick-build-choice-panel">${optionNote(EQUIPMENT_LIST_NOTE)}${definition.defaults.map(option => `<strong>${escapeHtml(option.label)}</strong><div class="quick-build-equipment-list">${equipmentLinks(equipmentItemNames(option))}</div>${key === "fighter" ? optionNote(fighterPackageNote(option.id)) : ""}`).join("")}<div class="quick-build-choice-actions quick-build-equipment-actions">${definition.defaults.map(option => `<button type="button" data-class-equipment-method="${option.id}">${definition.defaults.length === 1 ? "取得初始裝備" : `取得${escapeHtml(option.label)}`}</button>`).join("")}<button type="button"${key === "fighter" ? " class=\"quick-build-choice-action-full\"" : ""} data-class-equipment-method="gold">改拿 ${definition.gold} 金幣，自己買</button></div>${goldNote}</section>`;
+    body.innerHTML = `<h3>${CLASS_LABELS[key]}：選擇初始裝備</h3><p class="quick-build-lead">新手建議選初始裝備。</p>${fighterNotice}<section class="quick-build-choice-panel">${optionNote(EQUIPMENT_LIST_NOTE)}${definition.defaults.map(option => `<strong>${escapeHtml(option.label)}</strong><div class="quick-build-equipment-list">${equipmentLinks(equipmentItemNames(option))}</div>${key === "fighter" ? optionNote(fighterPackageNote(option.id)) : ""}`).join("")}<div class="quick-build-choice-actions quick-build-equipment-actions">${definition.defaults.map(option => `<button type="button" data-class-equipment-method="${option.id}">${definition.defaults.length === 1 ? "取得初始裝備" : `取得${escapeHtml(option.label)}`}</button>`).join("")}<button type="button"${key === "fighter" ? " class=\"quick-build-choice-action-full\"" : ""} data-class-equipment-method="gold">改拿 ${definition.gold} 金幣，自己買</button></div>${goldNote}</section>`;
     body.querySelectorAll("[data-class-equipment-method]").forEach(button => button.addEventListener("click", () => chooseClassEquipmentMethod(button.dataset.classEquipmentMethod)));
   }
 
@@ -2340,7 +2337,7 @@
     const items = shopItems();
     const classGold = draft.selections.classEquipment?.content?.currency?.gp || 0;
     const backgroundGold = draft.selections.backgroundEquipment?.content?.currency?.gp || 0;
-    body.innerHTML = `<h3>商店（可略過）</h3><p class="quick-build-lead">用手上的錢買其他物品；不買也可以，直接按下一步。</p><section class="quick-build-choice-panel"><dl class="quick-build-summary-list"><dt>起始金額</dt><dd>${escapeHtml(formatCopperAmount(shopStartingCopper()))}</dd>${items.length ? `<dt>已購買</dt><dd>${escapeHtml(formatShopItems(items))}</dd>` : ""}<dt>剩餘金額</dt><dd>${escapeHtml(formatCopperAmount(shopBalanceCopper()))}</dd></dl>${optionNote(`起始金額＝職業 ${classGold} 金幣＋背景 ${backgroundGold} 金幣。沒花完的錢會帶進角色卡，之後也能在角色卡上開商店購物。`)}<div class="quick-build-choice-actions quick-build-shop-actions"><button type="button" id="quick-build-shop-open" class="primary quick-build-choice-action-full quick-build-shop-open" aria-haspopup="dialog">${SHOP_CART_ICON}<span>開啟商店</span></button></div></section>`;
+    body.innerHTML = `<h3>商店（可略過）</h3><section class="quick-build-choice-panel"><dl class="quick-build-summary-list"><dt>起始金額</dt><dd>${escapeHtml(formatCopperAmount(shopStartingCopper()))}</dd>${items.length ? `<dt>已購買</dt><dd>${escapeHtml(formatShopItems(items))}</dd>` : ""}<dt>剩餘金額</dt><dd>${escapeHtml(formatCopperAmount(shopBalanceCopper()))}</dd></dl>${optionNote(`起始金額＝職業 ${classGold} 金幣＋背景 ${backgroundGold} 金幣。沒花完的錢會帶進角色卡。`)}<div class="quick-build-choice-actions quick-build-shop-actions"><button type="button" id="quick-build-shop-open" class="primary quick-build-choice-action-full quick-build-shop-open" aria-haspopup="dialog">${SHOP_CART_ICON}<span>開啟商店</span></button></div></section>`;
     body.querySelector("#quick-build-shop-open").addEventListener("click", openDraftShop);
   }
 
@@ -2517,7 +2514,7 @@
       const renderSelection = focusId => {
         const cantripFields = Array.from({ length: 3 }, (_, index) => spellSelectControl(`pact-tome-cantrip-${index}`, `影之書戲法 ${index + 1}`, allSpellOptions("cantrips"), selection.cantrips[index], selection.cantrips, knownSources, "data-pact-tome-cantrip")).join("");
         const ritualFields = Array.from({ length: 2 }, (_, index) => spellSelectControl(`pact-tome-ritual-${index}`, `影之書儀式 ${index + 1}`, allSpellOptions("1", isRitualSpell), selection.rituals[index], selection.rituals, knownSources, "data-pact-tome-ritual")).join("");
-        body.innerHTML = `<h3>選擇影之書法術</h3><p class="quick-build-lead">選 3 個戲法和 2 個 1 環儀式法術，任一職業的都能選；五個都選好後才能確認。</p><section class="quick-build-choice-panel"><div class="quick-build-spell-fields">${cantripFields}${ritualFields}</div></section>`;
+        body.innerHTML = `<h3>選擇影之書法術</h3><p class="quick-build-lead">選 3 個戲法和 2 個 1 環儀式法術，任一職業的都能選。</p><section class="quick-build-choice-panel"><div class="quick-build-spell-fields">${cantripFields}${ritualFields}</div></section>`;
         body.querySelectorAll(".quick-build-spell-view").forEach(button => button.remove());
         markTransientControls(body);
         body.querySelectorAll("[data-pact-tome-cantrip]").forEach((select, index) => select.addEventListener("change", () => { selection.cantrips[index] = select.value || ""; renderSelection(select.id); }));
@@ -2584,15 +2581,13 @@
 
   function renderLevelOneFeatures(body) {
     const key = draft.choices.class;
-    const stageLabels = { options: "職業選項", languages: "語言", spells: "法術", mastery: "武器精通", expertise: "專精" };
-    const stageList = levelOneStages().map(stage => stageLabels[stage]).filter(Boolean).concat("陣營").join("、");
     const context = {
       value: name => window.getClassProgressionValue?.(key, name, QUICK_BUILD_LEVEL),
       mod: ability => abilityModifier(abilityTotal(draft, ability)),
       classType: draft.choices.classOptions?.classType
     };
     const rows = (LEVEL_ONE_FEATURE_INTROS[key] || []).map(({ id, text }) => `<div class="quick-build-feature-row"><div class="quick-build-field-control"><div><strong>${escapeHtml(levelOneFeatureName(key, id))}</strong>${optionNote(text(context))}</div><button type="button" class="quick-build-spell-view" data-level-one-feature-view="${escapeHtml(id)}">查看</button></div></div>`).join("");
-    body.innerHTML = `<p class="quick-build-lead">最後一步，接下來要選：${escapeHtml(stageList)}。</p><h3>1 級自動獲得的能力</h3><p class="quick-build-lead">這些能力不用選，1 級就自動擁有。按「查看」可以看完整規則。</p><div class="quick-build-feature-list">${rows}</div>`;
+    body.innerHTML = `<h3>1 級自動獲得的能力</h3><div class="quick-build-feature-list">${rows}</div>`;
     body.querySelectorAll("[data-level-one-feature-view]").forEach(button => button.addEventListener("click", event => {
       const id = button.dataset.levelOneFeatureView;
       openFeatDetail({ html: classFeatureSectionHtml(key, id) }, event.currentTarget, levelOneFeatureName(key, id));
@@ -2614,7 +2609,7 @@
       return `<option value="${option.value}"${selected[index] === option.value ? " selected" : ""}${peerDuplicate ? " disabled" : ""}>${escapeHtml(option.label)}${peerDuplicate ? "（本頁已選）" : ""}</option>`;
     }).join("")}</select>${selected[index] === "common-sign" ? optionNote("通用手語用手勢溝通，和通用語是不同語言。") : ""}</div>`;
     const grantedLine = grantedLanguages.length ? `你也學會了${grantedLanguages.join("、")}，不用另外選。` : "";
-    body.innerHTML = `<h3>${CLASS_LABELS[draft.choices.class]}：初始語言</h3><p class="quick-build-lead">你已經會通用語，再選 2 種語言。不確定就選隊友會說的，或問 DM。${escapeHtml(grantedLine)}</p>${optionNote("語言只影響角色能和誰溝通，不影響戰鬥數值。")}<section class="quick-build-choice-panel"><div class="quick-build-spell-fields">${Array.from({ length: LEVEL_ONE_DEFINITIONS[draft.choices.class].languages }, (_, index) => select(index)).join("")}</div></section>`;
+    body.innerHTML = `<h3>${CLASS_LABELS[draft.choices.class]}：初始語言</h3><p class="quick-build-lead">你已經會通用語，再選 2 種語言。不確定就選隊友會說的，或問 DM。${escapeHtml(grantedLine)}</p><section class="quick-build-choice-panel"><div class="quick-build-spell-fields">${Array.from({ length: LEVEL_ONE_DEFINITIONS[draft.choices.class].languages }, (_, index) => select(index)).join("")}</div></section>`;
     body.querySelectorAll("[data-level-one-language]").forEach((selectEl, index) => selectEl.addEventListener("change", () => updateLevelOneField(next => { const values = [...body.querySelectorAll("[data-level-one-language]")].map(item => item.value || ""); next.languages = values; })));
   }
 
@@ -2656,7 +2651,7 @@
       const tomeRituals = tome.rituals || [];
       sections.push(`<section class="quick-build-choice-panel"><h4>書之魔契</h4>${optionNote("你有一本影之書，持有時多會下面這些法術，任一職業的都能選。\n它們視為已準備，不佔上面的名額。")}<div class="quick-build-spell-fields"><p class="quick-build-subheading">3 個戲法：不耗法術位、次數不限。</p>${Array.from({ length: 3 }, (_, index) => spellSelectControl(`quick-build-tome-cantrip-${index}`, `影之書戲法 ${index + 1}`, allSpellOptions("cantrips"), tomeCantrips[index] || "", tomeCantrips, knownFor("書之魔契"), "data-level-one-tome-cantrip")).join("")}<p class="quick-build-subheading">2 個 1 環儀式法術：多花 10 分鐘施放就不耗法術位。</p>${Array.from({ length: 2 }, (_, index) => spellSelectControl(`quick-build-tome-ritual-${index}`, `影之書儀式 ${index + 1}`, allSpellOptions("1", isRitualSpell), tomeRituals[index] || "", tomeRituals, knownFor("書之魔契"), "data-level-one-tome-ritual")).join("")}</div></section>`);
     }
-    body.innerHTML = `<h3>${CLASS_LABELS[key]}：法術選擇</h3><p class="quick-build-lead">已先幫你填好推薦法術，可以直接用；想換的話，按「查看」了解效果，再從選單改選。</p>${sections.join("")}`;
+    body.innerHTML = `<h3>${CLASS_LABELS[key]}：法術選擇</h3><p class="quick-build-lead">已填入推薦法術，可以直接使用或自行更換。</p>${sections.join("")}`;
     body.querySelectorAll("[data-always-prepared-view]").forEach(button => button.addEventListener("click", event => {
       openSpellDetail(canonicalSpell(button.dataset.alwaysPreparedView), event.currentTarget);
     }));
