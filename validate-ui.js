@@ -8051,7 +8051,7 @@ function createSubclassFixture() {
   classes.get("cleric").subclasses.push({ id: "test", class: "cleric", name: "測試領域", shortName: "測試", pack: "private", file: "test",
     reference: { body: "測試領域\n副標\n\n測試介紹。" }, referenceEn: { body: "Test Domain" }, features: [
     { id: "cleric-test-domain-spells", level: 3, name: "測試領域法術", spells: [{ id: "shield" }, { id: "misty-step", level: 5 }], text: "測試領域：始終準備護盾術。\n",
-      reference: { body: "測試譯文。" }, referenceEn: { body: "Test text." } },
+      reference: { body: "等級 3　測試領域法術\n\n測試譯文。" }, referenceEn: { body: "Level 3: Test Spells\nTest text." } },
     { id: "cleric-test-choice", level: 3, name: "測試選擇", choose: 1, text: "選擇 1 項。\n",
       options: [{ id: "cleric-test-choice-a", name: "甲", text: "甲。" }, { id: "cleric-test-choice-b", name: "乙", text: "乙。" }] },
     { id: "cleric-test-high", level: 17, name: "高等測試", text: "高等測試。", reference: { body: "高等譯文。" }, referenceEn: { body: "High level test." } }
@@ -8213,13 +8213,25 @@ async function verifySubclassSelection(browser, url) {
     assert.deepEqual(await page.locator("#classFeatures .class-subclass-intro .spell-version__srd-body p").allTextContents(),
       ["副標", "測試介紹。"], "only the duplicate translated name is omitted");
     await page.locator('[data-level-nav="subclass"]').click();
+    const tabs = panel.locator(".class-version-switch");
+    const activeVersion = tabs.locator('[aria-pressed="true"]');
+    const intro = reader.locator(".class-subclass-intro .spell-version__srd-body");
+    const spells = reader.locator('section[data-view-feature-id="cleric-test-domain-spells"]');
+    assert.deepEqual(await tabs.locator("button").allInnerTexts(), ["網站版", "譯文", "原文"]);
     await version("en");
-    assert.match(await reader.innerText(), /Test Domain[\s\S]*Test text/);
+    assert.equal(await activeVersion.innerText(), "原文");
+    assert.equal(await intro.innerText(), "Test Domain");
+    assert.equal(await spells.locator("h3").innerText(), "Level 3: Test Spells");
+    assert.equal(await spells.locator(".spell-version__srd-body").innerText(), "Test text.");
     assert.doesNotMatch(await reader.innerText(), /Spellcasting|Blessed Healer/);
     await version("srd");
-    assert.match(await reader.innerText(), /測試介紹[\s\S]*測試譯文/);
+    assert.equal(await activeVersion.innerText(), "譯文");
+    assert.deepEqual(await intro.locator("p").allTextContents(), ["副標", "測試介紹。"]);
+    assert.equal(await spells.locator("h3").innerText(), "等級 3：測試領域法術");
+    assert.equal(await spells.locator(".spell-version__srd-body").innerText(), "測試譯文。");
     assert.doesNotMatch(await reader.innerText(), /施法/);
     await version("site");
+    assert.equal(await activeVersion.innerText(), "網站版");
     assert.equal(await first.isVisible(), true);
     await page.keyboard.press("Escape");
     assert.deepEqual(current.spells, ["subclass-cleric-測試領域-1-shield-0", "subclass-cleric-測試領域-2-misty-step-1"], "subclass spells follow the selected subclass");
