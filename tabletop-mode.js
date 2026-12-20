@@ -3488,7 +3488,7 @@
         maximumHp, amount, level, spent, getTabletopSaveValue("con"), combatState.exhaustionLevel, reroll?.id]) };
   }
 
-  async function resolveRelentlessRage(context, trigger, reactions) {
+  async function resolveRelentlessRage(context, trigger) {
     let dialog;
     const content = document.createElement("div");
     const prompt = document.createElement("p");
@@ -3535,11 +3535,6 @@
       });
       content.append(reroll);
     }
-    for (const reaction of reactions) {
-      const note = document.createElement("p");
-      note.textContent = "若 DM 允許在豁免失敗後使用反應，" + reactionCost(reaction) + "改為 " + reaction.hp + " HP。";
-      content.append(note);
-    }
     const choice = await globalScope.AppDialog?.showContent({
       title: "頑強狂暴", trigger, allowNested: true, dismissOnBackdrop: false,
       renderContent(body, controls) { dialog = controls; body.append(content); },
@@ -3547,19 +3542,16 @@
         { label: "取消", value: "cancel" },
         { label: "不使用，照常受傷", value: "decline" },
         { label: "失敗", value: "failure" },
-        ...reactions.map(({ label, state }) => ({ label: "失敗，依 DM 裁定使用" + label, value: state })),
         { label: "成功（HP 改為 " + context.restoredHp + "）", value: "success", intent: "primary" }
       ]
     });
-    const reaction = reactions.find(item => item.state === choice);
-    if (!reaction && !["decline", "success", "failure"].includes(choice)) return null;
+    if (!["decline", "success", "failure"].includes(choice)) return null;
     const current = getRelentlessRageContext(readCurrentHp(), context.amount);
-    if (current?.token !== context.token || (context.reroll && !context.reroll.isCurrent())
-      || (reaction && JSON.stringify(reactions) !== JSON.stringify(zeroHpReactions(readCurrentHp(), context.amount)))) {
+    if (current?.token !== context.token || (context.reroll && !context.reroll.isCurrent())) {
       globalScope.AppDialog?.notify("角色狀態已變更，請重新輸入傷害。", { tone: "warning" });
       return null;
     }
-    return { relentlessContext: { ...context, rerolled }, relentlessResult: reaction ? "failure" : choice, reaction };
+    return { relentlessContext: { ...context, rerolled }, relentlessResult: choice };
   }
 
   function zeroHpReactions(currentHp, amount) {
@@ -3582,7 +3574,9 @@
   }
 
   async function chooseZeroHpReaction(choices, trigger, save) {
-    const prompt = save ? "也可以不使用反應，接著判定頑強狂暴（DC " + save.dc + "）。" : "";
+    const prompt = save
+      ? `若改擲頑強狂暴（DC ${save.dc}），就不能再對這次傷害使用${choices.map(item => item.label).join("或")}。`
+      : "";
     return globalScope.AppDialog.showContent({
       title: "即將降至 0 HP", trigger, dismissOnBackdrop: false, allowNested: true, cancelLabel: "取消",
       message: "若仍可用反應動作，可在歸零前改變自己的 HP。" + choices.map(reactionCost).join("") + prompt,
@@ -3618,7 +3612,8 @@
       const reaction = choices.find(item => item.state === choice);
       if (reaction) return commitLifeOperationWithTween(operation, amount, currentHp, { reaction });
     }
-    const outcome = context ? await resolveRelentlessRage(context, options.trigger, choices) : null;
+    // 歸零前的反應已處理完畢，豁免與重擲只決定這次豁免的結果。
+    const outcome = context ? await resolveRelentlessRage(context, options.trigger) : null;
     if (context && (!outcome || initial !== combatState)) return { ok: false, canceled: true };
     return commitLifeOperationWithTween(operation, amount, currentHp, outcome || { poolCost: options.poolCost });
   }
@@ -3659,6 +3654,11 @@
         return { ok: false, message: "無法消耗反應所需的資源，請重新輸入傷害。" };
       }
       combatState.temporaryHp = result.temporaryHp;
+      if (reaction) {
+        setCurrentHp(reaction.hp);
+        markStateChanged(appendConcentrationSaveReminder(`已使用${reaction.label}，目前 HP 是 ${reaction.hp}。`, amount));
+        return { ok: true };
+      }
 
       // 只有實際使用才提高下次 DC。放棄豁免仍要結算傷害，取消則不進入結算。
       if (relentlessResult === "success" || relentlessResult === "failure") {
@@ -3669,11 +3669,6 @@
         }
         undoSnapshot.relentlessRageSpent = relentlessContext.spent;
         combatState.builtInResourceUsage["barbarian-relentless-rage"] = relentlessContext.spent + 1;
-      }
-      if (reaction) {
-        setCurrentHp(reaction.hp);
-        markStateChanged(appendConcentrationSaveReminder(`已使用${reaction.label}，目前 HP 是 ${reaction.hp}。`, amount));
-        return { ok: true };
       }
       if (relentlessResult === "success") {
         setCurrentHp(relentlessContext.restoredHp);

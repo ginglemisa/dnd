@@ -9466,6 +9466,25 @@ async function verifyLinkedStateCosts(page) {
   assert.deepEqual(await status(), [11, 2, 2, true]);
   await page.evaluate(() => TabletopMode.applyLifeOperation("damage", 6));
   assert.deepEqual(await status(), [10, 2, 2, true]);
+
+  // 回光只能在歸零前選擇。選擇豁免後，失敗不得重新提供反應或扣除反應資源。
+  await page.evaluate(linked => {
+    applyStateObject({ class: "barbarian", level: "11", con: "14", hp: "8",
+      __multiclass: { enabled: true, classes: [{ classId: "sorcerer", level: 5 }] },
+      activeStates: [{ id: "barbarian-rage" }, { id: linked }], builtInResourceUsage: { [linked]: 1 } });
+    TabletopMode.setPanel("overview");
+  }, linked);
+  const damage = page.evaluate(() => TabletopMode.applyLifeOperation("damage", 8));
+  assert.match(await dialog.innerText(), /不能再對這次傷害使用回光/);
+  await dialog.getByRole("button", { name: "改擲頑強狂暴" }).click();
+  const saveDialog = page.getByRole("dialog", { name: "頑強狂暴" });
+  assert.doesNotMatch(await saveDialog.innerText(), /回光/);
+  await saveDialog.getByRole("button", { name: "失敗", exact: true }).click();
+  assert.equal((await damage).ok, true);
+  assert.deepEqual(await status(), [0, 0, 1, false]);
+  await page.locator("#tabletop-undo").click();
+  assert.deepEqual(await status(), [8, 0, 1, true]);
+
   const speed = await page.evaluate(() => [4, 5].map(level => {
     applyStateObject({ class: "druid", level: "5", race: "human", hp: "20", armor: "",
       druid: { knownForms: ["wolf"], formKey: "wolf" },
