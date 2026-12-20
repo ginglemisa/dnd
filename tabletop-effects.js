@@ -244,6 +244,12 @@ const createTabletopEffects = (globalScope, session, {
     });
   }
 
+  function getMindlessRageImmunities(sources) {
+    const grant = sources.find(entry => entry.state === "barbarian-rage" && entry.source.builtin
+      && entry.source.id === "barbarian-mindless-rage");
+    return grant?.effects.conditionImmunities || [];
+  }
+
   function getCastingBlocker(entry) {
     const active = new Set(session.combatState.activeStates.map(entry => entry.id));
     const blocker = active.size && getStateDefinitions().find(definition => definition.blocksCasting && !definition.derived && active.has(definition.id));
@@ -311,11 +317,17 @@ const createTabletopEffects = (globalScope, session, {
     const spellName = concentration
       ? globalScope.SpellCatalog?.getDisplayName?.(concentration) || concentration
       : "";
-    // 無我狂暴即使與既有免疫重疊，也要解除身上的狀態。只看這次啟動所給的免疫。
     const active = session.combatState.activeConditions;
-    const starting = active.length ? getEffectSources([id]).filter(entry => entry.state === id) : [];
-    const prevented = starting.length
-      ? (globalScope.getActiveEffectValues?.("conditionImmunities", starting) || []).filter(item => active.includes(item.value))
+    const currentStates = active.length ? getActiveStateIds() : [];
+    const immunities = sources => globalScope.getActiveEffectValues?.("conditionImmunities", sources) || [];
+    const before = new Set(active.length ? immunities(getEffectSources(currentStates)).map(item => item.value) : []);
+    const after = active.length ? getEffectSources([...currentStates, id]) : [];
+    // 一般只解除新取得免疫的狀態。無我狂暴明訂開始狂暴時就解除，即使已有相同的免疫。
+    if (id === "barbarian-rage") {
+      for (const key of getMindlessRageImmunities(after)) before.delete(key);
+    }
+    const prevented = active.length
+      ? immunities(after).filter(item => !before.has(item.value) && active.includes(item.value))
       : [];
     const conditions = prevented.map(item => ({
       id: item.value,
@@ -604,7 +616,7 @@ const createTabletopEffects = (globalScope, session, {
     normalizeEndedConcentrations, normalizeConcentrationSpellId, normalizeConcentrationCast, getExhaustionEffects, getConditionData,
     getHazardData, getTrackableStatusData, normalizeActiveConditions, POLYMORPH_STATE_ID,
     normalizeActiveStates, getStateDefinitions, getActiveStateChoices, getActiveStateRecord, updateActiveStateRecord,
-    getActiveStateIds, isStateActive, getEffectSources, getCastingBlocker, getStateStartDetails, startState,
+    getActiveStateIds, isStateActive, getEffectSources, getMindlessRageImmunities, getCastingBlocker, getStateStartDetails, startState,
     removeStateRecord, endState, getStatesEndingAtRest, synchronizeActiveStates, getConcentrationSpellId,
     getEndedConcentrations, setConcentrationSpellId, stopConcentration, dismissEndedConcentration,
     canApplyMageArmor, mageArmorRule, barkskinRule, longstriderRule, shillelaghRule, getMageArmorEffect,

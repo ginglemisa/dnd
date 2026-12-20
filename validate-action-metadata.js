@@ -9141,8 +9141,18 @@ async function verifyRageStateLifecycle(browser, url) {
     await spend.click();
     assert.deepEqual(await recoveryStatus(), [0, 0], "recheck after confirmation");
     await (await openRecovery(3)).click();
+    await page.evaluate(() => {
+      window.recoveryEvents = [];
+      window.recordRecovery = () => window.recoveryEvents.push(["barbarian-rage", "barbarian-persistent-rage"]
+        .map(key => TabletopMode.getBuiltInResourceSpent(key)));
+      window.addEventListener("tabletopstatechange", window.recordRecovery);
+    });
     await spend.click();
     assert.deepEqual(await recoveryStatus(), [0, 1], "recover all spent rages exactly once");
+    assert.deepEqual(await page.evaluate(() => {
+      window.removeEventListener("tabletopstatechange", window.recordRecovery);
+      return window.recoveryEvents;
+    }), [[0, 1]], "no intermediate resource state reaches listeners");
 
     const relent = page.getByRole("dialog", { name: "頑強狂暴" });
     const checkRelentless = async (amount, dc, choice) => {
@@ -9185,6 +9195,8 @@ async function verifyRageStateLifecycle(browser, url) {
       await page.evaluate(value => { document.getElementById("save-con").value = value; }, bonus);
       const pending = page.evaluate(() => TabletopMode.applyLifeOperation("damage", 12));
       await relent.getByRole("button", { name: "擲體質豁免" }).click();
+      assert.equal(await relent.getByRole("button", { name: "不使用，照常受傷" }).isDisabled(), bonus !== "",
+        "only a completed roll commits the use if damage is applied");
       const result = await relent.innerText();
       await relent.getByRole("button", { name: "取消" }).click();
       assert.ok((await pending).canceled);
@@ -9264,9 +9276,23 @@ async function verifyRageStateLifecycle(browser, url) {
         activeConditions: ["charmed", "frightened"], "derived-feat-barbarian-level-4": feat.id,
         __userContent: { version: 1, feats: [feat] } });
       const before = getActiveEffectValues("conditionImmunities", TabletopMode.getEffectSources()).map(item => item.value);
-      return [before, TabletopMode.startState("barbarian-rage").ok, TabletopMode.collectState().activeConditions];
+      const start = () => [TabletopMode.startState("barbarian-rage").ok, TabletopMode.collectState().activeConditions];
+      const mindless = start();
+      // 同樣的免疫來自一般狀態時，保留原本就免疫的手動紀錄，只移除新免疫的狀態。
+      const grants = classRules.barbarian.features.find(item => item.id === "barbarian-rage").stateGrants[0].grants;
+      grants.conditionImmunities = ["charmed", "frightened"];
+      markClassContentChanged();
+      try {
+        await applyCharacterWithLibrary({ class: "barbarian", level: "5", subclass: "berserker", hp: "12",
+          activeConditions: ["charmed", "frightened"], "derived-feat-barbarian-level-4": feat.id,
+          __userContent: { version: 1, feats: [feat] } });
+        return [before, mindless, start()];
+      } finally {
+        delete grants.conditionImmunities;
+        markClassContentChanged();
+      }
     });
-    assert.deepEqual(overlap, [["frightened"], true, []], "Mindless Rage ends both conditions even with overlapping immunity");
+    assert.deepEqual(overlap, [["frightened"], [true, []], [true, ["frightened"]]], "only Mindless Rage ends both conditions with overlapping immunity");
     assert.deepEqual(errors, []);
   } finally {
     await page.close();

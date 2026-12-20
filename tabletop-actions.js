@@ -1383,7 +1383,7 @@
       maximum: spec.maximum,
       remaining: spec.maximum - spent,
       // 持久狂暴只在確實恢復次數時消耗。確認後扣用前也會重讀這項條件。
-      unavailable: option.featureId === "barbarian-persistent-rage" && !globalScope.TabletopMode?.getBuiltInResourceSpent?.("barbarian-rage")
+      unavailable: key === "barbarian-persistent-rage" && !globalScope.TabletopMode?.getBuiltInResourceSpent?.("barbarian-rage")
         ? "狂暴次數已滿" : "",
       // 點數池（自訂子職按鈕扣專注點、術法點…）一次扣 resourceCost 點（1～5）；次數類一律 1。
       cost: points ? Math.min(5, Math.max(1, Number.parseInt(option.resourceCost, 10) || 1)) : 1,
@@ -1679,12 +1679,16 @@
       option = currentOption;
     }
 
-    const remainingResource = canSpend ? consumeActionResource(option) : null;
+    // 持久狂暴扣用與恢復狂暴次數一起發布，避免存入只扣用、尚未恢復的狀態。
+    const restoresRage = option.resourceKey === "barbarian-persistent-rage";
+    const rage = restoresRage && getCharacterResourceSpecs().find(spec => spec.key === "barbarian-rage");
+    const remainingResource = canSpend && (!restoresRage || rage) ? consumeActionResource(option, { deferUpdate: restoresRage }) : null;
     if (!remainingResource) {
       globalScope.AppDialog?.notify("資源已變更或已耗盡，未消耗任何次數。", { tone: "error" });
       renderActionPanel(currentMode);
       return;
     }
+    if (rage) globalScope.TabletopMode.setBuiltInResourceSpent(rage.key, 0, rage.maximum);
     globalScope.AppDialog?.notify(
       `已使用${option.label}；${remainingResource.label}剩餘 ${remainingResource.remaining}/${remainingResource.maximum}。`,
       { tone: "success" }
@@ -1706,11 +1710,6 @@
       } else if (lockout) {
         globalScope.AppDialog?.notify("請手動擲 2d4，在資源區的「高等神聖干預（等待長休）」勾選同樣的格數。", { tone: "warning" });
       }
-    }
-    // 持久狂暴：擲先攻時恢復所有已消耗的狂暴次數。
-    if (option.resourceKey === "barbarian-persistent-rage") {
-      const rage = getCharacterResourceSpecs().find(spec => spec.key === "barbarian-rage");
-      if (rage) globalScope.TabletopMode.setBuiltInResourceSpent(rage.key, 0, rage.maximum);
     }
     if (option.resourceKey === "monk-wholeness") {
       // 武僧的職業等級（等級未填時 0 級）。

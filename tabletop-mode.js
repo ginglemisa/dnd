@@ -3207,10 +3207,7 @@
     const keys = new Set(combatState.activeConditions);
     // 既有存檔或手動標記仍保留，狂暴期間不把免疫中的狀態列成生效的負面效果。
     if (keys.size && isStateActive("barbarian-rage")) {
-      for (const entry of getEffectSources()) {
-        if (entry.source.id !== "barbarian-mindless-rage") continue;
-        for (const key of entry.effects.conditionImmunities || []) keys.delete(key);
-      }
+      for (const key of getMindlessRageImmunities(getEffectSources())) keys.delete(key);
     }
     if (combatState.exhaustionLevel > 0) keys.add("exhaustion");
     return getTrackableStatusData().filter(condition => keys.has(condition.key)).flatMap(condition => {
@@ -3420,6 +3417,7 @@
   }
 
   async function resolveRelentlessRage(context, trigger) {
+    let dialog;
     const content = document.createElement("div");
     const prompt = document.createElement("p");
     prompt.textContent = "進行 DC " + context.dc + " 體質豁免。";
@@ -3443,11 +3441,14 @@
         if (!Number.isFinite(result?.total)) return;
         resultText.textContent = result.equation + "，" + (result.total >= context.dc ? "成功。" : "失敗。");
         roll.disabled = true;
+        // 已擲出豁免就不能再以「不使用」結算傷害而略過 DC 遞增。
+        dialog.setActionDisabled(1, true);
       });
       content.append(roll, resultText);
     }
     const choice = await globalScope.AppDialog?.showContent({
-      title: "頑強狂暴", content, trigger, allowNested: true, dismissOnBackdrop: false,
+      title: "頑強狂暴", trigger, allowNested: true, dismissOnBackdrop: false,
+      renderContent(body, controls) { dialog = controls; body.append(content); },
       actions: [
         { label: "取消", value: "cancel" },
         { label: "不使用，照常受傷", value: "decline" },
@@ -4703,7 +4704,7 @@
     normalizeEndedConcentrations, normalizeConcentrationSpellId, normalizeConcentrationCast, getExhaustionEffects, getConditionData,
     getHazardData, getTrackableStatusData, normalizeActiveConditions, POLYMORPH_STATE_ID,
     normalizeActiveStates, getStateDefinitions, getActiveStateChoices, getActiveStateRecord, updateActiveStateRecord,
-    getActiveStateIds, isStateActive, getEffectSources, getCastingBlocker, getStateStartDetails, startState,
+    getActiveStateIds, isStateActive, getEffectSources, getMindlessRageImmunities, getCastingBlocker, getStateStartDetails, startState,
     removeStateRecord, endState, getStatesEndingAtRest, synchronizeActiveStates, getConcentrationSpellId,
     getEndedConcentrations, setConcentrationSpellId, stopConcentration, dismissEndedConcentration,
     canApplyMageArmor, mageArmorRule, barkskinRule, longstriderRule, shillelaghRule, getMageArmorEffect,
