@@ -3402,8 +3402,6 @@
     const damage = applyDamageState(currentHp, combatState.temporaryHp, amount);
     if (damage.currentHp !== 0 || (maximumHp > 0 && damage.overflowDamage >= maximumHp)) return null;
     const key = "barbarian-relentless-rage";
-    const resource = globalScope.TabletopActions?.getActionResourceState({ resourceKey: key });
-    if (!resource?.remaining) return null;
     const level = getClassEntry("barbarian", { blank: 0 })?.level;
     const spent = getBuiltInResourceSpent(key);
     const value = name => globalScope.evaluateClassValue?.("barbarian", name, { level });
@@ -3490,9 +3488,12 @@
       combatState.temporaryHp =
         result.temporaryHp;
 
-      if (relentlessResult?.saved) {
+      // 確認豁免後不論成敗都提高下一次 DC。取消時不會進入本次傷害結算。
+      if (relentlessResult) {
         undoSnapshot.relentlessRageSpent = relentlessContext.spent;
         combatState.builtInResourceUsage["barbarian-relentless-rage"] = relentlessContext.spent + 1;
+      }
+      if (relentlessResult?.saved) {
         setCurrentHp(relentlessResult.currentHp);
         markStateChanged(`頑強狂暴成功，目前 HP 是 ${relentlessResult.currentHp}，狂暴持續。`);
         return { ok: true };

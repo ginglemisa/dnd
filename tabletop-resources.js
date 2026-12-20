@@ -123,7 +123,7 @@
     return !globalScope.TabletopMode?.getDruidForm?.() || getAutomaticResourceSpecs().some(spec => spec.key === key);
   }
 
-  function createStoredUseRow({ key, label, note, maximum }) {
+  function createStoredUseRow({ key, label, note, maximum, counter }) {
     if (!key || maximum < 1) return null;
     const readSpent = () => Math.min(
       maximum,
@@ -133,21 +133,24 @@
     const { row, controls } = createResourceRow(label, note);
     controls.classList.add("tabletop-resource-checks");
 
-    for (let index = 1; index <= maximum; index += 1) {
+    // 320px 寬的資源列可放七格。更多時合併較早的紀錄，保留歸零、減一與加一操作。
+    const folded = counter && spent >= 7 ? spent - 1 : 0;
+    for (let index = folded || 1; index <= maximum; index += 1) {
       const slot = createElement("label", "tabletop-resource-check");
       const mirror = document.createElement("input");
       mirror.type = "checkbox";
       mirror.checked = index <= spent;
-      mirror.setAttribute("aria-label", `${label} ${index}/${maximum}，勾選表示已消耗`);
+      mirror.setAttribute("aria-label", `${label} ${counter ? index : index + "/" + maximum}，勾選表示已消耗`);
       mirror.addEventListener("change", () => {
         if (!canEditStoredResource(key)) return;
         const current = readSpent();
-        const next = mirror.checked ? Math.max(current, index) : Math.min(current, index - 1);
+        const next = mirror.checked ? Math.max(current, index) : Math.min(current, index === folded ? 0 : index - 1);
         globalScope.TabletopMode?.setBuiltInResourceSpent(key, next, maximum);
-        announce(`${label}目前已消耗 ${next}/${maximum} 次。`);
+        announce(`${label}目前已消耗 ${counter ? next : next + "/" + maximum} 次。`);
       });
       slot.appendChild(mirror);
       controls.appendChild(slot);
+      if (index === folded) controls.append(`×${folded}`);
     }
     return row;
   }

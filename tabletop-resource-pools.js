@@ -5,6 +5,8 @@ const createTabletopResourcePools = (globalScope, session, {
   const CUSTOM_RESOURCE_LIMIT = 50;
   const CUSTOM_RESOURCE_MAX = 999;
   const BUILT_IN_RESOURCE_MAX = 999;
+  // 頑強狂暴只累計次數，不是有限的次數池。留一格讓資源列能再增加一次。
+  const usageLimit = key => key === "barbarian-relentless-rage" ? Number.MAX_SAFE_INTEGER - 1 : BUILT_IN_RESOURCE_MAX;
 
   function normalizeCustomResources(value) {
     if (!Array.isArray(value)) return [];
@@ -38,7 +40,7 @@ const createTabletopResourcePools = (globalScope, session, {
     if (!value || typeof value !== "object" || Array.isArray(value)) return {};
     return Object.fromEntries(Object.entries(value).slice(0, 50).flatMap(([key, rawSpent]) => {
       if (!/^[a-z0-9][a-z0-9-]{0,79}$/.test(key)) return [];
-      const spent = toBoundedInteger(rawSpent, 0, BUILT_IN_RESOURCE_MAX, 0);
+      const spent = toBoundedInteger(rawSpent, 0, usageLimit(key), 0);
       return spent > 0 ? [[key, spent]] : [];
     }));
   }
@@ -287,7 +289,7 @@ const createTabletopResourcePools = (globalScope, session, {
   function setBuiltInResourceSpent(resourceKey, value, maximum, { silent = false } = {}) {
     const key = String(resourceKey || "").trim();
     if (!/^[a-z0-9][a-z0-9-]{0,79}$/.test(key)) return false;
-    const safeMaximum = toBoundedInteger(maximum, 1, BUILT_IN_RESOURCE_MAX, 1);
+    const safeMaximum = toBoundedInteger(maximum, 1, usageLimit(key), 1);
     const spent = toBoundedInteger(value, 0, safeMaximum, getBuiltInResourceSpent(key));
     if (spent === getBuiltInResourceSpent(key)) return true;
     session.combatState.builtInResourceUsage = { ...session.combatState.builtInResourceUsage };

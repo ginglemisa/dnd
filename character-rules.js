@@ -1686,11 +1686,13 @@
     const resources = [];
     // longRest：長休恢復的次數，預設全部；內容檔 recover.long 寫數字時只恢復該次數（高等神聖干預的等待每次長休減 1）。
     const recovery = (shortRest = null, longRest = "all") => Object.freeze({ shortRest, longRest });
-    const addUses = (key, label, maximum, recoveryNote, shortRest = null, restChoice = null, longRest = "all") => resources.push({
+    const addUses = (key, label, maximum, recoveryNote, shortRest = null, restChoice = null, longRest = "all", counter = false) => resources.push({
       key,
       kind: "uses",
       label,
-      maximum,
+      // 頑強狂暴等計數器只記錄已使用次數，勾滿仍須留一格供玩家手動增加。
+      maximum: counter ? Math.max(maximum, (globalScope.TabletopMode?.getBuiltInResourceSpent?.(key) || 0) + 1) : maximum,
+      ...(counter ? { counter: true } : {}),
       recoveryNote,
       target: Object.freeze({ type: "builtIn", key }),
       recovery: recovery(shortRest, longRest),
@@ -1744,7 +1746,7 @@
         const label = resource.label || feature.name;
         if (resource.kind === "points") addPoints(resource.key, label, maximum, recoveryNote, shortRest);
         else addUses(resource.key, label, maximum, recoveryNote, shortRest, getClassResourceRestChoice(classId, resource.restChoice, valueContext),
-          Number.isInteger(recover.long) ? recover.long : "all");
+          Number.isInteger(recover.long) ? recover.long : "all", resource.kind === "counter");
       }
       for (let index = first; index < resources.length; index += 1) resources[index].classId = classId;
     }

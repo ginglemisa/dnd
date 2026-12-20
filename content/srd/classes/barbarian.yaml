@@ -271,6 +271,7 @@ features:
     name: 頑強狂暴
     resource:
       key: barbarian-relentless-rage
+      kind: counter
       uses: 6
       recover: {short: all, long: all}
       note: 勾選表示本次休息後已使用的次數；下一次豁免 DC＝10＋5×已勾格數。短休或長休後重設為 DC 10。

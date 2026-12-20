@@ -9070,21 +9070,61 @@ async function verifyRageStateLifecycle(browser, url) {
     await setup(15, { activeStates: [{ id: "barbarian-rage" }], activeConditions: ["unconscious"] });
     assert.equal(await active(), false, "persistent rage ends on unconsciousness");
 
-    await setup(11, { activeStates: [{ id: "barbarian-rage" }] });
-    const pendingDamage = page.evaluate(() => TabletopMode.applyLifeOperation("damage", 12));
     const relent = page.getByRole("dialog", { name: "頑強狂暴" });
-    assert.match(await relent.innerText(), /DC 10 體質豁免/);
-    await relent.getByRole("button", { name: "成功（HP 改為 22）", exact: true }).click();
-    assert.equal((await pendingDamage).ok, true);
-    assert.deepEqual(await page.evaluate(() => [
+    const checkRelentless = async (amount, dc, choice) => {
+      const pending = page.evaluate(damage => TabletopMode.applyLifeOperation("damage", damage), amount);
+      assert.ok((await relent.innerText()).includes(`DC ${dc} 體質豁免`));
+      await relent.getByRole("button", { name: choice, exact: true }).click();
+      const result = await pending;
+      if (choice === "取消") assert.equal(result.canceled, true);
+      else assert.equal(result.ok, true);
+    };
+    const rageStatus = () => page.evaluate(() => [
       TabletopMode.getLifeStatus().currentHp, TabletopMode.getBuiltInResourceSpent("barbarian-relentless-rage"),
       TabletopMode.isStateActive("barbarian-rage")
-    ]), [22, 1, true]);
-    const nextDamage = page.evaluate(() => TabletopMode.applyLifeOperation("damage", 22));
-    assert.match(await relent.innerText(), /DC 15 體質豁免/);
-    await relent.getByRole("button", { name: "失敗", exact: true }).click();
-    assert.equal((await nextDamage).ok, true);
-    assert.equal(await active(), false);
+    ]);
+    await setup(11, { activeStates: [{ id: "barbarian-rage" }] });
+    await checkRelentless(12, 10, "成功（HP 改為 22）");
+    assert.deepEqual(await rageStatus(), [22, 1, true]);
+    await checkRelentless(22, 15, "失敗");
+    assert.deepEqual(await rageStatus(), [0, 2, false]);
+    await page.locator("#tabletop-undo").click();
+    assert.deepEqual(await rageStatus(), [22, 1, true]);
+    await checkRelentless(22, 15, "失敗");
+    await page.evaluate(async () => {
+      await TabletopMode.applyLifeOperation("heal", 12);
+      TabletopMode.startState("barbarian-rage");
+    });
+    await checkRelentless(12, 20, "取消");
+    assert.deepEqual(await rageStatus(), [12, 2, true]);
+
+    // 舊檔的六格已滿仍可使用，重讀第七次的紀錄後 DC 繼續遞增。
+    await setup(11, { activeStates: [{ id: "barbarian-rage" }], builtInResourceUsage: { "barbarian-relentless-rage": 6 } });
+    await checkRelentless(12, 40, "成功（HP 改為 22）");
+    assert.deepEqual(await rageStatus(), [22, 7, true]);
+    await page.locator("#tabletop-undo").click();
+    assert.deepEqual(await rageStatus(), [12, 6, true]);
+    await checkRelentless(12, 40, "成功（HP 改為 22）");
+    const saved = await page.evaluate(() => collectStateObject());
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.evaluate(() => TabletopMode.setPanel("resources"));
+    const counter = page.locator("#tabletop-built-in-resources .tabletop-resource-row")
+      .filter({ has: page.getByRole("heading", { name: "頑強狂暴", exact: true }) });
+    await counter.waitFor();
+    assert.ok(await counter.evaluate(row => row.scrollWidth <= row.clientWidth + 1));
+    // 每次點擊都會重建整列，最後一格永遠是下一次的空格。
+    await counter.locator("input:not(:checked)").last().click();
+    assert.deepEqual(await rageStatus(), [22, 8, true]);
+    await counter.locator("input:checked").last().click();
+    assert.deepEqual(await rageStatus(), [22, 7, true]);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    for (const kind of ["shortRest", "longRest"]) {
+      await page.evaluate(data => applyStateObject(data), saved);
+      assert.deepEqual(await rageStatus(), [22, 7, true]);
+      await checkRelentless(22, 45, "取消");
+      assert.equal(await page.evaluate(rest => TabletopMode.commitRest(rest, {}, TabletopMode.getRestContext().token).ok, kind), true);
+      assert.equal(await page.evaluate(() => TabletopMode.getBuiltInResourceSpent("barbarian-relentless-rage")), 0);
+    }
 
     await setup(6, { __multiclass: { enabled: true, classes: [{ classId: "sorcerer", level: 14, subclassId: "draconic" }] } });
     const overview = page.locator("#tabletop-state-overview");
