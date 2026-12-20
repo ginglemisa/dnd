@@ -251,7 +251,7 @@
     const saveDc = constitutionModifier === null
       ? "8+熟練+體質加值"
       : String(8 + getProficiencyBonus() + constitutionModifier);
-    return `將１次攻擊換為吐息\n15呎錐形 或 5呎寬、30呎長直線\n範圍內生物敏捷豁免 DC ${saveDc}\n失敗造成 ${getDragonbornBreathDamageDice(getCharacterLevel())} 點${option?.damage || ""}傷害，成功傷害減半。\n使用次數＝熟練加值，長休後恢復。`;
+    return `在自己的回合執行攻擊動作時，可將其中 1 次攻擊換成吐息。\n15呎錐形 或 5呎寬、30呎長直線\n範圍內生物敏捷豁免 DC ${saveDc}\n失敗造成 ${getDragonbornBreathDamageDice(getCharacterLevel())} 點${option?.damage || ""}傷害，成功傷害減半。\n使用次數＝熟練加值，長休後恢復。`;
   }
 
   function getDragonbornBreathResolution(option) {

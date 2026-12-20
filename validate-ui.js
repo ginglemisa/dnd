@@ -1664,10 +1664,13 @@ async function verifyPdf(page, fieldsOnly) {
       }
       for (const line of absent) if (lines.includes(line)) throw new Error(`PDF class feature extra line: ${state.class}/${line}`);
     }
-    // 龍裔吐息的傷害骰數在 5／11／17 級提升，和角色卡的動作說明一致。
+    const halfling = buildPdfFieldPayload({ race: "halfling" }).specie_features1;
+    if (!halfling.includes("可穿越較大生物") || !halfling.includes("可躲較大生物後")) throw new Error(`PDF halfling size: ${halfling}`);
+    // 龍裔吐息的傷害骰數在 5／11／17 級提升。未選祖源時也要能印出第十行的飛行限制。
     for (const [level, dice] of [["4", "1d10"], ["5", "2d10"], ["11", "3d10"], ["17", "4d10"]]) {
       const breath = buildPdfFieldPayload({ class: "fighter", race: "dragonborn", level }).specie_features1 || "";
       if (!breath.includes(`傷害：${dice}`)) throw new Error(`PDF dragonborn breath damage at level ${level}: ${breath}`);
+      if (!breath.endsWith("10分鐘，每長休1次")) throw new Error(`PDF dragonborn flight truncated: ${breath}`);
     }
     const pdfSpellState = (spellIds, legacy = false) => legacy
       ? Object.fromEntries(spellIds.flatMap((spellId, idx) => {

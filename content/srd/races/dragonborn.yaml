@@ -33,12 +33,13 @@ traits:
     choice: true
   - id: breath-weapon
     name: 吐息元素
-    hint: {panels: [weapons], summary: 執行攻擊動作時，可把其中 1 次攻擊換成吐息，選擇 15 呎錐形或 5 呎寬、30 呎長的直線。}
+    hint: {panels: [weapons], summary: 在自己的回合執行攻擊動作時，可將其中 1 次攻擊換成吐息，選擇 15 呎錐形或 5 呎寬、30 呎長的直線。}
     text: |
-      進行**攻擊**時，可將其中一次攻擊換成吐息。
+      在自己的回合執行**攻擊動作**時，可將其中 1 次攻擊換成吐息。
       - 每次吐息時選擇範圍，15 呎錐形或 5 呎寬、30 呎長的直線
       - 範圍內的生物進行**敏捷豁免**（DC＝8＋熟練加值＋體質調整值）
-      - 失敗受到 1d10 點傷害，成功則減半；5 級起改為 2d10
+      - 失敗受到 1d10 點傷害，成功則減半
+      - 傷害在 5 級時提高至 2d10，11 級時為 3d10，17 級時為 4d10
       - 使用次數＝熟練加值，長休後恢復
     resource: { key: dragonborn-breath, kind: checkboxes, uses: proficiencyBonus, container: dragonborn-breath-uses, checkbox: race-ab-check }
     actions:
@@ -52,7 +53,7 @@ traits:
     level: 5
     flight: true
     text: |
-      5 級起，可使用**附贈**展開光譜龍翼，獲得飛行速度，持續 10 分鐘。
+      5 級起，可使用**附贈**展開光譜龍翼，持續 10 分鐘。期間你的飛行速度等於你的速度。
       - 可隨時收起龍翼（免動作）
       - 陷入[[失能]]狀態時龍翼消失
       - 每次長休限用 1 次
@@ -60,15 +61,15 @@ traits:
     actions:
       - { id: draconic-flight, mode: bonus, label: 等級 5：龍翔天際, key: dynamic-bonus-race-1h4jffx, resource: dragonborn-dragon-flight }
 pdf:
-  choiceFallback: 未選祖源（預備）
+  choiceFallback: 未選祖源
   lines:
     - 黑暗視覺：60呎
     - "{choice}抗性"
-    - 使用攻擊動作時
-    - 單次攻擊可吐息
+    - 自己回合攻擊動作
+    - 吐息替代一次攻擊
     - 限用{proficiency}次,長休回
     - 15呎錐/30呎直
     - 目標敏豁DC{breathSaveDc}
     - 傷害：{breathDice}d10
-    - ５等附贈可飛行
-    - 限10分長休恢復
+    - 5級附贈同速飛行
+    - 10分鐘，每長休1次
