@@ -435,6 +435,48 @@
     if (elements.spellSlotsSection) elements.spellSlotsSection.hidden = slotCount === 0;
   }
 
+  // 篩選沿用每張卡實際顯示的施法時機，包含物品覆寫、僅限儀式與來源改成動作的法術。
+  const SPELL_TIMING_LABELS = Object.freeze({ action: "動作", "bonus-action": "附贈", reaction: "反應" });
+  function getTimingKey(label) {
+    if (label === "儀式" || label === "僅限儀式") return "ritual";
+    if (label === "附贈動作") return "bonus-action";
+    return Object.keys(SPELL_TIMING_LABELS).find(key => SPELL_TIMING_LABELS[key] === label) || "other";
+  }
+
+  // 搜尋只改卡片可見性。暫時展開命中組，期間的收合不寫入裝置偏好。
+  let spellFilterGroups = [];
+  const collapsedMatches = new Set();
+  function applySpellFilters() {
+    const query = elements.spellSearch.value.trim().toLowerCase();
+    const timing = elements.spellTiming.value;
+    const filtered = Boolean(query || timing);
+    const disclosure = getSpellGroupDisclosure();
+    let matches = 0;
+    for (const { key, section, cards, applyExpanded } of spellFilterGroups) {
+      const before = matches;
+      for (const { card, names, timings } of cards) {
+        card.hidden = !names.includes(query) || Boolean(timing && !timings.includes(timing));
+        if (!card.hidden) matches++;
+      }
+      section.hidden = matches === before;
+      applyExpanded(filtered ? !collapsedMatches.has(key) : disclosure[key] !== false);
+    }
+    elements.spellFilterClear.hidden = !filtered;
+    elements.spellFilterStatus.classList.toggle("sr-only", matches > 0);
+    elements.spellFilterStatus.textContent = !filtered ? "" : matches ? `符合 ${matches} 筆法術` : "沒有符合篩選的法術";
+  }
+
+  function updateSpellFilters() {
+    collapsedMatches.clear();
+    applySpellFilters();
+  }
+
+  function clearSpellFilters() {
+    elements.spellSearch.value = "";
+    elements.spellTiming.value = "";
+    updateSpellFilters();
+  }
+
   function renderSelectedSpells(entries, itemEntries = []) {
     if (!elements.selectedSpells) return;
     const focused = elements.selectedSpells.contains(document.activeElement) ? document.activeElement : null;
@@ -442,7 +484,6 @@
     const focusedSourceKey = focused?.dataset.spellSourceKey;
     const focusedSpellId = focused?.dataset.spellId;
     const focusedGroupKey = focused?.dataset.spellGroupToggle;
-    const disclosure = getSpellGroupDisclosure();
     // 以能力給予或自選法術的來源鍵配對，同名的其他來源不套用。
     const cardHints = new Map();
     for (const hint of globalScope.TabletopMode.getClassHintEntries("spellCard")) {
@@ -462,9 +503,10 @@
       spells: entries.filter(entry => entry.castMode === "ritual-only")
     });
     spellGroups.push({ key: "items", label: "物品", spells: itemEntries });
-    const groups = spellGroups.flatMap(({ key, label, spells }) => {
+    spellFilterGroups = spellGroups.flatMap(({ key, label, spells }) => {
       if (!spells.length) return [];
       const section = createElement("section", "tabletop-spell-level");
+      const cards = [];
       const list = createElement("div", "tabletop-spell-list");
       list.id = `tabletop-spell-group-${key}`;
       // 標題是收合按鈕（做法同角色卡法術頁）；箭頭由樣式繪製，標題文字維持只有組名。
@@ -480,11 +522,12 @@
         toggle.setAttribute("aria-expanded", String(expanded));
         list.hidden = !expanded;
       };
-      applyExpanded(disclosure[key] !== false);
       toggle.addEventListener("click", () => {
         const expanded = toggle.getAttribute("aria-expanded") !== "true";
         applyExpanded(expanded);
-        setSpellGroupExpanded(key, expanded);
+        if (elements.spellFilterClear.hidden) setSpellGroupExpanded(key, expanded);
+        else if (expanded) collapsedMatches.delete(key);
+        else collapsedMatches.add(key);
       });
       heading.appendChild(toggle);
       section.appendChild(heading);
@@ -512,6 +555,11 @@
             ? [SPELL_TIMING_LABELS.action]
             : getSpellTimingLabels(entry.spell);
         timingLabels.forEach(label => timing.appendChild(createElement("span", "", label)));
+        cards.push({
+          card,
+          names: [entry.spell.nameZh, entry.spell.nameEn].join(" ").toLowerCase(),
+          timings: timingLabels.length ? timingLabels.map(getTimingKey) : ["other"]
+        });
         const sourceLabel = hints[0]?.label || entry.source;
         const detail = hints.map(hint => hint.label === sourceLabel ? hint.detail : hint.label + "：" + hint.detail).join("");
         button.setAttribute("aria-label", [entry.spell.nameZh, entry.spell.nameEn, ...timingLabels, sourceLabel, detail].filter(Boolean).join(" "));
@@ -537,9 +585,12 @@
         list.appendChild(card);
       });
       section.appendChild(list);
-      return [section];
+      return [{ key, section, cards, applyExpanded }];
     });
-    elements.selectedSpells.replaceChildren(...groups);
+    elements.selectedSpellsSection.hidden = !spellFilterGroups.length;
+    if (spellFilterGroups.length) applySpellFilters();
+    else clearSpellFilters();
+    elements.selectedSpells.replaceChildren(...spellFilterGroups.map(group => group.section));
     if (focusedGroupKey) {
       Array.from(elements.selectedSpells.querySelectorAll("button[data-spell-group-toggle]"))
         .find(button => button.dataset.spellGroupToggle === focusedGroupKey)
@@ -556,8 +607,6 @@
         ?.focus({ preventScroll: true });
     }
   }
-
-  const SPELL_TIMING_LABELS = Object.freeze({ action: "動作", "bonus-action": "附贈", reaction: "反應" });
 
   // 按鈕上的施法時間小標讀法術目錄的結構化施法時間（可有多種），儀式另列。
   function getSpellTimingLabels(spell) {
@@ -730,7 +779,10 @@
 
   function rollConcentrationSave(spellName) {
     const modifier = parseModifier(globalScope.TabletopMode?.getTabletopSaveValue?.("con") ?? getFieldValue("save-con"));
-    if (modifier === null) return null;
+    if (modifier === null) {
+      globalScope.AppDialog?.notify("無法取得體質豁免加值，請手動擲骰。", { tone: "warning" });
+      return null;
+    }
     return globalScope.DiceRoller?.roll?.({
       count: 1,
       sides: 20,
@@ -773,11 +825,7 @@
             && (!sourceKey || button.dataset.spellSourceKey === sourceKey)
           ))
         : null;
-      const target = spellButton || document.getElementById(
-        currentPanel === "spells"
-          ? "tabletop-tab-spells"
-          : currentPanel === "actions" ? "tabletop-tab-actions" : "tabletop-tab-overview"
-      );
+      const target = spellButton || document.getElementById(`tabletop-tab-${currentPanel}`);
       target?.focus({ preventScroll: true });
     });
   }
@@ -2456,14 +2504,8 @@
     title.id = titleId;
     detail.appendChild(title);
 
-    const diceEnabled = !ended && Boolean(globalScope.DiceRoller?.isEnabled?.());
-    if (!diceEnabled) detail.setAttribute("aria-haspopup", "dialog");
-    detail.setAttribute(
-      "aria-label",
-      diceEnabled && spell
-        ? `擲${spell.nameZh}專注體質豁免`
-        : `查看${spell?.nameZh || "專注法術"}說明`
-    );
+    detail.setAttribute("aria-haspopup", "dialog");
+    detail.setAttribute("aria-label", `查看${spell?.nameZh || "專注法術"}說明`);
     copy.appendChild(detail);
     if (!ended) appendConcentrationActions(copy, spell);
 
@@ -2473,6 +2515,16 @@
         : "因開始另一個專注法術而結束。"
       : getActiveConcentrationNote(record.spellId, spell);
     if (note) copy.appendChild(createElement("p", "", note));
+
+    const controls = createElement("div", "tabletop-concentration__controls");
+    if (!ended && spell && globalScope.DiceRoller?.isEnabled?.()) {
+      const save = createElement("button", "tabletop-compact-button tabletop-concentration__save", "擲體質豁免");
+      save.type = "button";
+      save.dataset.concentrationAction = "save";
+      save.dataset.spellId = record.spellId;
+      save.setAttribute("aria-label", `擲${spell.nameZh}專注體質豁免`);
+      controls.appendChild(save);
+    }
 
     const action = createElement(
       "button",
@@ -2489,7 +2541,8 @@
         : `停止專注於${spell?.nameZh || "目前法術"}`
     );
 
-    card.append(copy, action);
+    controls.appendChild(action);
+    card.append(copy, controls);
     return card;
   }
 
@@ -2579,8 +2632,7 @@
     if (!initialized) return;
     if (globalScope.TabletopMode.getMode() !== "tabletop") return;
     const panel = globalScope.TabletopMode.getPanel();
-    if (panel !== "overview" && panel !== "spells") return;
-    if (panel === "overview") {
+    if (panel !== "spells") {
       renderConcentrationSummaries();
       return;
     }
@@ -2600,7 +2652,8 @@
     if ((event?.type === "input" || event?.type === "change")
       && !globalScope.TabletopMode.isCharacterFieldEvent(event)) return;
     if (globalScope.TabletopMode?.getMode?.() !== "tabletop"
-      || !["overview", "spells"].includes(globalScope.TabletopMode.getPanel())
+      || (!["overview", "spells"].includes(globalScope.TabletopMode.getPanel())
+        && !elements.concentrationOverview?.closest(".has-side-vitals"))
       || scheduledRender) return;
     scheduledRender = requestAnimationFrame(() => {
       scheduledRender = 0;
@@ -2614,16 +2667,15 @@
     const action = button.dataset.concentrationAction;
     const spellId = button.dataset.spellId || "";
 
-    if (action === "active-detail") {
-      if (globalScope.DiceRoller?.isEnabled?.()) {
-        const spellName = getConcentrationName(spellId);
-        if (rollConcentrationSave(spellName)) return;
+    if (action === "save") {
+      if (spellId && spellId === globalScope.TabletopMode?.getConcentrationSpellId?.()
+        && globalScope.DiceRoller?.isEnabled?.()) {
+        rollConcentrationSave(getConcentrationName(spellId));
       }
-      if (spellId) showSpellDetail(spellId, button);
       return;
     }
 
-    if (action === "ended-detail") {
+    if (action === "active-detail" || action === "ended-detail") {
       if (spellId) showSpellDetail(spellId, button);
       return;
     }
@@ -2660,6 +2712,11 @@
       spellSlotsSection: document.getElementById("tabletop-spell-slots-section"),
       spellSlots: document.getElementById("tabletop-spell-slots"),
       selectedSpells: document.getElementById("tabletop-selected-spells"),
+      selectedSpellsSection: document.getElementById("tabletop-selected-spells-section"),
+      spellSearch: document.getElementById("tabletop-spell-search"),
+      spellTiming: document.getElementById("tabletop-spell-timing"),
+      spellFilterStatus: document.getElementById("tabletop-spell-filter-status"),
+      spellFilterClear: document.getElementById("tabletop-spell-filter-clear"),
       concentrationOverview: document.getElementById("tabletop-concentration-overview"),
       concentrationSpells: document.getElementById("tabletop-concentration-spells")
     });
@@ -2670,6 +2727,14 @@
       || !globalScope.SpellCatalog
     ) return;
     initialized = true;
+
+    elements.spellSearch.addEventListener("input", updateSpellFilters);
+    elements.spellTiming.addEventListener("change", updateSpellFilters);
+    elements.spellFilterClear.addEventListener("click", () => {
+      clearSpellFilters();
+      elements.spellSearch.focus({ preventScroll: true });
+    });
+    globalScope.addEventListener("workspace:character-scope", clearSpellFilters);
 
     [
       [elements.concentrationOverview, "overview"],
@@ -2688,9 +2753,7 @@
     globalScope.addEventListener("tabletopactionpreferenceschange", scheduleRender);
     globalScope.addEventListener("dicerollmodechange", scheduleRender);
     globalScope.addEventListener("modechange", scheduleRender);
-    globalScope.addEventListener("tabletop-panelchange", event => {
-      if (event.detail?.panel === "overview" || event.detail?.panel === "spells") scheduleRender();
-    });
+    globalScope.addEventListener("tabletop-panelchange", scheduleRender);
 
     if (globalScope.MutationObserver) {
       const observer = new MutationObserver(scheduleRender);

@@ -283,6 +283,44 @@ async function validateSpellResolution(page) {
   const complete = name => dialog(`${name}施法結果`).getByRole("button", { name: "完成", exact: true }).click();
   const diceResult = name => page.locator("#dice-roller-title").filter({ hasText: `${name}施法結果` }).waitFor();
 
+  await seed("wizard", ["true-strike", "shield", "misty-step", "detect-magic"], {
+    background: "sage", language1: "elvish", language2: "custom", "language2-custom": "鴉語"
+  });
+  const search = page.locator("#tabletop-spell-search");
+  const timing = page.locator("#tabletop-spell-timing");
+  const firstRing = page.locator('#tabletop-selected-spells [data-spell-group-toggle="1"]');
+  const visibleIds = () => page.locator("#tabletop-selected-spells button[data-spell-id]:visible").evaluateAll(nodes => nodes.map(node => node.dataset.spellId));
+  const characterData = () => page.evaluate(() => JSON.stringify([collectStateObject(), collectShareState()]));
+  await firstRing.click();
+  const beforeFilters = await characterData();
+  await search.fill("  ShIeLD ");
+  assert.deepEqual(await visibleIds(), ["shield"], "English search temporarily opens the matching ring");
+  await firstRing.click();
+  await firstRing.click();
+  await timing.selectOption("bonus-action");
+  assert.deepEqual(await visibleIds(), [], "timing and names filter together");
+  assert.equal(await page.locator("#tabletop-spell-filter-status").innerText(), "沒有符合篩選的法術");
+  await search.fill("");
+  assert.deepEqual(await visibleIds(), ["misty-step"]);
+  await timing.selectOption("ritual");
+  assert.deepEqual(await visibleIds(), ["detect-magic"]);
+  await timing.selectOption("reaction");
+  assert.deepEqual(await visibleIds(), ["shield"]);
+  await timing.selectOption("action");
+  await search.fill("真擊");
+  assert.deepEqual(await visibleIds(), ["true-strike"]);
+  assert.equal(await characterData(), beforeFilters, "search does not change character or share data");
+  await page.locator("#tabletop-spell-filter-clear").click();
+  assert.equal(await firstRing.getAttribute("aria-expanded"), "false", "clearing restores the previous preference");
+  await firstRing.click();
+  await page.evaluate(() => TabletopMode.setPanel("skills"));
+  assert.equal(await page.locator("#tabletop-skills-passive-perception").textContent(), await page.locator("#tabletop-passive-perception").textContent());
+  await page.locator("#tabletop-proficiencies summary").click();
+  await page.locator("#tabletop-languages").filter({ hasText: "鴉語" }).waitFor();
+  assert.equal(await page.locator("#tabletop-languages").innerText(), "通用語、精靈語、鴉語");
+  assert.equal(await page.locator("#tabletop-tools").innerText(), "書法工具");
+  await page.locator("#tabletop-proficiencies summary").click();
+
   await seed("wizard", ["ice-knife", "true-strike", "false-life"]);
   const ice = await openCast("寒冰破片");
   await ice.getByRole("button", { name: "取消", exact: true }).click();
@@ -2498,6 +2536,10 @@ async function validateItemSpells(page) {
   ], "the item group lists active item spells; options filter the element table; empty pools grey the card");
   assert.equal(await page.locator("#tabletop-tab-spells").isHidden(), false, "the spell tab appears for item spells without spellcasting");
   assert.equal(await page.locator("#tabletop-spells-empty").isHidden(), true);
+  await page.locator("#tabletop-spell-search").fill("火球");
+  assert.deepEqual(await page.locator("#tabletop-selected-spells button[data-spell-id]:visible").evaluateAll(nodes => nodes.map(node => node.dataset.spellSourceKey)),
+    ["magic-item:wand-of-fireballs:fireball", "magic-item:necklace-of-fireballs:fireball"], "search keeps separate sources and depleted cards");
+  await page.locator("#tabletop-spell-filter-clear").click();
   const castFromPage = async (sourceKey) => {
     await page.locator(`.tabletop-spell-button[data-spell-source-key="${sourceKey}"]`).click();
     await confirmCast.click();

@@ -1127,18 +1127,19 @@
   }
 
   function renderBuiltInResources() {
-    if (!elements.builtInResources) return;
+    if (!elements.restResources || !elements.characterResources) return;
     const focusedRest = document.activeElement?.dataset?.rest;
-    const rows = [];
+    const restRows = [];
     const inspiration = createHeroicInspirationRow();
     const hitDice = createHitDiceRows();
-    if (inspiration) rows.push(inspiration);
-    if (hitDice.length) rows.push(...hitDice);
+    if (inspiration) restRows.push(inspiration);
+    if (hitDice.length) restRows.push(...hitDice);
     else {
       const note = createElement("div", "tabletop-inline-empty", "請先選擇職業與等級，之後即可追蹤生命骰。");
-      rows.push(note);
+      restRows.push(note);
     }
 
+    const rows = [];
     const raceGroups = getRaceUseGroups();
     raceGroups.forEach(group => rows.push(createCanonicalUseRow(
       group.label,
@@ -1168,8 +1169,9 @@
       automaticRows.forEach(row => rows.push(row.resource));
     }
 
-    elements.builtInResources.replaceChildren(...rows);
-    if (focusedRest) elements.builtInResources.querySelector(`[data-rest="${focusedRest}"]`)?.focus({ preventScroll: true });
+    elements.restResources.replaceChildren(...restRows);
+    elements.characterResources.replaceChildren(...rows);
+    if (focusedRest) elements.restResources.querySelector(`[data-rest="${focusedRest}"]`)?.focus({ preventScroll: true });
   }
 
   function announce(message) {
@@ -1382,7 +1384,8 @@
 
   function init() {
     Object.assign(elements, {
-      builtInResources: document.getElementById("tabletop-built-in-resources"),
+      restResources: document.getElementById("tabletop-rest-resources"),
+      characterResources: document.getElementById("tabletop-character-resources"),
       customList: document.getElementById("tabletop-custom-resources"),
       customAdd: document.getElementById("tabletop-custom-resource-add"),
       customForm: document.getElementById("tabletop-custom-resource-form"),
@@ -1395,8 +1398,17 @@
       customCancel: document.getElementById("tabletop-custom-resource-cancel"),
       status: document.getElementById("tabletop-resource-status")
     });
-    if (!elements.builtInResources || !elements.customForm || !globalScope.TabletopMode) return;
+    if (!elements.restResources || !elements.characterResources || !elements.customForm || !globalScope.TabletopMode) return;
     initialized = true;
+
+    document.querySelectorAll(".tabletop-resource-jumps button").forEach(button => {
+      button.addEventListener("click", () => {
+        const heading = document.getElementById(button.getAttribute("aria-controls"));
+        if (!heading) return;
+        heading.focus({ preventScroll: true });
+        heading.scrollIntoView({ block: "start" });
+      });
+    });
 
     elements.customAdd.addEventListener("click", () => {
       if (elements.customForm.hidden) openCustomResourceForm();

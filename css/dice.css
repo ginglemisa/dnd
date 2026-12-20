@@ -919,6 +919,30 @@ html.onboarding-app-bar-hidden .tabs-shell {
   visibility: hidden;
 }
 
+/* 跑團導覽會把操作目標捲到視窗頂端。戰況列跟著內容捲走，隱藏頁首時也不預留焦點捲動空間。 */
+html.onboarding-tabletop .tabletop-quick {
+  position: static;
+}
+
+html.onboarding-tabletop[data-view-mode="tabletop"] {
+  scroll-padding-top: var(--tabletop-top);
+}
+
+html.onboarding-tabletop.onboarding-app-bar-hidden {
+  scroll-padding-top: 0;
+}
+
+/* 隱藏頁首時讓骰子暫回左下方，避免上一輪的閃光留在行動範例裡。 */
+html.onboarding-tabletop.onboarding-app-bar-hidden .tabs-shell {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html.onboarding-tabletop.onboarding-app-bar-hidden #sheet-tabs-row #dice-roller-fab {
+  position: fixed;
+  visibility: visible;
+}
+
 /* 全站減少動態效果的極短過場仍會延後 visibility，導覽關閉時選單須能立即接回焦點。 */
 @media (prefers-reduced-motion: reduce) {
   .tabs-shell,

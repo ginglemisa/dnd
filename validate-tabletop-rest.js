@@ -834,6 +834,24 @@ async function main() {
     const help = resourceRoot.getByRole("button", { name: "英雄激勵規則說明" });
     const mirror = resourceRoot.locator(".tabletop-resource-inline-checks input[type=checkbox]");
     await help.waitFor({ state: "visible" });
+    const resourceUrl = page.url();
+    const jumps = page.getByRole("navigation", { name: "資源頁快速跳轉" });
+    for (const [label, id] of [
+      ["攜帶物品", "tabletop-gear-notes-title"],
+      ["角色資源", "tabletop-built-in-resources-title"],
+      ["休息", "tabletop-rest-title"]
+    ]) {
+      const button = jumps.getByRole("button", { name: label, exact: true });
+      assert.equal(await button.getAttribute("aria-controls"), id);
+      await button.press("Enter");
+      assert.equal(await page.evaluate(id => {
+        const heading = document.getElementById(id);
+        const { top, bottom } = heading.getBoundingClientRect();
+        const header = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+        return document.activeElement === heading && top >= header - 1 && bottom <= innerHeight;
+      }, id), true, `直達${label}時標題取得焦點，並在固定頁首下方顯示`);
+      assert.equal(page.url(), resourceUrl, "頁內跳轉保留原網址與片段");
+    }
     assert.equal(await help.count(), 1, "heroic inspiration help is next to its checkbox");
     assert.equal(await resourceRoot.getByText("短休時可消耗生命骰恢復 HP，長休後數量回滿。", { exact: true }).count(), 1, "hit dice uses the current short explanation");
     const wasChecked = await mirror.isChecked();

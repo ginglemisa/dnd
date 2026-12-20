@@ -151,6 +151,9 @@ function setupUtilityMenu() {
     const button = event.target.closest("button");
     if (button) setOpen(false);
   }, true);
+  shell.addEventListener("click", (event) => {
+    if (isOpen && event.target.closest("[data-tabletop-tab], #dice-roller-fab")) setOpen(false);
+  }, true);
 
   // 窄螢幕開啟時頁首的 ::before 是蓋住頁面的遮罩，點到它的事件目標是頁首本身。
   const header = shell.closest(".site-header");

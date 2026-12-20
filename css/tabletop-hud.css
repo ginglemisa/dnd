@@ -1,7 +1,235 @@
 /* ===== Tabletop combat HUD: compact role-sheet treatment ===== */
+html[data-view-mode="tabletop"] {
+  --tabletop-top: calc(var(--app-header-offset) + env(safe-area-inset-top, 0px));
+  scroll-padding-top: var(--tabletop-top);
+}
+
+/* 由根元素限制橫向溢出，讓戰況列能跟著視窗捲動。 */
+html[data-view-mode="tabletop"] body {
+  overflow-x: visible;
+}
+
+/* 捲動時不讓文字從分頁與戰況列之間露出。 */
+html[data-view-mode="tabletop"]:not(.onboarding-app-bar-hidden) .site-header::after {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: var(--tabletop-top);
+  background: var(--bg);
+  pointer-events: none;
+  z-index: -1;
+}
+
+html.tabletop-has-glance {
+  scroll-padding-top: calc(var(--tabletop-top) + 3rem);
+}
+
 .tabletop-sheet {
-  border-radius: var(--radius-md);
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
   box-shadow: var(--shadow-soft);
+}
+
+#sheet-tabs-row .tabletop-primary-tabs {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+#sheet-tabs-row #dice-roller-fab {
+  position: static;
+  flex-shrink: 0;
+  height: 44px;
+  z-index: auto;
+}
+
+#sheet-tabs-row #dice-roller-fab::after {
+  display: none;
+}
+
+#sheet-tabs-row .tabletop-primary-tabs button {
+  min-width: 0;
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+.tabletop-quick {
+  position: sticky;
+  top: var(--tabletop-top);
+  z-index: 9;
+}
+
+#tabletop-glance {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: 0;
+  background: var(--surface-strong);
+  color: var(--text);
+  box-shadow: none;
+  font-size: var(--fs-sm);
+  font-weight: 750;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+#tabletop-glance-hp {
+  color: var(--accent-strong);
+  font-size: var(--fs-base);
+}
+
+#tabletop-glance-status {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: end;
+  color: var(--text-muted);
+}
+
+#tabletop-glance::after {
+  content: "";
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+#tabletop-glance[aria-expanded="true"]::after {
+  transform: translateY(2px) rotate(225deg);
+}
+
+#tabletop-glance:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: -3px;
+}
+
+@media (max-width: 1079.98px) {
+  #tabletop-side {
+    display: contents;
+  }
+
+  #tabletop-side .tabletop-summary {
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-bottom: 0;
+    border-radius: var(--radius-md) var(--radius-md) 0 0;
+    background: var(--surface);
+  }
+
+  .tabletop-quick #tabletop-vitals {
+    position: absolute;
+    top: 100%;
+    width: 100%;
+    max-height: calc(100vh - var(--glance-bottom) - 0.75rem);
+    max-height: calc(100dvh - var(--glance-bottom) - 0.75rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-top: 0.45rem;
+    border: 1px solid var(--border-strong);
+    border-radius: 0 0 var(--radius-md) var(--radius-md);
+    background: var(--surface-strong);
+    box-shadow: var(--shadow-strong);
+  }
+}
+
+/* 手機橫放時先顯示可操作的生命值，避免關鍵數值把按鈕推到浮窗外。 */
+@media (max-width: 1079.98px) and (max-height: 420px) {
+  .tabletop-quick #tabletop-vitals {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: max-content;
+    padding-top: 0;
+  }
+
+  .tabletop-quick .tabletop-health {
+    grid-row: 1;
+    border-top: 0;
+  }
+}
+
+/* 22rem 戰況欄與間距之外，主欄保留約 43rem。與 tabletop-mode.js 的 wideTabletop 同步。 */
+@media (min-width: 1080px) {
+  html[data-view-mode="tabletop"] {
+    --app-max-width: 1080px;
+  }
+
+  .tabletop-mode {
+    display: grid;
+    grid-template-columns: 22rem minmax(0, 1fr);
+    gap: 0.85rem;
+    align-items: start;
+  }
+
+  .tabletop-sheet,
+  #tabletop-side {
+    border-radius: var(--radius-md);
+  }
+
+  #tabletop-side {
+    position: sticky;
+    top: var(--tabletop-top);
+    max-height: calc(100vh - var(--tabletop-top) - 0.75rem);
+    max-height: calc(100dvh - var(--tabletop-top) - 0.75rem);
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    box-shadow: var(--shadow-soft);
+  }
+
+  .tabletop-quick {
+    position: static;
+  }
+
+  .tabletop-mode.has-side-vitals .tabletop-concentration-list--spells {
+    display: none;
+  }
+
+  #tabletop-side .tabletop-health-layout {
+    grid-template-columns: 5.5rem 1.5rem minmax(0, 1fr);
+    gap: 0.4rem;
+  }
+
+  #tabletop-side .tabletop-health-layout--avatar-collapsed {
+    grid-template-columns: 1.5rem minmax(0, 1fr);
+  }
+
+  #tabletop-side .tabletop-health-controls {
+    display: contents;
+  }
+
+  #tabletop-side :is(.tabletop-avatar, .tabletop-avatar-visibility-toggle) {
+    grid-row: 1 / 3;
+  }
+
+  #tabletop-side :is(.tabletop-hp-readout, .tabletop-life-form) {
+    grid-column: -2;
+  }
+
+  #tabletop-side .tabletop-health-layout:not(.tabletop-health-layout--avatar-collapsed) .tabletop-hp-label {
+    white-space: normal;
+  }
+
+  #tabletop-side .tabletop-conditions {
+    grid-template-columns: 1fr auto;
+  }
+
+  #tabletop-side .tabletop-condition-manage {
+    grid-column: 2;
+  }
+
+  #tabletop-side .tabletop-active-conditions {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
 }
 
 :where(html:not([data-ui-theme="warm"])) .tabletop-sheet {
@@ -14,8 +242,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.08rem 0.65rem;
-  /* Reserve space for the fixed utility menu, including its shell and gap. */
-  padding: 0.55rem calc(4.5rem + env(safe-area-inset-right, 0px)) 0.45rem 2.75rem;
+  padding: 0.55rem 0.7rem;
   border-left-width: 3px;
 }
 
@@ -128,7 +355,7 @@ html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .tabletop-primary-ta
 
 .tabletop-key-stats {
   gap: 0.3rem;
-  padding: 0 0.55rem 0.45rem;
+  padding: 0.15rem 0.55rem 0.45rem;
 }
 
 .tabletop-ability-modifiers,
@@ -141,7 +368,7 @@ html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .tabletop-primary-ta
 
 .tabletop-ability-modifiers {
   margin: 0;
-  padding: 0.18rem 0.7rem 0.42rem;
+  padding: 0.5rem 0.7rem;
   border-top: 1px solid var(--border);
   color: var(--text-body);
 }
@@ -307,6 +534,44 @@ html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .tabletop-primary-ta
 
 .tabletop-saving-throw-values {
   padding-top: 0.05rem;
+}
+
+.tabletop-skills-passive {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.tabletop-skills-passive strong {
+  margin-left: 0.25rem;
+  color: var(--accent-strong);
+  font-size: var(--fs-base);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabletop-proficiencies summary {
+  min-height: 40px;
+  gap: 0.35rem;
+  font-weight: 800;
+}
+
+.tabletop-proficiencies dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.4rem 0.85rem;
+  margin: 0.5rem 0 0;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+
+.tabletop-proficiencies dt {
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.tabletop-proficiencies dd {
+  margin: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
 }
 
 .tabletop-skills {
@@ -510,6 +775,16 @@ html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .magic-advantage-tag
   display: grid;
 }
 
+.tabletop-defense-summary__list > .tabletop-hint-group__heading,
+.tabletop-defense-summary__list > .tabletop-defense-summary__list {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.tabletop-defense-summary__list > .tabletop-hint-group__heading button {
+  min-height: 44px;
+}
+
 .tabletop-defense-summary__item {
   margin: 0;
   padding: 0.48rem 0;
@@ -535,9 +810,9 @@ html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .magic-advantage-tag
   }
 }
 
-/* 總覽與技能頁的提示分組（tabletop-mode.js 的 renderHintGroups）：狀態警告、防禦、能力提醒，
+/* 總覽與技能頁的提示分組（tabletop-display.js 的 renderHintGroups）：狀態警告、防禦、能力提醒，
    標題左邊一條色線（同跑團已選法術的組標題）；防禦、能力提醒可以收合，收合時標題接各行標題的摘要。 */
-.tabletop-hint-alerts + .tabletop-hint-group,
+.tabletop-hint-group + .tabletop-hint-alerts,
 .tabletop-hint-group + .tabletop-hint-group {
   margin-top: 0.45rem;
 }
@@ -842,8 +1117,15 @@ button.tabletop-hint-row__toggle:focus-visible {
   padding: 0.35rem 0.5rem;
 }
 
+/* 用同一列說明受傷後的下一步。窄版的外層頭像格與寬版的 HP 操作格都要跨滿。 */
+.tabletop-health-controls :is(.tabletop-death-saves, .tabletop-concentration-list--overview) {
+  grid-column: 1 / -1;
+  margin: 0.45rem 0 0;
+}
+
 .tabletop-concentration {
   flex-direction: row;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.45rem;
   margin: 0;
@@ -857,7 +1139,13 @@ button.tabletop-hint-row__toggle:focus-visible {
 }
 
 .tabletop-concentration__detail {
-  min-height: 30px;
+  min-height: 44px;
+  max-width: 100%;
+}
+
+.tabletop-concentration__detail:not(:disabled) span {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 .tabletop-concentration__detail span {
@@ -880,6 +1168,25 @@ button.tabletop-hint-row__toggle:focus-visible {
 
 .tabletop-concentration__stop {
   width: auto;
+}
+
+.tabletop-concentration__controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.45rem;
+  margin-left: auto;
+}
+
+.tabletop-concentration__controls button {
+  min-height: 44px;
+}
+
+.tabletop-concentration__save + .tabletop-concentration__stop {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-body);
 }
 
 .tabletop-conditions {
@@ -912,6 +1219,76 @@ button.tabletop-hint-row__toggle:focus-visible {
 
 .tabletop-condition-empty {
   margin: 0;
+}
+
+/* 空白時只用一列；有標記時沿用可整組換行的狀態按鈕。 */
+.tabletop-health-controls .tabletop-conditions.is-empty {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.tabletop-conditions.is-empty .tabletop-condition-manage {
+  grid-column: 3;
+}
+
+.tabletop-conditions.is-empty .tabletop-active-conditions {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.tabletop-section.tabletop-condition-warnings {
+  padding-block: 0.3rem;
+}
+
+.tabletop-condition-warnings .tabletop-defense-summary__item {
+  padding-block: 0.25rem;
+  border: 0;
+}
+
+/* 總覽的狀態卡將使用次數和操作留在標題列，完整持續條件可另展開。 */
+.tabletop-panel .tabletop-state-card {
+  gap: 0.35rem;
+  margin: 0.45rem 0.7rem 0.65rem;
+  padding: 0.45rem 0.6rem;
+}
+
+.tabletop-panel .tabletop-state-card.is-shaped {
+  border-width: 1px 1px 1px 3px;
+}
+
+.tabletop-panel .tabletop-state-card .druid-card__head {
+  gap: 0.25rem 0.55rem;
+}
+
+.tabletop-state-card .tabletop-state-card__toggle[aria-expanded="true"] {
+  min-height: 2.5rem;
+  font-size: var(--fs-base);
+}
+
+.tabletop-state-card .druid-card__head > .tabletop-compact-button {
+  flex: 0 1 auto;
+  max-width: 100%;
+  min-height: 2.5rem;
+  margin-left: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.tabletop-state-card .tabletop-state-card__summary {
+  gap: 0.1rem;
+  padding: 0.35rem 0.45rem 0.35rem 1.5rem;
+  border: 0;
+}
+
+.tabletop-state-card__timing > summary {
+  min-height: 2.5rem;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.tabletop-state-card__timing > summary:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 /* 昏迷時掉落的手持物（tabletop-mode.js 的 renderDroppedHands）：狀態列下方一整列，醒來後有「撿回」「不用了」。 */
@@ -1088,6 +1465,32 @@ button.tabletop-hint-row__toggle:focus-visible {
   margin-top: 0.05rem;
   font-size: var(--fs-sm);
   line-height: 1.3;
+}
+
+#tabletop-panel-actions .tabletop-weapon-attack-card .tabletop-weapon-field {
+  grid-template-rows: auto 1fr;
+}
+
+#tabletop-panel-actions .tabletop-weapon-attack-card .tabletop-weapon-field dt {
+  padding-bottom: 0.25rem;
+  text-align: center;
+}
+
+#tabletop-panel-actions .tabletop-weapon-attack-card .tabletop-inline-roll {
+  min-height: 44px;
+}
+
+#tabletop-panel-actions .tabletop-weapon-controls .tabletop-compact-button[data-weapon-resolution] {
+  min-width: 6em;
+  min-height: 44px;
+  white-space: nowrap;
+  background: var(--accent-gradient);
+  color: var(--on-accent);
+}
+
+.tabletop-weapon-cost {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
 }
 
 .tabletop-source-tag {
@@ -1495,6 +1898,27 @@ button.tabletop-hint-row__toggle:focus-visible {
 .tabletop-action-options {
   position: relative;
   min-width: 0;
+}
+
+/* 說明佔滿下一列，後面的按鈕先補齊選取項目所在的那一列。 */
+.tabletop-action-panel .tabletop-action-options {
+  grid-auto-flow: row dense;
+}
+
+.tabletop-action-options .tabletop-action-description {
+  grid-column: 1 / -1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tabletop-action-options .tabletop-action-description__heading {
+  justify-content: flex-start;
+}
+
+.tabletop-action-description__heading .tabletop-action-favorite {
+  flex: 0 0 auto;
+  min-height: 44px;
+  margin-left: auto;
 }
 
 .tabletop-action-ghost {
@@ -1972,6 +2396,48 @@ button.tabletop-hint-row__toggle:focus-visible {
   min-height: 40px;
 }
 
+#tabletop-selected-spells-section .tabletop-section-heading {
+  min-height: 40px;
+  margin-bottom: 0.2rem;
+}
+
+.tabletop-spell-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.4rem;
+}
+
+.tabletop-spell-filters :is(input, select) {
+  min-width: 0;
+  min-height: 40px;
+  padding: 0.45rem 0.55rem;
+  font-size: max(var(--ios-control-font-floor), var(--fs-sm));
+}
+
+.tabletop-spell-filters input {
+  width: 100%;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--input-bg);
+  color: var(--text);
+}
+
+.tabletop-spell-filters input:focus {
+  border-color: var(--accent);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+#tabletop-spell-filter-status:not(.sr-only) {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+#tabletop-spell-filter-status:not(.sr-only):not(:empty) {
+  margin-top: 0.6rem;
+}
+
 .tabletop-spell-level {
   padding: 0.55rem 0;
 }
@@ -2233,12 +2699,6 @@ button.tabletop-hint-row__toggle:focus-visible {
     line-height: 1.3;
   }
 }
-@media (max-width: 380px) {
-  .tabletop-summary {
-    padding-left: 0.8rem;
-  }
-}
-
 @media (max-width: 359px) {
   .tabletop-primary-tabs,
   .tabletop-action-tabs {

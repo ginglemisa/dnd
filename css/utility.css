@@ -86,11 +86,6 @@ button.share-mode-tip__toggle:focus-visible {
   font-weight: 400;
 }
 
-/* 跑團模式的選單按鈕固定在頁面右上角，箭頭要讓開才按得到。 */
-html[data-view-mode="tabletop"] .share-mode-tip__heading {
-  padding-inline-end: 52px;
-}
-
 /* 多分頁：暫停自動存檔的提示條（index.html 的 #tab-lock-bar）。不是錯誤：中性灰框，不用警告黃；位置同分享說明條。 */
 .tab-lock-bar {
   display: grid;
@@ -139,10 +134,6 @@ button.tab-lock-bar__button[hidden] {
 /* 危險的選項（覆蓋另一個分頁的修改）：次要位置、危險字色。 */
 button.tab-lock-bar__button--danger {
   color: var(--danger);
-}
-
-html[data-view-mode="tabletop"] .tab-lock-bar__title {
-  padding-inline-end: 52px;
 }
 
 @media (max-width: 600px) {

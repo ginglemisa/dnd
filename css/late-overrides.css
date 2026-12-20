@@ -484,7 +484,7 @@ html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .inventory-more-swit
   }
 }
 
-/* 小手機：圖片在左、四列操作在右；回饋與狀態接在兩者下方。 */
+/* 小手機：圖片和生命值並排，點數與三個操作按鈕在下一列使用全寬。 */
 @media (max-width: 388px) {
   .tabletop-health-layout {
     container-type: inline-size;
@@ -715,8 +715,6 @@ body[data-manual-spells] :is(.magic-initiate-controls, .class-feature-mission-ca
   outline-offset: 2px;
 }
 
-.tabletop-state-card__ready { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem .65rem; }
-.tabletop-state-card__ready button { margin-left: auto; }
 .tabletop-state-card .druid-card__head { flex-wrap: wrap; align-items: center; gap: .3rem .75rem; }
 .tabletop-state-card__summary { margin: 0; padding-inline-start: 1.75rem; }
 .tabletop-state-card__timing { color: var(--text-muted); }

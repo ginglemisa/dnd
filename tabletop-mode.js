@@ -3174,7 +3174,7 @@
       .map(entry => ({ label: "職業選項", detail: entry.message, warning: true, choiceTarget: entry }));
   }
 
-  // 總覽的提示（規劃 21.12 的分組；職業選項缺項不分組，放在所有組上面）。
+  // 總覽的職業選項缺項不分組，排在戰況與規則提示之後。
   function getOverviewRuleEntries() {
     const entries = [getDamageDefenseEntries("resistances"), getDamageDefenseEntries("immunities"),
       getConditionImmunityEntry(), ...getRaceHintEntries("overview")];
@@ -3316,6 +3316,7 @@
     renderConditions();
     renderDeathSaves();
     renderDroppedHands();
+    renderGlance();
   }
 
   function render() {
@@ -4310,6 +4311,86 @@
     });
   }
 
+  // 共用原本的生命值表單與狀態控制項，換頁、旋轉或展開時不重建輸入內容。
+  const wideTabletop = globalScope.matchMedia?.("(min-width: 1080px)");
+
+  function renderGlance() {
+    if (!elements.glance || elements.glance.hidden) return;
+    const { currentHp, maximumHp, temporaryHp } = getLifeStatus();
+    const hp = `HP ${currentHp ?? "—"}／${maximumHp ?? "—"}`;
+    const ac = `AC ${elements.ac.textContent}`;
+    const active = getActiveStateIds();
+    const status = [
+      temporaryHp ? `臨時 HP ${temporaryHp}` : "",
+      getConcentrationSpellId() ? "專注中" : "",
+      ...Array.from(elements.activeConditions.querySelectorAll("button"), button => button.textContent),
+      ...(active.length ? getStateDefinitions().filter(state => active.includes(state.id)).map(state => state.activeLabel) : [])
+    ].filter(Boolean).join("、");
+    elements.glanceHp.textContent = hp;
+    elements.glanceAc.textContent = ac;
+    elements.glanceAc.classList.toggle("tabletop-stat--spell-effect", Boolean(elements.ac.querySelector(".tabletop-stat--spell-effect")));
+    elements.glanceStatus.textContent = status || "生命與狀態";
+    elements.glance.setAttribute("aria-label", [hp, ac, status, "查看與調整生命值及狀態"].filter(Boolean).join("，"));
+  }
+
+  function fitQuickVitals() {
+    const { glance, quick } = elements;
+    if (glance.getAttribute("aria-expanded") !== "true") return;
+    quick.style.setProperty("--glance-bottom", `${glance.getBoundingClientRect().bottom}px`);
+  }
+
+  function arrangeVitals(expand = false) {
+    const { vitals, quick, glance, overview } = elements;
+    if (!vitals) return;
+    const wide = wideTabletop?.matches === true;
+    const compact = !wide && currentPanel !== "overview";
+    const opened = compact && expand;
+    const target = wide || opened ? quick : overview;
+    quick.hidden = !wide && !compact;
+    glance.hidden = !compact;
+    glance.setAttribute("aria-expanded", String(opened));
+    elements.tabletopMode.classList.toggle("has-side-vitals", target === quick);
+    document.documentElement.classList.toggle("tabletop-has-glance", compact && currentMode === "tabletop");
+    if (vitals.parentElement !== target) {
+      const focus = vitals.contains(document.activeElement) ? document.activeElement : null;
+      if (target === quick) quick.append(vitals);
+      else overview.prepend(vitals);
+      if (focus) (compact && !opened ? glance : focus).focus({ preventScroll: true });
+      if (target === quick && currentPanel !== "spells") globalScope.TabletopSpells?.refresh();
+    }
+    if (currentMode === "tabletop") renderGlance();
+    if (opened) fitQuickVitals();
+  }
+
+  function bindVitals() {
+    const glance = document.getElementById("tabletop-glance");
+    if (!glance) return;
+    Object.assign(elements, {
+      glance, quick: glance.parentElement,
+      glanceHp: document.getElementById("tabletop-glance-hp"),
+      glanceAc: document.getElementById("tabletop-glance-ac"),
+      glanceStatus: document.getElementById("tabletop-glance-status"),
+      vitals: document.getElementById("tabletop-vitals"),
+      overview: document.getElementById("tabletop-panel-overview")
+    });
+    const expanded = () => glance.getAttribute("aria-expanded") === "true";
+    glance.addEventListener("click", () => arrangeVitals(!expanded()));
+    elements.quick.addEventListener("keydown", event => {
+      if (event.key !== "Escape" || event.defaultPrevented || !expanded()
+        || event.target.closest('[role="dialog"]')) return;
+      event.preventDefault();
+      arrangeVitals();
+      glance.focus({ preventScroll: true });
+    });
+    const close = event => {
+      if (expanded() && event.target.closest(".tabletop-sheet, .tabletop-summary, .tabs-shell, .site-footer")) arrangeVitals();
+    };
+    document.addEventListener("click", close);
+    document.addEventListener("focusin", close);
+    globalScope.addEventListener("resize", fitQuickVitals);
+    wideTabletop?.addEventListener?.("change", () => arrangeVitals(elements.vitals.contains(document.activeElement)));
+  }
+
   function setActivePanel(
     panel,
     {
@@ -4326,6 +4407,7 @@
     }
 
     currentPanel = nextPanel;
+    arrangeVitals();
     const metamagic = document.getElementById("tabletop-metamagic-section");
     const metamagicMount = document.getElementById(nextPanel === "actions" ? "tabletop-actions-metamagic-mount" : "tabletop-spells-metamagic-mount");
     if (metamagic && metamagicMount && metamagic.parentElement !== metamagicMount) metamagicMount.appendChild(metamagic);
@@ -4470,6 +4552,13 @@
         nextMode !== "tabletop";
     }
 
+    arrangeVitals();
+    if (modeChanged) {
+      // 跑團頁的骰子收進導覽列，避免浮在法術、物品與技能按鈕上。
+      const dice = document.getElementById("dice-roller-fab");
+      const anchor = document.getElementById(nextMode === "tabletop" ? "utility-menu-toggle" : "dice-roller-modal");
+      if (dice && anchor) anchor.before(dice);
+    }
     moveSharedNotesToCurrentMode(nextMode);
 
     document
@@ -4830,6 +4919,7 @@
     initialized = true;
 
     populateConditionOptions();
+    bindVitals();
     bindEvents();
     renderSheetCharacterName();
 

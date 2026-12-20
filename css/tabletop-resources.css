@@ -37,10 +37,50 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] #tabletop-panel-resources 
   align-items: center;
 }
 
+.tabletop-resource-jumps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.35rem;
+  padding-block: 0.45rem;
+}
+
+.tabletop-resource-jumps .tabletop-compact-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45em;
+  min-width: 0;
+  min-height: 44px;
+  padding-inline: 0.15rem;
+  border: 1px solid var(--resource-rule);
+  background: var(--surface);
+  color: var(--resource-active);
+  font-size: var(--fs-sm);
+}
+
+.tabletop-resource-jumps button::after {
+  content: "";
+  width: 0.35em;
+  height: 0.35em;
+  margin-top: -0.2em;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+#tabletop-panel-resources h3[tabindex="-1"] {
+  scroll-margin-top: 0.8rem;
+}
+
+#tabletop-panel-resources h3[tabindex="-1"]:focus-visible,
+.tabletop-resource-jumps button:focus-visible {
+  outline: 2px solid var(--resource-active);
+  outline-offset: 3px;
+}
+
 #tabletop-panel-resources .tabletop-resource-list,
-#tabletop-panel-resources .tabletop-custom-resource-list,
-#tabletop-built-in-resources {
-  grid-template-columns: 1fr;
+#tabletop-panel-resources .tabletop-custom-resource-list {
+  grid-template-columns: minmax(0, 1fr);
   gap: 0;
 }
 

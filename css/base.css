@@ -311,26 +311,12 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] .tabs-shell {
   min-width: 0;
 }
 
-html[data-view-mode="tabletop"] .tabs-shell {
-  right: max(0.5rem, env(safe-area-inset-right, 0px), calc((100vw - var(--app-max-width)) / 2 + 0.5rem));
-  left: auto;
-  width: max-content;
-}
-
-html[data-view-mode="tabletop"] {
-  --app-header-offset: 0.75rem;
-}
-
-html[data-view-mode="tabletop"] #sheet-tabs-row {
-  justify-content: flex-end;
-}
-
 html[data-view-mode="tabletop"] #sheet-tabs-row .tabs {
   display: none;
 }
 
-html[data-view-mode="tabletop"] .utility-menu {
-  width: min(22rem, calc(100vw - 1rem));
+html:not([data-view-mode="tabletop"]) .tabletop-primary-tabs {
+  display: none;
 }
 
 .tabs {
@@ -724,8 +710,7 @@ html:not([data-ui-theme="warm"]) .legal-modal-logo-warm {
 
 /* 選單內只有選得到的元件吸收點擊；手機開啟時以遮罩蓋住頁面（見下方窄螢幕規則）。 */
 @media (max-width: 479.98px) {
-  .utility-menu,
-  html[data-view-mode="tabletop"] .utility-menu {
+  .utility-menu {
     right: calc(max(0.5rem, env(safe-area-inset-right, 0px)) - var(--utility-menu-shell-right, 0px));
     left: calc(max(0.5rem, env(safe-area-inset-left, 0px)) - var(--utility-menu-shell-left, 0px));
     width: auto;

@@ -1,3 +1,73 @@
+function createTabletopHintHeading(title, items, list, stateKey, initiallyExpanded, onToggle) {
+  const heading = document.createElement("h3");
+  heading.className = "tabletop-hint-group__heading";
+  // 組名不換行、不被摘要擠壓（窄螢幕收合時摘要用省略號）。
+  const name = document.createElement("span");
+  name.className = "tabletop-hint-group__name";
+  name.textContent = title;
+  const count = document.createElement("span");
+  count.className = "tabletop-hint-group__count";
+  count.textContent = String(items.length);
+  if (!stateKey) {
+    const label = document.createElement("span");
+    label.className = "tabletop-hint-group__static";
+    label.append(name, count);
+    heading.appendChild(label);
+  } else {
+    const labels = items.map(entry => entry.label);
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "spell-overview-toggle tabletop-hint-group__toggle";
+    toggle.dataset.hintGroupToggle = stateKey;
+    toggle.setAttribute("aria-controls", list.id);
+    const arrow = document.createElement("span");
+    arrow.className = "spell-overview-arrow";
+    arrow.setAttribute("aria-hidden", "true");
+    // 收合時標題接各行標題的摘要（放不下用省略號）。
+    const preview = document.createElement("span");
+    preview.className = "tabletop-hint-group__preview";
+    preview.textContent = labels.join("・");
+    toggle.append(arrow, name, count, preview);
+    const applyExpanded = expanded => {
+      toggle.setAttribute("aria-expanded", String(expanded));
+      toggle.setAttribute("aria-label", expanded ? `${title}，${items.length} 項` : `${title}，${items.length} 項：${labels.join("、")}`);
+      list.hidden = !expanded;
+    };
+    applyExpanded(initiallyExpanded);
+    toggle.addEventListener("click", () => {
+      const expanded = toggle.getAttribute("aria-expanded") !== "true";
+      applyExpanded(expanded);
+      onToggle?.(expanded);
+    });
+    heading.appendChild(toggle);
+  }
+  return heading;
+}
+
+// 行動與法術頁保留警告，只有多筆一般提醒才收合。重繪沿用頁內的展開狀態。
+function renderTabletopRuleHints(section, output, entries, title, createItem) {
+  if (!section || !output) return;
+  const alerts = [];
+  const hints = [];
+  for (const entry of entries) {
+    (entry.negative || entry.warning || entry.choiceTarget ? alerts : hints).push(entry);
+  }
+  const previous = output.querySelector("[data-hint-group-toggle]");
+  const restoreFocus = previous === document.activeElement;
+  const children = alerts.map(createItem);
+  if (hints.length > 1) {
+    const list = document.createElement("div");
+    list.className = "tabletop-defense-summary__list";
+    list.id = output.id + "-details";
+    list.append(...hints.map(createItem));
+    const expanded = previous?.getAttribute("aria-expanded") === "true";
+    children.push(createTabletopHintHeading(title, hints, list, output.id, expanded), list);
+  } else if (hints.length) children.push(createItem(hints[0]));
+  section.hidden = !children.length;
+  output.replaceChildren(...children);
+  if (restoreFocus) output.querySelector("[data-hint-group-toggle]")?.focus({ preventScroll: true });
+}
+
 // 快取畫面節點，繪製摘要、能力、提示、生命值及狀態。操作與存檔仍交由跑團入口處理。
 const createTabletopDisplay = (globalScope, session, {
   ABILITY_KEYS, HEROIC_SACRIFICE_LABEL, getExhaustionEffects, elements, getTrackableStatusData,
@@ -213,7 +283,7 @@ const createTabletopDisplay = (globalScope, session, {
   }
 
   // ===== 總覽與技能頁的提示分組（規劃 21.12） =====
-  // 職業選項缺項不分組、放最上面；「狀態警告」固定展開、排第一；「防禦」「能力提醒」可以收合。
+  // 狀態警告固定展開、靠近當下操作。防禦與能力提醒可收合，待補職業選項另列在最後。
   // 每筆提示的 group 是 "defense" 或 "ability"（沒寫算能力提醒；狀態一律是狀態警告）。內容檔的 hint.group、
   // 之後自訂專長與子職的跑團提示都直接帶這個欄位接進來。
   // 收合狀態是裝置偏好（dndStorage，只記收合的組，總覽與技能頁分開記；不進 autosave、JSON、分享，清除紀錄時重置）。
@@ -309,9 +379,8 @@ const createTabletopDisplay = (globalScope, session, {
     return item;
   }
 
-  function renderHintGroups(page, section, output, entries) {
+  function renderHintGroups(page, section, output, entries, warnings) {
     if (!section || !output) return;
-    section.hidden = entries.length === 0;
     const focused = output.contains(document.activeElement) ? document.activeElement : null;
     const focusedGroupKey = focused?.dataset.hintGroupToggle;
     const focusedRowKey = focused?.dataset.hintRow;
@@ -323,12 +392,7 @@ const createTabletopDisplay = (globalScope, session, {
       ability: rest.filter(entry => !entry.negative && getHintGroupKey(entry.group) === "ability")
     };
     const children = [];
-    if (alerts.length) {
-      const list = document.createElement("div");
-      list.className = "tabletop-defense-summary__list tabletop-hint-alerts";
-      list.append(...alerts.map(createDefenseSummaryItem));
-      children.push(list);
-    }
+    const warningGroups = [];
     const disclosure = getHintGroupDisclosure();
     let rowIndex = 0;
     HINT_GROUPS.forEach(group => {
@@ -337,56 +401,30 @@ const createTabletopDisplay = (globalScope, session, {
       const wrap = document.createElement("div");
       wrap.className = `tabletop-hint-group tabletop-hint-group--${group.key}`;
       wrap.dataset.hintGroup = group.key;
-      const heading = document.createElement("h3");
-      heading.className = "tabletop-hint-group__heading";
       const list = document.createElement("div");
       list.className = "tabletop-defense-summary__list";
       list.id = `tabletop-hint-group-${page}-${group.key}`;
       list.append(...items.map(entry => entry.sources?.length ? createHintSourceRow(entry, page, rowIndex++) : createDefenseSummaryItem(entry)));
-      // 組名不換行、不被摘要擠壓（窄螢幕收合時摘要用省略號）。
-      const name = document.createElement("span");
-      name.className = "tabletop-hint-group__name";
-      name.textContent = group.label;
-      const count = document.createElement("span");
-      count.className = "tabletop-hint-group__count";
-      count.textContent = String(items.length);
-      if (!group.collapsible) {
-        const label = document.createElement("span");
-        label.className = "tabletop-hint-group__static";
-        label.append(name, count);
-        heading.appendChild(label);
-      } else {
-        const stateKey = `${page}:${group.key}`;
-        const labels = items.map(entry => entry.label);
-        const toggle = document.createElement("button");
-        toggle.type = "button";
-        toggle.className = "spell-overview-toggle tabletop-hint-group__toggle";
-        toggle.dataset.hintGroupToggle = stateKey;
-        toggle.setAttribute("aria-controls", list.id);
-        const arrow = document.createElement("span");
-        arrow.className = "spell-overview-arrow";
-        arrow.setAttribute("aria-hidden", "true");
-        // 收合時標題接各行標題的摘要（放不下用省略號）。
-        const preview = document.createElement("span");
-        preview.className = "tabletop-hint-group__preview";
-        preview.textContent = labels.join("・");
-        toggle.append(arrow, name, count, preview);
-        const applyExpanded = expanded => {
-          toggle.setAttribute("aria-expanded", String(expanded));
-          toggle.setAttribute("aria-label", expanded ? `${group.label}，${items.length} 項` : `${group.label}，${items.length} 項：${labels.join("、")}`);
-          list.hidden = !expanded;
-        };
-        applyExpanded(disclosure[stateKey] !== false);
-        toggle.addEventListener("click", () => {
-          const expanded = toggle.getAttribute("aria-expanded") !== "true";
-          applyExpanded(expanded);
-          setHintGroupExpanded(stateKey, expanded);
-        });
-        heading.appendChild(toggle);
-      }
+      const stateKey = group.collapsible ? `${page}:${group.key}` : null;
+      const heading = createTabletopHintHeading(group.label, items, list, stateKey,
+        disclosure[stateKey] !== false, expanded => setHintGroupExpanded(stateKey, expanded));
       wrap.append(heading, list);
-      children.push(wrap);
+      if (warnings && group.key === "warning") {
+        heading.classList.add("sr-only");
+        warningGroups.push(wrap);
+      } else children.push(wrap);
     });
+    if (warnings) {
+      warnings.hidden = !warningGroups.length;
+      warnings.replaceChildren(...warningGroups);
+    }
+    if (alerts.length) {
+      const list = document.createElement("div");
+      list.className = "tabletop-defense-summary__list tabletop-hint-alerts";
+      list.append(...alerts.map(createDefenseSummaryItem));
+      children.push(list);
+    }
+    section.hidden = !children.length;
     output.replaceChildren(...children);
     // 自訂內容的提示摘要寫的 {生物名稱}（5c）。
     globalScope.BestiaryViewer?.linkCreatureNames?.(output);
@@ -398,7 +436,7 @@ const createTabletopDisplay = (globalScope, session, {
   }
 
   function renderDefenseSummary() {
-    renderHintGroups("skills", elements.defenseSection, elements.defenseSummary, getDefenseEntries());
+    renderHintGroups("skills", elements.defenseSection, elements.defenseSummary, getDefenseEntries(), elements.skillsWarnings);
   }
 
   function renderRuleSummary(section, output, entries) {
@@ -408,8 +446,8 @@ const createTabletopDisplay = (globalScope, session, {
   }
 
   function renderRuleSummaries() {
-    renderHintGroups("overview", elements.overviewRuleSection, elements.overviewRuleSummary, getOverviewRuleEntries());
-    renderRuleSummary(elements.spellRuleSection, elements.spellRuleSummary, getSpellRuleEntries());
+    renderHintGroups("overview", elements.overviewRuleSection, elements.overviewRuleSummary, getOverviewRuleEntries(), elements.overviewWarnings);
+    renderTabletopRuleHints(elements.spellRuleSection, elements.spellRuleSummary, getSpellRuleEntries(), "施法提示", createDefenseSummaryItem);
     renderRuleSummary(elements.resourceRuleSection, elements.resourceRuleSummary, getConditionRuleEntries("resources"));
   }
 
@@ -488,7 +526,23 @@ const createTabletopDisplay = (globalScope, session, {
     return { label: "專注", detail: `維持專注的體質豁免有${word}。`, source: mark.sources.join("、"), sources: [{ name: word, text: mark.sources.join("、") }], group: "defense" };
   }
 
-  function renderSkills() {
+  function renderProficiencies() {
+    if (!elements.proficiencies?.open) return;
+    const languages = globalScope.getSheetLanguageEntries().map(({ value }) => getLanguageLabel(value));
+    const tools = globalScope.getToolProficiencyRows().map(row => row.querySelector("select")?.value).filter(Boolean);
+    elements.languages.textContent = [...new Set(["通用語", ...languages, ...globalScope.getGrantedLanguageLabels()])].join("、");
+    elements.tools.textContent = [...new Set(tools)].join("、") || "—";
+  }
+
+  function renderSkills(passive, passiveLabels) {
+    renderProficiencies();
+    if (passiveLabels.length) {
+      renderEffectStat(elements.skillsPassive, passive);
+      elements.skillsPassive.setAttribute("aria-describedby", elements.savingThrowNote.id);
+    } else {
+      elements.skillsPassive.textContent = passive;
+      elements.skillsPassive.removeAttribute("aria-describedby");
+    }
     const formBeast = session.onboardingSkillPreview ? null : getShapeForm();
     const sources = session.onboardingSkillPreview ? [] : getEffectSources();
     const permanent = sources.filter(entry => !entry.state);
@@ -604,7 +658,8 @@ const createTabletopDisplay = (globalScope, session, {
     if (note) {
       const parts = [
         ...(formBeast ? [`${getDruidFormName(formBeast.key)}的數值（力量、敏捷、體質；豁免與技能取較高的）`] : []),
-        ...(changed.size ? [`${[...changed].join("、")}（豁免與技能）`] : [])
+        ...(changed.size ? [`${[...changed].join("、")}（豁免與技能）`] : []),
+        ...(passiveLabels.length ? [`${passiveLabels.join("、")}（被動察覺）`] : [])
       ];
       note.hidden = !parts.length;
       note.replaceChildren();
@@ -795,7 +850,8 @@ const createTabletopDisplay = (globalScope, session, {
     const passive = getDruidEffectiveValue("passive-perception", originalPassive, sources);
     elements.passivePerception.textContent = passive;
     const passiveLabels = labelsFor("passive-perception");
-    if (passiveLabels.length && passive !== getDruidEffectiveValue("passive-perception", originalPassive, permanent)) {
+    const passiveChanged = passiveLabels.length && passive !== getDruidEffectiveValue("passive-perception", originalPassive, permanent);
+    if (passiveChanged) {
       renderEffectStat(elements.passivePerception, passive, passiveLabels);
       note(passiveLabels, "被動察覺");
     }
@@ -804,7 +860,7 @@ const createTabletopDisplay = (globalScope, session, {
     if (!elements.speed.querySelector(".tabletop-speed-line")) elements.speed.classList.remove("tabletop-speed--many");
     renderStatEffectNote(stateNotes);
     renderAbilityModifiers();
-    renderSkills();
+    renderSkills(passive, passiveChanged ? passiveLabels : []);
     renderRuleSummaries();
   }
 
@@ -999,6 +1055,7 @@ const createTabletopDisplay = (globalScope, session, {
       });
     }
 
+    elements.activeConditions.closest(".tabletop-conditions")?.classList.toggle("is-empty", !tags.length);
     if (!tags.length) {
       const empty =
         document.createElement("p");
@@ -1007,7 +1064,7 @@ const createTabletopDisplay = (globalScope, session, {
         "tabletop-condition-empty";
 
       empty.textContent =
-        "目前沒有標記狀態或危害。";
+        "未標記";
 
       elements.activeConditions
         .replaceChildren(empty);
@@ -1393,6 +1450,8 @@ const createTabletopDisplay = (globalScope, session, {
             "tabletop-passive-perception"
           ),
 
+        overviewWarnings: document.getElementById("tabletop-overview-warnings"),
+
         overviewRuleSection:
           document.getElementById(
             "tabletop-overview-rule-summary-section"
@@ -1414,6 +1473,11 @@ const createTabletopDisplay = (globalScope, session, {
           ),
 
         savingThrowNote: document.getElementById("tabletop-saving-throw-note"),
+        skillsPassive: document.getElementById("tabletop-skills-passive-perception"),
+        skillsWarnings: document.getElementById("tabletop-skills-warnings"),
+        proficiencies: document.getElementById("tabletop-proficiencies"),
+        languages: document.getElementById("tabletop-languages"),
+        tools: document.getElementById("tabletop-tools"),
 
         statEffectNote: document.getElementById("tabletop-stat-effect-note"),
 
@@ -1596,6 +1660,7 @@ const createTabletopDisplay = (globalScope, session, {
           )
       }
     );
+    elements.proficiencies?.addEventListener("toggle", renderProficiencies);
   }
 
   return {

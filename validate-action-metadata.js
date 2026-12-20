@@ -1497,6 +1497,17 @@ async function verifyContextualHints(page) {
         await new Promise(resolve => requestAnimationFrame(resolve));
         const summary = document.getElementById(panel === "actions" ? "tabletop-weapon-rule-summary" : "tabletop-spell-rule-summary");
         if (summary.textContent.includes("手穩就準") !== !activeConditions.length) throw new Error(panel + " 未同步失能狀態");
+        if (panel === "actions" && !activeConditions.length) {
+          const toggle = summary.querySelector("[data-hint-group-toggle]");
+          const list = document.getElementById(toggle?.getAttribute("aria-controls"));
+          if (!list?.hidden || toggle.getAttribute("aria-expanded") !== "false") throw new Error("多筆攻擊提示應先顯示摘要");
+          toggle.click();
+          if (list.hidden || !list.innerText.includes("摔絆") || !list.innerText.includes("撤步")) throw new Error("展開後應保留靈巧打擊完整說明");
+          toggle.click();
+        }
+        if (panel === "actions" && activeConditions.length && !summary.querySelector('[data-condition-hint="stunned"]')?.getClientRects().length) {
+          throw new Error("收合攻擊提示時仍應看見震懾警告");
+        }
       }
     }
     setup("monk");
@@ -2052,12 +2063,12 @@ async function verifySharedActionResolution(browser, url) {
       await page.locator('[data-weapon-switch="main"]').filter({ hasText: name }).waitFor();
     };
     await equip("匕首");
-    assert.deepEqual(await weaponButtons.allTextContents(), ["攻擊"]);
+    assert.deepEqual(await weaponButtons.allTextContents(), ["攻擊結算"]);
     await weaponButtons.click();
     await rolls.getByText(/^武器攻擊命中$/u).first().waitFor();
     await closeRoll();
     await equip("短矛");
-    assert.deepEqual(await weaponButtons.allTextContents(), ["近戰", "投擲"]);
+    assert.deepEqual(await weaponButtons.allTextContents(), ["近戰結算", "投擲結算"]);
     for (const [text, mode, die] of [["近戰", "近戰", "1d8"], ["投擲", "遠程", "1d6"]]) {
       await weaponButtons.filter({ hasText: text }).click();
       await rolls.getByText(new RegExp(mode + "武器攻擊命中", "u")).first().waitFor();
@@ -2490,11 +2501,11 @@ async function verifyEquipmentLoadout(browser, url) {
       const mastery = await mainCard.locator(".tabletop-weapon-mastery").boundingBox();
       const resolve = await mainCard.locator("[data-weapon-resolution]").boundingBox();
       const fontSize = await mainCard.locator("[data-weapon-resolution]").evaluate(button => parseFloat(getComputedStyle(button).fontSize));
-      assert.ok(Math.abs(resolve.width - 4 * fontSize) < 1, "inline attack is four characters wide");
+      assert.ok(Math.abs(resolve.width - 6 * fontSize) < 1 && resolve.height >= 44, "four-character attack button has room for padding and a usable touch target");
       assert.ok(mastery.y < resolve.y + resolve.height && resolve.y < mastery.y + mastery.height, `mastery and attack share a row at ${width}px`);
       const footer = await mainCard.locator(".tabletop-weapon-footer").boundingBox();
       compactWidth ??= resolve.width;
-      assert.ok(resolve.width <= 64 && Math.abs(resolve.width - compactWidth) < 1, "inline attack stays compact");
+      assert.ok(resolve.width <= 96 && Math.abs(resolve.width - compactWidth) < 1, "inline attack stays compact");
       assert.ok(Math.abs(resolve.x + resolve.width - footer.x - footer.width) < 1, "inline attack aligns right");
     }
     await page.setViewportSize(viewport);
@@ -2510,7 +2521,7 @@ async function verifyEquipmentLoadout(browser, url) {
       && Math.abs(thrown.x + thrown.width - footerBox.x - footerBox.width) < 1, "wrapped controls share the full row");
     await magicNumbers({ mainHand: "短矛", offHand: "盾牌", "atk-main-note": longNote,
       ...inventoryOf({ uid: "spear", itemId: "短矛", quantity: 1 }, { uid: "shield", itemId: "盾牌", quantity: 1 }) });
-    const singleAttack = mainCard.getByText("攻擊", { exact: true });
+    const singleAttack = mainCard.getByText("攻擊結算", { exact: true });
     const singleBox = await singleAttack.boundingBox();
     assert.ok(singleBox.y >= noteBox.y + noteBox.height && Math.abs(singleBox.width - footerBox.width) < 1,
       "one-handed spear uses one full-width attack below a long note");
@@ -2531,6 +2542,10 @@ async function verifyEquipmentLoadout(browser, url) {
       { uid: "spare", itemId: "箭矢", quantity: 3, in: "quiver", magic: { id: "ammunition-plus", bonus: 1 } },
       { uid: "bolts", itemId: "弩矢", quantity: 5 }) }]);
     const ammoLine = page.locator("#tabletop-panel-actions .tabletop-weapon-ammo");
+    await mainCard.getByText("單擲命中或攻擊結算扣 1 枚", { exact: true }).waitFor();
+    assert.deepEqual(await mainCard.locator("dt:visible").allInnerTexts(), ["換武器", "單擲命中", "單擲傷害"]);
+    assert.deepEqual(await mainCard.locator("button[aria-describedby^=tabletop-weapon-cost-]").evaluateAll(buttons =>
+      buttons.map(button => button.getAttribute("aria-label"))), ["擲主手 長弓命中", "主手長弓攻擊結算"]);
     const bowHit = () => page.evaluate(() => document.querySelector('#tabletop-panel-actions [aria-label="擲主手 長弓命中"]').textContent);
     const fireBow = () => page.evaluate(() => document.querySelector('#tabletop-panel-actions [aria-label="擲主手 長弓命中"]').click());
     const waitForToast = pattern => page.locator("#app-toast .app-toast__message").filter({ hasText: pattern }).last().waitFor();
@@ -5188,6 +5203,27 @@ async function verifyFavoriteActions(browser, url) {
     await page.evaluate(() => applyStateObject({ class: "fighter", level: "5", hp: "1", race: "human", background: "soldier" }));
     await useActions(page);
     assert.equal(await tab(page, "favorites").isVisible(), false);
+    const basicToggle = page.locator("#tabletop-basic-toggle");
+    await basicToggle.click();
+    const attackOption = page.locator('#tabletop-basic-options [data-action-option-key="attack"]');
+    assert.equal(await attackOption.locator("span").first().innerText(), "攻擊規則");
+    await attackOption.focus();
+    await page.keyboard.press("Enter");
+    const quickFavorite = page.locator("#tabletop-action-panel-action .tabletop-action-favorite");
+    await page.keyboard.press("Tab");
+    assert.equal(await quickFavorite.evaluate(item => item === document.activeElement), true);
+    assert.equal(await quickFavorite.innerText(), "加入常用");
+    await page.keyboard.press("Enter");
+    await quickFavorite.filter({ hasText: "從常用移除" }).waitFor();
+    assert.equal(await quickFavorite.evaluate(item => item === document.activeElement), true);
+    assert.deepEqual(await page.evaluate(() => TabletopMode.getTabletopActionPreferences().favorites), [attack]);
+    await tab(page, "favorites").click();
+    await panel(page).locator(`[data-action-option-key="${attack}"]`).click();
+    await panel(page).locator(".tabletop-action-favorite").click();
+    assert.equal(await tab(page, "favorites").isVisible(), false);
+    assert.equal(await tab(page, "action").evaluate(item => item === document.activeElement), true);
+    assert.equal(await page.evaluate(() => TabletopMode.getTabletopActionPreferences().favorites), undefined);
+    await basicToggle.click();
     await manage(page);
     await button(page, "攻擊：加入常用").click();
     await finish(page);
@@ -5331,7 +5367,7 @@ async function verifyMergedActionUi(browser, url) {
       assert.equal(await page.locator(`#tabletop-action-panel-${mode} .tabletop-action-context strong`).count(), 0, `${mode} omits the timing heading`);
     }
     await page.locator("#tabletop-action-tab-action").click();
-    assert.equal(await page.locator("#tabletop-action-panel-action .tabletop-action-context").innerText(), "點擊[基本動作]按鈕可展開／收合，角色能力的使用時機與次數限制請參照各項說明。");
+    assert.equal(await page.locator("#tabletop-action-panel-action .tabletop-action-context").innerText(), "展開基本動作，點選能力查看使用時機與次數。");
     const coverCopy = "半掩蔽：AC 與敏捷豁免獲得 +2，例如躲在齊腰高的矮牆後，或有其他生物擋在前方。\n\n四分之三掩蔽：AC 與敏捷豁免獲得 +5，例如躲在城牆射箭孔或粗大樹幹後方。\n\n全掩蔽：視線完全看不到，通常無法被指定為目標。";
     const natural20Copy = "攻擊骰子出 20 必中，造成重擊。\n傷害骰擲兩次，固定加值只加一次。\n\n例如長劍一般傷害為 1d8＋3\n重擊傷害則是 2d8＋3\n額外傷害骰（如至聖斬）也會加倍";
     const hideCopy = "進行一次敏捷（隱匿）檢定，難度 15，嘗試避開其他生物的注意。";
@@ -5349,7 +5385,7 @@ async function verifyMergedActionUi(browser, url) {
       assert.equal(await page.locator("#tabletop-basic-toggle").getAttribute("aria-expanded"), "false");
       assert.equal(await natural20.locator("span").first().innerText(), "擲出２０", "natural 20 is available while basic actions are collapsed");
       await assertRuleTag(natural20);
-      const actionOrder = () => page.locator("#tabletop-action-panel-action .tabletop-action-options button:not(.tabletop-action-ghost)")
+      const actionOrder = () => page.locator("#tabletop-action-panel-action .tabletop-action-options .tabletop-action-option:not(.tabletop-action-ghost)")
         .evaluateAll(buttons => buttons.map(button => button.dataset.actionOptionKey || button.id));
       assert.deepEqual((await actionOrder()).slice(0, 2), ["tabletop-basic-toggle", "natural-20"], "collapsed natural 20 follows basic actions");
       assert.equal(await natural20.evaluate(el => {
@@ -5379,7 +5415,7 @@ async function verifyMergedActionUi(browser, url) {
       const cover = page.locator('#tabletop-action-panel-movement [data-action-option-key="cover"]');
       assert.equal(await cover.locator("span").first().innerText(), "掩蔽");
       await assertRuleTag(cover);
-      assert.deepEqual(await page.locator("#tabletop-action-panel-movement .tabletop-action-options button")
+      assert.deepEqual(await page.locator("#tabletop-action-panel-movement .tabletop-action-options .tabletop-action-option")
         .evaluateAll(buttons => buttons.slice(0, 2).map(button => button.dataset.actionOptionKey)), ["cover", "climbing"], "cover immediately precedes climbing");
       await cover.focus();
       await page.keyboard.press("Enter");
@@ -5404,7 +5440,20 @@ async function verifyMergedActionUi(browser, url) {
     assert.equal(await basics.count(), 15);
     assert.equal(await toggle.locator("span").first().textContent(), "收合");
     await page.locator('#tabletop-basic-options [data-action-option-key="attack"]').click();
-    assert.match(await page.locator("#tabletop-action-panel-action .tabletop-action-description").innerText(), /攻擊/);
+    assert.match(await page.locator("#tabletop-action-panel-action .tabletop-action-description").innerText(), /攻擊規則/);
+    await page.waitForFunction(() => !document.querySelector(".tabletop-action-options").getAnimations({ subtree: true }).length);
+    for (const [width, columns] of [[320, 2], [390, 3], [1280, 4]]) {
+      await page.setViewportSize({ width, height: 800 });
+      assert.equal(await page.locator("#tabletop-action-panel-action .tabletop-action-options").evaluate((list, columns) => {
+        const buttons = Array.from(list.querySelectorAll(".tabletop-action-option"));
+        const active = list.querySelector(".is-selected").getBoundingClientRect();
+        const row = buttons.filter(button => Math.abs(button.getBoundingClientRect().top - active.top) < 1);
+        const detail = list.querySelector(".tabletop-action-description").getBoundingClientRect();
+        const next = buttons[buttons.indexOf(row[row.length - 1]) + 1].getBoundingClientRect();
+        return row.length === columns && detail.top >= active.bottom && detail.top - active.bottom <= 12
+          && detail.bottom <= next.top && Math.abs(detail.width - list.clientWidth) < 1;
+      }, columns), true, `action details follow a complete row at ${width}px`);
+    }
     await page.locator("#tabletop-action-tab-bonus").click();
     await page.locator("#tabletop-action-tab-action").click();
     assert.equal(await basics.count(), 15);
@@ -6474,7 +6523,7 @@ async function verifyCustomSpellUi(browser, url) {
     assert.deepEqual(await slotsChecked(), [0, 1], "upcast spends the chosen higher slot");
     assert.equal(await page.evaluate(() => TabletopMode.getConcentrationSpellId()), spell.spellId);
     assert.deepEqual(await page.evaluate(() => TabletopMode.getEndedConcentrations().map(entry => entry.spellId)), ["detect-magic"]);
-    await page.locator("#tabletop-panel-spells .tabletop-concentration", { hasText: `專注：${spell.nameZh}` }).waitFor();
+    await page.locator("#tabletop-mode .tabletop-concentration:visible", { hasText: `專注：${spell.nameZh}` }).waitFor();
     assert.equal(await page.evaluate(() => collectStateObject().concentrationSpellId), spell.spellId, "autosave keeps custom concentration");
     assert.equal(await page.evaluate(() => Object.hasOwn(collectShareState(), "concentrationSpellId")), false, "share omits concentration");
     await customCards.click();

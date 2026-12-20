@@ -526,6 +526,66 @@ function printProblems(problems, mark) {
   }
 }
 
+// 生命值表單在總覽、跨頁浮窗和左欄間移動。實際切換並輸入數字，確認只保有一份狀態。
+async function verifyTabletopVitals(page) {
+  const amount = page.locator("#tabletop-life-amount");
+  const glance = page.locator("#tabletop-glance");
+  const hp = () => page.evaluate(() => TabletopMode.getLifeStatus().currentHp);
+  const size = async (width, height) => {
+    await page.setViewportSize({ width, height });
+    await settle(page);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `跑團 ${width}px 不橫向溢出`);
+  };
+  await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("overview"); });
+  await size(320, 568);
+  const initial = await hp();
+  assert.ok(initial > 3);
+  const damage = page.locator("#tabletop-life-form button[value=damage]");
+  const first = await damage.boundingBox();
+  assert.ok(first.y >= 0 && first.y + first.height <= 568, "手機不用捲動就能記錄傷害");
+  const portrait = page.locator("#tabletop-avatar-visibility-toggle");
+  await portrait.click();
+  await settle(page);
+  assert.ok((await damage.boundingBox()).width >= 44, "小手機展開角色圖片仍保留操作寬度");
+  await portrait.click();
+  await page.locator("#utility-menu-toggle").click();
+  await page.locator("#tabletop-tab-skills").click();
+  await settle(page);
+  assert.equal(await page.locator("#utility-menu-toggle").getAttribute("aria-expanded"), "false");
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await settle(page);
+  const tabs = await page.locator(".tabletop-primary-tabs").boundingBox();
+  const bar = await glance.boundingBox();
+  assert.ok(tabs.y >= 0 && tabs.y + tabs.height <= bar.y && bar.y + bar.height < 180, "向下捲動仍可直接操作分頁與戰況");
+  await glance.click();
+  await amount.fill("3");
+  await amount.press("Escape");
+  assert.equal(await glance.getAttribute("aria-expanded"), "false");
+  assert.equal(await glance.evaluate(el => el === document.activeElement), true);
+  await glance.click();
+  await size(1080, 720);
+  const left = await page.locator("#tabletop-side").boundingBox();
+  const right = await page.locator(".tabletop-sheet").boundingBox();
+  assert.ok(left.x + left.width <= right.x && left.y >= 0 && left.y + left.height <= 720, "桌機戰況欄與主要內容分開");
+  assert.equal(await glance.isVisible(), false);
+  assert.equal(await amount.inputValue(), "3");
+  await damage.click();
+  assert.equal(await hp(), initial - 3);
+  await page.locator("#tabletop-tab-actions").click();
+  await size(667, 320);
+  assert.ok((await glance.innerText()).includes(`HP ${initial - 3}／`));
+  await glance.click();
+  const popover = await page.locator("#tabletop-vitals").boundingBox();
+  assert.ok(popover.y + popover.height <= 320, "橫放時浮窗底部仍在畫面內");
+  await page.locator("#tabletop-undo").click();
+  assert.equal(await hp(), initial);
+  await page.locator("#tabletop-tab-overview").click();
+  assert.equal(await page.locator("#tabletop-panel-overview #tabletop-life-amount").isVisible(), true);
+  await page.evaluate(() => TabletopMode.setMode("sheet"));
+  assert.equal(await page.locator(".tabletop-primary-tabs").isVisible(), false);
+  assert.equal(await page.locator("#sheet-tabs-row #dice-roller-fab").count(), 0);
+}
+
 async function main() {
   const started = Date.now();
   const server = await startServer();
@@ -566,6 +626,10 @@ async function main() {
             }
           }
           if (!extreme) problems.push(...await compareOriginViews(page, width));
+          if (!extreme && width === 375) {
+            await loadCharacter(page, url, state, { name, extreme, spells });
+            await verifyTabletopVitals(page);
+          }
         } finally { await page.close(); }
       }
     }

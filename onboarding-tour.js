@@ -280,7 +280,11 @@
           rollSelector: "#tabletop-initiative",
           // Example values exist only in TabletopMode memory, so closing or
           // reloading the page always falls back to the character's own data.
-          beforePosition: () => window.TabletopMode.setOnboardingKeyStatPreview(true),
+          beforePosition: () => {
+            // 寬版戰況欄獨立捲動，先把先攻與速度帶回可見範圍。
+            document.getElementById("tabletop-side").scrollTop = 0;
+            window.TabletopMode.setOnboardingKeyStatPreview(true);
+          },
           // With dice already on, show the clickable initiative right away;
           // otherwise wait for the link so it pulses together with the dice button.
           afterPresent: () => this.pulseTourInitiative(),
@@ -443,6 +447,7 @@
       this.overlay.classList.add("onboarding-resource-step");
       // Short pages cannot otherwise scroll the rows to the top on phones.
       if (window.matchMedia("(max-width: 600px)").matches) {
+        this.setAppBarHidden(true);
         const spacer = document.createElement("div");
         spacer.setAttribute("aria-hidden", "true");
         spacer.style.height = `${window.innerHeight}px`;
@@ -452,6 +457,7 @@
     }
 
     cleanupTabletopResourceStep() {
+      if (this.tabletopResourceSpacer) this.setAppBarHidden(false);
       this.tabletopResourceSpacer?.remove();
       this.tabletopResourceSpacer = null;
       this.overlay.classList.remove("onboarding-resource-step");
@@ -836,6 +842,7 @@
         panel: window.TabletopMode.getPanel(),
         scrollX: window.scrollX,
         scrollY: window.scrollY,
+        sideScrollTop: document.getElementById("tabletop-side").scrollTop,
         focus: document.activeElement
       } : null;
       this.overlay.dataset.tourKind = kind;
@@ -861,6 +868,7 @@
       } : null;
       this.active = true;
       this.isTransitioning = false;
+      document.documentElement.classList.toggle("onboarding-tabletop", kind === "tabletop");
       if (kind === "sheet") {
         this.captureSpellPreviewState();
         this.captureSearchState();
@@ -1197,6 +1205,7 @@
       this.cleanupTabletopResourceStep();
       this.closeTabletopActionPreview();
       this.setAppBarHidden(false);
+      document.documentElement.classList.remove("onboarding-tabletop");
       this.resetHighlightState();
       this.active = false;
       this.isTransitioning = false;
@@ -1236,6 +1245,7 @@
         this.tabletopViewSnapshot = null;
         window.TabletopMode.setPanel(completed ? "overview" : snapshot.panel, { persist: false, restoreScroll: false });
         window.TabletopMode.setMode(completed ? "tabletop" : snapshot.mode, { restoreScroll: false });
+        document.getElementById("tabletop-side").scrollTop = completed ? 0 : snapshot.sideScrollTop;
         window.scrollTo(completed ? 0 : snapshot.scrollX, completed ? 0 : snapshot.scrollY);
         const originalFocus = snapshot.focus;
         const focus = completed ? document.getElementById("tabletop-tab-overview")

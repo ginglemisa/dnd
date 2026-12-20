@@ -606,9 +606,10 @@
     } else {
       description.textContent = displayValue;
     }
-    item.append(createElement("dt", "", term), description);
+    const rollButton = description.querySelector("button:enabled");
+    item.append(createElement("dt", "", rollButton ? "單擲" + term : term), description);
     list.appendChild(item);
-    return item;
+    return rollButton;
   }
 
   // 更換武器視窗：主手／副手下拉複製裝備頁的 #mainHand／#offHand（選項依物品欄、雙手佔用等規則由 index.html 產生），
@@ -736,7 +737,7 @@
       if (pactNote) pactNote.hidden = !fields.some(field => field.toggles.some(({ config, row }) => config.key === "pact" && !row.hidden));
       note.textContent = globalScope.isWeaponAttackAutomationEnabled?.() === false
         ? "武器攻擊自動化已關閉，更換裝備不會更新攻擊欄位。"
-        : "更換後立即套用，與裝備頁的主手、副手相同。";
+        : "更換後立即套用，與裝備頁的主手、副手相同。若選單不符需求，可關閉武器攻擊自動化自行填寫。";
     }
     sync();
     // 疊在上面的確認視窗（例如雙手武器卸下盾牌）關閉後焦點回到下拉，這時重新複製結果。
@@ -766,11 +767,11 @@
     button.setAttribute("aria-label", `${weapon.label}${weapon.name ? ` ${weapon.name}` : "未裝備"}，更換武器`);
     button.addEventListener("click", () => openWeaponSwitchDialog(button));
     description.appendChild(button);
-    item.append(createElement("dt", "", "名稱"), description);
+    item.append(createElement("dt", "", "換武器"), description);
     list.appendChild(item);
   }
 
-  function appendWeaponResolutionControls(footer, weapon) {
+  function appendWeaponResolutionControls(footer, weapon, ammoCost) {
     const equipped = getEquippedWeapon(weapon.hand);
     const kind = globalScope.isUnarmedHandChoice?.(globalScope.getEquipmentRuleName?.(equipped)) ? "unarmed" : "weapon";
     const base = getResolutionAttack({ kind, hand: weapon.hand });
@@ -784,10 +785,14 @@
     for (const mode of split ? base.modes : [base.mode]) {
       const text = split ? (mode === "ranged" ? "投擲" : "近戰") : "攻擊";
       const attackLabel = split ? text + "攻擊" : text;
-      const button = createElement("button", "tabletop-compact-button", text);
+      const button = createElement("button", "tabletop-compact-button tabletop-primary-button", text + "結算");
       button.type = "button";
       button.dataset.weaponResolution = weapon.hand;
-      button.setAttribute("aria-label", `${weapon.label}${weapon.name || ""}${attackLabel}`);
+      button.setAttribute("aria-label", `${weapon.label}${weapon.name || ""}${text}結算`);
+      if (ammoCost && mode !== "melee") {
+        ammoCost.textContent += (ammoCost.textContent ? "或" : "") + button.textContent;
+        button.setAttribute("aria-describedby", ammoCost.id);
+      }
       button.addEventListener("click", () => void requestActionResolutionUse({
         key: `weapon:${weapon.hand}`,
         label: `${weapon.label}${weapon.name || ""}・${attackLabel}`,
@@ -808,10 +813,9 @@
 
     const list = createElement("dl", "weapon-attack-fields tabletop-weapon-fields");
     appendWeaponNameField(list, weapon);
-    appendDefinition(list, "命中", weapon.hit, "hit", `${weapon.label}${weapon.name ? ` ${weapon.name}` : ""}`,
+    const hitRoll = appendDefinition(list, "命中", weapon.hit, "hit", `${weapon.label}${weapon.name ? ` ${weapon.name}` : ""}`,
       () => spendAttackAmmo({ kind: "attack", attack: "weapon", hand: weapon.hand }));
     appendDefinition(list, "傷害", weapon.damage, "damage", `${weapon.label}${weapon.name ? ` ${weapon.name}` : ""}`);
-    list.querySelectorAll("dt").forEach(term => term.classList.add("sr-only"));
     section.appendChild(list);
 
     const footer = createElement("div", "tabletop-weapon-footer");
@@ -841,12 +845,20 @@
       }
     }
     if (weapon.unarmedSource) details.append(createElement("span", "tabletop-weapon-unarmed-source", `徒手攻擊：${weapon.unarmedSource}`));
+    let ammoCost;
     if (weapon.ammo) {
       const { label, quantity, type } = weapon.ammo;
       details.append(createElement("span", "tabletop-weapon-ammo", label ? `${label} 剩 ${quantity}` : `需要${type}`));
+      ammoCost = createElement("span", "tabletop-weapon-cost", hitRoll ? "單擲命中" : "");
+      ammoCost.id = "tabletop-weapon-cost-" + weapon.hand;
+      hitRoll?.setAttribute("aria-describedby", ammoCost.id);
     }
     if (details.childElementCount) footer.append(details);
-    appendWeaponResolutionControls(footer, weapon);
+    appendWeaponResolutionControls(footer, weapon, ammoCost);
+    if (ammoCost?.textContent) {
+      ammoCost.append("扣 1 枚");
+      details.append(ammoCost);
+    }
     if (weapon.magicNotes.length) footer.append(createElement("span", "tabletop-weapon-magic-note", weapon.magicNotes.join("")));
     if (footer.childElementCount) section.append(footer);
     const turnNote = globalScope.buildTurnWeaponNote?.(weapon.hand, weapon.masteries, weapon.attackDetails,
@@ -864,7 +876,7 @@
     if (canShowSecondaryWeapon()) weapons.push(getWeaponData("off"));
     if (!weapons.some(hasWeaponData)) {
       const empty = createElement("div", "tabletop-empty-state");
-      empty.textContent = "尚未裝備武器，若下拉選單不符需求，可關閉武器攻擊自動化自行填寫。";
+      empty.textContent = "尚未裝備武器";
       const choose = createElement("button", "tabletop-compact-button", "選擇武器");
       choose.type = "button";
       choose.dataset.weaponSwitch = "none";
@@ -927,11 +939,11 @@
     const hints = currentWeaponHints(globalScope.TabletopMode.getWeaponHintEntries(), hands);
     // 這兩個專長有裝備或變形條件。完整內容包提供提示時沿用顯示條件，只列該版本的說明。
     const conditional = new Set(["兇蠻打手", "巨武器戰鬥"]);
-    const entries = hints.filter(entry => !conditional.has(entry.featId)).map(entry => [entry.label, entry.detail]);
+    const entries = hints.filter(entry => !conditional.has(entry.featId));
     function addFeatHint(id, label, detail) {
       const authored = hints.filter(entry => entry.featId === id);
-      if (authored.length) entries.push(...authored.map(entry => [entry.label, entry.detail]));
-      else entries.push([label, detail]);
+      if (authored.length) entries.push(...authored);
+      else entries.push({ label, detail });
     }
     // 荒野形態中暫時不顯示受訓善戰（使用者決定，只影響顯示，不論是否持用武器）。
     if (hasSelectedFeat("兇蠻打手") && !form) {
@@ -951,25 +963,47 @@
   }
 
   function renderWeaponRules() {
-    if (!elements.weaponRuleSection || !elements.weaponRuleSummary) return;
-    const entries = getWeaponRuleEntries().map(([label, detail]) => ({ label, detail }))
-      .concat(globalScope.TabletopMode.getConditionRuleEntries("actions"));
-    elements.weaponRuleSection.hidden = entries.length === 0;
-    elements.weaponRuleSummary.replaceChildren(...entries.map(globalScope.TabletopMode.createRuleSummaryItem));
+    const entries = getWeaponRuleEntries().concat(globalScope.TabletopMode.getConditionRuleEntries("actions"));
+    renderTabletopRuleHints(elements.weaponRuleSection, elements.weaponRuleSummary, entries,
+      "攻擊提示", globalScope.TabletopMode.createRuleSummaryItem);
   }
 
-  function createActionDescription(option, prompt) {
+  // 同一能力出現在多個分類（如吟遊詩人激勵）時，沿用原始分類的常用捷徑。
+  function getFavoriteKey(option, managingFavorites) {
+    return !managingFavorites && option.originalMode
+      ? getOfficialHiddenKey(option.originalMode, option.key) : option.preferenceKey;
+  }
+
+  function toggleFavorite(key, removeOnly) {
+    const keys = getActionPreferences().favorites || [];
+    const next = removeOnly || keys.includes(key) ? keys.filter(item => item !== key) : [...keys, key];
+    if (globalScope.TabletopMode.setTabletopFavorites(next)) return next;
+    globalScope.AppDialog?.notify("無法儲存常用清單。", { tone: "error" });
+    return null;
+  }
+
+  function createActionDescription(option, mode) {
     const description = createElement("div", "tabletop-action-description");
     description.setAttribute("role", "status");
     description.setAttribute("aria-live", "polite");
-    if (!option) {
-      description.appendChild(createElement("p", "tabletop-action-description__prompt", prompt));
-      return description;
-    }
 
     const heading = createElement("div", "tabletop-action-description__heading");
-    heading.appendChild(createElement("strong", "", option.label));
+    const title = option.key === "attack" ? "攻擊規則" : option.label;
+    heading.appendChild(createElement("strong", "", title));
     if (option.source) heading.appendChild(createElement("span", "tabletop-source-tag", option.source));
+    const key = getFavoriteKey(option, mode === "favorites");
+    const included = getActionPreferences().favorites?.includes(key);
+    const favorite = createElement("button", "tabletop-compact-button tabletop-action-favorite", included ? "從常用移除" : "加入常用");
+    favorite.type = "button";
+    favorite.setAttribute("aria-label", favorite.textContent + "「" + title + "」");
+    favorite.addEventListener("click", () => {
+      if (!toggleFavorite(key, mode === "favorites")) return;
+      // 常用頁刪除後這一列會消失，最後一筆則回到動作頁。
+      if (mode === "favorites") {
+        elements.tabs.find(tab => tab.getAttribute("aria-selected") === "true")?.focus();
+      }
+    });
+    heading.appendChild(favorite);
     const copy = createElement("div", "tabletop-action-description__copy");
     if (option.key === "drink-potion") {
       const description = String(option.description || "");
@@ -2758,9 +2792,7 @@
         }
 
         const actions = createElement("div", "tabletop-action-manager__row-actions");
-        // 例如吟遊詩人激勵也出現在動作頁，兩個入口共用原本附贈頁的捷徑與時機標示。
-        const favoriteKey = !managingFavorites && option.originalMode
-          ? getOfficialHiddenKey(option.originalMode, option.key) : option.preferenceKey;
+        const favoriteKey = getFavoriteKey(option, managingFavorites);
         const favorite = createElement("button", "tabletop-compact-button");
         favorite.type = "button";
         const updateFavoriteButton = included => {
@@ -2770,13 +2802,8 @@
         };
         updateFavoriteButton(preferences.favorites?.includes(favoriteKey) || false);
         favorite.addEventListener("click", () => {
-          const keys = getActionPreferences().favorites || [];
-          const next = managingFavorites || keys.includes(favoriteKey)
-            ? keys.filter(key => key !== favoriteKey) : [...keys, favoriteKey];
-          if (!globalScope.TabletopMode.setTabletopFavorites(next)) {
-            globalScope.AppDialog?.notify("無法儲存常用清單。", { tone: "error" });
-            return;
-          }
+          const next = toggleFavorite(favoriteKey, managingFavorites);
+          if (!next) return;
           if (managingFavorites) {
             const index = optionSet.all.indexOf(option);
             renderActionManagerContent(container, mode);
@@ -2983,11 +3010,9 @@
     const restoreToggle = focusToggle || focused?.classList.contains("tabletop-basic-toggle");
     finishDisclosureMotion?.();
     const meta = mode === "action" ? {
-      summary: "點擊[基本動作]按鈕可展開／收合，角色能力的使用時機與次數限制請參照各項說明。",
-      prompt: "請選擇一項行動查看說明。"
+      summary: "展開基本動作，點選能力查看使用時機與次數。"
     } : mode === "favorites" ? {
-      summary: "按鈕下方顯示原本的行動分類。",
-      prompt: "請選擇一項常用行動查看說明。"
+      summary: "按鈕下方顯示原本的行動分類。"
     } : api.getModeMeta(mode);
     const options = getModeOptionSet(mode).visible;
     if (!meta) return;
@@ -3017,7 +3042,7 @@
       if (option.inBasicGroup) button.dataset.basicAction = "true";
       button.setAttribute("aria-pressed", String(key === selectedKey));
       if (key === selectedKey) button.classList.add("is-selected");
-      let buttonLabel = api.getButtonLabel(option);
+      let buttonLabel = option.key === "attack" ? "攻擊規則" : api.getButtonLabel(option);
       if (option.source === "職業" || option.source === "種族") buttonLabel = OPTION_BUTTON_LABELS[buttonLabel] || buttonLabel;
       button.appendChild(createElement("span", "", option.source === "職業"
         ? buttonLabel.replace(/（[^（）]+子職）$/u, "") : buttonLabel));
@@ -3042,6 +3067,12 @@
       button.addEventListener("click", () => {
         selectedOptionKeys.set(mode, key);
         renderActionPanel(mode);
+        const description = panel.querySelector(".tabletop-action-description");
+        const active = panel.querySelector(".tabletop-action-option.is-selected");
+        if (active && description && (active.getBoundingClientRect().top < 0 ||
+          description.getBoundingClientRect().top > globalScope.innerHeight - 120)) {
+          active.scrollIntoView({ block: "center" });
+        }
       });
       return button;
     }
@@ -3080,9 +3111,12 @@
       optionList.appendChild(createElement("p", "tabletop-action-options__empty", mode === "favorites"
         ? "目前沒有可顯示的常用按鈕。" : "目前分類的按鈕都已隱藏，可從「管理」恢復。"));
     }
-    layout.append(optionList, createActionDescription(selected, meta.prompt));
+    // 說明緊接在選項之後，讓鍵盤可直接操作。CSS 把同列其餘選項補齊。
+    if (selected) optionList.querySelector(".is-selected").after(createActionDescription(selected, mode));
+    layout.append(optionList);
     panel.replaceChildren(context, layout);
     if (restoreToggle) panel.querySelector(".tabletop-basic-toggle")?.focus({ preventScroll: true });
+    else if (focused?.classList.contains("tabletop-action-favorite")) panel.querySelector(".tabletop-action-favorite")?.focus({ preventScroll: true });
     else if (focused?.classList.contains("tabletop-state-benefit-use")) panel.querySelector(".tabletop-state-benefit-use")?.focus({ preventScroll: true });
     else if (focusKey) Array.from(optionList.querySelectorAll("[data-action-option-key]"))
       .find(button => button.dataset.actionOptionKey === focusKey)?.focus({ preventScroll: true });

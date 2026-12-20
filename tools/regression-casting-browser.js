@@ -327,6 +327,7 @@ async function verifyRelentlessHunterDamage(page) {
   // 固定總等級為 20，以兼職遊俠的等級判斷。變身後仍沿用同一份專注與受傷流程。
   const prepare = (level, spellId, shape = false) => page.evaluate(({ level, spellId, shape }) => {
     applyStateObject({ class: "druid", level: String(20 - level), hp: "40", con: "14", wis: "16",
+      "auto-calculate-key-stats-toggle": false, "save-con": "+2",
       __multiclass: { enabled: true, classes: [{ classId: "ranger", level }] } });
     TabletopMode.setMode("tabletop");
     TabletopMode.setPanel("overview");
@@ -352,6 +353,29 @@ async function verifyRelentlessHunterDamage(page) {
   await prepare(13, "bless");
   assert.match(await damage(24), /體質豁免，難度 12/u);
   const history = () => page.evaluate(() => dndStorage.getItem("dnd.diceRollHistory.v1"));
+  const concentration = page.locator("#tabletop-concentration-overview");
+  const spellName = await page.evaluate(() => SpellCatalog.getSpell("bless").nameZh);
+  const detail = concentration.getByRole("button", { name: `查看${spellName}說明`, exact: true });
+  const save = concentration.getByRole("button", { name: `擲${spellName}專注體質豁免`, exact: true });
+  const inspect = async () => {
+    const initial = await history();
+    await detail.click();
+    const dialog = page.getByRole("dialog", { name: spellName, exact: true });
+    await dialog.getByRole("button", { name: "關閉", exact: true }).click();
+    await dialog.waitFor({ state: "hidden" });
+    assert.equal(await history(), initial, "查看專注法術不擲骰");
+  };
+  await inspect();
+  assert.equal(await save.innerText(), "擲體質豁免");
+  await save.click();
+  const [rolled] = JSON.parse(await history());
+  assert.equal(rolled.label, `${spellName}專注體質豁免`);
+  assert.equal(rolled.expression, "1d20+2");
+  assert.deepEqual(await status(), [16, 0, "bless"], "擲完仍由玩家判定是否停止專注");
+  await page.evaluate(() => DiceRoller.setEnabled(false));
+  await save.waitFor({ state: "hidden" });
+  await inspect();
+  assert.match(await page.locator("#tabletop-live-status").innerText(), /體質豁免，難度 12/u);
   const before = await history();
   await prepare(13, "hunters-mark");
   assert.doesNotMatch(await damage(22), /豁免/u);

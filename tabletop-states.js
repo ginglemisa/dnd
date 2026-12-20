@@ -46,10 +46,10 @@
     return button;
   }
 
-  function endButton(definition, primary = false) {
+  function endButton(definition) {
     const label = definition.endLabel || "結束" + definition.label;
     const button = stateButton(label, () => globalScope.TabletopMode.endState(definition.id),
-      { primary, ariaLabel: definition.endAriaLabel || label });
+      { ariaLabel: definition.endAriaLabel || label });
     button.dataset.stateControl = definition.id;
     return button;
   }
@@ -213,7 +213,7 @@
     card.setAttribute("aria-label", active ? toggle.getAttribute("aria-label") || title : label + "未啟用");
     const head = element("div", "druid-card__head");
     const heading = element("div", "druid-card__title");
-    if (active) heading.append(element("span", "tabletop-eyebrow", label));
+    if (active && title !== label && title !== label + "中") heading.append(element("span", "tabletop-eyebrow", label));
     const name = element("h3");
     name.append(toggle);
     heading.append(name);
@@ -240,6 +240,7 @@
     if (active) {
       const resource = stateResource(definition);
       if (resource) head.append(usagePips(resource));
+      head.append(endButton(definition));
       const summary = String(definition.summary || "").split("\n").map(line => line.trim()).filter(Boolean);
       for (const item of globalScope.TabletopMode.getActiveStateChoices()) {
         if (item.state === definition.id) summary.push(item.source.label + "：" + item.choice.detail);
@@ -261,18 +262,17 @@
         }
         if (list.childElementCount) card.append(list);
       }
-      card.append(element("p", "druid-card__note tabletop-state-card__timing", activeTiming(definition)));
-      const actions = element("div", "druid-card__actions");
-      actions.append(endButton(definition, true));
-      card.append(actions);
+      const timing = element("details", "tabletop-state-card__timing");
+      const trigger = element("summary", "", "持續與結束條件");
+      trigger.setAttribute("aria-label", definition.label + "的持續與結束條件");
+      timing.append(trigger, element("p", "druid-card__note", activeTiming(definition)));
+      card.append(timing);
     } else {
       const details = mode.getStateStartDetails(id);
       if (details.resource) head.append(usagePips(details.resource));
-      const ready = element("div", "tabletop-state-card__ready");
+      head.append(startButton(definition, details));
       const hint = details.ok ? definition.startHint : details.message;
-      if (hint) ready.append(element("p", details.ok ? "druid-card__note" : "druid-card__warning", hint));
-      ready.append(startButton(definition, details));
-      card.append(ready);
+      if (hint) card.append(element("p", details.ok ? "druid-card__note" : "druid-card__warning", hint));
     }
   }
 
@@ -309,6 +309,10 @@
       const focusId = focus?.dataset.stateControl;
       const disclosureId = focus?.dataset.stateDisclosure;
       const compact = panel === "overview" ? element("div", "tabletop-state-overview__collapsed") : null;
+      // HP 或次數更新也會重畫卡片，保留原本展開的持續條件與鍵盤焦點。
+      const openTiming = compact && new Set(Array.from(mount.querySelectorAll(".tabletop-state-card__timing[open]"),
+        node => node.closest("[data-tabletop-state]").dataset.tabletopState));
+      const timingFocus = focus?.closest(".tabletop-state-card__timing")?.closest("[data-tabletop-state]").dataset.tabletopState;
       mount.replaceChildren();
       for (const definition of definitions) {
         const enabled = active.has(definition.id);
@@ -316,6 +320,13 @@
         if (panel !== "overview" && enabled) renderStrip(mount, definition, panel);
       }
       if (compact?.childElementCount) mount.prepend(compact);
+      if (compact) {
+        for (const timing of mount.querySelectorAll(".tabletop-state-card__timing")) {
+          const id = timing.closest("[data-tabletop-state]").dataset.tabletopState;
+          timing.open = openTiming.has(id);
+          if (id === timingFocus) timing.querySelector("summary").focus({ preventScroll: true });
+        }
+      }
       if (panel === "skills" || panel === "actions") {
         const save = panel === "skills";
         for (const benefit of mode.getStateBenefits(save ? "saveReroll" : "turnDamage")) {
