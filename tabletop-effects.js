@@ -113,6 +113,8 @@ const createTabletopEffects = (globalScope, session, {
   }
 
   const ACTIVE_STATE_LIMIT = 20;
+  const STATE_CHOICE_LIMIT = 20;
+  const STATE_USAGE_LIMIT = 30;
   const POLYMORPH_STATE_ID = "spell-polymorph";
   const activeStateLabels = new Map();
   const stateEndMessages = Object.freeze({
@@ -134,10 +136,10 @@ const createTabletopEffects = (globalScope, session, {
       if (typeof entry.form === "string" && entry.form.length > 0 && entry.form.length <= 100) record.form = entry.form;
       if (entry.by === "self" || entry.by === "other") record.by = entry.by;
       const choices = Object.entries(entry.choices || {}).filter(pair => pair.every(id =>
-        typeof id === "string" && id.length <= 100 && /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(id))).slice(0, 20);
+        typeof id === "string" && id.length <= 100 && /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(id))).slice(0, STATE_CHOICE_LIMIT);
       if (choices.length) record.choices = Object.fromEntries(choices);
       const used = Object.entries(entry.used || {}).filter(([key, count]) =>
-        /^[a-z0-9][a-z0-9_-]{0,59}$/i.test(key) && Number.isInteger(count) && count > 0 && count <= 20).slice(0, 30);
+        /^[a-z0-9][a-z0-9_-]{0,59}$/i.test(key) && Number.isInteger(count) && count > 0 && count <= 20).slice(0, STATE_USAGE_LIMIT);
       if (used.length) record.used = Object.fromEntries(used);
       result.push(record);
     }
@@ -153,13 +155,17 @@ const createTabletopEffects = (globalScope, session, {
       blocksCasting: isWildShapeCastingBlocked()
     });
     for (const { classId, subclassId, level } of getClassEntries({ blank: 0 })) {
-      for (const feature of globalScope.getClassFeatureRules?.(classId, subclassId) || []) {
+      const features = globalScope.getClassFeatureRules?.(classId, subclassId) || [];
+      for (const feature of features) {
         if (!feature.state || !feature.id || feature.level > level || feature.userFeature || feature.id.startsWith("user-sc-")) continue;
         const state = feature.state;
+        const benefits = features.filter(item => item.level <= level && item.stateBenefit?.state === feature.id)
+          .map(item => ({ ...item.stateBenefit, id: item.id, name: item.name,
+            temporaryHp: item.stateBenefit.temporaryHp === "level" ? level : 0 }));
         const levelOverride = field => state[field]?.reduce((current, entry) =>
           entry.level <= level && (!current || entry.level > current.level) ? entry : current, null);
         definitions.push({
-          ...state, id: feature.id, activeLabel: state.activeLabel || state.label + "中",
+          ...state, id: feature.id, activeLabel: state.activeLabel || state.label + "中", benefits,
           owner: { kind: feature.subclass ? "subclass" : "class", classId, featureId: feature.id },
           endsOn: levelOverride("endsOnByLevel")?.endsOn || state.endsOn || [],
           duration: levelOverride("durationByLevel")?.duration || state.duration,
@@ -192,8 +198,14 @@ const createTabletopEffects = (globalScope, session, {
 
   function updateActiveStateRecord(id, changes) {
     if (!getActiveStateRecord(id)) return false;
+    if (changes.used && Object.keys(changes.used).length > STATE_USAGE_LIMIT) return false;
     session.combatState.activeStates = normalizeActiveStates(session.combatState.activeStates.map(entry =>
       entry.id === id ? { ...entry, ...changes, id } : entry));
+    // 生命值復原只回復該筆受傷造成的狀態變化，保留之後另行勾選的用量。
+    if (changes.used && session.undoSnapshot) {
+      const saved = session.undoSnapshot.activeStates.find(entry => entry.id === id);
+      if (saved) saved.used = getActiveStateRecord(id).used;
+    }
     markStateChanged();
     return true;
   }
@@ -334,7 +346,14 @@ const createTabletopEffects = (globalScope, session, {
       label: getConditionData().find(condition => condition.key === item.value)?.zh || item.value,
       sources: item.sources
     }));
-    const temporaryHp = data?.temporaryHp ?? definition.start?.temporaryHp ?? 0;
+    const benefits = definition.benefits || [];
+    const temporaryHp = data?.temporaryHp ?? Math.max(definition.start?.temporaryHp || 0, ...benefits.map(item => item.temporaryHp));
+    const polymorph = getActiveStateRecord(POLYMORPH_STATE_ID);
+    const endsOwnPolymorph = concentration === "polymorph" && polymorph?.by === "self";
+    const currentHp = session.combatState.temporaryHp;
+    const hpChoice = currentHp && !endsOwnPolymorph && benefits.some(item => item.temporaryHp)
+      ? { current: currentHp, fromPolymorph: Boolean(polymorph && polymorph.choices?.["temporary-hp"] !== "replaced") }
+      : null;
     const hasGrantPreview = ["user-class", "user-subclass", "user-feat", "user-race", "user-work"].includes(definition.owner?.kind);
     const stateGrants = hasGrantPreview ? getEffectSources([id]).filter(entry => entry.state === id) : [];
     const preview = hasGrantPreview ? {
@@ -342,9 +361,9 @@ const createTabletopEffects = (globalScope, session, {
       effects: globalScope.UserContent?.formatStateGrantSummary?.(stateGrants) || []
     } : null;
     const groups = getStateChoiceGroups(id);
-    const token = JSON.stringify([id, groups, startLabel, resource?.key, resource?.label, resource?.points, resource?.remaining, resource?.cost, concentration,
-      conditions, temporaryHp, session.combatState.temporaryHp, data?.record, preview, stateGrants.map(({ source, effects }) => [source.id, effects])]);
-    return { ok: true, groups, definition, resourceOption, resource, startLabel, spellName, conditions, temporaryHp, data, preview, token };
+    const token = JSON.stringify([id, groups, benefits, startLabel, resource?.key, resource?.label, resource?.points, resource?.remaining, resource?.cost, concentration,
+      conditions, temporaryHp, currentHp, endsOwnPolymorph, hpChoice, data?.record, preview, stateGrants.map(({ source, effects }) => [source.id, effects])]);
+    return { ok: true, groups, definition, resourceOption, resource, startLabel, spellName, conditions, temporaryHp, endsOwnPolymorph, hpChoice, data, preview, token };
   }
 
   function startState(id, options = {}) {
@@ -352,27 +371,48 @@ const createTabletopEffects = (globalScope, session, {
     if (!details.ok) return { ok: false, message: details.message };
     if (options.token !== undefined && options.token !== details.token)
       return { ok: false, message: "角色狀態已變更，請重新開啟確認視窗。" };
-    const { resourceOption, startLabel, spellName, conditions, temporaryHp, data } = details;
+    const { resourceOption, startLabel, spellName, conditions, temporaryHp, hpChoice, data } = details;
+    const takeNewHp = hpChoice ? !(options.keepTemporaryHp ?? (hpChoice.current >= temporaryHp))
+      : temporaryHp > 0 && (details.endsOwnPolymorph || temporaryHp > session.combatState.temporaryHp);
+    const replaced = takeNewHp && hpChoice?.fromPolymorph
+      ? session.combatState.activeStates.find(entry => entry.id === POLYMORPH_STATE_ID) : null;
+    if (replaced && Object.keys(replaced.choices || {}).length >= STATE_CHOICE_LIMIT) {
+      return { ok: false, message: "變形術的狀態紀錄已滿，無法記錄臨時 HP 來源。" };
+    }
     const choices = {};
     for (const group of details.groups) {
       const value = options.choices?.[group.id];
       if (!group.choices.some(choice => choice.id === value)) return { ok: false, message: "請選擇「" + group.label + "」。" };
       choices[group.id] = value;
     }
+    const used = Object.create(null);
+    for (const key of options.useBenefits || []) {
+      if (!details.definition.benefits?.some(item => item.id === key && item.once)) return { ok: false, message: "目前無法使用這項能力。" };
+      used[key] = 1;
+    }
+    if (Object.keys(used).length > STATE_USAGE_LIMIT) return { ok: false, message: "這個狀態的用量紀錄已滿。" };
     const remaining = resourceOption && globalScope.TabletopActions?.consumeActionResource(resourceOption, { deferUpdate: true });
     if (resourceOption && !remaining) return { ok: false, message: "剩餘資源已變更，請重新開啟確認視窗。" };
     if (spellName) setConcentrationSpellId("", "", { silent: true });
+    // 先清掉變形術剩餘的臨時 HP，避免稍後同步狀態時連新取得的也一起清掉。
+    if (details.endsOwnPolymorph) removeStateRecord(POLYMORPH_STATE_ID);
+    // 變形術仍在，但玩家改用新來源。記在變形術上，讓新狀態先結束或存讀後也能分辨。
+    if (replaced) replaced.choices = { ...replaced.choices, "temporary-hp": "replaced" };
     if (data?.record.by === "self") setConcentrationSpellId("polymorph", "", { silent: true });
-    session.combatState.activeStates.push(data?.record || (details.groups.length ? { id, choices } : { id }));
+    session.combatState.activeStates.push(data?.record || { id, ...(details.groups.length ? { choices } : {}),
+      ...(Object.keys(used).length ? { used } : {}) });
     if (conditions.length) {
       const immune = new Set(conditions.map(item => item.id));
       updateActiveConditions(session.combatState.activeConditions.filter(key => !immune.has(key)));
     }
-    if (temporaryHp > session.combatState.temporaryHp) session.combatState.temporaryHp = temporaryHp;
+    if (takeNewHp) session.combatState.temporaryHp = temporaryHp;
     session.undoSnapshot = null;
     if (remaining?.changedControl) dispatchCanonicalCastUpdate(remaining.changedControl);
     const message = "已" + startLabel + (remaining ? "，" + remaining.label + "剩餘 " + remaining.remaining + "／" + remaining.maximum : "") + "。"
+      + (details.definition.benefits?.some(item => item.temporaryHp) ? `目前有 ${session.combatState.temporaryHp} 點臨時 HP。` : "")
+      + (details.definition.benefits || []).filter(item => used[item.id]).map(item => "已使用" + item.once.label + "。").join("")
       + (spellName ? spellName + "的專注結束。" : "")
+      + (details.endsOwnPolymorph ? "已解除變形。" : "")
       + (conditions.length ? conditions.map(item => item.label).join("、") + "已解除。" : "");
     markStateChanged(message);
     if (data?.record.by !== "self") globalScope.AppDialog?.notify(message);
@@ -384,7 +424,7 @@ const createTabletopEffects = (globalScope, session, {
     if (!record) return false;
     session.combatState.activeStates = session.combatState.activeStates.filter(entry => entry.id !== id);
     if (id === POLYMORPH_STATE_ID) {
-      session.combatState.temporaryHp = 0;
+      if (record.choices?.["temporary-hp"] !== "replaced") session.combatState.temporaryHp = 0;
       if (record.by === "self" && session.combatState.concentrationSpellId === "polymorph") setConcentrationSpellId("", "", { silent: true });
     }
     return true;

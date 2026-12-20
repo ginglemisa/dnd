@@ -7,7 +7,7 @@ const path = require("node:path");
 const http = require("node:http");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
-const { gotoWorkspaceSheet } = require("./tools/regression-workspace");
+const { gotoWorkspaceSheet, reloadAsOwner } = require("./tools/regression-workspace");
 
 async function exportRoleJson(page) {
   await page.locator("#utility-menu-toggle").click();
@@ -117,7 +117,7 @@ async function checkPolymorph(browser, baseUrl) {
       TabletopMode.applyState(saved);
       return saveAllFields();
     }), true);
-    await page.reload();
+    await reloadAsOwner(page);
     await page.waitForFunction(() => TabletopMode.getActiveStateRecord("spell-polymorph")?.used?.ink === 1);
     assert.equal((await state()).activeStates[0].by, "other");
     await page.evaluate(() => {
@@ -224,7 +224,7 @@ async function checkPersistentSpells(page) {
     for (const c of colors) { assert.equal(c[0], c[1]); assert.equal(c[2], c[3]); assert.equal(c[4], c[5]); }
   }
   assert.equal(await page.evaluate(() => saveAllFields()), true);
-  await page.reload();
+  await reloadAsOwner(page);
   await page.waitForFunction(() => TabletopMode.collectState().longstriderActive);
   assert.equal(await page.evaluate(() => TabletopMode.collectState().barkskinActive), true);
   assert.equal(await page.evaluate(() => TabletopMode.collectState().mageArmorActive), true);
@@ -822,7 +822,7 @@ async function checkCustomAcMinimum(browser, baseUrl) {
     assert.equal(await ac(), "16", "Mage Armor and the grant are competing base AC formulas");
     await page.evaluate(() => TabletopMode.setMageArmorActive(false));
     await page.evaluate(() => saveAllFields());
-    await page.reload();
+    await reloadAsOwner(page);
     await page.waitForFunction(() => TabletopMode.getDruidForm()?.key === "cat");
     if (await page.locator("#legal-close-btn").isVisible()) await page.locator("#legal-close-btn").click();
     await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("overview"); });
@@ -1234,13 +1234,17 @@ async function checkTransformations(browser, baseUrl) {
       TabletopMode.getShapeForm()?.key, TabletopMode.getBuiltInResourceSpent(id + "-r"),
       TabletopMode.getCastingBlocker().id, getDruidWildShapeMaxCr(8).maxCr
     ], featureId), ["couatl", 1, featureId, 2]);
+    assert.deepEqual(await page.evaluate(() => getTabletopAttackAbilityModifiers()), await page.evaluate(() => {
+      const { str, dex } = TabletopMode.getShapeForm().abilities;
+      return { strModifier: calculateAbilityModifier(str), dexModifier: calculateAbilityModifier(dex) };
+    }), "held weapons use the active form's physical abilities");
 
     await page.evaluate(async () => {
       Inventory.setWorn("celest-ring", false);
       if (!await saveAllFields()) throw new Error("角色無法存檔");
     });
     assert.deepEqual(await page.evaluate(() => [TabletopMode.getShapeForm()?.key, Inventory.entries().find(item => item.uid === "celest-ring")?.worn]), ["couatl", undefined]);
-    await page.reload();
+    await reloadAsOwner(page);
     await page.waitForFunction(() => TabletopMode.getShapeForm()?.key === "couatl");
     const state = await page.evaluate(() => ({ character: collectStateObject(), shared: collectShareState() }));
     assert.equal(state.character.transformations.active.formId, "couatl");
@@ -1838,7 +1842,7 @@ async function main() {
       TabletopMode.commitDruidOperation("shape", { key: "wolf" });
       await saveAllFields();
     });
-    await page.reload();
+    await reloadAsOwner(page);
     await page.waitForFunction(() => TabletopMode.getDruidForm()?.key === "wolf");
     assert.equal(await page.evaluate(() => TabletopMode.collectState().druid.companion), true, "autosave restores companion");
 
@@ -1882,7 +1886,7 @@ async function main() {
     assert.deepEqual(roundTrips.restored, roundTrips.saved, "JSON round trip keeps hidden forms");
     assert.ok(roundTrips.shareKnown.includes("polar_bear"), "share link keeps hidden known form");
     await page.evaluate(() => saveAllFields());
-    await page.reload();
+    await reloadAsOwner(page);
     await page.waitForFunction(() => TabletopMode.collectState().druid.formKey === "polar_bear");
     const reloaded = await page.evaluate(() => {
       const druid = TabletopMode.collectState().druid;

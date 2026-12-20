@@ -12,20 +12,78 @@ function normalizeWeaponRuleName(value) {
   return String(value || "").trim().replace(/\s*[（(].*$/u, "");
 }
 
+// 精通與限回合的武器效果都以裝備為準。只有手填且沒有裝備可用時才認攻擊名稱。
+function getAttackWeaponName(hand) {
+  const select = document.getElementById(hand === "main" ? "mainHand" : "offHand");
+  if (select && !select.disabled && select.value) return select.value;
+  return isWeaponAttackAutomationEnabled() ? "" : document.getElementById(`atk-${hand}-name`)?.value.trim() || "";
+}
+
+function getWeaponMasteryReplacements(masteries) {
+  if (!masteries.length) return [];
+  return [...new Set(getCharacterClassEntries(null, { blank: 0 }).flatMap(entry =>
+    window.getClassMasteryOptions(entry.classId, entry.level, entry.subclassId)))]
+    .filter(name => !masteries.includes(name));
+}
+
+// 限自己回合的效果跟著武器顯示，不寫入攻擊備註，也不改藉機攻擊的常態觸及。
+function buildTurnWeaponNote(hand, masteries, attack, { tabletop = false, replacements } = {}) {
+  const weapon = getWeaponDefinition(getAttackWeaponName(hand));
+  if (weapon?.kind !== "melee") return null;
+  const feature = getCharacterClassEntries(null, { blank: 0 }).flatMap(({ classId, subclassId, level }) =>
+    window.getClassFeatureRules(classId, subclassId).filter(item => item.level <= level && item.turnWeapon))
+    .find(item => item.turnWeapon.properties.some(id => weapon.properties.includes(id)));
+  if (!feature) return null;
+  const { reachBonus, additionalMasteries } = feature.turnWeapon;
+  const reach = (weapon.properties.includes("reach") ? 10 : 5) + reachBonus;
+  const note = document.createElement("div");
+  note.className = "weapon-turn-note";
+  const title = document.createElement("strong");
+  title.textContent = feature.name;
+  note.append(title, `　自己回合觸及 ${reach} 呎`);
+  if (!masteries.length) return note;
+
+  // 魔法武器可能有多項精通，戰術大師另能替換。只有確定使用哪一項時才能排除同名選項。
+  const choices = [...masteries, ...(replacements || getWeaponMasteryReplacements(masteries))];
+  const extra = additionalMasteries.filter(name => choices.some(choice => choice !== name));
+  if (!extra.length) return note;
+  const line = document.createElement("div");
+  line.append(choices.length > 1 ? "命中可另選一項不同精通 " : "命中可再用 ");
+  for (const [index, mastery] of extra.entries()) {
+    if (index) line.append(" 或 ");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "weapon-rule-link weapon-rule-link--mastery";
+    button.textContent = mastery;
+    button.dataset.weaponRuleKind = "mastery";
+    button.dataset.weaponRule = mastery;
+    button.setAttribute("aria-label", `額外精通：${mastery}，點擊查看說明`);
+    line.append(button);
+  }
+  if (attack && [...masteries, ...extra].includes("失衡")) {
+    const effects = tabletop ? window.TabletopMode.getMagicEffects() : undefined;
+    const form = tabletop && window.TabletopMode.getShapeForm();
+    const score = form && ["str", "dex", "con"].includes(attack.ability)
+      ? form.abilities[attack.ability] : window.getEffectiveAbilityValue(attack.ability, effects);
+    if (/^[+-]?\d+$/u.test(String(score)) && Number.isInteger(attack.abilityModifier)) {
+      const dc = 8 + attack.abilityModifier + getProficiencyBonus(effects);
+      const save = document.createElement("span");
+      save.textContent = `（失衡：體質 DC ${dc}）`;
+      line.append(save);
+    }
+  }
+  note.append(line);
+  return note;
+}
+
 // 精通標籤只顯示在職業頁武器精通選單選了的武器；一個都沒選（例如舊存檔）時，熟練的武器都顯示並由缺項提醒補選。
 function updateWeaponMasteryBadges() {
   const canUseMastery = hasWeaponMasteryFeature();
   const selectedMasteries = window.getSelectedWeaponMasteries?.() || new Set();
-  [
-    { hand: "main", selectId: "mainHand", attackNameId: "atk-main-name" },
-    { hand: "off", selectId: "offHand", attackNameId: "atk-off-name" }
-  ].forEach(({ hand, selectId, attackNameId }) => {
+  ["main", "off"].forEach(hand => {
     const badge = document.getElementById(`atk-${hand}-mastery`);
     if (!badge) return;
-    // 看裝備下拉的武器，自動化開關不影響；只有關閉自動化且下拉空白（或雙手佔用）時才退回手打的攻擊名稱。
-    const select = document.getElementById(selectId);
-    const equipped = select && !select.disabled ? select.value : "";
-    const weaponName = equipped || (isWeaponAttackAutomationEnabled() ? "" : document.getElementById(attackNameId)?.value.trim() || "");
+    const weaponName = getAttackWeaponName(hand);
     const weapon = getWeaponOrShieldByName(weaponName);
     const mastery = canUseMastery && getEquipmentRuleName(weapon) !== "盾牌" && hasMeaningfulEquipmentValue(weapon?.精通)
       && (!selectedMasteries.size || selectedMasteries.has(getEquipmentRuleName(weapon)))
@@ -37,6 +95,13 @@ function updateWeaponMasteryBadges() {
     badge.dataset.weaponRule = masteries[0] || "";
     badge.dataset.masteries = JSON.stringify(masteries);
     badge.setAttribute("aria-label", mastery ? `${weaponName}的${mastery}精通，點擊查看說明` : "");
+    const card = badge.closest(".weapon-attack-card");
+    if (card) {
+      card.querySelector(".weapon-turn-note")?.remove();
+      const attack = isWeaponAttackAutomationEnabled() ? attackCalculationDetails[hand] : null;
+      const note = buildTurnWeaponNote(hand, masteries, attack);
+      if (note) card.append(note);
+    }
   });
 }
 

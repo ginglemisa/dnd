@@ -2807,9 +2807,11 @@
     (getMagicEffects()?.hints || []).forEach(hint => (hint[kind] || []).forEach(type => add(type, formatSourceLabel("item", hint.label))));
     const types = [...byType].map(([type, labels]) => ({ name: globalScope.getDamageTypeLabel?.(type), text: labels.join("、") })).filter(item => item.name);
     if (!types.length) return null;
+    const damageHint = kind === "resistances" && combatState.temporaryHp > 0 && isStateActive("barbarian-rage")
+      ? "適用時請自行減半再輸入，系統會先扣臨時 HP。" : "";
     return {
       label: kind === "resistances" ? "抗性" : "免疫",
-      detail: `${types.map(item => item.name).join("、")}，${kind === "resistances" ? "傷害減半" : "傷害無效"}。`,
+      detail: `${types.map(item => item.name).join("、")}，${kind === "resistances" ? "傷害減半" : "傷害無效"}。${damageHint}`,
       sources: types.filter(item => item.text),
       group: "defense"
     };

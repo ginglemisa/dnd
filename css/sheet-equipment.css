@@ -1723,6 +1723,17 @@ html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .weapon-automation-t
   min-height: 1.35rem;
 }
 
+.weapon-turn-note {
+  margin-top: 0.5rem;
+  font-size: var(--fs-sm);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.weapon-turn-note span {
+  display: inline-block;
+}
+
 .weapon-mastery-badge {
   position: absolute;
   top: 50%;

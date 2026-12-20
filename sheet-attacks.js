@@ -41,8 +41,8 @@ function calculateHandAttacks(options = {}) {
     if (!weapon || getEquipmentRuleName(weapon) === "盾牌") {
       return { ...hand, name: formatEquipmentName(weaponName), hit: "", damage: "", details: null };
     }
-    const strMod = options.strModifier ?? getModifier("str");
-    const dexMod = options.dexModifier ?? getModifier("dex");
+    const strMod = options.strModifier ?? getModifier("str", magicEffects);
+    const dexMod = options.dexModifier ?? getModifier("dex", magicEffects);
     const abilityOverride = options.attackAbility?.hand === hand.key ? options.attackAbility : null;
     if (isUnarmedHandChoice(getEquipmentRuleName(weapon))) {
       return { ...hand, ...calculateUnarmedAttack({ hand, weapon, magicHand, magicEffects, strMod, dexMod,
@@ -65,7 +65,7 @@ function calculateHandAttacks(options = {}) {
     const proficient = pactWeapon ? true : isHandWeaponProficient(weapon, magicHand, magicEffects);
     const useMonkProficientFormula = hasCharacterClass("monk") && proficient && isMonkMartialArtsActive(weaponName) && isMonkWeapon(weapon);
     const shillelaghEffect = hand.key === shillelaghTargetHand
-      ? getPreparedShillelaghEffect(weaponName, strMod, damageType)
+      ? getPreparedShillelaghEffect(weaponName, strMod, damageType, magicEffects)
       : null;
 
     let ability = "str";
@@ -77,7 +77,7 @@ function calculateHandAttacks(options = {}) {
       ability = "dex";
       attackAbilityMod = dexMod;
     }
-    const charismaMod = getModifier("cha");
+    const charismaMod = getModifier("cha", magicEffects);
     const usePactCharisma = pactWeapon && !shillelaghEffect && !useMonkProficientFormula && charismaMod > attackAbilityMod;
     if (usePactCharisma) {
       ability = "cha";
@@ -447,11 +447,11 @@ function calculateUnarmedAttack({ hand, weapon, magicHand, magicEffects, strMod,
 }
 
 /**
- * 跑團武器攻擊用的力量、敏捷調整值：荒野形態時是野獸的（跑團的有效值，含依變身選擇生效的屬性物品；沒有時用野獸的屬性值），
- * 回傳 { strModifier, dexModifier }；不是荒野形態時回傳 {}（用角色卡的）。跑團武器卡與「徒手」說明共用。
+ * 跑團武器攻擊用的力量、敏捷調整值：荒野形態與房規變身都看當前形態，含依變身選擇生效的屬性物品。
+ * 回傳 { strModifier, dexModifier }；未變身時回傳 {}（用角色卡的）。跑團武器卡與「徒手」說明共用。
  */
 function getTabletopAttackAbilityModifiers() {
-  const beast = window.TabletopMode?.getDruidForm?.();
+  const beast = window.TabletopMode?.getShapeForm?.();
   if (!beast) return {};
   const modifier = ability => {
     const value = Number.parseInt(window.TabletopMode?.getDruidEffectiveValue?.(`${ability}-mod`, "") ?? "", 10);

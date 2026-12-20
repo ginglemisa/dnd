@@ -175,6 +175,23 @@
       "required": ["level", "text"],
       "properties": {
         "state": { "$ref": "#/definitions/toggleState" },
+        "stateBenefit": {
+          "description": "附加在既有狀態上的職業能力。啟動時取職業等級給臨時 HP。狀態卡的 summary 可用 rollLabel 標記擲骰。once 在啟動與生效期間共用一次，記在該狀態的 used[能力 ID]。",
+          "type": "object", "additionalProperties": false, "required": ["state"], "minProperties": 2,
+          "properties": {
+            "state": { "$ref": "#/definitions/stateId" },
+            "temporaryHp": { "const": "level" },
+            "rollLabel": { "type": "string", "minLength": 1 },
+            "once": {
+              "type": "object", "additionalProperties": false, "required": ["label", "startHint", "detail"],
+              "properties": {
+                "label": { "type": "string", "minLength": 1 },
+                "startHint": { "type": "string", "minLength": 1 },
+                "detail": { "type": "string", "minLength": 1 }
+              }
+            }
+          }
+        },
         "stateChoice": {
           "type": "object", "additionalProperties": false, "required": ["state", "choices"],
           "properties": {
@@ -317,6 +334,15 @@
           "items": { "enum": ["bard", "cleric", "druid", "paladin", "ranger", "sorcerer", "warlock", "wizard"] },
           "description": "取得此能力後，本職業的準備法術（一環以上，不含戲法）也可從這些職業法表挑選，仍算本職業的法術（例如吟遊詩人「魔法奧祕」）。"
         },
+        "turnWeapon": {
+          "description": "自己回合中，具有任一指定屬性的近戰武器增加觸及，命中時可再發動一項不同的精通。",
+          "type": "object", "additionalProperties": false, "required": ["properties", "reachBonus", "additionalMasteries"],
+          "properties": {
+            "properties": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["heavy", "versatile", "light", "reach", "finesse", "twoHanded", "thrown"] } },
+            "reachBonus": { "type": "integer", "minimum": 5, "multipleOf": 5 },
+            "additionalMasteries": { "$ref": "#/definitions/feature/properties/masteryOptions" }
+          }
+        },
         "masteryOptions": {
           "type": "array",
           "minItems": 1,
@@ -372,7 +398,7 @@
         "not": {
           "anyOf": [
             { "required": ["id"] }, { "required": ["type"] },{ "required": ["tabletop"] }, { "required": ["summary"] }, { "required": ["choose"] },
-            { "required": ["hint"] }, { "required": ["hints"] },
+            { "required": ["hint"] }, { "required": ["hints"] }, { "required": ["stateBenefit"] }, { "required": ["turnWeapon"] },
             { "required": ["changeOn"] }, { "required": ["choiceGroup"] }, { "required": ["optionStyle"] }, { "required": ["options"] },
             { "required": ["actions"] }, { "required": ["resource"] }, { "required": ["spells"] }, { "required": ["spellsByChoice"] }, { "required": ["spellSourceKey"] }, { "required": ["afterFeatChoice"] }, { "required": ["behavior"] }, { "required": ["parts"] }, { "required": ["select"] }, { "required": ["mount"] }, { "required": ["picks"] }, { "required": ["grants"] }, { "required": ["advantage"] }, { "required": ["spellChoices"] }, { "required": ["slotCreation"] }
           ]
@@ -677,6 +703,7 @@
         "resource": { "type": "string", "description": "按鈕消耗的資源 key。" },
         "cost": { "type": "integer", "minimum": 1, "maximum": 5, "description": "使用能力消耗的點數，省略為 1。" },
         "state": { "const": "start", "description": "跑團按鈕啟動同一個能力的開關狀態。" },
+        "while": { "$ref": "#/definitions/stateId", "description": "內建職業動作只在指定狀態中且未失能時顯示。" },
         "source": { "enum": ["invocation"], "description": "invocation：魔能祈喚本身的按鈕（只用於契術師魔能祈喚附錄的小節）。按鈕來源顯示為「魔能祈喚」，說明為整段祈喚文字，須已選擇此祈喚才出現。" },
         "selectedOptionOnly": { "const": true, "description": "跑團說明只顯示目前勾選的選項段落（例如狩獵目標）；未勾選時提示「請在職業能力中選擇能力名稱。」。只用於有 options 的能力層按鈕。" },
         "tabletopHidden": { "const": true, "description": "跑團模式不顯示此按鈕（例如本能飛撲已併入狂暴說明，只保留 key 給舊偏好）。" },

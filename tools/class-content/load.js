@@ -425,6 +425,14 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
         if (!feature.id || feature.id.length > 100 || !feature.name || !available.some(item => item.id === state && item.state)) errors.push(where + "：狀態選擇須有 ID、名稱及可用的職業狀態");
         if (new Set(choices.map(choice => choice.id)).size !== choices.length) errors.push(where + "：狀態選項 ID 重複");
       }
+      const benefit = feature.stateBenefit;
+      if (benefit) {
+        if (!available.some(item => item.id === benefit.state && item.state)) errors.push(where + "：找不到對應的職業狀態");
+        if ((benefit.rollLabel || benefit.once) && !feature.summary) errors.push(where + "：狀態卡需要 summary");
+        if (benefit.once && (feature.id.length > 60 || !feature.actions?.some(action => action.while === benefit.state))) {
+          errors.push(where + "：單次使用需要 60 字以內的能力 ID 與對應狀態的動作");
+        }
+      }
       if ((feature.changeOn || feature.choiceGroup || feature.optionStyle) && !feature.options) errors.push(`${where}：changeOn／choiceGroup／optionStyle 只用於有 options 的能力`);
       if (feature.choiceName && !feature.options && !feature.select) errors.push(`${where}：choiceName 只用於有 options 或 select 的能力`);
       if (feature.changeOn && feature.choiceGroup) errors.push(`${where}：changeOn 已自動標記選擇組，不必再寫 choiceGroup`);
@@ -438,6 +446,7 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
       if (feature.state && (!feature.id || !feature.name)) errors.push(`${where}：state 需要有 ID 與名稱的能力`);
       getActions(feature).forEach(action => {
         if (action.state && (!feature.state || !(feature.actions || []).includes(action))) errors.push(`${where}：action.state 只用於同一個有 state 的能力`);
+        if (action.while && (action.state || !available.some(item => item.id === action.while && item.state))) errors.push(`${where}：action.while 須指向現有狀態且不得同時啟動狀態`);
         if (action.cost && !action.resource) errors.push(`${where}：action.cost 需要指定 resource`);
         if (action.source) errors.push(`${where}：動作 ${action.key} 的 source 只用於魔能祈喚附錄的小節`);
         if (action.selectedOptionOnly && !(feature.actions || []).includes(action)) errors.push(`${where}：selectedOptionOnly 只用於能力層的按鈕`);

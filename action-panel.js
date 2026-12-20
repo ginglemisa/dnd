@@ -383,11 +383,21 @@
   //   依目前等級與屬性值算出的文字（character-rules.js 的 getClassValueText，套用 format）；無值時保留通用文字。
   // 職業說明的數值（內容檔 values）：看這個職業的職業等級；等級未填時另外標記（levelBlank）。
   function getClassValueContext(className) {
+    // 跑團的職業豁免 DC 隨獸形與實際穿戴的物品換算，與攻擊列共用有效屬性。
+    const form = globalScope.TabletopMode?.getShapeForm?.();
+    const effects = form && globalScope.TabletopMode.getMagicEffects();
+    const score = id => {
+      if (!form) return readAbilityScore(id);
+      if (["str", "dex", "con"].includes(id)) {
+        return globalScope.calculateEffectiveAbilityScore(form.abilities[id], effects?.abilities?.[id]).value;
+      }
+      return globalScope.getEffectiveAbilityValue(id, effects);
+    };
     return {
       level: getClassRuleLevel(className),
       levelBlank: !globalScope.isCharacterLevelSet?.(),
-      proficiencyBonus: getProficiencyBonus(),
-      abilityScores: Object.fromEntries(["str", "dex", "con", "int", "wis", "cha"].map(id => [id, readAbilityScore(id)]))
+      proficiencyBonus: form ? globalScope.getProficiencyBonus(effects) : getProficiencyBonus(),
+      abilityScores: Object.fromEntries(["str", "dex", "con", "int", "wis", "cha"].map(id => [id, score(id)]))
     };
   }
 
@@ -570,7 +580,7 @@
         ...(rule.spellSlotMinLevel ? { spellSlotMinLevel: rule.spellSlotMinLevel } : {}),
         ...(rule.resourceCost ? { resourceCost: current?.resourceCost ?? rule.resourceCost } : {}),
         ...(rule.stateId ? { stateId: rule.stateId } : {}),
-        ...(rule.while ? { while: rule.while } : {}),
+        ...(rule.while ? { while: rule.while, hideWhenIncapacitated: source === "class" && !rule.userFeature } : {}),
         ...(rule.resolution ? { resolution: rule.resolution } : {}),
         ...(resolvedSteps?.length ? { resolution: resolvedSteps } : {}),
         ...(rule.resolveSteps && !resolvedSteps?.length ? { resolutionUnavailable: "請先選擇龍族血統" } : {}),

@@ -38,6 +38,7 @@ function collectPersistedIds(classes) {
     const classId = classDef.id;
     for (const feature of features) {
       for (const choice of feature.stateChoice?.choices || []) add(pack, "options", feature.id + "/" + choice.id);
+      if (feature.stateBenefit?.once) add(pack, "options", feature.stateBenefit.state + "/" + feature.id);
       (feature.picks || []).forEach(pick => getPickFields(classDef, feature, pick).forEach(id => add(pack, "fields", id)));
       (feature.grants?.languages || []).forEach(language => add(pack, "fields", language.field));
       getSpellChoiceKeys(feature).forEach(key => add(pack, "fields", key));

@@ -151,7 +151,7 @@ function hasPreparedSpell(spellId) {
   return (window.SpellManagement?.getEntries({ availableOnly: true }) || []).some(entry => entry.spellId === spellId);
 }
 
-function getPreparedShillelaghEffect(weaponName, strengthModifier, damageType) {
+function getPreparedShillelaghEffect(weaponName, strengthModifier, damageType, magicEffects) {
   const spellcastingAbility = document.getElementById("spellcasting-ability")?.value || "";
   return getShillelaghWeaponEffect({
     weaponName: getEquipmentBaseName(weaponName),
@@ -159,7 +159,7 @@ function getPreparedShillelaghEffect(weaponName, strengthModifier, damageType) {
     // 戲法傷害成長看總等級（沒選職業時照等級欄，空白當 1 級）。
     level: getCharacterTotalLevel(null, { withoutClass: true }),
     strengthModifier,
-    spellcastingModifier: spellcastingAbility ? getModifier(spellcastingAbility) : null,
+    spellcastingModifier: spellcastingAbility ? getModifier(spellcastingAbility, magicEffects) : null,
     damageType
   });
 }

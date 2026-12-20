@@ -80,7 +80,35 @@
       const source = condition.sources?.[0]?.replace(/（[^）]*）$/, "");
       content.append(element("p", "", (source ? source + "：" : "") + "會解除" + condition.label + "。"));
     }
-    if (temporaryHp) content.append(element("p", "", "本次提供 " + temporaryHp + " 點臨時 HP，與目前的臨時 HP 取較高值。"));
+    let keepHp;
+    if (details.endsOwnPolymorph) {
+      content.append(element("p", "", "解除變形後，原有的臨時 HP 消失。" + (temporaryHp ? `接著獲得 ${temporaryHp} 點臨時 HP。` : "")));
+    } else if (details.hpChoice) {
+      const { current, fromPolymorph } = details.hpChoice;
+      const group = element("div", "tabletop-state-choices");
+      const label = element("label");
+      keepHp = element("input");
+      keepHp.type = "checkbox";
+      keepHp.checked = current >= temporaryHp;
+      label.append(keepHp, `保留目前的 ${current} 點臨時 HP（取消勾選會改為 ${temporaryHp} 點）`);
+      group.append(label);
+      if (fromPolymorph) group.append(element("p", "", "解除變形時，只有變形術給的臨時 HP 會消失。"));
+      content.append(group);
+    } else if (temporaryHp) {
+      content.append(element("p", "", "本次提供 " + temporaryHp + " 點臨時 HP，與目前的臨時 HP 取較高值。"));
+    }
+    const optionalUses = new Map();
+    for (const { id, name, once } of details.definition.benefits || []) {
+      if (!once) continue;
+      const group = element("fieldset", "tabletop-state-choices");
+      const label = element("label");
+      const input = element("input");
+      input.type = "checkbox";
+      optionalUses.set(id, input);
+      label.append(input, element("strong", "", "現在使用 " + once.label));
+      group.append(element("legend", "", name), element("p", "", once.startHint), label, element("p", "", once.detail));
+      content.append(group);
+    }
     if (preview?.effects.length) {
       const effects = element("ul", "");
       preview.effects.forEach(text => effects.append(element("li", "", text)));
@@ -118,7 +146,8 @@
         initialFocus: "cancel", dismissOnBackdrop: false
       });
       if (!confirmed) return;
-      const result = mode.startState(id, { token, choices });
+      const useBenefits = [...optionalUses.keys()].filter(key => optionalUses.get(key).checked);
+      const result = mode.startState(id, { token, choices, useBenefits, keepTemporaryHp: keepHp?.checked });
       if (!result.ok) globalScope.AppDialog.notify(result.message, { tone: "warning" });
     } finally {
       confirmationOpen = false;
@@ -199,10 +228,21 @@
       for (const item of globalScope.TabletopMode.getActiveStateChoices()) {
         if (item.state === definition.id) summary.push(item.source.label + "：" + item.choice.detail);
       }
-      if (summary.length) {
+      if (summary.length || definition.benefits?.length) {
         const list = element("ul", "druid-card__traits tabletop-state-card__summary");
         summary.forEach(line => list.append(element("li", "", line)));
-        card.append(list);
+        for (const benefit of definition.benefits || []) {
+          const { rollLabel, once } = benefit;
+          if (!rollLabel && (!once || mode.isCharacterIncapacitated())) continue;
+          const detail = globalScope.ActionPanel.getClassOverviewDescription(definition.owner.classId, benefit.id);
+          const line = element("li");
+          line.append(element("strong", "", (rollLabel || benefit.name) + "　"));
+          if (rollLabel) mode.appendCustomDiceText(line, detail, rollLabel);
+          else line.append(detail);
+          if (once) line.append(once.label + (mode.getActiveStateRecord(id)?.used?.[benefit.id] ? "已用。" : "可用一次。"));
+          list.append(line);
+        }
+        if (list.childElementCount) card.append(list);
       }
       card.append(element("p", "druid-card__note tabletop-state-card__timing", activeTiming(definition)));
       const actions = element("div", "druid-card__actions");
@@ -296,5 +336,30 @@
     return true;
   }
 
-  globalScope.TabletopStates = Object.freeze({ render, appendActionControl });
+  // 一次性加強與主動作分開記，勾選不會再消耗啟動資源。
+  function appendBenefitControl(description, state, featureId) {
+    const mode = globalScope.TabletopMode;
+    const findBenefit = () => mode.getStateDefinitions().find(item => item.id === state)
+      ?.benefits?.find(item => item.id === featureId);
+    const once = findBenefit()?.once;
+    if (!once) return;
+    const checked = Boolean(mode.getActiveStateRecord(state)?.used?.[featureId]);
+    const control = element("div", "tabletop-action-resource-control");
+    const action = stateButton(checked ? "復原使用" : "使用 " + once.label, trigger => {
+      const record = mode.getActiveStateRecord(state);
+      if (!trigger.isConnected || !record || !findBenefit()?.once || mode.isCharacterIncapacitated()
+        || Boolean(record.used?.[featureId]) !== checked) return;
+      const used = { ...record.used };
+      if (checked) delete used[featureId];
+      else used[featureId] = 1;
+      if (!mode.updateActiveStateRecord(state, { used })) {
+        globalScope.AppDialog.notify("這個狀態的用量紀錄已滿。", { tone: "warning" });
+      }
+    }, { primary: !checked, ariaLabel: (checked ? "復原使用 " : "使用 ") + once.label });
+    action.classList.add("tabletop-state-benefit-use");
+    control.append(element("span", "tabletop-action-resource-status", once.label + (checked ? " · 已用" : " · 可用")), action);
+    description.append(element("p", "tabletop-action-description__copy", once.detail), control);
+  }
+
+  globalScope.TabletopStates = Object.freeze({ render, appendActionControl, appendBenefitControl });
 })(typeof window !== "undefined" ? window : globalThis);

@@ -110,7 +110,8 @@
   }
 
   function isVisibleOption(option) {
-    return !option.hidden && (!option.while || globalScope.TabletopMode?.isStateActive(option.while));
+    return !option.hidden && (!option.while || globalScope.TabletopMode?.isStateActive(option.while))
+      && !(option.hideWhenIncapacitated && globalScope.TabletopMode?.isCharacterIncapacitated());
   }
 
   function sourceTabLabel(option) {
@@ -383,13 +384,10 @@
     return {
       hand,
       held,
+      attackDetails: projected?.details,
       // 能力給的替換精通（內容檔 masteryOptions，例如戰術大師）：這把武器能用精通時才有，和武器本身重複的不列。
       masteries,
-      masteryOptions: masteryName
-        ? [...new Set(getClassEntries({ blank: 0 }).flatMap(entry =>
-          globalScope.getClassMasteryOptions?.(entry.classId, entry.level, entry.subclassId) || []))]
-          .filter(name => !masteries.includes(name))
-        : [],
+      masteryOptions: globalScope.getWeaponMasteryReplacements(masteries),
       ammo: getHandAmmo(hand),
       label: hand === "main" ? "主手" : (isAlternateMain ? "主手2" : "副手"),
       name: projected?.name || readField(`${prefix}-name`),
@@ -851,6 +849,9 @@
     appendWeaponResolutionControls(footer, weapon);
     if (weapon.magicNotes.length) footer.append(createElement("span", "tabletop-weapon-magic-note", weapon.magicNotes.join("")));
     if (footer.childElementCount) section.append(footer);
+    const turnNote = globalScope.buildTurnWeaponNote?.(weapon.hand, weapon.masteries, weapon.attackDetails,
+      { tabletop: true, replacements: weapon.masteryOptions });
+    if (turnNote) section.append(turnNote);
     const transfer = weapon.held ? globalScope.InventoryUI?.buildBonusTransferControl?.(weapon.held) : null;
     if (transfer) section.appendChild(transfer);
     return section;
@@ -1083,6 +1084,7 @@
       return description;
     }
     if (option.stateId && globalScope.TabletopStates?.appendActionControl(description, option.stateId)) return description;
+    if (option.while && option.featureId) globalScope.TabletopStates?.appendBenefitControl(description, option.while, option.featureId);
     if (option.featureId) appendFontOfMagicControl(description, option);
     if (option.spellSlotMinLevel) {
       appendActionSpellSlotControl(description, option);
@@ -2988,6 +2990,7 @@
     layout.append(optionList, createActionDescription(selected, meta.prompt));
     panel.replaceChildren(context, layout);
     if (restoreToggle) panel.querySelector(".tabletop-basic-toggle")?.focus({ preventScroll: true });
+    else if (focused?.classList.contains("tabletop-state-benefit-use")) panel.querySelector(".tabletop-state-benefit-use")?.focus({ preventScroll: true });
     else if (focusKey) Array.from(optionList.querySelectorAll("[data-action-option-key]"))
       .find(button => button.dataset.actionOptionKey === focusKey)?.focus({ preventScroll: true });
     else if (focusChoice) panel.querySelector(`select[data-weapon-damage-type-choice="${focusChoice}"]`)?.focus({ preventScroll: true });

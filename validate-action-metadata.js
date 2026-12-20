@@ -9269,6 +9269,7 @@ async function verifyRageStateLifecycle(browser, url) {
     assert.equal(await titles.bear.getAttribute("aria-expanded"), "true");
     assert.match(await overview.locator(".polymorph-card").innerText(), /臨時 HP/);
     assert.equal(await page.evaluate(() => TabletopMode.isStateActive("spell-polymorph")), true, "disclosure preserves the active state");
+    await titles.innate.click();
     const overlap = await page.evaluate(async () => {
       const feat = { id: "user-feat-fearless", name: "測試免疫", type: "general",
         grants: { conditionImmunities: ["frightened"] }, effects: [{ name: "測試", text: "免疫恐慌。" }] };
@@ -9293,11 +9294,89 @@ async function verifyRageStateLifecycle(browser, url) {
       }
     });
     assert.deepEqual(overlap, [["frightened"], [true, []], [true, ["frightened"]]], "only Mindless Rage ends both conditions with overlapping immunity");
+    await verifyStateBenefits(page);
     assert.deepEqual(errors, []);
   } finally {
     await page.close();
   }
   console.log("Toggle states: Rage confirmation, concentration, immunity, armor, incapacitation, rest, undo and Relentless Rage passed.");
+}
+
+// 僅在本頁加入虛構的術士能力，公開建置也能驗證共用的狀態與武器顯示。
+async function verifyStateBenefits(page) {
+  const state = "sorcerer-innate-sorcery";
+  const feature = "test-channel";
+  await page.evaluate(({ state, feature }) => {
+    classRules.sorcerer.features.push({
+      id: feature, level: 2, name: "測試引導",
+      stateBenefit: { state, temporaryHp: "level", rollLabel: "測試骰", once: { label: "強化", startHint: "可強化", detail: "限一次" } },
+      turnWeapon: { properties: ["light"], reachBonus: 5, additionalMasteries: ["迅切", "緩速"] },
+      actions: [{ mode: "reaction", key: feature, while: state }]
+    });
+    classTabletopText.sorcerer.tabletop[feature] = "測試引導";
+    classTabletopText.sorcerer.summaries[feature] = "擲 1d8";
+    markClassContentChanged();
+    applyStateObject({ class: "fighter", level: "1", hp: "20", str: "14", dex: "12", mainHand: "匕首",
+      __inventory: { version: 1, items: [{ uid: "dagger", itemId: "匕首", quantity: 1 }] },
+      __multiclass: { enabled: true, classes: [{ classId: "sorcerer", level: 4 }] } });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("actions");
+    TabletopActions.setMode("reaction");
+  }, { state, feature });
+  const note = page.locator("#tabletop-weapon-summary .weapon-turn-note");
+  assert.match(await note.innerText(), /自己回合觸及 10 呎/);
+  assert.deepEqual(await note.getByRole("button").allTextContents(), ["緩速"]);
+  const panel = page.locator("#tabletop-action-panel-reaction");
+  const action = panel.locator('[data-action-option-key="test-channel"]');
+  assert.equal(await action.count(), 0);
+  assert.equal(await page.evaluate(state => TabletopMode.startState(state).ok, state), true);
+  await action.click();
+  await page.evaluate(() => TabletopMode.applyLifeOperation("damage", 1));
+  await panel.getByRole("button", { name: "使用 強化" }).click();
+  const status = () => page.evaluate(state => [TabletopMode.getActiveStateRecord(state), TabletopMode.collectState().temporaryHp,
+    TabletopMode.getBuiltInResourceSpent(state)], state);
+  const spent = { id: state, used: { [feature]: 1 } };
+  assert.deepEqual(await status(), [spent, 3, 1]);
+  await page.locator("#tabletop-tab-overview").click();
+  await page.locator("#tabletop-undo").click();
+  assert.deepEqual(await status(), [spent, 4, 1], "HP undo preserves a later use");
+  await page.evaluate(state => TabletopMode.endState(state), state);
+  assert.deepEqual(await status(), [null, 4, 1]);
+  const card = page.locator('#tabletop-state-overview [data-tabletop-state="sorcerer-innate-sorcery"]');
+  await card.getByRole("button", { name: "啟動天生術法" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "啟動天生術法？" });
+  const keep = dialog.getByRole("checkbox", { name: /保留目前的 4 點臨時 HP/ });
+  assert.equal(await keep.isChecked(), true);
+  const boost = dialog.getByRole("checkbox", { name: "現在使用 強化" });
+  assert.equal(await boost.isChecked(), false);
+  await boost.check();
+  await dialog.getByRole("button", { name: "啟動天生術法" }).click();
+  assert.deepEqual(await status(), [spent, 4, 2]);
+  assert.equal(await card.locator(".tabletop-dice-expression").innerText(), "1d8");
+  // 因啟動而解除自身變形時，先失去舊臨時 HP，再套用新來源。
+  assert.deepEqual(await page.evaluate(state => {
+    classRules.sorcerer.features.find(item => item.id === state).state.endsConcentration = true;
+    markClassContentChanged();
+    return [1, 10].map(temporaryHp => {
+      applyStateObject({ class: "sorcerer", level: "5", hp: "20", temporaryHp,
+        concentrationSpellId: "polymorph", activeStates: [{ id: "spell-polymorph", form: "brown_bear", by: "self" }] });
+      const result = TabletopMode.startState(state);
+      return [result.ok, TabletopMode.collectState().temporaryHp, TabletopMode.isStateActive("spell-polymorph")];
+    });
+  }, state), [[true, 5, false], [true, 5, false]]);
+  assert.deepEqual(await page.evaluate(state => [1, 5, 10].map(temporaryHp => {
+    const id = "spell-polymorph";
+    applyStateObject({ class: "sorcerer", level: "5", hp: "20", temporaryHp,
+      activeStates: [{ id, form: "brown_bear", by: "other", used: { ink: 1 } }] });
+    TabletopMode.startState(state);
+    TabletopMode.endState(state);
+    const data = JSON.parse(collectJsonExportText().text);
+    validateCharacterState(data);
+    applyStateObject(data);
+    const before = TabletopMode.getActiveStateRecord(id);
+    TabletopMode.endState(id);
+    return [before.used, TabletopMode.collectState().temporaryHp];
+  }), state), [[{ ink: 1 }, 5], [{ ink: 1 }, 0], [{ ink: 1 }, 0]], "dismissal only clears the spell's own remaining temporary HP");
 }
 
 async function main() {
