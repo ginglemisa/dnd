@@ -308,7 +308,7 @@
     };
   }
 
-  // 戰士：03 Stamp（蓋章）。每組三枚、1.8 秒。「得手」與「慢半拍」單獨多留 0.9 秒，呼應師徒的兩次交手。
+  // 戰士：每組三枚。「得手」與「慢半拍」的落印和淡出一起延後一拍，前兩枚照常。
   const FIGHTER_MOVES = ReferenceData.ritual.fighter;
 
   function fighterEffect(root) {
@@ -322,9 +322,11 @@
       return row.appendChild(stamp);
     });
     root.appendChild(row);
-    const durations = FIGHTER_MOVES.filter((_, i) => i % 3 === 2)
-      .map(word => word === "得手" || word === "慢半拍" ? 2.7 : 1.8);
-    const cycle = durations.reduce((sum, seconds) => sum + seconds, 0);
+    const beat = 0.3;
+    const duration = 1.8;
+    const delays = FIGHTER_MOVES.filter((_, i) => i % 3 === 2)
+      .map(word => word === "得手" || word === "慢半拍" ? beat : 0);
+    const cycle = delays.reduce((sum, delay) => sum + duration + delay, 0);
     let shown = -1;
     return {
       settleAt: 0.8,
@@ -332,17 +334,17 @@
       frame(t) {
         let tt = t % cycle;
         let group = 0;
-        while (group < durations.length - 1 && tt >= durations[group]) {
-          tt -= durations[group++];
+        while (group < delays.length - 1 && tt >= duration + delays[group]) {
+          tt -= duration + delays[group++];
         }
         if (group !== shown) {
           shown = group;
           stamps.forEach((stamp, i) => setText(stamp, pickAt(FIGHTER_MOVES, group * 3 + i)));
         }
         stamps.forEach((stamp, i) => {
-          const p = seg(tt, 0.125 + i * 0.3, 0.195 + i * 0.3);
-          const end = i === 2 ? durations[group] : 1.8;
-          const out = seg(tt, end - 0.2, end - 0.05);
+          const time = tt - (i === 2 ? delays[group] : 0);
+          const p = seg(time, 0.125 + i * beat, 0.195 + i * beat);
+          const out = seg(time, duration - 0.2, duration - 0.05);
           stamp.style.opacity = String((p > 0 ? 1 : 0) * (1 - out));
           stamp.style.transform = `translateY(${shift[i]}cqh) rotate(${rotate[i]}deg) scale(${lerp(2.6, 1, ease.in(p)).toFixed(3)})`;
         });

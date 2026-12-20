@@ -4192,17 +4192,26 @@ async function verifyClassRitualAnimation(browser, url) {
     await openRitual("druid");
     await page.waitForFunction(() => document.querySelector(".class-ritual-orbit g")?.getAttribute("transform")?.startsWith("rotate(-"));
     await page.getByRole("button", { name: "取消", exact: true }).click();
+    // 固定時鐘，分別檢查正常末字、延後一拍的末字和下一輪的起點。
+    const start = new Date("2026-01-01T00:00:00Z");
+    await page.clock.install({ time: start });
+    await page.clock.pauseAt(new Date(start.getTime() + 1000));
     await openRitual("fighter");
     assert.equal(await page.locator(".class-ritual__opening").textContent(), "你練武多年，才終於削下師父的一片衣襟。");
-    // 兩次得手的暗示都讓末字單獨留在畫面，接著能從頭重播。
-    for (const word of ["得手", "慢半拍"]) {
-      await page.waitForFunction(word => {
-        const [first, second, last] = document.querySelectorAll(".class-ritual-stamp");
-        return last?.textContent === word && last.style.opacity === "1" &&
-          first.style.opacity === "0" && second.style.opacity === "0";
-      }, word);
+    await page.clock.runFor(20);
+    const stampsAfter = async ms => {
+      await page.clock.fastForward(ms);
+      return stage.locator(".class-ritual-stamp").evaluateAll(nodes =>
+        nodes.filter(node => node.style.opacity === "1").map(node => node.textContent));
+    };
+    assert.deepEqual(await stampsAfter(900), ["上步", "直刺", "落空"]);
+    for (const [elapsed, first, second, last] of [[3600, "佯退", "回斬", "得手"], [3000, "收腹", "側身", "慢半拍"]]) {
+      assert.deepEqual(await stampsAfter(elapsed), [first, second]);
+      assert.deepEqual(await stampsAfter(300), [first, second, last]);
+      assert.deepEqual(await stampsAfter(600), [last]);
     }
-    await stage.getByText("上步", { exact: true }).waitFor();
+    assert.deepEqual(await stampsAfter(600), ["上步"]);
+    await page.clock.resume();
     await page.getByRole("button", { name: "取消", exact: true }).click();
     await openRitual("warlock");
     await playing.waitFor();
