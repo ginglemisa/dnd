@@ -433,7 +433,7 @@
       level ? `等級${level}` : '',
       getUtc8Timestamp(date)
     ].map(sanitizePdfFilenamePart).filter(Boolean);
-    return `${filenameParts.join('-')}.pdf`;
+    return normalizePdfOutputText(`${filenameParts.join('-')}.pdf`);
   }
 
   function triggerDownload(bytes, filename) {
@@ -458,10 +458,12 @@
     return profiles[outputMode] || profiles[DEFAULT_PDF_EXPORT_MODE];
   }
 
-  function applyGlyphSubstitutions(text, profile) {
-    const substitutions = profile.glyphSubstitutions;
-    if (!substitutions) return text;
-    return Array.from(String(text)).map((character) => substitutions[character] || character).join('');
+  // 橫式美觀易讀版的字型沒有「祢」。所有版本與下載檔名一致替換，保留原始角色資料。
+  function normalizePdfOutputText(text, profile) {
+    const normalized = text.replace(/祢/g, '你');
+    const substitutions = profile?.glyphSubstitutions;
+    if (!substitutions) return normalized;
+    return Array.from(normalized).map((character) => substitutions[character] || character).join('');
   }
 
   // The official template draws only each checkbox's checked state and has
@@ -616,7 +618,7 @@
 
   function measurePdfCharacterName(cjkFont, value, outputMode, sheetTemplate) {
     const profile = getPdfExportProfile({ outputMode, sheetTemplate });
-    const text = applyGlyphSubstitutions(String(value || '').trim(), profile);
+    const text = normalizePdfOutputText(String(value || '').trim(), profile);
     const layoutSettings = getPdfLayoutSettings(profile);
     const nameField = layoutSettings.nameField;
     const preferredFontSize = layoutSettings.namedFontSizes[nameField];
@@ -646,10 +648,11 @@
   }
 
   function measurePdfEnglishName(cjkFont, value, outputMode, sheetTemplate) {
-    const text = String(value || '').trim();
-    const layoutSettings = getPdfLayoutSettings(getPdfExportProfile({ outputMode, sheetTemplate }));
+    const profile = getPdfExportProfile({ outputMode, sheetTemplate });
+    const layoutSettings = getPdfLayoutSettings(profile);
     // The sheet does not print an English name, so any value is accepted.
     if (!layoutSettings.hasEnglishName) return { fits: true, width: 0, maxWidth: 0 };
+    const text = normalizePdfOutputText(String(value || '').trim(), profile);
     // Name2 shares Name1's horizontal bounds in both modes.
     const fieldWidth = layoutSettings.fieldAdjustments.Name1?.width
       || EDITABLE_CHARACTER_NAME_FIELD_WIDTH;
@@ -1523,7 +1526,7 @@
       sheetTemplate
     });
     Object.entries(payload).forEach(([fieldName, value]) => {
-      if (typeof value === 'string') payload[fieldName] = applyGlyphSubstitutions(value, profile);
+      if (typeof value === 'string') payload[fieldName] = normalizePdfOutputText(value, profile);
     });
     const missingFields = applyPayloadToForm(form, payload);
 
@@ -1613,6 +1616,7 @@
     };
   }
 
+  globalScope.normalizePdfOutputText = normalizePdfOutputText;
   globalScope.exportCharacterPdfFromState = exportCharacterPdfFromState;
   globalScope.preloadPdfExportAssets = preloadPdfExportAssets;
   globalScope.validatePdfCharacterName = validatePdfCharacterName;

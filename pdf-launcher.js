@@ -50,7 +50,7 @@ async function ensurePdfExportReady() {
       await loadScriptOnce("pdf-lib.custom.min.js");
       await loadScriptOnce("fontkit.custom.min.js");
       await loadScriptOnce("pdf-field-map.js?v=20261220-race-cantrip");
-      await loadScriptOnce("pdf-export.js?v=20261214-landscape");
+      await loadScriptOnce("pdf-export.js?v=20261220-glyphs");
     })().catch((error) => {
       pdfExportLoaderPromise = null;
       throw error;

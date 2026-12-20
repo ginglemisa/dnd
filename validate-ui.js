@@ -1380,6 +1380,8 @@ async function verifyAdventurersLeagueRules(browser, url, viewport) {
 function verifyPdfSerifFontCoverage() {
   const fontkit = require("./fontkit.custom.min.js");
   const font = fontkit.create(fs.readFileSync(path.join(__dirname, "fonts", "twD20SerifTC-Bold.otf")));
+  const window = {};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "pdf-export.js"), "utf8"), { window });
   const listYaml = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => (
     entry.isDirectory() ? listYaml(path.join(dir, entry.name)) : entry.name.endsWith(".yaml") ? [path.join(dir, entry.name)] : []
   ));
@@ -1392,7 +1394,7 @@ function verifyPdfSerifFontCoverage() {
     const source = fs.readFileSync(file, "utf8");
     // 神祇分類標題的圖示只在網頁顯示。內文與其他 YAML 仍逐字檢查。
     const text = file === deities ? source.replace(/^(  - title: )[❄⚖☠⚔]/gmu, "$1") : source;
-    for (const char of text) {
+    for (const char of window.normalizePdfOutputText(text)) {
       const codePoint = char.codePointAt(0);
       if (codePoint < 0x20 || exempt(codePoint, fromScript) || font.hasGlyphForCodePoint(codePoint)) continue;
       if (!missing.has(char)) missing.set(char, path.relative(__dirname, file));
@@ -2113,21 +2115,43 @@ async function verifyPdf(page, fieldsOnly) {
       // A container's contents wrap between items like the rest of the list:
       // the line before it stays full and no item or quantity is split.
       const packGear = "書法工具、書籍（禱文）、聖物匣、羊皮紙 ×10、祭袍、鎖子甲、巨劍、連枷、標槍 ×8、背包（鐵蒺藜、撬棍、油 ×2、口糧 ×10、繩索、火絨盒、火把 ×10、水袋）";
+      // 轉字只影響 PDF。讀回可編輯版，固定版則在扁平化前檢查同一批欄位。
+      const checkOutputText = (form, official) => {
+        const value = name => form.getTextField(name).getText();
+        if (value(official ? "name" : "Name1") !== (official ? "你‧你" : "你・你")) throw new Error("PDF name substitutions");
+        if (!official && value("Name2") !== "A你") throw new Error("PDF English name substitution");
+        if (value(official ? "note1" : "wp-note-1") !== "你；你與你") throw new Error("PDF generated and user notes");
+      };
       try {
         for (const [sheetTemplate, fieldName] of [["third-party", "equipment1"], ...(skipOfficial ? [] : [["official", "Equip"]])]) {
+          const official = sheetTemplate === "official";
+          PDFLib.PDFForm.prototype.flatten = function (options) {
+            checkOutputText(this, official);
+            return flatten.call(this, options);
+          };
           for (const outputMode of ["editable", "compact"]) {
             let lines = null;
             PDFLib.defaultTextFieldAppearanceProvider = (field, widget, font) => {
               if (field.getName() === fieldName) lines = field.getText().split("\n");
               return provider(field, widget, font);
             };
-            await exportCharacterPdfFromState({ class: "fighter", level: "1", "gear-notes": packGear }, { outputMode, sheetTemplate, characterName: "UI regression" });
             const label = `${sheetTemplate}/${outputMode}`;
+            const state = { class: "fighter", level: "1", "gear-notes": packGear, "atk-main-name": "長劍", "atk-main-note": "祢與祢" };
+            const options = { outputMode, sheetTemplate, characterName: "祢・祢", englishName: "A祢", weaponDamageTypeNotes: { main: "祢" } };
+            let filename;
+            document.addEventListener("click", event => { filename = event.target.download; }, { once: true });
+            await exportCharacterPdfFromState(state, options);
+            if (!filename?.startsWith("你・你-戰士-")) throw new Error(`PDF filename: ${label} ${filename}`);
+            if (state["atk-main-note"] !== "祢與祢" || options.characterName !== "祢・祢" || options.englishName !== "A祢" || options.weaponDamageTypeNotes.main !== "祢") throw new Error(`PDF modified its input: ${label}`);
+            if (outputMode === "editable") checkOutputText((await PDFLib.PDFDocument.load(await blob.arrayBuffer())).getForm(), official);
             if (!lines || lines.length < 2 || lines.join("") !== packGear) throw new Error(`Container wrap keeps content: ${label} ${JSON.stringify(lines)}`);
             if (lines.slice(0, -1).some(line => !line.endsWith("、")) || lines.some(line => /^[、）×\d]/u.test(line))) throw new Error(`Container wrap breaks only between items: ${label} ${JSON.stringify(lines)}`);
           }
         }
-      } finally { PDFLib.defaultTextFieldAppearanceProvider = provider; }
+      } finally {
+        PDFLib.defaultTextFieldAppearanceProvider = provider;
+        PDFLib.PDFForm.prototype.flatten = flatten;
+      }
 
       // Long free text stops at the readable minimum instead of shrinking
       // further; the blank experience field is centered for the player.
