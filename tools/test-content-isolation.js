@@ -64,7 +64,8 @@ function checkBackgroundPack(classes) {
   const replacement = { ...base.get("soldier"), file: undefined, source: "private", name: "測試甲",
     nameEn: "Example", description: "替換後的描述", feat: "test-origin", tool: "書法工具",
     equipment: { A: { items: ["書法工具"], gold: 1 }, B: { gold: 50 } } };
-  const extra = { ...replacement, id: "test-extra", name: "測試乙", menuOrder: 1, quickBuildOrder: 99 };
+  const extra = { ...replacement, id: "test-extra", name: "測試乙", menuOrder: 1, quickBuildOrder: 99,
+    tool: { chooseFrom: "artisan" } };
   try {
     write(replacement);
     assert.throws(readPack, /重複/);
@@ -86,6 +87,9 @@ function checkBackgroundPack(classes) {
     assert.equal(rules.soldier.feat.id, replacement.feat);
     assert.equal(text.soldier.description, replacement.description);
     assert.equal(text.soldier.toolGroup, undefined);
+    assert.equal(text.soldier.tool, "書法工具");
+    assert.equal(rules[extra.id].tool.chooseFrom, "artisan");
+    assert.equal(text[extra.id].tool, "擇一工匠工具");
     assert.equal(base.get("soldier").source, "srd");
     assert.equal(hash(read("background-content.generated.js")), hash(renderBackgroundData(base, classes)));
   } finally {
@@ -99,7 +103,7 @@ function checkRacePack() {
   const privateDir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "race-pack-"));
   const readPack = () => loadRaces({ includePrivate: true, publicRaces, privateDir });
   const file = path.join(privateDir, "test-race.yaml");
-  const sample = { id: "test-race", source: "private", name: "測試族", quickBuildIntro: "測試短評",
+  const sample = { id: "test-race", source: "private", name: "測試族", shortName: "試", quickBuildIntro: "測試短評",
     creatureType: "人型生物", sizes: [{ size: "小型", height: "測試身高" }, { size: "中型", height: "較高" }],
     speed: 25, description: "測試用", castAbility: "wis", pdf: { lines: ["測試"] },
     traits: [{ id: "test", name: "測試", text: "測試特質", spells: [{ spell: "mage-hand", level: 1 }] }] };
@@ -119,6 +123,7 @@ function checkRacePack() {
         window.getRaceChoiceOption = (id, value) => raceRules[id]?.choice?.options.find(option => option.value === value);
         this.pack = privateRaceData;`, context);
     assert.equal(context.pack.raceCards[sample.id], sample.quickBuildIntro);
+    assert.equal(context.pack.text[sample.id].shortName, sample.shortName);
     assert.equal(context.pack.sizeHeights[sample.id]["小型"], "測試身高");
     assert.match(context.pack.text[sample.id].html, /測試特質/);
     const [spell] = context.getRacialDerivedSpellSpecs();

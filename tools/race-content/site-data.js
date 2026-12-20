@@ -220,6 +220,7 @@ function raceText(race) {
   const pdfOptions = Object.fromEntries((race.choice?.options || []).filter(option => option.pdf).map(option => [option.value, option.pdf]));
   return {
     html: raceHtml(race),
+    ...(race.shortName ? { shortName: race.shortName } : {}),
     ...(Object.keys(intros).length ? { quickBuildIntros: intros } : {}),
     traits,
     ...(Object.keys(options).length ? { options } : {}),

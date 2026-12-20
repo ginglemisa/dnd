@@ -47,7 +47,7 @@ function backgroundText(background, rules, classes) {
     abilities: rules.abilities.map(id => loadCoreRules().abilities[id]).join("、"),
     feat: backgroundFeatName(rules.feat, classes),
     skills: rules.skills.map(skill => inline(`[[${skill}]]`, where)).join("、"),
-    tool: group ? `擇一${group.label}：${group.options.join("、")}` : rules.tool.fixed,
+    tool: group ? group.chooseOneText : rules.tool.fixed,
     ...(group ? { toolGroup: group.label } : {}),
     equipmentAItems: items,
     equipmentA: [...displayItems, ...(rules.equipment.A.gold ? [goldText(rules.equipment.A.gold)] : [])].join("、"),

@@ -1,6 +1,7 @@
 # yaml-language-server: $schema=../../schema/race.schema.json
 id: goliath
 name: 歌利亞
+shortName: 巨
 quickBuildIntro: 中型。速度 35 呎（較快）；可選一種巨人能力；5 級起可變成大型。
 source: srd
 creatureType: 人型生物

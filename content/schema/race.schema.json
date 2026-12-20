@@ -191,6 +191,7 @@
     "$schema": { "type": "string" },
     "id": { "$ref": "feature.schema.json#/definitions/id", "description": "種族 key，與存檔、分享網址的 race 值相同：不可改名。須等於檔名。" },
     "name": { "type": "string", "minLength": 1, "maxLength": 4 },
+    "shortName": { "type": "string", "pattern": "\\S", "maxLength": 1, "description": "角色能力視窗種族快選的一字簡寫。省略時取名稱第一個字。" },
     "quickBuildIntro": {"type":"string","pattern":"\\S","description":"快速創角卡片的純文字短評。"},
     "source": { "enum": ["srd", "extended", "private"], "description": "內容來源。srd：出自 SRD 5.2.1；extended：本站另外撰寫；private：僅供本機使用。" },
     "castAbility": { "enum": ["int", "wis", "cha"], "description": "種族法術固定使用的施法屬性，不影響其他來源。" },

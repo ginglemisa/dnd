@@ -3723,6 +3723,7 @@ async function verifyUserBackground(browser, url) {
     await page.evaluate(() => { void openCharacterFeatures("background"); });
     await page.locator("#backgroundFeatures .user-background-page").first().waitFor();
     assert.match(await page.locator("#backgroundFeatures").textContent(), /專長：找不到的自創專長/u);
+    assert.equal(await page.locator("#backgroundFeatures .background-guide-block > div").filter({ hasText: "工具熟練：" }).innerText(), "工具熟練：擇一樂器");
     await page.keyboard.press("Escape");
     // 自創專長被背景用到：不能刪、不能改類別（從角色的背景擴大到內容庫的任何一個背景，21.35 #8）。
     await page.evaluate(library => window.seedWorkspaceTestLibrary(library), content);

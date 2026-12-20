@@ -369,11 +369,9 @@ const createUserCharacterCatalogs = ({
     const name = globalScope.getFeatName?.(id) || id;
     return background.feat.spellList ? `${name}（${BACKGROUND_SPELL_LISTS[background.feat.spellList]}）` : name;
   }
-  // 工具：固定的寫名稱；從一類選一種寫「擇一賭具：骰子、龍棋…」（同內建士兵）。
+  // 固定工具寫名稱，擇一工具與內建背景共用目錄摘要。
   function backgroundToolText(background) {
-    if (background.tool.fixed) return background.tool.fixed;
-    const group = toolGroupOf(background.tool.chooseFrom);
-    return group ? `擇一${group.label}：${group.options.join("、")}` : "";
+    return background.tool.fixed || toolGroupOf(background.tool.chooseFrom)?.chooseOneText || "";
   }
 
   function toBackgroundRules(background) {
