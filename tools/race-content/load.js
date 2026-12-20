@@ -1,5 +1,6 @@
 // 讀取公開種族與選用的私人包，做 schema 驗證與跨檔檢查。任何錯誤都丟出 ContentError。
 "use strict";
+const fs = require("fs");
 const path = require("path");
 const { ROOT, loadSkillAbilities, loadRollModeTargets, loadSpellCatalog, loadLanguageOptions } = require("../content/site-sources");
 const { ContentError } = require("../content/errors");
@@ -45,6 +46,25 @@ function loadRaces({ includePrivate = false, publicRaces, privateDir = path.join
   }
   if (errors.length) throw new ContentError(`種族內容檢查失敗（${errors.length} 項）：\n- ${errors.join("\n- ")}`);
   return races;
+}
+
+// 覆蓋只交給私人包的顯示文字產生器。公開與本機目錄共用種族物件，不能在這裡改寫。
+function loadPrivateRaceDescriptions(races, file = path.join(CONTENT_DIR, "private", "race-descriptions.yaml")) {
+  if (!fs.existsSync(file)) return {};
+  const descriptions = readYamlFile(file);
+  const where = path.relative(ROOT, file).replace(/\\/g, "/");
+  const validate = createSchemaValidators(["race-descriptions"])["race-descriptions"];
+  if (!validate(descriptions)) throw new ContentError(schemaErrors(validate, where).join("\n"));
+  for (const [id, entry] of Object.entries(descriptions)) {
+    const race = races.get(id);
+    if (!race) throw new ContentError(`${where}：找不到種族 ID「${id}」`);
+    for (const value of Object.keys(entry.options || {})) {
+      if (!race.choice?.options.some(option => option.value === value)) {
+        throw new ContentError(`${where}：種族「${id}」找不到血統選項「${value}」`);
+      }
+    }
+  }
+  return descriptions;
 }
 
 function checkRace(race, errors) {
@@ -183,4 +203,4 @@ function checkUniqueAcrossRaces(races, errors) {
   });
 }
 
-module.exports = { loadRaces, getRaceActions, optionHeading, optionLabel, optionPdfLabel, optionDraftValue };
+module.exports = { loadRaces, loadPrivateRaceDescriptions, getRaceActions, optionHeading, optionLabel, optionPdfLabel, optionDraftValue };

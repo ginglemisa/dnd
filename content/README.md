@@ -104,6 +104,8 @@
 
 本機新增種族時，在 `content/private/races/` 放入符合[種族格式](schema/race.schema.json)的 YAML，標記 `source: private`，檔名與 ID 相同，不能覆蓋公開種族。私人 ID 基準存於 `content/private/race-id-baseline.json`。私人種族使用既有體型選單與跑團次數資源，不支援需要在首頁預留欄位的血統選單或資源勾選框。
 
+只替換種族介紹時，在 `content/private/race-descriptions.yaml` 以既有種族 ID 為鍵，填寫 `description` 或 `options`，格式見[種族介紹覆蓋 schema](schema/race-descriptions.schema.json)。`options` 以血統選項的 `value` 為鍵，內文免寫標題。兩者都用純文字，段落之間空一行。公開或私人種族都能套用，未填的介紹沿用原文。移除覆蓋後重新建置即可還原。快速創角短評與規則仍讀種族檔，無須更新 ID 基準。公開建置不讀取此檔。
+
 沒有血統選單的種族可直接由特質的 `spells` 給予法術。種族的 `castAbility` 只指定該來源的施法屬性。每次使用時才選的效果寫在動作說明中，避免把一次性的選擇存成永久血統。
 
 只想替換既有 SRD 法術的中英文名稱時，在 `content/private/spell-names.yaml` 以法術 ID 為鍵，每筆填寫 `name` 與 `nameEn`，格式見[名稱覆蓋 schema](schema/spell-names.schema.json)。本機建置沿用原 ID、規則和查閱文字，公開名稱仍可搜尋與讀取。私人譯名更動時，將先前的中文名稱保留在同一筆的 `formerNames` 清單，供舊存檔使用。移除對應項目後重新建置即可還原。新增名稱不計入私人法術數量，也不需要更新 ID 基準。公開建置不讀取此檔。

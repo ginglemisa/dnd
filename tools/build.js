@@ -33,7 +33,7 @@ const { renderPrivateFeatText, writeFeatData } = require("./feat-content/site-da
 const { loadBackgrounds } = require("./background-content/load");
 const { checkBackgroundIdBaseline } = require("./background-content/id-baseline");
 const { renderPrivateBackgrounds, writeBackgroundData } = require("./background-content/site-data");
-const { loadRaces } = require("./race-content/load");
+const { loadRaces, loadPrivateRaceDescriptions } = require("./race-content/load");
 const { checkRaceIdBaseline } = require("./race-content/id-baseline");
 const { renderPrivateRaces, writeRaceData } = require("./race-content/site-data");
 
@@ -212,6 +212,7 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
   const backgrounds = includePrivate ? loadBackgrounds(classes, feats, { includePrivate, publicBackgrounds }) : publicBackgrounds;
   const publicRaces = loadRaces();
   const races = includePrivate ? loadRaces({ includePrivate, publicRaces }) : publicRaces;
+  const privateRaceDescriptions = includePrivate ? loadPrivateRaceDescriptions(races) : {};
   checkReservedUserPrefix({ classes, feats, backgrounds, races, bestiary: bestiary.creatures, magicItems: magicItems.items });
   checkReservedUserSpellPrefix(spells);
   checkFeatSpells(publicFeats, publicSpells);
@@ -249,7 +250,7 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
     ...writeSpellData(publicSpells, { stampIndex: stampVersion }),
     ...writeSiteData(publicClasses, { privateClasses, multiclassRules: publicMulticlassRules, stampIndex: stampVersion,
       privateSource: privateClasses ? renderPrivateSpells(spells, privateNames) + renderPrivateFeatText(feats, privateFeatNames)
-        + renderPrivateBackgrounds(backgrounds, classes) + renderPrivateRaces(races) : "" }),
+        + renderPrivateBackgrounds(backgrounds, classes) + renderPrivateRaces(races, privateRaceDescriptions) : "" }),
     ...writeFeatData(publicFeats, { stampIndex: stampVersion }),
     ...writeBackgroundData(publicBackgrounds, publicClasses, { stampIndex: stampVersion }),
     ...writeRaceData(publicRaces, { stampIndex: stampVersion })

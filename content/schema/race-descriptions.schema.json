@@ -1,0 +1,28 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "race-descriptions.schema.json",
+  "title": "本機種族介紹覆蓋（以既有種族 ID 為鍵）",
+  "type": "object",
+  "additionalProperties": {
+    "type": "object",
+    "minProperties": 1,
+    "additionalProperties": false,
+    "properties": {
+      "description": { "$ref": "#/definitions/text" },
+      "options": {
+        "description": "以 choice.options 的 value 為鍵，僅填介紹正文。",
+        "type": "object",
+        "minProperties": 1,
+        "additionalProperties": { "$ref": "#/definitions/text" }
+      }
+    }
+  },
+  "definitions": {
+    "text": {
+      "type": "string",
+      "pattern": "\\S",
+      "not": { "pattern": "[<>]|\\*\\*|\\[\\[|\\n\\n\\n" },
+      "description": "純文字，段落之間空一行。"
+    }
+  }
+}

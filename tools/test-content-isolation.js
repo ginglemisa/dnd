@@ -11,7 +11,7 @@ const { loadFeats } = require("./feat-content/load");
 const { renderFeatData, renderPrivateFeatText } = require("./feat-content/site-data");
 const { loadBackgrounds } = require("./background-content/load");
 const { renderBackgroundData, renderPrivateBackgrounds } = require("./background-content/site-data");
-const { loadRaces } = require("./race-content/load");
+const { loadRaces, loadPrivateRaceDescriptions } = require("./race-content/load");
 const { renderRaceData, renderPrivateRaces } = require("./race-content/site-data");
 const { renderSiteData, PRIVATE_OUTPUT_NAME, PRIVATE_STUB } = require("./class-content/site-data");
 
@@ -103,6 +103,11 @@ function checkRacePack() {
   const privateDir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "race-pack-"));
   const readPack = () => loadRaces({ includePrivate: true, publicRaces, privateDir });
   const file = path.join(privateDir, "test-race.yaml");
+  const descriptionsFile = path.join(privateDir, "race-descriptions.yaml");
+  const readDescriptions = (races, data) => {
+    fs.writeFileSync(descriptionsFile, JSON.stringify(data));
+    return loadPrivateRaceDescriptions(races, descriptionsFile);
+  };
   const sample = { id: "test-race", source: "private", name: "測試族", shortName: "試", quickBuildIntro: "測試短評",
     creatureType: "人型生物", sizes: [{ size: "小型", height: "測試身高" }, { size: "中型", height: "較高" }],
     speed: 25, description: "測試用", castAbility: "wis", pdf: { lines: ["測試"] },
@@ -114,10 +119,40 @@ function checkRacePack() {
     const merged = readPack();
     assert.equal(merged.size, publicRaces.size + 1);
     assert.throws(() => renderRaceData(merged), /私人種族/);
+    const source = renderRaceData(publicRaces);
+    assert.deepEqual(loadPrivateRaceDescriptions(merged, descriptionsFile), {});
+    assert.throws(() => readDescriptions(merged, { missing: { description: "文字" } }), /找不到種族/);
+    assert.throws(() => readDescriptions(merged, { elf: { options: { missing: "文字" } } }), /找不到血統/);
+    for (const entry of [{}, { description: " " }, { description: "文字", speed: 40 },
+      { quickBuildIntro: "短評" }, { options: { drow: "<p>文字</p>" } }]) {
+      assert.throws(() => readDescriptions(merged, { elf: entry }), /race-descriptions.yaml/);
+    }
+    const sampleDescriptions = {
+      elf: { description: "測試介紹 & 分段\n\n第二段", options: { high_elf: "測試傳承" } },
+      tiefling: { options: { chthonic: "測試遺贈" } }
+    };
+    // 沒有新增種族也能單獨套用介紹。公開目錄與私人包不可重複存放同一套規則。
+    const overrides = readDescriptions(publicRaces, sampleDescriptions);
+    const pack = renderPrivateRaces(publicRaces, overrides);
+    const evaluate = (script, expression) => JSON.parse(require("node:vm").runInNewContext(`${script}\nJSON.stringify(${expression})`));
+    const run = prefix => evaluate(prefix + source, "{ raceRules, raceText }");
+    const base = run("");
+    const local = run(pack);
+    assert.deepEqual(local.raceRules, base.raceRules);
+    assert.deepEqual(evaluate(pack, "[privateRaceData.rules, privateRaceData.text, privateRaceData.raceCards]"), [{}, {}, {}]);
+    assert.ok(local.raceText.elf.html.includes("測試介紹 &amp; 分段<br><br>第二段"));
+    assert.ok(local.raceText.elf.html.includes('<span data-race-choice-option="high_elf">高等精靈：測試傳承<br><br></span>'));
+    assert.ok(!local.raceText.elf.html.includes(publicRaces.get("elf").description.trim()));
+    const legacy = publicRaces.get("tiefling").choice.options.find(option => option.value === "chthonic");
+    assert.equal(local.raceText.tiefling.html, base.raceText.tiefling.html.replace(legacy.description, "測試遺贈"));
+    for (const id of Object.keys(overrides)) local.raceText[id].html = base.raceText[id].html;
+    assert.deepEqual(local.raceText, base.raceText, "短評、跑團、PDF 和其他種族須保持不變");
+    assert.equal(renderRaceData(publicRaces), source, "本機建置不可改寫公開種族");
+    const combined = readDescriptions(merged, { ...sampleDescriptions, [sample.id]: { description: "私人種族新介紹" } });
     const fields = { race: sample.id };
     const context = { document: { getElementById: id => ({ value: fields[id] }) },
       window: { getCharacterTotalLevel: () => 1 } };
-    require("node:vm").runInNewContext(renderPrivateRaces(merged) + renderRaceData(publicRaces)
+    require("node:vm").runInNewContext(renderPrivateRaces(merged, combined) + source
       + read("spell-sources.js") + `
         window.getRaceRules = id => raceRules[id];
         window.getRaceChoiceOption = (id, value) => raceRules[id]?.choice?.options.find(option => option.value === value);
@@ -126,6 +161,8 @@ function checkRacePack() {
     assert.equal(context.pack.text[sample.id].shortName, sample.shortName);
     assert.equal(context.pack.sizeHeights[sample.id]["小型"], "測試身高");
     assert.match(context.pack.text[sample.id].html, /測試特質/);
+    assert.match(context.pack.text[sample.id].html, /私人種族新介紹/);
+    assert.doesNotMatch(context.pack.text[sample.id].html, /測試用/);
     const [spell] = context.getRacialDerivedSpellSpecs();
     assert.equal(spell.key, "race-test-race-base-cantrips-mage-hand-0");
     assert.equal(spell.castAbility, "wis");
@@ -135,6 +172,7 @@ function checkRacePack() {
     assert.equal(context.getRacialDerivedSpellSpecs()[0].key, "race-elf-drow-cantrips-dancing-lights-0");
   } finally {
     fs.rmSync(file, { force: true });
+    fs.rmSync(descriptionsFile, { force: true });
     fs.rmdirSync(privateDir);
   }
 }

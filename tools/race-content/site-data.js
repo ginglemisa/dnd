@@ -183,27 +183,33 @@ function raceSections(race) {
   return sections;
 }
 
-function raceIntro(race) {
-  const sizes = race.sizes.map(size => `${size.size}（${size.height}）`).join("或");
-  return {
-    profile: [`生物類型：${race.creatureType}`, `體型：${sizes}`, `速度：${race.speed} 呎`].map(line => escapeHtml(line)),
-    description: race.description.replace(/\n+$/, "").split(/\n\n/).map(paragraph => escapeHtml(paragraph)),
-    optionDescriptions: (race.choice?.options || []).filter(option => option.description).map(option => ({ option, html: escapeHtml(`${option.short}：${option.description}`) })),
-    traitIntro: escapeHtml(`作為${race.name}，你有以下特質。`)
-  };
+// 血統介紹與其後的空行一起隱藏，順序和標題都沿用選單資料。
+function raceDescriptionHtml(race, override = {}) {
+  const paragraphs = text => text.trimEnd().split("\n\n").map(escapeHtml).join("<br><br>");
+  let html = paragraphs(override.description ?? race.description) + "<br><br>";
+  for (const option of race.choice?.options || []) {
+    const text = override.options?.[option.value] ?? option.description;
+    if (!text) continue;
+    const title = option.short || optionLabel(option);
+    html += `<span${mark(option)}>${escapeHtml(title)}：${paragraphs(text)}<br><br></span>`;
+  }
+  return html;
 }
 
-// 種族頁 HTML（#raceFeatures）。介紹中的血統說明包成帶 data-race-choice-option 的 <span>，連同其後的空行一起隱藏。
-function raceHtml(race) {
-  const { profile, description, optionDescriptions, traitIntro } = raceIntro(race);
-  const tagline = [...description, ""].join("<br><br>") + optionDescriptions.map(({ option, html }) => `<span${mark(option)}>${html}<br><br></span>`).join("") + traitIntro;
+// 將介紹獨立成一段，讓私人包只須提供這段，仍共用公開的基本資料與特質。
+function raceHtmlParts(race) {
+  const sizes = race.sizes.map(size => `${size.size}（${size.height}）`).join("或");
+  const profile = [`生物類型：${race.creatureType}`, `體型：${sizes}`, `速度：${race.speed} 呎`]
+    .map(line => `<div class="race-feature-line">${escapeHtml(line)}</div>`).join("");
+  const traitIntro = escapeHtml(`作為${race.name}，你有以下特質。`);
   const sections = raceSections(race).map(section => {
     const body = blocksHtml(section.blocks)
       + (section.table ? `<div class="race-feature-table-wrap">${section.table}</div>` : "")
       + (section.afterChoice ? blocksHtml(section.afterChoice) : "");
     return `<section class="class-feature-section"${section.option ? mark(section.option) : ""}><h3>${escapeHtml(section.heading)}</h3>${body}</section>`;
   }).join("");
-  return `${profile.map(line => `<div class="race-feature-line">${line}</div>`).join("")}<div class="class-feature-tagline">${tagline}</div><div class="class-feature-content">${sections}</div>`;
+  return [`${profile}<div class="class-feature-tagline">`, raceDescriptionHtml(race),
+    `${traitIntro}</div><div class="class-feature-content">${sections}</div>`];
 }
 
 function raceText(race) {
@@ -219,7 +225,7 @@ function raceText(race) {
     .map(option => [option.value, option.quickBuildIntro]));
   const pdfOptions = Object.fromEntries((race.choice?.options || []).filter(option => option.pdf).map(option => [option.value, option.pdf]));
   return {
-    html: raceHtml(race),
+    html: raceHtmlParts(race),
     ...(race.shortName ? { shortName: race.shortName } : {}),
     ...(Object.keys(intros).length ? { quickBuildIntros: intros } : {}),
     traits,
@@ -237,10 +243,19 @@ function raceData(races) {
   return { rules, text };
 }
 
-function renderPrivateRaces(races) {
+function renderPrivateRaces(races, overrides = {}) {
   const items = new Map([...races].filter(([, race]) => race.source === "private"));
-  if (!items.size) return "";
-  return "\nconst privateRaceData = " + JSON.stringify({ ...raceData(items), ...raceQuickBuild(items) }) + ";\n";
+  if (!items.size && !Object.keys(overrides).length) return "";
+  const { rules, text } = raceData(items);
+  const descriptions = {};
+  for (const [id, entry] of Object.entries(overrides)) {
+    const html = raceDescriptionHtml(races.get(id), entry);
+    // 私人種族的整頁本來就只在這包，直接換掉介紹。
+    if (items.has(id)) text[id].html[1] = html;
+    else descriptions[id] = html;
+  }
+  for (const entry of Object.values(text)) entry.html = entry.html.join("");
+  return "\nconst privateRaceData = " + JSON.stringify({ rules, text, ...raceQuickBuild(items), descriptions }) + ";\n";
 }
 
 function renderRaceData(races) {
@@ -258,6 +273,11 @@ ${entries(rules)}
 const raceText = {
 ${entries(text)}
 };
+for (const [id, entry] of Object.entries(raceText)) {
+  const [profile, description, traits] = entry.html;
+  const override = typeof privateRaceData !== "undefined" && privateRaceData.descriptions?.[id];
+  entry.html = profile + (override || description) + traits;
+}
 if (typeof privateRaceData !== "undefined") {
   Object.assign(raceRules, privateRaceData.rules);
   Object.assign(raceText, privateRaceData.text);
@@ -266,6 +286,7 @@ if (typeof privateRaceData !== "undefined") {
   // 確認產生的程式執行結果與資料相同。
   const context = {};
   vm.runInNewContext(`${source}\nthis.result = { raceRules, raceText };`, context);
+  for (const entry of Object.values(text)) entry.html = entry.html.join("");
   if (JSON.stringify(context.result) !== JSON.stringify({ raceRules: rules, raceText: text })) throw new ContentError(`${OUTPUT_NAME}：產生結果與資料不同`);
   return source;
 }
