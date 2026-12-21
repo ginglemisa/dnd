@@ -165,7 +165,7 @@ function renderPrivateData(classes) {
       for (const feature of owner.features) {
         const { reference, referenceEn } = feature;
         const intro = feature === owner.features[0] && (owner.reference || owner.referenceEn)
-          ? { reference: owner.reference, referenceEn: owner.referenceEn, showOnSite: owner.showIntroOnSite } : undefined;
+          ? { reference: owner.reference, referenceEn: owner.referenceEn } : undefined;
         if (!reference && !referenceEn && !intro) continue;
         references[id] ??= {};
         references[id][feature.id] = { level: feature.level, subclassId: owner === def ? "" : owner.id, reference, referenceEn, intro };
