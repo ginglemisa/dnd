@@ -74,7 +74,7 @@ const createTabletopDisplay = (globalScope, session, {
   getDroppedHandLabels, getEffectSources, mageArmorRule, barkskinRule, longstriderRule, getMageArmorEffect,
   PERSISTENT_SPELL_EFFECTS, renderDyingRescueActions, getAbilityEffect, PHYSICAL_ABILITIES, getMagicEffects,
   getShapeForm, getMagicMovementText, appendMovementLine, getDruidSpeedText, getDruidFormMarks,
-  getDruidFormName, getStateStatKeys, getStateStatLabels, getDruidEffectiveValue, readCurrentHp,
+  getDruidFormName, getShapeArmorClassBreakdown, getStateStatKeys, getStateStatLabels, getDruidEffectiveValue, readCurrentHp,
   readMaximumHp, getReadOnlySourceValue, parseRollModifier, getTabletopSaveValue, getDefenseEntries,
   getOverviewRuleEntries, getSpellRuleEntries, getConditionRuleEntries, pickUpDroppedHands,
   dismissDroppedHands, getDeathSaveModifiers, recordDeathSaveRoll
@@ -94,6 +94,39 @@ const createTabletopDisplay = (globalScope, session, {
     element.replaceChildren(value);
     if (sources.length) element.setAttribute("aria-describedby", "tabletop-stat-effect-note");
     else element.removeAttribute("aria-describedby");
+  }
+
+  function renderShapeAcComparison(element, breakdown, ac) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "tabletop-ac-comparison";
+    button.setAttribute("aria-haspopup", "dialog");
+    button.setAttribute("aria-label", `AC ${ac}，查看荒野形態 AC 比較`);
+    button.setAttribute("aria-describedby", "tabletop-stat-effect-note");
+    button.append(...element.childNodes);
+    element.replaceChildren(button);
+    button.addEventListener("click", () => {
+      const bonus = breakdown.sharedBonuses.reduce((sum, row) => sum + row.value, 0);
+      const notes = [];
+      const bonuses = breakdown.sharedBonuses.map(row => `${row.label} ${globalScope.formatSignedValue(row.value)}`);
+      if (bonuses.length) notes.push(`各項結果都已計入${bonuses.join("、")}。`);
+      if (ac > breakdown.total) notes.push(`${barkskinRule.name}使 AC 至少為 ${ac}。`);
+      const rows = breakdown.comparison.map(item => {
+        const detail = item.rows.slice(1).map(row => {
+          const name = row.label.replace("調整值", "");
+          const source = ["力量", "敏捷", "體質"].includes(name) ? "野獸" : "角色";
+          return `${source}${name} ${globalScope.formatSignedValue(row.value)}`;
+        });
+        return { label: item.label, detail: detail.length ? [`基礎 ${item.rows[0].value}`, ...detail].join("、") : item.rows[0].label,
+          value: item.value + bonus };
+      });
+      globalScope.AppDialog.showMessage({
+        title: "荒野形態 AC 比較", variant: "calculation", trigger: button,
+        renderContent(body) {
+          body.insertAdjacentHTML("beforeend", globalScope.renderCalculationDialogHtml({ rows, total: { label: "採用 AC", value: ac }, notes }));
+        }
+      });
+    });
   }
 
   // 速度格：兩種以上的速度一種一行（整行不斷開、置中；三種以上字小一點），只有一種時照舊一行。
@@ -755,13 +788,16 @@ const createTabletopDisplay = (globalScope, session, {
     const formMarks = getDruidFormMarks();
     const compareMageArmor = mageArmor.active && sources.some(({ effects }) =>
       (effects?.acMinimum && (!effects.acMinimum.wildShapeOnly || formMarks.length)) || (formMarks.length && effects?.wildShapeAc));
-    const acText = getDruidEffectiveValue("ac-display", baseAcText, sources, compareMageArmor);
+    const beast = getShapeForm();
+    const shapeAc = beast && getShapeArmorClassBreakdown(beast, sources, compareMageArmor);
+    const acText = shapeAc ? String(shapeAc.total) : getDruidEffectiveValue("ac-display", baseAcText, sources, compareMageArmor);
     elements.ac.textContent = acText;
     let acLabels = labelsFor("ac-display");
     const permanentAcText = acLabels.length ? getDruidEffectiveValue("ac-display", baseAcText, permanent, compareMageArmor) : acText;
     const difference = Number(acText) - Number(permanentAcText);
     const applyBarkskin = value => session.combatState.barkskinActive && Number.isFinite(value) ? Math.max(barkskinRule.acMinimum, value) : value;
-    const baseAc = mageArmor.active && !compareMageArmor ? mageArmor.ac + (Number.isFinite(difference) ? difference : 0) : Number(acText);
+    const baseAc = mageArmor.active && !compareMageArmor && !shapeAc?.comparison
+      ? mageArmor.ac + (Number.isFinite(difference) ? difference : 0) : Number(acText);
     const ac = applyBarkskin(baseAc);
     if (!Number.isFinite(difference) || !difference || ac === applyBarkskin(baseAc - difference)) acLabels = [];
     const finalAc = globalScope.getActiveEffectAcFinal?.(sources);
@@ -776,6 +812,7 @@ const createTabletopDisplay = (globalScope, session, {
         ...acLabels
       ]);
       note(acLabels, "AC");
+      if (shapeAc?.comparison) renderShapeAcComparison(elements.ac, shapeAc, ac);
     }
 
     const originalInitiative = getDisplayValue("initiative-input");
@@ -817,7 +854,6 @@ const createTabletopDisplay = (globalScope, session, {
     attachRollModeTag(initiativeButton, initiativeMode, tag => elements.initiative.appendChild(tag));
 
     const originalSpeed = getDisplayValue("speed-display", " 呎");
-    const beast = getShapeForm();
     const extra = session.combatState.longstriderActive ? longstriderRule.speedBonus : 0;
     const speedOf = list => {
       if (beast) return getDruidSpeedText(beast, extra, list);

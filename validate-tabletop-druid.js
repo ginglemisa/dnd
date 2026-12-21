@@ -720,8 +720,63 @@ async function checkArmorStrengthSpeed(page) {
   console.log("Armor strength requirement: speed penalty, shield/no armor, STR recalculation, tabletop, PDF and manual speed passed.");
 }
 
+async function checkWildShapeUnarmoredDefense(page) {
+  // 棕熊 AC 11、敏捷 12、體質 15、感知 13。讓原角三項調整值都不同，以辨識取值來源。
+  const ac = (classes, options = {}) => page.evaluate(({ classes, wis = "18", key = "brown_bear", armor = "merge", off = "merge",
+    automatic = true, acOverride = null }) => {
+    applyStateObject({ "auto-calculate-key-stats-toggle": automatic, __autoCalculatedChecks: automatic,
+      class: "druid", level: "8", subclass: "land", race: "human",
+      str: "14", dex: "16", con: "20", int: "10", wis, cha: "10", hp: "40",
+      armor: "皮甲", mainHand: "", offHand: "盾牌", offHandAsMain: false,
+      __inventory: { version: 1, items: [{ uid: "leather", itemId: "皮甲", quantity: 1 }, { uid: "shield", itemId: "盾牌", quantity: 1 }] },
+      __multiclass: { enabled: true, classes: classes.map(classId => ({ classId, level: 1 })) },
+      druid: { knownForms: [key], formKey: key, acOverride, equipment: { armor, main: "merge", off, other: "merge" } } });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("overview");
+    if (TabletopMode.getDruidForm()?.key !== key) throw new Error(`未成功變為 ${key}`);
+    return TabletopMode.getDruidEffectiveValue("ac-display", document.getElementById("ac-display").value);
+  }, { classes, ...options });
+  const both = ["monk", "barbarian"];
+  assert.equal(await ac(["monk"]), "15", "武僧用棕熊敏捷 +1 和原角感知 +4");
+  assert.equal(await ac(["barbarian"]), "13", "野蠻人用棕熊敏捷 +1 和體質 +2");
+  assert.equal(await ac(both), "15", "兩種無甲防禦擇高，感知較高時採武僧");
+  const trigger = page.locator("#tabletop-ac button");
+  const modal = page.getByRole("dialog", { name: "荒野形態 AC 比較" });
+  const readComparison = async () => {
+    await trigger.click();
+    const values = await modal.locator("tbody tr").evaluateAll(rows => rows.map(row => [
+      row.querySelector("th").firstChild.textContent, row.querySelector("td").textContent
+    ]));
+    assert.equal(await modal.locator("tfoot td").innerText(), await trigger.innerText());
+    assert.ok(await modal.evaluate(el => el.scrollWidth <= el.clientWidth));
+    return values;
+  };
+  assert.equal(await trigger.innerText(), "15");
+  assert.deepEqual(await readComparison(), [["棕熊", "11"], ["武僧的無甲防禦", "15"], ["野蠻人的無甲防禦", "13"]]);
+  assert.match(await modal.innerText(), /野獸敏捷 \+1、角色感知 \+4/);
+  assert.match(await modal.innerText(), /野獸敏捷 \+1、野獸體質 \+2/);
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => document.activeElement === document.querySelector("#tabletop-ac button"));
+  assert.equal(await ac(both, { wis: "13" }), "13", "棕熊體質較高時採野蠻人");
+  assert.equal(await ac(both, { wis: "13", key: "giant_crab" }), "15", "巨蟹本身的 AC 較高時保留獸形 AC");
+  assert.equal(await ac(["monk"], { off: "wear" }), "13", "持盾排除武僧，棕熊 AC 11 加盾牌 2");
+  assert.equal(await ac(both, { off: "wear" }), "15", "持盾仍適用野蠻人，盾牌加值只算一次");
+  assert.deepEqual(await readComparison(), [["棕熊", "13"], ["野蠻人的無甲防禦", "15"]]);
+  assert.match(await modal.innerText(), /盾牌 \+2/);
+  await page.keyboard.press("Escape");
+  assert.equal(await ac(both, { armor: "wear" }), "12", "穿皮甲排除兩種無甲防禦，只加棕熊敏捷");
+  assert.equal(await trigger.count(), 0);
+  assert.equal(await ac(both, { acOverride: 9 }), "9", "保留指定的獸形 AC");
+  assert.equal(await trigger.count(), 0);
+  assert.equal(await ac(both, { automatic: false }), "11", "手填模式保留原獸形 AC");
+  assert.equal(await trigger.count(), 0);
+  await ac(both);
+  await page.evaluate(() => TabletopMode.applyState({}));
+  assert.equal(await trigger.count(), 0, "解除變身後移除比較入口");
+}
+
 // B 層固定加值（第 7 步 7a）在荒野形態：速度加值加在野獸的速度上；AC 加值照變身時的穿戴算條件、熟練加值照算；
-// 無甲 AC 不和野獸的 AC 比；PDF 速度欄和角色卡一樣帶效果來源的速度加值。
+// 自創專長的無甲 AC 不和野獸的 AC 比；PDF 速度欄和角色卡一樣帶效果來源的速度加值。
 async function checkWildShapeFixedBonuses(page) {
   const feat = { id: "user-feat-wildwall", name: "荒原護體", type: "general", effects: [{ name: "護體", text: "測試用。" }],
     grants: { speedBonus: { value: 10 }, acBonus: { value: "proficiency", condition: "noArmor" }, unarmoredAc: { ability: "wis", condition: "noArmor" } } };
@@ -1958,6 +2013,7 @@ async function main() {
     await checkPersistentSpells(page);
     await checkArmorStrengthSpeed(page);
     await checkWildShapeFixedBonuses(page);
+    await checkWildShapeUnarmoredDefense(page);
     await checkMagicItemsInWildShape(page);
     await checkMagicEffectsInWildShape(page);
     await checkWildShapeEquipmentChoices(page);

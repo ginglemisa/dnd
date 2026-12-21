@@ -2028,6 +2028,52 @@
     return ids.size ? getStateDefinitions().filter(state => ids.has(state.id)).map(state => state.activeLabel) : [];
   }
 
+  function getShapeAbilityScore(beast, effects, key) {
+    if (PHYSICAL_ABILITIES.includes(key)) return getAbilityEffect(key)?.score ?? beast.abilities[key];
+    return Number(readAbilityScore(key, effects)) || 0;
+  }
+
+  // 獸形 AC 和原身共用基礎算法、下限及加值順序。房規變身不套用德魯伊保留的職業特性。
+  function getShapeArmorClassBreakdown(beast, sources, compareMageArmor) {
+    const fixed = globalScope.getActiveEffectAcFinal?.(sources);
+    if (fixed) return { total: fixed.value };
+    const wildShape = !getActiveTransformation();
+    if (wildShape && combatState.druid.acOverride !== null) return { total: combatState.druid.acOverride };
+    const effects = getMagicEffects();
+    const score = key => getShapeAbilityScore(beast, effects, key);
+    const worn = getDruidWornState();
+    const armor = worn.armor ? globalScope.getArmorByName(document.getElementById("armor").value) : null;
+    const shield = worn.shield && globalScope.isShieldProficient?.() !== false;
+    const magic = effects?.ac;
+    const options = globalScope.getEffectArmorClassOptions?.(effects, score, sources, { wildShape: true }) || {};
+    const classEntries = wildShape && !armor && globalScope.isAutomaticKeyStatsEnabled?.()
+      ? getClassEntries().filter(entry => entry.classId === "barbarian" || (entry.classId === "monk" && !worn.shield)) : [];
+    const minimums = [...(options.effectAcMinimums || [])];
+    if (!armor) {
+      const addMinimum = (label, base, ability) => {
+        const modifier = globalScope.calculateAbilityModifier(score(ability));
+        minimums.push({ label, base, ability, modifier, total: base + modifier });
+      };
+      for (const entry of sources) {
+        const rule = entry.effects?.wildShapeAc;
+        if (rule) addMinimum(entry.name || "獸形 AC", rule.base, rule.ability);
+      }
+      if (compareMageArmor || (classEntries.length && combatState.mageArmorActive)) {
+        addMinimum(mageArmorRule.name, mageArmorRule.unarmoredBaseAc, "dex");
+      }
+    }
+    return globalScope.getArmorClassBreakdown({
+      ...options, armor, classEntries, hasShield: shield, hasAnyShield: worn.shield,
+      dexterityScore: score("dex"), constitutionScore: score("con"), wisdomScore: score("wis"),
+      beastBaseAc: { name: getDruidFormName(beast.key), value: Number(beast.ac) },
+      unarmoredBaseAc: effects?.unarmoredAc,
+      magicBonus: (armor ? magic?.armor || 0 : 0) + (shield ? magic?.shield || 0 : 0) + (magic?.other || 0),
+      effectAcMinimums: minimums,
+      // 既有房規的常駐無甲 AC 只用於原身，變身仍只保留狀態提供的公式。
+      effectUnarmoredAc: (options.effectUnarmoredAc || []).filter(item => item.state)
+    });
+  }
+
   function getDruidEffectiveValue(id, fallback, effectSources, compareMageArmor = false) {
     const read = key => document.getElementById(key)?.value || "0";
     const original = fallback ?? read(id);
@@ -2036,6 +2082,9 @@
       if (fixed) return String(fixed.value);
     }
     const beast = getShapeForm();
+    if (beast && id === "ac-display") {
+      return String(getShapeArmorClassBreakdown(beast, effectSources || getEffectSources(), compareMageArmor).total);
+    }
     if (!beast) {
       if (id === "ac-display" && compareMageArmor) {
         const options = globalScope.getArmorClassCalculationOptions(getMagicEffects(), effectSources);
@@ -2055,7 +2104,7 @@
     // 力敏體以野獸數值為原值套用生效中的屬性物品（getAbilityEffect）。自動計算關閉時欄位是玩家手填的數字，當作沒有物品加值，只換算屬性。
     const formEffects = getMagicEffects();
     const own = key => Number(globalScope.getEffectiveAbilityValue?.(key, formEffects) ?? read(key)) || 0;
-    const score = key => PHYSICAL_ABILITIES.includes(key) ? getAbilityEffect(key)?.score ?? beast.abilities[key] : own(key);
+    const score = key => getShapeAbilityScore(beast, formEffects, key);
     const mod = key => globalScope.calculateAbilityModifier(score(key));
     const signed = value => globalScope.formatSignedValue(value);
     // 自動計算欄位已含種族與物品加值。獸形只重算仍生效的常駐來源，暫時狀態在下方另加。
@@ -2089,44 +2138,6 @@
       return String(Number(original) - Number(read("skill-察覺")) + perception);
     }
     if (id === "speed-display") return getDruidSpeedText(beast, 0, effectSources);
-    if (id === "ac-display") {
-      const equipment = getShapeEquipment();
-      const acOverride = getActiveTransformation() ? null : combatState.druid.acOverride;
-      if (acOverride !== null) return String(acOverride);
-      const armorName = read("armor");
-      const armor = equipment.armor === "wear" ? globalScope.getArmorByName?.(armorName) || null : null;
-      const shield = ((equipment.off === "wear" && globalScope.isEffectiveEquippedShield?.())
-        || (equipment.armor === "wear" && globalScope.isShieldItem?.(armorName)))
-        && globalScope.isShieldProficient?.() !== false;
-      // 魔法物品依變身時的選擇：穿著的護甲、盾牌照算，其他格選穿戴時戒指、斗篷等的 AC 加值也算（formEffects.ac.other）。
-      const magicAc = formEffects?.ac;
-      const shieldMagic = shield ? magicAc?.shield || 0 : 0;
-      const otherMagic = magicAc?.other || 0;
-      // 效果來源（第 7 步）：AC 加值照變身時的穿戴算條件、屬性調整值用這時的屬性；中甲敏捷上限只在穿著護甲時；
-      // 無甲 AC 不和野獸的 AC 比（21.33）。
-      const sources = effectSources || getEffectSources();
-      const effectOptions = globalScope.getEffectArmorClassOptions?.(formEffects, score, sources, { wildShape: true }) || {};
-      const worn = getDruidWornState();
-      if (armor) return String(globalScope.calculateArmorClass({ armor, hasArmor: true, className: "druid",
-        dexterityScore: score("dex"), constitutionScore: score("con"), wisdomScore: score("wis"), charismaScore: score("cha"),
-        hasShield: shield, hasAnyShield: worn.shield, magicBonus: (magicAc?.armor || 0) + shieldMagic + otherMagic,
-        effectAcBonuses: effectOptions.effectAcBonuses, effectAcMinimums: effectOptions.effectAcMinimums,
-        mediumArmorDexMax: effectOptions.mediumArmorDexMax }));
-      // 沒穿護甲時，大法師法袍等的基礎 AC（unarmoredAc＋敏捷）和野獸的 AC 取較高。
-      const unarmored = formEffects?.unarmoredAc ? formEffects.unarmoredAc + mod("dex") : 0;
-      const effectAc = (effectOptions.effectAcBonuses || []).filter(item => globalScope.isEffectConditionMet?.(item.condition, { ...worn, armor: false }))
-        .reduce((total, item) => total + item.value, 0);
-      const beastFloors = sources.flatMap(entry => {
-        const formula = entry.effects?.wildShapeAc;
-        return formula ? [formula.base + mod(formula.ability)] : [];
-      });
-      const stateFormulas = (effectOptions.effectUnarmoredAc || [])
-        .filter(item => item.state && globalScope.isEffectConditionMet?.(item.condition, worn))
-        .map(item => item.base + mod("dex") + (item.abilityModifier || 0));
-      const minimums = (effectOptions.effectAcMinimums || []).map(item => item.total);
-      if (compareMageArmor) minimums.push(mageArmorRule.unarmoredBaseAc + mod("dex"));
-      return String(Math.max(Number(beast.ac), unarmored, ...beastFloors, ...stateFormulas, ...minimums) + (shield ? 2 + shieldMagic : 0) + otherMagic + effectAc);
-    }
     return original;
   }
 
@@ -5050,7 +5061,7 @@
     getDroppedHandLabels, getEffectSources, mageArmorRule, barkskinRule, longstriderRule,
     getMageArmorEffect, PERSISTENT_SPELL_EFFECTS, renderDyingRescueActions, getAbilityEffect,
     PHYSICAL_ABILITIES, getMagicEffects, getShapeForm, getMagicMovementText, appendMovementLine,
-    getDruidSpeedText, getDruidFormMarks, getDruidFormName, getStateStatKeys, getStateStatLabels,
+    getDruidSpeedText, getDruidFormMarks, getDruidFormName, getShapeArmorClassBreakdown, getStateStatKeys, getStateStatLabels,
     getDruidEffectiveValue, readCurrentHp, readMaximumHp, getReadOnlySourceValue, parseRollModifier,
     getTabletopSaveValue, getDefenseEntries, getOverviewRuleEntries, getSpellRuleEntries,
     getConditionRuleEntries, pickUpDroppedHands, dismissDroppedHands, getDeathSaveModifiers,

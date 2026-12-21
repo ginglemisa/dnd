@@ -2648,6 +2648,7 @@
    * shieldNote（持盾但不加 AC 的原因，例如未受盾牌訓練）、magicBonuses（[{ label, value }]，有給時取代 magicBonus）、
    * 效果來源（第 7 步）：effectAcBonuses（getActiveEffectBonusList("acBonus")）、effectUnarmoredAc（getActiveEffectUnarmoredAc()）、
    * mediumArmorDexMax（getActiveEffectMediumArmorDexMax()）。
+   * beastBaseAc（荒野形態的名稱與 AC）取代一般的 10＋敏捷，有適用的職業算法時附上各項基礎 AC 供比較。
    * 有效果來源的無甲 AC 時另回傳 notes（沒採用的算法）；採用了它而且它讀另一項屬性時另回傳 abilities（屬性欄 id，角色卡判斷留空用）。
    */
   function getArmorClassBreakdown(options = {}) {
@@ -2667,6 +2668,7 @@
     let rows = [];
     let summary = "";
     let notes = [];
+    let comparison;
     let extraAbilities = [];
     const base = (label, detail = "") => ({ label, detail, value: 10 });
     const ability = (label, value, detail = "") => ({ label: `${label}調整值`, detail, value });
@@ -2696,11 +2698,11 @@
       // name 是計算說明「沒採用的算法」那一行的寫法。
       // 職業的算法（兼職 C7：每個職業各一種，全部當候選）；兩種以上時同名的「無甲防禦」前加職業名、summary 寫「用…」。
       const classFormulas = getClassUnarmoredFormulas(options);
-      const severalClasses = classFormulas.length > 1;
+      const identifyOwner = classFormulas.length > 1 || Boolean(options.beastBaseAc);
       const classCandidate = ({ kind: formulaKind, classId, subclassId }) => {
         const owner = getClassRules(classId)?.name || "";
-        const named = feature => severalClasses && owner ? `${owner}的${feature}` : feature;
-        const verb = severalClasses ? "用" : "有";
+        const named = feature => identifyOwner && owner ? `${owner}的${feature}` : feature;
+        const verb = identifyOwner ? "用" : "有";
         if (formulaKind === "draconic") {
           // 龍族韌性的名稱本來就不重複，不加職業名。
           const feature = getClassFeatureName(classId, "sorcerer-draconic-resilience", subclassId);
@@ -2718,7 +2720,10 @@
       };
       const candidates = classFormulas.map(classCandidate);
       // 職業提供另一種算法時，仍可選一般 AC。只有一般算法較高時才需另列，平手沿用職業。
-      if (candidates.every(item => sum(item.rows) < 10 + dexModifier)) {
+      if (options.beastBaseAc) {
+        const { name, value } = options.beastBaseAc;
+        candidates.unshift({ name, summary: `採用${name}的 AC。`, rows: [{ label: "野獸 AC", detail: name, value }] });
+      } else if (candidates.every(item => sum(item.rows) < 10 + dexModifier)) {
         candidates.push({ name: "一般（10＋敏捷）", summary: "沒穿護甲：10 ＋ 敏捷調整值。", rows: [base("基礎"), ability("敏捷", dexModifier)] });
       }
       // 大法師法袍：沒穿護甲時基礎 AC 15＋敏捷。
@@ -2747,7 +2752,13 @@
       ({ summary, rows } = best);
       extraAbilities = best.abilities || [];
       // 有效果來源的無甲 AC（21.33），或兼職有兩種以上職業算法（C7）時，最下面列出沒採用的算法。
-      if (effectFormulas.length || severalClasses) {
+      if (options.beastBaseAc && classFormulas.length) {
+        comparison = candidates.map(item => ({ label: item.rows[0].detail || item.name, rows: [...item.rows], value: sum(item.rows) }));
+        for (const limit of options.effectAcMinimums || []) {
+          comparison.push({ label: limit.label, value: limit.total, rows: [{ label: "基礎", detail: limit.label, value: limit.base },
+            ...(limit.ability ? [ability(EFFECT_ABILITY_LABELS[limit.ability], limit.modifier)] : [])] });
+        }
+      } else if (!options.beastBaseAc && (effectFormulas.length || classFormulas.length > 1)) {
         const unused = candidates.filter(item => item !== best).map(item => `${item.name}${sum(item.rows)}`);
         if (unused.length) notes = [`沒採用的算法：${unused.join("、")}。`];
       }
@@ -2767,6 +2778,7 @@
       notes = [];
     }
 
+    const baseRows = rows.length;
     if (options.hasShield) rows.push({ label: "盾牌", detail: "", value: 2 });
     else if (options.hasAnyShield && options.shieldNote) rows.push({ label: "盾牌", detail: options.shieldNote, value: 0 });
     // 效果來源的 AC 加值（getActiveEffectBonusList("acBonus")，含內容檔專長防禦的穿著護甲時 +1）：條件看有沒有穿護甲、拿盾牌（沒受盾牌訓練也算拿著）。
@@ -2779,6 +2791,7 @@
       : magicBonus ? [{ label: "魔法物品", value: magicBonus }] : [];
     magicBonuses.filter(item => item.value).forEach(item => rows.push({ label: item.label, detail: "魔法物品", value: item.value }));
     return { total: sum(rows), summary, rows, ...(notes.length ? { notes } : {}),
+      ...(comparison ? { comparison, sharedBonuses: rows.slice(baseRows) } : {}),
       ...(usesMinimum || extraAbilities.length ? { abilities: extraAbilities } : {}), ...(usesMinimum ? { usesMinimum } : {}) };
   }
 

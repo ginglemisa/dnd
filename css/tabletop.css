@@ -318,6 +318,25 @@
   white-space: nowrap;
 }
 
+.tabletop-ac-comparison {
+  min-width: 2.25rem;
+  min-height: 2rem;
+  margin: -0.35rem 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--success);
+  font: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.tabletop-ac-comparison:focus-visible {
+  outline: 3px solid var(--focus-ring);
+}
+
 .tabletop-section {
   border-top: 1px solid var(--border);
 }
