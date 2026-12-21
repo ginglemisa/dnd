@@ -8150,8 +8150,8 @@ function createSubclassFixture() {
   privateClass.features.find(feature => feature.id).reference = { body: "職業對照測試。" };
   privateClass.features.push({ id: "barbarian-test-note", level: 5, text: "無標題網站段落。", referenceEn: { body: "Supplement without a heading." } });
   privateClass.subclasses.push({ id: "test", class: "barbarian", name: "測試道途", shortName: "測試", pack: "private", file: "test",
-    showIntroOnSite: false, reference: { body: "測試道途\n查閱版簡介。" }, referenceEn: { body: "Test Path" },
-    features: [{ id: "barbarian-test-power", level: 3, name: "測試能力", text: "網站版規則。" }] });
+    reference: { body: "測試道途\n查閱副標\n\n查閱簡介。" }, referenceEn: { body: "Test Path\n\nIntroduction." },
+    features: [{ id: "barbarian-test-feature", level: 3, name: "測試特性", text: "你獲得[[黑暗視覺]]，也可以施放黑暗視覺。\n" }] });
   classes.get("cleric").subclasses.push({ id: "test", class: "cleric", name: "測試領域", shortName: "測試", pack: "private", file: "test",
     reference: { body: "測試領域\n副標\n\n測試介紹。" }, referenceEn: { body: "Test Domain" }, features: [
     { id: "cleric-test-domain-spells", level: 3, name: "測試領域法術", spells: [{ id: "shield" }, { id: "misty-step", level: 5 }], text: "測試領域：始終準備護盾術。\n",
@@ -8260,16 +8260,21 @@ async function verifySubclassSelection(browser, url) {
     const panel = page.locator("#class-abilities-panel");
     const version = id => panel.locator('.class-version-switch [data-spell-version="' + id + '"]').click();
     const reader = panel.locator("#classFeaturesSrd");
-    const site = panel.locator("#classFeatures");
-    assert.match(await site.innerText(), /測試道途[\s\S]*網站版規則/);
-    assert.doesNotMatch(await site.innerText(), /查閱版簡介|Test Path/);
+    const siteIntro = panel.locator("#classFeatures .class-subclass-intro");
+    assert.match(await siteIntro.innerText(), /測試道途[\s\S]*查閱副標[\s\S]*查閱簡介/);
+    const feature = panel.locator('#classFeatures [data-feature-id="barbarian-test-feature"]');
+    assert.deepEqual(await feature.locator('button[data-skill], [data-spell-id]').evaluateAll(nodes =>
+      nodes.map(node => [node.dataset.skill || "", node.dataset.spellId || ""])),
+      [["黑暗視覺", ""], ["", "darkvision"]], "同名的感官與法術各自連到正確的說明");
     await version("srd");
     assert.match(await reader.innerText(), /職業對照測試/);
-    assert.equal(await reader.locator(".class-subclass-intro .spell-version__srd-body").innerText(), "查閱版簡介。");
+    assert.match(await reader.locator(".class-subclass-intro").innerText(), /查閱副標[\s\S]*查閱簡介/);
     await version("en");
     assert.match(await reader.innerText(), /職業對照測試[\s\S]*Supplement without a heading/);
-    assert.equal(await reader.locator(".class-subclass-intro .spell-version__srd-body").innerText(), "Test Path");
+    assert.match(await reader.locator(".class-subclass-intro").innerText(), /Test Path[\s\S]*Introduction\./);
     await version("site");
+    assert.match(await siteIntro.innerText(), /查閱副標[\s\S]*查閱簡介/);
+    assert.doesNotMatch(await siteIntro.innerText(), /Test Path|Introduction/);
     await page.keyboard.press("Escape");
     await page.evaluate(blank => applyStateObject({ ...blank, class: "cleric", level: "2" }), blank);
     assert.equal((await state(page)).visible, false, "the select waits for the subclass level");

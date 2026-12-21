@@ -1618,11 +1618,7 @@ function decorateClassFeatureText(root, classId) {
     const refs = byId[section.dataset.featureId || section.dataset.viewFeatureId];
     if (!refs) return;
     const name = rules.subclasses.find(item => item.id === section.dataset.subclass)?.name;
-    if (refs.intro) {
-      // 查閱版會沿用這個標題節點，再填入所選語言的簡介。
-      const intro = insertSubclassIntro(section, name);
-      if (refs.intro.showOnSite !== false) appendClassReference(intro, refs.intro, "reference", name);
-    }
+    if (refs.intro) appendClassReference(insertSubclassIntro(section, name), refs.intro, "reference", name);
     const body = Array.from(section.childNodes).some(node =>
       !node.matches?.("h3, input, select, textarea") && node.textContent.trim());
     if (!body) appendClassReference(section, refs, "reference", section.querySelector(":scope > h3")?.firstChild?.textContent);
