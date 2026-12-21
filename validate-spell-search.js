@@ -3325,6 +3325,7 @@ async function validateInventoryItemActions(page) {
     TabletopMode.setMode("tabletop");
     TabletopMode.setPanel("resources");
   });
+  await page.locator("#tabletop-resource-tab-inventory").click();
   assert.equal(await page.locator("#tabletop-gear-notes-mount #inventory-tags").isVisible(), true);
   await openItem("治療藥水");
   await item.getByRole("button", { name: "飲用治療藥水" }).click();
@@ -4011,6 +4012,7 @@ async function validateEquipmentShop(page) {
 
   // In tabletop mode the shop entry travels with the carried-items notes.
   await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("resources"); });
+  await page.locator("#tabletop-resource-tab-inventory").click();
   assert.equal(await page.evaluate(() => {
     const mount = document.getElementById("tabletop-gear-notes-mount");
     return [...mount.children].map(child => child.id).join();

@@ -5265,7 +5265,7 @@ async function verifyFavoriteActions(browser, url) {
     const basicToggle = page.locator("#tabletop-basic-toggle");
     await basicToggle.click();
     const attackOption = page.locator('#tabletop-basic-options [data-action-option-key="attack"]');
-    assert.equal(await attackOption.locator("span").first().innerText(), "攻擊規則");
+    assert.deepEqual(await attackOption.locator("span").allInnerTexts(), ["攻擊", "規則"]);
     await attackOption.focus();
     await page.keyboard.press("Enter");
     const quickFavorite = page.locator("#tabletop-action-panel-action .tabletop-action-favorite");
@@ -5498,11 +5498,29 @@ async function verifyMergedActionUi(browser, url) {
     await toggle.click();
     assert.equal(await basics.count(), 15);
     assert.equal(await toggle.locator("span").first().textContent(), "收合");
-    await page.locator('#tabletop-basic-options [data-action-option-key="attack"]').click();
-    assert.match(await page.locator("#tabletop-action-panel-action .tabletop-action-description").innerText(), /攻擊規則/);
+    const attackRule = page.locator('#tabletop-basic-options [data-action-option-key="attack"]');
+    await attackRule.click();
+    const detail = page.locator("#tabletop-action-panel-action .tabletop-action-description");
+    assert.deepEqual(await detail.locator(".tabletop-action-description__heading > :is(strong, .tabletop-source-tag)").allInnerTexts(), ["攻擊", "規則"]);
+    const attackCopy = detail.locator(".tabletop-action-description__copy");
+    assert.ok((await attackCopy.innerText()).startsWith("使用一個「動作」，對範圍內的目標發動攻擊。"));
+    assert.deepEqual(await attackCopy.locator("dl > :is(dt, dd)").allInnerTexts(), [
+      "命中", "D20＋屬性調整值＋熟練加值", "傷害", "武器傷害骰＋屬性調整值"
+    ]);
+    assert.deepEqual(await attackCopy.locator("ul > li").allInnerTexts(), [
+      "攻擊結果 ≥ 目標 AC 即命中。", "僅熟練該武器時加入熟練加值。",
+      "近戰通常用力量，遠程通常用敏捷。", "每次攻擊前後可擇一時機裝備或卸下一把武器。"
+    ]);
     await page.waitForFunction(() => !document.querySelector(".tabletop-action-options").getAnimations({ subtree: true }).length);
     for (const [width, columns] of [[320, 2], [390, 3], [1280, 4]]) {
       await page.setViewportSize({ width, height: 800 });
+      await assertRuleTag(attackRule);
+      assert.ok(await attackCopy.locator("dl").evaluate(list => {
+        const [hit, hitFormula, damage, damageFormula] = [...list.children].map(el => el.getBoundingClientRect());
+        return hit.top === hitFormula.top && damage.top === damageFormula.top
+          && hitFormula.left === damageFormula.left && hitFormula.bottom <= damage.top
+          && list.scrollWidth <= list.clientWidth + 1;
+      }), `命中和傷害公式在 ${width}px 各佔一列且對齊`);
       assert.equal(await page.locator("#tabletop-action-panel-action .tabletop-action-options").evaluate((list, columns) => {
         const buttons = Array.from(list.querySelectorAll(".tabletop-action-option"));
         const active = list.querySelector(".is-selected").getBoundingClientRect();

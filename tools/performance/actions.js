@@ -36,6 +36,7 @@ function changeHp(page, operation) {
 function openInventory(page) {
   return page.evaluate(count => {
     document.getElementById("tabletop-tab-resources").click();
+    document.getElementById("tabletop-resource-tab-inventory").click();
     const list = document.querySelector("#tabletop-panel-resources #inventory-tags");
     if (!list?.getClientRects().length || list.querySelectorAll("[data-inventory-item]").length !== count) {
       throw new Error(`跑團資源頁未顯示 ${count} 件物品`);
@@ -71,7 +72,7 @@ async function runActions({ page, measure }) {
   await measure("damage", () => changeHp(page, "damage"));
   await measure("heal", () => changeHp(page, "heal"));
 
-  // 每筆都是獨立的自訂物品。Inventory.restore 會同步建立標籤，計時只含開啟資源頁。
+  // 每筆都是獨立的自訂物品。Inventory.restore 會同步建立標籤，計時只含進入資源頁並開啟攜帶物品。
   await page.evaluate(count => {
     const items = Array.from({ length: count }, (_, i) => ({
       uid: `perf-${i}`, name: `隨身物品 ${i + 1}`, quantity: 1, weight: 0.5,

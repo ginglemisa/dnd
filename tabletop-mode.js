@@ -4364,11 +4364,8 @@
     });
   }
 
-  // 共用原本的生命值表單與狀態控制項，換頁、旋轉或展開時不重建輸入內容。
-  const wideTabletop = globalScope.matchMedia?.("(min-width: 1080px)");
-
   function renderGlance() {
-    if (!elements.glance || elements.glance.hidden) return;
+    if (!elements.glance || elements.quick.hidden) return;
     const { currentHp, maximumHp, temporaryHp } = getLifeStatus();
     const hp = `HP ${currentHp ?? "—"}／${maximumHp ?? "—"}`;
     const ac = `AC ${elements.ac.textContent}`;
@@ -4392,26 +4389,25 @@
     quick.style.setProperty("--glance-bottom", `${glance.getBoundingClientRect().bottom}px`);
   }
 
+  // 總覽與跨頁浮窗共用生命值表單，換頁、旋轉或展開時不重建輸入內容。
   function arrangeVitals(expand = false) {
     const { vitals, quick, glance, overview } = elements;
     if (!vitals) return;
-    const wide = wideTabletop?.matches === true;
-    const compact = !wide && currentPanel !== "overview";
-    const opened = compact && expand;
-    const target = wide || opened ? quick : overview;
-    quick.hidden = !wide && !compact;
-    glance.hidden = !compact;
+    const showGlance = currentMode === "tabletop" && currentPanel !== "overview";
+    const opened = showGlance && expand;
+    const target = opened ? quick : overview;
+    quick.hidden = !showGlance;
     glance.setAttribute("aria-expanded", String(opened));
-    elements.tabletopMode.classList.toggle("has-side-vitals", target === quick);
-    document.documentElement.classList.toggle("tabletop-has-glance", compact && currentMode === "tabletop");
+    document.documentElement.classList.toggle("tabletop-has-glance", showGlance);
+    document.documentElement.classList.toggle("tabletop-has-resource-tabs", showGlance && currentPanel === "resources");
     if (vitals.parentElement !== target) {
       const focus = vitals.contains(document.activeElement) ? document.activeElement : null;
-      if (target === quick) quick.append(vitals);
+      if (opened) quick.append(vitals);
       else overview.prepend(vitals);
-      if (focus) (compact && !opened ? glance : focus).focus({ preventScroll: true });
-      if (target === quick && currentPanel !== "spells") globalScope.TabletopSpells?.refresh();
+      if (focus) (showGlance && !opened ? glance : focus).focus({ preventScroll: true });
+      if (opened && currentPanel !== "spells") globalScope.TabletopSpells?.refresh();
     }
-    if (currentMode === "tabletop") renderGlance();
+    renderGlance();
     if (opened) fitQuickVitals();
   }
 
@@ -4441,7 +4437,21 @@
     document.addEventListener("click", close);
     document.addEventListener("focusin", close);
     globalScope.addEventListener("resize", fitQuickVitals);
-    wideTabletop?.addEventListener?.("change", () => arrangeVitals(elements.vitals.contains(document.activeElement)));
+    // 字級放大時，固定列的實際高度也要算進次分頁的位置與焦點捲動餘裕。
+    if (globalScope.ResizeObserver) {
+      const observer = new globalScope.ResizeObserver(entries => {
+        for (const { target } of entries) {
+          const height = target.getBoundingClientRect().height;
+          if (!height) continue;
+          const key = target === glance ? "--tabletop-glance-height" : "--tabletop-resource-tabs-height";
+          document.documentElement.style.setProperty(key, `${height}px`);
+        }
+        fitQuickVitals();
+      });
+      observer.observe(glance);
+      const resourceTabs = document.querySelector(".tabletop-resource-tabs");
+      if (resourceTabs) observer.observe(resourceTabs);
+    }
   }
 
   function setActivePanel(
@@ -4607,9 +4617,9 @@
 
     arrangeVitals();
     if (modeChanged) {
-      // 跑團頁的骰子收進導覽列，避免浮在法術、物品與技能按鈕上。
+      // 跑團頁沿用原本的擲骰按鈕，放在分頁左側，讓焦點順序跟著畫面走。
       const dice = document.getElementById("dice-roller-fab");
-      const anchor = document.getElementById(nextMode === "tabletop" ? "utility-menu-toggle" : "dice-roller-modal");
+      const anchor = document.querySelector(nextMode === "tabletop" ? ".tabletop-primary-tabs" : "#dice-roller-modal");
       if (dice && anchor) anchor.before(dice);
     }
     moveSharedNotesToCurrentMode(nextMode);

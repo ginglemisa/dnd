@@ -9,7 +9,16 @@ modes:
       - key: attack
         label: 攻擊
         englishLabel: Attack
-        description: 拾取或拔出一把武器進行攻擊。
+        buttonTag: 規則
+        description: 使用一個「動作」，對範圍內的目標發動攻擊。
+        formulas:
+          命中: D20＋屬性調整值＋熟練加值
+          傷害: 武器傷害骰＋屬性調整值
+        reminders:
+          - 攻擊結果 ≥ 目標 AC 即命中。
+          - 僅熟練該武器時加入熟練加值。
+          - 近戰通常用力量，遠程通常用敏捷。
+          - 每次攻擊前後可擇一時機裝備或卸下一把武器。
         sheet:
           description: |-
             執行攻擊動作時，可用武器或徒手打擊進行一次攻擊。有額外攻擊等能力時，依能力增加次數，並可在攻擊之間移動。

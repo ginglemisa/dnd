@@ -193,6 +193,15 @@ const tabletop = async (page, h, tab) => {
   await h.click(`#tabletop-tab-${tab}`);
   await h.settle();
 };
+const resourceTab = tab => async (page, h) => {
+  await tabletop(page, h, "resources");
+  // 舊版基準的資源都在同一頁。
+  const button = page.locator(`#tabletop-resource-tab-${tab}`);
+  if (await button.count()) {
+    await button.click();
+    await h.settle();
+  }
+};
 const lastDialog = page => page.locator(".app-dialog").last();
 const wildShape = async (page, h) => {
   await tabletop(page, h, "overview");
@@ -229,6 +238,8 @@ screen("sheet-basic-blank", "page", "blank", async page => { await page.evaluate
 for (const tab of ["overview", "skills", "actions", "spells", "resources"]) screen(`tt-${tab}`, "page", "cleric", (page, h) => tabletop(page, h, tab));
 screen("tt-actions-fighter", "page", "fighter", (page, h) => tabletop(page, h, "actions"));
 screen("tt-resources-fighter", "page", "fighter", (page, h) => tabletop(page, h, "resources"));
+screen("tt-resources-rest", "page", "cleric", resourceTab("rest"));
+screen("tt-resources-inventory", "page", "cleric", resourceTab("inventory"));
 screen("tt-overview-druid", "page", "druid", (page, h) => tabletop(page, h, "overview"));
 screen("tt-overview-druid-wolf", "page", "druid", wildShape);
 screen("tt-actions-druid-wolf", "page", "druid", async (page, h) => { await wildShape(page, h); await h.click("#tabletop-tab-actions"); });
@@ -371,8 +382,13 @@ const showToasts = async page => {
 };
 screen("toast", "dialog", "cleric", showToasts, { keepToasts: true, beforeCapture: showToasts });
 screen("message-dialog", "dialog", "cleric", async page => { await page.evaluate(() => { window.AppDialog.requestDecision({ title: "確認清除", message: "要清除這筆紀錄嗎？", confirmLabel: "清除", cancelLabel: "取消", tone: "danger" }); }); await lastDialog(page).waitFor(); });
-screen("short-rest", "dialog", "cleric", async (page, h) => { await tabletop(page, h, "resources"); await page.locator('[data-rest="shortRest"]').first().click(); await lastDialog(page).waitFor(); });
-screen("long-rest", "dialog", "cleric", async (page, h) => { await tabletop(page, h, "resources"); await page.locator('[data-rest="longRest"]').first().click(); await lastDialog(page).waitFor(); });
+for (const [id, kind] of [["short-rest", "shortRest"], ["long-rest", "longRest"]]) {
+  screen(id, "dialog", "cleric", async (page, h) => {
+    await resourceTab("rest")(page, h);
+    await page.locator(`[data-rest="${kind}"]`).first().click();
+    await lastDialog(page).waitFor();
+  });
+}
 screen("share-dialog", "dialog", "cleric", async page => { await page.evaluate(() => { void window.copyShareUrl(); }); await page.locator('.app-dialog[data-variant="share-character"]').waitFor(); });
 screen("money-log", "dialog", "cleric", async page => { await showSheetTab(page, "equipment"); await page.locator("#money-log-toggle").click(); await page.waitForTimeout(300); });
 screen("ability-choice", "dialog", "cleric", async page => { await page.locator("#utility-menu-toggle").click(); await page.locator("#set-default-abilities").click(); await page.locator("#ability-choice-modal").waitFor({ state: "visible" }); });

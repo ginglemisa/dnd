@@ -31,6 +31,64 @@ function stableRects(locator, selector = "") {
   }, selector);
 }
 
+async function verifyResourceTabs(page) {
+  const url = page.url();
+  const tablist = page.getByRole("tablist", { name: "資源類型" });
+  const tabs = tablist.getByRole("tab");
+  const labels = ["休息", "角色資源", "攜帶物品"];
+  const selected = async (label, focused = false) => {
+    const active = tabs.filter({ hasText: label });
+    assert.deepEqual(await tabs.evaluateAll(list => list.map(tab => [
+      tab.textContent, tab.getAttribute("aria-selected"), tab.tabIndex
+    ])), labels.map(name => [name, String(name === label), name === label ? 0 : -1]));
+    const panel = page.locator("#tabletop-panel-resources").getByRole("tabpanel");
+    assert.equal(await panel.getAttribute("id"), await active.getAttribute("aria-controls"));
+    assert.equal(await panel.getAttribute("aria-labelledby"), await active.getAttribute("id"));
+    if (focused) {
+      assert.ok(await active.evaluate(tab => tab === document.activeElement));
+      const bar = await tablist.boundingBox();
+      const content = await panel.boundingBox();
+      assert.ok(content.y >= bar.y + bar.height - 1 && content.y < page.viewportSize().height, `切到${label}時內容開頭在固定列下方顯示`);
+    }
+    assert.equal(page.url(), url, "切換資源類型保留網址與片段");
+  };
+  await selected("角色資源");
+  await page.locator("#tabletop-character-resources .tabletop-resource-row").first().waitFor();
+  const before = await page.evaluate(() => TabletopMode.getCustomResources());
+  await page.locator("#tabletop-custom-resource-add").click();
+  const draft = { label: "旅程補給", current: "2", max: "3", recovery: "回城補充" };
+  for (const [field, value] of Object.entries(draft)) await page.locator(`#tabletop-custom-resource-${field}`).fill(value);
+
+  await page.locator("#tabletop-resource-tab-inventory").press("Enter");
+  await selected("攜帶物品", true);
+  assert.ok(await page.locator("#tabletop-gear-notes-mount #gear-notes").isVisible());
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 375, height: 440 });
+  await stableRects(page.locator("#tabletop-resource-panel-inventory"));
+  const position = await page.evaluate(() => { window.scrollTo(0, 100); return window.scrollY; });
+  assert.ok(position > 0, "窄螢幕的物品欄可捲動");
+  await page.locator("#tabletop-tab-skills").click();
+  assert.equal(await tabs.count(), 0, "離開資源頁時隱藏資源類型");
+  await page.waitForFunction(() => window.scrollY === 0);
+  await page.locator("#tabletop-tab-resources").click();
+  await selected("攜帶物品");
+  await page.waitForFunction(y => window.scrollY === y, position);
+  await page.locator("#tabletop-resource-tab-inventory").focus();
+  for (const [key, label] of [
+    ["ArrowRight", "休息"], ["ArrowLeft", "攜帶物品"], ["Home", "休息"], ["End", "攜帶物品"], ["ArrowLeft", "角色資源"]
+  ]) {
+    await page.keyboard.press(key);
+    await selected(label, true);
+  }
+  await page.setViewportSize(viewport);
+  assert.ok(await page.locator("#tabletop-custom-resource-form").isVisible());
+  for (const [field, value] of Object.entries(draft)) assert.equal(await page.locator(`#tabletop-custom-resource-${field}`).inputValue(), value);
+  assert.deepEqual(await page.evaluate(() => TabletopMode.getCustomResources()), before, "切換分頁不會提交自訂資源草稿");
+  await page.locator("#tabletop-custom-resource-cancel").click();
+  await page.locator("#tabletop-resource-tab-rest").click();
+  await selected("休息");
+}
+
 // 用公開專長配虛構譯名，切回公開版也能用同一組 ID 還原。
 async function verifyPrivateFeatNames(browser, url) {
   const { loadFeats, loadPrivateFeatNames } = require("./tools/feat-content/load");
@@ -78,6 +136,7 @@ async function verifyPrivateFeatNames(browser, url) {
     assert.deepEqual(pdf, ["測試休息專長(通用)", ...feats.get("最佳旅伴").pdf.slice(1)]);
     assert.equal(background.feat, "測試起源");
     assert.equal(background.draftFeat, "強韌體魄");
+    await page.locator("#tabletop-resource-tab-rest").click();
     await page.locator('[data-rest="shortRest"]').click();
     await page.getByLabel("套用測試休息專長").waitFor();
     fixture = "";
@@ -115,6 +174,7 @@ async function verifyBuiltInLongRestChoice(browser, url) {
       TabletopMode.setPanel("resources");
     });
     const dialog = page.getByRole("dialog");
+    await verifyResourceTabs(page);
     await page.locator('[data-rest="shortRest"]').click();
     assert.doesNotMatch(await dialog.innerText(), /測試架式|甲式|乙式/u);
     await page.keyboard.press("Escape");
@@ -830,28 +890,11 @@ async function main() {
       document.getElementById("ranger-defensive-tactics-multiattack-defense").checked = true;
       TabletopMode.setMode("tabletop"); TabletopMode.setPanel("resources");
     }));
-    const resourceRoot = page.locator("#tabletop-built-in-resources");
+    await page.locator("#tabletop-resource-tab-rest").click();
+    const resourceRoot = page.locator("#tabletop-rest-resources");
     const help = resourceRoot.getByRole("button", { name: "英雄激勵規則說明" });
     const mirror = resourceRoot.locator(".tabletop-resource-inline-checks input[type=checkbox]");
     await help.waitFor({ state: "visible" });
-    const resourceUrl = page.url();
-    const jumps = page.getByRole("navigation", { name: "資源頁快速跳轉" });
-    for (const [label, id] of [
-      ["攜帶物品", "tabletop-gear-notes-title"],
-      ["角色資源", "tabletop-built-in-resources-title"],
-      ["休息", "tabletop-rest-title"]
-    ]) {
-      const button = jumps.getByRole("button", { name: label, exact: true });
-      assert.equal(await button.getAttribute("aria-controls"), id);
-      await button.press("Enter");
-      assert.equal(await page.evaluate(id => {
-        const heading = document.getElementById(id);
-        const { top, bottom } = heading.getBoundingClientRect();
-        const header = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
-        return document.activeElement === heading && top >= header - 1 && bottom <= innerHeight;
-      }, id), true, `直達${label}時標題取得焦點，並在固定頁首下方顯示`);
-      assert.equal(page.url(), resourceUrl, "頁內跳轉保留原網址與片段");
-    }
     assert.equal(await help.count(), 1, "heroic inspiration help is next to its checkbox");
     assert.equal(await resourceRoot.getByText("短休時可消耗生命骰恢復 HP，長休後數量回滿。", { exact: true }).count(), 1, "hit dice uses the current short explanation");
     const wasChecked = await mirror.isChecked();
@@ -963,6 +1006,7 @@ async function main() {
     assert.equal(await page.evaluate(() => TabletopMode.getConcentrationSpellId()), "entangle", "short-rest concentration survives autosave");
     await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("resources"); });
     await page.setViewportSize({ width: 360, height: 800 });
+    await page.locator("#tabletop-resource-tab-rest").click();
     await page.locator('[data-rest="longRest"]').click();
     await dialog.getByLabel("高等精靈戲法", { exact: true }).selectOption("mage-hand");
     await dialog.getByLabel("套用最佳旅伴").check();
@@ -995,6 +1039,7 @@ async function main() {
         control.dispatchEvent(new Event("change", { bubbles: true }));
       }
     });
+    await page.locator("#tabletop-resource-tab-rest").click();
     await page.locator('[data-rest="shortRest"]').click();
     await dialog.getByRole("button", { name: "完成短休", exact: true }).click();
     await page.getByRole("heading", { name: "短休：生命骰", exact: true }).waitFor();
@@ -1115,6 +1160,7 @@ async function main() {
       hp.dispatchEvent(new Event("input", { bubbles: true }));
       TabletopMode.setMode("tabletop"); TabletopMode.setPanel("resources");
     });
+    await page.locator("#tabletop-resource-tab-rest").click();
     await page.locator('[data-rest="shortRest"]').click();
     await dialog.getByRole("button", { name: "完成短休", exact: true }).click();
     await dialog.getByRole("radiogroup", { name: "這次要用哪一種生命骰？" }).getByLabel(/法師 D6/).check();

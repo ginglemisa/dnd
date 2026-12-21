@@ -130,8 +130,13 @@ async function useTideAction(page, id) {
   await action(page, "使用能力").click();
 }
 
+async function openRestTab(page) {
+  await page.locator("#tabletop-tab-resources").click();
+  await page.locator("#tabletop-resource-tab-rest").click();
+}
+
 async function shortRest(page) {
-  await page.evaluate(() => TabletopMode.setPanel("resources"));
+  await openRestTab(page);
   await page.locator('[data-rest="shortRest"]').click();
   await action(page, "完成短休").click();
   const end = action(page, "結束");
@@ -139,7 +144,9 @@ async function shortRest(page) {
 }
 
 async function boot(page, url) {
-  await gotoWorkspaceSheet(page, url);
+  const address = new URL(url);
+  address.searchParams.set("analytics", "owner");
+  await gotoWorkspaceSheet(page, address.href);
   await page.waitForFunction(() => window.TabletopMode && window.UserContent && window.UserClassEditor);
   await closeLegalNotice(page);
 }
@@ -744,7 +751,8 @@ async function verifyMainClassOptions(page, classId) {
   await page.locator("#character-features-modal .app-dialog__close").click();
   const readResistance = () => page.evaluate(() => getActiveEffectValues("resistances").map(entry => entry.value));
   assert.deepEqual(await readResistance(), ["cold"]);
-  await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("resources"); });
+  await page.evaluate(() => TabletopMode.setMode("tabletop"));
+  await openRestTab(page);
   await page.locator('[data-rest="shortRest"]').click();
   await dialog(page).getByRole("checkbox", { name: "雷潮", exact: true }).check();
   await action(page, "取消").click();
@@ -1723,7 +1731,8 @@ async function testClassToggleStates(browser, url) {
     } finally {
       await viewer.close();
     }
-    await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("resources"); });
+    await page.evaluate(() => TabletopMode.setMode("tabletop"));
+    await openRestTab(page);
     await page.locator('[data-rest="longRest"]').click();
     await action(page, "取消").click();
     assert.deepEqual(await read(), active);
@@ -2036,7 +2045,8 @@ async function testClassActionAuthor(browser, url) {
     assert.equal(await spent(), 4);
     await page.evaluate(() => { TabletopMode.setMode("sheet"); showTab("basic"); });
     await page.locator("#multiclass-level-0").selectOption("5");
-    await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("resources"); });
+    await page.evaluate(() => TabletopMode.setMode("tabletop"));
+    await openRestTab(page);
     await page.locator('[data-rest="shortRest"]').click();
     assert.match(await dialog(page).innerText(), /礁鼓節拍：恢復 1 點/u);
     await action(page, "完成短休").click();
@@ -2942,7 +2952,7 @@ async function testClassArmorModes(browser, url) {
     const initial = await read();
     assert.deepEqual([initial.mode, initial.armor, initial.resistance], [{ uid: first, optionId: `${featureId}-o1` }, first, ["cold"]]);
 
-    await page.evaluate(() => TabletopMode.setPanel("resources"));
+    await openRestTab(page);
     await page.locator('[data-rest="shortRest"]').click();
     await restChoice().selectOption(`${featureId}-o2`);
     assert.match(await dialog(page).innerText(), /冷紋的效果會結束，套用鳴紋。/u);
@@ -3086,7 +3096,8 @@ async function testClassTurrets(browser, url) {
     await boot(page, url);
     await page.waitForFunction(() => TabletopMode.collectState().userClassEntities?.length === 2);
     assert.deepEqual((await read()).entities, commanded.entities);
-    await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("resources"); });
+    await page.evaluate(() => TabletopMode.setMode("tabletop"));
+    await openRestTab(page);
     await page.locator('[data-rest="longRest"]').click();
     assert.match(await dialog(page).innerText(), /長休後撤除的砲台[\s\S]*第 2 座 潮鏡砲台/u);
     await action(page, "取消").click();
@@ -3194,7 +3205,8 @@ async function testGrowingCompanions(browser, url) {
     const shared = await page.evaluate(() => collectShareState());
     assert.deepEqual(shared.userClassEntities.map(entry => [entry.uid, entry.hp, entry.used]),
       [[first.uid, undefined, undefined], [second.uid, undefined, undefined]]);
-    await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("resources"); });
+    await page.evaluate(() => TabletopMode.setMode("tabletop"));
+    await openRestTab(page);
     await page.locator('[data-rest="longRest"]').click();
     assert.match(await dialog(page).innerText(), /長休後恢復指揮次數的夥伴[\s\S]*第 2 隻 青藻靈伴/u);
     await action(page, "取消").click();
@@ -3348,7 +3360,7 @@ async function testClassAlchemy(browser, url) {
     await action(page, "調製").click();
     const first = await read();
     assert.deepEqual([first.items.map(item => item.magic.id), first.pact, first.history], [["user-item-brew0001"], 1, before.history]);
-    await page.evaluate(() => TabletopMode.setPanel("resources"));
+    await openRestTab(page);
     async function longRest() {
       await page.locator('[data-rest="longRest"]').click();
       const choose = dialog(page).getByRole("checkbox", { name: "調製藥劑（雨聲釀劑）", exact: true });
@@ -3382,9 +3394,9 @@ async function testClassAlchemy(browser, url) {
     const beforeFirstBottle = await page.evaluate(uid => {
       if (!Inventory.remove(uid)) throw new Error("Expected to remove the previous potion.");
       TabletopMode.setMode("tabletop");
-      TabletopMode.setPanel("resources");
       return TabletopMode.getLifeStatus().maximumHp;
     }, random.items[0].uid);
+    await openRestTab(page);
     await longRest();
     await action(page, "完成長休").click();
     const healed = await page.evaluate(() => TabletopMode.getLifeStatus());

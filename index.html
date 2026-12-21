@@ -155,8 +155,8 @@
   <link rel="stylesheet" href="css/dialogs.css?v=20261209-css-prefix-order">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261209-css-prefix-order">
   <link rel="stylesheet" href="css/tabletop.css?v=20261221-shape-ac">
-  <link rel="stylesheet" href="css/tabletop-hud.css?v=20261221-tabletop-layout">
-  <link rel="stylesheet" href="css/tabletop-resources.css?v=20261221-tabletop-layout">
+  <link rel="stylesheet" href="css/tabletop-hud.css?v=20261221-tabletop-720">
+  <link rel="stylesheet" href="css/tabletop-resources.css?v=20261221-resource-tabs">
   <link rel="stylesheet" href="css/tabletop-resolution-editor.css?v=20261205-spell-scaling">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261221-tabletop-layout">
   <link rel="stylesheet" href="css/quick-build.css?v=20261114-ability-float">
@@ -229,18 +229,18 @@
   <script src="tabletop-effects.js?v=20261221-state-prompts" defer></script>
   <script src="tabletop-display.js?v=20261221-shape-ac" defer></script>
   <script src="tabletop-condition-dialog.js?v=20261214-tabletop" defer></script>
-  <script src="tabletop-mode.js?v=20261221-shape-ac" defer></script>
+  <script src="tabletop-mode.js?v=20261221-tabletop-720" defer></script>
   <script src="tabletop-avatar.js?v=20261214-tabletop" defer></script>
   <script src="bestiary-viewer.js?v=20261218-cast-choices" defer></script>
   <script src="creature-dialog.js?v=20261205-homebrew" defer></script>
   <script src="tabletop-states.js?v=20261221-state-prompts" defer></script>
   <script src="tabletop-druid.js?v=20261220-player-copy" defer></script>
-  <script src="tabletop-resources.js?v=20261221-monk" defer></script>
-  <script src="tabletop-actions.js?v=20261221-monk" defer></script>
+  <script src="tabletop-resources.js?v=20261221-resource-tabs" defer></script>
+  <script src="tabletop-actions.js?v=20261221-attack-rules" defer></script>
   <script src="tabletop-custom-spells.js?v=20261219-casting" defer></script>
-  <script src="tabletop-spells.js?v=20261221-tabletop-layout" defer></script>
+  <script src="tabletop-spells.js?v=20261221-tabletop-720" defer></script>
   <script src="legal-modal.js?v=20261207-official-books" defer></script>
-  <script src="onboarding-tour.js?v=20261221-tabletop-layout" defer></script>
+  <script src="onboarding-tour.js?v=20261221-resource-tabs" defer></script>
   <script src="quick-build.js?v=20261221-monk" defer></script>
   <script src="spellbook.js?v=20261218-spell-text" defer></script>
   <script src="spell-management.js?v=20261219-wild-shape" defer></script>
@@ -471,20 +471,18 @@
     </div>
   </div>
   <input id="tabletop-avatar-file" type="file" accept="image/jpeg,image/png,image/webp" hidden data-state-transient="true">
-  <div id="tabletop-side">
-    <header class="tabletop-summary">
-      <h1 id="tabletop-title" class="tabletop-summary__name is-placeholder" role="button" tabindex="0">點我修改角色名稱</h1>
-      <p id="tabletop-character-summary">尚未選擇職業LV— | 尚未選擇種族</p>
-      <button type="button" id="tabletop-return-to-sheet" class="tabletop-compact-button tabletop-summary__return">返回角色卡</button>
-    </header>
+  <header class="tabletop-summary">
+    <h1 id="tabletop-title" class="tabletop-summary__name is-placeholder" role="button" tabindex="0">點我修改角色名稱</h1>
+    <p id="tabletop-character-summary">尚未選擇職業LV— | 尚未選擇種族</p>
+    <button type="button" id="tabletop-return-to-sheet" class="tabletop-compact-button tabletop-summary__return">返回角色卡</button>
+  </header>
 
-    <div class="tabletop-quick" data-page-swipe="off" hidden>
-      <button type="button" id="tabletop-glance" aria-expanded="false" aria-controls="tabletop-vitals">
-        <span id="tabletop-glance-hp"></span>
-        <span id="tabletop-glance-ac"></span>
-        <span id="tabletop-glance-status"></span>
-      </button>
-    </div>
+  <div class="tabletop-quick" data-page-swipe="off" hidden>
+    <button type="button" id="tabletop-glance" aria-expanded="false" aria-controls="tabletop-vitals">
+      <span id="tabletop-glance-hp"></span>
+      <span id="tabletop-glance-ac"></span>
+      <span id="tabletop-glance-status"></span>
+    </button>
   </div>
 
   <article class="tabletop-sheet">
@@ -744,63 +742,57 @@
     </section>
 
     <section id="tabletop-panel-resources" class="tabletop-panel" role="tabpanel" aria-labelledby="tabletop-tab-resources" data-tabletop-panel="resources" hidden>
-      <header class="tabletop-panel-intro">
-        <span class="tabletop-eyebrow">資源追蹤</span>
-        <h2>資源</h2>
-        <nav class="tabletop-resource-jumps" aria-label="資源頁快速跳轉">
-          <button type="button" class="tabletop-compact-button" aria-controls="tabletop-rest-title">休息</button>
-          <button type="button" class="tabletop-compact-button" aria-controls="tabletop-built-in-resources-title">角色資源</button>
-          <button type="button" class="tabletop-compact-button" aria-controls="tabletop-gear-notes-title">攜帶物品</button>
-        </nav>
-      </header>
+      <div class="tabletop-resource-tabs" role="tablist" aria-label="資源類型">
+        <button type="button" id="tabletop-resource-tab-rest" role="tab" aria-selected="false" aria-controls="tabletop-resource-panel-rest" data-tabletop-resource-tab="rest" tabindex="-1">休息</button>
+        <button type="button" id="tabletop-resource-tab-character" class="is-active" role="tab" aria-selected="true" aria-controls="tabletop-resource-panel-character" data-tabletop-resource-tab="character">角色資源</button>
+        <button type="button" id="tabletop-resource-tab-inventory" role="tab" aria-selected="false" aria-controls="tabletop-resource-panel-inventory" data-tabletop-resource-tab="inventory" tabindex="-1">攜帶物品</button>
+      </div>
       <section id="tabletop-resource-rule-summary-section" class="tabletop-section tabletop-defense-summary" aria-label="狀態規則提示" hidden>
         <div id="tabletop-resource-rule-summary" class="tabletop-defense-summary__list"></div>
       </section>
-      <div id="tabletop-built-in-resources">
-        <section class="tabletop-section" aria-labelledby="tabletop-rest-title">
-          <div class="tabletop-section-heading"><h3 id="tabletop-rest-title" tabindex="-1">休息與生命骰</h3></div>
-          <div id="tabletop-rest-resources" class="tabletop-resource-list"></div>
-        </section>
-        <section class="tabletop-section" aria-labelledby="tabletop-built-in-resources-title">
-          <div class="tabletop-section-heading"><h3 id="tabletop-built-in-resources-title" tabindex="-1">角色資源</h3></div>
+      <section id="tabletop-resource-panel-rest" class="tabletop-section" role="tabpanel" aria-labelledby="tabletop-resource-tab-rest" hidden>
+        <div id="tabletop-rest-resources" class="tabletop-resource-list"></div>
+      </section>
+      <section id="tabletop-resource-panel-character" role="tabpanel" aria-labelledby="tabletop-resource-tab-character">
+        <section id="tabletop-built-in-resources" class="tabletop-section" aria-label="內建資源">
           <p class="tabletop-panel-notice">依職業、種族與等級自動列出內建資源，消耗記錄與角色資料同步。</p>
           <div id="tabletop-character-resources" class="tabletop-resource-list"></div>
         </section>
-      </div>
-      <section class="tabletop-section" aria-labelledby="tabletop-custom-resources-title">
-        <div class="tabletop-section-heading">
-          <h3 id="tabletop-custom-resources-title">自訂資源</h3>
-          <button type="button" id="tabletop-custom-resource-add" class="tabletop-compact-button" aria-expanded="false" aria-controls="tabletop-custom-resource-form">新增資源</button>
-        </div>
-        <form id="tabletop-custom-resource-form" class="tabletop-custom-resource-form" novalidate hidden>
-          <input type="hidden" id="tabletop-custom-resource-id" data-state-transient="true">
-          <label for="tabletop-custom-resource-label">名稱
-            <input type="text" id="tabletop-custom-resource-label" maxlength="40" autocomplete="off" aria-describedby="tabletop-custom-resource-error" data-state-transient="true">
-          </label>
-          <div class="tabletop-custom-resource-numbers">
-            <label for="tabletop-custom-resource-current">目前值
-              <input type="number" id="tabletop-custom-resource-current" min="0" max="999" step="1" inputmode="numeric" aria-describedby="tabletop-custom-resource-error" data-state-transient="true">
-            </label>
-            <label for="tabletop-custom-resource-max">最大值
-              <input type="number" id="tabletop-custom-resource-max" min="1" max="999" step="1" inputmode="numeric" aria-describedby="tabletop-custom-resource-error" data-state-transient="true">
-            </label>
+        <section class="tabletop-section" aria-labelledby="tabletop-custom-resources-title">
+          <div class="tabletop-section-heading">
+            <h3 id="tabletop-custom-resources-title">自訂資源</h3>
+            <button type="button" id="tabletop-custom-resource-add" class="tabletop-compact-button" aria-expanded="false" aria-controls="tabletop-custom-resource-form">新增資源</button>
           </div>
-          <label for="tabletop-custom-resource-recovery">恢復註記（選填）
-            <input type="text" id="tabletop-custom-resource-recovery" maxlength="100" placeholder="例如：短休回 1" autocomplete="off" data-state-transient="true">
-          </label>
-          <p id="tabletop-custom-resource-error" class="tabletop-field-error" aria-live="polite"></p>
-          <div class="tabletop-form-actions">
-            <button type="button" id="tabletop-custom-resource-cancel">取消</button>
-            <button type="submit" class="tabletop-primary-button">儲存資源</button>
-          </div>
-        </form>
-        <div id="tabletop-custom-resources" class="tabletop-custom-resource-list"></div>
-        <p id="tabletop-resource-status" class="sr-only" role="status" aria-live="polite"></p>
+          <form id="tabletop-custom-resource-form" class="tabletop-custom-resource-form" novalidate hidden>
+            <input type="hidden" id="tabletop-custom-resource-id" data-state-transient="true">
+            <label for="tabletop-custom-resource-label">名稱
+              <input type="text" id="tabletop-custom-resource-label" maxlength="40" autocomplete="off" aria-describedby="tabletop-custom-resource-error" data-state-transient="true">
+            </label>
+            <div class="tabletop-custom-resource-numbers">
+              <label for="tabletop-custom-resource-current">目前值
+                <input type="number" id="tabletop-custom-resource-current" min="0" max="999" step="1" inputmode="numeric" aria-describedby="tabletop-custom-resource-error" data-state-transient="true">
+              </label>
+              <label for="tabletop-custom-resource-max">最大值
+                <input type="number" id="tabletop-custom-resource-max" min="1" max="999" step="1" inputmode="numeric" aria-describedby="tabletop-custom-resource-error" data-state-transient="true">
+              </label>
+            </div>
+            <label for="tabletop-custom-resource-recovery">恢復註記（選填）
+              <input type="text" id="tabletop-custom-resource-recovery" maxlength="100" placeholder="例如：短休回 1" autocomplete="off" data-state-transient="true">
+            </label>
+            <p id="tabletop-custom-resource-error" class="tabletop-field-error" aria-live="polite"></p>
+            <div class="tabletop-form-actions">
+              <button type="button" id="tabletop-custom-resource-cancel">取消</button>
+              <button type="submit" class="tabletop-primary-button">儲存資源</button>
+            </div>
+          </form>
+          <div id="tabletop-custom-resources" class="tabletop-custom-resource-list"></div>
+        </section>
       </section>
-      <section class="tabletop-section tabletop-gear-notes" aria-labelledby="tabletop-gear-notes-title">
-        <div class="tabletop-section-heading"><h3 id="tabletop-gear-notes-title" tabindex="-1">攜帶物品</h3><div id="inventory-heading-tabletop-mount" class="inventory-heading-mount"></div></div>
+      <section id="tabletop-resource-panel-inventory" class="tabletop-section tabletop-gear-notes" role="tabpanel" aria-labelledby="tabletop-resource-tab-inventory" hidden>
+        <div class="tabletop-section-heading"><h3>物品欄</h3><div id="inventory-heading-tabletop-mount" class="inventory-heading-mount"></div></div>
         <div id="tabletop-gear-notes-mount"></div>
       </section>
+      <p id="tabletop-resource-status" class="sr-only" role="status" aria-live="polite"></p>
     </section>
   </article>
 </section>

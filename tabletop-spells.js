@@ -2653,7 +2653,7 @@
       && !globalScope.TabletopMode.isCharacterFieldEvent(event)) return;
     if (globalScope.TabletopMode?.getMode?.() !== "tabletop"
       || (!["overview", "spells"].includes(globalScope.TabletopMode.getPanel())
-        && !elements.concentrationOverview?.closest(".has-side-vitals"))
+        && !elements.concentrationOverview?.closest(".tabletop-quick"))
       || scheduledRender) return;
     scheduledRender = requestAnimationFrame(() => {
       scheduledRender = 0;

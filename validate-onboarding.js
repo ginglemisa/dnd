@@ -439,6 +439,7 @@ async function snapshot(page) {
       hash: location.hash,
       dice: document.getElementById("dice-roller-stage")?.innerHTML,
       mode: TabletopMode.getMode(), panel: TabletopMode.getPanel(),
+      resourceTab: document.querySelector('.tabletop-resource-tabs [aria-selected="true"]')?.id,
       sheet: document.querySelector(".tab-content.active")?.id,
       scroll: window.scrollY,
       focus: document.activeElement.id
@@ -764,6 +765,7 @@ async function verifyTour(page, { width, height, caster, mode, complete }) {
     showTab("equipment");
     TabletopMode.setPanel("resources", { restoreScroll: false });
     TabletopMode.setMode(mode, { restoreScroll: false });
+    if (mode === "tabletop") document.getElementById("tabletop-resource-tab-inventory").click();
     document.getElementById("utility-menu-toggle").focus();
   }, { caster, mode });
   await page.waitForTimeout(750);
@@ -907,7 +909,7 @@ async function verifyTour(page, { width, height, caster, mode, complete }) {
     }
     if (index === 6) {
       const resourceStep = await page.evaluate(() => {
-        const root = document.getElementById('tabletop-built-in-resources');
+        const root = document.getElementById('tabletop-rest-resources');
         const inspiration = root.querySelector('.tabletop-rest-heading > .tabletop-resource-inline-checks');
         const rest = [...root.querySelectorAll('[data-rest]')].map(button => button.getBoundingClientRect());
         const hitDice = root.querySelector('[data-resource-key="hit-dice"]');
@@ -939,7 +941,7 @@ async function verifyTour(page, { width, height, caster, mode, complete }) {
         `phones scroll 英雄激勵 to the top: ${JSON.stringify(resourceStep.holes)}`);
       if (width === 1280 && !caster && mode === "sheet" && !complete) {
         // The real row sits in the highlight, but the tour must not let it change.
-        const checkbox = page.locator('#tabletop-built-in-resources .tabletop-resource-inline-checks input[type="checkbox"]');
+        const checkbox = page.locator('#tabletop-rest-resources .tabletop-resource-inline-checks input[type="checkbox"]');
         const box = await checkbox.boundingBox();
         await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
         assert.equal(await page.locator("#heroic-inspiration").isChecked(), false, "the highlighted checkbox stays display-only during the tour");
@@ -972,6 +974,7 @@ async function verifyTour(page, { width, height, caster, mode, complete }) {
   for (const key of ["data", "storage", "hash", "dice", "sheet"]) assert.deepEqual(after[key], before[key], `${key}: ${JSON.stringify({ width, caster, mode, complete })}`);
   assert.equal(after.mode, complete ? "tabletop" : before.mode);
   assert.equal(after.panel, complete ? "overview" : before.panel);
+  assert.equal(after.resourceTab, before.resourceTab, "離開導覽後保留原本的資源分類");
   assert.equal(after.scroll, complete ? 0 : before.scroll);
   assert.equal(after.focus, complete ? "tabletop-tab-overview" : before.focus);
 }
@@ -1730,7 +1733,7 @@ async function verifyFirstTableCharacterData(browser, url) {
   try {
     // Before a class is chosen there is no 生命骰 row, so only 英雄激勵 is highlighted.
     await startAt(blank, 6);
-    assert.equal(await blank.locator('#tabletop-built-in-resources [data-resource-key="hit-dice"]').count(), 0);
+    assert.equal(await blank.locator('#tabletop-rest-resources [data-resource-key="hit-dice"]').count(), 0);
     assert.equal(await blank.evaluate(() => onboardingTour.activeHoles.length), 1, "a blank character highlights only 英雄激勵");
     await stop(blank);
     blankHash = await blank.evaluate(() => encodeStateToHash(collectShareState()));

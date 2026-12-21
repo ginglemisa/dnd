@@ -280,11 +280,7 @@
           rollSelector: "#tabletop-initiative",
           // Example values exist only in TabletopMode memory, so closing or
           // reloading the page always falls back to the character's own data.
-          beforePosition: () => {
-            // 寬版戰況欄獨立捲動，先把先攻與速度帶回可見範圍。
-            document.getElementById("tabletop-side").scrollTop = 0;
-            window.TabletopMode.setOnboardingKeyStatPreview(true);
-          },
+          beforePosition: () => window.TabletopMode.setOnboardingKeyStatPreview(true),
           // With dice already on, show the clickable initiative right away;
           // otherwise wait for the link so it pulses together with the dice button.
           afterPresent: () => this.pulseTourInitiative(),
@@ -318,18 +314,18 @@
           beforePosition: () => this.openTabletopSpellPreview(),
           afterLeave: () => this.closeTabletopSpellPreview() },
         { ...step("resources", "記錄角色狀態",
-          "使用具有次數限制的能力或施放法術後，記得更新資源的數字，確認還剩下多少可用次數。\n\n受到傷害、恢復生命值，或罹患狀態時，也應立即記錄。", "#tabletop-built-in-resources", ["法術"]),
+          "使用具有次數限制的能力或施放法術後，記得更新資源的數字，確認還剩下多少可用次數。\n\n受到傷害、恢復生命值，或罹患狀態時，也應立即記錄。", "#tabletop-rest-resources", ["法術"]),
           placement: "holes-bottom",
           // On phones, put the highlighted rows at the top to leave room for the guidance.
           getScrollTarget: () => {
             if (!window.matchMedia("(max-width: 600px)").matches) return null;
-            const element = document.querySelector("#tabletop-built-in-resources .tabletop-rest-row");
+            const element = document.querySelector("#tabletop-rest-resources .tabletop-rest-row");
             return element ? { element, offset: 16 } : null;
           },
           // Every character has 英雄激勵; 生命骰 appears once a class and level are chosen.
           getHoles: () => [
-            this.getHoleForSelector("#tabletop-built-in-resources .tabletop-rest-heading > .tabletop-resource-inline-checks", 6),
-            this.getHoleForSelector('#tabletop-built-in-resources [data-resource-key="hit-dice"]', 6)
+            this.getHoleForSelector("#tabletop-rest-resources .tabletop-rest-heading > .tabletop-resource-inline-checks", 6),
+            this.getHoleForSelector('#tabletop-rest-resources [data-resource-key="hit-dice"]', 6)
           ].filter(Boolean),
           beforePosition: () => this.prepareTabletopResourceStep(),
           afterLeave: () => this.cleanupTabletopResourceStep() },
@@ -443,7 +439,19 @@
       this.overlay.classList.remove("onboarding-spell-preview");
     }
 
+    selectResourceTab(tab) {
+      if (!tab || tab.getAttribute("aria-selected") === "true") return;
+      this.isInternalTourAction = true;
+      try {
+        this.runWithBackgroundElementUnlocked(tab, button => button.click());
+      } finally {
+        this.isInternalTourAction = false;
+      }
+    }
+
     prepareTabletopResourceStep() {
+      this.previousResourceTab = document.querySelector('.tabletop-resource-tabs [aria-selected="true"]');
+      this.selectResourceTab(document.getElementById("tabletop-resource-tab-rest"));
       this.overlay.classList.add("onboarding-resource-step");
       // Short pages cannot otherwise scroll the rows to the top on phones.
       if (window.matchMedia("(max-width: 600px)").matches) {
@@ -460,6 +468,8 @@
       if (this.tabletopResourceSpacer) this.setAppBarHidden(false);
       this.tabletopResourceSpacer?.remove();
       this.tabletopResourceSpacer = null;
+      this.selectResourceTab(this.previousResourceTab);
+      this.previousResourceTab = null;
       this.overlay.classList.remove("onboarding-resource-step");
     }
 
@@ -842,7 +852,6 @@
         panel: window.TabletopMode.getPanel(),
         scrollX: window.scrollX,
         scrollY: window.scrollY,
-        sideScrollTop: document.getElementById("tabletop-side").scrollTop,
         focus: document.activeElement
       } : null;
       this.overlay.dataset.tourKind = kind;
@@ -1245,7 +1254,6 @@
         this.tabletopViewSnapshot = null;
         window.TabletopMode.setPanel(completed ? "overview" : snapshot.panel, { persist: false, restoreScroll: false });
         window.TabletopMode.setMode(completed ? "tabletop" : snapshot.mode, { restoreScroll: false });
-        document.getElementById("tabletop-side").scrollTop = completed ? 0 : snapshot.sideScrollTop;
         window.scrollTo(completed ? 0 : snapshot.scrollX, completed ? 0 : snapshot.scrollY);
         const originalFocus = snapshot.focus;
         const focus = completed ? document.getElementById("tabletop-tab-overview")

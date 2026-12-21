@@ -350,6 +350,11 @@ const lastDialog = "@last-dialog";
 function sheetScreens({ extreme }) {
   const tab = name => async page => { await page.evaluate(name => { window.TabletopMode.setMode("sheet"); window.showTab(name); window.scrollTo(0, 0); }, name); };
   const panel = name => async page => { await page.evaluate(name => { window.TabletopMode.setMode("tabletop"); window.TabletopMode.setPanel(name); window.scrollTo(0, 0); }, name); };
+  const resources = name => async page => {
+    await panel("resources")(page);
+    await page.locator(`#tabletop-resource-tab-${name}`).click();
+    await page.locator(`#tabletop-resource-panel-${name}`).waitFor();
+  };
   const features = (tabName, view) => async page => {
     await page.evaluate(({ tabName, view }) => {
       window.TabletopMode.setMode("sheet");
@@ -384,7 +389,9 @@ function sheetScreens({ extreme }) {
     { name: "跑團：技能", open: panel("skills"), root: "#tabletop-panel-skills" },
     { name: "跑團：行動", open: panel("actions"), root: "#tabletop-panel-actions" },
     { name: "跑團：法術", open: panel("spells"), root: "#tabletop-panel-spells" },
-    { name: "跑團：資源", open: panel("resources"), root: "#tabletop-panel-resources" },
+    { name: "跑團：角色資源", open: resources("character"), root: "#tabletop-panel-resources" },
+    { name: "跑團：休息", open: resources("rest"), root: "#tabletop-panel-resources" },
+    { name: "跑團：攜帶物品", open: resources("inventory"), root: "#tabletop-panel-resources" },
     { name: "選單", open: async page => { await tab("basic")(page); await page.locator("#utility-menu-toggle").click(); await page.locator("#utility-menu").waitFor(); }, root: "#utility-menu",
       after: async page => { if (await page.locator("#utility-menu").isVisible()) await page.locator("#utility-menu-toggle").click(); } },
     { name: "自創房規資料庫總覽", open: async page => { await page.evaluate(() => { void window.UserContent.openLibraryOverview(); }); await page.locator(".app-dialog").last().waitFor(); }, root: lastDialog },
@@ -526,18 +533,40 @@ function printProblems(problems, mark) {
   }
 }
 
-// 生命值表單在總覽、跨頁浮窗和左欄間移動。實際切換並輸入數字，確認只保有一份狀態。
+// 窄螢幕與寬螢幕共用同一個單欄版面與生命值表單，換頁、展開與旋轉時保留輸入。
 async function verifyTabletopVitals(page) {
   const amount = page.locator("#tabletop-life-amount");
   const glance = page.locator("#tabletop-glance");
+  const dice = page.locator("#dice-roller-fab");
+  const primary = page.locator(".tabletop-primary-tabs");
   const hp = () => page.evaluate(() => TabletopMode.getLifeStatus().currentHp);
   const size = async (width, height) => {
     await page.setViewportSize({ width, height });
     await settle(page);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `跑團 ${width}px 不橫向溢出`);
+    const fab = await dice.boundingBox();
+    const tabs = await primary.boundingBox();
+    const menu = await page.locator("#utility-menu-toggle").boundingBox();
+    assert.ok(fab.y >= 0 && fab.y < tabs.y + tabs.height && fab.x + fab.width <= tabs.x
+      && tabs.x + tabs.width <= menu.x, `${width}px 跑團導覽由左至右為骰子、分頁和選單`);
+    if (width > 720) {
+      for (const selector of ["body", ".tabs-shell"]) {
+        const box = await page.locator(selector).boundingBox();
+        assert.equal(box.width, 720, `${width}px 的 ${selector} 維持 720px`);
+        assert.equal(box.x, (width - 720) / 2, `${selector} 水平置中`);
+      }
+    }
   };
-  await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("overview"); });
+  await page.evaluate(() => {
+    DiceRoller.setEnabled(true, { announce: false });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("overview");
+  });
   await size(320, 568);
+  await dice.press("Tab");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "tabletop-tab-overview");
+  await page.keyboard.press("Tab");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "utility-menu-toggle");
   const initial = await hp();
   assert.ok(initial > 3);
   const damage = page.locator("#tabletop-life-form button[value=damage]");
@@ -554,7 +583,7 @@ async function verifyTabletopVitals(page) {
   assert.equal(await page.locator("#utility-menu-toggle").getAttribute("aria-expanded"), "false");
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await settle(page);
-  const tabs = await page.locator(".tabletop-primary-tabs").boundingBox();
+  const tabs = await primary.boundingBox();
   const bar = await glance.boundingBox();
   assert.ok(tabs.y >= 0 && tabs.y + tabs.height <= bar.y && bar.y + bar.height < 180, "向下捲動仍可直接操作分頁與戰況");
   await glance.click();
@@ -563,15 +592,16 @@ async function verifyTabletopVitals(page) {
   assert.equal(await glance.getAttribute("aria-expanded"), "false");
   assert.equal(await glance.evaluate(el => el === document.activeElement), true);
   await glance.click();
+  await amount.focus();
   await size(1080, 720);
-  const left = await page.locator("#tabletop-side").boundingBox();
-  const right = await page.locator(".tabletop-sheet").boundingBox();
-  assert.ok(left.x + left.width <= right.x && left.y >= 0 && left.y + left.height <= 720, "桌機戰況欄與主要內容分開");
-  assert.equal(await glance.isVisible(), false);
+  assert.equal(await glance.getAttribute("aria-expanded"), "true");
+  assert.equal(await amount.evaluate(el => el === document.activeElement), true, "放寬視窗保留生命值輸入焦點");
   assert.equal(await amount.inputValue(), "3");
   await damage.click();
   assert.equal(await hp(), initial - 3);
   await page.locator("#tabletop-tab-actions").click();
+  assert.equal(await glance.getAttribute("aria-expanded"), "false");
+  assert.match(await glance.innerText(), /AC \d+/);
   await size(667, 320);
   assert.ok((await glance.innerText()).includes(`HP ${initial - 3}／`));
   await glance.click();
@@ -580,10 +610,41 @@ async function verifyTabletopVitals(page) {
   await page.locator("#tabletop-undo").click();
   assert.equal(await hp(), initial);
   await page.locator("#tabletop-tab-overview").click();
+  await size(1280, 900);
+  const summary = await page.locator(".tabletop-summary").boundingBox();
+  const sheet = await page.locator(".tabletop-sheet").boundingBox();
+  assert.ok(summary.x === sheet.x && summary.width === sheet.width && summary.y + summary.height <= sheet.y,
+    "寬螢幕的角色摘要和跑團內容上下排列");
+  assert.equal(await glance.isVisible(), false);
   assert.equal(await page.locator("#tabletop-panel-overview #tabletop-life-amount").isVisible(), true);
+  await page.evaluate(() => TabletopMode.setConcentrationSpellId("bless"));
+  await page.locator("#tabletop-tab-spells").click();
+  await settle(page);
+  assert.match(await glance.innerText(), /專注中/);
+  assert.equal(await page.locator("#tabletop-concentration-spells").isVisible(), true, "寬螢幕保留法術頁專注提示");
+  await page.locator("#tabletop-tab-resources").click();
+  assert.equal(await page.locator("#tabletop-resource-panel-character").isVisible(), true);
+  for (const width of [320, 1280]) {
+    await size(width, 320);
+    await page.evaluate(() => window.scrollTo(0, 160));
+    await settle(page);
+    const nav = await primary.boundingBox();
+    const status = await glance.boundingBox();
+    const subTabs = await page.locator(".tabletop-resource-tabs").boundingBox();
+    assert.ok(status.y >= nav.y + nav.height && status.y < 100, `${width}px 戰況列固定在主分頁下方`);
+    assert.ok(Math.abs(status.y + status.height - subTabs.y) < 1, `${width}px 資源分頁固定在戰況列正下方`);
+    const padding = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop));
+    assert.ok(padding >= subTabs.y + subTabs.height, "鍵盤焦點預留固定列高度");
+  }
+  await glance.click();
+  assert.equal(await page.locator("#tabletop-concentration-overview").isVisible(), true);
+  await page.evaluate(() => TabletopMode.stopConcentration());
+  await settle(page);
+  assert.equal(await page.locator("#tabletop-concentration-overview").isVisible(), false, "資源頁展開中的戰況也會更新專注提示");
   await page.evaluate(() => TabletopMode.setMode("sheet"));
-  assert.equal(await page.locator(".tabletop-primary-tabs").isVisible(), false);
+  assert.equal(await primary.isVisible(), false);
   assert.equal(await page.locator("#sheet-tabs-row #dice-roller-fab").count(), 0);
+  assert.equal(await dice.evaluate(el => getComputedStyle(el).position), "fixed");
 }
 
 async function main() {

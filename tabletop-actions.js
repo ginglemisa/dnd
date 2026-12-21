@@ -989,14 +989,15 @@
     description.setAttribute("aria-live", "polite");
 
     const heading = createElement("div", "tabletop-action-description__heading");
-    const title = option.key === "attack" ? "攻擊規則" : option.label;
-    heading.appendChild(createElement("strong", "", title));
-    if (option.source) heading.appendChild(createElement("span", "tabletop-source-tag", option.source));
+    heading.appendChild(createElement("strong", "", option.label));
+    const source = option.source || (option.isBasic && option.buttonTag);
+    if (option.isBasic && option.buttonTag) description.classList.add("tabletop-action-description--rule");
+    if (source) heading.appendChild(createElement("span", "tabletop-source-tag", source));
     const key = getFavoriteKey(option, mode === "favorites");
     const included = getActionPreferences().favorites?.includes(key);
     const favorite = createElement("button", "tabletop-compact-button tabletop-action-favorite", included ? "從常用移除" : "加入常用");
     favorite.type = "button";
-    favorite.setAttribute("aria-label", favorite.textContent + "「" + title + "」");
+    favorite.setAttribute("aria-label", favorite.textContent + "「" + option.label + "」");
     favorite.addEventListener("click", () => {
       if (!toggleFavorite(key, mode === "favorites")) return;
       // 常用頁刪除後這一列會消失，最後一筆則回到動作頁。
@@ -1045,6 +1046,18 @@
       globalScope.RuleReferences.appendText(copy, option.description);
     } else {
       copy.textContent = option.description;
+    }
+    if (option.formulas) {
+      const formulas = createElement("dl", "tabletop-action-formulas");
+      for (const [label, formula] of Object.entries(option.formulas)) {
+        formulas.append(createElement("dt", "", label), createElement("dd", "", formula));
+      }
+      copy.appendChild(formulas);
+    }
+    if (option.reminders) {
+      const reminders = createElement("ul", "tabletop-action-reminders");
+      for (const text of option.reminders) reminders.appendChild(createElement("li", "", text));
+      copy.appendChild(reminders);
     }
     description.append(heading, copy);
     if (option.featHealing) {
@@ -3075,7 +3088,7 @@
       if (option.inBasicGroup) button.dataset.basicAction = "true";
       button.setAttribute("aria-pressed", String(key === selectedKey));
       if (key === selectedKey) button.classList.add("is-selected");
-      let buttonLabel = option.key === "attack" ? "攻擊規則" : api.getButtonLabel(option);
+      let buttonLabel = api.getButtonLabel(option);
       if (option.source === "職業" || option.source === "種族") buttonLabel = OPTION_BUTTON_LABELS[buttonLabel] || buttonLabel;
       button.appendChild(createElement("span", "", option.source === "職業"
         ? buttonLabel.replace(/（[^（）]+子職）$/u, "") : buttonLabel));

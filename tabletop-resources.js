@@ -1383,6 +1383,45 @@
     });
   }
 
+  function bindResourceTabs() {
+    const tabs = Array.from(document.querySelectorAll("[data-tabletop-resource-tab]"));
+    function selectTab(next) {
+      if (next.getAttribute("aria-selected") === "true") return;
+      // 只切換現有面板，保留自訂資源草稿、共用物品欄和本次使用的分類。
+      tabs.forEach(tab => {
+        const selected = tab === next;
+        tab.setAttribute("aria-selected", String(selected));
+        tab.tabIndex = selected ? 0 : -1;
+        tab.classList.toggle("is-active", selected);
+        document.getElementById(tab.getAttribute("aria-controls")).hidden = !selected;
+      });
+
+      // 只捲回被固定列蓋住的部分。離開主分頁再回來時，捲動位置仍由 TabletopMode 還原。
+      const bar = next.parentElement;
+      const offset = bar.getBoundingClientRect().top - bar.parentElement.getBoundingClientRect().top;
+      if (offset > 0) globalScope.scrollBy(0, -offset);
+    }
+
+    tabs.forEach((tab, index) => {
+      tab.addEventListener("click", () => selectTab(tab));
+      tab.addEventListener("keydown", event => {
+        let target;
+        switch (event.key) {
+          case "ArrowLeft":
+          case "ArrowUp": target = (index + tabs.length - 1) % tabs.length; break;
+          case "ArrowRight":
+          case "ArrowDown": target = (index + 1) % tabs.length; break;
+          case "Home": target = 0; break;
+          case "End": target = tabs.length - 1; break;
+          default: return;
+        }
+        event.preventDefault();
+        selectTab(tabs[target]);
+        tabs[target].focus({ preventScroll: true });
+      });
+    });
+  }
+
   function init() {
     Object.assign(elements, {
       restResources: document.getElementById("tabletop-rest-resources"),
@@ -1402,14 +1441,7 @@
     if (!elements.restResources || !elements.characterResources || !elements.customForm || !globalScope.TabletopMode) return;
     initialized = true;
 
-    document.querySelectorAll(".tabletop-resource-jumps button").forEach(button => {
-      button.addEventListener("click", () => {
-        const heading = document.getElementById(button.getAttribute("aria-controls"));
-        if (!heading) return;
-        heading.focus({ preventScroll: true });
-        heading.scrollIntoView({ block: "start" });
-      });
-    });
+    bindResourceTabs();
 
     elements.customAdd.addEventListener("click", () => {
       if (elements.customForm.hidden) openCustomResourceForm();
