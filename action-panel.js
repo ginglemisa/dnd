@@ -486,7 +486,7 @@
     });
   }
 
-  function getTabletopBlockText(block, className, { overview = false } = {}) {
+  function getTabletopBlockText(block, className, { overview = false, values } = {}) {
     // 自訂子職能力的段落（user-content.js 掛上，data-user-text 是原文）：名稱與給予選的值在這時才代入；
     // 有選項清單時接上選的選項（總覽是一句話提醒，按鈕說明列出每個選項）。
     const userText = block.querySelector?.("[data-user-text]");
@@ -495,13 +495,17 @@
     }
     const copy = block.cloneNode(true);
     const context = getClassValueContext(className);
-    copy.querySelectorAll("[data-tabletop-value]").forEach(element => resolveTabletopValue(element, className, context));
+    copy.querySelectorAll("[data-tabletop-value]").forEach(element => {
+      const key = element.dataset.tabletopValue;
+      if (values && Object.hasOwn(values, key)) element.textContent = values[key];
+      else resolveTabletopValue(element, className, context);
+    });
     return classDescriptionToPlainText(copy);
   }
 
   // descriptionIds 為 "id" 或 ["id", { id, level }]；已達等級的段落依序以空行串接。
   // 任一需要的段落缺少時回傳空字串：按鈕不出現（建置與回歸檢查會回報缺少的段落）。
-  function getClassActionDescription(className, descriptionIds) {
+  function getClassActionDescription(className, descriptionIds, values) {
     const level = getClassRuleLevel(className);
     const parts = [];
     for (const item of [].concat(descriptionIds || [])) {
@@ -510,7 +514,7 @@
       const id = isGated ? item.id : item;
       const block = getClassTextBlock(className, "tabletop", id);
       if (!block) return "";
-      parts.push(getTabletopBlockText(block, className));
+      parts.push(getTabletopBlockText(block, className, { values }));
     }
     return parts.filter(Boolean).join("\n\n");
   }
@@ -764,6 +768,12 @@ function getModeOptions(mode) {
   function getTabletopDescription(option) {
     let description = option.description;
     const current = getCurrentClassActionRule(option);
+    // 聚氣凝神共用一個扣點按鈕。只有疾風連擊免用專注點，其他技巧仍可花點強化。
+    if (option.featureId === "monk-focus" && current && globalScope.TabletopMode?.getEffectSources?.()
+      .some(({ state, effects }) => state && effects.freeFlurryOfBlows)) {
+      description = getClassActionDescription(current.className, current.rule.descriptionIds, { flurryOfBlowsCost: "無須消耗專注點" });
+      return { ...option, description, freeFlurryOfBlows: true };
+    }
     if (option.druidOperation === "shape") {
       const level = getClassLevel("druid");
       const rules = globalScope.getDruidWildShapeRules(level);

@@ -453,10 +453,13 @@ function getPreparedSpellRequirement() {
   const caster = getSubclassCasterInfo(current);
   const customClass = window.getClassRules?.(current?.classId);
   const customAbility = customClass?.source === "user" ? window.CharacterAbilityLabels?.[customClass.spellcastingAbility] : "";
+  const grantedAbility = customClass?.spellcasting === "none" && !caster && !window.SpellManagement?.isManual()
+    ? window.CharacterAbilityLabels?.[window.getClassUsualSpellcastingAbility?.(current)] : "";
   // 子職讓職業施法時帶出子職寫的施法屬性（只是文字，不自動選；B1 Q1）。
   const abilityHint = !abilityMissing ? ""
     : caster?.active && caster.subclassName && caster.abilityLabel ? `（${caster.subclassName}使用${caster.abilityLabel}）`
-      : customAbility ? `（${customClass.name}使用${customAbility}）` : "";
+      : customAbility ? `（${customClass.name}使用${customAbility}）`
+        : grantedAbility ? `（職業特性給予的法術使用${grantedAbility}）` : "";
   const items = !complete ? `職業、等級、背景${abilityMissing ? "、種族與施法屬性" : "與種族"}` : "施法屬性";
   return `請先選好${items}${abilityHint}，才能使用『準備法術』。`;
 }
@@ -710,7 +713,8 @@ function renderPickedSpellBoxes() {
         if (!checkedState.has(id)) checkedState.set(id, window.SpellManagement.getFreeUse(entry.sourceKey, index));
       }
       const sourceTag = getPickedSpellSourceTag(entry);
-      return `<span class="spell-picked-item"><button type="button" class="spell-picked-jump" data-spell-read="${escapeHtml(entry.spellId)}">${escapeHtml(spell?.nameZh || SpellCatalog.getMissingSpellLabel(entry.spellId))}</button>${sourceTag ? renderPickedSpellSourceTag(sourceTag) : renderPickedSpellClassTag(entry)}${spec ? renderFreeSpellUseChecks(spec, checkedState) : ""}</span>`;
+      const source = entry.resourceKey && entry.sourceKey ? ` data-spell-source-key="${escapeHtml(entry.sourceKey)}"` : "";
+      return `<span class="spell-picked-item"><button type="button" class="spell-picked-jump" data-spell-read="${escapeHtml(entry.spellId)}"${source}>${escapeHtml(spell?.nameZh || SpellCatalog.getMissingSpellLabel(entry.spellId))}</button>${sourceTag ? renderPickedSpellSourceTag(sourceTag) : renderPickedSpellClassTag(entry)}${spec ? renderFreeSpellUseChecks(spec, checkedState) : ""}</span>`;
     }).join("\n");
     target.querySelectorAll(".free-spell-use-check").forEach(input => input.addEventListener("change", () => {
       const entry = spells.find(item => getFreeSpellUseSpec(item) && Array.from({ length: getFreeSpellUseSpec(item).count }, (_, i) => getFreeSpellUseInputId(getFreeSpellUseSpec(item), i)).includes(input.id));
@@ -740,7 +744,11 @@ function getFixedTabOffsetPadding() {
 
 document.getElementById("spell-overview-management-wrap")?.addEventListener("click", event => {
   const trigger = event.target.closest?.("[data-spell-read]");
-  if (trigger) window.Spellbook?.openReadOnly(trigger.dataset.spellRead, trigger);
+  if (!trigger) return;
+  const { spellRead, spellSourceKey } = trigger.dataset;
+  const entry = spellSourceKey && window.SpellManagement.getSheetEntries({ availableOnly: true })
+    .find(item => item.spellId === spellRead && item.sourceKey === spellSourceKey);
+  window.Spellbook?.openReadOnly(spellRead, trigger, { entry });
 });
 
 // 法術列表供所有來源使用；只有法術位列依職業與等級調整。

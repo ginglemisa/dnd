@@ -7,6 +7,7 @@ const { ContentError } = require("../content/errors");
 const { tableValuesByLevel, slotCreationRows } = require("../content/markdown");
 const { CONTENT_DIR, createSchemaValidators, schemaErrors, readYamlFile, listYaml } = require("../content/yaml");
 const { loadSpells } = require("../spell-content/load");
+const { headerText } = require("../spell-content/site-data");
 
 // 公開內容包在前；私人內容包（gitignore）存在時一併載入。
 const PACKS = ["srd", "private"];
@@ -224,7 +225,7 @@ function checkPicks(classDef, feature, where, errors, claimField) {
     (grants.languages || []).forEach(language => claimField(language.field));
     if (grants.checkBonus) checkSkills(grants.checkBonus.skills, `${label}.checkBonus `);
   });
-  if (feature.grants && Object.keys(feature.grants).some(key => !["languages", "allSaves"].includes(key))) errors.push(`${where}：能力的 grants 目前只支援 languages、allSaves（其他項目寫在選項）`);
+  if (feature.grants && Object.keys(feature.grants).some(key => !["languages", "allSaves", "darkvisionBonus"].includes(key))) errors.push(`${where}：能力的 grants 目前只支援 languages、allSaves、darkvisionBonus（其他項目寫在選項）`);
 }
 
 // 職業層的熟練機制資料：工具須存在於 content/srd/equipment/tools.yaml 的工具目錄。
@@ -503,6 +504,21 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
       const choiceSpells = (feature.spellsByChoice?.choices || []).flatMap(choice => choice.spells);
       for (const spell of [...(feature.spells || []), ...choiceSpells]) {
         if (!spells.get(spell.id)?.site) errors.push(`${where}：法術 ID「${spell.id}」不存在或沒有網站版`);
+        if (spell.resource) {
+          const pool = (owner === classDef ? features : available).find(item => item.level <= (spell.level ?? feature.level)
+            && item.resource?.key === spell.resource && item.resource.kind !== "counter");
+          if (!pool) errors.push(`${where}：法術 ${spell.id} 找不到取得時可用的職業資源「${spell.resource}」`);
+          if (spell.freeUses || spell.ritualOnly || spell.ritualAllowed !== undefined) errors.push(`${where}：法術 ${spell.id} 使用職業資源時不可另設免費次數或儀式`);
+          if (pool) spell.costLabel = `${spell.cost ?? 1} ${pool.resource.kind === "points" ? "點" : "次"}${pool.resource.label || pool.name}`;
+          // 只替這個來源組網站版說明。法術目錄、其他來源、查閱版仍保留原本的成分和材料。
+          const original = spells.get(spell.id);
+          if ((spell.noComponents || original?.ritual) && original?.site) {
+            const header = headerText({ ...original, ritual: false, components: spell.noComponents ? ["無"] : original.components },
+              spell.noComponents ? { ...original.site, material: undefined } : original.site);
+            spell.description = header + "\n\n" + original.site.body;
+            if (original.site.tabletop) spell.tabletopDescription = header + "\n\n" + original.site.tabletop;
+          }
+        }
         if (spell.ritualOnly && (!spells.get(spell.id)?.ritual || spell.ritualAllowed === false || spell.freeUses !== undefined)) errors.push(`${where}：${spell.id} 的 ritualOnly 只適用於允許儀式且沒有免費次數的儀式法術`);
         if (spell.ritualAllowed === false && !spells.get(spell.id)?.ritual) errors.push(`${where}：${spell.id} 不是儀式法術，不需寫 ritualAllowed`);
         if (owner === classDef) {

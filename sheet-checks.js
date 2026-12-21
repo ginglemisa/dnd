@@ -146,7 +146,8 @@ function isPrimarySpellcastingRowNeeded() {
   const entries = getCharacterClassEntries();
   if (!window.isCharacterMulticlassEnabled?.() || entries.length < 2) return true;
   return hasSpellcastingCapabilityForSelections({
-    classEntries: entries.slice(0, 1),
+    // 兼職有自己的施法列時才排除。只靠特性施法的兼職仍用「其他來源」。
+    classEntries: entries.filter((entry, index) => !index || (!entry.missing && getClassEntrySpellcasting(entry) === "none")),
     background: document.getElementById("background")?.value || "",
     race: document.getElementById("race")?.value || "",
     hasMagicInitiate: hasMagicInitiateFeatSelected(),

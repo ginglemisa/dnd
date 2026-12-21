@@ -2941,7 +2941,7 @@
     const activeIds = getActiveStateIds();
     const incapacitated = isCharacterIncapacitated();
     const checked = id => globalScope.isCharacterClassOptionChecked?.(id) ?? document.getElementById(id)?.checked;
-    let slots, castingBlocked, prepared;
+    let slots, castingBlocked, prepared, conditions;
     function visibleHints(item, classId, level) {
       const hints = item.hints || (item.hint ? [item.hint] : []);
       return hints.filter(hint => {
@@ -2952,7 +2952,7 @@
         if (incapacitated && (hint.hideWhenIncapacitated || hint.requiresCasting)) return false;
         if (hint.hideWithInspiration && document.getElementById("heroic-inspiration")?.checked) return false;
         if (hint.concentration && getConcentrationSpellId() !== hint.concentration) return false;
-        if (hint.anyConditions && !hint.anyConditions.some(key => combatState.activeConditions.includes(key))) return false;
+        if (hint.anyConditions && !hint.anyConditions.some(key => (conditions ??= getEffectiveConditionKeys()).has(key))) return false;
         if (hint.requiresCasting && (castingBlocked ??= getCastingBlocker().blocked)) return false;
         if (hint.requiresCasting === "grantedSpell") {
           // 施法方式沿用確認視窗。免費次數、一般、契約與臨時法術位都可能讓這個法術仍可施放。
@@ -3226,8 +3226,19 @@
     return entries.concat(getConditionRuleEntries("spells"));
   }
 
+  // 持續效果提供的標記只在顯示與判斷時合併。存檔與手動解除仍只操作 activeConditions。
+  function getStateConditions() {
+    const states = getActiveStateIds();
+    if (!states.length) return [];
+    return globalScope.getActiveEffectValues?.("conditions", getEffectSources(states).filter(entry => entry.state)) || [];
+  }
+
+  function getEffectiveConditionKeys() {
+    return new Set([...combatState.activeConditions, ...getStateConditions().map(item => item.value)]);
+  }
+
   function getConditionRuleEntries(panel) {
-    const keys = new Set(combatState.activeConditions);
+    const keys = getEffectiveConditionKeys();
     // 既有存檔或手動標記仍保留，狂暴期間不把免疫中的狀態列成生效的負面效果。
     if (keys.size && isStateActive("barbarian-rage")) {
       for (const key of getMindlessRageImmunities(getEffectSources())) keys.delete(key);
@@ -5067,7 +5078,7 @@
     hasCompleteSkillData, renderSheetCharacterName, renderSummary, renderKeyStats, withHpTween,
     renderHealth, renderConditions, renderDroppedHands, renderDeathSaves, cacheElements
   } = createTabletopDisplay(globalScope, session, {
-    ABILITY_KEYS, HEROIC_SACRIFICE_LABEL, getExhaustionEffects, elements, getTrackableStatusData,
+    ABILITY_KEYS, HEROIC_SACRIFICE_LABEL, getExhaustionEffects, elements, getTrackableStatusData, getEffectiveConditionKeys,
     getDroppedHandLabels, getEffectSources, mageArmorRule, barkskinRule, longstriderRule,
     getMageArmorEffect, PERSISTENT_SPELL_EFFECTS, renderDyingRescueActions, getAbilityEffect,
     PHYSICAL_ABILITIES, getMagicEffects, getShapeForm, getMagicMovementText, appendMovementLine,
@@ -5082,7 +5093,7 @@
     renderModalDescription, showConditionDescription, populateConditionOptions, openConditionModal,
     closeConditionModal, handleConditionModalSubmit, handleConditionModalKeydown
   } = createTabletopConditionDialog(globalScope, session, {
-    HEROIC_SACRIFICE_LABEL, getExhaustionEffects, elements, getConditionData, getHazardData,
+    HEROIC_SACRIFICE_LABEL, getExhaustionEffects, elements, getConditionData, getHazardData, getStateConditions, getEffectiveConditionKeys,
     getTrackableStatusData, updateActiveConditions, addActiveCondition, removeActiveCondition,
     getDruidEffectiveValue, readIntegerInput, markHeroicSacrifice, markStateChanged, parseOperationAmount,
     getReadOnlySourceValue, parseRollModifier, getTabletopSaveValue

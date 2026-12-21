@@ -48,7 +48,7 @@ const createTabletopEffects = (globalScope, session, {
     if (!spellId || !value || value.spellId !== spellId || !Number.isInteger(value.effectiveLevel)
       || value.effectiveLevel < 0 || value.effectiveLevel > 9) return null;
     const cast = { spellId, effectiveLevel: value.effectiveLevel };
-    for (const key of ["damageType", "summonForm", "spellClass", "weaponHand", "weaponName", "weaponUid"]) {
+    for (const key of ["damageType", "summonForm", "spellClass", "sourceKey", "weaponHand", "weaponName", "weaponUid"]) {
       if (typeof value[key] === "string" && value[key]) cast[key] = value[key].slice(0, 160);
     }
     if (value.storedSpell === true) cast.storedSpell = true;
@@ -572,7 +572,8 @@ const createTabletopEffects = (globalScope, session, {
   function setConcentrationSpellId(spellId, message = "", { silent = false, cast } = {}) {
     const normalizedId = normalizeConcentrationSpellId(spellId);
     const previousId = session.combatState.concentrationSpellId;
-    if (previousId === normalizedId && !cast) return false;
+    // 從其他來源重施同名法術時，移除前次施法專屬的效果。
+    if (previousId === normalizedId && !cast && !session.combatState.concentrationCast?.sourceKey) return false;
     if (previousId && normalizedId && previousId !== normalizedId) {
       session.combatState.endedConcentrations = [
         ...session.combatState.endedConcentrations,

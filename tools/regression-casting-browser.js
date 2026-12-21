@@ -646,6 +646,53 @@ async function verifyCompoundDamage(page) {
   }
 }
 
+async function verifyClassResourceCasting(page) {
+  // 虛構的固定法術。戰士沒有法術位，偵測魔法通常可用儀式，只有這個來源需要花兩次回氣。
+  const data = await page.evaluate(() => {
+    const features = classRules.fighter.subclasses.find(sub => sub.id === "champion").features;
+    features.push({ id: "fighter-test-sense", name: "魔力感應", level: 3, grants: { darkvisionBonus: 30 },
+      spells: [{ id: "detect-magic", resource: "fighter-second-wind", cost: 2, costLabel: "2 次回氣", castNote: "測試專注提示。" }] });
+    markClassContentChanged();
+    const state = { class: "fighter", subclass: "champion", race: "human", background: "soldier", level: "3",
+      hp: "20", con: "14", activeConditions: [], __spellManagement: { version: 2, manual: false, entries: [] } };
+    TabletopMode.setMode("sheet");
+    applyStateObject(state);
+    if (TabletopMode.isCharacterIncapacitated()) throw new Error("施法案例的角色仍然失能");
+    const capability = level => hasSpellcastingCapabilityForSelections({ ...state, className: "fighter", level });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("spells");
+    const entry = TabletopSpells.getSelectedSpellEntries().find(item => item.spellId === "detect-magic");
+    const options = TabletopMode.getSpellCastOptions(entry);
+    return { capability: [capability(2), capability(3)], methods: options.methods.map(item => item.id),
+      slots: options.slots.length, source: entry.sourceKey, bonus: getActiveEffectNumbers("darkvisionBonus")[0].value };
+  });
+  assert.deepEqual(data.capability, [false, true]);
+  assert.equal(data.bonus, 30);
+  assert.deepEqual(data.methods, ["grant-resource"]);
+  assert.equal(data.slots, 0);
+  const card = page.locator('#tabletop-selected-spells button[data-spell-id="detect-magic"]');
+  assert.match(await card.getAttribute("aria-label"), /消耗 2 次回氣/);
+  await card.click();
+  await page.getByRole("dialog").getByRole("button", { name: "施法", exact: true }).click();
+  await page.getByRole("dialog", { name: /^施放/ }).getByRole("button", { name: "施法", exact: true }).click();
+  await page.locator("#tabletop-concentration-spells").getByText("測試專注提示。").waitFor();
+  const result = await page.evaluate(() => {
+    const entry = TabletopSpells.getSelectedSpellEntries().find(item => item.spellId === "detect-magic");
+    const options = TabletopMode.getSpellCastOptions(entry);
+    const cast = TabletopMode.collectState().concentrationCast;
+    TabletopMode.setConcentrationSpellId(entry.spellId);
+    const cleared = TabletopMode.getConcentrationCast() === null;
+    const spent = TabletopMode.getBuiltInResourceSpent(entry.resourceKey);
+    TabletopMode.setBuiltInResourceSpent(entry.resourceKey, 0, 2);
+    const method = TabletopMode.getSpellCastOptions(entry).methods[0];
+    applyStateObject({ class: "fighter", race: "human", background: "soldier", level: "2" });
+    const stale = TabletopMode.commitSpellCastResource(entry, { method: method.id, resourceId: method.resourceId });
+    return { source: cast.sourceKey, cleared, spent, missing: options.grantShortage?.remaining, stale: stale.ok,
+      after: TabletopMode.getBuiltInResourceSpent(entry.resourceKey) };
+  });
+  assert.deepEqual(result, { source: data.source, cleared: true, spent: 2, missing: 0, stale: false, after: 0 });
+}
+
 async function verifyCastingInBrowser() {
   const server = await serve();
   let browser;
@@ -679,6 +726,7 @@ async function verifyCastingInBrowser() {
     await verifySummonCast(page);
     await verifyRelentlessHunterDamage(page);
     await verifyCompoundDamage(page);
+    await verifyClassResourceCasting(page);
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();

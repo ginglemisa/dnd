@@ -549,11 +549,12 @@
         const freeUse = !useControls.length ? null : useControls.some(({ canonical }) => !canonical.checked) ? "available" : "spent";
         const hints = (cardHints.get(entry.sourceKey) || []).filter(hint => !hint.freeUse || hint.freeUse === freeUse);
         const magicAction = isWildCompanionEntry(entry) || hints.some(hint => hint.invocationId === "warlock-pact-of-the-chain");
+        const grant = entry.resourceKey && globalScope.getClassResourceSpellGrant?.(entry)?.resourceGrant;
         const timingLabels = entry.castMode === "ritual-only" ? ["僅限儀式"] : entry.customSpell
           ? globalScope.TabletopCustomSpells.getTimingLabels(entry.customSpell)
           : entry.itemSpell ? getItemSpellTimingLabels(entry) : magicAction
             ? [SPELL_TIMING_LABELS.action]
-            : getSpellTimingLabels(entry.spell);
+            : getSpellTimingLabels(entry.spell, !grant);
         timingLabels.forEach(label => timing.appendChild(createElement("span", "", label)));
         cards.push({
           card,
@@ -561,7 +562,8 @@
           timings: timingLabels.length ? timingLabels.map(getTimingKey) : ["other"]
         });
         const sourceLabel = hints[0]?.label || entry.source;
-        const detail = hints.map(hint => hint.label === sourceLabel ? hint.detail : hint.label + "：" + hint.detail).join("");
+        const cost = grant ? `消耗 ${grant.costLabel}${grant.noComponents ? "，無須法術成分" : ""}。` : "";
+        const detail = cost + hints.map(hint => hint.label === sourceLabel ? hint.detail : hint.label + "：" + hint.detail).join("");
         button.setAttribute("aria-label", [entry.spell.nameZh, entry.spell.nameEn, ...timingLabels, sourceLabel, detail].filter(Boolean).join(" "));
         button.append(names, timing);
         button.addEventListener("click", () => entry.customSpell
@@ -609,11 +611,11 @@
   }
 
   // 按鈕上的施法時間小標讀法術目錄的結構化施法時間（可有多種），儀式另列。
-  function getSpellTimingLabels(spell) {
+  function getSpellTimingLabels(spell, allowRitual = true) {
     const labels = (globalScope.SpellCatalog?.getCastingTimes(spell) || []).map(time => (
       typeof time === "string" ? SPELL_TIMING_LABELS[time] : time.minutes ? `${time.minutes}分鐘` : `${time.hours}小時`
     ));
-    if (globalScope.SpellCatalog?.isRitual(spell)) labels.push("儀式");
+    if (allowRitual && globalScope.SpellCatalog?.isRitual(spell)) labels.push("儀式");
     return [...new Set(labels)];
   }
 
@@ -675,7 +677,7 @@
     return { ability, label, modifier: breakdown.modifier, ...numbers, text: `${label}・${formatCastNumbers(numbers)}` };
   }
 
-  function createSpellDetailContent(spell, entry = null, { hideSummonLinks = false, itemSummary } = {}) {
+  function createSpellDetailContent(spell, entry = null, { hideSummonLinks = false, itemSummary, activeCast } = {}) {
     const content = createElement("div", "tabletop-spell-detail");
     const blocker = globalScope.TabletopMode?.getCastingBlocker?.(entry);
     if (blocker?.blocked) content.appendChild(createElement("p", "druid-resource-note", blocker.note));
@@ -691,11 +693,14 @@
       const castNumbers = getEntryCastNumbers(entry);
       if (castNumbers?.text) content.appendChild(createElement("p", "tabletop-spell-detail__source tabletop-spell-detail__ability", `施法屬性：${castNumbers.text}`));
     }
+    const source = entry?.resourceKey ? entry : activeCast;
+    const grant = source?.sourceKey && globalScope.getClassResourceSpellGrant?.(source)?.resourceGrant;
+    if (grant) content.appendChild(createElement("p", "tabletop-spell-detail__source", `消耗 ${grant.costLabel}。${grant.castNote || ""}`));
     if (custom) {
       const numbers = getItemSpellState(entry).numbers;
       content.appendChild(globalScope.TabletopCustomSpells.createDetailBody(custom, numbers ? { ...numbers, text: formatCastNumbers(numbers) } : null, entry.storedSpell));
     } else if (!entry?.missing) content.appendChild(createSpellDescriptionView(spell, {
-      wildCompanion: isWildCompanionEntry(entry), stored: Boolean(entry?.storedSpell), hideSummonLinks
+      wildCompanion: isWildCompanionEntry(entry), stored: Boolean(entry?.storedSpell), hideSummonLinks, grant
     }));
     return content;
   }
@@ -730,11 +735,11 @@
 
   // 法術說明本文（含網站版／SRD 版切換與野獸資料）；法術詳情與行動頁的荒野夥伴共用。
   // wildCompanion：網站版改用荒野夥伴施放時的說明；SRD 版是法術原文的譯文，不變。
-  function createSpellDescriptionView(spell, { wildCompanion = false, stored = false, hideSummonLinks = false } = {}) {
+  function createSpellDescriptionView(spell, { wildCompanion = false, stored = false, hideSummonLinks = false, grant } = {}) {
     // 只有 SRD 版的法術（從魔法物品施放）沒有網站版說明。
     if (spell.playable === false && typeof globalScope.createSpellVersionView === "function") return globalScope.createSpellVersionView(spell.spellId, null);
     const copy = createElement("div", "tabletop-spell-detail__copy");
-    const text = String((wildCompanion && globalScope.SpellCatalog?.getWildCompanionText(spell))
+    const text = String(grant?.tabletopDescription || grant?.description || (wildCompanion && globalScope.SpellCatalog?.getWildCompanionText(spell))
       || globalScope.SpellCatalog?.getTabletopText(spell) || spell.desc || "");
     const description = stored ? text : getClassSpellText(spell.spellId, text);
     if (typeof globalScope.appendSpellDescription === "function") {
@@ -1032,6 +1037,7 @@
       const { label, cost, remaining, unit } = options.grantShortage;
       return `施放需要 ${cost} ${unit}${label}，目前剩 ${remaining} ${unit}。請先恢復資源。`;
     }
+    if (entry.resourceKey && ["class", "subclass"].includes(entry.spellSource)) return "目前無法使用這項能力。請重新選擇施法來源。";
     if (entry.resourceKey) return globalScope.UserContent.spellResourceUnavailableMessage(entry.resourceKey);
     return "目前沒有可用的免費次數、隨意施法、儀式或合法法術位。";
   }
@@ -2078,8 +2084,10 @@
 
   function concentrationCast(entry, result) {
     const meta = globalScope.SpellCatalog.getCastMetadata(entry.spellId);
-    if (!meta?.summon && !meta?.weaponBuff && !meta?.outcomes.some(row => row.triggerLabel)) return null;
+    const sourceKey = result.method === "grant-resource" && ["class", "subclass"].includes(entry.spellSource) && entry.sourceKey;
+    if (!sourceKey && !meta?.summon && !meta?.weaponBuff && !meta?.outcomes.some(row => row.triggerLabel)) return null;
     return {
+      ...(sourceKey ? { sourceKey } : {}),
       spellId: entry.spellId, spellClass: entry.spellClass, storedSpell: result.storedSpell,
       effectiveLevel: result.effectiveLevel, damageType: result.damageType, summonForm: result.summonForm,
       weaponHand: result.weaponHand, weaponName: result.weaponName, weaponUid: result.weaponUid,
@@ -2368,7 +2376,7 @@
     return true;
   }
 
-  async function showSpellDetail(entryOrSpellId, trigger) {
+  async function showSpellDetail(entryOrSpellId, trigger, activeCast) {
     const entry = entryOrSpellId && typeof entryOrSpellId === "object" && entryOrSpellId.spell
       ? entryOrSpellId
       : null;
@@ -2400,7 +2408,7 @@
 
     const result = await globalScope.AppDialog.showContent({
       title: spell.nameZh,
-      content: createSpellDetailContent(spell, entry),
+      content: createSpellDetailContent(spell, entry, { activeCast }),
       actions,
       trigger,
       allowNested: true
@@ -2433,6 +2441,8 @@
   function appendConcentrationActions(copy, spell) {
     const cast = globalScope.TabletopMode.getConcentrationCast?.();
     if (!spell || !cast || cast.spellId !== spell.spellId || cast.effectiveLevel < spell.level) return;
+    const grant = cast.sourceKey && globalScope.getClassResourceSpellGrant?.(cast)?.resourceGrant;
+    if (grant?.castNote) copy.appendChild(createElement("p", "", grant.castNote));
     const meta = globalScope.SpellCatalog.getCastMetadata(cast.spellId);
     if (!meta) return;
     const form = meta.summon?.forms.find(option => option.id === cast.summonForm);
@@ -2676,7 +2686,8 @@
     }
 
     if (action === "active-detail" || action === "ended-detail") {
-      if (spellId) showSpellDetail(spellId, button);
+      const cast = action === "active-detail" && globalScope.TabletopMode?.getConcentrationCast?.();
+      if (spellId) showSpellDetail(spellId, button, cast?.spellId === spellId ? cast : null);
       return;
     }
 

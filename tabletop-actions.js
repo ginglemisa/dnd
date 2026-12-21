@@ -1167,6 +1167,7 @@
           : `消耗 ${formatResourceCost(resource)} · 剩餘 ${resource.remaining}/${resource.maximum}`
       );
       if (option.healingDie) status.textContent = `剩餘 ${resource.remaining}/${resource.maximum} 顆 d${option.healingDie}`;
+      if (option.freeFlurryOfBlows) status.textContent = `強化閃轉騰挪或疾步如風 · 剩餘 ${resource.remaining}/${resource.maximum}`;
       const useLabel = option.healingDie ? "選骰治療" : rage ? "恢復狂暴次數" : option.wish ? "施放祈願術"
         : option.featureId === "monk-focus" ? `消耗 ${formatResourceCost(resource)}` : "使用能力";
       const useButton = createElement(
@@ -1187,6 +1188,7 @@
           : `${option.wish ? useLabel : "使用" + option.label}；將消耗 ${formatResourceCost(resource)}，剩餘 ${resource.remaining}/${resource.maximum}`
       );
       if (option.healingDie) useButton.setAttribute("aria-label", option.label + "，選骰治療，" + status.textContent);
+      if (option.freeFlurryOfBlows) useButton.setAttribute("aria-label", useLabel + "，" + status.textContent);
       useButton.addEventListener("click", () => option.healingDie
         ? requestPoolAction(option, useButton) : requestActionResourceUse(option, useButton));
       control.appendChild(status);
@@ -1785,10 +1787,14 @@
     globalScope.AppDialog.notify(`${label} ${roll?.equation || amount}，恢復 ${restored} 點 HP，剩 ${pool.remaining - count} 顆。`);
   }
 
+  function isMonkBonusResourceAction(option) {
+    return option.featureId === "monk-wholeness-of-body"
+      || (!option.userContent && option.sourceMode === "bonus" && option.resourceKey === "monk-focus-points");
+  }
+
   function isResourceActionBlockedByIncapacitation(option) {
-    // 聚氣凝神與混元體需要附贈動作，擲先攻時的吐故納新不受此限。
-    return (option.healingDie || option.restoreWith || option.featureId === "monk-focus"
-      || option.featureId === "monk-wholeness-of-body") && globalScope.TabletopMode.isCharacterIncapacitated();
+    // 擲先攻時的吐故納新不需要附贈動作。
+    return (option.healingDie || option.restoreWith || isMonkBonusResourceAction(option)) && globalScope.TabletopMode.isCharacterIncapacitated();
   }
 
   async function requestActionResourceUse(option, trigger, readCurrentOption = null) {
@@ -1815,7 +1821,7 @@
       action.resourceKey === "monk-uncanny-metabolism" ? globalScope.TabletopMode.getBuiltInResourceSpent("monk-focus-points") : null]);
     // 選項庫與超魔法的小卡有自己的資格預檢，沒有正常動作清單的 preferenceKey。
     const recheckOption = option.preferenceKey && (option.source === "種族" || option.userContent || option.wish
-      || option.featureId === "monk-focus" || option.featureId === "monk-uncanny-metabolism" || option.featureId === "monk-wholeness-of-body"
+      || isMonkBonusResourceAction(option) || option.featureId === "monk-uncanny-metabolism"
       || option.while || option.restoreWith || openedMode === "favorites");
     const expected = recheckOption || readCurrentOption ? actionToken(option, resource, userDice) : null;
     const cost = `${formatResourceCost(resource)}（${resource.remaining} → ${resource.remaining - resource.cost}）`;
@@ -1828,6 +1834,7 @@
       title: recovery ? "使用持久狂暴？" : option.wish ? "施放祈願術" : `使用${option.label}`,
       message: recovery ? `狂暴次數會從 ${recovery.remaining} 次恢復到 ${recovery.maximum} 次。長休後才能再用持久狂暴。`
         : option.wish ? `${spend}。擲 2d4 決定完成幾次長休後才能再用神聖干預。`
+        : option.freeFlurryOfBlows ? `${spend}，強化閃轉騰挪或疾步如風。疾風連擊無須消耗專注點。`
         : hp ? `對其他生物使用${option.label}，消耗反應動作與 ${cost}。請對方將 HP 改為 ${hp}。`
         : `${spend}${userDice ? `${userDice.ok ? "，" : "；"}${userDice.text}` : ""}。`,
       cancelLabel: "取消",

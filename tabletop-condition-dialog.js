@@ -1,6 +1,6 @@
 // 狀態說明、危害檢定及狀態選擇視窗。提交後由既有狀態與生命值操作處理。
 const createTabletopConditionDialog = (globalScope, session, {
-  HEROIC_SACRIFICE_LABEL, getExhaustionEffects, elements, getConditionData, getHazardData,
+  HEROIC_SACRIFICE_LABEL, getExhaustionEffects, elements, getConditionData, getHazardData, getStateConditions, getEffectiveConditionKeys,
   getTrackableStatusData, updateActiveConditions, addActiveCondition, removeActiveCondition,
   getDruidEffectiveValue, readIntegerInput, markHeroicSacrifice, markStateChanged, parseOperationAmount,
   getReadOnlySourceValue, parseRollModifier, getTabletopSaveValue
@@ -136,6 +136,13 @@ const createTabletopConditionDialog = (globalScope, session, {
           conditionKey
         );
     }
+
+    const granted = getStateConditions().find(item => item.value === conditionKey);
+    if (granted) {
+      const note = document.createElement("p");
+      note.textContent = `由${granted.sources.join("、")}提供，隨能力結束。手動標記可另行增減。`;
+      container.prepend(note);
+    }
   }
 
   function renderModalDescription(
@@ -228,6 +235,7 @@ const createTabletopConditionDialog = (globalScope, session, {
       conditionKey
     );
 
+    const granted = getStateConditions().some(item => item.value === conditionKey);
     const hazardActions = [];
     if (conditionKey === "burning") {
       hazardActions.push({ label: "倒地翻滾滅火", value: "end-prone" });
@@ -245,13 +253,11 @@ const createTabletopConditionDialog = (globalScope, session, {
       content,
       actions: [
         ...hazardActions,
-        {
-          label: isHazard
-            ? "危害結束"
-            : "狀態結束",
+        ...(!granted || session.combatState.activeConditions.includes(conditionKey) ? [{
+          label: granted ? "移除手動標記" : isHazard ? "危害結束" : "狀態結束",
           intent: "danger",
           value: "end-condition"
-        },
+        }] : []),
         {
           label: "關閉",
           intent: "primary",
@@ -287,9 +293,8 @@ const createTabletopConditionDialog = (globalScope, session, {
         }
       }
 
-      markStateChanged(
-        `已結束「${label}」${isHazard ? "危害" : "狀態"}${result === "end-prone" ? "，並獲得倒地狀態" : ""}。`
-      );
+      markStateChanged(granted ? `已移除「${label}」的手動標記。能力提供的狀態仍然有效。`
+        : `已結束「${label}」${isHazard ? "危害" : "狀態"}${result === "end-prone" ? "，並獲得倒地狀態" : ""}。`);
     });
   }
 
@@ -399,11 +404,16 @@ const createTabletopConditionDialog = (globalScope, session, {
         ? trigger
         : document.activeElement;
 
+    const granted = getStateConditions();
+    const names = new Map(getConditionData().map(item => [item.key, item.zh]));
     elements.conditionOptions
       .querySelectorAll(
         "input[data-condition-option]"
       )
       .forEach((checkbox) => {
+        const name = names.get(checkbox.value);
+        if (name) checkbox.nextElementSibling.textContent = name
+          + (granted.some(item => item.value === checkbox.value) ? "（另行標記）" : "");
         checkbox.checked =
           session.combatState
             .activeConditions
@@ -430,6 +440,7 @@ const createTabletopConditionDialog = (globalScope, session, {
       conditionKey
       || session.combatState
         .activeConditions[0]
+      || granted[0]?.value
       || (
         session.combatState
           .exhaustionLevel > 0
@@ -602,9 +613,7 @@ const createTabletopConditionDialog = (globalScope, session, {
     closeConditionModal();
 
     const total =
-      session.combatState
-        .activeConditions
-        .length
+      getEffectiveConditionKeys().size
       + (
         session.combatState
           .exhaustionLevel > 0

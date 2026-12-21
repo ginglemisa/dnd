@@ -1826,6 +1826,15 @@
     return getClassRules(classId)?.saves || [];
   }
 
+  // 只看傳入的角色選擇，預覽或讀取其他角色時不能沿用畫面上的子職。
+  function getFixedClassSpells(entry) {
+    const rules = getClassRules(entry?.classId);
+    if (!rules || !entry.level) return [];
+    const subclass = rules.subclasses.find(item => item.id === entry.subclassId);
+    return [...rules.features, ...(subclass?.features || [])].flatMap(feature =>
+      entry.level >= feature.level ? (feature.spells || []).filter(spell => entry.level >= (spell.level ?? feature.level)) : []);
+  }
+
   /**
    * 判斷是否具施法能力（規劃稿決定 23）：職業或子職會施法、背景的起源專長是魔法學徒這類（grantsSpellcasting）、會魔法的種族、
    * 另外選了魔法學徒（hasMagicInitiate：專長選擇格或手動專長列，由呼叫端算）、有給予法術（hasGrantedSpells）都算。
@@ -1847,6 +1856,8 @@
     const backgroundRule = getBackgroundRules(background);
 
     if (classEntries.some(entry => getClassEntrySpellcasting(entry) !== "none")) return true;
+    // 固定給予的法術也能施放，但不因此增加職業法表、準備名額或法術位。
+    if (classEntries.some(entry => getFixedClassSpells(entry).length)) return true;
     if (getFeatRules(backgroundRule?.feat.id)?.grantsSpellcasting) return true;
     if (raceRule?.spellcasting) return true;
     if (options.hasMagicInitiate) return true;
@@ -2099,7 +2110,12 @@
   function getClassUsualSpellcastingAbility(entry) {
     const classId = entry?.classId || "";
     const casting = getSubclassSpellcastingRules(classId, entry?.subclassId || "");
-    const ability = casting?.ability || getClassRules(classId)?.spellcastingAbility || "";
+    let ability = casting?.ability || getClassRules(classId)?.spellcastingAbility || "";
+    if (!ability && entry?.level) {
+      const grants = getFixedClassSpells(entry).filter(spell => spell.castAbility);
+      const abilities = new Set(grants.map(spell => spell.castAbility));
+      if (abilities.size === 1) ability = grants[0].castAbility;
+    }
     return getClassSpellcastingAbilityIds(entry).includes(ability) ? ability : "";
   }
 

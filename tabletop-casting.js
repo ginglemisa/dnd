@@ -161,6 +161,9 @@ const createTabletopCasting = (globalScope, {
   }
 
   function currentResourceSpellGrant(entry) {
+    if (entry.spellSource === "class" || entry.spellSource === "subclass") {
+      return globalScope.getClassResourceSpellGrant?.(entry);
+    }
     const sources = entry.sourceKey?.startsWith("invocation-user-co-") ? globalScope.UserContent?.getActiveClassOptionSpells?.()
       : globalScope.UserContent?.getActiveGrantedSpells?.();
     return sources?.find(row => row.use === "resource" && row.key === entry.sourceKey && row.spellId === entry.spellId);

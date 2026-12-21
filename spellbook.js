@@ -476,8 +476,11 @@
     if (spell) {
       body.appendChild(node("h3", "spell-readonly-name", catalog().getDisplayName(spellId)));
       const description = node("div", "spell-readonly-description");
-      if (typeof globalScope.appendSpellDescription === "function") globalScope.appendSpellDescription(description, spellId, spell.desc || "—");
-      else description.textContent = spell.desc || "—";
+      const grant = options.entry?.resourceKey && globalScope.getClassResourceSpellGrant?.(options.entry)?.resourceGrant;
+      if (grant) description.appendChild(node("p", "spell-note-muted", `消耗 ${grant.costLabel}。${grant.castNote || ""}`));
+      const text = grant?.description || spell.desc || "—";
+      if (typeof globalScope.appendSpellDescription === "function") globalScope.appendSpellDescription(description, spellId, text);
+      else description.append(text);
       body.appendChild(typeof globalScope.createSpellVersionView === "function"
         ? globalScope.createSpellVersionView(spellId, site => site.appendChild(description))
         : description);
@@ -1138,7 +1141,7 @@
         const name = node("button", "spell-picker-name", spell?.nameZh || catalog().getMissingSpellLabel(entry.spellId));
         name.type = "button";
         name.dataset.spellId = entry.spellId;
-        name.addEventListener("click", () => openReadOnly(entry.spellId, name));
+        name.addEventListener("click", () => openReadOnly(entry.spellId, name, { entry }));
         const text = node("span", "spell-prepared-source-name");
         text.appendChild(name);
         const sourceTag = node("span", "spell-picked-source-tag", `[${entry.sourceLabel || entry.source || entry.spellSource || "來源能力"}]`);

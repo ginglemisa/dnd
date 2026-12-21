@@ -9439,6 +9439,7 @@ async function verifyRageStateLifecycle(browser, url) {
     assert.deepEqual(overlap, [["frightened"], [true, []], [true, ["frightened"]]], "only Mindless Rage ends both conditions with overlapping immunity");
     await verifyStateBenefits(page);
     await verifyLinkedStateCosts(page);
+    await verifyStateGrantsForActions(page);
     assert.deepEqual(errors, []);
   } finally {
     await page.close();
@@ -9640,6 +9641,80 @@ async function verifyLinkedStateCosts(page) {
   }));
   assert.deepEqual(monkForms, [["步行 55 呎", "1d8", 3, 3], ["步行 40 呎", "1", 4, 4]],
     "荒野形態中的無甲移動、武藝和混元體依當下穿戴的護甲及感知物品計算");
+}
+
+async function verifyStateGrantsForActions(page) {
+  // 兩個獨立的虛構狀態，分別檢查共用資源動作與手動標記的歸屬。
+  await page.evaluate(() => {
+    for (const [id, name, grants] of [
+      ["test-practice", "練習架式", { freeFlurryOfBlows: true }],
+      ["test-glass", "玻璃身", { conditions: ["invisible"] }]
+    ]) {
+      classRules.monk.features.push({ id, level: 2, name, state: { label: name, endsOn: ["incapacitated"] },
+        stateGrants: [{ state: id, grants }] });
+    }
+    markClassContentChanged();
+    applyStateObject({ class: "monk", subclass: "open-hand", level: "10", hp: "15" });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("actions");
+    TabletopActions.setMode("bonus");
+    TabletopMode.startState("test-practice");
+  });
+  const panel = page.locator("#tabletop-action-panel-bonus");
+  await panel.locator('[data-action-option-key="dynamic-bonus-monk-curated-focused-aim"]').click();
+  const use = panel.locator(".tabletop-action-resource-use");
+  const spent = () => page.evaluate(() => TabletopMode.getBuiltInResourceSpent("monk-focus-points"));
+  assert.match(await panel.innerText(), /疾風連擊：無須消耗專注點，進行 3 次徒手打擊/);
+  assert.match(await panel.locator(".tabletop-action-resource-status").innerText(), /閃轉騰挪或疾步如風/);
+  assert.equal(await spent(), 0);
+  const confirm = page.getByRole("alertdialog").getByRole("button", { name: "使用能力" });
+  await use.click();
+  await page.evaluate(() => TabletopMode.endState("test-practice"));
+  await confirm.click();
+  assert.equal(await spent(), 0, "確認期間消耗條件改變，不可沿用舊操作");
+  assert.match(await panel.innerText(), /疾風連擊：消耗 1 點專注點/);
+  await page.evaluate(() => {
+    TabletopMode.setBuiltInResourceSpent("monk-focus-points", 9, 10);
+    TabletopMode.startState("test-practice");
+  });
+  await panel.getByText(/強化閃轉騰挪或疾步如風/).waitFor();
+  await use.click();
+  await confirm.click();
+  assert.equal(await spent(), 10);
+  assert.ok(await use.isDisabled());
+  assert.match(await panel.innerText(), /疾風連擊：無須消耗專注點/, "專注點耗盡仍能用免費招式");
+
+  await page.evaluate(() => {
+    TabletopMode.setPanel("overview");
+    TabletopMode.startState("test-glass");
+    TabletopMode.applyState(TabletopMode.collectState());
+    AppDialog.dismissToasts();
+  });
+  const tag = page.locator('#tabletop-active-conditions [data-condition-key="invisible"]');
+  const manual = () => page.evaluate(() => TabletopMode.collectState().activeConditions);
+  assert.deepEqual(await manual(), []);
+  await tag.click();
+  const detail = page.getByRole("dialog", { name: "隱形說明" });
+  assert.match(await detail.innerText(), /玻璃身/);
+  assert.equal(await detail.getByRole("button", { name: "狀態結束" }).count(), 0);
+  await detail.getByRole("button", { name: "關閉", exact: true }).click();
+  await page.click("#tabletop-condition-manage");
+  await page.locator('[data-condition-option="invisible"]').check();
+  await page.locator("#tabletop-condition-form").getByRole("button", { name: "套用" }).click();
+  assert.deepEqual(await manual(), ["invisible"]);
+  await tag.click();
+  await detail.getByRole("button", { name: "移除手動標記" }).click();
+  assert.deepEqual(await manual(), []);
+  assert.equal(await tag.count(), 1);
+  await page.evaluate(() => TabletopMode.endState("test-glass"));
+  await tag.waitFor({ state: "detached" });
+  await page.evaluate(() => {
+    TabletopMode.applyState({ activeConditions: ["invisible"] });
+    TabletopMode.startState("test-glass");
+    TabletopMode.applyState({ ...TabletopMode.collectState(), activeConditions: ["invisible", "stunned"] });
+  });
+  assert.equal(await page.evaluate(() => TabletopMode.isStateActive("test-glass")), false);
+  assert.ok((await manual()).includes("invisible"), "失能只結束能力提供的隱形");
 }
 
 async function main() {

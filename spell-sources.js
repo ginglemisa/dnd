@@ -799,6 +799,26 @@ function getClassFeatureCantripSpecs(classValue, level) {
   });
 }
 
+function classSpellCastingSpec(spell, classValue, level, spellLevel) {
+  return {
+    ...(spell.freeUses ? { freeUses: getSubclassSpellFreeUses(classValue, spell.freeUses, level), castMode: "free-or-slot", fixedCastLevel: spellLevel } : {}),
+    ...(spell.ritualOnly ? { castMode: "ritual-only" } : {}),
+    ...(spell.castAbility ? { castAbility: spell.castAbility } : {}),
+    ...(spell.resource ? { castMode: "resource", resourceKey: spell.resource, resourceCost: spell.cost ?? 1, resourceGrant: spell } : {}),
+    ritualAllowed: !spell.resource && spell.ritualAllowed !== false
+  };
+}
+
+// 重新查詢目前的職業等級與子職。存檔只保留來源識別，施法費用及說明以現行規則為準。
+function getClassResourceSpellGrant(entry) {
+  const classId = entry?.spellClass;
+  if (!classId || !entry.sourceKey) return null;
+  const level = window.getCharacterClassLevel?.(classId, null, { blank: 0 });
+  if (!level) return null;
+  const specs = [...getClassFeatureSpellSpecs(classId, level), ...getSubclassSpellGrantSpecsFor(classId, level)];
+  return specs.find(spec => spec.key === entry.sourceKey && spec.spellId === entry.spellId && spec.resourceGrant) || null;
+}
+
 // 職業能力的始終準備法術。取得等級、來源鍵與免費施放次數都來自職業規則。
 function getClassFeatureSpellSpecs(classValue, level) {
   const rules = window.getClassRules?.(classValue);
@@ -820,10 +840,7 @@ function getClassFeatureSpellSpecs(classValue, level) {
       sourceLabel: classValue === "paladin" ? "職業" : `來源：${feature.name}`,
       sourcePriority: 25,
       ...(classValue === "druid" || classValue === "ranger" ? {} : { sourceTag: "職業" }),
-      ...(spell.freeUses ? { freeUses: getSubclassSpellFreeUses(classValue, spell.freeUses, level), castMode: "free-or-slot", fixedCastLevel: spellLevel } : {}),
-      ...(spell.ritualOnly ? { castMode: "ritual-only" } : {}),
-      ...(spell.castAbility ? { castAbility: spell.castAbility } : {}),
-      ritualAllowed: spell.ritualAllowed !== false,
+      ...classSpellCastingSpec(spell, classValue, level, spellLevel),
       areaId: getAreaIdForSpellRing(ring)
     }];
   }));
@@ -852,7 +869,8 @@ function getSubclassDerivedSpellSpecs() {
   const specs = getSubclassSpellGrantSpecs();
   const merged = [];
   specs.forEach(spec => {
-    const earlier = merged.find(item => item.spellId === spec.spellId);
+    // 消耗職業資源的來源獨立施放，不能被另一個子職的同名法術蓋掉。
+    const earlier = !spec.resourceKey && merged.find(item => !item.resourceKey && item.spellId === spec.spellId);
     if (!earlier) { merged.push(spec); return; }
     if (spec.freeUses) Object.assign(earlier, { freeUses: spec.freeUses, castMode: "free-or-slot", fixedCastLevel: spec.ring === "cantrips" ? 0 : spec.ring });
   });
@@ -903,10 +921,7 @@ function getSubclassSpellGrantSpecsFor(classValue, level) {
         spellClass: classValue,
         sourceLabel: `來源：${label}`,
         sourcePriority: 30,
-        ...(spell.freeUses ? { freeUses: getSubclassSpellFreeUses(classValue, spell.freeUses, level), castMode: "free-or-slot", fixedCastLevel: spellLevel } : {}),
-        ...(spell.ritualOnly ? { castMode: "ritual-only" } : {}),
-        ...(spell.castAbility ? { castAbility: spell.castAbility } : {}),
-        ritualAllowed: spell.ritualAllowed !== false,
+        ...classSpellCastingSpec(spell, classValue, level, spellLevel),
         areaId: getAreaIdForSpellRing(ring)
       }];
     });

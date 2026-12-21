@@ -70,7 +70,7 @@ function renderTabletopRuleHints(section, output, entries, title, createItem) {
 
 // 快取畫面節點，繪製摘要、能力、提示、生命值及狀態。操作與存檔仍交由跑團入口處理。
 const createTabletopDisplay = (globalScope, session, {
-  ABILITY_KEYS, HEROIC_SACRIFICE_LABEL, getExhaustionEffects, elements, getTrackableStatusData,
+  ABILITY_KEYS, HEROIC_SACRIFICE_LABEL, getExhaustionEffects, elements, getTrackableStatusData, getEffectiveConditionKeys,
   getDroppedHandLabels, getEffectSources, mageArmorRule, barkskinRule, longstriderRule, getMageArmorEffect,
   PERSISTENT_SPELL_EFFECTS, renderDyingRescueActions, getAbilityEffect, PHYSICAL_ABILITIES, getMagicEffects,
   getShapeForm, getMagicMovementText, appendMovementLine, getDruidSpeedText, getDruidFormMarks,
@@ -1063,7 +1063,7 @@ const createTabletopDisplay = (globalScope, session, {
       );
 
     const tags =
-      session.combatState.activeConditions
+      [...getEffectiveConditionKeys()]
         .map(
           (key) =>
             conditionMap.get(key)
