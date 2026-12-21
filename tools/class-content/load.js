@@ -401,6 +401,9 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
     if ((owner.reference || owner.referenceEn) && (owner.pack !== "private" || !features[0]?.id)) {
       errors.push(owner.file + "：子職簡介只適用於第一項能力有 ID 的私人子職");
     }
+    if (owner.showIntroOnSite !== undefined && !owner.reference && !owner.referenceEn) {
+      errors.push(owner.file + "：showIntroOnSite 須搭配子職簡介 reference 或 referenceEn");
+    }
     const available = owner === classDef ? sources.flatMap(source => source.features) : [...classDef.features, ...features];
     let previousLevel = 0;
     features.forEach((feature, index) => {

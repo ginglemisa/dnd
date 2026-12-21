@@ -8149,6 +8149,9 @@ function createSubclassFixture() {
   privateClass.pack = "private";
   privateClass.features.find(feature => feature.id).reference = { body: "職業對照測試。" };
   privateClass.features.push({ id: "barbarian-test-note", level: 5, text: "無標題網站段落。", referenceEn: { body: "Supplement without a heading." } });
+  privateClass.subclasses.push({ id: "test", class: "barbarian", name: "測試道途", shortName: "測試", pack: "private", file: "test",
+    showIntroOnSite: false, reference: { body: "測試道途\n查閱副標\n\n查閱簡介。" }, referenceEn: { body: "Test Path\n\nIntroduction." },
+    features: [{ id: "barbarian-test-feature", level: 3, name: "測試特性", text: "網站特性說明。\n" }] });
   classes.get("cleric").subclasses.push({ id: "test", class: "cleric", name: "測試領域", shortName: "測試", pack: "private", file: "test",
     reference: { body: "測試領域\n副標\n\n測試介紹。" }, referenceEn: { body: "Test Domain" }, features: [
     { id: "cleric-test-domain-spells", level: 3, name: "測試領域法術", spells: [{ id: "shield" }, { id: "misty-step", level: 5 }], text: "測試領域：始終準備護盾術。\n",
@@ -8251,17 +8254,24 @@ async function verifySubclassSelection(browser, url) {
     await open(page);
     await page.evaluate(blank => {
       classSrdClasses.splice(classSrdClasses.indexOf("barbarian"), 1);
-      applyStateObject({ ...blank, class: "barbarian", level: "5" });
+      applyStateObject({ ...blank, class: "barbarian", level: "5", subclass: "test" });
       openCharacterFeatures("class");
     }, blank);
     const panel = page.locator("#class-abilities-panel");
     const version = id => panel.locator('.class-version-switch [data-spell-version="' + id + '"]').click();
     const reader = panel.locator("#classFeaturesSrd");
+    const siteIntro = panel.locator("#classFeatures .class-subclass-intro");
+    assert.match(await siteIntro.innerText(), /測試道途/);
+    assert.doesNotMatch(await panel.locator("#classFeatures").innerText(), /查閱副標|查閱簡介|Test Path/);
+    assert.match(await panel.locator("#classFeatures").innerText(), /網站特性說明/);
     await version("srd");
     assert.match(await reader.innerText(), /職業對照測試/);
+    assert.match(await reader.locator(".class-subclass-intro").innerText(), /查閱副標[\s\S]*查閱簡介/);
     await version("en");
     assert.match(await reader.innerText(), /職業對照測試[\s\S]*Supplement without a heading/);
+    assert.match(await reader.locator(".class-subclass-intro").innerText(), /Test Path[\s\S]*Introduction\./);
     await version("site");
+    assert.equal(await siteIntro.locator(".spell-version__srd-body").count(), 0);
     await page.keyboard.press("Escape");
     await page.evaluate(blank => applyStateObject({ ...blank, class: "cleric", level: "2" }), blank);
     assert.equal((await state(page)).visible, false, "the select waits for the subclass level");

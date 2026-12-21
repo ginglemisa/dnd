@@ -13,6 +13,7 @@
     "shortName": { "type": "string", "minLength": 1, "description": "標題後綴用的簡稱，顯示為「（簡稱子職）」。" },
     "reference": { "$ref": "feature.schema.json#/definitions/privateReference", "description": "私人子職簡介的中文直譯。" },
     "referenceEn": { "$ref": "feature.schema.json#/definitions/privateReference", "description": "私人子職簡介的英文原文。" },
+    "showIntroOnSite": { "type": "boolean", "description": "私人子職預設在網站版顯示簡介。設為 false 時只顯示標題，譯文與原文仍顯示完整簡介。" },
     "spellcasting": {
       "type": "object",
       "additionalProperties": false,
