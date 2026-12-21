@@ -46,7 +46,7 @@ function calculateHandAttacks(options = {}) {
     const abilityOverride = options.attackAbility?.hand === hand.key ? options.attackAbility : null;
     if (isUnarmedHandChoice(getEquipmentRuleName(weapon))) {
       return { ...hand, ...calculateUnarmedAttack({ hand, weapon, magicHand, magicEffects, strMod, dexMod,
-        effectSources: options.effectSources, abilityOverride, forceDamageAbility: options.forceDamageAbility,
+        tabletop: options.tabletop, effectSources: options.effectSources, abilityOverride, forceDamageAbility: options.forceDamageAbility,
         damageTypeChoice: getHandDamageTypeChoiceKind(hand.key, { shillelaghHand: shillelaghTargetHand }) }) };
     }
     const isRanged = isRangedWeapon(weapon);
@@ -59,32 +59,37 @@ function calculateHandAttacks(options = {}) {
     const originalDamageType = getWeaponOwnDamageType(weapon);
     const damageTypeChoice = getHandDamageTypeChoiceKind(hand.key, { shillelaghHand: shillelaghTargetHand });
     const damageType = damageTypeChoice ? getWeaponDamageTypeLabel(damageTypeChoice, originalDamageType) : originalDamageType;
-    const oneHandedDie = weapon.傷害.split(/\s+/u)[0];
-    const versatileDie = getHandVersatileDie(weapon, hand.key);
-    const weaponDamage = `${versatileDie || oneHandedDie} ${damageType}`;
     const proficient = pactWeapon ? true : isHandWeaponProficient(weapon, magicHand, magicEffects);
-    const useMonkProficientFormula = hasCharacterClass("monk") && proficient && isMonkMartialArtsActive(weaponName) && isMonkWeapon(weapon);
     const shillelaghEffect = hand.key === shillelaghTargetHand
       ? getPreparedShillelaghEffect(weaponName, strMod, damageType, magicEffects)
       : null;
+    const { useMartialArts, baseDamage, versatileDie, usesVersatileDie, thrownDie } =
+      getHandWeaponDice(weapon, hand.key, shillelaghEffect?.damageDie, options.tabletop);
 
     let ability = "str";
+    let abilityLabel = "力量";
     let attackAbilityMod = strMod;
     if (shillelaghEffect) {
       attackAbilityMod = shillelaghEffect.abilityModifier;
+      abilityLabel = shillelaghEffect.abilityLabel;
       if (attackAbilityMod > strMod) ability = document.getElementById("spellcasting-ability")?.value || "";
-    } else if (useMonkProficientFormula ? dexMod > strMod : improvisedThrown || isRanged || (isDexEligible && dexMod > strMod)) {
+    }
+    const useDex = useMartialArts ? dexMod > attackAbilityMod
+      : !shillelaghEffect && (improvisedThrown || isRanged || (isDexEligible && dexMod > strMod));
+    if (useDex) {
       ability = "dex";
+      abilityLabel = "敏捷";
       attackAbilityMod = dexMod;
     }
     const charismaMod = getModifier("cha", magicEffects);
-    const usePactCharisma = pactWeapon && !shillelaghEffect && !useMonkProficientFormula && charismaMod > attackAbilityMod;
-    if (usePactCharisma) {
+    if (pactWeapon && (!shillelaghEffect || useMartialArts) && charismaMod > attackAbilityMod) {
       ability = "cha";
+      abilityLabel = "魅力";
       attackAbilityMod = charismaMod;
     }
     if (abilityOverride) {
       ability = abilityOverride.id;
+      abilityLabel = window.CharacterAbilityLabels?.[ability] || "施法屬性";
       attackAbilityMod = abilityOverride.modifier;
     }
 
@@ -114,43 +119,14 @@ function calculateHandAttacks(options = {}) {
     const hitBonus = attackAbilityMod + (proficient ? pb : 0) + magicAttack;
     const hit = formatSigned(hitBonus);
     // 傷害部分
+    // 武藝可換骰及改用敏捷，但不讓輕型武器的額外攻擊多加一次正值調整值。
     const shouldApplyDamageMod = Boolean(abilityOverride && options.forceDamageAbility)
+      || (useMartialArts && !isLightExtraAttack(hand.key, weapon))
       || shouldApplyDamageModForSummary(hand.key, featDamage.some(feat => feat.ability), attackAbilityMod, hand.usesMainHandRules);
-    let damage = "";
-    // 投擲不是雙手近戰，傷害骰不採兩用；武僧仍比較武藝骰。
-    let thrownDie = oneHandedDie;
-    let usesVersatileDie = Boolean(versatileDie) && !shillelaghEffect;
     // 額外傷害骰的「同武器類型」跟著這一手最後的傷害類型（橡棍術、契約武器等改過的類型）。
     const extraDamage = getMagicExtraDamage(magicHand, shillelaghEffect?.damageType || damageType, effectAttack.extraDamage);
-    if (shillelaghEffect) {
-      damage = formatWeaponDamage(
-        `${shillelaghEffect.damageDie} ${shillelaghEffect.damageType}`,
-        (shouldApplyDamageMod ? attackAbilityMod : 0) + magicDamage,
-        extraDamage
-      );
-    } else if (useMonkProficientFormula) {
-      const martialArtsDie = getMonkMartialArtsDie();
-      const selectedDie = getHighestDiceExpression([
-        martialArtsDie,
-        getWeaponBaseDamageDie(weapon),
-        versatileDie
-      ]) || martialArtsDie;
-      thrownDie = getHighestDiceExpression([martialArtsDie, getWeaponBaseDamageDie(weapon)]) || martialArtsDie;
-      usesVersatileDie &&= selectedDie !== thrownDie;
-      damage = formatWeaponDamage(`${selectedDie} ${damageType}`, attackAbilityMod + magicDamage, extraDamage);
-    } else {
-      // 副手不加屬性調整值時，魔法傷害加值仍要加，所以不併進 attackAbilityMod。
-      damage = formatWeaponDamage(weaponDamage, (shouldApplyDamageMod ? attackAbilityMod : 0) + magicDamage, extraDamage);
-    }
-    const abilityLabel = abilityOverride
-      ? window.CharacterAbilityLabels?.[ability] || "施法屬性"
-      : shillelaghEffect
-      ? shillelaghEffect.abilityLabel
-      : usePactCharisma
-      ? "魅力"
-      : useMonkProficientFormula
-      ? (dexMod > strMod ? "敏捷" : "力量")
-      : (isRanged || improvisedThrown ? "敏捷" : (isDexEligible && dexMod > strMod ? "敏捷" : "力量"));
+    const damage = formatWeaponDamage(`${baseDamage} ${shillelaghEffect?.damageType || damageType}`,
+      (shouldApplyDamageMod ? attackAbilityMod : 0) + magicDamage, extraDamage);
     return {
       ...hand,
       name: improvisedThrown ? IMPROVISED_THROWN_LABEL : formatEquipmentName(weaponName),
@@ -170,15 +146,13 @@ function calculateHandAttacks(options = {}) {
         magicSources: [...(magicHand?.sources || []), ...effectAttack.sources],
         extraDamage,
         magicNotes: magicHand?.notes || [],
-        baseDamage: shillelaghEffect
-          ? shillelaghEffect.damageDie
-          : (useMonkProficientFormula ? damage.match(/^\d+d\d+/u)?.[0] || oneHandedDie : versatileDie || oneHandedDie),
+        baseDamage,
         usesVersatileDie,
         featDamage,
         thrownBonus,
         thrownDie: usesVersatileDie && weaponHasProp(weapon, "投擲") ? thrownDie : "",
-        damageModifier: useMonkProficientFormula || shouldApplyDamageMod ? attackAbilityMod : null,
-        omittedOffHandModifier: !useMonkProficientFormula && !shouldApplyDamageMod && attackAbilityMod > 0,
+        damageModifier: shouldApplyDamageMod ? attackAbilityMod : null,
+        omittedOffHandModifier: !shouldApplyDamageMod && attackAbilityMod > 0,
         damageType: shillelaghEffect?.damageType || damageType,
         // 可改傷害類型的能力（WEAPON_DAMAGE_TYPE_CHOICES 的 key）與武器原本的類型，供裝備摘要與 PDF 備註使用。
         damageTypeChoice,
@@ -382,9 +356,9 @@ function getEffectAttackBonuses(magicEffects, ranged, { ability, meleeWeapon = f
 }
 
 function calculateUnarmedAttack({ hand, weapon, magicHand, magicEffects, strMod, dexMod,
-  damageTypeChoice = "", effectSources, abilityOverride, forceDamageAbility = false }) {
+  damageTypeChoice = "", tabletop, effectSources, abilityOverride, forceDamageAbility = false }) {
   const name = weapon.名稱;
-  const monk = name === MONK_UNARMED_NAME && isMonkMartialArtsActive(name);
+  const monk = name === MONK_UNARMED_NAME && isMonkMartialArtsActive(name, tabletop);
   const pb = getProficiencyBonus(magicEffects);
   // 用哪一種徒手攻擊（骰子、類型、屬性一起換）：getUnarmedStrikeChoice()。武藝生效時一律可用力量或敏捷較高者。
   const choice = getUnarmedStrikeChoice({ martialArtsDie: monk ? getMonkMartialArtsDie() : "", magicUnarmed: magicHand?.unarmed });
@@ -479,7 +453,7 @@ function getUnarmedStrikeSummary({ tabletop = false, abilityOverride, includeDet
   const weapon = monk ? getMonkMartialArtsWeapon() : getFixedHandChoiceWeapons()[0];
   const result = calculateUnarmedAttack({
     hand: { key: "main", usesMainHandRules: true }, weapon, magicHand, magicEffects,
-    abilityOverride,
+    abilityOverride, tabletop,
     effectSources: tabletop ? window.TabletopMode?.getEffectSources?.() : undefined,
     strMod: abilities.strModifier ?? getModifier("str"), dexMod: abilities.dexModifier ?? getModifier("dex"),
     damageTypeChoice: monk && isMonkUnarmedDamageChoiceAvailable() ? "monk" : ""

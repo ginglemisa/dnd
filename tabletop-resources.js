@@ -1049,16 +1049,17 @@
     // 同 tabletop-mode.js 的 getRestContext：職業資源逐一看各職業的職業等級（classEntries，兼職 C7），level 是總等級
     // （種族、熟練加值；沒選職業時照等級欄，空白時是空字串）。
     const classEntries = globalScope.getCharacterClassEntries?.() || [];
+    const effects = globalScope.TabletopMode?.getMagicEffects?.() || undefined;
     return globalScope.getCharacterResourceSpecs({
       className: classEntries[0]?.classId || "",
       classEntries,
       // 僅隱藏荒野形態中不可用的種族資源。休息恢復仍按 getRestContext 的原種族計算。
       race: inWildShape ? "" : document.getElementById("race")?.value || "",
       level: globalScope.getCharacterTotalLevel?.(null, { withoutClass: true, blank: "" }) ?? "",
-      wisdomScore: (globalScope.getEffectiveAbilityValue?.("wis") ?? document.getElementById("wis")?.value) || "10",
+      wisdomScore: (globalScope.getEffectiveAbilityValue?.("wis", effects) ?? document.getElementById("wis")?.value) || "10",
       charismaScore: (globalScope.getEffectiveAbilityValue?.("cha") ?? document.getElementById("cha")?.value) || "10",
       // 荒野形態時熟練加值依變身時的選擇（TabletopMode.getMagicEffects）。
-      proficiencyBonus: globalScope.getProficiencyBonus?.(globalScope.TabletopMode?.getMagicEffects?.() || undefined)
+      proficiencyBonus: globalScope.getProficiencyBonus?.(effects)
     }).filter(spec => spec.target.type === "builtIn"
       && !(inWildShape && globalScope.UserContent?.isRaceLibrarySource?.(spec.key))).map(spec => ({
       ...spec,

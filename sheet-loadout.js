@@ -385,8 +385,9 @@ function updateEquipmentLoadoutSummary() {
     }).details : null;
     const ownType = unarmed ? unarmed.originalDamageType : getWeaponOwnDamageType(weapon);
     // 沒有徒手骰時寫「1＋力量」；副手不加調整值時只寫「1」，和攻擊列一致。
+    const shillelaghDie = kind === "shillelagh" ? getPreparedShillelaghEffect(weapon.名稱, 0)?.damageDie : null;
     const handDie = unarmed ? (unarmed.baseDamage === "1" ? (unarmed.damageModifier === null ? "1" : `1＋${unarmed.abilityLabel}`) : unarmed.baseDamage)
-      : getHandVersatileDie(weapon, hand) || weapon.傷害.split(/\s+/u)[0];
+      : getHandWeaponDice(weapon, hand, shillelaghDie).baseDamage;
     // 兩種以上的徒手攻擊：傷害後面寫來源，按了開「徒手攻擊」視窗（選來源，武僧再選真力駐拳的類型）。
     if (unarmed?.unarmedSource) {
       const typeLabel = kind ? getWeaponDamageTypeLabel(kind, ownType) : ownType;
@@ -402,11 +403,8 @@ function updateEquipmentLoadoutSummary() {
       return button;
     }
     if (!kind) return `${handDie} ${ownType}${extraDamageText(hand, ownType)}`;
-    const die = kind === "shillelagh"
-      ? getPreparedShillelaghEffect(weapon.名稱, 0)?.damageDie
-      : handDie;
     const typeLabel = getWeaponDamageTypeLabel(kind, ownType);
-    const text = `${die} ${typeLabel}${extraDamageText(hand, typeLabel)}`;
+    const text = `${handDie} ${typeLabel}${extraDamageText(hand, typeLabel)}`;
     const button = document.createElement("button");
     button.type = "button";
     button.className = "weapon-damage-type-link";

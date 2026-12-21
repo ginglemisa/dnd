@@ -1793,13 +1793,44 @@ async function verifyClassTabletopUpdates(page) {
     assert.ok((await page.locator("#tabletop-action-panel-action .tabletop-action-description").innerText()).includes(`${dice} + 4`), `神聖火花 ${level} 級 ${dice}`);
   }
   await setCharacter("monk", 6);
+  const monkBonus = page.locator("#tabletop-action-panel-bonus .tabletop-action-resource-use");
+  await choose("bonus", "dynamic-bonus-monk-curated-wholeness-of-body");
+  await monkBonus.click();
+  await page.evaluate(() => TabletopMode.applyState({ activeConditions: ["incapacitated"] }));
+  await page.getByRole("button", {name:"使用能力", exact:true}).last().click();
+  assert.equal(await page.evaluate(() => TabletopMode.getBuiltInResourceSpent("monk-wholeness")), 0);
+  assert.ok(await monkBonus.isDisabled(), "失能時不能使用混元體");
+  await choose("bonus", "dynamic-bonus-monk-curated-focused-aim");
+  assert.ok(await monkBonus.isDisabled(), "失能時不能使用聚氣凝神");
   await page.evaluate(() => TabletopMode.setBuiltInResourceSpent("monk-focus-points", 4, 6));
   await choose("action", "dynamic-action-monk-curated-uncanny-metabolism");
   assert.match(await page.locator("#tabletop-action-panel-action .tabletop-action-description").innerText(), /1d8 \+ 6/);
-  await page.locator("#tabletop-action-panel-action .tabletop-action-resource-use").click();
-  await page.getByRole("button", {name:"使用能力", exact:true}).last().click();
-  await page.waitForFunction(() => TabletopMode.getBuiltInResourceSpent("monk-focus-points") === 0);
-  assert.equal(await page.evaluate(() => TabletopMode.getBuiltInResourceSpent("monk-uncanny-metabolism")), 1);
+  const metabolism = page.locator("#tabletop-action-panel-action .tabletop-action-resource-use");
+  assert.ok(await metabolism.isEnabled(), "吐故納新不需要附贈動作");
+  const confirmMetabolism = page.getByRole("button", {name:"使用能力", exact:true}).last();
+  const monkSpent = () => page.evaluate(() => ["monk-focus-points", "monk-uncanny-metabolism"]
+    .map(key => TabletopMode.getBuiltInResourceSpent(key)));
+  await metabolism.click();
+  await page.getByRole("button", { name: "取消", exact: true }).click();
+  assert.deepEqual(await monkSpent(), [4, 0]);
+  await metabolism.click();
+  await page.evaluate(() => TabletopMode.setBuiltInResourceSpent("monk-focus-points", 5, 6));
+  await confirmMetabolism.click();
+  assert.deepEqual(await monkSpent(), [5, 0], "專注點在確認期間改變，不能扣用舊動作");
+  await metabolism.click();
+  await page.evaluate(() => {
+    window.monkEvents = [];
+    window.recordMonk = () => window.monkEvents.push(["monk-focus-points", "monk-uncanny-metabolism"]
+      .map(key => TabletopMode.getBuiltInResourceSpent(key)));
+    window.addEventListener("tabletopstatechange", window.recordMonk);
+  });
+  await confirmMetabolism.click();
+  assert.deepEqual(await page.evaluate(() => {
+    window.removeEventListener("tabletopstatechange", window.recordMonk);
+    return window.monkEvents;
+  }), [[0, 1]], "吐故納新只發布一次完整的扣用與回補");
+  assert.ok(await metabolism.isDisabled());
+  await page.evaluate(() => TabletopMode.applyState({}));
   await choose("action", "dynamic-action-monk-curated-stunning-strike");
   assert.match(await page.locator("#tabletop-action-panel-action .tabletop-action-description").innerText(), /體質豁免（DC 15）/);
   await page.evaluate(() => {
@@ -3227,6 +3258,18 @@ async function verifyEquipmentLoadout(browser, url) {
     assert.deepEqual(await versatile(versatileMonk), ["1d8+3鈍擊", ""], "a monk with a free hand uses the versatile die");
     assert.deepEqual(await versatile({ ...versatileMonk, offHand: "武藝" }), ["1d8+3鈍擊", "1d6+3鈍擊"], "martial arts counts as an empty hand");
     assert.deepEqual(await versatile({ ...versatileMonk, offHand: "匕首" }), ["1d6+3鈍擊", "1d6+3穿刺"], "a monk holding another weapon keeps the one-handed die");
+    const twoLight = { ...versatileMonk, level: "5", mainHand: "短劍", offHand: "匕首" };
+    assert.deepEqual(await versatile(twoLight), ["1d8+3穿刺", "1d8穿刺"], "武藝可換骰，輕型額外攻擊不加正調整值");
+    assert.match(await page.locator("#equipment-loadout-summary-content").textContent(), /匕首：\s*近戰、1d8 穿刺/u, "裝備摘要也顯示武藝骰");
+    assert.equal(await page.evaluate(() => attackCalculationDetails.off.omittedOffHandModifier), true);
+    assert.deepEqual(await versatile({ ...twoLight, str: "8", dex: "8" }), ["1d8-1穿刺", "1d8-1穿刺"]);
+    assert.deepEqual(await versatile({ ...twoLight, offHandAsMain: true }), ["1d8+3穿刺", "1d8+3穿刺"]);
+    assert.deepEqual(await versatile({ ...twoLight, class: "fighter", "derived-feat-fighting-style-fighter": "雙武器戰鬥",
+      level: "1", __multiclass: { enabled: true, classes: [{ classId: "monk", level: 5 }] } }),
+      ["1d8+3穿刺", "1d8+3穿刺"], "雙武器戰鬥仍可加一次調整值");
+    assert.deepEqual(await versatile({ ...twoLight, class: "wizard", level: "1", offHand: "", wis: "14", int: "14",
+      __multiclass: { enabled: true, classes: [{ classId: "monk", level: 5 }] } }), ["1d8+3穿刺", ""]);
+    assert.equal(await page.inputValue("#atk-main-hit"), "+3", "兼職武僧未熟練短劍仍能用武藝骰，命中不加熟練");
     await versatile({ ...versatileMonk, level: "5" });
     assert.equal(await page.evaluate(() => attackCalculationDetails.main.usesVersatileDie), false, "a martial arts die at least as large is not labelled two-handed");
 
@@ -3381,6 +3424,10 @@ async function verifyEquipmentLoadout(browser, url) {
     assert.equal((await pact()).damage, "1d10+3心靈", "legacy pact damage of the checked hand is migrated");
     await page.evaluate(state => applyStateObject(state), { ...legacyPact, mainHandPactDamage: "" });
     assert.equal((await pact()).damage, "1d10+3揮砍", "legacy original damage type stays original");
+    await page.evaluate(state => applyStateObject(state), { ...legacyPact, mainHand: "匕首", dex: "16", cha: "18", wis: "14",
+      __multiclass: { enabled: true, classes: [{ classId: "monk", level: 5 }] } });
+    assert.deepEqual([(await pact()).hit, (await pact()).damage], ["+7", "1d8+4心靈"], "契約武器可同時用魅力和武藝骰");
+    assert.equal(await damageLink.textContent(), "1d8 心靈");
     // 存檔的契約武器不在物品欄：還原時不補進物品欄、下拉照常可選；取消契約後回到物品欄清單並標示。
     await page.evaluate(state => applyStateObject(state), { ...pactState, "eldritch-invocation-0-1": true, mainHandPactWeapon: true, mainHand: "巨劍", pactWeaponDamageType: "radiant" });
     assert.deepEqual([await page.inputValue("#mainHand"), (await pact()).damage, await page.evaluate(() => Inventory.entries().map(entry => entry.itemId)), (await handOptions("main")).includes("巨劍")],
@@ -3417,6 +3464,10 @@ async function verifyEquipmentLoadout(browser, url) {
       __inventory: { version: 1, items: [{ uid: "quarterstaff", itemId: "長棍", quantity: 1 }, { uid: "longsword", itemId: "長劍", quantity: 1 }] } };
     await page.evaluate(state => applyStateObject(state), { ...shillelaghState, mainHand: "長棍+1", shillelaghWeaponHand: "main", __inventory: { version: 1, items: [{ uid: "quarterstaff", itemId: "長棍", quantity: 1, magic: { id: "weapon-plus", bonus: 1 } }] } });
     assert.deepEqual([await page.inputValue("#atk-main-hit"), await page.inputValue("#atk-main-dmg")], ["+6", "1d8+4力場"], "Shillelagh keeps the magic bonus");
+    await page.evaluate(state => applyStateObject(state), { ...shillelaghState, dex: "18", shillelaghWeaponHand: "main",
+      __multiclass: { enabled: true, classes: [{ classId: "monk", level: 1 }] } });
+    assert.deepEqual([await page.inputValue("#atk-main-hit"), await page.inputValue("#atk-main-dmg"),
+      await page.evaluate(() => attackCalculationDetails.main.abilityLabel)], ["+6", "1d8+4力場", "敏捷"], "橡棍術仍可使用武藝的敏捷");
     await page.evaluate(state => applyStateObject(state), shillelaghState);
     const shillelaghControls = () => page.evaluate(() => ["main", "off"].map(hand => !document.querySelector(`[data-shillelagh-hand="${hand}"]`).hidden));
     assert.deepEqual(await shillelaghControls(), [true, false], "only the hand holding a club or quarterstaff offers Shillelagh");
@@ -5050,6 +5101,14 @@ async function verifyDeathSaveMagicItems(browser, url) {
     await setup([]);
     assert.equal(await roll.innerText(), "死亡豁免", "no bonus keeps the plain button");
     assert.match(await help(), /^目前為昏迷；死亡豁免 10\+ 成功，1＝2 次失敗，20＝恢復 1 HP。$/u);
+    await setup([], { class: "monk", level: "13" });
+    assert.equal(await roll.innerText(), "死亡豁免");
+    await setup([], { class: "monk", level: "14" });
+    assert.equal(await roll.innerText(), "死亡豁免 +5");
+    assert.match(await help(), /豁免加值 \+5（千錘百鍊）/u);
+    await setup([staff], { level: "3", mainHand: "威力法杖", __multiclass: { enabled: true, classes: [{ classId: "monk", level: 14 }] } });
+    assert.equal(await roll.innerText(), "死亡豁免 +8", "武僧等級決定熟練，角色總等級決定加值，另加裝備");
+    assert.match(await help(), /千錘百鍊、威力法杖/u);
     await setup([staff], { mainHand: "威力法杖" });
     assert.equal(await roll.innerText(), "死亡豁免 +2", "the held staff adds its save bonus");
     assert.match(await help(), /豁免加值 \+2（威力法杖）。$/u);
@@ -9058,6 +9117,9 @@ async function verifyMulticlassC7(browser, url) {
     const single = await page.evaluate(() => getArmorClassCalculationTip());
     assert.equal(single.summary, "沒穿護甲，有無甲防禦：10 ＋ 敏捷調整值 ＋ 體質調整值。", "single-class AC summary unchanged");
     assert.equal(single.notes, undefined, "single-class AC has no unused-formula note");
+    await setup("monk", 1, [], [10, 16, 10, 10, 8, 10]);
+    assert.equal(await page.inputValue("#ac-display"), "13", "低感知時可用一般 AC，無甲防禦不會降低 AC");
+    assert.equal((await page.evaluate(() => getArmorClassCalculationTip())).summary, "沒穿護甲：10 ＋ 敏捷調整值。");
 
     // 額外攻擊：戰士 11＋野蠻人 5 只留戰士的；契術師 12 饕餮魔刃＋戰士 5 兩組都留，契術師 5 饑渴魔刃＋戰士 5 只留戰士。
     const extra = () => page.evaluate(() => ActionPanel.getTabletopOptions("action").filter(option => /額外攻擊|魔刃/.test(option.label)).map(option => option.key));
@@ -9547,6 +9609,19 @@ async function verifyLinkedStateCosts(page) {
     return TabletopMode.getDruidEffectiveValue("speed-display");
   }));
   assert.deepEqual(speed, ["步行 40 呎", "步行 50 呎"], "retained fast movement uses the class level in Wild Shape");
+  const monkForms = await page.evaluate(() => ["merge", "wear"].map(wear => {
+    applyStateObject({ class: "druid", level: "5", race: "human", hp: "20", armor: "獸皮甲", wis: "16", "weapon-attack-automation": true,
+      __inventory: { version: 1, items: [{ uid: "armor", itemId: "獸皮甲", quantity: 1 },
+        { uid: "stone", quantity: 1, attuned: true, worn: true, magic: { id: "ioun-stone", kind: "insight" } }] },
+      druid: { knownForms: ["wolf"], formKey: "wolf", equipment: { armor: wear, other: wear } },
+      __multiclass: { enabled: true, classes: [{ classId: "monk", level: 6, subclassId: "open-hand" }] } });
+    return [TabletopMode.getDruidEffectiveValue("speed-display"),
+      getUnarmedStrikeSummary({ tabletop: true, includeDetails: true }).details.baseDamage,
+      TabletopActions.getActionResourceState({ resourceKey: "monk-wholeness" }).maximum,
+      TabletopMode.getRestContext().specs.find(spec => spec.key === "monk-wholeness").maximum];
+  }));
+  assert.deepEqual(monkForms, [["步行 55 呎", "1d8", 3, 3], ["步行 40 呎", "1", 4, 4]],
+    "荒野形態中的無甲移動、武藝和混元體依當下穿戴的護甲及感知物品計算");
 }
 
 async function main() {

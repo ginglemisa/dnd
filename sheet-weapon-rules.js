@@ -147,6 +147,21 @@ function getHandVersatileDie(weapon, hand) {
   return isHandFreeForVersatile(hand) ? getWeaponVersatileDie(weapon) : null;
 }
 
+// 攻擊列與裝備摘要共用。兼職武僧即使不熟練該武器也能用武藝，投擲時不採雙手的兩用骰。
+function getHandWeaponDice(weapon, hand, shillelaghDie, tabletop) {
+  const useMartialArts = isMonkMartialArtsActive(weapon.名稱, tabletop) && isMonkWeapon(weapon);
+  const versatileDie = getHandVersatileDie(weapon, hand);
+  let thrownDie = weapon.傷害.split(/\s+/u)[0];
+  let baseDamage = shillelaghDie || versatileDie || thrownDie;
+  let usesVersatileDie = Boolean(versatileDie) && !shillelaghDie;
+  if (useMartialArts && !shillelaghDie) {
+    thrownDie = getHighestDiceExpression([getMonkMartialArtsDie(), getWeaponBaseDamageDie(weapon)]);
+    baseDamage = getHighestDiceExpression([thrownDie, versatileDie]);
+    usesVersatileDie &&= baseDamage !== thrownDie;
+  }
+  return { useMartialArts, baseDamage, versatileDie, usesVersatileDie, thrownDie };
+}
+
 function hasPreparedSpell(spellId) {
   return (window.SpellManagement?.getEntries({ availableOnly: true }) || []).some(entry => entry.spellId === spellId);
 }
@@ -174,15 +189,15 @@ function isMonkWeapon(weapon) {
   return definition.category === "simple" || (definition.category === "martial" && definition.properties.includes("light"));
 }
 
-function isMonkMartialArtsActive(weaponName = "") {
+function isMonkMartialArtsActive(weaponName = "", tabletop = false) {
   if (!hasCharacterClass("monk")) return false;
 
-  const armorName = document.getElementById("armor")?.value || "";
-  const mainHandName = document.getElementById("mainHand")?.value || "";
-  const offHandName = document.getElementById("offHand")?.value || "";
-
-  const hasArmor = Boolean(armorName);
-  const hasShield = isShieldItem(mainHandName) || isEffectiveEquippedShield();
+  // 跑團荒野形態只計入仍穿戴的裝備。角色卡始終使用原身的裝備。
+  const equipmentWear = tabletop && window.TabletopMode?.getDruidForm?.() ? window.TabletopMode.getWildShapeEquipmentWear() : null;
+  const mainHandName = equipmentWear?.main === false ? "" : document.getElementById("mainHand")?.value || "";
+  const offHandName = equipmentWear?.off === false ? "" : document.getElementById("offHand")?.value || "";
+  const hasArmor = equipmentWear?.armor !== false && Boolean(document.getElementById("armor")?.value);
+  const hasShield = isShieldItem(mainHandName) || (equipmentWear?.off !== false && isEffectiveEquippedShield());
   if (hasArmor || hasShield) return false;
 
   if (isOffHandAlternateMain()) {
@@ -549,14 +564,20 @@ function openWeaponDamageTypeDialog(kind, trigger) {
   });
 }
 
-// 逐手檢查武器專長。主手 2 是替換裝備，不視為同時持有另一把武器。
+// 「主手 2」是替換裝備，只有同時持用兩把輕型武器時，副手才代表輕型額外攻擊。
+function isLightExtraAttack(hand, weapon) {
+  return hand === "off" && !isOffHandAlternateMain() && weaponHasProp(weapon, "輕型")
+    && Boolean(getWeaponDefinition(getHandWeaponName("main"))?.properties.includes("light"));
+}
+
+// 逐手檢查武器專長。
 // 近戰武器的「投擲」另算，避免把投擲加值混入一般傷害。
 function getFeatWeaponDamage(ids, hand, weapon, versatileDie) {
   const kind = getWeaponDefinition(weapon)?.kind;
   if (!kind || !ids.size) return [];
   const other = isOffHandAlternateMain() ? null : getWeaponByName(getHandWeaponName(hand === "main" ? "off" : "main"));
   const otherWeapon = other && !isUnarmedHandChoice(getEquipmentRuleName(other));
-  const lightExtra = hand === "off" && otherWeapon && weaponHasProp(other, "輕型") && weaponHasProp(weapon, "輕型");
+  const lightExtra = isLightExtraAttack(hand, weapon);
   const oneMelee = kind === "melee" && !otherWeapon && !hasTwoHandedProperty(weapon);
   const throwable = weaponHasProp(weapon, "投擲");
   const result = [];

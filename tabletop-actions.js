@@ -357,6 +357,7 @@
 
   function projectHandAttacks(overrides = {}) {
     return globalScope.calculateHandAttacks?.({
+      tabletop: true,
       shillelaghHand: globalScope.TabletopMode?.getActiveShillelaghHand?.() ?? null,
       concentrationCast: globalScope.TabletopMode?.getConcentrationCast?.(),
       magicEffects: globalScope.TabletopMode?.getMagicEffects?.() || undefined,
@@ -1162,7 +1163,7 @@
       );
       useButton.type = "button";
       const unavailable = resource.unavailable || option.resolutionUnavailable;
-      const incapacitated = (option.healingDie || option.restoreWith) && globalScope.TabletopMode.isCharacterIncapacitated();
+      const incapacitated = isResourceActionBlockedByIncapacitation(option);
       useButton.disabled = resource.remaining < resource.cost || Boolean(unavailable || incapacitated);
       if (incapacitated) status.textContent += " · 失能時無法使用動作";
       if (unavailable && !rage) status.textContent += ` · ${unavailable}`;
@@ -1375,20 +1376,25 @@
     });
   }
 
+  function getResourceWisdomScore(effects = globalScope.TabletopMode?.getMagicEffects?.() || undefined) {
+    return (globalScope.getEffectiveAbilityValue?.("wis", effects) ?? document.getElementById("wis")?.value) || "10";
+  }
+
   function getCharacterResourceSpecs(inWildShape = Boolean(globalScope.TabletopMode?.getDruidForm?.())) {
     if (typeof globalScope.getCharacterResourceSpecs !== "function") return [];
     // 同 tabletop-mode.js 的 getRestContext：職業資源逐一看各職業的職業等級（classEntries，兼職 C7），level 是總等級
     // （種族、熟練加值；沒選職業時照等級欄，空白時是空字串）。
     const classEntries = globalScope.getCharacterClassEntries?.() || [];
+    const effects = globalScope.TabletopMode?.getMagicEffects?.() || undefined;
     return globalScope.getCharacterResourceSpecs({
       className: classEntries[0]?.classId || "",
       classEntries,
       race: inWildShape ? "" : document.getElementById("race")?.value || "",
       level: globalScope.getCharacterTotalLevel?.(null, { withoutClass: true, blank: "" }) ?? "",
-      wisdomScore: (globalScope.getEffectiveAbilityValue?.("wis") ?? document.getElementById("wis")?.value) || "10",
+      wisdomScore: getResourceWisdomScore(effects),
       charismaScore: (globalScope.getEffectiveAbilityValue?.("cha") ?? document.getElementById("cha")?.value) || "10",
       // 荒野形態時熟練加值依變身時的選擇（TabletopMode.getMagicEffects）。
-      proficiencyBonus: globalScope.getProficiencyBonus?.(globalScope.TabletopMode?.getMagicEffects?.() || undefined)
+      proficiencyBonus: globalScope.getProficiencyBonus?.(effects)
     });
   }
 
@@ -1551,7 +1557,7 @@
     }];
     if (option.key === "grapple" || option.key === "shove") {
       const unarmed = globalScope.getMonkMartialArtsWeapon?.();
-      const canUseDexterity = unarmed && globalScope.isMonkMartialArtsActive?.(unarmed.名稱);
+      const canUseDexterity = unarmed && globalScope.isMonkMartialArtsActive?.(unarmed.名稱, true);
       const strength = readAttackAbilityModifier("str");
       const dexterity = canUseDexterity ? readAttackAbilityModifier("dex") : null;
       const ability = dexterity !== null && (strength === null || dexterity > strength) ? "dex" : "str";
@@ -1766,8 +1772,14 @@
     globalScope.AppDialog.notify(`${label} ${roll?.equation || amount}，恢復 ${restored} 點 HP，剩 ${pool.remaining - count} 顆。`);
   }
 
+  function isResourceActionBlockedByIncapacitation(option) {
+    // 聚氣凝神與混元體需要附贈動作，擲先攻時的吐故納新不受此限。
+    return (option.healingDie || option.restoreWith || option.featureId === "monk-focus"
+      || option.featureId === "monk-wholeness-of-body") && globalScope.TabletopMode.isCharacterIncapacitated();
+  }
+
   async function requestActionResourceUse(option, trigger, readCurrentOption = null) {
-    if (option.resolutionUnavailable) return;
+    if (option.resolutionUnavailable || isResourceActionBlockedByIncapacitation(option)) return;
     if (getActionResolution(option)?.length) return requestActionResolutionUse(option, trigger, readCurrentOption);
     const resource = getActionResourceState(option);
     if (!resource || resource.unavailable || resource.remaining < resource.cost || typeof globalScope.AppDialog?.requestDecision !== "function") return;
@@ -1786,10 +1798,12 @@
     };
     const actionToken = (action, pool, dice) => JSON.stringify([globalScope.WorkspaceCharacters?.getActive?.()?.id,
       action.key, action.label, action.while, action.dice, action.description, pool.maximum,
-      pool.key, pool.label, pool.points, pool.remaining, pool.cost, dice?.ok, dice?.text, targetHp(action, pool)]);
+      pool.key, pool.label, pool.points, pool.remaining, pool.cost, dice?.ok, dice?.text, targetHp(action, pool),
+      action.resourceKey === "monk-uncanny-metabolism" ? globalScope.TabletopMode.getBuiltInResourceSpent("monk-focus-points") : null]);
     // 選項庫與超魔法的小卡有自己的資格預檢，沒有正常動作清單的 preferenceKey。
     const recheckOption = option.preferenceKey && (option.source === "種族" || option.userContent || option.wish
-      || option.featureId === "monk-focus" || option.while || option.restoreWith || openedMode === "favorites");
+      || option.featureId === "monk-focus" || option.featureId === "monk-uncanny-metabolism" || option.featureId === "monk-wholeness-of-body"
+      || option.while || option.restoreWith || openedMode === "favorites");
     const expected = recheckOption || readCurrentOption ? actionToken(option, resource, userDice) : null;
     const cost = `${formatResourceCost(resource)}（${resource.remaining} → ${resource.remaining - resource.cost}）`;
     const spend = `消耗 ${cost}`;
@@ -1816,7 +1830,7 @@
         : getModeOptionSet(openedMode).visible.find(action => action.preferenceKey === option.preferenceKey);
       const currentResource = currentOption && getActionResourceState(currentOption);
       canSpend = Boolean(currentResource && currentResource.remaining >= currentResource.cost);
-      if (!currentOption || (currentOption.restoreWith && globalScope.TabletopMode.isCharacterIncapacitated())
+      if (!currentOption || isResourceActionBlockedByIncapacitation(currentOption)
         || (canSpend && actionToken(currentOption, currentResource, describeDice(currentOption)) !== expected)) {
         globalScope.AppDialog?.notify("能力已變更或不再可用。這次沒有消耗資源，也沒有擲骰。", { tone: "warning" });
         renderActionPanel(currentMode);
@@ -1825,27 +1839,26 @@
       option = currentOption;
     }
 
-    // 持久狂暴扣用與恢復狂暴次數一起發布，避免存入只扣用、尚未恢復的狀態。
-    const restoresRage = option.resourceKey === "barbarian-persistent-rage";
-    const rage = restoresRage && getCharacterResourceSpecs().find(spec => spec.key === "barbarian-rage");
-    const remainingResource = canSpend && (!restoresRage || rage) ? consumeActionResource(option, { deferUpdate: restoresRage }) : null;
+    // 扣用與回補一起發布。專注點已滿時回補不會觸發更新，改由扣用本身發布。
+    const restoreKey = option.resourceKey === "barbarian-persistent-rage" ? "barbarian-rage"
+      : option.resourceKey === "monk-uncanny-metabolism" ? "monk-focus-points" : "";
+    const pool = restoreKey && getCharacterResourceSpecs().find(spec => spec.key === restoreKey);
+    const deferUpdate = Boolean(pool && globalScope.TabletopMode.getBuiltInResourceSpent(pool.key));
+    const remainingResource = canSpend && (!restoreKey || pool) ? consumeActionResource(option, { deferUpdate }) : null;
     if (!remainingResource) {
       const reason = recovery && getActionResourceState(option)?.unavailable;
       globalScope.AppDialog?.notify(reason ? reason + "這次沒有消耗次數。" : "資源已變更或已耗盡，未消耗任何次數。", { tone: "error" });
       renderActionPanel(currentMode);
       return;
     }
-    if (rage) globalScope.TabletopMode.setBuiltInResourceSpent(rage.key, 0, rage.maximum);
+    if (deferUpdate) globalScope.TabletopMode.setBuiltInResourceSpent(pool.key, 0, pool.maximum);
     globalScope.AppDialog?.notify(
-      rage ? `狂暴已恢復至 ${rage.maximum}/${rage.maximum} 次。長休後可再用持久狂暴。`
+      recovery ? `狂暴已恢復至 ${pool.maximum}/${pool.maximum} 次。長休後可再用持久狂暴。`
+        : pool ? `吐故納新已使用，專注點已恢復至 ${pool.maximum} 點。請擲武藝骰，加上武僧等級後手動恢復 HP。`
         : `已使用${option.label}；${remainingResource.label}剩餘 ${remainingResource.remaining}/${remainingResource.maximum}。`,
       { tone: "success", variant }
     );
     if (userDice) globalScope.UserContent.rollUserDice(option.dice, option.label, option);
-    if (option.resourceKey === "monk-uncanny-metabolism") {
-      const focus = getCharacterResourceSpecs().find(spec => spec.key === "monk-focus-points");
-      if (focus) globalScope.TabletopMode.setBuiltInResourceSpent(focus.key, 0, focus.maximum);
-    }
     // 高等神聖干預：消耗神聖干預並擲 2d4，結果記成要等待的長休次數（長休的處理在 TabletopMode.commitRest）。
     if (option.wish) {
       const lockout = getCharacterResourceSpecs().find(spec => spec.key === "cleric-greater-divine-intervention");
@@ -1863,7 +1876,7 @@
       // 武僧的職業等級（等級未填時 0 級）。
       const level = getClassEntry("monk", { blank: 0 })?.level ?? 0;
       const die = globalScope.getMonkMartialArtsDieByLevel(level);
-      const wisdom = globalScope.calculateAbilityModifier((globalScope.getEffectiveAbilityValue?.("wis") ?? document.getElementById("wis")?.value) || "10");
+      const wisdom = globalScope.calculateAbilityModifier(getResourceWisdomScore());
       const expression = `${die}${wisdom >= 0 ? "+" : ""}${wisdom}`;
       if (globalScope.DiceRoller?.isEnabled?.()) {
         globalScope.DiceRoller.rollExpressionsInModal([

@@ -296,7 +296,7 @@
     });
   }
 
-  // 死亡豁免判定：roll 是 d20 原骰。options.bonus 是豁免加值（目前生效的魔法物品 saves），
+  // 死亡豁免判定：roll 是 d20 原骰。options.bonus 是豁免加值（熟練與魔法物品），
   // options.minimum 是原骰下限（癒合護墜：原骰低於它時改成它）。原骰 20 恢復 1 HP；
   // 套用下限後原骰仍是 1 時計 2 次失敗；其餘總值（原骰或改後的值＋加值）10 以上成功。
   // 不傳 options 時與只看原骰的舊算法相同。
@@ -885,11 +885,12 @@
     // 兼職（C7）：職業資源逐一看各職業（classEntries，每個職業用自己的職業等級）；level 是總等級（種族、熟練加值；
     // 沒選職業時照等級欄，空白時是空字串＝還沒準備好）。className 是起始職業（法術位的短休恢復照舊看它，C6）。
     const classEntries = getClassEntries();
+    const effects = getMagicEffects() || undefined;
     const options = {
       className: classEntries[0]?.classId || "", classEntries, race: value("race"),
       level: globalScope.getCharacterTotalLevel?.(null, { withoutClass: true, blank: "" }) ?? "",
-      wisdomScore: readAbilityScore("wis") || "", charismaScore: readAbilityScore("cha") || "",
-      proficiencyBonus: globalScope.getProficiencyBonus?.(getMagicEffects() || undefined),
+      wisdomScore: readAbilityScore("wis", effects) || "", charismaScore: readAbilityScore("cha") || "",
+      proficiencyBonus: globalScope.getProficiencyBonus?.(effects),
       raceChoice: getSelectedRaceChoice(), druidLand: getDruidLandValue(),
       hasTravelCompanion: Boolean(globalScope.hasSelectedFeat?.("最佳旅伴")),
       spellSlotGroups: slots.map(group => ({ level: group.level, ids: group.controls.map(control => control.id), ...(group.pact ? { pact: true } : {}) })),
@@ -1703,8 +1704,8 @@
   }
 
   // 角色自己的屬性值：有效值（屬性欄原值加上生效中的魔法物品，character-rules.js 的 getEffectiveAbilityValue）。
-  function readAbilityScore(ability) {
-    return globalScope.getEffectiveAbilityValue?.(ability) ?? document.getElementById(ability)?.value ?? "";
+  function readAbilityScore(ability, effects) {
+    return globalScope.getEffectiveAbilityValue?.(ability, effects) ?? document.getElementById(ability)?.value ?? "";
   }
 
   // 魔法物品改變屬性時的有效值與來源（跑團畫面，getMagicEffects）。荒野形態的力敏體以野獸數值為原值：
@@ -1935,10 +1936,14 @@
     const effectBonus = (globalScope.getEffectSpeedBonuses?.(effects || undefined, sources) || [])
       .filter(item => globalScope.isEffectConditionMet?.(item.condition, worn)).reduce((total, item) => total + item.value, 0);
     // 魔法物品的速度加值（自訂物品的奇物）照變身時的選擇（getMagicEffects：那一格選穿戴才算）。
-    const fastMovement = getDruidForm()
+    const wildShape = getDruidForm();
+    const fastMovement = wildShape
       ? globalScope.getBarbarianFastMovementBonus(getClassEntry("barbarian", { blank: 0 })?.level, worn.heavyArmor)
       : 0;
-    const bonus = effectBonus + fastMovement + (effects?.speed || 0) + extra;
+    const monkMovement = wildShape
+      ? globalScope.getMonkUnarmoredMovementBonus(getClassEntry("monk", { blank: 0 })?.level, worn.armor, worn.shield)
+      : 0;
+    const bonus = effectBonus + fastMovement + monkMovement + (effects?.speed || 0) + extra;
     const speeds = new Map(Object.entries(beast.speeds).map(([label, feet]) => [label, feet + bonus]));
     // 野獸的速度名稱（bestiary.js 的 getTabletopView()）：步行、游泳、攀爬、飛行、挖掘。
     const label = mode => ({ walk: "步行", swim: "游泳", climb: "攀爬", fly: "飛行" })[mode];
@@ -4162,12 +4167,18 @@
     );
   }
 
-  // 死亡豁免目前的豁免加值與原骰下限（跑團用的魔法物品效果，荒野形態沿用 getMagicEffects 的過濾）。
+  // 死亡豁免不綁定屬性。「所有豁免」的熟練仍適用，多個來源也只加一次。
   // 原骰下限另外合併效果來源的 deathSaveMinimum（getActiveEffectNumbers()），取最大；來源寫最大的那幾個。
   // rollMode：死亡豁免的優勢或劣勢（只顯示，不自動擲兩次）。
   function getDeathSaveModifiers() {
     const effects = getMagicEffects();
-    const bonus = Number.isSafeInteger(effects?.saves) ? effects.saves : 0;
+    const proficiency = globalScope.getActiveClassGrants?.().find(item => item.grants.allSaves);
+    const bonusSources = (effects?.sources || []).filter(source => source.saves).map(source => source.label);
+    let bonus = Number.isSafeInteger(effects?.saves) ? effects.saves : 0;
+    if (proficiency) {
+      bonus += globalScope.getProficiencyBonus(effects || undefined);
+      bonusSources.unshift(proficiency.feature.name);
+    }
     const candidates = [
       ...(effects?.deathSave?.minimum ? [{ value: effects.deathSave.minimum, sources: [...effects.deathSave.sources] }] : []),
       ...(globalScope.getActiveEffectNumbers?.("deathSaveMinimum", getEffectSources([])) || []).map(item => ({ value: item.value, sources: [item.label] }))
@@ -4175,7 +4186,7 @@
     const minimum = candidates.reduce((best, item) => Math.max(best, item.value), 0);
     return {
       bonus,
-      bonusSources: (effects?.sources || []).filter(source => source.saves).map(source => source.label),
+      bonusSources,
       minimum,
       minimumSources: [...new Set(candidates.filter(item => item.value === minimum).flatMap(item => item.sources))],
       rollMode: effects ? getTabletopRollModes(effects).deathSave || null : null

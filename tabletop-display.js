@@ -1181,7 +1181,7 @@ const createTabletopDisplay = (globalScope, session, {
               : "死亡豁免"
           );
       const canRoll = !sacrificed && !session.combatState.deathSaveStable;
-      // 擲骰帶上魔法物品的豁免加值；判定用按下當時的加值與癒合護墜下限（evaluateDeathSaveRoll）。
+      // 判定用按下當時的豁免加值與癒合護墜下限（evaluateDeathSaveRoll）。
       const modifiers = getDeathSaveModifiers();
       const withBonus = canRoll && modifiers.bonus !== 0;
       const button = createQuickRollButton(

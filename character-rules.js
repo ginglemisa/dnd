@@ -2716,8 +2716,11 @@
         return { name: `${feature}（10＋敏捷＋體質）`, summary: `沒穿護甲，${verb}${feature}：10 ＋ 敏捷調整值 ＋ 體質調整值。`,
           rows: [base("基礎", feature), ability("敏捷", dexModifier), ability("體質", constitutionModifier)] };
       };
-      const candidates = classFormulas.length ? classFormulas.map(classCandidate)
-        : [{ name: "一般（10＋敏捷）", summary: "沒穿護甲：10 ＋ 敏捷調整值。", rows: [base("基礎"), ability("敏捷", dexModifier)] }];
+      const candidates = classFormulas.map(classCandidate);
+      // 職業提供另一種算法時，仍可選一般 AC。只有一般算法較高時才需另列，平手沿用職業。
+      if (candidates.every(item => sum(item.rows) < 10 + dexModifier)) {
+        candidates.push({ name: "一般（10＋敏捷）", summary: "沒穿護甲：10 ＋ 敏捷調整值。", rows: [base("基礎"), ability("敏捷", dexModifier)] });
+      }
       // 大法師法袍：沒穿護甲時基礎 AC 15＋敏捷。
       const unarmoredBaseAc = Number(options.unarmoredBaseAc) || 0;
       if (unarmoredBaseAc) {
@@ -2834,6 +2837,10 @@
     return level >= 5 && !heavyArmor ? 10 : 0;
   }
 
+  function getMonkUnarmoredMovementBonus(level, armor, shield) {
+    return level >= 2 && !armor && !shield ? getClassProgressionValue("monk", "unarmoredMovement", level) || 0 : 0;
+  }
+
   /**
    * 計算角色速度，包含種族（options.raceChoice 為所選血統）速度及武僧、野蠻人、遊俠的職業加值條件。
    * 穿著護甲（options.isWearingArmor）且力量（options.strengthScore）低於護甲的力量需求
@@ -2886,9 +2893,9 @@
     const monkLevel = classLevelOf("monk");
     const barbarianLevel = classLevelOf("barbarian");
     const rangerLevel = classLevelOf("ranger");
-    if (monkLevel >= 2 && !options.isWearingArmor && !options.hasShield) {
-      const bonus = getClassProgressionValue("monk", "unarmoredMovement", monkLevel) || 0;
-      if (bonus) rows.push({ label: getClassFeatureName("monk", "monk-unarmored-movement"), detail: "沒穿護甲、沒持盾", value: bonus });
+    const monkMovement = getMonkUnarmoredMovementBonus(monkLevel, options.isWearingArmor, options.hasShield);
+    if (monkMovement) {
+      rows.push({ label: getClassFeatureName("monk", "monk-unarmored-movement"), detail: "沒穿護甲、沒持盾", value: monkMovement });
     }
     const fastMovement = getBarbarianFastMovementBonus(barbarianLevel, options.isWearingHeavyArmor);
     if (fastMovement) {
@@ -3181,6 +3188,7 @@
     calculateCharacterMaxHp,
     calculateCharacterSpeed,
     getBarbarianFastMovementBonus,
+    getMonkUnarmoredMovementBonus,
     calculateProficiencyBonus,
     calculateWarlockInvocationSelectionLimit,
     classCanAccessSpellLevel,
