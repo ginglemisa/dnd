@@ -5,6 +5,9 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["id", "class", "name", "shortName", "features"],
+  "dependencies": {
+    "showIntroOnSite": { "anyOf": [{ "required": ["reference"] }, { "required": ["referenceEn"] }] }
+  },
   "properties": {
     "$schema": { "type": "string" },
     "id": { "$ref": "feature.schema.json#/definitions/id", "description": "子職 ID（同一職業內唯一），會寫進存檔：不可改名。" },
@@ -13,6 +16,7 @@
     "shortName": { "type": "string", "minLength": 1, "description": "標題後綴用的簡稱，顯示為「（簡稱子職）」。" },
     "reference": { "$ref": "feature.schema.json#/definitions/privateReference", "description": "私人子職簡介的中文直譯。" },
     "referenceEn": { "$ref": "feature.schema.json#/definitions/privateReference", "description": "私人子職簡介的英文原文。" },
+    "showIntroOnSite": { "type": "boolean", "default": true, "description": "設為 false 時，網站版只列子職標題與特性，副標與簡介保留在譯文和原文。" },
     "spellcasting": {
       "type": "object",
       "additionalProperties": false,

@@ -8149,6 +8149,9 @@ function createSubclassFixture() {
   privateClass.pack = "private";
   privateClass.features.find(feature => feature.id).reference = { body: "職業對照測試。" };
   privateClass.features.push({ id: "barbarian-test-note", level: 5, text: "無標題網站段落。", referenceEn: { body: "Supplement without a heading." } });
+  privateClass.subclasses.push({ id: "test", class: "barbarian", name: "測試道途", shortName: "測試", pack: "private", file: "test",
+    showIntroOnSite: false, reference: { body: "測試道途\n查閱版簡介。" }, referenceEn: { body: "Test Path" },
+    features: [{ id: "barbarian-test-power", level: 3, name: "測試能力", text: "網站版規則。" }] });
   classes.get("cleric").subclasses.push({ id: "test", class: "cleric", name: "測試領域", shortName: "測試", pack: "private", file: "test",
     reference: { body: "測試領域\n副標\n\n測試介紹。" }, referenceEn: { body: "Test Domain" }, features: [
     { id: "cleric-test-domain-spells", level: 3, name: "測試領域法術", spells: [{ id: "shield" }, { id: "misty-step", level: 5 }], text: "測試領域：始終準備護盾術。\n",
@@ -8251,16 +8254,21 @@ async function verifySubclassSelection(browser, url) {
     await open(page);
     await page.evaluate(blank => {
       classSrdClasses.splice(classSrdClasses.indexOf("barbarian"), 1);
-      applyStateObject({ ...blank, class: "barbarian", level: "5" });
+      applyStateObject({ ...blank, class: "barbarian", level: "5", subclass: "test" });
       openCharacterFeatures("class");
     }, blank);
     const panel = page.locator("#class-abilities-panel");
     const version = id => panel.locator('.class-version-switch [data-spell-version="' + id + '"]').click();
     const reader = panel.locator("#classFeaturesSrd");
+    const site = panel.locator("#classFeatures");
+    assert.match(await site.innerText(), /測試道途[\s\S]*網站版規則/);
+    assert.doesNotMatch(await site.innerText(), /查閱版簡介|Test Path/);
     await version("srd");
     assert.match(await reader.innerText(), /職業對照測試/);
+    assert.equal(await reader.locator(".class-subclass-intro .spell-version__srd-body").innerText(), "查閱版簡介。");
     await version("en");
     assert.match(await reader.innerText(), /職業對照測試[\s\S]*Supplement without a heading/);
+    assert.equal(await reader.locator(".class-subclass-intro .spell-version__srd-body").innerText(), "Test Path");
     await version("site");
     await page.keyboard.press("Escape");
     await page.evaluate(blank => applyStateObject({ ...blank, class: "cleric", level: "2" }), blank);
