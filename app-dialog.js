@@ -376,6 +376,13 @@
       action.disabled = Boolean(disabled);
       if (!actionButtons.some(button => button.hasAttribute("aria-busy"))) actionButtons[index].disabled = action.disabled;
     };
+    contentControls.setPrimaryAction = index => {
+      actionButtons.forEach((button, i) => {
+        if (customActions[i]?.intent === "danger") return;
+        button.classList.toggle("app-dialog__button--primary", i === index);
+        button.classList.toggle("app-dialog__button--secondary", i !== index);
+      });
+    };
     contentControls.setActionLabel = (index, label) => {
       const action = customActions?.[index];
       const button = actionButtons[index];

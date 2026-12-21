@@ -110,6 +110,7 @@
       label.append(input, element("strong", "", (item.startLabel || item.label) + `（剩 ${item.pool.remaining} 次，消耗 1 次）`));
       group.append(element("legend", "", item.label), label);
       if (item.hint) group.append(element("p", "", item.hint));
+      if (item.warning) group.append(element("p", "druid-card__warning", item.warning));
       content.append(group);
     }
     const optionalUses = new Map();
@@ -241,6 +242,15 @@
       const resource = stateResource(definition);
       if (resource) head.append(usagePips(resource));
       head.append(endButton(definition));
+      const reaction = definition.zeroHpReaction;
+      if (reaction) {
+        const pool = globalScope.TabletopActions.getActionResourceState({ resourceKey: reaction.resource });
+        if (pool?.remaining === 0) {
+          const warning = element("p", "druid-card__warning", `${pool.label}次數已用完，目前無法使用${reaction.label}。`);
+          warning.setAttribute("role", "status");
+          card.append(warning);
+        }
+      }
       const summary = String(definition.summary || "").split("\n").map(line => line.trim()).filter(Boolean);
       for (const item of globalScope.TabletopMode.getActiveStateChoices()) {
         if (item.state === definition.id) summary.push(item.source.label + "：" + item.choice.detail);
@@ -334,9 +344,10 @@
           const copy = element("p", "druid-strip__copy");
           const value = (save ? "" : "1d" + benefit.rule.die) + "+" + benefit.bonus;
           const status = benefit.used ? (save ? "本次已用" : "本回合已用") : value;
-          copy.append(element("strong", "druid-strip__name", benefit.name + " · " + status), benefit.summary);
+          copy.append(element("strong", "druid-strip__name", benefit.name + " · " + status),
+            !save && benefit.used ? "輪到你的下一回合時重設。" : benefit.summary);
           const button = benefit.used
-            ? stateButton(save ? "改為未使用" : "下一回合／重設", () => mode.setBenefitUsed(benefit, false))
+            ? stateButton(save ? "改為未使用" : "重設" + benefit.name, () => mode.setBenefitUsed(benefit, false))
             : stateButton(save ? "失敗後重擲" : "單擲額外傷害", trigger => save
               ? mode.requestSaveReroll(benefit, { trigger })
               : globalScope.TabletopResolution.rollTurnDamage(benefit, trigger), { disabled: !benefit.available });

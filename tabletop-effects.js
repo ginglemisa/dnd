@@ -411,7 +411,11 @@ const createTabletopEffects = (globalScope, session, {
       && !session.combatState.activeStates.some(entry => entry.id === item.id)).flatMap(item => {
       const pool = globalScope.TabletopActions?.getActionResourceState({ resourceKey: item.start.resource });
       if (pool?.kind !== "stored" || pool.unavailable || pool.remaining < 1 || pool.key === resource?.key) return [];
-      return [{ id: item.id, label: item.label, startLabel: item.startLabel, hint: item.startHint, pool }];
+      const reaction = item.zeroHpReaction;
+      const warning = resource && reaction?.resource === resource.key && resource.remaining === resource.cost
+        ? `這次會用完${resource.label}次數。仍可啟動${item.label}，但暫時無法使用${reaction.label}。`
+        : "";
+      return [{ id: item.id, label: item.label, startLabel: item.startLabel, hint: item.startHint, warning, pool }];
     });
     const token = JSON.stringify([globalScope.WorkspaceCharacters?.getActive?.()?.id, id, companions, groups, benefits, startLabel, resource?.key, resource?.label, resource?.points, resource?.remaining, resource?.cost, concentration,
       conditions, temporaryHp, currentHp, endsOwnPolymorph, hpChoice, data?.record, preview, stateGrants.map(({ source, effects }) => [source.id, effects])]);

@@ -9218,7 +9218,7 @@ async function verifyRageStateLifecycle(browser, url) {
       assert.ok(await relent.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
       await relent.getByRole("button", { name: choice, exact: true }).click();
       const result = await pending;
-      if (choice === "取消") assert.equal(result.canceled, true);
+      if (choice === "取消本次受傷") assert.equal(result.canceled, true);
       else assert.equal(result.ok, true);
     };
     const rageStatus = () => page.evaluate(() => [
@@ -9227,23 +9227,23 @@ async function verifyRageStateLifecycle(browser, url) {
     ]);
     await setup(11, { activeStates: [{ id: "barbarian-rage" }] });
     await page.setViewportSize({ width: 320, height: 800 });
-    await checkRelentless(12, 10, "不使用，照常受傷");
+    await checkRelentless(12, 10, "不使用豁免，HP 歸零");
     assert.deepEqual(await rageStatus(), [0, 0, false], "declining the save takes damage without increasing the DC");
     await page.locator("#tabletop-undo").click();
     assert.deepEqual(await rageStatus(), [12, 0, true]);
     await page.setViewportSize({ width: 1280, height: 800 });
-    await checkRelentless(12, 10, "成功（HP 改為 22）");
+    await checkRelentless(12, 10, "確認成功（HP 改為 22）");
     assert.deepEqual(await rageStatus(), [22, 1, true]);
-    await checkRelentless(22, 15, "失敗");
+    await checkRelentless(22, 15, "確認失敗（HP 歸零）");
     assert.deepEqual(await rageStatus(), [0, 2, false]);
     await page.locator("#tabletop-undo").click();
     assert.deepEqual(await rageStatus(), [22, 1, true]);
-    await checkRelentless(22, 15, "失敗");
+    await checkRelentless(22, 15, "確認失敗（HP 歸零）");
     await page.evaluate(async () => {
       await TabletopMode.applyLifeOperation("heal", 12);
       TabletopMode.startState("barbarian-rage");
     });
-    await checkRelentless(12, 20, "取消");
+    await checkRelentless(12, 20, "取消本次受傷");
     assert.deepEqual(await rageStatus(), [12, 2, true]);
 
     await setup(11, { activeStates: [{ id: "barbarian-rage" }], exhaustionLevel: 1 });
@@ -9252,10 +9252,16 @@ async function verifyRageStateLifecycle(browser, url) {
       await page.evaluate(value => { document.getElementById("save-con").value = value; }, bonus);
       const pending = page.evaluate(() => TabletopMode.applyLifeOperation("damage", 12));
       await relent.getByRole("button", { name: "擲體質豁免" }).click();
-      assert.equal(await relent.getByRole("button", { name: "不使用，照常受傷" }).isDisabled(), bonus !== "",
+      assert.equal(await relent.getByRole("button", { name: "不使用豁免，HP 歸零" }).isDisabled(), bonus !== "",
         "only a completed roll commits the use if damage is applied");
+      const primary = relent.locator(".app-dialog__button--primary");
+      if (bonus === "") assert.equal(await primary.count(), 0);
+      else {
+        const total = Number((await relent.innerText()).match(/豁免總值 (-?\d+)/)[1]);
+        assert.equal(await primary.innerText(), total >= 10 ? "確認成功（HP 改為 22）" : "確認失敗（HP 歸零）");
+      }
       const result = await relent.innerText();
-      await relent.getByRole("button", { name: "取消" }).click();
+      await relent.getByRole("button", { name: "取消本次受傷" }).click();
       assert.ok((await pending).canceled);
       return result;
     };
@@ -9269,11 +9275,11 @@ async function verifyRageStateLifecycle(browser, url) {
 
     // 舊檔的六格已滿仍可使用，重讀第七次的紀錄後 DC 繼續遞增。
     await setup(11, { activeStates: [{ id: "barbarian-rage" }], builtInResourceUsage: { "barbarian-relentless-rage": 6 } });
-    await checkRelentless(12, 40, "成功（HP 改為 22）");
+    await checkRelentless(12, 40, "確認成功（HP 改為 22）");
     assert.deepEqual(await rageStatus(), [22, 7, true]);
     await page.locator("#tabletop-undo").click();
     assert.deepEqual(await rageStatus(), [12, 6, true]);
-    await checkRelentless(12, 40, "成功（HP 改為 22）");
+    await checkRelentless(12, 40, "確認成功（HP 改為 22）");
     const saved = await page.evaluate(() => collectStateObject());
     await page.setViewportSize({ width: 320, height: 800 });
     await page.evaluate(() => TabletopMode.setPanel("resources"));
@@ -9290,7 +9296,7 @@ async function verifyRageStateLifecycle(browser, url) {
     for (const kind of ["shortRest", "longRest"]) {
       await page.evaluate(data => applyStateObject(data), saved);
       assert.deepEqual(await rageStatus(), [22, 7, true]);
-      await checkRelentless(22, 45, "取消");
+      await checkRelentless(22, 45, "取消本次受傷");
       assert.equal(await page.evaluate(rest => TabletopMode.commitRest(rest, {}, TabletopMode.getRestContext().token).ok, kind), true);
       assert.equal(await page.evaluate(() => TabletopMode.getBuiltInResourceSpent("barbarian-relentless-rage")), 0);
     }
@@ -9491,7 +9497,7 @@ async function verifyLinkedStateCosts(page) {
   // 上一例的測試引導同時給予 5 點臨時 HP，復原後仍要先吸收傷害。
   const pending = page.evaluate(() => TabletopMode.applyLifeOperation("damage", 13));
   const dialog = page.getByRole("dialog", { name: "即將降至 0 HP" });
-  await dialog.getByRole("button", { name: /回光/ }).click();
+  await dialog.getByRole("button", { name: /^回光（改為 5 HP）/ }).click();
   assert.equal((await pending).ok, true);
   const status = () => page.evaluate(({ owner, linked }) => [TabletopMode.getLifeStatus().currentHp,
     TabletopMode.getBuiltInResourceSpent(owner), TabletopMode.getBuiltInResourceSpent(linked),
@@ -9510,7 +9516,7 @@ async function verifyLinkedStateCosts(page) {
   await heal.getByRole("button", { name: "治療" }).click();
   assert.deepEqual(await status(), [11, 1, 3, true]);
   await panel.locator('[data-action-option-key="test-refill"]').click();
-  await panel.getByRole("button", { name: /消耗 1 次天生術法恢復/ }).click();
+  await panel.getByRole("button", { name: /花 1 次天生術法恢復試映（天生術法剩 1 次）/ }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "恢復 1 次" }).click();
   assert.deepEqual(await status(), [11, 2, 2, true]);
   await page.evaluate(() => TabletopMode.applyLifeOperation("damage", 6));
@@ -9525,10 +9531,10 @@ async function verifyLinkedStateCosts(page) {
   }, linked);
   const damage = page.evaluate(() => TabletopMode.applyLifeOperation("damage", 8));
   assert.match(await dialog.innerText(), /不能再對這次傷害使用回光/);
-  await dialog.getByRole("button", { name: "改擲頑強狂暴" }).click();
+  await dialog.getByRole("button", { name: "放棄回光，查看頑強狂暴" }).click();
   const saveDialog = page.getByRole("dialog", { name: "頑強狂暴" });
   assert.doesNotMatch(await saveDialog.innerText(), /回光/);
-  await saveDialog.getByRole("button", { name: "失敗", exact: true }).click();
+  await saveDialog.getByRole("button", { name: "確認失敗（HP 歸零）", exact: true }).click();
   assert.equal((await damage).ok, true);
   assert.deepEqual(await status(), [0, 0, 1, false]);
   await page.locator("#tabletop-undo").click();

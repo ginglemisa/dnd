@@ -560,19 +560,29 @@
     critical.type = "checkbox";
     critical.checked = result?.values?.[0] === 20;
     label.append(critical, " 重擊（傷害骰加倍）");
+    const content = document.createElement("div");
+    const preview = document.createElement("p");
+    preview.setAttribute("aria-live", "polite");
+    const expression = () => (critical.checked ? "2d" : "1d") + benefit.rule.die + suffix(benefit.bonus);
+    const updatePreview = () => {
+      preview.textContent = (critical.checked ? "重擊額外傷害 " : "額外傷害 ") + expression();
+    };
+    critical.addEventListener("change", updatePreview);
+    updatePreview();
+    content.append(preview, label);
     const types = benefit.rule.types.map(value => ({ value, label: globalScope.getDamageTypeLabel(value) }));
     const type = await globalScope.AppDialog.showContent({
-      title: benefit.name, trigger, content: label, cancelLabel: "取消",
+      title: benefit.name, trigger, content, cancelLabel: "取消",
       message: [parts(check?.label, result?.equation, check?.detail), benefit.summary,
-        "額外傷害 1d" + benefit.rule.die + suffix(benefit.bonus)].filter(Boolean).join("　"),
-      actions: [...(check ? [{ value: "miss", label: "未命中" }, { value: "hit", label: "命中，不適用" }] : []),
-        ...types.map(item => ({ ...item, label: "命中・" + item.label, intent: "primary" }))]
+        check ? "符合條件時，請選擇傷害類型。" : "單擲額外傷害，請選擇傷害類型。"].filter(Boolean).join("　"),
+      actions: [...(check ? [{ value: "miss", label: "未命中" }, { value: "hit", label: "命中，不加" + benefit.name }] : []),
+        ...types.map(item => ({ ...item, label: check ? "命中＋" + item.label : item.label, intent: "primary" }))]
     });
     if (!type || !benefit.isCurrent()) return null;
     const chosen = types.find(item => item.value === type);
     if (!chosen) return { outcome: type, critical: critical.checked };
     const row = { label: benefit.name + "｜" + chosen.label, kind: "damage", target: "display",
-      expression: (critical.checked ? "2d" : "1d") + benefit.rule.die + suffix(benefit.bonus) };
+      expression: expression() };
     return { outcome: "hit", critical: critical.checked, row };
   }
 

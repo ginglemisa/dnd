@@ -1199,7 +1199,7 @@
         const source = getActionResourceState({ resourceKey: option.restoreWith });
         if (source) {
           const recover = createElement("button", "tabletop-compact-button",
-            `消耗 1 次${source.label}恢復（剩 ${source.remaining}）`);
+            `花 1 次${source.label}恢復${resource.label}（${source.label}剩 ${source.remaining} 次）`);
           recover.type = "button";
           recover.disabled = !source.remaining;
           recover.addEventListener("click", () => requestPoolAction(option, recover));
@@ -1717,6 +1717,9 @@
     const stale = () => JSON.stringify(before) !== JSON.stringify(read());
     const changed = "角色或資源已變更，這次沒有消耗資源。";
     if (source) {
+      // 連續使用與恢復時，只收起同一動作上次的成功訊息，避免遮住窄螢幕的確認按鈕。
+      const variant = "resource-action-" + option.key;
+      globalScope.AppDialog.dismissToasts({ variant });
       if (!await globalScope.AppDialog.requestDecision({
         title: "恢復" + label + "？", trigger, cancelLabel: "取消", confirmLabel: "恢復 1 次",
         message: `消耗 1 次${source.label}（${source.remaining} → ${source.remaining - 1}）。只恢復使用次數，不發動${label}。`
@@ -1727,24 +1730,28 @@
         mode.setBuiltInResourceSpent(source.key, source.maximum - source.remaining, source.maximum, { silent: true });
         return warn(changed);
       }
-      globalScope.AppDialog.notify(label + "已恢復 1 次。");
+      globalScope.AppDialog.notify(label + "已恢復 1 次。", { variant });
       return;
     }
     if (health.currentHp === null || !(health.maximumHp > 0)) return warn("請先填寫目前與最大 HP。");
     const auto = globalScope.DiceRoller?.isEnabled?.();
+    const missing = health.maximumHp - health.currentHp;
+    const hint = `目前 HP ${health.currentHp}／${health.maximumHp}` + (missing > 0
+      ? `，最多可恢復 ${missing} 點。依骰值總和治療自己。`
+      : "。你的 HP 已滿。現在擲骰仍會消耗骰子，但不會恢復 HP。");
     const field = createElement("label", "tabletop-cast-form__field");
     const select = document.createElement("select");
     for (let n = 1; n <= pool.remaining; n++) select.add(new Option(`${n}d${die}（剩 ${pool.remaining - n} 顆）`, String(n)));
     field.append("消耗骰數", select);
     const count = await globalScope.AppDialog.showContent({
       title: label, trigger, content: field, cancelLabel: "取消", confirmLabel: auto ? "擲骰並治療" : "輸入骰值",
-      message: `目前 HP ${health.currentHp}／${health.maximumHp}。依骰值總和治療自己。`,
+      message: hint,
       resolveConfirm: () => Number(select.value)
     });
     if (!Number.isInteger(count) || count < 1 || count > pool.remaining) return;
     const expression = count + "d" + die;
     const total = auto ? null : await globalScope.AppDialog.requestNumber({
-      title: label, trigger, message: "請手動擲 " + expression + "。", inputLabel: "骰值總和",
+      title: label, trigger, message: hint + "請手動擲 " + expression + "。", inputLabel: "骰值總和",
       min: count, max: count * die, confirmLabel: "治療", cancelLabel: "取消"
     });
     if (!auto && !Number.isInteger(total)) return;
@@ -1769,22 +1776,35 @@
     const describeDice = action => action.userContent && action.dice ? globalScope.UserContent?.describeActionDice?.(action) || null : null;
     const userDice = describeDice(option);
     const openedMode = currentMode;
+    // 只有對應同一特性、狀態與資源的歸零反應才顯示其他目標的 HP。
+    const targetHp = (action, pool) => {
+      if (action.sourceMode !== "reaction" || action.userContent || !action.while || action.while !== action.featureId) return null;
+      const state = globalScope.TabletopMode.getStateDefinitions().find(item => item.id === action.while);
+      const rule = state?.zeroHpReaction;
+      if (rule?.hitPoints !== "level" || rule.label !== action.label || rule.resource !== pool.key) return null;
+      return getClassEntry(state.owner.classId, { blank: 0 })?.level;
+    };
     const actionToken = (action, pool, dice) => JSON.stringify([globalScope.WorkspaceCharacters?.getActive?.()?.id,
       action.key, action.label, action.while, action.dice, action.description, pool.maximum,
-      pool.key, pool.label, pool.points, pool.remaining, pool.cost, dice?.ok, dice?.text]);
+      pool.key, pool.label, pool.points, pool.remaining, pool.cost, dice?.ok, dice?.text, targetHp(action, pool)]);
     // 選項庫與超魔法的小卡有自己的資格預檢，沒有正常動作清單的 preferenceKey。
     const recheckOption = option.preferenceKey && (option.source === "種族" || option.userContent || option.wish
       || option.featureId === "monk-focus" || option.while || option.restoreWith || openedMode === "favorites");
     const expected = recheckOption || readCurrentOption ? actionToken(option, resource, userDice) : null;
-    const spend = `消耗 ${formatResourceCost(resource)}（${resource.remaining} → ${resource.remaining - resource.cost}）`;
+    const cost = `${formatResourceCost(resource)}（${resource.remaining} → ${resource.remaining - resource.cost}）`;
+    const spend = `消耗 ${cost}`;
     const recovery = resource.restoresRage;
+    const hp = targetHp(option, resource);
+    const variant = option.restoreWith ? "resource-action-" + option.key : undefined;
+    if (variant) globalScope.AppDialog.dismissToasts({ variant });
     const confirmed = await globalScope.AppDialog.requestDecision({
       title: recovery ? "使用持久狂暴？" : option.wish ? "施放祈願術" : `使用${option.label}`,
       message: recovery ? `狂暴次數會從 ${recovery.remaining} 次恢復到 ${recovery.maximum} 次。長休後才能再用持久狂暴。`
         : option.wish ? `${spend}。擲 2d4 決定完成幾次長休後才能再用神聖干預。`
+        : hp ? `對其他生物使用${option.label}，消耗反應動作與 ${cost}。請對方將 HP 改為 ${hp}。`
         : `${spend}${userDice ? `${userDice.ok ? "，" : "；"}${userDice.text}` : ""}。`,
       cancelLabel: "取消",
-      confirmLabel: recovery ? "恢復狂暴次數" : "使用能力",
+      confirmLabel: recovery ? "恢復狂暴次數" : hp ? "使用" + option.label : "使用能力",
       dismissOnBackdrop: false,
       trigger
     });
@@ -1819,7 +1839,7 @@
     globalScope.AppDialog?.notify(
       rage ? `狂暴已恢復至 ${rage.maximum}/${rage.maximum} 次。長休後可再用持久狂暴。`
         : `已使用${option.label}；${remainingResource.label}剩餘 ${remainingResource.remaining}/${remainingResource.maximum}。`,
-      { tone: "success" }
+      { tone: "success", variant }
     );
     if (userDice) globalScope.UserContent.rollUserDice(option.dice, option.label, option);
     if (option.resourceKey === "monk-uncanny-metabolism") {
