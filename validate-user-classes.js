@@ -1695,7 +1695,7 @@ async function testClassToggleStates(browser, url) {
     assert.deepEqual(await read(), empty);
     await start.click();
     assert.match(await dialog(page).innerText(), /將消耗 1 次.*2 → 1/u);
-    assert.match(await dialog(page).innerText(), /本次提供 6 點臨時 HP/u);
+    assert.match(await dialog(page).innerText(), /這次會獲得 6 點臨時 HP。/u);
     assert.match(await dialog(page).innerText(), /會結束你對.+的專注/u);
     assert.match(await dialog(page).innerText(), /生效期間無法施法/u);
     assert.match(await dialog(page).innerText(), /AC 加值：\+2/u);

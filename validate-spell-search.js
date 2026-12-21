@@ -4149,7 +4149,7 @@ async function validateQuickBuildShop(page) {
   await clearToasts();
   await wizard.locator(".quick-build-modify").click();
   await wizard.locator('[data-class-equipment-method="default"]').click();
-  await waitForToast("起始資金已變更，已購買的繩索 ×2、火把退回購物清單，可在商店重新結帳。");
+  await waitForToast("起始資金或折扣已變更，已購買的繩索 ×2、火把退回購物清單，可在商店重新結帳。");
   assert.equal(await openButton.count(), 0, "the shop hides until the new package is configured");
   await wizard.locator("#quick-build-equipment-main").selectOption("巨斧");
   assert.equal(await panelRows(), "起始金額|65 金幣|剩餘金額|65 金幣", "switching to the class package resets the purchases");
@@ -4168,7 +4168,7 @@ async function validateQuickBuildShop(page) {
   assert.equal(await page.evaluate(() => Object.keys(collectStateObject()).some(key => key.startsWith("quick-build-"))), false, "wizard controls stay out of character data");
   await clearToasts();
   await wizard.locator('[data-wealth="default"]').click();
-  await waitForToast("起始資金已變更，已購買的繩索 ×2、火把退回購物清單，可在商店重新結帳。");
+  await waitForToast("起始資金或折扣已變更，已購買的繩索 ×2、火把退回購物清單，可在商店重新結帳。");
   assert.doesNotMatch(await panelRows(), /已購買/u, "changing the background equipment resets the purchases");
   assert.equal(await page.evaluate(() => quickBuild.getDraft().choices.shop), null);
   // A -> B -> A without opening the intermediate wallet moves the cart along once;
