@@ -95,6 +95,7 @@ function getMagicExtraDamage(magicHand, damageTypeLabel, effectDice = []) {
   return [...(magicHand?.extraDamage || []), ...effectDice].map(extra => ({
     label: extra.label,
     dice: extra.dice,
+    ...(extra.type === "weapon" && { sameType: true }),
     typeLabel: extra.type === "weapon" ? damageTypeLabel : getDamageTypeLabel(extra.type)
   }));
 }

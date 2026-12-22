@@ -198,18 +198,26 @@ const createTabletopEffects = (globalScope, session, {
     return normalizeActiveStates(session.combatState.activeStates.filter(entry => entry.id === id))[0] || null;
   }
 
+  // 確認視窗開著時可能已結束再啟動同名狀態。只有原來那筆仍生效才能繼續。
+  function captureStateCheck(id) {
+    const record = session.combatState.activeStates.find(entry => entry.id === id);
+    return () => Boolean(record && session.combatState.activeStates.includes(record) && isStateActive(id));
+  }
+
   function updateActiveStateRecord(id, changes) {
     const before = getActiveStateRecord(id);
     if (!before) return false;
     if (changes.used && Object.keys(changes.used).length > STATE_USAGE_LIMIT) return false;
-    session.combatState.activeStates = normalizeActiveStates(session.combatState.activeStates.map(entry =>
-      entry.id === id ? { ...entry, ...changes, id } : entry));
-    // 生命值復原只回復該筆受傷造成的狀態變化，保留之後另行勾選的用量。
-    if (changes.used && session.undoSnapshot) {
-      const saved = session.undoSnapshot.activeStates.find(entry => entry.id === id);
-      if (saved) {
+    if (changes.choices && Object.keys(changes.choices).length > STATE_CHOICE_LIMIT) return false;
+    const updated = normalizeActiveStates([{ ...before, ...changes, id }])[0];
+    session.combatState.activeStates = session.combatState.activeStates.map(entry => entry.id === id ? updated : entry);
+    // 生命值復原只回復該筆受傷造成的狀態變化，保留之後另行改選的效果與用量。
+    const saved = session.undoSnapshot?.activeStates.find(entry => entry.id === id);
+    if (saved) {
+      if (changes.choices) saved.choices = { ...updated.choices };
+      if (changes.used) {
         // 傷害結算本身也可能用掉能力。只同步之後改動的鍵，保留該筆傷害之前的其餘用量。
-        const next = getActiveStateRecord(id).used || {};
+        const next = updated.used || {};
         const used = { ...saved.used };
         for (const key of new Set([...Object.keys(before.used || {}), ...Object.keys(next)])) {
           if (before.used?.[key] === next[key]) continue;
@@ -233,15 +241,18 @@ const createTabletopEffects = (globalScope, session, {
       const classId = definition.owner.classId;
       const level = getClassEntry(classId, { blank: 0 })?.level;
       return definition.benefits.filter(item => item[kind]).map(item => {
-        const rule = item[kind];
+        const spec = item[kind];
+        const progression = spec.progression && globalScope.getClassProgressionValue(classId, spec.progression, level);
+        const scalesDie = kind === "turnDamage" && spec.progression;
+        const rule = scalesDie ? { ...spec, die: progression } : spec;
         const used = Boolean(record.used?.[item.id]);
-        const bonus = rule.progression ? globalScope.getClassProgressionValue(classId, rule.progression, level)
-          : Math.floor(level / rule.levelDivisor);
-        return { id: item.id, name: item.name, classId, rule, bonus, used, state: record.id,
+        const bonus = scalesDie ? 0 : progression ?? Math.floor(level / rule.levelDivisor);
+        return { id: item.id, name: rule.label || item.name, classId, rule, bonus, used, state: record.id,
           summary: globalScope.ActionPanel?.getClassOverviewDescription?.(classId, item.id),
           available: !used && Object.keys(record.used || {}).length < STATE_USAGE_LIMIT,
           isCurrent: () => session.combatState.activeStates.includes(record)
-            && getStateBenefits(kind).some(next => next.id === item.id && next.used === used && next.bonus === bonus) };
+            && getStateBenefits(kind).some(next => next.id === item.id && next.used === used
+              && next.bonus === bonus && next.rule.die === rule.die) };
       });
     });
   }
@@ -260,7 +271,7 @@ const createTabletopEffects = (globalScope, session, {
     const active = definitions.filter(definition => definition.derived
       ? definition.id === "druid-wild-shape" && Boolean(getDruidForm())
       : session.combatState.activeStates.some(entry => entry.id === definition.id));
-    return active.map(definition => definition.id);
+    return active.filter(item => !item.while || active.some(parent => parent.id === item.while)).map(item => item.id);
   }
 
   function isStateActive(id) {
@@ -274,7 +285,8 @@ const createTabletopEffects = (globalScope, session, {
       (globalScope.getClassFeatureRules?.(classId, subclassId) || [])
         .filter(feature => feature.level <= level && feature.stateChoice?.state === id)
         .map(feature => ({ id: feature.id, classId, kind: feature.subclass ? "subclass" : "class",
-          label: feature.name, choices: feature.stateChoice.choices })));
+          label: feature.stateChoice.label || feature.name, choices: feature.stateChoice.choices,
+          changeOn: feature.stateChoice.changeOn })));
   }
 
   function getActiveStateChoices() {
@@ -285,9 +297,24 @@ const createTabletopEffects = (globalScope, session, {
         if (!choice) return [];
         const source = { kind: group.kind, classId: group.classId, id: group.id,
           label: group.label + "・" + choice.name, builtin: true };
-        return [{ state: record.id, source, choice, enabled: !choice.unarmored || canApplyMageArmor() }];
+        return [{ state: record.id, source, choice, changeOn: group.changeOn, enabled: !choice.unarmored || canApplyMageArmor() }];
       });
     });
+  }
+
+  // 時機由玩家判斷。即使狀態啟動後才升級取得選項，也可以在下一回合開始時選擇。
+  function getTurnStartChoices(id) {
+    const record = getActiveStateRecord(id);
+    if (!record || isCharacterIncapacitated() || !isStateActive(id)) return [];
+    const isCurrent = captureStateCheck(id);
+    return getStateChoiceGroups(id).filter(group => group.changeOn === "turnStart").map(group => ({
+      ...group, selected: record.choices?.[group.id],
+      choose(value) {
+        if (!isCurrent() || isCharacterIncapacitated() || !getStateChoiceGroups(id).some(item =>
+          item.id === group.id && item.changeOn === "turnStart" && item.choices.some(choice => choice.id === value))) return false;
+        return updateActiveStateRecord(id, { choices: { ...record.choices, [group.id]: value } });
+      }
+    }));
   }
 
   function getEffectSources(states = getActiveStateIds()) {
@@ -332,6 +359,9 @@ const createTabletopEffects = (globalScope, session, {
     const fail = message => ({ ok: false, message, definition });
     if (!definition || definition.derived) return fail("這項能力目前無法啟動。");
     if (definition.start?.withState) return fail("這項能力只能在啟動指定狀態時一併使用。");
+    if (definition.while && !isStateActive(definition.while)) {
+      return fail("請先啟動" + activeStateLabels.get(definition.while) + "。");
+    }
     if (definition.owner?.kind === "user-race" && getDruidForm()) return fail("荒野形態期間不能啟動種族特質。");
     if (session.combatState.activeStates.some(entry => entry.id === id)) return fail(definition.activeLabel + "。");
     if (session.combatState.activeStates.length >= ACTIVE_STATE_LIMIT) return fail("同時生效的狀態已達上限。請先結束一個狀態。");
@@ -492,7 +522,9 @@ const createTabletopEffects = (globalScope, session, {
   function removeStateRecord(id) {
     const record = session.combatState.activeStates.find(entry => entry.id === id);
     if (!record) return false;
-    session.combatState.activeStates = session.combatState.activeStates.filter(entry => entry.id !== id);
+    // while 的效果跟隨主狀態結束。withState 僅一起啟動，之後仍各自計時。
+    const children = getStateDefinitions().filter(item => item.while === id).map(item => item.id);
+    session.combatState.activeStates = session.combatState.activeStates.filter(entry => entry.id !== id && !children.includes(entry.id));
     if (id === POLYMORPH_STATE_ID) {
       if (record.choices?.["temporary-hp"] !== "replaced") session.combatState.temporaryHp = 0;
       if (record.by === "self" && session.combatState.concentrationSpellId === "polymorph") setConcentrationSpellId("", "", { silent: true });
@@ -512,9 +544,10 @@ const createTabletopEffects = (globalScope, session, {
 
   function getStatesEndingAtRest(kind) {
     const definitions = new Map(getStateDefinitions().map(definition => [definition.id, definition]));
+    const ending = definition => kind === "longRest" ? !definition?.keepOnLongRest : definition?.endsOn?.includes("shortRest");
     return session.combatState.activeStates.flatMap(({ id }) => {
       const definition = definitions.get(id);
-      const ends = kind === "longRest" ? !definition?.keepOnLongRest : definition?.endsOn?.includes("shortRest");
+      const ends = ending(definition) || (definition?.while && ending(definitions.get(definition.while)));
       return ends ? [definition || { id, label: activeStateLabels.get(id) || "未識別狀態" }] : [];
     });
   }
@@ -524,10 +557,12 @@ const createTabletopEffects = (globalScope, session, {
     const definitions = new Map(getStateDefinitions().map(definition => [definition.id, definition]));
     const messages = [];
     for (const record of session.combatState.activeStates) {
+      if (!session.combatState.activeStates.includes(record)) continue;
       const definition = definitions.get(record.id);
       const label = definition?.label || activeStateLabels.get(record.id) || record.id;
       let message = "";
       if (!definition || definition.derived) message = "角色沒有" + label + "這項能力了，" + label + "結束。";
+      else if (definition.while && !isStateActive(definition.while)) message = label + "結束。";
       else if (record.id === POLYMORPH_STATE_ID) message = globalScope.TabletopPolymorph?.endReason(record, session.combatState);
       else {
         const ends = definition.endsOn || [];
@@ -727,7 +762,8 @@ const createTabletopEffects = (globalScope, session, {
   return {
     normalizeEndedConcentrations, normalizeConcentrationSpellId, normalizeConcentrationCast, getExhaustionEffects, getConditionData,
     getHazardData, getTrackableStatusData, normalizeActiveConditions, POLYMORPH_STATE_ID,
-    normalizeActiveStates, getStateDefinitions, getActiveStateChoices, getActiveStateRecord, updateActiveStateRecord, getStateBenefits, setBenefitUsed,
+    normalizeActiveStates, getStateDefinitions, getActiveStateChoices, getTurnStartChoices, captureStateCheck,
+    getActiveStateRecord, updateActiveStateRecord, getStateBenefits, setBenefitUsed,
     getActiveStateIds, isStateActive, getEffectSources, getMindlessRageImmunities, getCastingBlocker, getStateStartDetails, startState,
     removeStateRecord, endState, getStatesEndingAtRest, synchronizeActiveStates, getConcentrationSpellId,
     getEndedConcentrations, setConcentrationSpellId, stopConcentration, dismissEndedConcentration,

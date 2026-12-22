@@ -193,6 +193,8 @@ function getAppendixActions(classDef) {
   return (classDef.appendix || []).flatMap(item => (item.parts || []).flatMap(part => part.actions || []));
 }
 
+const actionDice = /^(?:[1-9][0-9]?|100)d(?:3|4|6|8|10|12|20|100)$/;
+
 // 結算動作的兩筆消耗都須來自取得當下可用的職業或所選子職，不能借用其他子職的資源。
 function checkActionEffect(action, feature, classDef, features, where, errors) {
   const { effect, extraResource } = action;
@@ -234,17 +236,23 @@ function checkActionEffect(action, feature, classDef, features, where, errors) {
     if (extraResource.key === action.resource) errors.push(at + "：extraResource 不可重複使用主資源");
     checkPool(extraResource.key, extraResource.cost);
   }
-  const dice = /^(?:[1-9][0-9]?|100)d(?:3|4|6|8|10|12|20|100)$/;
   if (!effect.progression) {
-    if (!dice.test(effect.formula)) errors.push(at + "：effect.formula 須為有效骰式");
+    if (!actionDice.test(effect.formula)) errors.push(at + "：effect.formula 須為有效骰式");
     return;
   }
-  const column = classDef.progression?.[effect.progression];
+  checkDiceProgression(classDef, effect.progression, level, at, errors, Boolean(effect.count));
+}
+
+// 倍骰與逐回合追加骰都需要能直接讀出單顆骰子的面數。
+function checkDiceProgression(classDef, progression, level, at, errors, single) {
+  const column = classDef.progression?.[progression];
   let value;
   for (let current = 1; current <= classDef.maxLevel; current++) {
     if (column?.byLevel && Object.hasOwn(column.byLevel, current)) value = column.byLevel[current];
-    if (current >= level && !dice.test(column?.format?.replace("{}", String(value)))) {
-      errors.push(`${at}：${current} 級的特性表欄位「${effect.progression}」無法提供結算骰式`);
+    const valid = single ? column?.format === "1d{}" && [4, 6, 8, 10, 12, 20].includes(value)
+      : actionDice.test(column?.format?.replace("{}", String(value)));
+    if (current >= level && !valid) {
+      errors.push(`${at}：${current} 級的特性表欄位「${progression}」無法提供${single ? "單枚" : ""}結算骰式`);
       break;
     }
   }
@@ -492,6 +500,7 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
           errors.push(where + "：單次標記需要獨立的能力 ID（60 字以內）及 summary");
         }
         if (benefit.saveReroll && !classDef.progression?.[benefit.saveReroll.progression]) errors.push(where + "：找不到重擲加值的進程欄位");
+        if (benefit.turnDamage?.progression) checkDiceProgression(classDef, benefit.turnDamage.progression, feature.level, where, errors, true);
         if (!available.some(item => item.id === benefit.state && item.state)) errors.push(where + "：找不到對應的職業狀態");
         if ((benefit.rollLabel || benefit.once) && !feature.summary) errors.push(where + "：狀態卡需要 summary");
         if (benefit.once && (feature.id.length > 60 || !feature.actions?.some(action => action.while === benefit.state))) {
@@ -510,6 +519,11 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
       }
       if (feature.state && (!feature.id || !feature.name)) errors.push(`${where}：state 需要有 ID 與名稱的能力`);
       const start = feature.state?.start;
+      const parent = feature.state?.while;
+      if (parent && (start?.withState || !available.some(item => item.id === parent && item.level <= feature.level
+        && item.state && !item.state.while && !item.state.start?.withState))) {
+        errors.push(where + "：state.while 需要同級或較低等級的獨立狀態");
+      }
       if (start?.withState && (!hasPool(start.resource) || feature.id.length > 100 || start.requires || start.cost
         || !available.some(item => item.id === start.withState && item.level <= feature.level && item.state
           && !item.state.start?.withState && item.state.start?.resource !== start.resource))) {
@@ -523,7 +537,9 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
           errors.push(where + "：治療與恢復動作需要可用的獨立次數資源");
         }
         if (action.state && (!feature.state || !(feature.actions || []).includes(action))) errors.push(`${where}：action.state 只用於同一個有 state 的能力`);
-        if (action.while && (action.state || !available.some(item => item.id === action.while && item.state))) errors.push(`${where}：action.while 須指向現有狀態且不得同時啟動狀態`);
+        if (action.while && (!available.some(item => item.id === action.while && item.state) || (action.state && action.while !== parent))) {
+          errors.push(`${where}：action.while 須指向現有狀態，啟動時須與 state.while 一致`);
+        }
         if (action.cost && !action.resource) errors.push(`${where}：action.cost 需要指定 resource`);
         if (action.source) errors.push(`${where}：動作 ${action.key} 的 source 只用於魔能祈喚附錄的小節`);
         if (action.selectedOptionOnly && !(feature.actions || []).includes(action)) errors.push(`${where}：selectedOptionOnly 只用於能力層的按鈕`);

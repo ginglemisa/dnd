@@ -28,14 +28,22 @@
   }
 
   // 職業進程依目前的職業等級取骰式，屬性調整值交給共用結算在使用時代入。
-  function getClassActionResolution(className, { progression, ability, ...effect }, label) {
+  function getClassActionResolution(className, { progression, count, ability, save, ...effect }, label) {
     const context = getClassValueContext(className);
-    const score = context.abilityScores[ability];
-    if (!/^[+-]?\d+$/u.test(score) || !Number.isSafeInteger(Number(score))) return null;
+    for (const id of [ability, save?.dcAbility].filter(Boolean)) {
+      const score = context.abilityScores[id];
+      if (!/^[+-]?\d+$/u.test(score) || !Number.isSafeInteger(Number(score))) return null;
+    }
     const formula = progression ? globalScope.getClassValueText?.(className, progression, context) : effect.formula;
+    if (count && !/^1d\d+$/u.test(formula)) return null;
     return globalScope.TabletopResolution?.normalize([{
       label: label.replace(/^等級\s*\d+\s*[：:]\s*/u, ""),
-      effect: { ...effect, formula, add: { source: "ability", ability } }
+      ...(save ? {
+        check: { kind: "target-save", abilities: [save.ability], dc: { source: "ability", ability: save.dcAbility } },
+        onSuccess: save.onSuccess
+      } : {}),
+      effect: { ...effect, formula: count ? count + formula.slice(1) : formula,
+        ...(ability ? { add: { source: "ability", ability } } : {}) }
     }]);
   }
 
@@ -53,6 +61,7 @@
     const list = [];
     const add = (action, { name, level, subclass, descriptionId, extra = {}, plainLabel = false }) => {
       const suffix = subclass ? `（${subclassNames.get(subclass)}子職）` : "";
+      const { damageTypes, ...effect } = action.effect || {};
       list.push(Object.freeze({
         mode: action.mode,
         level: action.level ?? level,
@@ -66,7 +75,8 @@
         ...(action.effect && !action.userFeature ? {
           classEffect: true,
           ...(action.presentation ? { presentation: Object.freeze({ ...action.presentation }) } : {}),
-          resolveSteps: label => getClassActionResolution(className, action.effect, label),
+          ...(damageTypes ? { damageTypes: Object.freeze([...damageTypes]) } : {}),
+          resolveSteps: label => getClassActionResolution(className, effect, label),
           ...(action.extraResource ? { extraResource: Object.freeze({ ...action.extraResource }) } : {})
         } : {}),
         ...(action.spellSlotMinLevel ? { spellSlotMinLevel: action.spellSlotMinLevel } : {}),
@@ -604,6 +614,7 @@
         ...(rule.legacyKeys ? { legacyKeys: rule.legacyKeys } : {}),
         ...(rule.resourceKey ? { resourceKey: rule.resourceKey } : {}),
         ...(rule.classEffect ? { classEffect: true } : {}),
+        ...(rule.damageTypes ? { damageTypes: rule.damageTypes } : {}),
         ...(rule.extraResource ? { extraResource: rule.extraResource } : {}),
         ...(rule.spellSlotMinLevel ? { spellSlotMinLevel: rule.spellSlotMinLevel } : {}),
         ...(rule.resourceCost ? { resourceCost: current?.resourceCost ?? rule.resourceCost } : {}),
@@ -846,6 +857,18 @@ function getModeOptions(mode) {
     if (option.description !== state.option.description) state.copy.replaceWith(createDescriptionCopy(option));
   }
 
+  // 只更新這三種徒手打擊的目標距離。推撞成功時的移動距離與其他動作照舊。
+  function withTabletopUnarmedEffects(option) {
+    const basic = ["unarmed", "grapple", "shove"].includes(option.key);
+    if (!basic && !["monk-martial-arts", "monk-focus"].includes(option.featureId)) return option;
+    const strike = globalScope.getUnarmedStrikeEffects?.();
+    if (!strike) return option;
+    const description = basic ? option.description.replace("5 呎內", strike.reach + " 呎內") : option.description;
+    const reminder = ["grapple", "shove"].includes(option.key)
+      ? (strike.reachBonus ? `${strike.label}：徒手觸及增加 ${strike.reachBonus} 呎。` : "") : strike.summary;
+    return { ...option, description: [description, reminder].filter(Boolean).join("\n\n") };
+  }
+
   function getPublicTabletopModeOptions(mode, { forFavorites = false } = {}) {
     const selected = globalScope.TabletopMode?.getActiveStateChoices?.() || [];
     const bonus = mode === "bonus" ? selected.filter(item => item.enabled && item.choice.bonusAction)
@@ -860,12 +883,15 @@ function getModeOptions(mode) {
           if (option.key === "special-speeds" || option.key === "speed-changes") return false;
           return option.key !== "flying"
             || selected.some(item => item.enabled && item.choice.grants?.movement?.fly)
+            || globalScope.TabletopMode?.getEffectSources?.().some(({ state, source, effects }) =>
+              state && source.builtin && effects.movement?.fly)
             || (!globalScope.TabletopMode?.getDruidForm?.()
               && (globalScope.getRaceRules?.(document.getElementById("race")?.value || "")?.traits || []).some(trait => trait.flight && getCharacterLevel() >= trait.level))
             || Boolean(globalScope.TabletopMode?.getShapeForm?.()?.speeds?.["飛行"] || globalScope.TabletopMode?.getShapeForm?.()?.speeds?.["游泳"])
             || (getClassLevel("wizard") > 0 && globalScope.TabletopSpells?.isSpellCurrentlySelected?.("fly"));
         })
-        .map(option => Object.freeze(getTabletopDescription(option.key === "unarmed" ? withUnarmedStrikeNumbers(option, { tabletop: true }) : option)))
+        .map(option => option.key === "unarmed" ? withUnarmedStrikeNumbers(option, { tabletop: true }) : option)
+        .map(option => Object.freeze(withTabletopUnarmedEffects(getTabletopDescription(option))))
     );
   }
 

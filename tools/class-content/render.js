@@ -299,7 +299,7 @@ function renderFeature({ feature, owner }, context) {
   const cantripMark = feature.cantripChoiceLabel && !context.view ? `data-cantrip-choice-level="${feature.level}"` : "";
   const tableOptions = { ...markdownOptions, tables: feature.tables || [], behavior, ...(cantripMark && !feature.name ? { blockAttributes: cantripMark } : {}) };
   let body = renderMarkdown(feature.text, tableOptions, where);
-  if (feature.stateChoice) {
+  if (feature.stateChoice && !feature.stateChoice.changeOn) {
     body += '<ul class="class-rule-list">' + feature.stateChoice.choices.map(choice =>
       "<li><strong>" + escapeHtml(choice.name) + "：</strong>" + renderInline(choice.detail, tableOptions, where) + "</li>").join("") + "</ul>";
   }

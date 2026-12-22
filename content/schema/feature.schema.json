@@ -14,6 +14,7 @@
       "properties": { "body": { "type": "string", "minLength": 1, "pattern": "\\S" } }
     },
     "dieSize": { "enum": [4, 6, 8, 10, 12, 20] },
+    "ability": { "enum": ["str", "dex", "con", "int", "wis", "cha"] },
     "stateId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9:_-]{0,99}$" },
     "stateGrants": {
       "type": "array", "minItems": 1,
@@ -25,7 +26,19 @@
     },
     "toggleGrants": {
       "type": "object", "additionalProperties": false, "minProperties": 1,
+      "dependencies": { "unarmedMoveOnHit": ["unarmedDamageTypes"] },
       "properties": {
+        "unarmedReachBonus": { "type": "integer", "minimum": 5, "maximum": 60, "multipleOf": 5 },
+        "unarmedDamageTypes": { "$ref": "#/definitions/resistances", "description": "徒手打擊命中時可替換的傷害類型。" },
+        "unarmedMoveOnHit": {
+          "description": "徒手造成指定類型的傷害後，可要求目標豁免，失敗時可拉近或推離的最大距離。",
+          "type": "object", "additionalProperties": false, "required": ["save", "dcAbility", "distance"],
+          "properties": {
+            "save": { "$ref": "#/definitions/ability" },
+            "dcAbility": { "$ref": "#/definitions/ability" },
+            "distance": { "type": "integer", "minimum": 5, "maximum": 120, "multipleOf": 5 }
+          }
+        },
         "resistances": { "$ref": "#/definitions/resistances" },
         "immunities": { "$ref": "#/definitions/resistances" },
         "conditions": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "const": "invisible" }, "description": "能力提供的狀態標記，隨能力結束，與玩家手動標記分開。檢定優勢另填 advantage。" },
@@ -132,6 +145,7 @@
       "properties": {
         "label": { "type": "string", "minLength": 1 },
         "activeLabel": { "type": "string", "minLength": 1 },
+        "while": { "$ref": "#/definitions/stateId", "description": "只能在指定狀態期間啟動，隨該狀態一起結束。" },
         "startLabel": { "type": "string", "minLength": 1 },
         "endLabel": { "type": "string", "minLength": 1 },
         "startHint": { "type": "string", "minLength": 1 },
@@ -201,9 +215,16 @@
               "properties": { "progression": { "type": "string", "minLength": 1 } }
             },
             "turnDamage": {
-              "description": "每回合首次符合條件的命中，擲一顆骰並加職業等級除以指定數值，向下取整。",
-              "type": "object", "additionalProperties": false, "required": ["attacks", "die", "levelDivisor", "types"],
+              "description": "每回合一次命中額外傷害。固定骰加職業等級分數並任選傷害類型，或取職業進程的一枚骰，沿用命中的傷害類型。",
+              "type": "object", "additionalProperties": false, "required": ["attacks"],
+              "oneOf": [
+                { "required": ["die", "levelDivisor", "types"], "not": { "anyOf": [{ "required": ["progression"] }, { "required": ["sameType"] }] } },
+                { "required": ["progression", "sameType"], "not": { "anyOf": [{ "required": ["die"] }, { "required": ["levelDivisor"] }, { "required": ["types"] }] } }
+              ],
               "properties": {
+                "label": { "type": "string", "pattern": "\\S" },
+                "progression": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$" },
+                "sameType": { "const": true },
                 "attacks": { "type": "array", "uniqueItems": true, "minItems": 1, "items": { "enum": ["weapon", "unarmed"] } },
                 "die": { "$ref": "#/definitions/dieSize" },
                 "levelDivisor": { "$ref": "#/definitions/level" },
@@ -224,6 +245,8 @@
           "type": "object", "additionalProperties": false, "required": ["state", "choices"],
           "properties": {
             "state": { "$ref": "#/definitions/stateId" },
+            "label": { "type": "string", "pattern": "\\S" },
+            "changeOn": { "const": "turnStart", "description": "自己的回合開始時可改選，選項在跑團狀態卡顯示，職業頁由正文說明。" },
             "choices": {
               "type": "array", "minItems": 2, "maxItems": 20,
               "items": {
@@ -759,20 +782,32 @@
           }
         },
         "effect": {
-          "type": "object", "additionalProperties": false, "required": ["kind", "ability"],
-          "description": "跑團時擲骰並加上指定屬性調整值。骰式取自職業特性表的進程欄位或固定骰式，擇一填寫。",
+          "type": "object", "additionalProperties": false, "required": ["kind"],
+          "description": "骰式取自職業特性表的進程欄位或固定骰式。指定 ability 時加上屬性調整值。",
           "oneOf": [{ "required": ["progression"] }, { "required": ["formula"] }],
+          "dependencies": { "count": ["progression"] },
+          "not": { "required": ["damageType", "damageTypes"] },
           "properties": {
             "kind": { "enum": ["damage", "healing"] },
             "progression": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$" },
+            "count": { "type": "integer", "minimum": 1, "maximum": 100, "description": "進程欄位須提供單枚骰，指定一次擲幾枚。" },
             "formula": { "type": "string", "minLength": 3, "description": "固定骰式，例如 2d8。" },
-            "ability": { "enum": ["str", "dex", "con", "int", "wis", "cha"] },
+            "ability": { "$ref": "#/definitions/ability" },
             "damageType": { "type": "string", "minLength": 1, "maxLength": 32, "pattern": "\\S" },
+            "damageTypes": { "type": "array", "$ref": "#/definitions/resistances", "minItems": 2 },
+            "save": {
+              "type": "object", "additionalProperties": false, "required": ["ability", "dcAbility", "onSuccess"],
+              "properties": {
+                "ability": { "$ref": "#/definitions/ability" },
+                "dcAbility": { "$ref": "#/definitions/ability" },
+                "onSuccess": { "const": "half" }
+              }
+            },
             "target": { "enum": ["display", "choice"], "description": "預設只顯示結果。治療可以用 choice 讓玩家選擇自己或其他生物。" }
           },
           "if": { "properties": { "kind": { "const": "damage" } } },
           "then": { "properties": { "target": { "const": "display" } } },
-          "else": { "not": { "required": ["damageType"] } }
+          "else": { "required": ["ability"], "not": { "anyOf": [{ "required": ["damageType"] }, { "required": ["damageTypes"] }, { "required": ["save"] }] } }
         },
         "healingDie": { "$ref": "#/definitions/dieSize", "description": "每消耗一次資源擲一顆，可一次選多顆治療自己。" },
         "restoreWith": { "$ref": "#/definitions/id", "description": "可另行消耗此資源一次，恢復本動作資源一次。" },

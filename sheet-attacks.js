@@ -355,6 +355,25 @@ function getEffectAttackBonuses(magicEffects, ranged, { ability, meleeWeapon = f
   };
 }
 
+// 徒手觸及與每一擊可選的類型只跟著跑團狀態。即使不能使用武藝骰，仍可徒手打擊。
+function getUnarmedStrikeEffects(sources) {
+  if (!sources && !window.TabletopMode?.getActiveStateIds?.().length) return null;
+  const active = (sources || window.TabletopMode.getEffectSources()).filter(({ source, state, effects }) =>
+    state && source.builtin && (effects.unarmedReachBonus || effects.unarmedDamageTypes?.length));
+  if (!active.length) return null;
+  const reachBonus = active.reduce((sum, { effects }) => sum + (effects.unarmedReachBonus || 0), 0);
+  const types = [...new Set(active.flatMap(({ effects }) => effects.unarmedDamageTypes || []))];
+  const states = [...new Set(active.map(entry => entry.state))];
+  const normalChoices = isMonkUnarmedDamageChoiceAvailable() ? WEAPON_DAMAGE_TYPE_CHOICES.monk.types : [];
+  const moves = active.filter(({ effects }) => effects.unarmedMoveOnHit)
+    .map(({ effects }) => ({ ...effects.unarmedMoveOnHit, types: effects.unarmedDamageTypes }));
+  const label = active.map(({ source }) => source.label).join("、");
+  const reach = 5 + reachBonus;
+  const summary = [reachBonus && `徒手觸及 ${reach} 呎（+${reachBonus} 呎）`,
+    types.length && `命中後可改為${types.map(getDamageTypeLabel).join("、")}傷害`].filter(Boolean).join("，");
+  return { label, reach, reachBonus, states, types, normalChoices, moves, summary: `${label}：${summary}。` };
+}
+
 function calculateUnarmedAttack({ hand, weapon, magicHand, magicEffects, strMod, dexMod,
   damageTypeChoice = "", tabletop, effectSources, abilityOverride, forceDamageAbility = false }) {
   const name = weapon.名稱;
@@ -412,6 +431,7 @@ function calculateUnarmedAttack({ hand, weapon, magicHand, magicEffects, strMod,
       damageType,
       damageTypeChoice,
       originalDamageType,
+      ...(tabletop && { unarmedEffects: getUnarmedStrikeEffects(effectSources) }),
       // 兩種以上的徒手攻擊時，選的是哪一種（裝備摘要、計算說明、跑團武器卡的備註寫出來；攻擊列名稱照舊）。
       unarmedSource: choice.showPicker && option ? { key: option.key, label: option.label } : null,
       hit,
@@ -459,7 +479,8 @@ function getUnarmedStrikeSummary({ tabletop = false, abilityOverride, includeDet
     damageTypeChoice: monk && isMonkUnarmedDamageChoiceAvailable() ? "monk" : ""
   });
   if (includeDetails) return result;
-  return { name: result.name, hit: result.hit, damage: result.damage };
+  return { name: result.name, hit: result.hit, damage: result.damage,
+    ...(result.details.unarmedEffects && { unarmedEffects: result.details.unarmedEffects }) };
 }
 
 function shouldApplyDamageModForSummary(handKey, lightExtraModifier, attackAbilityMod, usesMainHandRules = false) {

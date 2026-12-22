@@ -9841,8 +9841,8 @@ async function verifyStateGrantsForActions(page) {
   // 兩個獨立的虛構狀態，分別檢查共用資源動作與手動標記的歸屬。
   await page.evaluate(() => {
     for (const [id, name, grants] of [
-      ["test-practice", "練習架式", { freeFlurryOfBlows: true }],
-      ["test-glass", "玻璃身", { conditions: ["invisible"] }]
+      ["test-practice", "練習架式", { freeFlurryOfBlows: true, unarmedReachBonus: 5, unarmedDamageTypes: ["psychic"] }],
+      ["test-glass", "玻璃身", { conditions: ["invisible"], movement: { fly: "speed" } }]
     ]) {
       classRules.monk.features.push({ id, level: 2, name, state: { label: name, endsOn: ["incapacitated"] },
         stateGrants: [{ state: id, grants }] });
@@ -9854,6 +9854,11 @@ async function verifyStateGrantsForActions(page) {
     TabletopActions.setMode("bonus");
     TabletopMode.startState("test-practice");
   });
+  const strike = () => page.evaluate(() => {
+    const effect = TabletopActions.getResolutionAttack({ kind: "unarmed" }).unarmedEffects;
+    return effect ? [effect.reach, effect.types] : null;
+  });
+  assert.deepEqual(await strike(), [10, ["psychic"]]);
   const panel = page.locator("#tabletop-action-panel-bonus");
   await panel.locator('[data-action-option-key="dynamic-bonus-monk-curated-focused-aim"]').click();
   const use = panel.locator(".tabletop-action-resource-use");
@@ -9866,6 +9871,7 @@ async function verifyStateGrantsForActions(page) {
   await page.evaluate(() => TabletopMode.endState("test-practice"));
   await confirm.click();
   assert.equal(await spent(), 0, "確認期間消耗條件改變，不可沿用舊操作");
+  assert.equal(await strike(), null);
   assert.match(await panel.innerText(), /疾風連擊：消耗 1 點專注點/);
   await page.evaluate(() => {
     TabletopMode.setBuiltInResourceSpent("monk-focus-points", 9, 10);
@@ -9887,6 +9893,8 @@ async function verifyStateGrantsForActions(page) {
   const tag = page.locator('#tabletop-active-conditions [data-condition-key="invisible"]');
   const manual = () => page.evaluate(() => TabletopMode.collectState().activeConditions);
   assert.deepEqual(await manual(), []);
+  const flying = () => page.evaluate(() => ActionPanel.getTabletopOptions("movement").some(item => item.key === "flying"));
+  assert.equal(await flying(), true);
   await tag.click();
   const detail = page.getByRole("dialog", { name: "隱形說明" });
   assert.match(await detail.innerText(), /玻璃身/);
@@ -9902,6 +9910,7 @@ async function verifyStateGrantsForActions(page) {
   assert.equal(await tag.count(), 1);
   await page.evaluate(() => TabletopMode.endState("test-glass"));
   await tag.waitFor({ state: "detached" });
+  assert.equal(await flying(), false);
   await page.evaluate(() => {
     TabletopMode.applyState({ activeConditions: ["invisible"] });
     TabletopMode.startState("test-glass");
@@ -9918,6 +9927,7 @@ async function verifyClassActionEffects(page) {
   await page.evaluate(({ charges, points }) => {
     const rules = classRules.sorcerer;
     rules.progression.testDie = { byLevel: { 2: 4, 5: 6 }, format: "2d{}" };
+    rules.progression.lensDie = { byLevel: { 2: 4, 5: 6 }, format: "1d{}" };
     rules.features.push({ id: charges, name: "試驗透鏡", level: 2,
       resource: { key: charges, uses: 2, recover: { long: "all" } },
       actions: [
@@ -9925,6 +9935,9 @@ async function verifyClassActionEffects(page) {
           effect: { kind: "healing", progression: "testDie", ability: "cha", target: "choice" } },
         { key: "test-ray", label: "散射光束", mode: "action",
           effect: { kind: "damage", formula: "3d4", ability: "cha", damageType: "光耀" } },
+        { key: "test-spectrum", label: "分光透鏡", mode: "action",
+          effect: { kind: "damage", progression: "lensDie", count: 2, damageTypes: ["radiant", "psychic"],
+            save: { ability: "con", dcAbility: "cha", onSuccess: "half" } } },
         { key: "test-lens-glow", label: "透鏡（微光）", mode: "bonus",
           effect: { kind: "healing", formula: "1d4", ability: "cha", target: "choice" },
           presentation: { group: "微光", label: "修補", note: "餘光", useLabel: "選擇目標", costNote: "不消耗透鏡次數" } },
@@ -9982,6 +9995,19 @@ async function verifyClassActionEffects(page) {
   const roll = await page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1"))[0]);
   assert.equal(roll.expression, "3d4+2");
   assert.match(roll.label, /散射光束.*光耀/);
+  await page.evaluate(() => DiceRoller.setEnabled(false));
+  await panel.locator('[data-action-option-key="test-spectrum"]').click();
+  await panel.locator('[data-action-resolution="test-spectrum"]').click();
+  const spectrum = page.getByRole("dialog", { name: "使用分光透鏡" });
+  await spectrum.getByRole("combobox").selectOption("radiant");
+  await spectrum.getByRole("button", { name: "結算" }).click();
+  const total = page.getByRole("dialog", { name: "分光透鏡", exact: true });
+  assert.match(await total.innerText(), /2d6(?!\+)/);
+  await total.getByLabel("手動擲骰總值").fill("9");
+  await total.getByRole("button", { name: "確定" }).click();
+  assert.match(await total.innerText(), /體質豁免.*DC 13[\s\S]*光耀 9.*成功減半 4/);
+  await total.getByRole("button", { name: "完成" }).click();
+  await page.evaluate(() => DiceRoller.setEnabled(true));
   assert.deepEqual(await spent(), [1, 4, 15]);
 
   // 同名短標靠分組與副標辨識。常用、排序與隱藏仍針對個別入口。

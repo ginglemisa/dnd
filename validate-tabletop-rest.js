@@ -207,10 +207,12 @@ async function verifyStateChoices(browser, url) {
     id: "test", class: "barbarian", name: "測試道途", shortName: "測試", pack: "test", file: "test",
     features: [
       { id: "trial-one", level: 3, name: "甲組", text: "選一項。", spells: [{ id: "detect-magic", ritualOnly: true, castAbility: "wis" }],
-        stateChoice: { state: "barbarian-rage", choices: [
+        stateChoice: { state: "barbarian-rage", label: "測試方向", changeOn: "turnStart", choices: [
           { id: "a", name: "甲", detail: "測試抗性。", grants: { resistances: ["acid"] } },
           { id: "b", name: "乙", detail: "測試附贈。", bonusAction: "測試移動" }
         ] } },
+      { id: "trial-guard", level: 3, name: "測試守勢", text: "可在狂暴期間啟動。",
+        state: { label: "測試守勢", while: "barbarian-rage", startHint: "測試子狀態。" } },
       { id: "trial-two", level: 5, name: "乙組", text: "選一項。",
         stateChoice: { state: "barbarian-rage", choices: [
           { id: "c", name: "丙", detail: "測試移動。", unarmored: true, grants: { movement: { fly: "speed" } } },
@@ -238,6 +240,9 @@ async function verifyStateChoices(browser, url) {
         con: "14", wis: "16", __inventory: { version: 1, items: [{ uid: "testarmor", itemId: "皮甲", quantity: 1 }] }, "trial-rest-x": true, __multiclass: { enabled: true, classes: [{ classId: "druid", level: 3 }] } });
       TabletopMode.setMode("tabletop");
     });
+    const guard = page.locator('#tabletop-state-overview [data-tabletop-state="trial-guard"]');
+    assert.equal(await guard.count(), 0);
+    assert.equal(await page.evaluate(() => TabletopMode.startState("trial-guard").ok), false);
     const start = page.locator('[data-state-control="barbarian-rage"]:visible').first();
     await start.click();
     const confirm = page.locator(".app-dialog__button--primary:visible").last();
@@ -254,6 +259,21 @@ async function verifyStateChoices(browser, url) {
     await confirm.click();
     await page.waitForFunction(() => TabletopMode.isStateActive("barbarian-rage"));
     await page.waitForFunction(() => document.getElementById("tabletop-mode").textContent.includes("黑暗視覺 150 呎"));
+    await guard.getByRole("button", { name: "啟動測試守勢" }).click();
+    await confirm.click();
+    const direction = page.locator("#tabletop-state-overview").getByRole("combobox", { name: /測試方向/ });
+    assert.equal(await direction.inputValue(), "a");
+    await direction.selectOption("b");
+    await page.evaluate(() => {
+      const mode = TabletopMode;
+      if (mode.getBuiltInResourceSpent("barbarian-rage") !== 1 || !mode.isStateActive("trial-guard")
+        || mode.getTurnStartChoices("barbarian-rage").length !== 1
+        || mode.getActiveStateChoices().map(item => item.choice.id).join() !== "b,c"
+        || !mode.getStatesEndingAtRest("shortRest").some(item => item.id === "trial-guard")) {
+        throw Error("turn-start choice keeps the other group, cost and dependent state");
+      }
+    });
+    await direction.selectOption("a");
     await page.evaluate(async () => {
       const mode = TabletopMode, id = "barbarian-rage";
       const check = (ok, label) => { if (!ok) throw Error(label); };
@@ -262,9 +282,11 @@ async function verifyStateChoices(browser, url) {
       const saved = JSON.parse(JSON.stringify(collectStateObject()));
       validateCharacterState(saved);
       check(!collectShareState().activeStates, "share omits state choices");
+      const { choose } = mode.getTurnStartChoices(id)[0];
       mode.endState(id);
-      check(!has("fly"), "effects end with state");
+      check(!has("fly") && !mode.getActiveStateRecord("trial-guard"), "effects and dependent state end with state");
       applyStateObject(saved);
+      check(mode.isStateActive("trial-guard") && !choose("b"), "restore dependent state and reject stale choice");
       check(has("fly") && mode.getActiveStateChoices().length === 2, "restore choices");
       const armor = document.getElementById("armor");
       armor.value = "皮甲";

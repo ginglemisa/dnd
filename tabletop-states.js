@@ -71,6 +71,8 @@
     if (!details.ok) { globalScope.AppDialog.notify(details.message, { tone: "warning" }); return; }
     const { resource, startLabel, spellName, conditions, temporaryHp, preview, token } = details;
     const content = element("div", "tabletop-state-confirm");
+    const parentActive = details.definition.while && mode.captureStateCheck(details.definition.while);
+    if (parentActive) content.append(element("p", "", details.definition.startHint || details.definition.summary));
     if (resource) {
       content.append(element("p", "", resource.label + "將消耗 " + resource.cost + (resource.points ? " 點" : " 次")
         + "（" + resource.remaining + " → " + (resource.remaining - resource.cost) + "）。"));
@@ -162,6 +164,10 @@
         initialFocus: "cancel", dismissOnBackdrop: false
       });
       if (!confirmed) return;
+      if (parentActive && !parentActive()) {
+        globalScope.AppDialog.notify("角色狀態已變更，請重新開啟確認視窗。", { tone: "warning" });
+        return;
+      }
       const useBenefits = [...optionalUses.keys()].filter(key => optionalUses.get(key).checked);
       const companions = [...companionChecks.keys()].filter(key => companionChecks.get(key).checked);
       const result = mode.startState(id, { token, choices, useBenefits, companions, keepTemporaryHp: keepHp?.checked });
@@ -169,6 +175,28 @@
     } finally {
       confirmationOpen = false;
     }
+  }
+
+  function turnStartChoice(group) {
+    const label = element("label", "druid-card__note");
+    const select = element("select", "tabletop-compact-button");
+    select.dataset.stateTransient = "true";
+    select.dataset.stateControl = "choice:" + group.id;
+    const current = group.choices.find(choice => choice.id === group.selected);
+    if (!current) {
+      const placeholder = new Option(group.selected ? "原選項暫缺" : "請選擇", "");
+      placeholder.disabled = true;
+      select.append(placeholder);
+    }
+    for (const choice of group.choices) select.append(new Option(choice.name, choice.id));
+    select.value = current?.id || "";
+    select.addEventListener("change", () => {
+      if (!select.isConnected || group.choose(select.value)) return;
+      select.value = current?.id || "";
+      globalScope.AppDialog.notify("無法改選「" + group.label + "」，已保留原選項。", { tone: "warning" });
+    });
+    label.append(group.label + " ", select, "　你的每個回合開始時可改選。");
+    return label;
   }
 
   function activeTiming(definition) {
@@ -253,8 +281,9 @@
       }
       const summary = String(definition.summary || "").split("\n").map(line => line.trim()).filter(Boolean);
       for (const item of globalScope.TabletopMode.getActiveStateChoices()) {
-        if (item.state === definition.id) summary.push(item.source.label + "：" + item.choice.detail);
+        if (item.state === definition.id && item.changeOn !== "turnStart") summary.push(item.source.label + "：" + item.choice.detail);
       }
+      for (const group of mode.getTurnStartChoices(id)) card.append(turnStartChoice(group));
       if (summary.length || definition.benefits?.length) {
         const list = element("ul", "druid-card__traits tabletop-state-card__summary");
         summary.forEach(line => list.append(element("li", "", line)));
@@ -325,6 +354,7 @@
       const timingFocus = focus?.closest(".tabletop-state-card__timing")?.closest("[data-tabletop-state]").dataset.tabletopState;
       mount.replaceChildren();
       for (const definition of definitions) {
+        if (definition.while && !active.has(definition.while)) continue;
         const enabled = active.has(definition.id);
         if (compact && (enabled || !definition.hideWhenInactive)) renderOverviewCard(mount, compact, definition, enabled);
         if (panel !== "overview" && enabled) renderStrip(mount, definition, panel);
@@ -342,7 +372,7 @@
         for (const benefit of mode.getStateBenefits(save ? "saveReroll" : "turnDamage")) {
           const row = element("div", "druid-strip");
           const copy = element("p", "druid-strip__copy");
-          const value = (save ? "" : "1d" + benefit.rule.die) + "+" + benefit.bonus;
+          const value = (save ? "" : "1d" + benefit.rule.die) + (save || benefit.bonus ? "+" + benefit.bonus : "");
           const status = benefit.used ? (save ? "本次已用" : "本回合已用") : value;
           copy.append(element("strong", "druid-strip__name", benefit.name + " · " + status),
             !save && benefit.used ? "輪到你的下一回合時重設。" : benefit.summary);
@@ -351,7 +381,8 @@
             : stateButton(save ? "失敗後重擲" : "單擲額外傷害", trigger => save
               ? mode.requestSaveReroll(benefit, { trigger })
               : globalScope.TabletopResolution.rollTurnDamage(benefit, trigger), { disabled: !benefit.available });
-          button.dataset.stateControl = benefit.id;
+          // 同一能力也可能提供能獨立解除的狀態，重畫後兩顆按鈕須各自保留焦點。
+          button.dataset.stateControl = definitions.some(item => item.id === benefit.id) ? "benefit:" + benefit.id : benefit.id;
           if (save && !benefit.used) button.dataset.saveAbility = "";
           row.append(copy, button);
           mount.append(row);

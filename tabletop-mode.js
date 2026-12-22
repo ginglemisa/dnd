@@ -3196,7 +3196,9 @@
       getConditionImmunityEntry(), ...getRaceHintEntries("overview")];
     entries.push(...getClassChoiceAlerts());
     entries.push(...getClassHintEntries("overview"));
-    for (const { source, choice } of getActiveStateChoices()) entries.push({ label: source.label, detail: choice.detail });
+    for (const { source, choice, changeOn } of getActiveStateChoices()) {
+      if (changeOn !== "turnStart") entries.push({ label: source.label, detail: choice.detail });
+    }
     entries.push(...getMagicItemHintEntries("overview"));
     entries.push(...getContentFeatHintEntries("overview"));
     const paladinAura = getPaladinAuraOverviewEntry();
@@ -5040,7 +5042,8 @@
   const {
     normalizeEndedConcentrations, normalizeConcentrationSpellId, normalizeConcentrationCast, getExhaustionEffects, getConditionData,
     getHazardData, getTrackableStatusData, normalizeActiveConditions, POLYMORPH_STATE_ID,
-    normalizeActiveStates, getStateDefinitions, getActiveStateChoices, getActiveStateRecord, updateActiveStateRecord, getStateBenefits, setBenefitUsed,
+    normalizeActiveStates, getStateDefinitions, getActiveStateChoices, getTurnStartChoices, captureStateCheck,
+    getActiveStateRecord, updateActiveStateRecord, getStateBenefits, setBenefitUsed,
     getActiveStateIds, isStateActive, getEffectSources, getMindlessRageImmunities, getCastingBlocker, getStateStartDetails, startState,
     removeStateRecord, endState, getStatesEndingAtRest, synchronizeActiveStates, getConcentrationSpellId,
     getEndedConcentrations, setConcentrationSpellId, stopConcentration, dismissEndedConcentration,
@@ -5203,7 +5206,7 @@
     getDivineInterventionLockout,
     isWildShapeCastingBlocked,
     isCharacterIncapacitated,
-    getStateDefinitions, getActiveStateChoices,
+    getStateDefinitions, getActiveStateChoices, getTurnStartChoices, captureStateCheck,
     getStateBenefits, setBenefitUsed, requestSaveReroll, saveExpression,
     getActiveStateIds,
     getActiveStateRecord,

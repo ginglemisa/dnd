@@ -559,11 +559,15 @@
         + (attackMode === "ranged" ? details.thrownBonus || 0 : 0);
       damage = [
         ...(base ? [{ ...damageAmount(base, modifier), damageType: damageTypeId(options.radiant ? radiantType : details.damageType) }] : []),
-        ...details.extraDamage.map(extra => ({ expression: extra.dice, damageType: damageTypeId(extra.typeLabel), label: extra.label }))
+        ...details.extraDamage.map(extra => ({ expression: extra.dice, damageType: damageTypeId(extra.typeLabel), label: extra.label,
+          ...(details.unarmedEffects && extra.sameType && { sameType: true }) }))
       ];
     }
     return {
       attackBonus, damage, ability: details?.ability || "", proficient: details?.proficient ?? null,
+      ...(details?.unarmedEffects && { unarmedEffects: details.unarmedEffects, freeStrike,
+        sourceKey: details.unarmedSource?.key || "",
+        originalType: manual ? "" : damageTypeId(details.originalDamageType) }),
       hand: chosen, label, mode: attackMode, modes, weaponKind, manual
     };
   }
@@ -600,6 +604,7 @@
           });
           return;
         }
+        if (beforeRoll?.(button, damageExpression) === false) return;
         globalScope.DiceRoller?.rollExpression?.(damageExpression, { label: `${label}${term}` });
       });
       description.appendChild(button);
@@ -813,9 +818,15 @@
 
     const list = createElement("dl", "weapon-attack-fields tabletop-weapon-fields");
     appendWeaponNameField(list, weapon);
-    const hitRoll = appendDefinition(list, "命中", weapon.hit, "hit", `${weapon.label}${weapon.name ? ` ${weapon.name}` : ""}`,
+    const label = `${weapon.label}${weapon.name ? ` ${weapon.name}` : ""}`;
+    const hitRoll = appendDefinition(list, "命中", weapon.hit, "hit", label,
       () => spendAttackAmmo({ kind: "attack", attack: "weapon", hand: weapon.hand }));
-    appendDefinition(list, "傷害", weapon.damage, "damage", `${weapon.label}${weapon.name ? ` ${weapon.name}` : ""}`);
+    const manualUnarmed = !weapon.attackDetails && globalScope.isUnarmedHandChoice?.(globalScope.getHandWeaponName?.(weapon.hand));
+    const strike = manualUnarmed ? globalScope.getUnarmedStrikeEffects?.() : weapon.attackDetails?.unarmedEffects;
+    appendDefinition(list, "傷害", weapon.damage, "damage", label, strike?.types.length ? (button, expression) => {
+      void globalScope.TabletopResolution.rollUnarmedDamage(weapon.hand, expression, label, button);
+      return false;
+    } : null);
     section.appendChild(list);
 
     const footer = createElement("div", "tabletop-weapon-footer");
@@ -845,6 +856,7 @@
       }
     }
     if (weapon.unarmedSource) details.append(createElement("span", "tabletop-weapon-unarmed-source", `徒手攻擊：${weapon.unarmedSource}`));
+    if (strike) details.append(createElement("span", "tabletop-weapon-note-text", strike.summary));
     let ammoCost;
     if (weapon.ammo) {
       const { label, quantity, type } = weapon.ammo;
@@ -1587,7 +1599,8 @@
     if (option.featureId === "fighter-second-wind") return [{
       effect: { kind: "healing", formula: "1d10", add: { source: "class-level", classId: "fighter" }, target: "self" }
     }];
-    if (option.key === "unarmed") return [{
+    if (option.key === "unarmed" || (option.featureId === "monk-martial-arts" && globalScope.getUnarmedStrikeEffects?.()
+      && globalScope.isMonkMartialArtsActive?.(globalScope.getMonkMartialArtsWeapon().名稱, true))) return [{
       check: { kind: "attack", attack: "unarmed", mode: "melee", ability: "current" },
       effect: { kind: "damage" }
     }];
@@ -1597,7 +1610,9 @@
       const strength = readAttackAbilityModifier("str");
       const dexterity = canUseDexterity ? readAttackAbilityModifier("dex") : null;
       const ability = dexterity !== null && (strength === null || dexterity > strength) ? "dex" : "str";
+      const strike = globalScope.getUnarmedStrikeEffects?.();
       return [{
+        ...(strike?.reachBonus && { detail: `徒手觸及 ${strike.reach} 呎` }),
         check: { kind: "target-save", abilities: ["str", "dex"], dc: { source: "ability", ability } },
         effect: { kind: "manual", text: option.key === "grapple" ? "目標陷入擒抱狀態。" : "將目標推開 5 呎，或使其倒地。" },
         onSuccess: "none"
@@ -1679,8 +1694,20 @@
     }
   }
 
+  function createActionDamageTypeControl(types) {
+    const element = createElement("label", "tabletop-cast-form__field");
+    const select = document.createElement("select");
+    select.dataset.stateTransient = "true";
+    select.required = true;
+    select.add(new Option("請選擇傷害類型", "", true, true));
+    select.options[0].disabled = true;
+    for (const type of types) select.add(new Option(globalScope.getDamageTypeLabel(type), type));
+    element.append("傷害類型", select);
+    return { element, read: () => select.reportValidity() && types.includes(select.value) && select.value };
+  }
+
   async function requestActionResolutionUse(option, trigger, readCurrentOption = null) {
-    const steps = getActionResolution(option);
+    let steps = getActionResolution(option);
     const resolution = globalScope.TabletopResolution;
     if (!steps?.length || !resolution || option.resolutionUnavailable || isResourceActionBlockedByIncapacitation(option)) return;
     const key = option.preferenceKey || option.key || option.userClassOption || option.userLibraryOption || trigger;
@@ -1692,11 +1719,16 @@
     const resource = getActionResourceState(option);
     if (option.resourceKey && (!resource || resource.unavailable || resource.remaining < resource.cost)) return;
     const mode = globalScope.TabletopMode;
+    const isCurrent = option.classEffect && option.while && mode.captureStateCheck(option.while);
     const snapshot = (action, pool) => {
       const effects = getActionResolution(action);
-      const ability = effects?.[0]?.effect?.add?.ability;
+      const { check, effect } = effects?.[0] || {};
+      const magic = action.classEffect && mode.getMagicEffects();
+      const score = id => id && globalScope.getEffectiveAbilityValue(id, magic);
       return JSON.stringify([action.key, action.label, effects, pool, globalScope.WorkspaceCharacters?.getActive?.()?.id,
-        action.classEffect && [action.description, globalScope.getEffectiveAbilityValue(ability, mode.getMagicEffects())]]);
+        action.classEffect && [action.description, action.damageTypes, score(effect?.add?.ability),
+          check?.dc && [score(check.dc.ability), globalScope.getProficiencyBonus(magic)],
+          globalScope.DiceRoller?.isEnabled?.()]]);
     };
     const expected = snapshot(option, resource);
     const health = option.classEffect && mode.getLifeStatus();
@@ -1706,29 +1738,34 @@
     runningActions.add(key);
     try {
       let healingTarget = null;
-      if (resource) {
-        const target = resolution.createHealingTargetControl?.(steps);
+      if (resource || option.damageTypes) {
+        const choice = option.damageTypes ? createActionDamageTypeControl(option.damageTypes) : resolution.createHealingTargetControl?.(steps);
         const dialog = {
           title: `使用${title}`,
-          message: `${spend}。`,
+          message: [spend, option.damageTypes && `擲 ${steps[0].effect.formula} 決定傷害`].filter(Boolean).join("，") + "。",
           cancelLabel: "取消",
-          confirmLabel: "使用能力",
+          confirmLabel: resource ? "使用能力" : "結算",
           dismissOnBackdrop: false,
           trigger
         };
-        const confirmed = target
+        const confirmed = choice
           ? await globalScope.AppDialog.showContent({
             ...dialog,
-            renderContent: body => body.append(target.element),
-            resolveConfirm: () => target.read() || false
+            renderContent: body => body.append(choice.element),
+            resolveConfirm: () => choice.read() || false
           })
           : await globalScope.AppDialog.requestDecision(dialog);
         if (!confirmed) return;
-        if (target) healingTarget = confirmed;
+        if (option.damageTypes) {
+          // 類型只套用這一次；重查資格時仍比較原始動作與可選清單。
+          const [step] = steps;
+          steps = [{ ...step, effect: { ...step.effect, damageType: confirmed } }];
+        } else if (choice) healingTarget = confirmed;
       }
       const result = await resolution.run(steps, {
         title, trigger, summary: spend, sourceLabel: title, healingTarget, hideAttackMode: option.hideAttackMode,
         directEffect: option.classEffect,
+        rollDamage: option.classEffect && Boolean(option.damageTypes || steps[0].check?.kind === "target-save"),
         commit(target) {
           const current = getCurrent();
           const currentResource = current && getActionResourceState(current);
@@ -1736,7 +1773,7 @@
             globalScope.AppDialog.notify("請先填寫目前與最大 HP。這次沒有消耗資源。", { tone: "warning" });
             return false;
           }
-          if (!current || current.resolutionUnavailable || isResourceActionBlockedByIncapacitation(current)
+          if (!current || current.resolutionUnavailable || isResourceActionBlockedByIncapacitation(current) || (isCurrent && !isCurrent())
             || snapshot(current, currentResource) !== expected
             || (health && target === "self" && JSON.stringify(health) !== JSON.stringify(mode.getLifeStatus()))
             || (resource && !consumeActionResource(current))) {

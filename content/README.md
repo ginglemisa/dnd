@@ -122,7 +122,11 @@
 
 若該來源只能消耗職業資源施法，填入 `resource` 和每次消耗的 `cost`（預設 1）。這種施法固定使用原環階，不能改用法術位、免費次數或儀式。`noComponents: true` 和 `castNote` 只套用於此來源，其他來源的同名法術仍照各自的規則施放。
 
-每次啟動狀態時重新選擇的效果使用 `stateChoice`。同一狀態的各組選擇分別以能力 ID 與選項 ID 存入角色，結束狀態時一併清除。休息後改選並保留的選項沿用 `options` 與 `changeOn`。
+每次啟動狀態時重新選擇的效果使用 `stateChoice`。同一狀態的各組選擇分別以能力 ID 與選項 ID 存入角色，結束狀態時一併清除。休息後改選並保留的選項沿用 `options` 與 `changeOn`。若能在自己的回合開始時改選，在 `stateChoice` 加上 `changeOn: turnStart`，並在職業頁正文說明各選項。跑團時可直接在總覽改選，不必重新啟動狀態。
+
+`state.while` 指定必須持續生效的狀態，主狀態結束時連帶解除。若只需一起啟動，之後各自計時，使用 `state.start.withState`。
+
+職業動作的 `effect` 可用 `progression` 取得骰式。若該欄位提供一枚骰，可用 `count` 指定顆數。傷害只在填寫 `ability` 時加上屬性調整值。`damageTypes` 讓玩家每次擲骰前選一種傷害類型，`save` 則顯示目標豁免的 DC 與成功時的傷害。
 
 ## 檢查與預覽
 
