@@ -193,6 +193,63 @@ function getAppendixActions(classDef) {
   return (classDef.appendix || []).flatMap(item => (item.parts || []).flatMap(part => part.actions || []));
 }
 
+// 結算動作的兩筆消耗都須來自取得當下可用的職業或所選子職，不能借用其他子職的資源。
+function checkActionEffect(action, feature, classDef, features, where, errors) {
+  const { effect, extraResource } = action;
+  const level = action.level ?? feature.level;
+  const at = `${where} 動作 ${action.key}`;
+  if (level < feature.level || level > classDef.maxLevel) errors.push(at + "：結算等級須介於能力等級與 maxLevel 之間");
+  if (action.state || action.healingDie || action.restoreWith || action.druidOperation) {
+    errors.push(at + "：effect 不可與其他結算方式並用");
+  }
+  const display = action.presentation;
+  if (display) {
+    if (action.resource ? display.costNote : !display.costNote || display.shared) {
+      errors.push(at + "：有消耗時使用 resource 顯示餘額，無消耗時須寫 costNote 且不可寫 shared");
+    }
+    if (display.costNote?.byLevel) {
+      const levels = Object.keys(display.costNote.byLevel).map(Number);
+      if (Math.min(...levels) !== level || Math.max(...levels) > classDef.maxLevel) {
+        errors.push(at + "：costNote.byLevel 須從按鈕等級開始且不可超過 maxLevel");
+      }
+    }
+    if (display.details && action.selectedOptionOnly) {
+      errors.push(at + "：獨立說明 details 不可與 selectedOptionOnly 並用");
+    }
+    (display.details || []).forEach((detail, index) => {
+      if (index === 0 ? detail.level !== level : detail.level < display.details[index - 1].level || detail.level > classDef.maxLevel) {
+        errors.push(at + "：details 須從按鈕等級開始，依職業等級排列且不可超過 maxLevel");
+      }
+      detail.id = `${action.key}:detail:${index}`;
+    });
+  }
+  const checkPool = (key, cost) => {
+    const pool = features.find(item => item.level <= level && item.resource?.key === key)?.resource;
+    if (!pool || pool.kind === "counter" || (cost > 1 && pool.kind !== "points")) {
+      errors.push(`${at}：取得時無法消耗職業資源「${key}」`);
+    }
+  };
+  if (action.resource !== undefined) checkPool(action.resource, action.cost ?? 1);
+  if (extraResource) {
+    if (extraResource.key === action.resource) errors.push(at + "：extraResource 不可重複使用主資源");
+    checkPool(extraResource.key, extraResource.cost);
+  }
+  const dice = /^(?:[1-9][0-9]?|100)d(?:3|4|6|8|10|12|20|100)$/;
+  if (!effect.progression) {
+    if (!dice.test(effect.formula)) errors.push(at + "：effect.formula 須為有效骰式");
+    return;
+  }
+  const column = classDef.progression?.[effect.progression];
+  let value;
+  for (let current = 1; current <= classDef.maxLevel; current++) {
+    if (column?.byLevel && Object.hasOwn(column.byLevel, current)) value = column.byLevel[current];
+    if (current >= level && !dice.test(column?.format?.replace("{}", String(value)))) {
+      errors.push(`${at}：${current} 級的特性表欄位「${effect.progression}」無法提供結算骰式`);
+      break;
+    }
+  }
+}
+
 const PICK_FROM = Object.freeze({
   weaponMastery: ["proficient"],
   expertise: ["proficient", "list"],
@@ -460,6 +517,7 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
       }
       if (feature.state?.zeroHpReaction && !hasPool(feature.state.zeroHpReaction.resource)) errors.push(where + "：找不到反應所需次數資源");
       getActions(feature).forEach(action => {
+        if (action.effect) checkActionEffect(action, feature, classDef, owner === classDef ? features : available, where, errors);
         if ((action.healingDie || action.restoreWith) && (!hasPool(action.resource) || action.state || action.cost
           || (action.restoreWith && (action.healingDie || action.restoreWith === action.resource || !hasPool(action.restoreWith))))) {
           errors.push(where + "：治療與恢復動作需要可用的獨立次數資源");
@@ -579,8 +637,9 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
       // 插入點：DOM ID 與選項、下拉選單 ID 同在職業頁上，不可重複。
       if (feature.mount) claim(persistedIds, feature.mount.id, where, "插入點 ID");
       const partTexts = (feature.parts || []).flatMap(part => [part.text, part.tabletop, part.summary]);
+      const actionTexts = getActions(feature).flatMap(action => (action.presentation?.details || []).map(detail => detail.text));
       const collapsibleTexts = (feature.collapsible || []).map(item => item.text);
-      for (const text of [feature.text, feature.tabletop, feature.summary, feature.attackSummary, feature.afterFeatChoice, feature.select?.text, ...collapsibleTexts, ...partTexts, ...(feature.options || []).flatMap(option => [option.text, option.summary])].filter(Boolean)) {
+      for (const text of [feature.text, feature.tabletop, feature.summary, feature.attackSummary, feature.afterFeatChoice, feature.select?.text, ...collapsibleTexts, ...partTexts, ...actionTexts, ...(feature.options || []).flatMap(option => [option.text, option.summary])].filter(Boolean)) {
         for (const match of text.matchAll(/\{([A-Za-z][A-Za-z0-9]*)\|/g)) {
           if (!valueNames.has(match[1])) errors.push(`${where}：文字引用了不存在的數值 {${match[1]}|…}`);
         }
@@ -625,6 +684,7 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
         if (!valueNames.has(match[1])) errors.push(`${where} 附錄小節 ${part.name}：文字引用了不存在的數值 {${match[1]}|…}`);
       }
       for (const action of part.actions || []) {
+        if (action.effect) errors.push(`${where} 附錄小節 ${part.name}：附錄小節的動作不支援 effect`);
         if (action.source === "invocation" && item.kind !== "invocations") errors.push(`${where} 附錄小節 ${part.name}：source: invocation 只用於 kind: invocations 的附錄`);
         if (action.selectedOptionOnly) errors.push(`${where} 附錄小節 ${part.name}：附錄小節的動作不支援 selectedOptionOnly`);
         claim(persistedIds, action.key, where, "動作 key");

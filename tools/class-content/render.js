@@ -320,6 +320,11 @@ function renderFeature({ feature, owner }, context) {
     // tabletop 可省略只在職業頁顯示的表格（例如荒野形態的野獸形態進程表）。
     const tabletop = feature.tabletop ? renderMarkdown(feature.tabletop, { ...tableOptions, tablesOptional: true }, `${where} tabletop`) : null;
     addBlock(context, feature.id, tabletop === null ? body : appended ? addAppendedPrefix(tabletop, feature, `${where} tabletop`) : tabletop);
+    for (const action of getActions(feature)) {
+      for (const detail of action.presentation?.details || []) {
+        addBlock(context, detail.id, renderMarkdown(detail.text, markdownOptions, `${where} ${detail.id}`));
+      }
+    }
     return "";
   }
   // 先標出單一子職的提示，讓角色卡在載入私人與自創子職後決定是否顯示。
@@ -348,6 +353,7 @@ function checkTabletopBlocks(context, tabletop) {
     feature.id,
     ...(feature.parts || []).map(part => part.id),
     ...getActions(feature).flatMap(action => action.append || []),
+    ...getActions(feature).flatMap(action => (action.presentation?.details || []).map(detail => detail.id)),
     ...(feature.options || [])
       .filter(option => option.actions || feature.changeOn || (feature.actions || []).some(action => action.selectedOptionOnly))
       .map(option => `${classDef.id}-${option.id.slice(feature.id.length + 1)}`)

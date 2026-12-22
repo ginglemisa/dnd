@@ -1,3 +1,50 @@
+// 每個決策有自己的資訊與主鍵。既有控制項可直接傳入，簡單入口只需提供標籤及處理函式。
+let tabletopActionStatusId = 0;
+function createTabletopActionArea({ primary, status, secondary = [], end = false }) {
+  const area = document.createElement("div");
+  area.className = "tabletop-action-resource-control";
+
+  function row(control, details, main) {
+    const line = document.createElement("div");
+    line.className = main ? "tabletop-action-main" : "tabletop-action-alternative";
+    const button = control instanceof HTMLButtonElement ? control : document.createElement("button");
+    if (button !== control) {
+      button.textContent = control.label;
+      button.disabled = Boolean(control.disabled);
+      if (control.ariaLabel) button.setAttribute("aria-label", control.ariaLabel);
+      if (control.run) button.addEventListener("click", () => control.run(button));
+    }
+    button.type = "button";
+    button.classList.remove("tabletop-primary-button");
+    button.classList.add("tabletop-compact-button", main ? "tabletop-action-resource-use" : "tabletop-action-secondary-use");
+    if (main && end) button.classList.add("tabletop-action-end");
+    const parts = (Array.isArray(details) ? details : [details]).filter(Boolean);
+    if (parts.length) {
+      const info = document.createElement("div");
+      info.className = main ? "tabletop-action-resource-status" : "tabletop-action-secondary-status";
+      info.id = "tabletop-action-status-" + ++tabletopActionStatusId;
+      parts.forEach((part, index) => {
+        if (index) info.append(" · ");
+        info.append(part);
+      });
+      button.setAttribute("aria-describedby", [button.getAttribute("aria-describedby"), info.id].filter(Boolean).join(" "));
+      line.append(info);
+    }
+    if (!main && secondary.length > 1) line.prepend(button);
+    else line.append(button);
+    return line;
+  }
+
+  if (secondary.length) {
+    const group = document.createElement("div");
+    group.className = "tabletop-action-secondary";
+    for (const item of secondary) group.append(row(item.button, item.status, false));
+    area.append(group);
+  }
+  area.append(row(primary, status, true));
+  return area;
+}
+
 function createTabletopHintHeading(title, items, list, stateKey, initiallyExpanded, onToggle) {
   const heading = document.createElement("h3");
   heading.className = "tabletop-hint-group__heading";

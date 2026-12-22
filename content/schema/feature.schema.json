@@ -704,6 +704,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["mode", "key"],
+      "dependencies": { "extraResource": ["effect", "resource"], "presentation": ["effect"] },
       "properties": {
         "mode": { "enum": ["action", "bonus", "reaction", "movement"], "description": "動作、附贈、反應或移動。" },
         "key": { "type": "string", "pattern": "^[a-z0-9-]+$", "description": "跑團偏好記住的按鈕 key：不可改名。" },
@@ -728,7 +729,51 @@
           ]
         },
         "level": { "$ref": "#/definitions/level", "description": "按鈕出現的等級；省略時同能力等級。" },
+        "presentation": {
+          "type": "object", "additionalProperties": false, "required": ["group", "label", "note", "useLabel"],
+          "description": "跑團分頁相鄰且同組的動作共用標題。選項顯示短名與副標，展開、常用及管理保留原名。",
+          "properties": {
+            "group": { "type": "string", "pattern": "\\S" },
+            "label": { "type": "string", "pattern": "\\S" },
+            "note": { "type": "string", "pattern": "\\S" },
+            "useLabel": { "type": "string", "pattern": "\\S", "description": "展開後的操作名稱。" },
+            "costNote": { "$ref": "#/definitions/action/properties/label", "description": "無額外消耗時的提示。可用 byLevel，須從按鈕等級開始。有 resource 時依實際消耗顯示。" },
+            "shared": { "const": true, "description": "在組名與操作旁顯示同一個 resource 的共用餘額。" },
+            "details": {
+              "type": "array", "minItems": 1,
+              "description": "取代整項能力的跑團說明，依職業等級逐段顯示。首段等級須與按鈕相同。",
+              "items": {
+                "type": "object", "additionalProperties": false, "required": ["level", "text"],
+                "properties": { "level": { "$ref": "#/definitions/level" }, "text": { "$ref": "#/definitions/text" } }
+              }
+            }
+          }
+        },
         "resource": { "type": "string", "description": "按鈕消耗的資源 key。" },
+        "extraResource": {
+          "type": "object", "additionalProperties": false, "required": ["key", "cost"],
+          "description": "結算時和 resource 一起消耗的另一項職業資源。次數每次只能扣 1，點數可扣 1 到 5。",
+          "properties": {
+            "key": { "$ref": "#/definitions/id" },
+            "cost": { "type": "integer", "minimum": 1, "maximum": 5 }
+          }
+        },
+        "effect": {
+          "type": "object", "additionalProperties": false, "required": ["kind", "ability"],
+          "description": "跑團時擲骰並加上指定屬性調整值。骰式取自職業特性表的進程欄位或固定骰式，擇一填寫。",
+          "oneOf": [{ "required": ["progression"] }, { "required": ["formula"] }],
+          "properties": {
+            "kind": { "enum": ["damage", "healing"] },
+            "progression": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$" },
+            "formula": { "type": "string", "minLength": 3, "description": "固定骰式，例如 2d8。" },
+            "ability": { "enum": ["str", "dex", "con", "int", "wis", "cha"] },
+            "damageType": { "type": "string", "minLength": 1, "maxLength": 32, "pattern": "\\S" },
+            "target": { "enum": ["display", "choice"], "description": "預設只顯示結果。治療可以用 choice 讓玩家選擇自己或其他生物。" }
+          },
+          "if": { "properties": { "kind": { "const": "damage" } } },
+          "then": { "properties": { "target": { "const": "display" } } },
+          "else": { "not": { "required": ["damageType"] } }
+        },
         "healingDie": { "$ref": "#/definitions/dieSize", "description": "每消耗一次資源擲一顆，可一次選多顆治療自己。" },
         "restoreWith": { "$ref": "#/definitions/id", "description": "可另行消耗此資源一次，恢復本動作資源一次。" },
         "cost": { "type": "integer", "minimum": 1, "maximum": 5, "description": "使用能力消耗的點數，省略為 1。" },
