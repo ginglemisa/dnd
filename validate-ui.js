@@ -12801,8 +12801,15 @@ async function verifyUserGrantedSpells(browser, url) {
       ["speak-with-animals", "user-sc-grants01-f1-s1", "子職", "來源：林語法術（林語獵人）", "slot", "", ""],
       ["custom-spell-whisper01", "user-sc-grants01-f1-s2", "子職", "來源：林語法術（林語獵人）", "at-will", "", ""]],
     "fixed spells join the spell list with their source key, tag and cast mode; picks wait for the player");
-    assert.deepEqual(first.controls, [["derived-feat-ranger-level-4-user-pick-spellAbility-1", 4, ""], ["derived-feat-ranger-level-4-user-pick-spell3-1", 11, ""]],
-      "the feat row has an ability pick and a spell pick filtered by ring, class list and school (the custom spell included)");
+    assert.deepEqual(first.controls, [
+      ["derived-feat-background-user-pick-spellAbility-1", 4, ""],
+      ["derived-feat-ranger-level-4-user-pick-spellAbility-1", 4, ""],
+      ["derived-feat-ranger-level-4-user-pick-spell3-1", 11, ""]],
+    "the Sage's Magic Initiate and the ranger feat have separate ability picks, followed by the ranger's filtered spell pick");
+    assert.deepEqual(await page.locator("#derived-feat-background-user-pick-spellAbility-1 option")
+      .evaluateAll(options => options.map(option => [option.value, option.textContent])),
+    [["", "沿用角色卡"], ["int", "智力"], ["wis", "感知"], ["cha", "魅力"]],
+    "Magic Initiate defaults to the sheet ability and offers Intelligence, Wisdom or Charisma");
     // 給的法術（迷蹤步）用不到數字、一環法術還沒選：施法屬性先不出現、不提醒（21.27 補充）。
     assert.deepEqual([first.reminders, first.abilityHidden], [["４級專長的林語者：一環法術尚未選擇。", "林語天賦（林語族）：戲法尚未選擇。"], true],
       "unpicked spells are reminded; the ability waits until a spell needs it");
@@ -12831,7 +12838,7 @@ async function verifyUserGrantedSpells(browser, url) {
         json.__userContentPicks, json["derived-feat-ranger-level-4-user-pick-spellAbility-1"]]; }),
     [["custom-spell-whisper01"], { "user-race-grants01-t1": { spell1: ["druidcraft"] } }, "charm-person", { "user-race-grants01-t1": { spell1: ["druidcraft"] } }, "cha"],
     "share carries the picks and the custom spell a used work names; JSON carries the picks");
-    await page.reload();
+    await reloadAsOwner(page);
     await page.waitForFunction(() => document.getElementById("class")?.value === "ranger" && window.UserContent?.getState());
     const restored = await sheet();
     assert.deepEqual([restored.entries.map(entry => [entry[0], entry[6]]), restored.saved], [[["misty-step", "cha"], ["charm-person", "cha"], ["druidcraft", ""], ["speak-with-animals", ""]],
@@ -13016,7 +13023,7 @@ async function verifyBuiltinInvocationPrereqs(browser, url) {
       [["魔能意志", true, { advantage: ["專注"] }], ["魔鬼視界", true, { darkvision: 120 }]], "only effective built-in invocations give their grants");
     // PDF 不印不生效的祈喚：見 --pdf-only 的職業特性欄案例（PDF 程式延遲載入，這裡不載）。
     await page.evaluate(() => saveAllFields());
-    await page.reload();
+    await reloadAsOwner(page);
     await page.waitForFunction(() => typeof eldritchInvocations !== "undefined" && eldritchInvocations.length === 28 && window.TabletopMode);
     assert.deepEqual(await status("warlock-gaze-of-two-minds"), { checked: true, disabled: false, tag: "先決條件不符・不生效", unavailable: false, effective: false },
       "autosave keeps the ineffective pick");
@@ -13033,13 +13040,19 @@ async function verifyBuiltinInvocationPrereqs(browser, url) {
     await page.evaluate(() => TabletopMode.setPanel("overview"));
     await page.waitForFunction(() => document.body.innerText.includes("深海饋贈：你可在水中呼吸。"));
     assert.match(await panelText(), /游泳 30/, "Gift of the Depths gives a swim speed equal to walking speed");
+    // 法術頁有多筆施法提示時預設收合。斥力魔爆勾選生效後，展開才能看到完整說明。
+    const spellHints = page.locator("#tabletop-spell-rule-summary");
+    const hintToggle = spellHints.getByRole("button", { name: /^施法提示/u, expanded: false });
+    await page.evaluate(() => TabletopMode.setPanel("spells"));
+    await hintToggle.waitFor();
+    assert.doesNotMatch(await spellHints.textContent(), /斥力魔爆/u);
     await page.evaluate(() => TabletopMode.setMode("sheet"));
-    // 法術頁提示：斥力魔爆（勾了而且生效才出現）。
     await openInvocations();
     await pick("warlock-repelling-blast").check();
     await page.keyboard.press("Escape");
     await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("spells"); });
-    await page.waitForFunction(() => document.body.innerText.includes("斥力魔爆："));
+    await hintToggle.click();
+    assert.match(await spellHints.innerText(), /斥力魔爆：所選戲法命中大型或更小生物時，可把它往遠離你的方向推開最多 10 呎。/u);
     await page.evaluate(() => TabletopMode.setMode("sheet"));
   } finally {
     await page.close();

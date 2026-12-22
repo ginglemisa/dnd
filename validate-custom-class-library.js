@@ -319,7 +319,14 @@ const unusedSpell = { ...craftedSpell, spellId: unusedSpellId, nameZh: "亮面�
   const cast = spellcasting => inspect({ version: 2, classes: [{ ...caster, spellcasting: { ...caster.spellcasting, ...spellcasting } }] });
   assert.equal(cast({ progression: "pact" }).path, "classes[0]");
   assert.equal(cast({ list: casterId }).path, "classes[0]");
-  assert.equal(cast({ ability: "dex" }).path, "classes[0]");
+  for (const ability of ["str", "dex", "con", "int", "wis", "cha"]) {
+    const result = cast({ ability });
+    assert.equal(result.status, "ok", ability);
+    assert.equal(result.library.classes[0].spellcasting.ability, ability);
+  }
+  const invalidAbility = cast({ ability: "luck" });
+  assert.equal(invalidAbility.status, "invalid");
+  assert.equal(invalidAbility.path, "classes[0]");
   assert.equal(cast({ prepared: [{ level: 2, value: 3 }] }).path, "classes[0]");
   assert.equal(cast({ prepared: [{ level: 1, value: 3 }, { level: 2, value: 2 }] }).path, "classes[0]");
   assert.equal(cast({ cantrips: [{ level: 1, value: 7 }] }).path, "classes[0]");
