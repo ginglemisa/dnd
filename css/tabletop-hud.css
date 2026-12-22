@@ -1047,7 +1047,7 @@ button.tabletop-hint-row__toggle:focus-visible {
 .tabletop-concentration {
   flex-direction: row;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   gap: 0.45rem;
   margin: 0;
   padding: 0.42rem 0.55rem;
@@ -1101,13 +1101,34 @@ button.tabletop-hint-row__toggle:focus-visible {
 }
 
 .tabletop-concentration__controls button {
+  width: auto;
+  min-width: 0;
   min-height: 44px;
+  margin: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
-.tabletop-concentration__save + .tabletop-concentration__stop {
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  color: var(--text-body);
+.tabletop-concentration:not(.tabletop-concentration--ended) .tabletop-concentration__stop {
+  border: 2px solid var(--accent-strong);
+  background: var(--control-bg);
+  color: var(--accent-strong);
+}
+
+/* 專注摘要可直接擲豁免或停止，施法視窗仍由 AppDialog 處理確認與取消。 */
+@media (max-width: 520px) {
+  .tabletop-concentration__controls {
+    flex-basis: 100%;
+  }
+
+  .tabletop-concentration__controls button {
+    flex: 1 1 7rem;
+  }
+
+  html[data-view-mode="tabletop"] .app-dialog__body:has(> :is(.tabletop-spell-detail, .tabletop-cast-form))
+    + .app-dialog__actions > .app-dialog__button--primary {
+    flex-basis: 100%;
+  }
 }
 
 .tabletop-conditions {
@@ -1399,14 +1420,6 @@ button.tabletop-hint-row__toggle:focus-visible {
 
 #tabletop-panel-actions .tabletop-weapon-attack-card .tabletop-inline-roll {
   min-height: 44px;
-}
-
-#tabletop-panel-actions .tabletop-weapon-controls .tabletop-compact-button[data-weapon-resolution] {
-  min-width: 6em;
-  min-height: 44px;
-  white-space: nowrap;
-  background: var(--accent-gradient);
-  color: var(--on-accent);
 }
 
 .tabletop-weapon-cost {
@@ -1832,14 +1845,55 @@ button.tabletop-hint-row__toggle:focus-visible {
   overflow-wrap: anywhere;
 }
 
-.tabletop-action-options .tabletop-action-description__heading {
-  justify-content: flex-start;
+.tabletop-action-description__heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+}
+
+.tabletop-action-heading-text {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .tabletop-action-description__heading .tabletop-action-favorite {
-  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  align-self: start;
+  width: 44px;
   min-height: 44px;
-  margin-left: auto;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-muted);
+  box-shadow: none;
+}
+
+.tabletop-action-favorite svg {
+  width: 25px;
+  height: 25px;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  fill: none;
+}
+
+.tabletop-action-favorite[aria-pressed="true"] {
+  color: var(--accent-strong);
+}
+
+.tabletop-action-favorite[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+
+@media (hover: hover) {
+  .tabletop-action-description__heading .tabletop-action-favorite:hover {
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+  }
 }
 
 .tabletop-action-ghost {
@@ -1874,6 +1928,45 @@ button.tabletop-hint-row__toggle:focus-visible {
 
 .tabletop-action-option.is-selected {
   box-shadow: inset 3px 0 0 var(--accent);
+}
+
+/* 組名跨過所屬按鈕。展開說明仍緊接選取按鈕的 DOM，視覺上則佔滿整列。 */
+.tabletop-action-section {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: inherit;
+  grid-auto-flow: row dense;
+  gap: inherit;
+  min-width: 0;
+}
+
+.tabletop-action-group {
+  display: contents;
+}
+
+.tabletop-action-group__title {
+  grid-row: 1;
+  align-self: end;
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.tabletop-action-group .tabletop-action-option {
+  grid-row: 2;
+  min-width: 0;
+  min-height: 60px;
+  padding-inline: 0.1rem;
+  overflow-wrap: anywhere;
+}
+
+.tabletop-action-groups .tabletop-action-description {
+  grid-row: 3;
 }
 
 /* 魔法物品能力的剩餘次數接在物品名稱後；次數不夠時按鈕變灰，仍可點開看說明。 */
@@ -1948,19 +2041,72 @@ button.tabletop-hint-row__toggle:focus-visible {
 
 .tabletop-action-resource-control {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.65rem;
   margin-top: 0.8rem;
   padding-top: 0.65rem;
   border-top: 1px solid var(--border);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
-.tabletop-action-resource-status {
+/* 費用、限制及狀態共用一格。主鍵固定在尾欄，資訊增高也貼齊下緣。 */
+.tabletop-action-main,
+.tabletop-action-alternative:only-child {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) min(100%, 8.25rem);
+  gap: 0.65rem;
+  align-items: center;
+}
+
+.tabletop-action-main > button,
+.tabletop-action-alternative:only-child > button {
+  grid-column: -2 / -1;
+  align-self: end;
+  min-width: 0;
+  width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.tabletop-action-secondary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.tabletop-action-alternative {
+  flex: 1 1 max(7.25rem, calc(50% - 0.25rem));
+  min-width: 0;
+}
+
+.tabletop-action-alternative:not(:only-child) {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  text-align: center;
+}
+
+.tabletop-action-secondary-use {
+  min-height: 44px;
+  padding: 0.45rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.tabletop-action-resource-status,
+.tabletop-action-secondary-status {
+  min-width: 0;
   color: var(--text-muted);
   font-size: var(--fs-xs);
   font-weight: 700;
-  line-height: 1.35;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabletop-action-resource-status {
+  font-size: var(--fs-sm);
+  color: var(--text-body);
 }
 
 .tabletop-action-resource-use {
@@ -2011,22 +2157,34 @@ button.tabletop-hint-row__toggle:focus-visible {
   box-shadow: var(--shadow-soft);
 }
 
-.tabletop-action-resource-use:focus-visible {
-  outline: 3px solid var(--focus-ring);
+.tabletop-action-resource-control .tabletop-action-end:not(:disabled) {
+  border: 2px solid var(--accent-strong);
+  color: var(--accent-strong);
+  background: var(--control-bg);
+  box-shadow: none;
+}
+
+.tabletop-action-resource-use:focus-visible,
+.tabletop-action-secondary-use:focus-visible,
+.tabletop-action-favorite:focus-visible {
+  outline: 3px solid var(--accent-strong);
   outline-offset: 2px;
 }
 
-.tabletop-action-resource-use:disabled {
+.tabletop-action-resource-use:disabled,
+.tabletop-action-secondary-use:disabled {
   border-color: var(--border);
   background: var(--disabled-bg);
-  color: var(--disabled-text);
+  color: var(--text-muted);
+  opacity: 1;
   box-shadow: none;
   cursor: not-allowed;
 }
 
 @media (max-width: 520px) {
-  .tabletop-action-resource-control {
-    grid-template-columns: 1fr;
+  .tabletop-action-main,
+  .tabletop-action-alternative:only-child {
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.45rem;
   }
 

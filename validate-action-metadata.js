@@ -9,7 +9,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { loadUserContent } = require("./tools/user-content-scripts");
 const http = require("node:http");
-const { chromium } = require("playwright");
+const { chromium, webkit } = require("playwright");
 require("./tools/regression-legal-notice");
 const { importQuickBuild } = require("./tools/regression-quick-build");
 const { reloadAsOwner, gotoWorkspaceSheet, disableClassPrompts } = require("./tools/regression-workspace");
@@ -1761,17 +1761,19 @@ async function verifyClassTabletopUpdates(page) {
   await setCharacter("bard", 5);
   await page.evaluate(() => TabletopMode.setBuiltInResourceSpent("bard-inspiration", 1, 4));
   await choose("action", "dynamic-bonus-class-r7asqs");
-  await page.getByRole("button", {name:"激勵之源", exact:true}).click();
+  const restoreInspiration = page.getByRole("button", { name: "法術位換激勵（激勵之源）", exact: true });
+  await restoreInspiration.click();
   await page.getByRole("button", {name:"取消", exact:true}).click();
   assert.equal(await page.evaluate(() => TabletopMode.getBuiltInResourceSpent("bard-inspiration")), 1);
-  await page.getByRole("button", {name:"激勵之源", exact:true}).click();
+  await restoreInspiration.click();
   const dialogSelect = page.locator(".app-dialog select");
   await dialogSelect.selectOption({index:1});
   const slotId = await dialogSelect.inputValue();
   await page.getByRole("button", {name:"消耗並恢復", exact:true}).click();
   await page.waitForFunction(() => TabletopMode.getBuiltInResourceSpent("bard-inspiration") === 0);
   assert.equal(await page.locator(`#${slotId}`).isChecked(), true);
-  assert.equal(await page.getByRole("button", {name:"卓越激勵", exact:true}).count(), 0, "卓越激勵 18 級才有");
+  const superiorInspiration = page.getByRole("button", { name: "補至 2 次（卓越激勵）", exact: true });
+  assert.equal(await superiorInspiration.count(), 0, "卓越激勵 18 級才有");
   // 11–20 級：激勵骰 15 級 d12；18 級卓越激勵恢復到 2 次（已有 2 次以上時不能按）。
   await setCharacter("bard", 15);
   await choose("action", "dynamic-bonus-class-r7asqs");
@@ -1783,9 +1785,9 @@ async function verifyClassTabletopUpdates(page) {
   });
   await choose("action", "dynamic-bonus-class-r7asqs");
   assert.match(await page.locator("#tabletop-action-panel-action .tabletop-action-description").innerText(), /卓越激勵[\s\S]*擲先攻時/u, "卓越激勵接在吟遊詩人激勵說明");
-  await page.getByRole("button", {name:"卓越激勵", exact:true}).click();
+  await superiorInspiration.click();
   await page.waitForFunction(() => TabletopMode.getBuiltInResourceSpent("bard-inspiration") === 2);
-  assert.equal(await page.getByRole("button", {name:"卓越激勵", exact:true}).isDisabled(), true, "剩 2 次時不能再按");
+  assert.equal(await superiorInspiration.isDisabled(), true, "剩 2 次時不能再按");
   // 神聖火花：7 級 2d8、13 級 3d8、18 級 4d8。
   for (const [level, dice] of [[7, "2d8"], [12, "2d8"], [13, "3d8"], [18, "4d8"]]) {
     await setCharacter("cleric", level);
@@ -2042,6 +2044,164 @@ async function verifyManualWeaponVisibility(page, url) {
   console.log("Manual secondary weapons: empty equipment, shield, two-handed, main2, partial fields and clearing passed.");
 }
 
+// 一般結算與有精通的單一武器結算在寬畫面靠右，手機上每個結算操作各占滿一列。
+async function checkResolutionButton(button) {
+  const { box, row, width, rem, usesStyle, fits } = await button.evaluate(element => {
+    const container = element.closest(".tabletop-action-resource-control, .tabletop-weapon-footer");
+    return {
+      box: element.getBoundingClientRect().toJSON(), row: container.getBoundingClientRect().toJSON(),
+      width: innerWidth, rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
+      usesStyle: element.classList.contains("tabletop-action-resource-use"),
+      fits: element.scrollWidth <= element.clientWidth + 1 && container.scrollWidth <= container.clientWidth + 1
+    };
+  });
+  assert.ok(usesStyle && fits && box.height >= 46, `resolution uses the ability button style and fits at ${width}px`);
+  assert.ok(Math.abs(box.width - (width <= 520 ? row.width : 8.25 * rem)) < 1, `resolution width at ${width}px`);
+  assert.ok(Math.abs(box.right - row.right) < 1, `resolution aligns right at ${width}px`);
+  return box;
+}
+
+// 操作列的 DOM 和畫面都照「說明、次要操作、主鍵」排列，包括耗盡與啟動後。
+async function checkOperationArea(card, secondaryCount) {
+  const area = card.locator(".tabletop-action-resource-control");
+  const primary = area.locator(".tabletop-action-main > button.tabletop-action-resource-use");
+  await checkResolutionButton(primary);
+  const layout = await area.evaluate(node => {
+    const main = node.querySelector(".tabletop-action-main");
+    const secondary = [...node.querySelectorAll(".tabletop-action-secondary button")];
+    const copy = node.parentElement.querySelector(".tabletop-action-description__copy, .feature-choice-card__body");
+    const rect = node.getBoundingClientRect();
+    return {
+      afterCopy: !!copy && rect.top >= copy.getBoundingClientRect().bottom - 1,
+      mainLast: node.lastElementChild === main && main.lastElementChild.matches("button.tabletop-action-resource-use")
+        && Math.abs(rect.bottom - main.lastElementChild.getBoundingClientRect().bottom) <= 1,
+      linked: [...node.querySelectorAll(".tabletop-action-resource-status, .tabletop-action-secondary-status")]
+        .every(info => info.parentElement.querySelector("button").getAttribute("aria-describedby")?.split(" ").includes(info.id)),
+      secondary: secondary.map(button => button.getBoundingClientRect().toJSON()),
+      mainTop: main.getBoundingClientRect().top
+    };
+  });
+  assert.ok(layout.afterCopy && layout.mainLast, "主鍵固定在說明後的操作區右下角");
+  assert.ok(layout.linked, "費用與限制關聯到同一個操作");
+  assert.equal(layout.secondary.length, secondaryCount);
+  for (const rect of layout.secondary) {
+    assert.ok(rect.height >= 44 && rect.bottom <= layout.mainTop, "次鍵保留觸控高度且在主操作列上方");
+  }
+}
+
+// 從每張說明找按鈕，才能抓出完全沒用到共用元件的舊式入口。子職由目前的內容包提供。
+async function verifyActionCardLayout(page) {
+  await page.setViewportSize({ width: 320, height: 896 });
+  const summary = await page.evaluate(() => {
+    const modes = ["action", "bonus", "movement", "reaction"];
+    const failures = [];
+    let cards = 0, areas = 0, characters = 0;
+    for (const id of Object.keys(classRules)) {
+      const role = { class: id, level: "20", race: "goliath", background: "seeker", hp: "20",
+        str: "18", dex: "16", con: "16", int: "16", wis: "16", cha: "18" };
+      TabletopMode.setMode("sheet");
+      applyStateObject(role);
+      const subclasses = Array.from(document.getElementById("subclass").options, item => item.value).filter(Boolean);
+      for (const subclass of subclasses.length ? subclasses : [""]) {
+        TabletopMode.setMode("sheet");
+        applyStateObject({ ...role, subclass });
+        TabletopMode.setMode("tabletop");
+        TabletopMode.setPanel("actions");
+        characters++;
+        for (const mode of modes) {
+          TabletopActions.setMode(mode, { persist: false });
+          const panel = document.getElementById("tabletop-action-panel-" + mode);
+          if (panel.hidden) continue;
+          panel.querySelector('.tabletop-basic-toggle[aria-expanded="false"]')?.click();
+          // 點開卡片會重繪整個面板，逐次重取。只檢查會展開說明的選項。
+          const options = () => Array.from(panel.querySelectorAll("[data-action-option-key][aria-pressed]"));
+          for (const { dataset } of options()) {
+            const key = dataset.actionOptionKey;
+            const button = options().find(node => node.dataset.actionOptionKey === key);
+            if (!button?.getClientRects().length) continue;
+            const fail = reason => failures.push({ id, subclass, mode, key, reason });
+            button.click();
+            const card = panel.querySelector(".tabletop-action-description");
+            if (!card) { fail("沒有說明"); continue; }
+            cards++;
+            const star = card.querySelector(".tabletop-action-favorite")?.getBoundingClientRect();
+            const heading = card.querySelector(".tabletop-action-description__heading").getBoundingClientRect();
+            if (!star || star.width < 44 || star.height < 44 || Math.abs(star.right - heading.right) > 1) fail("常用星形位置或尺寸");
+            const copy = card.querySelector(".tabletop-action-description__copy").getBoundingClientRect();
+            for (const control of card.querySelectorAll("button")) {
+              if (control.closest(".tabletop-action-resource-control")) continue;
+              if (!control.matches(".tabletop-action-favorite, .tabletop-dice-expression, .spell-version__tab, .spell-readonly-reference")) {
+                fail("操作未分類 " + control.className);
+              }
+            }
+            for (const area of card.querySelectorAll(".tabletop-action-resource-control")) {
+              areas++;
+              const rect = area.getBoundingClientRect();
+              const primary = area.querySelector(".tabletop-action-main > .tabletop-action-resource-use");
+              const box = primary?.getBoundingClientRect();
+              if (!box || rect.top < copy.bottom - 1 || Math.abs(box.bottom - rect.bottom) > 1 || box.height < 46
+                || Math.abs(rect.width - box.width) > 1 || area.scrollWidth > area.clientWidth + 1
+                || primary.scrollWidth > primary.clientWidth + 1) fail("主鍵未在文末滿寬或內容溢出");
+            }
+          }
+        }
+      }
+    }
+    return { cards, areas, characters, failures };
+  });
+  assert.deepEqual(summary.failures, []);
+  assert.ok(summary.characters && summary.cards && summary.areas, "說明卡檢查不可為空");
+  console.log(`320px：${summary.characters} 組角色，${summary.cards} 張說明，${summary.areas} 個操作區。`);
+}
+
+async function verifyOperationArea(browser, url) {
+  const page = await browser.newPage({ reducedMotion: "reduce" });
+  const errors = [];
+  page.on("pageerror", error => errors.push(String(error)));
+  const panel = page.locator("#tabletop-action-panel-bonus");
+  const card = panel.locator(".tabletop-action-description");
+  const open = async (id, level, key) => {
+    await page.evaluate(({ id, level }) => {
+      applyStateObject({ class: id, level: String(level), cha: "18", hp: "12", race: "human", background: "soldier" });
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("actions");
+      TabletopActions.setMode("bonus");
+    }, { id, level });
+    await panel.locator(`[data-action-option-key="${key}"]`).click();
+  };
+  const checkWidths = async count => {
+    for (const width of [320, 520, 521, 720]) {
+      await page.setViewportSize({ width, height: 844 });
+      await checkOperationArea(card, count);
+    }
+  };
+  try {
+    await gotoWorkspaceSheet(page, url);
+    const secondary = card.locator(".tabletop-action-secondary button");
+    for (const [level, count] of [[1, 0], [5, 1], [18, 2]]) {
+      await open("bard", level, "dynamic-bonus-class-r7asqs");
+      assert.deepEqual(await secondary.allInnerTexts(), ["法術位換激勵", "補至 2 次"].slice(0, count));
+      await checkWidths(count);
+    }
+    await page.evaluate(() => TabletopMode.setBuiltInResourceSpent("bard-inspiration", 4, 4));
+    await card.locator(".tabletop-action-resource-use:disabled").waitFor();
+    assert.equal(await secondary.last().isEnabled(), true, "耗盡仍可恢復，主鍵不由恢復鍵取代");
+    assert.equal(await card.locator(".tabletop-action-resource-status").innerText(), "消耗 1 次激勵 · 剩 0／4 次（已用完）");
+    assert.equal(await card.locator(".tabletop-action-secondary-status").last().innerText(), "擲先攻時使用");
+    await checkWidths(2);
+    await open("barbarian", 5, "dynamic-bonus-barbarian-3te1cj");
+    await checkWidths(0);
+    await card.getByRole("button", { name: "進入狂暴", exact: true }).click();
+    await page.getByRole("alertdialog", { name: "進入狂暴？" }).getByRole("button", { name: "進入狂暴", exact: true }).click();
+    await card.getByRole("button", { name: "結束狂暴", exact: true }).waitFor();
+    await checkWidths(0);
+    await verifyActionCardLayout(page);
+    assert.deepEqual(errors, [], "操作區瀏覽器錯誤");
+  } finally {
+    await page.close();
+  }
+}
+
 async function verifySharedActionResolution(browser, url) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await addUserLibraryHelper(page);
@@ -2095,11 +2255,15 @@ async function verifySharedActionResolution(browser, url) {
     };
     await equip("匕首");
     assert.deepEqual(await weaponButtons.allTextContents(), ["攻擊結算"]);
+    await checkResolutionButton(weaponButtons);
     await weaponButtons.click();
     await rolls.getByText(/^武器攻擊命中$/u).first().waitFor();
     await closeRoll();
     await equip("短矛");
     assert.deepEqual(await weaponButtons.allTextContents(), ["近戰結算", "投擲結算"]);
+    const melee = await checkResolutionButton(weaponButtons.first());
+    const thrown = await checkResolutionButton(weaponButtons.last());
+    assert.ok(thrown.top >= melee.bottom, "melee and thrown each have a full row on a phone");
     for (const [text, mode, die] of [["近戰", "近戰", "1d8"], ["投擲", "遠程", "1d6"]]) {
       await weaponButtons.filter({ hasText: text }).click();
       await rolls.getByText(new RegExp(mode + "武器攻擊命中", "u")).first().waitFor();
@@ -2113,12 +2277,30 @@ async function verifySharedActionResolution(browser, url) {
     const basics = page.locator("#tabletop-basic-toggle");
     if (await basics.getAttribute("aria-expanded") !== "true") await basics.click();
     await choose("grapple");
-    await panel.locator('[data-action-resolution="grapple"]').click();
+    const resolve = panel.locator('[data-action-resolution="grapple"]');
+    assert.equal(await resolve.innerText(), "結算");
+    assert.equal(await panel.locator(".tabletop-action-resource-status").count(), 0, "no empty cost label");
+    const viewport = page.viewportSize();
+    for (const width of [320, 520, 521, 720, 1280]) {
+      await page.setViewportSize({ width, height: viewport.height });
+      await checkResolutionButton(resolve);
+    }
+    await page.setViewportSize(viewport);
+    await resolve.click();
     const grapple = page.getByRole("dialog", { name: "擒抱" });
     assert.match(await grapple.innerText(), /力量／敏捷豁免.*由目標選擇屬性.*DC 14/u);
     await grapple.getByRole("button", { name: "完成" }).click();
+    await choose("shove");
+    const shove = panel.locator('[data-action-resolution="shove"]');
+    await checkResolutionButton(shove);
+    await shove.click();
+    const push = page.getByRole("dialog", { name: "推撞" });
+    assert.match(await push.innerText(), /將目標推開 5 呎，或使其倒地/u);
+    await push.getByRole("button", { name: "完成" }).click();
     await choose("unarmed");
-    await panel.locator('[data-action-resolution="unarmed"]').click();
+    const unarmed = panel.locator('[data-action-resolution="unarmed"]');
+    await checkResolutionButton(unarmed);
+    await unarmed.click();
     await rolls.getByText(/徒手攻擊命中/u).first().waitFor();
     assert.match(await rolls.innerText(), /鈍擊/u);
     await closeRoll();
@@ -2526,18 +2708,15 @@ async function verifyEquipmentLoadout(browser, url) {
     await mainCard.getByText("精通：失衡", { exact: true }).waitFor();
     assert.equal(await mainCard.getByText("—", { exact: true }).count(), 0, "an empty note has no placeholder");
     const viewport = page.viewportSize();
-    let compactWidth;
-    for (const width of [320, 360, 414, 720]) {
+    for (const width of [320, 360, 414, 520, 521, 720, 1280]) {
       await page.setViewportSize({ width, height: viewport.height });
       const mastery = await mainCard.locator(".tabletop-weapon-mastery").boundingBox();
-      const resolve = await mainCard.locator("[data-weapon-resolution]").boundingBox();
-      const fontSize = await mainCard.locator("[data-weapon-resolution]").evaluate(button => parseFloat(getComputedStyle(button).fontSize));
-      assert.ok(Math.abs(resolve.width - 6 * fontSize) < 1 && resolve.height >= 44, "four-character attack button has room for padding and a usable touch target");
-      assert.ok(mastery.y < resolve.y + resolve.height && resolve.y < mastery.y + mastery.height, `mastery and attack share a row at ${width}px`);
-      const footer = await mainCard.locator(".tabletop-weapon-footer").boundingBox();
-      compactWidth ??= resolve.width;
-      assert.ok(resolve.width <= 96 && Math.abs(resolve.width - compactWidth) < 1, "inline attack stays compact");
-      assert.ok(Math.abs(resolve.x + resolve.width - footer.x - footer.width) < 1, "inline attack aligns right");
+      const resolve = await checkResolutionButton(mainCard.locator("[data-weapon-resolution]"));
+      if (width <= 520) {
+        assert.ok(resolve.top >= mastery.y + mastery.height, `attack follows mastery at ${width}px`);
+      } else {
+        assert.ok(mastery.y < resolve.bottom && resolve.top < mastery.y + mastery.height, `mastery and attack share a row at ${width}px`);
+      }
     }
     await page.setViewportSize(viewport);
     const longNote = "較長的武器備註".repeat(30);
@@ -5271,9 +5450,16 @@ async function verifyFavoriteActions(browser, url) {
     const quickFavorite = page.locator("#tabletop-action-panel-action .tabletop-action-favorite");
     await page.keyboard.press("Tab");
     assert.equal(await quickFavorite.evaluate(item => item === document.activeElement), true);
-    assert.equal(await quickFavorite.innerText(), "加入常用");
+    const checkStar = async pressed => {
+      await quickFavorite.and(page.locator(`[aria-pressed="${pressed}"]`)).waitFor();
+      assert.equal(await quickFavorite.getAttribute("aria-label"), pressed ? "從常用移除「攻擊」" : "加入常用「攻擊」");
+      const rect = await quickFavorite.boundingBox();
+      assert.ok(rect.width >= 44 && rect.height >= 44, "常用星號保留完整觸控區");
+      assert.equal(await quickFavorite.locator("svg path").evaluate(path => getComputedStyle(path).fill !== "none"), pressed);
+    };
+    await checkStar(false);
     await page.keyboard.press("Enter");
-    await quickFavorite.filter({ hasText: "從常用移除" }).waitFor();
+    await checkStar(true);
     assert.equal(await quickFavorite.evaluate(item => item === document.activeElement), true);
     assert.deepEqual(await page.evaluate(() => TabletopMode.getTabletopActionPreferences().favorites), [attack]);
     await tab(page, "favorites").click();
@@ -5501,7 +5687,7 @@ async function verifyMergedActionUi(browser, url) {
     const attackRule = page.locator('#tabletop-basic-options [data-action-option-key="attack"]');
     await attackRule.click();
     const detail = page.locator("#tabletop-action-panel-action .tabletop-action-description");
-    assert.deepEqual(await detail.locator(".tabletop-action-description__heading > :is(strong, .tabletop-source-tag)").allInnerTexts(), ["攻擊", "規則"]);
+    assert.deepEqual(await detail.locator(".tabletop-action-heading-text > :is(strong, .tabletop-source-tag)").allInnerTexts(), ["攻擊", "規則"]);
     const attackCopy = detail.locator(".tabletop-action-description__copy");
     assert.ok((await attackCopy.innerText()).startsWith("使用一個「動作」，對範圍內的目標發動攻擊。"));
     assert.deepEqual(await attackCopy.locator("dl > :is(dt, dd)").allInnerTexts(), [
@@ -7979,6 +8165,8 @@ async function verifyUserFeatDice(browser, url) {
     assert.match(await description("bonus").innerText(), /DC 13。/u, "DC names become 8 + proficiency + modifier");
     const roll = description("bonus").locator(".tabletop-user-dice__roll");
     assert.equal(await roll.textContent(), "擲骰：1d8+3");
+    assert.equal(await roll.evaluate(button => button.matches(".tabletop-action-main > .tabletop-action-resource-use")), true);
+    await checkOperationArea(description("bonus"), 0);
     await roll.click();
     await page.evaluate(() => { document.getElementById("wis").value = "18"; document.getElementById("wis").dispatchEvent(new Event("input", { bubbles: true })); });
     await roll.click();
@@ -8476,6 +8664,11 @@ async function verifyUserClassOptionsTabletop(browser, url) {
     await card.waitFor();
     assert.equal(await free.count(), 0, "Arcane Apotheosis requires active Innate Sorcery");
     assert.equal(await page.evaluate(() => TabletopMode.startState("sorcerer-innate-sorcery").ok), true);
+    await free.waitFor();
+    assert.equal(await card.locator(".tabletop-action-resource-use").innerText(), "花 2 點使用");
+    await checkOperationArea(card, 1);
+    await page.setViewportSize({ width: 360, height: 844 });
+    await checkOperationArea(card, 1);
     await free.click();
     await dialog.getByRole("button", { name: "免消耗使用" }).click();
     await page.waitForFunction(() => window.__classOptionRolls.length === 3);
@@ -9440,6 +9633,7 @@ async function verifyRageStateLifecycle(browser, url) {
     await verifyStateBenefits(page);
     await verifyLinkedStateCosts(page);
     await verifyStateGrantsForActions(page);
+    await verifyClassActionEffects(page);
     assert.deepEqual(errors, []);
   } finally {
     await page.close();
@@ -9717,13 +9911,130 @@ async function verifyStateGrantsForActions(page) {
   assert.ok((await manual()).includes("invisible"), "失能只結束能力提供的隱形");
 }
 
+async function verifyClassActionEffects(page) {
+  // 虛構的術士能力同時消耗次數和術法點，骰式跟著職業等級改變。
+  const charges = "test-lens";
+  const points = "sorcerer-sorcery-points";
+  await page.evaluate(({ charges, points }) => {
+    const rules = classRules.sorcerer;
+    rules.progression.testDie = { byLevel: { 2: 4, 5: 6 }, format: "2d{}" };
+    rules.features.push({ id: charges, name: "試驗透鏡", level: 2,
+      resource: { key: charges, uses: 2, recover: { long: "all" } },
+      actions: [
+        { key: "test-mend", label: "修補光束", mode: "action", resource: charges, extraResource: { key: points, cost: 2 },
+          effect: { kind: "healing", progression: "testDie", ability: "cha", target: "choice" } },
+        { key: "test-ray", label: "散射光束", mode: "action",
+          effect: { kind: "damage", formula: "3d4", ability: "cha", damageType: "光耀" } },
+        { key: "test-lens-glow", label: "透鏡（微光）", mode: "bonus",
+          effect: { kind: "healing", formula: "1d4", ability: "cha", target: "choice" },
+          presentation: { group: "微光", label: "修補", note: "餘光", useLabel: "選擇目標", costNote: "不消耗透鏡次數" } },
+        { key: "test-lens-focus", label: "透鏡（聚光修補）", mode: "bonus", resource: charges,
+          effect: { kind: "healing", formula: "2d4", ability: "cha", target: "choice" },
+          presentation: { group: "聚光", label: "修補", note: "回復", useLabel: "聚光修補", shared: true,
+            details: [{ id: "test-lens-focus:detail:0", level: 2 }, { id: "test-lens-focus:detail:1", level: 6 }] } },
+        { key: "test-lens-flash", label: "透鏡（聚光閃擊）", mode: "bonus", resource: charges,
+          effect: { kind: "damage", formula: "2d4", ability: "cha", damageType: "光耀" },
+          presentation: { group: "聚光", label: "閃擊", note: "光耀", useLabel: "聚光閃擊", shared: true } }
+      ] });
+    Object.assign(classTabletopText.sorcerer.tabletop, {
+      [charges]: "透鏡測試", "test-lens-focus:detail:0": "聚焦光束", "test-lens-focus:detail:1": "強化光束"
+    });
+    markClassContentChanged();
+    applyStateObject({ class: "sorcerer", level: "5", cha: "14", con: "14", hp: "7", "auto-calculate-key-stats-toggle": true });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("actions");
+    TabletopActions.setMode("action");
+    DiceRoller.setEnabled(false);
+  }, { charges, points });
+  const panel = page.locator("#tabletop-action-panel-action");
+  const spent = () => page.evaluate(([key, points]) => [TabletopMode.getBuiltInResourceSpent(key),
+    TabletopMode.getBuiltInResourceSpent(points), TabletopMode.getLifeStatus().currentHp], [charges, points]);
+  const setPoints = n => page.evaluate(([key, n]) => TabletopMode.setBuiltInResourceSpent(key, n, 5), [points, n]);
+  await panel.locator('[data-action-option-key="test-mend"]').click();
+  const use = panel.locator(".tabletop-action-resource-use");
+  const manual = async () => {
+    await use.click();
+    const dialog = page.getByRole("dialog", { name: "使用修補光束" });
+    assert.match(await dialog.innerText(), /1 次試驗透鏡.*2 點術法點/);
+    await dialog.locator("select").selectOption("self");
+    await dialog.getByRole("button", { name: "使用能力" }).click();
+    const total = page.getByRole("dialog", { name: "修補光束" });
+    assert.match(await total.innerText(), /2d6\+2/);
+    await total.getByLabel("手動擲骰總值").fill("8");
+    return total;
+  };
+  await (await manual()).getByRole("button", { name: "取消" }).click();
+  assert.deepEqual(await spent(), [0, 0, 7]);
+  const stale = await manual();
+  await setPoints(1);
+  await stale.getByRole("button", { name: "確定" }).click();
+  assert.deepEqual(await spent(), [0, 1, 7]);
+  await (await manual()).getByRole("button", { name: "確定" }).click();
+  await page.getByRole("dialog", { name: "修補光束" }).getByRole("button", { name: "完成" }).click();
+  assert.deepEqual(await spent(), [1, 3, 15]);
+  await setPoints(4);
+  await panel.getByText(/術法點不足/).waitFor();
+  assert.ok(await use.isDisabled());
+  await page.evaluate(() => DiceRoller.setEnabled(true));
+  await panel.locator('[data-action-option-key="test-ray"]').click();
+  await panel.locator('[data-action-resolution="test-ray"]').click();
+  await page.locator("#dice-roller-close").click();
+  const roll = await page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1"))[0]);
+  assert.equal(roll.expression, "3d4+2");
+  assert.match(roll.label, /散射光束.*光耀/);
+  assert.deepEqual(await spent(), [1, 4, 15]);
+
+  // 同名短標靠分組與副標辨識。常用、排序與隱藏仍針對個別入口。
+  await page.evaluate(() => TabletopActions.setMode("bonus"));
+  const bonus = page.locator("#tabletop-action-panel-bonus");
+  const option = key => bonus.locator(`[data-action-option-key="test-lens-${key}"]`);
+  const description = bonus.locator(".tabletop-action-description");
+  const groups = bonus.locator(".tabletop-action-group");
+  const keys = locator => locator.locator('[data-action-option-key^="test-lens-"]').evaluateAll(nodes =>
+    nodes.map(node => node.dataset.actionOptionKey));
+  const shared = groups.filter({ has: page.locator('[data-action-option-key="test-lens-focus"]') });
+  assert.deepEqual(await keys(shared), ["test-lens-focus", "test-lens-flash"]);
+  assert.match(await shared.locator(".tabletop-action-group__title").innerText(), /聚光.*共用 1／2 次/u);
+  assert.deepEqual(await option("glow").locator("span").allInnerTexts(), ["修補", "餘光"]);
+  assert.deepEqual(await option("focus").locator("span").allInnerTexts(), ["修補", "回復"]);
+  assert.match(await option("focus").getAttribute("aria-label"), /聚光.*修補.*回復/u);
+  await option("glow").click();
+  assert.equal(await description.locator("[data-action-resolution]").innerText(), "選擇目標");
+  assert.equal(await description.locator(".tabletop-action-resource-status").innerText(), "不消耗透鏡次數");
+  await option("focus").click();
+  assert.match(await description.innerText(), /透鏡（聚光修補）[\s\S]*聚焦光束/u);
+  assert.doesNotMatch(await description.innerText(), /強化光束|透鏡測試/u);
+  assert.equal(await description.locator(".tabletop-action-resource-use").innerText(), "聚光修補");
+  await description.locator(".tabletop-action-favorite").click();
+  await page.locator("#tabletop-action-tab-favorites").click();
+  const favorite = page.locator('#tabletop-action-panel-favorites [data-action-option-key="official:bonus:test-lens-focus"]');
+  assert.deepEqual(await favorite.locator("span").allInnerTexts(), ["透鏡（聚光修補）", "附贈"]);
+  await page.evaluate(() => {
+    TabletopMode.setTabletopActionOrder({ bonus: ["official:bonus:test-lens-flash", "official:bonus:test-lens-glow", "official:bonus:test-lens-focus"] });
+    TabletopActions.setMode("bonus");
+  });
+  assert.deepEqual(await keys(bonus), ["test-lens-flash", "test-lens-glow", "test-lens-focus"]);
+  await page.evaluate(() => TabletopMode.setTabletopActionHidden("official:bonus:test-lens-flash", true));
+  await option("flash").waitFor({ state: "detached" });
+  assert.deepEqual(await keys(bonus), ["test-lens-glow", "test-lens-focus"]);
+  assert.deepEqual(await keys(shared), ["test-lens-focus"]);
+  assert.deepEqual(await spent(), [1, 4, 15]);
+}
+
 async function main() {
   verifyFeatContent();
   verifyUserDiceTemplates();
   verifyUserGrantShapes();
   const root = __dirname;
   const server = http.createServer((req, res) => {
-    const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
+    const address = new URL(req.url, "http://localhost");
+    const pathname = decodeURIComponent(address.pathname);
+    // 角色首頁會清除站主參數。新增或切換角色的站內導覽也要以站主身分載入。
+    if ((pathname === "/" || pathname === "/index.html") && address.searchParams.get("analytics") !== "owner") {
+      address.searchParams.set("analytics", "owner");
+      res.writeHead(302, { Location: address.pathname + address.search }).end();
+      return;
+    }
     const file = path.resolve(root, `.${pathname === "/" ? "/index.html" : pathname}`);
     if (!file.startsWith(root + path.sep)) { res.writeHead(403).end(); return; }
     fs.readFile(file, (error, data) => {
@@ -9735,13 +10046,31 @@ async function main() {
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   let browser;
   try {
-    browser = await chromium.launch({headless:true, ...(process.env.DND_BROWSER_CHANNEL ? {channel:process.env.DND_BROWSER_CHANNEL} : {})});
+    browser = process.argv.includes("--webkit") ? await webkit.launch({ headless: true })
+      : await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const page = await browser.newPage();
     await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
     const errors = []; page.on("pageerror", error => errors.push(String(error)));
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
     await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => !!window.ActionPanel && !!window.TabletopMode);
+    if (process.argv.includes("--resolution-only")) {
+      await verifySharedActionResolution(browser, url);
+      await verifyManualWeaponVisibility(page, url);
+      await verifyEquipmentLoadout(browser, url);
+      assert.deepEqual(errors, [], "browser runtime errors");
+      console.log("Action and weapon resolution checks passed.");
+      return;
+    }
+    await verifyOperationArea(browser, url);
+    if (process.argv.includes("--operation-area-only")) {
+      await verifyFavoriteActions(browser, url);
+      await verifyUserFeatDice(browser, url);
+      await verifyUserClassOptionsTabletop(browser, url);
+      assert.deepEqual(errors, [], "browser runtime errors");
+      console.log("Operation areas: leveling, state changes, favorites, dice and metamagic passed.");
+      return;
+    }
     await verifySrdSubclassTabletop(browser, url);
     await verifyFavoriteActions(browser, url);
     if (process.argv.includes("--class-actions-only")) {

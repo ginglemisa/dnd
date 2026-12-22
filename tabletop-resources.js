@@ -363,6 +363,41 @@
     return input;
   }
 
+  function healingHpBlocker(dice) {
+    if (dice.hp === null || !(dice.maximumHp > 0)) return "請先設定目前 HP 與最大 HP。";
+    return dice.hp >= dice.maximumHp ? "生命值已全滿。" : "";
+  }
+
+  // 說明區和開啟視窗都讀當下可用的物品與骰池。確認時仍需核對原本選中的物品。
+  function getFeatHealingContext({ kind, item, poolKey }) {
+    const { TabletopMode: mode, Inventory: inventory } = globalScope;
+    if (kind === "kit") {
+      const manualKit = inventory.isTextOnly();
+      const supply = !manualKit && inventory.entries().find(entry => entry.itemId === item && !entry.magic && inventory.getUses(entry)?.left);
+      const uses = supply && inventory.getUses(supply);
+      const reason = !manualKit && !supply ? `物品欄中沒有可用的${item}。` : "";
+      const cost = manualKit ? `自行扣除${item} 1 次` : uses ? `消耗${item} 1 次 · 這件剩 ${uses.left}／${uses.max}` : "";
+      const status = cost ? `${cost} · 目標自行扣除 1 顆生命骰` : "";
+      return { manualKit, supply, uses, reason, status };
+    }
+    const dice = mode.getHitDiceContext();
+    const hpBlocker = healingHpBlocker(dice);
+    if (kind === "pool") {
+      const pool = globalScope.TabletopActions.getActionResourceState({ resourceKey: poolKey });
+      const reason = hpBlocker || (pool?.remaining ? "" : "骰池已用盡。");
+      const status = pool ? `${pool.label} · 剩 ${pool.remaining}／${pool.maximum} 顆 · 選擇用量` : "";
+      return { dice, pool, reason, status };
+    }
+    const available = dice.entries.filter(entry => entry.remaining > 0);
+    const reason = hpBlocker || (available.length ? "" : "生命骰已用盡。");
+    return { dice, available, reason, status: `消耗 1 顆生命骰 · 剩 ${dice.remaining} 顆` };
+  }
+
+  function getFeatHealingStatus({ featHealing }) {
+    const { reason, status } = getFeatHealingContext(featHealing);
+    return { status: [status, reason].filter(Boolean).join(" · "), disabled: Boolean(reason) };
+  }
+
   // 專長共用擲骰和實體骰輸入。自身生命骰沿用原本的職業扣用流程，目標的生命骰由對方管理。
   async function requestFeatHealing({ label, featHealing }, trigger) {
     const { kind, featId, item, poolKey } = featHealing;
@@ -377,19 +412,9 @@
       } else dialog.notify(message, { tone: "warning" });
       return false;
     };
-    const pool = () => globalScope.TabletopActions.getActionResourceState({ resourceKey: poolKey });
-    const kit = () => inventory.entries().find(entry => entry.itemId === item && !entry.magic && inventory.getUses(entry)?.left);
     const target = kind === "kit";
-    const manualKit = target && inventory.isTextOnly();
-    const supply = target && !manualKit && kit();
-    const dice = mode.getHitDiceContext();
-    const available = dice.entries.filter(entry => entry.remaining > 0);
-    const checkHp = current => {
-      if (target) return true;
-      if (current.hp === null || !(current.maximumHp > 0)) return warn("請先設定目前 HP 與最大 HP。");
-      return current.hp < current.maximumHp || warn("生命值已全滿。");
-    };
-    if (!checkHp(dice)) return;
+    const { reason, manualKit, supply, uses, dice, available, pool } = getFeatHealingContext(featHealing);
+    if (reason) return warn(reason);
     const content = createElement("div", "tabletop-rest-dialog");
     const note = text => content.append(createElement("p", "", text));
     const field = createElement("label", "app-dialog__number-field");
@@ -397,18 +422,15 @@
     choice.dataset.stateTransient = "true";
     if (!target) note(`目前 HP ${dice.hp}/${dice.maximumHp}，確認後自動扣骰並恢復 HP。`);
     if (target) {
-      if (!manualKit && !supply) return warn(`物品欄中沒有可用的${item}。`);
-      note(manualKit ? `請自行扣除${item} 1 次。` : `${item}剩 ${inventory.getUses(supply).left} 次，確認後扣 1 次。`);
+      note(manualKit ? `請自行扣除${item} 1 次。` : `${item}剩 ${uses.left} 次，確認後扣 1 次。`);
       note("請先確認對方願意消耗 1 顆生命骰。由對方記錄生命骰和 HP。");
       field.append("目標的生命骰");
       for (const die of [4, 6, 8, 10, 12, 20]) choice.add(new Option("D" + die, String(die)));
     } else if (kind === "pool") {
-      const remaining = pool()?.remaining;
-      if (!remaining) return warn("骰池已用盡。");
+      const remaining = pool.remaining;
       field.append(`使用顆數（剩 ${remaining} 顆）`);
       for (let count = 1; count <= remaining; count++) choice.add(new Option(count + "d" + featHealing.die, String(count)));
     } else {
-      if (!available.length) return warn("生命骰已用盡。");
       field.append("消耗 1 顆生命骰，僅計骰面點數");
       for (const entry of available) choice.add(new Option(`${entry.name} D${entry.die}（剩 ${entry.remaining} 顆）`, entry.classId));
     }
@@ -421,9 +443,10 @@
       title: label, content, trigger, cancelLabel: "取消", confirmLabel: manual ? "套用" : "確認擲骰",
       async resolveConfirm() {
         if (!globalScope.hasSelectedFeat(featId)) return warn("專長已變更，請重新開啟。");
-        const current = mode.getHitDiceContext();
-        if (!checkHp(current)) return false;
-        const entry = current.entries.find(row => row.classId === choice.value);
+        const current = getFeatHealingContext(featHealing);
+        const hpBlocker = !target && healingHpBlocker(current.dice);
+        if (hpBlocker) return warn(hpBlocker);
+        const entry = current.dice?.entries.find(row => row.classId === choice.value);
         const count = kind === "pool" ? Number(choice.value) : 1;
         const die = target ? Number(choice.value) : featHealing.die || entry?.die;
         const amount = manual ? Number(manual.value) : null;
@@ -432,9 +455,9 @@
           const spent = mode.spendHitDice({ classId: choice.value, dieOnly: true, manualHealing: amount });
           return spent.ok || warn(spent.reason);
         }
-        const resource = !target && pool();
+        const resource = current.pool;
         if (target) {
-          if (manualKit !== inventory.isTextOnly() || (!manualKit && kit()?.uid !== supply.uid)) return warn("物品已變更，請重新開啟。");
+          if (manualKit !== current.manualKit || (!manualKit && current.supply?.uid !== supply.uid)) return warn("物品已變更，請重新開啟。");
         } else if (!resource || count > resource.remaining) return warn("骰池剩餘數量不足。");
         const total = amount ?? roller.rollExpression(`${count}d${die}`, { label, notify: false })?.total;
         if (!Number.isSafeInteger(total)) return warn("無法擲骰，請再試一次。");
@@ -893,10 +916,11 @@
   // 跑團資源頁的生命骰列（C4）：每個職業一列（沒開兼職或只有一個職業時一列，和以前一樣）。
   function createHitDiceRows() {
     const context = globalScope.TabletopMode.getHitDiceContext();
-    return context.entries.map((entry, index) => createHitDiceRow(entry, context.multiple, index === 0, context.maximize));
+    return context.entries.map((entry, index) => createHitDiceRow(entry, context, index === 0));
   }
 
-  function createHitDiceRow(entry, multiple, first, maximize) {
+  function createHitDiceRow(entry, context, first) {
+    const { multiple, maximize } = context;
     const current = entry.remaining;
     const maximum = entry.level;
     const hitDieSize = entry.die;
@@ -906,14 +930,13 @@
     // 兩個以上職業時每一列寫是哪個職業的（只有一個職業時文字和以前一樣）。
     const owner = multiple ? entry.name : "";
     const heading = row.querySelector(".tabletop-resource-row__copy h4");
-    const rollHitDie = createElement("button", "tabletop-inline-roll");
+    const reason = healingHpBlocker(context) || (current <= 0 ? "生命骰已用盡。"
+      : !maximize && !globalScope.DiceRoller?.isEnabled?.() ? "請先開啟擲骰功能。" : "");
+    const rollHitDie = createElement("button", "", "用 1 顆回血");
     rollHitDie.type = "button";
-    rollHitDie.disabled = !maximize && !globalScope.DiceRoller?.isEnabled?.();
+    rollHitDie.disabled = Boolean(reason);
     const dieLabel = `${owner ? owner + "的" : ""}生命骰 D${hitDieSize}`;
-    rollHitDie.setAttribute("aria-label", maximize ? `用 1 顆${dieLabel}，取最大值` : `擲${dieLabel}`);
-    const hitDieSizeLabel = createElement("span", "hit-die-size", `D${hitDieSize}`);
-    hitDieSizeLabel.setAttribute("aria-hidden", "true");
-    rollHitDie.append(hitDieSizeLabel);
+    rollHitDie.setAttribute("aria-label", `用 1 顆回血，消耗${dieLabel}${maximize ? "，取最大值" : ""}`);
     rollHitDie.addEventListener("click", () => {
       const context = globalScope.TabletopMode.getHitDiceContext();
       if (context.hp !== null && context.maximumHp > 0 && context.hp >= context.maximumHp) {
@@ -926,21 +949,14 @@
         { tone: result.ok ? "success" : "warning" }
       );
     });
-    const heal = createElement(
-      "button",
-      "tabletop-inline-roll tabletop-inline-roll--plain",
-      "💗"
-    );
+    const heal = createElement("button", "", "連續回血");
     heal.type = "button";
-    heal.disabled = !maximize && !globalScope.DiceRoller?.isEnabled?.();
-    heal.setAttribute("aria-label", owner ? `消耗${owner}的生命骰恢復生命值` : "消耗生命骰恢復生命值");
+    heal.disabled = Boolean(reason);
+    heal.setAttribute("aria-label", `連續回血，確認後逐顆消耗${dieLabel}`);
     heal.setAttribute("aria-haspopup", "dialog");
     heading?.replaceChildren(
       createElement("span", "", owner ? `生命骰（${owner}）` : "生命骰"),
-      document.createTextNode(" "),
-      rollHitDie,
-      document.createTextNode(" "),
-      heal
+      document.createTextNode(` D${hitDieSize}`)
     );
     controls.classList.add("tabletop-resource-stepper");
     const stepper = createElement("div", "tabletop-number-stepper");
@@ -1001,7 +1017,7 @@
       let ending = "生命骰用盡，祝好運！";
       if (result.hp >= maximumHp) ending = "生命值已完全恢復！";
       else if (owner && result.remaining > 0) {
-        ending = `${owner}的生命骰用完了，HP 還沒全滿。其他職業還有 ${result.remaining} 顆生命骰，可以按那一列的 💗 繼續恢復。`;
+        ending = `${owner}的生命骰用完了，HP 還沒全滿。其他職業還有 ${result.remaining} 顆生命骰，可以按那一列的「連續回血」繼續恢復。`;
       }
       const content = createElement("p", "", [...result.records, "", ending].join("\n"));
       await globalScope.AppDialog?.showContent?.({
@@ -1016,7 +1032,12 @@
     increase.addEventListener("click", () => setValue(current + 1));
     stepper.append(decrease, output, increase);
     controls.append(stepper);
-    row.appendChild(createResourceMeter(current, maximum));
+    const area = globalScope.createTabletopActionArea({
+      primary: rollHitDie,
+      status: reason || (maximize ? "每顆取最大值" : `恢復 ${entry.expression} HP`),
+      secondary: [{ button: heal, status: owner ? `只用${owner}的生命骰` : "HP 回滿或生命骰用完即停" }]
+    });
+    row.append(createResourceMeter(current, maximum), area);
     return row;
   }
 
@@ -1129,7 +1150,9 @@
 
   function renderBuiltInResources() {
     if (!elements.restResources || !elements.characterResources) return;
-    const focusedRest = document.activeElement?.dataset?.rest;
+    const focused = document.activeElement;
+    const focusedRest = focused?.dataset?.rest;
+    const hitDiceKey = focused?.closest("#tabletop-rest-resources [data-resource-key]")?.dataset.resourceKey;
     const restRows = [];
     const inspiration = createHeroicInspirationRow();
     const hitDice = createHitDiceRows();
@@ -1173,6 +1196,15 @@
     elements.restResources.replaceChildren(...restRows);
     elements.characterResources.replaceChildren(...rows);
     if (focusedRest) elements.restResources.querySelector(`[data-rest="${focusedRest}"]`)?.focus({ preventScroll: true });
+    if (hitDiceKey) {
+      const row = restRows.find(item => item.dataset.resourceKey === hitDiceKey);
+      const next = Array.from(row?.querySelectorAll("button") || []).find(button =>
+        button.getAttribute("aria-label") === focused.getAttribute("aria-label"));
+      if (next?.disabled) {
+        row.tabIndex = -1;
+        row.focus({ preventScroll: true });
+      } else next?.focus({ preventScroll: true });
+    }
   }
 
   function announce(message) {
@@ -1451,6 +1483,7 @@
     elements.customForm.addEventListener("submit", handleCustomResourceSubmit);
     document.addEventListener("change", scheduleRender);
     globalScope.addEventListener("tabletopstatechange", scheduleRender);
+    globalScope.addEventListener("dicerollmodechange", scheduleRender);
     globalScope.addEventListener("spellmanagementchange", scheduleRender);
     globalScope.addEventListener("modechange", scheduleRender);
     globalScope.addEventListener("tabletop-panelchange", event => {
@@ -1471,6 +1504,7 @@
   }
 
   globalScope.TabletopResources = Object.freeze({
+    getFeatHealingStatus,
     requestFeatHealing,
     renderSpellSlots,
     setCanonicalCheckbox,

@@ -37,10 +37,6 @@
     return control;
   }
 
-  function primaryButton(label, handler, disabled = false) {
-    return button(label, handler, disabled, "tabletop-compact-button tabletop-primary-button");
-  }
-
   function tag(text, className = "") {
     return el("span", text, `druid-tag${className ? ` ${className}` : ""}`);
   }
@@ -676,7 +672,7 @@
 
   // 「可用選項」只列沒有攻擊檢定的野獸動作（多重攻擊、蛛網、墨雲等）；攻擊只在上方的攻擊卡出現一次。按鈕名稱是動作名稱，來源小字是形態名稱（5e）。
   // 動作 key（druid-beast-<key>-<id>）與偏好 key（official:<mode>:…）不變，隱藏偏好照常生效。
-  // 「解除荒野形態」（druid-end-wild-shape）不再列出（5e）：解除在總覽卡、其他分頁的狀態列與「荒野形態」說明的第一行；舊的隱藏偏好留著不影響。
+  // 「解除荒野形態」（druid-end-wild-shape）不再列出（5e）：解除在總覽卡、其他分頁的狀態列與「荒野形態」說明末端；舊的隱藏偏好留著不影響。
   function getActionOptions(mode) {
     const beast = shapeForm(), options = [];
     const active = api().getActiveTransformation();
@@ -696,12 +692,52 @@
     return options.map(option => ({ ...option, preferenceKey: `official:${mode}:${option.key}` }));
   }
 
-  // 「荒野形態」等選項的控制列：放在說明上方（標題下第一行），主按鈕＋次數；變形中是「解除形態｜更換形態｜剩 2／3」。
+  // 變形與大地之援共用荒野形態次數；召喚另可選法術位，次數用完仍能開啟選擇。
+  function druidActionArea(c, operation, overview = false) {
+    const beast = form();
+    const shifted = operation === "shape" && Boolean(beast || api().getDruidMissingFormKey?.());
+    const companion = operation === "companion";
+    const blocked = c.incapacitated || (companion ? Boolean(beast) : !c.remaining);
+    const status = el("span", "消耗 1 次荒野形態 · ");
+    status.append(usagePips(c));
+    const secondary = [];
+    if (companion) status.append(el("br"), spellSlotChoices(c).some(item => !item.disabled) ? "或消耗 1 個法術位" : "目前沒有可用法術位");
+    let warning = "";
+    if (c.incapacitated) warning = "失能時無法使用此能力。";
+    else if (companion && beast) warning = c.rules.beastSpells ? "請先解除荒野形態。" : "荒野形態期間不能施法。";
+    else if (!companion && !c.remaining) warning = "荒野形態已用完：短休恢復 1 次，長休全部恢復。";
+    if (warning) status.append(el("br"), el("span", warning, "druid-card__warning"));
+
+    // 行動頁變形中只提供更換與解除，恢復入口仍留在總覽和資源頁。
+    if (!companion && !c.remaining && (overview || !shifted)) {
+      if (c.level >= 5) secondary.push({
+        button: button("野性復甦", trigger => openOperation("resurge-shape", trigger), c.incapacitated),
+        status: "每回合 1 次，1 個法術位換 1 次荒野形態"
+      });
+      if (overview && c.rules.archdruid) secondary.push({
+        button: button("常青荒野形態", trigger => openOperation("evergreen", trigger), c.incapacitated),
+        status: "擲先攻時恢復 1 次"
+      });
+    }
+    if (shifted) {
+      secondary.push({ button: button("更換形態", openShape, blocked), status });
+      if (overview && beast) secondary.push({ button: button("資料卡", showBeastCard) });
+      return globalScope.createTabletopActionArea({
+        primary: button("解除形態", trigger => openOperation("end", trigger)),
+        status: "確認解除後不退還次數", secondary, end: true
+      });
+    }
+    if (overview) secondary.push({ button: button(`已知形態 ${visibleKnownForms(c).length}／${c.rules.known}`, openKnown) });
+    const label = companion ? "召喚夥伴" : operation === "aid" ? "使用大地之援" : "變形";
+    const primary = button(label, trigger => openOperation(operation, trigger), blocked);
+    if (companion) primary.setAttribute("aria-label", `${label}（${labels.companion}）`);
+    return globalScope.createTabletopActionArea({ primary, status, secondary });
+  }
+
   function appendActionControl(target, option) {
     if (option.transformationId) {
       const c = api().getTransformationContext(option.transformationId);
-      if (c) target.append(primaryButton(c.active ? "更換形態" : "變身",
-        trigger => globalScope.Transformation.open(option.transformationId, trigger), !c.known.length || !c.resource.enough || c.incapacitated));
+      if (c) target.append(globalScope.Transformation.createActionArea(c));
       return;
     }
     if (option.beastActionId) {
@@ -710,28 +746,8 @@
       if (action) appendBeastAction(target, beast, action);
       return;
     }
-    const c = context();
-    const row = el("div", "", "druid-button-row druid-action-control");
-    const copy = target.querySelector(".tabletop-action-description__copy");
-    const place = () => (copy ? copy.before(row) : target.append(row));
-    const requiresWild = ["shape", "aid"].includes(option.druidOperation);
-    if (option.druidOperation === "shape" && (form() || api().getDruidMissingFormKey?.())) {
-      row.append(primaryButton("解除形態", trigger => openOperation("end", trigger)),
-        button("更換形態", trigger => openShape(trigger), !c.remaining || c.incapacitated), usagePips(c));
-      place();
-      return;
-    }
-    const blocked = requiresWild && (!c.remaining || c.incapacitated)
-      || option.druidOperation === "companion" && (Boolean(form()) || c.incapacitated);
-    const label = option.druidOperation === "shape" ? "變形" : labels[option.druidOperation];
-    row.append(primaryButton(label, trigger => openOperation(option.druidOperation, trigger), blocked));
-    if (requiresWild && c.remaining === 0 && c.level >= 5) row.append(button("野性復甦：恢復次數", trigger => openOperation("resurge-shape", trigger), c.incapacitated));
-    if (requiresWild || option.druidOperation === "companion") row.append(usagePips(c));
-    place();
-    if (option.druidOperation === "companion") {
-      if (form() && !c.rules.beastSpells) target.append(el("p", "荒野形態期間不能施法。"));
-      appendCompanionSpell(target);
-    }
+    target.append(druidActionArea(context(), option.druidOperation));
+    if (option.druidOperation === "companion") appendCompanionSpell(target);
   }
 
   // 荒野夥伴施放的是尋獲魔寵：按鈕下方附法術說明，不必另外開視窗查。
@@ -848,7 +864,7 @@
       title.append(document.createTextNode(nameOf(beast.key)), el("span", `${beast.size_type}${row?.cr !== undefined ? `・CR ${row.cr}` : ""}`, "druid-card__type"));
     } else title.textContent = missingKey ? "找不到的自創生物" : "原形";
     heading.append(el("span", "荒野形態", "tabletop-eyebrow"), title);
-    head.append(heading, usagePips(c));
+    head.append(heading);
     mount.append(head);
     const castText = c.rules.beastSpells ? "可施法（材料標價或會消耗的除外）" : "不能施法（專注照常維持）";
     if (beast) {
@@ -868,20 +884,7 @@
     } else {
       mount.append(el("p", `附贈動作變成已知的野獸：最長 ${c.rules.hours} 小時，獲得 ${api().getDruidTemporaryHpGain?.(c.level) ?? c.level} 點臨時 HP。`, "druid-card__note"));
     }
-    if (c.incapacitated) mount.append(el("p", "失能時無法使用荒野形態。", "druid-card__warning"));
-    else if (!c.remaining) mount.append(el("p", "荒野形態已用完：短休恢復 1 次，長休全部恢復。", "druid-card__warning"));
-    const actions = el("div", "", "druid-card__actions");
-    if (beast || missingKey) {
-      actions.append(primaryButton("解除形態", trigger => openOperation("end", trigger)),
-        button("更換形態", trigger => openShape(trigger), !c.remaining || c.incapacitated));
-      if (beast) actions.append(button("資料卡", showBeastCard));
-    } else {
-      actions.append(primaryButton("變形", trigger => openShape(trigger), !c.remaining || c.incapacitated),
-        button(`已知形態 ${visibleKnownForms(c).length}／${c.rules.known}`, trigger => openKnown(trigger)));
-    }
-    if (!c.remaining && c.level >= 5) actions.append(button("野性復甦", trigger => openOperation("resurge-shape", trigger), c.incapacitated));
-    if (!c.remaining && c.rules.archdruid) actions.append(button("常青荒野形態", trigger => openOperation("evergreen", trigger), c.incapacitated));
-    mount.append(actions);
+    mount.append(druidActionArea(c, "shape", true));
     if (c.druid.companion) {
       const companion = el("div", "", "druid-card__companion");
       companion.append(el("span", "荒野夥伴已召喚・精類・長休後消失"), button("移除夥伴", trigger => openOperation("end-companion", trigger)));

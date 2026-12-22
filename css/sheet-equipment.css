@@ -3746,14 +3746,14 @@ button.inventory-arrange-done {
   font-size: var(--fs-sm);
 }
 
-/* 持有區的互動列（裝備、檢定、使用次數、飲用、投擲、卷軸）：按鈕在左欄，說明或標籤在右欄；第二顆按鈕放右欄、與左欄同寬。 */
+/* 角色卡的互動列沿用左鍵右文，跑團的使用操作交由共用元件排版。 */
 .inventory-item-actions {
   display: grid;
   gap: 0.6rem;
   margin: 0 0 0.85rem;
 }
 
-.inventory-action-row {
+.inventory-action-row:where(:not(.tabletop-action-resource-control)) {
   display: grid;
   grid-template-columns: var(--inventory-holding-left) minmax(0, 1fr);
   gap: 0.35rem 0.75rem;
@@ -3773,7 +3773,7 @@ button.inventory-arrange-done {
   display: contents;
 }
 
-.inventory-action-button {
+.inventory-action-button:where(:not(.tabletop-compact-button)) {
   grid-column: 1;
   grid-row: 1;
   width: 100%;
@@ -3837,7 +3837,7 @@ button.inventory-arrange-done {
 /* 極窄時左右欄改上下排。 */
 @media (max-width: 339px) {
   .inventory-holding__row,
-  .inventory-action-row {
+  .inventory-action-row:where(:not(.tabletop-action-resource-control)) {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -3861,6 +3861,44 @@ button.inventory-arrange-done {
   .inventory-charge-row .inventory-action-button {
     grid-column: 1;
     grid-row: auto;
+  }
+}
+
+/* 同調、穿戴與充能修正仍為並列工具，依 DOM 順序放在各自的說明下方。 */
+:where(html[data-view-mode="tabletop"]) .inventory-item-actions .inventory-action-row:where(:not(.tabletop-action-resource-control)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+:where(html[data-view-mode="tabletop"]) .inventory-item-actions .inventory-action-row__text {
+  grid-area: auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+:where(html[data-view-mode="tabletop"]) .inventory-item-actions .inventory-action-row__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+:where(html[data-view-mode="tabletop"]) .inventory-action-row__buttons .inventory-action-button {
+  width: auto;
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+:where(html[data-view-mode="tabletop"]) .inventory-charge-row .inventory-stepper {
+  max-width: min(100%, var(--inventory-holding-left));
+}
+
+@media (max-width: 520px) {
+  :where(html[data-view-mode="tabletop"]) .inventory-action-row__buttons .inventory-action-button {
+    flex: 1 1 7rem;
   }
 }
 

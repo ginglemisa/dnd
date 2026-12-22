@@ -9,6 +9,29 @@ const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
 const { gotoWorkspaceSheet, reloadAsOwner } = require("./tools/regression-workspace");
 
+async function checkFormActionArea(card, name, { end = false, disabled = false } = {}) {
+  const main = card.locator(".tabletop-action-main").getByRole("button", { name, exact: true });
+  await main.waitFor();
+  assert.equal(await card.locator(".tabletop-action-resource-use").count(), 1, "one primary button per area");
+  const result = await main.evaluate(button => {
+    const area = button.closest(".tabletop-action-resource-control");
+    const row = button.closest(".tabletop-action-main");
+    const box = button.getBoundingClientRect();
+    const bounds = area.getBoundingClientRect();
+    const copy = area.parentElement.querySelector(".tabletop-action-description__copy");
+    const info = row.querySelector(".tabletop-action-resource-status");
+    return {
+      end: button.classList.contains("tabletop-action-end"), disabled: button.disabled,
+      described: Boolean(info?.innerText && button.getAttribute("aria-describedby")?.split(" ").includes(info.id)),
+      afterCopy: !copy || copy.nextElementSibling === area, mainLast: row === area.lastElementChild,
+      fits: area.scrollWidth <= area.clientWidth + 1 && button.scrollWidth <= button.clientWidth + 1,
+      aligned: Math.abs(box.right - bounds.right) < 1 && box.height >= 46 &&
+        (innerWidth > 520 || Math.abs(box.width - bounds.width) < 1)
+    };
+  });
+  assert.deepEqual(result, { end, disabled, described: true, afterCopy: true, mainLast: true, fits: true, aligned: true }, name);
+}
+
 async function exportRoleJson(page) {
   await page.locator("#utility-menu-toggle").click();
   await page.locator("#export-json-btn").click();
@@ -432,7 +455,12 @@ async function checkHighLevelDruid(page) {
   assert.match(await row.innerText(), /大德魯伊[\s\S]*自然術者/u);
   assert.equal(await row.getByRole("button", { name: "擲先攻：常青荒野形態" }).isDisabled(), false);
   await page.evaluate(() => TabletopMode.setPanel("overview"));
-  await page.locator("#tabletop-druid-overview").getByRole("button", { name: "常青荒野形態", exact: true }).click();
+  const exhausted = page.locator("#tabletop-druid-overview");
+  const evergreen = exhausted.locator(".tabletop-action-secondary").getByRole("button", { name: "常青荒野形態", exact: true });
+  await evergreen.waitFor();
+  await checkFormActionArea(exhausted, "變形", { disabled: true });
+  assert.match(await exhausted.locator(".tabletop-action-main").innerText(), /荒野形態已用完/u);
+  await evergreen.click();
   await page.getByRole("dialog").getByRole("button", { name: "恢復 1 次", exact: true }).click();
   await page.waitForFunction(() => TabletopMode.getDruidContext().remaining === 1);
   await page.evaluate(() => {
@@ -1267,6 +1295,8 @@ async function checkTransformations(browser, baseUrl) {
     });
 
     const card = page.locator("#tabletop-transformation-overview").getByText("天界化身", { exact: true }).locator("..");
+    await checkFormActionArea(card, "變身", { disabled: true });
+    assert.match(await card.locator(".tabletop-action-main").innerText(), /新增已知形態/u);
     await card.getByRole("button", { name: "已知形態 0／4" }).click();
     const knownCount = page.getByRole("dialog", { name: "天界化身・已知形態", exact: true }).locator(".app-dialog__header .dialog-header-note");
     assert.equal(await knownCount.innerText(), "已選 0／4");
@@ -1285,6 +1315,8 @@ async function checkTransformations(browser, baseUrl) {
     await shape.getByLabel("其他物品").selectOption("wear");
     await shape.getByRole("button", { name: "變身", exact: true }).click();
     await card.getByText("羽蛇", { exact: true }).waitFor();
+    await checkFormActionArea(card, "解除形態", { end: true });
+    assert.match(await card.locator(".tabletop-action-secondary").innerText(), /消耗化身次數 1 次/u);
     assert.deepEqual(await page.evaluate(id => [
       TabletopMode.getShapeForm()?.key, TabletopMode.getBuiltInResourceSpent(id + "-r"),
       TabletopMode.getCastingBlocker().id, getDruidWildShapeMaxCr(8).maxCr
@@ -1618,7 +1650,7 @@ async function main() {
     await overview.getByText("原形", { exact: true }).waitFor();
     assert.match(await overview.innerText(), /荒野形態[\s\S]*原形[\s\S]*剩 3／3/u, "status card shows the original form and remaining uses");
     assert.deepEqual([await overview.locator(".druid-uses__box").count(), await overview.locator(".druid-uses__box.is-used").count()], [3, 0], "uses are boxes, checked means spent");
-    assert.equal(await overview.locator(".tabletop-primary-button").count(), 1, "one primary button per area");
+    await checkFormActionArea(overview, "變形");
     await overview.getByRole("button", { name: "變形", exact: true }).click();
     const dialog = page.getByRole("dialog");
     assert.match(await dialog.innerText(), /還沒有可用的已知形態/u, "no known forms is explained inside the shape dialog");
@@ -1675,6 +1707,7 @@ async function main() {
     await page.click("#tabletop-action-tab-bonus");
     await page.locator('[data-action-option-key="dynamic-bonus-class-3u4zp1"]').click();
     const shapeDescription = page.locator("#tabletop-action-panel-bonus .tabletop-action-description");
+    await checkFormActionArea(shapeDescription, "變形");
     assert.equal(await shapeDescription.locator("ul").count(), 2, "shape rules have two real bullet lists");
     assert.equal(await shapeDescription.locator("li").count(), 9, "four Wild Shape usage rules and five transformation rules");
     assert.doesNotMatch(await shapeDescription.innerText(), /最大挑戰等級|建議選擇：|查看其他動物/);
@@ -1688,6 +1721,8 @@ async function main() {
     await page.waitForFunction(() => TabletopMode.getDruidForm()?.key === "wolf");
     const actionStrip = page.locator("#tabletop-druid-actions");
     await actionStrip.waitFor();
+    await checkFormActionArea(shapeDescription, "解除形態", { end: true });
+    assert.match(await shapeDescription.locator(".tabletop-action-secondary").innerText(), /消耗 1 次荒野形態[\s\S]*剩 2／3/u);
     assert.match(await actionStrip.innerText(), /荒野形態・狼[\s\S]*剩 2／3/u, "other tabs show a one-line status strip with the same label as the card");
     assert.deepEqual(await actionStrip.getByRole("button").allInnerTexts(), ["解除形態"], "the strip uses the same button label as the status card");
     await weaponRules.getByText("受訓善戰").waitFor({ state: "detached" });
@@ -1729,9 +1764,9 @@ async function main() {
     assert.deepEqual(abilityMarks, [true, true, true, false, false, false], "only strength, dexterity and constitution are green");
     // 狀態卡在下一個動畫影格才重畫，切回總覽後要等它更新。
     await page.locator("#tabletop-druid-overview.is-shaped").waitFor({ timeout: 3000 });
-    assert.match(await overview.innerText(), /荒野形態[\s\S]*狼\s*中型野獸・CR 1\/4[\s\S]*剩 2／3[\s\S]*最長 4 小時・不能施法（專注照常維持）[\s\S]*群攻：若狼至少有一名盟友位於某生物 5 呎內/u, "status card: name, CR, uses, limits and the traits written once");
+    assert.match(await overview.innerText(), /荒野形態[\s\S]*狼\s*中型野獸・CR 1\/4[\s\S]*最長 4 小時・不能施法（專注照常維持）[\s\S]*群攻：若狼至少有一名盟友位於某生物 5 呎內[\s\S]*剩 2／3/u, "status card: name, CR, limits, traits and remaining uses at the controls");
     assert.doesNotMatch(await overview.innerText(), /臨時 HP|荒野形態中/u, "no duplicated temporary HP tag");
-    assert.equal(await overview.locator(".tabletop-primary-button").allInnerTexts().then(list => list.join()), "解除形態");
+    await checkFormActionArea(overview, "解除形態", { end: true });
     await overview.getByRole("button", { name: "資料卡", exact: true }).click();
     await dialog.locator(".beast-card").getByText(/Wolf/).waitFor();
     assert.equal(await dialog.locator(".beast-card .spell-version__tab").count(), 0, "beast data shows the bestiary's SRD card only");
@@ -1772,13 +1807,13 @@ async function main() {
     });
     await page.click("#tabletop-action-tab-action");
     await page.locator('[data-action-option-key="druid-beast-giant_spider-web"]').click();
-    const web = page.locator("#tabletop-action-panel-action .tabletop-action-description");
-    assert.match(await web.innerText(), /敏捷豁免：\s*DC 13[\s\S]*充能 5–6/u);
-    await web.getByRole("checkbox", { name: "蛛網已使用" }).check();
+    const actionDetail = page.locator("#tabletop-action-panel-action .tabletop-action-description");
+    assert.match(await actionDetail.innerText(), /敏捷豁免：\s*DC 13[\s\S]*充能 5–6/u);
+    await actionDetail.getByRole("checkbox", { name: "蛛網已使用" }).check();
     await page.waitForFunction(() => TabletopMode.collectState().druid.beastUsed.includes("giant_spider:web"));
-    await web.getByRole("button", { name: /擲蛛網充能/u }).click();
+    await actionDetail.getByRole("button", { name: /擲蛛網充能/u }).click();
     assert.equal(await page.evaluate(() => window.__druidRolls.at(-1)), "蛛網充能（5–6 成功）");
-    await web.getByRole("checkbox", { name: "蛛網已使用" }).uncheck();
+    await actionDetail.getByRole("checkbox", { name: "蛛網已使用" }).uncheck();
     await page.waitForFunction(() => !TabletopMode.collectState().druid.beastUsed.includes("giant_spider:web"));
     assert.equal(await page.locator('[data-action-option-key^="druid-beast-giant_spider-attack"]').count(), 0);
     await page.evaluate(() => {
@@ -1787,7 +1822,27 @@ async function main() {
       DiceRoller.setEnabled(false);
     });
     await page.click("#tabletop-action-tab-action");
+    await page.locator('#tabletop-action-panel-action [data-action-option-key="dynamic-action-class-lands-aid"]').click();
+    await checkFormActionArea(actionDetail, "使用大地之援", { disabled: true });
+    assert.match(await actionDetail.locator(".tabletop-action-secondary").innerText(), /野性復甦/u);
     await page.getByRole("button", { name: "荒野夥伴", exact: false }).first().click();
+    const summon = "召喚夥伴（荒野夥伴）";
+    await checkFormActionArea(actionDetail, summon);
+    const companionButton = actionDetail.getByRole("button", { name: summon, exact: true });
+    assert.equal(await companionButton.innerText(), "召喚夥伴");
+    const desktop = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await checkFormActionArea(actionDetail, summon);
+    const payment = actionDetail.locator(".tabletop-action-resource-status");
+    assert.match(await payment.innerText(), /消耗 1 次荒野形態[\s\S]*剩 0／3\s*\n或消耗 1 個法術位$/u);
+    assert.equal(await payment.evaluate(info => {
+      const line = document.createRange();
+      line.selectNodeContents(info.querySelector("br").nextSibling);
+      return line.getClientRects().length;
+    }), 1, "the alternative payment fits on one line at 390px");
+    await page.setViewportSize(desktop);
+    assert.equal(await actionDetail.locator(".tabletop-action-resource-control + .druid-companion-spell").count(), 1,
+      "Wild Companion is usable before the spell appendix, even when Wild Shape is depleted");
     const companionSpell = page.locator(".tabletop-action-description:visible .druid-companion-spell");
     assert.match(await companionSpell.locator(".druid-companion-spell__title").innerText(), /尋獲魔寵\s*Find Familiar/, "wild companion action names the spell");
     assert.match(await companionSpell.innerText(), /心靈連結/, "wild companion action shows the spell text");
@@ -1805,7 +1860,7 @@ async function main() {
     await companionSpell.locator(".spell-version__attribution").waitFor();
     assert.match(await companionSpell.locator(".spell-version__srd:visible").innerText(), /1小時或儀式[\s\S]*天界生物、精類或邪魔/, "SRD version stays the original spell text");
     await companionSpell.locator('.spell-version__tab[data-spell-version="site"]').click();
-    await page.locator(".tabletop-action-description:visible").getByRole("button", { name: "荒野夥伴", exact: true }).click();
+    await companionButton.click();
     await dialog.getByLabel("消耗方式").selectOption("slot");
     await dialog.getByRole("button", { name: "召喚荒野夥伴" }).click();
     assert.equal(await page.evaluate(() => TabletopMode.collectState().druid.companion), true);
@@ -1964,6 +2019,7 @@ async function main() {
     if (process.env.DND_SCREENSHOT_DIR) await page.screenshot({ path: path.join(process.env.DND_SCREENSHOT_DIR, "druid-mobile.png") });
     // 變形中從「更換形態」視窗的「管理已知形態」進入。
     await page.evaluate(() => { TabletopMode.setPanel("overview"); window.scrollTo(0, 0); });
+    await checkFormActionArea(overview, "解除形態", { end: true });
     await page.locator("#tabletop-druid-overview").getByRole("button", { name: "更換形態", exact: true }).click();
     await dialog.getByRole("button", { name: "管理已知形態", exact: true }).click();
     // The count stays visible while the list scrolls and turns red above the limit.

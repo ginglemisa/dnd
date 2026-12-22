@@ -544,7 +544,7 @@
       });
     }, `施展${label}`);
     cast.disabled = !access.allowed;
-    const row = actionRow(scrollAccessText(access, spell, scroll), cast);
+    const row = itemUseRow(scrollAccessText(access, spell, scroll), cast);
     row.querySelector(".inventory-action-row__text").prepend(spellLink(spell), "｜");
     return row;
   }
@@ -585,7 +585,7 @@
           });
         }, `從${label}施放${name}`);
         cast.disabled = Boolean(blocked);
-        const row = actionRow(itemSpell ? `${spells.getItemSpellSummary(itemSpell, { withItem: false })}${blocked}` : blocked, cast);
+        const row = itemUseRow(itemSpell ? `${spells.getItemSpellSummary(itemSpell, { withItem: false })}${blocked}` : blocked, cast);
         row.dataset.itemSpell = action.id;
         row.querySelector(".inventory-action-row__text").prepend(spell ? spellLink(spell) : name, "｜");
         return [row];
@@ -622,7 +622,7 @@
         : "無法儲存這次變更。物品原有的法術與次數都沒有改變。", { tone: "warning" });
       else document.querySelector('[data-variant="inventory-item"] .app-dialog__close')?.focus({ preventScroll: true });
     });
-    const row = actionRow([summary, state.blocked].filter(Boolean).join("。"), stored.missing ? null : read, cast);
+    const row = itemUseRow([summary, state.blocked].filter(Boolean).join("。"), cast, stored.missing ? null : read);
     row.dataset.itemSpell = "stored-spell";
     if (share) return row;
     const group = el("div");
@@ -645,6 +645,18 @@
     if (ariaLabel) control.setAttribute("aria-label", ariaLabel);
     control.addEventListener("click", () => onClick(control));
     return control;
+  }
+
+  // 跑團使用物品與能力共用操作區。角色卡、僅供查閱的儲法與持有設定保留原控制項。
+  function itemUseRow(text, primary, read = null) {
+    if (!primary || globalScope.TabletopMode?.getMode() !== "tabletop") return actionRow(text, read, primary);
+    const row = globalScope.createTabletopActionArea({
+      primary,
+      status: text && el("p", "inventory-action-row__text", text),
+      secondary: read ? [{ button: read }] : []
+    });
+    row.classList.add("inventory-action-row");
+    return row;
   }
 
   function actionRow(text, ...controls) {
@@ -872,14 +884,18 @@
         globalScope.DiceRoller?.roll?.({ count: 1, sides: 20, modifier, includeModifier: true, label: `${label}（${abilityLabel}檢定）` });
       }, `擲${label}的${abilityLabel}檢定`);
       const tags = [proficient ? "含熟練加值" : "未熟練", actions.check.advantage ? "有優勢" : ""].filter(Boolean).join("・");
-      const row = actionRow("", roll);
-      row.querySelector(".inventory-action-row__buttons").appendChild(el("span", "inventory-action-tag", tags));
-      rows.push(row);
+      if (globalScope.TabletopMode?.getMode() === "tabletop") {
+        rows.push(itemUseRow(tags, roll));
+      } else {
+        const row = actionRow("", roll);
+        row.querySelector(".inventory-action-row__buttons").appendChild(el("span", "inventory-action-tag", tags));
+        rows.push(row);
+      }
     }
     const uses = api().getUses(entry);
     if (uses) {
       const spare = entry.quantity - 1;
-      rows.push(actionRow(`這件剩 ${uses.left}/${uses.max} 次${spare > 0 ? `，另有 ${spare} 件全新` : ""}。`,
+      rows.push(itemUseRow(`這件剩 ${uses.left}/${uses.max} 次${spare > 0 ? `，另有 ${spare} 件全新` : ""}。`,
         actionButton("使用 1 次", () => {
           const used = api().consume(entry.uid, { charge: true });
           if (!used) return;
@@ -889,14 +905,14 @@
         }, `使用 1 次${label}`)));
     }
     if (actions.heal) {
-      rows.push(actionRow(`飲用後回復 ${actions.heal} 生命值。`, actionButton("飲用", () => {
+      rows.push(itemUseRow(`飲用後回復 ${actions.heal} 生命值。`, actionButton("飲用", () => {
         const used = drinkPotion(entry, actions.heal);
         if (used) ctx.afterUse(used);
       }, `飲用${label}`)));
     }
     if (actions.thrown) {
       const dc = 8 + abilityModifier("dex") + proficiencyBonus();
-      rows.push(actionRow(`目標 DC ${dc} 敏捷豁免，失敗受到 ${actions.thrown.damage} ${actions.thrown.damageType}傷害${actions.thrown.note ? `（${actions.thrown.note}）` : ""}。`,
+      rows.push(itemUseRow(`目標 DC ${dc} 敏捷豁免，失敗受到 ${actions.thrown.damage} ${actions.thrown.damageType}傷害${actions.thrown.note ? `（${actions.thrown.note}）` : ""}。`,
         actionButton("投擲", () => {
           const used = throwItem(entry, actions.thrown, dc);
           if (used) ctx.afterUse(used);
@@ -909,7 +925,7 @@
         globalScope.AppDialog.notify(`已塗抹${label}，${used.removed ? `${label}已用完` : quantityText(entry, used.quantity)}。`, { tone: "info" });
         ctx.afterUse(used);
       }, `塗抹${label}`);
-      rows.push(actionRow(`命中時額外 ${actions.coating.damage} ${actions.coating.damageType}傷害。`, coat));
+      rows.push(itemUseRow(`命中時額外 ${actions.coating.damage} ${actions.coating.damageType}傷害。`, coat));
     }
     const scrollRow = actions.scroll ? buildScrollRow(entry, actions.scroll, ctx) : null;
     if (scrollRow) rows.push(scrollRow);
@@ -917,7 +933,7 @@
     if (magicRule?.consumable && !actions.heal && !scrollRow) {
       const heal = entry.magic ? globalScope.MagicItemCatalog.getHeal(entry.magic.id, api().getMagicSelection(entry)) : null;
       if (heal) {
-        rows.push(actionRow(`飲用後回復 ${heal} 生命值。`, actionButton("飲用", () => {
+        rows.push(itemUseRow(`飲用後回復 ${heal} 生命值。`, actionButton("飲用", () => {
           const used = drinkPotion(entry, heal.replace(/\s+/gu, ""));
           if (used) ctx.afterUse(used);
         }, `飲用${label}`)));
@@ -930,7 +946,7 @@
         }, `使用${label}`);
         // ×0 的彈藥沒有東西可用。
         use.disabled = entry.quantity < 1;
-        rows.push(actionRow("", use));
+        rows.push(itemUseRow("", use));
       }
     }
     const wearRow = entry.magic && magicRule ? buildWearAttunementRow(entry, magicRule, label, ctx) : null;

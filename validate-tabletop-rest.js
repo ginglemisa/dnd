@@ -892,6 +892,22 @@ async function main() {
     }));
     await page.locator("#tabletop-resource-tab-rest").click();
     const resourceRoot = page.locator("#tabletop-rest-resources");
+    const hitDiceArea = resourceRoot.locator('[data-resource-key="hit-dice"] > .tabletop-action-resource-control');
+    await hitDiceArea.waitFor();
+    assert.deepEqual(await hitDiceArea.locator("button").allTextContents(), ["連續回血", "用 1 顆回血"]);
+    const originalSize = page.viewportSize();
+    await page.mouse.move(0, 0);
+    for (const width of [720, 320]) {
+      await page.setViewportSize({ width, height: 740 });
+      const [area] = await stableRects(hitDiceArea);
+      const [batch, single] = await stableRects(hitDiceArea, "button");
+      assert.ok(batch.height >= 44 && single.height >= 46 && batch.y + batch.height <= single.y,
+        `${width}：連續回血在單顆操作之前，觸控區不重疊`);
+      assert.ok(Math.abs(single.x + single.width - area.x - area.width) < 1
+        && Math.abs(single.y + single.height - area.y - area.height) < 1, `${width}：單顆回血固定右下`);
+      if (width === 320) assert.ok(Math.abs(single.width - area.width) < 1, "手機版單顆回血滿寬");
+    }
+    await page.setViewportSize(originalSize);
     const help = resourceRoot.getByRole("button", { name: "英雄激勵規則說明" });
     const mirror = resourceRoot.locator(".tabletop-resource-inline-checks input[type=checkbox]");
     await help.waitFor({ state: "visible" });
@@ -1161,6 +1177,12 @@ async function main() {
       TabletopMode.setMode("tabletop"); TabletopMode.setPanel("resources");
     });
     await page.locator("#tabletop-resource-tab-rest").click();
+    const wizardHealing = page.locator('[data-resource-key="hit-dice-wizard"]');
+    await wizardHealing.getByRole("button", { name: /^連續回血/ }).click();
+    const healingDecision = page.getByRole("alertdialog", { name: "用法師的生命骰恢復 HP？", exact: true });
+    await healingDecision.getByRole("button", { name: "取消", exact: true }).click();
+    assert.deepEqual(await page.evaluate(() => [getCharacterHitDiceUsed("fighter"), getCharacterHitDiceUsed("wizard")]),
+      [0, 0], "取消單一職業的連續回血不扣骰");
     await page.locator('[data-rest="shortRest"]').click();
     await dialog.getByRole("button", { name: "完成短休", exact: true }).click();
     await dialog.getByRole("radiogroup", { name: "這次要用哪一種生命骰？" }).getByLabel(/法師 D6/).check();

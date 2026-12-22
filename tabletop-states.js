@@ -37,8 +37,8 @@
     return uses;
   }
 
-  function stateButton(label, handler, { primary = false, disabled = false, ariaLabel = label } = {}) {
-    const button = element("button", "tabletop-compact-button" + (primary ? " tabletop-primary-button" : ""), label);
+  function stateButton(label, handler, { disabled = false, ariaLabel = label } = {}) {
+    const button = element("button", "tabletop-compact-button", label);
     button.type = "button";
     button.disabled = disabled;
     button.setAttribute("aria-label", ariaLabel);
@@ -54,9 +54,9 @@
     return button;
   }
 
-  function startButton(definition, details) {
+  function startButton(definition, details, { compact = false } = {}) {
     const label = definition.startLabel || "啟動" + definition.label;
-    const cost = details.resource && details.resource.key !== definition.start?.resource
+    const cost = compact && details.resource && details.resource.key !== definition.start?.resource
       ? `（消耗 ${details.resource.cost} 點${details.resource.label}）` : "";
     const button = stateButton(label + cost, trigger => requestStart(definition.id, trigger), { disabled: !details.ok });
     button.dataset.stateControl = definition.id;
@@ -280,7 +280,7 @@
     } else {
       const details = mode.getStateStartDetails(id);
       if (details.resource) head.append(usagePips(details.resource));
-      head.append(startButton(definition, details));
+      head.append(startButton(definition, details, { compact: true }));
       const hint = details.ok ? definition.startHint : details.message;
       if (hint) card.append(element("p", details.ok ? "druid-card__note" : "druid-card__warning", hint));
     }
@@ -384,13 +384,16 @@
     if (!definition) return false;
     const active = mode.isStateActive(id);
     const details = active ? null : mode.getStateStartDetails(id);
-    const container = element("div", "tabletop-action-resource-control");
-    if (active) container.append(element("span", "tabletop-action-resource-status", definition.activeLabel));
     const resource = active ? stateResource(definition) : details.resource;
-    if (resource) container.append(usagePips(resource));
-    container.append(active ? endButton(definition) : startButton(definition, details));
-    description.append(container);
-    if (!active && !details.ok) description.append(element("p", "druid-card__warning", details.message));
+    const status = [];
+    if (active) status.push(definition.activeLabel);
+    else if (resource) status.push(`消耗 ${resource.cost} ${resource.points ? "點" : "次"}${resource.label}`);
+    if (resource) status.push(usagePips(resource));
+    if (!active && !details.ok) status.push(element("span", "druid-card__warning", details.message));
+    description.append(globalScope.createTabletopActionArea({
+      primary: active ? endButton(definition) : startButton(definition, details),
+      status, end: active
+    }));
     return true;
   }
 
@@ -402,7 +405,6 @@
     const once = findBenefit()?.once;
     if (!once) return;
     const checked = Boolean(mode.getActiveStateRecord(state)?.used?.[featureId]);
-    const control = element("div", "tabletop-action-resource-control");
     const action = stateButton(checked ? "改為未使用" : "使用 " + once.label, trigger => {
       const record = mode.getActiveStateRecord(state);
       if (!trigger.isConnected || !record || !findBenefit()?.once || mode.isCharacterIncapacitated()
@@ -413,10 +415,11 @@
       if (!mode.updateActiveStateRecord(state, { used })) {
         globalScope.AppDialog.notify("這次使用未記下，請自行記錄。", { tone: "warning" });
       }
-    }, { primary: !checked, ariaLabel: checked ? `將「${once.label}」改為未使用` : "使用 " + once.label });
+    }, { ariaLabel: checked ? `將「${once.label}」改為未使用` : "使用 " + once.label });
     action.classList.add("tabletop-state-benefit-use");
-    control.append(element("span", "tabletop-action-resource-status", once.label + (checked ? " · 已用" : " · 可用")), action);
-    description.append(element("p", "tabletop-action-description__copy", once.detail), control);
+    description.append(element("p", "tabletop-action-description__copy", once.detail), globalScope.createTabletopActionArea({
+      primary: action, status: once.label + (checked ? " · 已用" : " · 可用"), end: checked
+    }));
   }
 
   globalScope.TabletopStates = Object.freeze({ render, appendActionControl, appendBenefitControl });

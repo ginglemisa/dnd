@@ -3173,10 +3173,6 @@ button.user-reference-picker__result {
   display: none;
 }
 
-.tabletop-metamagic-use {
-  margin-top: 0.4rem;
-}
-
 .user-subclass-missing {
   padding: 0.55rem 0.7rem;
   border: 1px solid var(--warning);
@@ -3185,11 +3181,6 @@ button.user-reference-picker__result {
   font-size: var(--fs-sm);
   font-weight: 700;
   line-height: 1.5;
-}
-
-/* 跑團說明區：自訂專長按鈕的「擲骰：…」。 */
-.tabletop-user-dice {
-  margin-top: 0.5rem;
 }
 
 /* 自訂內容庫（user-content.js、index.html）：總覽與編輯視窗最上面的提示框、匯入確認視窗 user-library-import、清除紀錄的勾選框、
@@ -4822,6 +4813,8 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] .app-dialog__button--dange
 }
 
 .tabletop-metamagic-option {
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding: 0.65rem 0.75rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -5586,7 +5579,7 @@ button.tabletop-spell-level__toggle {
   .tabletop-spell-button:hover,
   .tabletop-compact-button:hover,
   .tabletop-custom-resource button:hover,
-  .tabletop-resource-row button:not(.tabletop-inline-roll):hover {
+  .tabletop-resource-row button:not(.tabletop-inline-roll, .tabletop-action-resource-use, .tabletop-action-secondary-use):hover {
     border-color: var(--accent);
     background: var(--accent-soft);
     color: var(--accent-strong);
@@ -5602,7 +5595,7 @@ button.tabletop-spell-level__toggle {
 .tabletop-primary-tabs button:disabled,
 .tabletop-action-tabs button:disabled,
 .tabletop-action-option:disabled,
-.tabletop-resource-row button:disabled,
+.tabletop-resource-row button:where(:not(.tabletop-action-resource-use, .tabletop-action-secondary-use)):disabled,
 .tabletop-custom-resource button:disabled {
   border-color: var(--border);
   background: var(--disabled-bg);
@@ -6505,11 +6498,6 @@ html.app-dialog-open {
   color: var(--text-muted);
   font-weight: 600;
 }
-.tabletop-option-library__short {
-  margin-left: 0.4rem;
-  color: var(--warning);
-  font-weight: 800;
-}
 .option-library__options > .feature-choice-card + .feature-choice-card { margin-top: 0; }
 
 /* 選項庫：實作審查後的修正（UI 顧問 M2、M4、#6～#18） */
@@ -6576,19 +6564,6 @@ html.app-dialog-open {
   margin-left: 0.3rem;
   color: var(--text-muted);
   font-weight: 400;
-}
-/* #11、#12：跑團卡片的「使用」和消耗同一行靠右；說明和標題對齊 */
-.tabletop-option-library__card .tabletop-action-resource-control {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-.tabletop-option-library__card .tabletop-action-resource-use {
-  flex: 0 0 auto;
-  width: auto;
-  min-width: 6rem;
 }
 .tabletop-option-library__card .tabletop-metamagic-option__text {
   margin-left: 0;

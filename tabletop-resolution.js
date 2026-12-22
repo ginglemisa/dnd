@@ -732,7 +732,19 @@
         globalScope.AppDialog?.notify?.(ammoBlocker, { tone: "warning" });
         return { ok: false, reason: "ammunition", results: [] };
       }
-      const commit = await options.commit?.();
+      // 單次直接治療的手擲結果也是玩家的選擇。取消或輸入期間角色改變，都不能先扣資源。
+      if (options.directEffect) {
+        const row = rows[0];
+        if (plans.length !== 1 || plans[0].check.kind !== "direct" || rows.length !== 1 || !row.expression) {
+          return { ok: false, reason: "invalid-expression", results: [] };
+        }
+        if (row.kind === "healing" && !globalScope.DiceRoller?.isEnabled?.()) {
+          const total = await manualTotal(row, options);
+          if (!Number.isSafeInteger(total)) return { ok: false, reason: "canceled", results: [] };
+          rows[0] = { ...row, fixed: Math.max(row.min, total), expression: undefined };
+        }
+      }
+      const commit = await options.commit?.(target);
       if (commit === false || commit?.ok === false) return { ok: false, reason: "commit", results: [] };
       if (plans.some((item, index) => needsOutcome(item, index, plans, target, options))
         || rows.some(row => row.expression && (row.target === "self" || row.kind === "healing") && !globalScope.DiceRoller?.isEnabled?.())

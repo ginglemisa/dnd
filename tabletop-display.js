@@ -256,13 +256,14 @@ const createTabletopDisplay = (globalScope, session, {
       : "—";
   }
 
-  function createQuickRollButton(text, label, request, className = "tabletop-inline-roll", onRoll = null) {
+  function createQuickRollButton(text, label, request, className = "tabletop-inline-roll", onRoll = null, missing = "尚未設定加值") {
     const button = document.createElement("button");
     button.type = "button";
     button.className = className;
     button.textContent = text;
-    button.disabled = !request || !globalScope.DiceRoller?.isEnabled?.();
-    button.setAttribute("aria-label", button.disabled ? `${label}；請先開啟擲骰系統` : `擲${label}`);
+    const reason = !request ? missing : !globalScope.DiceRoller?.isEnabled?.() ? "請先開啟擲骰系統" : "";
+    button.disabled = Boolean(reason);
+    button.setAttribute("aria-label", reason ? `${label}；${reason}` : `擲${label}`);
     button.addEventListener("click", () => {
       const result = globalScope.DiceRoller?.roll?.({ ...request, label });
       if (result && typeof onRoll === "function") onRoll(result);
@@ -1272,7 +1273,8 @@ const createTabletopDisplay = (globalScope, session, {
         "死亡豁免",
         canRoll ? { count: 1, sides: 20, ...(modifiers.bonus ? { modifier: modifiers.bonus, includeModifier: true } : {}) } : null,
         "tabletop-inline-roll tabletop-death-roll",
-        result => recordDeathSaveRoll(result.values[0], modifiers)
+        result => recordDeathSaveRoll(result.values[0], modifiers),
+        title
       );
       elements.deathTitle.replaceChildren(button);
       // 死亡豁免的優勢、劣勢：標籤接在標題後面。

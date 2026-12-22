@@ -53,7 +53,10 @@ npm test -- validate-spellbook.js validate-workspace.js
 - 快速創角沿用 [草稿工具](../tools/regression-quick-build.js)，讓正式還原流程計算選項，勿攔截網站取得私有函式。測取消或失敗時只準備草稿。核對提交前未報成功、失敗後角色與物品仍在、舊資料讀取失敗可重試。
 - 跑團施法的來源與選擇可在 VM 核對。涉及還原、視窗或擲骰歷史時用[瀏覽器案例](../tools/regression-casting-browser.js)，確認選擇後資源改變不會改扣另一格。
 - 房規格式與拒絕匯入用[既有作品的 VM](../tools/regression-user-validation.js)，同查回傳值、掛載與儲存結果。跨角色使用走[實際工作區](../tools/regression-user-application.js)。作品暫缺時分別驗證生效結果與原引用，補回後再驗效果。
-- 內建職業提示用 `node validate-action-metadata.js --class-actions-only` 核對選項、資源、狀態、分頁與法術來源。房規提示用 `node validate-ui.js --hints-only` 核對各類作品的選項與狀態，另跑 `node validate-user-classes.js` 檢查新增、刪除、重存多筆提示，以及狀態切換前後的分頁結果。
+- 跑團操作區用 `node validate-action-metadata.js --operation-area-only` 核對 320、520、521、720px 的主次操作位置、升級、耗盡、狀態切換、常用星形、房規擲骰和超魔法。另以 320px 掃描目前內容包各職業與子職在 20 級可展開的動作、附贈、移動及反應，確認星形位置和按鈕歸屬。可加 `--webkit` 重跑。變形及生命骰另跑 `node validate-tabletop-druid.js` 與 `node validate-tabletop-rest.js`。
+- 跑團動作與武器結算用 `node validate-action-metadata.js --resolution-only` 核對擒抱、推撞、徒手、武器攻擊與裝備切換，包含手機和桌機的按鈕尺寸與排列。
+- 內建職業提示用 `node validate-action-metadata.js --class-actions-only` 核對選項、資源、狀態、分頁與法術來源。此案例也比對公開版的專長動作名稱。若本機有私人包，先執行 `npm run build:public`，測完用 `npm run build` 恢復本機預覽。
+- 房規提示用 `node validate-ui.js --hints-only` 核對各類作品的選項與狀態，另跑 `node validate-user-classes.js` 檢查新增、刪除、重存多筆提示，以及狀態切換前後的分頁結果。
 - 內建召喚物用 `node validate-spellbook.js` 核對資料卡試算，用 `node validate-tabletop-spellcasting.js` 核對升環、施法數值、取消與施放後的擲骰紀錄。從物品儲法施放時，另跑 `node validate-custom-class-stored-spell.js` 確認沿用儲法當時的數值。
 
 ## 設計工程檢查

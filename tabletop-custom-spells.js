@@ -167,8 +167,10 @@
     }
     // Preference changes can replace the list while this dialog is open.
     if (!trigger?.isConnected) {
+      const sourceKey = dialogOptions.entry?.sourceKey || trigger?.dataset?.spellSourceKey;
       Array.from(document.querySelectorAll("#tabletop-selected-spells button[data-spell-id]"))
-        .find(node => node.dataset.spellId === spell.spellId)?.focus({ preventScroll: true });
+        .find(node => node.dataset.spellId === spell.spellId && (!sourceKey || node.dataset.spellSourceKey === sourceKey))
+        ?.focus({ preventScroll: true });
     }
   }
 

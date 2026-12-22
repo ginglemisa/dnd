@@ -289,6 +289,27 @@
       } });
   }
 
+  // 行動頁沿用變身／更換的單一入口；總覽才提供管理與解除，切頁後仍有摘要捷徑。
+  function createActionArea(context, { overview = false, view } = {}) {
+    const { profile, known, active, resource, incapacitated } = context;
+    const status = [resource.text];
+    if (incapacitated) status.push(node("span", "失能時無法變身。", "druid-card__warning"));
+    else if (!known.length) status.push(node("span", "請先在總覽新增已知形態。", "druid-card__warning"));
+    const change = button(active ? "更換形態" : "變身", trigger => open(profile.featureId, trigger),
+      !resource.enough || !known.length || incapacitated);
+    const secondary = [];
+    const end = overview && Boolean(active);
+    if (end) secondary.push({ button: change, status });
+    if (overview) secondary.push({
+      button: button(`已知形態 ${known.length}／${profile.known}`, trigger => manage(profile.featureId, trigger))
+    });
+    if (view) secondary.push({ button: view });
+    return globalScope.createTabletopActionArea({
+      primary: end ? button("解除形態", () => report(api().endTransformation(profile.featureId))) : change,
+      status: end ? "立即恢復原形" : status, secondary, end
+    });
+  }
+
   function render(mount, panel) {
     const active = api().getActiveTransformation();
     const features = globalScope.UserContent?.getTransformationFeatures?.() || [];
@@ -314,17 +335,14 @@
       }
       const resource = context.resource;
       if (resource.cost && resource.key) section.append(node("p", `剩 ${resource.remaining}／${resource.maximum}`));
-      if (globalScope.SHARE_MODE === true) {
-        section.append(node("p", context.known.map(id => catalog()?.getRow(id)?.name || "找不到的生物").join("、")));
+      const view = row && button("資料卡", trigger => globalScope.BestiaryViewer.openCard(row.id, { trigger }));
+      if (panel === "overview" && globalScope.SHARE_MODE !== true) {
+        section.append(createActionArea(context, { overview: true, view }));
       } else {
-        if (shifted) section.append(button("解除形態", () => report(api().endTransformation(profile.featureId))));
-        if (panel === "overview") {
-          section.append(button(shifted ? "更換形態" : "變身", trigger => open(profile.featureId, trigger),
-            !context.resource.enough || !context.known.length || context.incapacitated),
-          button(`已知形態 ${context.known.length}／${profile.known}`, trigger => manage(profile.featureId, trigger)));
-        }
+        if (globalScope.SHARE_MODE === true) section.append(node("p", context.known.map(id => catalog()?.getRow(id)?.name || "找不到的生物").join("、")));
+        else if (shifted) section.append(button("解除形態", () => report(api().endTransformation(profile.featureId))));
+        if (view) section.append(view);
       }
-      if (row) section.append(button("資料卡", trigger => globalScope.BestiaryViewer.openCard(row.id, { trigger })));
       mount.append(section);
     }
     mount.hidden = !mount.childElementCount;
@@ -344,6 +362,6 @@
 
   globalScope.Transformation = Object.freeze({
     DRUID, GROUPS, candidate, normalizeFeature, normalizeBoost, normalizeState, crNumber, boosts, wearOf, possibleWear, maxCr,
-    editor, itemEditor, open, manage, render, appendFeatureControls, modeLabel: mode => MODES[mode] || ""
+    editor, itemEditor, open, manage, render, createActionArea, appendFeatureControls, modeLabel: mode => MODES[mode] || ""
   });
 })(typeof window !== "undefined" ? window : globalThis);

@@ -27,6 +27,18 @@
     };
   }
 
+  // 職業進程依目前的職業等級取骰式，屬性調整值交給共用結算在使用時代入。
+  function getClassActionResolution(className, { progression, ability, ...effect }, label) {
+    const context = getClassValueContext(className);
+    const score = context.abilityScores[ability];
+    if (!/^[+-]?\d+$/u.test(score) || !Number.isSafeInteger(Number(score))) return null;
+    const formula = progression ? globalScope.getClassValueText?.(className, progression, context) : effect.formula;
+    return globalScope.TabletopResolution?.normalize([{
+      label: label.replace(/^等級\s*\d+\s*[：:]\s*/u, ""),
+      effect: { ...effect, formula, add: { source: "ability", ability } }
+    }]);
+  }
+
   // 按鈕清單依「職業＋目前子職」建立並快取：子職能力與 append 的段落都只算目前子職的。
   function getClassActionRules(className, subclassId = globalScope.getSelectedSubclassId?.(className) || "") {
     const rules = globalScope.getClassRules?.(className);
@@ -51,6 +63,12 @@
         source: action.source === "invocation" ? "invocation" : "class",
         ...(action.legacyKeys ? { legacyKeys: Object.freeze([...action.legacyKeys]) } : {}),
         ...(action.resource ? { resourceKey: action.resource } : {}),
+        ...(action.effect && !action.userFeature ? {
+          classEffect: true,
+          ...(action.presentation ? { presentation: Object.freeze({ ...action.presentation }) } : {}),
+          resolveSteps: label => getClassActionResolution(className, action.effect, label),
+          ...(action.extraResource ? { extraResource: Object.freeze({ ...action.extraResource }) } : {})
+        } : {}),
         ...(action.spellSlotMinLevel ? { spellSlotMinLevel: action.spellSlotMinLevel } : {}),
         // 自訂子職的按鈕（user-content.js 掛上）：扣的資源名稱與點數、骰式，跑團用那個子職的名稱填數字（userFeature）。
         ...(action.resourceLabel ? { resourceLabel: action.resourceLabel } : {}),
@@ -545,6 +563,7 @@
       const ids = [
         ...getClassActionRules(className).flatMap(rule => [
           ...rule.descriptionIds,
+          ...(rule.presentation?.details || []),
           ...(rule.selectedOptionOnly?.options || []).map(option => option.blockId)
         ]),
         ...(globalScope.getClassFeatureRules?.(className) || []).flatMap(feature => [feature.id, ...(feature.parts || []).map(part => part.id)])
@@ -574,15 +593,18 @@
         : typeof rule.description === "function" ? rule.description() : rule.description || describe(rule);
       if (!description) return [];
       if (rule.proficiencyValue) description = description.replace(/熟練加值/gu, String(getProficiencyBonus()));
-      const resolvedSteps = rule.resolveSteps?.();
+      const label = current ? current.label : typeof rule.label === "function" ? rule.label() : rule.label;
+      const resolvedSteps = rule.resolveSteps?.(label);
       return [{
         key: rule.key || `dynamic-${mode}-${source}-${rule.id}`,
-        label: current ? current.label : typeof rule.label === "function" ? rule.label() : rule.label,
+        label,
         source: FEATURE_SOURCE_LABELS[source],
         description,
         requiredLevel: rule.level,
         ...(rule.legacyKeys ? { legacyKeys: rule.legacyKeys } : {}),
         ...(rule.resourceKey ? { resourceKey: rule.resourceKey } : {}),
+        ...(rule.classEffect ? { classEffect: true } : {}),
+        ...(rule.extraResource ? { extraResource: rule.extraResource } : {}),
         ...(rule.spellSlotMinLevel ? { spellSlotMinLevel: rule.spellSlotMinLevel } : {}),
         ...(rule.resourceCost ? { resourceCost: current?.resourceCost ?? rule.resourceCost } : {}),
         ...(rule.stateId ? { stateId: rule.stateId } : {}),
@@ -591,7 +613,9 @@
         ...(rule.while ? { while: rule.while, hideWhenIncapacitated: source === "class" && !rule.userFeature } : {}),
         ...(rule.resolution ? { resolution: rule.resolution } : {}),
         ...(resolvedSteps?.length ? { resolution: resolvedSteps } : {}),
-        ...(rule.resolveSteps && !resolvedSteps?.length ? { resolutionUnavailable: "請先選擇龍族血統" } : {}),
+        ...(rule.resolveSteps && !resolvedSteps?.length ? {
+          resolutionUnavailable: rule.classEffect ? "請確認職業等級與屬性值" : "請先選擇龍族血統"
+        } : {}),
         // 自訂子職的按鈕：說明區照自訂專長（數值填空、骰式可點、擲骰；有扣資源時「使用能力」先扣再擲）。
         ...(rule.userFeature ? { userFeature: rule.userFeature, userContent: true, dice: current?.dice ?? rule.dice ?? "",
           ...(rule.resourceLabel ? { resourceLabel: rule.resourceLabel } : {}) } : {}),
@@ -667,8 +691,8 @@
     ];
     const seen = new Set();
     return withoutStackedExtraAttacks(entries).filter(entry => {
-      // 房規按鈕強化後可能同名同文，仍各有不同的消耗、骰式與啟用條件。
-      const fingerprint = entry.userContent ? entry.key : `${entry.source}|${entry.label}|${entry.description}`.replace(/\s+/g, " ");
+      // 同名同文的結算動作或房規按鈕仍可能有不同的消耗、骰式與啟用條件。
+      const fingerprint = entry.userContent || entry.classEffect ? entry.key : `${entry.source}|${entry.label}|${entry.description}`.replace(/\s+/g, " ");
       if (seen.has(fingerprint)) return false;
       seen.add(fingerprint);
       return true;
@@ -768,6 +792,16 @@ function getModeOptions(mode) {
   function getTabletopDescription(option) {
     let description = option.description;
     const current = getCurrentClassActionRule(option);
+    // 同一項能力可有多個用途。分頁只呈現當次效果，角色卡與常用仍以原 key 和完整名稱辨認。
+    const presentation = current?.rule.presentation;
+    if (presentation) {
+      if (presentation.details) description = getClassActionDescription(current.className, presentation.details);
+      if (presentation.costNote?.byLevel) {
+        const costNote = getClassActionLabel(presentation.costNote, "", current.className)();
+        return { ...option, description, presentation: Object.freeze({ ...presentation, costNote }) };
+      }
+      return { ...option, description, presentation };
+    }
     // 聚氣凝神共用一個扣點按鈕。只有疾風連擊免用專注點，其他技巧仍可花點強化。
     if (option.featureId === "monk-focus" && current && globalScope.TabletopMode?.getEffectSources?.()
       .some(({ state, effects }) => state && effects.freeFlurryOfBlows)) {

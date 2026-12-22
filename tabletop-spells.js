@@ -293,8 +293,9 @@
     const modifier = parseModifier(value);
     const button = createElement("button", "tabletop-inline-roll", value);
     button.type = "button";
-    button.disabled = modifier === null || !globalScope.DiceRoller?.isEnabled?.();
-    button.setAttribute("aria-label", button.disabled ? `${term}；請先開啟擲骰系統` : `擲${term}`);
+    const reason = modifier === null ? "尚未設定加值" : !globalScope.DiceRoller?.isEnabled?.() ? "請先開啟擲骰系統" : "";
+    button.disabled = Boolean(reason);
+    button.setAttribute("aria-label", reason ? `${term}；${reason}` : `擲${term}`);
     button.addEventListener("click", () => {
       globalScope.DiceRoller?.roll?.({ count: 1, sides: 20, modifier, includeModifier: true, label: term });
     });
@@ -397,31 +398,10 @@
       const row = createElement("div", "tabletop-casting-summary__item");
       const name = createElement("dt");
       const number = createElement("dd");
+      name.textContent = term;
       if (term === "法術命中加值") {
-  const modifier = parseModifier(value);
-
-  name.textContent = term;
-
-  const button = createElement("button", "tabletop-inline-roll", value);
-  button.type = "button";
-  button.disabled = modifier === null || !globalScope.DiceRoller?.isEnabled?.();
-  button.setAttribute(
-    "aria-label",
-    button.disabled ? `${term}；請先開啟擲骰系統` : `擲${term}`
-  );
-  button.addEventListener("click", () => {
-    globalScope.DiceRoller?.roll?.({
-      count: 1,
-      sides: 20,
-      modifier,
-      includeModifier: true,
-      label: term
-    });
-  });
-
-  number.appendChild(button);
-} else {
-        name.textContent = term;
+        number.appendChild(createSpellAttackRollButton(term, value));
+      } else {
         number.textContent = value;
       }
       row.append(name, number);
@@ -2438,7 +2418,7 @@
   }
 
   // 只使用本次專注的環階與施法數值，觸發效果不重新施法或消耗資源。
-  function appendConcentrationActions(copy, spell) {
+  function appendConcentrationActions(copy, controls, spell) {
     const cast = globalScope.TabletopMode.getConcentrationCast?.();
     if (!spell || !cast || cast.spellId !== spell.spellId || cast.effectiveLevel < spell.level) return;
     const grant = cast.sourceKey && globalScope.getClassResourceSpellGrant?.(cast)?.resourceGrant;
@@ -2476,7 +2456,7 @@
           title: spell.nameZh, sourceLabel: spell.nameZh, summary: row.triggerLabel, trigger: button
         }, cast);
       }));
-      copy.appendChild(button);
+      controls.appendChild(button);
     });
   }
 
@@ -2517,7 +2497,8 @@
     detail.setAttribute("aria-haspopup", "dialog");
     detail.setAttribute("aria-label", `查看${spell?.nameZh || "專注法術"}說明`);
     copy.appendChild(detail);
-    if (!ended) appendConcentrationActions(copy, spell);
+    const controls = createElement("div", "tabletop-concentration__controls");
+    if (!ended) appendConcentrationActions(copy, controls, spell);
 
     const note = ended
       ? replacementSpell
@@ -2526,7 +2507,6 @@
       : getActiveConcentrationNote(record.spellId, spell);
     if (note) copy.appendChild(createElement("p", "", note));
 
-    const controls = createElement("div", "tabletop-concentration__controls");
     if (!ended && spell && globalScope.DiceRoller?.isEnabled?.()) {
       const save = createElement("button", "tabletop-compact-button tabletop-concentration__save", "擲體質豁免");
       save.type = "button";
@@ -2605,7 +2585,9 @@
       globalScope.AppDialog?.notify(`已解除${effect.name}。`, { tone: "info" });
       restoreStableFocus(effect.spellId);
     });
-    card.append(copy, stop);
+    const controls = createElement("div", "tabletop-concentration__controls");
+    controls.appendChild(stop);
+    card.append(copy, controls);
     return card;
   }
 
