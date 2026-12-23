@@ -6297,7 +6297,7 @@ async function verifyFeatureReferences(browser, url) {
       // 11–20 級：持久狂暴（昏迷、失能）、懾人氣勢（恐慌）、卓越護體（失能）、詭詐打擊（昏迷、失明）、飄忽不定（失能）、自然聖域（失能）。
       const conditionCounts = {
         barbarian: 7, bard: 2, cleric: 3, druid: 3, fighter: 0, monk: 9,
-        paladin: 13, ranger: 2, rogue: 8, sorcerer: 0, warlock: 2, wizard: 0,
+        paladin: 13, ranger: 4, rogue: 8, sorcerer: 0, warlock: 2, wizard: 0,
         dragonborn: 1, dwarf: 1, elf: 1, gnome: 0, goliath: 2, halfling: 1, human: 0, orc: 0, tiefling: 0
       };
       for (const [name, expected] of Object.entries(conditionCounts)) {
@@ -6306,6 +6306,9 @@ async function verifyFeatureReferences(browser, url) {
         template.innerHTML = html;
         const tips = template.content.querySelectorAll("button.condition-tip");
         if (tips.length !== expected) failures.push(`${name}: condition coverage ${tips.length}/${expected}`);
+        if (name === "ranger" && Array.from(tips, tip => tip.textContent).join("/") !== "力竭/隱形/失明/隱形") {
+          failures.push("遊俠的不知疲倦、自然帷幕及野性知覺須連結正確狀態");
+        }
         if (template.content.querySelector("h3 .condition-tip, h4 .condition-tip, button button")) failures.push(`${name}: condition in heading/nested control`);
         if (highlightFeatureRuleTerms(html) !== html) failures.push(`${name}: repeated condition decoration`);
         for (const tip of tips) {
@@ -20576,6 +20579,7 @@ async function main() {
     if (all || sections.has("--class-reader-only") || sections.has("--dialogs-only")) await verifyBardMagicalDiscoveries(browser, url);
     if (sections.has("--class-reader-only")) {
       await verifyClassDescriptions(browser, url);
+      await verifyFeatureReferences(browser, url);
       await verifySubclassSelection(browser, url);
       await verifyCharacterFeatureLevelNav(browser, url);
       await verifyClassSrdVersion(browser, url);
