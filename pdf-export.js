@@ -433,7 +433,8 @@
       level ? `等級${level}` : '',
       getUtc8Timestamp(date)
     ].map(sanitizePdfFilenamePart).filter(Boolean);
-    return normalizePdfOutputText(`${filenameParts.join('-')}.pdf`);
+    // 正規化分數時新增的斜線不可作為檔名的一部分。
+    return normalizePdfOutputText(`${filenameParts.join('-')}.pdf`).replace(/\//g, '／');
   }
 
   function triggerDownload(bytes, filename) {
@@ -458,9 +459,10 @@
     return profiles[outputMode] || profiles[DEFAULT_PDF_EXPORT_MODE];
   }
 
-  // 橫式美觀易讀版的字型沒有「祢」。所有版本與下載檔名一致替換，保留原始角色資料。
+  // 橫式美觀易讀版的字型缺「祢」和「⅓」。只在輸出時替換，帶分數需隔開整數（1⅓ → 1 1/3）。
   function normalizePdfOutputText(text, profile) {
-    const normalized = text.replace(/祢/g, '你');
+    const normalized = text.replace(/祢/g, '你')
+      .replace(/([0-9０-９]?)⅓/g, (_, digit) => digit ? `${digit} 1/3` : '1/3');
     const substitutions = profile?.glyphSubstitutions;
     if (!substitutions) return normalized;
     return Array.from(normalized).map((character) => substitutions[character] || character).join('');

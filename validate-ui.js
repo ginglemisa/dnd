@@ -1382,6 +1382,7 @@ function verifyPdfSerifFontCoverage() {
   const font = fontkit.create(fs.readFileSync(path.join(__dirname, "fonts", "twD20SerifTC-Bold.otf")));
   const window = {};
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "pdf-export.js"), "utf8"), { window });
+  assert.equal(window.normalizePdfOutputText("⅓、1⅓、１２⅓"), "1/3、1 1/3、１２ 1/3", "PDF 必須保留帶分數的整數與分數分隔");
   const listYaml = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => (
     entry.isDirectory() ? listYaml(path.join(dir, entry.name)) : entry.name.endsWith(".yaml") ? [path.join(dir, entry.name)] : []
   ));
