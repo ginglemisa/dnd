@@ -16,7 +16,7 @@ upcast: true
 save: dex
 site:
   outcomes:
-    - { kind: healing, formula: 4d12, abilityModifier: spellcasting, upcastDice: 1d12, modifierTags: [ restores-hit-points, can-restore-other-creature-hit-points ], autoOnCast: true, context: 治療之光；之後以光芒照耀生物時另擲；不直接修改角色 HP }
+    - { kind: healing, formula: 4d12, abilityModifier: spellcasting, upcastDice: 1d12, modifierTags: [ restores-hit-points, can-restore-other-creature-hit-points, multiple-healing-targets ], autoOnCast: true, context: 治療之光；之後以光芒照耀生物時另擲 }
     - { kind: damage, formula: 6d12, upcastDice: 1d12, damageType: radiant, autoOnCast: true, context: 灼燒之光；之後以光芒照耀生物時另擲；豁免依規則處理 }
   body: |-
     - 召喚一個來自上層位面的靈體，化為以一點為中心、半徑10呎、高40呎的圓柱形光柱

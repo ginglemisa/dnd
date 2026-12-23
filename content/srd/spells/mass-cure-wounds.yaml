@@ -13,7 +13,7 @@ duration: instantaneous
 upcast: true
 site:
   outcomes:
-    - { kind: healing, formula: 5d8, abilityModifier: spellcasting, upcastDice: 1d8, modifierTags: [ restores-hit-points, can-restore-other-creature-hit-points ], autoOnCast: true, context: 所有目標共用一次治療量；不直接修改角色 HP }
+    - { kind: healing, formula: 5d8, abilityModifier: spellcasting, upcastDice: 1d8, modifierTags: [ restores-hit-points, can-restore-other-creature-hit-points, multiple-healing-targets ], autoOnCast: true, context: 所有目標共用一次治療量 }
   body: |-
     - 選擇你能看見的一點；以該點為中心、半徑30呎的球形區域內，至多六個你選擇的生物各恢復5d8加上你施法屬性調整值的生命值
     - 升環施法：每比5環高一環，治療量增加1d8

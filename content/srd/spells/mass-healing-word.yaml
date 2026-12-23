@@ -13,7 +13,7 @@ duration: instantaneous
 upcast: true
 site:
   outcomes:
-    - { kind: healing, formula: 2d4, abilityModifier: spellcasting, upcastDice: 1d4, modifierTags: [ restores-hit-points, can-restore-other-creature-hit-points ], autoOnCast: true, context: 所有目標共用一次治療量；不直接修改角色 HP }
+    - { kind: healing, formula: 2d4, abilityModifier: spellcasting, upcastDice: 1d4, modifierTags: [ restores-hit-points, can-restore-other-creature-hit-points, multiple-healing-targets ], autoOnCast: true, context: 所有目標共用一次治療量 }
   body: |-
     - 射程內至多六個你選擇且你能看見的生物，各恢復等同於2d4加上你施法屬性調整值的生命值
     - 升環施法：每比3環高一環，治療量增加1d4

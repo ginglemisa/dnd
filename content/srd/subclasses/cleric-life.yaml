@@ -25,7 +25,7 @@ features:
       - id: mass-cure-wounds
         level: 9
     text: |
-      達到下列牧師等級後，你始終準備對應法術：
+      達到下列**牧師等級**後，你始終準備對應法術。這些法術不占你的牧師準備法術名額。
 
       - **3 級：**援助術、祝福術、療傷術、次級復原術。
       - **5 級：**群體治癒真言、回生術。
@@ -35,12 +35,12 @@ features:
     level: 3
     name: 生命門徒
     hint: {panels: [spells], requiresCasting: true, slot: either}
-    summary: 消耗法術位治療時，目標在施法當回合多恢復「2＋環階」點 HP（自動結算已計入）。
+    summary: 消耗法術位施法時，當回合受該法術治療的每個生物額外恢復「2＋所用法術位環階」點 HP。
     actions:
       - mode: action
         key: dynamic-action-cleric-1ocjvx6
     text: |
-      使用**法術位**施放恢復生命值的法術時，目標在本回合額外恢復「2＋法術環階」生命值。
+      你消耗**法術位**施放的法術為生物恢復生命值時，該生物在**施法當回合**額外恢復「**2＋所用法術位環階**」點生命值。每個受治療的生物都能獲得這項加值，包括你自己。
   - id: cleric-preserve-life
     level: 3
     name: 維持生命
@@ -49,18 +49,19 @@ features:
         key: dynamic-action-cleric-aoatsu
         legacyKeys: [dynamic-action-class-preserve-life]
         resource: cleric-channel-divinity
+        requiresCapacity: true
     text: |
-      以**魔法動作**展示聖徽並消耗 1 次引導神力，治療 30 呎內任意數量的重傷生物。
+      以**魔法動作**展示聖徽並消耗 1 次引導神力，選擇 30 呎內任意數量的受創生物（生命值不超過上限的一半），**可以包括自己**。
 
       - **治療總量：**共{preserveLifeTotal|「牧師等級 × 5」}點，可自由分配給這些生物。
-      - **恢復上限：**不能使目標的生命值超過其生命值上限的一半。
+      - **恢復上限：**每個目標最多恢復到生命值上限的一半（無條件捨去）。
   - id: cleric-blessed-healer
     level: 6
     name: 神佑醫者
     hint: {panels: [spells], requiresCasting: true, slot: either}
-    summary: 消耗法術位治療他人後，你立即恢復「2＋環階」點 HP（選擇治療他人時自動結算）。
+    summary: 消耗法術位治療他人後，你立即恢復「2＋所用法術位環階」點 HP。每次施法只恢復一次。
     text: |
-      消耗法術位施放法術並恢復其他生物的生命值後，你立即恢復「2＋該法術位環階」生命值。
+      你消耗**法術位**施法，為至少 1 個你以外的生物恢復生命值後，你立即恢復「**2＋所用法術位環階**」點生命值。即使同時治療多個生物，你也只恢復一次。
   - id: cleric-supreme-healing
     level: 17
     name: 至高治療
@@ -68,7 +69,7 @@ features:
       - panels: [overview]
         resources: [{key: cleric-channel-divinity, minimum: 1}]
         hideWhenIncapacitated: true
-        text: 引導神力的治療骰取最大值。神聖火花治療時恢復{divineSparkMax|骰子最大值加感知調整值的} HP。
+        text: 神聖火花治療他人時恢復{divineSparkMax|骰子最大值加感知調整值的} HP。造成傷害時仍須擲骰。
       - panels: [spells]
         requiresCasting: true
         text: 法術的治療骰取最大值（自動結算已計入）。

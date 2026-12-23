@@ -73,14 +73,20 @@ progression:
     label: 神聖火花骰數
     hidden: true
     byLevel: {1: 1, 7: 2, 13: 3, 18: 4}
+  divineStrikeDice:
+    label: 神聖打擊骰數
+    hidden: true
+    format: "{}d8"
+    byLevel: {1: 1, 14: 2}
 values:
-  divineSparkRoll: "{divineSparkDice}d8 + {wisModifier}"
+  wisdomUses: max(1, {wisModifier})
+  divineSparkRoll: {formula: "{divineSparkDice}d8 + {wisModifier}", format: "{}", blank: "keep"}
   divineSparkMax: {formula: "{divineSparkDice} * 8 + {wisModifier}", format: " {} 點", blank: "keep"}
-  divineStrikeDice: {byLevel: {14: 2d8}}
   potentSpellcastingBonus: {formula: "{wisModifier}", format: "感知調整值（目前 {}）", blank: "keep"}
   potentSpellcastingTempHp: {formula: "max(0, 2 * {wisModifier})", format: "等同感知調整值兩倍（目前 {} 點）的"}
   spellSaveDc:
     formula: 8 + {proficiencyBonus} + {wisModifier}
+    displayFrom: spellSaveDc
     format: （DC {}）
   searUndeadDice: {formula: "max(1, {wisModifier})d8", format: " {}（感知調整值，至少 1d8）", blank: " Xd8（X＝感知調整值，至少 1d8）"}
   preserveLifeTotal: {formula: "{level} * 5", format: "「{}」", blank: "keep"}
@@ -89,14 +95,14 @@ features:
     level: 1
     name: 施法
     text: |
-      你使用**感知**施展「牧師法術列表」中的法術，並可用聖徽作為施法法器。
+      你的牧師法術以**感知**為施法屬性，可用聖徽作為施法法器。
 
-      - **戲法：**起始學會 3 個牧師戲法。每當你提升一個牧師等級，可將 1 個戲法換成另一個牧師戲法。\
+      - **戲法：**起始學會 3 個牧師戲法，牧師 4 級、10 級各再學 1 個。每升 1 級牧師，可將 1 個戲法換成另一個牧師戲法。\
         建議選擇：神導術、聖火術、奇術。
-      - **準備法術：**起始準備 4 個 1 環牧師法術，之後依「牧師特性」表增加。數量提高時，從牧師法術列表補選至表列數量；只能準備你有對應環階法術位的法術，**每次長休後可全部更換**。\
+      - **準備法術：**起始準備 4 個 1 環牧師法術。準備數增加時，從牧師法術列表補選至「牧師特性」表所列數量。**每次長休後可更換任意數量**。選擇或更換時，只能選擇依牧師等級已有法術位的環階。\
         建議選擇：祝福術、療傷術、光導箭、虔誠護盾。
       - **法術位：**數量見「牧師特性」表，長休後全部恢復。
-      - **額外法術：**其他特性給予的額外準備法術不計入上限。
+      - **額外法術：**其他牧師特性讓你始終準備的法術也算牧師法術，不占上述準備名額。
 
       例如 3 級牧師可準備共 6 個 1～2 環法術。
   - id: cleric-divine-order
@@ -127,9 +133,9 @@ features:
       uses: channelDivinityUses
       recover: {short: 1, long: all}
     text: |
-      你可引導神力產生神聖效果，起始可使用「神聖火花」與「驅散不死生物」。
+      每次消耗 **1 次牧師的引導神力**，選擇 1 種你從牧師職業或子職取得的效果。起始可選「神聖火花」或「驅散不死生物」。
 
-      - **使用次數：**起始 2 次，之後依「牧師特性」表增加。**短休後恢復 1 次**，長休後全部恢復。
+      - **使用次數：**起始 2 次，之後依「牧師特性」表增加。**短休後恢復 1 次，長休後全部恢復**。
       - **豁免 DC：**效果需要豁免時，使用你的牧師法術豁免 DC。
     parts:
       - id: cleric-divine-spark
@@ -139,8 +145,9 @@ features:
           - mode: action
             key: dynamic-action-cleric-1c18bru
             resource: cleric-channel-divinity
+            requiresCapacity: true
         text: |
-          指定 30 呎內 1 個你看得見的生物，擲 {divineSparkRoll|1d8 + 感知調整值}，再選擇一種效果：
+          將聖徽指向 **30 呎內你看得見的另一個生物**。擲 {divineSparkRoll|1d8 + 感知調整值}，再選擇 1 種效果：
 
           - **治療：**目標恢復等同擲骰結果的生命值。
           - **傷害：**目標進行體質豁免{spellSaveDc|}，失敗時受到等同擲骰結果的光耀或黯蝕傷害（由你選擇），成功時傷害減半（無條件捨去）。
@@ -153,18 +160,26 @@ features:
             label:
               byLevel: {5: 等級 5：焚燒不死生物}
             resource: cleric-channel-divinity
+            requiresCapacity: true
+            effect:
+              kind: damage
+              optionalFromLevel: 5
+              formula: 1d8
+              countAbility: wis
+              damageType: radiant
+              save: {ability: wis, dcAbility: spellcasting, onSuccess: none}
             append: [cleric-sear-undead]
         text: |
-          30 呎內每個不死生物進行感知豁免{spellSaveDc|}。
+          展示聖徽，選擇 **30 呎內任意數量的不死生物**。每個所選生物進行感知豁免{spellSaveDc|}。
 
-          - **豁免失敗：**1 分鐘內陷入[[恐慌]]與[[失能]]，並在自己的回合中盡量遠離你。
+          - **豁免失敗：**陷入[[恐慌]]與[[失能]]，持續 1 分鐘。期間該生物在自己的每個回合都會盡可能遠離你。
           - **提前結束：**該生物受到傷害，或你[[失能]]、死亡時，效果結束。
   - id: cleric-subclass
     level: 3
     name: 牧師子職
     type: subclass
     text: |
-      選擇一個牧師子職，並隨等級提升獲得子職能力。基本規則僅提供「生命領域」。
+      選擇一個牧師子職。你獲得該領域中所有不高於你牧師等級的特性，之後在牧師 6 級與 17 級獲得新特性。基本規則僅提供「生命領域」。
   - id: cleric-ability-score-improvement-4
     level: 4
     name: 屬性值提升
@@ -178,7 +193,7 @@ features:
     level: 5
     name: 焚燒不死生物
     text: |
-      使用驅散不死生物時，可額外擲{searUndeadDice|**等同感知調整值數量的 d8**（至少 1d8）}，每個該次豁免失敗的不死生物都受到等同總值的光耀傷害。
+      使用「驅散不死生物」時，可擲{searUndeadDice|**等同感知調整值數量的 d8**（至少 1d8）}。只擲一次，每個該次豁免失敗的不死生物都受到等同總值的光耀傷害。
 
       此傷害不會中止驅散效果。
   - level: 6
@@ -202,6 +217,7 @@ features:
         actions:
           - mode: action
             key: dynamic-action-cleric-sxx32
+            effect: {kind: damage, progression: divineStrikeDice, damageTypes: [necrotic, radiant]}
         text: |
           在自己的回合中限 1 次，以武器攻擊檢定命中生物時，可使目標額外受到 {divineStrikeDice|1d8} 黯蝕或光耀傷害（由你選擇）。
       - id: cleric-blessed-strikes-potent-spellcasting
@@ -213,6 +229,7 @@ features:
             key: dynamic-action-cleric-potent-spellcasting
             label: 等級 7：強力施法（牧師）
             append: [cleric-improved-blessed-strikes]
+            effect: {kind: temporary-hp, target: choice, optionalFromLevel: 14, fixedFromAbility: {ability: wis, multiplier: 2}}
         text: |
           以牧師戲法造成傷害時，將{potentSpellcastingBonus|感知調整值}加到傷害中。
   - level: 7
@@ -228,7 +245,7 @@ features:
     level: 10
     name: 神聖干預
     hint: {panels: [spells], requiresCasting: true, resources: [{key: cleric-divine-intervention, minimum: 1}], append: [cleric-greater-divine-intervention]}
-    summary: 可用魔法動作施放 5 環以下、施法時間非反應的牧師法術，無須準備、法術位或材料。
+    summary: 可用魔法動作施放 5 環以下、施法時間非反應的牧師法術，無須準備、法術位或材料。可到動作頁選擇法術。
     resource:
       key: cleric-divine-intervention
       uses: 1
@@ -237,15 +254,15 @@ features:
     actions:
       - mode: action
         key: dynamic-action-cleric-curated-divine-intervention
+        resource: cleric-divine-intervention
+        requiresCapacity: true
         append: [cleric-greater-divine-intervention]
     tabletop: |
-      以**魔法動作**施放 1 個 **5 環或更低**、施放時間不是反應的牧師法術（不必是已準備的法術），**不消耗法術位，也不需要材料成分**。
+      以**魔法動作**選擇並施放 1 個 **5 環或更低**、施放時間不是反應的牧師法術。無須準備、法術位或材料成分，其他成分與專注要求照常。
 
-      - **已準備的法術：**在法術頁施法時，施法方式選「神聖干預」，會自動扣次數。
-      - **未準備的法術：**在資源區手動勾選神聖干預，再依法術說明擲骰。
-      - **使用次數：**1 次。一般施放後，完成 1 次長休即可再用。
+      按「選擇牧師法術」查看法術並確認施放，不會改動準備清單。一般使用後，完成長休即可再用。
     text: |
-      以**魔法動作**施放 1 個 **5 環或更低**、施放時間不是反應的牧師法術（不必是已準備的法術），**不消耗法術位，也不需要材料成分**。
+      以**魔法動作**選擇 1 個 **5 環或更低**、施放時間不是反應的牧師法術，在同一個動作中施放。即使未準備也能選擇，**不消耗法術位，也不需要材料成分**。
 
       - **使用次數：**1 次，**長休後恢復**。
   - level: 10
@@ -317,7 +334,7 @@ features:
       label: 高等神聖干預（等待長休）
       uses: 8
       recover: {long: 1}
-      note: 以高等神聖干預施放祈願術後，勾選 2d4 結果的格數；每次長休取消 1 格。還有勾選時長休不恢復神聖干預，取消最後 1 格的那次長休才恢復。
+      note: 以神聖干預施放祈願術後，勾選格數表示還要完成幾次長休。每次長休取消 1 格，取消最後 1 格時恢復神聖干預。
     actions:
       - mode: action
         key: dynamic-action-cleric-curated-greater-divine-intervention
