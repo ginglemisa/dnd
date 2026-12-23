@@ -5,7 +5,7 @@
  *   呼叫端一律寫成 window.ProficiencyCheck?.getIssues()，拿掉這個檔案（index.html 的 script 標籤）時
  *   職業缺項提醒與 PDF 匯出前檢查會退回原本的「技能熟練未滿 4 項」「專精總數」「吟遊詩人樂器」三條。
  * - 來源一律讀內容檔的規則：背景 skills／tool、職業 skills 與 proficiencies.tools（兼職：起始職業以外的職業讀 multiclass.skills 與兼職工具列）、職業與子職能力 picks 的
- *   skill／expertise、種族特質的 skillChoice、專長的 skillChoice，以及角色卡自訂內容目前生效的 grants
+ *   skill／tool／expertise、種族特質的 skillChoice、專長的 skillChoice，以及角色卡自訂內容目前生效的 grants
  *   （character-rules.js 的 getActiveEffectSources()：選的技能給的熟練與專精是指名的名額、工具熟練是幾個名額；之後的子職能力、種族特質也從這裡來）。不從顯示文字反推。
  * - 技能分不出是哪個來源給的，所以用配對：每個來源拆成名額，已勾的技能分配進名額，配不到技能的名額就是缺項。
  *   先填限制嚴的名額（背景固定項 → 清單短的 → 任選 → 技能或工具都可以），缺口因此落在範圍最寬的來源上；
@@ -23,7 +23,7 @@
   const TOOL_PREFIX = "tool:";
   const SKILL_TARGET = Object.freeze({ tab: "skills", selector: "#skill-bonus-section" });
   // user*：自訂內容與專長 grants 的給予（getActiveEffectSources()，依來源分組，不分專長或子職）。
-  const GROUP_ORDER = Object.freeze(["background", "classSkills", "multiclassSkills", "feature", "race", "feat", "userSkill", "userNamedSkill", "eitherFeat", "userEither", "userTool",
+  const GROUP_ORDER = Object.freeze(["background", "classSkills", "multiclassSkills", "feature", "featureTool", "race", "feat", "userSkill", "userNamedSkill", "eitherFeat", "userEither", "userTool",
     "expertise", "featExpertise", "userExpertise", "userNamedExpertise"]);
   const MAX_LISTED_OPTIONS = 4;
   const TOOL_TARGET = Object.freeze({ tab: "skills", selector: "#tool-proficiency-list" });
@@ -156,6 +156,11 @@
       }
       globalScope.getClassPicks(entry.classId, entry.level, { kind: "skill", subclassId: entry.subclassId }).forEach(({ feature, pick, count }) => {
         addSlots(skillSlots, { kind: "feature", name: feature.name, className: rules.name }, count, { skills: toSkillSet(pick.from === "class" ? classSkills?.from : pick.from) });
+      });
+      globalScope.getClassPicks(entry.classId, entry.level, { kind: "tool", subclassId: entry.subclassId }).forEach(({ feature, pick, count }) => {
+        const group = globalScope.ToolProficiencyCatalog?.groups.find(group => group.id === pick.from);
+        if (group) addSlots(skillSlots, { kind: "featureTool", name: rules.name + feature.name, tool: group.label }, count,
+          { skills: new Set(), orTool: true, toolOnly: true, toolOptions: group.options });
       });
       const expertiseGroup = { kind: "expertise", className: rules.name };
       globalScope.getClassPicks(entry.classId, entry.level, { kind: "expertise", subclassId: entry.subclassId }).forEach(({ pick, count }) => {
@@ -323,6 +328,7 @@
     };
     groups.filter(group => group.kind !== "background").forEach(group => {
       if (group.user) userIssue(group);
+      else if (group.kind === "featureTool") issues.push({ ...TOOL_TARGET, message: `${group.name}的${group.tool}${pending(group)}。`, focusSelector: "#add-tool-proficiency" });
       else if (group.kind === "feat" && group.orTool) skillIssue(group, `${group.name}尚未選完（${progress(group)}，技能或工具都可以）。`);
       else if (group.kind === "featTool") issues.push({ ...TOOL_TARGET, message: `${sourceLabel(group)}尚未選完（${progress(group)}）。`, focusSelector: "#add-tool-proficiency" });
       else if (group.kind === "expertise" || group.kind === "featExpertise") skillIssue(group, `${sourceLabel(group)}尚未選完（${progress(group)}${listed(group, "，")}）。`,

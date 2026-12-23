@@ -288,11 +288,13 @@
     const subclasses = rules.subclasses || [];
     const ids = subclasses.map(item => item.id);
     const saved = entry.subclassId || "";
-    const missing = saved && globalScope.UserContent?.isUserSubclassId?.(saved) && !ids.includes(saved) ? saved : "";
+    const missingSource = globalScope.isMissingSubclassSource?.(entry.classId, saved);
+    const missing = saved && (missingSource || globalScope.UserContent?.isUserSubclassId?.(saved)) && !ids.includes(saved) ? saved : "";
+    const missingLabel = missingSource ? "缺少內容包的子職" : MISSING_SUBCLASS_LABEL;
     const placeholder = rules.source === "user" && subclasses.length ? [{ value: "", label: "選擇子職" }] : [];
     const wanted = [...placeholder, ...subclasses.map(item => item.source === "user"
       ? { value: item.id, label: globalScope.formatUserContentName?.(item.name) || item.name, user: true }
-      : { value: item.id, label: item.name }), ...(missing ? [{ value: missing, label: MISSING_SUBCLASS_LABEL, disabled: true }] : [])];
+      : { value: item.id, label: item.name }), ...(missing ? [{ value: missing, label: missingLabel, disabled: true }] : [])];
     if (typeof globalScope.appendUserGroupedOptions === "function") globalScope.appendUserGroupedOptions(select, wanted, "subclass");
     else wanted.forEach(item => select.appendChild(Object.assign(new Option(item.label, item.value), { disabled: Boolean(item.disabled) })));
     select.value = missing || (ids.includes(saved) ? saved : rules.defaultSubclass || "");
@@ -304,7 +306,13 @@
   // 兼職德魯伊的大地結社地貌（C 組 C1）：存在那一筆的 options.values["druid-land"]；選項照起始職業的 #druid-land。
   function buildDruidLandSelect(entry, index) {
     const select = createSelect(`multiclass-druid-land-${index}`, "兼職德魯伊的大地結社地貌");
-    Array.from(byId("druid-land")?.options || []).forEach(option => select.appendChild(new Option(option.text, option.value)));
+    const source = byId(DRUID_LAND_KEY);
+    // 長休時仍經本下拉的 change 寫回該筆兼職。分享頁的兼職設定維持唯讀。
+    if (!inShareMode() && source?.dataset.restChange) {
+      select.dataset.restChange = source.dataset.restChange;
+      select.dataset.restControl = source.id;
+    }
+    Array.from(source?.options || []).forEach(option => select.appendChild(new Option(option.text, option.value)));
     const saved = entry.options?.values?.[DRUID_LAND_KEY];
     select.value = typeof saved === "string" ? saved : "";
     select.addEventListener("change", () => changeEntryDruidLand(index, select.value));
@@ -903,7 +911,7 @@
   function getEntrySubclass(rules, saved, level) {
     if (!rules || level < rules.subclassLevel) return null;
     const ids = (rules.subclasses || []).map(item => item.id);
-    if (globalScope.UserContent?.isUserSubclassId?.(saved) && !ids.includes(saved)) return null;
+    if (globalScope.isMissingSubclassSource?.(rules.id, saved) || (globalScope.UserContent?.isUserSubclassId?.(saved) && !ids.includes(saved))) return null;
     const id = ids.includes(saved) ? saved : rules.defaultSubclass;
     return (rules.subclasses || []).find(item => item.id === id) || null;
   }

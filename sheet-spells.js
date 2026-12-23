@@ -85,23 +85,23 @@ async function autoPrepareSpellFromFeature(spellId, triggerEl) {
   const manual = api.isManual();
   if (manual && hasPreparedSpell(spellId)) return;
   const defaultClass = getDefaultSpellCastingClassEntry()?.classId || "";
+  // 兼職時先選施法職業。兩種戰鬥風格可以同時存在，各自只能填自己的兩格。
+  let spellClass = manual ? "" : defaultClass;
+  if (isMulticlassCasting() && !manual) {
+    spellClass = await chooseSpellCastingClassForSpell(spellId, triggerEl);
+    if (spellClass === null || (!spellClass && hasPreparedSpell(spellId))) return;
+    spellClass ||= defaultClass;
+  }
   // 職業選項開放的他職業戲法填入選項的戲法欄（與職業特性頁、準備法術視窗同一份選擇）。
-  const grant = manual ? null : getClassFeatureCantripGrant();
+  const grant = manual || spell.level !== 0 || window.SHARE_MODE === true ? null : getClassFeatureCantripGrant(spellClass);
   if (isClassFeatureCantripGrantSpell(grant, spellId)
-    && !api.isEntryAvailable({ spellId, level: 0, spellClass: defaultClass })) {
+    && !api.isEntryAvailable({ spellId, level: 0, spellClass })) {
     if (grant.slots.some(item => item.spellId === spellId)) return;
     const slot = grant.slots.find(item => !item.spellId);
     if (slot) setClassFeatureCantripChoice(slot.key, spellId);
     else await window.AppDialog.showMessage({ title: "已達準備上限", confirmLabel: "關閉", trigger: triggerEl,
       message: `最多可選 ${grant.slots.length} 個${classOptions.find(option => option.value === grant.spellClass)?.text || ""}戲法，請先取消其他戲法。` });
     return;
-  }
-  // 兼職（C6）：兩個以上職業會施法時，看法術在哪些職業的清單裡；兩個以上時先問要用哪個職業（A4）。
-  let spellClass = manual ? "" : defaultClass;
-  if (isMulticlassCasting() && !manual) {
-    spellClass = await chooseSpellCastingClassForSpell(spellId, triggerEl);
-    if (spellClass === null || (!spellClass && hasPreparedSpell(spellId))) return;
-    spellClass ||= defaultClass;
   }
   if (!manual && (api.getBlockingSpellPreparations(spellId, { classId: spellClass }).length
     || api.getBlockingSpellSources(spellId, { classId: spellClass }).length)) return;
@@ -125,13 +125,23 @@ async function autoPrepareSpellFromFeature(spellId, triggerEl) {
 async function chooseSpellCastingClassForSpell(spellId, triggerEl) {
   const api = window.SpellManagement;
   const spell = SpellCatalog.getSpell(spellId);
+  const grants = new Map();
+  if (spell.level === 0 && window.SHARE_MODE !== true) {
+    for (const { classId } of getSpellCastingClassEntries()) {
+      const grant = getClassFeatureCantripGrant(classId);
+      if (isClassFeatureCantripGrantSpell(grant, spellId) && !api.getBlockingSpellSources(spellId, { classId }).length) {
+        grants.set(classId, grant);
+      }
+    }
+  }
   const candidates = getSpellCastingClassEntries().map(entry => entry.classId)
     .filter((classId, index, list) => list.indexOf(classId) === index
       && (window.SHARE_MODE !== true || window.ShareReadonly?.canPrepareSpell(spellId, classId))
       && !api.getBlockingSpellPreparations(spellId, { classId }).length
-      && api.isEntryAvailable({ spellId, level: spell.level, spellClass: classId }));
+      && (grants.has(classId) || api.isEntryAvailable({ spellId, level: spell.level, spellClass: classId })));
   if (candidates.length <= 1) return candidates[0] || "";
   const hasRoom = classId => {
+    if (grants.has(classId)) return grants.get(classId).slots.some(slot => !slot.spellId);
     const limits = api.getLimits({ classId });
     const counts = api.getPreparationCounts(undefined, { classId });
     return spell.level === 0 ? counts.cantrips < limits.cantrips : counts.prepared < (limits.prepared ?? 0);
@@ -371,18 +381,18 @@ function getPickedSpellSourceTag(entry) {
   return "";
 }
 
-function hasDruidNaturalRecoverySpells() {
-  // 德魯伊的職業等級（等級未填時 0 級）；地貌是那個德魯伊的（兼職德魯伊存在 __multiclass 那一筆，C6）。
+function hasDruidNaturalRecoverySpells(entry) {
   const druid = getSpellCastingClassEntryFor("druid");
   const level = druid?.level || 0;
-  const land = window.getCharacterClassControlValue ? window.getCharacterClassControlValue("druid", "druid-land") : document.getElementById("druid-land")?.value;
-  if (!window.hasClassFeature?.("druid", "druid-natural-recovery", level, druid?.subclassId) || !land) return false;
-  return getSubclassDerivedSpellSpecs().some(spec => typeof spec.ring === "number" && spec.ring >= 1);
+  if (!window.hasClassFeature?.("druid", "druid-natural-recovery", level, druid?.subclassId)) return false;
+  // 長休改選地貌或降低等級後，原先開啟的卡片可能已失去這個來源。
+  return getSubclassSpellGrantSpecsFor("druid", level).some(spec => typeof spec.ring === "number" && spec.ring >= 1
+    && (!entry || (spec.key === entry.sourceKey && spec.spellId === entry.spellId)));
 }
 
 function isDruidLandSpellEntry(entry) {
-  return hasDruidNaturalRecoverySpells() && entry?.spellSource === SUBCLASS_SPELL_SOURCE
-    && entry.sourceKey?.startsWith("subclass-druid-") && entry.level > 0;
+  return entry?.spellSource === SUBCLASS_SPELL_SOURCE && entry.level > 0
+    && entry.spellClass === "druid" && hasDruidNaturalRecoverySpells(entry);
 }
 
 function getSpellFreeUseControls(entry) {
@@ -713,7 +723,8 @@ function renderPickedSpellBoxes() {
         if (!checkedState.has(id)) checkedState.set(id, window.SpellManagement.getFreeUse(entry.sourceKey, index));
       }
       const sourceTag = getPickedSpellSourceTag(entry);
-      const source = entry.resourceKey && entry.sourceKey ? ` data-spell-source-key="${escapeHtml(entry.sourceKey)}"` : "";
+      const source = (entry.resourceKey || (spec && ["class", "subclass"].includes(entry.spellSource))) && entry.sourceKey
+        ? ` data-spell-source-key="${escapeHtml(entry.sourceKey)}"` : "";
       return `<span class="spell-picked-item"><button type="button" class="spell-picked-jump" data-spell-read="${escapeHtml(entry.spellId)}"${source}>${escapeHtml(spell?.nameZh || SpellCatalog.getMissingSpellLabel(entry.spellId))}</button>${sourceTag ? renderPickedSpellSourceTag(sourceTag) : renderPickedSpellClassTag(entry)}${spec ? renderFreeSpellUseChecks(spec, checkedState) : ""}</span>`;
     }).join("\n");
     target.querySelectorAll(".free-spell-use-check").forEach(input => input.addEventListener("change", () => {
@@ -868,7 +879,8 @@ function syncCastingAbilityOptions(select, entry, saved = select.value) {
   const ids = window.getClassSpellcastingAbilityIds(entry);
   // 暫缺作品時保留已存的設定，不開放其他力敏體選項。
   const missing = entry?.missing || (select.id === "spellcasting-ability" && !entry?.subclassId
-    && document.getElementById("subclass")?.value.startsWith("user-sc-"));
+    && (document.getElementById("subclass")?.value.startsWith("user-sc-")
+      || window.getMissingSubclassSources?.().some(source => source.classId === entry?.classId)));
   const retained = missing && !ids.includes(saved) && Object.hasOwn(CharacterAbilityLabels, saved) ? saved : "";
   const options = retained ? [...ids, retained] : ids;
   if (select.options.length === options.length + 1 && options.every((id, i) => select.options[i + 1].value === id)) return;
@@ -1342,6 +1354,15 @@ function createBeastReferenceButton(label, beastKey, cast = null) {
   return button;
 }
 
+// 怪物目錄的索引已包含召喚物可選的生物類型。施法時不必先載入完整資料卡。
+function getSpellSummonTypes(spellId) {
+  return SPELL_BEAST_REFERENCES[spellId]?.flatMap(([, id]) => {
+    const row = window.BestiaryCatalog?.getRow(id);
+    return row?.summon && Array.isArray(row.type)
+      ? row.type.map(key => [key, window.BestiaryCatalog.labels.TYPE[key]]) : [];
+  }) || [];
+}
+
 // 只將內建法術附帶或目錄標為召喚物的資料卡帶進施法確認與結果視窗。
 function createSpellSummonButtons(spellId, level, { numbers, storedSpell, damageType, summonForm, committed = false } = {}) {
   const summon = window.SpellCatalog?.getCastMetadata?.(spellId)?.summon;
@@ -1349,7 +1370,7 @@ function createSpellSummonButtons(spellId, level, { numbers, storedSpell, damage
   if (!summon && !references?.length) return [];
   const cast = {
     locked: true, committed, values: {
-      法術環階: level, 法術命中: numbers?.attackBonus, 法術DC: numbers?.saveDc, damageType,
+      法術環階: level, 法術命中: numbers?.attackBonus, 法術DC: numbers?.saveDc, damageType, summonForm,
       熟練: numbers?.proficiencyBonus ?? (storedSpell ? undefined : window.getProficiencyBonus?.())
     }
   };
@@ -1359,7 +1380,8 @@ function createSpellSummonButtons(spellId, level, { numbers, storedSpell, damage
     const label = form ? `${summon.name}（${form.name}）` : summon.name;
     return [createBeastReferenceButton(label, spellId, { ...cast, summon, summonForm: form?.id })];
   }
-  return references.map(([label, id]) => createBeastReferenceButton(label, id, cast));
+  const type = getSpellSummonTypes(spellId).find(([key]) => key === summonForm)?.[1];
+  return references.map(([label, id]) => createBeastReferenceButton(type ? `${label}（${type}）` : label, id, cast));
 }
 
 // 法術說明的網站版：「- 」清單、野獸資料按鈕，其餘文字交給 appendText（預設保留換行；跑團另外加擲骰按鈕）。

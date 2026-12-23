@@ -117,7 +117,7 @@ function saveAllFields({ preserveProtection = false } = {}) {
     || isUserClass(data.class) || data.__multiclass?.classes?.some(entry => isUserClass(entry.classId))
     || Object.hasOwn(data.__inventory || {}, "equipped") || data.__inventory?.items?.some(entry => entry.crafted || entry.storedSpell)
     || hasExtendedAttunement || hasRememberedClassFeature || data.userClassEntities?.length
-    || data.transformations || data.druid?.itemCrForm || data.activeStates?.some(state => state.choices || state.id?.startsWith("ws:") || /^(?:user-feat-[a-z0-9]{8}|user-race-[a-z0-9]{8}-t[1-9][0-9]{0,2})$/u.test(state.id))
+    || data.transformations || data.druid?.itemCrForm || data.activeStates?.some(state => state.weapon || state.choices || state.id?.startsWith("ws:") || /^(?:user-feat-[a-z0-9]{8}|user-race-[a-z0-9]{8}-t[1-9][0-9]{0,2})$/u.test(state.id))
     || spells?.entries?.some(entry => isUserClass(entry.spellClass))
     || isUserClass(savedPreparations?.classId) || savedPreparations?.entries?.some(entry => isUserClass(entry.spellClass));
   const saved = protect ? writeProtectedAutosave(json) : window.dndStorage.setItem(AUTO_SAVE_KEY, json);

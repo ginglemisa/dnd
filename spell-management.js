@@ -276,7 +276,9 @@
       const multiclass = globalScope.getCharacterMulticlassState?.() || {};
       const missing = new Set([currentClass(), ...(multiclass.classes || []).map(entry => entry.classId)]
         .filter(id => isUserClassId(id) && !globalScope.getClassRules?.(id)));
+      const prefixes = (globalScope.getMissingSubclassSources?.() || []).map(entry => "subclass-" + entry.classId + "-");
       for (const [key] of unlisted) {
+        if (prefixes.some(prefix => key.startsWith(prefix))) keys.add(key);
         const source = /^(user-cl-[a-z0-9]{8})-f[1-9][0-9]{0,2}-s[1-9][0-9]{0,2}$/u.exec(key);
         if (source && missing.has(source[1])) keys.add(key);
       }

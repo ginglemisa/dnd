@@ -98,13 +98,22 @@ function isTabletopStateId(value) {
     || /^ws:custom-spell-[a-z0-9_.:-]{1,80}$/i.test(value));
 }
 
+function isValidStateWeapon(weapon) {
+  return Boolean(weapon && typeof weapon === "object" && !Array.isArray(weapon)
+    && Object.keys(weapon).every(key => ["weaponHand", "weaponName", "weaponUid"].includes(key))
+    && (weapon.weaponHand === "main" || weapon.weaponHand === "off")
+    && typeof weapon.weaponName === "string" && weapon.weaponName.trim() && weapon.weaponName.length <= 160
+    && (weapon.weaponUid === "" || window.Inventory?.isEquipmentUidMap({ mainHand: weapon.weaponUid })));
+}
+
 function isValidActiveStates(value) {
   if (!Array.isArray(value) || value.length > 20) return false;
   const isRecord = item => Boolean(item && typeof item === "object" && !Array.isArray(item));
   const ids = new Set();
   return value.every(entry => {
     if (!isRecord(entry) || !isTabletopStateId(entry.id)
-      || ids.has(entry.id) || Object.keys(entry).some(key => !["id", "form", "by", "used", "choices"].includes(key))) return false;
+      || ids.has(entry.id) || Object.keys(entry).some(key => !["id", "form", "by", "used", "choices", "weapon"].includes(key))) return false;
+    if ("weapon" in entry && (entry.id !== "paladin-sacred-weapon" || !isValidStateWeapon(entry.weapon))) return false;
     ids.add(entry.id);
     if ("form" in entry && (typeof entry.form !== "string" || !entry.form.length || entry.form.length > 100)) return false;
     if ("by" in entry && entry.by !== "self" && entry.by !== "other") return false;
@@ -240,6 +249,9 @@ function validateCharacterState(data, { library } = {}) {
   // 別的職業的子職都整份拒絕。屬性 13 的先決條件只提醒、不擋。
   const multiclassError = window.inspectCharacterMulticlass?.(data, { library: library || data.__userContent });
   if (multiclassError) throw new TypeError(`兼職資料不正確：${multiclassError}`);
+  if (Object.hasOwn(data, "__subclassSources") && !window.isValidSubclassSources?.(data.__subclassSources)) {
+    throw new TypeError("子職來源資料格式不正確");
+  }
   // 舊資料的額外法術：不重複的 custom-spell- 編號，最多 50 個。
   const legacyCustomSpellIds = data.__spellManagement?.legacyCustomSpellIds;
   if (legacyCustomSpellIds !== undefined && (!Array.isArray(legacyCustomSpellIds) || legacyCustomSpellIds.length > LEGACY_CUSTOM_SPELL_LIMIT

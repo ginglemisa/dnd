@@ -9,7 +9,7 @@
  */
 // 專長選單的選項（專長 ID 與選單文字），依專長選單順序；filter 以專長規則篩選。自創專長帶 user，畫選單時收進最後一組「自創專長」。
 function getFeatMenuOptions(filter = () => true) {
-  return Object.entries(window.getAllFeatRules?.() || {}).filter(([, rule]) => filter(rule))
+  return Object.entries(window.getAllFeatRules?.() || {}).filter(([id, rule]) => filter(rule, id))
     .map(([id, rule]) => ({ value: id, label: window.getFeatText(id).label, ...(rule.source === "user" ? { user: true } : {}) }));
 }
 
@@ -547,22 +547,25 @@ function hasFightingStyleFeature() {
       || (feature.options || []).some(option => option.featChoice && isChecked(option.id)))));
 }
 
-function featChoiceAllowsType(spec, type) {
-  if (spec.type === "level") return type !== "style";
+// 屬性值提升與傳奇恩惠可改選符合條件的內建戰鬥風格。自創戰鬥風格仍使用指定類別的專長格。
+function featChoiceAllowsType(spec, type, source) {
+  if (spec.type === "level") return type !== "style" || source !== "user";
   return Array.isArray(spec.type) ? spec.type.includes(type) : spec.type === type;
 }
 
-function getFeatChoiceOptions(spec) {
-  return getFeatMenuOptions(rule => featChoiceAllowsType(spec, rule.type));
+function getFeatChoiceOptions(spec, keepValue = "") {
+  const includeStyles = spec.type !== "level" || hasFightingStyleFeature();
+  return getFeatMenuOptions((rule, id) => featChoiceAllowsType(spec, rule.type, rule.source)
+    && (includeStyles || rule.type !== "style" || id === keepValue));
 }
 
-// 重列來源專長選單（第一個空白選項之外）；keepValue（目前或即將還原的選擇）即使未達等級也列出。選項沒變時不動 DOM。
+// 重列來源專長選單（第一個空白選項之外）；keepValue（目前或即將還原的選擇）即使未達等級或失去戰鬥風格特性也列出。選項沒變時不動 DOM。
 // 還原存檔或記憶的選擇前先呼叫，讓等級調降前選的傳奇恩惠能選回來；spec 省略時依選單 ID 找。
 function syncFeatChoiceSelectOptions(select, keepValue = select?.value || "", spec = null) {
   spec ||= getFeatChoiceSpecs().find(candidate => getFeatChoiceId(candidate.key) === select?.id);
   if (!select || !spec) return;
   const value = select.value;
-  const desired = getFeatChoiceOptions(spec).filter(option => !isFeatHiddenFromMenu(option.value, keepValue));
+  const desired = getFeatChoiceOptions(spec, keepValue).filter(option => !isFeatHiddenFromMenu(option.value, keepValue));
   // 公開版暫缺私人專長時也要保留來源欄位，讓角色回到有該內容的版本後能還原。
   const missing = keepValue && !window.getFeatRules?.(keepValue);
   if (keepValue && (missing || spec.userClassFeat) && !desired.some(option => option.value === keepValue)) {
@@ -716,7 +719,7 @@ function normalizeFeatEligibilityContext(context) {
 }
 
 function isFeatChoiceTypeAndLevelEligible(rule, spec) {
-  return featChoiceAllowsType(spec, rule.type) && getFeatCharacterLevel() >= window.getFeatTypeMinLevel(rule.type);
+  return featChoiceAllowsType(spec, rule.type, rule.source) && getFeatCharacterLevel() >= window.getFeatTypeMinLevel(rule.type);
 }
 
 // 自訂專長沒達到的先決條件（類別與等級都符合、只差條件時）；其他情況回傳空陣列。
@@ -747,7 +750,7 @@ function isFeatChoiceEligible(value, spec, context = null) {
   for (const [key, id] of Object.entries({ lightArmor: "light", mediumArmor: "medium", heavyArmor: "heavy", shield: "shield" })) {
     if (rule[key] && !armorTraining().has(ARMOR_TRAINING_LABELS[id])) return false;
   }
-  if (rule.fightingStyle && !hasFightingStyleFeature()) return false;
+  if ((rule.fightingStyle || (spec.type === "level" && rule.type === "style")) && !hasFightingStyleFeature()) return false;
   if (rule.spellcasting && !meetsSpellcastingPrerequisite()) return false;
   // 明指特性時，只看各職業與子職的施法進程。種族法術與單獨給予的法術不算特性。
   if (rule.spellcastingFeature && !getCharacterClassEntries().some(entry => {
@@ -774,7 +777,7 @@ function syncFeatChoiceOptions() {
     }
     if (manual) return;
     if (!autosaveSuspended && !spec.active) select.value = "";
-    // 保留選擇；資格由共用判斷控制警示及計算，不在選單上阻擋（只有等級未到的傳奇恩惠不列出，已選的照常列出）。
+    // 保留選擇；資格由共用判斷控制警示及計算。
     syncFeatChoiceSelectOptions(select, select.value, spec);
   });
   syncFeatChoiceViewButtons();

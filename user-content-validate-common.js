@@ -248,7 +248,7 @@ const createUserValidateCommon = ({
   const damageLabel = id => globalScope.getDamageTypeLabel?.(id) || id;
   const classLabel = id => globalScope.getClassRules?.(id)?.name || id;
   const abilityIds = () => ABILITIES.map(([id]) => id);
-  // 語言（給予的可選清單）：index.html 的標準＋稀有語言（同遊俠額外語言，不含盜賊黑話、德魯伊語），存語言代號。
+  // 自訂給予可選標準與稀有語言，不含盜賊黑話、德魯伊語，存語言代號。
   const languageOptions = () => globalScope.getGrantLanguageOptions?.() || [];
   const languageIds = () => languageOptions().map(option => option.value);
   const languageLabel = id => languageOptions().find(option => option.value === id)?.label || id;

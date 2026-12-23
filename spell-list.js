@@ -88,6 +88,7 @@ globalThis.SpellCatalog = (() => {
 
   function freezeOutcome(outcome) {
     const frozen = { ...outcome };
+    if (outcome.onHit) frozen.onHit = Object.freeze({ ...outcome.onHit });
     if (Array.isArray(outcome.damageTypes)) frozen.damageTypes = Object.freeze([...outcome.damageTypes]);
     if (Array.isArray(outcome.modifierTags)) frozen.modifierTags = Object.freeze([...outcome.modifierTags]);
     return Object.freeze(frozen);
@@ -217,6 +218,10 @@ globalThis.SpellCatalog = (() => {
         let weaponBonusDamage = outcome.attack === "weapon-spellcasting" ? expression : "";
         let rollFixed = fixed;
         const modifierLabels = [];
+        if (options.fiendOrUndead && outcome.onHit?.fiendOrUndeadDice) {
+          rollExpression = appendExpressionTerm(rollExpression, outcome.onHit.fiendOrUndeadDice, 1);
+          modifierLabels.push("邪魔或不死生物");
+        }
         modifiers.forEach((modifier, modifierIndex) => {
           const value = Number(modifier?.value) || 0;
           // 武器施法攻擊的額外法術傷害獨立結算，命中與武器本身的傷害沿用武器數值。
@@ -257,6 +262,7 @@ globalThis.SpellCatalog = (() => {
           ...(outcome.save ? { save: outcome.save, onSuccess: outcome.onSuccess || "none" } : {}),
           ...(outcome.sharePreviousSave ? { sharePreviousSave: true } : {}),
           ...(outcome.halfOnMiss ? { halfOnMiss: true } : {}),
+          ...(outcome.onHit ? { onHit: true } : {}),
           ...(outcome.target ? { target: outcome.target } : {}),
           ...(weaponBonusDamage ? { weaponBonusDamage } : {}),
           expression: rollExpression,
@@ -289,6 +295,7 @@ globalThis.SpellCatalog = (() => {
       ritual: Boolean(rules.ritual),
       ritualExtraTime: rules.ritual ? "額外 10 分鐘" : "",
       hasUpcastEffect: Boolean(rules.upcast),
+      ...(rules.upcastHours ? { concentrationHours: Object.freeze({ [rules.level]: rules.duration.hours, ...rules.upcastHours }) } : {}),
       outcomes: outcomeMetadataBySpellId[spellId]
     })])
   ));

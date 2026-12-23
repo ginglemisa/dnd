@@ -49,11 +49,11 @@ function getProficiencyBonusLabel(effects = getActiveMagicEffects()) {
 
 // 施法調整、豁免難度、命中加值的明細；沒選施法屬性時為 null。
 // abilityOverride：另一個施法屬性（給予法術的來源自己的施法屬性，跑團另算 DC 與攻擊；tabletop-spells.js）。
-function getSpellCastingBreakdown(abilityOverride = "", { sources, classId = "" } = {}) {
+function getSpellCastingBreakdown(abilityOverride = "", { sources, classId = "", effects } = {}) {
   const ability = abilityOverride || document.getElementById("spellcasting-ability")?.value;
   if (!ability) return null;
-  const modifier = getModifier(ability);
-  const effects = getActiveMagicEffects();
+  effects ??= getActiveMagicEffects();
+  const modifier = getModifier(ability, effects);
   const proficiency = { label: getProficiencyBonusLabel(effects), value: getProficiencyBonus(effects) };
   const abilityRow = { label: `${CharacterAbilityLabels[ability] || ""}調整值（施法屬性）`, value: modifier };
   // 魔法物品的加值只在自動計算開啟時算進去，關閉時比照 AC，玩家自己填的數字不動。

@@ -476,8 +476,9 @@
     if (spell) {
       body.appendChild(node("h3", "spell-readonly-name", catalog().getDisplayName(spellId)));
       const description = node("div", "spell-readonly-description");
-      const grant = options.entry?.resourceKey && globalScope.getClassResourceSpellGrant?.(options.entry)?.resourceGrant;
-      if (grant) description.appendChild(node("p", "spell-note-muted", `消耗 ${grant.costLabel}。${grant.castNote || ""}`));
+      const grant = options.entry?.sourceKey && globalScope.getClassResourceSpellGrant?.(options.entry)?.resourceGrant;
+      if (grant?.costLabel) description.appendChild(node("p", "spell-note-muted", `消耗 ${grant.costLabel}。${grant.castNote || ""}`));
+      else if (grant?.noComponents) description.appendChild(node("p", "spell-note-muted", "使用此來源的免費次數施放時，無須法術成分。"));
       const text = grant?.description || spell.desc || "—";
       if (typeof globalScope.appendSpellDescription === "function") globalScope.appendSpellDescription(description, spellId, text);
       else description.append(text);
@@ -853,7 +854,8 @@
     const modes = {};
     // Class option cantrips (Blessed Warrior, Druidic Warrior) are edited in the
     // picker below as drafts of the option's cantrip fields, saved with the list.
-    const grantKeys = new Set((globalScope.getClassFeatureCantripGrant?.()?.slots || []).map(slot => slot.key));
+    const grantSlots = globalScope.getClassFeatureCantripGrant?.()?.slots || [];
+    const grantKeys = new Set(grantSlots.map(slot => slot.key));
     const grantDraft = new Map();
     function loadMode(mode) {
       if (!modes[mode]) {
@@ -1048,6 +1050,9 @@
     const countableEntries = () => draftSnapshot.editable.filter(entry => !sourceBlocks(entry.spellId, api.spellClassOf(entry)));
     const blockingOwner = spellId => {
       if (!multi || manual) return "";
+      const otherGrant = grantSlots.find(slot => slot.classId !== currentClass
+        && (grantDraft.get(slot.key) ?? slot.spellId) === spellId);
+      if (otherGrant) return otherGrant.classId;
       const [entry] = api.getBlockingSpellPreparations(spellId, { classId: currentClass, entries: draftSnapshot.editable, otherOnly: true });
       return entry ? api.spellClassOf(entry) : "";
     };
@@ -1057,9 +1062,7 @@
       draftSnapshot.cantrips = totals.cantrips;
       draftSnapshot.prepared = totals.prepared;
       // 職業選項給的自選戲法（聖騎士、遊俠的戰鬥風格）只算在那個職業的頁籤。
-      const grant = manual ? null : globalScope.getClassFeatureCantripGrant?.() || null;
-      const grantOwner = /^class-([a-z]+)-/u.exec(grant?.slots?.[0]?.key || "")?.[1] || "";
-      draftSnapshot.grant = grant && (!multi || grantOwner === currentClass) ? grant : null;
+      draftSnapshot.grant = manual ? null : globalScope.getClassFeatureCantripGrant?.(currentClass) || null;
       draftSnapshot.grantSlots = (draftSnapshot.grant?.slots || []).map(slot => grantDraft.has(slot.key) ? { ...slot, spellId: grantDraft.get(slot.key) } : slot);
     }
     const countAt = cantrip => draftSnapshot[cantrip ? "cantrips" : "prepared"];

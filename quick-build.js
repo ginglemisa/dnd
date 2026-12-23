@@ -162,7 +162,7 @@
   const CLASS_TYPE_COPY = recommendations.classTypeCopy;
   const CLASS_TOOL_NOTES = {
     monk: "挑一個符合角色形象的就好，不影響攻擊；拿初始裝備時會一起拿到它。",
-    bard: "任選 3 種你會演奏的樂器；初始裝備會從中送你 1 件。"
+    bard: "任選 3 種樂器獲得熟練。選擇「取得初始裝備」時，再從中挑 1 件帶走。"
   };
   const FIXED_TOOL_INTROS = {
     草藥工具: "草藥工具：辨識植物，也能製作抗毒劑、醫療包、治療藥水等。",
@@ -304,7 +304,7 @@
       { id: "barbarian-rage", text: ctx => `未穿重甲時可進入狂暴：受到的鈍擊、穿刺、揮砍傷害減半，用力量攻擊時傷害 +${ctx.value("rageDamage")}，但不能施法。\n可用 ${ctx.value("rageUses")} 次，短休恢復 1 次，長休後全部恢復。` },
       { id: "barbarian-unarmored-defense", text: () => "沒穿護甲時，AC = 10 + 敏捷調整值 + 體質調整值；可以持盾。" }
     ],
-    bard: [{ id: "bard-inspiration", text: ctx => `給 60 呎內 1 名同伴一顆 d${ctx.value("inspirationDie")} 激勵骰；對方之後擲 d20 失敗時，可以擲這顆骰加上去。\n可用 ${Math.max(1, ctx.mod("cha"))} 次，長休後全部恢復。` }],
+    bard: [{ id: "bard-inspiration", text: ctx => `用附贈動作給 60 呎內看得見或聽得見你的另一個生物 1 顆 d${ctx.value("inspirationDie")} 激勵骰。每個生物同時只能持有 1 顆。\n對方在 1 小時內 D20 檢定失敗時，可擲這顆骰加到結果上，擲過就消耗。\n可用 ${Math.max(1, ctx.mod("cha"))} 次，長休後全部恢復。` }],
     cleric: [{ id: "cleric-divine-order", text: ctx => ctx.classType === "thaumaturge"
       ? `額外學會 1 個牧師戲法；奧祕和宗教檢定額外 +${Math.max(1, ctx.mod("wis"))}（等於感知調整值，至少 +1）。`
       : "獲得軍用武器熟練與重甲訓練。" }],
@@ -314,7 +314,12 @@
       { id: "monk-martial-arts", text: ctx => `未穿護甲、未持盾，且只用徒手或武僧武器時，可用附贈動作進行 1 次徒手打擊。\n徒手與武僧武器的傷害可改用 1d${ctx.value("martialArtsDie")}，攻擊與傷害可用敏捷取代力量。` },
       { id: "monk-unarmored-defense", text: () => "未穿護甲、未持盾時，AC = 10 + 敏捷調整值 + 感知調整值。" }
     ],
-    paladin: [{ id: "paladin-lay-on-hands", text: () => `擁有 ${QUICK_BUILD_LEVEL * 5} 點治療能量，觸碰生物（可以是自己）分配點數回血；也可花 5 點改為移除中毒。\n長休後全部恢復。` }],
+    paladin: [{ id: "paladin-lay-on-hands", text: () => {
+      const context = { level: QUICK_BUILD_LEVEL };
+      const pool = window.evaluateClassValue("paladin", "layOnHandsPool", context);
+      const cost = window.evaluateClassValue("paladin", "layOnHandsConditionCost", context);
+      return `擁有 ${pool} 點治療能量。用附贈動作觸碰生物（可以是自己），消耗點數恢復等量生命值。也可花 ${cost} 點移除中毒，用於解毒的點數不恢復生命值。\n長休後全部恢復。`;
+    } }],
     ranger: [{ id: "ranger-favored-enemy", text: ctx => `始終準備獵人印記，可不耗法術位施放 ${ctx.value("favoredEnemy")} 次，長休後恢復。` }],
     rogue: [
       { id: "rogue-sneak-attack", text: ctx => `每回合 1 次，用靈巧或遠程武器命中時，若有優勢，或目標 5 呎內有未失能的同伴且沒有劣勢，傷害多 ${ctx.value("sneakAttackDice")}d6。` },

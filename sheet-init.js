@@ -23,6 +23,10 @@ window.addEventListener("DOMContentLoaded", async function() {
   let activeArmorModesKey = JSON.stringify(window.UserContent?.getActiveArmorModeEffectSources?.() || []);
   const readEffectiveAbilityScores = () => Object.fromEntries(["str", "dex", "con", "int", "wis", "cha"].map(id => [id, getEffectiveAbilityValue(id)]));
   let activeAbilityScores = readEffectiveAbilityScores();
+  // 手動調整屬性後再切換同調時，應從剛輸入的有效值比較。
+  for (const id of Object.keys(activeAbilityScores)) {
+    document.getElementById(id)?.addEventListener("change", () => { activeAbilityScores[id] = getEffectiveAbilityValue(id); });
+  }
   // 物品欄變動時重建裝備下拉（保留目前選取），並排入自動儲存。
   document.addEventListener("inventory:change", (event) => {
     const removedEquipment = event.detail?.removed && clearInventoryEquipmentByUid(event.detail.removed);
@@ -47,7 +51,12 @@ window.addEventListener("DOMContentLoaded", async function() {
     const changedAbilities = Object.keys(abilityScores).filter(id => abilityScores[id] !== activeAbilityScores[id]);
     activeAbilityScores = abilityScores;
     if (changedAbilities.length && characterStateLoadDepth) window.refreshAbilityScoreDisplays?.();
-    else changedAbilities.forEach(id => document.getElementById(id)?.dispatchEvent(new Event("input", { bubbles: true })));
+    else if (changedAbilities.length) {
+      changedAbilities.forEach(id => document.getElementById(id)?.dispatchEvent(new Event("input", { bubbles: true })));
+      // 職業法術的免費次數可能依有效屬性而變。還原時仍由完整載入流程重建。
+      if (window.SpellManagement?.getEntries().some(entry => entry.freeUses &&
+        (entry.spellSource === SUBCLASS_SPELL_SOURCE || entry.spellSource === CLASS_SPELL_SOURCE))) syncCurrentSpellSources();
+    }
     if (!removedEquipment && magic.key === activeMagicEffects.key && event.detail?.reason !== "form") return;
     const proficiencyChanged = magic.proficiencyBonus !== activeMagicEffects.proficiencyBonus;
     activeMagicEffects = magic;

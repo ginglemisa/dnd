@@ -91,6 +91,7 @@ function collectStateObject(options = {}) {
   data[CHARACTER_SIZE_STATE_KEY] = characterSize;
   // 兼職（C1）：開了兼職才寫 __multiclass（其他職業）與 __hitDiceUsed（各職業用掉的生命骰）；沒開時存檔和以前一樣。
   Object.assign(data, window.collectCharacterMulticlassState?.() || {});
+  collectExtraLanguageChoices(data);
   // 標記存在代表這份資料已經過自動計算判斷；判斷前（例如匯入途中先存檔）不寫，留給下次載入判斷。
   if (derivedChecksStateKnown) data[DERIVED_CHECKS_STATE_KEY] = true;
   // 自訂內容的作品存在裝置上的內容庫（user-content.js），角色只記選了哪個：autosave 不寫 __userContent，
@@ -125,6 +126,7 @@ function collectStateObject(options = {}) {
   if (window.Inventory) data.__inventory = window.Inventory.getState();
 
   Object.assign(data, window.TabletopMode?.collectState?.() || {});
+  window.collectSubclassSources?.(data);
   return data;
 }
 

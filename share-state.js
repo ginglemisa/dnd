@@ -111,10 +111,11 @@ function stateHasClass(data, classId) {
 // 職業控制項要不要分享（起始職業的頂層欄位與兼職那一筆的 options.values 共用，兼職 C3-a）：entry 是 { classId, level, subclassId }。
 // 不是職業控制項時回傳 null（交給呼叫端的其他規則）。
 function isClassFieldRelevant(id, { classId, level, subclassId }) {
+  if (id.startsWith("language-extra-")) return getClassPicks(classId, level, { kind: "language", subclassId }).some(({ pick }) => pick.fields.includes(id));
   if (id === "druid-land") return Boolean(window.hasClassFeature?.(classId, "druid-circle-of-the-land-spells", level, subclassId));
   if (id === "ranger-fighting-style" || id === "ranger-druidic-warrior") return classId === "ranger" && level >= 2;
-  if (id.startsWith("ranger-hunters-prey-")) return classId === "ranger" && level >= 3;
-  if (id.startsWith("ranger-defensive-tactics-")) return classId === "ranger" && level >= 7;
+  if (id.startsWith("ranger-hunters-prey-")) return hasClassFeature(classId, "ranger-hunters-prey", level, subclassId);
+  if (id.startsWith("ranger-defensive-tactics-")) return hasClassFeature(classId, "ranger-defensive-tactics", level, subclassId);
   if (id === "paladin-fighting-style" || id === "paladin-blessed-warrior") return classId === "paladin" && level >= 2;
   if (id.startsWith("cleric-")) return classId === "cleric";
   if (id.startsWith("druid-")) return classId === "druid";
@@ -141,6 +142,8 @@ function isShareFieldRelevant(id, data) {
   if (raceChoice) return raceValue === raceChoice[0];
   const cantripChoice = getRaceCantripChoices().find(choice => choice.field === id);
   if (cantripChoice) return raceValue === cantripChoice.race && data[cantripChoice.choiceId] === cantripChoice.value;
+  // 相容舊存檔，沒有撞名的兼職自選語言仍在頂層。固定語言可由職業推得。
+  if (id.startsWith("language-extra-")) return getCharacterClassEntries(data).some(entry => isClassFieldRelevant(id, entry));
   const classField = isClassFieldRelevant(id, { classId: classValue, level, subclassId: data.subclass });
   if (classField !== null) return classField;
   // 臨時武器的投擲勾選與傷害類型：那一手（任一手）拿臨時武器時才分享。
@@ -151,7 +154,6 @@ function isShareFieldRelevant(id, data) {
   if (id === UNARMED_STRIKE_SOURCE_FIELD) return [data.mainHand, data.offHand].some(isUnarmedHandChoice);
   // 異獸之友的夥伴（5b）：角色有這個專長（選了而且可用）時才帶。
   if (id === "beastCompanion") return typeof hasSelectedFeat === "function" && hasSelectedFeat("異獸之友");
-  if (id === "language-extra-1" && (classValue === "druid" || classValue === "rogue")) return false;
   return true;
 }
 
@@ -206,8 +208,9 @@ function collectShareState() {
     data.__multiclass = { ...data.__multiclass, classes: data.__multiclass.classes.map(entry => {
       if (!entry.options) return entry;
       const scope = { classId: entry.classId, level: Number.parseInt(entry.level, 10) || 0, subclassId: entry.subclassId || "" };
+      // 兼職與前一個職業的自選語言撞名時，空字串表示這一格還沒選，不能當成舊檔省略。
       const values = Object.fromEntries(Object.entries(entry.options.values || {})
-        .filter(([id, value]) => value !== false && value !== "" && isClassFieldRelevant(id, scope) !== false));
+        .filter(([id, value]) => value !== false && (value !== "" || id.startsWith("language-extra-")) && isClassFieldRelevant(id, scope) !== false));
       const lists = entry.options.lists || {};
       const next = { ...entry };
       if (Object.keys(values).length || Object.keys(lists).length) next.options = { values, lists };

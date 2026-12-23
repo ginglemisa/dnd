@@ -143,6 +143,14 @@ function applyStateObjectNow(data) {
       if (SAVE_ABILITY_IDS.includes(id) && !SAVE_ABILITY_IDS.includes(fieldIds[index + 1])) syncDerivedFeatRows();
     }
     subclassReplaced = restoreSubclassSelection(data);
+    // 子職複選控制項可能在讀完該欄位後才出現。只按這張角色的選擇還原，省略的勾選不沿用上一張角色。
+    for (const feature of window.getSelectedSubclass?.(data.class)?.features || []) {
+      if (feature.choose === 1) continue;
+      for (const { id } of feature.options || []) {
+        const box = document.getElementById(id);
+        if (box?.type === "checkbox" && !box.dataset.multiclassOption) box.checked = data[id] === true;
+      }
+    }
     // 由實際提供施法的職業或子職決定選單，存檔欄位順序不影響力敏體的還原。
     if (Object.hasOwn(data, "spellcasting-ability")) {
       syncCastingAbilityOptions(document.getElementById("spellcasting-ability"), getSpellCastingClassEntry(), data["spellcasting-ability"]);
@@ -211,7 +219,7 @@ function applyStateObjectNow(data) {
     updateClassFeatureOptionVisibility();
     updateHighElfCantripVisibility();
     updateBaseLanguageOptions();
-    updateExtraLanguageFields();
+    updateExtraLanguageFields(hasClass ? data : undefined);
     updateBackgroundToolRow(data["tool-proficiency-0"] || "");
     // 缺少本機背景時，保留原本的工具與專長選項供存檔，不讓這些值啟用規則。
     const backgroundOption = document.getElementById("background")?.selectedOptions[0];
@@ -277,7 +285,9 @@ function applyStateObjectNow(data) {
     userBackgroundMissingOnRestore = false;
     window.AppDialog?.notify(window.UserContent?.MISSING_BACKGROUND_TEXT || "這台裝置的資料庫裡找不到這個角色選的自創背景。", { tone: "warning" });
   }
-  if (subclassReplaced === "missing") {
+  if (subclassReplaced === "missingSource" || window.getMissingSubclassSources?.().length) {
+    window.AppDialog?.notify("這台裝置缺少角色選用的子職內容包。已保留選擇，補回內容包後即可恢復。", { tone: "warning" });
+  } else if (subclassReplaced === "missing") {
     window.AppDialog?.notify(window.UserContent?.MISSING_SUBCLASS_TEXT || "這台裝置的資料庫裡找不到這個角色選的自創子職。", { tone: "warning" });
   } else if (subclassReplaced) {
     window.AppDialog?.notify(`無法辨識存檔中的子職，已改為「${window.getSelectedSubclass?.(data.class)?.name || ""}」。`, { tone: "warning" });

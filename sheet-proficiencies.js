@@ -61,7 +61,7 @@ BASE_LANGUAGE_FIELD_IDS.forEach((id) => {
   select.add(new Option("自填…", CUSTOM_LANGUAGE_VALUE));
 });
 
-// 給予（自訂內容的「語言」）可選的語言：標準＋稀有語言（同遊俠的額外語言），不含盜賊黑話、德魯伊語（規劃 21.10）。存語言代號。
+// 自訂內容的語言給予不含盜賊黑話、德魯伊語（規劃 21.10）。職業的語言選擇另依內容檔。
 const GRANT_LANGUAGE_EXCLUDED = new Set(["thieves-cant", "druidic"]);
 window.getGrantLanguageOptions = () => [...BASE_LANGUAGE_OPTIONS, ...EXTRA_LANGUAGE_OPTIONS]
   .filter(option => option.value && !GRANT_LANGUAGE_EXCLUDED.has(option.value)).map(({ value, label }) => ({ value, label }));
@@ -198,37 +198,84 @@ function updateBaseLanguageOptions() {
   });
 }
 
-function updateExtraLanguageFields() {
+function getClassLanguageSelects(classId) {
+  return [...document.querySelectorAll("#extra-language-container select[data-language-choice]")]
+    .filter(select => select.dataset.languageClass === classId);
+}
+
+// 舊檔的自選語言存在頂層。同時具有盜賊黑話與熟練探險家時，兩個自選欄位都叫 language-extra-2，
+// 後者會覆寫前者。新檔只把撞名的後一格放到該兼職的 options.values，留空也明記，才能辨別舊檔。
+function collectExtraLanguageChoices(data) {
+  for (const entry of data.__multiclass?.classes || []) {
+    const selects = getClassLanguageSelects(entry.classId);
+    if (!selects.length) continue;
+    for (const select of selects) {
+      const key = select.dataset.languageChoice;
+      if (key === select.id || (!select.value && !data[key])) {
+        if (entry.options?.values) delete entry.options.values[key];
+        continue;
+      }
+      entry.options ||= { values: {}, lists: {} };
+      entry.options.values ||= {};
+      entry.options.values[key] = select.value;
+    }
+    if (entry.options && !Object.keys(entry.options.values || {}).length && !Object.keys(entry.options.lists || {}).length) delete entry.options;
+  }
+}
+
+// 兼職降級可能讓選單暫時消失。保留選擇在原職業的 options，輸出時沒有同名欄位就沿用舊檔位置。
+function rememberMulticlassLanguage(select) {
+  const classId = select.dataset.languageClass;
+  const key = select.dataset.languageChoice;
+  const record = getCharacterMulticlassOptions(classId) || {};
+  const values = { ...record.values };
+  if (select.value) values[key] = select.value;
+  else delete values[key];
+  const lists = record.lists || {};
+  setCharacterMulticlassOptions(classId, Object.keys(values).length || Object.keys(lists).length ? { values, lists } : null);
+}
+
+function updateExtraLanguageFields(saved) {
   const container = document.getElementById("extra-language-container");
   if (!container) return;
 
-  const classValue = getCharacterStartingClassEntry()?.classId || "";
-  // 額外語言以職業為範圍：換職業不沿用同 ID 的值，其他職業的選擇由職業選項記憶保存。
-  const previousValues = container.dataset.languageClass === classValue
-    ? new Map([...container.querySelectorAll("select")].map(select => [select.id, select.value])) : new Map();
-  container.dataset.languageClass = classValue;
+  // 職業增減可能改變欄位 ID。重畫時依所屬職業與原欄位保留，不沿用別人的選擇。
+  const previousValues = new Map([...container.querySelectorAll("select[data-language-choice]")]
+    .map(select => [select.dataset.languageClass + ":" + select.dataset.languageChoice, select.value]));
 
   // 欄位來自職業內容檔：能力的 grants.languages 是固定語言，picks 的 language 是自選語言（from: any 為一般與稀有語言，排除 exclude）。
   const allLanguageOptions = [...BASE_LANGUAGE_OPTIONS, ...EXTRA_LANGUAGE_OPTIONS];
   // 每個職業看自己的職業等級（等級未填時視為 1 級）。
   const fields = getCharacterClassEntries().flatMap(entry => (window.getClassFeatureRules?.(entry.classId) || [])
-    .filter(feature => entry.level >= feature.level)).flatMap(feature => [
-    ...(feature.grants?.languages || []).map(language => ({
-      id: language.field,
-      fixedValue: language.id,
-      fixedLabel: allLanguageOptions.find(option => option.value === language.id)?.label || language.id
-    })),
-    ...(feature.picks || []).filter(pick => pick.kind === "language").flatMap(pick => {
-      const excluded = new Set(pick.exclude || []);
-      const options = allLanguageOptions.filter(option => !excluded.has(option.value));
-      return pick.fields.map(id => ({ id, fixedValue: "", fixedLabel: "", options }));
-    })
-  ]);
-  // 兼職（C5）：德魯伊的德魯伊語與盜賊的盜賊黑話共用 language-extra-1；兩個都在身上時，第二個固定語言改用另一個 ID、
-  // 不進存檔（固定值不用存），頁面上不出現重複的 ID。
+    .filter(feature => entry.level >= feature.level).flatMap(feature => [
+      ...(feature.grants?.languages || []).map(language => ({
+        id: language.field,
+        fixedValue: language.id,
+        fixedLabel: allLanguageOptions.find(option => option.value === language.id)?.label || language.id
+      })),
+      ...(feature.picks || []).filter(pick => pick.kind === "language").flatMap(pick => {
+        const excluded = new Set(pick.exclude || []);
+        const options = allLanguageOptions.filter(option => !excluded.has(option.value));
+        return pick.fields.map(id => ({ id, key: id, classId: entry.classId, options }));
+      })
+    ]));
+  // 先保留自選欄位的 ID。固定語言依職業衍生，遇到同名欄位不必另存。
   const usedFieldIds = new Set();
+  const choices = fields.filter(field => !field.fixedValue);
+  const startingClass = getCharacterStartingClassEntry()?.classId;
+  for (const field of choices) {
+    if (usedFieldIds.has(field.key)) {
+      field.id = `multiclass-${field.classId}-${field.key}`;
+      field.transient = true;
+    }
+    usedFieldIds.add(field.key);
+    const value = field.classId === startingClass ? undefined : getCharacterClassOptionValue(field.classId, field.key);
+    field.value = saved ? value ?? saved[field.key] : previousValues.get(field.classId + ":" + field.key) ?? value;
+    if (saved && field.transient && value === undefined) choices.find(first => first.id === field.key).value = "";
+  }
   fields.forEach((field, index) => {
-    if (usedFieldIds.has(field.id) && field.fixedValue) {
+    if (!field.fixedValue) return;
+    if (usedFieldIds.has(field.id)) {
       field.id = `${field.id}-dup-${index + 1}`;
       field.transient = true;
     }
@@ -246,17 +293,23 @@ function updateExtraLanguageFields() {
     const optionsHtml = field.fixedValue
       ? `<option value="${field.fixedValue}">${field.fixedLabel}</option>`
       : `<option value="">-- 請選擇 --</option>${createLanguageOptionsHtml(field.options)}`;
-    return `<div class="language-extra-row">${label}<select id="${field.id}" ${disabledAttr}${field.transient ? ' data-state-transient="true"' : ""} data-character-field>${optionsHtml}</select></div>`;
+    const owner = field.key ? ` data-language-class="${field.classId}" data-language-choice="${field.key}"` : "";
+    return `<div class="language-extra-row">${label}<select id="${field.id}" ${disabledAttr}${owner}${field.transient ? ' data-state-transient="true"' : ""} data-character-field>${optionsHtml}</select></div>`;
   }).join("");
 
   container.innerHTML = `<div>${extraFieldsHtml}</div>`;
   if (!window.demoTour) setupAutoSave(container);
-  container.querySelectorAll("select:not(:disabled)").forEach(select => {
-    const previousValue = previousValues.get(select.id);
-    if (previousValue && [...select.options].some(option => option.value === previousValue && !option.disabled)) {
-      select.value = previousValue;
-    }
-  });
+  for (const field of choices) {
+    const select = document.getElementById(field.id);
+    if (field.options.some(option => option.value === field.value && !option.disabled)) select.value = field.value;
+    if (field.classId === startingClass || window.demoTour || window.SHARE_MODE) continue;
+    if (saved) rememberMulticlassLanguage(select);
+    select.addEventListener("change", () => {
+      if (autosaveSuspended) return;
+      rememberMulticlassLanguage(select);
+      if (field.transient) scheduleSaveAllFields();
+    });
+  }
 }
 
 function getToolProficiencyCatalog() {

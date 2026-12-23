@@ -485,7 +485,7 @@
   // 兼職（C7）：每個職業看自己的職業等級、子職與勾選（getPdfClassStates）。
   function getActiveClassGrantsForPdf(state) {
     const classStates = state ? getPdfClassStates(state) : [];
-    if (classStates.length > 1) {
+    if (classStates[0]?.entry) {
       return classStates.flatMap(({ entry, state: classState }) => getClassGrants(entry.classId, entry.level, (id) => classState[id] === true, entry.subclassId));
     }
     const classKey = normalizeText(state?.class);
@@ -927,8 +927,9 @@
         if (!spell) return [];
         if (typeof globalScope.SpellManagement?.isEntryAvailable === 'function'
           && !globalScope.SpellManagement.isEntryAvailable(entry, { state })) return [];
-        const classKey = entry.spellClass || (spell.source === 'user' && entry.spellSource ? '' : state.class || '');
-        return [{ idx, level: spell.level, classKey, spellId, racial: entry.spellSource === 'race',
+        const classKey = entry.spellClass || (!entry.spellSource && !state.__spellManagement.manual ? state.class || '' : '');
+        const classCast = !state.__spellManagement.manual && (!entry.spellSource || entry.spellSource === 'class' || entry.spellSource === 'subclass');
+        return [{ idx, level: spell.level, classKey, classCast, spellId, racial: entry.spellSource === 'race',
           castAbility: entry.castAbility || '', freeLabel: getSpellFreeUseLabel(entry, state) }];
       }).concat(buildLegacyCustomSpellRows(state, state.__spellManagement.entries.length))
         .sort((a, b) => a.level - b.level || a.idx - b.idx);
@@ -992,10 +993,10 @@
     'eldritch-blast': Object.freeze({ name: '魔能爆', mode: 'attack', dmg: '1d10 力場', note: '120呎', note5: '120呎/2束分別攻擊', note11: '120呎/3束分別攻擊', note17: '120呎/4束分別攻擊' })
   });
 
-  // 兼職（C7）：牧師、德魯伊各看自己的職業等級與勾選。
+  // 只用這筆戲法所屬職業的等級與勾選。從牧師法表選來的聖火術也可能是聖騎士法術。
   function shouldApplyPotentSpellcasting(row, state, custom) {
-    return getPdfClassStates(state).some((item) => (!custom || row.classKey === item.state.class)
-      && shouldApplyClassPotentSpellcasting(row.spellId, item.state, custom));
+    const owner = getPdfClassState(state, row.classKey);
+    return owner && shouldApplyClassPotentSpellcasting(row.spellId, owner, custom);
   }
 
   function shouldApplyClassPotentSpellcasting(spellId, state, custom) {
@@ -1137,7 +1138,7 @@ function isWeaponRowEmpty(payload, slot) {
       const config = DAMAGE_CANTRIP_EXPORT_MAP[row.spellId] || getCustomDamageCantripConfig(row, state);
       if (!config) continue;
       const caster = row.racial ? castingRows.find(entry => entry.racial)
-        : config.custom && castingRows.find(entry => entry?.classId === row.classKey);
+        : (config.custom || row.classCast) && castingRows.find(entry => entry.classId === row.classKey);
       // 缺少血統數值時只列在法術欄，避免在武器欄誤用主列命中與 DC。
       if (row.racial && !caster) {
         const primary = state['spellcasting-ability'];
@@ -1202,16 +1203,13 @@ function isWeaponRowEmpty(payload, slot) {
     return feature ? { feature, heading: getClassFeatureHeading(feature, classKey) } : null;
   }
 
-  // Languages a class grants once its feature line is present.
-  function getClassLanguageLabels(classFeatureLines, classKey, state) {
-    const granted = getClassLanguageFeature(classKey);
-    if (!granted || !classFeatureLines.includes(granted.heading)) return [];
-    if (classKey === 'ranger') {
-      return [state['language-extra-1'], state['language-extra-2']]
-        .map(getLanguageLabelByValue)
-        .filter(Boolean);
-    }
-    return [granted.feature.name, getLanguageLabelByValue(state['language-extra-2'])].filter(Boolean);
+  // 固定語言直接讀職業給予（例如德魯伊語），避開與兼職的自選語言共用欄位。
+  function getClassLanguageLabels(classKey, state) {
+    const level = getSelectedLevelNumber(state.level) || 1;
+    return getClassFeatureRules(classKey, state).filter(feature => feature.level <= level).flatMap(feature => [
+      ...(feature.grants?.languages || []).map(language => language.id),
+      ...(feature.picks || []).filter(pick => pick.kind === 'language').flatMap(pick => pick.fields.map(id => state[id]))
+    ]).map(getLanguageLabelByValue).filter(Boolean);
   }
 
   function insertClassLanguageLines(classFeatureLines, classKey, state) {
@@ -1564,7 +1562,7 @@ function isWeaponRowEmpty(payload, slot) {
       const lines = official ? merged : insertClassLanguageLines(merged, blockClass, blockState);
       return {
         lines: item.entry ? [`【${getClassLabel(blockClass)} ${item.entry.level} 級】`, ...lines] : lines,
-        languages: getClassLanguageLabels(merged, blockClass, blockState)
+        languages: getClassLanguageLabels(blockClass, blockState)
       };
     });
     const classFeatureLines = classFeatureBlocks.flatMap((block) => block.lines);

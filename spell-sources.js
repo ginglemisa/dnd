@@ -78,11 +78,9 @@ function normalizeBardMagicalDiscoverySelection(selection) {
     const ring = item?.ring === "cantrips" || (/^\d$/.test(String(item?.ring || "")) && ringNumber >= 1 && ringNumber <= SpellCatalog.getMaxLevel())
       ? String(item.ring)
       : "";
-    const spellId = String(item?.spellId || "");
-    const spellLevel = ring === "cantrips" ? 0 : Number(ring);
-    const isValidSpell = Boolean(classValue && ring && getClassSpells(classValue, ring === "cantrips" ? "cantrips" : spellLevel)
-      .some(spell => spell.spellId === spellId));
-    return { classValue, ring, spellId: isValidSpell ? spellId : "" };
+    // 法術暫缺或已移出原法表時保留選擇，授予時再查目前的法表。
+    const spellId = classValue && ring && typeof item?.spellId === "string" ? item.spellId : "";
+    return { classValue, ring, spellId };
   });
 }
 
@@ -126,24 +124,44 @@ function syncBardMagicalDiscoveryDetailButton(row) {
 function updateBardMagicalDiscoverySpellOptions(row, preferredSpellId = "") {
   if (!row) return;
   const classValue = row.querySelector('[data-bard-magical-discovery-field="class"]')?.value || "";
-  const ringValue = row.querySelector('[data-bard-magical-discovery-field="ring"]')?.value || "";
+  const ringSelect = row.querySelector('[data-bard-magical-discovery-field="ring"]');
+  const ringValue = ringSelect.value;
   const spellSelect = row.querySelector('[data-bard-magical-discovery-field="spell"]');
   if (!spellSelect) return;
-  const spells = classValue && ringValue
+  spellSelect.disabled = !classValue || !ringValue || ringSelect.selectedOptions[0].disabled;
+  const spells = !spellSelect.disabled
     ? getClassSpells(classValue, ringValue === "cantrips" ? "cantrips" : Number(ringValue))
     : [];
   const previousValue = preferredSpellId || spellSelect.value;
   spellSelect.innerHTML = '<option value="">--法術名稱--</option>' + spellOptionsHtml(spells);
   spellSelect.value = spells.some(spell => spell.spellId === previousValue) ? previousValue : "";
-  keepMissingCustomSpellOption(spellSelect, previousValue);
-  spellSelect.disabled = !classValue || !ringValue;
+  // 只在重畫或還原時保留暫不可用的法術。玩家改選法表或環階時照新清單更新。
+  if (preferredSpellId && !spellSelect.value && !keepMissingCustomSpellOption(spellSelect, preferredSpellId)) {
+    const spell = SpellCatalog.getSpell(preferredSpellId);
+    const label = spell ? `${spell.nameZh}（暫不可選）` : SpellCatalog.getMissingSpellLabel(preferredSpellId);
+    const option = new Option(label, preferredSpellId);
+    option.disabled = true;
+    option.dataset.keepLabel = "true";
+    option.dataset.restoredUnknown = "true";
+    spellSelect.add(option);
+    spellSelect.value = preferredSpellId;
+  }
   syncBardMagicalDiscoveryDetailButton(row);
   markPreparedSpellOptions(spellSelect);
 }
 
+function syncBardMagicalDiscoveryDuplicates() {
+  const active = new Set(getBardMagicalDiscoveryDerivedSpellSpecs().map(spec => spec.spellId));
+  document.querySelectorAll('#bard-magical-discoveries [data-bard-magical-discovery-field="spell"]').forEach(select => {
+    for (const option of select.options) {
+      if (!option.dataset.restoredUnknown) option.disabled = !option.selected && active.has(option.value);
+    }
+  });
+}
+
 function captureBardMagicalDiscoverySelectionFromControls() {
   const mount = document.getElementById("bard-magical-discoveries");
-  if (!mount) return;
+  if (!mount?.querySelector("[data-bard-magical-discovery-row]")) return;
   bardMagicalDiscoverySelection = normalizeBardMagicalDiscoverySelection(
     Array.from({ length: BARD_MAGICAL_DISCOVERY_SLOT_COUNT }, (_, index) => {
       const slot = index + 1;
@@ -158,6 +176,7 @@ function captureBardMagicalDiscoverySelectionFromControls() {
 
 function commitBardMagicalDiscoverySelection() {
   captureBardMagicalDiscoverySelectionFromControls();
+  syncBardMagicalDiscoveryDuplicates();
   syncOriginAndSubclassDerivedSpellRows();
   scheduleSaveAllFields();
 }
@@ -211,9 +230,12 @@ function renderBardMagicalDiscoveryControls() {
         const ring = ringIndex + 1;
         return `<option value="${ring}">${getSpellLevelLabel(ring)}</option>`;
       }).join("");
-    ringSelect.value = Array.from(ringSelect.options).some(option => option.value === selection.ring)
-      ? selection.ring
-      : "";
+    if (Number(selection.ring) > maxSpellLevel) {
+      const option = new Option(`${getSpellLevelLabel(selection.ring)}（等級不足）`, selection.ring);
+      option.disabled = true;
+      ringSelect.add(option);
+    }
+    ringSelect.value = selection.ring;
 
     const spellSelect = document.createElement("select");
     spellSelect.id = `bard-magical-discovery-${slot}-spell`;
@@ -238,7 +260,7 @@ function renderBardMagicalDiscoveryControls() {
     row.append(
       marker,
       createBardMagicalDiscoveryField("職業", classSelect, classSelect.id),
-      createBardMagicalDiscoveryField("戲法或環位", ringSelect, ringSelect.id),
+      createBardMagicalDiscoveryField("戲法或環階", ringSelect, ringSelect.id),
       createBardMagicalDiscoveryField("法術名稱", spellControl, spellSelect.id)
     );
     updateBardMagicalDiscoverySpellOptions(row, selection.spellId);
@@ -258,19 +280,26 @@ function renderBardMagicalDiscoveryControls() {
     return row;
   });
   mount.replaceChildren(...rows);
+  syncBardMagicalDiscoveryDuplicates();
+}
+
+function hasBardMagicalDiscoveries() {
+  const bard = getSpellSourceClassEntry("bard");
+  return bard && window.hasClassFeature("bard", "bard-magical-discoveries", bard.level, bard.subclassId);
 }
 
 function getBardMagicalDiscoveryDerivedSpellSpecs() {
-  // 吟遊詩人的職業等級（不是吟遊詩人時 0）。
-  if ((getSpellSourceClassEntry("bard")?.level || 0) < 6) return [];
+  if (!hasBardMagicalDiscoveries()) return [];
   const maxSpellLevel = getBardMagicalDiscoveryMaxSpellLevel();
+  const granted = new Set();
   return bardMagicalDiscoverySelection.flatMap((selection, index) => {
     const spell = SpellCatalog.getSpell(selection.spellId);
     const ring = selection.ring === "cantrips" ? "cantrips" : Number(selection.ring);
     const spellLevel = ring === "cantrips" ? 0 : ring;
     const sourceClass = MAGIC_INITIATE_CLASS_OPTIONS.find(option => option.value === selection.classValue);
     if (!spell || !sourceClass || spell.level !== spellLevel || (spellLevel > 0 && spellLevel > maxSpellLevel)) return [];
-    if (!getClassSpells(selection.classValue, ring).some(option => option.spellId === selection.spellId)) return [];
+    if (granted.has(selection.spellId) || !getClassSpells(selection.classValue, ring).some(option => option.spellId === selection.spellId)) return [];
+    granted.add(selection.spellId);
     return [{
       level: 6,
       ring,
@@ -659,11 +688,12 @@ function hasCurrentSpellSourceCantrips() {
 // 職業選項給予的自選戲法（受祝福的勇者、德魯伊教戰士）：勾選時例外開放該法表的戲法，
 // 名額為選項的戲法欄；選擇只存在這些欄位（classFeatureCantrips），不加入玩家準備清單。
 // 自動管理才適用；手動管理不限法表。
-function getClassFeatureCantripGrant() {
-  const specs = getClassAlwaysPreparedSpellSpecs().filter(spec => spec.ring === "cantrips" && spec.selectableSpellClass);
+function getClassFeatureCantripGrant(classId = "") {
+  const specs = getClassAlwaysPreparedSpellSpecs().filter(spec => spec.ring === "cantrips"
+    && spec.selectableSpellClass && (!classId || spec.spellClass === classId));
   if (!specs.length) return null;
   return { spellClass: specs[0].selectableSpellClass, label: specs[0].sourceLabel,
-    slots: specs.map(spec => ({ key: spec.key, spellId: spec.spellId || "" })) };
+    slots: specs.map(spec => ({ key: spec.key, spellId: spec.spellId || "", classId: spec.spellClass })) };
 }
 
 function isClassFeatureCantripGrantSpell(grant, spellId) {
@@ -781,19 +811,22 @@ function getClassSpellChoiceSpecs(classValue, level) {
 function getClassFeatureCantripSpecs(classValue, level) {
   const chosen = window.SpellManagement?.collectClassFeatureCantrips() || {};
   return getClassFeatureCantripChoices(classValue).flatMap(choice => {
-    if (level < choice.level || !document.getElementById(choice.checkboxId)?.checked) return [];
+    if (level < choice.level || !(window.isCharacterClassOptionChecked?.(choice.checkboxId)
+      ?? document.getElementById(choice.checkboxId)?.checked)) return [];
     return choice.keys.map(key => ({
       level: choice.level,
       ring: "cantrips",
-      spellId: chosen[key] || "",
+      // 暫缺或不屬於指定法表的選擇留在原欄位，不能當成可施放的戲法。
+      spellId: isClassFeatureCantripGrantSpell(choice, chosen[key]) ? chosen[key] : "",
       key,
       source: CLASS_SPELL_SOURCE,
       sourceName: choice.spellClassName,
       sourceLabel: choice.label,
       sourcePriority: 25,
       sourceTag: "職業",
+      // 戰鬥風格從指定法表選戲法，施放時則算取得這個選項的職業法術。
       selectableSpellClass: choice.spellClass,
-      spellClass: choice.spellClass,
+      spellClass: classValue,
       areaId: "cantrips-area"
     }));
   });
@@ -804,7 +837,8 @@ function classSpellCastingSpec(spell, classValue, level, spellLevel) {
     ...(spell.freeUses ? { freeUses: getSubclassSpellFreeUses(classValue, spell.freeUses, level), castMode: "free-or-slot", fixedCastLevel: spellLevel } : {}),
     ...(spell.ritualOnly ? { castMode: "ritual-only" } : {}),
     ...(spell.castAbility ? { castAbility: spell.castAbility } : {}),
-    ...(spell.resource ? { castMode: "resource", resourceKey: spell.resource, resourceCost: spell.cost ?? 1, resourceGrant: spell } : {}),
+    ...(spell.resource ? { castMode: "resource", resourceKey: spell.resource, resourceCost: spell.cost ?? 1 } : {}),
+    ...(spell.resource || spell.restoreWith || spell.noComponents ? { resourceGrant: spell } : {}),
     ritualAllowed: !spell.resource && spell.ritualAllowed !== false
   };
 }
@@ -841,6 +875,7 @@ function getClassFeatureSpellSpecs(classValue, level) {
       sourcePriority: 25,
       ...(classValue === "druid" || classValue === "ranger" ? {} : { sourceTag: "職業" }),
       ...classSpellCastingSpec(spell, classValue, level, spellLevel),
+      ...(feature.state?.castSpell?.id === spell.id ? { castStateId: feature.id } : {}),
       areaId: getAreaIdForSpellRing(ring)
     }];
   }));
@@ -869,18 +904,27 @@ function getSubclassDerivedSpellSpecs() {
   const specs = getSubclassSpellGrantSpecs();
   const merged = [];
   specs.forEach(spec => {
-    // 消耗職業資源的來源獨立施放，不能被另一個子職的同名法術蓋掉。
-    const earlier = !spec.resourceKey && merged.find(item => !item.resourceKey && item.spellId === spec.spellId);
+    // 資源施法獨立列出。指定保留來源或可啟動狀態時只合併同職業的升級。
+    const earlier = !spec.resourceKey && merged.find(item => !item.resourceKey && item.spellId === spec.spellId
+      && (item.spellClass === spec.spellClass || !(item.castStateId || spec.castStateId || item.separateSpellSource || spec.separateSpellSource)));
     if (!earlier) { merged.push(spec); return; }
     if (spec.freeUses) Object.assign(earlier, { freeUses: spec.freeUses, castMode: "free-or-slot", fixedCastLevel: spec.ring === "cantrips" ? 0 : spec.ring });
   });
+  // 同名法術保留兩張子職卡時，讓玩家在打開卡片前就能分辨施法來源。
+  for (const spec of merged) {
+    if (!spec.sourceTag && merged.some(item => item.spellId === spec.spellId && item.spellClass !== spec.spellClass)) {
+      spec.sourceTag = spec.sourceLabel.replace(/^來源：/u, "");
+    }
+  }
   return merged;
 }
 
 // 子職法術的 freeUses：數字，或職業特性表欄位／values 名稱。
 function getSubclassSpellFreeUses(classValue, freeUses, level) {
   if (typeof freeUses === "number") return freeUses;
-  const value = window.evaluateClassValue?.(classValue, freeUses, { level });
+  const abilityScores = Object.fromEntries(["str", "dex", "con", "int", "wis", "cha"].map(id =>
+    [id, window.getEffectiveAbilityValue?.(id) ?? window.document?.getElementById?.(id)?.value]));
+  const value = window.evaluateClassValue?.(classValue, freeUses, { level, abilityScores });
   return Number.isFinite(value) ? value : "";
 }
 
@@ -911,17 +955,22 @@ function getSubclassSpellGrantSpecsFor(classValue, level) {
       const spellLevel = SpellCatalog.getSpell(spell.id)?.level;
       if (!Number.isInteger(spellLevel)) return [];
       const ring = spellLevel === 0 ? "cantrips" : spellLevel;
+      // 另給來源鍵的資源施法與一般子職法術可同名，讓角色卡也能看出是哪項能力。
+      const separateSource = spell.resource && feature.spellSourceKey;
       return [{
         level: spell.level ?? feature.level,
         ring,
         spellId: spell.id,
         key: `subclass-${classValue}-${name}-${ring}-${spell.id}-${index}`,
         source: SUBCLASS_SPELL_SOURCE,
+        ...(feature.separateSpellSource ? { separateSpellSource: true } : {}),
         sourceName: className,
         spellClass: classValue,
-        sourceLabel: `來源：${label}`,
+        sourceLabel: `來源：${separateSource ? feature.name : label}`,
+        ...(separateSource ? { sourceTag: feature.name } : {}),
         sourcePriority: 30,
         ...classSpellCastingSpec(spell, classValue, level, spellLevel),
+        ...(feature.state?.castSpell?.id === spell.id ? { castStateId: feature.id } : {}),
         areaId: getAreaIdForSpellRing(ring)
       }];
     });

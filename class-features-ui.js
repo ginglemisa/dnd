@@ -89,11 +89,12 @@ function syncSubclassOptions() {
     select.dataset.missingClass = classValue;
   }
   const missing = select.dataset.missingSubclass && !ids.includes(select.dataset.missingSubclass) ? select.dataset.missingSubclass : "";
+  const missingLabel = window.isMissingSubclassSource?.(classValue, missing) ? "缺少內容包的子職" : MISSING_SUBCLASS_LABEL;
   // 自創子職收進最後一組「自創子職」、只寫名稱（分享頁加「(自創)」）；找不到的那個接在最後。
   const placeholder = rules?.source === "user" && subclasses.length ? [{ value: "", label: "選擇子職" }] : [];
   const wanted = [...placeholder, ...subclasses.map(subclass => subclass.source === "user"
     ? { value: subclass.id, label: window.formatUserContentName?.(subclass.name) || subclass.name, user: true }
-    : { value: subclass.id, label: subclass.name }), ...(missing ? [{ value: missing, label: MISSING_SUBCLASS_LABEL, disabled: true }] : [])];
+    : { value: subclass.id, label: subclass.name }), ...(missing ? [{ value: missing, label: missingLabel, disabled: true }] : [])];
   const optionKey = option => `${option.value}\u0000${option.label}\u0000${option.user ? 1 : 0}`;
   const currentKeys = Array.from(select.options, option => optionKey({ value: option.value, label: option.textContent, user: option.parentElement?.tagName === "OPTGROUP" }));
   if (currentKeys.join("\u0001") !== wanted.map(optionKey).join("\u0001")) {
@@ -137,15 +138,16 @@ function restoreSubclassSelection(data) {
   const saved = typeof data.subclass === "string" ? data.subclass : "";
   const classValue = document.getElementById("class")?.value || "";
   const rules = window.getClassRules?.(classValue);
-  if (window.UserContent?.isUserSubclassId?.(saved) && (rules || window.UserContent.isUserClassId?.(classValue))
-    && !rules?.subclasses.some(subclass => subclass.id === saved)) {
+  const missingSource = window.isMissingSubclassSource?.(classValue, saved, data);
+  if (missingSource || (window.UserContent?.isUserSubclassId?.(saved) && (rules || window.UserContent.isUserClassId?.(classValue))
+    && !rules?.subclasses.some(subclass => subclass.id === saved))) {
     select.dataset.missingSubclass = saved;
     select.dataset.missingClass = classValue;
     select.value = "";
     syncSubclassOptions();
     // 不觸發 change（不改值、不寫選項記憶），只重算規則與畫面。
     applySubclassChange();
-    return "missing";
+    return missingSource ? "missingSource" : "missing";
   }
   syncSubclassOptions();
   const known = Array.from(select.options).some(option => option.value === saved && !option.disabled);
@@ -265,7 +267,7 @@ function renderClassPickChoices() {
   syncClassPickChoices();
 }
 
-// 依目前等級顯示選單數量；同一能力的其他選單已選的武器不可重複選；「查看」顯示所選武器的精通說明。
+// 先依各職業等級決定名額，再排除所有生效格已選的武器。降級時仍保留隱藏格的值。
 function syncClassPickChoices() {
   const controls = getWeaponMasteryPickControls();
   if (!controls.length) return;
@@ -277,8 +279,10 @@ function syncClassPickChoices() {
     const slot = select.closest("[data-class-pick-slot]");
     const visible = Number(slot?.dataset.classPickSlot || 0) <= (counts.get(select.dataset.classPick) || 0);
     if (slot) slot.hidden = !visible;
-    const taken = new Set([...controls.filter(other => other !== select && other.dataset.classPick === select.dataset.classPick && !isClassPickSlotHidden(other))
-      .map(other => other.value), ...userPicks].filter(Boolean));
+  });
+  const taken = new Set([...controls.filter(select => !isClassPickSlotHidden(select)).map(select => select.value), ...userPicks]);
+  controls.forEach(select => {
+    const slot = select.closest("[data-class-pick-slot]");
     // 目前選的值即使重複也保留可選（既有資料不靜默清掉，由缺項提醒請玩家改選）。
     Array.from(select.options).forEach(option => { option.disabled = Boolean(option.value) && taken.has(option.value) && option.value !== select.value; });
     const view = slot?.querySelector("[data-weapon-rule-kind]");
@@ -308,7 +312,7 @@ function isClassPickSlotHidden(select) {
 // 職業選擇（內容檔 picks）的缺項：專精（技能列的專精勾選框總數）、職業額外語言、武器精通，達到能力等級仍未選滿時提醒。
 // 法術書法術（塑能學者）無法分辨來源，不提醒。額外技能熟練（先祖學識、額外熟練項）由 proficiency-check.js 提醒；
 // 它有結果時專精也由它提醒（skipExpertise），這裡的專精總數只是它不適用時的備援。
-function getClassPickIssues(className, level, { skipExpertise = false, skipLanguage = false } = {}) {
+function getClassPickIssues(className, level, { skipExpertise = false, seenLanguages = new Set(), seenMasteries = new Set() } = {}) {
   const rules = window.getClassRules?.(className);
   if (!rules) return [];
   const picks = window.getClassPicks?.(className, level) || [];
@@ -321,24 +325,40 @@ function getClassPickIssues(className, level, { skipExpertise = false, skipLangu
     selector: "#skill-bonus-section",
     focusSelector: ".circle-checkbox:not(:checked):not(:disabled)"
   });
-  const missingLanguage = skipLanguage ? null : picks.filter(({ pick }) => pick.kind === "language").flatMap(({ pick }) => pick.fields)
-    .find(id => document.getElementById(id) && !document.getElementById(id).value);
-  if (missingLanguage) issues.push({
-    message: `${rules.name}額外語言尚未選擇。`,
+  const languages = picks.some(({ pick }) => pick.kind === "language") ? getClassLanguageSelects(className) : [];
+  const missingLanguage = languages.find(select => !select.value);
+  const duplicate = languages.find(select => {
+    if (!select.value) return false;
+    if (seenLanguages.has(select.value)) return true;
+    seenLanguages.add(select.value);
+    return false;
+  });
+  const languageTarget = duplicate || missingLanguage;
+  if (languageTarget) issues.push({
+    message: duplicate ? `${rules.name}額外語言「${getLanguageLabel(duplicate.value)}」和已知語言重複，請改選。` : `${rules.name}額外語言尚未選擇。`,
     tab: "skills",
-    selector: `#${missingLanguage}`,
-    focusSelector: `#${missingLanguage}`,
+    selector: `#${languageTarget.id}`,
+    focusSelector: `#${languageTarget.id}`,
     highlightSelector: "#tab-skills .language-card"
   });
   picks.filter(({ pick }) => pick.kind === "weaponMastery").forEach(({ feature, pick, count }) => {
-    const fields = pick.fields.slice(0, count);
-    const chosen = new Set(fields.map(id => document.getElementById(id)?.value).filter(Boolean)).size;
-    const missing = fields.find(id => !document.getElementById(id)?.value);
-    if (chosen < count && missing && document.getElementById(missing)) issues.push({
-      message: `${rules.name}${feature.name}尚未選完（${chosen}/${count}）。`,
+    const fields = pick.fields.slice(0, count).map(id => document.getElementById(id)).filter(Boolean);
+    const missing = fields.find(field => !field.value);
+    let duplicate;
+    const before = seenMasteries.size;
+    for (const field of fields) {
+      if (!field.value) continue;
+      if (seenMasteries.has(field.value)) duplicate ||= field;
+      seenMasteries.add(field.value);
+    }
+    const target = duplicate || missing;
+    if (target) issues.push({
+      message: duplicate
+        ? `${rules.name}${feature.name}「${duplicate.value}」和其他精通重複，請改選。`
+        : `${rules.name}${feature.name}尚未選完（${seenMasteries.size - before}/${count}）。`,
       tab: "basic",
-      selector: `#${missing}`,
-      focusSelector: `#${missing}`
+      selector: `#${target.id}`,
+      focusSelector: `#${target.id}`
     });
   });
   return issues;
@@ -374,6 +394,7 @@ function getClassOptionRules() {
           ids,
           label,
           // choose: 1 的選項互斥；changeOn／choiceGroup 的選項是同一選擇組（只保留一個勾選）。
+          choose: feature.choose,
           exclusive: feature.choose === 1,
           choiceGroup: Boolean(feature.changeOn || feature.choiceGroup),
           featChoice: feature.options.some(option => option.featChoice)
@@ -383,6 +404,7 @@ function getClassOptionRules() {
       if (feature.attackNote) featureAttackNotes.push(Object.freeze({
         requirement,
         note: feature.attackNote,
+        onHit: feature.onHitDamage && { ...feature.onHitDamage, label: feature.name },
         melee: feature.attackNoteWeapons === "melee"
       }));
       if (feature.select) {
@@ -420,6 +442,35 @@ function enforceExclusiveCheckboxChoice(ids, changedId) {
 function enforceClassOptionExclusivity(changedId) {
   const group = getClassOptionGroup(changedId);
   if (group?.exclusive) enforceExclusiveCheckboxChoice(group.ids, changedId);
+  else if (group) syncClassOptionCount(group);
+}
+
+// 超額時仍能取消任何一項。讀檔或降級留下的勾選照清單順序生效，不能在還原途中截斷。
+function syncClassOptionCount(group) {
+  const controls = group.ids.map(id => document.getElementById(id)).filter(Boolean);
+  if (!controls.length || !isClassOptionRequirementMet(group)) return;
+  const limit = window.getClassOptionLimit(group, getClassFeatureClassLevel(group.className));
+  const checked = controls.filter(input => input.checked);
+  const list = controls[0].closest(".druid-mission-options, ul");
+  if (list) {
+    let lead = list.previousElementSibling;
+    if (!lead?.classList.contains("user-subclass-options__lead")) {
+      lead = document.createElement("p");
+      lead.className = "user-subclass-options__lead";
+      lead.setAttribute("aria-live", "polite");
+      list.before(lead);
+    }
+    lead.textContent = `已選 ${checked.length}／${limit}` + (checked.length > limit ? "，依清單順序生效。" : "");
+  }
+  controls.forEach(input => {
+    input.disabled = !input.checked && checked.length >= limit;
+    input.setAttribute("aria-disabled", String(input.disabled));
+    const label = input.closest("label");
+    label?.querySelector(".user-subclass-option__tag")?.remove();
+    if (checked.indexOf(input) >= limit) label?.append(Object.assign(document.createElement("span"), {
+      className: "user-subclass-option__tag", textContent: "超過數量・不生效"
+    }));
+  });
 }
 
 let characterChoiceWarningsHidden = false;
@@ -508,15 +559,12 @@ function setManagedAttackNoteFragment(input, fragment, enabled) {
 // 雙手武器佔用副手時，副手下拉的值與攻擊列名稱都是這段佔位文字，不是武器。
 const TWO_HANDED_OFF_HAND_PLACEHOLDER = "(雙手佔用)";
 
-function isApplicableWeaponAttack(hand) {
-  if (!isWeaponAttackAutomationEnabled()) {
-    const attackName = document.getElementById(`atk-${hand}-name`)?.value.trim() || "";
-    return Boolean(attackName) && attackName !== TWO_HANDED_OFF_HAND_PLACEHOLDER;
-  }
-  const selectionId = hand === "main" ? "mainHand" : "offHand";
-  const weaponName = document.getElementById(selectionId)?.value || "";
-  // 盾牌與手持的非武器魔法物品（魔杖等）不是武器攻擊。
-  return Boolean(weaponName) && !window.isShieldItem?.(weaponName) && !window.getHeldMagicItem?.(weaponName) && weaponName !== TWO_HANDED_OFF_HAND_PLACEHOLDER;
+function getClassAttackNoteName(hand) {
+  const name = isWeaponAttackAutomationEnabled()
+    ? document.getElementById(hand === "main" ? "mainHand" : "offHand")?.value || ""
+    : document.getElementById(`atk-${hand}-name`)?.value.trim() || "";
+  if (!name || name === TWO_HANDED_OFF_HAND_PLACEHOLDER || window.isShieldItem?.(name) || window.getHeldMagicItem?.(name)) return "";
+  return name;
 }
 
 // 選項的攻擊備註（內容檔 options[].attackNote，例如神聖打擊的「+1d8光/黯傷害」）：勾選且可用時加進武器攻擊備註。
@@ -530,16 +578,10 @@ function getClassOptionAttackNote(id, level = getClassFeatureClassLevel(getClass
   return entry.byLevel.reduce((note, [minimum, text]) => numericLevel >= minimum ? text : note, entry.note);
 }
 
-// 這一手是不是遠程武器（能力攻擊備註的 attackNoteWeapons: melee 用）：自動計算時看裝備下拉，
-// 手動填寫時看攻擊名稱能不能對到遠程武器；對不到的（自訂名稱）當作近戰，由玩家自行刪改備註。
-function isRangedWeaponAttack(hand) {
-  // 投擲的臨時武器是遠程攻擊（sheet-equipment.js 的 isImprovisedThrownHand）。
-  if (isWeaponAttackAutomationEnabled() && window.isImprovisedThrownHand?.(hand)) return true;
-  const name = isWeaponAttackAutomationEnabled()
-    ? document.getElementById(hand === "main" ? "mainHand" : "offHand")?.value || ""
-    : document.getElementById(`atk-${hand}-name`)?.value.trim() || "";
-  const weapon = name ? window.getWeaponByName?.(name) : null;
-  return Boolean(weapon) && window.isRangedWeapon?.(weapon) === true;
+// 跑團的額外傷害與角色卡備註共用取得條件。備註可以手填，不能從文字反推加骰。
+function getMeleeHitDamage() {
+  return getClassOptionRules().featureAttackNotes
+    .filter(entry => entry.onHit && isClassOptionRequirementMet(entry.requirement)).map(entry => entry.onHit);
 }
 
 function syncClassFeatureAttackNotes() {
@@ -556,11 +598,16 @@ function syncClassFeatureAttackNotes() {
   }));
   ["main", "off"].forEach(hand => {
     const noteInput = document.getElementById(`atk-${hand}-note`);
-    const applicable = isApplicableWeaponAttack(hand);
-    const ranged = applicable && isRangedWeaponAttack(hand);
+    const name = getClassAttackNoteName(hand);
+    // 神聖打擊、原初打擊只在武器列加註。聖光打擊也適用於徒手與武藝。
+    const weapon = Boolean(name) && !window.isUnarmedHandChoice?.(name);
+    // 手填的自訂名稱沿用原本的近戰備註，留給玩家自行刪改。
+    const meleeAttack = Boolean(name) && (isWeaponAttackAutomationEnabled()
+      ? window.isUnarmedHandChoice?.(name) || window.getWeaponDefinition?.(name)?.kind === "melee"
+      : !window.isRangedWeapon?.(window.getWeaponByName?.(name)));
     // 先移除不適用的字串，再加上目前等級的那一段，備註裡的順序才會和只有一段時相同。
     notes.filter(({ enabled }) => !enabled).forEach(({ note }) => setManagedAttackNoteFragment(noteInput, note, false));
-    notes.filter(({ enabled }) => enabled).forEach(({ note, melee }) => setManagedAttackNoteFragment(noteInput, note, applicable && !(melee && ranged)));
+    notes.filter(({ enabled }) => enabled).forEach(({ note, melee }) => setManagedAttackNoteFragment(noteInput, note, melee ? meleeAttack : weapon));
   });
 }
 
@@ -581,6 +628,7 @@ function syncAdvancedClassFeatureControls() {
     const checked = group.ids.map(id => document.getElementById(id)).filter(input => input?.checked);
     checked.slice(1).forEach(input => { input.checked = false; });
   });
+  groups.filter(group => !group.exclusive).forEach(syncClassOptionCount);
   const output = document.getElementById("classFeatures");
   if (output) setupAutoSave(output);
   syncClassFeatureAttackNotes();
@@ -1474,6 +1522,7 @@ const hasClassFeatureHtml = classId => Boolean(classId) && typeof classFeatures 
 
 // 兼職那一筆的子職：照 character-rules.js 的 resolveEntrySubclass（找不到的自創子職當成沒有子職）。
 function resolveClassViewSubclass(rules, saved) {
+  if (window.isMissingSubclassSource?.(rules.id, saved)) return "";
   if (window.UserContent?.isUserSubclassId?.(saved) && !rules.subclasses.some(item => item.id === saved)) return "";
   return rules.subclasses.some(item => item.id === saved) ? saved : rules.defaultSubclass || "";
 }
@@ -2230,6 +2279,7 @@ function getClassStaticControlIds(classId) {
 // 記憶裡的這個 ID 是不是這個職業「特性」頁（或它的附錄）的控制項（起始職業的記憶還有工具、語言這些數值頁的欄位，兼職不收）。
 function isMulticlassOptionKey(classId, id) {
   if (id === "druid-land") return classId === "druid";
+  if (id.startsWith("language-extra-")) return getClassPicks(classId, 20, { kind: "language" }).some(({ pick }) => pick.fields.includes(id));
   // 兼職工具列的選擇（C5，sheet-proficiencies.js 的 syncClassToolRows）：和其他職業選項一樣記在這台裝置、加回時還原。
   if (/^multiclass-tool-[1-9]$/u.test(id)) return true;
   if (getClassStaticControlIds(classId).has(id)) return true;
@@ -2270,6 +2320,7 @@ function rememberMulticlassClassOptions(classId) {
     captureMulticlassFeatureOptions(classId);
     const current = getMulticlassStateEntry(classId) || entry;
     const values = { ...(current.options?.values || {}) };
+    for (const select of getClassLanguageSelects(classId)) values[select.dataset.languageChoice] = select.value;
     const lists = { ...(current.options?.lists || {}) };
     if (current.subclassId) values.subclass = current.subclassId;
     const cantrips = window.SpellManagement?.collectClassFeatureCantrips?.() || {};
@@ -4362,7 +4413,7 @@ function collectClassOptionSnapshot(className, level) {
     const before = Array.isArray(previous?.lists?.metamagic) ? previous.lists.metamagic : [];
     lists.metamagic = keepPrevious(checked, before, getMetamagicSelectionLimit(level)) ? before : checked;
   }
-  document.querySelectorAll("#extra-language-container select:not(:disabled)").forEach(select => put(select.id, select.value));
+  getClassLanguageSelects(className).forEach(select => put(select.dataset.languageChoice, select.value));
   getClassOptionToolSelects().forEach(select => put(select.id, select.value));
   return { level, values, lists };
 }
@@ -4512,9 +4563,10 @@ function restoreClassOptionMemory(className, record) {
   removeDuplicateToolProficiencies();
   syncToolProficiencyOptions();
   updateExtraLanguageFields();
-  document.querySelectorAll("#extra-language-container select:not(:disabled)").forEach(select => {
-    const value = values[select.id];
-    if (has(select.id) && value && Array.from(select.options).some(option => option.value === value && !option.disabled)) select.value = value;
+  getClassLanguageSelects(className).forEach(select => {
+    const key = select.dataset.languageChoice;
+    const value = values[key];
+    if (has(key) && value && Array.from(select.options).some(option => option.value === value && !option.disabled)) select.value = value;
   });
   updateExpertiseVisibility();
 }
@@ -4821,21 +4873,29 @@ function getClassFeatureChoiceIssues() {
   optionGroups.forEach(group => {
     if (!isClassOptionRequirementMet(group)) return;
     if (isManualFeatManagementEnabled() && group.featChoice) return;
-    if (group.ids.some(id => document.getElementById(id)?.checked)) return;
+    const count = group.ids.filter(id => document.getElementById(id)?.checked).length;
+    const limit = window.getClassOptionLimit(group, getClassFeatureClassLevel(group.className));
+    if (count === limit || (group.exclusive && count)) return;
+    const target = group.ids.find(id => Boolean(document.getElementById(id)?.checked) === (count > limit));
     pushGeneral({
-      message: `${group.label}尚未選擇。`,
+      message: group.exclusive ? `${group.label}尚未選擇。`
+        : count > limit ? `${group.label}已選 ${count} 項，超過目前上限 ${limit} 項。`
+        : `${group.label}尚未選完（${count}/${limit}）。`,
       tab: "basic",
       selector: group.ids.map(id => `#${id}`).join(", "),
-      focusSelector: `#${group.ids[0]}`
+      focusSelector: `#${target || group.ids[0]}`
     });
   });
 
   // 技能／工具熟練與專精的缺項由 proficiency-check.js 依來源配對（不適用或沒載入時為 null，專精退回只比總數）。
   const proficiencyIssues = window.ProficiencyCheck?.getIssues() ?? null;
   (proficiencyIssues || []).forEach(pushGeneral);
-  // 兼職的職業只看武器精通（專精、職業語言是熟練，C5）。
+  // 兼職的語言也按職業檢查。固定語言先算，讓提醒指向可以改選的那一格。
+  const seenLanguages = new Set([baseLanguageValue("language1"), baseLanguageValue("language2"),
+    ...Array.from(document.querySelectorAll("#extra-language-container select:not([data-language-choice])"), select => select.value)]);
+  const seenMasteries = new Set();
   classEntries.forEach((entry, index) => getClassPickIssues(entry.classId, entry.level, {
-    skipExpertise: Boolean(proficiencyIssues) || index > 0, skipLanguage: index > 0
+    skipExpertise: Boolean(proficiencyIssues) || index > 0, seenLanguages, seenMasteries
   }).forEach(pushGeneral));
 
   if (window.hasClassFeature?.(selectedClass, "druid-circle-of-the-land-spells", selectedLevel) && !(document.getElementById("druid-land")?.value || "").trim()) {
@@ -4883,18 +4943,13 @@ function getClassFeatureChoiceIssues() {
 
   }
 
-  if (!manualSpells && window.hasClassFeature?.("bard", "bard-magical-discoveries", window.getCharacterClassLevel?.("bard") || 0, window.getSelectedSubclassId?.("bard") || "")) {
-    const magicalDiscoveryIncomplete = getBardMagicalDiscoverySelection().some(selection =>
-      !selection.classValue || !selection.ring || !selection.spellId
-    );
-    if (magicalDiscoveryIncomplete) {
-      pushGeneral({
-        message: "吟遊詩人魔法發現法術尚未選完。",
-        tab: "basic",
-        selector: "#bard-magical-discoveries",
-        focusSelector: "#bard-magical-discoveries select"
-      });
-    }
+  if (!manualSpells && hasBardMagicalDiscoveries() && getBardMagicalDiscoveryDerivedSpellSpecs().length < BARD_MAGICAL_DISCOVERY_SLOT_COUNT) {
+    pushGeneral({
+      message: "吟遊詩人魔法發現法術尚未選完。請選擇 2 個符合條件且不重複的法術。",
+      tab: "basic",
+      selector: "#bard-magical-discoveries",
+      focusSelector: "#bard-magical-discoveries select"
+    });
   }
 
   getMissionCantripChoices().forEach(({ checkboxId, label }) => {
