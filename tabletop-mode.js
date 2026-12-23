@@ -297,7 +297,7 @@
   }
 
   // 死亡豁免判定：roll 是 d20 原骰。options.bonus 是豁免加值（熟練與魔法物品），
-  // options.minimum 是原骰下限（癒合護墜：原骰低於它時改成它）。原骰 20 恢復 1 HP；
+  // options.minimum 是原骰下限（癒合護墜：原骰低於它時改成它）。原骰 20（抗拒死亡為 18～20）恢復 1 HP；
   // 套用下限後原骰仍是 1 時計 2 次失敗；其餘總值（原骰或改後的值＋加值）10 以上成功。
   // 不傳 options 時與只看原骰的舊算法相同。
   function evaluateDeathSaveRoll(roll, options = {}) {
@@ -320,7 +320,7 @@
       });
     }
 
-    if (numeric === 20) {
+    if (numeric === 20 || (options?.defyDeath && numeric >= 18)) {
       return Object.freeze({
         valid: true,
         roll: numeric,
@@ -891,7 +891,7 @@
       level: globalScope.getCharacterTotalLevel?.(null, { withoutClass: true, blank: "" }) ?? "",
       wisdomScore: readAbilityScore("wis", effects) || "", charismaScore: readAbilityScore("cha") || "",
       proficiencyBonus: globalScope.getProficiencyBonus?.(effects),
-      raceChoice: getSelectedRaceChoice(), druidLand: getDruidLandValue(),
+      raceChoice: getSelectedRaceChoice(),
       hasTravelCompanion: Boolean(globalScope.hasSelectedFeat?.("最佳旅伴")),
       spellSlotGroups: slots.map(group => ({ level: group.level, ids: group.controls.map(control => control.id), ...(group.pact ? { pact: true } : {}) })),
       ...(typeof slotsArePact === "boolean" ? { slotsArePact } : {}),
@@ -1655,13 +1655,11 @@
   }
 
   // 已知形態與目前形態：存檔只記生物 ID，不看有沒有資料，查不到的（不在怪物資料庫、找不到的自訂生物）也照原值保留；
-  // 不在清單的（包括私人內容才能選的形態）只是不顯示、不能變形、不算數量，存檔、JSON 與分享照原樣帶著。清單內與清單外各最多 8 種。
+  // 換子職或補回資料會改變可見數量。存讀時保留所有引用，只有確認已知形態與變形時才檢查目前上限。
   function normalizeDruidState(value = {}) {
     const data = value && typeof value === "object" ? value : {};
     const exists = key => typeof key === "string" && key.length > 0 && key.length < 100;
-    let visible = 0, hidden = 0;
-    const knownForms = [...new Set(Array.isArray(data.knownForms) ? data.knownForms : [])].filter(exists)
-      .filter(key => isVisibleDruidForm(key) ? visible++ < 8 : hidden++ < 8);
+    const knownForms = [...new Set(Array.isArray(data.knownForms) ? data.knownForms : [])].filter(exists);
     const equipment = {};
     for (const key of ["armor", "main", "off", "other"]) {
       equipment[key] = ["wear", "drop", "merge"].includes(data.equipment?.[key]) ? data.equipment[key] : "merge";
@@ -1685,19 +1683,25 @@
     return document.getElementById("druid-land")?.value || "";
   }
 
+  const WILD_COMPANION_ENTRY = Object.freeze({
+    sourceKey: "class-druid-wild-companion-find-familiar", spellId: "find-familiar", spellSource: "class", spellClass: "druid"
+  });
+
   function getDruidContext() {
     const field = id => typeof document === "undefined" ? "" : document.getElementById(id)?.value || "";
     // 德魯伊的職業等級（不是德魯伊或等級未填時 0）。
     const druidEntry = typeof document === "undefined" ? null : getClassEntry("druid", { blank: 0 });
     const level = druidEntry?.level ?? 0;
-    const rules = globalScope.getDruidWildShapeRules?.(level) || { known: 0, maximum: 0, hours: 0 };
+    const rules = globalScope.getDruidWildShapeRules?.(level, druidEntry?.subclassId) || { known: 0, maximum: 0, hours: 0 };
     const druid = normalizeDruidState(combatState.druid);
     const slots = getCanonicalSpellSlotGroups();
     // 兼職（C7，決定 38）：「契約魔法」卡（契約法術位）也能付荒野夥伴、野性復甦；恢復一環法術位只恢復一般法術位。
     const pactSlots = typeof document === "undefined" ? null : getCanonicalPactSlotGroup();
+    const hasSlot = group => group?.controls.some(control => !control.checked && !control.disabled);
+    const hasSpellSlot = slots.some(hasSlot) || Boolean(hasSlot(pactSlots));
     const incapacitated = isCharacterIncapacitated();
     const remaining = Math.max(0, rules.maximum - getBuiltInResourceSpent("druid-wild-shape"));
-    return { level, rules, druid, slots, pactSlots, incapacitated, remaining,
+    return { level, rules, druid, slots, pactSlots, hasSpellSlot, incapacitated, remaining, companionEntry: WILD_COMPANION_ENTRY,
       token: JSON.stringify([level, druid, slots, pactSlots, combatState.builtInResourceUsage, combatState.temporaryHp,
         // 德魯伊的子職與地貌：兼職德魯伊看那一筆（C7），起始職業照舊是 #subclass、#druid-land。
         incapacitated, druidEntry?.subclassId ?? field("subclass"), typeof document === "undefined" ? "" : getDruidLandValue(), ["str", "dex", "con", "wis", "armor", "mainHand", "offHand"].map(field)]) };
@@ -1738,11 +1742,33 @@
     return Object.fromEntries(["armor", "main", "off", "other"].map(key => [key, equipment[key] === "wear"]));
   }
 
-  // 荒野形態期間不能施法；德魯伊 18 級「獸形施法」起可以（材料成分標有價格或會消耗的法術不行，由玩家自行判斷）。
-  function isWildShapeCastingBlocked() {
+  // 允許特定法表時仍要核對本次施法來源。手動清單沒有子職來源，以目前取得的法術 ID 判斷。
+  function getShapeCastingBlocker(entry) {
     const profile = getActiveTransformationProfile();
-    if (profile && getShapeForm()) return !profile.casting;
-    return Boolean(getDruidForm()) && !canCastInDruidForm(getDruidContext().rules);
+    if (profile && getShapeForm()) {
+      if (profile.casting) return null;
+    } else {
+      if (!getDruidForm()) return null;
+      const { rules } = getDruidContext();
+      if (canCastInDruidForm(rules)) return null;
+      if (rules.shapeSpells) {
+        const source = entry?.spellSource;
+        // 手動法表會依清單順序自動填入職業，不能用它推斷實際施法來源。
+        const manual = source === "manual" && globalScope.SpellManagement?.isManual();
+        const allowed = !entry?.itemSpell && !entry?.storedSpell && (manual || !entry?.spellClass || entry.spellClass === "druid")
+          && (!source || source === "manual" || source === "subclass");
+        if (allowed && rules.shapeSpells.ids.includes(entry?.spellId)) return null;
+        const reason = "荒野形態期間只能施放「" + rules.shapeSpells.label + "」給予的法術。";
+        return { blocked: true, id: "druid-wild-shape", reason, note: reason };
+      }
+    }
+    const name = profile?.name || "荒野形態";
+    return { blocked: true, id: profile?.featureId || "druid-wild-shape",
+      reason: name + "期間不能施法。", note: name + "中不能施法；正在維持的專注照常維持。" };
+  }
+
+  function isWildShapeCastingBlocked(entry) {
+    return Boolean(getShapeCastingBlocker(entry));
   }
 
   function canCastInDruidForm(rules) {
@@ -1940,16 +1966,20 @@
     const fastMovement = wildShape
       ? globalScope.getBarbarianFastMovementBonus(getClassEntry("barbarian", { blank: 0 })?.level, worn.heavyArmor)
       : 0;
+    const roving = wildShape
+      ? globalScope.getRangerRovingBonus(getClassEntry("ranger", { blank: 0 })?.level, worn.heavyArmor)
+      : 0;
     const monkMovement = wildShape
       ? globalScope.getMonkUnarmoredMovementBonus(getClassEntry("monk", { blank: 0 })?.level, worn.armor, worn.shield)
       : 0;
-    const bonus = effectBonus + fastMovement + monkMovement + (effects?.speed || 0) + extra;
+    const bonus = effectBonus + fastMovement + roving + monkMovement + (effects?.speed || 0) + extra;
     const speeds = new Map(Object.entries(beast.speeds).map(([label, feet]) => [label, feet + bonus]));
     // 野獸的速度名稱（bestiary.js 的 getTabletopView()）：步行、游泳、攀爬、飛行、挖掘。
     const label = mode => ({ walk: "步行", swim: "游泳", climb: "攀爬", fly: "飛行" })[mode];
     const movement = effects?.movement;
-    // 形態沿用既有移動規則，並加入目前狀態給的移動方式。
-    const stateMovement = globalScope.getActiveEffectMovement?.(sources.filter(entry => entry.state));
+    // 荒野形態保留職業特性給予的移動方式（越野），其他變形仍只套用目前狀態。
+    const stateMovement = globalScope.getActiveEffectMovement?.(sources.filter(entry => entry.state ||
+      (wildShape && entry.source.builtin && entry.source.kind === "class")));
     const minimum = Math.max(movement?.minimum || 0, ...(stateMovement?.minimum.map(item => item.value) || []));
     if (minimum && speeds.has(label("walk"))) speeds.set(label("walk"), Math.max(speeds.get(label("walk")), minimum));
     const walk = speeds.get(label("walk"));
@@ -2046,8 +2076,12 @@
     const shield = worn.shield && globalScope.isShieldProficient?.() !== false;
     const magic = effects?.ac;
     const options = globalScope.getEffectArmorClassOptions?.(effects, score, sources, { wildShape: true }) || {};
-    const classEntries = wildShape && !armor && globalScope.isAutomaticKeyStatsEnabled?.()
+    const useClassAc = wildShape && !armor && globalScope.isAutomaticKeyStatsEnabled?.();
+    const classEntries = useClassAc
       ? getClassEntries().filter(entry => entry.classId === "barbarian" || (entry.classId === "monk" && !worn.shield)) : [];
+    // 荒野形態保留內建的職業算法。既有房規的常駐無甲 AC 仍只用於原身。
+    const effectUnarmoredAc = (options.effectUnarmoredAc || []).filter(item =>
+      item.state || (useClassAc && item.builtinClass && globalScope.isEffectConditionMet(item.condition, worn)));
     const minimums = [...(options.effectAcMinimums || [])];
     if (!armor) {
       const addMinimum = (label, base, ability) => {
@@ -2056,9 +2090,9 @@
       };
       for (const entry of sources) {
         const rule = entry.effects?.wildShapeAc;
-        if (rule) addMinimum(entry.name || "獸形 AC", rule.base, rule.ability);
+        if (rule) addMinimum(entry.source?.label || "獸形 AC", rule.base, rule.ability);
       }
-      if (compareMageArmor || (classEntries.length && combatState.mageArmorActive)) {
+      if (compareMageArmor || ((classEntries.length || effectUnarmoredAc.some(item => item.builtinClass)) && combatState.mageArmorActive)) {
         addMinimum(mageArmorRule.name, mageArmorRule.unarmoredBaseAc, "dex");
       }
     }
@@ -2068,9 +2102,7 @@
       beastBaseAc: { name: getDruidFormName(beast.key), value: Number(beast.ac) },
       unarmoredBaseAc: effects?.unarmoredAc,
       magicBonus: (armor ? magic?.armor || 0 : 0) + (shield ? magic?.shield || 0 : 0) + (magic?.other || 0),
-      effectAcMinimums: minimums,
-      // 既有房規的常駐無甲 AC 只用於原身，變身仍只保留狀態提供的公式。
-      effectUnarmoredAc: (options.effectUnarmoredAc || []).filter(item => item.state)
+      effectAcMinimums: minimums, effectUnarmoredAc
     });
   }
 
@@ -2186,7 +2218,7 @@
       next.formKey = "";
       delete next.itemCrForm;
     } else if (operation === "companion") {
-      const blocker = getCastingBlocker();
+      const blocker = getCastingBlocker(context.companionEntry);
       if (blocker.blocked) return fail(blocker.reason);
       if (selection.method === "wild" && remaining > 0) takeWild();
       else if (selection.method === "slot" && availableSlot) updates.push([availableSlot.id, true]);
@@ -2195,7 +2227,7 @@
     } else if (operation === "end-companion") {
       next.companion = false;
     } else if (operation === "aid") {
-      if (level < 3 || remaining < 1) return fail("大地之援需要等級 3 及 1 次荒野形態。");
+      if (!hasCurrentClassFeature("druid-lands-aid") || remaining < 1) return fail("大地之援需要大地結社德魯伊 3 級及 1 次荒野形態。");
       takeWild();
     } else if (operation === "resurge-shape") {
       if (level < 5 || remaining !== 0 || !availableSlot) return fail("需等級 5、荒野形態剩餘 0 次及一個可用法術位。");
@@ -2222,13 +2254,15 @@
       usage[magicianKey] = 1;
       updates.push([slot.id, false]);
     } else if (operation === "recover") {
+      const choice = getRestContext().specs.find(spec => spec.key === recoveryKey)?.restChoice;
+      if (!choice) return fail("目前角色沒有自然恢復能力。");
       const selected = [...new Set(Array.isArray(selection.slotIds) ? selection.slotIds : [])];
       if (!selected.length) return fail("請選擇要恢復的法術位。");
       if (selected.length) {
         const spentSlots = slots.flatMap(group => group.controls.filter(control => control.checked && !control.disabled).map(control => ({ ...control, level: group.level })));
         const chosen = selected.map(id => spentSlots.find(control => control.id === id));
-        if (level < 6 || usage[recoveryKey] || chosen.some(slot => !slot || slot.level >= 6)
-          || chosen.reduce((sum, slot) => sum + slot.level, 0) > Math.ceil(level / 2)) return fail("法術位選擇超過自然恢復額度，或此能力已使用。");
+        if (usage[recoveryKey] || chosen.some(slot => !slot || slot.level > choice.maximumSlotLevel)
+          || chosen.reduce((sum, slot) => sum + slot.level, 0) > choice.budget) return fail("法術位選擇超過自然恢復額度，或此能力已使用。");
         chosen.forEach(slot => updates.push([slot.id, false]));
         usage[recoveryKey] = 1;
       }
@@ -2569,6 +2603,7 @@
       druidItemCrForm: combatState.druid?.itemCrForm === true,
       activeTransformation: getActiveTransformation(),
       activeStates: normalizeActiveStates(combatState.activeStates),
+      stateConcentration: getConcentrationState()?.id,
       polymorphConcentration: combatState.concentrationSpellId === "polymorph"
         && getActiveStateRecord(POLYMORPH_STATE_ID)?.by === "self",
       currentHp: readCurrentHp(),
@@ -2727,7 +2762,7 @@
 
   // 黑暗視覺取種族、給予（含魔鬼視界等內建祈喚）與魔法物品的最大值（規劃 20.2、21.2 的 5.4）；來源寫在後面：
   // 只有一個來源時寫名稱，多個時寫「取最大：矮人（種族）120 呎、夜行者（專長）60 呎」。
-  function getDarkvisionEntry() {
+  function getDarkvisionEntry(effects) {
     const beast = getShapeForm();
     // 荒野形態：只列野獸的特殊感官（黑暗視覺等）；沒有時這行不出現（被動察覺看總覽）。
     if (beast) return beast.senseList?.length ? { label: "形態感官", detail: beast.senseList.map(sense => `${sense.label} ${sense.feet} 呎`).join("、") } : null;
@@ -2739,10 +2774,10 @@
     if (racialRange) sources.push({ value: racialRange, label: formatSourceLabel("race", globalScope.getRaceRules?.(race)?.name || race) });
     // 魔鬼視界的 120 呎是內容檔祈喚的 grants（效果來源「魔鬼視界（魔能祈喚）」）；「魔法黑暗」那句詞彙表沒有，看祈喚 ID。
     const hasDevilsSight = Boolean(globalScope.hasWarlockInvocation?.("warlock-devils-sight"));
-    sources.push(...(globalScope.getActiveEffectNumbers?.("darkvision", getEffectSources()) || []));
+    sources.push(...(globalScope.getActiveEffectNumbers?.("darkvision", effects) || []));
     (getMagicEffects()?.hints || []).filter(hint => hint.darkvision > 0 && !sources.some(item => item.label === formatSourceLabel("item", hint.label)))
       .forEach(hint => sources.push({ value: hint.darkvision, label: formatSourceLabel("item", hint.label) }));
-    const bonuses = globalScope.getActiveEffectNumbers?.("darkvisionBonus", getEffectSources()) || [];
+    const bonuses = globalScope.getActiveEffectNumbers?.("darkvisionBonus", effects) || [];
     if (!sources.length && !bonuses.length) return null;
     const range = Math.max(0, ...sources.map(item => item.value)) + bonuses.reduce((sum, entry) => sum + entry.value, 0);
     const ordered = [...sources].sort((a, b) => b.value - a.value);
@@ -2758,9 +2793,10 @@
     };
   }
 
-  // 真實視覺的各個來源保留在展開列，範圍取最大值。
-  function getSightSources(sense) {
-    const sources = [];
+  // 盲視與真實視覺的各個來源保留在展開列，範圍取最大值。
+  function getSightSources(sense, effects) {
+    const sources = (globalScope.getActiveEffectNumbers?.(sense, effects) || [])
+      .map(({ label, value }) => ({ label, feet: value }));
     if (sense === "truesight" && (getClassEntry("warlock", { blank: 0 })?.level ?? 0) >= 15 && globalScope.hasWarlockInvocation?.("warlock-witch-sight")) {
       sources.push({ label: "洞幽燭微（魔能祈喚）", feet: 30 });
     }
@@ -2771,7 +2807,8 @@
   }
 
   function getSensesEntries() {
-    const darkvision = getDarkvisionEntry();
+    const effects = getEffectSources();
+    const darkvision = getDarkvisionEntry(effects);
     const entries = [];
     const parts = [];
     const sources = [];
@@ -2781,7 +2818,7 @@
       sources.push({ name: "黑暗視覺", text: darkvision.source });
     }
     for (const [sense, name] of [["blindsight", "盲視"], ["truesight", "真實視覺"]]) {
-      const sight = getSightSources(sense);
+      const sight = getSightSources(sense, effects);
       if (!sight.length) continue;
       parts.push(`${name} ${Math.max(...sight.map(item => item.feet))} 呎`);
       sources.push({ name, text: sight.map(item => `${item.label} ${item.feet} 呎`).join("、") });
@@ -2815,9 +2852,10 @@
     };
     if (kind === "resistances") {
       getRaceResistanceSources().forEach(item => add(item.type, item.label));
+      const incapacitated = isCharacterIncapacitated();
       // 兼職預備：職業與等級經 getCharacterClassEntries()（現在只有一筆），每個職業各自看自己的等級與子職。
       getClassEntries().forEach(({ classId, level, subclassId }) => {
-        (globalScope.getClassResistanceSources?.(classId, level, subclassId) || []).forEach(item => add(item.type, item.label));
+        (globalScope.getClassResistanceSources?.(classId, level, subclassId, { incapacitated }) || []).forEach(item => add(item.type, item.label));
         const affinity = getSorcererElementalAffinityType(classId, level);
         if (affinity) add(affinity, formatSourceLabel("subclass", globalScope.getClassFeatureRules?.("sorcerer")?.find(feature => feature.id === "sorcerer-elemental-affinity")?.name || "元素親和"));
       });
@@ -2838,11 +2876,15 @@
     };
   }
 
-  // 狀態免疫（效果來源的 conditionImmunities）：一行列出全部，每一種的來源放在 sources。
-  function getConditionImmunityEntry() {
-    const values = globalScope.getActiveEffectValues?.("conditionImmunities", getEffectSources(), { showState: true }) || [];
-    if (!values.length) return null;
-    const items = values.map(item => ({ name: getConditionData().find(condition => condition.key === item.value)?.zh || item.value, text: item.sources.join("、") }));
+  function getConditionImmunityItems(sources) {
+    const values = globalScope.getActiveEffectValues?.("conditionImmunities", sources, { showState: true }) || [];
+    return values.map(item => ({ name: getConditionData().find(condition => condition.key === item.value)?.zh || item.value, text: item.sources.join("、") }));
+  }
+
+  // 靈氣也惠及盟友，和範圍、豁免加值列在一起。其他來源仍列在個人免疫。
+  function getConditionImmunityEntry(sources) {
+    const items = getConditionImmunityItems(sources.filter(entry => !isPaladinAuraSource(entry)));
+    if (!items.length) return null;
     return { label: "狀態免疫", detail: `${items.map(item => item.name).join("、")}。`, sources: items.filter(item => item.text), group: "defense" };
   }
 
@@ -2937,19 +2979,58 @@
       .map(spec => spec.key);
   }
 
-  function getClassHintEntries(panel) {
+  // 不從換頁、重繪或載入推測回合開始；由玩家在當回合確認。
+  function claimHeroicInspiration(trigger) {
+    const control = document.getElementById("heroic-inspiration");
+    if (!trigger.isConnected || !control || control.disabled || control.checked || !hasCurrentClassFeature("fighter-heroic-warrior")) return;
+    globalScope.TabletopResources.setCanonicalCheckbox(control, true);
+    globalScope.AppDialog.notify("戰場英雄讓你獲得英雄激勵。");
+  }
+
+  function heroicRallyAmount() {
+    const hp = readCurrentHp();
+    if (!(hp > 0 && hp * 2 <= readMaximumHp())) return 0;
+    const context = globalScope.ActionPanel.getClassValueContext("fighter");
+    return context.abilityScores.con ? globalScope.evaluateClassValue("fighter", "heroicRallyHealing", context) : 0;
+  }
+
+  async function confirmHeroicRally(trigger) {
+    const amount = heroicRallyAmount();
+    if (!trigger.isConnected || !(amount > 0)) return;
+    const hp = readCurrentHp();
+    const maximum = readMaximumHp();
+    const confirm = await globalScope.AppDialog.requestDecision({
+      title: "英勇重振", trigger, cancelLabel: "取消", confirmLabel: "恢復 HP",
+      message: `請確認現在是你的回合開始，且本回合尚未結算英勇重振。HP ${hp} → ${Math.min(maximum, hp + amount)}。`
+    });
+    if (!confirm) return;
+    if (!trigger.isConnected || !hasCurrentClassFeature("fighter-survivor") || hp !== readCurrentHp()
+      || maximum !== readMaximumHp() || amount !== heroicRallyAmount()) {
+      return globalScope.AppDialog.notify("角色狀態已變更，請重新確認。", { tone: "warning" });
+    }
+    api.restoreHitPoints(amount, { sourceLabel: "英勇重振" });
+  }
+
+  function getClassHintEntries(panel, castSchool = "") {
     const activeIds = getActiveStateIds();
     const incapacitated = isCharacterIncapacitated();
     const checked = id => globalScope.isCharacterClassOptionChecked?.(id) ?? document.getElementById(id)?.checked;
     let slots, castingBlocked, prepared, conditions;
-    function visibleHints(item, classId, level) {
+    function visibleHints(item, classId, level, features) {
       const hints = item.hints || (item.hint ? [item.hint] : []);
       return hints.filter(hint => {
         if (!hint.panels.includes(panel)) return false;
+        if (hint.minLevel && level < hint.minLevel) return false;
+        if (hint.maxLevel && level > hint.maxLevel) return false;
+        if (castSchool ? !hint.castSlotSchools?.includes(castSchool) : hint.castSlotSchools) return false;
         if (hint.while && !activeIds.includes(hint.while)) return false;
+        if (hint.whileChoice && !getActiveStateChoices().some(item =>
+          item.state === hint.while && item.enabled && item.choice.id === hint.whileChoice)) return false;
         if (hint.unless && activeIds.includes(hint.unless)) return false;
         if (hint.hideWhileActive && activeIds.includes(item.id)) return false;
+        if (hint.unarmored && !globalScope.isUnarmoredForFeatures(getWildShapeEquipmentWear())) return false;
         if (incapacitated && (hint.hideWhenIncapacitated || hint.requiresCasting)) return false;
+        if (!canUseCheckBonus() && item.actions?.some(action => action.checkBonusOnly)) return false;
         if (hint.hideWithInspiration && document.getElementById("heroic-inspiration")?.checked) return false;
         if (hint.concentration && getConcentrationSpellId() !== hint.concentration) return false;
         if (hint.anyConditions && !hint.anyConditions.some(key => (conditions ??= getEffectiveConditionKeys()).has(key))) return false;
@@ -2957,9 +3038,11 @@
         if (hint.requiresCasting === "grantedSpell") {
           // 施法方式沿用確認視窗。免費次數、一般、契約與臨時法術位都可能讓這個法術仍可施放。
           prepared ??= globalScope.SpellManagement?.getEntries({ availableOnly: true, excludeRace: Boolean(getDruidForm()) }) || [];
-          const sources = getHintSpellSources(item, classId, level);
+          const grant = hint.spellFeature ? features.find(feature => feature.id === hint.spellFeature) : item;
+          if (!grant?.spells?.length) return false;
+          const sources = getHintSpellSources(grant, classId, level);
           const manual = globalScope.SpellManagement?.isManual?.();
-          if (!prepared.some(entry => entry.spellId === item.spells[0].id && (manual || sources.includes(entry.sourceKey))
+          if (!prepared.some(entry => entry.spellId === grant.spells[0].id && (manual || sources.includes(entry.sourceKey))
             && getSpellCastOptions(entry).methods.length)) return false;
         }
         if (hint.resources && !hint.resources.every(meetsHintResource)) return false;
@@ -2978,13 +3061,38 @@
       const byId = new Map();
       for (const feature of features) {
         if (feature.extraAttack) regularAttacks = Math.max(regularAttacks, feature.extraAttack.attacks);
-        if (feature.hasUserHints) entries.push(...globalScope.UserContent.getFeatureHintEntries(feature.id, panel));
-        for (const hint of visibleHints(feature, classId, level)) {
+        if (!castSchool && feature.hasUserHints) entries.push(...globalScope.UserContent.getFeatureHintEntries(feature.id, panel));
+        for (const hint of visibleHints(feature, classId, level, features)) {
           const entry = getClassOverviewEntry(feature.name, classId, feature.id, hint, panel, features);
           if (!entry) continue;
+          if (panel === "skills" && feature.id === "fighter-tactical-mind") {
+            const pool = globalScope.TabletopActions.getActionResourceState({ resourceKey: hint.resources[0].key });
+            entry.action = {
+              status: `回氣剩餘 ${pool.remaining}/${pool.maximum}，成功才扣 1 次`,
+              primary: { label: "使用戰術思維", run: trigger => globalScope.TabletopActions.requestCheckBonus(feature.id, trigger) }
+            };
+          }
+          if (panel === "skills" && feature.id === "fighter-indomitable" && !combatState.heroicSacrifice) {
+            const benefit = getIndomitable();
+            if (benefit) {
+              const button = document.createElement("button");
+              button.dataset.saveAbility = "";
+              button.textContent = "使用不屈";
+              button.addEventListener("click", () => requestSaveReroll(benefit, { trigger: button }));
+              entry.action = { primary: button, status: benefit.summary };
+            }
+          }
           if (panel === "spellCard") {
-            entry.sourceKeys = getHintSpellSources(feature, classId, level);
+            const grant = hint.spellFeature ? features.find(item => item.id === hint.spellFeature) : feature;
+            entry.sourceKeys = getHintSpellSources(grant, classId, level);
+            if (feature.state?.castSpell) entry.bonusSpell = feature.state.castSpell.id;
             if (hint.freeUse) entry.freeUse = hint.freeUse;
+          }
+          if (panel === "overview" && feature.id === "fighter-heroic-warrior") {
+            entry.action = { primary: { label: "獲得英雄激勵", run: claimHeroicInspiration }, status: "戰鬥中，自己的回合開始時" };
+          }
+          if (panel === "overview" && feature.id === "fighter-survivor" && heroicRallyAmount() > 0) {
+            entry.action = { primary: { label: "英勇重振", run: confirmHeroicRally }, status: `目前 ${readCurrentHp()}／${readMaximumHp()} HP，已受創` };
           }
           const previous = byId.get(hint.after);
           if (previous) entries.splice(entries.indexOf(previous) + 1, 0, entry);
@@ -2995,7 +3103,7 @@
         for (const option of feature.options || []) {
           if (!(option.hint || option.hints) || !checked(option.id)) continue;
           const id = option.id.startsWith(feature.id + "-") ? `${classId}-${option.id.slice(feature.id.length + 1)}` : option.id;
-          for (const hint of visibleHints(option)) entries.push(getClassOverviewEntry(option.name, classId, id, hint, panel, features));
+          for (const hint of visibleHints(option, classId, level)) entries.push(getClassOverviewEntry(option.name, classId, id, hint, panel, features));
         }
       }
     }
@@ -3030,21 +3138,27 @@
   // 角色目前職業（含子職）在此等級已取得的能力，依職業內容檔的能力 ID 判斷，不讀職業頁標題。
   // 每個職業看自己的職業等級（等級未填時 0 級）。
   function hasCurrentClassFeature(featureId) {
-    return getClassEntries({ blank: 0 }).some(({ classId, level }) =>
-      (globalScope.getClassFeatureRules?.(classId) || []).some(feature => feature.id === featureId && feature.level <= level));
+    return getClassEntries({ blank: 0 }).some(({ classId, level, subclassId }) =>
+      (globalScope.getClassFeatureRules?.(classId, subclassId) || []).some(feature => feature.id === featureId && feature.level <= level));
   }
 
-  function getPaladinAuraOverviewEntry() {
-    const level = getClassEntry("paladin")?.level;
-    if (!level || !hasCurrentClassFeature("paladin-aura-of-protection")) return null;
-    const bonus = globalScope.getPaladinAuraSavingThrowBonus("paladin", level, readAbilityScore("cha"));
+  function getPaladinAuraBonus(level) {
+    if (!level || isCharacterIncapacitated()) return 0;
+    const charisma = readAbilityScore("cha", getMagicEffects() || undefined);
+    return globalScope.getPaladinAuraSavingThrowBonus?.("paladin", level, charisma || "10") || 0;
+  }
+
+  function getPaladinAuraOverviewEntry(sources) {
+    const level = getClassEntry("paladin", { blank: 0 })?.level;
+    const bonus = getPaladinAuraBonus(level);
+    if (!bonus) return null;
     const range = globalScope.getClassValueText("paladin", "auraRange", { level });
+    const items = getConditionImmunityItems(sources.filter(isPaladinAuraSource));
     return {
       label: "守護靈氣",
-      detail: hasCurrentClassFeature("paladin-aura-of-devotion")
-        ? `你與 ${range}內盟友的豁免 +${bonus}，並免疫魅惑（已有的魅惑會暫停）。`
-        : `你與 ${range}內盟友的豁免 +${bonus}。`,
-      hiddenWhenIncapacitated: true
+      detail: `你與 ${range}內盟友的豁免 +${bonus}` + (items.length
+        ? `，並免疫${items.map(item => item.name).join("、")}。若盟友已受影響，該狀態在靈氣內暫時失效。` : "。"),
+      sources: items
     };
   }
 
@@ -3102,6 +3216,10 @@
       ["incapacitated", "paralyzed", "petrified", "stunned", "unconscious"].includes(key));
   }
 
+  function canUseCheckBonus() {
+    return !combatState.heroicSacrifice && !combatState.activeConditions.includes("unconscious");
+  }
+
   function withoutIncapacitatedEntries(entries) {
     return isCharacterIncapacitated() ? entries.filter(entry => !entry?.hiddenWhenIncapacitated) : entries;
   }
@@ -3110,17 +3228,26 @@
   function getTabletopSaveValue(ability, sources) {
     const id = `save-${ability}`;
     const value = getDruidEffectiveValue(id, getReadOnlySourceValue(document.getElementById(id)), sources);
-    if (isCharacterIncapacitated()) return value;
-    // 守護靈氣看聖騎士的職業等級。
-    const paladin = getClassEntry("paladin", { blank: 0 });
-    const auraBonus = Number(globalScope.getPaladinAuraSavingThrowBonus?.(
-      paladin?.classId || "",
-      paladin?.level ?? 0,
-      readAbilityScore("cha") || "10"
-    )) || 0;
+    const auraBonus = getPaladinAuraBonus(getClassEntry("paladin", { blank: 0 })?.level);
     const modifier = parseRollModifier(value);
     if (!auraBonus || modifier === null) return value;
     return globalScope.formatSignedValue(modifier + auraBonus);
+  }
+
+  // 可選的原骰下限只影響符合條件的檢定。體質豁免按鈕也供一般豁免使用，專注條件須交由玩家確認。
+  function getCheckDieMinimum(target) {
+    if (currentMode !== "tabletop" || onboardingSkillPreview || !combatState.activeStates.length) return null;
+    const concentration = target === "concentration";
+    if (concentration && !combatState.concentrationSpellId) return null;
+    let best = null;
+    for (const { choice, enabled } of getActiveStateChoices()) {
+      const rule = choice.checkDieMinimum;
+      if (!enabled || !rule || !(concentration ? rule.concentration : rule.abilities?.includes(target))) continue;
+      if (!best || rule.minimum > best.minimum) {
+        best = { minimum: rule.minimum, label: (concentration ? "若維持專注，" : "") + choice.name };
+      }
+    }
+    return best;
   }
 
   // 魔法物品的提示（內容檔 hints；getActiveMagicEffects() 只列目前生效的）：標題是物品名稱，依頁籤分流，分組為 hint.group。
@@ -3192,8 +3319,9 @@
 
   // 總覽的職業選項缺項不分組，排在戰況與規則提示之後。
   function getOverviewRuleEntries() {
+    const sources = getEffectSources();
     const entries = [getDamageDefenseEntries("resistances"), getDamageDefenseEntries("immunities"),
-      getConditionImmunityEntry(), ...getRaceHintEntries("overview")];
+      getConditionImmunityEntry(sources), ...getRaceHintEntries("overview")];
     entries.push(...getClassChoiceAlerts());
     entries.push(...getClassHintEntries("overview"));
     for (const { source, choice, changeOn } of getActiveStateChoices()) {
@@ -3201,7 +3329,7 @@
     }
     entries.push(...getMagicItemHintEntries("overview"));
     entries.push(...getContentFeatHintEntries("overview"));
-    const paladinAura = getPaladinAuraOverviewEntry();
+    const paladinAura = getPaladinAuraOverviewEntry(sources);
     if (paladinAura) entries.push({ ...paladinAura, group: "defense" });
     return withoutIncapacitatedEntries(entries.filter(Boolean)).concat(getConditionRuleEntries("overview"));
   }
@@ -3213,8 +3341,10 @@
       ...getMagicItemHintEntries("weapons"), ...getContentFeatHintEntries("weapons")]);
   }
 
-  function getCastSlotHintEntries(level) {
-    return getContentFeatHintEntries("spells", hint => hint.castSlotLevels?.includes(level));
+  function getCastSlotHintEntries(level, spellId) {
+    const school = spellId && globalScope.SpellCatalog?.getSchool?.(spellId);
+    const entries = getContentFeatHintEntries("spells", hint => hint.castSlotLevels?.includes(level));
+    return school ? entries.concat(getClassHintEntries("spells", school)) : entries;
   }
 
   function getSpellRuleEntries() {
@@ -3239,11 +3369,33 @@
     return new Set([...combatState.activeConditions, ...getStateConditions().map(item => item.value)]);
   }
 
+  // 只處理玩家勾選的狀態。持續效果的標記仍屬於各自的來源。
+  function getRemovableConditions(keys) {
+    return getConditionData().filter(item => keys.includes(item.key) && combatState.activeConditions.includes(item.key))
+      .map(item => item.zh);
+  }
+
+  function spendToEndConditions(keys, pool) {
+    const next = normalizeActiveConditions(combatState.activeConditions.filter(key => !keys.includes(key)));
+    if (!getRemovableConditions(keys).length || next.some(key => keys.includes(key))
+      || pool.kind !== "stored" || pool.remaining < 1 || pool.maximum - pool.remaining !== getBuiltInResourceSpent(pool.key)
+      || !setBuiltInResourceSpent(pool.key, pool.maximum - pool.remaining + 1, pool.maximum, { silent: true })) return false;
+    updateActiveConditions(next);
+    undoSnapshot = null;
+    markStateChanged();
+    return true;
+  }
+
   function getConditionRuleEntries(panel) {
     const keys = getEffectiveConditionKeys();
-    // 既有存檔或手動標記仍保留，狂暴期間不把免疫中的狀態列成生效的負面效果。
-    if (keys.size && isStateActive("barbarian-rage")) {
-      for (const key of getMindlessRageImmunities(getEffectSources())) keys.delete(key);
+    // 保留存檔和手動標記。內建職業的固定免疫與無我狂暴只在生效時隱藏相應的負面提醒。
+    if (keys.size) {
+      const sources = getEffectSources();
+      for (const { source, effects, state } of sources) {
+        if (state || !source.builtin || !["class", "subclass"].includes(source.kind)) continue;
+        for (const key of effects.conditionImmunities || []) keys.delete(key);
+      }
+      for (const key of getMindlessRageImmunities(sources)) keys.delete(key);
     }
     if (combatState.exhaustionLevel > 0) keys.add("exhaustion");
     return getTrackableStatusData().filter(condition => keys.has(condition.key)).flatMap(condition => {
@@ -3443,9 +3595,46 @@
     return `1d20${modifier >= 0 ? "+" : ""}${modifier}${penalty ? "-" + penalty : ""}${extra ? "+" + extra : ""}`;
   }
 
+  // 不屈不依附持續狀態。沿用豁免重擲介面，每次都讀取戰士職業等級和長休次數。
+  function getIndomitable() {
+    const id = "fighter-indomitable";
+    const level = getClassEntry("fighter", { blank: 0 })?.level;
+    if (!level || combatState.heroicSacrifice || !hasCurrentClassFeature(id)) return null;
+    const option = { resourceKey: id, classEffect: true };
+    const pool = globalScope.TabletopActions?.getActionResourceState(option);
+    if (!pool?.remaining) return null;
+    const initial = combatState;
+    const isCurrent = () => initial === combatState && !combatState.heroicSacrifice
+      && getClassEntry("fighter", { blank: 0 })?.level === level
+      && globalScope.TabletopActions.getActionResourceState(option)?.remaining === pool.remaining;
+    return {
+      id, name: pool.label, bonus: level, available: true, isCurrent, resourceKey: id,
+      summary: `消耗 1 次${pool.label}，剩餘 ${pool.remaining}/${pool.maximum}。必須採用新結果。`
+    };
+  }
+
+  function getSaveRerolls() {
+    const benefits = getStateBenefits("saveReroll");
+    const indomitable = getIndomitable();
+    return indomitable ? [...benefits, indomitable] : benefits;
+  }
+
+  // 即使花完最後一次重擲，也要確認結算仍屬於開啟視窗時的角色。
+  function captureCombatCheck() {
+    const initial = combatState;
+    return () => initial === combatState;
+  }
+
+  function spendSaveReroll(benefit) {
+    if (benefit.resourceKey) {
+      return globalScope.TabletopActions.consumeActionResource({ resourceKey: benefit.resourceKey, classEffect: true });
+    }
+    return benefit.rule.reaction || setBenefitUsed(benefit, true);
+  }
+
   // 一般豁免由玩家確認失敗。有 DC 的分段結算可傳入當次加值。
   // HP 對話框須等傷害確認才記次，取消時連同原豁免一起作廢。
-  async function requestSaveReroll(benefit, { trigger, ability, modifier, defer = false, original } = {}) {
+  async function requestSaveReroll(benefit, { trigger, ability, modifier, defer = false, original, passed = false } = {}) {
     const field = document.createElement("label");
     field.className = "tabletop-cast-form__field";
     const select = document.createElement("select");
@@ -3474,11 +3663,11 @@
     const confirmed = await globalScope.AppDialog.showContent({
       title: benefit.name, trigger, allowNested: true, cancelLabel: "取消", confirmLabel: "確認失敗，重擲",
       actions: original ? [
-        { label: "判定成功", value: "success" },
+        { label: "判定成功", value: "success", intent: passed ? "primary" : "secondary" },
         { label: "失敗，不重擲", value: "failure" },
-        { label: "確認失敗，重擲", value: "reroll", intent: "primary" }
+        { label: "確認失敗，重擲", value: "reroll", intent: passed ? "secondary" : "primary" }
       ] : undefined,
-      message: [original, benefit.summary, "本次額外 +" + benefit.bonus + "。"].filter(Boolean).join(" "),
+      message: [original, benefit.summary, benefit.bonus && "本次額外 +" + benefit.bonus + "。"].filter(Boolean).join(" "),
       confirmDisabled: !entries.has(select.value),
       renderContent(body, controls) {
         body.append(field);
@@ -3497,13 +3686,13 @@
         result = globalScope.DiceRoller.rollExpression(expression, { label: name, notify: false });
       } else {
         const total = await globalScope.AppDialog.requestNumber({
-          title: name, message: expression || "請計入原豁免加值、力竭與額外 +" + benefit.bonus + "。",
+          title: name, message: expression || (benefit.bonus ? "請計入原豁免加值、力竭與額外 +" + benefit.bonus + "。" : "請計入原豁免加值與力竭。"),
           inputLabel: "重擲後的總值", min: -999, max: 999, trigger, allowNested: true
         });
         if (!Number.isInteger(total)) return null;
         result = { total, equation: String(total) };
       }
-      if (Number.isFinite(result?.total) && current() && (defer || setBenefitUsed(benefit, true))) {
+      if (Number.isFinite(result?.total) && current() && (defer || spendSaveReroll(benefit))) {
         if (!defer) globalScope.AppDialog.notify(name + "採用新結果 " + result.equation + "。");
         return result;
       }
@@ -3532,10 +3721,10 @@
     const dc = value("relentlessRageBaseDc") + spent * value("relentlessRageDcStep");
     const restoredHp = value("relentlessRageHitPoints");
     if (!Number.isSafeInteger(dc) || !Number.isSafeInteger(restoredHp) || restoredHp < 1) return null;
-    const reroll = getStateBenefits("saveReroll").find(item => item.available);
-    return { currentHp, amount, spent, dc, restoredHp, reroll,
+    const rerolls = getSaveRerolls().filter(item => item.available);
+    return { currentHp, amount, spent, dc, restoredHp, rerolls,
       token: JSON.stringify([globalScope.WorkspaceCharacters?.getActive?.()?.id, currentHp, combatState.temporaryHp,
-        maximumHp, amount, level, spent, getTabletopSaveValue("con"), combatState.exhaustionLevel, reroll?.id]) };
+        maximumHp, amount, level, spent, getTabletopSaveValue("con"), combatState.exhaustionLevel, rerolls.map(item => item.id)]) };
   }
 
   async function resolveRelentlessRage(context, trigger) {
@@ -3546,8 +3735,8 @@
     resultText.textContent = "進行 DC " + context.dc + " 體質豁免。";
     content.append(resultText);
     const roll = document.createElement("button");
-    let rerolled = false;
-    const reroll = document.createElement("button");
+    let rerolled = null;
+    const rerollButtons = [];
     function showResult(result) {
       const passed = result.total >= context.dc;
       const total = (rerolled ? "重擲總值 " : "豁免總值 ") + result.total;
@@ -3559,7 +3748,8 @@
       // 已擲出豁免就不能再以「不使用」結算傷害而略過 DC 遞增。
       dialog.setActionDisabled(1, true);
       roll.disabled = true;
-      reroll.disabled = rerolled || passed;
+      // 保留的劣勢骰或桌上調整可能使已達 DC 的單骰仍然失敗。
+      for (const button of rerollButtons) button.disabled = Boolean(rerolled);
       // 橫向窄高度時可能已捲到重擲按鈕，讓判定結果回到可見範圍。
       resultText.scrollIntoView({ block: "start" });
     }
@@ -3580,14 +3770,16 @@
       });
       content.append(roll);
     }
-    if (context.reroll) {
+    for (const benefit of context.rerolls) {
+      const reroll = document.createElement("button");
+      rerollButtons.push(reroll);
       reroll.type = "button";
       reroll.className = "tabletop-compact-button";
-      reroll.textContent = context.reroll.name + " · 失敗後重擲 +" + context.reroll.bonus;
+      reroll.textContent = benefit.name + " · 失敗後重擲" + (benefit.bonus ? " +" + benefit.bonus : "");
       reroll.addEventListener("click", async () => {
-        const result = await requestSaveReroll(context.reroll, { trigger: reroll, ability: "con", defer: true });
+        const result = await requestSaveReroll(benefit, { trigger: reroll, ability: "con", defer: true });
         if (!result || !reroll.isConnected) return;
-        rerolled = true;
+        rerolled = benefit;
         showResult(result);
       });
       content.append(" ", reroll);
@@ -3604,33 +3796,54 @@
     });
     if (!["decline", "success", "failure"].includes(choice)) return null;
     const current = getRelentlessRageContext(readCurrentHp(), context.amount);
-    if (current?.token !== context.token || (context.reroll && !context.reroll.isCurrent())) {
+    if (current?.token !== context.token || context.rerolls.some(item => !item.isCurrent())) {
       globalScope.AppDialog?.notify("角色狀態已變更，請重新輸入傷害。", { tone: "warning" });
       return null;
     }
     return { relentlessContext: { ...context, rerolled }, relentlessResult: choice };
   }
 
-  function zeroHpReactions(currentHp, amount) {
-    if (!(currentHp > 0) || !combatState.activeStates.length || isCharacterIncapacitated()
-      || applyDamageState(currentHp, combatState.temporaryHp, amount).currentHp !== 0) return [];
+  function zeroHpChoices(currentHp, amount) {
+    if (!(currentHp > 0)) return [];
+    const damage = applyDamageState(currentHp, combatState.temporaryHp, amount);
+    if (damage.currentHp !== 0) return [];
     const maximum = readMaximumHp();
-    return getStateDefinitions().flatMap(definition => {
+    const choices = [];
+    // 不需反應的能力不受失能限制。先判斷是否立即死亡，再從替代值計算實際回復量。
+    if (maximum > 0 && !isMassiveDamage(damage, maximum)) {
+      for (const { classId, subclassId, level } of getClassEntries({ blank: 0 })) {
+        for (const feature of globalScope.getClassFeatureRules?.(classId, subclassId) || []) {
+          const recovery = feature.zeroHpRecovery;
+          if (!recovery || level < feature.level) continue;
+          const pool = globalScope.TabletopActions?.getActionResourceState({ resourceKey: feature.resource.key });
+          if (pool?.kind !== "stored" || !pool.remaining || pool.unavailable) continue;
+          const start = Math.min(recovery.hitPoints, maximum);
+          const healed = applyHealingState(start, maximum, recovery.healingPerLevel * level);
+          choices.push({ id: feature.id, label: feature.name, pool, hp: healed.currentHp, start, restored: healed.restoredHp });
+        }
+      }
+    }
+    if (!combatState.activeStates.length || isCharacterIncapacitated()) return choices;
+    for (const definition of getStateDefinitions()) {
       const rule = definition.zeroHpReaction;
-      if (!rule || !isStateActive(definition.id)) return [];
+      if (!rule || !isStateActive(definition.id)) continue;
       const pool = globalScope.TabletopActions?.getActionResourceState({ resourceKey: rule.resource });
-      if (pool?.kind !== "stored" || !pool.remaining || pool.unavailable) return [];
+      if (pool?.kind !== "stored" || !pool.remaining || pool.unavailable) continue;
       const level = getClassEntry(definition.owner.classId, { blank: 0 })?.level;
       const hp = Math.min(level, maximum ?? level);
-      return hp > 0 ? [{ state: definition.id, label: rule.label, pool, hp }] : [];
-    });
+      if (hp > 0) choices.push({ id: definition.id, label: rule.label, pool, hp, reaction: true });
+    }
+    return choices;
   }
 
-  function reactionCost({ label, pool }) {
-    return `${label}（消耗 1 次${pool.label}，${pool.remaining} → ${pool.remaining - 1}）`;
+  function zeroHpCost({ label, pool, reaction, start, restored }) {
+    const resource = pool.label === label ? "" : pool.label;
+    const cost = `${label}（消耗 1 次${resource}，${pool.remaining} → ${pool.remaining - 1}）`;
+    return reaction ? "若仍可用反應動作，可在 HP 歸零前使用" + cost + "。"
+      : `可使用${cost}，改為 ${start} HP，再恢復 ${restored} HP，無須動作。`;
   }
 
-  async function chooseZeroHpReaction(choices, trigger, save, damage) {
+  async function chooseZeroHpEffect(choices, trigger, save, damage) {
     const names = choices.map(item => item.label).join("或");
     const maximumHp = readMaximumHp();
     const lethal = isMassiveDamage(damage, maximumHp);
@@ -3644,11 +3857,11 @@
     const decline = lethal ? "直接死亡" : save ? "查看頑強狂暴" : "HP 歸零";
     return globalScope.AppDialog.showContent({
       title: "即將降至 0 HP", trigger, dismissOnBackdrop: false, allowNested: true, cancelLabel: "取消本次受傷",
-      message: warning + "若仍可用反應動作，可在 HP 歸零前使用" + choices.map(reactionCost).join("或") + "。" + prompt,
+      message: warning + choices.map(zeroHpCost).join("") + prompt,
       actions: [
         { label: `放棄${names}，${decline}`, value: "decline" },
-        ...choices.map(({ label, hp, state }) => ({
-          label: label + "（改為 " + hp + " HP）", value: state, intent: "primary"
+        ...choices.map(({ label, hp, id }) => ({
+          label: label + "（改為 " + hp + " HP）", value: id, intent: "primary"
         }))
       ]
     });
@@ -3656,29 +3869,31 @@
 
   async function applyLifeOperation(operation, amount, options = {}) {
     if (!["damage", "heal"].includes(operation)) return { ok: false, message: "無法執行這項 HP 操作。" };
-    if (!Number.isSafeInteger(amount) || amount <= 0) return { ok: false, message: "請輸入大於 0 的整數。" };
+    // 聖療可只解除狀態。池、勾選狀態和 HP 共用同一份復原紀錄。
+    const onlyConditions = operation === "heal" && amount === 0 && options.poolCost?.endConditions?.length;
+    if (!onlyConditions && (!Number.isSafeInteger(amount) || amount <= 0)) return { ok: false, message: "請輸入大於 0 的整數。" };
     const currentHp = readCurrentHp();
-    if (currentHp === null) {
+    if (currentHp === null && !onlyConditions) {
       return { ok: false, reason: "missing-current-hp", message: "請先在角色卡填入目前 HP。" };
     }
     const context = operation === "damage" ? getRelentlessRageContext(currentHp, amount) : null;
-    const choices = operation === "damage" ? zeroHpReactions(currentHp, amount) : [];
+    const choices = operation === "damage" ? zeroHpChoices(currentHp, amount) : [];
     const initial = combatState;
     if (choices.length) {
-      const key = () => JSON.stringify([getLifeStatus(), zeroHpReactions(readCurrentHp(), amount),
+      const key = () => JSON.stringify([globalScope.WorkspaceCharacters?.getActive?.()?.id, getLifeStatus(), zeroHpChoices(readCurrentHp(), amount),
         getRelentlessRageContext(readCurrentHp(), amount)?.token]);
       const expected = key();
       const damage = applyDamageState(currentHp, combatState.temporaryHp, amount);
-      const choice = await chooseZeroHpReaction(choices, options.trigger, context, damage);
+      const choice = await chooseZeroHpEffect(choices, options.trigger, context, damage);
       if (!choice) return { ok: false, canceled: true };
       if (initial !== combatState || key() !== expected) {
         globalScope.AppDialog.notify("角色狀態已變更，請重新輸入傷害。", { tone: "warning" });
         return { ok: false, canceled: true };
       }
-      const reaction = choices.find(item => item.state === choice);
-      if (reaction) return commitLifeOperationWithTween(operation, amount, currentHp, { reaction });
+      const zeroHpEffect = choices.find(item => item.id === choice);
+      if (zeroHpEffect) return commitLifeOperationWithTween(operation, amount, currentHp, { zeroHpEffect });
     }
-    // 歸零前的反應已處理完畢，豁免與重擲只決定這次豁免的結果。
+    // 歸零替代效果已處理完畢，豁免與重擲只決定這次豁免的結果。
     const outcome = context ? await resolveRelentlessRage(context, options.trigger) : null;
     if (context && (!outcome || initial !== combatState)) return { ok: false, canceled: true };
     return commitLifeOperationWithTween(operation, amount, currentHp, outcome || { poolCost: options.poolCost });
@@ -3693,7 +3908,7 @@
     return true;
   }
 
-  function commitLifeOperation(operation, amount, currentHp, { relentlessContext, relentlessResult, poolCost, reaction }) {
+  function commitLifeOperation(operation, amount, currentHp, { relentlessContext, relentlessResult, poolCost, zeroHpEffect }) {
     const previousUndo = undoSnapshot;
     undoSnapshot =
       createLifeSnapshot();
@@ -3715,21 +3930,22 @@
           amount
         );
 
-      if (reaction && !spendLifeResource(undoSnapshot, reaction.pool.key, 1)) {
+      const costKey = zeroHpEffect?.pool.key || relentlessContext?.rerolled?.resourceKey;
+      if (costKey && !spendLifeResource(undoSnapshot, costKey, 1)) {
         undoSnapshot = previousUndo;
-        return { ok: false, message: "無法消耗反應所需的資源，請重新輸入傷害。" };
+        return { ok: false, message: "無法消耗能力所需的資源，請重新輸入傷害。" };
       }
       combatState.temporaryHp = result.temporaryHp;
-      if (reaction) {
-        setCurrentHp(reaction.hp);
-        markStateChanged(appendConcentrationSaveReminder(`已使用${reaction.label}，目前 HP 是 ${reaction.hp}。`, amount));
+      if (zeroHpEffect) {
+        setCurrentHp(zeroHpEffect.hp);
+        markStateChanged(appendConcentrationSaveReminder(`已使用${zeroHpEffect.label}，目前 HP 是 ${zeroHpEffect.hp}。`, amount));
         return { ok: true };
       }
 
       // 只有實際使用才提高下次 DC。放棄豁免仍要結算傷害，取消則不進入結算。
       if (relentlessResult === "success" || relentlessResult === "failure") {
-        if (relentlessContext.rerolled) {
-          const benefit = relentlessContext.reroll;
+        const benefit = relentlessContext.rerolled;
+        if (benefit?.state && !benefit.rule.reaction) {
           const record = combatState.activeStates.find(item => item.id === benefit.state);
           record.used = { ...record.used, [benefit.id]: 1 };
         }
@@ -3864,15 +4080,26 @@
     const maximumHp =
       readMaximumHp();
 
-    if (maximumHp === null || maximumHp <= 0) {
+    if (amount > 0 && (maximumHp === null || maximumHp <= 0)) {
       undoSnapshot = previousUndo;
       renderHealth();
       return { ok: false, message: "請先設定有效的最大 HP。" };
     }
 
+    const keys = poolCost?.endConditions;
+    const next = keys?.length && normalizeActiveConditions(combatState.activeConditions.filter(key => !keys.includes(key)));
+    if (next && (getRemovableConditions(keys).length !== keys.length || next.some(key => keys.includes(key)))) {
+      undoSnapshot = previousUndo;
+      return { ok: false, message: "狀態已變更，這次沒有消耗資源。" };
+    }
     if (poolCost && !spendLifeResource(undoSnapshot, poolCost.key, poolCost.count)) {
       undoSnapshot = previousUndo;
-      return { ok: false, message: "資源不足，這次沒有消耗骰子。" };
+      return { ok: false, message: "資源不足，這次沒有消耗資源。" };
+    }
+    if (next) updateActiveConditions(next);
+    if (amount === 0) {
+      markStateChanged();
+      return { ok: true };
     }
     const result =
       applyHealingState(
@@ -3900,15 +4127,18 @@
     return { ok: true };
   }
 
-  function grantTemporaryHitPoints(amount, { sourceLabel = "" } = {}) {
+  function grantTemporaryHitPoints(amount, { sourceLabel = "", replace = false } = {}) {
     if (!Number.isSafeInteger(amount) || amount <= 0) {
       return Object.freeze({ ok: false, reason: "invalid-amount" });
     }
     const previousTemporaryHp = combatState.temporaryHp;
-    const temporaryHp = Math.max(previousTemporaryHp, amount);
+    const replaceHp = replace ? prepareTemporaryHpReplacement() : undefined;
+    if (replaceHp === null) return Object.freeze({ ok: false, reason: "state-full" });
+    const temporaryHp = replace ? amount : Math.max(previousTemporaryHp, amount);
     undoSnapshot = createLifeSnapshot();
+    replaceHp?.();
     combatState.temporaryHp = temporaryHp;
-    markStateChanged(`${sourceLabel}臨時 HP 已設為 ${temporaryHp}（與既有值取較高者，不相加）。`);
+    markStateChanged(`${sourceLabel}臨時 HP 已設為 ${temporaryHp}${replace ? "" : "（與既有值取較高者，不相加）"}。`);
     return Object.freeze({ ok: true, previousTemporaryHp, temporaryHp });
   }
 
@@ -3989,6 +4219,9 @@
       else delete combatState.builtInResourceUsage[key];
     }
     if (snapshot.polymorphConcentration) setConcentrationSpellId("polymorph", "", { silent: true });
+    if (snapshot.stateConcentration && !combatState.concentrationSpellId) {
+      setConcentrationSpellId("state:" + snapshot.stateConcentration, "", { silent: true });
+    }
     if (snapshot.relentlessRageSpent !== undefined) {
       const key = "barbarian-relentless-rage";
       if (snapshot.relentlessRageSpent > 0) combatState.builtInResourceUsage[key] = snapshot.relentlessRageSpent;
@@ -4193,12 +4426,17 @@
 
   // 死亡豁免不綁定屬性。「所有豁免」的熟練仍適用，多個來源也只加一次。
   // 原骰下限另外合併效果來源的 deathSaveMinimum（getActiveEffectNumbers()），取最大；來源寫最大的那幾個。
-  // rollMode：死亡豁免的優勢或劣勢（只顯示，不自動擲兩次）。
+  // rollMode 合併所有來源後才判斷「抗拒死亡」能否擲兩顆取高。
   function getDeathSaveModifiers() {
     const effects = getMagicEffects();
     const proficiency = globalScope.getActiveClassGrants?.().find(item => item.grants.allSaves);
     const bonusSources = (effects?.sources || []).filter(source => source.saves).map(source => source.label);
     let bonus = Number.isSafeInteger(effects?.saves) ? effects.saves : 0;
+    const penalty = getExhaustionEffects(combatState.exhaustionLevel).d20Penalty;
+    if (penalty) {
+      bonus -= penalty;
+      bonusSources.push("力竭");
+    }
     if (proficiency) {
       bonus += globalScope.getProficiencyBonus(effects || undefined);
       bonusSources.unshift(proficiency.feature.name);
@@ -4213,6 +4451,7 @@
       bonusSources,
       minimum,
       minimumSources: [...new Set(candidates.filter(item => item.value === minimum).flatMap(item => item.sources))],
+      defyDeath: hasCurrentClassFeature("fighter-survivor"),
       rollMode: effects ? getTabletopRollModes(effects).deathSave || null : null
     };
   }
@@ -4228,7 +4467,35 @@
     return `${dieText}${changed ? "" : " "}${sign}${Math.abs(evaluation.bonus)} = ${evaluation.total}`;
   }
 
-  function recordDeathSaveRoll(roll, modifiers = getDeathSaveModifiers()) {
+  // 在寫入成敗（含第三次失敗）前決定是否重擲。優勢只能換一顆，保留另一顆再取高。
+  async function resolveDeathSaveRoll(result, modifiers, trigger) {
+    const roll = result.keptValue ?? result.values[0];
+    const benefit = evaluateDeathSaveRoll(roll, modifiers).outcome === "failure" && getIndomitable();
+    if (!benefit) return recordDeathSaveRoll(roll, modifiers);
+    const initial = combatState;
+    const { deathSaveSuccesses, deathSaveFailures } = initial;
+    const choice = await globalScope.AppDialog.showContent({
+      title: "不屈", trigger, cancelLabel: "保留失敗", dismissOnBackdrop: false,
+      message: `死亡豁免失敗。${benefit.summary}本次豁免額外 +${benefit.bonus}。`
+        + (result.values.length > 1 ? "重擲一顆後與保留的骰子取高。" : ""),
+      actions: result.values.map((value, index) => ({
+        label: result.values.length > 1 ? `重擲第 ${index + 1} 顆（${value}）` : `重擲（${value}）`,
+        value: String(index)
+      }))
+    });
+    if (initial !== combatState || readCurrentHp() !== 0 || combatState.deathSaveStable || combatState.heroicSacrifice
+      || combatState.deathSaveSuccesses !== deathSaveSuccesses || combatState.deathSaveFailures !== deathSaveFailures
+      || JSON.stringify(getDeathSaveModifiers()) !== JSON.stringify(modifiers)) return;
+    if (choice == null || !Object.hasOwn(result.values, choice) || !benefit.isCurrent()) {
+      return recordDeathSaveRoll(roll, modifiers);
+    }
+    const reroll = globalScope.DiceRoller.rollExpression("1d20", { label: "不屈・死亡豁免", notify: false });
+    if (!reroll) return recordDeathSaveRoll(roll, modifiers);
+    const kept = Math.max(reroll.total, result.values[1 - Number(choice)] || 0);
+    return recordDeathSaveRoll(kept, { ...modifiers, bonus: modifiers.bonus + benefit.bonus }, benefit.resourceKey);
+  }
+
+  function recordDeathSaveRoll(roll, modifiers = getDeathSaveModifiers(), costKey = "") {
     const evaluation =
       evaluateDeathSaveRoll(roll, modifiers);
     const rollText = evaluation.valid ? formatDeathSaveRoll(evaluation, modifiers) : "";
@@ -4276,13 +4543,7 @@
       });
     }
 
-    undoSnapshot =
-      createLifeSnapshot();
-
-    if (
-      evaluation.outcome
-        === "revive"
-    ) {
+    if (evaluation.outcome === "revive") {
       const maximumHp =
         readMaximumHp();
 
@@ -4290,8 +4551,6 @@
         maximumHp !== null
         && maximumHp <= 0
       ) {
-        undoSnapshot = null;
-
         return Object.freeze({
           applied: false,
           reason:
@@ -4300,14 +4559,20 @@
           state: collectState()
         });
       }
-
+    }
+    const snapshot = createLifeSnapshot();
+    if (costKey && !spendLifeResource(snapshot, costKey, 1)) {
+      return Object.freeze({ applied: false, reason: "resource-unavailable", evaluation, state: collectState() });
+    }
+    undoSnapshot = snapshot;
+    if (evaluation.outcome === "revive") {
       setCurrentHp(1);
 
       clearCriticalLifeState();
       reviveFromZeroHpCondition();
 
       markStateChanged(
-        `死亡豁免擲出 20：恢復 1 HP，死亡豁免、穩定與英勇犧牲狀態已清除；${getRevivedConditionMessage()}`
+        `死亡豁免擲出 ${evaluation.roll}${evaluation.roll === 20 ? "" : "（抗拒死亡）"}：恢復 1 HP，死亡豁免、穩定與英勇犧牲狀態已清除；${getRevivedConditionMessage()}`
       );
 
       return Object.freeze({
@@ -5041,19 +5306,19 @@
 
   const {
     normalizeEndedConcentrations, normalizeConcentrationSpellId, normalizeConcentrationCast, getExhaustionEffects, getConditionData,
-    getHazardData, getTrackableStatusData, normalizeActiveConditions, POLYMORPH_STATE_ID,
+    getHazardData, getTrackableStatusData, normalizeActiveConditions, POLYMORPH_STATE_ID, prepareTemporaryHpReplacement,
     normalizeActiveStates, getStateDefinitions, getActiveStateChoices, getTurnStartChoices, captureStateCheck,
     getActiveStateRecord, updateActiveStateRecord, getStateBenefits, setBenefitUsed,
-    getActiveStateIds, isStateActive, getEffectSources, getMindlessRageImmunities, getCastingBlocker, getStateStartDetails, startState,
-    removeStateRecord, endState, getStatesEndingAtRest, synchronizeActiveStates, getConcentrationSpellId,
-    getEndedConcentrations, setConcentrationSpellId, stopConcentration, dismissEndedConcentration,
+    getActiveStateIds, isStateActive, getEffectSources, isPaladinAuraSource, getMindlessRageImmunities, getCastingBlocker, getStateStartDetails, startState,
+    removeStateRecord, endState, endRecastSpellStates, commitGrantedSpellState, getStatesEndingAtRest, synchronizeActiveStates, getConcentrationSpellId,
+    getConcentrationState, getEndedConcentrations, setConcentrationSpellId, stopConcentration, dismissEndedConcentration,
     canApplyMageArmor, mageArmorRule, barkskinRule, longstriderRule, shillelaghRule, getMageArmorEffect,
     PERSISTENT_SPELL_EFFECTS, getActiveShillelaghHand, getShillelaghCastBlocker, getPersistentSpellEffects,
     setPersistentSpellEffect, setMageArmorActive, interruptIncapacitatedConcentration,
     updateActiveConditions, addActiveCondition, removeActiveCondition, enterDeathSaveCondition
   } = createTabletopEffects(globalScope, session, {
     toBoundedInteger, stableKeyHash, dispatchCanonicalCastUpdate, normalizeDroppedHands, readAbilityScore,
-    getMagicEffects, isWildShapeCastingBlocked, getDruidForm, getActiveTransformationProfile,
+    getMagicEffects, isWildShapeCastingBlocked, getDruidForm, getDruidContext, getShapeCastingBlocker,
     getShapeEquipment, getShapeForm, markStateChanged, getClassEntries, getClassEntry, isWearingHeavyArmor,
     isCharacterIncapacitated, readCurrentHp, getBuiltInResourceSpent, setBuiltInResourceSpent
   });
@@ -5068,12 +5333,13 @@
   });
 
   const {
-    buildSpellCastOptions, getFiendishVigorCastLevel, getSpellCastOptions, formatFreeSpellCastCost,
+    buildSpellCastOptions, getFiendishVigorCastLevel, getSpellCastOptions, getFreeCastSpellEntries, getStateSpellEntry, formatFreeSpellCastCost,
     validateSpellCastSelection, commitSpellCastResource
   } = createTabletopCasting(globalScope, {
     getCanonicalPactSlotGroup, dispatchCanonicalCastUpdate, spendCastControl, getCastSlotGroups,
     getCastingBlocker, getBuiltInResourceSpent, setBuiltInResourceSpent, getCustomResources, getRestContext,
-    setCustomResourceCurrent, getClassEntries, getClassEntry
+    setCustomResourceCurrent, getClassEntries, getClassEntry, getStateDefinitions, getStateStartDetails,
+    startState, isStateActive, isCharacterIncapacitated, commitGrantedSpellState, getDivineInterventionLockout
   });
 
   const {
@@ -5089,7 +5355,7 @@
     getDruidEffectiveValue, readCurrentHp, readMaximumHp, getReadOnlySourceValue, parseRollModifier,
     getTabletopSaveValue, getDefenseEntries, getOverviewRuleEntries, getSpellRuleEntries,
     getConditionRuleEntries, pickUpDroppedHands, dismissDroppedHands, getDeathSaveModifiers,
-    recordDeathSaveRoll
+    resolveDeathSaveRoll
   });
 
   const {
@@ -5150,10 +5416,13 @@
     restoreHitPoints: withHpTween(restoreHitPoints),
     grantTemporaryHitPoints: withHpTween(grantTemporaryHitPoints),
     getSpellCastOptions,
+    getFreeCastSpellEntries,
+    getStateSpellEntry,
     formatFreeSpellCastCost,
     getBlessedHealerEntry,
     getClassHintEntries, getWeaponHintEntries, getCastSlotHintEntries, getRestFeatHints: getContentFeatHintEntries,
     getConditionRuleEntries,
+    getRemovableConditions, spendToEndConditions,
     createRuleSummaryItem: createDefenseSummaryItem,
     getCanonicalSpellSlotGroups,
     getCanonicalPactSlotGroup,
@@ -5185,6 +5454,7 @@
     getDruidTemporaryHpGain,
     canCastInDruidForm,
     getTabletopSaveValue,
+    getCheckDieMinimum,
     canApplyMageArmor,
     getMageArmorEffect,
     getPersistentSpellEffects,
@@ -5195,6 +5465,7 @@
     commitDruidOperation,
     commitSpellCastResource,
     getConcentrationSpellId,
+    getConcentrationState,
     getConcentrationCast: () => combatState.concentrationCast || null,
     getEndedConcentrations,
     setConcentrationSpellId,
@@ -5206,8 +5477,9 @@
     getDivineInterventionLockout,
     isWildShapeCastingBlocked,
     isCharacterIncapacitated,
+    canUseCheckBonus,
     getStateDefinitions, getActiveStateChoices, getTurnStartChoices, captureStateCheck,
-    getStateBenefits, setBenefitUsed, requestSaveReroll, saveExpression,
+    getStateBenefits, setBenefitUsed, getSaveRerolls, requestSaveReroll, saveExpression, captureCombatCheck,
     getActiveStateIds,
     getActiveStateRecord,
     updateActiveStateRecord,
@@ -5217,6 +5489,7 @@
     getStateStartDetails,
     startState,
     endState,
+    endRecastSpellStates,
     getStatesEndingAtRest,
     getRestContext,
     describeCraftedItem,

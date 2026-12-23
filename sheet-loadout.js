@@ -96,6 +96,10 @@ function updateWeaponMasteryBadges() {
     badge.dataset.weaponRule = masteries[0] || "";
     badge.dataset.masteries = JSON.stringify(masteries);
     badge.setAttribute("aria-label", mastery ? `${weaponName}的${mastery}精通，點擊查看說明` : "");
+    // 摘要保留武器規則入口。職業或專長改選時，同步標明這一手尚未選取的精通。
+    document.querySelectorAll(`#equipment-loadout-summary-content [data-mastery-hand="${hand}"]`).forEach(button => {
+      button.textContent = (mastery ? "精通：" : "未選精通：") + button.dataset.weaponRule;
+    });
     const card = badge.closest(".weapon-attack-card");
     if (card) {
       card.querySelector(".weapon-turn-note")?.remove();
@@ -140,6 +144,7 @@ function buildEquipmentSummaryRow(label, name, details = [], options = {}) {
         link.textContent = detail.text;
         link.dataset.weaponRuleKind = detail.ruleKind;
         link.dataset.weaponRule = detail.ruleName;
+        if (detail.masteryHand) link.dataset.masteryHand = detail.masteryHand;
         detailEl.appendChild(link);
       } else {
         detailEl.append(detail instanceof Node ? detail : detail?.text ?? detail);
@@ -386,7 +391,7 @@ function updateEquipmentLoadoutSummary() {
     const ownType = unarmed ? unarmed.originalDamageType : getWeaponOwnDamageType(weapon);
     // 沒有徒手骰時寫「1＋力量」；副手不加調整值時只寫「1」，和攻擊列一致。
     const shillelaghDie = kind === "shillelagh" ? getPreparedShillelaghEffect(weapon.名稱, 0)?.damageDie : null;
-    const handDie = unarmed ? (unarmed.baseDamage === "1" ? (unarmed.damageModifier === null ? "1" : `1＋${unarmed.abilityLabel}`) : unarmed.baseDamage)
+    const handDie = unarmed ? (unarmed.baseDamage === "1" ? (unarmed.damageModifier === null ? "1" : `1＋${unarmed.damageAbilityLabel || unarmed.abilityLabel}`) : unarmed.baseDamage)
       : getHandWeaponDice(weapon, hand, shillelaghDie).baseDamage;
     // 兩種以上的徒手攻擊：傷害後面寫來源，按了開「徒手攻擊」視窗（選來源，武僧再選真力駐拳的類型）。
     if (unarmed?.unarmedSource) {
@@ -434,7 +439,9 @@ function updateEquipmentLoadoutSummary() {
     ].filter(Boolean);
     // 沒有武器精通的職業不列精通。
     if (canUseMastery && hasMeaningfulEquipmentValue(weapon.精通)) {
-      getWeaponMasteryNames(weapon).forEach(name => details.push({ text: `精通：${name}`, ruleKind: "mastery", ruleName: name }));
+      getWeaponMasteryNames(weapon).forEach(name => details.push({
+        text: `精通：${name}`, ruleKind: "mastery", ruleName: name, masteryHand: hand
+      }));
     }
     // 魔法武器的武器說明（hints 的 panel: weapon）。
     details.push(...magicHandOf(hand).notes);

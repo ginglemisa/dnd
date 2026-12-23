@@ -508,6 +508,7 @@
     let expiredCrafted = [];
     let armorModeUpdates = [];
     let alchemyResults = [];
+    let optionRolls = [];
     let expiredEntities = [];
     let recoveredEntityCommands = [];
     try {
@@ -539,6 +540,11 @@
       }
       const ending = globalScope.TabletopMode.getStatesEndingAtRest(kind);
       if (ending.length) summary.appendChild(createElement("li", "", ending.map(state => state.label).join("、") + "結束。"));
+      for (const state of ending) {
+        const healing = state.benefits?.find(item => item.healingOnEnd);
+        if (healing) summary.appendChild(createElement("li", "",
+          globalScope.ActionPanel.getClassOverviewDescription(state.owner.classId, healing.id) + "請先結算治療。"));
+      }
       if (isLong && grantsInspiration(context.race)) summary.appendChild(createElement("li", "", "獲得英雄激勵。"));
       const featHints = globalScope.TabletopMode.getRestFeatHints(kind);
       const companionHint = featHints.find(item => item.featId === "最佳旅伴");
@@ -594,6 +600,13 @@
         content.append(section);
         return { input, featureId: group.feature.featureId };
       });
+      const masteries = [];
+      const syncMasteries = () => {
+        const chosen = new Set(masteries.map(select => select.value).filter(Boolean));
+        for (const select of masteries) {
+          for (const option of select.options) option.disabled = chosen.has(option.value) && option.value !== select.value;
+        }
+      };
       const optionFields = context.optionGroups.filter(group => [kind, "either"].includes(group.when)).map(group => {
         const section = createElement("fieldset", "tabletop-rest-choice");
         section.appendChild(createElement("legend", "", group.label));
@@ -609,22 +622,31 @@
             select.appendChild(option);
           }
           select.value = group.value;
+          if (group.mastery) {
+            masteries.push(select);
+            select.addEventListener("change", syncMasteries);
+          }
           section.appendChild(select);
           return { key: group.key, read: () => select.value };
         }
+        const auto = group.restRoll && globalScope.DiceRoller?.isEnabled?.()
+          ? restOption(section, `完成長休時擲 1d${group.restRoll.die}`, "依擲骰結果選擇。") : null;
         // 選項：名稱與說明整塊是一個點擊範圍（說明對齊名稱、小一號灰字）。內建選項的說明以選項名稱開頭（跑團段落），先拿掉。
         const boxes = group.choices.map(choice => {
           const detail = choice.detail.startsWith(choice.label)
             ? choice.detail.slice(choice.label.length).replace(/^\s*[：:]\s*/, "") : choice.detail.trim();
           const input = restOption(section, choice.label, detail);
-          input.checked = choice.checked;
+          input.checked = !group.restRoll && choice.checked;
           return { id: choice.id, input };
         });
-        for (const box of boxes) box.input.addEventListener("change", () => {
-          if (box.input.checked) boxes.filter(peer => peer !== box).forEach(peer => { peer.input.checked = false; });
+        const inputs = boxes.map(box => box.input);
+        if (auto) inputs.push(auto);
+        for (const input of inputs) input.addEventListener("change", () => {
+          if (input.checked) inputs.filter(peer => peer !== input).forEach(peer => { peer.checked = false; });
         });
-        return { key: group.key, read: () => boxes.filter(box => box.input.checked).map(box => box.id) };
+        return { key: group.key, read: () => auto?.checked ? "roll" : boxes.filter(box => box.input.checked).map(box => box.id) };
       });
+      syncMasteries();
       const armorFields = context.armorModes.flatMap(group => {
         const { feature, oldMode, previousLabel, armor, current, canChoose } = group;
         const section = createElement("fieldset", "tabletop-rest-choice");
@@ -671,7 +693,7 @@
         const choice = spec.restChoice;
         if (choice.effect === "spellSlots") {
           section.appendChild(createElement("p", "", `可選用：總和最多 ${choice.budget} 環；每個最高 ${choice.maximumSlotLevel} 環。`));
-          const boxes = context.slots.flatMap(group => group.level > choice.maximumSlotLevel ? []
+          const boxes = context.slots.flatMap(group => group.pact || group.level > choice.maximumSlotLevel ? []
             : group.controls.filter(control => control.checked).map(control => ({
               id: control.id, input: restCheck(section, `${group.level} 環法術位 ${control.id.split("-").pop()}`)
             })));
@@ -755,6 +777,7 @@
           expiredCrafted = result.expiredCrafted || [];
           armorModeUpdates = result.armorModeUpdates || [];
           alchemyResults = result.alchemyResults || [];
+          optionRolls = result.optionRolls || [];
           expiredEntities = result.expiredEntities || [];
           recoveredEntityCommands = result.recoveredEntityCommands || [];
           return true;
@@ -773,10 +796,11 @@
       const modes = armorModeUpdates.map(update => `${update.label}已套用${update.mode}。`).join("");
       const alchemy = alchemyResults.map(({ roll, label }) => `已調製${label}，放入物品欄。${roll.expression} 擲出 ${roll.total}。`).join("");
       const completion = isLong && grantsInspiration(context.race) ? "完成長休，獲得英雄激勵。" : `${name}完成。`;
+      const rolledOptions = optionRolls.map(({ roll, label }) => `${roll.label}擲出 ${roll.total}，獲得${label}。`).join("");
       const reminders = isLong ? globalScope.TabletopMode.getRestFeatHints("longRestComplete")
         .map(hint => `${hint.label}：${hint.detail}`).join("") : "";
-      globalScope.AppDialog.notify(`${completion}${reminders}${itemNames.length ? `${itemNames.join("、")}的次數已恢復。` : ""}${expired}${dismissed}${recoveredCommands}${modes}${alchemy}`,
-        { tone: "success", passive: Boolean(reminders) || armorModeUpdates.length > 0 || alchemyResults.length > 0, ...(alchemy ? { variant: "alchemy-prepared" } : {}) });
+      globalScope.AppDialog.notify(`${completion}${rolledOptions}${reminders}${itemNames.length ? `${itemNames.join("、")}的次數已恢復。` : ""}${expired}${dismissed}${recoveredCommands}${modes}${alchemy}`,
+        { tone: "success", passive: Boolean(reminders || rolledOptions) || armorModeUpdates.length > 0 || alchemyResults.length > 0, ...(alchemy ? { variant: "alchemy-prepared" } : {}) });
     } finally {
       restDialogOpen = false;
       if (!document.querySelector(".app-dialog")) document.querySelector(`[data-rest="${kind}"]`)?.focus();

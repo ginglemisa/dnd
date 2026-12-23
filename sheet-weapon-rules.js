@@ -190,6 +190,13 @@ function isMonkWeapon(weapon) {
   return definition.category === "simple" || (definition.category === "martial" && definition.properties.includes("light"));
 }
 
+// 角色卡用平時裝備，跑團變身時只看仍穿戴的欄位。未受盾牌訓練也算持盾。
+function isUnarmoredForFeatures(wear) {
+  return (wear?.armor === false || !document.getElementById("armor")?.value)
+    && (wear?.main === false || !isShieldItem(document.getElementById("mainHand")?.value || ""))
+    && (wear?.off === false || !isEffectiveEquippedShield());
+}
+
 function isMonkMartialArtsActive(weaponName = "", tabletop = false) {
   if (!hasCharacterClass("monk")) return false;
 
@@ -197,9 +204,7 @@ function isMonkMartialArtsActive(weaponName = "", tabletop = false) {
   const equipmentWear = tabletop && window.TabletopMode?.getDruidForm?.() ? window.TabletopMode.getWildShapeEquipmentWear() : null;
   const mainHandName = equipmentWear?.main === false ? "" : document.getElementById("mainHand")?.value || "";
   const offHandName = equipmentWear?.off === false ? "" : document.getElementById("offHand")?.value || "";
-  const hasArmor = equipmentWear?.armor !== false && Boolean(document.getElementById("armor")?.value);
-  const hasShield = isShieldItem(mainHandName) || (equipmentWear?.off !== false && isEffectiveEquippedShield());
-  if (hasArmor || hasShield) return false;
+  if (!isUnarmoredForFeatures(equipmentWear)) return false;
 
   if (isOffHandAlternateMain()) {
     const currentWeapon = getWeaponOrShieldByName(weaponName);

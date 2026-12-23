@@ -98,7 +98,8 @@
   }
 
   function castDescription(spell, entry, result, committed = false) {
-    if (!usesCastValues(spell)) return null;
+    if (!usesCastValues(spell) && !(entry?.sourceKey === "builtin:cleric-divine-intervention"
+      && /\{(法術DC|法術命中|法術攻擊)\}/u.test(spell.description))) return null;
     const numbers = globalScope.TabletopSpells.getResolutionCastNumbers(entry, result);
     return descriptionList(spell, numbers, result.effectiveLevel, { committed, locked: true, stored: result.storedSpell });
   }
@@ -178,7 +179,7 @@
   function requestCast(spell, trigger, source, healingTarget) {
     const mode = globalScope.TabletopMode;
     const entry = { ...source, spellId: spell.spellId, customSpell: spell };
-    const cantrip = spell.level === 0 && !entry.resourceKey;
+    const cantrip = spell.level === 0 && !entry.resourceKey && !entry.castWithFeature;
     let castOptions = cantrip ? null : mode.getSpellCastOptions(entry);
     let methodId = cantrip ? "cantrip" : castOptions.defaultMethod;
     let slotLevel = castOptions?.defaultSlotLevel || spell.level;
@@ -242,6 +243,8 @@
         summaryRow("消耗", cantrip ? "不消耗資源" : methodId === "slot" ? slot ? `${slot.level} 環法術位（剩餘 ${slot.available}）` : "沒有可用法術位"
           : methodId === "ritual" ? "不消耗法術位，額外 10 分鐘"
             : methodId === "free" ? mode.formatFreeSpellCastCost(source) : method?.resourceLabel || "無可用方式"),
+        ...(["slot", "pact-slot"].includes(methodId) ? mode.getCastSlotHintEntries(effectiveLevel, spell.spellId)
+          .map(hint => summaryRow(hint.label, hint.detail)) : []),
         summaryRow("專注", !spell.concentration ? "不需專注"
           : currentId && currentId !== spell.spellId ? `會取代目前專注：${getConcentrationLabel(currentId)}`
             : currentId === spell.spellId ? "繼續專注於同一法術" : "施法成功後開始專注")
@@ -250,7 +253,7 @@
       error.setAttribute("role", "status");
       error.setAttribute("aria-live", "polite");
       body.append(summary);
-      const preview = castDescription(spell, entry, { effectiveLevel });
+      const preview = castDescription(spell, globalScope.TabletopSpells.getFeatureCastEntry(entry, method), { effectiveLevel });
       if (preview) body.append(preview);
       if (healingTarget) body.append(healingTarget.element);
       body.append(error);
@@ -306,7 +309,8 @@
   }
 
   function getConcentrationLabel(spellId) {
-    return globalScope.SpellCatalog?.getSpell(spellId)?.nameZh || `未知法術（${spellId}）`;
+    return globalScope.TabletopMode?.getConcentrationState?.(spellId)?.label
+      || globalScope.SpellCatalog?.getSpell(spellId)?.nameZh || `未知法術（${spellId}）`;
   }
 
   async function cast(spell, trigger, source) {
@@ -328,7 +332,7 @@
     }
     const currentId = mode.getConcentrationSpellId?.() || "";
     const healingTarget = globalScope.TabletopResolution?.createHealingTargetControl?.(spell.resolution);
-    const canCastImmediately = spell.level === 0 && !source?.resourceKey && !healingTarget && !(spell.concentration && currentId && currentId !== spell.spellId);
+    const canCastImmediately = spell.level === 0 && !source?.resourceKey && !source?.castWithFeature && !healingTarget && !(spell.concentration && currentId && currentId !== spell.spellId);
     if (canCastImmediately) {
       const ammoBlocker = globalScope.TabletopSpells.getCustomCastAmmoBlocker(spell);
       if (ammoBlocker) {
@@ -340,8 +344,12 @@
       ? { ok: true, method: "cantrip", effectiveLevel: 0, resourceLabel: "不消耗資源" }
       : await requestCast(spell, trigger, source, healingTarget);
     if (!result?.ok) return;
-    if (spell.concentration && currentId !== spell.spellId) {
-      mode.setConcentrationSpellId(spell.spellId, currentId ? `已將專注替換為${spell.nameZh}。` : `開始專注於${spell.nameZh}。`);
+    const feature = result.method === "feature-cleric-divine-intervention";
+    if (spell.concentration && (currentId !== spell.spellId || feature || mode.getConcentrationCast?.()?.sourceKey === "builtin:cleric-divine-intervention")) {
+      const spells = globalScope.TabletopSpells;
+      const cast = feature ? spells.concentrationCast(spells.getFeatureCastEntry(source, result), result) : null;
+      const message = currentId && currentId !== spell.spellId ? `已將專注替換為${spell.nameZh}。` : `開始專注於${spell.nameZh}。`;
+      mode.setConcentrationSpellId(spell.spellId, message, { cast });
     }
     const effect = result.effectiveLevel ? `${result.effectiveLevel} 環` : "戲法";
     const resource = result.method === "free" ? mode.formatFreeSpellCastCost(source, { spent: true }) : result.resourceLabel;
@@ -817,5 +825,5 @@
     return outcome && typeof outcome === "object" ? "saved" : false;
   }
 
-  globalScope.TabletopCustomSpells = Object.freeze({ getRecord, getTimingLabels, getUsage, getUsageLabels, createDetailBody, castDescription, showDetail, castFromScroll, openEditor });
+  globalScope.TabletopCustomSpells = Object.freeze({ getRecord, getTimingLabels, getUsage, getUsageLabels, createDetailBody, castDescription, showDetail, cast, castFromScroll, openEditor });
 })(window);

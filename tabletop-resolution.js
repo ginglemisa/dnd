@@ -6,7 +6,7 @@
   const CANTRIP_TIERS = Object.freeze([5, 11, 17]);
   const abilities = ["str", "dex", "con", "int", "wis", "cha"];
   const abilityLabels = { str: "力量", dex: "敏捷", con: "體質", int: "智力", wis: "感知", cha: "魅力" };
-  const kindLabels = { damage: "傷害", healing: "治療量", "temporary-hp": "臨時 HP", value: "數值", manual: "手動處理" };
+  const kindLabels = { damage: "傷害", healing: "治療量", "temporary-hp": "臨時 HP", bonus: "加值", penalty: "減值", reduction: "減傷", value: "數值", manual: "手動處理" };
   const outcomeLabels = { hit: "命中", miss: "未命中", failure: "失敗", success: "成功" };
   const own = (object, key) => Object.hasOwn(object, key);
   const isInteger = (value, minimum, maximum) => Number.isSafeInteger(value) && value >= minimum && value <= maximum;
@@ -72,18 +72,34 @@
       && optional(check, "dc", isDc) && optional(check, "bonus", value => isInteger(value, -99, 99));
   }
 
-  function isAdd(add) {
+  function isAdd(add, classAction = false) {
     if (!hasFields(add, ["source", "ability", "classId"])) return false;
     switch (add.source) {
       case "ability": return isAbility(add.ability) && !own(add, "classId");
-      case "class-level": return !own(add, "ability") && typeof add.classId === "string" && /^[a-z][a-z0-9-]{0,79}$/.test(add.classId);
+      case "half-class-level":
+      case "class-level": return (classAction || add.source === "class-level") && !own(add, "ability")
+        && typeof add.classId === "string" && /^[a-z][a-z0-9-]{0,79}$/.test(add.classId);
       case "spellcasting":
       case "proficiency": return !own(add, "ability") && !own(add, "classId");
       default: return false;
     }
   }
 
-  function isEffect(effect, check, spellLevel) {
+  function isEffect(effect, check, spellLevel, classAction) {
+    if (classAction && effect?.kind === "temporary-hp" && own(effect, "fixed")) {
+      return !check && hasFields(effect, ["kind", "fixed", "target"]) && effect.target === "choice" && isInteger(effect.fixed, 0, 999);
+    }
+    // 倍率只限顯示其他生物獲得的臨時 HP。只有指定自身的能力可直接套用，其他能力須由玩家選擇對象。
+    if (effect?.kind === "bonus" || effect?.kind === "penalty" || effect?.kind === "reduction" || (classAction && effect?.kind === "temporary-hp")) {
+      const canChoose = effect.kind === "temporary-hp" && !own(effect, "multiplier");
+      const reduction = effect.kind === "reduction";
+      return classAction && !check && hasFields(effect, ["kind", "formula", "target", "multiplier", "add", "min"])
+        && Boolean(readExtraDice(effect.formula)) && optional(effect, "target", value => value === "display" || (canChoose && member("choice", "self")(value)))
+        && optional(effect, "min", value => value === 1 && (reduction || (canChoose && effect.target === "self")))
+        && optional(effect, "add", add => isAdd(add, true) && (reduction && add.source === "ability"
+          || canChoose && ["ability", "class-level", "half-class-level"].includes(add.source)))
+        && optional(effect, "multiplier", value => effect.kind === "temporary-hp" && value === 2);
+    }
     if (!hasFields(effect, ["kind", "formula", "fixed", "add", "target", "damageType", "text", "min"])) return false;
     if (effect.kind === "manual") return hasFields(effect, ["kind", "text"]) && isText(effect.text, 400) && Boolean(effect.text.trim());
     if (!own(kindLabels, effect.kind) || (effect.kind === "value" && !isInteger(spellLevel, 0, 9))) return false;
@@ -93,7 +109,7 @@
     return (formula !== fixed || (!formula && !fixed && weapon && effect.kind === "damage" && !own(effect, "add")))
       && optional(effect, "formula", isDiceFormula)
       && optional(effect, "fixed", value => isInteger(value, 0, 999))
-      && optional(effect, "add", isAdd)
+      && optional(effect, "add", add => isAdd(add, classAction))
       && optional(effect, "target", value => value === "display" || (effect.kind !== "value" && value === "self")
         || (effect.kind === "healing" && value === "choice"))
       && optional(effect, "damageType", value => effect.kind === "damage" && isText(value, 32) && Boolean(value.trim()))
@@ -178,8 +194,13 @@
     return expanded;
   }
 
-  function normalize(steps, spellLevel, builtInSpell = false) {
-    if (!Array.isArray(steps) || steps.length > MAX_STEPS) return null;
+  function normalizeClassAction(steps) {
+    return normalize(steps, undefined, false, true);
+  }
+
+  function normalize(steps, spellLevel, builtInSpell = false, classAction = false) {
+    // 內建法術已把重複的射線展開成逐擊判定，自創內容仍依原始步驟上限檢查。
+    if (!Array.isArray(steps) || steps.length > (builtInSpell ? MAX_REPEATS : MAX_STEPS)) return null;
     const fields = ["label", "detail", "check", "effect", "when", "onSuccess", "scaling"];
     if (builtInSpell) fields.push("sharePreviousSave", "halveOnMiss");
     for (const [index, step] of steps.entries()) {
@@ -187,7 +208,7 @@
         || !optional(step, "label", value => isText(value, 160))
         || !optional(step, "detail", value => isText(value, 600))
         || !optional(step, "check", isCheck)
-        || !optional(step, "effect", value => isEffect(value, step.check, spellLevel))
+        || !optional(step, "effect", value => isEffect(value, step.check, spellLevel, classAction))
         || (!step.effect && (!step.check || step.check.kind === "direct"))
         || !optional(step, "onSuccess", member("half", "none"))
         || !optional(step, "scaling", value => isScaling(value, step, spellLevel))) return null;
@@ -247,7 +268,11 @@
       case "ability": return currentAbility(add.ability);
       case "spellcasting": return numberFrom(numbers.modifier);
       case "proficiency": return numberFrom(numbers.proficiencyBonus) ?? currentProficiency();
-      case "class-level": return globalScope.getCharacterClassEntries?.().find(entry => entry.classId === add.classId)?.level ?? null;
+      case "half-class-level":
+      case "class-level": {
+        const level = globalScope.getCharacterClassEntries?.().find(entry => entry.classId === add.classId)?.level;
+        return level == null ? null : add.source === "half-class-level" ? Math.floor(level / 2) : level;
+      }
       default: return null;
     }
   }
@@ -283,6 +308,9 @@
       const reminders = !hideAttackMode && (check.mode || attack?.mode) === "melee"
         ? (globalScope.TabletopMode?.getActiveStateChoices?.() || []).filter(item => item.enabled && item.choice.meleeHit)
           .map(item => item.source.label + "：" + item.choice.detail) : [];
+      if (!globalScope.DiceRoller?.isEnabled?.() && globalScope.TabletopSpells?.getMarkAdvantage?.()) {
+        reminders.push("精準追獵：攻擊標記目標時有優勢，若另有劣勢則抵銷");
+      }
       return { kind: check.kind, bonus, attackLabel, label: attackLabel + "命中",
         detail: parts(attack?.label, attack?.unarmedEffects?.reachBonus && `觸及 ${attack.unarmedEffects.reach} 呎`,
           "對照目標 AC 判定命中", ...reminders) };
@@ -298,7 +326,9 @@
     const bonus = numberFrom(check.bonus ?? (check.kind === "self-save" ? mode?.getTabletopSaveValue?.(check.ability)
       : check.skill ? mode?.getDruidEffectiveValue?.(field, fieldValue(field)) : currentAbility(check.ability)));
     const label = (check.skill || abilityLabels[check.ability]) + (check.kind === "self-save" ? "豁免" : "檢定");
-    return { kind: check.kind, bonus, dc, label, detail: dcText };
+    const alternate = check.kind === "check" && mode?.getCheckDieMinimum?.(check.skill ? globalScope.CharacterSkillAbilities?.[check.skill] : check.ability);
+    const note = alternate && `${alternate.label}可將原骰視為至少 ${alternate.minimum}，總值至少 ${alternate.minimum + bonus}`;
+    return { kind: check.kind, bonus, dc, label, detail: parts(dcText, bonus !== null && note) };
   }
 
   function buildPlan(steps, options) {
@@ -316,7 +346,13 @@
           && (!modifier.requiredTag || (modifier.requiredTag === "restores-hit-points" && effect.kind === "healing")))
         : [];
       const label = [step.label || check.label || kindLabels[effect?.kind] || "結算", step.repeatLabel].filter(Boolean).join("｜");
-      return { step, label, check, attack, readAttack, modifiers, added: addValue(effect?.add, numbers),
+      // 內建法術的攻擊與命中傷害分開列出（例如以施法屬性使用武器）。其他附帶效果仍各自結算。
+      const linkedDamage = options.builtInSpell && check.kind === "attack" && steps.some(next =>
+        next.when?.step === index && next.when.result === "hit" && !next.check && next.effect?.kind === "damage");
+      const spellWeapon = linkedDamage && step.check.attack === "weapon" ? options.spellWeapon : null;
+      const fighter = check.kind === "attack" && (effect?.kind === "damage" || linkedDamage)
+        ? fighterAttack(step.check.attack, attack, readAttack) : null;
+      return { step, label, check, attack, readAttack, fighter, spellWeapon, linkedDamage, modifiers, added: addValue(effect?.add, numbers),
         sharesSaveWithNext: steps[index + 1]?.sharePreviousSave,
         maximizeHealing: options.maximizeHealing && effect?.kind === "healing" };
     });
@@ -382,17 +418,20 @@
     return { ok: true };
   }
 
-  const hasChoice = steps => Array.isArray(steps) && steps.some(step => step.effect?.kind === "healing" && step.effect.target === "choice");
+  const hasChoice = steps => Array.isArray(steps) && steps.some(step => step.effect?.target === "choice");
+  const optionalTemporaryHp = steps => steps.length === 1 && steps[0].effect?.kind === "temporary-hp" && steps[0].effect.target === "choice";
 
   function createHealingTargetControl(steps) {
     if (!hasChoice(steps)) return null;
+    const temporary = optionalTemporaryHp(steps);
     const element = globalScope.document.createElement("label");
     element.className = "tabletop-resolution-target";
     const question = globalScope.document.createElement("span");
-    question.textContent = "這次治療誰？";
+    question.textContent = temporary ? "這次給誰臨時 HP？" : "這次治療誰？";
     const select = globalScope.document.createElement("select");
     select.dataset.stateTransient = "true";
-    select.append(new Option("選擇治療對象", "", true, true), new Option("自己", "self"), new Option("他人", "display"));
+    select.append(new Option(temporary ? "選擇給予對象" : "選擇治療對象", "", true, true), new Option("自己", "self"), new Option("他人", "display"));
+    if (temporary) select.append(new Option("不給予臨時 HP", "skip"));
     select.options[0].disabled = true;
     select.required = true;
     element.append(question, select);
@@ -400,14 +439,18 @@
   }
 
   async function pickHealingTarget(steps, options) {
+    if (options.directEffect && steps.length === 1 && steps[0].effect?.target === "self") return "self";
     if (!hasChoice(steps)) return "display";
+    const temporary = options.directEffect && optionalTemporaryHp(steps);
+    if (temporary && options.healingTarget === "skip") return "skip";
     if (member("self", "display")(options.healingTarget)) return options.healingTarget;
     return globalScope.AppDialog?.showContent?.({
       title: options.title,
-      message: "這次治療誰？",
+      message: temporary ? "這次給誰臨時 HP？" : "這次治療誰？",
       trigger: options.trigger,
       cancelLabel: "取消",
-      actions: [{ label: "自己", value: "self" }, { label: "他人", value: "display" }]
+      actions: [{ label: "自己", value: "self" }, { label: "他人", value: "display" },
+        ...(temporary ? [{ label: "不給予臨時 HP", value: "skip" }] : [])]
     });
   }
 
@@ -422,7 +465,8 @@
     if (check.kind === "target-save") return [row];
     if (check.bonus === null) return [{ ...row, detail: parts(row.detail, "缺少數值，請手動擲骰") }];
     const displayLabel = label === row.label ? label : label + "｜" + check.label;
-    return [{ ...row, label: displayLabel, expression: "1d20" + suffix(check.bonus) }];
+    const expression = check.kind === "self-save" ? globalScope.TabletopMode?.saveExpression?.(check.bonus) : "";
+    return [{ ...row, label: displayLabel, expression: expression || "1d20" + suffix(check.bonus) }];
   }
 
   function effectRows(item, target, usedOnce, outcome = null, strikeType = "") {
@@ -447,6 +491,7 @@
       return {
         ...value, label: resultLabel, detail: parts(condition, note), damageType: type,
         min: effect.min ?? 0,
+        ...(effect.multiplier ? { multiplier: effect.multiplier } : {}),
         ...(step.halveOnMiss ? { halveOnMiss: true } : {}),
         ...(step.sharePreviousSave ? { sharePreviousSave: true } : {}),
         target: actualTarget, kind: effect.kind, onSuccess: item.sharesSaveWithNext ? undefined : step.onSuccess, outcome
@@ -525,14 +570,18 @@
     return { ok: true, results };
   }
 
-  async function manualTotal(row, options, isCheckRoll = false) {
-    const dice = options.rollDamage && row.kind === "damage" && readExtraDice(row.expression);
+  async function manualTotal(row, options, isCheckRoll = false, plan = null) {
+    const added = plan?.added || 0;
+    const dice = ((options.rollDamage && (row.kind === "damage" || row.kind === "healing"))
+      || (options.directEffect && ["bonus", "penalty", "temporary-hp", "reduction"].includes(row.kind)))
+      && readExtraDice(plan?.step.effect.formula ?? row.expression);
+    const minimum = row.kind === "temporary-hp" ? row.min || 0 : 0;
     return globalScope.AppDialog?.requestNumber?.({
       title: options.title || "結算",
-      message: parts(row.label, row.expression, row.detail),
+      message: parts(row.label, row.expression, minimum && `總值至少 ${minimum} 點`, row.multiplier && "輸入擲出的點數，系統會乘以 " + row.multiplier, row.detail),
       inputLabel: "手動擲骰總值",
-      min: dice ? dice.count : isCheckRoll ? -999 : 0,
-      max: dice ? dice.count * Number(dice.sides) : 99999,
+      min: dice ? Math.max(minimum, dice.count + added) : isCheckRoll ? -999 : 0,
+      max: dice ? Math.max(minimum, dice.count * Number(dice.sides) + added) : 99999,
       trigger: options.trigger,
       cancelLabel: "取消",
       confirmLabel: "確定"
@@ -551,26 +600,57 @@
     return { total, equation: String(total) };
   }
 
+  // 能力已使用並擲完骰，此處只決定保留哪一份臨時 HP。即使點數相同，來源也可能不同。
+  async function chooseTemporaryHp(row, options) {
+    const mode = globalScope.TabletopMode;
+    const current = mode.getLifeStatus().temporaryHp;
+    const actor = globalScope.WorkspaceCharacters?.getActive?.()?.id;
+    const form = "spell-polymorph";
+    const sameForm = mode.isStateActive(form) ? mode.captureStateCheck(form) : () => !mode.isStateActive(form);
+    const result = await readTotal(row, options);
+    if (!result) return { ok: false, reason: "roll-failed", results: [] };
+    const message = parts(options.summary, summarizeRow(row, result));
+    if (result.total <= 0) {
+      void showSummary([summarizeRow(row, result), `保留原有的 ${current} 點臨時 HP。`], options);
+    } else if (await globalScope.AppDialog.requestDecision({
+      title: options.title, trigger: options.trigger, dismissOnBackdrop: false,
+      message: message + "。臨時 HP 不相加，請選擇要保留的來源。",
+      cancelLabel: `保留原有 ${current} 點`, confirmLabel: `改用新得 ${result.total} 點`
+    })) {
+      if (actor !== globalScope.WorkspaceCharacters?.getActive?.()?.id || !sameForm() || mode.getLifeStatus().temporaryHp !== current
+        || !mode.grantTemporaryHitPoints(result.total, { sourceLabel: options.sourceLabel, replace: true }).ok) {
+        globalScope.AppDialog.notify(`角色狀態已變更，請手動確認這次獲得的 ${result.total} 點臨時 HP。`, { tone: "warning" });
+      }
+    }
+    return { ok: true, results: [result] };
+  }
+
   function attackDamageType(attack, effect) {
     const explicit = effect?.formula || effect?.fixed !== undefined;
     return (!explicit && attack?.damage?.[0]?.damageType) || effect?.damageType || "";
   }
 
-  function unarmedChoices(attack, readAttack, effect) {
-    const strike = attack?.unarmedEffects || globalScope.getUnarmedStrikeEffects?.();
-    if (!strike?.types.length) return null;
+  function strikeChoices(attack, readAttack, { effect, unarmed, typeChosen } = {}) {
+    const useWeapon = !effect?.formula && effect?.fixed === undefined;
+    const sacred = useWeapon && attack?.sacredWeapon;
+    const onHit = useWeapon && attack?.onHit;
+    const strike = unarmed ? attack?.unarmedEffects || globalScope.getUnarmedStrikeEffects?.() : null;
+    if (!strike?.types.length && !sacred && !onHit) return null;
     const current = attackDamageType(attack, effect);
-    const original = effect?.formula || effect?.fixed !== undefined ? current : attack?.originalType || current;
-    const types = [...new Set([original, ...strike.normalChoices, ...strike.types])];
-    const checks = strike.states.map(id => globalScope.TabletopMode.captureStateCheck(id));
+    const original = useWeapon ? attack?.originalType || current : current;
+    const types = strike?.types.length ? [...new Set([original, ...strike.normalChoices, ...strike.types])]
+      : sacred && !typeChosen && current !== "radiant" ? [current, "radiant"] : [];
+    const states = sacred ? ["paladin-sacred-weapon"] : strike?.states || [];
+    const checks = states.map(id => globalScope.TabletopMode.captureStateCheck(id));
+    const actor = globalScope.WorkspaceCharacters?.getActive?.()?.id;
     // 即使同一狀態仍生效，也不可把前一個攻擊來源的骰式帶到本擊。
     const snapshot = JSON.stringify(attack);
-    return { ...strike, types, current, original, isCurrent: () =>
-      checks.every(check => check()) && JSON.stringify(readAttack()) === snapshot };
+    return { ...strike, types, current, original, sacred, onHit, isCurrent: () =>
+      actor === globalScope.WorkspaceCharacters?.getActive?.()?.id && checks.every(check => check()) && JSON.stringify(readAttack()) === snapshot };
   }
 
   function moveReminder(strike, type) {
-    const move = strike?.moves.find(entry => entry.types.includes(type));
+    const move = strike?.moves?.find(entry => entry.types.includes(type));
     if (!move) return "";
     const dc = readDc({ source: "ability", ability: move.dcAbility });
     const value = dc ?? `8＋熟練加值＋${abilityLabels[move.dcAbility]}調整值`;
@@ -599,34 +679,106 @@
     return { label, select, note };
   }
 
-  function turnDamageFor({ step, attack, readAttack }) {
-    if (step.check?.kind !== "attack" || step.effect?.kind !== "damage") return null;
-    const strike = step.check.attack === "unarmed" && unarmedChoices(attack, readAttack, step.effect);
+  // 運動健將和鑽研攻擊也適用於法術攻擊，只有武器與徒手能擴大重擊範圍。
+  function fighterAttack(kind, attack, readAttack) {
+    const fighter = globalScope.getFighterAttackFeatures?.();
+    if (!fighter?.athlete && !fighter?.studied && !fighter?.critical) return null;
+    const actor = globalScope.WorkspaceCharacters?.getActive?.()?.id;
+    const snapshot = JSON.stringify(attack);
+    const reminder = feature => feature && feature.name + "：" +
+      globalScope.ActionPanel.getClassOverviewDescription("fighter", feature.id, kind === "spell" ? "spells" : "weapons");
+    return {
+      minimum: kind === "spell" ? 20 : fighter.minimum,
+      source: kind !== "spell" && fighter.critical?.name,
+      onCritical: reminder(fighter.athlete), onMiss: reminder(fighter.studied),
+      isCurrent() {
+        const now = globalScope.getFighterAttackFeatures();
+        return actor === globalScope.WorkspaceCharacters?.getActive?.()?.id && now?.level === fighter.level
+          && now.subclassId === fighter.subclassId && JSON.stringify(readAttack()) === snapshot;
+      }
+    };
+  }
+
+  // 斬殺者只附加於武器。目標是否已失去 HP、當前回合是否已用過，都由玩家判定。
+  function getColossusSlayer() {
+    const level = globalScope.getCharacterClassLevel?.("ranger");
+    const id = "ranger-hunters-prey-colossus-slayer";
+    if (!level || !globalScope.isCharacterClassOptionChecked?.(id)) return null;
+    const feature = globalScope.getClassFeatureRules("ranger").find(row => row.id === "ranger-hunters-prey" && level >= row.level);
+    const option = feature?.options?.find(row => row.id === id);
+    const formula = option && globalScope.getClassValueText("ranger", "colossusSlayerDice", { level });
+    if (!formula) return null;
+    const sameActor = globalScope.TabletopMode.captureCombatCheck();
+    return {
+      name: option.name, condition: "命中生命值未滿的生物，每回合 1 次", rule: { sameType: true, formula },
+      isCurrent: () => sameActor() && getColossusSlayer()?.rule.formula === formula
+    };
+  }
+
+  function turnDamageFor({ step, attack, readAttack, fighter, spellWeapon, linkedDamage }) {
+    if (step.check?.kind !== "attack") return null;
+    const weapon = step.check.attack === "weapon";
+    const hunter = [globalScope.TabletopSpells?.getHuntersMark?.(), weapon && getColossusSlayer()].filter(Boolean);
+    if (!step.effect) {
+      // 真擊術已在施法時指定武器和傷害類型，聖光打擊也已列入後續傷害。
+      const strike = spellWeapon && strikeChoices(spellWeapon, () => spellWeapon, { typeChosen: true });
+      return fighter || strike || (linkedDamage && hunter.length)
+        ? { fighter, strike, benefits: hunter, baseType: attackDamageType(spellWeapon) } : null;
+    }
+    if (step.effect.kind !== "damage") return step.effect.kind === "manual" && hunter.length ? { benefits: hunter } : null;
+    const strike = strikeChoices(attack, readAttack, { effect: step.effect, unarmed: step.check.attack === "unarmed" });
     const benefits = globalScope.TabletopMode?.getStateBenefits?.("turnDamage").filter(item =>
       item.available && item.rule.attacks.includes(step.check.attack)) || [];
-    if (!strike && !benefits.length) return null;
-    return { strike, benefits, baseType: attackDamageType(attack, step.effect) };
+    const divineStrike = weapon && globalScope.ActionPanel?.getDivineStrike?.();
+    if (divineStrike) benefits.push(divineStrike);
+    benefits.push(...hunter);
+    if (!strike && !benefits.length && !fighter) return null;
+    return { strike, benefits, fighter, baseType: attackDamageType(attack, step.effect) };
   }
 
   const criticalExpression = value => value.replace(/(\d+)\s*d/gi, (_, n) => (Number(n) * 2) + "d");
-  const damageIsCurrent = ({ strike, benefits }) => (!strike || strike.isCurrent()) && benefits.every(item => item.isCurrent());
+  const damageIsCurrent = ({ strike, benefits, fighter }) => (!strike || strike.isCurrent())
+    && (!fighter || fighter.isCurrent()) && benefits.every(item => item.isCurrent());
 
   // 命中與自己的回合由玩家確認。傷害類型只留在本次對話框，不改角色卡上的預設。
-  async function chooseTurnDamage({ strike, benefits, baseType }, trigger, check, result) {
-    const benefit = benefits.find(item => !item.rule.sameType) || benefits[0];
+  async function chooseTurnDamage({ strike, benefits, baseType, fighter }, trigger, check, result) {
+    const benefit = benefits.find(item => !item.condition && !item.rule.sameType) || benefits.find(item => !item.condition);
     const content = document.createElement("div");
-    const control = strike ? strikeTypeControl(strike) : null;
+    const control = strike?.types?.length ? strikeTypeControl(strike) : null;
     if (control) content.append(control.label, control.note);
     const label = document.createElement("label");
     const critical = document.createElement("input");
     critical.type = "checkbox";
     critical.dataset.stateTransient = "true";
-    critical.checked = result?.values?.[0] === 20;
+    // 手擲只知道總值，重擊由玩家勾選。
+    const minimum = fighter?.minimum ?? 20;
+    critical.checked = (result?.keptValue ?? result?.values?.[0]) >= minimum;
     label.append(critical, " 重擊（傷害骰加倍）");
-    const expression = entry => (critical.checked ? "2d" : "1d") + entry.rule.die + (entry.bonus ? suffix(entry.bonus) : "");
-    // 兼職可能同時取得要指定類型及跟隨本擊類型的兩項額外傷害，各自選用、記錄。
+    if (fighter?.source) content.append(fighter.source + "：d20 原骰 " + minimum + "–20。", document.createElement("br"));
+    const expression = entry => {
+      const formula = entry.rule.formula || "1d" + entry.rule.die;
+      return (critical.checked ? criticalExpression(formula) : formula) + (entry.bonus ? suffix(entry.bonus) : "");
+    };
+    // 兼職的多項額外傷害可分別選用，指定類型時也各自選擇。
     const additional = new Map();
     for (const entry of benefits) {
+      if (entry.condition) {
+        const toggle = document.createElement("input");
+        toggle.type = "checkbox";
+        toggle.dataset.stateTransient = "true";
+        toggle.checked = Boolean(entry.rule.fixedType && result?.keptValue);
+        const extra = document.createElement("label");
+        const text = document.createElement("span");
+        const update = () => {
+          text.textContent = " " + entry.name + "（" + entry.condition + "）＋" + expression(entry) + (entry.damageTypeLabel || "");
+        };
+        update();
+        critical.addEventListener("change", update);
+        extra.append(toggle, text);
+        content.append(extra, document.createElement("br"));
+        additional.set(entry, toggle);
+        continue;
+      }
       const preview = document.createElement("p");
       preview.setAttribute("aria-live", "polite");
       const update = () => {
@@ -644,6 +796,15 @@
         extra.append(toggle, " 命中時加" + entry.name);
         content.append(extra, document.createElement("br"));
         additional.set(entry, toggle);
+      } else if (entry !== benefit) {
+        const select = document.createElement("select");
+        select.dataset.stateTransient = "true";
+        select.add(new Option("不追加", ""));
+        for (const value of entry.rule.types) select.add(new Option(globalScope.getDamageTypeLabel(value), value));
+        const extra = document.createElement("label");
+        extra.append(entry.name + "傷害類型 ", select);
+        content.append(extra, document.createElement("br"));
+        additional.set(entry, select);
       }
     }
     content.append(label);
@@ -653,18 +814,22 @@
       benefit ? { value: "hit", label: "命中，不加" + benefit.name } : { value: "hit", label: "命中", intent: "primary" }]
       : benefit ? [] : [{ value: "hit", label: "擲傷害", intent: "primary" }];
     const type = await globalScope.AppDialog.showContent({
-      title: benefit?.name || "徒手打擊", trigger, content, cancelLabel: "取消",
+      title: benefit?.name || strike?.sacred || (check && (fighter || strike?.onHit || benefits.length) ? check.attackLabel : "徒手打擊"), trigger, content, cancelLabel: "取消",
       message: [parts(check?.label, result?.equation, check?.detail), ...benefits.map(entry => entry.summary),
+        ...(strike?.onHit || []).map(item => item.label + "：命中時自動加擲 " + item.formula + " " + globalScope.getDamageTypeLabel(item.damageType) + "傷害。"),
         benefit && !benefit.rule.sameType && (check ? "符合條件時，請選擇傷害類型。" : "單擲額外傷害，請選擇傷害類型。")].filter(Boolean).join("　"),
       actions: [...actions,
         ...types.map(item => ({ ...item, label: check ? "命中＋" + item.label : item.label, intent: "primary" }))]
     });
-    if (!type || !damageIsCurrent({ strike, benefits }) || (control && !strike.types.includes(control.select.value))) return null;
+    if (!type || !damageIsCurrent({ strike, benefits, fighter }) || (control && !strike.types.includes(control.select.value))) return null;
     const strikeType = control?.select.value || "";
     const rows = [];
     for (const entry of benefits) {
-      if (entry === benefit ? !types.some(item => item.value === type) : !additional.get(entry)?.checked) continue;
-      const damageType = entry.rule.sameType ? strikeType || baseType : type;
+      const toggle = entry.rule.sameType || Boolean(entry.condition);
+      const choice = entry === benefit ? type : toggle
+        ? (additional.get(entry).checked ? "add" : "") : additional.get(entry).value;
+      if (toggle ? choice !== "add" : !entry.rule.types.includes(choice)) continue;
+      const damageType = entry.rule.fixedType || (entry.rule.sameType ? strikeType || baseType : choice);
       const typeLabel = globalScope.getDamageTypeLabel(damageType) || damageType || "與本擊同類型";
       rows.push({ label: entry.name + "｜" + typeLabel, kind: "damage", target: "display",
         benefit: entry, damageType, expression: expression(entry) });
@@ -674,7 +839,9 @@
 
   function currentUnarmedChoices(hand) {
     const read = () => globalScope.TabletopActions.getResolutionAttack({ kind: "unarmed", hand });
-    return unarmedChoices(read(), read);
+    const attack = read();
+    const strike = strikeChoices(attack, read, { unarmed: true });
+    return strike && { ...strike, onHit: null };
   }
 
   async function rollUnarmedDamage(hand, expression, label, trigger) {
@@ -720,7 +887,7 @@
     const { check, step } = item;
     if (turnDamageFor(item)) return true;
     if (check.kind === "self-save" && check.dc !== null
-      && globalScope.TabletopMode?.getStateBenefits?.("saveReroll").some(entry => entry.available)) return true;
+      && globalScope.TabletopMode?.getSaveRerolls?.().some(entry => entry.available)) return true;
     if (check.kind === "direct") return false;
     const writes = step.effect?.target === "self" || (step.effect?.target === "choice" && target === "self")
       || (options.onHealOther && step.effect?.kind === "healing");
@@ -731,6 +898,7 @@
 
   async function runStaged(plans, options, target) {
     const outcomes = new Map();
+    const criticalHits = new Set();
     const usedOnce = new Set();
     const results = [];
     const lines = [];
@@ -742,6 +910,9 @@
       // 手擲尚未確認攻擊總值時可以取消。確認後即使未命中也要扣彈藥。
       const manualAttack = check.kind === "attack" && checkRow?.expression && !globalScope.DiceRoller?.isEnabled?.();
       const pending = turnDamageFor(item);
+      const choose = check.kind === "attack" && !manualAttack && checkRow?.expression && globalScope.TabletopSpells?.getMarkAdvantage?.();
+      const selection = choose && await choose(options.trigger);
+      if (choose && (!selection || (pending && !damageIsCurrent(pending)) || options.canApply?.() === false)) break;
       const spendAmmo = () => globalScope.TabletopActions?.spendAttackAmmo?.(step.check) !== false;
       const noAmmo = () => {
         if (lines.length) void showSummary(lines, options);
@@ -749,21 +920,33 @@
       };
       if (!manualAttack && !spendAmmo()) return noAmmo();
       const mode = globalScope.TabletopMode;
-      const rerolls = check.kind === "self-save" && mode?.getStateBenefits?.("saveReroll");
-      if (rerolls?.length && checkRow?.expression) checkRow.expression = mode.saveExpression(check.bonus);
-      let result = checkRow?.expression ? await readTotal(checkRow, options, true) : null;
+      const rerolls = check.kind === "self-save" && mode?.getSaveRerolls?.();
+      const sameActor = check.kind === "self-save" && mode?.captureCombatCheck?.();
+      let result = selection?.keepHighest
+        ? globalScope.DiceRoller.roll({ ...selection, sides: 20, modifier: check.bonus, includeModifier: true, label: checkRow.label, notify: false })
+        : checkRow?.expression ? await readTotal(checkRow, options, true) : null;
       if (checkRow?.expression && !result) break;
-      if (rerolls?.length && !rerolls[0].isCurrent()) return { ok: false, reason: "canceled", results };
+      if ((sameActor && !sameActor()) || (rerolls?.length && !rerolls[0].isCurrent())) return { ok: false, reason: "canceled", results };
       if (manualAttack) {
         if ((pending && !damageIsCurrent(pending)) || options.canApply?.() === false) break;
         if (!spendAmmo()) return noAmmo();
       }
       let saveOutcome;
-      if (rerolls?.length && check.dc !== null && result && result.total < check.dc) {
-        const benefit = rerolls.find(entry => entry.available && entry.isCurrent());
+      if (rerolls?.length && check.dc !== null && result) {
+        const available = rerolls.filter(entry => entry.available && entry.isCurrent());
+        let benefit = available[0];
+        if (available.length > 1) {
+          const id = await globalScope.AppDialog.showContent({
+            title: "選擇豁免重擲能力", message: summarizeRow(checkRow, result), trigger: options.trigger,
+            cancelLabel: "不重擲", actions: available.map(entry => ({
+              label: parts(entry.name, entry.bonus && "+" + entry.bonus), value: entry.id
+            }))
+          });
+          benefit = available.find(entry => entry.id === id);
+        }
         if (benefit) {
           const rerolled = await mode.requestSaveReroll(benefit, { trigger: options.trigger, ability: step.check.ability,
-            modifier: check.bonus, original: summarizeRow(checkRow, result) });
+            modifier: check.bonus, original: summarizeRow(checkRow, result), passed: result.total >= check.dc });
           if (!rerolled) return { ok: false, reason: "canceled", results };
           if (rerolled.outcome) saveOutcome = rerolled.outcome;
           else {
@@ -778,18 +961,25 @@
       }
       const hit = pending && await chooseTurnDamage(pending, options.trigger, check, result);
       if (pending && !hit) break;
-      const guard = rerolls?.length && !saveOutcome && mode.getStateBenefits("saveReroll")[0];
-      const outcome = hit?.outcome || saveOutcome || (needsOutcome(item, index, plans, target, options)
-        ? await pickOutcome(item, result, options, Boolean(guard)) : null);
+      const guard = rerolls?.length && !saveOutcome && mode.getSaveRerolls()[0];
+      const outcome = hit?.outcome || saveOutcome || (rerolls?.length || needsOutcome(item, index, plans, target, options)
+        ? await pickOutcome(item, result, options, Boolean(rerolls?.length)) : null);
+      if (sameActor && !sameActor()) return { ok: false, reason: "canceled", results };
       if (outcome === false || (guard && !guard.isCurrent()) || options.canApply?.() === false) break;
       if (outcome) outcomes.set(index, outcome);
       if (outcome === "miss" || (outcome === "success" && member("target-save", "self-save")(check.kind) && step.onSuccess !== "half")
         || (outcome === "failure" && check.kind === "check" && check.dc !== null)) {
         lines.push(item.label + "｜" + outcomeLabels[outcome]);
+        if (outcome === "miss" && item.fighter?.onMiss) lines.push(item.fighter.onMiss);
         continue;
       }
       const rows = effectRows(item, target, usedOnce, outcome, hit?.strikeType);
       if (hit?.critical) {
+        criticalHits.add(index);
+        if (item.fighter) lines.push(parts("重擊", item.fighter.onCritical));
+      }
+      if (hit?.critical || (options.builtInSpell && !step.check && step.effect?.kind === "damage"
+        && step.when?.result === "hit" && criticalHits.has(step.when.step))) {
         for (const row of rows) {
           if (row.expression) row.expression = criticalExpression(row.expression);
         }
@@ -799,13 +989,14 @@
       for (const row of rows) {
         if (row.benefit && !row.benefit.isCurrent()) break;
         const rolled = isNumericRow(row) ? await readTotal(row, options) : null;
+        if (sameActor && !sameActor()) return { ok: false, reason: "canceled", results };
         if (isNumericRow(row) && !rolled) {
           void showSummary(lines, options);
           return { ok: true, results };
         }
         if (rolled) {
           if (!row.benefit && pending?.strike && !pending.strike.isCurrent()) break;
-          if (row.benefit && !globalScope.TabletopMode.setBenefitUsed(row.benefit, true)) break;
+          if (row.benefit?.state && !globalScope.TabletopMode.setBenefitUsed(row.benefit, true)) break;
           if (rolled.total > 0 && pending?.strike) reminder ||= moveReminder(pending.strike, row.damageType);
           results.push(rolled);
           if (options.canApply?.() !== false) await applyRow(row, rolled.total, options);
@@ -820,7 +1011,7 @@
 
   const running = new Set();
   async function run(steps, options = {}) {
-    const normalized = normalize(steps, options.spellCast?.spellLevel, options.builtInSpell === true);
+    const normalized = options.directEffect ? normalizeClassAction(steps) : normalize(steps, options.spellCast?.spellLevel, options.builtInSpell === true);
     if (!normalized?.length) return { ok: false, reason: "invalid-steps", results: [] };
     const resolved = options.spellCast ? resolveSpellSteps(normalized, options.spellCast) : normalized;
     if (!resolved) return { ok: false, reason: "invalid-steps", results: [] };
@@ -844,19 +1035,40 @@
         const { check } = plans[0];
         const hasSave = check.kind === "target-save" && check.dc !== null;
         const index = hasSave ? 1 : 0;
-        const row = rows[index];
-        if (plans.length !== 1 || (!hasSave && check.kind !== "direct")
-          || rows.length !== index + 1 || !row.expression) {
+        // 大地之援的治療和目標豁免無關。傷害與治療各擲一次，共用同一筆消耗。
+        const paired = plans.length === 2 && hasSave && plans[0].step.effect?.kind === "damage"
+          && plans[1].check.kind === "direct" && plans[1].step.effect?.kind === "healing" && !plans[1].step.when;
+        if ((!paired && plans.length !== 1) || (!hasSave && check.kind !== "direct")
+          || rows.length !== index + plans.length || !rows.slice(index).every(isNumericRow)) {
           return { ok: false, reason: "invalid-expression", results: [] };
         }
-        if ((row.kind === "healing" || options.rollDamage) && !globalScope.DiceRoller?.isEnabled?.()) {
-          const total = await manualTotal(row, options);
+        for (const [offset, plan] of plans.entries()) {
+          const row = rows[index + offset];
+          if (!row.expression || target === "skip" || (row.kind === "damage" && !options.rollDamage) || globalScope.DiceRoller?.isEnabled?.()) continue;
+          const total = await manualTotal(row, options, false, plan);
           if (!Number.isSafeInteger(total)) return { ok: false, reason: "canceled", results: [] };
-          rows[index] = { ...row, fixed: Math.max(row.min, total), expression: undefined };
+          rows[index + offset] = { ...row, fixed: Math.max(row.min, total) * (row.multiplier || 1), expression: undefined,
+            detail: parts(row.detail, row.multiplier && `${total} × ${row.multiplier}`) };
+        }
+        // 檢定結果由玩家判斷。只擲一次，成功後才交給呼叫端重新檢查並扣用資源。
+        if (options.confirmBonus && rows[index].kind === "bonus") {
+          const result = await readTotal(rows[index], options);
+          if (!result || options.canApply?.() === false || !await options.confirmBonus(result.total)) {
+            return { ok: false, reason: "canceled", results: result ? [result] : [] };
+          }
+          const spent = await options.commit(target);
+          return { ok: spent, reason: spent ? "" : "commit", results: [result] };
         }
       }
       const commit = await options.commit?.(target);
       if (commit === false || commit?.ok === false) return { ok: false, reason: "commit", results: [] };
+      if (target === "skip") {
+        globalScope.AppDialog.notify(parts(options.title, options.summary, "這次不給予臨時 HP。"));
+        return { ok: true, results: [] };
+      }
+      if (options.directEffect && target === "self" && rows[0].kind === "temporary-hp" && globalScope.TabletopMode.getLifeStatus().temporaryHp) {
+        return await chooseTemporaryHp(rows[0], options);
+      }
       if (plans.some((item, index) => needsOutcome(item, index, plans, target, options))
         || rows.some(row => row.expression && (row.target === "self" || row.kind === "healing") && !globalScope.DiceRoller?.isEnabled?.())
         || rows.some(row => row.target === "self" && row.kind === "damage")) {
@@ -871,6 +1083,6 @@
     }
   }
 
-  globalScope.TabletopResolution = Object.freeze({ MAX_STEPS, MAX_REPEATS, CANTRIP_TIERS, normalize, describeSteps,
-    resolveSpellSteps, present, run, applyEffect, createHealingTargetControl, rollTurnDamage, rollUnarmedDamage });
+  globalScope.TabletopResolution = Object.freeze({ MAX_STEPS, MAX_REPEATS, CANTRIP_TIERS, normalize, normalizeClassAction, describeSteps,
+    resolveSpellSteps, present, run, applyEffect, createHealingTargetControl, criticalExpression, rollTurnDamage, rollUnarmedDamage });
 })(typeof window !== "undefined" ? window : globalThis);

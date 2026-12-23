@@ -626,7 +626,8 @@
 
   // 可以合成一筆：同一個目錄品項或魔法物品（同選項）且顯示名稱相同；自訂物品、容器與裝備中的物品不合併。
   const hasUniqueItemIdentity = entry => Boolean(entry?.crafted || entry?.storedSpell
-    || (entry?.uid && globalScope.UserContent?.isArmorModeBoundUid?.(entry.uid)));
+    || (entry?.uid && (globalScope.UserContent?.isArmorModeBoundUid?.(entry.uid)
+      || entry.uid === globalScope.TabletopMode?.getActiveStateRecord?.("paladin-sacred-weapon")?.weapon?.weaponUid)));
 
   function canStack(entry, other) {
     if (hasUniqueItemIdentity(entry) || hasUniqueItemIdentity(other)) return false;
@@ -1252,6 +1253,14 @@
 
   function retainArmorModeIdentity(uid) {
     if (globalScope.SHARE_MODE === true || textOnly || !entries.some(item => item.uid === uid && item.slot === "armor")) return false;
+    keepEquipmentUids = true;
+    return true;
+  }
+
+  // 同名雙持時，重新載入仍須把被指定的那一件放回正確的手上。
+  function retainHeldWeaponIdentity(uid) {
+    if (globalScope.SHARE_MODE === true || textOnly || !entries.some(item => item.uid === uid
+      && (item.slot === "mainHand" || item.slot === "offHand"))) return false;
     keepEquipmentUids = true;
     return true;
   }
@@ -1906,6 +1915,7 @@
     clearStoredSpell,
     getArmorModeTarget,
     retainArmorModeIdentity,
+    retainHeldWeaponIdentity,
     hasUniqueItemIdentity,
     getStoredSpellItemBlock,
     isEquipmentUidMap,

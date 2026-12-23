@@ -28,22 +28,38 @@
   }
 
   // 職業進程依目前的職業等級取骰式，屬性調整值交給共用結算在使用時代入。
-  function getClassActionResolution(className, { progression, count, ability, save, ...effect }, label) {
+  function getClassActionResolution(className, { progression, count, countAbility, ability, fixedFromAbility, addClassLevel, minimum, save, spellAttack, ...effect }, label) {
     const context = getClassValueContext(className);
-    for (const id of [ability, save?.dcAbility].filter(Boolean)) {
+    const spellDc = save?.dcAbility === "spellcasting";
+    const dcAbility = spellDc ? null : save?.dcAbility;
+    for (const id of [ability, dcAbility, countAbility, fixedFromAbility?.ability].filter(Boolean)) {
       const score = context.abilityScores[id];
       if (!/^[+-]?\d+$/u.test(score) || !Number.isSafeInteger(Number(score))) return null;
     }
-    const formula = progression ? globalScope.getClassValueText?.(className, progression, context) : effect.formula;
+    const dc = spellDc ? context.getSpellSaveDc() : { source: "ability", ability: dcAbility };
+    const formula = progression ? globalScope.getClassValueText?.(className, progression, context)?.replace(/^d(?=\d+$)/u, "1d")
+      : effect.formula?.byLevel ? getClassActionLabel(effect.formula, "", className)() : effect.formula;
+    if (countAbility) count = Math.max(1, globalScope.calculateAbilityModifier(context.abilityScores[countAbility]));
     if (count && !/^1d\d+$/u.test(formula)) return null;
-    return globalScope.TabletopResolution?.normalize([{
+    let bonus;
+    if (spellAttack) {
+      bonus = globalScope.TabletopSpells?.getResolutionCastNumbers?.({ spellClass: className, spellSource: "class" })?.attackBonus
+        ?? globalScope.getSpellCastingBreakdown?.(ability, { classId: className, sources: globalScope.TabletopMode?.getEffectSources?.() })?.attack.total;
+      if (!Number.isInteger(bonus)) return null;
+    }
+    return globalScope.TabletopResolution?.normalizeClassAction([{
       label: label.replace(/^等級\s*\d+\s*[：:]\s*/u, ""),
+      ...(spellAttack ? { check: { kind: "attack", attack: "spell", mode: spellAttack, bonus } } : {}),
       ...(save ? {
-        check: { kind: "target-save", abilities: [save.ability], dc: { source: "ability", ability: save.dcAbility } },
+        check: { kind: "target-save", abilities: [save.ability], dc },
         onSuccess: save.onSuccess
       } : {}),
-      effect: { ...effect, formula: count ? count + formula.slice(1) : formula,
-        ...(ability ? { add: { source: "ability", ability } } : {}) }
+      effect: { ...effect, ...(fixedFromAbility
+        ? { fixed: Math.max(0, globalScope.calculateAbilityModifier(context.abilityScores[fixedFromAbility.ability]) * fixedFromAbility.multiplier) }
+        : { formula: count ? count + formula.slice(1) : formula }),
+        ...(minimum ? { min: minimum } : {}),
+        ...(addClassLevel ? { add: { source: addClassLevel === "half" ? "half-class-level" : "class-level", classId: className } }
+          : ability ? { add: { source: "ability", ability } } : {}) }
     }]);
   }
 
@@ -61,7 +77,7 @@
     const list = [];
     const add = (action, { name, level, subclass, descriptionId, extra = {}, plainLabel = false }) => {
       const suffix = subclass ? `（${subclassNames.get(subclass)}子職）` : "";
-      const { damageTypes, ...effect } = action.effect || {};
+      const { damageTypes, optionalFromLevel, ...effect } = action.effect || {};
       list.push(Object.freeze({
         mode: action.mode,
         level: action.level ?? level,
@@ -72,11 +88,23 @@
         source: action.source === "invocation" ? "invocation" : "class",
         ...(action.legacyKeys ? { legacyKeys: Object.freeze([...action.legacyKeys]) } : {}),
         ...(action.resource ? { resourceKey: action.resource } : {}),
+        ...(action.endConditions ? { endConditions: action.endConditions } : {}),
+        ...(action.requiresCapacity ? { requiresCapacity: true } : {}),
+        ...(action.checkBonusOnly && !action.userFeature ? { checkBonusOnly: true } : {}),
         ...(action.effect && !action.userFeature ? {
           classEffect: true,
+          optionalFromLevel,
+          ...(action.spendOnSuccess ? { spendOnSuccess: true } : {}),
           ...(action.presentation ? { presentation: Object.freeze({ ...action.presentation }) } : {}),
           ...(damageTypes ? { damageTypes: Object.freeze([...damageTypes]) } : {}),
-          resolveSteps: label => getClassActionResolution(className, effect, label),
+          ...(action.freeRoll ? { freeRoll: action.freeRoll } : {}),
+          ...(Array.isArray(effect.ability) ? { getAbilityChoices: () => {
+            const { abilityScores } = getClassValueContext(className);
+            return effect.ability.filter(id => /^[+-]?\d+$/u.test(abilityScores[id]))
+              .map(id => ({ id, modifier: globalScope.calculateAbilityModifier(abilityScores[id]) }));
+          } } : {}),
+          resolveSteps: (label, choices) => choices && !choices.length ? null
+            : getClassActionResolution(className, choices ? { ...effect, ability: choices[0].id } : effect, label),
           ...(action.extraResource ? { extraResource: Object.freeze({ ...action.extraResource }) } : {})
         } : {}),
         ...(action.spellSlotMinLevel ? { spellSlotMinLevel: action.spellSlotMinLevel } : {}),
@@ -86,6 +114,8 @@
         ...(action.state === "start" ? { stateId: descriptionId } : {}),
         ...(action.healingDie ? { healingDie: action.healingDie } : {}),
         ...(action.restoreWith ? { restoreWith: action.restoreWith } : {}),
+        ...(action.restoreWithSlot ? { restoreWithSlot: action.restoreWithSlot } : {}),
+        ...(action.whileChoice ? { whileChoice: action.whileChoice } : {}),
         ...(action.while ? { while: action.while } : {}),
         ...(action.dice ? { dice: action.dice } : {}),
         ...(action.resolution ? { resolution: action.resolution } : {}),
@@ -423,12 +453,28 @@
       }
       return globalScope.getEffectiveAbilityValue(id, effects);
     };
-    return {
+    const context = {
       level: getClassRuleLevel(className),
       levelBlank: !globalScope.isCharacterLevelSet?.(),
       proficiencyBonus: form ? globalScope.getProficiencyBonus(effects) : getProficiencyBonus(),
+      // 只在實際顯示這項數值時讀取施法來源，避免計算一般職業資源時再查詢狀態。
+      getSpellSaveDc: () => {
+        // 手動法術清單沒有來源欄位，引導神力與大地之援仍使用各自職業的施法屬性。
+        const classCasting = ["cleric", "druid", "paladin"].includes(className);
+        const castAbility = classCasting ? globalScope.getCharacterSpellcastingAbility?.(className) : "";
+        // 兼職未選施法屬性時，不借用起始職業的施法列。
+        if (!classCasting || castAbility || globalScope.getCharacterStartingClassEntry?.()?.classId === className) {
+          const cast = globalScope.TabletopSpells?.getResolutionCastNumbers?.({ spellClass: className, spellSource: "class", castAbility });
+          if (Number.isInteger(cast?.saveDc)) return cast.saveDc;
+        }
+        // 施法列尚無 DC，且內容沒有指定留白文字時，沿用職業本身的 DC 公式。
+        const value = globalScope.getClassRules?.(className)?.values?.spellSaveDc;
+        return value?.formula && value.blank === undefined
+          ? globalScope.evaluateClassValue?.(className, "spellSaveDc", context) : null;
+      },
       abilityScores: Object.fromEntries(["str", "dex", "con", "int", "wis", "cha"].map(id => [id, score(id)]))
     };
+    return context;
   }
 
   // 跑團純文字說明的清單符號（全站共用一個：ActionPanel.LIST_BULLET；user-content.js 的子職說明產生、tabletop-druid.js 讀回排成清單）。
@@ -593,7 +639,7 @@
     return rules.flatMap(rule => {
       if (rule.mode !== mode || (rule.className ? getClassLevel(rule.className) : level) < rule.level) return [];
       if (rule.choiceId && document.getElementById(rule.choiceId)?.value !== rule.choiceValue) return [];
-      if (rule.checkedId && !document.getElementById(rule.checkedId)?.checked) return [];
+      if (rule.checkedId && !globalScope.isCharacterClassOptionChecked(rule.checkedId)) return [];
       if (rule.invocation && !hasSelectedEldritchInvocation(rule.invocation)) return [];
       if (rule.requiresInvocation && !hasSelectedEldritchInvocation(rule.requiresInvocation)) return [];
       // 快取只保存定義。先合併作者原文，再一次代入目前角色的數值與已選選項。
@@ -604,7 +650,10 @@
       if (!description) return [];
       if (rule.proficiencyValue) description = description.replace(/熟練加值/gu, String(getProficiencyBonus()));
       const label = current ? current.label : typeof rule.label === "function" ? rule.label() : rule.label;
-      const resolvedSteps = rule.resolveSteps?.(label);
+      // 追加的擲骰尚未取得時，原能力仍能按原費用使用。
+      const resolveSteps = rule.optionalFromLevel > level ? null : rule.resolveSteps;
+      const abilityChoices = rule.getAbilityChoices?.();
+      const resolvedSteps = resolveSteps?.(label, abilityChoices);
       return [{
         key: rule.key || `dynamic-${mode}-${source}-${rule.id}`,
         label,
@@ -613,7 +662,14 @@
         requiredLevel: rule.level,
         ...(rule.legacyKeys ? { legacyKeys: rule.legacyKeys } : {}),
         ...(rule.resourceKey ? { resourceKey: rule.resourceKey } : {}),
-        ...(rule.classEffect ? { classEffect: true } : {}),
+        ...(rule.requiresCapacity ? { requiresCapacity: true } : {}),
+        ...(rule.checkBonusOnly ? { checkBonusOnly: true } : {}),
+        ...(rule.spendOnSuccess ? { spendOnSuccess: true } : {}),
+        ...(rule.classEffect && resolveSteps ? { classEffect: true } : {}),
+        ...(rule.optionalFromLevel && resolvedSteps?.[0].effect.kind === "damage" ? { optionalDamage: true } : {}),
+        ...(rule.freeRoll?.fromLevel <= level ? { freeRoll: rule.freeRoll } : {}),
+        ...(abilityChoices ? { abilityChoices } : {}),
+        ...(rule.endConditions ? { endConditions: rule.endConditions } : {}),
         ...(rule.damageTypes ? { damageTypes: rule.damageTypes } : {}),
         ...(rule.extraResource ? { extraResource: rule.extraResource } : {}),
         ...(rule.spellSlotMinLevel ? { spellSlotMinLevel: rule.spellSlotMinLevel } : {}),
@@ -621,10 +677,12 @@
         ...(rule.stateId ? { stateId: rule.stateId } : {}),
         ...(rule.healingDie ? { healingDie: rule.healingDie } : {}),
         ...(rule.restoreWith ? { restoreWith: rule.restoreWith } : {}),
+        ...(rule.restoreWithSlot ? { restoreWithSlot: rule.restoreWithSlot } : {}),
+        ...(rule.whileChoice ? { whileChoice: rule.whileChoice } : {}),
         ...(rule.while ? { while: rule.while, hideWhenIncapacitated: source === "class" && !rule.userFeature } : {}),
         ...(rule.resolution ? { resolution: rule.resolution } : {}),
         ...(resolvedSteps?.length ? { resolution: resolvedSteps } : {}),
-        ...(rule.resolveSteps && !resolvedSteps?.length ? {
+        ...(resolveSteps && !resolvedSteps?.length ? {
           resolutionUnavailable: rule.classEffect ? "請確認職業等級與屬性值" : "請先選擇龍族血統"
         } : {}),
         // 自訂子職的按鈕：說明區照自訂專長（數值填空、骰式可點、擲骰；有扣資源時「使用能力」先扣再擲）。
@@ -800,6 +858,23 @@ function getModeOptions(mode) {
     return null;
   }
 
+  // 神聖打擊與動作頁共用選項、等級和骰式。是否在自己的回合已使用，由玩家在命中時確認。
+  function getDivineStrike() {
+    const level = getClassLevel("cleric");
+    if (!level) return null;
+    const action = getClassActionRules("cleric").find(rule => rule.checkedId === "cleric-blessed-strikes-divine-strike");
+    if (!action?.damageTypes || level < action.level || !globalScope.isCharacterClassOptionChecked(action.checkedId)) return null;
+    const step = action.resolveSteps(action.label)?.[0];
+    if (!step) return null;
+    const actor = globalScope.WorkspaceCharacters?.getActive?.()?.id;
+    return {
+      name: step.label, rule: { types: action.damageTypes, formula: step.effect.formula },
+      summary: getClassOverviewDescription("cleric", action.descriptionIds[0], "weapons"),
+      isCurrent: () => actor === globalScope.WorkspaceCharacters?.getActive?.()?.id
+        && level === getClassLevel("cleric") && globalScope.isCharacterClassOptionChecked(action.checkedId)
+    };
+  }
+
   function getTabletopDescription(option) {
     let description = option.description;
     const current = getCurrentClassActionRule(option);
@@ -813,6 +888,27 @@ function getModeOptions(mode) {
       }
       return { ...option, description, presentation };
     }
+    if (option.featureId === "cleric-divine-spark") {
+      const context = getClassValueContext("cleric");
+      const expression = globalScope.getClassValueText("cleric", "divineSparkRoll", context);
+      const dc = context.getSpellSaveDc();
+      if (!expression || !Number.isInteger(dc)) return { ...option, resolutionUnavailable: "請確認感知與牧師法術豁免 DC" };
+      const { dice, constant } = globalScope.evaluateClassValue("cleric", "divineSparkRoll", context);
+      const maximum = globalScope.evaluateClassValue("cleric", "divineSparkMax", context);
+      const supreme = globalScope.hasClassFeature("cleric", "cleric-supreme-healing", context.level);
+      return { ...option, divineSpark: { expression, dc, minimum: Math.max(0, dice[0].count + constant), maximum, supreme } };
+    }
+    if (option.featureId === "cleric-preserve-life") {
+      return { ...option, preserveLife: globalScope.evaluateClassValue("cleric", "preserveLifeTotal", { level: getClassLevel("cleric") }) };
+    }
+    if (option.featureId === "paladin-lay-on-hands") {
+      const level = getClassLevel("paladin");
+      const conditions = ["poisoned"];
+      if (globalScope.hasClassFeature("paladin", "paladin-restoring-touch", level)) {
+        conditions.push("blinded", "charmed", "deafened", "frightened", "paralyzed", "stunned");
+      }
+      return { ...option, layOnHands: { conditions, conditionCost: globalScope.evaluateClassValue("paladin", "layOnHandsConditionCost", { level }) } };
+    }
     // 聚氣凝神共用一個扣點按鈕。只有疾風連擊免用專注點，其他技巧仍可花點強化。
     if (option.featureId === "monk-focus" && current && globalScope.TabletopMode?.getEffectSources?.()
       .some(({ state, effects }) => state && effects.freeFlurryOfBlows)) {
@@ -821,22 +917,32 @@ function getModeOptions(mode) {
     }
     if (option.druidOperation === "shape") {
       const level = getClassLevel("druid");
-      const rules = globalScope.getDruidWildShapeRules(level);
+      const mode = globalScope.TabletopMode;
+      const rules = mode?.getDruidContext?.().rules || globalScope.getDruidWildShapeRules(level);
+      const hp = mode?.getDruidTemporaryHpGain?.(level);
+      const values = {};
+      if (hp > level) values.wildShapeTempHp = `等同德魯伊等級 ${hp / level} 倍的臨時生命值（目前 ${hp} 點）`;
+      if (!rules.beastSpells && mode?.canCastInDruidForm?.(rules)) values.wildShapeCastingText = "變形期間仍可施法";
+      else if (!rules.beastSpells && rules.shapeSpells) values.wildShapeCastingText = "變形期間只能施放「" + rules.shapeSpells.label + "」給予的法術";
+      if (current && Object.keys(values).length) description = getClassActionDescription(current.className, current.rule.descriptionIds, values);
       const cr = globalScope.formatCrNumber(globalScope.getDruidWildShapeMaxCr(level).maxCr);
       description = `可選 ${rules.known} 種已知形態，挑戰等級（CR）上限 ${cr}，${rules.flight ? "可選會飛的野獸" : "只能選沒有飛行速度的野獸"}。\n\n${description}`;
     }
-    // 一般神聖干預在施法頁扣次數。只有已取得高等神聖干預時，才在原按鈕提供祈願術。
+    // 兩種施法共用同一個動作與次數，達到高等神聖干預的等級才加上祈願術。
     if (option.featureId === "cleric-divine-intervention") {
       const wish = getClassActionRules("cleric").find(rule =>
         rule.descriptionIds[0] === "cleric-greater-divine-intervention" && rule.level <= getClassLevel("cleric"));
-      if (wish) return { ...option, resourceKey: wish.resourceKey, wish: true };
+      const blocker = globalScope.TabletopMode?.getCastingBlocker?.();
+      return { ...option, wish: Boolean(wish), resolutionUnavailable: blocker?.blocked ? blocker.reason : "" };
     }
     const selectedOnly = current?.rule.selectedOptionOnly;
     if (selectedOnly) {
       // 跑團只顯示目前勾選的選項段落（例如狩獵目標）。
       const className = current.className;
       const choice = selectedOnly.options.find(item => document.getElementById(item.inputId)?.checked);
-      description = (choice && getClassActionDescription(className, choice.blockId)) || `請在職業能力中選擇${selectedOnly.name}。`;
+      const selected = choice && getClassActionDescription(className, choice.blockId);
+      description = selected || [`請在職業能力中選擇${selectedOnly.name}。`, ...selectedOnly.options.map(item =>
+        getClassActionDescription(className, item.blockId))].filter(Boolean).join("\n");
     }
     return { ...option, description };
   }
@@ -1061,7 +1167,7 @@ function getModeOptions(mode) {
     getInactiveActionLabels,
     LIST_BULLET,
     getClassDescription: getClassActionDescription,
-    getClassOverviewDescription, getClassValueContext,
+    getClassOverviewDescription, getClassValueContext, getDivineStrike,
     getClassDescriptionIssues,
     requestRefresh: scheduleDynamicRefresh,
     refreshUnarmedDescription

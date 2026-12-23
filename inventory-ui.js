@@ -881,7 +881,8 @@
       const modifier = abilityModifier(actions.check.ability) + (proficient ? proficiencyBonus() : 0);
       const abilityLabel = ABILITY_LABELS[actions.check.ability] || "";
       const roll = actionButton(`${abilityLabel}檢定 ${signed(modifier)}`, () => {
-        globalScope.DiceRoller?.roll?.({ count: 1, sides: 20, modifier, includeModifier: true, label: `${label}（${abilityLabel}檢定）` });
+        globalScope.DiceRoller?.roll?.({ count: 1, sides: 20, modifier, includeModifier: true, label: `${label}（${abilityLabel}檢定）`,
+          optionalMinimum: globalScope.TabletopMode?.getCheckDieMinimum?.(actions.check.ability) });
       }, `擲${label}的${abilityLabel}檢定`);
       const tags = [proficient ? "含熟練加值" : "未熟練", actions.check.advantage ? "有優勢" : ""].filter(Boolean).join("・");
       if (globalScope.TabletopMode?.getMode() === "tabletop") {
@@ -2271,6 +2272,10 @@
       if (entries.some(entry => entry.storedSpell)) return "請先移除物品上的儲存法術，再切換為純文字管理。";
       if (entries.some(entry => globalScope.UserContent?.isArmorModeBoundUid?.(entry.uid))) {
         return "有護甲模式綁定的物品，請使用物品欄管理，以保留裝備與模式的連結。";
+      }
+      const sacredUid = globalScope.TabletopMode?.getActiveStateRecord?.("paladin-sacred-weapon")?.weapon?.weaponUid;
+      if (sacredUid && entries.some(entry => entry.uid === sacredUid)) {
+        return "純文字無法辨識祝聖的是哪一把武器。請先結束祝聖武器，再切換為純文字管理。";
       }
       return "";
     };

@@ -5,6 +5,22 @@ const createTabletopRest = (globalScope, session, {
   applyArmorMode, notifyArmorModeChange, readAbilityScore, getShapeForm, readCurrentHp, readMaximumHp,
   setCurrentHp, markStateChanged, getClassEntries, handleHpSourceChange
 }) => {
+  // 允許整組改選的精通共用角色卡提供的熟練武器。組內原先選取的武器可以交換，其他來源佔用的仍不可選。
+  function masteryChoices(classId, level, subclassId) {
+    const picks = globalScope.getClassPicks?.(classId, level, { kind: "weaponMastery", subclassId }) || [];
+    return picks.filter(({ pick }) => pick.changeAll).flatMap(({ feature, pick, count }) => {
+      const fields = pick.fields.slice(0, count).map(id => document.getElementById(id));
+      if (fields.some(field => !(field instanceof HTMLSelectElement) || field.disabled)) return [];
+      const selected = new Set(fields.map(field => field.value));
+      return fields.map((field, i) => ({
+        type: "select", mastery: true, key: field.id, when: pick.changeOn, value: field.value,
+        label: `${globalScope.getClassRules(classId).name}${feature.name} ${i + 1}`,
+        choices: Array.from(field.options).filter(option => !option.hidden && (!option.disabled || selected.has(option.value)))
+          .map(option => ({ value: option.value, label: option.textContent }))
+      }));
+    });
+  }
+
   // 休息後可改選的選項：index.html 帶 data-rest-change 的下拉選單、職業內容檔寫 changeOn 的能力（classRules），
   // 以及自訂子職可以換的單選組（type: userOptions，選擇存在 __userContentPicks，由 UserContent 讀寫）。
   // 職業選項的勾選狀態讀取選項 ID 對應的勾選框；選項說明只供顯示，取自該選項的跑團段落（段落 ID 規則同 action-panel.js）。
@@ -21,17 +37,19 @@ const createTabletopRest = (globalScope, session, {
     // 每個職業看自己的職業等級（等級未填時 0 級）。
     const features = getClassEntries({ blank: 0 }).flatMap(({ classId: className, level, subclassId }) => {
       const subclass = globalScope.getSelectedSubclass?.(className);
+      selects.push(...masteryChoices(className, level, subclassId));
       return (globalScope.getClassFeatureRules?.(className, subclassId) || []).flatMap(feature => {
         if (feature.level > level) return [];
         if (feature.restHint) {
           const control = feature.select?.id || feature.spellsByChoice?.control;
-          const group = selects.find(item => item.key === control);
+          const group = control && selects.find(item => item.key === control || document.getElementById(item.key)?.dataset.restControl === control);
           if (group) group.hint = feature.restHint;
         }
         if (!["rest", "longRest"].includes(feature.changeOn)) return [];
         const inputs = feature.options.map(option => document.getElementById(option.id));
         if (inputs.some(input => !(input instanceof HTMLInputElement) || input.disabled)) return [];
         return [{ key: feature.id, when: feature.changeOn === "longRest" ? "longRest" : "either", type: "checkboxes", hint: feature.restHint,
+          ...(feature.restRoll ? { restRoll: feature.restRoll, name: feature.name } : {}),
           label: `等級 ${feature.level}：${feature.name}${feature.subclass ? `（${subclass?.shortName || ""}子職）` : ""}`,
           choices: feature.options.map((option, index) => ({ id: option.id, checked: inputs[index].checked, label: option.name,
             detail: globalScope.ActionPanel?.getClassDescription?.(className, `${className}-${option.id.slice(feature.id.length + 1)}`) || "" })) }];
@@ -145,7 +163,17 @@ const createTabletopRest = (globalScope, session, {
       if (group.current.uid === group.armor.uid && group.current.optionId === optionId) continue;
       armorModeUpdates.push({ featureId, optionId, uid: group.armor.uid, label: group.armor.label, mode: mode.name });
     }
-    for (const [key, chosen] of Object.entries(selection.options || {})) {
+    // 每次都要重新決定的選項未指定時留空，取消休息則沿用先前選擇。
+    const options = { ...selection.options };
+    const masteries = context.optionGroups.filter(group => group.mastery);
+    const chosenWeapons = masteries.map(group => options[group.key] ?? group.value).filter(Boolean);
+    if (masteries.some(group => Object.hasOwn(options, group.key) && options[group.key] !== group.value)
+      && new Set(chosenWeapons).size !== chosenWeapons.length) return fail("武器精通不能選擇重複的武器。");
+    const rollGroups = [];
+    for (const group of context.optionGroups) {
+      if (group.restRoll && group.when === kind && !Object.hasOwn(options, group.key)) options[group.key] = [];
+    }
+    for (const [key, chosen] of Object.entries(options)) {
       const group = context.optionGroups.find(item => item.key === key && [kind, "either"].includes(item.when));
       if (!group) return fail("這項選擇無法在本次休息更換。");
       if (group.type === "userOptions") {
@@ -154,6 +182,9 @@ const createTabletopRest = (globalScope, session, {
       } else if (group.type === "select") {
         if (!group.choices.some(option => option.value === chosen)) return fail("請選擇有效的休息後選項。");
         optionUpdates.push({ control: document.getElementById(key), value: chosen });
+      } else if (group.restRoll && chosen === "roll") {
+        rollGroups.push(group);
+        group.choices.forEach(option => optionUpdates.push({ control: document.getElementById(option.id), checked: false }));
       } else {
         if (!Array.isArray(chosen) || chosen.length > 1 || chosen.some(id => !group.choices.some(option => option.id === id))) return fail("每項能力只能選擇一個選項。");
         group.choices.forEach(option => optionUpdates.push({ control: document.getElementById(option.id), checked: chosen.includes(option.id) }));
@@ -186,6 +217,8 @@ const createTabletopRest = (globalScope, session, {
         const picked = chosen.map(id => spent.find(control => control.id === id));
         if (picked.some(control => !control || control.level > choice.maximumSlotLevel)
           || picked.reduce((sum, control) => sum + control.level, 0) > choice.budget) return fail("所選法術位超過恢復額度。");
+        // 契約法術位已隨短休恢復，也不能讓兩個恢復能力同時花在同一格。
+        if (picked.some(control => updates.has(control.id))) return fail("同一個法術位只能恢復一次。");
         picked.forEach(control => updates.set(control.id, false));
       } else if (choice.effect === "points") {
         const target = context.specs.find(item => item.key === choice.targetKey);
@@ -212,6 +245,14 @@ const createTabletopRest = (globalScope, session, {
     const recoveredEntityCommands = context.recoveringEntityCommands;
     const previousUndo = session.undoSnapshot;
     const applyRest = () => {
+      const optionRolls = [];
+      for (const { restRoll, name, choices } of rollGroups) {
+        const roll = globalScope.DiceRoller.prepareTableRoll(restRoll.die, name);
+        if (!roll) return fail("請先開啟擲骰功能，或改為手動選擇。");
+        const picked = choices.find(choice => choice.id === (roll.total % 2 ? restRoll.odd : restRoll.even));
+        optionUpdates.find(entry => entry.control.id === picked.id).checked = true;
+        optionRolls.push({ roll, label: picked.label });
+      }
       if (expiration) {
         const applied = globalScope.Inventory.commitCraftedPlan(expiration);
         if (!applied.ok) return fail("成品或裝備狀態已改變。請重新開啟長休。");
@@ -289,7 +330,7 @@ const createTabletopRest = (globalScope, session, {
       userOptionUpdates.forEach(({ key, ids }) => globalScope.UserContent?.setRestOptionChoice?.(key, ids));
       // 先處理到期物品，再恢復存活物品的次數池。黎明、黃昏與冷卻由玩家在物品詳情按。
       const itemCharges = globalScope.Inventory?.recoverRestCharges?.(kind) || [];
-      return { ok: true, itemCharges, alchemyResults, endedStates: endedStates.map(definition => definition.id),
+      return { ok: true, itemCharges, alchemyResults, optionRolls, endedStates: endedStates.map(definition => definition.id),
         endedNames: endedStates.map(definition => definition.label) };
     };
     const transactional = Boolean(expiration || armorModeUpdates.length || expiredEntities.length || recoveredEntityCommands.length || brewing.length);
@@ -299,14 +340,15 @@ const createTabletopRest = (globalScope, session, {
         return result?.reason && !["storage", "busy", "invalid", "readonly"].includes(result.reason)
           ? result : fail(`無法儲存這次${kind === "longRest" ? "長休" : "短休"}。角色與物品欄沒有變更。請重試。`);
       }
-      const { itemCharges, endedNames, alchemyResults } = result;
-      alchemyResults.forEach(({ roll }) => globalScope.DiceRoller.recordPreparedTableRoll(roll));
+      const { itemCharges, endedNames, alchemyResults, optionRolls } = result;
+      [...optionRolls, ...alchemyResults].forEach(({ roll }) => globalScope.DiceRoller.recordPreparedTableRoll(roll));
       const itemNames = [...new Set(itemCharges.map(item => item.label))];
       const ended = endedNames.length ? endedNames.join("、") + "結束。" : "";
       markStateChanged((kind === "longRest" ? "長休完成。" : "短休完成。")
         + (itemNames.length ? itemNames.join("、") + "的次數已恢復。" : "") + ended, { saved: transactional });
       if (ended) globalScope.AppDialog?.notify(ended);
       return { ok: true, itemCharges, alchemyResults, endedStates: result.endedStates, armorModeUpdates, expiredEntities, recoveredEntityCommands,
+        ...(optionRolls.length ? { optionRolls } : {}),
         ...(expiration ? { expiredCrafted: expiration.removed } : {}) };
     }
     return transactional ? globalScope.runCraftedInventoryTransaction(applyRest).then(finish) : finish(applyRest());

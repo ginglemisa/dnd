@@ -124,7 +124,7 @@ const createTabletopDisplay = (globalScope, session, {
   getDruidFormName, getShapeArmorClassBreakdown, getStateStatKeys, getStateStatLabels, getDruidEffectiveValue, readCurrentHp,
   readMaximumHp, getReadOnlySourceValue, parseRollModifier, getTabletopSaveValue, getDefenseEntries,
   getOverviewRuleEntries, getSpellRuleEntries, getConditionRuleEntries, pickUpDroppedHands,
-  dismissDroppedHands, getDeathSaveModifiers, recordDeathSaveRoll
+  dismissDroppedHands, getDeathSaveModifiers, resolveDeathSaveRoll
 }) => {
   const ONBOARDING_SKILL_PREVIEW = {
     abilities: { str: 18, dex: 16, int: 12, wis: 14, cha: 8 },
@@ -264,14 +264,19 @@ const createTabletopDisplay = (globalScope, session, {
     const reason = !request ? missing : !globalScope.DiceRoller?.isEnabled?.() ? "請先開啟擲骰系統" : "";
     button.disabled = Boolean(reason);
     button.setAttribute("aria-label", reason ? `${label}；${reason}` : `擲${label}`);
-    button.addEventListener("click", () => {
-      const result = globalScope.DiceRoller?.roll?.({ ...request, label });
+    const choose = typeof request === "function";
+    if (choose) button.setAttribute("aria-haspopup", "dialog");
+    button.addEventListener("click", async () => {
+      const roll = choose ? await request(button) : request;
+      if (!roll || (choose && !button.isConnected)) return;
+      const optionalMinimum = roll.checkTarget && globalScope.TabletopMode?.getCheckDieMinimum?.(roll.checkTarget);
+      const result = globalScope.DiceRoller?.roll?.({ ...roll, label, optionalMinimum });
       if (result && typeof onRoll === "function") onRoll(result);
     });
     return button;
   }
 
-  function createReadOnlyValue(label, value, className, role = "", rollLabel = "") {
+  function createReadOnlyValue(label, value, className, role = "", rollLabel = "", checkTarget = "", choose = null) {
     const item = document.createElement("span");
     item.className = className;
     if (role) item.setAttribute("role", role);
@@ -286,16 +291,11 @@ const createTabletopDisplay = (globalScope, session, {
 
     const modifier = parseRollModifier(value);
     if (rollLabel) {
-      const button = createQuickRollButton(
-        "",
-        rollLabel,
-        modifier === null ? null : {
-          count: 1,
-          sides: 20,
-          modifier,
-          includeModifier: true
-        }
-      );
+      const roll = { count: 1, sides: 20, modifier, checkTarget, includeModifier: true };
+      const button = createQuickRollButton("", rollLabel, modifier === null ? null : !choose ? roll : async trigger => {
+        const choice = await choose(trigger);
+        return choice && { ...roll, ...choice };
+      });
       button.append(name, number);
       item.appendChild(button);
     } else {
@@ -311,7 +311,7 @@ const createTabletopDisplay = (globalScope, session, {
   }
 
   function createDefenseSummaryItem(entry) {
-    const item = document.createElement(entry.choiceTarget ? "button" : "p");
+    const item = document.createElement(entry.choiceTarget ? "button" : entry.action ? "div" : "p");
     item.className = "tabletop-defense-summary__item";
     if (entry.warning) {
       item.classList.add("tabletop-class-choice-alert");
@@ -359,6 +359,7 @@ const createTabletopDisplay = (globalScope, session, {
       action.setAttribute("aria-hidden", "true");
       item.appendChild(action);
     }
+    if (entry.action) item.append(createTabletopActionArea(entry.action));
 
     return item;
   }
@@ -551,7 +552,8 @@ const createTabletopDisplay = (globalScope, session, {
         value,
         "tabletop-ability-modifier",
         "",
-        `${label}檢定`
+        `${label}檢定`,
+        ability
       );
       // 屬性檢定的優勢、劣勢（給予的「力量檢定」）：標籤接在屬性名稱後面。
       attachRollModeTag(item.querySelector(".tabletop-inline-roll"), checkModes[`check:${ability}`],
@@ -645,12 +647,12 @@ const createTabletopDisplay = (globalScope, session, {
           value,
           "tabletop-saving-throw",
           "",
-          `${label}豁免`
+          `${label}豁免`,
+          ability === "con" ? "concentration" : ""
         );
         // 重擲預選剛擲過的豁免，保留改選與手擲的入口。
         item.querySelector(".tabletop-inline-roll").addEventListener("click", () => {
-          const mount = document.getElementById("tabletop-state-skills");
-          for (const button of mount?.querySelectorAll("button[data-save-ability]") || []) {
+          for (const button of document.querySelectorAll(":is(#tabletop-state-skills, #tabletop-defense-summary) button[data-save-ability]")) {
             button.dataset.saveAbility = ability;
           }
         });
@@ -706,7 +708,9 @@ const createTabletopDisplay = (globalScope, session, {
         value,
         "tabletop-skill-value",
         "listitem",
-        `${label}技能檢定`
+        `${label}技能檢定`,
+        globalScope.CharacterSkillAbilities?.[skillKey],
+        !session.onboardingSkillPreview && globalScope.TabletopSpells?.getMarkAdvantage?.(skillKey)
       );
       item.dataset.skillRank = rank;
       // 荒野形態：力量、敏捷技能用野獸的屬性算，野獸明列的技能也算（綠字）。
@@ -1226,6 +1230,22 @@ const createTabletopDisplay = (globalScope, session, {
     container.replaceChildren(text, actions);
   }
 
+  function deathSaveRequest(modifiers, withAdvantage) {
+    const request = { count: 1, sides: 20, modifier: modifiers.bonus };
+    if (!withAdvantage) return request;
+    return async trigger => {
+      const choice = await globalScope.AppDialog.showContent({
+        title: "抗拒死亡", trigger, cancelLabel: "取消",
+        message: "死亡豁免有優勢。若另有劣勢，兩者抵銷，只擲 1 顆。原骰 18 至 20 可恢復 1 HP。",
+        actions: [
+          { label: "抵銷，擲 1 顆", value: "single" },
+          { label: "擲 2 顆取高", value: "advantage", intent: "primary" }
+        ]
+      });
+      return choice === "advantage" ? { ...request, count: 2, keepHighest: true } : choice === "single" ? request : null;
+    };
+  }
+
   function renderDeathSaves() {
     if (!elements.deathSaves) {
       return;
@@ -1256,6 +1276,8 @@ const createTabletopDisplay = (globalScope, session, {
           : "目前 HP 為 0 · 昏迷";
     }
 
+    const modifiers = getDeathSaveModifiers();
+    const withAdvantage = modifiers.defyDeath && modifiers.rollMode?.mode === "advantage";
     if (elements.deathTitle) {
       const title = sacrificed
         ? HEROIC_SACRIFICE_LABEL
@@ -1266,14 +1288,13 @@ const createTabletopDisplay = (globalScope, session, {
           );
       const canRoll = !sacrificed && !session.combatState.deathSaveStable;
       // 判定用按下當時的豁免加值與癒合護墜下限（evaluateDeathSaveRoll）。
-      const modifiers = getDeathSaveModifiers();
       const withBonus = canRoll && modifiers.bonus !== 0;
       const button = createQuickRollButton(
         withBonus ? `${title} ${globalScope.formatSignedValue(modifiers.bonus)}` : title,
         "死亡豁免",
-        canRoll ? { count: 1, sides: 20, ...(modifiers.bonus ? { modifier: modifiers.bonus, includeModifier: true } : {}) } : null,
+        canRoll ? deathSaveRequest(modifiers, withAdvantage) : null,
         "tabletop-inline-roll tabletop-death-roll",
-        result => recordDeathSaveRoll(result.values[0], modifiers),
+        result => resolveDeathSaveRoll(result, modifiers, button),
         title
       );
       elements.deathTitle.replaceChildren(button);
@@ -1282,24 +1303,21 @@ const createTabletopDisplay = (globalScope, session, {
     }
 
     if (elements.deathHelp) {
-     if (sacrificed) {
-     elements.deathHelp.innerHTML =
-      `<em>If he dies, he dies.</em>`;
-     } else if (
-    session.combatState.deathSaveStable
-     ) {
-    elements.deathHelp.textContent =
-      "目前為穩定且昏迷；受到傷害會解除穩定並增加 1 次死亡豁免失敗。";
-     } else {
-    const modifiers = getDeathSaveModifiers();
-    const notes = [
-      modifiers.bonus ? `豁免加值 ${globalScope.formatSignedValue(modifiers.bonus)}（${modifiers.bonusSources.join("、")}）` : "",
-      modifiers.minimum ? `${modifiers.minimumSources.join("、")}：原骰 ${modifiers.minimum - 1} 以下改為 ${modifiers.minimum}` : "",
-      modifiers.rollMode ? `有${ROLL_MODE_WORDS[modifiers.rollMode.mode]}：${modifiers.rollMode.sources.join("、")}（只顯示，不會自動擲兩次）` : ""
-    ].filter(Boolean);
-    elements.deathHelp.textContent =
-      `目前為昏迷；死亡豁免 10+ 成功，1＝2 次失敗，20＝恢復 1 HP。${notes.length ? `${notes.join("；")}。` : ""}`;
-     }
+      if (sacrificed) {
+        elements.deathHelp.innerHTML = "<em>If he dies, he dies.</em>";
+      } else if (session.combatState.deathSaveStable) {
+        elements.deathHelp.textContent = "目前為穩定且昏迷；受到傷害會解除穩定並增加 1 次死亡豁免失敗。";
+      } else {
+        const revival = modifiers.defyDeath ? "原骰 18 至 20" : "20";
+        const rollHint = withAdvantage ? "可擲兩顆取高" : "只顯示，不會自動擲兩次";
+        const notes = [
+          modifiers.bonus ? `豁免加值 ${globalScope.formatSignedValue(modifiers.bonus)}（${modifiers.bonusSources.join("、")}）` : "",
+          modifiers.minimum ? `${modifiers.minimumSources.join("、")}：原骰 ${modifiers.minimum - 1} 以下改為 ${modifiers.minimum}` : "",
+          modifiers.rollMode ? `有${ROLL_MODE_WORDS[modifiers.rollMode.mode]}：${modifiers.rollMode.sources.join("、")}（${rollHint}）` : ""
+        ].filter(Boolean);
+        elements.deathHelp.textContent =
+          `目前為昏迷；死亡豁免 10+ 成功，1＝2 次失敗，${revival}＝恢復 1 HP。${notes.length ? `${notes.join("；")}。` : ""}`;
+      }
     }
 
     elements.deathSaves

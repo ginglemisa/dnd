@@ -1,18 +1,22 @@
 // 跑團的武器強化跟著物品走。未連結物品欄的手持欄位只能用原手別及名稱辨識。
-function getSpellWeaponTarget(hand) {
+function getSpellWeaponTarget(hand, { sacred = false } = {}) {
   if (hand !== "main" && hand !== "off") return null;
   const slot = hand + "Hand";
   const weaponName = document.getElementById(slot)?.value;
   const weapon = weaponName && getWeaponOrShieldByName(weaponName);
-  if (!weapon || getEquipmentRuleName(weapon) === "盾牌" || isUnarmedHandChoice(getEquipmentRuleName(weapon))
-    || window.MagicItemCatalog?.resolveEquipmentName(weaponName)) return null;
+  if (!weapon || getEquipmentRuleName(weapon) === "盾牌" || isUnarmedHandChoice(getEquipmentRuleName(weapon))) return null;
+  // 祝聖武器也能用在魔法武器上，但必須是手中一把近戰武器。融入形態的裝備無法使用。
+  if (sacred) {
+    if (getWeaponDefinition(weapon)?.kind !== "melee"
+      || (window.TabletopMode?.getShapeForm?.() && window.TabletopMode.getShapeEquipment()[hand] !== "wear")) return null;
+  } else if (window.MagicItemCatalog?.resolveEquipmentName(weaponName)) return null;
   const weaponUid = window.Inventory?.entries().find(entry => entry.slot === slot)?.uid || "";
   return { weaponHand: hand, weaponName, weaponUid };
 }
 
-function matchesSpellWeapon(cast, hand) {
-  const current = getSpellWeaponTarget(hand);
-  return Boolean(current && cast.weaponName === current.weaponName && (cast.weaponUid
+function matchesSpellWeapon(cast, hand, options) {
+  const current = getSpellWeaponTarget(hand, options);
+  return Boolean(current && cast && cast.weaponName === current.weaponName && (cast.weaponUid
     ? cast.weaponUid === current.weaponUid : !current.weaponUid && cast.weaponHand === hand));
 }
 
@@ -94,8 +98,12 @@ function calculateHandAttacks(options = {}) {
     }
 
     // 效果來源的攻擊加值（第 7 步）：遠程看武器定義（同箭術：投擲的近戰武器、臨時武器算近戰）；傷害和魔法加值一樣，副手不加調整值時照加。
+    const sacred = options.effectSources?.find(entry => entry.source.builtin && entry.source.id === "paladin-sacred-weapon"
+      && entry.state === "paladin-sacred-weapon");
+    const sacredWeapon = sacred && matchesSpellWeapon(window.TabletopMode.getActiveStateRecord(sacred.state)?.weapon, hand.key, { sacred: true });
     const effectAttack = getEffectAttackBonuses(magicEffects, isRanged, {
-      ability, meleeWeapon: getWeaponDefinition(weapon)?.kind === "melee", sources: options.effectSources
+      ability, meleeWeapon: getWeaponDefinition(weapon)?.kind === "melee",
+      sources: sacred && !sacredWeapon ? options.effectSources.filter(entry => entry !== sacred) : options.effectSources
     });
     const cast = options.concentrationCast;
     const buff = cast?.weaponHand && window.SpellCatalog.getWeaponBuff(cast.spellId, cast.effectiveLevel);
@@ -134,6 +142,7 @@ function calculateHandAttacks(options = {}) {
       damage,
       details: {
         weapon,
+        ...(sacredWeapon && { sacredWeapon: sacred.source.label }),
         ability,
         abilityLabel,
         abilityModifier: attackAbilityMod,
@@ -181,7 +190,7 @@ function pickHighestDice(list) {
   return best ? list.find(dice => parseDiceExpression(dice)?.text === best) || "" : "";
 }
 
-function getUnarmedStrikeCandidates({ martialArtsDie = "", magicUnarmed = null } = {}) {
+function getUnarmedStrikeCandidates({ martialArtsDie = "", magicUnarmed = null, tabletop = false } = {}) {
   const bothEmpty = areBothHandsEmpty();
   const candidates = [];
   if (martialArtsDie) {
@@ -190,12 +199,13 @@ function getUnarmedStrikeCandidates({ martialArtsDie = "", magicUnarmed = null }
   (window.getActiveEffectSources?.() || []).forEach(entry => {
     const strike = entry.effects?.unarmedStrike;
     if (!strike) return;
+    if (strike.condition === "unarmored" && !isUnarmoredForFeatures(tabletop && window.TabletopMode?.getWildShapeEquipmentWear?.())) return;
     const freeHands = bothEmpty ? strike.freeHandsDice || "" : "";
     const dice = pickHighestDice([strike.dice || "", freeHands]);
     const key = `${entry.source.kind}:${entry.source.id}`;
     if (candidates.some(candidate => candidate.key === key)) return;
     candidates.push({ key, label: entry.source.label, dice, diceLabel: dice && dice === freeHands && dice !== strike.dice ? `${entry.source.label}，雙手都空` : entry.source.label,
-      type: strike.type || "bludgeoning", ability: strike.ability || "str", priority: UNARMED_STRIKE_PRIORITY.effect });
+      type: strike.type || "bludgeoning", ability: strike.ability || "str", damageAbility: strike.damageAbility, priority: UNARMED_STRIKE_PRIORITY.effect });
   });
   if (magicUnarmed?.dice) {
     // 選項寫物品名稱（「惡魔護甲」，不寫基本款），計算說明照舊寫顯示名稱。
@@ -203,9 +213,20 @@ function getUnarmedStrikeCandidates({ martialArtsDie = "", magicUnarmed = null }
     candidates.push({ key: `item:${magicUnarmed.itemId || magicUnarmed.label}`, label: itemName, dice: magicUnarmed.dice, diceLabel: magicUnarmed.label,
       type: magicUnarmed.type || "bludgeoning", ability: "str", priority: UNARMED_STRIKE_PRIORITY.item });
   }
-  // 骰子、類型、屬性都相同的合併成一項（留第一個，被併掉的鍵記在 aliases）。
+  // 有些職業可單獨改用敏捷攻擊，傷害則可保留一般徒手的 1＋力量，或另選該職業的骰式。
+  const separateDamage = candidates.some(item => item.ability === "strOrDex" && item.damageAbility);
+  if (separateDamage && !martialArtsDie) {
+    candidates.push({ key: "unarmed", label: "一般徒手", dice: "", type: "bludgeoning", ability: "str", priority: UNARMED_STRIKE_PRIORITY.effect });
+    for (const item of candidates) {
+      if (item.ability !== "str") continue;
+      item.ability = "strOrDex";
+      item.damageAbility ||= "str";
+    }
+  }
+  // 骰子、類型、攻擊與傷害屬性都相同的合併成一項（留第一個，被併掉的鍵記在 aliases）。
   return candidates.reduce((merged, candidate) => {
-    const same = merged.find(other => (other.dice || "") === (candidate.dice || "") && other.type === candidate.type && other.ability === candidate.ability);
+    const same = merged.find(other => (other.dice || "") === (candidate.dice || "") && other.type === candidate.type
+      && other.ability === candidate.ability && other.damageAbility === candidate.damageAbility);
     if (same) {
       same.aliases.push(candidate.key);
       same.priority = Math.min(same.priority, candidate.priority);
@@ -229,7 +250,8 @@ function getUnarmedStrikeChoice(params = {}) {
 // 選項文字：「巨熊之掌（1d10 鈍擊）」；沒有骰子時只寫類型，屬性不是力量時加在後面。
 function formatUnarmedStrikeCandidate(candidate) {
   const parts = [`${candidate.dice ? `${candidate.dice} ` : ""}${getDamageTypeLabel(candidate.type)}`];
-  if (candidate.ability !== "str" && candidate.key !== "martial-arts") parts.push(UNARMED_STRIKE_ABILITY_LABELS[candidate.ability]);
+  if (candidate.damageAbility) parts.push(`傷害加${UNARMED_STRIKE_ABILITY_LABELS[candidate.damageAbility]}`);
+  else if (candidate.ability !== "str" && candidate.key !== "martial-arts") parts.push(UNARMED_STRIKE_ABILITY_LABELS[candidate.ability]);
   return `${candidate.label}（${parts.join("，")}）`;
 }
 
@@ -238,20 +260,27 @@ function getMissingUnarmedStrikeSourceLabel(key) {
   const [kind, ...rest] = String(key).split(":");
   const id = rest.join(":");
   if (key === "martial-arts") return MONK_UNARMED_NAME;
+  if (key === "unarmed") return "一般徒手";
+  if (kind === "class" || kind === "subclass") {
+    const grant = getActiveClassGrants().find(({ feature, option }) => (option?.id || feature.id) === id);
+    if (grant) return grant.option?.name || grant.feature.name;
+  }
   if (kind === "feat") return (window.UserContent?.getFeats?.() || []).find(feat => feat.id === id)?.name || (window.getFeatRules?.(id) ? window.getFeatName(id) : "找不到的來源");
   if (kind === "item") return window.MagicItemCatalog?.get?.(id)?.name || id || "找不到的來源";
   return "找不到的來源";
 }
 
 // 選單用的參數：主手是徒手（武藝）時看主手，否則看副手；兩手都不是時回傳 null（不出選單）。
-function getUnarmedStrikePickerParams() {
-  const magic = getActiveMagicEffects();
+function getUnarmedStrikePickerParams({ tabletop = false } = {}) {
+  const wear = tabletop && window.TabletopMode?.getWildShapeEquipmentWear?.();
+  const magic = wear ? getActiveMagicEffects({ wildShape: wear }) : getActiveMagicEffects();
   for (const [hand, slot] of [["main", "mainHand"], ["off", "offHand"]]) {
+    if (wear && !wear[hand]) continue;
     const select = document.getElementById(slot);
     const name = select && !select.disabled ? select.value : "";
     if (!isUnarmedHandChoice(name)) continue;
-    const monk = name === MONK_UNARMED_NAME && isMonkMartialArtsActive(name);
-    return { hand, martialArtsDie: monk ? getMonkMartialArtsDie() : "", magicUnarmed: magic.hands[slot]?.unarmed || null };
+    const monk = name === MONK_UNARMED_NAME && isMonkMartialArtsActive(name, tabletop);
+    return { hand, tabletop, martialArtsDie: monk ? getMonkMartialArtsDie() : "", magicUnarmed: magic.hands[slot]?.unarmed || null };
   }
   return null;
 }
@@ -380,25 +409,27 @@ function calculateUnarmedAttack({ hand, weapon, magicHand, magicEffects, strMod,
   const monk = name === MONK_UNARMED_NAME && isMonkMartialArtsActive(name, tabletop);
   const pb = getProficiencyBonus(magicEffects);
   // 用哪一種徒手攻擊（骰子、類型、屬性一起換）：getUnarmedStrikeChoice()。武藝生效時一律可用力量或敏捷較高者。
-  const choice = getUnarmedStrikeChoice({ martialArtsDie: monk ? getMonkMartialArtsDie() : "", magicUnarmed: magicHand?.unarmed });
+  const choice = getUnarmedStrikeChoice({ martialArtsDie: monk ? getMonkMartialArtsDie() : "", magicUnarmed: magicHand?.unarmed, tabletop });
   const option = choice.selected;
   const choiceAbility = monk ? "strOrDex" : option?.ability || "str";
   const useDex = choiceAbility === "dex" || (choiceAbility === "strOrDex" && dexMod > strMod);
   const ability = abilityOverride?.id ?? (useDex ? "dex" : "str");
   const abilityModifier = abilityOverride?.modifier ?? (useDex ? dexMod : strMod);
   const abilityLabel = abilityOverride ? window.CharacterAbilityLabels?.[ability] || "施法屬性" : (useDex ? "敏捷" : "力量");
+  const damageAbility = !abilityOverride && option?.damageAbility;
+  const damageMod = damageAbility === "dex" ? dexMod : damageAbility === "str" ? strMod : abilityModifier;
   const dieOption = option?.dice ? { dice: option.dice, label: option.diceLabel } : null;
   const originalDamageType = getDamageTypeLabel(option?.type || "bludgeoning");
   const damageType = damageTypeChoice ? getWeaponDamageTypeLabel(damageTypeChoice, originalDamageType) : originalDamageType;
-  const applyMod = monk || Boolean(abilityOverride && forceDamageAbility)
-    || shouldApplyDamageModForSummary(hand.key, false, abilityModifier, hand.usesMainHandRules);
+  const applyMod = monk || Boolean(damageAbility || (abilityOverride && forceDamageAbility))
+    || shouldApplyDamageModForSummary(hand.key, false, damageMod, hand.usesMainHandRules);
   // 效果來源的攻擊加值（第 7 步）：徒手算近戰。
   const effectAttack = getEffectAttackBonuses(magicEffects, false, { ability, sources: effectSources });
   const magicAttack = (magicHand?.attack || 0) + effectAttack.attack;
   const magicDamage = (magicHand?.damage || 0) + effectAttack.damage;
   const hit = formatSigned(abilityModifier + pb + magicAttack);
   const extraDamage = getMagicExtraDamage(magicHand, damageType, effectAttack.extraDamage);
-  const modifier = (applyMod ? abilityModifier : 0) + magicDamage;
+  const modifier = (applyMod ? damageMod : 0) + magicDamage;
   // 沒有徒手骰時傷害是固定的 1＋調整值，算出來小於 0 時寫 0。
   const flatDamage = 1 + modifier;
   const damage = dieOption
@@ -426,8 +457,9 @@ function calculateUnarmedAttack({ hand, weapon, magicHand, magicEffects, strMod,
       minimumDamage: !dieOption && flatDamage < 0,
       usesVersatileDie: false,
       thrownDie: "",
-      damageModifier: applyMod ? abilityModifier : null,
-      omittedOffHandModifier: !applyMod && hand.key === "off" && abilityModifier > 0,
+      ...(damageAbility && { damageAbilityLabel: UNARMED_STRIKE_ABILITY_LABELS[damageAbility] }),
+      damageModifier: applyMod ? damageMod : null,
+      omittedOffHandModifier: !applyMod && hand.key === "off" && damageMod > 0,
       damageType,
       damageTypeChoice,
       originalDamageType,
@@ -547,6 +579,18 @@ function attackFieldsDifferFromCalculation(results) {
   }));
 }
 
+// 命中浮層與跑團結算共用。只看已取得的戰士特性，兼職及子職暫缺時也依同一份規則。
+function getFighterAttackFeatures() {
+  const entry = getCharacterClassEntries(null, { blank: 0 }).find(item => item.classId === "fighter");
+  if (!entry) return null;
+  const { level, subclassId } = entry;
+  const features = getClassFeatureRules("fighter", subclassId).filter(feature => feature.level <= level);
+  const find = id => features.find(feature => feature.id === id);
+  const critical = find("fighter-superior-critical") || find("fighter-improved-critical");
+  const minimum = critical && getClassProgressionValue("fighter", "championCriticalMinimum", level);
+  return { level, subclassId, critical, minimum, athlete: find("fighter-remarkable-athlete"), studied: find("fighter-studied-attacks") };
+}
+
 // 武器命中、傷害的計算浮層內容（getCalculationTip 的一種）；武器攻擊自動化關閉或欄位空白時為 null。
 function getAttackCalculationTip(trigger) {
   if (!isWeaponAttackAutomationEnabled() || !trigger.value) return null;
@@ -570,7 +614,7 @@ function buildAttackCalculationTip(details, calculationType) {
     if (details.damageModifier !== null) {
       const abilityFeats = details.featDamage?.filter(feat => feat.ability).map(feat => feat.label) || [];
       const source = abilityFeats.length ? `（${abilityFeats.join("、")}）` : "";
-      rows.push([`${details.abilityLabel}調整值${source}`, formatSigned(details.damageModifier)]);
+      rows.push([`${details.damageAbilityLabel || details.abilityLabel}調整值${source}`, formatSigned(details.damageModifier)]);
     } else if (details.omittedOffHandModifier) {
       rows.push([`${details.abilityLabel}調整值`, "副手傷害不加入"]);
     }
@@ -584,9 +628,10 @@ function buildAttackCalculationTip(details, calculationType) {
     rows.push(["傷害類型", details.damageType]);
     (details.extraDamage || []).forEach(extra => rows.push([`${extra.label}額外傷害`, `${extra.dice} ${extra.typeLabel}`]));
   }
+  const fighter = isHit && getFighterAttackFeatures();
   return {
     kind: "popup",
-    title: isHit ? "命中計算" : "傷害計算",
+    title: fighter?.minimum ? `命中計算・${fighter.critical.name}（原骰 ${fighter.minimum}–20）` : isHit ? "命中計算" : "傷害計算",
     rows: rows.map(([label, value]) => ({ label, value })),
     total: { label: "結果", value: isHit ? details.hit : details.damage }
   };

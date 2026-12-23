@@ -2,6 +2,7 @@
   "use strict";
 
   const endTriggers = Object.freeze({
+    recast: "再次施放同一法術",
     incapacitated: "陷入失能",
     unconscious: "陷入昏迷",
     zeroHp: "生命值歸零",
@@ -46,22 +47,55 @@
     return button;
   }
 
-  function endButton(definition) {
+  function activeButton(definition) {
+    if (definition.reapply) return startButton(definition, globalScope.TabletopMode.getStateStartDetails(definition.id));
     const label = definition.endLabel || "結束" + definition.label;
-    const button = stateButton(label, () => globalScope.TabletopMode.endState(definition.id),
+    const button = stateButton(label, trigger => requestEnd(definition, trigger),
       { ariaLabel: definition.endAriaLabel || label });
     button.dataset.stateControl = definition.id;
     return button;
   }
 
-  function startButton(definition, details, { compact = false } = {}) {
-    const label = definition.startLabel || "啟動" + definition.label;
+  async function requestEnd(definition, trigger) {
+    const mode = globalScope.TabletopMode;
+    const { id, owner } = definition;
+    const benefit = definition.benefits?.find(item => item.healingOnEnd);
+    if (!benefit) return mode.endState(id);
+    const current = mode.captureStateCheck(id);
+    const choice = await globalScope.AppDialog.showContent({
+      title: benefit.name, trigger, cancelLabel: "取消", dismissOnBackdrop: false,
+      message: globalScope.ActionPanel.getClassOverviewDescription(owner.classId, benefit.id),
+      actions: [{ label: "治療自己", value: "self" }, { label: "治療其他生物", value: "other" }]
+    });
+    if (!choice) return;
+    const updated = mode.getStateDefinitions().find(item => item.id === id)?.benefits?.find(item => item.id === benefit.id);
+    if (!current() || updated?.healingOnEnd !== benefit.healingOnEnd) {
+      return globalScope.AppDialog.notify("角色狀態已變更，請重新確認。", { tone: "warning" });
+    }
+    if (choice === "self") {
+      const result = mode.restoreHitPoints(benefit.healingOnEnd, { sourceLabel: benefit.name });
+      if (!result.ok) return globalScope.AppDialog.notify("請先設定目前與最大 HP。", { tone: "warning" });
+    }
+    return mode.endState(id);
+  }
+
+  function startButton(definition, details, { compact = false, restart = false } = {}) {
+    const label = restart ? definition.restartLabel || "重新啟動" : definition.startLabel || "啟動" + definition.label;
     const cost = compact && details.resource && details.resource.key !== definition.start?.resource
       ? `（消耗 ${details.resource.cost} 點${details.resource.label}）` : "";
     const button = stateButton(label + cost, trigger => requestStart(definition.id, trigger), { disabled: !details.ok });
-    button.dataset.stateControl = definition.id;
+    button.dataset.stateControl = restart ? "restart:" + definition.id : definition.id;
+    if (restart) button.setAttribute("aria-label", definition.restartLabel ? definition.label + "・" + label : label + definition.label);
     if (!details.ok) button.title = details.message;
     return button;
+  }
+
+  function costText(resource, groups) {
+    const costs = new Set([resource.cost]);
+    for (const group of groups || []) {
+      for (const choice of group.choices) if (choice.resourceCost) costs.add(choice.resourceCost);
+    }
+    return "消耗 " + [...costs].sort().join(" 或 ") + (resource.points ? " 點" : " 次") + resource.label;
   }
 
   async function requestStart(id, trigger) {
@@ -69,13 +103,27 @@
     const mode = globalScope.TabletopMode;
     const details = mode.getStateStartDetails(id);
     if (!details.ok) { globalScope.AppDialog.notify(details.message, { tone: "warning" }); return; }
+    if (details.definition.castSpell) return globalScope.TabletopSpells.castStateSpell(details.definition, trigger);
     const { resource, startLabel, spellName, conditions, temporaryHp, preview, token } = details;
     const content = element("div", "tabletop-state-confirm");
+    const previousActive = details.reapplying && mode.captureStateCheck(id);
+    if (details.reapplying) content.append(element("p", "", details.definition.restartLabel
+      ? "舊紀錄未指定武器。這次補選不消耗引導神力，持續時間照舊。"
+      : "確認後將取代原本的" + details.definition.label + "。"));
     const parentActive = details.definition.while && mode.captureStateCheck(details.definition.while);
     if (parentActive) content.append(element("p", "", details.definition.startHint || details.definition.summary));
+    const resourceLine = element("p");
+    const variableCost = details.groups.find(group => group.choices.some(choice => choice.resourceCost));
+    function showCost(cost) {
+      resourceLine.textContent = resource.label + "將消耗 " + cost + (resource.points ? " 點" : " 次")
+        + "（" + resource.remaining + " → " + (resource.remaining - cost) + "）。";
+    }
     if (resource) {
-      content.append(element("p", "", resource.label + "將消耗 " + resource.cost + (resource.points ? " 點" : " 次")
-        + "（" + resource.remaining + " → " + (resource.remaining - resource.cost) + "）。"));
+      if (variableCost) {
+        resourceLine.setAttribute("aria-live", "polite");
+        resourceLine.textContent = costText(resource, details.groups) + "，剩餘 " + resource.remaining + " 次。";
+      } else showCost(resource.cost);
+      content.append(resourceLine);
     }
     if (spellName) content.append(element("p", "", "會結束你對「" + spellName + "」的專注。"));
     if (preview?.blocksCasting) content.append(element("p", "", "生效期間無法施法。"));
@@ -132,12 +180,18 @@
       preview.effects.forEach(text => effects.append(element("li", "", text)));
       content.append(element("p", "", "生效期間的效果"), effects);
     }
+    if (!content.childElementCount && !details.groups.length && details.definition.startHint) {
+      content.append(element("p", "", details.definition.startHint));
+    }
     const choices = {};
+    for (const group of details.groups) {
+      if (group.choices.length === 1 && group.choices[0].weapon) choices[group.id] = group.choices[0].id;
+    }
     confirmationOpen = true;
     try {
       const confirmed = await globalScope.AppDialog.requestDecision({
         title: startLabel + "？", trigger, confirmLabel: startLabel, cancelLabel: "取消",
-        confirmDisabled: details.groups.length > 0,
+        confirmDisabled: !details.groups.every(item => choices[item.id]),
         renderContent(body, controls) {
           for (const group of details.groups) {
             const fieldset = element("fieldset", "tabletop-state-choices");
@@ -148,12 +202,16 @@
               input.type = "radio";
               input.name = "state-" + group.id;
               input.value = choice.id;
+              input.checked = choices[group.id] === choice.id;
+              input.disabled = Boolean(choice.resourceCost && choice.resourceCost > resource.remaining);
               input.addEventListener("change", () => {
                 choices[group.id] = choice.id;
+                if (group === variableCost) showCost(choice.resourceCost || resource.cost);
                 controls.setConfirmDisabled(!details.groups.every(item => choices[item.id]));
               });
               const copy = element("span");
-              copy.append(element("strong", "", choice.name + "："), choice.detail);
+              const costLabel = group === variableCost ? "（" + (choice.resourceCost || resource.cost) + " 次" + (input.disabled ? "，次數不足" : "") + "）" : "";
+              copy.append(element("strong", "", choice.name + costLabel + "："), choice.detail);
               label.append(input, copy);
               fieldset.append(label);
             }
@@ -164,7 +222,7 @@
         initialFocus: "cancel", dismissOnBackdrop: false
       });
       if (!confirmed) return;
-      if (parentActive && !parentActive()) {
+      if ((parentActive && !parentActive()) || (previousActive && !previousActive())) {
         globalScope.AppDialog.notify("角色狀態已變更，請重新開啟確認視窗。", { tone: "warning" });
         return;
       }
@@ -212,6 +270,30 @@
     return start?.resource && globalScope.TabletopActions?.getActionResourceState({
       resourceKey: start.resource, resourceCost: start.cost, label: start.resourceLabel || definition.label
     });
+  }
+
+  // 回合進度由玩家掌握，不在重繪或載入存檔時自動治療。
+  function turnStartHealingButton({ id, label, turnStartHealing: amount }) {
+    const mode = globalScope.TabletopMode;
+    const button = stateButton("回合開始時恢復 " + amount + " HP", async trigger => {
+      const current = mode.captureStateCheck(id);
+      const hp = mode.getLifeStatus();
+      if (hp.currentHp === null || !hp.maximumHp) return globalScope.AppDialog.notify("請先設定目前與最大 HP。", { tone: "warning" });
+      if (hp.currentHp >= hp.maximumHp) return globalScope.AppDialog.notify("HP 已滿。");
+      const confirm = await globalScope.AppDialog.requestDecision({
+        title: label, trigger, cancelLabel: "取消", confirmLabel: "恢復 HP",
+        message: `請確認現在是你的回合開始，且本回合尚未結算。HP ${hp.currentHp} → ${Math.min(hp.maximumHp, hp.currentHp + amount)}。`
+      });
+      if (!confirm) return;
+      const next = mode.getLifeStatus();
+      if (!current() || hp.currentHp !== next.currentHp || hp.maximumHp !== next.maximumHp) {
+        return globalScope.AppDialog.notify("角色狀態已變更，請重新確認。", { tone: "warning" });
+      }
+      const result = mode.restoreHitPoints(amount, { sourceLabel: label });
+      if (!result.ok) globalScope.AppDialog.notify("無法恢復 HP，請確認角色狀態。", { tone: "warning" });
+    });
+    button.dataset.stateControl = "heal:" + id;
+    return button;
   }
 
   function createOverviewCard(mount, compact, definition, active, {
@@ -269,7 +351,8 @@
     if (active) {
       const resource = stateResource(definition);
       if (resource) head.append(usagePips(resource));
-      head.append(endButton(definition));
+      if (definition.restart) head.append(startButton(definition, mode.getStateStartDetails(id), { restart: true }));
+      head.append(activeButton(definition));
       const reaction = definition.zeroHpReaction;
       if (reaction) {
         const pool = globalScope.TabletopActions.getActionResourceState({ resourceKey: reaction.resource });
@@ -289,7 +372,7 @@
         summary.forEach(line => list.append(element("li", "", line)));
         for (const benefit of definition.benefits || []) {
           const { rollLabel, once } = benefit;
-          if (!rollLabel && (!once || mode.isCharacterIncapacitated())) continue;
+          if (!rollLabel && !benefit.healingOnEnd && (!once || mode.isCharacterIncapacitated())) continue;
           const detail = globalScope.ActionPanel.getClassOverviewDescription(definition.owner.classId, benefit.id);
           const line = element("li");
           line.append(element("strong", "", (rollLabel || benefit.name) + "　"));
@@ -301,6 +384,7 @@
         }
         if (list.childElementCount) card.append(list);
       }
+      if (definition.turnStartHealing) card.append(turnStartHealingButton(definition));
       const timing = element("details", "tabletop-state-card__timing");
       const trigger = element("summary", "", "持續與結束條件");
       trigger.setAttribute("aria-label", definition.label + "的持續與結束條件");
@@ -327,7 +411,7 @@
     const resource = stateResource(definition);
     if (resource) copy.append(usagePips(resource));
     const actions = element("div", "druid-strip__actions");
-    actions.append(endButton(definition));
+    actions.append(activeButton(definition));
     strip.append(copy, actions);
     if (panel === "spells" && definition.blocksCasting) {
       const note = definition.endsConcentration ? definition.label + "中不能施法，也不能維持專注。"
@@ -372,7 +456,7 @@
         for (const benefit of mode.getStateBenefits(save ? "saveReroll" : "turnDamage")) {
           const row = element("div", "druid-strip");
           const copy = element("p", "druid-strip__copy");
-          const value = (save ? "" : "1d" + benefit.rule.die) + (save || benefit.bonus ? "+" + benefit.bonus : "");
+          const value = benefit.rule.reaction ? "反應" : (save ? "" : "1d" + benefit.rule.die) + (save || benefit.bonus ? "+" + benefit.bonus : "");
           const status = benefit.used ? (save ? "本次已用" : "本回合已用") : value;
           copy.append(element("strong", "druid-strip__name", benefit.name + " · " + status),
             !save && benefit.used ? "輪到你的下一回合時重設。" : benefit.summary);
@@ -409,21 +493,99 @@
     }
   }
 
+  // 回補次數是獨立操作。確認後才一併更新原池與指定的一格法術位，既有狀態不變。
+  function slotRecoveryAction(level, pool, readCurrentPool, dialog) {
+    const choices = () => globalScope.TabletopMode.getActionSpellSlotChoices(level)
+      .filter(slot => !dialog?.exactSlot || slot.level === level);
+    const available = choices().length;
+    const cost = level + (dialog?.exactSlot ? " 環法術位" : " 環以上法術位");
+    return {
+      button: { label: "恢復 1 次", disabled: !available, run: trigger => restoreWithSlot(level, pool, readCurrentPool, trigger, dialog, choices(), cost) },
+      status: (available ? "消耗 1 個 " : "沒有可用的 ") + cost
+    };
+  }
+
+  async function restoreWithSlot(level, pool, readCurrentPool, trigger, dialog, slots, cost) {
+    const mode = globalScope.TabletopMode;
+    if (confirmationOpen || !slots.length) return;
+    const characterId = globalScope.WorkspaceCharacters?.getActive()?.id;
+    const field = element("label", "tabletop-cast-form__field");
+    const select = element("select");
+    select.setAttribute("aria-label", "使用環位");
+    select.dataset.stateTransient = "true";
+    slots.forEach((slot, index) => select.append(new Option(`${slot.label}（剩餘 ${slot.remaining}）`, String(index))));
+    field.append(element("span", "", "使用環位"), select);
+    confirmationOpen = true;
+    let slot;
+    try {
+      slot = await globalScope.AppDialog.showContent({
+        title: dialog?.title || "恢復" + pool.label + "？", trigger, content: field, cancelLabel: "取消", confirmLabel: dialog?.confirmLabel || "恢復 1 次",
+        message: dialog?.message || `消耗 1 個 ${cost}。只恢復 1 次使用次數，不會啟動${pool.label}。`,
+        resolveConfirm: () => slots[select.selectedIndex] || false
+      });
+    } finally {
+      confirmationOpen = false;
+    }
+    if (!slot) return;
+    const latest = readCurrentPool();
+    const spent = pool.maximum - pool.remaining;
+    const warn = () => globalScope.AppDialog.notify("角色、次數或法術位已變更，這次沒有消耗資源。", { tone: "warning" });
+    if (globalScope.WorkspaceCharacters?.getActive()?.id !== characterId
+      || latest?.kind !== "stored" || latest.key !== pool.key || latest.maximum !== pool.maximum || latest.remaining !== pool.remaining
+      || spent < 1 || !mode.setBuiltInResourceSpent(pool.key, spent - 1, pool.maximum, { silent: true })) return warn();
+    if (!mode.spendActionSpellSlot(level, slot)) {
+      mode.setBuiltInResourceSpent(pool.key, spent, pool.maximum, { silent: true });
+      return warn();
+    }
+    globalScope.AppDialog.notify(`已消耗 1 個 ${slot.label}，恢復 1 次${pool.label}。`, { tone: "success" });
+  }
+
   function appendActionControl(description, id) {
     const mode = globalScope.TabletopMode;
     const definition = mode.getStateDefinitions().find(state => state.id === id);
     if (!definition) return false;
     const active = mode.isStateActive(id);
-    const details = active ? null : mode.getStateStartDetails(id);
-    const resource = active ? stateResource(definition) : details.resource;
+    const ending = active && !definition.reapply;
+    const details = ending && !definition.restart ? null : mode.getStateStartDetails(id);
+    const level = definition.start?.restoreWithSlot;
+    const source = definition.start?.restoreWith;
+    // 不能施法只阻止啟動，不妨礙獨立的法術位兌換。
+    const resource = active || ((level || source) && !details.resource) ? stateResource(definition) : details.resource;
     const status = [];
     if (active) status.push(definition.activeLabel);
-    else if (resource) status.push(`消耗 ${resource.cost} ${resource.points ? "點" : "次"}${resource.label}`);
+    else if (resource) status.push(costText(resource, details.groups));
     if (resource) status.push(usagePips(resource));
-    if (!active && !details.ok) status.push(element("span", "druid-card__warning", details.message));
+    if (!ending && !details.ok) status.push(element("span", "druid-card__warning", details.message));
+    const secondary = [];
+    if (active && definition.restart) secondary.push({
+      button: startButton(definition, details, { restart: true }),
+      status: details.ok ? (details.resource ? costText(details.resource, details.groups) : "補選不消耗次數") : details.message
+    });
+    if (active && definition.castSpell) {
+      const blocker = mode.getCastingBlocker();
+      const spell = globalScope.SpellCatalog.getSpell(definition.castSpell.id);
+      secondary.push({
+        button: { label: "施放" + (spell?.nameZh || "法術"), disabled: !spell || blocker.blocked,
+          run: trigger => globalScope.TabletopSpells.castStateSpell(definition, trigger) },
+        status: !spell ? "找不到法術" : blocker.blocked ? blocker.reason : "附贈動作，無須法術位"
+      });
+    }
+    if (level && resource?.kind === "stored" && resource.remaining < resource.maximum) {
+      secondary.push(slotRecoveryAction(level, resource, () => {
+        const current = mode.getStateDefinitions().find(state => state.id === definition.id);
+        return current?.start?.restoreWithSlot === level && current.start.exactSlot === definition.start.exactSlot && stateResource(current);
+      }, { exactSlot: definition.start.exactSlot }));
+    }
+    if (source && resource) {
+      const recovery = globalScope.TabletopActions.resourceRecoveryAction(resource, source, () => {
+        const current = mode.getStateDefinitions().find(state => state.id === id);
+        return current?.start?.restoreWith === source && stateResource(current);
+      }, id);
+      if (recovery) secondary.push(recovery);
+    }
     description.append(globalScope.createTabletopActionArea({
-      primary: active ? endButton(definition) : startButton(definition, details),
-      status, end: active
+      primary: ending ? activeButton(definition) : startButton(definition, details),
+      status, secondary, end: ending
     }));
     return true;
   }
@@ -453,5 +615,5 @@
     }));
   }
 
-  globalScope.TabletopStates = Object.freeze({ render, appendActionControl, appendBenefitControl });
+  globalScope.TabletopStates = Object.freeze({ render, appendActionControl, appendBenefitControl, slotRecoveryAction });
 })(typeof window !== "undefined" ? window : globalThis);
