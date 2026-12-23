@@ -388,7 +388,13 @@ loadScripts(rulesSandbox, "core-rules.generated.js", "class-content.generated.js
   assert.deepEqual(specs("paladin", 5), [
     ["class-paladin-divine-smite", "divine-smite", 1, true], ["class-paladin-find-steed", "find-steed", 1, true]
   ]);
-  assert.deepEqual(specs("ranger", 1), [["class-ranger-favored-enemy-hunters-mark", "hunters-mark", 2, true]]);
+  for (let level = 1; level <= 20; level++) {
+    assert.deepEqual(specs("ranger", level), [["class-ranger-favored-enemy-hunters-mark", "hunters-mark", 2 + Math.floor((level - 1) / 4), true]],
+      `遊俠 ${level} 級宿敵免費次數`);
+  }
+  const [mark] = catalog.getCastMetadata("hunters-mark").outcomes;
+  assert.deepEqual({ ...catalog.getCastMetadata("hunters-mark").concentrationHours }, { 1: 1, 3: 8, 5: 24 });
+  assert.deepEqual([mark.autoOnCast, mark.triggerLabel, mark.formula, mark.damageType], [false, "命中追加傷害", "1d6", "force"]);
   // 原本沒固定法術的職業新增一項能力，法術可晚於能力等級取得，次數採用特性表欄位。
   const granted = { id: "detect-magic", level: 3, sourceKey: "class-wizard-test-detect-magic", freeUses: "cantrips" };
   const feature = { id: "wizard-test", level: 2, name: "測試能力", spells: [granted] };
@@ -1001,7 +1007,7 @@ const rollSandbox = {
   },
   getProficiencyBonus: () => 3
 };
-loadScripts(rollSandbox, "tabletop-spells.js");
+loadScripts(rollSandbox, "tabletop-resolution.js", "tabletop-spells.js");
 const buildRolls = (spellId, effectiveLevel = 0) => [...rollSandbox.TabletopSpells.logic.buildRollEntries({
   spellId, spell: catalog.getSpell(spellId), spellClass: "", spellSource: "manual"
 }, { effectiveLevel })];
@@ -1028,6 +1034,18 @@ assert.deepEqual(buildRolls("ice-knife", 2).map(roll => roll.expression), ["1d20
   assert(!buildRolls(spellId).some(roll => roll.expression.startsWith("1d20")), `${spellId} 不應在施法時新增命中檢定`);
 });
 assert.deepEqual(buildRolls("true-strike").map(roll => roll.expression), ["1d20+6"], "真擊術使用施法屬性加熟練，而非法術命中加值");
+{
+  const spellId = "divine-smite";
+  const entry = { spellId, spell: catalog.getSpell(spellId), spellClass: "paladin" };
+  const smite = choices => rollSandbox.TabletopSpells.logic.buildRollEntries(entry, { effectiveLevel: 1, ...choices })[0];
+  assert.equal(smite({}).expression, "2d8");
+  assert.equal(smite({ fiendOrUndead: true }).expression, "2d8+1d8");
+  assert.equal(smite({ critical: true }).expression, "4d8");
+  rollSandbox.getActiveMagicEffects = () => ({ spellDamage: 2 });
+  assert.equal(smite({ critical: true, fiendOrUndead: true, effectiveLevel: 3 }).expression,
+    "4d8+2d8+2d8+2d8+2", "重擊只加倍骰數，包含升環及邪魔或不死生物的額外傷害");
+  delete rollSandbox.getActiveMagicEffects;
+}
 // 同一名角色、同一個傷害戲法，只改實際法表來源。另一個法表與未指定來源都不能套用該職業的加值。
 for (const [classId, spellId, checkbox, base, bonus] of [
   ["cleric", "sacred-flame", "cleric-blessed-strikes-potent-spellcasting", "2d8", "+3"],

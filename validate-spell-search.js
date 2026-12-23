@@ -3464,21 +3464,22 @@ async function validateInventoryItemActions(page) {
 
   // 穿戴類魔法物品：「裝備」從一筆多件拆出一件穿上（視窗關閉，標籤到「裝備中」）；卸下保留同調；開始同調時自動穿上。
   // 手持類（魔杖）照武器的選手視窗放進主手或副手；可以穿戴也可以手持的符具分成「手持」「穿戴」兩顆按鈕。
-  // AC 與法術數字要自動計算：這個角色還原後開關是關的，直接打開（不觸發確認視窗），結束時還原。
+  // 以啟用自動計算的角色建立基準。未同調的戒指不會改變有效屬性，也不應靠裝備事件補算初始值。
   const keyStatsWasOn = await page.evaluate(() => document.getElementById("auto-calculate-key-stats-toggle").checked);
-  await page.evaluate(() => applyStateObject({ class: "wizard", level: "5", int: "16", dex: "14", mainHand: "", offHand: "", armor: "", "spellcasting-ability": "int", __inventory: { version: 1, items: [
+  await page.evaluate(() => applyStateObject({ class: "wizard", level: "5", int: "16", dex: "14", mainHand: "", offHand: "", armor: "", "spellcasting-ability": "int",
+    __autoCalculatedChecks: true, "auto-calculate-key-stats-toggle": true, __inventory: { version: 1, items: [
     { uid: "rings", quantity: 2, magic: { id: "ring-of-protection" } },
     { uid: "cloak", quantity: 1, magic: { id: "cloak-of-protection" } },
     { uid: "wand", quantity: 1, attuned: true, magic: { id: "wand-of-the-war-mage-plus", bonus: 1 } },
     { uid: "talisman", quantity: 1, magic: { id: "talisman-of-pure-good" } }
   ] } }));
-  await page.evaluate(() => { document.getElementById("auto-calculate-key-stats-toggle").checked = true; });
   const group = name => page.evaluate(groupName => [...document.querySelectorAll(`[data-inventory-group="${groupName}"] .inventory-tag`)].map(tag => tag.dataset.inventoryUid), name);
   const numbers = () => page.evaluate(() => ["ac-display", "spell-attack-bonus"].map(id => document.getElementById(id).value));
   const openUid = async (uid) => {
     await page.locator(`[data-inventory-uid="${uid}"]`).click();
     await item.waitFor();
   };
+  assert.deepEqual(await numbers(), ["12", "+6"], "the wizard starts with calculated AC and spell attack");
   await openUid("rings");
   assert.deepEqual(await actionButtons(), ["裝備", "開始同調"]);
   await item.getByRole("button", { name: "穿上防護戒指" }).click();
@@ -3525,14 +3526,15 @@ async function validateInventoryItemActions(page) {
 
   // 同調視窗（裝備頁的「同調 N/3」）：三格下拉只列需同調的物品，選了立刻生效並列出數字變化；同一種已在別格不能選，
   // 一筆多件選了拆一件，限定條件只提示。物品欄沒有需同調物品或純文字管理時按鈕隱藏。
-  await page.evaluate(() => applyStateObject({ class: "wizard", level: "5", str: "10", int: "16", dex: "14", con: "12", mainHand: "", offHand: "", armor: "", "spellcasting-ability": "int", __inventory: { version: 1, items: [
+  await page.evaluate(() => applyStateObject({ class: "wizard", level: "5", str: "10", int: "16", dex: "14", con: "12", mainHand: "", offHand: "", armor: "", "spellcasting-ability": "int",
+    __autoCalculatedChecks: true, "auto-calculate-key-stats-toggle": true, __inventory: { version: 1, items: [
     { uid: "belt", quantity: 1, attuned: true, worn: true, magic: { id: "belt-of-giant-strength", giant: "hill" } },
     { uid: "headband", quantity: 1, magic: { id: "headband-of-intellect" } },
     { uid: "stones", quantity: 2, magic: { id: "ioun-stone", kind: "intellect" } },
     { uid: "robe", quantity: 1, magic: { id: "robe-of-the-archmagi" } },
     { uid: "rope", name: "繩子", quantity: 1 }
   ] } }));
-  await page.evaluate(() => { document.getElementById("auto-calculate-key-stats-toggle").checked = true; showTab("equipment"); });
+  await page.evaluate(() => showTab("equipment"));
   const attuneButton = page.locator("#attunement-open");
   const attuneDialog = page.locator('.app-dialog[data-variant="attunement"]');
   const attuneSelects = attuneDialog.locator(".attunement-slot__select");

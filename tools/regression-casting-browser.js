@@ -153,6 +153,85 @@ async function verifyDiceToggle(page) {
   await page.locator("#dice-roller-close").click();
 }
 
+async function verifyLifeDomainHealing(page) {
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 760 });
+  const prepare = (level, extra = {}) => page.evaluate(([level, extra]) => {
+    TabletopMode.setMode("sheet");
+    applyStateObject({ class: "cleric", level: String(level), subclass: "life", race: "human", background: "soldier",
+      hp: "1", con: "16", wis: "18", cha: "14", "spellcasting-ability": "wis", "auto-calculate-key-stats-toggle": true,
+      __spellSlotsUsed: {}, __spellManagement: { version: 2, manual: false, entries: [] }, ...extra });
+    DiceRoller.setEnabled(true);
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("spells");
+  }, [level, extra]);
+  const dialog = page.getByRole("dialog", { name: /^施放/ });
+  const target = dialog.getByLabel("這次治療誰？");
+  const open = async id => {
+    await page.locator('#tabletop-selected-spells button[data-spell-id="' + id + '"]').click();
+    await page.getByRole("dialog").getByRole("button", { name: "施法", exact: true }).click();
+    await dialog.waitFor();
+  };
+  const hero = () => page.evaluate(() => [Number(document.getElementById("hp").value), collectStateObject().__spellSlotsUsed || {},
+    document.querySelectorAll("#pactslot-row input:checked").length, TabletopMode.getBuiltInResourceSpent("cleric-divine-intervention")]);
+  const cast = async () => {
+    await dialog.getByRole("button", { name: "施法", exact: true }).click();
+    await page.locator("#dice-roller-modal").waitFor();
+    const row = await page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1"))[0]);
+    await page.locator("#dice-roller-close").click();
+    return row;
+  };
+
+  await prepare(6);
+  await open("mass-healing-word");
+  await target.selectOption("both");
+  assert.match(await dialog.innerText(), /生命門徒[\s\S]*5 點 HP[\s\S]*神佑醫者[\s\S]*5 點 HP/u);
+  await dialog.getByRole("button", { name: "取消" }).click();
+  assert.deepEqual(await hero(), [1, {}, 0, 0], "取消群體治療不扣法術位，也不回復 HP");
+  await open("mass-healing-word");
+  await target.selectOption("both");
+  const group = await cast();
+  assert.equal(group.expression, "2d4+4+5");
+  assert.deepEqual(await hero(), [1 + group.total + 5, { 3: 1 }, 0, 0], "共用治療量已含生命門徒，神佑醫者只計一次");
+
+  await prepare(3, { class: "warlock", "spellcasting-ability": "cha", subclass: "fiend",
+    __multiclass: { enabled: true, classes: [{ classId: "cleric", level: 6, subclassId: "life",
+      options: { values: { "mc-spellcasting-ability": "wis" } } }] } });
+  await open("cure-wounds");
+  await dialog.locator('input[value="pact-slot"]').check();
+  await target.selectOption("self");
+  assert.match(await dialog.innerText(), /沒有其他生物恢復生命值/u);
+  await target.selectOption("display");
+  assert.equal((await cast()).expression, "2d8+2d8+4+4");
+  assert.deepEqual(await hero(), [5, {}, 1, 0], "以 2 環契約法術位治療他人，使用牧師感知和實際環階");
+
+  await page.setViewportSize(viewport);
+  await prepare(17, { __spellManagement: { version: 2, manual: false,
+    entries: ["mass-heal", "conjure-celestial"].map(spellId => ({ spellId, spellClass: "cleric" })) } });
+  await open("cure-wounds");
+  await target.selectOption("self");
+  await dialog.getByLabel("使用環位").selectOption("3");
+  assert.equal((await cast()).expression, "57");
+  assert.deepEqual(await hero(), [58, { 3: 1 }, 0, 0], "至高治療取滿升環骰，治療自己不觸發神佑醫者");
+  await open("cure-wounds");
+  await dialog.locator('input[value="feature-cleric-divine-intervention"]').check();
+  await target.selectOption("display");
+  assert.match(await dialog.innerText(), /至高治療[\s\S]*最大點數/u);
+  assert.doesNotMatch(await dialog.innerText(), /生命門徒/u);
+  assert.equal((await cast()).expression, "20");
+  assert.deepEqual(await hero(), [58, { 3: 1 }, 0, 1], "免費治療只有至高治療生效");
+  await open("mass-heal");
+  await dialog.getByLabel("至少一名其他生物會恢復生命值").check();
+  assert.match(await dialog.innerText(), /分配後.*另加 11 點 HP/u);
+  assert.equal((await cast()).expression, "700", "生命門徒個別加值不併入總量");
+  assert.deepEqual(await hero(), [69, { 3: 1, 9: 1 }, 0, 1]);
+  await open("conjure-celestial");
+  await target.selectOption("none");
+  assert.doesNotMatch(await dialog.innerText(), /生命門徒|至高治療/u);
+  assert.equal((await cast()).expression, "6d12");
+  assert.deepEqual(await hero(), [69, { 3: 1, 7: 1, 9: 1 }, 0, 1], "本次只造成傷害，不觸發神佑醫者");
+}
+
 async function verifyConcentrationCantrips(page) {
   await page.evaluate(() => {
     applyStateObject({
@@ -286,6 +365,137 @@ async function verifySubclassSpellDetails(page) {
   await dialog.getByRole("button", { name: "關閉", exact: true }).click();
 }
 
+async function verifyPaladinCasting(page) {
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 760 });
+  const aidSources = await page.evaluate(() => {
+    TabletopMode.setMode("sheet");
+    const cleric = { classId: "cleric", level: 3, subclassId: "life", ability: "wis" };
+    const paladin = { classId: "paladin", level: 5, subclassId: "devotion", ability: "cha" };
+    return [[cleric, paladin], [paladin, cleric]].map(([main, other]) => {
+      applyStateObject({ class: main.classId, level: String(main.level), subclass: main.subclassId, cha: "18", wis: "14",
+        "spellcasting-ability": main.ability, "auto-calculate-key-stats-toggle": true,
+        __multiclass: { enabled: true, classes: [{ classId: other.classId, level: other.level, subclassId: other.subclassId,
+          options: { values: { "mc-spellcasting-ability": other.ability } } }] },
+        __spellManagement: { version: 2, manual: false, entries: [] } });
+      return TabletopSpells.getSelectedSpellEntries().filter(entry => entry.spellId === "aid")
+        .map(entry => [entry.spellClass, entry.sourceTag, TabletopSpells.getResolutionCastNumbers(entry).saveDc]).sort();
+    });
+  });
+  for (const grants of aidSources) assert.deepEqual(grants, [["cleric", "生命領域", 13], ["paladin", "奉獻之誓", 15]],
+    "兼職次序不影響援助術的兩種來源和各自施法屬性");
+  const abjure = await page.evaluate(() => [false, true].map(manual => {
+    applyStateObject({ class: "cleric", level: "3", subclass: "life", wis: "14", cha: "18",
+      "spellcasting-ability": "wis", "auto-calculate-key-stats-toggle": true,
+      __multiclass: { enabled: true, classes: [{ classId: "paladin", level: 9, subclassId: "devotion",
+        options: { values: { "mc-spellcasting-ability": "cha" } } }] },
+      __spellManagement: { version: 2, manual, entries: [] } });
+    return [ActionPanel.getClassValueContext("cleric").getSpellSaveDc(), ActionPanel.getClassValueContext("paladin").getSpellSaveDc(),
+      ActionPanel.getClassDescription("paladin", "paladin-abjure-foes")];
+  }));
+  for (const [cleric, paladin, description] of abjure) {
+    assert.deepEqual([cleric, paladin], [14, 16], "手動管理法術時兩個職業的引導神力仍分別採感知和魅力");
+    assert.match(description, /感知豁免.*DC 16/u);
+  }
+  const spells = await page.evaluate(() => {
+    TabletopMode.setMode("sheet");
+    const result = [2, 3, 5, 9, 13, 17].map(level => {
+      applyStateObject({ class: "paladin", level: String(level), subclass: "devotion", cha: "18", race: "human", background: "soldier",
+        "auto-calculate-key-stats-toggle": true, "spellcasting-ability": "cha", __spellSlotsUsed: {},
+        __spellManagement: { version: 2, manual: false, entries: [] } });
+      return TabletopSpells.getSelectedSpellEntries().filter(entry => entry.spellSource === "subclass")
+        .map(entry => entry.spellId).sort();
+    });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("spells");
+    TabletopMode.setConcentrationSpellId("shield-of-faith");
+    DiceRoller.setEnabled(true);
+    return result;
+  });
+  const granted = ["protection-from-evil-and-good", "shield-of-faith", "aid", "zone-of-truth", "beacon-of-hope",
+    "dispel-magic", "freedom-of-movement", "guardian-of-faith", "commune", "flame-strike"];
+  assert.deepEqual(spells, spells.map((_, index) => granted.slice(0, index * 2).sort()), "奉獻之誓依聖騎士等級各增加兩項始終準備法術");
+  const resources = () => page.evaluate(() => {
+    const state = collectStateObject();
+    return [state.__spellSlotsUsed || {}, state.__spellManagement.freeUses, TabletopMode.getConcentrationSpellId()];
+  });
+  const history = () => page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1") || "[]"));
+  const form = page.getByRole("dialog", { name: /^施放/ });
+  const submit = () => form.getByRole("button", { name: "施法", exact: true }).click();
+  const open = async id => {
+    await page.locator('#tabletop-selected-spells button[data-spell-id="' + id + '"]').click();
+    await page.getByRole("dialog").getByRole("button", { name: "施法", exact: true }).click();
+    await form.waitFor();
+  };
+  const before = await history();
+  const special = () => form.getByLabel("目標類型").selectOption("fiend-or-undead");
+  await open("divine-smite");
+  await special();
+  await form.getByRole("button", { name: "取消" }).click();
+  assert.deepEqual(await resources(), [{}, {}, "shield-of-faith"]);
+  assert.deepEqual(await history(), before, "取消至聖斬不擲骰");
+  await open("divine-smite");
+  assert.match(await form.innerText(), /2d8 光耀[\s\S]*護佑斬技[\s\S]*半掩蔽/u);
+  await special();
+  assert.match(await form.innerText(), /2d8\+1d8 光耀/u);
+  await submit();
+  const modal = page.locator("#dice-roller-modal");
+  await modal.waitFor();
+  assert.match(await modal.innerText(), /邪魔或不死生物[\s\S]*護佑斬技[\s\S]*半掩蔽/u);
+  assert.equal((await history())[0].expression, "2d8+1d8");
+  await page.locator("#dice-roller-close").click();
+  const smiteUsed = { "class-paladin-divine-smite": 1 };
+  assert.deepEqual(await resources(), [{}, smiteUsed, "shield-of-faith"]);
+  await open("divine-smite");
+  await form.getByLabel("使用環位").selectOption("3");
+  await special();
+  await form.getByLabel("觸發攻擊結果").selectOption("critical");
+  assert.match(await form.innerText(), /4d8\+2d8\+2d8\+2d8 光耀/u);
+  await submit();
+  await modal.waitFor();
+  assert.equal((await history())[0].expression, "4d8+2d8+2d8+2d8");
+  await page.locator("#dice-roller-close").click();
+  assert.deepEqual(await resources(), [{ 3: 1 }, smiteUsed, "shield-of-faith"]);
+
+  const card = page.locator('.beast-card[data-beast="otherworldly_steed"]');
+  const result = page.getByRole("dialog", { name: "召來坐騎施法結果" });
+  const inspect = async (dialog, type, damage, ability, level) => {
+    await dialog.getByRole("button", { name: "異界坐騎（" + type + "）" }).click();
+    await card.locator(".monster-srd__type").waitFor();
+    assert.ok((await card.locator(".monster-srd__type").innerText()).includes(type));
+    assert.match(await card.locator(".monster-srd__stats").first().innerText(),
+      level === 4 ? /AC 14[\s\S]*HP 45[\s\S]*飛行 60 呎/u : /AC 12[\s\S]*HP 25/u);
+    assert.equal((await card.innerText()).includes("飛行"), level === 4);
+    assert.equal(await card.locator('[data-bestiary-roll="1d20+10"]').count(), 1);
+    assert.equal(await card.locator('[data-bestiary-roll="1d8+' + level + '"]').count(), 1);
+    assert.ok((await card.locator('[data-bestiary-entry="otherworldly-slam"]').innerText()).includes(damage + "傷害"));
+    assert.deepEqual(await card.locator("[data-bestiary-entry]").evaluateAll(entries => entries.map(el => el.dataset.bestiaryEntry)),
+      ["life-bond", "otherworldly-slam", ability]);
+    if (ability === "fell-glare") assert.match(await card.innerText(), /DC 18/u);
+    assert.ok(await card.evaluate(el => el.scrollWidth <= el.clientWidth));
+    await page.keyboard.press("Escape");
+    await card.waitFor({ state: "detached" });
+  };
+  const afterSmite = await history();
+  await open("find-steed");
+  await inspect(form, "天界生物", "光耀", "healing-touch", 2);
+  await form.getByLabel("召喚物類型").selectOption("fey");
+  await submit();
+  await inspect(result, "精類", "心靈", "fey-step", 2);
+  await result.getByRole("button", { name: "關閉", exact: true }).last().click();
+  const bothUsed = { ...smiteUsed, "class-paladin-find-steed": 1 };
+  assert.deepEqual(await resources(), [{ 3: 1 }, bothUsed, "shield-of-faith"]);
+  await page.setViewportSize(size);
+  await open("find-steed");
+  await form.getByLabel("使用環位").selectOption("4");
+  await form.getByLabel("召喚物類型").selectOption("fiend");
+  await submit();
+  await inspect(result, "邪魔", "黯蝕", "fell-glare", 4);
+  await result.getByRole("button", { name: "關閉", exact: true }).last().click();
+  assert.deepEqual(await resources(), [{ 3: 1, 4: 1 }, bothUsed, "shield-of-faith"]);
+  assert.deepEqual(await history(), afterSmite, "召來坐騎不會自動擲後續攻擊與治療");
+}
+
 async function verifyHuntersMark(page) {
   const details = await page.evaluate(() => {
     const spell = SpellCatalog.getSpell("hunters-mark");
@@ -312,15 +522,205 @@ async function verifyHuntersMark(page) {
   });
   await page.locator('#tabletop-selected-spells button[data-spell-id="hunters-mark"]').click();
   const dialog = page.getByRole("dialog", { name: "獵人印記" });
-  assert.match(await dialog.innerText(), /獵人學識.*免疫、抗性與易傷/u);
-  assert.match(await dialog.innerText(), /卓越狩獵目標.*每回合 1 次.*看得見.*標記目標 30 呎內/u);
-  await dialog.getByRole("button", { name: "擲 1d10", exact: true }).click();
+  assert.match(await dialog.innerText(), /獵人學識.*免疫、抗性或易傷/u);
+  assert.match(await dialog.innerText(), /卓越狩獵目標.*每回合 1 次.*標記目標.*看得見.*距該目標 30 呎內.*1d10 力場/u);
+  const dice = dialog.getByRole("button", { name: "擲 1d10", exact: true });
+  assert.equal(await dice.count(), 2, "印記與卓越狩獵目標各有可擲的傷害骰");
+  await dice.first().click();
   assert.equal(await page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1"))[0].expression), "1d10");
   await dialog.getByRole("button", { name: "SRD", exact: true }).click();
   await dialog.locator(".spell-version__srd-body").waitFor();
   assert.match(await dialog.locator(".spell-version__srd-body").textContent(), /1d6/);
   assert.doesNotMatch(await dialog.locator(".spell-version__srd-body").textContent(), /獵人學識|卓越狩獵目標/u);
   await dialog.getByRole("button", { name: "關閉", exact: true }).click();
+}
+
+async function verifyHuntersMarkResolution(page) {
+  const size = page.viewportSize();
+  const prepare = (level, choices = {}) => page.evaluate(({ level, choices }) => {
+    applyStateObject({ class: "ranger", level: String(level), subclass: "hunter", race: "human", background: "soldier",
+      hp: "100", wis: "16", dex: "16", str: "14", con: "14", mainHand: "短劍", "auto-calculate-key-stats-toggle": true,
+      __autoCalculatedChecks: true, "prof-察覺": false, "prof-求生": false,
+      "spellcasting-ability": "wis", "ranger-druidic-warrior": true, "ranger-fighting-style": false,
+      "ranger-hunters-prey-colossus-slayer": false, "ranger-hunters-prey-horde-breaker": false, ...choices,
+      __classFeatureCantrips: { "class-ranger-druidic-warrior-cantrip-1": "starry-wisp" },
+      __spellSlotsUsed: {}, __spellManagement: { version: 2, manual: false, entries: [] } });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("spells");
+    DiceRoller.setEnabled(true);
+  }, { level, choices });
+  const button = name => page.getByRole("button", { name, exact: true });
+  const dialog = page.getByRole("dialog");
+  const card = page.locator("#tabletop-concentration-spells");
+  const mark = page.locator('#tabletop-selected-spells button[data-spell-id="hunters-mark"]');
+  const roll = () => page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1") || "[]"));
+  const resources = () => page.evaluate(() => {
+    const state = collectStateObject();
+    return [state.__spellSlotsUsed || {}, state.__spellManagement.freeUses, TabletopMode.getConcentrationSpellId(),
+      TabletopMode.getConcentrationCast()?.effectiveLevel];
+  });
+  const panel = name => page.evaluate(name => TabletopMode.setPanel(name), name);
+  const startCast = async () => {
+    await mark.click();
+    await button("施法").click();
+    await page.getByRole("dialog", { name: "施放獵人印記" }).waitFor();
+  };
+  await prepare(20, { "ranger-hunters-prey-colossus-slayer": true });
+  const before = await roll();
+  await startCast();
+  await button("施法").click();
+  await card.getByText(/1 環・最長 1 小時・命中 \+1d10 力場/u).waitFor();
+  const free = { "class-ranger-favored-enemy-hunters-mark": 1 };
+  assert.deepEqual(await resources(), [{}, free, "hunters-mark", 1]);
+  assert.deepEqual(await roll(), before, "標記時尚未命中，不擲傷害");
+  await startCast();
+  await dialog.getByRole("radio", { name: "法術位" }).check();
+  await dialog.getByLabel("使用環位").selectOption("3");
+  assert.match(await dialog.innerText(), /專注最長 8 小時[\s\S]*轉移印記/u);
+  await dialog.getByLabel("使用環位").selectOption("5");
+  await button("施法").click();
+  await card.getByText(/5 環・最長 24 小時/u).waitFor();
+  const upcast = [{ 5: 1 }, free, "hunters-mark", 5];
+  assert.deepEqual(await resources(), upcast);
+  await button("轉移印記").click();
+  assert.match(await page.getByRole("alertdialog").innerText(), /HP 降至 0.*90\s*呎內.*看得見.*保留剩餘/u);
+  await button("使用附贈動作").click();
+  assert.deepEqual(await resources(), upcast, "轉移保留環階與專注，不重施");
+  await page.setViewportSize({ width: 320, height: 760 });
+  assert.equal(await card.evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
+  await card.getByRole("button", { name: "卓越狩獵目標", exact: true }).click();
+  assert.match(await page.getByRole("alertdialog").innerText(), /每回合 1 次.*標記目標造成傷害.*看得見.*30 呎.*1d10/u);
+  await button("對另一生物造成傷害").click();
+  await page.locator("#dice-roller-modal").waitFor();
+  const afterTransfer = await roll();
+  const [extra] = afterTransfer;
+  assert.deepEqual([extra.label, extra.expression], ["卓越狩獵目標｜力場", "1d10"]);
+  await page.locator("#dice-roller-close").click();
+  assert.deepEqual(await resources(), upcast);
+  await panel("actions");
+  const attack = button("主手短劍攻擊結算");
+  await attack.click();
+  await button("取消").click();
+  assert.deepEqual(await roll(), afterTransfer, "取消精準追獵不擲骰");
+  await attack.click();
+  await button("擲 2 顆取高").click();
+  const marked = dialog.getByRole("checkbox", { name: /獵人印記/u });
+  const slayer = dialog.getByRole("checkbox", { name: /斬殺者/u });
+  const critical = dialog.getByRole("checkbox", { name: /重擊/u });
+  assert.equal(await marked.isChecked(), true, "精準追獵預選標記目標");
+  assert.equal(await slayer.isChecked(), false, "不預設對手已受傷");
+  const [advantage] = await roll();
+  assert.equal(advantage.expression, "2d20 取高+9");
+  assert.equal(await critical.isChecked(), Math.max(...advantage.values.map(die => die.value)) === 20);
+  await slayer.check();
+  await critical.check();
+  await button("命中").click();
+  await button("完成").waitFor();
+  assert.deepEqual((await roll()).slice(0, 3).map(row => row.expression), ["2d8", "2d10", "2d6+3"]);
+  assert.match(await dialog.innerText(), /獵人印記｜力場[\s\S]*斬殺者｜穿刺/u);
+  await button("完成").click();
+  await panel("spells");
+  await page.locator('#tabletop-selected-spells button[data-spell-id="starry-wisp"]').click();
+  await button("施法").click();
+  await button("擲 1 顆").click();
+  assert.equal(await slayer.count(), 0, "法術攻擊不適用斬殺者");
+  assert.equal(await marked.isChecked(), false, "單骰不預設標記目標");
+  await marked.check();
+  await critical.uncheck();
+  await button("命中").click();
+  await button("完成").waitFor();
+  assert.deepEqual((await roll()).slice(0, 3).map(row => row.expression), ["1d10", "4d8", "1d20+9"]);
+  await button("完成").click();
+  await panel("skills");
+  for (const [skill, choice, expected] of [["察覺", "擲 2 顆取高", "2d20 取高+3"], ["求生", "擲 1 顆", "1d20+3"]]) {
+    await page.getByRole("button", { name: new RegExp("擲" + skill + "技能") }).press("Enter");
+    await button(choice).press("Enter");
+    assert.equal((await roll())[0].expression, expected);
+  }
+  await page.setViewportSize(size);
+  await prepare(10, { "ranger-hunters-prey-horde-breaker": true });
+  await page.evaluate(() => TabletopMode.setConcentrationSpellId("hunters-mark"));
+  assert.equal(await button("卓越狩獵目標").count(), 0);
+  await button("命中追加傷害").click();
+  await button("取消").click();
+  await panel("actions");
+  await attack.click();
+  await marked.waitFor();
+  assert.equal(await slayer.count(), 0, "破陣者與斬殺者互斥");
+  assert.match(await dialog.innerText(), /獵人印記.*[12]d6/u, "舊存檔也可使用印記");
+  await marked.check();
+  const miss = await roll();
+  await button("未命中").click();
+  await button("完成").click();
+  assert.deepEqual(await roll(), miss, "未命中不追加任何傷害");
+  await page.evaluate(() => TabletopMode.stopConcentration());
+  assert.equal(await page.evaluate(() => TabletopSpells.getHuntersMark()), null);
+  await prepare(17, { mainHand: "長弓", __inventory: { version: 1, items: [
+    { uid: "bow", itemId: "長弓", quantity: 1 }, { uid: "arrows", itemId: "箭矢", quantity: 3, ammo: true }
+  ] }, __multiclass: { enabled: true, classes: [{ classId: "wizard", level: 3 }] } });
+  await page.evaluate(() => {
+    TabletopMode.setConcentrationSpellId("hunters-mark");
+    const spellId = "acid-arrow";
+    const numbers = { attackBonus: 9, modifier: 3 };
+    const steps = TabletopSpells.logic.buildResolutionSteps({ spellId, spell: SpellCatalog.getSpell(spellId), spellClass: "wizard" },
+      { effectiveLevel: 2 }, numbers);
+    void TabletopResolution.run(steps, { numbers, builtInSpell: true });
+  });
+  await button("擲 2 顆取高").click();
+  await button("未命中").click();
+  await button("完成").click();
+  const [acid, check] = await roll();
+  assert.deepEqual([acid.expression, check.expression], ["4d4", "2d20 取高+9"]);
+  assert.equal(acid.total, Math.floor(acid.values.reduce((sum, die) => sum + die.value, 0) / 2), "強酸箭未命中仍有初始傷害的一半");
+  await panel("actions");
+  const bow = button("主手長弓攻擊結算");
+  const arrows = () => page.evaluate(() => Inventory.getEntry("arrows").quantity);
+  await bow.click();
+  await button("取消").click();
+  assert.equal(await arrows(), 3);
+  await page.evaluate(() => DiceRoller.setEnabled(false));
+  await bow.click();
+  assert.match(await dialog.innerText(), /精準追獵.*優勢.*劣勢.*抵銷/u);
+  await button("取消").click();
+  assert.equal(await arrows(), 3, "取消手擲不扣箭");
+  await bow.click();
+  await dialog.getByRole("spinbutton").fill("20");
+  await button("確定").click();
+  assert.equal(await critical.isChecked(), false, "手擲總值 20 不代表原骰為 20");
+  await button("未命中").click();
+  await button("完成").click();
+  assert.equal(await arrows(), 2, "手擲未命中照常消耗彈藥");
+  await page.evaluate(() => DiceRoller.setEnabled(true));
+}
+
+async function verifyEnsnaringStrike(page) {
+  await page.evaluate(() => {
+    applyStateObject({ class: "ranger", level: "5", race: "human", background: "soldier", wis: "16",
+      "spellcasting-ability": "wis", __spellSlotsUsed: {},
+      __spellManagement: { version: 2, manual: false, entries: [{ spellId: "ensnaring-strike", spellClass: "ranger" }] } });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("spells");
+    DiceRoller.setEnabled(true);
+  });
+  const history = () => page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1") || "[]"));
+  const original = await history();
+  const dialog = page.getByRole("dialog");
+  const button = name => page.getByRole("button", { name, exact: true });
+  await page.locator('#tabletop-selected-spells button[data-spell-id="ensnaring-strike"]').click();
+  await button("施法").click();
+  await dialog.getByLabel("使用環位").selectOption("2");
+  await button("施法").click();
+  const trigger = button("受束縛目標回合開始");
+  await trigger.waitFor();
+  assert.deepEqual(await history(), original, "藤縛閃命中當下尚未造成穿刺傷害");
+  for (let i = 0; i < 2; i++) {
+    await trigger.click();
+    await page.locator("#dice-roller-close").click();
+    assert.equal((await history())[0].expression, "1d6+1d6", "專注期間沿用施放藤縛閃的環階");
+    assert.deepEqual(await page.evaluate(() => collectStateObject().__spellSlotsUsed), { 2: 1 });
+  }
+  await page.evaluate(() => TabletopMode.stopConcentration());
+  await trigger.waitFor({ state: "detached" });
 }
 
 async function verifyRelentlessHunterDamage(page) {
@@ -691,6 +1091,142 @@ async function verifyClassResourceCasting(page) {
       after: TabletopMode.getBuiltInResourceSpent(entry.resourceKey) };
   });
   assert.deepEqual(result, { source: data.source, cleared: true, spent: 2, missing: 0, stale: false, after: 0 });
+
+  // 另一項虛構能力讓同一法術免專注，另列為失能時結束的效果。
+  const id = "grant:fighter-test-watch:detect-magic";
+  await page.evaluate(id => {
+    const features = classRules.fighter.subclasses.find(sub => sub.id === "champion").features;
+    features.push({ id: "fighter-test-watch", name: "警覺", spellSourceKey: "警覺", level: 3,
+      spells: [{ id: "detect-magic", resource: "fighter-second-wind", costLabel: "1 次回氣",
+        noConcentration: true, durationMinutes: 3, endsOn: ["recast", "incapacitated"], stateId: id }] });
+    markClassContentChanged();
+    applyStateObject({ class: "fighter", subclass: "champion", race: "human", background: "soldier", level: "3",
+      hp: "20", con: "14", concentrationSpellId: "guidance", __spellManagement: { version: 2, manual: false, entries: [] } });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("spells");
+  }, id);
+  const special = card.and(page.getByRole("button", { name: /警覺.*無須專注/ }));
+  const cast = page.getByRole("dialog").getByRole("button", { name: "施法", exact: true });
+  await special.click();
+  await cast.click();
+  assert.match(await page.getByRole("dialog", { name: /^施放/ }).innerText(), /不需專注[\s\S]*3 分鐘/);
+  await cast.click();
+  await page.locator('#tabletop-state-spells [data-tabletop-state="' + id + '"]').waitFor();
+  const state = await page.evaluate(id => {
+    const before = [TabletopMode.getConcentrationSpellId(), TabletopMode.isStateActive(id),
+      TabletopMode.getBuiltInResourceSpent("fighter-second-wind")];
+    TabletopMode.applyState({ ...TabletopMode.collectState(), activeConditions: ["stunned"] });
+    return [...before, TabletopMode.isStateActive(id)];
+  }, id);
+  assert.deepEqual(state, ["guidance", true, 1, false]);
+}
+
+async function verifyFreeUseRecovery(page) {
+  // 同一項能力給予兩種資源。只有指定的那一種可換回免費施法，普通法術位仍須使用成分。
+  const keys = ["test-sun", "test-moon"];
+  await page.evaluate(([sun, moon]) => {
+    const features = classRules.sorcerer.subclasses.find(sub => sub.id === "draconic").features;
+    features.push({ id: "test-eclipse", name: "日月輪", level: 3,
+      resources: [
+        { key: sun, label: "日輪", uses: 1, recover: { long: "all" } },
+        { key: moon, label: "月輪", uses: { byLevel: { 3: 1, 4: 2 } }, recover: { short: 1, long: "all" } }
+      ],
+      spells: [{ id: "invisibility", freeUses: 1, noComponents: true, restoreWith: moon }] });
+    markClassContentChanged();
+    TabletopMode.setMode("sheet");
+    applyStateObject({ class: "sorcerer", subclass: "draconic", level: "4", cha: "16", hp: "18", race: "human", background: "soldier",
+      __spellManagement: { version: 2, manual: false, entries: [] } });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("spells");
+  }, keys);
+  const card = page.locator('#tabletop-selected-spells button[data-spell-id="invisibility"]');
+  const dialog = page.getByRole("dialog");
+  const click = name => dialog.getByRole("button", { name, exact: true }).click();
+  const decide = name => page.getByRole("alertdialog").getByRole("button", { name, exact: true }).click();
+  const check = async (remaining, used, concentration) => assert.deepEqual(await page.evaluate(keys => {
+    const entry = TabletopSpells.getSelectedSpellEntries().find(item => item.spellId === "invisibility");
+    return [keys.map(resourceKey => TabletopActions.getActionResourceState({ resourceKey }).remaining),
+      entry.freeUseControls[0].canonical.checked, TabletopMode.getConcentrationSpellId(), document.getElementById("spellslot2-1").checked];
+  }, keys), [[1, remaining], used, concentration, false]);
+  await check(2, false, "");
+  await card.click();
+  await click("施法");
+  const method = id => dialog.locator('input[name="tabletop-cast-method"][value="' + id + '"]');
+  await method("slot").check();
+  assert.doesNotMatch(await dialog.innerText(), /無須法術成分/);
+  await method("free").check();
+  assert.match(await dialog.innerText(), /無須法術成分/);
+  await click("施法");
+  await check(2, true, "invisibility");
+  await card.click();
+  await click("恢復免費次數");
+  await decide("取消");
+  await check(2, true, "invisibility");
+  await card.click();
+  await click("恢復免費次數");
+  await page.evaluate(key => TabletopMode.setBuiltInResourceSpent(key, 1, 2), keys[1]);
+  await decide("恢復 1 次");
+  await check(1, true, "invisibility");
+  await card.click();
+  await click("恢復免費次數");
+  await decide("恢復 1 次");
+  await check(0, false, "invisibility");
+}
+
+async function verifyStateSpellCasting(page) {
+  // 虛構的術士狀態。敲擊術本身不需專注，只有使用此來源的特殊施法方式才會啟動狀態。
+  const id = "sorcerer-test-keys";
+  const result = await page.evaluate(id => {
+    const features = classRules.sorcerer.subclasses.find(sub => sub.id === "draconic").features;
+    features.push({ id, level: 3, name: "萬用鑰匙", spells: [{ id: "knock" }],
+      resource: { key: id, uses: 2, recover: { long: "all" } },
+      state: { label: "萬用鑰匙", concentration: true, duration: "專注最多 10 分鐘",
+        start: { resource: id, restoreWithSlot: 2 }, castSpell: { id: "knock", note: "本次敲擊無聲。" } },
+      actions: [{ mode: "bonus", key: "test-keys", resource: id, state: "start" }]
+    });
+    markClassContentChanged();
+    TabletopMode.setMode("sheet");
+    applyStateObject({ class: "sorcerer", level: "4", subclass: "draconic", cha: "16", con: "14", hp: "17",
+      concentrationSpellId: "guidance", __spellManagement: { version: 2, manual: false, entries: [] } });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("overview");
+    const entry = TabletopSpells.getSelectedSpellEntries().find(item => item.spellId === "knock");
+    const methods = spell => TabletopMode.getSpellCastOptions(spell).methods.map(item => item.id);
+    return [methods(entry), methods({ ...entry, sourceKey: "another-grant" })];
+  }, id);
+  assert.deepEqual(result, [["state-start", "slot"], ["slot"]]);
+  const overview = page.locator("#tabletop-panel-overview");
+  const start = overview.getByRole("button", { name: "啟動萬用鑰匙" });
+  const dialog = page.getByRole("dialog", { name: "施放敲擊術" });
+  const cast = dialog.getByRole("button", { name: "施法", exact: true });
+  const check = async (spent, concentration, active) => assert.deepEqual(await page.evaluate(id => [
+    TabletopMode.getBuiltInResourceSpent(id), TabletopMode.getConcentrationSpellId(),
+    TabletopMode.isStateActive(id), document.getElementById("spellslot2-1").checked
+  ], id), [spent, concentration, active, false]);
+  await start.click();
+  assert.match(await dialog.innerText(), /本次敲擊無聲。[\s\S]*取代目前的/);
+  await dialog.getByRole("button", { name: "取消" }).click();
+  await check(0, "guidance", false);
+  await start.click();
+  await cast.click();
+  await check(1, "state:" + id, true);
+  const repeat = await page.evaluate(() => {
+    const entry = TabletopSpells.getSelectedSpellEntries().find(item => item.spellId === "knock");
+    const option = TabletopMode.getSpellCastOptions(entry).methods[0];
+    const selection = { method: option.id, resourceId: option.resourceId };
+    const cast = () => TabletopMode.commitSpellCastResource(entry, selection).ok;
+    const first = [option.id, cast()];
+    TabletopMode.setConcentrationSpellId("bless");
+    return [...first, cast()];
+  });
+  assert.deepEqual(repeat, ["state-cast", true, false]);
+  await check(1, "bless", false);
+  await start.click();
+  await cast.click();
+  await page.evaluate(() => TabletopMode.grantTemporaryHitPoints(2));
+  await overview.getByRole("button", { name: "停止專注於萬用鑰匙" }).click();
+  await check(2, "", false);
+  assert.ok(await page.locator("#tabletop-undo").isDisabled());
 }
 
 async function verifyCastingInBrowser() {
@@ -718,15 +1254,21 @@ async function verifyCastingInBrowser() {
     await verifyDiceToggle(page);
     await verifySpellChoiceHints(page);
     await verifySpellRecall(page);
+    await verifyLifeDomainHealing(page);
     await verifyConcentrationCantrips(page);
     await verifyCastingResource(page);
     await verifySubclassSpellDetails(page);
+    await verifyPaladinCasting(page);
     await verifyHuntersMark(page);
+    await verifyHuntersMarkResolution(page);
+    await verifyEnsnaringStrike(page);
     await verifyDraconicSpirit(page);
     await verifySummonCast(page);
     await verifyRelentlessHunterDamage(page);
     await verifyCompoundDamage(page);
     await verifyClassResourceCasting(page);
+    await verifyStateSpellCasting(page);
+    await verifyFreeUseRecovery(page);
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();

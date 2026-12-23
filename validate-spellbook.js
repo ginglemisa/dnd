@@ -1623,6 +1623,36 @@ async function verifyClassOptionCantrips(page) {
   await option("druidcraft").check(); await save();
   assert.equal((await choices())["class-ranger-druidic-warrior-cantrip-1"], "druidcraft");
   assert.deepEqual(await activeIds(page), ["hunters-mark", "druidcraft"]);
+  // 兩種戰鬥風格並存時，各自的兩個欄位、可選法表與施法職業不能合併。
+  const rangerKey = "class-ranger-druidic-warrior-cantrip-1";
+  const dual = modern({ class: "paladin", level: "2", "spellcasting-ability": "cha", "paladin-blessed-warrior": true,
+    __multiclass: { enabled: true, classes: [{ classId: "ranger", level: 2,
+      options: { values: { "ranger-druidic-warrior": true, "mc-spellcasting-ability": "wis" } } }] } });
+  await apply(page, dual);
+  await open();
+  await ringFilter.selectOption("0");
+  assert.equal(await option("druidcraft").count(), 0);
+  await option("sacred-flame").check();
+  await option("guidance").check();
+  assert.match(await dialog.locator(".spell-prepared-draft-counts").innerText(), /^戲法 2／2｜/u);
+  await dialog.locator('.spell-prepared-class-tab[data-class-id="ranger"]').click();
+  await ringFilter.selectOption("0");
+  assert.equal(await option("sacred-flame").count(), 0);
+  assert.equal(await option("guidance").isDisabled(), true, "另一職業已選的共通戲法不再占用第二份名額");
+  await option("druidcraft").check();
+  assert.match(await dialog.locator(".spell-prepared-draft-counts").innerText(), /^戲法 1／2｜/u);
+  await save();
+  assert.deepEqual(await choices(), { [paladinKeys[0]]: "sacred-flame", [paladinKeys[1]]: "guidance", [rangerKey]: "druidcraft" });
+  await page.evaluate(() => { void autoPrepareSpellFromFeature("shillelagh", document.getElementById("spell-prepare")); });
+  await page.locator(".quick-build-spell-prepare-confirm").click();
+  assert.equal((await choices())["class-ranger-druidic-warrior-cantrip-2"], "shillelagh");
+  assert.deepEqual(await page.evaluate(() => TabletopSpells.getSelectedSpellEntries().filter(entry => entry.selectableSpellClass)
+    .map(entry => [entry.spellId, entry.spellClass, entry.selectableSpellClass]).sort()),
+  [["druidcraft", "ranger", "druid"], ["guidance", "paladin", "cleric"], ["sacred-flame", "paladin", "cleric"], ["shillelagh", "ranger", "druid"]]);
+  const stale = { [paladinKeys[0]]: "druidcraft", [paladinKeys[1]]: "cure-wounds" };
+  await apply(page, { ...dual, __spellManagement: { ...dual.__spellManagement, classFeatureCantrips: stale } });
+  assert.deepEqual(await choices(), stale, "來源不符的既有選擇保留原 ID");
+  assert.deepEqual((await activeIds(page)).sort(), ["divine-smite", "hunters-mark"], "非牧師戲法不能由受祝福的勇者授予");
   console.log("Class option cantrips: Blessed Warrior and Druidic Warrior open their cantrip lists in the dialog, feature links and search, share the two cantrip fields and disappear with the option passed.");
 }
 
