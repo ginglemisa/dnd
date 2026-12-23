@@ -226,7 +226,6 @@ conditions:
     en: Stunned
     effects:
       - 失能：你同時處於失能狀態。
-      - 速度 0：你的速度為 0，且不能提高。
       - 豁免受影響：你的力量與敏捷豁免會自動失敗。
       - 攻擊受影響：他人攻擊你具有優勢。
     impliedConditions:
@@ -234,11 +233,11 @@ conditions:
     removedConditions: []
     summaryPanels:
       overview:
-        - 1
+        - 0
       skills:
-        - 2
+        - 1
       actions:
-        - 3
+        - 2
   - key: unconscious
     zh: 昏迷
     en: Unconscious
