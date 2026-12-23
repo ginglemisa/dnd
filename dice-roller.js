@@ -244,11 +244,11 @@
           if (entry.values.some(value => value.dropped)) {
             const dice = document.createElement("span");
             dice.className = "dice-ability-history-dice";
-            entry.values.forEach(({ value, dropped }) => {
+            entry.values.forEach(({ value, sides, dropped }) => {
               const die = document.createElement("span");
               die.className = dropped ? "is-dropped" : "";
               die.textContent = String(value);
-              die.setAttribute("aria-label", `D6：${value}${dropped ? "，捨棄" : ""}`);
+              die.setAttribute("aria-label", `D${sides}：${value}${dropped ? "，捨棄" : ""}`);
               dice.append(die);
             });
             button.firstElementChild.append(dice);
@@ -647,34 +647,45 @@
         { length: normalized.count },
         () => rollDie(normalized.sides)
       );
-      const diceTotal = values.reduce((sum, value) => sum + value, 0);
+      // 有優勢時只記一筆，保留兩個原骰與捨棄的骰子；一般 2d20 仍然相加。
+      const keepHighest = request.keepHighest === true && normalized.sides === 20 && normalized.count === 2;
+      const dropped = keepHighest ? (values[0] >= values[1] ? 1 : 0) : -1;
+      const diceTotal = keepHighest ? values[1 - dropped] : values.reduce((sum, value) => sum + value, 0);
       const total = diceTotal + normalized.modifier;
       const modifierExpression = normalized.includeModifier
         ? `${normalized.modifier < 0 ? "-" : "+"}${Math.abs(normalized.modifier)}`
         : "";
-      const expression = `${normalized.count}d${normalized.sides}${modifierExpression}`;
-      const diceEquation = values.join(" + ");
+      const expression = `${normalized.count}d${normalized.sides}${keepHighest ? " 取高" : ""}${modifierExpression}`;
+      const diceEquation = keepHighest ? `${values.join("、")} 取高` : values.join(" + ");
       const calculation = normalized.includeModifier
         ? `${diceEquation} ${formatSignedTerm(normalized.modifier)}`
         : diceEquation;
       const equation = values.length > 1 || normalized.includeModifier
         ? `${calculation} = ${total}`
         : String(total);
+      // 玩家可改用下限時保留原骰和原總值，提示及歷史另列候選結果。
+      const { minimum, label } = request.optionalMinimum || {};
+      const note = normalized.sides === 20 && normalized.count === 1 && Number.isInteger(minimum) && minimum <= 20 && values[0] < minimum
+        ? `${label || ""}可將原骰視為 ${minimum}，總值 ${minimum + normalized.modifier}`
+        : "";
 
       addHistoryEntry({
         expression,
         total,
         label: normalized.label,
-        values: values.map(value => ({ value, sides: normalized.sides }))
+        note,
+        values: values.map((value, index) => ({ value, sides: normalized.sides, dropped: index === dropped }))
       });
-      notifyQuickRoll(`${normalized.label}：${equation}`);
+      if (request.notify !== false) notifyQuickRoll(`${normalized.label}：${equation}${note ? "。" + note : ""}`);
 
       const detail = Object.freeze({
         label: normalized.label,
         expression,
         values: Object.freeze([...values]),
+        ...(keepHighest ? { keptValue: diceTotal } : {}),
         modifier: normalized.modifier,
         equation,
+        ...(note ? { note } : {}),
         total
       });
       window.dispatchEvent?.(new CustomEvent("diceroll", { detail }));
@@ -698,7 +709,8 @@
       const minimum = Number.isFinite(options.min) ? options.min : null;
       const fullTotal = minimum !== null ? Math.max(rawTotal, minimum) : rawTotal;
       const isRaised = fullTotal !== rawTotal;
-      const total = options.halveOnMiss ? Math.floor(Math.max(0, fullTotal) / 2) : fullTotal;
+      const doubled = options.multiplier === 2 && !options.halveOnMiss;
+      const total = options.halveOnMiss ? Math.floor(Math.max(0, fullTotal) / 2) : doubled ? fullTotal * 2 : fullTotal;
       const expressionText = rolledTerms.map((term, index) => {
         const sign = index === 0 ? (term.sign < 0 ? "-" : "") : (term.sign < 0 || term.value < 0 ? "-" : "+");
         const value = term.type === "dice"
@@ -722,11 +734,13 @@
       const fullEquation = isRaised
         ? `${equationParts.length > 1 ? `${calculation} = ${rawTotal}` : String(rawTotal)} → ${fullTotal}（最少 ${minimum}）`
         : equationParts.length > 1 ? `${calculation} = ${fullTotal}` : String(fullTotal);
-      const equation = options.halveOnMiss ? `${fullEquation} → ${total}（未命中減半）` : fullEquation;
+      const equation = options.halveOnMiss ? `${fullEquation} → ${total}（未命中減半）`
+        : doubled ? `${fullEquation === String(fullTotal) ? "" : fullEquation + " → "}${fullTotal} × 2 = ${total}` : fullEquation;
+      const expression = doubled ? `(${expressionText}) × 2` : expressionText;
       const label = String(options.label || "擲骰").trim() || "擲骰";
 
       addHistoryEntry({
-        expression: expressionText,
+        expression,
         total,
         label,
         note: options.halveOnMiss ? [raisedNote, `原傷害 ${fullTotal}，未命中減半`].filter(Boolean).join("；") : raisedNote,
@@ -739,7 +753,7 @@
       const values = rolledTerms.flatMap(term => term.type === "dice" ? term.values : []);
       const detail = Object.freeze({
         label,
-        expression: expressionText,
+        expression,
         values: Object.freeze(values),
         terms: Object.freeze(rolledTerms),
         equation,
@@ -875,6 +889,7 @@
           label: String(entry?.label || `結果 ${index + 1}`).trim() || `結果 ${index + 1}`,
           detail: String(entry?.detail || "").trim(),
           halfOnSuccess: entry?.onSuccess === "half",
+          multiplier: entry?.multiplier,
           sharePreviousSave: entry?.sharePreviousSave === true,
           halveOnMiss: entry?.halveOnMiss === true
         });
@@ -895,6 +910,7 @@
             label: entry.label,
             min: entry.min,
             halveOnMiss: entry.halveOnMiss,
+            multiplier: entry.multiplier,
             notify: false
           });
           return result ? { entry, result } : null;
