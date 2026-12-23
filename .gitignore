@@ -1,7 +1,10 @@
 # Dependencies
 node_modules/
-# Local Codex environment settings
+# Local Codex settings and input files
 /.codex/environments/
+/.codex-attachments/
+# Chromium diagnostics
+/debug.log
 # Playwright CLI output (may contain credentials)
 .playwright-cli/
 # Local high-resolution OG source
