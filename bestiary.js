@@ -166,6 +166,12 @@
       ? rollHtml(ctx, "1d20" + signed(attack).replace("−", "-"), signed(attack), "攻擊命中") : "加值等於你的法術攻擊調整值";
     if (arg === "dc") return Number.isInteger(dc) ? `DC ${dc}` : "DC 等於你的法術豁免 DC";
     if (arg === "half") return Number.isInteger(level) ? countText(Math.floor(level / 2)) : "法術環階一半（無條件捨去）";
+    if (arg === "type-damage" && ctx.creature.summon.typeDamage) {
+      const { type, summon } = ctx.creature;
+      if (!Array.isArray(type)) return damageLabel(ctx, summon.typeDamage[type]);
+      const parts = type.map(key => `${damageLabel(ctx, summon.typeDamage[key])}（${TYPE[key]}）`);
+      return `${parts.slice(0, -1).join("、")}或${parts.at(-1)}`;
+    }
     const roll = /^(\d+d\d+)\+level$/u.exec(arg);
     if (roll) {
       if (!Number.isInteger(level)) return `${roll[1]} 加上法術環階`;
@@ -220,7 +226,8 @@
   const formsText = (ctx, forms) => forms?.length ? `（${formsPart(ctx, forms)}）` : "";
   // 名稱後的括號：「（每天1次；需要靈魂袋）」「（只限熊或混種形態）」。
   const suffixText = (ctx, entry) => {
-    const parts = [usesPart(entry.uses), entry.requires ? textOf(ctx, entry.requires) : "", formsPart(ctx, entry.forms)].filter(Boolean);
+    const parts = [usesPart(entry.uses), entry.requires ? textOf(ctx, entry.requires) : "",
+      entry.onlyType ? "僅限" + TYPE[entry.onlyType] : "", formsPart(ctx, entry.forms)].filter(Boolean);
     return parts.length ? `（${parts.join("；")}）` : "";
   };
   const formLabel = (ctx, form) => hasOwn(ctx.creature.forms, form) ? ctx.creature.forms[form] : problem(ctx, `形態「${form}」不在 forms`);
@@ -682,7 +689,14 @@
     // SRD 版資料卡的 HTML（不含標題列；樣式沿用野獸 SRD 版的 monster-srd__*、spell-srd-*）。參數可以是 id 或生物物件（5c 自訂生物）；
     // 資料還沒載入（野獸不用等）或沒有這隻時 null。
     renderCard(idOrCreature, values = null) {
-      const creature = getCreature(idOrCreature);
+      let creature = getCreature(idOrCreature);
+      // 本次施法的選擇只套用於這張卡。從圖鑑或術文查閱時保留所有類型和能力。
+      if (creature?.summon && Array.isArray(creature.type) && creature.type.includes(values?.summonForm)) {
+        creature = { ...creature, type: values.summonForm };
+        for (const [key] of SECTIONS) {
+          if (creature[key]) creature[key] = creature[key].filter(entry => !entry.onlyType || entry.onlyType === creature.type);
+        }
+      }
       return creature ? checkCreature(creature, null, values).html : null;
     },
     // 跑團用的數值（德魯伊荒野形態讀這裡）；野獸與自創生物一直都有，其他怪物資料要 load() 完成後才有，沒有這隻時 null。

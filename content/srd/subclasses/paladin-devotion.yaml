@@ -5,15 +5,17 @@ name: 奉獻之誓
 shortName: 奉獻
 features:
   - level: 3
+    subclassIntro: true
     text: |
-      奉獻之誓重視正義、秩序與榮譽，常見信條包括：
+      立下奉獻之誓的聖騎士堅守正義與秩序，共同奉行下列信條。
 
-      - **誠信：**不誑語不欺騙，言出必行。
-      - **扶弱：**鋤強扶弱，無畏躬行。
-      - **榮譽：**以榮譽為世人樹立典範。
+      - 言出必行。
+      - 保護弱者，勇於行動。
+      - 以光榮的行為為人表率。
   - id: paladin-oath-of-devotion-spells
     level: 3
     name: 奉獻之誓法術
+    separateSpellSource: true
     spells:
       - id: protection-from-evil-and-good
       - id: shield-of-faith
@@ -34,7 +36,7 @@ features:
       - id: flame-strike
         level: 17
     text: |
-      達到下列聖騎士等級後，你始終準備對應法術：
+      達到下列聖騎士等級後，你始終準備對應的法術。這些法術都算聖騎士法術，不占準備名額。
 
       - **3 級：**防護善惡、虔誠護盾。
       - **5 級：**援助術、誠實之域。
@@ -45,6 +47,7 @@ features:
     hints:
       - panels: [weapons]
         canStart: paladin-sacred-weapon
+        hideWhileActive: true
         text: 執行攻擊動作時，可花 1 次引導神力祝聖手中一把近戰武器，攻擊檢定 {sacredWeaponBonus|加上魅力調整值（至少 +1）}。
       - panels: [weapons]
         while: paladin-sacred-weapon
@@ -52,14 +55,15 @@ features:
     state:
       label: 祝聖武器
       activeLabel: 祝聖武器生效中
-      startHint: 執行攻擊動作時，可以啟動祝聖武器。
+      startHint: 執行攻擊動作時，可祝聖手中一把近戰武器。
+      restart: true
       start: {resource: paladin-channel-divinity}
       endsOn: [shortRest]
-      duration: 祝聖武器持續 10 分鐘，你也可以隨時結束；不再攜帶那把武器時，效果也會結束
+      duration: 祝聖武器持續 10 分鐘，可隨時結束，無需動作。再次啟動或不再攜帶該武器時，效果結束
       summary: |
-        近戰武器攻擊 {sacredWeaponBonus}（魅力調整值，至少 +1；已算進武器命中）。
+        該武器攻擊檢定 {sacredWeaponBonus}（魅力調整值，至少 +1）。自動計算已計入，手填攻擊請自行加上。
         命中時可以改成光耀傷害。
-        武器發出 20 呎明亮光照。
+        武器發出半徑 20 呎明亮光照，再往外 20 呎為微光。
     stateGrants:
       - state: paladin-sacred-weapon
         grants: {attackBonus: {attack: {ability: cha, minimum: 1}, weapons: meleeWeapon}}
@@ -73,28 +77,29 @@ features:
       執行**攻擊動作**時，可消耗 1 次引導神力，為手上一把近戰武器注入神聖力量，持續 10 分鐘，或直到你再次使用這項特性。期間獲得以下效果：
 
       - **攻擊加值：**該武器攻擊檢定加上你的魅力調整值（至少 +1）。
-      - **傷害類型：**命中時可選擇造成原本傷害類型或光耀傷害。
+      - **傷害類型：**每次用這把武器命中時，都可選擇造成原本的傷害類型或光耀傷害。
       - **光照：**武器發出半徑 20 呎的明亮光照，再往外 20 呎為微光。
 
       **提前結束：**你可隨時結束效果，**無需動作**；若不再攜帶該武器，效果也會結束。
   - id: paladin-aura-of-devotion
     level: 7
     name: 奉獻靈氣
+    grants: {conditionImmunities: [charmed]}
     tabletop: |
       你和靈氣內的盟友免疫[[魅惑]]。盟友已有的魅惑效果只在靈氣範圍內暫停。
     text: |
       你的守護靈氣使你和其中的盟友**免疫**[[魅惑]]狀態。
 
-      - **已受魅惑：**若正被[[魅惑]]的盟友進入靈氣範圍，該狀態會暫時失效。
+      - **已受魅惑：**若受[[魅惑]]的盟友進入靈氣，該狀態只在盟友留在靈氣內時失效。離開靈氣或靈氣失效後，尚未結束的魅惑會再度生效。
   - level: 13
     text: |
       **奉獻之誓法術補充：**13 級起，始終準備「行動自如」與「虔誠守衛」。
   - id: paladin-smite-of-protection
     level: 15
     name: 護佑斬技
-    summary: 施放「至聖斬」後，直到你的下個回合開始，你和盟友在你的守護靈氣內享有半掩蔽。
+    summary: 施放「至聖斬」後，直到你的下個回合開始，你和盟友在你的守護靈氣內享有半掩蔽（AC 與敏捷豁免 +2）。
     text: |
-      施放「至聖斬」時，你和盟友在你的**守護靈氣**內具有**半掩蔽**，此好處持續到你的下回合開始。
+      每當你施放「至聖斬」，直到你的下個回合開始，你和盟友在你的**守護靈氣**內享有**半掩蔽**（AC 與敏捷豁免 +2）。
   - level: 17
     text: |
       **奉獻之誓法術補充：**17 級起，始終準備「通神術」與「焰擊術」。
@@ -105,9 +110,9 @@ features:
       - panels: [skills]
         group: defense
         while: paladin-holy-nimbus
+        hideWhenIncapacitated: true
         text: 邪魔或不死生物迫使你進行的豁免有優勢。
       - panels: [spells]
-        unless: paladin-holy-nimbus
         resources: [{key: paladin-holy-nimbus, recoverTo: 1}]
         slot: [5]
         text: 可消耗 1 個 5 環法術位恢復 1 次使用，無須動作。
@@ -115,16 +120,17 @@ features:
       key: paladin-holy-nimbus
       uses: 1
       recover: {long: all}
+      note: 長休後恢復。也可到「附贈」消耗 1 個 5 環法術位恢復，無須動作。
     state:
       label: 聖潔光輪
       startHint: 可以用附贈動作啟動聖潔光輪。
-      start: {resource: paladin-holy-nimbus}
+      start: {resource: paladin-holy-nimbus, restoreWithSlot: 5, exactSlot: true}
       endsOn: [shortRest]
-      duration: 聖潔光輪持續 10 分鐘，你可以隨時結束
+      duration: 聖潔光輪持續 10 分鐘，可以提前結束，無須動作
       summary: |
-        邪魔或不死生物迫使你進行的豁免有優勢（請自己擲兩次）。
+        邪魔或不死生物迫使你進行豁免時有優勢，擲骰時請選擇優勢。
         敵人在你的守護靈氣內開始回合時，受到 {holyNimbusDamage}光耀傷害。
-        靈氣內充滿陽光。
+        靈氣內充滿陽光，提供明亮光照。失能期間守護靈氣不生效。
     actions:
       - mode: bonus
         key: dynamic-bonus-paladin-curated-holy-nimbus
@@ -143,15 +149,15 @@ srd:
   intro: |
     _堅守正義與秩序的理想_
 
-    奉獻之誓約束聖騎士恪守正義與秩序的理想。這些聖騎士正是身披閃亮盔甲的騎士典型。他們以最高的行為準則要求自己，其中有些人——不論是好是壞——也拿同樣的準則要求世上其他人。
+    立下奉獻之誓的聖騎士誓守正義與秩序。他們正是人們心目中身披閃亮盔甲的騎士。他們以最高的行為準則要求自己，有些人也用同樣的準則要求世人，這樣做有好有壞。
 
-    許多立下這個誓言的人獻身於守序與善良的神祇，並以這些神祇的信條作為衡量自身奉獻的尺度。另一些人則把天使奉為理想，把天使羽翼的圖樣融入自己的頭盔或紋章。
+    許多立下這項誓言的人侍奉執掌秩序與善良的神祇，並以神祇的教誨衡量自己是否盡心。另一些人則以天使為典範，在頭盔或紋章上飾以天使羽翼的圖案。
 
     這些聖騎士共同奉行下列信條：
 
-    - 說出口的話，就是你的承諾。
-    - 保護弱者，絕不害怕採取行動。
-    - 讓你高尚的作為成為榜樣。
+    - 言出必行。
+    - 保護弱者，勇於行動。
+    - 以光榮的行為為人表率。
   introEn: |
     _Uphold the Ideals of Justice and Order_
 
@@ -181,7 +187,7 @@ srd:
         | 13 | Freedom of Movement, Guardian of Faith |
         | 17 | Commune, Flame Strike |
       text: |
-        你誓言的魔力，確保你始終備妥某些法術；你達到「奉獻之誓法術」表中指定的聖騎士等級後，從此始終準備著表中該等級列出的法術。
+        誓言的魔力讓你隨時備妥特定法術。當你達到「奉獻之誓法術」表中指定的聖騎士等級，就從此始終準備該列的法術。
 
         **奉獻之誓法術 Oath of Devotion Spells**
 
@@ -204,7 +210,7 @@ srd:
       text: |
         你執行攻擊動作時，可以消耗 1 次引導神力使用次數，為你握著的一把近戰武器注入正能量。在 10 分鐘內，或直到你再次使用這項特性為止，你用這把武器進行的攻擊檢定都加上你的魅力調整值（加值至少 +1）；每次用它命中時，由你決定它造成的是原本的傷害類型，還是光耀傷害。
 
-        這把武器還會發出半徑 20 呎的明亮光照，並再往外 20 呎發出微光光照。
+        這把武器還會照亮周圍，半徑 20 呎內為明亮光照，再往外 20 呎為微光。
 
         你可以提早結束這個效果（不需要動作）。如果你沒有攜帶這把武器，這個效果也會結束。
     - level: 7

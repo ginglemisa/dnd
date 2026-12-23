@@ -14,11 +14,17 @@ upcast: true
 site:
   trigger: 在你以近戰武器或徒手打擊命中目標後立即施放
   outcomes:
-    - { kind: damage, formula: 2d8, upcastDice: 1d8, damageType: radiant, autoOnCast: true, context: 觸發本法術的命中額外傷害；特定目標額外 1d8 依術文手動處理 }
+    - kind: damage
+      formula: 2d8
+      upcastDice: 1d8
+      damageType: radiant
+      autoOnCast: true
+      onHit: { fiendOrUndeadDice: 1d8 }
+      context: 觸發本法術的攻擊額外造成的傷害
   body: |-
-    - 目標從該次攻擊額外受到2d8光耀傷害
-    - 若目標是邪魔或不死生物，傷害再增加1d8
-    - 升環施法：每比1環高一環，傷害增加1d8
+    - 該次攻擊對命中的目標額外造成 2d8 光耀傷害
+    - 若目標是邪魔或不死生物，傷害再增加 1d8
+    - 升環施法：每比 1 環高一環，傷害增加 1d8
 srd:
   trigger: 你在以近戰武器或徒手打擊命中目標後立即採取
   body: |-

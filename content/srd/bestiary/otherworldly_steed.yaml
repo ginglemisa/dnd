@@ -6,7 +6,10 @@ name: 異界坐騎
 nameEn: Otherworldly Steed
 self: 坐騎
 source: srd
-summon: { spell: find-steed, flyFrom: 4 }
+summon:
+  spell: find-steed
+  flyFrom: 4
+  typeDamage: { celestial: radiant, fey: psychic, fiend: necrotic }
 size: large
 type: [ celestial, fey, fiend ]
 alignment: neutral
@@ -25,21 +28,21 @@ traits:
 actions:
   - id: otherworldly-slam
     name: 異界撞擊
-    text: _近戰攻擊檢定：_ {cast:attack}，觸及5呎。_命中：_ {cast:1d8+level} 的光耀（天界生物）、心靈（精類）或黯蝕（邪魔）傷害。
+    text: _近戰攻擊檢定：_ {cast:attack}，觸及5呎。_命中：_ {cast:1d8+level} 的{cast:type-damage}傷害。
 
 bonusActions:
   - id: fell-glare
     name: 兇惡凝視
     uses: { rest: long }
-    requires: 僅限邪魔
+    onlyType: fiend
     text: _感知豁免：_ {cast:dc}，目標為{self}看得見、60呎內的一個生物。_失敗：_ 目標陷入{cond:frightened}狀態，直到你下個回合結束。
   - id: fey-step
     name: 精類步
     uses: { rest: long }
-    requires: 僅限精類
+    onlyType: fey
     text: "{self}連同其騎乘者傳送到距離自己最遠60呎、由你選擇的一個未被佔據的空間。"
   - id: healing-touch
     name: 治癒之觸
     uses: { rest: long }
-    requires: 僅限天界生物
+    onlyType: celestial
     text: "{self}5呎內的一個生物回復 {cast:2d8+level} 點生命值。"
