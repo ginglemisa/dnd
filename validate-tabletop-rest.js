@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const http = require("node:http");
-const { chromium } = require("playwright");
+const { chromium, webkit } = require("playwright");
 require("./tools/regression-legal-notice");
 const { reloadAsOwner, gotoWorkspaceSheet } = require("./tools/regression-workspace");
 
@@ -316,6 +316,209 @@ async function verifyStateChoices(browser, url) {
   } finally { await page.close(); }
 }
 
+async function verifyLandRecovery(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  try {
+    await gotoWorkspaceSheet(page, url);
+    await page.evaluate(async () => {
+      window.onboardingTour?.finish?.();
+      await applyStateObject({ class: "warlock", level: "5", subclass: "fiend", race: "human", background: "soldier",
+        wis: "18", cha: "14", con: "12", hp: "40", "spellcasting-ability": "cha",
+        __multiclass: { enabled: true, classes: [{ classId: "druid", level: 10, subclassId: "land",
+          options: { values: { "druid-land": "arid", "mc-spellcasting-ability": "wis" }, lists: {} } }] },
+        __spellManagement: { version: 2, manual: false, entries: [] }, __spellSlotsUsed: { 3: 1 }, __pactSlotsUsed: 1 });
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("resources");
+    });
+    await page.locator("#tabletop-resource-tab-rest").click();
+    const dialog = page.getByRole("dialog");
+    await page.locator('[data-rest="shortRest"]').click();
+    assert.equal(await dialog.getByLabel("3 環法術位 1", { exact: true }).count(), 1, "契約法術位隨短休恢復，不列入自然恢復");
+    assert.equal(await dialog.getByLabel("兼職德魯伊的大地結社地貌").count(), 0);
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => {
+      const check = (value, message) => { if (!value) throw new Error(message); };
+      const rest = (kind, selection) => TabletopMode.commitRest(kind, selection, TabletopMode.getRestContext().token);
+      const entries = () => SpellManagement.getEntries({ availableOnly: true });
+      const free = entry => TabletopMode.getSpellCastOptions(entry).methods.find(method => method.id === "free");
+      const fireballs = entries().filter(entry => entry.spellId === "fireball");
+      const druid = fireballs.find(entry => entry.spellClass === "druid");
+      const warlock = fireballs.find(entry => entry.spellClass === "warlock");
+      check(druid?.sourceKey === "subclass-druid-大地結社・旱地-3-fireball-3" && warlock && !free(warlock), "兩個子職保留各自的火球術來源");
+      const old = { ...druid, freeUseControls: getSpellFreeUseControls(druid) };
+      const cost = { method: "free", resourceId: free(druid)?.resourceId };
+      check(TabletopMode.commitSpellCastResource(druid, cost).ok, "可用自然恢復施放德魯伊的火球術");
+      check(!free(entries().find(entry => entry.spellId === "blur")), "同地貌的法術共用免費次數");
+      const key = "druid-natural-recovery-spell-slots";
+      const recover = id => rest("shortRest", { recovery: { [key]: [id] } });
+      check(!recover("pactslot-1").ok && document.getElementById("pactslot-1").checked && !TabletopMode.getBuiltInResourceSpent(key),
+        "誤選契約法術位不完成短休或消耗自然恢復");
+      check(recover("spellslot3-1").ok && TabletopMode.getBuiltInResourceSpent(key) === 1, "可用自然恢復補回一般法術位");
+      const saved = collectStateObject();
+      check(saved["druid-natural-recovery-used"] && !saved.__pactSlotsUsed && !saved.__spellSlotsUsed[3], "短休保留免費施法用量，兩種法術位各自恢復");
+      check(!collectShareState()["druid-natural-recovery-used"], "分享不帶免費施法用量");
+      const options = { "multiclass-druid-land-0": "polar" };
+      check(!rest("shortRest", { options }).ok && rest("longRest", { options }).ok, "只有長休能換地貌");
+      check(!free(old) && !TabletopMode.commitSpellCastResource(old, cost).ok, "舊地貌卡片不能使用新的免費次數");
+      check(free(entries().find(entry => entry.spellId === "fog-cloud")) && !TabletopMode.getBuiltInResourceSpent(key),
+        "長休恢復新地貌的免費施法與短休恢復額度");
+      check(getClassResistances("druid", 10).join() === "cold", "自然守護隨兼職地貌切換");
+    });
+    await page.locator('[data-rest="longRest"]').click();
+    const terrain = dialog.getByLabel("兼職德魯伊的大地結社地貌");
+    assert.equal(await terrain.inputValue(), "polar");
+    await terrain.selectOption("temperate");
+    await dialog.getByRole("button", { name: "完成長休", exact: true }).click();
+    assert.deepEqual(await page.evaluate(() => collectStateObject().__multiclass.classes[0].options.values),
+      { "druid-land": "temperate", "mc-spellcasting-ability": "wis" }, "長休只更新該筆兼職的地貌");
+    await page.evaluate(async () => {
+      const saved = { class: "druid", level: "6", race: "human", background: "soldier", con: "12", hp: "30" };
+      await applyStateObject({ ...saved, subclass: "land", "druid-natural-recovery-used": true });
+      const result = TabletopMode.commitRest("longRest", { options: { "druid-land": "polar" } }, TabletopMode.getRestContext().token);
+      if (!result.ok || document.getElementById("druid-natural-recovery-used").checked) throw new Error("原地貌空白也應在長休重設免費次數");
+      await applyStateObject({ ...saved, subclass: "user-sc-resttest", __spellSlotsUsed: { 1: 1 } });
+      if (TabletopMode.commitDruidOperation("recover", { slotIds: ["spellslot1-1"] }).ok
+        || !document.getElementById("spellslot1-1").checked) throw new Error("子職暫缺時不可使用大地結社的自然恢復");
+    });
+  } finally { await page.close(); }
+}
+
+async function verifyChampion(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 320, height: 740 } });
+  const errors = [];
+  page.on("pageerror", error => errors.push(String(error)));
+  try {
+    await gotoWorkspaceSheet(page, url);
+    const setup = (level, hp, extra = {}) => page.evaluate(async state => {
+      window.onboardingTour?.finish?.();
+      await applyStateObject(state);
+      TabletopMode.applyState({});
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("overview");
+      DiceRoller.setEnabled(true);
+    }, { class: "fighter", level: String(level), subclass: "champion", race: "human", background: "soldier",
+      "auto-calculate-key-stats-toggle": false, "hp-display": "40", con: "14", hp: String(hp), "heroic-inspiration": false, ...extra });
+    const button = name => page.getByRole("button", { name, exact: true });
+    const hero = button("獲得英雄激勵");
+    const rally = button("英勇重振");
+    const hp = () => page.locator("#hp").inputValue();
+    await setup(9, 10);
+    assert.equal(await hero.count(), 0);
+    await setup(10, 10);
+    await hero.click();
+    assert.equal(await page.locator("#heroic-inspiration").isChecked(), true);
+    await hero.waitFor({ state: "hidden" });
+    assert.deepEqual(await page.evaluate(() => [collectStateObject()["heroic-inspiration"], Object.hasOwn(collectShareState(), "heroic-inspiration")]),
+      [true, false], "戰場英雄沿用角色英雄激勵，分享不帶入");
+    await page.locator("#tabletop-tab-resources").click();
+    await page.locator("#tabletop-resource-tab-rest").click();
+    const mirror = page.locator("#tabletop-rest-resources .tabletop-resource-inline-checks input");
+    assert.ok(await mirror.isChecked());
+    await mirror.uncheck();
+    await page.locator("#tabletop-tab-overview").click();
+    await hero.waitFor();
+
+    await setup(18, 21, { "hp-display": "41" });
+    assert.equal(await rally.count(), 0, "超過最大 HP 一半不能重振");
+    await setup(18, 20);
+    assert.equal(await hp(), "20", "載入角色不會自動結算回合開始");
+    await rally.click();
+    assert.match(await page.getByRole("alertdialog").innerText(), /HP 20 → 27/u);
+    await page.keyboard.press("Escape");
+    assert.equal(await hp(), "20");
+    await rally.click();
+    await button("恢復 HP").click();
+    assert.equal(await hp(), "27");
+    assert.equal(await rally.count(), 0);
+    await setup(18, 1, { "hp-display": "5" });
+    await rally.click();
+    await button("恢復 HP").click();
+    assert.equal(await hp(), "5", "英勇重振不超過最大 HP");
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const multiclass = level => setup(1, 0, { class: "wizard", subclass: "", int: "16",
+      __multiclass: { enabled: true, classes: [{ classId: "fighter", level, subclassId: "champion" }] } });
+    const roll = page.locator("#tabletop-death-title .tabletop-death-roll");
+    await multiclass(17);
+    assert.equal(await page.evaluate(() => TabletopMode.recordDeathSaveRoll(19).evaluation.outcome), "success", "看戰士等級");
+    await multiclass(18);
+    assert.equal(await rally.count(), 0, "0 HP 不會重振");
+    assert.match(await page.locator("#tabletop-death-saves .tabletop-field-help").first().innerText(), /原骰 18 至 20.*有優勢.*屹立不倒/u);
+    assert.equal(await page.evaluate(() => TabletopMode.logic.evaluateDeathSaveRoll(17, { defyDeath: true, bonus: 3 }).outcome),
+      "success", "加值後 20 不算原骰 18 至 20");
+    assert.equal(await page.evaluate(() => combineRollModes(getContentAdvantages({ classes: getCharacterClassEntries() }),
+      { 死亡豁免: ["測試劣勢"] }).deathSave), undefined, "抗拒死亡優勢可抵銷");
+    const history = () => page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1") || "[]"));
+    const before = await history();
+    await roll.click();
+    await page.keyboard.press("Escape");
+    assert.deepEqual(await history(), before);
+    assert.equal(await hp(), "0");
+    await page.evaluate(() => {
+      const dice = [1, 18, 19, 2, 5, 1, 1, 10, 5, 5];
+      crypto.getRandomValues = values => { values[0] = dice.shift() - 1; return values; };
+    });
+    await roll.click();
+    await button("擲 2 顆取高").click();
+    const records = await history();
+    assert.equal(records.length, before.length + 1);
+    assert.deepEqual(records[0].values, [{ value: 1, sides: 20, dropped: true }, { value: 18, sides: 20 }]);
+    assert.equal(records[0].total, 18);
+    assert.equal(await hp(), "1");
+    await page.waitForFunction(() => document.getElementById("tabletop-live-status").textContent.includes("擲出 18（抗拒死亡）"));
+    await multiclass(18);
+    await roll.click();
+    await button("抵銷，擲 1 顆").click();
+    assert.deepEqual((await history())[0].values, [{ value: 19, sides: 20 }]);
+    assert.equal(await hp(), "1");
+    await multiclass(18);
+    const saves = () => page.evaluate(() => {
+      const state = TabletopMode.collectState();
+      return [state.deathSaveSuccesses, state.deathSaveFailures, state.builtInResourceUsage?.["fighter-indomitable"] || 0];
+    });
+    await roll.click();
+    await button("擲 2 顆取高").click();
+    await button("重擲第 1 顆（2）").click();
+    assert.deepEqual(await saves(), [1, 0, 1], "不屈重擲 2 得 1，保留 5，加戰士 18 級後成功，不回復 HP");
+    assert.equal(await hp(), "0");
+    await page.locator("#tabletop-undo").click();
+    assert.deepEqual(await saves(), [0, 0, 0], "復原同時還原死亡豁免與不屈次數");
+    await roll.click();
+    await button("抵銷，擲 1 顆").click();
+    await button("保留失敗").click();
+    assert.deepEqual(await saves(), [0, 2, 0], "放棄不屈只記錄原骰 1 的兩次失敗");
+    await page.evaluate(() => TabletopMode.applyState({ exhaustionLevel: 1, deathSaveFailures: 2 }));
+    await roll.click();
+    await button("抵銷，擲 1 顆").click();
+    await button("重擲（10）").waitFor();
+    assert.deepEqual(await saves(), [0, 2, 0], "死亡豁免含力竭減值，等決定是否重擲後才記錄第三敗");
+    await button("保留失敗").click();
+    assert.equal(await page.evaluate(() => TabletopMode.collectState().heroicSacrifice), true);
+
+    // 同一份不屈資源也能用於兼職的體質豁免。傷害尚未確認前不扣次，復原一併回復兩種用量。
+    await setup(11, 5, { class: "barbarian", subclass: "berserker", "save-con": "+5",
+      __multiclass: { enabled: true, classes: [{ classId: "fighter", level: 9, subclassId: "champion" }] } });
+    await page.evaluate(() => TabletopMode.applyState({ activeStates: [{ id: "barbarian-rage" }] }));
+    const rageUses = () => page.evaluate(() => TabletopMode.getBuiltInResourceSpent("barbarian-relentless-rage"));
+    for (const cancel of [true, false]) {
+      const pending = page.evaluate(() => TabletopMode.applyLifeOperation("damage", 6));
+      await button("不屈 · 失敗後重擲 +9").click();
+      await button("確認失敗，重擲").click();
+      assert.deepEqual(await saves(), [0, 0, 0]);
+      await button(cancel ? "取消本次受傷" : "確認成功（HP 改為 22）").click();
+      await pending;
+      assert.deepEqual(await saves(), [0, 0, cancel ? 0 : 1]);
+      assert.equal(await rageUses(), cancel ? 0 : 1);
+      assert.equal(await hp(), cancel ? "5" : "22");
+    }
+    await page.locator("#tabletop-undo").click();
+    assert.deepEqual(await saves(), [0, 0, 0]);
+    assert.equal(await rageUses(), 0);
+    assert.equal(await hp(), "5");
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+}
+
 async function main() {
   const server = http.createServer((req, res) => {
     const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
@@ -330,11 +533,15 @@ async function main() {
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   let browser;
   try {
-    browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
+    browser = process.argv.includes("--webkit") ? await webkit.launch({ headless: true })
+      : await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
+    await verifyChampion(browser, url);
+    if (process.argv.includes("--champion-only")) return;
     await verifyPrivateFeatNames(browser, url);
     await verifyBuiltInLongRestChoice(browser, url);
     await verifyStateChoices(browser, url);
+    await verifyLandRecovery(browser, url);
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
     const errors = [];
@@ -543,7 +750,16 @@ async function main() {
       check(document.getElementById("ranger-hunters-prey-horde-breaker").checked
         && document.getElementById("ranger-defensive-tactics-multiattack-defense").checked, "rest preserves hunter choices");
       check(JSON.stringify(SpellManagement.getEntries().map(entry => entry.spellId)) === JSON.stringify(prepared), "rest preserves prepared spell selections");
-      check(context().optionGroups.length === 2, "both hunter choices available at level eight");
+      const mastery1 = "ranger-weapon-mastery-pick-1";
+      const mastery2 = "ranger-weapon-mastery-pick-2";
+      const masteryValues = () => [mastery1, mastery2].map(id => document.getElementById(id).value).join("/");
+      check(context().optionGroups.filter(group => group.when === "either").length === 2, "both hunter choices available at level eight");
+      check(context().optionGroups.filter(group => group.mastery && group.when === "longRest").length === 2, "遊俠長休開放兩格武器精通");
+      check(rest("longRest", { options: { [mastery1]: "長弓", [mastery2]: "短劍" } }).ok && masteryValues() === "長弓/短劍", "遊俠長休可同時重選兩種精通");
+      check(!rest("shortRest", { options: { [mastery1]: "彎刀" } }).ok && masteryValues() === "長弓/短劍", "短休不能更換精通");
+      check(!rest("longRest", { options: { [mastery1]: "短劍" } }).ok && masteryValues() === "長弓/短劍", "拒絕與保留欄位重複的武器");
+      check(!rest("longRest", { options: { [mastery1]: "彎刀", [mastery2]: "彎刀" } }).ok && masteryValues() === "長弓/短劍", "拒絕兩格改選同一種武器");
+      check(rest("longRest", { options: { [mastery1]: "短劍", [mastery2]: "長弓" } }).ok && masteryValues() === "短劍/長弓", "精通以改選後的組合核對，不限欄位順序");
       check(rest("shortRest", { options: { "ranger-hunters-prey": ["ranger-hunters-prey-colossus-slayer"],
         "ranger-defensive-tactics": ["ranger-defensive-tactics-escape-the-horde"] } }).ok, "short rest can replace hunter choices");
       check(document.getElementById("ranger-hunters-prey-colossus-slayer").checked
@@ -557,7 +773,7 @@ async function main() {
       document.getElementById("ranger-defensive-tactics-escape-the-horde").checked = false;
       check(!TabletopMode.commitRest("longRest", {}, staleChoice).ok, "canonical choice changes invalidate open rest");
       prepare("ranger", 3);
-      check(context().optionGroups.length === 1 && context().optionGroups[0].key === "ranger-hunters-prey", "defensive tactics gated by level");
+      check(context().optionGroups.filter(group => !group.mastery).map(group => group.key).join() === "ranger-hunters-prey", "defensive tactics gated by level");
       prepare("fighter", 8, "elf"); field("elf-lineage", "high_elf");
       const oldCantrip = document.getElementById("high-elf-cantrip").value;
       check(!rest("shortRest", { options: { "high-elf-cantrip": "mage-hand" } }).ok
@@ -954,6 +1170,7 @@ async function main() {
     ] }));
     await page.locator('[data-rest="shortRest"]').click();
     assert.doesNotMatch(await dialog.innerText(), /斬殺者與破陣者之間改選|衝出重圍與多重防禦之間改選/u);
+    assert.equal(await dialog.getByLabel("遊俠武器精通 1").count(), 0);
     for (const name of ["斬殺者", "破陣者", "衝出重圍", "多重防禦"]) {
       assert.equal(await dialog.getByLabel(name, { exact: true }).count(), 1, "each hunter option remains available");
     }
@@ -974,10 +1191,20 @@ async function main() {
     await dialog.getByRole("button", { name: "結束", exact: true }).click();
     await page.waitForFunction(() => restCompletionNotices.length === 1);
     assert.equal(await page.evaluate(() => restCompletionNotices[0].dialogOpen), false, "finish shows completion only after closing");
+    const mastery = dialog.getByLabel("遊俠武器精通 1");
+    const oldMastery = await page.inputValue("#ranger-weapon-mastery-pick-1");
     await page.locator('[data-rest="longRest"]').click();
+    await mastery.selectOption("彎刀");
+    assert.equal(await dialog.getByLabel("遊俠武器精通 2").locator('option[value="彎刀"]').isDisabled(), true);
+    await page.keyboard.press("Escape");
+    assert.equal(await page.inputValue("#ranger-weapon-mastery-pick-1"), oldMastery, "取消長休保留原精通");
+    await page.locator('[data-rest="longRest"]').click();
+    await mastery.selectOption("彎刀");
+    await dialog.getByLabel("遊俠武器精通 2").selectOption("長劍");
     await dialog.getByLabel("多重防禦", { exact: true }).check();
     await dialog.getByRole("button", { name: "完成長休", exact: true }).click();
     assert.equal(await page.locator("#ranger-defensive-tactics-multiattack-defense").isChecked(), true, "long rest also replaces hunter selection");
+    assert.deepEqual(await page.evaluate(() => [...getSelectedWeaponMasteries()]), ["彎刀", "長劍"]);
     await page.getByText("完成長休，獲得英雄激勵。", { exact: true }).waitFor();
     await page.locator('[data-rest="shortRest"]').click();
     await dialog.getByRole("button", { name: "完成短休", exact: true }).click();

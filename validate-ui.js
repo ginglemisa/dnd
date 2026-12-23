@@ -1417,6 +1417,16 @@ async function verifyPdf(page, fieldsOnly) {
     const chosen = buildPdfFieldPayload(state, { spellCastingRows: [{ racial: true, ability: "cha", attack: "+3", saveDc: "11", modifier: "+1" }] });
     return [pending["sp-name-1"], pending.toHit1 || "", chosen.spell_cast_attri1, chosen.toHit1];
   }), ["火焰箭", "", "體質／魅力", "+3"], "未選血統屬性不套用體質命中，選定後使用血統的命中");
+  assert.deepEqual(await page.evaluate(() => {
+    const state = { class: "cleric", level: "7", wis: "16", "cleric-blessed-strikes-potent-spellcasting": true,
+      "spell-save-dc": "16", __multiclass: { enabled: true, classes: [{ classId: "bard", level: 6, subclassId: "lore" }] } };
+    const spellCastingRows = [{ classId: "bard", ability: "cha", modifier: "+2", saveDc: "15", attack: "+7" }];
+    return ["cleric", "bard", ""].map(spellClass => {
+      const entry = { spellId: "sacred-flame", spellClass, spellSource: spellClass ? "class" : "granted" };
+      const payload = buildPdfFieldPayload({ ...state, __spellManagement: { version: 2, manual: false, entries: [entry] } }, { spellCastingRows });
+      return [payload.toHit1, payload.dmg_type_1];
+    });
+  }), [["DC16", "3d8+3 光耀"], ["DC15", "3d8 光耀"], ["DC16", "3d8 光耀"]], "PDF 的聖火術依來源採用 DC，只有牧師戲法套用強力施法");
   // 屬性格寫匯出選項帶來的有效值（魔法物品），力量需求降速也用它；沒有帶時寫存檔的原值。
   assert.deepEqual(await page.evaluate(() => {
     const state = { class: "fighter", level: "1", race: "human", str: "10", con: "12", armor: "鎖子甲", "speed-input": "30" };
@@ -1830,6 +1840,9 @@ async function verifyPdf(page, fieldsOnly) {
     for (const [state, languages, classLine] of [
       [{ class: "rogue", level: "1", language1: "elvish", "language-extra-2": "common-sign" }, "通用語、精靈語、盜賊黑話、通用手語", "盜賊黑話、通用手語"],
       [{ class: "ranger", level: "2", "language-extra-1": "elvish", "language-extra-2": "giant" }, "通用語、精靈語、巨人語", "精靈語、巨人語"],
+      [{ class: "rogue", level: "1", "language-extra-1": "elvish", "language-extra-2": "giant",
+        __multiclass: { enabled: true, classes: [{ classId: "ranger", level: 2, options: { values: { "language-extra-2": "common-sign" } } },
+          { classId: "druid", level: 1 }] } }, "通用語、盜賊黑話、巨人語、精靈語、通用手語、德魯伊語", "精靈語、通用手語"],
       [{ class: "ranger", level: "1", "language-extra-1": "elvish" }, "通用語", null]
     ]) {
       const official = buildPdfFieldPayload(state, { sheetTemplate: "official" });
@@ -5963,6 +5976,69 @@ async function verifyClassFeatureChoicePrompt(browser, url) {
   console.log("Class option completion: all 12 classes' improvements (including fighter level 6), earlier missing levels, live choices, nested feat lookup, dismissal, manual management, per-character preference, new card, share and narrow layout passed.");
 }
 
+async function verifyBardMagicalDiscoveries(browser, url) {
+  const page = await newUiPage(browser, { reducedMotion: "reduce" });
+  const choices = [{ classValue: "wizard", ring: "5", spellId: "cone-of-cold" },
+    { classValue: "cleric", ring: "cantrips", spellId: "guidance" }];
+  const base = { class: "bard", level: "9", __bardMagicalDiscoverySelection: choices,
+    __spellManagement: { version: 2, manual: false, entries: [] } };
+  const apply = extra => page.evaluate(data => applyStateObject(data), { ...base, ...extra });
+  const restore = extra => page.evaluate(extra => applyStateObject({ ...collectStateObject(), ...extra }), extra);
+  const check = async (slots, missing, saved = choices) => {
+    const current = await page.evaluate(() => ({
+      saved: collectStateObject().__bardMagicalDiscoverySelection,
+      granted: SpellManagement.getEntries({ availableOnly: true }).filter(entry => entry.sourceKey?.startsWith("class-bard-magical-discovery-"))
+        .map(entry => [entry.sourceKey, entry.spellClass, entry.spellId]),
+      missing: getClassFeatureChoiceIssues().some(issue => issue.selector === "#bard-magical-discoveries")
+    }));
+    assert.deepEqual(current, { saved, missing, granted: slots.map(slot =>
+      [`class-bard-magical-discovery-${slot}`, "bard", saved[slot - 1].spellId]) });
+  };
+  try {
+    await gotoWorkspaceSheet(page, url);
+    await apply({});
+    await check([1, 2], false);
+    await restore({ level: "8" });
+    await check([2], true);
+    assert.equal(await page.locator('#bard-magical-discovery-1-ring option[value="5"]').isDisabled(), true);
+    await restore({ level: "9" });
+    await check([1, 2], false);
+    await restore({ subclass: "user-sc-gone0000" });
+    await check([], false);
+    await restore({ subclass: "lore" });
+    await check([1, 2], false);
+    await page.evaluate(data => applyWorkspaceCharacterWithLibrary({ ...data, __userContent: { version: 1, feats: [], subclasses: [{
+      id: "user-sc-altbard0", class: "bard", name: "測試學院", shortName: "測試", featureSeq: 1,
+      features: [{ n: 1, level: 3, name: "測試特性", text: "測試用。" }]
+    }] } }), base);
+    for (const id of ["user-sc-altbard0", "lore"]) {
+      await page.locator("#subclass").evaluate((select, value) => {
+        select.value = value;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      }, id);
+      await check(id === "lore" ? [1, 2] : [], false);
+    }
+    // 共用法術位已到 5 環，仍依兼職吟遊詩人自己的環階選擇。
+    await apply({ class: "cleric", level: "3", __multiclass: { enabled: true,
+      classes: [{ classId: "bard", level: 6, subclassId: "lore" }] } });
+    await check([2], true);
+    const unavailable = ["custom-spell-gone0000", "missing-test-spell"].map(spellId => ({ classValue: "wizard", ring: "1", spellId }));
+    await apply({ __bardMagicalDiscoverySelection: unavailable });
+    await check([], true, unavailable);
+    const duplicate = [choices[1], { ...choices[1], classValue: "druid" }];
+    await apply({ __bardMagicalDiscoverySelection: duplicate });
+    await check([1], true, duplicate);
+    const second = page.locator("#bard-magical-discovery-2-spell");
+    await second.evaluate(select => { select.value = ""; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    assert.equal(await second.locator('option[value="guidance"]').isDisabled(), true);
+    await page.locator("#bard-magical-discovery-1-spell").evaluate(select => {
+      select.value = ""; select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    assert.equal(await second.locator('option[value="guidance"]').isDisabled(), false);
+    console.log("魔法發現的子職、兼職環階、暫缺法術、重複選擇與存讀檢查通過。");
+  } finally { await page.close(); }
+}
+
 async function verifyClassFeatureSupplementalChoices(browser, url) {
   const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
   const modal = page.locator("#class-feature-choices-modal");
@@ -8197,16 +8273,38 @@ function createSubclassFixture() {
   return renderPrivateData(classes);
 }
 
-// 職業按鈕的 append 只接目前子職有的能力：盜賊偷襲接妙手「神出鬼沒」、武僧聚氣凝神接散打「散打技巧」，換成別的子職時不接。
-async function verifySubclassAppend(browser, url) {
+// 讓合成子職也走 YAML 載入與跨檔檢查，驗證子職可指定主職按鈕，不必改主職檔案。
+function createSubclassAppendFixture(sneakKey) {
+  const { CONTENT_DIR } = require("./tools/content/yaml");
   const { loadContent } = require("./tools/class-content/load");
   const { renderPrivateData } = require("./tools/class-content/site-data");
-  const { classes } = loadContent({ packs: ["srd"] });
-  for (const [className, id] of [["rogue", "rogue-test-feature"], ["monk", "monk-test-feature"]]) {
-    classes.get(className).subclasses.push({ id: "test", class: className, name: "測試子職", shortName: "測試", pack: "test", file: "test",
-      features: [{ id, level: 3, name: "測試能力", text: "測試。\n" }] });
+  const pack = fs.mkdtempSync(path.join(CONTENT_DIR, "test-append-"));
+  const dir = path.join(pack, "subclasses");
+  const file = path.join(dir, "rogue-test.yaml");
+  const read = key => {
+    fs.writeFileSync(file, JSON.stringify({ id: "test", class: "rogue", name: "測試子職", shortName: "測試",
+      features: [{ id: "rogue-test-feature", level: 10, name: "測試能力", text: "測試。", tabletop: "附加效果。",
+        grants: { weapons: ["martial"], armor: ["heavy"] }, appendTo: [key] }] }));
+    return loadContent({ packs: ["srd", path.basename(pack)] });
+  };
+  try {
+    fs.mkdirSync(dir);
+    assert.throws(() => read("missing-key"), /appendTo.*missing-key/u);
+    const { classes } = read(sneakKey);
+    classes.get("monk").subclasses.push({ id: "test", class: "monk", name: "測試子職", shortName: "測試", pack: "test", file: "test",
+      features: [{ id: "monk-test-feature", level: 3, name: "測試能力", text: "測試。\n" }] });
+    return renderPrivateData(classes);
+  } finally {
+    fs.rmSync(file, { force: true });
+    fs.rmdirSync(dir);
+    fs.rmdirSync(pack);
   }
-  const fixture = renderPrivateData(classes);
+}
+
+// 職業按鈕的 append 只接目前子職有的能力，從子職指定的 appendTo 也要按等級顯示。
+async function verifySubclassAppend(browser, url) {
+  const sneak = ["action", "dynamic-action-rogue-curated-sneak-attack"];
+  const fixture = createSubclassAppendFixture(sneak[1]);
   const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 } });
   await page.route("**/class-content.private.generated.js*", route => route.fulfill({ contentType: "text/javascript; charset=utf-8", body: fixture }));
   const description = (mode, key) => page.evaluate(([mode, key]) => ActionPanel.getTabletopOptions(mode).find(option => option.key === key)?.description || "", [mode, key]);
@@ -8220,13 +8318,32 @@ async function verifySubclassAppend(browser, url) {
     await page.waitForFunction(() => window.SpellManagement && window.TabletopMode && window.ActionPanel);
     await page.evaluate(() => { document.getElementById("legal-close-btn")?.click(); window.onboardingTour?.finish?.(); });
     await page.evaluate(() => applyStateObject({ class: "rogue", level: "9", background: "soldier", race: "human" }));
-    const sneak = ["action", "dynamic-action-rogue-curated-sneak-attack"];
+    const training = () => page.evaluate(() => [
+      getWeaponCategoryProficiencies().has("martial"), getArmorTrainingProficiencies().has("重甲")
+    ]);
     assert.match(await description(...sneak), /伏擊/u, "the Thief's Supreme Sneak joins Sneak Attack");
     await choose("subclass", "test");
     assert.doesNotMatch(await description(...sneak), /伏擊/u, "another rogue subclass never gets Supreme Sneak");
     assert.match(await description(...sneak), /靈巧打擊/u, "class features still join Sneak Attack");
+    assert.doesNotMatch(await description(...sneak), /附加效果/u);
+    assert.deepEqual(await training(), [false, false]);
+    await choose("level", "10");
+    assert.match(await description(...sneak), /附加效果/u);
+    assert.deepEqual(await training(), [true, true]);
+    await page.addScriptTag({ url: "/pdf-field-map.js" });
+    const pdfTraining = subclass => page.evaluate(subclass => {
+      const payload = buildPdfFieldPayload({ class: "rogue", level: "10", subclass });
+      return [payload.weaponsProficiency1, payload.chk_heavy1];
+    }, subclass);
+    const trained = await pdfTraining("test");
+    const regular = await pdfTraining("thief");
+    assert.deepEqual(trained, [regular[0] + "和軍用武器", true]);
+    assert.equal(regular[1], false);
     await choose("subclass", "thief");
     assert.match(await description(...sneak), /伏擊/u, "switching back restores Supreme Sneak");
+    assert.doesNotMatch(await description(...sneak), /附加效果/u);
+    assert.deepEqual(await training(), [false, false]);
+    assert.deepEqual(await pdfTraining("test"), trained, "PDF 讀取傳入角色的子職，不沿用畫面上的子職");
     await page.evaluate(() => applyStateObject({ class: "monk", level: "10", background: "soldier", race: "human" }));
     const focus = ["bonus", "dynamic-bonus-monk-curated-focused-aim"];
     assert.match(await description(...focus), /散打技巧/u, "Open Hand Technique joins Monk's Focus");
@@ -8278,8 +8395,10 @@ async function verifySubclassSelection(browser, url) {
     assert.equal((await single.evaluate(() => collectStateObject())).subclass, "life");
     assert.ok(current.spells.includes("subclass-cleric-生命領域-1-bless-0"), "subclass spells keep their saved source keys");
     await single.evaluate(blank => applyStateObject({ ...blank, class: "paladin", level: "3" }), blank);
-    assert.doesNotMatch(await single.locator('#classFeatures [data-feature-id="paladin-subclass"]').textContent(), /常見信條/u);
-    assert.match(await single.locator('#classFeatures [data-subclass="devotion"]').first().textContent(), /常見信條/u);
+    assert.doesNotMatch(await single.locator('#classFeatures [data-feature-id="paladin-subclass"]').textContent(), /信條|言出必行/u);
+    const tenets = single.locator('#classFeatures [data-subclass="devotion"]').first();
+    assert.match(await tenets.textContent(), /信條.*言出必行.*保護弱者.*表率/su);
+    assert.equal(await tenets.locator("li").count(), 3);
   } finally { await single.close(); }
 
   const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 } });
@@ -9176,9 +9295,22 @@ async function verifyClassPicks(browser, url) {
     assert.deepEqual(refreshed, { retained: true, updated: true }, "unchanged mastery lists retain options and stale labels refresh");
     assert.deepEqual(await slots(page), current, "refreshing choices retains hidden values and duplicate exclusions");
 
+    // 降級後可以選隱藏格的武器，升回原等級時保留兩格並提醒後一格。
+    await choose(page, "fighter-weapon-mastery-pick-1", "戰錘");
+    assert.ok(!(await issues(page)).some(message => message.includes("武器精通")));
+    await page.locator("#level").selectOption("4");
+    assert.deepEqual((await slots(page)).slice(0, 4).map(slot => slot.value), ["戰錘", "巨劍", "長弓", "戰錘"]);
+    const masteryConflicts = () => page.evaluate(() => getClassFeatureChoiceIssues()
+      .filter(issue => issue.message.includes("武器精通") && issue.message.includes("重複"))
+      .map(issue => [issue.message, issue.focusSelector]));
+    assert.deepEqual(await masteryConflicts(), [["戰士武器精通「戰錘」和其他精通重複，請改選。", "#fighter-weapon-mastery-pick-4"]]);
+    await choose(page, "fighter-weapon-mastery-pick-1", "長劍");
+    assert.deepEqual(await masteryConflicts(), []);
+    await page.locator("#level").selectOption("1");
+
     // Autosave, JSON with the class after the selects, and share restore the choices.
     await page.evaluate(() => saveAllFields());
-    await page.reload();
+    await reloadAsOwner(page);
     await page.waitForFunction(() => window.SpellManagement && window.TabletopMode && window.WorkspaceCharacters?.getActive() &&
       document.getElementById("alignment")?.dataset.autosaveBound === "true");
     assert.deepEqual((await slots(page)).map(slot => slot.value), ["長劍", "巨劍", "長弓", "戰錘", "", ""], "autosave restores masteries");
@@ -9278,7 +9410,149 @@ async function verifyClassPicks(browser, url) {
     messages = await issues(page);
     assert.ok(messages.includes("遊俠專精尚未選完（0/1）。") && messages.includes("遊俠額外語言尚未選擇。"), "ranger reminders start at level 2");
     assert.deepEqual((await pdfLanguageMessages()).filter(message => message.includes("額外語言")), ["遊俠額外語言尚未選擇。"], "the PDF precheck does not repeat the ranger language reminder");
-    console.log("Class picks: weapon mastery selects/options/badges, level visibility, autosave/JSON/share, expertise, base and extra language reminders passed.");
+    // 熟練探險家的兩種語言可從兩張表選，不套用自訂給予的限制。
+    await choose(page, "language-extra-1", "thieves-cant");
+    await choose(page, "language-extra-2", "druidic");
+    assert.ok(!(await issues(page)).some(message => message.includes("額外語言")));
+    assert.ok(!(await page.evaluate(() => getGrantLanguageOptions().some(option => ["thieves-cant", "druidic"].includes(option.value)))));
+    const languages = () => page.evaluate(() => getSheetLanguageEntries().map(entry => entry.value));
+    for (const [first, second] of [["ranger", "rogue"], ["rogue", "ranger"]]) {
+      const state = { ...blank, class: first, level: "2", language1: "", language2: "",
+        __multiclass: { enabled: true, classes: [{ classId: second, level: 2 }, { classId: "druid", level: 1 }] } };
+      const other = `multiclass-${second}-language-extra-2`;
+      await page.evaluate(state => applyStateObject(state), { ...state, "language-extra-1": "elvish", "language-extra-2": "giant" });
+      assert.deepEqual(await page.evaluate(other => ["language-extra-1", "language-extra-2", other].map(id => document.getElementById(id).value), other),
+        ["elvish", "", "giant"], "the legacy language shared by two controls belongs to the later writer");
+      assert.equal(await page.evaluate(() => {
+        const fields = [...document.querySelectorAll("#extra-language-container select")];
+        return fields.length === 5 && new Set(fields.map(select => select.id)).size === 5;
+      }), true);
+      await choose(page, "language-extra-1", "druidic");
+      assert.ok((await issues(page)).some(message => /遊俠額外語言.*德魯伊語.*重複/u.test(message)), "fixed languages take priority regardless of class order");
+      await choose(page, "language-extra-1", "elvish");
+      await choose(page, "language-extra-2", "dwarvish");
+      for (const value of ["", "common-sign"]) {
+        await page.evaluate(([id, value]) => {
+          const select = document.getElementById(id);
+          select.value = value;
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+        }, [other, value]);
+        const chosen = await languages();
+        for (const data of await page.evaluate(() => [collectStateObject(), JSON.parse(collectJsonExportText().text), collectShareState()])) {
+          assert.equal(data.__multiclass.classes[0].options.values["language-extra-2"], value);
+          assert.equal(data["language-extra-1"], "elvish");
+          assert.equal(data["language-extra-2"], "dwarvish");
+          await page.evaluate(data => { applyStateObject({ class: "wizard", level: "1" }); applyStateObject(data); }, data);
+          assert.deepEqual(await languages(), chosen, "each class retains its language even with an intentionally empty second choice");
+        }
+      }
+      const levelControl = first === "ranger" ? "level" : "multiclass-level-0";
+      const before = await languages();
+      for (const level of ["1", "2"]) {
+        await page.evaluate(([id, level]) => {
+          const select = document.getElementById(id);
+          select.value = level;
+          const event = new Event("change", { bubbles: true });
+          event.dndCharacterSelectionCommitted = true;
+          select.dispatchEvent(event);
+        }, [levelControl, level]);
+        if (level === "1") assert.deepEqual(await languages(), ["thieves-cant", first === "ranger" ? "common-sign" : "dwarvish", "druidic"]);
+      }
+      assert.deepEqual(await languages(), before, "changing ranger level preserves both classes' choices");
+    }
+    // 越野只看遊俠等級，重甲只取消 +10。荒野形態用野獸速度重算。野性知覺併入感官列。
+    const rangerStats = await page.evaluate(async blank => {
+      await BestiaryCatalog.load();
+      return [[5, ""], [6, "全身板甲"], [6, "鑲釘皮甲"], [17, ""], [18, ""]].map(([level, armor]) => {
+        applyStateObject({ ...blank, class: "druid", level: "2", armor, str: "16", dex: "16", wis: "16",
+          "auto-calculate-key-stats-toggle": true, __autoCalculatedChecks: true,
+          __multiclass: { enabled: true, classes: [{ classId: "ranger", level }] } });
+        const tip = getSpeedCalculationTip();
+        TabletopMode.setMode("tabletop");
+        TabletopMode.setPanel("overview");
+        const speed = document.getElementById("tabletop-speed");
+        const modes = speed.querySelector(".tabletop-speed-extra")?.textContent || "";
+        TabletopMode.setPanel("skills");
+        const sight = document.querySelector('#tabletop-panel-skills [aria-label^="感官："]')?.title || "";
+        let wolf = "";
+        if (level === 6 && armor === "鑲釘皮甲") {
+          const change = (op, data) => TabletopMode.commitDruidOperation(op, data, TabletopMode.getDruidContext().token);
+          change("known", { keys: ["wolf"] });
+          change("shape", { key: "wolf" });
+          TabletopMode.setPanel("overview");
+          wolf = speed.innerText.replace(/\s+/gu, " ");
+        }
+        TabletopMode.setMode("sheet");
+        return [tip.total.value, tip.sections?.[0]?.rows.map(row => row.value) || [], modes, sight, wolf];
+      });
+    }, blank);
+    assert.deepEqual(rangerStats, [
+      ["30 呎", [], "", "", ""],
+      ["30 呎", ["30 呎", "30 呎"], "游泳 30・攀爬 30", "", ""],
+      ["40 呎", ["40 呎", "40 呎"], "游泳 40・攀爬 40", "", "步行 50 呎 游泳 50 呎 攀爬 50 呎"],
+      ["40 呎", ["40 呎", "40 呎"], "游泳 40・攀爬 40", "", ""],
+      ["40 呎", ["40 呎", "40 呎"], "游泳 40・攀爬 40", "盲視：野性知覺（職業） 30 呎", ""]
+    ]);
+    // 分享只帶當前子職已取得的選項，暫缺子職的原始存檔不被清掉。
+    assert.deepEqual(await page.evaluate(blank => {
+      const values = { "ranger-hunters-prey-horde-breaker": true, "ranger-defensive-tactics-multiattack-defense": true };
+      return [[3, "hunter"], [7, "hunter"], [7, "user-sc-missing1"]].map(([level, subclassId]) => {
+        applyStateObject({ ...blank, class: "fighter", level: "1",
+          __multiclass: { enabled: true, classes: [{ classId: "ranger", level, subclassId, options: { values, lists: {} } }] } });
+        const kept = data => Object.keys(data.__multiclass.classes[0].options?.values || {}).filter(id => values[id]).length;
+        return [kept(collectStateObject()), kept(collectShareState())];
+      });
+    }, blank), [[2, 1], [2, 2], [2, 0]]);
+    // 兼職帶回重複值時，提醒指向後加入的職業，兩個職業都能改選且不能再挑另一職業的新值。
+    await page.evaluate(blank => applyStateObject({ ...blank, class: "fighter", level: "1",
+      "fighter-weapon-mastery-pick-1": "長劍", "fighter-weapon-mastery-pick-2": "巨劍", "fighter-weapon-mastery-pick-3": "短劍",
+      __multiclass: { enabled: true, classes: [{ classId: "rogue", level: 1, options: {
+        values: { "rogue-weapon-mastery-pick-1": "短弓", "rogue-weapon-mastery-pick-2": "短劍" }, lists: {}
+      } }] }
+    }), blank);
+    assert.deepEqual(await masteryConflicts(), [["盜賊武器精通「短劍」和其他精通重複，請改選。", "#rogue-weapon-mastery-pick-2"]]);
+    await choose(page, "rogue-weapon-mastery-pick-2", "匕首");
+    assert.deepEqual(await masteryConflicts(), []);
+    assert.deepEqual(await page.evaluate(() => [
+      document.querySelector('#fighter-weapon-mastery-pick-3 option[value="匕首"]').disabled,
+      document.querySelector('#rogue-weapon-mastery-pick-2 option[value="短劍"]').disabled
+    ]), [true, true], "active multiclass mastery selections exclude one another");
+
+    // 戰鬥風格特性讓角色的等級專長也能選內建戰鬥風格。移除兼職時保留選擇，暫停效果。
+    const wizard = { ...blank, race: "elf", class: "wizard", level: "4", str: "14", dex: "14", armor: "皮甲",
+      "auto-calculate-key-stats-toggle": true, __autoCalculatedChecks: true };
+    const fighter = { enabled: true, classes: [{ classId: "fighter", level: 1 }] };
+    const styleStatus = () => page.evaluate(() => {
+      const select = document.getElementById("derived-feat-wizard-level-4");
+      return [
+        select.value, collectStateObject()["feat-choice-wizard-level-4"],
+        Array.from(select.options).some(option => option.value === "箭術"),
+        hasSelectedFeat("防禦"), document.getElementById("ac-display").value,
+        document.getElementById(select.id + "-desc").textContent.includes("角色未達專長使用條件")
+      ];
+    });
+    await page.evaluate(data => applyStateObject(data), wizard);
+    assert.deepEqual(await styleStatus(), ["", "", false, false, "13", false]);
+    await page.evaluate(data => applyStateObject(data), { ...wizard, __multiclass: fighter });
+    await choose(page, "derived-feat-wizard-level-4", "防禦");
+    assert.deepEqual(await styleStatus(), ["防禦", "防禦", true, true, "14", false]);
+    await page.evaluate(() => {
+      const data = collectStateObject();
+      delete data.__multiclass;
+      applyStateObject(data);
+    });
+    assert.deepEqual(await styleStatus(), ["防禦", "防禦", false, false, "13", true]);
+    await page.evaluate(data => applyStateObject({ ...collectStateObject(), __multiclass: data }), fighter);
+    assert.deepEqual(await styleStatus(), ["防禦", "防禦", true, true, "14", false]);
+    await page.evaluate(blank => applyStateObject({ ...blank, class: "fighter", level: "19" }), blank);
+    assert.deepEqual(await page.evaluate(() => getFeatChoiceSpecs()
+      .filter(spec => spec.type === "level" && document.getElementById(getFeatChoiceId(spec.key)).querySelector('option[value="防禦"]'))
+      .map(spec => spec.level)), [4, 6, 8, 12, 14, 16, 19]);
+    await choose(page, "feat-choice-fighting-style-fighter-2", "箭術");
+    await choose(page, "feat-choice-fighter-level-6", "箭術");
+    assert.deepEqual(await page.evaluate(() => getFeatUsageEntries().filter(entry => entry.value === "箭術")
+      .map(entry => [entry.spec.key, entry.usable])), [["fighting-style-fighter-2", true], ["fighter-level-6", false]]);
+    console.log("Class picks: weapon mastery, fighting style eligibility, level visibility, autosave/JSON/share, expertise, base and extra language reminders passed.");
   } finally { await page.close(); }
 }
 
@@ -10166,6 +10440,24 @@ async function verifyMulticlassC7Data(browser, url) {
       proficiencies: ["簡易武器和軍用武器", true, true, false, true, true],
       spells: ["魅力／魅力", "10", true]
     }, "the PDF writes every class; a single class stays as before");
+    assert.deepEqual(await page.evaluate(base => {
+      const sourceKey = "class-paladin-blessed-warrior-cantrip-1";
+      const spellId = "sacred-flame";
+      applyStateObject({ ...base, class: "cleric", level: "7", wis: "18", cha: "14", "spellcasting-ability": "wis",
+        "auto-calculate-key-stats-toggle": true, "cleric-blessed-strikes-potent-spellcasting": true,
+        __multiclass: { enabled: true, classes: [{ classId: "paladin", level: 2, subclassId: "",
+          options: { values: { "paladin-blessed-warrior": true, "mc-spellcasting-ability": "cha" } } }] },
+        __spellManagement: { version: 2, manual: false, classFeatureCantrips: { [sourceKey]: spellId },
+          entries: [{ spellId, spellSource: "class", sourceKey, spellClass: "cleric" }] } });
+      const entry = TabletopSpells.getSelectedSpellEntries().find(item => item.sourceKey === sourceKey);
+      const numbers = TabletopSpells.getResolutionCastNumbers(entry);
+      const damage = TabletopSpells.logic.buildRollEntries(entry, { method: "cantrip", effectiveLevel: 0 })[0].expression;
+      const state = collectStateObject({ includeDerivedSpellRows: true });
+      const payload = buildPdfFieldPayload(state, { spellCastingRows: getPdfSpellCastingRows() });
+      return [state.__spellManagement.classFeatureCantrips[sourceKey], entry.selectableSpellClass, entry.spellClass,
+        numbers.ability, numbers.saveDc, damage, payload.toHit1, payload.dmg_type_1];
+    }, base), ["sacred-flame", "cleric", "paladin", "cha", 14, "2d8", "DC14", "2d8 光耀"],
+    "舊存檔保留受祝福的勇者所選的聖火術，跑團與 PDF 均視為聖騎士法術，不套用牧師強力施法");
     assert.deepEqual(pageErrors, [], "no page errors");
     console.log("Multiclass C7: load/share use every class (druid forms, pact weapon, martial arts); PDF class, subclass, level, hit dice and feature blocks passed.");
   } finally { await page.close(); }
@@ -10710,8 +11002,11 @@ async function verifyShareReadonlyMode(browser, url) {
     assert.deepEqual(await page.evaluate(() => {
       const context = TabletopMode.getRestContext();
       const result = TabletopMode.commitRest("shortRest", { options: { "ranger-hunters-prey": ["ranger-hunters-prey-colossus-slayer"] } }, context.token);
-      return [context.optionGroups.length, result.ok, document.getElementById("ranger-hunters-prey-colossus-slayer").checked];
-    }), [2, true, true], "rest choices still work");
+      const options = context.optionGroups.map(({ key, when }) => [key, when]).sort();
+      return [options, result.ok, document.getElementById("ranger-hunters-prey-colossus-slayer").checked];
+    }), [[["ranger-defensive-tactics", "either"], ["ranger-hunters-prey", "either"],
+      ["ranger-weapon-mastery-pick-1", "longRest"], ["ranger-weapon-mastery-pick-2", "longRest"]], true, true],
+    "分享頁保留獵人短長休改選及兩格長休精通");
     await page.evaluate(() => { TabletopMode.setMode("sheet"); });
 
     await verifyShareMenuLayout(page);
@@ -20190,7 +20485,7 @@ async function verifyTabLock(browser, url) {
 
 async function main() {
   const sections = new Set(process.argv.slice(2));
-  for (const flag of sections) assert(["--class-reader-only", "--guides-only", "--appearance-only", "--dialogs-only", "--creatures-only", "--gestures-only", "--journal-only", "--pdf-only", "--pdf-fields-only", "--data-only", "--character-fields-only", "--character-safety-only", "--first-load-only", "--library-limits-only", "--work-names-only", "--user-items-only", "--fixed-bonuses-only", "--share-only", "--subclass-only", "--subclass-resources-only", "--multiclass-only", "--tab-lock-only", "--offline-cache-only", "--action-upgrades-only", "--hints-only"].includes(flag), `Unknown option: ${flag}`);
+  for (const flag of sections) assert(["--class-reader-only", "--class-picks-only", "--guides-only", "--appearance-only", "--dialogs-only", "--creatures-only", "--gestures-only", "--journal-only", "--pdf-only", "--pdf-fields-only", "--data-only", "--character-fields-only", "--character-safety-only", "--first-load-only", "--library-limits-only", "--work-names-only", "--user-items-only", "--fixed-bonuses-only", "--share-only", "--subclass-only", "--subclass-resources-only", "--multiclass-only", "--tab-lock-only", "--offline-cache-only", "--action-upgrades-only", "--hints-only"].includes(flag), `Unknown option: ${flag}`);
   assert(sections.size <= 1, "Choose at most one UI section");
   const all = sections.size === 0;
   const html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
@@ -20238,6 +20533,7 @@ async function main() {
     if (all || sections.has("--data-only") || sections.has("--share-only")) await verifyUserToggleStates(browser, url);
     if (all || sections.has("--data-only") || sections.has("--share-only")) await verifyToggleStateSavesAndShare(browser, url);
     // 角色表單、動態欄位與技能的針對性重跑，這些案例也全部包含在 --data-only。
+    if (sections.has("--class-picks-only")) await verifyClassPicks(browser, url);
     if (sections.has("--character-fields-only")) {
       await verifySaveFormat(browser, url);
       await verifyMulticlassProficienciesAndHp(browser, url);
@@ -20277,6 +20573,7 @@ async function main() {
       await verifyOptionLibraries(browser, url);
       await verifyUserItems(browser, url);
     }
+    if (all || sections.has("--class-reader-only") || sections.has("--dialogs-only")) await verifyBardMagicalDiscoveries(browser, url);
     if (sections.has("--class-reader-only")) {
       await verifyClassDescriptions(browser, url);
       await verifySubclassSelection(browser, url);

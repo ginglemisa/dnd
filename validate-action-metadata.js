@@ -11,7 +11,7 @@ const { loadUserContent } = require("./tools/user-content-scripts");
 const http = require("node:http");
 const { chromium, webkit } = require("playwright");
 require("./tools/regression-legal-notice");
-const { importQuickBuild } = require("./tools/regression-quick-build");
+const { importQuickBuild, seedQuickBuild } = require("./tools/regression-quick-build");
 const { reloadAsOwner, gotoWorkspaceSheet, disableClassPrompts } = require("./tools/regression-workspace");
 
 // Captured from parser-assisted output at 76a4172, before disconnecting it.
@@ -301,6 +301,7 @@ const personalizedClasses = {
   fighter: [
     ["bonus",1,"等級 1：回氣","dynamic-bonus-fighter-qmmfue"],
     ["action",2,"等級 2：動作如潮","dynamic-action-fighter-1870147"],
+    ["action",2,"等級 2：戰術思維","dynamic-action-fighter-tactical-mind"],
     ["movement",3,"等級 3：運動健將（勇士子職）","dynamic-movement-fighter-1s26hvz"],
     ["action",5,"等級 5：額外攻擊","dynamic-action-fighter-113ebtz"],
     ["movement",5,"等級 5：戰術轉移","dynamic-movement-fighter-1liysqo"]
@@ -334,8 +335,10 @@ const personalizedClasses = {
 };
 
 const additions = {
+  bard: [["action", 14, "等級 14：無雙絕技（逸聞子職）", "dynamic-action-bard-peerless-skill"]],
   cleric: [["action", 2, "等級 2：神聖火花", "dynamic-action-cleric-1c18bru"], ["action", 2, "等級 2：驅散不死生物", "dynamic-action-cleric-xonbxu"], ["action", 3, "等級 3：維持生命（生命子職）"]],
-  druid: [["action", 2, "等級 2：荒野夥伴"], ["action", 3, "等級 3：大地之援（大地子職）"]],
+  druid: [["action", 2, "等級 2：荒野夥伴"], ["action", 3, "等級 3：大地之援（大地子職）"],
+    ["bonus", 14, "移動自然聖域", "dynamic-bonus-druid-move-natures-sanctuary"]],
   fighter: [["action", 2, "等級 2：動作如潮"]],
   paladin: [["action", 3, "等級 3：祝聖武器（奉獻子職）"]]
 };
@@ -421,6 +424,7 @@ async function verifyCoverage(page) {
       setClass("bard", level);
       const words = classOption("reaction", "語出驚人");
       check(words.resourceKey === "bard-inspiration" && words.description.includes(`激勵骰（1d${die}）`), "Cutting Words uses the current Inspiration die");
+      check(words.resolution[0].effect.kind === "penalty" && words.resolution[0].effect.formula === `1d${die}`, "Cutting Words rolls the displayed die");
     }
     for (const [level, dice] of [[3, "2d6"], [10, "3d6"], [14, "4d6"], [13, "3d6"], [9, "2d6"]]) {
       setClass("druid", level);
@@ -628,7 +632,14 @@ async function verifyCoverage(page) {
     el("ranger-hunters-prey-horde-breaker").checked = true;
     check(classOption("action", "狩獵目標").description.startsWith("破陣者：") && !classOption("action", "狩獵目標").description.includes("斬殺者"), "Hunter's Prey shows the other selected choice only");
     el("ranger-hunters-prey-horde-breaker").checked = false;
-    check(/^衝出重圍：/mu.test(classOption("action", "防守戰術").description) && /^多重防禦：/mu.test(classOption("action", "防守戰術").description), "Defensive Tactics contains both named choices");
+    const tactics = () => classOption("action", "防守戰術").description;
+    check(tactics().includes("請在職業能力") && /^衝出重圍：/mu.test(tactics()) && /^多重防禦：/mu.test(tactics()), "未選防守戰術時列出兩項供比較並提醒選擇");
+    for (const [id, current, other] of [["escape-the-horde", "衝出重圍", "多重防禦"], ["multiattack-defense", "多重防禦", "衝出重圍"]]) {
+      const input = el("ranger-defensive-tactics-" + id);
+      input.checked = true;
+      check(tactics().startsWith(current + "：") && !tactics().includes(other), "防守戰術只顯示目前生效的 " + current);
+      input.checked = false;
+    }
     // 總覽一句話提醒與按鈕讀同一段落：只在總覽移除 data-overview-hide，清單併為一行。
     const roving = ActionPanel.getClassOverviewDescription("ranger", "ranger-roving");
     check(!/\n|^- /u.test(roving) &&roving.includes("攀爬速度與游泳速度") && roving.includes("速度增加 10 呎")
@@ -1234,6 +1245,693 @@ async function verifyUiAndPersistence(page, url) {
     "JSON with action preferences restores the exported buttons and hidden keys");
 }
 
+async function verifyBardTabletop(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 320, height: 800 }, reducedMotion: "reduce" });
+  const errors = [];
+  page.on("pageerror", error => errors.push(String(error)));
+  const choose = async (mode, key) => {
+    await page.click("#tabletop-action-tab-" + mode);
+    await page.locator(`#tabletop-action-panel-${mode} [data-action-option-key="${key}"]`).click();
+  };
+  const description = page.locator("#tabletop-panel-actions .tabletop-action-description:visible");
+  const use = description.locator(".tabletop-action-resource-use");
+  const dialog = page.locator(".app-dialog__surface:visible");
+  const decide = name => dialog.getByRole("button", { name, exact: true }).click();
+  const state = () => page.evaluate(() => [TabletopMode.getBuiltInResourceSpent("bard-inspiration"), ...window.bardRolls]);
+  const prepare = extra => page.evaluate(extra => {
+    TabletopMode.setMode("sheet");
+    applyStateObject({ class: "bard", subclass: "lore", level: "14", cha: "16", race: "human", background: "soldier", ...extra });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("actions");
+    DiceRoller.setEnabled(true);
+    window.bardRolls = [];
+  }, extra);
+  try {
+    await disableClassPrompts(page);
+    await gotoWorkspaceSheet(page, url);
+    await page.evaluate(() => addEventListener("diceroll", e => window.bardRolls.push(e.detail.expression)));
+    await prepare({});
+    await choose("bonus", "dynamic-bonus-class-r7asqs");
+    assert.match(await description.innerText(), /附贈動作.*60 呎.*另一個生物/u);
+    await use.click();
+    await decide("使用能力");
+    assert.deepEqual(await state(), [1], "給予時不替對方擲骰");
+    await choose("reaction", "dynamic-reaction-class-1y0uv3b");
+    await use.click();
+    await decide("取消");
+    assert.deepEqual(await state(), [1]);
+    await use.click();
+    await decide("使用能力");
+    await page.locator("#dice-roller-close").click();
+    assert.deepEqual(await state(), [2, "1d10"]);
+    await choose("action", "dynamic-action-bard-peerless-skill");
+    assert.match(await description.innerText(), /成功才消耗.*剩餘 1\/3/u);
+    await use.click();
+    await decide("使用能力");
+    await decide("仍失敗，不消耗");
+    assert.deepEqual(await state(), [2, "1d10", "1d10"]);
+    await use.click();
+    await decide("使用能力");
+    await decide("成功，消耗 1 次吟遊詩人激勵");
+    assert.deepEqual(await state(), [3, "1d10", "1d10", "1d10"]);
+    // 資源先更新，動作區在下一個動畫影格重繪。
+    await use.and(page.locator(":disabled")).waitFor();
+    assert.ok(await use.isDisabled());
+    await page.evaluate(() => TabletopMode.applyState({ activeConditions: ["incapacitated"] }));
+    await use.and(page.locator(":enabled")).waitFor();
+    assert.ok(await use.isEnabled(), "無雙絕技無須動作");
+    await choose("bonus", "dynamic-bonus-class-r7asqs");
+    assert.ok(await use.isDisabled());
+    await choose("reaction", "dynamic-reaction-class-1y0uv3b");
+    assert.ok(await use.isDisabled());
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await prepare({ level: "15" });
+    await page.evaluate(() => DiceRoller.setEnabled(false));
+    await choose("action", "dynamic-action-bard-peerless-skill");
+    await use.click();
+    await decide("使用能力");
+    await decide("取消");
+    assert.deepEqual(await state(), [0]);
+    const manual = async () => {
+      await use.click();
+      await decide("使用能力");
+      await dialog.getByLabel("手動擲骰總值").fill("12");
+      await decide("確定");
+      await dialog.getByText(/將 12 點加到/u).waitFor();
+    };
+    await manual();
+    await page.evaluate(() => TabletopMode.setBuiltInResourceSpent("bard-inspiration", 1, 3));
+    await decide("成功，消耗 1 次吟遊詩人激勵");
+    assert.deepEqual(await state(), [1], "等待判定時資源已變更，不再扣用");
+    await manual();
+    await decide("成功，消耗 1 次吟遊詩人激勵");
+    assert.deepEqual(await state(), [2]);
+
+    await prepare({ level: "6", __multiclass: { enabled: true, classes: [{ classId: "warlock", level: 5, subclassId: "fiend" }] },
+      createdSpellSlots: { 3: { count: 1, used: 0 } }, builtInResourceUsage: { "bard-inspiration": 2 } });
+    await choose("bonus", "dynamic-bonus-class-r7asqs");
+    const recover = description.getByRole("button", { name: /法術位換激勵/u });
+    const select = dialog.getByLabel("使用環位");
+    await recover.click();
+    await select.selectOption({ label: "3 環法術位（剩餘 4）" });
+    await decide("消耗並恢復");
+    assert.deepEqual(await state(), [1]);
+    assert.equal(await page.evaluate(() => collectStateObject().createdSpellSlots[3].used), 1);
+    await recover.click();
+    await select.selectOption({ label: "3 環契約法術位（剩餘 2）" });
+    await page.evaluate(() => TabletopMode.spendActionSpellSlot(3, TabletopMode.getActionSpellSlotChoices(3).find(s => s.bank === "pact")));
+    await decide("消耗並恢復");
+    assert.deepEqual(await state(), [1], "選定的法術位已用掉，不改扣另一格或恢復次數");
+    await recover.click();
+    await select.selectOption({ label: "3 環契約法術位（剩餘 1）" });
+    await decide("消耗並恢復");
+    assert.deepEqual(await state(), [0]);
+    await recover.and(page.locator(":disabled")).waitFor();
+    assert.ok(await recover.isDisabled());
+    assert.deepEqual(errors, []);
+    console.log("吟遊詩人激勵、激勵之源、語出驚人與無雙絕技的跑團結算通過。");
+  } finally { await page.close(); }
+}
+
+async function verifyFighterResources(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 320, height: 800 }, reducedMotion: "reduce" });
+  const errors = [];
+  page.on("pageerror", error => errors.push(String(error)));
+  const prepare = extra => page.evaluate(extra => {
+    TabletopMode.setMode("sheet");
+    applyStateObject({ class: "fighter", level: "9", subclass: "champion", race: "human", background: "soldier",
+      __multiclass: { enabled: true, classes: [{ classId: "wizard", level: 2 }] },
+      "auto-calculate-key-stats-toggle": false, "save-con": "+5", "hp-display": "80", hp: "10", ...extra });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("skills");
+    DiceRoller.setEnabled(true);
+    window.fighterRolls = [];
+  }, extra);
+  const state = () => page.evaluate(() => ({
+    wind: TabletopMode.getBuiltInResourceSpent("fighter-second-wind"),
+    surge: TabletopMode.getBuiltInResourceSpent("fighter-action-surge"),
+    reroll: TabletopMode.getBuiltInResourceSpent("fighter-indomitable"),
+    hp: TabletopMode.getLifeStatus().currentHp,
+    rolls: window.fighterRolls
+  }));
+  const choose = async (mode, key) => {
+    await page.evaluate(() => TabletopMode.setPanel("actions"));
+    await page.click("#tabletop-action-tab-" + mode);
+    await page.locator(`#tabletop-action-panel-${mode} [data-action-option-key="dynamic-${mode}-fighter-${key}"]`).click();
+  };
+  const use = page.locator("#tabletop-panel-actions .tabletop-action-description:visible .tabletop-action-resource-use");
+  const dialog = page.locator(".app-dialog__surface:visible");
+  const decide = name => dialog.getByRole("button", { name, exact: true }).click();
+  const manualTotal = dialog.getByLabel("手動擲骰總值");
+  const mind = page.getByRole("button", { name: "使用戰術思維", exact: true });
+  const reroll = page.getByRole("button", { name: "使用不屈", exact: true });
+  const empty = { wind: 0, surge: 0, reroll: 0, hp: 10, rolls: [] };
+  try {
+    await disableClassPrompts(page);
+    await gotoWorkspaceSheet(page, url);
+    await page.evaluate(() => addEventListener("diceroll", e => window.fighterRolls.push(e.detail.expression.replace(/\s/gu, ""))));
+    await prepare({ level: "1" });
+    assert.equal(await mind.count(), 0, "戰術思維看戰士等級");
+    await prepare({ level: "8" });
+    await mind.waitFor();
+    assert.equal(await reroll.count(), 0, "總等級達 9 級不會提前取得不屈");
+    await prepare({});
+    await mind.click();
+    assert.match(await dialog.innerText(), /1d10.*成功才消耗 1 次回氣/u);
+    await decide("取消");
+    assert.deepEqual(await state(), empty);
+    await mind.click();
+    await decide("使用能力");
+    await decide("仍失敗，不消耗");
+    assert.deepEqual(await state(), { ...empty, rolls: ["1d10"] });
+    await choose("action", "tactical-mind");
+    await use.click();
+    await decide("使用能力");
+    await decide("成功，消耗 1 次回氣");
+    const afterMind = { ...empty, wind: 1, rolls: ["1d10", "1d10"] };
+    assert.deepEqual(await state(), afterMind, "成功只扣回氣，沒有治療");
+
+    await page.evaluate(() => DiceRoller.setEnabled(false));
+    await choose("bonus", "qmmfue");
+    await use.click();
+    await decide("使用能力");
+    assert.match(await dialog.innerText(), /1d10\s*\+\s*9/u);
+    assert.deepEqual(await manualTotal.evaluate(input => [input.min, input.max]), ["10", "19"]);
+    await decide("取消");
+    assert.deepEqual(await state(), afterMind, "手擲回氣取消不扣次數");
+    await use.click();
+    await decide("使用能力");
+    await manualTotal.fill("15");
+    await decide("確定");
+    await decide("完成");
+    const afterWind = { ...afterMind, wind: 2, hp: 25 };
+    assert.deepEqual(await state(), afterWind, "手擲總值已含戰士等級，不重複加值");
+    await page.evaluate(() => TabletopMode.setPanel("skills"));
+    await mind.click();
+    await decide("使用能力");
+    await manualTotal.fill("6");
+    await decide("確定");
+    await dialog.getByText(/將 6 點加到/u).waitFor();
+    await page.evaluate(() => TabletopMode.setBuiltInResourceSpent("fighter-second-wind", 1, 3));
+    await decide("成功，消耗 1 次回氣");
+    assert.equal((await state()).wind, 1, "等待判定時次數有所變動，原先的操作不再扣用");
+    await page.evaluate(() => { TabletopMode.setBuiltInResourceSpent("fighter-second-wind", 2, 3); DiceRoller.setEnabled(true); });
+    await choose("bonus", "qmmfue");
+    await use.click();
+    await decide("使用能力");
+    const healed = Number(await page.locator("#dice-roller-total-value").innerText());
+    assert.ok(healed >= 10 && healed <= 19);
+    await page.locator("#dice-roller-close").click();
+    const afterRoll = await state();
+    assert.equal(afterRoll.rolls.at(-1), "1d10+9");
+    assert.equal(afterRoll.hp, 25 + healed);
+    assert.equal(afterRoll.wind, 3);
+    await page.evaluate(() => TabletopMode.setPanel("skills"));
+    await reroll.waitFor();
+    await mind.waitFor({ state: "hidden" });
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await prepare({ exhaustionLevel: 1 });
+    const failedSave = dialog.getByLabel("失敗的豁免", { exact: true });
+    await reroll.click();
+    assert.ok(await dialog.getByRole("button", { name: "確認失敗，重擲" }).isDisabled());
+    await failedSave.selectOption("con");
+    assert.match(await failedSave.locator("option:checked").innerText(), /1d20\+5-2\+9/u);
+    await decide("取消");
+    assert.deepEqual(await state(), empty);
+    await reroll.click();
+    await failedSave.selectOption("con");
+    await decide("確認失敗，重擲");
+    await reroll.waitFor({ state: "hidden" });
+    assert.deepEqual(await state(), { ...empty, reroll: 1, rolls: ["1d20+5-2+9"] });
+    await choose("action", "1870147");
+    await use.click();
+    assert.match(await dialog.innerText(), /你的回合.*本回合尚未使用動作如潮.*不能是魔法動作/u);
+    await decide("取消");
+    assert.equal((await state()).surge, 0);
+    await use.click();
+    await decide("使用能力");
+    await use.and(page.locator(":disabled")).waitFor();
+    assert.equal((await state()).surge, 1);
+
+    // 原骰已達 DC 時，保留的劣勢骰仍可能使豁免失敗。最後一次重擲也須防止傷害寫到別人身上。
+    const save = dc => page.evaluate(dc => TabletopResolution.run([{
+      check: { kind: "self-save", ability: "con", dc },
+      effect: { kind: "damage", fixed: 5, target: "self" }
+    }]), dc);
+    await save(99);
+    assert.equal((await state()).rolls.at(-1), "1d20+5-2", "不屈用完仍須扣力竭減值");
+    assert.equal((await state()).hp, 5);
+    await decide("完成");
+    await prepare({ exhaustionLevel: 1 });
+    const pending = save(2);
+    await decide("確認失敗，重擲");
+    await dialog.getByRole("button", { name: "失敗", exact: true }).waitFor();
+    assert.equal((await state()).reroll, 1);
+    await page.evaluate(() => applyStateObject({ class: "fighter", level: "6", hp: "30", con: "14" }));
+    await decide("失敗");
+    assert.equal((await pending).ok, false);
+    assert.equal((await state()).hp, 30, "最後一次不屈重擲後換角，不套用原角色的傷害");
+    await prepare({ level: "17", activeConditions: ["incapacitated"] });
+    await choose("action", "1870147");
+    assert.ok(await use.isDisabled(), "失能時不能執行額外動作");
+    await choose("bonus", "qmmfue");
+    assert.ok(await use.isDisabled(), "失能時不能用附贈動作回氣");
+    await choose("action", "tactical-mind");
+    assert.ok(await use.isEnabled(), "戰術思維不需動作");
+    assert.deepEqual(errors, []);
+    console.log("戰士回氣、戰術思維、不屈與動作如潮的跑團結算通過。");
+  } finally { await page.close(); }
+}
+
+async function verifyPaladinAuras(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 320, height: 700 }, reducedMotion: "reduce" });
+  const errors = [];
+  page.on("pageerror", error => errors.push(String(error)));
+  try {
+    await disableClassPrompts(page);
+    await gotoWorkspaceSheet(page, url);
+    const alt = "user-sc-auraalt1";
+    await page.evaluate(async id => {
+      const library = await UserContent.replaceLibrary({ version: 1, feats: [], subclasses: [
+        { id, class: "paladin", name: "觀星", shortName: "觀星", featureSeq: 1, features: [
+          { n: 1, name: "星圖", level: 3, text: "辨識星座。" }
+        ] }
+      ] });
+      if (!library.ok) throw new Error(JSON.stringify(library));
+    }, alt);
+    const both = ["charmed", "frightened"];
+    const check = async ({ level, subclassId = "devotion", cha = "16", stunned }, immune, bonus) => {
+      const row = await page.evaluate(({ level, subclassId, cha, stunned, both }) => {
+        if (level) {
+          applyStateObject({ class: "fighter", level: "2", race: "human", background: "soldier", hp: "12", cha, dex: "10",
+            "auto-calculate-key-stats-toggle": true, __multiclass: { enabled: true, classes: [{ classId: "paladin", level, subclassId }] },
+            __inventory: { version: 1, items: [{ uid: "stone", quantity: 1, attuned: true, worn: true,
+              magic: { id: "ioun-stone", kind: "leadership" } }] } });
+          TabletopMode.setMode("tabletop");
+          TabletopMode.setPanel("overview");
+        }
+        const mode = TabletopMode;
+        mode.applyState({ activeConditions: [...both, "poisoned", ...(stunned ? ["stunned"] : [])] });
+        const immunity = getActiveEffectValues("conditionImmunities", mode.getEffectSources()).map(item => item.value).sort();
+        const reminders = ["overview", "actions", "spells", "skills"].map(panel =>
+          [...new Set(mode.getConditionRuleEntries(panel).map(item => item.conditionKey).filter(key => both.includes(key)))].sort());
+        const labels = Array.from(document.querySelectorAll("#tabletop-overview-rule-summary .tabletop-defense-summary__item"),
+          row => (row.querySelector("button") || row).textContent).filter(text => /^(守護靈氣|無畏靈氣|奉獻靈氣|狀態免疫)/u.test(text));
+        return { immunity, reminders, labels, saved: mode.collectState().activeConditions,
+          bonus: Number(mode.getTabletopSaveValue("dex")) - Number(document.getElementById("save-dex").value) };
+      }, { level, subclassId, cha, stunned, both });
+      assert.deepEqual(row.immunity, immune);
+      const active = both.filter(key => !immune.includes(key));
+      for (const panel of row.reminders) assert.deepEqual(panel, active, "只在靈氣生效期間暫停對應的負面提示");
+      assert.ok([...both, "poisoned"].every(key => row.saved.includes(key)), "免疫保留已勾選狀態");
+      assert.equal(row.bonus, bonus, "兼職依聖騎士等級與有效魅力計算，失能時暫停");
+      assert.equal(row.labels.length, bonus ? 1 : 0, "總覽只列一筆靈氣，無重複的狀態免疫摘要");
+      return row.labels[0];
+    };
+    await check({ level: 5 }, [], 0);
+    await check({ level: 6 }, [], 4);
+    for (const level of [7, 9]) await check({ level }, ["charmed"], 4);
+    assert.match(await check({ level: 10 }, both, 4), /你與 10 呎內盟友的豁免 \+4.*免疫魅惑、恐慌/u);
+    assert.match(await check({ level: 18 }, both, 4), /你與 30 呎內盟友的豁免 \+4/u);
+    await check({ stunned: true }, [], 0);
+    await check({}, both, 4);
+    assert.doesNotMatch(await check({ level: 18, subclassId: alt }, ["frightened"], 4), /魅惑/u,
+      "兼職更換子職時保留無畏靈氣，移除奉獻靈氣");
+    await check({ level: 10, cha: "6" }, both, 1);
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+}
+
+async function verifyLayOnHands(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 320, height: 700 }, reducedMotion: "reduce" });
+  const errors = [];
+  page.on("pageerror", error => errors.push(String(error)));
+  const panel = page.locator("#tabletop-action-panel-bonus");
+  const feature = panel.locator('[data-action-option-key="dynamic-bonus-paladin-curated-lay-on-hands"]');
+  const use = panel.locator(".tabletop-action-resource-use");
+  const dialog = page.locator(".app-dialog__surface:visible");
+  const amount = dialog.getByLabel("治療點數");
+  const target = dialog.locator("select");
+  const decide = (name = "使用聖療") => dialog.getByRole("button", { name, exact: true }).click();
+  const open = async choice => {
+    await use.click();
+    await target.selectOption(choice);
+  };
+  const prepare = async (extra, activeConditions) => {
+    await page.evaluate(({ extra, activeConditions }) => {
+      TabletopMode.setMode("sheet");
+      applyStateObject({ class: "paladin", level: "14", subclass: "devotion", hp: "5", "hp-display": "31",
+        "auto-calculate-key-stats-toggle": false, race: "human", background: "soldier", ...extra });
+      TabletopMode.applyState({ activeConditions });
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("actions");
+      TabletopActions.setMode("bonus");
+    }, { extra, activeConditions });
+    await feature.click();
+  };
+  const state = () => page.evaluate(() => [TabletopMode.getBuiltInResourceSpent("paladin-lay-on-hands"),
+    TabletopMode.getLifeStatus().currentHp, TabletopMode.collectState().activeConditions.sort()]);
+  const undo = async () => {
+    await page.evaluate(() => TabletopMode.setPanel("overview"));
+    await page.locator("#tabletop-undo").click();
+    await page.evaluate(() => TabletopMode.setPanel("actions"));
+  };
+  try {
+    await disableClassPrompts(page);
+    await gotoWorkspaceSheet(page, url);
+    await prepare({ level: "1" }, ["poisoned", "blinded"]);
+    await open("self");
+    assert.equal(await dialog.getByRole("checkbox").count(), 1, "1 級只能移除中毒");
+    await dialog.getByLabel("中毒").check();
+    await amount.fill("1");
+    await decide();
+    assert.match(await dialog.innerText(), /不足以消耗 6 點/u);
+    await decide("取消");
+    assert.deepEqual(await state(), [0, 5, ["blinded", "poisoned"]]);
+    await open("self");
+    await dialog.getByLabel("中毒").check();
+    await decide();
+    assert.deepEqual(await state(), [5, 5, ["blinded"]], "只移除中毒，不回復 HP");
+    await panel.locator(".tabletop-action-resource-use:disabled").waitFor({ state: "visible" });
+    assert.ok(await use.isDisabled());
+    await undo();
+    assert.deepEqual(await state(), [0, 5, ["blinded", "poisoned"]]);
+
+    await prepare({ class: "fighter", level: "2", subclass: "", __multiclass: {
+      enabled: true, classes: [{ classId: "paladin", level: 13, subclassId: "devotion" }] } }, []);
+    await open("display");
+    assert.equal(await dialog.getByRole("checkbox").count(), 1, "復原聖療依聖騎士等級取得");
+    assert.equal(await amount.getAttribute("max"), "65");
+    await decide("取消");
+    const active = ["blinded", "deafened", "poisoned", "prone"];
+    await prepare({}, active);
+    await open("display");
+    assert.deepEqual(await dialog.getByRole("checkbox").evaluateAll(rows => rows.map(row => row.value).sort()),
+      ["blinded", "charmed", "deafened", "frightened", "paralyzed", "poisoned", "stunned"]);
+    assert.ok(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth + 1), "320px 對話框無橫向溢出");
+    await amount.fill("12");
+    await dialog.getByLabel("麻痺").check();
+    await dialog.getByLabel("震懾").check();
+    await decide();
+    assert.deepEqual(await state(), [22, 5, active], "其他生物的治療與移除狀態只扣池");
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await open("display");
+    await dialog.getByLabel("麻痺").check();
+    await target.selectOption("self");
+    assert.equal(await dialog.getByRole("checkbox").count(), 3, "自己只能移除已勾選的適用狀態");
+    await decide();
+    assert.match(await dialog.innerText(), /請填入治療點數/u);
+    await amount.fill("27");
+    await decide();
+    assert.match(await dialog.innerText(), /最多可為自己恢復 26 點/u);
+    await amount.fill("8");
+    await dialog.getByLabel("中毒").check();
+    await dialog.getByLabel("失明").check();
+    await decide();
+    assert.deepEqual(await state(), [40, 13, ["deafened", "prone"]], "治療與移除狀態合併扣費");
+    await undo();
+    assert.deepEqual(await state(), [22, 5, active], "復原同時還原 HP、狀態和本次扣費");
+    await open("self");
+    await amount.fill("10");
+    await page.evaluate(() => TabletopMode.setBuiltInResourceSpent("paladin-lay-on-hands", 29, 70));
+    await decide();
+    assert.deepEqual(await state(), [29, 5, active], "確認前資源已變更就不治療");
+    for (const [rest, spent] of [["shortRest", 29], ["longRest", 0]]) {
+      assert.ok(await page.evaluate(kind => TabletopMode.commitRest(kind, {}, TabletopMode.getRestContext().token).ok, rest));
+      assert.equal((await state())[0], spent);
+    }
+    await prepare({ hp: "", "hp-display": "" }, ["deafened", "poisoned"]);
+    await open("self");
+    await dialog.getByLabel("耳聾").check();
+    await page.evaluate(() => TabletopMode.applyState({ activeConditions: ["poisoned"] }));
+    await decide();
+    assert.deepEqual(await state(), [0, null, ["poisoned"]], "確認前目標狀態已變更就不扣費");
+    await open("self");
+    await dialog.getByLabel("中毒").check();
+    await decide();
+    assert.deepEqual(await state(), [5, null, []], "未填 HP 仍可只解除狀態，不填入預設 HP");
+    await undo();
+    assert.deepEqual(await state(), [0, null, ["poisoned"]]);
+    await prepare({}, ["stunned"]);
+    await panel.locator(".tabletop-action-resource-use:disabled").waitFor({ state: "visible" });
+    assert.ok(await use.isDisabled(), "失能時無法用附贈動作聖療");
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+}
+
+async function verifyClericChannelDivinity(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 320, height: 800 }, reducedMotion: "reduce" });
+  const errors = [];
+  page.on("pageerror", error => errors.push(String(error)));
+  const prepare = extra => page.evaluate(extra => {
+    TabletopMode.setMode("sheet");
+    applyStateObject({ class: "cleric", subclass: "life", level: "17", wis: "18", hp: "5", race: "human", background: "soldier",
+      "auto-calculate-key-stats-toggle": false, "spellcasting-ability": "wis", "spell-save-dc": "19", "hp-display": "31", ...extra });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("actions");
+    TabletopActions.setMode("action");
+    DiceRoller.setEnabled(true);
+    window.channelRolls = [];
+  }, extra);
+  const state = () => page.evaluate(() => [TabletopMode.getBuiltInResourceSpent("cleric-channel-divinity"),
+    TabletopMode.getLifeStatus().currentHp, ...window.channelRolls]);
+  const panel = page.locator("#tabletop-action-panel-action");
+  const choose = key => panel.locator(`[data-action-option-key="dynamic-action-cleric-${key}"]`).click();
+  const use = panel.locator(".tabletop-action-resource-use");
+  const dialog = page.locator(".app-dialog__surface:visible");
+  const decide = name => dialog.getByRole("button", { name, exact: true }).click();
+  try {
+    await disableClassPrompts(page);
+    await gotoWorkspaceSheet(page, url);
+    await page.evaluate(() => addEventListener("diceroll", e => window.channelRolls.push(e.detail.expression.replace(/\s/gu, ""))));
+    await prepare({});
+    await choose("1c18bru");
+    assert.match(await panel.locator(".tabletop-action-description").innerText(), /另一個生物/u);
+    await use.click();
+    await decide("取消");
+    assert.deepEqual(await state(), [0, 5]);
+    await use.click();
+    await decide("至高治療 28 點（免擲）");
+    assert.deepEqual(await state(), [1, 5], "至高治療不擲骰，神聖火花不能治療自己");
+    await use.click();
+    await decide("擲骰後選擇");
+    assert.match(await dialog.innerText(), /體質豁免 DC 19.*至高治療 28 點/su);
+    await decide("黯蝕傷害");
+    assert.deepEqual(await state(), [2, 5, "3d8+4"]);
+    await choose("xonbxu");
+    await use.click();
+    await dialog.locator("select").selectOption("damage");
+    await decide("使用能力");
+    await page.locator("#dice-roller-close").click();
+    assert.deepEqual(await state(), [3, 5, "3d8+4", "4d8"], "所有豁免失敗的不死生物共用一筆傷害");
+    await choose("aoatsu");
+    assert.ok(await use.isDisabled(), "三種效果共用次數");
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await prepare({ level: "5", wis: "8" });
+    await page.evaluate(() => DiceRoller.setEnabled(false));
+    await choose("xonbxu");
+    await use.click();
+    await dialog.locator("select").selectOption("skip");
+    await decide("使用能力");
+    assert.deepEqual(await state(), [1, 5], "只驅散仍消耗 1 次引導神力");
+    await use.click();
+    await dialog.locator("select").selectOption("damage");
+    await decide("使用能力");
+    assert.equal(await dialog.getByLabel("手動擲骰總值").getAttribute("max"), "8");
+    await decide("取消");
+    assert.deepEqual(await state(), [1, 5]);
+    await choose("1c18bru");
+    await use.click();
+    await decide("輸入骰值");
+    await dialog.getByLabel("手動擲骰總值").fill("7");
+    await decide("使用神聖火花");
+    assert.match(await dialog.innerText(), /失敗 7 點，成功 3 點/u);
+    await decide("治療 7 點");
+    assert.deepEqual(await state(), [2, 5]);
+
+    await prepare({ class: "paladin", subclass: "devotion", level: "4", __multiclass: {
+      enabled: true, classes: [{ classId: "cleric", level: 3, subclassId: "life" }] } });
+    await choose("aoatsu");
+    await use.click();
+    assert.match(await dialog.innerText(), /分配 15 點治療.*最多可為自己恢復 10 點/su);
+    const self = dialog.getByLabel("分配給自己");
+    assert.equal(await self.locator("option").count(), 11);
+    await self.selectOption("10");
+    assert.match(await dialog.innerText(), /其他受創生物 5 點/u);
+    await page.evaluate(() => TabletopMode.setBuiltInResourceSpent("cleric-channel-divinity", 1, 2));
+    await decide("確認分配");
+    assert.deepEqual(await state(), [1, 5], "資源變更，沒有治療或多扣次數");
+    await use.click();
+    await self.selectOption("10");
+    await decide("確認分配");
+    assert.deepEqual(await state(), [2, 15], "兼職只看牧師等級，最大 HP 的一半無條件捨去");
+    assert.equal(await page.evaluate(() => TabletopMode.getBuiltInResourceSpent("paladin-channel-divinity")), 0);
+    await page.evaluate(() => TabletopMode.setPanel("overview"));
+    await page.locator("#tabletop-undo").click();
+    assert.deepEqual(await state(), [1, 5], "復原時 HP 與使用次數一起回復");
+    await prepare({ level: "3", hp: "16" });
+    await choose("aoatsu");
+    await use.click();
+    assert.equal(await self.count(), 0, "非受創時只能治療他人");
+    await decide("確認分配");
+    assert.deepEqual(await state(), [1, 16]);
+    await page.evaluate(() => TabletopMode.applyState({ activeConditions: ["incapacitated"] }));
+    for (const key of ["1c18bru", "xonbxu", "aoatsu"]) {
+      await choose(key);
+      assert.ok(await use.isDisabled(), "失能時無法使用引導神力");
+    }
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+}
+
+async function verifyClericStrikesAndIntervention(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 320, height: 800 }, reducedMotion: "reduce" });
+  const errors = [];
+  page.on("pageerror", error => errors.push(String(error)));
+  const panel = page.locator("#tabletop-action-panel-action");
+  const choose = key => panel.locator(`[data-action-option-key="dynamic-action-cleric-${key}"]`).click();
+  const use = panel.locator(".tabletop-action-resource-use");
+  const dialog = page.locator(".app-dialog__surface:visible");
+  const decide = name => dialog.getByRole("button", { name, exact: true }).click();
+  const setup = (level, extra = {}) => page.evaluate(([level, extra]) => {
+    TabletopMode.setMode("sheet");
+    applyStateObject({ class: "cleric", subclass: "life", level: String(level), race: "human", background: "soldier",
+      wis: "18", hp: "5", "spellcasting-ability": "wis", "auto-calculate-key-stats-toggle": true,
+      __spellManagement: { version: 2, manual: false, entries: [] }, ...extra });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("actions");
+    TabletopActions.setMode("action");
+    DiceRoller.setEnabled(true);
+  }, [level, extra]);
+  const pool = () => page.evaluate(() => [TabletopMode.getBuiltInResourceSpent("cleric-divine-intervention"),
+    TabletopMode.getDivineInterventionLockout(), TabletopMode.getConcentrationSpellId(), collectStateObject().__spellSlotsUsed || {}]);
+  try {
+    await disableClassPrompts(page);
+    await gotoWorkspaceSheet(page, url);
+    for (const [level, formula, type] of [[7, "1d8", "necrotic"], [14, "2d8", "radiant"]]) {
+      await setup(level, { "cleric-blessed-strikes-divine-strike": true });
+      await choose("sxx32");
+      await use.click();
+      await dialog.getByLabel("傷害類型").selectOption(type);
+      await decide("結算");
+      await page.locator("#dice-roller-close").click();
+      const row = await page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1"))[0]);
+      assert.equal(row.expression, formula);
+      assert.match(row.label, type === "radiant" ? /光耀/ : /黯蝕/);
+    }
+    await setup(14, { "cleric-blessed-strikes-divine-strike": true, str: "16", "weapon-attack-automation": true,
+      mainHand: "匕首", __inventory: { version: 1, items: [{ uid: "dagger", itemId: "匕首", quantity: 1 }] } });
+    const attack = page.locator('[data-weapon-resolution="main"]');
+    await attack.click();
+    await dialog.getByLabel("重擊（傷害骰加倍）").check();
+    await decide("命中＋光耀");
+    await dialog.getByText(/神聖打擊｜光耀/u).waitFor();
+    await decide("完成");
+    const recent = () => page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1")).slice(0, 3).map(row => row.expression));
+    const critical = await recent();
+    assert.equal(critical[0], "4d8");
+    assert.match(critical[1], /^2d4/u);
+    await attack.click();
+    await decide("未命中");
+    await decide("完成");
+    assert.deepEqual((await recent()).slice(1), critical.slice(0, 2), "未命中只擲攻擊檢定");
+    const potent = { "cleric-blessed-strikes-divine-strike": false, "cleric-blessed-strikes-potent-spellcasting": true, temporaryHp: 12 };
+    await setup(13, potent);
+    await choose("potent-spellcasting");
+    assert.equal(await use.count(), 0);
+    await setup(14, potent);
+    await choose("potent-spellcasting");
+    await use.click();
+    await decide("自己");
+    await decide("保留原有 12 點");
+    assert.equal(await page.evaluate(() => TabletopMode.getLifeStatus().temporaryHp), 12);
+    await use.click();
+    await decide("自己");
+    await decide("改用新得 8 點");
+    assert.equal(await page.evaluate(() => TabletopMode.getLifeStatus().temporaryHp), 8);
+
+    await setup(10);
+    await choose("curated-divine-intervention");
+    const spells = () => page.evaluate(() => collectStateObject().__spellManagement);
+    const before = await spells();
+    const select = dialog.getByLabel("牧師法術（含未準備的法術）");
+    await use.click();
+    const choices = await select.evaluate(el => [...el.options].map(o => o.value));
+    assert.ok(choices.includes("guidance") && choices.includes("raise-dead") && !choices.includes("heal") && !choices.includes("fireball"));
+    await select.selectOption("raise-dead");
+    await decide("下一步");
+    assert.match(await dialog.innerText(), /魔法動作.*免材料/u);
+    await decide("取消");
+    assert.deepEqual(await pool(), [0, 0, "", {}]);
+    await use.click();
+    await select.selectOption("guidance");
+    await decide("下一步");
+    assert.equal(await dialog.locator("select, input[name=tabletop-cast-method]").count(), 0);
+    await decide("施法");
+    assert.deepEqual(await pool(), [1, 0, "guidance", {}], "未準備的戲法也消耗一次神聖干預並開始專注");
+    assert.deepEqual(await spells(), before);
+    assert.equal(await page.evaluate(() => TabletopMode.getConcentrationCast()?.sourceKey), "builtin:cleric-divine-intervention");
+    assert.equal(await page.getByText(/來源法術已移除/u).count(), 0);
+    assert.ok(await use.isDisabled());
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.evaluate(async () => {
+      const custom = { school: "塑能", castingTime: "action", ritual: false, rangeType: "touch", rangeFeet: 10,
+        verbal: true, somatic: true, material: false, duration: "minute", concentration: true,
+        description: "本次豁免 {法術DC}。", level: 0, classes: ["cleric", "wizard"] };
+      const result = await UserContent.replaceLibrary({ version: 3, spells: [
+        { ...custom, spellId: "custom-spell-priest-test", nameZh: "驗證神力" },
+        { ...custom, spellId: "custom-spell-reaction-test", nameZh: "驗證神力反應", castingTime: "reaction" }
+      ] });
+      if (!result.ok) throw new Error(JSON.stringify(result));
+    });
+    await setup(2, { class: "wizard", subclass: "", int: "12", "spellcasting-ability": "int",
+      __spellManagement: { version: 2, manual: true, entries: [] },
+      __multiclass: { enabled: true, classes: [{ classId: "cleric", level: 10, subclassId: "life",
+        options: { values: { "mc-spellcasting-ability": "wis" }, lists: {} } }] } });
+    assert.equal(await page.evaluate(() => ActionPanel.getClassValueContext("cleric").getSpellSaveDc()), 16,
+      "手動清單的引導神力豁免 DC 仍取牧師的感知");
+    await choose("curated-divine-intervention");
+    await use.click();
+    assert.equal(await select.locator('option[value="custom-spell-reaction-test"]').count(), 0);
+    await select.selectOption("custom-spell-priest-test");
+    assert.match(await dialog.innerText(), /本次豁免 16/u);
+    await decide("下一步");
+    assert.match(await dialog.innerText(), /本次豁免 16/u);
+    await decide("施法");
+    await dialog.getByText(/本次豁免 16/u).waitFor();
+    await decide("關閉");
+    assert.equal(await page.evaluate(() => TabletopMode.getConcentrationCast()?.numbers.saveDc), 16);
+    assert.deepEqual(await pool(), [1, 0, "custom-spell-priest-test", {}]);
+    await setup(20, { __spellManagement: { version: 2, manual: true, entries: [] } });
+    await choose("curated-divine-intervention");
+    await use.click();
+    await select.selectOption("raise-dead");
+    await decide("下一步");
+    await page.evaluate(() => TabletopMode.setBuiltInResourceSpent("cleric-divine-intervention", 1, 1));
+    await decide("施法");
+    assert.match(await dialog.innerText(), /資源已變更/u);
+    await decide("取消");
+    assert.deepEqual(await pool(), [1, 0, "", {}], "失效時不能改扣法術位");
+    await page.evaluate(() => {
+      TabletopMode.setBuiltInResourceSpent("cleric-divine-intervention", 0, 1);
+      DiceRoller.setEnabled(false);
+    });
+    await panel.getByText("施放祈願術", { exact: true }).click();
+    await dialog.getByLabel("2d4 總值").fill("5");
+    await decide("施放祈願術");
+    assert.deepEqual(await pool(), [1, 5, "", {}]);
+    await page.evaluate(() => TabletopMode.setBuiltInResourceSpent("cleric-divine-intervention", 0, 1));
+    assert.ok(await use.isDisabled());
+    assert.equal(await page.evaluate(() => TabletopMode.getFreeCastSpellEntries("cleric-divine-intervention").length), 0);
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+}
+
 async function verifySrdSubclassTabletop(browser, url) {
   const page = await browser.newPage({ viewport: { width: 360, height: 800 }, reducedMotion: "reduce" });
   const errors = [];
@@ -1314,7 +2012,7 @@ async function verifySrdSubclassTabletop(browser, url) {
       const cards = page.locator("#tabletop-selected-spells .tabletop-spell-card");
       if (classId === "paladin") {
         const smite = cards.filter({ has: page.locator('button[data-spell-id="divine-smite"]') });
-        assert.match(await smite.locator(".tabletop-spell-card__hint").innerText(), /邪魔或不死生物.*另擲 1d8/u);
+        assert.match(await smite.locator(".tabletop-spell-card__hint").innerText(), /邪魔或不死生物.*額外計入 1d8/u);
       }
       assert.equal(await cards.locator(".tabletop-spell-card__hint").count(), (detail ? spells.length : 0) + (classId === "paladin" ? 1 : 0), label);
       for (const spell of spells) {
@@ -1543,7 +2241,7 @@ async function verifyContextualHints(page) {
     TabletopResources.setCanonicalCheckbox(smiteUse, false);
     expectHints("聖騎士斬技", { weapons: /至聖斬/u });
     if (TabletopMode.getClassHintEntries("weapons").some(item => item.detail.includes("半掩蔽"))) throw new Error("護佑斬技提前出現");
-    setup("paladin");
+    setup("paladin", { mainHand: "長劍", offHand: "" });
     expectHints("聖騎士斬技", { weapons: /至聖斬.*半掩蔽/u });
     expectHints("護佑斬技");
     const activate = { weapons: /攻擊動作.*引導神力/u };
@@ -1551,7 +2249,7 @@ async function verifyContextualHints(page) {
     TabletopMode.startState("paladin-sacred-weapon");
     expectHints("祝聖武器", { weapons: /命中.*光耀傷害/u });
     const stateCards = () => document.getElementById("tabletop-state-overview").textContent;
-    if (!/近戰武器攻擊 \+4/u.test(stateCards())) throw new Error("祝聖武器狀態卡未套用魅力調整值 " + stateCards());
+    if (!/該武器攻擊檢定 \+4/u.test(stateCards())) throw new Error("祝聖武器狀態卡未套用魅力調整值 " + stateCards());
     TabletopMode.endState("paladin-sacred-weapon");
     expectHints("祝聖武器", activate);
     TabletopMode.startState("paladin-sacred-weapon");
@@ -1561,7 +2259,7 @@ async function verifyContextualHints(page) {
     expectHints("祝聖武器");
     expectHints("聖潔光輪");
     TabletopMode.startState("paladin-holy-nimbus");
-    expectHints("聖潔光輪", { skills: /邪魔.*不死生物.*豁免.*優勢/u });
+    expectHints("聖潔光輪", { skills: /邪魔.*不死生物.*豁免.*優勢/u, spells: /5 環.*恢復/u });
     const nimbus = stateCards();
     if (!/守護靈氣內開始回合.*10.*光耀傷害.*陽光/u.test(nimbus)) throw new Error("聖潔光輪應在狀態卡顯示 " + nimbus);
     TabletopMode.endState("paladin-holy-nimbus");
@@ -1744,6 +2442,10 @@ async function verifyClassTabletopUpdates(page) {
   const preyHint = await page.locator("#tabletop-weapon-rule-summary").textContent();
   assert.match(preyHint, /破陣者：自己的回合限 1 次/u);
   assert.doesNotMatch(preyHint, /斬殺者/u);
+  await choose("action", "dynamic-action-ranger-p55ifk");
+  const tactics = await page.locator("#tabletop-action-panel-action .tabletop-action-description").innerText();
+  assert.match(tactics, /多重防禦：.*命中你時.*本回合.*劣勢/u);
+  assert.doesNotMatch(tactics, /衝出重圍/u);
   await page.evaluate(() => TabletopMode.setPanel("overview"));
   await page.waitForFunction(() => document.getElementById("tabletop-overview-rule-summary").textContent.includes("多重防禦"));
   assert.match(await page.locator("#tabletop-overview-rule-summary").innerText(), /攀爬速度與游泳速度/);
@@ -1768,7 +2470,7 @@ async function verifyClassTabletopUpdates(page) {
   await restoreInspiration.click();
   const dialogSelect = page.locator(".app-dialog select");
   await dialogSelect.selectOption({index:1});
-  const slotId = await dialogSelect.inputValue();
+  const slotId = await dialogSelect.evaluate(select => TabletopMode.getActionSpellSlotChoices(1)[select.selectedIndex].id);
   await page.getByRole("button", {name:"消耗並恢復", exact:true}).click();
   await page.waitForFunction(() => TabletopMode.getBuiltInResourceSpent("bard-inspiration") === 0);
   assert.equal(await page.locator(`#${slotId}`).isChecked(), true);
@@ -1866,7 +2568,8 @@ async function verifyClassTabletopUpdates(page) {
   // 高等神聖干預（牧師 20 級）：消耗神聖干預，擲 2d4 記成要等待的長休次數。
   await setCharacter("cleric", 19);
   await choose("action", "dynamic-action-cleric-curated-divine-intervention");
-  assert.equal(await page.locator("#tabletop-action-panel-action .tabletop-action-resource-use").count(), 0);
+  assert.equal(await page.locator("#tabletop-action-panel-action .tabletop-action-resource-use").innerText(), "選擇牧師法術");
+  assert.equal(await page.locator("#tabletop-action-panel-action .tabletop-action-secondary-use").count(), 0);
   await setCharacter("cleric", 20);
   const oldFavorite = "official:action:dynamic-action-cleric-curated-greater-divine-intervention";
   const intervention = "official:action:dynamic-action-cleric-curated-divine-intervention";
@@ -1881,8 +2584,8 @@ async function verifyClassTabletopUpdates(page) {
   }
   await page.evaluate(() => TabletopMode.setTabletopFavorites([]));
   await choose("action", "dynamic-action-cleric-curated-divine-intervention");
-  assert.equal(await page.locator("#tabletop-action-panel-action .tabletop-action-resource-use").innerText(), "施放祈願術");
-  await page.locator("#tabletop-action-panel-action .tabletop-action-resource-use").click();
+  assert.equal(await page.locator("#tabletop-action-panel-action .tabletop-action-resource-use").innerText(), "選擇牧師法術");
+  await page.locator("#tabletop-action-panel-action .tabletop-action-secondary-use", { hasText: "施放祈願術" }).click();
   await page.getByRole("button", {name:"使用能力", exact:true}).last().click();
   await page.waitForFunction(() => TabletopMode.getBuiltInResourceSpent("cleric-divine-intervention") === 1);
   const lockout = await page.evaluate(() => TabletopMode.getBuiltInResourceSpent("cleric-greater-divine-intervention"));
@@ -1936,29 +2639,137 @@ async function verifyClassTabletopUpdates(page) {
       : ["sorcerer-innate-sorcery", "sorcerer-sorcery-points", 2, false, 1, true, 2]);
   }
 
-  // 不知疲倦（遊俠 10 級）：使用後擲 1d8 + 感知調整值，結果直接成為臨時生命值；擲骰關閉時只扣次數並提醒手動處理。
-  await setCharacter("ranger", 10);
-  await choose("action", "dynamic-action-ranger-curated-tireless");
-  await page.locator("#tabletop-action-panel-action .tabletop-action-resource-use").click();
-  await page.getByRole("button", {name:"使用能力", exact:true}).last().click();
-  await page.waitForFunction(() => TabletopMode.getBuiltInResourceSpent("ranger-tireless") === 1);
-  await page.waitForFunction(() => document.querySelector("#dice-roller-stage")?.textContent.includes("不知疲倦"));
-  const tirelessTotal = Number(await page.locator("#dice-roller-total-value").innerText());
-  assert.ok(tirelessTotal >= 5 && tirelessTotal <= 12, `不知疲倦擲 1d8+4（${tirelessTotal}）`);
-  assert.equal(await page.evaluate(() => TabletopMode.collectState().temporaryHp), tirelessTotal, "不知疲倦的擲骰結果成為臨時生命值");
-  await page.keyboard.press("Escape");
-  await page.evaluate(() => {
-    const toggle = document.getElementById("dice-system-toggle"); toggle.checked = false; toggle.dispatchEvent(new Event("change", {bubbles:true}));
-    TabletopMode.applyState({});
-  });
-  await choose("action", "dynamic-action-ranger-curated-tireless");
-  await page.locator("#tabletop-action-panel-action .tabletop-action-resource-use").click();
-  await page.getByRole("button", {name:"使用能力", exact:true}).last().click();
-  await page.waitForFunction(() => TabletopMode.getBuiltInResourceSpent("ranger-tireless") === 1);
-  assert.equal(await page.evaluate(() => TabletopMode.collectState().temporaryHp || 0), 0, "擲骰關閉時不自動設定臨時生命值");
-  await page.evaluate(() => {
-    const toggle = document.getElementById("dice-system-toggle"); toggle.checked = true; toggle.dispatchEvent(new Event("change", {bubbles:true}));
-  });
+}
+
+async function verifyRangerActions(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 320, height: 740 }, reducedMotion: "reduce" });
+  const errors = [];
+  page.on("pageerror", error => errors.push(String(error)));
+  const veil = "ranger-natures-veil";
+  const defense = "ranger-superior-hunters-defense";
+  const setup = (level, extra = {}) => page.evaluate(({ level, extra }) => {
+    TabletopMode.setMode("sheet");
+    applyStateObject({ class: "ranger", subclass: "hunter", level: String(level), wis: "18", dex: "16",
+      hp: "24", "hp-display": "24", "auto-calculate-key-stats-toggle": false,
+      race: "human", background: "soldier", ...extra });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("actions");
+  }, { level, extra });
+  const choose = async (mode, id) => {
+    await page.locator("#tabletop-action-tab-" + mode).click();
+    const panel = page.locator("#tabletop-action-panel-" + mode);
+    await panel.locator(`[data-action-option-key="dynamic-${mode}-ranger-curated-${id}"]`).click();
+    return panel.locator(".tabletop-action-resource-use");
+  };
+  const dialog = page.locator(".app-dialog__surface:visible");
+  const decide = name => dialog.getByRole("button", { name, exact: true }).click();
+  const hp = () => page.evaluate(() => [TabletopMode.getBuiltInResourceSpent("ranger-tireless"), TabletopMode.getLifeStatus().temporaryHp]);
+  const states = () => page.evaluate(([veil, defense]) => [TabletopMode.getBuiltInResourceSpent(veil),
+    TabletopMode.isStateActive(veil), TabletopMode.isStateActive(defense)], [veil, defense]);
+  const rest = kind => page.evaluate(async kind => {
+    const { token } = TabletopMode.getRestContext({ kind, includeCraftedExpiration: true });
+    const result = await TabletopMode.commitRest(kind, {}, token);
+    if (!result.ok) throw Error(result.message || result.reason);
+  }, kind);
+  try {
+    await disableClassPrompts(page);
+    await gotoWorkspaceSheet(page, url);
+    await setup(10);
+    const tireless = await choose("action", "tireless");
+    const begin = async () => { await tireless.click(); await decide("使用能力"); };
+    await page.evaluate(() => DiceRoller.setEnabled(true));
+    await begin();
+    await page.waitForFunction(() => document.querySelector("#dice-roller-stage")?.textContent.includes("不知疲倦"));
+    const total = Number(await page.locator("#dice-roller-total-value").innerText());
+    assert.ok(total >= 5 && total <= 12, `不知疲倦擲 1d8+4（${total}）`);
+    assert.deepEqual(await hp(), [1, total]);
+    await page.locator("#dice-roller-close").click();
+    await begin();
+    await decide(`保留原有 ${total} 點`);
+    assert.deepEqual(await hp(), [2, total], "自動擲骰後保留原有臨時 HP，仍已使用能力");
+
+    await page.evaluate(() => { DiceRoller.setEnabled(false); TabletopMode.applyState({ temporaryHp: 8 }); });
+    const input = dialog.getByLabel("手動擲骰總值");
+    const manual = async amount => {
+      await begin();
+      await input.fill(String(amount));
+      await decide("確定");
+    };
+    await begin();
+    await input.waitFor();
+    await decide("取消");
+    assert.deepEqual(await hp(), [0, 8], "取消手擲不扣次數");
+    await manual(12);
+    await decide("保留原有 8 點");
+    assert.deepEqual(await hp(), [1, 8], "可保留較少的原有臨時 HP");
+    await manual(5);
+    await decide("改用新得 5 點");
+    assert.deepEqual(await hp(), [2, 5], "可改用較少的新臨時 HP");
+    await manual(5);
+    await decide("改用新得 5 點");
+    assert.deepEqual(await hp(), [3, 5], "等值也能選擇來源，點數不疊加");
+    await begin();
+    await input.fill("7");
+    await page.evaluate(() => TabletopMode.applyState({ ...TabletopMode.collectState(), activeConditions: ["stunned"] }));
+    await decide("確定");
+    assert.deepEqual(await hp(), [3, 5], "在手擲期間失能，無法使用魔法動作");
+    assert.ok(await tireless.isDisabled());
+
+    await setup(15, { wis: "8", exhaustionLevel: 2, concentrationSpellId: "hunters-mark" });
+    await choose("action", "tireless");
+    await begin();
+    assert.deepEqual(await input.evaluate(el => [el.min, el.max]), ["1", "7"], "1d8−1 至少 1 點");
+    await input.fill("1");
+    await decide("確定");
+    await decide("完成");
+    assert.deepEqual(await hp(), [1, 1]);
+    assert.ok(await tireless.isDisabled(), "負感知調整值仍有 1 次");
+    const hide = await choose("bonus", "natures-veil");
+    await hide.click();
+    await decide("取消");
+    assert.deepEqual(await states(), [0, false, false]);
+    await hide.click();
+    await decide("啟動自然帷幕");
+    assert.deepEqual(await states(), [1, true, false]);
+    assert.equal(await page.evaluate(id => TabletopMode.startState(id).ok, veil), false, "自然帷幕用完不得重新啟動");
+    assert.match(await page.locator("#tabletop-weapon-rule-summary").textContent(), /自然帷幕.*看不見你/u);
+    const react = await choose("reaction", "superior-hunters-defense");
+    await react.click();
+    assert.match(await dialog.innerText(), /反應.*抗性/u);
+    await decide("使用卓越狩獵防禦");
+    assert.deepEqual(await states(), [1, true, true]);
+    await page.evaluate(() => {
+      TabletopMode.applyState(TabletopMode.collectState());
+      TabletopMode.setPanel("overview");
+    });
+    const tag = page.locator('#tabletop-active-conditions [data-condition-key="invisible"]');
+    await tag.waitFor();
+    const overview = page.locator("#tabletop-state-overview");
+    assert.match(await overview.locator(`[data-tabletop-state="${veil}"]`).innerText(), /下個回合結束/u);
+    assert.match(await overview.locator(`[data-tabletop-state="${defense}"]`).innerText(), /同類型.*抗性.*當前回合結束/u);
+    assert.match(await page.locator("#tabletop-initiative").innerText(), /優勢/);
+    assert.deepEqual(await page.evaluate(() => [TabletopMode.getConcentrationSpellId(), TabletopMode.collectState().activeConditions,
+      TabletopMode.getLifeStatus().currentHp]), ["hunters-mark", [], 24], "兩能力均不打斷印記、不覆寫手動隱形、不推測受傷數值");
+    await rest("shortRest");
+    assert.deepEqual(await states(), [1, false, false]);
+    await tag.waitFor({ state: "detached" });
+    assert.deepEqual(await hp(), [1, 1]);
+    assert.equal(await page.evaluate(() => TabletopMode.collectState().exhaustionLevel), 1);
+    await rest("longRest");
+    assert.deepEqual(await hp(), [0, 0]);
+    assert.deepEqual(await states(), [0, false, false]);
+    assert.deepEqual(await page.evaluate(([veil, defense]) => {
+      TabletopMode.applyState({ activeConditions: ["invisible"] });
+      TabletopMode.startState(veil);
+      TabletopMode.endState(veil);
+      const manual = TabletopMode.collectState().activeConditions;
+      TabletopMode.applyState({ activeConditions: ["stunned"] });
+      return [manual, TabletopMode.startState(veil).ok, TabletopMode.startState(defense).ok];
+    }, [veil, defense]), [["invisible"], false, false], "手動隱形獨立保留，失能時不能用附贈動作或反應");
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
 }
 
 async function verifyManualWeaponVisibility(page, url) {
@@ -2202,7 +3013,265 @@ async function verifyOperationArea(browser, url) {
   }
 }
 
+async function verifyPaladinStates(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 320, height: 740 }, reducedMotion: "reduce" });
+  const errors = [];
+  page.on("pageerror", error => errors.push(String(error)));
+  const channel = "paladin-channel-divinity";
+  const sense = "paladin-divine-sense";
+  const nimbus = "paladin-holy-nimbus";
+  const setup = (level, extra = {}) => page.evaluate(({ level, extra }) => {
+    TabletopMode.setMode("sheet");
+    applyStateObject({ class: "paladin", subclass: "devotion", level: String(level), str: "16", cha: "18",
+      hp: "20", "hp-display": "20", "auto-calculate-key-stats-toggle": false,
+      race: "human", background: "soldier", ...extra });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("actions");
+    TabletopActions.setMode("bonus");
+  }, { level, extra });
+  const panel = page.locator("#tabletop-action-panel-bonus");
+  const choose = key => panel.locator('[data-action-option-key="dynamic-bonus-paladin-curated-' + key + '"]').click();
+  const use = panel.locator(".tabletop-action-resource-use");
+  const recover = panel.getByRole("button", { name: "恢復 1 次", exact: true });
+  const dialog = page.locator(".app-dialog__surface:visible");
+  const decide = name => dialog.getByRole("button", { name, exact: true }).click();
+  const state = () => page.evaluate(([channel, sense, nimbus]) => [
+    TabletopMode.getBuiltInResourceSpent(channel), TabletopMode.isStateActive(sense),
+    TabletopMode.getBuiltInResourceSpent(nimbus), TabletopMode.isStateActive(nimbus),
+    document.getElementById("spellslot5-1").checked
+  ], [channel, sense, nimbus]);
+  const conditions = (...activeConditions) => page.evaluate(activeConditions =>
+    TabletopMode.applyState({ ...TabletopMode.collectState(), activeConditions }), activeConditions);
+  const rest = kind => page.evaluate(async kind => {
+    const { token } = TabletopMode.getRestContext({ kind, includeCraftedExpiration: true });
+    const result = await TabletopMode.commitRest(kind, {}, token);
+    if (!result.ok) throw Error(result.message || result.reason);
+  }, kind);
+  try {
+    await disableClassPrompts(page);
+    await gotoWorkspaceSheet(page, url);
+    await setup(2);
+    assert.equal(await page.evaluate(id => TabletopMode.getStateStartDetails(id).ok, sense), false);
+    await setup(3);
+    await choose("divine-sense");
+    await use.click();
+    await decide("取消");
+    assert.deepEqual(await state(), [0, false, 0, false, false]);
+    await use.click();
+    await decide("啟動神聖感知");
+    assert.deepEqual(await state(), [1, true, 0, false, false]);
+    await conditions("poisoned");
+    assert.deepEqual(await state(), [1, true, 0, false, false], "中毒與狀態還原不會再扣次數");
+    await conditions("paralyzed");
+    assert.deepEqual(await state(), [1, false, 0, false, false], "失能提前結束，不退次數");
+    assert.equal(await page.evaluate(id => TabletopMode.startState(id).ok, sense), false);
+    await conditions();
+    assert.equal(await page.evaluate(id => TabletopMode.startState(id).ok, sense), true);
+    await rest("shortRest");
+    assert.deepEqual(await state(), [1, false, 0, false, false]);
+    await setup(9, { cha: "8" });
+    const abjure = page.locator("#tabletop-action-panel-action");
+    await page.locator("#tabletop-action-tab-action").click();
+    await abjure.locator('[data-action-option-key="dynamic-action-paladin-curated-abjure-foes"]').click();
+    assert.match(await abjure.locator(".tabletop-action-description").innerText(), /60 呎.*數量為 1 個[\s\S]*感知豁免[\s\S]*傷害[\s\S]*三選一/u);
+    await conditions("stunned");
+    await abjure.locator(".tabletop-action-resource-use:disabled").waitFor({ state: "visible" });
+    assert.equal(await abjure.locator(".tabletop-action-resource-use").isDisabled(), true);
+    await conditions();
+    await abjure.locator(".tabletop-action-resource-use").click();
+    await decide("使用能力");
+    assert.deepEqual(await state(), [1, false, 0, false, false]);
+    await setup(19);
+    assert.equal(await page.evaluate(id => TabletopMode.getStateStartDetails(id).ok, nimbus), false);
+    await setup(20);
+    await choose("holy-nimbus");
+    await use.click();
+    await decide("啟動聖潔光輪");
+    assert.deepEqual(await state(), [0, false, 1, true, false]);
+    await recover.click();
+    assert.match(await dialog.innerText(), /消耗 1 個 5 環法術位/u);
+    assert.deepEqual(await dialog.getByLabel("使用環位").locator("option").allTextContents(), ["5 環法術位（剩餘 2）"]);
+    await decide("取消");
+    assert.deepEqual(await state(), [0, false, 1, true, false]);
+    await recover.click();
+    await page.evaluate(() => { document.getElementById("spellslot5-1").checked = true; });
+    await decide("恢復 1 次");
+    assert.deepEqual(await state(), [0, false, 1, true, true], "法術位已變動，不改扣另一格也不回補次數");
+    assert.equal(await page.isChecked("#spellslot5-2"), false);
+    await page.evaluate(() => { document.getElementById("spellslot5-1").checked = false; });
+    await recover.click();
+    await decide("恢復 1 次");
+    assert.deepEqual(await state(), [0, false, 0, true, true], "回補不會結束或重啟光輪");
+    await recover.waitFor({ state: "detached", timeout: 4000 });
+    await rest("shortRest");
+    assert.deepEqual(await state(), [0, false, 0, false, true]);
+    assert.equal(await page.evaluate(id => TabletopMode.startState(id).ok, nimbus), true);
+    await rest("longRest");
+    assert.deepEqual(await state(), [0, false, 0, false, false]);
+    await page.evaluate(() => TabletopMode.setMode("sheet"));
+    await seedQuickBuild(page, { class: "paladin", background: "soldier", race: "dwarf" }, "level-one");
+    await page.evaluate(() => quickBuild.open());
+    const intro = page.locator('#quick-build-wizard [data-flow-section="level-one-features"]');
+    assert.match(await intro.innerText(), /聖療[\s\S]*擁有 5 點治療能量.*附贈動作.*花 5 點移除中毒[\s\S]*長休後全部恢復/u,
+      "快速創角顯示 1 級聖療，不能套用正在編輯的 20 級角色數值");
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+}
+
+async function verifySacredWeapon(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 320, height: 760 }, reducedMotion: "reduce" });
+  const errors = [];
+  page.on("pageerror", error => errors.push(String(error)));
+  const setup = extra => page.evaluate(extra => {
+    TabletopMode.setMode("sheet");
+    applyStateObject({ class: "paladin", subclass: "devotion", level: "11", race: "human", background: "soldier",
+      str: "16", dex: "12", cha: "18", hp: "20", "hp-display": "55", "auto-calculate-key-stats-toggle": false, "weapon-attack-automation": true,
+      mainHand: "匕首", offHand: "匕首", offHandAsMain: false, ...extra });
+    DiceRoller.setEnabled(true);
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("overview");
+  }, extra);
+  const dialog = page.locator(".app-dialog__surface:visible");
+  const decide = name => dialog.getByRole("button", { name, exact: true }).click();
+  const start = page.locator('#tabletop-state-overview [data-state-control="paladin-sacred-weapon"]');
+  const restart = page.locator('#tabletop-state-overview [data-state-control="restart:paladin-sacred-weapon"]');
+  const stats = () => page.evaluate(() => {
+    const bonus = hand => TabletopActions.getResolutionAttack({ hand }).attackBonus - Number(document.getElementById("atk-" + hand + "-hit").value);
+    return [TabletopMode.getBuiltInResourceSpent("paladin-channel-divinity"), bonus("main"), bonus("off")];
+  });
+  try {
+    await disableClassPrompts(page);
+    await gotoWorkspaceSheet(page, url);
+    await setup({ mainHand: "長弓", offHand: "" });
+    assert.equal(await start.isDisabled(), true, "遠程武器無法祝聖");
+    assert.deepEqual(await page.evaluate(() => [TabletopMode.startState("paladin-sacred-weapon").ok,
+      TabletopMode.getBuiltInResourceSpent("paladin-channel-divinity"), TabletopActions.getResolutionAttack().damage.length]), [false, 0, 1]);
+    await setup({});
+    assert.equal(await page.evaluate(() => TabletopMode.startState("paladin-sacred-weapon").ok), false, "雙持必須指定一把武器");
+    await start.click();
+    await dialog.getByRole("radio", { name: /副手.*匕首/u }).check();
+    await decide("取消");
+    assert.deepEqual(await stats(), [0, 0, 0]);
+    await start.click();
+    await dialog.getByRole("radio", { name: /副手.*匕首/u }).check();
+    await decide("啟動祝聖武器");
+    assert.deepEqual(await stats(), [1, 0, 4], "同名雙持只加所選一把的命中，角色卡數字不變");
+    assert.equal(await page.evaluate(() => {
+      const saved = collectStateObject();
+      validateCharacterState(saved);
+      const weapon = saved.activeStates.find(item => item.id === "paladin-sacred-weapon").weapon;
+      const bound = weapon.weaponUid && weapon.weaponUid === saved.__inventory.equipped.offHand && !collectShareState().activeStates;
+      applyStateObject(JSON.parse(JSON.stringify(saved)));
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("overview");
+      return bound;
+    }), true, "存讀保留物品 UID，分享排除跑團狀態");
+    assert.deepEqual(await stats(), [1, 0, 4]);
+    const avatar = await page.evaluate(async () => {
+      const url = document.createElement("canvas").toDataURL();
+      dndStorage.setItem("dnd.tabletopAvatar.v1", url);
+      return await saveAllFields() && url;
+    });
+    assert.ok(avatar);
+    await reloadAsOwner(page);
+    await page.waitForFunction(() => window.WorkspaceCharacters?.getActive() && document.getElementById("alignment")?.dataset.autosaveBound === "true");
+    await page.evaluate(() => {
+      DiceRoller.setEnabled(true);
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("overview");
+    });
+    assert.equal(await page.locator("#tabletop-avatar-image").getAttribute("src"), avatar);
+    assert.deepEqual(await stats(), [1, 0, 4], "工作區重新載入保留頭像與指定武器");
+    assert.deepEqual(await page.evaluate(() => {
+      const original = TabletopMode.getActiveStateRecord("paladin-sacred-weapon").weapon;
+      const { token } = TabletopMode.getStateStartDetails("paladin-sacred-weapon");
+      const select = document.getElementById("offHand");
+      select.value = "";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      const stale = TabletopMode.startState("paladin-sacred-weapon", { token, choices: { weapon: "main" } });
+      const active = TabletopMode.isStateActive("paladin-sacred-weapon");
+      const protectedItem = Inventory.hasUniqueItemIdentity(Inventory.getEntry(original.weaponUid));
+      select.value = original.weaponName;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      return [stale.ok, active, protectedItem];
+    }), [false, true, true], "臨時收起仍攜帶的武器，不得堆疊或用舊選項重啟");
+    assert.deepEqual(await stats(), [1, 0, 4]);
+    await restart.click();
+    await dialog.getByRole("radio", { name: /主手.*匕首/u }).check();
+    await decide("取消");
+    assert.deepEqual(await stats(), [1, 0, 4], "取消重新啟動仍維持原來的武器");
+    await restart.click();
+    await dialog.getByRole("radio", { name: /主手.*匕首/u }).check();
+    await decide("啟動祝聖武器");
+    assert.deepEqual(await stats(), [2, 4, 0]);
+    assert.deepEqual(await page.evaluate(() => {
+      const thrown = TabletopActions.getResolutionAttack({ hand: "main", mode: "ranged" });
+      const free = TabletopActions.getResolutionAttack({ kind: "unarmed" });
+      TabletopMode.setPanel("actions");
+      return [thrown.attackBonus, thrown.damage.map(row => row.damageType), free.damage.map(row => row.damageType), free.attackBonus];
+    }), [11, ["piercing", "radiant"], ["bludgeoning", "radiant"], 7], "投擲近戰武器與徒手都套用聖光打擊，徒手沒有祝聖加值");
+    const attack = page.locator('#tabletop-weapon-summary [data-weapon-resolution="main"]').first();
+    await attack.click();
+    await dialog.getByLabel("這一擊的傷害類型").selectOption("radiant");
+    await dialog.getByLabel("重擊（傷害骰加倍）").check();
+    await decide("命中");
+    assert.match(await dialog.innerText(), /光耀.*聖光打擊.*光耀/su);
+    assert.deepEqual(await page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1")).slice(0, 2)
+      .map(row => row.expression)), ["2d8", "2d4+3"], "重擊各加倍一次，沒有從備註重複加骰");
+    await decide("完成");
+    await attack.click();
+    assert.equal(await dialog.getByLabel("這一擊的傷害類型").inputValue(), "piercing", "下一擊重新選擇");
+    await decide("未命中");
+    assert.doesNotMatch(await dialog.innerText(), /聖光打擊/u);
+    await decide("完成");
+    await page.evaluate(() => {
+      const spellId = "true-strike";
+      const entry = { spellId, spell: SpellCatalog.getSpell(spellId), spellClass: "bard" };
+      const numbers = { ability: "cha", modifier: 4 };
+      const spellWeapon = TabletopActions.getResolutionAttack({ hand: "main", ability: "spellcasting" },
+        { trueStrike: true, spellcastingAbility: numbers.ability, spellcastingModifier: numbers.modifier });
+      const steps = TabletopSpells.logic.buildResolutionSteps(entry, { effectiveLevel: 0, weaponHand: "main", weapon: spellWeapon }, numbers);
+      void TabletopResolution.run(steps, { title: "真擊術", numbers, spellWeapon, builtInSpell: true });
+    });
+    await dialog.getByLabel("重擊（傷害骰加倍）").check();
+    assert.equal(await dialog.getByLabel("這一擊的傷害類型").count(), 0, "真擊術施法時已決定類型");
+    await decide("命中");
+    await dialog.getByRole("button", { name: "完成", exact: true }).waitFor();
+    assert.deepEqual(await page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1")).slice(0, 4)
+      .map(row => row.expression)), ["4d6", "2d8", "2d4+4", "1d20+12"], "真擊術的武器、聖光打擊及戲法傷害各自加倍");
+    await decide("完成");
+    const drop = () => page.evaluate(async () => {
+      TabletopMode.setPanel("overview");
+      const hit = await TabletopMode.applyLifeOperation("damage", TabletopMode.getLifeStatus().currentHp);
+      return [hit.ok, TabletopMode.isStateActive("paladin-sacred-weapon")];
+    });
+    assert.deepEqual(await drop(), [true, false], "昏迷時掉落受祝聖的武器，效果結束");
+    await page.locator("#tabletop-undo").click();
+    await page.evaluate(() => TabletopMode.pickUpDroppedHands());
+    assert.deepEqual(await stats(), [2, 4, 0], "撤銷傷害後撿回正確武器，無須再花次數");
+    assert.deepEqual(await drop(), [true, false]);
+    await page.evaluate(async () => {
+      await TabletopMode.applyLifeOperation("heal", 5);
+      TabletopMode.pickUpDroppedHands();
+    });
+    assert.deepEqual(await stats(), [2, 0, 0], "正常治療並撿回不會恢復已結束的祝聖");
+    await setup({ level: "10", cha: "8", activeStates: [{ id: "paladin-sacred-weapon" }], builtInResourceUsage: { "paladin-channel-divinity": 2 } });
+    assert.deepEqual(await stats(), [2, 0, 0]);
+    await restart.click();
+    await dialog.getByRole("radio", { name: /主手.*匕首/u }).check();
+    await decide("指定武器");
+    assert.deepEqual(await stats(), [2, 1, 0], "舊檔補選不重扣，魅力負值仍有 +1");
+    assert.equal(await page.evaluate(() => TabletopActions.getResolutionAttack().damage.length), 1, "10 級尚無聖光打擊");
+    assert.equal(await restart.isDisabled(), true);
+    assert.deepEqual(errors, []);
+    console.log("Sacred Weapon and Radiant Strikes checks passed.");
+  } finally {
+    await page.close();
+  }
+}
+
 async function verifySharedActionResolution(browser, url) {
+  await verifySacredWeapon(browser, url);
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await addUserLibraryHelper(page);
   const rolls = page.locator("#dice-roller-stage");
@@ -2213,7 +3282,8 @@ async function verifySharedActionResolution(browser, url) {
     await gotoWorkspaceSheet(page, url);
     await page.evaluate(async () => {
       await applyCharacterWithLibrary({
-        class: "fighter", level: "5", race: "dragonborn", background: "soldier",
+        // 一般戰士沿用命中與傷害同擲，預設勇士的逐擊確認另測。
+        class: "fighter", subclass: "user-sc-resolve1", level: "5", race: "dragonborn", background: "soldier",
         str: "16", dex: "14", con: "16", "dragonborn-ancestry": "red_fire",
         "feat-choice-fighting-style-fighter": "箭術",
         "feat-choice-fighter-level-4": "user-feat-resolve1",
@@ -2222,7 +3292,9 @@ async function verifySharedActionResolution(browser, url) {
           { uid: "javelin", itemId: "標槍", quantity: 1 }, { uid: "bow", itemId: "長弓", quantity: 1 },
           { uid: "dagger", itemId: "匕首", quantity: 1 }, { uid: "spear", itemId: "短矛", quantity: 1 }
         ] },
-        __userContent: { version: 1, feats: [{ id: "user-feat-resolve1", name: "救護", type: "general",
+        __userContent: { version: 1, subclasses: [{ id: "user-sc-resolve1", class: "fighter",
+          name: "護衛", shortName: "護衛", featureSeq: 1, features: [{ n: 1, level: 3, name: "警戒", text: "保持警戒。" }] }],
+          feats: [{ id: "user-feat-resolve1", name: "救護", type: "general",
           effects: [{ name: "急救", text: "恢復生命值。" }], resource: { uses: { kind: "fixed", count: 3 }, recover: { short: 0 } },
           actionSeq: 2, actions: [{ n: 1, mode: "action", level: 1, label: "急救", useResource: true,
             resolution: [{ effect: { kind: "healing", fixed: 4, target: "choice" } }] },
@@ -2370,10 +3442,118 @@ async function verifySharedActionResolution(browser, url) {
       assert.match(await summary.innerText(), /首次射擊/u);
       await summary.getByRole("button", { name: "完成", exact: true }).click();
     }
-    console.log("Shared action resolution: weapon sources, grapple, breath, authored healing targets, and multi-step ammunition checks passed.");
+    await verifyFighterAttackResolution(page);
+    console.log("Shared action resolution: weapon sources, grapple, breath, authored healing targets, multi-step ammunition and Fighter attacks passed.");
   } finally {
     await page.close();
   }
+}
+
+async function verifyFighterAttackResolution(page) {
+  const dialog = page.locator(".app-dialog__surface:visible");
+  const decide = name => dialog.getByRole("button", { name, exact: true }).click();
+  const critical = dialog.getByLabel("重擊（傷害骰加倍）");
+  const card = page.locator('#tabletop-weapon-summary section[aria-label="主手武器攻擊"]');
+  const attack = card.locator("[data-weapon-resolution]");
+  const mastery = card.getByLabel("戰術大師・本次結算");
+  const hitTitle = () => page.evaluate(() => getCalculationTip(document.getElementById("atk-main-hit"))?.title);
+  const summary = page.locator('#equipment-loadout-summary-content [data-mastery-hand="main"]');
+  const recent = () => page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1")).slice(0, 3).map(row => row.expression));
+  const setup = (level, extra = {}) => page.evaluate(([level, extra]) => {
+    TabletopMode.setMode("sheet");
+    applyStateObject({ class: "fighter", subclass: "champion", level: String(level), race: "human", background: "soldier",
+      str: "16", dex: "14", con: "14", "weapon-attack-automation": true, mainHand: "巨劍", offHand: "",
+      "fighter-weapon-mastery-pick-1": "巨劍", __inventory: { version: 1, items: [{ uid: "greatsword", itemId: "巨劍", quantity: 1 }] },
+      __multiclass: { enabled: false, classes: [] }, ...extra });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("actions");
+    TabletopActions.setMode("action");
+  }, [level, extra]);
+  const die = value => page.evaluate(value => {
+    const random = crypto.getRandomValues;
+    crypto.getRandomValues = values => {
+      crypto.getRandomValues = random;
+      values[0] = value - 1;
+      return values;
+    };
+  }, value);
+  await setup(3);
+  assert.match(await hitTitle(), /強化重擊.*19–20/u);
+  assert.equal(await mastery.count(), 0);
+  await die(19);
+  await attack.click();
+  assert.ok(await critical.isChecked());
+  assert.match(await dialog.innerText(), /強化重擊.*19–20/u);
+  await decide("命中");
+  assert.match(await dialog.innerText(), /運動健將.*藉機攻擊/u);
+  assert.equal((await recent())[0], "4d6+3", "重擊只加倍骰數");
+  await decide("完成");
+
+  await setup(14, { __multiclass: { enabled: true, classes: [{ classId: "wizard", level: 1 }] } });
+  await die(18);
+  await attack.click();
+  assert.equal(await critical.isChecked(), false, "總等級 15 不提前擴大武器重擊範圍");
+  await decide("未命中");
+  assert.match(await dialog.innerText(), /鑽研攻擊.*下一次.*優勢/u);
+  assert.match((await recent())[0], /^1d20/u, "未命中不擲傷害");
+  await decide("完成");
+
+  await page.setViewportSize({ width: 320, height: 740 });
+  await setup(15, { "fighter-weapon-mastery-pick-1": "長劍" });
+  await mastery.waitFor({ state: "detached" });
+  assert.equal(await mastery.count(), 0, "未精通這把武器不提供戰術大師");
+  assert.equal(await summary.textContent(), "未選精通：劃傷");
+  await setup(15);
+  assert.match(await hitTitle(), /卓越重擊.*18–20/u);
+  assert.equal(await summary.textContent(), "精通：劃傷");
+  await mastery.selectOption("推離");
+  assert.ok(await card.evaluate(element => element.scrollWidth <= element.clientWidth), "320px 替換精通不超出武器卡");
+  await die(18);
+  await attack.click();
+  assert.ok(await critical.isChecked());
+  assert.match(await dialog.innerText(), /卓越重擊.*18–20/u);
+  await critical.uncheck();
+  await decide("命中");
+  assert.match(await dialog.innerText(), /戰術大師改用推離.*10 呎/u);
+  assert.doesNotMatch(await dialog.innerText(), /運動健將/u);
+  assert.equal((await recent())[0], "2d6+3", "允許玩家修改預勾的重擊");
+  await decide("完成");
+  assert.equal(await mastery.inputValue(), "");
+  assert.equal(await page.inputValue("#fighter-weapon-mastery-pick-1"), "巨劍", "只有這一擊替換精通");
+
+  await setup(15, { mainHand: "徒手" });
+  await card.locator('[data-weapon-switch="main"]').filter({ hasText: "徒手" }).waitFor();
+  await die(18);
+  await attack.click();
+  assert.ok(await critical.isChecked(), "徒手重擊也看戰士的職業等級");
+  await decide("命中");
+  assert.equal((await recent())[0], "4", "徒手固定傷害維持原值");
+  await decide("完成");
+
+  for (const [kind, natural, doubled] of [["weapon", 18, true], ["spell", 19, false], ["spell", 20, true]]) {
+    await die(natural);
+    await page.evaluate(kind => {
+      void TabletopResolution.run([
+        { check: { kind: "attack", attack: kind, bonus: 5 } },
+        { when: { step: 0, result: "hit" }, effect: { kind: "damage", formula: "1d6+2" } },
+        { when: { step: 0, result: "hit" }, effect: { kind: "damage", formula: "1d4" } }
+      ], { builtInSpell: true });
+    }, kind);
+    assert.equal(await critical.isChecked(), doubled, "法術造成的武器攻擊和法術攻擊適用不同重擊範圍");
+    await decide("命中");
+    assert.equal((await dialog.innerText()).includes("運動健將"), doubled, "法術重擊也能移動");
+    assert.deepEqual((await recent()).slice(0, 2), doubled ? ["2d4", "2d6+2"] : ["1d4", "1d6+2"]);
+    await decide("完成");
+  }
+  const prior = await recent();
+  await page.evaluate(() => DiceRoller.setEnabled(false));
+  await attack.click();
+  await dialog.getByLabel("手動擲骰總值").fill("20");
+  await decide("確定");
+  assert.equal(await critical.isChecked(), false, "手擲總值 20 不能當作原骰 20");
+  await decide("未命中");
+  await decide("完成");
+  assert.deepEqual(await recent(), prior, "手擲不寫入自動骰歷史");
 }
 
 async function verifyEquipmentLoadout(browser, url) {
@@ -2460,7 +3640,12 @@ async function verifyEquipmentLoadout(browser, url) {
       assert.deepEqual(automated, { mainNote: attackNote, offNote: "", offName: "(雙手佔用)", pdfRow2: "聖火術", pdfNote2: "60呎/敏捷豁免" }, `${className}: two-handed off-hand placeholder is not a weapon`);
       const manual = await load({ ...base, "weapon-attack-automation": false, mainHand: "巨劍", offHand: "", "atk-main-name": "巨劍", "atk-off-name": "(雙手佔用)", "atk-off-note": attackNote });
       assert.equal(manual.offNote, "", `${className}: the placeholder kept in a manual attack row gets no note`);
-      const twoWeapons = await load({ ...base, "weapon-attack-automation": true, mainHand: "短劍", offHand: "匕首", "atk-off-note": "" });
+      const emptyHand = await load({ ...base, "weapon-attack-automation": true, mainHand: "徒手", offHand: "臨時武器", "atk-main-note": attackNote });
+      assert.deepEqual([emptyHand.mainNote, emptyHand.offNote], ["", attackNote], `${className}: only the improvised weapon gets extra damage`);
+      const martialArts = await load({ ...base, "weapon-attack-automation": false, "atk-main-name": "武藝", "atk-main-note": `保留；${attackNote}`,
+        "atk-off-name": "盾牌", "atk-off-note": attackNote });
+      assert.deepEqual([martialArts.mainNote, martialArts.offNote], ["保留", ""], `${className}: clean only the managed fragment on nonweapon rows`);
+      const twoWeapons = await load({ ...base, "weapon-attack-automation": true, mainHand: "短劍", offHand: "匕首", "atk-main-note": "", "atk-off-note": "" });
       assert.deepEqual([twoWeapons.mainNote, twoWeapons.offNote], [attackNote, attackNote], `${className}: a real off-hand weapon keeps the note`);
     }
     // 強化神佑打擊（14 級）：神聖打擊的攻擊備註換成 2d8，不留舊的 1d8；降回 13 級換回來。
@@ -2479,6 +3664,8 @@ async function verifyEquipmentLoadout(browser, url) {
       const notes = () => [document.getElementById("atk-main-note").value, document.getElementById("atk-off-note").value];
       applyStateObject({ ...base, level: "11", mainHand: "長劍", offHand: "" });
       const melee = notes();
+      applyStateObject({ ...base, level: "11", mainHand: "徒手", offHand: "" });
+      const unarmed = notes();
       applyStateObject({ ...base, level: "11", mainHand: "短劍", offHand: "匕首" });
       const twoWeapons = notes();
       applyStateObject({ ...base, level: "11", mainHand: "長弓", offHand: "", "atk-main-note": "+1d8光耀傷害" });
@@ -2489,10 +3676,10 @@ async function verifyEquipmentLoadout(browser, url) {
       const manual = notes();
       // 後面的案例沿用武器攻擊自動化，先改回來。
       applyStateObject({ ...base, level: "11", mainHand: "", offHand: "", "atk-main-note": "", "atk-off-note": "" });
-      return { melee, twoWeapons, ranged, tooLow, manual };
+      return { melee, unarmed, twoWeapons, ranged, tooLow, manual };
     });
     assert.deepEqual(radiantNotes, {
-      melee: ["+1d8光耀傷害", ""], twoWeapons: ["+1d8光耀傷害", "+1d8光耀傷害"], ranged: ["", ""], tooLow: ["", ""], manual: ["", "+1d8光耀傷害"]
+      melee: ["+1d8光耀傷害", ""], unarmed: ["+1d8光耀傷害", ""], twoWeapons: ["+1d8光耀傷害", "+1d8光耀傷害"], ranged: ["", ""], tooLow: ["", ""], manual: ["", "+1d8光耀傷害"]
     }, "Radiant Strikes adds its note to melee weapon attacks from level 11");
 
     // 未熟練盾牌不加 AC；警告依武器／盾牌／護甲開啟不同說明，隱匿與劣勢沿用技能說明。
@@ -4962,6 +6149,9 @@ async function verifyConditionEffects(browser, url) {
     // 按下說明時捲到視窗底部的「狀態／危害說明」。
     await page.evaluate(() => { document.querySelector(".tabletop-condition-modal__body").scrollTop = 0; });
     await page.locator('#tabletop-condition-options button[data-condition-info="stunned"]').click();
+    const stunned = await page.locator("#tabletop-condition-description").innerText();
+    assert.doesNotMatch(stunned, /速度|無法移動/);
+    assert.match(stunned, /失能.*力量與敏捷豁免會自動失敗.*他人攻擊你具有優勢/s);
     await page.waitForFunction(() => {
       const body = document.querySelector(".tabletop-condition-modal__body");
       return body.scrollHeight > body.clientHeight && body.scrollTop + body.clientHeight >= body.scrollHeight - 2;
@@ -5086,6 +6276,15 @@ async function verifyConditionEffects(browser, url) {
       await page.waitForFunction(({ panel, key }) => !!document.querySelector(`#tabletop-panel-${panel} [data-condition-hint="${key}"]`), { panel, key: keys[0] });
       assert.deepEqual([...new Set(await hints.evaluateAll(items => items.map(item => item.dataset.conditionHint)))].sort(), keys.slice().sort());
       assert.equal(await hints.locator(".tabletop-condition-warning").count(), await hints.count());
+      if (panel === "overview") {
+        const text = await page.locator('#tabletop-panel-overview [data-condition-hint="stunned"]').innerText();
+        assert.match(text, /失能/);
+        assert.doesNotMatch(text, /速度/);
+        assert.match(await page.locator('#tabletop-panel-overview [data-condition-hint="grappled"]').innerText(), /速度為 0/);
+      } else if (panel === "skills" || panel === "actions") {
+        const hint = await page.locator(`#tabletop-panel-${panel} [data-condition-hint="stunned"]`).innerText();
+        assert.match(hint, panel === "skills" ? /力量與敏捷豁免會自動失敗/ : /他人攻擊你具有優勢/);
+      }
     }
     await page.evaluate(() => TabletopMode.setPanel("skills"));
     const blindedSkill = await page.locator('#tabletop-panel-skills [data-condition-hint="blinded"]').innerText();
@@ -5438,7 +6637,11 @@ async function verifyFavoriteActions(browser, url) {
   const useActions = p => p.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("actions"); });
   try {
     await gotoWorkspaceSheet(page, url);
-    await page.evaluate(() => applyStateObject({ class: "fighter", level: "5", hp: "1", race: "human", background: "soldier" }));
+    await page.evaluate(async () => {
+      await applyStateObject({ class: "fighter", level: "5", hp: "1", con: "14", race: "human", background: "soldier",
+        "auto-calculate-key-stats-toggle": false, "hp-display": "40" });
+      DiceRoller.setEnabled(true);
+    });
     await useActions(page);
     assert.equal(await tab(page, "favorites").isVisible(), false);
     const basicToggle = page.locator("#tabletop-basic-toggle");
@@ -5525,6 +6728,8 @@ async function verifyFavoriteActions(browser, url) {
     await panel(page).locator(".tabletop-action-resource-use").click();
     await button(page, "使用能力").click();
     await page.waitForFunction(() => TabletopMode.getBuiltInResourceSpent("fighter-second-wind") === 1);
+    const restoredHp = Number(await page.inputValue("#hp"));
+    assert.ok(restoredHp >= 7 && restoredHp <= 16, "常用回氣同時恢復 1d10 + 5 點 HP");
     await page.keyboard.press("Escape");
     await tab(page, "bonus").click();
     await page.locator('#tabletop-action-panel-bonus [data-action-option-key="dynamic-bonus-fighter-qmmfue"]').click();
@@ -9634,6 +10839,11 @@ async function verifyRageStateLifecycle(browser, url) {
     await verifyLinkedStateCosts(page);
     await verifyStateGrantsForActions(page);
     await verifyClassActionEffects(page);
+    await verifyReplacementAndEndEffects(page);
+    await verifyVariableStateCost(page);
+    await verifyStateChoiceChecks(page);
+    await verifyRolledRestChoice(page);
+    await verifyClassOptionLimits(page);
     assert.deepEqual(errors, []);
   } finally {
     await page.close();
@@ -9717,6 +10927,179 @@ async function verifyStateBenefits(page) {
     TabletopMode.endState(id);
     return [before.used, TabletopMode.collectState().temporaryHp];
   }), state), [[{ ink: 1 }, 5], [{ ink: 1 }, 0], [{ ink: 1 }, 0]], "dismissal only clears the spell's own remaining temporary HP");
+}
+
+async function verifyReplacementAndEndEffects(page) {
+  const initial = await page.evaluate(() => {
+    const id = "test-route";
+    classRules.fighter.features.push(
+      { id, name: "路線", level: 2, state: { label: "路線", reapply: true },
+        stateChoice: { state: id, choices: [
+          { id: "near", name: "近路", detail: "運動檢定有優勢。", grants: { advantage: ["運動"] } },
+          { id: "far", name: "遠路", detail: "不影響檢定。" }
+        ] } },
+      { id: "test-station", name: "驛站", level: 2, state: { label: "驛站" } },
+      { id: "test-supply", name: "補給", level: 4, stateBenefit: { state: "test-station", healingOnEnd: "level" } }
+    );
+    classTabletopText.fighter.summaries["test-supply"] = "結束時可治療。";
+    markClassContentChanged();
+    applyStateObject({ class: "fighter", level: "5", con: "12", hp: "8" });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("overview");
+    const set = value => TabletopMode.startState(id, { choices: { [id]: value } }).ok;
+    const marked = () => Boolean(getActiveEffectAdvantages(TabletopMode.getEffectSources())["運動"]?.length);
+    return [set("near"), marked(), set("bad"), marked(), set("far"), marked(),
+      TabletopMode.getActiveStateIds().filter(key => key === id).length, TabletopMode.startState("test-station").ok];
+  });
+  assert.deepEqual(initial, [true, true, false, true, true, false, 1, true]);
+  const card = page.locator('#tabletop-state-overview [data-tabletop-state="test-station"]');
+  const life = () => page.evaluate(() => [TabletopMode.getLifeStatus().currentHp, TabletopMode.isStateActive("test-station")]);
+  const before = (await life())[0];
+  for (const label of ["取消", "治療自己"]) {
+    await card.getByRole("button", { name: "結束驛站", exact: true }).click();
+    await page.locator(".app-dialog__surface:visible").getByRole("button", { name: label, exact: true }).click();
+    assert.deepEqual(await life(), label === "取消" ? [before, true] : [before + 5, false]);
+  }
+}
+
+async function verifyVariableStateCost(page) {
+  const effects = await page.evaluate(() => {
+    const id = "test-escort", resource = "fighter-second-wind";
+    classRules.fighter.features.push({
+      id, level: 2, name: "護送", state: { label: "護送", restart: true, start: { resource } },
+      stateGrants: [{ state: id, grants: { resistances: ["fire"] } }],
+      stateChoice: { state: id, choices: [
+        { id: "team", name: "結伴", detail: "一同前往。", resourceCost: 2, grantsFromLevel: 4, grants: { movement: { climb: 30 } } },
+        { id: "ally", name: "同行者", detail: "只讓別人前往。", excludeSelf: true }
+      ] }
+    });
+    markClassContentChanged();
+    const test = (level, order) => {
+      applyStateObject({ class: "fighter", level: String(level) });
+      TabletopMode.setMode("tabletop");
+      return order.map(value => {
+        const ok = TabletopMode.startState(id, { choices: { [id]: value } }).ok;
+        const sources = TabletopMode.getEffectSources().filter(entry => entry.state === id);
+        return [ok, TabletopMode.getBuiltInResourceSpent(resource),
+          Boolean(getActiveEffectValues("resistances", sources).length), Boolean(getActiveEffectMovement(sources).climb.length),
+          TabletopMode.getActiveStateChoices().find(entry => entry.state === id)?.choice.id];
+      });
+    };
+    return [test(2, ["team"]), test(5, ["ally", "team", "ally"])];
+  });
+  assert.deepEqual(effects, [
+    [[true, 2, true, false, "team"]],
+    [[true, 1, false, false, "ally"], [true, 3, true, true, "team"], [false, 3, true, true, "team"]]
+  ]);
+}
+
+async function verifyStateChoiceChecks(page) {
+  const results = await page.evaluate(() => {
+    const id = "test-footwork";
+    classRules.fighter.features.push({
+      id, level: 2, name: "步法", state: { label: "步法" },
+      stateChoice: { state: id, changeOn: "turnStart", changeFromLevel: 5, choices: [
+        { id: "stride", name: "大步", detail: "快速前進。", checkDieMinimum: { minimum: 8, abilities: ["dex"] } },
+        { id: "step", name: "小步", detail: "謹慎前進。" }
+      ] }
+    });
+    markClassContentChanged();
+    return [4, 5].map(level => {
+      applyStateObject({ class: "fighter", level: String(level) });
+      TabletopMode.setMode("tabletop");
+      const started = TabletopMode.startState(id, { choices: { [id]: "stride" } }).ok;
+      const read = ability => TabletopMode.getCheckDieMinimum(ability)?.minimum ?? null;
+      const group = TabletopMode.getTurnStartChoices(id)[0];
+      return [started, read("dex"), read("str"), group?.choose("step") ?? false, read("dex")];
+    });
+  });
+  assert.deepEqual(results, [[true, 8, null, false, 8], [true, 8, null, true, null]]);
+}
+
+async function verifyClassOptionLimits(page) {
+  const results = await page.evaluate(() => {
+    const id = "test-post", names = ["辨識線索", "探路", "交涉"];
+    const options = names.map((name, index) => {
+      const key = "test-duty-" + index;
+      classTabletopText.fighter.tabletop["fighter-" + key] = "執行" + name;
+      return { id: id + "-" + key, name, actions: [{ key, mode: "action", resource: "fighter-second-wind",
+        effect: { kind: "bonus", formula: "1d4" }, ...(index === 0 ? { checkBonusOnly: true } : {}) }],
+        hint: { panels: ["skills"], minLevel: 4 } };
+    });
+    classRules.fighter.features.push({ id, level: 2, name: "勤務", choose: { byLevel: { 2: 2, 4: 3 } },
+      options, picks: [{ kind: "tool", count: 1, from: "gaming" }] });
+    const template = document.createElement("template");
+    template.innerHTML = classFeatures.fighter;
+    template.content.querySelector('[data-class-feature-panel="class"]').insertAdjacentHTML("beforeend",
+      `<section class="fighter-feature class-feature-section" data-feature-level="2" data-feature-id="${id}"><h3>勤務</h3>
+      <ul>${options.map(option => `<li><label><input type="checkbox" data-character-field id="${option.id}">${option.name}</label></li>`).join("")}</ul></section>`);
+    classFeatures.fighter = template.innerHTML;
+    markClassContentChanged();
+    const inspect = () => {
+      const state = collectStateObject();
+      return [
+        options.map(option => state[option.id]),
+        ActionPanel.getTabletopOptions("action").filter(option => option.key.startsWith("test-duty-")).map(option => option.key),
+        TabletopMode.getClassHintEntries("skills").filter(item => names.includes(item.label)).map(item => item.label),
+        getClassFeatureChoiceIssues().map(issue => issue.message).filter(message => message.includes("勤務"))
+      ];
+    };
+    const state = { class: "fighter", race: "dwarf", background: "acolyte",
+      ...Object.fromEntries(options.map(option => [option.id, true])) };
+    applyStateObject({ ...state, level: "3" });
+    const over = inspect();
+    document.getElementById(options[0].id).click();
+    const changed = inspect();
+    applyStateObject({ ...state, level: "4", hp: "12", "tool-proficiency-list-count": 2, "tool-proficiency-1": "骰子",
+      activeConditions: ["incapacitated"] });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("actions");
+    DiceRoller.setEnabled(true);
+    return [over, changed, inspect()];
+  });
+  assert.deepEqual(results, [
+    [[true, true, true], ["test-duty-0", "test-duty-1"], [], ["戰士勤務已選 3 項，超過目前上限 2 項。", "戰士勤務的賭具尚未選擇。"]],
+    [[false, true, true], ["test-duty-1", "test-duty-2"], [], ["戰士勤務的賭具尚未選擇。"]],
+    [[true, true, true], ["test-duty-0", "test-duty-1", "test-duty-2"], ["辨識線索", "探路", "交涉"], []]
+  ]);
+  await page.click("#tabletop-action-tab-action");
+  const panel = page.locator("#tabletop-action-panel-action");
+  const use = panel.locator(".tabletop-action-resource-use");
+  await panel.locator('[data-action-option-key="test-duty-1"]').click();
+  assert.ok(await use.isDisabled(), "同為加骰，一般動作在失能時停用");
+  await panel.locator('[data-action-option-key="test-duty-0"]').click();
+  assert.ok(await use.isEnabled(), "失能仍可為既有檢定加骰");
+  await use.click();
+  await page.locator(".app-dialog__surface:visible").getByRole("button", { name: "使用能力", exact: true }).click();
+  await page.locator("#dice-roller-close").click();
+  assert.equal(await page.evaluate(() => TabletopMode.getBuiltInResourceSpent("fighter-second-wind")), 1);
+}
+
+async function verifyRolledRestChoice(page) {
+  // 只在這張測試頁替現有的二選一能力加入長休擲骰。
+  const result = await page.evaluate(async () => {
+    const rule = classRules.ranger.subclasses.find(item => item.id === "hunter").features
+      .find(feature => feature.id === "ranger-defensive-tactics");
+    const [even, odd] = rule.options.map(option => option.id);
+    Object.assign(rule, { changeOn: "longRest", restRoll: { die: 4, even, odd } });
+    markClassContentChanged();
+    applyStateObject({ class: "ranger", subclass: "hunter", level: "7", hp: "8", con: "14", [odd]: true });
+    const use = options => {
+      const { token } = TabletopMode.getRestContext({ kind: "longRest", includeCraftedExpiration: true });
+      return TabletopMode.commitRest("longRest", { options }, token);
+    };
+    const picks = () => [even, odd].filter(id => document.getElementById(id).checked);
+    DiceRoller.setEnabled(false);
+    const blocked = await use({ [rule.id]: "roll" });
+    const untouched = !blocked.ok && picks().join() === odd;
+    DiceRoller.setEnabled(true);
+    const rolled = await use({ [rule.id]: "roll" });
+    const value = rolled.optionRolls?.[0]?.roll.total;
+    const picked = value >= 1 && value <= 4 && picks().join() === (value % 2 ? odd : even);
+    const cleared = await use({});
+    return [untouched, picked, cleared.ok, picks()];
+  });
+  assert.deepEqual(result, [true, true, true, []]);
 }
 
 async function verifyLinkedStateCosts(page) {
@@ -9928,6 +11311,7 @@ async function verifyClassActionEffects(page) {
     const rules = classRules.sorcerer;
     rules.progression.testDie = { byLevel: { 2: 4, 5: 6 }, format: "2d{}" };
     rules.progression.lensDie = { byLevel: { 2: 4, 5: 6 }, format: "1d{}" };
+    rules.progression.prismDie = { byLevel: { 2: 4, 5: 6 }, format: "d{}" };
     rules.features.push({ id: charges, name: "試驗透鏡", level: 2,
       resource: { key: charges, uses: 2, recover: { long: "all" } },
       actions: [
@@ -9935,6 +11319,21 @@ async function verifyClassActionEffects(page) {
           effect: { kind: "healing", progression: "testDie", ability: "cha", target: "choice" } },
         { key: "test-ray", label: "散射光束", mode: "action",
           effect: { kind: "damage", formula: "3d4", ability: "cha", damageType: "光耀" } },
+        { key: "test-shield", label: "折射護盾", mode: "action",
+          effect: { kind: "temporary-hp", progression: "prismDie", multiplier: 2 } },
+        { key: "test-ward", label: "星塵護盾", mode: "reaction", resource: charges,
+          effect: { kind: "temporary-hp", progression: "lensDie", ability: "cha", optionalFromLevel: 5, target: "choice" } },
+        { key: "test-wave", label: "星塵波", mode: "action",
+          effect: { kind: "damage", formula: "1d4", addClassLevel: true, damageType: "cold",
+            save: { ability: "dex", dcAbility: "spellcasting", onSuccess: "half" } } },
+        { key: "test-boost", label: "聚焦加速", mode: "action",
+          effect: { kind: "bonus", progression: "prismDie" } },
+        { key: "test-dampen", label: "衰減光束", mode: "reaction", resource: charges,
+          freeRoll: { fromLevel: 5, dice: "1d4", label: "餘暉" },
+          effect: { kind: "reduction", formula: "1d6", ability: ["cha", "con"], minimum: 1 } },
+        { key: "test-filter", label: "濾光", mode: "reaction", resource: charges, endConditions: ["blinded", "deafened"] },
+        { key: "test-reflect", label: "反射", mode: "reaction", resource: charges,
+          effect: { kind: "temporary-hp", formula: "1d6", addClassLevel: "half" } },
         { key: "test-spectrum", label: "分光透鏡", mode: "action",
           effect: { kind: "damage", progression: "lensDie", count: 2, damageTypes: ["radiant", "psychic"],
             save: { ability: "con", dcAbility: "cha", onSuccess: "half" } } },
@@ -9995,6 +11394,27 @@ async function verifyClassActionEffects(page) {
   const roll = await page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1"))[0]);
   assert.equal(roll.expression, "3d4+2");
   assert.match(roll.label, /散射光束.*光耀/);
+  const triggerEffect = async key => {
+    await panel.locator('[data-action-option-key="' + key + '"]').click();
+    await panel.locator('[data-action-resolution="' + key + '"]').click();
+  };
+  const latestRoll = () => page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1"))[0]);
+  await triggerEffect("test-boost");
+  await page.locator("#dice-roller-close").click();
+  assert.match((await latestRoll()).label, /聚焦加速.*加值/);
+  assert.equal((await latestRoll()).expression, "1d6");
+  await triggerEffect("test-shield");
+  await page.locator("#dice-roller-close").click();
+  const shield = await latestRoll();
+  assert.match(shield.label, /折射護盾.*臨時 HP/);
+  assert.equal(shield.expression, "(1d6) × 2");
+  assert.equal(shield.values.length, 1);
+  assert.equal(shield.total, shield.values[0].value * 2);
+  assert.deepEqual(await page.evaluate(() => {
+    const steps = [{ effect: { kind: "temporary-hp", formula: "1d6", multiplier: 2 } }];
+    return [TabletopResolution.normalize(steps),
+      TabletopResolution.normalizeClassAction([{ effect: { ...steps[0].effect, target: "self" } }])];
+  }), [null, null], "效果倍率僅用於內建動作顯示他人獲得的臨時 HP");
   await page.evaluate(() => DiceRoller.setEnabled(false));
   await panel.locator('[data-action-option-key="test-spectrum"]').click();
   await panel.locator('[data-action-resolution="test-spectrum"]').click();
@@ -10045,6 +11465,57 @@ async function verifyClassActionEffects(page) {
   assert.deepEqual(await keys(bonus), ["test-lens-glow", "test-lens-focus"]);
   assert.deepEqual(await keys(shared), ["test-lens-focus"]);
   assert.deepEqual(await spent(), [1, 4, 15]);
+
+  // 低等級仍可使用原反應，追加骰只看該職業等級，法術 DC 的熟練加值看總等級。
+  const effects = await page.evaluate(() => [4, 5].map(level => {
+    applyStateObject({ class: "fighter", level: "5", cha: "14", hp: "7", "auto-calculate-key-stats-toggle": true,
+      "spellcasting-ability": "cha", __multiclass: { enabled: true, classes: [{ classId: "sorcerer", level }] } });
+    const find = (mode, key) => ActionPanel.getTabletopOptions(mode).find(item => item.key === key);
+    const ward = find("reaction", "test-ward");
+    const wave = find("action", "test-wave").resolution[0];
+    return [ward.resourceKey, ward.resolution?.[0].effect || null, wave.effect.add, wave.check.dc];
+  }));
+  const levelBonus = { source: "class-level", classId: "sorcerer" };
+  assert.deepEqual(effects, [
+    [charges, null, levelBonus, 14],
+    [charges, { kind: "temporary-hp", formula: "1d6", target: "choice", add: { source: "ability", ability: "cha" } }, levelBonus, 14]
+  ]);
+
+  await page.evaluate(() => {
+    applyStateObject({ class: "sorcerer", level: "5", cha: "16", con: "12", hp: "8", activeConditions: ["blinded", "deafened", "prone"] });
+    TabletopMode.setPanel("actions");
+    TabletopActions.setMode("reaction");
+    DiceRoller.setEnabled(true);
+  });
+  const reaction = page.locator("#tabletop-action-panel-reaction");
+  const choose = key => reaction.locator('[data-action-option-key="test-' + key + '"]').click();
+  const spend = reaction.locator(".tabletop-action-resource-use");
+  const decision = page.locator(".app-dialog__surface:visible");
+  const confirm = () => decision.getByRole("button", { name: "使用能力", exact: true }).click();
+  const used = () => page.evaluate(key => TabletopMode.getBuiltInResourceSpent(key), charges);
+  await choose("filter");
+  await spend.click();
+  await decision.getByRole("button", { name: "取消" }).click();
+  assert.equal(await used(), 0);
+  await spend.click();
+  await confirm();
+  assert.equal(await used(), 1);
+  assert.deepEqual(await page.evaluate(() => TabletopMode.collectState().activeConditions), ["prone"]);
+  assert.ok(await spend.isDisabled());
+  await choose("reflect");
+  await spend.click();
+  await confirm();
+  await page.locator("#dice-roller-close").click();
+  assert.equal((await latestRoll()).expression, "1d6+2");
+  await choose("dampen");
+  assert.ok(await spend.isDisabled());
+  await reaction.getByRole("button", { name: /餘暉 1d4/ }).click();
+  await page.getByLabel("屬性調整值", { exact: true }).selectOption("con");
+  await confirm();
+  await page.locator("#dice-roller-close").click();
+  assert.equal((await latestRoll()).expression, "1d4+1");
+  assert.equal(await used(), 2, "已用完次數時仍可選擇獨立骰式，不再扣費");
+  assert.equal(await page.evaluate(() => TabletopResolution.normalize([{ effect: { kind: "reduction", formula: "1d4" } }])), null);
 }
 
 async function main() {
@@ -10080,6 +11551,35 @@ async function main() {
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
     await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => !!window.ActionPanel && !!window.TabletopMode);
+    if (process.argv.includes("--paladin-only")) {
+      await verifyPaladinStates(browser, url);
+      await verifyPaladinAuras(browser, url);
+      await verifyLayOnHands(browser, url);
+      await verifySacredWeapon(browser, url);
+      console.log("Paladin and Oath of Devotion checks passed.");
+      return;
+    }
+    if (process.argv.includes("--lay-on-hands-only")) {
+      await verifyLayOnHands(browser, url);
+      await verifyPaladinAuras(browser, url);
+      console.log("Lay on Hands, Restoring Touch and aura checks passed.");
+      return;
+    }
+    if (process.argv.includes("--fighter-only")) {
+      await verifyFighterResources(browser, url);
+      return;
+    }
+    if (process.argv.includes("--ranger-only")) {
+      await verifyRangerActions(browser, url);
+      console.log("Ranger and Hunter action checks passed.");
+      return;
+    }
+    if (process.argv.includes("--cleric-only")) {
+      await verifyClericChannelDivinity(browser, url);
+      await verifyClericStrikesAndIntervention(browser, url);
+      console.log("Cleric tabletop checks passed.");
+      return;
+    }
     if (process.argv.includes("--resolution-only")) {
       await verifySharedActionResolution(browser, url);
       await verifyManualWeaponVisibility(page, url);
@@ -10088,6 +11588,7 @@ async function main() {
       console.log("Action and weapon resolution checks passed.");
       return;
     }
+    await verifyBardTabletop(browser, url);
     await verifyOperationArea(browser, url);
     if (process.argv.includes("--operation-area-only")) {
       await verifyFavoriteActions(browser, url);
@@ -10097,6 +11598,13 @@ async function main() {
       console.log("Operation areas: leveling, state changes, favorites, dice and metamagic passed.");
       return;
     }
+    await verifyClericChannelDivinity(browser, url);
+    await verifyClericStrikesAndIntervention(browser, url);
+    await verifyLayOnHands(browser, url);
+    await verifyPaladinAuras(browser, url);
+    await verifyPaladinStates(browser, url);
+    await verifyFighterResources(browser, url);
+    await verifyRangerActions(browser, url);
     await verifySrdSubclassTabletop(browser, url);
     await verifyFavoriteActions(browser, url);
     if (process.argv.includes("--class-actions-only")) {
