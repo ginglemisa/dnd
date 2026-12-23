@@ -8,9 +8,9 @@ features:
     level: 3
     name: 強化重擊
     hint: {panels: [weapons]}
-    summary: 武器與徒手打擊的攻擊檢定擲出 {championCriticalRangeText|19 或 20} 時即可造成重擊。
+    summary: 用武器或徒手打擊進行攻擊檢定，d20 擲出 {championCriticalRangeText|19 或 20} 即可造成重擊。
     text: |
-      你使用武器和徒手打擊的攻擊檢定，擲出 **19 或 20** 時即可造成重擊。
+      用武器或徒手打擊進行攻擊檢定時，d20 擲出 **{championCriticalRangeText|19 或 20}** 即可造成重擊。
   - id: fighter-remarkable-athlete
     level: 3
     name: 運動健將
@@ -21,8 +21,6 @@ features:
       - mode: movement
         key: dynamic-movement-fighter-1s26hvz
     text: |
-      平日的訓練鍛打出堅實的體能，你獲得以下效果：
-
       - **先攻與運動：**你的先攻和力量（[[運動]]）檢定具有**優勢**。
       - **重擊後移動：**造成重擊後，可立即移動至多等同於速度一半的距離，且不會引發[[藉機攻擊]]。
   - id: fighter-additional-fighting-style
@@ -46,17 +44,18 @@ features:
   - id: fighter-survivor
     level: 18
     name: 屹立不倒
+    advantage: [死亡豁免]
     hint: {panels: [overview], group: defense}
     text: |
-      - **抗拒死亡：**你的死亡豁免具有優勢。死亡豁免擲出 **18 至 20** 時，獲得擲出 20 的效果。
-      - **英勇重振：**你的每個回合開始時，若你處於受創且至少有 1 點生命值，恢復 **{heroicRallyHealing|5 + 體質調整值}** 點生命值。
+      - **抗拒死亡：**你的死亡豁免具有優勢。d20 擲出 **18 至 20** 時，視同擲出 20，恢復 1 點生命值。
+      - **英勇重振：**你的每個回合開始時，若目前生命值至少為 1 點且不超過生命值上限的一半（受創），恢復 **{heroicRallyHealing|5 + 體質調整值}** 點生命值。
 srd:
   title: "戰士子職：勇士 Champion"
   titleEn: "Fighter Subclass: Champion"
   intro: |
     _在戰鬥中追求體魄巔峰_
 
-    勇士致力於提升戰鬥技藝，毫不鬆懈地追求勝利。他們結合嚴格的訓練與過人的體魄，打出毀滅性的一擊、挺過危難，並贏得榮耀。無論是在體能競賽還是血腥的戰鬥中，勇士都力求摘下勝利者的桂冠。
+    勇士為了追求勝利，不斷磨練武藝。憑藉嚴格的訓練與過人的體魄，他們能使出威力驚人的一擊，挺過危難，贏得榮耀。無論是在競技場上還是浴血奮戰之際，勇士都力求摘下勝利的桂冠。
   introEn: |
     _Pursue Physical Excellence in Combat_
 
@@ -111,8 +110,8 @@ srd:
 
         _Heroic Rally._ At the start of each of your turns, you regain Hit Points equal to 5 plus your Constitution modifier if you are Bloodied and have at least 1 Hit Point.
       text: |
-        你在戰鬥中的韌性達到巔峰，讓你獲得下列好處。
+        你在戰鬥中的韌性已達巔峰，因而獲得以下好處。
 
         _抗拒死亡 Defy Death。_ 你的死亡豁免具有優勢。此外，你進行死亡豁免時，如果擲出 18 到 20，就能獲得擲出 20 的效果。
 
-        _英勇重振 Heroic Rally。_ 在你的每個回合開始時，如果你處於受創，且生命值至少有 1 點，你就恢復生命值，數值等於 5 加上你的體質調整值。
+        _英勇重振 Heroic Rally。_ 在你的每個回合開始時，若你處於受創狀態且至少還有 1 點生命值，就恢復等同於 5 加上你體質調整值的生命值。
