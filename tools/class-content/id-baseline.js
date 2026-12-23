@@ -7,7 +7,7 @@ const path = require("path");
 const { ROOT } = require("../content/site-sources");
 const { CONTENT_DIR } = require("../content/yaml");
 const { compareBaseline } = require("../content/baseline");
-const { getActions, getAppendixActions, getPickFields, getSpellChoiceKeys } = require("./load");
+const { getActions, getAppendixActions, getFeatureResources, getPickFields, getSpellChoiceKeys } = require("./load");
 
 const BASELINE_FILES = Object.freeze({
   srd: path.join(ROOT, "class-id-baseline.json"),
@@ -38,7 +38,7 @@ function collectPersistedIds(classes) {
     const classId = classDef.id;
     for (const feature of features) {
       for (const choice of feature.stateChoice?.choices || []) add(pack, "options", feature.id + "/" + choice.id);
-      if (feature.stateBenefit?.once || feature.stateBenefit?.saveReroll || feature.stateBenefit?.turnDamage) {
+      if (feature.stateBenefit?.once || feature.stateBenefit?.saveReroll?.progression || feature.stateBenefit?.turnDamage) {
         add(pack, "options", feature.stateBenefit.state + "/" + feature.id);
       }
       if (feature.state?.start?.withState) add(pack, "options", feature.state.start.withState + "/" + feature.id);
@@ -61,7 +61,7 @@ function collectPersistedIds(classes) {
       });
       getActions(feature).forEach(action => [action.key, ...(action.legacyKeys || [])].forEach(key => add(pack, "actionKeys", key)));
       if (feature.attackNote) add(pack, "attackNotes", feature.attackNote);
-      if (feature.resource) add(pack, "resourceKeys", feature.resource.key);
+      for (const pool of getFeatureResources(feature)) add(pack, "resourceKeys", pool.key);
       if (feature.select) {
         add(pack, "selects", feature.select.id);
         feature.select.choices.forEach(choice => add(pack, "selectValues", `${feature.select.id}=${choice.value}`));

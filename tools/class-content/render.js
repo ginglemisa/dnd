@@ -4,7 +4,7 @@
 "use strict";
 const { ContentError } = require("../content/errors");
 const { escapeHtml, renderInline, renderMarkdown } = require("../content/markdown");
-const { BUILT_IN_VALUES, getActions, getPickFields } = require("./load");
+const { BUILT_IN_VALUES, getActions, getPickFields, getFeatureResources } = require("./load");
 const { equipmentHtml } = require("./equipment");
 
 const NUMBER_WORDS = Object.freeze({ 1: "一", 2: "兩", 3: "三", 4: "四" });
@@ -54,8 +54,9 @@ function createRenderContext(classDef, subclasses) {
   const valueNames = new Set([...Object.keys(classDef.progression || {}), ...Object.keys(classDef.values || {}), ...Object.keys(BUILT_IN_VALUES)]);
   const merged = mergeFeatures(classDef, subclasses);
   const appended = new Set(merged.flatMap(({ feature }) => getActions(feature).flatMap(action => action.append || [])));
-  // 子能力標題的消耗字樣：資源名稱是定義該資源的能力名稱。
-  const resourceNames = new Map(merged.filter(({ feature }) => feature.resource).map(({ feature }) => [feature.resource.key, feature.name]));
+  // 多個資源共用一項能力時，子能力標題以各自的標籤區分。
+  const resourceNames = new Map(merged.flatMap(({ feature }) =>
+    getFeatureResources(feature).map(pool => [pool.key, feature.resources ? pool.label : feature.name])));
   // 跑團版的 data-tabletop-value 是數值名稱（特性表欄位、values 或內建的 level／proficiencyBonus）；
   // 跑團模式由 character-rules.js 的 getClassValueText() 依 classRules 計算並套用 format。
   const resolveValue = (token, where) => {

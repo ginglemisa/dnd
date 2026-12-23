@@ -176,6 +176,7 @@
             "description": "帶跑團顯示格式的公式：{} 代入計算結果，例如 { formula: \"8 + {proficiencyBonus} + {wisModifier}\", format: （DC {}） } 顯示為「（DC 13）」。",
             "properties": {
               "formula": { "type": "string", "minLength": 1, "description": "數值公式，寫法同字串公式。" },
+              "displayFrom": { "const": "spellSaveDc", "description": "跑團時沿用此職業的實際施法數值，包含裝備、狀態及手填值。其他情境沿用公式。" },
               "minLevel": { "$ref": "feature.schema.json#/definitions/level", "description": "達到此職業等級才在跑團文字代入這個公式，未達時保留標記內的原文。不影響公式計算。" },
               "format": { "type": "string", "pattern": "\\{\\}", "description": "跑團顯示格式，{} 代入計算結果；前後空白也保留（夾在中文之間時用來和數值區隔）。" },
               "blank": { "type": "string", "minLength": 1, "description": "公式用到的屬性值或等級未填時改顯示的文字；keep 表示保留職業頁文字。省略時屬性調整值視為 0、等級視為 1。" }

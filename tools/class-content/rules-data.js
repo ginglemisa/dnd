@@ -23,6 +23,9 @@ function stripText(value) {
 function featureRules(feature, classDef) {
   const rules = stripText(feature);
   if (feature.state) rules.state = { ...feature.state };
+  feature.parts?.forEach((part, index) => {
+    if (part.state) rules.parts[index].state = { ...part.state, label: part.name, start: { resource: part.actions[0].resource } };
+  });
   if (rules.options) rules.options = rules.options.map(option => stripText(option));
   if (rules.select) rules.select = { id: feature.select.id, choices: feature.select.choices };
   if (rules.picks) rules.picks = rules.picks.map(pick => ({ ...pick, fields: getPickFields(classDef, feature, pick) }));
@@ -89,6 +92,7 @@ function classRules(classDef, appendixHtml = []) {
       id: subclass.id,
       name: subclass.name,
       shortName: subclass.shortName,
+      ...(subclass.pack === "private" ? { source: "private" } : {}),
       ...(subclass.srd ? { hasSrd: true } : {}),
       // 子職讓不會施法的職業施法（"third"，形狀同職業的 spellcasting）；SRD 子職都沒有。
       ...(subclass.spellcasting ? { spellcasting: subclass.spellcasting.progression,

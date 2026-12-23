@@ -115,6 +115,14 @@ function checkSpell(spell, where, errors) {
     if (spell.castingTime.includes("reaction") && !block.trigger) errors.push(`${where}：${name} 缺少反應動作的 trigger`);
   });
   if (spell.upcast && spell.level === 0) errors.push(`${where}：戲法不可寫 upcast（戲法升級寫在 outcomes 的 cantripAt5／11／17、repeatAt5／11／17）`);
+  if (spell.upcastHours) {
+    let previous = spell.duration.hours;
+    if (!spell.upcast || !spell.concentration || !previous) errors.push(`${where}：upcastHours 須同時指定 upcast、concentration 及 duration.hours`);
+    for (const [level, hours] of Object.entries(spell.upcastHours)) {
+      if (Number(level) <= spell.level || hours <= previous) errors.push(`${where}：upcastHours 的環階須高於法術本身，且專注時間須逐次延長`);
+      previous = hours;
+    }
+  }
   if (spell.srd?.classes) {
     // SRD 的職業清單只在網站法表刻意不同時才寫（只供查閱）；只有 SRD 版的法術直接以頂層 classes 為 SRD 清單。
     if (!spell.site) errors.push(`${where}：srd.classes 只用於有 site 的法術（只有 SRD 版的法術直接寫在 classes）`);
@@ -163,6 +171,9 @@ function checkOutcomes(spell, outcomes, where, errors) {
     if (outcome.onSuccess && (!outcome.save || outcome.kind !== "damage")) errors.push(`${at}：onSuccess 需要有豁免的傷害`);
     if (outcome.halfOnMiss && (!outcome.autoOnCast || outcome.kind !== "damage" || !outcome.formula || outcome.attack || outcome.save)) {
       errors.push(`${at}：halfOnMiss 只用於施法時直接擲骰的傷害`);
+    }
+    if (outcome.onHit && (!outcome.autoOnCast || outcome.kind !== "damage" || !outcome.formula || outcome.attack || outcome.save || outcome.halfOnMiss)) {
+      errors.push(`${at}：onHit 只用於命中後施放並直接擲骰的額外傷害`);
     }
     if (outcome.sharePreviousSave) {
       const previous = outcomes[index - 1];

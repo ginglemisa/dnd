@@ -75,6 +75,11 @@ function checkCreature(creature, where, context, errors) {
   // 法術召喚物（summon）：召喚它的法術要在網站法術目錄；隨法術環階變化的 AC、HP 與類型陣列只用於 summon（其他由 schema 擋）。
   if (creature.summon && !spells(creature.summon.spell)) errors.push(`${where}：summon.spell「${creature.summon.spell}」不在網站法術目錄`);
   if (creature.summon?.flyFrom && (!creature.speed.fly || creature.speedNotes?.fly)) errors.push(`${where}：summon.flyFrom 須有飛行速度，飛行門檻說明由環階產生`);
+  const summonTypes = creature.summon && Array.isArray(creature.type) ? creature.type : [];
+  const typeDamage = creature.summon?.typeDamage;
+  if (typeDamage && (!summonTypes.length || Object.keys(typeDamage).length !== summonTypes.length || !summonTypes.every(type => typeDamage[type]))) {
+    errors.push(`${where}：summon.typeDamage 必須對應所有可選的生物類型`);
+  }
   Object.keys(creature.speedNotes || {}).filter(mode => creature.speed[mode] === undefined).forEach(mode => errors.push(`${where}：speedNotes.${mode} 沒有對應的速度`));
   if (creature.xp !== undefined && creature.cr !== "0") errors.push(`${where}：xp 只用於 CR 0 而 XP 是 0 的生物`);
   if (creature.lair) errors.push(`${where}：source: srd 的生物不寫 lair（SRD 5.2.1 沒有巢穴動作與區域效應；這個欄位預留給自訂生物）`);
@@ -98,6 +103,7 @@ function checkCreature(creature, where, context, errors) {
   let attackIndex = 0;
   for (const { section, entry } of entries) {
     const at = `${where} ${section} ${entry.id}`;
+    if (entry.onlyType && !summonTypes.includes(entry.onlyType)) errors.push(`${at}：onlyType 必須是召喚物可選的生物類型`);
     if (entry.attack ? entry.id !== `attack-${attackIndex++}` : /^attack-/.test(entry.id)) errors.push(`${at}：有攻擊檢定的條目依序為 attack-0、attack-1…，其他條目不可用 attack- 開頭`);
     if (entry.multiattack && entry.id !== "multi") errors.push(`${at}：多重攻擊的 ID 是 multi`);
     const hitFields = ["hit", "hitAlt", "hitText", "onHit", "miss", "hitOrMiss"].filter(key => entry[key]);

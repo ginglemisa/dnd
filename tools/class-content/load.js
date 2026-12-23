@@ -183,6 +183,18 @@ function getSpellChoiceKeys(feature) {
   return (feature.spellChoices?.rings || []).map((ring, index) => `class-${feature.id}-${index + 1}`);
 }
 
+function getFeatureResources(feature) {
+  return feature.resources || (feature.resource ? [feature.resource] : []);
+}
+
+function findResource(features, key, level = Infinity) {
+  for (const feature of features) {
+    if (feature.level > level) continue;
+    const resource = getFeatureResources(feature).find(item => item.key === key);
+    if (resource) return { label: feature.name, ...resource };
+  }
+}
+
 // 能力的所有跑團按鈕：能力層、子能力（parts）與選項層。
 function getActions(feature) {
   return [...(feature.actions || []), ...(feature.parts || []).flatMap(part => part.actions || []), ...(feature.options || []).flatMap(option => option.actions || [])];
@@ -203,6 +215,17 @@ function checkActionEffect(action, feature, classDef, features, where, errors) {
   if (level < feature.level || level > classDef.maxLevel) errors.push(at + "：結算等級須介於能力等級與 maxLevel 之間");
   if (action.state || action.healingDie || action.restoreWith || action.druidOperation) {
     errors.push(at + "：effect 不可與其他結算方式並用");
+  }
+  if (action.freeRoll && (action.freeRoll.fromLevel < level || action.freeRoll.fromLevel > classDef.maxLevel
+    || extraResource || action.cost || effect.count || effect.countAbility || effect.spellAttack || effect.optionalFromLevel)) {
+    errors.push(at + "：freeRoll 須在動作等級至 maxLevel 之間取得，僅支援單一資源的直接擲骰");
+  }
+  if (Array.isArray(effect.ability) && !action.resource) errors.push(at + "：選擇屬性需要有資源的動作");
+  if (effect.optionalFromLevel && ((!action.resource && !effect.fixedFromAbility) || effect.optionalFromLevel < level || effect.optionalFromLevel > classDef.maxLevel)) {
+    errors.push(at + "：可選效果須在按鈕等級與 maxLevel 之間取得，擲骰效果須消耗職業資源");
+  }
+  if (effect.save?.dcAbility === "spellcasting" && !classDef.spellcasting?.ability) {
+    errors.push(at + "：使用法術豁免 DC 時須有職業施法屬性");
   }
   const display = action.presentation;
   if (display) {
@@ -226,7 +249,7 @@ function checkActionEffect(action, feature, classDef, features, where, errors) {
     });
   }
   const checkPool = (key, cost) => {
-    const pool = features.find(item => item.level <= level && item.resource?.key === key)?.resource;
+    const pool = findResource(features, key, level);
     if (!pool || pool.kind === "counter" || (cost > 1 && pool.kind !== "points")) {
       errors.push(`${at}：取得時無法消耗職業資源「${key}」`);
     }
@@ -236,11 +259,20 @@ function checkActionEffect(action, feature, classDef, features, where, errors) {
     if (extraResource.key === action.resource) errors.push(at + "：extraResource 不可重複使用主資源");
     checkPool(extraResource.key, extraResource.cost);
   }
+  if (effect.spellAttack && (effect.kind !== "damage" || effect.save || !classDef.spellcasting?.ability)) {
+    errors.push(at + "：法術攻擊須有職業施法屬性，限無豁免的傷害動作");
+  }
+  if (effect.countAbility && !/^1d[0-9]+$/u.test(effect.formula)) errors.push(at + "：countAbility 需要固定的單顆骰式");
+  if (effect.fixedFromAbility) return;
   if (!effect.progression) {
-    if (!actionDice.test(effect.formula)) errors.push(at + "：effect.formula 須為有效骰式");
+    const tiers = effect.formula?.byLevel;
+    if (tiers && (Math.min(...Object.keys(tiers)) !== level || Math.max(...Object.keys(tiers)) > classDef.maxLevel)) {
+      errors.push(at + "：formula.byLevel 須從按鈕等級開始且不可超過 maxLevel");
+    }
+    if (!(tiers ? Object.values(tiers) : [effect.formula]).every(formula => actionDice.test(formula))) errors.push(at + "：effect.formula 須為有效骰式");
     return;
   }
-  checkDiceProgression(classDef, effect.progression, level, at, errors, Boolean(effect.count));
+  checkDiceProgression(classDef, effect.progression, effect.optionalFromLevel ?? level, at, errors, Boolean(effect.count));
 }
 
 // 倍骰與逐回合追加骰都需要能直接讀出單顆骰子的面數。
@@ -249,8 +281,9 @@ function checkDiceProgression(classDef, progression, level, at, errors, single) 
   let value;
   for (let current = 1; current <= classDef.maxLevel; current++) {
     if (column?.byLevel && Object.hasOwn(column.byLevel, current)) value = column.byLevel[current];
-    const valid = single ? column?.format === "1d{}" && [4, 6, 8, 10, 12, 20].includes(value)
-      : actionDice.test(column?.format?.replace("{}", String(value)));
+    const format = column?.format === "d{}" ? "1d{}" : column?.format;
+    const valid = single ? format === "1d{}" && [4, 6, 8, 10, 12, 20].includes(value)
+      : actionDice.test(format?.replace("{}", String(value)));
     if (current >= level && !valid) {
       errors.push(`${at}：${current} 級的特性表欄位「${progression}」無法提供${single ? "單枚" : ""}結算骰式`);
       break;
@@ -273,12 +306,20 @@ function checkPicks(classDef, feature, where, errors, claimField) {
   (feature.picks || []).forEach((pick, index) => {
     const label = `picks[${index}]（${pick.kind}）`;
     const from = Array.isArray(pick.from) ? "list" : pick.from;
-    if (!PICK_FROM[pick.kind].includes(from)) errors.push(`${where}：${label}的 from 只能是 ${PICK_FROM[pick.kind].join("、")}`);
-    if (Array.isArray(pick.from)) checkSkills(pick.from, label);
+    if (pick.kind === "tool") {
+      const group = loadToolCatalog().groups.find(group => group.id === pick.from);
+      if (!group || pickSlotCount(classDef, pick) > group.options.length) errors.push(`${where}：${label}的 from 須指定有足夠選項的工具組 ID`);
+    } else {
+      if (!PICK_FROM[pick.kind].includes(from)) errors.push(`${where}：${label}的 from 只能是 ${PICK_FROM[pick.kind].join("、")}`);
+      if (Array.isArray(pick.from)) checkSkills(pick.from, label);
+    }
     if (typeof pick.count === "string" && !classDef.progression?.[pick.count]) errors.push(`${where}：${label}的 count「${pick.count}」不是特性表欄位`);
     if ((pick.school || pick.maxLevel) && pick.kind !== "spellbookSpell") errors.push(`${where}：${label}的 school／maxLevel 只用於 spellbookSpell`);
     if (pick.kind === "spellbookSpell" && !(pick.school && pick.maxLevel)) errors.push(`${where}：${label}須寫 school 與 maxLevel`);
     if (pick.exclude && pick.kind !== "language") errors.push(`${where}：${label}的 exclude 只用於語言`);
+    if (pick.changeAll && (pick.kind !== "weaponMastery" || pick.changeOn !== "longRest")) {
+      errors.push(`${where}：${label}的 changeAll 只用於長休可重選的武器精通`);
+    }
     if (pick.weapons && pick.kind !== "weaponMastery") errors.push(`${where}：${label}的 weapons 只用於武器精通`);
     if (pick.kind === "language" && !pick.fields) errors.push(`${where}：${label}須寫 fields（語言的存檔欄位）`);
     if (pick.fields && pick.kind !== "language") errors.push(`${where}：${label}的 fields 只用於語言`);
@@ -289,8 +330,10 @@ function checkPicks(classDef, feature, where, errors, claimField) {
   grantSources.filter(source => source.grants).forEach(({ grants, label }) => {
     (grants.languages || []).forEach(language => claimField(language.field));
     if (grants.checkBonus) checkSkills(grants.checkBonus.skills, `${label}.checkBonus `);
+    if (grants.unarmedStrike) checkDiceProgression(classDef, grants.unarmedStrike.progression, feature.level, `${where} ${label}.unarmedStrike`, errors, true);
   });
-  if (feature.grants && Object.keys(feature.grants).some(key => !["languages", "allSaves", "darkvisionBonus"].includes(key))) errors.push(`${where}：能力的 grants 目前只支援 languages、allSaves、darkvisionBonus（其他項目寫在選項）`);
+  const supported = ["languages", "allSaves", "conditionImmunities", "blindsight", "darkvisionBonus", "weapons", "armor", "movement", "speedBonus", "unarmoredAc", "unarmedStrike"];
+  if (feature.grants && Object.keys(feature.grants).some(key => !supported.includes(key))) errors.push(`${where}：能力的 grants 目前只支援 ${supported.join("、")}（其他項目寫在選項）`);
 }
 
 // 職業層的熟練機制資料：工具須存在於 content/srd/equipment/tools.yaml 的工具目錄。
@@ -414,28 +457,43 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
         }
       }
       if (hint.group && !hint.panels.some(panel => panel === "overview" || panel === "skills")) errors.push(`${at}.group 只用於 panels 含 overview 或 skills 的提示`);
+      if (!feature && (hint.minLevel || hint.maxLevel)) errors.push(at + " 附錄提示不支援等級限制");
+      if (hint.maxLevel && hint.maxLevel < feature?.level) errors.push(at + ".maxLevel 低於取得能力的等級");
+      if (hint.minLevel && (hint.minLevel < feature?.level || hint.minLevel > (hint.maxLevel || classDef.maxLevel))) {
+        errors.push(at + ".minLevel 須介於能力等級和提示最高等級之間");
+      }
+      if (hint.castSlotSchools && (hint.panels.length !== 1 || hint.panels[0] !== "spells" || item !== feature)) {
+        errors.push(at + ".castSlotSchools 只用於職業能力的 spells 提示");
+      }
       if (hint.after && (item !== feature || !previous.some(entry => entry.id === hint.after && (entry.hint || entry.hints)))) {
         errors.push(`${at}.after 必須指定同一檔案中較早的能力提示`);
       }
-      if (hint.panels.includes("spellCard") && !(item.spellChoices || item.spells || (!feature && item.spell))) {
+      const grant = hint.spellFeature ? classDef.features.find(entry => entry.id === hint.spellFeature) : item;
+      if (hint.spellFeature && (item !== feature || hint.requiresCasting !== "grantedSpell" || hint.freeUse
+        || !grant || (grant.spells?.[0]?.level ?? grant.level) > feature.level)) {
+        errors.push(at + ".spellFeature 需要已取得的主職法術來源，搭配 requiresCasting: grantedSpell 使用");
+      }
+      if (hint.panels.includes("spellCard") && !(item.spellChoices || grant?.spells || (!feature && item.spell))) {
         errors.push(`${at}：spellCard 提示需要 spellChoices、spells 或祈喚給予的 spell`);
       }
       if (hint.freeUse && (hint.panels.length !== 1 || hint.panels[0] !== "spellCard"
         || !(item.spellChoices?.use === "once" || item.spells?.some(spell => spell.freeUses)))) {
         errors.push(`${at}.freeUse 只用於有免費次數的法術卡`);
       }
-      if (hint.requiresCasting === "grantedSpell" && (item !== feature || item.spells?.length !== 1
-        || !(spells.get(item.spells[0].id)?.level > 0))) {
+      if (hint.requiresCasting === "grantedSpell" && (item !== feature || grant?.spells?.length !== 1
+        || !(spells.get(grant.spells[0].id)?.level > 0))) {
         errors.push(`${at}.requiresCasting 的 grantedSpell 僅適用於固定給予一個 1 環以上法術的能力`);
       }
       if (hint.hideWhileActive && !item.state) errors.push(`${at}.hideWhileActive 需要能力狀態`);
+      if (hint.whileChoice && !available.some(entry => entry.stateChoice?.state === hint.while
+        && entry.stateChoice?.choices.some(choice => choice.id === hint.whileChoice))) errors.push(at + "：找不到 while 對應的狀態選項");
       if (hint.while && (hint.unless || hint.while === hint.canStart || (hint.hideWhileActive && hint.while === item.id))) {
         errors.push(`${at}：狀態條件互相矛盾`);
       }
       if (hint.canStart && !available.some(entry => entry.state && entry.id === hint.canStart)) errors.push(`${at}.canStart 找不到職業狀態 ${hint.canStart}`);
       if (hint.concentration && !spells.get(hint.concentration)?.concentration) errors.push(`${at}.concentration 找不到專注法術 ${hint.concentration}`);
       for (const { key } of hint.resources || []) {
-        if (!available.some(entry => entry.resource?.key === key)) errors.push(`${at}：找不到提示所需的資源 ${key}`);
+        if (!findResource(available, key)) errors.push(`${at}：找不到提示所需的資源 ${key}`);
       }
       for (const id of hint.append || []) {
         if (!feature || id === feature.id || !available.some(entry => entry.id === id && entry.summary)) errors.push(`${at}.append 需要其他能力的 summary（${id}）`);
@@ -463,6 +521,7 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
     if (!/^[0-9d+\-*/(), ]+$/.test(stripped.replace(/\b(?:max|min|floor|ceil)\(/g, "("))) errors.push(`${classDef.file}：values.${name} 只能使用數字、d、四則運算、max()／min()／floor()／ceil() 與 {數值}`);
   }
   const sources = [{ owner: classDef, features: classDef.features }, ...classDef.subclasses.map(subclass => ({ owner: subclass, features: subclass.features }))];
+  const classActions = new Map(classDef.features.flatMap(getActions).map(action => [action.key, action]));
   for (const { owner, features } of sources) {
     if ((owner.reference || owner.referenceEn) && (owner.pack !== "private" || !features[0]?.id)) {
       errors.push(owner.file + "：子職簡介只適用於第一項能力有 ID 的私人子職");
@@ -483,29 +542,75 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
         errors.push(where + "：reference、referenceEn 只適用於有 ID 的私人能力");
       }
       if (feature.id) claim(featureIds, feature.id, where, "能力 ID");
+      // 子職可在自己的內容包補充主職按鈕。轉成既有的 append，沿用子職與等級判斷。
+      if (feature.appendTo) {
+        for (const key of feature.appendTo) {
+          const action = classActions.get(key);
+          if (owner === classDef || !action) errors.push(`${where}：appendTo 只可從子職指向主職按鈕（${key}）`);
+          else if (action.selectedOptionOnly || action.presentation?.details || action.tabletopHidden) {
+            errors.push(`${where}：appendTo 的按鈕「${key}」不顯示一般動作說明`);
+          } else if (action.append?.includes(feature.id)) errors.push(`${where}：appendTo 與按鈕「${key}」的 append 重複`);
+          else action.append = [...(action.append || []), feature.id];
+        }
+        delete feature.appendTo;
+      }
       (feature.advantage || []).filter(target => !loadRollModeTargets().includes(target))
         .forEach(target => errors.push(`${where}：advantage 的「${target}」不是技能 ID、「先攻」或「力量豁免」等豁免`));
       checkHints(feature, where, available, feature, features.slice(0, index));
       for (const option of feature.options || []) checkHints(option, `${where} 選項 ${option.id}`, available, feature);
       if (feature.options && !feature.choose) errors.push(`${where}：有 options 時須寫 choose`);
-      if (feature.choose && (!feature.options || feature.choose > feature.options.length)) errors.push(`${where}：choose 超過選項數`);
+      const counts = feature.choose?.byLevel;
+      if (feature.choose && (!feature.options || (counts ? Math.max(...Object.values(counts)) : feature.choose) > feature.options.length)) errors.push(`${where}：choose 超過選項數`);
+      if (counts && (Math.min(...Object.keys(counts)) !== feature.level || Math.max(...Object.keys(counts)) > classDef.maxLevel)) {
+        errors.push(where + "：choose.byLevel 須從能力等級開始，且不超過 maxLevel");
+      }
+      if (feature.choose && feature.choose !== 1 && (feature.choiceGroup || feature.changeOn || feature.actions
+        || feature.options?.some(option => option.attackNote || option.featChoice || option.grants || option.resistances || option.stateGrants))) {
+        errors.push(where + "：複選只支援選項各自的說明、動作與提示");
+      }
+      const hasPool = key => {
+        const pool = findResource(available, key, feature.level);
+        return pool && (!pool.kind || pool.kind === "uses");
+      };
       if (feature.stateChoice) {
         const { state, choices } = feature.stateChoice;
+        const changeLevel = feature.stateChoice.changeFromLevel;
+        if (changeLevel && (changeLevel <= feature.level || changeLevel > classDef.maxLevel)) {
+          errors.push(where + "：changeFromLevel 須高於能力等級且不超過 maxLevel");
+        }
         if (!feature.id || feature.id.length > 100 || !feature.name || !available.some(item => item.id === state && item.state)) errors.push(where + "：狀態選擇須有 ID、名稱及可用的職業狀態");
         if (new Set(choices.map(choice => choice.id)).size !== choices.length) errors.push(where + "：狀態選項 ID 重複");
+        if (choices.some(choice => choice.resourceCost)) {
+          const start = available.find(item => item.id === state)?.state?.start;
+          if (!hasPool(start?.resource) || start.cost
+            || feature.stateChoice.changeOn || choices.every(choice => choice.resourceCost)
+            || features.some(item => item !== feature && item.stateChoice?.state === state && item.stateChoice.choices.some(choice => choice.resourceCost))) {
+            errors.push(where + "：只有一組啟動選擇能改變次數消耗，須保留一般選項並使用次數資源");
+          }
+        }
+        for (const choice of choices) {
+          if (choice.grantsFromLevel && (!choice.grants || choice.grantsFromLevel <= feature.level || choice.grantsFromLevel > classDef.maxLevel)) {
+            errors.push(where + "：grantsFromLevel 需要 grants 且須高於能力等級、不超過 maxLevel");
+          }
+          if (choice.excludeSelf && choice.grants) errors.push(where + "：只對他人生效的選項不能另給自己效果");
+          for (const target of choice.grants?.advantage || []) {
+            if (!loadRollModeTargets().includes(target)) errors.push(`${where} 狀態選項 ${choice.id}：advantage 的「${target}」不是技能 ID、「先攻」或豁免`);
+          }
+        }
       }
       const benefit = feature.stateBenefit;
-      const hasPool = key => available.some(item => item.level <= feature.level && item.resource?.key === key
-        && item.resource && (!item.resource.kind || item.resource.kind === "uses"));
       if (benefit) {
         if ((benefit.turnDamage || benefit.saveReroll) && (!feature.id || feature.id.length > 60 || !feature.summary
           || [benefit.once, benefit.turnDamage, benefit.saveReroll].filter(Boolean).length !== 1)) {
           errors.push(where + "：單次標記需要獨立的能力 ID（60 字以內）及 summary");
         }
-        if (benefit.saveReroll && !classDef.progression?.[benefit.saveReroll.progression]) errors.push(where + "：找不到重擲加值的進程欄位");
+        if (benefit.saveReroll?.progression && !classDef.progression?.[benefit.saveReroll.progression]) errors.push(where + "：找不到重擲加值的進程欄位");
         if (benefit.turnDamage?.progression) checkDiceProgression(classDef, benefit.turnDamage.progression, feature.level, where, errors, true);
         if (!available.some(item => item.id === benefit.state && item.state)) errors.push(where + "：找不到對應的職業狀態");
-        if ((benefit.rollLabel || benefit.once) && !feature.summary) errors.push(where + "：狀態卡需要 summary");
+        if ((benefit.rollLabel || benefit.once || benefit.healingOnEnd) && !feature.summary) errors.push(where + "：狀態卡需要 summary");
+        if (benefit.healingOnEnd && features.some(item => item !== feature && item.stateBenefit?.state === benefit.state && item.stateBenefit.healingOnEnd)) {
+          errors.push(where + "：每個狀態只支援一項結束治療");
+        }
         if (benefit.once && (feature.id.length > 60 || !feature.actions?.some(action => action.while === benefit.state))) {
           errors.push(where + "：單次使用需要 60 字以內的能力 ID 與對應狀態的動作");
         }
@@ -513,16 +618,53 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
       if ((feature.changeOn || feature.choiceGroup || feature.optionStyle) && !feature.options) errors.push(`${where}：changeOn／choiceGroup／optionStyle 只用於有 options 的能力`);
       if (feature.choiceName && !feature.options && !feature.select) errors.push(`${where}：choiceName 只用於有 options 或 select 的能力`);
       if (feature.changeOn && feature.choiceGroup) errors.push(`${where}：changeOn 已自動標記選擇組，不必再寫 choiceGroup`);
+      if (feature.restRoll) {
+        const { even, odd } = feature.restRoll;
+        if (feature.changeOn !== "longRest" || feature.choose !== 1 || feature.options?.length !== 2
+          || even === odd || !feature.options.every(option => option.id === even || option.id === odd)) {
+          errors.push(where + "：restRoll 須為長休時二選一，偶數及奇數各對應不同的選項 ID");
+        }
+      }
       (feature.options || []).forEach(option => claim(persistedIds, option.id, where, "選項 ID"));
       if (feature.actions && (feature.options || []).some(option => option.actions)) errors.push(`${where}：能力層與選項層的 actions 只能擇一`);
       for (const part of feature.parts || []) {
         claim(featureIds, part.id, where, "子能力 ID");
+        if (part.state && (part.actions?.length !== 1 || !part.actions[0].state || !hasPool(part.actions[0].resource)
+          || part.actions[0].cost || part.actions[0].while || part.id.length > 100)) {
+          errors.push(where + "：限時子能力須有一項消耗一次資源的啟動動作");
+        }
         if (/^#/m.test(part.text) || /^#/m.test(part.tabletop || "")) errors.push(`${where} 子能力 ${part.name}：子能力的文字不可使用「#### 」小節`);
         if (new Set((part.actions || []).map(action => action.resource)).size > 1) errors.push(`${where} 子能力 ${part.name}：按鈕消耗的資源須相同（標題的消耗字樣只有一種）`);
       }
       if (feature.state && (!feature.id || !feature.name)) errors.push(`${where}：state 需要有 ID 與名稱的能力`);
       const start = feature.state?.start;
       const parent = feature.state?.while;
+      if (feature.state?.reapply && (start || parent || feature.state.concentration || feature.stateChoice?.state !== feature.id)) {
+        errors.push(where + "：reapply 需要無消耗、無須專注且有啟動選項的獨立狀態");
+      }
+      if (feature.state?.restart && (!hasPool(start?.resource) || parent || start?.withState || feature.state.concentration || feature.state.castSpell)) {
+        errors.push(where + "：restart 需要消耗使用次數且無須專注的獨立狀態");
+      }
+      if (start?.restoreWithSlot && (!hasPool(start.resource) || start.withState || start.cost)) {
+        errors.push(where + "：用法術位恢復次數須指定可用的獨立啟動次數");
+      }
+      if (start?.restoreWith && (!hasPool(start.resource) || !hasPool(start.restoreWith)
+        || start.resource === start.restoreWith || start.withState || start.cost || start.restoreWithSlot)) {
+        errors.push(where + "：恢復啟動次數須指定兩個不同的次數資源");
+      }
+      if (feature.state?.concentration && (feature.state.endsConcentration || start?.withState || parent || feature.id.length > 100)) {
+        errors.push(where + "：需要專注的狀態須獨立啟動，ID 不超過 100 字，且不可同時禁止專注");
+      }
+      if (feature.state?.castSpell) {
+        const spellId = feature.state.castSpell.id;
+        const grant = feature.spells?.find(item => item.id === spellId);
+        const spell = spells.get(spellId);
+        if (!grant || grant.resource || grant.ritualOnly || (grant.level ?? feature.level) > feature.level
+          || !spell?.level || spell.concentration || !hasPool(start?.resource) || start.cost || start.withState
+          || feature.state.blocksCasting || !feature.actions?.some(action => action.state && action.mode === "bonus")) {
+          errors.push(where + "：狀態施法需要附贈動作、啟動次數及同級給予的非專注有環法術");
+        }
+      }
       if (parent && (start?.withState || !available.some(item => item.id === parent && item.level <= feature.level
         && item.state && !item.state.while && !item.state.start?.withState))) {
         errors.push(where + "：state.while 需要同級或較低等級的獨立狀態");
@@ -533,13 +675,31 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
         errors.push(where + "：一併啟動的狀態需要可用的主狀態和獨立次數資源");
       }
       if (feature.state?.zeroHpReaction && !hasPool(feature.state.zeroHpReaction.resource)) errors.push(where + "：找不到反應所需次數資源");
+      if (feature.zeroHpRecovery && !hasPool(feature.resource?.key)) errors.push(where + "：歸零回復須使用本能力的次數資源");
       getActions(feature).forEach(action => {
         if (action.effect) checkActionEffect(action, feature, classDef, owner === classDef ? features : available, where, errors);
+        if (action.checkBonusOnly && (action.mode !== "action" || action.effect?.kind !== "bonus" || !action.resource
+          || action.requiresCapacity || action.while || action.tabletopAlso)) {
+          errors.push(where + "：checkBonusOnly 只用於不需動作、消耗資源的檢定加骰");
+        }
+        if (action.spendOnSuccess && (!action.checkBonusOnly || action.freeRoll || action.extraResource)) {
+          errors.push(where + "：spendOnSuccess 限使用單一資源的 checkBonusOnly 檢定加骰，不能搭配免費擲骰");
+        }
+        if (action.endConditions && (!hasPool(action.resource) || action.state || action.cost || action.effect
+          || action.healingDie || action.restoreWith || action.restoreWithSlot || action.druidOperation)) {
+          errors.push(where + "：解除狀態動作須消耗一次職業資源，不能與其他結算方式並用");
+        }
+        if (action.whileChoice && !available.some(entry => entry.stateChoice?.state === action.while
+          && entry.stateChoice?.choices.some(choice => choice.id === action.whileChoice))) errors.push(where + "：找不到動作所需的狀態選項");
+        if (action.restoreWithSlot && (!hasPool(action.resource) || action.restoreWith || action.cost || action.state || action.druidOperation)) {
+          errors.push(where + "：動作的 restoreWithSlot 需要一次消耗一次的獨立資源");
+        }
         if ((action.healingDie || action.restoreWith) && (!hasPool(action.resource) || action.state || action.cost
           || (action.restoreWith && (action.healingDie || action.restoreWith === action.resource || !hasPool(action.restoreWith))))) {
           errors.push(where + "：治療與恢復動作需要可用的獨立次數資源");
         }
-        if (action.state && (!feature.state || !(feature.actions || []).includes(action))) errors.push(`${where}：action.state 只用於同一個有 state 的能力`);
+        if (action.state && !(feature.state && feature.actions?.includes(action))
+          && !feature.parts?.some(part => part.state && part.actions?.includes(action))) errors.push(`${where}：action.state 只用於同一個有 state 的能力`);
         if (action.while && (!available.some(item => item.id === action.while && item.state) || (action.state && action.while !== parent))) {
           errors.push(`${where}：action.while 須指向現有狀態，啟動時須與 state.while 一致`);
         }
@@ -553,24 +713,24 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
         Object.keys(action.label?.byLevel || {}).map(Number).filter(level => level < (action.level ?? feature.level) || level > classDef.maxLevel)
           .forEach(level => errors.push(`${where}：動作 ${action.key} 的 label.byLevel ${level} 級不可低於按鈕出現等級或超過 maxLevel`));
       });
-      if (feature.resource) {
-        claim(persistedIds, feature.resource.key, where, "資源 key");
-        const stages = feature.resource.uses?.byLevel;
+      for (const resource of getFeatureResources(feature)) {
+        claim(persistedIds, resource.key, where, "資源 key");
+        const stages = resource.uses?.byLevel;
         if (stages && (Math.min(...Object.keys(stages)) > feature.level || Math.max(...Object.keys(stages)) > classDef.maxLevel)) {
           errors.push(where + "：資源上限須涵蓋取得能力的等級且不得超過職業等級上限");
         }
-        if (typeof feature.resource.uses === "string" && (!valueNames.has(feature.resource.uses) || textValues.has(feature.resource.uses))) errors.push(`${where}：resource.uses「${feature.resource.uses}」不是特性表欄位或數值公式`);
-        for (const match of (feature.resource.note || "").matchAll(/\{([A-Za-z][A-Za-z0-9]*)\}/g)) {
+        if (typeof resource.uses === "string" && (!valueNames.has(resource.uses) || textValues.has(resource.uses))) errors.push(`${where}：resource.uses「${resource.uses}」不是特性表欄位或數值公式`);
+        for (const match of (resource.note || "").matchAll(/\{([A-Za-z][A-Za-z0-9]*)\}/g)) {
           if (!valueNames.has(match[1]) || textValues.has(match[1])) errors.push(`${where}：resource.note 引用了不存在的數值 {${match[1]}}`);
         }
-        const restChoice = feature.resource.restChoice;
+        const restChoice = resource.restChoice;
         if (restChoice && (!valueNames.has(restChoice.budget) || textValues.has(restChoice.budget))) errors.push(`${where}：resource.restChoice.budget「${restChoice.budget}」不是特性表欄位或數值公式`);
         if (restChoice && (restChoice.restores === "points") !== Boolean(restChoice.target)) errors.push(`${where}：resource.restChoice 恢復點數（restores: points）時須寫 target，恢復法術位時不寫`);
         if (restChoice?.maxSlotLevel && restChoice.restores !== "spellSlots") errors.push(`${where}：resource.restChoice.maxSlotLevel 只用於恢復法術位`);
-        Object.keys(feature.resource.recoverByLevel || {}).map(Number).filter(level => level <= feature.level || level > classDef.maxLevel)
+        Object.keys(resource.recoverByLevel || {}).map(Number).filter(level => level <= feature.level || level > classDef.maxLevel)
           .forEach(level => errors.push(`${where}：resource.recoverByLevel 的 ${level} 級須高於能力等級且不超過 maxLevel`));
       }
-      if (feature.freeCast && !allFeatures.some(item => item.resource?.key === feature.freeCast.resource)) {
+      if (feature.freeCast && !findResource(allFeatures, feature.freeCast.resource)) {
         errors.push(`${where}：freeCast.resource「${feature.freeCast.resource}」不是本職業能力的 resource.key`);
       }
       // behavior 排版 text 中標題寫成「#### 標題 {#名稱}」的小節：須有且只有一個（名稱不符或寫在其他欄位時由渲染報錯）。
@@ -581,16 +741,30 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
       const choiceSpells = (feature.spellsByChoice?.choices || []).flatMap(choice => choice.spells);
       for (const spell of [...(feature.spells || []), ...choiceSpells]) {
         if (!spells.get(spell.id)?.site) errors.push(`${where}：法術 ID「${spell.id}」不存在或沒有網站版`);
+        if (spell.restoreWith) {
+          const source = findResource(owner === classDef ? features : available, spell.restoreWith, spell.level ?? feature.level);
+          if (!source || (source.kind && source.kind !== "uses") || !spells.get(spell.id)?.level) {
+            errors.push(`${where}：法術 ${spell.id} 的 restoreWith 需要取得時可用的次數資源及一環以上法術`);
+          }
+        }
         if (spell.resource) {
-          const pool = (owner === classDef ? features : available).find(item => item.level <= (spell.level ?? feature.level)
-            && item.resource?.key === spell.resource && item.resource.kind !== "counter");
-          if (!pool) errors.push(`${where}：法術 ${spell.id} 找不到取得時可用的職業資源「${spell.resource}」`);
+          const pool = findResource(owner === classDef ? features : available, spell.resource, spell.level ?? feature.level);
+          if (!pool || pool.kind === "counter") errors.push(`${where}：法術 ${spell.id} 找不到取得時可用的職業資源「${spell.resource}」`);
           if (spell.freeUses || spell.ritualOnly || spell.ritualAllowed !== undefined) errors.push(`${where}：法術 ${spell.id} 使用職業資源時不可另設免費次數或儀式`);
-          if (pool) spell.costLabel = `${spell.cost ?? 1} ${pool.resource.kind === "points" ? "點" : "次"}${pool.resource.label || pool.name}`;
-          // 只替這個來源組網站版說明。法術目錄、其他來源、查閱版仍保留原本的成分和材料。
+          if (pool) spell.costLabel = `${spell.cost ?? 1} ${pool.kind === "points" ? "點" : "次"}${pool.label}`;
           const original = spells.get(spell.id);
-          if ((spell.noComponents || original?.ritual) && original?.site) {
-            const header = headerText({ ...original, ritual: false, components: spell.noComponents ? ["無"] : original.components },
+          if (spell.noConcentration && !original?.concentration) errors.push(`${where}：${spell.id} 原本就不需要專注`);
+          if (spell.endsOn) {
+            spell.stateId = `grant:${feature.id}:${spell.id}`;
+            if (!feature.id || spell.stateId.length > 100 || !feature.spells?.includes(spell)) {
+              errors.push(`${where}：${spell.id} 的狀態須由有 ID 的能力固定給予，狀態 ID 不可超過 100 字`);
+            }
+          }
+          // 只替這個來源組網站版說明，法術目錄、其他來源與查閱版仍保留原本的規則。
+          if ((spell.noComponents || spell.noConcentration || spell.durationMinutes || original?.ritual) && original?.site) {
+            const header = headerText({ ...original, ritual: false, components: spell.noComponents ? ["無"] : original.components,
+              concentration: original.concentration && !spell.noConcentration,
+              duration: spell.durationMinutes ? { minutes: spell.durationMinutes } : original.duration },
               spell.noComponents ? { ...original.site, material: undefined } : original.site);
             spell.description = header + "\n\n" + original.site.body;
             if (original.site.tabletop) spell.tabletopDescription = header + "\n\n" + original.site.tabletop;
@@ -609,6 +783,12 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
       // 子職法術的來源識別碼（subclass-職業-名稱-…）會寫進存檔；依選項給予的法術讀取 index.html 的下拉選單。
       if ((feature.spellsByChoice || feature.spellSourceKey) && owner === classDef) errors.push(`${where}：spellsByChoice／spellSourceKey 只用於子職能力`);
       if (feature.spellSourceKey && !feature.spells && !feature.spellsByChoice) errors.push(`${where}：spellSourceKey 只用於有 spells／spellsByChoice 的能力`);
+      if (feature.separateSpellSource && (owner === classDef || !(feature.spells || feature.spellsByChoice))) {
+        errors.push(where + "：separateSpellSource 只用於給予法術的子職能力");
+      }
+      if (feature.wildShapeSpells && (classDef.id !== "druid" || !feature.separateSpellSource || !feature.spells)) {
+        errors.push(where + "：wildShapeSpells 須為德魯伊子職的固定法術，並以 separateSpellSource 保留施法來源");
+      }
       if (feature.spells && feature.spellsByChoice) errors.push(`${where}：spells 與 spellsByChoice 只能擇一`);
       if (feature.spellsByChoice) {
         const { control, choices } = feature.spellsByChoice;
@@ -721,7 +901,7 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
     .filter(field => action[field] !== undefined && !invocationIds.has(action[field]))
     .forEach(field => errors.push(`${classDef.file}：動作 ${action.key} 的 ${field}「${action[field]}」不是魔能祈喚的小節 ID`)));
   // 動作的 append 與 resource 須指向本職業的能力與資源。
-  const resourceKeys = new Set(sources.flatMap(({ features }) => features.map(feature => feature.resource?.key).filter(Boolean)));
+  const resourceKeys = new Set(sources.flatMap(({ features }) => features.flatMap(getFeatureResources).map(pool => pool.key)));
   getAppendixActions(classDef).filter(action => action.resource && !resourceKeys.has(action.resource))
     .forEach(action => errors.push(`${classDef.file} appendix：動作消耗的資源「${action.resource}」沒有定義`));
   const partIds = new Set([
@@ -749,4 +929,4 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
   }
 }
 
-module.exports = { loadContent, loadPrivateClassDescriptions, getActions, getAppendixActions, getPickFields, getSpellChoiceKeys, BUILT_IN_VALUES };
+module.exports = { loadContent, loadPrivateClassDescriptions, getFeatureResources, getActions, getAppendixActions, getPickFields, getSpellChoiceKeys, BUILT_IN_VALUES };

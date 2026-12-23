@@ -160,6 +160,7 @@
         "uses": { "$ref": "#/definitions/uses" },
         "forms": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/definitions/key" }, "description": "只限某形態（頂層 forms 的 key）。" },
         "requires": { "$ref": "#/definitions/text", "description": "前提（「需要魔法繩」），寫在名稱後的括號裡。" },
+        "onlyType": { "$ref": "#/definitions/creatureType", "description": "召喚物選定這個生物類型時才能使用。" },
         "lead": { "$ref": "#/definitions/text", "description": "機制句之前的中文（「巨人朝90呎內一個它看得見的點投擲巨石。」）。" },
         "oncePerTurn": { "type": "boolean", "description": "「{self}在它下個回合開始前不能再使用這個動作。」" },
         "std": { "$ref": "#/definitions/key", "description": "共用句 ID（_shared.yaml 的 sentences）。" },
@@ -311,6 +312,7 @@
       "description": "法術附帶的召喚物資料卡，依本次施法代入數值，不列入一般怪物搜尋或變形候選。spell 是召喚它的網站法術 ID。",
       "properties": {
         "spell": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+        "typeDamage": { "type": "object", "propertyNames": { "$ref": "#/definitions/creatureType" }, "additionalProperties": { "$ref": "#/definitions/damageType" }, "description": "各種生物類型的傷害類型，供 {cast:type-damage} 代入。" },
         "flyFrom": { "type": "integer", "minimum": 1, "maximum": 9, "description": "達到此法術環階才有飛行速度。" }
       }
     },

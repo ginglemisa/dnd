@@ -132,6 +132,11 @@ function checkStateGrants(classes, feats, spells) {
   const conditions = loadConditionLabels();
   const skills = loadSkillAbilities();
   const check = (item, where, classDef) => {
+    for (const action of item.actions || []) {
+      for (const key of action.endConditions || []) {
+        if (!Object.hasOwn(conditions, key)) errors.push(`${where}：無法解除未知狀態「${key}」`);
+      }
+    }
     (item.hints || (item.hint ? [item.hint] : [])).forEach((hint, index) => {
       const at = `${where} ${item.hints ? `hints[${index}]` : "hint"}`;
       checkId(hint.while, at);
@@ -140,20 +145,25 @@ function checkStateGrants(classes, feats, spells) {
         if (!Object.hasOwn(conditions, key)) errors.push(`${at}：不認得的狀態「${key}」`);
       }
     });
+    const checkImmunities = grants => {
+      for (const condition of grants?.conditionImmunities || []) {
+        if (!Object.hasOwn(conditions, condition)) errors.push(`${where}：不認得的狀態免疫「${condition}」`);
+      }
+    };
+    checkImmunities(item.grants);
     const seen = new Set();
     for (const { state, grants } of item.stateGrants || []) {
       checkId(state, where);
       if (seen.has(state)) errors.push(`${where}：stateGrants 重複使用狀態「${state}」`);
       seen.add(state);
-      if (state !== "druid-wild-shape" && (grants.wildShapeAc || grants.wildShapeTempHp || grants.wildShapeCasting)) {
+      if (state !== "druid-wild-shape" && (grants.wildShapeAc || grants.wildShapeTempHp || grants.wildShapeCasting
+        || grants.wildShapeDamageType || grants.wildShapeExtraDamage)) {
         errors.push(`${where}：荒野形態專用給予須指定 druid-wild-shape`);
       }
       for (const target of [...(grants.advantage || []), ...(grants.disadvantage || [])]) {
         if (!targets.has(target)) errors.push(`${where}：不認得的優勢或劣勢目標「${target}」`);
       }
-      for (const condition of grants.conditionImmunities || []) {
-        if (!Object.hasOwn(conditions, condition)) errors.push(`${where}：不認得的狀態免疫「${condition}」`);
-      }
+      checkImmunities(grants);
       for (const skill of grants.checkBonus?.skills || []) {
         if (!Object.hasOwn(skills, skill)) errors.push(`${where}：不認得的技能「${skill}」`);
       }
@@ -171,6 +181,7 @@ function checkStateGrants(classes, feats, spells) {
       for (const feature of owner.features) {
         const where = `${owner.file}（${feature.name || feature.id || feature.level}）`;
         check(feature, where, classDef);
+        for (const part of feature.parts || []) check(part, `${where} ${part.id}`, classDef);
         for (const option of feature.options || []) check(option, `${where} ${option.id}`, classDef);
       }
     }

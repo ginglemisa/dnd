@@ -112,6 +112,7 @@ function spellRules(spell) {
     duration: spell.duration,
     ...(spell.concentration ? { concentration: true } : {}),
     ...(spell.upcast ? { upcast: true } : {}),
+    ...(spell.upcastHours ? { upcastHours: spell.upcastHours } : {}),
     // 目標要對抗施法者 DC 的豁免屬性（一律輸出成陣列）。
     ...(spell.save ? { save: [].concat(spell.save) } : {}),
     ...(spell.usesSpellcasting ? { usesSpellcasting: true } : {}),

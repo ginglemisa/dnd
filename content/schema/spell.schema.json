@@ -92,6 +92,11 @@
         "onSuccess": { "enum": ["none", "half"], "description": "這段豁免成功時的傷害。" },
         "sharePreviousSave": { "const": true, "description": "與前一段傷害共用同一次豁免，兩段分開擲骰，成功時合計減半。" },
         "halfOnMiss": { "const": true, "description": "施放時選擇先前攻擊是否命中，未命中時此段傷害減半。" },
+        "onHit": {
+          "type": "object", "additionalProperties": false,
+          "description": "本次攻擊命中造成的額外傷害。施放時選擇是否重擊，重擊時加倍傷害骰。",
+          "properties": { "fiendOrUndeadDice": { "$ref": "#/definitions/dice", "description": "目標是邪魔或不死生物時增加的骰式。" } }
+        },
         "target": { "enum": ["display", "self", "choice"], "description": "寫入目標，預設只顯示數值。治療可設定施放時選自己或他人。" },
         "formula": { "$ref": "#/definitions/dice", "description": "基礎骰式，例如 2d8、1d4+1。" },
         "fixed": { "type": "integer", "minimum": 1, "description": "固定數值（不擲骰）。" },
@@ -111,7 +116,7 @@
         "repeatLabel": { "$ref": "#/definitions/line", "description": "多次結果的名稱（飛彈、射線）。" },
         "damageType": { "$ref": "#/definitions/damageType" },
         "damageTypes": { "type": "array", "minItems": 2, "uniqueItems": true, "items": { "$ref": "#/definitions/damageType" }, "description": "施法時選擇的傷害類型。" },
-        "modifierTags": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["restores-hit-points", "can-restore-other-creature-hit-points"] }, "description": "供職業特性加值判斷的標記。" },
+        "modifierTags": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["restores-hit-points", "can-restore-other-creature-hit-points", "single-healing-target", "multiple-healing-targets", "divided-healing"] }, "description": "供職業特性加值判斷。single-healing-target 是單一生物，multiple-healing-targets 是每名目標各自恢復，divided-healing 是先分配總量再計入個別加值。" },
         "autoOnCast": { "type": "boolean", "description": "施法時自動擲骰；false 表示之後才發生（只顯示資訊）。" },
         "targetHealth": { "enum": ["full", "injured"], "description": "施法前依目標的生命值選用其中一項。" },
         "triggerLabel": { "$ref": "#/definitions/line", "description": "專注期間由玩家觸發這一項結算的按鈕文字。" },
@@ -171,6 +176,11 @@
     },
     "concentration": { "const": true, "description": "需要專注（顯示為「專注，最長…」）。" },
     "upcast": { "const": true, "description": "以更高環位施放有額外效果（跑團施法視窗可選更高環位）。" },
+    "upcastHours": {
+      "type": "object", "minProperties": 1, "additionalProperties": false,
+      "patternProperties": { "^[2-9]$": { "$ref": "#/definitions/amount" } },
+      "description": "升環延長專注時，指定各門檻環階的最長小時數。基礎時間取自 duration.hours。"
+    },
     "usesSpellcasting": {
       "const": true,
       "description": "沒有 save、法術攻擊（outcomes 的 attack: spell）與 abilityModifier，但仍用到你的施法數字：目標對抗你的法術豁免 DC 做屬性檢定（幻術的調查檢定）、召喚物或效果用你的法術攻擊或 DC（龍族喚靈術、召來坐騎），或用你的施法屬性調整值（英雄氣概、橡棍術、解除魔法）。給予法術判斷要不要讓玩家選施法屬性時讀這個（SpellCatalog.usesCastingNumbers）。"
