@@ -1,0 +1,193 @@
+"use strict";
+const assert = require("node:assert/strict");
+
+// 選角頁可以完全不建立角色。查閱前後只允許變動裝置書籤。
+async function verifyReferenceReader(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 320, height: 760 } });
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  const reader = page.locator(".reference-reader");
+  const openReader = page.getByRole("button", { name: "資料查閱", exact: true });
+  const backToRoles = page.getByRole("button", { name: "我的角色", exact: true });
+  const input = reader.locator("input[type=search]");
+  const list = page.locator(".reader-browser").last();
+  const detail = page.locator(".reader-article").last();
+  const openFirst = () => reader.locator(".reader-preview .reader-more").first().click();
+  const close = async () => {
+    const count = await page.locator(".app-dialog").count();
+    assert.ok(count > 0);
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(n => document.querySelectorAll(".app-dialog").length === n - 1, count);
+  };
+  const fits = async () => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
+    [...document.querySelectorAll(".app-dialog__body, .reader-index, .reader-search, .reader-article")]
+      .every(node => node.scrollWidth <= node.clientWidth + 1)), true, "查閱不能把頁面或對話框撐寬");
+  const storage = () => page.evaluate(() => Object.fromEntries(Object.entries(localStorage).filter(([key]) =>
+    !["dnd.referenceBookmarks.v1", BestiaryViewer.BOOKMARK_KEY].includes(key))));
+  try {
+    await page.goto(url);
+    await openReader.waitFor();
+    await page.evaluate(() => document.querySelector("#legal-close-btn")?.click());
+    assert.equal(await page.evaluate(() => window.ReferenceBook), undefined);
+    const before = await storage();
+    const bookScript = "**/reference-book.generated.js*";
+    const interrupt = route => route.abort();
+    await page.route(bookScript, interrupt);
+    await openReader.click();
+    const retry = reader.getByRole("button", { name: "重新載入" });
+    await retry.waitFor();
+    assert.equal(await backToRoles.isVisible(), true);
+    await page.unroute(bookScript, interrupt);
+    await retry.click();
+    await input.waitFor();
+    assert.equal(await page.locator(".workspace-home__actions").isVisible(), false);
+    assert.equal(await reader.locator(".reader-index").count(), 4);
+    const counts = await page.evaluate(() => {
+      const total = {};
+      for (const row of ReferenceBook) total[row.chapter] = (total[row.chapter] || 0) + 1;
+      return total;
+    });
+    assert.deepEqual(counts, { glossary: 156, toolbox: 9, play: 9, creation: 6, casting: 11,
+      monsters: 2, magic: 14, origins: 2, feats: 1, gear: 14 });
+    await fits();
+    await input.fill("Extreme Cold");
+    assert.match(await reader.locator(".reader-name").first().innerText(), /酷寒/);
+    await openFirst();
+    await page.waitForFunction(() => document.querySelector(".reader-article")?.closest(".app-dialog__body").scrollTop > 0);
+    await fits();
+    await close();
+    await input.fill("Stunned");
+    assert.match(await reader.locator(".reader-name").first().innerText(), /震懾/);
+    await openFirst();
+    await detail.locator("[data-spell-version=srd]").click();
+    const full = detail.locator(".spell-version__srd-body:visible");
+    await full.waitFor();
+    assert.match(await full.innerText(), /力量與敏捷豁免自動失敗/);
+    assert.doesNotMatch(await full.innerText(), /速度/);
+    await detail.locator("[data-spell-version=en]").click();
+    await page.waitForFunction(() => document.querySelector(".reader-article [lang=en] .spell-version__srd-body"));
+    assert.match(await full.innerText(), /Incapacitated/);
+    await detail.locator(".reader-links button").first().click();
+    await page.waitForFunction(() => document.querySelectorAll(".reader-article").length === 2);
+    await fits();
+    await close();
+    assert.equal(await detail.locator("[data-spell-version=en]").getAttribute("aria-pressed"), "true");
+    await close();
+    assert.equal(await input.inputValue(), "Stunned");
+
+    await input.fill("火球");
+    assert.equal(await reader.locator(".reader-result .reader-star").first().getAttribute("data-reader-star"), "spell:fireball");
+    assert.match(await reader.locator(".reader-preview").first().innerText(), /8d6/i);
+    await reader.locator(".reader-title").first().click();
+    assert.equal(await reader.locator(".reader-preview").first().isVisible(), false);
+    await reader.locator(".reader-title").first().click();
+    await reader.locator(".reader-star").first().click();
+    await openFirst();
+    await page.locator('[data-variant="spell-readonly"]').waitFor();
+    await close();
+    await reader.locator(".reader-tool").filter({ hasText: "書籤" }).click();
+    assert.match(await list.innerText(), /火球術/);
+    await close();
+    await input.fill("法師三環");
+    assert.match(await reader.locator(".reader-meta").first().innerText(), /三環.*法師/);
+    await input.fill("owlbear");
+    await reader.locator(".reader-star").first().click();
+    assert.equal(await page.evaluate(() => BestiaryViewer.readBookmarks().ids.includes("owlbear")), true);
+    await openFirst();
+    await page.locator('[data-variant="bestiary-card"]').waitFor();
+    assert.equal(await page.locator(".app-dialog [data-bestiary-roll]").count(), 0);
+    await close();
+
+    await reader.locator(".reader-clear").click();
+    await reader.locator('[data-reader-group="spell"]').click();
+    await page.locator("#spell-browse-name").selectOption("fireball");
+    assert.match(await page.locator(".spell-browser-detail").innerText(), /8d6/i);
+    assert.equal(await page.locator(".spell-browser-detail .reader-star").getAttribute("aria-pressed"), "true");
+    await close();
+    await reader.locator('[data-reader-group="skill"]').click();
+    assert.equal(await list.locator(".reader-title").count(), 18);
+    await list.locator("input").fill("Survival");
+    await list.locator(".reader-title").first().click();
+    assert.match(await detail.innerText(), /追蹤/);
+    await close();
+    await close();
+    await reader.locator('[data-reader-group="equipment"]').click();
+    await list.locator("input").fill("Longsword");
+    await list.locator(".reader-title").first().click();
+    await page.locator('[data-variant="equipment-detail"]').waitFor();
+    await close();
+    await close();
+    await reader.locator('[data-reader-group="class"]').click();
+    await list.locator(".reader-title").first().click();
+    await page.locator('[data-variant="character-features"]').waitFor();
+    const layers = await page.locator(".app-dialog").evaluateAll(nodes => nodes.map(node => Number(getComputedStyle(node).zIndex)));
+    assert.ok(layers[1] >= layers[0], "角色能力不可被底層分類清單蓋住");
+    await page.locator("#character-features-tab-race").click();
+    assert.equal(await page.locator("#character-features-tab-race").getAttribute("aria-selected"), "true");
+    assert.equal(await page.locator(".app-dialog [data-class-view-action]:visible").count(), 0);
+    await close();
+    await list.waitFor();
+    await close();
+
+    await input.fill("Grappler");
+    assert.match(await reader.locator(".reader-name").first().innerText(), /擒抱者/);
+    await openFirst();
+    const feat = page.locator('[data-variant="feat-detail"]');
+    await feat.waitFor();
+    assert.equal(await feat.locator("#skillPopup").count(), 1);
+    await close();
+    // 警覺在各內容包都有狀態提示。從專長開啟時，提示和關閉鈕都須位在目前的對話框內。
+    await input.fill("警覺");
+    await openFirst();
+    await feat.locator("button.condition-tip").first().click();
+    await page.locator('[data-variant="feat-detail"] #skillPopup').waitFor();
+    await page.locator("#skillPopup .close").click();
+    await close();
+    await reader.locator(".reader-clear").click();
+
+    for (const width of [360, 414, 720, 1024]) {
+      await page.setViewportSize({ width, height: 800 });
+      await fits();
+    }
+    await reader.locator('[data-reader-group="glossary"]').click();
+    await list.locator("input").fill("Damage Types");
+    await list.locator(".reader-title").first().click();
+    await detail.locator("table").first().waitFor();
+    await fits();
+    await close();
+    await close();
+    await reader.locator(".reader-tool").filter({ hasText: "章節" }).click();
+    await page.locator(".reader-contents").getByText("裝備規則", { exact: true }).click();
+    await list.locator("input").fill("Food, Drink, and Lodging");
+    await list.locator(".reader-title").first().click();
+    await detail.locator("[data-spell-version=en]").click();
+    const table = detail.locator("[lang=en] table");
+    await table.waitFor();
+    const costs = await table.locator("tr").evaluateAll(rows => rows.map(row => Array.from(row.cells, cell => cell.textContent)));
+    assert.ok(costs.some(row => row[0] === "Comfortable" && row[1] === "8 SP"));
+    assert.ok(costs.some(row => row[2] === "Comfortable" && row[3] === "2 SP"));
+    await fits();
+    await close();
+    await close();
+    await close();
+    const back = await backToRoles.boundingBox();
+    await backToRoles.press("Enter");
+    assert.equal(await reader.count(), 0);
+    assert.equal(await openReader.evaluate(node => node === document.activeElement), true);
+    const entry = await openReader.boundingBox();
+    assert(Math.abs(back.x - entry.x) <= 1 && back.height >= 44, "切換頁面時入口保持原位與觸控高度");
+    assert.deepEqual(await page.evaluate(() => WorkspaceCharacters.list()), []);
+    assert.deepEqual(await storage(), before);
+
+    const corrupt = '{"version":2,"ids":["future"]}';
+    await page.evaluate(value => localStorage.setItem("dnd.referenceBookmarks.v1", value), corrupt);
+    await openReader.click();
+    await input.fill("Fireball");
+    await reader.locator(".reader-star").first().click();
+    assert.equal(await page.evaluate(() => localStorage.getItem("dnd.referenceBookmarks.v1")), corrupt);
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+  console.log("資料查閱：免創角、分類、摘要、書籤、三版切換、巢狀視窗與窄螢幕通過。");
+}
+
+module.exports = { verifyReferenceReader };

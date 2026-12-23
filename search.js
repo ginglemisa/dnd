@@ -251,6 +251,7 @@
         renderSite(detail);
       }
       else detail.textContent = "請選擇法術，查看完整描述。";
+      if (nameSelect.value) globalScope.ReferenceReader?.markSpell(nameSelect.value, detail);
     };
     const refreshOptions = () => {
       const previous = nameSelect.value;
@@ -545,6 +546,7 @@
   }
 
   function openEquipmentDetailByName(value, trigger) {
+    if (document.body.classList.contains("reference-open")) return openEquipmentDetailDialog(value, trigger, { stackOnTrigger: true });
     const entry = findEquipmentEntryByName(value);
     if (!entry) return false;
     openEquipmentDetail(entry, trigger);
@@ -831,7 +833,36 @@
     return true;
   }
 
+  // 免創角目錄共用查閱選單的名稱、環位、職業與全文索引，不另外整理一份對照表。
+  function listReferenceSpells() {
+    initializeSpellSearchIndex();
+    return spellSearchIndex.map(({ spellId, spell, user, levelKey, classKeys, searchText }) => ({
+      spellId, spell, user, ring: SPELL_SEARCH_LEVEL_LABELS[levelKey],
+      classes: classKeys.map(id => SPELL_SEARCH_CLASS_LABELS[id] || globalScope.getClassRules?.(id)?.name || id),
+      keywords: searchText
+    }));
+  }
+
+  function listReferenceEquipment() {
+    const references = listRuleReferences("equipment");
+    const entries = new Map();
+    for (const entry of equipmentSearchIndex) {
+      if (!entries.has(entry.name)) entries.set(entry.name, entry);
+    }
+    return references.map(row => ({ ...entries.get(row.name), nameEn: row.nameEn }));
+  }
+
+  function matchSpellFilter(text) {
+    const match = parseSpellClassSearch(text);
+    if (!match) return null;
+    return {
+      className: SPELL_SEARCH_CLASS_LABELS[match.classId],
+      ring: SPELL_SEARCH_LEVEL_LABELS[match.levelKey] || ""
+    };
+  }
+
   globalScope.RuleReferences = Object.freeze({ labels: referenceLabels, list: listRuleReferences,
+    listSpells: listReferenceSpells, listEquipment: listReferenceEquipment, matchSpellFilter,
     findByName: findRuleReferenceByName, open: openRuleReference, appendText: appendRuleReferenceText,
     formatToken: formatRuleReference, userTokens: text => [...ruleReferenceTokens(text)].filter(({ kind }) => isUserRuleReference(kind)) });
 

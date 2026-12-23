@@ -1466,7 +1466,10 @@ let classViewOriginalTable = false;
 let classViewStarting = null;
 let classViewPreview = "";
 
-const getStartingClassValue = () => document.getElementById("class")?.value || "";
+// 選角頁的資料查閱只使用文字版。忽略隱藏表單（包括瀏覽器自動還原的值），不建立可套用的操作。
+const readingCharacterRules = window.isWorkspaceHomeRequest === true;
+const getFeatureCurrentValue = field => readingCharacterRules ? "" : document.getElementById(field)?.value || "";
+const getStartingClassValue = () => getFeatureCurrentValue("class");
 const hasClassFeatureHtml = classId => Boolean(classId) && typeof classFeatures !== "undefined" && Object.hasOwn(classFeatures, classId);
 
 // 兼職那一筆的子職：照 character-rules.js 的 resolveEntrySubclass（找不到的自創子職當成沒有子職）。
@@ -1479,6 +1482,7 @@ function resolveClassViewSubclass(rules, saved) {
 // 起始職業還沒選時，開了兼職的那幾筆照樣算擁有（「特性」頁看得到它們）。
 function getOwnedClassViewEntries() {
   const owned = [];
+  if (readingCharacterRules) return owned;
   const starting = getStartingClassValue();
   if (starting && window.getClassRules?.(starting)) {
     const raw = Number.parseInt(document.getElementById("level")?.value, 10);
@@ -1904,7 +1908,7 @@ async function chooseClassFromView(classId, trigger) {
 }
 
 function buildClassViewAction(ctx, panel) {
-  if (ctx.preview && ctx.owned) return [];
+  if (readingCharacterRules || (ctx.preview && ctx.owned)) return [];
   const rules = ctx.rules;
   const name = rules.name;
   if (ctx.owned) {
@@ -1994,6 +1998,7 @@ function renderClassView() {
   classViewStarting = starting;
   const ctx = getClassViewContext();
   renderClassViewOutputs(ctx);
+  if (readingCharacterRules) syncReferenceAppendices(ctx.rules);
   syncCharacterFeatureTitles();
   renderClassViewRows(ctx);
   syncCharacterFeaturePicker();
@@ -2031,6 +2036,7 @@ function getMulticlassFeatureEntries() {
 
 /** 附錄（kind：invocations／metamagic）屬於角色的哪個職業；沒有時空字串。 */
 function getCharacterAppendixOwner(kind) {
+  if (readingCharacterRules) return window.getClassRules?.(classViewId)?.appendix?.some(item => item.kind === kind) ? classViewId : "";
   return (window.getCharacterClassEntries?.() || []).find(entry => getClassAppendixOptions(entry.classId, kind).length > 0)?.classId || "";
 }
 
@@ -2411,7 +2417,7 @@ function getOriginOption(field, value) {
 
 /** 「背景」「種族」頁正在看的值（沒在看別的時是角色目前的值）。 */
 function getOriginViewValue(field) {
-  const current = document.getElementById(field)?.value || "";
+  const current = getFeatureCurrentValue(field);
   const viewed = originViewIds[field];
   return viewed && getOriginOption(field, viewed) ? viewed : current;
 }
@@ -2485,7 +2491,7 @@ function renderOriginViewRow(field, panel, current, viewed) {
   const select = document.getElementById(field);
   const option = getOriginOption(field, viewed);
   const show = Boolean(title) && !title.hidden && Boolean(option) && !option.disabled && viewed !== current
-    && window.SHARE_MODE !== true && !select?.disabled;
+    && !readingCharacterRules && window.SHARE_MODE !== true && !select?.disabled;
   if (!show) {
     row?.remove();
     title?.classList.remove("has-class-view-row");
@@ -2514,7 +2520,7 @@ function renderOriginView(field) {
     const panel = document.getElementById(config.panel);
     const view = document.getElementById(config.view);
     if (!panel || !view) return;
-    const current = document.getElementById(key)?.value || "";
+    const current = getFeatureCurrentValue(key);
     // 選單裡已經沒有的值（其他分頁刪了作品）：回到角色目前的。
     if (originViewIds[key] && !getOriginOption(key, originViewIds[key])) originViewIds[key] = "";
     const viewed = getOriginViewValue(key);
@@ -2544,7 +2550,7 @@ function syncCharacterFeatureTitles() {
     const originField = field === "background" || field === "race";
     const option = viewing || viewId
       ? Array.from(document.getElementById("class")?.options || []).find(item => item.value && item.value === viewId) || null
-      : originField ? getOriginOption(field, getOriginViewValue(field)) : document.getElementById(field)?.selectedOptions[0];
+      : originField ? getOriginOption(field, getOriginViewValue(field)) : readingCharacterRules ? null : document.getElementById(field)?.selectedOptions[0];
     const value = option?.value || "";
     const userWork = option?.parentElement?.dataset.userContentGroup === field
       || option?.dataset.missingRace === "true" || option?.dataset.missingBackground === "true";
@@ -2768,7 +2774,7 @@ function syncCharacterFeaturePicker(tab = document.querySelector('.character-fea
     const current = buttons.find(button => button.dataset.pickerValue === selected);
     // 角色擁有的職業：起始職業（index -1）與兼職分開標（使用者 12-02）。
     const owned = isClass ? new Map(getOwnedClassViewEntries().map(entry => [entry.classId, entry.index === -1 ? "starting" : "multiclass"])) : null;
-    const multiclassOn = isClass && window.isCharacterMulticlassEnabled?.() === true;
+    const multiclassOn = isClass && !readingCharacterRules && window.isCharacterMulticlassEnabled?.() === true;
     const focusTarget = buttons.includes(document.activeElement) ? document.activeElement : current || buttons[0];
     group.hidden = group.dataset.featurePicker !== activeField;
     if (!group.hidden) syncCharacterFeaturePickerUserLabels(group);
@@ -2792,7 +2798,7 @@ function syncCharacterFeaturePicker(tab = document.querySelector('.character-fea
       } else {
         // 背景、種族的快選只換正在看的（兼職 C3 延伸）：分享頁也可以點。角色目前的那一個右下角一個圓點，
         // 讀屏接「（角色的背景）」「（角色的種族）」。
-        const isCurrent = Boolean(select?.value) && button.dataset.pickerValue === select.value;
+        const isCurrent = button.dataset.pickerValue === getFeatureCurrentValue(group.dataset.featurePicker);
         const option = getOriginOption(group.dataset.featurePicker, button.dataset.pickerValue);
         const fullName = option?.text || button.getAttribute("aria-label") || "";
         button.disabled = !select;
@@ -2821,7 +2827,7 @@ function chooseCharacterFeaturePickerOption(button) {
   // 背景、種族的快選也只換正在看的（兼職 C3 延伸，使用者 12-02）；換背景、種族走數值頁下拉或標題下的「選擇」「更換」。
   if (!select || button.disabled || !Object.hasOwn(ORIGIN_VIEW_FIELDS, select.id)) return;
   if (!getOriginOption(select.id, value) || value === getOriginViewValue(select.id)) return;
-  setOriginView(select.id, value === select.value ? "" : value);
+  setOriginView(select.id, value === getFeatureCurrentValue(select.id) ? "" : value);
 }
 
 // 「特性」頁籤的等級跳轉列：四個等級格（1–4、5–10、11–16、17–20）捲動目前顯示的特性內容，
@@ -3113,7 +3119,7 @@ function focusCharacterFeatureSection(target) {
     const offset = target.getBoundingClientRect().top - getCharacterFeatureLevelNavTop(body);
     body.scrollTop = Math.max(0, body.scrollTop + offset);
   }
-  const heading = target.querySelector(":scope > h3");
+  const heading = target.querySelector(":scope > h3, :scope > h4");
   if (heading) {
     heading.tabIndex = -1;
     heading.focus({ preventScroll: true });
@@ -3145,13 +3151,39 @@ function bindClassFeatureTableJumpsIn(creation) {
   });
 }
 
+// 讀取職業頁原有的完整附錄。選角頁沒有角色，不建立超魔法或魔能祈喚的勾選卡片。
+function syncReferenceAppendices(rules) {
+  for (const kind of Object.keys(MULTICLASS_APPENDIX_OUTPUTS)) {
+    const appendix = rules?.appendix?.find(item => item.kind === kind);
+    const panel = document.querySelector(`[data-feature-panel="${kind}"]`);
+    const tab = document.querySelector(`[data-feature-tab="${kind}"]`);
+    tab.hidden = !appendix;
+    panel.classList.toggle("is-hidden", !appendix);
+    if (!appendix) continue;
+    panel.querySelectorAll(":scope > .selection-summary, :scope > details").forEach(item => { item.hidden = true; });
+    let output = panel.querySelector(":scope > .reference-appendix");
+    if (!output) {
+      output = document.createElement("div");
+      output.className = "output reference-appendix";
+      panel.appendChild(output);
+    }
+    const template = document.createElement("template");
+    template.innerHTML = classFeatures[rules.id];
+    const section = template.content.querySelector(`[data-class-appendix="${kind}"]`);
+    output.replaceChildren(toClassViewText(highlightSpellNamesInClassFeature(section?.outerHTML || "")));
+    decorateClassFeatureText(output, rules.id);
+  }
+}
+
 function syncCharacterFeatureTabs() {
   const tabs = document.querySelector(".character-features-tabs");
   if (!tabs) return;
-  // 未達可選等級時仍顯示頁籤供查閱，勾選框由各自的可用性同步停用。
-  tabs.querySelector('[data-feature-tab="metamagic"]').hidden = !window.hasCharacterClass?.("sorcerer");
-  tabs.querySelector('[data-feature-tab="invocations"]').hidden = !window.hasCharacterClass?.("warlock");
-  syncOptionLibraryTabs();
+  if (!readingCharacterRules) {
+    // 未達可選等級時仍顯示頁籤供查閱，勾選框由各自的可用性同步停用。
+    tabs.querySelector('[data-feature-tab="metamagic"]').hidden = !window.hasCharacterClass?.("sorcerer");
+    tabs.querySelector('[data-feature-tab="invocations"]').hidden = !window.hasCharacterClass?.("warlock");
+    syncOptionLibraryTabs();
+  }
   selectCharacterFeatureTab(characterFeatureLibraryView || tabs.querySelector('[aria-selected="true"]')?.dataset.featureTab || "class");
 }
 
@@ -3165,20 +3197,21 @@ function openCharacterFeatures(tab = "class", trigger, options = {}) {
   if (!characterFeaturePickerReady) {
     characterFeaturePickerReady = true;
     renderCharacterFeaturePicker();
+    if (readingCharacterRules) bindCharacterFeatureReader();
   }
-  classViewPreview = "";
+  classViewPreview = readingCharacterRules ? options.subclassId || "" : "";
   classContentVersion = "site";
   classViewId = options.classId || getStartingClassValue() || classViewId;
   classViewHigh = false;
   if (options.userFeatureId) characterFeatureLibraryView = "";
   // 背景、種族每次打開都看角色目前的（兼職 C3 延伸）。
-  originViewIds.background = "";
-  originViewIds.race = "";
+  originViewIds.background = readingCharacterRules ? options.background || "" : "";
+  originViewIds.race = readingCharacterRules ? options.race || "" : "";
   renderOriginView();
   classViewOriginalTable = false;
   setCharacterFeatureSubclassFilter(false);
   renderClassView();
-  syncManualFeatGuidance();
+  if (!readingCharacterRules) syncManualFeatGuidance();
   syncCharacterFeatureTabs();
   selectCharacterFeatureTab(tab);
   if (!content.closest("#character-features-modal")) {
@@ -3191,6 +3224,7 @@ function openCharacterFeatures(tab = "class", trigger, options = {}) {
       trigger,
       initialFocus: "content",
       allowNested: true,
+      stackOnTrigger: readingCharacterRules,
       onEscape() {
         const visible = contextPopups.filter(popup => popup.style.display === "block");
         visible.forEach(popup => { popup.style.display = "none"; });
@@ -3210,7 +3244,7 @@ function openCharacterFeatures(tab = "class", trigger, options = {}) {
       }
     });
     const modal = content.closest(".app-dialog");
-    removeAdditionalChoices = createClassFeatureAdditionalChoices(content);
+    if (!readingCharacterRules) removeAdditionalChoices = createClassFeatureAdditionalChoices(content);
     modal.id = "character-features-modal";
     modal.querySelector(".app-dialog__actions").remove();
     const header = modal.querySelector(".app-dialog__header");
@@ -3292,6 +3326,10 @@ function bindCharacterFeatureDialog() {
       openCharacterFeatures(button.dataset.characterFeaturesTab, button);
     });
   });
+  bindCharacterFeatureReader();
+}
+
+function bindCharacterFeatureReader() {
   const tabs = document.querySelector(".character-features-tabs");
   tabs.addEventListener("click", event => {
     const button = event.target.closest("[data-feature-tab]");

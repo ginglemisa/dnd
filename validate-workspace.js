@@ -6,6 +6,7 @@ const path = require("node:path");
 const http = require("node:http");
 const { chromium, webkit } = require("playwright");
 const { makeWorkspaceLibrary } = require("./tools/workspace-library-fixture");
+const { verifyReferenceReader } = require("./tools/regression-reference");
 require("./tools/regression-legal-notice");
 
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
@@ -331,6 +332,8 @@ async function verifySharedFirstMigration(browser, url) {
     await page.goto(short.href);
     const save = page.locator("#save-shared-character-btn");
     await save.waitFor();
+    assert.equal(await page.locator(".reader-toggle").count(), 0);
+    assert.equal(await page.evaluate(() => window.ReferenceBook), undefined);
     assert.equal(await page.locator("#character-name-display").textContent(), sharedRole.characterName);
     assert.deepEqual(await page.evaluate(() => window.openedMigrationDatabases), []);
     assert.equal(await page.evaluate(() => dndStorage.getItem("dnd.adventureJournal.v1")), null);
@@ -380,13 +383,16 @@ async function verifyWorkspace(browser, url) {
     const title = page.getByRole("heading", { name: "選角頁面", exact: true });
     assert.equal((await title.innerText()).trim(), "", "the home masthead shows only the logo");
     assert.equal(await page.locator(".workspace-home__caption").textContent(), "角色資料會自動儲存於此瀏覽器，建議定期備份。");
-    for (const width of [320, 720, 768, 1280, 390]) {
+    for (const width of [320, 360, 414, 520, 521, 720, 768, 1280, 390]) {
       await page.setViewportSize({ width, height: 844 });
       const logo = await page.locator("#workspace-home .legal-modal-logo:visible").boundingBox();
+      const reader = await page.getByRole("button", { name: "資料查閱", exact: true }).boundingBox();
       const intro = await page.getByRole("heading", { name: "我的角色", exact: true }).boundingBox();
       const rem = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
-      const previousWidth = Math.max(7.2 * rem, Math.min(width * 0.21, 13.5 * rem));
-      assert(Math.abs(logo.width - 1.5 * previousWidth) <= 1, "the home logo is 1.5 times its previous width");
+      const preferredWidth = Math.max(15 * rem, Math.min(width * 0.42, 25.5 * rem));
+      const availableWidth = reader.x - logo.x - 0.5 * rem;
+      assert(Math.abs(logo.width - Math.min(preferredWidth, availableWidth)) <= 1, "the logo leaves space for the reader button");
+      assert(reader.height >= 44 && reader.x + reader.width <= width, "the reader button retains its touch target");
       assert(Math.abs(logo.x - intro.x) <= 1 && logo.x + logo.width <= width, "the logo aligns with the roster and fits the viewport");
       assert.equal(await title.evaluate(node => getComputedStyle(node).outlineStyle), "none");
       assert.equal(await page.locator("#spell-search-fab, #equipment-search-fab").filter({ visible: true }).count(), 0);
@@ -398,14 +404,12 @@ async function verifyWorkspace(browser, url) {
       const guide = page.locator("#workspace-home").getByRole("button", { name: "使用說明", exact: true });
       const target = await guide.boundingBox();
       const label = await guide.locator(".workspace-home__guide-label").boundingBox();
-      assert(target.height >= 44 && label.height < target.height, "the compact guide keeps its touch target");
+      assert(target.height >= 44 && label.height < target.height, "the guide keeps its touch target");
+      assert(await guide.locator("svg").isVisible(), "the guide retains its book icon");
       assert(Math.abs(target.y + target.height / 2 - (intro.y + intro.height / 2)) <= 1, "guide aligns with the title");
-      if (width <= 520) {
-        assert(Math.abs(target.x + target.width - (roles.x + roles.width)) <= 1, "mobile guide stays at the right edge");
-      } else {
-        const gap = target.x - (intro.x + intro.width);
-        assert(gap > 0 && gap <= rem, "wide guide stays next to the title");
-      }
+      const guideRight = target.x + target.width;
+      assert(Math.abs(guideRight - (reader.x + reader.width)) <= 1, "guide aligns with the reader button");
+      assert(Math.abs(guideRight - (roles.x + roles.width)) <= 1, "guide stays at the right edge of the roster");
       assert(links.every(link => link.y === links[0].y && link.y >= actions.y + actions.height && link.bottom <= roles.y));
       assert(Math.abs(links[2].right - (roles.x + roles.width)) <= 1, "tools align to the right edge of the roster");
     }
@@ -1200,6 +1204,8 @@ async function main() {
   const browser = await engine.launch();
   try {
     if (!process.argv.includes("--capacity-only")) {
+      await verifyReferenceReader(browser, url);
+      if (process.argv.includes("--reference-only")) return;
       await verifyJsonImportErrors(browser, url);
       await verifyRebuiltCharacterFields(browser, url);
       await verifyGuideSettings(browser, url);

@@ -1,0 +1,405 @@
+.reference-open .workspace-home > :not(.workspace-home__masthead, .reference-reader) {
+  display: none;
+}
+
+/* 只有查閱內文縮至閱讀寬度，頁首的標誌和切換入口保持原位。 */
+.reference-reader {
+  --home-left: max(var(--home-gutter), calc((100% - var(--app-max-width)) / 2), env(safe-area-inset-left, 0px));
+  --home-right: max(var(--home-gutter), calc((100% - var(--app-max-width)) / 2), env(safe-area-inset-right, 0px));
+  padding-bottom: 2rem;
+}
+
+.reference-reader .workspace-home__top {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.35rem;
+  padding-top: clamp(1rem, 3vw, 1.75rem);
+  margin-bottom: 0.75rem;
+}
+
+.reference-reader h1 {
+  font-size: clamp(1.5rem, 3.5vw, 2rem);
+  line-height: 1.25;
+}
+
+.reader-icon {
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.reader-tools,
+.reader-controls,
+.reader-search,
+.reader-line,
+.reader-count {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.reader-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding-left: 0.75rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  background: var(--surface-strong);
+}
+
+.reader-search:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.reader-search input[type="search"] {
+  min-width: 0;
+  min-height: 46px;
+  flex: 1;
+  margin: 0;
+  border: 0;
+  padding: 0.45rem 0;
+  background: none;
+  color: var(--text);
+  font-size: max(var(--ios-control-font-floor), 1rem);
+  outline: none;
+  box-shadow: none;
+}
+
+.reader-search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+button.reader-toggle,
+button.reader-entry,
+button.reader-title,
+button.reader-clear,
+button.reader-tool,
+button.reader-more,
+button.reader-star {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  width: auto;
+  min-height: 44px;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  box-shadow: none;
+  background: none;
+  transform: none;
+  font-size: var(--fs-md);
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--text-body);
+  text-align: left;
+}
+
+.workspace-home button.reader-toggle {
+  margin-left: auto;
+  padding-left: 0.75rem;
+  font-size: var(--fs-base);
+  white-space: nowrap;
+}
+
+.reader-toggle .reader-icon {
+  color: var(--accent);
+  stroke-width: 2.5;
+}
+
+button.reader-star,
+button.reader-clear {
+  width: 44px;
+  flex: 0 0 44px;
+  color: var(--text-muted);
+}
+
+button.reader-clear[hidden] {
+  display: none;
+}
+
+button.reader-star[aria-pressed="true"] .reader-icon {
+  fill: currentColor;
+}
+
+button.reader-tool {
+  min-width: 4.25rem;
+}
+
+.reader-tool .reader-icon,
+button.reader-more,
+.reader-name mark {
+  color: var(--accent-strong);
+}
+
+.reader-name mark {
+  background: none;
+  font-weight: 800;
+}
+
+.reader-group,
+.workspace-home .reader-group {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 1.35rem 0 0.2rem;
+  font-weight: 800;
+  font-size: 1.05rem;
+  color: var(--accent-strong);
+  letter-spacing: 0.04em;
+}
+
+.reader-group::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--border-strong);
+}
+
+.reader-directory > .reader-group::before {
+  content: "";
+  width: 0.48rem;
+  height: 0.48rem;
+  transform: rotate(45deg);
+  margin: 0 0.17rem;
+  background: var(--accent);
+}
+
+.reader-index {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: clamp(0.8rem, 5vw, 2rem);
+}
+
+button.reader-entry {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 0.6rem;
+  padding: 0.4rem 0.18rem;
+  min-height: 52px;
+  font-size: 1.05rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.reader-entry .reader-icon:first-child {
+  color: var(--class-tagline);
+  stroke-width: 1.55;
+}
+
+.reader-entry .reader-icon:last-child,
+.reader-title .reader-icon {
+  margin-left: auto;
+  color: var(--text-muted);
+}
+
+.reader-directory > .reader-group:first-child {
+  margin-top: 1rem;
+}
+
+.reader-count {
+  justify-content: space-between;
+  margin-top: 0.4rem;
+}
+
+.reader-count + .reader-group {
+  margin-top: 0.4rem;
+}
+
+.reader-count,
+.reader-group span,
+.reader-preview .reader-meta,
+.reader-meta,
+.reader-name small,
+.reader-empty {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  letter-spacing: normal;
+}
+
+.reader-result {
+  padding-block: 0.35rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.reader-line {
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.2rem;
+}
+
+button.reader-title {
+  min-width: 0;
+  padding-block: 0.25rem;
+  flex: 1;
+  justify-content: flex-start;
+  font-size: 1.05rem;
+  color: var(--text);
+}
+
+.reader-name,
+.reader-article {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.reader-name small {
+  display: block;
+  margin-top: 0.12rem;
+}
+
+.reader-title[aria-expanded="true"] .reader-icon {
+  transform: rotate(180deg);
+}
+
+.reader-preview {
+  margin-top: 0.28rem;
+  color: var(--text-body);
+  line-height: 1.65;
+}
+
+.reader-preview p {
+  margin-top: 0.4rem;
+  overflow-wrap: anywhere;
+}
+
+button.reader-next {
+  margin-block: 0.5rem;
+}
+
+.reader-links .reader-more {
+  margin-right: 1rem;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.reader-empty,
+.workspace-home .reader-empty {
+  margin: 1.5rem 0;
+  padding: 1rem;
+  text-align: center;
+  background: var(--surface-soft);
+}
+
+.reader-controls {
+  margin-bottom: 0.7rem;
+  flex-wrap: wrap;
+}
+
+.reader-controls .reader-search {
+  flex-basis: 13rem;
+}
+
+select.reader-select {
+  width: auto;
+  margin: 0;
+  min-height: 44px;
+  max-width: 100%;
+  font-size: max(var(--ios-control-font-floor), 1rem);
+}
+
+/* 分類清單與角色能力共用圖層，讓後開啟的能力視窗及其規則提示浮在清單上。 */
+.reference-open .app-dialog[data-variant="reference"] {
+  z-index: var(--z-character-features);
+}
+
+.app-dialog[data-variant="reference"] .app-dialog__surface {
+  width: min(100%, var(--app-max-width));
+}
+
+.reader-article {
+  color: var(--text-body);
+  line-height: 1.7;
+}
+
+.reader-article .reader-line {
+  align-items: center;
+}
+
+.reader-article .spell-version__tabs {
+  margin: 0 0 0.55rem;
+  font-size: var(--fs-md);
+}
+
+.reader-article .spell-version__tab {
+  min-height: 38px;
+}
+
+.reader-article .reader-select {
+  width: 100%;
+  margin-bottom: 0.65rem;
+}
+
+.reader-article h3,
+.reader-article h4 {
+  scroll-margin-top: 0.75rem;
+  margin: 1em 0 0.35em;
+  font-size: 1.05rem;
+  color: var(--accent-strong);
+}
+
+.reader-article h4 {
+  font-size: 1rem;
+  color: var(--text);
+}
+
+.reader-article p,
+.reader-article ul {
+  margin: 0.45rem 0;
+}
+
+.reader-article ul {
+  padding-left: 1.3em;
+}
+
+.reader-article aside {
+  background: var(--surface-soft);
+  border-left: 3px solid var(--accent);
+  margin-block: 0.65rem;
+  padding: 0.35rem 0.85rem;
+}
+
+.reader-article .class-feature-table :is(td, th) {
+  white-space: normal;
+  max-width: min(17rem, 68vw);
+  line-height: 1.55;
+}
+
+@media (hover: hover) {
+  button.reader-toggle:hover {
+    background: none;
+    color: var(--accent-strong);
+  }
+
+  button:is(.reader-entry, .reader-clear, .reader-title, .reader-more, .reader-tool):hover {
+    background: var(--surface-soft);
+    color: var(--accent-strong);
+    box-shadow: none;
+    transform: none;
+  }
+}
+
+@media (max-width: 345px) {
+  .reader-index .reader-entry {
+    font-size: 0.95rem;
+  }
+}
+
+@media (max-width: 390px) {
+  .reader-index {
+    column-gap: 0.7rem;
+  }
+
+  button.reader-entry {
+    gap: 0.3rem;
+    padding-inline: 0;
+    font-size: 1rem;
+  }
+}

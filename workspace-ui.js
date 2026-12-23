@@ -236,6 +236,8 @@
       }
     }
     home.append(status);
+    if (!loading && !error) window.ReferenceReader?.attach(home, masthead);
+    else if (error) window.ReferenceReader?.detach();
     if (!wasVisible) document.body.prepend(home);
     document.body.classList.add("workspace-home-open");
     if (focus && !loading) brand.focus();
@@ -243,6 +245,7 @@
   }
 
   function hideHome() {
+    window.ReferenceReader?.detach();
     home?.remove();
     document.body.classList.remove("workspace-home-open");
   }

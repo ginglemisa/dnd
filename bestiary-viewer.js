@@ -56,7 +56,7 @@
   // 讀：{ ok, ids }；沒有這一格是空的書籤（ok）；格式不符、版本比程式新、超過上限都算讀不懂（ok: false）。
   function readBookmarks() {
     let raw = null;
-    try { raw = storage()?.getItem(BOOKMARK_KEY) ?? null; } catch (_error) { raw = null; }
+    try { raw = storage()?.getItem(BOOKMARK_KEY, { strict: true }) ?? null; } catch (_error) { return { ok: false, ids: [] }; }
     if (raw === null) return { ok: true, ids: [] };
     try {
       const value = JSON.parse(raw);
@@ -96,8 +96,13 @@
       notify("書籤沒有存起來，請確認瀏覽器允許儲存資料。", "warning");
       return null;
     }
-    refreshAll();
+    bookmarksChanged();
     return !has;
+  }
+
+  function bookmarksChanged() {
+    refreshAll();
+    globalScope.dispatchEvent?.(new Event("bestiary:bookmarkschange"));
   }
 
   function notify(message, tone) {
@@ -115,6 +120,7 @@
   const freshFilters = () => ({ query: "", sort: "cr-asc", source: "", types: new Set(), sizes: new Set(), crMin: "", crMax: "", bookmarksOnly: false, panelOpen: false });
   const SOURCES = Object.freeze([["", "全部"], ["srd", "SRD"], ["user", "自創"]]);
   const isShareMode = () => globalScope.SHARE_MODE === true;
+  const inReference = () => document.body.classList.contains("reference-open");
   const filters = { browse: freshFilters(), pick: freshFilters() };
 
   const crOptions = () => Object.keys(labels().XP_BY_CR || {}).sort((a, b) => crValue(a) - crValue(b));
@@ -200,7 +206,8 @@
       const link = event.target.closest?.(".bestiary-link");
       if (!link || !container.contains(link)) return;
       event.preventDefault();
-      if (link.dataset.bestiarySpell) void globalScope.TabletopSpells?.showSpellDetail?.(link.dataset.bestiarySpell, link);
+      if (link.dataset.bestiarySpell && inReference()) void globalScope.Spellbook.openReadOnly(link.dataset.bestiarySpell, link, { stackOnTrigger: true });
+      else if (link.dataset.bestiarySpell) void globalScope.TabletopSpells?.showSpellDetail?.(link.dataset.bestiarySpell, link);
       else if (link.dataset.bestiaryCondition) showConditionTip(link, link.dataset.bestiaryCondition);
       else if (link.dataset.bestiaryCreature) void openCard(link.dataset.bestiaryCreature, { trigger: link });
       else if (link.dataset.bestiaryGear) globalScope.openEquipmentDetailDialog?.(link.dataset.bestiaryGear, link);
@@ -257,7 +264,7 @@
 
   // 資料卡底部的 {名稱} 提示（分享頁不顯示；名稱指到別隻時不顯示，例如和怪物資料同名的自訂生物）。
   function nameTokenHint(row) {
-    if (isShareMode() || catalog()?.findByName?.(row.name) !== row.id) return null;
+    if (inReference() || isShareMode() || catalog()?.findByName?.(row.name) !== row.id) return null;
     const hint = el("p", "bestiary-card__token");
     hint.dataset.creatureLinks = "off";
     hint.append("作品的說明寫 ", el("code", "", `{${row.name}}`), " 會變成可點開這張資料卡的名稱");
@@ -295,6 +302,10 @@
       if (form) values.damageType = form.damageType;
       content.innerHTML = catalog().renderCard(summon ? creature : id, dynamic ? values : null);
       content.querySelectorAll("[data-bestiary-roll]").forEach(roll => {
+        if (inReference()) {
+          roll.replaceWith(document.createTextNode(roll.textContent));
+          return;
+        }
         const expression = roll.dataset.bestiaryRoll;
         const action = roll.closest("[data-bestiary-entry]")?.querySelector("strong")?.textContent || "生命值";
         const dice = globalScope.DiceRoller;
@@ -360,7 +371,7 @@
           details.append(label);
           return [name, input];
         });
-        if (!cast?.locked) {
+        if (!cast?.locked && !inReference()) {
           const apply = button("tabletop-compact-button", "套用目前角色");
           apply.addEventListener("click", () => {
             const current = globalScope.UserContent.getUserTextValues();
@@ -384,6 +395,7 @@
   function openCard(id, { trigger = null, pick = false, pickLabel = "選擇這隻", cast = null } = {}) {
     const row = catalog()?.list().find(item => item.id === id);
     if (!row || !globalScope.AppDialog) return Promise.resolve(false);
+    if (inReference()) globalScope.ReferenceReader?.remember(`monster:${id}`);
     let star = null;
     const view = { refresh: () => star?.paint() };
     const dialog = globalScope.AppDialog.showMessage({
@@ -897,7 +909,7 @@
 
   // 其他分頁改了書籤：重畫開著的視窗（一律經 dndStorage 重讀，不用 event.newValue）。
   globalScope.addEventListener?.("storage", event => {
-    if (event.key === null || event.key === BOOKMARK_KEY) refreshAll();
+    if (event.key === null || event.key === BOOKMARK_KEY) bookmarksChanged();
   });
 
   document.getElementById("bestiary-viewer-btn")?.addEventListener("click", () => {
@@ -908,6 +920,7 @@
   globalScope.BestiaryViewer = Object.freeze({
     BOOKMARK_KEY,
     BOOKMARK_LIMIT,
+    getReferenceMeta: row => [crLabel(row.cr), sizeTypeText(row)].join("｜"),
     open: (options = {}) => openList("browse", options),
     openPicker: (options = {}) => openList("pick", options),
     openCard,

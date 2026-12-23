@@ -467,7 +467,7 @@
   }
 
   function openReadOnly(spellId, trigger, options = {}) {
-    if (globalScope.TabletopCustomSpells && isCustomSpellId(spellId)) {
+    if (globalScope.TabletopCustomSpells && isCustomSpellId(spellId) && !document.body.classList.contains("reference-open")) {
       return globalScope.TabletopCustomSpells.showDetail({ spellId }, trigger, { allowNested: true, stackOnTrigger: options.stackOnTrigger });
     }
     const spell = catalog()?.getSpell(spellId);

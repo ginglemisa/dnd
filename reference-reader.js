@@ -1,0 +1,624 @@
+(function attachReferenceReader() {
+  "use strict";
+
+  const chapters = {
+    play: "遊戲玩法", creation: "角色創建", class: "職業與子職", origins: "角色起源",
+    feats: "專長說明", gear: "裝備規則", casting: "施法規則", spell: "法術", glossary: "規則詞彙表",
+    toolbox: "遊戲工具箱", magic: "魔法物品規則", magicItem: "魔法物品", monsters: "怪物通則", monster: "怪物"
+  };
+  const labels = { ...chapters, race: "種族", background: "背景", feat: "專長", equipment: "裝備與工具",
+    action: "動作", condition: "狀態與危害", skill: "技能", travel: "旅行與環境", trap: "陷阱與毒藥",
+    affliction: "詛咒與疾病", encounter: "戰鬥遭遇", mental: "恐懼與壓力", build: "建立背景" };
+  const directories = [
+    ["角色選項", "class", "race", "background", "feat"],
+    ["冒險資料", "spell", "equipment", "magicItem", "monster"],
+    ["遊戲規則", "action", "condition", "skill", "glossary", "play", "creation", "gear", "casting"],
+    ["DM 工具箱", "travel", "trap", "affliction", "mental", "encounter", "build", "magic", "monsters"]
+  ];
+  const menuNames = { class: "職業", equipment: "裝備", glossary: "規則速查" };
+  const dmGroups = {
+    "travel-pace": "travel", "environmental-effects": "travel", poison: "trap", traps: "trap",
+    "curses-and-magical-contagions": "affliction", "fear-and-mental-stress": "mental",
+    "combat-encounters": "encounter", troubleshooting: "encounter", "creating-a-background": "build"
+  };
+  const tags = { Action: "動作", Condition: "狀態", Hazard: "危害", Attitude: "態度", "Area of Effect": "效果範圍" };
+  const icons = {
+    class: "M5 4l7-2 7 2 1 8-3 8-5 2-5-2-3-8zM5 8l7 2 7-2M4 11l6 2v5M20 11l-6 2v5M12 3v4",
+    race: "M6 10V8a6 6 0 0 1 12 0v6c0 3-3 6-6 8-3-2-6-5-6-8ZM6 10 1.5 7Q2 13 6 15m12 0q4-2 4.5-8L18 10M6 10q4-1 6-5 2 4 6 5M9 13h1m4 0h1",
+    background: "M6 3h13a2 2 0 0 1 0 4h-2M6 3a2 2 0 0 0-2 2v12M6 3a2 2 0 0 1 2 2v12h-6v2a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V5a2 2 0 0 1 2-2M10 8h4m-4 4h4m-4 4h3",
+    feat: "M8 14l-3 7 4-1 2 2 1-6m4-2 3 7-4-1-2 2-1-6M12 2l3 1 3 2 1 4-2 4-5 3-5-3-2-4 1-4 3-2zM12 5l2 4-2 3-2-3z",
+    spell: "M2 6q6-1 10 3 4-4 10-3v13q-5-1-10 2-5-3-10-2zM12 9v12m-7-11 4 1m-4 3 4 1m6-4 4-1m-4 5 4-1M12 2v3M7 3l1 1m9-1-1 1",
+    equipment: "M9 5V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1M10 12 4 10V8q0-3 3-3h10q3 0 3 3v2l-6 2M10 10h4v5h-4zM5 10.5V19q0 2 2 2h10q2 0 2-2v-8.5M5 14H2v5h3m14-5h3v5h-3",
+    gear: "M8 2l-5 2q3 4 0 8l3 5v4l6 1 6-1v-4l3-5q-3-4 0-8l-5-2a4 4 0 0 1-8 0ZM6 17h12M4 10l8 3 8-3M12 13v4",
+    magicItem: "m4 21-1-1 12-13 2 2zM14 8l3 3M9 5h4m-2-2v4m7-4 1 2 2 1-2 1-1 2-1-2-2-1 2-1zm1 10v5m-2.5-2.5h5M5 9v3M3.5 10.5h3",
+    monster: "M2 21l4-8 5-4-3-1 4-2-3-3 8 3 2 4 3 3-1 3-5-1-3 1 4 3-5-1-2 4M15 10l1 1M7 13l-4-2 5-1M3 16l-2-1m12-8 5-5-1 4M17 15l1 2",
+    action: "M13 2 4 14h7l-1 8 10-13h-8zM3 5h4m-5 4h3m12 9h4m-6 3h4",
+    condition: "M3 12a9 9 0 0 0 18 0 9 9 0 0 0-18 0M2 12h5l2-5 4 10 3-7 1 2h5",
+    skill: "M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20M16 7l-6 3-2 7 6-3zM10 10l4 4M12 3v1m9 8h-1M4 12H3m9 8v1",
+    glossary: "M4 5a2 2 0 0 1 2-2h14v15H6a2 2 0 0 0 0 4h14M4 5v15M8 3v15m5-15v9l2-2 2 2V3M19 19v2",
+    play: "M12 2 22 8v9l-10 5L2 17V8zM2 8l10 4 10-4M12 12v10M7 10l5-8 5 8-5 12z",
+    user: "M12 3a4 4 0 1 0 0 8 4 4 0 1 0 0-8ZM4 21v-2c0-3 3-5 8-5s8 2 8 5v2Z",
+    search: "M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14ZM15 15l6 6",
+    clear: "M6 6l12 12M18 6 6 18",
+    star: "M12 2l3.1 6.5 7.1 1-5.2 5 1.2 7-6.2-3.3-6.2 3.3 1.2-7-5.2-5 7.1-1Z",
+    left: "m15 5-7 7 7 7", right: "m9 5 7 7-7 7", down: "m5 9 7 7 7-7", clock: "M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M12 7v6l3 2",
+    travel: "m2 20 7-15 5 10 3-6 5 11zM6 12l3 2 3-2",
+    trap: "M4 4l4 5 4-6 4 6 4-5v12l-4-4-4 6-4-6-4 4zM4 20h16",
+    affliction: "M8 3h8m-6 0v6L4 18q-1 3 2 3h12q3 0 2-3l-6-9V3M7 14h10",
+    mental: "M2 12q10-16 20 0-10 16-20 0zM12 8a4 4 0 0 1 0 8 4 4 0 1 1 0-8",
+    encounter: "M2 2l4 1 12 12-3 3L3 6zM13.5 19.5l6-6M16.5 16.5l4.5 4.5m-1 1 2-2M12 9 18 3l4-1-1 4-6 6M6 15l3-3M9 18l3-3M4.5 13.5l6 6M7.5 16.5 3 21m-1-1 2 2"
+  };
+  const iconFor = { casting: "spell", magic: "magicItem", monsters: "monster", creation: "user", build: "background" };
+  const marksKey = "dnd.referenceBookmarks.v1";
+  const recent = [];
+  let loading;
+  let current;
+
+  function loadBook() {
+    if (window.ReferenceBook) return Promise.resolve(window.ReferenceBook);
+    if (!loading) {
+      loading = new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = ReferenceData.bookFile;
+        script.onload = script.onerror = () => {
+          script.remove();
+          loading = null;
+          if (Array.isArray(window.ReferenceBook)) resolve(window.ReferenceBook);
+          else reject(new Error("無法載入 SRD 章節"));
+        };
+        document.head.append(script);
+      });
+    }
+    return loading;
+  }
+
+  function element(tag, cls, text) {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text) node.textContent = text;
+    return node;
+  }
+
+  function icon(key, size = 20) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("width", size);
+    svg.setAttribute("height", size);
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("class", "reader-icon");
+    const path = document.createElementNS(svg.namespaceURI, "path");
+    path.setAttribute("d", icons[iconFor[key] || key] || icons.glossary);
+    svg.append(path);
+    return svg;
+  }
+
+  function button(cls, text, handler) {
+    const node = element("button", cls, text);
+    node.type = "button";
+    node.addEventListener("click", () => handler(node));
+    return node;
+  }
+
+  function dialog(title, content, trigger) {
+    return AppDialog.showContent({ title, content, trigger, variant: "reference", allowNested: true, stackOnTrigger: true, confirmLabel: "關閉" });
+  }
+
+  const notify = message => AppDialog.notify(message, { tone: "warning" });
+  const normalize = value => String(value || "").toLowerCase().replace(/[\s・’'－-]/g, "").replace(/秘/g, "祕");
+
+  function readMarks() {
+    try {
+      const raw = dndStorage.getItem(marksKey, { strict: true });
+      if (raw === null) return [];
+      const data = JSON.parse(raw);
+      if (data?.version === 1 && Array.isArray(data.ids) && data.ids.every(id => typeof id === "string" && id)
+          && new Set(data.ids).size === data.ids.length) return data.ids;
+    } catch (_error) { /* 保留無法讀取的偏好。 */ }
+    return null;
+  }
+
+  function savedIds() {
+    return new Set([...(readMarks() || []), ...BestiaryViewer.readBookmarks().ids.map(id => `monster:${id}`)]);
+  }
+
+  function syncMarks() {
+    if (!current) return;
+    current.marks = savedIds();
+    document.querySelectorAll("[data-reader-star]").forEach(node => {
+      node.setAttribute("aria-pressed", String(current.marks.has(node.dataset.readerStar)));
+    });
+  }
+
+  function toggle(item) {
+    if (item.monsterId) return BestiaryViewer.toggleBookmark(item.monsterId);
+    const ids = readMarks();
+    if (!ids) return notify("書籤資料讀不懂，先不寫入。");
+    const next = ids.includes(item.id) ? ids.filter(id => id !== item.id) : [item.id, ...ids];
+    if (!dndStorage.setItem(marksKey, JSON.stringify({ version: 1, ids: next }))) return notify("書籤沒有存起來，請再試一次。");
+    syncMarks();
+  }
+
+  function star(item) {
+    const node = button("bestiary-viewer__star reader-star", "", () => toggle(item));
+    node.dataset.readerStar = item.id;
+    node.setAttribute("aria-label", `${item.name}書籤`);
+    node.setAttribute("aria-pressed", String(current.marks.has(item.id)));
+    node.append(icon("star", 21));
+    return node;
+  }
+  function select(label, options) {
+    const node = element("select", "reader-select");
+    node.setAttribute("aria-label", label);
+    node.add(new Option(label, ""));
+    for (const [key, name] of options) node.add(new Option(name, key));
+    return node;
+  }
+
+  function remember(id) {
+    if (!current?.byId?.has(id)) return;
+    const index = recent.indexOf(id);
+    if (index !== -1) recent.splice(index, 1);
+    recent.unshift(id);
+    recent.length = Math.min(6, recent.length);
+    if (!current.history.contains(document.activeElement)) showRecent();
+  }
+
+  function inspect(item, trigger) {
+    remember(item.id);
+    if (item.book) article(item, trigger);
+    else item.open(trigger);
+  }
+
+  function article(entry, trigger) {
+    const item = current.byId.get(entry.id);
+    const content = element("div", "reader-article");
+    const heading = element("div", "reader-line");
+    heading.append(element("span", "reader-meta", [item.en, item.meta].filter(Boolean).join(" · ")), star(item));
+    content.append(heading);
+    if (item.book) {
+      const book = item.book;
+      const jump = select("跳至小節", []);
+      function updateJump() {
+        const panel = view.querySelector(".spell-version__site:not([hidden]), .spell-version__srd:not([hidden])");
+        const headings = Array.from(panel.querySelectorAll("h3, h4"));
+        jump.length = 1;
+        jump.hidden = !headings.length;
+        headings.forEach((node, index) => jump.add(new Option(node.textContent, index)));
+        jump.onchange = () => {
+          if (!jump.value) return;
+          const target = headings[Number(jump.value)];
+          target.tabIndex = -1;
+          target.focus({ preventScroll: true });
+          target.scrollIntoView({ block: "start" });
+          jump.value = "";
+        };
+      }
+      const view = createContentVersionView({
+        spell: true,
+        renderSite(panel) { panel.innerHTML = book.site; },
+        loadSrd: async () => ({ html: book.srd, en: { html: book.en } }),
+        onChange: updateJump
+      });
+      view.querySelector(".spell-version__tabs").after(jump);
+      content.append(view);
+      updateJump();
+      const links = (book.related || []).map(key => current.byId.get(key)).filter(Boolean);
+      if (links.length) content.append(linkList("另見", links));
+    } else {
+      item.render(content);
+    }
+    dialog(item.name, content, trigger);
+    if (entry.section != null) {
+      const jump = content.querySelector(".reader-select");
+      jump.value = String(entry.section);
+      jump.onchange();
+    }
+  }
+
+  function bookItems(book) {
+    const template = document.createElement("template");
+    return book.map(row => {
+      const group = row.tag === "Action" ? "action" : ["Condition", "Hazard"].includes(row.tag) ? "condition"
+        : row.chapter === "toolbox" ? dmGroups[row.key.split(":")[1]] || row.chapter : row.chapter;
+      // 只在進入查閱後建立索引，避免為三種文字重複下載純文字副本。
+      template.innerHTML = [row.site, row.srd, row.en].join(" ");
+      return {
+        id: row.key, name: row.name, en: row.nameEn, book: row, group,
+        meta: [chapters[row.chapter], tags[row.tag]].filter(Boolean).join("｜"),
+        category: tags[row.tag], keywords: template.content.textContent, summary: row.summary
+      };
+    });
+  }
+
+  function appendQuickRules(items) {
+    const english = new Map(items.filter(item => item.book?.chapter === "glossary").map(item => [item.en, item]));
+    const skills = items.find(item => item.id === "play:proficiency")?.book.skills;
+    for (const [name, ability] of Object.entries(CoreRules.skills)) {
+      const tips = ReferenceData.tips;
+      const summary = tips.entries[tips.aliases[name] || name];
+      const source = skills?.[name];
+      const item = {
+        id: `skill:${name}`, name, en: source?.nameEn, group: "skill", meta: CoreRules.abilities[ability], summary,
+        keywords: [source?.en, source?.srd].join(" "),
+        render(content) {
+          if (source) {
+            content.append(createContentVersionView({
+              spell: true, renderSite: panel => panel.append(element("p", "", summary)),
+              loadSrd: async () => ({ html: source.srd, en: { html: source.en } })
+            }));
+          } else content.append(element("p", "", summary));
+          const links = ["play:proficiency", "glossary:ability-check"].map(id => current.byId.get(id)).filter(Boolean);
+          if (links.length) content.append(linkList("另見", links));
+        },
+        open: trigger => article(item, trigger)
+      };
+      items.push(item);
+    }
+    const { options, movement } = ReferenceData.actions;
+    const byKey = new Map(items.map(item => [item.id, item]));
+    for (const rule of [...Object.values(options).flat(), movement]) {
+      const id = rule.key === "opportunity-attack" ? "opportunity-attacks" : rule.key;
+      const match = byKey.get("glossary:" + id) || english.get(rule.englishLabel);
+      if (match) {
+        match.action = true;
+        match.keywords += ` ${rule.label}`;
+        continue;
+      }
+      const item = {
+        id: `action:${rule.key}`, group: "action", name: rule.label, en: rule.englishLabel,
+        meta: "動作速查", summary: rule.description,
+        render(content) {
+          content.append(element("p", "", rule.description));
+          for (const [name, value] of Object.entries(rule.formulas || {})) content.append(element("p", "", `${name}　${value}`));
+          for (const text of rule.reminders || []) content.append(element("p", "", text));
+        },
+        open: trigger => article(item, trigger)
+      };
+      items.push(item);
+    }
+    for (const rule of [...ReferenceData.conditions, ...ReferenceData.hazards]) {
+      const match = english.get(rule.en);
+      if (match) match.keywords += ` ${rule.zh}`;
+      else {
+        const item = {
+          id: `condition:${rule.key}`, name: rule.zh, en: rule.en, group: "condition",
+          meta: labels.condition, summary: rule.effects.join(" "),
+          render(content) {
+            for (const text of rule.effects) content.append(element("p", "", text));
+          },
+          open: trigger => article(item, trigger)
+        };
+        items.push(item);
+      }
+    }
+  }
+
+  function catalog(book) {
+    const items = bookItems(book);
+    appendQuickRules(items);
+    items.push(...ReferenceCharacters.list(), ...ReferenceCatalogs.list());
+    for (const row of items) {
+      row.titles = [normalize(row.name), normalize(row.en)];
+      row.filter = normalize(`${labels[row.group]} ${row.meta || ""}`);
+      row.body = normalize(`${row.keywords || ""}\n${row.summary || ""}`);
+    }
+    return items;
+  }
+
+  function search(rows, query) {
+    const key = normalize(query);
+    if (!key) return rows;
+    const spell = RuleReferences.matchSpellFilter(query);
+    if (spell) return rows.filter(item => item.classes?.includes(spell.className) && (!spell.ring || spell.ring === item.ring));
+    const ranked = [[], [], [], [], []];
+    for (const row of rows) {
+      if (row.titles.includes(key)) ranked[0].push(row);
+      else if (row.titles.some(title => title.startsWith(key))) ranked[1].push(row);
+      else if (row.titles.some(title => title.includes(key))) ranked[2].push(row);
+      else {
+        const section = row.book?.sections?.findIndex(names => names.some(title => normalize(title).includes(key)));
+        if (section >= 0) {
+          const [name, en] = row.book.sections[section];
+          ranked[3].push({ ...row, section, name, en, meta: `${row.meta}｜${row.name}` });
+        } else if (row.filter.includes(key)) ranked[3].push(row);
+        else if (row.body.includes(key)) ranked[4].push(row);
+      }
+    }
+    return ranked.flat();
+  }
+
+  function nameplate(item, query, meta = false) {
+    const box = element("span", "reader-name");
+    function highlighted(text) {
+      const index = query ? text.toLowerCase().indexOf(query.toLowerCase()) : -1;
+      if (index < 0) return [text];
+      return [text.slice(0, index), element("mark", "", text.slice(index, index + query.length)), text.slice(index + query.length)];
+    }
+    box.append(...highlighted(item.name));
+    if (item.en) {
+      const en = element("small");
+      en.lang = "en";
+      en.append(...highlighted(item.en));
+      box.append(en);
+    }
+    if (meta && item.meta) box.append(element("small", "", item.meta));
+    return box;
+  }
+
+  function rowFor(item, query, preview = false, first = false) {
+    const wrapper = element("div", "reader-result");
+    const head = element("div", "reader-line");
+    const label = button("reader-title", "", node => preview ? expand(detail.hidden) : inspect(item, node));
+    label.append(nameplate(item, query, !preview), icon(preview ? "down" : "right", 17));
+    head.append(label, star(current.byId.get(item.id)));
+    wrapper.append(head);
+    if (!preview) return wrapper;
+
+    const detail = element("div", "reader-preview");
+    let loaded = false;
+    const summary = element("p");
+    const more = button("reader-more", "查看詳情", node => inspect(item, node));
+    more.append(icon("right", 15));
+    if (item.meta) detail.append(element("div", "reader-meta", item.meta));
+    detail.append(summary, more);
+    wrapper.append(detail);
+    expand(first);
+    function expand(show) {
+      label.setAttribute("aria-expanded", String(show));
+      detail.hidden = !show;
+      if (!show || loaded) return;
+      loaded = true;
+      let text = item.summary || "";
+      if (item.section != null) {
+        const template = document.createElement("template");
+        template.innerHTML = item.book.site;
+        const heading = template.content.querySelectorAll("h3, h4")[item.section];
+        const next = heading.nextElementSibling;
+        if (next && !next.matches("h3, h4")) text = next.textContent;
+      }
+      summary.textContent = text.length > 180 ? text.slice(0, 179) + "…" : text;
+      if (item.loadSummary) {
+        if (!text) summary.textContent = "載入中…";
+        item.loadSummary().then(value => { summary.textContent = value || text; }).catch(() => {
+          loaded = false;
+          summary.textContent = text || "暫時無法載入摘要。";
+        });
+      }
+    }
+    return wrapper;
+  }
+
+  function paged(rows, count, render) {
+    const list = element("div", "reader-list");
+    let offset = 0;
+    const more = button("reader-more reader-next", "", () => append(true));
+    function append(focus) {
+      const batch = rows.slice(offset, offset + count).map((row, index) => render(row, index + offset));
+      offset += batch.length;
+      more.remove();
+      list.append(...batch);
+      if (offset < rows.length) {
+        more.textContent = `顯示更多（還有 ${rows.length - offset} 筆）`;
+        list.append(more);
+      }
+      if (focus) batch[0].querySelector("button").focus();
+    }
+    append(false);
+    return list;
+  }
+
+  function groupTitle(title, count) {
+    const heading = element("h2", "reader-group", title);
+    if (count) heading.append(element("span", "", `${count} 筆`));
+    return heading;
+  }
+
+  function searchBox(placeholder, change) {
+    const form = element("form", "reader-search");
+    form.setAttribute("role", "search");
+    const input = element("input");
+    input.type = "search";
+    input.placeholder = placeholder;
+    input.setAttribute("aria-label", placeholder);
+    input.autocomplete = "off";
+    const clear = button("reader-clear", "", () => {
+      input.value = "";
+      input.focus();
+      update();
+    });
+    function update() {
+      clear.hidden = !input.value;
+      change(input.value.trim());
+    }
+    clear.hidden = true;
+    clear.append(icon("clear", 18));
+    clear.setAttribute("aria-label", "清除搜尋");
+    input.addEventListener("input", update);
+    form.addEventListener("submit", event => { event.preventDefault(); input.blur(); });
+    form.append(icon("search", 22), input, clear);
+    return form;
+  }
+
+  function browse(group, trigger) {
+    if (ReferenceCatalogs.openGroup(group, trigger)) return;
+    const marks = group === "marks";
+    const rows = marks ? Array.from(current.marks, id => current.byId.get(id)).filter(Boolean)
+      : current.items.filter(item => (item.group === group && !item.searchOnly)
+        || item.book?.chapter === group || (group === "action" && item.action));
+    const content = element("div", "reader-browser");
+    const result = element("div");
+    const categories = [...new Set(rows.map(row => row.category).filter(Boolean))];
+    const filter = select("全部類別", categories.map(key => [key, key]));
+    const controls = element("div", "reader-controls");
+    let text = "";
+    if (rows.length > 12) controls.append(searchBox("搜尋名稱、關鍵字", query => { text = query; update(); }));
+    if (categories.length > 1) {
+      filter.addEventListener("change", update);
+      controls.append(filter);
+    }
+    if (controls.children.length) content.append(controls);
+    function update() {
+      const matches = search(rows.filter(row => !filter.value || filter.value === row.category), text);
+      result.replaceChildren(matches.length ? paged(matches, 30, item => rowFor(item, text))
+        : element("p", "reader-empty", !rows.length && marks ? "點選條目旁的星號，就能把它加入書籤。" : "沒有符合的資料。"));
+    }
+    content.append(result);
+    update();
+    dialog(marks ? "我的書籤" : labels[group], content, trigger);
+  }
+  function linkList(label, items) {
+    const links = element("div", "reader-links");
+    const heading = groupTitle(label);
+    if (label === "最近查閱") heading.prepend(icon("clock", 17));
+    links.append(heading);
+    for (const item of items) links.append(button("reader-more", item.name, node => inspect(item, node)));
+    return links;
+  }
+
+  function showRecent() {
+    const items = recent.map(id => current.byId.get(id)).filter(Boolean);
+    current.history.replaceChildren(...(items.length ? [linkList("最近查閱", items)] : []));
+  }
+
+  function directory() {
+    const root = element("div", "reader-directory");
+    for (const [label, ...groups] of directories) {
+      const grid = element("div", "reader-index");
+      for (const group of groups) {
+        const entry = button("reader-entry", "", node => browse(group, node));
+        entry.dataset.readerGroup = group;
+        entry.append(icon(group, 23), element("span", "", menuNames[group] || labels[group]), icon("right", 15));
+        grid.append(entry);
+      }
+      root.append(groupTitle(label), grid);
+    }
+    return root;
+  }
+
+  function results(query) {
+    const { items, output, index } = current;
+    if (!query) {
+      output.replaceChildren(index);
+      return;
+    }
+    const found = search(items, query);
+    const count = element("div", "reader-count", `找到 ${found.length} 筆資料`);
+    count.setAttribute("role", "status");
+    const back = button("reader-more", "分類目錄", node => browseDirectory(node));
+    back.append(icon("right", 15));
+    count.append(back);
+    output.replaceChildren(count);
+    if (!found.length) {
+      output.append(element("p", "reader-empty", "試試較短的關鍵字，或從分類目錄查找。"));
+      return;
+    }
+    const groups = new Map();
+    for (const item of found) {
+      if (!groups.has(item.group)) groups.set(item.group, []);
+      groups.get(item.group).push(item);
+    }
+    for (const [group, rows] of groups) {
+      output.append(groupTitle(labels[group], rows.length), paged(rows, 5, item => rowFor(item, query, true, item === found[0])));
+    }
+  }
+
+  function browseDirectory(trigger) {
+    const content = directory();
+    dialog("分類目錄", content, trigger);
+  }
+
+  function render() {
+    const { root } = current;
+    const heading = element("div", "workspace-home__top");
+    const title = element("h1", "", "資料查閱");
+    title.tabIndex = -1;
+    const tools = element("div", "reader-tools");
+    const marks = button("reader-tool", "書籤", node => browse("marks", node));
+    marks.prepend(icon("star", 18));
+    const list = button("reader-tool", "章節", node => {
+      const contents = element("div", "reader-contents");
+      for (const [group, text] of Object.entries(chapters)) {
+        const row = button("reader-entry", text, entry => browse(group, entry));
+        row.append(icon("right", 15));
+        contents.append(row);
+      }
+      dialog("SRD 5.2.1 章節", contents, node);
+    });
+    list.prepend(icon("glossary", 18));
+    tools.append(list, marks);
+    heading.append(title, tools);
+    const box = searchBox("搜尋中英文名稱、關鍵字", results);
+    current.index = directory();
+    current.index.append(current.history);
+    showRecent();
+    current.output.append(current.index);
+    root.replaceChildren(heading, box, current.output);
+    title.focus({ preventScroll: true });
+  }
+
+  function detach() {
+    if (current) {
+      current.root.remove();
+      current = null;
+    }
+    document.body.classList.remove("reference-open");
+  }
+
+  function attach(home, masthead) {
+    if (!window.isWorkspaceHomeRequest || window.demoTour || window.SHARE_MODE) return;
+    const toggle = button("reader-toggle", "", () => {
+      if (current) {
+        detach();
+        syncLabel();
+        toggle.focus();
+      } else open();
+    });
+    const brand = masthead.querySelector(".workspace-home__brand");
+    function syncLabel() {
+      if (current) toggle.replaceChildren(icon("left"), "我的角色");
+      else toggle.replaceChildren("資料查閱", icon("right"));
+      brand.setAttribute("aria-label", current ? "資料查閱" : "選角頁面");
+    }
+    async function open() {
+      const root = element("section", "reference-reader");
+      const status = element("div", "reader-empty", "載入資料中…");
+      status.setAttribute("role", "status");
+      root.append(status);
+      document.body.classList.add("reference-open");
+      home.append(root);
+      current = { root, history: element("div"), output: element("div"), marks: savedIds() };
+      syncLabel();
+      let book;
+      try {
+        book = await loadBook();
+      } catch (_error) {
+        if (current?.root !== root) return;
+        const retry = button("reader-more", "重新載入", () => { detach(); open(); });
+        status.replaceChildren("無法載入查閱資料，請檢查網路連線。", retry);
+        return;
+      }
+      if (current?.root !== root) return;
+      current.items = catalog(book);
+      current.byId = new Map(current.items.map(item => [item.id, item]));
+      render();
+    }
+    masthead.append(toggle);
+    if (current) home.append(current.root);
+    syncLabel();
+  }
+
+  window.addEventListener("storage", event => {
+    if (current && (!event.key || event.key === marksKey)) syncMarks();
+  });
+  window.addEventListener("bestiary:bookmarkschange", syncMarks);
+  function markSpell(id, panel) {
+    const item = current?.byId?.get(`spell:${id}`);
+    if (!item) return;
+    remember(item.id);
+    const row = element("div", "reader-line");
+    row.append(nameplate(item), star(item));
+    panel.prepend(row);
+  }
+
+  window.ReferenceReader = Object.freeze({ attach, detach, loadBook, remember, markSpell });
+})();

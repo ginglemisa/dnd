@@ -77,6 +77,7 @@ async function checkCharacterSheet(context, origin, problems) {
     const attempt = async (label, run) => { try { if (!(await run())) failed.push(label); } catch (error) { failed.push(`${label}（${error.message}）`); } };
     await attempt("怪物資料", async () => { await BestiaryCatalog.load(); return BestiaryCatalog.get("owlbear"); });
     await attempt("魔法物品說明", async () => Boolean(await MagicItemCatalog.loadText()));
+    await attempt("資料查閱", async () => (await ReferenceReader.loadBook()).length > 0);
     await attempt("法術 SRD 版", async () => Boolean((await SpellCatalog.loadSrdText("fireball"))?.en?.html));
     return failed;
   });
