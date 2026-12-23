@@ -5039,7 +5039,16 @@ async function verifyClassSrdVersion(browser, url) {
     await showTab("creation");
     const druidCreation = await modal.locator("#classCreationSrd .class-srd-heading, #classCreationSrd .class-srd-subheading").allTextContents();
     assert(druidCreation.includes("德魯伊法術列表") && druidCreation.includes("9 環德魯伊法術"), "druid spell list follows the overview");
+    await modal.locator('#class-creation-panel .class-version-switch [data-spell-version="en"]').click();
+    const druidTables = modal.locator("#classCreationSrd .class-srd-table");
+    assert.equal(await druidTables.first().locator("tbody tr").count(), 20);
+    assert.equal(await druidTables.locator("tbody tr").count(), 20 + 124, "complete SRD Druid spell list");
+    assert.match(await modal.locator("#classCreationSrd").innerText(), /Core Druid Traits[\s\S]*Druid Spell List[\s\S]*True Resurrection/u);
     await showTab("class");
+    const druidRules = modal.locator("#classFeaturesSrd .class-srd-feature");
+    assert.equal(await druidRules.count(), 13 + 5, "all Druid and Circle of the Land features in English");
+    assert.equal(await druidRules.locator("table").count(), 6);
+    assert.match(await modal.locator("#classFeaturesSrd").innerText(), /Rules While Shape-Shifted[\s\S]*ability to speak[\s\S]*Nature's Sanctuary[\s\S]*move the Cube up to 60 feet/u);
 
     // 戰士：沒有法術列表；9 級以後與勇士 10–18 級只在 SRD 版。
     await pickClass("fighter");
@@ -6285,7 +6294,7 @@ async function verifyFeatureReferences(browser, url) {
       }
       const proseExamples = {
         bard: ["話語、音樂或表演"],
-        druid: ["德魯伊操使自然魔法", "將心交給自然", "察覺與解讀", "檢定察覺訊息", "自然精魂", "自然恢復"],
+        druid: ["德魯伊借助自然魔法", "把心交給了自然", "察覺與解讀", "檢定才能察覺訊息", "自然精魂", "自然恢復"],
         fighter: ["運動健將"],
         ranger: ["自然魔法", "察覺危險"],
         warlock: ["超自然契約", "超自然能力"],

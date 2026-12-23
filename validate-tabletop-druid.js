@@ -7,7 +7,7 @@ const path = require("node:path");
 const http = require("node:http");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
-const { gotoWorkspaceSheet, reloadAsOwner } = require("./tools/regression-workspace");
+const { gotoWorkspaceSheet, reloadAsOwner, disableClassPrompts } = require("./tools/regression-workspace");
 
 async function checkFormActionArea(card, name, { end = false, disabled = false } = {}) {
   const main = card.locator(".tabletop-action-main").getByRole("button", { name, exact: true });
@@ -48,6 +48,125 @@ async function importRoleJson(page, file) {
   await page.waitForURL(next => next.searchParams.has("character") && next.searchParams.get("character") !== previousRoleId);
   await page.waitForFunction(() => window.WorkspaceCharacters?.getActive() &&
     document.getElementById("alignment")?.dataset.autosaveBound === "true");
+}
+
+async function checkLandCircle(browser, baseUrl) {
+  const page = await browser.newPage({ viewport: { width: 320, height: 800 }, reducedMotion: "reduce" });
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  const setup = extra => page.evaluate(extra => {
+    TabletopMode.setMode("sheet");
+    applyStateObject({ class: "druid", subclass: "land", level: "14", "druid-land": "arid",
+      race: "human", background: "soldier", wis: "18", int: "12", hp: "5", "hp-display": "50",
+      "auto-calculate-key-stats-toggle": false, "spellcasting-ability": "wis", "spell-save-dc": "17", ...extra });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("actions");
+    TabletopActions.setMode("action");
+    DiceRoller.setEnabled(false);
+  }, extra);
+  const action = page.locator("#tabletop-action-panel-action");
+  const choose = key => action.locator(`[data-action-option-key="${key}"]`).click();
+  const use = action.locator(".tabletop-action-resource-use");
+  const dialog = page.locator(".app-dialog__surface:visible");
+  const decide = name => dialog.getByRole("button", { name, exact: true }).click();
+  const usage = () => page.evaluate(() => [TabletopMode.getDruidContext().remaining,
+    TabletopMode.getLifeStatus().currentHp, TabletopMode.isStateActive("druid-natures-sanctuary")]);
+  try {
+    await disableClassPrompts(page);
+    await gotoWorkspaceSheet(page, `${baseUrl}/index.html?analytics=owner`);
+    const ward = () => page.evaluate(() => [
+      getActiveEffectValues("conditionImmunities", TabletopMode.getEffectSources()).map(item => item.value),
+      getClassResistances("druid", TabletopMode.getDruidContext().level)
+    ]);
+    const poison = () => page.evaluate(() => {
+      TabletopMode.applyState({ activeConditions: ["poisoned"] });
+      const result = [TabletopMode.collectState().activeConditions,
+        TabletopMode.getConditionRuleEntries("overview").map(item => item.conditionKey)];
+      TabletopMode.applyState({});
+      return result;
+    });
+    await setup({ level: "9" });
+    assert.deepEqual(await ward(), [[], []]);
+    assert.deepEqual(await poison(), [["poisoned"], ["poisoned"]]);
+    await setup({});
+    assert.deepEqual(await ward(), [["poisoned"], ["fire"]]);
+    assert.deepEqual(await poison(), [["poisoned"], []], "保留手動標記，免疫期間不提示中毒劣勢");
+    await choose("dynamic-action-class-lands-aid");
+    const manual = dialog.getByLabel("手動擲骰總值");
+    const startAid = async () => {
+      await use.click();
+      await dialog.getByLabel("這次治療誰？").selectOption("self");
+      await decide("輸入擲骰結果");
+      assert.equal(await manual.getAttribute("max"), "24");
+      await manual.fill("15");
+      await decide("確定");
+      await dialog.getByText(/治療量/u).waitFor();
+    };
+    await startAid();
+    await decide("取消");
+    assert.deepEqual(await usage(), [3, 5, false], "尚未完成第二次手擲，不扣荒野形態");
+    await startAid();
+    await manual.fill("11");
+    await decide("確定");
+    await dialog.getByText(/成功減半 7/u).waitFor();
+    await decide("完成");
+    assert.deepEqual(await usage(), [2, 16, false], "傷害與治療各擲一次，只扣一次並治療自己");
+
+    const move = page.locator('#tabletop-action-panel-bonus [data-action-option-key="dynamic-bonus-druid-move-natures-sanctuary"]');
+    await page.click("#tabletop-action-tab-bonus");
+    assert.equal(await move.count(), 0);
+    await page.click("#tabletop-action-tab-action");
+    await choose("dynamic-action-druid-curated-natures-sanctuary");
+    await use.click();
+    await decide("取消");
+    assert.deepEqual(await usage(), [2, 16, false]);
+    await page.evaluate(() => TabletopMode.setConcentrationSpellId("entangle"));
+    await use.click();
+    await decide("啟動自然聖域");
+    assert.deepEqual(await usage(), [1, 16, true]);
+    assert.equal(await page.evaluate(() => TabletopMode.getConcentrationSpellId()), "entangle");
+    await page.click("#tabletop-action-tab-bonus");
+    await move.click();
+    assert.match(await page.locator("#tabletop-action-panel-bonus .tabletop-action-description").innerText(), /60 呎.*120 呎/u);
+    assert.deepEqual(await usage(), [1, 16, true], "移動聖域不再扣次數");
+    assert.equal(await page.evaluate(() => "activeStates" in collectShareState()), false);
+    const saved = await page.evaluate(() => TabletopMode.collectState());
+    await page.evaluate(s => TabletopMode.applyState({ ...s, activeConditions: ["stunned"] }), saved);
+    await move.waitFor({ state: "detached" });
+    assert.deepEqual(await usage(), [1, 16, false], "失能結束聖域，不退次數");
+    await page.evaluate(s => TabletopMode.applyState(s), saved);
+    assert.deepEqual(await usage(), [1, 16, true]);
+    assert.ok(await page.evaluate(() => TabletopMode.commitRest("shortRest", {}, TabletopMode.getRestContext().token).ok));
+    assert.deepEqual(await usage(), [2, 16, false], "短休已過一分鐘，荒野形態只恢復一次");
+    await page.evaluate(s => TabletopMode.applyState({ ...s, heroicSacrifice: true }), saved);
+    assert.deepEqual(await usage(), [1, 0, false], "死亡結束聖域");
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const multiclass = ability => setup({ class: "wizard", level: "2", subclass: "", "spellcasting-ability": "int", "spell-save-dc": "13",
+      __spellManagement: { version: 2, manual: true, entries: [] },
+      __multiclass: { enabled: true, classes: [{ classId: "druid", level: 10, subclassId: "land",
+        options: { values: { "druid-land": "polar", "mc-spellcasting-ability": ability } } }] } });
+    await multiclass("");
+    assert.deepEqual(await page.evaluate(() => [getCharacterSpellcastingAbility("druid"),
+      ActionPanel.getClassValueContext("druid").getSpellSaveDc()]), ["", 16], "未選兼職屬性時沿用感知公式，不套用法師 DC 13 或改動選項");
+    await multiclass("wis");
+    assert.deepEqual(await ward(), [["poisoned"], ["cold"]]);
+    await page.evaluate(() => {
+      AppDialog.dismissToasts();
+      DiceRoller.setEnabled(true);
+      window.landRolls = [];
+      addEventListener("diceroll", event => window.landRolls.push(event.detail.expression));
+    });
+    await choose("dynamic-action-class-lands-aid");
+    await use.click();
+    await dialog.getByLabel("這次治療誰？").selectOption("display");
+    assert.match(await dialog.innerText(), /DC 16.*3d6/su, "手動法表仍採德魯伊感知、總等級熟練加值及德魯伊 10 級骰式");
+    await decide("確認使用");
+    await page.locator("#dice-roller-close").click();
+    assert.deepEqual(await page.evaluate(() => window.landRolls), ["3d6", "3d6"]);
+    assert.deepEqual(await usage(), [2, 5, false], "治療他人不改角色 HP");
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
 }
 
 async function checkPolymorph(browser, baseUrl) {
@@ -364,6 +483,85 @@ async function checkWildShapeSpecies(page) {
   });
 }
 
+async function checkDruidCastingAndFury(page) {
+  const results = await page.evaluate(async () => {
+    const mode = TabletopMode;
+    const load = async (level, option) => {
+      mode.setMode("sheet");
+      mode.applyState({});
+      await applyStateObject({ __autoCalculatedChecks: true, class: "wizard", level: "1", "spellcasting-ability": "int",
+        str: "10", dex: "14", con: "14", int: "14", wis: "16", cha: "10", hp: "90",
+        __spellManagement: { version: 2, manual: false, entries: [] },
+        __multiclass: { enabled: true, classes: [{ classId: "druid", level, subclassId: "land",
+          options: { values: { "druid-land": "arid", "mc-spellcasting-ability": "wis", [option]: true } } }] },
+        __inventory: { version: 1, items: [{ uid: "insight", quantity: 1, attuned: true, worn: true,
+          magic: { id: "ioun-stone", kind: "insight" } }] } });
+      mode.setMode("tabletop");
+      mode.setPanel("actions");
+      TabletopActions.setMode("action");
+      mode.commitDruidOperation("known", { keys: ["wolf"] });
+    };
+    const shape = other => {
+      const change = mode.commitDruidOperation("shape", { key: "wolf", equipment: { other } });
+      if (!change.ok) throw new Error(change.message);
+    };
+    const spell = id => TabletopSpells.getSelectedSpellEntries().find(entry => entry.spellClass === "druid" && entry.spellId === id);
+    const strike = () => document.getElementById("tabletop-druid-actions").textContent.includes("原初打擊 +2d8");
+    await load(17, "druid-elemental-fury-primal-strike");
+    shape("merge");
+    const output = { strike: strike(), blocked: mode.getCastingBlocker(spell("find-familiar")).blocked,
+      rejected: !mode.commitDruidOperation("companion", { method: "wild" }).ok, left: mode.getDruidContext().remaining };
+    await load(18, "druid-elemental-fury-potent-spellcasting");
+    const numbers = () => {
+      const entry = spell("fire-bolt");
+      const { modifier, saveDc } = TabletopSpells.getResolutionCastNumbers(entry);
+      const rolls = TabletopSpells.logic.buildRollEntries(entry, { effectiveLevel: 0 });
+      return [modifier, saveDc, ...rolls.map(roll => roll.expression)];
+    };
+    output.normal = numbers();
+    shape("wear");
+    output.worn = numbers();
+    shape("merge");
+    output.merged = numbers();
+    output.sheet = getSpellCastingBreakdown("wis").saveDc.total;
+    output.noStrike = !strike();
+    output.allowed = !mode.getCastingBlocker(spell("find-familiar")).blocked;
+    return output;
+  });
+  assert.deepEqual(results, { strike: true, blocked: true, rejected: true, left: 3,
+    normal: [4, 18, "1d20+10", "4d10+4"], worn: [4, 18, "1d20+10", "4d10+4"],
+    merged: [3, 17, "1d20+9", "4d10+3"], sheet: 18, noStrike: true, allowed: true },
+    "獸形施法看德魯伊等級，強力施法與法術命中只算獸形穿戴的物品，角色卡不變");
+  const actions = page.locator("#tabletop-action-panel-action");
+  await actions.locator('[data-action-option-key="dynamic-action-class-wild-companion"]').click();
+  await actions.getByRole("button", { name: "召喚夥伴（荒野夥伴）", exact: true }).click();
+  const dialog = page.locator(".app-dialog__surface:visible");
+  await dialog.getByLabel("消耗方式").selectOption("wild");
+  await dialog.getByRole("button", { name: "召喚荒野夥伴" }).click();
+  assert.deepEqual(await page.evaluate(() => {
+    const { druid, remaining } = TabletopMode.getDruidContext();
+    return [druid.formKey, druid.companion, remaining];
+  }), ["wolf", true, 1], "18 級獸形可從行動頁施放荒野夥伴，只消耗一次");
+  assert.deepEqual(await page.evaluate(() => {
+    const mode = TabletopMode;
+    const familiar = TabletopSpells.getSelectedSpellEntries().find(entry => entry.spellId === "find-familiar");
+    const { slots, rules } = mode.getDruidContext();
+    const controls = slots.flatMap(group => group.controls);
+    try {
+      controls.forEach(slot => { document.getElementById(slot.id).checked = true; });
+      const canUseWildShape = !mode.getCastingBlocker(familiar).blocked;
+      mode.setBuiltInResourceSpent("druid-wild-shape", rules.maximum, rules.maximum);
+      const resource = TabletopDruid.createResourceRow("druid-wild-resurgence-spell-slot");
+      return [canUseWildShape, mode.getCastingBlocker(familiar).blocked,
+        resource.querySelector('[aria-label="法術位 → 荒野形態"]').disabled];
+    } finally {
+      controls.forEach(slot => { document.getElementById(slot.id).checked = slot.checked; });
+      mode.applyState({});
+      mode.setMode("sheet");
+    }
+  }), [true, true, true], "法術位用完仍可花荒野形態召喚，兩者都用完時停用荒野夥伴和換回形態");
+}
+
 async function checkHighLevelDruid(page) {
   const results = await page.evaluate(() => {
     TabletopMode.setMode("sheet");
@@ -391,6 +589,31 @@ async function checkHighLevelDruid(page) {
     run("shape", { key: "wolf" });
     output.primalHints.push(primalHints());
     output.blocked17 = [TabletopMode.isWildShapeCastingBlocked(), TabletopMode.getSpellCastOptions({ spellId: "cure-wounds", spell: SpellCatalog.getSpell("cure-wounds") }).methods.length];
+    // 只在這次測試的規則資料給予獸形限定法表與攻擊選項。
+    const features = getSelectedSubclass("druid").features;
+    features.push({ id: "test-shape-grants", level: 4, name: "試驗", separateSpellSource: true, wildShapeSpells: true,
+      spells: [{ id: "detect-magic" }, { id: "jump", level: 19 }],
+      stateGrants: [{ state: "druid-wild-shape", grants: {
+        wildShapeDamageType: "cold", wildShapeExtraDamage: { formula: "1d4", damageType: "fire" }
+      } }] });
+    markClassContentChanged();
+    // 核取方塊要接到文件上，瀏覽器才會在 click 後發出 change。
+    const host = document.body.appendChild(document.createElement("div"));
+    try {
+      const allowed = (spellId, spellClass) => !TabletopMode.getCastingBlocker({ spellId, spellClass, spellSource: "subclass" }).blocked;
+      TabletopDruid.renderBeastWeapons(host, () => ({}), () => document.createElement("div"));
+      const attack = () => host.querySelector(".druid-beast-attack-card").textContent;
+      const original = attack();
+      host.querySelector(".druid-check input").click();
+      output.grants = [allowed("detect-magic", "druid"), allowed("detect-magic", "wizard"), allowed("jump", "druid"),
+        original.includes("穿刺傷害"), attack().includes("冷凍傷害"), host.textContent.includes("1d4 火焰傷害")];
+      host.querySelector(".druid-check input").click();
+      output.grants.push(original === attack());
+    } finally {
+      host.remove();
+      features.pop();
+      markClassContentChanged();
+    }
     run("end");
     output.primalHints.push(primalHints());
     TabletopMode.setMode("sheet");
@@ -430,6 +653,7 @@ async function checkHighLevelDruid(page) {
   assert.ok(!results.note15.includes("+1d8冷凍"), "the level 7 note is replaced, not duplicated");
   assert.ok(!results.noteBack.includes("+2d8冷凍") && results.noteBack.includes("+1d8冷凍"), "lowering the level restores the 1d8 note");
   assert.deepEqual(results.blocked17, [true, 0], "no casting in beast form before Beast Spells");
+  assert.deepEqual(results.grants, [true, false, false, true, true, true, true], "shape-specific spells and reversible beast damage types");
   assert.deepEqual(results.primalHints.map(hints => hints.length), [1, 1, 1]);
   assert.match(results.primalHints[0][0], /武器命中生物/u);
   assert.match(results.primalHints[1][0], /野獸形態的攻擊命中生物/u);
@@ -1709,7 +1933,8 @@ async function main() {
     const shapeDescription = page.locator("#tabletop-action-panel-bonus .tabletop-action-description");
     await checkFormActionArea(shapeDescription, "變形");
     assert.equal(await shapeDescription.locator("ul").count(), 2, "shape rules have two real bullet lists");
-    assert.equal(await shapeDescription.locator("li").count(), 9, "four Wild Shape usage rules and five transformation rules");
+    assert.deepEqual(await shapeDescription.locator("ul").evaluateAll(lists => lists.map(list => list.children.length)), [4, 6], "four usage rules and six transformation rules");
+    assert.match(await shapeDescription.innerText(), /個性與記憶，也能說話[\s\S]*物體操作[\s\S]*野獸的肢體[\s\S]*裝備互動/u);
     assert.doesNotMatch(await shapeDescription.innerText(), /最大挑戰等級|建議選擇：|查看其他動物/);
     if (process.env.DND_SCREENSHOT_DIR) {
       await shapeDescription.scrollIntoViewIfNeeded();
@@ -1885,6 +2110,7 @@ async function main() {
     const recoveryRow = page.locator('[data-resource-key="druid-natural-recovery-spell-slots"]');
     const recoveryButton = recoveryRow.getByRole("button", { name: "恢復法術位", exact: true });
     const recoveryCheckbox = recoveryRow.getByRole("checkbox", { name: "自然恢復：恢復法術位已使用" });
+    assert.match(await recoveryRow.innerText(), /每次長休各 1 次[\s\S]*短休後恢復法術位[\s\S]*限目前地貌的 1 環以上法術/u);
     assert.match(await recoveryRow.innerText(), /環階總和上限 \d+、每個最高 5 環/u, "natural recovery displays a maximum, not a required total");
     // 德魯伊資源只在資源列裡操作：野性復甦一列（兩種轉換＋已使用勾選），自然恢復一列（恢復法術位＋免費施法）。
     assert.equal(await page.getByText("德魯伊資源操作").count(), 0, "no separate druid resource section");
@@ -2076,8 +2302,10 @@ async function main() {
     await checkWildShapeMagicWeaponCard(page);
     await checkMagicItemButtonsInWildShape(page);
     await checkHighLevelDruid(page);
+    await checkDruidCastingAndFury(page);
     await checkWildShapeSpecies(page);
     await checkCustomAcMinimum(browser, `http://127.0.0.1:${server.address().port}`);
+    await checkLandCircle(browser, `http://127.0.0.1:${server.address().port}`);
     await checkPolymorph(browser, `http://127.0.0.1:${server.address().port}`);
     await checkLegacyDruidSaves(browser, `http://127.0.0.1:${server.address().port}`);
     await checkCustomBeastsAndCrGrant(browser, `http://127.0.0.1:${server.address().port}`);
