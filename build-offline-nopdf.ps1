@@ -229,6 +229,7 @@ $html = $html.Replace('</head>', '<script src="legal-about.js" defer></script></
 
 # The online site lazy-loads the SRD spell translations (the spell detail's "SRD 版"); the offline bundle carries them.
 $html = $html.Replace('</head>', '<script src="spell-srd.generated.js" defer></script></head>')
+$html = $html.Replace('</head>', '<script src="reference-book.generated.js" defer></script></head>')
 # Likewise the bestiary data (BestiaryCatalog.load()).
 $html = $html.Replace('</head>', '<script src="bestiary-data.generated.js" defer></script></head>')
 # Likewise the SRD class text (the class page's "SRD 版").

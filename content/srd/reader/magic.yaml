@@ -1,0 +1,914 @@
+id: magic
+entries:
+  - id: magic-items
+    name: 魔法物品
+    nameEn: Magic Items
+    site: 冒險者擊敗怪物後，可能在牠囤積的財寶中找到魔法物品，也可能在失落已久的寶庫裡發現它們。這些物品能賦予角色平時難以擁有的能力，或以奇妙的方式補足主人的能力。
+    srd: 冒險者擊敗怪物後，可能在牠囤積的財寶中找到魔法物品，也可能在失落已久的寶庫裡發現它們。這些物品能賦予角色平時難以擁有的能力，或以奇妙的方式補足主人的能力。
+    en: Magic items are gleaned from the hoards of felled monsters or discovered in long-lost vaults. Such items grant capabilities a character could rarely have otherwise, or they complement their owner's capabilities in wondrous ways.
+  - id: magic-item-categories
+    name: 魔法物品類別
+    nameEn: Magic Item Categories
+    site: |-
+      每件魔法物品都屬於下表九類之一。表中列出範例，表後說明各類規則。
+
+      **魔法物品類別**
+
+      | 類別 | 範例 |
+      | --- | --- |
+      | 護甲 | +1 皮甲、+1 盾牌 |
+      | 藥水 | 治療藥水 |
+      | 戒指 | 隱形戒指 |
+      | 權杖 | 不動權杖 |
+      | 卷軸 | 法術卷軸 |
+      | 法杖 | 強襲法杖 |
+      | 魔杖 | 火球魔杖 |
+      | 武器 | +1 彈藥、+1 長劍 |
+      | 奇物 | 次元袋、精靈之靴 |
+
+      ### 護甲
+
+      魔法護甲通常是「裝備」所列護甲的魔法版本。除非另有說明，必須穿戴才會生效。
+
+      若未指定鎖子甲、全身板甲等護甲種類，可自行選擇或隨機決定。
+
+      ### 藥水
+
+      藥水包括要喝下的魔法調製液，以及要塗在生物或物體上的油膏。通常以小瓶盛裝，每瓶 1 盎司。
+
+      _使用藥水。_ 喝藥水或餵另一個生物喝藥水，需一個**附贈動作**。塗抹油膏可能更久，見油膏說明。藥水一用就立即生效並消耗殆盡。
+
+      _混合藥水。_ 前一瓶藥效未退就喝下一瓶，或把多瓶藥水倒進同一個容器，奇特的成分可能引起難以預料的反應。
+
+      混合兩瓶時擲骰查下表。之後每加一瓶就再擲一次，合併各次結果。等效果明顯時才揭露，若當場就看得出來則立即揭露。
+
+      **藥水混合結果**
+
+      | 1d100 | 結果 |
+      | --- | --- |
+      | 01 | 兩瓶藥水都失去效果，混合液以自身為中心，在半徑 5 呎的球形區域內引發魔法爆炸。該區域內的每個生物受到 4d10 力場傷害。 |
+      | 02–08 | 兩瓶藥水都失去效果，混合液變成由你選擇的一種服用型毒藥（見「遊戲工具箱」中的「毒藥」）。 |
+      | 09–15 | 兩瓶藥水都失去效果。 |
+      | 16–25 | 其中一瓶藥水失去效果。 |
+      | 26–35 | 兩瓶藥水都生效，但效果的數值與持續時間都減半。若某瓶藥水的效果沒有數值，也沒有持續時間，該藥水改為失去效果。 |
+      | 36–90 | 兩瓶藥水都正常生效。 |
+      | 91–99 | 兩瓶藥水都生效，但其中一瓶藥水的效果數值與持續時間都加倍。如果兩瓶藥水都沒有能以此方式加倍的項目，就都正常生效。 |
+      | 00 | 只有一瓶藥水生效，但其效果變為永久。選擇最簡單或看來最有趣的效果，使其變為永久。例如，治療藥水可能使飲用者的生命值上限增加 2d4 + 2，隱形藥水則可能使飲用者無限期處於隱形狀態。你可以自行裁定解除魔法或類似的魔法能否結束這項長久的效果。 |
+
+      ### 戒指
+
+      除非另有說明，戒指須戴在手指或類似的指趾上才會生效。
+
+      ### 權杖
+
+      權杖是一種節杖，通常以金屬、木頭或骨頭製成。典型的權杖重 2 至 5 磅。
+
+      除非另有說明，否則權杖可以用作奧術法器。
+
+      ### 卷軸
+
+      卷軸類的物品是一卷紙或羊皮紙，有時固定在木桿上，通常保存在象牙、玉石、皮革、金屬或木頭製成的筒中。最常見的卷軸是法術卷軸，即以文字形式儲存的法術。
+
+      _使用卷軸。_ 必須閱讀卷軸才能釋放魔法。一旦喚起魔法，文字就會褪去或卷軸碎成粉塵，無法再用。
+
+      除非另有說明，任何看得懂一種書寫語言的生物都能閱讀卷軸並嘗試啟動。
+
+      ### 法杖
+
+      法杖類物品的外觀千差萬別。有些通體光滑，從頭到尾幾乎一樣粗，有些則盤曲多節。有些以木頭製成，有些則由磨亮的金屬或水晶製成。法杖重 2 至 7 磅，很適合當作登山杖或手杖。
+
+      除非另有說明，否則法杖可以用作非魔法長棍和奧術法器。
+
+      ### 魔杖
+
+      魔杖類的物品通常長 12 至 15 吋，以金屬、骨頭或木頭製成。杖尖鑲有金屬、水晶、石頭或其他材料。
+
+      除非另有說明，否則魔杖可以用作奧術法器。
+
+      ### 武器
+
+      魔法武器通常是「裝備」所列武器的魔法版本。若未指定長劍、長弓等武器種類，可自行選擇或隨機決定。
+
+      _彈藥。_ 魔法武器若具有彈藥屬性，判斷武器是否具有魔法時，它射出的彈藥也視為具有魔法。
+
+      ### 奇物
+
+      奇物包括靴子、腰帶、披風、護身符、胸針與頭環等可穿戴的物品。袋子、地毯、塑像、號角、樂器等物品也屬於這一類。
+    srd: |-
+      每件魔法物品都屬於一個類別。「魔法物品類別」表列出九個類別並提供範例。各類別的規則見表格之後的說明。
+
+      **魔法物品類別**
+
+      | 類別 | 範例 |
+      | --- | --- |
+      | 護甲 | +1 皮甲、+1 盾牌 |
+      | 藥水 | 治療藥水 |
+      | 戒指 | 隱形戒指 |
+      | 權杖 | 不動權杖 |
+      | 卷軸 | 法術卷軸 |
+      | 法杖 | 強襲法杖 |
+      | 魔杖 | 火球魔杖 |
+      | 武器 | +1 彈藥、+1 長劍 |
+      | 奇物 | 次元袋、精靈之靴 |
+
+      ### 護甲
+
+      護甲類的物品通常是「裝備」中所列護甲的魔法版本。除非護甲另有說明，否則必須穿戴護甲才能讓它的魔法生效。
+
+      有些魔法護甲會指明護甲的種類，例如鎖子甲或全身板甲。若未指定種類，請自行選擇或隨機決定。
+
+      ### 藥水
+
+      藥水類的物品可能是必須喝下的魔法調製液，也可能是必須塗抹在生物或物體上的油膏。一瓶藥水通常是盛在小瓶裡的 1 盎司液體。
+
+      _使用藥水。_ 藥水是消耗品。喝下藥水或餵另一個生物喝下藥水需要一個附贈動作。塗抹油膏可能需要更長的時間，詳見該油膏的說明。藥水一經使用就立即生效，並且消耗殆盡。
+
+      _混合藥水。_ 角色可能在一瓶藥水的效果尚未消退時，又喝下另一瓶藥水，或把幾瓶藥水倒進同一個容器裡。製作藥水所用的奇特成分，可能產生難以預料的交互作用。
+
+      當角色將兩瓶藥水混合時，依「藥水混合結果」表擲骰。如果混合的藥水超過兩瓶，每多加入一瓶藥水就再擲一次，並合併各次結果。除非效果立刻顯而易見，否則等到效果明顯時才揭露。
+
+      **藥水混合結果**
+
+      | 1d100 | 結果 |
+      | --- | --- |
+      | 01 | 兩瓶藥水都失去效果，混合液以自身為中心，在半徑 5 呎的球形區域內引發魔法爆炸。該區域內的每個生物受到 4d10 力場傷害。 |
+      | 02–08 | 兩瓶藥水都失去效果，混合液變成由你選擇的一種服用型毒藥（見「遊戲工具箱」中的「毒藥」）。 |
+      | 09–15 | 兩瓶藥水都失去效果。 |
+      | 16–25 | 其中一瓶藥水失去效果。 |
+      | 26–35 | 兩瓶藥水都生效，但效果的數值與持續時間都減半。若某瓶藥水的效果沒有數值，也沒有持續時間，該藥水改為失去效果。 |
+      | 36–90 | 兩瓶藥水都正常生效。 |
+      | 91–99 | 兩瓶藥水都生效，但其中一瓶藥水的效果數值與持續時間都加倍。如果兩瓶藥水都沒有能以此方式加倍的項目，就都正常生效。 |
+      | 00 | 只有一瓶藥水生效，但其效果變為永久。選擇最簡單或看來最有趣的效果，使其變為永久。例如，治療藥水可能使飲用者的生命值上限增加 2d4 + 2，隱形藥水則可能使飲用者無限期處於隱形狀態。你可以自行裁定解除魔法或類似的魔法能否結束這項長久的效果。 |
+
+      ### 戒指
+
+      除非物品另有說明，否則戒指類的物品必須戴在手指或類似的指趾上，才能讓它的魔法生效。
+
+      ### 權杖
+
+      權杖是一種節杖，通常以金屬、木頭或骨頭製成。典型的權杖重 2 至 5 磅。
+
+      除非另有說明，否則權杖可以用作奧術法器。
+
+      ### 卷軸
+
+      卷軸類的物品是一卷紙或羊皮紙，有時固定在木桿上，通常保存在象牙、玉石、皮革、金屬或木頭製成的筒中。最常見的卷軸是法術卷軸，即以文字形式儲存的法術。
+
+      _使用卷軸。_ 卷軸是消耗品。使用者必須閱讀卷軸才能釋放其中的魔法。卷軸的魔法一經喚起，該卷軸便無法再次使用。卷上的文字會褪去，或是卷軸會碎成粉塵。
+
+      除非卷軸另有說明，否則任何能理解一種書寫語言的生物都能閱讀卷軸並嘗試啟動它。
+
+      ### 法杖
+
+      法杖類物品的外觀千差萬別。有些通體光滑，從頭到尾幾乎一樣粗，有些則盤曲多節。有些以木頭製成，有些則由磨亮的金屬或水晶製成。法杖重 2 至 7 磅，很適合當作登山杖或手杖。
+
+      除非另有說明，否則法杖可以用作非魔法長棍和奧術法器。
+
+      ### 魔杖
+
+      魔杖類的物品通常長 12 至 15 吋，以金屬、骨頭或木頭製成。杖尖鑲有金屬、水晶、石頭或其他材料。
+
+      除非另有說明，否則魔杖可以用作奧術法器。
+
+      ### 武器
+
+      魔法武器通常是「裝備」中所列武器的魔法版本。有些魔法武器的說明會指明武器種類，例如長劍或長弓。若未指定武器種類，你可以自行選擇或隨機決定。
+
+      _彈藥。_ 若魔法武器具有彈藥屬性，凡是需要判斷武器是否具有魔法的規則，都會將它射出的彈藥視為具有魔法。
+
+      ### 奇物
+
+      奇物包括靴子、腰帶、披風、護身符、胸針與頭環等可穿戴的物品。袋子、地毯、塑像、號角、樂器等物品也屬於這一類。
+    en: |-
+      Every magic item belongs to a category. The Magic Item Categories table lists the nine categories and provides examples. Rules for the categories appear after the table.
+
+      **Magic Item Categories**
+
+      | Category | Examples |
+      | --- | --- |
+      | Armor | +1 Leather Armor, +1 Shield |
+      | Potions | Potion of Healing |
+      | Rings | Ring of Invisibility |
+      | Rods | Immovable Rod |
+      | Scrolls | Spell Scroll |
+      | Staffs | Staff of Striking |
+      | Wands | Wand of Fireballs |
+      | Weapons | +1 Ammunition, +1 Longsword |
+      | Wondrous Items | Bag of Holding, Boots of Elvenkind |
+
+      ### Armor
+
+      An item in the Armor category is typically a magical version of armor from "Equipment." Unless an armor's description notes otherwise, the armor must be worn for its magic to function.
+
+      Some suits of magic armor specify the type of armor they are, such as Chain Mail or Plate Armor. If no type is specified, choose the type or determine it randomly.
+
+      ### Potions
+
+      An item in the Potion category might be a magical brew that must be imbibed or an oil that must be applied to a creature or an object. A typical potion consists of 1 ounce of liquid in a vial.
+
+      _Using a Potion._ Potions are consumable items. Drinking a potion or administering it to another creature requires a Bonus Action. Applying an oil might take longer as specified in its description. Once used, a potion takes effect immediately, and it is used up.
+
+      _Mixing Potions._ A character might drink one potion while still under the effects of another or pour several potions into a single container. The strange ingredients used in creating potions can result in unpredictable interactions.
+
+      When a character mixes two potions together, roll on the Potion Miscibility table. If more than two are combined, roll again for each subsequent potion, combining the results. Unless the effects are immediately obvious, reveal them only when they become evident.
+
+      **Potion Miscibility**
+
+      | 1d100 | Result |
+      | --- | --- |
+      | 01 | Both potions lose their effects, and the mixture creates a magical explosion in a 5-foot-radius Sphere centered on itself. Each creature in that area takes 4d10 Force damage. |
+      | 02–08 | Both potions lose their effects, and the mixture becomes an ingested poison of your choice (see Poison in Gameplay Toolbox). |
+      | 09–15 | Both potions lose their effects. |
+      | 16–25 | One potion loses its effect. |
+      | 26–35 | Both potions work, but with their numerical effects and durations halved. If a potion has no numerical effect and no duration, it instead loses its effect. |
+      | 36–90 | Both potions work normally. |
+      | 91–99 | Both potions work, but the numerical effects and duration of one potion are doubled. If neither potion has anything to double in this way, they work normally. |
+      | 00 | Only one potion works, but its effects are permanent. Choose the simplest effect to make permanent or the one that seems the most fun. For example, a Potion of Healing might increase the drinker's Hit Point maximum by 2d4 + 2, or a Potion of Invisibility might give the drinker the Invisible condition indefinitely. At your discretion, a Dispel Magic spell or similar magic might end this lasting effect. |
+
+      ### Rings
+
+      For its magic to function, an item in the Ring category must be worn on a finger or a similar digit unless its description notes otherwise.
+
+      ### Rods
+
+      An item in the Rod category is a scepter usually made of metal, wood, or bone. A typical rod weighs 2 to 5 pounds.
+
+      Unless its description notes otherwise, a rod can be used as an Arcane Focus.
+
+      ### Scrolls
+
+      An item in the Scroll category is a roll of paper or parchment, sometimes attached to wooden rods and typically kept safe in a tube of ivory, jade, leather, metal, or wood. The most prevalent scroll is the _Spell Scroll_, a spell stored in written form.
+
+      _Using a Scroll_. Scrolls are consumable items. Unleashing the magic in a scroll requires the user to read the scroll. When its magic has been invoked, the scroll can't be used again. Its words fade, or it crumbles into dust.
+
+      Any creature that can understand a written language can read a scroll and attempt to activate it unless its description notes otherwise.
+
+      ### Staffs
+
+      Items in the Staff category vary widely in appearance: some are of nearly equal diameter throughout and smooth, others are gnarled and twisted, some are made of wood, and others are composed of polished metal or crystal. A staff weighs between 2 and 7 pounds and serves well as a walking stick or cane.
+
+      Unless its description notes otherwise, a staff can be used as a nonmagical Quarterstaff and an Arcane Focus.
+
+      ### Wands
+
+      An item in the Wand category is typically 12 to 15 inches long and crafted of metal, bone, or wood. It is tipped with metal, crystal, stone, or some other material.
+
+      Unless its description notes otherwise, a wand can be used as an Arcane Focus.
+
+      ### Weapons
+
+      A magic weapon is typically a magical version of a weapon from "Equipment." Some magic weapons specify the type of weapon they are in their descriptions, such as a Longsword or Longbow. If no weapon type is specified, you may choose the type or determine it randomly.
+
+      _Ammunition_. If a magic weapon has the Ammunition property, ammunition fired from it is considered magical for the purpose of any rule that cares whether a weapon is magical or not.
+
+      ### Wondrous Items
+
+      Wondrous Items include wearable items such as boots, belts, capes, amulets, brooches, and circlets. Bags, carpets, figurines, horns, musical instruments, and more also fall into this category.
+  - id: magic-item-rules
+    name: 魔法物品規則
+    nameEn: Magic Item Rules
+    site: |-
+      鑑定、同調與使用規則見「裝備」。以下為補充規則。
+
+      _同調先決條件。_ 若指定職業，須為該職業成員才能同調。若要求施法者，須能用自身特質或特性施放至少一個法術。靠魔法物品等外力施法不算。
+
+      _為特定生物製作的物品。_ 可穿戴的魔法物品通常會自行調整大小，配合穿戴者的身形。你也可決定某件物品不會調整，例如某位製甲師打造的護甲只適合體型與身形都近似矮人的生物穿戴。
+
+      _特殊的身體構造。_ 生物的身體構造若與物品設計不符，由你裁定能否穿戴。戒指套在觸手上或許仍能生效，但下半身只有蛇尾、沒有雙腿的蛇人無法穿魔法靴。
+
+      _成對物品。_ 通常須兩件都穿戴，你可允許例外。例如，獨臂角色只戴一隻避矢奪箭手套，只要另一隻也帶在身上，或許就能使用。
+    srd: |-
+      鑑定魔法物品、與之同調以及使用魔法物品的規則見「裝備」。以下提供額外的規則。
+
+      _同調先決條件。_ 如果一件魔法物品有職業先決條件，生物就必須是該職業的成員才能與此物品同調。若生物必須是施法者才能與某件物品同調，則只要該生物能運用自己的特質或特性施放至少一個法術，就符合資格。藉由魔法物品之類的事物施放法術不算在內。
+
+      _為特定生物製作的物品。_ 供穿戴的魔法物品往往會靠魔法自行調整大小，配合穿戴者的身形。不過，你也可以決定某件物品不會隨穿戴者調整大小。例如，某位製甲師打造的物品，可能只有體型與身形都近似矮人的人才能使用。
+
+      _特殊的身體構造。_ 如果一件物品並非為某個生物的身體構造而製作，請自行裁定該生物能否穿戴它。套在觸手上的戒指或許能發揮作用，但下半身長著蛇尾而沒有雙腿的蛇人無法穿上魔法靴。
+
+      _成對物品。_ 對於成對物品必須兩件都穿戴的規則，你可以允許例外。例如，只有一隻手臂的角色只要隨身帶著配對的另一隻手套，或許就能使用單隻避矢奪箭手套。
+    en: |-
+      Rules for identifying, attuning to, and using magic items appear in "Equipment." Additional rules are presented below.
+
+      _Attunement Prerequisites_. If a magic item has a class prerequisite, a creature must be a member of that class to attune to the item. If a creature must be a spellcaster to attune to an item, the creature qualifies if it can cast at least one spell using its traits or features, not by using a magic item or the like.
+
+      _Items Made for Specific Creatures_. Magic items that are meant to be worn tend to magically adjust themselves to the wearer. However, you can decide that a magic item doesn't adjust its size to fit any wearer. For example, a particular armorer might make items usable only by folk who are sized and shaped like dwarves.
+
+      _Unusual Anatomy_. Use your discretion to decide whether a creature can wear an item not made for its anatomy. A ring placed on a tentacle might work, but a yuan-ti with a snakelike tail instead of legs can't wear magic boots.
+
+      _Paired Items_. You can allow exceptions to the rule that paired items must both be worn. For example, a character with only one arm might be able to use a single _Glove of Missile Snaring_ so long as the matching glove is on their person.
+  - id: magic-item-rarity
+    name: 魔法物品稀有度
+    nameEn: Magic Item Rarity
+    site: |-
+      每件魔法物品都有稀有度，可粗略比較物品威力，見「魔法物品稀有度與價值」表。
+
+      常見魔法物品的數量最多，例如治療藥水。神器則是無價、獨一無二且難以取得的物品，例如龍族法球。
+
+      ### 各稀有度的魔法物品價值
+
+      若戰役允許買賣魔法物品，可依稀有度查下表定價。賣家也可能改請買家幫個忙抵付。
+
+      - **常見**物品往往在城鎮或城市就能買到。
+      - **非常見與稀有**物品通常只有城市裡才找得到。
+      - **更稀有**的物品可能只在奇妙的地方販售，例如其他存在位面上的城市。
+
+      若魔法物品用到「裝備」中有標價的武器、護甲等物品，須另加該物品的價格。例如，+1 護甲（全身板甲）值 5,500 GP，包含稀有魔法物品的 4,000 GP 與全身板甲的 1,500 GP。
+
+      **魔法物品稀有度與價值**
+
+      | 稀有度 | 價值* | 稀有度 | 價值* |
+      | --- | --- | --- | --- |
+      | 常見 | 100 GP | 極稀有 | 40,000 GP |
+      | 非常見 | 400 GP | 傳說 | 200,000 GP |
+      | 稀有 | 4,000 GP | 神器 | 無價 |
+
+      \* 除法術卷軸外，消耗品的價值減半。法術卷軸的價值是抄寫該卷軸所需費用的兩倍（費用詳見「裝備」的「抄寫法術卷軸」一節）。
+    srd: |-
+      每件魔法物品都有稀有度，用來粗略衡量該物品相較於其他魔法物品的威力。各種稀有度列於「魔法物品稀有度與價值」表。
+
+      常見魔法物品的數量最多，例如治療藥水。神器則是無價、獨一無二且難以取得的物品，例如龍族法球。
+
+      ### 各稀有度的魔法物品價值
+
+      常見魔法物品往往在城鎮或城市裡就能買到。非常見與稀有魔法物品通常只有城市裡才找得到，更稀有的魔法物品可能只在奇妙的地方販售，例如另一個存在位面上的城市。如果你允許角色在你的戰役中買賣魔法物品，稀有度可以協助你為這些物品定價。「魔法物品稀有度與價值」表列出以金幣計算的價值，但賣家也可能不收錢，改請買家幫忙做一件事。
+
+      如果魔法物品包含一件在「裝備」中列有購買價格的物品（例如武器或一套護甲），就將該物品的價格加到魔法物品的價值上。例如， +1 護甲（全身板甲）的價值為 5,500 GP，等於一件稀有魔法物品的價值（4,000 GP）加上全身板甲的價格（1,500 GP）。
+
+      **魔法物品稀有度與價值**
+
+      | 稀有度 | 價值* | 稀有度 | 價值* |
+      | --- | --- | --- | --- |
+      | 常見 | 100 GP | 極稀有 | 40,000 GP |
+      | 非常見 | 400 GP | 傳說 | 200,000 GP |
+      | 稀有 | 4,000 GP | 神器 | 無價 |
+
+      \* 除法術卷軸外，消耗品的價值減半。法術卷軸的價值是抄寫該卷軸所需費用的兩倍（費用詳見「裝備」的「抄寫法術卷軸」一節）。
+    en: |-
+      Every magic item has a rarity, which provides a rough measure of an item's power relative to other magic items. The rarities are shown in the Magic Item Rarities and Values table.
+
+      Common magic items, such as a _Potion of Healing_, are the most plentiful. Artifacts, such as the _Dragon Orb_, are priceless, unique, and difficult to acquire.
+
+      ### Magic Item Values by Rarity
+
+      Common magic items can often be bought in a town or city. Uncommon and Rare magic items are usually found only in cities, and rarer magic items might be sold only in wondrous locations, such as a city on another plane of existence. If you allow characters to buy and sell magic items in your campaign, rarity can help you set prices for those items. Gold Piece values are provided in the Magic Item Rarities and Values table, though a seller might ask for a service rather than coin as payment.
+
+      If a magic item incorporates an item that has a purchase cost in "Equipment" (such as a weapon or a suit of armor), add that item's cost to the magic item's value. For example, _+1 Armor_ (Plate Armor)
+      has a value of 5,500 GP, which is the sum of a Rare magic item's value (4,000 GP) and the cost of Plate Armor (1,500 GP).
+
+      **Magic Item Rarities and Values**
+
+      | Rarity | Value* | Rarity | Value* |
+      | --- | --- | --- | --- |
+      | Common | 100 GP | Very Rare | 40,000 GP |
+      | Uncommon | 400 GP | Legendary | 200,000 GP |
+      | Rare | 4,000 GP | Artifact | Priceless |
+
+      \*Halve the value for a consumable item other than a _Spell Scroll_. The value of a _Spell Scroll_ is double what it costs to scribe the scroll (as specified in the "Scribing Spell Scrolls" section of "Equipment").
+  - id: activating-a-magic-item
+    name: 啟動魔法物品
+    nameEn: Activating a Magic Item
+    site: |-
+      啟動通常需一個**魔法動作**，也可能有額外要求。詳見物品類別或個別物品的說明。部分物品適用以下規則。
+
+      ### 命令詞
+
+      命令詞是一個詞或一句短語，必須說出或用手語比出才能啟動物品。口述時須讓人聽得見。若沉默術等效果壓制了區域內的一切聲音，在該區域內口述命令詞就無效。
+
+      ### 消耗品
+
+      消耗品在啟動時用盡並失去魔法。例如，治療藥水須吞下肚，卷軸上的文字則會在閱讀時消失。
+
+      #### 透過物品施放的法術
+
+      除非物品另有說明，透過魔法物品施法時依下列規則處理。
+
+      - 以最低可用的法術環階與施法者等級施放，不消耗使用者的法術位，無需任何成分。
+      - 沿用法術的施法時間、射程與持續時間。若須專注，由使用者維持。
+
+      藥水等許多物品會略過施法，直接賦予法術效果，沿用原本的持續時間。有些物品則會改變施法時間、持續時間或其他部分。
+
+      若物品要求你使用自己的施法屬性，而你有多種施法屬性，可以自選一種。沒有施法屬性時，施法屬性調整值視為 +0，仍適用自己的熟練加值。
+
+      #### 充能
+
+      有些物品須消耗充能才能啟動屬性。鑑定術能揭露剩餘充能次數。與物品同調的生物知道目前有幾次充能，也知道恢復了幾次。
+    srd: |-
+      啟動魔法物品通常需要執行一個魔法動作。物品的使用者可能還得做些特別的事。各物品類別或個別物品的說明會詳述如何啟動物品。某些物品的啟動方式適用下列規則。
+
+      ### 命令詞
+
+      命令詞是必須說出或以手語比出才能讓物品發揮作用的一個詞或一句短語。口述的命令詞必須能讓人聽見，在所有聲音都受壓制的區域內（如沉默術的區域內）無法生效。
+
+      ### 消耗品
+
+      有些物品在啟動時就會被消耗，也就是用完。例如，治療藥水必須吞下肚，而卷軸上的文字則會在閱讀時消失。消耗品一經使用就會失去魔法。
+
+      #### 透過物品施放的法術
+
+      有些魔法物品能讓使用者透過該物品施放法術。除非物品另有說明，否則該法術以可能的最低法術環階與施法者等級施放，不消耗使用者的任何法術位，也不需要任何成分。法術使用其正常的施法時間、射程和持續時間，如果法術需要專注，物品的使用者就必須維持專注。許多物品（如藥水）會略過施法過程，直接賦予法術的效果，並採用該法術平常的持續時間。某些物品是這些規則的例外，會改變法術的施法時間、持續時間或其他部分。
+
+      魔法物品可能要求使用者在透過物品施放法術時使用自己的施法屬性。使用者若有多個施法屬性，可以自行選擇其中一個搭配該物品。如果使用者沒有施法屬性，使用該物品時其施法屬性調整值為 +0，並適用使用者的熟練加值。
+
+      #### 充能
+
+      有些魔法物品具有充能，必須消耗充能才能啟動其屬性。對物品施放鑑定術時，會揭露物品剩餘的充能次數。與物品同調的生物知道物品有多少次充能，以及它恢復了多少次充能。
+    en: |-
+      It usually takes a Magic action to activate a magic item. The item's user might also need to do something special. The description of each item category or individual item details how an item is activated. Certain items use the following rules for their activation.
+
+      ### Command Word
+
+      A command word is a word or short phrase that must be spoken or signed for an item to work. Spoken command words must be audible and fail to work in areas where all sound is suppressed, as in the area of the _Silence_ spell.
+
+      ### Consumable Items
+
+      Some items are consumed—used up, in other words—when they are activated. A _Potion of Healing_ must be swallowed, for example, while the writing vanishes from a scroll when it is read. Once used, a consumable item loses its magic.
+
+      #### Spells Cast from Items
+
+      Some magic items allow the user to cast a spell from the item. The spell is cast at the lowest possible spell and caster level, doesn't expend any of the user's spell slots, and requires no components unless the item's description notes otherwise. The spell uses its normal casting time, range, and duration, and the user of the item must concentrate if the spell requires Concentration. Many items, such as Potions, bypass the casting of a spell and confer the spell's effects with its usual duration. Certain items make exceptions to these rules, changing the casting time, duration, or other parts of a spell.
+
+      A magic item may require the user to use their own spellcasting ability when casting a spell from the item. If the user has more than one spellcasting ability, the user chooses which one to use with the item. If the user doesn't have a spellcasting ability,
+
+      their spellcasting ability modifier is +0 for the item, and the user's Proficiency Bonus applies.
+
+      #### Charges
+
+      Some magic items have charges that must be expended to activate their properties. The number of charges an item has remaining is revealed when the _Identify_ spell is cast on it. A creature attuned to an item knows how many charges the item has and how many it regains.
+    related:
+      - glossary:attunement
+      - casting:casting-time
+  - id: the-next-dawn
+    name: 「下一個黎明」
+    nameEn: '"The Next Dawn"'
+    site: 物品的充能或屬性常在下一個黎明或其他指定時間恢復。若所在世界或存在位面不會發生指定事件，由 DM 決定恢復時間。
+    srd: 魔法物品的充能或屬性往往會在下一個黎明或其他指定的時間恢復。如果這類物品所在的世界或存在位面不會發生指定的事件，就由 DM 決定物品何時恢復充能。
+    en: Magic items often have charges or properties that recharge at the next dawn or some other specified time. If such an item is on a world or plane of existence where the specified event doesn't occur, the GM determines when the item recharges.
+  - id: cursed-items
+    name: 受詛咒的物品
+    nameEn: Cursed Items
+    site: |-
+      物品說明會註明是否帶有詛咒。包括鑑定術在內，多數鑑定方法都無法揭露詛咒。
+
+      要自願結束與受詛咒物品的同調，須先破除詛咒，例如施放移除詛咒。
+    srd: |-
+      魔法物品的說明會註明它是否帶有詛咒。大多數鑑定物品的方法，包括鑑定術在內，都無法揭露這類詛咒。
+
+      除非先破除詛咒，例如使用移除詛咒，否則無法自願結束與受詛咒物品的同調。
+    en: |-
+      A magic item's description specifies whether it bears a curse. Most methods of identifying items, including the _Identify_ spell, fail to reveal such a curse.
+
+      Attunement to a cursed item can't be ended voluntarily unless the curse is broken first, such as with a _Remove Curse_ spell.
+  - id: magic-item-resilience
+    name: 魔法物品的耐用性
+    nameEn: Magic Item Resilience
+    site: |-
+      一件魔法物品至少與同類的非魔法物品一樣耐用。除了藥水與卷軸外，大多數魔法物品都對所有傷害具有抗性。
+
+      神器只能用特定方法摧毀，除此之外不受任何傷害。通常須研究或完成一項任務才能得知摧毀方法。
+    srd: |-
+      一件魔法物品至少與同類的非魔法物品一樣耐用。除了藥水與卷軸外，大多數魔法物品都對所有傷害具有抗性。
+
+      神器只能透過某種特殊方法摧毀。除此之外，它不受任何傷害。要知道如何摧毀一件神器，通常需要進行研究或完成一項任務。
+    en: |-
+      A magic item is at least as durable as a nonmagical item of its kind. Most magic items, other than Potions and Scrolls, have Resistance to all damage.
+
+      An Artifact can be destroyed only in some special way. Otherwise, it is impervious to damage. Learning how to destroy an Artifact usually requires research or the completion of a quest.
+  - id: crafting-magic-items
+    name: 製作魔法物品
+    nameEn: Crafting Magic Items
+    site: |-
+      調製治療藥水和抄寫法術卷軸的規則見「裝備」。其他魔法物品依下列規則製作，「你」指製作物品的角色。
+
+      ### 奧祕熟練
+
+      要製作魔法物品，你與任何助手都必須熟練奧祕技能。
+
+      ### 工具
+
+      製作時必須使用下表指定的工具，你和所有助手也都必須熟練該工具。工具詳見「裝備」。
+
+      **魔法物品製作工具**
+
+      | 物品類別 | 所需工具 |
+      | --- | --- |
+      | 護甲 | 依工具說明所列的護甲種類，使用皮匠工具、鐵匠工具或裁縫工具 |
+      | 藥水 | 煉金師工具或草藥工具 |
+      | 戒指 | 珠寶匠工具 |
+      | 權杖 | 木雕師工具 |
+      | 卷軸 | 書法工具 |
+      | 法杖 | 木雕師工具 |
+      | 魔杖 | 木雕師工具 |
+      | 武器 | 依工具說明所列的武器種類，使用皮匠工具、鐵匠工具或木雕師工具 |
+      | 奇物 | 修補匠工具，或製作對應非魔法物品所需的工具 |
+
+      #### 法術
+
+      若能透過物品施法，在製作的每一天，你都必須準備好它能施放的所有法術。
+    srd: |-
+      「裝備」中有調製治療藥水和抄寫法術卷軸的規則。製作其他魔法物品時，請遵循下列規則。在這些規則中，「你」指的是製作魔法物品的角色。
+
+      ### 奧祕熟練
+
+      要製作魔法物品，你與任何助手都必須熟練奧祕技能。
+
+      ### 工具
+
+      「魔法物品製作工具」表列出製作各類魔法物品所需的工具。你必須使用指定的工具來製作物品，並熟練使用該工具。任何助手也必須熟練使用該工具。更多工具的相關資訊見「裝備」。
+
+      **魔法物品製作工具**
+
+      | 物品類別 | 所需工具 |
+      | --- | --- |
+      | 護甲 | 依工具說明中註明的護甲種類，使用皮匠工具、鐵匠工具或裁縫工具 |
+      | 藥水 | 煉金師工具或草藥工具 |
+      | 戒指 | 珠寶匠工具 |
+      | 權杖 | 木雕師工具 |
+      | 卷軸 | 書法工具 |
+      | 法杖 | 木雕師工具 |
+      | 魔杖 | 木雕師工具 |
+      | 武器 | 依工具說明中註明的武器種類，使用皮匠工具、鐵匠工具或木雕師工具 |
+      | 奇物 | 修補匠工具，或製作對應非魔法物品所需的工具 |
+
+      #### 法術
+
+      如果一件魔法物品能讓使用者透過它施放任何法術，你在製作該物品的每一天都必須準備好所有這些法術。
+    en: |-
+      "Equipment" contains rules on brewing _Potions of Healing_ and scribing _Spell Scrolls_. To create other magic items, follow the rules below. In these rules, "you" refers to the character crafting the magic item.
+
+      ### Arcana Proficiency
+
+      To craft a magic item, you and any assistants must have proficiency in the Arcana skill.
+
+      ### Tools
+
+      The Magic Item Tools table lists which tool is required to make a magic item of each category. You must use the required tool to make an item and have proficiency with that tool. Any assistants must also have proficiency with it. For more information on the tools, see "Equipment."
+
+      **Magic Item Tools**
+
+      | Item Category | Required Tool |
+      | --- | --- |
+      | Armor | Leatherworker's Tools, Smith's Tools, or Weaver's Tools depending on the kind of armor as noted in the tools' descriptions |
+      | Potion | Alchemist's Supplies or Herbalism Kit |
+      | Ring | Jeweler's Tools |
+      | Rod | Woodcarver's Tools |
+      | Scroll | Calligrapher's Supplies |
+      | Staff | Woodcarver's Tools |
+      | Wand | Woodcarver's Tools |
+      | Weapon | Leatherworker's Tools, Smith's Tools, or Woodcarver's Tools depending on the kind of weapon as noted in the tools' descriptions |
+      | Wondrous Item | Tinker's Tools or the tool required to make the nonmagical item on which the magic item is based |
+
+      #### Spells
+
+      If a magic item allows its user to cast any spells from it, you must have all those spells prepared every day you spend crafting the item.
+    related:
+      - magic:time-and-cost
+      - gear:crafting-nonmagical-items
+  - id: time-and-cost
+    name: 時間與費用
+    nameEn: Time and Cost
+    site: |-
+      製作魔法物品時，依稀有度查下表，決定所需的時間和原料費用。
+
+      _每日工作。_ 每個製作日須工作 8 小時，天數不必連續。
+
+      _助手。_ 將所需時間除以參與製作的角色總數。通常只能有一名助手，DM 可允許更多人協助。
+
+      _原料。_ 由 DM 決定能否取得合適的原料。找到所需原料的機率在城市為 75%，在其他聚落為 25%。若缺貨，至少等 7 天才能再確認。
+
+      若用到有標價的物品（如武器或護甲），須另付全額買下，或依「裝備」規則自行製作。例如，製作 +1 護甲（全身板甲），可支付 3,500 GP，或支付 2,000 GP 並自行製作全身板甲。
+
+      **魔法物品製作時間與費用**
+
+      | 物品稀有度 | 時間* | 費用* |
+      | --- | --- | --- |
+      | 常見 | 5 天 | 50 GP |
+      | 非常見 | 10 天 | 200 GP |
+      | 稀有 | 50 天 | 2,000 GP |
+      | 極稀有 | 125 天 | 20,000 GP |
+      | 傳說 | 250 天 | 100,000 GP |
+
+      \* 消耗品所需的時間與費用減半，法術卷軸除外，其製作時間與費用見「裝備」。
+    srd: |-
+      製作魔法物品所需的時間和金錢取決於物品的稀有度，詳見「魔法物品製作時間與費用」表。
+
+      _每日工作。_ 製作物品的每一天，你都必須工作 8 小時。若製作一件物品需要好幾天，這些日子不必連續。
+
+      _助手。_ 角色可以合力縮短製作時間。將製作物品所需的時間除以參與製作的角色人數。通常只能有一名其他角色協助你，但 DM 可以允許更多助手。
+
+      _原料。_ 表中列出的是製作魔法物品所需的原料費用。由 DM 決定是否能取得合適的原料。在城市中，有 75% 的機率能取得原料，在其他任何聚落中，這個機率則為 25%。如果無法取得原料，你必須等待至少 7 天，才能再次確認原料是否有貨。
+
+      如果魔法物品包含一件有購買價格的物品（例如武器或一套護甲），你還必須支付該物品的全部價款，或依照「裝備」中的規則製作該物品。例如，要製作 +1 護甲（全身板甲），你必須支付 3,500 GP，或支付 2,000 GP 並自行製作該護甲。
+
+      **魔法物品製作時間與費用**
+
+      | 物品稀有度 | 時間* | 費用* |
+      | --- | --- | --- |
+      | 常見 | 5 天 | 50 GP |
+      | 非常見 | 10 天 | 200 GP |
+      | 稀有 | 50 天 | 2,000 GP |
+      | 極稀有 | 125 天 | 20,000 GP |
+      | 傳說 | 250 天 | 100,000 GP |
+
+      \* 消耗品所需的時間與費用減半，法術卷軸除外，其製作時間與費用見「裝備」。
+    en: |-
+      Crafting a magic item takes an amount of time and money based on the item's rarity as shown in the Magic Item Crafting Time and Cost table.
+
+      _Work per Day._ For each day of crafting, you must work for 8 hours. If an item requires multiple days, those days needn't be consecutive.
+
+      _Assistants._ Characters can combine their efforts to shorten the crafting time. Divide the time needed to create an item by the number of characters working on it. Normally, only one other character can assist you, but the GM might allow more assistants.
+
+      _Raw Materials._ The cost in the table represents the raw materials needed to make a magic item. The GM determines whether appropriate raw materials are available. In a city, there is a 75 percent chance that the materials are available, and in any other settlement, that chance is 25 percent. If materials aren't available, you must wait at least 7 days before checking on the availability again.
+
+      If a magic item incorporates an item that has a purchase cost (such as a weapon or a suit of armor), you must also pay that entire cost or craft that item using the rules in "Equipment." For example, to make _+1 Armor_ (Plate Armor), you must pay 3,500 GP or pay 2,000 GP and craft the armor.
+
+      **Magic Item Crafting Time and Cost**
+
+      | Item Rarity | Time* | Cost* |
+      | --- | --- | --- |
+      | Common | 5 days | 50 GP |
+      | Uncommon | 10 days | 200 GP |
+      | Rare | 50 days | 2,000 GP |
+      | Very Rare | 125 days | 20,000 GP |
+      | Legendary | 250 days | 100,000 GP |
+
+      \*The time and cost are halved for a consumable item other than a _Spell Scroll_, whose crafting time and cost are given in "Equipment."
+  - id: sentient-magic-items
+    name: 有意識的魔法物品
+    nameEn: Sentient Magic Items
+    site: |-
+      有些魔法物品具有意識和個性。這類物品可能被附身、被前任主人的靈魂纏上，或因創造它時使用的魔法而有了自我意識。對使用者來說，有意識的物品可能是自己珍視的盟友，也可能是個時時刻刻都令人頭痛的麻煩。
+
+      有意識的物品多半是武器，其他種類也可能有意識。藥水、卷軸等一次性物品絕不會有意識。
+
+      DM 控制有意識的物品和它需啟動的屬性。持有者與物品關係良好時，就能使用這些屬性。關係緊張時，可能引發衝突（見下文「衝突」）。
+    srd: |-
+      有些魔法物品具有意識和個性。這類物品可能被附身、被前任主人的靈魂纏上，或因創造它時使用的魔法而有了自我意識。對使用者來說，有意識的物品可能是自己珍視的盟友，也可能是個時時刻刻都令人頭痛的麻煩。
+
+      大多數有意識的物品都是武器，但其他種類的物品也可能顯現出意識。藥水和卷軸等一次性物品絕不會有意識。
+
+      有意識的魔法物品及其需要啟動的屬性，都由 DM 控制。持有者只要與物品維持良好關係，就能使用這些屬性。如果雙方關係緊張，就可能發生衝突（見下文「衝突」）。
+    en: |-
+      Some magic items have sentience and personality. Such an item might be possessed, haunted by the spirit of a previous owner, or self-aware thanks to the magic used to create it. A sentient item might be a cherished ally to its wielder or a continual thorn in the side.
+
+      Most sentient items are weapons, but other kinds of items can manifest sentience. Single-use items such as potions and scrolls are never sentient.
+
+      The GM controls sentient magic items and their activated properties. A bearer who maintains a good relationship with the item can access those properties. If the relationship is strained, a conflict can ensue (see "Conflict" below).
+  - id: sentient-magic-item-traits
+    name: 有意識的魔法物品特質
+    nameEn: Sentient Magic Item Traits
+    site: |-
+      除了以下幾點，塑造物品個性的方式和創造非玩家角色（NPC）大致相同。
+
+      ### 屬性
+
+      物品有智力、感知和魅力值。可自行決定，或每項各擲 4d6，去掉最低的一顆後加總。
+
+      ### 陣營
+
+      可依創造者或物品本身的性質決定陣營，也可自選或擲骰查「有意識物品的陣營」表。
+
+      ### 溝通
+
+      物品能傳達情緒、用心靈感應傳遞想法或出聲說話。可自選或擲骰查「有意識物品的溝通方式」表。
+
+      ### 感官
+
+      物品能感知一定範圍內的環境。可自選或擲骰查「有意識物品的感官」表。
+    srd: |-
+      設計一件有意識的魔法物品時，你塑造物品個性的方式大致與創造一名非玩家角色（NPC）相同，以下幾點除外。
+
+      ### 屬性
+
+      有意識的魔法物品具有智力、感知和魅力值。你可以自行選擇物品的屬性值，或用下列方式隨機決定。為每項屬性擲 4d6，去掉點數最低的那顆骰子，再將其餘點數相加。
+
+      ### 陣營
+
+      有意識的魔法物品具有陣營。你或許能從物品的創造者或物品本身的性質看出適合的陣營。否則，你可以選擇一個陣營，或依「有意識物品的陣營」表擲骰。
+
+      ### 溝通
+
+      有意識的物品透過分享自己的情緒、以心靈感應傳達自己的想法，或出聲說話來溝通。你可以選擇它的溝通方式，或依「有意識物品的溝通方式」表擲骰。
+
+      ### 感官
+
+      有意識的物品能感知一定範圍內的周遭環境。你可以選擇它的感官，或依「有意識物品的感官」表擲骰。
+    en: |-
+      When you make a sentient magic item, you create the item's persona much as you would create an NPC, with these exceptions.
+
+      ### Abilities
+
+      A sentient magic item has Intelligence, Wisdom, and Charisma scores. Choose the item's abilities, or determine them randomly as follows: roll 4d6 for each one, dropping the lowest roll and totaling the rest.
+
+      ### Alignment
+
+      A sentient magic item has an alignment. Its creator or nature might suggest an alignment. Otherwise, pick an alignment or roll on the Sentient Item's Alignment table.
+
+      ### Communication
+
+      A sentient item communicates by sharing its emotions, broadcasting its thoughts telepathically, or speaking aloud. You can choose how it communicates or roll on the Sentient Item's Communication table.
+
+      ### Senses
+
+      A sentient item can perceive its surroundings out to a limited range. You can choose its senses or roll on the Sentient Item's Senses table.
+  - id: special-purpose
+    name: 特殊目的
+    nameEn: Special Purpose
+    site: |-
+      你可賦予物品一項特殊目的。它甚至可能為此不顧一切。只要使用方式符合目的，物品就會配合。若偏離目的，雙方可能起衝突（見下文「衝突」）。可自選或擲骰查「有意識物品的特殊目的」表。
+
+      **有意識物品的陣營**
+
+      | 1d100 | 陣營 | 1d100 | 陣營 |
+      | --- | --- | --- | --- |
+      | 01–15 | 守序善良 | 74–85 | 混亂中立 |
+      | 16–35 | 中立善良 | 86–89 | 守序邪惡 |
+      | 36–50 | 混亂善良 | 90–96 | 中立邪惡 |
+      | 51–63 | 守序中立 | 97–00 | 混亂邪惡 |
+      | 64–73 | 中立 |  |  |
+
+      **有意識物品的溝通方式**
+
+      | 1d10 | 溝通方式 |
+      | --- | --- |
+      | 1–6 | 物品將情緒傳給攜帶或使用它的生物，藉此溝通。 |
+      | 7–9 | 物品會說一種或多種語言。 |
+      | 10 | 物品會說一種或多種語言。此外，物品可以透過心靈感應與任何攜帶或使用它的生物溝通。 |
+
+      **有意識物品的感官**
+
+      | 1d4 | 感官 |
+      | --- | --- |
+      | 1 | 30 呎內的聽覺與一般視覺 |
+      | 2 | 60 呎內的聽覺與一般視覺 |
+      | 3 | 120 呎內的聽覺與一般視覺 |
+      | 4 | 120 呎內的聽覺與黑暗視覺 |
+
+      **有意識物品的特殊目的**
+
+      | 1d10 | 特殊目的 |
+      | --- | --- |
+      | 1 | 陣營擁護者。物品力求擊敗或消滅與自身陣營完全相反者。這類物品絕不會是中立陣營。 |
+      | 2 | 剋星。物品力求阻撓或消滅特定類型的生物，如構裝生物、邪魔或不死生物。 |
+      | 3 | 尋找創造者。物品尋找自己的創造者，想瞭解自己為何被創造。 |
+      | 4 | 追尋命運。物品相信自己和持有者將在未來的事件中扮演關鍵角色。 |
+      | 5 | 毀滅者。物品渴求破壞，並慫恿使用者隨意挑起爭鬥。 |
+      | 6 | 追求榮耀。物品想藉由讓使用者聲名遠播或惡名昭彰，博得世上最偉大魔法物品的名聲。 |
+      | 7 | 探求知識。物品渴求知識，或決心解開謎團、得知祕密或破解晦澀的預言。 |
+      | 8 | 守護者。物品力求保護某一種生物，如精靈或狼人。 |
+      | 9 | 尋覓靈魂伴侶。物品尋找另一件有意識的魔法物品，或許是與自己相似的物品。 |
+      | 10 | 聖殿騎士。物品力求捍衛某位神祇的僕從與利益。 |
+
+      #### 衝突
+
+      持有者的行為若違背物品的陣營或目的，可能引發衝突。發生衝突時，持有者須進行**魅力豁免**（DC 12 + 物品的魅力調整值）。若失敗，物品會提出下列一項或多項要求。
+
+      - **追逐我的夢想。** 放下一切其他目標，只追求物品的目標。
+      - **把它丟掉。** 丟掉所有令物品厭惡的東西。
+      - **是時候換個人了。** 把物品交給別人。
+      - **讓我待在你身邊。** 時刻攜帶或穿戴物品。
+
+      若持有者拒絕，物品可採取下列任何做法。
+
+      - 使持有者無法與它同調。
+      - 壓制自身一項或多項需啟動的屬性。
+      - 試圖控制持有者。持有者須進行一次魅力豁免（DC 12 + 物品的魅力調整值）。失敗則陷入魅惑狀態，持續 1d12 小時，期間必須盡力遵從物品的命令。每當持有者受到傷害，再次進行豁免，成功即結束效果。無論控制成敗，物品都須等到下一個黎明才能再用這項力量。
+    srd: |-
+      你可以賦予有意識的物品一個追求的目標，它甚至可能為此置其他一切於不顧。只要使用者運用物品的方式符合這項特殊目的，物品就會一直配合。偏離這條道路可能引發使用者與物品之間的衝突（見下文「衝突」）。你可以選擇一項特殊目的，或依「有意識物品的特殊目的」表擲骰。
+
+      **有意識物品的陣營**
+
+      | 1d100 | 陣營 | 1d100 | 陣營 |
+      | --- | --- | --- | --- |
+      | 01–15 | 守序善良 | 74–85 | 混亂中立 |
+      | 16–35 | 中立善良 | 86–89 | 守序邪惡 |
+      | 36–50 | 混亂善良 | 90–96 | 中立邪惡 |
+      | 51–63 | 守序中立 | 97–00 | 混亂邪惡 |
+      | 64–73 | 中立 |  |  |
+
+      **有意識物品的溝通方式**
+
+      | 1d10 | 溝通方式 |
+      | --- | --- |
+      | 1–6 | 物品將情緒傳給攜帶或使用它的生物，藉此溝通。 |
+      | 7–9 | 物品會說一種或多種語言。 |
+      | 10 | 物品會說一種或多種語言。此外，物品可以透過心靈感應與任何攜帶或使用它的生物溝通。 |
+
+      **有意識物品的感官**
+
+      | 1d4 | 感官 |
+      | --- | --- |
+      | 1 | 30 呎內的聽覺與一般視覺 |
+      | 2 | 60 呎內的聽覺與一般視覺 |
+      | 3 | 120 呎內的聽覺與一般視覺 |
+      | 4 | 120 呎內的聽覺與黑暗視覺 |
+
+      **有意識物品的特殊目的**
+
+      | 1d10 | 特殊目的 |
+      | --- | --- |
+      | 1 | 陣營擁護者。物品力求擊敗或消滅與自身陣營完全相反者。這類物品絕不會是中立陣營。 |
+      | 2 | 剋星。物品力求阻撓或消滅特定類型的生物，如構裝生物、邪魔或不死生物。 |
+      | 3 | 尋找創造者。物品尋找自己的創造者，想瞭解自己為何被創造。 |
+      | 4 | 追尋命運。物品相信自己和持有者將在未來的事件中扮演關鍵角色。 |
+      | 5 | 毀滅者。物品渴求破壞，並慫恿使用者隨意挑起爭鬥。 |
+      | 6 | 追求榮耀。物品想藉由讓使用者聲名遠播或惡名昭彰，博得世上最偉大魔法物品的名聲。 |
+      | 7 | 探求知識。物品渴求知識，或決心解開謎團、得知祕密或破解晦澀的預言。 |
+      | 8 | 守護者。物品力求保護某一種生物，如精靈或狼人。 |
+      | 9 | 尋覓靈魂伴侶。物品尋找另一件有意識的魔法物品，或許是與自己相似的物品。 |
+      | 10 | 聖殿騎士。物品力求捍衛某位神祇的僕從與利益。 |
+
+      #### 衝突
+
+      當有意識物品的持有者做出違背物品陣營或目的的行為時，就可能發生衝突。這類衝突發生時，物品的持有者須進行一次魅力豁免（DC 12 加上物品的魅力調整值）。若豁免失敗，物品會提出下列一項或多項要求。
+
+      **追逐我的夢想。** 物品要求持有者放下一切其他目標，只追求物品的目標。
+
+      **把它丟掉。** 物品要求持有者丟掉所有令它厭惡的東西。
+
+      **是時候換個人了。** 物品要求持有者把它交給別人。
+
+      **讓我待在你身邊。** 物品堅持要持有者時刻攜帶或穿戴它。
+
+      如果持有者拒絕遵從物品的要求，物品可以採取下列任何做法。
+
+      - 使持有者無法與它同調。
+      - 壓制自身一項或多項需啟動的屬性。
+      - 試圖控制持有者，此時持有者須進行一次魅力豁免（DC 12 加上物品的魅力調整值）。若豁免失敗，持有者陷入魅惑狀態，持續 1d12 小時。在受到物品魅惑的期間，持有者必須盡力遵從物品的命令。如果持有者受到傷害，就再次進行該豁免，成功則結束效果。無論控制持有者的嘗試是否成功，物品都要等到下一個黎明才能再次使用這項力量。
+    en: |-
+      You can give a sentient item an objective it pursues, perhaps to the exclusion of all else. As long as the wielder's use of the item aligns with that special purpose, the item remains cooperative. Deviating from this course might cause conflict between the wielder and the item (see "Conflict" below). You can pick a special purpose or roll on the Sentient Item's Special Purpose table.
+
+      **Sentient Item's Alignment**
+
+      | 1d100 | Alignment | 1d100 | Alignment |
+      | --- | --- | --- | --- |
+      | 01–15 | Lawful Good | 74–85 | Chaotic Neutral |
+      | 16–35 | Neutral Good | 86–89 | Lawful Evil |
+      | 36–50 | Chaotic Good | 90–96 | Neutral Evil |
+      | 51–63 | Lawful Neutral | 97–00 | Chaotic Evil |
+      | 64–73 | Neutral |  |  |
+
+      **Sentient Item's Communication**
+
+      | 1d10 | Communication |
+      | --- | --- |
+      | 1–6 | The item communicates by transmitting emotion to the creature carrying or wielding it. |
+      | 7–9 | The item speaks one or more languages. |
+      | 10 | The item speaks one or more languages. In addition, the item can communicate telepathically with any creature that carries or wields it. |
+
+      **Sentient Item's Senses**
+
+      | 1d4 | Senses |
+      | --- | --- |
+      | 1 | Hearing and standard vision out to 30 feet |
+      | 2 | Hearing and standard vision out to 60 feet |
+      | 3 | Hearing and standard vision out to 120 feet |
+      | 4 | Hearing and Darkvision out to 120 feet |
+
+      **Sentient Item's Special Purpose**
+
+      | 1d10 | Special Purpose |
+      | --- | --- |
+      | 1 | Aligned. The item seeks to defeat or destroy those of a diametrically opposed alignment. Such an item is never Neutral. |
+      | 2 | Bane. The item seeks to thwart or destroy creatures of a particular type, such as Constructs, Fiends, or Undead. |
+      | 3 | Creator Seeker. The item seeks its creator and wants to understand why it was created. |
+      | 4 | Destiny Seeker. The item believes it and its bearer have key roles to play in future events. |
+      | 5 | Destroyer. The item craves destruction and goads its user to fight arbitrarily. |
+      | 6 | Glory Seeker. The item seeks renown as the greatest magic item in the world by winning fame or notoriety for its user. |
+      | 7 | Lore Seeker. The item craves knowledge or is determined to solve a mystery, learn a secret, or unravel a cryptic prophecy. |
+      | 8 | Protector. The item seeks to defend a particular kind of creature, such as elves or werewolves. |
+      | 9 | Soulmate Seeker. The item seeks another sentient magic item, perhaps one that is similar to itself. |
+      | 10 | Templar. The item seeks to defend the servants and interests of a particular deity. |
+
+      #### Conflict
+
+      When the bearer of a sentient item acts in a manner opposed to the item's alignment or purpose, conflict can arise. When such a conflict occurs, the item's bearer makes a Charisma saving throw (DC 12 plus the item's Charisma modifier). On a failed save, the item makes one or more of the following demands:
+
+      **Chase My Dreams.** The item demands that its bearer pursue the item's goals to the exclusion of all other goals.
+
+      **Get Rid of It.** The item demands that its bearer dispose of anything the item finds repugnant.
+
+      **It's Time for a Change.** The item demands to be given to someone else.
+
+      **Keep Me Close.** The item insists on being carried or worn at all times.
+
+      If its bearer refuses to comply with the item's demands, the item can do any of the following:
+
+      - Make it impossible for its bearer to attune to it.
+      - Suppress one or more of its activated properties.
+      - Attempt to take control of its bearer, whereupon the bearer makes a Charisma saving throw (DC 12 plus the item's Charisma modifier). On a failed save, the bearer has the Charmed condition for 1d12 hours. While Charmed in this way, the bearer must try to follow the item's commands. If the bearer takes damage, it repeats the save, ending the effect on a success. Whether or not the attempt to control its bearer succeeds, the item can't use this power again until the next dawn.
+  - id: magic-items-a-z
+    name: 魔法物品一覽（依英文字母排序）
+    nameEn: Magic Items A–Z
+    site: |-
+      魔法物品依英文名稱排序。
+
+      物品說明中，原文首字母大寫且以**粗體**標示的生物名稱，提示你查閱該生物的數據塊。除非另有說明，數據塊及其讀法、用法都見「怪物」。
+    srd: |-
+      魔法物品依英文字母順序列出。
+
+      如果魔法物品說明中某個生物的名稱在原文以大寫字母起首，並以**粗體**顯示，這就是在提示你查閱該生物的數據塊。除非內文另有說明，否則數據塊位於「怪物」中。「怪物」也會說明如何閱讀及使用數據塊。
+    en: |-
+      Magic items are presented in alphabetical order.
+
+      If a magic item description capitalizes a creature's name and presents it in **bold** type, that's a visual cue pointing you to the creature's stat block. Unless the text states otherwise, the stat block is in "Monsters." How to read and use a stat block is explained in "Monsters."

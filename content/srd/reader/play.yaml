@@ -1,0 +1,2470 @@
+id: play
+entries:
+  - id: rhythm-of-play
+    name: 遊戲節奏
+    nameEn: Rhythm of Play
+    site: |-
+      社交互動、探索與戰鬥是 D&D 的三大支柱，都有相同的基本流程。
+
+      **1　DM 描述場景。** 說明冒險者身在何處、周圍有什麼，例如房間有幾扇門通往外面、桌上放了什麼。
+
+      **2　玩家描述角色的行動。** 冒險者通常結伴同行，也會分工。例如探索地城時，一人翻找寶箱、一人查看牆上的神祕刻紋，另一人把風。戰鬥外，DM 讓每個角色都有機會行動，並決定如何判定結果。戰鬥中則按回合行動。
+
+      **3　DM 敘述結果。** 冒險者穿過房間去開門，DM 可以直接描述門後的景象。若門上了鎖、地板下藏有陷阱或出現其他阻礙，DM 可以請玩家擲骰判定。結果往往帶來新的選擇，回到步驟 1。
+
+      每場遊戲都遵循這個流程，無論是與貴族交談、探索遺跡或對抗巨龍。有些情境，尤其是戰鬥，會讓大家按明確的順序輪流行動。
+    srd: |-
+      D&D 遊戲的三大支柱是社交互動、探索與戰鬥。無論你正在經歷哪一種，遊戲都會按照下列基本模式展開。
+
+      **1　DM 描述場景。** DM 告訴玩家他們的冒險者身在何處，以及周遭有什麼（房間裡有幾扇通往外面的門、桌上放了什麼等等）。
+
+      **2　玩家描述角色的行動。** 角色穿越地城或其他環境時，通常會結伴同行。有時不同的冒險者會做不同的事。例如，一名冒險者可能在翻找寶箱，另一名查看刻在牆上的神祕符號，第三名則負責把風，留意是否有怪物出沒。在戰鬥之外，DM 會確保每名角色都有機會行動，並決定如何判定他們行動的結果。戰鬥時，角色依序進行各自的回合。
+
+      **3　DM 敘述冒險者行動的結果。** 有時判定一項任務的結果很容易。若一名冒險者穿過房間，試著打開一扇門，DM 可能會說門打開了，並描述門後的景象。但門可能上了鎖，地板可能藏著陷阱，也可能有其他情況，讓冒險者難以完成任務。在這些情況下，DM 可能會請玩家擲一顆骰子，協助決定接下來會發生什麼事。結果一揭曉，玩家往往又得做出下一個決定，遊戲也就回到步驟 1。
+
+      每場遊戲（也就是每次你坐下來玩 D&D）都遵循這種模式，無論冒險者在與貴族交談、探索遺跡，還是與龍戰鬥。在某些情況下，尤其是戰鬥時，行動有更明確的流程，每個人都輪流進行自己的回合。
+    en: |-
+      The three main pillars of D&D play are social interaction, exploration, and combat. Whichever one you're experiencing, the game unfolds according to this basic pattern:
+
+      **1: The Game Master Describes a Scene.** The GM tells the players where their adventurers are and what's around them (how many doors lead out of a room, what's on a table, and so on).
+
+      **2: The Players Describe What Their Characters Do.** Typically, the characters stick together as they travel through a dungeon or another environment. Sometimes different adventurers do different things: one adventurer might search a treasure chest while a second examines a mysterious symbol engraved on a wall and a third keeps watch for monsters. Outside combat, the GM ensures that every character has a chance to act and decides how to resolve their activity. In combat, the characters take turns.
+
+      **3: The GM Narrates the Results of the Adventurers' Actions.** Sometimes resolving a task is easy. If an adventurer walks across a room and tries to open a door, the GM might say the door opens and describe what lies beyond. But the door might be locked, the floor might hide a trap, or some other circumstance might make it challenging for an adventurer to complete a task. In those cases, the GM might ask the player to roll a die to help determine what happens. Describing the results often leads to another decision point, which brings the game back to step 1.
+
+      This pattern holds during every game session (each time you sit down to play D&D), whether the adventurers are talking to a noble, exploring a ruin, or fighting a dragon. In certain situations—particularly combat—the action is more structured, and everyone takes turns.
+  - id: the-six-abilities
+    name: 六種屬性
+    nameEn: The Six Abilities
+    site: |-
+      所有生物，包括角色和怪物，都以六種屬性衡量身體與心智特質。
+
+      **屬性說明**
+
+      | 屬性 | 數值衡量的特質 |
+      | --- | --- |
+      | 力量 | 身體的力量 |
+      | 敏捷 | 靈活度、反應與平衡感 |
+      | 體質 | 健康與耐力 |
+      | 智力 | 推理與記憶力 |
+      | 感知 | 觀察力與心智韌性 |
+      | 魅力 | 自信、沉著與吸引力 |
+
+      ### 屬性值
+
+      屬性值代表該屬性的強弱，通常為 1 到 20，有些怪物可高達 30。
+
+      **屬性值**
+
+      | 數值 | 含義 |
+      | --- | --- |
+      | 1 | 這是通常情況下屬性值能降到的最低值。若某個效果使屬性值降到 0，該效果會說明將發生什麼事。 |
+      | 2–9 | 代表能力較弱。 |
+      | 10–11 | 代表人類的平均水準。 |
+      | 12–19 | 代表能力強。 |
+      | 20 | 除非特性另有說明，否則這是冒險者的屬性值能達到的最高值。 |
+      | 21–29 | 代表能力超凡。 |
+      | 30 | 這是屬性值能達到的最高值。 |
+
+      ### 屬性調整值
+
+      用某項屬性進行 D20 檢定時，套用其調整值。依屬性值查表即可得知調整值。
+
+      > **特例優先於通則**
+      >
+      > 除非另有明文規定，遊戲都適用通則。例如近戰攻擊用力量，遠程攻擊用敏捷。
+      >
+      > 職業特性、專長、武器屬性、法術、魔法物品、怪物能力等若與通則牴觸，以特例為準。例如特性允許用魅力進行近戰攻擊時，就可以改用魅力。
+
+      > **無條件捨去**
+      >
+      > 乘除結果有小數時一律無條件捨去，即使小數部分達二分之一以上也一樣。規則指定無條件進位時例外。
+
+      **屬性調整值**
+
+      | 屬性值 | 調整值 | 屬性值 | 調整值 |
+      | --- | --- | --- | --- |
+      | 1 | −5 | 16–17 | +3 |
+      | 2–3 | −4 | 18–19 | +4 |
+      | 4–5 | −3 | 20–21 | +5 |
+      | 6–7 | −2 | 22–23 | +6 |
+      | 8–9 | −1 | 24–25 | +7 |
+      | 10–11 | +0 | 26–27 | +8 |
+      | 12–13 | +1 | 28–29 | +9 |
+      | 14–15 | +2 | 30 | +10 |
+    srd: |-
+      所有生物，包括角色與怪物，都有六種屬性，用來衡量身體與心智的特質，詳見「屬性說明」表。
+
+      **屬性說明**
+
+      | 屬性 | 數值衡量的特質 |
+      | --- | --- |
+      | 力量 | 身體的力量 |
+      | 敏捷 | 靈活度、反應與平衡感 |
+      | 體質 | 健康與耐力 |
+      | 智力 | 推理與記憶力 |
+      | 感知 | 觀察力與心智韌性 |
+      | 魅力 | 自信、沉著與吸引力 |
+
+      ### 屬性值
+
+      每種屬性都有一個介於 1 到 20 的數值，不過有些怪物的數值可高達 30。這個數值代表該屬性的強弱。「屬性值」表概述各數值的含義。
+
+      **屬性值**
+
+      | 數值 | 含義 |
+      | --- | --- |
+      | 1 | 這是通常情況下屬性值能降到的最低值。若某個效果使屬性值降到 0，該效果會說明將發生什麼事。 |
+      | 2–9 | 代表能力較弱。 |
+      | 10–11 | 代表人類的平均水準。 |
+      | 12–19 | 代表能力強。 |
+      | 20 | 除非特性另有說明，否則這是冒險者的屬性值能達到的最高值。 |
+      | 21–29 | 代表能力超凡。 |
+      | 30 | 這是屬性值能達到的最高值。 |
+
+      ### 屬性調整值
+
+      每種屬性都有一個調整值，每當你用該屬性進行 D20 檢定時都會套用（詳見「D20 檢定」）。屬性調整值是由屬性值推算而來，詳見「屬性調整值」表。
+
+      > **特例優先於通則**
+      >
+      > 遊戲的每個部分都有通則可循。例如，戰鬥規則告訴你近戰攻擊使用力量，遠程攻擊使用敏捷。這就是一條通則。只要遊戲中沒有明確的其他規定，通則就會生效。
+      >
+      > 遊戲也包含職業特性、專長、武器屬性、法術、魔法物品、怪物能力等元素，有時會與通則牴觸。當特例與通則不一致時，以特例為準。例如，若某項特性說明你可以使用魅力進行近戰攻擊，即使這項說明與通則不一致，你仍然可以這麼做。
+
+      > **無條件捨去**
+      >
+      > 在遊戲中，做除法或乘法時，若結果有小數部分，就無條件捨去，即使小數部分達到或超過二分之一也一樣。有些規則是例外，會指示你無條件進位。
+
+      **屬性調整值**
+
+      | 屬性值 | 調整值 | 屬性值 | 調整值 |
+      | --- | --- | --- | --- |
+      | 1 | −5 | 16–17 | +3 |
+      | 2–3 | −4 | 18–19 | +4 |
+      | 4–5 | −3 | 20–21 | +5 |
+      | 6–7 | −2 | 22–23 | +6 |
+      | 8–9 | −1 | 24–25 | +7 |
+      | 10–11 | +0 | 26–27 | +8 |
+      | 12–13 | +1 | 28–29 | +9 |
+      | 14–15 | +2 | 30 | +10 |
+    en: |-
+      All creatures—characters and monsters—have six abilities that measure physical and mental characteristics, as shown on the Ability Descriptions table.
+
+      **Ability Descriptions**
+
+      | Ability | Score Measures … |
+      | --- | --- |
+      | Strength | Physical might |
+      | Dexterity | Agility, reflexes, and balance |
+      | Constitution | Health and stamina |
+      | Intelligence | Reasoning and memory |
+      | Wisdom | Perceptiveness and mental fortitude |
+      | Charisma | Confidence, poise, and charm |
+
+      ### Ability Scores
+
+      Each ability has a score from 1 to 20, although some monsters have a score as high as 30. The score represents the magnitude of an ability. The Ability Scores table summarizes what the scores mean.
+
+      **Ability Scores**
+
+      | Score | Meaning |
+      | --- | --- |
+      | 1 | This is the lowest a score can normally go. If an effect reduces a score to 0, that effect explains what happens. |
+      | 2–9 | This represents a weak capability. |
+      | 10–11 | This represents the human average. |
+      | 12–19 | This represents a strong capability. |
+      | 20 | This is the highest an adventurer's score can go unless a feature says otherwise. |
+      | 21–29 | This represents an extraordinary capability. |
+      | 30 | This is the highest a score can go. |
+
+      ### Ability Modifiers
+
+      Each ability has a modifier that you apply whenever you make a D20 Test with that ability (explained in "D20 Tests"). An ability modifier is derived from its score, as shown in the Ability Modifiers table.
+
+      > **EXCEPTIONS SUPERSEDE GENERAL RULES**
+      >
+      > General rules govern each part of the game. For example, the combat rules tell you that melee attacks use Strength and ranged attacks use Dexterity. That's a general rule, and a general rule is in effect as long as something in the game doesn't explicitly say otherwise.
+      >
+      > The game also includes elements—class features, feats, weapon properties, spells, magic items, monster abilities, and the like—that sometimes contradict a general rule. When an exception and a general rule disagree, the exception wins. For example, if a feature says you can make melee attacks using your Charisma, you can do so, even though that statement disagrees with the general rule.
+
+      > **ROUND DOWN**
+      >
+      > Whenever you divide or multiply a number in the game, round down if you end up with a fraction, even if the fraction is one-half or greater. Some rules make an exception and tell you to round up.
+
+      **Ability Modifiers**
+
+      | Score | Modifier | Score | Modifier |
+      | --- | --- | --- | --- |
+      | 1 | −5 | 16–17 | +3 |
+      | 2–3 | −4 | 18–19 | +4 |
+      | 4–5 | −3 | 20–21 | +5 |
+      | 6–7 | −2 | 22–23 | +6 |
+      | 8–9 | −1 | 24–25 | +7 |
+      | 10–11 | +0 | 26–27 | +8 |
+      | 12–13 | +1 | 28–29 | +9 |
+      | 14–15 | +2 | 30 | +10 |
+  - id: d20-tests
+    name: D20 檢定
+    nameEn: D20 Tests
+    site: |-
+      行動結果不確定時，擲 d20 判定成敗。屬性檢定、豁免與攻擊檢定都是 D20 檢定，依下列步驟進行。
+
+      **4　擲 1d20。** 點數越高越好。有優勢或劣勢時擲兩顆 d20，只取其中一顆。優勢取高，劣勢取低。
+
+      **5　加上調整值。** 將以下項目計入 d20 的擲骰結果。
+
+      - **屬性調整值**　依「遊戲玩法」與「規則詞彙表」選用相關屬性。
+      - **熟練加值**　每個生物都有熟練加值。檢定用到熟練的技能等項目時才加上。
+      - **情境加值與減值**　依職業特性、法術或其他規則套用。
+
+      **6　比較目標值。** 總值等於或高於目標值就成功，否則失敗。DM 決定目標值並告知玩家結果。
+
+      - 屬性檢定與豁免對照難度等級（DC）。
+      - 攻擊檢定對照護甲等級（AC），可在角色卡或數據塊查到。
+
+      ### 屬性檢定
+
+      生物靠天賦與訓練推開卡住的門、撬鎖、逗樂群眾或解讀密文時，可能需要屬性檢定。對於攻擊以外的行動，若成敗難料、失敗有實質後果，又能讓故事更精彩，DM 或規則往往會要求擲骰判定。
+
+      #### 屬性調整值
+
+      依情境選擇最相關的屬性。檢定以使用的屬性調整值命名，如力量檢定或智力檢定。
+
+      **屬性檢定範例**
+
+      | 屬性 | 進行檢定的目的 |
+      | --- | --- |
+      | 力量 | 舉起、推動、拉動或破壞某樣東西 |
+      | 敏捷 | 靈活、快速或安靜地移動 |
+      | 體質 | 讓身體突破平常的極限 |
+      | 智力 | 推理或回憶 |
+      | 感知 | 注意到環境中或生物行為中的細節 |
+      | 魅力 | 影響、取悅或欺騙他人 |
+
+      #### 熟練加值
+
+      若 DM 判定某項技能或工具與檢定相關，且你熟練該項目，就加上熟練加值。例如進行力量（體操或運動）檢定時，只要熟練體操或運動其中一項就能加值。
+
+      #### 難度等級
+
+      任務越難，DC 越高。部分檢定有規則指定的 DC，最終由 DM 決定。
+
+      **常見難度等級**
+
+      | 任務難度 | DC | 任務難度 | DC |
+      | --- | --- | --- | --- |
+      | 非常容易 | 5 | 非常困難 | 25 |
+      | 容易 | 10 | 幾乎不可能 | 30 |
+      | 中等 | 15 |  |  |
+      | 困難 | 20 |  |  |
+
+      ### 豁免
+
+      豁免（Saving Throw，簡稱 Save）用來閃避或抵抗威脅，例如火焰爆炸、毒氣噴發或入侵心智的法術。角色或怪物面臨威脅而必須進行豁免時，通常無法自行選擇時機。豁免結果依引發豁免的效果處理。
+
+      若你不想抵抗該效果，可以直接選擇豁免失敗，無須擲骰。
+
+      #### 屬性調整值
+
+      不同效果用不同屬性抵抗。豁免依使用的屬性調整值命名，如體質豁免或感知豁免。
+
+      **豁免範例**
+
+      | 屬性 | 進行豁免的目的 |
+      | --- | --- |
+      | 力量 | 以身體抵抗直接施加的力量 |
+      | 敏捷 | 閃避傷害 |
+      | 體質 | 抵禦毒害 |
+      | 智力 | 識破幻象 |
+      | 感知 | 抵抗精神攻擊 |
+      | 魅力 | 堅守自我認同 |
+
+      #### 熟練加值
+
+      進行熟練的豁免時，加上熟練加值。
+
+      #### 難度等級
+
+      豁免 DC 由引發豁免的效果或 DM 決定。法術的 DC 取決於施法者的施法屬性與熟練加值。怪物能力若要求豁免，會直接列出 DC。
+
+      ### 攻擊檢定
+
+      攻擊檢定總值等於或高於目標 AC 就命中。通常在戰鬥中使用，DM 也可在射箭比賽等場合要求攻擊檢定。
+
+      #### 屬性調整值
+
+      依攻擊類型選用屬性調整值。
+
+      **攻擊檢定屬性**
+
+      | 屬性 | 攻擊類型 |
+      | --- | --- |
+      | 力量 | 用武器或徒手打擊進行的近戰攻擊（見「規則詞彙表」） |
+      | 敏捷 | 用武器進行的遠程攻擊 |
+      | 視情況而定 | 法術攻擊（使用的屬性取決於施法者的施法特性，詳見「法術」） |
+
+      有些特性允許改用其他屬性調整值。例如使用有靈巧屬性的武器時，可選力量或敏捷。
+
+      #### 熟練加值
+
+      用熟練的武器攻擊，或以法術攻擊時，攻擊檢定加上熟練加值。
+
+      #### 護甲等級
+
+      AC 代表生物在戰鬥中避免受傷的能力。角色在創角時決定 AC，怪物則查數據塊。
+
+      _計算 AC。_ 所有生物預設使用同一個公式。
+
+      **基礎 AC** = 10 + 生物的敏捷調整值
+
+      再套用護甲、魔法物品、法術等對 AC 的調整。
+
+      _只能有一種基礎 AC。_ 若法術或職業特性提供多種基礎 AC 算法，必須選一種使用，不能並用。
+
+      #### 擲出 20 或 1
+
+      攻擊檢定看 d20 原始點數，以下兩種結果都不受調整值或目標 AC 影響。
+
+      - **自然 20**　必定命中，並造成重擊。
+      - **自然 1**　必定失手。
+
+      ### 優勢與劣勢
+
+      優勢與劣勢反映 D20 檢定時的有利與不利情況，通常來自特殊能力或動作，也可由 DM 依情境判定。
+
+      #### 擲兩顆 D20
+
+      有優勢或劣勢時，多擲一顆 d20。優勢取較高者，劣勢取較低者。例如擲出 18 與 3，有優勢用 18，有劣勢用 3。
+
+      #### 不會疊加
+
+      多個優勢或多個劣勢都不疊加，仍只擲兩顆 d20。
+
+      同時有優勢與劣勢時，無論各有幾個，全數抵銷。視為既無優勢也無劣勢，只擲一顆 d20。
+
+      #### 與重擲的互動
+
+      有優勢或劣勢時，若規則允許重擲或替換 d20，只能自選其中一顆重擲或替換。
+
+      例如屬性檢定擲出 3 與 18，可花英雄激勵重擲 3 或 18，不能兩顆都重擲。
+
+      > **英雄激勵**
+      >
+      > 擲出任一顆骰子後，可立即消耗英雄激勵重擲該骰，必須採用新結果。
+      >
+      > _一次一份。_ 同時最多持有一份英雄激勵。已有時再次獲得，可將新的一份送給隊伍中尚未擁有英雄激勵的玩家角色。
+      >
+      > _如何獲得。_ DM 可基於各種理由給予英雄激勵，通常是獎勵特別英勇、符合角色個性或逗趣，讓大家玩得更開心的表現。
+      >
+      > 有些規則會直接賦予英雄激勵，無須 DM 決定。例如人類角色每天一開始就有英雄激勵。
+    srd: |-
+      當行動的結果不確定時，就擲 d20 決定成敗。這些擲骰稱為 D20 檢定，分為屬性檢定、豁免與攻擊檢定三種。它們都遵循下列步驟。
+
+      **4　擲 1d20。** 你總是希望擲出高點數。若這次擲骰具有優勢或劣勢（見「遊戲玩法」後文），你就擲兩顆 d20，但只採用其中一顆的點數。有優勢時取較高者，有劣勢時取較低者。
+
+      **5　加上調整值。** 將下列調整值加到 d20 擲出的點數上。
+
+      - **相關的屬性調整值。** 「遊戲玩法」與「規則詞彙表」說明了不同的 D20 檢定應使用哪些屬性調整值。
+      - **適用時加上你的熟練加值。** 每個生物都有熟練加值。生物運用自己熟練的項目（例如某項技能）進行 D20 檢定時，就加上這個數值。見「遊戲玩法」後文的「熟練」。
+      - **情境加值與減值。** 職業特性、法術或其他規則可能為擲骰提供加值或減值。
+
+      **6　將總值與目標值比較。** 若 d20 點數加上調整值的總和等於或高於目標值，D20 檢定便成功，否則失敗。DM 決定目標值，並告訴玩家他們的擲骰是否成功。屬性檢定或豁免的目標值稱為難度等級（DC）。攻擊檢定的目標值稱為護甲等級（AC），列在角色卡或數據塊中（見「規則詞彙表」）。
+
+      ### 屬性檢定
+
+      屬性檢定代表生物運用天賦與訓練來嘗試克服挑戰，例如強行推開卡住的門、撬鎖、取悅群眾或解讀密文。當生物嘗試進行攻擊以外的事情，且有可能失敗並帶來實質後果時，DM 與規則經常會要求進行屬性檢定。當結果難以預料，且成敗都能讓故事更精彩時，就交給骰子決定。
+
+      #### 屬性調整值
+
+      屬性檢定依照它使用的屬性調整值命名，例如力量檢定、智力檢定等。在不同情況下，應進行哪種檢定取決於哪項屬性最切合當下的情形。各項檢定的使用範例見「屬性檢定範例」表。
+
+      **屬性檢定範例**
+
+      | 屬性 | 進行檢定的目的 |
+      | --- | --- |
+      | 力量 | 舉起、推動、拉動或破壞某樣東西 |
+      | 敏捷 | 靈活、快速或安靜地移動 |
+      | 體質 | 讓身體突破平常的極限 |
+      | 智力 | 推理或回憶 |
+      | 感知 | 注意到環境中或生物行為中的細節 |
+      | 魅力 | 影響、取悅或欺騙他人 |
+
+      #### 熟練加值
+
+      當 DM 判定某項技能或工具熟練與屬性檢定相關，且你具有該項熟練時，就將你的熟練加值加到檢定中。例如，若規則提及力量（體操或運動）檢定，只要你熟練體操或運動技能，就可以將熟練加值加到這次檢定中。關於技能與工具熟練的更多資訊，見「遊戲玩法」後文的「熟練」。
+
+      #### 難度等級
+
+      屬性檢定的難度等級代表任務的難度。任務越難，DC 越高。規則為某些檢定提供了 DC，但最終由 DM 設定。「常見難度等級」表列出屬性檢定可能採用的一系列 DC。
+
+      **常見難度等級**
+
+      | 任務難度 | DC | 任務難度 | DC |
+      | --- | --- | --- | --- |
+      | 非常容易 | 5 | 非常困難 | 25 |
+      | 容易 | 10 | 幾乎不可能 | 30 |
+      | 中等 | 15 |  |  |
+      | 困難 | 20 |  |  |
+
+      ### 豁免
+
+      豁免（Saving Throw，也稱為 Save）代表嘗試閃避或抵抗威脅，例如火焰爆炸、噴出的毒氣，或試圖入侵你心智的法術。通常你無法自行選擇何時進行豁免。當你的角色或怪物（若你是 DM）身陷險境時，你就必須進行豁免。造成這次豁免的效果會詳述豁免的結果。
+
+      若你不想抵抗該效果，可以直接選擇豁免失敗，無須擲骰。
+
+      #### 屬性調整值
+
+      豁免依照它使用的屬性調整值命名，例如體質豁免、感知豁免等。不同的豁免用來抵抗不同種類的效果，詳見「豁免範例」表。
+
+      **豁免範例**
+
+      | 屬性 | 進行豁免的目的 |
+      | --- | --- |
+      | 力量 | 以身體抵抗直接施加的力量 |
+      | 敏捷 | 閃避傷害 |
+      | 體質 | 抵禦毒害 |
+      | 智力 | 識破幻象 |
+      | 感知 | 抵抗精神攻擊 |
+      | 魅力 | 堅守自我認同 |
+
+      #### 熟練加值
+
+      若你熟練某種豁免，進行該種豁免時就加上你的熟練加值。見「遊戲玩法」後文的「熟練」。
+
+      #### 難度等級
+
+      豁免的難度等級由引發該次豁免的效果或 DM 決定。例如，若法術迫使你進行豁免，DC 取決於施法者的施法屬性與熟練加值。需要豁免的怪物能力會指明 DC。
+
+      ### 攻擊檢定
+
+      攻擊檢定決定一次攻擊是否命中目標。若攻擊檢定結果等於或高於目標的護甲等級，便會命中。攻擊檢定通常發生在戰鬥中，詳見「遊戲玩法」後文的「戰鬥」，但 DM 也可能在其他情況下要求進行攻擊檢定，例如射箭比賽。
+
+      #### 屬性調整值
+
+      「攻擊檢定屬性」表列出不同類型的攻擊檢定應使用哪種屬性調整值。
+
+      **攻擊檢定屬性**
+
+      | 屬性 | 攻擊類型 |
+      | --- | --- |
+      | 力量 | 用武器或徒手打擊進行的近戰攻擊（見「規則詞彙表」） |
+      | 敏捷 | 用武器進行的遠程攻擊 |
+      | 視情況而定 | 法術攻擊（使用的屬性取決於施法者的施法特性，詳見「法術」） |
+
+      有些特性讓你可以使用與表中所列不同的屬性調整值。例如，靈巧屬性（見「裝備」）讓你使用具有該屬性的武器時，可以選擇使用力量或敏捷。
+
+      #### 熟練加值
+
+      當你使用自己熟練的武器攻擊，或是以法術攻擊時，將熟練加值加到你的攻擊檢定中。關於武器熟練的更多資訊，見「遊戲玩法」後文的「熟練」。
+
+      #### 護甲等級
+
+      生物的護甲等級代表生物在戰鬥中避免受傷的能力。角色的 AC 在創建角色時決定（見「角色創建」），怪物的 AC 則列在它的數據塊中。
+
+      _計算 AC。_ 所有生物一開始都以相同方式計算基礎 AC。
+
+      **基礎 AC** = 10 + 生物的敏捷調整值
+
+      之後生物的 AC 可能受到護甲、魔法物品、法術等影響而改變。
+
+      _只能有一種基礎 AC。_ 有些法術與職業特性會給予角色不同的 AC 計算方式。若角色有多項特性各自提供不同的 AC 計算方式，就必須選擇要使用哪一種。對一個生物而言，同時只能有一種基礎計算方式生效。
+
+      #### 擲出 20 或 1
+
+      若你在攻擊檢定的 d20 上擲出 20（稱為「自然 20」），無論調整值或目標的 AC 為何，這次攻擊都會命中。這稱為重擊（見「遊戲玩法」後文的「戰鬥」）。
+
+      若你在攻擊檢定的 d20 上擲出 1（「自然 1」），無論調整值或目標的 AC 為何，這次攻擊都會失手。
+
+      ### 優勢與劣勢
+
+      有時優勢或劣勢會改變 D20 檢定的方式。優勢反映擲 d20 時的有利情況，劣勢則反映不利情況。
+
+      你通常會透過使用特殊能力與動作而獲得優勢或劣勢。DM 也可以判定當前情況賦予優勢或造成劣勢。
+
+      #### 擲兩顆 D20
+
+      若一次擲骰具有優勢或劣勢，就多擲一顆 d20。若具有優勢，就使用兩顆骰子中較高的點數，若具有劣勢，就使用較低的點數。例如，若你具有劣勢，擲出 18 與 3，就使用 3。若你改為具有優勢，擲出相同的點數，就使用 18。
+
+      #### 不會疊加
+
+      若有多種情況影響同一次擲骰，而且全都賦予優勢，你仍然只擲兩顆 d20。同樣地，若有多種情況使同一次擲骰具有劣勢，你也只擲兩顆 d20。
+
+      若一次擲骰同時具有優勢與劣勢，兩者就會互相抵銷，你只擲一顆 d20。即使有多種情況造成劣勢，只有一種情況賦予優勢，或是反過來，也都是如此。在這種情況下，你既沒有優勢也沒有劣勢。
+
+      #### 與重擲的互動
+
+      當你具有優勢或劣勢，且遊戲規則允許你重擲或替換 d20 時，你只能重擲或替換其中一顆骰子。由你決定是哪一顆。
+
+      例如，若你具有英雄激勵（見下方側欄），在一次具有優勢或劣勢的屬性檢定中擲出 3 與 18，你可以消耗英雄激勵來重擲其中一顆骰子，不能兩顆都重擲。
+
+      > **英雄激勵**
+      >
+      > 有時 DM 或某條規則會賦予你英雄激勵。若你具有英雄激勵，可以在擲出任一顆骰子後，立即消耗英雄激勵重擲該顆骰子，而且你必須使用新的結果。
+      >
+      > _一次只能有一份。_ 你同時最多只能持有一份英雄激勵。若你已有英雄激勵又再次獲得，可以將新獲得的那份送給隊伍中尚未擁有英雄激勵的一名玩家角色。
+      >
+      > _獲得英雄激勵。_ DM 可以因為各種理由給你英雄激勵。通常，當你做出特別英勇、符合角色個性或逗趣的事時，DM 就會給予英雄激勵。這是對你讓所有參與者都玩得更開心的獎勵。
+      >
+      > 其他規則也可能讓你的角色無需經過 DM 的決定就能獲得英雄激勵。例如，人類角色在每天開始時就具有英雄激勵。
+    en: |-
+      When the outcome of an action is uncertain, the game uses a d20 roll to determine success or failure. These rolls are called D20 Tests, and they come in three kinds: ability checks, saving throws, and attack rolls. They follow these steps:
+
+      **4: Roll 1d20.** You always want to roll high. If the roll has Advantage or Disadvantage (described later in "Playing the Game"), you roll two d20s, but you use the number from only one of them—the higher one if you have Advantage or the lower one if you have Disadvantage.
+
+      **5: Add Modifiers.** Add these modifiers to the number rolled on the d20:
+
+      - **The Relevant Ability Modifier.** "Playing the Game" and "Rules Glossary" explain which ability modifiers to use for various D20 Tests.
+      - **Your Proficiency Bonus If Relevant.** Each creature has a Proficiency Bonus, a number added when making a D20 Test that uses something, such as a skill, in which the creature has proficiency. See "Proficiency" later in "Playing the Game."
+      - **Circumstantial Bonuses and Penalties.** A class feature, a spell, or another rule might give a bonus or penalty to the die roll.
+
+      **6: Compare the Total to a Target Number.** If the total of the d20 and its modifiers equals or exceeds the target number, the D20 Test succeeds. Otherwise, it fails. The Game Master determines target numbers and tells players whether their rolls are successful. The target number for an ability check or a saving throw is called a Difficulty Class (DC). The target number for an attack roll is called an Armor Class (AC), which appears on a character sheet or in a stat block (see "Rules Glossary").
+
+      ### Ability Checks
+
+      An ability check represents a creature using talent and training to try to overcome a challenge, such as forcing open a stuck door, picking a lock, entertaining a crowd, or deciphering a cipher. The GM and the rules often call for an ability check when a creature attempts something other than an attack that has a chance of meaningful failure. When the outcome is uncertain and narratively interesting, the dice determine the result.
+
+      #### Ability Modifier
+
+      An ability check is named for the ability modifier it uses: a Strength check, an Intelligence check, and so on. Different ability checks are called for in different situations, depending on which ability is most relevant. See the Ability Check Examples table for examples of each check's use.
+
+      **Ability Check Examples**
+
+      | Ability | Make a Check To … |
+      | --- | --- |
+      | Strength | Lift, push, pull, or break something |
+      | Dexterity | Move nimbly, quickly, or quietly |
+      | Constitution | Push your body beyond normal limits |
+      | Intelligence | Reason or remember |
+      | Wisdom | Notice things in the environment or in creatures' behavior |
+      | Charisma | Influence, entertain, or deceive |
+
+      #### Proficiency Bonus
+
+      Add your Proficiency Bonus to an ability check when the GM determines that a skill or tool proficiency is relevant to the check and you have that proficiency. For example, if a rule refers to a Strength (Acrobatics or Athletics) check, you can add your Proficiency Bonus to the check if you have proficiency in the Acrobatics or Athletics skill. See "Proficiency" later in "Playing the Game" for more information about skill and tool proficiencies.
+
+      #### Difficulty Class
+
+      The Difficulty Class of an ability check represents the task's difficulty. The more difficult the task, the higher its DC. The rules provide DCs for certain checks, but the GM ultimately sets them. The Typical Difficulty Classes table presents a range of possible DCs for ability checks.
+
+      **Typical Difficulty Classes**
+
+      | Task Difficulty | DC | Task Difficulty | DC |
+      | --- | --- | --- | --- |
+      | Very easy | 5 | Very hard | 25 |
+      | Easy | 10 | Nearly impossible | 30 |
+      | Medium | 15 |  |  |
+      | Hard | 20 |  |  |
+
+      ### Saving Throws
+
+      A saving throw—also called a save—represents an attempt to evade or resist a threat, such as a fiery explosion, a blast of poisonous gas, or a spell trying to invade your mind. You don't normally choose to make a save; you must make one because your character or a monster (if you're the GM) is at risk. A save's result is detailed in the effect that caused it.
+
+      If you don't want to resist the effect, you can choose to fail the save without rolling.
+
+      #### Ability Modifier
+
+      Saving throws are named for the ability modifiers they use: a Constitution saving throw, a Wisdom saving throw, and so on. Different saving throws are used to resist different kinds of effects, as shown on the Saving Throw Examples table.
+
+      **Saving Throw Examples**
+
+      | Ability | Make a Save To … |
+      | --- | --- |
+      | Strength | Physically resist direct force |
+      | Dexterity | Dodge out of harm's way |
+      | Constitution | Endure a toxic hazard |
+      | Intelligence | Recognize an illusion as fake |
+      | Wisdom | Resist a mental assault |
+      | Charisma | Assert your identity |
+
+      #### Proficiency Bonus
+
+      You add your Proficiency Bonus to your saving throw if you have proficiency in that kind of save. See "Proficiency" later in "Playing the Game."
+
+      #### Difficulty Class
+
+      The Difficulty Class for a saving throw is determined by the effect that causes it or by the GM. For example, if a spell forces you to make a save, the DC is determined by the caster's spellcasting ability and Proficiency Bonus. Monster abilities that call for saves specify the DC.
+
+      ### Attack Rolls
+
+      An attack roll determines whether an attack hits a target. An attack roll hits if the roll equals or exceeds the target's Armor Class. Attack rolls usually occur in battle, described in "Combat" later in "Playing the Game," but the GM might also ask for an attack roll in other situations, such as an archery competition.
+
+      #### Ability Modifier
+
+      The Attack Roll Abilities table shows which ability modifier to use for different types of attack rolls.
+
+      **Attack Roll Abilities**
+
+      | Ability | Attack Type |
+      | --- | --- |
+      | Strength | Melee attack with a weapon or an Unarmed Strike (see Rules Glossary) |
+      | Dexterity | Ranged attack with a weapon |
+      | Varies | Spell attack (the ability used is determined by the spellcaster's spellcasting feature, as explained in Spells) |
+
+      Some features let you use different ability modifiers from those listed. For example, the Finesse property (see "Equipment") lets you use Strength or Dexterity with a weapon that has that property.
+
+      #### Proficiency Bonus
+
+      You add your Proficiency Bonus to your attack roll when you attack using a weapon you have proficiency with, as well as when you attack with a spell. See "Proficiency" later in "Playing the Game" for more information about weapon proficiencies.
+
+      #### Armor Class
+
+      A creature's Armor Class represents how well the creature avoids being wounded in combat. The AC of a character is determined at character creation (see "Character Creation"), whereas the AC of a monster appears in its stat block.
+
+      _Calculating AC._ All creatures start with the same base AC calculation:
+
+      **Base AC** = 10 + the creature's Dexterity modifier
+
+      A creature's AC can then be modified by armor, magic items, spells, and more.
+
+      _Only One Base AC._ Some spells and class features give characters a different way to calculate their AC. A character with multiple features that give different ways to calculate AC must choose which one to use; only one base calculation can be in effect for a creature.
+
+      #### Rolling 20 or 1
+
+      If you roll a 20 on the d20 (called a "natural 20") for an attack roll, the attack hits regardless of any modifiers or the target's AC. This is called a Critical Hit (see "Combat" later in "Playing the Game").
+
+      If you roll a 1 on the d20 (a "natural 1") for an attack roll, the attack misses regardless of any modifiers or the target's AC.
+
+      ### Advantage/Disadvantage
+
+      Sometimes a D20 Test is modified by Advantage or Disadvantage. Advantage reflects the positive circumstances surrounding a d20 roll, while Disadvantage reflects negative circumstances.
+
+      You usually acquire Advantage or Disadvantage through the use of special abilities and actions. The GM can also decide that circumstances grant Advantage or impose Disadvantage.
+
+      #### Roll Two D20s
+
+      When a roll has either Advantage or Disadvantage, roll a second d20 when you make the roll. Use the higher of the two rolls if you have Advantage, and use the lower roll if you have Disadvantage. For example, if you have Disadvantage and roll an 18 and a 3, use the 3. If you instead have Advantage and roll those numbers, use the 18.
+
+      #### They Don't Stack
+
+      If multiple situations affect a roll and they all grant Advantage on it, you still roll only two d20s. Similarly, if multiple situations impose Disadvantage on a roll, you roll only two d20s.
+
+      If circumstances cause a roll to have both Advantage and Disadvantage, the roll has neither of them, and you roll one d20. This is true even if multiple circumstances impose Disadvantage and only one grants Advantage or vice versa. In such a situation, you have neither Advantage nor Disadvantage.
+
+      #### Interactions with Rerolls
+
+      When you have Advantage or Disadvantage and something in the game lets you reroll or replace the d20, you can reroll or replace only one die, not both. You choose which one.
+
+      For example, if you have Heroic Inspiration (see the sidebar below) and roll a 3 and an 18 on an ability check that has Advantage or Disadvantage, you could expend your Heroic Inspiration to reroll one of those dice, not both of them.
+
+      > **Heroic Inspiration**
+      >
+      > Sometimes the GM or a rule gives you Heroic Inspiration. If you have Heroic Inspiration, you can expend it to reroll any die immediately after rolling it, and you must use the new roll.
+      >
+      > _Only One at a Time._ You can never have more than one instance of Heroic Inspiration. If something gives you Heroic Inspiration and you already have it, you can give it to a player character in your group who lacks it.
+      >
+      > _Gaining Heroic Inspiration._ Your GM can give you Heroic Inspiration for a variety of reasons. Typically, GMs award it when you do something particularly heroic, in character, or entertaining. It's a reward for making the game more fun for everyone playing.
+      >
+      > Other rules might allow your character to gain Heroic Inspiration independent of the GM's decision. For example, Human characters start each day with Heroic Inspiration.
+  - id: proficiency
+    name: 熟練
+    nameEn: Proficiency
+    site: |-
+      角色與怪物各有所長，有些精通多種武器，有些只會用少數幾種。有些善於洞察人心，有些則擅長解開多元宇宙的奧祕。
+
+      所有生物都有反映訓練成果的熟練加值。角色的熟練加值隨等級提高，怪物的熟練加值則依挑戰等級（CR）查表。
+
+      D20 檢定用到熟練的技能、豁免或物品時，加上熟練加值。進行法術攻擊或計算法術豁免 DC 時也會用到這項加值。
+
+      **熟練加值**
+
+      | 等級或 CR | 加值 | 等級或 CR | 加值 |
+      | --- | --- | --- | --- |
+      | 4 以下 | +2 | 17–20 | +6 |
+      | 5–8 | +3 | 21–24 | +7 |
+      | 9–12 | +4 | 25–28 | +8 |
+      | 13–16 | +5 | 29–30 | +9 |
+
+      ### 加值不會疊加
+
+      同一次擲骰或同一個數值最多加一次熟練加值。例如進行魅力（欺瞞或遊說）檢定時，熟練其中任一項就能加值，兩項都熟練也只加一次。
+
+      熟練加值有時要先加倍或減半，再加入總值。例如專精會讓某些屬性檢定的熟練加值加倍。每次套用時，最多只能乘一次、除一次。
+
+      ### 技能熟練
+
+      技能代表一類任務，多數屬性檢定都會用到技能。動作說明與其他規則會指出適用的技能，最終由 DM 依情境裁定。
+
+      進行屬性檢定時，熟練相關技能就加上熟練加值。不熟練仍能檢定，只是不加值。例如攀爬懸崖時，DM 可能要求力量（運動）檢定，熟練運動的角色就能在力量檢定加上熟練加值。
+
+      **技能**
+
+      | 技能 | 屬性 | 使用範例 |
+      | --- | --- | --- |
+      | 體操 | 敏捷 | 在棘手的情況下站穩腳步，或表演特技。 |
+      | 馴獸 | 感知 | 安撫或訓練動物，或讓動物做出特定行為。 |
+      | 奧祕 | 智力 | 回想關於法術、魔法物品與存在位面的知識。 |
+      | 運動 | 力量 | 跳得比平常更遠、在湍急水域保持漂浮，或破壞某樣東西。 |
+      | 欺瞞 | 魅力 | 編出可信的謊話，或以逼真的偽裝取信於人。 |
+      | 歷史 | 智力 | 回想關於歷史事件、人物、國家與文化的知識。 |
+      | 洞悉 | 感知 | 辨別一個人的情緒與意圖。 |
+      | 威嚇 | 魅力 | 以威勢震懾或威脅某人，讓對方照你的意思行事。 |
+      | 調查 | 智力 | 在書中找到隱晦的資訊，或推斷某樣事物的運作方式。 |
+      | 醫藥 | 感知 | 診斷疾病，或查明剛遭殺害者的死因。 |
+      | 自然 | 智力 | 回想關於地形、植物、動物與天氣的知識。 |
+      | 察覺 | 感知 | 綜合運用各種感官，注意到容易忽略的事物。 |
+      | 表演 | 魅力 | 演戲、說故事、演奏音樂或跳舞。 |
+      | 遊說 | 魅力 | 以誠懇而得體的方式使某人相信某件事。 |
+      | 宗教 | 智力 | 回想關於神祇、宗教儀式與聖徽的知識。 |
+      | 巧手 | 敏捷 | 扒竊、藏起手中的物體，或變個小把戲。 |
+      | 隱匿 | 敏捷 | 輕聲移動並躲在物體後方，避開他人的注意。 |
+      | 求生 | 感知 | 追蹤足跡、覓食、找到小徑，或避開自然危害。 |
+
+      #### 技能列表
+
+      上表列出各技能最常搭配的屬性檢定與使用範例。
+
+      #### 決定技能
+
+      角色在創角時決定起始技能熟練，怪物則查數據塊。
+
+      ### 豁免熟練
+
+      熟練哪一種豁免，就能在該屬性的豁免加上熟練加值，例如感知豁免。怪物若有豁免熟練，會列在數據塊中。
+
+      每個職業都提供至少兩種豁免熟練，代表受過閃避或抵抗威脅的訓練。例如法師擅長抵抗精神攻擊，熟練智力與感知豁免。
+
+      ### 裝備熟練
+
+      職業與背景提供以下兩類裝備熟練。
+
+      **武器。** 任何人都能使用武器。用熟練的武器進行攻擊檢定時，加上熟練加值。
+
+      **工具。** 使用熟練的工具進行屬性檢定，可加上熟練加值。若同時熟練該次檢定用到的技能，還有優勢。
+    srd: |-
+      角色與怪物各有所長。有些熟練多種武器，有些則只會用少數幾種。有些比較擅長了解人們的動機，有些則比較擅長解開多元宇宙的奧祕。所有生物都有熟練加值，反映訓練對生物能力的影響。角色的熟練加值隨著角色等級提升而增加（詳見「角色創建」）。怪物的熟練加值取決於它的挑戰等級（見「規則詞彙表」）。「熟練加值」表列出決定這項加值的方式。
+
+      若生物熟練某項技能、某種豁免或物品，運用該項目進行 D20 檢定時就會加上熟練加值。這項加值也用於法術攻擊，以及計算法術的豁免 DC。
+
+      **熟練加值**
+
+      | 等級或 CR | 加值 | 等級或 CR | 加值 |
+      | --- | --- | --- | --- |
+      | 4 以下 | +2 | 17–20 | +6 |
+      | 5–8 | +3 | 21–24 | +7 |
+      | 9–12 | +4 | 25–28 | +8 |
+      | 13–16 | +5 | 29–30 | +9 |
+
+      ### 加值不會疊加
+
+      對同一次擲骰或同一個數值，你的熟練加值最多只能加一次。例如，若規則允許你進行一次魅力（欺瞞或遊說）檢定，只要你熟練其中一項技能，就加上你的熟練加值。即使兩項技能都熟練，也不會加兩次。
+
+      有時熟練加值會先經過乘法或除法運算（例如加倍或減半），再加到結果上。例如，專精特性（見「規則詞彙表」）讓某些屬性檢定的熟練加值加倍。每次使用這項加值時，最多只能做一次乘法和一次除法。
+
+      ### 技能熟練
+
+      大多數屬性檢定會用到一項技能。每項技能都代表生物試圖透過屬性檢定完成的一類事情。若執行某個動作時需要進行屬性檢定，該動作的說明會指出適用的技能（見「遊戲玩法」後文的「動作」）。許多其他規則也會註明技能在何時適用。某項技能是否適用於某種情況，最終由 DM 裁定。
+
+      若生物熟練某項技能，就會在涉及該技能的屬性檢定中套用熟練加值。即使不熟練某項技能，生物仍可以進行涉及該技能的屬性檢定，但不加上熟練加值。例如，若角色試圖攀上懸崖，DM 可能會要求進行一次力量（運動）檢定。若角色熟練運動，就將熟練加值加到力量檢定中。若角色不具備該項熟練，進行檢定時就不加上熟練加值。
+
+      **技能**
+
+      | 技能 | 屬性 | 使用範例 |
+      | --- | --- | --- |
+      | 體操 | 敏捷 | 在棘手的情況下站穩腳步，或表演特技。 |
+      | 馴獸 | 感知 | 安撫或訓練動物，或讓動物做出特定行為。 |
+      | 奧祕 | 智力 | 回想關於法術、魔法物品與存在位面的知識。 |
+      | 運動 | 力量 | 跳得比平常更遠、在湍急水域保持漂浮，或破壞某樣東西。 |
+      | 欺瞞 | 魅力 | 編出可信的謊話，或以逼真的偽裝取信於人。 |
+      | 歷史 | 智力 | 回想關於歷史事件、人物、國家與文化的知識。 |
+      | 洞悉 | 感知 | 辨別一個人的情緒與意圖。 |
+      | 威嚇 | 魅力 | 以威勢震懾或威脅某人，讓對方照你的意思行事。 |
+      | 調查 | 智力 | 在書中找到隱晦的資訊，或推斷某樣事物的運作方式。 |
+      | 醫藥 | 感知 | 診斷疾病，或查明剛遭殺害者的死因。 |
+      | 自然 | 智力 | 回想關於地形、植物、動物與天氣的知識。 |
+      | 察覺 | 感知 | 綜合運用各種感官，注意到容易忽略的事物。 |
+      | 表演 | 魅力 | 演戲、說故事、演奏音樂或跳舞。 |
+      | 遊說 | 魅力 | 以誠懇而得體的方式使某人相信某件事。 |
+      | 宗教 | 智力 | 回想關於神祇、宗教儀式與聖徽的知識。 |
+      | 巧手 | 敏捷 | 扒竊、藏起手中的物體，或變個小把戲。 |
+      | 隱匿 | 敏捷 | 輕聲移動並躲在物體後方，避開他人的注意。 |
+      | 求生 | 感知 | 追蹤足跡、覓食、找到小徑，或避開自然危害。 |
+
+      #### 技能列表
+
+      「技能」表列出所有技能，並提供各項熟練技能的使用範例，以及每項技能最常用在哪種屬性檢定上。
+
+      #### 決定技能
+
+      角色起始的技能熟練在創建角色時決定，怪物的技能熟練則列在它的數據塊中。
+
+      ### 豁免熟練
+
+      熟練某種豁免讓角色能在使用特定屬性的豁免中加上熟練加值。例如，熟練感知豁免讓你能將熟練加值加到感知豁免中。有些怪物也具有豁免熟練，會在它們的數據塊中註明。
+
+      每個職業都會賦予至少兩種豁免熟練，代表該職業在閃避或抵抗特定威脅方面受過訓練。例如，法師熟練智力與感知豁免，他們受過抵抗精神攻擊的訓練。
+
+      ### 裝備熟練
+
+      角色從職業與背景獲得各種武器與工具的熟練。裝備熟練分成兩類。
+
+      **武器。** 任何人都可以使用武器，但熟練能讓你用得更好。若你熟練某種武器，以該武器進行攻擊檢定時就加上你的熟練加值。
+
+      **工具。** 若你熟練某種工具，在使用該工具進行任何屬性檢定時，都可以加上你的熟練加值。若你還熟練該次檢定同時用到的技能，該次檢定也具有優勢。這表示你能在同一次屬性檢定中同時受益於技能熟練與工具熟練。
+    en: |-
+      Characters and monsters are good at various things. Some are skilled with many weapons, while others can use only a few. Some are better at understanding people's motives, and others are better at unlocking the secrets of the multiverse. All creatures have a Proficiency Bonus, which reflects the impact that training has on the creature's capabilities. A character's Proficiency Bonus increases as the character gains levels (described in "Character Creation"). A monster's Proficiency Bonus is based on its Challenge Rating (see "Rules Glossary"). The Proficiency Bonus table shows how the bonus is determined.
+
+      This bonus is applied to a D20 Test when the creature has proficiency in a skill, in a saving throw, or with an item that the creature uses to make the D20 Test. The bonus is also used for spell attacks and for calculating the DC of saving throws for spells.
+
+      **Proficiency Bonus**
+
+      | Level or CR | Bonus | Level or CR | Bonus |
+      | --- | --- | --- | --- |
+      | Up to 4 | +2 | 17–20 | +6 |
+      | 5–8 | +3 | 21–24 | +7 |
+      | 9–12 | +4 | 25–28 | +8 |
+      | 13–16 | +5 | 29–30 | +9 |
+
+      ### The Bonus Doesn't Stack
+
+      Your Proficiency Bonus can't be added to a die roll or another number more than once. For example, if a rule allows you to make a Charisma (Deception or Persuasion) check, you add your Proficiency Bonus if you're proficient in either skill, but you don't add it twice if you're proficient in both skills.
+
+      Occasionally, a Proficiency Bonus might be multiplied or divided (doubled or halved, for example) before being added. For example, the Expertise feature (see "Rules Glossary") doubles the Proficiency Bonus for certain ability checks. Whenever the bonus is used, it can be multiplied only once and divided only once.
+
+      ### Skill Proficiencies
+
+      Most ability checks involve using a skill, which represents a category of things creatures try to do with an ability check. The descriptions of the actions you take (see "Actions" later in "Playing the Game") specify which skill applies if you make an ability check for that action, and many other rules note when a skill is relevant. The GM has the ultimate say on whether a skill is relevant in a situation.
+
+      If a creature is proficient in a skill, the creature applies its Proficiency Bonus to ability checks involving that skill. Without proficiency in a skill, a creature can still make ability checks involving that skill but doesn't add its Proficiency Bonus. For example, if a character tries to climb a cliff, the GM might ask for a Strength (Athletics) check. If the character has Athletics proficiency, the character adds their Proficiency Bonus to the Strength check. If the character lacks that proficiency, they make the check without adding their Proficiency Bonus.
+
+      **Skills**
+
+      | Skill | Ability | Example Uses |
+      | --- | --- | --- |
+      | Acrobatics | Dexterity | Stay on your feet in a tricky situation, or perform an acrobatic stunt. |
+      | Animal Handling | Wisdom | Calm or train an animal, or get an animal to behave in a certain way. |
+      | Arcana | Intelligence | Recall lore about spells, magic items, and the planes of existence. |
+      | Athletics | Strength | Jump farther than normal, stay afloat in rough water, or break something. |
+      | Deception | Charisma | Tell a convincing lie, or wear a disguise convincingly. |
+      | History | Intelligence | Recall lore about historical events, people, nations, and cultures. |
+      | Insight | Wisdom | Discern a person's mood and intentions. |
+      | Intimidation | Charisma | Awe or threaten someone into doing what you want. |
+      | Investigation | Intelligence | Find obscure information in books, or deduce how something works. |
+      | Medicine | Wisdom | Diagnose an illness, or determine what killed the recently slain. |
+      | Nature | Intelligence | Recall lore about terrain, plants, animals, and weather. |
+      | Perception | Wisdom | Using a combination of senses, notice something that's easy to miss. |
+      | Performance | Charisma | Act, tell a story, perform music, or dance. |
+      | Persuasion | Charisma | Honestly and graciously convince someone of something. |
+      | Religion | Intelligence | Recall lore about gods, religious rituals, and holy symbols. |
+      | Sleight of Hand | Dexterity | Pick a pocket, conceal a handheld object, or perform legerdemain. |
+      | Stealth | Dexterity | Escape notice by moving quietly and hiding behind things. |
+      | Survival | Wisdom | Follow tracks, forage, find a trail, or avoid natural hazards. |
+
+      #### Skill List
+
+      The skills are shown on the Skills table, which notes example uses for each skill proficiency as well as the ability check the skill most often applies to.
+
+      #### Determining Skills
+
+      A character's starting skill proficiencies are determined at character creation, and a monster's skill proficiencies appear in its stat block.
+
+      ### Saving Throw Proficiencies
+
+      Proficiency in a saving throw lets a character add their Proficiency Bonus to saves that use a particular ability. For example, proficiency in Wisdom saves lets you add your Proficiency Bonus to your Wisdom saves. Some monsters also have saving throw proficiencies, as noted in their stat blocks.
+
+      Each class gives proficiency in at least two saving throws, representing that class's training in evading or resisting certain threats. Wizards, for example, are proficient in Intelligence and Wisdom saves; they train to resist mental assault.
+
+      ### Equipment Proficiencies
+
+      A character gains proficiency with various weapons and tools from their class and background. There are two categories of equipment proficiency:
+
+      **Weapons.** Anyone can wield a weapon, but proficiency makes you better at wielding it. If you have proficiency with a weapon, you add your Proficiency Bonus to attack rolls you make with it.
+
+      **Tools.** If you have proficiency with a tool, you can add your Proficiency Bonus to any ability check you make that uses the tool. If you have proficiency in the skill that's also used with that check, you have Advantage on the check too. This means you can benefit from both skill proficiency and tool proficiency on the same ability check.
+  - id: actions
+    name: 動作
+    nameEn: Actions
+    site: |-
+      移動與溝通以外的行為通常要花一個動作。下表摘要列出主要動作，完整條件與效果見「規則詞彙表」。
+
+      **動作**
+
+      | 動作 | 摘要 |
+      | --- | --- |
+      | 攻擊 | 用武器或徒手打擊進行攻擊。 |
+      | 疾走 | 在本回合剩餘時間內，獲得等同於你速度的額外移動力。 |
+      | 撤離 | 在本回合剩餘時間內，你的移動不會引發藉機攻擊。 |
+      | 閃避 | 直到你下個回合開始，對你的攻擊檢定具有劣勢，你的敏捷豁免具有優勢。若你處於失能狀態或速度為 0，就失去這項好處。 |
+      | 協助 | 協助另一個生物進行屬性檢定或攻擊檢定，或施予急救。 |
+      | 躲藏 | 進行一次敏捷（隱匿）檢定。 |
+      | 影響 | 進行一次魅力（欺瞞、威嚇、表演或遊說）或感知（馴獸）檢定，改變一個生物的態度。 |
+      | 魔法 | 施放法術、使用魔法物品，或使用魔法特性。 |
+      | 準備 | 指定一個觸發條件，準備執行一個動作來回應。 |
+      | 搜尋 | 進行一次感知（洞悉、醫藥、察覺或求生）檢定。 |
+      | 研究 | 進行一次智力（奧祕、歷史、調查、自然或宗教）檢定。 |
+      | 使用 | 使用非魔法物體。 |
+
+      例如閃避動作只會讓你看得見的攻擊者對你的攻擊檢定有劣勢。
+
+      玩家角色與怪物也可用職業特性或其他能力提供的動作，或即興行動。規則未詳述的動作由 DM 判斷是否可行、是否須做 D20 檢定及檢定種類。
+
+      ### 一次做一件事
+
+      一次只能執行一個動作，戰鬥時尤其重要。
+
+      社交時，你可以試著影響對方，也可以用搜尋動作解讀對方的肢體語言，但無法同時做這兩件事。探索地城時，若隊友正試著打開卡住的門（使用動作），你也無法一邊用搜尋動作找陷阱，一邊用協助動作幫他開門。
+
+      ### 附贈動作
+
+      只有職業特性、法術或其他能力明確允許時，才能在自己的回合多執行一個附贈動作，例如盜賊的靈巧動作。
+
+      自己的每個回合最多一個附贈動作，有多個選項時必須擇一。
+
+      除非另有指定，執行時機由你決定。無法執行動作時，也不能執行附贈動作。
+
+      ### 反應動作
+
+      有些能力、法術或情境允許你在自己或他人的回合，以反應動作即時回應觸發事件。最常見的是藉機攻擊。
+
+      執行後須等到自己下個回合開始才能再次反應。若反應打斷其他生物的回合，反應結束後該生物可立即繼續其回合。
+
+      除非說明另有規定，反應動作在觸發事件後立即發生。
+    srd: |-
+      當你做移動或溝通以外的事情時，通常會執行一個動作。「動作」表列出遊戲的主要動作，「規則詞彙表」中有更詳細的定義。
+
+      **動作**
+
+      | 動作 | 摘要 |
+      | --- | --- |
+      | 攻擊 | 用武器或徒手打擊進行攻擊。 |
+      | 疾走 | 在本回合剩餘時間內，獲得等同於你速度的額外移動力。 |
+      | 撤離 | 在本回合剩餘時間內，你的移動不會引發藉機攻擊。 |
+      | 閃避 | 直到你下個回合開始，對你的攻擊檢定具有劣勢，你的敏捷豁免具有優勢。若你處於失能狀態或速度為 0，就失去這項好處。 |
+      | 協助 | 協助另一個生物進行屬性檢定或攻擊檢定，或施予急救。 |
+      | 躲藏 | 進行一次敏捷（隱匿）檢定。 |
+      | 影響 | 進行一次魅力（欺瞞、威嚇、表演或遊說）或感知（馴獸）檢定，改變一個生物的態度。 |
+      | 魔法 | 施放法術、使用魔法物品，或使用魔法特性。 |
+      | 準備 | 指定一個觸發條件，準備執行一個動作來回應。 |
+      | 搜尋 | 進行一次感知（洞悉、醫藥、察覺或求生）檢定。 |
+      | 研究 | 進行一次智力（奧祕、歷史、調查、自然或宗教）檢定。 |
+      | 使用 | 使用非魔法物體。 |
+
+      玩家角色與怪物也能做這些動作未涵蓋的事。許多職業特性與其他能力提供了額外的動作選項，你也能即興做出其他動作。若你描述的動作在規則中沒有詳細說明，DM 會告訴你該動作是否可行、是否需要進行 D20 檢定，以及需要時該進行哪一種檢定。
+
+      ### 一次做一件事
+
+      遊戲使用動作來規範你在同一時間可以做多少事。你一次只能執行一個動作。這項原則在戰鬥中最為重要，詳見「遊戲玩法」後文的「戰鬥」。
+
+      其他情況下也會用到動作。例如在社交互動中，你可以嘗試影響一個生物，或使用搜尋動作解讀該生物的肢體語言，但不能同時做這兩件事。探索地城時，假如另一名角色正以使用動作試圖打開卡住的門，你就不能一邊用搜尋動作尋找陷阱，一邊用協助動作幫他開門。
+
+      ### 附贈動作
+
+      各種職業特性、法術與其他能力讓你能在自己的回合中多執行一個稱為附贈動作的動作。例如，靈巧動作特性允許盜賊執行一個附贈動作。只有在特殊能力、法術或遊戲中的其他特性明確指出你可以用附贈動作做某件事時，你才能執行附贈動作。其他情況下，你沒有附贈動作可執行。
+
+      你在自己的回合中只能執行一個附贈動作，所以若有不只一個附贈動作可用，就必須選擇使用哪一個。
+
+      除非附贈動作指明了時機，否則由你選擇在自己回合中的何時執行附贈動作。任何使你喪失執行動作能力的事物，也都會阻止你執行附贈動作。
+
+      ### 反應動作
+
+      有些特殊能力、法術與情況允許你執行一種稱為反應動作的特殊動作。反應動作是對某種觸發事件的即時回應，該事件可能發生在你的回合或別人的回合。「遊戲玩法」後文所述的藉機攻擊，是最常見的反應動作。
+
+      當你執行反應動作後，直到你下個回合開始前，都無法再執行另一個反應動作。若反應動作打斷了另一個生物的回合，該生物可以在反應動作結束後立即繼續它的回合。
+
+      就時機而言，除非反應動作的說明另有規定，否則反應動作在觸發事件之後立即發生。
+    en: |-
+      When you do something other than moving or communicating, you typically take an action. The Action table lists the game's main actions, which are defined in more detail in "Rules Glossary."
+
+      **Actions**
+
+      | Action | Summary |
+      | --- | --- |
+      | Attack | Attack with a weapon or an Unarmed Strike. |
+      | Dash | For the rest of the turn, give yourself extra movement equal to your Speed. |
+      | Disengage | Your movement doesn't provoke Opportunity Attacks for the rest of the turn. |
+      | Dodge | Until the start of your next turn, attack rolls against you have Disadvantage, and you make Dexterity saving throws with Advantage. You lose this benefit if you have the Incapacitated condition or if your Speed is 0. |
+      | Help | Help another creature's ability check or attack roll, or administer first aid. |
+      | Hide | Make a Dexterity (Stealth) check. |
+      | Influence | Make a Charisma (Deception, Intimidation, Performance, or Persuasion) or Wisdom (Animal Handling) check to alter a creature's attitude. |
+      | Magic | Cast a spell, use a magic item, or use a magical feature. |
+      | Ready | Prepare to take an action in response to a trigger you define. |
+      | Search | Make a Wisdom (Insight, Medicine, Perception, or Survival) check. |
+      | Study | Make an Intelligence (Arcana, History, Investigation, Nature, or Religion) check. |
+      | Utilize | Use a nonmagical object. |
+
+      Player characters and monsters can also do things not covered by these actions. Many class features and other abilities provide additional action options, and you can improvise other actions. When you describe an action not detailed elsewhere in the rules, the Game Master tells you whether that action is possible and what kind of D20 Test you need to make, if any.
+
+      ### One Thing at a Time
+
+      The game uses actions to govern how much you can do at one time. You can take only one action at a time. This principle is most important in combat, as explained in "Combat" later in "Playing the Game."
+
+      Actions can come up in other situations, too: in a social interaction, you can try to Influence a creature or use the Search action to read the creature's body language, but you can't do both at the same time. And when you're exploring a dungeon, you can't simultaneously use the Search action to look for traps and use the Help action to aid another character who's trying to open a stuck door (with the Utilize action).
+
+      ### Bonus Actions
+
+      Various class features, spells, and other abilities let you take an additional action on your turn called a Bonus Action. The Cunning Action feature, for example, allows a Rogue to take a Bonus Action. You can take a Bonus Action only when a special ability, a spell, or another feature of the game states that you can do something as a Bonus Action. You otherwise don't have a Bonus Action to take.
+
+      You can take only one Bonus Action on your turn, so you must choose which Bonus Action to use if you have more than one available.
+
+      You choose when to take a Bonus Action during your turn unless the Bonus Action's timing is specified. Anything that deprives you of your ability to take actions also prevents you from taking a Bonus Action.
+
+      ### Reactions
+
+      Certain special abilities, spells, and situations allow you to take a special action called a Reaction. A Reaction is an instant response to a trigger of some kind, which can occur on your turn or on someone else's. The Opportunity Attack, described later in "Playing the Game," is the most common type of Reaction.
+
+      When you take a Reaction, you can't take another one until the start of your next turn. If the reaction interrupts another creature's turn, that creature can continue its turn right after the Reaction.
+
+      In terms of timing, a Reaction takes place immediately after its trigger unless the Reaction's description says otherwise.
+    related:
+      - glossary:action
+      - glossary:bonus-action
+      - glossary:reaction
+  - id: social-interaction
+    name: 社交互動
+    nameEn: Social Interaction
+    site: |-
+      冒險時你會遇到形形色色的人，也會遇到寧願談判、不願動武的怪物。你可以試著勸竊賊認罪、奉承守衛，或用其他方式交涉。所有參與的非玩家角色（NPC）都由 DM 扮演。
+
+      NPC 對角色的態度分為友善、冷漠或敵對。友善者傾向幫忙，敵對者傾向阻撓。
+
+      社交互動靠角色扮演與屬性檢定推進。
+
+      ### 角色扮演
+
+      身為玩家，你決定角色如何思考、說話與行動。這貫穿整場遊戲，在社交互動時尤其重要。你可以直接演出，也可以用描述的方式呈現。
+
+      DM 依 NPC 的個性與你的行動、態度決定對方的反應。膽小的強盜一聽到要坐牢，可能就屈服了。對固執的女商人糾纏不休，只會讓她拒絕幫忙。愛慕虛榮的龍則對奉承照單全收。
+
+      留意 DM 如何扮演 NPC，試著從中找出對方的目標。
+
+      給對方想要的東西，或善用其同情心、恐懼與目標，可能讓你交到朋友、避免動武或打聽到關鍵消息。若侮辱驕傲的戰士，或當著貴族的面說其盟友壞話，遊說或欺瞞多半會失敗。
+
+      ### 屬性檢定
+
+      角色扮演能改變 NPC 的態度。若 DM 希望用骰子判定對方的反應，通常會請你執行影響動作。
+
+      選擇能發揮自己與隊友熟練技能的交涉方式。例如要騙過守衛進城堡，就讓熟練欺瞞的盜賊主導談話。
+    srd: |-
+      在冒險途中，玩家角色會遇見形形色色的人，也會面對一些寧願談判而不願戰鬥的怪物。這時就輪到社交互動登場了。社交互動有許多形式。例如，你可能會試著說服一名竊賊坦承犯行，或試著奉承一名守衛。DM 會扮演所有參與其中的非玩家角色。
+
+      NPC 對你角色的態度分為友善、冷漠或敵對，定義見「規則詞彙表」。友善的 NPC 傾向於提供幫助，敵對的 NPC 則傾向於從中阻撓。
+
+      社交互動透過角色扮演與屬性檢定這兩種方式推進。
+
+      ### 角色扮演
+
+      角色扮演，顧名思義就是扮演一個角色。在這裡，指的是身為玩家的你，決定自己的角色如何思考、行動與說話。角色扮演貫穿遊戲的各個層面，尤其在社交互動時最為突出。
+
+      進行角色扮演時，想想你比較喜歡直接演出，還是用描述的方式呈現。
+
+      DM 依據 NPC 的個性，以及你角色的行動與態度，決定 NPC 如何反應。膽小的強盜一聽到要被關進牢裡，可能就屈服了。若角色們對一名固執的女商人糾纏不休，她會拒絕提供幫助。愛慕虛榮的龍則對奉承照單全收。
+
+      與 NPC 互動時，請留意 DM 如何描繪該 NPC 的個性。你或許能得知 NPC 的目標，進而利用這項資訊影響對方。
+
+      若你給 NPC 送上他們想要的東西，或善用他們的同情心、恐懼或目標，就有機會結交朋友、避免動武，或打聽到關鍵消息。反過來說，若你侮辱一位驕傲的戰士，或在貴族面前說其盟友的壞話，你說服或欺騙對方的努力很可能會失敗。
+
+      ### 屬性檢定
+
+      屬性檢定可能是決定社交互動結果的關鍵。你在角色扮演上的努力可以改變 NPC 的態度，但若 DM 希望讓骰子參與決定 NPC 對你的反應，結果可能仍帶有一些機運成分。在這種情況下，DM 通常會請你執行影響動作。
+
+      思考要如何與 NPC 互動時，請留意自己的技能熟練，採用能發揮隊伍所熟練技能的方式。例如，若隊伍需要騙過守衛，好讓大家進入城堡，就應該由熟練欺瞞的盜賊主導談話。
+    en: |-
+      During their adventures, player characters meet many different people and face some monsters that would rather talk than fight. In those situations, it's time for social interaction, which takes many forms. For example, you might try to convince a burglar to confess to wrongdoing or try to flatter a guard. The Game Master assumes the roles of any nonplayer characters who are participating.
+
+      An NPC's attitude toward your character is Friendly, Indifferent, or Hostile, as defined in "Rules Glossary." Friendly NPCs are predisposed to help, and Hostile ones are inclined to hinder.
+
+      Social interactions progress in two ways: through roleplaying and ability checks.
+
+      ### Roleplaying
+
+      Roleplaying is, literally, the act of playing out a role. In this case, it's you as a player determining how your character thinks, acts, and talks. Roleplaying is part of every aspect of the game, and it comes to the fore during social interactions.
+
+      As you roleplay, consider whether you prefer an active approach or a descriptive approach.
+
+      The GM uses an NPC's personality and your character's actions and attitudes to determine how an
+      NPC reacts. A cowardly bandit might buckle under threats of imprisonment. A stubborn merchant refuses to help if the characters badger her. A vain dragon laps up flattery.
+
+      When interacting with an NPC, pay attention to the GM's portrayal of the NPC's personality. You might be able to learn an NPC's goals and then use that information to influence the NPC.
+
+      If you offer NPCs something they want or play on their sympathies, fears, or goals, you can form friendships, ward off violence, or learn a key piece of information. On the other hand, if you insult a proud warrior or speak ill of a noble's allies, your efforts to convince or deceive will likely fail.
+
+      ### Ability Checks
+
+      Ability checks can be key in determining the outcome of a social interaction. Your roleplaying efforts can alter an NPC's attitude, but there might still be an element of chance if the GM wants dice to play a role in determining an NPC's response to you. In such situations, the GM will typically ask you to take the Influence action.
+
+      Pay attention to your skill proficiencies when thinking of how you will interact with an NPC; use an approach that relies on your group's skill proficiencies. For example, if the group needs to trick a guard into letting them into a castle, the Rogue who is proficient in Deception should lead the discussion.
+  - id: exploration
+    name: 探索
+    nameEn: Exploration
+    site: |-
+      探索時，你會深入危險而神祕的地方，運用身邊的裝備與環境互動。
+
+      ### 冒險裝備
+
+      爬梯能帶你到平時難以抵達的地方。火把等光源能照出容易忽略的細節。盜賊工具能打開上鎖的門與容器，鐵蒺藜則能阻擋追兵。
+
+      物品規則見「裝備」，尤其是「工具」和「冒險用品」。武器也能派上用場，例如用長棍去按看起來很不對勁、讓你不敢碰的按鈕。
+
+      ### 視覺與光線
+
+      視線受阻會妨礙你察覺危險、命中敵人或為某些法術指定目標。
+
+      #### 遮蔽區域
+
+      **輕度遮蔽。** 微光光照、零散霧氣或疏密適中的枝葉，會讓依靠視覺的感知（察覺）檢定有劣勢。
+
+      **重度遮蔽。** 黑暗、濃霧或茂密枝葉等使區域無法看透。試圖看清該處事物時，你處於失明狀態。
+
+      #### 光線
+
+      **明亮光照。** 多數生物能正常視物。即使白天陰沉也算明亮光照。火把、提燈、火堆等光源也能在特定半徑內提供明亮光照。
+
+      **微光光照。** 又稱陰影，形成輕度遮蔽。常見於明亮光照與黑暗的交界，黎明與黃昏的柔光也算。滿月有時能讓大地沐浴在微光裡。
+
+      **黑暗。** 形成重度遮蔽。例如夜晚的戶外（包括大多數有月光的夜晚）、無照明的地城與魔法黑暗區域。
+
+      #### 特殊感官
+
+      下列特殊感官能在特定情況下幫助生物感知周遭，詳見「規則詞彙表」。
+
+      - 盲視
+      - 黑暗視覺
+      - 顫動感知
+      - 真實視覺
+
+      ### 躲藏
+
+      想監視對手、溜過守衛或設下埋伏時，冒險者與怪物都能嘗試躲藏。DM 判斷情況是否適合，嘗試時須執行躲藏動作。
+
+      ### 與物體互動
+
+      通常玩家只須描述角色扳動拉桿、開門等行為，再由 DM 敘述結果。以下情況另有規則。
+
+      #### 什麼是物體？
+
+      物體是獨立、無生命的物品，例如窗戶、門、劍、書、桌椅或石頭。建築物與載具由許多物體組成，不算單一物體。
+
+      #### 時間有限時與物體互動
+
+      戰鬥等時間緊迫的情境中，每回合可在移動或執行動作期間免費與物體互動一次。額外互動須執行使用動作。
+
+      #### 尋找隱藏的物體
+
+      搜尋密門或陷阱等隱藏物體時，先說明在哪裡找。若在物體附近搜尋，DM 通常會要求感知（察覺）檢定。成功就能找到該物體、發現其他重要細節，或兩者兼得。
+
+      若搜尋地點離物體很遠，感知（察覺）檢定總值再高也找不到。
+
+      #### 攜帶物體
+
+      一般裝備與財寶通常無須計重。若搬運特別重的物體或大量輕物，DM 可要求套用「規則詞彙表」中的負重能力規則。
+
+      #### 破壞物體
+
+      用一個動作就能直接摧毀玻璃容器、紙張等脆弱的非魔法物體。若物體較堅固，DM 可採用「規則詞彙表」中的破壞物體規則。
+
+      > **行進順序**
+      >
+      > 無論室內或室外，隊伍都應排好行進順序，方便判斷誰會受到陷阱影響、誰能發現躲藏的敵人，以及開戰時誰離敵人最近。戰鬥外可隨時調整，用文字、排列模型等方式記錄。
+
+      ### 危害
+
+      除了怪物，冒險者還得留意下列危害，詳見「規則詞彙表」。
+
+      - 燃燒
+      - 脫水
+      - 墜落
+      - 失調（營養失調）
+      - 窒息
+
+      ### 旅行
+
+      數小時或數天的旅程，DM 可以簡述經過，不必精算時間與距離，也可要求使用下列旅行步調規則。
+
+      分秒必爭時，改查「戰鬥」中的移動規則。
+
+      #### 旅行步調
+
+      戰鬥外，隊伍可選快速、正常或緩慢步調，依下表決定距離。特定地形會限制可選的步調，見「遊戲工具箱」。
+
+      騎馬或其他坐騎時，可按表列雙倍速率移動 1 小時。坐騎須完成一次短休或長休才能再次加速。可購買的坐騎見「裝備」。
+
+      **旅行步調**
+
+      | 步調 | 各時段的旅行距離 |  |  |
+      | --- | --- | --- | --- |
+      |  | 每分鐘 | 每小時 | 每天 |
+      | 快速 | 400 呎 | 4 英里 | 30 英里 |
+      | 正常 | 300 呎 | 3 英里 | 24 英里 |
+      | 緩慢 | 200 呎 | 2 英里 | 18 英里 |
+
+      _快速。_ 感知（察覺或求生）與敏捷（隱匿）檢定有劣勢。
+
+      _正常。_ 敏捷（隱匿）檢定有劣勢。
+
+      _緩慢。_ 感知（察覺或求生）檢定有優勢。
+
+      #### 載具
+
+      搭乘貨車、馬車等陸上載具時，照常選擇步調。搭船時受限於船速，不能自選步調。視船隻與船員人數而定，每天最多可航行 24 小時。可購買的載具見「裝備」。
+    srd: |-
+      探索時，你會深入危險又充滿謎團的地方。本節規則詳述冒險者在這些地方與環境互動的一些方式。
+
+      ### 冒險裝備
+
+      冒險者探索時，裝備能在許多方面幫上忙。例如，他們能用爬梯爬到平時難以抵達的地方，用火把或其他光源察覺原本不會注意到的事物，用盜賊工具打開上鎖的門與容器，並用鐵蒺藜為追兵設下阻礙。
+
+      「裝備」中收錄了許多冒險時派得上用場的物品規則。「工具」與「冒險用品」兩節中的物品尤其實用。「裝備」中列出的武器除了戰鬥以外也有其他用途。例如，若有個按鈕看起來很不對勁，讓你不想碰它，就可以用長棍去按。
+
+      ### 視覺與光線
+
+      冒險中的一些任務會受到視覺影響，例如注意到危險、命中敵人，以及為某些法術指定目標。因此，遮蔽視線的效果可能會妨礙你，詳見下文。
+
+      #### 遮蔽區域
+
+      一個區域可能具有輕度或重度遮蔽。在輕度遮蔽的區域中，例如有微光光照、零散霧氣或疏密適中的枝葉之處，你依賴視覺進行的感知（察覺）檢定具有劣勢。
+
+      重度遮蔽的區域無法看透，例如黑暗、濃霧或枝葉茂密之處。當你試圖看清該處的事物時，你處於失明狀態（見「規則詞彙表」）。
+
+      #### 光線
+
+      一處區域的照明類別取決於當地的光線，定義如下。
+
+      **明亮光照。** 明亮光照讓大多數生物能正常視物。即使是陰沉的白天也有明亮光照，火把、提燈、火堆與其他光源也能在特定半徑內提供明亮光照。
+
+      **微光光照。** 微光光照也稱為陰影，形成輕度遮蔽區域。微光光照區域通常是明亮光照與周圍黑暗之間的交界。黃昏與黎明時的柔和光線也算是微光光照。滿月可能讓大地沐浴在微光光照下。
+
+      **黑暗。** 黑暗形成重度遮蔽區域。角色在夜晚的戶外（即使是大多數有月光的夜晚）、沒有照明的地城裡，或魔法黑暗的區域中，都會面臨黑暗。
+
+      #### 特殊感官
+
+      有些生物具有特殊感官，能幫助它們在特定情況下感知事物。「規則詞彙表」定義了下列特殊感官。
+
+      - 盲視
+      - 黑暗視覺
+      - 顫動感知
+      - 真實視覺
+
+      ### 躲藏
+
+      冒險者與怪物經常會躲藏起來，無論是為了監視彼此、悄悄繞過守衛，或是設下埋伏。當下的情況是否適合躲藏，由 DM 決定。想要躲藏時，就執行躲藏動作。
+
+      ### 與物體互動
+
+      與物體互動的結果通常很容易判定。玩家告訴 DM 自己的角色正在做某件事，例如扳動拉桿或開門，然後 DM 描述發生的事。不過，有時你可以如何與物體互動，會受到規則限制，詳見以下各節。
+
+      #### 什麼是物體？
+
+      就規則而言，物體是一件獨立、沒有生命的物品，例如窗戶、門、劍、書、桌子、椅子或石頭。建築物與載具由許多物體組成，因此不算單一物體。
+
+      #### 時間有限時與物體互動
+
+      時間緊迫時，例如在戰鬥中，與物體互動會受到限制，每回合只能免費互動一次。這次互動必須發生在生物移動或執行動作期間。任何額外的互動都需要執行使用動作，詳見「遊戲玩法」後文的「戰鬥」。
+
+      #### 尋找隱藏的物體
+
+      當你的角色搜尋密門或陷阱之類隱藏的事物時，只要你描述角色在隱藏物體附近搜尋，DM 通常會請你進行一次感知（察覺）檢定。檢定成功時，你會找到該物體、發現其他重要細節，或兩者兼得。
+
+      若依你的描述，角色搜尋的地方離隱藏的物體很遠，無論感知（察覺）檢定的總值多高，都無法發現該物體。
+
+      #### 攜帶物體
+
+      通常你可以攜帶裝備與財寶，不必擔心這些物體的重量。若你試圖搬運異常沉重的物體，或大量較輕的物體，DM 可能會要求你遵守「規則詞彙表」中的負重能力規則。
+
+      #### 破壞物體
+
+      你可以用一個動作直接打破或以其他方式摧毀一件脆弱的非魔法物體，例如玻璃容器或一張紙。若你試圖損壞更堅固的東西，DM 可能會使用「規則詞彙表」中破壞物體的規則。
+
+      > **行進順序**
+      >
+      > 冒險者行進時，無論在室內或室外，都應該確立行進順序。有了行進順序，比較容易判斷哪些角色會受到陷阱影響、哪些角色能發現躲藏的敵人，以及一旦爆發戰鬥，哪些角色最靠近敵人。你們可以在戰鬥之外變更行進順序，並用任何喜歡的方式記錄，例如寫下來，或排列模型來表示。
+
+      ### 危害
+
+      怪物是角色面臨的主要威脅，但還有其他危險等著他們。「規則詞彙表」定義了下列危害。
+
+      - 燃燒
+      - 脫水
+      - 墜落
+      - 失調
+      - 窒息
+
+      ### 旅行
+
+      在冒險期間，角色可能踏上長途旅程，花費數小時甚至數天。DM 可以簡述這段旅程，無需精確計算距離或旅行時間，也可以請你使用下列旅行步調規則。
+
+      若你需要知道在分秒必爭時能移動多快，見「遊戲玩法」後文「戰鬥」中的移動規則。
+
+      #### 旅行步調
+
+      在戰鬥之外旅行時，隊伍可以採用快速、正常或緩慢的步調移動，詳見「旅行步調」表。該表列出隊伍在一段時間內能移動多遠。若騎乘馬匹或其他坐騎，隊伍可以用雙倍速率移動 1 小時。之後坐騎需要完成一次短休或長休，才能再次以雙倍速率移動（可購買的坐騎見「裝備」）。「遊戲工具箱」中有些規則會影響你在特定地形中可以選擇的步調。
+
+      **旅行步調**
+
+      | 步調 | 各時段的旅行距離 |  |  |
+      | --- | --- | --- | --- |
+      |  | 每分鐘 | 每小時 | 每天 |
+      | 快速 | 400 呎 | 4 英里 | 30 英里 |
+      | 正常 | 300 呎 | 3 英里 | 24 英里 |
+      | 緩慢 | 200 呎 | 2 英里 | 18 英里 |
+
+      每種旅行步調都有遊戲效果，定義如下。
+
+      _快速。_ 以快速步調旅行時，旅人的感知（察覺或求生）與敏捷（隱匿）檢定具有劣勢。
+
+      _正常。_ 以正常步調旅行時，敏捷（隱匿）檢定具有劣勢。
+
+      _緩慢。_ 以緩慢步調旅行時，感知（察覺或求生）檢定具有優勢。
+
+      #### 載具
+
+      乘坐貨車、馬車或其他陸上載具的旅人照常選擇步調。搭船的角色則受限於船速，無法選擇旅行步調。視船隻與船員人數而定，船隻每天最多可能航行 24 小時。「裝備」中列出了可購買的載具。
+    en: |-
+      Exploration involves delving into places that are dangerous and full of mystery. The rules in this section detail some of the ways adventurers interact with the environment in such places.
+
+      ### Adventuring Equipment
+
+      As adventurers explore, their equipment can help them in many ways. For example, they can reach out-of-the-way places with a Ladder, perceive things they wouldn't otherwise notice with a Torch or another light source, bypass locked doors and containers with Thieves' Tools, and create obstacles for pursuers with Caltrops.
+
+      See "Equipment" for rules on many items that are useful on adventures. The items in the "Tools" and "Adventuring Gear" sections are especially useful. The weapons in "Equipment" can also be used for more than battle; you could use a Quarterstaff, for example, to push a sinister-looking button that you're reluctant to touch.
+
+      ### Vision and Light
+
+      Some adventuring tasks—such as noticing danger, hitting an enemy, and targeting certain spells—are affected by sight, so effects that obscure vision can hinder you, as explained below.
+
+      #### Obscured Areas
+
+      An area might be Lightly or Heavily Obscured. In a Lightly Obscured area—such as an area with Dim Light, patchy fog, or moderate foliage—you have Disadvantage on Wisdom (Perception) checks that rely on sight.
+
+      A Heavily Obscured area—such as an area with Darkness, heavy fog, or dense foliage—is opaque. You have the Blinded condition (see "Rules Glossary") when trying to see something there.
+
+      #### Light
+
+      The presence or absence of light determines the category of illumination in an area, as defined below.
+
+      **Bright Light.** Bright Light lets most creatures see normally. Even gloomy days provide Bright Light, as do torches, lanterns, fires, and other sources of illumination within a specific radius.
+
+      **Dim Light.** Dim Light, also called shadows, creates a Lightly Obscured area. An area of Dim Light is usually a boundary between Bright Light and surrounding Darkness. The soft light of twilight and dawn also counts as Dim Light. A full moon might bathe the land in Dim Light.
+
+      **Darkness.** Darkness creates a Heavily Obscured area. Characters face Darkness outdoors at night (even most moonlit nights), within the confines of an unlit dungeon, or in an area of magical Darkness.
+
+      #### Special Senses
+
+      Some creatures have special senses that help them perceive things in certain situations. "Rules Glossary" defines the following special senses:
+
+      - Blindsight
+      - Darkvision
+      - Tremorsense
+      - Truesight
+
+      ### Hiding
+
+      Adventurers and monsters often hide, whether to spy on one another, sneak past a guardian, or set an ambush. The Game Master decides when circumstances are appropriate for hiding. When you try to hide, you take the Hide action.
+
+      ### Interacting with Objects
+
+      Interacting with objects is often simple to resolve. The player tells the GM that their character is doing something, such as moving a lever or opening
+      a door, and the GM describes what happens. Sometimes, however, rules govern what you can do with an object, as detailed in the following sections.
+
+      #### What Is an Object?
+
+      For the purpose of the rules, an object is a discrete, inanimate item like a window, door, sword, book, table, chair, or stone. It isn't a building or a vehicle, which are composed of many objects.
+
+      #### Time-Limited Object Interactions
+
+      When time is short, such as in combat, interactions with objects are limited: one free interaction per turn. That interaction must occur during a creature's movement or action. Any additional interactions require the Utilize action, as explained in "Combat" later in "Playing the Game."
+
+      #### Finding Hidden Objects
+
+      When your character searches for hidden things, such as a secret door or a trap, the GM typically asks you to make a Wisdom (Perception) check, provided you describe the character searching in the hidden object's vicinity. On a success, you find the object, other important details, or both.
+
+      If you describe your character searching nowhere near a hidden object, a Wisdom (Perception) check won't reveal the object, no matter the check's total.
+
+      #### Carrying Objects
+
+      You can usually carry your gear and treasure without worrying about the weight of those objects. If you try to haul an unusually heavy object or a massive number of lighter objects, the GM might require you to abide by the rules for carrying capacity in "Rules Glossary."
+
+      #### Breaking Objects
+
+      As an action, you can automatically break or otherwise destroy a fragile, nonmagical object, such as a glass container or a piece of paper. If you try to damage something more resilient, the GM might use the rules on breaking objects in "Rules Glossary."
+
+      > **Marching Order**
+      >
+      > The adventurers should establish a marching order while they travel, whether indoors or outdoors. A marching order makes it easier to determine which characters are affected by traps, which ones can spot hidden enemies, and which ones are the closest to those enemies if a fight breaks out. You can change your marching order outside combat and record the order any way you like: write it down, for example, or arrange miniatures to show it.
+
+      ### Hazards
+
+      Monsters are the main perils characters face, but other dangers await. "Rules Glossary" defines the following hazards:
+
+      - Burning
+      - Dehydration
+      - Falling
+      - Malnutrition
+      - Suffocation
+
+      ### Travel
+
+      During an adventure, the characters might travel long distances on trips that could take hours or days. The GM can summarize this travel without calculating exact distances or travel times, or the GM might have you use the travel pace rules below.
+
+      If you need to know how fast you can move when every second matters, see the movement rules in "Combat" later in "Playing the Game."
+
+      #### Travel Pace
+
+      While traveling outside combat, a group can move at a Fast, Normal, or Slow pace, as shown on the Travel Pace table. The table states how far the party can move in a period of time; if riding horses or other mounts, the group can move twice that distance for 1 hour, after which the mounts need a Short or Long Rest before they can move at that increased pace again (see "Equipment" for a selection of mounts for sale). "Gameplay Toolbox" has rules that affect which pace you can choose in certain types of terrain.
+
+      **Travel Pace**
+
+      | Pace | Distance Traveled Per … |  |  |
+      | --- | --- | --- | --- |
+      |  | Minute | Hour | Day |
+      | Fast | 400 feet | 4 miles | 30 miles |
+      | Normal | 300 feet | 3 miles | 24 miles |
+      | Slow | 200 feet | 2 miles | 18 miles |
+
+      Each travel pace has a game effect, as defined below.
+
+      _Fast._ Traveling at a Fast pace imposes Disadvantage on a traveler's Wisdom (Perception or Survival) and Dexterity (Stealth) checks.
+
+      _Normal._ Traveling at a Normal pace imposes Disadvantage on Dexterity (Stealth) checks.
+
+      _Slow._ Traveling at a Slow pace grants Advantage on Wisdom (Perception or Survival) checks.
+
+      #### Vehicles
+
+      Travelers in wagons, carriages, or other land vehicles choose a pace as normal. Characters in a waterborne vessel are limited to the speed of the vessel, and they don't choose a travel pace. Depending on the vessel and the size of the crew, ships might be able to travel for up to 24 hours per day. "Equipment" includes vehicles for sale.
+    related:
+      - toolbox:travel-pace
+      - toolbox:environmental-effects
+      - gear:mounts-and-vehicles
+  - id: combat
+    name: 戰鬥
+    nameEn: Combat
+    site: |-
+      冒險者碰上危險的怪物與邪惡的反派，戰鬥往往一觸即發。
+
+      ### 戰鬥順序
+
+      雙方交鋒時，揮擊、佯攻、格擋、步法與法術交錯。遊戲以「輪」和「回合」安排這一連串行動。每輪約為遊戲世界中的 6 秒。
+
+      每輪每名參戰者各有一個回合，順序由開戰時的先攻決定。一輪結束時，若雙方都還沒敗北且仍在交戰，就進入下一輪。
+
+      #### 戰鬥步驟
+
+      **1　確定位置。** DM 依冒險者的行進順序或描述的站位，確定所有角色與怪物的位置，以及敵人的方向和距離。
+
+      **2　擲先攻。** 所有參戰者擲先攻，決定回合順序。
+
+      **3　輪流進行回合。** 按先攻順序各進行一個回合，全員完成後該輪結束。重複此步驟直到戰鬥停止。
+
+      #### 先攻
+
+      擲先攻就是進行一次敏捷檢定。戰鬥開始時每位參戰者都要擲。DM 代怪物擲骰，一群完全相同的生物只擲一次，共用先攻。
+
+      **突襲。** 戰鬥開始時措手不及的參戰者擲先攻有劣勢。例如伏擊者隱匿行蹤，趁敵人還沒察覺即將開戰時出手，敵人就遭到突襲。
+
+      **先攻順序。** 檢定總值稱為先攻點數，簡稱先攻。DM 依先攻從高到低排序，每輪順序相同。
+
+      **平手。** 玩家角色之間平手由玩家決定順序。怪物之間，或怪物與玩家角色平手，則由 DM 決定。
+
+      #### 你的回合
+
+      自己的回合可移動不超過速度的距離，並執行一個動作，先後自選。
+
+      主要選項見「動作」，角色特性與怪物數據塊也會提供動作。移動規則見「移動與位置」。
+
+      **溝通。** 在自己的回合中，你可以用簡短的話語或手勢等方式溝通，不消耗動作或移動力。
+
+      詳細解釋、遊說敵人等較長的溝通須花一個動作。要影響怪物，主要用影響動作。
+
+      **與事物互動。** 移動或執行動作期間，可免費與一件物體或環境設施互動，例如走向敵人時順手開門。
+
+      與第二件物體互動須執行使用動作。部分魔法物品或特殊物體依說明，每次使用都須花一個動作。
+
+      若需要格外小心或遇到特殊阻礙，DM 可要求上述活動花費一個動作。例如打開卡住的門或轉動曲柄放下吊橋，可能需要使用動作。
+
+      > **使用方格地圖遊玩**
+      >
+      > 搭配方格地圖與模型或其他標記時，依下列規則移動與測距。
+      >
+      > _方格與速度。_ 每格 5 呎，逐格移動。速度除以 5 即為格數，例如 30 呎可移動 6 格。常用地圖時可將格數記在角色卡上。
+      >
+      > _進入方格。_ 剩餘移動力必須足以進入該格。進入相鄰且未被占據的方格，無論直走或斜走都花 1 格移動力。進入困難地形要花 2 格。有些效果會進一步增加消耗。
+      >
+      > _轉角。_ 斜向移動不能跨越牆壁、大樹或其他填滿所在空間的地形邊角。
+      >
+      > _距離。_ 生物或物體之間測距，從一方相鄰的格子開始，沿最短路徑數到另一方所在的空間。
+
+      _在回合中什麼也不做。_ 可放棄移動或執行動作，也能兩者都放棄。若拿不定主意，可用閃避動作防禦，或用準備動作延後行動。
+
+      #### 結束戰鬥
+
+      任一方敗北或雙方同意停戰時，戰鬥結束。敗北包括遭殺死、被擊昏、投降或逃跑。
+
+      ### 移動與位置
+
+      自己的回合可選擇不移動，或移動最多等同速度的距離。
+
+      攀爬、匍匐、跳躍與游泳可搭配一般移動，也可用於整段移動。
+
+      從速度逐段扣除已移動的距離，直到移動力用完或你決定停止移動。
+
+      角色在創角時決定速度，怪物則查數據塊。各種移動方式與攀爬、飛行、游泳等特殊速度見「規則詞彙表」。
+
+      #### 困難地形
+
+      低矮家具、碎石、林下灌木叢、陡梯、積雪與淺沼澤等困難地形會拖慢腳步。
+
+      每移動 1 呎，額外花費 1 呎移動力。同一空間有多種困難地形也不疊加。
+
+      #### 分段移動
+
+      同一回合中，可在任何動作、附贈動作或反應動作前後分段移動。例如速度 30 呎時，可先移動 10 呎，執行動作後再移動 20 呎。
+
+      #### 主動倒地
+
+      自己的回合可主動倒地，無須動作或移動力。速度為 0 時不能這麼做。
+
+      #### 生物體型
+
+      體型決定生物在地圖上占據的正方形空間有多寬。這是生物能有效控制、也需要用來作戰的區域。下表依體型由小到大排列。
+
+      角色體型依種族決定，怪物體型見數據塊。
+
+      **生物體型與空間**
+
+      | 體型 | 空間（呎） | 空間（格） |
+      | --- | --- | --- |
+      | 微型 | 2½ × 2½ 呎 | 每格 4 個生物 |
+      | 小型 | 5 × 5 呎 | 1 格 |
+      | 中型 | 5 × 5 呎 | 1 格 |
+      | 大型 | 10 × 10 呎 | 4 格（2 × 2） |
+      | 巨型 | 15 × 15 呎 | 9 格（3 × 3） |
+      | 超巨型 | 20 × 20 呎 | 16 格（4 × 4） |
+
+      #### 在其他生物周圍移動
+
+      可穿過盟友、失能生物、微型生物，或體型比你大兩級或小兩級的生物所在的空間。
+
+      除盟友與微型生物外，其他生物的空間對你而言都是困難地形。
+
+      不可自願在其他生物占據的空間內結束移動。若回合結束時仍與其他生物共處同一空間，你就會倒地，除非你是微型生物或體型比對方更大。
+
+      ### 進行攻擊
+
+      攻擊動作讓你進行一次攻擊。有些其他動作、附贈動作與反應動作也能攻擊。揮動近戰武器、用遠程武器射擊或進行法術攻擊檢定，都依以下流程。
+
+      **1　選擇目標。** 在攻擊範圍內選一個生物、物體或位置。
+
+      **2　決定調整值。** DM 判斷目標有無掩蔽，以及你對目標有無優勢或劣勢。另套用法術、特殊能力及其他效果的加值或減值。
+
+      **3　結算攻擊。** 進行攻擊檢定。命中時進行傷害擲骰，除非該次攻擊另有規定。有些攻擊會附加特殊效果，或以特殊效果取代傷害。
+
+      > **看不見的攻擊者與目標**
+      >
+      > 對看不見的目標進行攻擊檢定有劣勢，無論你是猜位置，還是聽得見卻看不見對方。若目標不在指定位置，攻擊失手。
+      >
+      > 生物看不見你時，你對它的攻擊檢定有優勢。
+      >
+      > 若攻擊檢定時你正躲藏，一旦判定攻擊命中或失手，就會暴露位置。
+
+      ### 掩蔽
+
+      牆壁、樹木、生物等障礙物能提供三種程度的掩蔽，保護目標。
+
+      只有攻擊或其他效果來自掩蔽物另一側時，目標才受保護。多個來源只取最強的掩蔽，不能相加。例如同時躲在提供半掩蔽的生物與提供四分之三掩蔽的樹幹後方，只取四分之三掩蔽。
+
+      **掩蔽**
+
+      | 程度 | 目標獲得的好處 | 提供掩蔽的事物 |
+      | --- | --- | --- |
+      | 半掩蔽 | AC 與敏捷豁免獲得 +2 加值 | 另一個生物，或遮住目標至少一半的物體 |
+      | 四分之三掩蔽 | AC 與敏捷豁免獲得 +5 加值 | 遮住目標至少四分之三的物體 |
+      | 全掩蔽 | 無法被直接指定為目標 | 完全遮住目標的物體 |
+
+      ### 遠程攻擊
+
+      射箭、擲斧或發射其他投射物打擊遠方敵人，都算遠程攻擊。許多法術也會用到遠程攻擊。
+
+      #### 射程
+
+      只能攻擊射程內的目標。法術等遠程攻擊若只列一個射程，就以此為上限。
+
+      長弓等武器會列出兩個射程。較小的是常規射程，超過時攻擊檢定有劣勢。較大的是最大射程，超過就不能攻擊。
+
+      #### 近身戰鬥中的遠程攻擊
+
+      你 5 呎內只要有能看見你且未失能的敵人，所有遠程攻擊檢定都有劣勢，包括武器、法術與其他方式。
+
+      ### 近戰攻擊
+
+      近戰攻擊針對觸及範圍內的目標，通常用手持武器或徒手打擊。怪物常用爪牙等身體部位攻擊，少數法術也會用到近戰攻擊。
+
+      #### 觸及
+
+      生物通常能近戰攻擊 5 呎內的目標。觸及超過 5 呎的近戰攻擊會在說明中註明。
+
+      #### 藉機攻擊
+
+      交戰雙方都在等對手鬆懈。貿然從敵人身邊經過，可能引發藉機攻擊。
+
+      _避免藉機攻擊。_ 執行撤離動作可以避免引發藉機攻擊。傳送不會引發藉機攻擊。被移動時若沒用到自己的移動力、動作、附贈動作或反應動作，也不會引發。例如被爆炸拋出敵人觸及範圍，或墜落時經過敵人身旁。
+
+      _進行藉機攻擊。_ 在你看得見的生物離開你的觸及範圍前一刻，你可用反應動作，以武器或徒手打擊對它進行一次近戰攻擊。
+
+      ### 騎乘戰鬥
+
+      願意讓人騎乘、體型至少比騎手大一級且身體構造合適的生物可擔任坐騎。
+
+      #### 騎上與離開坐騎
+
+      移動期間可騎上你 5 呎內的生物，或從坐騎上下來。每次花費等同速度一半（無條件捨去）的移動力。例如速度 30 呎，騎上馬要花 15 呎移動力。
+
+      #### 控制坐騎
+
+      只有受過載人訓練的坐騎能受你控制，例如馴養的馬與騾子。
+
+      **受控坐騎。** 騎上時，牠的先攻改為與你相同。牠在你的回合依指示移動，動作限疾走、撤離或閃避。騎上當回合就能移動與行動。
+
+      **獨立坐騎。** 願意讓你騎乘卻不聽指揮，保留原本的先攻順序，自行決定如何移動與行動。
+
+      #### 從坐騎上摔落
+
+      騎乘時若遇到以下任一情況，你須進行 DC 10 敏捷豁免。
+
+      - 某個效果即將迫使坐騎違背意願移動。
+      - 你或坐騎被擊倒而陷入倒地狀態。
+
+      失敗就從坐騎上摔落，在坐騎 5 呎內一處未被占據的空間倒地。
+
+      ### 水下戰鬥
+
+      #### 武器受阻
+
+      **近戰。** 沒有游泳速度的生物在水下用武器進行近戰攻擊時，攻擊檢定有劣勢，除非武器造成穿刺傷害。
+
+      **遠程。** 在水下用武器遠程攻擊，目標在常規射程內時攻擊檢定有劣勢，超過常規射程就自動失手。
+
+      #### 火焰抗性
+
+      水下的一切事物都對火焰傷害有抗性。
+    srd: |-
+      冒險者會遇到許多危險的怪物與邪惡的反派。在這些時刻，戰鬥往往一觸即發。
+
+      ### 戰鬥順序
+
+      典型的戰鬥遭遇裡，雙方交鋒，揮舞武器、佯攻、格擋、變換步法與施放法術，令人目不暇給。遊戲將戰鬥安排成輪與回合的循環。一輪代表遊戲世界中約 6 秒的時間。
+
+      在一輪中，每位戰鬥參與者各進行一個回合。回合順序在戰鬥開始時由所有人擲先攻決定。當所有人都進行過一個回合，若雙方都尚未敗北，戰鬥便繼續進入下一輪。
+
+      #### 戰鬥步驟
+
+      戰鬥依照下列步驟進行。
+
+      **1　確定位置。** DM 決定所有角色與怪物所在的位置。DM 依據冒險者的行進順序，或他們在房間等地點中自行描述的站位，推算出敵人位於哪個方向、距離多遠。
+
+      **2　擲先攻。** 所有參與這場戰鬥遭遇的人都擲先攻，決定戰鬥參與者的回合順序。
+
+      **3　輪流進行回合。** 每位戰鬥參與者按照先攻順序進行一個回合。當所有參與戰鬥的人都進行過一個回合，該輪就結束了。重複這個步驟，直到戰鬥停止。
+
+      #### 先攻
+
+      先攻決定戰鬥中的回合順序。戰鬥開始時，每位參與者都擲先攻，也就是進行一次敏捷檢定，決定自己在先攻順序中的位置。DM 代怪物擲骰。對於一群完全相同的生物，DM 只擲一次骰，因此這群生物的每個成員都有相同的先攻。
+
+      **突襲。** 若戰鬥參與者在戰鬥開始時遭到突襲，該參與者的先攻擲骰具有劣勢。例如，若伏擊者隱匿行蹤，趁敵人還沒察覺戰鬥即將開始時出手，該敵人就會遭到突襲。
+
+      **先攻順序。** 戰鬥參與者的檢定總值稱為先攻點數，簡稱先攻。DM 按先攻從高到低排列戰鬥參與者，這就是他們在每輪中的行動順序。每一輪的先攻順序都相同。
+
+      **平手。** 若有多隻怪物先攻相同，彼此的順序由 DM 決定。若有多名角色先攻相同，則由玩家決定。若是怪物與玩家角色平手，順序由 DM 決定。
+
+      #### 你的回合
+
+      在自己的回合中，你可以移動至多等同於你速度的距離，並執行一個動作。由你決定先移動還是先執行動作。
+
+      你能執行的主要動作列在「遊戲玩法」前文的「動作」中。角色的特性與怪物的數據塊也會提供動作選項。移動規則見「遊戲玩法」後文的「移動與位置」。
+
+      **溝通。** 在你的回合中，你可以用自己能做到的方式，透過簡短話語與手勢進行溝通。這麼做既不消耗你的動作，也不消耗你的移動力。
+
+      較長的溝通，例如詳細解釋某件事，或嘗試說服一名敵人，需要一個動作。影響動作是你嘗試影響怪物的主要方式。
+
+      **與事物互動。** 在你移動或執行動作期間，你可以免費與一件物體或環境中的一項設施互動。例如，你可以在大步走向敵人的途中打開一扇門。
+
+      若想與第二件物體互動，你需要執行使用動作。有些魔法物品與其他特殊物體每次使用都需要一個動作，詳見各自的說明。
+
+      當上述任何一項活動需要格外小心，或遇上不尋常的阻礙時，DM 可能要求你花費一個動作。例如，DM 可能會要求你執行使用動作，才能打開卡住的門，或轉動曲柄放下吊橋。
+
+      > **使用方格地圖遊玩**
+      >
+      > 若你使用方格地圖與模型或其他標記遊玩，請遵循下列規則。
+      >
+      > _方格。_ 每格代表 5 呎。
+      >
+      > _速度。_ 在方格地圖上，以 5 呎為一段使用你的速度，逐格移動，無需逐呎計算。你可以將速度除以 5，換算成格數。例如，30 呎的速度換算成 6 格。若你經常使用方格地圖，可以考慮把換算成格數的速度寫在角色卡上。
+      >
+      > _進入方格。_ 要進入一格，你剩餘的移動力必須足以支付進入該格的消耗。進入與你的空間相鄰（上下左右或斜向相鄰）且未被占據的一格，消耗 1 格移動力。進入一格困難地形消耗 2 格移動力。其他效果可能讓進入某格的消耗更高。
+      >
+      > _轉角。_ 斜向移動時，不能跨越牆壁、大樹或其他填滿所在空間的地形要素的邊角。
+      >
+      > _距離。_ 要判斷方格地圖上兩個事物之間的距離，不論是生物或物體，都從與其中一方相鄰的一格開始數，數到另一方所在的空間為止。沿最短路徑計算。
+
+      _在回合中什麼也不做。_ 在自己的回合中，你可以放棄移動、放棄執行動作，或乾脆什麼都不做。若你無法決定要做什麼，可以考慮執行偏重防禦的閃避動作，或執行準備動作來延後行動。
+
+      #### 結束戰鬥
+
+      當任一方敗北時，戰鬥便告結束。敗北可能表示生物已被殺死、擊昏、投降或逃跑。若雙方同意停戰，戰鬥也能結束。
+
+      ### 移動與位置
+
+      在自己的回合中，你可以移動等同於你速度的距離，或移動更短的距離。你也可以決定不移動。
+
+      你的移動可以包含攀爬、匍匐、跳躍與游泳（各項說明見「規則詞彙表」）。這些不同的移動方式可以和一般移動搭配使用，也可以用來完成整段移動。
+
+      不論你如何運用速度移動，都要從速度中扣除每一段移動的距離，直到移動力用完或你結束移動為止，以先發生者為準。
+
+      角色的速度在創建角色時決定。怪物的速度註明在它的數據塊中。關於速度，以及攀爬速度、飛行速度或游泳速度等特殊速度的更多資訊，見「規則詞彙表」。
+
+      #### 困難地形
+
+      困難地形經常使戰鬥參與者放慢腳步。低矮的家具、碎石、林下灌木叢、陡峭的樓梯、積雪與淺沼澤都是困難地形的例子。
+
+      在困難地形中每移動 1 呎，要額外花費 1 呎移動力，即使同一個空間中有多種事物都算作困難地形，也是一樣。
+
+      #### 分段移動
+
+      你可以將移動分段，在同一回合中執行的任何動作、附贈動作或反應動作前後各用部分移動力。例如，若你的速度為 30 呎，你可以先移動 10 呎，執行一個動作，然後再移動 20 呎。
+
+      #### 主動倒地
+
+      在自己的回合中，你可以讓自己陷入倒地狀態（見「規則詞彙表」），無需花費動作或移動力，但若你的速度為 0，便無法這麼做。
+
+      #### 生物體型
+
+      每個生物都屬於一種體型類別，決定了這個生物在地圖上占據的正方形空間有多寬，詳見「生物體型與空間」表。表中將體型從最小（微型）到最大（超巨型）依序列出。生物的空間是它在戰鬥中能有效控制的區域，也是它為了有效作戰所需的區域。
+
+      角色的體型取決於種族，怪物的體型則註明在它的數據塊中。
+
+      **生物體型與空間**
+
+      | 體型 | 空間（呎） | 空間（格） |
+      | --- | --- | --- |
+      | 微型 | 2½ × 2½ 呎 | 每格 4 個生物 |
+      | 小型 | 5 × 5 呎 | 1 格 |
+      | 中型 | 5 × 5 呎 | 1 格 |
+      | 大型 | 10 × 10 呎 | 4 格（2 × 2） |
+      | 巨型 | 15 × 15 呎 | 9 格（3 × 3） |
+      | 超巨型 | 20 × 20 呎 | 16 格（4 × 4） |
+
+      #### 在其他生物周圍移動
+
+      移動期間，你可以穿過盟友、處於失能狀態（見「規則詞彙表」）的生物、微型生物，或體型比你大兩級或小兩級的生物所在的空間。
+
+      其他生物所在的空間對你而言是困難地形，除非該生物是微型生物或你的盟友。
+
+      你不能自願在另一個生物占據的空間內結束移動。若你因某種原因在與另一個生物共處的空間內結束回合，就會陷入倒地狀態（見「規則詞彙表」），除非你是微型生物或體型比對方更大。
+
+      ### 進行攻擊
+
+      當你執行攻擊動作時，你會進行一次攻擊。有些其他動作、附贈動作與反應動作也能讓你進行攻擊。無論你是揮動近戰武器、用遠程武器射擊，還是因法術效果而進行攻擊檢定，攻擊都遵循下列流程。
+
+      **1　選擇目標。** 從你的攻擊範圍內選擇一個目標，可以是生物、物體或某個位置。
+
+      **2　決定調整值。** DM 決定目標是否具有掩蔽（見下一節），以及你對該目標是否具有優勢或劣勢。此外，法術、特殊能力與其他效果可能讓你的攻擊檢定受到減值或獲得加值。
+
+      **3　結算攻擊。** 如「遊戲玩法」前文所詳述，進行攻擊檢定。命中時，除非該次攻擊的規則另有說明，否則你要進行傷害擲骰。有些攻擊除了造成傷害之外也會產生特殊效果，或以特殊效果取代傷害。
+
+      > **看不見的攻擊者與目標**
+      >
+      > 當你對看不見的目標進行攻擊檢定時，該檢定具有劣勢。無論你是在猜測目標的位置，還是以一個你聽得見卻看不見的生物為目標，都是如此。若目標不在你指定的位置，你就會失手。
+      >
+      > 當一個生物看不見你時，你對它的攻擊檢定具有優勢。
+      >
+      > 若你進行攻擊檢定時正躲藏著，當攻擊命中或失手時，你就會暴露自己的位置。
+
+      ### 掩蔽
+
+      牆壁、樹木、生物與其他障礙物能提供掩蔽，讓目標更難受到傷害。如「掩蔽」表所詳述，掩蔽分為三種程度，每種都為目標提供不同的好處。
+
+      只有當攻擊或其他效果源自掩蔽物的另一側時，目標才能受益於掩蔽。若目標位於多個掩蔽來源後方，只套用保護程度最高的掩蔽，各種掩蔽程度不會相加。例如，若目標位於提供半掩蔽的生物與提供四分之三掩蔽的樹幹後方，目標具有四分之三掩蔽。
+
+      **掩蔽**
+
+      | 程度 | 目標獲得的好處 | 提供掩蔽的事物 |
+      | --- | --- | --- |
+      | 半掩蔽 | AC 與敏捷豁免獲得 +2 加值 | 另一個生物，或遮住目標至少一半的物體 |
+      | 四分之三掩蔽 | AC 與敏捷豁免獲得 +5 加值 | 遮住目標至少四分之三的物體 |
+      | 全掩蔽 | 無法被直接指定為目標 | 完全遮住目標的物體 |
+
+      ### 遠程攻擊
+
+      進行遠程攻擊時，你會拉弓射箭、擲出斧頭，或以其他方式發射投射物，打擊遠處的敵人。許多法術也涉及進行遠程攻擊。
+
+      #### 射程
+
+      你只能對指定射程內的目標進行遠程攻擊。若某次遠程攻擊只有一個射程，例如以法術進行的攻擊，你就不能攻擊超出該射程的目標。
+
+      有些遠程攻擊有兩個射程，例如以長弓進行的攻擊。較小的數字代表常規射程，較大的數字代表最大射程。當目標超出常規射程時，你的攻擊檢定具有劣勢。你無法攻擊超出最大射程的目標。
+
+      #### 近身戰鬥中的遠程攻擊
+
+      當敵人就在身邊時，進行遠程攻擊更難瞄準。當你使用武器、法術或其他方式進行遠程攻擊檢定時，若距離你 5 呎內有能看見你且未處於失能狀態（見「規則詞彙表」）的敵人，你的這次檢定就具有劣勢。
+
+      ### 近戰攻擊
+
+      近戰攻擊讓你能攻擊觸及範圍內的目標。近戰攻擊通常使用手持武器或徒手打擊。許多怪物使用利爪、牙齒或其他身體部位進行近戰攻擊。少數法術也涉及近戰攻擊。
+
+      #### 觸及
+
+      生物的觸及為 5 呎，因此進行近戰攻擊時可以攻擊 5 呎內的目標。有些生物的近戰攻擊觸及超過 5 呎，會在其說明中註明。
+
+      #### 藉機攻擊
+
+      戰鬥參與者隨時留意敵人放鬆戒備的時機。若你漫不經心地從敵人身旁經過，就會引發藉機攻擊，讓自己陷入危險。
+
+      _避免藉機攻擊。_ 你可以執行撤離動作來避免引發藉機攻擊。當你傳送，或在沒有使用自己的移動力、動作、附贈動作或反應動作的情況下被移動時，也不會引發藉機攻擊。例如，若爆炸將你拋出敵人的觸及範圍，或是你從敵人身旁墜落經過，都不會引發藉機攻擊。
+
+      _進行藉機攻擊。_ 當你看得見的生物離開你的觸及範圍時，你可以進行一次藉機攻擊。要進行這次攻擊，你要用一個反應動作，以武器或徒手打擊對該生物進行一次近戰攻擊。攻擊就發生在該生物離開你的觸及範圍前的一刻。
+
+      ### 騎乘戰鬥
+
+      若生物出於自願，體型至少比騎手大一級，且身體構造合適，就可以依照下列規則擔任坐騎。
+
+      #### 騎上與離開坐騎
+
+      移動期間，你可以騎上距離你 5 呎內的生物，或從坐騎上下來。這麼做需要花費等同於你速度一半（無條件捨去）的移動力。例如，若你的速度為 30 呎，就要花費 15 呎移動力來騎上一匹馬。
+
+      #### 控制坐騎
+
+      坐騎必須受過訓練、能接受騎手騎乘，你才能控制牠。馴養的馬、騾子與類似生物都受過這類訓練。
+
+      當你騎上受控坐騎時，牠的先攻會變得與你相同。牠在你的回合中按照你的指示移動，而且在該回合中只有三種動作可選，分別是疾走、撤離與閃避。即使在你騎上牠的那個回合，受控坐騎也能移動與行動。
+
+      獨立坐騎雖然讓你騎乘，卻不聽你指揮。牠保留自己在先攻順序中的位置，並且隨自己的意思移動與行動。
+
+      #### 從坐騎上摔落
+
+      騎乘期間，若某項效果即將迫使坐騎違背自身意願移動，你必須通過一次 DC 10 敏捷豁免，否則會從坐騎上摔落，落在距離坐騎 5 呎內一處未被占據的空間，並陷入倒地狀態（見「規則詞彙表」）。
+
+      騎乘期間，若你或坐騎被擊倒而陷入倒地狀態，你也必須進行相同的豁免。
+
+      ### 水下戰鬥
+
+      水下戰鬥遵循下列規則。
+
+      #### 武器受阻
+
+      在水下用武器進行近戰攻擊檢定時，沒有游泳速度的生物在攻擊檢定上具有劣勢，除非該武器造成穿刺傷害。
+
+      在水下用武器進行遠程攻擊檢定時，若目標超出武器的常規射程就自動失手，若目標在常規射程內則攻擊檢定具有劣勢。
+
+      #### 火焰抗性
+
+      水下的任何事物都對火焰傷害具有抗性（詳見「傷害與治療」）。
+    en: |-
+      Adventurers encounter many dangerous monsters and nefarious villains. In those moments, combat often breaks out.
+
+      ### The Order of Combat
+
+      A typical combat encounter is a clash between two sides: a flurry of weapon swings, feints, parries, footwork, and spellcasting. The game organizes combat into a cycle of rounds and turns. A round represents about 6 seconds in the game world.
+
+      During a round, each participant in a battle takes a turn. The order of turns is determined at the beginning of combat when everyone rolls Initiative. Once everyone has taken a turn, the fight continues to the next round if neither side is defeated.
+
+      #### Combat Step by Step
+
+      Combat unfolds in these steps:
+
+      **1: Establish Positions.** The Game Master determines where all the characters and monsters are located. Given the adventurers' marching order or their stated positions in the room or other location, the GM figures out where the adversaries are—how far away and in what direction.
+
+      **2: Roll Initiative.** Everyone involved in the combat encounter rolls Initiative, determining the order of combatants' turns.
+
+      **3: Take Turns.** Each participant in the battle takes a turn in Initiative order. When everyone involved in the combat has had a turn, the round ends. Repeat this step until the fighting stops.
+
+      #### Initiative
+
+      Initiative determines the order of turns during combat. When combat starts, every participant rolls Initiative; they make a Dexterity check that determines their place in the Initiative order. The GM rolls for monsters. For a group of identical creatures, the GM makes a single roll, so each member of the group has the same Initiative.
+
+      **Surprise.** If a combatant is surprised by combat starting, that combatant has Disadvantage on their Initiative roll. For example, if an ambusher starts combat while hidden from a foe who is unaware that combat is starting, that foe is surprised.
+
+      **Initiative Order.** A combatant's check total is called their Initiative count, or Initiative for short. The GM ranks the combatants, from highest to lowest Initiative. This is the order in which they act during each round. The Initiative order remains the same from round to round.
+
+      **Ties.** If a tie occurs, the GM decides the order among tied monsters, and the players decide the order among tied characters. The GM decides the order if the tie is between a monster and a player character.
+
+      #### Your Turn
+
+      On your turn, you can move a distance up to your Speed and take one action. You decide whether to move first or take your action first.
+
+      The main actions you can take are listed in "Actions" earlier in "Playing the Game." A character's features and a monster's stat block also provide action options. "Movement and Position" later in "Playing the Game" gives the rules for movement.
+
+      **Communicating.** You can communicate however you are able—through brief utterances and gestures—as you take your turn. Doing so uses neither your action nor your move.
+
+      Extended communication, such as a detailed explanation of something or an attempt to persuade a foe, requires an action. The Influence action is the main way you try to influence a monster.
+
+      **Interacting with Things.** You can interact with one object or feature of the environment for free, during either your move or action. For example, you could open a door during your move as you stride toward a foe.
+
+      If you want to interact with a second object, you need to take the Utilize action. Some magic items and other special objects always require an action to use, as stated in their descriptions.
+
+      The GM might require you to use an action for any of these activities when it needs special care or when it presents an unusual obstacle. For instance, the GM might require you to take the Utilize action to open a stuck door or turn a crank to lower a drawbridge.
+
+      > **Playing on a Grid**
+      >
+      > If you play using a square grid and miniatures or other tokens, follow these rules.
+      >
+      > _Squares._ Each square represents 5 feet.
+      >
+      > _Speed._ Rather than moving foot by foot, move square by square on the grid, using your Speed in 5-foot segments. You can translate your Speed into squares by dividing it by 5. For example, a Speed of 30 feet translates into 6 squares. If you use a grid often, consider writing your Speed in squares on your character sheet.
+      >
+      > _Entering a Square._ To enter a square, you must have enough movement left to pay for entering. It costs 1 square of movement to enter an unoccupied square that's adjacent to your space (orthogonally or diagonally adjacent). A square of Difficult Terrain costs 2 squares to enter. Other effects might make a square cost even more.
+      >
+      > _Corners._ Diagonal movement can't cross the corner of a wall, a large tree, or another terrain feature that fills its space.
+      >
+      > _Ranges._ To determine the range on a grid between two things—whether creatures or objects—count squares from a square adjacent to one of them and stop counting in the space of the other one. Count by the shortest route.
+
+      _Doing Nothing on Your Turn._ You can forgo moving, taking an action, or doing anything at all on your turn. If you can't decide what to do, consider taking the defensive Dodge action or the Ready action to delay acting.
+
+      #### Ending Combat
+
+      Combat ends when one side or the other is defeated, which can mean the creatures are killed or knocked out or have surrendered or fled. Combat can also end when both sides agree to end it.
+
+      ### Movement and Position
+
+      On your turn, you can move a distance equal to your Speed or less. Or you can decide not to move.
+
+      Your movement can include climbing, crawling, jumping, and swimming (each explained in "Rules Glossary"). These different modes of movement can be combined with your regular movement, or they can constitute your entire move.
+
+      However you're moving with your Speed, you deduct the distance of each part of your move from it until it is used up or until you are done moving, whichever comes first.
+
+      A character's Speed is determined during character creation. A monster's Speed is noted in the monster's stat block. See "Rules Glossary" for more about Speed as well as about special speeds, such as a Climb Speed, Fly Speed, or Swim Speed.
+
+      #### Difficult Terrain
+
+      Combatants are often slowed down by Difficult Terrain. Low furniture, rubble, undergrowth, steep stairs, snow, and shallow bogs are examples of Difficult Terrain.
+
+      Every foot of movement in Difficult Terrain costs 1 extra foot, even if multiple things in a space count as Difficult Terrain.
+
+      #### Breaking Up Your Move
+
+      You can break up your move, using some of its movement before and after any action, Bonus Action, or Reaction you take on the same turn. For example, if you have a Speed of 30 feet, you could go 10 feet, take an action, and then go 20 feet.
+
+      #### Dropping Prone
+
+      On your turn, you can give yourself the Prone condition (see "Rules Glossary") without using an action or any of your Speed, but you can't do so if your Speed is 0.
+
+      #### Creature Size
+
+      A creature belongs to a size category, which determines the width of the square space the creature occupies on a map, as shown on the Creature Size and Space table. That table lists the sizes from smallest (Tiny) to largest (Gargantuan). A creature's space is the area that it effectively controls in combat and the area it needs to fight effectively.
+
+      A character's size is determined by species, and a monster's size is specified in the monster's stat block.
+
+      **Creature Size and Space**
+
+      | Size | Space (Feet) | Space (Squares) |
+      | --- | --- | --- |
+      | Tiny | 2½ by 2½ feet | 4 per square |
+      | Small | 5 by 5 feet | 1 square |
+      | Medium | 5 by 5 feet | 1 square |
+      | Large | 10 by 10 feet | 4 squares (2 by 2) |
+      | Huge | 15 by 15 feet | 9 squares (3 by 3) |
+      | Gargantuan | 20 by 20 feet | 16 squares (4 by 4) |
+
+      #### Moving around Other Creatures
+
+      During your move, you can pass through the space of an ally, a creature that has the Incapacitated condition (see "Rules Glossary"), a Tiny creature, or a creature that is two sizes larger or smaller than you.
+
+      Another creature's space is Difficult Terrain for you unless that creature is Tiny or your ally.
+
+      You can't willingly end a move in a space occupied by another creature. If you somehow end a turn in a space with another creature, you have the Prone condition (see "Rules Glossary") unless you are Tiny or are of a larger size than the other creature.
+
+      ### Making an Attack
+
+      When you take the Attack action, you make an attack. Some other actions, Bonus Actions, and Reactions also let you make an attack. Whether you strike with a Melee weapon, fire a Ranged weapon, or make an attack roll as part of a spell, an attack has the following structure:
+
+      **1: Choose a Target.** Pick a target within your attack's range: a creature, an object, or a location.
+
+      **2: Determine Modifiers.** The GM determines whether the target has Cover (see the next section) and whether you have Advantage or Disadvantage against the target. In addition, spells, special abilities, and other effects can apply penalties or bonuses to your attack roll.
+
+      **3: Resolve the Attack.** Make the attack roll, as detailed earlier in "Playing the Game." On a hit, you roll damage unless the particular attack has rules that specify otherwise. Some attacks cause special effects in addition to or instead of damage.
+
+      > **Unseen Attackers and Targets**
+      >
+      > When you make an attack roll against a target you can't see, you have Disadvantage on the roll. This is true whether you're guessing the target's location or targeting a creature you can hear but not see. If the target isn't in the location you targeted, you miss.
+      >
+      > When a creature can't see you, you have Advantage on attack rolls against it.
+      >
+      > If you are hidden when you make an attack roll, you give away your location when the attack hits or misses.
+
+      ### Cover
+
+      Walls, trees, creatures, and other obstacles can provide cover, making a target more difficult to harm. As detailed in the Cover table, there are three degrees of cover, each of which gives a different benefit to a target.
+
+      A target can benefit from cover only when an attack or other effect originates on the opposite side of the cover. If a target is behind multiple sources of cover, only the most protective degree of cover applies; the degrees aren't added together. For example, if a target is behind a creature that gives Half Cover and a tree trunk that gives Three-Quarters Cover, the target has Three-Quarters Cover.
+
+      **Cover**
+
+      | Degree | Benefit to Target | Offered By … |
+      | --- | --- | --- |
+      | Half | +2 bonus to AC and Dexterity saving throws | Another creature or an object that covers at least half of the target |
+      | Three-Quarters | +5 bonus to AC and Dexterity saving throws | An object that covers at least three-quarters of the target |
+      | Total | Can't be targeted directly | An object that covers the whole target |
+
+      ### Ranged Attacks
+
+      When you make a ranged attack, you fire a bow, hurl an axe, or otherwise send projectiles to strike a foe at a distance. Many spells also involve making a ranged attack.
+
+      #### Range
+
+      You can make ranged attacks only against targets within a specified range. If a ranged attack, such as one made with a spell, has a single range, you can't attack a target beyond this range.
+
+      Some ranged attacks, such as those made with a Longbow, have two ranges. The smaller number is the normal range, and the larger number is the long range. Your attack roll has Disadvantage when your target is beyond normal range, and you can't attack a target beyond long range.
+
+      #### Ranged Attacks in Close Combat
+
+      Aiming a ranged attack is more difficult when a foe is next to you. When you make a ranged attack roll with a weapon, a spell, or some other means, you have Disadvantage on the roll if you are within 5 feet of an enemy who can see you and doesn't have the Incapacitated condition (see "Rules Glossary").
+
+      ### Melee Attacks
+
+      A melee attack allows you to attack a target within your reach. A melee attack typically uses a handheld weapon or an Unarmed Strike. Many monsters make melee attacks with claws, teeth, or other body parts. A few spells also involve melee attacks.
+
+      #### Reach
+
+      A creature has a 5-foot reach and can thus attack targets within 5 feet when making a melee attack. Certain creatures have melee attacks with a reach greater than 5 feet, as noted in their descriptions.
+
+      #### Opportunity Attacks
+
+      Combatants watch for enemies to drop their guard. If you move heedlessly past your foes, you put yourself in danger by provoking an Opportunity Attack.
+
+      _Avoiding Opportunity Attacks._ You can avoid provoking an Opportunity Attack by taking the Disengage action. You also don't provoke an Opportunity Attack when you Teleport or when you are moved without using your movement, action, Bonus Action, or Reaction. For example, you don't provoke an Opportunity Attack if an explosion hurls you out of a foe's reach or if you fall past an enemy.
+
+      _Making an Opportunity Attack._ You can make an Opportunity Attack when a creature that you can see leaves your reach. To make the attack, take a Reaction to make one melee attack with a weapon or an Unarmed Strike against that creature. The attack occurs right before it leaves your reach.
+
+      ### Mounted Combat
+
+      A willing creature that is at least one size larger than a rider and that has an appropriate anatomy can serve as a mount, using the following rules.
+
+      #### Mounting and Dismounting
+
+      During your move, you can mount a creature that is within 5 feet of you or dismount. Doing so costs an amount of movement equal to half your Speed (round down). For example, if your Speed is 30 feet, you spend 15 feet of movement to mount a horse.
+
+      #### Controlling a Mount
+
+      You can control a mount only if it has been trained to accept a rider. Domesticated horses, mules, and similar creatures have such training.
+
+      The Initiative of a controlled mount changes to match yours when you mount it. It moves on your turn as you direct it, and it has only three action options during that turn: Dash, Disengage, and Dodge. A controlled mount can move and act even on the turn that you mount it.
+
+      In contrast, an independent mount—one that lets you ride but ignores your control—retains its place in the Initiative order and moves and acts as it likes.
+
+      #### Falling Off
+
+      If an effect is about to move your mount against its will while you're on it, you must succeed on a DC 10 Dexterity saving throw or fall off, landing with the Prone condition (see "Rules Glossary") in an unoccupied space within 5 feet of the mount.
+
+      While mounted, you must make the same save if you're knocked Prone or the mount is.
+
+      ### Underwater Combat
+
+      A fight underwater follows these rules.
+
+      #### Impeded Weapons
+
+      When making a melee attack roll with a weapon underwater, a creature that lacks a Swim Speed has Disadvantage on the attack roll unless the weapon deals Piercing damage.
+
+      A ranged attack roll with a weapon underwater automatically misses a target beyond the weapon's normal range, and the attack roll has Disadvantage against a target within normal range.
+
+      #### Fire Resistance
+
+      Anything underwater has Resistance to Fire damage (explained in "Damage and Healing").
+    related:
+      - glossary:attack
+      - glossary:opportunity-attacks
+      - glossary:grappling
+      - glossary:cover
+  - id: damage-and-healing
+    name: 傷害與治療
+    nameEn: Damage and Healing
+    site: |-
+      冒險者經常面臨受傷與死亡的威脅。
+
+      ### 生命值
+
+      生命值代表耐受力與求生意志，越多就越難殺死。未受傷時的生命值是上限，目前生命值介於 0 與上限之間。
+
+      受到傷害時，從生命值扣除傷害。降至 0 前，失去生命值不影響你的能力。
+
+      剩餘生命值不超過上限的一半時，視為受創。受創本身沒有效果，但可能觸發其他效果。
+
+      > **休息**
+      >
+      > 冒險者也需要休息。任何生物都能在一天當中短休，每次 1 小時，並以 8 小時的長休結束一天。恢復生命值是主要好處之一，詳見「規則詞彙表」。
+
+      ### 傷害擲骰
+
+      依武器、法術或怪物能力說明擲傷害骰，加上調整值後對目標造成傷害。減值最多使傷害降至 0，不會變成負數。
+
+      - **武器**　傷害擲骰加上攻擊檢定所用的屬性調整值。傷害骰見「裝備」。
+      - **法術**　依「法術」中各法術的說明，決定傷害骰與適用的調整值。
+      - **固定傷害**　若傷害無須擲骰，例如吹箭筒，除非另有規定，否則不加屬性調整值。
+
+      ### 重擊
+
+      重擊時，將這次攻擊的所有傷害骰各擲兩次，加總後照常加上調整值。盜賊偷襲等額外傷害骰也各擲兩次。
+
+      例如匕首重擊，傷害由 1d4 改為 2d4，再加相關屬性調整值。
+
+      ### 豁免與傷害
+
+      #### 對多個目標造成傷害
+
+      同一傷害效果若迫使兩個以上目標同時豁免，所有目標共用一次傷害擲骰。例如法師施放火球術，爆炸範圍內所有生物共用一次傷害擲骰的結果。
+
+      #### 一半傷害
+
+      許多效果會在豁免成功時讓傷害減半。以豁免失敗時原應承受的傷害除以二，無條件捨去。
+
+      ### 傷害類型
+
+      每次傷害都有類型，例如火焰或揮砍。類型本身沒有附帶規則，但會影響抗性等規則。完整列表見「規則詞彙表」。
+
+      ### 抗性與易傷
+
+      生物或物體可能對特定傷害類型有抗性或易傷。
+
+      - **抗性**　該類傷害減半，無條件捨去。例如有冷凍抗性，冷凍傷害就減半。
+      - **易傷**　該類傷害加倍。例如有火焰易傷，火焰傷害就加倍。
+
+      #### 不會疊加
+
+      對同一類傷害，抗性與易傷各只算一次。例如同時對黯蝕傷害與所有傷害有抗性，黯蝕傷害也只減半一次。
+
+      #### 套用順序
+
+      調整傷害時，先套用加值、減值或倍率等調整，再套用抗性，最後套用易傷。
+
+      例如某生物受到 28 點火焰傷害。魔法靈光先讓所有傷害減少 5 點，剩 23 點。接著套用對所有傷害的抗性，減半並捨去小數後剩 11 點。最後套用火焰易傷，加倍為 22 點。
+
+      ### 免疫
+
+      生物或物體對某類傷害免疫，就不受該類傷害。對某個狀態免疫，就不受該狀態影響。
+
+      ### 治療
+
+      療傷術、治療藥水等魔法，以及短休與長休都能恢復生命值。
+
+      > **擊昏生物**
+      >
+      > 近戰攻擊即將使生物的生命值降至 0 時，可改為降至 1 並使其昏迷。目標立即開始短休，短休結束時醒來。
+      >
+      > 若目標恢復任何生命值，或有人花一個動作急救並通過 DC 10 感知（醫藥）檢定，目標就提前醒來。
+
+      將治療量加到目前生命值，超過上限的部分失去。例如目前有 14 點生命值、上限為 20 點，接受 8 點治療只能恢復 6 點。
+
+      ### 生命值降至 0
+
+      生物的生命值降至 0 時，會立即死亡或陷入昏迷。
+
+      #### 立即死亡
+
+      _怪物死亡。_ 怪物的生命值降至 0 就死亡。DM 可對個別怪物改用角色規則。
+
+      _生命值上限為 0。_ 某些效果會汲取生命能量，使生命值上限降低。上限降至 0 時，生物死亡。
+
+      _巨額傷害。_ 傷害使角色生命值降至 0 後，若剩餘傷害等於或超過生命值上限，角色就會死亡。
+
+      例如生命值上限 12、目前 6 點，受到 18 點傷害。生命值歸零後還剩 12 點傷害，正好等於上限，角色死亡。
+
+      #### 角色身亡
+
+      其他人或許能用死者復活等魔法讓角色復活。你也可與 DM 討論創建新角色加入隊伍。死亡規則見「規則詞彙表」。
+
+      #### 陷入昏迷
+
+      生命值降至 0 且未立即死亡時，你會昏迷直到恢復任何生命值，並須依下列規則進行死亡豁免。
+
+      #### 死亡豁免
+
+      自己的回合開始時，若生命值為 0 且傷勢尚未穩定，就必須進行死亡豁免。這次豁免不靠任何屬性值，你能否抓住一線生機，全憑命運。
+
+      _三次成功或失敗。_ 擲 1d20，結果達 10 就成功，低於 10 則失敗。單次成敗本身沒有效果。累計三次成功就傷勢穩定，三次失敗就死亡。
+
+      成功與失敗分開記錄，無須連續，直到其中一項累計三次。恢復任何生命值或傷勢穩定時，兩項次數都歸零。
+
+      **擲出 1 或 20。** 死亡豁免的 d20 擲出 1 記兩次失敗，擲出 20 就恢復 1 點生命值。
+
+      **生命值為 0 時受到傷害。** 受到任何傷害，死亡豁免記一次失敗。若傷害來自重擊，改記兩次失敗。若傷害等於或超過生命值上限，你就會死亡。
+
+      #### 穩定角色的傷勢
+
+      對生命值為 0 的生物執行協助動作，通過 DC 10 感知（醫藥）檢定就能穩定其傷勢。
+
+      傷勢穩定時，即使生命值為 0 也無須死亡豁免，但仍昏迷。若受到傷害，傷勢不再穩定，須重新進行死亡豁免。傷勢穩定且未受治療的生物在 1d4 小時後恢復 1 點生命值。
+
+      ### 臨時生命值
+
+      某些法術與效果會給予臨時生命值，作為承受傷害的緩衝。
+
+      #### 先失去臨時生命值
+
+      受到傷害時，先扣臨時生命值，再從生命值扣除剩餘傷害。例如有 5 點臨時生命值時受到 7 點傷害，先扣完臨時生命值，再失去 2 點生命值。
+
+      #### 持續時間
+
+      臨時生命值持續到耗盡或完成長休。
+
+      #### 不會疊加
+
+      再次獲得臨時生命值時，自選保留原有點數或改用新點數。例如已有 10 點，又因法術獲得 12 點，只能選 10 或 12 點，不能合計為 22 點。
+
+      #### 臨時生命值不算生命值或治療
+
+      臨時生命值與生命值分開計算，即使滿血也能獲得。治療無法恢復臨時生命值，獲得臨時生命值也不算治療。
+
+      生命值為 0 時，獲得臨時生命值無法讓你恢復意識，只有真正的治療才能救你。
+    srd: |-
+      冒險者經常面臨受傷與死亡的威脅，詳見下列規則。
+
+      ### 生命值
+
+      生命值代表耐受力與求生意志。生命值越多的生物越難殺死。你的生命值上限是你未受傷時所擁有的生命值。你目前的生命值可以是 0 到該上限之間的任一數值，最低為 0。
+
+      每當你受到傷害，就從生命值中扣除該傷害。在你的生命值降到 0 之前，失去生命值不會影響你的能力。
+
+      若你剩下的生命值不超過生命值上限的一半，就視為受創。受創本身沒有遊戲效果，但可能會觸發其他遊戲效果。
+
+      > **休息**
+      >
+      > 冒險者沒辦法一天到晚都在冒險。他們也需要休息。任何生物都可以在一天當中進行每次一小時的短休，並以 8 小時的長休結束這一天。恢復生命值是休息的主要好處之一。短休與長休的規則見「規則詞彙表」。
+
+      ### 傷害擲骰
+
+      每種武器、法術及能造成傷害的怪物能力都會指明其造成的傷害。你擲出傷害骰，加上所有調整值，再對目標造成該傷害。若傷害有減值，可能造成 0 點傷害，但不會造成負數傷害。
+
+      使用武器攻擊時，你會將屬性調整值加到傷害擲骰上，使用的調整值與攻擊檢定相同。法術會告訴你擲哪些骰子來決定傷害，以及是否要加上任何調整值。除非規則另有說明，否則對於不擲骰的固定傷害，例如吹箭筒的傷害，你不會加上自己的屬性調整值。武器的傷害骰見「裝備」，法術的傷害骰見「法術」。
+
+      ### 重擊
+
+      造成重擊時，你會造成額外傷害。將該次攻擊的傷害骰擲兩次，把結果相加，再照常加上所有相關的調整值。例如，若你以匕首造成重擊，便將傷害骰由 1d4 改為 2d4，並加上你的相關屬性調整值。若攻擊還涉及其他傷害骰，例如來自盜賊偷襲特性的傷害骰，那些骰子也要擲兩次。
+
+      ### 豁免與傷害
+
+      若傷害取決於豁免結果，請依下列規則處理。
+
+      #### 對多個目標造成傷害
+
+      若你造成的傷害效果迫使兩個或更多目標同時進行豁免，所有目標共用一次傷害擲骰的結果。例如，法師施放火球術時，所有被爆炸波及的生物共用一次法術傷害擲骰的結果。
+
+      #### 一半傷害
+
+      許多涉及豁免的效果在目標豁免成功時，會對該目標造成一半傷害（無條件捨去）。減半後的傷害等於豁免失敗時原本會造成的傷害的一半。
+
+      ### 傷害類型
+
+      每次傷害都有一種類型，例如火焰或揮砍。「規則詞彙表」列出了各種傷害類型。傷害類型本身沒有規則，但抗性等其他規則會用到傷害類型。
+
+      ### 抗性與易傷
+
+      有些生物與物體對特定傷害類型具有抗性或易傷。若你對某種傷害類型具有抗性，該類型對你造成的傷害減半（無條件捨去）。若你對某種傷害類型具有易傷，該類型對你造成的傷害加倍。例如，若你對冷凍傷害具有抗性，你受到的冷凍傷害減半。若你對火焰傷害具有易傷，你受到的火焰傷害加倍。
+
+      #### 不會疊加
+
+      對同一傷害類型具有多項抗性或易傷時，抗性與易傷各只算一次。例如，若你對黯蝕傷害具有抗性，同時又對所有傷害具有抗性，你受到的黯蝕傷害會減半。
+
+      #### 套用順序
+
+      調整傷害時，先套用加值、減值或倍率等調整，再套用抗性，最後套用易傷。
+
+      例如，某個生物對所有傷害具有抗性，對火焰傷害具有易傷，並且位於一個能將所有傷害降低 5 點的魔法靈光內。若它受到 28 點火焰傷害，先將傷害減少 5 點（變為 23 點），接著因生物的抗性減半（無條件捨去後為 11 點），再因它的易傷加倍（變為 22 點）。
+
+      ### 免疫
+
+      有些生物與物體對特定傷害類型與狀態免疫。對某種傷害類型免疫，表示你不會受到該類型的傷害。對某個狀態免疫，表示你不受該狀態影響。
+
+      ### 治療
+
+      你可以藉由療傷術、治療藥水等魔法恢復生命值，也能透過短休或長休恢復生命值（見「規則詞彙表」）。
+
+      > **擊昏生物**
+      >
+      > 當你以近戰攻擊即將使一個生物的生命值降至 0 時，可以改為使其生命值降至 1 並陷入昏迷狀態。該生物隨即開始一次短休，短休結束時，它身上的昏迷狀態也會結束。若生物恢復任何生命值，或有人用一個動作對它施予急救並通過一次 DC 10 感知（醫藥）檢定，該狀態就會提前結束。
+
+      當你接受治療時，將恢復的生命值加到目前的生命值上。你的生命值不能超過生命值上限，因此任何超出上限的恢復量都會失去。例如，若你受到能恢復 8 點生命值的治療，目前有 14 點生命值，生命值上限為 20 點，那麼 8 點當中你只能恢復 6 點生命值。
+
+      ### 生命值降至 0
+
+      當生物的生命值降至 0 時，它會直接死亡或陷入昏迷，詳見下文。
+
+      #### 立即死亡
+
+      生物立即死亡的主要情形如下。
+
+      _怪物死亡。_ 怪物的生命值降至 0 的那一刻就會死亡。不過，DM 可以對個別怪物忽略此規則，將它比照角色處理。
+
+      _生命值上限為 0。_ 若生物的生命值上限降至 0，該生物就會死亡。有些效果會汲取生命能量，降低生物的生命值上限。
+
+      _巨額傷害。_ 當傷害使角色的生命值降至 0 後還有剩餘傷害，若剩餘的傷害等於或高於角色的生命值上限，角色就會死亡。例如，若你的角色生命值上限為 12，目前有 6 點生命值，並受到 18 點傷害，角色的生命值會降至 0，但仍剩下 12 點傷害。由於 12 等於角色的生命值上限，角色因此死亡。
+
+      #### 角色身亡
+
+      若你的角色死亡，其他人也許能找到讓角色復活的魔法，例如死者復活。你也可以與 DM 討論創建一名新角色加入隊伍。關於死亡的更多資訊，見「規則詞彙表」。
+
+      #### 陷入昏迷
+
+      若你的生命值降至 0 且未立即死亡，你就會陷入昏迷狀態（見「規則詞彙表」），直到你恢復生命值為止。接下來，你還得面對死亡豁免（見下文）。
+
+      #### 死亡豁免
+
+      每當你在自己的回合開始時生命值為 0，你都必須進行一次死亡豁免，決定你是又朝死亡邁進一步，還是抓住一線生機。這次豁免與其他豁免不同，和任何屬性值都無關。此刻，你的生死由命運掌握。
+
+      _三次成功或失敗。_ 擲 1d20。若擲出 10 或更高就成功，否則失敗。單次成功或失敗本身沒有效果。第三次成功時，你的傷勢穩定（見下文「穩定角色的傷勢」）。第三次失敗時，你就會死亡。
+
+      成功與失敗都不必連續。分別記錄兩者，直到其中一種累積到三次。當你恢復任何生命值或傷勢穩定時，成功與失敗的次數都會歸零。
+
+      **擲出 1 或 20。** 當你在死亡豁免的 d20 上擲出 1，算作兩次失敗。若在 d20 上擲出 20，你恢復 1 點生命值。
+
+      **生命值為 0 時受到傷害。** 若你在生命值為 0 時受到任何傷害，死亡豁免記一次失敗。若傷害來自重擊，則改為記兩次失敗。若傷害等於或高於你的生命值上限，你就會死亡。
+
+      #### 穩定角色的傷勢
+
+      你可以對生命值為 0 的生物執行協助動作，嘗試穩定其傷勢。你必須通過一次 DC 10 感知（醫藥）檢定才能成功。
+
+      傷勢穩定的生物即使生命值為 0，也無需進行死亡豁免，但仍處於昏迷狀態。若生物受到傷害，傷勢便不再穩定，並重新開始進行死亡豁免。傷勢穩定的生物若未受到治療，會在 1d4 小時後恢復 1 點生命值。
+
+      ### 臨時生命值
+
+      有些法術與其他效果會賦予臨時生命值，在失去實際生命值之前提供緩衝，詳見下文。
+
+      #### 先失去臨時生命值
+
+      若你有臨時生命值並受到傷害，會先失去這些點數，剩餘的傷害再從你的生命值扣除。例如，若你有 5 點臨時生命值並受到 7 點傷害，你會先失去這些臨時生命值，再失去 2 點生命值。
+
+      #### 持續時間
+
+      臨時生命值會持續到耗盡或你完成一次長休為止（見「規則詞彙表」）。
+
+      #### 不會疊加
+
+      臨時生命值不能相加。若你已經有臨時生命值，又獲得更多臨時生命值，由你決定要保留原有的，還是獲得新的。例如，若你已經有 10 點臨時生命值，又有法術賦予你 12 點臨時生命值，你可以選擇擁有 12 點或 10 點，無法合併成 22 點。
+
+      #### 臨時生命值不算生命值或治療
+
+      臨時生命值不能加到你的生命值中，治療無法恢復臨時生命值，獲得臨時生命值也不算接受治療。由於臨時生命值不算生命值，生物即使生命值全滿，仍能獲得臨時生命值。
+
+      若你的生命值為 0，獲得臨時生命值不會讓你恢復意識。只有真正的治療才能救你。
+    en: |-
+      Injury and death are frequent threats, as detailed in the following rules.
+
+      ### Hit Points
+
+      Hit Points represent durability and the will to live. Creatures with more Hit Points are more difficult to kill. Your Hit Point maximum is the number of Hit Points you have when uninjured. Your current Hit Points can be any number from that maximum down to 0, which is the lowest Hit Points can go.
+
+      Whenever you take damage, subtract it from your Hit Points. Hit Point loss has no effect on your capabilities until you reach 0 Hit Points.
+
+      If you have half your Hit Points or fewer, you're Bloodied, which has no game effect on its own but which might trigger other game effects.
+
+      > **RESTING**
+      >
+      > Adventurers can't spend every hour adventuring. They need rest. Any creature can take hour-long Short Rests in the midst of a day and an 8-hour Long Rest to end it. Regaining Hit Points is one of the main benefits of a rest. "Rules Glossary" provides the rules for Short and Long Rests.
+
+      ### Damage Rolls
+
+      Each weapon, spell, and damaging monster ability specifies the damage it deals. You roll the damage dice, add any modifiers, and deal the damage to your target. If there's a penalty to the damage, it's possible to deal 0 damage but not negative damage.
+
+      When attacking with a weapon, you add your ability modifier—the same modifier used for the attack roll—to the damage roll. A spell tells you which dice to roll for damage and whether to add any modifiers. Unless a rule says otherwise, you don't add your ability modifier to a fixed damage amount that doesn't use a roll, such as the damage of a Blowgun. See "Equipment" for weapons' damage dice and "Spells" for spells' damage dice.
+
+      ### Critical Hits
+
+      When you score a Critical Hit, you deal extra damage. Roll the attack's damage dice twice, add them together, and add any relevant modifiers as normal. For example, if you score a Critical Hit with a Dagger, roll 2d4 for the damage rather than 1d4, and add your relevant ability modifier. If the attack involves other damage dice, such as from the Rogue's Sneak Attack feature, you also roll those dice twice.
+
+      ### Saving Throws and Damage
+
+      Damage dealt via saving throws uses these rules.
+
+      #### Damage against Multiple Targets
+
+      When you create a damaging effect that forces two or more targets to make saving throws against it at the same time, roll the damage once for all the targets. For example, when a wizard casts _Fireball_, the spell's damage is rolled once for all creatures caught in the blast.
+
+      #### Half Damage
+
+      Many saving throw effects deal half damage (round down) to a target when the target succeeds on the saving throw. The halved damage is equal to half the damage that would be dealt on a failed save.
+
+      ### Damage Types
+
+      Each instance of damage has a type, like Fire or Slashing. Damage types are listed in "Rules
+      Glossary" and have no rules of their own, but other rules, such as Resistance, rely on damage types.
+
+      ### Resistance and Vulnerability
+
+      Some creatures and objects have Resistance or Vulnerability to certain damage types. If you have Resistance to a damage type, damage of that type is halved against you (round down). If you have Vulnerability to a damage type, damage of that type is doubled against you. For example, if you have Resistance to Cold damage, such damage is halved against you, and if you have Vulnerability to Fire damage, such damage is doubled against you.
+
+      #### No Stacking
+
+      Multiple instances of Resistance or Vulnerability that affect the same damage type count as only one instance. For example, if you have Resistance to Necrotic damage as well as Resistance to all damage, Necrotic damage is reduced by half against you.
+
+      #### Order of Application
+
+      Modifiers to damage are applied in the following order: adjustments such as bonuses, penalties, or multipliers are applied first; Resistance is applied second; and Vulnerability is applied third.
+
+      For example, a creature has Resistance to all damage and Vulnerability to Fire damage, and it's within a magical aura that reduces all damage by 5. If it takes 28 Fire damage, the damage is first reduced by 5 (to 23), then halved for the creature's Resistance (and rounded down to 11), then doubled for its Vulnerability (to 22).
+
+      ### Immunity
+
+      Some creatures and objects have Immunity to certain damage types and conditions. Immunity to a damage type means you don't take damage of that type, and Immunity to a condition means you aren't affected by it.
+
+      ### Healing
+
+      Hit Points can be restored by magic, such as the _Cure Wounds_ spell or a _Potion of Healing_, or by a Short or Long Rest (see "Rules Glossary").
+
+      > **Knocking Out a Creature**
+      >
+      > When you would reduce a creature to 0 Hit Points with a melee attack, you can instead reduce the creature to 1 Hit Point and give it the Unconscious condition. It then starts a Short Rest, at the end of which that condition ends on it. The condition ends early if the creature regains any Hit Points or if someone takes an action to administer first aid to it, making a successful DC 10 Wisdom (Medicine) check.
+
+      When you receive healing, add the restored Hit Points to your current Hit Points. Your Hit Points can't exceed your Hit Point maximum, so any Hit Points regained in excess of the maximum are lost. For example, if you receive 8 Hit Points of healing and have 14 Hit Points and a Hit Point maximum of 20, you regain 6 Hit Points, not 8.
+
+      ### Dropping to 0 Hit Points
+
+      When a creature drops to 0 Hit Points, it either dies outright or falls unconscious, as explained below.
+
+      #### Instant Death
+
+      Here are the main ways a creature can die instantly.
+
+      _Monster Death._ A monster dies the instant it drops to 0 Hit Points, although a Game Master can ignore this rule for an individual monster and treat it like a character.
+
+      _Hit Point Maximum of 0._ A creature dies if its Hit Point maximum reaches 0. Certain effects drain life energy, reducing a creature's Hit Point maximum.
+
+      _Massive Damage._ When damage reduces a character to 0 Hit Points and damage remains, the character dies if the remainder equals or exceeds their Hit Point maximum. For example, if your character has a Hit Point maximum of 12, currently has 6 Hit Points, and takes 18 damage, the character drops to 0 Hit Points, but 12 damage remains. The character then dies, since 12 equals their Hit Point maximum.
+
+      #### Character Demise
+
+      If your character dies, others might find a magical way to revive your character, such as with the _Raise Dead_ spell. Or talk with the GM about making a new character to join the group. "Rules Glossary" has more information on being dead.
+
+      #### Falling Unconscious
+
+      If you reach 0 Hit Points and don't die instantly, you have the Unconscious condition (see "Rules Glossary") until you regain any Hit Points, and you now face making Death Saving Throws (see below).
+
+      #### Death Saving Throws
+
+      Whenever you start your turn with 0 Hit Points, you must make a Death Saving Throw to determine whether you creep closer to death or hang on to life. Unlike other saving throws, this one isn't tied to an ability score. You're in the hands of fate now.
+
+      _Three Successes/Failures._ Roll 1d20. If the roll is 10 or higher, you succeed. Otherwise, you fail. A success or failure has no effect by itself. On your third success, you become Stable (see "Stabilizing a Character" below). On your third failure, you die.
+
+      The successes and failures don't need to be consecutive; keep track of both until you collect three of a kind. The number of both is reset to zero when you regain any Hit Points or become Stable.
+
+      **Rolling a 1 or 20.** When you roll a 1 on the d20 for a Death Saving Throw, you suffer two failures. If you roll a 20 on the d20, you regain 1 Hit Point.
+
+      **Damage at 0 Hit Points.** If you take any damage while you have 0 Hit Points, you suffer a Death Saving Throw failure. If the damage is from a Critical Hit, you suffer two failures instead. If the damage equals or exceeds your Hit Point maximum, you die.
+
+      #### Stabilizing a Character
+
+      You can take the Help action to try to stabilize a creature with 0 Hit Points, which requires a successful DC 10 Wisdom (Medicine) check.
+
+      A Stable creature doesn't make Death Saving Throws even though it has 0 Hit Points, but it still has the Unconscious condition. If the creature takes damage, it stops being Stable and starts making Death Saving Throws again. A Stable creature that isn't healed regains 1 Hit Point after 1d4 hours.
+
+      ### Temporary Hit Points
+
+      Some spells and other effects confer Temporary Hit Points, which are a buffer against losing actual Hit Points, as explained below.
+
+      #### Lose Temporary Hit Points First
+
+      If you have Temporary Hit Points and take damage, those points are lost first, and any leftover damage carries over to your Hit Points. For example, if you have 5 Temporary Hit Points and take 7 damage, you lose those points and then lose 2 Hit Points.
+
+      #### Duration
+
+      Temporary Hit Points last until they're depleted or you finish a Long Rest (see "Rules Glossary").
+
+      #### They Don't Stack
+
+      Temporary Hit Points can't be added together. If you have Temporary Hit Points and receive more of them, you decide whether to keep the ones you have or to gain the new ones. For example, if a spell grants you 12 Temporary Hit Points when you already have 10, you can have 12 or 10, not 22.
+
+      #### They're Not Hit Points or Healing
+
+      Temporary Hit Points can't be added to your Hit Points, healing can't restore them, and receiving Temporary Hit Points doesn't count as healing. Because Temporary Hit Points aren't Hit Points, a creature can be at full Hit Points and receive Temporary Hit Points.
+
+      If you have 0 Hit Points, receiving Temporary Hit Points doesn't restore you to consciousness. Only true healing can save you.
+    related:
+      - glossary:knocking-out-a-creature
+      - glossary:death-saving-throw
+      - glossary:temporary-hit-points

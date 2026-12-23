@@ -1,0 +1,2766 @@
+id: glossary
+entries:
+  - id: glossary-conventions
+    name: 詞彙表慣例
+    nameEn: Glossary Conventions
+    site: |-
+      **方括號中的標籤。** 例如「攻擊 [動作]」表示攻擊屬於動作。動作、效果範圍、態度、狀態、危害這五類標籤也各有詞條。
+
+      **「你」。** 全書規則中的「你」指當下適用該規則的生物或物體。例如倒地狀態中的「你」，就是正處於倒地狀態的生物。
+
+      **「另見」。** 指向相關詞條、其他章節或兩者。
+
+      **收錄範圍。** 詞彙表只收現行術語。查找第五版早期用語時，請查閱索引。
+
+      **縮寫。** 詞彙表與其他規則常用的縮寫如下。
+
+      |  |  |  |  |
+      | --- | --- | --- | --- |
+      | AC | 護甲等級 | M | 材料成分 |
+      | C | 專注 |  |  |
+      | CE | 混亂邪惡 | N | 中立 |
+      | CG | 混亂善良 | NE | 中立邪惡 |
+      | Cha. | 魅力 | NG | 中立善良 |
+      | CN | 混亂中立 | NPC | 非玩家角色 |
+      | Con. | 體質 |  |  |
+      | CP | 銅幣 | PB | 熟練加值 |
+      | CR | 挑戰等級 | PP | 白金幣 |
+      | DC | 難度等級 | R | 儀式 |
+      | Dex. | 敏捷 | S | 姿勢成分 |
+      | EP | 琥珀金幣 | SP | 銀幣 |
+      | GM | 遊戲主持人（DM） |  |  |
+      | GP | 金幣 | Str. | 力量 |
+      | HP | 生命值 | V | 詠唱成分 |
+      | Int. | 智力 | Wis. | 感知 |
+      | LE | 守序邪惡 | XP | 經驗值 |
+      | LG | 守序善良 |  |  |
+      | LN | 守序中立 |  |  |
+
+      ### 規則定義
+
+      以下是各項規則的定義。
+    srd: |-
+      本詞彙表採用下列慣例。
+
+      **方括號中的標籤。** 有些詞條的名稱後面會附上以方括號括起的標籤，例如「攻擊 [動作]」。標籤用來指出這條規則屬於哪一組規則。動作、效果範圍、態度、狀態和危害這些標籤在詞彙表裡也各有專屬的詞條。
+
+      **「你」。** 本詞彙表與其他章節中的遊戲規則，經常提及遊戲世界裡發生在你身上的事。這個「你」指的是遊戲當下該規則所適用的生物或物體。例如，倒地狀態中的「你」，指的就是當前處於該狀態的生物。
+
+      **「另見」。** 有些詞條會在「_另見_」一節列出本詞彙表的其他詞條、本文件的其他部分，或同時列出兩者。
+
+      **不收錄已淘汰的術語。** 詞彙表只收錄現行規則所用術語的定義。若你想查找第五版早期規則中的術語，請查閱索引。
+
+      **縮寫。** 下列縮寫會出現在本詞彙表與規則的其他部分。
+
+      |  |  |  |  |
+      | --- | --- | --- | --- |
+      | AC | 護甲等級 | M | 材料成分 |
+      | C | 專注 |  |  |
+      | CE | 混亂邪惡 | N | 中立 |
+      | CG | 混亂善良 | NE | 中立邪惡 |
+      | Cha. | 魅力 | NG | 中立善良 |
+      | CN | 混亂中立 | NPC | 非玩家角色 |
+      | Con. | 體質 |  |  |
+      | CP | 銅幣 | PB | 熟練加值 |
+      | CR | 挑戰等級 | PP | 白金幣 |
+      | DC | 難度等級 | R | 儀式 |
+      | Dex. | 敏捷 | S | 姿勢成分 |
+      | EP | 琥珀金幣 | SP | 銀幣 |
+      | GM | 遊戲主持人（DM） |  |  |
+      | GP | 金幣 | Str. | 力量 |
+      | HP | 生命值 | V | 詠唱成分 |
+      | Int. | 智力 | Wis. | 感知 |
+      | LE | 守序邪惡 | XP | 經驗值 |
+      | LG | 守序善良 |  |  |
+      | LN | 守序中立 |  |  |
+
+      ### 規則定義
+
+      以下是各項規則的定義。
+    en: |-
+      The glossary uses the following conventions:
+
+      **Tags in Brackets.** Some entries have a tag in brackets after the entry's name, as in "Attack [Action]." A tag—Action, Area of Effect, Attitude, Condition, or Hazard—indicates that a rule is part of a family of rules. The tags also have glossary entries.
+
+      **"You."** The game's rules—in this glossary and elsewhere—often talk about something happening to you in the game world. That "you" refers to the creature or object that the rule applies to in a particular moment of play. For example, the "you" in the Prone condition is a creature that currently has that condition.
+
+      **"See Also."** Some glossary entries include a _See also_ section that points to other entries in the glossary, to other parts of this document, or both.
+
+      **No Obsolete Terms.** The glossary contains definitions of current rules terms only. If you're looking for a term from an earlier version of the fifth edition rules, consult the index.
+
+      **Abbreviations.** The abbreviations listed below appear in this glossary and elsewhere in the rules.
+
+      |  |  |  |  |
+      | --- | --- | --- | --- |
+      | AC | Armor Class | M | Material component |
+      | C | Concentration |  |  |
+      | CE | Chaotic Evil | N | Neutral |
+      | CG | Chaotic Good | NE | Neutral Evil |
+      | Cha. | Charisma | NG | Neutral Good |
+      | CN | Chaotic Neutral | NPC | Nonplayer character |
+      | Con. | Constitution |  |  |
+      | CP | Copper Piece(s) | PB | Proficiency Bonus |
+      | CR | Challenge Rating | PP | Platinum Piece(s) |
+      | DC | Difficulty Class | R | Ritual |
+      | Dex. | Dexterity | S | Somatic component |
+      | EP | Electrum Piece(s) | SP | Silver Piece(s) |
+      | GM | Game Master |  |  |
+      | GP | Gold Piece(s) | Str. | Strength |
+      | HP | Hit Point(s) | V | Verbal component |
+      | Int. | Intelligence | Wis. | Wisdom |
+      | LE | Lawful Evil | XP | Experience Point(s) |
+      | LG | Lawful Good |  |  |
+      | LN | Lawful Neutral |  |  |
+
+      ### Rules Definitions
+
+      Here are definitions of various rules.
+  - id: ability-check
+    name: 屬性檢定
+    nameEn: Ability Check
+    site: 用六種屬性之一或相關技能克服挑戰時，進行的 D20 檢定。
+    srd: 屬性檢定是一種 D20 檢定，代表運用六種屬性之一，或與該屬性相關的某項技能來克服挑戰。_另見_「遊戲玩法」（「D20 檢定」與「熟練」）。
+    en: An ability check is a D20 Test that represents using one of the six abilities—or a specific skill associated with an ability—to overcome a challenge. _See also_ "Playing the Game" ("D20 Tests" and "Proficiency").
+    related:
+      - play:d20-tests
+      - play:proficiency
+  - id: ability-score-and-modifier
+    name: 屬性值與調整值
+    nameEn: Ability Score and Modifier
+    site: 力量、敏捷、體質、智力、感知、魅力各有屬性值與對應的調整值。用某項屬性進行 D20 檢定或規則要求時，加上該屬性的調整值。
+    srd: 生物有六種屬性值，分別是力量、敏捷、體質、智力、感知與魅力，各有對應的調整值。使用對應的屬性進行 D20 檢定時，或規則要求時，加上該調整值。_另見_「遊戲玩法」（「六種屬性」）。
+    en: A creature has six ability scores—Strength, Dexterity, Constitution, Intelligence, Wisdom, and Charisma—each of which has a corresponding modifier. Add the modifier when you make a D20 Test with the corresponding ability or when a rule asks you to do so. _See also_ "Playing the Game" ("The Six Abilities").
+    related:
+      - play:the-six-abilities
+  - id: action
+    name: 動作
+    nameEn: Action
+    site: |-
+      你的回合可執行一個動作，從下表或特性賦予的特殊動作中選擇。
+
+      |  |  |  |  |
+      | --- | --- | --- | --- |
+      | 攻擊 | 閃避 | 影響 | 搜尋 |
+      | 疾走 | 協助 | 魔法 | 研究 |
+      | 撤離 | 躲藏 | 準備 | 使用 |
+    srd: |-
+      在你的回合中，你可以執行一個動作。你可以從下列動作中選一個，也可以選擇你的特性賦予的特殊動作。_另見_「遊戲玩法」（「動作」）。本詞彙表的其他詞條分別定義了下列動作。
+
+      |  |  |  |  |
+      | --- | --- | --- | --- |
+      | 攻擊 | 閃避 | 影響 | 搜尋 |
+      | 疾走 | 協助 | 魔法 | 研究 |
+      | 撤離 | 躲藏 | 準備 | 使用 |
+    en: |-
+      On your turn, you can take one action. Choose which action to take from those below or from the special actions provided by your features. _See also_ "Playing the Game" ("Actions"). These actions are defined elsewhere in this glossary:
+
+      |  |  |  |  |
+      | --- | --- | --- | --- |
+      | Attack | Dodge | Influence | Search |
+      | Dash | Help | Magic | Study |
+      | Disengage | Hide | Ready | Utilize |
+    related:
+      - play:actions
+      - glossary:attack
+      - glossary:dash
+      - glossary:disengage
+      - glossary:dodge
+      - glossary:help
+      - glossary:hide
+      - glossary:influence
+      - glossary:magic
+      - glossary:ready
+      - glossary:search
+      - glossary:study
+      - glossary:utilize
+  - id: advantage
+    name: 優勢
+    nameEn: Advantage
+    site: D20 檢定有優勢時，擲兩顆 d20 取較高者。同一次擲骰的優勢不疊加，與劣勢互相抵銷。
+    srd: 若你進行 D20 檢定時具有優勢，擲兩顆 d20，取較高的結果。同一次擲骰的優勢不能疊加，若同時具有優勢與劣勢，兩者會互相抵銷。_另見_「遊戲玩法」（「D20 檢定」）。
+    en: If you have Advantage on a D20 Test, roll two d20s, and use the higher roll. A roll can't be affected by more than one Advantage, and Advantage and Disadvantage on the same roll cancel each other. _See also_ "Playing the Game" ("D20 Tests").
+    related:
+      - play:d20-tests
+  - id: adventure
+    name: 冒險
+    nameEn: Adventure
+    site: 一場冒險由一連串遭遇組成，故事隨著玩家的經歷逐漸展開。
+    srd: 一場冒險由一連串遭遇組成。隨著玩家經歷這些遭遇，故事便逐漸展開。_另見_「遭遇」。
+    en: An adventure is a series of encounters. A story emerges through playing them. _See also_ "Encounter."
+    related:
+      - glossary:encounter
+  - id: alignment
+    name: 陣營
+    nameEn: Alignment
+    site: 陣營概括生物的倫理觀與理想。道德立場（善良、邪惡、中立）與對秩序的態度（守序、混亂、中立）共可組成九種陣營，如守序善良、中立邪惡。
+    srd: 生物的陣營概括描述了它的倫理觀與理想。陣營由兩項因素組成，一項代表道德立場（善良、邪惡或中立），另一項描述對秩序的態度（守序、混亂或中立）。這兩項因素有九種可能的組合，例如守序善良與中立邪惡。_另見_「角色創建」（「創建你的角色」）。
+    en: "A creature's alignment broadly describes its ethical attitudes and ideals. Alignment is a combination of two factors: one identifies morality (good, evil, or neutral), and the other describes attitudes toward order (lawful, chaotic, or neutral). These factors allow for nine possible combinations, such as Lawful Good and Neutral Evil. _See also_ \"Character Creation\" (\"Create Your Character\")."
+    related:
+      - creation:create-your-character
+  - id: ally
+    name: 盟友
+    nameEn: Ally
+    site: 你的冒險隊友、朋友、戰鬥中與你同一方的生物，以及規則或 DM 指定為你盟友的生物，都是盟友。
+    srd: 你的冒險隊友、朋友，以及戰鬥中與你並肩作戰的生物，都是你的盟友。規則或 DM 指定為你盟友的生物也是如此。
+    en: A creature is your ally if it is a member of your adventuring party, your friend, on your side in combat, or a creature that the rules or the GM designates as your ally.
+  - id: area-of-effect
+    name: 效果範圍
+    nameEn: Area of Effect
+    site: |-
+      法術或其他特性的效果範圍通常有以下六種形狀。
+
+      |  |  |  |
+      | --- | --- | --- |
+      | 錐形區域 | 圓柱形區域 | 直線區域 |
+      | 立方體區域 | 發散區域 | 球形區域 |
+
+      _原點。_ 能量從原點迸發，位置依形狀的規則決定。若你選定看不見的點，而中間隔著牆等障礙物，原點便落在障礙物靠近你的一側。
+
+      _阻擋。_ 只有提供全掩蔽的障礙物能阻擋直線。若從原點到某處的所有直線都受阻，該處就不在效果範圍內。
+    srd: |-
+      許多法術與其他特性都會在說明中指明效果範圍，通常是下列六種形狀之一。本詞彙表的其他詞條分別定義了下列形狀。
+
+      |  |  |  |
+      | --- | --- | --- |
+      | 錐形區域 | 圓柱形區域 | 直線區域 |
+      | 立方體區域 | 發散區域 | 球形區域 |
+
+      效果範圍有一個原點，效果的能量從這個位置迸發。每種形狀的規則都會指明如何設定原點。若從原點延伸至效果範圍內某個位置的所有直線都受到阻擋，該位置便不包含在效果範圍內。障礙物必須提供全掩蔽才能阻擋直線。_另見_「掩蔽」。
+
+      若效果範圍的創造者將範圍設在一個看不見的點，而創造者與該點之間有牆壁之類的障礙物，原點便會出現在障礙物靠近創造者的那一側。
+    en: |-
+      The descriptions of many spells and other features specify that they have an area of effect, which typically has one of six shapes. These shapes are defined elsewhere in this glossary:
+
+      |  |  |  |
+      | --- | --- | --- |
+      | Cone | Cylinder | Line |
+      | Cube | Emanation | Sphere |
+
+      An area of effect has a point of origin, a location from which the effect's energy erupts. The rules for each shape specify how to position its point of origin. If all straight lines extending from the point of origin to a location in the area of effect are blocked, that location isn't included in the area of effect. To block a line, an obstruction must provide Total Cover. _See also_ "Cover."
+
+      If the creator of an area of effect places it at an unseen point and an obstruction—such as a wall—is between the creator and that point, the point of origin comes into being on the near side of the obstruction.
+    related:
+      - glossary:cover
+      - glossary:cone
+      - glossary:cube
+      - glossary:cylinder
+      - glossary:emanation
+      - glossary:line
+      - glossary:sphere
+  - id: armor-class
+    name: 護甲等級
+    nameEn: Armor Class
+    site: |-
+      護甲等級（AC）是攻擊檢定的目標值，代表命中難度。
+
+      基礎 AC = 10 + 敏捷調整值。若規則另有算法，自選一種，不能並用。
+    srd: |-
+      護甲等級（AC）是攻擊檢定的目標值。AC 代表命中目標的難度。
+
+      你的基礎 AC 計算方式為 10 加上你的敏捷調整值。若規則提供另一種基礎 AC 的計算方式，你可以選擇要使用哪一種，但只能使用一種。_另見_「攻擊檢定」。
+    en: |-
+      An Armor Class (AC) is the target number for an attack roll. AC represents how difficult it is to hit a target.
+
+      Your base AC calculation is 10 plus your Dexterity modifier. If a rule gives you another base AC calculation, you choose which calculation to use; you can't use more than one. _See also_ "Attack Roll."
+    related:
+      - glossary:attack-roll
+  - id: armor-training
+    name: 護甲訓練
+    nameEn: Armor Training
+    site: |-
+      未受相應的護甲訓練時，使用該類護甲有以下限制。
+
+      - **輕甲、中甲或重甲**　穿戴時，所有涉及力量或敏捷的 D20 檢定都有劣勢，且無法施法。
+      - **盾牌**　無法獲得盾牌的 AC 加值。
+    srd: 護甲訓練讓你能使用某類護甲而不受下列不利影響。若你穿著輕甲、中甲或重甲，卻未接受相應訓練，你進行任何涉及力量或敏捷的 D20 檢定都具有劣勢，而且無法施法。若你使用盾牌卻未接受盾牌訓練，便不會獲得盾牌的 AC 加值。_另見_「劣勢」與「裝備」（「護甲」）。
+    en: Armor training allows you to use armor of a certain category without the following drawbacks. If you wear Light, Medium, or Heavy armor and lack training with it, you have Disadvantage on any D20 Test that involves Strength or Dexterity, and you can't cast spells. If you use a Shield and lack training with it, you don't gain its AC bonus. _See also_ "Disadvantage" and "Equipment" ("Armor").
+    related:
+      - glossary:disadvantage
+      - gear:armor
+  - id: attack
+    name: 攻擊
+    nameEn: Attack
+    tag: Action
+    site: |-
+      用武器或徒手打擊進行一次攻擊檢定。
+
+      _裝備與卸下武器。_ 此動作中的每次攻擊，均可選在攻擊前或後裝備或卸下一把武器。拔出或拾起算裝備，入鞘、收起或丟下算卸下。攻擊前裝備的武器不必用於該次攻擊。
+
+      _在攻擊之間移動。_ 若額外攻擊等特性讓你在同一攻擊動作中攻擊多次，你可在這些攻擊之間用掉自己回合的部分或全部移動力。
+    srd: |-
+      執行攻擊動作時，你可以用武器或徒手打擊進行一次攻擊檢定。
+
+      _裝備與卸下武器。_ 每次在這個動作中進行攻擊時，你都可以在該次攻擊前或攻擊後，擇一時機裝備或卸下一把武器。若你在攻擊前裝備武器，這次攻擊不必使用該武器。從鞘中拔出武器或拾起武器都算裝備。將武器入鞘、收起或丟下都算卸下。
+
+      _在攻擊之間移動。_ 若你在自己的回合中移動，而且擁有能讓你在攻擊動作中進行多次攻擊的特性，例如額外攻擊，你可以用部分或全部的移動力在這些攻擊之間移動。
+    en: |-
+      When you take the Attack action, you can make one attack roll with a weapon or an Unarmed Strike.
+
+      _Equipping and Unequipping Weapons._ You can either equip or unequip one weapon when you make an attack as part of this action. You do so either before or after the attack. If you equip a weapon before an attack, you don't need to use it for that attack. Equipping a weapon includes drawing it from a sheath or picking it up. Unequipping a weapon includes sheathing, stowing, or dropping it.
+
+      _Moving between Attacks._ If you move on your turn and have a feature, such as Extra Attack, that gives you more than one attack as part of the Attack action, you can use some or all of that movement to move between those attacks.
+  - id: attack-roll
+    name: 攻擊檢定
+    nameEn: Attack Roll
+    site: 用武器、徒手打擊或法術進行攻擊時所做的 D20 檢定。
+    srd: 攻擊檢定是一種 D20 檢定，代表使用武器、徒手打擊或法術進行攻擊。_另見_「遊戲玩法」（「D20 檢定」）。
+    en: An attack roll is a D20 Test that represents making an attack with a weapon, an Unarmed Strike, or a spell. _See also_ "Playing the Game" ("D20 Tests").
+    related:
+      - play:d20-tests
+  - id: attitude
+    name: 態度
+    nameEn: Attitude
+    site: 怪物對玩家角色的起始態度分為友善、敵對或冷漠。
+    srd: 怪物對玩家角色有一種起始態度，可能是友善、敵對或冷漠。_另見_「友善」、「敵對」、「冷漠」與「影響」。
+    en: 'A monster has a starting attitude toward a player character: Friendly, Hostile, or Indifferent. _See also_ "Friendly," "Hostile," "Indifferent," and "Influence."'
+    related:
+      - glossary:friendly
+      - glossary:hostile
+      - glossary:indifferent
+      - glossary:influence
+  - id: attunement
+    name: 同調
+    nameEn: Attunement
+    site: 有些魔法物品必須先與生物建立同調連結，該生物才能使用物品的魔法屬性。每個生物同時最多與三件魔法物品同調。
+    srd: 有些魔法物品需要生物先與它建立一種稱為「同調」的連結，才能使用物品的魔法屬性。一個生物同時最多能與三件魔法物品同調。_另見_「裝備」（「魔法物品」）。
+    en: Some magic items require a creature to form a bond—called Attunement—with them before the creature can use an item's magical properties. A creature can have Attunement with no more than three magic items at a time. _See also_ "Equipment" ("Magic Items").
+    related:
+      - gear:magic-items
+  - id: blinded
+    name: 失明
+    nameEn: Blinded
+    tag: Condition
+    site: |-
+      你看不見，所有需要視覺的屬性檢定都自動失敗。
+
+      對你的攻擊檢定有優勢，你的攻擊檢定有劣勢。
+    srd: |-
+      當你處於失明狀態時，你會受到下列效果影響。
+
+      _無法視物。_ 你看不見，且任何需要視覺的屬性檢定都自動失敗。
+
+      _攻擊受影響。_ 對你的攻擊檢定具有優勢，你的攻擊檢定具有劣勢。
+    en: |-
+      While you have the Blinded condition, you experience the following effects.
+
+      _Can't See._ You can't see and automatically fail any ability check that requires sight.
+
+      _Attacks Affected._ Attack rolls against you have Advantage, and your attack rolls have Disadvantage.
+  - id: blindsight
+    name: 盲視
+    nameEn: Blindsight
+    site: 在盲視範圍內，你無需依靠肉眼就能看見一切未被全掩蔽擋住的事物，包括隱形的事物。即使失明或身處黑暗也一樣。
+    srd: 若你具有盲視，你在特定範圍內無需依靠肉眼也能視物。在該範圍內，即使你處於失明狀態或身處黑暗中，也能看見任何未被全掩蔽擋住的事物。此外，你在該範圍內也能看見處於隱形狀態的事物。
+    en: If you have Blindsight, you can see within a specific range without relying on physical sight. Within that range, you can see anything that isn't behind Total Cover even if you have the Blinded condition or are in Darkness. Moreover, in that range, you can see something that has the Invisible condition.
+  - id: bloodied
+    name: 受創
+    nameEn: Bloodied
+    site: 生物的剩餘生命值不超過上限的一半時，視為受創。
+    srd: 生物剩下的生命值不超過生命值上限的一半時，便視為受創。
+    en: A creature is Bloodied while it has half its Hit Points or fewer remaining.
+  - id: bonus-action
+    name: 附贈動作
+    nameEn: Bonus Action
+    site: 只有規則明確允許時才能執行附贈動作。每回合最多一個，可與動作在同一回合執行。
+    srd: 附贈動作是一種特殊動作，你可以在執行動作的同一回合中執行附贈動作。只有在規則明確允許時，你才能執行附贈動作，且每回合最多一個。_另見_「遊戲玩法」（「動作」）。
+    en: A Bonus Action is a special action that you can take on the same turn that you take an action. You can't take more than one Bonus Action on a turn, and you have a Bonus Action to take only if a rule explicitly says so. _See also_ "Playing the Game" ("Actions").
+    related:
+      - play:actions
+  - id: breaking-objects
+    name: 破壞物體
+    nameEn: Breaking Objects
+    site: |-
+      攻擊與部分法術能傷害物體。物體極為脆弱時，DM 可允許生物用攻擊動作或使用動作直接破壞它。
+
+      **物體護甲等級（建議值）**
+
+      | AC | 材質 | AC | 材質 |
+      | --- | --- | --- | --- |
+      | 11 | 布、紙、繩索 | 19 | 鐵、鋼 |
+      | 13 | 水晶、玻璃、冰 | 21 | 祕銀 |
+      | 15 | 木材 | 23 | 精金 |
+      | 17 | 石材 |  |  |
+
+      _生命值。_ 生命值降至 0 時，物體便被摧毀。巨型或超巨型物體分成大型或更小的區段，各自記錄生命值。局部被摧毀時，由 DM 決定整體是否倒塌。
+
+      **物體生命值（建議值）**
+
+      | 體型 | 脆弱 | 堅固 |
+      | --- | --- | --- |
+      | 微型（瓶子、鎖） | 2（1d4） | 5（2d4） |
+      | 小型（箱子、魯特琴） | 3（1d6） | 10（3d6） |
+      | 中型（木桶、枝形吊燈） | 4（1d8） | 18（4d8） |
+      | 大型（雙輪車、餐桌） | 5（1d10） | 27（5d10） |
+
+      _傷害類型。_ 物體免疫毒素與心靈傷害。DM 可依物體判斷各類傷害的效果。例如鈍擊適合砸碎、不適合切割，紙或布可能對火焰傷害有易傷。
+
+      _傷害門檻。_ 城牆等龐大物體通常有傷害門檻，代表格外堅固。
+
+      _屬性值。_ 物體通常沒有屬性值，因此無法進行屬性檢定，所有豁免都失敗。規則另有賦予屬性值時例外。
+    srd: |-
+      依照下列規則，攻擊與部分法術能對物體造成傷害。若物體極為脆弱，DM 可以允許生物執行攻擊動作或使用動作，直接破壞它。
+
+      _護甲等級。_ 「物體護甲等級」表列出各種材質的建議 AC。
+
+      **物體護甲等級**
+
+      | AC | 材質 | AC | 材質 |
+      | --- | --- | --- | --- |
+      | 11 | 布、紙、繩索 | 19 | 鐵、鋼 |
+      | 13 | 水晶、玻璃、冰 | 21 | 祕銀 |
+      | 15 | 木材 | 23 | 精金 |
+      | 17 | 石材 |  |  |
+
+      _生命值。_ 物體的生命值為 0 時便會被摧毀。「物體生命值」表列出大型或更小的脆弱與堅固物體的建議生命值。若要記錄巨型或超巨型物體的生命值，將它劃分成大型或更小的區段，分別記錄各區段的生命值。由 DM 決定摧毀物體的一部分是否會使整個物體倒塌。
+
+      **物體生命值**
+
+      | 體型 | 脆弱 | 堅固 |
+      | --- | --- | --- |
+      | 微型（瓶子、鎖） | 2（1d4） | 5（2d4） |
+      | 小型（箱子、魯特琴） | 3（1d6） | 10（3d6） |
+      | 中型（木桶、枝形吊燈） | 4（1d8） | 18（4d8） |
+      | 大型（雙輪車、餐桌） | 5（1d10） | 27（5d10） |
+
+      _傷害類型與物體。_ 物體對毒素與心靈傷害免疫。DM 可以判定某些傷害類型對某個物體效果特別好或特別差。例如，鈍擊傷害很適合砸碎東西，卻不適合切割。紙製或布製物體可能對火焰傷害具有易傷。
+
+      _傷害門檻。_ 城牆等龐大的物體通常格外堅固，以傷害門檻來表現。_另見_「傷害門檻」。
+
+      _沒有屬性值。_ 除非規則賦予物體屬性值，否則物體沒有屬性值。沒有屬性值的物體無法進行屬性檢定，且所有豁免都會失敗。
+    en: |-
+      Objects can be harmed by attacks and by some spells, using the rules below. If an object is exceedingly fragile, the GM may allow a creature to break it automatically with the Attack or Utilize action.
+
+      _Armor Class._ The Object Armor Class table suggests ACs for various substances.
+
+      **Object Armor Class**
+
+      | AC | Substance | AC | Substance |
+      | --- | --- | --- | --- |
+      | 11 | Cloth, paper, rope | 19 | Iron, steel |
+      | 13 | Crystal, glass, ice | 21 | Mithral |
+      | 15 | Wood | 23 | Adamantine |
+      | 17 | Stone |  |  |
+
+      _Hit Points._ An object is destroyed when it has 0 Hit Points. The Object Hit Points table suggests Hit Points for fragile and resilient objects that are Large or smaller. To track Hit Points for a Huge or Gargantuan object, divide it into Large or smaller sections, and track each section's Hit Points separately. The GM determines whether destroying part of an object causes the whole thing to collapse.
+
+      **Object Hit Points**
+
+      | Size | Fragile | Resilient |
+      | --- | --- | --- |
+      | Tiny (bottle, lock) | 2 (1d4) | 5 (2d4) |
+      | Small (chest, lute) | 3 (1d6) | 10 (3d6) |
+      | Medium (barrel, chandelier) | 4 (1d8) | 18 (4d8) |
+      | Large (cart, dining table) | 5 (1d10) | 27 (5d10) |
+
+      _Damage Types and Objects._ Objects have Immunity to Poison and Psychic damage. The GM might decide that some damage types are more or less effective against an object. For example, Bludgeoning damage works well for smashing things but not for cutting. Paper or cloth objects might have Vulnerability to Fire damage.
+
+      _Damage Threshold._ Big objects, such as castle walls, often have extra resilience represented by a damage threshold. _See also_ "Damage Threshold."
+
+      _No Ability Scores._ An object lacks ability scores unless a rule assigns scores to the object. Without ability scores, an object can't make ability checks, and it fails all saving throws.
+    related:
+      - glossary:damage-threshold
+  - id: bright-light
+    name: 明亮光照
+    nameEn: Bright Light
+    site: 明亮光照是一般的照明。
+    srd: 明亮光照是一般的照明。_另見_「遊戲玩法」（「探索」）。
+    en: Bright Light is normal illumination. _See also_ "Playing the Game" ("Exploration").
+    related:
+      - play:exploration
+  - id: burning
+    name: 燃燒
+    nameEn: Burning
+    tag: Hazard
+    site: |-
+      燃燒的生物或物體在自己的每個回合開始時受到 1d4 火焰傷害。
+
+      你可用一個動作讓自己倒地並在地上翻滾，撲滅身上的火。潑水、浸入水中或隔絕空氣也能滅火。
+    srd: 燃燒中的生物或物體在自己的每個回合開始時受到 1d4 火焰傷害。你可以用一個動作讓自己陷入倒地狀態並在地上翻滾，以撲滅自己身上的火焰。潑水、浸入水中或隔絕空氣也能使火焰熄滅。
+    en: A burning creature or object takes 1d4 Fire damage at the start of each of its turns. As an action, you can extinguish fire on yourself by giving yourself the Prone condition and rolling on the ground. The fire also goes out if it is doused, submerged, or suffocated.
+  - id: burrow-speed
+    name: 掘穴速度
+    nameEn: Burrow Speed
+    site: 可用掘穴速度穿過沙、土、泥或冰。除非特質允許，否則無法挖穿堅硬的岩石。
+    srd: 具有掘穴速度的生物可以用該速度在沙、土、泥或冰中穿行。除非生物具有允許它這麼做的特質，否則它無法挖穿堅硬的岩石。_另見_「速度」。
+    en: A creature that has a Burrow Speed can use that speed to move through sand, earth, mud, or ice. The creature can't burrow through solid rock unless the creature has a trait that allows it to do so. _See also_ "Speed."
+    related:
+      - glossary:speed
+  - id: campaign
+    name: 戰役
+    nameEn: Campaign
+    site: 一場戰役由一連串冒險組成。
+    srd: 一場戰役由一連串冒險組成。_另見_「冒險」。
+    en: A campaign is a series of adventures. _See also_ "Adventure."
+    related:
+      - glossary:adventure
+  - id: cantrip
+    name: 戲法
+    nameEn: Cantrip
+    site: 戲法是無需法術位就能施放的 0 環法術。
+    srd: 戲法是無需法術位就能施放的 0 環法術。_另見_「法術」。
+    en: A cantrip is a level 0 spell, which is cast without a spell slot. _See also_ "Spells."
+    related:
+      - casting:casting-spells
+  - id: carrying-capacity
+    name: 負重能力
+    nameEn: Carrying Capacity
+    site: |-
+      依體型與力量值查表，決定攜帶及拖、舉、推的重量上限。拖、舉或推的重量超過攜帶上限時，速度最多為 5 呎。
+
+      **負重能力**
+
+      | 生物體型 | 攜帶 | 拖／舉／推 |
+      | --- | --- | --- |
+      | 微型 | 力量值 × 7.5 磅 | 力量值 × 15 磅 |
+      | 小型／中型 | 力量值 × 15 磅 | 力量值 × 30 磅 |
+      | 大型 | 力量值 × 30 磅 | 力量值 × 60 磅 |
+      | 巨型 | 力量值 × 60 磅 | 力量值 × 120 磅 |
+      | 超巨型 | 力量值 × 120 磅 | 力量值 × 240 磅 |
+    srd: |-
+      你的體型與力量值決定你能攜帶的最大重量，以磅為單位，詳見「負重能力」表。該表也列出你能拖、舉或推的最大重量。
+
+      若你拖、舉或推的重量超過負重上限，在此期間你的速度不能超過 5 呎。
+
+      **負重能力**
+
+      | 生物體型 | 攜帶 | 拖／舉／推 |
+      | --- | --- | --- |
+      | 微型 | 力量值 × 7.5 磅 | 力量值 × 15 磅 |
+      | 小型／中型 | 力量值 × 15 磅 | 力量值 × 30 磅 |
+      | 大型 | 力量值 × 30 磅 | 力量值 × 60 磅 |
+      | 巨型 | 力量值 × 60 磅 | 力量值 × 120 磅 |
+      | 超巨型 | 力量值 × 120 磅 | 力量值 × 240 磅 |
+    en: |-
+      Your size and Strength score determine the maximum weight in pounds that you can carry, as shown in the Carrying Capacity table. The table also shows the maximum weight you can drag, lift, or push.
+
+      While dragging, lifting, or pushing weight in excess of the maximum weight you can carry, your Speed can be no more than 5 feet.
+
+      **Carrying Capacity**
+
+      | Creature Size | Carry | Drag/Lift/Push |
+      | --- | --- | --- |
+      | Tiny | Str. × 7.5 lb. | Str. × 15 lb. |
+      | Small/Medium | Str. × 15 lb. | Str. × 30 lb. |
+      | Large | Str. × 30 lb. | Str. × 60 lb. |
+      | Huge | Str. × 60 lb. | Str. × 120 lb. |
+      | Gargantuan | Str. × 120 lb. | Str. × 240 lb. |
+  - id: challenge-rating
+    name: 挑戰等級
+    nameEn: Challenge Rating
+    site: 挑戰等級（CR）以四名玩家角色為基準。怪物的 CR 高於角色等級時通常很危險，低於角色等級時通常威脅不大。現場情勢與隊伍人數可能大幅改變威脅程度。DM 可參閱「遊戲工具箱」的「戰鬥遭遇」規劃戰鬥。
+    srd: 挑戰等級（CR）概略表示一隻怪物對四名玩家角色組成的隊伍有多大威脅。把怪物的 CR 與角色等級相比。若 CR 較高，怪物很可能會帶來危險。若 CR 較低，怪物很可能威脅不大。但在實際遊戲中，當時的情況與玩家角色的人數可能大幅改變怪物的威脅程度。「遊戲工具箱」（「戰鬥遭遇」）提供指引，說明 DM 規劃可能發生的戰鬥遭遇時如何使用 CR。_另見_「數據塊」。
+    en: Challenge Rating (CR) summarizes the threat a monster poses to a group of four player characters. Compare a monster's CR to the characters' level. If the CR is higher, the monster is likely a danger. If the CR is lower, the monster likely poses little threat. But circumstances and the number of player characters can significantly alter how threatening a monster is in actual play. "Gameplay Toolbox" ("Combat Encounters") provides guidance to the GM on using CR while planning potential combat encounters. _See also_ "Stat Block."
+    related:
+      - glossary:stat-block
+  - id: character-sheet
+    name: 角色卡
+    nameEn: Character Sheet
+    site: 用來記錄角色資訊的紙本或數位表單。
+    srd: 你用角色卡記錄角色資訊。角色卡有紙本和數位兩種形式。_另見_「角色創建」。
+    en: A character sheet is a paper or digital record that you use to track your character's information. _See also_ "Character Creation."
+    related:
+      - creation:create-your-character
+  - id: charmed
+    name: 魅惑
+    nameEn: Charmed
+    tag: Condition
+    site: |-
+      你不能攻擊魅惑者，也不能用會造成傷害的能力或魔法效果指定魅惑者為目標。
+
+      魅惑者與你社交互動的所有屬性檢定都有優勢。
+    srd: |-
+      當你處於魅惑狀態時，你會受到下列效果影響。
+
+      _不能傷害魅惑者。_ 你不能攻擊魅惑者，也不能用會造成傷害的能力或魔法效果將魅惑者指定為目標。
+
+      _交際優勢。_ 魅惑者與你進行社交互動時，所做的任何屬性檢定都具有優勢。
+    en: |-
+      While you have the Charmed condition, you experience the following effects.
+
+      _Can't Harm the Charmer._ You can't attack the charmer or target the charmer with damaging abilities or magical effects.
+
+      _Social Advantage._ The charmer has Advantage on any ability check to interact with you socially.
+  - id: climbing
+    name: 攀爬
+    nameEn: Climbing
+    site: |-
+      攀爬時，每移動 1 呎，額外花費 1 呎移動力，困難地形中則額外花費 2 呎。用攀爬速度攀爬時免除此消耗。
+
+      表面濕滑或抓點稀少時，DM 可要求通過 DC 15 力量（運動）檢定。
+    srd: |-
+      攀爬時，每移動 1 呎要額外花費 1 呎移動力（在困難地形中則額外花費 2 呎）。若你具有攀爬速度並用它攀爬，就忽略這項額外消耗。
+
+      攀爬濕滑或少有抓點的表面時，DM 可以要求你通過一次 DC 15 力量（運動）檢定。
+    en: |-
+      While you're climbing, each foot of movement costs 1 extra foot (2 extra feet in Difficult Terrain). You ignore this extra cost if you have a Climb Speed and use it to climb.
+      At the GM's option, climbing a slippery surface or one with few handholds might require a successful DC 15 Strength (Athletics) check.
+  - id: climb-speed
+    name: 攀爬速度
+    nameEn: Climb Speed
+    site: 在垂直表面移動時，可用攀爬速度代替速度，免除攀爬的額外移動力消耗。
+    srd: 你可以用攀爬速度代替速度，在垂直表面移動，無需花費攀爬通常所需的額外移動力。_另見_「攀爬」與「速度」。
+    en: A Climb Speed can be used in place of Speed to traverse a vertical surface without expending the extra movement normally associated with climbing. _See also_ "Climbing" and "Speed."
+    related:
+      - glossary:climbing
+      - glossary:speed
+  - id: concentration
+    name: 專注
+    nameEn: Concentration
+    site: |-
+      需要專注的法術或效果，在創造者失去專注時結束。最長持續時間依各效果說明，例如 1 分鐘或 1 小時。你可隨時主動結束專注，無需動作。
+
+      - **轉移專注**　開始施放另一個需要專注的法術，或啟動另一個需要專注的效果時，原本的專注立即結束。
+      - **受到傷害**　必須通過體質豁免才能維持專注。DC 取 10 或所受傷害的一半（無條件捨去）中的較高者，最高為 30。
+      - **失能或死亡**　專注結束。
+    srd: |-
+      有些法術與其他效果需要專注才能維持，詳見各自的說明。若效果的創造者失去專注，效果便會結束。若效果有最長持續時間，其說明會指明創造者可以專注維持多久，例如最長 1 分鐘、1 小時或其他時長。創造者可以隨時結束專注（無需動作）。下列因素會打斷專注。
+
+      _另一個需要專注的效果。_ 當你開始施放需要專注的法術，或啟動另一個需要專注的效果時，你立即失去對原有效果的專注。
+
+      _傷害。_ 若你受到傷害，你必須通過一次體質豁免才能維持專注。DC 等於 10 或所受傷害的一半（無條件捨去），取較高者，DC 最高為 30。
+
+      _失能或死亡。_ 若你處於失能狀態或死亡，你的專注便會結束。
+    en: |-
+      Some spells and other effects require Concentration to remain active, as specified in their descriptions. If the effect's creator loses Concentration, the effect ends. If the effect has a maximum duration, the effect's description specifies how long the creator can concentrate on it: up to 1 minute, 1 hour, or some other duration. The creator can end Concentration at any time (no action required). The following factors break Concentration.
+
+      _Another Concentration Effect._ You lose Concentration on an effect the moment you start casting a spell that requires Concentration or activate another effect that requires Concentration.
+
+      _Damage._ If you take damage, you must succeed on a Constitution saving throw to maintain Concentration. The DC equals 10 or half the damage taken (round down), whichever number is higher, up to a maximum DC of 30.
+
+      _Incapacitated or Dead._ Your Concentration ends if you have the Incapacitated condition or you die.
+  - id: condition
+    name: 狀態
+    nameEn: Condition
+    site: |-
+      各狀態有暫時的影響，結束方式依相關規則而定。除力竭外，同一狀態不疊加。
+
+      |  |  |  |
+      | --- | --- | --- |
+      | 失明 | 擒抱 | 中毒 |
+      | 魅惑 | 失能 | 倒地 |
+      | 耳聾 | 隱形 | 束縛 |
+      | 力竭 | 麻痺 | 震懾 |
+      | 恐慌 | 石化 | 昏迷 |
+    srd: |-
+      狀態是遊戲中暫時的情形。各狀態的定義說明了它如何影響承受者，另有各項規則說明如何結束狀態。本詞彙表定義了下列狀態。
+
+      |  |  |  |
+      | --- | --- | --- |
+      | 失明 | 擒抱 | 中毒 |
+      | 魅惑 | 失能 | 倒地 |
+      | 耳聾 | 隱形 | 束縛 |
+      | 力竭 | 麻痺 | 震懾 |
+      | 恐慌 | 石化 | 昏迷 |
+
+      同一狀態無法疊加，承受者只分為有或沒有該狀態。力竭狀態是這條規則的例外。
+    en: |-
+      A condition is a temporary game state. The definition of a condition says how it affects its recipient, and various rules define how to end a condition. This glossary defines these conditions:
+
+      |  |  |  |
+      | --- | --- | --- |
+      | Blinded | Grappled | Poisoned |
+      | Charmed | Incapacitated | Prone |
+      | Deafened | Invisible | Restrained |
+      | Exhaustion | Paralyzed | Stunned |
+      | Frightened | Petrified | Unconscious |
+
+      A condition doesn't stack with itself; a recipient either has a condition or doesn't. The Exhaustion condition is an exception to that rule.
+    related:
+      - glossary:blinded
+      - glossary:charmed
+      - glossary:deafened
+      - glossary:exhaustion
+      - glossary:frightened
+      - glossary:grappled
+      - glossary:incapacitated
+      - glossary:invisible
+      - glossary:paralyzed
+      - glossary:petrified
+      - glossary:poisoned
+      - glossary:prone
+      - glossary:restrained
+      - glossary:stunned
+      - glossary:unconscious
+  - id: cone
+    name: 錐形區域
+    nameEn: Cone
+    tag: Area of Effect
+    site: |-
+      從原點朝創造者選定的方向沿直線延伸，最大長度依效果說明。各處的寬度等於該處沿延伸方向到原點的距離，例如 15 呎處寬 15 呎。
+
+      預設不含原點，創造者可決定納入。
+    srd: |-
+      錐形區域是一種效果範圍，從原點朝創造者選擇的方向沿直線向外延伸。沿著錐形區域延伸的方向，任一處的寬度都等於該處與原點的距離。例如，在距離原點 15 呎處，錐形區域的寬度就是 15 呎。創造錐形區域的效果會指明其最大長度。
+
+      除非創造者另有決定，否則錐形區域的原點不包含在效果範圍內。
+    en: |-
+      A Cone is an area of effect that extends in straight lines from a point of origin in a direction its creator chooses. A Cone's width at any point along its length is equal to that point's distance from the point of origin. For example, a Cone is 15 feet wide at a point along its length that is 15 feet from the point of origin. The effect that creates a Cone specifies its maximum length.
+
+      A Cone's point of origin isn't included in the area of effect unless its creator decides otherwise.
+  - id: cover
+    name: 掩蔽
+    nameEn: Cover
+    site: |-
+      目標在掩蔽物後方時，只取保護程度最高的一項。
+
+      - **半掩蔽**　AC 與敏捷豁免 +2。
+      - **四分之三掩蔽**　AC 與敏捷豁免 +5。
+      - **全掩蔽**　無法被直接指定為目標。
+    srd: 掩蔽為其後方的目標提供一定程度的保護。掩蔽分為三種程度，各為目標提供不同的好處，分別是半掩蔽（AC 與敏捷豁免獲得 +2 加值）、四分之三掩蔽（AC 與敏捷豁免獲得 +5 加值）與全掩蔽（不能被直接指定為目標）。若目標同時受到不同程度的掩蔽保護，只取保護程度最高的那一種。_另見_「遊戲玩法」（「戰鬥」）。
+    en: "Cover provides a degree of protection to a target behind it. There are three degrees of cover, each of which provides a different benefit to a target: Half Cover (+2 bonus to AC and Dexterity saving throws), Three-Quarters Cover (+5 bonus to AC and Dexterity saving throws), and Total Cover (can't be targeted directly). If behind more than one degree of cover, a target benefits only from the most protective degree. _See also_ \"Playing the Game\" (\"Combat\")."
+    related:
+      - play:combat
+  - id: crawling
+    name: 匍匐
+    nameEn: Crawling
+    site: 匍匐時，每移動 1 呎，額外花費 1 呎移動力，困難地形中則額外花費 2 呎。
+    srd: 匍匐時，每移動 1 呎要額外花費 1 呎移動力（在困難地形中則額外花費 2 呎）。_另見_「速度」。
+    en: While you're crawling, each foot of movement costs 1 extra foot (2 extra feet in Difficult Terrain). _See also_ "Speed."
+    related:
+      - glossary:speed
+  - id: creature
+    name: 生物
+    nameEn: Creature
+    site: 遊戲中的任何個體，包括玩家的角色，都是生物。
+    srd: 遊戲中的任何個體，包括玩家的角色，都是生物。_另見_「生物類型」。
+    en: Any being in the game, including a player's character, is a creature. _See also_ "Creature Type."
+    related:
+      - glossary:creature-type
+  - id: creature-type
+    name: 生物類型
+    nameEn: Creature Type
+    site: |-
+      每個生物都有類型標籤，玩家角色也一樣，多數屬於人型生物。類型本身沒有附帶規則，但某些規則會依生物類型產生不同效果。
+
+      |  |  |  |
+      | --- | --- | --- |
+      | 異怪 | 元素生物 | 怪獸 |
+      | 野獸 | 精類 | 軟泥怪 |
+      | 天界生物 | 邪魔 | 植物 |
+      | 構裝生物 | 巨人 | 不死生物 |
+      | 龍類 | 人型生物 |  |
+    srd: |-
+      每個生物，包括每個玩家角色，在規則中都有一個標籤，標明它屬於哪一種生物。大多數玩家角色屬於人型生物。遊戲中有下列生物類型。
+
+      |  |  |  |
+      | --- | --- | --- |
+      | 異怪 | 元素生物 | 怪獸 |
+      | 野獸 | 精類 | 軟泥怪 |
+      | 天界生物 | 邪魔 | 植物 |
+      | 構裝生物 | 巨人 | 不死生物 |
+      | 龍類 | 人型生物 |  |
+
+      這些類型本身沒有規則，但遊戲中有些規則對特定類型的生物有不同的影響。
+    en: |-
+      Every creature, including every player character, has a tag in the rules that identifies the type of creature it is. Most player characters are of the Humanoid type. These are the game's creature types:
+
+      |  |  |  |
+      | --- | --- | --- |
+      | Aberration | Elemental | Monstrosity |
+      | Beast | Fey | Ooze |
+      | Celestial | Fiend | Plant |
+      | Construct | Giant | Undead |
+      | Dragon | Humanoid |  |
+
+      The types don't have rules themselves, but some rules in the game affect creatures of certain types in different ways.
+  - id: critical-hit
+    name: 重擊
+    nameEn: Critical Hit
+    site: |-
+      攻擊檢定的 d20 擲出 20 就必定命中並造成重擊，無論調整值與目標 AC 為何。
+
+      將這次攻擊的所有傷害骰各擲兩次，加總後再加上相關調整值。
+    srd: 若你在攻擊檢定的 d20 上擲出 20，便造成重擊，無論調整值或目標的 AC 為何，這次攻擊都會命中。重擊時，你可以多擲一些骰子來決定這次攻擊對目標造成的傷害。將這次攻擊的所有傷害骰各擲兩次並將結果相加，再加上所有相關的調整值。_另見_「遊戲玩法」（「傷害與治療」）。
+    en: If you roll a 20 on the d20 for an attack roll, you score a Critical Hit, and the attack hits regardless of any modifiers or the target's AC. A Critical Hit lets you roll extra dice for the attack's damage against the target. Roll all of the attack's damage dice twice and add them together. Then add any relevant modifiers. _See also_ "Playing the Game" ("Damage and Healing").
+    related:
+      - play:damage-and-healing
+  - id: cube
+    name: 立方體區域
+    nameEn: Cube
+    tag: Area of Effect
+    site: |-
+      原點可在立方體任一面的任一點，範圍從原點沿直線延伸。大小以邊長表示，依效果說明決定。
+
+      預設不含原點，創造者可決定納入。
+    srd: |-
+      立方體區域是一種從原點沿直線向外延伸的效果範圍。原點可以位於立方體任一面上的任一點。創造立方體區域的效果會指明其大小，也就是每條邊的長度。
+
+      除非創造者另有決定，否則立方體區域的原點不包含在效果範圍內。
+    en: |-
+      A Cube is an area of effect that extends in straight lines from a point of origin located anywhere on a face of the Cube. The effect that creates a Cube specifies its size, which is the length of each side.
+
+      A Cube's point of origin isn't included in the area of effect unless its creator decides otherwise.
+  - id: curses
+    name: 詛咒
+    nameEn: Curses
+    site: 生物或物體受到詛咒時，依施加詛咒的效果結算。移除詛咒、高等復原術或其他明確能結束詛咒的魔法都能解除詛咒。
+    srd: 有些遊戲效果會詛咒生物或物體。詛咒的具體作用由施加詛咒的效果決定。移除詛咒與高等復原術這兩個法術，或其他明確能結束詛咒的魔法，都能移除詛咒。
+    en: Some game effects curse a creature or an object. The effect that confers a curse defines what the curse does. Curses can be removed by the _Remove Curse_ and _Greater Restoration_ spells or other magic that explicitly ends curses.
+  - id: cylinder
+    name: 圓柱形區域
+    nameEn: Cylinder
+    tag: Area of Effect
+    site: 原點在圓柱頂面或底面的圓心，範圍從原點沿直線延伸，包含原點。底面半徑與高度依效果說明決定。
+    srd: |-
+      圓柱形區域是一種效果範圍，從位於圓柱頂面或底面圓心的原點沿直線向外延伸。創造圓柱形區域的效果會指明圓柱的底面半徑與高度。
+
+      圓柱形區域的原點包含在效果範圍內。
+    en: |-
+      A Cylinder is an area of effect that extends in straight lines from a point of origin located at the center of the circular top or bottom of the Cylinder. The effect that creates a Cylinder specifies the radius of the Cylinder's base and the Cylinder's height.
+
+      A Cylinder's point of origin is included in the area of effect.
+  - id: d20-test
+    name: D20 檢定
+    nameEn: D20 Test
+    site: 屬性檢定、攻擊檢定與豁免都是 D20 檢定，凡是影響 D20 檢定的效果都適用於這三種擲骰。是否需要檢定由 DM 判斷。
+    srd: D20 檢定涵蓋遊戲中三種主要的 d20 擲骰，分別是屬性檢定、攻擊檢定與豁免。遊戲中任何會影響 D20 檢定的事物，都會影響這三種擲骰。由 DM 判斷特定情況是否需要進行 D20 檢定。_另見_「遊戲玩法」（「D20 檢定」）。
+    en: 'D20 Tests encompass the three main d20 rolls of the game: ability checks, attack rolls, and saving throws. If something in the game affects D20 Tests, it affects all three of these rolls. The GM determines whether a D20 Test is warranted in a given circumstance. _See also_ "Playing the Game" ("D20 Tests").'
+    related:
+      - play:d20-tests
+  - id: damage
+    name: 傷害
+    nameEn: Damage
+    site: 傷害會使生物或物體失去生命值。
+    srd: 傷害表示生物或物體受到損傷，因而失去生命值。
+    en: Damage represents harm that causes a creature or an object to lose Hit Points.
+  - id: damage-roll
+    name: 傷害擲骰
+    nameEn: Damage Roll
+    site: 擲骰並套用相關調整值，決定對目標造成的傷害。
+    srd: 進行傷害擲骰時，擲骰並套用所有相關的調整值，以決定對目標造成的傷害。_另見_「遊戲玩法」（「傷害與治療」）。
+    en: A damage roll is a die roll, adjusted by any applicable modifiers, that deals damage to a target. _See also_ "Playing the Game" ("Damage and Healing").
+    related:
+      - play:damage-and-healing
+  - id: damage-threshold
+    name: 傷害門檻
+    nameEn: Damage Threshold
+    site: |-
+      生物或物體有傷害門檻時，每次攻擊或效果分開判斷。未達門檻就免疫該次傷害，只留下表面損傷，生命值不減。達到或超過門檻就承受全部傷害。
+
+      例如門檻為 10 時，9 點傷害全免，11 點傷害則全數承受。
+    srd: 具有傷害門檻的生物或物體對所有傷害免疫，除非單次攻擊或效果對它造成的傷害等於或高於其傷害門檻，此時它會承受該次的全部傷害。任何未達傷害門檻的傷害都只是表面損傷，不會減少生命值。例如，若某物體的傷害門檻為 10，對它造成 9 點傷害時，由於傷害未達門檻，物體不受傷害。若對同一物體造成 11 點傷害，它會承受全部傷害。
+    en: A creature or an object that has a damage threshold has Immunity to all damage unless it takes an amount of damage from a single attack or effect equal to or greater than its damage threshold, in which case it takes that entire instance of damage. Any damage that fails to meet or exceed the damage threshold is superficial and doesn't reduce Hit Points. For example, if an object has a damage threshold of 10, the object takes no damage if 9 damage is dealt to it, since that damage fails to exceed the threshold. If the same object is dealt 11 damage, it takes all of that damage.
+  - id: damage-types
+    name: 傷害類型
+    nameEn: Damage Types
+    site: |-
+      攻擊與其他有害效果會造成不同類型的傷害。類型本身沒有附帶規則，但會影響抗性等規則。DM 可參照下表為新效果指定類型。
+
+      **傷害類型**
+
+      | 類型 | 範例 |
+      | --- | --- |
+      | 強酸 | 腐蝕性液體、消化酵素 |
+      | 鈍擊 | 鈍器、纏絞、墜落 |
+      | 冷凍 | 冰冷的水、寒冰衝擊 |
+      | 火焰 | 火焰、難以忍受的高熱 |
+      | 力場 | 純粹的魔法能量 |
+      | 閃電 | 電流 |
+      | 黯蝕 | 汲取生命的能量 |
+      | 穿刺 | 尖牙、刺穿物體的利器 |
+      | 毒素 | 毒氣、毒液 |
+      | 心靈 | 撕裂心智的能量 |
+      | 光耀 | 神聖能量、灼熱的輻射 |
+      | 揮砍 | 利爪、切割物體的利器 |
+      | 雷鳴 | 造成震盪的聲音 |
+    srd: |-
+      攻擊與其他有害效果會造成不同類型的傷害。傷害類型本身沒有規則，但抗性等其他規則會用到這些類型。「傷害類型」表提供範例，協助 DM 為新的效果指定傷害類型。
+
+      **傷害類型**
+
+      | 類型 | 範例 |
+      | --- | --- |
+      | 強酸 | 腐蝕性液體、消化酵素 |
+      | 鈍擊 | 鈍器、纏絞、墜落 |
+      | 冷凍 | 冰冷的水、寒冰衝擊 |
+      | 火焰 | 火焰、難以忍受的高熱 |
+      | 力場 | 純粹的魔法能量 |
+      | 閃電 | 電流 |
+      | 黯蝕 | 汲取生命的能量 |
+      | 穿刺 | 尖牙、刺穿物體的利器 |
+      | 毒素 | 毒氣、毒液 |
+      | 心靈 | 撕裂心智的能量 |
+      | 光耀 | 神聖能量、灼熱的輻射 |
+      | 揮砍 | 利爪、切割物體的利器 |
+      | 雷鳴 | 造成震盪的聲音 |
+    en: |-
+      Attacks and other harmful effects deal different types of damage. Damage types have no rules of their own, but other rules, such as Resistance, rely on the types. The Damage Types table offers examples to help a GM assign a type to a new effect.
+
+      **Damage Types**
+
+      | Type | Examples |
+      | --- | --- |
+      | Acid | Corrosive liquids, digestive enzymes |
+      | Bludgeoning | Blunt objects, constriction, falling |
+      | Cold | Freezing water, icy blasts |
+      | Fire | Flames, unbearable heat |
+      | Force | Pure magical energy |
+      | Lightning | Electricity |
+      | Necrotic | Life-draining energy |
+      | Piercing | Fangs, puncturing objects |
+      | Poison | Toxic gas, venom |
+      | Psychic | Mind-rending energy |
+      | Radiant | Holy energy, searing radiation |
+      | Slashing | Claws, cutting objects |
+      | Thunder | Concussive sound |
+  - id: darkness
+    name: 黑暗
+    nameEn: Darkness
+    site: 黑暗區域具有重度遮蔽。
+    srd: 黑暗區域具有重度遮蔽。_另見_「重度遮蔽」與「遊戲玩法」（「探索」）。
+    en: An area of Darkness is Heavily Obscured. _See also_ "Heavily Obscured" and "Playing the Game" ("Exploration").
+    related:
+      - glossary:heavily-obscured
+      - play:exploration
+  - id: darkvision
+    name: 黑暗視覺
+    nameEn: Darkvision
+    site: 在指定範圍內，你將微光光照視為明亮光照，將黑暗視為微光光照。黑暗中只能分辨深淺不同的灰色。
+    srd: 若你具有黑暗視覺，在指定範圍內視物時，你可以將微光光照視為明亮光照，將黑暗視為微光光照。在這個範圍的黑暗中，你眼中的顏色只有深淺不同的灰色。_另見_「遊戲玩法」（「探索」）。
+    en: If you have Darkvision, you can see in Dim Light within a specified range as if it were Bright Light and in Darkness within that range as if it were Dim Light. You discern colors in that Darkness only as shades of gray. _See also_ "Playing the Game" ("Exploration").
+    related:
+      - play:exploration
+  - id: dash
+    name: 疾走
+    nameEn: Dash
+    tag: Action
+    site: |-
+      本回合獲得額外移動力，等於套用所有調整值後的速度。每次疾走可改用一種特殊速度，如飛行速度或游泳速度。
+
+      例如速度為 30 呎時，疾走後本回合最多移動 60 呎。若速度從 30 呎降為 15 呎，疾走後最多移動 30 呎。
+    srd: |-
+      執行疾走動作時，你在當前回合獲得額外移動力。增加的移動力等於套用所有調整值後的速度。例如，若你的速度為 30 呎，在你的回合中疾走便能移動最多 60 呎。若你的速度從 30 呎降至 15 呎，疾走便能在本回合移動最多 30 呎。
+
+      若你具有特殊速度，例如飛行速度或游泳速度，執行此動作時可以用該速度代替你的速度。每次執行此動作時，你都可以選擇要用哪一種速度。_另見_「速度」。
+    en: |-
+      When you take the Dash action, you gain extra movement for the current turn. The increase equals your Speed after applying any modifiers. With a Speed of 30 feet, for example, you can move up to 60 feet on your turn if you Dash. If your Speed of 30 feet is reduced to 15 feet, you can move up to 30 feet this turn if you Dash.
+
+      If you have a special speed, such as a Fly Speed or Swim Speed, you can use that speed instead of your Speed when you take this action. You choose which speed to use each time you take it. _See also_ "Speed."
+    related:
+      - glossary:speed
+  - id: dead
+    name: 死亡
+    nameEn: Dead
+    site: |-
+      死者的靈魂離開軀體，前往外層位面。死者沒有生命值，須先用死者復活、回生術等魔法召回靈魂使其復活，才能恢復生命值。施法時，靈魂知道施法者是誰，可拒絕復活。
+
+      _復活時。_ 目前生命值由復活效果決定。除非另有說明，死亡時影響你的狀態、魔法傳染病或詛咒，只要持續時間還沒結束，復活後就會繼續生效。若死亡時有力竭，復活時力竭等級降低 1 級。死亡時與你同調的魔法物品，復活後都已解除同調。
+    srd: |-
+      死亡的生物沒有生命值，也無法恢復生命值，除非先以死者復活或回生術等魔法使它復活。當有人施放這類法術時，死者的靈魂知道施法者是誰，也可以拒絕復活。死亡生物的靈魂已離開軀體，前往外層位面，要使該生物復活就必須召回靈魂。
+
+      若生物重獲生命，復活效果會決定它目前的生命值。除非另有說明，若生物死亡時受到狀態、魔法傳染病或詛咒影響，只要這些效果的持續時間尚未結束，復活時就仍然有效。若生物死亡時有任何力竭等級，復活時的力竭等級減少 1 級。若生物死亡時與一件或多件魔法物品同調，復活時便不再與這些物品同調。
+    en: |-
+      A dead creature has no Hit Points and can't regain them unless it is first revived by magic such as the _Raise Dead_ or _Revivify_ spell. When such a spell is cast, the spirit knows who is casting it and can refuse. The spirit of a dead creature has left the body and departed for the Outer Planes, and reviving the creature requires calling the spirit back.
+
+      If the creature returns to life, the revival effect determines the creature's current Hit Points. Unless otherwise stated, the creature returns to life with any conditions, magical contagions, or curses that were affecting it at death if the durations of those effects are still ongoing. If the creature died with any Exhaustion levels, it returns with 1 fewer level. If the creature had Attunement to one or more magic items, it is no longer attuned to them.
+  - id: deafened
+    name: 耳聾
+    nameEn: Deafened
+    tag: Condition
+    site: 你聽不見，所有需要聽覺的屬性檢定都自動失敗。
+    srd: |-
+      當你處於耳聾狀態時，你會受到下列效果影響。
+
+      _失聰。_ 你聽不見，且任何需要聽覺的屬性檢定都自動失敗。
+    en: |-
+      While you have the Deafened condition, you experience the following effect.
+
+      _Can't Hear._ You can't hear and automatically fail any ability check that requires hearing.
+  - id: death-saving-throw
+    name: 死亡豁免
+    nameEn: Death Saving Throw
+    site: 玩家角色若在自己的回合開始時生命值為 0，必須進行一次死亡豁免（Death Save）。
+    srd: 若玩家角色在自己的回合開始時生命值為 0，就必須進行一次死亡豁免（Death Saving Throw，也稱為 Death Save）。_另見_「遊戲玩法」（「傷害與治療」）。
+    en: A player character must make a Death Saving Throw (also called a Death Save) if they start their turn with 0 Hit Points. _See also_ "Playing the Game" ("Damage and Healing").
+    related:
+      - play:damage-and-healing
+  - id: dehydration
+    name: 脫水
+    nameEn: Dehydration
+    tag: Hazard
+    site: |-
+      依體型查表。一天飲水量少於需求的一半，當天結束時獲得 1 級力竭。必須先喝足一天所需的水量，才能移除脫水造成的力竭。
+
+      **每日飲水需求**
+
+      | 體型 | 水量 | 體型 | 水量 |
+      | --- | --- | --- | --- |
+      | 微型 | 1/4 加侖 | 大型 | 4 加侖 |
+      | 小型 | 1 加侖 | 巨型 | 16 加侖 |
+      | 中型 | 1 加侖 | 超巨型 | 64 加侖 |
+    srd: |-
+      生物每天所需的水量取決於體型，詳見「每日飲水需求」表。若生物一天的飲水量少於每日需求的一半，便在當天結束時獲得 1 級力竭。生物必須先喝足一天所需的水量，才能移除因脫水造成的力竭。_另見_「力竭」。
+
+      **每日飲水需求**
+
+      | 體型 | 水量 | 體型 | 水量 |
+      | --- | --- | --- | --- |
+      | 微型 | 1/4 加侖 | 大型 | 4 加侖 |
+      | 小型 | 1 加侖 | 巨型 | 16 加侖 |
+      | 中型 | 1 加侖 | 超巨型 | 64 加侖 |
+    en: |-
+      A creature requires an amount of water per day based on its size, as shown in the Water Needs per Day table. A creature that drinks less than half the required water for a day gains 1 Exhaustion level at the day's end. Exhaustion caused by dehydration can't be removed until the creature drinks the full amount of water required for a day. _See also_ "Exhaustion."
+
+      **Water Needs per Day**
+
+      | Size | Water | Size | Water |
+      | --- | --- | --- | --- |
+      | Tiny | 1/4 gallon | Large | 4 gallons |
+      | Small | 1 gallon | Huge | 16 gallons |
+      | Medium | 1 gallon | Gargantuan | 64 gallons |
+    related:
+      - glossary:exhaustion
+  - id: difficult-terrain
+    name: 困難地形
+    nameEn: Difficult Terrain
+    site: |-
+      在困難地形中每移動 1 呎，額外花費 1 呎移動力。移動 5 呎共花費 10 呎。即使符合多項條件，效果也不疊加。
+
+      有下列任一情形或類似情形的空間即為困難地形。
+
+      - 體型大於微型且並非你盟友的生物
+      - 供體型與你相同或更大的生物使用的家具
+      - 厚重積雪、冰、碎石或林下灌木叢
+      - 深及小腿到腰部的液體
+      - 剛好容體型比你小一級的生物通過的狹窄開口
+      - 坡度達 20 度以上的斜坡
+    srd: |-
+      若一處空間是困難地形，在該空間內每移動 1 呎要額外花費 1 呎移動力。例如，在困難地形中移動 5 呎要花費 10 呎移動力。困難地形的效果不會疊加。判斷一處空間是否為困難地形即可，無須計算有幾項因素。
+
+      若空間內有下列任一事物或類似情形，該空間就是困難地形。
+
+      - 體型大於微型且並非你盟友的生物
+      - 供體型與你相同或更大的生物使用的家具
+      - 厚重積雪、冰、碎石或林下灌木叢
+      - 深度介於小腿與腰部之間的液體
+      - 大小剛好可供體型比你小一級的生物通過的狹窄開口
+      - 坡度達 20 度或更陡的斜坡
+    en: |-
+      If a space is Difficult Terrain, every foot of movement in that space costs 1 extra foot. For example, moving 5 feet through Difficult Terrain costs 10 feet of movement. Difficult Terrain isn't cumulative; either a space is Difficult Terrain or it isn't.
+
+      A space is Difficult Terrain if the space contains any of the following or something similar:
+
+      - A creature that isn't Tiny or your ally
+      - Furniture that is sized for creatures of your size or larger
+      - Heavy snow, ice, rubble, or undergrowth
+      - Liquid that's between shin- and waist-deep
+      - A narrow opening sized for a creature one size smaller than you
+      - A slope of 20 degrees or more
+  - id: difficulty-class
+    name: 難度等級
+    nameEn: Difficulty Class
+    site: 難度等級（DC）是屬性檢定或豁免的目標值。
+    srd: 難度等級（DC）是屬性檢定或豁免的目標值。_另見_「遊戲玩法」（「D20 檢定」）。
+    en: A Difficulty Class (DC) is the target number for an ability check or a saving throw. _See also_ "Playing the Game" ("D20 Tests").
+    related:
+      - play:d20-tests
+  - id: dim-light
+    name: 微光光照
+    nameEn: Dim Light
+    site: 微光光照的區域具有輕度遮蔽。
+    srd: 微光光照的區域具有輕度遮蔽。_另見_「輕度遮蔽」與「遊戲玩法」（「探索」）。
+    en: An area with Dim Light is Lightly Obscured. _See also_ "Lightly Obscured" and "Playing the Game" ("Exploration").
+    related:
+      - glossary:lightly-obscured
+      - play:exploration
+  - id: disadvantage
+    name: 劣勢
+    nameEn: Disadvantage
+    site: D20 檢定有劣勢時，擲兩顆 d20 取較低者。同一次擲骰的劣勢不疊加，與優勢互相抵銷。
+    srd: 若你進行 D20 檢定時具有劣勢，擲兩顆 d20，取較低的結果。同一次擲骰的劣勢不能疊加，若同時具有優勢與劣勢，兩者會互相抵銷。_另見_「遊戲玩法」（「D20 檢定」）。
+    en: If you have Disadvantage on a D20 Test, roll two d20s and use the lower roll. A roll can't be affected by more than one Disadvantage, and Advantage and Disadvantage on the same roll cancel each other. _See also_ "Playing the Game" ("D20 Tests").
+    related:
+      - play:d20-tests
+  - id: disengage
+    name: 撤離
+    nameEn: Disengage
+    tag: Action
+    site: 執行撤離動作後，直到本回合結束，你的移動不會引發藉機攻擊。
+    srd: 若你執行撤離動作，在當前回合的剩餘時間內，你的移動不會引發藉機攻擊。
+    en: If you take the Disengage action, your movement doesn't provoke Opportunity Attacks for the rest of the current turn.
+  - id: dodge
+    name: 閃避
+    nameEn: Dodge
+    tag: Action
+    site: |-
+      直到你的下個回合開始，你的敏捷豁免有優勢，且你看得見的攻擊者對你的攻擊檢定有劣勢。
+
+      若你失能或速度為 0，便失去這些好處。
+    srd: |-
+      若你執行閃避動作，你便獲得下列好處。直到你下個回合開始，你進行敏捷豁免時具有優勢，且只要你看得見攻擊者，對方針對你的任何攻擊檢定都具有劣勢。
+
+      若你處於失能狀態或速度為 0，就會失去這些好處。
+    en: |-
+      If you take the Dodge action, you gain the following benefits: until the start of your next turn, any attack roll made against you has Disadvantage if you can see the attacker, and you make Dexterity saving throws with Advantage.
+
+      You lose these benefits if you have the Incapacitated condition or if your Speed is 0.
+  - id: emanation
+    name: 發散區域
+    nameEn: Emanation
+    tag: Area of Effect
+    site: |-
+      以生物或物體為原點，朝四面八方沿直線延伸，距離依效果說明決定。除瞬間或固定不動的效果外，範圍隨原點移動。
+
+      預設不含作為原點的生物或物體，創造者可決定納入。
+    srd: |-
+      發散區域是一種效果範圍，從生物或物體朝四面八方沿直線向外延伸。創造發散區域的效果會指明其延伸距離。
+
+      除非是瞬間或固定不動的效果，否則發散區域會隨著作為其原點的生物或物體一起移動。
+
+      除非創造者另有決定，否則發散區域的原點（生物或物體）不包含在效果範圍內。
+    en: |-
+      An Emanation is an area of effect that extends in straight lines from a creature or an object in all directions. The effect that creates an Emanation specifies the distance it extends.
+
+      An Emanation moves with the creature or object that is its origin unless it is an instantaneous or a stationary effect.
+
+      An Emanation's origin (creature or object) isn't included in the area of effect unless its creator decides otherwise.
+  - id: encounter
+    name: 遭遇
+    nameEn: Encounter
+    site: 冒險中的一幕場景，至少涉及遊戲三大支柱中的一項，即社交互動、探索或戰鬥。
+    srd: 社交互動、探索和戰鬥是遊戲的三大支柱。遭遇是冒險中的一幕場景，至少涉及其中一項。_另見_「遊戲玩法」（「社交互動」、「探索」與「戰鬥」）。
+    en: "An encounter is a scene in an adventure that is part of at least one of the game's three pillars: social interaction, exploration, or combat. _See also_ \"Playing the Game\" (\"Social Interaction,\" \"Exploration,\" and \"Combat\")."
+    related:
+      - play:social-interaction
+      - play:exploration
+      - play:combat
+  - id: enemy
+    name: 敵人
+    nameEn: Enemy
+    site: 與你交戰、主動設法傷害你，或經規則或 DM 指定為你敵人的生物，都是敵人。
+    srd: 若某個生物在戰鬥中與你交戰、主動設法傷害你，或被規則或 DM 指定為你的敵人，它就是你的敵人。
+    en: A creature is your enemy if it fights against you in combat, actively works to harm you, or is designated as your enemy by the rules or GM.
+  - id: exhaustion
+    name: 力竭
+    nameEn: Exhaustion
+    tag: Condition
+    site: |-
+      力竭可以累積，每次獲得 1 級，達到 6 級便死亡。
+
+      - 每級使所有 D20 檢定結果減 2，速度降低 5 呎。
+      - 每完成一次長休移除 1 級。降至 0 級時，力竭結束。
+    srd: |-
+      當你處於力竭狀態時，你會受到下列效果影響。
+
+      _力竭等級。_ 此狀態可以累積。每次你陷入此狀態時，你就獲得 1 級力竭。若你的力竭等級為 6，你就會死亡。
+
+      _D20 檢定受影響。_ 你進行 D20 檢定時，擲骰結果要減去力竭等級的 2 倍。
+
+      _速度降低。_ 你的速度會降低，降低的呎數等於力竭等級的 5 倍。
+
+      _移除力竭等級。_ 完成一次長休可移除 1 級力竭。當你的力竭等級降至 0，此狀態便會結束。
+    en: |-
+      While you have the Exhaustion condition, you experience the following effects.
+
+      _Exhaustion Levels._ This condition is cumulative. Each time you receive it, you gain 1 Exhaustion level. You die if your Exhaustion level is 6.
+
+      _D20 Tests Affected._ When you make a D20 Test, the roll is reduced by 2 times your Exhaustion level.
+
+      _Speed Reduced._ Your Speed is reduced by a number of feet equal to 5 times your Exhaustion level.
+
+      _Removing Exhaustion Levels._ Finishing a Long Rest removes 1 of your Exhaustion levels. When your Exhaustion level reaches 0, the condition ends.
+  - id: experience-points
+    name: 經驗值
+    nameEn: Experience Points
+    site: 角色克服挑戰、完成冒險時，DM 會頒發經驗值（XP）。累積的 XP 達到特定門檻就會升級。
+    srd: 隨著角色克服挑戰與完成冒險，他們會獲得 DM 頒發的經驗值（XP）。當角色累積的 XP 達到特定門檻，角色的等級便會提升。_另見_「等級提升」。
+    en: As they overcome challenges and complete adventures, characters earn Experience Points (XP), which are awarded by the Game Master. When a character's XP total crosses certain thresholds, the character's level increases. _See also_ "Level Advancement."
+    related:
+      - creation:level-advancement
+  - id: expertise
+    name: 專精
+    nameEn: Expertise
+    site: 每次獲得專精時，只適用於一項熟練的技能。同一技能只能獲得一次專精。運用該技能進行屬性檢定時，熟練加值加倍。若其他特性已使加值加倍，就不再加倍。
+    srd: |-
+      專精是一項讓你更善於運用熟練技能的特性。當你運用專精的技能進行屬性檢定時，你的熟練加值在該次檢定中加倍，除非這份加值已因另一項特性而加倍。
+
+      每次獲得專精時，專精適用於一項你熟練的技能。同一項技能只能獲得一次專精。
+
+      _另見_「遊戲玩法」（「熟練」）。
+    en: |-
+      Expertise is a feature that enhances your use of a skill proficiency. When you make an ability check with a skill proficiency in which you have Expertise, your Proficiency Bonus is doubled for that check unless the bonus is doubled by another feature.
+
+      If you gain Expertise, you gain it in one skill in which you have proficiency. You can't have Expertise in the same skill proficiency more than once.
+
+      _See also_ "Playing the Game" ("Proficiency").
+    related:
+      - play:proficiency
+  - id: falling
+    name: 墜落
+    nameEn: Falling
+    tag: Hazard
+    site: |-
+      墜落結束時，每墜落 10 呎受到 1d6 鈍擊傷害，最多 20d6。除非完全免受墜落傷害，否則落地時會倒地。
+
+      墜入水或其他液體時，可用反應動作進行 DC 15 力量（運動）或敏捷（體操）檢定，嘗試用頭或腳先接觸液面。成功則所有墜落傷害減半。
+    srd: |-
+      生物每墜落 10 呎，就會在墜落結束時受到 1d6 鈍擊傷害，最多 20d6。生物落地時陷入倒地狀態，除非它完全避免此次墜落造成的傷害。
+
+      生物墜入水或其他液體中時，可以用反應動作進行一次 DC 15 力量（運動）或敏捷（體操）檢定，嘗試以頭或腳先接觸液面。檢定成功時，墜落造成的任何傷害都會減半。
+    en: |-
+      A creature that falls takes 1d6 Bludgeoning damage at the end of the fall for every 10 feet it fell, to a maximum of 20d6. When the creature lands, it has the Prone condition unless it avoids taking any damage from the fall.
+
+      A creature that falls into water or another liquid can use its Reaction to make a DC 15 Strength (Athletics) or Dexterity (Acrobatics) check to hit the surface head or feet first. On a successful check, any damage resulting from the fall is halved.
+  - id: flying
+    name: 飛行
+    nameEn: Flying
+    site: 飛行時若失能、倒地或飛行速度降至 0，就會墜落。能滯空的生物在這些情況下仍可停留在空中。
+    srd: 有多種效果能讓生物飛行。飛行時，若你處於失能或倒地狀態，或是你的飛行速度降至 0，你就會墜落。若你能滯空，在這些情況下仍能停留在空中。_另見_「墜落」與「飛行速度」。
+    en: A variety of effects allow a creature to fly. While flying, you fall if you have the Incapacitated or Prone condition or your Fly Speed is reduced to 0. You can stay aloft in those circumstances if you can hover. _See also_ "Falling" and "Fly Speed."
+    related:
+      - glossary:falling
+      - glossary:fly-speed
+  - id: fly-speed
+    name: 飛行速度
+    nameEn: Fly Speed
+    site: 可用飛行速度在空中移動。只要具有飛行速度，就能留在空中直到降落、墜落或死亡。
+    srd: 飛行速度可以用來在空中移動。當你具有飛行速度時，你可以停留在空中，直到你降落、墜落或死亡。_另見_「飛行」與「速度」。
+    en: A Fly Speed can be used to travel through the air. While you have a Fly Speed, you can stay aloft until you land, fall, or die. _See also_ "Flying" and "Speed."
+    related:
+      - glossary:flying
+      - glossary:speed
+  - id: friendly
+    name: 友善
+    nameEn: Friendly
+    tag: Attitude
+    site: 友善的生物對你有好感。你為影響它所做的屬性檢定有優勢。
+    srd: 友善的生物對你有好感。你為了影響友善生物而進行的屬性檢定具有優勢。_另見_「影響」。
+    en: A Friendly creature views you favorably. You have Advantage on an ability check to influence a Friendly creature. _See also_ "Influence."
+    related:
+      - glossary:influence
+  - id: frightened
+    name: 恐慌
+    nameEn: Frightened
+    tag: Condition
+    site: |-
+      你不能自願移動靠近恐懼來源。
+
+      只要恐懼來源在你的視線範圍內，你的屬性檢定與攻擊檢定就有劣勢。
+    srd: |-
+      當你處於恐慌狀態時，你會受到下列效果影響。
+
+      _屬性檢定與攻擊受影響。_ 只要恐懼來源在你的視線範圍內，你的屬性檢定與攻擊檢定就具有劣勢。
+
+      _無法接近。_ 你不能自願移動到更靠近恐懼來源的位置。
+    en: |-
+      While you have the Frightened condition, you experience the following effects.
+
+      _Ability Checks and Attacks Affected._ You have Disadvantage on ability checks and attack rolls while the source of fear is within line of sight.
+
+      _Can't Approach._ You can't willingly move closer to the source of fear.
+  - id: grappled
+    name: 擒抱
+    nameEn: Grappled
+    tag: Condition
+    site: |-
+      你的速度為 0 且不能提高。對擒抱者以外的目標進行攻擊檢定時有劣勢。
+
+      擒抱者可拖著或帶著你移動，每移動 1 呎額外花費 1 呎移動力。若你是微型生物，或體型比它小至少兩級，就免除額外消耗。
+    srd: |-
+      當你處於擒抱狀態時，你會受到下列效果影響。
+
+      _速度 0。_ 你的速度為 0，且不能提高。
+
+      _攻擊受影響。_ 你對擒抱者以外的任何目標進行攻擊檢定時具有劣勢。
+
+      _可被移動。_ 擒抱者移動時可以拖著你走或帶著你一起移動，但每移動 1 呎就要額外花費 1 呎移動力，除非你是微型生物或體型比它小至少兩級。
+    en: |-
+      While you have the Grappled condition, you experience the following effects.
+
+      _Speed 0._ Your Speed is 0 and can't increase.
+
+      _Attacks Affected._ You have Disadvantage on attack rolls against any target other than the grappler.
+
+      _Movable._ The grappler can drag or carry you when it moves, but every foot of movement costs it 1 extra foot unless you are Tiny or two or more sizes smaller than it.
+    related:
+      - glossary:grappling
+  - id: grappling
+    name: 擒抱規則
+    nameEn: Grappling
+    site: |-
+      角色通常以徒手打擊擒抱其他生物，許多怪物則能用特殊攻擊迅速擒抱獵物。無論方式，成功就使目標陷入擒抱狀態。
+
+      _占用部位。_ 擒抱須空出一隻手。若數據塊或效果允許，也可用觸手、巨口等部位。每個部位同時只能擒抱一個生物，結束前不能用該部位指定其他生物為目標。
+
+      _掙脫。_ 被擒抱者可用一個動作進行力量（運動）或敏捷（體操）檢定，達到掙脫 DC 就結束擒抱。
+
+      _其他結束方式。_ 擒抱者失能或雙方距離超出擒抱範圍時，擒抱結束。擒抱者也可隨時放開目標，無需動作。
+    srd: |-
+      生物可以擒抱另一個生物。角色通常以徒手打擊來擒抱。許多怪物具有能迅速擒抱獵物的特殊攻擊。無論以何種方式發起擒抱，都要遵循下列規則。_另見_「徒手打擊」與「擒抱」。
+
+      _擒抱狀態。_ 成功擒抱一個生物會使它陷入擒抱狀態。
+
+      _每隻手擒抱一個生物。_ 生物必須空出一隻手才能擒抱另一個生物。有些數據塊與遊戲效果允許生物用觸手、巨口或其他身體部位擒抱。無論擒抱者使用哪個部位，該部位同時只能擒抱一個生物，而且除非結束擒抱，擒抱者不能用該部位將另一個生物指定為目標。
+
+      _結束擒抱。_ 處於擒抱狀態的生物可以用一個動作進行一次力量（運動）或敏捷（體操）檢定，難度為該次擒抱的掙脫 DC。檢定成功時，該生物的擒抱狀態就會結束。若擒抱者處於失能狀態，或被擒抱的目標與擒抱者之間的距離超出擒抱範圍，此狀態也會結束。此外，擒抱者可以隨時放開目標（無需動作）。
+    en: |-
+      A creature can grapple another creature. Characters typically grapple by using an Unarmed Strike. Many monsters have special attacks that allow them to quickly grapple prey. However a grapple is initiated, it follows these rules. _See also_ "Unarmed Strike" and "Grappled."
+
+      _Grappled Condition._ Successfully grappling a creature gives it the Grappled condition.
+
+      _One Grapple per Hand._ A creature must have a hand free to grapple another creature. Some stat blocks and game effects allow a creature to grapple using a tentacle, a maw, or another body part. Whatever part a grappler uses, it can grapple only one creature at a time with that part, and the grappler can't use that part to target another creature unless it ends the grapple.
+
+      _Ending a Grapple._ A Grappled creature can use its action to make a Strength (Athletics) or Dexterity (Acrobatics) check against the grapple's escape DC, ending the condition on itself on a success. The condition also ends if the grappler has the Incapacitated condition or if the distance between the Grappled target and the grappler exceeds the grapple's range. In addition, the grappler can release the target at any time (no action required).
+    related:
+      - glossary:grappled
+      - glossary:unarmed-strike
+  - id: hazard
+    name: 危害
+    nameEn: Hazard
+    site: 環境造成的危險，例如燃燒、脫水、墜落、營養失調或窒息。
+    srd: 危害是環境中存在的危險。_另見_「燃燒」、「脫水」、「墜落」、「失調」與「窒息」。
+    en: A hazard is an environmental danger. _See also_ "Burning," "Dehydration," "Falling," "Malnutrition," and "Suffocation."
+    related:
+      - glossary:burning
+      - glossary:dehydration
+      - glossary:falling
+      - glossary:malnutrition
+      - glossary:suffocation
+  - id: healing
+    name: 治療
+    nameEn: Healing
+    site: 治療能恢復生命值。
+    srd: 治療是你恢復生命值的方式。_另見_「遊戲玩法」（「傷害與治療」）。
+    en: Healing is how you regain Hit Points. _See also_ "Playing the Game" ("Damage and Healing").
+    related:
+      - play:damage-and-healing
+  - id: heavily-obscured
+    name: 重度遮蔽
+    nameEn: Heavily Obscured
+    site: 試圖看清重度遮蔽空間內的事物時，你處於失明狀態。
+    srd: 當你試圖看清重度遮蔽空間內的事物時，你處於失明狀態。_另見_「失明」、「黑暗」與「遊戲玩法」（「探索」）。
+    en: You have the Blinded condition while trying to see something in a Heavily Obscured space. _See also_ "Blinded," "Darkness," and "Playing the Game" ("Exploration").
+    related:
+      - glossary:blinded
+      - glossary:darkness
+      - play:exploration
+  - id: help
+    name: 協助
+    nameEn: Help
+    tag: Action
+    site: |-
+      選擇下列一項，效果持續到你的下個回合開始。
+
+      _協助屬性檢定。_ 選一項你熟練的技能或工具，再選一名盟友。盟友必須離你夠近，讓你能在他進行檢定時以言語或行動協助他。盟友下次用該技能或工具進行的屬性檢定有優勢。能否協助由 DM 裁定。
+
+      _協助攻擊檢定。_ 讓你 5 呎內的一名敵人短暫分心。接下來，盟友對該敵人的第一次攻擊檢定有優勢。
+    srd: |-
+      執行協助動作時，你會採取下列其中一種做法。
+
+      _協助屬性檢定。_ 選擇一項你熟練的技能或工具，再選擇一名盟友。該盟友必須離你夠近，讓你在對方進行屬性檢定時能以言語或實際行動提供協助。該盟友下次以所選技能或工具進行的屬性檢定具有優勢。若盟友未在你下個回合開始前使用這項好處，它就會失效。你是否能夠提供協助，最終由 DM 裁定。
+
+      _協助攻擊檢定。_ 你使你 5 呎內的一名敵人短暫分心。接下來，你的盟友對該敵人進行的第一次攻擊檢定具有優勢。這項好處在你下個回合開始時失效。
+    en: |-
+      When you take the Help action, you do one of the following.
+
+      _Assist an Ability Check._ Choose one of your skill or tool proficiencies and one ally who is near
+      enough for you to assist verbally or physically when they make an ability check. That ally has Advantage on the next ability check they make with the chosen skill or tool. This benefit expires if the ally doesn't use it before the start of your next turn. The GM has final say on whether your assistance is possible.
+
+      _Assist an Attack Roll._ You momentarily distract an enemy within 5 feet of you, giving Advantage to the next attack roll by one of your allies against that enemy. This benefit expires at the start of your next turn.
+  - id: heroic-inspiration
+    name: 英雄激勵
+    nameEn: Heroic Inspiration
+    site: |-
+      玩家角色擲出任一顆骰子後，可立即消耗英雄激勵重擲該骰，必須採用新結果。
+
+      已有英雄激勵又獲得時，可將新獲得的那次送給尚無英雄激勵的玩家角色，否則會失去新獲得的那次。
+    srd: |-
+      若你（玩家角色）具有英雄激勵，可以在擲出任一顆骰子後，立即消耗英雄激勵重擲該顆骰子，而且你必須使用新的結果。
+
+      若你已有英雄激勵又再次獲得，就會失去新獲得的那一次，除非你將它送給一名還沒有英雄激勵的玩家角色。
+    en: |-
+      If you (a player character) have Heroic Inspiration, you can expend it to reroll any die immediately after rolling it, and you must use the new roll.
+
+      If you gain Heroic Inspiration but already have it, it's lost unless you give it to a player character who lacks it.
+  - id: hide
+    name: 躲藏
+    nameEn: Hide
+    tag: Action
+    site: |-
+      _條件。_ 你必須避開所有敵人的視線。此外，你還須處於重度遮蔽中，或躲在四分之三掩蔽或全掩蔽後方。你若看得見某個生物，就能辨別它是否看得見你。
+
+      _檢定。_ 通過 DC 15 敏捷（隱匿）檢定，躲藏期間就處於隱形狀態。記下總值，作為生物用感知（察覺）檢定發現你的 DC。
+
+      _立即結束。_ 發出比耳語更大的聲音、被敵人發現、進行攻擊檢定，或施放含詠唱成分的法術。
+    srd: |-
+      你以躲藏動作嘗試藏起自己。你必須在重度遮蔽中、四分之三掩蔽後方或全掩蔽後方通過一次 DC 15 敏捷（隱匿）檢定，而且必須避開所有敵人的視線。若你看得見一個生物，就能分辨它是否看得見你。
+
+      檢定成功時，你在躲藏期間處於隱形狀態。記下檢定總值，這就是生物以感知（察覺）檢定發現你的 DC。
+
+      只要你發出比耳語更大的聲音、被敵人發現、進行攻擊檢定，或施放含有詠唱成分的法術，躲藏就會立即結束。
+    en: |-
+      With the Hide action, you try to hide yourself. To do so, you must succeed on a DC 15 Dexterity (Stealth) check while you're Heavily Obscured or behind Three-Quarters Cover or Total Cover, and you must be out of any enemy's line of sight; if you can see a creature, you can discern whether it can see you.
+
+      On a successful check, you have the Invisible condition while hidden. Make note of your check's total, which is the DC for a creature to find you with a Wisdom (Perception) check.
+
+      You stop being hidden immediately after any of the following occurs: you make a sound louder than a whisper, an enemy finds you, you make an attack roll, or you cast a spell with a Verbal component.
+  - id: high-jump
+    name: 跳高
+    nameEn: High Jump
+    site: |-
+      徒步移動至少 10 呎後立即起跳，高度為 3 + 力量調整值（呎，最低 0 呎）。立定跳高時高度減半。兩者每跳 1 呎都要花費 1 呎移動力。
+
+      跳躍時雙臂可向頭頂上方伸出身高的一半。能觸及的高度 = 跳躍高度 + 身高 × 1½。
+    srd: |-
+      跳高時，若你先徒步移動至少 10 呎，緊接著起跳，就能向上躍起相當於 3 加上你力量調整值的呎數（最低 0 呎）。立定跳高時，你只能跳到該高度的一半。無論採用哪種方式，每跳 1 呎都要花費 1 呎移動力。
+
+      跳躍時，你可以將雙臂往頭頂上方伸出相當於你身高一半的距離。因此，你能觸及的高度等於跳躍高度加上你身高的 1½ 倍。
+    en: |-
+      When you make a High Jump, you leap into the air a number of feet equal to 3 plus your Strength modifier (minimum of 0 feet) if you move at least 10 feet on foot immediately before the jump. When you make a standing High Jump, you can jump only half that distance. Either way, each foot of the jump costs a foot of movement.
+
+      You can extend your arms half your height above yourself during the jump. Thus, you can reach a distance equal to the height of the jump plus 1½ times your height.
+  - id: hit-point-dice
+    name: 生命骰
+    nameEn: Hit Point Dice
+    site: 生命骰用來決定玩家角色的生命值上限。大多數怪物也有生命骰。生物可在短休期間花費生命骰恢復生命值。
+    srd: 生命值骰，簡稱生命骰，可用來決定玩家角色的生命值上限，詳見「角色創建」。大多數怪物也有生命骰。生物可以在短休期間花費生命骰來恢復生命值。_另見_「短休」。
+    en: Hit Point Dice, or Hit Dice for short, help determine a player character's Hit Point maximum, as explained in "Character Creation." Most monsters also have Hit Dice. A creature can spend Hit Dice during a Short Rest to regain Hit Points. _See also_ "Short Rest."
+    related:
+      - glossary:short-rest
+  - id: hit-points
+    name: 生命值
+    nameEn: Hit Points
+    site: 生命值（HP）代表生物有多難殺死、物體有多難摧毀。受傷會減少生命值，治療能恢復生命值。生命值最低為 0，不能超過上限。
+    srd: 生命值（HP）衡量殺死一個生物或摧毀一件物體有多難。傷害會減少生命值，治療則能恢復生命值。你的生命值不能超過生命值上限，也不能低於 0。_另見_「破壞物體」與「遊戲玩法」（「傷害與治療」）。
+    en: Hit Points (HP) are a measure of how difficult it is to kill or destroy a creature or an object. Damage reduces Hit Points, and healing restores them. You can't have more Hit Points than your Hit Point maximum, and you can't have less than 0. _See also_ "Breaking Objects" and "Playing the Game" ("Damage and Healing").
+    related:
+      - glossary:breaking-objects
+      - play:damage-and-healing
+  - id: hostile
+    name: 敵對
+    nameEn: Hostile
+    tag: Attitude
+    site: 敵對的生物對你沒有好感。你為影響它所做的屬性檢定有劣勢。
+    srd: 敵對的生物對你沒有好感。你為了影響敵對生物而進行的屬性檢定具有劣勢。_另見_「影響」。
+    en: A Hostile creature views you unfavorably. You have Disadvantage on an ability check to influence a Hostile creature. _See also_ "Influence."
+    related:
+      - glossary:influence
+  - id: hover
+    name: 滯空
+    nameEn: Hover
+    site: 生物可依數據塊、法術或其他效果獲得滯空能力。滯空能讓飛行中的生物在特定情況下免於墜落。
+    srd: 有些生物能滯空，其數據塊會註明這項能力。有些法術與其他效果也能賦予滯空能力。飛行時滯空能防止你在特定情況下墜落。_另見_「飛行」。
+    en: Some creatures can hover, as noted in their stat blocks, and some spells and other effects grant the ability to hover. Hovering while flying prevents you from falling in certain circumstances. _See also_ "Flying."
+    related:
+      - glossary:flying
+  - id: illusions
+    name: 幻象
+    nameEn: Illusions
+    site: |-
+      魔法幻象的作用，以及能蒙騙哪些感官或心智能力，依創造它的法術或效果決定。
+
+      顯現在空間中的幻象沒有實體或重量。除非效果另有說明，幻象看來仍會像真實事物一樣受環境影響。例如生物幻象會投下陰影、映出倒影，看來也會隨風而動。聲音幻象在能產生回音的地方也會迴盪。
+    srd: |-
+      法術與其他效果有時會創造魔法幻象。這類效果會說明幻象有何作用，以及能蒙騙哪些感官或心智能力。
+
+      若幻象顯現在空間中，它沒有實體，也沒有重量，但除非創造幻象的效果另有說明，否則它看起來仍會像真實事物一樣受到環境影響。例如，生物的視覺幻象會投下陰影、映出倒影，風看起來也會影響這個虛幻的生物。同樣地，聽覺幻象在會產生回音的空間裡也會發出回音。
+    en: |-
+      Spells and other effects sometimes create magical illusions. Such an effect defines what the illusion does and which senses or mental faculties it deceives.
+
+      If an illusion manifests in space, the illusion is insubstantial and weightless, yet it seems to be affected by the environment as if the illusion were real unless the effect that created it specifies otherwise. For example, a visual illusion of a creature casts shadows and reflections, and wind appears to affect the illusory creature. Similarly, an audible illusion echoes in an echoey space.
+  - id: immunity
+    name: 免疫
+    nameEn: Immunity
+    site: 若你對某種傷害類型或某個狀態免疫，它就完全不會影響你。
+    srd: 若你對某種傷害類型或某個狀態免疫，它就完全不會影響你。
+    en: If you have Immunity to a damage type or a condition, it doesn't affect you in any way.
+  - id: improvised-weapons
+    name: 臨時武器
+    nameEn: Improvised Weapons
+    site: |-
+      碎玻璃、桌腳、平底鍋等隨手充當武器的物體，以及用法不符設計的簡易或軍用武器，都算臨時武器。例如用遠程武器近戰，或投出不具投擲屬性的近戰武器。
+
+      - 攻擊檢定不加熟練加值。
+      - 命中造成 1d4 傷害，類型由 DM 依物體決定。
+      - 投擲時常規射程 20 呎，最大射程 60 呎。
+
+      若外形類似某種簡易或軍用武器，DM 可改為套用該武器的用途與規則，例如將桌腳視為短棒。
+    srd: |-
+      臨時武器是拿來臨時充當武器的物體，例如碎玻璃、桌腳或平底鍋。若以不符原本設計的方式使用簡易或軍用武器，該武器也算作臨時武器。若你用遠程武器進行近戰攻擊，或投出不具投擲屬性的近戰武器，該武器便算作臨時武器。臨時武器遵循下列規則。
+
+      _熟練。_ 以臨時武器進行攻擊檢定時，不要加上你的熟練加值。
+
+      _傷害。_ 命中時，武器造成 1d4 傷害，由 DM 根據該物體決定合適的傷害類型。
+
+      _射程。_ 若你投擲這把武器，其常規射程為 20 呎，最大射程為 60 呎。
+
+      _視同其他武器。_ 若臨時武器與某種簡易或軍用武器相似，DM 可以裁定它有著同樣的用途，並使用該武器的規則。例如，DM 可以將桌腳視為短棒。
+    en: |-
+      An improvised weapon is an object wielded as a makeshift weapon, such as broken glass, a table leg, or a frying pan. A Simple or Martial weapon also counts as an improvised weapon if it's wielded in a way contrary to its design; if you use a Ranged weapon to make a melee attack or throw a Melee weapon that lacks the Thrown property, the weapon counts as an improvised weapon. An improvised weapon follows the rules below.
+
+      _Proficiency._ Don't add your Proficiency Bonus to attack rolls with an improvised weapon.
+
+      _Damage._ On a hit, the weapon deals 1d4 damage of a type the GM thinks is appropriate for the object.
+
+      _Range._ If you throw the weapon, it has a normal range of 20 feet and a long range of 60 feet.
+
+      _Weapon Equivalents._ If an improvised weapon resembles a Simple or Martial weapon, the GM may say it functions as that weapon and uses that weapon's rules. For example, the GM could treat a table leg as a Club.
+  - id: incapacitated
+    name: 失能
+    nameEn: Incapacitated
+    tag: Condition
+    site: 無法執行動作、附贈動作及反應動作，也不能說話。專注會被打斷。擲先攻時若處於失能狀態，該次擲骰有劣勢。
+    srd: |-
+      當你處於失能狀態時，你會受到下列效果影響。
+
+      _無法行動。_ 你不能執行任何動作、附贈動作或反應動作。
+
+      _無法維持專注。_ 你的專注會被打斷。
+
+      _無法說話。_ 你不能說話。
+
+      _措手不及。_ 若你在擲先攻時處於失能狀態，該次擲骰具有劣勢。
+    en: |-
+      While you have the Incapacitated condition, you experience the following effects.
+
+      _Inactive._ You can't take any action, Bonus Action, or Reaction.
+
+      _No Concentration._ Your Concentration is broken.
+
+      _Speechless._ You can't speak.
+
+      _Surprised._ If you're Incapacitated when you roll Initiative, you have Disadvantage on the roll.
+  - id: indifferent
+    name: 冷漠
+    nameEn: Indifferent
+    tag: Attitude
+    site: 冷漠的生物無意幫助你或阻礙你。冷漠是怪物的預設態度。
+    srd: 冷漠的生物無意幫助你或阻礙你。冷漠是怪物的預設態度。_另見_「影響」。
+    en: An Indifferent creature has no desire to help or hinder you. Indifferent is the default attitude of a monster. _See also_ "Influence."
+    related:
+      - glossary:influence
+  - id: influence
+    name: 影響
+    nameEn: Influence
+    tag: Action
+    site: |-
+      描述或演出你如何讓怪物做某件事，例如欺騙、威嚇、逗樂或溫和遊說。DM 依互動判定怪物的意願。
+
+      - **願意**　要求符合怪物意願，免檢定。怪物以偏好的方式照做。
+      - **不願意**　要求令怪物反感或違背其陣營，免檢定。怪物拒絕。
+      - **猶豫不決**　必須進行屬性檢定。DM 可參考下表選擇檢定，預設 DC 取 15 或怪物智力值中的較高者。怪物友善時，你的檢定有優勢，敵對時有劣勢，冷漠時照常檢定。
+
+      檢定成功，怪物就會照做。失敗則須等 24 小時或 DM 指定的時間，才能再次以同樣方式要求它。
+
+      **影響檢定**
+
+      | 屬性檢定 | 互動 |
+      | --- | --- |
+      | 魅力（欺瞞） | 欺騙一個能理解你的怪物 |
+      | 魅力（威嚇） | 威嚇一個怪物 |
+      | 魅力（表演） | 逗樂一個怪物 |
+      | 魅力（遊說） | 遊說一個能理解你的怪物 |
+      | 感知（馴獸） | 溫和地哄誘一隻野獸或怪獸 |
+    srd: |-
+      執行影響動作時，你試圖讓怪物做某件事。請描述你如何與怪物溝通，或透過角色扮演演出來。你是想欺騙、威嚇、逗樂對方，還是溫和地遊說它？接著，DM 會依據你的互動判定怪物是願意、不願意還是猶豫不決。是否需要進行屬性檢定就取決於這項判斷，詳見下文。
+
+      _願意。_ 若你的要求符合怪物的意願，便不需要進行屬性檢定。怪物會以自己偏好的方式滿足你的要求。
+
+      _不願意。_ 若你的要求令怪物反感或違背其陣營，便不需要進行屬性檢定。怪物不會照做。
+
+      _猶豫不決。_ 若怪物對你的要求猶豫不決，你就必須進行一次屬性檢定。怪物的態度會影響這次檢定。它的態度可能是冷漠、友善或敵對，本詞彙表分別定義了這三種態度。「影響檢定」表依據你與怪物互動的方式，建議可進行哪種屬性檢定。由 DM 選擇檢定，預設 DC 為 15 或該怪物的智力值，取較高者。檢定成功時，怪物會依你的要求行事。檢定失敗時，你必須等 24 小時（或 DM 指定的一段時間）才能再次以同樣的方式向它提出要求。
+
+      **影響檢定**
+
+      | 屬性檢定 | 互動 |
+      | --- | --- |
+      | 魅力（欺瞞） | 欺騙一個能理解你的怪物 |
+      | 魅力（威嚇） | 威嚇一個怪物 |
+      | 魅力（表演） | 逗樂一個怪物 |
+      | 魅力（遊說） | 遊說一個能理解你的怪物 |
+      | 感知（馴獸） | 溫和地哄誘一隻野獸或怪獸 |
+    en: |-
+      With the Influence action, you urge a monster to do something. Describe or roleplay how you're communicating with the monster. Are you trying to deceive, intimidate, amuse, or gently persuade? The GM then determines whether the monster feels willing, unwilling, or hesitant due to your interaction; this determination establishes whether an ability check is necessary, as explained below.
+
+      _Willing._ If your urging aligns with the monster's desires, no ability check is necessary; the monster fulfills your request in a way it prefers.
+
+      _Unwilling._ If your urging is repugnant to the monster or counter to its alignment, no ability check is necessary; it doesn't comply.
+
+      _Hesitant._ If you urge the monster to do something that it is hesitant to do, you must make an ability check, which is affected by the monster's attitude: Indifferent, Friendly, or Hostile, each of which is defined in this glossary. The Influence Checks table suggests which ability check to make based on how you're interacting with the monster. The GM chooses the check, which has a default DC equal to 15 or the monster's Intelligence score, whichever is higher. On a successful check, the monster does as urged. On a failed check, you must wait 24 hours (or a duration set by the GM) before urging it in the same way again.
+
+      **Influence Checks**
+
+      | Ability Check | Interaction |
+      | --- | --- |
+      | Charisma (Deception) | Deceiving a monster that understands you |
+      | Charisma (Intimidation) | Intimidating a monster |
+      | Charisma (Performance) | Amusing a monster |
+      | Charisma (Persuasion) | Persuading a monster that understands you |
+      | Wisdom (Animal Handling) | Gently coaxing a Beast or Monstrosity |
+  - id: initiative
+    name: 先攻
+    nameEn: Initiative
+    site: |-
+      先攻決定戰鬥中的回合順序。通常依「遊戲玩法」的戰鬥規則擲先攻，DM 也可改用先攻值。
+
+      先攻值 = 10 + 敏捷調整值。擲先攻有優勢時，先攻值提高 5，有劣勢時則降低 5。
+    srd: |-
+      先攻決定戰鬥中的回合順序。「遊戲玩法」中的戰鬥規則說明了如何擲先攻。
+
+      有時 DM 可能會讓戰鬥參與者直接使用先攻值，省去擲先攻的步驟。你的先攻值等於 10 加上你的敏捷調整值。若你擲先攻時具有優勢，先攻值提高 5。若你擲先攻時具有劣勢，先攻值降低 5。_另見_「遊戲玩法」（「戰鬥」）。
+    en: |-
+      Initiative determines the order of turns during combat. The combat rules in "Playing the Game" explain how to roll Initiative.
+
+      Sometimes a GM might have combatants use their Initiative scores instead of rolling Initiative. Your Initiative score equals 10 plus your Dexterity modifier. If you have Advantage on Initiative rolls, increase your Initiative score by 5. If you have Disadvantage on those rolls, decrease that score by 5. _See also_ "Playing the Game" ("Combat").
+    related:
+      - play:combat
+  - id: invisible
+    name: 隱形
+    nameEn: Invisible
+    tag: Condition
+    site: |-
+      _先攻。_ 擲先攻時若隱形，該次擲骰有優勢。
+
+      _隱蔽。_ 穿戴或攜帶的裝備也會隱蔽。要求看得見目標的效果無法影響你，除非創造者能看見你。
+
+      _攻擊。_ 對你的攻擊檢定有劣勢，你的攻擊檢定有優勢。面對能看見你的生物時，這兩項好處都不適用。
+    srd: |-
+      當你處於隱形狀態時，你會受到下列效果影響。
+
+      _突襲。_ 若你在擲先攻時處於隱形狀態，該次擲骰具有優勢。
+
+      _隱蔽。_ 若某個效果要求創造者看得見目標，除非創造者能以某種方式看見你，否則你不受該效果影響。你穿戴或攜帶的所有裝備也都會隱蔽起來。
+
+      _攻擊受影響。_ 對你的攻擊檢定具有劣勢，你的攻擊檢定具有優勢。若某個生物能以某種方式看見你，面對該生物時你就無法獲得這項好處。
+    en: |-
+      While you have the Invisible condition, you experience the following effects.
+
+      _Surprise._ If you're Invisible when you roll Initiative, you have Advantage on the roll.
+
+      _Concealed._ You aren't affected by any effect that requires its target to be seen unless the effect's creator can somehow see you. Any equipment you are wearing or carrying is also concealed.
+
+      _Attacks Affected._ Attack rolls against you have Disadvantage, and your attack rolls have Advantage. If a creature can somehow see you, you don't gain this benefit against that creature.
+  - id: jumping
+    name: 跳躍
+    nameEn: Jumping
+    site: 跳躍可選跳遠（水平方向）或跳高（垂直方向）。
+    srd: 跳躍時，你可以選擇跳遠（水平方向）或跳高（垂直方向）。_另見_「跳遠」與「跳高」。
+    en: When you jump, you make either a Long Jump (horizontal) or a High Jump (vertical). _See also_ "Long Jump" and "High Jump."
+    related:
+      - glossary:long-jump
+      - glossary:high-jump
+  - id: knocking-out-a-creature
+    name: 擊昏生物
+    nameEn: Knocking Out a Creature
+    site: |-
+      近戰攻擊即將使生物的生命值降至 0 時，可改為降至 1。目標隨即昏迷並開始短休。
+
+      目標恢復任何生命值，或有人用一個動作急救並通過 DC 10 感知（醫藥）檢定時，就會醒來。
+    srd: |-
+      當你以近戰攻擊即將使一個生物的生命值降至 0 時，可以改為使其生命值降至 1。該生物隨即陷入昏迷狀態，並開始一次短休。
+
+      該生物會持續昏迷，直到它恢復任何生命值，或有人用一個動作對它施予急救。急救需要通過一次 DC 10 感知（醫藥）檢定。
+    en: |-
+      When you would reduce a creature to 0 Hit Points with a melee attack, you can instead reduce the creature to 1 Hit Point. The creature then has the Unconscious condition and starts a Short Rest.
+
+      The creature remains Unconscious until it regains any Hit Points or until someone uses an action to administer first aid to it, which requires a successful DC 10 Wisdom (Medicine) check.
+    related:
+      - play:damage-and-healing
+  - id: lightly-obscured
+    name: 輕度遮蔽
+    nameEn: Lightly Obscured
+    site: 為看清輕度遮蔽空間內的事物所做的感知（察覺）檢定有劣勢。
+    srd: 你為了看清輕度遮蔽空間內的事物而進行的感知（察覺）檢定具有劣勢。_另見_「微光光照」與「遊戲玩法」（「探索」）。
+    en: You have Disadvantage on Wisdom (Perception) checks to see something in a Lightly Obscured space. _See also_ "Dim Light" and "Playing the Game" ("Exploration").
+    related:
+      - glossary:dim-light
+      - play:exploration
+  - id: line
+    name: 直線區域
+    nameEn: Line
+    tag: Area of Effect
+    site: |-
+      從原點筆直延伸，涵蓋指定寬度的區域。長度與寬度依效果說明決定。
+
+      預設不含原點，創造者可決定納入。
+    srd: |-
+      直線區域是一種效果範圍，從原點依指定長度筆直延伸，涵蓋的區域由寬度界定。創造直線區域的效果會指明其長度與寬度。
+
+      除非創造者另有決定，否則直線區域的原點不包含在效果範圍內。
+    en: |-
+      A Line is an area of effect that extends from a point of origin in a straight path along its length and covers an area defined by its width. The effect that creates a Line specifies its length and width.
+
+      A Line's point of origin isn't included in the area of effect unless its creator decides otherwise.
+  - id: long-jump
+    name: 跳遠
+    nameEn: Long Jump
+    site: |-
+      移動至少 10 呎後立即起跳，最多可水平躍出等同力量值的呎數。立定跳遠時距離減半。兩者每跳 1 呎都要花費 1 呎移動力。
+
+      _越過障礙。_ 跳過溪流或深谷等情況通常不計高度。要越過高度不超過跳躍距離四分之一的樹籬或矮牆等障礙時，DM 可要求通過 DC 10 力量（運動）檢定，失敗就會撞上障礙。
+
+      _落地。_ 落在困難地形時，必須通過 DC 10 敏捷（體操）檢定，否則倒地。
+    srd: |-
+      跳遠時，若你先移動至少 10 呎，緊接著起跳，便能水平躍出最多等同於你力量值的呎數。立定跳遠時，你只能跳到該距離的一半。無論採用哪種方式，每跳 1 呎都要花費 1 呎移動力。
+
+      若你落在困難地形上，必須通過一次 DC 10 敏捷（體操）檢定，否則就會陷入倒地狀態。
+
+      這條跳遠規則假設跳躍高度無關緊要，例如跳過溪流或深谷。要越過低矮的障礙物（高度不超過跳躍距離的四分之一），例如樹籬或矮牆，DM 可以要求你通過一次 DC 10 力量（運動）檢定，否則你會撞上障礙物。
+    en: |-
+      When you make a Long Jump, you leap horizontally a number of feet up to your Strength score if you
+      move at least 10 feet immediately before the jump. When you make a standing Long Jump, you can leap only half that distance. Either way, each foot you jump costs a foot of movement.
+
+      If you land in Difficult Terrain, you must succeed on a DC 10 Dexterity (Acrobatics) check or have the Prone condition.
+
+      This Long Jump rule assumes that the height of the jump doesn't matter, such as a jump across a stream or chasm. At your GM's option, you must succeed on a DC 10 Strength (Athletics) check to clear a low obstacle (no taller than a quarter of the jump's distance), such as a hedge or low wall. Otherwise, you hit the obstacle.
+  - id: long-rest
+    name: 長休
+    nameEn: Long Rest
+    site: |-
+      _開始。_ 任何生物都可長休，開始時須有至少 1 點生命值。完成長休後，須等至少 16 小時才能再次開始長休。
+
+      _時間。_ 至少 8 小時，其中至少睡 6 小時（睡眠時處於昏迷狀態）。閱讀、交談、進食、站崗等輕度活動合計最多 2 小時。
+
+      _完成。_
+
+      - 恢復所有生命值及已消耗的生命骰。
+      - 降低的生命值上限與屬性值恢復正常。
+      - 若有力竭，移除 1 級。
+      - 可藉長休恢復的特性依各自說明恢復。
+
+      _中斷。_ 擲先攻、施放戲法以外的法術、受到任何傷害，或步行、從事其他耗費體力的活動達 1 小時，都會中斷長休。
+
+      中斷前若已休息至少 1 小時，就獲得短休的好處。中斷後可立即繼續長休，每次中斷都要多休息 1 小時才能完成。
+    srd: |-
+      任何生物都可以長休。長休是一段持續至少 8 小時的休息時間。長休期間，你要睡至少 6 小時，並且從事閱讀、交談、進食或站崗等輕度活動的時間不能超過 2 小時。
+
+      睡眠期間，你處於昏迷狀態。完成一次長休後，你必須等待至少 16 小時才能開始另一次長休。
+
+      _休息的好處。_ 你必須有至少 1 點生命值才能開始長休。完成休息時，你獲得下列好處。
+
+      **恢復所有生命值。** 你恢復所有失去的生命值與所有已消耗的生命骰。若你的生命值上限曾降低，便會恢復正常。
+
+      **恢復屬性值。** 若你的任何屬性值曾降低，便會恢復正常。
+
+      **減輕力竭。** 若你處於力竭狀態，力竭等級降低 1 級。
+
+      **特殊特性。** 有些特性會藉由長休恢復。若你有這樣的特性，它便會依照其說明指定的方式恢復。
+
+      _中斷休息。_ 下列情形會使長休中斷。
+
+      - 擲先攻
+      - 施放戲法以外的法術
+      - 受到任何傷害
+      - 步行或從事其他耗費體力的活動達 1 小時
+
+      若你在中斷前已休息至少 1 小時，便獲得一次短休的好處。_另見_「短休」。
+
+      你可以在長休中斷後立即繼續長休。若你這麼做，每次中斷都需要額外休息 1 小時才能完成長休。
+    en: |-
+      A Long Rest is a period of extended downtime—at least 8 hours—available to any creature. During a Long Rest, you sleep for at least 6 hours and perform no more than 2 hours of light activity, such as reading, talking, eating, or standing watch.
+
+      During sleep, you have the Unconscious condition. After you finish a Long Rest, you must wait at least 16 hours before starting another one.
+
+      _Benefits of the Rest._ To start a Long Rest, you must have at least 1 Hit Point. When you finish the rest, you gain the following benefits:
+
+      **Regain All HP.** You regain all lost Hit Points and all spent Hit Point Dice. If your Hit Point maximum was reduced, it returns to normal.
+
+      **Ability Scores Restored.** If any of your ability scores were reduced, they return to normal.
+
+      **Exhaustion Reduced.** If you have the Exhaustion condition, its level decreases by 1.
+
+      **Special Feature.** Some features are recharged by a Long Rest. If you have such a feature, it recharges in the way specified in its description.
+
+      _Interrupting the Rest._ A Long Rest is stopped by the following interruptions:
+
+      - Rolling Initiative
+      - Casting a spell other than a cantrip
+      - Taking any damage
+      - 1 hour of walking or other physical exertion
+
+      If you rested at least 1 hour before the interruption, you gain the benefits of a Short Rest. _See also_ "Short Rest."
+
+      You can resume a Long Rest immediately after an interruption. If you do so, the rest requires 1 additional hour per interruption to finish.
+    related:
+      - glossary:short-rest
+  - id: magic
+    name: 魔法
+    nameEn: Magic
+    tag: Action
+    site: |-
+      施放施法時間為一個動作的法術，或啟動需要魔法動作的特性或魔法物品。
+
+      施法時間達 1 分鐘以上時，施法的每個回合都必須執行魔法動作，並全程維持專注。專注中斷則施法失敗，不消耗法術位。
+    srd: |-
+      執行魔法動作時，你會施放一個施法時間為一個動作的法術，或使用一項需要以魔法動作啟動的特性或魔法物品。
+
+      若你施放的法術施法時間為 1 分鐘或更久，你必須在施法的每個回合中執行魔法動作，並在此期間維持專注。若你的專注被打斷，法術就會失敗，但你不會消耗法術位。_另見_「專注」。
+    en: |-
+      When you take the Magic action, you cast a spell that has a casting time of an action or use a feature or magic item that requires a Magic action to be activated.
+
+      If you cast a spell that has a casting time of 1 minute or longer, you must take the Magic action on each turn of that casting, and you must maintain Concentration while you do so. If your Concentration is broken, the spell fails, but you don't expend a spell slot. _See also_ "Concentration."
+    related:
+      - glossary:concentration
+  - id: magical-effect
+    name: 魔法效果
+    nameEn: Magical Effect
+    site: 法術、魔法物品或規則標明為魔法的現象所創造的效果，都是魔法效果。
+    srd: 若某個效果是由法術、魔法物品或規則標明為魔法的現象所創造，該效果就是魔法效果。
+    en: An effect is magical if it is created by a spell, a magic item, or a phenomenon that a rule labels as magical.
+  - id: malnutrition
+    name: 失調
+    nameEn: Malnutrition
+    tag: Hazard
+    site: |-
+      依體型查表。必須先吃足一天所需的食物，才能移除營養失調造成的力竭。
+
+      - **有進食但不到每日需求的一半**　須通過 DC 10 體質豁免，否則當天結束時獲得 1 級力竭。
+      - **完全沒有進食**　連續 5 天未進食，第 5 天結束時自動獲得 1 級力竭。之後每多一天未進食，當天結束時再獲得 1 級。
+
+      **每日食物需求**
+
+      | 體型 | 食物 | 體型 | 食物 |
+      | --- | --- | --- | --- |
+      | 微型 | 1/4 磅 | 大型 | 4 磅 |
+      | 小型 | 1 磅 | 巨型 | 16 磅 |
+      | 中型 | 1 磅 | 超巨型 | 64 磅 |
+    srd: |-
+      生物每天所需的食物量取決於體型，詳見「每日食物需求」表。若生物有進食，但當天攝取的食物少於每日需求的一半，就必須通過一次 DC 10 體質豁免，否則在當天結束時獲得 1 級力竭。若生物連續 5 天完全沒有進食，會在第 5 天結束時自動獲得 1 級力竭，之後每多一天沒有進食，就在當天結束時再獲得 1 級力竭。
+
+      生物必須先吃足一天所需的食物，才能移除因營養失調造成的力竭。_另見_「力竭」。
+
+      **每日食物需求**
+
+      | 體型 | 食物 | 體型 | 食物 |
+      | --- | --- | --- | --- |
+      | 微型 | 1/4 磅 | 大型 | 4 磅 |
+      | 小型 | 1 磅 | 巨型 | 16 磅 |
+      | 中型 | 1 磅 | 超巨型 | 64 磅 |
+    en: |-
+      A creature needs an amount of food per day based on its size, as shown in the Food Needs per Day table. A creature that eats but consumes less than half the required food for a day must succeed on a DC 10 Constitution saving throw or gain 1 Exhaustion level at the day's end. A creature that eats nothing for 5 days automatically gains 1 Exhaustion level at the end of the fifth day as well as an additional level at the end of each subsequent day without food.
+
+      Exhaustion caused by malnutrition can't be removed until the creature eats the full amount of food required for a day. _See also_ "Exhaustion."
+
+      **Food Needs per Day**
+
+      | Size | Food | Size | Food |
+      | --- | --- | --- | --- |
+      | Tiny | 1/4 pound | Large | 4 pounds |
+      | Small | 1 pound | Huge | 16 pounds |
+      | Medium | 1 pound | Gargantuan | 64 pounds |
+    related:
+      - glossary:exhaustion
+  - id: monster
+    name: 怪物
+    nameEn: Monster
+    site: 由 DM 操控的生物都算怪物，即使心地善良也一樣。
+    srd: 怪物是由 DM 操控的生物，即使該生物心地善良也一樣。_另見_「生物」與「非玩家角色（NPC）」。
+    en: A monster is a creature controlled by the GM, even if the creature is benevolent. _See also_ "Creature" and "NPC."
+    related:
+      - glossary:creature
+  - id: nonplayer-character
+    name: 非玩家角色
+    nameEn: Nonplayer Character
+    site: 非玩家角色（NPC）是有自己名字與鮮明個性的怪物。
+    srd: 非玩家角色（NPC）是有自己名字與鮮明個性的怪物。_另見_「怪物」。
+    en: A nonplayer character (NPC) is a monster that has a personal name and a distinct personality. _See also_ "Monster."
+    related:
+      - glossary:monster
+  - id: object
+    name: 物體
+    nameEn: Object
+    site: 物體是獨立且沒有生命的東西。建築物等複合體則由多個物體組成。
+    srd: 物體是獨立且沒有生命的東西。建築物等複合體則由多個物體組成。_另見_「破壞物體」。
+    en: An object is a nonliving, distinct thing. Composite things, like buildings, comprise more than one object. _See also_ "Breaking Objects."
+    related:
+      - glossary:breaking-objects
+  - id: occupied-space
+    name: 已被占據的空間
+    nameEn: Occupied Space
+    site: 空間內有生物，或已被物體完全填滿，就算被占據。
+    srd: 若空間內有生物，或已被物體完全填滿，該空間便已被占據。
+    en: A space is occupied if a creature is in it or if it is completely filled by objects.
+  - id: opportunity-attacks
+    name: 藉機攻擊
+    nameEn: Opportunity Attacks
+    site: 當你看得見的生物用自己的動作、附贈動作、反應動作或任一速度離開你的觸及範圍時，你可用反應動作，以武器或徒手打擊對它進行一次近戰攻擊。攻擊發生在它離開觸及範圍前的一刻。
+    srd: 當你看得見的生物使用自己的動作、附贈動作、反應動作或其中一種速度離開你的觸及範圍時，你可以進行一次藉機攻擊。進行藉機攻擊時，你需用一個反應動作，以武器或徒手打擊對引發藉機攻擊的生物進行一次近戰攻擊。攻擊就發生在該生物離開你的觸及範圍前的一刻。_另見_「遊戲玩法」（「戰鬥」）。
+    en: You can make an Opportunity Attack when a creature that you can see leaves your reach using its action, its Bonus Action, its Reaction, or one of its speeds. To make the Opportunity Attack, take a Reaction to make one melee attack with a weapon or an Unarmed Strike against the provoking creature. The attack occurs right before the creature leaves your reach. _See also_ "Playing the Game" ("Combat").
+    related:
+      - play:combat
+  - id: paralyzed
+    name: 麻痺
+    nameEn: Paralyzed
+    tag: Condition
+    site: |-
+      你處於失能狀態，速度為 0 且不能提高。力量與敏捷豁免自動失敗。
+
+      對你的攻擊檢定有優勢。攻擊者在你 5 呎內時，命中你的攻擊檢定都會造成重擊。
+    srd: |-
+      當你處於麻痺狀態時，你會受到下列效果影響。
+
+      _失能。_ 你處於失能狀態。
+
+      _速度 0。_ 你的速度為 0，且不能提高。
+
+      _豁免受影響。_ 你的力量與敏捷豁免自動失敗。
+
+      _攻擊受影響。_ 對你的攻擊檢定具有優勢。
+
+      _自動重擊。_ 若攻擊者距離你 5 呎以內，任何命中你的攻擊檢定都會造成重擊。
+    en: |-
+      While you have the Paralyzed condition, you experience the following effects.
+
+      _Incapacitated._ You have the Incapacitated condition.
+
+      _Speed 0._ Your Speed is 0 and can't increase.
+
+      _Saving Throws Affected._ You automatically fail Strength and Dexterity saving throws.
+
+      _Attacks Affected._ Attack rolls against you have Advantage.
+
+      _Automatic Critical Hits._ Any attack roll that hits you is a Critical Hit if the attacker is within 5 feet of you.
+    related:
+      - glossary:incapacitated
+  - id: passive-perception
+    name: 被動察覺
+    nameEn: Passive Perception
+    site: |-
+      DM 用被動察覺判斷生物沒有刻意進行感知（察覺）檢定時，是否注意到周遭的事物。
+
+      被動察覺 = 10 + 感知（察覺）檢定加值。該檢定有優勢時提高 5，有劣勢時降低 5。
+
+      例如感知值 15 且熟練察覺的 1 級角色，被動察覺為 14（10 + 2 + 2），有優勢時為 19。
+    srd: |-
+      被動察覺這個數值反映生物平時對周遭環境的覺察能力。DM 使用此數值，判斷生物在沒有刻意進行感知（察覺）檢定的情況下是否注意到某件事物。
+
+      生物的被動察覺等於 10 加上該生物的感知（察覺）檢定加值。若生物進行這類檢定時具有優勢，此數值提高 5。若生物進行這類檢定時具有劣勢，此數值降低 5。例如，一名感知值為 15 且熟練察覺的 1 級角色，被動察覺為 14（10 + 2 + 2）。若該角色進行感知（察覺）檢定時具有優勢，此數值就會變成 19。
+    en: |-
+      Passive Perception is a score that reflects a creature's general awareness of its surroundings. The GM uses this score when determining whether a creature notices something without consciously making a Wisdom (Perception) check.
+
+      A creature's Passive Perception equals 10 plus the creature's Wisdom (Perception) check bonus. If the creature has Advantage on such checks, increase the score by 5. If the creature has Disadvantage on them, decrease the score by 5. For example, a level 1 character with a Wisdom of 15 and proficiency in Perception has a Passive Perception of 14 (10 + 2 + 2). If that character has Advantage on Wisdom (Perception) checks, the score becomes 19.
+  - id: per-day
+    name: 每日
+    nameEn: Per Day
+    site: 有每日使用次數限制時，用完須完成一次長休才能再用。
+    srd: 若規則訂有每日使用次數，表示你用完次數後，必須完成一次長休才能再次使用。
+    en: If a rule says you can use something a certain number of times per day, that means you must finish a Long Rest to use it again after you run out of uses.
+  - id: petrified
+    name: 石化
+    nameEn: Petrified
+    tag: Condition
+    site: |-
+      你和穿戴或攜帶的所有非魔法物體都化為無生命的固態物質，通常是石頭。你的重量變為原來的十倍，並停止老化。
+
+      - 你處於失能狀態，速度為 0 且不能提高。
+      - 對你的攻擊檢定有優勢。你的力量與敏捷豁免自動失敗。
+      - 對所有傷害有抗性，免疫中毒狀態。
+    srd: |-
+      當你處於石化狀態時，你會受到下列效果影響。
+
+      _化為無生命的物質。_ 你和你穿戴或攜帶的所有非魔法物體都會化為無生命的固態物質（通常是石頭）。你的重量變為原來的十倍，並且停止老化。
+
+      _失能。_ 你處於失能狀態。
+
+      _速度 0。_ 你的速度為 0，且不能提高。
+
+      _攻擊受影響。_ 對你的攻擊檢定具有優勢。
+
+      _豁免受影響。_ 你的力量與敏捷豁免自動失敗。
+
+      _抵抗傷害。_ 你對所有傷害具有抗性。
+
+      _中毒免疫。_ 你對中毒狀態免疫。
+    en: |-
+      While you have the Petrified condition, you experience the following effects.
+
+      _Turned to Inanimate Substance._ You are transformed, along with any nonmagical objects you are wearing and carrying, into a solid inanimate substance (usually stone). Your weight increases by a factor of ten, and you cease aging.
+
+      _Incapacitated._ You have the Incapacitated condition.
+
+      _Speed 0._ Your Speed is 0 and can't increase.
+
+      _Attacks Affected._ Attack rolls against you have Advantage.
+
+      _Saving Throws Affected._ You automatically fail Strength and Dexterity saving throws.
+
+      _Resist Damage._ You have Resistance to all damage.
+
+      _Poison Immunity._ You have Immunity to the Poisoned condition.
+    related:
+      - glossary:incapacitated
+  - id: player-character
+    name: 玩家角色
+    nameEn: Player Character
+    site: 玩家角色是由玩家操控的角色。
+    srd: 玩家角色是由玩家操控的角色。_另見_「角色創建」。
+    en: A player character is a character controlled by a player. _See also_ "Character Creation."
+    related:
+      - creation:create-your-character
+  - id: poisoned
+    name: 中毒
+    nameEn: Poisoned
+    tag: Condition
+    site: 你的攻擊檢定與屬性檢定有劣勢。
+    srd: |-
+      當你處於中毒狀態時，你會受到下列效果影響。
+
+      _屬性檢定與攻擊受影響。_ 你的攻擊檢定與屬性檢定具有劣勢。
+    en: |-
+      While you have the Poisoned condition, you experience the following effect.
+
+      _Ability Checks and Attacks Affected._ You have Disadvantage on attack rolls and ability checks.
+  - id: possession
+    name: 附身
+    nameEn: Possession
+    site: 生物遭其他生物或存在附身時，依造成附身的效果處理。防護善惡能預防附身，驅散善惡能結束附身。
+    srd: 有些效果會讓生物遭到另一個生物或其他存在附身。附身的具體運作方式由造成附身的效果決定。防護善惡法術能預防附身，驅散善惡法術能結束附身。
+    en: Some effects cause a creature to be possessed by another creature or entity. A possessing effect defines how the possession operates. Possession can be prevented by the _Protection from Evil and Good_ spell and ended by the _Dispel Evil and Good_ spell.
+  - id: proficiency
+    name: 熟練
+    nameEn: Proficiency
+    site: 熟練項目包括技能、豁免、武器或工具。運用熟練項目進行 D20 檢定時，可加上熟練加值。
+    srd: 生物可能熟練某項技能、某種豁免、武器或工具。凡是運用你熟練的項目進行 D20 檢定時，你都能加上你的熟練加值。_另見_「遊戲玩法」（「熟練」）。
+    en: If you have proficiency with something, you can add your Proficiency Bonus to any D20 Test you make using that thing. A creature might have proficiency in a skill or saving throw or with a weapon or tool. _See also_ "Playing the Game" ("Proficiency").
+    related:
+      - play:proficiency
+  - id: prone
+    name: 倒地
+    nameEn: Prone
+    tag: Condition
+    site: |-
+      _移動。_ 只能匍匐或起身。起身需花費等同速度一半（無條件捨去）的移動力，並結束倒地狀態。速度為 0 時不能起身。
+
+      _攻擊。_ 你的攻擊檢定有劣勢。攻擊者在你 5 呎內時，對你的攻擊檢定有優勢，否則有劣勢。
+    srd: |-
+      當你處於倒地狀態時，你會受到下列效果影響。
+
+      _移動受限。_ 你只能匍匐移動，或花費等同於你速度一半（無條件捨去）的移動力起身，藉此結束倒地狀態。若你的速度為 0，你就不能起身。
+
+      _攻擊受影響。_ 你的攻擊檢定具有劣勢。若攻擊者距離你 5 呎以內，對你的攻擊檢定具有優勢，否則該次攻擊檢定具有劣勢。
+    en: |-
+      While you have the Prone condition, you experience the following effects.
+
+      _Restricted Movement._ Your only movement options are to crawl or to spend an amount of movement equal to half your Speed (round down) to right yourself and thereby end the condition. If your Speed is 0, you can't right yourself.
+
+      _Attacks Affected._ You have Disadvantage on attack rolls. An attack roll against you has Advantage if the attacker is within 5 feet of you. Otherwise, that attack roll has Disadvantage.
+  - id: reach
+    name: 觸及
+    nameEn: Reach
+    site: 除非規則另有說明，否則生物的觸及為 5 呎。
+    srd: 除非規則另有說明，否則生物的觸及為 5 呎。
+    en: A creature has a reach of 5 feet unless a rule says otherwise.
+  - id: reaction
+    name: 反應動作
+    nameEn: Reaction
+    site: |-
+      說明中的條件觸發時，可在自己或其他生物的回合執行反應動作。即使同回合已執行動作、附贈動作或兩者，仍可反應。
+
+      執行後須等到自己的下個回合開始才能再次反應。所有生物都能用反應動作進行藉機攻擊。
+    srd: 反應動作是一種特殊動作，在說明所列的觸發條件成立時執行。你可以在其他生物的回合中執行反應動作。在自己的回合中，即使你已執行動作、附贈動作，或兩者都已執行，仍然可以執行反應動作。一旦你執行反應動作，直到你下個回合開始前，都無法再執行另一個反應動作。藉機攻擊是所有生物都能執行的反應動作。_另見_「藉機攻擊」與「遊戲玩法」（「動作」）。
+    en: A Reaction is a special action taken in response to a trigger defined in the Reaction's description. You can take a Reaction on another creature's turn, and if you take it on your turn, you can do so even if you also take an action, a Bonus Action, or both. Once you take a Reaction, you can't take another one until the start of your next turn. The Opportunity Attack is a Reaction available to all creatures. _See also_ "Opportunity Attacks" and "Playing the Game" ("Actions").
+    related:
+      - glossary:opportunity-attacks
+      - play:actions
+  - id: ready
+    name: 準備
+    nameEn: Ready
+    tag: Action
+    site: |-
+      _自己的回合。_ 用準備動作指定一種可感知的觸發情況，再選好要執行的一個動作，或移動不超過速度的距離。例如「邪教徒踏上活板門，我就扳拉桿開門」或「殭屍走到身旁，我就移開」。
+
+      _下個回合開始前。_ 觸發事件結束後可立即用反應動作執行準備好的動作或移動，也可忽略該次觸發。
+
+      _準備法術。_ 限施法時間為一個動作的法術。準備時照常施法並消耗所需資源，以專注留住法術能量，最久到下個回合開始。觸發時用反應動作釋放能量。專注中斷則法術消散，不生效。
+    srd: |-
+      若你想等到特定情況發生時再行動，可以在自己的回合中執行準備動作。如此一來，你便能在下個回合開始前用反應動作行動。
+
+      首先，決定哪一種可感知的情況會觸發你的反應動作。接著，決定條件成立時要執行哪個動作，或選擇移動一段不超過你速度的距離。例如，「若邪教徒踏上活板門，我就扳動拉桿把門打開」，或「若殭屍走到我身旁，我就移開」。
+
+      觸發條件發生時，你可以在觸發事件結束後立即執行反應動作，也可以忽略該次觸發。
+
+      準備法術時，你照常施放法術（消耗施放所需的一切資源），但留住它的能量，等觸發條件發生時再以反應動作釋放。只有施法時間為一個動作的法術才能用來準備。留住法術的魔力需要專注，你最多能維持專注到下個回合開始。若你的專注被打斷，法術就會消散而不生效。
+    en: |-
+      You take the Ready action to wait for a particular circumstance before you act. To do so, you take this action on your turn, which lets you act by taking a Reaction before the start of your next turn.
+
+      First, you decide what perceivable circumstance will trigger your Reaction. Then, you choose the action you will take in response to that trigger, or you choose to move up to your Speed in response to it. Examples include "If the cultist steps on the
+      trapdoor, I'll pull the lever that opens it," and "If the zombie steps next to me, I move away."
+
+      When the trigger occurs, you can either take your Reaction right after the trigger finishes or ignore the trigger.
+
+      When you Ready a spell, you cast it as normal (expending any resources used to cast it) but hold its energy, which you release with your Reaction when the trigger occurs. To be readied, a spell must have a casting time of an action, and holding on to the spell's magic requires Concentration, which you can maintain up to the start of your next turn. If your Concentration is broken, the spell dissipates without taking effect.
+  - id: resistance
+    name: 抗性
+    nameEn: Resistance
+    site: 對某類傷害有抗性時，該類傷害減半（無條件捨去）。同一次傷害只套用一次抗性。
+    srd: 若你對某種傷害類型具有抗性，該類型對你造成的傷害減半（無條件捨去）。對於同一次傷害，抗性只會套用一次。_另見_「遊戲玩法」（「傷害與治療」）。
+    en: If you have Resistance to a damage type, damage of that type is halved against you (round down). Resistance is applied only once to an instance of damage. _See also_ "Playing the Game" ("Damage and Healing").
+    related:
+      - play:damage-and-healing
+  - id: restrained
+    name: 束縛
+    nameEn: Restrained
+    tag: Condition
+    site: 速度為 0 且不能提高。對你的攻擊檢定有優勢，你的攻擊檢定與敏捷豁免有劣勢。
+    srd: |-
+      當你處於束縛狀態時，你會受到下列效果影響。
+
+      _速度 0。_ 你的速度為 0，且不能提高。
+
+      _攻擊受影響。_ 對你的攻擊檢定具有優勢，你的攻擊檢定具有劣勢。
+
+      _豁免受影響。_ 你的敏捷豁免具有劣勢。
+    en: |-
+      While you have the Restrained condition, you experience the following effects.
+
+      _Speed 0._ Your Speed is 0 and can't increase.
+
+      _Attacks Affected._ Attack rolls against you have Advantage, and your attack rolls have Disadvantage.
+
+      _Saving Throws Affected._ You have Disadvantage on Dexterity saving throws.
+  - id: ritual
+    name: 儀式
+    nameEn: Ritual
+    site: 已準備且帶有儀式標籤的法術可用儀式施放。施法時間增加 10 分鐘，不消耗法術位，也不能升環施法。
+    srd: 若你已準備一個帶有儀式標籤的法術，就能以儀式施放該法術。以儀式施放時，施法時間比平常多 10 分鐘。由於不消耗法術位，你也無法以更高環階施放這個法術的儀式版本。_另見_「法術」。
+    en: If you have a spell prepared that has the Ritual tag, you can cast that spell as a Ritual. The Ritual version of a spell takes 10 minutes longer to cast than normal. It also doesn't expend a spell slot, which means the ritual version of a spell can't be cast at a higher level. _See also_ "Spells."
+    related:
+      - casting:casting-spells
+  - id: round-down
+    name: 無條件捨去
+    nameEn: Round Down
+    site: 乘除結果有小數時一律無條件捨去，即使小數部分達二分之一以上也一樣。規則指定無條件進位時例外。
+    srd: 在遊戲中做除法或乘法時，若結果有小數部分，就無條件捨去，即使小數部分達到或超過二分之一也一樣。有些規則是例外，會指示你無條件進位。
+    en: Whenever you divide or multiply a number in the game, round down if you end up with a fraction, even if the fraction is one-half or greater. Some rules make an exception and tell you to round up.
+  - id: save
+    name: 豁免簡稱
+    nameEn: Save
+    site: 「Save」是豁免（Saving Throw）的另一種說法。
+    srd: 「Save」是豁免（Saving Throw）的另一種說法。_另見_「豁免」。
+    en: Save is another name for a saving throw. _See also_ "Saving Throw."
+    related:
+      - glossary:saving-throw
+  - id: saving-throw
+    name: 豁免
+    nameEn: Saving Throw
+    site: |-
+      豁免（Saving Throw，簡稱 Save）用來避開或抵抗威脅。通常只有規則要求時才進行，結果依觸發豁免的效果處理。
+
+      你可選擇不擲骰，直接讓豁免失敗。若目標被迫豁免卻缺少所需的屬性值，豁免自動失敗。
+    srd: 豁免（Saving Throw，也稱為 Save）代表嘗試避開或抵抗威脅。通常只有在規則要求時你才進行豁免，但你也可以決定不擲骰而直接讓豁免失敗。允許進行該次豁免的效果會詳述豁免的結果。若目標被迫進行豁免，卻沒有該次豁免所用的屬性值，目標的豁免自動失敗。_另見_「遊戲玩法」（「D20 檢定」）。
+    en: A saving throw—also called a save—represents an attempt to avoid or resist a threat. You normally make a saving throw only when a rule requires you to do so, but you can decide to fail the save without rolling. The result of a save is detailed in the effect that allowed it. If a target is forced to make a save and lacks the ability score used by it, the target automatically fails. _See also_ "Playing the Game" ("D20 Tests").
+    related:
+      - play:d20-tests
+  - id: search
+    name: 搜尋
+    nameEn: Search
+    tag: Action
+    site: |-
+      進行感知檢定，辨別不明顯的事物。依想發現的事物參考下表選用技能。
+
+      **搜尋**
+
+      | 技能 | 要發現的事物 |
+      | --- | --- |
+      | 洞悉 | 生物的心理狀態 |
+      | 醫藥 | 生物的病症或死因 |
+      | 察覺 | 隱蔽的生物或物體 |
+      | 求生 | 蹤跡或食物 |
+    srd: |-
+      執行搜尋動作時，你進行一次感知檢定，以辨別不明顯的事物。「搜尋」表依據你想要發現的事物，建議執行此動作時適用的技能。
+
+      **搜尋**
+
+      | 技能 | 要發現的事物 |
+      | --- | --- |
+      | 洞悉 | 生物的心理狀態 |
+      | 醫藥 | 生物的病症或死因 |
+      | 察覺 | 隱蔽的生物或物體 |
+      | 求生 | 蹤跡或食物 |
+    en: |-
+      When you take the Search action, you make a Wisdom check to discern something that isn't obvious. The Search table suggests which skills are applicable when you take this action, depending on what you're trying to detect.
+
+      **Search**
+
+      | Skill | Thing to Detect |
+      | --- | --- |
+      | Insight | Creature's state of mind |
+      | Medicine | Creature's ailment or cause of death |
+      | Perception | Concealed creature or object |
+      | Survival | Tracks or food |
+  - id: shape-shifting
+    name: 變形
+    nameEn: Shape-Shifting
+    site: 荒野形態、變形術等效果會說明變形帶來的變化。除非另有規定，原本持續中的狀態、法術、詛咒等效果都會延續到新形態。死亡時恢復原本的形態。
+    srd: 荒野形態或變形術等讓你變形的效果，會在說明中詳述你會發生哪些變化。除非該說明另有規定，否則你身上任何持續中的效果，包括狀態、法術、詛咒等，都會從一個形態延續至另一個形態。若你死亡，便會恢復原本的形態。
+    en: If an effect, such as Wild Shape or the _Polymorph_ spell, lets you shape-shift, its description specifies what happens to you. Unless that description says otherwise, any ongoing effects on you—conditions, spells, curses, and the like—carry over from one form to the other. You revert to your true form if you die.
+  - id: short-rest
+    name: 短休
+    nameEn: Short Rest
+    site: |-
+      _開始。_ 須有至少 1 點生命值。休息 1 小時，期間的活動不得比閱讀、交談、進食或站崗更費力。
+
+      _完成。_ 可花費一顆或多顆生命骰。每花一顆就擲該骰，加上體質調整值，恢復等同總值的生命值（每顆至少恢復 1 點）。每次擲完再決定是否繼續。可藉短休恢復的特性依各自說明恢復。
+
+      _中斷。_ 擲先攻、施放戲法以外的法術或受到任何傷害，都會中斷短休。中斷後不獲得任何短休好處。
+    srd: |-
+      短休是一段 1 小時的休息時間，期間生物只能進行不比閱讀、交談、進食或站崗更費力的活動。你必須有至少 1 點生命值才能開始短休。
+
+      _休息的好處。_ 完成休息時，你獲得下列好處。
+
+      **花費生命骰。** 你可以花費一顆或多顆生命骰來恢復生命值。每用這種方式花費一顆生命骰，就擲出那顆骰子，加上你的體質調整值，然後恢復等於這次總值的生命值（至少 1 點生命值）。每次擲骰後，你都可以決定是否再花費一顆生命骰。
+
+      **特殊特性。** 有些特性會藉由短休恢復。若你有這樣的特性，它便會依照其說明指定的方式恢復。
+
+      _中斷休息。_ 下列情形會使短休中斷。
+
+      - 擲先攻
+      - 施放戲法以外的法術
+      - 受到任何傷害
+
+      中斷的短休不會帶來任何好處。
+    en: |-
+      A Short Rest is a 1-hour period of downtime, during which a creature does nothing more strenuous than reading, talking, eating, or standing watch. To start a Short Rest, you must have at least 1 Hit Point.
+
+      _Benefits of the Rest._ When you finish the rest, you gain the following benefits:
+
+      **Spend Hit Point Dice.** You can spend one or more of your Hit Point Dice to regain Hit Points. For each Hit Point Die you spend in this way, roll the die and add your Constitution modifier to it. You regain Hit Points equal to the total (minimum of 1 Hit Point). You can decide to spend an additional Hit Point Die after each roll.
+
+      **Special Feature.** Some features are recharged by a Short Rest. If you have such a feature, it recharges in the way specified in its description.
+
+      _Interrupting the Rest._ A Short Rest is stopped by the following interruptions:
+
+      - Rolling Initiative
+      - Casting a spell other than a cantrip
+      - Taking any damage
+
+      An interrupted Short Rest confers no benefits.
+  - id: simultaneous-effects
+    name: 同時發生的效果
+    nameEn: Simultaneous Effects
+    site: 回合中若有多件事同時發生，由當下輪到的玩家或 DM 決定順序。例如玩家角色回合開始時同時觸發兩個效果，由該玩家決定先後。
+    srd: 若在一個回合中有兩件或更多事情同時發生，就由當下輪到的那個人（玩家或 DM）決定這些事情發生的順序。例如，若有兩個效果在一名玩家角色的回合開始時發生，由該玩家決定哪一個效果先發生。
+    en: If two or more things happen at the same time on a turn, the person at the game table—player or GM—whose turn it is decides the order in which those things happen. For example, if two effects occur at the start of a player character's turn, the player decides which of the effects happens first.
+  - id: size
+    name: 體型
+    nameEn: Size
+    site: 生物與物體的體型分為微型、小型、中型、大型、巨型、超巨型。體型決定生物在戰鬥中占據的空間，也影響物體的生命值。
+    srd: 每個生物或物體都有所屬的體型，可能是微型、小型、中型、大型、巨型或超巨型。生物的體型決定它在戰鬥中占據多少空間。物體的體型會影響其生命值。_另見_「破壞物體」與「遊戲玩法」（「戰鬥」）。
+    en: "A creature or an object belongs to a size category: Tiny, Small, Medium, Large, Huge, or Gargantuan. A creature's size determines how much space the creature occupies in combat. An object's size affects its Hit Points. _See also_ \"Breaking Objects\" and \"Playing the Game\" (\"Combat\")."
+    related:
+      - glossary:breaking-objects
+      - play:combat
+  - id: skill
+    name: 技能
+    nameEn: Skill
+    site: 技能是與屬性檢定相關的專業領域。熟練某項技能時，相關屬性檢定可加上熟練加值。
+    srd: 技能是與屬性檢定相關的專業領域。若你熟練某項技能，在進行與該技能相關的屬性檢定時可以加上你的熟練加值。_另見_「遊戲玩法」（「熟練」）。
+    en: A skill is an area of specialization associated with an ability check. If you have proficiency in a skill, you can add your Proficiency Bonus when you make an ability check associated with that skill. _See also_ "Playing the Game" ("Proficiency").
+    related:
+      - play:proficiency
+  - id: speed
+    name: 速度
+    nameEn: Speed
+    site: |-
+      速度是生物在自己回合能移動的距離，以呎為單位。
+
+      _切換速度。_ 有掘穴、攀爬、飛行、游泳等特殊速度時，可選擇使用哪種速度，途中也能切換。每次切換，用新速度減去已移動的總距離，就是還能移動的距離。結果為 0 或更低時，本次移動不能用新速度。
+
+      例如速度 30 呎、飛行速度 40 呎，可以先飛 10 呎、步行 10 呎，再躍起飛 20 呎。
+
+      _速度變化。_ 效果暫時改變速度時，所有特殊速度也在同一期間等量增減。例如速度降到 0，攀爬速度也降到 0。速度減半，飛行速度也減半。
+    srd: |-
+      生物的速度代表它在自己回合中能移動的距離，以呎為單位。_另見_「攀爬」、「匍匐」、「飛行」、「跳躍」、「游泳」與「遊戲玩法」（「戰鬥」）。
+
+      _特殊速度。_ 有些生物具有特殊速度，例如掘穴速度、攀爬速度、飛行速度或游泳速度，本詞彙表分別定義了這些速度。若你有不只一種速度，移動時選擇要使用哪一種，也可以在移動途中切換速度。每次切換時，從新速度扣除已移動的距離。結果決定你還能移動多遠。若結果為 0 或更低，你在這次移動中就不能使用新的速度。例如，若你的速度為 30 呎，飛行速度為 40 呎，你可以先飛行 10 呎、步行 10 呎，再躍入空中多飛 20 呎。
+
+      _速度變化。_ 若某項效果在一段時間內提高或降低你的速度，你擁有的任何特殊速度也會在相同的持續時間內等量提高或降低。例如，若你的速度降至 0，而你具有攀爬速度，你的攀爬速度也會降至 0。同樣地，若你的速度減半，而你具有飛行速度，你的飛行速度也會減半。
+    en: |-
+      A creature has a Speed, which is the distance in feet the creature can cover when it moves on its turn. _See also_ "Climbing," "Crawling," "Flying," "Jumping," "Swimming" and "Playing the Game" ("Combat").
+
+      _Special Speeds._ Some creatures have special speeds, such as a Burrow Speed, Climb Speed, Fly Speed, or Swim Speed, each of which is defined in this glossary. If you have more than one speed, choose which one to use when you move; you can switch between the speeds during your move. Whenever you switch, subtract the distance already moved from the new speed. The result determines how much farther you can move. If the result is 0 or less, you can't use the new speed during the current move. For example, if you have a Speed of 30 and a Fly Speed of 40, you could fly 10 feet, walk 10 feet, and leap into the air to fly 20 feet more.
+
+      _Changes to Your Speeds._ If an effect increases or decreases your Speed for a time, any special speed you have increases or decreases by an equal amount for the same duration. For example, if your Speed is reduced to 0 and you have a Climb Speed, your Climb Speed is also reduced to 0. Similarly, if your Speed is halved and you have a Fly Speed, your Fly Speed is also halved.
+    related:
+      - glossary:climbing
+      - glossary:crawling
+      - glossary:flying
+      - glossary:jumping
+      - glossary:swimming
+      - play:combat
+  - id: spell
+    name: 法術
+    nameEn: Spell
+    site: 法術是一種魔法效果，具有「法術」章節所述的特徵。
+    srd: 法術是一種魔法效果，具有「法術」章節所述的特徵。
+    en: A spell is a magical effect that has the characteristics described in "Spells."
+  - id: spell-attack
+    name: 法術攻擊
+    nameEn: Spell Attack
+    site: 法術或其他魔法效果所包含的攻擊檢定。
+    srd: 法術攻擊是作為法術或其他魔法效果的一部分所進行的攻擊檢定。_另見_「法術」（「施放法術」）。
+    en: A spell attack is an attack roll made as part of a spell or another magical effect. _See also_ "Spells" ("Casting Spells").
+    related:
+      - casting:casting-spells
+  - id: spellcasting-focus
+    name: 施法法器
+    nameEn: Spellcasting Focus
+    site: 某些生物能使用施法法器代替材料成分，限法術不消耗且未註明價值的材料。部分職業允許使用特定種類的施法法器。
+    srd: 施法法器是某些生物能用來代替法術材料成分的物體，前提是法術不會消耗這些材料，也未指明材料的價值。有些職業允許其成員使用特定種類的施法法器。_另見_「法術」（「施放法術」）。
+    en: A Spellcasting Focus is an object that certain creatures can use in place of a spell's Material components if those materials aren't consumed by the spell and don't have a cost specified. Some classes allow its members to use certain types of Spellcasting Focuses. _See also_ "Spells" ("Casting Spells").
+    related:
+      - casting:casting-spells
+  - id: sphere
+    name: 球形區域
+    nameEn: Sphere
+    tag: Area of Effect
+    site: 從原點朝四面八方沿直線延伸，包含原點。延伸距離為效果指定的半徑。
+    srd: |-
+      球形區域是一種效果範圍，從原點沿直線朝四面八方延伸。創造球形區域的效果會以球體半徑指明其延伸距離。
+
+      球形區域的原點包含在球形區域的效果範圍內。
+    en: |-
+      A Sphere is an area of effect that extends in straight lines from a point of origin outward in all directions. The effect that creates a Sphere specifies the distance it extends as the radius of the Sphere.
+
+      A Sphere's point of origin is included in the Sphere's area of effect.
+  - id: stable
+    name: 傷勢穩定
+    nameEn: Stable
+    site: 生物的生命值為 0 且無須進行死亡豁免時，視為傷勢穩定。
+    srd: 若生物的生命值為 0 卻不必進行死亡豁免，就稱該生物的傷勢穩定。_另見_「遊戲玩法」（「傷害與治療」）。
+    en: A creature is Stable if it has 0 Hit Points but isn't required to make Death Saving Throws. _See also_ "Playing the Game" ("Damage and Healing").
+    related:
+      - play:damage-and-healing
+  - id: stat-block
+    name: 數據塊
+    nameEn: Stat Block
+    site: |-
+      數據塊在怪物名稱下列出遊戲數據。
+
+      _基本資料。_ 體型有微型、小型、中型、大型、巨型、超巨型。生物類型標明所屬族群及描述性標籤。陣營是建議值，實際陣營由 DM 決定。
+
+      _護甲等級（AC）、先攻與生命值（HP）。_ 先攻調整值後列先攻值，HP 後的括號列生命骰及體質對 HP 的影響（若有）。有些魔法創造的生物沒有生命骰與先攻資訊。
+
+      _能力與防禦。_ 列出速度與特殊速度，並以表格列出屬性值、調整值與豁免調整值。若有熟練技能、抗性、易傷、傷害免疫或狀態免疫，也會分別列出。
+
+      _裝備、感官與語言。_ 列出可轉贈或取回的裝備、黑暗視覺等特殊感官、被動察覺及懂得的語言。
+
+      _挑戰等級（CR）。_ 代表威脅程度，後列擊敗怪物可獲得的經驗值與怪物的熟練加值。有些魔法創造的生物沒有 CR。
+
+      _特質與動作。_ 特質持續生效或在特定情況下生效。動作欄列出通用動作以外的選項，另列可用的附贈動作與特殊反應動作。
+
+      _攻擊。_ 依序看近戰或遠程、攻擊檢定加值、觸及或射程、命中效果。除非另有說明，每次只攻擊一個目標。
+
+      _豁免效果。_ 依序看豁免種類、DC、必須豁免的生物，以及失敗與成功的結果。
+
+      _傷害。_ 通常同列固定值與骰式，例如 4（1d4 + 2）點傷害。由 DM 決定用固定值或括號內的骰式，只用其中一種。
+    srd: |-
+      數據塊包含一隻怪物的遊戲數據。每份數據塊在怪物名稱之後列出下列資訊。
+
+      _體型。_ 怪物的體型分為微型、小型、中型、大型、巨型或超巨型。_另見_「體型」。
+
+      _生物類型。_ 此欄註明怪物所屬的生物族群，以及任何描述性標籤。_另見_「生物類型」。
+
+      _陣營。_ 此處列出怪物的建議陣營，實際陣營由 DM 決定。_另見_「陣營」。
+
+      _AC、先攻與 HP。_ 這些欄位列出怪物的護甲等級、先攻與生命值，詳見「遊戲玩法」。生命值後方的括號列出怪物的生命骰，以及體質對生命值的影響（若有）。先攻調整值後方是先攻值。有些由魔法創造的生物沒有生命骰與先攻資訊。
+
+      _速度。_ 此處列出怪物的速度與所有特殊速度。_另見_「掘穴速度」、「攀爬速度」、「飛行速度」與「游泳速度」。
+
+      _屬性值。_ 表格列出怪物的屬性值、調整值與豁免調整值，詳見「遊戲玩法」。
+
+      _技能。_ 若怪物有熟練的技能，此欄會列出這些技能。_另見_「遊戲玩法」（「熟練」）。
+
+      _抗性與易傷。_ 若怪物有抗性或易傷，這些欄位會列出相關項目。_另見_「抗性」與「易傷」。
+
+      _免疫。_ 若怪物對傷害或狀態免疫，此處會列出相關項目。_另見_「免疫」。
+
+      _裝備。_ 若怪物擁有可轉贈或取回的裝備，會列在此欄。
+
+      _感官。_ 此欄列出怪物的特殊感官，例如黑暗視覺，以及它的被動察覺。_另見_「被動察覺」。
+
+      _語言。_ 此欄列出怪物懂得的所有語言。
+
+      _CR。_ 挑戰等級概括表示怪物構成的威脅，詳見「怪物」。接著列出角色擊敗怪物所獲得的經驗值與怪物的熟練加值。有些由魔法創造的生物沒有 CR。_另見_「挑戰等級」與「經驗值」。
+
+      _特質。_ 怪物的特質（若有）是持續生效或在特定情況下生效的特性。
+
+      _動作。_ 除了本詞彙表詳述的動作以外，怪物還能執行這些動作。_另見_「遊戲玩法」（「動作」）。
+
+      _附贈動作。_ 若怪物有附贈動作選項，會列在此處。
+
+      _反應動作。_ 若怪物能執行特殊反應動作，會列在此處。
+
+      _攻擊記法。_ 怪物的攻擊條目先指明該攻擊是近戰攻擊還是遠程攻擊，再列出攻擊檢定加值、觸及或射程，以及命中時會發生的事。除非條目另有說明，否則一次攻擊只針對一個目標。
+
+      _豁免效果記法。_ 若效果迫使生物進行豁免，效果條目會先指明所需的豁免種類，再列出豁免 DC、哪些生物必須進行豁免，以及豁免失敗或成功時會發生的事。
+
+      _傷害記法。_ 數據塊通常會為每次傷害同時提供固定數值與骰式。例如，一次攻擊命中時可能造成 4（1d4 + 2）點傷害。由 DM 決定要使用固定數值還是括號內的骰式，兩者不能同時使用。
+    en: |-
+      A stat block contains the game statistics of a monster. Each stat block includes the following information presented after the monster's name.
+
+      _Size._ A monster is Tiny, Small, Medium, Large, Huge, or Gargantuan. _See also_ "Size."
+
+      _Creature Type._ This entry notes the family of beings a monster belongs to, along with any descriptive tags. _See also_ "Creature Type."
+
+      _Alignment._ An alignment is suggested for the monster, with the GM determining its actual alignment. _See also_ "Alignment."
+
+      _AC, Initiative, and HP._ These entries give the monster's Armor Class, Initiative, and Hit Points, which are detailed in "Playing the Game." In parentheses after the Hit Points, the monster's Hit Point Dice are provided, along with the contribution of its Constitution, if any, to its Hit Points. Following the Initiative modifier is an Initiative score. Some creatures that are created by magic lack Hit Dice and Initiative information.
+
+      _Speed._ Here the monster's Speed is provided, along with any special speeds. _See also_ "Burrow Speed," "Climb Speed," "Fly Speed," and "Swim Speed."
+
+      _Ability Scores._ A table provides the monster's ability scores, modifiers, and saving throw modifiers, all of which are detailed in "Playing the Game."
+
+      _Skills._ This entry lists the monster's skill proficiencies, if any. _See also_ "Playing the Game" ("Proficiency").
+
+      _Resistances and Vulnerabilities._ These entries list the monster's Resistances and Vulnerabilities, if any. _See also_ "Resistance" and "Vulnerability."
+
+      _Immunities._ This section lists the monster's damage and condition Immunities, if any. _See also_ "Immunity."
+
+      _Gear._ If the monster has any equipment that can be given away or retrieved, it's listed in this entry.
+
+      _Senses._ This entry lists the monster's special senses, such as Darkvision, and its Passive Perception. _See also_ "Passive Perception."
+
+      _Languages._ This entry lists any languages the monster knows.
+      _CR._ Challenge Rating summarizes the threat a monster poses and is detailed in "Monsters." The Experience Points characters receive for defeating a monster and its Proficiency Bonus follow. Some creatures that are created by magic have no CR. _See also_ "Challenge Rating" and "Experience Points."
+
+      _Traits._ The monster's traits, if any, are features that are active at all times or in certain situations.
+
+      _Actions._ The monster can take these actions in addition to those detailed in this glossary. _See also_ "Playing the Game" ("Actions").
+
+      _Bonus Actions._ If the monster has Bonus Action options, they are listed in this section.
+
+      _Reactions._ If the monster can take special Reactions, those are listed in this section.
+
+      _Attack Notation._ The entry for a monster's attack starts by identifying whether the attack is a melee or a ranged attack and then provides the attack roll's bonus, its reach or range, and what happens on a hit. An attack is against one target unless its entry says otherwise.
+
+      _Saving Throw Effect Notation._ If an effect forces a saving throw, the effect's entry starts by identifying the kind of saving throw required and then provides the save's DC, a description of which creatures must make the save, and what happens on a failed or a successful save.
+
+      _Damage Notation._ A stat block usually provides both a static number and a die expression for each instance of damage. For example, an attack might deal 4 (1d4 + 2) damage on a hit. The GM determines whether you use the static number or the die expression in parentheses; you don't use both.
+    related:
+      - glossary:darkvision
+      - monsters:parts-of-a-stat-block
+      - glossary:size
+      - glossary:creature-type
+      - glossary:alignment
+      - glossary:burrow-speed
+      - glossary:climb-speed
+      - glossary:fly-speed
+      - glossary:swim-speed
+      - play:proficiency
+      - glossary:resistance
+      - glossary:vulnerability
+      - glossary:immunity
+      - glossary:passive-perception
+      - glossary:challenge-rating
+      - glossary:experience-points
+      - play:actions
+  - id: study
+    name: 研究
+    nameEn: Study
+    tag: Action
+    site: |-
+      你可以從記憶、書本、線索或其他知識來源中尋找答案。進行智力檢定，試著想起一項相關的重要資訊。下表列出各領域建議使用的技能。
+
+      **知識領域**
+
+      | 技能 | 領域 |
+      | --- | --- |
+      | 奧祕 | 法術、魔法物品、神祕符號、魔法傳統、存在位面與特定生物（異怪、構裝生物、元素生物、精類與怪獸） |
+      | 歷史 | 歷史事件與人物、古代文明、戰爭與特定生物（巨人與人型生物） |
+      | 調查 | 陷阱、密碼、謎語與機關裝置 |
+      | 自然 | 地形、植物相、天氣與特定生物（野獸、龍類、軟泥怪與植物） |
+      | 宗教 | 神祇、宗教階級與儀式、聖徽、邪教與特定生物（天界生物、邪魔與不死生物） |
+    srd: |-
+      執行研究動作時，你進行一次智力檢定，仔細探究自己的記憶、一本書、一條線索或其他知識來源，並回想起一項與之相關的重要資訊。
+
+      「知識領域」表列出各種知識領域建議適用的技能。
+
+      **知識領域**
+
+      | 技能 | 領域 |
+      | --- | --- |
+      | 奧祕 | 法術、魔法物品、神祕符號、魔法傳統、存在位面與特定生物（異怪、構裝生物、元素生物、精類與怪獸） |
+      | 歷史 | 歷史事件與人物、古代文明、戰爭與特定生物（巨人與人型生物） |
+      | 調查 | 陷阱、密碼、謎語與機關裝置 |
+      | 自然 | 地形、植物相、天氣與特定生物（野獸、龍類、軟泥怪與植物） |
+      | 宗教 | 神祇、宗教階級與儀式、聖徽、邪教與特定生物（天界生物、邪魔與不死生物） |
+    en: |-
+      When you take the Study action, you make an Intelligence check to study your memory, a book, a clue, or another source of knowledge and call to mind an important piece of information about it.
+
+      The Areas of Knowledge table suggests which skills are applicable to various areas of knowledge.
+
+      **Areas of Knowledge**
+
+      | Skill | Areas |
+      | --- | --- |
+      | Arcana | Spells, magic items, eldritch symbols, magical traditions, planes of existence, and certain creatures (Aberrations, Constructs, Elementals, Fey, and Monstrosities) |
+      | History | Historic events and people, ancient civilizations, wars, and certain creatures (Giants and Humanoids) |
+      | Investigation | Traps, ciphers, riddles, and gadgetry |
+      | Nature | Terrain, flora, weather, and certain creatures (Beasts, Dragons, Oozes, and Plants) |
+      | Religion | Deities, religious hierarchies and rites, holy symbols, cults, and certain creatures (Celestials, Fiends, and Undead) |
+  - id: stunned
+    name: 震懾
+    nameEn: Stunned
+    tag: Condition
+    site: 你處於失能狀態，力量與敏捷豁免自動失敗。對你的攻擊檢定有優勢。
+    srd: |-
+      當你處於震懾狀態時，你會受到下列效果影響。
+
+      _失能。_ 你處於失能狀態。
+
+      _豁免受影響。_ 你的力量與敏捷豁免自動失敗。
+
+      _攻擊受影響。_ 對你的攻擊檢定具有優勢。
+    en: |-
+      While you have the Stunned condition, you experience the following effects.
+
+      _Incapacitated._ You have the Incapacitated condition.
+
+      _Saving Throws Affected._ You automatically fail Strength and Dexterity saving throws.
+
+      _Attacks Affected._ Attack rolls against you have Advantage.
+    related:
+      - glossary:incapacitated
+  - id: suffocation
+    name: 窒息
+    nameEn: Suffocation
+    tag: Hazard
+    site: 窒息前可憋氣的分鐘數 = 1 + 體質調整值（最少 30 秒）。無法再憋氣或正在哽塞時，在自己的每個回合結束時獲得 1 級力竭。恢復呼吸時，移除所有因窒息獲得的力竭等級。
+    srd: 生物在開始窒息之前，可以憋氣的分鐘數等於 1 加上它的體質調整值（最少 30 秒）。生物無法再憋氣或正在哽塞時，會在自己的每個回合結束時獲得 1 級力竭。當生物能再次呼吸時，就移除所有因窒息而獲得的力竭等級。
+    en: A creature can hold its breath for a number of minutes equal to 1 plus its Constitution modifier (minimum of 30 seconds) before suffocation begins. When a creature runs out of breath or is choking, it gains 1 Exhaustion level at the end of each of its turns. When a creature can breathe again, it removes all levels of Exhaustion it gained from suffocating.
+  - id: surprise
+    name: 突襲
+    nameEn: Surprise
+    site: 戰鬥開始時措手不及的生物遭到突襲，擲先攻有劣勢。
+    srd: 若生物在戰鬥開始時措手不及，該生物便遭到突襲，導致它的先攻擲骰具有劣勢。_另見_「遊戲玩法」（「戰鬥」）。
+    en: If a creature is caught unawares by the start of combat, that creature is surprised, which causes it to have Disadvantage on its Initiative roll. _See also_ "Playing the Game" ("Combat").
+    related:
+      - play:combat
+  - id: swimming
+    name: 游泳
+    nameEn: Swimming
+    site: |-
+      游泳時，每移動 1 呎，額外花費 1 呎移動力，困難地形中則額外花費 2 呎。用游泳速度游泳時免除此消耗。
+
+      在湍急水域中，無論移動多遠，DM 都可要求通過 DC 15 力量（運動）檢定。
+    srd: 游泳時，每移動 1 呎要額外花費 1 呎移動力（在困難地形中則額外花費 2 呎）。若你具有游泳速度並用它游泳，就忽略這項額外消耗。在湍急水域移動任何距離時，DM 可以要求你通過一次 DC 15 力量（運動）檢定。
+    en: While you're swimming, each foot of movement costs 1 extra foot (2 extra feet in Difficult Terrain). You ignore this extra cost if you have a Swim Speed and use it to swim. At the GM's option, moving any distance in rough water might require a successful DC 15 Strength (Athletics) check.
+  - id: swim-speed
+    name: 游泳速度
+    nameEn: Swim Speed
+    site: 用游泳速度游泳時，免除游泳的額外移動力消耗。
+    srd: 使用游泳速度游泳時，無需花費游泳通常所需的額外移動力。_另見_「游泳」與「速度」。
+    en: A Swim Speed can be used to swim without expending the extra movement normally associated with swimming. _See also_ "Swimming" and "Speed."
+    related:
+      - glossary:swimming
+      - glossary:speed
+  - id: target
+    name: 目標
+    nameEn: Target
+    site: 生物或物體若是攻擊檢定的對象、因某種效果而必須進行豁免，或被選定承受法術或其他現象的效果，就稱為目標。
+    srd: 攻擊檢定所針對的生物或物體、受某個效果所迫而必須進行豁免的生物或物體，以及被選定接受法術或其他現象效果的生物或物體，都稱為目標。
+    en: A target is the creature or object targeted by an attack roll, forced to make a saving throw by an effect, or selected to receive the effects of a spell or another phenomenon.
+  - id: telepathy
+    name: 心靈感應
+    nameEn: Telepathy
+    site: |-
+      心靈感應是用意念與範圍內另一個生物溝通的魔法能力。無須看見對方，可隨時建立或結束聯繫，無需動作。
+
+      _理解與回應。_ 除非另有規定，雙方無須共通語言，但接收者須至少懂一種語言或本身具有心靈感應才能理解。沒有心靈感應的一方不能主動發起對話，但能接收訊息，並可在對話開始後以意念回應，直到聯繫結束。
+
+      _中斷。_ 任一方失能就無法建立聯繫，既有聯繫也立即中斷。對方離開範圍，或心靈感應者改與範圍內另一個生物聯繫時，原聯繫也會中斷。
+    srd: |-
+      心靈感應是一種魔法能力，能讓生物用意念與指定範圍內的另一個生物溝通。除非規則另有說明，否則雙方不需要有共同語言，對方也能理解心靈感應者傳達的內容。不過，對方必須至少懂得一種語言，或本身具有心靈感應能力，才能理解。
+
+      心靈感應者無需看見對方，而且可以隨時開始或結束心靈感應聯繫（無需動作）。若任一方處於失能狀態，便無法建立心靈感應聯繫，既有的聯繫也會立即中斷。若對方不再位於心靈感應範圍內，或心靈感應者與範圍內另一個生物聯繫，原本的心靈感應聯繫也會中斷。
+
+      沒有心靈感應能力的生物可以接收心靈感應訊息，但不能主動發起心靈感應對話。心靈感應對話開始後，沒有心靈感應能力的一方就能用意念與心靈感應者溝通，直到心靈感應聯繫結束。
+    en: |-
+      Telepathy is a magical ability that allows a creature to communicate mentally with another creature within a specified range. Unless a rule states otherwise, the contacted creature doesn't need to share a language with the telepath to understand this communication, but the contacted creature must be able to understand at least one language or be telepathic itself to understand.
+
+      A telepath doesn't need to see a contacted creature, and the telepath can start or end the telepathic contact at any time (no action required). Telepathic contact can't be initiated and is immediately broken if either the telepath or the other creature has the Incapacitated condition. Telepathic contact is also broken if the contacted creature is no longer within the telepathy's range or if the telepath contacts a different creature within range.
+
+      A creature without telepathy can receive telepathic messages but can't initiate a telepathic conversation. Once a telepathic conversation starts, the non-telepath can communicate mentally to the telepath until the telepathic connection ends.
+  - id: teleportation
+    name: 傳送
+    nameEn: Teleportation
+    site: |-
+      魔法使你瞬間從原地消失並在別處現身，不經過中間的空間。除非規則另有指示，傳送不花費移動力。傳送絕不引發藉機攻擊。
+
+      _同行。_ 你穿戴或攜帶的所有裝備都隨你傳送。正觸碰的其他生物不會隨行，除非效果另有說明。
+
+      _目的地。_ 是否須看見目的地依效果說明決定。若目的地被其他生物占據或遭固體障礙物阻擋，改在你選擇的最近未被占據空間現身。
+    srd: |-
+      傳送是一種特殊的魔法移動方式。傳送時，你會從原地消失，瞬間在別處重新出現，不會經過兩地之間的空間。除非規則另有指示，否則傳送不花費移動力。傳送絕不會引發藉機攻擊。
+
+      傳送時，你穿戴與攜帶的所有裝備都會隨你一同傳送。若你在傳送時正觸碰另一個生物，除非傳送效果另有說明，否則該生物不會隨你一同傳送。
+
+      若傳送目的地的空間已被其他生物占據，或被固體障礙物擋住，你就改為出現在由你選擇、距離該處最近且未被占據的空間。
+
+      傳送效果的說明會告訴你是否必須看見傳送目的地。
+    en: |-
+      Teleportation is a special kind of magical transportation. If you teleport, you disappear and reappear elsewhere instantly, without moving through the intervening space. This transportation doesn't expend movement unless a rule tells you otherwise, and teleportation never provokes Opportunity Attacks.
+
+      When you teleport, all the equipment you're wearing and carrying teleports with you. If you're touching another creature when you teleport, that creature doesn't teleport with you unless the teleportation effect says otherwise.
+
+      If the destination space of your teleportation is occupied by another creature or blocked by a solid obstacle, you instead appear in the nearest unoccupied space of your choice.
+
+      The description of a teleportation effect tells you if you must see the teleportation's destination.
+  - id: temporary-hit-points
+    name: 臨時生命值
+    nameEn: Temporary Hit Points
+    site: 某些效果會給予臨時生命值，在你失去實際生命值前提供緩衝。
+    srd: 臨時生命值由特定效果賦予，在你失去真正的生命值之前提供緩衝。_另見_「遊戲玩法」（「傷害與治療」）。
+    en: Temporary Hit Points are granted by certain effects and act as a buffer against losing real Hit Points. _See also_ "Playing the Game" ("Damage and Healing").
+    related:
+      - play:damage-and-healing
+  - id: tremorsense
+    name: 顫動感知
+    nameEn: Tremorsense
+    site: |-
+      在指定範圍內，你能精確判斷生物及移動中物體的位置。你與偵測目標必須接觸同一表面（如地面、牆壁或天花板）或同一片液體。
+
+      顫動感知無法偵測空中的生物或物體，也不算視覺。
+    srd: |-
+      具有顫動感知的生物能精確判斷特定範圍內生物與移動中物體的位置，前提是具有顫動感知的生物與它所偵測的事物都接觸同一個表面（例如地面、牆壁或天花板）或同一片液體。
+
+      顫動感知無法偵測空中的生物或物體，也不算是一種視覺。
+    en: |-
+      A creature with Tremorsense can pinpoint the location of creatures and moving objects within a specific range, provided that the creature with Tremorsense and anything it is detecting are both in contact with the same surface (such as the ground, a wall, or a ceiling) or the same liquid.
+
+      Tremorsense can't detect creatures or objects in the air, and it doesn't count as a form of sight.
+  - id: truesight
+    name: 真實視覺
+    nameEn: Truesight
+    site: |-
+      在指定範圍內，你能看穿下列事物。
+
+      - **黑暗**　在一般黑暗與魔法黑暗中都能視物。
+      - **隱形**　能看見隱形的生物與物體。
+      - **視覺幻象**　在你眼中呈透明狀，對抗它們的豁免自動成功。
+      - **變形**　看見因魔法變形的生物或物體時，能辨別其原本形態。
+      - **以太位面**　能看見以太位面內的事物。
+    srd: |-
+      若你具有真實視覺，你的視覺在指定範圍內會得到強化。在該範圍內，你的視覺能看穿下列事物。
+
+      **黑暗。** 你能在一般黑暗與魔法黑暗中視物。
+
+      **隱形。** 你能看見處於隱形狀態的生物與物體。
+
+      **視覺幻象。** 視覺幻象在你眼中呈透明狀，你對抗它們的豁免自動成功。
+
+      **變形。** 看見因魔法而變形的生物或物體時，你都能辨別其原本形態。
+
+      **以太位面。** 你能看見以太位面內的事物。
+    en: |-
+      If you have Truesight, your vision is enhanced within a specified range. Within that range, your vision pierces through the following:
+
+      **Darkness.** You can see in normal and magical Darkness.
+
+      **Invisibility.** You see creatures and objects that have the Invisible condition.
+
+      **Visual Illusions.** Visual illusions appear transparent to you, and you automatically succeed on saving throws against them.
+
+      **Transformations.** You discern the true form of any creature or object you see that has been transformed by magic.
+
+      **Ethereal Plane.** You see into the Ethereal Plane.
+  - id: unarmed-strike
+    name: 徒手打擊
+    nameEn: Unarmed Strike
+    site: |-
+      用拳打、腳踢、頭槌等方式對 5 呎內目標進行近戰攻擊。每次從下列效果選一項。
+
+      _傷害。_ 進行攻擊檢定，加值 = 力量調整值 + 熟練加值。命中造成 1 + 力量調整值的鈍擊傷害。
+
+      _擒抱。_ 須空出一隻手抓住目標。目標豁免失敗就陷入擒抱狀態，掙脫 DC 與豁免 DC 相同。
+
+      _推撞。_ 目標豁免失敗時，由你選擇將它推開 5 呎或使它倒地。
+
+      **擒抱與推撞的限制**　目標體型最多比你大一級，由目標選擇力量或敏捷豁免。DC = 8 + 你的力量調整值 + 熟練加值。
+    srd: |-
+      進行近戰攻擊時，你可以不用武器，改用拳打、腳踢、頭槌或類似的強力打擊。在遊戲中，這稱為徒手打擊，是一種用身體對距離你 5 呎內的目標造成傷害、擒抱目標或推撞目標的近戰攻擊。
+
+      每次徒手打擊時，從下列效果中選擇一項。
+
+      _傷害。_ 你對目標進行一次攻擊檢定。這次檢定的加值等於你的力量調整值加上熟練加值。命中時，目標受到等同於 1 加上你的力量調整值的鈍擊傷害。
+
+      _擒抱。_ 目標必須通過一次力量或敏捷豁免（由目標選擇），否則陷入擒抱狀態。這次豁免與任何掙脫嘗試的 DC 等於 8 加上你的力量調整值與熟練加值。只有在目標的體型最多比你大一級，且你空出一隻手能抓住它時，才能進行這次擒抱。_另見_「擒抱規則」。
+
+      _推撞。_ 目標必須通過一次力量或敏捷豁免（由目標選擇），否則由你選擇將它推開 5 呎，或使它陷入倒地狀態。這次豁免的 DC 等於 8 加上你的力量調整值與熟練加值。只有在目標的體型最多比你大一級時，才能進行這次推撞。
+    en: |-
+      Instead of using a weapon to make a melee attack, you can use a punch, kick, headbutt, or similar forceful blow. In game terms, this is an Unarmed Strike—a melee attack that involves you using your body to damage, grapple, or shove a target within 5 feet of you.
+
+      Whenever you use your Unarmed Strike, choose one of the following options for its effect.
+
+      _Damage._ You make an attack roll against the target. Your bonus to the roll equals your Strength modifier plus your Proficiency Bonus. On a hit, the target takes Bludgeoning damage equal to 1 plus your Strength modifier.
+
+      _Grapple._ The target must succeed on a Strength or Dexterity saving throw (it chooses which), or it has the Grappled condition. The DC for the saving throw and any escape attempts equals 8 plus your Strength modifier and Proficiency Bonus. This grapple is possible only if the target is no more than one size larger than you and if you have a hand free to grab it. _See also_ "Grappling."
+
+      _Shove._ The target must succeed on a Strength or Dexterity saving throw (it chooses which), or you either push it 5 feet away or cause it to have the Prone condition. The DC for the saving throw equals 8 plus your Strength modifier and Proficiency Bonus. This shove is possible only if the target is no more than one size larger than you.
+    related:
+      - glossary:grappling
+  - id: unconscious
+    name: 昏迷
+    nameEn: Unconscious
+    tag: Condition
+    site: |-
+      你處於失能與倒地狀態，手中的東西全部掉落，對周遭毫無察覺。昏迷結束後仍倒地。
+
+      - 速度為 0 且不能提高。力量與敏捷豁免自動失敗。
+      - 對你的攻擊檢定有優勢。攻擊者在你 5 呎內時，命中你的攻擊檢定都會造成重擊。
+    srd: |-
+      當你處於昏迷狀態時，你會受到下列效果影響。
+
+      _無力。_ 你處於失能與倒地狀態，並且會掉落手中持有的一切物品。當昏迷狀態結束時，你仍處於倒地狀態。
+
+      _速度 0。_ 你的速度為 0，且不能提高。
+
+      _攻擊受影響。_ 對你的攻擊檢定具有優勢。
+
+      _豁免受影響。_ 你的力量與敏捷豁免自動失敗。
+
+      _自動重擊。_ 若攻擊者距離你 5 呎以內，任何命中你的攻擊檢定都會造成重擊。
+
+      _失去意識。_ 你對周遭環境毫無察覺。
+    en: |-
+      While you have the Unconscious condition, you experience the following effects.
+
+      _Inert._ You have the Incapacitated and Prone conditions, and you drop whatever you're holding. When this condition ends, you remain Prone.
+
+      _Speed 0._ Your Speed is 0 and can't increase.
+
+      _Attacks Affected._ Attack rolls against you have Advantage.
+
+      _Saving Throws Affected._ You automatically fail Strength and Dexterity saving throws.
+
+      _Automatic Critical Hits._ Any attack roll that hits you is a Critical Hit if the attacker is within 5 feet of you.
+
+      _Unaware._ You're unaware of your surroundings.
+  - id: unoccupied-space
+    name: 未被占據的空間
+    nameEn: Unoccupied Space
+    site: 空間內沒有生物，且未被物體完全填滿，就算未被占據。
+    srd: 若空間內沒有任何生物，也未被物體完全填滿，該空間便未被占據。
+    en: A space is unoccupied if no creatures are in it and it isn't completely filled by objects.
+  - id: utilize
+    name: 使用
+    nameEn: Utilize
+    tag: Action
+    site: 通常可在做其他事時與物體互動，例如在攻擊動作中順勢拔劍。使用物體需要一個動作時，就執行使用動作。
+    srd: 通常你會在做其他事的同時與物體互動，例如在執行攻擊動作時順勢拔劍。當使用某個物體需要一個動作時，你就執行使用動作。
+    en: You normally interact with an object while doing something else, such as when you draw a sword as part of the Attack action. When an object requires an action for its use, you take the Utilize action.
+  - id: vulnerability
+    name: 易傷
+    nameEn: Vulnerability
+    site: 對某類傷害有易傷時，該類傷害加倍。同一次傷害只套用一次易傷。
+    srd: 若你對某種傷害類型具有易傷，該類型對你造成的傷害加倍。對於同一次傷害，易傷只會套用一次。_另見_「遊戲玩法」（「傷害與治療」）。
+    en: If you have Vulnerability to a damage type, damage of that type is doubled against you. Vulnerability is applied only once to an instance of damage. _See also_ "Playing the Game" ("Damage and Healing").
+    related:
+      - play:damage-and-healing
+  - id: weapon
+    name: 武器
+    nameEn: Weapon
+    site: 武器是屬於簡易或軍用武器類別的物體。
+    srd: 武器是屬於簡易或軍用武器類別的物體。_另見_「裝備」（「武器」）。
+    en: A weapon is an object that is in the Simple or Martial weapon category. _See also_ "Equipment" ("Weapons").
+    related:
+      - gear:weapons
+  - id: weapon-attack
+    name: 武器攻擊
+    nameEn: Weapon Attack
+    site: 武器攻擊是以武器進行的攻擊檢定。
+    srd: 武器攻擊是以武器進行的攻擊檢定。_另見_「武器」。
+    en: A weapon attack is an attack roll made with a weapon. _See also_ "Weapon."
+    related:
+      - glossary:weapon

@@ -1,0 +1,809 @@
+id: monsters
+entries:
+  - id: stat-block-overview
+    name: 數據塊概覽
+    nameEn: Stat Block Overview
+    site: |-
+      怪物的數據塊列出操控牠所需的規則。
+
+      - **名稱與基本資料。** 名稱後依序列出體型、生物類型（含描述標籤）與陣營。
+      - **戰鬥要點。** 護甲等級、生命值、速度與先攻。
+      - **屬性值。** 各項屬性值、屬性調整值與豁免。
+      - **其他資料。** 包括感官、語言與挑戰等級（CR）。技能熟練、抗性、免疫與裝備等欄位只在怪物具備時列出。
+      - **特質。** 隨時或在特定情況下生效的特性。
+      - **動作。** 除了「遊戲玩法」中的動作，怪物也能執行這裡列出的動作。
+      - **附贈動作。** 列出怪物可用的附贈動作（若有）。
+      - **反應動作與傳奇動作。** 若有，分別列在對應段落。
+    srd: |-
+      每個怪物都有一份數據塊，包含在遊戲中使用該怪物所需的規則。數據塊分成以下幾個部分。
+
+      **名稱與基本資料。** 怪物的名稱之後依序列出其體型、生物類型（包括任何描述標籤）與陣營。
+
+      **戰鬥要點。** 此處列出護甲等級、生命值、速度與先攻。
+
+      **屬性值。** 此處列出怪物的屬性值、屬性調整值與豁免。
+
+      **其他資料。** 此處列出怪物的感官、語言和挑戰等級（CR）欄位。有些怪物還會列出額外的資料，如技能熟練、抗性、免疫與裝備。若怪物沒有這些資料，對應的欄位就不會出現。
+
+      **特質。** 怪物隨時或在特定情況下生效的特徵列於此處。
+
+      **動作。** 除了「遊戲玩法」中的動作外，怪物也能執行此處列出的動作。
+
+      **附贈動作。** 若怪物有附贈動作，便列於此節。
+
+      **反應動作與傳奇動作。** 若怪物有反應動作或傳奇動作，便會列在對應的段落中。
+    en: |-
+      A monster has a stat block that contains the rules necessary to use it in the game. Stat blocks are divided into the following parts:
+
+      **Name and General Details.** The name of the monster is followed by its size, creature type (along with any descriptive tags), and alignment.
+
+      **Combat Highlights.** Armor Class, Hit Points, Speed, and Initiative are provided here.
+
+      **Ability Scores.** A monster's ability scores, ability modifiers, and saving throws are listed here.
+
+      **Other Details.** The monster's Senses, Languages, and CR entries appear here. Additional details appear in some monsters, such as skill proficiencies, Resistances, Immunities, and Gear. If a monster lacks those details, entries for them don't appear.
+
+      **Traits.** Monster characteristics that are active at all times or during certain situations appear here.
+
+      **Actions.** The monster can take the actions here in addition to those in "Playing the Game."
+
+      **Bonus Actions.** This section provides a monster's Bonus Actions, if any.
+
+      **Reactions and Legendary Actions.** These sections provide Reactions and Legendary Actions, if any.
+    related:
+      - monsters:parts-of-a-stat-block
+      - glossary:stat-block
+  - id: parts-of-a-stat-block
+    name: 數據塊的各個部分
+    nameEn: Parts of a Stat Block
+    site: |-
+      數據塊的規則詳見「規則詞彙表」與本節。
+
+      ### 體型
+
+      體型分為微型、小型、中型、大型、巨型與超巨型。若列出多種體型，由你選一種。詳見「遊戲玩法」。
+
+      ### 生物類型
+
+      每個怪物都有標籤註明生物類型。某些法術、魔法物品、職業特性或其他效果，對特定類型的生物有特殊作用。
+
+      各類型本身沒有專屬規則。
+
+      - **異怪**是全然異於常見生物的存在，如底棲魔魚與斗篷怪。
+      - **野獸**是人型生物以外的自然生物，如馬和狼，也包括大多數巨型動物。
+      - **天界生物**是與上層位面有所連結的魔法生物，如天使與天馬。
+      - **構裝生物**是以魔法創造的生物，如人造生命與護盾守衛。
+      - **龍類**是起源古老、身披鱗片的生物，如紅龍與飛龍。
+      - **元素生物**是來自元素位面的存在，如火巨靈與水元素。
+      - **精類**是與精類荒野或自然之力有所連結的生物，如樹精與哥布林。
+      - **邪魔**是與可怕的下層位面有所連結的生物，如炎魔與地獄犬。
+      - **巨人**是身形像人、身材極為高大的生物，如火巨人與巨魔。
+      - **人型生物**來自各個種族，依他們扮演的角色和從事的職業區分，如法師、海盜和戰士。
+      - **怪獸**是有著奇異起源的非自然生物，如寶箱怪與梟熊。
+      - **軟泥怪**是膠狀的生物，包括黑布丁怪與膠質方塊。
+      - **植物**是有知覺的草木與真菌怪物，如蔓生怪與樹人。
+      - **不死生物**是靈體與重獲活動能力的死者，如鬼魂、吸血鬼與殭屍。
+
+      #### 描述標籤
+
+      生物類型後的括號可能列出一個或多個標籤，進一步分類。標籤本身沒有專屬規則，但某些效果會引用這些標籤。
+
+      ### 陣營
+
+      陣營是扮演怪物時的建議，取材自遊戲或現實民間傳說中牠的傳統形象。你可配合故事調整陣營。若建議為中立，不妨想想眼前這隻怪物是否偏向其他陣營。
+
+      「角色創建」說明了九種陣營與無陣營的生物。
+
+      ### 護甲等級
+
+      護甲等級（AC）已計入天生護甲、敏捷、裝備與其他防禦。詳見「遊戲玩法」。
+
+      ### 先攻
+
+      - **擲先攻**時，加上先攻欄的調整值。通常等於敏捷調整值，有些怪物還會加上熟練加值等其他調整值。
+      - **不擲先攻**時，直接用後方括號內的先攻值作為戰鬥先攻。
+
+      詳見「遊戲玩法」。
+
+      ### 生命值
+
+      決定怪物的生命值時，直接用欄內的數字，或依後方括號內的骰式擲骰，**只能擇一**。骰式列出生命骰及體質的影響（若有）。
+
+      生命骰的種類通常取決於體型。
+
+      **各體型的生命骰**
+
+      | 怪物體型 | 生命骰 | 每顆骰子的平均生命值 |
+      | --- | --- | --- |
+      | 微型 | d4 | 2½ |
+      | 小型 | d6 | 3½ |
+      | 中型 | d8 | 4½ |
+      | 大型 | d10 | 5½ |
+      | 巨型 | d12 | 6½ |
+      | 超巨型 | d20 | 10½ |
+
+      生命值骰式中的體質加值或減值，等於體質調整值乘以生命骰數量。例如，體質 12（調整值 +1）、生命骰 2d8 的怪物有 2d8 + 2 點生命值（平均 11 點）。
+
+      更多生命值相關資訊見「遊戲玩法」。
+
+      ### 速度
+
+      除了一般速度，速度欄還可能列出掘穴、攀爬、飛行、游泳等一種或多種特殊速度。詳見「規則詞彙表」。
+
+      ### 屬性值
+
+      每個怪物都有六項屬性值及對應的屬性調整值與豁免調整值。詳見「遊戲玩法」。
+
+      ### 技能
+
+      技能欄列出怪物熟練的技能（若有）。**技能加值** = 相關屬性調整值 + 熟練加值，也可能另有調整。例如，感官敏銳又擅長潛行的怪物，感知（察覺）與敏捷（隱匿）檢定可能都有加值。
+
+      ### 抗性與易傷
+
+      這些欄位列出怪物具有的抗性與易傷（若有）。更多資訊見「遊戲玩法」。
+
+      > **操控怪物**
+      >
+      > 戰鬥時遵循下列規則，讓怪物發揮符合挑戰等級的實力。
+      >
+      > **特殊能力。** 對於傷害高但使用次數有限的能力，例如可重新充能的吐息武器或每天只能施放一次的法術，要盡早用，也要盡量多用。
+      >
+      > **多重攻擊。** 若怪物有多重攻擊，在自己回合沒用更強能力時就用多重攻擊。
+      >
+      > **附贈動作、反應動作、傳奇動作。** 數據塊列出的這些動作，都要盡可能頻繁使用。
+
+      ### 免疫
+
+      免疫欄列出怪物的免疫（若有）。同時免疫傷害與狀態時，先列傷害類型，再列狀態。詳見「遊戲玩法」。
+
+      ### 裝備
+
+      怪物熟練自己的裝備。裝備欄列出能送人或取回的物品。
+
+      - **怪物使用時**，數據塊可能賦予物品特殊效果，或忽略「裝備」中的物品規則。
+      - **其他人使用時**，取回的物品依「裝備」中的規則處理，忽略數據塊中的特殊效果。
+
+      裝備欄未必列出所有物品。例如，若怪物平時穿衣，就視為牠已穿著合宜的衣物，不另列在裝備欄。
+
+      裝備欄以外提到的裝備視為超自然或專為怪物打造，怪物被擊敗後就無法再用。
+
+      #### 彈藥與遠程攻擊
+
+      需要彈藥才能進行遠程攻擊的怪物會攜帶所需的彈藥。
+
+      #### 給怪物配備其他物品
+
+      你可參考「裝備」自由加配物品。怪物被殺死後，能回收多少裝備、哪些還能用，都由你決定。
+
+      戰鬥用魔法物品可能改變怪物的挑戰等級，請謹慎給予。怪物可依「裝備」的規則與魔法物品同調。若生物類型後有職業標籤，判定同調時，怪物視為該職業的成員。
+
+      ### 感官
+
+      感官欄列出被動察覺值與特殊感官（若有）。詳見「規則詞彙表」。
+
+      ### 語言
+
+      語言欄列出怪物能用來溝通的語言。若只能聽懂、無法用來溝通，會另行註明。「無」表示不懂任何語言。
+
+      #### 心靈感應
+
+      心靈感應是一種魔法能力，能讓生物用意念與指定範圍內的另一個生物溝通。更多資訊見「規則詞彙表」。
+
+      ### 挑戰等級
+
+      挑戰等級（CR）的定義見「規則詞彙表」。如何用 CR 規劃可能發生的戰鬥遭遇，見「遊戲工具箱」。
+
+      #### 經驗值
+
+      在戰鬥中擊敗怪物或以其他方式消除威脅，都能獲得經驗值（XP）。數量依怪物的 CR 查下表。
+
+      除非另有規定，法術或其他魔法能力召喚的怪物也依數據塊給予 XP。
+
+      **各挑戰等級的經驗值**
+
+      | CR | XP | CR | XP |
+      | --- | --- | --- | --- |
+      | 0 | 0 或 10 | 14 | 11,500 |
+      | 1/8 | 25 | 15 | 13,000 |
+      | 1/4 | 50 | 16 | 15,000 |
+      | 1/2 | 100 | 17 | 18,000 |
+      | 1 | 200 | 18 | 20,000 |
+      | 2 | 450 | 19 | 22,000 |
+      | 3 | 700 | 20 | 25,000 |
+      | 4 | 1,100 | 21 | 33,000 |
+      | 5 | 1,800 | 22 | 41,000 |
+      | 6 | 2,300 | 23 | 50,000 |
+      | 7 | 2,900 | 24 | 62,000 |
+      | 8 | 3,900 | 25 | 75,000 |
+      | 9 | 5,000 | 26 | 90,000 |
+      | 10 | 5,900 | 27 | 105,000 |
+      | 11 | 7,200 | 28 | 120,000 |
+      | 12 | 8,400 | 29 | 135,000 |
+      | 13 | 10,000 | 30 | 155,000 |
+
+      #### 熟練加值
+
+      怪物的熟練加值（PB）依 CR 查下表。怪物擅長的豁免、技能與其他相關數值，都已計入熟練加值。
+
+      **各挑戰等級的熟練加值**
+
+      | CR | PB | CR | PB |
+      | --- | --- | --- | --- |
+      | 0–4 | +2 | 17–20 | +6 |
+      | 5–8 | +3 | 21–24 | +7 |
+      | 9–12 | +4 | 25–28 | +8 |
+      | 13–16 | +5 | 29–30 | +9 |
+
+      ### 特質
+
+      怪物的特質（若有）是隨時或在特定情況下生效的特性。
+
+      ### 動作
+
+      怪物可以執行本節列出的動作，或從「遊戲玩法」所列的通用動作中選一個執行。
+
+      #### 攻擊記法
+
+      攻擊條目依序列出近戰或遠程、攻擊檢定加值、觸及或射程，以及命中效果。除非另有說明，**一次攻擊只針對一個目標**。詳見「遊戲玩法」與「法術」。
+
+      **_命中。_** 列出命中造成的傷害與其他效果。
+
+      **_未命中。_** 列出沒命中時才發生的效果。
+
+      **_命中或未命中。_** 列出命中與否都會發生的效果。
+
+      #### 豁免效果記法
+
+      需要豁免的效果會依序列出豁免種類、DC、須豁免的生物，以及失敗或成功的結果。
+
+      豁免成功時若寫著「僅受一半傷害」，將豁免失敗時的傷害減半（無條件捨去），並忽略此效果的其他部分。
+
+      #### 傷害記法
+
+      傷害通常同時列出固定數字與骰式，例如命中造成 4（1d4 + 2）點傷害。可直接用固定數字或依括號內的骰式擲骰，只能擇一。
+
+      #### 多重攻擊
+
+      生物若能在一個攻擊動作中攻擊多次，「動作」一節會列出多重攻擊，說明這個攻擊動作包含哪些攻擊、還能使用哪些額外能力。
+
+      #### 施法
+
+      施法怪物的數據塊會列出法術、施法屬性，以及需要豁免或攻擊檢定時用的法術豁免 DC 或法術攻擊加值。除非另有註明，1 環以上法術一律以最低可施放環階施放，不能升環。
+
+      怪物的法術可能另有規則或限制。例如，綠鬼婆的隱形術註明「僅限自身」，只能影響鬼婆自己。
+
+      _法術成分。_ 施法特質會註明可忽略哪些成分。若需要成分，請描述怪物如何詠唱、做手勢或使用材料，讓角色知道牠正在施法。需要材料時，怪物會備妥。
+
+      _1 分鐘以上的施法時間。_ 施法時間達 1 分鐘以上的法術，即使列在施法動作中，也不能用一個動作施放，除非該動作另有說明。怪物必須在自己的每個回合執行魔法動作，並全程維持專注（見「規則詞彙表」）。
+
+      ### 附贈動作
+
+      本節列出怪物可用的附贈動作（若有）。詳見「遊戲玩法」。
+
+      ### 反應動作
+
+      本節列出怪物可用的反應動作（若有）及其觸發條件。詳見「遊戲玩法」。
+
+      ### 傳奇動作
+
+      本節列出怪物可用的傳奇動作（若有）。
+
+      - **時機。** 只能在其他生物的回合結束後立刻執行，每次限一個。
+      - **限制。** 怪物處於失能狀態或因其他原因無法執行動作時，不能執行傳奇動作。
+      - **次數。** 使用上限見數據塊。每執行一個就消耗一次，怪物在自己的每個回合開始時恢復全部次數。
+
+      ### 使用限制
+
+      數據塊中常見的次數限制如下。
+
+      **每天 X 次。** 可用 X 次，完成長休才恢復已消耗的次數。例如「每天 1 次」的反應動作用過後，須完成長休才能再用。
+
+      **充能 X–Y。** 可用一次。怪物在自己的每個回合開始時擲 1d6，結果落在 X–Y 之間就恢復使用次數。完成短休或長休也會恢復。
+
+      例如「充能 5–6」的動作用過一次後，在自己每回合開始時擲 1d6，擲出 5 或 6 就能再用。
+
+      **短休或長休後恢復。** 可用一次，之後須完成短休或長休才能再用。
+    srd: |-
+      數據塊的規則詳見「規則詞彙表」與本節。
+
+      ### 體型
+
+      怪物的體型為微型、小型、中型、大型、巨型或超巨型。如果提供了體型選項，由你從中選擇該生物的體型。體型的相關資訊見「遊戲玩法」。
+
+      ### 生物類型
+
+      每個怪物都有一個標籤，指出牠是哪一類生物。遊戲中的某些法術、魔法物品、職業特性與其他效果，會以特殊的方式與特定類型的生物互動。
+
+      遊戲包含下列生物類型，這些類型本身並無專屬規則。
+
+      **異怪**是全然異於常見生物的存在，如底棲魔魚與斗篷怪。
+
+      **野獸**是人型生物以外的自然生物，如馬和狼，也包括大多數巨型動物。
+
+      **天界生物**是與上層位面有所連結的魔法生物，如天使與天馬。
+
+      **構裝生物**是以魔法創造的生物，如人造生命與護盾守衛。
+
+      **龍類**是起源古老、身披鱗片的生物，如紅龍與飛龍。
+
+      **元素生物**是來自元素位面的存在，如火巨靈與水元素。
+
+      **精類**是與精類荒野或自然之力有所連結的生物，如樹精與哥布林。
+
+      **邪魔**是與可怕的下層位面有所連結的生物，如炎魔與地獄犬。
+
+      **巨人**是身形像人、身材極為高大的生物，如火巨人與巨魔。
+
+      **人型生物**來自各個種族，依他們扮演的角色和從事的職業區分，如法師、海盜和戰士。
+
+      **怪獸**是有著奇異起源的非自然生物，如寶箱怪與梟熊。
+
+      **軟泥怪**是膠狀的生物，包括黑布丁怪與膠質方塊。
+
+      **植物**是有知覺的草木與真菌怪物，如蔓生怪與樹人。
+
+      **不死生物**是靈體與重獲活動能力的死者，如鬼魂、吸血鬼與殭屍。
+
+      #### 描述標籤
+
+      怪物的類型之後可能有一個或多個標籤，列在括號內。這些標籤提供進一步的分類，本身並無專屬規則，但遊戲中的某些效果可能會提到它們。
+
+      ### 陣營
+
+      怪物數據塊中指定的陣營，是對於如何扮演該怪物的預設建議，靈感來自牠在遊戲或現實世界民間傳說中扮演的傳統角色。你可以配合敘事需求改變怪物的陣營。尤其當建議的陣營是中立時，不妨想想眼前這隻怪物是否偏向其他某個陣營。
+
+      「角色創建」說明了九種陣營與無陣營的生物。
+
+      ### 護甲等級
+
+      怪物的護甲等級（AC）已將牠的天生護甲、敏捷、裝備與其他防禦方式計算在內。護甲等級的相關資訊見「遊戲玩法」。
+
+      ### 先攻
+
+      先攻欄列出怪物的先攻調整值，後方括號內為怪物的先攻值。擲骰決定怪物的先攻時，使用此調整值。怪物的先攻調整值通常等於牠的敏捷調整值，但有些怪物還會把其他調整值（如熟練加值）加到這個數字上。
+
+      如果你不想為怪物擲先攻，就用先攻值作為怪物在戰鬥中的先攻。先攻的進一步說明見「遊戲玩法」。
+
+      ### 生命值
+
+      怪物的生命值以一個數字表示，後方括號內列出怪物的生命骰，以及體質對生命值的影響（若有）。你可以直接用該數字作為怪物的生命值，也可以依括號內的骰式擲骰，隨機決定怪物的生命值，兩種方式只能擇一使用。
+
+      怪物的體型通常決定了用來計算生命值的骰子，詳見「各體型的生命骰」表。
+
+      **各體型的生命骰**
+
+      | 怪物體型 | 生命骰 | 每顆骰子的平均生命值 |
+      | --- | --- | --- |
+      | 微型 | d4 | 2½ |
+      | 小型 | d6 | 3½ |
+      | 中型 | d8 | 4½ |
+      | 大型 | d10 | 5½ |
+      | 巨型 | d12 | 6½ |
+      | 超巨型 | d20 | 10½ |
+
+      把怪物的體質調整值乘以牠擁有的生命骰數量，再將結果加到生命值上。例如，如果怪物的體質為 12（調整值為 +1），生命骰為 2d8，牠就有 2d8 + 2 點生命值（平均 11 點）。
+
+      更多生命值相關資訊見「遊戲玩法」。
+
+      ### 速度
+
+      速度欄註明怪物的速度。有些怪物還有掘穴速度、攀爬速度、飛行速度或游泳速度，可能不只一種。速度和這些特殊速度的規則見「規則詞彙表」。
+
+      ### 屬性值
+
+      每個怪物都有六項屬性值，以及對應的屬性調整值與豁免調整值。更多屬性值與豁免的相關資訊見「遊戲玩法」。
+
+      ### 技能
+
+      技能欄註明怪物熟練的技能（若有）。例如，一個感官十分敏銳且善於潛行的怪物，可能在感知（察覺）與敏捷（隱匿）檢定上有加值。技能加值是怪物相關屬性的調整值與熟練加值的總和。也可能適用其他調整值。
+
+      ### 抗性與易傷
+
+      這些欄位列出怪物具有的抗性與易傷（若有）。更多資訊見「遊戲玩法」。
+
+      > **操控怪物**
+      >
+      > 要確保怪物的表現符合牠的挑戰等級，請在戰鬥中遵循下列規則。
+      >
+      > **特殊能力。** 如果怪物具有能造成大量傷害但使用次數有限的特殊能力，例如能再充能的吐息武器，或每天只能施放一次的法術，就讓牠盡早並盡可能頻繁地使用該特殊能力。
+      >
+      > **多重攻擊。** 如果怪物具有多重攻擊，每當牠在自己的回合中沒有使用威力更強的能力時，就讓牠使用多重攻擊。
+      >
+      > **附贈動作、反應動作、傳奇動作。** 如果怪物的數據塊列有附贈動作、反應動作或傳奇動作，務必讓牠盡可能頻繁地使用這些動作。
+
+      ### 免疫
+
+      此欄列出怪物具有的免疫（若有）。如果怪物同時具有傷害免疫和狀態免疫，傷害類型會列在狀態之前。詳見「遊戲玩法」。
+
+      ### 裝備
+
+      怪物都熟練使用自己的裝備。若怪物有可以送人或取回的裝備，這些物品會列在裝備欄中。怪物的數據塊可能會說明怪物使用某件物品時的特殊效果，也可能會忽略「裝備」中該物品的規則。其他人使用可取回的物品時，適用「裝備」中的該物品規則，忽略數據塊中的任何特殊效果。
+
+      裝備欄不一定會列出怪物的所有裝備。例如，假定會穿衣服的怪物穿著合宜，這些衣物不會列入此欄。
+
+      在裝備欄以外提到的裝備，視為超自然或專門為該怪物打造的裝備，怪物被擊敗後便無法再使用。
+
+      #### 彈藥與遠程攻擊
+
+      需要彈藥才能進行遠程攻擊的怪物會攜帶所需的彈藥。
+
+      #### 給怪物配備其他物品
+
+      你可以從「裝備」中的物品汲取靈感，隨心所欲地為怪物配備額外的裝備。由你決定該生物被殺死後，能回收多少裝備，以及其中是否還有能用的裝備。
+
+      給予怪物用於戰鬥的魔法物品時要小心，因為這些物品可能會改變怪物的挑戰等級。如果你確實給了怪物一件魔法物品，怪物可以依「裝備」所述與魔法物品同調。若怪物的生物類型後方有職業標籤，在判定同調時，該怪物視為該職業的成員。
+
+      ### 感官
+
+      感官欄註明怪物的被動察覺值，以及怪物具有的任何特殊感官。被動察覺與特殊感官的說明見「規則詞彙表」。
+
+      ### 語言
+
+      此欄列出怪物可以用來溝通的語言。有時怪物能聽懂一種語言，卻無法用它溝通，這種情況會註明在欄位中。「無」表示該生物不理解任何語言。
+
+      #### 心靈感應
+
+      心靈感應是一種魔法能力，能讓生物用意念與指定範圍內的另一個生物溝通。更多資訊見「規則詞彙表」。
+
+      ### 挑戰等級
+
+      挑戰等級的定義見「規則詞彙表」，運用挑戰等級（CR）規劃可能發生的戰鬥遭遇的指引則見「遊戲工具箱」。
+
+      #### 經驗值
+
+      一個怪物值多少經驗值（XP）取決於其 CR，詳見「各挑戰等級的經驗值」表。在戰鬥中擊敗怪物，或以其他方式消除牠的威脅，都會獲得 XP 獎勵。
+
+      除非規則另有說明，否則以法術或其他魔法能力召喚的怪物，所值的 XP 如其數據塊所列。
+
+      **各挑戰等級的經驗值**
+
+      | CR | XP | CR | XP |
+      | --- | --- | --- | --- |
+      | 0 | 0 或 10 | 14 | 11,500 |
+      | 1/8 | 25 | 15 | 13,000 |
+      | 1/4 | 50 | 16 | 15,000 |
+      | 1/2 | 100 | 17 | 18,000 |
+      | 1 | 200 | 18 | 20,000 |
+      | 2 | 450 | 19 | 22,000 |
+      | 3 | 700 | 20 | 25,000 |
+      | 4 | 1,100 | 21 | 33,000 |
+      | 5 | 1,800 | 22 | 41,000 |
+      | 6 | 2,300 | 23 | 50,000 |
+      | 7 | 2,900 | 24 | 62,000 |
+      | 8 | 3,900 | 25 | 75,000 |
+      | 9 | 5,000 | 26 | 90,000 |
+      | 10 | 5,900 | 27 | 105,000 |
+      | 11 | 7,200 | 28 | 120,000 |
+      | 12 | 8,400 | 29 | 135,000 |
+      | 13 | 10,000 | 30 | 155,000 |
+
+      #### 熟練加值
+
+      怪物的熟練加值（PB）由牠的 CR 決定，詳見「各挑戰等級的熟練加值」表。凡是能發揮怪物專長的豁免、技能與其他數值，都已計入熟練加值。
+
+      **各挑戰等級的熟練加值**
+
+      | CR | PB | CR | PB |
+      | --- | --- | --- | --- |
+      | 0–4 | +2 | 17–20 | +6 |
+      | 5–8 | +3 | 21–24 | +7 |
+      | 9–12 | +4 | 25–28 | +8 |
+      | 13–16 | +5 | 29–30 | +9 |
+
+      ### 特質
+
+      怪物的特質（若有）是隨時或在特定情況下生效的特性。
+
+      ### 動作
+
+      怪物可以執行本節列出的動作，或從「遊戲玩法」所列的通用動作中選一個執行。
+
+      #### 攻擊記法
+
+      怪物的攻擊條目會指出該攻擊是近戰攻擊或遠程攻擊，接著列出攻擊檢定的加值、觸及或射程，以及命中時會發生什麼事。除非條目另有說明，否則一次攻擊只針對一個目標。各類攻擊的詳細資訊見「遊戲玩法」與「法術」。
+
+      **_命中。_** 攻擊命中目標所造成的任何傷害或引發的其他效果，都會寫在「命中：」標記之後。
+
+      **_未命中。_** 如果攻擊有在未命中時發生的效果，相關資訊會寫在「未命中：」標記之後。
+
+      **_命中或未命中。_** 如果攻擊無論是否命中目標都會引發某種效果，相關資訊會寫在「命中或未命中：」標記之後。
+
+      #### 豁免效果記法
+
+      如果一個效果迫使生物進行豁免，該效果會指出所需的豁免種類，接著列出豁免的 DC、哪些生物須進行豁免，以及豁免失敗或成功時會發生什麼事。
+
+      豁免成功時「僅受一半傷害」，表示目標受到的傷害為豁免失敗者所受傷害的一半（無條件捨去），並且忽略該效果的所有其他部分。
+
+      #### 傷害記法
+
+      數據塊通常會為每次傷害同時提供一個數字和一個骰式。例如，一次攻擊命中時可能造成 4（1d4 + 2）點傷害。由你決定要使用該數字或括號內的骰式，兩者只能擇一使用。
+
+      #### 多重攻擊
+
+      有些生物執行攻擊動作時可以進行不只一次攻擊。這類生物的數據塊在「動作」一節會有多重攻擊條目。該條目詳述生物在這個攻擊動作中能進行的攻擊，以及能使用的任何額外能力。
+
+      #### 施法
+
+      如果怪物能施放任何法術，其數據塊會列出這些法術，並提供怪物的施法屬性、法術豁免 DC（若有法術需要進行豁免），以及法術攻擊加值（若有法術需要進行攻擊檢定）。除非另有註明，否則 1 環以上的法術一律以其所能施放的最低環階施放，無法以更高環階施放。
+
+      怪物的法術可能有特殊規則或限制。例如，綠鬼婆能施放隱形術，但該法術有「僅限自身」的限制，表示法術只會影響鬼婆自己。
+
+      _法術成分。_ 施法特質會註明怪物施法時能否忽略某些法術成分的需求。如果施法需要任何法術成分，請描述怪物如何使用詠唱、姿勢或材料成分，讓角色知道牠正在施法。需要材料成分的怪物會備有所需的材料。
+
+      _1 分鐘以上的施法時間。_ 如果法術的施法時間為 1 分鐘以上，卻列在施法動作中，除非該動作的說明另有規定，否則怪物無法只用一個動作就施放該法術。怪物必須如「規則詞彙表」所述，在自己的每個回合執行魔法動作並維持專注，才能施放該法術。
+
+      ### 附贈動作
+
+      如果怪物有可選用的附贈動作，這些動作會列在本節中。附贈動作的詳細說明見「遊戲玩法」。
+
+      ### 反應動作
+
+      如果怪物有可選用的反應動作，這些動作會連同觸發條件列在本節中。反應動作的詳細說明見「遊戲玩法」。
+
+      ### 傳奇動作
+
+      如果怪物有可選用的傳奇動作，這些動作會列在本節中。傳奇動作是怪物可以在另一個生物的回合結束後立即執行的動作。每次只能執行一個這類動作，且只能在另一個生物的回合結束後執行。如果怪物處於失能狀態，或因其他原因無法執行動作，牠就不能執行傳奇動作。
+
+      怪物能使用傳奇動作的次數有限，次數會註明在數據塊中。每執行一個傳奇動作，怪物就消耗一次使用次數。怪物在自己的每個回合開始時恢復所有已消耗的次數。
+
+      ### 使用限制
+
+      數據塊的某些部分有使用次數限制。最常見的限制方式如下。
+
+      **每天 X 次。** 這個標記表示數據塊的該部分可以使用一定次數（以 X 表示），怪物必須完成一次長休才能恢復已消耗的使用次數。例如，反應動作中標示「每天 1 次」，表示該反應動作可以執行一次，怪物必須完成一次長休才能再次執行該反應動作。
+
+      **充能 X–Y。** 這個標記表示怪物可以使用數據塊的該部分一次。在怪物自己的每個回合開始時擲 1d6。若結果落在標記所列的數字範圍內（以 X–Y 表示），怪物就恢復該部分的使用次數。怪物完成短休或長休時，該部分也會再充能。例如，動作中標示「充能 5–6」，表示怪物可以執行該動作一次。之後，在怪物自己的每個回合開始時，若牠擲 1d6 的結果是 5 或 6，便恢復該動作的使用次數。
+
+      **短休或長休後恢復。** 這個標記表示怪物可以使用數據塊的該部分一次，之後必須完成一次短休或長休才能再度使用。
+    en: |-
+      The rules for a stat block are detailed in "Rules Glossary" and in this section.
+
+      ### Size
+
+      A monster is Tiny, Small, Medium, Large, Huge, or Gargantuan. If size options are presented, you choose the creature's size from those options. See "Playing the Game" for information on size.
+
+      ### Creature Type
+
+      Each monster has a tag that identifies the type of creature it is. Certain spells, magic items, class features, and other effects in the game interact in special ways with creatures of a particular type.
+
+      The game includes the following creature types, which have no rules of their own:
+
+      **Aberrations** are utterly alien beings, such as aboleths and cloakers.
+
+      **Beasts** are non-Humanoid natural creatures, like horses and wolves, as well as most giant animals.
+
+      **Celestials** are magical creatures, such as angels and pegasi, with ties to the Upper Planes.
+
+      **Constructs** are magically created creatures such as homunculi and shield guardians.
+
+      **Dragons** are scaly beings of ancient origin, such as red dragons and wyverns.
+
+      **Elementals** are beings from the Elemental Planes, such as efreet and water elementals.
+
+      **Fey** are creatures tied to the Feywild or the forces of nature, such as dryads and goblins.
+
+      **Fiends** are creatures tied to terrifying Lower Planes, such as balors and hell hounds.
+
+      **Giants** are towering beings with humanlike shapes, like fire giants and trolls.
+
+      **Humanoids** are people defined by their roles and professions, such as mages, pirates, and warriors. They include members of varied species.
+
+      **Monstrosities** are unnatural creatures with strange origins, such as mimics and owlbears.
+
+      **Oozes** are gelatinous creatures, including black puddings and gelatinous cubes.
+
+      **Plants** are sentient vegetation and fungal monsters, such as shambling mounds and treants.
+
+      **Undead** are spirits and the reanimated dead, such as ghosts, vampires, and zombies.
+
+      #### Descriptive Tags
+
+      A monster might have one or more tags in parentheses following its type. Such tags provide additional categorization and have no rules of their own, but certain game effects might refer to them.
+
+      ### Alignment
+
+      The alignment specified in a monster's stat block is a default suggestion of how to roleplay the monster, inspired by its traditional role in the game or real-world folklore. Change a monster's alignment to suit your storytelling needs. The Neutral alignment, in particular, is an invitation for you to consider whether an individual leans toward one of the other alignments.
+
+      "Character Creation" describes the nine alignments and unaligned creatures.
+
+      ### Armor Class
+
+      A monster's Armor Class (AC) includes its natural armor, Dexterity, gear, and other defenses. See "Playing the Game" for information on Armor Class.
+
+      ### Initiative
+
+      The Initiative entry specifies the monster's Initiative modifier followed by the monster's Initiative score in parentheses. Use the modifier when you roll to determine a monster's Initiative. A monster's Initiative modifier is typically equal to its Dexterity modifier, but some monsters have additional modifiers, such as Proficiency Bonus, applied to that number.
+
+      If you don't want to roll a monster's Initiative, use the Initiative score as the monster's Initiative in combat. Initiative is further detailed in "Playing the Game."
+
+      ### Hit Points
+
+      A monster's Hit Points are presented as a number followed by parentheses, where the monster's Hit Point Dice are provided, along with any contribution from its Constitution. Either use the number for the monster's Hit Points or roll the die expression in parentheses to determine the monster's Hit Points randomly; don't use both.
+
+      A monster's size typically determines the die used to calculate its Hit Points, as shown in the Hit Dice by Size table.
+
+      **Hit Dice by Size**
+
+      | Monster Size | Hit Die | Average HP per Die |
+      | --- | --- | --- |
+      | Tiny | d4 | 2½ |
+      | Small | d6 | 3½ |
+      | Medium | d8 | 4½ |
+      | Large | d10 | 5½ |
+      | Huge | d12 | 6½ |
+      | Gargantuan | d20 | 10½ |
+
+      A monster's Constitution modifier is multiplied by the number of Hit Dice it possesses, and the result is added to its Hit Points. For example, if a monster has a Constitution of 12 (+1 modifier) and 2d8 Hit Dice, it has 2d8 + 2 Hit Points (average 11).
+
+      For more on Hit Points, see "Playing the Game."
+
+      ### Speed
+
+      The Speed entry specifies a monster's Speed. Some monsters have one or more of the following speeds: Burrow, Climb, Fly, Swim. Rules for Speed and these specials speeds appear in "Rules Glossary."
+
+      ### Ability Scores
+
+      Every monster has six ability scores along with corresponding ability score modifiers and saving throw modifiers. For more information on ability scores and saving throws, see "Playing the Game."
+
+      ### Skills
+
+      The Skills entry specifies a monster's skill proficiencies, if any. For example, a monster that is very perceptive and stealthy might have bonuses to Wisdom (Perception) and Dexterity (Stealth) checks. A skill bonus is the sum of a monster's relevant ability modifier and its Proficiency Bonus. Other modifiers might apply.
+
+      ### Resistances and Vulnerabilities
+
+      These entries list a monster's Resistances and Vulnerabilities, if any. See "Playing the Game" for more information.
+
+      > **Running a Monster**
+      >
+      > To ensure a monster acts in accordance with its Challenge Rating, follow these rules during combat:
+      >
+      > **Special Abilities.** If the monster has a special ability that deals a lot of damage but has a limited number of uses, such as a recharging breath weapon or a spell it can cast only once per day, have it use that special ability as quickly and as often as possible.
+      >
+      > **Multiattack.** If the monster has Multiattack, have it use Multiattack on any of its turns in which it's not using one of its more powerful abilities.
+      >
+      > **Bonus Actions, Reactions, Legendary Actions.** If the monster has Bonus Actions, Reactions, or Legendary Actions in its stat block, make sure it uses them as often as it can.
+
+      ### Immunities
+
+      This entry lists the monster's Immunities, if any. If the monster has damage and condition Immunities, the damage types are listed before the conditions. See "Playing the Game" for details.
+
+      ### Gear
+
+      Monsters have proficiency with their equipment. If a monster has equipment that can be given away or retrieved, the items are listed in the Gear entry. The monster's stat block might include special flourishes that happen when the monster uses an item, and the stat block might ignore the rules in "Equipment" for that item. When used by someone else, a retrievable item uses its "Equipment" rules, ignoring any special flourishes in the stat block.
+
+      The Gear entry doesn't necessarily list all of a monster's equipment. For example, a monster that wears clothes is assumed to be dressed appropriately, and those clothes aren't in this entry.
+
+      Equipment mentioned outside the Gear entry is considered to be supernatural or highly specialized, and it is unusable when the monster is defeated.
+
+      #### Ammunition and Ranged Attacks
+
+      A monster that requires ammunition to make ranged attacks carries the necessary ammunition.
+
+      #### Equipping a Monster with Other Items
+
+      You may equip monsters with additional gear however you like, using the items in "Equipment" for inspiration. You decide how much of a monster's equipment is recoverable after the creature is slain and whether any of that equipment is still usable.
+
+      Beware of giving a monster combat-oriented magic items, since those might alter the monster's Challenge Rating. If you do give a monster a magic item, the monster can have Attunement with magic items as noted in "Equipment." A monster with a class tag after its creature type is considered a member of that class for Attunement purposes.
+
+      ### Senses
+
+      The Senses entry specifies a monster's Passive Perception score, as well as any special senses the monster possesses. Passive Perception and special senses are described in "Rules Glossary."
+
+      ### Languages
+
+      This entry lists languages that the monster can use to communicate. Sometimes a monster can understand a language but can't communicate with it, which is noted in its entry. "None" indicates that a creature doesn't comprehend any language.
+
+      #### Telepathy
+
+      Telepathy is a magical ability that allows a creature to communicate mentally with another creature within a specified range. See "Rules Glossary" for more information.
+
+      ### Challenge Rating
+
+      Challenge Rating is defined in "Rules Glossary," while guidance on using CR to plan potential combat encounters is in "Gameplay Toolbox."
+
+      #### Experience Points
+
+      The number of Experience Points (XP) a monster is worth is based on its CR, as detailed in the Experience Points by Challenge Rating table. XP is awarded for defeating the monster in combat or otherwise neutralizing it.
+
+      Unless a rule says otherwise, a monster summoned by a spell or another magical ability is worth the XP noted in its stat block.
+
+      **Experience Points by Challenge Rating**
+
+      | CR | XP | CR | XP |
+      | --- | --- | --- | --- |
+      | 0 | 0 or 10 | 14 | 11,500 |
+      | 1/8 | 25 | 15 | 13,000 |
+      | 1/4 | 50 | 16 | 15,000 |
+      | 1/2 | 100 | 17 | 18,000 |
+      | 1 | 200 | 18 | 20,000 |
+      | 2 | 450 | 19 | 22,000 |
+      | 3 | 700 | 20 | 25,000 |
+      | 4 | 1,100 | 21 | 33,000 |
+      | 5 | 1,800 | 22 | 41,000 |
+      | 6 | 2,300 | 23 | 50,000 |
+      | 7 | 2,900 | 24 | 62,000 |
+      | 8 | 3,900 | 25 | 75,000 |
+      | 9 | 5,000 | 26 | 90,000 |
+      | 10 | 5,900 | 27 | 105,000 |
+      | 11 | 7,200 | 28 | 120,000 |
+      | 12 | 8,400 | 29 | 135,000 |
+      | 13 | 10,000 | 30 | 155,000 |
+
+      #### Proficiency Bonus
+
+      A monster's Proficiency Bonus (PB) is determined by its CR, as shown in the Proficiency Bonus by Challenge Rating table, and is reflected in saving throws, skills, and other statistics where the monster's exceptional aptitude is a factor.
+
+      **Proficiency Bonus by Challenge Rating**
+
+      | CR | PB | CR | PB |
+      | --- | --- | --- | --- |
+      | 0–4 | +2 | 17–20 | +6 |
+      | 5–8 | +3 | 21–24 | +7 |
+      | 9–12 | +4 | 25–28 | +8 |
+      | 13–16 | +5 | 29–30 | +9 |
+
+      ### Traits
+
+      A monster's traits, if any, are features that are active at all times or in certain situations.
+
+      ### Actions
+
+      A monster can take the actions in this section or take one of the actions available to all creatures, as described in "Playing the Game."
+
+      #### Attack Notation
+
+      The entry for a monster's attack identifies whether the attack is a melee or a ranged attack and then provides the attack roll's bonus, its reach or range, and what happens on a hit. An attack is against one target unless its entry says otherwise. For details on different kinds of attacks, see "Playing the Game" and "Spells."
+
+      **_Hit._** Any damage dealt or other effects that occur as a result of an attack hitting a target are described after the "Hit:" notation.
+
+      **_Miss._** If an attack has an effect that occurs on a miss, that information follows the "Miss:" notation.
+
+      **_Hit or Miss._** If an attack has an effect that occurs regardless of whether it hits or misses its target, that information follows the "Hit or Miss:" notation.
+
+      #### Saving Throw Effect Notation
+
+      If an effect forces a saving throw, the effect identifies the kind of save required and then provides the save's DC, a description of which creatures make the save, and an explanation of what happens on a failed or successful save.
+
+      "Half damage only" on a successful save means the target takes half as much damage (round down) as targets that fail the save, while also ignoring all other parts of the effect.
+
+      #### Damage Notation
+
+      A stat block usually provides both a number and a die expression for each instance of damage. For example, an attack might deal 4 (1d4 + 2) damage on a hit. You decide whether to use the number or the die expression in parentheses; don't use both.
+
+      #### Multiattack
+
+      Some creatures can make more than one attack when they take the Attack action. Such creatures have the Multiattack entry in the "Actions" section of their stat block. This entry details the attacks a creature can make, as well as any additional abilities it can use, as part of the Attack action.
+
+      #### Spellcasting
+
+      If a monster can cast any spells, its stat block lists the spells and provides the monster's spellcasting ability, spell save DC (if any spells require a saving throw), and spell attack bonus (if any spells require an attack roll). Unless noted otherwise, a spell of level 1 or higher is always cast at its lowest possible level and can't be cast at a higher level.
+
+      A monster's spell can have special rules or restrictions. For example, a green hag can cast the _Invisibility_ spell, but the spell has a "self only" restriction, which means the spell affects only the hag.
+
+      _Spell Components._ The Spellcasting trait notes whether the monster's spellcasting ignores the need for certain spell components. If any spell components are required, describe the monster's use of Verbal, Somatic, or Material components to signal to characters that it is casting a spell. A monster that requires Material components has them.
+
+      _Casting Times of 1+ Minutes._ If a spell has a casting time of 1 minute or more yet is listed in a spellcasting action, the monster doesn't cast the spell in just one action unless the action's description states otherwise; the monster must take the Magic action on each of its turns and maintain Concentration to cast the spell, as described in "Rules Glossary."
+
+      ### Bonus Action
+
+      If a monster has Bonus Action options, they are listed in this section. See "Playing the Game" for details on Bonus Actions.
+
+      ### Reactions
+
+      If the monster has Reaction options, those are listed in this section along with their triggers. See "Playing the Game" for details on Reactions.
+
+      ### Legendary Actions
+
+      If the monster has Legendary Action options, those are listed in this section. A Legendary Action is an action that a monster can take immediately after another creature's turn. Only one of these actions can be taken at a time and only after another creature's turn ends. The monster can't take a Legendary Action if it has the Incapacitated condition or is otherwise unable to take actions.
+
+      The monster has a limited number of Legendary Action uses, and that number is specified in the stat block. The monster expends one use whenever it takes a Legendary Action, and it regains all expended uses at the start of each of its turns.
+
+      ### Limited Usage
+
+      Some parts of a stat block have restrictions on the number of times they can be used. Here are the most common ways that usage is limited:
+
+      **X/Day.** This notation means the stat block part can be used a certain number of times (represented by X) and that a monster must finish a Long Rest to regain expended uses. For example, a Reaction that includes "1/Day" means the Reaction can be taken once and that the monster must finish a Long Rest to take it again.
+
+      **Recharge X–Y.** This notation means a monster can use the stat block part once. At the start of each of the monster's turns, roll 1d6. If the roll is within the number range given in the notation (represented by X–Y), the monster regains the use of that part, which also recharges when the monster finishes a Short or Long Rest. For example, "Recharge 5–6" in an action means a monster can take the action once. Then, at the start of each of the monster's turns, it regains the use of that action if it rolls a 5 or 6 on 1d6.
+
+      **Recharge after a Short or Long Rest.** This notation means the monster can use the stat block part once and must then finish a Short or Long Rest to use it again.

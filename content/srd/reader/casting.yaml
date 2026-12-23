@@ -1,0 +1,523 @@
+id: casting
+entries:
+  - id: gaining-spells
+    name: 獲得法術
+    nameEn: Gaining Spells
+    site: |-
+      要施放一個法術，你得先在心中準備好它，或是透過法術卷軸等魔法物品來施放。你的特性會說明你能使用哪些法術、哪些法術始終處於準備狀態，以及能否更改已準備的法術清單。
+
+      ### 準備法術
+
+      如果你需要準備 1 環以上的法術，施法特性會說明何時可以更換法術，以及一次能換幾個。
+
+      **各職業的法術準備**
+
+      | 職業 | 更換時機 | 可更換的法術數量 |
+      | --- | --- | --- |
+      | 吟遊詩人 | 提升等級時 | 一個 |
+      | 牧師 | 完成長休時 | 任意數量 |
+      | 德魯伊 | 完成長休時 | 任意數量 |
+      | 聖騎士 | 完成長休時 | 一個 |
+      | 遊俠 | 完成長休時 | 一個 |
+      | 術士 | 提升等級時 | 一個 |
+      | 契術師 | 提升等級時 | 一個 |
+      | 法師 | 完成長休時 | 任意數量 |
+
+      會施法的怪物大多不會更換已準備的法術，但 DM 可以自由調整清單。
+
+      ### 總是準備的法術
+
+      有些特性會讓特定法術始終處於準備狀態。這些法術不占用你可自行準備的法術名額。
+    srd: |-
+      施法前，你必須先在心中準備好該法術，或是能透過法術卷軸等魔法物品施放該法術。你的特性會註明你能使用哪些法術（若有）、是否有某些法術始終處於準備狀態，以及你能否更改已準備的法術清單。
+
+      ### 準備法術
+
+      如果你有一份要準備的 1 環以上法術清單，你的施法特性會註明何時可以更改清單，以及能更換多少個法術，摘要見「各職業的法術準備」表。
+
+      **各職業的法術準備**
+
+      | 職業 | 更換時機 | 可更換的法術數量 |
+      | --- | --- | --- |
+      | 吟遊詩人 | 提升等級時 | 一個 |
+      | 牧師 | 完成長休時 | 任意數量 |
+      | 德魯伊 | 完成長休時 | 任意數量 |
+      | 聖騎士 | 完成長休時 | 一個 |
+      | 遊俠 | 完成長休時 | 一個 |
+      | 術士 | 提升等級時 | 一個 |
+      | 契術師 | 提升等級時 | 一個 |
+      | 法師 | 完成長休時 | 任意數量 |
+
+      大多數會施法的怪物都不更改已準備的法術清單，但 DM 可以自由調整這些清單。
+
+      ### 總是準備的法術
+
+      某些特性會讓你始終準備著某個法術。如果你另有一份可以更改的已準備法術清單，你總是準備著的法術不計入該清單的法術數量上限。
+    en: |-
+      Before you can cast a spell, you must have the spell prepared in your mind or have access to the spell from a magic item, such as a _Spell Scroll_. Your features specify which spells you have access to, if any; whether you always have certain spells prepared; and whether you can change the list of spells you have prepared.
+
+      ### Preparing Spells
+
+      If you have a list of level 1+ spells you prepare, your spellcasting feature specifies when you can change the list and the number of spells you can change, as summarized in the Spell Preparation by Class table.
+
+      **Spell Preparation by Class**
+
+      | Class | Change When You… | Number of Spells |
+      | --- | --- | --- |
+      | Bard | Gain a level | One |
+      | Cleric | Finish a Long Rest | Any |
+      | Druid | Finish a Long Rest | Any |
+      | Paladin | Finish a Long Rest | One |
+      | Ranger | Finish a Long Rest | One |
+      | Sorcerer | Gain a level | One |
+      | Warlock | Gain a level | One |
+      | Wizard | Finish a Long Rest | Any |
+
+      Most spellcasting monsters don't change their lists of prepared spells, but the GM is free to alter them.
+
+      ### Always-Prepared Spells
+
+      Certain features might give you a spell that you always have prepared. If you also have a list of prepared spells that you can change, a spell that you always have prepared doesn't count against the number of spells on that list.
+  - id: casting-spells
+    name: 施放法術
+    nameEn: Casting Spells
+    site: |-
+      法術名稱後的各欄位列出施法所需的資訊，以下逐一說明。
+
+      > **穿著護甲施法**
+      >
+      > 你必須受過身上每件護甲所需的護甲訓練，否則護甲會妨礙行動，讓你無法施法。
+
+      ### 法術環階
+
+      法術說明標示環階（0 環至 9 環），代表法術威力。戲法是 0 環法術，簡單到幾乎能憑習慣施放。何時能使用各環階的法術，見各施法職業的規則。
+
+      #### 法術位
+
+      施法耗費心力，休息前能施放的 1 環以上法術次數有限。法術位最能反映施法者的魔法潛力，數量和環階取決於職業。例如，3 級法師有四個 1 環和兩個 2 環法術位。
+
+      施法時，消耗一個**同環階或更高環階**的法術位。法術位就像凹槽，從 1 環起，環階越高，凹槽就越大。1 環法術能放進任何凹槽，2 環法術至少要用 2 環法術位。例如，3 級法師用四個 1 環法術位中的一個施放 1 環的魔法飛彈，就剩三個。
+
+      完成長休會恢復所有已消耗的法術位。
+
+      #### 不用法術位施法
+
+      - **戲法。** 無需法術位。
+      - **儀式。** 施法時間標示「儀式」的法術可照常施放。若已準備該法術，也可多花 10 分鐘以儀式施放，無需法術位。
+      - **特殊能力。** 有些角色或怪物能免法術位施放特定法術，通常另有限制，例如每日次數。
+      - **魔法物品。** 法術卷軸等物品能讓你免法術位施放其中的法術，次數見物品說明。
+
+      #### 使用更高環階的法術位
+
+      使用更高環階的法術位時，法術會擴張到填滿法術位，這次施法就視為該環階。例如，法師用 2 環法術位施放魔法飛彈，這次的魔法飛彈就是 2 環。
+
+      魔法飛彈、療傷術等法術升環施放時效果更強，詳見各法術說明。
+
+      ### 魔法學派
+
+      每個法術都屬於一個魔法學派。學派用來描述法術，本身沒有專屬規則，但其他規則可能引用這些分類。
+
+      **魔法學派**
+
+      | 學派 | 典型效果 |
+      | --- | --- |
+      | 防護 | 預防或逆轉有害效果 |
+      | 咒法 | 傳送生物或物體 |
+      | 預言 | 揭露資訊 |
+      | 惑控 | 影響心智 |
+      | 塑能 | 引導能量，產生的效果往往具有破壞性 |
+      | 幻術 | 欺騙心智或感官 |
+      | 死靈 | 操縱生與死 |
+      | 變化 | 改變生物或物體的形態 |
+
+      ### 職業法術清單
+
+      學派後的括號列出哪些職業的法術清單收錄了這個法術。即使你不屬於這些職業，某些特性仍能將它加入你的法術清單。
+    srd: |-
+      每個法術的說明都包含一系列欄位，提供施放該法術所需的詳細資訊。以下各節逐一說明列在法術名稱之後的這些欄位。
+
+      > **穿著護甲施法**
+      >
+      > 穿著護甲施法時，你身上的每件護甲都必須是你受過相應訓練的種類。否則，護甲會妨礙你行動，使你無法施法。
+
+      ### 法術環階
+
+      每個法術都有環階，從 0 環到 9 環，標示在法術說明中。法術的環階代表其威力大小。戲法是 0 環法術，簡單到幾乎能憑習慣施放。每個施法職業的規則會說明該職業的成員何時能使用各環階的法術。
+
+      #### 法術位
+
+      施法相當耗費心力，因此施法者在休息前只能施放有限次數的 1 環以上法術。法術位是呈現施法者魔法潛力的主要方式。每個施法職業都會賦予其成員一定數量、特定環階的法術位。例如，3 級法師有四個 1 環法術位和兩個 2 環法術位。
+
+      你施放法術時，會消耗一個與該法術同環階或更高環階的法術位，相當於用該法術「填滿」一個法術位。把法術位想像成有一定大小的凹槽，1 環法術位的凹槽小，供更高環階法術使用的凹槽就更大。1 環法術可以放進任何大小的法術位，但 2 環法術只能放進至少 2 環的法術位。因此，當一名 3 級法師施放 1 環法術魔法飛彈時，該法師會用掉四個 1 環法術位中的一個，還剩下三個。
+
+      完成長休會恢復所有已消耗的法術位。
+
+      #### 不用法術位施法
+
+      有幾種方式可以不消耗法術位就施放法術。
+
+      **戲法。** 施放戲法無需法術位。
+
+      **儀式。** 某些法術的施法時間欄有「儀式」標籤。這類法術可以依照一般施法規則施放，也能以儀式施放。以儀式施放法術比正常施放多花 10 分鐘，但不消耗法術位。施法者必須已準備該法術，才能以儀式施放。
+
+      **特殊能力。** 某些角色和怪物擁有特殊能力，能讓他們無需法術位就施放特定法術。這種施法通常會受到其他限制，例如每天施放該法術的次數有限。
+
+      **魔法物品。** 法術卷軸和其他一些魔法物品蘊含著無需法術位就能施放的法術。這類物品的說明會註明能透過該物品施放法術多少次。
+
+      #### 使用更高環階的法術位
+
+      若施法者使用更高環階的法術位施放法術，該法術在這次施放時的環階就等同於法術位的環階。舉例來說，如果法師使用 2 環法術位施放魔法飛彈，這次的魔法飛彈就是 2 環。這就像是法術膨脹開來，填滿了容納它的法術位。
+
+      有些法術，如魔法飛彈和療傷術，以較高環階施放時會有更強大的效果，詳見各法術的說明。
+
+      ### 魔法學派
+
+      每個法術都屬於一個魔法學派。各學派列於「魔法學派」表中。這些分類有助於描述法術，本身並無專屬規則，不過有些其他規則會提到它們。
+
+      **魔法學派**
+
+      | 學派 | 典型效果 |
+      | --- | --- |
+      | 防護 | 預防或逆轉有害效果 |
+      | 咒法 | 傳送生物或物體 |
+      | 預言 | 揭露資訊 |
+      | 惑控 | 影響心智 |
+      | 塑能 | 引導能量，產生往往具有破壞性的效果 |
+      | 幻術 | 欺騙心智或感官 |
+      | 死靈 | 操縱生與死 |
+      | 變化 | 改變生物或物體的形態 |
+
+      ### 職業法術清單
+
+      如果一個法術列在某個職業的法術清單上，該職業的名稱就會出現在法術所屬魔法學派之後的括號內。即使角色不屬於括號內的任何職業，有些特性也能將該法術加入角色的法術清單。
+    en: |-
+      Each spell description has a series of entries that provide the details needed to cast the spell. The following sections explain each of those entries, which follow a spell's name.
+
+      > **Casting in Armor**
+      >
+      > You must have training with any armor you are wearing to cast spells while wearing it. You are otherwise too hampered by the armor for spellcasting.
+
+      ### Spell Level
+
+      Every spell has a level from 0 to 9, which is indicated in a spell's description. A spell's level is an indicator of how powerful it is. Cantrips—simple spells that can be cast almost by rote—are level 0. The rules for each spellcasting class say when its members gain access to spells of certain levels.
+
+      #### Spell Slots
+
+      Spellcasting is taxing, so a spellcaster can cast only a limited number of level 1+ spells before resting. Spell slots are the main way a spellcaster's magical potential is represented. Each spellcasting class gives its members a limited number of spell slots of certain spell levels. For example, a level 3 Wizard has four level 1 spell slots and two level 2 slots.
+
+      When you cast a spell, you expend a slot of that spell's level or higher, effectively "filling" a slot with the spell. Imagine a spell slot is a groove of a certain size—small for a level 1 slot and larger for a higher-level spell. A level 1 spell fits into a slot of any size, but a level 2 spell fits only into a slot that's at least level 2. So when a level 3 Wizard casts _Magic Missile_, a level 1 spell, that Wizard spends one of four level 1 slots and has three remaining.
+
+      Finishing a Long Rest restores any expended spell slots.
+
+      #### Casting without Slots
+
+      There are several ways to cast a spell without expending a spell slot:
+
+      **Cantrips.** A cantrip is cast without a spell slot.
+
+      **Rituals.** Certain spells have the Ritual tag in the Casting Time entry. Such a spell can be cast following the normal rules for spellcasting, or it can be cast as a Ritual. The Ritual version of a spell takes 10 minutes longer to cast than normal, but it doesn't expend a spell slot. To cast a spell as a Ritual, a spellcaster must have it prepared.
+
+      **Special Abilities.** Some characters and monsters have special abilities that allow them to cast specific spells without a spell slot. This casting is usually limited in another way, such as being able to cast the spell a limited number of times per day.
+
+      **Magic Items.** _Spell Scrolls_ and some other magic items contain spells that can be cast without a spell slot. The description of such an item specifies how many times a spell can be cast from it.
+
+      #### Using a Higher-Level Spell Slot
+
+      When a spellcaster casts a spell using a slot that is of a higher level than the spell, the spell takes on the higher level for that casting. For instance, if a Wizard casts _Magic Missile_ using a level 2 slot, that _Magic Missile_ is level 2. Effectively, the spell expands to fill the slot it is put into.
+      Some spells, such as _Magic Missile_ and _Cure Wounds_, have more powerful effects when cast at a higher level, as detailed in a spell's description.
+
+      ### School of Magic
+
+      Each spell belongs to a school of magic. The schools are listed in the Schools of Magic table. These categories help describe spells but have no rules of their own, although some other rules refer to them.
+
+      **Schools of Magic**
+
+      | School | Typical Effects |
+      | --- | --- |
+      | Abjuration | Prevents or reverses harmful effects |
+      | Conjuration | Transports creatures or objects |
+      | Divination | Reveals information |
+      | Enchantment | Influences minds |
+      | Evocation | Channels energy to create effects that are often destructive |
+      | Illusion | Deceives the mind or senses |
+      | Necromancy | Manipulates life and death |
+      | Transmutation | Transforms creatures or objects |
+
+      ### Class Spell Lists
+
+      If a spell is on a class's spell list, the class's name appears in parentheses after the spell's school of magic. Some features add a spell to a character's spell list even if the character isn't a member of a class in the parentheses.
+  - id: casting-time
+    name: 施法時間
+    nameEn: Casting Time
+    site: |-
+      施法時間通常是一個魔法動作，也可能是一個附贈動作、一個反應動作或 1 分鐘以上，見各法術的施法時間欄。
+
+      ### 每回合只能用法術位施放一個法術
+
+      每回合只能消耗**一個法術位**來施法。例如，同一回合不能用魔法動作和附贈動作各消耗一個法術位施法。
+
+      ### 反應動作與附贈動作的觸發條件
+
+      以反應動作施法時，必須等施法時間欄列出的條件觸發。部分以附贈動作施放的法術也有觸發條件，見法術說明。
+
+      ### 較長的施法時間
+
+      有些法術（含儀式施法）要花幾分鐘甚至幾小時。施法時間達 **1 分鐘以上**時，你必須在自己的每個回合執行魔法動作，並全程維持專注（見「規則詞彙表」）。
+
+      專注中斷時，施法失敗，無需消耗法術位。再施放須從頭開始。
+    srd: |-
+      大多數法術需要執行魔法動作才能施放，但有些法術需要一個附贈動作、一個反應動作，或是 1 分鐘以上的時間。法術的施法時間欄會註明需要哪一種。
+
+      ### 每回合只能用法術位施放一個法術
+
+      在一個回合中，你只能消耗一個法術位來施法。舉例來說，這條規則意味著你不能在同一回合中以魔法動作消耗法術位施放一個法術，又以附贈動作消耗法術位施放另一個法術。
+
+      ### 反應動作與附贈動作的觸發條件
+
+      施法時間為一個反應動作的法術，要在施法時間欄所列的觸發條件成立時施放。有些施法時間為一個附贈動作的法術，也要在法術所列的觸發條件成立時施放。
+
+      ### 較長的施法時間
+
+      某些法術（包括以儀式施放的法術）需要花較長的時間施放，可能要幾分鐘，甚至幾小時。施放施法時間為 1 分鐘以上的法術時，你必須在自己的每個回合中執行魔法動作，並在這段期間維持專注（見「規則詞彙表」）。如果你的專注中斷，法術就會失敗，但你不會消耗法術位。若要再次施放該法術，你必須從頭開始。
+    en: |-
+      Most spells require the Magic action to cast, but some spells require a Bonus Action, a Reaction, or 1 minute or more. A spell's Casting Time entry specifies which of those is required.
+
+      ### One Spell with a Spell Slot per Turn
+
+      On a turn, you can expend only one spell slot to cast a spell. This rule means you can't, for example, cast a spell with a spell slot using the Magic action and another one using a Bonus Action on the same turn.
+
+      ### Reaction and Bonus Action Triggers
+
+      A spell that has a casting time of a Reaction is cast in response to a trigger that is defined in the spell's Casting Time entry. Some spells that have a casting time of a Bonus Action are also cast in response to a trigger defined in the spell.
+
+      ### Longer Casting Times
+
+      Certain spells—including a spell cast as a Ritual—require more time to cast: minutes or even hours. While you cast a spell with a casting time of 1 minute or more, you must take the Magic action on each of your turns, and you must maintain Concentration (see "Rules Glossary") while you do so. If your Concentration is broken, the spell fails, but you don't expend a spell slot. To cast the spell again, you must start over.
+  - id: range
+    name: 射程
+    nameEn: Range
+    site: |-
+      射程限制法術效果的起點能離施法者多遠。受限的部分見法術說明。常見射程有三種。
+
+      - **距離。** 以呎表示。
+      - **觸碰。** 你須在觸及範圍內觸碰法術指定的對象，效果從該處開始。
+      - **自身。** 依法術說明，效果作用於你身上或從你身上向外發散。
+
+      除非法術另有說明，可移動的效果不受射程限制。
+    srd: |-
+      法術的射程表示法術效果的起點最遠可以離施法者多遠，法術的說明則會註明效果的哪個部分受射程限制。
+
+      射程通常採用下列形式之一。
+
+      **距離。** 射程以呎表示。
+
+      **觸碰。** 法術效果始於法術所指定的對象，施法者必須在自己的觸及範圍內觸碰該對象。
+
+      **自身。** 依照法術的說明，法術施放在施法者身上，或從施法者身上向外發散。
+
+      如果法術具有可移動的效果，除非法術說明另有規定，否則這些效果不受法術射程限制。
+    en: |-
+      A spell's range indicates how far from the spellcaster the spell's effect can originate, and the spell's description specifies which part of the effect is limited by the range.
+
+      A range usually takes one of the following forms:
+
+      **Distance**. The range is expressed in feet.
+
+      **Touch**. The spell's effect originates on something, as defined by the spell, that the spellcaster must touch within their reach.
+
+      **Self**. The spell is cast on the spellcaster or emanates from them, as specified in the spell.
+
+      If a spell has movable effects, they aren't restricted by its range unless the spell's description says otherwise.
+  - id: components
+    name: 成分
+    nameEn: Components
+    site: |-
+      法術列出的詠唱（V）、姿勢（S）、材料（M）是施法的必要條件。缺少任何一項所需成分就無法施法。
+
+      ### 詠唱（V）
+
+      你必須用正常說話的音量吟誦深奧的詞句，外行人聽來如同胡言亂語。撥動魔法絲線的力量來自聲音的組合、音高與共鳴，和詞句本身無關。嘴被堵住或身處魔法寂靜區域時，無法施放需要詠唱的法術。
+
+      ### 姿勢（S）
+
+      你必須至少用一隻手，做出一個有力的手勢或一連串複雜的手勢。
+
+      ### 材料（M）
+
+      成分欄的括號列出所需材料，除非另有說明，施法不會消耗材料。你必須空出一隻手取用材料，也可用同一隻手做出施法手勢。
+
+      材料**不會消耗且未標價**時，可用下列物品替代（見「裝備」）。
+
+      - **材料包。** 必須空出一隻手伸入包內。
+      - **施法法器。** 須有允許替代的特性。除非法器另有說明，必須握在手中。
+    srd: |-
+      法術成分是施法者施放法術時必須具備的實際條件。每個法術的說明都會標示是否需要詠唱（V）、姿勢（S）或材料（M）成分。若施法者無法提供法術所需的一項或多項成分，就無法施放該法術。
+
+      ### 詠唱（V）
+
+      詠唱成分是吟誦深奧的詞句，在外行人聽來就像毫無意義的胡言亂語。這些詞句必須以正常說話的音量念出。法術的力量並非來自詞句本身。聲音以特定方式組合，配合特定的音高與共鳴，才會撥動魔法的絲線。因此，被堵住嘴或身處魔法寂靜區域的生物無法施放具有詠唱成分的法術。
+
+      ### 姿勢（S）
+
+      姿勢成分是一個有力的手勢或一連串複雜的手勢。施法者必須至少使用一隻手來做出這些動作。
+
+      ### 材料（M）
+
+      材料成分是施放法術時使用的特定材料，列於成分欄的括號內。除非法術說明另有規定，否則法術不會消耗這些材料。施法者必須空出一隻手來取用材料，但若也有姿勢成分，可以用同一隻手做出手勢。
+
+      如果法術不會消耗材料，也未註明材料的價格，施法者可以使用材料包（見「裝備」）代替法術指定的材料。如果施法者擁有允許以施法法器替代材料的特性，也可以用施法法器代替。使用材料包時，你必須空出一隻手伸入其中。使用施法法器時，除非法器的說明另有規定，否則你必須握著它（各項說明見「裝備」）。
+    en: |-
+      A spell's components are physical requirements the spellcaster must meet to cast the spell. Each spell's description indicates whether it requires Verbal (V), Somatic (S), or Material (M) components. If the spellcaster can't provide one or more of a spell's components, the spellcaster can't cast the spell.
+
+      ### Verbal (V)
+
+      A Verbal component is the chanting of esoteric words that sound like nonsense to the uninitiated. The words must be uttered in a normal speaking voice. The words themselves aren't the source of the spell's power; rather, the particular combination of sounds, with specific pitch and resonance, sets the threads of magic in motion. Thus, a creature who is gagged or in an area of magical silence can't cast a spell with a Verbal component.
+
+      ### Somatic (S)
+
+      A Somatic component is a forceful gesticulation or an intricate set of gestures. A spellcaster must use at least one of their hands to perform these movements.
+
+      ### Material (M)
+
+      A Material component is a particular material used in a spell's casting, as specified in parentheses in the Components entry. These materials aren't consumed by the spell unless the spell's description states otherwise. The spellcaster must have a hand free to access them, but it can be the same hand used to perform Somatic components, if any.
+
+      If a spell doesn't consume its materials and doesn't specify a cost for them, a spellcaster can use a Component Pouch (see "Equipment") instead of providing the materials specified in the spell, or the
+      spellcaster can substitute a Spellcasting Focus if the caster has a feature that allows that substitution. To use a Component Pouch, you must have a hand free to reach into it, and to use a Spellcasting Focus, you must hold it unless its description says otherwise (see "Equipment" for descriptions).
+  - id: duration
+    name: 持續時間
+    nameEn: Duration
+    site: |-
+      持續時間表示法術施放後能維持多久，常見以下三種。
+
+      - **專注。** 依專注規則處理（見「規則詞彙表」）。
+      - **瞬間。** 魔法只出現一瞬間就消失。
+      - **一段時間。** 以輪、分鐘、小時等計時，例如「1 分鐘」表示 1 分鐘後結束。你施放的這類法術仍在持續時，只要你未處於失能狀態，就能解除該法術，無需動作。
+    srd: |-
+      法術的持續時間表示它在施放後還會維持多久。持續時間通常採用下列形式之一。
+
+      **專注。** 若持續時間標明需要專注，就依照專注的規則處理（見「規則詞彙表」）。
+
+      **瞬間。** 持續時間為瞬間，表示法術的魔法只出現一瞬間就消失。
+
+      **一段時間。** 持續時間若列出一段時間，便會以輪、分鐘、小時等單位指明法術持續多久。例如，持續時間欄可能寫著「1 分鐘」，表示法術在經過 1 分鐘後結束。你施放的這類法術仍在持續時，只要你未處於失能狀態，就可以解除該法術（無需動作）。
+    en: |-
+      A spell's duration is the length of time the spell persists after it is cast. A duration typically takes one of the following forms:
+
+      **Concentration.** A duration that requires Concentration follows the Concentration rules (see "Rules Glossary").
+
+      **Instantaneous.** An instantaneous duration means the spell's magic appears only for a moment and then disappears.
+
+      **Time Span.** A duration that provides a time span specifies how long the spell lasts in rounds, minutes, hours, or the like. For example, a Duration entry might say "1 minute," meaning the spell ends after 1 minute has passed. While a time-span spell that you cast is ongoing, you can dismiss it (no action required) if you don't have the Incapacitated condition.
+    related:
+      - glossary:concentration
+  - id: effects
+    name: 效果
+    nameEn: Effects
+    site: 持續時間後會列出法術效果，通常涉及目標、豁免或攻擊檢定，也可能三者都有。效果不受日常物理定律限制，超出說明的結果由 DM 裁定。
+    srd: 法術的持續時間欄之後會詳述法術的效果，確切說明法術能做些什麼。這些效果不受日常物理定律的限制。超出這些效果的任何結果都由 DM 裁定。無論效果如何，通常都會涉及目標、豁免、攻擊檢定，或三者皆有，以下逐一詳述。
+    en: The effects of a spell are detailed after its duration entry. Those details present exactly what the spell does, which ignores mundane physical laws; any outcomes beyond those effects are under the GM's purview. Whatever the effects, they typically deal with targets, saving throws, attack rolls, or all three, each of which is detailed below.
+  - id: targets
+    name: 目標
+    nameEn: Targets
+    site: |-
+      通常須選擇一個或多個目標。能選生物、物體或其他事物，見法術說明。
+
+      _通往目標的暢通路徑。_ 你與目標之間必須有暢通路徑，不能指定全掩蔽後方的目標。
+
+      _以自己為目標。_ 若法術讓你自選一個生物，你可選自己，除非目標的態度必須是敵對，或法術明定只能選其他生物。
+
+      _效果範圍。_ 雷鳴波等法術由效果範圍決定目標（見「規則詞彙表」）。法術說明會註明是否有效果範圍，常見形狀有錐形區域、立方體區域、圓柱形區域、發散區域、直線區域和球形區域。
+
+      _察覺自己成為目標。_ 生物只有在效果可察覺時才會知道自己成為目標。閃電很明顯，但試圖讀取思想等細微效果，除非法術另有說明，否則不會被察覺。
+
+      _無效目標。_ 對法術無法影響的人或物施法，目標不受影響。若使用法術位，仍須消耗。
+
+      - 若法術通常在目標豁免成功時無效，無效目標雖未進行豁免，看起來仍像豁免成功，你看不出目標無效。
+      - 其他情況下，你會察覺法術對目標毫無作用。
+    srd: |-
+      施法者通常要選擇一個或多個目標，讓法術對它們產生效果。法術的說明會指出該法術以生物、物體或其他事物為目標。
+
+      _通往目標的暢通路徑。_ 施法者要用法術指定某個目標，與該目標之間就必須有一條暢通的路徑，因此目標不能位於全掩蔽後方。
+
+      _以自己為目標。_ 如果法術以你選擇的一個生物為目標，你可以選擇自己，除非法術要求該生物的態度為敵對，或明確規定只能選擇你以外的生物。
+
+      _效果範圍。_ 雷鳴波等法術會涵蓋一片區域，稱為效果範圍，定義見「規則詞彙表」。這個範圍決定法術以什麼為目標。法術說明會註明該法術是否有效果範圍，形狀通常是錐形區域、立方體區域、圓柱形區域、發散區域、直線區域或球形區域。
+
+      _察覺自己成為目標。_ 除非法術有可察覺的效果，否則生物不會知道自己成了該法術的目標。閃電這類效果很明顯，但較為細微的效果，如試圖讀取思想，除非法術說明另有規定，否則不會被察覺。
+
+      _無效目標。_ 如果你對某人或某物施放了無法影響該對象的法術，該目標身上什麼事也不會發生，但如果你用了法術位來施放該法術，仍會消耗該法術位。
+
+      如果法術通常對豁免成功的目標沒有效果，那麼無效目標即使沒有嘗試豁免，看起來也像是豁免成功了（看不出該生物其實是無效目標）。其他情況下，你會察覺法術對目標毫無作用。
+    en: |-
+      A typical spell requires the caster to pick one or more targets to be affected by the spell's magic. A spell's description says whether the spell targets creatures, objects, or something else.
+
+      _A Clear Path to the Target._ To target something with a spell, a caster must have a clear path to it, so it can't be behind Total Cover.
+
+      _Targeting Yourself._ If a spell targets a creature of your choice, you can choose yourself unless the creature must be Hostile or specifically a creature other than you.
+
+      _Areas of Effect._ Some spells, such as _Thunderwave_, cover an area called an area of effect, which is defined in "Rules Glossary." The area determines what the spell targets. The description of a spell specifies whether it has an area of effect, which is typically one of these shapes: Cone, Cube, Cylinder, Emanation, Line, or Sphere.
+
+      _Awareness of Being Targeted._ Unless a spell has a perceptible effect, a creature doesn't know it was targeted by the spell. An effect like lightning is obvious, but a more subtle effect, such as an attempt to read thoughts, goes unnoticed unless a spell's description says otherwise.
+
+      _Invalid Targets._ If you cast a spell on someone or something that can't be affected by it, nothing happens to that target, but if you used a spell slot to cast the spell, the slot is still expended.
+
+      If the spell normally has no effect on a target that succeeds on a saving throw, the invalid target appears to have succeeded on its saving throw, even though it didn't attempt one (giving no hint that the creature is an invalid target). Otherwise, you perceive that the spell did nothing to the target.
+    related:
+      - glossary:area-of-effect
+      - glossary:cover
+  - id: saving-throws
+    name: 豁免
+    nameEn: Saving Throws
+    site: |-
+      許多法術讓目標進行豁免，以避開部分或全部效果。豁免使用的屬性及成敗結果，見法術說明。
+
+      **法術豁免 DC** = 8 + 你的施法屬性調整值 + 你的熟練加值
+    srd: |-
+      許多法術會指明目標須進行豁免，以避免部分或全部法術效果。法術會註明目標進行豁免時使用的屬性，以及豁免成功或失敗時會發生什麼事。你的法術豁免 DC 依下式計算。
+
+      **法術豁免 DC** = 8 + 你的施法屬性調整值 + 你的熟練加值
+    en: |-
+      Many spells specify that a target makes a saving throw to avoid some or all of a spell's effects. The spell specifies the ability that the target uses for the save and what happens on a success or failure. Here's how to calculate the DC for your spells:
+
+      **Spell save DC** = 8 + your spellcasting ability modifier + your Proficiency Bonus
+  - id: attack-rolls
+    name: 攻擊檢定
+    nameEn: Attack Rolls
+    site: |-
+      有些法術須由施法者進行攻擊檢定，判定是否命中目標。
+
+      **法術攻擊調整值** = 你的施法屬性調整值 + 你的熟練加值
+    srd: |-
+      有些法術需要施法者進行攻擊檢定，以判定法術是否命中目標。你的法術攻擊調整值依下式計算。
+
+      **法術攻擊調整值** = 你的施法屬性調整值 + 你的熟練加值
+    en: |-
+      Some spells require the caster to make an attack roll to determine whether the spell hits a target. Here's how to calculate the attack modifier for your spells:
+
+      **Spell attack modifier** = your spellcasting ability modifier + your Proficiency Bonus
+  - id: combining-spell-effects
+    name: 合併法術效果
+    nameEn: Combining Spell Effects
+    site: |-
+      持續時間重疊時，依下列方式處理。
+
+      - **不同法術**的效果相加。
+      - **同一法術**多次施放只取最強的效果，例如最高加值。效力相同時取最近一次。
+
+      例如，兩名牧師對同一目標施放祝福術，目標只獲得一顆加值骰。若持續時間重疊，效果會延續到第二個祝福術結束。
+
+      > **辨識持續中的法術**
+      >
+      > 非瞬間法術仍在持續時，你可從可觀察到的效果嘗試辨識法術。須執行研究動作，並通過 DC 15 智力（奧祕）檢定。
+    srd: |-
+      不同法術的效果在持續時間重疊期間會相加。多次施放同一法術的效果則不會合併。持續時間重疊期間，只適用這幾次施法中最強的效果，例如最高的加值。如果幾次施法的效力相同且持續時間重疊，則適用最近一次的效果。舉例來說，如果兩名牧師對同一目標施放祝福術，該目標只會獲得一次法術的好處，不會得到兩顆加值骰。不過，如果兩個法術的持續時間重疊，效果就會一直持續到第二個祝福術的持續時間結束。
+
+      > **辨識持續中的法術**
+      >
+      > 如果一個非瞬間的法術仍在持續，你可以試著從可觀察到的效果辨識該法術。要辨識它，你必須執行研究動作，並通過一次 DC 15 智力（奧祕）檢定。
+    en: |-
+      The effects of different spells add together while their durations overlap. In contrast, the effects of the same spell cast multiple times don't combine. Instead, the most potent effect—such as the highest bonus—from those castings applies while their durations overlap. The most recent effect applies if the castings are equally potent and their durations overlap. For example, if two Clerics cast _Bless_ on the same target, that target gains the spell's benefit only once; the target doesn't receive two bonus dice. But if the durations of the spells overlap, the effect continues until the duration of the second _Bless_ ends.
+
+      > **IDENTIFYING AN ONGOING SPELL**
+      >
+      > You can try to identify a non-instantaneous spell by its observable effects if its duration is ongoing. To identify it, you must take the Study action and succeed on a DC 15 Intelligence (Arcana) check.

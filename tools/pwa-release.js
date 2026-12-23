@@ -9,7 +9,7 @@ const { Parser } = require("htmlparser2");
 // 首頁引用的本機腳本一律預快取。只有延遲載入的程式與資料需要另列。
 const lazyScripts = [
   "legal-about.js", "class-srd.generated.js", "magic-item-text.generated.js",
-  "bestiary-data.generated.js", "spell-srd.generated.js",
+  "bestiary-data.generated.js", "spell-srd.generated.js", "reference-book.generated.js",
   "pdf-lib.custom.min.js", "fontkit.custom.min.js", "pdf-field-map.js", "pdf-export.js"
 ];
 

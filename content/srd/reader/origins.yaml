@@ -1,0 +1,846 @@
+id: origins
+entries:
+  - id: character-backgrounds
+    name: 角色背景
+    nameEn: Character Backgrounds
+    site: |-
+      背景由一組特徵組成，反映冒險前對你成長影響最深的地方和職業。
+
+      ### 背景的組成
+
+      選定背景後，依下列各項調整角色。
+
+      #### 屬性值
+
+      從背景列出的三項屬性中，選一項提高 2、另一項提高 1，或三項各提高 1。任何一項都不能因此超過 20。
+
+      #### 專長
+
+      獲得背景指定的一項起源專長（見「專長」）。
+
+      #### 技能熟練
+
+      熟練背景指定的兩項技能。
+
+      #### 工具熟練
+
+      熟練一種工具，由背景指定或從工匠工具中選一種。工具詳見「裝備」。
+
+      #### 裝備
+
+      在背景提供的一組裝備與 50 GP 之間擇一。
+
+      ### 背景說明
+
+      #### 侍僧
+
+      **屬性值：** 智力、感知、魅力
+      **專長：** 魔法學徒（牧師）（見「專長」）
+      **技能熟練：** 洞悉、宗教
+      **工具熟練：** 書法工具
+      **裝備：** _選擇 A 或 B。_（A）書法工具、書籍（禱文）、聖徽、羊皮紙（10 張）、祭袍、8 GP，或（B）50 GP。
+
+      #### 罪犯
+
+      **屬性值：** 敏捷、體質、智力
+      **專長：** 警覺（見「專長」）
+      **技能熟練：** 巧手、隱匿
+      **工具熟練：** 盜賊工具
+      **裝備：** _選擇 A 或 B。_（A）2 把匕首、盜賊工具、撬棍、2 個小包、旅行者服裝、16 GP，或（B）50 GP。
+
+      #### 賢者
+
+      **屬性值：** 體質、智力、感知
+      **專長：** 魔法學徒（法師）（見「專長」）
+      **技能熟練：** 奧祕、歷史
+      **工具熟練：** 書法工具
+      **裝備：** _選擇 A 或 B。_（A）長棍、書法工具、書籍（歷史）、羊皮紙（8 張）、祭袍、8 GP，或（B）50 GP。
+
+      #### 士兵
+
+      **屬性值：** 力量、敏捷、體質
+      **專長：** 兇蠻打手（見「專長」）
+      **技能熟練：** 運動、威嚇
+      **工具熟練：** _選擇一種_ 賭具（見「裝備」）
+      **裝備：** _選擇 A 或 B。_（A）短矛、短弓、20 支箭矢、賭具（同上）、醫療包、箭袋、旅行者服裝、14 GP，或（B）50 GP。
+    srd: |-
+      角色的背景由一系列特徵組成，反映角色踏上冒險之路前，對其成長影響最深的地方和職業。
+
+      ### 背景的組成
+
+      一個背景包含下列部分。
+
+      #### 屬性值
+
+      背景會列出你角色的三項屬性值。將其中一項提高 2，另一項提高 1，或將三項各提高 1。這些提升都不能讓屬性值超過 20。
+
+      #### 專長
+
+      背景會賦予你的角色一項指定的起源專長（詳見「專長」）。
+
+      #### 技能熟練
+
+      背景會讓你的角色熟練兩項指定的技能。
+
+      #### 工具熟練
+
+      每個背景都會讓角色熟練一種工具，可能是指定的工具，也可能是從工匠工具類別中選擇的一種。工具詳見「裝備」。
+
+      #### 裝備
+
+      每個背景都讓你在一組裝備與 50 GP 之間擇一。
+
+      ### 背景說明
+
+      #### 侍僧
+
+      **屬性值：** 智力、感知、魅力
+      **專長：** 魔法學徒（牧師）（見「專長」）
+      **技能熟練：** 洞悉、宗教
+      **工具熟練：** 書法工具
+      **裝備：** _選擇 A 或 B。_（A）書法工具、書籍（禱文）、聖徽、羊皮紙（10 張）、祭袍、8 GP，或（B）50 GP。
+
+      #### 罪犯
+
+      **屬性值：** 敏捷、體質、智力
+      **專長：** 警覺（見「專長」）
+      **技能熟練：** 巧手、隱匿
+      **工具熟練：** 盜賊工具
+      **裝備：** _選擇 A 或 B。_（A）2 把匕首、盜賊工具、撬棍、2 個小包、旅行者服裝、16 GP，或（B）50 GP。
+
+      #### 賢者
+
+      **屬性值：** 體質、智力、感知
+      **專長：** 魔法學徒（法師）（見「專長」）
+      **技能熟練：** 奧祕、歷史
+      **工具熟練：** 書法工具
+      **裝備：** _選擇 A 或 B。_（A）長棍、書法工具、書籍（歷史）、羊皮紙（8 張）、祭袍、8 GP，或（B）50 GP。
+
+      #### 士兵
+
+      **屬性值：** 力量、敏捷、體質
+      **專長：** 兇蠻打手（見「專長」）
+      **技能熟練：** 運動、威嚇
+      **工具熟練：** _選擇一種_ 賭具（見「裝備」）
+      **裝備：** _選擇 A 或 B。_（A）短矛、短弓、20 支箭矢、賭具（同上）、醫療包、箭袋、旅行者服裝、14 GP，或（B）50 GP。
+    en: |-
+      Your character's background is a collection of characteristics that represent the place and occupation that were most formative before your character embarked on a life of adventure.
+
+      ### Parts of a Background
+
+      A background includes the following parts.
+
+      #### Ability Scores
+
+      A background lists three of your character's ability scores. Increase one by 2 and another one by 1, or increase all three by 1. None of these increases can raise a score above 20.
+
+      #### Feat
+
+      A background gives your character a specified Origin feat (described in "Feats").
+
+      #### Skill Proficiencies
+
+      A background gives your character proficiency in two specified skills.
+
+      #### Tool Proficiency
+
+      Each background gives a character proficiency with one tool—either a specific tool or one chosen from the Artisan's Tools category. Tools are detailed in "Equipment."
+
+      #### Equipment
+
+      Each background offers a choice between a package of equipment and 50 GP.
+
+      ### Background Descriptions
+
+      #### Acolyte
+
+      **Ability Scores:** Intelligence, Wisdom, Charisma
+      **Feat:** Magic Initiate (Cleric) (see "Feats")
+      **Skill Proficiencies:** Insight and Religion
+      **Tool Proficiency:** Calligrapher's Supplies
+      **Equipment:** _Choose A or B:_ (A) Calligrapher's Supplies, Book (prayers), Holy Symbol, Parchment (10 sheets), Robe, 8 GP; or (B) 50 GP
+
+      #### Criminal
+
+      **Ability Scores:** Dexterity, Constitution, Intelligence
+      **Feat:** Alert (see "Feats")
+      **Skill Proficiencies:** Sleight of Hand and Stealth
+      **Tool Proficiency:** Thieves' Tools
+      **Equipment:** _Choose A or B:_ (A) 2 Daggers, Thieves' Tools, Crowbar, 2 Pouches, Traveler's Clothes, 16 GP; or (B) 50 GP
+
+      #### Sage
+
+      **Ability Scores:** Constitution, Intelligence, Wisdom
+      **Feat:** Magic Initiate (Wizard) (see "Feats")
+      **Skill Proficiencies:** Arcana and History
+      **Tool Proficiency:** Calligrapher's Supplies
+      **Equipment:** _Choose A or B:_ (A) Quarterstaff, Calligrapher's Supplies, Book (history), Parchment (8 sheets), Robe, 8 GP; or (B) 50 GP
+
+      #### Soldier
+
+      **Ability Scores:** Strength, Dexterity, Constitution
+      **Feat:** Savage Attacker (see "Feats")
+      **Skill Proficiencies:** Athletics and Intimidation
+      **Tool Proficiency:** _Choose one kind of_ Gaming Set (see "Equipment")
+      **Equipment:** _Choose A or B:_ (A) Spear, Shortbow, 20 Arrows, Gaming Set (same as above), Healer's Kit, Quiver, Traveler's Clothes, 14 GP; or (B) 50 GP
+  - id: character-species
+    name: 角色種族
+    nameEn: Character Species
+    site: |-
+      你可以選擇扮演人類，或是龍裔、侏儒等奇幻種族的一員。
+
+      多元宇宙的智慧生命形形色色，來自不同世界。玩家角色的種族，代表冒險者身為其中一員所獲得的特質。
+
+      有些種族的起源可以追溯到單一的世界、存在位面或神祇，另一些種族則一開始就同時出現在多個界域。無論一個種族是如何誕生的，該種族的成員都已遍及多元宇宙，並為許多不同的文化做出貢獻。
+
+      多數種族的壽命約為 80 年，例外見「角色起源」的種族介紹。無論壽命長短，各族身體發育成熟的年齡大致相同。只要不超過種族的正常壽命，你可自由決定角色的年齡。
+
+      ### 種族的組成
+
+      種族決定以下各項角色特徵。
+
+      #### 生物類型
+
+      種族決定你的生物類型（見「規則詞彙表」）。「角色起源」的種族全是人型生物。其他書籍也有非人型生物種族可選。
+
+      #### 體型
+
+      種族決定你的體型。同族成員的身高也可能相差甚遠，有些種族甚至可自選小型或中型。
+
+      #### 速度
+
+      種族決定你的速度。
+
+      #### 特殊特質
+
+      選定種族後，你獲得該種族列出的所有特殊特質。這些特質源於種族的生理構造或魔法本質，有些還須從選項中做出選擇。
+
+      ### 種族說明
+
+      #### 龍裔
+
+      **生物類型：** 人型生物
+      **體型：** 中型（身高約 5–7 呎）
+      **速度：** 30 呎
+
+      _龍族血統。_ 你的血脈源於一位龍族先祖。從下表選一種龍，影響你的外貌、吐息元素與傷害抗性。
+
+      **龍族先祖**
+
+      | 龍 | 傷害類型 | 龍 | 傷害類型 |
+      | --- | --- | --- | --- |
+      | 黑龍 | 強酸 | 金龍 | 火焰 |
+      | 藍龍 | 閃電 | 綠龍 | 毒素 |
+      | 黃銅龍 | 火焰 | 紅龍 | 火焰 |
+      | 青銅龍 | 閃電 | 銀龍 | 冷凍 |
+      | 赤銅龍 | 強酸 | 白龍 | 冷凍 |
+
+      _吐息元素。_ 在自己的回合執行攻擊動作時，可將其中一次攻擊改為吐出魔法能量。
+
+      - **範圍。** 每次選擇 15 呎錐形區域，或長 30 呎、寬 5 呎的直線區域。
+      - **豁免。** 區域內每個生物須進行敏捷豁免（DC 8 + 你的體質調整值 + 你的熟練加值）。
+      - **傷害。** 失敗受到 1d10 傷害，類型依龍族血統決定。成功則傷害減半。角色等級達 5 級（2d10）、11 級（3d10）、17 級（4d10）時，傷害各再增加 1d10。
+      - **次數。** 等於熟練加值，完成長休恢復全部次數。
+
+      _傷害抗性。_ 你對龍族血統決定的傷害類型具有抗性。
+
+      _黑暗視覺。_ 範圍 60 呎。
+
+      _龍翔天際。_ 角色達 5 級後，可用一個附贈動作引導龍族魔法，從背上長出幽靈般的雙翼，彷彿由吐息元素的能量構成。
+
+      飛行速度等於你的速度，持續 10 分鐘。收回雙翼（無需動作）或陷入失能狀態就提前結束。完成長休才能再用。
+
+      #### 矮人
+
+      **生物類型：** 人型生物
+      **體型：** 中型（身高約 4–5 呎）
+      **速度：** 30 呎
+
+      _黑暗視覺。_ 範圍 120 呎。
+
+      _矮人體魄。_ 你對毒素傷害具有抗性，為避免或結束中毒狀態而進行的豁免具有優勢。
+
+      _矮人剛毅。_ 生命值上限增加 1，之後每升一級再增加 1。
+
+      _石中精妙。_ 可用一個附贈動作獲得 60 呎顫動感知，持續 10 分鐘。必須位於石質表面上或接觸該表面才能用這項感知，天然或加工的石材皆可。
+
+      此附贈動作的使用次數等於熟練加值，完成長休恢復全部次數。
+
+      #### 精靈
+
+      **生物類型：** 人型生物
+      **體型：** 中型（身高約 5–6 呎）
+      **速度：** 30 呎
+
+      _黑暗視覺。_ 範圍 60 呎。
+
+      _精靈傳承。_ 從下表選一項傳承，獲得該傳承的超自然能力，先取得表中的 1 級好處。
+
+      角色達 3 級和 5 級時，分別學會表中對應的較高環階法術。這些法術總是準備好，每個法術各可免法術位施放一次，完成長休後恢復。你也可用適當環階的法術位施放。
+
+      選擇傳承時，從智力、感知、魅力中選一項作為此特質的施法屬性。
+
+      **精靈傳承**
+
+      | 傳承 | 1 級 | 3 級 | 5 級 |
+      | --- | --- | --- | --- |
+      | 卓爾 | 你的黑暗視覺範圍增加至 120 呎。你也學會舞光術戲法。 | 妖火 | 黑暗術 |
+      | 高等精靈 | 你學會魔法伎倆戲法。每當你完成長休時，可以將該戲法換成法師法術清單中的另一個戲法。 | 偵測魔法 | 迷蹤步 |
+      | 木精靈 | 你的速度增加至 35 呎。你也學會德魯伊伎倆戲法。 | 大步奔行 | 踏雪無痕 |
+
+      _精類血統。_ 你為避免或結束魅惑狀態而進行的豁免具有優勢。
+
+      _敏銳感官。_ 你熟練洞悉、察覺或求生技能中的一項。
+
+      _傳思。_ 你無需睡眠，魔法也無法使你入睡。進行 4 小時恍惚般的冥想就能完成長休，期間仍保持清醒。
+
+      #### 侏儒
+
+      **生物類型：** 人型生物
+      **體型：** 小型（身高約 3–4 呎）
+      **速度：** 30 呎
+
+      _黑暗視覺。_ 範圍 60 呎。
+
+      _侏儒狡黠。_ 你的智力、感知與魅力豁免具有優勢。
+
+      _侏儒血統。_ 從以下兩種血統選一種，獲得其超自然能力。同時從智力、感知、魅力中選一項作為此特質的施法屬性。
+
+      **森林侏儒。** 學會次級幻影戲法，並總是準備好動物交談。你可免法術位施放動物交談，次數等於熟練加值，完成長休恢復全部次數。你也能用任何法術位施放。
+
+      **岩石侏儒。** 學會修復術與魔法伎倆兩個戲法。你還可花 10 分鐘施放魔法伎倆，製作微型發條裝置（AC 5，1 HP），例如玩具、打火機或音樂盒。
+
+      - **功能。** 製作時選定魔法伎倆的一項效果。若還有選項，也須當下擇一。例如點火與熄火只能選一種功能。
+      - **啟動。** 每當你或其他生物用一個附贈動作觸碰並啟動裝置，就會產生選定的效果。
+      - **數量與期限。** 你最多可讓三個裝置同時存在。每個裝置製作完成 8 小時後就會散架。你也可執行使用動作，觸碰裝置將它拆散。
+
+      #### 歌利亞
+
+      **生物類型：** 人型生物
+      **體型：** 中型（身高約 7–8 呎）
+      **速度：** 35 呎
+
+      _巨人血統。_ 你是巨人的後裔。從祖先賜予的下列超自然恩賜中選一項。使用次數等於熟練加值，完成長休恢復全部次數。
+
+      - **雲遊四方（雲巨人）。** 可用一個附贈動作，以魔法傳送到 30 呎內你看得見且未被占據的空間。
+      - **星火燎原（火巨人）。** 以攻擊檢定命中目標並對其造成傷害時，可對其再造成 1d10 火焰傷害。
+      - **凜若冰霜（霜巨人）。** 以攻擊檢定命中目標並對其造成傷害時，可對其再造成 1d6 冷凍傷害，並使其速度降低 10 呎，直到你的下個回合開始。
+      - **地動山搖（丘陵巨人）。** 以攻擊檢定命中大型或更小的生物並對其造成傷害時，可使其陷入倒地狀態。
+      - **堅若磐石（石巨人）。** 受到傷害時，可用反應動作擲 1d12，加上你的體質調整值，再從傷害中扣除總和。
+      - **轟雷掣電（風暴巨人）。** 60 呎內的生物對你造成傷害時，可用反應動作對該生物造成 1d8 雷鳴傷害。
+
+      _巨化形體。_ 角色達 5 級後，若空間足夠，可用一個附贈動作變為大型，持續 10 分鐘，期間力量檢定具有優勢，速度增加 10 呎。你可提前結束變化（無需動作）。完成長休才能再用。
+
+      _身強力壯。_ 為結束擒抱狀態而進行的屬性檢定都具有優勢。計算負重能力時，你的體型視為大一級。
+
+      #### 半身人
+
+      **生物類型：** 人型生物
+      **體型：** 小型（身高約 2–3 呎）
+      **速度：** 30 呎
+
+      _勇氣。_ 你為避免或結束恐慌狀態而進行的豁免具有優勢。
+
+      _半身人靈巧。_ 你可以穿過任何體型比你大的生物所在的空間，但不能停留在同一個空間內。
+
+      _吉運。_ D20 檢定的 d20 擲出 1 時，你可重擲該骰，重擲後必須採用新結果。
+
+      _天生善匿。_ 即使只有一個體型至少比你大一級的生物為你提供遮蔽，你也可以執行躲藏動作。
+
+      #### 人類
+
+      **生物類型：** 人型生物
+      **體型：** 中型（身高約 4–7 呎）或小型（身高約 2–4 呎），選擇此種族時決定
+      **速度：** 30 呎
+
+      _足智多謀。_ 每當你完成長休時，你就獲得英雄激勵。
+
+      _技藝嫻熟。_ 你獲得一項自選技能的熟練。
+
+      _靈活人才。_ 你獲得一項自選的起源專長（見「專長」）。推薦選擇「熟習」。
+
+      #### 獸人
+
+      **生物類型：** 人型生物
+      **體型：** 中型（身高約 6–7 呎）
+      **速度：** 30 呎
+
+      _熱血湧動。_ 你可用一個附贈動作執行疾走動作，同時獲得等同熟練加值的臨時生命值。
+
+      使用次數等於熟練加值，完成短休或長休恢復全部次數。
+
+      _黑暗視覺。_ 範圍 120 呎。
+
+      _堅韌不屈。_ 生命值降至 0 卻未當場死亡時，可改為降至 1 點生命值。完成長休才能再用。
+
+      #### 提夫林
+
+      **生物類型：** 人型生物
+      **體型：** 中型（身高約 4–7 呎）或小型（身高約 3–4 呎），選擇此種族時決定
+      **速度：** 30 呎
+
+      _黑暗視覺。_ 範圍 60 呎。
+
+      _邪魔遺贈。_ 從下表選一份遺贈，繼承超自然能力，先取得表中的 1 級好處。
+
+      角色達 3 級和 5 級時，分別學會表中對應的較高環階法術。這些法術總是準備好，每個法術各可免法術位施放一次，完成長休後恢復。你也可用適當環階的法術位施放。
+
+      選擇遺贈時，從智力、感知、魅力中選一項作為此特質的施法屬性。
+
+      **邪魔遺贈**
+
+      | 遺贈 | 1 級 | 3 級 | 5 級 |
+      | --- | --- | --- | --- |
+      | 深淵 | 你對毒素傷害具有抗性。你也學會毒霧噴射戲法。 | 致病射線 | 人型定身術 |
+      | 冥界 | 你對黯蝕傷害具有抗性。你也學會幽冥之觸戲法。 | 虛假生命 | 衰弱射線 |
+      | 煉獄 | 你對火焰傷害具有抗性。你也學會火焰箭戲法。 | 煉獄叱喝 | 黑暗術 |
+
+      _異界姿態。_ 你學會奇術戲法。以此特質施放時，施法屬性與邪魔遺贈相同。
+    srd: |-
+      選擇角色的種族時，你將決定角色是人類，還是龍裔、侏儒等奇幻種族的一員。
+
+      多元宇宙中的各族來自不同世界，涵蓋形形色色的智慧生命。在遊戲中，玩家角色的種族就是冒險者身為其中一員所獲得的一組特質。
+
+      有些種族的起源可以追溯到單一的世界、存在位面或神祇，另一些種族則是在多個界域同時首次現身。無論一個種族是如何誕生的，該種族的成員都已遍及多元宇宙，並為許多不同的文化做出貢獻。
+
+      大多數種族的成員壽命約為 80 年，例外情況會註明在「角色起源」中該種族的介紹裡。無論壽命長短，各種族成員的身體都在大約相同的年齡發育成熟。只要不超過所屬種族的正常壽命，你的角色可以是任何年齡。
+
+      ### 種族的組成
+
+      一個種族包含下列部分。
+
+      #### 生物類型
+
+      角色的種族決定角色的生物類型，相關說明見「規則詞彙表」。「角色起源」中的所有種族都是人型生物。其他書籍中也有可供玩家選用的非人型生物種族。
+
+      #### 體型
+
+      角色的種族決定角色的體型。同一種族的成員身高也可能相差甚遠。有些種族的體型差異很大，你甚至可以自行選擇角色是小型還是中型。
+
+      #### 速度
+
+      角色的種族決定角色的速度。
+
+      #### 特殊特質
+
+      每個種族都會賦予角色特殊特質，這些獨有的特徵源自該種族的生理構造或魔法本質。選擇種族時，你的角色會獲得該種族列出的所有特殊特質。有些特質需要你從幾個選項中做出選擇。
+
+      ### 種族說明
+
+      #### 龍裔
+
+      **生物類型：** 人型生物
+      **體型：** 中型（身高約 5–7 呎）
+      **速度：** 30 呎
+
+      身為龍裔，你具有以下特殊特質。
+
+      _龍族血統。_ 你的血脈源於一位龍族先祖。從「龍族先祖」表中選擇一種龍。你的選擇會影響你的吐息元素與傷害抗性特質，也會影響你的外貌。
+
+      **龍族先祖**
+
+      | 龍 | 傷害類型 | 龍 | 傷害類型 |
+      | --- | --- | --- | --- |
+      | 黑龍 | 強酸 | 金龍 | 火焰 |
+      | 藍龍 | 閃電 | 綠龍 | 毒素 |
+      | 黃銅龍 | 火焰 | 紅龍 | 火焰 |
+      | 青銅龍 | 閃電 | 銀龍 | 冷凍 |
+      | 赤銅龍 | 強酸 | 白龍 | 冷凍 |
+
+      _吐息元素。_ 當你在自己的回合中執行攻擊動作時，可以將其中一次攻擊換成吐出魔法能量，範圍是 15 呎錐形區域，或長 30 呎、寬 5 呎的直線區域（每次使用時選擇形狀）。該區域內的每個生物都必須進行敏捷豁免（DC 8 加上你的體質調整值與熟練加值）。豁免失敗的生物受到 1d10 傷害，傷害類型由你的龍族血統特質決定。豁免成功的生物受到一半傷害。當你的角色等級達到 5 級（2d10）、11 級（3d10）和 17 級（4d10）時，這項傷害各增加 1d10。
+
+      你能使用吐息元素的次數等於你的熟練加值，完成長休後恢復所有已消耗的使用次數。
+
+      _傷害抗性。_ 你對龍族血統特質所決定的傷害類型具有抗性。
+
+      _黑暗視覺。_ 你具有範圍 60 呎的黑暗視覺。
+
+      _龍翔天際。_ 當你的角色等級達到 5 級時，你可以引導龍族魔法，讓自己暫時獲得飛行能力。你可以用一個附贈動作，讓背上長出幽靈般的雙翼，持續 10 分鐘，或直到你收回雙翼（無需動作）或陷入失能狀態。在此期間，你具有等同於你速度的飛行速度。你的雙翼看起來是由與吐息元素相同的能量構成。使用此特質後，你必須完成長休才能再次使用。
+
+      #### 矮人
+
+      **生物類型：** 人型生物
+      **體型：** 中型（身高約 4–5 呎）
+      **速度：** 30 呎
+
+      身為矮人，你具有以下特殊特質。
+
+      _黑暗視覺。_ 你具有範圍 120 呎的黑暗視覺。
+
+      _矮人體魄。_ 你對毒素傷害具有抗性。你為避免或結束中毒狀態而進行的豁免也具有優勢。
+
+      _矮人剛毅。_ 你的生命值上限增加 1，之後每升一級，生命值上限再增加 1。
+
+      _石中精妙。_ 你可以用一個附贈動作獲得範圍 60 呎的顫動感知，持續 10 分鐘。你必須位於石質表面上，或接觸石質表面，才能使用這項顫動感知。石材可以是天然的，也可以是經過加工的。
+
+      你能使用這個附贈動作的次數等於你的熟練加值，完成長休後恢復所有已消耗的使用次數。
+
+      #### 精靈
+
+      **生物類型：** 人型生物
+      **體型：** 中型（身高約 5–6 呎）
+      **速度：** 30 呎
+
+      身為精靈，你具有以下特殊特質。
+
+      _黑暗視覺。_ 你具有範圍 60 呎的黑暗視覺。
+
+      _精靈傳承。_ 你所屬的傳承賦予你超自然能力。從「精靈傳承」表中選擇一項傳承。你獲得該傳承的 1 級好處。
+
+      當你的角色等級達到 3 級和 5 級時，你會分別學會表中對應等級的一個較高環階法術。這些法術你總是準備著，每個法術都可以不消耗法術位施放一次。完成長休後，你就能再次以此方式施放。你也可以使用自己擁有的任何適當環階的法術位來施放該法術。
+
+      用此特質施放法術時，你的施法屬性為智力、感知或魅力（選擇傳承時一併選擇屬性）。
+
+      **精靈傳承**
+
+      | 傳承 | 1 級 | 3 級 | 5 級 |
+      | --- | --- | --- | --- |
+      | 卓爾 | 你的黑暗視覺範圍增加至 120 呎。你也學會舞光術戲法。 | 妖火 | 黑暗術 |
+      | 高等精靈 | 你學會魔法伎倆戲法。每當你完成長休時，可以將該戲法換成法師法術清單中的另一個戲法。 | 偵測魔法 | 迷蹤步 |
+      | 木精靈 | 你的速度增加至 35 呎。你也學會德魯伊伎倆戲法。 | 大步奔行 | 踏雪無痕 |
+
+      _精類血統。_ 你為避免或結束魅惑狀態而進行的豁免具有優勢。
+
+      _敏銳感官。_ 你熟練洞悉、察覺或求生技能中的一項。
+
+      _傳思。_ 你無需睡眠，魔法也無法使你入睡。如果你用 4 小時進行恍惚般的冥想，就能在這段時間內完成長休，期間你仍保持意識清醒。
+
+      #### 侏儒
+
+      **生物類型：** 人型生物
+      **體型：** 小型（身高約 3–4 呎）
+      **速度：** 30 呎
+
+      身為侏儒，你具有以下特殊特質。
+
+      _黑暗視覺。_ 你具有範圍 60 呎的黑暗視覺。
+
+      _侏儒狡黠。_ 你的智力、感知與魅力豁免具有優勢。
+
+      _侏儒血統。_ 你所屬的血統賦予你超自然能力。選擇下列選項之一。無論選擇哪一項，用此特質施放法術時，你的施法屬性均為智力、感知或魅力（選擇血統時一併選擇屬性）。
+
+      **森林侏儒。** 你學會次級幻影戲法。你也總是準備著動物交談法術。你能不消耗法術位施放該法術，次數等於你的熟練加值，完成長休後恢復所有已消耗的使用次數。你也可以使用自己擁有的任何法術位施放該法術。
+
+      **岩石侏儒。** 你學會修復術和魔法伎倆兩個戲法。此外，你可以花 10 分鐘施放魔法伎倆，製作一個微型發條裝置（AC 5，1 HP），例如玩具、打火機或音樂盒。製作裝置時，你從魔法伎倆中選擇一項效果，藉此決定它的功能。每當你或另一個生物用一個附贈動作觸碰並啟動裝置時，裝置就會產生該效果。如果所選的效果中還有選項，你要在製作裝置時為它選定其中一項。例如，若你選擇法術的點火與熄火效果，就要決定裝置是用來點火還是熄火，裝置不能兼具這兩種功能。你最多能讓三個這樣的裝置同時存在。每個裝置都會在製作完成 8 小時後散架。你也可以執行使用動作，觸碰裝置將它拆散。
+
+      #### 歌利亞
+
+      **生物類型：** 人型生物
+      **體型：** 中型（身高約 7–8 呎）
+      **速度：** 35 呎
+
+      身為歌利亞，你具有以下特殊特質。
+
+      _巨人血統。_ 你是巨人的後裔。選擇下列一項好處，這是祖先傳給你的超自然恩賜。你能使用所選好處的次數等於你的熟練加值，完成長休後恢復所有已消耗的使用次數。
+
+      **雲遊四方（雲巨人）。** 你可以用一個附贈動作，以魔法傳送至多 30 呎，到達你能看見且未被占據的空間。
+
+      **星火燎原（火巨人）。** 當你以攻擊檢定命中目標並對其造成傷害時，你還能對該目標造成 1d10 火焰傷害。
+
+      **凜若冰霜（霜巨人）。** 當你以攻擊檢定命中目標並對其造成傷害時，你還能對該目標造成 1d6 冷凍傷害，並使其速度降低 10 呎，直到你的下個回合開始。
+
+      **地動山搖（丘陵巨人）。** 當你以攻擊檢定命中大型或更小的生物並對其造成傷害時，你可以使該目標陷入倒地狀態。
+
+      **堅若磐石（石巨人）。** 當你受到傷害時，你可以執行反應動作擲 1d12。將你的體質調整值加到擲骰結果上，再從傷害中扣除這個總和。
+
+      **轟雷掣電（風暴巨人）。** 當距離你 60 呎內的生物對你造成傷害時，你可以執行反應動作，對該生物造成 1d8 雷鳴傷害。
+
+      _巨化形體。_ 從角色等級 5 級開始，只要所在的空間夠大，你就可以用一個附贈動作把體型變為大型。此變化持續 10 分鐘，或直到你結束它（無需動作）。在持續時間內，你的力量檢定具有優勢，速度也會增加 10 呎。使用此特質後，你必須完成長休才能再次使用。
+
+      _身強力壯。_ 你為結束擒抱狀態而進行的任何屬性檢定都具有優勢。此外，決定負重能力時，你的體型視為大一級。
+
+      #### 半身人
+
+      **生物類型：** 人型生物
+      **體型：** 小型（身高約 2–3 呎）
+      **速度：** 30 呎
+
+      身為半身人，你具有以下特殊特質。
+
+      _勇氣。_ 你為避免或結束恐慌狀態而進行的豁免具有優勢。
+
+      _半身人靈巧。_ 你可以穿過任何體型比你大的生物所在的空間，但不能停留在同一個空間內。
+
+      _吉運。_ 當你進行 D20 檢定，且 d20 擲出 1 時，你可以重擲該骰子，且必須使用新的擲骰結果。
+
+      _天生善匿。_ 即使只有一個體型至少比你大一級的生物為你提供遮蔽，你也可以執行躲藏動作。
+
+      #### 人類
+
+      **生物類型：** 人型生物
+      **體型：** 中型（身高約 4–7 呎）或小型（身高約 2–4 呎），選擇此種族時決定
+      **速度：** 30 呎
+
+      身為人類，你具有以下特殊特質。
+
+      _足智多謀。_ 每當你完成長休時，你就獲得英雄激勵。
+
+      _技藝嫻熟。_ 你獲得一項自選技能的熟練。
+
+      _靈活人才。_ 你獲得一項自選的起源專長（見「專長」）。推薦選擇「熟習」。
+
+      #### 獸人
+
+      **生物類型：** 人型生物
+      **體型：** 中型（身高約 6–7 呎）
+      **速度：** 30 呎
+
+      身為獸人，你具有以下特殊特質。
+
+      _熱血湧動。_ 你可以用一個附贈動作執行疾走動作。這麼做時，你獲得等同於你熟練加值的臨時生命值。
+
+      你能使用此特質的次數等於你的熟練加值，完成短休或長休後恢復所有已消耗的使用次數。
+
+      _黑暗視覺。_ 你具有範圍 120 呎的黑暗視覺。
+
+      _堅韌不屈。_ 當你的生命值降至 0 卻未當場死亡時，你可以改為降至 1 點生命值。使用此特質後，你必須完成長休才能再次使用。
+
+      #### 提夫林
+
+      **生物類型：** 人型生物
+      **體型：** 中型（身高約 4–7 呎）或小型（身高約 3–4 呎），選擇此種族時決定
+      **速度：** 30 呎
+
+      身為提夫林，你具有以下特殊特質。
+
+      _黑暗視覺。_ 你具有範圍 60 呎的黑暗視覺。
+
+      _邪魔遺贈。_ 你繼承了一份賦予你超自然能力的遺贈。從「邪魔遺贈」表中選擇一份遺贈。你獲得所選遺贈的 1 級好處。
+
+      當你的角色等級達到 3 級和 5 級時，你會分別學會表中對應等級的一個較高環階法術。這些法術你總是準備著，每個法術都可以不消耗法術位施放一次。完成長休後，你就能再次以此方式施放。你也可以使用自己擁有的任何適當環階的法術位來施放該法術。
+
+      用此特質施放法術時，你的施法屬性為智力、感知或魅力（選擇遺贈時一併選擇屬性）。
+
+      **邪魔遺贈**
+
+      | 遺贈 | 1 級 | 3 級 | 5 級 |
+      | --- | --- | --- | --- |
+      | 深淵 | 你對毒素傷害具有抗性。你也學會毒霧噴射戲法。 | 致病射線 | 人型定身術 |
+      | 冥界 | 你對黯蝕傷害具有抗性。你也學會幽冥之觸戲法。 | 虛假生命 | 衰弱射線 |
+      | 煉獄 | 你對火焰傷害具有抗性。你也學會火焰箭戲法。 | 煉獄叱喝 | 黑暗術 |
+
+      _異界姿態。_ 你學會奇術戲法。當你用此特質施放它時，該法術所用的施法屬性與你的邪魔遺贈特質相同。
+    en: |-
+      When you choose your character's species, you determine whether your character is a human or a member of a fantastical species, such as dragonborn or gnome.
+
+      The peoples of the multiverse hail from different worlds and include many kinds of sapient life forms. A player character's species is the set of game traits that an adventurer gains from being one of those life forms.
+
+      Some species can trace their origin to a single world, plane of existence, or god, while other species first appeared in multiple realms at once. Whatever a species' genesis, its members have spread across the multiverse and contribute to many different cultures.
+
+      Members of most species live for about 80 years, with exceptions noted in the text about the species in "Character Origins." Regardless of life span, members of all species reach physical maturity at about the same age. Your character can be any age that isn't beyond their species' normal life span.
+
+      ### Parts of a Species
+
+      A species includes the following parts.
+
+      #### Creature Type
+
+      A character's species determines the character's creature type, which is described in "Rules Glossary." Every species in "Character Origins" is Humanoid; playable non-Humanoid species appear in other books.
+
+      #### Size
+
+      Your character's species determines the character's size. Individuals within a species cover a wide range of heights, and some species include such diversity of size that you can choose whether your character is Small or Medium.
+
+      #### Speed
+
+      Your character's species determines the character's Speed.
+
+      #### Special Traits
+
+      Each species gives a character special traits—unique characteristics based on the species' physiology or magical nature. When you choose a species, your character gets all the special traits listed for it. Some traits involve making a choice from a handful of options.
+
+      ### Species Descriptions
+
+      #### Dragonborn
+
+      **Creature Type:** Humanoid
+      **Size:** Medium (about 5–7 feet tall)
+      **Speed:** 30 feet
+
+      As a Dragonborn, you have these special traits.
+
+      _Draconic Ancestry._ Your lineage stems from a dragon progenitor. Choose the kind of dragon from the Draconic Ancestors table. Your choice affects your Breath Weapon and Damage Resistance traits as well as your appearance.
+
+      **Draconic Ancestors**
+
+      | Dragon | Damage Type | Dragon | Damage Type |
+      | --- | --- | --- | --- |
+      | Black | Acid | Gold | Fire |
+      | Blue | Lightning | Green | Poison |
+      | Brass | Fire | Red | Fire |
+      | Bronze | Lightning | Silver | Cold |
+      | Copper | Acid | White | Cold |
+
+      _Breath Weapon._ When you take the Attack action on your turn, you can replace one of your attacks with an exhalation of magical energy in either a 15-foot Cone or a 30-foot Line that is 5 feet wide (choose the shape each time). Each creature in that area must make a Dexterity saving throw (DC 8 plus your Constitution modifier and Proficiency Bonus). On a failed save, a creature takes 1d10 damage of the type determined by your Draconic Ancestry trait. On a successful save, a creature takes half as much damage. This damage increases by 1d10 when you reach character levels 5 (2d10), 11 (3d10), and 17 (4d10).
+
+      You can use this Breath Weapon a number of times equal to your Proficiency Bonus, and you regain all expended uses when you finish a Long Rest.
+
+      _Damage Resistance._ You have Resistance to the damage type determined by your Draconic Ancestry trait.
+
+      _Darkvision._ You have Darkvision with a range of 60 feet.
+
+      _Draconic Flight._ When you reach character level 5, you can channel draconic magic to give yourself temporary flight. As a Bonus Action, you sprout spectral wings on your back that last for 10 minutes or until you retract the wings (no action required) or have the Incapacitated condition. During that time, you have a Fly Speed equal to your Speed. Your wings appear to be made of the same energy as your Breath Weapon. Once you use this trait, you can't use it again until you finish a Long Rest.
+
+      #### Dwarf
+
+      **Creature Type:** Humanoid
+      **Size:** Medium (about 4–5 feet tall)
+      **Speed:** 30 feet
+
+      As a Dwarf, you have these special traits.
+
+      _Darkvision._ You have Darkvision with a range of 120 feet.
+
+      _Dwarven Resilience._ You have Resistance to Poison damage. You also have Advantage on saving throws you make to avoid or end the Poisoned condition.
+
+      _Dwarven Toughness._ Your Hit Point maximum increases by 1, and it increases by 1 again whenever you gain a level.
+
+      _Stonecunning._ As a Bonus Action, you gain Tremorsense with a range of 60 feet for 10 minutes. You must be on a stone surface or touching a stone surface to use this Tremorsense. The stone can be natural or worked.
+
+      You can use this Bonus Action a number of times equal to your Proficiency Bonus, and you regain all expended uses when you finish a Long Rest.
+
+      #### Elf
+
+      **Creature Type:** Humanoid
+      **Size:** Medium (about 5–6 feet tall)
+      **Speed:** 30 feet
+
+      As an Elf, you have these special traits.
+
+      _Darkvision._ You have Darkvision with a range of 60 feet.
+
+      _Elven Lineage._ You are part of a lineage that grants you supernatural abilities. Choose a lineage from the Elven Lineages table. You gain the level 1 benefit of that lineage.
+
+      When you reach character levels 3 and 5, you learn a higher-level spell, as shown on the table. You always have that spell prepared. You can cast it once without a spell slot, and you regain the ability to cast it in that way when you finish a Long Rest. You can also cast the spell using any spell slots you have of the appropriate level.
+
+      Intelligence, Wisdom, or Charisma is your spellcasting ability for the spells you cast with this trait (choose the ability when you select the lineage).
+
+      **Elven Lineages**
+
+      | Lineage | Level 1 | Level 3 | Level 5 |
+      | --- | --- | --- | --- |
+      | Drow | The range of your Darkvision increases to 120 feet. You also know the Dancing Lights cantrip. | Faerie Fire | Darkness |
+      | High Elf | You know the Prestidigitation cantrip. Whenever you finish a Long Rest, you can replace that cantrip with a different cantrip from the Wizard spell list. | Detect Magic | Misty Step |
+      | Wood Elf | Your Speed increases to 35 feet. You also know the Druidcraft cantrip. | Longstrider | Pass without Trace |
+
+      _Fey Ancestry._ You have Advantage on saving throws you make to avoid or end the Charmed condition.
+
+      _Keen Senses._ You have proficiency in the Insight, Perception, or Survival skill.
+
+      _Trance._ You don't need to sleep, and magic can't put you to sleep. You can finish a Long Rest in 4 hours if you spend those hours in a trancelike meditation, during which you retain consciousness.
+
+      #### Gnome
+
+      **Creature Type:** Humanoid
+      **Size:** Small (about 3–4 feet tall)
+      **Speed:** 30 feet
+
+      As a Gnome, you have these special traits.
+
+      _Darkvision._ You have Darkvision with a range of 60 feet.
+
+      _Gnomish Cunning._ You have Advantage on Intelligence, Wisdom, and Charisma saving throws.
+
+      _Gnomish Lineage._ You are part of a lineage that grants you supernatural abilities. Choose one of the following options; whichever one you choose, Intelligence, Wisdom, or Charisma is your spellcasting ability for the spells you cast with this trait (choose the ability when you select the lineage):
+
+      **Forest Gnome.** You know the _Minor Illusion_ cantrip. You also always have the _Speak with Animals_ spell prepared. You can cast it without a spell slot a number of times equal to your Proficiency Bonus, and you regain all expended uses when you finish a Long Rest. You can also use any spell slots you have to cast the spell.
+
+      **Rock Gnome.** You know the _Mending_ and _Prestidigitation_ cantrips. In addition, you can spend 10 minutes casting _Prestidigitation_ to create a Tiny clockwork device (AC 5, 1 HP), such as a toy, fire starter, or music box. When you create the device, you determine its function by choosing one effect from _Prestidigitation_; the device produces that effect whenever you or another creature takes a Bonus Action to activate it with a touch. If the chosen effect has options within it, you choose one of those options for the device when you create it. For example, if you choose the spell's ignite-extinguish effect, you determine whether the device ignites or extinguishes fire; the device doesn't do both. You can have three such devices in existence at a time, and each falls apart 8 hours after its creation or when you dismantle it with a touch as a Utilize action.
+
+      #### Goliath
+
+      **Creature Type:** Humanoid
+      **Size:** Medium (about 7–8 feet tall)
+      **Speed:** 35 feet
+
+      As a Goliath, you have these special traits.
+
+      _Giant Ancestry._ You are descended from Giants. Choose one of the following benefits—a supernatural boon from your ancestry; you can use the chosen benefit a number of times equal to your Proficiency Bonus, and you regain all expended uses when you finish a Long Rest:
+
+      **Cloud's Jaunt (Cloud Giant).** As a Bonus Action, you magically teleport up to 30 feet to an unoccupied space you can see.
+
+      **Fire's Burn (Fire Giant).** When you hit a target with an attack roll and deal damage to it, you can also deal 1d10 Fire damage to that target.
+
+      **Frost's Chill (Frost Giant).** When you hit a target with an attack roll and deal damage to it, you can also deal 1d6 Cold damage to that target and reduce its Speed by 10 feet until the start of your next turn.
+
+      **Hill's Tumble (Hill Giant).** When you hit a Large or smaller creature with an attack roll and deal damage to it, you can give that target the Prone condition.
+
+      **Stone's Endurance (Stone Giant).** When you take damage, you can take a Reaction to roll 1d12. Add your Constitution modifier to the number rolled and reduce the damage by that total.
+
+      **Storm's Thunder (Storm Giant).** When you take damage from a creature within 60 feet of you, you can take a Reaction to deal 1d8 Thunder damage to that creature.
+
+      _Large Form._ Starting at character level 5, you can change your size to Large as a Bonus Action if you're in a big enough space. This transformation lasts for 10 minutes or until you end it (no action required). For that duration, you have Advantage on Strength checks, and your Speed increases by 10 feet. Once you use this trait, you can't use it again until you finish a Long Rest.
+
+      _Powerful Build._ You have Advantage on any ability check you make to end the Grappled condition. You also count as one size larger when determining your carrying capacity.
+
+      #### Halfling
+
+      **Creature Type:** Humanoid
+      **Size:** Small (about 2–3 feet tall)
+      **Speed:** 30 feet
+
+      As a Halfling, you have these special traits.
+
+      _Brave._ You have Advantage on saving throws you make to avoid or end the Frightened condition.
+
+      _Halfling Nimbleness._ You can move through the space of any creature that is a size larger than you, but you can't stop in the same space.
+
+      _Luck._ When you roll a 1 on the d20 of a D20 Test, you can reroll the die, and you must use the new roll.
+
+      _Naturally Stealthy._ You can take the Hide action even when you are obscured only by a creature that is at least one size larger than you.
+
+      #### Human
+
+      **Creature Type:** Humanoid
+      **Size:** Medium (about 4–7 feet tall) or Small (about 2–4 feet tall), chosen when you select this species
+      **Speed:** 30 feet
+
+      As a Human, you have these special traits.
+
+      _Resourceful._ You gain Heroic Inspiration whenever you finish a Long Rest.
+
+      _Skillful._ You gain proficiency in one skill of your choice.
+
+      _Versatile._ You gain an Origin feat of your choice (see "Feats"). Skilled is recommended.
+
+      #### Orc
+
+      **Creature Type:** Humanoid
+      **Size:** Medium (about 6–7 feet tall)
+      **Speed:** 30 feet
+
+      As an Orc, you have these special traits.
+
+      _Adrenaline Rush._ You can take the Dash action as a Bonus Action. When you do so, you gain a number of Temporary Hit Points equal to your Proficiency Bonus.
+
+      You can use this trait a number of times equal to your Proficiency Bonus, and you regain all expended uses when you finish a Short or Long Rest.
+
+      _Darkvision._ You have Darkvision with a range of 120 feet.
+
+      _Relentless Endurance._ When you are reduced to 0 Hit Points but not killed outright, you can drop to 1 Hit Point instead. Once you use this trait, you can't do so again until you finish a Long Rest.
+
+      #### Tiefling
+
+      **Creature Type:** Humanoid
+      **Size:** Medium (about 4–7 feet tall) or Small (about 3–4 feet tall), chosen when you select this species
+      **Speed:** 30 feet
+
+      As a Tiefling, you have the following special traits.
+
+      _Darkvision._ You have Darkvision with a range of 60 feet.
+
+      _Fiendish Legacy._ You are the recipient of a legacy that grants you supernatural abilities. Choose a legacy from the Fiendish Legacies table. You gain the level 1 benefit of the chosen legacy.
+
+      When you reach character levels 3 and 5, you learn a higher-level spell, as shown on the table. You always have that spell prepared. You can cast it once without a spell slot, and you regain the ability to cast it in that way when you finish a Long Rest. You can also cast the spell using any spell slots you have of the appropriate level.
+
+      Intelligence, Wisdom, or Charisma is your spellcasting ability for the spells you cast with this trait (choose the ability when you select the legacy).
+
+      **Fiendish Legacies**
+
+      | Legacy | Level 1 | Level 3 | Level 5 |
+      | --- | --- | --- | --- |
+      | Abyssal | You have Resistance to Poison damage. You also know the Poison Spray cantrip. | Ray of Sickness | Hold Person |
+      | Chthonic | You have Resistance to Necrotic damage. You also know the Chill Touch cantrip. | False Life | Ray of Enfeeblement |
+      | Infernal | You have Resistance to Fire damage. You also know the Fire Bolt cantrip. | Hellish Rebuke | Darkness |
+
+      _Otherworldly Presence._ You know the _Thaumaturgy_ cantrip. When you cast it with this trait, the spell uses the same spellcasting ability you use for your Fiendish Legacy trait.

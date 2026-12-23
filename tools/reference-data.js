@@ -6,6 +6,7 @@ const { CONTENT_DIR, createSchemaValidators, readYamlFile, schemaErrors } = requ
 const { ContentError } = require("./content/errors");
 const { writeDataScript } = require("./content/output");
 const { loadCoreRules } = require("./core-rules");
+const { writeReferenceBook } = require("./reference-book");
 
 const files = {
   actions: "rules/actions.yaml",
@@ -97,12 +98,32 @@ function loadReferenceData({ reload = false } = {}) {
   return cached;
 }
 
+// 查閱索引僅取公開的英文名稱。職業的完整譯文及原文仍由原查閱視窗按需載入。
+function classReferenceNames(classes) {
+  const names = {};
+  for (const [classId, rules] of classes) {
+    for (const owner of [rules, ...rules.subclasses]) {
+      if (!owner.srd) continue;
+      if (owner !== rules) names[`subclass:${classId}:${owner.id}`] = owner.srd.titleEn.replace(/^.*?Subclass: /, "");
+      for (const feature of owner.features) {
+        if (!feature.name) continue;
+        const source = owner.srd.features.find(row => row.name === `${feature.name} ${row.nameEn}`);
+        if (source) names[`class-feature:${classId}:${feature.id}`] = source.nameEn;
+      }
+    }
+  }
+  return names;
+}
+
 function writeReferenceData(classes, options) {
   const { labels, ...data } = loadReferenceData();
   for (const key of Object.keys(data.ritual.opening)) {
     if (!classes.has(key)) throw new ContentError(`class-ritual.yaml：開場句的職業不存在「${key}」`);
   }
-  return writeDataScript(ROOT, "reference-data.generated.js", "ReferenceData", data, options);
+  const { file, changed } = writeReferenceBook();
+  data.bookFile = file;
+  data.classReferenceNames = classReferenceNames(classes);
+  return changed.concat(writeDataScript(ROOT, "reference-data.generated.js", "ReferenceData", data, options));
 }
 
 module.exports = { loadReferenceData, writeReferenceData };

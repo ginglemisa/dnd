@@ -1,0 +1,525 @@
+id: feats
+entries:
+  - id: feat-descriptions
+    name: 專長說明
+    nameEn: Feat Descriptions
+    site: |-
+      專長分為起源、通用、戰鬥風格和傳奇恩惠四類。各類依英文名稱排序。
+
+      ### 專長的組成
+
+      專長名稱後列出以下資訊。
+
+      _類別。_ 若規則指定類別（如起源），只能選名稱下方標示該類別的專長。未指定時，任何類別都可選。
+
+      _先決條件。_ 除非特性允許略過，否則必須符合所有先決條件。若指定職業，你在該職業須至少有 1 級。
+
+      _好處。_ 選取專長就獲得列在先決條件後的好處。
+
+      _可重複。_ 每項專長只能選一次，除非「可重複」小節另有規定。
+
+      ### 起源專長
+
+      #### 警覺
+
+      _起源專長_
+
+      _先攻熟練。_ 擲先攻時，可加上你的熟練加值。
+
+      _先攻互換。_ 擲完先攻後，可立即與同場戰鬥中一名自願的盟友互換先攻。任一方處於失能狀態時都不能互換。
+
+      #### 魔法學徒
+
+      _起源專長_
+
+      _兩個戲法。_ 從牧師、德魯伊和法師的法術清單中任選一份，再從這份清單中挑選並學會兩個戲法。選取專長時，從智力、感知、魅力中選一項作為此專長的施法屬性。
+
+      _1 環法術。_ 從同一份清單再選一個 1 環法術。你總是準備好該法術，可免法術位施放一次，完成長休恢復。你也能用任何法術位施放。
+
+      _升級更換。_ 每次升級，可將此專長選取的一個法術換成同份清單上的另一個同環階法術。
+
+      _可重複。_ 可多次選取，每次須選不同的法術清單。
+
+      #### 兇蠻打手
+
+      _起源專長_
+
+      訓練讓你的攻擊格外致命。**每回合一次**，用武器命中目標時，可將武器的傷害骰擲兩次，任選一次的結果對目標造成傷害。
+
+      #### 熟習
+
+      _起源專長_
+
+      從技能與工具中任意搭配，共選三項獲得熟練。
+
+      _可重複。_ 可多次選取。
+
+      ### 通用專長
+
+      #### 屬性值提升
+
+      _通用專長（先決條件為 4 級以上）_
+
+      自選一項屬性值提高 2，或兩項屬性值各提高 1。任何一項都不能因此超過 20。
+
+      _可重複。_ 可多次選取。
+
+      #### 擒抱者
+
+      _通用專長（先決條件為 4 級以上，且力量或敏捷為 13 以上）_
+
+      _屬性提升。_ 將你的力量值或敏捷值提高 1，最高為 20。
+
+      _重拳擒抱。_ 在自己的回合，以攻擊動作中的徒手打擊命中生物時，可同時選擇傷害與擒抱。每回合限一次。
+
+      _攻擊優勢。_ 對你擒抱的生物進行攻擊檢定時具有優勢。
+
+      _迅捷摔技。_ 移動你擒抱的生物時，若牠的體型不大於你，就無需額外花費移動力。
+
+      ### 戰鬥風格專長
+
+      #### 箭術
+
+      _戰鬥風格專長（先決條件為戰鬥風格特性）_
+
+      你使用遠程武器進行的攻擊檢定獲得 +2 加值。
+
+      #### 防禦
+
+      _戰鬥風格專長（先決條件為戰鬥風格特性）_
+
+      穿著輕甲、中甲或重甲時，你的護甲等級獲得 +1 加值。
+
+      #### 巨武器戰鬥
+
+      _戰鬥風格專長（先決條件為戰鬥風格特性）_
+
+      用雙手持握具有**雙手或兩用**屬性的近戰武器攻擊時，該次攻擊的傷害擲骰中，任何傷害骰擲出的 1 或 2 都可視為 3。
+
+      #### 雙武器戰鬥
+
+      _戰鬥風格專長（先決條件為戰鬥風格特性）_
+
+      因使用輕型屬性武器而額外進行一次攻擊時，若這次攻擊的傷害尚未計入屬性調整值，就可加上你的屬性調整值。
+
+      ### 傳奇恩惠專長
+
+      #### 戰鬥造詣恩惠
+
+      _傳奇恩惠專長（先決條件為 19 級以上）_
+
+      _屬性提升。_ 自選一項屬性值提高 1，最高 30。
+
+      _無雙瞄準。_ 攻擊檢定未命中時，可改為命中。用過後須等到你的下個回合開始才能再用。
+
+      #### 次元旅行恩惠
+
+      _傳奇恩惠專長（先決條件為 19 級以上）_
+
+      _屬性提升。_ 自選一項屬性值提高 1，最高 30。
+
+      _閃現步。_ 執行攻擊動作或魔法動作後，可立即傳送到 30 呎內你看得見且未被占據的空間。
+
+      #### 命運恩惠
+
+      _傳奇恩惠專長（先決條件為 19 級以上）_
+
+      _屬性提升。_ 自選一項屬性值提高 1，最高 30。
+
+      _改善命運。_ 你或距離你 60 呎內的另一個生物在 D20 檢定成功或失敗時，你可擲 2d4，將總和加到該次 d20 的結果上或從中扣除。須擲先攻、完成短休或完成長休才能再用。
+
+      #### 勢不可擋恩惠
+
+      _傳奇恩惠專長（先決條件為 19 級以上）_
+
+      _屬性提升。_ 將你的力量值或敏捷值提高 1，最高為 30。
+
+      _突破防禦。_ 你造成的鈍擊、穿刺與揮砍傷害一律無視抗性。
+
+      _壓倒性打擊。_ 攻擊檢定的 d20 擲出 20 時，可對目標造成額外傷害，等於此專長提高的那項**屬性值**。傷害類型與這次攻擊相同。
+
+      #### 法術回憶恩惠
+
+      _傳奇恩惠專長（先決條件為 19 級以上，且具有施法特性）_
+
+      _屬性提升。_ 將你的智力值、感知值或魅力值提高 1，最高為 30。
+
+      _免費施法。_ 每次用 1–4 環法術位施法時，擲 1d4。若結果等於法術位環階，就不消耗該法術位。
+
+      #### 暗夜精魂恩惠
+
+      _傳奇恩惠專長（先決條件為 19 級以上）_
+
+      _屬性提升。_ 自選一項屬性值提高 1，最高 30。
+
+      _融入陰影。_ 在微光或黑暗中，可用一個附贈動作讓自己陷入隱形狀態。你執行動作、附贈動作或反應動作後，隱形狀態立即結束。
+
+      _陰影形體。_ 在微光或黑暗中，你對心靈與光耀以外的所有傷害具有抗性。
+
+      #### 真實視覺恩惠
+
+      _傳奇恩惠專長（先決條件為 19 級以上）_
+
+      _屬性提升。_ 自選一項屬性值提高 1，最高 30。
+
+      _真實視覺。_ 你具有範圍 60 呎的真實視覺。
+    srd: |-
+      以下專長依類別分為起源、通用、戰鬥風格和傳奇恩惠，各類別內按英文字母順序排列。
+
+      ### 專長的組成
+
+      每項專長的說明都會在專長名稱之後列出以下幾個部分。
+
+      _類別。_ 每項專長都會註明所屬類別。如果規則指示你從特定類別（例如起源類別）中選擇一項專長，該類別就必須列在專長名稱下方。如果規則指示你選擇一項專長而未指定類別，你可以從任何類別中選擇。
+
+      _先決條件。_ 要選取一項專長，你必須符合其說明列出的所有先決條件，除非某項特性允許你在未符合先決條件時選取該專長。如果先決條件包含某個職業，你必須在該職業至少有 1 級，才能選取該專長。
+
+      _好處。_ 專長的好處詳列在所有先決條件之後。如果你擁有一項專長，就能獲得它的好處。
+
+      _可重複。_ 除非專長說明中的「可重複」小節另有規定，否則每項專長只能選取一次。
+
+      ### 起源專長
+
+      #### 警覺
+
+      _起源專長_
+
+      你獲得下列好處。
+
+      _先攻熟練。_ 你擲先攻時，可以將熟練加值加到擲骰結果上。
+
+      _先攻互換。_ 你擲完先攻後，可以立即與同一場戰鬥中一名自願的盟友互換先攻。如果你或該盟友處於失能狀態，就不能這樣互換。
+
+      #### 魔法學徒
+
+      _起源專長_
+
+      你獲得下列好處。
+
+      _兩個戲法。_ 從牧師、德魯伊或法師的法術清單中選擇一份，再從中自選兩個戲法學會。此專長所賦予法術的施法屬性為智力、感知或魅力（選取此專長時決定）。
+
+      _1 環法術。_ 從你為此專長選取戲法的同一份法術清單中，再選一個 1 環法術。你總是準備著該法術。你可以不消耗法術位施放該法術一次，完成長休後便恢復以此方式施放的能力。你也可以使用自己擁有的任何法術位施放該法術。
+
+      _升級更換。_ 每次提升等級時，都可以將你為此專長選擇的一個法術，換成所選法術清單中另一個相同環階的法術。
+
+      _可重複。_ 你可以多次選取此專長，但每次都必須選擇不同的法術清單。
+
+      #### 兇蠻打手
+
+      _起源專長_
+
+      經過訓練，你的攻擊特別具有殺傷力。每回合一次，當你用武器命中目標時，可以將武器的傷害骰擲兩次，並選用其中一次的結果對目標造成傷害。
+
+      #### 熟習
+
+      _起源專長_
+
+      從技能與工具中任選三項並獲得熟練。技能和工具可以任意組合。
+
+      _可重複。_ 你可以多次選取此專長。
+
+      ### 通用專長
+
+      #### 屬性值提升
+
+      _通用專長（先決條件為 4 級以上）_
+
+      將你自選的一項屬性值提高 2，或將你自選的兩項屬性值各提高 1。以此專長提高的屬性值不能超過 20。
+
+      _可重複。_ 你可以多次選取此專長。
+
+      #### 擒抱者
+
+      _通用專長（先決條件為 4 級以上，且力量或敏捷為 13 以上）_
+
+      你獲得下列好處。
+
+      _屬性提升。_ 將你的力量值或敏捷值提高 1，最高為 20。
+
+      _重拳擒抱。_ 在自己的回合中，當你以攻擊動作中的一次徒手打擊命中生物時，可以同時使用傷害和擒抱兩個選項。每回合只能使用這項好處一次。
+
+      _攻擊優勢。_ 你對被你擒抱的生物進行攻擊檢定時具有優勢。
+
+      _迅捷摔技。_ 如果被你擒抱的生物體型與你相同或比你小，移動該生物時無需額外花費移動力。
+
+      ### 戰鬥風格專長
+
+      #### 箭術
+
+      _戰鬥風格專長（先決條件為戰鬥風格特性）_
+
+      你使用遠程武器進行的攻擊檢定獲得 +2 加值。
+
+      #### 防禦
+
+      _戰鬥風格專長（先決條件為戰鬥風格特性）_
+
+      穿著輕甲、中甲或重甲時，你的護甲等級獲得 +1 加值。
+
+      #### 巨武器戰鬥
+
+      _戰鬥風格專長（先決條件為戰鬥風格特性）_
+
+      若你雙手持握近戰武器進行攻擊，在為該次攻擊進行傷害擲骰時，可以將任一顆傷害骰擲出的 1 或 2 視為 3。該武器必須具有雙手或兩用屬性，才能獲得這項好處。
+
+      #### 雙武器戰鬥
+
+      _戰鬥風格專長（先決條件為戰鬥風格特性）_
+
+      當你因使用具有輕型屬性的武器而額外進行一次攻擊時，如果該次攻擊的傷害還沒有加上你的屬性調整值，你可以將其加到傷害上。
+
+      ### 傳奇恩惠專長
+
+      #### 戰鬥造詣恩惠
+
+      _傳奇恩惠專長（先決條件為 19 級以上）_
+
+      你獲得下列好處。
+
+      _屬性提升。_ 將你自選的一項屬性值提高 1，最高為 30。
+
+      _無雙瞄準。_ 當你的攻擊檢定未命中時，你可以改為命中。使用這項好處後，必須等到你的下個回合開始才能再次使用。
+
+      #### 次元旅行恩惠
+
+      _傳奇恩惠專長（先決條件為 19 級以上）_
+
+      你獲得下列好處。
+
+      _屬性提升。_ 將你自選的一項屬性值提高 1，最高為 30。
+
+      _閃現步。_ 在你執行攻擊動作或魔法動作後，可以立即傳送至多 30 呎，到達一個你能看見且未被占據的空間。
+
+      #### 命運恩惠
+
+      _傳奇恩惠專長（先決條件為 19 級以上）_
+
+      你獲得下列好處。
+
+      _屬性提升。_ 將你自選的一項屬性值提高 1，最高為 30。
+
+      _改善命運。_ 當你或距離你 60 呎內的另一個生物在 D20 檢定中成功或失敗時，你可以擲 2d4，並將擲出的總和作為加值或減值，套用到該次 d20 的擲骰結果上。使用這項好處後，你必須擲先攻或完成短休或長休，才能再次使用。
+
+      #### 勢不可擋恩惠
+
+      _傳奇恩惠專長（先決條件為 19 級以上）_
+
+      你獲得下列好處。
+
+      _屬性提升。_ 將你的力量值或敏捷值提高 1，最高為 30。
+
+      _突破防禦。_ 你造成的鈍擊、穿刺與揮砍傷害一律無視抗性。
+
+      _壓倒性打擊。_ 當你進行攻擊檢定，且 d20 擲出 20 時，可以對目標造成額外傷害，數值等於此專長提高的那項屬性值。額外傷害的類型與該次攻擊的傷害類型相同。
+
+      #### 法術回憶恩惠
+
+      _傳奇恩惠專長（先決條件為 19 級以上，且具有施法特性）_
+
+      你獲得下列好處。
+
+      _屬性提升。_ 將你的智力值、感知值或魅力值提高 1，最高為 30。
+
+      _免費施法。_ 每當你使用 1–4 環法術位施放法術時，擲 1d4。如果擲出的數字與法術位環階相同，就不消耗該法術位。
+
+      #### 暗夜精魂恩惠
+
+      _傳奇恩惠專長（先決條件為 19 級以上）_
+
+      你獲得下列好處。
+
+      _屬性提升。_ 將你自選的一項屬性值提高 1，最高為 30。
+
+      _融入陰影。_ 身處微光光照或黑暗中時，你可以用一個附贈動作讓自己陷入隱形狀態。你執行動作、附贈動作或反應動作後，身上的隱形狀態立即結束。
+
+      _陰影形體。_ 身處微光光照或黑暗中時，你對心靈與光耀以外的所有傷害具有抗性。
+
+      #### 真實視覺恩惠
+
+      _傳奇恩惠專長（先決條件為 19 級以上）_
+
+      你獲得下列好處。
+
+      _屬性提升。_ 將你自選的一項屬性值提高 1，最高為 30。
+
+      _真實視覺。_ 你具有範圍 60 呎的真實視覺。
+    en: |-
+      The feats that follow are organized by category—Origin, General, Fighting Style, or Epic Boon—and alphabetized in each category.
+
+      ### Parts of a Feat
+
+      The description of a feat contains the following parts, which are presented after the feat's name.
+
+      _Category._ A feat is a member of a category, which is noted in the feat. If you're instructed to choose a feat from a specific category, such as the Origin category, that category must appear under the feat's name. If you're instructed to choose a feat and no category is specified, you can choose from any category.
+
+      _Prerequisite._ To take a feat, you must meet any prerequisite in its description unless a feature allows you to take the feat without the prerequisite. If a prerequisite includes a class, you must have at least 1 level in that class to take the feat.
+
+      _Benefit._ The benefits of a feat are detailed after any prerequisites are listed. If you have a feat, you gain its benefits.
+
+      _Repeatable._ A feat can be taken only once unless its description states otherwise in a "Repeatable" subsection.
+
+      ### Origin Feats
+
+      #### Alert
+
+      _Origin Feat_
+
+      You gain the following benefits.
+
+      _Initiative Proficiency._ When you roll Initiative, you can add your Proficiency Bonus to the roll.
+
+      _Initiative Swap._ Immediately after you roll Initiative, you can swap your Initiative with the Initiative of one willing ally in the same combat. You can't make this swap if you or the ally has the Incapacitated condition.
+
+      #### Magic Initiate
+
+      _Origin Feat_
+
+      You gain the following benefits.
+
+      _Two Cantrips._ You learn two cantrips of your choice from the Cleric, Druid, or Wizard spell list. Intelligence, Wisdom, or Charisma is your spellcasting ability for this feat's spells (choose when you select this feat).
+
+      _Level 1 Spell._ Choose a level 1 spell from the same list you selected for this feat's cantrips. You always have that spell prepared. You can cast it once without a spell slot, and you regain the ability to cast it in that way when you finish a Long Rest. You can also cast the spell using any spell slots you have.
+
+      _Spell Change._ Whenever you gain a new level, you can replace one of the spells you chose for this feat with a different spell of the same level from the chosen spell list.
+
+      _Repeatable._ You can take this feat more than once, but you must choose a different spell list each time.
+
+      #### Savage Attacker
+
+      _Origin Feat_
+
+      You've trained to deal particularly damaging strikes. Once per turn when you hit a target with a weapon, you can roll the weapon's damage dice twice and use either roll against the target.
+
+      #### Skilled
+
+      _Origin Feat_
+
+      You gain proficiency in any combination of three skills or tools of your choice.
+
+      _Repeatable._ You can take this feat more than once.
+
+      ### General Feats
+
+      #### Ability Score Improvement
+
+      _General Feat (Prerequisite: Level 4+)_
+
+      Increase one ability score of your choice by 2, or increase two ability scores of your choice by 1. This feat can't increase an ability score above 20.
+
+      _Repeatable._ You can take this feat more than once.
+
+      #### Grappler
+
+      _General Feat (Prerequisite: Level 4+, Strength or Dexterity 13+)_
+
+      You gain the following benefits.
+
+      _Ability Score Increase._ Increase your Strength or Dexterity score by 1, to a maximum of 20.
+
+      _Punch and Grab._ When you hit a creature with an Unarmed Strike as part of the Attack action on your turn, you can use both the Damage and the Grapple option. You can use this benefit only once per turn.
+
+      _Attack Advantage._ You have Advantage on attack rolls against a creature Grappled by you.
+
+      _Fast Wrestler._ You don't have to spend extra movement to move a creature Grappled by you if the creature is your size or smaller.
+
+      ### Fighting Style Feats
+
+      #### Archery
+
+      _Fighting Style Feat (Prerequisite: Fighting Style Feature)_
+
+      You gain a +2 bonus to attack rolls you make with Ranged weapons.
+
+      #### Defense
+
+      _Fighting Style Feat (Prerequisite: Fighting Style Feature)_
+
+      While you're wearing Light, Medium, or Heavy armor, you gain a +1 bonus to Armor Class.
+
+      #### Great Weapon Fighting
+
+      _Fighting Style Feat (Prerequisite: Fighting Style Feature)_
+
+      When you roll damage for an attack you make with a Melee weapon that you are holding with two hands, you can treat any 1 or 2 on a damage die as a 3. The weapon must have the Two-Handed or Versatile property to gain this benefit.
+
+      #### Two-Weapon Fighting
+
+      _Fighting Style Feat (Prerequisite: Fighting Style Feature)_
+
+      When you make an extra attack as a result of using a weapon that has the Light property, you can add your ability modifier to the damage of that attack if you aren't already adding it to the damage.
+
+      ### Epic Boon Feats
+
+      #### Boon of Combat Prowess
+
+      _Epic Boon Feat (Prerequisite: Level 19+)_
+
+      You gain the following benefits.
+
+      _Ability Score Increase._ Increase one ability score of your choice by 1, to a maximum of 30.
+
+      _Peerless Aim._ When you miss with an attack roll, you can hit instead. Once you use this benefit, you can't use it again until the start of your next turn.
+
+      #### Boon of Dimensional Travel
+
+      _Epic Boon Feat (Prerequisite: Level 19+)_
+
+      You gain the following benefits.
+
+      _Ability Score Increase._ Increase one ability score of your choice by 1, to a maximum of 30.
+
+      _Blink Steps._ Immediately after you take the Attack action or the Magic action, you can teleport up to 30 feet to an unoccupied space you can see.
+
+      #### Boon of Fate
+
+      _Epic Boon Feat (Prerequisite: Level 19+)_
+
+      You gain the following benefits.
+
+      _Ability Score Increase._ Increase one ability score of your choice by 1, to a maximum of 30.
+
+      _Improve Fate._ When you or another creature within 60 feet of you succeeds on or fails a D20 Test, you can roll 2d4 and apply the total rolled as a bonus or penalty to the d20 roll. Once you use this benefit, you can't use it again until you roll Initiative or finish a Short or Long Rest.
+
+      #### Boon of Irresistible Offense
+
+      _Epic Boon Feat (Prerequisite: Level 19+)_
+
+      You gain the following benefits.
+
+      _Ability Score Increase._ Increase your Strength or Dexterity score by 1, to a maximum of 30.
+
+      _Overcome Defenses._ The Bludgeoning, Piercing, and Slashing damage you deal always ignores Resistance.
+
+      _Overwhelming Strike._ When you roll a 20 on the d20 for an attack roll, you can deal extra damage to the target equal to the ability score increased by this feat. The extra damage's type is the same as the attack's type.
+
+      #### Boon of Spell Recall
+
+      _Epic Boon Feat (Prerequisite: Level 19+, Spellcasting Feature)_
+
+      You gain the following benefits.
+
+      _Ability Score Increase._ Increase your Intelligence, Wisdom, or Charisma score by 1, to a maximum of 30.
+
+      _Free Casting._ Whenever you cast a spell with a level 1–4 spell slot, roll 1d4. If the number you roll is the same as the slot's level, the slot isn't expended.
+
+      #### Boon of the Night Spirit
+
+      _Epic Boon Feat (Prerequisite: Level 19+)_
+
+      You gain the following benefits.
+
+      _Ability Score Increase._ Increase one ability score of your choice by 1, to a maximum of 30.
+
+      _Merge with Shadows._ While within Dim Light or Darkness, you can give yourself the Invisible condition as a Bonus Action. The condition ends on you immediately after you take an action, a Bonus Action, or a Reaction.
+
+      _Shadowy Form._ While within Dim Light or Darkness, you have Resistance to all damage except Psychic and Radiant.
+
+      #### Boon of Truesight
+
+      _Epic Boon Feat (Prerequisite: Level 19+)_
+
+      You gain the following benefits.
+
+      _Ability Score Increase._ Increase one ability score of your choice by 1, to a maximum of 30.
+
+      _Truesight._ You have Truesight with a range of 60 feet.

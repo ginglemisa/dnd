@@ -11,6 +11,7 @@
 | [職業](srd/classes/)與[子職](srd/subclasses/) | 對照主職特性表、能力正文和子職。新職業還牽涉預設子職、購點、快速創角及裝備。 |
 | [種族](srd/races/)、[背景](srd/backgrounds/)與[專長](srd/feats/) | 短評跟著來源。新增血統、自選戲法或其他玩家選擇時，確認舊存檔如何處理。 |
 | [共用規則](srd/rules/)與[快速創角](srd/quick-build.yaml) | 區分所有角色適用的規則、推薦配置與草稿預填值。 |
+| [查閱章節](srd/reader/)與[資料格式](schema/reference-book.schema.json) | 補足各目錄以外的 SRD 正文、規則詞彙表和遊戲工具箱。僅供閱讀，不參與角色計算。 |
 | [法術](srd/spells/)與[怪物](srd/bestiary/) | 查閱、角色取得、跑團施放或變形各有條件。 |
 | [裝備](srd/equipment/)與[魔法物品](srd/magic-items/) | 查實際物品欄品名、基本款、起始裝備和怪物攜帶品的引用。 |
 
@@ -19,6 +20,10 @@
 網站版服務創角與現場跑團，保留玩家做決定及結算所需的資訊。SRD 版供逐句對照，保留原文的限制、例外與順序。兩版可以有刻意差異，不用其中一版直接覆蓋另一版。
 
 翻譯規則用語時查 [twD20 規則翻譯術語表](../docs/RULE-GLOSSARY.md)。
+
+查閱章節以 [SRD 5.2.1](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf) 為準，英文底稿來自 `dnd-5e-srd-markdown`，跨頁表格依 PDF 校正。先依原文完整直譯，再對照校訂為 `srd`，最後整理 `site` 網站版。`en` 保留英文。三版小節須依序對應，便於從中英文搜尋跳入同一節。原有的職業、法術、物品與生物條目繼續使用各自的查閱視窗。
+
+[建置程式](../tools/reference-book.js) 只處理粗體、斜體、分段、小節標題、清單、引文和表格。連到其他條目的「另見」由 `related` 指定。`章節 ID:條目 ID` 同時是書籤識別碼，更名時須保留既有引用。
 
 公開職業與子職的 `srd` 區塊同時保存 SRD 5.2.1 繁中直譯與英文原文。職業介紹與法術列表寫在 `overviewEn`，子職標題和介紹寫在 `titleEn`、`introEn`。能力與附錄的 `nameEn`、`textEn` 跟譯文共用等級和順序。兩種文字共用延遲載入檔，只供查閱。
 

@@ -1,0 +1,1779 @@
+id: creation
+entries:
+  - id: choose-a-character-sheet
+    name: 選擇角色卡
+    nameEn: Choose a Character Sheet
+    site: 本章把記錄角色資訊的工具統稱為「角色卡」。印好的角色卡、數位角色卡或一張白紙都行。選好順手的形式，就開始創建角色吧！
+    srd: 你會在角色卡上記錄角色的主要資訊。在本章中，凡是你用來記錄角色細節的東西，無論是印好的角色卡、數位角色卡，或是一張白紙，我們都稱為「角色卡」。選擇適合你的角色卡形式，接著就開始創建角色吧！
+    en: You'll record the main details of your character on a character sheet. Throughout this chapter, we use the term "character sheet" to mean whatever you use to track your character's details, whether it's a printed character sheet, a digital character sheet, or plain paper. Choose whichever style of sheet works for you, and then embark on creating a character!
+  - id: create-your-character
+    name: 創建你的角色
+    nameEn: Create Your Character
+    site: |-
+      依下列五個步驟創建角色。
+
+      1. **選擇職業。** 每位冒險者都有職業，反映平時的工作、特殊才能與偏好的戰術。
+      2. **決定起源。** 選擇背景與種族，想想角色在冒險前過著什麼樣的生活，祖先又是誰。你也可以選擇角色所懂的語言。
+      3. **決定屬性值。** 角色在遊戲中的許多表現都取決於六種屬性。
+      4. **選擇陣營。** 用陣營概括角色的道德準則。
+      5. **填寫細節。** 依先前的選擇填完角色卡。
+
+      ### 步驟 1　選擇職業
+
+      參考「職業概覽」表，選一個職業寫在角色卡上。詳見「職業」。
+
+      **職業概覽**
+
+      | 職業 | 喜好 | 主要屬性 | 複雜度 |
+      | --- | --- | --- | --- |
+      | 野蠻人 | 戰鬥 | 力量 | 中等 |
+      | 吟遊詩人 | 表演 | 魅力 | 高 |
+      | 牧師 | 神祇 | 感知 | 中等 |
+      | 德魯伊 | 自然 | 感知 | 高 |
+      | 戰士 | 武器 | 力量或敏捷 | 低 |
+      | 武僧 | 徒手戰鬥 | 敏捷與感知 | 高 |
+      | 聖騎士 | 防禦 | 力量與魅力 | 中等 |
+      | 遊俠 | 求生 | 敏捷與感知 | 中等 |
+      | 盜賊 | 隱匿 | 敏捷 | 低 |
+      | 術士 | 威能 | 魅力 | 高 |
+      | 契術師 | 神祕學知識 | 魅力 | 高 |
+      | 法師 | 法術書 | 智力 | 中等 |
+
+      #### 寫下你的等級
+
+      記下角色等級。角色通常從 1 級開始，靠冒險累積經驗值（XP）升級。
+
+      _寫下你的 XP。_ 記下經驗值。1 級角色有 0 XP。
+
+      _從較高等級開始。_ DM 可以讓你從較高等級開始。若從 3 級或更高等級開始，也要記下所選子職。詳見「角色創建」後文的「從較高等級開始」。
+
+      #### 記錄護甲訓練
+
+      記下職業提供的護甲訓練。受過某類護甲的訓練，就能有效穿戴該類護甲，獲得防禦加值。護甲類別詳見「裝備」。
+
+      ### 步驟 2　角色起源
+
+      選一個背景、一個種族與兩種語言。
+
+      背景代表對你成長影響最深的地方與職業。結合種族與語言，想像角色早年的生活。
+
+      #### 選擇背景
+
+      從「角色起源」或 DM 額外提供的選項中選一個背景，記在角色卡上。
+
+      背景會影響步驟 3 的屬性值。若難以抉擇，可在下表查職業的主要屬性，看看哪些背景有助於提升它。
+
+      **屬性值與背景**
+
+      | 屬性 | 背景 |
+      | --- | --- |
+      | 力量 | 士兵 |
+      | 敏捷 | 士兵 |
+      | 體質 | 士兵 |
+      | 智力 | 侍僧 |
+      | 感知 | 侍僧 |
+      | 魅力 | 侍僧 |
+
+      _記錄你的專長。_ 記下背景給予的一項專長。各項專長賦予的能力詳見「專長」。
+
+      _記錄熟練。_ 記下背景給予的兩項技能熟練與一種工具熟練，再查「職業」補上職業給予的熟練。
+
+      依職業特性表填入熟練加值（見「遊戲玩法」）。1 級時為 +2，其餘相關數值在步驟 5 填寫。
+
+      #### 選擇起始裝備
+
+      背景與職業都提供起始裝備。此步驟獲得的錢幣可立即用來購買「裝備」列出的物品。
+
+      先記下所有裝備與剩餘錢幣，稍後再查閱「裝備」中的細節。
+
+      #### 選擇種族
+
+      「角色起源」介紹了龍裔、矮人、精靈、侏儒、歌利亞、半身人、人類、獸人與提夫林。選一個種族，記下種族與特質。
+
+      種族也決定體型與速度，請填入對應欄位。體型可只寫英文首字母。
+
+      #### 想像你的過去與現在
+
+      從背景與種族想像過去的經歷如何造就今天的你。試著以角色的身分回答下列問題。
+
+      - 誰把你養大的？
+      - 誰是你童年時最親密的朋友？
+      - 你成長時有寵物陪伴嗎？
+      - 你曾經墜入愛河嗎？若有，對象是誰？
+      - 你加入過公會或宗教團體之類的組織嗎？若有，你現在還是其中的一員嗎？
+      - 過去的哪些經歷激勵你如今踏上冒險之旅？
+
+      #### 選擇語言
+
+      每名玩家角色至少懂三種語言。除了通用語，再從「標準語言」表擲骰決定或自選兩種。懂一種語言就能用它溝通、閱讀與書寫。職業與其他特性也可能給予額外語言。
+
+      標準語言在這個世界廣為流傳。除通用語外，其餘標準語言都源自這個世界最具代表性的種族先民。
+
+      **標準語言**
+
+      | 1d12 | 語言 |
+      | --- | --- |
+      | — | 通用語 |
+      | 1 | 通用手語 |
+      | 2 | 龍語 |
+      | 3–4 | 矮人語 |
+      | 5–6 | 精靈語 |
+      | 7 | 巨人語 |
+      | 8 | 侏儒語 |
+      | 9 | 哥布林語 |
+      | 10–11 | 半身人語 |
+      | 12 | 獸人語 |
+
+      稀有語言有些是祕密語言，有些源自其他存在位面，在物質位面的各個世界較少流傳。部分特性能讓你學會一種稀有語言。
+
+      **稀有語言**
+
+      | 語言 | 語言 |
+      | --- | --- |
+      | 深淵語 | 原初語* |
+      | 天界語 | 木族語 |
+      | 深潛語 | 盜賊黑話 |
+      | 德魯伊語 | 地底通用語 |
+      | 煉獄語 |  |
+
+      \*原初語包含水族語、風族語、火族語與土族語四種方言。懂得不同方言的生物也能彼此溝通。
+
+      ### 步驟 3　屬性值
+
+      先產生六個數值，再分配給六種屬性。各屬性的意義見「遊戲玩法」。
+
+      #### 產生數值
+
+      選用以下三種方法之一。DM 可能偏好特定方法。
+
+      _標準數列。_ 使用 15、14、13、12、10、8。
+
+      _隨機產生。_ 擲四顆 d6，記下最高三顆的總和。再擲五次，共得六個數值。
+
+      _購點。_ 你有 27 點可依下表購買屬性值。例如，屬性值 14 會用掉 27 點中的 7 點。
+
+      **屬性值點數花費**
+
+      | 數值 | 花費 | 數值 | 花費 |
+      | --- | --- | --- | --- |
+      | 8 | 0 | 12 | 4 |
+      | 9 | 1 | 13 | 5 |
+      | 10 | 2 | 14 | 7 |
+      | 11 | 3 | 15 | 9 |
+
+      #### 分配屬性值
+
+      留意職業的主要屬性，將六個數值分配給力量、敏捷、體質、智力、感知與魅力，並填入屬性調整值。
+
+      下表建議如何分配標準數列，把最高值給職業的主要屬性。用其他方法產生數值時，也可參考這張表安排最高與最低值。
+
+      **各職業的標準數列**
+
+      | 職業 | 力量 | 敏捷 | 體質 | 智力 | 感知 | 魅力 |
+      | --- | --- | --- | --- | --- | --- | --- |
+      | 野蠻人 | 15 | 13 | 14 | 10 | 12 | 8 |
+      | 吟遊詩人 | 8 | 14 | 12 | 13 | 10 | 15 |
+      | 牧師 | 14 | 8 | 13 | 10 | 15 | 12 |
+      | 德魯伊 | 8 | 12 | 14 | 13 | 15 | 10 |
+      | 戰士 | 15 | 14 | 13 | 8 | 10 | 12 |
+      | 武僧 | 12 | 15 | 13 | 10 | 14 | 8 |
+      | 聖騎士 | 15 | 10 | 13 | 8 | 12 | 14 |
+      | 遊俠 | 12 | 15 | 13 | 8 | 14 | 10 |
+      | 盜賊 | 12 | 15 | 13 | 14 | 10 | 8 |
+      | 術士 | 10 | 13 | 14 | 8 | 12 | 15 |
+      | 契術師 | 8 | 14 | 13 | 12 | 10 | 15 |
+      | 法師 | 8 | 12 | 13 | 15 | 14 | 10 |
+
+      #### 調整屬性值
+
+      從背景列出的三種屬性中，選一項提高 2、另一項提高 1，或三項各提高 1。任何一項都不能因此超過 20。
+
+      你可以優先提高職業的主要屬性，也可以補強較低的數值。
+
+      #### 決定屬性調整值
+
+      查下表，將調整值寫在對應的屬性值旁。
+
+      **屬性值與調整值**
+
+      | 屬性值 | 調整值 | 屬性值 | 調整值 |
+      | --- | --- | --- | --- |
+      | 3 | −4 | 12–13 | +1 |
+      | 4–5 | −3 | 14–15 | +2 |
+      | 6–7 | −2 | 16–17 | +3 |
+      | 8–9 | −1 | 18–19 | +4 |
+      | 10–11 | +0 | 20 | +5 |
+
+      ### 步驟 4　陣營
+
+      從下列陣營中選一個記在角色卡上。
+
+      遊戲假定玩家角色不屬於邪惡陣營。創建邪惡角色前，請先與 DM 確認。
+
+      #### 九種陣營
+
+      陣營概括生物的倫理觀與理想，結合道德立場（善良、邪惡或中立）及對秩序的態度（守序、混亂或中立）。
+
+      以下是各陣營的典型行為，個別生物可能有所不同。
+
+      _守序善良（LG）。_ 努力按社會期望做正確的事，例如毫不猶豫地對抗不公、保護無辜的人。
+
+      _中立善良（NG）。_ 盡力而為，遵循規則卻不受其束縛，例如依他人需求伸出援手的善心人士。
+
+      _混亂善良（CG）。_ 憑良心行事，不太在意他人的期望，例如伏擊殘暴男爵的稅吏、用搶來的錢幫助窮人的反抗者。
+
+      _守序中立（LN）。_ 遵循法律、傳統或個人準則，例如嚴守生活紀律，既不為他人的求助所動，也不受邪惡誘惑的人。
+
+      _中立（N）。_ 傾向避開道德問題，不選邊站，只做當下看來最好的事，例如厭倦道德辯論的人。
+
+      > **無陣營生物**
+      >
+      > 大多數缺乏理性思考能力的生物沒有陣營，稱為無陣營。例如，鯊魚是兇猛的掠食者，卻稱不上邪惡，牠們屬於無陣營生物。
+
+      _混亂中立（CN）。_ 隨興行事，將個人自由看得比什麼都重要，例如四處流浪、靠機靈過活的無賴。
+
+      _守序邪惡（LE）。_ 在傳統、忠誠或秩序的準則內，有條不紊地奪取所求，例如一邊剝削百姓、一邊謀取權力的貴族。
+
+      _中立邪惡（NE）。_ 追求自身欲望時，絲毫不在意造成的傷害，例如隨心所欲搶劫殺人的罪犯。
+
+      _混亂邪惡（CE）。_ 受仇恨或嗜血欲驅使，任意施暴，例如圖謀復仇與大肆破壞的惡徒。
+
+      ### 步驟 5　創建角色的細節
+
+      現在請填完角色卡的其餘部分。
+
+      #### 記錄職業特性
+
+      查看「職業」的特性表，記下你的 1 級特性。逐一閱讀特性說明，完成其中的選擇。
+
+      #### 填入數值
+
+      請在角色卡上記錄下列數值。
+
+      _豁免。_ 熟練的豁免填入對應的屬性調整值 + 熟練加值。不熟練的豁免也可記下對應的屬性調整值。
+
+      _技能。_ 熟練的技能填入對應的屬性調整值 + 熟練加值。不熟練的技能也可記下對應的屬性調整值。
+
+      _被動察覺。_ 反映你未主動搜尋時對周遭環境的覺察能力。DM 有時會直接用它判斷你是否注意到某事，無須進行感知（察覺）檢定。
+
+      被動察覺 = 10 + 感知（察覺）檢定調整值
+
+      計入所有適用於感知（察覺）檢定的調整值。例如，感知值 15 且熟練察覺時，被動察覺為 14（10 + 感知調整值 2 + 熟練加值 2）。
+
+      _生命值。_ 1 級時，依職業與體質調整值計算生命值上限，見「各職業 1 級生命值」表。
+
+      **各職業 1 級生命值**
+
+      | 職業 | 生命值上限 |
+      | --- | --- |
+      | 野蠻人 | 12 + 體質調整值 |
+      | 戰士、聖騎士或遊俠 | 10 + 體質調整值 |
+      | 吟遊詩人、牧師、德魯伊、武僧、盜賊或契術師 | 8 + 體質調整值 |
+      | 術士或法師 | 6 + 體質調整值 |
+
+      受傷時在角色卡上更新目前生命值。另有欄位可記錄臨時生命值與死亡豁免。
+
+      _生命骰。_ 按職業說明記下生命值骰（簡稱生命骰）的骰種。1 級時有 1 顆生命骰。短休時可花費生命骰恢復生命值，並在角色卡上記下已花費的顆數。
+
+      _先攻。_ 填入敏捷調整值。
+
+      _護甲等級。_ 未穿甲也未持盾時，基礎護甲等級（AC）為 10 + 敏捷調整值。若起始裝備有護甲、盾牌或兩者兼備，依「裝備」計算 AC。職業特性可能提供其他算法。
+
+      _攻擊。_ 在「武器與傷害戲法」欄記下起始武器。使用熟練武器時，除非武器屬性另有說明，攻擊檢定加值如下。
+
+      - 近戰攻擊加值 = 力量調整值 + 熟練加值
+      - 遠程攻擊加值 = 敏捷調整值 + 熟練加值
+
+      在「裝備」查閱武器傷害與屬性。武器的傷害擲骰要加上該次攻擊檢定所用的屬性調整值。
+
+      _施法。_ 依下列公式記下法術豁免 DC 與法術攻擊加值。
+
+      **法術豁免 DC** = 8 + 施法屬性調整值 + 熟練加值
+
+      **法術攻擊加值** = 施法屬性調整值 + 熟練加值
+
+      每個法術的施法屬性調整值，依賦予你該法術的特性而定。
+
+      _法術位、戲法與已準備法術。_ 若職業給予施法或契約魔法特性，查職業特性表確認可用法術位、已知戲法與可準備法術的數量。選好戲法與已準備法術，連同法術位數量記在角色卡上。
+    srd: |-
+      以下是創建角色的步驟，後文會逐步詳述。
+
+      1. **選擇職業。** 每位冒險者都有職業。職業概括描述角色平時從事的工作、特殊才能與偏好的戰術。
+      2. **決定起源。** 角色的起源包含背景與種族兩項要素。在踏上冒險生涯之前，角色是如何度過那些歲月的？角色的祖先是誰？你也可以選擇角色所懂的語言。
+      3. **決定屬性值。** 你的角色在遊戲中做的許多事，取決於角色的六種屬性。
+      4. **選擇陣營。** 陣營是對角色道德準則的簡要描述。
+      5. **填寫細節。** 依據你做出的選擇，填完角色卡上其餘的細節。
+
+      ### 步驟 1　選擇職業
+
+      選擇一個職業，寫在角色卡上。「職業概覽」表簡介了各個職業，詳細說明見「職業」。
+
+      **職業概覽**
+
+      | 職業 | 喜好 | 主要屬性 | 複雜度 |
+      | --- | --- | --- | --- |
+      | 野蠻人 | 戰鬥 | 力量 | 中等 |
+      | 吟遊詩人 | 表演 | 魅力 | 高 |
+      | 牧師 | 神祇 | 感知 | 中等 |
+      | 德魯伊 | 自然 | 感知 | 高 |
+      | 戰士 | 武器 | 力量或敏捷 | 低 |
+      | 武僧 | 徒手戰鬥 | 敏捷與感知 | 高 |
+      | 聖騎士 | 防禦 | 力量與魅力 | 中等 |
+      | 遊俠 | 求生 | 敏捷與感知 | 中等 |
+      | 盜賊 | 隱匿 | 敏捷 | 低 |
+      | 術士 | 威能 | 魅力 | 高 |
+      | 契術師 | 神祕學知識 | 魅力 | 高 |
+      | 法師 | 法術書 | 智力 | 中等 |
+
+      #### 寫下你的等級
+
+      把角色的等級寫在角色卡上。角色通常從 1 級開始，透過冒險獲取經驗值（XP），進而提升等級。
+
+      _寫下你的 XP。_ 也要記錄你的經驗值。1 級角色的經驗值為 0 XP。
+
+      _從較高等級開始。_ DM 可能會讓你從較高等級開始。若你從 3 級或更高等級開始，請將所選的子職寫在角色卡上。更多資訊見「角色創建」後文的「從較高等級開始」一節。
+
+      #### 記錄護甲訓練
+
+      你的職業可能會提供特定類別的護甲訓練。將你的護甲訓練記錄在角色卡上。受過某種護甲的訓練，表示你能有效穿戴該種護甲，從中獲得防禦加值。護甲類別的說明見「裝備」。
+
+      ### 步驟 2　角色起源
+
+      決定角色的起源時，要選擇一個背景、一個種族與兩種語言。
+
+      角色的背景代表對角色成長影響最深的地方與職業。當你構思角色早年的生活時，背景、種族與語言的組合能為你的想像力提供肥沃的土壤。
+
+      #### 選擇背景
+
+      選擇角色的背景，並寫在角色卡上。你可以選擇「角色起源」中詳述的任何背景，DM 也可能提供額外的背景選項。
+
+      你選擇的背景會影響步驟 3，也就是決定角色屬性值的時候。若你難以抉擇，可以在「屬性值與背景」表中找出你職業的主要屬性，看看哪些背景有助於提升這項屬性值。
+
+      **屬性值與背景**
+
+      | 屬性 | 背景 |
+      | --- | --- |
+      | 力量 | 士兵 |
+      | 敏捷 | 士兵 |
+      | 體質 | 士兵 |
+      | 智力 | 侍僧 |
+      | 感知 | 侍僧 |
+      | 魅力 | 侍僧 |
+
+      _記錄你的專長。_ 背景會給予你一項專長，賦予角色特定的能力。各項專長詳見「專長」。將專長寫在角色卡上。
+
+      _記錄熟練。_ 你的背景讓你熟練兩項技能與一種工具。將這些資訊記錄在角色卡上。
+
+      你的職業也會給予熟練。查看「職業」中的職業說明，並將各項熟練記錄在角色卡上。
+
+      職業說明中的特性表列出你的熟練加值（詳見「遊戲玩法」），1 級角色的熟練加值是 +2。將此數值記錄在角色卡上。與這些熟練相關的其他數值將在步驟 5 填寫。
+
+      #### 選擇起始裝備
+
+      你的背景與職業都會提供起始裝備。這個步驟中獲得的任何錢幣，都可以立即用來購買「裝備」中列出的裝備。
+
+      將選好的裝備記錄在角色卡上。裝備的說明見「裝備」，但你現在可以先將它們全部寫下來，稍後再到「裝備」查閱細節。記下你購買裝備後剩餘的錢幣。
+
+      #### 選擇種族
+
+      為角色選擇一個種族。「角色起源」中詳細介紹了龍裔、矮人、精靈、侏儒、歌利亞、半身人、人類、獸人與提夫林。選好種族後，將它寫在角色卡上，然後記錄該種族的特質。
+
+      角色的體型與速度由種族決定，也請將它們記錄在角色卡上的相應位置（體型可以只寫英文名稱的第一個字母）。
+
+      #### 想像你的過去與現在
+
+      從角色的背景與種族汲取靈感，想像角色的過去。那段過去造就了今天的角色。帶著這些想像，試著以角色的身分回答下列問題。
+
+      - 誰把你養大的？
+      - 誰是你童年時最親密的朋友？
+      - 你成長時有寵物陪伴嗎？
+      - 你曾經墜入愛河嗎？若有，對象是誰？
+      - 你加入過公會或宗教團體之類的組織嗎？若有，你現在還是其中的一員嗎？
+      - 過去的哪些經歷激勵你如今踏上冒險之旅？
+
+      #### 選擇語言
+
+      你的角色至少懂得三種語言，包括通用語，以及從「標準語言」表中擲骰決定或自行選擇的兩種語言。懂得一種語言，代表角色能用它溝通、閱讀與書寫。你的職業與其他特性也可能賦予你額外的語言。
+
+      「標準語言」表列出在這個世界設定中廣泛使用的語言。每名玩家角色都懂通用語。其餘標準語言最早由這個世界中最具代表性的種族先民使用，後來廣為流傳。
+
+      **標準語言**
+
+      | 1d12 | 語言 |
+      | --- | --- |
+      | — | 通用語 |
+      | 1 | 通用手語 |
+      | 2 | 龍語 |
+      | 3–4 | 矮人語 |
+      | 5–6 | 精靈語 |
+      | 7 | 巨人語 |
+      | 8 | 侏儒語 |
+      | 9 | 哥布林語 |
+      | 10–11 | 半身人語 |
+      | 12 | 獸人語 |
+
+      「稀有語言」表列出的語言，有些是祕密語言，有些源自其他存在位面，因此在物質位面的各個世界中較少流傳。部分特性能讓角色學會一種稀有語言。
+
+      **稀有語言**
+
+      | 語言 | 語言 |
+      | --- | --- |
+      | 深淵語 | 原初語* |
+      | 天界語 | 木族語 |
+      | 深潛語 | 盜賊黑話 |
+      | 德魯伊語 | 地底通用語 |
+      | 煉獄語 |  |
+
+      \*原初語包含水族語、風族語、火族語與土族語四種方言。懂得其中一種方言的生物可以與懂得另一種方言的生物溝通。
+
+      ### 步驟 3　屬性值
+
+      要決定角色的屬性值，先按照下列說明產生一組六個數字，再將它們分配給六種屬性。各種屬性的含義見「遊戲玩法」。
+
+      #### 產生數值
+
+      使用下列三種方法之一決定你的屬性值。DM 可能會希望你使用其中特定的一種。
+
+      _標準數列。_ 以 15、14、13、12、10、8 這六個數值作為你的屬性值。
+
+      _隨機產生。_ 擲四顆 d6，記下點數最高的三顆骰子的總和。再做五次，這樣就有六個數字。
+
+      _購點。_ 你有 27 點可以分配給各項屬性值。各數值的花費見「屬性值點數花費」表。例如，屬性值 14 會用掉你 27 點中的 7 點。
+
+      **屬性值點數花費**
+
+      | 數值 | 花費 | 數值 | 花費 |
+      | --- | --- | --- | --- |
+      | 8 | 0 | 12 | 4 |
+      | 9 | 1 | 13 | 5 |
+      | 10 | 2 | 14 | 7 |
+      | 11 | 3 | 15 | 9 |
+
+      #### 分配屬性值
+
+      產生六個數值後，將它們分配給力量、敏捷、體質、智力、感知與魅力，同時留意你職業的主要屬性。也要填入屬性調整值。
+
+      若你選用標準數列，可以參考「各職業的標準數列」表，查看你角色所屬職業的建議分配方式。表中將最高的數值分配給職業的主要屬性。若你使用其他方法產生數值，仍可以參考此表，決定把最高與最低的數值分配到哪裡。
+
+      **各職業的標準數列**
+
+      | 職業 | 力量 | 敏捷 | 體質 | 智力 | 感知 | 魅力 |
+      | --- | --- | --- | --- | --- | --- | --- |
+      | 野蠻人 | 15 | 13 | 14 | 10 | 12 | 8 |
+      | 吟遊詩人 | 8 | 14 | 12 | 13 | 10 | 15 |
+      | 牧師 | 14 | 8 | 13 | 10 | 15 | 12 |
+      | 德魯伊 | 8 | 12 | 14 | 13 | 15 | 10 |
+      | 戰士 | 15 | 14 | 13 | 8 | 10 | 12 |
+      | 武僧 | 12 | 15 | 13 | 10 | 14 | 8 |
+      | 聖騎士 | 15 | 10 | 13 | 8 | 12 | 14 |
+      | 遊俠 | 12 | 15 | 13 | 8 | 14 | 10 |
+      | 盜賊 | 12 | 15 | 13 | 14 | 10 | 8 |
+      | 術士 | 10 | 13 | 14 | 8 | 12 | 15 |
+      | 契術師 | 8 | 14 | 13 | 12 | 10 | 15 |
+      | 法師 | 8 | 12 | 13 | 15 | 14 | 10 |
+
+      #### 調整屬性值
+
+      分配好屬性值後，依照你的背景調整這些數值。背景列出三種屬性。將其中一種屬性值提高 2，另一種提高 1，或將三種屬性值各提高 1。這些提升都不能使屬性值超過 20。
+
+      有些玩家喜歡提高職業的主要屬性，另一些玩家則偏好提高較低的數值。
+
+      #### 決定屬性調整值
+
+      最後，使用「屬性值與調整值」表決定你的屬性調整值。把各項調整值寫在對應的屬性值旁邊。
+
+      **屬性值與調整值**
+
+      | 屬性值 | 調整值 | 屬性值 | 調整值 |
+      | --- | --- | --- | --- |
+      | 3 | −4 | 12–13 | +1 |
+      | 4–5 | −3 | 14–15 | +2 |
+      | 6–7 | −2 | 16–17 | +3 |
+      | 8–9 | −1 | 18–19 | +4 |
+      | 10–11 | +0 | 20 | +5 |
+
+      ### 步驟 4　陣營
+
+      從下列選項中選擇角色的陣營，並記錄在角色卡上。
+
+      遊戲假定玩家角色不屬於邪惡陣營。創建邪惡角色前，請先與 DM 確認。
+
+      #### 九種陣營
+
+      生物的陣營概括描述了它的倫理觀與理想。陣營由兩項因素組成，一項代表道德立場（善良、邪惡或中立），另一項描述對秩序的態度（守序、混亂或中立）。
+
+      以下簡述各陣營生物的典型行為。個別生物的行為可能有所不同。
+
+      _守序善良（LG）。_ 守序善良的生物努力按照社會的期望做正確的事。一個毫不猶豫地對抗不公、保護無辜的人，很可能是守序善良。
+
+      _中立善良（NG）。_ 中立善良的生物盡力而為，在規則之內行事，卻不覺得自己受其束縛。一個依照他人需求給予幫助的善心人士，很可能是中立善良。
+
+      _混亂善良（CG）。_ 混亂善良的生物依照良心的指引行事，不太在意別人的期望。一名攔路伏擊殘暴男爵的稅吏、用搶來的錢幫助窮人的反抗者，很可能是混亂善良。
+
+      _守序中立（LN）。_ 守序中立者遵循法律、傳統或個人準則行事。一個嚴守生活紀律，既不為他人的求助所動，也不受邪惡誘惑的人，很可能是守序中立。
+
+      _中立（N）。_ 有些人傾向於避開道德問題，不選邊站，只做當下看來最好的事。他們的陣營就是中立。一個對道德辯論感到厭煩的人，很可能是中立。
+
+      > **無陣營生物**
+      >
+      > 大多數缺乏理性思考能力的生物沒有陣營，稱為無陣營。例如，鯊魚是兇猛的掠食者，卻稱不上邪惡，牠們屬於無陣營生物。
+
+      _混亂中立（CN）。_ 混亂中立的生物隨興行事，將個人自由看得比什麼都重要。一個四處流浪、靠機靈過活的無賴，很可能是混亂中立。
+
+      _守序邪惡（LE）。_ 守序邪惡的生物在傳統、忠誠或秩序所定的準則之內，有條不紊地奪取自己想要的東西。一位一邊剝削百姓、一邊謀取權力的貴族，很可能是守序邪惡。
+
+      _中立邪惡（NE）。_ 有些人在追求自身欲望時，絲毫不在意自己造成的傷害。他們的陣營就是中立邪惡。一個隨心所欲搶劫殺人的罪犯，很可能是中立邪惡。
+
+      _混亂邪惡（CE）。_ 混亂邪惡的生物受仇恨或嗜血欲驅使，任意施暴。一個圖謀復仇與大肆破壞的惡徒，很可能是混亂邪惡。
+
+      ### 步驟 5　創建角色的細節
+
+      現在請填完角色卡的其餘部分。
+
+      #### 記錄職業特性
+
+      查看「職業」中你所屬職業的特性表，寫下 1 級特性。那裡也有各項職業特性的詳細說明。
+
+      有些職業特性提供選項。務必閱讀你所有的特性，並完成其中要求的各項選擇。
+
+      #### 填入數值
+
+      請在角色卡上記錄下列數值。
+
+      _豁免。_ 對於你熟練的豁免，將熟練加值加上對應的屬性調整值，並記下總值。有些玩家也喜歡記下自己不熟練的豁免所用的調整值，這時只要填入對應的屬性調整值即可。
+
+      _技能。_ 對於你熟練的技能，將熟練加值加上該技能對應的屬性調整值，並記下總值。你也可以記下自己不熟練的技能所用的調整值，這時只要填入對應的屬性調整值即可。
+
+      _被動察覺。_ 有時 DM 判斷你的角色是否注意到某件事物時，會直接使用你的被動察覺，無需你進行感知（察覺）檢定。被動察覺這個數值反映你在沒有主動搜尋時，對周遭環境的覺察能力。請用下列公式決定你的被動察覺值。
+
+      被動察覺 = 10 + 感知（察覺）檢定調整值
+
+      計入所有適用於感知（察覺）檢定的調整值。例如，若你的角色感知值為 15 且熟練察覺技能，你的被動察覺為 14（10 + 感知調整值 2 + 熟練加值 2）。
+
+      _生命值。_ 你的職業與體質調整值決定你在 1 級時的生命值上限，詳見「各職業 1 級生命值」表。
+
+      **各職業 1 級生命值**
+
+      | 職業 | 生命值上限 |
+      | --- | --- |
+      | 野蠻人 | 12 + 體質調整值 |
+      | 戰士、聖騎士或遊俠 | 10 + 體質調整值 |
+      | 吟遊詩人、牧師、德魯伊、武僧、盜賊或契術師 | 8 + 體質調整值 |
+      | 術士或法師 | 6 + 體質調整值 |
+
+      角色卡上留有空間，供你在受到傷害時記下目前的生命值，也能記錄可能獲得的任何臨時生命值。卡上也有記錄死亡豁免的空間。
+
+      _生命骰。_ 職業說明會告訴你角色的生命值骰（簡稱生命骰）使用哪種骰子，請將它寫在角色卡上。1 級時，你的角色有 1 顆生命骰。短休期間可以花費生命骰來恢復生命值。角色卡上也有空間記錄你已花費多少顆生命骰。
+
+      _先攻。_ 在角色卡的先攻欄填入你的敏捷調整值。
+
+      _護甲等級。_ 未穿護甲也未持盾時，你的基礎護甲等級為 10 加上敏捷調整值。若你的起始裝備包含護甲或盾牌（或兩者都有），請使用「裝備」中的規則計算你的 AC。職業特性可能提供另一種計算 AC 的方法。
+
+      _攻擊。_ 在角色卡的「武器與傷害戲法」區塊寫下你的起始武器。使用你熟練的武器攻擊時，除非武器屬性另有說明，否則攻擊檢定加值依下列其中一個公式計算。
+
+      近戰攻擊加值 = 力量調整值 + 熟練加值
+      遠程攻擊加值 = 敏捷調整值 + 熟練加值
+
+      在「裝備」中查閱武器的傷害與屬性。以武器進行傷害擲骰時，要加上該次攻擊檢定所用的屬性調整值。
+
+      _施法。_ 用下列公式記下你的法術豁免 DC，以及使用這些法術攻擊時的攻擊加值。
+
+      **法術豁免 DC** = 8 + 施法屬性調整值 + 熟練加值
+
+      **法術攻擊加值** = 施法屬性調整值 + 熟練加值
+
+      你施放某個法術所用的施法屬性調整值，取決於賦予你施放該法術能力的特性。
+
+      _法術位、戲法與已準備法術。_ 若你的職業給予你施法或契約魔法特性，你的職業特性表會列出你有多少可用的法術位、你學會多少個戲法，以及你可以準備多少個法術。選擇你的戲法與已準備法術，連同法術位數量一起記錄在角色卡上。
+    en: |-
+      Here are the steps to make a character; each step is explored in detail:
+
+      1. **Choose a Class.** Every adventurer is a member of a class. A class broadly describes a character's vocation, special talents, and favored tactics.
+      2. **Determine Origin.** A character's origin includes two elements: background and species. How did the character spend the years leading up to a life of adventure? Who are the character's ancestors? You can also choose your character's languages.
+      3. **Determine Ability Scores.** Much of what your character does in the game depends on the character's six abilities.
+      4. **Choose an Alignment.** Alignment is a shorthand for your character's moral compass.
+      5. **Fill in Details.** Using the choices you've made, fill in the remaining details on your character sheet.
+
+      ### Step 1: Choose Class
+
+      Choose a class, and write it on your character sheet. The Class Overview table summarizes the classes. See "Classes" for the classes' details.
+
+      **Class Overview**
+
+      | Class | Likes ... | Primary Ability | Complexity |
+      | --- | --- | --- | --- |
+      | Barbarian | Battle | Strength | Average |
+      | Bard | Performing | Charisma | High |
+      | Cleric | Gods | Wisdom | Average |
+      | Druid | Nature | Wisdom | High |
+      | Fighter | Weapons | Strength or Dexterity | Low |
+      | Monk | Unarmed combat | Dexterity and Wisdom | High |
+      | Paladin | Defense | Strength and Charisma | Average |
+      | Ranger | Survival | Dexterity and Wisdom | Average |
+      | Rogue | Stealth | Dexterity | Low |
+      | Sorcerer | Power | Charisma | High |
+      | Warlock | Occult lore | Charisma | High |
+      | Wizard | Spellbooks | Intelligence | Average |
+
+      #### Write Your Level
+
+      Write your character's level on your character sheet. Typically, a character starts at level 1 and advances in level by adventuring and gaining Experience Points (XP).
+
+      _Write Your XP._ Also record your Experience Points. A level 1 character has 0 XP.
+
+      _Starting at a Higher Level._ Your GM might start you at a higher level. If you start at level 3 or higher, write your chosen subclass on your character sheet. See the "Starting at Higher Levels" section later in "Character Creation" for more information.
+
+      #### Note Armor Training
+
+      Your class might give you training with certain categories of armor. Note your armor training on your character sheet. Armor training with a kind of armor means you can wear that armor effectively, gaining defensive bonuses from it. The categories of armor are described in "Equipment."
+
+      ### Step 2: Character Origin
+
+      Determining your character's origin involves choosing a background, a species, and two languages.
+
+      A character's background represents the place and occupation that were most formative for the character. The combination of background, species, and languages provides fertile soil for your imagination as you ponder your character's earliest days.
+
+      #### Choose a Background
+
+      Choose your character's background, and write it on your character sheet. You can choose any of the backgrounds detailed in "Character Origins," and your GM might offer additional backgrounds as options.
+
+      The background you choose influences step 3, when you determine your character's ability scores. If you're having trouble choosing, the Ability Scores and Backgrounds table shows which backgrounds benefit which ability scores. Look for your class's primary ability there.
+
+      **Ability Scores and Backgrounds**
+
+      | Ability | Background |
+      | --- | --- |
+      | Strength | Soldier |
+      | Dexterity | Soldier |
+      | Constitution | Soldier |
+      | Intelligence | Acolyte |
+      | Wisdom | Acolyte |
+      | Charisma | Acolyte |
+
+      _Record Your Feat._ A background gives you a feat, which grants your character particular capabilities. Feats are detailed in "Feats." Write the feat on your character sheet.
+
+      _Note Proficiencies._ Your background gives proficiency in two skills and with one tool. Record this information on your character sheet.
+
+      Your class also gives proficiencies. Check your class description in "Classes" and note the proficiencies on your character sheet.
+
+      The features table in your class description shows your Proficiency Bonus (described in "Playing the Game"), which is +2 for a level 1 character. Note this number on your character sheet. You'll fill in other numbers connected to these proficiencies in step 5.
+
+      #### Choose Starting Equipment
+
+      Your background and class both provide starting equipment. Any coins that you gain at this step can be immediately spent on equipment from "Equipment."
+
+      Record your chosen equipment on your character sheet. Equipment is described in "Equipment," but for now you can just write it all down and look up the specifics in "Equipment" later. Note any coins you have left after purchasing your equipment.
+
+      #### Choose a Species
+
+      Choose a species for your character. The following species options are detailed in "Character Origins": Dragonborn, Dwarf, Elf, Gnome, Goliath, Halfling, Human, Orc, and Tiefling. Once you've chosen a species, write it on your character sheet. Then record your species' traits.
+
+      Your character's size and Speed are determined by the character's species; record these in the appropriate places on your character sheet as well (you may write just the first letter of your size).
+
+      #### Imagine Your Past and Present
+
+      Let your character's background and species inspire how you imagine their past. That past fed into the character's present. With that in mind, consider answers to the following questions as your character:
+
+      - Who raised you?
+      - Who was your dearest childhood friend?
+      - Did you grow up with a pet?
+      - Have you fallen in love? If so, with whom?
+      - Did you join an organization, such as a guild or religion? If so, are you still a member of it?
+      - What elements of your past inspire you to go on adventures now?
+
+      #### Choose Languages
+
+      Your character knows at least three languages: Common plus two languages you roll or choose from the Standard Languages table. Knowledge of a language means your character can communicate in it, read it, and write it. Your class and other features might also give you languages.
+
+      The Standard Languages table lists languages that are widespread in the setting. Every player character knows Common. The other standard languages originated with the first members of the most prominent species in the setting and have since spread widely.
+
+      **Standard Languages**
+
+      | 1d12 | Language |
+      | --- | --- |
+      | — | Common |
+      | 1 | Common Sign Language |
+      | 2 | Draconic |
+      | 3–4 | Dwarvish |
+      | 5–6 | Elvish |
+      | 7 | Giant |
+      | 8 | Gnomish |
+      | 9 | Goblin |
+      | 10–11 | Halfling |
+      | 12 | Orc |
+
+      The Rare Languages table lists languages that are either secret or derived from other planes of existence and thus less widespread in the worlds of the Material Plane. Some features let a character learn a rare language.
+
+      **Rare Languages**
+
+      | Language | Language |
+      | --- | --- |
+      | Abyssal | Primordial* |
+      | Celestial | Sylvan |
+      | Deep Speech | Thieves' Cant |
+      | Druidic | Undercommon |
+      | Infernal |  |
+
+      \*Primordial includes the Aquan, Auran, Ignan, and Terran dialects. Creatures that know one of these dialects can communicate with those that know a different one.
+
+      ### Step 3: Ability Scores
+
+      To determine your character's ability scores, you first generate a set of six numbers using the instructions below and then assign them to your six abilities. "Playing the Game" explains what each ability means.
+
+      #### Generate Your Scores
+
+      Determine your ability scores by using one of the following three methods. Your GM might prefer you to use a particular one.
+
+      _Standard Array._ Use the following six scores for your abilities: 15, 14, 13, 12, 10, 8.
+
+      _Random Generation._ Roll four d6s and record the total of the highest three dice. Do this five more times, so you have six numbers.
+
+      _Point Cost._ You have 27 points to spend on your ability scores. The cost of each score is shown on the Ability Score Point Costs table. For example, a score of 14 costs 7 of your 27 points.
+
+      **Ability Score Point Costs**
+
+      | Score | Cost | Score | Cost |
+      | --- | --- | --- | --- |
+      | 8 | 0 | 12 | 4 |
+      | 9 | 1 | 13 | 5 |
+      | 10 | 2 | 14 | 7 |
+      | 11 | 3 | 15 | 9 |
+
+      #### Assign Ability Scores
+
+      Once you've generated six scores, assign them to Strength, Dexterity, Constitution, Intelligence, Wisdom, and Charisma, keeping in mind your class's primary ability. Fill in the ability modifiers as well.
+
+      If you're using the Standard Array option, consult the Standard Array by Class table for suggestions on where to assign scores for your character's class. The table puts the highest scores in a class's main abilities. If you used a different method to generate the scores, you may still use this table to guide where you place your highest and lowest scores.
+
+      **Standard Array by Class**
+
+      | Class | Str. | Dex. | Con. | Int. | Wis. | Cha. |
+      | --- | --- | --- | --- | --- | --- | --- |
+      | Barbarian | 15 | 13 | 14 | 10 | 12 | 8 |
+      | Bard | 8 | 14 | 12 | 13 | 10 | 15 |
+      | Cleric | 14 | 8 | 13 | 10 | 15 | 12 |
+      | Druid | 8 | 12 | 14 | 13 | 15 | 10 |
+      | Fighter | 15 | 14 | 13 | 8 | 10 | 12 |
+      | Monk | 12 | 15 | 13 | 10 | 14 | 8 |
+      | Paladin | 15 | 10 | 13 | 8 | 12 | 14 |
+      | Ranger | 12 | 15 | 13 | 8 | 14 | 10 |
+      | Rogue | 12 | 15 | 13 | 14 | 10 | 8 |
+      | Sorcerer | 10 | 13 | 14 | 8 | 12 | 15 |
+      | Warlock | 8 | 14 | 13 | 12 | 10 | 15 |
+      | Wizard | 8 | 12 | 13 | 15 | 14 | 10 |
+
+      #### Adjust Ability Scores
+
+      After assigning your ability scores, adjust them according to your background. Your background lists three abilities; increase one of those scores by 2 and a different one by 1, or increase all three by 1. None of these increases can raise a score above 20.
+
+      Some players like to increase their class's primary ability, while others prefer to increase a low score.
+
+      #### Determine Ability Modifiers
+
+      Finally, determine your ability modifiers using the Ability Scores and Modifiers table. Write the modifier next to each of your scores.
+
+      **Ability Scores and Modifiers**
+
+      | Score | Modifier | Score | Modifier |
+      | --- | --- | --- | --- |
+      | 3 | −4 | 12–13 | +1 |
+      | 4–5 | −3 | 14–15 | +2 |
+      | 6–7 | −2 | 16–17 | +3 |
+      | 8–9 | −1 | 18–19 | +4 |
+      | 10–11 | +0 | 20 | +5 |
+
+      ### Step 4: Alignment
+
+      Choose your character's alignment from the options below, and note it on your character sheet.
+
+      The game assumes that player characters aren't of an evil alignment. Check with your GM before making an evil character.
+
+      #### The Nine Alignments
+
+      A creature's alignment broadly describes its ethical attitudes and ideals. Alignment is a combination of two factors: one identifies morality (good, evil, or neutral), and the other describes attitudes toward order (lawful, chaotic, or neutral).
+
+      The summaries of the alignments below describe the typical behavior of a creature with that alignment; individuals can vary from that behavior.
+
+      _Lawful Good (LG)._ Lawful Good creatures endeavor to do the right thing as expected by society. Someone who fights injustice and protects the innocent without hesitation is probably Lawful Good.
+
+      _Neutral Good (NG)._ Neutral Good creatures do the best they can, working within rules but not feeling bound by them. A kindly person who helps others according to their needs is probably Neutral Good.
+
+      _Chaotic Good (CG)._ Chaotic Good creatures act as their conscience directs with little regard for what others expect. A rebel who waylays a cruel baron's tax collectors and uses the stolen money to help the poor is probably Chaotic Good.
+
+      _Lawful Neutral (LN)._ Lawful Neutral individuals act in accordance with law, tradition, or personal codes. Someone who follows a disciplined rule of life—and isn't swayed either by the demands of those in need or by the temptations of evil—is probably Lawful Neutral.
+
+      _Neutral (N)._ Neutral is the alignment of those who prefer to avoid moral questions and don't take sides, doing what seems best at the time. Someone who's bored by moral debate is probably Neutral.
+
+      > **Unaligned Creatures**
+      >
+      > Most creatures that lack the capacity for rational thought don't have alignments; they are unaligned. Sharks are savage predators, for example, but they aren't evil; they are unaligned.
+
+      _Chaotic Neutral (CN)._ Chaotic Neutral creatures follow their whims, valuing their personal freedom above all else. A scoundrel who wanders the land living by their wits is probably Chaotic Neutral.
+
+      _Lawful Evil (LE)._ Lawful Evil creatures methodically take what they want within the limits of a code of tradition, loyalty, or order. An aristocrat exploiting citizens while scheming for power is probably Lawful Evil.
+
+      _Neutral Evil (NE)._ Neutral Evil is the alignment of those who are untroubled by the harm they cause as they pursue their desires. A criminal who robs and murders as they please is probably Neutral Evil.
+
+      _Chaotic Evil (CE)._ Chaotic Evil creatures act with arbitrary violence, spurred by their hatred or bloodlust. A villain pursuing schemes of vengeance and havoc is probably Chaotic Evil.
+
+      ### Step 5: Character Creation Details
+
+      Now fill in the rest of your character sheet.
+
+      #### Record Class Features
+
+      Look at your class's feature table in "Classes," and write down the level 1 features. The class features are detailed there too.
+
+      Some class features offer choices. Make sure to read all your features and make any offered choices.
+
+      #### Fill In Numbers
+
+      Note these numbers on your character sheet.
+
+      _Saving Throws_. For the saving throws you have proficiency in, add your Proficiency Bonus to the appropriate ability modifier and note the total. Some players also like to note the modifier for saving throws they're not proficient in, which is just the relevant ability modifier.
+
+      _Skills_. For skills you have proficiency in, add your Proficiency Bonus to the ability modifier associated with that skill, and note the total. You might also wish to note the modifier for skills you're not proficient in, which is just the relevant ability modifier.
+
+      _Passive Perception_. Sometimes your GM will determine whether your character notices something without asking you to make a Wisdom (Perception) check; the GM uses your Passive Perception instead. Passive Perception is a score that reflects a general awareness of your surroundings when you're not actively looking for something. Use this formula to determine your Passive Perception score:
+
+      Passive Perception = 10 + Wisdom (Perception) check modifier
+
+      Include all modifiers that apply to your Wisdom (Perception) checks. For example, if your character has a Wisdom of 15 and proficiency in the Perception skill, you have a Passive Perception of 14 (10 + 2 for your Wisdom modifier + 2 for proficiency).
+
+      _Hit Points_. Your class and Constitution modifier determine your Hit Point maximum at level 1, as shown on the Level 1 Hit Points by Class table.
+
+      **Level 1 Hit Points by Class**
+
+      | Class | Hit Point Maximum |
+      | --- | --- |
+      | Barbarian | 12 + Con. modifier |
+      | Fighter, Paladin, or Ranger | 10 + Con. modifier |
+      | Bard, Cleric, Druid, Monk, Rogue, or Warlock | 8 + Con. modifier |
+      | Sorcerer or Wizard | 6 + Con. modifier |
+
+      The character sheet includes room to note your current Hit Points when you take damage, as well as any Temporary Hit Points you might gain. There's also space to track Death Saving Throws.
+
+      _Hit Point Dice_. Your class's description tells you the die type of your character's Hit Point Dice (or Hit Dice for short); write this on your character sheet. At level 1, your character has 1 Hit Die. You can spend Hit Dice during a Short Rest to recover Hit Points. Your character sheet also includes space to note how many Hit Dice you've spent.
+
+      _Initiative_. Write your Dexterity modifier in the space for Initiative on your character sheet.
+
+      _Armor Class_. Without armor or a shield, your base Armor Class is 10 plus your Dexterity modifier. If your starting equipment includes armor or a Shield (or both), calculate your AC using the rules in "Equipment." A class feature might give you a different way to calculate your AC.
+
+      _Attacks_. In the Weapons & Damage Cantrips section of the character sheet, write your starting weapons. The attack roll bonus for a weapon with which you have proficiency is one of the following unless a weapon's property says otherwise:
+
+      Melee attack bonus = Strength modifier + Proficiency Bonus
+      Ranged attack bonus = Dexterity modifier + Proficiency Bonus
+
+      Look up the damage and properties of your weapons in "Equipment." You add the same ability modifier you use for attacks with a weapon to your damage rolls with that weapon.
+
+      _Spellcasting_. Note both the saving throw DC for your spells and the attack bonus for attacks you make with them, using these formulas:
+      **Spell save DC** = 8 + spellcasting ability modifier + Proficiency Bonus
+
+      **Spell attack bonus** = spellcasting ability modifier + Proficiency Bonus
+
+      Your spellcasting ability modifier for a spell is determined by whatever feature gives you the ability to cast the spell.
+
+      _Spell Slots, Cantrips, and Prepared Spells._ If your class gives you the Spellcasting or Pact Magic feature, your class features table shows the number of spell slots you have available, how many cantrips you know, and how many spells you can prepare. Choose your cantrips and prepared spells, and note them—along with your number of spell slots—on your character sheet.
+    related:
+      - origins:character-backgrounds
+      - origins:character-species
+      - feats:feat-descriptions
+      - creation:trinkets
+  - id: level-advancement
+    name: 等級提升
+    nameEn: Level Advancement
+    site: |-
+      冒險能累積經驗值（XP）。XP 達到門檻，角色就會升級，獲得更強的能力。
+
+      當 XP 總和等於或超過「角色成長」表的經驗值，就達到該列的等級，獲得對應的熟練加值。
+
+      **角色成長**
+
+      | 等級 | 經驗值 | 熟練加值 |
+      | --- | --- | --- |
+      | 1 | 0 | +2 |
+      | 2 | 300 | +2 |
+      | 3 | 900 | +2 |
+      | 4 | 2,700 | +2 |
+      | 5 | 6,500 | +3 |
+      | 6 | 14,000 | +3 |
+      | 7 | 23,000 | +3 |
+      | 8 | 34,000 | +3 |
+      | 9 | 48,000 | +4 |
+      | 10 | 64,000 | +4 |
+      | 11 | 85,000 | +4 |
+      | 12 | 100,000 | +4 |
+      | 13 | 120,000 | +5 |
+      | 14 | 140,000 | +5 |
+      | 15 | 165,000 | +5 |
+      | 16 | 195,000 | +5 |
+      | 17 | 225,000 | +6 |
+      | 18 | 265,000 | +6 |
+      | 19 | 305,000 | +6 |
+      | 20 | 355,000 | +6 |
+
+      ### 升級
+
+      升級時，請依照下列步驟進行。
+
+      **1　選擇職業。** 通常會繼續提升同一職業，也可依「兼職」規則在另一個職業升一級。
+
+      **2　調整生命值與生命骰。** 每次升級多一顆生命骰。擲這顆骰子，加上體質調整值，將總值（最低為 1）加到生命值上限。也可以免擲骰，改用下表的固定值。
+
+      **各職業的固定生命值**
+
+      | 職業 | 每級生命值 |
+      | --- | --- |
+      | 野蠻人 | 7 + 體質調整值 |
+      | 戰士、聖騎士或遊俠 | 6 + 體質調整值 |
+      | 吟遊詩人、牧師、德魯伊、武僧、盜賊或契術師 | 5 + 體質調整值 |
+      | 術士或法師 | 4 + 體質調整值 |
+
+      **3　記錄新的職業特性。** 查閱「職業」中的特性表，記下該職業新等級給予的特性，完成其中的選擇。
+
+      **4　調整熟練加值。** 查「角色成長」表與「職業」中的特性表。若熟練加值提高，角色卡上所有計入熟練加值的數值也要提高。
+
+      **5　調整屬性調整值。** 若所選專長提高一項或多項屬性值，新值為偶數的屬性也會改變調整值。更新角色卡上所有用到該調整值的數值。
+
+      體質調整值每提高 1，生命值上限就按目前等級每級提高 1。例如，升到 8 級時，若體質從 17 提高到 18，體質調整值就提高到 +4。除了升到 8 級獲得的生命值，生命值上限還會再提高 8。
+
+      ### 遊戲階段
+
+      角色每升一級，都會獲得新能力來應付更大的挑戰。遊戲基調也隨之改變，戰役成敗越來越攸關大局。以下四個階段描繪角色與戰役如何從 1 級初登冒險之路，走到 20 級的史詩巔峰。這些階段只用來說明遊戲體驗的變化，沒有附加規則。
+
+      #### 第 1 階段（1–4 級）
+
+      第 1 階段的見習冒險者已有超乎常人的本領。他們學習運用起始職業特性、選擇子職，面對的威脅通常危及當地農莊或村落。
+
+      #### 第 2 階段（5–10 級）
+
+      第 2 階段的冒險者已能獨當一面。施法者獲得火球術、閃電束與死者復活等代表性法術。大多數以武器戰鬥為主的職業能在一輪內攻擊多次。此時的危險足以威脅城市與王國。
+
+      #### 第 3 階段（11–16 級）
+
+      第 3 階段的角色在冒險者中已出類拔萃。到了 11 級，許多施法者學會改變現實的法術。其他角色則獲得能增加攻擊次數或讓攻擊更驚人的特性。他們經常面對危及整片地區的威脅。
+
+      #### 第 4 階段（17–20 級）
+
+      在第 4 階段，角色已將自身的職業特性發揮到極致，成為英雄的典範。世界的命運，甚至多元宇宙的秩序，都可能在他們的冒險中懸於一線。
+    srd: |-
+      在冒險途中，你的角色會累積經驗，以經驗值（XP）表示。當角色累積的經驗值達到指定數值，能力就會提升。這種成長稱為升級。
+
+      「角色成長」表列出升到各等級所需的 XP，以及該等級角色的熟練加值。當你的 XP 總和等於或超過「經驗值」欄中的某個數字，就會達到對應的等級。
+
+      **角色成長**
+
+      | 等級 | 經驗值 | 熟練加值 |
+      | --- | --- | --- |
+      | 1 | 0 | +2 |
+      | 2 | 300 | +2 |
+      | 3 | 900 | +2 |
+      | 4 | 2,700 | +2 |
+      | 5 | 6,500 | +3 |
+      | 6 | 14,000 | +3 |
+      | 7 | 23,000 | +3 |
+      | 8 | 34,000 | +3 |
+      | 9 | 48,000 | +4 |
+      | 10 | 64,000 | +4 |
+      | 11 | 85,000 | +4 |
+      | 12 | 100,000 | +4 |
+      | 13 | 120,000 | +5 |
+      | 14 | 140,000 | +5 |
+      | 15 | 165,000 | +5 |
+      | 16 | 195,000 | +5 |
+      | 17 | 225,000 | +6 |
+      | 18 | 265,000 | +6 |
+      | 19 | 305,000 | +6 |
+      | 20 | 355,000 | +6 |
+
+      ### 升級
+
+      升級時，請依照下列步驟進行。
+
+      **1　選擇職業。** 大多數角色會繼續提升同一職業的等級。不過，你也可以依照「兼職」一節的規則，改在另一個職業升一級。
+
+      **2　調整生命值與生命骰。** 每次升級，你都會額外獲得一顆生命骰。擲這顆骰子，將體質調整值加到擲骰結果上，再將總值（最低為 1）加到你的生命值上限。你也可以省去擲骰，使用「各職業的固定生命值」表所列的固定值。
+
+      **各職業的固定生命值**
+
+      | 職業 | 每級生命值 |
+      | --- | --- |
+      | 野蠻人 | 7 + 體質調整值 |
+      | 戰士、聖騎士或遊俠 | 6 + 體質調整值 |
+      | 吟遊詩人、牧師、德魯伊、武僧、盜賊或契術師 | 5 + 體質調整值 |
+      | 術士或法師 | 4 + 體質調整值 |
+
+      **3　記錄新的職業特性。** 查看「職業」中你所屬職業的特性表，記下該職業在新等級獲得的特性。若新特性提供選項，請做出選擇。
+
+      **4　調整熟練加值。** 角色的熟練加值會在特定等級提高，詳見「角色成長」表與「職業」中的職業特性表。當你的熟練加值提高時，也要一併提高角色卡上所有計入熟練加值的數值。
+
+      **5　調整屬性調整值。** 若你選擇的專長能提高一項或多項屬性值，當新的屬性值為偶數時，屬性調整值也會改變。這時，請調整角色卡上所有使用該屬性調整值的數值。你的體質調整值每提高 1，生命值上限就會依你目前的等級，每級提高 1。例如，若角色升到 8 級，同時將體質值從 17 提高到 18，體質調整值就會提高到 +4。除了升到 8 級獲得的生命值之外，該角色的生命值上限還會再提高 8。
+
+      ### 遊戲階段
+
+      每升一級，角色都會獲得新的能力，讓他們能應付更大的挑戰。隨著角色等級提升，遊戲的基調也會改變，戰役的成敗也越來越攸關大局。我們可以將角色與戰役的發展歷程分成四個遊戲階段，藉此描繪角色如何從剛踏上冒險旅程的 1 級，一路攀上 20 級的史詩巔峰。這些階段沒有各自的規則，只是用來說明遊戲體驗如何隨角色升級而改變。
+
+      #### 第 1 階段（1–4 級）
+
+      在第 1 階段，角色是見習冒險者，不過他們的非凡能力已使他們有別於一般民眾。他們開始學習運用最初獲得的職業特性，並選擇一個子職。他們面對的威脅通常會危及當地的農莊或村落。
+
+      #### 第 2 階段（5–10 級）
+
+      在第 2 階段，角色已是獨當一面的冒險者。施法者獲得火球術、閃電束與死者復活等代表性法術。大多數以武器戰鬥為主的職業也能在一輪內攻擊多次。此時，角色面對的危險足以威脅城市與王國。
+
+      #### 第 3 階段（11–16 級）
+
+      在第 3 階段，角色的實力即使在冒險者之中也已出類拔萃。到了 11 級，許多施法者學會能改變現實的法術。其他角色獲得的特性則讓他們能進行更多次攻擊，或在攻擊時施展更令人驚嘆的本領。這些冒險者經常面對危及一整片地區的威脅。
+
+      #### 第 4 階段（17–20 級）
+
+      在第 4 階段，角色已將自身的職業特性發揮到極致，成為英雄的典範。世界的命運，甚至多元宇宙的秩序，都可能在他們的冒險中懸於一線。
+    en: |-
+      While going on adventures, your character gains experience, represented by Experience Points (XP). A character who reaches a specified Experience Point total advances in capability. This advancement is called gaining a level.
+
+      The Character Advancement table lists the XP you need to advance to a level and the Proficiency Bonus for a character of that level. When your XP total equals or exceeds a number in the Experience Points column, you reach the corresponding level.
+
+      **Character Advancement**
+
+      | Level | Experience Points | Proficiency Bonus |
+      | --- | --- | --- |
+      | 1 | 0 | +2 |
+      | 2 | 300 | +2 |
+      | 3 | 900 | +2 |
+      | 4 | 2,700 | +2 |
+      | 5 | 6,500 | +3 |
+      | 6 | 14,000 | +3 |
+      | 7 | 23,000 | +3 |
+      | 8 | 34,000 | +3 |
+      | 9 | 48,000 | +4 |
+      | 10 | 64,000 | +4 |
+      | 11 | 85,000 | +4 |
+      | 12 | 100,000 | +4 |
+      | 13 | 120,000 | +5 |
+      | 14 | 140,000 | +5 |
+      | 15 | 165,000 | +5 |
+      | 16 | 195,000 | +5 |
+      | 17 | 225,000 | +6 |
+      | 18 | 265,000 | +6 |
+      | 19 | 305,000 | +6 |
+      | 20 | 355,000 | +6 |
+
+      ### Gaining a Level
+
+      When you gain a level, follow these steps:
+
+      **1: Choose a Class.** Most characters advance in the same class. However, you might decide to gain a level in another class using the rules in the "Multiclassing" section.
+
+      **2: Adjust Hit Points and Hit Point Dice.** Each time you gain a level, you gain an additional Hit Die. Roll that die, add your Constitution modifier to the roll, and add the total (minimum of 1) to your Hit Point maximum. Instead of rolling, you can use the fixed value shown in the Fixed Hit Points by Class table.
+
+      **Fixed Hit Points by Class**
+
+      | Class | Hit Points per Level |
+      | --- | --- |
+      | Barbarian | 7 + Con. modifier |
+      | Fighter, Paladin, or Ranger | 6 + Con. modifier |
+      | Bard, Cleric, Druid, Monk, Rogue, or Warlock | 5 + Con. modifier |
+      | Sorcerer or Wizard | 4 + Con. modifier |
+
+      **3: Record New Class Features.** Look at your class features table in "Classes," and note the features you gain at your new level in that class. Make any choices offered by a new feature.
+
+      **4: Adjust Proficiency Bonus.** A character's Proficiency Bonus increases at certain levels, as shown in the Character Advancement table and your class features table in "Classes." When your Proficiency Bonus increases, increase all the numbers on your character sheet that include your Proficiency Bonus.
+
+      **5: Adjust Ability Modifiers.** If you choose a feat that increases one or more of your ability scores, your ability modifier also changes if the new score is an even number. When that happens, adjust all the numbers on your character sheet that use that ability modifier. When your Constitution modifier increases by 1, your Hit Point maximum increases by 1 for each level you have attained. For example, if a character reaches level 8 and increases their Constitution score from 17 to 18, the Constitution modifier increases to +4. The character's Hit Point maximum then increases by 8, in addition to the Hit Points gained for reaching level 8.
+
+      ### Tiers of Play
+
+      With each new level, characters acquire new capabilities that equip them to handle greater challenges. As characters advance in level, the tone of the game also changes, and the stakes of the campaign get higher. It's helpful to think of a character's (and a campaign's) arc in terms of four tiers of play,
+      describing the journey from a level 1 character just beginning an adventuring career to the epic heights of level 20. These tiers don't have any rules associated with them; they point to the fact that the play experience evolves as characters gain levels.
+
+      #### Tier 1 (Levels 1–4)
+
+      In tier 1, characters are apprentice adventurers, though they are already set apart from the broader populace by virtue of their extraordinary abilities. They learn their starting class features and choose a subclass. The threats they face usually pose a danger to local farmsteads or villages.
+
+      #### Tier 2 (Levels 5–10)
+
+      In tier 2, characters are full-fledged adventurers. Spellcasters gain iconic spells such as _Fireball_, _Lightning Bolt_, and _Raise Dead_. Most weapon-focused classes gain the ability to make multiple attacks in a round. The characters now face dangers that threaten cities and kingdoms.
+
+      #### Tier 3 (Levels 11–16)
+
+      In tier 3, characters have reached a level of power that makes them special among adventurers. At level 11, many spellcasters learn reality-altering spells. Other characters gain features that allow them to make more attacks or to do more impressive things with those attacks. These adventurers often confront threats to whole regions.
+
+      #### Tier 4 (Levels 17–20)
+
+      At tier 4, characters achieve the pinnacle of their class features, becoming heroic archetypes. The fate of the world or even the order of the multiverse might hang in the balance during their adventures.
+  - id: starting-at-higher-levels
+    name: 從較高等級開始
+    nameEn: Starting at Higher Levels
+    site: |-
+      DM 可讓整隊以高於 1 級的角色開始冒險。若團員都是經驗豐富的 D&D 玩家，尤其建議從 3 級開始。
+
+      ### 創建你的角色
+
+      依本章步驟創建角色，再按「等級提升」規則從 1 級升到起始等級。起始 XP 等於該等級所需的最低值。例如，從 10 級開始就有 64,000 XP。
+
+      > **20 級的額外專長**
+      >
+      > 角色達到 20 級，無法再升級時，DM 可以讓角色靠專長繼續成長。採用此法時，角色累積到 355,000 XP 後，每再獲得 30,000 XP，就能自選一項專長。傳奇恩惠專長尤其適合，但只要 20 級角色符合條件，任何專長都能選。
+
+      ### 起始裝備
+
+      除 1 級角色的標準裝備外，能否再獲得其他裝備，甚至一件或多件魔法物品，由 DM 決定。下表可供 DM 參考。
+
+      向 DM 確認起始金錢能買哪些裝備。例如，「裝備」列出的火器對 1 級角色太貴，從較高等級開始時，若 DM 允許就有機會買到。
+
+      **較高等級的起始裝備**
+
+      | 起始等級 | 裝備與金錢 | 魔法物品 |
+      | --- | --- | --- |
+      | 2–4 | 一般起始裝備 | 1 件常見 |
+      | 5–10 | 500 GP 加上 1d10 × 25 GP，再加上一般起始裝備 | 1 件常見、1 件非常見 |
+      | 11–16 | 5,000 gp 加上 1d10 × 250 GP，再加上一般起始裝備 | 2 件常見、3 件非常見、1 件稀有 |
+      | 17–20 | 20,000 GP 加上 1d10 × 250 GP，再加上一般起始裝備 | 2 件常見、4 件非常見、3 件稀有、1 件極稀有 |
+    srd: |-
+      DM 可能讓隊伍中的角色從高於 1 級的起始等級開始。若團員都是經驗豐富的 D&D 玩家，尤其建議從 3 級開始。
+
+      ### 創建你的角色
+
+      創建較高等級的角色時，同樣使用本章概述的角色創建步驟，以及「等級提升」一節中從 1 級往上升級的規則。一開始，你擁有的 XP 恰好是升到起始等級所需的最低值。例如，若 DM 讓你從 10 級開始，你就有 64,000 XP。
+
+      > **20 級的額外專長**
+      >
+      > 角色達到 20 級後，DM 可以用專長作為進一步成長的方式，讓已經無法繼續升級的角色獲得更強的能力。依照這種做法，每名角色在累積到 355,000 XP 之後，每再獲得 30,000 XP，就能獲得一項自選的專長。傳奇恩惠專長特別適合用作這些額外專長，但玩家可以選擇任何其 20 級角色符合條件的專長。
+
+      ### 起始裝備
+
+      DM 決定你的角色一開始能否在 1 級角色的標準裝備之外獲得額外裝備，甚至是一件或多件魔法物品。「較高等級的起始裝備」表可供 DM 參考。
+
+      此外，請向 DM 確認你可以用起始金錢購買哪些裝備。例如，「裝備」中描述的火器對 1 級角色而言太昂貴，但如果 DM 允許，你或許就能買到。
+
+      **較高等級的起始裝備**
+
+      | 起始等級 | 裝備與金錢 | 魔法物品 |
+      | --- | --- | --- |
+      | 2–4 | 一般起始裝備 | 1 件常見 |
+      | 5–10 | 500 GP 加上 1d10 × 25 GP，再加上一般起始裝備 | 1 件常見、1 件非常見 |
+      | 11–16 | 5,000 gp 加上 1d10 × 250 GP，再加上一般起始裝備 | 2 件常見、3 件非常見、1 件稀有 |
+      | 17–20 | 20,000 GP 加上 1d10 × 250 GP，再加上一般起始裝備 | 2 件常見、4 件非常見、3 件稀有、1 件極稀有 |
+    en: |-
+      Your GM might start your group's characters at a level higher than 1. It is particularly recommended to start at level 3 if your group is composed of seasoned D&D players.
+
+      ### Creating Your Character
+
+      Creating a higher-level character uses the same character-creation steps outlined in this chapter and the rules for advancing beyond level 1 provided in the "Level Advancement" section. You begin with the minimum amount of XP required to reach your starting level. For example, if the GM starts you at level 10, you have 64,000 XP.
+
+      > **Bonus Feats at Level 20**
+      >
+      > A GM can use feats as a form of advancement after characters reach level 20 to provide greater power to characters who have no more levels to gain. With this approach, each character gains one feat of their choice for every 30,000 XP the character earns above 355,000 XP. Epic Boon feats are especially appropriate for these bonus feats, but a player can choose any feat for which their level 20 character qualifies.
+
+      ### Starting Equipment
+
+      The GM decides whether your character starts with more than the standard equipment for a level 1 character, possibly even one or more magic items. The Starting Equipment at Higher Levels table is a guide for the GM.
+
+      Also, check with your GM about what equipment is available for you to buy with your starting money. For example, the firearms described in "Equipment" are too expensive for level 1 characters, but they might be available for purchase if your GM allows them.
+
+      **Starting Equipment at Higher Levels**
+
+      | Starting Level | Equipment and Money | Magic Items |
+      | --- | --- | --- |
+      | 2–4 | Normal starting equipment | 1 Common |
+      | 5–10 | 500 GP plus 1d10 × 25 GP plus normal starting equipment | 1 Common, 1 Uncommon |
+      | 11–16 | 5,000 gp plus 1d10 × 250 GP plus normal starting equipment | 2 Common, 3 Uncommon, 1 Rare |
+      | 17–20 | 20,000 GP plus 1d10 × 250 GP plus normal starting equipment | 2 Common, 4 Uncommon, 3 Rare, 1 Very Rare |
+  - id: multiclassing
+    name: 兼職
+    nameEn: Multiclassing
+    site: |-
+      採用兼職規則時，每次升級都可以把這一級用在新職業上。結合不同職業的能力，就能實現單一職業難以呈現的角色構想。
+
+      ### 先決條件
+
+      新職業與目前各職業的主要屬性值都必須至少為 13。例如，野蠻人兼職德魯伊，力量（野蠻人）與感知（德魯伊）都須達到 13。
+
+      ### 經驗值
+
+      依**角色總等級**查「角色創建」的「角色成長」表，決定升級所需的 XP。例如，6 級牧師／1 級戰士必須累積足以升到 8 級的 XP，才能升為 2 級戰士或 7 級牧師。
+
+      ### 生命值與生命骰
+
+      新職業給予的生命值按該職業 1 級之後的升級規則計算。只有角色總等級為 1 時，才能獲得職業的 1 級生命值。
+
+      各職業的生命骰合成一個生命骰池。相同骰種可合併記錄，不同骰種須分開記錄。
+
+      - 戰士與聖騎士都用 d10。5 級戰士／5 級聖騎士有十顆 d10。
+      - 5 級牧師／5 級聖騎士有五顆 d8 與五顆 d10。
+
+      ### 熟練加值
+
+      依**角色總等級**查「角色成長」表。例如，3 級戰士／2 級盜賊使用 5 級角色的熟練加值 +3。
+
+      ### 熟練
+
+      首次取得起始職業以外的職業等級時，只獲得新職業的部分起始熟練。詳見「職業」中各職業的說明。
+
+      ### 職業特性
+
+      提升某個職業的等級，就取得該職業在新等級給予的特性。少數特性有額外的兼職規則，請查閱各職業的兼職說明。
+
+      額外攻擊、施法，以及提供其他護甲等級計算方式的特性（例如無甲防禦），都適用特殊規則。
+
+      #### 護甲等級
+
+      護甲等級同一時間只能採用一種算法。例如，武僧／術士若同時有武僧的無甲防禦與術士的龍族體魄，只能擇一計算護甲等級。
+
+      #### 額外攻擊
+
+      不同職業的額外攻擊不會疊加。這項特性最多只能讓你攻擊兩次，除非另有特性明確允許，例如戰士的兩次額外攻擊。
+
+      契術師的饑渴魔刃祈喚讓你使用契約武器時獲得額外攻擊。若已有額外攻擊，這項祈喚也不會再增加攻擊次數。
+
+      #### 施法
+
+      只有一個職業給予施法特性時，遵循該職業的規則。若多個職業都給予施法特性，施法能力同時取決於各職業等級與施法職業的合計等級，詳見下列規則。
+
+      _已準備法術。_ 各職業分開準備法術，視同單一職業角色。例如，4 級遊俠／3 級術士可準備五個 1 環遊俠法術、六個 1 環或 2 環術士法術，另有四個術士戲法。
+
+      每個已準備法術都對應一個職業，施放時使用該職業的施法屬性。
+
+      _戲法。_ 除非法術另有說明，戲法隨等級增強的效果按角色總等級計算。
+
+      _法術位。_ 將下列等級相加，決定你可用的法術位。
+
+      - 吟遊詩人、牧師、德魯伊、術士與法師的全部職業等級
+      - 聖騎士與遊俠職業等級的一半（無條件進位）
+
+      用合計等級查「兼職施法者」表的「等級」欄。只要某個職業讓你獲得施法特性，你就能用該列的法術位施放該職業中環階合適的法術。
+
+      若法術位的環階高於你能準備的法術，只能用來施放較低環階的法術。燃燒之手等法術照常獲得升環施法的增強效果。
+
+      例如，4 級遊俠／3 級術士計入全部術士等級與一半遊俠等級，按 5 級查表。你有四個 1 環、三個 2 環與兩個 3 環法術位。雖然不能準備任何 3 環法術或 2 環遊俠法術，仍可用這些法術位施放已準備的法術，並可能增強其效果。
+
+      _契約魔法。_ 同時擁有契術師的契約魔法與其他職業的施法特性時，兩者的法術位可互用。你能用契約魔法的法術位施放透過施法特性準備的法術，也能用施法特性的法術位施放已準備的契術師法術。
+
+      **兼職施法者各環階的法術位數量**
+
+      | 等級 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+      | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+      | 1 | 2 | — | — | — | — | — | — | — | — |
+      | 2 | 3 | — | — | — | — | — | — | — | — |
+      | 3 | 4 | 2 | — | — | — | — | — | — | — |
+      | 4 | 4 | 3 | — | — | — | — | — | — | — |
+      | 5 | 4 | 3 | 2 | — | — | — | — | — | — |
+      | 6 | 4 | 3 | 3 | — | — | — | — | — | — |
+      | 7 | 4 | 3 | 3 | 1 | — | — | — | — | — |
+      | 8 | 4 | 3 | 3 | 2 | — | — | — | — | — |
+      | 9 | 4 | 3 | 3 | 3 | 1 | — | — | — | — |
+      | 10 | 4 | 3 | 3 | 3 | 2 | — | — | — | — |
+      | 11 | 4 | 3 | 3 | 3 | 2 | 1 | — | — | — |
+      | 12 | 4 | 3 | 3 | 3 | 2 | 1 | — | — | — |
+      | 13 | 4 | 3 | 3 | 3 | 2 | 1 | 1 | — | — |
+      | 14 | 4 | 3 | 3 | 3 | 2 | 1 | 1 | — | — |
+      | 15 | 4 | 3 | 3 | 3 | 2 | 1 | 1 | 1 | — |
+      | 16 | 4 | 3 | 3 | 3 | 2 | 1 | 1 | 1 | — |
+      | 17 | 4 | 3 | 3 | 3 | 2 | 1 | 1 | 1 | 1 |
+      | 18 | 4 | 3 | 3 | 3 | 3 | 1 | 1 | 1 | 1 |
+      | 19 | 4 | 3 | 3 | 3 | 3 | 2 | 1 | 1 | 1 |
+      | 20 | 4 | 3 | 3 | 3 | 3 | 2 | 2 | 1 | 1 |
+    srd: |-
+      兼職讓你能在多個職業中提升等級。採用這條規則時，每次升級，你都可以選擇將這一級用在新職業上，暫不提升目前的職業等級。如此一來，你就能結合不同職業的能力，實現單靠一個職業可能無法呈現的角色構想。
+
+      ### 先決條件
+
+      若要兼職，你在新職業與目前各個職業的主要屬性上，屬性值都必須達到 13 以上。例如，決定兼職德魯伊的野蠻人必須有 13 或更高的力量值與感知值，因為力量是野蠻人的主要屬性，而感知是德魯伊的主要屬性。
+
+      ### 經驗值
+
+      升級所需的經驗值取決於你的角色總等級，與特定職業的個別等級無關，詳見「角色創建」中的「角色成長」表。例如，若你是 6 級牧師／1 級戰士，必須先獲得足以升到 8 級的 XP，才能升為 2 級戰士或 7 級牧師。
+
+      ### 生命值與生命骰
+
+      計算新職業給予你的生命值時，請使用該職業在 1 級之後的升級規則。只有當角色總等級為 1 時，才會獲得某個職業的 1 級生命值。
+
+      將所有職業給予的生命骰合計，構成你的生命骰池。若這些骰子為同一骰種，就能合併記錄。例如，戰士與聖騎士的生命骰都是 d10，因此若你是 5 級戰士／5 級聖騎士，你就有十顆 d10 生命骰。若各職業給予不同骰種的生命骰，則分別記錄。例如，若你是 5 級牧師／5 級聖騎士，你就有五顆 d8 生命骰與五顆 d10 生命骰。
+
+      ### 熟練加值
+
+      你的熟練加值取決於角色總等級，與特定職業的個別等級無關，詳見「角色成長」表。例如，若你是 3 級戰士／2 級盜賊，你具有 5 級角色的熟練加值，也就是 +3。
+
+      ### 熟練
+
+      當你首次取得起始職業以外某個職業的等級時，只會獲得新職業的部分起始熟練，詳見「職業」中各職業的說明。
+
+      ### 職業特性
+
+      每當你提升某個職業的等級，就會取得該職業在新等級給予的特性。兼職時，少數特性有額外的規則。請查閱你各個職業說明中的兼職資訊。
+
+      額外攻擊、施法，以及提供其他護甲等級計算方式的特性（例如無甲防禦），都適用特殊規則。
+
+      #### 護甲等級
+
+      若你有多種計算護甲等級的方式，同一時間只能受益於其中一種。例如，一名兼具武僧的無甲防禦特性與術士的龍族體魄特性的武僧／術士，只能選擇其中一項特性來計算護甲等級。
+
+      #### 額外攻擊
+
+      若你從多個職業獲得額外攻擊特性，這些特性不會疊加。除非擁有明確允許你這麼做的特性（例如戰士的兩次額外攻擊特性），否則你不能用這項特性進行超過兩次攻擊。
+
+      同樣地，契術師的饑渴魔刃祈喚會讓你在使用契約武器時獲得額外攻擊特性。若你已經擁有額外攻擊，這項祈喚就不會再增加你的攻擊次數。
+
+      #### 施法
+
+      你的施法能力部分取決於所有施法職業的合計等級，部分取決於你在這些職業中的個別等級。當你從超過一個職業獲得施法特性，就使用下列規則。若你兼職，但只有一個職業給予你施法特性，就遵循該職業的規則。
+
+      _已準備法術。_ 你要分別決定每個職業能準備哪些法術。決定時，將自己視為只擁有該職業的角色。例如，若你是 4 級遊俠／3 級術士，你可以準備五個 1 環遊俠法術，也可以準備六個 1 環或 2 環術士法術（以及四個術士戲法）。
+
+      你準備的每個法術都對應到你的一個職業。施放該法術時，你使用該職業的施法屬性。
+
+      _戲法。_ 若你的某個戲法會在較高等級時增強威力，除非法術另有說明，否則威力的提升取決於角色總等級，與某個職業的個別等級無關。
+
+      _法術位。_ 將下列等級相加，決定你可用的法術位。
+
+      - 吟遊詩人、牧師、德魯伊、術士與法師的全部職業等級
+      - 聖騎士與遊俠職業等級的一半（無條件進位）
+
+      接著，在「兼職施法者」表的「等級」欄中找出這個合計等級。只要某個職業給予你施法特性，你就可以用該列的法術位施放該職業環階合適的法術。
+
+      依照此表，你獲得的法術位環階可能高於已準備法術的環階。你可以使用這些法術位，但只能用來施放較低環階的法術。若你施放的低環階法術在使用更高環階的法術位施放時會增強效果（例如燃燒之手），就可以照常獲得增強後的效果。
+
+      例如，若你是 4 級遊俠／3 級術士，決定法術位時會計入全部的術士等級與一半的遊俠等級，視為 5 級角色。如「兼職施法者」表所示，你有四個 1 環法術位、三個 2 環法術位與兩個 3 環法術位。不過，你無法準備任何 3 環法術，也無法準備任何 2 環遊俠法術。你可以用這些環階的法術位施放實際準備的法術，並且有可能增強法術效果。
+
+      _契約魔法。_ 若你同時擁有契術師的契約魔法特性和其他職業的施法特性，就可以用契約魔法給予的法術位，施放你透過這些職業的施法特性準備的法術。你也可以使用從施法特性獲得的法術位，施放你準備的契術師法術。
+
+      **兼職施法者各環階的法術位數量**
+
+      | 等級 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+      | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+      | 1 | 2 | — | — | — | — | — | — | — | — |
+      | 2 | 3 | — | — | — | — | — | — | — | — |
+      | 3 | 4 | 2 | — | — | — | — | — | — | — |
+      | 4 | 4 | 3 | — | — | — | — | — | — | — |
+      | 5 | 4 | 3 | 2 | — | — | — | — | — | — |
+      | 6 | 4 | 3 | 3 | — | — | — | — | — | — |
+      | 7 | 4 | 3 | 3 | 1 | — | — | — | — | — |
+      | 8 | 4 | 3 | 3 | 2 | — | — | — | — | — |
+      | 9 | 4 | 3 | 3 | 3 | 1 | — | — | — | — |
+      | 10 | 4 | 3 | 3 | 3 | 2 | — | — | — | — |
+      | 11 | 4 | 3 | 3 | 3 | 2 | 1 | — | — | — |
+      | 12 | 4 | 3 | 3 | 3 | 2 | 1 | — | — | — |
+      | 13 | 4 | 3 | 3 | 3 | 2 | 1 | 1 | — | — |
+      | 14 | 4 | 3 | 3 | 3 | 2 | 1 | 1 | — | — |
+      | 15 | 4 | 3 | 3 | 3 | 2 | 1 | 1 | 1 | — |
+      | 16 | 4 | 3 | 3 | 3 | 2 | 1 | 1 | 1 | — |
+      | 17 | 4 | 3 | 3 | 3 | 2 | 1 | 1 | 1 | 1 |
+      | 18 | 4 | 3 | 3 | 3 | 3 | 1 | 1 | 1 | 1 |
+      | 19 | 4 | 3 | 3 | 3 | 3 | 2 | 1 | 1 | 1 |
+      | 20 | 4 | 3 | 3 | 3 | 3 | 2 | 2 | 1 | 1 |
+    en: |-
+      Multiclassing allows you to gain levels in multiple classes. With this rule, you have the option of gaining a level in a new class whenever you advance in level instead of gaining a level in your current class. Doing so lets you mix the abilities of those classes to realize a character concept that might not be reflected in a single class.
+
+      ### Prerequisites
+
+      To qualify for a new class, you must have a score of at least 13 in the primary ability of the new class and your current classes. For example, a Barbarian who decides to multiclass into the Druid class must have Strength and Wisdom scores of 13 or higher, since Strength is the primary ability for Barbarians and Wisdom is the primary ability for Druids.
+
+      ### Experience Points
+
+      The Experience Point cost to gain a level is based on your total character level, not your level in a particular class, as shown in the Character Advancement table in "Character Creation." For example, if you are a level 6 Cleric / level 1 Fighter, you must gain enough XP to reach level 8 before you can take your second level as a Fighter or your seventh level as a Cleric.
+
+      ### Hit Points and Hit Point Dice
+
+      You gain the Hit Points from your new class as described for levels after 1. You gain the level 1 Hit Points for a class only when your total character level is 1.
+
+      Add together the Hit Dice granted by all your classes to form your pool of Hit Dice. If these dice are the same die type, you can pool them together. For example, both the Fighter and the Paladin have a d10 Hit Die, so if you are a level 5 Fighter / level 5 Paladin, you have ten d10 Hit Dice. If your classes give you Hit Dice of different types, track them separately. If you are a level 5 Cleric / level 5 Paladin, for example, you have five d8 Hit Dice and five d10 Hit Dice.
+
+      ### Proficiency Bonus
+
+      Your Proficiency Bonus is based on your total character level, not your level in a particular class, as shown in the Character Advancement table. For example, if you are a level 3 Fighter / level 2 Rogue, you have the Proficiency Bonus of a level 5 character, which is +3.
+
+      ### Proficiencies
+
+      When you gain your first level in a class other than your initial class, you gain only some of the new class's starting proficiencies, as detailed in each class's description in "Classes."
+
+      ### Class Features
+
+      When you gain a new level in a class, you get its features for that level. A few features have additional rules when you're multiclassing. Check the information about multiclassing included in each of your classes' descriptions.
+
+      Special rules apply to Extra Attack, Spellcasting, and features (such as Unarmored Defense) that give you alternative ways to calculate your Armor Class.
+
+      #### Armor Class
+
+      If you have multiple ways to calculate your Armor Class, you can benefit from only one at a time. For example, a Monk/Sorcerer with a Monk's Unarmored Defense feature and a Sorcerer's Draconic Resilience feature must choose only one of those features as a way to calculate Armor Class.
+
+      #### Extra Attack
+
+      If you gain the Extra Attack feature from more than one class, the features don't stack. You can't make more than two attacks with this feature unless you have a feature that says you can (such as the Fighter's Two Extra Attacks feature).
+
+      Similarly, the Warlock's Thirsting Blade invocation, which grants you the Extra Attack feature with your pact weapon, doesn't give you additional attacks if you also have Extra Attack.
+
+      #### Spellcasting
+
+      Your capacity for spellcasting depends partly on your combined levels in all your spellcasting classes and partly on your individual levels in those classes. Once you have the Spellcasting feature from more than one class, use the rules below. If you multiclass but have the Spellcasting feature from only one class, follow the rules for that class.
+
+      _Spells Prepared_. You determine what spells you can prepare for each class individually, as if you were a single-classed member of that class. If you are a level 4 Ranger / level 3 Sorcerer, for example, you can prepare five level 1 Ranger spells, and you can prepare six Sorcerer spells of level 1 or 2 (as well as four Sorcerer cantrips).
+
+      Each spell you prepare is associated with one of your classes, and you use the spellcasting ability of that class when you cast the spell.
+
+      _Cantrips_. If a cantrip of yours increases in power at higher levels, the increase is based on your total character level, not your level in a particular class, unless the spell says otherwise.
+
+      _Spell Slots_. You determine your available spell slots by adding together the following:
+
+      - All your levels in the Bard, Cleric, Druid, Sorcerer, and Wizard classes
+      - Half your levels (round up) in the Paladin and Ranger classes
+
+      Then look up this total level in the Level column of the Multiclass Spellcaster table. You use the slots for that level to cast spells of an appropriate level from any class whose Spellcasting feature you have.
+
+      This table might give you spell slots of a higher level than the spells you prepare. You can use those slots but only to cast your lower-level spells. If a lower-level spell that you cast, like _Burning Hands_, has an enhanced effect when cast at a higher level, you can use the enhanced effect as normal.
+
+      For example, if you are a level 4 Ranger / level 3 Sorcerer, you count as a level 5 character when determining your spell slots, counting all your levels as a Sorcerer and half your Ranger levels. As shown
+      in the Multiclass Spellcaster table, you have four level 1 spell slots, three level 2 slots, and two level 3 slots. However, you can't prepare any level 3 spells, nor can you prepare any level 2 Ranger spells. You can use the spell slots of those levels to cast the spells you do prepare—and potentially enhance their effects.
+
+      _Pact Magic._ If you have the Pact Magic feature from the Warlock class and the Spellcasting feature, you can use the spell slots you gain from Pact Magic to cast spells you have prepared from classes with the Spellcasting feature, and you can use the spell slots you gain from the Spellcasting feature to cast Warlock spells you have prepared.
+
+      **Multiclass Spellcaster: Spell Slots per Spell Level**
+
+      | Level | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+      | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+      | 1 | 2 | — | — | — | — | — | — | — | — |
+      | 2 | 3 | — | — | — | — | — | — | — | — |
+      | 3 | 4 | 2 | — | — | — | — | — | — | — |
+      | 4 | 4 | 3 | — | — | — | — | — | — | — |
+      | 5 | 4 | 3 | 2 | — | — | — | — | — | — |
+      | 6 | 4 | 3 | 3 | — | — | — | — | — | — |
+      | 7 | 4 | 3 | 3 | 1 | — | — | — | — | — |
+      | 8 | 4 | 3 | 3 | 2 | — | — | — | — | — |
+      | 9 | 4 | 3 | 3 | 3 | 1 | — | — | — | — |
+      | 10 | 4 | 3 | 3 | 3 | 2 | — | — | — | — |
+      | 11 | 4 | 3 | 3 | 3 | 2 | 1 | — | — | — |
+      | 12 | 4 | 3 | 3 | 3 | 2 | 1 | — | — | — |
+      | 13 | 4 | 3 | 3 | 3 | 2 | 1 | 1 | — | — |
+      | 14 | 4 | 3 | 3 | 3 | 2 | 1 | 1 | — | — |
+      | 15 | 4 | 3 | 3 | 3 | 2 | 1 | 1 | 1 | — |
+      | 16 | 4 | 3 | 3 | 3 | 2 | 1 | 1 | 1 | — |
+      | 17 | 4 | 3 | 3 | 3 | 2 | 1 | 1 | 1 | 1 |
+      | 18 | 4 | 3 | 3 | 3 | 3 | 1 | 1 | 1 | 1 |
+      | 19 | 4 | 3 | 3 | 3 | 3 | 2 | 1 | 1 | 1 |
+      | 20 | 4 | 3 | 3 | 3 | 3 | 2 | 2 | 1 | 1 |
+    related:
+      - creation:level-advancement
+      - casting:casting-spells
+  - id: trinkets
+    name: 小飾品
+    nameEn: Trinkets
+    site: |-
+      創建角色時，可在「小飾品」表擲骰一次，獲得一件微型小飾品。這是件簡單的小物，帶著一絲神祕色彩。DM 也可用這張表決定地城房間或生物口袋裡有些什麼。
+
+      **小飾品**
+
+      | 1d100 | 小飾品 |
+      | --- | --- |
+      | 01 | 一隻製成木乃伊的哥布林手掌 |
+      | 02 | 一塊在月光下會發出微弱光芒的水晶 |
+      | 03 | 一枚在未知國度鑄造的金幣 |
+      | 04 | 一本用你不懂的語言寫成的日記 |
+      | 05 | 一枚永遠不會失去光澤的黃銅戒指 |
+      | 06 | 一枚玻璃製的舊西洋棋子 |
+      | 07 | 一對用指節骨做成的骰子，兩顆骰子上原本該有六點的那一面都刻著骷髏頭符號 |
+      | 08 | 一尊形貌如夢魘中怪物的小神像，睡在它附近會讓你做令人不安的夢 |
+      | 09 | 某人的一綹頭髮 |
+      | 10 | 一張地契，所載的那塊土地位於你從未聽過的國度 |
+      | 11 | 一塊重 1 盎司、以不明材料製成的方塊 |
+      | 12 | 一個身上刺著好幾根針的小布娃娃 |
+      | 13 | 一顆來自未知野獸的牙齒 |
+      | 14 | 一片巨大的鱗片，或許來自一條龍 |
+      | 15 | 一根鮮綠色的羽毛 |
+      | 16 | 一張繪有你肖像的舊占卜牌 |
+      | 17 | 一顆充滿流動煙霧的玻璃球 |
+      | 18 | 一顆重 1 磅、蛋殼鮮紅的蛋 |
+      | 19 | 一支會吹出泡泡的煙斗 |
+      | 20 | 一個玻璃罐，裡頭有一小塊肉漂浮在醃漬液中 |
+      | 21 | 一個侏儒製作的音樂盒，奏著一首你依稀記得小時候聽過的歌 |
+      | 22 | 一尊半身人的木雕小像，神情洋洋得意 |
+      | 23 | 一顆蝕刻著奇異符文的黃銅球 |
+      | 24 | 一片色彩繽紛的石製圓盤 |
+      | 25 | 一尊銀製渡鴉聖像 |
+      | 26 | 一袋四十七顆牙齒，其中一顆已經蛀壞 |
+      | 27 | 一塊摸起來始終溫熱的黑曜石碎片 |
+      | 28 | 一根串在皮革項鍊上的龍爪 |
+      | 29 | 一雙舊襪子 |
+      | 30 | 一本空白的書，無論用墨水、粉筆、石墨還是其他東西，都無法在書頁上留下任何記號 |
+      | 31 | 一枚五角星形的銀徽章 |
+      | 32 | 一把曾屬於某位親戚的小刀 |
+      | 33 | 一支裝滿指甲屑的玻璃小瓶 |
+      | 34 | 一件長方形的金屬裝置，一端有兩個微小的金屬杯，沾濕時會迸出火花 |
+      | 35 | 一隻綴有亮片的白色手套，尺寸適合人類 |
+      | 36 | 一件有一百個小口袋的背心 |
+      | 37 | 一塊沒有重量的石頭 |
+      | 38 | 一張哥布林的素描 |
+      | 39 | 一支帶有香水氣味的空玻璃小瓶 |
+      | 40 | 一顆寶石，除了你以外，任何人查看它時都覺得它像塊煤炭 |
+      | 41 | 一片來自舊旗幟的碎布 |
+      | 42 | 一枚軍階徽記，原主是軍團裡一名失蹤的士兵 |
+      | 43 | 一個沒有鈴舌的銀鈴 |
+      | 44 | 一盞燈裡的機械金絲雀 |
+      | 45 | 一只迷你箱子，底部雕得像是長了許多隻腳 |
+      | 46 | 一個透明玻璃瓶，裡頭裝著一隻小妖精的屍體 |
+      | 47 | 一個沒有開口的金屬罐，聽起來裡頭像是裝滿了液體、沙子、蜘蛛或碎玻璃（由你選擇） |
+      | 48 | 一顆注滿水的玻璃球，裡頭游著一條發條金魚 |
+      | 49 | 一支握柄刻有字母 M 的銀湯匙 |
+      | 50 | 一支用金色木材製成的哨子 |
+      | 51 | 一隻和你的手一樣大的死聖甲蟲 |
+      | 52 | 兩個玩具士兵，其中一個缺了頭 |
+      | 53 | 一個小盒子，裡頭裝滿大小不一的鈕扣 |
+      | 54 | 一根點不著的蠟燭 |
+      | 55 | 一個沒有門的迷你籠子 |
+      | 56 | 一把舊鑰匙 |
+      | 57 | 一張無法解讀的藏寶圖 |
+      | 58 | 一把斷劍的劍柄 |
+      | 59 | 一隻兔腳 |
+      | 60 | 一顆玻璃義眼 |
+      | 61 | 一枚刻著醜陋人像的浮雕飾品 |
+      | 62 | 一個錢幣大小的銀骷髏頭 |
+      | 63 | 一副雪花石膏面具 |
+      | 64 | 一塊黏糊糊、散發惡臭的黑色錐香 |
+      | 65 | 一頂戴上就會讓你做美夢的睡帽 |
+      | 66 | 一枚骨製鐵蒺藜 |
+      | 67 | 一副沒有鏡片的金製單片眼鏡框 |
+      | 68 | 一個邊長 1 吋的立方體，每一面顏色都不同 |
+      | 69 | 一個水晶門把 |
+      | 70 | 一小包粉紅色粉末 |
+      | 71 | 一首美妙歌曲的片段，以音符記在兩張羊皮紙上 |
+      | 72 | 一只淚滴形銀耳環，裡頭含著一滴真正的眼淚 |
+      | 73 | 一片繪有苦難場景的蛋殼，畫面細緻得令人不安 |
+      | 74 | 一把扇子，展開時，扇面上會出現一隻睡眼惺忪的貓 |
+      | 75 | 一組骨製排簫 |
+      | 76 | 一株四葉草，壓在一本講述待人接物與禮儀的書裡 |
+      | 77 | 一張畫著機械裝置的羊皮紙 |
+      | 78 | 一副華麗的劍鞘，至今你找到的刀劍沒有一把合用 |
+      | 79 | 一張宴會邀請函，那場宴會上發生了謀殺案 |
+      | 80 | 一枚青銅五芒星護符，中央蝕刻著一顆老鼠頭 |
+      | 81 | 一條繡著某位大法師名字的紫色手帕 |
+      | 82 | 半張神殿、城堡或其他建築的平面圖 |
+      | 83 | 一小塊摺起來的布，攤開時會變成一頂時髦的帽子 |
+      | 84 | 一張遙遠城市中某家銀行的存款收據 |
+      | 85 | 一本缺了七頁的日記 |
+      | 86 | 一只空的銀製鼻煙盒，盒蓋上刻著「夢」 |
+      | 87 | 一枚供奉未知神祇的鐵製聖徽 |
+      | 88 | 一本講述傳奇英雄興衰的書，缺了最後一章 |
+      | 89 | 一小瓶龍血 |
+      | 90 | 一支精靈式樣的古老箭矢 |
+      | 91 | 一根永遠不會彎曲的針 |
+      | 92 | 一枚矮人式樣的華麗胸針 |
+      | 93 | 一個空酒瓶，漂亮的標籤上寫著「美酒法師酒莊，紅龍佳釀，331422-W」 |
+      | 94 | 一片表面塗有彩釉的馬賽克磚 |
+      | 95 | 一隻石化的小老鼠 |
+      | 96 | 一面黑色海盜旗，飾有龍的頭骨與兩根交叉的骨頭 |
+      | 97 | 一隻微小的機械螃蟹或蜘蛛，沒人看著時就會四處移動 |
+      | 98 | 一個裝著豬油的玻璃罐，標籤上寫著「獅鷲油脂」 |
+      | 99 | 一個陶瓷底的木盒，裡頭裝著一條活蟲，身體兩端各有一顆頭 |
+      | 00 | 一只金屬骨灰罈，裡頭盛著一位英雄的骨灰 |
+    srd: |-
+      創建角色時，你可以在「小飾品」表上擲骰一次，獲得一件微型小飾品。這是件簡單的小物，帶著一絲神祕色彩。DM 也可以用這張表決定地城的房間裡放著些什麼，或是某個生物的口袋裡裝了哪些東西。
+
+      **小飾品**
+
+      | 1d100 | 小飾品 |
+      | --- | --- |
+      | 01 | 一隻製成木乃伊的哥布林手掌 |
+      | 02 | 一塊在月光下會發出微弱光芒的水晶 |
+      | 03 | 一枚在未知國度鑄造的金幣 |
+      | 04 | 一本用你不懂的語言寫成的日記 |
+      | 05 | 一枚永遠不會失去光澤的黃銅戒指 |
+      | 06 | 一枚玻璃製的舊西洋棋子 |
+      | 07 | 一對用指節骨做成的骰子，兩顆骰子上原本該有六點的那一面都刻著骷髏頭符號 |
+      | 08 | 一尊形貌如夢魘中怪物的小神像，睡在它附近會讓你做令人不安的夢 |
+      | 09 | 某人的一綹頭髮 |
+      | 10 | 一張地契，所載的那塊土地位於你從未聽過的國度 |
+      | 11 | 一塊重 1 盎司、以不明材料製成的方塊 |
+      | 12 | 一個身上刺著好幾根針的小布娃娃 |
+      | 13 | 一顆來自未知野獸的牙齒 |
+      | 14 | 一片巨大的鱗片，或許來自一條龍 |
+      | 15 | 一根鮮綠色的羽毛 |
+      | 16 | 一張繪有你肖像的舊占卜牌 |
+      | 17 | 一顆充滿流動煙霧的玻璃球 |
+      | 18 | 一顆重 1 磅、蛋殼鮮紅的蛋 |
+      | 19 | 一支會吹出泡泡的煙斗 |
+      | 20 | 一個玻璃罐，裡頭有一小塊肉漂浮在醃漬液中 |
+      | 21 | 一個侏儒製作的音樂盒，奏著一首你依稀記得小時候聽過的歌 |
+      | 22 | 一尊半身人的木雕小像，神情洋洋得意 |
+      | 23 | 一顆蝕刻著奇異符文的黃銅球 |
+      | 24 | 一片色彩繽紛的石製圓盤 |
+      | 25 | 一尊銀製渡鴉聖像 |
+      | 26 | 一袋四十七顆牙齒，其中一顆已經蛀壞 |
+      | 27 | 一塊摸起來始終溫熱的黑曜石碎片 |
+      | 28 | 一根串在皮革項鍊上的龍爪 |
+      | 29 | 一雙舊襪子 |
+      | 30 | 一本空白的書，無論用墨水、粉筆、石墨還是其他東西，都無法在書頁上留下任何記號 |
+      | 31 | 一枚五角星形的銀徽章 |
+      | 32 | 一把曾屬於某位親戚的小刀 |
+      | 33 | 一支裝滿指甲屑的玻璃小瓶 |
+      | 34 | 一件長方形的金屬裝置，一端有兩個微小的金屬杯，沾濕時會迸出火花 |
+      | 35 | 一隻綴有亮片的白色手套，尺寸適合人類 |
+      | 36 | 一件有一百個小口袋的背心 |
+      | 37 | 一塊沒有重量的石頭 |
+      | 38 | 一張哥布林的素描 |
+      | 39 | 一支帶有香水氣味的空玻璃小瓶 |
+      | 40 | 一顆寶石，除了你以外，任何人查看它時都覺得它像塊煤炭 |
+      | 41 | 一片來自舊旗幟的碎布 |
+      | 42 | 一枚曾屬於某位失蹤軍團士兵的軍階徽記 |
+      | 43 | 一個沒有鈴舌的銀鈴 |
+      | 44 | 一盞燈裡的機械金絲雀 |
+      | 45 | 一只迷你箱子，底部雕得像是長了許多隻腳 |
+      | 46 | 一個透明玻璃瓶，裡頭裝著一隻小妖精的屍體 |
+      | 47 | 一個沒有開口的金屬罐，聽起來裡頭像是裝滿了液體、沙子、蜘蛛或碎玻璃（由你選擇） |
+      | 48 | 一顆注滿水的玻璃球，裡頭游著一條發條金魚 |
+      | 49 | 一支握柄刻有字母 M 的銀湯匙 |
+      | 50 | 一支用金色木材製成的哨子 |
+      | 51 | 一隻和你的手一樣大的死聖甲蟲 |
+      | 52 | 兩個玩具士兵，其中一個缺了頭 |
+      | 53 | 一個小盒子，裡頭裝滿大小不一的鈕扣 |
+      | 54 | 一根點不著的蠟燭 |
+      | 55 | 一個沒有門的迷你籠子 |
+      | 56 | 一把舊鑰匙 |
+      | 57 | 一張無法解讀的藏寶圖 |
+      | 58 | 一把斷劍的劍柄 |
+      | 59 | 一隻兔腳 |
+      | 60 | 一顆玻璃義眼 |
+      | 61 | 一枚刻著醜陋人像的浮雕飾品 |
+      | 62 | 一個錢幣大小的銀骷髏頭 |
+      | 63 | 一副雪花石膏面具 |
+      | 64 | 一塊黏糊糊、散發惡臭的黑色錐香 |
+      | 65 | 一頂戴上就會讓你做美夢的睡帽 |
+      | 66 | 一枚骨製鐵蒺藜 |
+      | 67 | 一副沒有鏡片的金製單片眼鏡框 |
+      | 68 | 一個邊長 1 吋的立方體，每一面顏色都不同 |
+      | 69 | 一個水晶門把 |
+      | 70 | 一小包粉紅色粉末 |
+      | 71 | 一首美妙歌曲的片段，以音符記在兩張羊皮紙上 |
+      | 72 | 一只淚滴形銀耳環，裡頭含著一滴真正的眼淚 |
+      | 73 | 一片繪有苦難場景的蛋殼，畫面細緻得令人不安 |
+      | 74 | 一把扇子，展開時，扇面上會出現一隻睡眼惺忪的貓 |
+      | 75 | 一組骨製排簫 |
+      | 76 | 一株四葉草，壓在一本講述待人接物與禮儀的書裡 |
+      | 77 | 一張畫著機械裝置的羊皮紙 |
+      | 78 | 一副華麗的劍鞘，至今你找到的刀劍沒有一把合用 |
+      | 79 | 一張宴會邀請函，那場宴會上發生了謀殺案 |
+      | 80 | 一枚青銅五芒星護符，中央蝕刻著一顆老鼠頭 |
+      | 81 | 一條繡著某位大法師名字的紫色手帕 |
+      | 82 | 半張神殿、城堡或其他建築的平面圖 |
+      | 83 | 一小塊摺起來的布，攤開時會變成一頂時髦的帽子 |
+      | 84 | 一張遙遠城市中某家銀行的存款收據 |
+      | 85 | 一本缺了七頁的日記 |
+      | 86 | 一只空的銀製鼻煙盒，盒蓋上刻著「夢」 |
+      | 87 | 一枚供奉未知神祇的鐵製聖徽 |
+      | 88 | 一本講述傳奇英雄興衰的書，缺了最後一章 |
+      | 89 | 一小瓶龍血 |
+      | 90 | 一支精靈式樣的古老箭矢 |
+      | 91 | 一根永遠不會彎曲的針 |
+      | 92 | 一枚矮人式樣的華麗胸針 |
+      | 93 | 一個空酒瓶，漂亮的標籤上寫著「美酒法師酒莊，紅龍佳釀，331422-W」 |
+      | 94 | 一片表面塗有彩釉的馬賽克磚 |
+      | 95 | 一隻石化的小老鼠 |
+      | 96 | 一面黑色海盜旗，飾有龍的頭骨與兩根交叉的骨頭 |
+      | 97 | 一隻微小的機械螃蟹或蜘蛛，沒人看著時就會四處移動 |
+      | 98 | 一個裝著豬油的玻璃罐，標籤上寫著「獅鷲油脂」 |
+      | 99 | 一個陶瓷底的木盒，裡頭裝著一條活蟲，身體兩端各有一顆頭 |
+      | 00 | 一只金屬骨灰罈，裡頭盛著一位英雄的骨灰 |
+    en: |-
+      When you make your character, you can roll once on the Trinkets table to gain a Tiny trinket, a simple item lightly touched by mystery. The GM might also use this table. It can help stock a room in a dungeon or fill a creature's pockets.
+
+      **Trinkets**
+
+      | 1d100 | Trinket |
+      | --- | --- |
+      | 01 | A mummified goblin hand |
+      | 02 | A crystal that faintly glows in moonlight |
+      | 03 | A gold coin minted in an unknown land |
+      | 04 | A diary written in a language you don't know |
+      | 05 | A brass ring that never tarnishes |
+      | 06 | An old chess piece made from glass |
+      | 07 | A pair of knucklebone dice, each with a skull symbol on the side that would normally show six pips |
+      | 08 | A small idol depicting a nightmarish creature that gives you unsettling dreams when you sleep near it |
+      | 09 | A lock of someone's hair |
+      | 10 | The deed for a parcel of land in a realm unknown to you |
+      | 11 | A 1-ounce block made from an unknown material |
+      | 12 | A small cloth doll skewered with needles |
+      | 13 | A tooth from an unknown beast |
+      | 14 | An enormous scale, perhaps from a dragon |
+      | 15 | A bright-green feather |
+      | 16 | An old divination card bearing your likeness |
+      | 17 | A glass orb filled with moving smoke |
+      | 18 | A 1-pound egg with a bright-red shell |
+      | 19 | A pipe that blows bubbles |
+      | 20 | A glass jar containing a bit of flesh floating in pickling fluid |
+      | 21 | A gnome-crafted music box that plays a song you dimly remember from your childhood |
+      | 22 | A wooden statuette of a smug halfling |
+      | 23 | A brass orb etched with strange runes |
+      | 24 | A multicolored stone disk |
+      | 25 | A silver icon of a raven |
+      | 26 | A bag containing forty-seven teeth, one of which is rotten |
+      | 27 | A shard of obsidian that always feels warm to the touch |
+      | 28 | A dragon's talon strung on a leather necklace |
+      | 29 | A pair of old socks |
+      | 30 | A blank book whose pages refuse to hold ink, chalk, graphite, or any other marking |
+      | 31 | A silver badge that is a five-pointed star |
+      | 32 | A knife that belonged to a relative |
+      | 33 | A glass vial filled with nail clippings |
+      | 34 | A rectangular metal device with two tiny metal cups on one end that throws sparks when wet |
+      | 35 | A white, sequined glove sized for a human |
+      | 36 | A vest with one hundred tiny pockets |
+      | 37 | A weightless stone |
+      | 38 | A sketch of a goblin |
+      | 39 | An empty glass vial that smells of perfume |
+      | 40 | A gemstone that looks like a lump of coal when examined by anyone but you |
+      | 41 | A scrap of cloth from an old banner |
+      | 42 | A rank insignia from a lost legionnaire |
+      | 43 | A silver bell without a clapper |
+      | 44 | A mechanical canary inside a lamp |
+      | 45 | A miniature chest carved to look like it has numerous feet on the bottom |
+      | 46 | A dead sprite inside a clear glass bottle |
+      | 47 | A metal can that has no opening but sounds as if it is filled with liquid, sand, spiders, or broken glass (your choice) |
+      | 48 | A glass orb filled with water, in which swims a clockwork goldfish |
+      | 49 | A silver spoon with an M engraved on the handle |
+      | 50 | A whistle made from gold-colored wood |
+      | 51 | A dead scarab beetle the size of your hand |
+      | 52 | Two toy soldiers, one missing a head |
+      | 53 | A small box filled with different-sized buttons |
+      | 54 | A candle that can't be lit |
+      | 55 | A miniature cage with no door |
+      | 56 | An old key |
+      | 57 | An indecipherable treasure map |
+      | 58 | A hilt from a broken sword |
+      | 59 | A rabbit's foot |
+      | 60 | A glass eye |
+      | 61 | A cameo of a hideous person |
+      | 62 | A silver skull the size of a coin |
+      | 63 | An alabaster mask |
+      | 64 | A cone of sticky black incense that stinks |
+      | 65 | A nightcap that gives you pleasant dreams when you wear it |
+      | 66 | A single caltrop made from bone |
+      | 67 | A gold monocle frame without the lens |
+      | 68 | A 1-inch cube, each side a different color |
+      | 69 | A crystal doorknob |
+      | 70 | A packet filled with pink dust |
+      | 71 | A fragment of a beautiful song, written as musical notes on two pieces of parchment |
+      | 72 | A silver teardrop earring containing a real teardrop |
+      | 73 | An eggshell painted with scenes of misery in disturbing detail |
+      | 74 | A fan that, when unfolded, shows a sleepy cat |
+      | 75 | A set of bone pipes |
+      | 76 | A four-leaf clover pressed inside a book discussing manners and etiquette |
+      | 77 | A sheet of parchment upon which is drawn a mechanical contraption |
+      | 78 | An ornate scabbard that fits no blade you have found |
+      | 79 | An invitation to a party where a murder happened |
+      | 80 | A bronze pentacle with an etching of a rat's head in its center |
+      | 81 | A purple handkerchief embroidered with the name of an archmage |
+      | 82 | Half a floor plan for a temple, a castle, or another structure |
+      | 83 | A bit of folded cloth that, when unfolded, turns into a stylish cap |
+      | 84 | A receipt of deposit at a bank in a far-off city |
+      | 85 | A diary with seven missing pages |
+      | 86 | An empty silver snuffbox bearing the inscription "dreams" on its lid |
+      | 87 | An iron holy symbol devoted to an unknown god |
+      | 88 | A book about a legendary hero's rise and fall, with the last chapter missing |
+      | 89 | A vial of dragon blood |
+      | 90 | An ancient arrow of elven design |
+      | 91 | A needle that never bends |
+      | 92 | An ornate brooch of dwarven design |
+      | 93 | An empty wine bottle bearing a pretty label that says, "The Wizard of Wines Winery, Red Dragon Crush, 331422-W" |
+      | 94 | A mosaic tile with a multicolored, glazed surface |
+      | 95 | A petrified mouse |
+      | 96 | A black pirate flag adorned with a dragon's skull and crossbones |
+      | 97 | A tiny mechanical crab or spider that moves about when it's not being observed |
+      | 98 | A glass jar containing lard with a label that reads, "Griffon Grease" |
+      | 99 | A wooden box with a ceramic bottom that holds a living worm with a head on each end of its body |
+      | 00 | A metal urn containing the ashes of a hero |

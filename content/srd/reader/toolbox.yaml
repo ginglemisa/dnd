@@ -1,0 +1,1987 @@
+id: toolbox
+entries:
+  - id: travel-pace
+    name: 旅行步調
+    nameEn: Travel Pace
+    site: |-
+      陸路旅行可採正常、快速或緩慢步調。每段旅程都依主要地形查「旅行地形」表，決定最快步調，再考量以下因素。
+
+      ### 良好的道路
+
+      有良好的道路時，最快步調提高一級，從緩慢升到正常，或從正常升到快速。
+
+      ### 速度較慢的旅人
+
+      只要一名隊員的速度降到平常的一半或更低，全隊就必須採用緩慢步調。
+
+      ### 延長旅行時間
+
+      一天可旅行超過 8 小時，但之後每多走滿 1 小時，每名角色都須通過體質豁免，否則獲得 1 級力竭。DC = 10 + 超過 8 小時的時數。
+
+      ### 特殊移動
+
+      靠御風而行、飛毯等方式長時間高速旅行時，依隊伍的速度換算里程。
+
+      - **每小時英里數** = 速度 ÷ 10
+      - **每日英里數**（正常步調）= 每小時英里數 × 旅行時數（通常為 8）
+      - **快速步調** = 每日英里數 × 1⅓（無條件捨去）
+      - **緩慢步調** = 每日英里數 × 2/3（無條件捨去）
+
+      正在飛行，或特殊移動方式能忽略困難地形時，無論地形為何都可採用快速步調。
+
+      ### 載具
+
+      搭乘載具時，依「裝備」列出的載具時速（英里）決定旅行速率，不能自選步調。
+
+      **旅行地形**
+
+      | 地形 | 最快步調 | 遭遇距離 | 覓食 DC | 辨向 DC | 搜尋 DC |
+      | --- | --- | --- | --- | --- | --- |
+      | 極地 | 快速* | 6d6 × 10 呎 | 20 | 10 | 10 |
+      | 海岸 | 正常 | 2d10 × 10 呎 | 10 | 5 | 15 |
+      | 沙漠 | 正常 | 6d6 × 10 呎 | 20 | 10 | 10 |
+      | 森林 | 正常 | 2d8 × 10 呎 | 10 | 15 | 15 |
+      | 草原 | 快速 | 6d6 × 10 呎 | 15 | 5 | 15 |
+      | 丘陵 | 正常 | 2d10 × 10 呎 | 15 | 10 | 15 |
+      | 山地 | 緩慢 | 4d10 × 10 呎 | 20 | 15 | 20 |
+      | 沼澤 | 緩慢 | 2d8 × 10 呎 | 10 | 15 | 20 |
+      | 幽暗地域 | 正常 | 2d6 × 10 呎 | 20 | 10 | 20 |
+      | 城市 | 正常 | 2d6 × 10 呎 | 20 | 15 | 15 |
+      | 水上 | 特殊† | 6d6 × 10 呎 | 15 | 10 | 15 |
+
+      \* 極地須有滑雪板等適當裝備才能維持快速步調。
+
+      † 水上旅行速率依搭乘的載具決定，見「載具」。
+    srd: |-
+      如「遊戲玩法」所述，一隊角色在陸地上旅行時，可以採用正常、快速或緩慢的步調。在旅程的每個階段，角色能採用的最快旅行步調取決於當地的主要地形，詳見「旅行地形」表的「最快步調」欄。某些因素會影響隊伍的旅行步調。
+
+      ### 良好的道路
+
+      有良好的道路可供通行時，隊伍的最快步調提高一級（從緩慢提高到正常，或從正常提高到快速）。
+
+      ### 速度較慢的旅人
+
+      若隊伍中有任何成員的速度降到平常的一半或更低，隊伍就必須採用緩慢步調移動。
+
+      ### 延長旅行時間
+
+      角色可以勉強自己一天旅行超過 8 小時，但可能因此疲憊不堪。超過 8 小時後，每多旅行滿一小時，每名角色都必須通過一次體質豁免，否則獲得 1 級力竭。DC 以 10 為基礎，超過 8 小時後每多一小時加 1。
+
+      ### 特殊移動
+
+      若隊伍能長時間以很高的速度旅行，例如藉由御風而行等法術或飛毯等魔法物品，請依照下列規則將隊伍的速度換算成旅行速率。
+
+      **每小時英里數** = 速度 ÷ 10
+      **每日英里數**（正常步調）= 每小時英里數 × 旅行時數（通常為 8）
+      **快速步調** = 每日英里數 × 1⅓（無條件捨去）
+      **緩慢步調** = 每日英里數 × 2/3（無條件捨去）
+
+      若角色正在飛行，或他們的特殊移動方式讓他們可以忽略困難地形，無論地形為何都能以快速步調移動。
+
+      ### 載具
+
+      乘坐載具旅行的角色使用載具每小時行進的英里數（見「裝備」）來決定旅行速率，不能自行選擇旅行步調。
+
+      **旅行地形**
+
+      | 地形 | 最快步調 | 遭遇距離 | 覓食 DC | 辨向 DC | 搜尋 DC |
+      | --- | --- | --- | --- | --- | --- |
+      | 極地 | 快速* | 6d6 × 10 呎 | 20 | 10 | 10 |
+      | 海岸 | 正常 | 2d10 × 10 呎 | 10 | 5 | 15 |
+      | 沙漠 | 正常 | 6d6 × 10 呎 | 20 | 10 | 10 |
+      | 森林 | 正常 | 2d8 × 10 呎 | 10 | 15 | 15 |
+      | 草原 | 快速 | 6d6 × 10 呎 | 15 | 5 | 15 |
+      | 丘陵 | 正常 | 2d10 × 10 呎 | 15 | 10 | 15 |
+      | 山地 | 緩慢 | 4d10 × 10 呎 | 20 | 15 | 20 |
+      | 沼澤 | 緩慢 | 2d8 × 10 呎 | 10 | 15 | 20 |
+      | 幽暗地域 | 正常 | 2d6 × 10 呎 | 20 | 10 | 20 |
+      | 城市 | 正常 | 2d6 × 10 呎 | 20 | 15 | 15 |
+      | 水上 | 特殊† | 6d6 × 10 呎 | 15 | 10 | 15 |
+
+      \*在極地地形維持快速步調需要適當的裝備，例如滑雪板。
+      †角色在水上旅行的速率取決於搭乘的載具，見「載具」。
+    en: |-
+      A group of characters can travel overland at a Normal, Fast, or Slow pace, as described in "Playing the Game." During any journey stage, the predominant terrain determines the characters' maximum travel pace, as shown in the Maximum Pace column of the Travel Terrain table. Certain factors can affect a group's travel pace.
+
+      ### Good Roads
+
+      The presence of a good road increases the group's maximum pace by one step (from Slow to Normal or from Normal to Fast).
+
+      ### Slower Travelers
+
+      The group must move at a Slow pace if any group member's Speed is reduced to half or less of normal.
+
+      ### Extended Travel
+
+      Characters can push themselves to travel for more than 8 hours per day, at the risk of tiring. At the end of each additional hour of travel beyond 8 hours, each character must succeed on a Constitution saving throw or gain 1 Exhaustion level. The DC is 10 plus 1 for each hour past 8 hours.
+
+      ### Special Movement
+
+      If a party can travel at a high Speed for an extended time, as with a spell such as _Wind Walk_ or a magic item such as a _Carpet of Flying_, translate the party's Speed into travel rates using these rules:
+
+      **Miles per hour** = Speed ÷ 10
+      **Miles per day** (Normal pace) = Miles per hour × number of hours traveled (typically 8)
+      **Fast pace** = Miles per day × 1⅓ (round down)
+      **Slow pace** = Miles per day × 2/3 (round down)
+
+      If the characters are flying or their special movement allows them to ignore Difficult Terrain, they can move at a Fast pace regardless of the terrain.
+
+      ### Vehicles
+
+      Characters traveling in a vehicle use the vehicle's speed in miles per hour (as shown in "Equipment") to determine their rate of travel, and they don't choose a travel pace.
+
+      **Travel Terrain**
+
+      | Terrain | Maximum Pace | Encounter Distance | Foraging DC | Navigation DC | Search DC |
+      | --- | --- | --- | --- | --- | --- |
+      | Arctic | Fast* | 6d6 × 10 feet | 20 | 10 | 10 |
+      | Coastal | Normal | 2d10 × 10 feet | 10 | 5 | 15 |
+      | Desert | Normal | 6d6 × 10 feet | 20 | 10 | 10 |
+      | Forest | Normal | 2d8 × 10 feet | 10 | 15 | 15 |
+      | Grassland | Fast | 6d6 × 10 feet | 15 | 5 | 15 |
+      | Hill | Normal | 2d10 × 10 feet | 15 | 10 | 15 |
+      | Mountain | Slow | 4d10 × 10 feet | 20 | 15 | 20 |
+      | Swamp | Slow | 2d8 × 10 feet | 10 | 15 | 20 |
+      | Underdark | Normal | 2d6 × 10 feet | 20 | 10 | 20 |
+      | Urban | Normal | 2d6 × 10 feet | 20 | 15 | 15 |
+      | Waterborne | Special† | 6d6 × 10 feet | 15 | 10 | 15 |
+
+      \*Appropriate equipment (such as skis) is necessary to keep up a Fast pace in Arctic terrain.
+      †Characters' rate of travel while waterborne depends on the vehicle carrying them; see "Vehicles."
+    related:
+      - play:exploration
+      - gear:mounts-and-vehicles
+  - id: creating-a-background
+    name: 創建背景
+    nameEn: Creating a Background
+    site: |-
+      背景描述角色成為冒險者前的經歷。你可以自創背景，或調整現有的背景，呼應戰役主題、世界設定，也幫玩家說出心目中的角色故事。
+
+      ### 1　選擇屬性
+
+      選三種適合背景的屬性。
+
+      - **力量或敏捷**　需要出力的工作。
+      - **體質**　需要耐力或長時間活動。
+      - **智力或感知**　著重思考或心靈活動。可選其一或兩者都選。
+      - **魅力**　表演或社交互動。
+
+      ### 2　選擇專長
+
+      選一項起源專長，範例見「起源專長」。
+
+      ### 3　選擇熟練技能
+
+      選兩項符合背景的技能，無須與背景提高的屬性相關。
+
+      ### 4　選擇熟練工具
+
+      選一種這類工作會用到的工具，或一種讓人聯想到這個背景的工具。
+
+      ### 5　選擇裝備
+
+      備妥總值 50 GP 的裝備，含剩餘金幣。軍用武器與護甲由職業提供，不納入背景裝備。
+    srd: |-
+      角色的背景呈現了他成為冒險者之前的經歷。創建獨特的背景或自訂既有背景，可以反映戰役特有的主題或你筆下世界的元素。你也可以創建背景，協助玩家為角色構思心目中的故事。
+
+      本節會逐步說明如何為你的世界與其中的英雄量身打造背景。
+
+      ### 1　選擇屬性
+
+      選擇三種你認為適合該背景的屬性。
+
+      **力量或敏捷。** 這兩種屬性很適合需要耗費體力的背景。
+      **體質。** 這種屬性很適合需要耐力或長時間活動的背景。
+      **智力或感知。** 若背景著重思考或心靈層面的活動，這兩種屬性都很適合，可以擇一或兩種都選。
+      **魅力。** 這種屬性很適合涉及表演或社交互動的背景。
+
+      ### 2　選擇專長
+
+      從起源類別中選擇一項專長。起源專長的範例見「起源專長」。
+
+      ### 3　選擇熟練技能
+
+      選擇兩項適合此背景的技能。背景賦予的熟練技能與它提高的屬性值不必有關聯。
+
+      ### 4　選擇熟練工具
+
+      選擇一種在這類工作中會用到，或經常讓人聯想到此背景的工具。
+
+      ### 5　選擇裝備
+
+      組合一套價值 50 GP 的裝備（包含未用完的金幣）。請勿納入軍用武器或護甲，角色會從所選職業取得這些裝備。
+    en: |-
+      A character's background represents what the character did prior to becoming an adventurer. Creating a unique background or customizing an existing one can reflect the particular theme of your campaign or elements of your world. You can also create a background to help a player craft the story they have in mind for their character.
+
+      This section describes, step by step, how you can create backgrounds tailored for your world and the heroes in it.
+
+      ### 1: Choose Abilities
+
+      Choose three abilities that seem appropriate for the background:
+
+      **Strength or Dexterity.** These abilities are ideal for a background involving physical exertion.
+      **Constitution.** This ability is ideal for a background that involves endurance or long hours of activity.
+      **Intelligence or Wisdom.** One or both abilities are ideal for a background that focuses on cerebral or spiritual matters.
+      **Charisma.** This ability is ideal for a background that involves performance or social interaction.
+
+      ### 2: Choose a Feat
+
+      Choose one feat from the Origin category. See "Origin Feats" for examples of Origin feats.
+
+      ### 3: Choose Skill Proficiencies
+
+      Choose two skills appropriate for the background. There needn't be a relationship between the skill proficiencies a background grants and the ability scores it increases.
+
+      ### 4: Choose a Tool Proficiency
+
+      Choose one tool used in the practice of the background or often associated with it.
+
+      ### 5: Choose Equipment
+
+      Assemble a package of equipment worth 50 GP (including unspent gold). Don't include Martial weapons or armor, as characters get them from their class choices.
+    related:
+      - origins:character-backgrounds
+      - feats:feat-descriptions
+  - id: curses-and-magical-contagions
+    name: 詛咒與魔法傳染病
+    nameEn: Curses and Magical Contagions
+    site: |-
+      詛咒是魔法帶來的負擔，會持續到時限屆滿或以特定方式解除。魔法傳染病則是能傳染的有害魔法效果。
+
+      ### 詛咒
+
+      常見的詛咒有以下幾種。
+
+      #### 降咒
+
+      最簡單的詛咒來自降咒法術，效果有限，可用移除詛咒解除。
+
+      衡量其他詛咒的威力時，可參考降咒。持續 1 分鐘相當於 3 環法術，持續到被驅散則相當於 9 環法術。
+
+      #### 受詛咒的生物
+
+      有些怪物源於詛咒，或能散播詛咒，狼人就是典型的例子。
+
+      對源於詛咒的生物施放移除詛咒等法術，效果由你決定。例如，某具木乃伊由詛咒造就，只有對屍體施放移除詛咒才能永久摧毀它。
+
+      #### 受詛咒的魔法物品
+
+      受詛咒的魔法物品可能是刻意製造的，也可能源於超自然事件。這類物品詳見「魔法物品」。
+
+      #### 故事中的詛咒
+
+      生物若在冒險中違背誓言、褻瀆墳墓、謀殺無辜者，或觸犯其他應受超自然懲罰的禁忌，便可能招致詛咒。你可自行設計效果，或改編本節的其他詛咒。
+
+      讓受罰者知道原因，並有機會查出解除方法，例如以象徵性的行動彌補過錯。移除詛咒等法術的作用由你決定，或許只能暫時壓制效果。這類詛咒應植根於戰役傳說，讓人感受到罕見而強大的魔力。
+
+      #### 環境詛咒
+
+      有些地方邪惡瀰漫，凡是逗留的人都會受詛咒，例如惡魔附身。
+
+      _惡魔附身。_ 這種詛咒源自深淵的混亂與邪惡。接觸惡魔之物或在遭褻瀆的地點逗留時，容易遭到守候獵物的惡魔靈體附身。
+
+      - **遭附身**　目標須通過 DC 15 魅力豁免，否則遭無形體的惡魔附身。
+      - **失去控制**　被附身者每次在 D20 檢定擲出 1，惡魔就會接管並決定其行為。
+      - **奪回控制**　被附身者在自己往後的每個回合結束時進行 DC 15 魅力豁免，成功就恢復自主。
+
+      _解除附身。_ 每次完成長休後，被附身者進行 DC 15 魅力豁免，成功就解除附身。驅散善惡或任何能移除詛咒的魔法也能解除。
+
+      ### 魔法傳染病
+
+      據說最早的魔法傳染病出自煉金術士、藥水調製者與狂野魔法區域。疫情爆發能成為一場冒險的開端，角色得尋找療法、阻止疾病蔓延。
+
+      #### 休息與休養
+
+      感染者休養 3 天，期間不從事任何會中斷長休的活動，期滿時進行 DC 15 體質豁免。成功則接下來 24 小時內對抗該病的豁免有優勢。
+
+      #### 傳染病範例
+
+      你可依戰役需要調整以下範例的豁免 DC、效果與其他特徵。
+
+      #### 狂笑熱
+
+      _魔法傳染病_
+
+      劣質藥水與靈藥有時會遭狂笑熱污染。只有人型生物會受影響，侏儒卻奇異地免疫。感染 1d4 天後發病。
+
+      **發燒。** 獲得 1 級力竭，持續到痊癒。
+
+      **無法控制的狂笑。** 力竭期間，每次受到心靈以外的傷害都要進行 DC 13 體質豁免。失敗則受到 5（1d10）點心靈傷害，並因狂笑不止而失能。自己的每個回合結束時重擲豁免，成功就結束這次狂笑。1 分鐘後自動成功。
+
+      _對抗傳染病。_ 每次長休結束時進行 DC 13 體質豁免，累計成功三次就痊癒，並對狂笑熱免疫 1 年。
+
+      _散播傳染病。_ 侏儒以外的人型生物若在自己的回合開始時位於感染者的 10 呎發散區域內，須進行 DC 10 體質豁免。失敗則染病，成功則接下來 24 小時內不會被該名感染者傳染。
+
+      #### 下水道瘟疫
+
+      _魔法傳染病_
+
+      受污染的藥水與煉金廢料可能引發下水道瘟疫。這種瘟疫在下水道與垃圾堆中滋生，有時由當地的食腐獸、老鼠等生物傳播。
+
+      人型生物若被帶原生物所傷，或接觸受污染的穢物或動物內臟，須通過 DC 11 體質豁免，否則染病。感染 1d4 天後發病。
+
+      **疲勞。** 生物獲得 1 級力竭。
+
+      **虛弱。** 只要有力竭等級，花費生命骰恢復的生命值就減半。
+
+      **不得安眠。** 只要有力竭等級，完成長休就無法恢復生命值或降低力竭等級。
+
+      _對抗傳染病。_ 感染者每天黎明進行 DC 11 體質豁免。失敗則疲勞加劇，獲得 1 級力竭。成功則移除 1 級力竭。力竭降至 0 級時痊癒。
+
+      #### 腐眼症
+
+      _魔法傳染病_
+
+      野獸或人型生物喝下遭腐眼症污染的水時，須通過 DC 15 體質豁免，否則失明直到痊癒。
+
+      _對抗傳染病。_ 醫療術、次級復原術等魔法能立即治癒腐眼症。
+
+      熟練草藥工具的角色可用該工具花 1 小時製作一劑非魔法藥膏。塗在感染者眼睛上可壓制病情 24 小時。每次塗一劑，共塗三次，累計壓制病情 72 小時後痊癒。
+
+      _散播傳染病。_ 人型生物與感染者有皮膚接觸時，須進行 DC 15 體質豁免。失敗則染病，成功則接下來 24 小時內不會被該名感染者傳染。
+    srd: |-
+      詛咒是一種魔法負擔，會持續指定的時間，或直到以某種方法結束為止。魔法傳染病是一種源自魔法的不良效果，顧名思義具有傳染性。
+
+      以下各節會詳細探討詛咒與魔法傳染病。
+
+      ### 詛咒
+
+      詛咒通常會以下列某種形式出現。
+
+      #### 降咒
+
+      最簡單的詛咒由降咒法術創造。這類詛咒的效果有限，可以用移除詛咒法術結束。
+
+      你可以用降咒作為衡量其他詛咒威力的基準。持續 1 分鐘的詛咒相當於 3 環法術，持續至被驅散為止的詛咒則相當於 9 環法術。
+
+      #### 受詛咒的生物
+
+      有些怪物與詛咒有關，可能是因為牠們的起源涉及詛咒，也可能是因為牠們能散播詛咒。狼人就是典型的例子。
+
+      移除詛咒這類法術會如何影響起源與詛咒有關的生物，由你決定。例如，你可以決定某具木乃伊是透過詛咒創造出來的，只有對它的屍體施放移除詛咒才能永久摧毀它。
+
+      #### 受詛咒的魔法物品
+
+      受詛咒的魔法物品可能是刻意製造的，也可能源於超自然事件。這類物品詳見「魔法物品」。
+
+      #### 故事中的詛咒
+
+      冒險期間，若生物觸犯了應受超自然懲罰的禁忌，例如違背誓言、褻瀆墳墓或謀殺無辜者，就可能招致詛咒。這類詛咒可以具有任何由你設計的效果，你也可以從本節介紹的其他種類詛咒中選一種加以改編。
+
+      受到這類詛咒影響的生物應該知道自己受罰的原因，並且能夠得知結束詛咒的方法，這很可能需要以象徵性的方式彌補自己犯下的過錯。移除詛咒這類法術如何影響冒險情節中的詛咒，由你決定，法術或許只能暫時壓制詛咒的效果。無論如何，故事中的詛咒應該讓人感受到一股罕見而強大的魔力，深植於戰役的背景傳說之中。
+
+      #### 環境詛咒
+
+      有些地點充斥著邪惡，任何在當地逗留的人都會背負詛咒。惡魔附身就是環境詛咒的一個例子。
+
+      _惡魔附身。_ 惡魔附身源自深淵的混亂與邪惡。接觸惡魔之物或在遭到褻瀆的地點逗留的生物，常會遭到惡魔附身。惡魔的靈體就在這些地方守候，等著受害者上門。
+
+      成為惡魔附身目標的生物，必須通過一次 DC 15 魅力豁免，否則會被沒有軀體的惡魔附身。每當被附身的生物在 D20 檢定中擲出 1，該惡魔就會取得生物的控制權，決定生物接下來的行為。此後，被附身的生物在自己接下來的每個回合結束時進行一次 DC 15 魅力豁免，成功時就能重新控制自己。
+
+      完成長休後，遭到惡魔附身的生物進行一次 DC 15 魅力豁免。豁免成功時，該生物身上的效果結束。驅散善惡法術或任何能移除詛咒的魔法，也能結束該生物身上的效果。
+
+      ### 魔法傳染病
+
+      最早的魔法傳染病據說出自鍊金術士、藥水調製者與狂野魔法區域。這類傳染病一旦爆發，就能成為一場冒險的開端。角色們得尋找療法，設法阻止疾病蔓延。
+
+      #### 休息與休養
+
+      若感染魔法傳染病的生物花 3 天時間休養，期間不從事任何會中斷長休的活動，該生物便在休養期結束時進行一次 DC 15 體質豁免。豁免成功時，在接下來的 24 小時內，該生物對抗魔法傳染病的豁免具有優勢。
+
+      #### 傳染病範例
+
+      下列範例展示了魔法傳染病的運作方式。你可以自由調整這些傳染病的豁免 DC、效果與其他特徵，以配合你的戰役。
+
+      #### 狂笑熱
+
+      _魔法傳染病_
+
+      粗製濫造的藥水與靈藥有時會遭到狂笑熱污染。狂笑熱只影響人型生物（奇怪的是，侏儒對此免疫）。生物感染 1d4 天後，會受到下列效果影響。
+
+      **發燒。** 生物獲得 1 級力竭，持續到該生物身上的傳染病結束為止。
+
+      **無法控制的狂笑。** 當生物處於力竭狀態時，每次受到心靈傷害以外的傷害，都要進行一次 DC 13 體質豁免。豁免失敗時，該生物受到 5（1d10）點心靈傷害，並且因為無法控制地狂笑而陷入失能狀態。在自己的每個回合結束時，該生物重複進行這次豁免，成功時便結束這次狂笑的效果。1 分鐘後，該生物自動通過豁免。
+
+      _對抗傳染病。_ 每次長休結束時，受感染的生物進行一次 DC 13 體質豁免。在這類豁免中成功三次後，該生物身上的傳染病便會結束，並且該生物對狂笑熱免疫 1 年。
+
+      _散播傳染病。_ 任何人型生物（侏儒除外）在自己的回合開始時，若位於以狂笑熱感染者為原點的 10 呎發散區域內，都必須通過一次 DC 10 體質豁免，否則也會染上這種傳染病。豁免成功時，該人型生物在接下來的 24 小時內不會從該名感染者身上染病。
+
+      #### 下水道瘟疫
+
+      _魔法傳染病_
+
+      受污染的藥水與鍊金廢料可能引發下水道瘟疫。這種瘟疫在下水道與垃圾堆裡滋生，有時會透過棲息在這類地方的生物傳播，包括食腐獸與老鼠。任何人型生物若被帶有此傳染病的生物所傷，或接觸到受污染的穢物或動物內臟，都必須通過一次 DC 11 體質豁免，否則就會感染下水道瘟疫。生物感染 1d4 天後，會受到下列效果影響。
+
+      **疲勞。** 生物獲得 1 級力竭。
+
+      **虛弱。** 只要生物有任何力竭等級，花費生命骰時就只能恢復平常一半的生命值。
+
+      **不得安眠。** 只要生物有任何力竭等級，完成長休既不能恢復失去的生命值，也不能降低生物的力竭等級。
+
+      _對抗傳染病。_ 每天黎明時分，受感染的生物進行一次 DC 11 體質豁免。豁免失敗時，生物因疲勞加劇而獲得 1 級力竭。豁免成功時，生物的力竭等級降低 1 級。若生物的力竭等級降至 0，該生物身上的傳染病就會結束。
+
+      #### 腐眼症
+
+      _魔法傳染病_
+
+      野獸或人型生物若喝下遭腐眼症污染的水，就必須通過一次 DC 15 體質豁免，否則陷入失明狀態，直到傳染病結束。
+
+      _對抗傳染病。_ 醫療術或次級復原術等魔法能立即結束傳染病。熟練草藥工具的角色，可以使用該工具花 1 小時製作一劑非魔法藥膏。將藥膏塗抹在罹患腐眼症的生物眼睛上，可以壓制該生物身上的傳染病 24 小時。若以此方式壓制傳染病累計達 72 小時（需要三劑藥膏，分三次塗抹），該生物身上的傳染病便會結束。
+
+      _散播傳染病。_ 任何與腐眼症感染者有皮膚接觸的人型生物都必須通過一次 DC 15 體質豁免，否則也會染上這種傳染病。豁免成功時，該人型生物在接下來的 24 小時內不會從該名感染者身上染病。
+    en: |-
+      A curse is a magical burden that lasts for a specified time or until it is ended by some means. A magical contagion is an adverse effect of magical origin that is contagious by definition.
+
+      The following sections discuss curses and magical contagions in detail.
+
+      ### Curses
+
+      A curse typically takes one of the forms detailed below.
+
+      #### Bestow Curse
+
+      The simplest curses are created by the _Bestow Curse_ spell. The effects of such curses are limited and can be ended by the _Remove Curse_ spell.
+
+      _Bestow Curse_ provides useful benchmarks for gauging the potency of other curses. A curse that lasts for 1 minute equates to a level 3 spell, while one that lasts until dispelled equates to a level 9 spell.
+
+      #### Cursed Creatures
+
+      Some monsters are associated with curses, whether as part of their origins or due to their ability to spread curses—werewolves being a prime example.
+
+      You decide how a spell like _Remove Curse_ affects a creature with accursed origins. For example, you might decide that a mummy was created through a curse and it can be destroyed permanently only by casting _Remove Curse_ on its corpse.
+
+      #### Cursed Magic Items
+
+      Cursed magic items are created deliberately or originate as the result of supernatural events. Such items are detailed in "Magic Items."
+
+      #### Narrative Curses
+
+      A curse might manifest during an adventure when a creature's violation of a taboo warrants supernatural punishment, such as breaking a vow, defiling a tomb, or murdering an innocent. Such a curse can have any effects you design, or it might be a customized version of another type of curse discussed in this section.
+
+      A creature affected by such a curse should know why they're being punished and be able to learn how to end their curse, likely by symbolically righting the wrong they committed. How a spell like _Remove Curse_ affects a curse that's part of your adventure is up to you—the spell might merely suppress the effects of the curse for a time. Regardless, narrative curses should feel like rare, potent magic rooted in the lore of your campaign.
+
+      #### Environmental Curses
+
+      Some locations are so suffused with evil that anyone who lingers there is burdened with a curse. Demonic Possession is one example of an environmental curse.
+
+      _Demonic Possession._ Demonic Possession arises from the chaos and evil of the Abyss and commonly besets creatures that interact with demonic objects or linger in desecrated locations, where demonic spirits await victims.
+
+      A creature that becomes the target of Demonic Possession must succeed on a DC 15 Charisma saving throw or be possessed by a bodiless demonic entity. Whenever the possessed creature rolls a 1 on a D20 Test, the demonic entity takes control of the creature and determines the creature's behavior thereafter. At the end of each of the possessed creature's later turns, the creature makes a DC 15 Charisma saving throw, regaining control of itself on a success.
+
+      After finishing a Long Rest, a creature with Demonic Possession makes a DC 15 Charisma saving throw. On a successful save, the effect ends on the creature. A _Dispel Evil and Good_ spell or any magic that removes a curse also ends the effect on it.
+
+      ### Magical Contagions
+
+      Alchemists, potion brewers, and areas of wild magic are credited with creating the first magical contagions. An outbreak of such a contagion can form the basis of an adventure as characters search for a cure and try to stop the contagion's spread.
+
+      #### Rest and Recuperation
+
+      If a creature infected with a magical contagion spends 3 days recuperating—engaging in no activities that would interrupt a Long Rest—the creature makes a DC 15 Constitution saving throw at the end of the recuperation period. On a successful save, the creature has Advantage on saving throws to fight off the magical contagion for the next 24 hours.
+
+      #### Example Contagions
+
+      The following examples show how magical contagions can work. Feel free to alter the saving throw DCs, effects, and other characteristics of these contagions to suit your campaign.
+
+      #### Cackle Fever
+
+      _Magical Contagion_
+
+      Cheaply made potions and elixirs are sometimes tainted by Cackle Fever, which affects Humanoids only (gnomes are strangely immune). A creature suffers the following effects 1d4 days after infection:
+
+      **Fever.** The creature gains 1 Exhaustion level, which lasts until the contagion ends on the creature.
+
+      **Uncontrollable Laughter.** While the creature has the Exhaustion condition, the creature makes a DC 13 Constitution saving throw each time it takes damage other than Psychic damage. On a failed save, the creature takes 5 (1d10) Psychic damage and has the Incapacitated condition as it laughs uncontrollably. At the end of each of its turns, the creature repeats the save, ending the effect on itself on a success. After 1 minute, it succeeds automatically.
+
+      _Fighting the Contagion._ At the end of each Long Rest, an infected creature makes a DC 13 Constitution saving throw. After the creature succeeds on three of these saves, the contagion ends on it, and the creature is immune to Cackle Fever for 1 year.
+
+      _Spreading the Contagion._ Any Humanoid (other than a gnome) that starts its turn within a 10-foot Emanation originating from a creature infected with Cackle Fever must succeed on a DC 10 Constitution saving throw or also become infected with the contagion. On a successful save, the Humanoid can't catch the contagion from that particular infected creature for the next 24 hours.
+
+      #### Sewer Plague
+
+      _Magical Contagion_
+
+      Fouled potions and alchemical waste can give rise to Sewer Plague, which incubates in sewers and refuse heaps and is sometimes transmitted by creatures that dwell in such areas, including otyughs and rats. Any Humanoid that is wounded by a creature that carries the contagion or that comes into contact with contaminated filth or offal must succeed on a DC 11 Constitution saving throw or become infected with Sewer Plague. A creature suffers the following effects 1d4 days after infection:
+
+      **Fatigue.** The creature gains 1 Exhaustion level.
+
+      **Weakness.** While the creature has any Exhaustion levels, it regains only half the normal number of Hit Points from spending Hit Point Dice.
+
+      **Restlessness.** While the creature has any Exhaustion levels, finishing a Long Rest neither restores lost Hit Points nor reduces the creature's Exhaustion level.
+
+      _Fighting the Contagion._ Daily at dawn, an infected creature makes a DC 11 Constitution saving throw. On a failed save, the creature gains 1 Exhaustion level as its fatigue worsens. On a successful save, the creature's Exhaustion level decreases by 1. If the creature's Exhaustion level is reduced to 0, the contagion ends on the creature.
+
+      #### Sight Rot
+
+      _Magical Contagion_
+
+      Any Beast or Humanoid that drinks water tainted by Sight Rot must succeed on a DC 15 Constitution saving throw or have the Blinded condition until the contagion ends.
+
+      _Fighting the Contagion._ Magic such as a _Heal_ or _Lesser Restoration_ spell ends the contagion immediately. A character who is proficient with an Herbalism Kit can use it to create one dose of nonmagical ointment, which takes 1 hour. When applied to the eyes of a creature suffering from Sight Rot, the ointment suppresses the contagion on that creature for 24 hours. If the contagion is suppressed in this way for a total of 72 hours (requiring three doses and applications of the ointment), the contagion ends on the creature.
+
+      _Spreading the Contagion._ Any Humanoid that makes skin contact with a creature infected with Sight Rot must succeed on a DC 15 Constitution saving throw or also become infected with the contagion. On a successful save, the Humanoid can't catch the contagion from that particular infected creature for the next 24 hours.
+  - id: environmental-effects
+    name: 環境效果
+    nameEn: Environmental Effects
+    site: |-
+      ### 深水
+
+      水深超過 100 呎時，水壓與低溫使游泳更吃力。沒有游泳速度的生物每游滿 1 小時，須通過 DC 10 體質豁免，否則獲得 1 級力竭。
+
+      ### 酷寒
+
+      氣溫在華氏 0 度以下（含 0 度）時，暴露在酷寒中的生物每小時結束時須通過 DC 10 體質豁免，否則獲得 1 級力竭。對冷凍傷害有抗性或免疫者自動成功。
+
+      ### 酷熱
+
+      氣溫達華氏 100 度以上時，暴露在酷熱中又無法取得飲用水的生物，每小時結束時須通過體質豁免，否則獲得 1 級力竭。第一小時 DC 5，之後每小時提高 1。
+
+      穿中甲或重甲者豁免有劣勢。對火焰傷害有抗性或免疫者自動成功。
+
+      ### 冰水
+
+      可安然浸泡冰水的分鐘數等於體質值。之後每多泡 1 分鐘，須通過 DC 10 體質豁免，否則獲得 1 級力竭。對冷凍傷害有抗性或免疫，或天生適應冰水生活的生物自動成功。
+
+      ### 大雨或大雪
+
+      區域內一切事物都有輕度遮蔽，區域內生物的所有感知（察覺）檢定都有劣勢。大雨還會澆熄明火。
+
+      ### 高海拔
+
+      海拔達 10,000 呎以上時，空氣稀薄，多數生物旅行起來格外吃力。計算可旅行的時數時，這些生物每旅行 1 小時算作 2 小時（見「旅行步調」）。
+
+      在同一海拔度過至少 30 天即可適應。超過 20,000 呎時，只有原生於這種環境的生物能適應。
+
+      ### 濕滑的冰面
+
+      濕滑的冰面是困難地形。生物在一個回合中第一次移上冰面，或在冰面上開始自己的回合時，須通過 DC 10 敏捷豁免，否則倒地。
+
+      ### 強風
+
+      在強風中以武器進行遠程攻擊時，攻擊檢定有劣勢。強風還會吹熄明火、吹散霧氣。強風中的飛行生物須在自己的回合結束時降落，否則墜落。
+
+      沙漠中的強風可能引發沙塵暴，使感知（察覺）檢定具有劣勢。
+
+      ### 薄冰
+
+      薄冰上每塊 10 呎見方的區域能承重 3d10 × 10 磅。總重量一旦超過上限，該處的冰就會破裂，上面所有生物都會落入冰水（見「冰水」）。
+    srd: |-
+      ### 深水
+
+      在深水（深度超過 100 呎）中游泳時，水壓與低水溫會帶來額外的挑戰。沒有游泳速度的生物在深水中每游一小時，就必須通過一次 DC 10 體質豁免，否則獲得 1 級力竭。
+
+      ### 酷寒
+
+      氣溫在華氏 0 度或更低時，暴露於酷寒中的生物必須在每小時結束時通過一次 DC 10 體質豁免，否則獲得 1 級力竭。對冷凍傷害具有抗性或免疫的生物自動通過這次豁免。
+
+      ### 酷熱
+
+      氣溫在華氏 100 度或更高時，暴露於酷熱中又無法取得飲用水的生物，必須在每小時結束時通過一次體質豁免，否則獲得 1 級力竭。第一小時的 DC 為 5，之後每多一小時就提高 1。穿著中甲或重甲的生物在這次豁免中具有劣勢。對火焰傷害具有抗性或免疫的生物自動通過這次豁免。
+
+      ### 冰水
+
+      生物在冰水中可以安然浸泡的分鐘數等於它的體質值。在此之後，每多浸泡一分鐘，生物就必須通過一次 DC 10 體質豁免，否則獲得 1 級力竭。對冷凍傷害具有抗性或免疫的生物自動通過這次豁免，天生適應冰水生活的生物也一樣。
+
+      ### 大雨或大雪
+
+      大雨或大雪區域內的所有事物都有輕度遮蔽，區域內生物的所有感知（察覺）檢定都具有劣勢。大雨也會澆熄明火。
+
+      ### 高海拔
+
+      在海拔 10,000 呎以上的地方旅行時，空氣中的氧氣含量降低，對大多數生物而言相當吃力。計算這類生物能旅行多久時，在高海拔旅行的每一小時都算作 2 小時（見「旅行步調」）。
+
+      生物只要在該高度度過 30 天以上，就能適應高海拔。除非生物原本就生長在這樣的環境中，否則無法適應超過 20,000 呎的海拔高度。
+
+      ### 濕滑的冰面
+
+      濕滑的冰面是困難地形。生物在一個回合中第一次移動到濕滑的冰面上，或在該處開始自己的回合時，必須通過一次 DC 10 敏捷豁免，否則陷入倒地狀態。
+
+      ### 強風
+
+      在強風中以武器進行遠程攻擊時，攻擊檢定具有劣勢。強風也會吹熄明火並吹散霧氣。在強風中飛行的生物必須在自己的回合結束時降落，否則就會墜落。
+
+      沙漠中的強風可能引發沙塵暴，使感知（察覺）檢定具有劣勢。
+
+      ### 薄冰
+
+      薄冰上每塊邊長 10 呎的正方形區域可承受 3d10 × 10 磅的重量。只要某個區域上的總重量超過承重上限，該處的冰就會破裂，冰面上的所有生物都會掉下去。冰層下方是冰水（見上文「冰水」）。
+    en: |-
+      ### Deep Water
+
+      Swimming through deep water (more than 100 feet deep) presents additional challenges because of the water's pressure and cold temperature. After each hour of swimming in deep water, a creature that lacks a Swim Speed must succeed on a DC 10 Constitution saving throw or gain 1 Exhaustion level.
+
+      ### Extreme Cold
+
+      When the temperature is 0 degrees Fahrenheit or lower, a creature exposed to the extreme cold must succeed on a DC 10 Constitution saving throw at the end of each hour or gain 1 Exhaustion level. Creatures that have Resistance or Immunity to Cold damage automatically succeed on the save.
+
+      ### Extreme Heat
+
+      When the temperature is 100 degrees Fahrenheit or higher, a creature exposed to the extreme heat and without access to drinkable water must succeed on a Constitution saving throw at the end of each hour or gain 1 Exhaustion level. The DC is 5 for the first hour and increases by 1 for each additional hour. Creatures wearing Medium or Heavy armor have Disadvantage on the save. Creatures that have Resistance or Immunity to Fire damage automatically succeed on the save.
+
+      ### Frigid Water
+
+      A creature can be immersed in frigid water for a number of minutes equal to its Constitution score before suffering any ill effects. Each additional minute spent in frigid water requires the creature to succeed on a DC 10 Constitution saving throw or gain 1 Exhaustion level. Creatures with Resistance or Immunity to Cold damage automatically succeed on the save, as do creatures that are naturally adapted to living in ice-cold water.
+
+      ### Heavy Precipitation
+
+      Everything within an area of heavy rain or heavy snowfall is Lightly Obscured, and creatures in the area have Disadvantage on all Wisdom (Perception) checks. Heavy rain also extinguishes open flames.
+
+      ### High Altitude
+
+      Traveling at altitudes of 10,000 feet or higher above sea level is taxing for most creatures because of the reduced amount of oxygen in the air. Each hour such a creature spends traveling at high altitude counts as 2 hours for the purpose of determining how long that creature can travel (see "Travel Pace").
+
+      Creatures can become acclimated to a high altitude by spending 30 days or more at this elevation. Creatures can't become acclimated to elevations above 20,000 feet unless they are native to such environments.
+
+      ### Slippery Ice
+
+      Slippery ice is Difficult Terrain. A creature that moves onto slippery ice for the first time on a turn or starts its turn there must succeed on a DC 10 Dexterity saving throw or have the Prone condition.
+
+      ### Strong Wind
+
+      Strong wind imposes Disadvantage on ranged attack rolls with weapons. It also extinguishes open flames and disperses fog. A flying creature in a strong wind must land at the end of its turn or fall.
+
+      A strong wind in a desert can create a sandstorm that imposes Disadvantage on Wisdom (Perception) checks.
+
+      ### Thin Ice
+
+      Thin ice has a weight tolerance of 3d10 × 10 pounds per 10-foot-square area. Whenever the total weight on an area of thin ice exceeds its tolerance, the ice in that area breaks. All creatures on broken ice fall through. Below the ice is frigid water (see "Frigid Water" above).
+  - id: fear-and-mental-stress
+    name: 恐懼與精神壓力
+    nameEn: Fear and Mental Stress
+    site: |-
+      農夫遇見熊或幽魂，可能嚇得拔腿就跑。冒險者身經百戰，通常比平民更能承受恐懼與精神壓力，但有些生物與效果仍能讓最堅毅的冒險者驚恐萬分、心神耗損。
+
+      若打算採用以下規則，請在戰役開始時與玩家討論。
+
+      ### 恐懼效果
+
+      角色遇上令人膽寒的超自然事物時，以恐慌狀態為基本效果，通常須進行感知豁免。依情境的恐怖程度決定 DC。
+
+      **恐懼 DC 範例**
+
+      | 範例 | 豁免 DC |
+      | --- | --- |
+      | 角色們打開石棺時，一個無害卻令人驚恐的幽魂現身了。 | 10 |
+      | 角色觸發魔法陷阱，內心最深的恐懼化作只有該角色看得見的幻象。 | 15 |
+      | 通往深淵的傳送門敞開，顯露出一片充滿折磨與殺戮的夢魘之境。 | 20 |
+
+      恐慌的生物通常在自己的每個回合結束時重擲豁免，成功就解除恐懼效果。
+
+      你可自行決定在恐慌期間附加其他效果，例如以下幾種。
+
+      - 在自己的每個回合都必須執行疾走動作，用移動力遠離恐懼來源。
+      - 對該生物的攻擊檢定有優勢。
+      - 在自己的每個回合只能選擇移動、執行一個動作或執行一個附贈動作，三者擇一。
+
+      ### 精神壓力效果
+
+      強烈的精神壓力最適合以心靈傷害表現。
+
+      通常用感知豁免抵抗精神壓力，有時智力或魅力豁免更合適。下表提供建議的 DC 與傷害。豁免成功時，由你決定傷害減半或全免。
+
+      **精神壓力效果範例**
+
+      | 範例 | 豁免 DC | 心靈傷害 |
+      | --- | --- | --- |
+      | 角色服下某種致幻物質，對現實的感知因而扭曲。 | 10 | 1d6 |
+      | 角色碰觸一尊邪魔神像，神像撕扯著角色的心智，幾乎使其崩潰。 | 15 | 3d6 |
+      | 魔法陷阱將角色拋入遠域，直到該角色的下個回合結束。 | 20 | 9d6 |
+
+      #### 延續性效果
+
+      精神壓力可能造成以下持續效果。安定心神能暫時壓制這些效果。
+
+      _短期效果。_ 角色恐慌、失能或震懾 1d10 分鐘，可能伴隨令人不安的行為或幻覺。可用次級復原術移除。
+
+      _長期效果。_ 角色不願或無法運用某些屬性，部分或全部屬性檢定有劣勢，持續 1d10 × 10 小時。例如精疲力盡而使不上力，或猜忌心重而難以通過魅力檢定。可用次級復原術移除。
+
+      _無限期效果。_ 影響同長期效果，持續到用高等復原術移除為止。
+    srd: |-
+      由於職業性質，冒險者通常比平民更能承受恐懼與精神壓力。農夫遇見熊或幽魂時，可能會嚇得拔腿就跑，冒險者的膽子可大得多了。話雖如此，有些生物與遊戲效果仍能使最堅毅的冒險者驚恐萬分，或令其心神耗損。
+
+      若你打算使用這裡的任何規則，請在戰役開始時與玩家討論。
+
+      ### 恐懼效果
+
+      每當角色遇到令人膽寒的超自然事物時，以恐慌狀態作為基本效果。恐懼效果通常需要進行感知豁免，豁免 DC 取決於情況有多嚇人。「恐懼 DC 範例」表提供了一些例子。
+
+      **恐懼 DC 範例**
+
+      | 範例 | 豁免 DC |
+      | --- | --- |
+      | 角色們打開石棺時，一個無害卻令人驚恐的幽魂現身了。 | 10 |
+      | 角色觸發魔法陷阱，內心最深的恐懼化作只有該角色看得見的幻象。 | 15 |
+      | 通往深淵的傳送門敞開，顯露出一片充滿折磨與殺戮的夢魘之境。 | 20 |
+
+      通常，處於恐慌狀態的生物會在自己的每個回合結束時重複進行豁免，成功時便能解除身上的恐懼效果。
+
+      你也可以自行決定，處於恐慌狀態的生物在該狀態持續期間是否受到其他效果影響。請參考下列例子。
+
+      - 處於恐慌狀態的生物必須在自己的每個回合中執行疾走動作，並使用移動力進一步遠離恐懼來源。
+      - 對處於恐慌狀態的生物進行攻擊檢定時具有優勢。
+      - 處於恐慌狀態的生物在自己的每個回合中只能在移動、執行一個動作、執行一個附贈動作之間擇一。
+
+      ### 精神壓力效果
+
+      當某個效果使角色承受強烈的精神壓力時，用心靈傷害最能表現這種效果。
+
+      「精神壓力效果範例」表列出幾個這類效果的例子，以及建議的豁免 DC 與傷害。通常通過感知豁免就能抵抗精神壓力，但有時智力或魅力豁免更合適。豁免成功時，你可以自行決定角色受到一半傷害，或是完全不受傷害。
+
+      **精神壓力效果範例**
+
+      | 範例 | 豁免 DC | 心靈傷害 |
+      | --- | --- | --- |
+      | 角色服下某種致幻物質，對現實的感知因而扭曲。 | 10 | 1d6 |
+      | 角色碰觸一尊邪魔神像，神像撕扯著角色的心智，幾乎使其崩潰。 | 15 | 3d6 |
+      | 魔法陷阱將角色拋入遠域，直到該角色的下個回合結束。 | 20 | 9d6 |
+
+      #### 延續性效果
+
+      承受精神壓力可能產生延續性的效果。請考慮下列可能情形。
+
+      _短期效果。_ 角色陷入恐慌、失能或震懾狀態，持續 1d10 分鐘。這種狀態可能伴隨令人不安的行為或幻覺。安定心神可以壓制這些效果，次級復原術則可以移除它們。
+
+      _長期效果。_ 角色因為不願或無法運用某些屬性，在部分或全部屬性檢定上具有劣勢，持續 1d10 × 10 小時。例如，角色可能覺得精疲力盡，使不出多少力氣，或是變得過於猜忌他人，以致魅力檢定更加困難。安定心神可以壓制這些效果，次級復原術則可以移除它們。
+
+      _無限期效果。_ 無限期效果是一種長期效果（見上文），會一直持續到以高等復原術移除為止。安定心神可以壓制這種效果。
+    en: |-
+      Due to the nature of their vocation, adventurers tend to be less susceptible to fear and mental stress than common folk. Whereas a farmer might flee in terror from a bear or an apparition, adventurers are made of sterner stuff. That said, certain creatures and game effects can terrify or fray the mind of even the most stalwart adventurer.
+
+      If you plan to use any of these rules, discuss them with your players at the start of the campaign.
+
+      ### Fear Effects
+
+      Whenever the characters encounter something that is supernaturally frightful, use the Frightened condition as the baseline effect. Fear effects typically require a Wisdom saving throw, with a save DC based on how terrifying the situation is. The Sample Fear DCs table provides some examples.
+
+      **Sample Fear DCs**
+
+      | Example | Save DC |
+      | --- | --- |
+      | When the characters open a sarcophagus, a harmless yet terrifying apparition appears. | 10 |
+      | A character triggers a magical trap that creates an illusory manifestation of that character's worst fears, visible only to that character. | 15 |
+      | A portal to the Abyss opens, revealing a nightmarish realm of torment and slaughter. | 20 |
+
+      Typically, a Frightened creature repeats the saving throw at the end of each of its turns, ending the effect on itself on a success.
+
+      At your discretion, a Frightened creature might be subject to other effects as long as the Frightened condition lasts. Consider these examples:
+
+      - The Frightened creature must take the Dash action on each of its turns and uses its movement to get farther away from the source of its fear.
+      - Attack rolls against the Frightened creature have Advantage.
+      - The Frightened creature can do only one of the following on each of its turns: move, take an action, or take a Bonus Action.
+
+      ### Mental Stress Effects
+
+      When a character is subjected to an effect that causes intense mental stress, Psychic damage is the best way to emulate that effect.
+
+      The Sample Mental Stress Effects table provides a few examples of such effects, with suggested saving throw DCs and damage. Mental stress can usually be resisted with a successful Wisdom save, but sometimes an Intelligence or Charisma save is more appropriate. On a successful save, a character might take half as much damage instead of no damage, at your discretion.
+
+      **Sample Mental Stress Effects**
+
+      | Example | Save DC | Psychic Damage |
+      | --- | --- | --- |
+      | A character ingests a hallucinogenic substance that distorts the character's perception of reality. | 10 | 1d6 |
+      | A character touches a fiendish idol that tears at the character's mind, threatening to shatter it. | 15 | 3d6 |
+      | A magical trap flings a character into the Far Realm until the end of that character's next turn. | 20 | 9d6 |
+
+      #### Prolonged Effects
+
+      Exposure to mental stress can cause prolonged effects. Consider the following possibilities.
+
+      _Short-Term Effects._ The character has the Frightened, Incapacitated, or Stunned condition for 1d10 minutes. This condition might be accompanied by alarming behavior or hallucinations. These effects can be suppressed with the _Calm Emotions_ spell or removed by the _Lesser Restoration_ spell.
+
+      _Long-Term Effects._ The character has Disadvantage on some or all ability checks for 1d10 × 10 hours, stemming from an unwillingness or inability to exert a particular set of abilities. The character might feel enervated and unable to exert much Strength, for example, or become so suspicious of others that Charisma checks are more difficult. These effects can be suppressed with the _Calm Emotions_ spell or removed by the _Lesser Restoration_ spell.
+
+      _Indefinite Effects._ An indefinite effect is a long-term effect (see above) that lasts until removed by a _Greater Restoration_ spell. It can be suppressed by a _Calm Emotions_ spell.
+  - id: poison
+    name: 毒藥
+    nameEn: Poison
+    site: |-
+      毒藥陰險致命，深受刺客與邪惡生物喜愛。
+
+      毒藥分為以下四種類型。
+
+      **接觸型。** 可塗在物體上，直到被碰觸或洗掉前都有效。裸露皮膚碰到毒藥就會受影響。
+
+      **服用型。** 可混入食物或液體，須吞下完整一劑才生效。你也可讓部分劑量產生較弱的效果，例如豁免有優勢，或豁免失敗時傷害減半。
+
+      **吸入型。** 毒粉或毒氣吸入時生效。吹出粉末或釋放氣體，會影響邊長 5 呎的立方體區域內所有生物，雲霧隨即消散。毒藥也會影響鼻黏膜、淚管等部位，憋氣無法防護。
+
+      **傷口型。** 用附贈動作塗在一把武器、一枚彈藥或類似物體上，直到透過傷口進入體內或被洗掉前都有效。生物若因該物體受到穿刺或揮砍傷害，就會受到毒效影響。
+
+      ### 購買毒藥
+
+      有些世界禁止持有與使用毒藥，黑市商人或無良藥劑師卻可能藏有私貨。在犯罪圈有人脈的角色或許能輕易取得，其他人可能得四處打聽、花錢行賄。
+
+      ### 採集毒藥
+
+      可從已死亡或失能的有毒生物身上嘗試採毒。花 1d6 分鐘後，使用製毒師工具進行 DC 20 智力（自然）檢定。
+
+      - **成功**　採得一劑，無法再從該生物身上採集。
+      - **失敗**　未採得毒藥。若結果比 DC 低至少 5，採集者還會受到該生物的毒藥影響。
+
+      ### 毒藥範例
+
+      以下依英文名稱排序，列出每種毒藥的單劑建議價格、類型與效果。
+
+      #### 刺客之血（150 GP）
+
+      _服用型毒藥_
+
+      DC 10 體質豁免。失敗受到 6（1d12）點毒素傷害，並中毒 24 小時。成功只受一半傷害。
+
+      #### 歐瑟燃煙（500 GP）
+
+      _吸入型毒藥_
+
+      DC 13 體質豁免。首次失敗受到 10（3d6）點毒素傷害。無論成敗，之後在自己的每個回合開始時重擲豁免，每次失敗受到 3（1d6）點毒素傷害。累計成功三次後毒效結束。
+
+      #### 爬蟲黏液（200 GP）
+
+      _接觸型毒藥_
+
+      DC 13 體質豁免。失敗則中毒 1 分鐘，期間同時麻痺。在自己的每個回合結束時重擲豁免，成功就解除毒效。
+
+      #### 乙醚精華（300 GP）
+
+      _吸入型毒藥_
+
+      DC 15 體質豁免。失敗則中毒 8 小時，期間同時昏迷。只要目標受到傷害，或有其他生物用一個動作搖晃它，目標就會醒來。
+
+      #### 惡意（250 GP）
+
+      _吸入型毒藥_
+
+      DC 15 體質豁免。失敗則中毒 1 小時，期間同時失明。
+
+      #### 午夜之淚（1,500 GP）
+
+      _服用型毒藥_
+
+      服下後直到午夜鐘響才生效。任何能結束中毒狀態的效果都能中和此毒。午夜前若未中和，午夜時進行 DC 17 體質豁免。失敗受到 31（9d6）點毒素傷害，成功傷害減半。
+
+      #### 塔吉特油（400 GP）
+
+      _接觸型毒藥_
+
+      DC 13 體質豁免。失敗則中毒 24 小時，期間同時昏迷。受到傷害就會醒來。
+
+      #### 蒼白酊劑（250 GP）
+
+      _服用型毒藥_
+
+      DC 16 體質豁免。失敗受到 3（1d6）點毒素傷害並中毒。中毒期間每 24 小時重擲豁免，失敗再受 3（1d6）點毒素傷害。累計成功七次才解除中毒。中毒期間無法用任何方式治療此毒造成的傷害。
+
+      #### 紫蟲毒液（2,000 GP）
+
+      _傷口型毒藥_
+
+      DC 21 體質豁免。失敗受到 35（10d6）點毒素傷害，成功傷害減半。
+
+      #### 蛇毒（200 GP）
+
+      _傷口型毒藥_
+
+      DC 11 體質豁免。失敗受到 10（3d6）點毒素傷害，成功傷害減半。
+
+      #### 蜘蛛之刺（200 GP）
+
+      _傷口型毒藥_
+
+      DC 13 體質豁免。失敗則中毒 1 小時。若結果比 DC 低至少 5，中毒期間還會昏迷。只要目標受到傷害，或有其他生物用一個動作搖晃它，目標就會醒來。
+
+      #### 遲鈍毒劑（600 GP）
+
+      _服用型毒藥_
+
+      DC 15 體質豁免。失敗則中毒 4d6 小時，期間速度減半。
+
+      #### 吐真劑（150 GP）
+
+      _服用型毒藥_
+
+      DC 11 體質豁免。失敗則中毒 1 小時，期間無法刻意傳達明知不實的訊息。
+
+      #### 飛龍毒液（1,200 GP）
+
+      _傷口型毒藥_
+
+      DC 14 體質豁免。失敗受到 24（7d6）點毒素傷害，成功傷害減半。
+    srd: |-
+      毒藥陰險致命，深受刺客與邪惡生物喜愛。
+
+      毒藥分為以下四種類型。
+
+      **接觸型。** 接觸型毒藥可以塗抹在物體上，直到被碰觸或洗掉之前都保有毒性。以裸露皮膚碰觸接觸型毒藥的生物，會受到其效果影響。
+
+      **服用型。** 生物必須吞下完整一劑服用型毒藥，才會受到其效果影響。可以將這一劑毒藥混入食物或液體中。你也可以判定，服用部分劑量會產生較弱的效果，例如讓豁免具有優勢，或讓豁免失敗時所受的傷害只有一半。
+
+      **吸入型。** 有毒的粉末與氣體在吸入時生效。吹出粉末或釋放氣體，會讓邊長 5 呎的立方體區域內的生物受到其效果影響。形成的雲霧隨即消散。憋氣無法抵禦吸入型毒藥，因為它們會影響鼻黏膜、淚管與身體的其他部位。
+
+      **傷口型。** 你可以用附贈動作將傷口型毒藥塗在一把武器、一枚彈藥或類似物體上。毒藥在經由傷口進入體內或被洗掉之前都保有毒性。若生物受到塗有這種毒藥的物體造成的穿刺或揮砍傷害，就會受到其效果影響。
+
+      ### 購買毒藥
+
+      有些世界設定中，法律禁止持有與使用毒藥，但非法商人或缺乏良心的藥劑師可能藏有私貨。在犯罪圈中有人脈的角色或許能輕易取得毒藥。其他角色可能得四處打聽、花錢行賄，才能取得想要的毒藥。
+
+      ### 採集毒藥
+
+      角色可以嘗試從已死亡或處於失能狀態的有毒生物身上採集毒藥。這需要 1d6 分鐘，之後角色使用製毒師工具進行一次 DC 20 智力（自然）檢定。檢定成功時，角色採集到足夠一劑的毒藥，且無法再從該生物身上採集更多毒藥。檢定失敗時，角色無法提取任何毒藥。若角色的檢定結果比 DC 低至少 5，角色會受到該生物的毒藥影響。
+
+      ### 毒藥範例
+
+      以下依英文字母順序詳述毒藥範例。每種毒藥的說明都包含單劑的建議價格、類型（接觸型、服用型、吸入型或傷口型），以及毒藥使人衰弱的效果。
+
+      #### 刺客之血（150 GP）
+
+      _服用型毒藥_
+
+      受到刺客之血影響的生物進行一次 DC 10 體質豁免。豁免失敗時，生物受到 6（1d12）點毒素傷害，並陷入中毒狀態，持續 24 小時。豁免成功時，生物只受到一半傷害。
+
+      #### 歐瑟燃煙（500 GP）
+
+      _吸入型毒藥_
+
+      受到歐瑟燃煙影響的生物必須通過一次 DC 13 體質豁免，否則受到 10（3d6）點毒素傷害。該生物還必須在自己的每個回合開始時重複進行這次豁免。之後每次豁免失敗，生物都會受到 3（1d6）點毒素傷害。豁免成功三次後，毒效結束。
+
+      #### 爬蟲黏液（200 GP）
+
+      _接觸型毒藥_
+
+      受到爬蟲黏液影響的生物必須通過一次 DC 13 體質豁免，否則陷入中毒狀態，持續 1 分鐘。因這種毒藥而中毒期間，該生物同時處於麻痺狀態。生物在自己的每個回合結束時重複進行該豁免，成功時便能解除身上的毒效。
+
+      #### 乙醚精華（300 GP）
+
+      _吸入型毒藥_
+
+      受到乙醚精華影響的生物必須通過一次 DC 15 體質豁免，否則陷入中毒狀態，持續 8 小時。因這種毒藥而中毒期間，該生物同時處於昏迷狀態。若生物受到傷害，或另一個生物用一個動作把它搖醒，它就會醒來。
+
+      #### 惡意（250 GP）
+
+      _吸入型毒藥_
+
+      受到惡意影響的生物必須通過一次 DC 15 體質豁免，否則陷入中毒狀態，持續 1 小時。因這種毒藥而中毒期間，該生物同時處於失明狀態。
+
+      #### 午夜之淚（1,500 GP）
+
+      _服用型毒藥_
+
+      服下午夜之淚的生物直到午夜鐘聲響起時才會受到影響。任何能結束中毒狀態的效果都能中和此毒。若毒藥在午夜前尚未被中和，生物進行一次 DC 17 體質豁免，豁免失敗時受到 31（9d6）點毒素傷害，成功時受到一半傷害。
+
+      #### 塔吉特油（400 GP）
+
+      _接觸型毒藥_
+
+      受到塔吉特油影響的生物必須通過一次 DC 13 體質豁免，否則陷入中毒狀態，持續 24 小時。因這種毒藥而中毒期間，該生物同時處於昏迷狀態。若生物受到傷害，就會醒來。
+
+      #### 蒼白酊劑（250 GP）
+
+      _服用型毒藥_
+
+      受到蒼白酊劑影響的生物必須通過一次 DC 16 體質豁免，否則受到 3（1d6）點毒素傷害並陷入中毒狀態。中毒的生物每 24 小時重複進行該豁免，豁免失敗時受到 3（1d6）點毒素傷害。只要生物仍處於中毒狀態，便無法以任何方式治療此毒造成的傷害。對抗此毒的豁免成功七次後，生物不再處於中毒狀態。
+
+      #### 紫蟲毒液（2,000 GP）
+
+      _傷口型毒藥_
+
+      受到紫蟲毒液影響的生物進行一次 DC 21 體質豁免，豁免失敗時受到 35（10d6）點毒素傷害，成功時受到一半傷害。
+
+      #### 蛇毒（200 GP）
+
+      _傷口型毒藥_
+
+      受到蛇毒影響的生物必須進行一次 DC 11 體質豁免，豁免失敗時受到 10（3d6）點毒素傷害，成功時受到一半傷害。
+
+      #### 蜘蛛之刺（200 GP）
+
+      _傷口型毒藥_
+
+      受到蜘蛛之刺影響的生物必須通過一次 DC 13 體質豁免，否則陷入中毒狀態，持續 1 小時。若豁免結果比 DC 低至少 5，該生物在因這種毒藥而中毒的期間也會處於昏迷狀態。若生物受到傷害，或另一個生物用一個動作把它搖醒，它就會醒來。
+
+      #### 遲鈍毒劑（600 GP）
+
+      _服用型毒藥_
+
+      受到遲鈍毒劑影響的生物必須通過一次 DC 15 體質豁免，否則陷入中毒狀態，持續 4d6 小時。因這種毒藥而中毒期間，生物的速度減半。
+
+      #### 吐真劑（150 GP）
+
+      _服用型毒藥_
+
+      受到吐真劑影響的生物必須通過一次 DC 11 體質豁免，否則陷入中毒狀態，持續 1 小時。中毒的生物無法刻意傳達明知不實的訊息。
+
+      #### 飛龍毒液（1,200 GP）
+
+      _傷口型毒藥_
+
+      受到飛龍毒液影響的生物進行一次 DC 14 體質豁免，豁免失敗時受到 24（7d6）點毒素傷害，成功時受到一半傷害。
+    en: |-
+      Given their insidious and deadly nature, poisons are a favorite tool among assassins and evil creatures.
+
+      Poisons come in the following four types:
+
+      **Contact.** Contact poison can be smeared on an object and remains potent until it is touched or washed off. A creature that touches contact poison with exposed skin suffers its effects.
+
+      **Ingested.** A creature must swallow an entire dose of ingested poison to suffer its effects. The dose can be delivered in food or a liquid. You may decide that a partial dose has a reduced effect, such as allowing Advantage on the saving throw or dealing only half as much damage on a failed save.
+
+      **Inhaled.** Poisonous powders and gases take effect when inhaled. Blowing the powder or releasing the gas subjects creatures in a 5-foot Cube to its effect. The resulting cloud dissipates immediately afterward. Holding one's breath is ineffective against inhaled poisons, as they affect nasal membranes, tear ducts, and other parts of the body.
+
+      **Injury.** Injury poison can be applied as a Bonus Action to a weapon, a piece of ammunition, or similar object. The poison remains potent until delivered through a wound or washed off. A creature that takes Piercing or Slashing damage from an object coated with the poison is exposed to its effects.
+
+      ### Purchasing Poison
+
+      In some settings, laws prohibit the possession and use of poison, but an illicit dealer or unscrupulous apothecary might keep a hidden stash. Characters with criminal contacts might be able to acquire poison easily. Other characters might have to make extensive inquiries and pay bribes before they acquire the poison they seek.
+
+      ### Harvesting Poison
+
+      A character can attempt to harvest poison from a venomous creature that is dead or has the Incapacitated condition. The effort takes 1d6 minutes, after which the character makes a DC 20 Intelligence (Nature) check using a Poisoner's Kit. On a successful check, the character harvests enough poison for a single dose, and no additional poison can be harvested from that creature. On a failed check, the character is unable to extract any poison. If the character fails the check by 5 or more, the character is subjected to the creature's poison.
+
+      ### Sample Poisons
+
+      Example poisons are detailed here in alphabetical order. Each poison's description includes the suggested price for a single dose of the poison, its type (contact, ingested, inhaled, or injury), and a description of the poison's debilitating effects.
+
+      #### Assassin's Blood (150 GP)
+
+      _Ingested Poison_
+
+      A creature subjected to Assassin's Blood makes a DC 10 Constitution saving throw. On a failed save, the creature takes 6 (1d12) Poison damage and has the Poisoned condition for 24 hours. On a successful save, the creature takes half as much damage only.
+
+      #### Burnt Othur Fumes (500 GP)
+
+      _Inhaled Poison_
+
+      A creature subjected to Burnt Othur Fumes must succeed on a DC 13 Constitution saving throw or take 10 (3d6) Poison damage, and it must repeat the save at the start of each of its turns. On each successive failed save, the creature takes 3 (1d6) Poison damage. After three successful saves, the poison ends.
+
+      #### Crawler Mucus (200 GP)
+
+      _Contact Poison_
+
+      A creature subjected to Crawler Mucus must succeed on a DC 13 Constitution saving throw or have the Poisoned condition for 1 minute. The creature also has the Paralyzed condition while Poisoned in this way. The creature repeats the save at the end of each of its turns, ending the effect on itself on a success.
+
+      #### Essence of Ether (300 GP)
+
+      _Inhaled Poison_
+
+      A creature subjected to Essence of Ether must succeed on a DC 15 Constitution saving throw or have the Poisoned condition for 8 hours. The creature also has the Unconscious condition while Poisoned in this way. The creature wakes up if it takes damage or if another creature takes an action to shake it awake.
+
+      #### Malice (250 GP)
+
+      _Inhaled Poison_
+
+      A creature subjected to Malice must succeed on a DC 15 Constitution saving throw or have the Poisoned condition for 1 hour. The creature also has the Blinded condition while Poisoned in this way.
+
+      #### Midnight Tears (1,500 GP)
+
+      _Ingested Poison_
+
+      A creature that ingests Midnight Tears suffers no effect until the stroke of midnight. Any effect that
+      ends the Poisoned condition neutralizes this poison. If the poison hasn't been neutralized before midnight, the creature makes a DC 17 Constitution saving throw, taking 31 (9d6) Poison damage on a failed save or half as much damage on a successful one.
+
+      #### Oil of Taggit (400 GP)
+
+      _Contact Poison_
+
+      A creature subjected to Oil of Taggit must succeed on a DC 13 Constitution saving throw or have the Poisoned condition for 24 hours. The creature also has the Unconscious condition while Poisoned in this way. It wakes up if it takes damage.
+
+      #### Pale Tincture (250 GP)
+
+      _Ingested Poison_
+
+      A creature subjected to Pale Tincture must succeed on a DC 16 Constitution saving throw or take 3 (1d6) Poison damage and have the Poisoned condition. The Poisoned creature repeats the save every 24 hours, taking 3 (1d6) Poison damage on a failed save. The damage the poison deals can't be healed by any means while the creature remains Poisoned. After seven successful saves against the poison, the creature is no longer Poisoned.
+
+      #### Purple Worm Poison (2,000 GP)
+
+      _Injury Poison_
+
+      A creature subjected to Purple Worm Poison makes a DC 21 Constitution saving throw, taking 35 (10d6) Poison damage on a failed save or half as much damage on a successful one.
+
+      #### Serpent Venom (200 GP)
+
+      _Injury Poison_
+
+      A creature subjected to Serpent Venom must succeed on a DC 11 Constitution saving throw, taking 10 (3d6) Poison damage on a failed save or half as much damage on a successful one.
+
+      #### Spider's Sting (200 GP)
+
+      _Injury Poison_
+
+      A creature subjected to Spider's Sting must succeed on a DC 13 Constitution saving throw or have the Poisoned condition for 1 hour. If the creature fails the save by 5 or more, the creature also has the Unconscious condition while Poisoned in this way. The creature wakes up if it takes damage or if another creature takes an action to shake it awake.
+
+      #### Torpor (600 GP)
+
+      _Ingested Poison_
+
+      A creature subjected to Torpor poison must succeed on a DC 15 Constitution saving throw or have the Poisoned condition for 4d6 hours. The creature's Speed is halved while the creature is Poisoned in this way.
+
+      #### Truth Serum (150 GP)
+
+      _Ingested Poison_
+
+      A creature subjected to Truth Serum must succeed on a DC 11 Constitution saving throw or have the Poisoned condition for 1 hour. The Poisoned creature can't knowingly communicate a lie.
+
+      #### Wyvern Poison (1,200 GP)
+
+      _Injury Poison_
+
+      A creature subjected to Wyvern Poison makes a DC 14 Constitution saving throw, taking 24 (7d6) Poison damage on a failed save or half as much damage on a successful one.
+  - id: traps
+    name: 陷阱
+    nameEn: Traps
+    site: |-
+      陷阱要適量。隱藏的坑洞能帶來有趣的驚喜，但陷阱太多會讓玩家過度謹慎，拖慢遊戲。
+
+      出色的陷阱可以是高手迅速化解的小插曲，也可以是得靠機智與團隊合作破解的致命謎題。既無法察覺又無法逃脫的陷阱通常不好玩。
+
+      ### 陷阱的組成
+
+      陷阱名稱後列出以下資訊。
+
+      **嚴重程度與等級。** 以標示等級的角色為準，麻煩陷阱不太可能造成重傷，致命陷阱則可能重創角色。
+
+      **觸發條件。** 常見條件是進入某區域或碰觸物體，例如踏上壓力板、觸動絆線、轉動門把或將錯誤的鑰匙插進鎖中。
+
+      **持續時間。** 可用輪、分鐘或小時計算，或持續到陷阱被破壞或驅散。瞬間效果立即結算。除非此欄註明會重設，否則啟動後就不再運作。
+
+      若角色等級低於標示範圍，要格外小心。麻煩陷阱對低等級角色也可能致命。
+
+      ### 陷阱範例
+
+      以下依英文字母順序列出陷阱。
+
+      #### 崩塌的屋頂
+
+      _致命陷阱（1–4 級）_
+
+      - **觸發條件**　生物觸動絆線
+      - **持續時間**　瞬間
+
+      離地 3 吋的絆線拉在兩根脆弱的支柱之間。支柱上方是一段不穩固的天花板。
+
+      第一個生物觸動絆線時，支柱傾倒，天花板崩塌。崩塌處下方所有生物進行 DC 13 敏捷豁免。失敗受到 11（2d10）點鈍擊傷害，成功傷害減半。碎石使陷阱區域變成困難地形。
+
+      _偵測與解除。_ 用搜尋動作檢查陷阱區域，通過 DC 11 感知（察覺）檢定就能發現絆線與不穩固的天花板。發現後可直接割斷或避開絆線，無須檢定。
+
+      _較高等級。_ 可依下表提高傷害與豁免 DC。
+
+      | 等級 | 鈍擊傷害 | 豁免 DC |
+      | --- | --- | --- |
+      | 5–10 | 22（4d10） | 15 |
+      | 11–16 | 55（10d10） | 17 |
+      | 17–20 | 99（18d10） | 19 |
+
+      #### 落網
+
+      _麻煩陷阱（1–4 級）_
+
+      - **觸發條件**　生物觸動絆線
+      - **持續時間**　瞬間
+
+      天花板懸著附有重物、邊長 10 呎的正方形捕網。絆線離地 3 吋，拉在兩根柱子或兩棵樹之間。
+
+      捕網落在第一個觸動絆線的生物身上。目標須通過 DC 10 敏捷豁免，否則受束縛直到脫困。巨型或更大的目標自動成功。
+
+      用一個動作通過 DC 10 力量（運動）檢定，可使自己或觸及範圍內的另一個生物脫困。
+
+      _偵測與解除。_ 用搜尋動作檢查陷阱區域，通過 DC 11 感知（察覺）檢定就能發現絆線與懸掛的捕網。發現後可直接割斷或避開絆線，無須檢定。
+
+      _破壞捕網。_ 捕網的生命值降至 0 時，所有被困的生物脫困。捕網數據見「冒險用品」。
+
+      _設置陷阱。_ 須備有盜賊工具及含捕網在內的全部零件。每次嘗試花 10 分鐘，通過 DC 13 敏捷（巧手）檢定即可設置。
+
+      _較高等級。_ 可加重捕網，同時提高敏捷豁免與力量（運動）檢定的 DC。5–10 級為 DC 12，11–16 級為 DC 14，17–20 級為 DC 16。
+
+      #### 噴火雕像
+
+      _致命陷阱（1–4 級）_
+
+      - **觸發條件**　生物移動到壓力板上
+      - **持續時間**　瞬間，陷阱在下個回合開始時重設
+
+      生物在一個回合中第一次移上壓力板，或在板上開始自己的回合時，附近的雕像會噴出 15 呎錐形區域的魔法火焰。雕像可做成龍、法師等任何模樣。
+
+      區域內所有生物進行 DC 15 敏捷豁免。失敗受到 11（2d10）點火焰傷害，成功傷害減半。
+
+      _偵測與解除。_ 偵測魔法會顯露雕像周圍的塑能魔法靈光。
+
+      - 在雕像 5 呎內用搜尋動作檢查雕像，通過 DC 10 感知（察覺）檢定可發現微小符文。
+      - 發現後可用研究動作檢查符文，通過 DC 15 智力（奧祕）檢定，就能看出這個符文代表「火」。
+      - 用一個動作，以尖銳工具毀損符文即可解除陷阱。
+
+      _壓力板。_ 用搜尋動作檢查該處地板，通過 DC 15 感知（察覺）檢定可發現壓力板。將長鐵釘或類似物體楔入板下即可防止觸發。
+
+      _較高等級。_ 可依下表提高傷害並擴大效果範圍。
+
+      | 等級 | 火焰傷害 | 效果範圍 |
+      | --- | --- | --- |
+      | 5–10 | 22（4d10） | 30 呎錐形區域 |
+      | 11–16 | 55（10d10） | 60 呎錐形區域 |
+      | 17–20 | 99（18d10） | 120 呎錐形區域 |
+
+      #### 隱藏坑洞
+
+      _麻煩陷阱（1–4 級）_
+
+      - **觸發條件**　生物移動到坑蓋上
+      - **持續時間**　瞬間
+
+      坑深 10 呎，裝有鉸鏈的坑蓋與周圍地板同材質。生物一踏上去，坑蓋就像活板門般翻開，使生物落入坑中，之後保持開啟。
+
+      掉入坑洞的生物因墜落受到 3（1d6）點鈍擊傷害。
+
+      _偵測與解除。_ 用研究動作檢查該處地板，通過 DC 15 智力（調查）檢定即可發現坑洞。將長鐵釘或類似物體楔入坑蓋與地板間，或用祕法鎖等魔法讓坑蓋保持關閉，即可安全通過。
+
+      _脫困。_ 須有攀爬速度、攀爬裝備或蛛行術等魔法才能爬上光滑的坑壁。你可以在坑壁上設計幾道夠大的裂縫，讓人有地方攀扶和踩踏，降低脫困難度。
+
+      _較高等級。_ 可依下表增加坑深與傷害。
+
+      | 等級 | 坑洞深度 | 鈍擊傷害 |
+      | --- | --- | --- |
+      | 5–10 | 30 呎 | 10（3d6） |
+      | 11–16 | 60 呎 | 21（6d6） |
+      | 17–20 | 120 呎 | 42（12d6） |
+
+      #### 毒鏢
+
+      _致命陷阱（1–4 級）_
+
+      - **觸發條件**　生物移動到壓力板上
+      - **持續時間**　瞬間，若陷阱已啟動的次數少於三次，便會在下個回合開始時重設
+
+      生物在一個回合中第一次移上壓力板時，毒鏢就從周圍牆內的管子射出。射孔被灰塵與蛛網遮住，或巧妙地藏在淺浮雕、壁畫或濕壁畫間。
+
+      路徑上的每個生物須通過 DC 13 敏捷豁免，否則被 1d3 枚毒鏢擊中，每枚造成 3（1d6）點毒素傷害。
+
+      _偵測與解除。_ 用搜尋動作檢查牆壁，通過 DC 15 感知（察覺）檢定可發現射孔。用蠟、布或碎屑堵住所有射孔即可防止毒鏢射出。
+
+      _壓力板。_ 用搜尋動作檢查該處地板，通過 DC 15 感知（察覺）檢定可發現壓力板。將長鐵釘或類似物體楔入板下即可防止觸發。
+
+      _較高等級。_ 可提高每枚毒鏢的毒素傷害。5–10 級為 7（2d6）點，11–16 級為 14（4d6）點，17–20 級為 24（7d6）點。
+
+      #### 毒針
+
+      _麻煩陷阱（1–4 級）_
+
+      - **觸發條件**　生物以不正確的方式打開設有陷阱的鎖，或解除陷阱失敗
+      - **持續時間**　瞬間
+
+      用正確鑰匙以外的物體開鎖時，鎖中的毒針會彈出刺中開鎖者。目標進行 DC 11 體質豁免。失敗受到 5（1d10）點毒素傷害並中毒 1 小時，成功只受一半傷害。
+
+      _避開。_ 若使用敲擊術或類似魔法開鎖，就不會觸發陷阱。
+
+      _偵測與解除。_ 用搜尋動作檢查鎖，通過 DC 15 感知（察覺）檢定可發現毒針。發現後可用一個動作進行 DC 15 敏捷（巧手）檢定，成功就解除陷阱，失敗則觸發陷阱。
+
+      _較高等級。_ 可依下表提高傷害與豁免 DC。
+
+      | 等級 | 毒素傷害 | 豁免 DC |
+      | --- | --- | --- |
+      | 5–10 | 11（2d10） | 13 |
+      | 11–16 | 22（4d10） | 15 |
+      | 17–20 | 55（10d10） | 17 |
+
+      #### 滾石
+
+      _致命陷阱（11–16 級）或麻煩陷阱（17–20 級）_
+
+      - **觸發條件**　生物移動到壓力板上
+      - **持續時間**　直到石頭停止滾動為止
+
+      生物移上隱藏的壓力板時，半徑 5 呎的實心石球從暗格滾出。石球與附近所有生物都擲先攻，石球先攻 +8。
+
+      石球在自己的回合朝一個方向移動 60 呎，可因障礙物轉向。石球能穿過生物的空間，生物也能穿過石球的空間，但須將其視為困難地形。
+
+      石球在一個回合中第一次進入某個生物的空間，或生物進入滾動中石球的空間時，該生物須通過 DC 15 敏捷豁免，否則受到 55（10d10）點鈍擊傷害並倒地。
+
+      石球撞上牆壁或類似屏障就會停下。它無法繞過轉角，巧妙的地城設計卻能用弧形通道讓石球一路滾下去。
+
+      _偵測與解除。_ 用研究動作檢查該處地板，通過 DC 15 智力（調查）檢定可推斷壓力板的用途。將長鐵釘或類似物體楔入板下即可防止觸發。
+
+      _破壞石球。_ 大型物體，AC 17，HP 100，傷害門檻 10，免疫毒素與心靈傷害。
+
+      _讓石球減速。_ 用一個動作進行 DC 20 力量（運動）檢定。成功則石球每回合移動的距離減少 15 呎。降至 0 時石球停下，威脅解除。
+
+      #### 尖刺坑洞
+
+      _致命陷阱（1–4 級）_
+
+      - **觸發條件**　生物移動到坑蓋上
+      - **持續時間**　瞬間
+
+      坑深 10 呎，裝有鉸鏈的坑蓋與周圍地板同材質。生物一踏上去，坑蓋就像活板門般翻開，使生物落入坑中，之後保持開啟。坑底布滿削尖的木刺或金屬尖刺。
+
+      掉入坑洞的生物落至坑底，因墜落受到 3（1d6）點鈍擊傷害，再因尖刺受到 9（2d8）點穿刺傷害。
+
+      _偵測與解除。_ 用研究動作檢查該處地板，通過 DC 15 智力（調查）檢定即可發現坑洞。將長鐵釘或類似物體楔入坑蓋與地板間，或用祕法鎖等魔法讓坑蓋保持關閉，即可安全通過。
+
+      _脫困。_ 須有攀爬速度、攀爬裝備或蛛行術等魔法才能爬上光滑的坑壁。你可以在坑壁上設計幾道夠大的裂縫，讓人有地方攀扶和踩踏，降低脫困難度。
+
+      _較高等級。_ 可依下表增加坑深與傷害。
+
+      | 等級 | 坑洞深度 | 傷害 |
+      | --- | --- | --- |
+      | 5–10 | 30 呎 | 10（3d6）點鈍擊傷害加上 13（3d8）點穿刺傷害 |
+      | 11–16 | 60 呎 | 21（6d6）點鈍擊傷害加上 36（8d8）點穿刺傷害 |
+      | 17–20 | 120 呎 | 42（12d6）點鈍擊傷害加上 57（13d8）點穿刺傷害 |
+    srd: |-
+      使用陷阱要適可而止，以免失去魅力。一個隱藏的坑洞能帶來有趣的驚喜，但一場冒險裡有太多陷阱，可能使玩家過度謹慎，拖慢遊戲進行。
+
+      最好的陷阱可以是短暫的小插曲，身手不凡的角色花點時間就能克服，也可以是致命的謎題，需要機敏反應與團隊合作才能化解。既無法察覺又無法逃脫的陷阱很少會讓人覺得有趣。
+
+      ### 陷阱的組成
+
+      陷阱的說明在名稱之後包含下列部分。
+
+      **嚴重程度與等級。** 陷阱會依據特定等級的角色所面臨的威脅，標示為麻煩陷阱或致命陷阱。麻煩陷阱不太可能使指定等級的角色受到嚴重傷害，致命陷阱則有可能重創指定等級的角色。
+
+      **觸發條件。** 陷阱通常設定為在生物進入某個區域或碰觸某件物體時啟動。觸發條件的例子包括踏上壓力板、觸動絆線、轉動門把，或將錯誤的鑰匙插進鎖中。
+
+      **持續時間。** 有些陷阱的持續時間以輪、分鐘或小時計算，有些則指定效果持續到陷阱被破壞或驅散為止。若陷阱的持續時間為瞬間，其效果立即結算。若陷阱在啟動後會重設，此欄會註明。其餘陷阱在啟動後便不再運作。
+
+      若角色的等級低於陷阱標示的範圍，安排這種陷阱時要格外謹慎。對某些等級的角色只會造成麻煩的陷阱，對等級更低的角色卻可能致命。
+
+      ### 陷阱範例
+
+      以下依英文字母順序列出陷阱。
+
+      #### 崩塌的屋頂
+
+      _致命陷阱（1–4 級）_
+
+      **觸發條件**　生物觸動絆線
+      **持續時間**　瞬間
+
+      這個陷阱利用絆線使一段不穩固的天花板崩塌。絆線離地 3 吋，拉在兩根脆弱的支柱之間，一拉動絆線，支柱就會傾倒。
+
+      第一個觸動絆線的生物會使支柱傾倒，導致不穩固的那段天花板崩塌。該段天花板下方的每個生物都必須進行一次 DC 13 敏捷豁免，豁免失敗時受到 11（2d10）點鈍擊傷害，成功時受到一半傷害。崩塌產生的碎石會使陷阱所在的區域變為困難地形。
+
+      _偵測與解除。_ 生物可以用搜尋動作檢查陷阱所在的區域，並進行一次 DC 11 感知（察覺）檢定，成功時發現絆線與不穩固的那段天花板。一旦發現絆線，就能輕易將其切斷或避開（無需屬性檢定）。
+
+      _較高等級。_ 你可以提高傷害與豁免 DC，讓陷阱適用於較高等級，詳見下表。
+
+      | 等級 | 鈍擊傷害 | 豁免 DC |
+      | --- | --- | --- |
+      | 5–10 | 22（4d10） | 15 |
+      | 11–16 | 55（10d10） | 17 |
+      | 17–20 | 99（18d10） | 19 |
+
+      #### 落網
+
+      _麻煩陷阱（1–4 級）_
+
+      **觸發條件**　生物觸動絆線
+      **持續時間**　瞬間
+
+      落網陷阱利用絆線釋放一張懸掛在天花板上、附有重物、邊長 10 呎的正方形捕網。絆線離地 3 吋，拉在兩根柱子或兩棵樹之間。
+
+      捕網會落在第一個觸動絆線的生物身上。目標必須通過一次 DC 10 敏捷豁免，否則陷入束縛狀態，直到掙脫。若目標是巨型或更大的生物，便自動成功。生物可以用一個動作進行一次 DC 10 力量（運動）檢定，成功時讓自己或觸及範圍內的另一個生物從捕網中脫困。
+
+      _偵測與解除。_ 生物可以用搜尋動作檢查陷阱所在的區域，並進行一次 DC 11 感知（察覺）檢定，成功時發現絆線與懸掛的捕網。一旦發現絆線，就能輕易將其切斷或避開（無需屬性檢定）。
+
+      _破壞捕網。_ 使捕網的生命值降至 0，便能讓困在其中的所有生物脫困（捕網的數據見「冒險用品」）。
+
+      _設置陷阱。_ 擁有盜賊工具與全部陷阱零件（包括一張捕網）的生物可以嘗試設置落網陷阱，通過一次 DC 13 敏捷（巧手）檢定就能成功設置。每次嘗試設置這個陷阱都需要 10 分鐘。
+
+      _較高等級。_ 你可以增加捕網的重量，讓陷阱適用於較高等級，同時提高豁免與力量（運動）檢定的 DC。5–10 級為 DC 12，11–16 級為 DC 14，17–20 級為 DC 16。
+
+      #### 噴火雕像
+
+      _致命陷阱（1–4 級）_
+
+      **觸發條件**　生物移動到壓力板上
+      **持續時間**　瞬間，陷阱在下個回合開始時重設
+
+      當生物在一個回合中第一次移動到此陷阱的壓力板上，或在該處開始自己的回合時，附近的一座雕像就會噴出魔法火焰，覆蓋一個 15 呎錐形區域。雕像可以是任何模樣，例如一條龍或一名法師。錐形區域內的每個生物都必須進行一次 DC 15 敏捷豁免，豁免失敗時受到 11（2d10）點火焰傷害，成功時受到一半傷害。
+
+      _偵測與解除。_ 施放偵測魔法會顯露出雕像周圍的塑能魔法靈光。距離雕像 5 呎內的生物可以用搜尋動作檢查雕像，並進行一次 DC 10 感知（察覺）檢定，成功時發現雕像上的一枚微小符文。發現符文後，角色可以用研究動作檢查符文，並進行一次 DC 15 智力（奧祕）檢定，成功時確定該符文的意思是「火」。角色可以用一個動作，拿尖銳的工具毀損符文，藉此解除陷阱。
+
+      生物可以用搜尋動作檢查構成壓力板的那部分地板，並進行一次 DC 15 感知（察覺）檢定，成功時發現壓力板。將長鐵釘或類似物體楔入壓力板下方，就能防止陷阱觸發。
+
+      _較高等級。_ 你可以提高傷害並擴大效果範圍，讓陷阱適用於較高等級，詳見下表。
+
+      | 等級 | 火焰傷害 | 效果範圍 |
+      | --- | --- | --- |
+      | 5–10 | 22（4d10） | 30 呎錐形區域 |
+      | 11–16 | 55（10d10） | 60 呎錐形區域 |
+      | 17–20 | 99（18d10） | 120 呎錐形區域 |
+
+      #### 隱藏坑洞
+
+      _麻煩陷阱（1–4 級）_
+
+      **觸發條件**　生物移動到坑蓋上
+      **持續時間**　瞬間
+
+      這個深 10 呎的坑洞有一塊裝了鉸鏈的坑蓋，材質與周圍的地板完全相同。當生物移動到坑蓋上，坑蓋就會像活板門一樣翻開，讓生物掉入坑洞。此後坑蓋保持開啟。
+
+      掉入坑洞的生物因墜落受到 3（1d6）點鈍擊傷害。
+
+      _偵測與解除。_ 生物可以用研究動作檢查構成坑蓋的那部分地板，並進行一次 DC 15 智力（調查）檢定，成功時發現坑洞。發現坑洞後，可以將長鐵釘或類似物體楔入坑蓋與周圍地板之間，防止坑蓋打開，就能安全通過。也可以用祕法鎖或類似魔法讓坑蓋保持關閉。
+
+      _脫困。_ 生物需要攀爬速度、攀爬裝備或蛛行術之類的魔法，才能爬上坑洞光滑的坑壁。你可以在坑壁加上一些夠大的裂縫，提供抓點與踏腳處，讓生物更容易脫困。
+
+      _較高等級。_ 你可以增加坑洞的深度與傷害，讓陷阱適用於較高等級，詳見下表。
+
+      | 等級 | 坑洞深度 | 鈍擊傷害 |
+      | --- | --- | --- |
+      | 5–10 | 30 呎 | 10（3d6） |
+      | 11–16 | 60 呎 | 21（6d6） |
+      | 17–20 | 120 呎 | 42（12d6） |
+
+      #### 毒鏢
+
+      _致命陷阱（1–4 級）_
+
+      **觸發條件**　生物移動到壓力板上
+      **持續時間**　瞬間，若陷阱已啟動的次數少於三次，便會在下個回合開始時重設
+
+      當生物在一個回合中第一次移動到此陷阱的壓力板上時，毒鏢就會從嵌在周圍牆壁裡的管子中射出。埋設管子的孔洞被灰塵與蛛網遮住，或是巧妙地隱藏在淺浮雕、壁畫或濕壁畫之中。
+
+      毒鏢路徑上的每個生物都必須通過一次 DC 13 敏捷豁免，否則被 1d3 枚毒鏢擊中，每枚毒鏢造成 3（1d6）點毒素傷害。
+
+      _偵測與解除。_ 生物可以用搜尋動作檢查牆壁，並進行一次 DC 15 感知（察覺）檢定，成功時發現孔洞。用蠟、布或碎屑堵住所有孔洞，就能防止毒鏢射出。
+
+      生物可以用搜尋動作檢查構成壓力板的那部分地板，並進行一次 DC 15 感知（察覺）檢定，成功時發現壓力板。將長鐵釘或類似物體楔入壓力板下方，就能防止陷阱觸發。
+
+      _較高等級。_ 你可以提高每枚毒鏢的毒素傷害，讓陷阱適用於較高等級。5–10 級為 7（2d6）點，11–16 級為 14（4d6）點，17–20 級為 24（7d6）點。
+
+      #### 毒針
+
+      _麻煩陷阱（1–4 級）_
+
+      **觸發條件**　生物以不正確的方式打開設有陷阱的鎖，或解除陷阱失敗
+      **持續時間**　瞬間
+
+      一根毒針藏在鎖中。當生物用正確鑰匙以外的任何物體開鎖，毒針就會彈出刺中該生物。生物進行一次 DC 11 體質豁免。豁免失敗時，生物受到 5（1d10）點毒素傷害，並陷入中毒狀態，持續 1 小時。豁免成功時，生物只受到一半傷害。
+
+      _避開。_ 若使用敲擊術或類似魔法開鎖，就不會觸發陷阱。
+
+      _偵測與解除。_ 生物可以用搜尋動作檢查設有陷阱的鎖，並進行一次 DC 15 感知（察覺）檢定，成功時發現毒針。發現陷阱後，角色可以用一個動作嘗試解除陷阱，通過一次 DC 15 敏捷（巧手）檢定就能成功解除。檢定失敗時，該生物會觸發陷阱。
+
+      _較高等級。_ 你可以提高傷害與豁免 DC，讓陷阱適用於較高等級，詳見下表。
+
+      | 等級 | 毒素傷害 | 豁免 DC |
+      | --- | --- | --- |
+      | 5–10 | 11（2d10） | 13 |
+      | 11–16 | 22（4d10） | 15 |
+      | 17–20 | 55（10d10） | 17 |
+
+      #### 滾石
+
+      _致命陷阱（11–16 級）或麻煩陷阱（17–20 級）_
+
+      **觸發條件**　生物移動到壓力板上
+      **持續時間**　直到石頭停止滾動為止
+
+      當生物移動到隱藏的壓力板上時，一顆半徑 5 呎的實心石球便會從暗格中釋出，開始滾動。石球與附近所有生物都要擲先攻，石球在先攻擲骰上獲得 +8 加值。
+
+      石球在自己的回合中朝一個方向移動 60 呎，途中可能因障礙物而轉向。石球可以穿過生物的空間，生物也可以穿過石球的空間，將其視為困難地形。每當石球在一個回合中第一次進入某個生物的空間，或有生物在石球滾動時進入石球的空間，該生物都必須通過一次 DC 15 敏捷豁免，否則受到 55（10d10）點鈍擊傷害並陷入倒地狀態。
+
+      石球撞到牆壁或類似屏障時就會停下。它無法繞過轉角，但有創意的地城建造者會在附近的通道中設置弧形彎道，讓石球能繼續移動。
+
+      _偵測與解除。_ 生物可以用研究動作檢查構成壓力板的那部分地板，並進行一次 DC 15 智力（調查）檢定，成功時推斷出壓力板的作用。將長鐵釘或類似物體楔入壓力板下方，就能防止陷阱觸發。
+
+      _破壞石球。_ 石球是一件大型物體，AC 為 17，HP 為 100，傷害門檻為 10，並對毒素與心靈傷害免疫。
+
+      _讓石球減速。_ 生物可以用一個動作進行一次 DC 20 力量（運動）檢定，嘗試讓石球減速。若檢定成功，石球在自己回合中移動的距離減少 15 呎。若該距離降至 0，石球便會停止移動，不再構成威脅。
+
+      #### 尖刺坑洞
+
+      _致命陷阱（1–4 級）_
+
+      **觸發條件**　生物移動到坑蓋上
+      **持續時間**　瞬間
+
+      這個深 10 呎的坑洞有一塊裝了鉸鏈的坑蓋，材質與周圍的地板完全相同。當生物移動到坑蓋上，坑蓋就會像活板門一樣翻開，讓生物掉入坑洞，坑底布滿削尖的木刺或金屬尖刺。此後坑蓋保持開啟。
+
+      掉入坑洞的生物落至坑底，因墜落受到 3（1d6）點鈍擊傷害，再因尖刺受到 9（2d8）點穿刺傷害。
+
+      _偵測與解除。_ 生物可以用研究動作檢查構成坑蓋的那部分地板，並進行一次 DC 15 智力（調查）檢定，成功時發現坑洞。發現隱藏坑洞後，可以將長鐵釘或類似物體楔入坑蓋與周圍地板之間，防止坑蓋打開，就能安全通過。也可以用祕法鎖或類似魔法讓坑蓋保持關閉。
+
+      _脫困。_ 生物需要攀爬速度、攀爬裝備或蛛行術之類的魔法，才能爬上坑洞光滑的坑壁。你可以在坑壁加上一些夠大的裂縫，提供抓點與踏腳處，讓生物更容易脫困。
+
+      _較高等級。_ 你可以增加坑洞的深度與傷害，讓陷阱適用於較高等級，詳見下表。
+
+      | 等級 | 坑洞深度 | 傷害 |
+      | --- | --- | --- |
+      | 5–10 | 30 呎 | 10（3d6）點鈍擊傷害加上 13（3d8）點穿刺傷害 |
+      | 11–16 | 60 呎 | 21（6d6）點鈍擊傷害加上 36（8d8）點穿刺傷害 |
+      | 17–20 | 120 呎 | 42（12d6）點鈍擊傷害加上 57（13d8）點穿刺傷害 |
+    en: |-
+      Traps should be used sparingly, lest they lose their charm. A hidden pit can be a fun surprise, but too many traps in an adventure can lead players to become overly cautious, which slows down the game.
+
+      The best traps are fleeting distractions that skilled characters can overcome in a short amount of time or deadly puzzles that require quick thinking and teamwork to overcome. Traps that are undetectable and inescapable are rarely fun.
+
+      ### Parts of a Trap
+
+      The description of a trap includes the following parts after the trap's name:
+
+      **Severity and Levels.** A trap is designated as a nuisance or as deadly for characters of certain levels. A nuisance trap is unlikely to seriously harm characters of the indicated levels, whereas a deadly trap can grievously damage characters of the indicated levels.
+
+      **Trigger.** Traps are often set to go off when a creature enters an area or touches an object. Examples of triggers include stepping on a pressure plate, crossing a trip wire, turning a doorknob, or using the wrong key in a lock.
+
+      **Duration.** Some traps have durations expressed in rounds, minutes, or hours. Others specify that their effects last until the trap is destroyed or dispelled. If a trap's duration is instantaneous, its effect is resolved instantly. If a trap resets after activating, that fact is noted in this entry. A trap is otherwise inert after activation.
+
+      Use caution when introducing a trap to characters of a level lower than the trap's level range. A trap that is a nuisance at one level range could be deadly to characters of a lower level range.
+
+      ### Example Traps
+
+      Traps are presented in alphabetical order.
+
+      #### Collapsing Roof
+
+      _Deadly Trap (Levels 1–4)_
+
+      **Trigger:** A creature crosses a trip wire
+      **Duration:** Instantaneous
+
+      This trap uses a trip wire to collapse an unstable section of ceiling. The trip wire is 3 inches off the ground and stretches between two weak supports that topple when the trip wire is pulled.
+
+      The first creature that crosses the trip wire causes the supports to topple and the unstable section of ceiling to collapse. Each creature beneath the unstable section of ceiling must succeed on a DC 13 Dexterity saving throw, taking 11 (2d10) Bludgeoning damage on a failed save or half as much damage on a successful one. Rubble from the collapse turns the trapped area into Difficult Terrain.
+
+      _Detect and Disarm._ As a Search action, a creature can examine the trapped area and make a DC 11 Wisdom (Perception) check, detecting the trip wire and the unstable section of ceiling on a successful check. Once detected, the trip wire can be easily cut or avoided (no ability check required).
+
+      _At Higher Levels._ You can scale the trap for higher levels by increasing the damage and the save DC, as shown in the following table.
+
+      | Levels | Bludgeoning Damage | Save DC |
+      | --- | --- | --- |
+      | 5–10 | 22 (4d10) | 15 |
+      | 11–16 | 55 (10d10) | 17 |
+      | 17–20 | 99 (18d10) | 19 |
+
+      #### Falling Net
+
+      _Nuisance Trap (Levels 1–4)_
+
+      **Trigger:** A creature crosses a trip wire
+      **Duration:** Instantaneous
+
+      A falling net trap uses a trip wire to release a weighted, 10-foot-square Net suspended from the ceiling. The trip wire is 3 inches off the ground and stretches between two columns or trees.
+
+      The first creature that crosses the trip wire causes the Net to fall on it. The target must succeed on a DC 10 Dexterity saving throw or have the Restrained condition until it escapes. The target succeeds automatically if it's Huge or larger. A creature can take an action to make a DC 10 Strength (Athletics) check, freeing itself or another creature within its reach from the Net on a successful check.
+
+      _Detect and Disarm._ As a Search action, a creature can examine the trapped area and make a DC 11 Wisdom (Perception) check, detecting the trip wire and the suspended Net on a successful check. Once detected, the trip wire can be easily cut or avoided (no ability check required).
+
+      _Destroy the Net._ Reducing the Net to 0 Hit Points frees any creature trapped in it (see "Adventuring Gear" for the Net's statistics).
+
+      _Set the Trap._ A creature that has Thieves' Tools and all the trap's components (including a Net) can try to set a falling net trap, doing so with a successful DC 13 Dexterity (Sleight of Hand) check. Each attempt to set this trap takes 10 minutes.
+
+      _At Higher Levels._ You can scale the trap for higher levels by increasing the weight of the Net, which increases the save DC and the DC of the Strength (Athletics) check as follows: DC 12 at levels 5–10, DC 14 at levels 11–16, or DC 16 at levels 17–20.
+
+      #### Fire-Casting Statue
+
+      _Deadly Trap (Levels 1–4)_
+
+      **Trigger:** A creature moves onto a pressure plate
+      **Duration:** Instantaneous, and the trap resets at the start of the next turn
+
+      When a creature moves onto this trap's pressure plate for the first time on a turn or starts its turn there, a nearby statue exhales a 15-foot Cone of magical flame. The statue can look like anything, such as a dragon or a wizard. Each creature in the Cone must succeed on a DC 15 Dexterity saving throw, taking 11 (2d10) Fire damage on a failed save or half as much damage on a successful one.
+
+      _Detect and Disarm._ A _Detect Magic_ spell reveals an aura of Evocation magic around the statue. As a Search action, a creature within 5 feet of the statue can examine it and make a DC 10 Wisdom (Perception) check, detecting a tiny glyph on the statue on a successful check. Once the glyph is found, a character can take a Study action to examine it and make a DC 15 Intelligence (Arcana) check, ascertaining that the glyph means "fire" on a successful check. As an action, a character can use a sharp tool to deface the glyph, which disarms the trap.
+
+      As a Search action, a creature can examine the section of floor that forms the pressure plate and make a DC 15 Wisdom (Perception) check, detecting the pressure plate on a successful check. Wedging an Iron Spike or similar object under the pressure plate prevents the trap from triggering.
+
+      _At Higher Levels._ You can scale the trap for higher levels by increasing the damage and the area of effect, as shown in the following table.
+
+      | Levels | Fire Damage | Area of Effect |
+      | --- | --- | --- |
+      | 5–10 | 22 (4d10) | 30-foot Cone |
+      | 11–16 | 55 (10d10) | 60-foot Cone |
+      | 17–20 | 99 (18d10) | 120-foot Cone |
+
+      #### Hidden Pit
+
+      _Nuisance Trap (Levels 1–4)_
+
+      **Trigger:** A creature moves onto the pit's lid
+      **Duration:** Instantaneous
+
+      This 10-foot-deep pit has a hinged lid constructed from material identical to the surrounding floor. When a creature moves onto the lid, it swings open like a trapdoor, causing the creature to fall into the pit. The lid remains open thereafter.
+
+      A creature that falls into the pit takes 3 (1d6) Bludgeoning damage from the fall.
+
+      _Detect and Disarm._ As a Study action, a creature can examine the section of floor that forms the pit's lid and make a DC 15 Intelligence (Investigation) check, detecting the pit on a successful check. Once the pit is detected, an Iron Spike or a similar object can be wedged between the pit's lid and the surrounding floor to prevent the lid from opening, thereby making it safe to cross. The cover can also be held shut using _Arcane Lock_ or similar magic.
+
+      _Escape._ A creature needs a Climb Speed, climbing gear, or magic such as _Spider Climb_ to scale the pit's smooth walls. You can make the pit easier to escape by adding cracks in the walls big enough to serve as handholds and footholds.
+
+      _At Higher Levels._ You can scale the trap for higher levels by increasing the pit's depth and damage, as shown in the following table.
+
+      | Levels | Pit Depth | Bludgeoning Damage |
+      | --- | --- | --- |
+      | 5–10 | 30 feet | 10 (3d6) |
+      | 11–16 | 60 feet | 21 (6d6) |
+      | 17–20 | 120 feet | 42 (12d6) |
+
+      #### Poisoned Darts
+
+      _Deadly Trap (Levels 1–4)_
+
+      **Trigger:** A creature moves onto a pressure plate
+      **Duration:** Instantaneous, and the trap resets at the start of the next turn if it has activated fewer than three times
+
+      When a creature moves onto this trap's pressure plate for the first time on a turn, poisoned darts shoot from tubes embedded in the surrounding walls. The holes that house these tubes are obscured by dust and cobwebs or skillfully hidden amid bas-reliefs, murals, or frescoes.
+
+      Each creature in the darts' path must succeed on a DC 13 Dexterity saving throw or be struck by 1d3 darts, taking 3 (1d6) Poison damage per dart.
+
+      _Detect and Disarm._ As a Search action, a creature can examine the walls and make a DC 15 Wisdom (Perception) check, detecting the holes on a successful check. Plugging all the holes with wax, cloth, or detritus prevents the darts from firing.
+
+      As a Search action, a creature can examine the section of floor that forms the pressure plate and make a DC 15 Wisdom (Perception) check, detecting the pressure plate on a successful check. Wedging an Iron Spike or a similar object under the pressure plate prevents the trap from triggering.
+
+      _At Higher Levels._ You can scale the trap for higher levels by increasing each dart's Poison damage as follows: 7 (2d6) at levels 5–10, 14 (4d6) at levels 11–16, or 24 (7d6) at levels 17–20.
+
+      #### Poisoned Needle
+
+      _Nuisance Trap (Levels 1–4)_
+
+      **Trigger:** A creature opens the trap's lock improperly or fails to disarm the trap
+      **Duration:** Instantaneous
+
+      A poisoned needle is hidden in a lock. When a creature opens the lock with any object other than the proper key, the needle springs out and stabs the creature. The creature makes a DC 11 Constitution saving throw. On a failed save, the creature takes 5 (1d10) Poison damage and has the Poisoned
+      condition for 1 hour. On a successful save, the creature takes half as much damage only.
+
+      _Avoid._ The trap doesn't trigger if the lock is opened using a _Knock_ spell or similar magic.
+
+      _Detect and Disarm._ As a Search action, a creature can examine the trapped lock and make a DC 15 Wisdom (Perception) check, detecting the needle on a successful check. Once the trap is detected, a character can take an action to try to disarm the trap, doing so with a successful DC 15 Dexterity (Sleight of Hand) check. On a failed check, the creature triggers the trap.
+
+      _At Higher Levels._ You can scale the trap for higher levels by increasing the damage and the save DC, as shown in the following table.
+
+      | Levels | Poison Damage | Save DC |
+      | --- | --- | --- |
+      | 5–10 | 11 (2d10) | 13 |
+      | 11–16 | 22 (4d10) | 15 |
+      | 17–20 | 55 (10d10) | 17 |
+
+      #### Rolling Stone
+
+      _Deadly Trap (Levels 11–16) or Nuisance Trap (Levels 17–20)_
+
+      **Trigger:** A creature moves onto a pressure plate
+      **Duration:** Until the stone stops rolling
+
+      When a creature moves onto a hidden pressure plate, a 5-foot-radius orb of solid stone is released from a secret compartment and begins to roll. The stone and all creatures nearby roll Initiative; the stone gets a +8 bonus on its Initiative roll.
+
+      On its turn, the stone moves 60 feet in one direction, changing course if redirected by an obstacle. The stone can move through creatures' spaces, and creatures can move through the stone's space, treating it as Difficult Terrain. Whenever the stone enters a creature's space for the first time on a turn or a creature enters the stone's space while the stone is rolling, that creature must succeed on a DC 15 Dexterity saving throw or take 55 (10d10) Bludgeoning damage and have the Prone condition.
+
+      The stone stops when it hits a wall or similar barrier. It can't go around corners, but creative dungeon builders incorporate curving turns into nearby passages that allow the stone to keep moving.
+
+      _Detect and Disarm._ As a Study action, a creature can examine the section of floor that forms the pressure plate and make a DC 15 Intelligence (Investigation) check, deducing the pressure plate's function on a successful check. Wedging an Iron Spike or a similar object under the pressure plate prevents the trap from triggering.
+
+      _Destroy the Stone._ The stone is a Large object that has AC 17, HP 100, a Damage Threshold of 10, and Immunity to Poison and Psychic damage.
+
+      _Slow the Stone._ As an action, a creature can try to slow down the stone with a DC 20 Strength (Athletics) check. If the check is successful, the distance the stone moves on its turn is reduced by 15 feet. If that distance drops to 0, it stops moving and is no longer a threat.
+
+      #### Spiked Pit
+
+      _Deadly Trap (Levels 1–4)_
+
+      **Trigger:** A creature moves onto the pit's lid
+      **Duration:** Instantaneous
+
+      A 10-foot-deep pit has a hinged lid constructed from material identical to the surrounding floor. When a creature moves onto the lid, it swings open like a trapdoor, causing the creature to fall into the pit, which has sharpened wooden or metal spikes at the bottom. The lid remains open thereafter.
+
+      A creature that falls into the pit lands at the bottom and takes 3 (1d6) Bludgeoning damage from the fall plus 9 (2d8) Piercing damage from the spikes.
+
+      _Detect and Disarm._ As a Study action, a creature can examine the section of floor that forms the pit's lid and make a DC 15 Intelligence (Investigation) check, detecting the pit on a successful check. Once the hidden pit is detected, an Iron Spike or a similar object can be wedged between the pit's lid and the surrounding floor to prevent the lid from opening, thereby making it safe to cross. The cover can also be held shut using an _Arcane Lock_ spell or similar magic.
+
+      _Escape._ A creature needs a Climb Speed, climbing gear, or magic such as a _Spider Climb_ spell to scale the pit's smooth walls. You can make the pit easier to escape by adding cracks in the walls big enough to serve as handholds and footholds.
+
+      _At Higher Levels._ You can scale the trap for higher levels by increasing the pit's depth and damage, as shown in the following table.
+
+      | Levels | Pit Depth | Damage |
+      | --- | --- | --- |
+      | 5–10 | 30 feet | 10 (3d6) Bludgeoning plus 13 (3d8) Piercing |
+      | 11–16 | 60 feet | 21 (6d6) Bludgeoning plus 36 (8d8) Piercing |
+      | 17–20 | 120 feet | 42 (12d6) Bludgeoning plus 57 (13d8) Piercing |
+  - id: combat-encounters
+    name: 戰鬥遭遇
+    nameEn: Combat Encounters
+    site: |-
+      設計戰鬥時，可用下列方式增加趣味或難度。
+
+      **高低差。** 堆疊的空木箱、岩棚與陽台讓巧妙走位更有利，鼓勵角色跳躍、攀爬、飛行或傳送。
+
+      **防禦位置。** 讓敵人占據難以接近或易守難攻的地點，迫使慣用遠程攻擊的角色移動。
+
+      **混合怪物群。** 像職業與起源各異的角色一樣，不同怪物也能互相配合，組合能力後更強大。
+
+      **移動的理由。** 用枝形吊燈、火藥桶、油桶或滾石陷阱，鼓勵敵我雙方走位。
+
+      ### 戰鬥遭遇難度
+
+      #### 步驟 1　選擇難度
+
+      **低難度。** 玩家可能心驚膽跳一兩次，部分角色或許得動用治療資源，但全隊應能生還並獲勝。粗略來看，四人隊伍對上一隻挑戰等級等於角色等級的怪物，通常屬於低難度。
+
+      **中等難度。** 若缺乏治療與其他資源，冒險者可能陷入困境。較弱的角色可能失去戰力。也可能有一名或多名角色喪命，但機率不高。
+
+      **高難度。** 一名或多名角色可能喪命。要活下來得靠高明的戰術、機敏的反應，或許還要一點運氣。
+
+      #### 步驟 2　決定你的 XP 預算
+
+      依隊伍等級與遭遇難度查表，將每人預算乘以角色人數，得到這場遭遇的 XP 預算。
+
+      **每名角色的 XP 預算**
+
+      | 隊伍等級 | 低難度遭遇 | 中等難度遭遇 | 高難度遭遇 |
+      | --- | --- | --- | --- |
+      | 1 | 50 | 75 | 100 |
+      | 2 | 100 | 150 | 200 |
+      | 3 | 150 | 225 | 400 |
+      | 4 | 250 | 375 | 500 |
+      | 5 | 500 | 750 | 1,100 |
+      | 6 | 600 | 1,000 | 1,400 |
+      | 7 | 750 | 1,300 | 1,700 |
+      | 8 | 1,000 | 1,700 | 2,100 |
+      | 9 | 1,300 | 2,000 | 2,600 |
+      | 10 | 1,600 | 2,300 | 3,100 |
+      | 11 | 1,900 | 2,900 | 4,100 |
+      | 12 | 2,200 | 3,700 | 4,700 |
+      | 13 | 2,600 | 4,200 | 5,400 |
+      | 14 | 2,900 | 4,900 | 6,200 |
+      | 15 | 3,300 | 5,400 | 7,800 |
+      | 16 | 3,800 | 6,100 | 9,800 |
+      | 17 | 4,500 | 7,200 | 11,700 |
+      | 18 | 5,000 | 8,700 | 14,200 |
+      | 19 | 5,500 | 10,700 | 17,200 |
+      | 20 | 6,400 | 13,200 | 22,000 |
+
+      ### 步驟 3　花用預算
+
+      每加入一個生物，就從預算扣除其數據塊上的 XP。盡量用完預算，可略有剩餘，但別超支。
+
+      **範例 1。** 四名 1 級角色，低難度。預算 50 × 4 = 200 XP，可選以下任一組。
+
+      - **1 名熊地精戰士**（200 XP）
+      - **2 隻巨蜂**（每隻 100 XP），合計 200 XP
+      - **6 隻巨鼠**（每隻 25 XP），合計 150 XP
+
+      **範例 2。** 五名 3 級角色，中等難度。預算 225 × 5 = 1,125 XP，可選以下任一組。
+
+      - **2 名德魯伊**（每名 450 XP）與 **9 隻吸血蝠**（每隻 25 XP），合計 1,125 XP
+      - **1 隻屍妖**（700 XP）、**1 具戰馬骷髏**（100 XP）與 **6 具骷髏**（每具 50 XP），合計 1,100 XP
+
+      **範例 3。** 六名 15 級角色，高難度。預算 7,800 × 6 = 46,800 XP，可安排以下組合。
+
+      - **2 條成年紅龍**（每條 18,000 XP）與 **2 名火巨人**（每名 5,000 XP），合計 46,000 XP
+    srd: |-
+      下列特色能讓一場戰鬥遭遇更有趣或更具挑戰性。
+
+      **高低差。** 能形成高低差的地形與物件（例如堆疊的空木箱、岩棚與陽台）能讓巧妙走位的角色獲得好處，並鼓勵角色跳躍、攀爬、飛行或傳送。
+
+      **防禦位置。** 敵人若藏身於難以接近的地方，或占據易守難攻的位置，就能迫使平常慣用遠程攻擊的角色四處移動。
+
+      **混合怪物群。** 不同類型的怪物一起行動時，可以結合彼此的能力，就像職業與起源各異的角色一樣。成員越多樣，隊伍就越強大。
+
+      **移動的理由。** 使用能鼓勵角色與敵人四處移動的場景要素，例如枝形吊燈、裝著火藥或油的小桶，以及滾石陷阱。
+
+      ### 戰鬥遭遇難度
+
+      按照下列指引，設計出符合你期望難度的戰鬥遭遇。
+
+      #### 步驟 1　選擇難度
+
+      遭遇可依難度分為三類。
+
+      **低難度。** 低難度的遭遇可能會讓玩家心驚膽跳一兩次，但他們的角色應該能全員生還，取得勝利。不過，其中一名或多名角色可能需要動用治療資源。粗略來說，對於由四名角色組成的隊伍，單獨一隻挑戰等級等於角色等級的怪物，通常構成低難度的挑戰。
+
+      **中等難度。** 若缺乏治療與其他資源，中等難度的遭遇就可能讓冒險者陷入困境。較弱的角色可能會失去作戰能力，一名或多名角色也有喪命的可能，雖然機率很低。
+
+      **高難度。** 高難度的遭遇可能使一名或多名角色喪命。角色需要高明的戰術、機敏的反應，甚至可能還得有一點運氣，才能活下來。
+
+      #### 步驟 2　決定你的 XP 預算
+
+      在「每名角色的 XP 預算」表中，對照隊伍等級與你期望的遭遇難度。將表中的數字乘以隊伍中的角色人數，就能得出這場遭遇的 XP 預算。
+
+      **每名角色的 XP 預算**
+
+      | 隊伍等級 | 低難度遭遇 | 中等難度遭遇 | 高難度遭遇 |
+      | --- | --- | --- | --- |
+      | 1 | 50 | 75 | 100 |
+      | 2 | 100 | 150 | 200 |
+      | 3 | 150 | 225 | 400 |
+      | 4 | 250 | 375 | 500 |
+      | 5 | 500 | 750 | 1,100 |
+      | 6 | 600 | 1,000 | 1,400 |
+      | 7 | 750 | 1,300 | 1,700 |
+      | 8 | 1,000 | 1,700 | 2,100 |
+      | 9 | 1,300 | 2,000 | 2,600 |
+      | 10 | 1,600 | 2,300 | 3,100 |
+      | 11 | 1,900 | 2,900 | 4,100 |
+      | 12 | 2,200 | 3,700 | 4,700 |
+      | 13 | 2,600 | 4,200 | 5,400 |
+      | 14 | 2,900 | 4,900 | 6,200 |
+      | 15 | 3,300 | 5,400 | 7,800 |
+      | 16 | 3,800 | 6,100 | 9,800 |
+      | 17 | 4,500 | 7,200 | 11,700 |
+      | 18 | 5,000 | 8,700 | 14,200 |
+      | 19 | 5,500 | 10,700 | 17,200 |
+      | 20 | 6,400 | 13,200 | 22,000 |
+
+      ### 步驟 3　花用預算
+
+      每個生物的數據塊都會列出它值多少 XP。每當你將一個生物加入戰鬥遭遇，就從 XP 預算中扣除該生物的 XP，算出還剩多少 XP 可用。在不超支的前提下，盡量用完 XP 預算。剩下一點 XP 沒用完也沒關係。以下提供幾個例子。
+
+      **範例 1。** 為四名 1 級角色設計的低難度遭遇，XP 預算為 50 × 4，合計 200 XP。在此預算下，你可以安排下列任一場遭遇。
+
+      - **1 名熊地精戰士**（200 XP）
+      - **2 隻巨蜂**（每隻 100 XP），合計 200 XP
+      - **6 隻巨鼠**（每隻 25 XP），合計 150 XP
+
+      **範例 2。** 為五名 3 級角色設計的中等難度遭遇，XP 預算為 225 × 5，合計 1,125 XP。在此預算下，你可以安排下列任一場遭遇。
+
+      - **2 名德魯伊**（每名 450 XP）與 **9 隻吸血蝠**（每隻 25 XP），合計 1,125 XP
+      - **1 隻屍妖**（700 XP）、**1 具戰馬骷髏**（100 XP）與 **6 具骷髏**（每具 50 XP），合計 1,100 XP
+
+      **範例 3。** 為六名 15 級角色設計的高難度遭遇，XP 預算為 7,800 × 6，合計 46,800 XP。在此預算下，你可以安排以下這場遭遇。
+
+      - **2 條成年紅龍**（每條 18,000 XP）與 **2 名火巨人**（每名 5,000 XP），合計 46,000 XP
+    en: |-
+      The following features can make a combat encounter more interesting or challenging:
+
+      **Changes in Elevation.** Terrain features that provide a change of elevation (such as stacks of empty crates, ledges, and balconies) reward clever positioning and encourage characters to jump, climb, fly, or teleport.
+
+      **Defensive Positions.** Enemies in hard-to-reach locations or defensive positions force characters who normally attack at range to move around.
+
+      **Mixed Monster Groups.** When different types of monsters work together, they can combine their abilities—just like characters with different classes and origins. A diverse force is more powerful.
+
+      **Reasons to Move.** Use features that encourage characters and their enemies to move around, such as chandeliers, kegs of gunpowder or oil, and rolling stone traps.
+
+      ### Combat Encounter Difficulty
+
+      Use the following guidelines to create a combat encounter of a desired level of difficulty.
+
+      #### Step 1: Choose a Difficulty
+
+      Three categories describe the range of encounter difficulty:
+
+      **Low Difficulty.** An encounter of low difficulty is likely to have one or two scary moments for the players, but their characters should emerge victorious with no casualties. One or more of them might need to use healing resources, however. As a rough guideline, a single monster generally presents a low-difficulty challenge for a party of four characters whose level equals the monster's Challenge Rating.
+
+      **Moderate Difficulty.** Absent healing and other resources, an encounter of moderate difficulty could go badly for the adventurers. Weaker characters might get taken out of the fight, and there's a slim chance that one or more characters might die.
+
+      **High Difficulty.** A high-difficulty encounter could be lethal for one or more characters. To survive it, the characters will need smart tactics, quick thinking, and maybe even a little luck.
+
+      #### Step 2: Determine Your XP Budget
+
+      Using the XP Budget per Character table, cross-reference the party's level with the desired encounter difficulty. Multiply the number in the table by the number of characters in the party to get your XP budget for the encounter.
+
+      **XP Budget per Character**
+
+      | Party's Level | Encounter Difficulty Low | Encounter Difficulty Moderate | Encounter Difficulty High |
+      | --- | --- | --- | --- |
+      | 1 | 50 | 75 | 100 |
+      | 2 | 100 | 150 | 200 |
+      | 3 | 150 | 225 | 400 |
+      | 4 | 250 | 375 | 500 |
+      | 5 | 500 | 750 | 1,100 |
+      | 6 | 600 | 1,000 | 1,400 |
+      | 7 | 750 | 1,300 | 1,700 |
+      | 8 | 1,000 | 1,700 | 2,100 |
+      | 9 | 1,300 | 2,000 | 2,600 |
+      | 10 | 1,600 | 2,300 | 3,100 |
+      | 11 | 1,900 | 2,900 | 4,100 |
+      | 12 | 2,200 | 3,700 | 4,700 |
+      | 13 | 2,600 | 4,200 | 5,400 |
+      | 14 | 2,900 | 4,900 | 6,200 |
+      | 15 | 3,300 | 5,400 | 7,800 |
+      | 16 | 3,800 | 6,100 | 9,800 |
+      | 17 | 4,500 | 7,200 | 11,700 |
+      | 18 | 5,000 | 8,700 | 14,200 |
+      | 19 | 5,500 | 10,700 | 17,200 |
+      | 20 | 6,400 | 13,200 | 22,000 |
+
+      ### Step 3: Spend Your Budget
+
+      Every creature has an XP value in its stat block. When you add a creature to your combat encounter, deduct its XP from your XP budget to determine how many XP you have left to spend. Spend as much of your XP budget as you can without going over. It's OK if you have a few unspent XP left over. Examples are given below:
+
+      **Example 1.** A low-difficulty encounter for four level 1 characters has an XP budget of 50 × 4, for a total of 200 XP. With that, you could build any of the following encounters:
+
+      - **1 Bugbear Warrior** (200 XP)
+      - **2 Giant Wasps** (100 XP each), for 200 XP total
+      - **6 Giant Rats** (25 XP each), for 150 XP total
+
+      **Example 2.** A moderate-difficulty encounter for five level 3 characters has an XP budget of 225 × 5, for a total of 1,125 XP. With that, you could build either of these encounters:
+
+      - **2 Druids** (450 XP each) and **9 Stirges** (25 XP each), for 1,125 XP total
+      - **1 Wight** (700 XP), **1 Warhorse Skeleton** (100 XP), and **6 Skeletons** (50 XP each), for 1,100 XP total
+
+      **Example 3.** A high-difficulty encounter for six level 15 characters has an XP budget of 7,800 × 6, for a total of 46,800 XP. With that, you could build this encounter:
+
+      • **2 Adult Red Dragons** (18,000 XP each) and **2 Fire Giants** (5,000 XP each), for 46,000 XP total
+    related:
+      - toolbox:troubleshooting
+      - glossary:challenge-rating
+  - id: troubleshooting
+    name: 疑難排解
+    nameEn: Troubleshooting
+    site: |-
+      ### 生物眾多
+
+      生物越多，越可能因一連串好運造成超乎預期的傷害。生物數量若超過角色人數的兩倍，請安排一些能迅速擊敗的脆弱生物。對 1 級或 2 級角色尤其重要。
+
+      ### 調整
+
+      玩家缺席時，可減少生物數量以維持預期難度。若擲骰結果等因素讓難度偏離預期，可臨場讓生物逃跑以降低難度，或加入援軍提高難度。
+
+      ### CR 0 的生物
+
+      少用 CR 0 的生物，尤其是價值 0 XP 的生物。若想加入大量 CR 0 的小生物，請改用集群。
+
+      ### 數據塊的數量
+
+      搭配兩種生物往往效果很好，例如火巨人與地獄犬。單場遭遇若要查閱超過兩三份數據塊，可能難以兼顧，尤其是生物能力複雜時。
+
+      ### 強大的生物
+
+      CR 高於隊伍等級的生物可能只用一個動作就擊倒一名或多名角色。例如**食人魔**（CR 2）能一擊殺死 1 級法師。
+
+      ### 特殊的能力
+
+      若怪物的挑戰等級高於角色等級，且有低等級角色難以克服的特性，可考慮不讓牠出場。
+    srd: |-
+      設計與主持戰鬥遭遇時，請記住以下幾點。
+
+      ### 生物眾多
+
+      遭遇中的生物越多，牠們就越可能因一連串的好運，對角色造成超出你預期的傷害。若遭遇中的生物數量超過角色人數的兩倍，請在其中安排一些容易迅速擊敗的脆弱生物。對於 1 級或 2 級角色，這項指引尤其重要。
+
+      ### 調整
+
+      若有玩家缺席，可能需要從遭遇中移除一些生物，才能維持預期的難度。此外，擲骰結果與其他因素也可能使遭遇比預期更容易或更困難。你可以當場調整遭遇，例如讓生物逃跑（降低難度），或加入援軍（提高難度）。
+
+      ### CR 0 的生物
+
+      安排 CR 為 0 的生物時要適可而止，尤其是價值 0 XP 的生物。若你想在遭遇中加入大量 CR 0 的小生物，請改用集群。
+
+      ### 數據塊的數量
+
+      最棒的戰鬥遭遇往往會將兩種生物搭配在一起，例如火巨人搭配地獄犬。請留意你主持遭遇時需要使用多少份數據塊。在一場遭遇中查閱超過兩三份數據塊可能讓人難以應付，尤其是當這些生物很複雜時。
+
+      ### 強大的生物
+
+      若戰鬥遭遇中有生物的 CR 高於隊伍等級，請注意這種生物可能只用一個動作就造成足以擊倒一名或多名角色的傷害。例如，一隻**食人魔**（CR 2）只需一擊就能殺死一名 1 級法師。
+
+      ### 特殊的能力
+
+      若怪物具有低等級角色難以克服的特性，為等級低於該怪物挑戰等級的角色設計遭遇時，可以考慮不安排這隻怪物出場。
+    en: |-
+      When creating and running combat encounters, keep the following in mind.
+
+      ### Many Creatures
+
+      The more creatures in an encounter, the higher the risk that a lucky streak on their part could deal more damage to the characters than you expect. If your encounter includes more than two creatures per character, include fragile creatures that can be defeated quickly. This guideline is especially important for characters of level 1 or 2.
+
+      ### Adjustments
+
+      A player's absence might warrant removing creatures from an encounter to keep it at the intended difficulty. Also, die rolls and other factors can result in an encounter being easier or harder than intended. You can adjust an encounter on the fly, such as by having creatures flee (making the encounter easier) or adding reinforcements (making the encounter harder).
+
+      ### CR 0 Creatures
+
+      Creatures that have a CR of 0, particularly ones that are worth 0 XP, should be used sparingly. If you want to include many CR 0 critters in an encounter, use swarms instead.
+
+      ### Number of Stat Blocks
+
+      The best combat encounters often pair one kind of creature with another, such as fire giants paired with hell hounds. Be mindful of the number of stat blocks you need to run the encounter. Referencing more than two or three stat blocks for a single encounter can be daunting, particularly if the creatures are complex.
+
+      ### Powerful Creatures
+
+      If your combat encounter includes a creature whose CR is higher than the party's level, be aware that such a creature might deal enough damage with a single action to take out one or more characters. For example, an **Ogre** (CR 2) can kill a level 1 Wizard with a single blow.
+
+      ### Unusual Features
+
+      If a monster has a feature that lower-level characters can't easily overcome, consider not adding that monster to an encounter for characters whose level is lower than the monster's Challenge Rating.
