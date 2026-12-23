@@ -107,7 +107,11 @@
 
 只補上或替換 SRD 職業與子職的介紹時，在 `content/private/class-descriptions.yaml` 以職業 ID 為鍵，格式見[職業介紹覆蓋 schema](schema/class-descriptions.schema.json)。`reference` 是譯文，`referenceEn` 是原文，各用 `header` 填副標、`body` 填純文字正文，段落之間空一行。網站版用譯文取代原職業簡介，角色表格維持精簡。查閱版只替換有提供的語言，保留核心特質、各級規則與附錄。
 
-`subclasses` 以該職業的 SRD 子職 ID 為鍵。副標和介紹相同時，值填 `srd` 即可在網站版顯示現有 SRD 介紹。內容不同時，按上述格式填寫有差異的語言，缺少的語言沿用 SRD。網站版會把介紹插在第一段子職特性前，保留所有無標題的規則段落。若原本已有信條等導言，請先核對是否重複。介紹可單獨套用，不新增子職或改動 ID 基準。移除設定後重新建置即可還原，公開建置不讀取此檔。
+主職的 `sidebar` 可補一則風味側欄。`afterLevel` 指定有 SRD 主職特性的等級，`reference` 和 `referenceEn` 沿用介紹格式。側欄只在有提供該語言的查閱版顯示，附在該級最後一項主職特性之後，隨等級和子職篩選顯示或隱藏。
+
+主職的 `spellListAdditions` 可在查閱版的 SRD 法術列表後附上 PHB 補充表。依原書順序列出該職業的私人法術 `id`，只有書中「特殊」欄標 M 的法術才加 `specificMaterial: true`。名稱、環階、學派、專注與儀式取自法術目錄。此表只供查閱，不影響施法資格或準備名額。
+
+`subclasses` 以該職業的 SRD 子職 ID 為鍵。副標和介紹相同時，值填 `srd` 即可在網站版顯示現有 SRD 介紹。內容不同時，按上述格式填寫有差異的語言，缺少的語言沿用 SRD。網站版會把介紹插在第一段子職特性前。若第一段無標題的精簡導言已完全包含在完整介紹中，才在該段標記 `subclassIntro: true`，讓網站版只取代這一段，保留其餘規則段落。介紹可單獨套用，不新增子職或改動 ID 基準。移除設定後重新建置即可還原，公開建置不讀取此檔。
 
 本機背景放在 `content/private/backgrounds/`，每筆使用符合[背景格式](schema/background.schema.json)的 YAML，檔名與 ID 相同，標記 `source: private`。整筆替換時沿用公開 ID 並加上 `replaces: true`。規則與描述都取自該筆，英文標題可用 `nameEn` 指定。背景專長填起源專長的 ID。角色卡與快速創角分別依 `menuOrder`、`quickBuildOrder` 排列，順位須與保留的公開背景錯開。私人 ID 基準存於 `content/private/background-id-baseline.json`。
 

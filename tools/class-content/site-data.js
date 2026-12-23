@@ -14,6 +14,7 @@ const { template, writeIfChanged, contentVersion, stampScriptVersion } = require
 const { renderClass, orderedSubclasses } = require("./render");
 const { renderClassSrd, renderSubclassIntro } = require("./srd-text");
 const { classRules } = require("./rules-data");
+const { SCHOOL_LABELS } = require("../spell-content/site-data");
 const { escapeHtml, renderMarkdown } = require("../content/markdown");
 
 const OUTPUT_NAME = "class-content.generated.js";
@@ -129,11 +130,38 @@ this.result = { classSrdFile, classSrdClasses, classMulticlassRules };`, context
 const PRIVATE_STUB = `// ${PRIVATE_OUTPUT_NAME}：沒有私人內容包（或為上線建置），網站只使用公開職業資料。由 npm run build 產生，請勿手動修改。
 `;
 
-// 只輸出介紹片段。即使沒有任何私人職業或子職，也無須重建一份職業或預載整本 SRD。
-function renderPrivateClassDescriptions(classes, entries) {
+// 只補查閱法表的差異。M 指特定材料，不能由法術有沒有材料成分推斷。
+function renderSpellListAdditions(classId, additions, spells) {
+  const seen = new Set();
+  const rows = additions.map(({ id, specificMaterial }) => {
+    const spell = spells?.get(id);
+    const where = `職業「${classId}」spellListAdditions（${id}）`;
+    if (spell?.source !== "private" || !spell.classes.includes(classId)) throw new ContentError(`${where}：須為該職業的私人法術`);
+    if (seen.has(id)) throw new ContentError(`${where}：重複法術`);
+    if (specificMaterial && !spell.components.includes("M")) throw new ContentError(`${where}：法術沒有材料成分`);
+    seen.add(id);
+    const special = [spell.concentration && "C", spell.ritual && "R", specificMaterial && "M"].filter(Boolean).join(", ") || "—";
+    return { spell, special };
+  });
+  const render = english => {
+    const headers = english ? ["Level", "Spell", "School", "Special"] : ["環階", "法術", "學派", "特殊"];
+    const body = rows.map(({ spell, special }) => {
+      const name = english ? spell.nameEn : spell.name;
+      const school = english ? spell.school[0].toUpperCase() + spell.school.slice(1) : SCHOOL_LABELS[spell.school];
+      return `<tr><td>${spell.level}</td><td>${escapeHtml(name)}</td><td>${escapeHtml(school)}</td><td>${special}</td></tr>`;
+    }).join("");
+    return `<h3 class="class-srd-heading class-phb-spells">PHB 2024 · ${english ? "Additional Spells" : "法術表補充"}</h3>`
+      + `<div class="class-feature-table-wrap"><table class="class-feature-table class-srd-table"><thead><tr>${headers.map(label => `<th>${label}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
+  };
+  return { reference: render(false), referenceEn: render(true) };
+}
+
+// 只輸出私人查閱片段，不必重建一份職業或預載整本 SRD。
+function renderPrivateClassDescriptions(classes, entries, spells) {
   if (!Object.keys(entries).length) return "";
-  const intro = ref => ref && `<div class="class-feature-tagline">${escapeHtml(ref.header)}</div>`
-    + ref.body.trim().split(/\n{2,}/).map(text => `<p>${escapeHtml(text).replace(/\n/g, "<br>")}</p>`).join("");
+  const body = ref => ref.body.trim().split(/\n{2,}/).map(text => `<p>${escapeHtml(text).replace(/\n/g, "<br>")}</p>`).join("");
+  const intro = ref => ref && `<div class="class-feature-tagline">${escapeHtml(ref.header)}</div>${body(ref)}`;
+  const sidebar = ref => ref && `<aside class="class-srd-sidebar class-phb-sidebar"><h4 class="class-srd-sidebar__title">${escapeHtml(ref.header)}</h4>${body(ref)}</aside>`;
   const descriptions = {};
   for (const [id, entry] of Object.entries(entries)) {
     const subclasses = {};
@@ -146,6 +174,14 @@ function renderPrivateClassDescriptions(classes, entries) {
       };
     }
     descriptions[id] = { reference: intro(entry.reference), referenceEn: intro(entry.referenceEn), subclasses };
+    if (entry.spellListAdditions) descriptions[id].spellListAdditions = renderSpellListAdditions(id, entry.spellListAdditions, spells);
+    if (entry.sidebar) {
+      const { afterLevel, reference, referenceEn } = entry.sidebar;
+      if (!classes.get(id).srd.features.some(feature => feature.level === afterLevel)) {
+        throw new ContentError(`職業「${id}」的 sidebar.afterLevel 找不到 ${afterLevel} 級 SRD 主職特性`);
+      }
+      descriptions[id].sidebar = { afterLevel, reference: sidebar(reference), referenceEn: sidebar(referenceEn) };
+    }
   }
   return "const privateClassDescriptions = " + JSON.stringify(descriptions) + ";\n";
 }

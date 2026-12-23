@@ -10,6 +10,29 @@
     "properties": {
       "reference": { "$ref": "#/definitions/intro" },
       "referenceEn": { "$ref": "#/definitions/intro" },
+      "spellListAdditions": {
+        "description": "依書中順序列在 SRD 法表之後的私人法術。只供查閱，不授予法術。",
+        "type": "array", "minItems": 1,
+        "items": {
+          "type": "object", "additionalProperties": false, "required": ["id"],
+          "properties": {
+            "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+            "specificMaterial": { "const": true, "description": "原書法表的 M 標記。" }
+          }
+        }
+      },
+      "sidebar": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["afterLevel"],
+        "minProperties": 2,
+        "description": "僅在查閱版該等級最後一項主職特性後顯示的側欄。",
+        "properties": {
+          "afterLevel": { "type": "integer", "minimum": 1, "maximum": 20 },
+          "reference": { "$ref": "#/definitions/intro" },
+          "referenceEn": { "$ref": "#/definitions/intro" }
+        }
+      },
       "subclasses": {
         "type": "object",
         "minProperties": 1,

@@ -202,6 +202,7 @@
       "required": ["level", "text"],
       "properties": {
         "state": { "$ref": "#/definitions/toggleState" },
+        "subclassIntro": { "const": true, "description": "子職開頭的精簡介紹。若網站版另有完整介紹，只取代這一段。" },
         "stateBenefit": {
           "description": "附加在既有狀態上的職業能力。啟動時取職業等級給臨時 HP。狀態卡的 summary 可用 rollLabel 標記擲骰。once 在啟動與生效期間共用一次，記在該狀態的 used[能力 ID]。",
           "type": "object", "additionalProperties": false, "required": ["state"], "minProperties": 2,

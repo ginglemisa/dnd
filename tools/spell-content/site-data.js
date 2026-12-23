@@ -237,4 +237,4 @@ function writeSpellData(spells, { stampIndex = false } = {}) {
   return changed;
 }
 
-module.exports = { renderPrivateSpells, renderSpellSources, writeSpellData, headerText };
+module.exports = { renderPrivateSpells, renderSpellSources, writeSpellData, headerText, SCHOOL_LABELS };

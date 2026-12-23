@@ -4765,7 +4765,14 @@ async function verifyClassDescriptions(browser, url) {
       referenceEn: { header: "Test subtitle", body: "Example introduction." },
       subclasses: { life: "srd" }
     },
-    bard: { subclasses: { lore: { reference: { header: "另一份副標", body: "另一份介紹。" } } } }
+    bard: {
+      sidebar: {
+        afterLevel: 2,
+        reference: { header: "測試側欄", body: "甲段。\n\n乙段。" },
+        referenceEn: { header: "Test sidebar", body: "Example note." }
+      },
+      subclasses: { lore: { reference: { header: "另一份副標", body: "另一份介紹。" } } }
+    }
   });
   const page = await newUiPage(browser, { viewport: { width: 320, height: 800 }, reducedMotion: "reduce" });
   await page.route("**/class-content.private.generated.js*", route => route.fulfill({ contentType: "text/javascript; charset=utf-8", body: fixture }));
@@ -4809,11 +4816,28 @@ async function verifyClassDescriptions(browser, url) {
     await modal.locator('[data-feature-picker="class"] [data-picker-value="bard"]').click();
     await tab("class");
     assert.equal(await page.locator("#classViewFeatures .class-subclass-intro .class-feature-tagline").innerText(), "另一份副標");
+    assert.equal(await page.locator("#classViewFeatures .class-phb-sidebar").count(), 0);
     await version("srd");
     assert.equal(await reader.locator("p").innerText(), "另一份介紹。");
+    const sidebar = page.locator("#classFeaturesSrd .class-phb-sidebar");
+    const secondLevel = page.locator('#classFeaturesSrd .class-srd-feature[data-feature-level="2"]:not([data-subclass])');
+    assert.equal(await secondLevel.count(), 2);
+    assert.equal(await secondLevel.last().locator(":scope > aside:last-child h4").innerText(), "測試側欄");
+    assert.deepEqual(await sidebar.locator("p").allTextContents(), ["甲段。", "乙段。"]);
+    assert.equal(await page.evaluate(() => getClassFeatureHtmlBeforeLevel(classSrdText.bard, 2, "lore", "bard", "srd").includes("測試側欄")), false);
     await version("en");
     assert.ok(await reader.locator("em").count());
     assert.doesNotMatch(await reader.innerText(), /另一份|測試副標/);
+    assert.equal(await sidebar.locator("h4").innerText(), "Test sidebar");
+    assert.equal(await sidebar.locator("p").innerText(), "Example note.");
+    const credit = page.locator("#classFeaturesSrd .spell-version__attribution");
+    assert.match(await credit.innerText(), /Sidebar.*PHB 2024.*SRD/);
+    const filter = page.locator('[data-level-nav="subclass"]');
+    await filter.click();
+    assert.equal(await sidebar.count(), 0);
+    assert.doesNotMatch(await credit.innerText(), /PHB/);
+    await filter.click();
+    assert.equal(await sidebar.count(), 1);
     assert.deepEqual(await page.evaluate(() => collectStateObject()), state, "browsing descriptions must not change character data");
     console.log("Class introductions: local overrides, SRD reuse, language fallback, levels, preview and preserved controls passed.");
   } finally { await page.close(); }

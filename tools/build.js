@@ -250,7 +250,7 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
     ...writeBestiaryData(bestiary, { stampIndex: stampVersion }),
     ...writeSpellData(publicSpells, { stampIndex: stampVersion }),
     ...writeSiteData(publicClasses, { privateClasses, multiclassRules: publicMulticlassRules, stampIndex: stampVersion,
-      privateSource: privateClasses ? renderPrivateClassDescriptions(publicClasses, privateClassDescriptions)
+      privateSource: privateClasses ? renderPrivateClassDescriptions(publicClasses, privateClassDescriptions, spells)
         + renderPrivateSpells(spells, privateNames) + renderPrivateFeatText(feats, privateFeatNames)
         + renderPrivateBackgrounds(backgrounds, classes) + renderPrivateRaces(races, privateRaceDescriptions) : "" }),
     ...writeFeatData(publicFeats, { stampIndex: stampVersion }),

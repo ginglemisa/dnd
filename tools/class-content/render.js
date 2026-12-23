@@ -335,7 +335,7 @@ function renderFeature({ feature, owner }, context) {
   body += renderWeaponMasteryPicks(feature, classDef);
   // 子職能力加上 data-subclass（子職 ID），網站只顯示目前選擇的子職。data-feature-id（能力 ID）是網站在職業頁找能力段落的錨點。
   const attributes = [
-    `class="${classDef.id}-feature class-feature-section"`,
+    `class="${classDef.id}-feature class-feature-section${feature.subclassIntro ? " class-subclass-summary" : ""}"`,
     `data-feature-level="${feature.level}"`,
     owner === classDef ? "" : `data-subclass="${owner.id}"`,
     feature.id ? `data-feature-id="${feature.id}"` : ""

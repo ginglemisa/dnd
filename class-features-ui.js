@@ -3926,9 +3926,13 @@ async function renderClassSrdView(anchor) {
     if (!srd && hasClassSrdText(owner)) element.appendChild(note("SRD 載入失敗，請檢查網路連線後重試。"));
     if (content) element.appendChild(content);
     if (srd && !(panel === "class" && characterFeatureSubclassFilter && !srd.querySelector(".class-srd-subclass"))) {
-      const mixed = srd.querySelector(".class-feature-tagline");
+      const mixed = [
+        srd.querySelector(".class-feature-tagline") && (english ? "Introduction" : "介紹"),
+        srd.querySelector(".class-phb-spells") && (english ? "Additional Spells" : "法術表補充"),
+        srd.querySelector(".class-phb-sidebar") && (english ? "Sidebar" : "側欄")
+      ].filter(Boolean).join(english ? " and " : "及");
       const attribution = mixed
-        ? (english ? "Introduction: PHB 2024 · Rules: SRD 5.2.1 (CC BY 4.0)" : "介紹譯自 PHB 2024，規則譯自 SRD 5.2.1（CC BY 4.0）")
+        ? (english ? `${mixed}: PHB 2024 · Rules: SRD 5.2.1 (CC BY 4.0)` : `${mixed}譯自 PHB 2024，規則譯自 SRD 5.2.1（CC BY 4.0）`)
         : (english ? "SRD 5.2.1 (CC BY 4.0)" : "譯自 SRD 5.2.1（CC BY 4.0）");
       element.appendChild(Object.assign(document.createElement("p"), {
         className: "spell-version__attribution", textContent: attribution
@@ -3950,6 +3954,14 @@ function applyPrivateClassDescriptions(root, classId, subclassId, version) {
     creation.querySelector(".class-flavor-quote")?.remove();
     creation.insertAdjacentHTML("afterbegin", entry[key]);
   }
+  if (creation && version !== "site" && entry.spellListAdditions?.[key]) {
+    creation.insertAdjacentHTML("beforeend", entry.spellListAdditions[key]);
+  }
+  const sidebar = entry.sidebar;
+  if (version !== "site" && !characterFeatureSubclassFilter && sidebar?.[key]) {
+    const sections = root.querySelectorAll(`.class-srd-feature[data-feature-level="${sidebar.afterLevel}"]:not([data-subclass])`);
+    sections[sections.length - 1]?.insertAdjacentHTML("beforeend", sidebar[key]);
+  }
   const sub = entry.subclasses[subclassId];
   if (!sub) return;
   if (version !== "site") {
@@ -3963,7 +3975,10 @@ function applyPrivateClassDescriptions(root, classId, subclassId, version) {
   const first = root.querySelector("section[data-subclass]");
   if (!first) return;
   const name = window.getClassRules(classId).subclasses.find(item => item.id === subclassId)?.name;
-  if (name) insertSubclassIntro(first, name).insertAdjacentHTML("beforeend", sub.reference || sub.site);
+  if (name) {
+    insertSubclassIntro(first, name).insertAdjacentHTML("beforeend", sub.reference || sub.site);
+    if (first.classList.contains("class-subclass-summary")) first.remove();
+  }
 }
 
 // 職業能力頁籤：只列到目前等級與目前子職（data-subclass 為子職 ID，特性表的「子職特性」另有 data-subclass-except）；

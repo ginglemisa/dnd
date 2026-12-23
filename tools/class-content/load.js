@@ -476,6 +476,9 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
       if (feature.level > classDef.maxLevel) errors.push(`${where}：等級超過職業的 maxLevel ${classDef.maxLevel}`);
       if (owner !== classDef && feature.level < classDef.subclassLevel) errors.push(`${where}：子職能力等級低於 subclassLevel`);
       if (owner !== classDef && feature.type) errors.push(`${where}：子職能力不可使用 type`);
+      if (feature.subclassIntro && (owner === classDef || feature !== owner.features[0] || feature.name || feature.id)) {
+        errors.push(where + "：subclassIntro 只適用於子職開頭無名的介紹段落");
+      }
       if ((feature.reference || feature.referenceEn) && (owner.pack !== "private" || !feature.id)) {
         errors.push(where + "：reference、referenceEn 只適用於有 ID 的私人能力");
       }
