@@ -326,9 +326,10 @@
     const bonus = numberFrom(check.bonus ?? (check.kind === "self-save" ? mode?.getTabletopSaveValue?.(check.ability)
       : check.skill ? mode?.getDruidEffectiveValue?.(field, fieldValue(field)) : currentAbility(check.ability)));
     const label = (check.skill || abilityLabels[check.ability]) + (check.kind === "self-save" ? "豁免" : "檢定");
-    const alternate = check.kind === "check" && mode?.getCheckDieMinimum?.(check.skill ? globalScope.CharacterSkillAbilities?.[check.skill] : check.ability);
+    const alternate = check.kind === "check" && mode?.getCheckDieMinimum?.(check.skill ? globalScope.CharacterSkillAbilities?.[check.skill] : check.ability, check);
     const note = alternate && `${alternate.label}可將原骰視為至少 ${alternate.minimum}，總值至少 ${alternate.minimum + bonus}`;
-    return { kind: check.kind, bonus, dc, label, detail: parts(dcText, bonus !== null && note) };
+    const replacement = alternate && check.skill && mode.hasCurrentClassFeature?.("rogue-reliable-talent") ? alternate : null;
+    return { kind: check.kind, bonus, dc, label, alternate: replacement, detail: parts(dcText, bonus !== null && note) };
   }
 
   function buildPlan(steps, options) {
@@ -501,7 +502,8 @@
 
   function summarizeRow(row, result = null) {
     const amount = result?.equation ?? row.expression ?? row.fixed;
-    const half = row.halveOnMiss && !result ? "未命中時傷害減半（向下取整）"
+    const half = row.evasion ? "反射閃避，失敗減半 " + reportedHalf(result?.total ?? row.fixed)
+      : row.halveOnMiss && !result ? "未命中時傷害減半（向下取整）"
       : row.sharePreviousSave ? "豁免成功時，兩項傷害合計減半（向下取整）"
       : row.onSuccess === "half" && (result || Number.isFinite(row.fixed))
       ? "成功減半 " + reportedHalf(result?.total ?? row.fixed)
@@ -524,7 +526,7 @@
   }
 
   function applyRow(row, amount, options) {
-    const finalAmount = row.outcome === "success" && row.onSuccess === "half" ? reportedHalf(amount) : amount;
+    const finalAmount = row.evasion || (row.outcome === "success" && row.onSuccess === "half") ? reportedHalf(amount) : amount;
     if (row.target !== "self") {
       if (row.kind === "healing" && finalAmount > 0) return options.onHealOther?.();
       return;
@@ -715,33 +717,125 @@
     };
   }
 
+  // 偷襲看武器本身。投擲近戰武器或改用敏捷攻擊都不會賦予靈巧。手填攻擊由玩家確認武器資格。
+  function getSneakAttack(attack, readAttack) {
+    if (!attack || (!attack.manual && !attack.finesse && attack.weaponKind !== "ranged")) return null;
+    const rogue = () => globalScope.getCharacterClassEntries?.().find(entry => entry.classId === "rogue");
+    const entry = rogue();
+    if (!entry) return null;
+    const { level, subclassId } = entry;
+    const features = globalScope.getClassFeatureRules("rogue", subclassId).filter(feature => level >= feature.level);
+    const feature = features.find(item => item.id === "rogue-sneak-attack");
+    const dice = globalScope.getClassProgressionValue("rogue", "sneakAttackDice", level);
+    if (!feature || !dice) return null;
+    const effects = features.flatMap(item => item.cunningStrike || []);
+    const limit = features.some(item => item.id === "rogue-improved-cunning-strike") ? 2 : 1;
+    const readStrikeDc = () => effects.length && globalScope.getClassValueText("rogue", "cunningStrikeDc",
+      globalScope.ActionPanel.getClassValueContext("rogue"));
+    const dc = readStrikeDc();
+    const sameActor = globalScope.TabletopMode.captureCombatCheck();
+    const snapshot = JSON.stringify(attack);
+    return {
+      name: feature.name, condition: "每回合 1 次", rule: { sameType: true },
+      summary: feature.name + "：" + globalScope.ActionPanel.getClassOverviewDescription("rogue", feature.id, "weapons"),
+      sneak: { dice, effects, limit, dc },
+      isCurrent() {
+        const now = rogue();
+        return sameActor() && now?.level === level && now.subclassId === subclassId
+          && readStrikeDc() === dc && JSON.stringify(readAttack()) === snapshot;
+      }
+    };
+  }
+
   function turnDamageFor({ step, attack, readAttack, fighter, spellWeapon, linkedDamage }) {
     if (step.check?.kind !== "attack") return null;
     const weapon = step.check.attack === "weapon";
-    const hunter = [globalScope.TabletopSpells?.getHuntersMark?.(), weapon && getColossusSlayer()].filter(Boolean);
+    const luck = globalScope.TabletopMode?.getStrokeOfLuck?.();
+    const optional = [globalScope.TabletopSpells?.getHuntersMark?.(), weapon && getColossusSlayer(),
+      weapon && (step.effect || linkedDamage) && getSneakAttack(spellWeapon || attack, spellWeapon ? () => spellWeapon : readAttack)].filter(Boolean);
     if (!step.effect) {
       // 真擊術已在施法時指定武器和傷害類型，聖光打擊也已列入後續傷害。
       const strike = spellWeapon && strikeChoices(spellWeapon, () => spellWeapon, { typeChosen: true });
-      return fighter || strike || (linkedDamage && hunter.length)
-        ? { fighter, strike, benefits: hunter, baseType: attackDamageType(spellWeapon) } : null;
+      return fighter || strike || luck || (linkedDamage && optional.length)
+        ? { fighter, strike, benefits: optional, luck, baseType: attackDamageType(spellWeapon) } : null;
     }
-    if (step.effect.kind !== "damage") return step.effect.kind === "manual" && hunter.length ? { benefits: hunter } : null;
+    if (step.effect.kind !== "damage") return step.effect.kind === "manual" && (optional.length || luck) ? { benefits: optional, luck } : null;
     const strike = strikeChoices(attack, readAttack, { effect: step.effect, unarmed: step.check.attack === "unarmed" });
     const benefits = globalScope.TabletopMode?.getStateBenefits?.("turnDamage").filter(item =>
       item.available && item.rule.attacks.includes(step.check.attack)) || [];
     const divineStrike = weapon && globalScope.ActionPanel?.getDivineStrike?.();
     if (divineStrike) benefits.push(divineStrike);
-    benefits.push(...hunter);
-    if (!strike && !benefits.length && !fighter) return null;
-    return { strike, benefits, fighter, baseType: attackDamageType(attack, step.effect) };
+    benefits.push(...optional);
+    if (!strike && !benefits.length && !fighter && !luck) return null;
+    return { strike, benefits, fighter, luck, baseType: attackDamageType(attack, step.effect) };
   }
 
   const criticalExpression = value => value.replace(/(\d+)\s*d/gi, (_, n) => (Number(n) * 2) + "d");
   const damageIsCurrent = ({ strike, benefits, fighter }) => (!strike || strike.isCurrent())
     && (!fighter || fighter.isCurrent()) && benefits.every(item => item.isCurrent());
 
+  // 選擇只屬於這一次命中，取消、未命中或取消勾選都不結算。目標的豁免、狀態與掩蔽留給玩家確認。
+  function appendSneakAttack(content, entry, critical) {
+    const { dice, effects, limit, dc } = entry.sneak;
+    const toggle = document.createElement("input");
+    toggle.type = "checkbox";
+    toggle.dataset.stateTransient = "true";
+    const label = document.createElement("label");
+    label.className = "tabletop-cast-form__choice";
+    label.append(toggle, entry.name + "（本回合尚未使用）＋" + dice + "d6");
+    const panel = document.createElement("div");
+    const selects = [];
+    const preview = document.createElement("p");
+    preview.setAttribute("aria-live", "polite");
+    for (let index = 0; effects.length && index < limit; index++) {
+      const field = document.createElement("label");
+      field.className = "tabletop-resolution-target";
+      const select = document.createElement("select");
+      select.dataset.stateTransient = "true";
+      select.add(new Option("不套用", ""));
+      for (const effect of effects) {
+        const save = effect.save ? "・" + abilityLabels[effect.save] + "豁免" : "";
+        select.add(new Option(effect.name + "（" + effect.cost + "d6）" + save, effect.name));
+      }
+      field.append("靈巧打擊" + (limit > 1 ? " " + (index + 1) : ""), select);
+      selects.push(select);
+      panel.append(field);
+      select.addEventListener("change", update);
+    }
+    panel.append(preview);
+    content.append(label, panel);
+    critical.addEventListener("change", update);
+    toggle.addEventListener("change", update);
+    update();
+    return { toggle, read: update };
+
+    function update() {
+      panel.hidden = !toggle.checked;
+      const chosen = selects.map(select => effects[select.selectedIndex - 1]).filter(Boolean);
+      const cost = chosen.reduce((sum, item) => sum + item.cost, 0);
+      if (new Set(chosen).size !== chosen.length || cost > dice) return null;
+      for (const select of selects) {
+        const own = effects[select.selectedIndex - 1];
+        effects.forEach((item, index) => {
+          select.options[index + 1].disabled = item !== own && (chosen.includes(item) || cost - (own?.cost || 0) + item.cost > dice);
+        });
+      }
+      const count = (dice - cost) * (critical.checked ? 2 : 1);
+      const expression = count ? count + "d6" : "";
+      const detail = chosen.map(item => {
+        const save = item.save ? "目標" + abilityLabels[item.save] + "豁免（DC " + (dc || "8＋熟練加值＋敏捷調整值") + "），失敗時" : "";
+        return item.name + "（" + item.cost + "d6）" + (item.requirement ? item.requirement + "。" : "") + save + item.effect;
+      }).join(" ");
+      preview.textContent = parts(cost && "放棄 " + cost + "d6", critical.checked && "重擊",
+        "偷襲傷害 " + (expression || "0，仍使用本回合的偷襲"), detail);
+      const used = (count ? "" : "偷襲骰已全數扣除，") + "本回合已用偷襲。";
+      return { expression, detail: used + (detail ? "傷害後立即處理。" + detail : "") };
+    }
+  }
+
   // 命中與自己的回合由玩家確認。傷害類型只留在本次對話框，不改角色卡上的預設。
-  async function chooseTurnDamage({ strike, benefits, baseType, fighter }, trigger, check, result) {
+  async function chooseTurnDamage(pending, trigger, check, result, canApply) {
+    const { strike, benefits, baseType, fighter, luck } = pending;
     const benefit = benefits.find(item => !item.condition && !item.rule.sameType) || benefits.find(item => !item.condition);
     const content = document.createElement("div");
     const control = strike?.types?.length ? strikeTypeControl(strike) : null;
@@ -752,7 +846,8 @@
     critical.dataset.stateTransient = "true";
     // 手擲只知道總值，重擊由玩家勾選。
     const minimum = fighter?.minimum ?? 20;
-    critical.checked = (result?.keptValue ?? result?.values?.[0]) >= minimum;
+    const original = result?.keptValue ?? result?.values?.[0];
+    critical.checked = original >= minimum;
     label.append(critical, " 重擊（傷害骰加倍）");
     if (fighter?.source) content.append(fighter.source + "：d20 原骰 " + minimum + "–20。", document.createElement("br"));
     const expression = entry => {
@@ -761,12 +856,19 @@
     };
     // 兼職的多項額外傷害可分別選用，指定類型時也各自選擇。
     const additional = new Map();
+    let sneak;
     for (const entry of benefits) {
+      if (entry.sneak) {
+        sneak = appendSneakAttack(content, entry, critical);
+        additional.set(entry, sneak.toggle);
+        continue;
+      }
       if (entry.condition) {
         const toggle = document.createElement("input");
         toggle.type = "checkbox";
         toggle.dataset.stateTransient = "true";
-        toggle.checked = Boolean(entry.rule.fixedType && result?.keptValue);
+        // 手穩就準也能擲兩顆取高，只有選用精準追獵才表示攻擊了標記目標。
+        toggle.checked = Boolean(entry.rule.fixedType && pending.markedTarget);
         const extra = document.createElement("label");
         const text = document.createElement("span");
         const update = () => {
@@ -813,15 +915,27 @@
     const actions = check ? [{ value: "miss", label: "未命中" },
       benefit ? { value: "hit", label: "命中，不加" + benefit.name } : { value: "hit", label: "命中", intent: "primary" }]
       : benefit ? [] : [{ value: "hit", label: "擲傷害", intent: "primary" }];
-    const type = await globalScope.AppDialog.showContent({
-      title: benefit?.name || strike?.sacred || (check && (fighter || strike?.onHit || benefits.length) ? check.attackLabel : "徒手打擊"), trigger, content, cancelLabel: "取消",
+    const offerLuck = luck && result && original !== 20;
+    if (offerLuck) actions.splice(1, 0, { value: "luck", label: "未命中，用逢凶化吉" });
+    let type = await globalScope.AppDialog.showContent({
+      title: benefit?.name || strike?.sacred || (check && (fighter || luck || strike?.onHit || benefits.length) ? check.attackLabel : "徒手打擊"), trigger, content, cancelLabel: "取消",
       message: [parts(check?.label, result?.equation, check?.detail), ...benefits.map(entry => entry.summary),
+        offerLuck && "若使用逢凶化吉改為重擊，請一併選擇這一擊的效果。",
         ...(strike?.onHit || []).map(item => item.label + "：命中時自動加擲 " + item.formula + " " + globalScope.getDamageTypeLabel(item.damageType) + "傷害。"),
         benefit && !benefit.rule.sameType && (check ? "符合條件時，請選擇傷害類型。" : "單擲額外傷害，請選擇傷害類型。")].filter(Boolean).join("　"),
       actions: [...actions,
         ...types.map(item => ({ ...item, label: check ? "命中＋" + item.label : item.label, intent: "primary" }))]
     });
-    if (!type || !damageIsCurrent({ strike, benefits, fighter }) || (control && !strike.types.includes(control.select.value))) return null;
+    if (!type || !damageIsCurrent(pending) || (control && !strike.types.includes(control.select.value))) return null;
+    let replacement;
+    if (type === "luck" && offerLuck) {
+      replacement = await globalScope.TabletopMode.requestStrokeOfLuck(trigger, {
+        modifier: check.bonus, label: check.label, cancelLabel: "保留未命中",
+        isCurrent: () => damageIsCurrent(pending) && canApply?.() !== false
+      });
+      type = replacement ? "hit" : "miss";
+      critical.checked = Boolean(replacement);
+    }
     const strikeType = control?.select.value || "";
     const rows = [];
     for (const entry of benefits) {
@@ -831,10 +945,12 @@
       if (toggle ? choice !== "add" : !entry.rule.types.includes(choice)) continue;
       const damageType = entry.rule.fixedType || (entry.rule.sameType ? strikeType || baseType : choice);
       const typeLabel = globalScope.getDamageTypeLabel(damageType) || damageType || "與本擊同類型";
+      const damage = entry.sneak ? sneak.read() : { expression: expression(entry) };
+      if (!damage) return null;
       rows.push({ label: entry.name + "｜" + typeLabel, kind: "damage", target: "display",
-        benefit: entry, damageType, expression: expression(entry) });
+        benefit: entry, damageType, ...damage });
     }
-    return { outcome: type === "miss" ? "miss" : "hit", critical: critical.checked, strikeType, rows };
+    return { outcome: type === "miss" ? "miss" : "hit", critical: critical.checked, strikeType, rows, replacement };
   }
 
   function currentUnarmedChoices(hand) {
@@ -883,6 +999,35 @@
     });
   }
 
+  // 只處理角色自己的檢定。手擲時只知道總值，原骰下限由玩家依輸入視窗的說明計入。
+  async function replaceFailedCheck(check, result, options, isCurrent) {
+    const mode = globalScope.TabletopMode;
+    const original = result.values?.[0];
+    const minimum = check.alternate?.minimum;
+    const luck = mode?.getStrokeOfLuck?.();
+    const message = parts(check.label, result.equation, "DC " + check.dc);
+    if (Number.isInteger(original) && original < minimum) {
+      const total = minimum + check.bonus;
+      const label = check.alternate.label;
+      const choice = await globalScope.AppDialog.showContent({
+        title: check.label, message, trigger: options.trigger, cancelLabel: "保留失敗",
+        actions: [{ value: "minimum", label: `${label}改為 ${minimum}，總值 ${total}` },
+          ...(luck ? [{ value: "luck", label: "使用逢凶化吉" }] : [])]
+      });
+      if (!choice || !isCurrent()) return null;
+      if (choice === "minimum") {
+        globalScope.DiceRoller.recordFixedResult(total, `${label}・${check.label}（原骰改為 ${minimum}）`);
+        return { total, label, die: minimum };
+      }
+    }
+    if (!luck) return null;
+    const replacement = await mode.requestStrokeOfLuck(options.trigger, {
+      label: check.label, original: parts(result.equation, "DC " + check.dc), cancelLabel: "保留失敗", isCurrent,
+      modifier: Number.isInteger(original) ? result.total - original : check.bonus
+    });
+    return replacement && { ...replacement, label: "逢凶化吉" };
+  }
+
   function needsOutcome(item, index, plans, target, options) {
     const { check, step } = item;
     if (turnDamageFor(item)) return true;
@@ -893,7 +1038,8 @@
       || (options.onHealOther && step.effect?.kind === "healing");
     const fromPrior = plans.some(next => next.step.when?.step === index);
     const checkWithDc = member("self-save", "check")(check.kind) && check.dc !== null;
-    return (writes && (check.kind !== "check" || checkWithDc)) || fromPrior || (checkWithDc && Boolean(step.effect));
+    return (writes && (check.kind !== "check" || checkWithDc)) || fromPrior
+      || (checkWithDc && Boolean(step.effect || check.alternate || globalScope.TabletopMode?.getStrokeOfLuck?.()));
   }
 
   async function runStaged(plans, options, target) {
@@ -910,9 +1056,12 @@
       // 手擲尚未確認攻擊總值時可以取消。確認後即使未命中也要扣彈藥。
       const manualAttack = check.kind === "attack" && checkRow?.expression && !globalScope.DiceRoller?.isEnabled?.();
       const pending = turnDamageFor(item);
-      const choose = check.kind === "attack" && !manualAttack && checkRow?.expression && globalScope.TabletopSpells?.getMarkAdvantage?.();
+      const aim = manualAttack ? globalScope.TabletopMode?.getSteadyAim?.() : null;
+      if (aim?.ready) checkRow.detail = parts(checkRow.detail, "手穩就準：本次攻擊有優勢，若另有劣勢則抵銷");
+      const choose = check.kind === "attack" && !manualAttack && checkRow?.expression && globalScope.TabletopSpells?.getAttackAdvantage?.();
       const selection = choose && await choose(options.trigger);
       if (choose && (!selection || (pending && !damageIsCurrent(pending)) || options.canApply?.() === false)) break;
+      if (pending && selection?.markedTarget) pending.markedTarget = true;
       const spendAmmo = () => globalScope.TabletopActions?.spendAttackAmmo?.(step.check) !== false;
       const noAmmo = () => {
         if (lines.length) void showSummary(lines, options);
@@ -921,16 +1070,17 @@
       if (!manualAttack && !spendAmmo()) return noAmmo();
       const mode = globalScope.TabletopMode;
       const rerolls = check.kind === "self-save" && mode?.getSaveRerolls?.();
-      const sameActor = check.kind === "self-save" && mode?.captureCombatCheck?.();
+      const sameActor = member("self-save", "check")(check.kind) && mode?.captureCombatCheck?.();
       let result = selection?.keepHighest
         ? globalScope.DiceRoller.roll({ ...selection, sides: 20, modifier: check.bonus, includeModifier: true, label: checkRow.label, notify: false })
         : checkRow?.expression ? await readTotal(checkRow, options, true) : null;
       if (checkRow?.expression && !result) break;
       if ((sameActor && !sameActor()) || (rerolls?.length && !rerolls[0].isCurrent())) return { ok: false, reason: "canceled", results };
       if (manualAttack) {
-        if ((pending && !damageIsCurrent(pending)) || options.canApply?.() === false) break;
+        if ((aim && !aim.current()) || (pending && !damageIsCurrent(pending)) || options.canApply?.() === false) break;
         if (!spendAmmo()) return noAmmo();
       }
+      if (result) (selection?.aim || aim)?.use();
       let saveOutcome;
       if (rerolls?.length && check.dc !== null && result) {
         const available = rerolls.filter(entry => entry.available && entry.isCurrent());
@@ -959,14 +1109,34 @@
         if (result) results.push(result);
         lines.push(summarizeRow(checkRow, result));
       }
-      const hit = pending && await chooseTurnDamage(pending, options.trigger, check, result);
+      const hit = pending && await chooseTurnDamage(pending, options.trigger, check, result, options.canApply);
       if (pending && !hit) break;
+      if (hit?.replacement) {
+        results.push(hit.replacement);
+        lines.push("逢凶化吉將原骰改為 20，攻擊總值 " + hit.replacement.total + "，重擊。");
+      }
       const guard = rerolls?.length && !saveOutcome && mode.getSaveRerolls()[0];
-      const outcome = hit?.outcome || saveOutcome || (rerolls?.length || needsOutcome(item, index, plans, target, options)
+      let outcome = hit?.outcome || saveOutcome || (rerolls?.length || needsOutcome(item, index, plans, target, options)
         ? await pickOutcome(item, result, options, Boolean(rerolls?.length)) : null);
       if (sameActor && !sameActor()) return { ok: false, reason: "canceled", results };
       if (outcome === false || (guard && !guard.isCurrent()) || options.canApply?.() === false) break;
+      if (outcome === "failure" && sameActor && check.dc !== null && result) {
+        const current = () => sameActor() && options.canApply?.() !== false;
+        const replacement = await replaceFailedCheck(check, result, options, current);
+        if (!current()) return { ok: false, reason: "canceled", results };
+        if (replacement) {
+          results.push(replacement);
+          outcome = replacement.total >= check.dc ? "success" : "failure";
+          lines.push(`${replacement.label}將原骰改為 ${replacement.die}，總值 ${replacement.total}。`);
+        }
+      }
       if (outcome) outcomes.set(index, outcome);
+      const evasion = check.kind === "self-save" && step.check.ability === "dex" && step.onSuccess === "half"
+        && mode?.hasCurrentClassFeature?.("rogue-evasion") && !mode.isCharacterIncapacitated();
+      if (evasion && outcome === "success") {
+        lines.push(item.label + "｜反射閃避，豁免成功不受傷害。");
+        continue;
+      }
       if (outcome === "miss" || (outcome === "success" && member("target-save", "self-save")(check.kind) && step.onSuccess !== "half")
         || (outcome === "failure" && check.kind === "check" && check.dc !== null)) {
         lines.push(item.label + "｜" + outcomeLabels[outcome]);
@@ -974,6 +1144,7 @@
         continue;
       }
       const rows = effectRows(item, target, usedOnce, outcome, hit?.strikeType);
+      if (evasion && outcome === "failure") rows.forEach(row => { row.evasion = true; });
       if (hit?.critical) {
         criticalHits.add(index);
         if (item.fighter) lines.push(parts("重擊", item.fighter.onCritical));
@@ -984,7 +1155,22 @@
           if (row.expression) row.expression = criticalExpression(row.expression);
         }
       }
-      if (hit) rows.push(...hit.rows);
+      // 真擊術的武器傷害、額外光耀傷害各有步驟。偷襲結算放在最後一筆傷害之後，
+      // 避免先提示悶棍生效，再處理這一擊本身的傷害。偷襲骰已經計過重擊。
+      if (hit) {
+        for (const row of hit.rows) {
+          if (item.spellWeapon && row.benefit?.sneak) {
+            const last = plans.reduce((found, next) => next.step.when?.step === index && next.step.when.result === "hit"
+              && next.step.effect?.kind === "damage" ? next : found, null);
+            if (last) {
+              last.sneakDamage = row;
+              continue;
+            }
+          }
+          rows.push(row);
+        }
+      }
+      if (item.sneakDamage) rows.push(item.sneakDamage);
       let reminder = "";
       for (const row of rows) {
         if (row.benefit && !row.benefit.isCurrent()) break;
@@ -1070,6 +1256,7 @@
         return await chooseTemporaryHp(rows[0], options);
       }
       if (plans.some((item, index) => needsOutcome(item, index, plans, target, options))
+        || (plans.some(item => item.check.kind === "attack") && globalScope.TabletopMode?.getSteadyAim?.()?.ready)
         || rows.some(row => row.expression && (row.target === "self" || row.kind === "healing") && !globalScope.DiceRoller?.isEnabled?.())
         || rows.some(row => row.target === "self" && row.kind === "damage")) {
         return await runStaged(plans, options, target);

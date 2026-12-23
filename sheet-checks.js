@@ -271,13 +271,17 @@ function syncClassSaveProficiencies() {
   saveProficiencyClass = selectedClass;
 }
 
-// 角色卡自訂內容（user-content.js 的 grants.saves）給的豁免熟練：照職業豁免的做法，來源出現時勾上、來源消失時取消。
+// 職業特性與自訂內容給的豁免熟練：來源出現時勾上、來源消失時取消。
 // 只取消程式勾上的（userTickedSaves，存在角色資料）：來源出現前玩家已經勾著的、職業也給的都不動；玩家自己點過那一格後也不再算程式勾的。
-// 載入角色時不動勾選框，只記下目前的來源（finishDerivedChecksLoad）。
-function hasAllClassSaves() {
-  return typeof getActiveClassGrants === "function" && getActiveClassGrants().some(item => item.grants.allSaves);
+// 載入時記下目前來源，只對自動計算的角色補齊職業特性給予的熟練（finishDerivedChecksLoad）。
+function hasAllClassSaves(sources = window.getActiveClassGrants?.() || []) {
+  return sources.some(item => item.grants.allSaves);
 }
-const getUserContentSaves = () => new Set(hasAllClassSaves() ? SAVE_ABILITY_IDS : window.getActiveEffectSummary?.()?.saves || []);
+function getClassFeatureSaves() {
+  const sources = window.getActiveClassGrants?.() || [];
+  return new Set(hasAllClassSaves(sources) ? SAVE_ABILITY_IDS : sources.flatMap(({ grants }) => Array.isArray(grants.saves) ? grants.saves : []));
+}
+const getUserContentSaves = () => new Set([...getClassFeatureSaves(), ...(window.getActiveEffectSummary?.()?.saves || [])]);
 const USER_TICKED_SAVES_STATE_KEY = "__userGrantedSaves";
 // 自訂子職能力（之後種族特質）玩家選的值：{ 能力 ID: { saves|languages|resistances|advantage|mastery: [值…] } }（user-content.js）。
 const USER_CONTENT_PICKS_STATE_KEY = "__userContentPicks";
@@ -734,16 +738,14 @@ function finishDerivedChecksLoad(data) {
     const automatic = data?.[DERIVED_CHECKS_STATE_KEY] === true;
     const legacyCurrent = !automatic && isLegacyDerivedChecksCurrent();
     if (legacyCurrent && hasNeverCalculatedSaves()) applyClassSaveProficiencies();
-    if ((automatic || legacyCurrent) && hasAllClassSaves()) {
-      for (const id of SAVE_ABILITY_IDS) {
+    if (automatic || legacyCurrent) {
+      for (const id of getClassFeatureSaves()) {
         const box = document.getElementById("prof-" + id);
         if (box && !box.checked) {
           box.checked = true;
           userTickedSaves.add(id);
         }
       }
-    }
-    if (automatic || legacyCurrent) {
       writeDerivedChecks();
     } else {
       // 舊分享連結可能沒帶 HP、AC 等欄位：關閉前先算好，避免留空。

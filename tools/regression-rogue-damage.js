@@ -1,0 +1,177 @@
+"use strict";
+const assert = require("node:assert/strict");
+const { disableClassPrompts, gotoWorkspaceSheet } = require("./regression-workspace");
+
+async function verifyRogueDamage(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 320, height: 740 }, reducedMotion: "reduce" });
+  const errors = [];
+  page.on("pageerror", error => errors.push(String(error)));
+  const setup = (level, extra = {}) => page.evaluate(([level, extra]) => {
+    TabletopMode.setMode("sheet");
+    applyStateObject({ class: "rogue", subclass: "thief", level: String(level), race: "human", background: "soldier",
+      str: "18", dex: "16", con: "14", hp: "20", "weapon-attack-automation": true, mainHand: "匕首", offHand: "",
+      __multiclass: { enabled: false, classes: [] }, ...extra });
+    DiceRoller.setEnabled(true);
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("actions");
+    TabletopActions.setMode("action");
+  }, [level, extra]);
+  const attack = page.locator('#tabletop-weapon-summary [data-weapon-resolution="main"]').first();
+  const dialog = page.locator(".app-dialog__surface:visible");
+  const sneak = dialog.getByRole("checkbox", { name: /^偷襲/u });
+  const critical = dialog.getByLabel("重擊（傷害骰加倍）");
+  const effects = dialog.getByRole("combobox", { name: /^靈巧打擊/u });
+  const options = () => effects.first().locator("option").evaluateAll(elements => elements.map(item => item.value));
+  const decide = name => dialog.getByRole("button", { name, exact: true }).click();
+  const recent = count => page.evaluate(size => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1")).slice(0, size)
+    .map(row => row.expression), count);
+  const fits = () => dialog.evaluate(element => [element, element.querySelector(".app-dialog__body")]
+    .every(node => node.scrollWidth <= node.clientWidth + 1));
+
+  try {
+    await disableClassPrompts(page);
+    await gotoWorkspaceSheet(page, url);
+    if (await page.locator("#legal-close-btn").isVisible()) await page.locator("#legal-close-btn").click();
+    await setup(1);
+    await attack.click();
+    assert.equal(await sneak.isChecked(), false);
+    await sneak.check();
+    await critical.uncheck();
+    assert.equal(await effects.count(), 0);
+    await decide("命中");
+    assert.match(await dialog.innerText(), /偷襲｜穿刺/u);
+    assert.deepEqual(await recent(2), ["1d6", "1d4+4"], "靈巧武器即使用力量也可偷襲");
+    await decide("完成");
+
+    await setup(5);
+    await attack.click();
+    await sneak.check();
+    assert.equal(await effects.count(), 1);
+    assert.deepEqual(await options(), ["", "淬毒", "摔絆", "撤步"]);
+    await effects.selectOption("淬毒");
+    await critical.check();
+    assert.match(await dialog.innerText(), /偷襲傷害 4d6.*製毒師工具.*體質豁免.*DC 14/u);
+    await decide("命中");
+    assert.match(await dialog.innerText(), /中毒 1 分鐘.*重做豁免/u);
+    assert.deepEqual(await recent(2), ["4d6", "2d4+4"], "重擊只加倍扣除消耗後的偷襲骰");
+    await decide("完成");
+    for (const outcome of ["未命中", "取消"]) {
+      await attack.click();
+      assert.equal(await sneak.isChecked(), false, "每擊分別選擇");
+      await sneak.check();
+      await effects.selectOption("撤步");
+      await decide(outcome);
+      assert.doesNotMatch(await dialog.innerText(), /撤步|偷襲｜/u);
+      assert.match((await recent(1))[0], /^1d20/u);
+      await decide("完成");
+    }
+
+    await setup(9);
+    await attack.click();
+    await sneak.check();
+    assert.deepEqual(await options(), ["", "淬毒", "摔絆", "撤步", "伏擊"]);
+    await effects.selectOption("伏擊");
+    assert.match(await dialog.innerText(), /須因躲藏而隱形.*四分之三.*全掩蔽/u);
+    await sneak.uncheck();
+    await decide("命中");
+    assert.doesNotMatch(await dialog.innerText(), /伏擊|偷襲｜/u);
+    await decide("完成");
+
+    await setup(3, { class: "fighter", subclass: "champion",
+      __multiclass: { enabled: true, classes: [{ classId: "rogue", level: 11, subclassId: "thief" }] } });
+    await attack.click();
+    await sneak.check();
+    await critical.uncheck();
+    assert.equal(await effects.count(), 2);
+    assert.deepEqual(await options(), ["", "淬毒", "摔絆", "撤步", "伏擊"]);
+    await effects.first().selectOption("摔絆");
+    assert.ok(await effects.last().locator('option[value="摔絆"]').evaluate(item => item.disabled));
+    await effects.last().selectOption("伏擊");
+    assert.ok(await fits(), "窄螢幕展開兩種效果不會橫向溢位");
+    await decide("命中");
+    assert.match(await dialog.innerText(), /大型或更小.*敏捷豁免.*DC 16.*倒地.*伏擊/u);
+    assert.equal((await recent(1))[0], "4d6", "偷襲骰看盜賊等級，豁免 DC 用角色總熟練加值");
+    await decide("完成");
+
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await setup(14);
+    await attack.click();
+    await sneak.check();
+    await critical.uncheck();
+    assert.deepEqual(await options(), ["", "淬毒", "摔絆", "撤步", "伏擊", "恍神", "悶棍", "障目"]);
+    await effects.first().selectOption("悶棍");
+    assert.ok(await effects.last().locator('option[value="恍神"]').evaluate(item => item.disabled), "花費不得超過可用偷襲骰");
+    await effects.last().selectOption("摔絆");
+    assert.match(await dialog.innerText(), /偷襲傷害 0，仍使用本回合的偷襲/u);
+    assert.ok(await fits());
+    await decide("命中");
+    assert.match(await dialog.innerText(), /偷襲骰已全數扣除，本回合已用偷襲.*昏迷.*任何傷害.*摔絆/u);
+    assert.deepEqual(await recent(2), ["1d4+4", "1d20+9"], "花完偷襲骰時不擲 0d6");
+    await decide("完成");
+
+    await setup(5, { mainHand: "短矛" });
+    await page.locator('#tabletop-weapon-summary [data-weapon-resolution="main"]').filter({ hasText: "投擲" }).click();
+    await page.locator("#dice-roller-close").click();
+    assert.equal((await recent(1))[0], "1d6+4", "投擲非靈巧近戰武器不提供偷襲");
+    await setup(5, { mainHand: "短弓" });
+    await page.evaluate(() => {
+      Inventory.add([{ itemId: "箭矢", quantity: 2 }]);
+      Inventory.setAmmo(Inventory.entries().find(item => item.itemId === "箭矢").uid, true);
+      DiceRoller.setEnabled(false);
+    });
+    await attack.click();
+    const manual = dialog.getByLabel("手動擲骰總值");
+    await manual.fill("16");
+    await decide("確定");
+    await sneak.check();
+    await effects.selectOption("撤步");
+    await decide("命中");
+    await manual.fill("5");
+    await decide("確定");
+    assert.match(await dialog.innerText(), /偷襲｜穿刺.*2d6/u);
+    await manual.fill("8");
+    await decide("確定");
+    assert.match(await dialog.innerText(), /偷襲｜穿刺 8.*藉機攻擊/u);
+    await decide("完成");
+
+    await setup(20);
+    const spent = () => page.evaluate(() => TabletopMode.getBuiltInResourceSpent("rogue-stroke-of-luck"));
+    const miss = async () => {
+      await page.evaluate(() => {
+        const random = crypto.getRandomValues;
+        crypto.getRandomValues = values => {
+          crypto.getRandomValues = random;
+          values[0] = 0;
+          return values;
+        };
+      });
+      await attack.click();
+      await sneak.check();
+      await effects.first().selectOption("恍神");
+      await effects.last().selectOption("障目");
+      await decide("未命中，用逢凶化吉");
+    };
+    await miss();
+    await decide("保留未命中");
+    assert.match(await dialog.innerText(), /未命中/u);
+    assert.equal(await spent(), 0);
+    await decide("完成");
+    await miss();
+    assert.equal(await dialog.getByLabel("本次加減值合計").inputValue(), "10");
+    await decide("確認失敗，改為 20");
+    assert.equal(await spent(), 1);
+    assert.match(await dialog.innerText(), /總值 30，重擊.*偷襲｜穿刺.*恍神.*體質豁免.*障目.*敏捷豁免/su);
+    assert.deepEqual(await recent(2), ["10d6", "2d4+4"], "逢凶化吉改為重擊，偷襲扣去兩項費用後加倍");
+    await decide("完成");
+    await attack.click();
+    await sneak.waitFor();
+    assert.equal(await dialog.getByRole("button", { name: /逢凶化吉/u }).count(), 0);
+    await decide("未命中");
+    await decide("完成");
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+}
+
+module.exports = { verifyRogueDamage };

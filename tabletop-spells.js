@@ -311,12 +311,12 @@
     const reason = modifier === null ? "尚未設定加值" : !globalScope.DiceRoller?.isEnabled?.() ? "請先開啟擲骰系統" : "";
     button.disabled = Boolean(reason);
     button.setAttribute("aria-label", reason ? `${term}；${reason}` : `擲${term}`);
-    const choose = getMarkAdvantage();
+    const choose = getAttackAdvantage();
     if (choose) button.setAttribute("aria-haspopup", "dialog");
     button.addEventListener("click", async () => {
       const roll = choose ? await choose(button) : {};
       if (!roll || !button.isConnected) return;
-      globalScope.DiceRoller?.roll?.({ count: 1, sides: 20, modifier, includeModifier: true, label: term, ...roll });
+      if (globalScope.DiceRoller?.roll?.({ count: 1, sides: 20, modifier, includeModifier: true, label: term, ...roll })) roll.aim?.use();
     });
     return button;
   }
@@ -771,6 +771,21 @@
     return hours[tier] ? "最長 " + hours[tier] + " 小時" : "";
   }
 
+  // 手穩就準不限定目標，和精準追獵同時生效也只取高一次。
+  function getAttackAdvantage() {
+    const aim = globalScope.TabletopMode?.getSteadyAim?.();
+    if (!aim?.ready) return getMarkAdvantage();
+    return async trigger => {
+      const choice = await globalScope.AppDialog.showContent({
+        title: "手穩就準", trigger, cancelLabel: "取消",
+        message: "這次攻擊檢定有優勢。若另有劣勢，兩者抵銷，只擲 1 顆。攻擊後速度仍為 0，直到本回合結束。",
+        actions: [{ value: "single", label: "擲 1 顆" }, { value: "advantage", label: "擲 2 顆取高", intent: "primary" }]
+      });
+      if (!aim.current() || !globalScope.DiceRoller?.isEnabled?.()) return null;
+      return choice === "advantage" ? { count: 2, keepHighest: true, aim } : choice === "single" ? { aim } : null;
+    };
+  }
+
   // 目標由玩家判定。專注期間只在追蹤獵物或有精準追獵時提供取高，劣勢抵銷仍可選單骰。
   function getMarkAdvantage(skill = "") {
     const mode = globalScope.TabletopMode;
@@ -788,7 +803,7 @@
       });
       if (!sameActor() || !globalScope.DiceRoller?.isEnabled?.() || mode.getConcentrationSpellId() !== "hunters-mark" || mode.getConcentrationCast() !== cast
         || (!skill && !precise())) return null;
-      return choice === "advantage" ? { count: 2, keepHighest: true } : choice === "single" ? {} : null;
+      return choice === "advantage" ? { count: 2, keepHighest: true, markedTarget: !skill } : choice === "single" ? {} : null;
     };
   }
 
@@ -1322,7 +1337,7 @@
   }
 
   // 卷軸不耗法術位、不升環，確認後由呼叫端用掉卷軸。物品依花費次數決定環階，確認時扣物品的次數池。
-  async function requestCastConfiguration(entry, trigger, cantrip = false, scroll = null, item = null) {
+  async function requestCastConfiguration(entry, trigger, cantrip = false, scroll = null, item = null, showDialog = globalScope.AppDialog.showContent) {
     const customItemSpell = item && entry.spell.source === "user" ? globalScope.TabletopCustomSpells.getRecord(entry.spellId) : null;
     const metadata = globalScope.SpellCatalog.getCastMetadata(entry.spellId) || { outcomes: [], hasUpcastEffect: Boolean(customItemSpell?.resolution?.length) };
     const lifeDomain = hasSubclassFeature(classIdIfPresent("cleric"), "cleric-disciple-of-life", getClassLevel("cleric"), "cleric", 3);
@@ -1359,6 +1374,7 @@
     const fixedPolymorphForm = entry.itemSpell?.itemId === "cloak-of-the-bat" ? "bat" : "";
     let polymorphTarget = fixedPolymorphForm || !globalScope.TabletopPolymorph?.getBlocker?.() ? "self" : "other";
     const scrollNumbers = scroll ? `豁免 DC ${scroll.saveDc}・攻擊 +${scroll.attackBonus}` : "";
+    const charge = item?.pool && globalScope.TabletopActions?.createMagicChargeControl?.(entry.itemSpell, item.pool);
     let itemCost = item?.choices[0]?.cost ?? 0;
     const getItemChoice = () => item?.choices.find(choice => choice.cost === itemCost) || null;
     const itemPoolText = pool => pool ? `剩餘 ${pool.left}/${pool.max}` : "";
@@ -1461,6 +1477,7 @@
         costField.appendChild(select);
         content.appendChild(costField);
       }
+      if (charge) content.append(charge.element);
 
       const slotField = createElement("label", "tabletop-cast-form__field");
       slotField.dataset.castSlotField = "true";
@@ -1668,6 +1685,7 @@
       else if (methodId === "item") resource = item.pool
         ? `${itemCost} 次${item.pool.label}${item.alsoPool ? `與 1 次${item.alsoPool.label}` : ""}（剩餘 ${item.pool.left}/${item.pool.max}）`
         : "不消耗次數";
+      if (charge?.waived) resource = "物盡其用免耗充能" + (item.alsoPool ? `，仍消耗 1 次${item.alsoPool.label}` : "");
       const duration = requiresConcentration(entry) && concentrationDuration(metadata, effectiveLevel);
       const upcast = duration ? "專注" + duration
         : effectiveLevel > entry.spell.level
@@ -1731,10 +1749,7 @@
         )] : []),
         ...(item?.numbersText ? [createSummaryRow("豁免 DC／攻擊", item.numbersText)] : []),
         ...(castingText ? [createSummaryRow("施法屬性", castingText)] : []),
-        // 物盡其用（妙手 13 級）：以智力施放；2 環以上先通過智力（奧祕）檢定，只提示、不自動擲、不阻擋。
-        ...(scroll?.ability === "int" ? [createSummaryRow(scroll.feature || "物盡其用", scroll.checkDc
-          ? `以智力作為施法屬性；先通過智力（奧祕）檢定 DC ${scroll.checkDc}，失敗時卷軸瓦解，請取消施法並自行刪除卷軸。`
-          : "以智力作為施法屬性；戲法與 1 環法術可以直接施放。")] : []),
+        ...(scroll?.ability === "int" ? [createSummaryRow(scroll.feature || "物盡其用", scrollAbilityText(scroll))] : []),
         createSummaryRow("專注", concentration),
         ...(grant?.durationMinutes ? [createSummaryRow("持續時間", `${grant.durationMinutes} 分鐘`)] : []),
         ...(polymorph && polymorphTarget === "self" ? [createSummaryRow("變形術", "選定野獸後才會完成施法。")] : []),
@@ -1759,9 +1774,10 @@
       }
     };
 
+    charge?.element.addEventListener("change", () => { clearError(); updateSummary(); });
     healingTarget?.element.addEventListener("change", () => { clearError(); updateSummary(); });
     render();
-    const configuration = await globalScope.AppDialog.showContent({
+    const configuration = await showDialog({
       title: `施放${entry.spell.nameZh}`,
       content,
       cancelLabel: "取消",
@@ -1859,12 +1875,13 @@
         }
         if (item) {
           const committed = commitItemSpell(entry, getItemChoice(), {
-          effectSelf: Boolean(persistentEffect) && effectSelf,
-          damageType,
-          onError(message) {
-            errorMessage = message;
-            render();
-          }
+            charge,
+            effectSelf: Boolean(persistentEffect) && effectSelf,
+            damageType,
+            onError(message) {
+              errorMessage = message;
+              render();
+            }
           });
           return committed && Object.freeze({ ...committed, ...targetChoice, ...(weapon ? { weapon, weaponHand } : {}) });
         }
@@ -1921,6 +1938,7 @@
 
     if (item) {
       const result = commitItemSpell(entry, configuration.itemChoice, {
+        charge,
         onError: message => globalScope.AppDialog?.notify(message, { tone: "warning" })
       });
       return result ? Object.freeze({ ...result, polymorphForm }) : false;
@@ -1938,7 +1956,7 @@
   }
 
   // 確認施法時扣物品的次數池（alsoPool 另扣 1 次）；次數在視窗開著時被改到不夠時不扣、留在視窗。
-  function commitItemSpell(entry, choice, { effectSelf, damageType, onError }) {
+  function commitItemSpell(entry, choice, { charge, effectSelf, damageType, onError }) {
     const state = getItemSpellState(entry);
     const current = choice && state.choices.find(item => item.cost === choice.cost);
     if (state.blocked || !current) {
@@ -1956,8 +1974,11 @@
     const { uid, action } = entry.itemSpell;
     let resourceLabel = entry.itemSpell.label;
     if (state.pool && current.cost) {
-      const left = globalScope.Inventory.setCharges(uid, state.pool.id, state.pool.left - current.cost);
-      resourceLabel += `，消耗 ${current.cost} 次${state.pool.label}（剩餘 ${left}/${state.pool.max}）`;
+      const result = charge?.resolve();
+      if (result?.error) { onError(result.error); return false; }
+      const left = result?.keep ? state.pool.left : globalScope.Inventory.setCharges(uid, state.pool.id, state.pool.left - current.cost);
+      const cost = result?.keep ? "不消耗充能" : `消耗 ${current.cost} 次${state.pool.label}`;
+      resourceLabel += `，${result ? result.text + "，" : ""}${cost}（剩餘 ${left}/${state.pool.max}）`;
     }
     if (state.alsoPool) globalScope.Inventory.setCharges(uid, state.alsoPool.id, state.alsoPool.left - 1);
     return Object.freeze({
@@ -2098,8 +2119,10 @@
   function buildResolutionSteps(entry, castResult, numbers = getResolutionCastNumbers(entry, castResult),
     outcomes = getResolvedSpellOutcomes(entry, castResult, numbers)) {
     const marked = globalScope.TabletopMode?.getConcentrationSpellId?.() === "hunters-mark";
+    const rogueAttack = outcomes.some(outcome => outcome.attack === "spell")
+      && (globalScope.TabletopMode?.getSteadyAim?.()?.ready || globalScope.TabletopMode?.getStrokeOfLuck?.());
     if (!outcomes.some(outcome => outcome.save || outcome.halfOnMiss || outcome.attackMode || ["self", "choice"].includes(outcome.target)
-      || outcome.attack === "weapon-spellcasting" || (marked && outcome.attack === "spell"))) return [];
+      || outcome.attack === "weapon-spellcasting" || ((marked || rogueAttack) && outcome.attack === "spell"))) return [];
     const steps = [];
     // 複合傷害的豁免 DC 由結算視窗統一列出，避免每項傷害重複顯示。
     const displayNumbers = outcomes.some(outcome => outcome.sharePreviousSave || outcome.halfOnMiss) ? {} : numbers;
@@ -2133,9 +2156,9 @@
         ...(outcome.expression ? { formula: outcome.expression } : { fixed: outcome.fixed }),
         ...(outcome.target ? { target: outcome.target } : {})
       };
-      // 強酸箭原本由玩家照說明處理未命中減半。印記改為逐擊判定時，不能略掉這筆初始傷害。
-      const halfOnMiss = marked && entry.spellId === "acid-arrow";
-      if (outcome.attack === "spell" && (outcome.attackMode || halfOnMiss)) {
+      // 強酸箭原本由玩家照說明處理未命中減半。改為逐擊判定時，不能略掉這筆初始傷害。
+      const halfOnMiss = (marked || rogueAttack) && entry.spellId === "acid-arrow";
+      if (outcome.attack === "spell" && (outcome.attackMode || halfOnMiss || rogueAttack)) {
         const attackStep = steps.length;
         steps.push({ label: entry.spell.nameZh, check });
         steps.push({ label, detail, effect, when: { step: attackStep, result: "hit" } });
@@ -2588,6 +2611,65 @@
     return true;
   }
 
+  function scrollAbilityText(scroll) {
+    return scroll.checkDc
+      ? `以智力作為施法屬性；先通過智力（奧祕）檢定 DC ${scroll.checkDc}，失敗時卷軸瓦解。`
+      : "以智力作為施法屬性；戲法與 1 環法術可以直接施放。";
+  }
+
+  // 內建與自創卷軸共用。保留實體骰與檢定後的調整，讓玩家確認最終結果才消耗卷軸。
+  async function showScrollDialog(options, scroll, commit) {
+    if (!scroll.checkDc) return globalScope.AppDialog.showContent(options);
+    const mode = globalScope.TabletopMode;
+    const field = "skill-奧祕";
+    const bonus = parseModifier(mode.getDruidEffectiveValue(field, getFieldValue(field)));
+    const penalty = mode.logic.getExhaustionEffects(mode.collectState().exhaustionLevel).d20Penalty;
+    const modifier = bonus === null ? null : bonus - penalty;
+    const label = `物盡其用・智力（奧祕）檢定 DC ${scroll.checkDc}`;
+    const controls = createElement("div", "tabletop-cast-form__methods");
+    const status = createElement("p", "", "請確認檢定結果。成功時選「施法」，失敗時選「卷軸瓦解」。");
+    status.setAttribute("role", "status");
+    if (penalty) controls.append(createElement("small", "", `力竭使檢定減 ${penalty}，網站擲骰已計入。`));
+    if (modifier !== null && globalScope.DiceRoller?.isEnabled?.()) {
+      const roll = createElement("button", "tabletop-inline-roll", `擲奧祕檢定 ${signedCastNumber(modifier)}（DC ${scroll.checkDc}）`);
+      roll.type = "button";
+      roll.addEventListener("click", () => {
+        const optionalMinimum = mode.getCheckDieMinimum("int", { skill: "奧祕" });
+        const result = globalScope.DiceRoller.roll({ count: 1, sides: 20, modifier, includeModifier: true, label, optionalMinimum, notify: false });
+        if (!result) return;
+        status.textContent = `${result.equation}（DC ${scroll.checkDc}）。${result.note || ""}`;
+      });
+      controls.append(roll);
+    }
+    if (mode.getStrokeOfLuck?.()) {
+      const luck = createElement("button", "tabletop-inline-roll", "檢定失敗後使用逢凶化吉");
+      luck.type = "button";
+      luck.addEventListener("click", async () => {
+        const result = await mode.requestStrokeOfLuck(luck, { modifier, label });
+        if (!result) return;
+        luck.disabled = true;
+        status.textContent = `逢凶化吉將原骰改為 20，總值 ${result.total}（DC ${scroll.checkDc}）。`;
+      });
+      controls.append(luck);
+    }
+    controls.append(status);
+    const result = await globalScope.AppDialog.showContent({
+      ...options, content: null, allowNested: true, initialFocus: "content",
+      renderContent(body) { body.append(controls, options.content); },
+      actions: [
+        { label: "卷軸瓦解", intent: "danger", value: "failed" },
+        { label: options.confirmLabel, intent: "primary", resolve: options.resolveConfirm }
+      ]
+    });
+    if (result !== "failed") return result;
+    const target = commit();
+    if (target) {
+      target.focus?.({ preventScroll: true });
+      globalScope.AppDialog.notify("奧祕檢定失敗，1 張卷軸瓦解，未施法。", { tone: "warning" });
+    }
+    return false;
+  }
+
   // 物品欄的法術卷軸施法：資格由呼叫端檢查。commit() 在玩家確認後用掉卷軸，回傳之後要還焦點的元素；用不掉時回傳 null，不施法。
   async function castSpellScroll(spellId, { scroll, trigger = null, commit } = {}) {
     const blocker = globalScope.TabletopMode?.getCastingBlocker?.();
@@ -2597,10 +2679,13 @@
     }
     const spell = globalScope.SpellCatalog.getSpell(spellId);
     if (!spell || !scroll || typeof commit !== "function") return false;
+    const showDialog = options => showScrollDialog(options, scroll, commit);
     // 自創法術的卷軸保留原本施法、物品與專注流程，結算由作品決定。
-    if (spell.source === "user") return (await globalScope.TabletopCustomSpells?.castFromScroll?.(spellId, { scroll, trigger, commit })) === true;
+    if (spell.source === "user") return (await globalScope.TabletopCustomSpells?.castFromScroll?.(spellId, {
+      scroll, trigger, commit, showDialog, abilityText: scroll.ability === "int" ? scrollAbilityText(scroll) : ""
+    })) === true;
     const entry = Object.freeze({ spellId, spell, sourceKey: `spell-scroll:${spellId}`, sourceLabel: "法術卷軸", spellClass: "" });
-    const castResult = await requestCastConfiguration(entry, trigger, false, scroll);
+    const castResult = await requestCastConfiguration(entry, trigger, false, scroll, null, showDialog);
     if (!castResult?.ok) return false;
     const focusTarget = commit();
     if (!focusTarget) return false;
@@ -3134,7 +3219,7 @@
     getItemSpellEntries,
     getStoredSpellEntry,
     getItemSpellSummary,
-    getHuntersMark, getMarkAdvantage,
+    getHuntersMark, getMarkAdvantage, getAttackAdvantage,
     createSpellDescriptionView,
     refresh: scheduleRender,
     logic: Object.freeze({

@@ -774,6 +774,15 @@ async function main() {
       check(!TabletopMode.commitRest("longRest", {}, staleChoice).ok, "canonical choice changes invalidate open rest");
       prepare("ranger", 3);
       check(context().optionGroups.filter(group => !group.mastery).map(group => group.key).join() === "ranger-hunters-prey", "defensive tactics gated by level");
+      prepare("rogue", 5);
+      const roguePicks = ["rogue-weapon-mastery-pick-1", "rogue-weapon-mastery-pick-2"];
+      const changeWeapons = (kind, a, b) => rest(kind, { options: { [roguePicks[0]]: a, [roguePicks[1]]: b } }).ok;
+      const rogueWeapons = () => roguePicks.map(id => document.getElementById(id).value).join("/");
+      check(context().optionGroups.filter(group => group.mastery && group.when === "longRest").length === 2, "盜賊有兩格長休武器精通");
+      check(changeWeapons("longRest", "匕首", "短弓") && rogueWeapons() === "匕首/短弓", "可選兩種熟練武器");
+      check(!changeWeapons("shortRest", "彎刀", "短劍") && !changeWeapons("longRest", "彎刀", "長劍")
+        && rogueWeapons() === "匕首/短弓", "短休或不熟練的武器不能換，兩格均保留");
+      check(changeWeapons("longRest", "彎刀", "短劍") && rogueWeapons() === "彎刀/短劍", "長休可同時更換兩種武器精通");
       prepare("fighter", 8, "elf"); field("elf-lineage", "high_elf");
       const oldCantrip = document.getElementById("high-elf-cantrip").value;
       check(!rest("shortRest", { options: { "high-elf-cantrip": "mage-hand" } }).ok

@@ -332,7 +332,7 @@ function checkPicks(classDef, feature, where, errors, claimField) {
     if (grants.checkBonus) checkSkills(grants.checkBonus.skills, `${label}.checkBonus `);
     if (grants.unarmedStrike) checkDiceProgression(classDef, grants.unarmedStrike.progression, feature.level, `${where} ${label}.unarmedStrike`, errors, true);
   });
-  const supported = ["languages", "allSaves", "conditionImmunities", "blindsight", "darkvisionBonus", "weapons", "armor", "movement", "speedBonus", "unarmoredAc", "unarmedStrike"];
+  const supported = ["languages", "allSaves", "saves", "conditionImmunities", "blindsight", "darkvisionBonus", "weapons", "armor", "movement", "speedBonus", "unarmoredAc", "unarmedStrike"];
   if (feature.grants && Object.keys(feature.grants).some(key => !supported.includes(key))) errors.push(`${where}：能力的 grants 目前只支援 ${supported.join("、")}（其他項目寫在選項）`);
 }
 

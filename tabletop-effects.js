@@ -221,6 +221,9 @@ const createTabletopEffects = (globalScope, session, {
           duration: levelOverride("durationByLevel")?.duration || state.duration,
           // 只有顯示狀態卡才讀有效屬性，避免在判斷狀態是否生效時又查詢效果來源。
           get summary() {
+            if (feature.id === "rogue-steady-aim" && getActiveStateRecord(feature.id)?.used?.attack) {
+              return "已進行攻擊檢定。速度仍為 0，回合結束時請解除。";
+            }
             let context;
             return String(state.summary || "").replace(/\{([a-z][a-z0-9]*)\}/gi, (match, key) => {
               context ??= globalScope.ActionPanel?.getClassValueContext?.(classId) ?? { level };

@@ -577,7 +577,7 @@ async function verifyCoverage(page) {
         && cunning.includes("悶棍") === (level >= 14), "Rogue hints include only unlocked dice and effects");
       const sneak = classOption("action", "偷襲").description;
       check(sneak.includes(`${dice}d6`), `Rogue ${level}: Sneak Attack ${dice}d6`);
-      check(sneak.includes(level >= 11 ? "可放棄部分偷襲傷害骰，最多套用 2 種靈巧打擊效果" : "可放棄部分偷襲傷害骰，套用 1 種靈巧打擊效果"), `Rogue ${level}: Cunning Strike effect count`);
+      check(sneak.includes(level >= 11 ? "可放棄偷襲傷害骰，最多套用 2 種靈巧打擊效果" : "可放棄偷襲傷害骰，套用 1 種靈巧打擊效果"), `Rogue ${level}: Cunning Strike effect count`);
       check(sneak.includes("悶棍") === (level >= 14) && (level < 14 || sneak.includes(`豁免 DC 為 ${8 + 4 + (level >= 17 ? 6 : 5)}`)), `Rogue ${level}: Devious Strikes with current DC`);
       const luck = TabletopMode.getRestContext().specs.find(spec => spec.key === "rogue-stroke-of-luck");
       check(level >= 20 ? luck?.maximum === 1 && luck.recovery.shortRest === "all" : !luck, `Rogue ${level}: Stroke of Luck resource`);
@@ -2639,6 +2639,128 @@ async function verifyClassTabletopUpdates(page) {
       : ["sorcerer-innate-sorcery", "sorcerer-sorcery-points", 2, false, 1, true, 2]);
   }
 
+}
+
+async function verifyRogueActions(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 320, height: 740 }, reducedMotion: "reduce" });
+  const errors = [];
+  page.setDefaultTimeout(7000);
+  page.on("pageerror", error => errors.push(String(error)));
+  const setup = (level, extra = {}) => page.evaluate(({ level, extra }) => {
+    TabletopMode.setMode("sheet");
+    applyStateObject({ class: "rogue", level: String(level), subclass: "thief", race: "human", background: "soldier",
+      str: "11", dex: "17", hp: "24", con: "14", mainHand: "匕首", "weapon-attack-automation": true,
+      "prof-巧手": true, "prof-隱匿": true, "auto-calculate-key-stats-toggle": true, __autoCalculatedChecks: true,
+      __multiclass: { enabled: false, classes: [] }, ...extra });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("actions");
+    DiceRoller.setEnabled(true);
+  }, { level, extra });
+  const choose = async (mode, key) => {
+    await page.locator("#tabletop-action-tab-" + mode).click();
+    const panel = page.locator("#tabletop-action-panel-" + mode);
+    const option = panel.locator('[data-action-option-key="dynamic-' + mode + '-' + key + '"]');
+    if (await option.getAttribute("aria-pressed") !== "true") await option.click();
+    return panel.locator(".tabletop-action-description:visible");
+  };
+  const dialog = page.locator(".app-dialog__surface:visible");
+  const decide = name => dialog.getByRole("button", { name, exact: true }).click();
+  const speed = page.locator("#tabletop-speed");
+  const history = () => page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1") || "[]"));
+  const ready = () => page.evaluate(() => TabletopMode.getSteadyAim()?.ready ?? null);
+  const hp = () => page.evaluate(() => TabletopMode.getLifeStatus().currentHp);
+  try {
+    await disableClassPrompts(page);
+    await gotoWorkspaceSheet(page, url);
+    await setup(2);
+    assert.doesNotMatch(await speed.textContent(), /攀爬/u);
+    const hide = await choose("bonus", "class-1vms7ce");
+    await hide.getByRole("button", { name: "躲藏" }).click();
+    assert.match(await dialog.innerText(), /DC 15/u);
+    await decide("擲 1 顆");
+    assert.equal((await history())[0].expression, "1d20+5");
+    await setup(7);
+    assert.match(await speed.textContent(), /攀爬 30/u);
+    const jump = await choose("movement", "rogue-curated-second-story-work");
+    assert.match(await jump.innerText(), /力量跳遠 11／5 呎，跳高 3／1 呎.*敏捷跳遠 17／8 呎，跳高 6／3 呎/su);
+    const fast = await choose("bonus", "rogue-curated-fast-hands");
+    await fast.getByRole("button", { name: "開鎖或解除陷阱" }).click();
+    await decide("擲 2 顆取高");
+    assert.equal((await history())[0].expression, "2d20 取高+6");
+    await fast.getByRole("button", { name: "扒竊" }).click();
+    await decide("擲 1 顆");
+    assert.equal((await history())[0].expression, "1d20+6");
+    const aim = await choose("bonus", "rogue-curated-steady-aim");
+    await page.evaluate(() => TabletopMode.setConcentrationSpellId("hunters-mark"));
+    await aim.locator(".tabletop-action-resource-use").click();
+    await decide("取消");
+    assert.equal(await ready(), null);
+    await aim.locator(".tabletop-action-resource-use").click();
+    await decide("啟動手穩就準");
+    assert.equal(await ready(), true);
+    assert.match(await speed.textContent(), /^0 呎$/u);
+    await page.locator("#tabletop-action-tab-action").click();
+    const attack = page.locator('#tabletop-weapon-summary [data-weapon-resolution="main"]').first();
+    await attack.click();
+    await decide("取消");
+    assert.equal(await ready(), true);
+    await attack.click();
+    await decide("擲 2 顆取高");
+    assert.equal(await dialog.getByRole("checkbox", { name: /^獵人印記/u }).isChecked(), false, "手穩就準不代表攻擊標記目標");
+    await decide("未命中");
+    await decide("完成");
+    assert.equal((await history())[0].expression, "2d20 取高+6");
+    assert.equal(await ready(), false);
+    assert.equal(await speed.textContent(), "0 呎");
+    await attack.click();
+    await decide("未命中");
+    await decide("完成");
+    assert.equal((await history())[0].expression, "1d20+6");
+    await page.evaluate(() => TabletopMode.endState("rogue-steady-aim"));
+    assert.match(await speed.textContent(), /攀爬 30/u);
+    const dodge = await choose("reaction", "class-5f9k5x");
+    const useDodge = dodge.getByRole("button", { name: "使用直覺閃避" });
+    await useDodge.click();
+    await dialog.getByLabel("減半前的傷害").fill("9");
+    await decide("計算傷害");
+    assert.equal(await dialog.getByLabel("實際承受的傷害").inputValue(), "4");
+    await decide("取消");
+    assert.equal(await hp(), 24);
+    await useDodge.click();
+    await dialog.getByLabel("減半前的傷害").fill("9");
+    await decide("計算傷害");
+    await decide("套用傷害");
+    assert.equal(await hp(), 20);
+    await page.evaluate(() => TabletopMode.applyState({ activeConditions: ["stunned"] }));
+    await dodge.locator(".tabletop-action-resource-use:disabled").waitFor();
+    assert.equal(await useDodge.isDisabled(), true);
+    assert.equal(await page.evaluate(() => TabletopMode.getClassHintEntries("skills").some(entry => entry.label === "反射閃避")), false);
+    await setup(7, { "prof-巧手": false });
+    assert.deepEqual(await page.evaluate(() => TabletopMode.getRogueSkillCheck("巧手", true)), {
+      bonus: 6, penalty: 0, advantage: false, optionalMinimum: { label: "可靠才能", minimum: 10 }
+    });
+    assert.equal(await page.evaluate(() => TabletopMode.getRogueSkillCheck("巧手", false).bonus), 3);
+    await page.evaluate(() => TabletopMode.applyState({ exhaustionLevel: 1 }));
+    assert.equal(await page.evaluate(() => TabletopMode.getRogueSkillCheck("巧手", true).bonus), 4);
+    const initiative = page.locator("#tabletop-initiative button");
+    await setup(16);
+    await page.locator("#tabletop-tab-overview").click();
+    await initiative.click();
+    await page.locator("#app-toast").getByText(/先攻：/u).waitFor();
+    assert.doesNotMatch(await page.locator("#app-toast").innerText(), /眼明手快/u);
+    await setup(17);
+    await page.locator("#tabletop-tab-overview").click();
+    await initiative.click();
+    const first = (await history())[0].total;
+    const reminder = page.locator("#app-toast").getByText(/眼明手快/u);
+    await reminder.waitFor();
+    assert.ok((await reminder.innerText()).includes("眼明手快・第一輪可行動兩回合，先攻 " + first + " 與 " + (first - 10) + "。"));
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+  await require("./tools/regression-rogue-checks").verifyRogueChecks(browser, url);
+  await require("./tools/regression-rogue-damage").verifyRogueDamage(browser, url);
 }
 
 async function verifyRangerActions(browser, url) {
@@ -11574,6 +11696,11 @@ async function main() {
       console.log("Ranger and Hunter action checks passed.");
       return;
     }
+    if (process.argv.includes("--rogue-only")) {
+      await verifyRogueActions(browser, url);
+      console.log("Rogue and Thief action checks passed.");
+      return;
+    }
     if (process.argv.includes("--cleric-only")) {
       await verifyClericChannelDivinity(browser, url);
       await verifyClericStrikesAndIntervention(browser, url);
@@ -11605,6 +11732,7 @@ async function main() {
     await verifyPaladinStates(browser, url);
     await verifyFighterResources(browser, url);
     await verifyRangerActions(browser, url);
+    await verifyRogueActions(browser, url);
     await verifySrdSubclassTabletop(browser, url);
     await verifyFavoriteActions(browser, url);
     if (process.argv.includes("--class-actions-only")) {

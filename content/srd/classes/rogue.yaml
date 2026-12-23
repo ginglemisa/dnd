@@ -12,7 +12,7 @@ primaryAbility:
 spellcasting:
   progression: none
 hitDie: 8
-saves: [智力, 敏捷]
+saves: [敏捷, 智力]
 skills:
   choose: 4
   from: [體操, 運動, 欺瞞, 洞悉, 威嚇, 調查, 察覺, 遊說, 巧手, 隱匿]
@@ -51,25 +51,25 @@ features:
     picks:
       - { kind: expertise, count: 2, from: proficient }
     text: |
-      選擇 2 項**已熟練**的技能，獲得專精。\
+      選擇 2 項**已熟練但尚未專精**的技能，獲得專精。\
       建議選擇：[[巧手]]、[[隱匿]]。
   - id: rogue-sneak-attack
     level: 1
     name: 偷襲
     hint: {panels: [weapons]}
-    summary: 每回合 1 次，靈巧或遠程武器命中時，若攻擊有優勢，或目標 5 呎內有未失能的友方且攻擊無劣勢，可追加 {sneakAttackDice|1d6} 同類型傷害。
+    summary: 每回合 1 次，以靈巧或遠程武器命中生物時，若攻擊有優勢，或目標 5 呎內有未失能的盟友且攻擊無劣勢，可追加 {sneakAttackDice|1d6} 同類型傷害。
     pdfMerge: true
     actions:
       - mode: action
         key: dynamic-action-rogue-curated-sneak-attack
         append: [rogue-cunning-strike, rogue-supreme-sneak, rogue-devious-strikes]
     tabletop: |
-      **每回合 1 次**，以靈巧武器或遠程武器命中時，若符合下列任一條件，可額外造成 {sneakAttackDice|1d6} 傷害（與武器傷害類型相同）。
+      **每回合 1 次**，以靈巧武器或遠程武器對生物進行攻擊檢定並命中時，若符合下列任一條件，可額外造成 {sneakAttackDice|1d6} 傷害（與武器傷害類型相同）。偷襲不另耗動作。
 
       - **具有優勢：**這次攻擊檢定具有優勢。
       - **友方在旁：**目標 5 呎內有至少 1 名未[[失能]]的友方，且這次攻擊檢定沒有劣勢。
     text: |
-      **每回合 1 次**，以靈巧武器或遠程武器命中時，若符合下列任一條件，可額外造成 {sneakAttackDice|1d6} 傷害（與武器傷害類型相同）。
+      **每回合 1 次**，以靈巧武器或遠程武器對生物進行攻擊檢定並命中時，若符合下列任一條件，可額外造成 {sneakAttackDice|1d6} 傷害（與武器傷害類型相同）。
 
       - **具有優勢：**這次攻擊檢定具有優勢。
       - **友方在旁：**目標 5 呎內有至少 1 名未[[失能]]的友方，且這次攻擊檢定沒有劣勢。
@@ -83,17 +83,17 @@ features:
     picks:
       - { kind: language, count: 1, from: any, exclude: [thieves-cant], fields: [language-extra-2] }
     text: |
-      你學會盜賊黑話，並額外學會 1 種語言。
+      你學會盜賊黑話，並從標準及稀有語言表中另選 1 種語言。
   - id: rogue-weapon-mastery
     level: 1
     name: 武器精通
     pdfMerge: true
     picks:
-      - { kind: weaponMastery, count: 2, from: proficient, changeOn: longRest }
+      - { kind: weaponMastery, count: 2, from: proficient, changeOn: longRest, changeAll: true }
     text: |
       從你熟練的武器中選擇 2 種，取得其精通屬性，例如匕首、短弓。
 
-      - **改選時機：**每次長休後可改選。
+      - **改選時機：**每次完成長休時，可更換其中 1 種或兩種武器。
   - id: rogue-cunning-action
     level: 2
     name: 靈巧動作
@@ -107,16 +107,23 @@ features:
     name: 盜賊子職
     type: subclass
     text: |
-      選擇一個盜賊子職，並隨等級提升獲得子職能力。基本規則僅提供「妙手」。
+      選擇一個盜賊子職，在盜賊 3、9、13、17 級獲得相應的子職特性。SRD 收錄「妙手」。
   - id: rogue-steady-aim
     level: 3
     name: 手穩就準
-    hint: {panels: [weapons, spells], hideWhenIncapacitated: true}
+    hint: {panels: [weapons, spells], hideWhenIncapacitated: true, unless: rogue-steady-aim}
     summary: 若本回合尚未移動，可用附贈使本回合下一次攻擊檢定有優勢，速度變為 0 直到回合結束。
+    state:
+      label: 手穩就準
+      startHint: 請確認本回合尚未移動，並使用附贈動作。
+      endsOn: [shortRest]
+      duration: 持續到本回合結束
+      summary: 速度為 0。本回合下一次攻擊檢定具有優勢。回合結束時請解除。
     actions:
       - mode: bonus
         key: dynamic-bonus-rogue-curated-steady-aim
         legacyKeys: [dynamic-bonus-class-kwgie8]
+        state: start
     text: |
       以**附贈**啟動，你本回合的下一次攻擊檢定具有優勢。
 
@@ -131,11 +138,15 @@ features:
   - id: rogue-cunning-strike
     level: 5
     name: 靈巧打擊
+    cunningStrike:
+      - { name: 淬毒, cost: 1, requirement: 須隨身攜帶製毒師工具, save: con, effect: 中毒 1 分鐘。目標在自己每個回合結束時重做豁免，成功即結束。 }
+      - { name: 摔絆, cost: 1, requirement: 目標須為大型或更小, save: dex, effect: 倒地。 }
+      - { name: 撤步, cost: 1, effect: 你立即移動最多一半速度，且不引發藉機攻擊。 }
     hint: {panels: [weapons], append: [rogue-devious-strikes]}
     summary: 擲偷襲傷害前，可扣除偷襲骰，{cunningStrikeEffectsText|最多套用 1 種}效果。淬毒（須攜帶製毒師工具，體質豁免）、摔絆（大型或更小，敏捷豁免）、撤步（無豁免）各耗 1d6。豁免 DC {cunningStrikeDc|8＋熟練加值＋敏捷調整值}。
     pdfMerge: true
     text: |
-      造成偷襲傷害時，可放棄部分偷襲傷害骰，{cunningStrikeEffectsText|套用 1 種}靈巧打擊效果。擲傷害骰前扣除每個效果所需的偷襲傷害骰，效果在這次攻擊造成傷害後立即發生。
+      造成偷襲傷害時，可放棄偷襲傷害骰，{cunningStrikeEffectsText|套用 1 種}靈巧打擊效果。擲傷害骰前扣除每個效果所需的偷襲傷害骰，效果在這次攻擊造成傷害後立即發生。
 
       - **豁免 DC：**效果需要豁免時，DC＝{cunningStrikeDc|8＋熟練加值＋敏捷調整值}。
 
@@ -153,14 +164,14 @@ features:
       - mode: reaction
         key: dynamic-reaction-class-5f9k5x
     text: |
-      當你看得見的攻擊者以攻擊命中你時，你可用**反應**讓該次攻擊的傷害減半（無條件捨去）。
+      當你看得見的攻擊者以攻擊檢定命中你時，你可用**反應**讓該次攻擊對你的傷害減半（無條件捨去）。
   - id: rogue-expertise-6
     level: 6
     name: 專精
     picks:
       - { kind: expertise, count: 2, from: proficient }
     text: |
-      再選擇 2 項**已熟練**的技能，獲得專精。
+      再選擇 2 項**已熟練但尚未專精**的技能，獲得專精。
   - id: rogue-evasion
     level: 7
     name: 反射閃避
@@ -198,6 +209,8 @@ features:
     name: 強化靈巧打擊
     text: |
       造成偷襲傷害時，最多可套用 **2 個**靈巧打擊效果。擲傷害骰前扣除每個效果所需的偷襲傷害骰，效果在這次攻擊造成傷害後立即發生。
+
+      **本站裁定：**可用完所有偷襲骰。即使沒有剩餘的偷襲傷害骰，本回合仍已使用偷襲。
   - level: 11
     text: |
       **偷襲補充：**11 級起，偷襲傷害提升為 6d6。
@@ -213,6 +226,10 @@ features:
   - id: rogue-devious-strikes
     level: 14
     name: 詭詐打擊
+    cunningStrike:
+      - { name: 恍神, cost: 2, save: con, effect: 目標下個回合只能移動、執行 1 個動作或執行 1 個附贈動作，三者擇一。 }
+      - { name: 悶棍, cost: 6, save: con, effect: 昏迷 1 分鐘，受到任何傷害即結束。目標在自己每個回合結束時重做豁免，成功即結束。 }
+      - { name: 障目, cost: 3, save: dex, effect: 失明直到目標下個回合結束。 }
     summary: 另可選恍神（2d6，體質豁免）、悶棍（6d6，體質豁免）或障目（3d6，敏捷豁免）。
     text: |
       你的靈巧打擊新增下列選項，豁免 DC 為 **{cunningStrikeDc|8＋熟練加值＋敏捷調整值}**。
@@ -223,6 +240,7 @@ features:
   - id: rogue-slippery-mind
     level: 15
     name: 滑溜心智
+    grants: { saves: [wis, cha] }
     hint: {panels: [skills], group: defense}
     text: |
       獲得**感知豁免**與**魅力豁免**的熟練。
@@ -391,11 +409,15 @@ srd:
       textEn: |
         You know how to strike subtly and exploit a foe's distraction. Once per turn, you can deal an extra 1d6 damage to one creature you hit with an attack roll if you have Advantage on the roll and the attack uses a Finesse or a Ranged weapon. The extra damage's type is the same as the weapon's type.
 
-        You don't need Advantage on the attack roll if at least one of your allies is within 5 feet of the target, the ally doesn't have the Incapacitated condition, and you don't have Disadvantage on the attack roll. The extra damage increases as you gain Rogue levels, as shown in the Sneak Attack column of the Rogue Features table.
+        You don't need Advantage on the attack roll if at least one of your allies is within 5 feet of the target, the ally doesn't have the Incapacitated condition, and you don't have Disadvantage on the attack roll.
+
+        The extra damage increases as you gain Rogue levels, as shown in the Sneak Attack column of the Rogue Features table.
       text: |
         你懂得不著痕跡地出手，也懂得利用敵人分心的時機。每回合一次，你以攻擊檢定命中一個生物時，如果這次檢定具有優勢，而且這次攻擊使用的是靈巧武器或遠程武器，你可以對這個生物額外造成 1d6 傷害。額外傷害的類型與武器的傷害類型相同。
 
-        如果你至少有一名盟友在目標 5 呎內，這名盟友沒有陷入失能狀態，而且你這次攻擊檢定沒有劣勢，這次攻擊檢定就不需要具有優勢。額外傷害會隨你的盜賊等級提升而增加，見「盜賊特性」表的「偷襲」欄。
+        如果目標 5 呎內有至少一名未失能的盟友，且你的攻擊檢定沒有劣勢，即使這次檢定沒有優勢，你也能偷襲。
+
+        額外傷害會隨你的盜賊等級提升而增加，見「盜賊特性」表的「偷襲」欄。
     - level: 1
       name: "盜賊黑話 Thieves' Cant"
       nameEn: "Thieves' Cant"
@@ -434,7 +456,7 @@ srd:
       textEn: |
         As a Bonus Action, you give yourself Advantage on your next attack roll on the current turn. You can use this feature only if you haven't moved during this turn, and after you use it, your Speed is 0 until the end of the current turn.
       text: |
-        你用附贈動作，讓自己在當前回合的下一次攻擊檢定具有優勢。只有這個回合還沒移動過，你才能使用這項特性；使用之後，你的速度為 0，直到當前回合結束為止。
+        你可以用附贈動作，讓本回合的下一次攻擊檢定具有優勢。只有在本回合尚未移動時，你才能使用這項特性。使用後，你的速度變為 0，直到本回合結束。
     - level: 4
       name: "屬性值提升 Ability Score Improvement"
       nameEn: "Ability Score Improvement"
@@ -482,7 +504,7 @@ srd:
       textEn: |
         You can nimbly dodge out of the way of certain dangers. When you're subjected to an effect that allows you to make a Dexterity saving throw to take only half damage, you instead take no damage if you succeed on the saving throw and only half damage if you fail. You can't use this feature if you have the Incapacitated condition.
       text: |
-        你能身手靈活地躲開某些危險。當你受到某個效果影響，而這個效果允許你用敏捷豁免把傷害減為一半時，你改為在豁免成功時不受傷害，豁免失敗時只受一半傷害。如果你陷入失能狀態，就無法使用這項特性。
+        你能靈巧地避開某些危險。當你受到原本可透過敏捷豁免將傷害減半的效果影響時，若豁免成功，你完全不受傷害，若豁免失敗，也只受一半傷害。你在失能狀態下無法使用這項特性。
     - level: 7
       name: "可靠才能 Reliable Talent"
       nameEn: "Reliable Talent"
@@ -545,6 +567,6 @@ srd:
 
         Once you use this feature, you can't use it again until you finish a Short or Long Rest.
       text: |
-        你有一種奇妙的本事，能在需要的時候成功。你的 D20 檢定失敗時，可以把這次擲骰結果變成 20。
+        你有一種奇妙的本事，能在關鍵時刻轉敗為勝。你的 D20 檢定失敗時，可以將這次 d20 擲出的點數改為 20。
 
         使用這項特性後，你必須完成短休或長休才能再次使用。

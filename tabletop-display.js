@@ -122,7 +122,7 @@ const createTabletopDisplay = (globalScope, session, {
   PERSISTENT_SPELL_EFFECTS, renderDyingRescueActions, getAbilityEffect, PHYSICAL_ABILITIES, getMagicEffects,
   getShapeForm, getMagicMovementText, appendMovementLine, getDruidSpeedText, getDruidFormMarks,
   getDruidFormName, getShapeArmorClassBreakdown, getStateStatKeys, getStateStatLabels, getDruidEffectiveValue, readCurrentHp,
-  readMaximumHp, getReadOnlySourceValue, parseRollModifier, getTabletopSaveValue, getDefenseEntries,
+  readMaximumHp, getReadOnlySourceValue, parseRollModifier, getTabletopSaveValue, getSkillTraining, getDefenseEntries,
   getOverviewRuleEntries, getSpellRuleEntries, getConditionRuleEntries, pickUpDroppedHands,
   dismissDroppedHands, getDeathSaveModifiers, resolveDeathSaveRoll
 }) => {
@@ -269,14 +269,14 @@ const createTabletopDisplay = (globalScope, session, {
     button.addEventListener("click", async () => {
       const roll = choose ? await request(button) : request;
       if (!roll || (choose && !button.isConnected)) return;
-      const optionalMinimum = roll.checkTarget && globalScope.TabletopMode?.getCheckDieMinimum?.(roll.checkTarget);
+      const optionalMinimum = roll.checkTarget && globalScope.TabletopMode?.getCheckDieMinimum?.(roll.checkTarget, roll);
       const result = globalScope.DiceRoller?.roll?.({ ...roll, label, optionalMinimum });
       if (result && typeof onRoll === "function") onRoll(result);
     });
     return button;
   }
 
-  function createReadOnlyValue(label, value, className, role = "", rollLabel = "", checkTarget = "", choose = null) {
+  function createReadOnlyValue(label, value, className, role = "", rollLabel = "", checkTarget = "", choose = null, proficient = false) {
     const item = document.createElement("span");
     item.className = className;
     if (role) item.setAttribute("role", role);
@@ -291,7 +291,7 @@ const createTabletopDisplay = (globalScope, session, {
 
     const modifier = parseRollModifier(value);
     if (rollLabel) {
-      const roll = { count: 1, sides: 20, modifier, checkTarget, includeModifier: true };
+      const roll = { count: 1, sides: 20, modifier, checkTarget, proficient, includeModifier: true };
       const button = createQuickRollButton("", rollLabel, modifier === null ? null : !choose ? roll : async trigger => {
         const choice = await choose(trigger);
         return choice && { ...roll, ...choice };
@@ -689,9 +689,7 @@ const createTabletopDisplay = (globalScope, session, {
       const skillKey = input.id.replace("skill-", "");
       const original = getReadOnlySourceValue(input);
       let value = getDruidEffectiveValue(input.id, original, sources);
-      let hasExpertise = document.getElementById(`exp-${skillKey}`)?.checked || sources.some(entry => entry.state && entry.effects?.expertise?.includes(skillKey));
-      let hasProficiency = document.getElementById(`prof-${skillKey}`)?.checked || sources.some(entry => entry.state && entry.effects?.skills?.includes(skillKey));
-      let beastSkill = Number.isFinite(formBeast?.skills[skillKey]);
+      let { hasExpertise, hasProficiency, beastSkill } = getSkillTraining(skillKey, sources, formBeast);
       if (session.onboardingSkillPreview) {
         const ability = globalScope.CharacterSkillAbilities[skillKey];
         const score = ONBOARDING_SKILL_PREVIEW.abilities[ability] ?? 10;
@@ -710,7 +708,8 @@ const createTabletopDisplay = (globalScope, session, {
         "listitem",
         `${label}技能檢定`,
         globalScope.CharacterSkillAbilities?.[skillKey],
-        !session.onboardingSkillPreview && globalScope.TabletopSpells?.getMarkAdvantage?.(skillKey)
+        !session.onboardingSkillPreview && globalScope.TabletopSpells?.getMarkAdvantage?.(skillKey),
+        rank !== "untrained"
       );
       item.dataset.skillRank = rank;
       // 荒野形態：力量、敏捷技能用野獸的屬性算，野獸明列的技能也算（綠字）。
@@ -882,9 +881,12 @@ const createTabletopDisplay = (globalScope, session, {
         sides: 20,
         modifier: initiativeModifier,
         includeModifier: true
-      }, "tabletop-inline-roll", () => {
+      }, "tabletop-inline-roll", result => {
         if (session.onboardingKeyStatPreview) return;
         const mode = globalScope.TabletopMode;
+        if (mode.hasCurrentClassFeature("rogue-thiefs-reflexes")) {
+          globalScope.AppDialog.notify(`眼明手快・第一輪可行動兩回合，先攻 ${result.total} 與 ${result.total - 10}。若另有調整，請一併計入。`);
+        }
         for (const entry of globalScope.getFeatUsageEntries?.() || []) {
           const resource = entry.usable && globalScope.getFeatRules(entry.value)?.resource;
           if (!resource?.recover?.initiative || !mode.getBuiltInResourceSpent(resource.key)) continue;
@@ -913,15 +915,16 @@ const createTabletopDisplay = (globalScope, session, {
       const walk = parseRollModifier(base.replace(/\s*呎$/u, ""));
       return walk === null ? base : `${walk + extra} 呎`;
     };
-    const speed = speedOf(sources);
-    const speedLabels = labelsFor("speed-display");
-    const walkingChanged = speedLabels.length && speed !== speedOf(permanent);
+    const aiming = globalScope.TabletopMode.isStateActive("rogue-steady-aim");
+    const speed = aiming ? "0 呎" : speedOf(sources);
+    const speedLabels = aiming ? ["手穩就準"] : labelsFor("speed-display");
+    const walkingChanged = aiming || (speedLabels.length && speed !== speedOf(permanent));
     const walk = parseRollModifier(speed.replace(/\s*呎$/u, ""));
     const movementChanged = !beast && speedLabels.length && getMagicMovementText(walk, sources) !== getMagicMovementText(walk, permanent);
-    const speedMarks = [...formMarks, ...(extra ? [longstriderRule.name] : []), ...(walkingChanged ? speedLabels : [])];
+    const speedMarks = aiming ? speedLabels : [...formMarks, ...(extra ? [longstriderRule.name] : []), ...(walkingChanged ? speedLabels : [])];
     elements.speed.textContent = speed;
     if (speedMarks.length) renderEffectStat(elements.speed, speed, speedMarks);
-    if (beast) splitSpeedLines(elements.speed);
+    if (beast || aiming) splitSpeedLines(elements.speed);
     else {
       const movement = appendMovementLine(elements.speed, walk, sources);
       if (movement && movementChanged) {

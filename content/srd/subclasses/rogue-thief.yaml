@@ -10,7 +10,7 @@ features:
     hints:
       - panels: [skills]
         hideWhenIncapacitated: true
-        text: 可用附贈進行敏捷（巧手）檢定來扒竊，或用盜賊工具開鎖、解除陷阱。
+        text: 可用附贈進行敏捷（巧手）檢定。扒竊時徒手即可，開鎖或解除陷阱時須用盜賊工具。
       - panels: [weapons]
         hideWhenIncapacitated: true
         text: 可用附贈執行使用物件動作，或啟動需要魔法動作的魔法物品。
@@ -21,11 +21,12 @@ features:
     text: |
       你可用**附贈**執行下列其中一項：
 
-      - **巧手：**進行敏捷（[[巧手]]）檢定來扒竊，或用盜賊工具開鎖、解除陷阱。
+      - **巧手：**進行敏捷（[[巧手]]）檢定。你可以扒竊，或使用盜賊工具開鎖或解除陷阱。
       - **使用物品：**執行使用物件動作，或用魔法動作啟動需要該動作的魔法物品。
   - id: rogue-second-story-work
     level: 3
     name: 高來高去
+    grants: {movement: {climb: speed}}
     hint: {panels: [overview]}
     summary: 攀爬速度等於你的速度。決定跳躍距離時，可用敏捷取代力量。
     actions:
@@ -39,6 +40,8 @@ features:
   - id: rogue-supreme-sneak
     level: 9
     name: 神出鬼沒
+    cunningStrike:
+      - { name: 伏擊, cost: 1, requirement: 須因躲藏而隱形, effect: 若本回合結束時位於四分之三或全掩蔽後方，這次攻擊不會結束躲藏帶來的隱形。 }
     hint: {panels: [weapons], anyConditions: [invisible]}
     summary: 因躲藏而隱形時，可花 1d6 偷襲骰使用伏擊。若回合結束時有四分之三或全掩蔽，這次攻擊不會結束隱形。
     text: |
@@ -49,7 +52,7 @@ features:
     level: 13
     name: 物盡其用
     hint: {panels: [overview]}
-    summary: 使用會消耗充能的魔法物品特性時，擲 1d6。擲出 6 就不消耗充能，若已自動扣除，請手動補回。
+    summary: 最多同調 4 件魔法物品。使用消耗充能的特性時擲 1d6，擲出 6 就不消耗充能。可用智力施放任何法術卷軸，2 環以上須先通過智力（奧祕）檢定，DC＝10＋環階。
     text: |
       - **同調：**可同時與最多 4 件魔法物品同調。
       - **充能：**每當使用魔法物品中會消耗充能的特性時，擲 1d6。擲出 6 時，照常使用該特性，無須消耗充能。
@@ -84,9 +87,9 @@ srd:
       text: |
         你可以用附贈動作做下列其中一件事。
 
-        _巧手 Sleight of Hand。_ 進行敏捷（巧手）檢定來扒竊，或是用盜賊工具開鎖或解除陷阱。
+        _巧手 Sleight of Hand。_ 進行一次敏捷（巧手）檢定來扒竊，或用盜賊工具開鎖或解除陷阱。
 
-        _使用物品 Use an Object。_ 執行使用物件動作，或是執行魔法動作來使用需要魔法動作的魔法物品。
+        _使用物品 Use an Object。_ 執行使用物件動作，或執行魔法動作來啟動需要該動作的魔法物品。
     - level: 3
       name: "高來高去 Second-Story Work"
       nameEn: "Second-Story Work"
@@ -101,7 +104,7 @@ srd:
 
         _攀援有術 Climber。_ 你獲得攀爬速度，數值等於你的速度。
 
-        _身輕如燕 Jumper。_ 你可以用敏捷而不是力量來決定自己的跳躍距離。
+        _身輕如燕 Jumper。_ 決定跳躍距離時，你可以用敏捷取代力量。
     - level: 9
       name: "神出鬼沒 Supreme Sneak"
       nameEn: "Supreme Sneak"
@@ -131,7 +134,7 @@ srd:
 
         _充能 Charges。_ 每當你使用會消耗充能的魔法物品特性時，擲 1d6。擲出 6 時，你使用這項特性，但不消耗充能。
 
-        _卷軸 Scrolls。_ 你可以使用任何_法術卷軸_，並以智力作為卷軸上法術的施法屬性。如果這個法術是戲法或 1 環法術，你可以穩定施法。如果卷軸所載的法術環階更高，你必須先成功通過智力（奧祕）檢定（DC 10 加上這個法術的環階）。檢定成功時，你從卷軸施放這個法術。檢定失敗時，卷軸瓦解。
+        _卷軸 Scrolls。_ 你可以使用任何_法術卷軸_，並以智力作為卷軸上法術的施法屬性。戲法和 1 環法術可以直接施放。若卷軸所載的法術環階更高，你必須先進行智力（奧祕）檢定，DC 等於 10 加上法術環階。檢定成功時，你從卷軸施放該法術。檢定失敗時，卷軸瓦解。
     - level: 17
       name: "眼明手快 Thief's Reflexes"
       nameEn: "Thief's Reflexes"

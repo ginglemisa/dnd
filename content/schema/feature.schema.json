@@ -253,6 +253,20 @@
             "healingPerLevel": { "type": "integer", "minimum": 1 }
           }
         },
+        "cunningStrike": {
+          "description": "這項能力新增的靈巧打擊選項。cost 是放棄的偷襲骰數，requirement 由玩家確認，effect 是命中後或豁免失敗時的處理方式。",
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["name", "cost", "effect"],
+            "properties": {
+              "name": { "type": "string", "pattern": "\\S" },
+              "cost": { "type": "integer", "minimum": 1, "maximum": 10 },
+              "requirement": { "type": "string", "pattern": "\\S" },
+              "save": { "$ref": "#/definitions/ability" },
+              "effect": { "type": "string", "pattern": "\\S" }
+            }
+          }
+        },
         "stateBenefit": {
           "description": "附加在既有狀態上的職業能力。啟動時取職業等級給臨時 HP。狀態卡的 summary 可用 rollLabel 標記擲骰。once 在啟動與生效期間共用一次，記在該狀態的 used[能力 ID]。",
           "type": "object", "additionalProperties": false, "required": ["state"], "minProperties": 2,
@@ -544,7 +558,7 @@
         "not": {
           "anyOf": [
             { "required": ["id"] }, { "required": ["type"] },{ "required": ["tabletop"] }, { "required": ["summary"] }, { "required": ["choose"] },
-            { "required": ["hint"] }, { "required": ["hints"] }, { "required": ["appendTo"] }, { "required": ["stateBenefit"] }, { "required": ["turnWeapon"] },
+            { "required": ["hint"] }, { "required": ["hints"] }, { "required": ["appendTo"] }, { "required": ["stateBenefit"] }, { "required": ["turnWeapon"] }, { "required": ["cunningStrike"] },
             { "required": ["changeOn"] }, { "required": ["choiceGroup"] }, { "required": ["optionStyle"] }, { "required": ["options"] },
             { "required": ["actions"] }, { "required": ["resource"] }, { "required": ["resources"] }, { "required": ["spells"] }, { "required": ["spellsByChoice"] }, { "required": ["spellSourceKey"] }, { "required": ["afterFeatChoice"] }, { "required": ["behavior"] }, { "required": ["parts"] }, { "required": ["select"] }, { "required": ["mount"] }, { "required": ["picks"] }, { "required": ["grants"] }, { "required": ["advantage"] }, { "required": ["spellChoices"] }, { "required": ["slotCreation"] }
           ]
@@ -650,6 +664,7 @@
       "minProperties": 1,
       "properties": {
         "allSaves": { "const": true, "description": "獲得所有屬性的豁免熟練。" },
+        "saves": { "$ref": "feat.schema.json#/properties/grants/properties/saveBonus/properties/saves" },
         "conditionImmunities": { "$ref": "#/definitions/toggleGrants/properties/conditionImmunities" },
         "blindsight": { "$ref": "feat.schema.json#/properties/blindsight" },
         "darkvisionBonus": { "type": "integer", "minimum": 5, "maximum": 300, "multipleOf": 5 },

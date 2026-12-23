@@ -223,12 +223,17 @@
 
   function getMagicItemActionOptions(mode) {
     const effects = globalScope.TabletopMode?.getMagicEffects?.() || globalScope.getActiveMagicEffects?.();
-    return (effects?.actions || []).filter(item => MAGIC_ACTION_PAGES[item.action.type] === mode).map((item) => {
+    const rogue = mode === "bonus" && getClassEntry("rogue", { blank: 0 });
+    const fastHands = rogue && globalScope.hasClassFeature?.("rogue", "rogue-fast-hands", rogue.level, rogue.subclassId);
+    return (effects?.actions || []).filter(item => MAGIC_ACTION_PAGES[item.action.type] === mode
+      || (fastHands && item.action.type === "magic")).map((item) => {
       const key = `magic-item-${item.itemId}-${item.action.id}`;
+      const quick = mode === "bonus" && item.action.type === "magic";
       return {
         key,
         label: item.action.name,
-        description: `${MAGIC_ACTION_TYPE_LABELS[item.action.type]}：${item.action.text}`,
+        description: `${quick ? "快手（附贈動作）" : MAGIC_ACTION_TYPE_LABELS[item.action.type]}：${item.action.text}`,
+        hideWhenIncapacitated: quick,
         source: "魔法物品",
         // 自訂物品（6c）的目錄名稱是「名稱(自訂)」：畫面上照 getShownName() 只寫名稱（分享頁「名稱(自創)」）。
         buttonTag: magicItemShownName(item),
@@ -250,6 +255,38 @@
     return entry ? globalScope.Inventory.getCharges(entry).find(pool => pool.id === item.action.pool) || null : null;
   }
 
+  // 妙手的「物盡其用」只免除充能。內建物品用 charges 表示充能；房規的同名池也可能是珠子等其他費用，由玩家指定。
+  function createMagicChargeControl(item, pool) {
+    const custom = globalScope.MagicItemCatalog?.isUserItemId?.(item?.itemId);
+    if (!pool || (!custom && pool.id !== "charges")) return null;
+    const eligible = () => {
+      const rogue = getClassEntry("rogue", { blank: 0 });
+      return rogue && globalScope.hasClassFeature?.("rogue", "rogue-use-magic-device", rogue.level, rogue.subclassId);
+    };
+    if (!eligible()) return null;
+    const sameActor = globalScope.TabletopMode.captureCombatCheck();
+    const element = createElement("label", "tabletop-cast-form__field");
+    const choice = document.createElement("select");
+    choice.dataset.stateTransient = "true";
+    if (custom) choice.add(new Option("一般次數，照常消耗", "other"));
+    if (globalScope.DiceRoller?.isEnabled?.()) choice.add(new Option("確認時擲 1d6", "roll"));
+    choice.add(new Option("自行擲出 1～5，照常消耗", "spend"));
+    choice.add(new Option("自行擲出 6，不消耗充能", "keep"));
+    element.append(createElement("span", "", "物盡其用（1d6 擲出 6 免耗充能）"), choice);
+    // 物品、費用及施法選項都檢查完才擲一次，不因多付充能升環而多擲。
+    function resolve() {
+      if (!sameActor() || !eligible()) return { error: "角色或物盡其用資格已變更，請重新開啟視窗。" };
+      if (choice.value === "other") return null;
+      if (choice.value === "roll") {
+        const roll = globalScope.DiceRoller?.rollExpression?.("1d6", { label: item.label + "物盡其用", notify: false });
+        if (!roll) return { error: "無法擲骰，請自行擲 1d6 並選擇結果。" };
+        return { keep: roll.total === 6, text: `物盡其用擲出 ${roll.total}` };
+      }
+      return { keep: choice.value === "keep", text: choice.value === "keep" ? "物盡其用自行擲出 6" : "物盡其用自行擲出 1～5" };
+    }
+    return { element, resolve, get waived() { return choice.value === "keep"; } };
+  }
+
   // 使用魔法物品的能力：固定花費先確認，可變花費選這次花幾次；扣該物品的次數池。
   async function useMagicItemAction(option, trigger) {
     const item = option.magicItemAction;
@@ -257,6 +294,7 @@
     const [minimum, maximum] = getMagicActionCost(item.action);
     if (!pool || pool.left < minimum) return;
     const itemName = option.buttonTag;
+    const charge = createMagicChargeControl(item, pool);
     let cost = minimum;
     if (maximum > minimum) {
       let select = null;
@@ -278,6 +316,7 @@
           }
           label.appendChild(select);
           body.appendChild(label);
+          if (charge) body.append(charge.element);
         }
       });
       if (!confirmed || !select) return;
@@ -285,7 +324,8 @@
     } else {
       const confirmed = await globalScope.AppDialog.requestDecision({
         title: `使用${item.action.name}`,
-        message: `確認後會消耗 ${cost} 次${itemName}的${pool.label}（目前剩餘 ${pool.left}/${pool.max}）。`,
+        message: `使用${itemName}需要 ${cost} 次${pool.label}（目前剩餘 ${pool.left}/${pool.max}）。`,
+        content: charge?.element,
         cancelLabel: "取消",
         confirmLabel: "使用能力",
         dismissOnBackdrop: false,
@@ -294,13 +334,19 @@
       if (!confirmed) return;
     }
     const current = getMagicActionPool(item);
-    if (!current || current.left < cost) {
-      globalScope.AppDialog?.notify("次數已變更或不足，未消耗任何次數。", { tone: "error" });
+    const active = getMagicItemActionOptions(option.sourceMode).some(candidate =>
+      candidate.key === option.key && isVisibleOption(candidate) && candidate.magicItemAction.uid === item.uid
+      && JSON.stringify(candidate.magicItemAction.action) === JSON.stringify(item.action));
+    if (!active || !current || current.left < cost) {
+      globalScope.AppDialog?.notify("物品已變更或次數不足，未消耗任何次數。", { tone: "error" });
       renderActionPanel(currentMode);
       return;
     }
-    const left = globalScope.Inventory.setCharges(item.uid, pool.id, current.left - cost);
-    globalScope.AppDialog?.notify(`已使用${item.action.name}；${itemName}的${pool.label}剩餘 ${left}/${pool.max}。`, { tone: "success" });
+    const result = charge?.resolve();
+    if (result?.error) return globalScope.AppDialog.notify(result.error, { tone: "warning" });
+    const left = result?.keep ? current.left : globalScope.Inventory.setCharges(item.uid, pool.id, current.left - cost);
+    const detail = result ? `${result.text}${result.keep ? "，不消耗充能" : ""}。` : "";
+    globalScope.AppDialog?.notify(`已使用${item.action.name}。${detail}${itemName}的${pool.label}剩餘 ${left}/${pool.max}。`, { tone: "success" });
     renderActionPanel(currentMode);
   }
 
@@ -571,6 +617,7 @@
     for (const { label, formula, damageType } of onHit) damage.push({ label, expression: formula, damageType });
     return {
       attackBonus, damage, ability: details?.ability || "", proficient: details?.proficient ?? null,
+      ...(!fields && weaponHasProperty(details?.weapon, "靈巧") && { finesse: true }),
       ...(onHit.length && { onHit }),
       ...(!fields && details?.sacredWeapon && { sacredWeapon: details.sacredWeapon }),
       ...(details?.unarmedEffects && { unarmedEffects: details.unarmedEffects, freeStrike,
@@ -600,13 +647,13 @@
         "aria-label",
         button.disabled ? `${label}${term}；請先開啟擲骰系統` : `擲${label}${term}`
       );
-      const choose = rollType === "hit" && globalScope.TabletopSpells?.getMarkAdvantage?.();
+      const choose = rollType === "hit" && globalScope.TabletopSpells?.getAttackAdvantage?.();
       if (choose) button.setAttribute("aria-haspopup", "dialog");
       button.addEventListener("click", async () => {
         if (rollType === "hit") {
           const roll = choose ? await choose(button) : {};
           if (!roll || !button.isConnected || !globalScope.DiceRoller?.isEnabled?.() || beforeRoll?.() === false) return;
-          globalScope.DiceRoller?.roll?.({
+          const result = globalScope.DiceRoller?.roll?.({
             count: 1,
             sides: 20,
             modifier,
@@ -614,6 +661,7 @@
             label: `${label}${term}`,
             ...roll
           });
+          if (result) roll.aim?.use();
           return;
         }
         if (beforeRoll?.(button, damageExpression) === false) return;
@@ -1038,6 +1086,60 @@
     return { label, run: trigger => operation === "deploy" ? openClassEntityDeployment(id, trigger) : openClassEntityCommand(id, trigger) };
   }
 
+  function appendRogueControls(description, id) {
+    const mode = globalScope.TabletopMode;
+    if (id === "rogue-uncanny-dodge") {
+      description.append(createTabletopActionArea(mode.getRogueDefenseAction(id)));
+      return;
+    }
+    if (id === "rogue-second-story-work") {
+      const { abilityScores } = globalScope.ActionPanel.getClassValueContext("rogue");
+      const distances = ["str", "dex"].flatMap(ability => {
+        const value = Number(abilityScores[ability]);
+        if (!Number.isInteger(value) || value < 1) return [];
+        const high = Math.max(0, 3 + Math.floor((value - 10) / 2));
+        return [`${globalScope.CharacterAbilityLabels[ability]}跳遠 ${value}／${Math.floor(value / 2)} 呎，跳高 ${high}／${Math.floor(high / 2)} 呎`];
+      });
+      if (distances.length) {
+        description.append(createElement("p", "", "助跑至少 10 呎／立定。每跳 1 呎花費 1 呎移動力。"));
+        distances.forEach(line => description.append(createElement("p", "", line)));
+      }
+      return;
+    }
+    const hide = id === "rogue-cunning-action";
+    const skill = hide ? "隱匿" : "巧手";
+    const create = (label, tools = false) => {
+      const { bonus, penalty, advantage } = mode.getRogueSkillCheck(skill, tools);
+      const disabled = mode.isCharacterIncapacitated() || bonus === null || !globalScope.DiceRoller.isEnabled();
+      const status = mode.isCharacterIncapacitated() ? "失能時無法使用" : bonus === null ? "請先填寫" + skill + "加值"
+        : skill + " " + globalScope.formatSignedValue(bonus) + (penalty ? "（已扣力竭 " + penalty + "）" : "")
+          + (advantage ? "，工具與技能皆熟練，有優勢" : "")
+          + (disabled ? "，請手動擲骰" : "");
+      async function run(trigger) {
+        const sameActor = mode.captureCombatCheck();
+        const valid = () => sameActor() && mode.hasCurrentClassFeature(id) && !mode.isCharacterIncapacitated()
+          && globalScope.DiceRoller.isEnabled() && trigger.isConnected;
+        if (!valid()) return;
+        const before = mode.getRogueSkillCheck(skill, tools);
+        if (before.bonus === null) return;
+        const choice = await globalScope.AppDialog.showContent({
+          title: label, trigger, cancelLabel: "取消",
+          message: (hide ? "須避開所有敵人的視線，且位於重度遮蔽、四分之三掩蔽或全掩蔽中。DC 15，成功後請標記隱形並記下檢定總值，作為發現你的 DC。"
+            : tools ? "須使用盜賊工具。" : "") + status + "。若優勢與劣勢並存，只擲 1 顆。",
+          actions: [{ value: "single", label: "擲 1 顆", intent: before.advantage ? undefined : "primary" },
+            { value: "advantage", label: "擲 2 顆取高", intent: before.advantage ? "primary" : undefined }]
+        });
+        if (!choice || !valid() || JSON.stringify(before) !== JSON.stringify(mode.getRogueSkillCheck(skill, tools))) return;
+        const keepHighest = choice === "advantage";
+        globalScope.DiceRoller.roll({ label: label + "・" + skill, count: keepHighest ? 2 : 1, keepHighest, sides: 20,
+          modifier: before.bonus, includeModifier: true, optionalMinimum: before.optionalMinimum });
+      }
+      return { button: { label, disabled, run }, status };
+    };
+    const { button, status } = create(hide ? "躲藏" : "扒竊");
+    description.append(createTabletopActionArea({ primary: button, status, secondary: hide ? [] : [create("開鎖或解除陷阱", true)] }));
+  }
+
   function createActionDescription(option, mode) {
     const description = createElement("div", "tabletop-action-description");
     description.setAttribute("role", "status");
@@ -1124,6 +1226,9 @@
       const reminders = createElement("ul", "tabletop-action-reminders");
       for (const text of option.reminders) reminders.appendChild(createElement("li", "", text));
       copy.appendChild(reminders);
+    }
+    if (["rogue-cunning-action", "rogue-fast-hands", "rogue-uncanny-dodge", "rogue-second-story-work"].includes(option.featureId)) {
+      appendRogueControls(description, option.featureId);
     }
     if (option.featHealing) {
       const { status, disabled } = globalScope.TabletopResources.getFeatHealingStatus(option);
@@ -4029,6 +4134,7 @@ function showActionTab(mode, focusTab) {
   }
 
   globalScope.TabletopActions = Object.freeze({
+    createMagicChargeControl,
     getMode: () => currentMode, setMode, setOnboardingPreview, getActionResourceState, consumeActionResource, getResolutionAttack,
     getAttackAmmoBlocker, spendAttackAmmo, resourceRecoveryAction, requestCheckBonus
   });

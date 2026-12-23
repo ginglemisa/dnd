@@ -3065,6 +3065,15 @@
         for (const hint of visibleHints(feature, classId, level, features)) {
           const entry = getClassOverviewEntry(feature.name, classId, feature.id, hint, panel, features);
           if (!entry) continue;
+          if (feature.id === "rogue-evasion" || feature.id === "rogue-uncanny-dodge") {
+            entry.action = getRogueDefenseAction(feature.id);
+          }
+          if (feature.id === "rogue-stroke-of-luck" && !combatState.heroicSacrifice && !onboardingSkillPreview) {
+            entry.action = {
+              primary: { label: "使用逢凶化吉", run: requestStrokeOfLuck },
+              status: "確認失敗後消耗 1 次"
+            };
+          }
           if (panel === "skills" && feature.id === "fighter-tactical-mind") {
             const pool = globalScope.TabletopActions.getActionResourceState({ resourceKey: hint.resources[0].key });
             entry.action = {
@@ -3140,6 +3149,63 @@
   function hasCurrentClassFeature(featureId) {
     return getClassEntries({ blank: 0 }).some(({ classId, level, subclassId }) =>
       (globalScope.getClassFeatureRules?.(classId, subclassId) || []).some(feature => feature.id === featureId && feature.level <= level));
+  }
+
+  // 下一次攻擊用掉優勢後，速度限制仍持續到玩家結束這個回合。
+  function getSteadyAim() {
+    const id = "rogue-steady-aim";
+    if (!isStateActive(id)) return null;
+    const record = getActiveStateRecord(id);
+    const current = captureStateCheck(id);
+    const ready = !record.used?.attack;
+    return {
+      ready, current,
+      use: () => ready && current() && updateActiveStateRecord(id, { used: { ...record.used, attack: 1 } })
+    };
+  }
+
+  // 外部命中與豁免由玩家判定。先算出這次實際承受的傷害，再走原來的臨時 HP、專注與復原流程。
+  function getRogueDefenseAction(id) {
+    const dodge = id === "rogue-uncanny-dodge";
+    const title = dodge ? "直覺閃避" : "反射閃避";
+    const status = dodge ? "看得見攻擊者且被命中時，使用反應" : "敏捷豁免原可減半時，成功免傷";
+    const disabled = isCharacterIncapacitated();
+    async function run(trigger) {
+      const current = captureCombatCheck();
+      const hp = JSON.stringify(getLifeStatus());
+      const valid = () => current() && hp === JSON.stringify(getLifeStatus()) && hasCurrentClassFeature(id) && !isCharacterIncapacitated();
+      if (!valid() || !trigger.isConnected) return;
+      const amount = await globalScope.AppDialog.requestNumber({
+        trigger, title, inputLabel: "減半前的傷害", min: 1, max: 99999, cancelLabel: "取消", confirmLabel: "計算傷害",
+        message: dodge ? "確認你看得見攻擊者，且可以使用反應。" : "限原本可用敏捷豁免減半的效果。豁免成功不受傷害，失敗才需輸入。",
+        hint: "傷害減半後無條件捨去，下一步可調整其他效果。"
+      });
+      if (!Number.isSafeInteger(amount) || !valid()) return;
+      const half = Math.floor(amount / 2);
+      const damage = await globalScope.AppDialog.requestNumber({
+        trigger, title, inputLabel: "實際承受的傷害", value: half, min: 0, max: 99999,
+        message: `${amount} 點減半為 ${half} 點。`, hint: "若有抗性、易傷等效果，請在套用前調整。",
+        cancelLabel: "取消", confirmLabel: "套用傷害"
+      });
+      if (!Number.isSafeInteger(damage)) return;
+      if (!valid()) return globalScope.AppDialog.notify("角色狀態已變更，請重新結算傷害。", { tone: "warning" });
+      if (!damage) return globalScope.AppDialog.notify(title + "後不受傷害。");
+      const result = await applyLifeOperation("damage", damage, { trigger });
+      if (!result.ok && !result.canceled) globalScope.AppDialog.notify(result.message, { tone: "warning" });
+    }
+    return { primary: { label: dodge ? "使用直覺閃避" : "豁免失敗減半", disabled, run }, status: disabled ? "失能時無法使用" : status };
+  }
+
+  // 快手與靈巧動作沿用技能頁的實際加值。盜賊已熟練盜賊工具，巧手也熟練時只再取得優勢。
+  function getRogueSkillCheck(skill, tools) {
+    const field = "skill-" + skill;
+    const sources = getEffectSources();
+    const trained = Object.values(getSkillTraining(skill, sources, getShapeForm())).some(Boolean);
+    const skillBonus = parseRollModifier(getDruidEffectiveValue(field, getReadOnlySourceValue(document.getElementById(field)), sources));
+    const toolBonus = tools && !trained ? globalScope.getProficiencyBonus(getMagicEffects()) : 0;
+    const penalty = getExhaustionEffects(combatState.exhaustionLevel).d20Penalty;
+    const bonus = skillBonus === null || !Number.isInteger(toolBonus) ? null : skillBonus + toolBonus - penalty;
+    return { bonus, penalty, advantage: tools && trained, optionalMinimum: getCheckDieMinimum("dex", { skill, proficient: tools }) };
   }
 
   function getPaladinAuraBonus(level) {
@@ -3234,12 +3300,27 @@
     return globalScope.formatSignedValue(modifier + auraBonus);
   }
 
+  function getSkillTraining(skill, sources, form) {
+    return {
+      hasExpertise: document.getElementById("exp-" + skill)?.checked || sources.some(entry => entry.state && entry.effects?.expertise?.includes(skill)),
+      hasProficiency: document.getElementById("prof-" + skill)?.checked || sources.some(entry => entry.state && entry.effects?.skills?.includes(skill)),
+      beastSkill: Number.isFinite(form?.skills?.[skill])
+    };
+  }
+
   // 可選的原骰下限只影響符合條件的檢定。體質豁免按鈕也供一般豁免使用，專注條件須交由玩家確認。
-  function getCheckDieMinimum(target) {
-    if (currentMode !== "tabletop" || onboardingSkillPreview || !combatState.activeStates.length) return null;
+  function getCheckDieMinimum(target, { skill, proficient } = {}) {
+    if (onboardingSkillPreview) return null;
     const concentration = target === "concentration";
     if (concentration && !combatState.concentrationSpellId) return null;
     let best = null;
+    // 工具檢定也可以從角色卡的物品欄擲骰。暫時熟練與野獸技能只套用於跑團中的技能檢定。
+    if (!concentration && (proficient || skill) && hasCurrentClassFeature("rogue-reliable-talent")) {
+      const tabletop = currentMode === "tabletop";
+      const trained = proficient || Object.values(getSkillTraining(skill, tabletop ? getEffectSources() : [], tabletop && getShapeForm())).some(Boolean);
+      if (trained) best = { minimum: 10, label: "可靠才能" };
+    }
+    if (currentMode !== "tabletop" || !combatState.activeStates.length) return best;
     for (const { choice, enabled } of getActiveStateChoices()) {
       const rule = choice.checkDieMinimum;
       if (!enabled || !rule || !(concentration ? rule.concentration : rule.abilities?.includes(target))) continue;
@@ -3593,6 +3674,36 @@
     if (!Number.isInteger(modifier)) return "";
     const penalty = getExhaustionEffects(combatState.exhaustionLevel).d20Penalty;
     return `1d20${modifier >= 0 ? "+" : ""}${modifier}${penalty ? "-" + penalty : ""}${extra ? "+" + extra : ""}`;
+  }
+
+  const luckOption = Object.freeze({ resourceKey: "rogue-stroke-of-luck", classEffect: true });
+  function getStrokeOfLuck() {
+    if (combatState.heroicSacrifice || onboardingSkillPreview || !hasCurrentClassFeature(luckOption.resourceKey)) return null;
+    return globalScope.TabletopActions?.getActionResourceState(luckOption)?.remaining ? luckOption : null;
+  }
+
+  // 玩家確認檢定已失敗才替換原骰。可用實體骰，或把未列入原公式的加減值一併填入。
+  async function requestStrokeOfLuck(trigger, { modifier, label = "D20 檢定", cancelLabel = "取消", isCurrent, original } = {}) {
+    const option = getStrokeOfLuck();
+    if (!option) return null;
+    const sameActor = captureCombatCheck();
+    const penalty = getExhaustionEffects(combatState.exhaustionLevel).d20Penalty;
+    const bonus = await globalScope.AppDialog.requestNumber({
+      trigger, title: "逢凶化吉", confirmLabel: "確認失敗，改為 20", cancelLabel, allowNested: true,
+      message: `${original ? original + "。" : ""}確認${label}失敗後，消耗 1 次將原骰改為 20。攻擊依原骰 20 判定重擊，屬性檢定與豁免仍須比對 DC。`,
+      inputLabel: "本次加減值合計", value: modifier ?? 0, min: -999, max: 999,
+      hint: "不含 d20 原骰。" + (penalty ? `請確認已扣除力竭減值 ${penalty}。` : "")
+    });
+    if (!Number.isInteger(bonus)) return null;
+    if (!sameActor() || !getStrokeOfLuck() || (isCurrent && !isCurrent()) || !globalScope.TabletopActions.consumeActionResource(option)) {
+      globalScope.AppDialog.notify("角色或資源已變更，未消耗逢凶化吉。", { tone: "warning" });
+      return null;
+    }
+    const total = 20 + bonus;
+    const text = `逢凶化吉・${label}（20${bonus ? " " + globalScope.formatSignedValue(bonus) : ""}）`;
+    globalScope.DiceRoller?.recordFixedResult(total, text);
+    globalScope.AppDialog.notify(`${text}，總值 ${total}。`);
+    return { total, die: 20, modifier: bonus };
   }
 
   // 不屈不依附持續狀態。沿用豁免重擲介面，每次都讀取戰士職業等級和長休次數。
@@ -4470,11 +4581,17 @@
   // 在寫入成敗（含第三次失敗）前決定是否重擲。優勢只能換一顆，保留另一顆再取高。
   async function resolveDeathSaveRoll(result, modifiers, trigger) {
     const roll = result.keptValue ?? result.values[0];
-    const benefit = evaluateDeathSaveRoll(roll, modifiers).outcome === "failure" && getIndomitable();
-    if (!benefit) return recordDeathSaveRoll(roll, modifiers);
+    const evaluation = evaluateDeathSaveRoll(roll, modifiers);
+    if (evaluation.outcome !== "failure") return recordDeathSaveRoll(roll, modifiers);
+    const luck = getStrokeOfLuck();
+    const benefit = getIndomitable();
+    if (!luck && !benefit) return recordDeathSaveRoll(roll, modifiers);
     const initial = combatState;
     const { deathSaveSuccesses, deathSaveFailures } = initial;
-    const choice = await globalScope.AppDialog.showContent({
+    const choice = luck ? await globalScope.AppDialog.requestDecision({
+      title: "逢凶化吉", trigger, cancelLabel: "保留失敗", confirmLabel: "改為 20，恢復 1 HP", dismissOnBackdrop: false,
+      message: `死亡豁免擲出 ${formatDeathSaveRoll(evaluation, modifiers)}，失敗。可消耗 1 次逢凶化吉，將原骰改為 20。`
+    }) : await globalScope.AppDialog.showContent({
       title: "不屈", trigger, cancelLabel: "保留失敗", dismissOnBackdrop: false,
       message: `死亡豁免失敗。${benefit.summary}本次豁免額外 +${benefit.bonus}。`
         + (result.values.length > 1 ? "重擲一顆後與保留的骰子取高。" : ""),
@@ -4486,6 +4603,12 @@
     if (initial !== combatState || readCurrentHp() !== 0 || combatState.deathSaveStable || combatState.heroicSacrifice
       || combatState.deathSaveSuccesses !== deathSaveSuccesses || combatState.deathSaveFailures !== deathSaveFailures
       || JSON.stringify(getDeathSaveModifiers()) !== JSON.stringify(modifiers)) return;
+    if (luck) {
+      if (!choice || !getStrokeOfLuck()) return recordDeathSaveRoll(roll, modifiers);
+      const replacement = recordDeathSaveRoll(20, modifiers, luck.resourceKey);
+      if (replacement.applied) globalScope.DiceRoller.recordFixedResult(replacement.evaluation.total, "逢凶化吉・死亡豁免（原骰改為 20）");
+      return replacement;
+    }
     if (choice == null || !Object.hasOwn(result.values, choice) || !benefit.isCurrent()) {
       return recordDeathSaveRoll(roll, modifiers);
     }
@@ -5353,7 +5476,7 @@
     PHYSICAL_ABILITIES, getMagicEffects, getShapeForm, getMagicMovementText, appendMovementLine,
     getDruidSpeedText, getDruidFormMarks, getDruidFormName, getShapeArmorClassBreakdown, getStateStatKeys, getStateStatLabels,
     getDruidEffectiveValue, readCurrentHp, readMaximumHp, getReadOnlySourceValue, parseRollModifier,
-    getTabletopSaveValue, getDefenseEntries, getOverviewRuleEntries, getSpellRuleEntries,
+    getTabletopSaveValue, getSkillTraining, getDefenseEntries, getOverviewRuleEntries, getSpellRuleEntries,
     getConditionRuleEntries, pickUpDroppedHands, dismissDroppedHands, getDeathSaveModifiers,
     resolveDeathSaveRoll
   });
@@ -5454,7 +5577,8 @@
     getDruidTemporaryHpGain,
     canCastInDruidForm,
     getTabletopSaveValue,
-    getCheckDieMinimum,
+    getCheckDieMinimum, getSteadyAim, hasCurrentClassFeature, getRogueSkillCheck, getRogueDefenseAction,
+    getStrokeOfLuck, requestStrokeOfLuck,
     canApplyMageArmor,
     getMageArmorEffect,
     getPersistentSpellEffects,

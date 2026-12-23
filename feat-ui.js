@@ -1837,9 +1837,9 @@ function syncUserFeatChoiceExclusion() {
   buckets.forEach(selects => selects.forEach(select => {
     const taken = new Set(selects.filter(other => other !== select).map(other => other.value).filter(Boolean));
     if (select.dataset.userFeatGroup === "saves" && window.getFeatRules(select.closest("[data-user-feat-controls]").dataset.featId)?.grants?.saves?.untrainedOnly) {
-      const all = typeof hasAllClassSaves === "function" && hasAllClassSaves();
+      const granted = window.getClassFeatureSaves?.();
       for (const option of select.options) {
-        if (all || document.getElementById("prof-" + option.value)?.checked) taken.add(option.value);
+        if (granted?.has(option.value) || document.getElementById("prof-" + option.value)?.checked) taken.add(option.value);
       }
     }
     Array.from(select.options).forEach(option => { option.disabled = Boolean(option.value) && taken.has(option.value) && option.value !== select.value; });

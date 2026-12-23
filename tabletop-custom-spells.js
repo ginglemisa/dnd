@@ -369,7 +369,7 @@
     }
   }
 
-  async function castSelectedScroll(spellId, { scroll, trigger = null, commit } = {}) {
+  async function castSelectedScroll(spellId, { scroll, trigger = null, commit, showDialog = globalScope.AppDialog.showContent, abilityText } = {}) {
     const spell = getRecord(spellId);
     const mode = globalScope.TabletopMode;
     if (!spell || !scroll || typeof commit !== "function") return false;
@@ -383,6 +383,7 @@
     const body = element("div", "tabletop-cast-form");
     const summary = element("dl", "tabletop-cast-summary");
     [["法術", spell.nameZh], ["本次施放環階", spell.level ? `${spell.level} 環` : "戲法"], ["消耗", `法術卷軸，${numbers}`],
+      ...(abilityText ? [[scroll.feature, abilityText]] : []),
       ["專注", !spell.concentration ? "不需專注" : currentId && currentId !== spell.spellId ? `會取代目前專注：${getConcentrationLabel(currentId)}`
         : currentId === spell.spellId ? "繼續專注於同一法術" : "施法成功後開始專注"]].forEach(([term, detail]) => {
       const row = element("div", "tabletop-cast-summary__row");
@@ -397,7 +398,7 @@
     if (preview) body.append(preview);
     if (healingTarget) body.append(healingTarget.element);
     body.append(error);
-    const confirmed = await globalScope.AppDialog.showContent({ title: `施放${spell.nameZh}`, content: body, cancelLabel: "取消", confirmLabel: "施法",
+    const confirmed = await showDialog({ title: `施放${spell.nameZh}`, content: body, cancelLabel: "取消", confirmLabel: "施法",
       dismissOnBackdrop: false, trigger, initialFocus: healingTarget ? "content" : "primary", allowNested: true,
       resolveConfirm() {
         if (healingTarget && !healingTarget.read()) {

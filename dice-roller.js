@@ -665,7 +665,7 @@
         : String(total);
       // 玩家可改用下限時保留原骰和原總值，提示及歷史另列候選結果。
       const { minimum, label } = request.optionalMinimum || {};
-      const note = normalized.sides === 20 && normalized.count === 1 && Number.isInteger(minimum) && minimum <= 20 && values[0] < minimum
+      const note = normalized.sides === 20 && (normalized.count === 1 || keepHighest) && Number.isInteger(minimum) && minimum <= 20 && diceTotal < minimum
         ? `${label || ""}可將原骰視為 ${minimum}，總值 ${minimum + normalized.modifier}`
         : "";
 

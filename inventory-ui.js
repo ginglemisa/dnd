@@ -509,13 +509,13 @@
     if (access.reason === "source") return `${spell.level === 0 ? "你已學會這個戲法" : "你始終準備這個法術"}，來自${access.label}。${effect}`;
     if (access.reason === "class") return effect;
     if (access.reason === "magic-device") {
-      const check = access.checkDc ? `先通過智力（奧祕）檢定 DC ${access.checkDc}，失敗時卷軸瓦解（請自行擲骰，失敗就取消施法並刪除卷軸）。` : "戲法與 1 環法術可以直接施放。";
+      const check = access.checkDc ? `先通過智力（奧祕）檢定 DC ${access.checkDc}，失敗時卷軸瓦解。` : "戲法與 1 環法術可以直接施放。";
       return `物盡其用：可使用任何法術卷軸，以智力作為施法屬性。${check}${effect}`;
     }
     return `不在你的職業法術列表上，也不是你${spell.level === 0 ? "學會的戲法" : "始終準備的法術"}。`;
   }
 
-  // 卷軸的豁免 DC 與攻擊加值依環階（內容檔的表），魔法模式的卷軸到 5 環；目錄沒載入時用裝備資料的戲法與 1 環數值。
+  // 卷軸的豁免 DC 與攻擊加值依環階（內容檔的表）；目錄沒載入時用裝備資料的戲法與 1 環數值。
   function getScrollNumbers(fallback, level) {
     const choice = globalScope.MagicItemCatalog?.getByEquipmentName("法術卷軸")?.options.find(option => option.id === "spellLevel")?.choices.find(item => item.value === level);
     return choice?.saveDc ? { saveDc: choice.saveDc, attackBonus: choice.attackBonus } : fallback;
@@ -527,24 +527,32 @@
     if (!spell) return null;
     const label = api().getLabel(entry);
     const access = globalScope.getSpellScrollAccess?.(spellId) || { allowed: false, reason: "" };
-    // 物盡其用：施法屬性改用智力，施法視窗提示檢定 DC（只提示）。
-    const scroll = access.reason === "magic-device"
-      ? { ...getScrollNumbers(fallback, spell.level), ability: access.ability, checkDc: access.checkDc, feature: access.label }
-      : getScrollNumbers(fallback, spell.level);
-    const cast = actionButton("施法", (control) => {
+    const alternate = access.allowed && access.reason !== "magic-device" && globalScope.getSpellScrollAccess(spellId, { magicDevice: true });
+    const numbers = getScrollNumbers(fallback, spell.level);
+    const actor = globalScope.WorkspaceCharacters?.getActive?.()?.id;
+    const castWith = method => control => {
+      const magicDevice = method.reason === "magic-device";
       globalScope.TabletopSpells?.castSpellScroll?.(spellId, {
-        scroll,
+        scroll: magicDevice ? { ...numbers, ability: method.ability, checkDc: method.checkDc, feature: method.label } : numbers,
         trigger: control,
         commit() {
+          const current = api().getEntry(entry.uid);
+          if (globalScope.WorkspaceCharacters?.getActive?.()?.id !== actor || api().getScrollSpellId(current) !== spellId
+            || api().getScrollSpellLevel(current) !== spell.level || globalScope.getSpellScrollAccess(spellId, { magicDevice }).reason !== method.reason) {
+            globalScope.AppDialog.notify("角色或卷軸已變更，未消耗卷軸。請重新開啟。", { tone: "warning" });
+            return null;
+          }
           const used = api().consume(entry.uid);
           if (!used) return null;
           ctx.close();
           return document.querySelector(`[data-inventory-uid="${entry.uid}"]`) || fallbackFocusTarget();
         }
       });
-    }, `施展${label}`);
+    };
+    const cast = actionButton("施法", castWith(access), `施展${label}`);
     cast.disabled = !access.allowed;
-    const row = itemUseRow(scrollAccessText(access, spell, scroll), cast);
+    const device = alternate?.allowed ? actionButton("物盡其用", castWith(alternate), `以物盡其用施展${label}`) : null;
+    const row = itemUseRow(scrollAccessText(access, spell, numbers), cast, device);
     row.querySelector(".inventory-action-row__text").prepend(spellLink(spell), "｜");
     return row;
   }
@@ -882,7 +890,7 @@
       const abilityLabel = ABILITY_LABELS[actions.check.ability] || "";
       const roll = actionButton(`${abilityLabel}檢定 ${signed(modifier)}`, () => {
         globalScope.DiceRoller?.roll?.({ count: 1, sides: 20, modifier, includeModifier: true, label: `${label}（${abilityLabel}檢定）`,
-          optionalMinimum: globalScope.TabletopMode?.getCheckDieMinimum?.(actions.check.ability) });
+          optionalMinimum: globalScope.TabletopMode?.getCheckDieMinimum?.(actions.check.ability, { proficient }) });
       }, `擲${label}的${abilityLabel}檢定`);
       const tags = [proficient ? "含熟練加值" : "未熟練", actions.check.advantage ? "有優勢" : ""].filter(Boolean).join("・");
       if (globalScope.TabletopMode?.getMode() === "tabletop") {

@@ -55,6 +55,12 @@ async function main() {
       typeof window.searchAllSpells, typeof window.clearSpellSearchResults, typeof window.applyEquipmentFilter
     ]), ["function", "function", "function"], "toolbar and onboarding compatibility APIs are available");
     if (await page.locator("#legal-ack-btn").isVisible()) await page.locator("#legal-ack-btn").click();
+    if (process.argv.includes("--magic-device-only")) {
+      await validateItemSpells(page, { magicDeviceOnly: true });
+      assert.deepEqual(errors, [], "no browser errors");
+      console.log("Thief magic item abilities, charges and scrolls passed.");
+      return;
+    }
     if (process.argv.includes("--resolution-only")) {
       await validateSpellResolution(page);
       await validateItemSpells(page);
@@ -263,6 +269,8 @@ async function validateSpellResolution(page) {
     TabletopMode.setMode("sheet");
     applyStateObject({ class: classId, level: "5", str: "8", dex: "12", con: "14", int: "18", wis: "16", cha: "10", hp: "1",
       mainHand: "匕首", offHand: "", armor: "", "spellcasting-ability": classId === "wizard" ? "int" : "wis",
+      "auto-calculate-key-stats-toggle": true, __autoCalculatedChecks: true,
+      __multiclass: { enabled: false, classes: [] }, activeStates: [],
       __spellSlotsUsed: {}, __inventory: { version: 1, items: [] },
       __spellManagement: { version: 2, manual: false, entries: spells.map(spellId => ({ spellId, spellClass: classId })) }, ...extra });
     DiceRoller.setEnabled(true);
@@ -379,6 +387,28 @@ async function validateSpellResolution(page) {
   await complete("真擊術");
   assert.equal(await page.evaluate(() => Inventory.getEntry("bolts").quantity), 1, "a missed True Strike spends exactly one bolt");
   assert.equal((await history("真擊術")).length, beforeShot + 1, "the miss records only the attack roll");
+
+  await seed("wizard", ["true-strike", "fire-bolt"], { dex: "16",
+    activeStates: [{ id: "rogue-steady-aim" }],
+    __multiclass: { enabled: true, classes: [{ classId: "rogue", level: 5, subclassId: "thief" }] } });
+  await openCast("火焰箭");
+  await page.getByRole("button", { name: "擲 2 顆取高", exact: true }).click();
+  await page.getByRole("button", { name: "未命中", exact: true }).click();
+  await complete("火焰箭");
+  assert.equal((await history("火焰箭"))[0].expression, "2d20 取高+8");
+  assert.equal(await page.evaluate(() => TabletopMode.getSteadyAim()?.ready), false, "法術攻擊未命中仍用掉手穩就準");
+  const stealthStrike = await openCast("真擊術");
+  await stealthStrike.getByLabel("施法武器").selectOption("main");
+  await stealthStrike.getByLabel("武器傷害類型").selectOption("radiant");
+  await stealthStrike.getByRole("button", { name: "施法", exact: true }).click();
+  await page.getByRole("checkbox", { name: /^偷襲/u }).check();
+  await page.getByRole("combobox", { name: /^靈巧打擊/u }).selectOption("摔絆");
+  await page.getByLabel("重擊（傷害骰加倍）").check();
+  await hit.click();
+  await trueResult.waitFor();
+  assert.match(await trueResult.innerText(), /武器傷害.*額外光耀傷害.*偷襲｜光耀.*摔絆.*DC 15/su, "兼職真擊術先結算武器與光耀傷害，再提示摔絆");
+  assert.equal((await history("偷襲｜光耀"))[0].expression, "4d6", "真擊術採用匕首本次選定的類型，扣骰後再重擊");
+  await complete("真擊術");
 
   await seed("cleric", ["healing-word"], { level: "2" });
   const healing = await openCast("治癒真言");
@@ -2406,11 +2436,12 @@ async function validateMagicAmmunition(page) {
 
 // 從物品施放的法術（第 6 步）：內容檔 actions 的 spell。跑團法術頁的「物品」分組與物品視窗的施法列走同一個施法視窗：
 // 不耗法術位、不看職業法表、扣物品的次數池；花費是範圍時選次數升環；DC 三種來源；不需專注的覆寫；只有 SRD 版的法術也能施放與自動擲骰。
-async function validateItemSpells(page) {
+async function validateItemSpells(page, { magicDeviceOnly = false } = {}) {
   await page.setViewportSize({ width: 1100, height: 850 });
   const item = page.locator('.app-dialog[data-variant="inventory-item"]');
   const confirmCast = page.getByRole("button", { name: "施法", exact: true });
   const fighter = { __spellManagement: { version: 2, manual: false, entries: [] }, class: "fighter", level: "5", str: "16", dex: "14", con: "12", int: "10", wis: "10", cha: "10",
+    "auto-calculate-key-stats-toggle": true, __autoCalculatedChecks: true,
     "spellcasting-ability": "", mainHand: "", offHand: "", armor: "" };
   const load = (state, items) => page.evaluate(([state, items]) => {
     TabletopMode.setMode("sheet");
@@ -2426,6 +2457,7 @@ async function validateItemSpells(page) {
     await item.waitFor({ state: "detached" });
   };
   const spellRow = id => item.locator(`.inventory-action-row[data-item-spell="${id}"]`);
+  if (magicDeviceOnly) return validateUseMagicDevice(page, load, openItem);
 
   // 內容檔：法術能力沒有按鈕欄位（不出現在跑團的動作頁）；每個法術都查得到（含只有 SRD 版的）。
   assert.deepEqual(await page.evaluate(() => MagicItemCatalog.getAll().flatMap(rule => MagicItemCatalog.getActions(rule.id).filter(action => action.spell)
@@ -2630,11 +2662,129 @@ async function validateItemSpells(page) {
     assert.deepEqual(strike, [6, 6 + bonus, `1d4+${3 + bonus}`, "1d6"], `True Strike adds the +${bonus} dagger bonus once to its weapon attack and damage`);
   }
 
+  await validateUseMagicDevice(page, load, openItem);
   await page.evaluate(async () => {
     TabletopMode.setMode("sheet");
     applyStateObject({ class: "fighter", level: "5", mainHand: "", __inventory: { version: 1, items: [] } });
     await UserContent.replaceLibrary({ version: 1, feats: [] });
   });
+}
+
+async function validateUseMagicDevice(page, load, openItem) {
+  const rogue = { class: "rogue", subclass: "thief", level: "13", int: "16", "prof-奧祕": true, mainHand: "火球魔杖",
+    __autoCalculatedChecks: true, "auto-calculate-key-stats-toggle": true, __spellManagement: { version: 2, manual: false, entries: [] } };
+  const wand = { uid: "wand", quantity: 1, attuned: true, magic: { id: "wand-of-fireballs" } };
+  const cloak = { uid: "cloak", quantity: 1, worn: true, attuned: true, magic: { id: "cloak-of-invisibility" } };
+  const scroll = { uid: "scroll", itemId: "法術卷軸", name: "火球術法術卷軸", spellId: "fireball", quantity: 2 };
+  const die = value => page.evaluate(value => {
+    const original = crypto.getRandomValues;
+    crypto.getRandomValues = values => {
+      crypto.getRandomValues = original;
+      values[0] = value - 1;
+      return values;
+    };
+  }, value);
+  const history = () => page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1") || "[]").filter(row => row.label.includes("物盡其用")));
+  const charge = page.getByRole("combobox", { name: /物盡其用/u });
+  const cast = page.getByRole("button", { name: "施法", exact: true });
+  const openWand = async () => {
+    await openItem("wand");
+    await page.getByRole("button", { name: "從火球魔杖施放火球術" }).click();
+    await page.locator("[data-cast-item-cost]").selectOption("2");
+  };
+  const magic = mode => page.locator(`#tabletop-action-panel-${mode} [data-action-option-key="magic-item-cloak-of-invisibility-hood"]`);
+  const openBonus = () => page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("actions"); TabletopActions.setMode("bonus"); });
+  await load({ ...rogue, level: "12", __multiclass: { enabled: true, classes: [{ classId: "fighter", level: 1 }] } }, [wand]);
+  await openWand();
+  assert.equal(await charge.count(), 0, "a character level of 13 does not grant Use Magic Device");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+
+  await load(rogue, [wand, cloak, scroll]);
+  await page.evaluate(() => DiceRoller.setEnabled(true));
+  const before = (await history()).length;
+  await openWand();
+  assert.equal(await charge.inputValue(), "roll");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  assert.equal((await history()).length, before, "cancelling before committing spends nothing and rolls no die");
+  await openWand();
+  await die(6);
+  await cast.click();
+  const result = page.getByRole("dialog", { name: "火球術施法結果" });
+  assert.match(await result.innerText(), /4 環.*物盡其用擲出 6，不消耗充能（剩餘 7\/7）/u);
+  assert.equal(await page.evaluate(() => Inventory.getEntry("wand").charges), undefined);
+  assert.deepEqual((await history()).slice(0, 1).map(row => [row.expression, row.total]), [["1d6", 6]]);
+  assert.equal((await history()).length, before + 1, "one charge roll for an upcast spell");
+  await result.locator("#dice-roller-close").click();
+  await openWand();
+  await die(5);
+  await cast.click();
+  await result.locator("#dice-roller-close").click();
+  assert.deepEqual(await page.evaluate(() => Inventory.getEntry("wand").charges), { charges: 5 });
+
+  await page.setViewportSize({ width: 320, height: 780 });
+  await openItem("scroll");
+  await page.getByRole("button", { name: "施展火球術法術卷軸" }).click();
+  const check = page.getByRole("button", { name: /擲奧祕檢定.*DC 13/u });
+  await check.waitFor();
+  await die(2);
+  await check.click();
+  const dialog = page.getByRole("dialog", { name: "施放火球術" });
+  assert.match(await dialog.innerText(), /可靠才能可將原骰視為 10，總值 18/u);
+  assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth), true);
+  assert.equal(await page.evaluate(() => Inventory.getEntry("scroll").quantity), 2, "rolling Arcana does not commit the scroll");
+  await dialog.getByRole("button", { name: "卷軸瓦解" }).click();
+  await page.waitForFunction(() => Inventory.getEntry("scroll")?.quantity === 1);
+  assert.equal(await result.count(), 0, "failure consumes one scroll without casting");
+  await openItem("scroll");
+  await page.getByRole("button", { name: "施展火球術法術卷軸" }).click();
+  await cast.click();
+  await result.locator("#dice-roller-close").click();
+  assert.equal(await page.evaluate(() => Boolean(Inventory.getEntry("scroll"))), false);
+
+  await openBonus();
+  await magic("bonus").click();
+  const action = page.locator("#tabletop-action-panel-bonus .tabletop-action-description");
+  assert.match(await action.innerText(), /快手（附贈動作）/u);
+  await action.locator(".tabletop-action-resource-use").click();
+  await charge.waitFor();
+  await die(6);
+  await page.getByRole("alertdialog").getByRole("button", { name: "使用能力" }).click();
+  assert.equal(await page.evaluate(() => Inventory.getEntry("cloak").charges), undefined, "Fast Hands also uses the charge roll");
+  assert.equal((await history())[0].total, 6);
+  await page.evaluate(() => { DiceRoller.setEnabled(false); TabletopActions.setMode("action"); });
+  await magic("action").click();
+  await page.locator("#tabletop-action-panel-action .tabletop-action-resource-use").click();
+  await charge.selectOption("spend");
+  await page.getByRole("alertdialog").getByRole("button", { name: "使用能力" }).click();
+  assert.deepEqual(await page.evaluate(() => Inventory.getEntry("cloak").charges), { charges: 2 }, "manual roll consumes the shared pool");
+
+  await load({ ...rogue, mainHand: "吉兆之刃（長劍）" }, [
+    { uid: "blade", itemId: "長劍", quantity: 1, attuned: true, magic: { id: "luck-blade", base: "長劍" } }
+  ]);
+  await openItem("blade");
+  await page.locator('[data-item-spell="wish"] button.inventory-action-button').click();
+  await charge.selectOption("keep");
+  assert.match(await page.locator(".tabletop-cast-summary").innerText(), /免耗充能，仍消耗 1 次祈願（今日）/u);
+  await cast.click();
+  await page.waitForFunction(() => Inventory.getEntry("blade").charges?.wish === 0);
+  assert.deepEqual(await page.evaluate(() => Inventory.getEntry("blade").charges), { wish: 0 }, "a 6 saves the charge but spends the daily use");
+
+  await load({ ...rogue, mainHand: "", __multiclass: { enabled: true, classes: [{ classId: "wizard", level: 1 }] } }, [scroll]);
+  await openItem("scroll");
+  assert.equal(await page.getByRole("button", { name: "施展火球術法術卷軸", exact: true }).isEnabled(), true);
+  await page.getByRole("button", { name: "以物盡其用施展火球術法術卷軸" }).click();
+  assert.match(await dialog.innerText(), /奧祕.*DC 13/u, "class access and Use Magic Device remain distinct choices");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  assert.equal(await page.evaluate(() => Inventory.getEntry("scroll").quantity), 2);
+
+  await load({ ...rogue, level: "2", mainHand: "" }, [cloak]);
+  await openBonus();
+  await page.locator("#tabletop-action-panel-bonus .tabletop-action-option").first().waitFor();
+  assert.equal(await magic("bonus").count(), 0, "Fast Hands starts at Thief 3");
+  await page.setViewportSize({ width: 1100, height: 850 });
 }
 
 // 同名物品分堆：拆分、拖曳合併（醫療包總次數不變）、商店新標籤、裝備從物品欄拿 1 件、卸除成為獨立標籤與舊資料轉換。
@@ -3416,7 +3566,7 @@ async function validateInventoryItemActions(page) {
   await page.evaluate(() => SpellManagement.setManual(false, { confirm: false }));
 
   // 妙手 13 級「物盡其用」：任何法術卷軸都能施法，以智力作為施法屬性；2 環以上提示先通過智力（奧祕）檢定 DC 10＋環階，
-  // 只提示、不自動擲、不阻擋。12 級還不行。
+  // 保留手動判定，12 級還不行。
   await setCharacter({ class: "rogue", subclass: "thief", level: "12", int: "16" }, [scroll("命令術", 1, "command"), scroll("火球術", 1, "fireball")]);
   await openItem("火球術法術卷軸");
   assert.equal(await castButton("火球術").isDisabled(), true, "a level 12 thief cannot read any scroll yet");
@@ -3429,7 +3579,7 @@ async function validateInventoryItemActions(page) {
   await closeItem();
   await openItem("火球術法術卷軸");
   assert.deepEqual([await castButton("火球術").isDisabled(), await scrollRow().first().locator(".inventory-action-row__text").textContent()],
-    [false, "火球術｜物盡其用：可使用任何法術卷軸，以智力作為施法屬性。先通過智力（奧祕）檢定 DC 13，失敗時卷軸瓦解（請自行擲骰，失敗就取消施法並刪除卷軸）。豁免 DC 15・攻擊 +7，施法後卷軸消失。"],
+    [false, "火球術｜物盡其用：可使用任何法術卷軸，以智力作為施法屬性。先通過智力（奧祕）檢定 DC 13，失敗時卷軸瓦解。豁免 DC 15・攻擊 +7，施法後卷軸消失。"],
     "higher-level scrolls hint the Arcana check");
   await castButton("火球術").click();
   await confirmCast.waitFor();

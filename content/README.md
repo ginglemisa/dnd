@@ -52,7 +52,8 @@
 - 職業能力、選項與魔能祈喚用單筆 `hint` 或多筆 `hints`，符合的項目都會顯示。選項專用提示放在選項內。只有不同頁面或時機要換句話說時才填 `text`，否則沿用摘要或原說明。只涉及特定法術時，用 `spellCard` 對應能力給予、祈喚或自選的法術來源。
 - 依[提示條件](schema/feature.schema.json)使用實際跑團狀態。例如[遊俠](srd/classes/ranger.yaml)按專注法術分頁提醒，[奉獻之誓](srd/subclasses/paladin-devotion.yaml)用 `canStart` 判斷能否啟動，啟動後用 `while`，即使花掉最後一次也能看到效果。
 - 共用資源的效果可像[神聖感知](srd/classes/paladin.yaml)在 `parts[].state` 記錄持續時間與結束條件。狀態用該效果的 ID，啟動動作仍扣原特性的資源。恢復次數若限定某一環，請在 `state.start.restoreWithSlot` 指定環階並設 `exactSlot: true`。
-- [遊俠](srd/classes/ranger.yaml)的武器精通在 `picks` 同時指定 `changeOn: longRest` 和 `changeAll: true`，允許在長休視窗更換整組武器。一次只能換一種的職業不套用這項設定。
+- [遊俠](srd/classes/ranger.yaml)和[盜賊](srd/classes/rogue.yaml)的武器精通在 `picks` 同時指定 `changeOn: longRest` 和 `changeAll: true`，允許在長休視窗更換整組武器。一次只能換一種的職業不套用這項設定。
+- 特性直接授予的指定豁免熟練用 `grants.saves`，例如滑溜心智。靈巧打擊及其新增選項用 `cunningStrike`，`cost` 是重擊加倍前扣除的偷襲骰顆數。跑團結算按職業等級及子職收集選項，特殊條件和目標效果由玩家確認。
 - `attackNote` 是武器欄的提示。命中就要加擲的傷害另填 `onHitDamage`，由攻擊結算依 `attackNoteWeapons` 判斷適用武器與重擊骰數。
 - 同一能力給予多張各有免費次數的法術卡時，用 `freeUse` 逐卡判斷，如[法師](srd/classes/wizard.yaml)的成名法術。若固定給予的單一法術還能消耗法術位施放，用 `requiresCasting: grantedSpell` 核對可用的施法方式，如[聖騎士](srd/classes/paladin.yaml)的至聖斬。
 - 分清固定獲得與玩家選取。切換選項時分別核對已保存的選擇、目前生效的來源、共用資源的消耗及休息後可否改選。

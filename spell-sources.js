@@ -663,17 +663,18 @@ function getCurrentSpellSourceEntries() {
 }
 
 // 法術卷軸能否閱讀：手動管理法術不檢查；否則法術要在角色職業的法術清單上，或來自魔法學徒、種族、職業、子職、祈喚等來源（戲法也算）。
-// 都不符合時，盜賊（妙手）13 級「物盡其用」可以使用任何法術卷軸（reason "magic-device"）：以智力作為施法屬性（ability），
-// 2 環以上要先通過智力（奧祕）檢定（checkDc＝10＋法術環階，0 表示不用檢定）；網站只提示，不自動擲、不阻擋。
-function getSpellScrollAccess(spellId) {
-  if (window.SpellManagement?.isManual()) return { allowed: true, reason: "manual" };
+// 妙手還可選物盡其用。一般來源不適用時自動提供，兩者皆可時保留一般來源為預設。
+function getSpellScrollAccess(spellId, { magicDevice = false } = {}) {
+  if (!magicDevice && window.SpellManagement?.isManual()) return { allowed: true, reason: "manual" };
   // 每個職業看自己的職業等級（等級未填時 0 級）。
   const classEntries = window.getCharacterClassEntries?.(null, { blank: 0 }) || [];
-  const spellClassIds = SpellCatalog.getClassIds(spellId);
-  if (classEntries.some(entry => spellClassIds.includes(entry.classId))) return { allowed: true, reason: "class" };
-  const source = getCurrentSpellSourceEntries().find(entry => entry.spellId === spellId);
-  if (source) return { allowed: true, reason: "source", label: String(source.sourceLabel || "").replace(/^來源：/u, "") };
-  if (classEntries.some(entry => window.hasClassFeature?.(entry.classId, "rogue-use-magic-device", entry.level))) {
+  if (!magicDevice) {
+    const spellClassIds = SpellCatalog.getClassIds(spellId);
+    if (classEntries.some(entry => spellClassIds.includes(entry.classId))) return { allowed: true, reason: "class" };
+    const source = getCurrentSpellSourceEntries().find(entry => entry.spellId === spellId);
+    if (source) return { allowed: true, reason: "source", label: String(source.sourceLabel || "").replace(/^來源：/u, "") };
+  }
+  if (classEntries.some(entry => entry.classId === "rogue" && window.hasClassFeature?.("rogue", "rogue-use-magic-device", entry.level, entry.subclassId))) {
     const spellLevel = SpellCatalog.getSpell(spellId)?.level ?? 0;
     return { allowed: true, reason: "magic-device", label: "物盡其用", ability: "int", checkDc: spellLevel >= 2 ? 10 + spellLevel : 0 };
   }
