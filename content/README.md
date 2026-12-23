@@ -40,6 +40,7 @@
 
 - `text` 供職業頁完整閱讀。跑團需要不同說明時，`tabletop` 寫成能獨立使用的完整版本。`summary` 只留總覽要辨識的一句話。
 - `####` 用於排版。小節若有自己的按鈕，改用子能力。子職追加的效果仍放在所屬子職，以免混淆取得來源。
+- 子職要補充主職動作說明時，在子職能力的 `appendTo` 填主職按鈕的 key。切換子職或降級後，按鈕只附上角色目前取得的能力。
 - 需要查閱時明寫 `[[運動]]`、`[[失能]]` 等連結，避開標題。網站版每次提到黑暗視覺這項感官時都寫成 `[[黑暗視覺]]`，直接寫 `黑暗視覺` 會自動連到同名法術卡。不在正文嵌入 HTML 或樣式。
 - `{名稱|說明}` 讓職業頁解釋算法，跑團時代入當前值。`{名稱|}` 只在跑團顯示。跑團不顯示規則表格，需要表內數值時從同一份表格產生，避免抄兩份。
 
@@ -50,6 +51,9 @@
 - 取得能力後永久無條件的 D20 優勢可寫 `advantage`。「除非失能」或「對抗中毒的豁免」仍有條件，用 `hint`。
 - 職業能力、選項與魔能祈喚用單筆 `hint` 或多筆 `hints`，符合的項目都會顯示。選項專用提示放在選項內。只有不同頁面或時機要換句話說時才填 `text`，否則沿用摘要或原說明。只涉及特定法術時，用 `spellCard` 對應能力給予、祈喚或自選的法術來源。
 - 依[提示條件](schema/feature.schema.json)使用實際跑團狀態。例如[遊俠](srd/classes/ranger.yaml)按專注法術分頁提醒，[奉獻之誓](srd/subclasses/paladin-devotion.yaml)用 `canStart` 判斷能否啟動，啟動後用 `while`，即使花掉最後一次也能看到效果。
+- 共用資源的效果可像[神聖感知](srd/classes/paladin.yaml)在 `parts[].state` 記錄持續時間與結束條件。狀態用該效果的 ID，啟動動作仍扣原特性的資源。恢復次數若限定某一環，請在 `state.start.restoreWithSlot` 指定環階並設 `exactSlot: true`。
+- [遊俠](srd/classes/ranger.yaml)的武器精通在 `picks` 同時指定 `changeOn: longRest` 和 `changeAll: true`，允許在長休視窗更換整組武器。一次只能換一種的職業不套用這項設定。
+- `attackNote` 是武器欄的提示。命中就要加擲的傷害另填 `onHitDamage`，由攻擊結算依 `attackNoteWeapons` 判斷適用武器與重擊骰數。
 - 同一能力給予多張各有免費次數的法術卡時，用 `freeUse` 逐卡判斷，如[法師](srd/classes/wizard.yaml)的成名法術。若固定給予的單一法術還能消耗法術位施放，用 `requiresCasting: grantedSpell` 核對可用的施法方式，如[聖騎士](srd/classes/paladin.yaml)的至聖斬。
 - 分清固定獲得與玩家選取。切換選項時分別核對已保存的選擇、目前生效的來源、共用資源的消耗及休息後可否改選。
 - 分清加入職業法表、始終準備、玩家自選、免費施放與可否儀式施放。核對取得的職業等級、實際施放環階、能否升環、消耗來源與恢復時機。兼職時特別確認採職業等級或角色總等級。
@@ -73,7 +77,7 @@
 
 - 翻譯保留法術、狀態、條目與傷害等代入記號。`{self}` 可省去重複主詞。`{dice:1d12 acid}` 已含平均值、骰式、類型與「傷害」，不要再補「傷害」。條件傷害要保留骰子記號，讓跑團能使用。
 - 數字與單位緊排，次數寫「每天N次」，豁免成功減傷寫「傷害減半」。條目沿用既有譯名和永久 ID，勿依新排列重編。
-- 內建召喚物依所屬法術校對，不納入一般怪物清單或變形候選。[異界坐騎](srd/bestiary/otherworldly_steed.yaml)用 `{cast:attack}` 和 `{cast:dc}` 代入該次施法數值。[龍族靈體](srd/bestiary/draconic_spirit.yaml)用 `{cast:outcome-1}` 引用[法術](srd/spells/summon-dragon.yaml)第 1 筆延後結算的傷害，調整順序時須一起核對。召喚時不擲傷害骰。[自創召喚物](../docs/HOMEBREW.md#法術召喚物)使用房規格式，會列在怪物資料庫。
+- 內建召喚物依所屬法術校對，不納入一般怪物清單或變形候選。[異界坐騎](srd/bestiary/otherworldly_steed.yaml)用 `{cast:attack}` 和 `{cast:dc}` 代入該次施法數值。施法時從 `type` 選擇生物類型，`{cast:type-damage}` 依 `summon.typeDamage` 顯示傷害類型，`onlyType` 限定可用能力。直接查閱資料卡時仍列出全部類型。[龍族靈體](srd/bestiary/draconic_spirit.yaml)用 `{cast:outcome-1}` 引用[法術](srd/spells/summon-dragon.yaml)第 1 筆延後結算的傷害，調整順序時須一起核對。召喚時不擲傷害骰。[自創召喚物](../docs/HOMEBREW.md#法術召喚物)使用房規格式，會列在怪物資料庫。
 - 怪物英文草稿與待翻資料留在 repo 外。批次翻譯可用 [todo.js](../tools/bestiary/todo.js) 預填已定譯名。互相引用的生物一起[寫回](../tools/bestiary/writeback.js)，方便[核對原文](../docs/TESTING.md#外部原文校核)與跨條目引用。
 
 ## 魔法物品
@@ -127,15 +131,53 @@
 
 本機只要替換既有專長的名稱，在 `content/private/feat-names.yaml` 以原專長 ID 為鍵，填寫 `name`，有英文名時可加 `nameEn`，見[專長名稱 schema](schema/feat-names.schema.json)。專長的原中文名就是 ID，角色、分享和快速創角草稿仍用原值，不需更新基準。名稱覆蓋保留原來源、效果與先決條件，不會新增專長。移除該筆後重新建置即可還原，沒有覆蓋項目時可刪檔或填 `{}`。公開建置略過此檔。
 
+同一項職業特性給予多個資源時，用 `resources` 陣列取代單筆 `resource`，每筆都需指定 `label`。各自保有獨立的使用紀錄與休息恢復規則。
+
 職業與子職給予的法術可用 `ritualOnly: true` 限制該來源只能以儀式施放，並用 `castAbility` 指定施法屬性。
+
+法術的 `freeUses` 可搭配 `restoreWith`，指定消耗哪項職業資源 1 次，以恢復 1 次免費施法。恢復時不施法。`noComponents: true` 搭配 `freeUses` 只免除使用該來源免費次數施法的成分。
 
 若該來源只能消耗職業資源施法，填入 `resource` 和每次消耗的 `cost`（預設 1）。這種施法固定使用原環階，不能改用法術位、免費次數或儀式。`noComponents: true` 和 `castNote` 只套用於此來源，其他來源的同名法術仍照各自的規則施放。
 
-每次啟動狀態時重新選擇的效果使用 `stateChoice`。同一狀態的各組選擇分別以能力 ID 與選項 ID 存入角色，結束狀態時一併清除。休息後改選並保留的選項沿用 `options` 與 `changeOn`。若能在自己的回合開始時改選，在 `stateChoice` 加上 `changeOn: turnStart`，並在職業頁正文說明各選項。跑團時可直接在總覽改選，不必重新啟動狀態。
+子職能力的 `separateSpellSource: true` 讓兼職取得的同名法術保留各自的施法屬性。消耗資源且免專注的施法在個別法術上填 `noConcentration: true`、`durationMinutes` 和 `endsOn`。持續時間由玩家計時，`recast` 指以任何來源再次施放同一法術，`incapacitated` 和 `shortRest` 分別在失能和短休時解除。
+
+荒野形態能施放的特定子職法術在固定法表上指定 `wildShapeSpells: true` 與 `separateSpellSource: true`。自動管理依來源判斷，手動清單則比對目前取得的法術 ID。`wildShapeMaxCr.divisor` 依職業等級提高 CR 上限，不解除飛行限制。獸形攻擊卡從狀態給予的 `wildShapeDamageType` 和 `wildShapeExtraDamage` 取得改變傷害類型及額外傷害的選項。
+
+每次啟動狀態時重新選擇的效果使用 `stateChoice`。同一狀態的各組選擇分別以能力 ID 與選項 ID 存入角色，結束狀態時一併清除。若能在自己的回合開始時改選，在 `stateChoice` 加上 `changeOn: turnStart`，可用 `changeFromLevel` 限制起始等級。跑團時可直接在總覽改選。動作或提示可在 `while` 之外用 `whileChoice` 限定生效的選項。
+
+- 需要重新消耗資源並取代舊狀態時，使用 `state.restart: true`。啟動選項的 `resourceCost` 是該次總消耗。`excludeSelf` 排除該狀態給自己的效果，仍保留啟動紀錄。
+- 選項的 `grantsFromLevel` 限制給予效果的起始等級。`checkDieMinimum` 會在符合條件的低骰結果旁列出可選用的總值，保留原始骰點。
+- 休息後改選並保留的選項沿用 `options` 與 `changeOn`。用 `restRoll` 指定骰面數 `die` 與奇偶結果 `odd`、`even` 時，玩家也能選擇在長休結算時由 `DiceRoller` 擲骰。
 
 `state.while` 指定必須持續生效的狀態，主狀態結束時連帶解除。若只需一起啟動，之後各自計時，使用 `state.start.withState`。
 
-職業動作的 `effect` 可用 `progression` 取得骰式。若該欄位提供一枚骰，可用 `count` 指定顆數。傷害只在填寫 `ability` 時加上屬性調整值。`damageTypes` 讓玩家每次擲骰前選一種傷害類型，`save` 則顯示目標豁免的 DC 與成功時的傷害。
+無消耗且可重新指定對象的獨立狀態可用 `state.reapply: true`，確認新選擇後才取代舊狀態。選項的 `grants.advantage` 只在該選項生效時給自己檢定優勢。`stateBenefit.healingOnEnd: level` 在手動結束時讓玩家選擇依職業等級治療自己或其他生物，自動結束時只提醒玩家結算。
+
+`state.concentration: true` 表示狀態本身需要專注。`state.castSpell` 指定同一能力給予的非專注法術，啟動時及生效期間都能用附贈動作以原環階施放，無須法術位。一般施法仍使用法術原本的施法時間和費用。`state.start.restoreWithSlot` 指定恢復 1 次啟動次數所需的最低法術位環階，兌換時不會啟動能力。
+
+只消耗資源、不啟動狀態的動作可直接在動作上指定 `restoreWithSlot`，使用相同的恢復操作。
+
+若要消耗另一項職業資源 1 次來恢復 1 次能力，在動作或 `state.start` 上填 `restoreWith`。恢復和使用分開確認。只消耗資源解除已勾選狀態的能力用 `endConditions` 列出可解除的狀態 ID，一次解除所有符合的狀態。
+
+內建動作的 `effect.kind: reduction` 顯示減傷量，由玩家決定實際承受的傷害。`ability` 可列出多個屬性，讓玩家每次選一項。需要保底時用 `minimum: 1`。給予臨時 HP 時，`addClassLevel: half` 取該職業等級的一半並無條件捨去。
+
+有資源的直接擲骰動作可用 `freeRoll` 指定 `fromLevel`、`label` 和替代骰式 `dice`。玩家自行核對每回合一次的時機，資源用盡仍可選擇免消耗擲骰。不需要動作、只為既有檢定加骰的能力可標記 `checkBonusOnly: true`，失能但仍有意識時能加骰。若同時標記 `spendOnSuccess: true`，玩家確認加骰後成功才消耗資源，仍失敗則保留次數。
+
+提示只與花費法術位施放某些學派的法術有關時，在 `spells` 提示加上 `castSlotSchools`。它只出現在選擇一般或契約法術位的施法確認視窗。
+
+內建能力的複選清單用 `choose` 指定項數，或用 `choose.byLevel` 從取得能力的等級起指定各階段上限。每個選項可各自提供動作與提示。降級後仍保留勾選，依清單順序取目前可生效的項目，超額項目會標示在清單上。技能頁的工具熟練名額用 `picks` 的 `kind: tool`，`from` 指定[工具組 ID](srd/equipment/tools.yaml)。
+
+升級後換用新提示時，用 `hint.maxLevel` 指定舊提示適用的最後一級，`hint.minLevel` 指定新提示的起始等級。資源恢復規則隨職業等級改變時，在 `resource.recoverByLevel` 以起始等級為鍵，填寫該階段完整的恢復規則。
+
+職業動作的 `effect` 可用 `progression` 取得骰式。若該欄位提供一枚骰，可用 `count` 指定顆數。傷害用 `ability` 加上屬性調整值，用 `addClassLevel: true` 加上所屬職業等級。`damageTypes` 讓玩家每次擲骰前選一種傷害類型，`save` 顯示目標豁免的 DC 與成功時的傷害。`save.dcAbility: spellcasting` 使用所屬職業的法術豁免 DC。
+
+`effect.formula.byLevel` 依職業等級切換骰式。`countAbility` 取屬性調整值作為骰數，至少一顆。`spellAttack: ranged` 一起擲遠程法術攻擊，`save.onSuccess: none` 表示豁免成功無傷。`kind: penalty` 顯示由外部目標扣除的骰值。
+
+外部目標的加值與臨時 HP 分別用 `bonus` 和 `temporary-hp` 顯示。臨時 HP 可用 `target: choice` 讓玩家選擇自己或他人，只有選自己才會更新角色。依屬性調整值倍數給予固定臨時 HP 時用 `fixedFromAbility`，見[牧師](srd/classes/cleric.yaml)的強力施法。臨時 HP 依擲骰結果加倍時用 `multiplier: 2`，擲兩枚骰再加總才用 `count: 2`。
+
+`optionalFromLevel` 指定從哪一級開始能附帶臨時 HP 或豁免傷害。傷害須指定 `damageType` 和 `save`。略過附加效果仍須扣除原動作消耗的資源。
+
+職業的 `grants.unarmoredAc` 沿用專長的無甲條件。`grants.unarmedStrike` 依職業等級讀取 `progression`，命中和傷害採不同屬性時分別用 `ability`、`damageAbility` 指定。限未穿甲且未持盾時，徒手效果用 `condition: unarmored`，相關提示用 `hint.unarmored: true`。
 
 ## 檢查與預覽
 
