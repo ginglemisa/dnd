@@ -15,25 +15,20 @@ features:
     level: 3
     name: 語出驚人
     hint: {panels: [overview], resources: [{key: bard-inspiration, minimum: 1}], hideWhenIncapacitated: true}
-    summary: 60 呎內你看得見的生物擲傷害骰，或屬性、攻擊檢定成功時，可用反應消耗 1 次激勵，從結果扣除 1{inspirationDie|d6}。
+    summary: 60 呎內你看得見的生物擲傷害骰，或屬性檢定、攻擊檢定成功時，可用反應消耗 1 次激勵，從結果扣除 1{inspirationDie|d6}。
     actions:
       - mode: reaction
         key: dynamic-reaction-class-1y0uv3b
         resource: bard-inspiration
+        effect: {kind: penalty, progression: inspirationDie}
     tabletop: |
-      60 呎內你看得見的生物擲傷害骰，或能力檢定、攻擊檢定成功時，你可在對方擲完後用反應消耗 1 次吟遊詩人激勵。
+      60 呎內你看得見的生物擲傷害骰，或屬性檢定、攻擊檢定成功時，你可以用反應動作消耗 1 次吟遊詩人激勵。
 
-      擲 1 顆激勵骰（1{inspirationDie|d6}），從對方的擲骰結果扣掉你擲出的點數。這能減少傷害，也可能讓原本成功的檢定失敗。
+      擲 1 顆激勵骰（1{inspirationDie|d6}），從該生物的擲骰結果扣掉這個點數，減少傷害或讓成功變成失敗。
     text: |
-      離你 60 呎內看得到的生物做了下面其中一件事時，你可以出言打亂它：
+      當 **60 呎內你看得見的生物**擲傷害骰，或在屬性檢定、攻擊檢定中成功時，你可以用**反應動作**消耗 1 次吟遊詩人激勵，擲 1 顆激勵骰。
 
-      - 擲傷害骰。
-      - 能力檢定或攻擊檢定成功。
-
-      擲一顆激勵骰，從它的擲骰結果扣掉點數，藉此減少傷害，或讓成功變失敗。
-
-      - **動作類型：**反應（對方擲完骰後才決定）。
-      - **消耗：**1 次吟遊詩人激勵。
+      從該生物的擲骰結果扣除你擲出的點數，減少傷害或讓成功變成失敗。
   - id: bard-magical-discoveries
     level: 6
     name: 魔法發現
@@ -41,12 +36,19 @@ features:
     text: |
       你從牧師、德魯伊或法師法術列表中選擇並學會 2 個法術，兩者可以來自不同列表。
 
-      - **選擇條件：**所選法術必須是戲法，或是你已有對應法術位的法術。
-      - **始終準備：**你始終準備所選法術。
+      - **選擇條件：**可選戲法，或依你在「吟遊詩人特性」表上已有的法術位環階選擇法術。
+      - **始終準備：**這 2 個法術視為你的吟遊詩人法術，始終準備，不占「施法」的戲法或準備法術名額。
       - **升級替換：**每當你提升一個吟遊詩人等級，可將其中 1 個換成另一個符合條件的法術。
   - id: bard-peerless-skill
     level: 14
     name: 無雙絕技
+    actions:
+      - mode: action
+        key: dynamic-action-bard-peerless-skill
+        resource: bard-inspiration
+        checkBonusOnly: true
+        spendOnSuccess: true
+        effect: {kind: bonus, progression: inspirationDie}
     hints:
       - panels: [skills]
         resources: [{key: bard-inspiration, minimum: 1}]
@@ -59,7 +61,9 @@ features:
         resources: [{key: bard-inspiration, minimum: 1}]
         text: 法術攻擊或施法屬性檢定失敗時，可消耗 1 次激勵加上 1{inspirationDie|d10}。仍失敗則不消耗。
     text: |
-      你的**能力檢定或攻擊檢定失敗**時，可消耗 1 次吟遊詩人激勵，擲激勵骰並將點數加到該次 d20 的結果上。若結果仍失敗，**不消耗**這次吟遊詩人激勵。
+      你的**屬性檢定或攻擊檢定失敗**時，若還有吟遊詩人激勵可用，可以擲 1 顆激勵骰（{inspirationDieText|14 級為 d10，15 級起為 d12}），將點數加到該次 d20 上，無須動作。
+
+      若因此成功，消耗 1 次吟遊詩人激勵。若仍失敗，**不消耗**這次激勵。
 
 srd:
   title: "吟遊詩人子職：逸聞學院 College of Lore"
