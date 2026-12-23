@@ -17,12 +17,12 @@ save: str
 site:
   trigger: 在你以武器命中一個生物後立即施放
   outcomes:
-    - { kind: damage, formula: 1d6, upcastDice: 1d6, damageType: piercing, autoOnCast: false, context: 目標後續回合開始時 }
+    - { kind: damage, formula: 1d6, upcastDice: 1d6, damageType: piercing, autoOnCast: false, triggerLabel: 受束縛目標回合開始, context: 目標仍受束縛且其回合開始時 }
   body: |-
     - 命中時，攫取的藤蔓出現在目標身上，目標須進行力量豁免；大型或更大的生物在此豁免具有優勢
     - 豁免失敗時，目標陷入束縛狀態，直到法術結束；豁免成功時，藤蔓枯萎消失，法術結束
     - 處於束縛狀態期間，目標在它每個回合開始時受到1d6穿刺傷害
-    - 目標或觸及範圍內能碰到它的生物，可以用一個動作進行力量（運動）檢定對抗你的法術豁免DC；成功時法術結束
+    - 目標或能觸及它的生物可以用一個動作進行力量（運動）檢定，對抗你的法術豁免 DC。成功時法術結束
     - 升環施法：每比1環高一環，傷害增加1d6
 srd:
   trigger: 你在以武器命中生物後立即採取

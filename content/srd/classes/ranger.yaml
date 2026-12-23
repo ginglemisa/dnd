@@ -59,6 +59,7 @@ progression:
     byLevel: {1: null, 17: 1, 19: 2}
 values:
   huntersMarkDice: {byLevel: {20: 1d10}}
+  colossusSlayerDice: {byLevel: {3: 1d8}}
   tirelessTempHp: {formula: "1d8 + {wisModifier}", format: "「{}」"}
   tirelessUses: max(1, {wisModifier})
   tirelessUsesText: {formula: "{tirelessUses}", format: "{} 次"}
@@ -74,9 +75,11 @@ features:
 
       - **準備法術：**起始準備 2 個 1 環遊俠法術，之後依「遊俠特性」表增加。數量提高時，從遊俠法術列表補選至表列數量；只能準備你有對應環階法術位的法術。\
         建議選擇：療傷術、藤縛閃。
-      - **長休替換：****每次長休後**，可替換 1 個已準備法術。
+      - **長休替換：**每次完成長休，可將清單上的 1 個法術換成另一個有對應環階法術位的遊俠法術。
       - **法術位：**數量見「遊俠特性」表，長休後全部恢復。
-      - **額外法術：**其他特性給予的額外準備法術不計入上限。
+      - **額外法術：**其他遊俠特性讓你始終準備的法術也算遊俠法術，不占上述準備名額。
+
+      例如 5 級遊俠可任意搭配 1、2 環法術，共準備 6 個，另有始終準備的「獵人印記」。
   - id: ranger-favored-enemy
     level: 1
     name: 宿敵
@@ -89,37 +92,38 @@ features:
         text: 尋找「獵人印記」的目標時，感知（察覺或求生）檢定有優勢。
       - panels: [overview]
         concentration: hunters-mark
-        text: 標記目標的 HP 降至 0 後，可用附贈動作將「獵人印記」轉移到射程內看得見的另一個生物。
+        text: 標記目標的 HP 降至 0 後，法術結束前可用附贈動作將「獵人印記」轉移到 90 呎內看得見的另一個生物。
     pdfMerge: true
     spells:
       - id: hunters-mark
         freeUses: favoredEnemy
     text: |
-      你**始終準備**法術「獵人印記」。
+      你**始終準備**「獵人印記」，不占遊俠的準備名額。
 
-      - **免費施放：**可不消耗法術位施放 2 次，**長休後恢復**。
-      - **次數提升：**免費施放次數隨遊俠等級增加，見「遊俠特性」表的「宿敵」欄。
+      - **免費施放：**1 級時可不消耗法術位施放 2 次，**長休後全部恢復**。次數隨遊俠等級增加，見「遊俠特性」表的「宿敵」欄。
+      - **標記獵物：**用附贈動作標記 90 呎內看得見的 1 個生物。維持專注期間，每次以攻擊檢定命中它時，額外造成 {huntersMarkDice|1d6} 力場傷害。為了尋找它而進行的感知（察覺或求生）檢定有優勢。
+      - **轉移印記：**若目標的生命值降至 0，法術結束前可用附贈動作將印記移到射程內看得見的另一個生物，無須重新施法。
   - id: ranger-weapon-mastery
     level: 1
     name: 武器精通
     pdfMerge: true
     picks:
-      - { kind: weaponMastery, count: 2, from: proficient, changeOn: longRest }
+      - { kind: weaponMastery, count: 2, from: proficient, changeOn: longRest, changeAll: true }
     text: |
       從你熟練的武器中選擇 2 種，取得其精通屬性，例如長弓、短劍。
 
-      - **改選時機：**每次長休後可改選。
+      - **改選時機：**每次完成長休，可以更換其中一種或兩種武器。
   - id: ranger-deft-explorer
     level: 2
     name: 熟練探險家
     picks:
       - { kind: expertise, count: 1, from: proficient }
-      - { kind: language, count: 2, from: any, exclude: [thieves-cant, druidic], fields: [language-extra-1, language-extra-2] }
+      - { kind: language, count: 2, from: any, fields: [language-extra-1, language-extra-2] }
     text: |
       你的技能與語言能力更加精進，獲得以下能力：
 
       - **專精：**選擇 1 項你已熟練但尚未專精的技能，改為**專精**。
-      - **語言：**額外學會 2 種語言。
+      - **語言：**從標準語言與稀有語言表中自選 2 種語言。
   - id: ranger-fighting-style
     level: 2
     name: 戰鬥風格
@@ -136,14 +140,14 @@ features:
         grants:
           cantrips: { count: 2, list: druid, label: 德魯伊教戰士 }
         text: |
-          學會 2 個德魯伊戲法，這些戲法視為你的遊俠法術，施法屬性為**感知**。每當你提升一個遊俠等級，可替換其中 1 個戲法。\
+          學會 2 個德魯伊戲法，這些戲法視為你的遊俠法術，施法屬性為**感知**。每當你提升一個遊俠等級，可將其中 1 個換成另一個德魯伊戲法。\
           建議選擇：神導術、流光閃靈。
   - id: ranger-subclass
     level: 3
     name: 遊俠子職
     type: subclass
     text: |
-      選擇一個遊俠子職，並隨等級提升獲得子職能力。基本規則僅提供「獵人」。
+      選擇一個遊俠子職。你在遊俠 3、7、11、15 級時獲得該子職對應的特性。
   - id: ranger-ability-score-improvement-4
     level: 4
     name: 屬性值提升
@@ -165,6 +169,7 @@ features:
   - id: ranger-roving
     level: 6
     name: 越野
+    grants: {movement: {climb: speed, swim: speed}}
     hint: {panels: [overview]}
     actions:
       - mode: movement
@@ -203,6 +208,7 @@ features:
       - mode: action
         key: dynamic-action-ranger-curated-tireless
         resource: ranger-tireless
+        effect: {kind: temporary-hp, formula: 1d8, ability: wis, target: self, minimum: 1}
     text: |
       - **臨時生命值：**以**魔法動作**獲得{tirelessTempHp|「1d8 + 感知調整值」}的臨時生命值（至少 1 點）。
       - **使用次數：**{tirelessUsesText|等同感知調整值（至少 1 次）}，**長休後全部恢復**。
@@ -230,6 +236,18 @@ features:
   - id: ranger-natures-veil
     level: 14
     name: 自然帷幕
+    hint: {panels: [weapons, spells], while: ranger-natures-veil}
+    summary: 你對看不見你的生物進行攻擊檢定時有優勢，該生物對你的攻擊檢定有劣勢。
+    state:
+      label: 自然帷幕
+      restart: true
+      start: {resource: ranger-natures-veil}
+      endsOn: [shortRest]
+      duration: 持續到你的下個回合結束
+      summary: 你處於隱形狀態。請在你的下個回合結束時結束自然帷幕。
+    stateGrants:
+      - state: ranger-natures-veil
+        grants: {conditions: [invisible], advantage: [先攻]}
     resource:
       key: ranger-natures-veil
       uses: naturesVeilUses
@@ -238,6 +256,7 @@ features:
       - mode: bonus
         key: dynamic-bonus-ranger-curated-natures-veil
         resource: ranger-natures-veil
+        state: start
     text: |
       你可用**附贈動作**進入[[隱形]]狀態，持續到你的下回合結束。
 
@@ -267,9 +286,9 @@ features:
   - id: ranger-feral-senses
     level: 18
     name: 野性知覺
-    hint: {panels: [skills]}
+    grants: {blindsight: 30}
     text: |
-      你獲得範圍 **30 呎**的盲視。
+      你獲得範圍 **30 呎**的盲視。在此範圍內，即使[[失明]]或身處黑暗，你也能看見未被全掩蔽擋住的事物，包括[[隱形]]生物。
   - id: ranger-epic-boon
     level: 19
     name: 傳奇恩惠
@@ -566,15 +585,15 @@ srd:
 
         _Spellcasting Focus._ You can use a Druidic Focus as a Spellcasting Focus for your Ranger spells.
       text: |
-        你學會了引導自然的魔法精髓來施展法術。施法規則見「法術」。下文說明你如何把這些規則套用在遊俠法術上；遊俠法術列在本職業說明後面的遊俠法術列表中。
+        你學會引導大自然的魔力來施展法術。施法規則見「法術」。下文詳述如何將這些規則用於遊俠法術。遊俠法術列表見本職業說明後段。
 
         _法術位 Spell Slots。_ 「遊俠特性」表列出你有多少法術位可以施放 1 環以上的法術。完成長休時，你恢復所有已消耗的法術位。
 
         _1 環以上的準備法術 Prepared Spells of Level 1+。_ 你要準備一份清單，列出能用這項特性施放的 1 環以上法術。一開始，選擇兩個 1 環遊俠法術。建議選擇_療傷術_與_藤縛閃_。
 
-        清單上的法術數量會隨你的遊俠等級提升而增加，見「遊俠特性」表的「準備法術」欄。每當這個數字增加，就選擇更多遊俠法術，直到清單上的法術數量與「遊俠特性」表中的數字相同。所選法術的環階，必須是你有法術位的環階。例如，如果你是 5 級遊俠，你的準備法術清單可以有六個遊俠法術，1 環或 2 環任意搭配。
+        準備法術的數量會隨遊俠等級提升而增加，詳見「遊俠特性」表的「準備法術」欄。每當這個數量增加，就加選遊俠法術，直到補足表列的數量。你只能選擇有對應環階法術位的法術。例如，5 級遊俠可以準備六個遊俠法術，任意搭配 1 環與 2 環法術。
 
-        如果其他遊俠特性讓你始終準備某些法術，這些法術不計入你能用這項特性準備的法術數量；除此之外，這些法術對你來說都算是遊俠法術。
+        如果其他遊俠特性讓你始終準備某些法術，這些法術不占這項特性的準備名額，除此之外都視為你的遊俠法術。
 
         _更換準備法術 Changing Your Prepared Spells。_ 每當你完成長休，可以把清單上的一個法術換成另一個遊俠法術，換上的法術必須是你有法術位的環階。
 
@@ -589,9 +608,9 @@ srd:
 
         The number of times you can cast the spell without a spell slot increases when you reach certain Ranger levels, as shown in the Favored Enemy column of the Ranger Features table.
       text: |
-        你始終準備_獵人印記_法術。你可以不消耗法術位施放這個法術兩次；完成長休時，你恢復這項能力所有已消耗的使用次數。
+        你始終準備_獵人印記_。你可以不消耗法術位施放這個法術兩次。完成長休時，你恢復這項能力所有已消耗的使用次數。
 
-        你的遊俠等級達到特定等級時，你能不用法術位施放這個法術的次數會增加，見「遊俠特性」表的「宿敵」欄。
+        達到特定遊俠等級時，無須消耗法術位的施放次數會增加，詳見「遊俠特性」表的「宿敵」欄。
     - level: 1
       name: "武器精通 Weapon Mastery"
       nameEn: "Weapon Mastery"
@@ -617,7 +636,7 @@ srd:
 
         _專精 Expertise。_ 你從自己已熟練、但還沒有專精的技能中選擇一項，獲得這項技能的專精。
 
-        _語言 Languages。_ 你懂兩種自選的語言，從「創建角色」的各語言表中選擇。
+        _語言 Languages。_ 你從「創建角色」的語言表中自選兩種語言，並學會這兩種語言。
     - level: 2
       name: "戰鬥風格 Fighting Style"
       nameEn: "Fighting Style"
@@ -635,7 +654,7 @@ srd:
       textEn: |
         You gain a Ranger subclass of your choice. The Hunter subclass is detailed after this class's description. A subclass is a specialization that grants you features at certain Ranger levels. For the rest of your career, you gain each of your subclass's features that are of your Ranger level or lower.
       text: |
-        你獲得一個自選的遊俠子職。獵人子職的內容寫在本職業說明之後。子職是一種專精方向，會在特定的遊俠等級賦予你特性。在往後的冒險生涯中，只要子職特性的等級等於或低於你的遊俠等級，你就會獲得該特性。
+        你獲得一個自選的遊俠子職。本職業說明之後詳述了獵人子職。子職代表你專精的方向，會在特定遊俠等級賦予你特性。從此以後，你會獲得所選子職中等級不高於你遊俠等級的所有特性。
     - level: 4
       name: "屬性值提升 Ability Score Improvement"
       nameEn: "Ability Score Improvement"
@@ -692,7 +711,7 @@ srd:
       textEn: |
         You invoke spirits of nature to magically hide yourself. As a Bonus Action, you can give yourself the Invisible condition until the end of your next turn. You can use this feature a number of times equal to your Wisdom modifier (minimum of once), and you regain all expended uses when you finish a Long Rest.
       text: |
-        你呼喚自然精魂，用魔法把自己藏起來。你可以用附贈動作讓自己陷入隱形狀態，直到你的下個回合結束。你可以使用這項特性的次數等於你的感知調整值（至少 1 次）；完成長休時，你恢復所有已消耗的使用次數。
+        你呼喚自然精魂，以魔法隱藏身形。你可以用附贈動作讓自己獲得隱形狀態，直到你的下個回合結束。這項特性的使用次數等於你的感知調整值（至少 1 次）。完成長休時，你恢復所有已消耗的使用次數。
     - level: 17
       name: "精準追獵 Precise Hunter"
       nameEn: "Precise Hunter"
@@ -720,4 +739,4 @@ srd:
       textEn: |
         The damage die of your _Hunter's Mark_ is a d10 rather than a d6.
       text: |
-        你的_獵人印記_的傷害骰是 d10，而不是 d6。
+        你的_獵人印記_傷害骰從 d6 改為 d10。

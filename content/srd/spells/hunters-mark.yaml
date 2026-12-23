@@ -12,9 +12,10 @@ components: [ V ]
 duration: { hours: 1 }
 concentration: true
 upcast: true
+upcastHours: { 3: 8, 5: 24 }
 site:
   outcomes:
-    - { kind: damage, formula: 1d6, damageType: force, autoOnCast: false, context: 之後攻擊命中標記目標時 }
+    - { kind: damage, formula: 1d6, damageType: force, autoOnCast: false, triggerLabel: 命中追加傷害, context: 之後攻擊命中標記目標時 }
   body: |-
     - 以魔法將射程內一個你能看見的生物標記為獵物
     - 法術結束前，每當你以攻擊檢定命中目標時，額外對它造成1d6力場傷害

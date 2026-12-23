@@ -13,9 +13,9 @@ features:
         key: dynamic-bonus-ranger-we5ttw
         tabletopHidden: true
     tabletop: |
-      標記期間，你知道目標有哪些免疫、[[抗性]]與易傷。
+      標記期間，你知道目標是否具有免疫、[[抗性]]或易傷，以及具體有哪些。
     text: |
-      目標被你的「獵人印記」標記時，你會知道它的免疫、[[抗性]]與易傷。
+      生物被你的「獵人印記」標記期間，你知道它是否具有免疫、[[抗性]]或易傷，以及具體有哪些。轉移印記後，這項能力改為揭示新目標的特性。
   - id: ranger-hunters-prey
     level: 3
     name: 狩獵目標
@@ -31,15 +31,15 @@ features:
       - id: ranger-hunters-prey-colossus-slayer
         name: 斬殺者
         hint: {panels: [weapons]}
-        summary: 每回合 1 次，武器命中已失去 HP 的目標時，額外造成 1d8 傷害。
+        summary: 每回合 1 次，武器命中生命值未滿的生物時，該武器額外造成 {colossusSlayerDice|1d8} 傷害。
         text: |
-          **每回合 1 次**，你用武器命中先前已失去生命值的目標時，額外造成 1d8 傷害。
+          你用武器命中生物時，若它當下的生命值未滿，該武器額外造成 **{colossusSlayerDice|1d8} 傷害**。每回合限 1 次，其他生物的回合也適用。
       - id: ranger-hunters-prey-horde-breaker
         name: 破陣者
         hint: {panels: [weapons]}
         summary: 自己的回合限 1 次，用武器攻擊時，可用同一武器再攻擊原目標 5 呎內另一個生物。它須在射程內，且本回合尚未被你攻擊。
         text: |
-          **你的每個回合 1 次**，你用武器攻擊時，可用同一把武器再攻擊另一個生物。該生物必須在原目標 5 呎內、在武器射程內，且本回合尚未被你攻擊過。
+          **自己的每個回合限 1 次**，你用武器攻擊時，無論是否命中，都可以用同一把武器再攻擊另一個生物。該生物必須在原目標 5 呎內、在武器攻擊範圍內，且本回合尚未被你攻擊過。
   - id: ranger-defensive-tactics
     level: 7
     name: 防守戰術
@@ -49,6 +49,7 @@ features:
     actions:
       - mode: action
         key: dynamic-action-ranger-p55ifk
+        selectedOptionOnly: true
     text: |
       從下列選項中選擇 1 項，**每次短休或長休後**可改選：
     options:
@@ -66,26 +67,34 @@ features:
     level: 11
     name: 卓越狩獵目標
     hint: {panels: [weapons, spells], concentration: hunters-mark}
-    summary: 每回合 1 次，對印記目標造成傷害時，可讓你看得見、距標記目標 30 呎內的另一個生物也受到印記的額外傷害。
+    summary: 每回合 1 次，對標記目標造成傷害時，可讓你看得見、距該目標 30 呎內的另一個生物受到 {huntersMarkDice|1d6} 力場傷害。
     text: |
       **每回合 1 次**，你對被自己「獵人印記」標記的生物造成傷害時，可再對另一個你看得見、且在該生物 30 呎內的生物造成該法術的額外傷害。
   - id: ranger-superior-hunters-defense
     level: 15
     name: 卓越狩獵防禦
-    hint: {panels: [overview], group: defense, hideWhenIncapacitated: true}
+    hint: {panels: [overview], group: defense, hideWhenIncapacitated: true, unless: ranger-superior-hunters-defense}
     summary: 受到傷害時，可用反應讓自己對這次傷害及本回合結束前的同類型傷害具有抗性。
+    state:
+      label: 卓越狩獵防禦
+      startLabel: 使用卓越狩獵防禦
+      startHint: 受到傷害且仍能使用反應時才能啟動。請自行判斷傷害類型並輸入套用抗性後的傷害。
+      endsOn: [shortRest]
+      duration: 持續到當前回合結束
+      summary: 你對觸發反應的傷害及本回合內同類型的傷害具有抗性。請輸入套用抗性後的傷害，並在當前回合結束時結束此效果。
     actions:
       - mode: reaction
         key: dynamic-reaction-ranger-curated-superior-hunters-defense
+        state: start
     text: |
       受到傷害時，可用**反應**使自己對這次傷害及其他同類型的傷害具有[[抗性]]，持續到**當前回合結束**。
 srd:
   title: "遊俠子職：獵人 Hunter"
   titleEn: "Ranger Subclass: Hunter"
   intro: |
-    _守護自然與世人免於毀滅_
+    _保護自然與世人免遭毀滅_
 
-    你在荒野和其他地方追獵獵物，運用你身為獵人的能力，守護自然與各地的人們，抵擋那些會毀滅他們的勢力。
+    無論身在荒野或其他地方，你都會悄然追蹤獵物。你運用獵人的本領，抵禦企圖摧毀自然、危害各地居民的勢力。
   introEn: |
     _Protect Nature and People from Destruction_
 
@@ -97,7 +106,7 @@ srd:
       textEn: |
         You can call on the forces of nature to reveal certain strengths and weaknesses of your prey. While a creature is marked by your _Hunter's Mark_, you know whether that creature has any Immunities, Resistances, or Vulnerabilities, and if the creature has any, you know what they are.
       text: |
-        你可以呼喚自然的力量，揭露獵物的某些強項與弱點。生物被你的_獵人印記_標記期間，你知道它是否有任何免疫、抗性或易傷；如果有，你知道是哪些。
+        你可以借助自然之力，揭露獵物的部分強項與弱點。生物被你的_獵人印記_標記期間，你知道它是否具有免疫、抗性或易傷。若有，你也知道具體有哪些。
     - level: 3
       name: "狩獵目標 Hunter's Prey"
       nameEn: "Hunter's Prey"
@@ -108,11 +117,11 @@ srd:
 
         _Horde Breaker._ Once on each of your turns when you make an attack with a weapon, you can make another attack with the same weapon against a different creature that is within 5 feet of the original target, that is within the weapon's range, and that you haven't attacked this turn.
       text: |
-        你從下列特性選項中自選一項獲得。每當你完成短休或長休，可以把所選的選項換成另一個。
+        你獲得下列自選的一項特性。每次完成短休或長休，你都可以改選另一項。
 
-        _斬殺者 Colossus Slayer。_ 你的頑強，連最堅韌的敵人也能拖垮。你用武器命中一個生物時，如果目標的生命值不是全滿，這把武器對它額外造成 1d8 傷害。這個額外傷害每回合只能造成一次。
+        _斬殺者 Colossus Slayer。_ 憑著過人的毅力，你連最頑強的敵人也能拖垮。當你用武器命中一個生物時，若目標的生命值未滿，這把武器便對它額外造成 1d8 傷害。每回合只能造成一次這項額外傷害。
 
-        _破陣者 Horde Breaker。_ 你在自己的每個回合中有一次機會：用武器進行一次攻擊時，可以用同一把武器對另一個生物再進行一次攻擊。這個生物必須在原目標 5 呎內、在這把武器的射程內，而且是你這個回合還沒攻擊過的。
+        _破陣者 Horde Breaker。_ 你在自己的回合用武器攻擊時，可以用同一把武器再攻擊另一個生物，每回合限一次。該生物必須在原目標 5 呎內，也在該武器的攻擊範圍內，且你本回合尚未攻擊過它。
     - level: 7
       name: "防守戰術 Defensive Tactics"
       nameEn: "Defensive Tactics"
@@ -123,7 +132,7 @@ srd:
 
         _Multiattack Defense._ When a creature hits you with an attack roll, that creature has Disadvantage on all other attack rolls against you this turn.
       text: |
-        你從下列特性選項中自選一項獲得。每當你完成短休或長休，可以把所選的選項換成另一個。
+        你獲得下列自選的一項特性。每次完成短休或長休，你都可以改選另一項。
 
         _衝出重圍 Escape the Horde。_ 針對你的藉機攻擊具有劣勢。
 
@@ -134,11 +143,11 @@ srd:
       textEn: |
         Once per turn when you deal damage to a creature marked by your _Hunter's Mark_, you can also deal that spell's extra damage to a different creature that you can see within 30 feet of the first creature.
       text: |
-        每回合一次，你對一個被你的_獵人印記_標記的生物造成傷害時，也可以對另一個生物造成這個法術的額外傷害；這個生物必須是你看得見的，而且在第一個生物 30 呎內。
+        每回合一次，當你對自己以_獵人印記_標記的生物造成傷害時，也可以對另一個生物造成該法術的額外傷害。你必須看得見這個生物，且它須在被標記的生物 30 呎內。
     - level: 15
       name: "卓越狩獵防禦 Superior Hunter's Defense"
       nameEn: "Superior Hunter's Defense"
       textEn: |
         When you take damage, you can take a Reaction to give yourself Resistance to that damage and any other damage of the same type until the end of the current turn.
       text: |
-        你受到傷害時，可以用反應動作，讓自己對這次傷害以及同類型的任何其他傷害具有抗性，直到當前回合結束為止。
+        你受到傷害時，可以用反應讓自己對這次傷害及其他同類型傷害具有抗性，直到當前回合結束。
