@@ -225,7 +225,7 @@ document.addEventListener("change", (e) => {
       || target.id === "druid-land"
       || target.dataset.classCantripKey || target.classList.contains("circle-checkbox")
       || target.dataset.skillRank || target.id.startsWith("feat-choice-")
-      || target.closest("#classFeatures, .class-features-extra, #metamagicOptions, #eldritch-invocations-output, #feats-area, .language-card, #tool-proficiency-list")) {
+      || target.closest("#classFeatures, .class-features-extra, .class-option-panel, #metamagicOptions, #eldritch-invocations-output, #feats-area, .language-card, #tool-proficiency-list")) {
     updateClassFeatureChoiceReminder();
   }
 });

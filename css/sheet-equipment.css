@@ -823,6 +823,36 @@
   display: none;
 }
 
+/* 有自己頁籤的職業選項（內容檔的 optionTab）：頁籤裡的次數與提醒，以及能力段落的前往按鈕。 */
+.class-option-panel__facts {
+  margin: 0.6rem 0;
+}
+
+.class-option-panel__facts > p {
+  margin: 0.25rem 0;
+}
+
+.class-option-panel__facts:empty {
+  display: none;
+}
+
+.class-option-tab-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+}
+
+.class-option-tab-link > span:empty {
+  display: none;
+}
+
+.class-option-tab-link > button {
+  width: auto;
+  min-height: 44px;
+  padding-inline: 0.8rem;
+}
+
 /* 譯文／原文顯示時隱藏網站版的輸出區（只限仍在頁籤內時；補齊職業選項視窗借走 #classFeatures 時照常顯示）。 */
 .character-feature-panel[data-content-version] > .output:not(.class-srd-output) {
   display: none;
@@ -830,11 +860,11 @@
 
 /* 附錄頁籤（超魔、魔祈）的 譯文／原文：只顯示說明文字，勾選摘要與選項卡片留在網站版。
    整個區塊被「補齊職業選項」視窗借走時不套用，標題列與 SRD 區也不跟著顯示。 */
-.character-features > .character-feature-panel[data-content-version] > :is(.selection-summary, .feature-choice-disclosure) {
+.character-features > .character-feature-panel[data-content-version] > :is(.selection-summary, .class-option-panel__facts, .feature-choice-disclosure) {
   display: none;
 }
 
-#class-feature-choices-modal :is(#metamagic-options-section, #eldritch-invocations-section) > :is(.character-feature-title, .class-srd-output) {
+#class-feature-choices-modal :is(.class-option-panel, #metamagic-options-section, #eldritch-invocations-section) > :is(.character-feature-title, .class-srd-output) {
   display: none;
 }
 

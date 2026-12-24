@@ -452,6 +452,7 @@ function syncClassOptionCount(group) {
   const limit = window.getClassOptionLimit(group, getClassFeatureClassLevel(group.className));
   const checked = controls.filter(input => input.checked);
   const list = controls[0].closest(".druid-mission-options, ul");
+  const panel = controls[0].closest(CLASS_OPTION_PANEL_SELECTOR);
   if (list) {
     let lead = list.previousElementSibling;
     if (!lead?.classList.contains("user-subclass-options__lead")) {
@@ -471,6 +472,7 @@ function syncClassOptionCount(group) {
       className: "user-subclass-option__tag", textContent: "超過數量・不生效"
     }));
   });
+  if (panel) syncClassOptionPanel(panel);
 }
 
 let characterChoiceWarningsHidden = false;
@@ -631,6 +633,7 @@ function syncAdvancedClassFeatureControls() {
   groups.filter(group => !group.exclusive).forEach(syncClassOptionCount);
   const output = document.getElementById("classFeatures");
   if (output) setupAutoSave(output);
+  document.querySelectorAll(CLASS_OPTION_PANEL_SELECTOR).forEach(panel => setupAutoSave(panel));
   syncClassFeatureAttackNotes();
 }
 
@@ -1268,6 +1271,119 @@ function removeCharacterFeatureExtraTabs(kind, keys) {
   });
 }
 
+// ── 有自己頁籤的職業選項（內容檔的 optionTab）──
+// 建置把選項清單放在能力段落的 [data-class-options]。角色擁有這項能力時，清單搬到自己頁籤的面板，段落改列已選名稱與前往的按鈕。
+// 只是預覽別的子職時沒有頁籤，清單留在段落裡供閱讀。勾選框的 ID、存檔欄位與兼職標記都照原本的。
+const CLASS_OPTION_PANEL_SELECTOR = ".class-option-panel";
+
+function getClassOptionTabFeature(classId, featureId) {
+  const rules = window.getClassRules?.(classId);
+  return [rules, ...(rules?.subclasses || [])].flatMap(owner => owner?.features || []).find(feature => feature.id === featureId && feature.optionTab) || null;
+}
+
+const getClassOptionTabKey = featureId => `options-${featureId}`;
+const getClassOptionPanel = featureId => document.getElementById(`character-features-panel-${getClassOptionTabKey(featureId)}`);
+
+function getClassOptionPanels(classId) {
+  return Array.from(document.querySelectorAll(CLASS_OPTION_PANEL_SELECTOR)).filter(panel => panel.dataset.featureClass === classId);
+}
+
+// 重畫職業內容前先拿掉面板裡的舊清單，不和剛畫好的同 ID 勾選框並存。
+function detachClassOptionLists(panels) {
+  panels.forEach(panel => panel.querySelector("[data-class-options]")?.remove());
+}
+
+function createClassOptionTabLink(feature) {
+  const link = document.createElement("p");
+  link.className = "class-option-tab-link";
+  link.dataset.classOptionLink = feature.id;
+  const button = document.createElement("button");
+  button.type = "button";
+  button.dataset.openFeatureTab = getClassOptionTabKey(feature.id);
+  button.textContent = `前往「${feature.optionTab.label}」`;
+  button.setAttribute("aria-label", `前往${feature.choiceName || feature.name}頁籤`);
+  link.append(Object.assign(document.createElement("span"), { textContent: getClassOptionPanel(feature.id)?.dataset.selection || "" }), button);
+  return link;
+}
+
+function buildClassOptionPanel(panel, feature) {
+  const name = feature.choiceName || feature.name;
+  panel.classList.add("class-option-panel");
+  panel.dataset.classOptionFeature = feature.id;
+  const add = (tag, className) => panel.appendChild(Object.assign(document.createElement(tag), { className }));
+  if (readingCharacterRules) add("div", "output class-option-panel__list");
+  else {
+    add("div", "selection-summary class-option-panel__summary").setAttribute("aria-live", "polite");
+    add("div", "class-option-panel__facts");
+    const disclosure = add("details", "feature-choice-disclosure option-library__disclosure");
+    disclosure.open = true;
+    const summary = Object.assign(document.createElement("summary"), { textContent: `${name}選項` });
+    summary.tabIndex = 0;
+    summary.appendChild(Object.assign(document.createElement("span"), { className: "feature-choice-count option-library__count" }));
+    disclosure.append(summary, Object.assign(document.createElement("div"), { className: "class-option-panel__list" }));
+  }
+  const reference = add("div", "output class-srd-output");
+  reference.id = `${panel.id}-srd`;
+  reference.hidden = true;
+}
+
+function mountClassOptionLists(container, classId) {
+  container.querySelectorAll("[data-class-options]").forEach(list => {
+    const feature = getClassOptionTabFeature(classId, list.dataset.classOptions);
+    if (!feature) return;
+    list.replaceWith(createClassOptionTabLink(feature));
+    const panel = syncCharacterFeatureExtraTab({
+      key: getClassOptionTabKey(feature.id), label: feature.optionTab.label, name: feature.choiceName || feature.name, order: -1, classId, classTitle: true
+    }, "option", item => buildClassOptionPanel(item, feature));
+    panel.querySelector(".class-option-panel__list").replaceChildren(list);
+  });
+}
+
+// 已選摘要、次數、骰子與提醒，以及能力段落裡的已選名稱。生效的是清單順序在數量內的那幾項。
+function syncClassOptionPanel(panel) {
+  const classId = panel.dataset.featureClass;
+  const feature = getClassOptionTabFeature(classId, panel.dataset.classOptionFeature);
+  if (!feature || readingCharacterRules) return;
+  const level = getClassFeatureClassLevel(classId);
+  const limit = window.getClassOptionLimit(feature, level);
+  const checked = feature.options.filter(option => panel.querySelector(`#${CSS.escape(option.id)}`)?.checked);
+  const over = checked.slice(limit);
+  const names = checked.slice(0, limit).map(option => option.name).join("、");
+  const summary = panel.querySelector(".class-option-panel__summary");
+  if (names) summary.replaceChildren(Object.assign(document.createElement("strong"), { textContent: "已選：" }), names);
+  else summary.textContent = `尚未勾選${feature.choiceName || feature.name}`;
+  const count = panel.querySelector(".option-library__count");
+  count.textContent = `已選 ${checked.length}／${limit}`;
+  count.classList.toggle("option-library__count--over", over.length > 0);
+  const facts = panel.querySelector(".class-option-panel__facts");
+  facts.replaceChildren();
+  const classEntries = window.getCharacterClassEntries?.() || [];
+  const resource = feature.resource && window.getCharacterResourceSpecs?.({
+    className: classId, classEntries, level: window.getCharacterTotalLevel?.() || level
+  }).find(item => item.key === feature.resource.key);
+  if (resource) {
+    const die = Object.entries(feature.optionTab.die?.byLevel || {}).filter(([from]) => Number(from) <= level).pop()?.[1];
+    const line = Object.assign(document.createElement("p"), { className: "option-library__resource" });
+    line.append(Object.assign(document.createElement("strong"), { textContent: resource.label }), `${resource.maximum}${die ? ` × ${die}` : " 次"}，${resource.recoveryNote}`);
+    facts.appendChild(line);
+  }
+  const reminder = window.ActionPanel?.getClassOverviewDescription?.(classId, feature.id, "overview");
+  if (reminder) facts.appendChild(Object.assign(document.createElement("p"), { textContent: reminder }));
+  if (over.length) facts.appendChild(Object.assign(document.createElement("p"), {
+    className: "option-library__warning",
+    textContent: `⚠ 目前可選 ${limit} 項，但已勾選 ${checked.length} 項。依清單順序，${over.map(option => `「${option.name}」`).join("")}不會生效，請取消其中 ${over.length} 項。`
+  }));
+  panel.dataset.selection = `已選 ${checked.length}／${limit}${names ? `：${names}` : ""}`;
+  document.querySelectorAll(`[data-class-option-link="${CSS.escape(feature.id)}"] > span`).forEach(text => { text.textContent = panel.dataset.selection; });
+}
+
+// 清單已不在的面板連同頁籤移除（換職業、換子職、降級），其他的更新數值。
+function syncClassOptionTabs() {
+  const panels = Array.from(document.querySelectorAll(CLASS_OPTION_PANEL_SELECTOR)).filter(panel => panel.querySelector("[data-class-options]"));
+  removeCharacterFeatureExtraTabs("option", panels.map(panel => panel.dataset.featurePanel));
+  panels.forEach(syncClassOptionPanel);
+}
+
 // 選項庫（21.37，user-content.js）：掛職業、掛子職的庫各一個頁籤，掛種族的接在種族頁特質後面（sheet-features.js 的 updateRaceFeature），
 // 掛專長的在數值頁的專長方框（feat-ui.js）。只有角色符合掛的位置時才出現；內容由 UserContent.renderOptionLibraryBlock() 畫。
 function syncOptionLibraryTabs() {
@@ -1746,6 +1862,11 @@ function getClassViewFeatureSections(ctx, from, to) {
   });
   const content = toClassViewText(panel.outerHTML);
   decorateClassFeatureText(content, ctx.classId);
+  // 已經有自己頁籤的選項，譯文與原文的段落也只留前往的按鈕。
+  if (!readingCharacterRules) content.querySelectorAll("[data-class-options]").forEach(list => {
+    const feature = getClassOptionTabFeature(ctx.classId, list.dataset.classOptions);
+    if (feature && getClassOptionPanel(feature.id)) list.replaceWith(createClassOptionTabLink(feature));
+  });
   if (from > 0) {
     const divider = document.createElement("p");
     divider.className = "class-view-divider";
@@ -2162,7 +2283,8 @@ function applyMulticlassFeatureOptions(classId) {
   const values = window.getCharacterMulticlassOptions?.(classId)?.values || {};
   const container = getMulticlassFeatureContainer(classId);
   if (!container) return;
-  const controls = Array.from(container.querySelectorAll("[data-multiclass-option]")).filter(control => control.matches("input, select"));
+  const controls = [container, ...getClassOptionPanels(classId)].flatMap(root => Array.from(root.querySelectorAll("[data-multiclass-option]")))
+    .filter(control => control.matches("input, select"));
   // 先勾選框，再依勾選出現的下拉（戰鬥風格的專長、額外戲法）。
   controls.filter(control => control.type === "checkbox").forEach(control => { control.checked = values[control.id] === true; });
   controls.filter(control => control.tagName === "SELECT").forEach(select => setMulticlassSelectValue(select, typeof values[select.id] === "string" ? values[select.id] : ""));
@@ -2212,6 +2334,7 @@ function renderMulticlassFeatureContainer(entry, container) {
   // 自創子職的段落與玩家選；找不到的自創子職寫一句說明（照這個職業存的子職原值）。
   window.UserContent?.decorateSubclassFeatures?.(container, { classId: entry.classId, level: entry.level, subclassId: entry.rawSubclassId || "" });
   container.querySelectorAll("input[id], select[id], textarea[id]").forEach(control => markMulticlassOptionControl(control, entry.classId));
+  mountClassOptionLists(container, entry.classId);
 }
 
 /** 依目前的兼職重畫各職業的容器並套回 options（updateClassFeature 的最後、讀檔的最後都會呼叫，重複呼叫沒關係）。 */
@@ -2220,6 +2343,8 @@ function renderMulticlassFeatureContainers() {
   const anchor = document.getElementById("classViewFeatures");
   const entries = getMulticlassFeatureEntries();
   const wanted = new Set(entries.map(entry => entry.classId));
+  const starting = getStartingClassValue();
+  detachClassOptionLists(Array.from(document.querySelectorAll(CLASS_OPTION_PANEL_SELECTOR)).filter(item => item.dataset.featureClass !== starting));
   document.querySelectorAll(".class-features-extra, .class-features-extra-high").forEach(node => {
     if (!wanted.has(node.dataset.classFeaturesClass)) node.remove();
   });
@@ -2251,6 +2376,9 @@ function renderMulticlassFeatureContainers() {
     window.updateWeaponMasteryBadges?.();
   }
   applyMulticlassAppendixOptions();
+  syncClassOptionTabs();
+  layoutCharacterFeatureTabs();
+  if (!document.querySelector('.character-features-tabs [aria-selected="true"]')) selectCharacterFeatureTab("class");
 }
 window.renderMulticlassFeatureContainers = renderMulticlassFeatureContainers;
 
@@ -3226,6 +3354,10 @@ function syncReferenceAppendices(rules) {
     output.replaceChildren(toClassViewText(highlightSpellNamesInClassFeature(section?.outerHTML || "")));
     decorateClassFeatureText(output, rules.id);
   }
+  // 查閱的子職有獨立頁籤的選項時，清單也從能力段落搬過去。
+  detachClassOptionLists(Array.from(document.querySelectorAll(CLASS_OPTION_PANEL_SELECTOR)));
+  if (rules) mountClassOptionLists(document.getElementById("classViewFeatures"), rules.id);
+  syncClassOptionTabs();
   layoutCharacterFeatureTabs();
 }
 
@@ -3237,6 +3369,7 @@ function syncCharacterFeatureTabs() {
     // 未達可選等級時仍顯示頁籤供查閱，勾選框由各自的可用性同步停用。
     nav.querySelector('[data-feature-tab="metamagic"]').hidden = !window.hasCharacterClass?.("sorcerer");
     nav.querySelector('[data-feature-tab="invocations"]').hidden = !window.hasCharacterClass?.("warlock");
+    syncClassOptionTabs();
     syncOptionLibraryTabs();
   }
   layoutCharacterFeatureTabs();
@@ -3384,6 +3517,12 @@ function bindCharacterFeatureDialog() {
 }
 
 function bindCharacterFeatureReader() {
+  document.getElementById("character-features").addEventListener("click", event => {
+    const button = event.target.closest("[data-open-feature-tab]");
+    if (!button) return;
+    showCharacterFeatureTab(button.dataset.openFeatureTab);
+    document.querySelector('.character-features-tabs [aria-selected="true"]')?.focus({ preventScroll: true });
+  });
   const nav = document.querySelector(".character-features-nav");
   nav.addEventListener("click", event => {
     const button = event.target.closest(".character-features-tabs [data-feature-tab]");
@@ -3441,11 +3580,11 @@ function getMissingClassFeatureChoiceSections(classId = getStartingClassValue())
     let control = document.querySelector(issue.choiceSelector || issue.focusSelector || issue.selector);
     const featRow = control?.closest("#feats-area [data-feat-source]");
     if (featRow) control = document.getElementById(getFeatChoiceId(featRow.dataset.sourceKey));
-    let section = control?.closest(`:is(${CLASS_FEATURE_CONTAINER_SELECTOR}) section[data-feature-level], #metamagic-options-section, #eldritch-invocations-section, #druid-land-control`);
+    let section = control?.closest(`:is(${CLASS_FEATURE_CONTAINER_SELECTOR}) section[data-feature-level], ${CLASS_OPTION_PANEL_SELECTOR}, #metamagic-options-section, #eldritch-invocations-section, #druid-land-control`);
     // 地貌選單留在數值頁，提示改列出等級 3 大地結社法術區段並在其中連動選擇（只有起始職業的地貌）。
     if (section?.id === "druid-land-control") section = classId === getStartingClassValue() ? document.querySelector(DRUID_LAND_FEATURE_SECTION) || section : null;
     if (!section) return;
-    if (section.id === "druid-land-control" || (section.matches("section[data-feature-level]") ? container?.contains(section) : appendixIds.includes(section.id))) missingSections.add(section);
+    if (section.id === "druid-land-control" || (section.matches(CLASS_OPTION_PANEL_SELECTOR) ? section.dataset.featureClass === classId : section.matches("section[data-feature-level]") ? container?.contains(section) : appendixIds.includes(section.id))) missingSections.add(section);
   });
   return missingSections;
 }
@@ -3756,6 +3895,16 @@ const CLASS_CONTENT_VERSION_PANELS = Object.freeze([
   Object.freeze({ panel: "metamagic", srdId: "metamagicSrd", appendix: true }),
   Object.freeze({ panel: "invocations", srdId: "invocationsSrd", appendix: true })
 ]);
+// 有獨立頁籤的職業選項跟著角色增減，對照文字是該能力的 options（privateFeatureReferences）。
+function getClassContentVersionPanels() {
+  return [...CLASS_CONTENT_VERSION_PANELS, ...Array.from(document.querySelectorAll(CLASS_OPTION_PANEL_SELECTOR), panel => ({
+    panel: panel.dataset.featurePanel, srdId: `${panel.id}-srd`, optionOwner: panel.dataset.featureClass, optionFeature: panel.dataset.classOptionFeature
+  }))];
+}
+
+function getClassOptionReference(classId, featureId) {
+  return (typeof privateFeatureReferences !== "undefined" && privateFeatureReferences[classId]?.[featureId]?.options) || null;
+}
 let classContentVersion = "site";
 let classContentVersionClass = "";
 let classSrdRenderToken = 0;
@@ -3839,13 +3988,14 @@ function syncClassContentVersion() {
   const ctx = getClassReadingContext();
   if (ctx.classId !== classContentVersionClass) classContentVersion = "site";
   classContentVersionClass = ctx.classId;
-  CLASS_CONTENT_VERSION_PANELS.forEach(({ panel, srdId, appendix }) => {
+  getClassContentVersionPanels().forEach(({ panel, srdId, appendix, optionOwner, optionFeature }) => {
     const output = document.getElementById(srdId);
     const container = output?.closest(".character-feature-panel");
     const title = container?.querySelector(':scope > [data-feature-title="class"]');
     if (!title) return;
     const owner = appendix ? getCharacterAppendixOwner(panel) || getStartingClassValue() : ctx.classId;
     const versions = title.hidden ? [] : panel === "class" ? getClassReferenceVersions(ctx)
+      : optionFeature ? ["srd", "en"].filter(version => getClassOptionReference(optionOwner, optionFeature)?.[version === "en" ? "referenceEn" : "reference"])
       : hasClassSrdText(owner) ? ["srd", "en"] : [];
     let tabs = title.querySelector(".class-version-switch");
     if (tabs?.dataset.versions !== versions.join(" ")) {
@@ -3917,6 +4067,12 @@ function renderPrivateClassReference(ctx, sub) {
     const title = intro ? ctx.rules.subclasses.find(item => item.id === ctx.subclassId)?.name : heading?.firstChild?.textContent;
     const text = document.createDocumentFragment();
     if (appendClassReference(text, reference, key, title, intro ? null : heading)) {
+      // 選項清單的對照文字：有自己頁籤時只留前往的按鈕，否則接在這項能力後面。
+      if (!intro && reference.options) {
+        const feature = getClassOptionTabFeature(ctx.classId, section.dataset.viewFeatureId);
+        if (feature && getClassOptionPanel(feature.id)) text.append(createClassOptionTabLink(feature));
+        else appendClassReference(text, reference.options, key);
+      }
       section.replaceChildren(...(heading ? [heading] : []), text);
     } else if (anyReference || section === sections[0]) {
       const note = document.createElement("p");
@@ -3943,9 +4099,9 @@ function combineClassReference(ctx, srd) {
 async function renderClassSrdView(anchor) {
   const token = ++classSrdRenderToken;
   const ctx = getClassReadingContext();
-  const containers = CLASS_CONTENT_VERSION_PANELS.map(({ panel, srdId, appendix }) => ({
-    panel, element: document.getElementById(srdId),
-    owner: appendix ? getCharacterAppendixOwner(panel) || getStartingClassValue() : ctx.classId
+  const containers = getClassContentVersionPanels().map(({ panel, srdId, appendix, optionOwner, optionFeature }) => ({
+    panel, element: document.getElementById(srdId), optionFeature,
+    owner: optionOwner || (appendix ? getCharacterAppendixOwner(panel) || getStartingClassValue() : ctx.classId)
   })).filter(({ element }) => element && !element.hidden);
   if (!containers.length) {
     restoreClassReadingAnchor(anchor);
@@ -3961,7 +4117,12 @@ async function renderClassSrdView(anchor) {
   const english = classContentVersion === "en";
   const data = english ? globalThis.classSrdTextEn : globalThis.classSrdText;
   const templates = new Map();
-  containers.forEach(({ panel, owner, element }) => {
+  containers.forEach(({ panel, owner, element, optionFeature }) => {
+    if (optionFeature) {
+      element.replaceChildren();
+      appendClassReference(element, getClassOptionReference(owner, optionFeature), english ? "referenceEn" : "reference");
+      return;
+    }
     if (!templates.has(owner) && hasClassSrdText(owner) && data && Object.hasOwn(data, owner)) {
       const template = document.createElement("template");
       const same = owner === ctx.classId;
@@ -4075,10 +4236,13 @@ function updateClassFeature() {
   const metamagicSummary = document.getElementById("metamagic-summary");
   captureBardMagicalDiscoverySelectionFromControls();
   characterFeatureLevelNavPinned = null;
-  const preservedControlStates = new Map([output, creationOutput].flatMap(container => Array.from(container.querySelectorAll("input[id], select[id]"))).map(control => [
-    control.id,
-    control.type === "checkbox" ? control.checked : control.value
-  ]));
+  const optionPanels = Array.from(document.querySelectorAll(CLASS_OPTION_PANEL_SELECTOR));
+  const preservedControlStates = new Map([output, creationOutput, ...optionPanels]
+    .flatMap(container => Array.from(container.querySelectorAll("input[id]:not([data-multiclass-option]), select[id]:not([data-multiclass-option])"))).map(control => [
+      control.id,
+      control.type === "checkbox" ? control.checked : control.value
+    ]));
+  detachClassOptionLists(optionPanels);
 
   if (!selectedClass || !classFeatures[selectedClass]) {
     output.innerHTML = "請先選擇職業";
@@ -4101,6 +4265,7 @@ function updateClassFeature() {
   const visibleHtml = getClassFeatureHtmlBeforeLevel(raw, level && !isNaN(level) ? parseInt(level) + 1 : Infinity, window.getSelectedSubclassId?.(selectedClass) || "", selectedClass);
   renderClassFeaturePanels(highlightSpellNamesInClassFeature(visibleHtml), output, creationOutput);
   decorateClassFeatureText(output, selectedClass);
+  mountClassOptionLists(output, selectedClass);
 
   renderBardMagicalDiscoveryControls();
   renderClassFeatChoices(selectedClass);
@@ -4351,7 +4516,7 @@ window.addEventListener("spellmanagementchange", syncLevelUpCantripChoice);
 // 換回時靜默還原。畫面與角色資料仍只含目前職業；還原、匯入、快速創角與分享模式不讀寫記憶。
 let classOptionOwner = { className: "", level: 0 };
 let classOptionTransition = null;
-const CLASS_OPTION_FEATURE_CONTROLS = "#classFeatures input[id], #classFeatures select[id], #classCreationInfo input[id], #classCreationInfo select[id]";
+const CLASS_OPTION_FEATURE_CONTROLS = "#classFeatures input[id], #classFeatures select[id], #classCreationInfo input[id], #classCreationInfo select[id], .class-option-panel input[id]";
 
 function getCurrentClassOptionOwner() {
   return {

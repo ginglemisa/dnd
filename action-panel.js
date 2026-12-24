@@ -1057,7 +1057,7 @@ function getModeOptions(mode) {
     const target = event.target;
     if (!target?.matches) return;
     if (target.matches("#class, #race, #level, #str, #dex, #con, #int, #wis, #cha")
-      || target.closest("#classFeatures, #raceFeatures, #feats-area, #eldritch-invocations-output, #metamagicOptions")) {
+      || target.closest("#classFeatures, .class-option-panel, #raceFeatures, #feats-area, #eldritch-invocations-output, #metamagicOptions")) {
       scheduleDynamicRefresh();
     }
   }

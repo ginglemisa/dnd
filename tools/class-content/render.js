@@ -192,12 +192,18 @@ function renderOptions(feature, context, where) {
     if (option.actions && !suffix) throw new ContentError(`${at}：有 actions 的選項 ID 須以「${feature.id}-」開頭`);
     if (option.actions) addBlock(context, blockId, text);
     addHintSummaries(option, blockId, context, at);
+    if (feature.optionTab && !view) {
+      return `<article class="feature-choice-card option-library-card"><label class="feature-choice-card__heading"><input type="checkbox" id="${option.id}" data-character-field>`
+        + `<strong>${escapeHtml(option.name)}</strong></label><div class="feature-choice-card__body"><p>${text}</p></div></article>`;
+    }
     const body = `${label}${separator}${text}`;
     const inner = cards ? `<div class="druid-mission-option__heading">${body}</div>${details}` : body;
     if (inTabletop && !option.actions) addBlock(context, blockId, inner);
     if (!inTabletop && !option.actions && (option.hint || option.hints)) addBlock(context, blockId, text + details);
     return cards ? `<div class="druid-mission-option">${inner}</div>` : `<li>${inner}</li>`;
   }).join("");
+  // 有自己頁籤的選項：角色擁有這項能力時由網站搬到頁籤的面板（class-features-ui.js 的 mountClassOptionLists），其他時候留在段落裡供查閱。
+  if (feature.optionTab && !view) return `<div class="option-library__options class-option-list" data-class-options="${feature.id}">${items}</div>`;
   return cards ? `<div class="druid-mission-options">${items}</div>` : `<ul class="class-rule-list">${items}</ul>`;
 }
 

@@ -634,6 +634,7 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
         }
       }
       if ((feature.changeOn || feature.choiceGroup || feature.optionStyle) && !feature.options) errors.push(`${where}：changeOn／choiceGroup／optionStyle 只用於有 options 的能力`);
+      if (feature.optionTab && (!feature.choose?.byLevel || feature.optionStyle)) errors.push(`${where}：optionTab 只用於 choose.byLevel 的複選，且不可另寫 optionStyle`);
       if (feature.choiceName && !feature.options && !feature.select) errors.push(`${where}：choiceName 只用於有 options 或 select 的能力`);
       if (feature.changeOn && feature.choiceGroup) errors.push(`${where}：changeOn 已自動標記選擇組，不必再寫 choiceGroup`);
       if (feature.restRoll) {

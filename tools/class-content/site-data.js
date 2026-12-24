@@ -215,12 +215,15 @@ function renderPrivateData(classes) {
     for (const owner of [def, ...def.subclasses]) {
       if (owner.pack !== "private") continue;
       for (const feature of owner.features) {
-        const { reference, referenceEn } = feature;
+        const { reference, referenceEn, optionTab } = feature;
+        // 選項清單的對照文字另放，跟著清單顯示在自己的頁籤或能力段落。
+        const options = optionTab?.reference || optionTab?.referenceEn
+          ? { reference: optionTab.reference, referenceEn: optionTab.referenceEn } : undefined;
         const intro = feature === owner.features[0] && (owner.reference || owner.referenceEn)
           ? { reference: owner.reference, referenceEn: owner.referenceEn } : undefined;
-        if (!reference && !referenceEn && !intro) continue;
+        if (!reference && !referenceEn && !intro && !options) continue;
         references[id] ??= {};
-        references[id][feature.id] = { level: feature.level, subclassId: owner === def ? "" : owner.id, reference, referenceEn, intro };
+        references[id][feature.id] = { level: feature.level, subclassId: owner === def ? "" : owner.id, reference, referenceEn, intro, options };
       }
     }
   }

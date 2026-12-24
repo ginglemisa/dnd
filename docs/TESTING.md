@@ -49,7 +49,7 @@ npm test -- validate-spellbook.js validate-workspace.js
 
 ## 容易漏掉的案例
 
-- 職業特性的版本切換用 `node validate-ui.js --class-reader-only`，涵蓋等級跳轉、子職預覽與選用、分享唯讀、附錄和缺少部分譯文的情境。以公開建置搭配虛構私人資料執行。自創子職的選項預覽另跑 `node validate-ui.js --subclass-only`。
+- 職業特性的版本切換用 `node validate-ui.js --class-reader-only`，涵蓋等級跳轉、兩排頁籤、有獨立頁籤的選項、子職預覽與選用、分享唯讀、附錄和缺少部分譯文的情境。以公開建置搭配虛構私人資料執行。自創子職的選項預覽另跑 `node validate-ui.js --subclass-only`。
 - 快速創角沿用 [草稿工具](../tools/regression-quick-build.js)，讓正式還原流程計算選項，勿攔截網站取得私有函式。測取消或失敗時只準備草稿。核對提交前未報成功、失敗後角色與物品仍在、舊資料讀取失敗可重試。
 - 跑團施法的來源與選擇可在 VM 核對。涉及還原、視窗或擲骰歷史時用[瀏覽器案例](../tools/regression-casting-browser.js)，確認選擇後資源改變不會改扣另一格。
 - 房規格式與拒絕匯入用[既有作品的 VM](../tools/regression-user-validation.js)，同查回傳值、掛載與儲存結果。跨角色使用走[實際工作區](../tools/regression-user-application.js)。作品暫缺時分別驗證生效結果與原引用，補回後再驗效果。

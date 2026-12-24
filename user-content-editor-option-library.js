@@ -41,6 +41,11 @@ const createUserEditorOptionLibrary = ({
 
   // 角色能力視窗現有的頁籤與等級列名稱（簡稱不能重複）。
   const RESERVED_LIBRARY_TAB_NAMES = Object.freeze(["職業", "特性", "魔祈", "超魔", "背景", "種族", "子職"]);
+  // 職業選項的頁籤名稱來自內容檔。舊作品已用的簡稱照樣可以存。
+  const classOptionTabNames = () => libraryClassIds().flatMap(id => {
+    const rules = globalScope.getClassRules?.(id);
+    return [rules, ...(rules?.subclasses || [])].flatMap(owner => owner?.features || []).map(feature => feature.optionTab?.label).filter(Boolean);
+  });
   const libraryPickCount = library => (session.libraryPicks[library.id] || []).length;
 
   function optionLibraryWriteFailureMessage(result) {
@@ -951,7 +956,8 @@ const createUserEditorOptionLibrary = ({
       }
       const shortName = stripControls(fields.shortName.value).trim();
       if (!shortName) flag("請填寫簡稱（1～2 字）。", fields.shortName, !fields.shortName.value.length, "簡稱");
-      else if (RESERVED_LIBRARY_TAB_NAMES.includes(shortName) || (session.state.optionLibraries || []).some(other => other.id !== libraryKey && other.shortName === shortName)) {
+      else if (RESERVED_LIBRARY_TAB_NAMES.includes(shortName) || (shortName !== existing?.shortName && classOptionTabNames().includes(shortName))
+        || (session.state.optionLibraries || []).some(other => other.id !== libraryKey && other.shortName === shortName)) {
         flag(`簡稱「${shortName}」與現有頁籤重複，請換一個。`, fields.shortName, false, "簡稱和現有頁籤重複");
       }
       const intro = stripControls(fields.intro.value.replace(/\r\n?/gu, "\n")).trim();

@@ -14897,6 +14897,133 @@ async function verifyCharacterFeatureTabRows(browser, url) {
   console.log("Character feature tabs: one extra tab stays inline, two or more use the second row, keyboard order follows the screen.");
 }
 
+// 內容檔 optionTab：選項清單搬到自己的頁籤，勾選、數量、存檔、兼職、職業記憶、補齊視窗與查閱文字都照原本的資料。用虛構子職。
+function createClassOptionTabFixture() {
+  const { loadContent } = require("./tools/class-content/load");
+  const { renderPrivateData } = require("./tools/class-content/site-data");
+  const { classes } = loadContent({ packs: ["srd"] });
+  classes.get("fighter").subclasses.push({ id: "test", class: "fighter", name: "測試流派", shortName: "測試", pack: "private", file: "test", features: [{
+    id: "fighter-test-forms", level: 3, name: "測試架式", choiceName: "招式", choose: { byLevel: { 3: 2, 7: 3 } },
+    resource: { key: "fighter-test-dice", label: "招式骰", uses: { byLevel: { 3: 4, 7: 5 } }, recover: { short: "all", long: "all" } },
+    summary: "每次只用 1 招。DC {strengthSaveDc|8 + 熟練加值 + 力量調整值}。", text: "先選 2 招。\n",
+    reference: { body: "等級 3　測試架式\n\n架式譯文。" }, referenceEn: { body: "Level 3: Test Forms\n\nForm text." },
+    optionTab: { label: "招式", die: { byLevel: { 3: "d8", 7: "d10" } }, reference: { body: "清單譯文。" }, referenceEn: { body: "List text." } },
+    options: ["甲", "乙", "丙", "丁"].map((name, index) => ({ id: `fighter-test-forms-${"abcd"[index]}`, name: `${name}式`, text: `${name}的說明。` }))
+  }] });
+  return renderPrivateData(classes);
+}
+
+async function verifyClassOptionTab(browser, url) {
+  const fixture = createClassOptionTabFixture();
+  const page = await newUiPage(browser, { viewport: { width: 375, height: 800 }, reducedMotion: "reduce" });
+  const key = "options-fighter-test-forms", box = letter => page.locator(`#fighter-test-forms-${letter}`);
+  const fighter = { class: "fighter", subclass: "test", level: "3", race: "human", background: "soldier", str: "16", dex: "14", cha: "15" };
+  const picks = (...letters) => Object.fromEntries(letters.map(letter => [`fighter-test-forms-${letter}`, true]));
+  const open = (tab = key, options = {}) => page.evaluate(([tab, options]) => { openCharacterFeatures(tab, null, options); }, [tab, options]);
+  const close = async () => { await page.keyboard.press("Escape"); await page.locator("#character-features-modal").waitFor({ state: "detached" }); };
+  const view = () => page.evaluate(() => {
+    const panel = document.querySelector(".class-option-panel");
+    const text = selector => panel?.querySelector(selector)?.textContent || "";
+    return { summary: text(".class-option-panel__summary"), count: text(".option-library__count"), facts: Array.from(panel?.querySelectorAll(".class-option-panel__facts > p") || [], item => item.textContent),
+      link: document.querySelector("[data-class-option-link] > span")?.textContent || "", ids: document.querySelectorAll('[id^="fighter-test-forms-"]').length };
+  });
+  try {
+    await page.route("**/class-content.private.generated.js*", route => route.fulfill({ contentType: "text/javascript; charset=utf-8", body: fixture }));
+    await disableClassPrompts(page);
+    await gotoWorkspaceSheet(page, url);
+    await page.waitForFunction(() => window.UserContent && window.TabletopMode && window.ActionPanel);
+    await page.evaluate(state => applyStateObject(state), fighter);
+    await open();
+    assert.deepEqual(await view(), { summary: "尚未勾選招式", count: "已選 0／2", facts: ["招式骰4 × d8，短休或長休後全回復。", "每次只用 1 招。DC 13。"], link: "已選 0／2", ids: 4 });
+    await box("a").check();
+    await box("c").check();
+    assert.equal(await box("b").isDisabled(), true, "a full list locks the other options");
+    assert.deepEqual([(await view()).summary, (await view()).link], ["已選：甲式、丙式", "已選 2／2：甲式、丙式"]);
+    // 能力段落的按鈕回到頁籤，焦點落在頁籤上。
+    await page.locator('[data-feature-tab="class"]').click();
+    await page.locator("[data-class-option-link] button:visible").click();
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.featureTab), key);
+    // 譯文與原文各自分在能力段落和頁籤，不重複。
+    await page.locator('.class-option-panel [data-spell-version="srd"]').click();
+    const reference = page.locator(".class-option-panel > .class-srd-output");
+    await reference.getByText("清單譯文。").waitFor();
+    assert.equal(await box("a").isVisible(), false);
+    await page.locator('[data-feature-tab="class"]').click();
+    const section = page.locator('#classFeaturesSrd [data-view-feature-id="fighter-test-forms"]');
+    await section.getByText("架式譯文。").waitFor();
+    assert.equal(await section.getByText("清單譯文。").count(), 0);
+    assert.match(await section.locator("[data-class-option-link]").innerText(), /已選 2／2：甲式、丙式/u);
+    await close();
+    // 換等級、存檔、重新載入都沿用原本的欄位。
+    await page.selectOption("#level", "7");
+    await open();
+    assert.deepEqual([(await view()).count, (await view()).facts[0]], ["已選 2／3", "招式骰5 × d10，短休或長休後全回復。"]);
+    await box("b").check();
+    await close();
+    const saved = () => page.evaluate(() => Object.keys(collectStateObject()).filter(id => id.startsWith("fighter-test-forms-") && collectStateObject()[id] === true).sort());
+    assert.deepEqual(await saved(), Object.keys(picks("a", "b", "c")));
+    await page.evaluate(() => saveAllFields());
+    await reloadAsOwner(page);
+    await page.waitForFunction(() => document.getElementById("alignment")?.dataset.autosaveBound === "true" && document.querySelector(".class-option-panel"));
+    assert.deepEqual(await saved(), Object.keys(picks("a", "b", "c")), "reload restores the picks");
+    // 降級保留全部勾選，超過的標示並說明。
+    await page.selectOption("#level", "3");
+    await open();
+    assert.deepEqual([(await view()).summary, (await view()).count, (await view()).facts[2]],
+      ["已選：甲式、乙式", "已選 3／2", "⚠ 目前可選 2 項，但已勾選 3 項。依清單順序，「丙式」不會生效，請取消其中 1 項。"]);
+    assert.equal(await page.locator(".class-option-panel .user-subclass-option__tag").count(), 1);
+    await close();
+    // 換職業再換回：裝置記憶照樣還原。換掉子職後頁籤消失，預覽時清單留在段落裡。
+    const chooseClass = value => page.evaluate(value => {
+      const select = document.getElementById("class");
+      select.value = value;
+      select.dispatchEvent(Object.assign(new Event("change", { bubbles: true }), { dndCharacterSelectionCommitted: true }));
+    }, value);
+    await chooseClass("wizard");
+    assert.equal(await page.locator(".class-option-panel").count(), 0);
+    await chooseClass("fighter");
+    assert.deepEqual([await saved(), (await view()).ids], [Object.keys(picks("a", "b", "c")), 4], "the device memory restores the picks");
+    await page.selectOption("#subclass", "champion");
+    await open("class");
+    assert.equal(await page.locator(`[data-feature-tab="${key}"]`).count(), 0);
+    await page.locator("#class-abilities-panel .class-view-row__select").selectOption("test");
+    const inline = page.locator('#classViewFeatures [data-view-feature-id="fighter-test-forms"] [data-class-options]');
+    assert.deepEqual([await inline.locator("article").count(), await inline.locator("input").count()], [4, 0], "a preview keeps the list in the feature as text");
+    await close();
+    // 缺項提醒前往頁籤；補齊視窗借走面板，關閉後放回。
+    await page.evaluate(state => applyStateObject(state), { ...fighter, ...picks("b") });
+    await page.locator("#class-feature-choice-reminder .class-feature-choice-link").filter({ hasText: "戰士招式尚未選完（1/2）" }).click();
+    await page.locator(`[data-feature-panel="${key}"]`).waitFor();
+    await close();
+    await page.evaluate(() => openClassFeatureChoicePrompt(getMissingClassFeatureChoiceSections("fighter"), null, "fighter"));
+    await page.locator("#class-feature-choices-modal #fighter-test-forms-d").check();
+    await page.locator("#class-feature-choices-modal .app-dialog__actions").getByRole("button", { name: "關閉", exact: true }).click();
+    assert.deepEqual(await saved(), Object.keys(picks("b", "d")));
+    assert.equal(await page.locator("#character-features > .class-option-panel").count(), 1, "the panel returns to the feature dialog");
+    // 兼職：值存在那個職業的 options，不寫成頂層欄位。
+    const multiclass = letters => ({ enabled: true, classes: [{ classId: "fighter", subclassId: "test", level: 3, options: { values: picks(...letters) } }] });
+    await page.evaluate(state => applyStateObject(state), { ...fighter, class: "sorcerer", subclass: "", level: "5", __multiclass: multiclass(["a"]) });
+    await open();
+    assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll(".character-features-tabs--extra [data-feature-tab]"), button => button.textContent).slice(0, 2)), ["招式", "超魔"]);
+    assert.equal(await page.locator(".class-option-panel .character-feature-title__name").textContent(), "戰士");
+    assert.deepEqual([(await view()).summary, (await view()).ids], ["已選：甲式", 4]);
+    await box("d").check();
+    await close();
+    assert.deepEqual(await page.evaluate(() => {
+      const state = collectStateObject();
+      return [Object.keys(state).filter(id => id.startsWith("fighter-test-forms")), Object.keys(state.__multiclass.classes[0].options.values).sort()];
+    }), [[], Object.keys(picks("a", "d"))]);
+    const state = await page.evaluate(() => collectStateObject());
+    await page.evaluate(state => applyStateObject(state), { class: "wizard", level: "1" });
+    assert.equal(await page.locator(".class-option-panel").count(), 0);
+    await page.evaluate(state => applyStateObject(state), state);
+    assert.equal((await view()).summary, "已選：甲式、丁式", "a saved multiclass character restores the picks");
+  } finally {
+    await page.close();
+  }
+  console.log("Class option tab: own tab, limits, reference text, autosave, class memory, preview, reminders, choice prompt and multiclass storage passed.");
+}
+
 async function verifyOptionLibraries(browser, url) {
   const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
   try {
@@ -20682,6 +20809,7 @@ async function main() {
       await verifySubclassSelection(browser, url);
       await verifyCharacterFeatureLevelNav(browser, url);
       await verifyCharacterFeatureTabRows(browser, url);
+      await verifyClassOptionTab(browser, url);
       await verifyClassSrdVersion(browser, url);
       await verifyClassFeatureTableJumps(browser, url);
       await verifyClassViewRow(browser, url);
@@ -20750,6 +20878,7 @@ async function main() {
       await verifyDruidTerrainTable(browser, url);
       await verifyCharacterFeatureLevelNav(browser, url);
       await verifyCharacterFeatureTabRows(browser, url);
+      await verifyClassOptionTab(browser, url);
       await verifyChoiceReminderHighlights(browser, url);
       await verifyClassFeatureChoicePrompt(browser, url);
       await verifyClassFeatureSupplementalChoices(browser, url);
