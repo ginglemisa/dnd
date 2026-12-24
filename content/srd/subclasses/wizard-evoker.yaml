@@ -17,22 +17,25 @@ features:
     level: 3
     name: 強力戲法
     hint: {panels: [spells], requiresCasting: true}
-    summary: 傷害戲法未命中生物或對方豁免成功時，仍造成一半傷害，不附加其他效果。
+    summary: 傷害戲法未命中生物或對方豁免成功時，仍造成一半傷害，不附加其他效果（施法結果會列出減半值）。
     actions:
       - mode: action
         key: dynamic-action-wizard-curated-potent-cantrip
     text: |
       對生物施放傷害戲法時，即使**攻擊未命中或目標豁免成功**，目標仍受到一半傷害，但不受該戲法的其他效果影響。
+  - level: 5
+    text: |
+      **塑能學者補充：**法師在 5、7、9 級分別首次獲得 3、4、5 環法術位時，各可免費將 1 個塑能學派法師法術加入法術書，須是你有法術位的環階。
   - id: wizard-sculpt-spells
     level: 6
     name: 法術塑形
     hint: {panels: [spells], requiresCasting: true}
-    summary: 施放塑能法術時，可保護最多「法術環階＋1」個受影響且看得見的其他生物。它們自動通過豁免，原本豁免成功會減半的傷害改為 0。
+    summary: 施放塑能法術時，可保護最多「法術環階＋1」個受影響且看得見的其他生物。它們自動通過豁免，原本豁免成功會減半的傷害改為 0。升環時依實際環階計算，戲法可保護 1 個。
     actions:
       - mode: action
         key: dynamic-action-wizard-curated-sculpt-spells
     text: |
-      施放會影響其他可見生物的塑能學派法術時，可從這些生物中選擇最多**「法術環階＋1」名**。
+      施放會影響其他可見生物的塑能學派法術時，可從這些生物中選擇最多**「法術環階＋1」名**。升環施放依實際環階計算，戲法為 1 名。
 
       這些生物對該法術的豁免自動成功，且不承受豁免成功時原本仍會受到的傷害。
   - id: wizard-empowered-evocation
@@ -48,8 +51,14 @@ features:
   - id: wizard-overchannel
     level: 14
     name: 雷霆萬鈞
+    resource:
+      key: wizard-overchannel
+      kind: counter
+      uses: 3
+      recover: {long: all}
+      note: 勾選表示長休前已使用的次數。首次使用沒有副作用，第 2 次起每環受到 2d12 黯蝕傷害，之後每次每環再加 1d12。長休後重新計算。
     hint: {panels: [spells], requiresCasting: true, slot: [1, 2, 3, 4, 5]}
-    summary: 用 1–5 環法術位施放傷害型法師法術時，可讓該法術在施法當回合造成最大傷害。長休後第 2 次起，施法後立即受到每環 2d12 黯蝕傷害，第 3 次起每次每環再加 1d12，無視抗性與免疫。
+    summary: 用 1–5 環法術位施放傷害型法師法術時，可在施法視窗勾選，讓該法術在施法當回合造成最大傷害。長休後第 2 次起，施法後立即受到每環 2d12 黯蝕傷害，第 3 次起每次每環再加 1d12，無視抗性與免疫。
     text: |
       用 **1–5 環法術位**施放會造成傷害的**法師法術**時，可讓該法術在**施法當回合**造成最大傷害。
 
@@ -61,7 +70,7 @@ srd:
   intro: |
     _創造爆裂的元素效果_
 
-    你的研究著重於能創造強大元素效果的魔法，例如刺骨的嚴寒、灼熱的烈焰、滾滾的雷鳴、劈啪作響的閃電，以及燒蝕的強酸。有些塑能師受雇於軍隊，充當火砲，從遠處轟擊大軍。另一些塑能師用自己的力量保護他人，還有一些則為自己謀利。
+    你鑽研的魔法能創造強大的元素效果，像是刺骨的嚴寒、灼人的烈焰、滾滾雷鳴、劈啪作響的閃電，以及蝕人的強酸。有些塑能師受雇於軍隊，充當火砲，從遠處轟擊大軍。有些用自己的力量保護他人，也有些只為自己謀利。
   introEn: |
     _Create Explosive Elemental Effects_
 

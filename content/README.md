@@ -58,6 +58,9 @@
 - [術士](srd/classes/sorcerer.yaml)的超魔法在附錄小節用 `metamagic` 指定施法效果，跑團施法視窗據此判斷適用的法術並一起扣術法點。能藉升環多指定目標的[法術](srd/spells/fly.yaml)標 `upcastTargets: true`，供孿生法術判斷。只增加射線、飛彈或範圍的法術不標。
 - [契術師](srd/classes/warlock.yaml)需要指定戲法的祈喚用 `cantripTarget`，`attack` 限攻擊檢定的戲法，`minRange` 填射程下限。同一祈喚重複選取時要指定不同戲法。魔鬼視界用 `darknessSight`，與黑暗視覺分開列，不互相取最大或相加。
 - 傷害骰擲出特定點數可再擲一顆的法術用 `bonusDieOn`，如[術法衝擊](srd/spells/sorcerous-burst.yaml)，追加總數以施法屬性調整值為限。
+- 施法後才擲、但施法當回合就可能造成的傷害標 `castTurn: true`，如[熾焰法球](srd/spells/flaming-sphere.yaml)，讓[雷霆萬鈞](srd/subclasses/wizard-evoker.yaml)列出最大值。只會在之後回合或他人回合造成的傷害不標。
+- 使用次數沒有上限、只需累計的能力用 `resource.kind: counter`，如雷霆萬鈞與頑強狂暴。
+- 休息時才要提醒的職業能力，提示的 `panels` 填 `shortRest` 或 `longRest`，會列在休息視窗，如[法師](srd/classes/wizard.yaml)的記憶法術。
 - `attackNote` 是武器欄的提示。命中就要加擲的傷害另填 `onHitDamage`，由攻擊結算依 `attackNoteWeapons` 判斷適用武器與重擊骰數。
 - 同一能力給予多張各有免費次數的法術卡時，用 `freeUse` 逐卡判斷，如[法師](srd/classes/wizard.yaml)的成名法術。若固定給予的單一法術還能消耗法術位施放，用 `requiresCasting: grantedSpell` 核對可用的施法方式，如[聖騎士](srd/classes/paladin.yaml)的至聖斬。
 - 分清固定獲得與玩家選取。切換選項時分別核對已保存的選擇、目前生效的來源、共用資源的消耗及休息後可否改選。

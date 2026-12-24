@@ -13,7 +13,7 @@ duration: instantaneous
 save: dex
 site:
   outcomes:
-    - { kind: damage, formula: 1d6, cantripAt5: 2d6, cantripAt11: 3d6, cantripAt17: 4d6, damageType: acid, autoOnCast: true, context: 豁免依規則處理 }
+    - { kind: damage, save: dex, onSuccess: none, formula: 1d6, cantripAt5: 2d6, cantripAt11: 3d6, cantripAt17: 4d6, damageType: acid, autoOnCast: true, context: 區域傷害擲一次 }
   body: |-
     - 在射程內一點創造一個酸液泡泡，於該處爆炸成半徑5呎的球形區域
     - 區域內每個生物須進行敏捷豁免；失敗時受到1d6強酸傷害

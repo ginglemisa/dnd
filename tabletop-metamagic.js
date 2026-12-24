@@ -330,7 +330,7 @@
       if (row.onSuccess === "half") {
         const both = total + (row.sharePreviousSave && index ? damageTotal(rows[index - 1]) : 0);
         half = `${both === total ? "" : `，兩項合計 ${both}`}，豁免成功減半為 ${Math.floor(both / 2)}`;
-      }
+      } else if (row.onMiss === "half") half = `，未命中減半為 ${Math.floor(total / 2)}`;
       return `${row.label}：${equation} = ${total}${row.halveOnMiss ? "（未命中減半）" : ""}${half}`;
     });
   }

@@ -180,7 +180,8 @@
     "warlock-dark-ones-own-luck",
     "warlock-hurl-through-hell",
     "warlock-magical-cunning",
-    "wizard-arcane-recovery"
+    "wizard-arcane-recovery",
+    "wizard-overchannel"
   ],
   "selects": [
     "sorcerer-elemental-affinity-damage-type",

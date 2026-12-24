@@ -546,9 +546,9 @@
           globalScope.ActionPanel.getClassOverviewDescription(state.owner.classId, healing.id) + "請先結算治療。"));
       }
       if (isLong && grantsInspiration(context.race)) summary.appendChild(createElement("li", "", "獲得英雄激勵。"));
-      const featHints = globalScope.TabletopMode.getRestFeatHints(kind);
-      const companionHint = featHints.find(item => item.featId === "最佳旅伴");
-      for (const hint of featHints) {
+      const restHints = globalScope.TabletopMode.getRestHints(kind);
+      const companionHint = restHints.find(item => item.featId === "最佳旅伴");
+      for (const hint of restHints) {
         if (hint !== companionHint) summary.appendChild(createElement("li", "", `${hint.label}：${hint.detail}`));
       }
       // 魔法物品寫明短休或長休恢復的次數池（Inventory.recoverRestCharges 在完成時恢復）。
@@ -797,7 +797,7 @@
       const alchemy = alchemyResults.map(({ roll, label }) => `已調製${label}，放入物品欄。${roll.expression} 擲出 ${roll.total}。`).join("");
       const completion = isLong && grantsInspiration(context.race) ? "完成長休，獲得英雄激勵。" : `${name}完成。`;
       const rolledOptions = optionRolls.map(({ roll, label }) => `${roll.label}擲出 ${roll.total}，獲得${label}。`).join("");
-      const reminders = isLong ? globalScope.TabletopMode.getRestFeatHints("longRestComplete")
+      const reminders = isLong ? globalScope.TabletopMode.getRestHints("longRestComplete")
         .map(hint => `${hint.label}：${hint.detail}`).join("") : "";
       globalScope.AppDialog.notify(`${completion}${rolledOptions}${reminders}${itemNames.length ? `${itemNames.join("、")}的次數已恢復。` : ""}${expired}${dismissed}${recoveredCommands}${modes}${alchemy}`,
         { tone: "success", passive: Boolean(reminders || rolledOptions) || armorModeUpdates.length > 0 || alchemyResults.length > 0, ...(alchemy ? { variant: "alchemy-prepared" } : {}) });

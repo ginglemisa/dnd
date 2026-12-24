@@ -1499,6 +1499,10 @@
     let attackAdvantage = true;
     const metamagic = globalScope.TabletopMetamagic?.createControl(() => { clearError(); updateSummary(); },
       { source: scroll ? "scroll" : item ? "item" : "" });
+    // 雷霆萬鈞只看法術位，卷軸、物品與戲法不適用。
+    const overchannel = scroll || item || cantrip ? null
+      : globalScope.TabletopWizard?.createControl(() => { clearError(); updateSummary(); });
+    let confirmedOverchannel = null;
     const content = createElement("div", "tabletop-cast-form");
     const clearError = () => {
       errorMessage = "";
@@ -1536,7 +1540,8 @@
         }) }) } : {})
       });
       if (scroll) return { ...cast, enhancement };
-      return globalScope.TabletopMetamagic?.applyToCast(cast, enhancement) || cast;
+      const enhanced = globalScope.TabletopMetamagic?.applyToCast(cast, enhancement) || cast;
+      return globalScope.TabletopWizard?.applyToCast(enhanced, confirmedOverchannel) || enhanced;
     }
 
     const render = () => {
@@ -1701,6 +1706,7 @@
         content.append(field);
       }
       if (metamagic) content.append(metamagic.element);
+      if (overchannel) content.append(overchannel.element);
       if (healingTarget) content.appendChild(healingTarget.element);
       if (blessedHealerEligible && !healingTarget) {
         const targetField = createElement("fieldset", "tabletop-cast-form__methods");
@@ -1805,7 +1811,9 @@
         noMaterial: Boolean(scroll) || spellFeature?.materialFree, concentration: requiresConcentration(entry) && !skipConcentration,
         durationMinutes: skipConcentration ? concentrationFree.durationMinutes : 0 }));
       const enhancement = metamagic?.read() || null;
+      overchannel?.update({ entry, methodId, slotLevel: getEffectiveLevel() });
       const effectiveLevel = getEffectiveLevel() + (enhancement?.levelBonus || 0);
+      const sculptNote = globalScope.TabletopWizard?.getSculptNote(entry.spellId, effectiveLevel);
       const selection = choices.read(effectiveLevel);
       const currentId = globalScope.TabletopMode?.getConcentrationSpellId?.() || "";
       let resource = "不消耗資源";
@@ -1864,6 +1872,7 @@
         ...(grant?.noComponents ? [createSummaryRow("成分", "無須法術成分")]
           : spellFeature?.materialFree ? [createSummaryRow("成分", `無須材料成分（${spellFeature.label}）`)] : []),
         ...(enhancement ? enhancement.notes.map(({ name, note }) => createSummaryRow(name, note)) : []),
+        ...(sculptNote ? [createSummaryRow("法術塑形", sculptNote)] : []),
         ...((methodId === "slot" || methodId === "pact-slot") && method
           ? globalScope.TabletopMode.getCastSlotHintEntries(effectiveLevel, entry.spellId).map(hint => createSummaryRow(hint.label, hint.detail))
           : []),
@@ -1987,7 +1996,9 @@
           }
         }
         const enhancement = metamagic?.read() || null;
-        const spendError = globalScope.TabletopMetamagic?.getSpendError(enhancement, getGrantPointCost(entry, methodId));
+        confirmedOverchannel = overchannel?.read() || null;
+        const spendError = globalScope.TabletopMetamagic?.getSpendError(enhancement, getGrantPointCost(entry, methodId))
+          || globalScope.TabletopWizard?.getSpendError(confirmedOverchannel);
         if (spendError) {
           errorMessage = spendError;
           render();
@@ -2186,8 +2197,13 @@
   // 生命領域 17 級「至高治療」：用法術恢復生命值時，治療骰取最大點數。
   const hasSupremeHealing = () => hasSubclassFeature(classIdIfPresent("cleric"), "cleric-supreme-healing", getClassLevel("cleric"), "cleric", 17);
 
+  // 強力戲法改變的是這次施法，不看戲法屬於哪個職業。儲存法術沒有戲法。
+  const halvesAvoidedDamage = (entry, castResult) => !castResult.storedSpell
+    && globalScope.TabletopWizard?.getPotentCantrip(entry.spell) === "half";
+
   function getResolvedSpellOutcomes(entry, castResult, numbers) {
     const stored = castResult.storedSpell === true;
+    const halfOnAvoid = halvesAvoidedDamage(entry, castResult);
     const supremeHealing = !stored && hasSupremeHealing();
     return globalScope.SpellCatalog.resolveCastOutcomes(entry.spellId, {
       hitDiceFormula: castResult.hitDiceFormula,
@@ -2208,6 +2224,11 @@
     }).filter(outcome => (outcome.autoOnCast || outcome.outcomeIndex === castResult.triggerIndex)
       && !(outcome.kind === "healing" && castResult.healingTarget === "none"))
       .map(outcome => {
+        // 強酸箭未命中時，術文本來就造成一半的初始傷害。
+        if (outcome.kind === "damage" && (halfOnAvoid || (entry.spellId === "acid-arrow" && outcome.attack))) {
+          if (outcome.save) return { ...outcome, onSuccess: "half" };
+          if (outcome.attack === "spell") return { ...outcome, onMiss: "half" };
+        }
         if (!stored && entry.spellId === "hunters-mark" && outcome.kind === "damage") {
           return { ...outcome, expression: markDice(outcome.expression) };
         }
@@ -2237,6 +2258,8 @@
       outcome.maximizedHealing ? "至高治療：治療骰取最大值" : "",
       dividedBonus ? `生命門徒：${dividedHealingNote(dividedBonus)}` : "",
       outcome.halfOnMiss && typeof castResult.missed !== "boolean" ? "未命中時傷害減半" : "",
+      outcome.kind === "damage" && halvesAvoidedDamage(entry, castResult)
+        ? `強力戲法：${outcome.save ? "豁免成功" : "未命中"}仍受一半傷害，不受其他效果影響` : "",
       outcome.context || (outcome.sharePreviousSave ? "與前一項共用同一次豁免" : "依術文處理"),
       outcome.kind === "healing" && !outcome.target && hasLifeHealingChoice(globalScope.SpellCatalog.getCastMetadata(entry.spellId)?.outcomes[outcome.outcomeIndex])
         ? "不直接修改角色 HP" : "",
@@ -2261,6 +2284,8 @@
         kind: outcome.kind,
         target: outcome.target || "display",
         ...(outcome.bonusDieOn ? { bonusDieOn: outcome.bonusDieOn } : {}),
+        ...(outcome.onMiss ? { onMiss: outcome.onMiss } : {}),
+        ...(castResult.overchannel && outcome.kind === "damage" ? { maximize: true } : {}),
         label,
         detail
       });
@@ -2270,7 +2295,8 @@
       return [Object.freeze({
         expression: `1d20${attackBonus < 0 ? "" : "+"}${attackBonus}`,
         label: `${entry.spell.nameZh}｜${formatCastLevel(castResult.effectiveLevel)}｜攻擊命中${repeatLabel ? `｜${repeatLabel}` : ""}`,
-        detail: (castResult.attackAdvantage ? "天生術法使攻擊有優勢，擲 2 顆取高。" : "") + "法術攻擊檢定；對照目標 AC 判定命中，命中才套用對應傷害。",
+        detail: (castResult.attackAdvantage ? "天生術法使攻擊有優勢，擲 2 顆取高。" : "") + "法術攻擊檢定；對照目標 AC 判定命中，"
+          + (outcome.onMiss ? "命中套用完整傷害，未命中減半。" : "命中才套用對應傷害。"),
         check: "attack",
         ...(castResult.attackAdvantage ? { advantage: true } : {})
       }), result];
@@ -2317,7 +2343,7 @@
         ...(outcome.expression ? { formula: outcome.expression } : { fixed: outcome.fixed }),
         ...(outcome.target ? { target: outcome.target } : {})
       };
-      // 強酸箭原本由玩家照說明處理未命中減半。改為逐擊判定時，不能略掉這筆初始傷害。
+      // 強酸箭原本由玩家照說明處理未命中減半。改為逐擊判定時，不能略掉這筆初始傷害。強力戲法由共用結算減半。
       const halfOnMiss = (marked || rogueAttack) && entry.spellId === "acid-arrow";
       if (outcome.attack === "spell" && (outcome.attackMode || halfOnMiss || rogueAttack)) {
         const attackStep = steps.length;
@@ -2367,12 +2393,13 @@
     }
     options = { ...options, ...getFollowupOptions(entry.spell.nameZh, castResult, numbers) };
     const steps = buildResolutionSteps(entry, castResult, numbers, outcomes);
-    if (!steps.length && !globalScope.DiceRoller?.isEnabled?.() && !concentration && !outcomes.some(o => o.onHit)) {
+    if (!steps.length && !globalScope.DiceRoller?.isEnabled?.() && !concentration && !castResult.overchannel && !outcomes.some(o => o.onHit)) {
       return { ok: false, reason: "disabled" };
     }
     const result = steps.length
       ? await globalScope.TabletopResolution.run(steps, { ...options, numbers, builtInSpell: true,
-        spellWeapon: castResult.weapon, healingTarget: castResult.healingTarget })
+        spellWeapon: castResult.weapon, healingTarget: castResult.healingTarget,
+        maximizeDamage: Boolean(castResult.overchannel), halfOnAvoid: halvesAvoidedDamage(entry, castResult) })
       : globalScope.TabletopResolution.present(buildRollEntries(entry, castResult, numbers, outcomes), options);
     const used = outcomes[outcomes.length - 1].usedOnceModifiers;
     if (concentration && used?.length && result?.ok && globalScope.TabletopMode.getConcentrationCast() === concentration) {
@@ -2449,6 +2476,8 @@
       spellCast: getCustomSpellCastContext(spell, castResult),
       spellOutcomeModifiers: stored ? [] : getSpellOutcomeModifiers({ ...entry, spellId: spell.spellId, spell, customSpell: spell }, castResult),
       maximizeHealing: !stored && hasSupremeHealing(),
+      maximizeDamage: Boolean(castResult.overchannel),
+      halfOnAvoid: halvesAvoidedDamage({ spell }, castResult),
       healingTarget: castResult.healingTarget,
       onHealOther: recovery ? () => {
         if (triggeredRecovery) return;
@@ -2477,6 +2506,27 @@
       numbers: { proficiencyBonus: globalScope.getProficiencyBonus?.(castingEffects()), characterLevel: getCharacterLevel(),
         ...getResolutionCastNumbers(entry, result) }
     };
+  }
+
+  // 雷霆萬鈞的反噬在這裡扣 HP。施法後才會擲的傷害沒有自動結算，另列出這個回合的最大值。
+  async function describeEvokerCast(entry, castResult, trigger) {
+    const wizard = globalScope.TabletopWizard;
+    if (!wizard) return "";
+    const lines = [await wizard.settleBacklash(castResult, trigger)];
+    if (castResult.overchannel) {
+      const numbers = getResolutionCastNumbers(entry, castResult);
+      const later = (globalScope.SpellCatalog.getCastMetadata(entry.spellId)?.outcomes || []).flatMap((outcome, triggerIndex) => {
+        if (!outcome.castTurn) return [];
+        const [row] = globalScope.SpellCatalog.resolveCastOutcomes(entry.spellId, { effectiveLevel: castResult.effectiveLevel,
+          characterLevel: getCharacterLevel(), spellcastingModifier: numbers.modifier ?? 0, triggerIndex });
+        return `${outcome.triggerLabel || outcome.context}：${row.expression} 取 ${globalScope.SpellCatalog.getExpressionMaximum(row.expression)}。`;
+      });
+      if (later.length) lines.push("這個回合內造成的傷害請手動取最大值。" + later.join(""));
+    }
+    const sculpt = wizard.getSculptNote(entry.spellId, castResult.effectiveLevel);
+    if (sculpt) lines.push(`法術塑形：${sculpt}`);
+    if (wizard.getPotentCantrip(entry.spell) === "ask") lines.push("強力戲法：這個戲法不是直接對生物施放，未命中時能否減半請詢問 DM。");
+    return lines.join("");
   }
 
   async function completeCast(entry, castResult, trigger = null) {
@@ -2517,6 +2567,7 @@
     const blessedHealerSummary = blessedHealer ? `；${applyBlessedHealerRecovery(blessedHealer.amount)}` : "";
 
     await new Promise(resolve => globalScope.requestAnimationFrame(resolve));
+    enhancementSummary += await describeEvokerCast(entry, castResult, getStableSpellTrigger(entry, trigger));
     const stableTrigger = getStableSpellTrigger(entry, trigger);
 
     const castLevel = formatCastLevel(castResult.effectiveLevel);
@@ -2547,7 +2598,8 @@
       return;
     }
     if (result === null) {
-      globalScope.AppDialog?.notify(`${successPrefix}。`, { tone: "success" });
+      // 反噬扣了 HP，提示要留久一點才讀得完。
+      globalScope.AppDialog?.notify(`${successPrefix}。`, { tone: "success", ...(castResult.overchannel ? { duration: 9000 } : {}) });
       restoreStableFocus(entry.spellId, stableTrigger, entry.sourceKey);
     } else if (!result?.ok && result?.reason !== "canceled" && result?.reason !== "ammunition") {
       globalScope.AppDialog?.notify(`${successPrefix}；請依術文手動處理。`, { tone: "warning", duration: 7200 });
@@ -2791,7 +2843,8 @@
     if (committed !== true) return false;
     const focus = afterCommit?.() || getStableSpellTrigger(entry, trigger);
     const paid = castResult.metamagic?.cost ? `消耗 ${castResult.metamagic.cost} 點術法點。` : "";
-    const success = `已從${entry.itemSpell.label}施放${spell.nameZh}。${paid}${globalScope.TabletopMetamagic?.describe(castResult.metamagic) || ""}`;
+    const success = `已從${entry.itemSpell.label}施放${spell.nameZh}。${paid}${globalScope.TabletopMetamagic?.describe(castResult.metamagic) || ""}`
+      + await describeEvokerCast(entry, castResult, focus);
     mode.refresh();
     const finish = async () => {
       await globalScope.TabletopMetamagic?.resolveUserRolls(castResult, focus);
@@ -3457,7 +3510,7 @@
     getFeatureCastEntry, concentrationCast,
     getResolutionCastNumbers,
     getCustomCastAmmoBlocker,
-    resolveCustomCast,
+    resolveCustomCast, describeEvokerCast,
     isSpellCurrentlySelected,
     showSpellDetail, getMetamagicContext, hasInnateAdvantage, createSelectField, createStateSummonButtons,
     chooseFeatureSpell: (featureId, trigger) => castOnce(() => chooseFeatureSpell(featureId, trigger)),

@@ -3437,6 +3437,11 @@
     return school ? entries.concat(getClassHintEntries("spells", school)) : entries;
   }
 
+  // 休息視窗的提醒：職業能力在前，專長在後。
+  function getRestHints(kind) {
+    return [...getClassHintEntries(kind), ...getContentFeatHintEntries(kind)];
+  }
+
   function getSpellRuleEntries() {
     const entries = [...getClassHintEntries("spells"), ...getRaceHintEntries("spells"), ...getMagicItemHintEntries("spells")];
     const sorcererElementalAffinity = getSorcererElementalAffinitySpellEntry();
@@ -5552,7 +5557,7 @@
     getStateSpellEntry,
     formatFreeSpellCastCost,
     getBlessedHealerEntry,
-    getClassHintEntries, getWeaponHintEntries, getCastSlotHintEntries, getRestFeatHints: getContentFeatHintEntries,
+    getClassHintEntries, getWeaponHintEntries, getCastSlotHintEntries, getRestHints,
     getConditionRuleEntries,
     getRemovableConditions, spendToEndConditions,
     createRuleSummaryItem: createDefenseSummaryItem,

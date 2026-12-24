@@ -395,7 +395,8 @@ async function validateSpellResolution(page) {
   await page.getByRole("button", { name: "擲 2 顆取高", exact: true }).click();
   await page.getByRole("button", { name: "未命中", exact: true }).click();
   await complete("火焰箭");
-  assert.equal((await history("火焰箭"))[0].expression, "2d20 取高+8");
+  assert.deepEqual((await history("火焰箭")).slice(0, 2).map(roll => roll.expression), ["2d10", "2d20 取高+8"],
+    "塑能師的強力戲法在未命中後仍擲傷害，由結算減半");
   assert.equal(await page.evaluate(() => TabletopMode.getSteadyAim()?.ready), false, "法術攻擊未命中仍用掉手穩就準");
   const stealthStrike = await openCast("真擊術");
   await stealthStrike.getByLabel("施法武器").selectOption("main");

@@ -17,8 +17,8 @@ save: [ str, dex ]
 site:
   material: 一片蛋殼與一隻手套
   outcomes:
-    - { kind: damage, formula: 5d8, upcastDice: 2d8, damageType: force, autoOnCast: false, context: 選擇握拳、近戰法術攻擊命中時 }
-    - { kind: damage, formula: 4d6, abilityModifier: spellcasting, upcastDice: 2d6, damageType: bludgeoning, autoOnCast: false, context: 擒抱之手擒抱目標期間，以附贈動作擠壓時 }
+    - { kind: damage, formula: 5d8, upcastDice: 2d8, damageType: force, autoOnCast: false, castTurn: true, context: 選擇握拳、近戰法術攻擊命中時 }
+    - { kind: damage, formula: 4d6, abilityModifier: spellcasting, upcastDice: 2d6, damageType: bludgeoning, autoOnCast: false, castTurn: true, context: 擒抱之手擒抱目標期間，以附贈動作擠壓時 }
   body: |-
     - 在一個你能看見的未被佔據空間，創造一隻大型的魔法能量手掌，它依你的命令移動
     - 手是物體，不佔據空間，AC為20，生命值等於你的生命值上限；生命值降為0時法術結束
