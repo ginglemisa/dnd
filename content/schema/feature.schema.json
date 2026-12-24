@@ -310,6 +310,7 @@
           }
         },
         "stateChoice": {
+          "description": "每次啟動狀態時重新選擇的效果。依能力與選項 ID 存入角色，狀態結束時清除。休息後才改選並保留的選項用 options 與 changeOn。",
           "type": "object", "additionalProperties": false, "required": ["state", "choices"],
           "dependencies": { "changeFromLevel": ["changeOn"] },
           "properties": {
@@ -375,7 +376,7 @@
         "restHint": { "type": "string", "minLength": 1, "description": "休息視窗改選這項能力時的提醒。" },
         "restRoll": {
           "type": "object", "additionalProperties": false, "required": ["die", "even", "odd"],
-          "description": "長休後可擲骰決定本次選項，也能手選或留空。前次效果不沿用。",
+          "description": "長休後可擲骰決定本次選項，也能手選或留空。前次效果不沿用。even、odd 是擲出偶數、奇數時的選項 ID。",
           "properties": {
             "die": { "$ref": "#/definitions/dieSize" },
             "even": { "$ref": "#/definitions/id" },
@@ -388,7 +389,7 @@
         "stateGrants": { "$ref": "#/definitions/stateGrants" },
         "attackNote": { "type": "string", "minLength": 1, "description": "達到能力等級就自動加進武器攻擊備註的文字（例如聖光打擊「+1d8光耀傷害」），不需勾選。會存進角色資料、移除時靠相同字串比對：不可改字（class-id-baseline.json 的 attackNotes）。" },
         "attackNoteWeapons": { "enum": ["melee"], "description": "melee 將自動備註與命中傷害限於近戰武器和徒手打擊（含武藝）。" },
-        "onHitDamage": { "$ref": "#/definitions/extraDamageRoll" },
+        "onHitDamage": { "$ref": "#/definitions/extraDamageRoll", "description": "命中時由攻擊結算加擲的傷害，重擊時加倍骰數。attackNote 只是武器欄的文字。" },
         "resistances":{ "$ref": "#/definitions/resistances", "description": "達到能力等級就有的傷害抗性，列在跑團總覽的「抗性」。" },
         "resistancesWhileCapable": { "const": true, "description": "失能期間暫停這項能力直接給予的 resistances，其他來源仍生效。" },
         "wildShapeMaxCr": {
