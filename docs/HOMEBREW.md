@@ -59,6 +59,12 @@
 - 種族動作查 `normalizeRaceActions`、`normalizeRaceResource` 與[種族編輯器](https://raw.githubusercontent.com/ginglemisa/dnd/main/user-content-editor-origins.js)。同一特質有 `actions` 就要核對 `actionSeq`。使用 `"from":"self"` 前，確認該特質有可扣的資源。分清[骰式](https://raw.githubusercontent.com/ginglemisa/dnd/main/user-content-templates.js)和[結算步驟](https://raw.githubusercontent.com/ginglemisa/dnd/main/tabletop-resolution.js)。
 - 未知欄位可能被保存卻不生效。查不到實際套用程式的效果，保留完整說明並標示需手動處理。
 
+## 超魔法
+
+自創超魔法和內建選項一起列在施法視窗，共用選用數量與術法點。網站不判斷它能不能用在某個法術，請在 `text` 寫清楚條件，讓玩家自行確認。說明在 90 字以內且沒有分段時直接顯示，較長的收在「完整說明」。
+
+只有說明也能使用。填了 `dice` 或 `resolution` 時，費用在施法時付清，擲骰或結算接在施法結果之後。它們不會改動法術本身的傷害、射程或目標數。
+
 ## 法術召喚物
 
 把新法術放在 `spells`，新生物放在同一份第 10 版房規庫的 `creatures`。在法術 `description` 寫 `{生物名稱}`，大括號內填生物的 `name`。請避開已有生物和數值填空的名稱。匯入因同名而另存召喚物時，同檔法術會跟著更新能唯一辨認的連結。其他作品與事後手動改名的連結仍需自行核對。多種形態數值不同時，可各建一隻，讓玩家點選要看的資料卡。

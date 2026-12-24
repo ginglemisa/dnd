@@ -217,7 +217,7 @@ const UserLibraryFormat = (() => {
     getClassOptionPicksState, setClassOptionPicksState, isValidClassOptionPicks, getClassOptionCount,
     setClassOptionChecked, renderClassOptionCards, appendClassOptionSummary, getClassOptionIssues,
     getActiveClassOptionEffectSources, getActiveClassOptionSpells, getActiveClassOptionNames,
-    getActiveMetamagicOptions, renderClassOptionTabletopText, getClassOptionActionEntries, getClassOptionPicksFor,
+    getActiveMetamagicOptions, getClassOptionTabletopText, renderClassOptionTabletopText, getClassOptionActionEntries, getClassOptionPicksFor,
     setClassOptionPicksFor, addLibraryPick, removeLibraryPick, removeLibraryOption, setLibraryPickValue,
     getOptionLibraryResourceSpecs, renderOptionLibraryBlock, getCharacterOptionLibraryTabs,
     appendAttachedLibraries, getOptionLibraryIssues, getActiveOptionLibraryEffectSources,
@@ -870,6 +870,7 @@ const UserLibraryFormat = (() => {
     getActiveClassOptionSpells,
     getActiveClassOptionNames,
     getActiveMetamagicOptions,
+    getClassOptionTabletopText,
     renderClassOptionTabletopText,
 getClassOptionActionEntries,
     // 選項庫（21.37）：編輯視窗、角色的勾選（__userClassOptions.libraries 與 __userContentPicks 的每一次）、角色能力視窗的頁籤、種族頁與專長方框的區塊、

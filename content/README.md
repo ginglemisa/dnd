@@ -31,6 +31,7 @@
 
 網站版的子職介紹保留副標題與完整風味文字。職業與子職的各級特性要讓玩家在跑團時快速判斷何時能用、要花什麼、如何結算。沿用既有譯名，省略風味敘事與可直接推得的例子。
 
+- **唯一子職的提示。** 只有一個子職時，選擇子職的說明以 `基本規則僅提供「子職名」。` 結尾。網站依這句標記，載入其他子職後會自動隱藏，寫成其他句型時建置會報錯。
 - **規則完整。** 主職、子職正文與逐級特性表互相補充，後續提升也可能寫在低等級特性裡。保留「可以」「必須」「最多」「等於」「至少」的差別。
 - **容易掃讀。** 通常先寫觸發再寫效果。多個效果共用條件時可合寫條件，依玩家使用順序分段或列出選項、消耗與恢復。粗體留給重要的短標籤、數值或時機。
 - **升級差異清楚。** 純數值提升沿用無名補充段落，寫明生效等級與變動值。分清準備法術數、法術位環階、法術位數量與免費施放次數。
@@ -54,6 +55,8 @@
 - 共用資源的效果可像[神聖感知](srd/classes/paladin.yaml)在 `parts[].state` 記錄持續時間與結束條件。狀態用該效果的 ID，啟動動作仍扣原特性的資源。恢復次數若限定某一環，請在 `state.start.restoreWithSlot` 指定環階並設 `exactSlot: true`。
 - [遊俠](srd/classes/ranger.yaml)和[盜賊](srd/classes/rogue.yaml)的武器精通在 `picks` 同時指定 `changeOn: longRest` 和 `changeAll: true`，允許在長休視窗更換整組武器。一次只能換一種的職業不套用這項設定。
 - 特性直接授予的指定豁免熟練用 `grants.saves`，例如滑溜心智。靈巧打擊及其新增選項用 `cunningStrike`，`cost` 是重擊加倍前扣除的偷襲骰顆數。跑團結算按職業等級及子職收集選項，特殊條件和目標效果由玩家確認。
+- [術士](srd/classes/sorcerer.yaml)的超魔法在附錄小節用 `metamagic` 指定施法效果，跑團施法視窗據此判斷適用的法術並一起扣術法點。能藉升環多指定目標的[法術](srd/spells/fly.yaml)標 `upcastTargets: true`，供孿生法術判斷。只增加射線、飛彈或範圍的法術不標。
+- 傷害骰擲出特定點數可再擲一顆的法術用 `bonusDieOn`，如[術法衝擊](srd/spells/sorcerous-burst.yaml)，追加總數以施法屬性調整值為限。
 - `attackNote` 是武器欄的提示。命中就要加擲的傷害另填 `onHitDamage`，由攻擊結算依 `attackNoteWeapons` 判斷適用武器與重擊骰數。
 - 同一能力給予多張各有免費次數的法術卡時，用 `freeUse` 逐卡判斷，如[法師](srd/classes/wizard.yaml)的成名法術。若固定給予的單一法術還能消耗法術位施放，用 `requiresCasting: grantedSpell` 核對可用的施法方式，如[聖騎士](srd/classes/paladin.yaml)的至聖斬。
 - 分清固定獲得與玩家選取。切換選項時分別核對已保存的選擇、目前生效的來源、共用資源的消耗及休息後可否改選。
@@ -110,13 +113,13 @@
 
 私人職業與子職沿用公開格式，省略 `srd`。法術放在 `private/spells/`，標記 `source: private`。職業與法術的 ID 基準和公開基準分開保存。
 
-只補上或替換 SRD 職業與子職的介紹時，在 `content/private/class-descriptions.yaml` 以職業 ID 為鍵，格式見[職業介紹覆蓋 schema](schema/class-descriptions.schema.json)。`reference` 是譯文，`referenceEn` 是原文，各用 `header` 填副標、`body` 填純文字正文，段落之間空一行。網站版用譯文取代原職業簡介，角色表格維持精簡。查閱版只替換有提供的語言，保留核心特質、各級規則與附錄。
+只補上或替換 SRD 職業與子職的介紹時，在 `content/private/class-descriptions.yaml` 以職業 ID 為鍵，格式見[職業介紹覆蓋 schema](schema/class-descriptions.schema.json)。`reference` 是譯文，`referenceEn` 是原文，各用 `header` 填副標、`body` 填純文字正文，段落之間空一行。網站版用譯文取代自寫的副標與引言，職業頁與選角頁的資料查閱清單一併更換，角色表格維持精簡。查閱版只替換有提供的語言，保留核心特質、各級規則與附錄。
 
-主職的 `sidebar` 可補一則風味側欄。`afterLevel` 指定有 SRD 主職特性的等級，`reference` 和 `referenceEn` 沿用介紹格式。側欄只在有提供該語言的查閱版顯示，附在該級最後一項主職特性之後，隨等級和子職篩選顯示或隱藏。
+主職的 `sidebar` 可補一則側欄，放該職業需要特別說明的文字。子職會陸續增加，不在這裡列出子職總介。`afterLevel` 指定有 SRD 主職特性的等級，`reference` 和 `referenceEn` 沿用介紹格式。側欄只在有提供該語言的查閱版顯示，附在該級最後一項主職特性之後，隨等級和子職篩選顯示或隱藏。
 
 主職的 `spellListAdditions` 可在查閱版的 SRD 法術列表後附上 PHB 補充表。依原書順序列出該職業的私人法術 `id`，只有書中「特殊」欄標 M 的法術才加 `specificMaterial: true`。名稱、環階、學派、專注與儀式取自法術目錄。此表只供查閱，不影響施法資格或準備名額。
 
-`subclasses` 以該職業的 SRD 子職 ID 為鍵。副標和介紹相同時，值填 `srd` 即可在網站版顯示現有 SRD 介紹。內容不同時，按上述格式填寫有差異的語言，缺少的語言沿用 SRD。網站版會把介紹插在第一段子職特性前。若第一段無標題的精簡導言已完全包含在完整介紹中，才在該段標記 `subclassIntro: true`，讓網站版只取代這一段，保留其餘規則段落。介紹可單獨套用，不新增子職或改動 ID 基準。移除設定後重新建置即可還原，公開建置不讀取此檔。
+`subclasses` 以該職業的 SRD 子職 ID 為鍵。副標和介紹相同時，值填 `srd` 即可在網站版顯示現有 SRD 介紹。內容不同時，按上述格式填寫有差異的語言，缺少的語言沿用 SRD。網站版會把介紹插在第一段子職特性前。若第一段無標題的精簡導言已完全包含在完整介紹中，才在該段標記 `subclassIntro: true`，讓網站版只取代這一段，保留其餘規則段落。私人包未列出的 SRD 子職也會在網站版補上介紹，標題註明 SRD。該職業的簡介沒有 PHB 文字可換，維持網站版。介紹可單獨套用，不新增子職或改動 ID 基準。移除設定後重新建置即可還原，公開建置不讀取此檔。
 
 本機背景放在 `content/private/backgrounds/`，每筆使用符合[背景格式](schema/background.schema.json)的 YAML，檔名與 ID 相同，標記 `source: private`。整筆替換時沿用公開 ID 並加上 `replaces: true`。規則與描述都取自該筆，英文標題可用 `nameEn` 指定。背景專長填起源專長的 ID。角色卡與快速創角分別依 `menuOrder`、`quickBuildOrder` 排列，順位須與保留的公開背景錯開。私人 ID 基準存於 `content/private/background-id-baseline.json`。
 
@@ -142,6 +145,8 @@
 
 子職能力的 `separateSpellSource: true` 讓兼職取得的同名法術保留各自的施法屬性。消耗資源且免專注的施法在個別法術上填 `noConcentration: true`、`durationMinutes` 和 `endsOn`。持續時間由玩家計時，`recast` 指以任何來源再次施放同一法術，`incapacitated` 和 `shortRest` 分別在失能和短休時解除。
 
+能力若讓某個法術不論從哪個來源施放都免材料，填 `materialFree: true`。施放時可選免專注的能力填 `concentrationFree.durationMinutes`，選用後不占原本的專注，另以狀態卡計時，如[與龍同行](srd/subclasses/sorcerer-draconic.yaml)。
+
 荒野形態能施放的特定子職法術在固定法表上指定 `wildShapeSpells: true` 與 `separateSpellSource: true`。自動管理依來源判斷，手動清單則比對目前取得的法術 ID。`wildShapeMaxCr.divisor` 依職業等級提高 CR 上限，不解除飛行限制。獸形攻擊卡從狀態給予的 `wildShapeDamageType` 和 `wildShapeExtraDamage` 取得改變傷害類型及額外傷害的選項。
 
 每次啟動狀態時重新選擇的效果使用 `stateChoice`。同一狀態的各組選擇分別以能力 ID 與選項 ID 存入角色，結束狀態時一併清除。若能在自己的回合開始時改選，在 `stateChoice` 加上 `changeOn: turnStart`，可用 `changeFromLevel` 限制起始等級。跑團時可直接在總覽改選。動作或提示可在 `while` 之外用 `whileChoice` 限定生效的選項。
@@ -158,7 +163,7 @@
 
 只消耗資源、不啟動狀態的動作可直接在動作上指定 `restoreWithSlot`，使用相同的恢復操作。
 
-若要消耗另一項職業資源 1 次來恢復 1 次能力，在動作或 `state.start` 上填 `restoreWith`。恢復和使用分開確認。只消耗資源解除已勾選狀態的能力用 `endConditions` 列出可解除的狀態 ID，一次解除所有符合的狀態。
+若要消耗另一項職業資源 1 次來恢復 1 次能力，在動作或 `state.start` 上填 `restoreWith`。`state.start` 的來源若是點數池，另以 `restoreCost` 填寫點數，如[龍族之翼](srd/subclasses/sorcerer-draconic.yaml)。恢復和使用分開確認。只消耗資源解除已勾選狀態的能力用 `endConditions` 列出可解除的狀態 ID，一次解除所有符合的狀態。
 
 內建動作的 `effect.kind: reduction` 顯示減傷量，由玩家決定實際承受的傷害。`ability` 可列出多個屬性，讓玩家每次選一項。需要保底時用 `minimum: 1`。給予臨時 HP 時，`addClassLevel: half` 取該職業等級的一半並無條件捨去。
 

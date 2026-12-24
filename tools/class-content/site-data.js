@@ -183,6 +183,13 @@ function renderPrivateClassDescriptions(classes, entries, spells) {
       descriptions[id].sidebar = { afterLevel, reference: sidebar(reference), referenceEn: sidebar(referenceEn) };
     }
   }
+  // 私人包還沒寫到的 SRD 子職也補上介紹，標明出自 SRD。職業介紹沒有 PHB 文字可換，沿用網站版。
+  for (const [id, { subclasses }] of classes) {
+    const entry = descriptions[id] ||= { subclasses: {} };
+    for (const subclass of subclasses) {
+      if (subclass.srd?.intro) entry.subclasses[subclass.id] ||= { site: renderSubclassIntro(subclass), label: "SRD" };
+    }
+  }
   return "const privateClassDescriptions = " + JSON.stringify(descriptions) + ";\n";
 }
 

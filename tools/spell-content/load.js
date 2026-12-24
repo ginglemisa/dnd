@@ -115,6 +115,7 @@ function checkSpell(spell, where, errors) {
     if (spell.castingTime.includes("reaction") && !block.trigger) errors.push(`${where}：${name} 缺少反應動作的 trigger`);
   });
   if (spell.upcast && spell.level === 0) errors.push(`${where}：戲法不可寫 upcast（戲法升級寫在 outcomes 的 cantripAt5／11／17、repeatAt5／11／17）`);
+  if (spell.upcastTargets && !spell.upcast) errors.push(`${where}：upcastTargets 需要法術的 upcast: true`);
   if (spell.upcastHours) {
     let previous = spell.duration.hours;
     if (!spell.upcast || !spell.concentration || !previous) errors.push(`${where}：upcastHours 須同時指定 upcast、concentration 及 duration.hours`);

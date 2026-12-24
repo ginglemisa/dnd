@@ -129,6 +129,11 @@ function checkClassDescriptions(classes) {
     assert.match(data.bard.subclasses.lore.referenceEn, /Example/);
     assert.ok(data.bard.subclasses.lore.site);
     assert.equal(data.bard.reference, undefined);
+    // 沒有寫進私人包的職業沿用網站簡介，只補上標明 SRD 的子職介紹。
+    assert.deepEqual(Object.keys(data.wizard), ["subclasses"]);
+    assert.equal(data.wizard.subclasses.evoker.label, "SRD");
+    assert.ok(read("class-srd.generated.js").includes(data.wizard.subclasses.evoker.site));
+    assert.equal(data.cleric.subclasses.life.label, undefined);
     assert.equal(data.bard.sidebar.afterLevel, 2);
     assert.equal(data.bard.sidebar.referenceEn, undefined);
     assert.match(data.bard.sidebar.reference, /測試副標<\/h4><p>第一段 &amp; 文字<\/p><p>第二段<\/p><\/aside>/);

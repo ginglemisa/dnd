@@ -76,7 +76,7 @@ features:
       startLabel: 展開龍翼
       endLabel: 收起龍翼
       startHint: 可以用附贈動作展開龍翼。
-      start: {resource: sorcerer-dragon-wings}
+      start: {resource: sorcerer-dragon-wings, restoreWith: sorcerer-sorcery-points, restoreCost: 3}
       endsOn: [shortRest]
       duration: 龍翼最多展開 1 小時，你可以隨時收起
       summary: 飛行速度 60 呎。
@@ -98,8 +98,10 @@ features:
     spells:
       - id: summon-dragon
         freeUses: 1
+        materialFree: true
+        concentrationFree: {durationMinutes: 1}
     hint: {panels: [spellCard]}
-    summary: 免材料。可改為免專注、持續 1 分鐘。若要保留原專注，請手動扣除免費次數或法術位，避免系統施法切換專注。
+    summary: 免材料成分。施法時可選擇免專注，持續時間改為 1 分鐘。
     text: |
       施放「龍族喚靈術」時，無須材料成分。
 

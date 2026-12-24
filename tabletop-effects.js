@@ -52,6 +52,10 @@ const createTabletopEffects = (globalScope, session, {
       if (typeof value[key] === "string" && value[key]) cast[key] = value[key].slice(0, 160);
     }
     if (value.storedSpell === true) cast.storedSpell = true;
+    if (value.extended === true) cast.extended = true;
+    if ([value.transmute?.from, value.transmute?.to].every(type => typeof type === "string" && /^[a-z]{1,20}$/.test(type))) {
+      cast.transmute = Object.freeze({ from: value.transmute.from, to: value.transmute.to });
+    }
     if (Array.isArray(value.usedOnceModifiers)) {
       cast.usedOnceModifiers = Object.freeze(value.usedOnceModifiers.filter(id =>
         typeof id === "string" && id.length <= 160).slice(0, 32));
@@ -194,6 +198,19 @@ const createTabletopEffects = (globalScope, session, {
           if (part.state) definitions.push({ ...part.state, id: part.id, activeLabel: part.name + "中", owner });
         }
         for (const spell of feature.spells || []) {
+          const free = (spell.level ?? feature.level) <= level && spell.concentrationFree;
+          if (free) {
+            const label = globalScope.SpellCatalog.getSpell(spell.id)?.nameZh || spell.id;
+            definitions.push({
+              id: free.stateId, label, activeLabel: label + "中", owner, hideWhenInactive: true, grantedSpell: spell.id, endsOn: ["shortRest"],
+              // 延效法術的結果記在這次施法的選擇裡。
+              get duration() {
+                const extended = getActiveStateRecord(free.stateId)?.choices?.duration === "extended";
+                return `持續 ${free.durationMinutes * (extended ? 2 : 1)} 分鐘`;
+              },
+              summary: `${feature.name}，無須專注。`
+            });
+          }
           if (!spell.stateId || spell.level > level) continue;
           const label = globalScope.SpellCatalog.getSpell(spell.id)?.nameZh || spell.id;
           definitions.push({
@@ -652,6 +669,17 @@ const createTabletopEffects = (globalScope, session, {
     return true;
   }
 
+  // 施法資源已扣妥，只記下免專注的這次施法。同一筆再次施放時以新的選擇取代。
+  function recordGrantedSpellState(id, spellId, choices) {
+    if (!getStateDefinitions().some(item => item.id === id && item.grantedSpell === spellId)) return { ok: false, replaced: false };
+    const replaced = removeStateRecord(id);
+    if (session.combatState.activeStates.length >= ACTIVE_STATE_LIMIT) return { ok: false, replaced };
+    session.combatState.activeStates.push({ id, choices: { ...choices } });
+    session.undoSnapshot = null;
+    markStateChanged();
+    return { ok: true, replaced };
+  }
+
   function removeStateRecord(id) {
     const record = session.combatState.activeStates.find(entry => entry.id === id);
     if (!record) return false;
@@ -938,7 +966,7 @@ const createTabletopEffects = (globalScope, session, {
     normalizeActiveStates, getStateDefinitions, getActiveStateChoices, getTurnStartChoices, captureStateCheck,
     getActiveStateRecord, updateActiveStateRecord, getStateBenefits, setBenefitUsed,
     getActiveStateIds, isStateActive, getEffectSources, isPaladinAuraSource, getMindlessRageImmunities, getCastingBlocker, getStateStartDetails, startState,
-    removeStateRecord, endState, endRecastSpellStates, commitGrantedSpellState, getStatesEndingAtRest, synchronizeActiveStates, getConcentrationSpellId,
+    removeStateRecord, endState, endRecastSpellStates, commitGrantedSpellState, recordGrantedSpellState, getStatesEndingAtRest, synchronizeActiveStates, getConcentrationSpellId,
     getConcentrationState, getEndedConcentrations, setConcentrationSpellId, stopConcentration, dismissEndedConcentration,
     canApplyMageArmor, mageArmorRule, barkskinRule, longstriderRule, shillelaghRule, getMageArmorEffect,
     PERSISTENT_SPELL_EFFECTS, getActiveShillelaghHand, getShillelaghCastBlocker, getPersistentSpellEffects,

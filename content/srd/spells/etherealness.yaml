@@ -11,6 +11,7 @@ range: self
 components: [ V, S ]
 duration: { hours: 8, upTo: true }
 upcast: true
+upcastTargets: true
 site:
   body: |-
     - 你進入以太位面與目前位面重疊的邊緣地帶（邊緣以太）

@@ -4852,6 +4852,32 @@ async function verifyClassDescriptions(browser, url) {
     await filter.click();
     assert.equal(await sidebar.count(), 1);
     assert.deepEqual(await page.evaluate(() => collectStateObject()), state, "browsing descriptions must not change character data");
+    // 私人介紹沒寫到的子職沿用 SRD 介紹並標明來源，職業簡介維持網站版。
+    const fallback = await page.evaluate(() => {
+      const root = document.createElement("div");
+      root.innerHTML = getClassFeatureHtmlBeforeLevel(classFeatures.wizard, 4, "evoker", "wizard", "site");
+      const intro = root.querySelector(".class-subclass-intro");
+      return [intro.querySelector("h3 small").textContent, intro.querySelectorAll("p").length > 1, root.querySelectorAll(".class-flavor-quote").length];
+    });
+    assert.deepEqual(fallback, ["SRD", true, 1]);
+    // 選角頁的資料查閱與內頁使用同一份副標。
+    await page.goto(url.replace(/index\.html/u, ""));
+    await page.waitForFunction(() => window.ReferenceCharacters?.list().length);
+    const summaries = await page.evaluate(() => Object.fromEntries(ReferenceCharacters.list()
+      .filter(row => ["class:cleric", "class:bard"].includes(row.id)).map(row => [row.id, row.summary])));
+    assert.equal(summaries["class:cleric"], "測試副標");
+    assert.match(summaries["class:bard"], /吟遊詩人能施法/u);
+    // 搜尋結果的子職說明也依可選子職的數量決定是否顯示提示。
+    const leads = await page.evaluate(() => {
+      const read = () => ReferenceCharacters.list().find(row => row.id === "class-feature:paladin:paladin-subclass").summary;
+      const single = read();
+      classRules.paladin.subclasses.push({ id: "test", name: "測試之誓", features: [] });
+      const several = read();
+      classRules.paladin.subclasses.pop();
+      return [single, several];
+    });
+    assert.match(leads[0], /子職特性。基本規則僅提供「奉獻之誓」。$/u);
+    assert.match(leads[1], /獲得對應的子職特性。$/u);
     console.log("Class introductions: local overrides, SRD reuse, language fallback, levels, preview and preserved controls passed.");
   } finally { await page.close(); }
 }
@@ -8402,6 +8428,13 @@ async function verifySubclassSelection(browser, url) {
     const tenets = single.locator('#classFeatures [data-subclass="devotion"]').first();
     assert.match(await tenets.textContent(), /信條.*言出必行.*保護弱者.*表率/su);
     assert.equal(await tenets.locator("li").count(), 3);
+    // 每個寫出唯一子職的職業都要標到提示。吟遊詩人和遊俠的說明沒有這句。
+    const notices = await single.evaluate(blank => getCharacterClassCatalog().map(({ id }) => {
+      applyStateObject({ ...blank, class: id, level: "3" });
+      return [id, [...document.querySelectorAll("#classFeatures .class-subclass-notice")].map(node => node.hidden).join()];
+    }), blank);
+    assert.deepEqual(Object.fromEntries(notices), { barbarian: "false", bard: "", cleric: "false", druid: "false", fighter: "false", monk: "false",
+      paladin: "false", ranger: "", rogue: "false", sorcerer: "false", warlock: "false", wizard: "false" });
   } finally { await single.close(); }
 
   const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 } });
@@ -9819,11 +9852,26 @@ async function verifySaveFormat(browser, url) {
       const sorcerer = collectStateObject();
       applyStateObject({ level: "6" });
       const advanced = collectStateObject();
-      return { warlock: [warlock[first], warlock[second], warlock.__pactTomeInvocationSelected], panels,
+      // 同頁匯入同職業的另一張角色，前一張的勾選不能留下，也不能占住名額。
+      const checked = selector => Array.from(document.querySelectorAll(selector + ":checked"), input => input.id);
+      const replace = (base, selector, picks) => picks.map(ids => {
+        applyStateObject({ ...base, ...Object.fromEntries(Array.from(document.querySelectorAll(selector), input => [input.id, ids.includes(input.id)])) });
+        return checked(selector).join();
+      });
+      const metamagic = replace({ class: "sorcerer", level: "7" }, "#metamagicOptions input[data-metamagic-name]",
+        [["metamagic-option-3", "metamagic-option-9"], ["metamagic-option-6", "metamagic-option-7"]]);
+      applyStateObject({ class: "warlock", level: "2" });
+      const invocations = replace({ class: "warlock", level: "2" }, "#eldritch-invocations-output input[data-invocation-name]",
+        [["eldritch-invocation-0-1", "eldritch-invocation-1-1", "eldritch-invocation-13-1"], ["eldritch-invocation-3-1", "eldritch-invocation-4-1"]]);
+      applyStateObject({ level: "3" });
+      invocations.push(checked("#eldritch-invocations-output input[data-invocation-name]").join());
+      return { metamagic, invocations, warlock: [warlock[first], warlock[second], warlock.__pactTomeInvocationSelected], panels,
         sorcerer: [sorcerer.class, sorcerer.level, sorcerer.lifedicen, sorcerer["metamagic-option-1"], Object.hasOwn(sorcerer, second)],
         advanced: [advanced.class, advanced.level, advanced["metamagic-option-1"]] };
     });
-    assert.deepEqual(restored, { warlock: [true, true, true], panels: 1,
+    assert.deepEqual(restored, { metamagic: ["metamagic-option-3,metamagic-option-9", "metamagic-option-6,metamagic-option-7"],
+      invocations: ["eldritch-invocation-0-1,eldritch-invocation-1-1,eldritch-invocation-13-1", "eldritch-invocation-3-1,eldritch-invocation-4-1", "eldritch-invocation-3-1,eldritch-invocation-4-1"],
+      warlock: [true, true, true], panels: 1,
       sorcerer: ["sorcerer", "5", "2", true, false], advanced: ["sorcerer", "6", true] });
     // 連續六項屬性與單一屬性應花相同次數重算專長；舊檔的自動計算開關可能夾在其中。
     const abilityRestore = await page.evaluate(() => {

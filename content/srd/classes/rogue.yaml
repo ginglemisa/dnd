@@ -107,7 +107,7 @@ features:
     name: 盜賊子職
     type: subclass
     text: |
-      選擇一個盜賊子職，在盜賊 3、9、13、17 級獲得相應的子職特性。SRD 收錄「妙手」。
+      選擇一個盜賊子職，在盜賊 3、9、13、17 級獲得相應的子職特性。基本規則僅提供「妙手」。
   - id: rogue-steady-aim
     level: 3
     name: 手穩就準

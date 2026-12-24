@@ -12,6 +12,7 @@ range: { feet: 30 }
 components: [ V, S ]
 duration: { hours: 1 }
 upcast: true
+upcastTargets: true
 save: wis
 site:
   body: |-

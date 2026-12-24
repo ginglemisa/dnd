@@ -22,6 +22,7 @@ const SCRIPTS = [
   "validate-custom-class-attunement.js",
   "validate-custom-class-stored-spell.js",
   "validate-custom-class-entities.js",
+  "validate-custom-class-versions.js",
   "validate-short-share.js",
   "validate-workspace.js",
   "validate-ui.js",

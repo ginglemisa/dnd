@@ -12,6 +12,7 @@ components: [ V, S ]
 duration: { minutes: 1 }
 concentration: true
 upcast: true
+upcastTargets: true
 usesSpellcasting: true
 site:
   body: |-

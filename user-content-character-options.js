@@ -381,12 +381,19 @@ const createUserCharacterOptions = ({
       ...(option.resolution ? { resolution: copyState(option.resolution) } : {}) }));
   }
 
-  /** 自訂超魔法的說明（跑團）：數值填空成目前的數字、骰式可點。 */
+  /** 自訂職業選項的說明，數值填空成目前的數字。找不到時是空字串。 */
+  function getClassOptionTabletopText(optionId) {
+    const option = classOptionById(optionId);
+    if (!option) return "";
+    const context = classOptionNameContext(option.kind);
+    return substituteUserText(option.text, getUserTextValues(context), context);
+  }
+
+  /** 自訂超魔法的說明（跑團）：同上，骰式可點。 */
   function renderClassOptionTabletopText(target, optionId) {
     const option = classOptionById(optionId);
     if (!option || !target) return;
-    const context = classOptionNameContext(option.kind);
-    const text = substituteUserText(option.text, getUserTextValues(context), context);
+    const text = getClassOptionTabletopText(optionId);
     if (globalScope.TabletopMode?.appendCustomDiceText) globalScope.TabletopMode.appendCustomDiceText(target, text, option.name);
     else target.textContent = text;
   }
@@ -1196,7 +1203,7 @@ const createUserCharacterOptions = ({
     getClassOptionPicksState, setClassOptionPicksState, isValidClassOptionPicks, getClassOptionCount,
     setClassOptionChecked, afterClassOptionChange, renderClassOptionCards, appendClassOptionSummary,
     getClassOptionIssues, getActiveClassOptionEffectSources, getActiveClassOptionSpells, getActiveClassOptionNames,
-    getActiveMetamagicOptions, renderClassOptionTabletopText, getClassOptionActionEntries,
+    getActiveMetamagicOptions, getClassOptionTabletopText, renderClassOptionTabletopText, getClassOptionActionEntries,
     getClassOptionHintEntries, getClassOptionPicksFor, setClassOptionPicksFor, optionLibraryById, libraryOptionId,
     parseLibraryPickId, libraryClassIds, libraryAttachInfo, libraryMissingTargetText, libraryAppliesTo,
     libraryNameContext, effectiveLibraryOptions, afterLibraryChange, addLibraryPick, removeLibraryPick,

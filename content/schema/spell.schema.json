@@ -110,6 +110,7 @@
         "upcastDice": { "$ref": "#/definitions/dice", "description": "每高一環增加的骰。" },
         "upcastFixed": { "type": "integer", "minimum": 1, "description": "每高一環增加的固定值。" },
         "abilityModifier": { "const": "spellcasting", "description": "加上施法屬性調整值。" },
+        "bonusDieOn": { "type": "integer", "minimum": 2, "description": "傷害骰擲出此點數時可再擲一顆同面數的骰，總數以施法屬性調整值為限。擲骰結果提供追加按鈕。" },
         "addSlotLevel": { "const": true, "description": "加上施法使用的環階。" },
         "repeat": { "type": "integer", "minimum": 2, "description": "同一結果的次數（例如魔法飛彈 3 枚）。" },
         "repeatPerSlot": { "type": "integer", "minimum": 1, "description": "每高一環增加的次數。" },
@@ -176,6 +177,7 @@
     },
     "concentration": { "const": true, "description": "需要專注（顯示為「專注，最長…」）。" },
     "upcast": { "const": true, "description": "以更高環位施放有額外效果（跑團施法視窗可選更高環位）。" },
+    "upcastTargets": { "const": true, "description": "升環時能多指定目標生物，孿生法術據此判斷是否適用。只增加射線、飛彈或範圍的法術不寫。" },
     "upcastHours": {
       "type": "object", "minProperties": 1, "additionalProperties": false,
       "patternProperties": { "^[2-9]$": { "$ref": "#/definitions/amount" } },

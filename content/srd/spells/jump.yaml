@@ -11,6 +11,7 @@ range: touch
 components: [ V, S, M ]
 duration: { minutes: 1 }
 upcast: true
+upcastTargets: true
 site:
   material: 一隻蚱蜢的後腿
   body: |-

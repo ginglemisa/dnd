@@ -609,7 +609,7 @@ const createUserCharacterEffects = ({
    * 擲按鈕的骰式：按下時才讀角色卡的值，代入後交給 DiceRoller.rollExpression()。紀錄名稱「按鈕名稱 代入後骰式（代入來源；不擲的那組）」。
    * 擲不了時只用 toast 說明原因、不擲。回傳 DiceRoller 的結果或 null。
    */
-  function rollUserDice(template, label, option = null) {
+  function rollUserDice(template, label, option = null, { notify: announce } = {}) {
     const context = contextForOption(option);
     const parsed = parseDiceTemplate(String(template || "").trim(), context);
     if (!parsed.ok) return null;
@@ -631,7 +631,7 @@ const createUserCharacterEffects = ({
       notify(`骰子太多（超過 ${DICE_TOTAL_LIMIT} 顆），請手動擲。`);
       return null;
     }
-    return globalScope.DiceRoller.rollExpression(resolved.expression, { label: `${label} ${resolved.expression}${detail ? `（${detail}）` : ""}` });
+    return globalScope.DiceRoller.rollExpression(resolved.expression, { label: `${label} ${resolved.expression}${detail ? `（${detail}）` : ""}`, notify: announce });
   }
 
   /**

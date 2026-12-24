@@ -1936,7 +1936,7 @@
         } else if (choice && !option.optionalDamage) healingTarget = confirmed;
       }
       const result = await resolution.run(steps, {
-        title, trigger, sourceLabel: title, healingTarget, hideAttackMode: option.hideAttackMode,
+        title, trigger, sourceLabel: title, healingTarget, hideAttackMode: option.hideAttackMode, append: option.append,
         summary: option.mastery ? `戰術大師改用${option.mastery}。${globalScope.WEAPON_RULE_DESCRIPTIONS.mastery[option.mastery]}` : spend,
         directEffect: option.classEffect && steps[0].check?.kind !== "attack",
         rollDamage: option.classEffect && Boolean(option.damageTypes || steps[0].check?.kind === "target-save" || selfHealing),
@@ -1968,17 +1968,19 @@
       if (option.classEffect && !result?.ok && !["commit", "canceled", "busy"].includes(result?.reason)) {
         globalScope.AppDialog.notify("無法結算，請確認職業等級、屬性與骰式。", { tone: "warning" });
       }
+      return result;
     } finally {
       runningActions.delete(key);
     }
   }
 
   // 動作和持續狀態共用次數兌換。只恢復次數，不代替玩家啟動或重設狀態。
-  function resourceRecoveryAction(pool, sourceKey, readCurrentPool, variantKey) {
+  function resourceRecoveryAction(pool, sourceKey, readCurrentPool, variantKey, cost = 1) {
     const mode = globalScope.TabletopMode;
-    const sourceOption = { resourceKey: sourceKey, classEffect: true };
+    const sourceOption = { resourceKey: sourceKey, resourceCost: cost, classEffect: true };
     const source = getActionResourceState(sourceOption);
     if (source?.kind !== "stored" || pool?.kind !== "stored" || source.key === pool.key || pool.remaining >= pool.maximum) return null;
+    const unit = source.points ? "點" : "次";
     async function restore(trigger) {
       const label = pool.label;
       const snapshot = (target, from) => JSON.stringify([globalScope.WorkspaceCharacters?.getActive?.()?.id, target, from]);
@@ -1989,7 +1991,7 @@
       globalScope.AppDialog.dismissToasts({ variant });
       if (!await globalScope.AppDialog.requestDecision({
         title: "恢復" + label + "？", trigger, cancelLabel: "取消", confirmLabel: "恢復 1 次",
-        message: `消耗 1 次${source.label}（${source.remaining} → ${source.remaining - 1}）。只恢復使用次數，不發動${label}。`
+        message: `消耗 ${source.cost} ${unit}${source.label}（${source.remaining} → ${source.remaining - source.cost}）。${source.points ? "無須動作，" : ""}只恢復使用次數，不發動${label}。`
       })) return;
       if (before !== snapshot(readCurrentPool(), getActionResourceState(sourceOption))
         || !consumeActionResource(sourceOption, { deferUpdate: true })) return warn();
@@ -2001,10 +2003,10 @@
     }
     return {
       button: {
-        label: "恢復 1 次", ariaLabel: `恢復 1 次，花 1 次${source.label}恢復${pool.label}（${source.label}剩 ${source.remaining} 次）`,
-        disabled: !source.remaining, run: restore
+        label: "恢復 1 次", ariaLabel: `恢復 1 次，花 ${source.cost} ${unit}${source.label}恢復${pool.label}（${source.label}剩 ${source.remaining} ${unit}）`,
+        disabled: source.remaining < source.cost, run: restore
       },
-      status: `消耗 1 次${source.label} · 剩餘 ${source.remaining}/${source.maximum}`
+      status: `消耗 ${source.cost} ${unit}${source.label} · 剩餘 ${source.remaining}/${source.maximum}`
     };
   }
 
@@ -3766,10 +3768,7 @@
   }
 
   // 回合由玩家確認。奧術昇華只在天生術法生效時可用，仍可選擇照常付費。
-  function canUseFreeMetamagic() {
-    return globalScope.TabletopMode?.isStateActive("sorcerer-innate-sorcery")
-      && globalScope.hasClassFeature("sorcerer", "sorcerer-arcane-apotheosis", getClassEntry("sorcerer")?.level);
-  }
+  const canUseFreeMetamagic = () => globalScope.TabletopMetamagic.canUseFree();
 
   async function useFreeMetamagic(option, trigger, readCurrent) {
     const readFree = () => {
@@ -3793,6 +3792,25 @@
     if (free.resolution?.length) return requestActionResolutionUse(free, trigger, readFree);
     if (dice?.ok) globalScope.UserContent.rollUserDice(free.dice, free.label, free);
     else globalScope.AppDialog.notify(`已使用${free.label}，沒有消耗術法點。`);
+  }
+
+  /**
+   * 施法視窗已付清費用的自創超魔法，只執行它的骰式或結算。擲骰視窗開著時，結算接在目前的結果下方。
+   * 回傳 { ok, text }，text 是擲骰算式。inline 表示由呼叫端顯示算式，不另發通知。
+   */
+  async function resolvePaidMetamagic(id, trigger, { inline = false } = {}) {
+    const read = () => {
+      const current = globalScope.UserContent?.getActiveMetamagicOptions?.().find(entry => entry.id === id);
+      return current ? { ...getMetamagicUseOption({ ...current, userClassOption: id }), resourceKey: "", resourceCost: 0, append: true } : null;
+    };
+    const option = read();
+    if (!option) {
+      globalScope.AppDialog.notify("找不到這個自創超魔法，請依它的說明自行處理。", { tone: "warning" });
+      return { ok: false, text: "" };
+    }
+    if (option.resolution?.length) return { ok: Boolean((await requestActionResolutionUse(option, trigger, read))?.ok), text: "" };
+    const result = option.dice && globalScope.UserContent.rollUserDice(option.dice, option.label, option, { notify: !inline });
+    return { ok: Boolean(result), text: result ? result.equation : "" };
   }
 
   // 「使用」按鈕：扣 cost 點術法點（沒有術法點或不夠時停用並寫原因）。
@@ -4136,7 +4154,7 @@ function showActionTab(mode, focusTab) {
   globalScope.TabletopActions = Object.freeze({
     createMagicChargeControl,
     getMode: () => currentMode, setMode, setOnboardingPreview, getActionResourceState, consumeActionResource, getResolutionAttack,
-    getAttackAmmoBlocker, spendAttackAmmo, resourceRecoveryAction, requestCheckBonus
+    getAttackAmmoBlocker, spendAttackAmmo, resourceRecoveryAction, requestCheckBonus, resolvePaidMetamagic
   });
 
   if (typeof document !== "undefined") {

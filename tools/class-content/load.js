@@ -648,9 +648,10 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
       if (start?.restoreWithSlot && (!hasPool(start.resource) || start.withState || start.cost)) {
         errors.push(where + "：用法術位恢復次數須指定可用的獨立啟動次數");
       }
-      if (start?.restoreWith && (!hasPool(start.resource) || !hasPool(start.restoreWith)
+      const recovery = start?.restoreWith && findResource(available, start.restoreWith, feature.level);
+      if (start?.restoreWith && (!hasPool(start.resource) || (start.restoreCost ? recovery?.kind !== "points" : !hasPool(start.restoreWith))
         || start.resource === start.restoreWith || start.withState || start.cost || start.restoreWithSlot)) {
-        errors.push(where + "：恢復啟動次數須指定兩個不同的次數資源");
+        errors.push(where + "：恢復啟動次數須指定兩個不同的次數資源，或以 restoreCost 指定點數池");
       }
       if (feature.state?.concentration && (feature.state.endsConcentration || start?.withState || parent || feature.id.length > 100)) {
         errors.push(where + "：需要專注的狀態須獨立啟動，ID 不超過 100 字，且不可同時禁止專注");
@@ -770,6 +771,14 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
             if (original.site.tabletop) spell.tabletopDescription = header + "\n\n" + original.site.tabletop;
           }
         }
+        if (spell.materialFree && !spells.get(spell.id)?.components.includes("M")) errors.push(`${where}：${spell.id} 沒有材料成分，不需寫 materialFree`);
+        if (spell.concentrationFree) {
+          spell.concentrationFree.stateId = `grant:${feature.id}:${spell.id}`;
+          if (!spells.get(spell.id)?.concentration) errors.push(`${where}：${spell.id} 原本就不需要專注`);
+          if (!feature.id || spell.concentrationFree.stateId.length > 100 || !feature.spells?.includes(spell)) {
+            errors.push(`${where}：${spell.id} 的免專注狀態須由有 ID 的能力固定給予，狀態 ID 不可超過 100 字`);
+          }
+        }
         if (spell.ritualOnly && (!spells.get(spell.id)?.ritual || spell.ritualAllowed === false || spell.freeUses !== undefined)) errors.push(`${where}：${spell.id} 的 ritualOnly 只適用於允許儀式且沒有免費次數的儀式法術`);
         if (spell.ritualAllowed === false && !spells.get(spell.id)?.ritual) errors.push(`${where}：${spell.id} 不是儀式法術，不需寫 ritualAllowed`);
         if (owner === classDef) {
@@ -863,6 +872,8 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
       if (part.detail && part.prerequisite) errors.push(`${where} 附錄小節 ${part.name}：detail 與 prerequisite 只能擇一`);
       // 超魔法的消耗（跑團「使用」扣術法點）：只有 kind: metamagic 的小節寫，每個都要寫，標題文字 detail 要和它一致。
       if (part.cost !== undefined && item.kind !== "metamagic") errors.push(`${where} 附錄小節 ${part.name}：cost 只用於 kind: metamagic 的附錄`);
+      if (Boolean(part.metamagic) !== (item.kind === "metamagic")) errors.push(`${where} 附錄小節 ${part.name}：超魔法須寫 metamagic（施法時的效果），其他附錄不可寫`);
+      if (part.metamagic && item.parts.some(other => other !== part && other.metamagic === part.metamagic)) errors.push(`${where} 附錄小節 ${part.name}：metamagic「${part.metamagic}」重複`);
       if (item.kind === "metamagic" && part.cost === undefined) errors.push(`${where} 附錄小節 ${part.name}：超魔法須寫 cost（消耗的術法點）`);
       if (item.kind === "metamagic" && part.cost !== undefined && part.detail !== `－消耗：${part.cost} 術法點`) errors.push(`${where} 附錄小節 ${part.name}：detail 須寫成「－消耗：${part.cost} 術法點」（與 cost 一致）`);
       if (part.level > classDef.maxLevel) errors.push(`${where} 附錄小節 ${part.name}：level 超過 maxLevel`);
