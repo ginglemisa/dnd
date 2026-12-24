@@ -524,7 +524,7 @@
       item.textContent = line;
       list.appendChild(item);
     }
-    const followup = options.rolledEntries?.length && options.createFollowup?.(options.rolledEntries, { staged: true });
+    const followup = options.createFollowup?.(options.rolledEntries || [], { staged: true });
     content.append(list, ...(followup ? [followup] : []));
     return globalScope.AppDialog.showContent({ title: options.title || "結算結果", message: options.summary,
       content, confirmLabel: "完成", trigger: options.trigger });

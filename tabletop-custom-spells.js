@@ -379,6 +379,14 @@
       ? { ok: true, method: "cantrip", effectiveLevel: 0, resourceLabel: "不消耗資源" }
       : await requestCast(spell, trigger, source, healingTarget);
     if (!result?.ok) return;
+    await settleCast(spell, trigger, source, result, currentId);
+    await globalScope.TabletopMetamagic?.resolveUserRolls(result, trigger);
+  }
+
+  // 卷軸與一般施法共用專注規則。延效會改變專注豁免，重施同一法術也要換成新的施法資料。
+  function startConcentration(spell, source, result, currentId) {
+    const mode = globalScope.TabletopMode;
+    const spells = globalScope.TabletopSpells;
     const feature = result.method === "feature-cleric-divine-intervention";
     const previous = mode.getConcentrationCast?.();
     if (spell.concentration && (currentId !== spell.spellId || feature || result.extended || previous?.extended
@@ -387,6 +395,11 @@
       const message = currentId && currentId !== spell.spellId ? `已將專注替換為${spell.nameZh}。` : `開始專注於${spell.nameZh}。`;
       mode.setConcentrationSpellId(spell.spellId, message, { cast });
     }
+  }
+
+  async function settleCast(spell, trigger, source, result, currentId) {
+    const mode = globalScope.TabletopMode;
+    startConcentration(spell, source, result, currentId);
     const effect = result.effectiveLevel ? `${result.effectiveLevel} 環` : "戲法";
     const points = result.metamagic?.cost ? `、${result.metamagic.cost} 點術法點` : "";
     const resource = result.method === "free" ? mode.formatFreeSpellCastCost(source, { spent: true }) + points : result.resourceLabel;
@@ -418,23 +431,32 @@
     const currentId = mode.getConcentrationSpellId?.() || "";
     const numbers = `豁免 DC ${scroll.saveDc}・攻擊 +${scroll.attackBonus}`;
     const body = element("div", "tabletop-cast-form");
-    const summary = element("dl", "tabletop-cast-summary");
-    [["法術", spell.nameZh], ["本次施放環階", spell.level ? `${spell.level} 環` : "戲法"], ["消耗", `法術卷軸，${numbers}`],
-      ...(abilityText ? [[scroll.feature, abilityText]] : []),
-      ["專注", !spell.concentration ? "不需專注" : currentId && currentId !== spell.spellId ? `會取代目前專注：${getConcentrationLabel(currentId)}`
-        : currentId === spell.spellId ? "繼續專注於同一法術" : "施法成功後開始專注"]].forEach(([term, detail]) => {
-      const row = element("div", "tabletop-cast-summary__row");
-      row.append(element("dt", "", term), element("dd", "", detail));
-      summary.appendChild(row);
-    });
     const healingTarget = globalScope.TabletopResolution?.createHealingTargetControl?.(spell.resolution);
     const error = element("p", "tabletop-cast-form__error");
     error.setAttribute("role", "status");
-    body.append(summary);
-    const preview = castDescription(spell, { spellId }, { effectiveLevel: spell.level, scroll });
-    if (preview) body.append(preview);
-    if (healingTarget) body.append(healingTarget.element);
-    body.append(error);
+    const spells = globalScope.TabletopSpells;
+    const enhancements = globalScope.TabletopMetamagic;
+    const metamagic = enhancements?.createControl(() => { error.textContent = ""; render(); }, { source: "scroll" });
+    const render = () => {
+      metamagic?.update(spells.getMetamagicContext({ spellId, customSpell: spell }, { methodId: "scroll", effectiveLevel: spell.level,
+        concentration: spell.concentration, noMaterial: true }));
+      const enhancement = metamagic?.read() || null;
+      const effectiveLevel = spell.level + (enhancement?.levelBonus || 0);
+      const summary = element("dl", "tabletop-cast-summary");
+      [["法術", spell.nameZh], ["本次施放環階", spell.level ? `${effectiveLevel} 環` : "戲法"], ["消耗", `法術卷軸，${numbers}`],
+        ...(enhancement?.cost ? [["術法點", `${enhancement.cost} 點`]] : []),
+        ...(enhancement ? enhancement.notes.map(({ name, note }) => [name, note]) : []),
+        ...(abilityText ? [[scroll.feature, abilityText]] : []),
+        ["專注", !spell.concentration ? "不需專注" : currentId && currentId !== spell.spellId ? `會取代目前專注：${getConcentrationLabel(currentId)}`
+          : currentId === spell.spellId ? "繼續專注於同一法術" : "施法成功後開始專注"]].forEach(([term, detail]) => {
+        const row = element("div", "tabletop-cast-summary__row");
+        row.append(element("dt", "", term), element("dd", "", detail));
+        summary.appendChild(row);
+      });
+      const preview = castDescription(spell, { spellId }, { effectiveLevel, scroll });
+      body.replaceChildren(...[metamagic?.element, summary, preview, healingTarget?.element, error].filter(Boolean));
+    };
+    render();
     const confirmed = await showDialog({ title: `施放${spell.nameZh}`, content: body, cancelLabel: "取消", confirmLabel: "施法",
       dismissOnBackdrop: false, trigger, initialFocus: healingTarget ? "content" : "primary", allowNested: true,
       resolveConfirm() {
@@ -446,10 +468,16 @@
           error.textContent = "法術已變更，請取消後重新開啟。";
           return false;
         }
+        const spendError = enhancements?.getSpendError(metamagic.read());
+        if (spendError) {
+          error.textContent = spendError;
+          return false;
+        }
         return true;
       }
     });
     if (confirmed !== true) return false;
+    const enhancement = metamagic?.read() || null;
     const latestBlocker = mode.getCastingBlocker?.();
     if (latestBlocker?.blocked) {
       globalScope.AppDialog.notify(latestBlocker.reason, { tone: "warning" });
@@ -460,16 +488,22 @@
       globalScope.AppDialog.notify(ammoBlocker, { tone: "warning" });
       return false;
     }
+    const spendError = enhancements?.getSpendError(enhancement);
+    if (spendError) {
+      globalScope.AppDialog.notify(spendError + "卷軸沒有消耗。", { tone: "warning" });
+      return false;
+    }
     const stableTrigger = commit();
     if (!stableTrigger) return false;
-    if (spell.concentration && currentId !== spell.spellId) {
-      mode.setConcentrationSpellId(spell.spellId, currentId ? `已將專注替換為${spell.nameZh}。` : `開始專注於${spell.nameZh}。`);
+    const cast = { method: "scroll", effectiveLevel: spell.level, resourceLabel: "法術卷軸", scroll, healingTarget: healingTarget?.read() };
+    const result = enhancements?.applyToCast(cast, enhancement) || cast;
+    startConcentration(spell, { spellId }, result, currentId);
+    const focus = stableTrigger instanceof HTMLElement ? stableTrigger : trigger;
+    const success = `已施放${spell.nameZh}（${result.resourceLabel}）。${enhancements?.describe(enhancement) || ""}`;
+    if (!await spells.resolveCustomCast?.(spell, { spellId }, result, focus, success)) {
+      globalScope.AppDialog.notify(`${success}骰式請在法術說明中點擊擲骰。`, { tone: "success" });
     }
-    const success = `已施放${spell.nameZh}（法術卷軸）。`;
-    if (await globalScope.TabletopSpells?.resolveCustomCast?.(spell, { spellId }, {
-      method: "scroll", effectiveLevel: spell.level, scroll, healingTarget: healingTarget?.read()
-    }, stableTrigger instanceof HTMLElement ? stableTrigger : trigger, success)) return true;
-    globalScope.AppDialog.notify(`${success}骰式請在法術說明中點擊擲骰。`, { tone: "success" });
+    await enhancements?.resolveUserRolls(result, focus);
     return true;
   }
 

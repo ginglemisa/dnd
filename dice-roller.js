@@ -809,17 +809,24 @@
     };
 
     // renderFollowup 可在結果下方加入後續操作，只有單筆結果時一起更新總值。
+    // append 把結果接在視窗目前的自動擲骰下方，保留先前的結果與後續操作。
     const renderAutomatedRolls = (rolls, options = {}) => {
-      restoreHistoryHeader();
-      currentResults = [];
-      currentView = "automated";
-      title.textContent = String(options.title || "自動擲骰結果");
-      stage.classList.add("is-history");
-      stage.tabIndex = 0;
-      stage.removeAttribute("aria-busy");
-
-      const list = document.createElement("div");
-      list.className = "dice-roller-automated-results";
+      const previous = options.append && currentView === "automated" ? stage.querySelector(".dice-roller-automated-results") : null;
+      const list = previous || document.createElement("div");
+      if (previous) {
+        const heading = document.createElement("h3");
+        heading.textContent = String(options.title || "自動擲骰結果");
+        list.appendChild(heading);
+      } else {
+        restoreHistoryHeader();
+        currentResults = [];
+        currentView = "automated";
+        title.textContent = String(options.title || "自動擲骰結果");
+        stage.classList.add("is-history");
+        stage.tabIndex = 0;
+        stage.removeAttribute("aria-busy");
+        list.className = "dice-roller-automated-results";
+      }
       const summary = String(options.summary || "").trim();
       if (summary) {
         const note = document.createElement("p");
@@ -842,9 +849,9 @@
         let half = "";
         if (entry.halfOnSuccess) {
           // 同一次豁免的兩種傷害保留個別擲骰記錄，合計後才減半，避免兩個奇數各自捨去。
-          const previous = entry.sharePreviousSave && index > 0 ? rolls[index - 1].result : null;
-          const damage = Math.max(0, result.total) + (previous ? Math.max(0, previous.total) : 0);
-          half = (previous ? `兩項合計 ${damage}，` : "") + `成功減半 ${Math.floor(damage / 2)}`;
+          const paired = entry.sharePreviousSave && index > 0 ? rolls[index - 1].result : null;
+          const damage = Math.max(0, result.total) + (paired ? Math.max(0, paired.total) : 0);
+          half = (paired ? `兩項合計 ${damage}，` : "") + `成功減半 ${Math.floor(damage / 2)}`;
         }
         if (entry.detail || half) {
           const detail = document.createElement("span");
@@ -857,6 +864,12 @@
       });
 
       const ariaText = ariaLines.join("；");
+      if (previous) {
+        stage.setAttribute("aria-label", `${stage.getAttribute("aria-label") || ""}；${ariaText}`);
+        updateHistoryButton();
+        list.lastElementChild.scrollIntoView({ block: "nearest" });
+        return;
+      }
       stage.setAttribute("aria-label", `自動擲骰結果：${summary ? `${summary}。` : ""}${ariaText}`);
       const followup = options.renderFollowup?.(rolls.map(({ result }) => result), total => {
         if (rolls.length === 1) totalOutput.textContent = formatNumber(total);
@@ -936,8 +949,10 @@
       }
 
       resetAbilitySession();
+      // 重新開啟的視窗仍留著上次的內容，只有原本就開著才接續。
+      const append = Boolean(options.append) && isOpen;
       openModal(options.trigger);
-      renderAutomatedRolls(rolls, options);
+      renderAutomatedRolls(rolls, { ...options, append });
       const results = Object.freeze(rolls.map(({ result }) => result));
       window.dispatchEvent?.(new CustomEvent("diceautomatedroll", {
         detail: Object.freeze({ title: String(options.title || ""), results })

@@ -231,9 +231,10 @@ async function verifyMetamagicCasting(browser, url) {
     await button("完成").click();
     assert.equal(await spent(POINTS), 1);
 
-    // 卷軸與物品的結果不提供超魔法。
-    assert.deepEqual(await page.evaluate(() => ["slot", "scroll", "item"].map(method => Boolean(TabletopMetamagic.createRollFollowup(
-      [{ row: { check: "attack" }, result: { values: [4], modifier: 6, total: 10 } }], { spellName: "測試", castResult: { method } })))), [true, false, false]);
+    // 卷軸與物品同樣能在擲骰後使用，只多一句詢問 DM 的提醒。
+    assert.deepEqual(await page.evaluate(() => [{ method: "slot" }, { method: "scroll" }, { method: "item" }, { storedSpell: true }].map(castResult =>
+      TabletopMetamagic.createRollFollowup([{ row: { check: "attack" }, result: { values: [4], modifier: 6, total: 10 } }], { spellName: "測試", castResult })
+        .querySelector(".tabletop-cast-metamagic__warning")?.textContent.match(/^(?:卷軸|魔法物品)/u)?.[0] || "")), ["", "卷軸", "魔法物品", "魔法物品"]);
 
     // 擲骰停用時仍能選超魔法，不提供需要原骰的後續操作。
     await setup(5, ["careful", "empowered"]);
@@ -318,8 +319,222 @@ async function verifyDraconicActions(browser, url) {
   }
 }
 
+// 自創超魔法和內建選項共用名額與扣點。卷軸、魔法物品與儲存法術也能選用，消耗要和來源一起定案。
+async function verifyMetamagicSources(browser, url) {
+  const { page, errors, dialog, results, setup, rollValues, spent, setSpent, button, option, available, open, confirm, roll, close } =
+    await openSorcerer(browser, url, 320);
+  const TEXT = "user-co-textonly", DICE = "user-co-dicerol1", STEPS = "user-co-resolve1", SECOND = "user-co-resolve2", LONG = "user-co-longtxt1";
+  const user = ids => ({ __userClassOptions: { metamagic: ids } });
+  const summary = () => dialog.locator(".tabletop-cast-summary").innerText();
+  const warning = root => root.locator(".tabletop-cast-metamagic__warning");
+  const settle = name => page.getByRole("button", { name: `結算${name}`, exact: true });
+  const SCROLL = "卷軸施法可能會影響超魔法的運作，請詢問 DM 是否適用。";
+  const ITEM = "魔法物品施法要看文字裁定，敘述如果是產生魔法效果而非自身施放法術，有可能不能搭配超魔法，請詢問 DM。";
+  try {
+    const customId = await page.evaluate(async ids => {
+      const make = (id, name, extra) => ({ id, kind: "metamagic", name, text: "目標的影子慢半拍。", cost: 1, ...extra });
+      const merged = await UserContent.mergeLibrary({ version: 1, classOptions: [
+        make(ids[0], "殘影法術", { text: "目標的影子慢 {魅力} 拍" }), make(ids[1], "回響法術", { dice: "1d4", cost: 2 }),
+        make(ids[2], "餘燼法術", { resolution: [{ effect: { kind: "damage", formula: "1d6", damageType: "fire" } }] }),
+        make(ids[4], "雙生餘燼", { resolution: [{ effect: { kind: "damage", formula: "1d8", damageType: "cold" } }] }),
+        make(ids[3], "長篇法術", { text: "第一段說明。\n" + "很長的效果。".repeat(30) })
+      ] });
+      if (!merged.ok) throw new Error(JSON.stringify(merged));
+      const saved = await UserContent.saveSpell({ nameZh: "測試寒潮", nameEn: "", level: 1, school: "塑能", castingTime: "action", castingTimeText: "",
+        ritual: false, rangeType: "60", rangeFeet: 5, rangeText: "", verbal: true, somatic: true, material: true, materials: "一片冰", duration: "minute",
+        durationText: "", concentration: true, description: "寒氣襲來。", classes: ["sorcerer"], resolution: [{ check: { kind: "target-save",
+          abilities: ["con"], dc: { source: "spell" } }, effect: { kind: "damage", formula: "2d6", damageType: "cold" }, scaling: { perSlot: { dice: "1d6" } } }] });
+      if (!saved.ok) throw new Error(JSON.stringify(saved));
+      return saved.spell.spellId;
+    }, [TEXT, DICE, STEPS, LONG, SECOND]);
+
+    // 沒有運算機制的也列出，數值照角色填入，並占用同一個名額。
+    await setup(10, ["quickened"], user([TEXT, DICE, STEPS]));
+    await open("fireball");
+    assert.deepEqual(await available(), ["quickened", TEXT, DICE, STEPS]);
+    await option(TEXT).focus();
+    await page.keyboard.press("Space");
+    assert.equal(await option(TEXT).evaluate(node => node === document.activeElement), true);
+    assert.deepEqual(await Promise.all([option("quickened").isDisabled(), option(DICE).isDisabled()]), [true, true]);
+    assert.match(await summary(), /另消耗 1 點術法點[\s\S]*殘影法術\s*目標的影子慢 3 拍。/u);
+    assert.ok(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth), "320px 不產生橫向捲動");
+    await roll();
+    assert.match(await results.innerText(), /1 點術法點）。殘影法術：目標的影子慢 3 拍/u);
+    assert.equal(await settle("殘影法術").count(), 0, "沒有骰式就不需要結算");
+    await close();
+    assert.equal(await spent(POINTS), 1);
+
+    // 有骰式的在施法結果下方結算，不蓋掉原本的傷害，也只能結算一次。
+    await rollValues([3]);
+    await open("fireball");
+    await option(DICE).check();
+    await roll();
+    await rollValues([4]);
+    await settle("回響法術").focus();
+    await page.keyboard.press("Enter");
+    await results.getByText("4 = 4").or(results.locator(".tabletop-spell-followup__user [role=status]", { hasText: "4" })).first().waitFor();
+    assert.equal(await settle("回響法術").getAttribute("aria-disabled"), "true");
+    assert.equal(await settle("回響法術").evaluate(node => node === document.activeElement), true);
+    assert.match(await results.innerText(), /= 24/u, "原本的火球術傷害仍在");
+    await close();
+    assert.equal(await spent(POINTS), 3, "費用在施法時付清，結算不再扣點");
+    await open("fireball");
+    await option(STEPS).check();
+    await roll();
+    await settle("餘燼法術").click();
+    await results.locator("h3", { hasText: "餘燼法術" }).waitFor();
+    assert.equal(await results.locator(".dice-roller-automated-result").count(), 2, "結算接在火球術傷害下方");
+    await close();
+    assert.equal(await spent(POINTS), 4);
+
+    // 沒有擲骰結果的法術，施法後直接結算。
+    await open("haste");
+    await option(STEPS).check();
+    await roll();
+    assert.match(await results.innerText(), /火焰/u);
+    await close();
+    assert.equal(await spent(POINTS), 5);
+
+    // 術法化身可同時選兩個。沒有原本的擲骰結果時，兩筆結算都留在同一個視窗。
+    await setup(10, [], user([STEPS, SECOND]));
+    await page.evaluate(() => {
+      const selection = { userRolls: ["user-co-resolve1", "user-co-resolve2"].map(id => ({ id, name: id })) };
+      void TabletopMetamagic.resolveUserRolls({ metamagic: selection }, document.body);
+    });
+    await results.locator("h3", { hasText: "雙生餘燼" }).waitFor();
+    assert.equal(await results.locator(".dice-roller-automated-result").count(), 2);
+    await close();
+
+    // 擲骰停用時，結算按鈕改放在摘要視窗。
+    await setup(10, [], user([STEPS, LONG]));
+    await page.evaluate(() => DiceRoller.setEnabled(false));
+    await open("fireball");
+    // 長說明收在展開區，改選後仍維持展開。
+    const more = dialog.locator(".tabletop-cast-metamagic__more");
+    assert.equal(await more.locator("p").isVisible(), false);
+    await more.locator("summary").click();
+    await option(STEPS).check();
+    assert.equal(await more.locator("p").isVisible(), true);
+    await confirm();
+    await settle("餘燼法術").waitFor();
+    await button("完成").click();
+    await page.evaluate(() => DiceRoller.setEnabled(true));
+
+    // 自創法術的視窗會整塊重畫，焦點仍留在剛改的選項。
+    const known = [...SPELLS, [customId, 1]].map(([spellId, ring]) => ({ spellId, spellClass: "sorcerer", ring }));
+    await setup(10, ["subtle", "transmuted", "extended", "empowered"], { __spellManagement: { version: 2, manual: false, entries: known } });
+    await open(customId);
+    await option("transmuted").focus();
+    await page.keyboard.press("Space");
+    assert.equal(await option("transmuted").evaluate(node => node === document.activeElement), true);
+    await button("取消").click();
+
+    // 卷軸：說明在選項上方。取消、卷軸用不掉或術法點不足時都不扣點。
+    const castScroll = (spellId, kept = false) => page.evaluate(([spellId, kept]) => {
+      window.scrolls = 0;
+      window.scrollCast = TabletopSpells.castSpellScroll(spellId, { scroll: { saveDc: 15, attackBonus: 7 },
+        commit() { if (kept) return null; window.scrolls++; return document.body; } });
+      return null;
+    }, [spellId, kept]);
+    const scrollResult = () => page.evaluate(async () => [await window.scrollCast, window.scrolls]);
+    await castScroll("fireball");
+    assert.equal(await warning(dialog).innerText(), SCROLL);
+    assert.ok(await dialog.evaluate(node => {
+      const box = selector => node.querySelector(selector).getBoundingClientRect();
+      return box(".tabletop-cast-metamagic__warning").bottom <= box("[data-cast-metamagic]").top;
+    }), "警示在選項上方");
+    // 卷軸原本就不需要材料，仍要言語與姿勢。
+    await option("subtle").check();
+    assert.match(await summary(), /精妙法術\s*無須言語、姿勢成分。/u);
+    await button("取消").click();
+    assert.deepEqual([await scrollResult(), await spent(POINTS)], [[false, 0], 0]);
+    await castScroll("fireball", true);
+    await option("transmuted").check();
+    await confirm();
+    assert.deepEqual([await scrollResult(), await spent(POINTS)], [[false, 0], 0], "卷軸沒用掉就不扣術法點");
+    await castScroll("fireball");
+    await option("transmuted").check();
+    await dialog.getByLabel("轉化後的傷害類型").selectOption("cold");
+    await roll();
+    assert.deepEqual([await scrollResult(), await spent(POINTS)], [[true, 1], 1]);
+    assert.match(await results.innerText(), /冷凍/u);
+    assert.equal(await warning(results).innerText(), SCROLL, "強效法術也提醒詢問 DM");
+    await close();
+    assert.deepEqual(await page.evaluate(spellId => TabletopSpells.getMetamagicContext({ spellId, spell: SpellCatalog.getSpell(spellId) },
+      { methodId: "item" }).damageTypes, customId), ["cold"]);
+    await castScroll(customId);
+    assert.equal(await warning(dialog).innerText(), SCROLL);
+    assert.match(await dialog.locator(".tabletop-cast-metamagic").innerText(), /持續時間由 1 分鐘增至 2 分鐘/u);
+    await option("extended").check();
+    await roll();
+    assert.deepEqual([await scrollResult(), await spent(POINTS)], [[true, 1], 2]);
+    assert.deepEqual(await page.evaluate(() => [TabletopMode.getConcentrationCast().spellId, TabletopMode.getConcentrationCast().extended]), [customId, true]);
+    await close();
+
+    const polymorph = async kept => {
+      await castScroll("polymorph", kept);
+      await option("extended").check();
+      await confirm();
+      await page.locator("[role=dialog]:visible button", { hasText: /^選擇$/u }).first().click();
+    };
+    await setup(10, ["extended"]);
+    await polymorph(true);
+    assert.deepEqual([await scrollResult(), await spent(POINTS)], [[false, 0], 0]);
+    await polymorph(false);
+    assert.deepEqual([await scrollResult(), await spent(POINTS)], [[true, 1], 1]);
+    assert.deepEqual(await page.evaluate(() => [TabletopMode.isStateActive("spell-polymorph"), TabletopMode.getConcentrationSpellId(),
+      TabletopMode.getConcentrationCast()?.extended]), [true, "polymorph", true]);
+
+    // 魔法物品：充能和術法點一起扣。從物品施法不需要成分，精妙法術沒有作用。
+    const stored = (spellId, level) => ({ uid: "sword-" + spellId, itemId: "長劍", quantity: 1, storedSpell: { spellId, level,
+      source: { key: "class:sorcerer", classId: "sorcerer" }, stats: { modifier: 4, saveDc: 16, attackBonus: 8, proficiencyBonus: 4, characterLevel: 10 },
+      featureId: "user-cl-storetst-f1", maxUses: 2 } });
+    const items = [{ uid: "wand", quantity: 1, magic: { id: "wand-of-fireballs" }, attuned: true, charges: { charges: 4 } },
+      stored("charm-person", 1), stored("fireball", 3)];
+    const castItem = uid => page.evaluate(uid => {
+      TabletopMode.setPanel("spells");
+      void TabletopSpells.castItemSpell(TabletopSpells.getItemSpellEntries().find(entry => entry.itemSpell.uid === uid));
+    }, uid);
+    await setup(10, ["subtle", "transmuted", "extended", "twinned"], { __inventory: { version: 1, items }, mainHand: "火球魔杖" });
+    await castItem("wand");
+    assert.equal(await warning(dialog).innerText(), ITEM);
+    assert.deepEqual(await available(), ["transmuted"]);
+    assert.match(await dialog.locator(".tabletop-cast-metamagic__note").innerText(), /精妙法術（沒有可免除的成分）/u);
+    await option("transmuted").check();
+    await dialog.getByLabel("轉化後的傷害類型").selectOption("thunder");
+    await roll();
+    assert.deepEqual([await spent(POINTS), await page.evaluate(() => Inventory.getCharges(Inventory.getEntry("wand"))[0].left)], [1, 3]);
+    assert.match(await results.innerText(), /1 點術法點[\s\S]*雷鳴/u);
+    await close();
+
+    // 物品上的儲存法術同樣開放。次數、術法點與升環在同一次交易定案。
+    const uses = uid => page.evaluate(uid => Inventory.getEntry(uid).storedSpell.used || 0, uid);
+    await castItem("sword-charm-person");
+    assert.equal(await warning(dialog).innerText(), ITEM);
+    await option("twinned").check();
+    assert.match(await summary(), /有效環位\s*2 環[\s\S]*消耗 1 點/u);
+    await button("取消").click();
+    assert.deepEqual([await uses("sword-charm-person"), await spent(POINTS)], [0, 1]);
+    await castItem("sword-fireball");
+    await option("transmuted").check();
+    await dialog.getByLabel("轉化後的傷害類型").selectOption("acid");
+    await setSpent(POINTS, 10, 10);
+    await button("施放").click();
+    await dialog.getByText("術法點不足，請重新選擇超魔法。").waitFor();
+    assert.equal(await uses("sword-fireball"), 0, "術法點不足時不消耗儲存次數");
+    await setSpent(POINTS, 2, 10);
+    await button("施放").click();
+    await results.waitFor();
+    assert.match(await results.innerText(), /強酸/u);
+    assert.deepEqual([await uses("sword-fireball"), await spent(POINTS)], [1, 3]);
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+}
+
 async function verifySorcererActions(browser, url) {
-  await Promise.all([verifyMetamagicCasting(browser, url), verifyDraconicActions(browser, url)]);
+  await Promise.all([verifyMetamagicCasting(browser, url), verifyDraconicActions(browser, url), verifyMetamagicSources(browser, url)]);
 }
 
 module.exports = { verifySorcererActions };

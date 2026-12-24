@@ -1,4 +1,4 @@
-// 超魔法與施法流程的銜接。選項取自術士內容檔附錄的 metamagic，術法點沿用跑團資源。
+// 超魔法與施法流程的銜接。選項取自術士內容檔附錄的 metamagic 與玩家的自創超魔法，術法點沿用跑團資源。
 // 施法視窗選用的選項跟法術位一起扣，強效與追蹤法術看到擲骰結果後才扣。
 (function attachTabletopMetamagic(globalScope) {
   "use strict";
@@ -11,6 +11,12 @@
   const DAY_MINUTES = 24 * 60;
   const UNIT_MINUTES = Object.freeze({ rounds: 0.1, minutes: 1, hours: 60, days: DAY_MINUTES });
   const RANGE_UNITS = Object.freeze({ feet: "呎", miles: "英里" });
+  // 規則沒有明講能不能搭配的來源，仍開放選用，由 DM 裁定。
+  const SOURCE_NOTICES = Object.freeze({
+    scroll: "卷軸施法可能會影響超魔法的運作，請詢問 DM 是否適用。",
+    item: "魔法物品施法要看文字裁定，敘述如果是產生魔法效果而非自身施放法術，有可能不能搭配超魔法，請詢問 DM。"
+  });
+  const SHORT_TEXT = 90;
   const PAID_MATERIAL = /\bGP\b|\bSP\b|\bCP\b|消耗/u;
 
   function element(tag, className = "", text = "") {
@@ -29,7 +35,26 @@
     if (typeof metamagicOptions === "undefined" || sorcererLevel() < 2) return [];
     const names = new Set(Array.from(document.querySelectorAll("#metamagicOptions input[data-metamagic-name]:checked"),
       input => input.dataset.metamagicName));
-    return metamagicOptions.filter(option => option.metamagic && names.has(option.name));
+    return metamagicOptions.filter(option => option.metamagic && names.has(option.name)).concat(getUserOptions());
+  }
+
+  // 自創超魔法和內建選項共用名額與術法點。能不能用在這個法術由玩家依說明判斷，骰式或結算在施法後執行。
+  function getUserOptions() {
+    return (globalScope.UserContent?.getActiveMetamagicOptions?.() || []).map(option => {
+      const text = globalScope.UserContent.getClassOptionTabletopText(option.id).trim();
+      const short = text.length <= SHORT_TEXT && !text.includes("\n");
+      return { metamagic: option.id, name: option.name, cost: option.cost, user: true, fullText: short ? "" : text,
+        note: short ? text.replace(/([^。！？…])$/u, "$1。") : "效果與限制見完整說明。", rolls: Boolean(option.dice || option.resolution?.length) };
+    });
+  }
+
+  const getSource = castResult => castResult.storedSpell ? "item" : castResult.method;
+
+  function createSourceNotice(source) {
+    if (!Object.hasOwn(SOURCE_NOTICES, source)) return null;
+    const notice = element("p", "tabletop-cast-metamagic__warning", SOURCE_NOTICES[source]);
+    notice.setAttribute("role", "note");
+    return notice;
   }
 
   function getPoints() {
@@ -125,25 +150,43 @@
     }
   });
 
-  const evaluate = (option, context) => RULES[option.metamagic]?.(context) || reject("無法用於施法");
+  const evaluate = (option, context) => option.user ? allow(option.note) : RULES[option.metamagic]?.(context) || reject("無法用於施法");
 
   /**
    * 施法視窗的超魔法欄。context 由呼叫端依目前的施法方式提供，每次改選後以 update 重算。
-   * 沒有可用選項時欄位隱藏，不影響原本的施法流程。
+   * 沒有可用選項時欄位隱藏，不影響原本的施法流程。source 是 scroll 或 item 時，在選項上方提醒詢問 DM。
    */
-  function createControl(onChange) {
+  function createControl(onChange, { source = "" } = {}) {
     const root = element("fieldset", "tabletop-cast-form__methods tabletop-cast-metamagic");
     const selected = new Set();
     let options = [];
     let free = false;
     let from = "";
     let to = "";
+    // 每次改選都會重畫，沿用同一個節點才能保留展開狀態。
+    const fullTexts = new Map();
+
+    function addFullText({ metamagic, name, fullText }) {
+      if (!fullTexts.has(metamagic)) {
+        const details = element("details", "tabletop-cast-metamagic__more");
+        details.append(element("summary", "", `${name}完整說明`), element("p", "", fullText));
+        fullTexts.set(metamagic, details);
+      }
+      root.append(fullTexts.get(metamagic));
+    }
 
     const picks = () => options.filter(({ option }) => selected.has(option.metamagic));
     function costOf(items, waived = free) {
       const costs = items.map(({ option }) => option.cost);
       // 免除一個選項時，省下最多點數的那個。
       return costs.reduce((sum, cost) => sum + cost, 0) - (waived && costs.length ? Math.max(...costs) : 0);
+    }
+
+    // 呼叫端改選後會重畫，有的連同整個視窗內容。焦點放回同一個選項，鍵盤才能接著操作。
+    function changed(key) {
+      onChange();
+      Array.from(root.querySelectorAll("input, select")).find(input =>
+        (input.dataset.castMetamagic || input.getAttribute("aria-label")) === key)?.focus({ preventScroll: true });
     }
 
     function addChoice(key, name, detail, { checked, disabled, change }) {
@@ -154,7 +197,7 @@
       input.dataset.castMetamagic = key;
       input.checked = checked;
       input.disabled = disabled;
-      input.addEventListener("change", () => { change(input.checked); onChange(); });
+      input.addEventListener("change", () => { change(input.checked); changed(key); });
       const copy = element("span", "tabletop-cast-metamagic__copy");
       copy.append(element("span", "", name), element("small", "", detail));
       label.append(input, copy);
@@ -168,14 +211,12 @@
       select.setAttribute("aria-label", label);
       types.forEach(type => select.add(new Option(damageLabel(type), type)));
       select.value = value;
-      select.addEventListener("change", () => { change(select.value); onChange(); });
+      select.addEventListener("change", () => { change(select.value); changed(label); });
       field.append(element("span", "", label), select);
       root.append(field);
     }
 
     function update(context) {
-      const focused = root.contains(document.activeElement) ? document.activeElement.dataset.castMetamagic
-        || document.activeElement.getAttribute("aria-label") : "";
       const known = getKnownOptions();
       const checks = known.filter(option => !AFTER_ROLL.has(option.metamagic)).map(option => ({ option, ...evaluate(option, context) }));
       options = checks.filter(check => check.ok);
@@ -192,6 +233,8 @@
       root.hidden = !options.length;
       if (root.hidden) return;
       root.append(element("legend", "", `超魔法（術法點剩 ${remaining}，${limit === 2 ? "最多選 2 個" : "限選 1 個"}）`));
+      const notice = createSourceNotice(source);
+      if (notice) root.append(notice);
       if (canUseFree()) addChoice("free", "奧術昇華", "這次選的超魔法中，1 個不消耗術法點。自己的回合限 1 次。", {
         checked: free, disabled: false, change: value => { free = value; }
       });
@@ -203,6 +246,7 @@
           checked, disabled: !checked && (short || selected.size >= limit),
           change: value => { if (value) selected.add(metamagic); else selected.delete(metamagic); }
         });
+        if (item.option.fullText) addFullText(item.option);
         if (metamagic !== "transmuted" || !checked || !from) continue;
         if (sources.length > 1) addTypeSelect("要改變的傷害類型", sources, from, value => { from = value; });
         addTypeSelect("轉化後的傷害類型", TRANSMUTABLE.filter(type => type !== from), to, value => { to = value; });
@@ -210,8 +254,6 @@
       const excluded = checks.filter(check => !check.ok);
       if (excluded.length) root.append(element("small", "tabletop-cast-metamagic__note",
         "這次不適用：" + excluded.map(({ option, reason }) => `${option.name}（${reason}）`).join("、") + "。"));
-      if (focused) Array.from(root.querySelectorAll("input, select")).find(input =>
-        (input.dataset.castMetamagic || input.getAttribute("aria-label")) === focused)?.focus({ preventScroll: true });
     }
 
     function read() {
@@ -225,6 +267,7 @@
           note: option.metamagic === "transmuted" && from ? `${damageLabel(from)}傷害改為${damageLabel(to)}傷害。` : note }))),
         cost: costOf(items), freeName: highest?.option.name || "",
         levelBonus: selected.has("twinned") ? 1 : 0,
+        userRolls: Object.freeze(items.filter(({ option }) => option.rolls).map(({ option }) => Object.freeze({ id: option.metamagic, name: option.name }))),
         ...(selected.has("transmuted") && from ? { transmute: Object.freeze({ from, to }) } : {})
       });
     }
@@ -302,8 +345,6 @@
   }
 
   const findOption = key => getKnownOptions().find(option => option.metamagic === key);
-  // 卷軸、物品與儲存的法術不提供超魔法。桌上允許時，由超魔法卡片手動扣點。
-  const allowsMetamagic = castResult => !castResult.storedSpell && !["scroll", "item"].includes(castResult.method);
 
   function rerollAttack(attack, spellName) {
     const result = globalScope.DiceRoller.roll({ count: 1, sides: 20, label: `${spellName}｜追蹤法術重擲`, notify: false });
@@ -351,17 +392,52 @@
     };
   }
 
+  // 已把自創超魔法的結算按鈕放進施法結果的選擇。沒有結果視窗的法術改在施法後直接結算。
+  const offeredRolls = new WeakSet();
+
+  function addUserRolls(root, selection) {
+    offeredRolls.add(selection);
+    for (const { id, name } of selection.userRolls) {
+      const row = element("div", "tabletop-spell-followup__user");
+      const button = element("button", "tabletop-compact-button", `結算${name}`);
+      const status = element("span");
+      status.setAttribute("role", "status");
+      button.type = "button";
+      button.addEventListener("click", async () => {
+        // 用過仍保留焦點，鍵盤可繼續操作或關閉視窗。
+        if (button.getAttribute("aria-disabled") === "true") return;
+        button.setAttribute("aria-disabled", "true");
+        const { ok, text } = await globalScope.TabletopActions.resolvePaidMetamagic(id, button, { inline: true });
+        if (ok) status.textContent = text || "已結算。";
+        else button.removeAttribute("aria-disabled");
+      });
+      row.append(button, status);
+      root.append(row);
+    }
+  }
+
+  async function resolveUserRolls(castResult, trigger) {
+    const selection = castResult?.metamagic;
+    if (!selection?.userRolls.length || offeredRolls.has(selection)) return;
+    offeredRolls.add(selection);
+    for (const { id } of selection.userRolls) await globalScope.TabletopActions.resolvePaidMetamagic(id, trigger);
+  }
+
   /**
    * 法術擲骰結果下方的後續操作，沒有適用項目時回傳 null。
    * entries 是 [{ row, result }]。staged 表示攻擊已逐次判定，追蹤法術另在未命中時詢問。
    */
   function createRollFollowup(entries, { spellName, castResult, bonusDieLimit = 0, staged = false, onTotal } = {}) {
-    if (!globalScope.DiceRoller?.isEnabled?.() || castResult.storedSpell) return null;
+    const userRolls = castResult.metamagic?.userRolls.length;
+    // 擲骰停用時沒有原骰可改，只保留自創選項的結算。
+    if (!globalScope.DiceRoller?.isEnabled?.()) {
+      if (!userRolls) return null;
+      entries = [];
+    }
     const rows = entries.map(readDamageRow).filter(Boolean);
     const attacks = staged ? [] : entries.map(readAttack).filter(Boolean);
-    const enhanced = allowsMetamagic(castResult);
-    const empowered = enhanced && rows.length && findOption("empowered");
-    const seeking = enhanced && attacks.length && findOption("seeking");
+    const empowered = rows.length && findOption("empowered");
+    const seeking = attacks.length && findOption("seeking");
     const bonusRows = rows.filter(({ row }) => row.bonusDieOn);
     const root = element("section", "tabletop-spell-followup");
     const totals = element("ul", "tabletop-spell-followup__totals");
@@ -403,6 +479,10 @@
       });
       root.append(button);
     }
+
+    if (userRolls) addUserRolls(root, castResult.metamagic);
+    const notice = (empowered || seeking) && createSourceNotice(getSource(castResult));
+    if (notice) root.append(notice);
 
     if (empowered) {
       const limit = getCharismaCount();
@@ -507,13 +587,13 @@
   function createMissHandler(spellName, castResult) {
     let used = false;
     return async ({ result, trigger }) => {
-      const option = !used && allowsMetamagic(castResult) && findOption("seeking");
+      const option = !used && findOption("seeking");
       const attack = option && globalScope.DiceRoller?.isEnabled?.() && readAttack({ row: { check: "attack" }, result });
       if (!attack) return null;
       const payment = createPayment(option, castResult);
       const choice = (payment.canPay(false) || payment.canPay(true)) && await globalScope.AppDialog.showContent({
         title: option.name, trigger, cancelLabel: "保留未命中",
-        message: `攻擊總值 ${result.total}。重擲 d20，必須採用新結果。${attack.kept === null ? "" : "有優勢時只重擲較低的那顆，再與保留的取高。"}`,
+        message: `${SOURCE_NOTICES[getSource(castResult)] || ""}攻擊總值 ${result.total}。重擲 d20，必須採用新結果。${attack.kept === null ? "" : "有優勢時只重擲較低的那顆，再與保留的取高。"}`,
         actions: [
           ...(payment.canPay(true) ? [{ value: "free", label: "奧術昇華，免消耗" }] : []),
           ...(payment.canPay(false) ? [{ value: "paid", label: `花 ${option.cost} 點重擲`, intent: "primary" }] : [])
@@ -538,6 +618,6 @@
 
   globalScope.TabletopMetamagic = Object.freeze({
     isInnateSorceryActive, canUseFree, hasUsableOption, createControl, getSpendError, applyToCast, describe,
-    createRollFollowup, createMissHandler, formatMinutes, pointsKey: POINTS.resourceKey
+    createRollFollowup, createMissHandler, resolveUserRolls, formatMinutes, pointsKey: POINTS.resourceKey
   });
 })(typeof window !== "undefined" ? window : globalThis);

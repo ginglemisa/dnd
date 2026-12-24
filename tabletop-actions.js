@@ -1936,7 +1936,7 @@
         } else if (choice && !option.optionalDamage) healingTarget = confirmed;
       }
       const result = await resolution.run(steps, {
-        title, trigger, sourceLabel: title, healingTarget, hideAttackMode: option.hideAttackMode,
+        title, trigger, sourceLabel: title, healingTarget, hideAttackMode: option.hideAttackMode, append: option.append,
         summary: option.mastery ? `戰術大師改用${option.mastery}。${globalScope.WEAPON_RULE_DESCRIPTIONS.mastery[option.mastery]}` : spend,
         directEffect: option.classEffect && steps[0].check?.kind !== "attack",
         rollDamage: option.classEffect && Boolean(option.damageTypes || steps[0].check?.kind === "target-save" || selfHealing),
@@ -1968,6 +1968,7 @@
       if (option.classEffect && !result?.ok && !["commit", "canceled", "busy"].includes(result?.reason)) {
         globalScope.AppDialog.notify("無法結算，請確認職業等級、屬性與骰式。", { tone: "warning" });
       }
+      return result;
     } finally {
       runningActions.delete(key);
     }
@@ -3793,6 +3794,25 @@
     else globalScope.AppDialog.notify(`已使用${free.label}，沒有消耗術法點。`);
   }
 
+  /**
+   * 施法視窗已付清費用的自創超魔法，只執行它的骰式或結算。擲骰視窗開著時，結算接在目前的結果下方。
+   * 回傳 { ok, text }，text 是擲骰算式。inline 表示由呼叫端顯示算式，不另發通知。
+   */
+  async function resolvePaidMetamagic(id, trigger, { inline = false } = {}) {
+    const read = () => {
+      const current = globalScope.UserContent?.getActiveMetamagicOptions?.().find(entry => entry.id === id);
+      return current ? { ...getMetamagicUseOption({ ...current, userClassOption: id }), resourceKey: "", resourceCost: 0, append: true } : null;
+    };
+    const option = read();
+    if (!option) {
+      globalScope.AppDialog.notify("找不到這個自創超魔法，請依它的說明自行處理。", { tone: "warning" });
+      return { ok: false, text: "" };
+    }
+    if (option.resolution?.length) return { ok: Boolean((await requestActionResolutionUse(option, trigger, read))?.ok), text: "" };
+    const result = option.dice && globalScope.UserContent.rollUserDice(option.dice, option.label, option, { notify: !inline });
+    return { ok: Boolean(result), text: result ? result.equation : "" };
+  }
+
   // 「使用」按鈕：扣 cost 點術法點（沒有術法點或不夠時停用並寫原因）。
   function getMetamagicUseOption(item) {
     return {
@@ -4134,7 +4154,7 @@ function showActionTab(mode, focusTab) {
   globalScope.TabletopActions = Object.freeze({
     createMagicChargeControl,
     getMode: () => currentMode, setMode, setOnboardingPreview, getActionResourceState, consumeActionResource, getResolutionAttack,
-    getAttackAmmoBlocker, spendAttackAmmo, resourceRecoveryAction, requestCheckBonus
+    getAttackAmmoBlocker, spendAttackAmmo, resourceRecoveryAction, requestCheckBonus, resolvePaidMetamagic
   });
 
   if (typeof document !== "undefined") {

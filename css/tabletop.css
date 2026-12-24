@@ -4419,7 +4419,38 @@ button.share-link__copy {
   line-height: 1.5;
 }
 
-/* 法術擲骰結果下方：重擲傷害骰、重擲攻擊與追加骰。擲骰視窗與結算視窗共用。 */
+.tabletop-cast-metamagic__copy small {
+  white-space: pre-line;
+}
+
+.tabletop-cast-metamagic__warning {
+  margin: 0;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius-sm);
+  background: var(--warning-soft);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+
+.tabletop-cast-metamagic__more summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tabletop-cast-metamagic__more p {
+  margin: 0 0 0.55rem;
+  line-height: 1.55;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* 法術擲骰結果下方：重擲傷害骰、重擲攻擊、追加骰與自創超魔法。擲骰視窗與結算視窗共用。 */
 .tabletop-spell-followup {
   display: grid;
   gap: 0.55rem;
@@ -4460,6 +4491,19 @@ button.share-link__copy {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
+}
+
+.tabletop-spell-followup__user {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.7rem;
+  overflow-wrap: anywhere;
+}
+
+.tabletop-spell-followup button[aria-disabled="true"] {
+  color: var(--text-muted);
+  cursor: default;
 }
 
 .tabletop-spell-followup__label {
