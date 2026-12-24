@@ -13,6 +13,7 @@ components: [ V, S, M ]
 duration: { hours: 1 }
 concentration: true
 upcast: true
+upcastTargets: true
 site:
   material: 一小片紗布
   body: |-

@@ -808,6 +808,7 @@
       return Object.freeze(rolls.map(({ result }) => result));
     };
 
+    // renderFollowup 可在結果下方加入後續操作，只有單筆結果時一起更新總值。
     const renderAutomatedRolls = (rolls, options = {}) => {
       restoreHistoryHeader();
       currentResults = [];
@@ -857,6 +858,10 @@
 
       const ariaText = ariaLines.join("；");
       stage.setAttribute("aria-label", `自動擲骰結果：${summary ? `${summary}。` : ""}${ariaText}`);
+      const followup = options.renderFollowup?.(rolls.map(({ result }) => result), total => {
+        if (rolls.length === 1) totalOutput.textContent = formatNumber(total);
+      });
+      if (followup) list.append(followup);
       stage.replaceChildren(list);
       totalOutput.textContent = rolls.length === 1 ? formatNumber(rolls[0].result.total) : "—";
       updateHistoryButton();
@@ -891,7 +896,8 @@
           halfOnSuccess: entry?.onSuccess === "half",
           multiplier: entry?.multiplier,
           sharePreviousSave: entry?.sharePreviousSave === true,
-          halveOnMiss: entry?.halveOnMiss === true
+          halveOnMiss: entry?.halveOnMiss === true,
+          advantage: entry?.advantage === true
         });
       });
       const invalidIndex = normalizedEntries.findIndex(entry => !entry);
@@ -905,6 +911,12 @@
       }
 
       const rolls = normalizedEntries.map(entry => {
+        const [die, ...modifiers] = entry.advantage ? parseExpression(entry.expression).terms : [];
+        if (die?.sides === 20 && die.count === 1 && modifiers.every(term => term.type === "modifier")) {
+          const result = performQuickRoll({ count: 2, sides: 20, keepHighest: true, includeModifier: true, notify: false,
+            modifier: modifiers.reduce((sum, term) => sum + term.value, 0), label: entry.label });
+          return result ? { entry, result } : null;
+        }
         if (entry.expression) {
           const result = performExpressionRoll(parseExpression(entry.expression), {
             label: entry.label,

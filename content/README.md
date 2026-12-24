@@ -55,6 +55,8 @@
 - [遊俠](srd/classes/ranger.yaml)和[盜賊](srd/classes/rogue.yaml)的武器精通在 `picks` 同時指定 `changeOn: longRest` 和 `changeAll: true`，允許在長休視窗更換整組武器。一次只能換一種的職業不套用這項設定。
 - 特性直接授予的指定豁免熟練用 `grants.saves`，例如滑溜心智。靈巧打擊及其新增選項用 `cunningStrike`，`cost` 是重擊加倍前扣除的偷襲骰顆數。跑團結算按職業等級及子職收集選項，特殊條件和目標效果由玩家確認。
 - `attackNote` 是武器欄的提示。命中就要加擲的傷害另填 `onHitDamage`，由攻擊結算依 `attackNoteWeapons` 判斷適用武器與重擊骰數。
+- [術士](srd/classes/sorcerer.yaml)的超魔法在附錄小節用 `metamagic` 指定施法效果，跑團施法視窗據此判斷適用的法術並一起扣術法點。能藉升環多指定目標的[法術](srd/spells/fly.yaml)標 `upcastTargets: true`，供孿生法術判斷。只增加射線、飛彈或範圍的法術不標。
+- 傷害骰擲出特定點數可再擲一顆的法術用 `bonusDieOn`，如[術法衝擊](srd/spells/sorcerous-burst.yaml)，追加總數以施法屬性調整值為限。
 - 同一能力給予多張各有免費次數的法術卡時，用 `freeUse` 逐卡判斷，如[法師](srd/classes/wizard.yaml)的成名法術。若固定給予的單一法術還能消耗法術位施放，用 `requiresCasting: grantedSpell` 核對可用的施法方式，如[聖騎士](srd/classes/paladin.yaml)的至聖斬。
 - 分清固定獲得與玩家選取。切換選項時分別核對已保存的選擇、目前生效的來源、共用資源的消耗及休息後可否改選。
 - 分清加入職業法表、始終準備、玩家自選、免費施放與可否儀式施放。核對取得的職業等級、實際施放環階、能否升環、消耗來源與恢復時機。兼職時特別確認採職業等級或角色總等級。
@@ -143,6 +145,8 @@
 子職能力的 `separateSpellSource: true` 讓兼職取得的同名法術保留各自的施法屬性。消耗資源且免專注的施法在個別法術上填 `noConcentration: true`、`durationMinutes` 和 `endsOn`。持續時間由玩家計時，`recast` 指以任何來源再次施放同一法術，`incapacitated` 和 `shortRest` 分別在失能和短休時解除。
 
 荒野形態能施放的特定子職法術在固定法表上指定 `wildShapeSpells: true` 與 `separateSpellSource: true`。自動管理依來源判斷，手動清單則比對目前取得的法術 ID。`wildShapeMaxCr.divisor` 依職業等級提高 CR 上限，不解除飛行限制。獸形攻擊卡從狀態給予的 `wildShapeDamageType` 和 `wildShapeExtraDamage` 取得改變傷害類型及額外傷害的選項。
+能力若讓某個法術不論從哪個來源施放都免材料，填 `materialFree: true`。施放時可選免專注的能力填 `concentrationFree.durationMinutes`，選用後不占原本的專注，另以狀態卡計時，如[與龍同行](srd/subclasses/sorcerer-draconic.yaml)。
+
 
 每次啟動狀態時重新選擇的效果使用 `stateChoice`。同一狀態的各組選擇分別以能力 ID 與選項 ID 存入角色，結束狀態時一併清除。若能在自己的回合開始時改選，在 `stateChoice` 加上 `changeOn: turnStart`，可用 `changeFromLevel` 限制起始等級。跑團時可直接在總覽改選。動作或提示可在 `while` 之外用 `whileChoice` 限定生效的選項。
 
@@ -158,7 +162,7 @@
 
 只消耗資源、不啟動狀態的動作可直接在動作上指定 `restoreWithSlot`，使用相同的恢復操作。
 
-若要消耗另一項職業資源 1 次來恢復 1 次能力，在動作或 `state.start` 上填 `restoreWith`。恢復和使用分開確認。只消耗資源解除已勾選狀態的能力用 `endConditions` 列出可解除的狀態 ID，一次解除所有符合的狀態。
+若要消耗另一項職業資源 1 次來恢復 1 次能力，在動作或 `state.start` 上填 `restoreWith`。`state.start` 的來源若是點數池，另以 `restoreCost` 填寫點數，如[龍族之翼](srd/subclasses/sorcerer-draconic.yaml)。恢復和使用分開確認。只消耗資源解除已勾選狀態的能力用 `endConditions` 列出可解除的狀態 ID，一次解除所有符合的狀態。
 
 內建動作的 `effect.kind: reduction` 顯示減傷量，由玩家決定實際承受的傷害。`ability` 可列出多個屬性，讓玩家每次選一項。需要保底時用 `minimum: 1`。給予臨時 HP 時，`addClassLevel: half` 取該職業等級的一半並無條件捨去。
 

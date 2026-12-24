@@ -1020,6 +1020,16 @@ function syncMetamagicSelectionLimit() {
   return enforceCheckboxSelectionLimit(inputs, getMetamagicSelectionLimit(), null, `目前等級的超魔法已達可選數量（${getMetamagicSelectionLimit()} 個）。如需更換，請先取消一個。`, false);
 }
 
+// 只處理起始職業的勾選，兼職的術士由兼職選項還原。資料沒有這組欄位時（例如只改等級）保留目前選擇。
+function restoreMetamagicSelection(data) {
+  const inputs = Array.from(document.querySelectorAll("#metamagicOptions input[data-metamagic-name]"))
+    .filter(input => !input.dataset.multiclassOption);
+  if (!inputs.some(input => Object.hasOwn(data, input.id))) return;
+  inputs.forEach(input => { input.checked = data[input.id] === true; });
+  syncMetamagicSelectionLimit();
+  updateMetamagicSummary();
+}
+
 function syncWarlockInvocationSelectionLimit() {
   const inputs = Array.from(document.querySelectorAll("#eldritch-invocations-output input[data-invocation-name]"));
   if (!inputs.length) return true;
@@ -1032,9 +1042,9 @@ function getMetamagicCheckboxId(index) {
 }
 
 function loadMetamagicOptions() {
-  // cost：消耗的術法點（內容檔小節的 cost），跑團超魔法區的「使用」按鈕照這個數扣點。
+  // cost：消耗的術法點（內容檔小節的 cost），跑團超魔法區的「使用」按鈕照這個數扣點。metamagic：施法視窗套用的效果。
   metamagicOptions.splice(0, metamagicOptions.length, ...getClassAppendixOptions("sorcerer", "metamagic").map(({ part, prerequisite, detail, body }) => ({
-    name: part.name, prerequisite, detail, body, ...(Number.isInteger(part.cost) ? { cost: part.cost } : {}) })));
+    name: part.name, prerequisite, detail, body, metamagic: part.metamagic, ...(Number.isInteger(part.cost) ? { cost: part.cost } : {}) })));
 }
 
 function getCheckedMetamagicNames() {
@@ -1342,12 +1352,10 @@ function appendRepeatableInvocationChecks(bodyHtml, checksHtml) {
 function renderEldritchInvocations(options = {}) {
   const output = document.getElementById("eldritch-invocations-output");
   if (!output) return;
-  const previousChecked = new Set([
-    ...Array.from(output.querySelectorAll("input[data-invocation-name]:checked"), input => input.id),
-    ...Object.entries(options.state || {})
-      .filter(([id, value]) => isEldritchInvocationCheckboxId(id) && value === true)
-      .map(([id]) => id)
-  ]);
+  // 讀檔只看這張角色的勾選，不混入畫面上前一張角色的選擇。資料沒有這組欄位時保留目前選擇。
+  const saved = Object.entries(options.state || {}).filter(([id]) => isEldritchInvocationCheckboxId(id));
+  const previousChecked = new Set(saved.length ? saved.filter(([, value]) => value === true).map(([id]) => id)
+    : Array.from(output.querySelectorAll("input[data-invocation-name]:checked"), input => input.id));
   const previousTargets = new Map(Array.from(output.querySelectorAll("select[data-agonizing-blast-slot]"), select => [select.id, select.value]));
   const tomeIndex = eldritchInvocations.findIndex(option => option.id === PACT_OF_THE_TOME_INVOCATION_ID);
   if (options.state) restorePactTomeInvocationSelection(options.state);

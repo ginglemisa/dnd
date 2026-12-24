@@ -105,7 +105,7 @@ features:
       duration: 天生術法持續 1 分鐘
       summary: |
         術士法術的豁免 DC +1（已算進法術頁）。
-        術士法術的攻擊檢定有優勢（請自己擲兩次）。
+        術士法術的攻擊檢定有優勢，施法時預設擲 2 顆取高。
     stateGrants:
       - state: sorcerer-innate-sorcery
         grants: {spellBonus: {dc: 1, classId: sorcerer}}
@@ -165,7 +165,7 @@ features:
     text: |
       選擇 2 個超魔法選項，消耗術法點調整法術效果。完整內容請見「超魔」頁籤的「超魔法選項」。
 
-      - **使用限制：**消耗所選超魔法要求的術法點。除非另有註明，單次施法只能套用 1 個超魔法。
+      - **使用限制：**消耗所選超魔法要求的術法點。除非另有註明，單次施法只能套用 1 個超魔法。同一選項每次施法只能用 1 次。
       - **升級替換：**每當你提升一個術士等級，可將 1 個已知超魔法換成另一個未習得的選項。
   - id: sorcerer-subclass
     level: 3
@@ -321,6 +321,7 @@ appendix:
       - name: 謹慎法術
         detail: －消耗：1 術法點
         cost: 1
+        metamagic: careful
         text: |
           (讓你放大範圍法術時不會誤傷隊友)
 
@@ -329,29 +330,35 @@ appendix:
       - name: 遠程法術
         detail: －消耗：1 術法點
         cost: 1
+        metamagic: distant
         text: |
           - 當你施放射程至少 5 呎的法術時，可使射程加倍。
           - 若法術射程為觸及，改為 30 呎。
       - name: 強效法術
         detail: －消耗：1 術法點
         cost: 1
+        metamagic: empowered
         text: |
           - 當你為法術擲傷害骰時，可重擲最多等同魅力調整值（至少 1）顆傷害骰，且必須採用重擲結果。
+          - 同次施法有多次傷害擲骰時，可從各次擲骰中選骰，總數仍以上述顆數為限。
           - 即使你同次施法已套用另一種超魔法，仍可再用此選項。
       - name: 延效法術
         detail: －消耗：1 術法點
         cost: 1
+        metamagic: extended
         text: |
           - 當你施放持續時間至少 1 分鐘的法術時，可使持續時間加倍（最長 24 小時）。
           - 若該法術需要專注，你為維持專注進行的體質豁免具有優勢。
       - name: 升階法術
         detail: －消耗：2 術法點
         cost: 2
+        metamagic: heightened
         text: |
-          - 當你施放要求豁免的法術時，可使其中 1 個目標對該法術豁免具有劣勢。
+          - 當你施放要求豁免的法術時，可使其中 1 個目標對抗該法術的豁免都具有劣勢。
       - name: 瞬發法術
         detail: －消耗：2 術法點
         cost: 2
+        metamagic: quickened
         text: |
           - 當你施放施法時間為動作的法術時，可改用附贈施放。
           - 若你本回合已施放過 1+環法術，就不能使用瞬發法術。
@@ -359,23 +366,27 @@ appendix:
       - name: 追蹤法術
         detail: －消耗：1 術法點
         cost: 1
+        metamagic: seeking
         text: |
           - 當你以法術進行攻擊檢定未命中時，可重擲 d20，且必須採用重擲結果。
           - 即使你同次施法已套用另一種超魔法，仍可再用此選項。
       - name: 精妙法術
         detail: －消耗：1 術法點
         cost: 1
+        metamagic: subtle
         text: |
           - 當你施放法術時，可忽略其言語、姿勢與一般材料成分。
           - 需被消耗或有標價的材料成分仍不能忽略。
       - name: 轉化法術
         detail: －消耗：1 術法點
         cost: 1
+        metamagic: transmuted
         text: |
           - 當你施放造成強酸、冷凍、火焰、閃電、毒素或雷鳴傷害的法術時，可改成其中另一種傷害類型。
       - name: 孿生法術
         detail: －消耗：1 術法點
         cost: 1
+        metamagic: twinned
         text: |
           - 當你施放可透過升環增加目標的法術（例如人型魅惑術）時，可使該法術生效環階提高 1 環。
 srd:

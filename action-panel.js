@@ -402,9 +402,9 @@
     return Array.from(
       document.querySelectorAll("#metamagicOptions input[data-metamagic-name]:checked")
     ).flatMap(input => {
-      if (input.dataset.metamagicName !== "瞬發法術") return [];
-      const option = typeof metamagicOptions === "undefined" ? null : metamagicOptions.find(entry => entry.name === "瞬發法術");
-      const description = option ? sourceToPlainText(getFeatureChoiceSourceHtml(option)) : "";
+      const option = typeof metamagicOptions === "undefined" ? null : metamagicOptions.find(entry => entry.name === input.dataset.metamagicName);
+      if (option?.metamagic !== "quickened") return [];
+      const description = sourceToPlainText(getFeatureChoiceSourceHtml(option));
       if (!description) return [];
 
       const label = input.dataset.metamagicName || "超魔法";

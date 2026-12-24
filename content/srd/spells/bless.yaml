@@ -12,6 +12,7 @@ components: [ V, S, M ]
 duration: { minutes: 1 }
 concentration: true
 upcast: true
+upcastTargets: true
 site:
   material: 一個價值至少5 GP的聖徽
   body: |-

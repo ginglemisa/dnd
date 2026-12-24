@@ -9819,11 +9819,26 @@ async function verifySaveFormat(browser, url) {
       const sorcerer = collectStateObject();
       applyStateObject({ level: "6" });
       const advanced = collectStateObject();
-      return { warlock: [warlock[first], warlock[second], warlock.__pactTomeInvocationSelected], panels,
+      // 同頁匯入同職業的另一張角色，前一張的勾選不能留下，也不能占住名額。
+      const checked = selector => Array.from(document.querySelectorAll(selector + ":checked"), input => input.id);
+      const replace = (base, selector, picks) => picks.map(ids => {
+        applyStateObject({ ...base, ...Object.fromEntries(Array.from(document.querySelectorAll(selector), input => [input.id, ids.includes(input.id)])) });
+        return checked(selector).join();
+      });
+      const metamagic = replace({ class: "sorcerer", level: "7" }, "#metamagicOptions input[data-metamagic-name]",
+        [["metamagic-option-3", "metamagic-option-9"], ["metamagic-option-6", "metamagic-option-7"]]);
+      applyStateObject({ class: "warlock", level: "2" });
+      const invocations = replace({ class: "warlock", level: "2" }, "#eldritch-invocations-output input[data-invocation-name]",
+        [["eldritch-invocation-0-1", "eldritch-invocation-1-1", "eldritch-invocation-13-1"], ["eldritch-invocation-3-1", "eldritch-invocation-4-1"]]);
+      applyStateObject({ level: "3" });
+      invocations.push(checked("#eldritch-invocations-output input[data-invocation-name]").join());
+      return { metamagic, invocations, warlock: [warlock[first], warlock[second], warlock.__pactTomeInvocationSelected], panels,
         sorcerer: [sorcerer.class, sorcerer.level, sorcerer.lifedicen, sorcerer["metamagic-option-1"], Object.hasOwn(sorcerer, second)],
         advanced: [advanced.class, advanced.level, advanced["metamagic-option-1"]] };
     });
-    assert.deepEqual(restored, { warlock: [true, true, true], panels: 1,
+    assert.deepEqual(restored, { metamagic: ["metamagic-option-3,metamagic-option-9", "metamagic-option-6,metamagic-option-7"],
+      invocations: ["eldritch-invocation-0-1,eldritch-invocation-1-1,eldritch-invocation-13-1", "eldritch-invocation-3-1,eldritch-invocation-4-1", "eldritch-invocation-3-1,eldritch-invocation-4-1"],
+      warlock: [true, true, true], panels: 1,
       sorcerer: ["sorcerer", "5", "2", true, false], advanced: ["sorcerer", "6", true] });
     // 連續六項屬性與單一屬性應花相同次數重算專長；舊檔的自動計算開關可能夾在其中。
     const abilityRestore = await page.evaluate(() => {

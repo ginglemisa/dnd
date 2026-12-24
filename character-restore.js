@@ -142,6 +142,8 @@ function applyStateObjectNow(data) {
       // 開關或手填數值放在屬性之間，遇到其他欄位前就要照當時的模式算完。
       if (SAVE_ABILITY_IDS.includes(id) && !SAVE_ABILITY_IDS.includes(fieldIds[index + 1])) syncDerivedFeatRows();
     }
+    // 同頁匯入另一張術士時，前一張的勾選會先占住名額。整組依這張角色重設，再套用等級上限。
+    restoreMetamagicSelection(data);
     subclassReplaced = restoreSubclassSelection(data);
     // 子職複選控制項可能在讀完該欄位後才出現。只按這張角色的選擇還原，省略的勾選不沿用上一張角色。
     for (const feature of window.getSelectedSubclass?.(data.class)?.features || []) {

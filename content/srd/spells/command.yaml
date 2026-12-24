@@ -11,6 +11,7 @@ range: { feet: 60 }
 components: [ V ]
 duration: instantaneous
 upcast: true
+upcastTargets: true
 save: wis
 site:
   body: |-

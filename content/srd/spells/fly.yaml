@@ -12,6 +12,7 @@ components: [ V, S, M ]
 duration: { minutes: 10 }
 concentration: true
 upcast: true
+upcastTargets: true
 site:
   material: 一根羽毛
   body: |-

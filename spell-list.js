@@ -204,9 +204,10 @@ globalThis.SpellCatalog = (() => {
       if (fixed !== null && Number.isFinite(outcome.upcastFixed)) {
         fixed += slotDifference * Number(outcome.upcastFixed);
       }
-      const damageType = outcome.damageTypes?.includes(options.damageType)
+      const originalType = outcome.damageTypes?.includes(options.damageType)
         ? options.damageType
         : outcome.damageType || outcome.damageTypes?.[0] || "";
+      const damageType = options.transmute?.from === originalType ? options.transmute.to : originalType;
       let repeat = Math.max(1, Number.parseInt(outcome.repeat, 10) || 1);
       repeat = Math.max(repeat, getCantripTierValue(outcome, "repeatAt", characterLevel) || 0);
       if (outcome.repeatPerSlot) repeat += slotDifference * outcome.repeatPerSlot;
@@ -218,6 +219,7 @@ globalThis.SpellCatalog = (() => {
         let weaponBonusDamage = outcome.attack === "weapon-spellcasting" ? expression : "";
         let rollFixed = fixed;
         const modifierLabels = [];
+        const onceLabels = [];
         if (options.fiendOrUndead && outcome.onHit?.fiendOrUndeadDice) {
           rollExpression = appendExpressionTerm(rollExpression, outcome.onHit.fiendOrUndeadDice, 1);
           modifierLabels.push("邪魔或不死生物");
@@ -240,7 +242,10 @@ globalThis.SpellCatalog = (() => {
           } else if (rollFixed !== null) rollFixed += value;
           else return;
           modifierLabels.push(String(modifier.label || "加值"));
-          if (modifier.frequency === "once") usedOnceModifiers.add(modifierKey);
+          if (modifier.frequency === "once") {
+            usedOnceModifiers.add(modifierKey);
+            onceLabels.push(modifier.label);
+          }
         });
         // 至高治療在所有加值併入後取最大值，包含房規提供的治療骰。
         const maximum = options.maximizeHealingDice && outcome.kind === "healing" && outcome.modifierTags?.includes("restores-hit-points")
@@ -274,6 +279,8 @@ globalThis.SpellCatalog = (() => {
           context: outcome.context || "",
           ...(options.triggerIndex !== undefined && usedOnceModifiers.size
             ? { usedOnceModifiers: Object.freeze([...usedOnceModifiers]) } : {}),
+          ...(outcome.bonusDieOn ? { bonusDieOn: outcome.bonusDieOn } : {}),
+          ...(onceLabels.length ? { onceLabels: Object.freeze(onceLabels) } : {}),
           modifierLabels: Object.freeze(modifierLabels)
         }));
       }
@@ -295,6 +302,7 @@ globalThis.SpellCatalog = (() => {
       ritual: Boolean(rules.ritual),
       ritualExtraTime: rules.ritual ? "額外 10 分鐘" : "",
       hasUpcastEffect: Boolean(rules.upcast),
+      ...(rules.upcastTargets ? { upcastTargets: true } : {}),
       ...(rules.upcastHours ? { concentrationHours: Object.freeze({ [rules.level]: rules.duration.hours, ...rules.upcastHours }) } : {}),
       outcomes: outcomeMetadataBySpellId[spellId]
     })])
@@ -416,6 +424,30 @@ globalThis.SpellCatalog = (() => {
   function getSaveAbilities(spellOrId) {
     const spellId = spellIdOf(spellOrId);
     return typeof spellId === "string" && Object.hasOwn(spellRules, spellId) ? [...(spellRules[spellId].save || [])] : [];
+  }
+
+  // 施法前判斷能不能改動射程、持續時間、豁免等項目用的規則數字。
+  // 自創法術由作者自填的文字無法換算，對應項目是 undefined，由玩家判斷。
+  function getCastTraits(spellOrId) {
+    const spellId = spellIdOf(spellOrId);
+    if (typeof spellId !== "string") return undefined;
+    if (Object.hasOwn(spellRules, spellId)) {
+      const { range, duration, components } = spellRules[spellId];
+      return Object.freeze({ castingTimes: getCastingTimes(spellId), range, duration, components, hasSave: getSaveAbilities(spellId).length > 0,
+        upcastTargets: Boolean(getCastMetadata(spellId).upcastTargets) });
+    }
+    const spell = globalThis.UserContent?.getSpellRecord?.(spellId);
+    if (!spell) return undefined;
+    const range = ["self", "emanation"].includes(spell.rangeType) ? "self" : spell.rangeType === "touch" ? "touch"
+      : /^\d+$/.test(spell.rangeType) ? { feet: Number(spell.rangeType) } : undefined;
+    const duration = { instant: "instantaneous", round: { rounds: 1 }, minute: { minutes: 1 }, tenMinutes: { minutes: 10 },
+      hour: { hours: 1 }, eightHours: { hours: 8 } }[spell.duration];
+    return Object.freeze({
+      castingTimes: spell.castingTime === "custom" ? undefined : getCastingTimes(spellId), range, duration,
+      components: [["verbal", "V"], ["somatic", "S"], ["material", "M"]].filter(([key]) => spell[key]).map(([, label]) => label),
+      hasSave: spell.resolution?.some(step => step.check?.kind === "target-save") || undefined,
+      upcastTargets: spell.level ? undefined : false
+    });
   }
 
   // 內建法術用不用得到施法屬性的數字：要豁免（save）、法術攻擊（outcomes 的 attack: spell，或以施法屬性進行的武器攻擊）、
@@ -657,6 +689,7 @@ globalThis.SpellCatalog = (() => {
     getSchool,
     getSaveAbilities,
     usesCastingNumbers,
+    getCastTraits,
     getSpellIds,
     getSpells,
     getClassIds,

@@ -179,11 +179,12 @@
         "startHint": { "type": "string", "minLength": 1 },
         "start": {
           "type": "object", "additionalProperties": false,
-          "dependencies": { "cost": ["resource"], "restoreWithSlot": ["resource"], "exactSlot": ["restoreWithSlot"], "restoreWith": ["resource"] },
+          "dependencies": { "cost": ["resource"], "restoreWithSlot": ["resource"], "exactSlot": ["restoreWithSlot"], "restoreWith": ["resource"], "restoreCost": ["restoreWith"] },
           "properties": {
             "resource": { "$ref": "#/definitions/id" },
             "cost": { "type": "integer", "minimum": 1, "maximum": 5 },
             "restoreWith": { "$ref": "#/definitions/id", "description": "可另行消耗一次此資源，恢復一次啟動次數。" },
+            "restoreCost": { "type": "integer", "minimum": 2, "maximum": 5, "description": "restoreWith 是點數池時，恢復一次所需的點數。" },
             "restoreWithSlot": { "type": "integer", "minimum": 1, "maximum": 9, "description": "另行消耗此環階以上的法術位，恢復 1 次啟動次數。" },
             "exactSlot": { "const": true, "description": "只能使用 restoreWithSlot 指定環階的法術位。" },
             "withState": { "$ref": "#/definitions/stateId", "description": "僅在啟動指定狀態時一併選用，之後獨立計時。" },
@@ -1071,6 +1072,7 @@
         "noComponents": { "anyOf": [{ "required": ["resource"] }, { "required": ["freeUses"] }] },
         "noConcentration": ["resource"], "durationMinutes": ["resource"], "endsOn": ["noConcentration", "durationMinutes"]
       },
+      "not": { "required": ["resource", "concentrationFree"] },
       "properties": {
         "id": { "$ref": "#/definitions/id", "description": "法術 ID（spellId），例如 hunters-mark。" },
         "resource": { "$ref": "#/definitions/id", "description": "只消耗指定的職業資源，以原環階施放。" },
@@ -1084,6 +1086,12 @@
           "items": { "enum": ["recast", "incapacitated", "shortRest"] },
           "description": "將免專注施放的法術記為獨立狀態。再次施放同一法術時結束，可另指定失能及完成短休。"
         },
+        "concentrationFree": {
+          "type": "object", "additionalProperties": false, "required": ["durationMinutes"],
+          "description": "取得這項能力後，每次施放此法術都能改為免專注，不限施法來源或費用。由玩家在施法時選擇，另記為獨立狀態，完成短休時結束。",
+          "properties": { "durationMinutes": { "type": "integer", "minimum": 1, "maximum": 59, "description": "改為免專注時的持續分鐘數。" } }
+        },
+        "materialFree": { "const": true, "description": "取得這項能力後，施放此法術無須材料成分，不限施法來源。" },
         "castNote": { "type": "string", "minLength": 1, "description": "僅在此來源的法術說明與施放後的專注卡或狀態卡顯示。" },
         "sourceKey": {
           "type": "string", "pattern": "^class-[a-z][a-z0-9]*(-[a-z0-9]+)*$",

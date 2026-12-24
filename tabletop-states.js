@@ -384,6 +384,7 @@
         }
         if (list.childElementCount) card.append(list);
       }
+      if (definition.grantedSpell) card.append(...globalScope.TabletopSpells.createStateSummonButtons(definition));
       if (definition.turnStartHealing) card.append(turnStartHealingButton(definition));
       const timing = element("details", "tabletop-state-card__timing");
       const trigger = element("summary", "", "持續與結束條件");
@@ -579,8 +580,8 @@
     if (source && resource) {
       const recovery = globalScope.TabletopActions.resourceRecoveryAction(resource, source, () => {
         const current = mode.getStateDefinitions().find(state => state.id === id);
-        return current?.start?.restoreWith === source && stateResource(current);
-      }, id);
+        return current?.start?.restoreWith === source && current.start.restoreCost === definition.start.restoreCost && stateResource(current);
+      }, id, definition.start.restoreCost);
       if (recovery) secondary.push(recovery);
     }
     description.append(globalScope.createTabletopActionArea({

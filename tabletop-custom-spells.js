@@ -184,6 +184,10 @@
     let methodId = cantrip ? "cantrip" : castOptions.defaultMethod;
     let slotLevel = castOptions?.defaultSlotLevel || spell.level;
     let errorMessage = "";
+    const spells = globalScope.TabletopSpells;
+    const metamagic = globalScope.TabletopMetamagic?.createControl(() => { errorMessage = ""; render(); });
+    const usesAdvantage = hasSpellAttack(spell);
+    let attackAdvantage = true;
     const body = element("div", "tabletop-cast-form");
     const summaryRow = (term, detail) => {
       const row = element("div", "tabletop-cast-summary__row");
@@ -235,7 +239,15 @@
       }
       const currentId = mode.getConcentrationSpellId?.() || "";
       const method = castOptions?.methods.find(item => item.id === methodId);
-      const effectiveLevel = methodId === "slot" ? slot?.level || spell.level : method?.effectiveLevel ?? spell.level;
+      const baseLevel = methodId === "slot" ? slot?.level || spell.level : method?.effectiveLevel ?? spell.level;
+      metamagic?.update(spells.getMetamagicContext(entry, { methodId, effectiveLevel: baseLevel, concentration: spell.concentration }));
+      const enhancement = metamagic?.read() || null;
+      const effectiveLevel = baseLevel + (enhancement?.levelBonus || 0);
+      if (usesAdvantage && spells.hasInnateAdvantage(spells.getFeatureCastEntry(entry, method))) {
+        body.append(spells.createSelectField("法術攻擊檢定", [["advantage", "有優勢（天生術法）"], ["", "一般（另有劣勢，互相抵銷）"]],
+          attackAdvantage ? "advantage" : "", value => { attackAdvantage = value === "advantage"; }));
+      }
+      if (metamagic) body.append(metamagic.element);
       const summary = element("dl", "tabletop-cast-summary");
       summary.append(
         summaryRow("法術", spell.nameZh),
@@ -243,6 +255,8 @@
         summaryRow("消耗", cantrip ? "不消耗資源" : methodId === "slot" ? slot ? `${slot.level} 環法術位（剩餘 ${slot.available}）` : "沒有可用法術位"
           : methodId === "ritual" ? "不消耗法術位，額外 10 分鐘"
             : methodId === "free" ? mode.formatFreeSpellCastCost(source) : method?.resourceLabel || "無可用方式"),
+        ...(enhancement?.cost ? [summaryRow("術法點", `${enhancement.cost} 點`)] : []),
+        ...(enhancement ? enhancement.notes.map(({ name, note }) => summaryRow(name, note)) : []),
         ...(["slot", "pact-slot"].includes(methodId) ? mode.getCastSlotHintEntries(effectiveLevel, spell.spellId)
           .map(hint => summaryRow(hint.label, hint.detail)) : []),
         summaryRow("專注", !spell.concentration ? "不需專注"
@@ -261,7 +275,7 @@
     render();
     return globalScope.AppDialog.showContent({
       title: `施放${spell.nameZh}`, content: body, cancelLabel: "取消", confirmLabel: "施法", dismissOnBackdrop: false, trigger,
-      initialFocus: healingTarget || (!cantrip && (castOptions.methods.length > 1 || castOptions.slots.length > 1)) ? "content" : "primary",
+      initialFocus: healingTarget || (cantrip && !metamagic?.element.hidden) || (!cantrip && (castOptions.methods.length > 1 || castOptions.slots.length > 1)) ? "content" : "primary",
       resolveConfirm() {
         const target = healingTarget?.read();
         if (healingTarget && !target) {
@@ -289,7 +303,21 @@
           render();
           return false;
         }
-        if (cantrip) return { ok: true, method: "cantrip", effectiveLevel: 0, resourceLabel: "不消耗資源", healingTarget: target };
+        const enhancement = metamagic?.read() || null;
+        const grant = methodId === "grant-resource" && globalScope.getClassResourceSpellGrant?.(entry);
+        const spendError = globalScope.TabletopMetamagic?.getSpendError(enhancement,
+          grant && grant.resourceKey === globalScope.TabletopMetamagic.pointsKey ? grant.resourceCost : 0);
+        if (spendError) {
+          errorMessage = spendError;
+          render();
+          return false;
+        }
+        const finish = result => {
+          const advantage = usesAdvantage && attackAdvantage && spells.hasInnateAdvantage(spells.getFeatureCastEntry(entry, method));
+          const cast = { ...result, healingTarget: target, ...(advantage ? { attackAdvantage: true } : {}) };
+          return globalScope.TabletopMetamagic?.applyToCast(cast, enhancement) || cast;
+        };
+        if (cantrip) return finish({ ok: true, method: "cantrip", effectiveLevel: 0, resourceLabel: "不消耗資源" });
         const committed = method ? mode.commitSpellCastResource(entry, {
           method: methodId,
           slotLevel: methodId === "slot" ? Number(slotLevel) : 0,
@@ -303,10 +331,12 @@
           render();
           return false;
         }
-        return { ...committed, healingTarget: target };
+        return finish(committed);
       }
     });
   }
+
+  const hasSpellAttack = spell => Boolean(spell.resolution?.some(step => step.check?.kind === "attack" && step.check.attack === "spell"));
 
   function getConcentrationLabel(spellId) {
     return globalScope.TabletopMode?.getConcentrationState?.(spellId)?.label
@@ -332,7 +362,12 @@
     }
     const currentId = mode.getConcentrationSpellId?.() || "";
     const healingTarget = globalScope.TabletopResolution?.createHealingTargetControl?.(spell.resolution);
-    const canCastImmediately = spell.level === 0 && !source?.resourceKey && !source?.castWithFeature && !healingTarget && !(spell.concentration && currentId && currentId !== spell.spellId);
+    const spells = globalScope.TabletopSpells;
+    const entry = { ...source, spellId: spell.spellId, customSpell: spell };
+    const enhanced = spell.level === 0 && globalScope.TabletopMetamagic
+      && ((hasSpellAttack(spell) && spells.hasInnateAdvantage(entry))
+        || globalScope.TabletopMetamagic.hasUsableOption(spells.getMetamagicContext(entry, { methodId: "cantrip", effectiveLevel: 0, concentration: spell.concentration })));
+    const canCastImmediately = spell.level === 0 && !enhanced && !source?.resourceKey && !source?.castWithFeature && !healingTarget && !(spell.concentration && currentId && currentId !== spell.spellId);
     if (canCastImmediately) {
       const ammoBlocker = globalScope.TabletopSpells.getCustomCastAmmoBlocker(spell);
       if (ammoBlocker) {
@@ -345,15 +380,17 @@
       : await requestCast(spell, trigger, source, healingTarget);
     if (!result?.ok) return;
     const feature = result.method === "feature-cleric-divine-intervention";
-    if (spell.concentration && (currentId !== spell.spellId || feature || mode.getConcentrationCast?.()?.sourceKey === "builtin:cleric-divine-intervention")) {
-      const spells = globalScope.TabletopSpells;
-      const cast = feature ? spells.concentrationCast(spells.getFeatureCastEntry(source, result), result) : null;
+    const previous = mode.getConcentrationCast?.();
+    if (spell.concentration && (currentId !== spell.spellId || feature || result.extended || previous?.extended
+      || previous?.sourceKey === "builtin:cleric-divine-intervention")) {
+      const cast = feature || result.extended ? spells.concentrationCast(spells.getFeatureCastEntry(source, result), result) : null;
       const message = currentId && currentId !== spell.spellId ? `已將專注替換為${spell.nameZh}。` : `開始專注於${spell.nameZh}。`;
       mode.setConcentrationSpellId(spell.spellId, message, { cast });
     }
     const effect = result.effectiveLevel ? `${result.effectiveLevel} 環` : "戲法";
-    const resource = result.method === "free" ? mode.formatFreeSpellCastCost(source, { spent: true }) : result.resourceLabel;
-    const summary = `已施放${spell.nameZh}（${effect}）。${resource}。`;
+    const points = result.metamagic?.cost ? `、${result.metamagic.cost} 點術法點` : "";
+    const resource = result.method === "free" ? mode.formatFreeSpellCastCost(source, { spent: true }) + points : result.resourceLabel;
+    const summary = `已施放${spell.nameZh}（${effect}）。${resource}。${globalScope.TabletopMetamagic?.describe(result.metamagic) || ""}`;
     if (await globalScope.TabletopSpells?.resolveCustomCast?.(spell, source, result, trigger, summary)) return;
     globalScope.AppDialog.notify(`${summary}骰式請在法術說明中點擊擲骰。`, { tone: "success" });
   }

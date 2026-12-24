@@ -354,6 +354,7 @@
       const fighter = check.kind === "attack" && (effect?.kind === "damage" || linkedDamage)
         ? fighterAttack(step.check.attack, attack, readAttack) : null;
       return { step, label, check, attack, readAttack, fighter, spellWeapon, linkedDamage, modifiers, added: addValue(effect?.add, numbers),
+        advantage: Boolean(options.attackAdvantage && step.check?.kind === "attack" && step.check.attack === "spell"),
         sharesSaveWithNext: steps[index + 1]?.sharePreviousSave,
         maximizeHealing: options.maximizeHealing && effect?.kind === "healing" };
     });
@@ -462,7 +463,8 @@
   function checkRows(item) {
     const { check, label } = item;
     if (check.kind === "direct") return [];
-    const row = { label: [check.label, item.step.repeatLabel].filter(Boolean).join("｜"), detail: check.detail };
+    const row = { label: [check.label, item.step.repeatLabel].filter(Boolean).join("｜"), detail: check.detail, check: check.kind,
+      ...(item.advantage ? { advantage: true } : {}) };
     if (check.kind === "target-save") return [row];
     if (check.bonus === null) return [{ ...row, detail: parts(row.detail, "缺少數值，請手動擲骰") }];
     const displayLabel = label === row.label ? label : label + "｜" + check.label;
@@ -515,14 +517,17 @@
     const document = globalScope.document;
     const lines = [...rows, ...extra].filter(Boolean);
     if (!lines.length || !document || !globalScope.AppDialog?.showContent) return;
+    const content = document.createElement("div");
     const list = document.createElement("ul");
     for (const line of lines) {
       const item = document.createElement("li");
       item.textContent = line;
       list.appendChild(item);
     }
+    const followup = options.rolledEntries?.length && options.createFollowup?.(options.rolledEntries, { staged: true });
+    content.append(list, ...(followup ? [followup] : []));
     return globalScope.AppDialog.showContent({ title: options.title || "結算結果", message: options.summary,
-      content: list, confirmLabel: "完成", trigger: options.trigger });
+      content, confirmLabel: "完成", trigger: options.trigger });
   }
 
   function applyRow(row, amount, options) {
@@ -554,7 +559,10 @@
     const notes = rows.filter(row => !isNumericRow(row)).map(row => summarizeRow(row));
     if (!canRollRows(rollRows)) return { ok: false, reason: "invalid-expression", results: [] };
     if (rollRows.length && dice?.isEnabled?.()) {
-      const result = dice.rollExpressionsInModal(rollRows, { ...options, summary: parts(options.summary, ...notes) });
+      const { createFollowup } = options;
+      const result = dice.rollExpressionsInModal(rollRows, { ...options, summary: parts(options.summary, ...notes),
+        renderFollowup: createFollowup && ((results, onTotal) =>
+          createFollowup(rollRows.map((row, index) => ({ row, result: results[index] })), { onTotal })) });
       if (!result?.ok) return result;
       rollRows.forEach((row, index) => applyRow(row, result.results[index].total, options));
       return result;
@@ -1048,6 +1056,8 @@
     const usedOnce = new Set();
     const results = [];
     const lines = [];
+    const rolledEntries = [];
+    options = { ...options, rolledEntries };
     for (const [index, item] of plans.entries()) {
       const { check, step } = item;
       if (step.when && outcomes.get(step.when.step) !== step.when.result) continue;
@@ -1058,8 +1068,10 @@
       const pending = turnDamageFor(item);
       const aim = manualAttack ? globalScope.TabletopMode?.getSteadyAim?.() : null;
       if (aim?.ready) checkRow.detail = parts(checkRow.detail, "手穩就準：本次攻擊有優勢，若另有劣勢則抵銷");
+      else if (manualAttack && checkRow.advantage) checkRow.detail = parts(checkRow.detail, "本次攻擊有優勢，擲 2 顆取高");
       const choose = check.kind === "attack" && !manualAttack && checkRow?.expression && globalScope.TabletopSpells?.getAttackAdvantage?.();
-      const selection = choose && await choose(options.trigger);
+      const selection = choose ? await choose(options.trigger)
+        : checkRow?.advantage && !manualAttack && checkRow.expression ? { count: 2, keepHighest: true } : null;
       if (choose && (!selection || (pending && !damageIsCurrent(pending)) || options.canApply?.() === false)) break;
       if (pending && selection?.markedTarget) pending.markedTarget = true;
       const spendAmmo = () => globalScope.TabletopActions?.spendAttackAmmo?.(step.check) !== false;
@@ -1118,6 +1130,15 @@
       const guard = rerolls?.length && !saveOutcome && mode.getSaveRerolls()[0];
       let outcome = hit?.outcome || saveOutcome || (rerolls?.length || needsOutcome(item, index, plans, target, options)
         ? await pickOutcome(item, result, options, Boolean(rerolls?.length)) : null);
+      if (outcome === "miss" && result && options.onMiss) {
+        const replacement = await options.onMiss({ result, trigger: options.trigger });
+        if (options.canApply?.() === false) break;
+        if (replacement) {
+          results.push(replacement);
+          lines.push("追蹤法術：" + replacement.equation);
+          outcome = await pickOutcome(item, replacement, options);
+        }
+      }
       if (sameActor && !sameActor()) return { ok: false, reason: "canceled", results };
       if (outcome === false || (guard && !guard.isCurrent()) || options.canApply?.() === false) break;
       if (outcome === "failure" && sameActor && check.dc !== null && result) {
@@ -1185,6 +1206,7 @@
           if (row.benefit?.state && !globalScope.TabletopMode.setBenefitUsed(row.benefit, true)) break;
           if (rolled.total > 0 && pending?.strike) reminder ||= moveReminder(pending.strike, row.damageType);
           results.push(rolled);
+          rolledEntries.push({ row, result: rolled });
           if (options.canApply?.() !== false) await applyRow(row, rolled.total, options);
         }
         lines.push(summarizeRow(row, rolled));

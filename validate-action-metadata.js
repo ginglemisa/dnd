@@ -11701,6 +11701,11 @@ async function main() {
       console.log("Rogue and Thief action checks passed.");
       return;
     }
+    if (process.argv.includes("--sorcerer-only")) {
+      await require("./tools/regression-sorcerer").verifySorcererActions(browser, url);
+      console.log("Sorcerer and Draconic Sorcery checks passed.");
+      return;
+    }
     if (process.argv.includes("--cleric-only")) {
       await verifyClericChannelDivinity(browser, url);
       await verifyClericStrikesAndIntervention(browser, url);
@@ -11733,6 +11738,7 @@ async function main() {
     await verifyFighterResources(browser, url);
     await verifyRangerActions(browser, url);
     await verifyRogueActions(browser, url);
+    await require("./tools/regression-sorcerer").verifySorcererActions(browser, url);
     await verifySrdSubclassTabletop(browser, url);
     await verifyFavoriteActions(browser, url);
     if (process.argv.includes("--class-actions-only")) {

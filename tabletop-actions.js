@@ -1974,11 +1974,12 @@
   }
 
   // 動作和持續狀態共用次數兌換。只恢復次數，不代替玩家啟動或重設狀態。
-  function resourceRecoveryAction(pool, sourceKey, readCurrentPool, variantKey) {
+  function resourceRecoveryAction(pool, sourceKey, readCurrentPool, variantKey, cost = 1) {
     const mode = globalScope.TabletopMode;
-    const sourceOption = { resourceKey: sourceKey, classEffect: true };
+    const sourceOption = { resourceKey: sourceKey, resourceCost: cost, classEffect: true };
     const source = getActionResourceState(sourceOption);
     if (source?.kind !== "stored" || pool?.kind !== "stored" || source.key === pool.key || pool.remaining >= pool.maximum) return null;
+    const unit = source.points ? "點" : "次";
     async function restore(trigger) {
       const label = pool.label;
       const snapshot = (target, from) => JSON.stringify([globalScope.WorkspaceCharacters?.getActive?.()?.id, target, from]);
@@ -1989,7 +1990,7 @@
       globalScope.AppDialog.dismissToasts({ variant });
       if (!await globalScope.AppDialog.requestDecision({
         title: "恢復" + label + "？", trigger, cancelLabel: "取消", confirmLabel: "恢復 1 次",
-        message: `消耗 1 次${source.label}（${source.remaining} → ${source.remaining - 1}）。只恢復使用次數，不發動${label}。`
+        message: `消耗 ${source.cost} ${unit}${source.label}（${source.remaining} → ${source.remaining - source.cost}）。${source.points ? "無須動作，" : ""}只恢復使用次數，不發動${label}。`
       })) return;
       if (before !== snapshot(readCurrentPool(), getActionResourceState(sourceOption))
         || !consumeActionResource(sourceOption, { deferUpdate: true })) return warn();
@@ -2001,10 +2002,10 @@
     }
     return {
       button: {
-        label: "恢復 1 次", ariaLabel: `恢復 1 次，花 1 次${source.label}恢復${pool.label}（${source.label}剩 ${source.remaining} 次）`,
-        disabled: !source.remaining, run: restore
+        label: "恢復 1 次", ariaLabel: `恢復 1 次，花 ${source.cost} ${unit}${source.label}恢復${pool.label}（${source.label}剩 ${source.remaining} ${unit}）`,
+        disabled: source.remaining < source.cost, run: restore
       },
-      status: `消耗 1 次${source.label} · 剩餘 ${source.remaining}/${source.maximum}`
+      status: `消耗 ${source.cost} ${unit}${source.label} · 剩餘 ${source.remaining}/${source.maximum}`
     };
   }
 
@@ -3766,10 +3767,7 @@
   }
 
   // 回合由玩家確認。奧術昇華只在天生術法生效時可用，仍可選擇照常付費。
-  function canUseFreeMetamagic() {
-    return globalScope.TabletopMode?.isStateActive("sorcerer-innate-sorcery")
-      && globalScope.hasClassFeature("sorcerer", "sorcerer-arcane-apotheosis", getClassEntry("sorcerer")?.level);
-  }
+  const canUseFreeMetamagic = () => globalScope.TabletopMetamagic.canUseFree();
 
   async function useFreeMetamagic(option, trigger, readCurrent) {
     const readFree = () => {
