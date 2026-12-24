@@ -356,6 +356,8 @@
       return { step, label, check, attack, readAttack, fighter, spellWeapon, linkedDamage, modifiers, added: addValue(effect?.add, numbers),
         advantage: Boolean(options.attackAdvantage && step.check?.kind === "attack" && step.check.attack === "spell"),
         sharesSaveWithNext: steps[index + 1]?.sharePreviousSave,
+        maximizeDamage: Boolean(options.maximizeDamage) && effect?.kind === "damage" && effect.target !== "self",
+        halfOnAvoid: Boolean(options.halfOnAvoid) && effect?.kind === "damage" && effect.target !== "self",
         maximizeHealing: options.maximizeHealing && effect?.kind === "healing" };
     });
   }
@@ -495,21 +497,35 @@
         ...value, label: resultLabel, detail: parts(condition, note), damageType: type,
         min: effect.min ?? 0,
         ...(effect.multiplier ? { multiplier: effect.multiplier } : {}),
-        ...(step.halveOnMiss ? { halveOnMiss: true } : {}),
+        ...(step.halveOnMiss || (outcome === "miss" && item.halfOnAvoid) ? { halveOnMiss: true } : {}),
+        ...(!outcome && item.halfOnAvoid && step.check?.attack === "spell" ? { onMiss: "half" } : {}),
+        ...(item.maximizeDamage && value.expression ? { maximize: true } : {}),
         ...(step.sharePreviousSave ? { sharePreviousSave: true } : {}),
         target: actualTarget, kind: effect.kind, onSuccess: item.sharesSaveWithNext ? undefined : step.onSuccess, outcome
       };
     });
   }
 
+  // 雷霆萬鈞：重擊加倍骰數後才取最大值，未命中減半也以最大值計算。
+  function maximizeRow(row) {
+    const maximum = row.maximize && row.expression ? globalScope.SpellCatalog.getExpressionMaximum(row.expression) : null;
+    if (!Number.isFinite(maximum)) return row;
+    const total = Math.max(row.min ?? 0, maximum);
+    const { expression, halveOnMiss, ...rest } = row;
+    return { ...rest, fixed: halveOnMiss ? reportedHalf(total) : total,
+      detail: parts(row.detail, `${expression} 取最大值${halveOnMiss ? ` ${total}，未命中減半` : ""}`) };
+  }
+
   function summarizeRow(row, result = null) {
+    row = maximizeRow(row);
     const amount = result?.equation ?? row.expression ?? row.fixed;
     const half = row.evasion ? "反射閃避，失敗減半 " + reportedHalf(result?.total ?? row.fixed)
       : row.halveOnMiss && !result ? "未命中時傷害減半（向下取整）"
       : row.sharePreviousSave ? "豁免成功時，兩項傷害合計減半（向下取整）"
       : row.onSuccess === "half" && (result || Number.isFinite(row.fixed))
       ? "成功減半 " + reportedHalf(result?.total ?? row.fixed)
-      : row.onSuccess === "half" ? "成功時減半（向下取整）" : "";
+      : row.onSuccess === "half" ? "成功時減半（向下取整）"
+      : row.onMiss === "half" ? result || Number.isFinite(row.fixed) ? "未命中減半 " + reportedHalf(result?.total ?? row.fixed) : "未命中時減半（向下取整）" : "";
     return parts(row.label + (amount === undefined || amount === null ? "" : " " + amount), row.detail, half);
   }
 
@@ -554,6 +570,7 @@
   }
 
   function present(rows, options = {}) {
+    rows = rows.map(maximizeRow);
     const dice = globalScope.DiceRoller;
     const rollRows = rows.filter(isNumericRow);
     const notes = rows.filter(row => !isNumericRow(row)).map(row => summarizeRow(row));
@@ -599,6 +616,7 @@
   }
 
   async function readTotal(row, options, isCheckRoll = false) {
+    row = maximizeRow(row);
     if (Number.isSafeInteger(row.fixed)) return globalScope.DiceRoller?.recordFixedResult?.(row.fixed, row.label)
       || { total: row.fixed, equation: String(row.fixed) };
     const result = globalScope.DiceRoller?.rollExpression?.(row.expression, { label: row.label, min: row.min, halveOnMiss: row.halveOnMiss, notify: false });
@@ -1063,6 +1081,16 @@
       || (checkWithDc && Boolean(step.effect || check.alternate || globalScope.TabletopMode?.getStrokeOfLuck?.()));
   }
 
+  // 傷害寫在攻擊或豁免的後續步驟時，未命中與豁免成功也改為一半傷害。回傳目標避開的方式，不適用時回傳空字串。
+  function getAvoidedHalf(item, plans, outcomes) {
+    if (!item.halfOnAvoid || item.check.kind !== "direct") return "";
+    const { step, result } = item.step.when;
+    const prior = plans[step].step.check;
+    const outcome = outcomes.get(step);
+    return (result === "hit" && outcome === "miss" && prior.attack === "spell")
+      || (result === "failure" && outcome === "success" && prior.kind === "target-save") ? outcome : "";
+  }
+
   async function runStaged(plans, options, target) {
     const outcomes = new Map();
     const criticalHits = new Set();
@@ -1073,7 +1101,8 @@
     options = { ...options, rolledEntries };
     for (const [index, item] of plans.entries()) {
       const { check, step } = item;
-      if (step.when && outcomes.get(step.when.step) !== step.when.result) continue;
+      const avoided = step.when && outcomes.get(step.when.step) !== step.when.result ? getAvoidedHalf(item, plans, outcomes) : "";
+      if (step.when && !avoided && outcomes.get(step.when.step) !== step.when.result) continue;
       if (options.canApply?.() === false) break;
       const checkRow = checkRows(item)[0];
       // 手擲尚未確認攻擊總值時可以取消。確認後即使未命中也要扣彈藥。
@@ -1165,19 +1194,22 @@
         }
       }
       if (outcome) outcomes.set(index, outcome);
+      // 強力戲法：攻擊未命中仍造成一半傷害，不套用只在命中時追加的效果。
+      const missedHalf = outcome === "miss" && item.halfOnAvoid && step.check?.attack === "spell";
       const evasion = check.kind === "self-save" && step.check.ability === "dex" && step.onSuccess === "half"
         && mode?.hasCurrentClassFeature?.("rogue-evasion") && !mode.isCharacterIncapacitated();
       if (evasion && outcome === "success") {
         lines.push(item.label + "｜反射閃避，豁免成功不受傷害。");
         continue;
       }
-      if (outcome === "miss" || (outcome === "success" && member("target-save", "self-save")(check.kind) && step.onSuccess !== "half")
+      if ((outcome === "miss" && !missedHalf) || (outcome === "success" && member("target-save", "self-save")(check.kind) && step.onSuccess !== "half")
         || (outcome === "failure" && check.kind === "check" && check.dc !== null)) {
         lines.push(item.label + "｜" + outcomeLabels[outcome]);
         if (outcome === "miss" && item.fighter?.onMiss) lines.push(item.fighter.onMiss);
         continue;
       }
-      const rows = effectRows(item, target, usedOnce, outcome, hit?.strikeType);
+      const rows = effectRows(item, target, usedOnce, avoided || outcome, hit?.strikeType);
+      if (avoided === "success") rows.forEach(row => { row.onSuccess = "half"; });
       if (evasion && outcome === "failure") rows.forEach(row => { row.evasion = true; });
       if (hit?.critical) {
         criticalHits.add(index);
@@ -1191,7 +1223,7 @@
       }
       // 真擊術的武器傷害、額外光耀傷害各有步驟。偷襲結算放在最後一筆傷害之後，
       // 避免先提示悶棍生效，再處理這一擊本身的傷害。偷襲骰已經計過重擊。
-      if (hit) {
+      if (hit && !missedHalf) {
         for (const row of hit.rows) {
           if (item.spellWeapon && row.benefit?.sneak) {
             const last = plans.reduce((found, next) => next.step.when?.step === index && next.step.when.result === "hit"
@@ -1241,7 +1273,9 @@
   async function run(steps, options = {}) {
     const normalized = options.directEffect ? normalizeClassAction(steps) : normalize(steps, options.spellCast?.spellLevel, options.builtInSpell === true);
     if (!normalized?.length) return { ok: false, reason: "invalid-steps", results: [] };
-    const resolved = options.spellCast ? resolveSpellSteps(normalized, options.spellCast) : normalized;
+    const expanded = options.spellCast ? resolveSpellSteps(normalized, options.spellCast) : normalized;
+    const resolved = options.halfOnAvoid ? expanded?.map(step => step.check?.kind === "target-save" && step.effect?.kind === "damage"
+      ? { ...step, onSuccess: "half" } : step) : expanded;
     if (!resolved) return { ok: false, reason: "invalid-steps", results: [] };
     const key = options.key ?? options.trigger;
     if (key && running.has(key)) return { ok: false, reason: "busy", results: [] };

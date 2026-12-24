@@ -852,7 +852,7 @@
           const paired = entry.sharePreviousSave && index > 0 ? rolls[index - 1].result : null;
           const damage = Math.max(0, result.total) + (paired ? Math.max(0, paired.total) : 0);
           half = (paired ? `兩項合計 ${damage}，` : "") + `成功減半 ${Math.floor(damage / 2)}`;
-        }
+        } else if (entry.halfOnMiss) half = `未命中減半 ${Math.floor(Math.max(0, result.total) / 2)}`;
         if (entry.detail || half) {
           const detail = document.createElement("span");
           detail.className = "dice-roller-automated-result__detail";
@@ -907,6 +907,7 @@
           label: String(entry?.label || `結果 ${index + 1}`).trim() || `結果 ${index + 1}`,
           detail: String(entry?.detail || "").trim(),
           halfOnSuccess: entry?.onSuccess === "half",
+          halfOnMiss: entry?.onMiss === "half",
           multiplier: entry?.multiplier,
           sharePreviousSave: entry?.sharePreviousSave === true,
           halveOnMiss: entry?.halveOnMiss === true,

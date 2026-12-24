@@ -89,9 +89,9 @@ features:
         text: |
           你可以將找到的法師法術抄錄進法術書，也能製作備份。
 
-          - **抄錄新法術：**必須是你能準備的法術，每環花費 2 小時與 50 GP。
-          - **抄錄副本：**將已知法術抄錄到另一本書，每環花費 1 小時與 10 GP。
-          - **遺失法術書：**可先將目前已準備的法術抄錄進新書，其餘法術需重新取得。
+          - **抄錄新法術：**須是 1 環以上的法師法術，而且是你目前能準備的環階。每環花費 2 小時與 50 GP，抄完後就能準備。
+          - **抄錄副本：**把自己法術書裡的法術抄到另一本書，每環花費 1 小時與 10 GP。
+          - **遺失法術書：**可依抄錄副本的時間與費用，把目前已準備的法師法術抄進新書，其餘法術須重新取得。
 
           法術書只有你能直接閱讀，施放「鑑定術」也能辨讀。
   - id: wizard-ritual-adept
@@ -141,6 +141,7 @@ features:
   - id: wizard-memorize-spell
     level: 5
     name: 記憶法術
+    hint: {panels: [shortRest], text: 完成短休後，可將 1 個準備的 1 環以上法師法術，換成法術書中的另一個。}
     actions:
       - mode: action
         key: dynamic-action-wizard-curated-memorize-spell
@@ -195,7 +196,9 @@ features:
   - id: wizard-spell-mastery
     level: 18
     name: 爐火純青
-    hint: {panels: [spellCard]}
+    hints:
+      - {panels: [spellCard]}
+      - {panels: [longRest], text: 完成長休後，可將其中 1 個換成法術書中同環階、施法時間為 1 個動作的法術。}
     summary: 原環階隨意施放，升環消耗法術位。
     spellChoices: {from: spellbook, use: at-will, castingTime: action, rings: [1, 2]}
     text: |

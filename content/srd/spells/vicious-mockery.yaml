@@ -13,7 +13,7 @@ duration: instantaneous
 save: wis
 site:
   outcomes:
-    - { kind: damage, formula: 1d6, cantripAt5: 2d6, cantripAt11: 3d6, cantripAt17: 4d6, damageType: psychic, autoOnCast: true, context: 豁免失敗時傷害 }
+    - { kind: damage, save: wis, onSuccess: none, formula: 1d6, cantripAt5: 2d6, cantripAt11: 3d6, cantripAt17: 4d6, damageType: psychic, autoOnCast: true }
   body: |-
     - 對射程內一個你能看見或聽見的生物發出夾帶細微惑控魔法的辱罵
     - 目標須進行感知豁免；失敗時受到1d6心靈傷害，且它在自己下個回合結束前進行的下一次攻擊檢定具有劣勢

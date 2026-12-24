@@ -14,7 +14,7 @@ concentration: true
 upcast: true
 site:
   outcomes:
-    - { kind: damage, formula: 2d8, upcastDice: 1d8, damageTypes: [ acid, cold, fire, lightning ], autoOnCast: false, context: 之後攻擊命中發散區域內生物時 }
+    - { kind: damage, formula: 2d8, upcastDice: 1d8, damageTypes: [ acid, cold, fire, lightning ], autoOnCast: false, castTurn: true, context: 之後攻擊命中發散區域內生物時 }
   body: |-
     - 召喚元素位面的靈體，在你周圍的15呎發散區域中飛舞
     - 你進行的任何攻擊命中發散區域內的生物時，額外造成2d8強酸、冷凍、火焰或閃電傷害（攻擊時由你選擇）

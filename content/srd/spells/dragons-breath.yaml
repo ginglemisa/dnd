@@ -16,7 +16,7 @@ save: dex
 site:
   material: 一根辣椒
   outcomes:
-    - { kind: damage, formula: 3d6, upcastDice: 1d6, damageTypes: [ acid, cold, fire, lightning, poison ], autoOnCast: false, context: 目標之後使用龍息時 }
+    - { kind: damage, formula: 3d6, upcastDice: 1d6, damageTypes: [ acid, cold, fire, lightning, poison ], autoOnCast: false, castTurn: true, context: 目標之後使用龍息時 }
   body: |-
     - 觸碰一個自願的生物，並選擇強酸、冷凍、火焰、閃電或毒素
     - 法術結束前，目標可以用魔法動作呼出15呎錐形區域；區域內每個生物須進行敏捷豁免，失敗時受到3d6所選類型的傷害，成功時傷害減半

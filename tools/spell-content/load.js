@@ -176,6 +176,9 @@ function checkOutcomes(spell, outcomes, where, errors) {
     if (outcome.onHit && (!outcome.autoOnCast || outcome.kind !== "damage" || !outcome.formula || outcome.attack || outcome.save || outcome.halfOnMiss)) {
       errors.push(`${at}：onHit 只用於命中後施放並直接擲骰的額外傷害`);
     }
+    if (outcome.castTurn && (outcome.autoOnCast || outcome.kind !== "damage" || !outcome.formula)) {
+      errors.push(`${at}：castTurn 只用於施法後才擲骰的傷害`);
+    }
     if (outcome.sharePreviousSave) {
       const previous = outcomes[index - 1];
       if (!previous || previous.sharePreviousSave || !outcome.save || previous.save !== outcome.save

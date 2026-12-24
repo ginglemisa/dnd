@@ -11711,6 +11711,11 @@ async function main() {
       console.log("Warlock and Fiend Patron checks passed.");
       return;
     }
+    if (process.argv.includes("--wizard-only")) {
+      await require("./tools/regression-wizard").verifyWizardActions(browser, url);
+      console.log("Wizard and Evoker checks passed.");
+      return;
+    }
     if (process.argv.includes("--cleric-only")) {
       await verifyClericChannelDivinity(browser, url);
       await verifyClericStrikesAndIntervention(browser, url);
@@ -11745,6 +11750,7 @@ async function main() {
     await verifyRogueActions(browser, url);
     await require("./tools/regression-sorcerer").verifySorcererActions(browser, url);
     await require("./tools/regression-warlock").verifyWarlockActions(browser, url);
+    await require("./tools/regression-wizard").verifyWizardActions(browser, url);
     await verifySrdSubclassTabletop(browser, url);
     await verifyFavoriteActions(browser, url);
     if (process.argv.includes("--class-actions-only")) {
