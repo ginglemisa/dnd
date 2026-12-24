@@ -54,6 +54,8 @@
       const texts = typeof classTabletopText !== "undefined" && classTabletopText[classId];
       const template = document.createElement("template");
       template.innerHTML = classFeatures[classId] || "";
+      // 有私人介紹時，清單與內頁顯示同一份副標。
+      applyPrivateClassDescriptions(template.content, classId, "", "site");
       rows.push(entry(rules.source, {
         id: `class:${classId}`, group: "class", name: rules.name, en,
         meta: join(["職業", rules.hitDie && `生命骰 d${rules.hitDie}`]),
@@ -62,9 +64,13 @@
         open: trigger => openFeatures("creation", trigger, { classId })
       }));
 
+      // 還有其他子職可選時，搜尋結果也不顯示「基本規則僅提供」這句。
+      const notice = rules.subclasses.length > 1 && template.content.querySelector(".class-subclass-notice")?.textContent;
+
       function addFeatures({ features, source }, subclass) {
         for (const feature of features) {
-          const body = plain(texts?.tabletop?.[feature.id]);
+          const text = plain(texts?.tabletop?.[feature.id]);
+          const body = notice ? text.replace(notice, "").trim() : text;
           rows.push(entry(source || rules.source, {
             id: `class-feature:${classId}:${feature.id}`, group: "class", searchOnly: true,
             name: feature.name, en: feature.nameEn || "",

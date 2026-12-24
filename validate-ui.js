@@ -4852,6 +4852,32 @@ async function verifyClassDescriptions(browser, url) {
     await filter.click();
     assert.equal(await sidebar.count(), 1);
     assert.deepEqual(await page.evaluate(() => collectStateObject()), state, "browsing descriptions must not change character data");
+    // 私人介紹沒寫到的子職沿用 SRD 介紹並標明來源，職業簡介維持網站版。
+    const fallback = await page.evaluate(() => {
+      const root = document.createElement("div");
+      root.innerHTML = getClassFeatureHtmlBeforeLevel(classFeatures.wizard, 4, "evoker", "wizard", "site");
+      const intro = root.querySelector(".class-subclass-intro");
+      return [intro.querySelector("h3 small").textContent, intro.querySelectorAll("p").length > 1, root.querySelectorAll(".class-flavor-quote").length];
+    });
+    assert.deepEqual(fallback, ["SRD", true, 1]);
+    // 選角頁的資料查閱與內頁使用同一份副標。
+    await page.goto(url.replace(/index\.html/u, ""));
+    await page.waitForFunction(() => window.ReferenceCharacters?.list().length);
+    const summaries = await page.evaluate(() => Object.fromEntries(ReferenceCharacters.list()
+      .filter(row => ["class:cleric", "class:bard"].includes(row.id)).map(row => [row.id, row.summary])));
+    assert.equal(summaries["class:cleric"], "測試副標");
+    assert.match(summaries["class:bard"], /吟遊詩人能施法/u);
+    // 搜尋結果的子職說明也依可選子職的數量決定是否顯示提示。
+    const leads = await page.evaluate(() => {
+      const read = () => ReferenceCharacters.list().find(row => row.id === "class-feature:paladin:paladin-subclass").summary;
+      const single = read();
+      classRules.paladin.subclasses.push({ id: "test", name: "測試之誓", features: [] });
+      const several = read();
+      classRules.paladin.subclasses.pop();
+      return [single, several];
+    });
+    assert.match(leads[0], /子職特性。基本規則僅提供「奉獻之誓」。$/u);
+    assert.match(leads[1], /獲得對應的子職特性。$/u);
     console.log("Class introductions: local overrides, SRD reuse, language fallback, levels, preview and preserved controls passed.");
   } finally { await page.close(); }
 }
@@ -8402,6 +8428,13 @@ async function verifySubclassSelection(browser, url) {
     const tenets = single.locator('#classFeatures [data-subclass="devotion"]').first();
     assert.match(await tenets.textContent(), /信條.*言出必行.*保護弱者.*表率/su);
     assert.equal(await tenets.locator("li").count(), 3);
+    // 每個寫出唯一子職的職業都要標到提示。吟遊詩人和遊俠的說明沒有這句。
+    const notices = await single.evaluate(blank => getCharacterClassCatalog().map(({ id }) => {
+      applyStateObject({ ...blank, class: id, level: "3" });
+      return [id, [...document.querySelectorAll("#classFeatures .class-subclass-notice")].map(node => node.hidden).join()];
+    }), blank);
+    assert.deepEqual(Object.fromEntries(notices), { barbarian: "false", bard: "", cleric: "false", druid: "false", fighter: "false", monk: "false",
+      paladin: "false", ranger: "", rogue: "false", sorcerer: "false", warlock: "false", wizard: "false" });
   } finally { await single.close(); }
 
   const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 } });

@@ -1642,14 +1642,14 @@ function syncClassViewDivider(divider) {
   divider.textContent = first ? `以下是 ${first.dataset.featureLevel} 級以後的特性` : "";
 }
 
-function insertSubclassIntro(section, name) {
+function insertSubclassIntro(section, name, label = "PHB") {
   const intro = document.createElement("section");
   intro.className = "class-feature-section class-subclass-intro";
   intro.dataset.subclass = section.dataset.subclass;
   intro.dataset.featureLevel = section.dataset.featureLevel;
   const heading = document.createElement("h3");
   heading.textContent = name;
-  heading.appendChild(Object.assign(document.createElement("small"), { textContent: "PHB" }));
+  heading.appendChild(Object.assign(document.createElement("small"), { textContent: label }));
   intro.appendChild(heading);
   section.before(intro);
   return intro;
@@ -4035,7 +4035,7 @@ function applyPrivateClassDescriptions(root, classId, subclassId, version) {
   if (!first) return;
   const name = window.getClassRules(classId).subclasses.find(item => item.id === subclassId)?.name;
   if (name) {
-    insertSubclassIntro(first, name).insertAdjacentHTML("beforeend", sub.reference || sub.site);
+    insertSubclassIntro(first, name, sub.label).insertAdjacentHTML("beforeend", sub.reference || sub.site);
     if (first.classList.contains("class-subclass-summary")) first.remove();
   }
 }

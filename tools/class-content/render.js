@@ -330,7 +330,10 @@ function renderFeature({ feature, owner }, context) {
   }
   // 先標出單一子職的提示，讓角色卡在載入私人與自創子職後決定是否顯示。
   if (feature.type === "subclass") {
-    body = body.replace(/基本規則僅提供「[^」<]+」。/gu, '<span class="class-subclass-notice">$&</span>');
+    const notice = `基本規則僅提供「${classDef.subclasses.find(item => item.id === classDef.defaultSubclass)?.name}」。`;
+    // 換了句型就標不到，載入其他子職後也不會隱藏，所以在建置時擋下。
+    if (/基本規則|SRD/u.test(body.replace(notice, ""))) throw new ContentError(`${where}：只有一個子職的提示須寫成「${notice}」`);
+    body = body.replace(notice, '<span class="class-subclass-notice">$&</span>');
   }
   // 武器精通選單只在職業頁（跑團說明不含選單）。
   body += renderWeaponMasteryPicks(feature, classDef);
