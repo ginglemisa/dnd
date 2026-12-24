@@ -579,7 +579,8 @@
         });
         const sourceLabel = hints[0]?.label || entry.source;
         const cost = grant ? grantCostText(grant) : "";
-        const detail = cost + hints.map(hint => hint.label === sourceLabel ? hint.detail : hint.label + "：" + hint.detail).join("");
+        const detail = cost + hints.map(hint => hint.label === sourceLabel ? hint.detail : hint.label + "：" + hint.detail)
+          .concat(getCantripNotes(entry).map(({ name, detail: note }) => name + "：" + note)).join("");
         button.setAttribute("aria-label", [entry.spell.nameZh, entry.spell.nameEn, ...timingLabels, sourceLabel, detail].filter(Boolean).join(" "));
         button.append(names, timing);
         button.addEventListener("click", () => entry.customSpell
@@ -740,6 +741,9 @@
     return entry?.sourceKey === "class-druid-wild-companion-find-familiar";
   }
 
+  // 魔能長槍與斥力魔爆只影響契術師來源的指定戲法。
+  const getCantripNotes = entry => globalScope.TabletopWarlock?.getCantripNotes(entry) || [];
+
   function getClassSpellNotes(spellId) {
     const mark = spellId === "hunters-mark";
     if (!mark && spellId !== "divine-smite") return [];
@@ -832,28 +836,40 @@
     };
   }
 
-  // 舊存檔只記了專注法術，仍能依當前遊俠等級擲傷害，不推測當時的環階。
-  function getHuntersMark() {
+  // 標記一個目標，之後每次攻擊命中就追加傷害的專注法術。transfer 是目標倒下後改標記另一個生物的方式。
+  const TARGET_MARKS = Object.freeze({
+    "hunters-mark": Object.freeze({ classId: "ranger", condition: "命中標記目標", transfer: "轉移印記",
+      transferText: range => `原目標的 HP 降至 0 後，可改標記 ${range}內你看得見的另一個生物。保留剩餘的專注時間，不再消耗免費次數或法術位。` }),
+    hex: Object.freeze({ classId: "warlock", condition: "命中詛咒目標", transfer: "轉移詛咒",
+      transferText: () => "原目標的 HP 降至 0 後，可在之後的回合詛咒另一個生物。保留剩餘的專注時間，不再消耗法術位。" })
+  });
+  const hasTargetMark = spellId => Object.hasOwn(TARGET_MARKS, spellId || "");
+
+  // 舊存檔只記了專注法術，仍能依當前職業等級擲傷害，不推測當時的環階。
+  function getTargetMark() {
     const mode = globalScope.TabletopMode;
-    const spellId = "hunters-mark";
-    if (mode?.getConcentrationSpellId?.() !== spellId) return null;
+    const spellId = mode?.getConcentrationSpellId?.();
+    if (!hasTargetMark(spellId)) return null;
+    const { classId, condition } = TARGET_MARKS[spellId];
     const spell = globalScope.SpellCatalog.getSpell(spellId);
     const meta = globalScope.SpellCatalog.getCastMetadata(spellId);
     const triggerIndex = meta?.outcomes.findIndex(row => row.kind === "damage");
     if (!spell || !(triggerIndex >= 0)) return null;
     const cast = mode.getConcentrationCast();
-    const level = getClassLevel("ranger");
+    const level = getClassLevel(classId);
     const sameActor = mode.captureCombatCheck();
     const [damage] = getResolvedSpellOutcomes({ spell, spellId, spellClass: cast?.spellClass }, { ...cast, triggerIndex }, cast?.numbers || {});
     if (!damage?.expression) return null;
     return {
-      name: spell.nameZh, condition: "命中標記目標", rule: { formula: damage.expression, fixedType: damage.damageType },
+      name: spell.nameZh, condition, rule: { formula: damage.expression, fixedType: damage.damageType },
       triggerLabel: meta.outcomes[triggerIndex].triggerLabel, damageTypeLabel: damage.damageTypeLabel,
-      superior: globalScope.hasClassFeature?.("ranger", "ranger-superior-hunters-prey", level),
+      superior: spellId === "hunters-mark" && globalScope.hasClassFeature?.("ranger", "ranger-superior-hunters-prey", level),
       isCurrent: () => sameActor() && mode.getConcentrationSpellId() === spellId && mode.getConcentrationCast() === cast
-        && level === getClassLevel("ranger")
+        && level === getClassLevel(classId)
     };
   }
+
+  const getMarkBenefits = () => [getTargetMark()].filter(Boolean);
 
   // 只在跑團網站版說明附上目前職業與子職已取得的效果。施法與命中仍各自結算。
   function getClassSpellText(spellId, text) {
@@ -1818,7 +1834,7 @@
       const concentration = method?.concentration || (skipConcentration ? `不需專注（${spellFeature.label}）` : requiresConcentration(entry)
         ? currentId && currentId !== entry.spellId
           ? `會取代目前專注：${getConcentrationName(currentId)}`
-          : currentId === "hunters-mark" ? "重新施放。原目標 HP 降至 0 時，可改用專注卡的「轉移印記」，無須重施。"
+          : hasTargetMark(currentId) ? `重新施放。原目標 HP 降至 0 時，可改用專注卡的「${TARGET_MARKS[currentId].transfer}」，無須重施。`
             : currentId === entry.spellId ? "繼續專注於同一法術" : "施法成功後開始專注"
         : entry.itemSpell?.action.concentration === false ? "不需專注（物品）" : "不需專注");
       const target = healingTarget?.read();
@@ -2229,6 +2245,7 @@
         ? `若這次未命中，${outcome.onceLabels.join("、")}可改加到另一次命中的傷害` : "",
       ...(outcome.onHit && !castResult.storedSpell
         ? getClassSpellNotes(entry.spellId).map(({ name, detail }) => `${name}：${detail}`) : []),
+      ...(outcome.attack && !castResult.storedSpell ? getCantripNotes(entry).filter(note => note.onHit).map(({ name, detail }) => `${name}：${detail}`) : []),
       castNumbers ? `${numbers.label}：${castNumbers}` : ""
     ].filter(Boolean).join("；");
     return { label, detail, repeatLabel };
@@ -2262,7 +2279,7 @@
 
   function buildResolutionSteps(entry, castResult, numbers = getResolutionCastNumbers(entry, castResult),
     outcomes = getResolvedSpellOutcomes(entry, castResult, numbers)) {
-    const marked = globalScope.TabletopMode?.getConcentrationSpellId?.() === "hunters-mark";
+    const marked = hasTargetMark(globalScope.TabletopMode?.getConcentrationSpellId?.());
     const rogueAttack = outcomes.some(outcome => outcome.attack === "spell")
       && (globalScope.TabletopMode?.getSteadyAim?.()?.ready || globalScope.TabletopMode?.getStrokeOfLuck?.());
     if (!outcomes.some(outcome => outcome.save || outcome.halfOnMiss || outcome.attackMode || ["self", "choice"].includes(outcome.target)
@@ -3016,9 +3033,10 @@
   }
 
   // 目標與回合次數留給玩家判定。轉移沿用同一次專注，不走重施的扣費或重設流程。
-  function appendHuntersMarkActions(copy, controls, spell, cast) {
-    const mark = getHuntersMark();
+  function appendTargetMarkActions(copy, controls, spell, cast) {
+    const mark = getTargetMark();
     if (!mark) return;
+    const { transfer, transferText } = TARGET_MARKS[spell.spellId];
     const { formula } = mark.rule;
     const level = cast?.effectiveLevel;
     const duration = concentrationDuration(globalScope.SpellCatalog.getCastMetadata(spell.spellId), level);
@@ -3041,7 +3059,7 @@
     add(mark.triggerLabel, async trigger => {
       const choice = await globalScope.AppDialog.showContent({
         title: mark.name + "・額外傷害", trigger, cancelLabel: "取消",
-        message: "攻擊檢定命中標記目標時，才追加" + mark.damageTypeLabel + "傷害。攻擊結算已追加時，請勿重複擲骰。",
+        message: "攻擊檢定" + TARGET_MARKS[spell.spellId].condition + "時，才追加" + mark.damageTypeLabel + "傷害。攻擊結算已追加時，請勿重複擲骰。",
         actions: [{ value: "critical", label: "重擊" }, { value: "hit", label: "命中", intent: "primary" }]
       });
       if (!choice || !mark.isCurrent()) return;
@@ -3054,22 +3072,21 @@
         title: "卓越狩獵目標", trigger, cancelLabel: "取消", confirmLabel: "對另一生物造成傷害",
         message: globalScope.ActionPanel.getClassOverviewDescription("ranger", "ranger-superior-hunters-prey", "weapons")
       });
-      if (confirmed && mark.isCurrent() && getHuntersMark()?.superior) deal(trigger, "卓越狩獵目標");
+      if (confirmed && mark.isCurrent() && getTargetMark()?.superior) deal(trigger, "卓越狩獵目標");
     });
-    add("轉移印記", async trigger => {
-      const range = globalScope.SpellCatalog.getSpellHeader(spell).range;
+    add(transfer, async trigger => {
       const confirmed = await globalScope.AppDialog.requestDecision({
-        title: "轉移獵人印記", trigger, cancelLabel: "取消", confirmLabel: "使用附贈動作",
-        message: "原目標的 HP 降至 0 後，可改標記 " + range + "內你看得見的另一個生物。保留剩餘的專注時間，不再消耗免費次數或法術位。"
+        title: "轉移" + mark.name, trigger, cancelLabel: "取消", confirmLabel: "使用附贈動作",
+        message: transferText(globalScope.SpellCatalog.getSpellHeader(spell).range)
       });
-      if (confirmed && mark.isCurrent()) globalScope.AppDialog.notify("已轉移獵人印記。請向 DM 指明新目標。", { tone: "success" });
+      if (confirmed && mark.isCurrent()) globalScope.AppDialog.notify("已轉移" + mark.name + "。請向 DM 指明新目標。", { tone: "success" });
     });
   }
 
   // 只使用本次專注的環階與施法數值，觸發效果不重新施法或消耗資源。
   function appendConcentrationActions(copy, controls, spell) {
     const cast = globalScope.TabletopMode.getConcentrationCast?.();
-    if (spell?.spellId === "hunters-mark") return appendHuntersMarkActions(copy, controls, spell, cast);
+    if (hasTargetMark(spell?.spellId)) return appendTargetMarkActions(copy, controls, spell, cast);
     if (!spell || !cast || cast.spellId !== spell.spellId || cast.effectiveLevel < spell.level) return;
     const grant = cast.sourceKey && globalScope.getClassResourceSpellGrant?.(cast)?.resourceGrant;
     if (grant?.castNote) copy.appendChild(createElement("p", "", grant.castNote));
@@ -3450,7 +3467,7 @@
     getItemSpellEntries,
     getStoredSpellEntry,
     getItemSpellSummary,
-    getHuntersMark, getMarkAdvantage, getAttackAdvantage,
+    getTargetMark, getMarkBenefits, getMarkAdvantage, getAttackAdvantage,
     createSpellDescriptionView,
     refresh: scheduleRender,
     logic: Object.freeze({

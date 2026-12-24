@@ -267,14 +267,14 @@ async function verifyManualSourceIsolation(browser, url) {
         await modal.locator('[data-feature-tab="invocations"]').click();
         await modal.locator('input[data-invocation-name="書之魔契"]').check();
         assert.equal(await page.locator(".spellbook-tome-manager").count(), 0, "manual Tome selection never opens an automatic spell picker");
-        assert.equal(await modal.locator("[data-agonizing-blast-settings]:visible").count(), 0);
+        assert.equal(await modal.locator("[data-invocation-cantrip-settings]:visible").count(), 0);
         await modal.locator('input[data-invocation-name="苦痛魔爆"]').first().check();
         assert.equal(await page.evaluate(() => {
-          const select = getAgonizingBlastSelects()[0];
+          const select = getInvocationCantripSelects()[0];
           select.value = "fire-bolt"; // A former Tome cantrip need not be on the warlock list.
           SpellManagement.setPlayerEntries(SpellManagement.getPlayerEntries());
           const saved = collectStateObject(); applyStateObject(saved);
-          return getAgonizingBlastSelects()[0].value;
+          return getInvocationCantripSelects()[0].value;
         }), "fire-bolt", "hidden invocation targets survive manual list edits and restore");
         const restored = await page.evaluate(() => {
           const checked = collectStateObject();
@@ -441,8 +441,8 @@ async function verifySynchronousRestore(browser, url) {
     const tome = await page.evaluate(async () => {
       const checkbox = document.querySelector('input[data-invocation-name="苦痛魔爆"]');
       checkbox.checked = true; checkbox.dispatchEvent(new Event("change", { bubbles: true }));
-      const target = getAgonizingBlastSelects()[0];
-      target.value = "fire-bolt"; syncAgonizingBlastSelections({ notify: false });
+      const target = getInvocationCantripSelects()[0];
+      target.value = "fire-bolt"; syncInvocationCantripSelections({ notify: false });
       const checkboxId = checkbox.id, targetId = target.id;
       const pick = data => ({ target: data[targetId], invocation: data[checkboxId],
         backgroundClass: data["derived-feat-background-magic-initiate-class"],

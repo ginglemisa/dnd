@@ -24,7 +24,7 @@ const { writeMagicItemData } = require("./magic-item-content/site-data");
 const { loadSpells, loadPrivateSpellNames } = require("./spell-content/load");
 const { checkSpellIdBaseline } = require("./spell-content/id-baseline");
 const { renderSpellSources, renderPrivateSpells, writeSpellData } = require("./spell-content/site-data");
-const { loadContent, loadPrivateClassDescriptions } = require("./class-content/load");
+const { loadContent, loadPrivateClassDescriptions, applyPrivateAppendixNotes } = require("./class-content/load");
 const { checkIdBaseline } = require("./class-content/id-baseline");
 const { writeSiteData, renderPrivateClassDescriptions } = require("./class-content/site-data");
 const { loadFeats, loadPrivateFeatNames } = require("./feat-content/load");
@@ -217,6 +217,7 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
   const { classes: publicClasses, multiclassRules: publicMulticlassRules } = publicContent;
   const privateClassDescriptions = includePrivate ? loadPrivateClassDescriptions(publicClasses) : {};
   const { classes, multiclassRules } = includePrivate ? loadContent({ packs, spells }) : publicContent;
+  if (includePrivate) applyPrivateAppendixNotes(classes, privateClassDescriptions);
   const publicFeats = loadFeats();
   const feats = includePrivate ? loadFeats({ includePrivate, publicFeats }) : publicFeats;
   const privateFeatNames = includePrivate ? loadPrivateFeatNames(feats) : {};

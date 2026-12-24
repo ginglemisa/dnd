@@ -21,6 +21,18 @@
           }
         }
       },
+      "appendixNotes": {
+        "description": "補在魔能祈喚等附錄小節後的 PHB 差異。以小節 ID 為鍵，網站版、跑團說明與查閱版都會顯示。",
+        "type": "object", "minProperties": 1,
+        "propertyNames": { "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$" },
+        "additionalProperties": {
+          "type": "object", "additionalProperties": false, "required": ["reference"],
+          "properties": {
+            "reference": { "$ref": "#/definitions/intro" },
+            "referenceEn": { "$ref": "#/definitions/intro" }
+          }
+        }
+      },
       "sidebar": {
         "type": "object",
         "additionalProperties": false,

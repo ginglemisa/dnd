@@ -11,9 +11,9 @@ features:
     attackSummary: 你將敵人 HP 降至 0 時，獲得 {darkOnesBlessingTempHp|至少 1} 點臨時 HP。
     summary: 你將敵人的生命值降至 0 時，獲得 {darkOnesBlessingTempHp|至少 1} 點臨時生命值。其他人將距你 10 呎內的敵人生命值降至 0 時，你也獲得相同的臨時生命值。
     text: |
-      當你將**敵人的生命值降至 0**時，你獲得等同「魅力調整值＋契術師等級」的臨時生命值（至少 1）。
+      當你將**敵人的生命值降至 0** 時，獲得等同「魅力調整值＋契術師等級」的臨時生命值（至少 1 點）。
 
-      其他人將**你 10 呎內敵人**的生命值降至 0 時，你也獲得這項好處。
+      其他人將**你 10 呎內的敵人**生命值降至 0 時，你也獲得這項好處。
   - id: warlock-fiend-spells
     level: 3
     name: 邪魔法術
@@ -55,6 +55,8 @@ features:
       - mode: action
         key: dynamic-action-warlock-curated-dark-ones-own-luck
         resource: warlock-dark-ones-own-luck
+        checkBonusOnly: true
+        effect: {kind: bonus, formula: 1d10}
     text: |
       進行屬性檢定或豁免時，可在**看到擲骰結果後、結果生效前**，將 1d10 加到結果中。
 
@@ -118,10 +120,13 @@ features:
       - mode: action
         key: dynamic-action-warlock-curated-hurl-through-hell
         resource: warlock-hurl-through-hell
+        restoreWithSlot: 1
+        restoreSlotBank: pact
+        effect: {kind: damage, formula: 8d10, damageType: psychic, save: {ability: cha, dcAbility: spellcasting, onSuccess: none}}
     text: |
       **每回合一次**，以攻擊檢定命中生物時，可使它進行魅力豁免（DC 等於你的法術豁免 DC）。
 
-      - **豁免失敗：**目標消失並立即被傳送穿越下層位面，陷入[[失能]]直到你下回合結束。目標若非邪魔，另受 **8d10 心靈傷害**。在你下回合結束時，目標回到原本的空間或最近的未被佔據空間。
+      - **豁免失敗：**目標消失並立即被傳送穿越下層位面，陷入[[失能]]直到你下個回合結束。目標若不是邪魔，另受 **8d10 心靈傷害**。屆時它回到原本的空間，或最近的未被佔據空間。
       - **使用次數：**使用後須完成長休才能再次使用，也可消耗 1 個契約魔法法術位恢復使用次數（無須動作）。
 srd:
   title: "契術師子職：邪魔宗主 Fiend Patron"

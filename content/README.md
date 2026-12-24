@@ -56,6 +56,7 @@
 - [遊俠](srd/classes/ranger.yaml)和[盜賊](srd/classes/rogue.yaml)的武器精通在 `picks` 同時指定 `changeOn: longRest` 和 `changeAll: true`，允許在長休視窗更換整組武器。一次只能換一種的職業不套用這項設定。
 - 特性直接授予的指定豁免熟練用 `grants.saves`，例如滑溜心智。靈巧打擊及其新增選項用 `cunningStrike`，`cost` 是重擊加倍前扣除的偷襲骰顆數。跑團結算按職業等級及子職收集選項，特殊條件和目標效果由玩家確認。
 - [術士](srd/classes/sorcerer.yaml)的超魔法在附錄小節用 `metamagic` 指定施法效果，跑團施法視窗據此判斷適用的法術並一起扣術法點。能藉升環多指定目標的[法術](srd/spells/fly.yaml)標 `upcastTargets: true`，供孿生法術判斷。只增加射線、飛彈或範圍的法術不標。
+- [契術師](srd/classes/warlock.yaml)需要指定戲法的祈喚用 `cantripTarget`，`attack` 限攻擊檢定的戲法，`minRange` 填射程下限。同一祈喚重複選取時要指定不同戲法。魔鬼視界用 `darknessSight`，與黑暗視覺分開列，不互相取最大或相加。
 - 傷害骰擲出特定點數可再擲一顆的法術用 `bonusDieOn`，如[術法衝擊](srd/spells/sorcerous-burst.yaml)，追加總數以施法屬性調整值為限。
 - `attackNote` 是武器欄的提示。命中就要加擲的傷害另填 `onHitDamage`，由攻擊結算依 `attackNoteWeapons` 判斷適用武器與重擊骰數。
 - 同一能力給予多張各有免費次數的法術卡時，用 `freeUse` 逐卡判斷，如[法師](srd/classes/wizard.yaml)的成名法術。若固定給予的單一法術還能消耗法術位施放，用 `requiresCasting: grantedSpell` 核對可用的施法方式，如[聖騎士](srd/classes/paladin.yaml)的至聖斬。
@@ -119,6 +120,8 @@
 
 主職的 `spellListAdditions` 可在查閱版的 SRD 法術列表後附上 PHB 補充表。依原書順序列出該職業的私人法術 `id`，只有書中「特殊」欄標 M 的法術才加 `specificMaterial: true`。名稱、環階、學派、專注與儀式取自法術目錄。此表只供查閱，不影響施法資格或準備名額。
 
+主職的 `appendixNotes` 補充魔能祈喚等附錄小節的 PHB 差異，以小節 ID 為鍵，內容沿用介紹格式。`reference` 會併入本機網站版的小節與跑團說明，查閱版另以側欄附在該小節後。公開建置不讀取。
+
 `subclasses` 以該職業的 SRD 子職 ID 為鍵。副標和介紹相同時，值填 `srd` 即可在網站版顯示現有 SRD 介紹。內容不同時，按上述格式填寫有差異的語言，缺少的語言沿用 SRD。網站版會把介紹插在第一段子職特性前。若第一段無標題的精簡導言已完全包含在完整介紹中，才在該段標記 `subclassIntro: true`，讓網站版只取代這一段，保留其餘規則段落。私人包未列出的 SRD 子職也會在網站版補上介紹，標題註明 SRD。該職業的簡介沒有 PHB 文字可換，維持網站版。介紹可單獨套用，不新增子職或改動 ID 基準。移除設定後重新建置即可還原，公開建置不讀取此檔。
 
 本機背景放在 `content/private/backgrounds/`，每筆使用符合[背景格式](schema/background.schema.json)的 YAML，檔名與 ID 相同，標記 `source: private`。整筆替換時沿用公開 ID 並加上 `replaces: true`。規則與描述都取自該筆，英文標題可用 `nameEn` 指定。背景專長填起源專長的 ID。角色卡與快速創角分別依 `menuOrder`、`quickBuildOrder` 排列，順位須與保留的公開背景錯開。私人 ID 基準存於 `content/private/background-id-baseline.json`。
@@ -161,7 +164,9 @@
 
 `state.concentration: true` 表示狀態本身需要專注。`state.castSpell` 指定同一能力給予的非專注法術，啟動時及生效期間都能用附贈動作以原環階施放，無須法術位。一般施法仍使用法術原本的施法時間和費用。`state.start.restoreWithSlot` 指定恢復 1 次啟動次數所需的最低法術位環階，兌換時不會啟動能力。
 
-只消耗資源、不啟動狀態的動作可直接在動作上指定 `restoreWithSlot`，使用相同的恢復操作。
+只消耗資源、不啟動狀態的動作可直接在動作上指定 `restoreWithSlot`，使用相同的恢復操作。只能花契約魔法法術位時加上 `restoreSlotBank: pact`，如[打入地獄](srd/subclasses/warlock-fiend.yaml)。
+
+消耗次數來恢復契約魔法法術位的動作用 `restorePactSlots` 指定數量上限的數值名稱，如[祕法回流](srd/classes/warlock.yaml)。實際恢復數以已消耗的為限，全滿時不能使用。
 
 若要消耗另一項職業資源 1 次來恢復 1 次能力，在動作或 `state.start` 上填 `restoreWith`。`state.start` 的來源若是點數池，另以 `restoreCost` 填寫點數，如[龍族之翼](srd/subclasses/sorcerer-draconic.yaml)。恢復和使用分開確認。只消耗資源解除已勾選狀態的能力用 `endConditions` 列出可解除的狀態 ID，一次解除所有符合的狀態。
 

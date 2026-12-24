@@ -496,13 +496,14 @@
 
   // 回補次數是獨立操作。確認後才一併更新原池與指定的一格法術位，既有狀態不變。
   function slotRecoveryAction(level, pool, readCurrentPool, dialog) {
+    const pact = dialog?.bank === "pact";
     const choices = () => globalScope.TabletopMode.getActionSpellSlotChoices(level)
-      .filter(slot => !dialog?.exactSlot || slot.level === level);
+      .filter(slot => (!dialog?.exactSlot || slot.level === level) && (!pact || slot.bank === "pact"));
     const available = choices().length;
-    const cost = level + (dialog?.exactSlot ? " 環法術位" : " 環以上法術位");
+    const cost = pact ? "契約法術位" : level + (dialog?.exactSlot ? " 環法術位" : " 環以上法術位");
     return {
       button: { label: "恢復 1 次", disabled: !available, run: trigger => restoreWithSlot(level, pool, readCurrentPool, trigger, dialog, choices(), cost) },
-      status: (available ? "消耗 1 個 " : "沒有可用的 ") + cost
+      status: (available ? "消耗 1 個" : "沒有可用的") + (pact ? "" : " ") + cost
     };
   }
 
@@ -521,7 +522,7 @@
     try {
       slot = await globalScope.AppDialog.showContent({
         title: dialog?.title || "恢復" + pool.label + "？", trigger, content: field, cancelLabel: "取消", confirmLabel: dialog?.confirmLabel || "恢復 1 次",
-        message: dialog?.message || `消耗 1 個 ${cost}。只恢復 1 次使用次數，不會啟動${pool.label}。`,
+        message: dialog?.message || `消耗 1 個${/^\d/u.test(cost) ? " " : ""}${cost}。只恢復 1 次使用次數，不會啟動${pool.label}。`,
         resolveConfirm: () => slots[select.selectedIndex] || false
       });
     } finally {

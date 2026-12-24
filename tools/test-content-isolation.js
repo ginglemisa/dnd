@@ -6,7 +6,7 @@ const { createHash } = require("node:crypto");
 const { build } = require("./build");
 const { loadSpells } = require("./spell-content/load");
 const { renderSpellSources } = require("./spell-content/site-data");
-const { loadContent, loadPrivateClassDescriptions } = require("./class-content/load");
+const { loadContent, loadPrivateClassDescriptions, applyPrivateAppendixNotes, findAppendixPart } = require("./class-content/load");
 const { loadFeats } = require("./feat-content/load");
 const { renderFeatData, renderPrivateFeatText } = require("./feat-content/site-data");
 const { loadBackgrounds } = require("./background-content/load");
@@ -138,6 +138,19 @@ function checkClassDescriptions(classes) {
     assert.equal(data.bard.sidebar.referenceEn, undefined);
     assert.match(data.bard.sidebar.reference, /測試副標<\/h4><p>第一段 &amp; 文字<\/p><p>第二段<\/p><\/aside>/);
     assert.ok(!read("class-srd.generated.js").includes(data.bard.sidebar.reference));
+    // 附錄補充以小節 ID 對應，查閱版依標題找位置。併入網站版時不改公開職業目錄。
+    const notes = load({ warlock: { appendixNotes: { "warlock-pact-of-the-chain": { reference: { header: "測試補充", body: "第一行 & 文字\n第二行" } } } } });
+    assert.throws(() => load({ warlock: { appendixNotes: { "warlock-missing": { reference } } } }), /附錄找不到小節/);
+    assert.throws(() => load({ warlock: { appendixNotes: { "warlock-pact-of-the-chain": { referenceEn: reference } } } }), /class-descriptions.yaml/);
+    const [note] = require("node:vm").runInNewContext(renderPrivateClassDescriptions(classes, notes) + "\nprivateClassDescriptions.warlock.appendixNotes");
+    assert.deepEqual({ ...note.heading }, { reference: "鏈之魔契 Pact of the Chain", referenceEn: "Pact of the Chain" });
+    assert.match(note.reference, /class-phb-note.*測試補充<\/h4><p>第一行 &amp; 文字<br>第二行<\/p>/);
+    const part = findAppendixPart(classes.get("warlock"), "warlock-pact-of-the-chain");
+    const copy = new Map([["warlock", structuredClone(classes.get("warlock"))]]);
+    applyPrivateAppendixNotes(copy, notes);
+    assert.ok(!part.text.includes("測試補充"));
+    assert.match(findAppendixPart(copy.get("warlock"), part.id).text, /\n\n\*\*測試補充：\*\*第一行 & 文字\\\n第二行\n$/);
+    assert.ok(copy.get("warlock").extendedBy.appendixNotes);
     const testSpell = { source: "private", classes: ["bard"], level: 2, school: "illusion",
       name: "測試幻術", nameEn: "Test & Spell", concentration: true, ritual: true, components: ["M"] };
     const spells = new Map([["example", testSpell]]);

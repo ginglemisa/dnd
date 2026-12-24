@@ -395,7 +395,7 @@ label.feature-choice-card__heading {
   white-space: nowrap;
 }
 
-.agonizing-blast-setting {
+.invocation-cantrip-setting {
   display: grid;
   gap: 0.55rem;
   padding: 0.75rem;
@@ -404,7 +404,7 @@ label.feature-choice-card__heading {
   background: var(--surface-soft);
 }
 
-.agonizing-blast-setting > label {
+.invocation-cantrip-setting > label {
   display: grid;
   gap: 0.34rem;
   color: var(--text);
@@ -412,23 +412,23 @@ label.feature-choice-card__heading {
   font-weight: 800;
 }
 
-.agonizing-blast-setting__select {
+.invocation-cantrip-setting__select {
   width: 100%;
   min-width: 0;
   margin: 0;
 }
 
-.agonizing-blast-setting__description {
+.invocation-cantrip-setting__description {
   color: var(--text-body);
   font-size: var(--fs-sm);
   line-height: 1.58;
 }
 
-.agonizing-blast-setting__description > :first-child {
+.invocation-cantrip-setting__description > :first-child {
   margin-top: 0;
 }
 
-.agonizing-blast-setting__description > :last-child {
+.invocation-cantrip-setting__description > :last-child {
   margin-bottom: 0;
 }
 

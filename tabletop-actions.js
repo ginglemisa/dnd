@@ -1272,6 +1272,11 @@
     if (option.stateId && globalScope.TabletopStates?.appendActionControl(description, option.stateId)) return description;
     if (option.while && option.featureId) globalScope.TabletopStates?.appendBenefitControl(description, option.while, option.featureId);
     if (option.featureId) appendFontOfMagicControl(description, option);
+    const onHit = globalScope.TabletopWarlock?.getOnHitAction(option);
+    if (onHit) {
+      description.append(createTabletopActionArea(onHit));
+      return description;
+    }
     if (option.spellSlotMinLevel) {
       appendActionSpellSlotControl(description, option);
       return description;
@@ -1316,7 +1321,7 @@
       if (option.freeFlurryOfBlows) status.textContent = `強化閃轉騰挪或疾步如風 · 剩餘 ${resource.remaining}/${resource.maximum}`;
       const isInspiration = option.resourceKey === "bard-inspiration" && option.key === "dynamic-bonus-class-r7asqs";
       const intervention = option.featureId === "cleric-divine-intervention";
-      const useLabel = option.healingDie ? "選骰治療" : rage ? "恢復狂暴次數" : intervention ? "選擇牧師法術"
+      const useLabel = option.healingDie ? "選骰治療" : rage ? "恢復狂暴次數" : option.pactSlotLimit ? "恢復契約法術位" : intervention ? "選擇牧師法術"
         : option.layOnHands ? "使用聖療" : option.preserveLife ? "分配治療" : option.divineSpark ? "使用神聖火花"
         : option.featureId === "cleric-turn-undead" ? "驅散不死生物"
         : option.featureId === "monk-focus" ? `消耗 ${formatResourceCost(resource)}`
@@ -1342,7 +1347,7 @@
       );
       if (option.healingDie) useButton.setAttribute("aria-label", option.label + "，選骰治療，" + status.textContent);
       if (option.classEffect || option.requiresCapacity) useButton.setAttribute("aria-label", (option.presentation?.useLabel || "使用" + option.label) + "，" + status.textContent);
-      if (intervention || option.divineSpark || option.preserveLife || option.layOnHands || option.featureId === "cleric-turn-undead" || option.freeFlurryOfBlows) {
+      if (intervention || option.pactSlotLimit || option.divineSpark || option.preserveLife || option.layOnHands || option.featureId === "cleric-turn-undead" || option.freeFlurryOfBlows) {
         useButton.setAttribute("aria-label", useLabel + "，" + status.textContent);
       }
       if (intervention) {
@@ -1381,7 +1386,7 @@
       secondary.push(globalScope.TabletopStates.slotRecoveryAction(option.restoreWithSlot, resource, () => {
         const current = globalScope.ActionPanel.getTabletopOptions(option.sourceMode).find(item => item.key === option.key);
         return current?.restoreWithSlot === option.restoreWithSlot && getActionResourceState(current);
-      }));
+      }, option.restoreSlotBank ? { bank: option.restoreSlotBank } : undefined));
     }
     const bard = isInspiration && getClassEntry("bard", { blank: 0 });
     if (bard && globalScope.hasClassFeature("bard", "bard-font-of-inspiration", bard.level)) {
@@ -1658,6 +1663,7 @@
     const rage = key === "barbarian-persistent-rage" && specs.find(item => item.key === "barbarian-rage");
     const rageSpent = rage && (globalScope.TabletopMode?.getBuiltInResourceSpent?.(rage.key) || 0);
     const waiting = key === "cleric-divine-intervention" && globalScope.TabletopMode.getDivineInterventionLockout();
+    const pactSlots = option.pactSlotLimit ? globalScope.TabletopWarlock.getSlotRecovery(option.pactSlotLimit) : null;
     return {
       kind: "stored",
       key,
@@ -1666,7 +1672,9 @@
       remaining: waiting ? 0 : spec.maximum - spent,
       ...(extra ? { extra } : {}),
       restoresRage: rage ? { remaining: Math.max(0, rage.maximum - rageSpent), maximum: rage.maximum } : null,
+      ...(pactSlots ? { pactSlots } : {}),
       unavailable: waiting ? `還需完成 ${waiting} 次長休`
+        : pactSlots && spent < spec.maximum ? pactSlots.unavailable
         : extra && (extra.unavailable || extra.remaining < extra.cost) ? extra.unavailable || extra.label + "不足"
         : !rage ? "" : spent >= spec.maximum ? "持久狂暴已用過，長休後可再用。"
         : !rageSpent ? "狂暴次數已滿，無須恢復。" : "",
@@ -2243,6 +2251,26 @@
     dialog.notify(`${own ? "自己" : "請目標"}${details.filter(Boolean).join("、")}。聖療剩餘 ${pool.remaining - cost} 點。`, { tone: "success" });
   }
 
+  // 儀式完成才恢復，次數與法術位一起扣補。確認期間法術位有變動就不扣。
+  async function requestPactSlotRecovery(option, resource, spend, trigger, readAction) {
+    const { slots, count } = resource.pactSlots;
+    const snapshot = pool => pool && JSON.stringify([globalScope.WorkspaceCharacters?.getActive?.()?.id, pool.remaining, pool.pactSlots]);
+    const before = snapshot(resource);
+    const available = slots.available.length;
+    const title = option.label.replace(/^等級\s*\d+\s*[：:]\s*/u, "");
+    if (!await globalScope.AppDialog.requestDecision({
+      title: `使用${title}`, trigger, cancelLabel: "取消", confirmLabel: "完成儀式",
+      message: `${spend}。進行 1 分鐘的儀式，結束時恢復 ${count} 個 ${slots.level} 環契約法術位（${available} → ${available + count}）。`
+    })) return;
+    const current = readAction();
+    const pool = current && getActionResourceState(current);
+    if (snapshot(pool) !== before || isResourceActionBlockedByIncapacitation(current)
+      || !globalScope.TabletopWarlock.recoverSlots(current.pactSlotLimit, () => Boolean(consumeActionResource(current, { deferUpdate: true })))) {
+      return globalScope.AppDialog.notify("角色或資源已變更，這次沒有消耗資源。", { tone: "warning" });
+    }
+    globalScope.AppDialog.notify(`已恢復 ${count} 個 ${slots.level} 環契約法術位。`, { tone: "success" });
+  }
+
   async function requestActionResourceUse(option, trigger, readCurrentOption = null) {
     if (option.resolutionUnavailable || isResourceActionBlockedByIncapacitation(option)) return;
     if (option.classEffect || getActionResolution(option)?.length) return requestActionResolutionUse(option, trigger, readCurrentOption);
@@ -2280,6 +2308,7 @@
     const readAction = readCurrentOption || (() => getModeOptionSet(openedMode).visible.find(action => action.preferenceKey === option.preferenceKey));
     const cost = `${formatResourceCost(resource)}（${resource.remaining} → ${resource.remaining - resource.cost}）`;
     const spend = `消耗 ${cost}`;
+    if (option.pactSlotLimit) return requestPactSlotRecovery(option, resource, spend, trigger, readAction);
     if (option.divineSpark || option.preserveLife || option.layOnHands) {
       const key = option.preferenceKey;
       if (!expected || runningActions.has(key)) return;

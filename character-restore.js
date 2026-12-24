@@ -136,7 +136,7 @@ function applyStateObjectNow(data) {
       if (/^feat-\d+-magic-initiate-/u.test(id)) continue;
       if (id === "__deletedSpellRowCache" || id === "__pactTomeSpellSelection" || id === "__bardMagicalDiscoverySelection" || id === "__classFeatureCantrips") continue;
       if (isSpellRowStateKey(id)) continue;
-      if (isAgonizingBlastSelectId(id) || isEldritchInvocationCheckboxId(id)) continue;
+      if (isInvocationCantripSelectId(id) || isEldritchInvocationCheckboxId(id)) continue;
       CharacterFields.restore(id, data[id]);
       // 六項屬性通常相鄰，只需重算一次專長先決條件與效果。舊檔可能把自動計算
       // 開關或手填數值放在屬性之間，遇到其他欄位前就要照當時的模式算完。
@@ -202,7 +202,7 @@ function applyStateObjectNow(data) {
       syncWarlockInvocationSelectionLimit();
       renderEldritchInvocations();
     }
-    applyAgonizingBlastState(data);
+    applyInvocationCantripState(data);
     // 來源控制項必須先建立再還原，避免 JSON 欄位順序或重繪遺失選擇。
     const restoringFullFeatState = Object.hasOwn(data, "feats-area-count") || data.__shareStateVersion === SHARE_STATE_VERSION;
     getFeatChoiceSpecs().forEach(spec => {

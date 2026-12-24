@@ -1886,14 +1886,14 @@ async function verifyPdf(page, fieldsOnly) {
     // Agonizing Blast adds Charisma to the chosen warlock cantrip's damage row only.
     const agonizingState = {
       class: "warlock", level: "5", cha: "16", "spell-attack-bonus": "+6",
-      "eldritch-invocation-3-1": true, "eldritch-invocation-3-1-cantrip": "eldritch-blast",
-      "eldritch-invocation-3-2": false, "eldritch-invocation-3-2-cantrip": "poison-spray",
+      "eldritch-invocation-11-1": true, "eldritch-invocation-11-1-cantrip": "eldritch-blast",
+      "eldritch-invocation-11-2": false, "eldritch-invocation-11-2-cantrip": "poison-spray",
       __spellManagement: { version: 2, manual: true, entries: [{ spellId: "eldritch-blast", spellClass: "warlock" }, { spellId: "poison-spray", spellClass: "warlock" }] }
     };
     const agonizingRow = (state, options) => { const payload = buildPdfFieldPayload(state, options); return [payload.dmg_type_1 ?? payload["dmg-type1"], payload.dmg_type_2 ?? payload["dmg-type2"]]; };
     if (agonizingRow(agonizingState).join() !== "1d10+3 力場,2d12 毒素") throw new Error(`PDF adds Charisma to the Agonizing Blast cantrip: ${agonizingRow(agonizingState)}`);
     if (agonizingRow(agonizingState, { sheetTemplate: "official" }).join() !== "1d10+3 力場,2d12 毒素") throw new Error("Official PDF adds Charisma to the Agonizing Blast cantrip");
-    if (agonizingRow({ ...agonizingState, "eldritch-invocation-3-1": false })[0] !== "1d10 力場") throw new Error("Unchecked Agonizing Blast adds nothing");
+    if (agonizingRow({ ...agonizingState, "eldritch-invocation-11-1": false })[0] !== "1d10 力場") throw new Error("Unchecked Agonizing Blast adds nothing");
     if (agonizingRow({ ...agonizingState, cha: "8" })[0] !== "1d10-1 力場") throw new Error("Agonizing Blast writes a negative Charisma modifier");
     if (agonizingRow({ ...agonizingState, cha: "10" })[0] !== "1d10 力場") throw new Error("Agonizing Blast omits a zero modifier");
     if (agonizingRow({ ...agonizingState, __spellManagement: { version: 2, manual: true, entries: [{ spellId: "eldritch-blast", spellClass: "wizard" }] } })[0] !== "1d10 力場") throw new Error("Agonizing Blast only applies to warlock cantrip rows");
@@ -4656,7 +4656,7 @@ async function verifyCharacterFeatures(browser, url) {
     assert.equal(await invocation("千面之臉").isChecked(), false, "the invocation exceeding the level limit is reverted");
     for (const name of ["幽影護甲", "魔能意志", "邪魔活力"]) await invocation(name).uncheck();
     await modal.locator('input[data-invocation-name="苦痛魔爆"]').first().check();
-    const settings = modal.locator("[data-agonizing-blast-settings]");
+    const settings = modal.getByRole("button", { name: "苦痛魔爆：戲法設定", exact: true });
     await settings.click();
     const nested = page.locator('.app-dialog:not(#character-features-modal)');
     await nested.locator("select").waitFor();
@@ -4667,7 +4667,7 @@ async function verifyCharacterFeatures(browser, url) {
     await nested.getByRole("button", { name: "套用設定" }).click();
     assert.equal(await modal.evaluate(el => el.inert), false);
     assert.equal(await settings.evaluate(el => el === document.activeElement), true);
-    assert.equal(await page.locator("[data-agonizing-blast-slot]").first().inputValue(), spellId);
+    assert.equal(await page.locator("[data-invocation-cantrip-slot]").first().inputValue(), spellId);
     await settings.click();
     await page.keyboard.press("Escape");
     assert.equal(await modal.isVisible(), true, "Escape closes only the nested dialog");
@@ -6254,7 +6254,7 @@ async function verifyClassFeatureSupplementalChoices(browser, url) {
       entries: [{ spellId: "eldritch-blast", spellClass: "warlock", level: 0 }] } });
     await modal.locator('input[data-invocation-name="苦痛魔爆"]').first().check();
     await modal.getByLabel("苦痛魔爆：戲法 #1", { exact: true }).selectOption("eldritch-blast");
-    assert.equal(await page.evaluate(() => getAgonizingBlastSelects()[0].value), "eldritch-blast", "invocation target can be completed inline");
+    assert.equal(await page.evaluate(() => getInvocationCantripSelects()[0].value), "eldritch-blast", "invocation target can be completed inline");
     await close();
     await page.addScriptTag({ url: "/pdf-field-map.js" });
     assert.equal(await page.evaluate(() => {
@@ -13346,7 +13346,7 @@ function userClassOptionContent() {
 // 分享只帶用到的作品與先決條件指到的）；職業頁的卡片是鏡像（data-state-transient）、接在內建後面、和內建一起算上限；等級不夠不能勾、需要的祈喚沒勾可以先勾（不生效）；
 // 找不到的作品保留並提醒；數量變少時最後勾的標「超過數量」；「從 JSON 檔加入」和內建同名時加編號；刪除作品清掉目前角色的勾選；PDF 印名稱。
 // 內建魔能祈喚（4d-1，規劃 21.21）：先決條件和自訂祈喚一致（等級不夠不能勾、先決祈喚沒勾可以先勾（2026-11-28 修訂）；勾著但不符的保留並標示、不生效、不算數量，
-// 連鎖照算，autosave 讀回照樣保留），內容檔的給予接進效果來源（魔鬼視界黑暗視覺、魔能意志專注優勢、深海饋贈游泳）與跑團提示。
+// 連鎖照算，autosave 讀回照樣保留），內容檔的給予接進效果來源（魔鬼視界、魔能意志專注優勢、深海饋贈游泳）與跑團提示。
 async function verifyBuiltinInvocationPrereqs(browser, url) {
   const page = await newUiPage(browser, { reducedMotion: "reduce" });
   try {
@@ -13408,7 +13408,7 @@ async function verifyBuiltinInvocationPrereqs(browser, url) {
     assert.deepEqual(await status("warlock-gaze-of-two-minds"), { checked: true, disabled: false, tag: "先決條件不符・不生效", unavailable: false, effective: false },
       "lowering the level keeps a higher-level invocation checked but ineffective");
     assert.deepEqual(await page.evaluate(() => getActiveEffectSources().filter(entry => entry.source.kind === "invocation").map(entry => [entry.source.label, entry.source.builtin, entry.effects])),
-      [["魔能意志", true, { advantage: ["專注"] }], ["魔鬼視界", true, { darkvision: 120 }]], "only effective built-in invocations give their grants");
+      [["魔能意志", true, { advantage: ["專注"] }], ["魔鬼視界", true, { darknessSight: 120 }]], "only effective built-in invocations give their grants");
     // PDF 不印不生效的祈喚：見 --pdf-only 的職業特性欄案例（PDF 程式延遲載入，這裡不載）。
     await page.evaluate(() => saveAllFields());
     await reloadAsOwner(page);
@@ -13416,15 +13416,15 @@ async function verifyBuiltinInvocationPrereqs(browser, url) {
     assert.deepEqual(await status("warlock-gaze-of-two-minds"), { checked: true, disabled: false, tag: "先決條件不符・不生效", unavailable: false, effective: false },
       "autosave keeps the ineffective pick");
     assert.equal(await page.evaluate(() => collectStateObject()["eldritch-invocation-17-1"]), true, "Gift of the Depths stays saved at level 4");
-    // 跑團：魔鬼視界黑暗視覺（來源文字同以前）、魔能意志的專注優勢、深海饋贈的游泳與提示（5 級才生效）。
+    // 跑團：魔鬼視界（不算黑暗視覺）、魔能意志的專注優勢、深海饋贈的游泳與提示（5 級才生效）。
     await page.selectOption("#level", "5");
     await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("skills"); });
     const panelText = () => page.evaluate(() => document.getElementById("tabletop-mode-panel")?.innerText || document.body.innerText);
     await page.waitForFunction(() => document.body.innerText.includes("維持專注的體質豁免有優勢"));
     const skills = await panelText();
-    assert(skills.includes("感官：黑暗視覺 120 呎（可在魔法黑暗、非魔法黑暗與微光中正常視物）。"), "Devil's Sight darkvision still shows with its note");
+    assert(skills.includes("感官：魔鬼視界 120 呎（可在魔法黑暗、非魔法黑暗與微光中正常視物）。"), "Devil's Sight is listed apart from darkvision");
     assert(skills.includes("專注：維持專注的體質豁免有優勢。"), "Eldritch Mind gives advantage on concentration saves");
-    assert.equal(await page.evaluate(() => getActiveEffectNumbers("darkvision").map(item => item.label).join("、")), "魔鬼視界（魔能祈喚）");
+    assert.equal(await page.evaluate(() => ["darkvision", "darknessSight"].map(key => getActiveEffectNumbers(key).map(item => item.label).join("、")).join("|")), "|魔鬼視界（魔能祈喚）");
     await page.evaluate(() => TabletopMode.setPanel("overview"));
     await page.waitForFunction(() => document.body.innerText.includes("深海饋贈：你可在水中呼吸。"));
     assert.match(await panelText(), /游泳 30/, "Gift of the Depths gives a swim speed equal to walking speed");
@@ -13440,7 +13440,7 @@ async function verifyBuiltinInvocationPrereqs(browser, url) {
     await page.keyboard.press("Escape");
     await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("spells"); });
     await hintToggle.click();
-    assert.match(await spellHints.innerText(), /斥力魔爆：所選戲法命中大型或更小生物時，可把它往遠離你的方向推開最多 10 呎。/u);
+    assert.match(await spellHints.innerText(), /斥力魔爆：所選戲法命中大型或更小的生物時，可將它往遠離你的方向直線推開最多 10 呎。請在魔能祈喚指定戲法。/u);
     await page.evaluate(() => TabletopMode.setMode("sheet"));
   } finally {
     await page.close();
@@ -15345,7 +15345,7 @@ async function verifyOfficialOptionsViewer(browser, url) {
     const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
     const dialog = page.locator('.app-dialog[data-variant="user-official-options"]');
     for (const [kind, name, meta, text] of [
-      ["invocation", "刃之魔契", "不需要先決條件", /與你觸碰的魔法武器建立聯結/u],
+      ["invocation", "刃之魔契", "不需要先決條件", /觸碰一把魔法武器並與它聯結/u],
       ["metamagic", "謹慎法術", "消耗 1 點術法點", /這些目標對該法術豁免自動成功/u]
     ]) {
       const group = overview.locator('[data-kind="classOptions"]');
