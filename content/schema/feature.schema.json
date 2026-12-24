@@ -875,7 +875,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["mode", "key"],
-      "dependencies": { "extraResource": ["effect", "resource"], "presentation": ["effect"], "requiresCapacity": ["resource"], "whileChoice": ["while"], "restoreWithSlot": ["resource"], "freeRoll": ["effect", "resource"], "endConditions": ["resource"] },
+      "dependencies": { "extraResource": ["effect", "resource"], "presentation": ["effect"], "requiresCapacity": ["resource"], "whileChoice": ["while"], "restoreWithSlot": ["resource"], "restoreSlotBank": ["restoreWithSlot"], "restorePactSlots": ["resource"], "freeRoll": ["effect", "resource"], "endConditions": ["resource"] },
       "properties": {
         "mode": { "enum": ["action", "bonus", "reaction", "movement"], "description": "動作、附贈、反應或移動。" },
         "key": { "type": "string", "pattern": "^[a-z0-9-]+$", "description": "跑團偏好記住的按鈕 key：不可改名。" },
@@ -1045,6 +1045,8 @@
         "healingDie": { "$ref": "#/definitions/dieSize", "description": "每消耗一次資源擲一顆，可一次選多顆治療自己。" },
         "restoreWith": { "$ref": "#/definitions/id", "description": "可另行消耗此資源一次，恢復本動作資源一次。" },
         "restoreWithSlot": { "$ref": "#/definitions/toggleState/properties/start/properties/restoreWithSlot" },
+        "restoreSlotBank": { "const": "pact", "description": "restoreWithSlot 只能消耗契約魔法法術位，兼職的其他法術位不算（例如打入地獄）。" },
+        "restorePactSlots": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$", "description": "消耗資源後恢復已用掉的契約魔法法術位，數量上限取自 values 的數值（例如祕法回流）。" },
         "whileChoice": { "$ref": "#/definitions/id", "description": "限 while 指定狀態的此項選擇生效時顯示。" },
         "cost": { "type": "integer", "minimum": 1, "maximum": 5, "description": "使用能力消耗的點數，省略為 1。" },
         "state": { "const": "start", "description": "跑團按鈕啟動同一個能力的開關狀態。" },

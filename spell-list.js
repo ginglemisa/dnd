@@ -320,6 +320,15 @@ globalThis.SpellCatalog = (() => {
     return Boolean(getCastMetadata(spellId)?.outcomes.some(outcome => outcome.kind === "damage"));
   }
 
+  // 需要攻擊檢定才能造成傷害的法術，含以武器攻擊的真擊術。
+  function hasAttackRoll(spellId) {
+    if (isUserSpell(spellId)) {
+      return Boolean(globalThis.UserContent?.getSpellRecord?.(spellId)?.resolution?.some(({ check }) => check?.kind === "attack"))
+        && hasDamageOutcome(spellId);
+    }
+    return Boolean(getCastMetadata(spellId)?.outcomes.some(outcome => outcome.attack));
+  }
+
   function canCastFromTabletop(spellId) {
     return Boolean(getCastMetadata(spellId)?.tabletopCast);
   }
@@ -709,6 +718,7 @@ globalThis.SpellCatalog = (() => {
     getCastMetadata,
     getPersistentEffect,
     hasDamageOutcome,
+    hasAttackRoll,
     getExpressionMaximum,
     canCastFromTabletop,
     isRitual,

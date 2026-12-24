@@ -629,7 +629,7 @@ html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .inventory-more-swit
 }
 .manual-spell-source-hint__hide:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 body[data-manual-spells] :is(.magic-initiate-controls, .class-feature-mission-cantrip,
-  #bard-magical-discoveries, .class-feature-additional-choices, [data-agonizing-blast-settings]) {
+  #bard-magical-discoveries, .class-feature-additional-choices, [data-invocation-cantrip-settings]) {
   display: none !important;
 }
 

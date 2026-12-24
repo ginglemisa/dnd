@@ -2760,7 +2760,7 @@
     return globalScope.formatEffectSourceLabel ? globalScope.formatEffectSourceLabel({ kind, label }) : String(label ?? "");
   }
 
-  // 黑暗視覺取種族、給予（含魔鬼視界等內建祈喚）與魔法物品的最大值（規劃 20.2、21.2 的 5.4）；來源寫在後面：
+  // 黑暗視覺取種族、給予與魔法物品的最大值（規劃 20.2、21.2 的 5.4）；魔鬼視界不是黑暗視覺，另外列。來源寫在後面：
   // 只有一個來源時寫名稱，多個時寫「取最大：矮人（種族）120 呎、夜行者（專長）60 呎」。
   function getDarkvisionEntry(effects) {
     const beast = getShapeForm();
@@ -2772,8 +2772,6 @@
     const racialRange = globalScope.getRaceChoiceOption?.(race, getSelectedRaceChoice())?.darkvision
       ?? globalScope.getRaceRules?.(race)?.darkvision ?? 0;
     if (racialRange) sources.push({ value: racialRange, label: formatSourceLabel("race", globalScope.getRaceRules?.(race)?.name || race) });
-    // 魔鬼視界的 120 呎是內容檔祈喚的 grants（效果來源「魔鬼視界（魔能祈喚）」）；「魔法黑暗」那句詞彙表沒有，看祈喚 ID。
-    const hasDevilsSight = Boolean(globalScope.hasWarlockInvocation?.("warlock-devils-sight"));
     sources.push(...(globalScope.getActiveEffectNumbers?.("darkvision", effects) || []));
     (getMagicEffects()?.hints || []).filter(hint => hint.darkvision > 0 && !sources.some(item => item.label === formatSourceLabel("item", hint.label)))
       .forEach(hint => sources.push({ value: hint.darkvision, label: formatSourceLabel("item", hint.label) }));
@@ -2785,9 +2783,6 @@
     return {
       label: "黑暗視覺",
       value: `${range} 呎`,
-      detail: hasDevilsSight
-        ? "可在魔法黑暗、非魔法黑暗與微光中正常視物。"
-        : "",
       source: [ordered.length > 1 ? `取最大：${ordered.map(item => `${item.label}${item.value} 呎`).join("、")}` : ordered[0]?.label,
         ...bonuses.map(item => item.label + " ＋" + item.value + " 呎")].filter(Boolean).join("；")
     };
@@ -2814,8 +2809,15 @@
     const sources = [];
     if (darkvision?.label === "形態感官") entries.push(darkvision);
     else if (darkvision) {
-      parts.push(`黑暗視覺 ${darkvision.value}${darkvision.detail ? `（${darkvision.detail.replace(/。$/u, "")}）` : ""}`);
+      parts.push(`黑暗視覺 ${darkvision.value}`);
       sources.push({ name: "黑暗視覺", text: darkvision.source });
+    }
+    // 魔鬼視界不隨其他能力延長黑暗視覺而增加，變形後仍有效。
+    const darknessSight = globalScope.getActiveEffectNumbers?.("darknessSight", effects) || [];
+    if (darknessSight.length) {
+      const [best] = darknessSight;
+      parts.push(`魔鬼視界 ${best.value} 呎（可在魔法黑暗、非魔法黑暗與微光中正常視物）`);
+      sources.push({ name: "魔鬼視界", text: best.label });
     }
     for (const [sense, name] of [["blindsight", "盲視"], ["truesight", "真實視覺"]]) {
       const sight = getSightSources(sense, effects);
@@ -3074,11 +3076,12 @@
               status: "確認失敗後消耗 1 次"
             };
           }
-          if (panel === "skills" && feature.id === "fighter-tactical-mind") {
+          if (panel === "skills" && ["fighter-tactical-mind", "warlock-dark-ones-own-luck"].includes(feature.id)) {
+            const tactical = feature.id === "fighter-tactical-mind";
             const pool = globalScope.TabletopActions.getActionResourceState({ resourceKey: hint.resources[0].key });
             entry.action = {
-              status: `回氣剩餘 ${pool.remaining}/${pool.maximum}，成功才扣 1 次`,
-              primary: { label: "使用戰術思維", run: trigger => globalScope.TabletopActions.requestCheckBonus(feature.id, trigger) }
+              status: `${tactical ? "回氣" : ""}剩餘 ${pool.remaining}/${pool.maximum}${tactical ? "，成功才扣 1 次" : " 次，擲骰後就扣"}`,
+              primary: { label: "使用" + feature.name, run: trigger => globalScope.TabletopActions.requestCheckBonus(feature.id, trigger) }
             };
           }
           if (panel === "skills" && feature.id === "fighter-indomitable" && !combatState.heroicSacrifice) {
@@ -3099,6 +3102,10 @@
           }
           if (panel === "overview" && feature.id === "fighter-heroic-warrior") {
             entry.action = { primary: { label: "獲得英雄激勵", run: claimHeroicInspiration }, status: "戰鬥中，自己的回合開始時" };
+          }
+          if (panel === "overview" && feature.id === "warlock-dark-ones-blessing") {
+            const blessing = globalScope.TabletopWarlock?.getBlessingAction();
+            if (blessing) entry.action = blessing;
           }
           if (panel === "overview" && feature.id === "fighter-survivor" && heroicRallyAmount() > 0) {
             entry.action = { primary: { label: "英勇重振", run: confirmHeroicRally }, status: `目前 ${readCurrentHp()}／${readMaximumHp()} HP，已受創` };
@@ -3129,10 +3136,12 @@
         entry.sourceKeys = [globalScope.getBuiltinInvocationSpellKey(invocation)];
         entry.invocationId = invocation.id;
       }
-      if (entry && invocation.id === "warlock-agonizing-blast") {
-        const names = (globalScope.getAgonizingBlastSelections?.() || []).map(id => globalScope.SpellCatalog?.getDisplayName(id)).filter(Boolean);
-        if (!names.length) continue;
-        entry.detail = `「${names.join("」、「")}」的${entry.detail}`;
+      if (entry && invocation.cantripTarget) {
+        const names = (globalScope.getInvocationCantripSelections?.(invocation.id) || []).map(id => globalScope.SpellCatalog?.getDisplayName(id)).filter(Boolean);
+        // 沒指定戲法時，苦痛魔爆沒有效果可提示。只有提示的兩項保留通則，並說明要先選戲法。
+        if (!names.length && invocation.id === "warlock-agonizing-blast") continue;
+        entry.detail = names.length ? `「${names.join("」、「")}」${entry.detail.replace(/^所選戲法/u, "").replace(/^傷害擲骰/u, "的傷害擲骰")}`
+          : entry.detail + "請在魔能祈喚指定戲法。";
       }
       if (!entry) continue;
       // 同一祈喚在同一分組可以有多個獨立條件，保留一個標題。

@@ -1023,9 +1023,12 @@
     const state = getPdfClassStates(sourceState).length > 1 ? getPdfClassState(sourceState, 'warlock') : sourceState;
     if (!state) return new Set();
     const isEffective = getPdfInvocationEffectiveness(state);
+    // 魔能長槍與斥力魔爆也用同一種欄位指定戲法，但不加傷害。
+    const agonizing = (getClassRules('warlock')?.appendix || []).find((item) => item.kind === 'invocations')?.parts
+      .findIndex((part) => part.id === 'warlock-agonizing-blast');
     return new Set(Object.keys(state).flatMap((key) => {
       const matched = key.match(/^(eldritch-invocation-(\d+)-\d+)-cantrip$/);
-      const spellId = matched && state[matched[1]] && isEffective(Number(matched[2])) ? normalizeText(state[key]) : '';
+      const spellId = matched && Number(matched[2]) === agonizing && state[matched[1]] && isEffective(agonizing) ? normalizeText(state[key]) : '';
       return spellId ? [spellId] : [];
     }));
   }

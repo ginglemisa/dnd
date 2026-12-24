@@ -322,6 +322,14 @@
         "cost": { "type": "integer", "minimum": 1, "maximum": 5, "description": "超魔法（kind: metamagic）消耗的術法點，跑團超魔法區的「使用」按鈕照這個數扣點；每個超魔法都要寫，detail 須寫成「－消耗：N 術法點」與它一致。" },
         "metamagic": { "enum": ["careful", "distant", "empowered", "extended", "heightened", "quickened", "seeking", "subtle", "transmuted", "twinned"], "description": "超魔法（kind: metamagic）在施法流程的效果。跑團施法視窗依此判斷適用的法術並套用結果，每個超魔法都要寫且不可重複。" },
         "repeatable": { "const": true, "description": "可重複選擇（例如苦痛魔爆）。" },
+        "cantripTarget": {
+          "type": "object", "additionalProperties": false,
+          "description": "魔能祈喚（kind: invocations）每選一次要指定一個不同的契術師傷害戲法。",
+          "properties": {
+            "attack": { "const": true, "description": "戲法須進行攻擊檢定（例如斥力魔爆）。" },
+            "minRange": { "type": "integer", "minimum": 5, "multipleOf": 5, "description": "戲法的射程下限（呎），例如魔能長槍的 10。" }
+          }
+        },
         "extraAttack": { "$ref": "feature.schema.json#/definitions/extraAttack", "description": "魔能祈喚（kind: invocations）勾了而且生效時的額外攻擊次數（饑渴魔刃、饕餮魔刃）。" },
         "spell": {
           "type": "object",
@@ -341,6 +349,7 @@
           "description": "魔能祈喚（kind: invocations）勾了而且生效時固定獲得的效果，鍵與形狀照自訂內容的給予（規劃第 20.2 節），網站當成「名稱（魔能祈喚）」的效果來源（getActiveEffectSources()）。",
           "properties": {
             "darkvision": { "type": "integer", "minimum": 5, "maximum": 300, "multipleOf": 5, "description": "黑暗視覺（呎），和種族、給予、魔法物品取最大。" },
+            "darknessSight": { "type": "integer", "minimum": 5, "maximum": 300, "multipleOf": 5, "description": "在魔法黑暗、非魔法黑暗與微光中正常視物的距離（呎），例如魔鬼視界。這不是黑暗視覺，不和黑暗視覺取最大或相加。" },
             "advantage": { "$ref": "feature.schema.json#/definitions/advantage" },
             "movement": {
               "type": "object", "additionalProperties": false, "minProperties": 1,

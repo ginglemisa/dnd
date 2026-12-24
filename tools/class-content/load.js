@@ -43,8 +43,26 @@ function loadPrivateClassDescriptions(classes, file = path.join(CONTENT_DIR, "pr
         throw new ContentError(`${where}：職業「${id}」找不到 SRD 子職「${sub}」`);
       }
     }
+    for (const partId of Object.keys(entry.appendixNotes || {})) {
+      if (!findAppendixPart(owner, partId)) throw new ContentError(`${where}：職業「${id}」的附錄找不到小節「${partId}」`);
+    }
   }
   return entries;
+}
+
+const findAppendixPart = (classDef, partId) => (classDef.appendix || []).flatMap(item => item.parts || []).find(part => part.id === partId);
+
+// 附錄補充併入本機的網站版與跑團說明。只改含私人包的那份資料，公開職業目錄不變。
+function applyPrivateAppendixNotes(classes, entries) {
+  for (const [id, { appendixNotes }] of Object.entries(entries)) {
+    if (!appendixNotes) continue;
+    const classDef = classes.get(id);
+    for (const [partId, { reference }] of Object.entries(appendixNotes)) {
+      const part = findAppendixPart(classDef, partId);
+      part.text = `${part.text.trimEnd()}\n\n**${reference.header}：**${reference.body.trim().replace(/(?<!\n)\n(?!\n)/gu, "\\\n")}\n`;
+    }
+    (classDef.extendedBy ||= {}).appendixNotes = "content/private/class-descriptions.yaml";
+  }
 }
 
 // 建置共用本輪讀取的法術。獨立載入也直接讀內容檔，不依賴舊的產物或持久化 ID 基準。
@@ -695,6 +713,13 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
         if (action.restoreWithSlot && (!hasPool(action.resource) || action.restoreWith || action.cost || action.state || action.druidOperation)) {
           errors.push(where + "：動作的 restoreWithSlot 需要一次消耗一次的獨立資源");
         }
+        if ((action.restorePactSlots || action.restoreSlotBank) && classDef.spellcasting?.progression !== "pact") {
+          errors.push(where + "：restorePactSlots 與 restoreSlotBank 只用於契約魔法的職業");
+        }
+        if (action.restorePactSlots && (!hasPool(action.resource) || !valueNames.has(action.restorePactSlots) || textValues.has(action.restorePactSlots)
+          || action.effect || action.cost || action.state || action.restoreWith || action.restoreWithSlot || action.endConditions || action.healingDie)) {
+          errors.push(where + "：restorePactSlots 須指定數值公式，並消耗一次獨立資源，不能與其他結算方式並用");
+        }
         if ((action.healingDie || action.restoreWith) && (!hasPool(action.resource) || action.state || action.cost
           || (action.restoreWith && (action.healingDie || action.restoreWith === action.resource || !hasPool(action.restoreWith))))) {
           errors.push(where + "：治療與恢復動作需要可用的獨立次數資源");
@@ -879,7 +904,7 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
       if (part.level > classDef.maxLevel) errors.push(`${where} 附錄小節 ${part.name}：level 超過 maxLevel`);
       if (part.spell && !spells.get(part.spell.id)?.site) errors.push(`${where} 附錄小節 ${part.name}：法術 ID「${part.spell.id}」不存在或沒有網站版`);
       // 魔能祈喚的先決祈喚、給予與跑團提示（只用於 kind: invocations）。
-      ["requires", "grants", "summary", "hint", "hints", "spell"].filter(field => part[field] !== undefined && item.kind !== "invocations")
+      ["requires", "grants", "summary", "hint", "hints", "spell", "cantripTarget"].filter(field => part[field] !== undefined && item.kind !== "invocations")
         .forEach(field => errors.push(`${where} 附錄小節 ${part.name}：${field} 只用於 kind: invocations 的附錄`));
       if (part.requires !== undefined) {
         const required = (item.parts || []).find(other => other.id === part.requires);
@@ -940,4 +965,4 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
   }
 }
 
-module.exports = { loadContent, loadPrivateClassDescriptions, getFeatureResources, getActions, getAppendixActions, getPickFields, getSpellChoiceKeys, BUILT_IN_VALUES };
+module.exports = { loadContent, loadPrivateClassDescriptions, applyPrivateAppendixNotes, findAppendixPart, getFeatureResources, getActions, getAppendixActions, getPickFields, getSpellChoiceKeys, BUILT_IN_VALUES };

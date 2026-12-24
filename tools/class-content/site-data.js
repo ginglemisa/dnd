@@ -11,6 +11,7 @@ const vm = require("vm");
 const { ROOT } = require("../content/site-sources");
 const { ContentError } = require("../content/errors");
 const { template, writeIfChanged, contentVersion, stampScriptVersion } = require("../content/output");
+const { findAppendixPart } = require("./load");
 const { renderClass, orderedSubclasses } = require("./render");
 const { renderClassSrd, renderSubclassIntro } = require("./srd-text");
 const { classRules } = require("./rules-data");
@@ -175,6 +176,14 @@ function renderPrivateClassDescriptions(classes, entries, spells) {
     }
     descriptions[id] = { reference: intro(entry.reference), referenceEn: intro(entry.referenceEn), subclasses };
     if (entry.spellListAdditions) descriptions[id].spellListAdditions = renderSpellListAdditions(id, entry.spellListAdditions, spells);
+    if (entry.appendixNotes) descriptions[id].appendixNotes = Object.entries(entry.appendixNotes).map(([partId, note]) => {
+      const { name } = findAppendixPart(classes.get(id), partId);
+      const heading = classes.get(id).srd.appendix.flatMap(item => item.text.match(/^#### .+$/gmu) || [])
+        .map(line => line.slice(5).trim()).find(line => line.startsWith(name + " "));
+      if (!heading) throw new ContentError(`職業「${id}」appendixNotes 的「${name}」在 SRD 附錄找不到對應標題`);
+      const aside = ref => ref && `<aside class="class-srd-sidebar class-phb-note"><h4 class="class-srd-sidebar__title">${escapeHtml(ref.header)}</h4>${body(ref)}</aside>`;
+      return { heading: { reference: heading, referenceEn: heading.slice(name.length + 1) }, reference: aside(note.reference), referenceEn: aside(note.referenceEn) };
+    });
     if (entry.sidebar) {
       const { afterLevel, reference, referenceEn } = entry.sidebar;
       if (!classes.get(id).srd.features.some(feature => feature.level === afterLevel)) {

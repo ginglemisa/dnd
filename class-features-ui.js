@@ -6,7 +6,7 @@
  * - 於 sheet-character.js 之前同步載入，
  *   維持全域名稱供角色卡、pdf-launcher.js、spell-sources.js、spellbook.js、
  *   onboarding-tour.js、action-panel.js、tabletop-*.js 等呼叫。
- * - 只放函式與狀態宣告；頂層只登記 window.getAgonizingBlastSelections
+ * - 只放函式與狀態宣告；頂層只登記 window.getInvocationCantripSelections、window.getAgonizingBlastSelections
  *   與 spellmanagementchange 監聽。種族／背景能力、AC 與核心事件綁定、初始化仍在 index.html。
  */
 // 兼職預備（A3）：某個職業的職業等級（character-rules.js；沒有這個職業或等級未填時 0）。算規則的地方經這裡或
@@ -661,6 +661,8 @@ function loadEldritchInvocationOptions() {
     body,
     ...(part.spell ? { spellId: part.spell.id, spellUse: part.spell.use } : {}),
     ...(part.repeatable ? { repeatable: true } : {}),
+    // 每次選取要指定的契術師戲法（苦痛魔爆、魔能長槍、斥力魔爆）。
+    ...(part.cantripTarget ? { cantripTarget: part.cantripTarget } : {}),
     ...(part.level > 1 ? { minWarlockLevel: part.level } : {}),
     // 先決祈喚（小節 ID）、給予（效果來源）與跑團提示（tabletop-mode.js 的 getClassHintEntries），見 syncWarlockInvocationStates。
     ...(part.requires ? { requires: part.requires } : {}),
@@ -679,11 +681,11 @@ function getInvocationCheckboxId(index, slot = 1) {
 const AGONIZING_BLAST_INVOCATION_ID = "warlock-agonizing-blast";
 const PACT_OF_THE_TOME_INVOCATION_ID = "warlock-pact-of-the-tome";
 
-function getAgonizingBlastSelectId(index, slot = 1) {
+function getInvocationCantripSelectId(index, slot = 1) {
   return `eldritch-invocation-${index}-${slot}-cantrip`;
 }
 
-function isAgonizingBlastSelectId(id) {
+function isInvocationCantripSelectId(id) {
   return /^eldritch-invocation-\d+-\d+-cantrip$/.test(String(id || ""));
 }
 
@@ -691,42 +693,69 @@ function isEldritchInvocationCheckboxId(id) {
   return /^eldritch-invocation-\d+-\d+$/.test(String(id || ""));
 }
 
-function getKnownWarlockDamageCantrips() {
+// 祈喚指定的戲法要造成傷害。斥力魔爆另需攻擊檢定，魔能長槍的射程至少 10 呎。
+// 自創戲法的射程由作者填文字時無法判斷，保留可選。
+function canTargetInvocationCantrip(spellId, target = {}) {
+  if (target.attack && !SpellCatalog.hasAttackRoll(spellId)) return false;
+  if (!target.attack && !SpellCatalog.hasDamageOutcome(spellId)) return false;
+  if (!target.minRange) return true;
+  const range = SpellCatalog.getCastTraits(spellId)?.range;
+  return range === undefined || range?.feet >= target.minRange || Boolean(range?.miles);
+}
+
+function getKnownWarlockCantrips(target) {
   const spells = (window.SpellManagement?.getEntries({ availableOnly: true }) || []).flatMap(entry => {
     const spell = SpellCatalog.getSpell(entry.spellId);
     const isWarlock = entry.spellClass === "warlock" || entry.spellSource === PACT_TOME_SPELL_SOURCE;
-    return spell?.level === 0 && isWarlock && SpellCatalog.hasDamageOutcome(entry.spellId) ? [spell] : [];
+    return spell?.level === 0 && isWarlock && canTargetInvocationCantrip(entry.spellId, target) ? [spell] : [];
   });
   return [...new Map(spells.map(spell => [spell.spellId, spell])).values()]
     .sort((left, right) => left.nameZh.localeCompare(right.nameZh, "zh-Hant"));
 }
 
-function getAgonizingBlastSelects() {
-  return Array.from(document.querySelectorAll("select[data-agonizing-blast-slot]"));
+function getInvocationCantripSelects(invocationId = "") {
+  return Array.from(document.querySelectorAll("select[data-invocation-cantrip-slot]"))
+    .filter(select => !invocationId || select.dataset.cantripInvocation === invocationId);
 }
 
-function getAgonizingBlastSelections() {
-  return getAgonizingBlastSelects().flatMap(select => {
+const getInvocationCantripOption = select => eldritchInvocations.find(option => option.id === select?.dataset.cantripInvocation);
+const getInvocationCantripPlaceholder = option => `<option value="">--選擇契術師${option?.cantripTarget?.attack ? "攻擊" : "傷害"}戲法--</option>`;
+
+// 生效中的祈喚指定了哪些戲法。
+function getInvocationCantripSelections(invocationId) {
+  return getInvocationCantripSelects(invocationId).flatMap(select => {
     const checkbox = document.getElementById(select.dataset.checkboxId || "");
     return isEffectiveInvocationInput(checkbox) && select.value ? [select.value] : [];
   });
 }
 
-function syncAgonizingBlastSelections(options = {}) {
-  const selects = getAgonizingBlastSelects();
-  if (!selects.length) return;
-  if (window.SpellManagement?.isManual()) {
-    // Hidden automatic choices must not be cleared by edits to the manual list.
-    const spells = SpellCatalog.getAllSpells().filter(spell => spell.level === 0
-      && SpellCatalog.hasDamageOutcome(spell.spellId));
-    selects.forEach(select => {
-      const previous = select.value;
-      select.innerHTML = '<option value="">--選擇契術師傷害戲法--</option>' + spellOptionsHtml(spells);
-      if (!keepMissingCustomSpellOption(select, previous)) select.value = previous;
-    });
-    return;
+const getAgonizingBlastSelections = () => getInvocationCantripSelections(AGONIZING_BLAST_INVOCATION_ID);
+
+function syncInvocationCantripSelections(options = {}) {
+  const manual = Boolean(window.SpellManagement?.isManual());
+  const cleared = [];
+  eldritchInvocations.filter(option => option.cantripTarget).forEach(option => {
+    const selects = getInvocationCantripSelects(option.id);
+    if (!selects.length) return;
+    if (manual) {
+      // Hidden automatic choices must not be cleared by edits to the manual list.
+      const spells = SpellCatalog.getAllSpells().filter(spell => spell.level === 0
+        && canTargetInvocationCantrip(spell.spellId, option.cantripTarget));
+      selects.forEach(select => {
+        const previous = select.value;
+        select.innerHTML = getInvocationCantripPlaceholder(option) + spellOptionsHtml(spells);
+        if (!keepMissingCustomSpellOption(select, previous)) select.value = previous;
+      });
+    } else if (syncInvocationCantripGroup(option, selects)) cleared.push(option.name);
+  });
+  if (cleared.length && options.notify !== false) {
+    window.AppDialog?.notify(`${cleared.join("、")}的戲法選擇已失效或重複，已清除；請重新選擇。`, { tone: "warning" });
   }
-  const eligible = getKnownWarlockDamageCantrips();
+}
+
+// 同一個祈喚重複選取時，每次要指定不同的戲法。不同祈喚可以指定同一個。
+function syncInvocationCantripGroup(option, selects) {
+  const eligible = getKnownWarlockCantrips(option.cantripTarget);
   const eligibleIds = new Set(eligible.map(spell => spell.spellId));
   const accepted = new Set();
   let clearedInvalid = false;
@@ -743,59 +772,61 @@ function syncAgonizingBlastSelections(options = {}) {
     if (nextValue) accepted.add(nextValue);
     select.disabled = !active;
     select.setAttribute("aria-disabled", String(!active));
-    select.innerHTML = `<option value="">--選擇契術師傷害戲法--</option>${spellOptionsHtml(eligible)}`;
+    select.innerHTML = getInvocationCantripPlaceholder(option) + spellOptionsHtml(eligible);
     if (!keepMissingCustomSpellOption(select, nextValue)) {
-      if (retained && nextValue && !Array.from(select.options).some(option => option.value === nextValue)) {
+      if (retained && nextValue && !Array.from(select.options).some(item => item.value === nextValue)) {
         select.appendChild(new Option(SpellCatalog.getDisplayName?.(nextValue) || nextValue, nextValue));
       }
       select.value = nextValue;
     }
   });
 
-  const selectedValues = new Set(getAgonizingBlastSelections());
+  const selectedValues = new Set(getInvocationCantripSelections(option.id));
   selects.forEach(select => {
-    Array.from(select.options).forEach(option => {
-      if (!option.value) return;
-      option.disabled = option.dataset.missingCustomSpell === "true" || (option.value !== select.value && selectedValues.has(option.value));
+    Array.from(select.options).forEach(item => {
+      if (!item.value) return;
+      item.disabled = item.dataset.missingCustomSpell === "true" || (item.value !== select.value && selectedValues.has(item.value));
     });
   });
-  if (clearedInvalid && options.notify !== false) {
-    window.AppDialog?.notify("苦痛魔爆的戲法選擇已失效或重複，已清除；請重新選擇。", { tone: "warning" });
-  }
+  return clearedInvalid;
 }
 
-function applyAgonizingBlastState(data = {}) {
-  syncAgonizingBlastSelections({ notify: false });
-  getAgonizingBlastSelects().forEach(select => {
+function applyInvocationCantripState(data = {}) {
+  syncInvocationCantripSelections({ notify: false });
+  getInvocationCantripSelects().forEach(select => {
     const requested = String(data[select.id] || "");
-    if (requested && Array.from(select.options).some(option => option.value === requested && !option.disabled)) {
+    // 這張角色有這次選取的紀錄卻沒指定戲法時清空，不沿用同頁前一張角色的選擇。
+    if (!requested && [select.id, select.dataset.checkboxId].some(id => Object.hasOwn(data, id))) select.value = "";
+    else if (requested && Array.from(select.options).some(option => option.value === requested && !option.disabled)) {
       select.value = requested;
     } else if (document.getElementById(select.dataset.checkboxId)?.checked) {
       keepMissingCustomSpellOption(select, requested);
     }
-    syncAgonizingBlastSelections({ notify: false });
+    syncInvocationCantripSelections({ notify: false });
   });
   updateWarlockInvocationSummary();
 }
 
+window.getInvocationCantripSelections = getInvocationCantripSelections;
 window.getAgonizingBlastSelections = getAgonizingBlastSelections;
 
-async function openAgonizingBlastModal(invocationIndex, trigger) {
+async function openInvocationCantripModal(invocationIndex, trigger) {
   if (window.SpellManagement?.isManual()) return;
   const activeSlots = getInvocationCheckboxInputs(invocationIndex)
     .filter(isEffectiveInvocationInput)
     .map(input => ({
       slot: Number.parseInt(input.dataset.invocationSlot || "0", 10),
-      select: document.getElementById(getAgonizingBlastSelectId(invocationIndex, input.dataset.invocationSlot))
+      select: document.getElementById(getInvocationCantripSelectId(invocationIndex, input.dataset.invocationSlot))
     }))
     .filter(entry => Number.isFinite(entry.slot) && entry.slot > 0 && entry.select);
   if (!activeSlots.length) return;
+  const { name } = eldritchInvocations[invocationIndex];
 
-  syncAgonizingBlastSelections({ notify: false });
+  syncInvocationCantripSelections({ notify: false });
   const modalSlots = [];
   await window.AppDialog?.showContent({
-    title: "苦痛魔爆：戲法設定",
-    message: "為每個已選的苦痛魔爆指定不同的契術師傷害戲法。",
+    title: `${name}：戲法設定`,
+    message: `為每個已選的${name}指定不同的契術師戲法。`,
     cancelLabel: "取消",
     confirmLabel: "套用設定",
     initialFocus: "content",
@@ -817,16 +848,16 @@ async function openAgonizingBlastModal(invocationIndex, trigger) {
 
       activeSlots.forEach(({ slot, select: sourceSelect }) => {
         const field = document.createElement("section");
-        field.className = "agonizing-blast-setting";
+        field.className = "invocation-cantrip-setting";
         const label = document.createElement("label");
         label.textContent = `第 ${slot} 次套用戲法`;
         const control = document.createElement("select");
-        control.className = "agonizing-blast-setting__select";
+        control.className = "invocation-cantrip-setting__select";
         control.innerHTML = sourceSelect.innerHTML;
         control.value = sourceSelect.value;
         label.appendChild(control);
         const description = document.createElement("div");
-        description.className = "agonizing-blast-setting__description";
+        description.className = "invocation-cantrip-setting__description";
         field.append(label, description);
         body.appendChild(field);
         modalSlots.push({ control, description, sourceSelect });
@@ -836,7 +867,7 @@ async function openAgonizingBlastModal(invocationIndex, trigger) {
     },
     resolveConfirm() {
       modalSlots.forEach(({ control, sourceSelect }) => { sourceSelect.value = control.value; });
-      syncAgonizingBlastSelections();
+      syncInvocationCantripSelections();
       updateWarlockInvocationSummary();
       // 兼職的契術師：選的戲法收進那個職業的 options（這裡不派 change，C3-a）。
       scheduleMulticlassFeatureCapture(getMulticlassAppendixOwner("invocations"));
@@ -978,14 +1009,14 @@ function syncWarlockInvocationStates() {
       tag.textContent = INVOCATION_PREREQ_TAG;
       card.querySelector(".feature-choice-card__heading strong")?.after(tag);
     } else if (!retained) tag?.remove();
-    const settings = card.querySelector("[data-agonizing-blast-settings]");
+    const settings = card.querySelector("[data-invocation-cantrip-settings]");
     if (settings) settings.disabled = !inputs.some(isEffectiveInvocationInput);
   });
 }
 
 function syncWarlockInvocationAvailability() {
   syncWarlockInvocationStates();
-  syncAgonizingBlastSelections({ notify: false });
+  syncInvocationCantripSelections({ notify: false });
   updateWarlockInvocationSummary();
 }
 
@@ -1278,7 +1309,7 @@ async function handleEldritchInvocationChange(el, event, output) {
   if (el.checked && (!invocation || !isWarlockInvocationAvailable(invocation))) {
     el.checked = false;
     syncWarlockInvocationStates();
-    syncAgonizingBlastSelections();
+    syncInvocationCantripSelections();
     updateWarlockInvocationSummary();
     syncOriginAndSubclassDerivedSpellRows();
     if (typeof scheduleSaveAllFields === "function") scheduleSaveAllFields();
@@ -1296,7 +1327,7 @@ async function handleEldritchInvocationChange(el, event, output) {
       event.isTrusted
     );
     if (!allowed) {
-      syncAgonizingBlastSelections();
+      syncInvocationCantripSelections();
       updateWarlockInvocationSummary();
       updateACDisplay();
       populateHandAttacks();
@@ -1326,7 +1357,7 @@ async function handleEldritchInvocationChange(el, event, output) {
   // 刃之魔契決定裝備頁能否標記契約武器，摘要的熟練警告跟著更新。
   if (typeof updateEquipmentLoadoutSummary === "function") updateEquipmentLoadoutSummary();
   syncOriginAndSubclassDerivedSpellRows();
-  syncAgonizingBlastSelections();
+  syncInvocationCantripSelections();
   if (typeof scheduleSaveAllFields === "function") scheduleSaveAllFields();
   updateClassFeatureChoiceReminder();
 }
@@ -1356,7 +1387,7 @@ function renderEldritchInvocations(options = {}) {
   const saved = Object.entries(options.state || {}).filter(([id]) => isEldritchInvocationCheckboxId(id));
   const previousChecked = new Set(saved.length ? saved.filter(([, value]) => value === true).map(([id]) => id)
     : Array.from(output.querySelectorAll("input[data-invocation-name]:checked"), input => input.id));
-  const previousTargets = new Map(Array.from(output.querySelectorAll("select[data-agonizing-blast-slot]"), select => [select.id, select.value]));
+  const previousTargets = new Map(Array.from(output.querySelectorAll("select[data-invocation-cantrip-slot]"), select => [select.id, select.value]));
   const tomeIndex = eldritchInvocations.findIndex(option => option.id === PACT_OF_THE_TOME_INVOCATION_ID);
   if (options.state) restorePactTomeInvocationSelection(options.state);
   else if (previousChecked.has(getInvocationCheckboxId(tomeIndex, 1))) pactTomeInvocationRemembered = true;
@@ -1376,16 +1407,16 @@ function renderEldritchInvocations(options = {}) {
     const repeatableChecks = invocation.repeatable ? checks.split(/(?=<span class="feature-choice-card__invocation-pick">)/u) : [];
     const primaryCheck = invocation.repeatable ? repeatableChecks.shift() : checks;
     const bodyHtml = appendRepeatableInvocationChecks(formatFeatureChoiceText(invocation), repeatableChecks.join(""));
-    const agonizingTargets = invocation.id === AGONIZING_BLAST_INVOCATION_ID
+    const cantripTargets = invocation.cantripTarget
       ? Array.from({ length: checkCount }, (_, slotIndex) => {
         const checkboxId = getInvocationCheckboxId(index, slotIndex + 1);
-        return `<select id="${getAgonizingBlastSelectId(index, slotIndex + 1)}" data-agonizing-blast-slot="${slotIndex + 1}" data-checkbox-id="${checkboxId}" hidden data-character-field><option value="">--選擇契術師傷害戲法--</option></select>`;
+        return `<select id="${getInvocationCantripSelectId(index, slotIndex + 1)}" data-invocation-cantrip-slot="${slotIndex + 1}" data-cantrip-invocation="${escapeHtml(invocation.id)}" data-checkbox-id="${checkboxId}" hidden data-character-field>${getInvocationCantripPlaceholder(invocation)}</select>`;
       }).join("")
       : "";
-    const hasAgonizingSelection = invocation.id === AGONIZING_BLAST_INVOCATION_ID
+    const hasCantripSelection = invocation.cantripTarget
       && Array.from({ length: checkCount }, (_, slotIndex) => previousChecked.has(getInvocationCheckboxId(index, slotIndex + 1))).some(Boolean);
-    const settingsButton = invocation.id === AGONIZING_BLAST_INVOCATION_ID
-      ? `<button type="button" class="feature-choice-card__settings-button" data-agonizing-blast-settings="${index}"${hasAgonizingSelection ? "" : " disabled"}>戲法設定</button>`
+    const settingsButton = invocation.cantripTarget
+      ? `<button type="button" class="feature-choice-card__settings-button" data-invocation-cantrip-settings="${index}" aria-label="${escapeHtml(invocation.name)}：戲法設定"${hasCantripSelection ? "" : " disabled"}>戲法設定</button>`
       : "";
 
     return `<article class="feature-choice-card feature-choice-card--invocation">
@@ -1395,7 +1426,7 @@ function renderEldritchInvocations(options = {}) {
         ${settingsButton}
       </div>
       ${bodyHtml ? `<div class="feature-choice-card__body">${bodyHtml}</div>` : ""}
-      ${agonizingTargets}
+      ${cantripTargets}
     </article>`;
   }).join("");
 
@@ -1407,17 +1438,17 @@ function renderEldritchInvocations(options = {}) {
   renderInvocationFeatChoices(previousFeats);
   // 非契術師讀檔時，祈喚已全數取消，待還原專長選單後再一起同步。
   if (!characterStateLoadDepth || window.hasCharacterClass?.("warlock")) syncDerivedFeatRows();
-  syncAgonizingBlastSelections({ notify: false });
-  output.querySelectorAll("select[data-agonizing-blast-slot]").forEach(select => {
+  syncInvocationCantripSelections({ notify: false });
+  output.querySelectorAll("select[data-invocation-cantrip-slot]").forEach(select => {
     const previous = previousTargets.get(select.id) || "";
     if (previous && Array.from(select.options).some(option => option.value === previous && !option.disabled)) {
       select.value = previous;
     }
   });
-  output.querySelectorAll("[data-agonizing-blast-settings]").forEach(button => {
-    button.addEventListener("click", () => { void openAgonizingBlastModal(Number.parseInt(button.dataset.agonizingBlastSettings || "", 10), button); });
+  output.querySelectorAll("[data-invocation-cantrip-settings]").forEach(button => {
+    button.addEventListener("click", () => { void openInvocationCantripModal(Number.parseInt(button.dataset.invocationCantripSettings || "", 10), button); });
   });
-  syncAgonizingBlastSelections({ notify: false });  markMulticlassAppendixControls("invocations");
+  syncInvocationCantripSelections({ notify: false });  markMulticlassAppendixControls("invocations");
 }
 
 function updateWarlockInvocationSummary() {
@@ -1430,7 +1461,7 @@ function updateWarlockInvocationSummary() {
     getInvocationCheckboxInputs(index).forEach(input => {
       if (isEffectiveInvocationInput(input)) {
         const slot = Number.parseInt(input.dataset.invocationSlot || "0", 10);
-        const targetId = getAgonizingBlastSelectId(index, slot);
+        const targetId = getInvocationCantripSelectId(index, slot);
         const targetSpellId = document.getElementById(targetId)?.value || "";
         const targetSpell = SpellCatalog.getSpell(targetSpellId);
         picks.push({
@@ -2160,7 +2191,7 @@ function applyMulticlassAppendixOptions() {
     renderEldritchInvocations({ state });
     syncWarlockInvocationSelectionLimit();
     renderEldritchInvocations();
-    applyAgonizingBlastState(values);
+    applyInvocationCantripState(values);
     invocations.querySelectorAll("[data-feat-choice] select[id]").forEach(select => {
       if (typeof values[select.id] === "string") setMulticlassSelectValue(select, values[select.id]);
     });
@@ -2294,7 +2325,7 @@ function isMulticlassOptionKey(classId, id) {
   // 屬性值提升的專長格（feat-choice-<職業>-level-N）是頂層欄位（C5），不進 options。
   if (id.startsWith(`feat-choice-fighting-style-${classId}`)) return true;
   if (id.endsWith("-cantrip") && getClassOptionRules().availability.get(id.slice(0, -"-cantrip".length))?.className === classId) return true;
-  if (classId === "warlock" && (isEldritchInvocationCheckboxId(id) || isAgonizingBlastSelectId(id) || id.startsWith("feat-choice-lessons-"))) return true;
+  if (classId === "warlock" && (isEldritchInvocationCheckboxId(id) || isInvocationCantripSelectId(id) || id.startsWith("feat-choice-lessons-"))) return true;
   return classId === "sorcerer" && id.startsWith("metamagic-option-");
 }
 
@@ -3545,11 +3576,11 @@ function createClassFeatureAdditionalChoices(content) {
         ["class", "魔法學徒法表"], ["cantrip1", "戲法 #1"], ["cantrip2", "戲法 #2"], ["level1", "一環法術"]
       ].map(([field, label]) => ({ label, getSource: () => getMagicInitiateSelect(row(), field) })));
     });
-    getAgonizingBlastSelects().forEach(source => {
+    getInvocationCantripSelects().forEach(source => {
       const checkbox = document.getElementById(source.dataset.checkboxId);
       if (!checkbox?.checked || checkbox.disabled || !content.contains(source)) return;
       add(source.id, source.closest(".feature-choice-card"), [{
-        label: `苦痛魔爆：戲法 #${source.dataset.agonizingBlastSlot}`,
+        label: `${getInvocationCantripOption(source)?.name || "魔能祈喚"}：戲法 #${source.dataset.invocationCantripSlot}`,
         getSource: () => document.getElementById(source.id)
       }]);
     });
@@ -3988,7 +4019,8 @@ async function renderClassSrdView(anchor) {
       const mixed = [
         srd.querySelector(".class-feature-tagline") && (english ? "Introduction" : "介紹"),
         srd.querySelector(".class-phb-spells") && (english ? "Additional Spells" : "法術表補充"),
-        srd.querySelector(".class-phb-sidebar") && (english ? "Sidebar" : "側欄")
+        srd.querySelector(".class-phb-sidebar") && (english ? "Sidebar" : "側欄"),
+        srd.querySelector(".class-phb-note") && (english ? "Added Notes" : "補充說明")
       ].filter(Boolean).join(english ? " and " : "及");
       const attribution = mixed
         ? (english ? `${mixed}: PHB 2024 · Rules: SRD 5.2.1 (CC BY 4.0)` : `${mixed}譯自 PHB 2024，規則譯自 SRD 5.2.1（CC BY 4.0）`)
@@ -4015,6 +4047,15 @@ function applyPrivateClassDescriptions(root, classId, subclassId, version) {
   }
   if (creation && version !== "site" && entry.spellListAdditions?.[key]) {
     creation.insertAdjacentHTML("beforeend", entry.spellListAdditions[key]);
+  }
+  // 網站版的附錄補充已在建置時併入小節內文，查閱版另以側欄標示。
+  if (version !== "site") for (const note of entry.appendixNotes || []) {
+    if (!note[key]) continue;
+    const headings = Array.from(root.querySelectorAll(".class-srd-appendix .class-srd-subheading"));
+    const index = headings.findIndex(heading => heading.textContent.trim() === note.heading[key]);
+    if (index < 0) continue;
+    if (headings[index + 1]) headings[index + 1].insertAdjacentHTML("beforebegin", note[key]);
+    else headings[index].parentElement.insertAdjacentHTML("beforeend", note[key]);
   }
   const sidebar = entry.sidebar;
   if (version !== "site" && !characterFeatureSubclassFilter && sidebar?.[key]) {
@@ -4448,7 +4489,7 @@ function clearLeftClassOptionResidue(className) {
     setPactTomeSpellSelection({}, { sync: false });
     pactTomeInvocationRemembered = false;
     document.querySelectorAll("#eldritch-invocations-output input[data-invocation-name]").forEach(input => { input.checked = false; });
-    document.querySelectorAll("#eldritch-invocations-output select[data-agonizing-blast-slot]").forEach(select => { select.value = ""; });
+    document.querySelectorAll("#eldritch-invocations-output select[data-invocation-cantrip-slot]").forEach(select => { select.value = ""; });
     renderEldritchInvocations();
   }
 }
@@ -4513,13 +4554,13 @@ function restoreClassOptionMemory(className, record) {
   if (className === "warlock") {
     const state = { __pactTomeInvocationSelected: values["pact-tome-invocation"] === true };
     Object.entries(values).forEach(([id, value]) => {
-      if (isEldritchInvocationCheckboxId(id) || isAgonizingBlastSelectId(id)) state[id] = value;
+      if (isEldritchInvocationCheckboxId(id) || isInvocationCantripSelectId(id)) state[id] = value;
     });
     setPactTomeSpellSelection({ cantrips: lists["pact-tome-cantrips"] || [], rituals: lists["pact-tome-rituals"] || [] }, { sync: false });
     renderEldritchInvocations({ state });
     syncWarlockInvocationSelectionLimit();
     renderEldritchInvocations();
-    applyAgonizingBlastState(state);
+    applyInvocationCantripState(state);
     document.querySelectorAll("#eldritch-invocations-output [data-feat-choice] select[id]").forEach(select => {
       if (has(select.id)) setClassOptionControlValue(select, values[select.id]);
     });
@@ -5015,18 +5056,19 @@ function getClassFeatureChoiceIssues() {
   });
 
   if (!manualSpells && classEntries.some(entry => entry.classId === "warlock")) {
-    const missingAgonizingTarget = getAgonizingBlastSelects().find(select => {
+    const missingCantripTarget = getInvocationCantripSelects().find(select => {
       const checkbox = document.getElementById(select.dataset.checkboxId || "");
       return checkbox?.checked && !checkbox.disabled && (!select.value || isMissingCustomSpellValue(select.value));
     });
-    if (missingAgonizingTarget) {
+    if (missingCantripTarget) {
+      const { name } = getInvocationCantripOption(missingCantripTarget);
       // 原始選單是隱藏的；畫面上操作的是角色能力視窗內同步的選單。
-      const linkedSelector = `[data-class-feature-additional="${missingAgonizingTarget.id}"] select`;
+      const linkedSelector = `[data-class-feature-additional="${missingCantripTarget.id}"] select`;
       pushGeneral({
-        message: missingAgonizingTarget.value ? "找不到苦痛魔爆套用的自創戲法。" : "苦痛魔爆套用的戲法尚未選擇。",
+        message: missingCantripTarget.value ? `找不到${name}套用的自創戲法。` : `${name}套用的戲法尚未選擇。`,
         tab: "basic",
-        choiceSelector: `#${missingAgonizingTarget.id}`,
-        selector: `#${missingAgonizingTarget.id}`,
+        choiceSelector: `#${missingCantripTarget.id}`,
+        selector: `#${missingCantripTarget.id}`,
         highlightSelector: linkedSelector,
         focusSelector: linkedSelector
       });

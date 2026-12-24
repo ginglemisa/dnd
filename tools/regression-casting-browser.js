@@ -654,7 +654,7 @@ async function verifyHuntersMarkResolution(page) {
   await button("完成").click();
   assert.deepEqual(await roll(), miss, "未命中不追加任何傷害");
   await page.evaluate(() => TabletopMode.stopConcentration());
-  assert.equal(await page.evaluate(() => TabletopSpells.getHuntersMark()), null);
+  assert.equal(await page.evaluate(() => TabletopSpells.getTargetMark()), null);
   await prepare(17, { mainHand: "長弓", __inventory: { version: 1, items: [
     { uid: "bow", itemId: "長弓", quantity: 1 }, { uid: "arrows", itemId: "箭矢", quantity: 3, ammo: true }
   ] }, __multiclass: { enabled: true, classes: [{ classId: "wizard", level: 3 }] } });

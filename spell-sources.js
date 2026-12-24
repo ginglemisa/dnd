@@ -716,7 +716,7 @@ function syncCurrentSpellSources() {
   try {
     window.SpellManagement.replaceSources(getCurrentSpellSourceEntries());
     updatePickedSpellBoxes();
-    syncAgonizingBlastSelections({ notify: false });
+    syncInvocationCantripSelections({ notify: false });
   } finally { window.__originSpellSyncInProgress = false; }
 }
 

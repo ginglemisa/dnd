@@ -7847,7 +7847,7 @@ async function verifyCustomSpellClassFeatures(browser, url) {
       const input = document.querySelector('input[data-invocation-id="warlock-agonizing-blast"]');
       input.checked = true;
       syncWarlockInvocationStates();
-      syncAgonizingBlastSelections();
+      syncInvocationCantripSelections();
     }, spells);
     const invocation = page.locator('input[data-invocation-id="warlock-agonizing-blast"]').first();
     const invocationId = await invocation.getAttribute("id");
@@ -7862,9 +7862,9 @@ async function verifyCustomSpellClassFeatures(browser, url) {
     assert.equal(await target.inputValue(), damage, "a custom spell ID survives reloading the character");
     const unknown = "custom-spell-missing-agonizing";
     assert.deepEqual(await target.evaluate((select, { unknown, damage }) => {
-      applyAgonizingBlastState({ [select.id]: unknown });
+      applyInvocationCantripState({ [select.id]: unknown });
       const saved = [select.value, select.selectedOptions[0].disabled, collectStateObject()[select.id]];
-      applyAgonizingBlastState({ [select.id]: damage });
+      applyInvocationCantripState({ [select.id]: damage });
       return saved;
     }, { unknown, damage }), [unknown, true, unknown], "a missing work is retained as a disabled old choice");
 
@@ -11706,6 +11706,11 @@ async function main() {
       console.log("Sorcerer and Draconic Sorcery checks passed.");
       return;
     }
+    if (process.argv.includes("--warlock-only")) {
+      await require("./tools/regression-warlock").verifyWarlockActions(browser, url);
+      console.log("Warlock and Fiend Patron checks passed.");
+      return;
+    }
     if (process.argv.includes("--cleric-only")) {
       await verifyClericChannelDivinity(browser, url);
       await verifyClericStrikesAndIntervention(browser, url);
@@ -11739,6 +11744,7 @@ async function main() {
     await verifyRangerActions(browser, url);
     await verifyRogueActions(browser, url);
     await require("./tools/regression-sorcerer").verifySorcererActions(browser, url);
+    await require("./tools/regression-warlock").verifyWarlockActions(browser, url);
     await verifySrdSubclassTabletop(browser, url);
     await verifyFavoriteActions(browser, url);
     if (process.argv.includes("--class-actions-only")) {

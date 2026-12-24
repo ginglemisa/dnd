@@ -115,6 +115,9 @@
         ...(action.healingDie ? { healingDie: action.healingDie } : {}),
         ...(action.restoreWith ? { restoreWith: action.restoreWith } : {}),
         ...(action.restoreWithSlot ? { restoreWithSlot: action.restoreWithSlot } : {}),
+        ...(action.restoreSlotBank ? { restoreSlotBank: action.restoreSlotBank } : {}),
+        ...(action.restorePactSlots ? { getPactSlotLimit: () =>
+          globalScope.evaluateClassValue(className, action.restorePactSlots, getClassValueContext(className)) } : {}),
         ...(action.whileChoice ? { whileChoice: action.whileChoice } : {}),
         ...(action.while ? { while: action.while } : {}),
         ...(action.dice ? { dice: action.dice } : {}),
@@ -678,6 +681,8 @@
         ...(rule.healingDie ? { healingDie: rule.healingDie } : {}),
         ...(rule.restoreWith ? { restoreWith: rule.restoreWith } : {}),
         ...(rule.restoreWithSlot ? { restoreWithSlot: rule.restoreWithSlot } : {}),
+        ...(rule.restoreSlotBank ? { restoreSlotBank: rule.restoreSlotBank } : {}),
+        ...(rule.getPactSlotLimit ? { pactSlotLimit: rule.getPactSlotLimit() } : {}),
         ...(rule.whileChoice ? { whileChoice: rule.whileChoice } : {}),
         ...(rule.while ? { while: rule.while, hideWhenIncapacitated: source === "class" && !rule.userFeature } : {}),
         ...(rule.resolution ? { resolution: rule.resolution } : {}),

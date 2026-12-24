@@ -87,7 +87,7 @@
 
   function isEffect(effect, check, spellLevel, classAction) {
     if (classAction && effect?.kind === "temporary-hp" && own(effect, "fixed")) {
-      return !check && hasFields(effect, ["kind", "fixed", "target"]) && effect.target === "choice" && isInteger(effect.fixed, 0, 999);
+      return !check && hasFields(effect, ["kind", "fixed", "target"]) && member("choice", "self")(effect.target) && isInteger(effect.fixed, 0, 999);
     }
     // 倍率只限顯示其他生物獲得的臨時 HP。只有指定自身的能力可直接套用，其他能力須由玩家選擇對象。
     if (effect?.kind === "bonus" || effect?.kind === "penalty" || effect?.kind === "reduction" || (classAction && effect?.kind === "temporary-hp")) {
@@ -759,7 +759,8 @@
     if (step.check?.kind !== "attack") return null;
     const weapon = step.check.attack === "weapon";
     const luck = globalScope.TabletopMode?.getStrokeOfLuck?.();
-    const optional = [globalScope.TabletopSpells?.getHuntersMark?.(), weapon && getColossusSlayer(),
+    const optional = [...(globalScope.TabletopSpells?.getMarkBenefits?.() || []), weapon && getColossusSlayer(),
+      ...(weapon && (step.effect || linkedDamage) && globalScope.TabletopWarlock?.getPactWeaponBenefits(spellWeapon || attack) || []),
       weapon && (step.effect || linkedDamage) && getSneakAttack(spellWeapon || attack, spellWeapon ? () => spellWeapon : readAttack)].filter(Boolean);
     if (!step.effect) {
       // 真擊術已在施法時指定武器和傷害類型，聖光打擊也已列入後續傷害。
@@ -844,7 +845,8 @@
   // 命中與自己的回合由玩家確認。傷害類型只留在本次對話框，不改角色卡上的預設。
   async function chooseTurnDamage(pending, trigger, check, result, canApply) {
     const { strike, benefits, baseType, fighter, luck } = pending;
-    const benefit = benefits.find(item => !item.condition && !item.rule.sameType) || benefits.find(item => !item.condition);
+    const primary = benefits.filter(item => !item.condition && !item.optional);
+    const benefit = primary.find(item => !item.rule.sameType) || primary[0];
     const content = document.createElement("div");
     const control = strike?.types?.length ? strikeTypeControl(strike) : null;
     if (control) content.append(control.label, control.note);
@@ -864,6 +866,7 @@
     };
     // 兼職的多項額外傷害可分別選用，指定類型時也各自選擇。
     const additional = new Map();
+    const extras = new Map();
     let sneak;
     for (const entry of benefits) {
       if (entry.sneak) {
@@ -892,7 +895,7 @@
       const preview = document.createElement("p");
       preview.setAttribute("aria-live", "polite");
       const update = () => {
-        const name = benefits.length > 1 ? entry.name + " " : "";
+        const name = benefits.length > 1 || entry.optional ? entry.name + (entry.optional ? "（" + entry.optional + "）" : " ") : "";
         preview.textContent = name + (critical.checked ? "重擊額外傷害 " : "額外傷害 ") + expression(entry);
       };
       critical.addEventListener("change", update);
@@ -915,6 +918,15 @@
         extra.append(entry.name + "傷害類型 ", select);
         content.append(extra, document.createElement("br"));
         additional.set(entry, select);
+        // 跟著這項傷害一起選的代價，例如啜飲生機的生命骰。
+        const cost = entry.createExtra?.();
+        if (cost) {
+          const sync = () => cost.setEnabled(Boolean(select.value));
+          select.addEventListener("change", sync);
+          sync();
+          content.append(cost.element);
+          extras.set(entry, cost);
+        }
       }
     }
     content.append(label);
@@ -955,8 +967,9 @@
       const typeLabel = globalScope.getDamageTypeLabel(damageType) || damageType || "與本擊同類型";
       const damage = entry.sneak ? sneak.read() : { expression: expression(entry) };
       if (!damage) return null;
-      rows.push({ label: entry.name + "｜" + typeLabel, kind: "damage", target: "display",
-        benefit: entry, damageType, ...damage });
+      const afterHit = extras.get(entry)?.read();
+      rows.push({ label: entry.name + "｜" + typeLabel, kind: "damage", target: "display", ...(entry.detail && { detail: entry.detail }),
+        benefit: entry, damageType, ...damage, ...(afterHit && { afterHit }) });
     }
     return { outcome: type === "miss" ? "miss" : "hit", critical: critical.checked, strikeType, rows, replacement };
   }
@@ -1195,6 +1208,11 @@
       let reminder = "";
       for (const row of rows) {
         if (row.benefit && !row.benefit.isCurrent()) break;
+        // 需要另外付費的命中效果，扣用失敗時不擲這一筆，其他傷害照常。
+        if (row.benefit?.spend && !row.benefit.spend()) {
+          lines.push(row.benefit.name + "所需的資源已變更，這次沒有追加。");
+          continue;
+        }
         const rolled = isNumericRow(row) ? await readTotal(row, options) : null;
         if (sameActor && !sameActor()) return { ok: false, reason: "canceled", results };
         if (isNumericRow(row) && !rolled) {
@@ -1210,6 +1228,8 @@
           if (options.canApply?.() !== false) await applyRow(row, rolled.total, options);
         }
         lines.push(summarizeRow(row, rolled));
+        const note = await row.afterHit?.(options.trigger);
+        if (note) lines.push(note);
       }
       if (reminder) lines.push(reminder);
     }
