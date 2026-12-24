@@ -148,13 +148,13 @@
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
   <link rel="stylesheet" href="css/base.css?v=20261221-tabletop-layout">
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261212-homebrew-ux">
-  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261222-tabletop-actions">
+  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261224-feature-tabs">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261219-casting">
   <link rel="stylesheet" href="css/utility.css?v=20261224-warlock">
   <link rel="stylesheet" href="css/dice.css?v=20261221-tabletop-layout">
   <link rel="stylesheet" href="css/dialogs.css?v=20261209-css-prefix-order">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261209-css-prefix-order">
-  <link rel="stylesheet" href="css/tabletop.css?v=20261224-metamagic-sources">
+  <link rel="stylesheet" href="css/tabletop.css?v=20261224-feature-tabs">
   <link rel="stylesheet" href="css/tabletop-hud.css?v=20261224-dialog-row">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261222-tabletop-actions">
   <link rel="stylesheet" href="css/tabletop-resolution-editor.css?v=20261205-spell-scaling">
@@ -217,7 +217,7 @@
   <script src="user-content-editor-subclass.js?v=20261216-hints2" defer></script>
   <script src="user-content-editor-origins.js?v=20261216-hints2" defer></script>
   <script src="user-content-editor-class-options.js?v=20261216-hints2" defer></script>
-  <script src="user-content-editor-option-library.js?v=20261218-feat-names" defer></script>
+  <script src="user-content-editor-option-library.js?v=20261224-feature-tabs" defer></script>
   <script src="user-content-editor-creature.js?v=20261217-modal-hints" defer></script>
   <script src="user-content-editor-item.js?v=20261217-modal-hints" defer></script>
   <script src="user-content-overview.js?v=20261217-library-trash" defer></script>
@@ -1124,6 +1124,8 @@
     <button type="button" id="character-features-tab-background" class="condition-reference-tab" role="tab" aria-selected="false" aria-controls="background-features-section" data-feature-tab="background" tabindex="-1">背景</button>
     <button type="button" id="character-features-tab-race" class="condition-reference-tab" role="tab" aria-selected="false" aria-controls="race-features-section" data-feature-tab="race" tabindex="-1">種族</button>
   </div>
+  <!-- 第二排：上一排四個以外的頁籤有兩個以上時移到這裡（class-features-ui.js 的 layoutCharacterFeatureTabs）。 -->
+  <div class="condition-reference-tabs character-features-tabs character-features-tabs--extra" role="tablist" aria-label="職業選項分類" hidden></div>
   <div id="character-features-picker" class="character-features-picker" hidden>
     <div class="character-features-picker__group character-features-picker__group--class" role="toolbar" aria-label="選擇職業" data-feature-picker="class" hidden></div>
     <div class="character-features-picker__group character-features-picker__group--background" role="toolbar" aria-label="選擇背景" data-feature-picker="background" hidden></div>
@@ -1760,7 +1762,7 @@
   <script src="sheet-utils.js?v=20261213-rules"></script>
   <script src="feat-ui.js?v=20261223-rogue"></script>
   <script src="spell-sources.js?v=20261224-warlock"></script>
-  <script src="class-features-ui.js?v=20261224-warlock"></script>
+  <script src="class-features-ui.js?v=20261224-feature-tabs"></script>
   <script src="sheet-character.js?v=20261219-race"></script>
   <script src="sheet-proficiencies.js?v=20261223-class-options"></script>
   <script src="sheet-features.js?v=20261214-catalog"></script>

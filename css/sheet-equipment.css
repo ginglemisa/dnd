@@ -302,13 +302,14 @@
 }
 
 .character-features-tabs > button[hidden],
+.character-features-tabs[hidden],
 .character-feature-panel[hidden],
 .character-features-picker[hidden],
 .character-features-picker__group[hidden] {
   display: none !important;
 }
 
-/* 標題列：頁籤與關閉鈕同列，快速選擇列在下一列延伸到關閉鈕下方。 */
+/* 標題列：頁籤與關閉鈕同列，第二排頁籤與快速選擇列依序往下排，延伸到關閉鈕下方。 */
 .app-dialog[data-variant="character-features"] .app-dialog__header {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -319,7 +320,7 @@
   display: contents;
 }
 
-.app-dialog[data-variant="character-features"] .character-features-tabs {
+.app-dialog[data-variant="character-features"] .character-features-tabs:not(.character-features-tabs--extra) {
   grid-row: 1;
   grid-column: 1;
 }
@@ -329,8 +330,8 @@
   grid-column: 2;
 }
 
+.character-features-tabs--extra,
 .character-features-picker {
-  grid-row: 2;
   grid-column: 1 / -1;
   min-width: 0;
 }
@@ -361,6 +362,13 @@
 
 .character-features-picker .character-features-picker__option.is-row-start {
   border-left: 0;
+}
+
+/* 手機縮小頁籤的左右留白，讓第一排五個、第二排六個在 320px 也放得下。更多時整排左右滑。 */
+@media (max-width: 520px) {
+  .character-features-tabs > button {
+    padding-inline: 0.45rem;
+  }
 }
 
 /* 「特性」頁籤的等級跳轉列：五格只有文字，高度和背景列相同；目前所在區段用 aria-current，外觀同選中的選項。

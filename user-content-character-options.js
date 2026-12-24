@@ -793,7 +793,7 @@ const createUserCharacterOptions = ({
     : current.applies ? `${libraryFirstLevel(current.library)} 級起可以選擇` : "";
 
   /**
-   * 角色卡上的一個庫（職業頁籤、子職分頁、種族頁、專長方框共用）：介紹、已選摘要、資源、清單標題「庫名選項 已選 N／M」與每個選項的卡片。
+   * 角色卡上的一個庫（職業與子職的頁籤、種族頁、專長方框共用）：介紹、已選摘要、資源、清單標題「庫名選項 已選 N／M」與每個選項的卡片。
    * compact（專長方框）：選項收合成名稱一行，點名稱展開；heading 是區塊標題的標籤（種族頁、專長方框），沒有時用可收合的清單（頁籤）。
    * 使用者文字一律用文字節點。
    */
@@ -807,7 +807,7 @@ const createUserCharacterOptions = ({
     const context = libraryNameContext(library);
     const root = element("div", `option-library${compact ? " option-library--compact" : ""}`);
     root.dataset.optionLibrary = library.id;
-    // 掛子職的庫（「特性」下排分頁）：標題是庫名，右邊灰字所屬子職（不放職業大標題）。
+    // 掛子職的庫：標題是庫名，右邊灰字所屬子職（不放職業大標題）。
     if (ownerTitle) {
       const title = element("h3", "option-library__title option-library__title--owner");
       title.append(element("span", "option-library__name", library.name), element("span", "option-library__owner", `（${libraryAttachInfo(library).name || ""}）`));

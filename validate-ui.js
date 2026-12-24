@@ -2702,7 +2702,7 @@ async function verifyPageSwipe(browser, url) {
       assert.equal((await feature()).tab, before, `${label} must not change the feature tab`);
       assert.deepEqual(await log(page), [], `${label} never starts a page drag`);
     };
-    const tabsBox = await page.locator(".character-features-tabs").boundingBox();
+    const tabsBox = await page.locator(".character-features-tabs").first().boundingBox();
     await stays("a swipe on the dialog header", () => touch.drag([right, tabsBox.y + tabsBox.height / 2], [left, tabsBox.y + tabsBox.height / 2], { steps: 4, stepMs: 0 }));
     await page.locator('.character-features-tabs [data-feature-tab="creation"]').click();
     const versionSwitch = await page.locator("#class-creation-panel .class-version-switch").boundingBox();
@@ -8581,7 +8581,7 @@ async function verifySubclassSelection(browser, url) {
       await shared.keyboard.press("Escape");
       assert.equal(await shared.inputValue("#subclass"), "test");
     } finally { await shared.close(); }
-    // 只有目前子職才有選項庫。預覽別的子職時，說明文字仍包含原本下拉選單的選項。
+    // 選項庫的頁籤跟著角色目前的子職，預覽別的子職時照樣留著，換掉子職才收起。預覽的說明文字仍包含原本下拉選單的選項。
     const warlock = optionLibraryCharacter();
     warlock.__userContent.subclasses = [{ id: "user-sc-star0001", class: "warlock", name: "星辰宗主", shortName: "星辰",
       featureSeq: 1, features: [{ n: 1, level: 3, name: "星光", text: "星光照耀。" }] }];
@@ -8590,17 +8590,18 @@ async function verifySubclassSelection(browser, url) {
       openCharacterFeatures("class");
     }, warlock);
     const filter = page.locator('[data-level-nav="subclass"]');
-    const library = page.locator('[data-option-library-nav="user-ol-mark0002"]');
+    const library = page.locator('[data-feature-tab="lib-user-ol-mark0002"]');
+    const features = page.locator('[data-feature-tab="class"]');
     await filter.click();
     await library.click();
-    await filter.click();
-    assert.equal(await filter.getAttribute("aria-pressed"), "true");
+    assert.deepEqual([await library.getAttribute("aria-selected"), await page.locator('[data-option-library-panel="user-ol-mark0002"]').isVisible(), await filter.isVisible()],
+      ["true", true, false], "a subclass library opens as its own tab");
+    await features.click();
+    assert.equal(await filter.getAttribute("aria-pressed"), "true", "the subclass filter survives a visit to another tab");
     await browse.selectOption("user-sc-star0001");
-    assert.equal(await library.isVisible(), false);
-    await browse.selectOption("fiend");
-    assert.equal(await library.isVisible(), true);
-    await browse.selectOption("user-sc-star0001");
+    assert.equal(await library.isVisible(), true, "previewing another subclass keeps the character's own library");
     await apply.click();
+    assert.equal(await library.count(), 0, "changing the subclass removes its library tab");
     await browse.selectOption("fiend");
     const resilience = preview.locator('[data-view-feature-id="warlock-fiendish-resilience"]');
     assert.match(await resilience.innerText(), /強酸、鈍擊、冷凍、火焰、閃電、黯蝕、穿刺、毒素、心靈、光耀、揮砍、雷鳴/);
@@ -14847,6 +14848,55 @@ function optionLibrarySample() {
 const optionLibraryCharacter = (extra = {}) => ({ class: "warlock", level: "5", subclass: "fiend", race: "human", background: "soldier", cha: "16",
   "feat-choice-human-origin": "警覺", __userContent: { version: 1, feats: [], optionLibraries: optionLibrarySample().slice(0, 3) }, ...extra });
 
+// 「職業、特性、背景、種族」以外的頁籤：一個時插在「特性」後面，兩個以上時全部到第二排，只看數量、不看寬度。
+async function verifyCharacterFeatureTabRows(browser, url) {
+  for (const width of [320, 375, 720]) {
+    const page = await newUiPage(browser, { viewport: { width, height: 800 }, reducedMotion: "reduce" });
+    try {
+      await disableClassPrompts(page);
+      await gotoWorkspaceSheet(page, url);
+      await page.waitForFunction(() => window.UserContent && window.TabletopMode && typeof applyStateObject === "function");
+      const multiclass = (...ids) => ({ enabled: true, classes: ids.map(classId => ({ classId, subclassId: "", level: 2 })) });
+      const show = state => page.evaluate(state => {
+        document.querySelector("#character-features-modal .app-dialog__close")?.click();
+        applyStateObject({ class: "fighter", level: "5", race: "human", background: "soldier", str: "15", dex: "14", cha: "15", ...state });
+        openCharacterFeatures("class");
+      }, state);
+      const rows = () => page.evaluate(() => Array.from(document.querySelectorAll(".character-features-tabs:not([hidden])"), row => ({
+        names: Array.from(row.querySelectorAll("[data-feature-tab]")).filter(button => !button.hidden).map(button => button.textContent),
+        fits: row.scrollWidth <= row.clientWidth
+      })));
+      const main = ["職業", "特性", "背景", "種族"];
+      await show({});
+      assert.deepEqual(await rows(), [{ names: main, fits: true }], `no extra tab at ${width}px`);
+      await show({ __multiclass: multiclass("sorcerer") });
+      assert.deepEqual(await rows(), [{ names: ["職業", "特性", "超魔", "背景", "種族"], fits: true }], `one extra tab stays in the first row at ${width}px`);
+      await show({ __multiclass: multiclass("sorcerer", "warlock") });
+      assert.deepEqual(await rows(), [{ names: main, fits: true }, { names: ["超魔", "魔祈"], fits: true }], `two extra tabs move to the second row at ${width}px`);
+      // 兩排都貼著各自的上一排，不留空列；左右鍵依畫面順序走完兩排。
+      const gaps = await page.evaluate(() => {
+        const boxes = Array.from(document.querySelectorAll("#character-features-modal .app-dialog__header :is(.character-features-tabs, .character-features-picker):not([hidden])"), item => item.getBoundingClientRect());
+        return boxes.slice(1).map((box, index) => Math.round(box.top - boxes[index].bottom));
+      });
+      assert.equal(gaps.length, 2);
+      assert.ok(gaps.every(gap => gap >= 0 && gap < 12), JSON.stringify(gaps));
+      const visited = [];
+      await page.locator('[data-feature-tab="background"]').focus();
+      for (let index = 0; index < 4; index += 1) {
+        await page.keyboard.press("ArrowRight");
+        visited.push(await page.evaluate(() => [document.activeElement.dataset.featureTab,
+          document.querySelector("#character-features [data-feature-panel]:not([hidden])").dataset.featurePanel].join()));
+      }
+      assert.deepEqual(visited, ["race,race", "metamagic,metamagic", "invocations,invocations", "creation,creation"]);
+      await show({ __multiclass: multiclass("warlock") });
+      assert.deepEqual((await rows()).map(row => row.names), [["職業", "特性", "魔祈", "背景", "種族"]], "dropping to one extra tab returns it to the first row");
+    } finally {
+      await page.close();
+    }
+  }
+  console.log("Character feature tabs: one extra tab stays inline, two or more use the second row, keyboard order follows the screen.");
+}
+
 async function verifyOptionLibraries(browser, url) {
   const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
   try {
@@ -14920,15 +14970,16 @@ async function verifyOptionLibraries(browser, url) {
     await page.evaluate(() => {
       window.getCharacterFeatureTabNames = () => {
         openCharacterFeatures("class");
-        const result = { top: Array.from(document.querySelectorAll(".character-features-tabs [data-feature-tab]")).filter(button => !button.hidden).map(button => button.textContent),
+        const result = { rows: Array.from(document.querySelectorAll(".character-features-tabs:not([hidden])"), row =>
+            Array.from(row.querySelectorAll("[data-feature-tab]")).filter(button => !button.hidden).map(button => button.textContent)),
           level: Array.from(document.querySelectorAll("#character-features-picker [data-level-nav] .character-features-picker__label"), node => node.textContent) };
         document.querySelector("#character-features-modal .app-dialog__close")?.click();
         return result;
       };
     });
     const first = await sheet();
-    assert.deepEqual(first.tabs, { top: ["職業", "特性", "魔祈", "契印", "背景", "種族"], level: ["1–4", "5–10", "11–16", "17–20", "子職", "星印"] },
-      "a class library is a top tab before 背景; a subclass library is a sub-tab after 子職");
+    assert.deepEqual(first.tabs, { rows: [["職業", "特性", "背景", "種族"], ["魔祈", "契印", "星印"]], level: ["1–4", "5–10", "11–16", "17–20", "子職"] },
+      "class and subclass libraries share the second row with the built-in option tabs");
     assert.deepEqual([first.saved, first.notes], [{ libraries: { "user-ol-star0001": ["user-ol-star0001-o1", "user-ol-star0001-o2", "user-ol-star0001-o1@2"] } },
       { "user-ol-star0001-o1@2": { note: ["寒冰射線"] } }],
     "picks are kept in order; a repeatable option is picked twice; the second time has its own note");
@@ -20630,6 +20681,7 @@ async function main() {
       await verifyFeatureReferences(browser, url);
       await verifySubclassSelection(browser, url);
       await verifyCharacterFeatureLevelNav(browser, url);
+      await verifyCharacterFeatureTabRows(browser, url);
       await verifyClassSrdVersion(browser, url);
       await verifyClassFeatureTableJumps(browser, url);
       await verifyClassViewRow(browser, url);
@@ -20697,6 +20749,7 @@ async function main() {
       await verifyClassFeatureTableJumps(browser, url);
       await verifyDruidTerrainTable(browser, url);
       await verifyCharacterFeatureLevelNav(browser, url);
+      await verifyCharacterFeatureTabRows(browser, url);
       await verifyChoiceReminderHighlights(browser, url);
       await verifyClassFeatureChoicePrompt(browser, url);
       await verifyClassFeatureSupplementalChoices(browser, url);

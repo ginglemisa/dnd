@@ -6620,13 +6620,6 @@ html.app-dialog-open {
   gap: 0.4rem 0.6rem;
 }
 
-/* 角色能力視窗：頁籤超過 5 個時，手機先縮小左右留白，再多就整排左右滑（頁籤列本來就能滑） */
-@media (max-width: 520px) {
-  .character-features-tabs.character-features-tabs--many > button {
-    padding-inline: 0.45rem;
-  }
-}
-
 /* 跑團：庫區塊（照超魔法區） */
 .tabletop-option-libraries[hidden] {
   display: none;

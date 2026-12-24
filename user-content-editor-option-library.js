@@ -39,7 +39,7 @@ const createUserEditorOptionLibrary = ({
 }) => {
   // ── 選項庫：編輯視窗（「自創房規資料庫」總覽的選項庫組進來；入口只在總覽，21.6） ──
 
-  // 角色能力視窗現有的頁籤與分頁名稱（簡稱不能重複）。
+  // 角色能力視窗現有的頁籤與等級列名稱（簡稱不能重複）。
   const RESERVED_LIBRARY_TAB_NAMES = Object.freeze(["職業", "特性", "魔祈", "超魔", "背景", "種族", "子職"]);
   const libraryPickCount = library => (session.libraryPicks[library.id] || []).length;
 
@@ -78,7 +78,7 @@ const createUserEditorOptionLibrary = ({
   function libraryAttachNote(kind, targetLabel, shortName) {
     const tab = shortName || "簡稱";
     if (kind === "class") return `角色是${targetLabel || "這個職業"}時，「角色能力」視窗會多一個「${tab}」頁籤。可選數量依${targetLabel || "該職業"}等級而定。`;
-    if (kind === "subclass") return `角色選擇這個子職時，「角色能力」視窗的「特性」頁會多一個「${tab}」分頁。可選數量依所屬職業的等級而定。`;
+    if (kind === "subclass") return `角色選擇這個子職時，「角色能力」視窗會多一個「${tab}」頁籤。可選數量依所屬職業的等級而定。`;
     if (kind === "feat") return "角色擁有這個專長時，數值頁的專長欄位中會新增這個選項庫的區塊。可選數量是固定的。";
     return "角色是這個種族時，「種族」頁的特質下面會新增這個選項庫的區塊。可選數量依角色等級而定。";
   }
