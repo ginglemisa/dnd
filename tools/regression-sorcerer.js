@@ -94,6 +94,8 @@ async function verifyMetamagicCasting(browser, url) {
     assert.equal(await option("quickened").isDisabled(), true);
     assert.match(await dialog.locator(".tabletop-cast-summary").innerText(), /另消耗 1 點術法點[\s\S]*最多 3 個其他生物/u);
     assert.ok(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth), "320px 不產生橫向捲動");
+    assert.equal(await dialog.locator(".app-dialog__actions button").evaluateAll(buttons =>
+      new Set(buttons.map(button => Math.round(button.getBoundingClientRect().top))).size), 1, "放得下時，取消和施法維持一排");
     await button("取消").click();
     assert.deepEqual([await spent(POINTS), await page.locator("#spellslot3-row input:checked").count()], [0, 0]);
 

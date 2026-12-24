@@ -1115,7 +1115,7 @@ button.tabletop-hint-row__toggle:focus-visible {
   color: var(--accent-strong);
 }
 
-/* 專注摘要可直接擲豁免或停止，施法視窗仍由 AppDialog 處理確認與取消。 */
+/* 專注摘要可直接擲豁免或停止。 */
 @media (max-width: 520px) {
   .tabletop-concentration__controls {
     flex-basis: 100%;
@@ -1123,11 +1123,6 @@ button.tabletop-hint-row__toggle:focus-visible {
 
   .tabletop-concentration__controls button {
     flex: 1 1 7rem;
-  }
-
-  html[data-view-mode="tabletop"] .app-dialog__body:has(> :is(.tabletop-spell-detail, .tabletop-cast-form))
-    + .app-dialog__actions > .app-dialog__button--primary {
-    flex-basis: 100%;
   }
 }
 
