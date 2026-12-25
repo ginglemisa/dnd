@@ -13,7 +13,7 @@ const { chromium, webkit } = require("playwright");
 require("./tools/regression-legal-notice");
 const { parseCheckArgs, selectChecks, runChecks } = require("./tools/regression-checks");
 const { importQuickBuild, seedQuickBuild } = require("./tools/regression-quick-build");
-const { reloadAsOwner, gotoWorkspaceSheet, disableClassPrompts, targetPicker, clickTabletopUndo, closeDiceRoller } = require("./tools/regression-workspace");
+const { reloadAsOwner, gotoWorkspaceSheet, disableClassPrompts, targetPicker, clickTabletopUndo, closeDiceRoller, removeUsedWork } = require("./tools/regression-workspace");
 
 // Captured from parser-assisted output at 76a4172, before disconnecting it.
 // Each class row is [mode, minimum level, label, persisted option key].
@@ -4559,7 +4559,8 @@ async function verifyEquipmentLoadout(browser, url) {
       "the custom use's name and text stay plain text");
     await page.evaluate(() => TabletopMode.setTabletopActionHidden("official:bonus:magic-item-user-item-use6c001-u2", true));
     assert.deepEqual(await itemButtons("bonus"), [], "a custom item's use can be hidden with the usual preference key");
-    await page.evaluate(async () => { TabletopMode.setTabletopActionHidden("official:bonus:magic-item-user-item-use6c001-u2", false); await UserContent.replaceLibrary({ version: 1, feats: [] }); });
+    await page.evaluate(() => TabletopMode.setTabletopActionHidden("official:bonus:magic-item-user-item-use6c001-u2", false));
+    await removeUsedWork(page, () => UserContent.replaceLibrary({ version: 1, feats: [] }));
     await page.evaluate(() => TabletopMode.setMode("sheet"));
     // 點 ✦ 在規則說明浮層顯示有效值與物品。
     await abilityNumbers(inventoryOf(giantBelt));

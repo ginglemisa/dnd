@@ -3404,10 +3404,11 @@ async function testClassAlchemy(browser, url) {
     const healed = await page.evaluate(() => TabletopMode.getLifeStatus());
     assert.equal(healed.maximumHp, beforeFirstBottle + 12);
     assert.equal(healed.currentHp, healed.maximumHp);
-    const nearCapacity = await page.evaluate(() => {
+    const nearCapacity = await page.evaluate(async () => {
       const inventory = Inventory.getState();
       Inventory.restore({ ...inventory, items: Array.from({ length: Inventory.LIMITS.items - 1 },
         (_, index) => ({ uid: `sample-${index}`, name: `樣品 ${index}`, quantity: 1 })) });
+      if (!await saveAllFields()) throw new Error("Expected the nearly full inventory to save.");
       const getRandomValues = crypto.getRandomValues;
       let rolls = 0;
       crypto.getRandomValues = function (...args) {

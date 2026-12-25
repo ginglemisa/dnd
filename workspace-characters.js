@@ -20,12 +20,50 @@
   let active = null;
   let settings = {};
   let saveQueue = Promise.resolve();
+  // 離開頁面時資料庫可能來不及寫完，先同步寫進 localStorage 留一份，下次開啟再補回。
+  // 每張角色一格。bases 是這份修改接在哪些版本之後，資料庫還停在其中一版才代表那次沒存到。
+  const EXIT_COPY_PREFIX = "dnd.characterExitCopy.v1:";
+  let pendingRevisions = [];
+  let exitRevision = "";
   let initialization;
   let started = false;
 
-  const createRecord = (state, fields = {}, { id = db.id(), updatedAt = Date.now() } = {}) => ({
-    id, updatedAt, revision: db.id(), state, settings: fields
+  const createRecord = (state, fields = {}, { id = db.id(), updatedAt = Date.now(), revision = db.id() } = {}) => ({
+    id, updatedAt, revision, state, settings: fields
   });
+
+  const exitCopyStorage = () => globalScope.dndStorage.raw;
+  const dropExitCopy = id => exitCopyStorage().removeItem(EXIT_COPY_PREFIX + id);
+
+  // 讀不懂或較新版本的備份不套用，也不刪除。
+  function readExitCopy(id) {
+    try {
+      const copy = JSON.parse(exitCopyStorage().getItem(EXIT_COPY_PREFIX + id));
+      if (copy?.id !== id || typeof copy.revision !== "string" || !Array.isArray(copy.bases)) return null;
+      if (!copy.settings || typeof copy.settings !== "object" || Array.isArray(copy.settings)) return null;
+      validateCharacterState(copy.state);
+      return copy;
+    } catch (_error) { return null; }
+  }
+
+  // 要在讀取或搬遷角色之前執行，否則資料庫的版本會先變動。
+  async function restoreExitCopies() {
+    if (globalScope.SHARE_MODE === true) return;
+    const ids = await db.transaction([STORE], "readonly", (tx, done, abort) =>
+      db.receive(tx.objectStore(STORE).getAllKeys(), done, abort));
+    const copies = ids.map(readExitCopy).filter(Boolean);
+    if (!copies.length) return;
+    const restored = await db.transaction([STORE], "readwrite", (tx, done, abort) => {
+      const store = tx.objectStore(STORE);
+      copies.forEach(copy => db.receive(store.get(copy.id), current => {
+        if (!current || !copy.bases.includes(current.revision)) return;
+        store.put(createRecord(copy.state, copy.settings, copy));
+        done(true);
+      }, abort));
+    });
+    copies.forEach(copy => dropExitCopy(copy.id));
+    if (restored) db.publish("characters");
+  }
 
   function captureSettings() {
     const before = { ...settings };
@@ -196,7 +234,8 @@
     return db.transaction([STORE], "readwrite", (tx, done, abort) => {
       const store = tx.objectStore(STORE);
       db.receive(store.get(id), current => {
-        if (!current || current.revision !== expected) throw db.issue("conflict", "這張角色卡已在其他分頁變更。");
+        // 另一個分頁可能已替這個分頁補回離開時的備份，內容相同，不算衝突。
+        if (!current || (current.revision !== expected && current.revision !== exitRevision)) throw db.issue("conflict", "這張角色卡已在其他分頁變更。");
         const next = update(current);
         if (next) store.put(next);
         else store.delete(id);
@@ -205,15 +244,28 @@
     });
   }
 
-  function save(state) {
+  function save(state, { leaving = false } = {}) {
     if (!active) return Promise.reject(db.issue("storage", "沒有已開啟的角色卡。"));
     const target = active.id;
     const fields = { ...settings };
+    const revision = db.id();
+    if (leaving) {
+      const copy = { ...createRecord(state, fields, { id: target, revision }), bases: [active.revision, ...pendingRevisions] };
+      if (exitCopyStorage().setItem(EXIT_COPY_PREFIX + target, JSON.stringify(copy))) exitRevision = revision;
+    }
+    pendingRevisions.push(revision);
     const request = saveQueue.catch(() => {}).then(async () => {
       if (active?.id !== target) throw db.issue("conflict", "已切換到另一張角色卡。");
       if (JSON.stringify(active.state) === JSON.stringify(state) && JSON.stringify(active.settings) === JSON.stringify(fields)) return active;
-      active = await editRecord(target, active.revision, () => createRecord(state, fields, { id: target }));
+      active = await editRecord(target, active.revision, () => createRecord(state, fields, { id: target, revision }));
       return active;
+    }).finally(() => { pendingRevisions = pendingRevisions.filter(item => item !== revision); }).then(record => {
+      // 資料庫已有這份或更新的內容，備份用不到了。
+      if (exitRevision && !pendingRevisions.includes(exitRevision)) {
+        dropExitCopy(target);
+        exitRevision = "";
+      }
+      return record;
     });
     saveQueue = request;
     return request;
@@ -234,11 +286,12 @@
         }, abort);
       }, abort);
     });
+    dropExitCopy(id);
     active = null;
   }
 
   globalScope.WorkspaceCharacters = Object.freeze({
-    SETTINGS, LEGACY_SETTINGS, JOURNAL_MIGRATION, initialize, ready, getRoute, getActive, createRecord, captureSettings, openRecord, skippedLegacyAutosave,
+    SETTINGS, LEGACY_SETTINGS, JOURNAL_MIGRATION, initialize, restoreExitCopies, ready, getRoute, getActive, createRecord, captureSettings, openRecord, skippedLegacyAutosave,
     list, get, create, save, removeActive, navigate, consumeQuickStart
   });
 })(window);

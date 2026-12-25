@@ -207,8 +207,10 @@ async function verifyDataAndImport(browser, current) {
     await page.waitForFunction(uid => window.TabletopMode?.collectState?.().userClassEntities?.[0]?.uid === uid, OWNED[0].uid);
     await ready(page);
     assert.deepEqual(await live(page), OWNED);
-    const main = await readWorkspace(page);
     assert.deepEqual((await readActive(page)).userClassEntities, OWNED);
+    // 匯入後的整理由自動存檔寫入。先存完再記下基準，之後的變動才算是分享頁造成的。
+    assert.equal(await page.evaluate(() => flushPendingAutosave()), true);
+    const main = await readWorkspace(page);
     assert.equal(main.library.creatures[0].id, CREATURE.id);
     const [download] = await Promise.all([
       page.waitForEvent("download"),

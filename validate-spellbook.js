@@ -9,7 +9,7 @@ const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
 const { importQuickBuild } = require("./tools/regression-quick-build");
 const { routeReferenceOnlySpells } = require("./tools/regression-reference-only-spells");
-const { gotoWorkspaceSheet, disableClassPrompts } = require("./tools/regression-workspace");
+const { gotoWorkspaceSheet, disableClassPrompts, removeUsedWork } = require("./tools/regression-workspace");
 const { missingPrivateAssets, privateAssetsSkipped, MISSING_HELP } = require("./tools/copy-private-assets");
 const MEMORY_KEY = "dnd.spellManagementMemories.v1";
 const NOTICE_KEY = "dnd.spellManagementClassNoticeDisabled.v1";
@@ -2033,7 +2033,7 @@ async function verifyPreparedAbilityGate(browser, url) {
     assert.equal(await button.isDisabled(), true);
     assert.equal(await page.evaluate(() => hasSpellcastingCapabilityForSelections({ className: "fighter", background: "user-bg-adventur", race: "human" })), true,
       "the origin feat rule decides without the selected-feat shortcut");
-    await page.evaluate(() => UserContent.replaceLibrary({ version: 1 }));
+    await removeUsedWork(page, () => UserContent.replaceLibrary({ version: 1 }));
     // Without any spellcasting source the field is hidden and not required, so manual management stays reachable.
     await apply(page, modern({ class: "fighter", level: "5", "spellcasting-ability": "" }));
     assert.equal(await ability.isVisible(), false); assert.equal(await button.isEnabled(), true);
@@ -3065,7 +3065,7 @@ async function verifyMissingCustomSpellChoices(browser, url) {
     await page.evaluate(spell => UserContent.saveSpell({ ...spell, nameZh: "改名的法術" }, spell.spellId), work);
     assert.match((await view()).text, /^改名的法術/u, "renaming a spell refreshes its label even when the list of IDs is unchanged");
     // 刪除（和總覽刪除一樣經 UserContent.removeSpell，選單隨法術目錄重畫）。
-    await page.evaluate(id => UserContent.removeSpell(id), work.spellId);
+    await removeUsedWork(page, id => UserContent.removeSpell(id), work.spellId);
     await page.waitForFunction(field => document.getElementById(field).selectedOptions[0]?.dataset.missingCustomSpell === "true", FIELD);
     assert.deepEqual(await view(), kept, "deleting the work keeps the ability choice as an old-data option");
     changes = await page.evaluate(() => window.missingChoiceChanges || 0);

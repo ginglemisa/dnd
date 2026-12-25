@@ -69,6 +69,7 @@ node validate-ui.js --only verifySaveFormat,verifyTabLock
 - 職業特性的版本切換用 `node validate-ui.js --class-reader-only`，涵蓋等級跳轉、兩排頁籤、有獨立頁籤的選項、子職預覽與選用、分享唯讀、附錄和缺少部分譯文的情境。以公開建置搭配虛構私人資料執行。自創子職的選項預覽另跑 `node validate-ui.js --subclass-only`。
 - 快速創角沿用 [草稿工具](../tools/regression-quick-build.js)，讓正式還原流程計算選項，勿攔截網站取得私有函式。測取消或失敗時只準備草稿。核對提交前未報成功、失敗後角色與物品仍在、舊資料讀取失敗可重試。
 - toast 的顯示時間、離開畫面時暫停、長訊息的關閉與保留順序用 `node validate-ui.js --gestures-only`。自動存檔失敗的常駐提示、重試與匯出備份用 `node validate-ui.js --library-limits-only`，自創房規讀不到的提示與兩者並存用 `--tab-lock-only`。
+- 自動存檔的時機用 `node validate-ui.js --only verifyAutosaveTiming`，離開頁面的備份與補回用 `--only verifyExitCopy`。其他檢查要等存檔時，等 `autosaveDirty` 變回 false 或直接呼叫 `flushPendingAutosave()`，不寫死秒數。移除角色正在用的房規作品會先請玩家確認，用[工作區工具](../tools/regression-workspace.js)的 `removeUsedWork`，否則測試會一直等下去。
 - 跑團施法的來源與選擇可在 VM 核對。涉及還原、視窗或擲骰歷史時用[瀏覽器案例](../tools/regression-casting-browser.js)，確認選擇後資源改變不會改扣另一格。
 - 房規格式與拒絕匯入用[既有作品的 VM](../tools/regression-user-validation.js)，同查回傳值、掛載與儲存結果。跨角色使用走[實際工作區](../tools/regression-user-application.js)。作品暫缺時分別驗證生效結果與原引用，補回後再驗效果。
 - 跑團操作區用 `node validate-action-metadata.js --operation-area-only` 核對 320、520、521、720px 的主次操作位置、升級、耗盡、狀態切換、常用星形、房規擲骰和超魔法。另以 320px 掃描目前內容包各職業與子職在 20 級可展開的動作、附贈、移動及反應，確認星形位置和按鈕歸屬。可加 `--webkit` 重跑。變形及生命骰另跑 `node validate-tabletop-druid.js` 與 `node validate-tabletop-rest.js`。

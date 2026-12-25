@@ -20787,6 +20787,162 @@ async function verifyOfflineCache(browser) {
 // 舊版角色格的 Web Locks 測試涵蓋單一存檔分頁、暫停分頁不寫角色資料、
 // 改在這個分頁編輯（原地接手、衝突時兩種選法）、存檔分頁關掉後接手（存檔沒變原地恢復、變了停住）、重新整理保留存檔分頁、
 // 暫停分頁的匯入與清除紀錄、分享頁不參與、沒有 Web Locks 時維持舊行為。
+// 自動存檔：打字停手 1 秒就存，連續修改最長 5 秒必存一次。跑團操作與換職業不等停手。
+async function verifyAutosaveTiming(browser, url) {
+  const page = await newUiPage(browser);
+  const stored = field => page.evaluate(async field =>
+    (await WorkspaceCharacters.get(WorkspaceCharacters.getActive().id)).state[field], field);
+  // 假時鐘：依序在指定時間修改，回傳每次排定要等多久。kind 為 typing 時模擬玩家正在欄位裡打字。
+  const waits = steps => page.evaluate(async steps => {
+    const real = { setTimeout: window.setTimeout, clearTimeout: window.clearTimeout, now: performance.now };
+    let now = 0;
+    const result = [];
+    clearAutosaveTimer();
+    try {
+      window.setTimeout = (_run, ms) => result.push(ms);
+      window.clearTimeout = () => {};
+      performance.now = () => now;
+      for (const [at, kind] of steps) {
+        now = at;
+        if (kind === "structure") scheduleStructuralSaveAllFields();
+        else scheduleSaveAllFields(kind === "typing" ? { isTrusted: true } : undefined);
+      }
+    } finally {
+      window.setTimeout = real.setTimeout;
+      window.clearTimeout = real.clearTimeout;
+      performance.now = real.now;
+      clearAutosaveTimer();
+    }
+    await saveAllFields();
+    return result;
+  }, steps);
+  try {
+    await gotoWorkspaceSheet(page, url);
+    await page.waitForFunction(() => !autosaveDirty);
+    assert.deepEqual(await waits([0, 900, 1800, 2700, 3600, 4400, 4900, 6000].map(at => [at])),
+      [1000, 1000, 1000, 1000, 1000, 600, 100, 0], "停手 1 秒存檔，連續修改不超過 5 秒");
+    assert.deepEqual(await waits([[7000], [7100, "structure"], [7200, "typing"]]), [1000, 0, 0], "換職業不等停手，後面的打字不能再延後");
+
+    await page.locator("#class-extra").fill("停手就存");
+    assert.notEqual(await stored("class-extra"), "停手就存", "剛輸入還沒存，等停手");
+    await page.waitForFunction(() => !autosaveDirty, null, { timeout: 4000 });
+    assert.equal(await stored("class-extra"), "停手就存", "沒有離開頁面也會寫進資料庫");
+
+    await page.evaluate(async () => {
+      applyStateObject({ class: "fighter", level: "5", race: "human", background: "soldier", hp: "40", "hp-display": "40" });
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("overview");
+      await saveAllFields();
+    });
+    assert.deepEqual(await waits([[8000], [8100, "typing"]]), [0, 0], "跑團操作不等停手");
+    assert.deepEqual(await waits([[9000, "typing"]]), [1000], "跑團時打字仍等停手");
+    await page.locator("#tabletop-life-amount").fill("7");
+    await page.waitForFunction(() => !autosaveDirty, null, { timeout: 4000 });
+    await page.getByRole("button", { name: "受傷", exact: true }).click();
+    await page.waitForFunction(() => !autosaveDirty, null, { timeout: 700 });
+    assert.equal(await stored("hp"), "33", "受傷後馬上寫進資料庫");
+    console.log("Autosave timing: one second after typing, five seconds at most, immediate for play operations and class changes, committed without leaving the page.");
+  } finally { await page.close(); }
+}
+
+// 離開頁面時資料庫來不及寫完：下次開啟要補回，過時的備份不能蓋掉較新的資料。
+async function verifyExitCopy(browser, url) {
+  const { context, page, newTab } = await newUiContext(browser);
+  const KEY = "dnd.characterExitCopy.v1:";
+  const rename = name => page.locator("#class-extra").fill(name);
+  const reopen = () => gotoWorkspaceSheet(page, currentTestUrl(page));
+  const current = () => page.evaluate(async key => {
+    const { id } = WorkspaceCharacters.getActive();
+    const record = await WorkspaceCharacters.get(id);
+    return { shown: document.getElementById("class-extra").value, saved: record.state["class-extra"], copy: localStorage.getItem(key + id) !== null };
+  }, KEY);
+  // 先存完，否則離開時的正常備份會蓋掉這份。
+  const plantCopy = change => page.evaluate(async ({ key, change }) => {
+    await flushPendingAutosave();
+    const { id, revision, state, settings } = WorkspaceCharacters.getActive();
+    const copy = { id, updatedAt: Date.now(), revision: "exit-copy-test", bases: change.bases || [revision], settings, state: { ...state, ...change.state } };
+    localStorage.setItem(key + id, JSON.stringify(copy));
+  }, { key: KEY, change });
+  try {
+    await gotoWorkspaceSheet(page, url);
+    await rename("第一次存檔");
+    assert.equal(await page.evaluate(() => flushPendingAutosave()), true);
+
+    // 關閉頁面時資料庫寫入被切斷，只有備份留下。
+    await page.evaluate(() => { IDBObjectStore.prototype.put = () => { throw new DOMException("cut off", "AbortError"); }; });
+    await rename("離開前的修改");
+    await reopen();
+    assert.deepEqual(await current(), { shown: "離開前的修改", saved: "離開前的修改", copy: false }, "下次開啟補回離開前的修改，用完就清掉");
+
+    // 補回時寫不進資料庫，仍要能開卡，備份留到下次。
+    await plantCopy({ state: { "class-extra": "空間滿了" } });
+    const blocked = await newTab();
+    await blocked.addInitScript(() => {
+      const put = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (value, ...rest) {
+        if (value?.revision === "exit-copy-test") throw new DOMException("full", "QuotaExceededError");
+        return put.call(this, value, ...rest);
+      };
+    });
+    await gotoWorkspaceSheet(blocked, currentTestUrl(page));
+    assert.equal(await blocked.locator("#class-extra").inputValue(), "離開前的修改");
+    assert.equal((await current()).copy, true, "補不回來就留著備份");
+    await blocked.close();
+    await page.evaluate(key => localStorage.removeItem(key + WorkspaceCharacters.getActive().id), KEY);
+    await reopen();
+
+    await rename("正常離開");
+    await reopen();
+    assert.deepEqual(await current(), { shown: "正常離開", saved: "正常離開", copy: false }, "正常離開也不留下備份");
+
+    await plantCopy({ bases: ["older-revision"], state: { "class-extra": "過時的備份" } });
+    await reopen();
+    assert.deepEqual(await current(), { shown: "正常離開", saved: "正常離開", copy: false }, "資料庫已有更新的版本，過時的備份直接丟掉");
+
+    const newer = await page.evaluate(() => ({ __saveVersion: CHARACTER_STATE_VERSION + 1, "class-extra": "較新版本" }));
+    await plantCopy({ state: newer });
+    await reopen();
+    assert.deepEqual(await current(), { shown: "正常離開", saved: "正常離開", copy: true }, "較新版本的備份不套用也不刪除");
+
+    // 分享頁不讀也不寫觀看者的備份，連結無效也一樣。
+    await plantCopy({ state: { "class-extra": "分享頁不能動" } });
+    const before = await page.evaluate(() => Object.entries(localStorage).sort());
+    const share = await newTab();
+    await share.goto(url + "#s=broken");
+    await share.waitForFunction(() => window.SHARE_MODE === true);
+    await share.close();
+    assert.deepEqual(await page.evaluate(() => Object.entries(localStorage).sort()), before, "分享頁不碰備份");
+    assert.equal((await current()).saved, "正常離開");
+    await page.evaluate(key => localStorage.removeItem(key + WorkspaceCharacters.getActive().id), KEY);
+
+    // 另一個分頁搶先補回同一份備份，不算衝突。
+    await rename("兩個分頁");
+    assert.equal(await page.evaluate(key => {
+      const original = IDBDatabase.prototype.transaction;
+      IDBDatabase.prototype.transaction = function (stores, mode) {
+        if (mode === "readwrite") {
+          IDBDatabase.prototype.transaction = original;
+          const { bases, ...record } = JSON.parse(localStorage.getItem(key + WorkspaceCharacters.getActive().id));
+          original.call(this, ["characters"], "readwrite").objectStore("characters").put(record);
+        }
+        return original.apply(this, arguments);
+      };
+      return flushPendingAutosave({ leaving: true });
+    }, KEY), true);
+    assert.deepEqual(await current(), { shown: "兩個分頁", saved: "兩個分頁", copy: false });
+    assert.equal(await page.evaluate(() => autosaveRestoreBlocked), false);
+
+    await plantCopy({});
+    assert.equal(await page.evaluate(async key => {
+      const { id } = WorkspaceCharacters.getActive();
+      cancelPendingAutosaveForClear();
+      await WorkspaceCharacters.removeActive(0);
+      return localStorage.getItem(key + id);
+    }, KEY), null, "刪除角色時一併刪除備份");
+    console.log("Exit copy: interrupted writes restored, normal exits, outdated and newer copies, share isolation, two tabs and deletion passed.");
+  } finally { await context.close(); }
+}
+
 async function verifyTabLock(browser, url) {
   for (const disableLocks of [false, true]) {
     const context = await browser.newContext({ reducedMotion: "reduce" });
@@ -20904,6 +21060,7 @@ function listChecks(sections) {
     verifySaveFormat, verifyMulticlassProficienciesAndHp, verifyClassOptionMemory, verifyBackgroundSkillAutoTick,
     verifyAutoCalculatedChecks, verifyShareReadonlyMode
   );
+  if (all || sections.has("--data-only") || sections.has("--character-safety-only")) add(verifyAutosaveTiming, verifyExitCopy);
   if (sections.has("--character-safety-only")) add(verifyCharacterDataSafety);
   if (sections.has("--fixed-bonuses-only")) add(verifyUserFixedBonusEditor);
   if (all || sections.has("--data-only") || sections.has("--user-items-only")) add(verifyCustomItemCasting);

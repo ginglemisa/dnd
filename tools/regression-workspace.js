@@ -90,4 +90,15 @@ async function closeDiceRoller(page) {
   await page.locator("#dice-roller-close").click();
 }
 
-module.exports = { targetPicker, gotoWorkspaceSheet, disableClassPrompts, reloadAsOwner, swipeToastsAway, clickTabletopUndo, closeDiceRoller };
+// 角色正在用的房規作品，移除前會列出受影響的角色請玩家確認。沒按確認，移除就一直不會完成。
+// 網站依已存檔的角色判斷，所以先存檔，確認視窗才不會因自動存檔的快慢時有時無。
+async function removeUsedWork(page, remove, value) {
+  if (!await page.evaluate(() => saveAllFields())) throw new Error("移除作品前無法存檔");
+  const [removed] = await Promise.all([
+    page.evaluate(remove, value),
+    page.getByRole("button", { name: "移除作品", exact: true }).click()
+  ]);
+  if (!removed.ok) throw new Error(`無法移除作品：${JSON.stringify(removed)}`);
+}
+
+module.exports = { targetPicker, gotoWorkspaceSheet, disableClassPrompts, reloadAsOwner, swipeToastsAway, clickTabletopUndo, closeDiceRoller, removeUsedWork };

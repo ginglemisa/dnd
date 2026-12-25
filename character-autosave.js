@@ -1,7 +1,9 @@
-const INPUT_AUTOSAVE_DEBOUNCE_MS = 10000;
-const STRUCTURE_AUTOSAVE_DEBOUNCE_MS = 3000;
-let saveAllFieldsDebounceTimer = null;
-let structureSaveDebounceTimer = null;
+// 打字等一般輸入停手 1 秒就存。連續修改時最長 5 秒必存一次，否則計時一直重來，會整段沒存。
+// 跑團操作、換職業與增減專長一次就完成，不等停手。離開頁面時另留備份（workspace-characters.js），但當機或沒電時來不及留。
+const AUTOSAVE_IDLE_MS = 1000;
+const AUTOSAVE_MAX_WAIT_MS = 5000;
+let autosaveTimer = null;
+let autosaveDeadline = 0;
 let autosaveDirty = false;
 let autosaveSuspended = false;
 let autosaveClearing = false;
@@ -115,17 +117,14 @@ function writeProtectedAutosave(json) {
   return false;
 }
 
-function saveAllFields({ preserveProtection = false } = {}) {
+function saveAllFields({ preserveProtection = false, leaving = false } = {}) {
   // 成品操作與快速創角的中間狀態不得存檔，由外層一次提交。
   if (characterTransactionActive) return true;
   const workspace = window.WorkspaceCharacters;
   const useWorkspace = workspace?.ready();
   if (SHARE_MODE || autosaveRestoreBlocked || window.SpellManagement?.canPersistCurrentState?.() === false
     || (useWorkspace ? !workspace.getActive() : warnNewerAutosave() || warnOrphanAutosaveMarker())) return false;
-  window.clearTimeout(saveAllFieldsDebounceTimer);
-  saveAllFieldsDebounceTimer = null;
-  window.clearTimeout(structureSaveDebounceTimer);
-  structureSaveDebounceTimer = null;
+  clearAutosaveTimer();
   const data = collectStateObject();
   let json;
   try {
@@ -138,7 +137,7 @@ function saveAllFields({ preserveProtection = false } = {}) {
   }
   if (useWorkspace) {
     const generation = workspaceAutosaveGeneration;
-    return workspace.save(data).then(() => {
+    return workspace.save(data, { leaving: leaving && autosaveDirty }).then(() => {
       if (generation === workspaceAutosaveGeneration) autosaveDirty = false;
       setAutosaveFailure("");
       return true;
@@ -199,8 +198,7 @@ async function runCharacterTransaction(apply, { allowShare = false, replaceChara
   const before = JSON.stringify(checkpoint);
   const previousSuspended = autosaveSuspended;
   const previousDirty = autosaveDirty;
-  const pendingInputSave = saveAllFieldsDebounceTimer !== null;
-  const pendingStructureSave = structureSaveDebounceTimer !== null;
+  const pendingSave = autosaveTimer !== null;
   const restoreInventory = window.Inventory?.captureCraftedCheckpoint();
   const restoreWorkspaceSettings = window.WorkspaceCharacters?.captureSettings();
   const stagedWrites = new Map(pausedWrites);
@@ -255,45 +253,48 @@ async function runCharacterTransaction(apply, { allowShare = false, replaceChara
   } finally {
     characterTransactionActive = false;
     autosaveSuspended = previousSuspended;
-    if (rolledBack && previousDirty) {
-      if (pendingInputSave && saveAllFieldsDebounceTimer === null) scheduleSaveAllFields();
-      if (pendingStructureSave && structureSaveDebounceTimer === null) scheduleStructuralSaveAllFields();
-    }
+    if (rolledBack && previousDirty && pendingSave && autosaveTimer === null) scheduleSaveAllFields();
   }
 }
 
-function scheduleSaveAllFields() {
+function clearAutosaveTimer() {
+  window.clearTimeout(autosaveTimer);
+  autosaveTimer = null;
+}
+
+function queueAutosave(wait) {
   if (characterTransactionActive || autosaveSuspended || SHARE_MODE || (window.WorkspaceCharacters?.ready() && !window.WorkspaceCharacters.getActive())) return;
   workspaceAutosaveGeneration++;
   autosaveDirty = true;
-  window.clearTimeout(saveAllFieldsDebounceTimer);
-  saveAllFieldsDebounceTimer = window.setTimeout(() => {
-    saveAllFieldsDebounceTimer = null;
-    if (autosaveDirty) {
-      saveAllFields();
-    }
-  }, INPUT_AUTOSAVE_DEBOUNCE_MS);
+  const now = performance.now();
+  if (autosaveTimer === null) autosaveDeadline = now + AUTOSAVE_MAX_WAIT_MS;
+  // 不等停手的存檔排定後，接著的一般修改不能再把它往後延。
+  if (!wait) autosaveDeadline = now;
+  window.clearTimeout(autosaveTimer);
+  autosaveTimer = window.setTimeout(() => {
+    autosaveTimer = null;
+    if (autosaveDirty) saveAllFields();
+  }, Math.max(0, Math.min(wait, autosaveDeadline - now)));
 }
 
+// 直接當事件處理常式時，isTrusted 表示玩家正在欄位裡打字或選擇。
+// 跑團模式的其他修改都來自按鈕操作（受傷、資源、法術位、物品），等這次操作的程式跑完就存，不存到改一半的狀態。
+function scheduleSaveAllFields(event) {
+  const editing = event?.isTrusted === true;
+  queueAutosave(!editing && window.TabletopMode?.getMode?.() === "tabletop" ? 0 : AUTOSAVE_IDLE_MS);
+}
+
+// 換職業、增減專長等會重建表單的操作。
 function scheduleStructuralSaveAllFields() {
-  if (characterTransactionActive || autosaveSuspended || SHARE_MODE || (window.WorkspaceCharacters?.ready() && !window.WorkspaceCharacters.getActive())) return;
-  workspaceAutosaveGeneration++;
-  autosaveDirty = true;
-  window.clearTimeout(structureSaveDebounceTimer);
-  structureSaveDebounceTimer = window.setTimeout(() => {
-    structureSaveDebounceTimer = null;
-    if (autosaveDirty) {
-      saveAllFields();
-    }
-  }, STRUCTURE_AUTOSAVE_DEBOUNCE_MS);
+  queueAutosave(0);
 }
 
-function flushPendingAutosave() {
+function flushPendingAutosave({ leaving = false } = {}) {
   if (characterTransactionActive) return false;
   if (window.WorkspaceCharacters?.ready()) {
     if (SHARE_MODE || !window.WorkspaceCharacters.getActive()) return true;
     if (autosaveSuspended || autosaveClearing || autosaveRestoreBlocked) return false;
-    return saveAllFields();
+    return saveAllFields({ leaving });
   }
   if (autosaveClearing || !autosaveDirty) return false;
   saveAllFields();
@@ -303,10 +304,7 @@ function flushPendingAutosave() {
 function cancelPendingAutosaveForClear() {
   autosaveClearing = true;
   autosaveDirty = false;
-  window.clearTimeout(saveAllFieldsDebounceTimer);
-  saveAllFieldsDebounceTimer = null;
-  window.clearTimeout(structureSaveDebounceTimer);
-  structureSaveDebounceTimer = null;
+  clearAutosaveTimer();
 }
 
 function setupAutoSave(root = document) {
@@ -325,13 +323,13 @@ function setupAutoSave(root = document) {
 function setupVisibilityAutoSave() {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") {
-      flushPendingAutosave();
+      flushPendingAutosave({ leaving: true });
     }
   });
 }
 
 function setupClosePageAutoSave() {
   window.addEventListener("pagehide", () => {
-    flushPendingAutosave();
+    flushPendingAutosave({ leaving: true });
   });
 }

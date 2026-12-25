@@ -375,6 +375,8 @@
     setup();
     let role;
     try {
+      // 空間滿等原因補不回來時照常開卡，備份留著。
+      await cards.restoreExitCopies().catch(error => console.warn("無法補回離開頁面前的備份：", error));
       await cards.initialize(() => prepareLegacy({ acceptedAutosave }));
       const id = cards.getRoute();
       role = id ? await cards.get(id) : null;

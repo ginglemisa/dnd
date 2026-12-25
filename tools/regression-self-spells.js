@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const { openCleric } = require("./regression-cleric");
-const { reloadAsOwner, targetPicker } = require("./regression-workspace");
+const { reloadAsOwner, targetPicker, removeUsedWork } = require("./regression-workspace");
 
 const SPELLS = ["shield-of-faith", "bless", "aid", "death-ward"];
 const prepared = (spellClass, ...ids) => ({ __spellManagement: { version: 2, manual: false,
@@ -672,7 +672,7 @@ async function verifyCustomSpell(context) {
   assert.match(await dialog.innerText(), /沒有可用的法術位，也沒有其他施法方式。/u);
   assert.doesNotMatch(await dialog.innerText(), /消耗|祝福術會結束/u);
   await button("取消").click();
-  await page.evaluate(id => UserContent.removeSpell(id), id);
+  await removeUsedWork(page, id => UserContent.removeSpell(id), id);
 }
 
 // 治療自己後列出 HP 前後的數字。
@@ -886,29 +886,26 @@ async function verifyStateCards(context) {
     if (!result.ok) throw new Error("測試房規無法儲存");
     return library;
   });
-  try {
-    await prepare(5, { class: "barbarian", subclass: "", activeStates: [{ id: "barbarian-rage" }, { id: "ws:user-feat-mistgood" },
-      { id: "ws:user-feat-mistbadd" }, { id: "ws:user-feat-mistgone" }] });
-    await showOverview();
-    const card = id => page.locator(`#tabletop-state-overview [data-tabletop-state="${id}"]`);
-    const look = id => card(id).evaluate(node => [[...node.classList].find(name => name.startsWith("tabletop-effect-card--"))?.split("--")[1],
-      node.querySelector(".tabletop-effect-card__tag").textContent, node.querySelector(".tabletop-effect-card__end").textContent]);
-    await card("barbarian-rage").waitFor();
-    assert.deepEqual(await look("barbarian-rage"), ["benefit", "生效中", "結束狂暴"]);
-    assert.deepEqual(await look("ws:user-feat-mistgood"), ["benefit", "生效中", "關閉「護身霧氣」"]);
-    assert.deepEqual(await look("ws:user-feat-mistbadd"), ["warning", "生效中", "關閉「沼氣」"]);
-    assert.deepEqual(await look("ws:user-feat-mistgone"), ["warning", "已暫停", "結束找不到自訂效果"]);
-    const toggle = page.locator('#tabletop-state-overview [data-state-disclosure="barbarian-rage"]');
-    await toggle.click();
-    await card("barbarian-rage").waitFor({ state: "detached" });
-    assert.equal(await toggle.textContent(), "狂暴生效中");
-    await toggle.click();
-    await card("barbarian-rage").getByRole("button", { name: "結束狂暴", exact: true }).click();
-    await card("barbarian-rage").getByRole("button", { name: "進入狂暴", exact: true }).waitFor();
-    assert.equal(await card("barbarian-rage").locator(".tabletop-effect-card__tag, .tabletop-effect-card__end").count(), 0);
-  } finally {
-    await page.evaluate(library => UserContent.replaceLibrary(library), previous);
-  }
+  await prepare(5, { class: "barbarian", subclass: "", activeStates: [{ id: "barbarian-rage" }, { id: "ws:user-feat-mistgood" },
+    { id: "ws:user-feat-mistbadd" }, { id: "ws:user-feat-mistgone" }] });
+  await showOverview();
+  const card = id => page.locator(`#tabletop-state-overview [data-tabletop-state="${id}"]`);
+  const look = id => card(id).evaluate(node => [[...node.classList].find(name => name.startsWith("tabletop-effect-card--"))?.split("--")[1],
+    node.querySelector(".tabletop-effect-card__tag").textContent, node.querySelector(".tabletop-effect-card__end").textContent]);
+  await card("barbarian-rage").waitFor();
+  assert.deepEqual(await look("barbarian-rage"), ["benefit", "生效中", "結束狂暴"]);
+  assert.deepEqual(await look("ws:user-feat-mistgood"), ["benefit", "生效中", "關閉「護身霧氣」"]);
+  assert.deepEqual(await look("ws:user-feat-mistbadd"), ["warning", "生效中", "關閉「沼氣」"]);
+  assert.deepEqual(await look("ws:user-feat-mistgone"), ["warning", "已暫停", "結束找不到自訂效果"]);
+  const toggle = page.locator('#tabletop-state-overview [data-state-disclosure="barbarian-rage"]');
+  await toggle.click();
+  await card("barbarian-rage").waitFor({ state: "detached" });
+  assert.equal(await toggle.textContent(), "狂暴生效中");
+  await toggle.click();
+  await card("barbarian-rage").getByRole("button", { name: "結束狂暴", exact: true }).click();
+  await card("barbarian-rage").getByRole("button", { name: "進入狂暴", exact: true }).waitFor();
+  assert.equal(await card("barbarian-rage").locator(".tabletop-effect-card__tag, .tabletop-effect-card__end").count(), 0);
+  await removeUsedWork(page, library => UserContent.replaceLibrary(library), previous);
 }
 
 const cases = { verifyConcentrationSaves, verifyEffectCards, verifyStateCards, verifyTargets, verifyShieldOfFaith, verifyBless, verifySeekingSpell, verifyAid, verifyDeathWard, verifyLifecycle, verifyOtherSources,
