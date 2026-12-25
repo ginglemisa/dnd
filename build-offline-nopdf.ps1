@@ -301,9 +301,15 @@ foreach ($match in $scriptTags) {
     }
     $scriptContent = $scriptContent.Replace('const SHARE_OFFLINE_BUILD = false;', 'const SHARE_OFFLINE_BUILD = true;')
 
+    foreach ($copyText in @(
+      'window.AppDialog.notify("連結已複製。", { tone: "success" });',
+      '瀏覽器未允許自動複製，已選取連結，請手動複製。'
+    )) {
+      if (-not $scriptContent.Contains($copyText)) { throw "build-offline-nopdf.ps1: missing share copy to replace; check share-dialog.js: $copyText" }
+    }
     # Match the offline feature set while keeping the website source copy intact.
     $scriptContent = $scriptContent.Replace(
-      'window.AppDialog.notify("連結已複製。", { tone: "success", duration: 2500 });',
+      'window.AppDialog.notify("連結已複製。", { tone: "success" });',
       'window.AppDialog.notify("連結已複製，接收者需連網開啟 twd20.com；完全離線交換請使用 JSON。", { tone: "success" });'
     ).Replace(
       '瀏覽器未允許自動複製，已選取連結，請手動複製。',
