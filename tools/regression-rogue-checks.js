@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { gotoWorkspaceSheet, disableClassPrompts } = require("./regression-workspace");
+const { gotoWorkspaceSheet, disableClassPrompts, clickTabletopUndo } = require("./regression-workspace");
 
 async function verifyRogueChecks(browser, url) {
   const page = await browser.newPage({ viewport: { width: 320, height: 800 }, reducedMotion: "reduce" });
@@ -153,7 +153,7 @@ async function verifyRogueChecks(browser, url) {
     await death.click();
     await button("改為 20，恢復 1 HP").click();
     assert.deepEqual(await life(), [1, 0, 1], "死亡豁免記入第三次失敗前，先決定是否改為 20");
-    await page.locator("#tabletop-undo").click();
+    await clickTabletopUndo(page);
     assert.deepEqual(await life(), [0, 2, 0], "復原一併還原 HP、死亡豁免與次數");
     assert.deepEqual(errors, []);
   } finally {

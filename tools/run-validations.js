@@ -1,5 +1,6 @@
 // npm test 的回歸階段。跑完選定的腳本再彙報結果，任一失敗即回傳結束碼 1。
 // 用法：npm test，或 npm test -- validate-ui.js validate-spellbook.js 只跑指定腳本。
+// npm run test:core 只跑核心檢查，後面可加腳本名稱，例如 npm run test:core -- validate-user-classes.js。
 // 沒有私人 repo（例如 fork）時加 --no-private-assets，只略過需要直式角色卡檔案的檢查（見 tools/copy-private-assets.js）。
 "use strict";
 const { spawnSync } = require("child_process");
@@ -29,15 +30,36 @@ const SCRIPTS = [
   "validate-layout.js"
 ];
 
+// 一批改完時的核心檢查：施法、存檔、匯入、分享、攻擊結算與版面，約 3 分鐘。不能取代推送前的完整回歸。
+const CORE_FLAG = "--core";
+const CORE = [
+  ["validate-tabletop-spellcasting.js"],
+  ["validate-ui.js", "--only", [
+    "verifySaveFormat", "verifyMulticlassSaveFormat", "verifyJsonImportTransaction", "verifyCharacterDataSafety",
+    "verifyTabLock", "verifyShareReadonlyMode"
+  ].join(",")],
+  ["validate-action-metadata.js", "--only", [
+    "verifyFeatContent", "verifyUserDiceTemplates", "verifyUserGrantShapes", "verifyActionCoverage",
+    "verifyUiAndPersistence", "verifySharedActionResolution"
+  ].join(",")],
+  ["validate-layout.js"]
+];
+
 const privateAssets = require("./copy-private-assets");
 const args = process.argv.slice(2);
 const noPrivateAssets = args.includes(privateAssets.SKIP_FLAG);
-const selected = args.filter(arg => arg !== privateAssets.SKIP_FLAG);
+const core = args.includes(CORE_FLAG);
+const selected = args.filter(arg => arg !== privateAssets.SKIP_FLAG && arg !== CORE_FLAG);
 const unknown = selected.filter(name => !SCRIPTS.includes(name));
 if (unknown.length) {
   console.error(`不認得的腳本：${unknown.join("、")}`);
   process.exit(1);
 }
+// 指定的腳本完整執行，核心檢查裡的同一支不再另跑。
+const runs = [
+  ...(core ? CORE.filter(([script]) => !selected.includes(script)) : []),
+  ...(selected.length || core ? selected : SCRIPTS).map(script => [script])
+];
 try {
   const copied = privateAssets.copyPrivateAssets();
   if (copied.length) console.log(`已從私人 repo 補上：${copied.join("、")}`);
@@ -64,11 +86,11 @@ const local = require("node:fs").readFileSync(path.join(ROOT, PRIVATE_OUTPUT_NAM
 const results = [];
 try {
   if (local) require("./build").build({ quiet: true, publicOnly: true });
-  for (const script of selected.length ? selected : SCRIPTS) {
-    console.log(`\n▶ node ${script}`);
+  for (const [script, ...scriptArgs] of runs) {
+    console.log(`\n▶ node ${[script, ...scriptArgs].join(" ")}`);
     const started = Date.now();
-    const { status } = spawnSync(process.execPath, [script], { cwd: ROOT, stdio: "inherit", env });
-    results.push({ script, ok: status === 0, seconds: Math.round((Date.now() - started) / 1000) });
+    const { status } = spawnSync(process.execPath, [script, ...scriptArgs], { cwd: ROOT, stdio: "inherit", env });
+    results.push({ script: scriptArgs.length ? `${script} 核心檢查` : script, ok: status === 0, seconds: Math.round((Date.now() - started) / 1000) });
   }
 } finally {
   if (local) require("./build").build({ quiet: true });

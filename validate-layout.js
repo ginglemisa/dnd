@@ -26,7 +26,7 @@ const http = require("node:http");
 const path = require("node:path");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
-const { gotoWorkspaceSheet } = require("./tools/regression-workspace");
+const { gotoWorkspaceSheet, clickTabletopUndo } = require("./tools/regression-workspace");
 
 const REPORT_ONLY = process.argv.includes("--report");
 const WIDTHS = [375, 1280];
@@ -607,7 +607,7 @@ async function verifyTabletopVitals(page) {
   await glance.click();
   const popover = await page.locator("#tabletop-vitals").boundingBox();
   assert.ok(popover.y + popover.height <= 320, "橫放時浮窗底部仍在畫面內");
-  await page.locator("#tabletop-undo").click();
+  await clickTabletopUndo(page);
   assert.equal(await hp(), initial);
   await page.locator("#tabletop-tab-overview").click();
   await size(1280, 900);

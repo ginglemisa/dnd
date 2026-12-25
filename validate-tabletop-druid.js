@@ -7,7 +7,7 @@ const path = require("node:path");
 const http = require("node:http");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
-const { gotoWorkspaceSheet, reloadAsOwner, disableClassPrompts, targetPicker } = require("./tools/regression-workspace");
+const { gotoWorkspaceSheet, reloadAsOwner, disableClassPrompts, targetPicker, clickTabletopUndo } = require("./tools/regression-workspace");
 
 // 狀態卡的結束按鈕縮在右上角，可點範圍仍有 44px。
 async function checkEndButton(card, name) {
@@ -251,7 +251,7 @@ async function checkPolymorph(browser, baseUrl) {
     await applyHp(50, "受傷");
     await creature.waitFor({ state: "hidden" });
     assert.equal((await state()).activeStates, undefined);
-    await page.locator("#tabletop-undo").click();
+    await clickTabletopUndo(page);
     await card.waitFor();
     assert.equal((await state()).temporaryHp, 50);
     await page.evaluate(() => TabletopMode.setConcentrationSpellId("bless"));

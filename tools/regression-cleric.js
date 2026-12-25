@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { disableClassPrompts, gotoWorkspaceSheet, targetPicker } = require("./regression-workspace");
+const { disableClassPrompts, gotoWorkspaceSheet, targetPicker, clickTabletopUndo } = require("./regression-workspace");
 
 const CHANNEL = "cleric-channel-divinity";
 const prepared = (...ids) => ({ __spellManagement: { version: 2, manual: false,
@@ -70,7 +70,7 @@ async function openCleric(browser, url, width) {
     },
     undo: async () => {
       await page.evaluate(() => TabletopMode.setPanel("overview"));
-      await page.locator("#tabletop-undo").click();
+      await clickTabletopUndo(page);
     },
     lines: () => dialog.locator("li").allTextContents(),
     closeRoll: () => page.locator("#dice-roller-close").click(),

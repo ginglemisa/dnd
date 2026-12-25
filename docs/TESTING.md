@@ -18,11 +18,28 @@
 
 從專案根目錄執行，Node 版本依 [site.yml](../.github/workflows/site.yml)。需要執行專案腳本的新環境用 `npm ci` 安裝依賴。瀏覽器按案例安裝，例如 `npx --no-install playwright install chromium`。
 
-`npm test` 依 [package.json](../package.json) 先建置、檢查型別與設計、測試壓縮工具，再執行回歸。指定腳本只縮小最後一步。
+`npm test` 依 [package.json](../package.json) 先建置、檢查型別與設計、建立並驗證離線單檔、測試壓縮工具，再執行回歸。離線單檔需要 PowerShell 7（`pwsh`）。離線版會替換網站的部分文字與程式，改到分享、PDF 或安裝入口時，可單跑 `npm run build:offline`。指定腳本只縮小最後一步。
 
 ```sh
 npm test -- validate-spellbook.js validate-workspace.js
 ```
+
+依進度選擇範圍，一次只跑一組：
+
+| 時機 | 執行內容 |
+| --- | --- |
+| 開發中 | 只跑受影響的區段或檢查，見下方 `--only` 與[各區段開關](#容易漏掉的案例)。 |
+| 一批改完 | `npm run test:core`，再加受影響的腳本，例如 `npm run test:core -- validate-user-classes.js`。 |
+| 推送前 | 完整的適用回歸。核心檢查不能取代。 |
+
+`validate-ui.js` 與 `validate-action-metadata.js` 逐段執行，某段失敗仍會跑完其他段，最後列出失敗項目與重跑指令。單段超過 5 分鐘算失敗，多半是頁面跳出沒人按的視窗。連續失敗 5 段視為整站異常，會提前停止並註明剩下幾段沒跑。`--list` 列出檢查名稱，`--only` 只跑指定的檢查。
+
+```sh
+node validate-ui.js --list
+node validate-ui.js --only verifySaveFormat,verifyTabLock
+```
+
+新增檢查時自己開頁面、自己關閉，不依賴前一段留下的狀態，並加入該腳本的 `listChecks()`。逐段執行由[共用工具](../tools/regression-checks.js)負責。提示訊息可能壓住按鈕，用[工作區工具](../tools/regression-workspace.js)的 `clickTabletopUndo`、`closeDiceRoller` 先滑掉再按，不要等它自己消失。
 
 子腳本參數不經 runner 轉送。先 `npm run build` 再直接執行，例如裝好 WebKit 後用 `node validate-workspace.js --webkit`。
 

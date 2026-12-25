@@ -55,4 +55,39 @@ function targetPicker(scope, question) {
   };
 }
 
-module.exports = { targetPicker, gotoWorkspaceSheet, disableClassPrompts, reloadAsOwner };
+// 提示訊息停留 5–10 秒，可能壓住底下的按鈕。照玩家的做法往旁邊滑掉，不必等它消失。
+// 不套用到所有點擊，免得訊息真的擋住操作時測試也沒發現。passive 的訊息不擋點擊，略過。
+async function swipeToastsAway(page) {
+  const toasts = page.locator("#app-toast > .app-toast:not([data-passive]):not([data-dismissing])");
+  for (let left = await toasts.count(); left > 0; left--) {
+    const toast = await toasts.last().elementHandle({ timeout: 1000 }).catch(() => null);
+    if (!toast) return;
+    try {
+      // 切換分頁時訊息會跟著戰況列移動。hover 會等它停穩並確認沒被別的東西蓋住。
+      await toast.hover({ timeout: 2000 });
+      const box = await toast.boundingBox();
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      await page.mouse.down();
+      await page.mouse.move(x + box.width * 0.4, y, { steps: 4 });
+      await page.mouse.up();
+      await page.waitForFunction(node => !node.isConnected, toast, { timeout: 2000 });
+    } catch (error) {
+      // 滑到一半剛好自己消失不算失敗，還留在畫面上才是滑不掉。
+      await page.mouse.up();
+      if (await toast.evaluate(node => node.isConnected)) throw error;
+    }
+  }
+}
+
+async function clickTabletopUndo(page) {
+  await swipeToastsAway(page);
+  await page.locator("#tabletop-undo").click();
+}
+
+async function closeDiceRoller(page) {
+  await swipeToastsAway(page);
+  await page.locator("#dice-roller-close").click();
+}
+
+module.exports = { targetPicker, gotoWorkspaceSheet, disableClassPrompts, reloadAsOwner, swipeToastsAway, clickTabletopUndo, closeDiceRoller };

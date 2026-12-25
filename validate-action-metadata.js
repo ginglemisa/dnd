@@ -11,8 +11,9 @@ const { loadUserContent } = require("./tools/user-content-scripts");
 const http = require("node:http");
 const { chromium, webkit } = require("playwright");
 require("./tools/regression-legal-notice");
+const { parseCheckArgs, selectChecks, runChecks } = require("./tools/regression-checks");
 const { importQuickBuild, seedQuickBuild } = require("./tools/regression-quick-build");
-const { reloadAsOwner, gotoWorkspaceSheet, disableClassPrompts, targetPicker } = require("./tools/regression-workspace");
+const { reloadAsOwner, gotoWorkspaceSheet, disableClassPrompts, targetPicker, clickTabletopUndo, closeDiceRoller } = require("./tools/regression-workspace");
 
 // Captured from parser-assisted output at 76a4172, before disconnecting it.
 // Each class row is [mode, minimum level, label, persisted option key].
@@ -1598,7 +1599,7 @@ async function verifyLayOnHands(browser, url) {
     TabletopMode.getLifeStatus().currentHp, TabletopMode.collectState().activeConditions.sort()]);
   const undo = async () => {
     await page.evaluate(() => TabletopMode.setPanel("overview"));
-    await page.locator("#tabletop-undo").click();
+    await clickTabletopUndo(page);
     await page.evaluate(() => TabletopMode.setPanel("actions"));
   };
   try {
@@ -1779,7 +1780,7 @@ async function verifyClericChannelDivinity(browser, url) {
     await decide("完成");
     assert.equal(await page.evaluate(() => TabletopMode.getBuiltInResourceSpent("paladin-channel-divinity")), 0);
     await page.evaluate(() => TabletopMode.setPanel("overview"));
-    await page.locator("#tabletop-undo").click();
+    await clickTabletopUndo(page);
     assert.deepEqual(await state(), [1, 5], "復原時 HP 與使用次數一起回復");
     await prepare({ level: "3", hp: "16" });
     await choose("aoatsu");
@@ -3380,7 +3381,7 @@ async function verifySacredWeapon(browser, url) {
       return [hit.ok, TabletopMode.isStateActive("paladin-sacred-weapon")];
     });
     assert.deepEqual(await drop(), [true, false], "昏迷時掉落受祝聖的武器，效果結束");
-    await page.locator("#tabletop-undo").click();
+    await clickTabletopUndo(page);
     await page.evaluate(() => TabletopMode.pickUpDroppedHands());
     assert.deepEqual(await stats(), [2, 4, 0], "撤銷傷害後撿回正確武器，無須再花次數");
     assert.deepEqual(await drop(), [true, false]);
@@ -10748,7 +10749,7 @@ async function verifyRageStateLifecycle(browser, url) {
     assert.match(await card.innerText(), /傷害 \+2/);
     assert.equal(await page.evaluate(() => TabletopMode.applyLifeOperation("damage", 12).then(result => result.ok)), true);
     assert.equal(await active(), false, "unconsciousness ends rage");
-    await page.locator("#tabletop-undo").click();
+    await clickTabletopUndo(page);
     assert.equal(await active(), true, "HP undo restores the original rage without changing its cost");
     assert.equal(await page.evaluate(() => TabletopMode.getBuiltInResourceSpent("barbarian-rage")), 1);
     assert.deepEqual(await page.evaluate(async () => {
@@ -10842,14 +10843,14 @@ async function verifyRageStateLifecycle(browser, url) {
     await page.setViewportSize({ width: 320, height: 800 });
     await checkRelentless(12, 10, "不使用豁免，HP 歸零");
     assert.deepEqual(await rageStatus(), [0, 0, false], "declining the save takes damage without increasing the DC");
-    await page.locator("#tabletop-undo").click();
+    await clickTabletopUndo(page);
     assert.deepEqual(await rageStatus(), [12, 0, true]);
     await page.setViewportSize({ width: 1280, height: 800 });
     await checkRelentless(12, 10, "確認成功（HP 改為 22）");
     assert.deepEqual(await rageStatus(), [22, 1, true]);
     await checkRelentless(22, 15, "確認失敗（HP 歸零）");
     assert.deepEqual(await rageStatus(), [0, 2, false]);
-    await page.locator("#tabletop-undo").click();
+    await clickTabletopUndo(page);
     assert.deepEqual(await rageStatus(), [22, 1, true]);
     await checkRelentless(22, 15, "確認失敗（HP 歸零）");
     await page.evaluate(async () => {
@@ -10890,7 +10891,7 @@ async function verifyRageStateLifecycle(browser, url) {
     await setup(11, { activeStates: [{ id: "barbarian-rage" }], builtInResourceUsage: { "barbarian-relentless-rage": 6 } });
     await checkRelentless(12, 40, "確認成功（HP 改為 22）");
     assert.deepEqual(await rageStatus(), [22, 7, true]);
-    await page.locator("#tabletop-undo").click();
+    await clickTabletopUndo(page);
     assert.deepEqual(await rageStatus(), [12, 6, true]);
     await checkRelentless(12, 40, "確認成功（HP 改為 22）");
     const saved = await page.evaluate(() => collectStateObject());
@@ -11022,7 +11023,7 @@ async function verifyStateBenefits(page) {
   const spent = { id: state, used: { [feature]: 1 } };
   assert.deepEqual(await status(), [spent, 3, 1]);
   await page.locator("#tabletop-tab-overview").click();
-  await page.locator("#tabletop-undo").click();
+  await clickTabletopUndo(page);
   assert.deepEqual(await status(), [spent, 4, 1], "HP undo preserves a later use");
   await page.evaluate(state => TabletopMode.endState(state), state);
   assert.deepEqual(await status(), [null, 4, 1]);
@@ -11206,7 +11207,7 @@ async function verifyClassOptionLimits(page) {
   assert.ok(await use.isEnabled(), "失能仍可為既有檢定加骰");
   await use.click();
   await page.locator(".app-dialog__surface:visible").getByRole("button", { name: "使用能力", exact: true }).click();
-  await page.locator("#dice-roller-close").click();
+  await closeDiceRoller(page);
   assert.equal(await page.evaluate(() => TabletopMode.getBuiltInResourceSpent("fighter-second-wind")), 1);
 }
 
@@ -11297,7 +11298,7 @@ async function verifyLinkedStateCosts(page) {
     TabletopMode.isStateActive(linked)], keys);
   assert.deepEqual(await status(), [5, 1, 2, true]);
   await page.evaluate(() => AppDialog.dismissToasts());
-  await page.locator("#tabletop-undo").click();
+  await clickTabletopUndo(page);
   assert.deepEqual(await status(), [8, 1, 1, true]);
   await page.evaluate(() => { TabletopMode.setPanel("actions"); TabletopActions.setMode("bonus"); DiceRoller.setEnabled(false); });
   const panel = page.locator("#tabletop-action-panel-bonus");
@@ -11331,7 +11332,7 @@ async function verifyLinkedStateCosts(page) {
   await saveDialog.getByRole("button", { name: "確認失敗（HP 歸零）", exact: true }).click();
   assert.equal((await damage).ok, true);
   assert.deepEqual(await status(), [0, 0, 1, false]);
-  await page.locator("#tabletop-undo").click();
+  await clickTabletopUndo(page);
   assert.deepEqual(await status(), [8, 0, 1, true]);
 
   const speed = await page.evaluate(() => [4, 5].map(level => {
@@ -11526,7 +11527,7 @@ async function verifyClassActionEffects(page) {
   await page.evaluate(() => DiceRoller.setEnabled(true));
   await panel.locator('[data-action-option-key="test-ray"]').click();
   await panel.locator('[data-action-resolution="test-ray"]').click();
-  await page.locator("#dice-roller-close").click();
+  await closeDiceRoller(page);
   const roll = await page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1"))[0]);
   assert.equal(roll.expression, "3d4+2");
   assert.match(roll.label, /散射光束.*光耀/);
@@ -11536,11 +11537,11 @@ async function verifyClassActionEffects(page) {
   };
   const latestRoll = () => page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1"))[0]);
   await triggerEffect("test-boost");
-  await page.locator("#dice-roller-close").click();
+  await closeDiceRoller(page);
   assert.match((await latestRoll()).label, /聚焦加速.*加值/);
   assert.equal((await latestRoll()).expression, "1d6");
   await triggerEffect("test-shield");
-  await page.locator("#dice-roller-close").click();
+  await closeDiceRoller(page);
   const shield = await latestRoll();
   assert.match(shield.label, /折射護盾.*臨時 HP/);
   assert.equal(shield.expression, "(1d6) × 2");
@@ -11641,23 +11642,103 @@ async function verifyClassActionEffects(page) {
   await choose("reflect");
   await spend.click();
   await confirm();
-  await page.locator("#dice-roller-close").click();
+  await closeDiceRoller(page);
   assert.equal((await latestRoll()).expression, "1d6+2");
   await choose("dampen");
   assert.ok(await spend.isDisabled());
   await reaction.getByRole("button", { name: /餘暉 1d4/ }).click();
   await page.getByLabel("屬性調整值", { exact: true }).selectOption("con");
   await confirm();
-  await page.locator("#dice-roller-close").click();
+  await closeDiceRoller(page);
   assert.equal((await latestRoll()).expression, "1d4+1");
   assert.equal(await used(), 2, "已用完次數時仍可選擇獨立骰式，不再扣費");
   assert.equal(await page.evaluate(() => TabletopResolution.normalize([{ effect: { kind: "reduction", formula: "1d4" } }])), null);
 }
 
+// 只需要一張開好的角色卡的檢查，各自開新頁面。
+const sheetPageErrors = [];
+function onSheetPage(check) {
+  const run = async (browser, url) => {
+    const page = await browser.newPage();
+    try {
+      page.on("pageerror", error => sheetPageErrors.push(String(error)));
+      await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
+      await gotoWorkspaceSheet(page, url);
+      await page.waitForFunction(() => !!window.ActionPanel && !!window.TabletopMode);
+      await check(page, url);
+    } finally { await page.close(); }
+  };
+  return Object.defineProperty(run, "name", { value: check.name });
+}
+
+async function verifyActionCoverage(page) {
+  console.log(`Action metadata: ${await verifyCoverage(page)} coverage assertions passed.`);
+}
+
+// 依區段列出要跑的檢查。沒有指定區段時全部都跑，順序就是執行順序。
+function listChecks(section) {
+  const { verifyBarbarianActions } = require("./tools/regression-barbarian");
+  const { verifyBardActions } = require("./tools/regression-bard");
+  const { verifyClericActions } = require("./tools/regression-cleric");
+  const { verifySelfSpells } = require("./tools/regression-self-spells");
+  const { verifySorcererActions } = require("./tools/regression-sorcerer");
+  const { verifyWarlockActions } = require("./tools/regression-warlock");
+  const { verifyWizardActions } = require("./tools/regression-wizard");
+  // 不開瀏覽器的格式檢查，每個區段都先跑。
+  const content = [verifyFeatContent, verifyUserDiceTemplates, verifyUserGrantShapes];
+  const cleric = [verifyClericChannelDivinity, verifyClericStrikesAndIntervention, verifyClericActions, verifySelfSpells];
+  const classActions = [
+    verifyBardTabletop, verifyOperationArea, ...cleric, verifyLayOnHands, verifyPaladinAuras, verifyPaladinStates,
+    verifyFighterResources, verifyRangerActions, verifyRogueActions, verifyBarbarianActions, verifyBardActions,
+    verifySorcererActions, verifyWarlockActions, verifyWizardActions, verifySrdSubclassTabletop, verifyFavoriteActions
+  ];
+  const sections = {
+    "--paladin-only": [verifyPaladinStates, verifyPaladinAuras, verifyLayOnHands, verifySacredWeapon],
+    "--lay-on-hands-only": [verifyLayOnHands, verifyPaladinAuras],
+    "--fighter-only": [verifyFighterResources],
+    "--ranger-only": [verifyRangerActions],
+    "--rogue-only": [verifyRogueActions],
+    "--bard-only": [verifyBardActions],
+    "--barbarian-only": [verifyBarbarianActions, verifyRageStateLifecycle],
+    "--sorcerer-only": [verifySorcererActions],
+    "--warlock-only": [verifyWarlockActions],
+    "--wizard-only": [verifyWizardActions],
+    "--cleric-only": cleric,
+    "--resolution-only": [verifySharedActionResolution, onSheetPage(verifyManualWeaponVisibility), verifyEquipmentLoadout],
+    "--operation-area-only": [verifyBardTabletop, verifyOperationArea, verifyFavoriteActions, verifyUserFeatDice, verifyUserClassOptionsTabletop],
+    "--class-actions-only": [
+      ...classActions, onSheetPage(verifyActionCoverage), onSheetPage(verifyClassTabletopUpdates), verifyRageStateLifecycle,
+      verifyUserSubclassActionConfirmation, verifyUserClassOptionsTabletop
+    ]
+  };
+  if (section) {
+    assert(Object.hasOwn(sections, section), `Unknown option: ${section}`);
+    return [...content, ...sections[section]];
+  }
+  return [
+    ...content, ...classActions, verifyCustomSpellClassFeatures, verifyCustomSpellScaling, verifyMergedActionUi,
+    verifyCustomSpellUi, verifyFillValuesInSpellsAndActions, verifyTabletopSpellPanelLayout, onSheetPage(verifyActionCoverage),
+    onSheetPage(verifyUiAndPersistence), onSheetPage(verifyClassTabletopUpdates), verifySharedActionResolution,
+    verifyConditionEffects, verifyDeathSaveMagicItems, verifyUnconsciousDropsHands, onSheetPage(verifyManualWeaponVisibility),
+    verifyEquipmentLoadout, verifyAutomaticFeatRows, verifyFeatDisclosureMemory, verifyFeatEligibilityWarnings,
+    verifyLegacyShareFeatCompatibility, verifyLegacyEmptyFeatRows, verifyFeatSetSeparation, verifyManualFeatCategories,
+    verifyUserFeatActions, verifyUserFeatEligibility, verifyUserFeatDice, verifyUserFeatResourceUse,
+    verifyUserSubclassResourceButtons, verifyUserSubclassActionConfirmation, verifyUserSubclassOptionsTabletop,
+    verifyUserClassOptionsTabletop, verifyUserGrantedSpellsTabletop, verifyFontOfMagicDialog, verifyOriginalExpansionFeats,
+    verifyUserFeatChoiceGrants, verifyUserGrantDisplays, verifyUserFixedBonuses, verifyUserCheckAttackBonuses,
+    verifyToggleNumericalEffects, verifyJackOfAllTradesSrd, verifyUserItemFixedBonuses, verifyUnarmedStrikes,
+    verifyMulticlassC7, verifyRageStateLifecycle
+  ];
+}
+
 async function main() {
-  verifyFeatContent();
-  verifyUserDiceTemplates();
-  verifyUserGrantShapes();
+  const { only, list, rest } = parseCheckArgs(process.argv.slice(2));
+  const useWebkit = rest.includes("--webkit");
+  const sections = rest.filter(arg => arg !== "--webkit");
+  assert(sections.length <= 1, "Choose at most one section");
+  assert(!only || !sections.length, "--only cannot be combined with a section");
+  const checks = selectChecks(listChecks(sections[0]), only);
+  if (list) return console.log(checks.map(check => check.name).join("\n"));
   const root = __dirname;
   const server = http.createServer((req, res) => {
     const address = new URL(req.url, "http://localhost");
@@ -11679,168 +11760,11 @@ async function main() {
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   let browser;
   try {
-    browser = process.argv.includes("--webkit") ? await webkit.launch({ headless: true })
+    browser = useWebkit ? await webkit.launch({ headless: true })
       : await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
-    const page = await browser.newPage();
-    await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
-    const errors = []; page.on("pageerror", error => errors.push(String(error)));
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    await gotoWorkspaceSheet(page, url);
-    await page.waitForFunction(() => !!window.ActionPanel && !!window.TabletopMode);
-    if (process.argv.includes("--paladin-only")) {
-      await verifyPaladinStates(browser, url);
-      await verifyPaladinAuras(browser, url);
-      await verifyLayOnHands(browser, url);
-      await verifySacredWeapon(browser, url);
-      console.log("Paladin and Oath of Devotion checks passed.");
-      return;
-    }
-    if (process.argv.includes("--lay-on-hands-only")) {
-      await verifyLayOnHands(browser, url);
-      await verifyPaladinAuras(browser, url);
-      console.log("Lay on Hands, Restoring Touch and aura checks passed.");
-      return;
-    }
-    if (process.argv.includes("--fighter-only")) {
-      await verifyFighterResources(browser, url);
-      return;
-    }
-    if (process.argv.includes("--ranger-only")) {
-      await verifyRangerActions(browser, url);
-      console.log("Ranger and Hunter action checks passed.");
-      return;
-    }
-    if (process.argv.includes("--rogue-only")) {
-      await verifyRogueActions(browser, url);
-      console.log("Rogue and Thief action checks passed.");
-      return;
-    }
-    if (process.argv.includes("--bard-only")) {
-      await require("./tools/regression-bard").verifyBardActions(browser, url);
-      console.log("Bard and College of Lore checks passed.");
-      return;
-    }
-    if (process.argv.includes("--barbarian-only")) {
-      await require("./tools/regression-barbarian").verifyBarbarianActions(browser, url);
-      await verifyRageStateLifecycle(browser, url);
-      console.log("Barbarian and Path of the Berserker checks passed.");
-      return;
-    }
-    if (process.argv.includes("--sorcerer-only")) {
-      await require("./tools/regression-sorcerer").verifySorcererActions(browser, url);
-      console.log("Sorcerer and Draconic Sorcery checks passed.");
-      return;
-    }
-    if (process.argv.includes("--warlock-only")) {
-      await require("./tools/regression-warlock").verifyWarlockActions(browser, url);
-      console.log("Warlock and Fiend Patron checks passed.");
-      return;
-    }
-    if (process.argv.includes("--wizard-only")) {
-      await require("./tools/regression-wizard").verifyWizardActions(browser, url);
-      console.log("Wizard and Evoker checks passed.");
-      return;
-    }
-    if (process.argv.includes("--cleric-only")) {
-      await verifyClericChannelDivinity(browser, url);
-      await verifyClericStrikesAndIntervention(browser, url);
-      await require("./tools/regression-cleric").verifyClericActions(browser, url);
-      await require("./tools/regression-self-spells").verifySelfSpells(browser, url);
-      console.log("Cleric tabletop checks passed.");
-      return;
-    }
-    if (process.argv.includes("--resolution-only")) {
-      await verifySharedActionResolution(browser, url);
-      await verifyManualWeaponVisibility(page, url);
-      await verifyEquipmentLoadout(browser, url);
-      assert.deepEqual(errors, [], "browser runtime errors");
-      console.log("Action and weapon resolution checks passed.");
-      return;
-    }
-    await verifyBardTabletop(browser, url);
-    await verifyOperationArea(browser, url);
-    if (process.argv.includes("--operation-area-only")) {
-      await verifyFavoriteActions(browser, url);
-      await verifyUserFeatDice(browser, url);
-      await verifyUserClassOptionsTabletop(browser, url);
-      assert.deepEqual(errors, [], "browser runtime errors");
-      console.log("Operation areas: leveling, state changes, favorites, dice and metamagic passed.");
-      return;
-    }
-    await verifyClericChannelDivinity(browser, url);
-    await verifyClericStrikesAndIntervention(browser, url);
-    await require("./tools/regression-cleric").verifyClericActions(browser, url);
-    await require("./tools/regression-self-spells").verifySelfSpells(browser, url);
-    await verifyLayOnHands(browser, url);
-    await verifyPaladinAuras(browser, url);
-    await verifyPaladinStates(browser, url);
-    await verifyFighterResources(browser, url);
-    await verifyRangerActions(browser, url);
-    await verifyRogueActions(browser, url);
-    await require("./tools/regression-barbarian").verifyBarbarianActions(browser, url);
-    await require("./tools/regression-bard").verifyBardActions(browser, url);
-    await require("./tools/regression-sorcerer").verifySorcererActions(browser, url);
-    await require("./tools/regression-warlock").verifyWarlockActions(browser, url);
-    await require("./tools/regression-wizard").verifyWizardActions(browser, url);
-    await verifySrdSubclassTabletop(browser, url);
-    await verifyFavoriteActions(browser, url);
-    if (process.argv.includes("--class-actions-only")) {
-      const assertions = await verifyCoverage(page);
-      await verifyClassTabletopUpdates(page);
-      await verifyRageStateLifecycle(browser, url);
-      await verifyUserSubclassActionConfirmation(browser, url);
-      await verifyUserClassOptionsTabletop(browser, url);
-      assert.deepEqual(errors, []);
-      console.log(`Class actions: ${assertions} coverage assertions and resource checks passed.`);
-      return;
-    }
-    await verifyCustomSpellClassFeatures(browser, url);
-    await verifyCustomSpellScaling(browser, url);
-    await verifyMergedActionUi(browser, url);
-    await verifyCustomSpellUi(browser, url);
-    await verifyFillValuesInSpellsAndActions(browser, url);
-    await verifyTabletopSpellPanelLayout(browser, url);
-    const assertions = await verifyCoverage(page);
-    console.log(`Action metadata: ${assertions} coverage assertions passed.`);
-    await verifyUiAndPersistence(page, url);
-    await verifyClassTabletopUpdates(page);
-    await verifySharedActionResolution(browser, url);
-    await verifyConditionEffects(browser, url);
-    await verifyDeathSaveMagicItems(browser, url);
-    await verifyUnconsciousDropsHands(browser, url);
-    await verifyManualWeaponVisibility(page, url);
-    await verifyEquipmentLoadout(browser, url);
-    await verifyAutomaticFeatRows(browser, url);
-    await verifyFeatDisclosureMemory(browser, url);
-    await verifyFeatEligibilityWarnings(browser, url);
-    await verifyLegacyShareFeatCompatibility(browser, url);
-    await verifyLegacyEmptyFeatRows(browser, url);
-    await verifyFeatSetSeparation(browser, url);
-    await verifyManualFeatCategories(browser, url);
-    await verifyUserFeatActions(browser, url);
-    await verifyUserFeatEligibility(browser, url);
-    await verifyUserFeatDice(browser, url);
-    await verifyUserFeatResourceUse(browser, url);
-    await verifyUserSubclassResourceButtons(browser, url);
-    await verifyUserSubclassActionConfirmation(browser, url);
-    await verifyUserSubclassOptionsTabletop(browser, url);
-    await verifyUserClassOptionsTabletop(browser, url);
-    await verifyUserGrantedSpellsTabletop(browser, url);
-    await verifyFontOfMagicDialog(browser, url);
-    await verifyOriginalExpansionFeats(browser, url);
-    await verifyUserFeatChoiceGrants(browser, url);
-    await verifyUserGrantDisplays(browser, url);
-    await verifyUserFixedBonuses(browser, url);
-    await verifyUserCheckAttackBonuses(browser, url);
-    await verifyToggleNumericalEffects(browser, url);
-    await verifyJackOfAllTradesSrd(browser, url);
-    await verifyUserItemFixedBonuses(browser, url);
-    await verifyUnarmedStrikes(browser, url);
-    await verifyMulticlassC7(browser, url);
-    await verifyRageStateLifecycle(browser, url);
-    console.log("Class tabletop descriptions, alerts, choices, resource conversion and recovery passed.");
-    assert.deepEqual(errors, [], "browser runtime errors");
-    console.log("Tabletop + legacy UI, custom/hidden actions, JSON/share/autosave round trips passed.");
+    if (!await runChecks(checks, { browser, url, errors: sheetPageErrors, script: "validate-action-metadata.js" })) process.exitCode = 1;
+    else console.log("Tabletop action regression passed.");
   } finally {
     await browser?.close();
     await new Promise(resolve => server.close(resolve));

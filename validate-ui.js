@@ -11,6 +11,7 @@ const { loadUserContent } = require("./tools/user-content-scripts");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
 const { gotoWorkspaceSheet, disableClassPrompts, reloadAsOwner } = require("./tools/regression-workspace");
+const { parseCheckArgs, selectChecks, runChecks } = require("./tools/regression-checks");
 const { missingPrivateAssets, privateAssetsSkipped, MISSING_HELP } = require("./tools/copy-private-assets");
 
 // Code moved out of index.html loads in place as local scripts without defer/async.
@@ -20844,11 +20845,138 @@ async function verifyTabLock(browser, url) {
   console.log("Workspace tabs: same-card conflict preserves both copies, cancel and reload, distinct cards, share isolation and no Web Locks passed.");
 }
 
+// 外觀與 PDF 的檢查共用一個頁面，各包成一段。AL 規則頁分手機與桌機兩段。
+async function verifyAppearance(browser, url) {
+  const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+  try { await verifyAppearanceAndLayout(browser, page, url); }
+  finally { await page.close(); }
+}
+
+const verifyAdventurersLeagueRulesPhone = (browser, url) => verifyAdventurersLeagueRules(browser, url, { width: 320, height: 640 });
+const verifyAdventurersLeagueRulesDesktop = (browser, url) => verifyAdventurersLeagueRules(browser, url, { width: 1280, height: 800 });
+
+async function verifyPdfOutput(browser, url, fieldsOnly) {
+  const page = await newUiPage(browser);
+  try {
+    await gotoWorkspaceSheet(page, url);
+    await verifyPdf(page, fieldsOnly);
+    if (!fieldsOnly) await verifyPdfClassNameFit(page);
+  } finally { await page.close(); }
+}
+
+const verifyPdfExport = (browser, url) => verifyPdfOutput(browser, url, false);
+const verifyPdfFields = (browser, url) => verifyPdfOutput(browser, url, true);
+
+// 依區段列出要跑的檢查。沒有指定區段時全部都跑，順序就是執行順序。
+function listChecks(sections) {
+  const all = sections.size === 0;
+  const checks = [];
+  const add = (...items) => checks.push(...items);
+  if (all || sections.has("--data-only") || sections.has("--work-names-only")) add(verifyUserWorkEnglishNames);
+  if (all || sections.has("--data-only")) add(verifyRuleReferenceNames);
+  if (all || sections.has("--data-only")) add(
+    verifyJsonImportTransaction, verifySaveFormat, verifyMulticlassSaveFormat, verifyMulticlassSheetUi,
+    verifyMulticlassProficienciesAndHp, verifyMulticlassClassOptions, verifyMulticlassC7Data, verifyMulticlassHitDice,
+    verifyLevelTenPersistence, verifyCharacterDataSafety, verifyFieldDetailsIntro, verifyFirstLoadDefaults,
+    verifySubclassSelection, verifySubclassAppend, verifyClassPicks, verifyClassOptionMemory, verifyBackgroundChoiceMemory,
+    verifyBackgroundSkillAutoTick, verifyAutoCalculatedChecks, verifyInventoryPersistence, verifyUserFeatPersistence
+  );
+  if (all || sections.has("--data-only") || sections.has("--library-limits-only")) add(
+    verifyUserLibraryMigrations, verifyUserLibraryImport, verifyWorkspaceLibraryLimitOverview, verifyWorkspaceLibraryDeletion,
+    verifyWorkspaceLibraryLimits, verifyWorkspaceSaveLimits
+  );
+  if (all || sections.has("--data-only") || sections.has("--tab-lock-only")) add(
+    verifyUserLibraryTabs, verifyUnreadableLibraryTabs, verifyWorkspaceLibraryRetention, verifyTabLock
+  );
+  if (all || sections.has("--data-only")) add(
+    verifyUserLibraryMerge, verifyCustomSpellSavePaths, verifyUserFeatProficiencyGrants, verifyUserFeatGrantEffects,
+    verifyUserFeatLanguagePersistence, verifyUserRace, verifyUserBackground, verifyUserSubclass, verifyUserSubclassCasting,
+    verifyUserSubclassResources, verifyUserSubclassOptions, verifyUserGrantedSpells, verifyUserSpellLine,
+    verifyUserGrantedShortRestSpells, verifyBeastFriend, verifyUserCreatures, verifyUserItems, verifyUserNewGear,
+    verifyUserItemCharges, verifyUserClassOptions, verifyOptionLibraries, verifyOptionLibraryEditor, verifyOptionLibraryFlows,
+    verifyBuiltinInvocationPrereqs, verifyFontOfMagicSaves
+  );
+  if (all || sections.has("--data-only") || sections.has("--share-only")) add(verifyUserToggleStates);
+  if (all || sections.has("--data-only") || sections.has("--share-only")) add(verifyToggleStateSavesAndShare);
+  // 角色表單、動態欄位與技能的針對性重跑，這些案例也全部包含在 --data-only。
+  if (sections.has("--class-picks-only")) add(verifyClassPicks);
+  if (sections.has("--character-fields-only")) add(
+    verifySaveFormat, verifyMulticlassProficienciesAndHp, verifyClassOptionMemory, verifyBackgroundSkillAutoTick,
+    verifyAutoCalculatedChecks, verifyShareReadonlyMode
+  );
+  if (sections.has("--character-safety-only")) add(verifyCharacterDataSafety);
+  if (sections.has("--fixed-bonuses-only")) add(verifyUserFixedBonusEditor);
+  if (all || sections.has("--data-only") || sections.has("--user-items-only")) add(verifyCustomItemCasting);
+  if (sections.has("--user-items-only")) add(verifyUserItems, verifyUserNewGear, verifyUserItemCharges);
+  if (all || sections.has("--data-only") || sections.has("--user-items-only") || sections.has("--fixed-bonuses-only")) add(
+    verifyItemNumericBonuses, verifyItemArmorBonuses
+  );
+  if (sections.has("--guides-only")) add(verifyFieldDetailsIntro, verifyClassFeatureChoicePrompt);
+  if (sections.has("--first-load-only")) add(verifyFirstLoadDefaults);
+  if (all || sections.has("--data-only") || sections.has("--action-upgrades-only")) add(verifyUserActionUpgrades);
+  if (all || sections.has("--subclass-only") || sections.has("--data-only")) add(verifyModeEffects);
+  if (all || sections.has("--subclass-only") || sections.has("--data-only")) add(verifySheetModeChoices);
+  if (sections.has("--hints-only")) add(
+    verifyUserLibraryMigrations, verifyModeEffects, verifyUserToggleStates, verifyUserSubclassEditor, verifyUserFeatDialogs,
+    verifyUserRace, verifyUserClassOptions, verifyOptionLibraries, verifyUserItems
+  );
+  if (all || sections.has("--class-reader-only") || sections.has("--dialogs-only")) add(verifyBardMagicalDiscoveries);
+  if (sections.has("--class-reader-only")) add(
+    verifyClassDescriptions, verifyFeatureReferences, verifySubclassSelection, verifyCharacterFeatureLevelNav,
+    verifyCharacterFeatureTabRows, verifyClassOptionTab, verifyClassSrdVersion, verifyClassFeatureTableJumps, verifyClassViewRow,
+    verifyClassRitualAnimation
+  );
+  if (sections.has("--subclass-only")) add(
+    verifyUserSubclassCasting, verifyCharacterFeatureLevelNav, verifySubclassSelection, verifySubclassAppend,
+    verifyUserSubclassOptions, verifyUserSubclassOptionEditor, verifyUserSubclassOptionsShare
+  );
+  if (sections.has("--subclass-resources-only")) add(verifyUserSubclassResources, verifyUserSubclassResourceEditor);
+  // 兼職的回歸單獨重跑（都已包含在 --data-only 與 --dialogs-only 裡）。
+  if (sections.has("--multiclass-only")) add(
+    verifyMulticlassSaveFormat, verifyMulticlassSheetUi, verifyMulticlassProficienciesAndHp, verifyMulticlassClassOptions,
+    verifyMulticlassHitDice, verifyClassViewRow, verifyMulticlassC7Data
+  );
+  if (all || sections.has("--share-only") || sections.has("--dialogs-only")) add(verifyShareAttachments);
+  if (all || sections.has("--data-only") || sections.has("--share-only")) add(
+    verifyShareReadonlyMode, verifyUserFeatShare, verifyUserFixedBonusSavePaths, verifyUserFeatGrantLine, verifyUserSubclassShare,
+    verifyUserSubclassOptionsShare, verifyUserClassOptionsShare, verifyOptionLibrariesShare, verifyUserItemsShare,
+    verifyShareItemDialog, verifyUserArmorShownName
+  );
+  if (all || sections.has("--appearance-only")) add(verifyAppearance);
+  if (sections.has("--gestures-only")) add(verifyToasts);
+  if (all || sections.has("--gestures-only")) add(verifyPageSwipe);
+  if (all || sections.has("--dialogs-only")) add(
+    verifyToasts, verifyShareDialog, verifyScrollButtonsInModals, verifyAboutRoutes, verifyAdventurersLeagueRulesPhone,
+    verifyAdventurersLeagueRulesDesktop, verifyFeatureChoiceDisclosures, verifyUserBackgroundEditor, verifyUserFeatDialogs,
+    verifyUserLibraryOverviewLayout, verifyLibraryOverviewInstallReminder, verifyOfficialOptionsViewer
+  );
+  if (sections.has("--creatures-only")) add(verifyUserCreatures);
+  if (all || sections.has("--dialogs-only") || sections.has("--creatures-only")) add(
+    verifyBestiaryViewer, verifyUserCreatureEditor, verifySummonEditor, verifyUserCreatureTouchPreview
+  );
+  if (all || sections.has("--dialogs-only")) add(
+    verifyUserItemDeleteNotice, verifyUserFeatGrantDialogs, verifyUserFeatGrantLineEditor, verifyUserGrantA3bDialogs,
+    verifyUserFixedBonusEditor, verifyUserSubclassEditor, verifyUserSubclassResourceEditor, verifyUserSubclassOptionEditor,
+    verifyUserClassOptionEditor, verifyUserGrantedSpellEditor, verifyUserClassOptionCardLayout, verifyCharacterFeatures,
+    verifyClassRitualAnimation, verifyClassViewRow, verifyClassDescriptions, verifyClassSrdVersion, verifyClassFeatureTableJumps,
+    verifyDruidTerrainTable, verifyCharacterFeatureLevelNav, verifyCharacterFeatureTabRows, verifyClassOptionTab,
+    verifyChoiceReminderHighlights, verifyClassFeatureChoicePrompt, verifyClassFeatureSupplementalChoices,
+    verifyFeatureReferences
+  );
+  if (all || sections.has("--journal-only")) add(verifyAdventureJournal);
+  if (all || sections.has("--offline-cache-only")) add(verifyOfflineCache);
+  if (all || sections.has("--pdf-only") || sections.has("--pdf-fields-only")) add(sections.has("--pdf-fields-only") ? verifyPdfFields : verifyPdfExport);
+  return checks;
+}
+
 async function main() {
-  const sections = new Set(process.argv.slice(2));
+  const { only, list, rest } = parseCheckArgs(process.argv.slice(2));
+  const sections = new Set(rest);
   for (const flag of sections) assert(["--class-reader-only", "--class-picks-only", "--guides-only", "--appearance-only", "--dialogs-only", "--creatures-only", "--gestures-only", "--journal-only", "--pdf-only", "--pdf-fields-only", "--data-only", "--character-fields-only", "--character-safety-only", "--first-load-only", "--library-limits-only", "--work-names-only", "--user-items-only", "--fixed-bonuses-only", "--share-only", "--subclass-only", "--subclass-resources-only", "--multiclass-only", "--tab-lock-only", "--offline-cache-only", "--action-upgrades-only", "--hints-only"].includes(flag), `Unknown option: ${flag}`);
   assert(sections.size <= 1, "Choose at most one UI section");
-  const all = sections.size === 0;
+  assert(!only || sections.size === 0, "--only cannot be combined with a UI section");
+  const checks = selectChecks(listChecks(sections), only);
+  if (list) return console.log(checks.map(check => check.name).join("\n"));
   const html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
   verifyAnalyticsIsolation(html);
   verifyOldSafariSyntax(html);
@@ -20873,161 +21001,8 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    if (all || sections.has("--data-only") || sections.has("--work-names-only")) await verifyUserWorkEnglishNames(browser, url);
-    if (all || sections.has("--data-only")) await verifyRuleReferenceNames(browser, url);
-    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyMulticlassSaveFormat(browser, url); await verifyMulticlassSheetUi(browser, url); await verifyMulticlassProficienciesAndHp(browser, url); await verifyMulticlassClassOptions(browser, url); await verifyMulticlassC7Data(browser, url); await verifyMulticlassHitDice(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyBackgroundSkillAutoTick(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); }
-    if (all || sections.has("--data-only") || sections.has("--library-limits-only")) {
-      verifyUserLibraryMigrations();
-      await verifyUserLibraryImport(browser, url);
-      await verifyWorkspaceLibraryLimitOverview(browser, url);
-      await verifyWorkspaceLibraryDeletion(browser, url);
-      await verifyWorkspaceLibraryLimits(browser, url);
-      await verifyWorkspaceSaveLimits(browser, url);
-    }
-    if (all || sections.has("--data-only") || sections.has("--tab-lock-only")) {
-      await verifyUserLibraryTabs(browser, url);
-      await verifyUnreadableLibraryTabs(browser, url);
-      await verifyWorkspaceLibraryRetention(browser, url);
-      await verifyTabLock(browser, url);
-    }
-    if (all || sections.has("--data-only")) { await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserBackground(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassCasting(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyUserSpellLine(browser, url); await verifyUserGrantedShortRestSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyOptionLibraries(browser, url); await verifyOptionLibraryEditor(browser, url); await verifyOptionLibraryFlows(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
-    if (all || sections.has("--data-only") || sections.has("--share-only")) await verifyUserToggleStates(browser, url);
-    if (all || sections.has("--data-only") || sections.has("--share-only")) await verifyToggleStateSavesAndShare(browser, url);
-    // 角色表單、動態欄位與技能的針對性重跑，這些案例也全部包含在 --data-only。
-    if (sections.has("--class-picks-only")) await verifyClassPicks(browser, url);
-    if (sections.has("--character-fields-only")) {
-      await verifySaveFormat(browser, url);
-      await verifyMulticlassProficienciesAndHp(browser, url);
-      await verifyClassOptionMemory(browser, url);
-      await verifyBackgroundSkillAutoTick(browser, url);
-      await verifyAutoCalculatedChecks(browser, url);
-      await verifyShareReadonlyMode(browser, url);
-    }
-    if (sections.has("--character-safety-only")) await verifyCharacterDataSafety(browser, url);
-    if (sections.has("--fixed-bonuses-only")) await verifyUserFixedBonusEditor(browser, url);
-    if (all || sections.has("--data-only") || sections.has("--user-items-only")) await verifyCustomItemCasting(browser, url);
-    if (sections.has("--user-items-only")) {
-      await verifyUserItems(browser, url);
-      await verifyUserNewGear(browser, url);
-      await verifyUserItemCharges(browser, url);
-    }
-    if (all || sections.has("--data-only") || sections.has("--user-items-only") || sections.has("--fixed-bonuses-only")) {
-      await verifyItemNumericBonuses(browser, url);
-      await verifyItemArmorBonuses(browser, url);
-    }
-    if (sections.has("--guides-only")) {
-      await verifyFieldDetailsIntro(browser, url);
-      await verifyClassFeatureChoicePrompt(browser, url);
-    }
-    if (sections.has("--first-load-only")) await verifyFirstLoadDefaults(browser, url);
-    if (all || sections.has("--data-only") || sections.has("--action-upgrades-only")) await verifyUserActionUpgrades(browser, url);
-    if (all || sections.has("--subclass-only") || sections.has("--data-only")) await verifyModeEffects(browser, url);
-    if (all || sections.has("--subclass-only") || sections.has("--data-only")) await verifySheetModeChoices(browser, url);
-    if (sections.has("--hints-only")) {
-      verifyUserLibraryMigrations();
-      await verifyModeEffects(browser, url);
-      await verifyUserToggleStates(browser, url);
-      await verifyUserSubclassEditor(browser, url);
-      await verifyUserFeatDialogs(browser, url);
-      await verifyUserRace(browser, url);
-      await verifyUserClassOptions(browser, url);
-      await verifyOptionLibraries(browser, url);
-      await verifyUserItems(browser, url);
-    }
-    if (all || sections.has("--class-reader-only") || sections.has("--dialogs-only")) await verifyBardMagicalDiscoveries(browser, url);
-    if (sections.has("--class-reader-only")) {
-      await verifyClassDescriptions(browser, url);
-      await verifyFeatureReferences(browser, url);
-      await verifySubclassSelection(browser, url);
-      await verifyCharacterFeatureLevelNav(browser, url);
-      await verifyCharacterFeatureTabRows(browser, url);
-      await verifyClassOptionTab(browser, url);
-      await verifyClassSrdVersion(browser, url);
-      await verifyClassFeatureTableJumps(browser, url);
-      await verifyClassViewRow(browser, url);
-      await verifyClassRitualAnimation(browser, url);
-    }
-    if (sections.has("--subclass-only")) {
-      await verifyUserSubclassCasting(browser, url);
-      await verifyCharacterFeatureLevelNav(browser, url);
-      await verifySubclassSelection(browser, url);
-      await verifySubclassAppend(browser, url);
-      await verifyUserSubclassOptions(browser, url);
-      await verifyUserSubclassOptionEditor(browser, url);
-      await verifyUserSubclassOptionsShare(browser, url);
-    }
-    if (sections.has("--subclass-resources-only")) { await verifyUserSubclassResources(browser, url); await verifyUserSubclassResourceEditor(browser, url); }
-    // 兼職的回歸單獨重跑（都已包含在 --data-only 與 --dialogs-only 裡）。
-    if (sections.has("--multiclass-only")) { await verifyMulticlassSaveFormat(browser, url); await verifyMulticlassSheetUi(browser, url); await verifyMulticlassProficienciesAndHp(browser, url); await verifyMulticlassClassOptions(browser, url); await verifyMulticlassHitDice(browser, url); await verifyClassViewRow(browser, url); await verifyMulticlassC7Data(browser, url); }
-    if (all || sections.has("--share-only") || sections.has("--dialogs-only")) await verifyShareAttachments(browser, url);
-    if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFixedBonusSavePaths(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); await verifyOptionLibrariesShare(browser, url); await verifyUserItemsShare(browser, url); await verifyShareItemDialog(browser, url); await verifyUserArmorShownName(browser, url); }
-    if (all || sections.has("--appearance-only")) {
-      const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
-      try { await verifyAppearanceAndLayout(browser, page, url); }
-      finally { await page.close(); }
-    }
-    if (sections.has("--gestures-only")) await verifyToasts(browser);
-    if (all || sections.has("--gestures-only")) await verifyPageSwipe(browser, url);
-    if (all || sections.has("--dialogs-only")) {
-      await verifyToasts(browser);
-      await verifyShareDialog(browser, url);
-      await verifyScrollButtonsInModals(browser, url);
-      await verifyAboutRoutes(browser, url);
-      await verifyAdventurersLeagueRules(browser, url, { width: 320, height: 640 });
-      await verifyAdventurersLeagueRules(browser, url, { width: 1280, height: 800 });
-      await verifyFeatureChoiceDisclosures(browser, url);
-      await verifyUserBackgroundEditor(browser, url);
-      await verifyUserFeatDialogs(browser, url);
-      await verifyUserLibraryOverviewLayout(browser, url);
-      await verifyLibraryOverviewInstallReminder(browser, url);
-      await verifyOfficialOptionsViewer(browser, url);
-    }
-    if (sections.has("--creatures-only")) await verifyUserCreatures(browser, url);
-    if (all || sections.has("--dialogs-only") || sections.has("--creatures-only")) {
-      await verifyBestiaryViewer(browser, url);
-      await verifyUserCreatureEditor(browser, url);
-      await verifySummonEditor(browser, url);
-      await verifyUserCreatureTouchPreview(browser, url);
-    }
-    if (all || sections.has("--dialogs-only")) {
-      await verifyUserItemDeleteNotice(browser, url);
-      await verifyUserFeatGrantDialogs(browser, url);
-      await verifyUserFeatGrantLineEditor(browser, url);
-      await verifyUserGrantA3bDialogs(browser, url);
-      await verifyUserFixedBonusEditor(browser, url);
-      await verifyUserSubclassEditor(browser, url);
-      await verifyUserSubclassResourceEditor(browser, url);
-      await verifyUserSubclassOptionEditor(browser, url);
-      await verifyUserClassOptionEditor(browser, url);
-      await verifyUserGrantedSpellEditor(browser, url);
-      await verifyUserClassOptionCardLayout(browser, url);
-      await verifyCharacterFeatures(browser, url);
-      await verifyClassRitualAnimation(browser, url);
-      await verifyClassViewRow(browser, url);
-      await verifyClassDescriptions(browser, url);
-      await verifyClassSrdVersion(browser, url);
-      await verifyClassFeatureTableJumps(browser, url);
-      await verifyDruidTerrainTable(browser, url);
-      await verifyCharacterFeatureLevelNav(browser, url);
-      await verifyCharacterFeatureTabRows(browser, url);
-      await verifyClassOptionTab(browser, url);
-      await verifyChoiceReminderHighlights(browser, url);
-      await verifyClassFeatureChoicePrompt(browser, url);
-      await verifyClassFeatureSupplementalChoices(browser, url);
-      await verifyFeatureReferences(browser, url);
-    }
-    if (all || sections.has("--journal-only")) await verifyAdventureJournal(browser, url);
-    if (all || sections.has("--offline-cache-only")) await verifyOfflineCache(browser);
-    if (all || sections.has("--pdf-only") || sections.has("--pdf-fields-only")) {
-      const page = await newUiPage(browser);
-      try {
-        await gotoWorkspaceSheet(page, url);
-        await verifyPdf(page, sections.has("--pdf-fields-only"));
-        if (!sections.has("--pdf-fields-only")) await verifyPdfClassNameFit(page);
-      } finally { await page.close(); }
-    }
-    assert.deepEqual(browserErrors, [], "UI browser errors");
-    console.log("Shared UI regression passed.");
+    if (!await runChecks(checks, { browser, url, errors: browserErrors, script: "validate-ui.js" })) process.exitCode = 1;
+    else console.log("Shared UI regression passed.");
   } finally {
     await browser?.close();
     await new Promise(resolve => server.close(resolve));

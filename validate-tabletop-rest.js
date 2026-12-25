@@ -6,7 +6,7 @@ const path = require("node:path");
 const http = require("node:http");
 const { chromium, webkit } = require("playwright");
 require("./tools/regression-legal-notice");
-const { reloadAsOwner, gotoWorkspaceSheet } = require("./tools/regression-workspace");
+const { reloadAsOwner, gotoWorkspaceSheet, clickTabletopUndo } = require("./tools/regression-workspace");
 
 // 手機底部抽屜滑入、或視窗換成下一步的內容時，位置還在動：先等有限的動畫跑完、再等連續兩幀的位置都相同，
 // 然後在同一幀量完所有元素（root 本身，或 root 底下符合 selector 的元素），回傳 [{ x, y, width, height }]。
@@ -482,7 +482,7 @@ async function verifyChampion(browser, url) {
     await button("重擲第 1 顆（2）").click();
     assert.deepEqual(await saves(), [1, 0, 1], "不屈重擲 2 得 1，保留 5，加戰士 18 級後成功，不回復 HP");
     assert.equal(await hp(), "0");
-    await page.locator("#tabletop-undo").click();
+    await clickTabletopUndo(page);
     assert.deepEqual(await saves(), [0, 0, 0], "復原同時還原死亡豁免與不屈次數");
     await roll.click();
     await button("抵銷，擲 1 顆").click();
@@ -512,7 +512,7 @@ async function verifyChampion(browser, url) {
       assert.equal(await rageUses(), cancel ? 0 : 1);
       assert.equal(await hp(), cancel ? "5" : "22");
     }
-    await page.locator("#tabletop-undo").click();
+    await clickTabletopUndo(page);
     assert.deepEqual(await saves(), [0, 0, 0]);
     assert.equal(await rageUses(), 0);
     assert.equal(await hp(), "5");
