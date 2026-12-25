@@ -268,6 +268,17 @@
             }
           }
         },
+        "brutalStrike": {
+          "description": "這項能力新增的殘暴打擊效果。命中後由玩家選擇，effect 是處理方式。",
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["name", "effect"],
+            "properties": {
+              "name": { "type": "string", "pattern": "\\S" },
+              "effect": { "type": "string", "pattern": "\\S" }
+            }
+          }
+        },
         "stateBenefit": {
           "description": "附加在既有狀態上的職業能力。啟動時取職業等級給臨時 HP。狀態卡的 summary 可用 rollLabel 標記擲骰。once 在啟動與生效期間共用一次，記在該狀態的 used[能力 ID]。",
           "type": "object", "additionalProperties": false, "required": ["state"], "minProperties": 2,
@@ -570,7 +581,7 @@
         "not": {
           "anyOf": [
             { "required": ["id"] }, { "required": ["type"] },{ "required": ["tabletop"] }, { "required": ["summary"] }, { "required": ["choose"] },
-            { "required": ["hint"] }, { "required": ["hints"] }, { "required": ["appendTo"] }, { "required": ["stateBenefit"] }, { "required": ["turnWeapon"] }, { "required": ["cunningStrike"] },
+            { "required": ["hint"] }, { "required": ["hints"] }, { "required": ["appendTo"] }, { "required": ["stateBenefit"] }, { "required": ["turnWeapon"] }, { "required": ["cunningStrike"] }, { "required": ["brutalStrike"] },
             { "required": ["changeOn"] }, { "required": ["choiceGroup"] }, { "required": ["optionStyle"] }, { "required": ["optionTab"] }, { "required": ["options"] },
             { "required": ["actions"] }, { "required": ["resource"] }, { "required": ["resources"] }, { "required": ["spells"] }, { "required": ["spellsByChoice"] }, { "required": ["spellSourceKey"] }, { "required": ["afterFeatChoice"] }, { "required": ["behavior"] }, { "required": ["parts"] }, { "required": ["select"] }, { "required": ["mount"] }, { "required": ["picks"] }, { "required": ["grants"] }, { "required": ["advantage"] }, { "required": ["spellChoices"] }, { "required": ["slotCreation"] }
           ]
@@ -664,7 +675,7 @@
           "description": "沿用既有存檔欄位 ID（依序對應每一個選擇，例如語言的 language-extra-2）；會寫進存檔，不可改名。武器精通省略時自動產生「能力ID-pick-序號」。"
         },
         "changeOn": { "enum": ["longRest", "levelUp"], "description": "可改選的時機（說明用；網站不限制改選）。" },
-        "changeAll": { "const": true, "description": "長休時可重選所有武器精通，在休息視窗開放整組選擇。" },
+        "changeAll": { "const": true, "description": "長休時可重選所有武器精通。省略時每次長休只能替換其中 1 種。" },
         "school": { "type": "string", "pattern": "^[a-z]+$", "description": "spellbookSpell：限定的法術學派（例如 evocation）。" },
         "maxLevel": { "type": "integer", "minimum": 1, "maximum": 9, "description": "spellbookSpell：法術環階上限。" }
       }

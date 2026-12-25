@@ -797,7 +797,7 @@ async function main() {
       field("high-elf-cantrip", "prestidigitation"); applyStateObject(elfShare);
       check(document.getElementById("high-elf-cantrip").value === "mage-hand", "share retains rest choice");
       field("elf-lineage", "wood_elf");
-      check(!context().optionGroups.length && !rest("longRest", { options: { "high-elf-cantrip": "mage-hand" } }).ok, "high elf option restricted to lineage");
+      check(context().optionGroups.every(group => group.mastery) && !rest("longRest", { options: { "high-elf-cantrip": "mage-hand" } }).ok, "high elf option restricted to lineage");
       prepare("druid"); field("druid-land", "arid");
       check(context().optionGroups.some(group => group.key === "druid-land" && group.when === "longRest"
         && group.hint === "可改選地貌，調整結社準備的法術。" && group.choices.length >= 4), "terrain reminder accompanies the long rest selector");

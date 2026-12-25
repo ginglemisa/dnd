@@ -273,7 +273,7 @@ async function verifyOverchannel(browser, url) {
     await dialog.getByLabel("受到的傷害").fill("30");
     await button("承受傷害").click();
     await dialog.getByText(/取最大值/u).waitFor();
-    assert.match(await dialog.innerText(), /受到 30 點黯蝕傷害[\s\S]*52[\s\S]*成功減半 26/u);
+    assert.match(await dialog.innerText(), /52[\s\S]*成功減半 26[\s\S]*受到 30 點黯蝕傷害/u);
     await close();
     assert.equal(await hp(), 30);
 

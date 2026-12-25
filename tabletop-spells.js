@@ -778,13 +778,16 @@
   }
 
   // 手穩就準不限定目標，和精準追獵同時生效也只取高一次。
+  // 兩行對應「擲 1 顆」「擲 2 顆取高」兩顆按鈕，所有詢問顆數的視窗共用。
+  const ROLL_COUNT_HINT = "沒有劣勢：擲 2 顆取高。\n同時有劣勢：互相抵銷，擲 1 顆。";
+
   function getAttackAdvantage() {
     const aim = globalScope.TabletopMode?.getSteadyAim?.();
     if (!aim?.ready) return getMarkAdvantage();
     return async trigger => {
       const choice = await globalScope.AppDialog.showContent({
         title: "手穩就準", trigger, cancelLabel: "取消",
-        message: "這次攻擊檢定有優勢。若另有劣勢，兩者抵銷，只擲 1 顆。攻擊後速度仍為 0，直到本回合結束。",
+        message: `這次攻擊檢定有優勢。\n${ROLL_COUNT_HINT}\n攻擊後速度仍為 0，直到本回合結束。`,
         actions: [{ value: "single", label: "擲 1 顆" }, { value: "advantage", label: "擲 2 顆取高", intent: "primary" }]
       });
       if (!aim.current() || !globalScope.DiceRoller?.isEnabled?.()) return null;
@@ -802,7 +805,7 @@
   function chooseAdvantage(title, message, isCurrent) {
     return async trigger => {
       const choice = await globalScope.AppDialog.showContent({
-        title, trigger, cancelLabel: "取消", message: message + "若另有劣勢，兩者抵銷，只擲 1 顆。",
+        title, trigger, cancelLabel: "取消", message: message + "\n" + ROLL_COUNT_HINT,
         actions: [{ value: "single", label: "擲 1 顆" }, { value: "advantage", label: "擲 2 顆取高", intent: "primary" }]
       });
       if (!isCurrent() || !globalScope.DiceRoller?.isEnabled?.()) return null;
@@ -827,7 +830,7 @@
       const choice = await globalScope.AppDialog.showContent({
         title: skill ? "獵人印記・" + skill : "精準追獵", trigger, cancelLabel: "取消",
         message: (skill ? "為了尋找標記目標而進行這次檢定時有優勢。" : "對獵人印記標記的生物進行攻擊檢定時有優勢。")
-          + "若另有劣勢，兩者抵銷，只擲 1 顆。",
+          + "\n" + ROLL_COUNT_HINT,
         actions: [{ value: "single", label: "擲 1 顆" }, { value: "advantage", label: "擲 2 顆取高", intent: "primary" }]
       });
       if (!sameActor() || !globalScope.DiceRoller?.isEnabled?.() || mode.getConcentrationSpellId() !== "hunters-mark" || mode.getConcentrationCast() !== cast
@@ -2244,7 +2247,7 @@
 
   function getOutcomeDisplay(entry, castResult, outcome, numbers) {
     const kindLabel = outcome.kind === "healing" ? "治療" : outcome.kind === "temporary-hp" ? "臨時生命值"
-      : outcome.kind === "attack" ? "武器攻擊命中" : "傷害";
+      : outcome.kind === "attack" ? "武器攻擊" : "傷害";
     const repeatLabel = outcome.repeat > 1 ? `${outcome.repeatLabel || "第"} ${outcome.repeatIndex + 1}/${outcome.repeat}` : "";
     const attackResult = outcome.halfOnMiss
       ? (castResult.missed === true ? "主目標（未命中）" : castResult.missed === false ? "主目標（命中）" : "主目標") : "";
@@ -2294,8 +2297,8 @@
       if (!Number.isInteger(attackBonus)) throw new Error("Missing spell attack bonus");
       return [Object.freeze({
         expression: `1d20${attackBonus < 0 ? "" : "+"}${attackBonus}`,
-        label: `${entry.spell.nameZh}｜${formatCastLevel(castResult.effectiveLevel)}｜攻擊命中${repeatLabel ? `｜${repeatLabel}` : ""}`,
-        detail: (castResult.attackAdvantage ? "天生術法使攻擊有優勢，擲 2 顆取高。" : "") + "法術攻擊檢定；對照目標 AC 判定命中，"
+        label: `${entry.spell.nameZh}｜${formatCastLevel(castResult.effectiveLevel)}｜攻擊${repeatLabel ? `｜${repeatLabel}` : ""}`,
+        detail: (castResult.attackAdvantage ? "天生術法使攻擊有優勢，擲 2 顆取高。" : "") + "把總值報給 DM，確認有沒有命中。"
           + (outcome.onMiss ? "命中套用完整傷害，未命中減半。" : "命中才套用對應傷害。"),
         check: "attack",
         ...(castResult.attackAdvantage ? { advantage: true } : {})
@@ -3520,7 +3523,7 @@
     getItemSpellEntries,
     getStoredSpellEntry,
     getItemSpellSummary,
-    getTargetMark, getMarkBenefits, getMarkAdvantage, getAttackAdvantage,
+    getTargetMark, getMarkBenefits, getMarkAdvantage, getAttackAdvantage, chooseAdvantage, ROLL_COUNT_HINT,
     createSpellDescriptionView,
     refresh: scheduleRender,
     logic: Object.freeze({

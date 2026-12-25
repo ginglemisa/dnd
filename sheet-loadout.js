@@ -179,7 +179,7 @@ function buildStealthPenaltyDetail(penalty) {
 // 跑團技能按鈕、豁免、屬性、先攻格、死亡豁免與專注的「優勢」「劣勢」小標籤，滑鼠提示與報讀寫出來源。
 // 同一項同時有優勢與劣勢時互相抵銷、都不標；屬性檢定連那個屬性的技能（敏捷含先攻），來源寫「大力士（專長），力量檢定」。
 // 護甲與重型武器造成的劣勢（getEquipmentRollModeDisadvantages()，和角色卡圓框 D 同一份）只拿來抵銷同一項的優勢，跑團不顯示它們自己的「劣勢」標籤
-// （使用者決定）；荒野形態期間不算（用野獸的數值）。只是顯示，擲骰不會自動擲兩次。角色卡改用圓框 A／D（updateRollModeMarks）。
+// （使用者決定）；荒野形態期間不算（用野獸的數值）。標「優勢」的擲骰會先詢問擲 1 顆或 2 顆取高。角色卡改用圓框 A／D（updateRollModeMarks）。
 // 回傳 { 標記鍵（技能名稱、「先攻」、save:<屬性>、check:<屬性>、deathSave、concentration）: { mode, sources } }。
 function getTabletopRollModes(magic = getActiveMagicEffects(), { wildShape = false, sources } = {}) {
   const advantages = {};

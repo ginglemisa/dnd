@@ -267,13 +267,25 @@ const createTabletopDisplay = (globalScope, session, {
     const choose = typeof request === "function";
     if (choose) button.setAttribute("aria-haspopup", "dialog");
     button.addEventListener("click", async () => {
+      // 連續擲骰時先收起上一次的骰點訊息，避免蓋住窄螢幕的視窗按鈕。
+      if (choose) globalScope.AppDialog?.dismissToasts?.({ variant: "dice-roll" });
       const roll = choose ? await request(button) : request;
       if (!roll || (choose && !button.isConnected)) return;
+      if (roll.beforeRoll?.() === false) return;
+      const { beforeRoll, rollLabel, ...values } = roll;
       const optionalMinimum = roll.checkTarget && globalScope.TabletopMode?.getCheckDieMinimum?.(roll.checkTarget, roll);
-      const result = globalScope.DiceRoller?.roll?.({ ...roll, label, optionalMinimum });
+      const optionalTotal = roll.checkTarget && globalScope.TabletopMode?.getCheckTotalMinimum?.(roll.checkTarget);
+      const result = globalScope.DiceRoller?.roll?.({ ...values, label: rollLabel || label, optionalMinimum, optionalTotal });
       if (result && typeof onRoll === "function") onRoll(result);
     });
     return button;
+  }
+
+  // 標著「優勢」的擲骰先問顆數。目標或環境造成的劣勢網站無從得知，由玩家改擲 1 顆。
+  function chooseRollCount(label, mark) {
+    if (mark?.mode !== "advantage" || !globalScope.TabletopSpells?.chooseAdvantage) return null;
+    return trigger => globalScope.TabletopSpells.chooseAdvantage(label, `優勢來源：${mark.sources.join("、")}。`,
+      globalScope.TabletopMode.captureCombatCheck())(trigger);
   }
 
   function createReadOnlyValue(label, value, className, role = "", rollLabel = "", checkTarget = "", choose = null, proficient = false) {
@@ -533,6 +545,11 @@ const createTabletopDisplay = (globalScope, session, {
     renderRuleSummary(elements.resourceRuleSection, elements.resourceRuleSummary, getConditionRuleEntries("resources"));
   }
 
+  // 只讀調整值本身（.modifier-main），不含角色卡的 ✦ 標記。
+  function readAbilityModifier(ability) {
+    return getDruidEffectiveValue(`${ability}-mod`, getReadOnlySourceValue(document.querySelector(`#${ability}-mod .modifier-main`) || document.getElementById(`${ability}-mod`)));
+  }
+
   function renderAbilityModifiers() {
     if (!elements.abilityModifiers) return;
 
@@ -542,8 +559,7 @@ const createTabletopDisplay = (globalScope, session, {
     const checkModes = checkEffects ? getTabletopRollModes(checkEffects) : {};
     const values = ABILITY_KEYS.map(ability => {
       const label = getAbilityLabel(ability);
-      // 只讀調整值本身（.modifier-main），不含角色卡的 ✦ 標記。
-      const modifier = getDruidEffectiveValue(`${ability}-mod`, getReadOnlySourceValue(document.querySelector(`#${ability}-mod .modifier-main`) || document.getElementById(`${ability}-mod`)));
+      const modifier = readAbilityModifier(ability);
       // 屬性檢定的魔法物品加值（幸運石，effects.checks）加在擲骰的數字上，來源寫在數值旁。
       const checkBonus = parseRollModifier(modifier) === null ? 0 : checkEffects?.checks || 0;
       const value = checkBonus ? globalScope.formatSignedValue(parseRollModifier(modifier) + checkBonus) : modifier;
@@ -553,7 +569,8 @@ const createTabletopDisplay = (globalScope, session, {
         "tabletop-ability-modifier",
         "",
         `${label}檢定`,
-        ability
+        ability,
+        chooseRollCount(`${label}檢定`, checkModes[`check:${ability}`])
       );
       // 屬性檢定的優勢、劣勢（給予的「力量檢定」）：標籤接在屬性名稱後面。
       attachRollModeTag(item.querySelector(".tabletop-inline-roll"), checkModes[`check:${ability}`],
@@ -648,7 +665,8 @@ const createTabletopDisplay = (globalScope, session, {
           "tabletop-saving-throw",
           "",
           `${label}豁免`,
-          ability === "con" ? "concentration" : ""
+          ability === "con" ? "concentration" : `save:${ability}`,
+          chooseRollCount(`${label}豁免`, saveModes[`save:${ability}`])
         );
         // 重擲預選剛擲過的豁免，保留改選與手擲的入口。
         item.querySelector(".tabletop-inline-roll").addEventListener("click", () => {
@@ -676,6 +694,13 @@ const createTabletopDisplay = (globalScope, session, {
     // 魔法物品的無條件優勢：技能名稱下方的「優勢」標籤（index.html 的 createMagicAdvantageTag，角色卡技能格共用）。
     const magicEffects = getMagicEffects();
     const rollModes = session.onboardingSkillPreview || !magicEffects ? {} : getTabletopRollModes(magicEffects);
+    // 護甲造成的隱匿劣勢不標在跑團，改用力量時仍要拿來抵銷。點擊後才計算，不拖慢重繪。
+    const readDisadvantages = skill => rollModes[skill]?.mode === "disadvantage" ? rollModes[skill].sources
+      : getShapeForm() ? [] : globalScope.getEquipmentRollModeDisadvantages?.(globalScope.getEquipmentRollModeContext?.(magicEffects))?.[skill] || [];
+    const chooseSkillRoll = (skill, label, value) => globalScope.TabletopSpells?.getMarkAdvantage?.(skill)
+      || globalScope.TabletopBarbarian?.getPrimalCheck({ skill, label, modifier: parseRollModifier(value), mark: rollModes[skill],
+        strengthMark: rollModes["check:str"], readDisadvantages, readModifier: ability => parseRollModifier(readAbilityModifier(ability)) })
+      || chooseRollCount(label, rollModes[skill]);
     const skills = Array.from(
       document.querySelectorAll("#tab-skills .skill-grid .skill-cell")
     ).flatMap(cell => {
@@ -708,7 +733,7 @@ const createTabletopDisplay = (globalScope, session, {
         "listitem",
         `${label}技能檢定`,
         globalScope.CharacterSkillAbilities?.[skillKey],
-        !session.onboardingSkillPreview && globalScope.TabletopSpells?.getMarkAdvantage?.(skillKey),
+        !session.onboardingSkillPreview && chooseSkillRoll(skillKey, `${label}技能檢定`, value),
         rank !== "untrained"
       );
       item.dataset.skillRank = rank;
@@ -873,15 +898,14 @@ const createTabletopDisplay = (globalScope, session, {
       initiative = "+2";
       initiativeModifier = 2;
     }
+    const magicEffects = getMagicEffects();
+    const initiativeMode = session.onboardingKeyStatPreview || !magicEffects ? null : getTabletopRollModes(magicEffects)["先攻"];
     const initiativeButton = createQuickRollButton(
       initiative,
       "先攻",
-      initiativeModifier === null ? null : {
-        count: 1,
-        sides: 20,
-        modifier: initiativeModifier,
-        includeModifier: true
-      }, "tabletop-inline-roll", result => {
+      initiativeModifier === null ? null : initiativeRequest(
+        { count: 1, sides: 20, modifier: initiativeModifier, includeModifier: true }, initiativeMode),
+      "tabletop-inline-roll", result => {
         if (session.onboardingKeyStatPreview) return;
         const mode = globalScope.TabletopMode;
         if (mode.hasCurrentClassFeature("rogue-thiefs-reflexes")) {
@@ -903,8 +927,6 @@ const createTabletopDisplay = (globalScope, session, {
     }
     elements.initiative.replaceChildren(initiativeButton);
     // 先攻的優勢、劣勢：標籤放在數值右邊（上下排會讓整排關鍵數值卡片長高）。
-    const magicEffects = getMagicEffects();
-    const initiativeMode = session.onboardingKeyStatPreview || !magicEffects ? null : getTabletopRollModes(magicEffects)["先攻"];
     attachRollModeTag(initiativeButton, initiativeMode, tag => elements.initiative.appendChild(tag));
 
     const originalSpeed = getDisplayValue("speed-display", " 呎");
@@ -1233,13 +1255,59 @@ const createTabletopDisplay = (globalScope, session, {
     container.replaceChildren(text, actions);
   }
 
+  // 擲先攻時可選用的恢復能力與擲骰顆數放在同一個視窗。offer 由各職業模組提供，兩者都沒有時直接擲。
+  function initiativeRequest(roll, mark) {
+    const readOffer = () => session.onboardingKeyStatPreview ? null : globalScope.TabletopBarbarian?.getInitiativeOffer?.();
+    const count = chooseRollCount("先攻", mark);
+    if (!count && !readOffer()) return roll;
+    return async trigger => {
+      const offer = readOffer();
+      if (!offer) {
+        const choice = count ? await count(trigger) : {};
+        return choice && { ...roll, ...choice };
+      }
+      let single = null;
+      // 顆數先講，恢復的說明緊鄰下方按鈕。
+      const content = document.createElement("div");
+      content.className = "tabletop-cast-form";
+      if (count) {
+        const group = document.createElement("div");
+        group.className = "tabletop-attack-benefit";
+        const label = document.createElement("label");
+        label.className = "tabletop-cast-form__choice";
+        single = document.createElement("input");
+        single.type = "checkbox";
+        single.dataset.stateTransient = "true";
+        label.append(single, "這次同時有劣勢，改擲 1 顆");
+        const note = document.createElement("p");
+        note.textContent = `先攻有優勢，擲 2 顆取高。優勢來源：${mark.sources.join("、")}。`;
+        group.append(note, label);
+        content.append(group);
+      }
+      const recovery = document.createElement("p");
+      recovery.textContent = offer.message;
+      content.append(recovery);
+      const choice = await globalScope.AppDialog.showContent({
+        title: "擲先攻", trigger, content, cancelLabel: "取消", dismissOnBackdrop: false,
+        actions: [{ label: offer.skipLabel, value: "skip" }, { label: offer.useLabel, value: "use", intent: "primary" }]
+      });
+      if (!choice) return null;
+      if (!offer.isCurrent() || !globalScope.DiceRoller?.isEnabled?.()) {
+        globalScope.AppDialog.notify("角色或資源已變更，請重新擲先攻。", { tone: "warning" });
+        return null;
+      }
+      return { ...roll, ...(count && !single.checked ? { count: 2, keepHighest: true } : {}),
+        ...(choice === "use" ? { beforeRoll: offer.apply } : {}) };
+    };
+  }
+
   function deathSaveRequest(modifiers, withAdvantage) {
     const request = { count: 1, sides: 20, modifier: modifiers.bonus };
     if (!withAdvantage) return request;
     return async trigger => {
       const choice = await globalScope.AppDialog.showContent({
-        title: "抗拒死亡", trigger, cancelLabel: "取消",
-        message: "死亡豁免有優勢。若另有劣勢，兩者抵銷，只擲 1 顆。原骰 18 至 20 可恢復 1 HP。",
+        title: modifiers.defyDeath ? "抗拒死亡" : "死亡豁免", trigger, cancelLabel: "取消",
+        message: `死亡豁免有優勢。\n${globalScope.TabletopSpells.ROLL_COUNT_HINT}${modifiers.defyDeath ? "\n原骰 18 至 20 可恢復 1 HP。" : ""}`,
         actions: [
           { label: "抵銷，擲 1 顆", value: "single" },
           { label: "擲 2 顆取高", value: "advantage", intent: "primary" }
@@ -1280,7 +1348,7 @@ const createTabletopDisplay = (globalScope, session, {
     }
 
     const modifiers = getDeathSaveModifiers();
-    const withAdvantage = modifiers.defyDeath && modifiers.rollMode?.mode === "advantage";
+    const withAdvantage = modifiers.rollMode?.mode === "advantage";
     if (elements.deathTitle) {
       const title = sacrificed
         ? HEROIC_SACRIFICE_LABEL

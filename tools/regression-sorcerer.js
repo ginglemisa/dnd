@@ -175,7 +175,7 @@ async function verifyMetamagicCasting(browser, url) {
     await open("fire-bolt");
     await dialog.getByLabel("法術攻擊檢定", { exact: true }).selectOption("");
     await roll();
-    assert.match(await results.innerText(), /攻擊命中\n3 \+ 6 = 9/u, "另有劣勢時可改擲 1 顆");
+    assert.match(await results.innerText(), /攻擊\n3 \+ 6 = 9/u, "另有劣勢時可改擲 1 顆");
     await close();
     assert.deepEqual(await page.evaluate(() => ["sorcerer", "wizard", ""].map(spellClass =>
       TabletopSpells.hasInnateAdvantage({ spellClass, spellSource: "class" }))), [true, false, false]);

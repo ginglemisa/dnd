@@ -162,8 +162,7 @@ features:
     actions:
       - mode: action
         key: dynamic-action-class-8jjnkp
-        label: 魯莽
-        append: [barbarian-brutal-strike, barbarian-improved-brutal-strike-13]
+        append: [barbarian-frenzy, barbarian-brutal-strike, barbarian-improved-brutal-strike-13]
     text: |
       在你的回合中，進行第一次攻擊檢定時可以宣告魯莽攻擊。以下效果持續到你的下個回合開始前。
 
@@ -256,6 +255,9 @@ features:
     name: 殘暴打擊
     hint: {panels: [weapons]}
     summary: 使用魯莽攻擊的回合，可放棄一次沒有劣勢的力量攻擊優勢。命中時額外造成 {brutalStrikeDice|1d10} 傷害，並選 {brutalStrikeEffectsText|1 種效果}。
+    brutalStrike:
+      - { name: 猛力一擊, effect: 目標被直線推離你 15 呎，接著你可直線逼近最多一半速度的距離，不引發藉機攻擊。 }
+      - { name: 斷筋一擊, effect: 目標的速度減少 15 呎，直到你的下個回合開始。不疊加，以最近一次為準。 }
     text: |
       使用**魯莽攻擊**的回合，可以放棄 1 次力量攻擊檢定的**優勢**（這次檢定不能有劣勢）。命中時，目標額外受到 **{brutalStrikeDice|1d10}** 傷害（類型同武器或徒手打擊），你還可以選 {brutalStrikeEffectsText|1 種效果}：
 
@@ -292,6 +294,9 @@ features:
   - id: barbarian-improved-brutal-strike-13
     level: 13
     name: 強化殘暴打擊
+    brutalStrike:
+      - { name: 踉蹌一擊, effect: 目標的下一次豁免具有劣勢。在你的下個回合開始前，目標也無法進行藉機攻擊。 }
+      - { name: 破甲一擊, effect: 在你的下個回合開始前，除你以外的生物對目標進行的下一次攻擊檢定獲得 +5 加值。 }
     text: |
       殘暴打擊新增下列效果：
 

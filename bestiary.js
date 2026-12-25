@@ -163,7 +163,7 @@
     const spell = ctx.creature.summon.spell;
     const { 法術環階: level, 法術命中: attack, 法術DC: dc, damageType } = ctx.values || {};
     if (arg === "attack") return Number.isInteger(attack)
-      ? rollHtml(ctx, "1d20" + signed(attack).replace("−", "-"), signed(attack), "攻擊命中") : "加值等於你的法術攻擊調整值";
+      ? rollHtml(ctx, "1d20" + signed(attack).replace("−", "-"), signed(attack), "攻擊") : "加值等於你的法術攻擊調整值";
     if (arg === "dc") return Number.isInteger(dc) ? `DC ${dc}` : "DC 等於你的法術豁免 DC";
     if (arg === "half") return Number.isInteger(level) ? countText(Math.floor(level / 2)) : "法術環階一半（無條件捨去）";
     if (arg === "type-damage" && ctx.creature.summon.typeDamage) {
@@ -262,7 +262,7 @@
     const after = entry.text ? textOf(ctx, entry.text) : "";
     const miss = entry.miss ? `<em>未命中：</em> ${textOf(ctx, entry.miss)}` : "";
     const either = entry.hitOrMiss ? `<em>命中或未命中：</em> ${textOf(ctx, entry.hitOrMiss)}` : "";
-    const bonus = cardNumber(ctx, attack.bonus, "bonus", n => rollHtml(ctx, "1d20" + signed(n).replace("−", "-"), signed(n), "攻擊命中"));
+    const bonus = cardNumber(ctx, attack.bonus, "bonus", n => rollHtml(ctx, "1d20" + signed(n).replace("−", "-"), signed(n), "攻擊"));
     return `<em>${label(ctx, ATTACK, attack.kind, "攻擊方式")}攻擊檢定：</em> ${bonus}${advantage}，${where}。${hit}${after}${miss}${either}`;
   }
 

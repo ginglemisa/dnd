@@ -602,9 +602,12 @@
       });
       const masteries = [];
       const syncMasteries = () => {
-        const chosen = new Set(masteries.map(select => select.value).filter(Boolean));
-        for (const select of masteries) {
+        const chosen = new Set(masteries.map(({ select }) => select.value).filter(Boolean));
+        for (const { select, group } of masteries) {
           for (const option of select.options) option.disabled = chosen.has(option.value) && option.value !== select.value;
+          // 只能替換 1 種時，換好一格就鎖住同組其他已選的格子，選回原武器即可改換另一種。
+          select.disabled = Boolean(group.replaceOne && group.value) && masteries.some(other => other.select !== select
+            && other.group.replaceOne === group.replaceOne && other.group.value && other.select.value !== other.group.value);
         }
       };
       const optionFields = context.optionGroups.filter(group => [kind, "either"].includes(group.when)).map(group => {
@@ -623,7 +626,7 @@
           }
           select.value = group.value;
           if (group.mastery) {
-            masteries.push(select);
+            masteries.push({ select, group });
             select.addEventListener("change", syncMasteries);
           }
           section.appendChild(select);

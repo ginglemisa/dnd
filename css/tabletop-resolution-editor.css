@@ -42,6 +42,29 @@
   min-inline-size: 0;
 }
 
+.tabletop-result-summary > ul {
+  margin-block-start: 0;
+}
+
+.tabletop-result-total {
+  white-space: nowrap;
+}
+
+/* 攻擊來源與命中後的額外傷害，各成一組。 */
+.tabletop-attack-benefit {
+  display: grid;
+  gap: 0.45rem;
+  margin-block: 0.75rem;
+}
+
+.tabletop-attack-benefit > p {
+  margin: 0;
+}
+
+.tabletop-cast-form > .tabletop-attack-benefit {
+  margin-block: 0;
+}
+
 .tabletop-resolution-editor__field[hidden] {
   display: none;
 }

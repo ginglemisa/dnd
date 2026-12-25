@@ -627,6 +627,68 @@
     };
   }
 
+  // 近戰與投擲的命中、傷害或彈藥消耗不同時，才需要玩家分開選擇。
+  function getAttackModes(base, request, ammo = null) {
+    const thrown = base.modes.length > 1 ? getResolutionAttack({ ...request, mode: "ranged" }) : null;
+    const split = thrown && (base.attackBonus !== thrown.attackBonus
+      || JSON.stringify(base.damage) !== JSON.stringify(thrown.damage) || Boolean(ammo)
+      || globalScope.TabletopMode?.getActiveStateChoices?.().some(item => item.enabled && item.choice.meleeHit));
+    return split ? base.modes : [base.mode];
+  }
+
+  function createAttackSteps(attack, check) {
+    return [{
+      check: { kind: "attack", ...check },
+      effect: attack.damage.length ? { kind: "damage" } : { kind: "manual", text: "請依這次攻擊的數值處理傷害。" }
+    }];
+  }
+
+  // 狂暴傷害只加在力量攻擊。靈巧武器的敏捷調整值高於力量時，自動選用敏捷會漏掉這項加值，由玩家決定。
+  function getStrengthAlternative(request, attack) {
+    if (!attack.finesse || attack.ability !== "dex" || !globalScope.TabletopMode?.isStateActive?.("barbarian-rage")) return null;
+    return getResolutionAttack({ ...request, ability: "str" });
+  }
+
+  // 由能力發起的攻擊：strength 只列能用力量的攻擊，melee 只列近戰。變形時只算仍持用的武器，徒手打擊一律可用。
+  function getAttackChoices({ strength = false, melee = false } = {}) {
+    const equipment = globalScope.TabletopMode?.getShapeForm?.() ? globalScope.TabletopMode.getShapeEquipment() : null;
+    const isUnarmed = hand => Boolean(globalScope.isUnarmedHandChoice?.(globalScope.getHandWeaponName?.(hand)));
+    const hands = ["main", "off"].filter(hand => !equipment || equipment[hand] === "wear");
+    const held = hands.map(hand => ({ kind: isUnarmed(hand) ? "unarmed" : "weapon", hand, name: getWeaponData(hand).label }));
+    if (!held.some(source => source.kind === "unarmed")) held.push({ kind: "unarmed" });
+    return held.flatMap(({ kind, hand, name }) => {
+      const request = { kind, ...(hand && { hand }) };
+      const base = getResolutionAttack(request);
+      if (!base) return [];
+      // 弓弩與投擲的臨時武器只能用敏捷。飛鏢有靈巧，可以用力量。
+      const finesse = base.finesse || (base.manual && weaponHasProperty(getEquippedWeapon(hand), "靈巧"));
+      if (strength && !finesse && !base.modes.includes("melee")) return [];
+      if (melee && !base.modes.includes("melee")) return [];
+      const modes = melee ? ["melee"] : getAttackModes(base, request, kind === "weapon" && getHandAmmo(hand));
+      return modes.flatMap(attackMode => {
+        const target = { ...request, mode: attackMode };
+        const current = getResolutionAttack(target);
+        const alternative = !strength && current && getStrengthAlternative(target, current);
+        const entries = strength ? [["str", getResolutionAttack({ ...target, ability: "str" })]]
+          : alternative ? [["str", alternative], ["dex", current]] : [["", current]];
+        return entries.filter(([, attack]) => attack).map(([ability, attack]) => ({
+          attack, ability: attack.manual ? "" : ability, hideMode: base.modes.length > 1 && modes.length === 1,
+          label: [name, attack.label].filter(Boolean).join(" ") + (modes.length > 1 ? attackMode === "ranged" ? "・投擲" : "・近戰" : ""),
+          steps: createAttackSteps(attack, { attack: kind, ...(hand && { hand }), mode: attackMode, ability: ability === "str" ? "str" : "current" })
+        }));
+      });
+    });
+  }
+
+  function chooseAttackAbility(current, strength, trigger) {
+    const summary = attack => `命中 ${attack.attackBonus < 0 ? "" : "+"}${attack.attackBonus}，傷害 ${attack.damage.map(part => part.expression ?? part.fixed).join("＋")}`;
+    return globalScope.AppDialog.showContent({
+      title: `${current.label}用哪一項屬性？`, trigger, cancelLabel: "取消",
+      message: `敏捷：${summary(current)}\n力量：${summary(strength)}（已含狂暴傷害）`,
+      actions: [{ value: "current", label: "用敏捷" }, { value: "str", label: "用力量", intent: "primary" }]
+    });
+  }
+
   function appendDefinition(list, term, value, rollType = "", label = "", beforeRoll = null) {
     const item = createElement("div", "tabletop-weapon-field");
     const description = createElement("dd");
@@ -841,11 +903,8 @@
     const kind = globalScope.isUnarmedHandChoice?.(globalScope.getEquipmentRuleName?.(equipped)) ? "unarmed" : "weapon";
     const base = getResolutionAttack({ kind, hand: weapon.hand });
     if (!base) return;
-    const thrown = base.modes.length > 1 ? getResolutionAttack({ kind, hand: weapon.hand, mode: "ranged" }) : null;
-    // 命中、傷害或彈藥消耗不同時才需要玩家選擇。
-    const split = thrown && (base.attackBonus !== thrown.attackBonus
-      || JSON.stringify(base.damage) !== JSON.stringify(thrown.damage) || Boolean(weapon.ammo)
-      || globalScope.TabletopMode?.getActiveStateChoices?.().some(item => item.enabled && item.choice.meleeHit));
+    const modes = getAttackModes(base, { kind, hand: weapon.hand }, weapon.ammo);
+    const split = modes.length > 1;
     // 舊角色未選精通時，武器標籤仍可查規則。確認已選的武器才提供本擊替換。
     let replacement;
     const masteryWeapon = equipped || (weapon.masteryOptions?.length && globalScope.getWeaponByName(weapon.name));
@@ -859,7 +918,7 @@
       footer.append(field);
     }
     const controls = createElement("div", "tabletop-weapon-controls");
-    for (const mode of split ? base.modes : [base.mode]) {
+    for (const mode of modes) {
       const text = split ? (mode === "ranged" ? "投擲" : "近戰") : "攻擊";
       const attackLabel = split ? text + "攻擊" : text;
       const button = createElement("button", "tabletop-compact-button tabletop-action-resource-use", text + "結算");
@@ -870,18 +929,24 @@
         ammoCost.textContent += (ammoCost.textContent ? "或" : "") + button.textContent;
         button.setAttribute("aria-describedby", ammoCost.id);
       }
-      button.addEventListener("click", () => {
+      button.addEventListener("click", async () => {
         const mastery = replacement?.value;
         if (replacement) replacement.value = "";
+        const request = { kind, hand: weapon.hand, mode };
+        const current = getResolutionAttack(request);
+        const strength = current && getStrengthAlternative(request, current);
+        let ability = "current";
+        if (strength) {
+          const sameActor = globalScope.TabletopMode.captureCombatCheck();
+          ability = await chooseAttackAbility(current, strength, button);
+          if (!ability || !sameActor()) return;
+        }
         void requestActionResolutionUse({
           key: `weapon:${weapon.hand}`,
           label: `${weapon.label}${weapon.name || ""}・${attackLabel}`,
           mastery,
           hideAttackMode: base.modes.length > 1 && !split,
-          resolution: [{
-            check: { kind: "attack", attack: kind, hand: weapon.hand, mode, ability: "current" },
-            effect: base.damage.length ? { kind: "damage" } : { kind: "manual", text: "請依這次攻擊的數值處理傷害。" }
-          }]
+          resolution: createAttackSteps(base, { attack: kind, hand: weapon.hand, mode, ability })
         }, button);
       });
       controls.append(button);
@@ -1272,9 +1337,9 @@
     if (option.stateId && globalScope.TabletopStates?.appendActionControl(description, option.stateId)) return description;
     if (option.while && option.featureId) globalScope.TabletopStates?.appendBenefitControl(description, option.while, option.featureId);
     if (option.featureId) appendFontOfMagicControl(description, option);
-    const onHit = globalScope.TabletopWarlock?.getOnHitAction(option);
-    if (onHit) {
-      description.append(createTabletopActionArea(onHit));
+    const attackAction = globalScope.TabletopWarlock?.getOnHitAction(option) || globalScope.TabletopBarbarian?.getAttackAction(option);
+    if (attackAction) {
+      description.append(createTabletopActionArea(attackAction));
       return description;
     }
     if (option.spellSlotMinLevel) {
@@ -4182,7 +4247,7 @@ function showActionTab(mode, focusTab) {
 
   globalScope.TabletopActions = Object.freeze({
     createMagicChargeControl,
-    getMode: () => currentMode, setMode, setOnboardingPreview, getActionResourceState, consumeActionResource, getResolutionAttack,
+    getMode: () => currentMode, setMode, setOnboardingPreview, getActionResourceState, consumeActionResource, getResolutionAttack, getAttackChoices,
     getAttackAmmoBlocker, spendAttackAmmo, resourceRecoveryAction, requestCheckBonus, resolvePaidMetamagic
   });
 

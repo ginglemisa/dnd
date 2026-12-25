@@ -3340,6 +3340,27 @@
     return best;
   }
 
+  // 不屈之力：力量檢定與力量豁免的總值可改用力量值。變形時照當下形態的力量。
+  function getCheckTotalMinimum(target) {
+    if (onboardingSkillPreview || !["str", "save:str"].includes(target) || !hasCurrentClassFeature("barbarian-indomitable-might")) return null;
+    const effects = getMagicEffects() || undefined;
+    const beast = getShapeForm();
+    const total = Number(beast ? getShapeAbilityScore(beast, effects, "str") : readAbilityScore("str", effects));
+    return Number.isInteger(total) && total > 0 ? { total, label: "不屈之力" } : null;
+  }
+
+  // 目前的步行速度，計入力竭與不能移動的狀態。欄位空白時回傳 null。
+  function getWalkSpeed() {
+    const beast = getShapeForm();
+    const extra = combatState.longstriderActive ? longstriderRule.speedBonus : 0;
+    const text = beast ? getDruidSpeedText(beast, extra) : getDruidEffectiveValue("speed-display", getReadOnlySourceValue(document.getElementById("speed-display")));
+    const base = Number.parseInt(String(text).replace(/^\D+/u, ""), 10);
+    if (!Number.isInteger(base)) return null;
+    const conditions = getEffectiveConditionKeys();
+    if (["grappled", "restrained", "paralyzed", "petrified", "unconscious"].some(key => conditions.has(key))) return 0;
+    return Math.max(0, base + (beast ? 0 : extra) - getExhaustionEffects(combatState.exhaustionLevel).speedPenaltyFeet);
+  }
+
   // 魔法物品的提示（內容檔 hints；getActiveMagicEffects() 只列目前生效的）：標題是物品名稱，依頁籤分流，分組為 hint.group。
   // 荒野形態只列穿戴中的魔法護甲與盾牌的提示（getMagicEffects）。
   // 抗性、免疫只列在合併的「抗性」「免疫」那一行（getDamageDefenseEntries，來源寫物品名稱），物品的提示行只列其他部分（otherDetail），沒有其他部分就不列（規劃 21.32）。
@@ -5591,7 +5612,7 @@
     getDruidTemporaryHpGain,
     canCastInDruidForm,
     getTabletopSaveValue,
-    getCheckDieMinimum, getSteadyAim, hasCurrentClassFeature, getRogueSkillCheck, getRogueDefenseAction,
+    getCheckDieMinimum, getCheckTotalMinimum, getWalkSpeed, getSteadyAim, hasCurrentClassFeature, getRogueSkillCheck, getRogueDefenseAction,
     getStrokeOfLuck, requestStrokeOfLuck,
     canApplyMageArmor,
     getMageArmorEffect,

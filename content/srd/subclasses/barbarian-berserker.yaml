@@ -12,6 +12,7 @@ features:
     actions:
       - mode: action
         key: dynamic-action-barbarian-ekb4kt
+        tabletopHidden: true
     text: |
       你在狂暴中使用魯莽攻擊時，本回合你以力量攻擊命中的第一個目標會受到額外傷害。
 
@@ -29,6 +30,9 @@ features:
       狂暴期間，你**免疫**[[魅惑]]與[[恐慌]]狀態。
 
       - **進入狂暴時：**若你正處於其中一種狀態，該狀態立即終止。
+  - level: 9
+    text: |
+      **狂怒補充：**9 級起，狂怒額外傷害提升為 3d6，骰數仍等於狂暴傷害加值。
   - id: barbarian-retaliation
     level: 10
     name: 報復
@@ -52,6 +56,7 @@ features:
       - mode: bonus
         key: dynamic-bonus-barbarian-curated-intimidating-presence
         resource: barbarian-intimidating-presence
+        restoreWith: barbarian-rage
     text: |
       你可用**附贈**，使以你為起點的 **30 呎發散區域**內由你選擇的生物各自進行感知豁免（**{intimidatingPresenceDc|DC 8 + 力量調整值 + 熟練加值}**）。失敗的生物陷入[[恐慌]] 1 分鐘。
 

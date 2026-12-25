@@ -665,9 +665,14 @@
         : String(total);
       // 玩家可改用下限時保留原骰和原總值，提示及歷史另列候選結果。
       const { minimum, label } = request.optionalMinimum || {};
-      const note = normalized.sides === 20 && (normalized.count === 1 || keepHighest) && Number.isInteger(minimum) && minimum <= 20 && diceTotal < minimum
-        ? `${label || ""}可將原骰視為 ${minimum}，總值 ${minimum + normalized.modifier}`
-        : "";
+      const singleD20 = normalized.sides === 20 && (normalized.count === 1 || keepHighest);
+      // optionalTotal 比的是總值（不屈之力），和換掉原骰的下限分開列。
+      const { total: floor, label: floorLabel } = request.optionalTotal || {};
+      const note = !singleD20 ? "" : [
+        Number.isInteger(minimum) && minimum <= 20 && diceTotal < minimum
+          && `${label || ""}可將原骰視為 ${minimum}，總值 ${minimum + normalized.modifier}`,
+        Number.isInteger(floor) && total < floor && `可用${floorLabel || "能力"}，總值算 ${floor}`
+      ].filter(Boolean).join("。");
 
       addHistoryEntry({
         expression,

@@ -110,7 +110,7 @@ features:
     name: 武器精通
     pdfMerge: true
     picks:
-      - { kind: weaponMastery, count: 2, from: proficient, changeOn: longRest }
+      - { kind: weaponMastery, count: 2, from: proficient, changeOn: longRest, changeAll: true }
     text: |
       從你熟練的武器中選擇 2 種，取得其精通屬性，例如長劍、標槍。
 

@@ -359,7 +359,7 @@ async function validateSpellResolution(page) {
   await hit.click();
   const trueResult = dialog("真擊術施法結果");
   await trueResult.waitFor();
-  assert.match(await trueResult.innerText(), /遠程武器攻擊命中/u);
+  assert.match(await trueResult.innerText(), /遠程武器攻擊 /u);
   assert.match(await trueResult.innerText(), /額外光耀傷害/u);
   assert.deepEqual((await history("真擊術")).slice(0, -trueBefore || undefined).map(roll => roll.expression),
     ["1d6", "1d4+4", "1d20+7"], "uses the dagger with Intelligence and its separate radiant die");

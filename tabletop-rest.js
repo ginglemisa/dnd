@@ -5,15 +5,17 @@ const createTabletopRest = (globalScope, session, {
   applyArmorMode, notifyArmorModeChange, readAbilityScore, getShapeForm, readCurrentHp, readMaximumHp,
   setCurrentHp, markStateChanged, getClassEntries, handleHpSourceChange
 }) => {
-  // 允許整組改選的精通共用角色卡提供的熟練武器。組內原先選取的武器可以交換，其他來源佔用的仍不可選。
+  // 長休改選的精通共用角色卡提供的熟練武器。組內原先選取的武器可以交換，其他來源佔用的仍不可選。
+  // 沒寫 changeAll 的職業每次長休只能替換 1 種，補選空欄不算替換。
   function masteryChoices(classId, level, subclassId) {
     const picks = globalScope.getClassPicks?.(classId, level, { kind: "weaponMastery", subclassId }) || [];
-    return picks.filter(({ pick }) => pick.changeAll).flatMap(({ feature, pick, count }) => {
+    return picks.filter(({ pick }) => pick.changeOn === "longRest").flatMap(({ feature, pick, count }) => {
       const fields = pick.fields.slice(0, count).map(id => document.getElementById(id));
       if (fields.some(field => !(field instanceof HTMLSelectElement) || field.disabled)) return [];
       const selected = new Set(fields.map(field => field.value));
       return fields.map((field, i) => ({
         type: "select", mastery: true, key: field.id, when: pick.changeOn, value: field.value,
+        ...(pick.changeAll ? {} : { replaceOne: feature.id, ...(i ? {} : { hint: "這次長休可換 1 種。換好後其他格會鎖住，選回原武器就能改換別格。" }) }),
         label: `${globalScope.getClassRules(classId).name}${feature.name} ${i + 1}`,
         choices: Array.from(field.options).filter(option => !option.hidden && (!option.disabled || selected.has(option.value)))
           .map(option => ({ value: option.value, label: option.textContent }))
@@ -169,6 +171,9 @@ const createTabletopRest = (globalScope, session, {
     const chosenWeapons = masteries.map(group => options[group.key] ?? group.value).filter(Boolean);
     if (masteries.some(group => Object.hasOwn(options, group.key) && options[group.key] !== group.value)
       && new Set(chosenWeapons).size !== chosenWeapons.length) return fail("武器精通不能選擇重複的武器。");
+    const replaced = masteries.filter(group => group.replaceOne && group.value && (options[group.key] ?? group.value) !== group.value)
+      .map(group => group.replaceOne);
+    if (new Set(replaced).size !== replaced.length) return fail("武器精通每次長休只能替換 1 種。");
     const rollGroups = [];
     for (const group of context.optionGroups) {
       if (group.restRoll && group.when === kind && !Object.hasOwn(options, group.key)) options[group.key] = [];

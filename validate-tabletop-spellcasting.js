@@ -1023,7 +1023,7 @@ assertSameValues(spells.filter(spell => catalog.getCastMetadata(spell.spellId).o
 attackSpellIds.forEach(spellId => {
   const rolls = buildRolls(spellId, catalog.getSpell(spellId).level);
   assert.equal(rolls[0].expression, "1d20+7", `${spellId} 必須先擲法術命中加值`);
-  assert(rolls[0].label.includes("攻擊命中"));
+  assert.match(rolls[0].label, /｜攻擊(?:｜|$)/u);
   assert(rolls[1].label.includes("傷害"));
 });
 assert.deepEqual(buildRolls("eldritch-blast").map(roll => roll.expression), ["1d20+7", "1d10", "1d20+7", "1d10"]);

@@ -20,7 +20,7 @@ const baseline = {
   classes: {
     "barbarian": [
       ["bonus",1,"等級 1：狂暴","dynamic-bonus-barbarian-3te1cj"],
-      ["action",2,"魯莽","dynamic-action-class-8jjnkp"],
+      ["action",2,"等級 2：魯莽攻擊","dynamic-action-class-8jjnkp"],
       ["action",3,"等級 3：狂怒（狂戰子職）","dynamic-action-barbarian-ekb4kt"],
       ["action",5,"等級 5：額外攻擊","dynamic-action-barbarian-113ebtz"],
       ["movement",5,"等級 5：快速移動","dynamic-movement-barbarian-18h2p2v"],
@@ -369,7 +369,7 @@ async function verifyCoverage(page) {
       for (let level = 1; level <= (classRules[name]?.maxLevel || 10); level++) {
         setClass(name, level);
         const expected = (personalizedClasses[name] || [...baseline.classes[name], ...(additions[name] || [])])
-          .filter(r => r[1] <= level && !String(r[3] || "").includes("1iw4zkg"));
+          .filter(r => r[1] <= level && !/1iw4zkg|ekb4kt/u.test(r[3] || ""));
         if (name === "bard") expected.push(["action", 1, "等級 1：吟遊詩人激勵", "dynamic-bonus-class-r7asqs"]);
         for (const mode of modes) {
           const actual = options(mode, "職業");
@@ -533,7 +533,7 @@ async function verifyCoverage(page) {
       const reckless = classOption("action", "魯莽").description;
       check(reckless.includes(`額外受到 ${level >= 17 ? "2d10" : "1d10"} 傷害`) && reckless.includes(level >= 17 ? "選 2 種不同效果" : "選 1 種效果"), `Barbarian ${level}: Brutal Strike dice and effect count`);
       check(reckless.includes("踉蹌一擊") === (level >= 13) && reckless.includes("破甲一擊") === (level >= 13), `Barbarian ${level}: Improved Brutal Strike effects at 13`);
-      check(classOption("action", "狂怒").description.includes(`${damage}d6`), `Barbarian ${level}: Frenzy dice follow Rage Damage`);
+      check(reckless.includes(`額外傷害：${damage}d6`), `Barbarian ${level}: Frenzy dice follow Rage Damage`);
       check(!!classOption("bonus", "懾人氣勢") === (level >= 14), `Barbarian ${level}: Intimidating Presence at 14`);
       if (level >= 14) check(classOption("bonus", "懾人氣勢").description.includes(`DC ${8 + 4 + (level >= 17 ? 6 : 5)}`), `Barbarian ${level}: Intimidating Presence DC`);
       const specs = TabletopMode.getRestContext().specs;
@@ -614,7 +614,8 @@ async function verifyCoverage(page) {
       check(sacred.legacyKeys.includes("dynamic-action-class-sacred-weapon"), "Sacred Weapon preserves hidden preferences");
     }
     setClass("barbarian", 3);
-    const frenzy = classOption("action", "狂怒").description;
+    check(!classOption("action", "狂怒"), "Frenzy is folded into Reckless Attack");
+    const frenzy = classOption("action", "魯莽").description;
     check(frenzy.includes("以力量攻擊命中的第一個目標會受到額外傷害"), "Frenzy applies on the first qualifying hit");
     check(frenzy.includes("2d6") && frenzy.includes("骰數等於狂暴傷害加值") && frenzy.includes("與該次攻擊相同"), "Frenzy retains dice source and damage type");
     for (const name of ["barbarian", "fighter", "monk", "paladin", "ranger"]) {
@@ -3451,7 +3452,7 @@ async function verifySharedActionResolution(browser, url) {
     assert.deepEqual(await weaponButtons.allTextContents(), ["攻擊結算"]);
     await checkResolutionButton(weaponButtons);
     await weaponButtons.click();
-    await rolls.getByText(/^武器攻擊命中$/u).first().waitFor();
+    await rolls.getByText(/^武器攻擊$/u).first().waitFor();
     await closeRoll();
     await equip("短矛");
     assert.deepEqual(await weaponButtons.allTextContents(), ["近戰結算", "投擲結算"]);
@@ -3460,7 +3461,7 @@ async function verifySharedActionResolution(browser, url) {
     assert.ok(thrown.top >= melee.bottom, "melee and thrown each have a full row on a phone");
     for (const [text, mode, die] of [["近戰", "近戰", "1d8"], ["投擲", "遠程", "1d6"]]) {
       await weaponButtons.filter({ hasText: text }).click();
-      await rolls.getByText(new RegExp(mode + "武器攻擊命中", "u")).first().waitFor();
+      await rolls.getByText(new RegExp("^" + mode + "武器攻擊$", "u")).first().waitFor();
       const damageRoll = await page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1"))[0]);
       assert.equal(damageRoll.expression, die + "+3", `${text} uses ${die}`);
       await closeRoll();
@@ -3495,7 +3496,7 @@ async function verifySharedActionResolution(browser, url) {
     const unarmed = panel.locator('[data-action-resolution="unarmed"]');
     await checkResolutionButton(unarmed);
     await unarmed.click();
-    await rolls.getByText(/徒手攻擊命中/u).first().waitFor();
+    await rolls.getByText(/徒手攻擊$/u).first().waitFor();
     assert.match(await rolls.innerText(), /鈍擊/u);
     await closeRoll();
 
@@ -7768,8 +7769,8 @@ async function verifyCustomSpellScaling(browser, url) {
     };
     await page.setViewportSize({ width: 390, height: 900 });
     const cantrip = await cast(spells[0], { headings: [
-      "近戰法術攻擊命中｜第 1／2 次", "近戰法術攻擊傷害｜第 1／2 次｜穿刺",
-      "近戰法術攻擊命中｜第 2／2 次", "近戰法術攻擊傷害｜第 2／2 次｜穿刺"
+      "近戰法術攻擊｜第 1／2 次", "近戰法術攻擊傷害｜第 1／2 次｜穿刺",
+      "近戰法術攻擊｜第 2／2 次", "近戰法術攻擊傷害｜第 2／2 次｜穿刺"
     ] });
     assert.deepEqual(cantrip.map(row => row.expression), ["2d6", "1d20+7", "2d6", "1d20+7"]);
     const upcast = await cast(spells[1], { ring: 3 });
@@ -9389,7 +9390,7 @@ async function verifyUserGrantDisplays(browser, url) {
     await page.evaluate(() => { applyStateObject({ hp: "0" }); TabletopMode.applyState({ activeConditions: ["unconscious", "prone", "incapacitated"] }); TabletopMode.setPanel("overview"); });
     await page.locator("#tabletop-death-saves .tabletop-death-roll").waitFor();
     assert.match(await page.locator("#tabletop-death-saves .tabletop-field-help").first().innerText(),
-      /夜行者（專長）：原骰 7 以下改為 8；有優勢：夜行者（專長）（只顯示，不會自動擲兩次）。$/u, "the death save minimum and advantage come from the grant");
+      /夜行者（專長）：原骰 7 以下改為 8；有優勢：夜行者（專長）（可擲兩顆取高）。$/u, "the death save minimum and advantage come from the grant");
     assert.equal(await page.locator("#tabletop-death-title .magic-advantage-tag").getAttribute("title"), "優勢：夜行者（專長）");
     assert.equal(await page.evaluate(() => TabletopMode.logic.evaluateDeathSaveRoll(3, { minimum: 8 }).die), 8);
     // 脫下腰帶、改成沒有黑暗視覺的種族：只剩給予的 60 呎，只寫一個來源。
@@ -10050,7 +10051,7 @@ async function verifyUserGrantedSpellsTabletop(browser, url) {
       "a source with its own casting ability shows its DC and attack");
     await dialog.locator(".app-dialog__button--primary").click();
     await page.waitForFunction(() => window.__grantedRolls.length >= 1);
-    assert.deepEqual(await page.evaluate(() => window.__grantedRolls[0]), ["火焰箭｜戲法｜攻擊命中", "1d20+6"], "the attack roll uses the source's ability, not the sheet's");
+    assert.deepEqual(await page.evaluate(() => window.__grantedRolls[0]), ["火焰箭｜戲法｜攻擊", "1d20+6"], "the attack roll uses the source's ability, not the sheet's");
     // 迷蹤步：施法屬性和角色卡一樣（感知），不多寫那一行；施法視窗照現有的免費次數。
     // 施法後的擲骰結果視窗：等它出現再關掉（出現的時機不一定），再開下一個法術。
     await page.locator("#dice-roller-modal.is-open").waitFor({ timeout: 3000 }).catch(() => {});
@@ -11701,6 +11702,12 @@ async function main() {
       console.log("Rogue and Thief action checks passed.");
       return;
     }
+    if (process.argv.includes("--barbarian-only")) {
+      await require("./tools/regression-barbarian").verifyBarbarianActions(browser, url);
+      await verifyRageStateLifecycle(browser, url);
+      console.log("Barbarian and Path of the Berserker checks passed.");
+      return;
+    }
     if (process.argv.includes("--sorcerer-only")) {
       await require("./tools/regression-sorcerer").verifySorcererActions(browser, url);
       console.log("Sorcerer and Draconic Sorcery checks passed.");
@@ -11748,6 +11755,7 @@ async function main() {
     await verifyFighterResources(browser, url);
     await verifyRangerActions(browser, url);
     await verifyRogueActions(browser, url);
+    await require("./tools/regression-barbarian").verifyBarbarianActions(browser, url);
     await require("./tools/regression-sorcerer").verifySorcererActions(browser, url);
     await require("./tools/regression-warlock").verifyWarlockActions(browser, url);
     await require("./tools/regression-wizard").verifyWizardActions(browser, url);

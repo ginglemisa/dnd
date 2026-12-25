@@ -79,7 +79,7 @@ function calculateHandAttacks(options = {}) {
       if (attackAbilityMod > strMod) ability = document.getElementById("spellcasting-ability")?.value || "";
     }
     const useDex = useMartialArts ? dexMod > attackAbilityMod
-      : !shillelaghEffect && (improvisedThrown || isRanged || (isDexEligible && dexMod > strMod));
+      : !shillelaghEffect && (improvisedThrown || (isDexEligible ? dexMod > strMod : isRanged));
     if (useDex) {
       ability = "dex";
       abilityLabel = "敏捷";

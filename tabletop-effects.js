@@ -638,7 +638,8 @@ const createTabletopEffects = (globalScope, session, {
       + selected.map(item => "已啟動" + item.label + "。").join("")
       + (spellName ? spellName + "的專注結束。" : "")
       + (details.endsOwnPolymorph ? "已解除變形。" : "")
-      + (conditions.length ? conditions.map(item => item.label).join("、") + "已解除。" : "");
+      + (conditions.length ? conditions.map(item => item.label).join("、") + "已解除。" : "")
+      + (id === "barbarian-rage" ? globalScope.TabletopBarbarian?.getRageStartNote() || "" : "");
     markStateChanged(message);
     if (data?.record.by !== "self" && !options.casting) globalScope.AppDialog?.notify(message);
     return { ok: true, message };
