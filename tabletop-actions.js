@@ -1337,7 +1337,8 @@
     if (option.stateId && globalScope.TabletopStates?.appendActionControl(description, option.stateId)) return description;
     if (option.while && option.featureId) globalScope.TabletopStates?.appendBenefitControl(description, option.while, option.featureId);
     if (option.featureId) appendFontOfMagicControl(description, option);
-    const attackAction = globalScope.TabletopWarlock?.getOnHitAction(option) || globalScope.TabletopBarbarian?.getAttackAction(option);
+    const attackAction = globalScope.TabletopWarlock?.getOnHitAction(option) || globalScope.TabletopBarbarian?.getAttackAction(option)
+      || globalScope.TabletopBard?.getReactionAction(option);
     if (attackAction) {
       description.append(createTabletopActionArea(attackAction));
       return description;
@@ -1384,7 +1385,7 @@
       if (option.healingDie) status.textContent = `剩餘 ${resource.remaining}/${resource.maximum} 顆 d${option.healingDie}`;
       if (option.layOnHands) status.textContent = `聖療剩餘 ${resource.remaining}/${resource.maximum} 點`;
       if (option.freeFlurryOfBlows) status.textContent = `強化閃轉騰挪或疾步如風 · 剩餘 ${resource.remaining}/${resource.maximum}`;
-      const isInspiration = option.resourceKey === "bard-inspiration" && option.key === "dynamic-bonus-class-r7asqs";
+      const isInspiration = isGivingInspiration(option);
       const intervention = option.featureId === "cleric-divine-intervention";
       const useLabel = option.healingDie ? "選骰治療" : rage ? "恢復狂暴次數" : option.pactSlotLimit ? "恢復契約法術位" : intervention ? "選擇牧師法術"
         : option.layOnHands ? "使用聖療" : option.preserveLife ? "分配治療" : option.divineSpark ? "使用神聖火花"
@@ -1396,12 +1397,14 @@
         || (option.endConditions && !globalScope.TabletopMode.getRemovableConditions(option.endConditions).length && "目前沒有可解除的狀態");
       const incapacitated = isResourceActionBlockedByIncapacitation(option);
       useButton.disabled = resource.remaining < resource.cost || Boolean(unavailable || incapacitated);
-      if (option.spendOnSuccess) {
-        status.textContent = `成功才消耗 ${formatResourceCost(resource)} · 剩餘 ${resource.remaining}/${resource.maximum}`;
-      } else if (isInspiration) {
-        status.textContent = `消耗 1 次激勵 · 剩 ${resource.remaining}／${resource.maximum} 次${resource.remaining ? "" : "（已用完）"}`;
-      }
-      if (resource.remaining < resource.cost && !rage && !isInspiration) status.append(resource.remaining ? " · 餘量不足" : " · 已耗盡");
+      const secondary = getRecoveryActions(option, resource, isInspiration);
+      const usesInspiration = resource.key === "bard-inspiration" && !resource.extra;
+      const spendText = `${option.spendOnSuccess ? "成功才消耗" : "消耗"} ${formatResourceCost(resource)}`;
+      if (usesInspiration) {
+        status.textContent = resource.remaining >= resource.cost ? `${spendText} · 剩 ${resource.remaining}／${resource.maximum} 次`
+          : "激勵已用完" + (secondary.some(item => item.converts) ? " · 可先用法術位換" : "");
+      } else if (option.spendOnSuccess) status.textContent = `${spendText} · 剩餘 ${resource.remaining}/${resource.maximum}`;
+      if (resource.remaining < resource.cost && !rage && !usesInspiration) status.append(resource.remaining ? " · 餘量不足" : " · 已耗盡");
       if (incapacitated) status.append(option.checkBonusOnly ? " · 目前無法加骰" : " · 失能時無法使用動作");
       if (unavailable && !rage) status.append(` · ${unavailable}`);
       useButton.setAttribute(
@@ -1428,11 +1431,13 @@
         ? requestPoolAction(option, useButton) : requestActionResourceUse(option, useButton));
       if (isInspiration) useButton.setAttribute("aria-label", "給予激勵（吟遊詩人激勵）");
       description.append(createTabletopActionArea({
-        primary: useButton, status, secondary: getRecoveryActions(option, resource, isInspiration)
+        primary: useButton, status, secondary
       }));
     }
     return description;
   }
+
+  const isGivingInspiration = option => option.resourceKey === "bard-inspiration" && option.key === "dynamic-bonus-class-r7asqs";
 
   function getRecoveryActions(option, resource, isInspiration) {
     const secondary = [];
@@ -1453,22 +1458,24 @@
         return current?.restoreWithSlot === option.restoreWithSlot && getActionResourceState(current);
       }, option.restoreSlotBank ? { bank: option.restoreSlotBank } : undefined));
     }
-    const bard = isInspiration && getClassEntry("bard", { blank: 0 });
+    // 消耗激勵的其他能力用完時也能當場轉換，無須切回激勵的說明。
+    const bard = (isInspiration || (resource.key === "bard-inspiration" && resource.remaining < resource.cost)) && getClassEntry("bard", { blank: 0 });
     if (bard && globalScope.hasClassFeature("bard", "bard-font-of-inspiration", bard.level)) {
       const full = resource.remaining >= resource.maximum;
       const recovery = globalScope.TabletopStates.slotRecoveryAction(1, resource, () => {
         const level = getClassEntry("bard", { blank: 0 })?.level;
         return level && globalScope.hasClassFeature("bard", "bard-font-of-inspiration", level) && getActionResourceState(option);
-      }, { title: "激勵之源", message: "消耗 1 個法術位，恢復 1 次吟遊詩人激勵，無須動作。", confirmLabel: "消耗並恢復" });
+      }, { title: "用法術位換激勵", message: "激勵之源：消耗 1 個法術位，恢復 1 次激勵。不用花動作。", confirmLabel: "換 1 次激勵" });
       secondary.push({
+        converts: !full && !recovery.button.disabled,
         button: {
-          label: "法術位換激勵", ariaLabel: "法術位換激勵（激勵之源）",
+          label: "用法術位換激勵", ariaLabel: "用法術位換激勵（激勵之源）",
           disabled: full || recovery.button.disabled, run: recovery.button.run
         },
         status: full ? "激勵已滿" : recovery.button.disabled ? "沒有可用法術位" : "1 個法術位換 1 次"
       });
     }
-    if (bard && globalScope.hasClassFeature?.("bard", "bard-superior-inspiration", bard.level)) {
+    if (isInspiration && bard && globalScope.hasClassFeature?.("bard", "bard-superior-inspiration", bard.level)) {
       const target = Math.min(2, resource.maximum);
       const label = `補至 ${target} 次`;
       const disabled = resource.remaining >= target;
@@ -1677,7 +1684,12 @@
 
   // 「1 次引導神力」「2 點專注點」（點數池一次可以扣好幾點，次數一律 1 次）。
   function formatResourceCost(resource) {
-    return `${resource.cost} ${resource.points ? "點" : "次"}${resource.label}`;
+    return `${resource.cost} ${resource.points ? "點" : "次"}${getResourceName(resource)}`;
+  }
+
+  // 操作區和視窗的位置有限，激勵用短名稱。
+  function getResourceName(resource) {
+    return resource.key === "bard-inspiration" ? "激勵" : resource.label;
   }
 
   function formatSharedBalance(resource) {
@@ -1782,7 +1794,7 @@
   function restoreSuperiorInspiration(option) {
     const current = getActionResourceState(option);
     const target = current ? Math.min(2, current.maximum) : 0;
-    if (!current || current.remaining >= target) return;
+    if (!current || current.remaining >= target) return false;
     if (current.kind === "canonical") {
       const spent = Array.from(document.querySelectorAll(`#${current.key} input[type="checkbox"]`)).filter(input => input.checked && !input.disabled && !input.hidden);
       spent.slice(0, target - current.remaining).forEach(input => globalScope.TabletopResources.setCanonicalCheckbox(input, false));
@@ -1791,6 +1803,7 @@
     }
     globalScope.AppDialog?.notify(`卓越激勵：吟遊詩人激勵恢復到 ${target} 次。`, { tone: "success" });
     renderActionPanel(currentMode);
+    return true;
   }
 
   function getActionResolution(option) {
@@ -1978,7 +1991,7 @@
           title: option.featureId === "cleric-turn-undead" ? "驅散不死生物" : `使用${title}`,
           message: [spend, option.damageTypes && `擲 ${steps[0].effect.formula} 決定傷害`].filter(Boolean).join("，") + "。",
           cancelLabel: "取消",
-          confirmLabel: resource ? "使用能力" : "結算",
+          confirmLabel: option.spendOnSuccess ? `擲 ${steps[0].effect.formula}` : resource ? "使用能力" : "結算",
           dismissOnBackdrop: false,
           trigger
         };
@@ -2017,7 +2030,7 @@
           canApply: () => Boolean(currentAction()),
           confirmBonus: total => globalScope.AppDialog.requestDecision({
             title, trigger, dismissOnBackdrop: false,
-            message: `將 ${total} 點加到原本的檢定結果。這次檢定成功了嗎？`,
+            message: `擲出 ${total} 點。把剛才的總值加 ${total}，報給 DM。這次成功了嗎？`,
             cancelLabel: "仍失敗，不消耗",
             confirmLabel: `成功，消耗 ${formatResourceCost(resource)}`
           })
@@ -2034,7 +2047,7 @@
             globalScope.AppDialog?.notify(option.spendOnSuccess ? "能力或資源已變更。這次沒有消耗資源。" : "能力或資源已變更。這次沒有消耗資源，也沒有擲骰。", { tone: "warning" });
             return false;
           }
-          if (option.spendOnSuccess) globalScope.AppDialog.notify(`${title}成功，${resource.label}剩餘 ${resource.remaining - resource.cost}/${resource.maximum}。`, { tone: "success" });
+          if (option.spendOnSuccess) globalScope.AppDialog.notify(`${title}成功，${getResourceName(resource)}剩 ${resource.remaining - resource.cost}／${resource.maximum} 次。`, { tone: "success" });
           return true;
         }
       });
@@ -2398,6 +2411,8 @@
     }
     const recovery = resource.restoresRage;
     const hp = targetHp(option, resource);
+    // 激勵骰交給對方保管，訊息要能直接唸給隊友聽。
+    const inspirationDie = isGivingInspiration(option) && globalScope.TabletopBard?.getInspirationSides();
     const variant = option.restoreWith ? "resource-action-" + option.key : undefined;
     if (variant) globalScope.AppDialog.dismissToasts({ variant });
     const manualWish = option.wish && !globalScope.DiceRoller.isEnabled();
@@ -2406,16 +2421,17 @@
       message: `${spend}。請手動擲 2d4，輸入需要等待的長休次數。`,
       cancelLabel: "取消", confirmLabel: "施放祈願術"
     }) : await globalScope.AppDialog.requestDecision({
-      title: recovery ? "使用持久狂暴？" : option.wish ? "施放祈願術" : `使用${option.label}`,
+      title: recovery ? "使用持久狂暴？" : option.wish ? "施放祈願術" : inspirationDie ? "給予激勵" : `使用${option.label}`,
       message: recovery ? `狂暴次數會從 ${recovery.remaining} 次恢復到 ${recovery.maximum} 次。長休後才能再用持久狂暴。`
         : option.wish ? `${spend}。擲 2d4 決定完成幾次長休後才能再用神聖干預。`
         : option.freeFlurryOfBlows ? `${spend}，強化閃轉騰挪或疾步如風。疾風連擊無須消耗專注點。`
         : option.featureId === "fighter-action-surge" ? `${spend}。請確認是你的回合，且本回合尚未使用動作如潮。額外動作不能是魔法動作。`
         : conditions ? `${spend}，解除${conditions.join("、")}。`
+        : inspirationDie ? `消耗 1 次激勵（${resource.remaining} → ${resource.remaining - 1}），給另一個生物 1 顆 d${inspirationDie}。`
         : hp ? `對其他生物使用${option.label}，消耗反應動作與 ${cost}。請對方將 HP 改為 ${hp}。`
         : `${spend}${userDice ? `${userDice.ok ? "，" : "；"}${userDice.text}` : ""}。`,
       cancelLabel: "取消",
-      confirmLabel: recovery ? "恢復狂暴次數" : hp ? "使用" + option.label : "使用能力",
+      confirmLabel: recovery ? "恢復狂暴次數" : inspirationDie ? "給予激勵" : hp ? "使用" + option.label : "使用能力",
       dismissOnBackdrop: false,
       trigger
     });
@@ -2471,6 +2487,7 @@
     globalScope.AppDialog?.notify(
       recovery ? `狂暴已恢復至 ${pool.maximum}/${pool.maximum} 次。長休後可再用持久狂暴。`
         : pool ? `吐故納新已使用，專注點已恢復至 ${pool.maximum} 點。請擲武藝骰，加上武僧等級後手動恢復 HP。`
+        : inspirationDie ? `對方獲得 1 顆 d${inspirationDie} 激勵骰。1 小時內，檢定、攻擊或豁免失敗時可擲骰加上去，擲過就用掉。你的激勵剩 ${remainingResource.remaining}／${remainingResource.maximum} 次。`
         : `已使用${option.label}；${remainingResource.label}剩餘 ${remainingResource.remaining}/${remainingResource.maximum}。`,
       { tone: "success", variant }
     );
@@ -4248,7 +4265,7 @@ function showActionTab(mode, focusTab) {
   globalScope.TabletopActions = Object.freeze({
     createMagicChargeControl,
     getMode: () => currentMode, setMode, setOnboardingPreview, getActionResourceState, consumeActionResource, getResolutionAttack, getAttackChoices,
-    getAttackAmmoBlocker, spendAttackAmmo, resourceRecoveryAction, requestCheckBonus, resolvePaidMetamagic
+    getAttackAmmoBlocker, spendAttackAmmo, resourceRecoveryAction, requestCheckBonus, resolvePaidMetamagic, restoreSuperiorInspiration
   });
 
   if (typeof document !== "undefined") {

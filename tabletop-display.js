@@ -1257,7 +1257,8 @@ const createTabletopDisplay = (globalScope, session, {
 
   // 擲先攻時可選用的恢復能力與擲骰顆數放在同一個視窗。offer 由各職業模組提供，兩者都沒有時直接擲。
   function initiativeRequest(roll, mark) {
-    const readOffer = () => session.onboardingKeyStatPreview ? null : globalScope.TabletopBarbarian?.getInitiativeOffer?.();
+    const readOffer = () => session.onboardingKeyStatPreview ? null : globalScope.TabletopBarbarian?.getInitiativeOffer?.()
+      || globalScope.TabletopBard?.getInitiativeOffer();
     const count = chooseRollCount("先攻", mark);
     if (!count && !readOffer()) return roll;
     return async trigger => {

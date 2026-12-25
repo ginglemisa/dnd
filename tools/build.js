@@ -190,6 +190,11 @@ function checkStateGrants(classes, feats, spells) {
     }
   }
   for (const feat of feats.values()) check(feat, feat.file);
+  for (const spell of spells.values()) {
+    for (const key of spell.site?.fullHealing?.endConditions || []) {
+      if (!Object.hasOwn(conditions, key)) errors.push(`${spell.file}：無法解除未知狀態「${key}」`);
+    }
+  }
   if (errors.length) throw new ContentError(`開關狀態內容檢查失敗：\n- ${errors.join("\n- ")}`);
 }
 

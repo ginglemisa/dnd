@@ -294,6 +294,7 @@ globalThis.SpellCatalog = (() => {
       spellId,
       baseLevel: rules.level,
       ...(rules.hitDiceHealing ? { hitDiceHealing: true } : {}),
+      ...(rules.fullHealing ? { fullHealing: Object.freeze({ endConditions: Object.freeze([...rules.fullHealing.endConditions]) }) } : {}),
       ...(rules.summon ? { summon: rules.summon } : {}),
       ...(rules.chooseUpcastDamage ? { chooseUpcastDamage: true } : {}),
       ...(rules.weaponBuff ? { weaponBuff: Object.freeze(rules.weaponBuff.map(tier => Object.freeze({ ...tier }))) } : {}),

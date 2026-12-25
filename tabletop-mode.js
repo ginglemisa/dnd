@@ -3076,22 +3076,23 @@
               status: "確認失敗後消耗 1 次"
             };
           }
-          if (panel === "skills" && ["fighter-tactical-mind", "warlock-dark-ones-own-luck"].includes(feature.id)) {
-            const tactical = feature.id === "fighter-tactical-mind";
+          if (panel === "skills" && ["fighter-tactical-mind", "warlock-dark-ones-own-luck", "bard-peerless-skill"].includes(feature.id)) {
             const pool = globalScope.TabletopActions.getActionResourceState({ resourceKey: hint.resources[0].key });
             entry.action = {
-              status: `${tactical ? "回氣" : ""}剩餘 ${pool.remaining}/${pool.maximum}${tactical ? "，成功才扣 1 次" : " 次，擲骰後就扣"}`,
+              status: feature.id === "bard-peerless-skill" ? `成功才消耗 1 次激勵 · 剩 ${pool.remaining}／${pool.maximum} 次`
+                : feature.id === "fighter-tactical-mind" ? `回氣剩餘 ${pool.remaining}/${pool.maximum}，成功才扣 1 次`
+                : `剩餘 ${pool.remaining}/${pool.maximum} 次，擲骰後就扣`,
               primary: { label: "使用" + feature.name, run: trigger => globalScope.TabletopActions.requestCheckBonus(feature.id, trigger) }
             };
           }
-          if (panel === "skills" && feature.id === "fighter-indomitable" && !combatState.heroicSacrifice) {
-            const benefit = getIndomitable();
+          if (panel === "skills" && ["fighter-indomitable", "bard-countercharm"].includes(feature.id) && !combatState.heroicSacrifice) {
+            const benefit = feature.id === "fighter-indomitable" ? getIndomitable() : globalScope.TabletopBard?.getCountercharm();
             if (benefit) {
               const button = document.createElement("button");
               button.dataset.saveAbility = "";
-              button.textContent = "使用不屈";
+              button.textContent = benefit.useLabel || "使用" + feature.name;
               button.addEventListener("click", () => requestSaveReroll(benefit, { trigger: button }));
-              entry.action = { primary: button, status: benefit.summary };
+              entry.action = { primary: button, status: benefit.status || benefit.summary };
             }
           }
           if (panel === "spellCard") {
@@ -3486,9 +3487,10 @@
   }
 
   // 只處理玩家勾選的狀態。持續效果的標記仍屬於各自的來源。
+  const getConditionNames = keys => getConditionData().filter(item => keys.includes(item.key)).map(item => item.zh);
+
   function getRemovableConditions(keys) {
-    return getConditionData().filter(item => keys.includes(item.key) && combatState.activeConditions.includes(item.key))
-      .map(item => item.zh);
+    return getConditionNames(keys.filter(key => combatState.activeConditions.includes(key)));
   }
 
   function spendToEndConditions(keys, pool) {
@@ -3799,12 +3801,18 @@
     else if (recent) select.value = recent;
     field.append("失敗的豁免", select);
     const detail = document.createElement("span");
-    detail.textContent = (recent ? "已帶入上次擲骰的豁免，可改選。" : "")
-      + "若原擲有優勢或劣勢，只重擲一顆，另一顆保留。請依原優劣勢判定。";
+    detail.className = "tabletop-cast-form__hint";
+    detail.textContent = (recent ? "已帶入剛才擲的豁免，可改選。" : "")
+      + (benefit.advantage ? "會擲 2 顆 d20 取高。" : "若原擲有優勢或劣勢，只重擲一顆，另一顆保留。請依原優劣勢判定。");
     const penalty = getExhaustionEffects(combatState.exhaustionLevel).d20Penalty;
-    if (penalty) detail.textContent += (ability ? "" : "技能頁原擲請自行扣除力竭減值。")
-      + "重擲公式已扣除力竭減值 " + penalty + "。";
+    if (penalty) detail.textContent += ability ? `重擲會自動扣力竭 ${penalty}。` : `剛才的總值請自行扣力竭 ${penalty}，重擲會自動扣。`;
     field.append(detail);
+    let single = null;
+    if (benefit.advantage) {
+      single = document.createElement("input");
+      single.type = "checkbox";
+      single.dataset.stateTransient = "true";
+    }
     // 有 DC 的自身豁免仍可能保留另一顆骰，或採用其他能力替換檢定結果。
     const confirmed = await globalScope.AppDialog.showContent({
       title: benefit.name, trigger, allowNested: true, cancelLabel: "取消", confirmLabel: "確認失敗，重擲",
@@ -3817,6 +3825,12 @@
       confirmDisabled: !entries.has(select.value),
       renderContent(body, controls) {
         body.append(field);
+        if (single) {
+          const choice = document.createElement("label");
+          choice.className = "tabletop-cast-form__choice";
+          choice.append(single, "這次同時有劣勢，改擲 1 顆");
+          body.append(choice);
+        }
         select.addEventListener("change", () => controls.setConfirmDisabled(!entries.has(select.value)));
       }
     });
@@ -3827,12 +3841,15 @@
     if (current()) {
       if (confirmed === "success" || confirmed === "failure") return { outcome: confirmed };
       const name = benefit.name + "・" + label(key) + "豁免";
+      const twice = Boolean(single && !single.checked);
       let result;
       if (expression && globalScope.DiceRoller?.isEnabled?.()) {
-        result = globalScope.DiceRoller.rollExpression(expression, { label: name, notify: false });
+        result = twice ? globalScope.DiceRoller.roll({ count: 2, keepHighest: true, sides: 20, includeModifier: true, label: name, notify: false,
+          modifier: (modifier ?? parseRollModifier(getTabletopSaveValue(key))) - penalty + (benefit.bonus || 0) })
+          : globalScope.DiceRoller.rollExpression(expression, { label: name, notify: false });
       } else {
         const total = await globalScope.AppDialog.requestNumber({
-          title: name, message: expression || (benefit.bonus ? "請計入原豁免加值、力竭與額外 +" + benefit.bonus + "。" : "請計入原豁免加值與力竭。"),
+          title: name, message: (twice ? "擲 2 顆 d20 取高。" : "") + (expression || (benefit.bonus ? "請計入原豁免加值、力竭與額外 +" + benefit.bonus + "。" : "請計入原豁免加值與力竭。")),
           inputLabel: "重擲後的總值", min: -999, max: 999, trigger, allowNested: true
         });
         if (!Number.isInteger(total)) return null;
@@ -4016,7 +4033,7 @@
   async function applyLifeOperation(operation, amount, options = {}) {
     if (!["damage", "heal"].includes(operation)) return { ok: false, message: "無法執行這項 HP 操作。" };
     // 聖療可只解除狀態。池、勾選狀態和 HP 共用同一份復原紀錄。
-    const onlyConditions = operation === "heal" && amount === 0 && options.poolCost?.endConditions?.length;
+    const onlyConditions = operation === "heal" && amount === 0 && (options.endConditions || options.poolCost?.endConditions)?.length;
     if (!onlyConditions && (!Number.isSafeInteger(amount) || amount <= 0)) return { ok: false, message: "請輸入大於 0 的整數。" };
     const currentHp = readCurrentHp();
     if (currentHp === null && !onlyConditions) {
@@ -4042,7 +4059,18 @@
     // 歸零替代效果已處理完畢，豁免與重擲只決定這次豁免的結果。
     const outcome = context ? await resolveRelentlessRage(context, options.trigger) : null;
     if (context && (!outcome || initial !== combatState)) return { ok: false, canceled: true };
-    return commitLifeOperationWithTween(operation, amount, currentHp, outcome || { poolCost: options.poolCost });
+    return commitLifeOperationWithTween(operation, amount, currentHp, outcome || { poolCost: options.poolCost, endConditions: options.endConditions });
+  }
+
+  // 律令醫療這類法術不擲骰，直接補滿 HP 並解除指定狀態，兩者共用一份復原紀錄。
+  async function restoreAllHitPoints(endConditions = []) {
+    const { currentHp, maximumHp } = getLifeStatus();
+    if (currentHp === null || !(maximumHp > 0)) return { ok: false, message: "請先填寫目前與最大 HP。" };
+    const keys = endConditions.filter(key => combatState.activeConditions.includes(key));
+    const ended = getRemovableConditions(keys);
+    const amount = Math.max(0, maximumHp - currentHp);
+    const result = amount || keys.length ? await applyLifeOperation("heal", amount, { endConditions: keys }) : { ok: true };
+    return { ...result, ended, currentHp, maximumHp };
   }
 
   function spendLifeResource(snapshot, key, count) {
@@ -4054,7 +4082,7 @@
     return true;
   }
 
-  function commitLifeOperation(operation, amount, currentHp, { relentlessContext, relentlessResult, poolCost, zeroHpEffect }) {
+  function commitLifeOperation(operation, amount, currentHp, { relentlessContext, relentlessResult, poolCost, zeroHpEffect, endConditions }) {
     const previousUndo = undoSnapshot;
     undoSnapshot =
       createLifeSnapshot();
@@ -4232,7 +4260,7 @@
       return { ok: false, message: "請先設定有效的最大 HP。" };
     }
 
-    const keys = poolCost?.endConditions;
+    const keys = endConditions || poolCost?.endConditions;
     const next = keys?.length && normalizeActiveConditions(combatState.activeConditions.filter(key => !keys.includes(key)));
     if (next && (getRemovableConditions(keys).length !== keys.length || next.some(key => keys.includes(key)))) {
       undoSnapshot = previousUndo;
@@ -5580,7 +5608,7 @@
     getBlessedHealerEntry,
     getClassHintEntries, getWeaponHintEntries, getCastSlotHintEntries, getRestHints,
     getConditionRuleEntries,
-    getRemovableConditions, spendToEndConditions,
+    getConditionNames, getRemovableConditions, spendToEndConditions, restoreAllHitPoints,
     createRuleSummaryItem: createDefenseSummaryItem,
     getCanonicalSpellSlotGroups,
     getCanonicalPactSlotGroup,

@@ -119,6 +119,7 @@ function spellRules(spell) {
     ...(spell.usesSpellcasting ? { usesSpellcasting: true } : {}),
     ...(spell.site?.persistentEffect ? { persistentEffect: persistentEffectRules(spell.site.persistentEffect) } : {}),
     ...(spell.site?.hitDiceHealing ? { hitDiceHealing: true } : {}),
+    ...(spell.site?.fullHealing ? { fullHealing: spell.site.fullHealing } : {}),
     ...(spell.site?.summon ? { summon: spell.site.summon } : {}),
     ...(spell.site?.chooseUpcastDamage ? { chooseUpcastDamage: true } : {}),
     ...(spell.site?.weaponBuff ? { weaponBuff: spell.site.weaponBuff } : {}),

@@ -1275,7 +1275,7 @@ async function verifyBardTabletop(browser, url) {
     await choose("bonus", "dynamic-bonus-class-r7asqs");
     assert.match(await description.innerText(), /附贈動作.*60 呎.*另一個生物/u);
     await use.click();
-    await decide("使用能力");
+    await decide("給予激勵");
     assert.deepEqual(await state(), [1], "給予時不替對方擲骰");
     await choose("reaction", "dynamic-reaction-class-1y0uv3b");
     await use.click();
@@ -1286,14 +1286,14 @@ async function verifyBardTabletop(browser, url) {
     await page.locator("#dice-roller-close").click();
     assert.deepEqual(await state(), [2, "1d10"]);
     await choose("action", "dynamic-action-bard-peerless-skill");
-    assert.match(await description.innerText(), /成功才消耗.*剩餘 1\/3/u);
+    assert.match(await description.innerText(), /成功才消耗 1 次激勵 · 剩 1／3 次/u);
     await use.click();
-    await decide("使用能力");
+    await decide("擲 1d10");
     await decide("仍失敗，不消耗");
     assert.deepEqual(await state(), [2, "1d10", "1d10"]);
     await use.click();
-    await decide("使用能力");
-    await decide("成功，消耗 1 次吟遊詩人激勵");
+    await decide("擲 1d10");
+    await decide("成功，消耗 1 次激勵");
     assert.deepEqual(await state(), [3, "1d10", "1d10", "1d10"]);
     // 資源先更新，動作區在下一個動畫影格重繪。
     await use.and(page.locator(":disabled")).waitFor();
@@ -1311,22 +1311,22 @@ async function verifyBardTabletop(browser, url) {
     await page.evaluate(() => DiceRoller.setEnabled(false));
     await choose("action", "dynamic-action-bard-peerless-skill");
     await use.click();
-    await decide("使用能力");
+    await decide("擲 1d12");
     await decide("取消");
     assert.deepEqual(await state(), [0]);
     const manual = async () => {
       await use.click();
-      await decide("使用能力");
+      await decide("擲 1d12");
       await dialog.getByLabel("手動擲骰總值").fill("12");
       await decide("確定");
-      await dialog.getByText(/將 12 點加到/u).waitFor();
+      await dialog.getByText(/把剛才的總值加 12/u).waitFor();
     };
     await manual();
     await page.evaluate(() => TabletopMode.setBuiltInResourceSpent("bard-inspiration", 1, 3));
-    await decide("成功，消耗 1 次吟遊詩人激勵");
+    await decide("成功，消耗 1 次激勵");
     assert.deepEqual(await state(), [1], "等待判定時資源已變更，不再扣用");
     await manual();
-    await decide("成功，消耗 1 次吟遊詩人激勵");
+    await decide("成功，消耗 1 次激勵");
     assert.deepEqual(await state(), [2]);
 
     await prepare({ level: "6", __multiclass: { enabled: true, classes: [{ classId: "warlock", level: 5, subclassId: "fiend" }] },
@@ -1336,17 +1336,17 @@ async function verifyBardTabletop(browser, url) {
     const select = dialog.getByLabel("使用環位");
     await recover.click();
     await select.selectOption({ label: "3 環法術位（剩餘 4）" });
-    await decide("消耗並恢復");
+    await decide("換 1 次激勵");
     assert.deepEqual(await state(), [1]);
     assert.equal(await page.evaluate(() => collectStateObject().createdSpellSlots[3].used), 1);
     await recover.click();
     await select.selectOption({ label: "3 環契約法術位（剩餘 2）" });
     await page.evaluate(() => TabletopMode.spendActionSpellSlot(3, TabletopMode.getActionSpellSlotChoices(3).find(s => s.bank === "pact")));
-    await decide("消耗並恢復");
+    await decide("換 1 次激勵");
     assert.deepEqual(await state(), [1], "選定的法術位已用掉，不改扣另一格或恢復次數");
     await recover.click();
     await select.selectOption({ label: "3 環契約法術位（剩餘 1）" });
-    await decide("消耗並恢復");
+    await decide("換 1 次激勵");
     assert.deepEqual(await state(), [0]);
     await recover.and(page.locator(":disabled")).waitFor();
     assert.ok(await recover.isDisabled());
@@ -1403,12 +1403,12 @@ async function verifyFighterResources(browser, url) {
     await decide("取消");
     assert.deepEqual(await state(), empty);
     await mind.click();
-    await decide("使用能力");
+    await decide("擲 1d10");
     await decide("仍失敗，不消耗");
     assert.deepEqual(await state(), { ...empty, rolls: ["1d10"] });
     await choose("action", "tactical-mind");
     await use.click();
-    await decide("使用能力");
+    await decide("擲 1d10");
     await decide("成功，消耗 1 次回氣");
     const afterMind = { ...empty, wind: 1, rolls: ["1d10", "1d10"] };
     assert.deepEqual(await state(), afterMind, "成功只扣回氣，沒有治療");
@@ -1430,10 +1430,10 @@ async function verifyFighterResources(browser, url) {
     assert.deepEqual(await state(), afterWind, "手擲總值已含戰士等級，不重複加值");
     await page.evaluate(() => TabletopMode.setPanel("skills"));
     await mind.click();
-    await decide("使用能力");
+    await decide("擲 1d10");
     await manualTotal.fill("6");
     await decide("確定");
-    await dialog.getByText(/將 6 點加到/u).waitFor();
+    await dialog.getByText(/把剛才的總值加 6/u).waitFor();
     await page.evaluate(() => TabletopMode.setBuiltInResourceSpent("fighter-second-wind", 1, 3));
     await decide("成功，消耗 1 次回氣");
     assert.equal((await state()).wind, 1, "等待判定時次數有所變動，原先的操作不再扣用");
@@ -2464,7 +2464,7 @@ async function verifyClassTabletopUpdates(page) {
   await setCharacter("bard", 5);
   await page.evaluate(() => TabletopMode.setBuiltInResourceSpent("bard-inspiration", 1, 4));
   await choose("action", "dynamic-bonus-class-r7asqs");
-  const restoreInspiration = page.getByRole("button", { name: "法術位換激勵（激勵之源）", exact: true });
+  const restoreInspiration = page.getByRole("button", { name: "用法術位換激勵（激勵之源）", exact: true });
   await restoreInspiration.click();
   await page.getByRole("button", {name:"取消", exact:true}).click();
   assert.equal(await page.evaluate(() => TabletopMode.getBuiltInResourceSpent("bard-inspiration")), 1);
@@ -2472,7 +2472,7 @@ async function verifyClassTabletopUpdates(page) {
   const dialogSelect = page.locator(".app-dialog select");
   await dialogSelect.selectOption({index:1});
   const slotId = await dialogSelect.evaluate(select => TabletopMode.getActionSpellSlotChoices(1)[select.selectedIndex].id);
-  await page.getByRole("button", {name:"消耗並恢復", exact:true}).click();
+  await page.getByRole("button", {name:"換 1 次激勵", exact:true}).click();
   await page.waitForFunction(() => TabletopMode.getBuiltInResourceSpent("bard-inspiration") === 0);
   assert.equal(await page.locator(`#${slotId}`).isChecked(), true);
   const superiorInspiration = page.getByRole("button", { name: "補至 2 次（卓越激勵）", exact: true });
@@ -3114,13 +3114,13 @@ async function verifyOperationArea(browser, url) {
     const secondary = card.locator(".tabletop-action-secondary button");
     for (const [level, count] of [[1, 0], [5, 1], [18, 2]]) {
       await open("bard", level, "dynamic-bonus-class-r7asqs");
-      assert.deepEqual(await secondary.allInnerTexts(), ["法術位換激勵", "補至 2 次"].slice(0, count));
+      assert.deepEqual(await secondary.allInnerTexts(), ["用法術位換激勵", "補至 2 次"].slice(0, count));
       await checkWidths(count);
     }
     await page.evaluate(() => TabletopMode.setBuiltInResourceSpent("bard-inspiration", 4, 4));
     await card.locator(".tabletop-action-resource-use:disabled").waitFor();
     assert.equal(await secondary.last().isEnabled(), true, "耗盡仍可恢復，主鍵不由恢復鍵取代");
-    assert.equal(await card.locator(".tabletop-action-resource-status").innerText(), "消耗 1 次激勵 · 剩 0／4 次（已用完）");
+    assert.equal(await card.locator(".tabletop-action-resource-status").innerText(), "激勵已用完 · 可先用法術位換");
     assert.equal(await card.locator(".tabletop-action-secondary-status").last().innerText(), "擲先攻時使用");
     await checkWidths(2);
     await open("barbarian", 5, "dynamic-bonus-barbarian-3te1cj");
@@ -11702,6 +11702,11 @@ async function main() {
       console.log("Rogue and Thief action checks passed.");
       return;
     }
+    if (process.argv.includes("--bard-only")) {
+      await require("./tools/regression-bard").verifyBardActions(browser, url);
+      console.log("Bard and College of Lore checks passed.");
+      return;
+    }
     if (process.argv.includes("--barbarian-only")) {
       await require("./tools/regression-barbarian").verifyBarbarianActions(browser, url);
       await verifyRageStateLifecycle(browser, url);
@@ -11756,6 +11761,7 @@ async function main() {
     await verifyRangerActions(browser, url);
     await verifyRogueActions(browser, url);
     await require("./tools/regression-barbarian").verifyBarbarianActions(browser, url);
+    await require("./tools/regression-bard").verifyBardActions(browser, url);
     await require("./tools/regression-sorcerer").verifySorcererActions(browser, url);
     await require("./tools/regression-warlock").verifyWarlockActions(browser, url);
     await require("./tools/regression-wizard").verifyWizardActions(browser, url);

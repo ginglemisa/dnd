@@ -154,6 +154,9 @@ function checkSpell(spell, where, errors) {
   if (spell.site.hitDiceHealing && (!spell.level || outcomes.length || !spell.usesSpellcasting)) {
     errors.push(`${where}：生命骰治療須使用施法屬性、有環階且不可重複設定結算項目`);
   }
+  if (spell.site.fullHealing && (!spell.level || outcomes.length || spell.site.hitDiceHealing)) {
+    errors.push(`${where}：恢復所有生命值的法術須有環階，且不可另設結算項目或生命骰治療`);
+  }
   if (spell.level > 0 && Boolean(spell.upcast) !== UPCAST_TEXT.test(spell.site.body)) {
     errors.push(`${where}：${spell.upcast ? "upcast: true 但網站版說明沒有以更高環位施放的段落" : "網站版說明有以更高環位施放的段落，但沒有 upcast: true"}`);
   }

@@ -11,6 +11,7 @@ range: { feet: 60 }
 components: [ V ]
 duration: instantaneous
 site:
+  fullHealing: { endConditions: [ charmed, frightened, paralyzed, poisoned, stunned ] }
   body: |-
     - 選擇一個你能看見的生物，它恢復所有生命值
     - 目標的魅惑、恐慌、麻痺、中毒或震懾狀態結束

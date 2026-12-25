@@ -206,6 +206,13 @@
         "tabletop": { "type": "string", "minLength": 1, "description": "跑團版說明（跑團動作分頁與跑團法術詳情）；省略時用 body。" },
         "summon": { "$ref": "#/definitions/summon" },
         "hitDiceHealing": { "const": true, "description": "選用至多等於施法環階的生命骰治療自己。" },
+        "fullHealing": {
+          "type": "object", "additionalProperties": false, "required": ["endConditions"],
+          "description": "恢復所有生命值，不擲骰。施法時選治療對象，選自己才補滿 HP 並解除 endConditions 列出的狀態。",
+          "properties": {
+            "endConditions": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z]+$" } }
+          }
+        },
         "chooseUpcastDamage": { "const": true, "description": "施法時指定其中一種傷害套用升環骰。" },
         "weaponBuff": {
           "type": "array", "minItems": 1,

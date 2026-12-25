@@ -812,19 +812,20 @@
     if (step.check?.kind !== "attack") return null;
     const weapon = step.check.attack === "weapon";
     const luck = globalScope.TabletopMode?.getStrokeOfLuck?.();
+    const peerless = globalScope.TabletopBard?.getPeerlessAttack();
     const optional = [...(globalScope.TabletopSpells?.getMarkBenefits?.() || []), weapon && getColossusSlayer(),
       ...(weapon && (step.effect || linkedDamage) && globalScope.TabletopWarlock?.getPactWeaponBenefits(spellWeapon || attack) || []),
       weapon && (step.effect || linkedDamage) && getSneakAttack(spellWeapon || attack, spellWeapon ? () => spellWeapon : readAttack)].filter(Boolean);
     if (!step.effect) {
       // 真擊術已在施法時指定武器和傷害類型，聖光打擊也已列入後續傷害。
       const strike = spellWeapon && strikeChoices(spellWeapon, () => spellWeapon, { typeChosen: true });
-      return fighter || strike || luck || (linkedDamage && optional.length)
-        ? { fighter, strike, benefits: optional, luck, baseType: attackDamageType(spellWeapon) } : null;
+      return fighter || strike || luck || peerless || (linkedDamage && optional.length)
+        ? { fighter, strike, benefits: optional, luck, peerless, baseType: attackDamageType(spellWeapon) } : null;
     }
     if (attackFeature) optional.push(...attackFeature.benefits);
     const title = attackFeature?.title;
     if (step.effect.kind !== "damage") {
-      return step.effect.kind === "manual" && (optional.length || luck || title) ? { benefits: optional, luck, title } : null;
+      return step.effect.kind === "manual" && (optional.length || luck || peerless || title) ? { benefits: optional, luck, peerless, title } : null;
     }
     const strike = strikeChoices(attack, readAttack, { effect: step.effect, unarmed: step.check.attack === "unarmed" });
     const benefits = globalScope.TabletopMode?.getStateBenefits?.("turnDamage").filter(item =>
@@ -832,8 +833,8 @@
     const divineStrike = weapon && globalScope.ActionPanel?.getDivineStrike?.();
     if (divineStrike) benefits.push(divineStrike);
     benefits.push(...optional);
-    if (!strike && !benefits.length && !fighter && !luck && !title) return null;
-    return { strike, benefits, fighter, luck, title, baseType: attackDamageType(attack, step.effect) };
+    if (!strike && !benefits.length && !fighter && !luck && !peerless && !title) return null;
+    return { strike, benefits, fighter, luck, peerless, title, baseType: attackDamageType(attack, step.effect) };
   }
 
   const criticalExpression = value => value.replace(/(\d+)\s*d/gi, (_, n) => (Number(n) * 2) + "d");
@@ -901,7 +902,7 @@
 
   // 命中與自己的回合由玩家確認。傷害類型只留在本次對話框，不改角色卡上的預設。
   async function chooseTurnDamage(pending, trigger, check, result, canApply) {
-    const { strike, benefits, baseType, fighter, luck } = pending;
+    const { strike, benefits, baseType, fighter, luck, peerless } = pending;
     const primary = benefits.filter(item => !item.condition && !item.optional && !item.createControl);
     const benefit = primary.find(item => !item.rule.sameType) || primary[0];
     const content = document.createElement("div");
@@ -1001,12 +1002,17 @@
       : benefit ? [] : [{ value: "hit", label: "擲傷害", intent: "primary" }];
     const offerLuck = luck && result && original !== 20;
     if (offerLuck) actions.splice(1, 0, { value: "luck", label: "未命中，用逢凶化吉" });
+    // 原骰 1 必定失手，加骰也無法改變。手擲只知道總值，由玩家判斷。
+    const offerPeerless = peerless && result && original !== 20 && original !== 1;
+    if (offerPeerless) actions.splice(1, 0, { value: "peerless", label: `未命中，用${peerless.name}` });
     let type = await globalScope.AppDialog.showContent({
-      title: pending.title || benefit?.name || strike?.sacred || (check && (fighter || luck || strike?.onHit || benefits.length) ? check.attackLabel : "徒手打擊"), trigger, content, cancelLabel: "取消",
-      message: [parts(check?.label, result?.equation, check?.detail), ...benefits.map(entry => entry.summary),
+      title: pending.title || benefit?.name || strike?.sacred || (check && (fighter || luck || peerless || strike?.onHit || benefits.length) ? check.attackLabel : "徒手打擊"), trigger, content, cancelLabel: "取消",
+      // 第一行只放總值，其他說明各自一行。
+      message: [[check?.label, result?.equation].filter(Boolean).join(" "), check?.detail, ...benefits.map(entry => entry.summary),
         offerLuck && "若使用逢凶化吉改為重擊，請一併選擇這一擊的效果。",
+        offerPeerless && `未命中時可加 1d${peerless.sides}，變成命中才消耗 1 次激勵。${additional.size ? "請先勾好命中時的效果。" : ""}`,
         ...(strike?.onHit || []).map(item => item.label + "：命中時自動加擲 " + item.formula + " " + globalScope.getDamageTypeLabel(item.damageType) + "傷害。"),
-        benefit && !benefit.rule.sameType && (check ? "符合條件時，請選擇傷害類型。" : "單擲額外傷害，請選擇傷害類型。")].filter(Boolean).join("　"),
+        benefit && !benefit.rule.sameType && (check ? "符合條件時，請選擇傷害類型。" : "單擲額外傷害，請選擇傷害類型。")].filter(Boolean).join("\n"),
       actions: [...actions,
         ...types.map(item => ({ ...item, label: check ? "命中＋" + item.label : item.label, intent: "primary" }))]
     });
@@ -1019,6 +1025,18 @@
       });
       type = replacement ? "hit" : "miss";
       critical.checked = Boolean(replacement);
+    } else if (type === "peerless" && offerPeerless) {
+      replacement = await globalScope.TabletopBard.requestPeerlessAttack(trigger, {
+        label: check.label, result, isCurrent: () => damageIsCurrent(pending) && canApply?.() !== false
+      });
+      type = replacement ? "hit" : "miss";
+      // 列在按鈕上的額外傷害不能預先勾選，確認命中後再問。
+      if (replacement && benefit) {
+        type = await globalScope.AppDialog.showContent({
+          title: benefit.name, trigger, dismissOnBackdrop: false, cancelLabel: "不加" + benefit.name, message: replacement.note,
+          actions: types.map(item => ({ ...item, label: "加" + item.label, intent: "primary" }))
+        }) || "hit";
+      }
     }
     const strikeType = control?.select.value || "";
     const rows = [];
@@ -1228,7 +1246,7 @@
       if (pending && !hit) break;
       if (hit?.replacement) {
         results.push(hit.replacement);
-        lines.push("逢凶化吉將原骰改為 20，攻擊總值 " + hit.replacement.total + "，重擊。");
+        lines.push(hit.replacement.note || "逢凶化吉將原骰改為 20，攻擊總值 " + hit.replacement.total + "，重擊。");
       }
       const guard = rerolls?.length && !saveOutcome && mode.getSaveRerolls()[0];
       let outcome = hit?.outcome || saveOutcome || (rerolls?.length || needsOutcome(item, index, plans, target, options)

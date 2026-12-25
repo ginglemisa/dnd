@@ -4555,6 +4555,15 @@ button.share-link__copy {
   margin: 0;
 }
 
+/* 欄位下方的補充說明，比欄位標題輕。 */
+.tabletop-cast-form__hint,
+.tabletop-cast-form__field > .tabletop-cast-form__hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+
 .tabletop-cast-form__single {
   padding: 0.6rem 0.7rem;
   border-left: 3px solid var(--accent);
@@ -4630,9 +4639,10 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] .app-dialog__button--dange
   }
 }
 
+/* 訊息固定在畫面上方，不擋視窗底部的按鈕。最新一則在最上面。 */
 .app-toast-stack {
   position: fixed;
-  bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+  top: max(0.75rem, env(safe-area-inset-top, 0px));
   right: 0;
   left: 0;
   z-index: var(--z-toast);
@@ -4643,6 +4653,15 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] .app-dialog__button--dange
   padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
   padding-left: max(0.75rem, env(safe-area-inset-left, 0px));
   pointer-events: none;
+}
+
+/* 導覽列可操作時讓開分頁與戰況列。視窗開啟後導覽列停用，訊息貼齊最上緣。 */
+body:not(.workspace-home-open) > .site-header:not([inert]) ~ .app-toast-stack {
+  top: calc(var(--app-header-offset) + env(safe-area-inset-top, 0px));
+}
+
+html.tabletop-has-glance body:not(.workspace-home-open) > .site-header:not([inert]) ~ .app-toast-stack {
+  top: calc(var(--tabletop-glance-bottom) + 0.25rem);
 }
 
 .app-toast {

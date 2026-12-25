@@ -2306,8 +2306,8 @@ async function waitToastsIdle(page) {
     && toast.getAnimations({ subtree: true }).every(animation => animation.playState !== "running")));
 }
 
-// The slide that fills a removed toast's gap starts in the same task as the removal: note then whether the newest
-// toast is sliding, so a busy machine cannot let the 220 ms motion finish before the test looks.
+// The slide that fills a removed toast's gap starts in the same task as the removal: note then whether the oldest
+// toast (lowest in the stack) is sliding, so a busy machine cannot let the 220 ms motion finish before the test looks.
 async function watchToastReflow(page) {
   await page.evaluate(() => {
     window.toastReflowSeen = null;
@@ -2315,7 +2315,7 @@ async function watchToastReflow(page) {
     const observer = new MutationObserver(records => {
       if (!records.some(record => record.removedNodes.length)) return;
       observer.disconnect();
-      window.toastReflowSeen = Boolean(stack.lastElementChild?.getAnimations().some(animation =>
+      window.toastReflowSeen = Boolean(stack.firstElementChild?.getAnimations().some(animation =>
         animation.effect.getKeyframes().some(frame => frame.translate)));
     });
     observer.observe(stack, { childList: true });
@@ -3123,8 +3123,8 @@ async function verifyToasts(browser) {
   await assertStackOrder(desktop);
   assert.equal(await desktop.locator("#app-toast").evaluate(stack => {
     const rect = stack.getBoundingClientRect();
-    return rect.top > window.innerHeight / 2 && rect.bottom > window.innerHeight - 20;
-  }), true, "Toast stack should open at the bottom of the viewport");
+    return rect.top >= 0 && rect.top < 20 && rect.bottom < window.innerHeight / 2;
+  }), true, "Toast stack should open at the top of the viewport");
   assert.equal(await desktop.locator(".app-toast button").count(), 0, "Toasts have no close button");
   assert.equal(await desktop.locator('.app-toast[data-variant="dice-roll"]').count(), 1);
   assert.equal(await desktop.locator(".app-toast").evaluateAll(toasts =>
@@ -3161,7 +3161,7 @@ async function verifyToasts(browser) {
   await watchToastReflow(mobile);
   await swipeToast(mobile, 1, 1, 160);
   await mobile.waitForFunction(() => document.querySelectorAll("#app-toast .app-toast").length === 2);
-  assert.equal(await mobile.evaluate(() => window.toastReflowSeen), true, "Toast above a swiped item should slide down");
+  assert.equal(await mobile.evaluate(() => window.toastReflowSeen), true, "Toast below a swiped item should slide up");
   await waitToastsIdle(mobile);
   assert.deepEqual(await toastMessages(mobile), ["甲", "丙"]);
   await assertStackOrder(mobile);
