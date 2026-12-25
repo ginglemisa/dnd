@@ -249,6 +249,7 @@ const createTabletopRest = (globalScope, session, {
     const expiredEntities = context.expiringEntities;
     const recoveredEntityCommands = context.recoveringEntityCommands;
     const previousUndo = session.undoSnapshot;
+    const aidEnded = kind === "longRest" && session.combatState.aidBonus > 0;
     const applyRest = () => {
       const optionRolls = [];
       for (const { restRoll, name, choices } of rollGroups) {
@@ -289,8 +290,9 @@ const createTabletopRest = (globalScope, session, {
       if (armorModeUpdates.length) notifyArmorModeChange();
       session.undoSnapshot = null;
       session.combatState.builtInResourceUsage = usage;
-      const endedStates = getStatesEndingAtRest(kind);
-      endedStates.forEach(definition => removeStateRecord(definition.id));
+      // 治療禱言只給短休的益處，沒有經過 1 小時，持續中的狀態由玩家自行結束。
+      const endedStates = selection.keepStates ? [] : getStatesEndingAtRest(kind);
+      endedStates.forEach(definition => definition.endAtRest ? definition.endAtRest() : removeStateRecord(definition.id));
       session.combatState.temporaryHp = temporaryHp;
       if (kind === "shortRest" && context.shortRestExhaustion) {
         session.combatState.exhaustionLevel = Math.max(0, session.combatState.exhaustionLevel - context.shortRestExhaustion);
@@ -307,7 +309,8 @@ const createTabletopRest = (globalScope, session, {
           session.combatState.druid.companion = false;
         }
         delete session.combatState.transformations.active;
-        setCurrentHp(expiration || armorModeUpdates.length || alchemyResults.length ? readMaximumHp() : context.maximumHp);
+        // 物品到期或援助術結束後，最大 HP 可能已經改變。
+        setCurrentHp(readMaximumHp());
         // 生命骰全部回滿（C4 A1）：兼職時清掉每個職業的用量，#lifedicen 是剩餘合計的鏡像。
         globalScope.resetCharacterHitDiceUsed?.();
         hitDice.value = String(context.level);
@@ -348,11 +351,11 @@ const createTabletopRest = (globalScope, session, {
       const { itemCharges, endedNames, alchemyResults, optionRolls } = result;
       [...optionRolls, ...alchemyResults].forEach(({ roll }) => globalScope.DiceRoller.recordPreparedTableRoll(roll));
       const itemNames = [...new Set(itemCharges.map(item => item.label))];
-      const ended = endedNames.length ? endedNames.join("、") + "結束。" : "";
+      const ended = endedNames.length ? endedNames.join("、") + "結束"
+        + (aidEnded ? `，最大 HP 回到 ${readMaximumHp()}` : "") + "。" : "";
       markStateChanged((kind === "longRest" ? "長休完成。" : "短休完成。")
         + (itemNames.length ? itemNames.join("、") + "的次數已恢復。" : "") + ended, { saved: transactional });
-      if (ended) globalScope.AppDialog?.notify(ended);
-      return { ok: true, itemCharges, alchemyResults, endedStates: result.endedStates, armorModeUpdates, expiredEntities, recoveredEntityCommands,
+      return { ok: true, ended, itemCharges, alchemyResults, endedStates: result.endedStates, armorModeUpdates, expiredEntities, recoveredEntityCommands,
         ...(optionRolls.length ? { optionRolls } : {}),
         ...(expiration ? { expiredCrafted: expiration.removed } : {}) };
     }

@@ -119,10 +119,8 @@
     } catch (error) {
       console.error("Overchannel damage failed after cast commit.", error);
     }
-    const concentrating = applied?.ok && mode().getConcentrationSpellId();
     return `${NAME}：受到 ${result.total} 點黯蝕傷害（${backlash}），無視抗性與免疫。`
-      + (!applied?.ok ? "HP 沒有自動更新，請手動扣除。"
-        : concentrating ? `專注中受傷，請進行體質豁免，難度 ${mode().logic.calculateConcentrationSaveDc(result.total)}。` : "");
+      + (applied?.ok ? mode().logic.appendConcentrationSaveReminder("", result.total) : "HP 沒有自動更新，請手動扣除。");
   }
 
   globalScope.TabletopWizard = Object.freeze({

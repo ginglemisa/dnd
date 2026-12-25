@@ -903,6 +903,10 @@ function getModeOptions(mode) {
       const supreme = globalScope.hasClassFeature("cleric", "cleric-supreme-healing", context.level);
       return { ...option, divineSpark: { expression, dc, minimum: Math.max(0, dice[0].count + constant), maximum, supreme } };
     }
+    if (option.featureId === "cleric-turn-undead") {
+      const dc = getClassValueContext("cleric").getSpellSaveDc();
+      return { ...option, turnUndead: { dc: Number.isInteger(dc) ? dc : null } };
+    }
     if (option.featureId === "cleric-preserve-life") {
       return { ...option, preserveLife: globalScope.evaluateClassValue("cleric", "preserveLifeTotal", { level: getClassLevel("cleric") }) };
     }

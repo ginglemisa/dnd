@@ -1397,6 +1397,8 @@ async function main() {
       onboardingTour.getTabletopSteps = original;
     });
     await closed(page);
+    // 收掉上面刻意觸發的失敗提示，才不會蓋住後面的按鈕。
+    await page.evaluate(() => AppDialog.dismissToasts());
 
     await page.evaluate(() => { TabletopMode.setMode("tabletop", { restoreScroll: false }); TabletopMode.setPanel("actions"); });
     await page.locator("#tabletop-turn-help").click();

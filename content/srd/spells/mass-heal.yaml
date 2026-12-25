@@ -11,6 +11,7 @@ range: { feet: 60 }
 components: [ V, S ]
 duration: instantaneous
 site:
+  endConditions: { conditions: [ blinded, deafened, poisoned ] }
   outcomes:
     - { kind: healing, fixed: 700, modifierTags: [ restores-hit-points, can-restore-other-creature-hit-points, divided-healing ], autoOnCast: true, context: 治療總量，由你分配給各目標；不直接修改角色 HP }
   body: |-

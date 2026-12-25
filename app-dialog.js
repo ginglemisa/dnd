@@ -1,11 +1,12 @@
 (function attachAppDialog(globalScope) {
   let activeDialog = null;
   const MAX_TOASTS = 3;
+  const LONG_MESSAGE_LENGTH = 50;
   const TOAST_MOTION_MS = 220;
   const TOAST_SWIPE_SLOP = 8;
   const TOAST_FLICK_SPEED = 0.45; // px/ms
   const TOAST_FLICK_DISTANCE = 40;
-  const toastTimers = new WeakMap();
+  const toastTimers = new Map();
 
   function getFocusableElements(root) {
     return Array.from(root.querySelectorAll(
@@ -79,11 +80,37 @@
     });
   }
 
+  // 空白不算字。
+  const messageLength = message => Array.from(message.replace(/\s/g, "")).length;
+  const isLongMessage = message => messageLength(message) > LONG_MESSAGE_LENGTH;
+
+  // 3 秒發現訊息，每字再加 0.2 秒閱讀，最短 5 秒、最長 10 秒。長訊息讀不完，留到玩家自己關。
+  function getToastDuration(message) {
+    if (isLongMessage(message)) return Infinity;
+    return Math.min(10000, Math.max(5000, 3000 + messageLength(message) * 200));
+  }
+
+  const isPersistentToast = toast => toast.dataset.persistent === "true";
+
+  function createToastCloseButton(toast) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "app-toast__close";
+    button.setAttribute("aria-label", "關閉提示");
+    button.textContent = "×";
+    // 按住「×」不算拖曳，否則放開時點不到按鈕。
+    button.addEventListener("pointerdown", event => event.stopPropagation());
+    button.addEventListener("click", () => removeToast(toast));
+    return button;
+  }
+
+  // Stops the countdown and returns the time left; 0 when the toast had no timer.
   function clearToastTimer(toast) {
     const timer = toastTimers.get(toast);
-    if (timer) window.clearTimeout(timer.id);
+    if (!timer) return 0;
+    window.clearTimeout(timer.id);
     toastTimers.delete(toast);
-    return timer;
+    return timer.id ? Math.max(0, timer.expiresAt - performance.now()) : timer.remaining;
   }
 
   function removeToast(toast) {
@@ -93,13 +120,19 @@
     reflowToasts(stack, () => toast.remove());
   }
 
-  function scheduleToastRemoval(toast, duration) {
-    const remaining = Math.max(0, duration);
+  // 離開畫面時只記下剩餘時間，回來再繼續倒數。Infinity 表示不自動消失。
+  function scheduleToastRemoval(toast, remaining) {
+    const paused = document.hidden || remaining === Infinity;
     toastTimers.set(toast, {
-      id: window.setTimeout(() => removeToast(toast), remaining),
-      expiresAt: performance.now() + remaining
+      id: paused ? 0 : window.setTimeout(() => removeToast(toast), remaining),
+      expiresAt: performance.now() + remaining,
+      remaining
     });
   }
+
+  if (typeof document !== "undefined") document.addEventListener?.("visibilitychange", () => {
+    for (const toast of [...toastTimers.keys()]) scheduleToastRemoval(toast, clearToastTimer(toast));
+  });
 
   // Speed over the last moments before release, in px/ms; 0 when the pointer rested first.
   function toastReleaseVelocity(samples, releaseTime) {
@@ -112,7 +145,7 @@
     let gesture = null;
     toast.addEventListener("pointerdown", event => {
       if ((event.pointerType === "mouse" && event.button !== 0) || event.isPrimary === false || gesture || toast.dataset.dismissing) return;
-      const timer = clearToastTimer(toast);
+      const remaining = clearToastTimer(toast);
       gesture = {
         pointerId: event.pointerId,
         startX: event.clientX,
@@ -123,7 +156,7 @@
         // Mouse drags keep the distance-only rule.
         flickable: event.pointerType !== "mouse",
         samples: [{ t: event.timeStamp, x: event.clientX }],
-        remaining: timer ? timer.expiresAt - performance.now() : 0
+        remaining
       };
       toast.setPointerCapture?.(event.pointerId);
     });
@@ -201,11 +234,17 @@
     const text = document.createElement("span");
     text.className = "app-toast__message";
     toast.appendChild(text);
-    if (options.passive === true) toast.dataset.passive = "true";
+    const duration = options.duration > 0 ? options.duration : getToastDuration(normalizedMessage);
+    if (duration === Infinity) {
+      toast.dataset.persistent = "true";
+      toast.appendChild(createToastCloseButton(toast));
+    }
+    // 不自動消失的訊息一定要能關。
+    if (options.passive === true && duration !== Infinity) toast.dataset.passive = "true";
     else enableToastSwipe(toast);
     reflowToasts(stack, () => {
       if (stack.children.length >= MAX_TOASTS) {
-        const oldest = stack.firstElementChild;
+        const oldest = Array.from(stack.children).find(item => !isPersistentToast(item)) || stack.firstElementChild;
         clearToastTimer(oldest);
         oldest.remove();
       }
@@ -217,13 +256,13 @@
     window.requestAnimationFrame(() => {
       if (toast.isConnected) text.textContent = normalizedMessage;
     });
-    scheduleToastRemoval(toast, Number(options.duration) > 0 ? Number(options.duration) : 5200);
+    scheduleToastRemoval(toast, duration);
   }
 
   // Removes matching toasts at once, without the exit motion.
-  function dismissToasts({ variant } = {}) {
+  function dismissToasts({ variant, keepPersistent = false } = {}) {
     document.getElementById("app-toast")?.querySelectorAll(":scope > .app-toast").forEach(toast => {
-      if (variant && toast.dataset.variant !== variant) return;
+      if ((variant && toast.dataset.variant !== variant) || (keepPersistent && isPersistentToast(toast))) return;
       clearToastTimer(toast);
       toast.remove();
     });
@@ -330,6 +369,8 @@
     const customActions = Array.isArray(options.actions) ? options.actions : null;
     const actionButtons = [];
     let confirmButton = null;
+    let confirmDisabled = options.confirmDisabled === true;
+    let resolvingConfirm = false;
 
     if (customActions?.length) {
       customActions.forEach((action, index) => {
@@ -362,11 +403,12 @@
       confirmButton.className = `app-dialog__button app-dialog__button--${options.intent === "danger" ? "danger" : "primary"}`;
       confirmButton.textContent = String(options.confirmLabel || "知道了");
       // confirmDisabled：一開始停用，內容用 dialog.setConfirmDisabled(false) 打開（例如匯入確認要先備份或勾選）。
-      confirmButton.disabled = options.confirmDisabled === true;
+      confirmButton.disabled = confirmDisabled;
       actions.appendChild(confirmButton);
     }
     contentControls.setConfirmDisabled = disabled => {
-      if (confirmButton) confirmButton.disabled = Boolean(disabled);
+      confirmDisabled = Boolean(disabled);
+      if (confirmButton && !resolvingConfirm) confirmButton.disabled = confirmDisabled;
     };
     // 自訂按鈕的停用狀態寫在 actions[i].disabled（按鈕的 resolve 跑完後會重讀，呼叫端也可以直接改它）：
     // 內容用 dialog.setActionDisabled(i, true/false) 立刻套用（例如內容庫讀不懂時停用「從 JSON 檔加入」）；有按鈕正在處理時只記下，處理完再套用。
@@ -458,7 +500,6 @@
       }
       closeButton.addEventListener("click", () => void requestClose());
       cancelButton?.addEventListener("click", () => void requestClose());
-      let resolvingConfirm = false;
       confirmButton?.addEventListener("click", async () => {
         if (resolvingConfirm) return;
         if (typeof options.resolveConfirm !== "function") {
@@ -471,13 +512,13 @@
           const result = await options.resolveConfirm();
           if (result === false) {
             resolvingConfirm = false;
-            confirmButton.disabled = false;
+            confirmButton.disabled = confirmDisabled;
             return;
           }
           close(result === undefined ? true : result);
         } catch (error) {
           resolvingConfirm = false;
-          confirmButton.disabled = false;
+          confirmButton.disabled = confirmDisabled;
           console.error("AppDialog confirm handler failed.", error);
         }
       });
@@ -616,6 +657,7 @@
     AppDialog: Object.freeze({
       notify,
       dismissToasts,
+      isLongMessage,
       showMessage(options) {
         return open(options);
       },

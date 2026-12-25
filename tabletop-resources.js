@@ -492,13 +492,14 @@
     content.append(section);
   }
 
-  async function openRest(kind, trigger) {
-    if (restDialogOpen) return;
+  // source 是直接給予短休益處的法術名稱，不用另外休息 1 小時。
+  async function openRest(kind, trigger, { source = "" } = {}) {
+    if (restDialogOpen) return false;
     const isLong = kind === "longRest";
     const context = globalScope.TabletopMode.getRestContext({ includeCraftedExpiration: isLong, kind });
     if (!context.ready) {
       globalScope.AppDialog.notify("請先選擇職業與等級。", { tone: "warning" });
-      return;
+      return false;
     }
     if (isLong) globalScope.AppDialog.dismissToasts?.({ variant: "alchemy-prepared" });
     restDialogOpen = true;
@@ -511,15 +512,19 @@
     let optionRolls = [];
     let expiredEntities = [];
     let recoveredEntityCommands = [];
+    let ended = "";
     try {
       const content = createElement("div", "tabletop-rest-dialog");
       content.appendChild(createElement("p", "", isLong
-        ? `${getRaceTrait(context.race, trait => trait.longRest)?.longRest || "休息至少 8 小時"}。完成後至少等 16 小時再開始長休。`
-        : "休息 1 小時。完成後可逐顆使用生命骰。"));
+        ? `${getRaceTrait(context.race, trait => trait.longRest)?.longRest || "至少休息 8 小時"}。下次長休要隔 16 小時。`
+        : source ? `${source}直接給你短休的好處，不用再休息 1 小時。完成後可用生命骰恢復 HP。` : "休息 1 小時。完成後可用生命骰恢復 HP。"));
       const summary = createElement("ul", "tabletop-rest-summary");
       if (isLong) {
-        summary.appendChild(createElement("li", "", "HP、生命骰與長休資源回滿；力竭減 1。"));
-        summary.appendChild(createElement("li", "", "清空臨時 HP，結束法術專注。"));
+        const { exhaustionLevel, temporaryHp } = globalScope.TabletopMode.collectState();
+        const slots = context.slots.some(group => group.controls.length) ? "、法術位" : "";
+        summary.appendChild(createElement("li", "", `HP、生命骰${slots}全部回滿，長休恢復的能力也可以再用。`));
+        if (exhaustionLevel) summary.appendChild(createElement("li", "", `力竭從 ${exhaustionLevel} 級降為 ${exhaustionLevel - 1} 級。`));
+        if (temporaryHp) summary.appendChild(createElement("li", "", `臨時 HP ${temporaryHp} 點會消失。`));
         if (context.specs.some(spec => spec.key === "druid-wild-shape")) {
           summary.appendChild(createElement("li", "", "結束荒野形態與荒野夥伴。"));
         }
@@ -535,12 +540,20 @@
         const recovered = context.specs.filter(spec => spec.recovery?.shortRest);
         for (const spec of recovered) summary.appendChild(createElement("li", "",
           `${spec.label}：${spec.recovery.shortRest === "all" ? "全回" : `恢復 ${spec.recovery.shortRest} ${spec.kind === "points" ? "點" : "次"}`}。`));
-        if (!recovered.length) summary.appendChild(createElement("li", "", "沒有自動恢復的短休資源。"));
+        if (!recovered.length) summary.appendChild(createElement("li", "", "沒有短休會恢復的能力。"));
         if (context.shortRestExhaustion) summary.appendChild(createElement("li", "", `力竭減 ${context.shortRestExhaustion}。`));
       }
       const ending = globalScope.TabletopMode.getStatesEndingAtRest(kind);
-      if (ending.length) summary.appendChild(createElement("li", "", ending.map(state => state.label).join("、") + "結束。"));
-      for (const state of ending) {
+      const listEnding = (states, prefix = "") => states.length && summary.appendChild(createElement("li", "",
+        prefix + states.map(state => state.label).join("、") + (source ? "仍在生效。若施法期間已到期，請自行結束。" : "結束。")));
+      if (source) listEnding(ending);
+      else {
+        listEnding(ending.filter(state => state.concentration), "專注中的");
+        listEnding(ending.filter(state => !state.concentration));
+      }
+      const lasting = isLong ? [] : globalScope.TabletopMode.getSelfSpellEffects().filter(effect => effect.active).map(effect => effect.name);
+      if (lasting.length) summary.appendChild(createElement("li", "", `${lasting.join("、")}仍有效，最長 8 小時。`));
+      for (const state of source ? [] : ending) {
         const healing = state.benefits?.find(item => item.healingOnEnd);
         if (healing) summary.appendChild(createElement("li", "",
           globalScope.ActionPanel.getClassOverviewDescription(state.owner.classId, healing.id) + "請先結算治療。"));
@@ -757,7 +770,7 @@
         input.addEventListener("input", () => { input.removeAttribute("aria-invalid"); error.textContent = ""; });
       }
       const completed = await globalScope.AppDialog.showContent({
-        title: `完成${name}`, content, cancelLabel: "取消", confirmLabel: `完成${name}`,
+        title: source ? `${source}：短休` : `完成${name}`, content, cancelLabel: "取消", confirmLabel: `完成${name}`,
         trigger, dismissOnBackdrop: false,
         async resolveConfirm() {
           if (companion?.use.checked && (!companion.ability.value || !companion.amount.value.trim()
@@ -767,7 +780,7 @@
             field.setAttribute("aria-invalid", "true"); field.focus();
             return false;
           }
-          const selection = { options: Object.fromEntries(optionFields.map(field => [field.key, field.read()])),
+          const selection = { keepStates: Boolean(source), options: Object.fromEntries(optionFields.map(field => [field.key, field.read()])),
             armorModes: Object.fromEntries(armorFields.filter(field => field.choice.value).map(field => [field.key, field.choice.value])),
             alchemy: alchemyFields.filter(({ input }) => input.checked).map(({ featureId }) => featureId),
             recovery: Object.fromEntries(recoveryFields.map(field => [field.key, field.read()])),
@@ -783,27 +796,32 @@
           optionRolls = result.optionRolls || [];
           expiredEntities = result.expiredEntities || [];
           recoveredEntityCommands = result.recoveredEntityCommands || [];
+          ended = result.ended;
           return true;
         }
       });
-      if (!completed) return;
+      if (!completed) return false;
       globalScope.twAnalytics?.track?.(isLong ? "long_rest_used" : "short_rest_used");
       if (!isLong) await openRestHitDice(trigger, hitDieEffects);
       const itemNames = [...new Set(itemCharges.map(item => item.label))];
-      const expired = expiredCrafted.length ? `已移除 ${expiredCrafted.length} 件到期成品。` : "";
       const companions = expiredEntities.filter(entry => entry.kind === "companion").length;
       const turrets = expiredEntities.length - companions;
-      const dismissed = (turrets ? `已撤除 ${turrets} 座到期砲台。` : "") + (companions ? `已撤除 ${companions} 隻到期夥伴。` : "");
-      const recoveredCommands = recoveredEntityCommands.length
-        ? `${recoveredEntityCommands.map(entry => entry.label).join("、")}的指揮次數已恢復。` : "";
-      const modes = armorModeUpdates.map(update => `${update.label}已套用${update.mode}。`).join("");
-      const alchemy = alchemyResults.map(({ roll, label }) => `已調製${label}，放入物品欄。${roll.expression} 擲出 ${roll.total}。`).join("");
-      const completion = isLong && grantsInspiration(context.race) ? "完成長休，獲得英雄激勵。" : `${name}完成。`;
-      const rolledOptions = optionRolls.map(({ roll, label }) => `${roll.label}擲出 ${roll.total}，獲得${label}。`).join("");
-      const reminders = isLong ? globalScope.TabletopMode.getRestHints("longRestComplete")
-        .map(hint => `${hint.label}：${hint.detail}`).join("") : "";
-      globalScope.AppDialog.notify(`${completion}${rolledOptions}${reminders}${itemNames.length ? `${itemNames.join("、")}的次數已恢復。` : ""}${expired}${dismissed}${recoveredCommands}${modes}${alchemy}`,
-        { tone: "success", passive: Boolean(reminders || rolledOptions) || armorModeUpdates.length > 0 || alchemyResults.length > 0, ...(alchemy ? { variant: "alchemy-prepared" } : {}) });
+      // 休息前後的變化合成一則，先前會自動消失的訊息不再疊著。
+      globalScope.AppDialog.dismissToasts?.({ keepPersistent: true });
+      await globalScope.TabletopResolution.report(isLong ? "長休完成" : "短休完成", [
+        isLong && grantsInspiration(context.race) ? "完成長休，獲得英雄激勵。" : `${name}完成。`,
+        ended,
+        ...optionRolls.map(({ roll, label }) => `${roll.label}擲出 ${roll.total}，獲得${label}。`),
+        ...(isLong ? globalScope.TabletopMode.getRestHints("longRestComplete").map(hint => `${hint.label}：${hint.detail}`) : []),
+        itemNames.length && `${itemNames.join("、")}的次數已恢復。`,
+        expiredCrafted.length && `已移除 ${expiredCrafted.length} 件到期成品。`,
+        turrets && `已撤除 ${turrets} 座到期砲台。`,
+        companions && `已撤除 ${companions} 隻到期夥伴。`,
+        recoveredEntityCommands.length && `${recoveredEntityCommands.map(entry => entry.label).join("、")}的指揮次數已恢復。`,
+        ...armorModeUpdates.map(update => `${update.label}已套用${update.mode}。`),
+        ...alchemyResults.map(({ roll, label }) => `已調製${label}，放入物品欄。${roll.expression} 擲出 ${roll.total}。`)
+      ], { trigger });
+      return true;
     } finally {
       restDialogOpen = false;
       if (!document.querySelector(".app-dialog")) document.querySelector(`[data-rest="${kind}"]`)?.focus();
@@ -1008,12 +1026,8 @@
       if (control) dispatchCanonicalUpdate(control);
     };
     heal.addEventListener("click", async () => {
-      const hpInput = document.getElementById("hp");
-      const maximumHpInput = document.getElementById("hp-display");
-      const startingHp = Number.parseInt(hpInput?.value || "", 10);
-      const maximumHp = Number.parseInt(maximumHpInput?.value || "", 10);
-      if (!(hpInput instanceof HTMLInputElement) || !Number.isFinite(startingHp)
-        || !Number.isFinite(maximumHp) || maximumHp < 1) {
+      const { currentHp: startingHp, maximumHp } = globalScope.TabletopMode.getLifeStatus();
+      if (startingHp === null || !(maximumHp > 0)) {
         globalScope.AppDialog?.notify?.("請先設定有效的目前 HP 與最大 HP。", { tone: "warning" });
         return;
       }
@@ -1535,6 +1549,7 @@
     requestFeatHealing,
     renderSpellSlots,
     setCanonicalCheckbox,
+    openShortRest: (source, trigger) => openRest("shortRest", trigger, { source }),
     refresh: scheduleRender
   });
 

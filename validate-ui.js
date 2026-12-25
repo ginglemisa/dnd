@@ -3194,6 +3194,7 @@ async function verifyToasts(browser) {
   await mobile.getByText("短暫").waitFor({ state: "visible" });
   await mobile.waitForFunction(() => !Array.from(document.querySelectorAll(".app-toast__message")).some(el => el.textContent === "短暫"));
   assert.deepEqual(await toastMessages(mobile), ["丙"], "Each toast keeps its own timeout");
+  await verifyToastTiming(mobile);
   assert.deepEqual(errors, []);
   await mobile.close();
 
@@ -3347,6 +3348,61 @@ async function verifyDialogBackgroundOwnership(page) {
   await page.locator(".app-dialog__close").click();
   assert.deepEqual(await inertState(), [false, false]);
   await page.evaluate(() => document.querySelectorAll("#page, #locked").forEach(el => el.remove()));
+}
+
+// 顯示時間依字數計算，離開畫面時暫停。
+async function verifyToastTiming(page) {
+  await page.evaluate(() => {
+    AppDialog.dismissToasts();
+    window.setPageHidden = hidden => {
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+  });
+  const long = "這則訊息超過五十個字，讀不完就不該自己消失。".repeat(3);
+  const delays = await page.evaluate(() => {
+    const original = window.setTimeout;
+    const seen = [];
+    window.setTimeout = (run, delay) => { seen.push(delay); return original(run, delay); };
+    try {
+      for (const text of ["連結已複製。", "一二三四五 六七八九十\n一二三四五六七八九十", "字".repeat(35), "字 ".repeat(50), "字".repeat(51)]) AppDialog.notify(text);
+      AppDialog.notify("處理中", { duration: Infinity });
+      return seen;
+    } finally { window.setTimeout = original; }
+  });
+  assert.deepEqual(delays, [5000, 7000, 10000, 10000], "3 秒加每字 0.2 秒，空白不算，最短 5 秒、最長 10 秒，超過 50 字不倒數");
+  // 長訊息留到玩家自己關。滿 3 則時先移除會自動消失的，都是長訊息才移除最舊的。
+  const messages = async expected => {
+    await waitToastsIdle(page);
+    assert.deepEqual((await toastMessages(page)).map(text => text.slice(0, 2)), expected);
+  };
+  const show = texts => page.evaluate(({ texts, long }) => texts.forEach(text => AppDialog.notify(text.length === 1 ? text + "：" + long : text, { passive: true })), { texts, long });
+  await page.evaluate(() => AppDialog.dismissToasts());
+  await show(["甲", "短一", "短二", "乙"]);
+  await messages(["甲：", "短二", "乙："]);
+  await page.evaluate(() => AppDialog.dismissToasts({ keepPersistent: true }));
+  await messages(["甲：", "乙："]);
+  await show(["丙", "丁"]);
+  await messages(["乙：", "丙：", "丁："]);
+  await show(["短三"]);
+  await messages(["丙：", "丁：", "短三"]);
+  // 按「×」或滑掉，原本設定不能關的也一樣。
+  const close = page.locator(".app-toast").first().getByRole("button", { name: "關閉提示", exact: true });
+  const size = await close.boundingBox();
+  assert.ok(size.width >= 44 && size.height >= 44);
+  assert.equal(await page.locator(".app-toast__close").count(), 2, "短訊息沒有關閉鈕");
+  await close.click();
+  await page.waitForFunction(() => document.querySelectorAll(".app-toast").length === 2);
+  await messages(["丁：", "短三"]);
+  await swipeToast(page, 0, 1, 160);
+  await page.waitForFunction(() => document.querySelectorAll(".app-toast").length === 1);
+  await messages(["短三"]);
+  await page.evaluate(() => { AppDialog.dismissToasts(); AppDialog.notify("暫停", { duration: 300 }); setPageHidden(true); AppDialog.notify("離開時出現", { duration: 300 }); });
+  await page.waitForTimeout(600);
+  assert.deepEqual(await toastMessages(page), ["暫停", "離開時出現"], "離開畫面時不倒數");
+  await page.evaluate(() => setPageHidden(false));
+  await page.waitForFunction(() => !document.querySelector(".app-toast"));
+  await page.evaluate(() => { delete document.hidden; });
 }
 
 async function verifyToastHold(page) {
@@ -13094,7 +13150,7 @@ async function verifyGrantedSpellPools(page) {
   await loadInvocation(`${race.id}-t1-r`);
   await openInvocation();
   const casting = page.getByRole("dialog").filter({ has: page.locator(".tabletop-cast-form") });
-  assert.match(await casting.innerText(), /林語天賦 × 2（剩餘 3）/u);
+  assert.match(await casting.innerText(), /2 [次點]林語天賦（3 → 1）/u);
   await casting.getByRole("button", { name: "施法", exact: true }).click();
   await page.waitForFunction(key => TabletopMode.getBuiltInResourceSpent(key) === 2, `${race.id}-t1-r`);
   for (const [key, message] of [["", "施放需要 2 次林語天賦，目前剩 1 次。"],
@@ -17727,7 +17783,10 @@ async function verifyWorkspaceSaveLimits(browser, url) {
     });
     assert.deepEqual(trimmed, { before: trimmed.before, afterIncome: [trimmed.before + 5, 10], afterUndo: [trimmed.before, 9] });
 
-    // 過長的一般文字禁止存檔、匯出與分享；兩次連續失敗只提醒一次。
+    // 過長的一般文字禁止存檔、匯出與分享；提示留在導覽列下緣，直到存檔成功。
+    const alert = page.locator("#autosave-alert");
+    const retry = alert.getByRole("button", { name: "再存一次", exact: true });
+    const failure = page.getByRole("alertdialog", { name: "還是存不進去", exact: true });
     assert.ok(await page.evaluate(() => saveAllFields()));
     const beforeFailure = await activeRecord();
     const tooLong = await page.evaluate(async () => {
@@ -17735,9 +17794,11 @@ async function verifyWorkspaceSaveLimits(browser, url) {
       return [await saveAllFields(), await saveAllFields()];
     });
     assert.deepEqual(tooLong, [false, false]);
-    const warning = page.locator(".app-toast__message").filter({ hasText: "角色資料超過安全限制" });
-    await warning.first().waitFor();
-    assert.equal(await warning.count(), 1);
+    assert.match(await alert.innerText(), /進度可能沒存到\s*內容太多，請先刪減。/u);
+    await retry.click();
+    assert.match(await failure.innerText(), /刪掉一些文字[\s\S]*上次存好的內容還在/u);
+    assert.equal(await failure.getByRole("button", { name: "匯出備份", exact: true }).count(), 0, "超過上限時匯出也會失敗");
+    await failure.getByRole("button", { name: "知道了", exact: true }).click();
     const exportResult = page.evaluate(() => WorkspaceBackup.download("character"));
     const exportError = page.getByRole("dialog", { name: "匯出失敗", exact: true });
     assert.match(await exportError.innerText(), /角色文字超過安全限制/u);
@@ -17750,7 +17811,7 @@ async function verifyWorkspaceSaveLimits(browser, url) {
     await shareDialog.getByRole("button", { name: "取消", exact: true }).click();
     assert.deepEqual(await activeRecord(), beforeFailure);
 
-    // 讓 IndexedDB 的角色寫入失敗；成功一次後，下次失敗應再次提醒。
+    // 讓 IndexedDB 的角色寫入失敗；存檔成功就收起，下次失敗再出現。
     const failedWrites = await page.evaluate(async () => {
       document.getElementById("gear-notes").value = "第一次修改";
       const put = IDBObjectStore.prototype.put;
@@ -17759,26 +17820,56 @@ async function verifyWorkspaceSaveLimits(browser, url) {
         if (this.name === "characters" && full) throw new DOMException("fixture quota failure", "QuotaExceededError");
         return put.apply(this, args);
       };
+      const alertShown = () => !document.getElementById("autosave-alert").hidden;
+      const shown = [];
       const storedNotes = async () => (await WorkspaceCharacters.get(WorkspaceCharacters.getActive().id)).state["gear-notes"];
       try {
         const first = await saveAllFields();
         const repeated = await saveAllFields();
+        shown.push(alertShown());
         const afterFailure = await storedNotes();
         full = false;
         const succeeded = await saveAllFields();
+        shown.push(alertShown());
         full = true;
         document.getElementById("gear-notes").value = "第二次修改";
         const failedAgain = await saveAllFields();
-        return { results: [first, repeated, succeeded, failedAgain], afterFailure, afterRecovery: await storedNotes() };
-      } finally {
+        shown.push(alertShown());
+        window.failCharacterWrites = value => { full = value; };
+        return { results: [first, repeated, succeeded, failedAgain], shown, afterFailure, afterRecovery: await storedNotes() };
+      } catch (error) {
         IDBObjectStore.prototype.put = put;
+        throw error;
       }
     });
-    assert.deepEqual(failedWrites, { results: [false, false, true, false],
+    assert.deepEqual(failedWrites, { results: [false, false, true, false], shown: [true, false, true],
       afterFailure: beforeFailure.state["gear-notes"], afterRecovery: "第一次修改" });
-    const storageNotices = page.getByText("自動存檔失敗，瀏覽器的儲存空間可能滿了。請先匯出 JSON 備份。", { exact: true });
-    await storageNotices.nth(1).waitFor();
-    assert.equal(await storageNotices.count(), 2);
+    // 提示捲動時仍看得到，頁面內容讓開。再存失敗時可以先匯出備份，成功後提示收起。
+    for (const width of [320, 720]) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const mode of ["sheet", "tabletop"]) {
+        const layout = await page.evaluate(mode => {
+          TabletopMode.setMode(mode);
+          scrollTo({ top: 0, behavior: "instant" });
+          const content = document.querySelector("#main-content").getBoundingClientRect().top;
+          scrollTo({ top: 300, behavior: "instant" });
+          const bar = document.querySelector("#autosave-alert").getBoundingClientRect();
+          return { cleared: content >= bar.bottom, visible: bar.top >= 0 && bar.bottom < 140, fits: bar.right <= innerWidth };
+        }, mode);
+        assert.deepEqual(layout, { cleared: true, visible: true, fits: true }, `${width} ${mode}`);
+      }
+    }
+    assert.match(await alert.innerText(), /進度可能沒存到\s*先別關閉或重新整理。/u);
+    await retry.click();
+    const exported = page.waitForEvent("download");
+    await failure.getByRole("button", { name: "匯出備份", exact: true }).click();
+    await exported;
+    assert.ok(await alert.isVisible(), "匯出不算存檔成功");
+    await page.evaluate(() => failCharacterWrites(false));
+    await retry.click();
+    await page.getByText("已存檔。", { exact: true }).waitFor();
+    assert.equal(await alert.isVisible(), false);
+    assert.equal((await activeRecord()).state["gear-notes"], "第二次修改");
 
     // 匯入預檢會在新增角色前擋下超過單角容量的備份。
     const invalid = { ...backup, character: { ...backup.character, state: { ...backup.character.state,
@@ -17885,7 +17976,7 @@ async function verifyUnreadableLibraryTabs(browser, url) {
   const banner = overview.locator(".user-library-banner:not(.user-library-banner--info)");
   const group = overview.locator('[data-kind="feats"]');
   const merge = overview.getByRole("button", { name: "從檔案加入房規", exact: true });
-  const toast = page.locator('#app-toast .app-toast[data-variant="user-library-status"]');
+  const alert = page.locator("#library-alert");
   const openOverview = async () => {
     await page.locator("#utility-menu-toggle").click();
     await page.locator("#user-library-btn").click();
@@ -17926,10 +18017,11 @@ async function verifyUnreadableLibraryTabs(browser, url) {
     assert.equal(await overview.getByRole("button", { name: "批次刪除" }).count(), 0);
     assert.equal(await group.locator(".user-library-item__edit:disabled").count(), 2);
     assert.deepEqual(await group.locator(".user-library-item__name").allTextContents(), [feat.name, added.name]);
-    assert.equal(await toast.count(), 0);
+    assert.ok(await alert.isVisible());
 
     await publish(readable);
     await banner.waitFor({ state: "hidden" });
+    assert.equal(await alert.isVisible(), false, "讀得懂就收起提示");
     assert.ok(await merge.isEnabled());
     assert.ok(await group.locator(".user-content-add").isEnabled());
     await closeOverview();
@@ -17941,7 +18033,6 @@ async function verifyUnreadableLibraryTabs(browser, url) {
     assert.equal(await editor.locator("#user-feat-name").inputValue(), "手上的草稿");
     assert.ok(await editor.locator(".app-dialog__button--primary").isDisabled());
     assert.ok(await editor.locator(".user-content-delete").isDisabled());
-    assert.equal(await toast.count(), 0);
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "放棄修改", exact: true }).click();
     await editor.waitFor({ state: "detached" });
@@ -17969,13 +18060,51 @@ async function verifyUnreadableLibraryTabs(browser, url) {
     await publish(readable);
     await ready(null);
     await publish(newer);
-    await toast.getByText(/較新版本/u).waitFor();
-    assert.equal(await toast.count(), 1);
+    await alert.waitFor();
+    assert.match(await alert.innerText(), /自創房規讀不到\s*請重新整理再試。/u);
+    assert.equal(await page.locator(".app-toast").count(), 0, "改用常駐提示，不再跳訊息");
+
+    // 和存檔失敗同時發生時兩則都看得到，頁面內容讓開。存不進去就不重新整理。
+    await page.evaluate(() => {
+      const put = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (...args) {
+        if (this.name === "characters") throw new DOMException("fixture quota failure", "QuotaExceededError");
+        return put.apply(this, args);
+      };
+      document.getElementById("gear-notes").value = "沒存到的修改";
+      window.beforeReload = true;
+      return saveAllFields();
+    });
+    for (const width of [320, 720]) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const mode of ["sheet", "tabletop"]) {
+        assert.deepEqual(await page.evaluate(mode => {
+          TabletopMode.setMode(mode);
+          scrollTo({ top: 0, behavior: "instant" });
+          const [save, library] = ["autosave-alert", "library-alert"].map(id => document.getElementById(id).getBoundingClientRect());
+          return { apart: save.height > 40 && library.top >= save.bottom, fits: library.right <= innerWidth && library.height < 60,
+            cleared: document.querySelector("#main-content").getBoundingClientRect().top >= library.bottom };
+        }, mode), { apart: true, fits: true, cleared: true }, `${width} ${mode}`);
+      }
+    }
+    assert.match(await alert.innerText(), /自創房規讀不到\s*先存好進度，再重新整理。/u);
+    await alert.getByRole("button", { name: "重新整理", exact: true }).click();
+    await page.getByRole("alertdialog", { name: "還是存不進去", exact: true }).getByRole("button", { name: "關閉", exact: true }).click();
+    assert.equal(await page.evaluate(() => window.beforeReload), true);
+    await page.evaluate(() => TabletopMode.setMode("sheet"));
+
+    // 選角頁沒有導覽列，提示移到標題下方。按「重新整理」會重新載入。
+    const home = new URL(card.href);
+    home.searchParams.delete("character");
+    await page.goto(home.href);
+    await page.locator("#workspace-home #library-alert").waitFor();
     await page.goto(card.href);
-    await toast.getByText(/較新版本/u).waitFor();
-    assert.equal(await toast.count(), 1);
+    await alert.waitFor();
+    await page.evaluate(() => { window.beforeReload = true; });
+    await Promise.all([page.waitForEvent("load"), alert.getByRole("button", { name: "重新整理", exact: true }).click()]);
+    assert.equal(await page.evaluate(() => window.beforeReload), undefined);
+    await alert.waitFor();
     await openOverview();
-    assert.equal(await toast.count(), 0);
     assert.equal(await group.locator(".user-library-empty").textContent(), "這部分的資料無法讀取，暫時不列出。");
     assert.ok(await merge.isDisabled());
     await closeOverview();
@@ -18558,6 +18687,9 @@ async function verifyUserLibraryOverviewLayout(browser, url) {
     await overview.getByText("備份與分享房規", { exact: true }).click();
     assert.equal(await backupReminder.isVisible(), true);
     await page.evaluate(() => { document.documentElement.style.fontSize = "32px"; });
+    // 減少動態時字級仍有極短的轉場，版面更新後再移動焦點。
+    await page.waitForFunction(() => getComputedStyle(document.documentElement).fontSize === "32px"
+      && !document.getAnimations().some(animation => animation.playState === "running"));
     const actions = overview.locator(".app-dialog__actions > button");
     await actions.first().focus();
     await page.keyboard.press("Tab");

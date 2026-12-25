@@ -12,9 +12,10 @@ components: [ V, S, M ]
 duration: { hours: 8 }
 upcast: true
 site:
+  persistentEffect: { raisesMaximumHp: true, targets: 3 }
   material: 一條白布
   outcomes:
-    - { kind: healing, fixed: 5, upcastFixed: 5, autoOnCast: true, context: 每名目標的當前與最大生命值提高；不直接修改角色 HP }
+    - { kind: healing, fixed: 5, upcastFixed: 5, autoOnCast: true, context: 每名目標的目前與最大生命值提高 }
   body: |-
     - 選擇射程內至多三個生物
     - 持續時間內，每個目標的生命值上限與當前生命值各提高5點

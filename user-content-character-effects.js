@@ -709,6 +709,9 @@ const createUserCharacterEffects = ({
         definition.startLabel = `開啟「${definition.label}」`;
         definition.endLabel = `關閉「${definition.label}」`;
         definition.hideWhenInactive = true;
+        // 自訂效果也能記錄對手造成的影響。給予的內容只有劣勢時，用警告色。
+        const grants = Object.keys(work.workState.grants || {});
+        if (grants.length && grants.every(key => key === "disadvantage")) definition.tone = "warning";
         entries.set(id, { definition, effects: work.workState.grants || {}, source: { id: workId, kind: "work", label: name } });
       }
     }

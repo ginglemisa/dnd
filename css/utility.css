@@ -86,6 +86,71 @@ button.share-mode-tip__toggle:focus-visible {
   font-weight: 400;
 }
 
+/* 自動存檔失敗、自創房規讀不到的提示接在導覽列下緣，捲動時仍看得到，可以同時出現。
+   --app-header-offset 一起加高，頁面、戰況列與 toast 都會讓開。 */
+html.has-autosave-alert {
+  --autosave-alert-height: 3.25rem;
+}
+
+html.has-library-alert {
+  --library-alert-height: 3.25rem;
+}
+
+html:is(.has-autosave-alert, .has-library-alert) {
+  --app-header-offset: calc(5.1rem + var(--autosave-alert-height, 0rem) + var(--library-alert-height, 0rem));
+}
+
+@media (min-width: 620px) {
+  html:is(.has-autosave-alert, .has-library-alert)[data-view-mode="sheet"] {
+    --app-header-offset: calc(5.35rem + var(--autosave-alert-height, 0rem) + var(--library-alert-height, 0rem));
+  }
+}
+
+.app-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  min-height: 3rem;
+  margin-top: 0.25rem;
+  padding: 0 0.25rem 0 0.6rem;
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius-sm);
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: var(--fs-sm);
+  line-height: 1.35;
+}
+
+.app-alert[hidden] {
+  display: none;
+}
+
+.app-alert__text {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+}
+
+/* 還有進度沒存到時，不直接請玩家重新整理。 */
+html:not(.has-autosave-alert) .library-alert__hint--unsaved,
+html.has-autosave-alert .library-alert__hint:not(.library-alert__hint--unsaved) {
+  display: none;
+}
+
+button.app-alert__button {
+  flex: none;
+  width: auto;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 0.8rem;
+  border-color: var(--warning-border);
+  background: var(--surface-strong);
+  color: var(--warning);
+  font-size: var(--fs-sm);
+}
+
 /* 多分頁：暫停自動存檔的提示條（index.html 的 #tab-lock-bar）。不是錯誤：中性灰框，不用警告黃；位置同分享說明條。 */
 .tab-lock-bar {
   display: grid;

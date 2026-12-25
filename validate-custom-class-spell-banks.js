@@ -6,7 +6,7 @@ const http = require("node:http");
 const path = require("node:path");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
-const { gotoWorkspaceSheet } = require("./tools/regression-workspace");
+const { gotoWorkspaceSheet, targetPicker } = require("./tools/regression-workspace");
 
 async function boot(page, url) {
   await gotoWorkspaceSheet(page, url);
@@ -234,7 +234,7 @@ async function testSpellAuthoring(browser, url) {
     const cast = async target => {
       await spellCard.click();
       await detail.getByRole("button", { name: "施法", exact: true }).click();
-      await castDialog.getByLabel("這次治療誰？").selectOption(target);
+      await targetPicker(castDialog, "這次治療誰？").choose(target);
       await castDialog.getByRole("button", { name: "施法", exact: true }).click();
       await dice.getByText(/治療量/u).waitFor();
       await page.locator("#dice-roller-close").click();

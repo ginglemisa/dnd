@@ -210,7 +210,7 @@
     if (!sameActor() || mode().isCharacterIncapacitated()) return warn("角色狀態已變更，請重新選擇攻擊。");
     const { steps, label, hideMode } = field.read();
     return globalScope.TabletopResolution.run(steps, { title: `${title}・${label}`, trigger, key: "melee:" + title,
-      hideAttackMode: hideMode, attackRoll: roll, canApply: sameActor });
+      hideAttackMode: hideMode, attackRoll: roll, offTurn: true, canApply: sameActor });
   }
 
   function getAttackAction(option) {

@@ -35,6 +35,8 @@
     barkskinActive: false,
     longstriderActive: false,
     shillelaghActive: false,
+    aidBonus: 0,
+    deathWardActive: false,
     droppedHands: null,
     endedConcentrations: Object.freeze([]),
     activeStates: Object.freeze([]),
@@ -271,14 +273,17 @@
     return Math.min(30, Math.max(10, Math.floor(safeAmount / 2)));
   }
 
+  // 遊俠 13 級頑強追獵：受到傷害不會中斷獵人印記的專注。
+  const ignoresConcentrationDamage = () => combatState.concentrationSpellId === "hunters-mark" && hasCurrentClassFeature("ranger-relentless-hunter");
+
   function appendConcentrationSaveReminder(message, amount) {
     if (!combatState.concentrationSpellId) return message;
-    // 遊俠 13 級頑強追獵：受到傷害不會中斷獵人印記的專注。
-    if (combatState.concentrationSpellId === "hunters-mark" && hasCurrentClassFeature("ranger-relentless-hunter")) {
+    if (ignoresConcentrationDamage()) {
       return `${message}頑強追獵：獵人印記的專注不會因受傷中斷。`;
     }
     const difficultyClass = calculateConcentrationSaveDc(amount);
-    return `${message}專注中受傷，請進行體質豁免，難度 ${difficultyClass}。`;
+    // 結果由玩家判斷，「停止專注」在下方的專注卡。
+    return `${message}專注中受傷，請擲體質豁免：${difficultyClass} 以上可繼續專注，低於 ${difficultyClass} 請按「停止專注」。`;
   }
 
   function applyHealingState(currentHp, maximumHp, amount) {
@@ -381,6 +386,8 @@
     barkskinActive: DEFAULT_COMBAT_STATE.barkskinActive,
     longstriderActive: DEFAULT_COMBAT_STATE.longstriderActive,
     shillelaghActive: DEFAULT_COMBAT_STATE.shillelaghActive,
+    aidBonus: DEFAULT_COMBAT_STATE.aidBonus,
+    deathWardActive: DEFAULT_COMBAT_STATE.deathWardActive,
     droppedHands: DEFAULT_COMBAT_STATE.droppedHands,
     endedConcentrations: [],
     activeStates: [],
@@ -754,6 +761,8 @@
       barkskinActive: data.barkskinActive === true,
       longstriderActive: data.longstriderActive === true,
       shillelaghActive: data.shillelaghActive === true,
+      aidBonus: toBoundedInteger(data.aidBonus, 0, AID_BONUS_LIMIT, 0),
+      deathWardActive: data.deathWardActive === true,
       droppedHands: normalizeDroppedHands(data.droppedHands),
       endedConcentrations: normalizeEndedConcentrations(data.endedConcentrations),
       builtInResourceUsage: normalizeBuiltInResourceUsage(data.builtInResourceUsage),
@@ -772,6 +781,9 @@
       barkskinActive: combatState.barkskinActive,
       longstriderActive: combatState.longstriderActive,
       shillelaghActive: combatState.shillelaghActive,
+      // 沒有生效時省略，舊資料與一般存檔的格式不變。
+      ...(combatState.aidBonus ? { aidBonus: combatState.aidBonus } : {}),
+      ...(combatState.deathWardActive ? { deathWardActive: true } : {}),
       characterName: combatState.characterName,
       druid: normalizeDruidState(combatState.druid),
       ...(combatState.transformations.active || Object.keys(combatState.transformations.known).length || combatState.transformations.used
@@ -2054,8 +2066,11 @@
   }
 
   function getStateStatLabels(sources, keys) {
-    const ids = new Set(sources.filter(entry => entry.state && keys.some(key => entry.effects?.[key])).map(entry => entry.state));
-    return ids.size ? getStateDefinitions().filter(state => ids.has(state.id)).map(state => state.activeLabel) : [];
+    const active = sources.filter(entry => entry.state && keys.some(key => entry.effects?.[key]));
+    if (!active.length) return [];
+    const ids = new Set(active.map(entry => entry.state));
+    return [...getStateDefinitions().filter(state => ids.has(state.id)).map(state => state.activeLabel),
+      ...active.filter(entry => entry.source.kind === "spell").map(entry => entry.source.label)];
   }
 
   function getShapeAbilityScore(beast, effects, key) {
@@ -2360,9 +2375,41 @@
         elements.maximumHpSource
       );
 
-    return value !== null && value >= 0
-      ? value
-      : null;
+    if (value === null || value < 0) return null;
+    // 援助術提高的部分只在跑團計入，角色卡的最大 HP 不變。
+    return value > 0 ? value + combatState.aidBonus : value;
+  }
+
+  // 援助術同時提高目前與最大 HP。同名法術不相加，只補上比原本多的部分。
+  function applyAid(bonus) {
+    const before = getLifeStatus();
+    const previous = combatState.aidBonus;
+    if (bonus > previous) {
+      const snapshot = createLifeSnapshot();
+      snapshot.aidBonus = previous;
+      undoSnapshot = snapshot;
+      combatState.aidBonus = bonus;
+      restoreHitPoints(bonus - previous, { sourceLabel: "援助術", undo: snapshot });
+      announce(`援助術生效：目前 HP 和最大 HP 各 +${bonus - previous}。`);
+    }
+    return { before, after: getLifeStatus(), previous };
+  }
+
+  // 結束時最大 HP 回到原值，目前 HP 超過才跟著降。
+  function endAid() {
+    const { aidBonus } = combatState;
+    if (!aidBonus) return "";
+    const snapshot = createLifeSnapshot();
+    snapshot.aidBonus = aidBonus;
+    const before = getLifeStatus();
+    combatState.aidBonus = 0;
+    const maximumHp = readMaximumHp();
+    if (maximumHp !== null && before.currentHp > maximumHp) setCurrentHp(maximumHp);
+    undoSnapshot = snapshot;
+    const after = getLifeStatus();
+    const message = `已解除援助術。HP ${before.currentHp ?? "—"}／${before.maximumHp ?? "—"} → ${after.currentHp ?? "—"}／${after.maximumHp ?? "—"}。`;
+    markStateChanged(message);
+    return message;
   }
 
   // 玩家從角色卡進入跑團模式時，當前HP 空白就帶入最大HP；導覽的預覽不經過這裡，不改玩家資料。
@@ -2407,7 +2454,7 @@
 
   function restoreHitPoints(
     amount,
-    { sourceLabel = "治療" } = {}
+    { sourceLabel = "治療", undo } = {}
   ) {
     const safeAmount =
       toNonNegativeInteger(amount);
@@ -2456,7 +2503,7 @@
       });
     }
 
-    undoSnapshot = createLifeSnapshot();
+    undoSnapshot = undo && undo === undoSnapshot ? undo : createLifeSnapshot();
     setCurrentHp(result.currentHp);
 
     const revived = currentHp === 0
@@ -2619,7 +2666,8 @@
         combatState.heroicSacrifice,
       activeConditions: [
         ...combatState.activeConditions
-      ]
+      ],
+      concentrationSaves: [...getConcentrationSaves()]
     };
   }
 
@@ -2645,24 +2693,26 @@
   }
 
   function markStateChanged(
-    message = "", { saved = false } = {}
+    message = "", { saved = false, attention = false } = {}
   ) {
     render();
     if (!saved) scheduleCharacterSave();
 
     if (message) {
-      announce(message);
+      announce(message, attention);
     }
 
     emitStateChange();
   }
 
-  function announce(message) {
+  // 一般訊息用中性底。受傷、豁免失敗等要玩家注意的才用強調色。
+  function announce(message, attention = false) {
     if (!elements.liveStatus) {
       return;
     }
 
     elements.liveStatus.textContent = "";
+    elements.liveStatus.classList.toggle("tabletop-live-status--attention", attention);
 
     globalScope.requestAnimationFrame(
       () => {
@@ -3011,6 +3061,7 @@
       return globalScope.AppDialog.notify("角色狀態已變更，請重新確認。", { tone: "warning" });
     }
     api.restoreHitPoints(amount, { sourceLabel: "英勇重振" });
+    globalScope.AppDialog.notify(`英勇重振。${globalScope.TabletopResolution.describeOwnHp(hp)}。`, { tone: "success" });
   }
 
   function getClassHintEntries(panel, castSchool = "") {
@@ -3449,6 +3500,8 @@
   function getWeaponHintEntries() {
     const hits = getActiveStateChoices().filter(item => item.enabled && item.choice.meleeHit)
       .map(({ source, choice }) => ({ label: source.label, detail: choice.detail }));
+    const blessing = getBlessing();
+    if (blessing) hits.push({ label: blessing.label, detail: "攻擊檢定" + blessing.reminder });
     return withoutIncapacitatedEntries([...hits, ...getClassHintEntries("weapons"), ...getRaceHintEntries("weapons"),
       ...getMagicItemHintEntries("weapons"), ...getContentFeatHintEntries("weapons")]);
   }
@@ -3491,6 +3544,22 @@
 
   function getRemovableConditions(keys) {
     return getConditionNames(keys.filter(key => combatState.activeConditions.includes(key)));
+  }
+
+  // 法術解除自己的狀態或減少力竭，不動 HP。undo 是同一次施法先前的復原紀錄，復原時一起回到施法前。
+  function endOwnConditions(keys, { exhaustion = 0, undo } = {}) {
+    const ended = getRemovableConditions(keys);
+    const reduced = Math.min(exhaustion, combatState.exhaustionLevel);
+    if (!ended.length && !reduced) return [];
+    const snapshot = undo && undo === undoSnapshot ? undo : createLifeSnapshot();
+    if (reduced) {
+      snapshot.exhaustionLevel ??= combatState.exhaustionLevel;
+      combatState.exhaustionLevel -= reduced;
+    }
+    if (ended.length) updateActiveConditions(combatState.activeConditions.filter(key => !keys.includes(key)));
+    undoSnapshot = snapshot;
+    markStateChanged();
+    return ended;
   }
 
   function spendToEndConditions(keys, pool) {
@@ -3710,7 +3779,7 @@
   function saveExpression(modifier, extra = 0) {
     if (!Number.isInteger(modifier)) return "";
     const penalty = getExhaustionEffects(combatState.exhaustionLevel).d20Penalty;
-    return `1d20${modifier >= 0 ? "+" : ""}${modifier}${penalty ? "-" + penalty : ""}${extra ? "+" + extra : ""}`;
+    return `1d20${modifier >= 0 ? "+" : ""}${modifier}${penalty ? "-" + penalty : ""}${extra ? "+" + extra : ""}${getBlessing()?.formula || ""}`;
   }
 
   const luckOption = Object.freeze({ resourceKey: "rogue-stroke-of-luck", classEffect: true });
@@ -3844,9 +3913,10 @@
       const twice = Boolean(single && !single.checked);
       let result;
       if (expression && globalScope.DiceRoller?.isEnabled?.()) {
-        result = twice ? globalScope.DiceRoller.roll({ count: 2, keepHighest: true, sides: 20, includeModifier: true, label: name, notify: false,
+        const bonusDie = getBlessing();
+        result = twice ? globalScope.DiceRoller.roll({ count: 2, keepHighest: true, sides: 20, includeModifier: true, label: name, notify: false, bonusDie,
           modifier: (modifier ?? parseRollModifier(getTabletopSaveValue(key))) - penalty + (benefit.bonus || 0) })
-          : globalScope.DiceRoller.rollExpression(expression, { label: name, notify: false });
+          : globalScope.DiceRoller.rollExpression(expression, { label: name, notify: false, bonusDie });
       } else {
         const total = await globalScope.AppDialog.requestNumber({
           title: name, message: (twice ? "擲 2 顆 d20 取高。" : "") + (expression || (benefit.bonus ? "請計入原豁免加值、力竭與額外 +" + benefit.bonus + "。" : "請計入原豁免加值與力竭。")),
@@ -3927,7 +3997,7 @@
           return;
         }
         const expression = saveExpression(bonus);
-        const result = globalScope.DiceRoller.rollExpression(expression, { label: "頑強狂暴", notify: false });
+        const result = globalScope.DiceRoller.rollExpression(expression, { label: "頑強狂暴", notify: false, bonusDie: getBlessing() });
         if (!Number.isFinite(result?.total)) return;
         showResult(result);
       });
@@ -4006,8 +4076,20 @@
       : `可使用${cost}，改為 ${start} HP，再恢復 ${restored} HP，無須動作。`;
   }
 
-  async function chooseZeroHpEffect(choices, trigger, save, damage) {
+  // 防死結界不能不用。只有同時能用其他能力時，才讓玩家選這次先用哪一項。
+  const isDeathWardTriggered = (currentHp, amount) => combatState.deathWardActive && currentHp > 0
+    && applyDamageState(currentHp, combatState.temporaryHp, amount).currentHp === 0;
+
+  async function chooseZeroHpEffect(choices, trigger, save, damage, deathWard) {
     const names = choices.map(item => item.label).join("或");
+    if (deathWard) return globalScope.AppDialog.showContent({
+      title: "即將降至 0 HP", trigger, dismissOnBackdrop: false, allowNested: true, cancelLabel: "取消本次受傷",
+      message: `防死結界會把 HP 改為 1，然後結束。\n${choices.map(zeroHpCost).join("")}\n這次先用哪一項？同時發生時，由這回合的玩家或 DM 決定順序。`,
+      actions: [
+        { label: "用防死結界（改為 1 HP）", value: "decline", intent: "primary" },
+        ...choices.map(({ label, hp, id }) => ({ label: `用${label}（改為 ${hp} HP），保留防死結界`, value: id }))
+      ]
+    });
     const maximumHp = readMaximumHp();
     const lethal = isMassiveDamage(damage, maximumHp);
     const warning = lethal
@@ -4039,15 +4121,17 @@
     if (currentHp === null && !onlyConditions) {
       return { ok: false, reason: "missing-current-hp", message: "請先在角色卡填入目前 HP。" };
     }
-    const context = operation === "damage" ? getRelentlessRageContext(currentHp, amount) : null;
+    // 防死結界讓 HP 不會降到 0，不必再判定頑強狂暴。
+    const deathWard = operation === "damage" && isDeathWardTriggered(currentHp, amount);
+    const context = operation === "damage" && !deathWard ? getRelentlessRageContext(currentHp, amount) : null;
     const choices = operation === "damage" ? zeroHpChoices(currentHp, amount) : [];
     const initial = combatState;
     if (choices.length) {
-      const key = () => JSON.stringify([globalScope.WorkspaceCharacters?.getActive?.()?.id, getLifeStatus(), zeroHpChoices(readCurrentHp(), amount),
+      const key = () => JSON.stringify([globalScope.WorkspaceCharacters?.getActive?.()?.id, getLifeStatus(), combatState.deathWardActive, zeroHpChoices(readCurrentHp(), amount),
         getRelentlessRageContext(readCurrentHp(), amount)?.token]);
       const expected = key();
       const damage = applyDamageState(currentHp, combatState.temporaryHp, amount);
-      const choice = await chooseZeroHpEffect(choices, options.trigger, context, damage);
+      const choice = await chooseZeroHpEffect(choices, options.trigger, context, damage, deathWard);
       if (!choice) return { ok: false, canceled: true };
       if (initial !== combatState || key() !== expected) {
         globalScope.AppDialog.notify("角色狀態已變更，請重新輸入傷害。", { tone: "warning" });
@@ -4088,6 +4172,8 @@
       createLifeSnapshot();
 
     if (operation === "damage") {
+      // 要擲的體質豁免列在專注卡上，訊息只說這次受傷的結果。
+      const reportDamage = message => markStateChanged(trackConcentrationDamage(message, amount), { attention: true });
       const maximumHp =
         readMaximumHp();
 
@@ -4112,7 +4198,18 @@
       combatState.temporaryHp = result.temporaryHp;
       if (zeroHpEffect) {
         setCurrentHp(zeroHpEffect.hp);
-        markStateChanged(appendConcentrationSaveReminder(`已使用${zeroHpEffect.label}，目前 HP 是 ${zeroHpEffect.hp}。`, amount));
+        reportDamage(`已使用${zeroHpEffect.label}，目前 HP 是 ${zeroHpEffect.hp}。`);
+        return { ok: true };
+      }
+      // 不會降到 0，因此也不判定大量傷害即死。
+      if (combatState.deathWardActive && currentHp > 0 && result.currentHp === 0) {
+        const { name, zeroHpReplacement } = globalScope.SpellCatalog.getPersistentEffect("death-ward");
+        undoSnapshot.deathWard = true;
+        combatState.deathWardActive = false;
+        setCurrentHp(zeroHpReplacement);
+        const message = `${name}生效：HP 沒有降到 0，改為 ${zeroHpReplacement}。${name}已結束。`;
+        reportDamage(message);
+        globalScope.AppDialog?.notify(message, { tone: "success" });
         return { ok: true };
       }
 
@@ -4137,12 +4234,7 @@
       );
 
       if (wasSacrificed) {
-        markStateChanged(
-          appendConcentrationSaveReminder(
-            `${HEROIC_SACRIFICE_LABEL}；本次傷害僅更新臨時 HP 記錄。`,
-            amount
-          )
-        );
+        reportDamage(`${HEROIC_SACRIFICE_LABEL}；本次傷害僅更新臨時 HP 記錄。`);
 
         return { ok: true };
       }
@@ -4157,12 +4249,7 @@
             forceHpZero: true
           });
 
-          markStateChanged(
-            appendConcentrationSaveReminder(
-              `HP 為 0 時受到 ${amount} 點傷害，達到最大 HP ${maximumHp}；${HEROIC_SACRIFICE_LABEL}。`,
-              amount
-            )
-          );
+          reportDamage(`HP 為 0 時受到 ${amount} 點傷害，達到最大 HP ${maximumHp}；${HEROIC_SACRIFICE_LABEL}。`);
 
           return { ok: true };
         }
@@ -4173,26 +4260,11 @@
         if (
           failureResult.heroicSacrifice
         ) {
-          markStateChanged(
-            appendConcentrationSaveReminder(
-              `HP 為 0 時受到傷害，死亡豁免失敗 +1；累積 3 次失敗，${HEROIC_SACRIFICE_LABEL}。`,
-              amount
-            )
-          );
+          reportDamage(`HP 為 0 時受到傷害，死亡豁免失敗 +1；累積 3 次失敗，${HEROIC_SACRIFICE_LABEL}。`);
         } else if (wasStable) {
-          markStateChanged(
-            appendConcentrationSaveReminder(
-              `穩定狀態已解除；死亡豁免失敗 +1，目前 ${failureResult.total}/3。`,
-              amount
-            )
-          );
+          reportDamage(`穩定狀態已解除；死亡豁免失敗 +1，目前 ${failureResult.total}/3。`);
         } else {
-          markStateChanged(
-            appendConcentrationSaveReminder(
-              `HP 為 0 時受到傷害；死亡豁免失敗 +1，目前 ${failureResult.total}/3。`,
-              amount
-            )
-          );
+          reportDamage(`HP 為 0 時受到傷害；死亡豁免失敗 +1，目前 ${failureResult.total}/3。`);
         }
 
         return { ok: true };
@@ -4207,12 +4279,7 @@
             forceHpZero: true
           });
 
-          markStateChanged(
-            appendConcentrationSaveReminder(
-              `受到 ${amount} 點傷害，降至 0 HP 後仍剩餘 ${result.overflowDamage} 點傷害，達到最大 HP ${maximumHp}；${HEROIC_SACRIFICE_LABEL}。`,
-              amount
-            )
-          );
+          reportDamage(`受到 ${amount} 點傷害，降至 0 HP 後仍剩餘 ${result.overflowDamage} 點傷害，達到最大 HP ${maximumHp}；${HEROIC_SACRIFICE_LABEL}。`);
 
           return { ok: true };
         }
@@ -4227,12 +4294,7 @@
           ? `，臨時 HP 扣除 ${result.temporaryHpLost}`
           : "";
 
-        markStateChanged(
-          appendConcentrationSaveReminder(
-            `受到 ${amount} 點傷害${temporaryHpNote}，目前 HP 降至 0；角色昏迷、倒地且失能，並開始死亡豁免${maximumHpNote}。`,
-            amount
-          )
-        );
+        reportDamage(`受到 ${amount} 點傷害${temporaryHpNote}，目前 HP 降至 0；角色昏迷、倒地且失能，並開始死亡豁免${maximumHpNote}。`);
 
         return { ok: true };
       }
@@ -4241,12 +4303,7 @@
         ? `，臨時 HP 扣除 ${result.temporaryHpLost}`
         : "";
 
-      markStateChanged(
-        appendConcentrationSaveReminder(
-          `受到 ${amount} 點傷害${temporaryHpNote}。`,
-          amount
-        )
-      );
+      reportDamage(`受到 ${amount} 點傷害${temporaryHpNote}。`);
 
       return { ok: true };
     }
@@ -4402,6 +4459,10 @@
       else delete combatState.builtInResourceUsage[key];
     }
 
+    if (snapshot.exhaustionLevel !== undefined) combatState.exhaustionLevel = snapshot.exhaustionLevel;
+    if (snapshot.aidBonus !== undefined) combatState.aidBonus = snapshot.aidBonus;
+    if (snapshot.deathWard) combatState.deathWardActive = true;
+
     combatState.deathSaveSuccesses =
       snapshot.deathSaveSuccesses;
 
@@ -4415,6 +4476,11 @@
       snapshot.heroicSacrifice;
 
     updateActiveConditions(snapshot.activeConditions);
+    if (snapshot.concentration && !combatState.concentrationSpellId) {
+      setConcentrationSpellId(snapshot.concentration.spellId, "", { silent: true, cast: snapshot.concentration.cast });
+    }
+
+    if (snapshot.concentrationSaves) restoreConcentrationSaves(snapshot.concentrationSaves);
 
     setCurrentHp(
       snapshot.currentHp
@@ -4582,7 +4648,7 @@
       });
 
       markStateChanged(
-        `死亡豁免累積 3 次失敗：${HEROIC_SACRIFICE_LABEL}。`
+        `死亡豁免累積 3 次失敗：${HEROIC_SACRIFICE_LABEL}。`, { attention: true }
       );
 
       return;
@@ -4594,7 +4660,7 @@
         : "失敗";
 
     markStateChanged(
-      `死亡豁免${kindLabel}已記錄 ${combatState[stateKey]} 格。`
+      `死亡豁免${kindLabel}已記錄 ${combatState[stateKey]} 格。`, { attention: kind === "failure" }
     );
   }
 
@@ -4808,7 +4874,7 @@
           : `擲出 ${rollText}，失敗`;
 
       markStateChanged(
-        `死亡豁免${failureLabel}；累積 3 次失敗，${HEROIC_SACRIFICE_LABEL}。`
+        `死亡豁免${failureLabel}；累積 3 次失敗，${HEROIC_SACRIFICE_LABEL}。`, { attention: true }
       );
     } else {
       const failureLabel =
@@ -4817,7 +4883,7 @@
           : `擲出 ${rollText}：失敗 +1`;
 
       markStateChanged(
-        `死亡豁免${failureLabel}，目前失敗 ${combatState.deathSaveFailures}/3。`
+        `死亡豁免${failureLabel}，目前失敗 ${combatState.deathSaveFailures}/3。`, { attention: true }
       );
     }
 
@@ -4836,7 +4902,7 @@
     const active = getActiveStateIds();
     const status = [
       temporaryHp ? `臨時 HP ${temporaryHp}` : "",
-      getConcentrationSpellId() ? "專注中" : "",
+      getConcentrationSaves().length ? "待擲體質豁免" : getConcentrationSpellId() ? "專注中" : "",
       ...Array.from(elements.activeConditions.querySelectorAll("button"), button => button.textContent),
       ...(active.length ? getStateDefinitions().filter(state => active.includes(state.id)).map(state => state.activeLabel) : [])
     ].filter(Boolean).join("、");
@@ -5497,16 +5563,20 @@
     getActiveStateRecord, updateActiveStateRecord, getStateBenefits, setBenefitUsed,
     getActiveStateIds, isStateActive, getEffectSources, isPaladinAuraSource, getMindlessRageImmunities, getCastingBlocker, getStateStartDetails, startState,
     removeStateRecord, endState, endRecastSpellStates, commitGrantedSpellState, recordGrantedSpellState, getStatesEndingAtRest, synchronizeActiveStates, getConcentrationSpellId,
-    getConcentrationState, getEndedConcentrations, setConcentrationSpellId, stopConcentration, dismissEndedConcentration,
+    getConcentrationState, getEndedConcentrations, getConcentrationSaves, restoreConcentrationSaves, trackConcentrationDamage,
+    settleConcentrationSave, describeConcentrationSave, setConcentrationSpellId, stopConcentration, dismissEndedConcentration,
     canApplyMageArmor, mageArmorRule, barkskinRule, longstriderRule, shillelaghRule, getMageArmorEffect,
     PERSISTENT_SPELL_EFFECTS, getActiveShillelaghHand, getShillelaghCastBlocker, getPersistentSpellEffects,
     setPersistentSpellEffect, setMageArmorActive, interruptIncapacitatedConcentration,
+    EFFECT_TARGET, AID_BONUS_LIMIT, isSpellOnSelf, getStopNote, getSelfSpellNote, getSelfSpellEffects, setDeathWardActive, getBlessing,
     updateActiveConditions, addActiveCondition, removeActiveCondition, enterDeathSaveCondition
   } = createTabletopEffects(globalScope, session, {
     toBoundedInteger, stableKeyHash, dispatchCanonicalCastUpdate, normalizeDroppedHands, readAbilityScore,
     getMagicEffects, isWildShapeCastingBlocked, getDruidForm, getDruidContext, getShapeCastingBlocker,
     getShapeEquipment, getShapeForm, markStateChanged, getClassEntries, getClassEntry, isWearingHeavyArmor,
-    isCharacterIncapacitated, readCurrentHp, getBuiltInResourceSpent, setBuiltInResourceSpent
+    isCharacterIncapacitated, readCurrentHp, getBuiltInResourceSpent, setBuiltInResourceSpent,
+    endAid: () => withHpTween(endAid)(),
+    calculateConcentrationSaveDc, appendConcentrationSaveReminder, ignoresConcentrationDamage
   });
 
   const {
@@ -5601,6 +5671,10 @@
     setTemporaryHp,
     restoreHitPoints: withHpTween(restoreHitPoints),
     grantTemporaryHitPoints: withHpTween(grantTemporaryHitPoints),
+    applyAid: withHpTween(applyAid),
+    getConcentrationSaves, settleConcentrationSave, describeConcentrationSave, setDeathWardActive, getStopNote, getSelfSpellEffects, getSelfSpellNote, isSpellOnSelf, getBlessing,
+    // 免專注施放時，把「自己是目標」記在這次啟動的狀態上。
+    markStateOnSelf: id => updateActiveStateRecord(id, { choices: { ...getActiveStateRecord(id)?.choices, [EFFECT_TARGET]: "self" } }),
     getSpellCastOptions,
     getFreeCastSpellEntries,
     getStateSpellEntry,
@@ -5608,7 +5682,8 @@
     getBlessedHealerEntry,
     getClassHintEntries, getWeaponHintEntries, getCastSlotHintEntries, getRestHints,
     getConditionRuleEntries,
-    getConditionNames, getRemovableConditions, spendToEndConditions, restoreAllHitPoints,
+    getConditionNames, getRemovableConditions, spendToEndConditions, endOwnConditions, restoreAllHitPoints,
+    getUndoToken: () => undoSnapshot,
     createRuleSummaryItem: createDefenseSummaryItem,
     getCanonicalSpellSlotGroups,
     getCanonicalPactSlotGroup,

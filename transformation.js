@@ -298,16 +298,14 @@
     const change = button(active ? "更換形態" : "變身", trigger => open(profile.featureId, trigger),
       !resource.enough || !known.length || incapacitated);
     const secondary = [];
-    const end = overview && Boolean(active);
-    if (end) secondary.push({ button: change, status });
+    // 總覽的「解除形態」在狀態卡右上角，下方只留次操作。
+    const shifted = overview && Boolean(active);
+    if (shifted) secondary.push({ button: change, status });
     if (overview) secondary.push({
       button: button(`已知形態 ${known.length}／${profile.known}`, trigger => manage(profile.featureId, trigger))
     });
     if (view) secondary.push({ button: view });
-    return globalScope.createTabletopActionArea({
-      primary: end ? button("解除形態", () => report(api().endTransformation(profile.featureId))) : change,
-      status: end ? "立即恢復原形" : status, secondary, end
-    });
+    return globalScope.createTabletopActionArea(shifted ? { secondary } : { primary: change, status, secondary });
   }
 
   function render(mount, panel) {
@@ -319,11 +317,17 @@
       const context = api().getTransformationContext(profile.featureId);
       const shifted = context.active;
       const row = shifted && catalog()?.getRow(shifted.formId);
-      const section = node("section", "", panel === "overview" ? "druid-card" : "druid-strip");
-      section.append(node("h3", profile.name, "druid-card__title"),
-        node("p", shifted ? row?.name || "找不到的生物" : "原形"));
+      const loaded = shifted && catalog()?.getTabletopView(shifted.formId);
+      const section = node("section");
+      const end = shifted && globalScope.SHARE_MODE !== true
+        && button("解除形態", () => report(api().endTransformation(profile.featureId)));
+      globalScope.createTabletopEffectCard(section, {
+        tone: shifted ? loaded ? "benefit" : "warning" : "", tag: shifted ? "生效中" : "",
+        heading: [node("span", profile.name, "tabletop-eyebrow"), node("h3", shifted ? row?.name || "找不到的生物" : "原形")],
+        end, endNote: panel === "overview" ? "立即恢復原形" : ""
+      });
       if (shifted) section.append(node("p", `最長 ${profile.hours} 小時・${profile.casting ? "可以施法" : "不能施法（專注照常維持）"}`));
-      if (shifted && !catalog()?.getTabletopView(shifted.formId)) {
+      if (shifted && !loaded) {
         section.append(node("p", row ? "形態資料尚未載入，暫時顯示原形數值。" : "找不到形態資料，暫時顯示原形數值。", "druid-card__warning"));
         if (row) section.append(button("重新載入形態資料", async () => {
           if (!await api().loadActiveTransformation()) dialog()?.notify("怪物資料載入失敗，可以再試一次。", { tone: "error" });
@@ -340,7 +344,6 @@
         section.append(createActionArea(context, { overview: true, view }));
       } else {
         if (globalScope.SHARE_MODE === true) section.append(node("p", context.known.map(id => catalog()?.getRow(id)?.name || "找不到的生物").join("、")));
-        else if (shifted) section.append(button("解除形態", () => report(api().endTransformation(profile.featureId))));
         if (view) section.append(view);
       }
       mount.append(section);

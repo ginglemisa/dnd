@@ -94,6 +94,7 @@ features:
   - id: cleric-spellcasting
     level: 1
     name: 施法
+    hint: {panels: [longRest], text: 想換牧師的準備法術，長休後可到角色卡的「準備法術」重選，數量不限。}
     text: |
       你的牧師法術以**感知**為施法屬性，可用聖徽作為施法法器。
 

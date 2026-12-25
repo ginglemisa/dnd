@@ -360,11 +360,11 @@
       return { step, label, check, attack, readAttack, fighter, spellWeapon, linkedDamage, modifiers, added: addValue(effect?.add, numbers),
         advantage: step.check?.kind === "attack" && (options.attackRoll === "advantage"
           || Boolean(options.attackAdvantage && step.check.attack === "spell")),
-        attackFeature: step.check?.kind === "attack" ? options.attackFeature : null,
+        attackFeature: step.check?.kind === "attack" ? options.attackFeature : null, offTurn: Boolean(options.offTurn),
         sharesSaveWithNext: steps[index + 1]?.sharePreviousSave,
         maximizeDamage: Boolean(options.maximizeDamage) && effect?.kind === "damage" && effect.target !== "self",
         halfOnAvoid: Boolean(options.halfOnAvoid) && effect?.kind === "damage" && effect.target !== "self",
-        maximizeHealing: options.maximizeHealing && effect?.kind === "healing" };
+        maximizeHealing: effect?.kind === "healing" && options.maximizeHealing || "" };
     });
   }
 
@@ -391,7 +391,7 @@
       ? globalScope.SpellCatalog?.getExpressionMaximum?.(value.expression) : null;
     const values = Number.isFinite(maximum) ? [{ fixed: Math.max(effect.min ?? 0, maximum) }] : [value];
     return { note: parts(step.detail, ...applicable.map(modifier => modifier.label),
-      Number.isFinite(maximum) && "至高治療：治療骰取最大值", effect.text), values };
+      Number.isFinite(maximum) && maximizeHealing + "：治療骰取最大值", effect.text), values };
   }
 
   function describeSteps(steps, spellLevel) {
@@ -418,11 +418,12 @@
     });
   }
 
-  function applyEffect(kind, amount, { target = "display", sourceLabel = "", trigger } = {}) {
+  // undo 是同一次施法先前的復原紀錄，復原時一起回到施法前。
+  function applyEffect(kind, amount, { target = "display", sourceLabel = "", trigger, undo } = {}) {
     if (target !== "self" || amount === 0) return { ok: true, restoredHp: 0 };
     if (!isInteger(amount, 1, Number.MAX_SAFE_INTEGER)) return { ok: false };
     const mode = globalScope.TabletopMode;
-    if (kind === "healing") return mode?.restoreHitPoints?.(amount, { sourceLabel }) ?? { ok: false };
+    if (kind === "healing") return mode?.restoreHitPoints?.(amount, { sourceLabel, undo }) ?? { ok: false };
     if (kind === "temporary-hp") return mode?.grantTemporaryHitPoints?.(amount, { sourceLabel }) ?? { ok: false };
     if (kind === "damage") return mode?.applyLifeOperation?.("damage", amount, { trigger }) ?? { ok: false };
     return { ok: true };
@@ -431,21 +432,42 @@
   const hasChoice = steps => Array.isArray(steps) && steps.some(step => step.effect?.target === "choice");
   const optionalTemporaryHp = steps => steps.length === 1 && steps[0].effect?.kind === "temporary-hp" && steps[0].effect.target === "choice";
 
+  let targetPickerCount = 0;
+
+  // 自己、他人等對象用並排按鈕直接選。預設不選，避免誤套用在自己身上。
+  function createTargetPicker(question, choices, selected = "") {
+    const { document } = globalScope;
+    const element = document.createElement("fieldset");
+    element.className = "tabletop-target-picker";
+    const legend = document.createElement("legend");
+    legend.textContent = question;
+    const row = document.createElement("div");
+    row.className = "tabletop-target-picker__options";
+    element.append(legend, row);
+    const name = "tabletop-target-" + ++targetPickerCount;
+    const add = (value, label, disabled = false) => {
+      const option = document.createElement("label");
+      const input = document.createElement("input");
+      input.type = "radio";
+      Object.assign(input, { name, value, disabled, checked: value === selected });
+      input.dataset.stateTransient = "true";
+      const text = document.createElement("span");
+      text.textContent = label;
+      option.append(input, text);
+      row.append(option);
+    };
+    choices.forEach(choice => add(...choice));
+    const current = () => row.querySelector("input:checked");
+    return { element, add, get value() { return current()?.value || ""; },
+      focus: () => (current() || row.querySelector("input:not(:disabled)"))?.focus() };
+  }
+
   function createHealingTargetControl(steps) {
     if (!hasChoice(steps)) return null;
     const temporary = optionalTemporaryHp(steps);
-    const element = globalScope.document.createElement("label");
-    element.className = "tabletop-resolution-target";
-    const question = globalScope.document.createElement("span");
-    question.textContent = temporary ? "這次給誰臨時 HP？" : "這次治療誰？";
-    const select = globalScope.document.createElement("select");
-    select.dataset.stateTransient = "true";
-    select.append(new Option(temporary ? "選擇給予對象" : "選擇治療對象", "", true, true), new Option("自己", "self"), new Option("他人", "display"));
-    if (temporary) select.append(new Option("不給予臨時 HP", "skip"));
-    select.options[0].disabled = true;
-    select.required = true;
-    element.append(question, select);
-    return { element, read: () => select.value || null };
+    const picker = createTargetPicker(temporary ? "這次給誰臨時 HP？" : "這次治療誰？",
+      [["self", "自己"], ["display", "他人"], ...(temporary ? [["skip", "不給予"]] : [])]);
+    return { element: picker.element, add: picker.add, focus: picker.focus, read: () => picker.value || null };
   }
 
   async function pickHealingTarget(steps, options) {
@@ -471,13 +493,15 @@
   function checkRows(item) {
     const { check, label } = item;
     if (check.kind === "direct") return [];
-    const row = { label: [check.label, item.step.repeatLabel].filter(Boolean).join("｜"), detail: check.detail, check: check.kind,
-      ...(item.advantage ? { advantage: true } : {}) };
+    // 祝福術只加在自己的攻擊檢定與豁免。
+    const blessing = member("attack", "self-save")(check.kind) ? globalScope.TabletopMode?.getBlessing?.() : null;
+    const row = { label: [check.label, item.step.repeatLabel].filter(Boolean).join("｜"), detail: parts(check.detail, blessing?.note), check: check.kind,
+      ...(item.advantage ? { advantage: true } : {}), ...(blessing ? { bonusDie: blessing } : {}) };
     if (check.kind === "target-save") return [row];
     if (check.bonus === null) return [{ ...row, detail: parts(row.detail, "缺少數值，請手動擲骰") }];
     const displayLabel = label === row.label ? label : label + "｜" + check.label;
     const expression = check.kind === "self-save" ? globalScope.TabletopMode?.saveExpression?.(check.bonus) : "";
-    return [{ ...row, label: displayLabel, expression: expression || "1d20" + suffix(check.bonus) }];
+    return [{ ...row, label: displayLabel, expression: expression || "1d20" + suffix(check.bonus) + (blessing?.formula || "") }];
   }
 
   function effectRows(item, target, usedOnce, outcome = null, strikeType = "") {
@@ -545,6 +569,18 @@
     return offset < 0 || start < row.label.length ? text : { text, strong: [start, start + total.length] };
   }
 
+  // 「你的 HP：30 → 38（已更新）」。before 是使用前的 HP，healed 表示這次有治療自己，已滿時也要說明。
+  function describeOwnHp(before, healed = false) {
+    const { currentHp, maximumHp } = globalScope.TabletopMode?.getLifeStatus?.() || {};
+    if (!Number.isInteger(before) || !Number.isInteger(currentHp)) return "";
+    return before !== currentHp ? `你的 HP：${before} → ${currentHp}（已更新）`
+      : healed && maximumHp > 0 && currentHp >= maximumHp ? `你的 HP：${currentHp}（已滿）` : "";
+  }
+
+  // 施法與能力造成的變化列在結果後面。法術自行帶入 hpBefore，其他能力只在治療自己時由 run 補上。
+  const healsSelf = row => row.kind === "healing" && row.target === "self";
+  const castNotes = (options, rows) => [describeOwnHp(options.hpBefore, rows.some(healsSelf)), ...(options.notes || [])].filter(Boolean);
+
   // 清單先列結果，消耗與提醒放在下面。lines 可以是文字，或指定粗體範圍的 { text, strong }。
   function showSummary(rows, options, extra = []) {
     const document = globalScope.document;
@@ -574,9 +610,17 @@
       note.textContent = options.summary;
       content.append(note);
     }
-    const followup = options.createFollowup?.(options.rolledEntries || [], { staged: true });
+    const followup = options.createFollowup?.(options.rolledEntries || [], { staged: true, resolved: Boolean(options.rolledEntries) });
     if (followup) content.append(followup);
     return globalScope.AppDialog.showContent({ title: options.title || "結算結果", content, confirmLabel: "完成", trigger: options.trigger });
+  }
+
+  // 休息的結果：幾句話用 toast，太長就用視窗逐項列出，方便對照。
+  function report(title, lines, { trigger } = {}) {
+    lines = lines.filter(Boolean);
+    const text = lines.join("");
+    if (globalScope.AppDialog.isLongMessage(text)) return showSummary(lines, { title, trigger });
+    globalScope.AppDialog.notify(text, { tone: "success" });
   }
 
   function applyRow(row, amount, options) {
@@ -585,7 +629,7 @@
       if (row.kind === "healing" && finalAmount > 0) return options.onHealOther?.();
       return;
     }
-    const result = applyEffect(row.kind, finalAmount, { target: row.target, sourceLabel: options.sourceLabel, trigger: options.trigger });
+    const result = applyEffect(row.kind, finalAmount, { target: row.target, sourceLabel: options.sourceLabel, trigger: options.trigger, undo: options.undo });
     const verify = status => {
       if (!status?.ok) globalScope.AppDialog?.notify?.("請手動處理 " + finalAmount + " 點" + kindLabels[row.kind] + "。", { tone: "warning" });
     };
@@ -610,11 +654,31 @@
     if (!canRollRows(rollRows)) return { ok: false, reason: "invalid-expression", results: [] };
     if (rollRows.length && dice?.isEnabled?.()) {
       const { createFollowup } = options;
-      const result = dice.rollExpressionsInModal(rollRows, { ...options, summary: parts(options.summary, ...notes),
-        renderFollowup: createFollowup && ((results, onTotal) =>
-          createFollowup(rollRows.map((row, index) => ({ row, result: results[index] })), { onTotal })) });
+      const changes = options.hpBefore === undefined ? null : globalScope.document?.createElement("div");
+      const status = changes && globalScope.document.createElement("div");
+      const result = dice.rollExpressionsInModal(rollRows, { ...options, summary: parts(options.summary, ...notes).replace(/。；/gu, "。"),
+        renderFollowup: !createFollowup && !changes ? null : ((results, onTotal) => {
+          const followup = createFollowup?.(rollRows.map((row, index) => ({ row, result: results[index] })), { onTotal });
+          if (!changes) return followup;
+          changes.className = "tabletop-spell-changes";
+          status.setAttribute("role", "status");
+          changes.append(status, ...(followup ? [followup] : []));
+          return changes;
+        }) });
       if (!result?.ok) return result;
       rollRows.forEach((row, index) => applyRow(row, result.results[index].total, options));
+      // 套用後才知道實際恢復多少。
+      if (changes) {
+        const list = globalScope.document.createElement("ul");
+        list.append(...castNotes(options, rollRows).map(line => {
+          const item = globalScope.document.createElement("li");
+          item.textContent = line;
+          return item;
+        }));
+        if (list.children.length) status.append(list);
+        else if (changes.children.length > 1) status.remove();
+        else changes.remove();
+      }
       return result;
     }
     const results = [];
@@ -627,7 +691,7 @@
     }
     const manual = rollRows.some(row => row.expression) ? ["擲骰已停用，請手動擲骰並依結果處理。"] : [];
     if (rollRows.some(row => row.advantage)) manual.push("本次攻擊有優勢，擲 2 顆取高。");
-    void showSummary(rows.map(row => summarizeRow(row)), options, manual);
+    void showSummary(rows.map(row => summarizeRow(row)), options, [...manual, ...castNotes(options, rollRows.filter(row => Number.isSafeInteger(row.fixed)))]);
     return { ok: true, results };
   }
 
@@ -653,7 +717,7 @@
     row = maximizeRow(row);
     if (Number.isSafeInteger(row.fixed)) return globalScope.DiceRoller?.recordFixedResult?.(row.fixed, row.label)
       || { total: row.fixed, equation: String(row.fixed) };
-    const result = globalScope.DiceRoller?.rollExpression?.(row.expression, { label: row.label, min: row.min, halveOnMiss: row.halveOnMiss, notify: false });
+    const result = globalScope.DiceRoller?.rollExpression?.(row.expression, { label: row.label, min: row.min, halveOnMiss: row.halveOnMiss, notify: false, bonusDie: row.bonusDie });
     if (Number.isSafeInteger(result?.total)) return result;
     const manual = await manualTotal(row, options, isCheckRoll);
     if (!Number.isSafeInteger(manual)) return null;
@@ -808,7 +872,7 @@
   }
 
   // attackFeature 是發起這次攻擊的能力（魯莽攻擊），固定先確認命中與重擊，再處理它的額外傷害。
-  function turnDamageFor({ step, attack, readAttack, fighter, spellWeapon, linkedDamage, attackFeature }) {
+  function turnDamageFor({ step, attack, readAttack, fighter, spellWeapon, linkedDamage, attackFeature, offTurn }) {
     if (step.check?.kind !== "attack") return null;
     const weapon = step.check.attack === "weapon";
     const luck = globalScope.TabletopMode?.getStrokeOfLuck?.();
@@ -816,7 +880,10 @@
     const optional = [...(globalScope.TabletopSpells?.getMarkBenefits?.() || []), weapon && getColossusSlayer(),
       ...(weapon && (step.effect || linkedDamage) && globalScope.TabletopWarlock?.getPactWeaponBenefits(spellWeapon || attack) || []),
       weapon && (step.effect || linkedDamage) && getSneakAttack(spellWeapon || attack, spellWeapon ? () => spellWeapon : readAttack)].filter(Boolean);
+    // 神聖打擊限自己的回合，用反應攻擊時不列。真擊術也是用武器進行的攻擊檢定。
+    const divineStrike = weapon && !offTurn && (step.effect || linkedDamage) && globalScope.ActionPanel?.getDivineStrike?.();
     if (!step.effect) {
+      if (divineStrike) optional.unshift(divineStrike);
       // 真擊術已在施法時指定武器和傷害類型，聖光打擊也已列入後續傷害。
       const strike = spellWeapon && strikeChoices(spellWeapon, () => spellWeapon, { typeChosen: true });
       return fighter || strike || luck || peerless || (linkedDamage && optional.length)
@@ -830,7 +897,6 @@
     const strike = strikeChoices(attack, readAttack, { effect: step.effect, unarmed: step.check.attack === "unarmed" });
     const benefits = globalScope.TabletopMode?.getStateBenefits?.("turnDamage").filter(item =>
       item.available && item.rule.attacks.includes(step.check.attack)) || [];
-    const divineStrike = weapon && globalScope.ActionPanel?.getDivineStrike?.();
     if (divineStrike) benefits.push(divineStrike);
     benefits.push(...optional);
     if (!strike && !benefits.length && !fighter && !luck && !peerless && !title) return null;
@@ -1174,6 +1240,7 @@
     const lines = [];
     const rolledEntries = [];
     options = { ...options, rolledEntries };
+    const finish = () => showSummary(lines, options, castNotes(options, rolledEntries.map(({ row }) => row)));
     for (const [index, item] of plans.entries()) {
       const { check, step } = item;
       const avoided = step.when && outcomes.get(step.when.step) !== step.when.result ? getAvoidedHalf(item, plans, outcomes) : "";
@@ -1195,7 +1262,7 @@
       if (pending && selection?.markedTarget) pending.markedTarget = true;
       const spendAmmo = () => globalScope.TabletopActions?.spendAttackAmmo?.(step.check) !== false;
       const noAmmo = () => {
-        if (lines.length) void showSummary(lines, options);
+        if (lines.length) void finish();
         return { ok: false, reason: "ammunition", results };
       };
       if (!manualAttack && !spendAmmo()) return noAmmo();
@@ -1203,7 +1270,7 @@
       const rerolls = check.kind === "self-save" && mode?.getSaveRerolls?.();
       const sameActor = member("self-save", "check")(check.kind) && mode?.captureCombatCheck?.();
       let result = selection?.keepHighest
-        ? globalScope.DiceRoller.roll({ ...selection, sides: 20, modifier: check.bonus, includeModifier: true, label: checkRow.label, notify: false })
+        ? globalScope.DiceRoller.roll({ ...selection, sides: 20, modifier: check.bonus, includeModifier: true, label: checkRow.label, notify: false, bonusDie: checkRow.bonusDie })
         : checkRow?.expression ? await readTotal(checkRow, options, true) : null;
       if (checkRow?.expression && !result) break;
       if ((sameActor && !sameActor()) || (rerolls?.length && !rerolls[0].isCurrent())) return { ok: false, reason: "canceled", results };
@@ -1327,7 +1394,7 @@
         const rolled = isNumericRow(row) ? await readTotal(row, options) : null;
         if (sameActor && !sameActor()) return { ok: false, reason: "canceled", results };
         if (isNumericRow(row) && !rolled) {
-          void showSummary(lines, options);
+          void finish();
           return { ok: true, results };
         }
         if (rolled) {
@@ -1344,7 +1411,7 @@
       }
       if (reminder) lines.push(reminder);
     }
-    void showSummary(lines, options);
+    void finish();
     return { ok: true, results };
   }
 
@@ -1366,6 +1433,9 @@
       const usedOnce = new Set();
       const rows = plans.flatMap(item => [...checkRows(item), ...effectRows(item, target, usedOnce)]);
       if (!canRollRows(rows)) return { ok: false, reason: "invalid-expression", results: [] };
+      if (options.hpBefore === undefined && rows.some(healsSelf)) {
+        options = { ...options, hpBefore: globalScope.TabletopMode?.getLifeStatus?.().currentHp };
+      }
       const ammoBlocker = globalScope.TabletopActions?.getAttackAmmoBlocker?.(resolved);
       if (ammoBlocker) {
         globalScope.AppDialog?.notify?.(ammoBlocker, { tone: "warning" });
@@ -1426,5 +1496,5 @@
   }
 
   globalScope.TabletopResolution = Object.freeze({ MAX_STEPS, MAX_REPEATS, CANTRIP_TIERS, normalize, normalizeClassAction, describeSteps,
-    resolveSpellSteps, present, run, applyEffect, createHealingTargetControl, criticalExpression, rollTurnDamage, rollUnarmedDamage });
+    resolveSpellSteps, present, run, report, showSummary, applyEffect, describeOwnHp, createTargetPicker, createHealingTargetControl, criticalExpression, rollTurnDamage, rollUnarmedDamage });
 })(typeof window !== "undefined" ? window : globalThis);

@@ -791,6 +791,7 @@
     if (shifted) {
       secondary.push({ button: button("更換形態", openShape, blocked), status });
       if (overview && beast) secondary.push({ button: button("資料卡", showBeastCard) });
+      if (overview) return globalScope.createTabletopActionArea({ secondary });
       return globalScope.createTabletopActionArea({
         primary: button("解除形態", trigger => openOperation("end", trigger)),
         status: "確認解除後不退還次數", secondary, end: true
@@ -937,22 +938,29 @@
 
   // ---- 狀態卡與細狀態列 ----
 
-  // 總覽的荒野形態狀態卡（5e）：小標「荒野形態」、標題（原形／形態名稱＋體型類型・CR）、右上次數；
-  // 變形中一行時限與施法、特性框（名稱＋說明，常駐），主按鈕「解除形態」＋「更換形態」「資料卡」；原形主按鈕「變形」＋「已知形態 n／m」。
+  // 找不到形態資料時仍算變形中，用警告色提醒數值照原形。
+  const shapeTone = missingKey => missingKey ? "warning" : "benefit";
+
+  function endShapeButton() {
+    const end = button("解除形態", trigger => openOperation("end", trigger));
+    end.setAttribute("aria-label", "解除荒野形態");
+    return end;
+  }
+
+  // 總覽的荒野形態狀態卡（5e）：小標「荒野形態」、標題（原形／形態名稱＋體型類型・CR）；
+  // 變形中右上角是「解除形態」，下面列時限與施法、特性框（名稱＋說明，常駐）、「更換形態」「資料卡」；原形主按鈕「變形」＋「已知形態 n／m」。
   // 目前形態是找不到的自創生物時：標題「找不到的自創生物」＋說明，數值照原形算，可以解除或更換。
   function renderOverview(mount, c, beast) {
     const missingKey = beast ? "" : api().getDruidMissingFormKey?.() || "";
-    mount.classList.toggle("is-shaped", Boolean(beast || missingKey));
-    const head = el("div", "", "druid-card__head");
-    const heading = el("div", "", "druid-card__title");
+    const shaped = Boolean(beast || missingKey);
     const title = el("h3");
     if (beast) {
       const row = globalScope.BestiaryCatalog?.getRow?.(beast.key);
       title.append(document.createTextNode(nameOf(beast.key)), el("span", `${beast.size_type}${row?.cr !== undefined ? `・CR ${row.cr}` : ""}`, "druid-card__type"));
     } else title.textContent = missingKey ? "找不到的自創生物" : "原形";
-    heading.append(el("span", "荒野形態", "tabletop-eyebrow"), title);
-    head.append(heading);
-    mount.append(head);
+    const heading = [el("span", "荒野形態", "tabletop-eyebrow"), title];
+    globalScope.createTabletopEffectCard(mount, shaped
+      ? { tone: shapeTone(missingKey), heading, tag: "生效中", end: endShapeButton(), endNote: "確認解除後不退還次數" } : { heading });
     if (beast) {
       mount.append(el("p", `最長 ${c.rules.hours} 小時・${shapeCastingText(c.rules)}`, "druid-card__note"));
       if (beast.traitList?.length) {
@@ -978,36 +986,24 @@
     }
   }
 
-  // 其他分頁的狀態列（5e）：技能、行動、法術頁同一個樣子：🐾 形態名稱、剩 2／3、「解除形態」；
+  // 其他分頁的狀態列（5e）：技能、行動、法術頁同一個樣子：荒野形態・形態名稱、剩 2／3、「解除形態」；
   // 法術頁下面多一行施法提示，行動頁另放元素狂怒的原初打擊（原形也顯示）。回傳是否有內容。
   function renderStrip(mount, panel, c, beast) {
     const primal = panel === "actions" && hasPrimalStrike();
     const missingKey = beast ? "" : api().getDruidMissingFormKey?.() || "";
     const shaped = Boolean(beast || missingKey);
-    mount.classList.toggle("is-shaped", shaped);
     if (!shaped && !primal) return false;
-    const copy = el("p", "", "druid-strip__copy");
+    const strike = primal && button(`原初打擊 +${c.rules.primalStrikeDice}`, primalStrike, !diceEnabled());
     if (shaped) {
-      const name = el("strong", "", "druid-strip__name");
-      const paw = el("span", "🐾", "druid-strip__icon");
-      paw.setAttribute("aria-hidden", "true");
-      // 同總覽卡的小標「荒野形態」，三頁一樣。
-      const title = el("span", "", "druid-strip__title");
-      title.append(el("span", "荒野形態・", "druid-strip__label"), document.createTextNode(beast ? nameOf(beast.key) : "找不到的自創生物"));
-      name.append(paw, title);
-      copy.append(name, usagePips(c));
-    } else copy.append(el("strong", "元素狂怒", "druid-strip__name"));
-    const actions = el("div", "", "druid-strip__actions");
-    if (primal) actions.append(button(`原初打擊 +${c.rules.primalStrikeDice}`, primalStrike, !diceEnabled()));
-    if (shaped) {
-      const end = button("解除形態", trigger => openOperation("end", trigger));
-      end.setAttribute("aria-label", "解除荒野形態");
-      actions.append(end);
-    }
-    mount.append(copy, actions);
-    if (shaped && panel === "spells") {
-      mount.append(el("p", shapeCastingText(c.rules, true), "druid-strip__note"));
-    }
+      const name = el("strong", `荒野形態・${beast ? nameOf(beast.key) : "找不到的自創生物"}`);
+      globalScope.createTabletopEffectCard(mount, { tone: shapeTone(missingKey), heading: [name, usagePips(c)], tag: "生效中", end: endShapeButton() });
+      if (strike) {
+        const actions = el("div", "", "tabletop-effect-card__actions");
+        actions.append(strike);
+        mount.append(actions);
+      }
+      if (panel === "spells") mount.append(el("p", shapeCastingText(c.rules, true)));
+    } else globalScope.createTabletopEffectCard(mount, { heading: [el("strong", "元素狂怒")], start: strike });
     return true;
   }
 
@@ -1020,6 +1016,7 @@
     if (!mount) return;
     const c = context(), beast = form();
     mount.replaceChildren();
+    mount.className = "";
     if (c.level < 2) { mount.hidden = true; return; }
     if (panel === "overview") {
       renderOverview(mount, c, beast);

@@ -468,7 +468,8 @@
   function drinkPotion(entry, heal) {
     const label = api().getLabel(entry);
     const current = readHp("hp");
-    const maximum = readHp("hp-display");
+    // 援助術提高的上限只有跑團模式知道。
+    const maximum = globalScope.TabletopMode?.getLifeStatus?.().maximumHp ?? readHp("hp-display");
     if (current === null || !maximum || current >= maximum) {
       globalScope.AppDialog.notify("生命值全滿（或未填寫），藥水數量未減少。", { tone: "warning" });
       return null;
@@ -481,7 +482,7 @@
     }
     const used = api().consume(entry.uid);
     globalScope.AppDialog.notify(`${label}：${roll.equation}，回復 ${recovery.restoredHp} 點生命值（HP ${recovery.currentHp}/${maximum}）。`, {
-      tone: "success", variant: "dice-roll", duration: 7000
+      tone: "success", variant: "dice-roll"
     });
     return used;
   }
@@ -497,7 +498,7 @@
       : null;
     const damage = roll ? `豁免失敗受到 ${roll.equation} ${thrown.damageType}傷害` : `豁免失敗受到 ${thrown.damage} ${thrown.damageType}傷害`;
     globalScope.AppDialog.notify(`投擲${label}：目標 DC ${dc} 敏捷豁免，${damage}${thrown.note ? `（${thrown.note}）` : ""}。${left}。`, {
-      tone: "info", variant: roll ? "dice-roll" : "default", duration: 7000
+      tone: "info", variant: roll ? "dice-roll" : "default"
     });
     return used;
   }
@@ -816,7 +817,7 @@
           const left = write(before + amount);
           if (left === null) return;
           globalScope.AppDialog.notify(`${label}：${roll ? `${roll.equation}，` : ""}${pool.label} ${before} → ${left}/${pool.max}。`, {
-            tone: "success", variant: roll ? "dice-roll" : "default", duration: roll ? 7000 : undefined
+            tone: "success", variant: roll ? "dice-roll" : "default"
           });
         }, `${label}的${pool.label}：${catalog.getRecoverText(pool)}`);
         recover.disabled = pool.left >= pool.max;
@@ -2695,7 +2696,7 @@
       pairs.filter(pair => !nestingSeen.has(`${pair.inner}>${pair.outer}`)).forEach((pair) => {
         const inner = api().getLabel(api().getEntry(pair.inner));
         const outer = api().getLabel(api().getEntry(pair.outer));
-        globalScope.AppDialog?.notify(`把${inner}放進${outer}會立即摧毀兩件物品，並開啟通往星界的通道（見物品說明）。角色卡不會自動刪除，請和 DM 確認後自行處理。`, { tone: "warning" });
+        globalScope.AppDialog?.notify(`把${inner}放進${outer}會摧毀兩件物品，並開啟星界通道。請和 DM 確認後，自行移除物品。`, { tone: "warning" });
       });
     }
     nestingSeen = keys;

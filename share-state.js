@@ -72,6 +72,8 @@ const SHARE_TABLETOP_STATE_KEYS = new Set([
   "barkskinActive",
   "longstriderActive",
   "shillelaghActive",
+  "aidBonus",
+  "deathWardActive",
   "temporaryHp",
   "deathSaveSuccesses",
   "deathSaveFailures",
@@ -164,6 +166,8 @@ function collectShareState() {
   else delete data.__userClassSpellbooks;
   // 自訂專長另外處理：等其他欄位篩完，只帶分享資料裡有被選到的那幾個。
   delete data.__userContent;
+  // 援助術不隨連結分享，目前 HP 也要回到原本的上限。
+  if (data.aidBonus && Number(data["hp-display"]) > 0 && Number(data.hp) > Number(data["hp-display"])) data.hp = data["hp-display"];
   // Share character choices, preserving the existing exclusion of live combat state.
   // 兼職（C7）：角色有德魯伊這個職業（起始或兼職）就分享已知形態。
   if (stateHasClass(data, "druid") && data.druid?.knownForms?.length) data.druid = { knownForms: [...data.druid.knownForms] };

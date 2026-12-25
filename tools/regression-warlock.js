@@ -166,7 +166,7 @@ async function verifyPactWeapon(browser, url, width) {
     await die().selectOption("warlock");
     await button("命中").click();
     await dialog.getByText(/魔能斬擊｜力場/u).waitFor();
-    assert.match(await dialog.innerText(), /傷害｜黯蝕 3 \+ 4 = 7[\s\S]*魔能斬擊｜力場 (?:3 \+ ){5}3 = 18[\s\S]*倒地[\s\S]*啜飲生機｜心靈 3[\s\S]*恢復 5 HP/u);
+    assert.match(await dialog.innerText(), /傷害｜黯蝕 3 \+ 4 = 7[\s\S]*魔能斬擊｜力場 (?:3 \+ ){5}3 = 18[\s\S]*倒地[\s\S]*啜飲生機｜心靈 3[\s\S]*恢復 5 HP；你的 HP：30 → 35（已更新）/u);
     await close();
     assert.deepEqual([await slots(), await life()], [[5, 1, 2], [35, 0, "8"]]);
 

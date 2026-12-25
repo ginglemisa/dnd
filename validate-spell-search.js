@@ -7,7 +7,7 @@ const http = require("node:http");
 const vm = require("node:vm");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
-const { gotoWorkspaceSheet } = require("./tools/regression-workspace");
+const { gotoWorkspaceSheet, targetPicker } = require("./tools/regression-workspace");
 const { routeReferenceOnlySpells } = require("./tools/regression-reference-only-spells");
 
 // Code moved out of index.html loads in place as local scripts without defer/async.
@@ -413,11 +413,11 @@ async function validateSpellResolution(page) {
 
   await seed("cleric", ["healing-word"], { level: "2" });
   const healing = await openCast("治癒真言");
-  const healingChoice = healing.getByLabel("這次治療誰？");
+  const healingChoice = targetPicker(healing, "這次治療誰？");
   await healing.getByRole("button", { name: "施法", exact: true }).click();
   await healing.getByText("請先選這次治療的對象。").waitFor();
   assert.equal(await spent(1), 0, "target choice is required before spending a slot");
-  await healingChoice.selectOption("display");
+  await healingChoice.choose("display");
   await healing.getByRole("button", { name: "施法", exact: true }).click();
   await diceResult("治癒真言");
   assert.equal(await hp(), 1, "healing someone else never changes caster HP");
@@ -425,7 +425,7 @@ async function validateSpellResolution(page) {
   assert.equal(other[0].expression, "2d4+3");
   await page.locator("#dice-roller-close").click();
   await openCast("治癒真言");
-  await healingChoice.selectOption("self");
+  await healingChoice.choose("self");
   await healing.getByRole("button", { name: "施法", exact: true }).click();
   await diceResult("治癒真言");
   const self = await history("治癒真言");
@@ -437,7 +437,7 @@ async function validateSpellResolution(page) {
   await seed("cleric", ["healing-word"], { level: "6", subclass: "life" });
   await openCast("治癒真言");
   assert.equal(await healing.getByRole("checkbox", { name: /神佑醫者/u }).count(), 0, "Blessed Healer uses the same choice");
-  await healingChoice.selectOption("display");
+  await healingChoice.choose("display");
   const beforeBlessed = (await history("治癒真言")).length;
   await healing.getByRole("button", { name: "施法", exact: true }).click();
   await diceResult("治癒真言");
@@ -2114,9 +2114,9 @@ async function validateMagicContainers(page) {
   assert.match(await bagDialog.locator(".inventory-item-note").first().innerText(), /可以放入其他物品；容器不會減輕內容物的重量。/u, "the devouring bag reads like a plain container");
   await page.keyboard.press("Escape");
   await page.evaluate(() => Inventory.update("ph", { in: "bh" }));
-  const warning = page.locator(".app-toast", { hasText: "把便攜式次元洞放進次元袋會立即摧毀兩件物品" });
+  const warning = page.locator(".app-toast", { hasText: "把便攜式次元洞放進次元袋會摧毀兩件物品" });
   await warning.waitFor();
-  assert.match(await warning.innerText(), /角色卡不會自動刪除，請和 DM 確認後自行處理。/u, "moving one extradimensional container into another only warns");
+  assert.match(await warning.innerText(), /請和 DM 確認後，自行移除物品。/u, "moving one extradimensional container into another only warns");
   assert.equal(await page.evaluate(() => Inventory.entries().length), 4, "nothing is deleted");
   await page.evaluate(() => { Inventory.update("bh", { quantity: 1 }); AppDialog.dismissToasts(); });
   assert.equal(await page.locator(".app-toast", { hasText: "摧毀兩件物品" }).count(), 0, "an unrelated change does not repeat the warning");
@@ -2472,7 +2472,7 @@ async function validateItemSpells(page, { magicDeviceOnly = false } = {}) {
   await confirmCast.waitFor();
   assert.deepEqual(await page.locator("[data-cast-item-cost] option").allTextContents(), ["1 次（3 環）", "2 次（4 環）", "3 次（5 環）"], "each extra charge raises the level");
   await page.locator("[data-cast-item-cost]").selectOption("2");
-  assert.match(await page.locator(".tabletop-cast-summary").textContent(), /有效環位4 環消耗2 次充能（剩餘 7\/7）.*豁免 DC／攻擊豁免 DC 15/u);
+  assert.match(await page.locator(".tabletop-cast-summary").textContent(), /消耗2 次充能（7 → 5）施放環階4 環.*豁免 DC／攻擊豁免 DC 15/u);
   await page.getByRole("button", { name: "取消", exact: true }).last().click();
   await confirmCast.waitFor({ state: "detached" });
   assert.deepEqual([await item.isVisible(), await page.evaluate(() => Inventory.getEntry("wand").charges)], [true, undefined], "cancelling spends nothing");
@@ -2484,7 +2484,7 @@ async function validateItemSpells(page, { magicDeviceOnly = false } = {}) {
   const fireballResult = page.getByRole("dialog", { name: "火球術施法結果" });
   await fireballResult.waitFor();
   const fireballSummary = await fireballResult.innerText();
-  assert.match(fireballSummary, /已施放火球術（4 環；火球魔杖，消耗 2 次充能（剩餘 5\/7））/u);
+  assert.match(fireballSummary, /已施放火球術（4 環）。火球魔杖，消耗 2 次充能（剩餘 5\/7）。/u);
   assert.match(fireballSummary, /敏捷豁免；DC 15/u);
   assert.match(fireballSummary, /8d6\+1d6.*成功時減半/u);
   await fireballResult.getByRole("button", { name: "完成", exact: true }).click();
@@ -3521,7 +3521,7 @@ async function validateInventoryItemActions(page) {
   await castButton("命令術").click();
   const confirmCast = page.getByRole("button", { name: "施法", exact: true });
   await confirmCast.waitFor();
-  assert.match(await page.locator(".tabletop-cast-summary").textContent(), /方式法術卷軸（豁免 DC 13・攻擊 \+5）.*消耗1 張卷軸（施法後消失）/u);
+  assert.match(await page.locator(".tabletop-cast-overview").textContent(), /消耗1 張卷軸（施法後消失）.*豁免 DC／攻擊豁免 DC 13・攻擊 \+5/u);
   await page.getByRole("button", { name: "取消", exact: true }).last().click();
   await confirmCast.waitFor({ state: "detached" });
   assert.deepEqual([await item.isVisible(), await page.evaluate(() => Inventory.entries()[0].quantity)], [true, 2], "cancelling the cast keeps the scroll");
@@ -3529,7 +3529,7 @@ async function validateInventoryItemActions(page) {
   await confirmCast.click();
   await itemClosed();
   assert.equal(await page.evaluate(() => Inventory.entries()[0].quantity), 1, "casting uses up one scroll");
-  assert.match(await lastToast(), /^已施放命令術（.*法術卷軸，豁免 DC 13・攻擊 \+5）/u);
+  assert.match(await lastToast(), /^已施放命令術。用掉 1 張卷軸（豁免 DC 13・攻擊 \+5）。/u);
   assert.equal(await page.evaluate(() => [...document.querySelectorAll("#spellslot1-row input:checked")].length), slotsBefore, "scrolls do not spend spell slots");
   await page.waitForFunction(() => document.activeElement?.closest?.("[data-inventory-uid]")?.textContent.includes("命令術"), null, { timeout: 2000 });
 

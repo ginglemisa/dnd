@@ -429,6 +429,7 @@ async function verifyChampion(browser, url) {
     await rally.click();
     await button("恢復 HP").click();
     assert.equal(await hp(), "27");
+    await page.getByText("英勇重振。你的 HP：20 → 27（已更新）。", { exact: true }).waitFor();
     assert.equal(await rally.count(), 0);
     await setup(18, 1, { "hp-display": "5" });
     await rally.click();

@@ -73,11 +73,16 @@
       return globalScope.AppDialog.notify("角色狀態已變更，請重新確認。", { tone: "warning" });
     }
     if (choice === "self") {
+      const { currentHp } = mode.getLifeStatus();
       const result = mode.restoreHitPoints(benefit.healingOnEnd, { sourceLabel: benefit.name });
       if (!result.ok) return globalScope.AppDialog.notify("請先設定目前與最大 HP。", { tone: "warning" });
+      notifyOwnHp(benefit.name, currentHp);
     }
     return mode.endState(id);
   }
+
+  const notifyOwnHp = (name, before) =>
+    globalScope.AppDialog.notify(`${name}。${globalScope.TabletopResolution.describeOwnHp(before, true)}。`, { tone: "success" });
 
   function startButton(definition, details, { compact = false, restart = false } = {}) {
     const label = restart ? definition.restartLabel || "重新啟動" : definition.startLabel || "啟動" + definition.label;
@@ -125,7 +130,7 @@
       } else showCost(resource.cost);
       content.append(resourceLine);
     }
-    if (spellName) content.append(element("p", "", "會結束你對「" + spellName + "」的專注。"));
+    if (spellName) content.append(element("p", "tabletop-cast-warning", "會結束你對「" + spellName + "」的專注。"));
     if (preview?.blocksCasting) content.append(element("p", "", "生效期間無法施法。"));
     for (const condition of conditions) {
       const source = condition.sources?.[0]?.replace(/（[^）]*）$/, "");
@@ -291,22 +296,33 @@
       }
       const result = mode.restoreHitPoints(amount, { sourceLabel: label });
       if (!result.ok) globalScope.AppDialog.notify("無法恢復 HP，請確認角色狀態。", { tone: "warning" });
+      else notifyOwnHp(label, hp.currentHp);
     });
     button.dataset.stateControl = "heal:" + id;
     return button;
   }
 
-  function createOverviewCard(mount, compact, definition, active, {
-    title = active ? definition.activeLabel : definition.label, className = "", metadata
-  } = {}) {
-    const { id, label, activeLabel } = definition;
+  // 狀態名稱和「生效中」分開顯示。生效時另有名稱的（祝聖武器的手持、變形的形態），能力名稱放在上方。
+  function describeState({ label, activeLabel, tone, concentration }, active) {
+    if (!active) return { title: label };
+    if (concentration) return { title: label, tag: "專注中" };
+    if (activeLabel === label) return { title: label, tag: tone === "warning" ? "已暫停" : "生效中" };
+    if (!activeLabel.endsWith("中")) return { eyebrow: label, title: activeLabel, tag: "生效中" };
+    return { title: label, tag: [label + "中", label + "生效中"].includes(activeLabel) ? "生效中" : activeLabel };
+  }
+
+  const stateTone = definition => definition.tone || (definition.concentration ? "focus" : "benefit");
+  const fullLabel = ({ eyebrow, title }, definition) => eyebrow ? eyebrow + "：" + title : definition.activeLabel;
+
+  function createOverviewCard(mount, compact, definition, active, { activeLabel = definition.activeLabel, className = "", extras = [], ...controls } = {}) {
+    const { id, label } = definition;
     const collapsed = collapsedOverviewStates.has(id);
-    const toggle = element("button", "tabletop-state-card__toggle", title);
+    const names = describeState({ label, activeLabel, tone: definition.tone, concentration: definition.concentration }, active);
+    const toggle = element("button", "tabletop-state-card__toggle", names.title);
     toggle.type = "button";
     toggle.dataset.stateDisclosure = id;
     toggle.setAttribute("aria-expanded", String(!collapsed));
-    if (active && title !== activeLabel) toggle.setAttribute("aria-label", label + "：" + title);
-    toggle.classList.toggle("is-active", active);
+    if (names.eyebrow) toggle.setAttribute("aria-label", fullLabel(names, definition));
     toggle.addEventListener("click", () => {
       if (collapsed) collapsedOverviewStates.delete(id);
       else collapsedOverviewStates.add(id);
@@ -314,25 +330,30 @@
       render(["overview"]);
       document.activeElement?.scrollIntoView({ block: "nearest" });
     });
+    const tone = active ? stateTone(definition) : "";
     if (collapsed) {
+      if (active) {
+        toggle.classList.add("tabletop-effect-card--" + tone);
+        toggle.append(element("span", "tabletop-effect-card__tag", names.tag));
+      }
       compact.append(toggle);
       return null;
     }
 
-    const card = element("section", "druid-card tabletop-state-card" + (active ? " is-shaped" : " tabletop-state-card--ready") + className);
+    const card = element("section", "tabletop-state-card" + className);
     card.dataset.tabletopState = id;
-    card.setAttribute("aria-label", active ? toggle.getAttribute("aria-label") || title : label + "未啟用");
-    const head = element("div", "druid-card__head");
-    const heading = element("div", "druid-card__title");
-    if (active && title !== label && title !== label + "中") heading.append(element("span", "tabletop-eyebrow", label));
+    card.setAttribute("aria-label", active ? fullLabel(names, definition) : label + "未啟用");
     const name = element("h3");
     name.append(toggle);
-    heading.append(name);
-    if (metadata) heading.append(metadata);
-    head.append(heading);
-    card.append(head);
+    globalScope.createTabletopEffectCard(card, { tone, tag: names.tag,
+      heading: [names.eyebrow && element("span", "tabletop-eyebrow", names.eyebrow), name, ...extras], ...controls });
     mount.append(card);
-    return { card, head };
+    return card;
+  }
+
+  // 重新施放會取代原效果的狀態沒有結束按鈕，和「重新啟動」一樣放在卡片下方。
+  function endControls(definition) {
+    return definition.reapply ? {} : { end: activeButton(definition) };
   }
 
   function renderOverviewCard(mount, compact, definition, active) {
@@ -340,19 +361,17 @@
     const mode = globalScope.TabletopMode;
     if (definition.owner?.kind === "spell") {
       if (active && id === "spell-polymorph") {
-        globalScope.TabletopPolymorph?.renderOverview((title, metadata) =>
-          createOverviewCard(mount, compact, definition, active, { title, metadata, className: " polymorph-card" })?.card);
+        globalScope.TabletopPolymorph?.renderOverview((activeLabel, end) =>
+          createOverviewCard(mount, compact, definition, active, { activeLabel, end, className: " polymorph-card" }));
       }
       return;
     }
-    const overview = createOverviewCard(mount, compact, definition, active);
-    if (!overview) return;
-    const { card, head } = overview;
+    const details = active ? null : mode.getStateStartDetails(id);
+    const resource = active ? stateResource(definition) : details.resource;
+    const card = createOverviewCard(mount, compact, definition, active, { extras: [resource && usagePips(resource)],
+      ...(active ? endControls(definition) : { start: startButton(definition, details, { compact: true }) }) });
+    if (!card) return;
     if (active) {
-      const resource = stateResource(definition);
-      if (resource) head.append(usagePips(resource));
-      if (definition.restart) head.append(startButton(definition, mode.getStateStartDetails(id), { restart: true }));
-      head.append(activeButton(definition));
       const reaction = definition.zeroHpReaction;
       if (reaction) {
         const pool = globalScope.TabletopActions.getActionResourceState({ resourceKey: reaction.resource });
@@ -368,7 +387,7 @@
       }
       for (const group of mode.getTurnStartChoices(id)) card.append(turnStartChoice(group));
       if (summary.length || definition.benefits?.length) {
-        const list = element("ul", "druid-card__traits tabletop-state-card__summary");
+        const list = element("ul", "tabletop-effect-card__list");
         summary.forEach(line => list.append(element("li", "", line)));
         for (const benefit of definition.benefits || []) {
           const { rollLabel, once } = benefit;
@@ -385,39 +404,38 @@
         if (list.childElementCount) card.append(list);
       }
       if (definition.grantedSpell) card.append(...globalScope.TabletopSpells.createStateSummonButtons(definition));
-      if (definition.turnStartHealing) card.append(turnStartHealingButton(definition));
+      const actions = element("div", "tabletop-effect-card__actions");
+      if (definition.turnStartHealing) actions.append(turnStartHealingButton(definition));
+      if (definition.restart) actions.append(startButton(definition, mode.getStateStartDetails(id), { restart: true }));
+      if (definition.reapply) actions.append(activeButton(definition));
+      if (actions.childElementCount) card.append(actions);
       const timing = element("details", "tabletop-state-card__timing");
       const trigger = element("summary", "", "持續與結束條件");
       trigger.setAttribute("aria-label", definition.label + "的持續與結束條件");
       timing.append(trigger, element("p", "druid-card__note", activeTiming(definition)));
       card.append(timing);
     } else {
-      const details = mode.getStateStartDetails(id);
-      if (details.resource) head.append(usagePips(details.resource));
-      head.append(startButton(definition, details, { compact: true }));
       const hint = details.ok ? definition.startHint : details.message;
       if (hint) card.append(element("p", details.ok ? "druid-card__note" : "druid-card__warning", hint));
     }
   }
 
   function renderStrip(mount, definition, panel) {
-    const strip = element("section", "druid-strip");
+    const strip = element("section");
     strip.dataset.tabletopState = definition.id;
     const activeLabel = definition.id === "spell-polymorph"
       ? globalScope.TabletopPolymorph?.getActiveLabel() || definition.activeLabel : definition.activeLabel;
-    const label = activeLabel === definition.label + "中" ? activeLabel : definition.label + "・" + activeLabel;
-    strip.setAttribute("aria-label", label);
-    const copy = element("p", "druid-strip__copy");
-    copy.append(element("strong", "druid-strip__name", label));
+    const { eyebrow, title, tag } = describeState({ label: definition.label, activeLabel, tone: definition.tone, concentration: definition.concentration }, true);
+    const name = eyebrow ? eyebrow + "・" + title : title;
+    strip.setAttribute("aria-label", eyebrow ? name : activeLabel);
     const resource = stateResource(definition);
-    if (resource) copy.append(usagePips(resource));
-    const actions = element("div", "druid-strip__actions");
-    actions.append(activeButton(definition));
-    strip.append(copy, actions);
+    globalScope.createTabletopEffectCard(strip, { tone: stateTone(definition), tag,
+      heading: [element("strong", "", name), resource && usagePips(resource)],
+      ...(definition.reapply ? { start: activeButton(definition) } : { end: activeButton(definition) }) });
     if (panel === "spells" && definition.blocksCasting) {
       const note = definition.endsConcentration ? definition.label + "中不能施法，也不能維持專注。"
         : definition.castingReason || definition.label + "中不能施法。";
-      strip.append(element("p", "druid-strip__note", note));
+      strip.append(element("p", "", note));
     }
     mount.append(strip);
   }
@@ -455,12 +473,9 @@
       if (panel === "skills" || panel === "actions") {
         const save = panel === "skills";
         for (const benefit of mode.getStateBenefits(save ? "saveReroll" : "turnDamage")) {
-          const row = element("div", "druid-strip");
-          const copy = element("p", "druid-strip__copy");
+          const row = element("div");
           const value = benefit.rule.reaction ? "反應" : (save ? "" : "1d" + benefit.rule.die) + (save || benefit.bonus ? "+" + benefit.bonus : "");
           const status = benefit.used ? (save ? "本次已用" : "本回合已用") : value;
-          copy.append(element("strong", "druid-strip__name", benefit.name + " · " + status),
-            !save && benefit.used ? "輪到你的下一回合時重設。" : benefit.summary);
           const button = benefit.used
             ? stateButton(save ? "改為未使用" : "重設" + benefit.name, () => mode.setBenefitUsed(benefit, false))
             : stateButton(save ? "失敗後重擲" : "單擲額外傷害", trigger => save
@@ -469,7 +484,8 @@
           // 同一能力也可能提供能獨立解除的狀態，重畫後兩顆按鈕須各自保留焦點。
           button.dataset.stateControl = definitions.some(item => item.id === benefit.id) ? "benefit:" + benefit.id : benefit.id;
           if (save && !benefit.used) button.dataset.saveAbility = "";
-          row.append(copy, button);
+          globalScope.createTabletopEffectCard(row, { heading: [element("strong", "", benefit.name + " · " + status)], start: button });
+          row.append(element("p", "", !save && benefit.used ? "輪到你的下一回合時重設。" : benefit.summary));
           mount.append(row);
         }
       }

@@ -150,20 +150,20 @@
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261212-homebrew-ux">
   <link rel="stylesheet" href="css/sheet-equipment.css?v=20261224-option-tabs">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261219-casting">
-  <link rel="stylesheet" href="css/utility.css?v=20261224-warlock">
-  <link rel="stylesheet" href="css/dice.css?v=20261221-tabletop-layout">
+  <link rel="stylesheet" href="css/utility.css?v=20261225-notices">
+  <link rel="stylesheet" href="css/dice.css?v=20261225-cleric">
   <link rel="stylesheet" href="css/dialogs.css?v=20261209-css-prefix-order">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261209-css-prefix-order">
-  <link rel="stylesheet" href="css/tabletop.css?v=20261225-bard">
-  <link rel="stylesheet" href="css/tabletop-hud.css?v=20261224-dialog-row">
+  <link rel="stylesheet" href="css/tabletop.css?v=20261225-effect-cards">
+  <link rel="stylesheet" href="css/tabletop-hud.css?v=20261225-effect-cards">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261222-tabletop-actions">
-  <link rel="stylesheet" href="css/tabletop-resolution-editor.css?v=20261225-barbarian">
-  <link rel="stylesheet" href="css/late-overrides.css?v=20261224-warlock">
+  <link rel="stylesheet" href="css/tabletop-resolution-editor.css?v=20261225-cleric">
+  <link rel="stylesheet" href="css/late-overrides.css?v=20261225-effect-cards">
   <link rel="stylesheet" href="css/quick-build.css?v=20261114-ability-float">
   <link rel="stylesheet" href="css/workspace.css?v=20261223-guide">
   <link rel="stylesheet" href="css/reference-reader.css?v=20261223-nav">
   <script src="scroll-to-top.js?v=20261213-dom" defer></script>
-  <script src="dice-roller.js?v=20261225-barbarian" defer></script>
+  <script src="dice-roller.js?v=20261225-focus-cards" defer></script>
   <script src="magic-item-content.generated.js?v=0" defer></script>
   <script src="magic-items.js?v=20261213-rules" defer></script>
   <script src="bestiary-index.generated.js?v=0" defer></script>
@@ -177,21 +177,21 @@
   <script src="equipment-text.generated.js?v=0" defer></script>
   <script src="equipment-notes.js?v=20261213-restore" defer></script>
   <script src="spell-content.generated.js?v=0" defer></script>
-  <script src="spell-list.js?v=20261225-bard" defer></script>
+  <script src="spell-list.js?v=20261225-cleric" defer></script>
   <script src="condition.js?v=20261213-rules" defer></script>
-  <script src="action-panel.js?v=20261224-option-tabs" defer></script>
+  <script src="action-panel.js?v=20261225-cleric" defer></script>
   <script src="character-rules.js?v=20261222-shape-actions" defer></script>
-  <script src="app-dialog.js?v=20261221-state-prompts" defer></script>
+  <script src="app-dialog.js?v=20261225-notices" defer></script>
   <script src="subclass-control.js?v=20261217-subclass-copy" defer></script>
   <script src="workspace-data.js?v=20261204-character-journals" defer></script>
   <script src="workspace-characters.js?v=20261213-guides" defer></script>
   <script src="workspace-backup.js?v=20261215-import" defer></script>
-  <script src="workspace-ui.js?v=20261223-reader" defer></script>
+  <script src="workspace-ui.js?v=20261225-notices" defer></script>
   <script src="workspace-app.js?v=20261217-library-delete" defer></script>
   <script src="share-short.js?v=20261204-workspace" defer></script>
-  <script src="tabletop-resolution.js?v=20261225-bard" defer></script>
+  <script src="tabletop-resolution.js?v=20261225-focus-cards" defer></script>
   <script src="tabletop-resolution-editor.js?v=20261205-spell-scaling" defer></script>
-  <script src="transformation.js?v=20261222-tabletop-actions" defer></script>
+  <script src="transformation.js?v=20261225-effect-cards" defer></script>
   <script src="user-content-kinds.js?v=20261216-summons" defer></script>
   <script src="user-content-validate-common.js?v=20261216-hints2" defer></script>
   <script src="user-content-validate-grants.js?v=20261215-import" defer></script>
@@ -201,7 +201,7 @@
   <script src="user-content-validate-items.js?v=20261216-hints" defer></script>
   <script src="user-content-validate-library.js?v=20261218-feat-names" defer></script>
   <script src="user-content-ids.js?v=20261214-content2" defer></script>
-  <script src="user-content-character-effects.js?v=20261224-metamagic-sources" defer></script>
+  <script src="user-content-character-effects.js?v=20261225-effect-cards" defer></script>
   <script src="user-content-character-classes.js?v=20261219-inline-preview" defer></script>
   <script src="user-content-character-catalogs.js?v=20261220-tool-summary" defer></script>
   <script src="user-content-character-options.js?v=20261224-metamagic-sources" defer></script>
@@ -213,38 +213,39 @@
   <script src="user-content-editor-spells.js?v=20261215-homebrew" defer></script>
   <script src="user-content-editor-actions.js?v=20261216-hints2" defer></script>
   <script src="user-content-editor-features.js?v=20261217-class-folds" defer></script>
-  <script src="user-content-editor-feat.js?v=20261218-feat-names" defer></script>
-  <script src="user-content-editor-subclass.js?v=20261216-hints2" defer></script>
-  <script src="user-content-editor-origins.js?v=20261216-hints2" defer></script>
-  <script src="user-content-editor-class-options.js?v=20261216-hints2" defer></script>
-  <script src="user-content-editor-option-library.js?v=20261224-option-tabs" defer></script>
-  <script src="user-content-editor-creature.js?v=20261217-modal-hints" defer></script>
-  <script src="user-content-editor-item.js?v=20261217-modal-hints" defer></script>
-  <script src="user-content-overview.js?v=20261217-library-trash" defer></script>
-  <script src="user-content.js?v=20261224-metamagic-sources" defer></script>
+  <script src="user-content-editor-feat.js?v=20261225-notices" defer></script>
+  <script src="user-content-editor-subclass.js?v=20261225-notices" defer></script>
+  <script src="user-content-editor-origins.js?v=20261225-notices" defer></script>
+  <script src="user-content-editor-class-options.js?v=20261225-notices" defer></script>
+  <script src="user-content-editor-option-library.js?v=20261225-notices" defer></script>
+  <script src="user-content-editor-creature.js?v=20261225-notices" defer></script>
+  <script src="user-content-editor-item.js?v=20261225-notices" defer></script>
+  <script src="user-content-overview.js?v=20261225-notices" defer></script>
+  <script src="user-content.js?v=20261225-notices" defer></script>
   <script src="user-class-editor.js?v=20261217-class-folds" defer></script>
   <script src="adventure-journal.js?v=20261206-share-attachments" defer></script>
-  <script src="tabletop-casting.js?v=20261223-cleric" defer></script>
+  <script src="tabletop-casting.js?v=20261225-cast-summary" defer></script>
   <script src="tabletop-resource-pools.js?v=20261220-state-benefits" defer></script>
-  <script src="tabletop-rest.js?v=20261225-barbarian" defer></script>
-  <script src="tabletop-effects.js?v=20261225-barbarian" defer></script>
-  <script src="tabletop-display.js?v=20261225-bard" defer></script>
-  <script src="tabletop-condition-dialog.js?v=20261221-class-grants" defer></script>
-  <script src="tabletop-mode.js?v=20261225-bard" defer></script>
+  <script src="tabletop-rest.js?v=20261225-cast-summary" defer></script>
+  <script src="tabletop-effects.js?v=20261225-effect-cards" defer></script>
+  <script src="tabletop-display.js?v=20261225-effect-cards" defer></script>
+  <script src="tabletop-condition-dialog.js?v=20261225-focus-cards" defer></script>
+  <script src="tabletop-mode.js?v=20261225-focus-cards" defer></script>
   <script src="tabletop-avatar.js?v=20261214-tabletop" defer></script>
   <script src="bestiary-viewer.js?v=20261223-reader" defer></script>
-  <script src="creature-dialog.js?v=20261205-homebrew" defer></script>
-  <script src="tabletop-states.js?v=20261224-warlock" defer></script>
-  <script src="tabletop-druid.js?v=20261222-shape-actions" defer></script>
-  <script src="tabletop-resources.js?v=20261225-barbarian" defer></script>
-  <script src="tabletop-actions.js?v=20261225-bard" defer></script>
-  <script src="tabletop-metamagic.js?v=20261224-wizard" defer></script>
-  <script src="tabletop-warlock.js?v=20261224-warlock" defer></script>
-  <script src="tabletop-barbarian.js?v=20261225-barbarian" defer></script>
+  <script src="creature-dialog.js?v=20261225-effect-cards" defer></script>
+  <script src="tabletop-states.js?v=20261225-effect-cards" defer></script>
+  <script src="tabletop-druid.js?v=20261225-effect-cards" defer></script>
+  <script src="tabletop-resources.js?v=20261225-cast-summary" defer></script>
+  <script src="tabletop-actions.js?v=20261225-focus-cards" defer></script>
+  <script src="tabletop-metamagic.js?v=20261225-self-spells" defer></script>
+  <script src="tabletop-warlock.js?v=20261225-notices" defer></script>
+  <script src="tabletop-barbarian.js?v=20261225-cleric" defer></script>
   <script src="tabletop-bard.js?v=20261225-bard" defer></script>
-  <script src="tabletop-wizard.js?v=20261224-wizard" defer></script>
-  <script src="tabletop-custom-spells.js?v=20261224-wizard" defer></script>
-  <script src="tabletop-spells.js?v=20261225-bard" defer></script>
+  <script src="tabletop-cleric.js?v=20261225-focus-cards" defer></script>
+  <script src="tabletop-wizard.js?v=20261225-notices" defer></script>
+  <script src="tabletop-custom-spells.js?v=20261225-cast-summary" defer></script>
+  <script src="tabletop-spells.js?v=20261225-effect-cards" defer></script>
   <script src="legal-modal.js?v=20261207-official-books" defer></script>
   <script src="onboarding-tour.js?v=20261221-resource-tabs" defer></script>
   <script src="quick-build.js?v=20261223-paladin" defer></script>
@@ -299,6 +300,16 @@
       <button type="button" id="utility-menu-toggle" class="utility-menu-toggle" aria-label="開啟工具選單" aria-expanded="false" aria-controls="utility-menu">
         <span class="utility-menu-toggle__icon" aria-hidden="true"><span></span><span></span><span></span></span>
       </button>
+    </div>
+    <!-- 自動存檔失敗時常駐，存檔成功才收起，由 character-autosave.js 更新。 -->
+    <div id="autosave-alert" class="app-alert" role="alert" hidden>
+      <p class="app-alert__text"><strong>進度可能沒存到</strong><span id="autosave-alert-hint"></span></p>
+      <button type="button" id="autosave-alert-retry" class="app-alert__button">再存一次</button>
+    </div>
+    <!-- 自創房規讀不到時常駐，由 user-content.js 更新。選角頁沒有導覽列，由 workspace-ui.js 移到標題下方。 -->
+    <div id="library-alert" class="app-alert" role="alert" hidden>
+      <p class="app-alert__text"><strong>自創房規讀不到</strong><span class="library-alert__hint">請重新整理再試。</span><span class="library-alert__hint library-alert__hint--unsaved">先存好進度，再重新整理。</span></p>
+      <button type="button" id="library-alert-reload" class="app-alert__button">重新整理</button>
     </div>
     <div id="utility-menu" class="utility-menu" aria-hidden="true" inert>
       <section class="utility-menu__section" aria-labelledby="utility-menu-view-title">
@@ -596,7 +607,7 @@
       <div id="tabletop-overview-warnings" class="tabletop-section tabletop-condition-warnings" hidden></div>
       <div id="tabletop-ability-modifiers" class="tabletop-ability-modifiers" aria-label="六大屬性加值"></div>
 
-      <section id="tabletop-druid-overview" class="druid-card" aria-label="荒野形態" hidden></section>
+      <section id="tabletop-druid-overview" aria-label="荒野形態" hidden></section>
       <div id="tabletop-transformation-overview" hidden></div>
       <section id="tabletop-state-overview" aria-label="可啟用的跑團狀態" hidden></section>
 
@@ -610,7 +621,7 @@
     </section>
 
     <section id="tabletop-panel-skills" class="tabletop-panel" role="tabpanel" aria-labelledby="tabletop-tab-skills" data-tabletop-panel="skills" hidden>
-      <section id="tabletop-druid-skills" class="druid-strip" aria-label="荒野形態狀態" hidden></section>
+      <section id="tabletop-druid-skills" aria-label="荒野形態狀態" hidden></section>
       <div id="tabletop-transformation-skills" hidden></div>
       <div id="tabletop-state-skills" hidden></div>
       <section class="tabletop-section tabletop-saving-throws" aria-labelledby="tabletop-saving-throws-title">
@@ -646,7 +657,7 @@
     </section>
 
     <section id="tabletop-panel-actions" class="tabletop-panel" role="tabpanel" aria-labelledby="tabletop-tab-actions" data-tabletop-panel="actions" hidden>
-      <section id="tabletop-druid-actions" class="druid-strip" aria-label="荒野形態狀態" hidden></section>
+      <section id="tabletop-druid-actions" aria-label="荒野形態狀態" hidden></section>
       <div id="tabletop-transformation-actions" hidden></div>
       <div id="tabletop-state-actions" hidden></div>
       <p id="tabletop-actions-notice" class="tabletop-panel-intro tabletop-panel-notice" hidden></p>
@@ -693,7 +704,7 @@
         <span class="tabletop-eyebrow">施法查閱</span>
         <h2>法術</h2>
       </header>
-      <section id="tabletop-druid-spells" class="druid-strip" aria-label="荒野形態狀態" hidden></section>
+      <section id="tabletop-druid-spells" aria-label="荒野形態狀態" hidden></section>
       <div id="tabletop-transformation-spells" hidden></div>
       <div id="tabletop-state-spells" hidden></div>
       <div id="tabletop-concentration-spells" class="tabletop-concentration-list tabletop-concentration-list--spells" aria-live="polite" hidden></div>
@@ -1785,11 +1796,11 @@
 <script src="reference-reader.js?v=20261223-nav" defer></script>
 <script src="equipment-shop.js?v=20261218-spell-text" defer></script>
 <script src="inventory.js?v=20261223-paladin" defer></script>
-<script src="inventory-ui.js?v=20261223-rogue" defer></script>
+<script src="inventory-ui.js?v=20261225-self-spells" defer></script>
 <script src="magic-item-shop.js?v=20261206-user-references" defer></script>
 
   <script src="sheet-checks.js?v=20261223-rogue"></script>
-<script src="pdf-launcher.js?v=20261224-warlock"></script>
+<script src="pdf-launcher.js?v=20261225-notices"></script>
 
   <script src="sheet-equipment.js?v=20261213-rules"></script>
   <script src="sheet-weapon-rules.js?v=20261222-class-actions"></script>
@@ -1800,15 +1811,15 @@
   <script src="sheet-menu.js?v=20261224-option-tabs"></script>
   <script src="character-migrations.js?v=20261213-rules"></script>
   <script src="character-validation.js?v=20261223-paladin"></script>
-  <script src="character-storage.js?v=20261213-rules"></script>
+  <script src="character-storage.js?v=20261225-notices"></script>
   <script src="character-fields.js?v=20261213-rules"></script>
   <script src="character-state.js?v=20261223-class-options"></script>
-  <script src="share-state.js?v=20261223-class-options"></script>
+  <script src="share-state.js?v=20261225-self-spells"></script>
   <script src="character-restore.js?v=20261224-warlock"></script>
-  <script src="share-dialog.js?v=20261217-dialog-notes"></script>
+  <script src="share-dialog.js?v=20261225-notices"></script>
   <script src="character-json.js?v=20261213-rules"></script>
-  <script src="character-autosave.js?v=20261223-paladin"></script>
-  <script src="character-tab-lock.js?v=20261213-rules"></script>
+  <script src="character-autosave.js?v=20261225-notices"></script>
+  <script src="character-tab-lock.js?v=20261225-notices"></script>
   <script src="character-import.js?v=20261213-rules"></script>
   <script src="sheet-money.js?v=20261213-rules"></script>
   <script src="sheet-init.js?v=20261222-shape-actions"></script>

@@ -316,7 +316,8 @@
     button.addEventListener("click", async () => {
       const roll = choose ? await choose(button) : {};
       if (!roll || !button.isConnected) return;
-      if (globalScope.DiceRoller?.roll?.({ count: 1, sides: 20, modifier, includeModifier: true, label: term, ...roll })) roll.aim?.use();
+      if (globalScope.DiceRoller?.roll?.({ count: 1, sides: 20, modifier, includeModifier: true, label: term,
+        bonusDie: globalScope.TabletopMode?.getBlessing?.(), ...roll })) roll.aim?.use();
     });
     return button;
   }
@@ -938,14 +939,21 @@
     const cast = globalScope.TabletopMode.getConcentrationCast?.();
     const roll = cast?.extended ? await chooseAdvantage("延效法術", "維持這次專注的豁免有優勢。",
       () => globalScope.TabletopMode.getConcentrationCast() === cast)(trigger) : {};
-    return roll && globalScope.DiceRoller?.roll?.({
+    if (!roll) return null;
+    // 受傷後的豁免有難度，連同結果一起告訴玩家。平常自行加擲時只列總值。
+    const [dc] = globalScope.TabletopMode.getConcentrationSaves();
+    const result = globalScope.DiceRoller?.roll?.({
       count: 1,
       sides: 20,
       modifier,
       includeModifier: true,
       label: `${spellName}專注體質豁免`,
+      bonusDie: globalScope.TabletopMode.getBlessing(),
+      ...(dc === undefined ? {} : { describeTotal: total => globalScope.TabletopMode.describeConcentrationSave(total, dc) }),
       ...roll
     });
+    if (result) globalScope.TabletopMode.settleConcentrationSave(result.total);
+    return result;
   }
 
   // 專注紀錄指向的法術（自創法術也在法術目錄裡）。
@@ -1183,6 +1191,66 @@
     return row;
   }
 
+  // 換專注會讓前一個法術結束。內建、自創、卷軸與儲存的法術共用同一句提示。
+  function createConcentrationWarning() {
+    const element = createElement("p", "tabletop-cast-warning");
+    element.setAttribute("aria-live", "polite");
+    element.hidden = true;
+    return { element, update(name) {
+      element.textContent = name ? `施放後，${name}會結束。你同時只能專注 1 個法術。` : "";
+      element.hidden = !name;
+    } };
+  }
+
+  // 沒有換掉其他專注時的說明。
+  const concentrationText = (spellId, currentId) => currentId !== spellId ? "施放後開始專注"
+    : hasTargetMark(spellId) ? `已在專注這個法術。原目標倒下後，按專注卡的「${TARGET_MARKS[spellId].transfer}」就能換目標，不用重新施放。`
+      : "重新施放，時間重新計算";
+
+  // 施法前正在專注的法術。名稱先記下，換掉後狀態紀錄可能已經移除。
+  function readConcentration() {
+    const id = globalScope.TabletopMode?.getConcentrationSpellId?.() || "";
+    return id ? Object.freeze({ id, name: getConcentrationName(id) }) : null;
+  }
+
+  // 專注換到這次的法術後，施法結果點名前一個已結束的法術。
+  function endedConcentrationNote(previous) {
+    const currentId = globalScope.TabletopMode?.getConcentrationSpellId?.() || "";
+    return previous && currentId && currentId !== previous.id
+      ? `${previous.name}已結束。${globalScope.TabletopMode.getStopNote(previous.id)}` : "";
+  }
+
+  // 「已施放療傷術。消耗 1 個 1 環法術位（4 → 3）。」從消耗看不出實際環階時另外註明。
+  function describeCast(entry, castResult) {
+    const { spell } = entry;
+    const { method, effectiveLevel, metamagic } = castResult;
+    const raised = effectiveLevel > spell.level && (!["slot", "pact-slot"].includes(method) || metamagic?.levelBonus > 0);
+    const points = metamagic?.cost ? `，另消耗 ${metamagic.cost} 點術法點` : "";
+    const cost = method === "free" ? globalScope.TabletopMode.formatFreeSpellCastCost(entry, { spent: true }) + points
+      : castResult.resourceLabel === "不消耗資源" ? "" : castResult.resourceLabel;
+    return `已施放${spell.nameZh}${raised ? `（${formatCastLevel(effectiveLevel)}）` : ""}。${cost ? cost.replace(/。$/u, "") + "。" : ""}`;
+  }
+
+  // 施法視窗的摘要：消耗與會影響這次結果的列直接列出，來源等收在「施法細節」，不重複上方已有的資訊。
+  // 更新內容時保留展開狀態。內建、自創、卷軸與物品施法共用。
+  function createCastSummary() {
+    const element = createElement("div", "tabletop-cast-overview");
+    const main = createElement("dl", "tabletop-cast-summary");
+    main.dataset.castSummary = "true";
+    const details = createElement("details", "tabletop-cast-details");
+    const more = createElement("dl", "tabletop-cast-details__list");
+    details.append(createElement("summary", "", "施法細節"), more);
+    element.append(main, details);
+    return { element, main, update(rows, detailRows) {
+      main.replaceChildren(...rows);
+      main.hidden = !rows.length;
+      more.replaceChildren(...detailRows);
+      details.hidden = !detailRows.length;
+    } };
+  }
+
+  const slotCostText = slot => slot ? `1 個 ${slot.level} 環法術位（${slot.available} → ${slot.available - 1}）` : "沒有可用法術位";
+
   function getCastingWeapon(hand, attackMode, options, radiant = false) {
     if (!Number.isInteger(options.modifier)) return null;
     return globalScope.TabletopActions?.getResolutionAttack?.({
@@ -1196,14 +1264,13 @@
   function getSpellHealingTarget(outcomes, lifeDomain = false) {
     // 生命領域以同一次選擇決定自己是否受療，以及神佑醫者是否觸發。
     // 需要玩家分配總量的法術只詢問有無治療他人，不能把整池套用在自己身上。
-    const healing = lifeDomain && outcomes.find(hasLifeHealingChoice);
+    const healing = outcomes.find(row => hasLifeHealingChoice(row) && (lifeDomain || row.target === "choice"));
     const control = globalScope.TabletopResolution.createHealingTargetControl(
       outcomes.map(effect => ({ effect: effect === healing ? { ...effect, target: "choice" } : effect }))
     );
     if (healing) {
-      const select = control.element.querySelector("select");
-      if (healing.modifierTags.includes("multiple-healing-targets")) select.add(new Option("自己和他人", "both"));
-      if (outcomes.some(row => row.autoOnCast && row.kind === "damage")) select.add(new Option("本次不治療", "none"));
+      if (healing.modifierTags.includes("multiple-healing-targets")) control.add("both", "自己和他人");
+      if (outcomes.some(row => row.autoOnCast && row.kind === "damage")) control.add("none", "不治療");
     }
     return control;
   }
@@ -1211,7 +1278,7 @@
   // 恢復所有 HP 的法術沒有治療骰。能多指定一個生物時，自己和他人可以同時受治療。
   function getFullHealingTarget(canTargetTwo) {
     const control = globalScope.TabletopResolution.createHealingTargetControl([{ effect: { kind: "healing", target: "choice" } }]);
-    if (canTargetTwo) control.element.querySelector("select").add(new Option("自己和他人", "both"));
+    if (canTargetTwo) control.add("both", "自己和他人");
     return control;
   }
 
@@ -1220,6 +1287,8 @@
     || globalScope.SpellCatalog.hasCastOutcomeTag(spellId, "can-restore-other-creature-hit-points");
   const dividedHealingNote = bonus => `分配後，每個受治療的生物另加 ${bonus.value} 點 HP`;
 
+  const NO_CAST_METHOD = "沒有可用的法術位，也沒有其他施法方式。";
+
   function unavailableCastMessage(entry, options) {
     if (options?.grantShortage) {
       const { label, cost, remaining, unit } = options.grantShortage;
@@ -1227,7 +1296,7 @@
     }
     if (entry.resourceKey && ["class", "subclass"].includes(entry.spellSource)) return "目前無法使用這項能力。請重新選擇施法來源。";
     if (entry.resourceKey) return globalScope.UserContent.spellResourceUnavailableMessage(entry.resourceKey);
-    return "目前沒有可用的免費次數、隨意施法、儀式或合法法術位。";
+    return NO_CAST_METHOD;
   }
 
   // 法術的生命骰可以跨職業合擲，與短休逐顆加體質、回滿即停止不同。
@@ -1447,8 +1516,19 @@
     const lifeDomain = hasSubclassFeature(classIdIfPresent("cleric"), "cleric-disciple-of-life", getClassLevel("cleric"), "cleric", 3);
     const creation = globalScope.TabletopBard?.getCreationNote(entry.spellId);
     const creationNote = creation && createElement("p", "tabletop-cast-form__hint", "創世之言：" + creation.choose);
-    const healingTarget = customItemSpell?.resolution?.length ? globalScope.TabletopResolution.createHealingTargetControl(customItemSpell.resolution)
+    const divided = globalScope.SpellCatalog.hasCastOutcomeTag(entry.spellId, "divided-healing") ? metadata.outcomes[0].fixed : 0;
+    const healingTarget = divided ? globalScope.TabletopCleric.createDividedHealingControl(divided,
+      () => getLifeDiscipleModifier({ method: methodId, effectiveLevel: getEffectiveLevel() })?.value || 0,
+      () => blessedHealerEligible && getBlessedHealerRecovery({ method: methodId, effectiveLevel: getEffectiveLevel() }, true)?.amount || 0,
+      () => { clearError(); updateSummary(); })
+      : customItemSpell?.resolution?.length ? globalScope.TabletopResolution.createHealingTargetControl(customItemSpell.resolution)
       : metadata.fullHealing ? getFullHealingTarget(Boolean(creation)) : getSpellHealingTarget(metadata.outcomes, lifeDomain);
+    const cleric = globalScope.TabletopCleric;
+    const restoration = cleric?.createRestorationControl(metadata.endConditions, () => { clearError(); updateSummary(); });
+    const blessing = cleric?.createBlessingControl(entry.spellId, () => { clearError(); updateSummary(); });
+    // 專注希望信標時才詢問。這次施法若會取代專注，信標隨之結束。
+    const beacon = cleric?.createBeaconControl(!requiresConcentration(entry) && !hasSupremeHealing()
+      && (customItemSpell?.resolution ? customItemSpell.resolution.some(({ effect }) => effect?.kind === "healing" && effect.formula) : hasHealingDice(metadata)));
     const usesWeapon = metadata.outcomes.some(outcome => outcome.attack === "weapon-spellcasting");
     const getWeaponNumbers = () => getResolutionCastNumbers(entry, { scroll, numbers: item?.numbers });
     const getAvailableWeapons = () => ["main", "off"].map(hand => ({
@@ -1492,7 +1572,7 @@
       ? null
       : scroll
         ? Object.freeze({
-          methods: Object.freeze([Object.freeze({ id: "scroll", label: `法術卷軸（${scrollNumbers}）`, effectiveLevel: entry.spell.level, resourceId: "", resourceLabel: `法術卷軸，${scrollNumbers}` })]),
+          methods: Object.freeze([Object.freeze({ id: "scroll", label: "法術卷軸", effectiveLevel: entry.spell.level, resourceId: "", resourceLabel: `用掉 1 張卷軸（${scrollNumbers}）` })]),
           slots: Object.freeze([]),
           defaultMethod: "scroll",
           defaultSlotLevel: 0
@@ -1501,6 +1581,10 @@
     let methodId = cantrip ? "cantrip" : castOptions?.defaultMethod || "";
     let slotLevel = castOptions?.defaultSlotLevel || entry.spell.level;
     let errorMessage = "";
+    let previousConcentration = null;
+    let dialogControls = null;
+    // 沒有施法方式時不能按「施法」，原因寫在視窗上方。
+    const unavailable = () => !cantrip && !castOptions?.methods.length;
     // 職業能力對這個法術的調整與施法來源無關，卷軸和物品也適用。
     const spellFeature = getSpellFeature(entry.spellId);
     const concentrationFree = requiresConcentration(entry) ? spellFeature?.concentrationFree : null;
@@ -1517,10 +1601,13 @@
     const content = createElement("div", "tabletop-cast-form");
     const clearError = () => {
       errorMessage = "";
-      const error = content.querySelector(".tabletop-cast-form__error");
+      // 沒有可用施法方式的說明要留著，只清掉送出後的錯誤。
+      const error = content.querySelector('.tabletop-cast-form__error[role="status"]');
       if (error) error.textContent = "";
     };
 
+    const castSummary = createCastSummary();
+    const concentrationWarning = createConcentrationWarning();
     const getMethod = () => castOptions?.methods.find(method => method.id === methodId) || null;
     const getSlot = () => castOptions?.slots.find(slot => slot.level === Number(slotLevel)) || null;
     const getEffectiveLevel = () => {
@@ -1543,9 +1630,11 @@
       const choice = choices.read(getEffectiveLevel());
       const cast = Object.freeze({
         ...result,
+        previousConcentration,
         ...(canHaveAdvantage() && attackAdvantage ? { attackAdvantage: true } : {}),
         ...(skipConcentration ? { noConcentration: true, freeState: Object.freeze({ id: concentrationFree.stateId, choices: Object.freeze({
           "cast-level": "level-" + result.effectiveLevel,
+          ...(cleric?.isOnSelf(result.spellTarget) ? { "effect-target": "self" } : {}),
           ...(choice.damageType || damageType ? { "damage-type": choice.damageType || damageType } : {}),
           ...(enhancement?.keys.includes("extended") ? { duration: "extended" } : {})
         }) }) } : {})
@@ -1556,9 +1645,11 @@
     }
 
     const render = () => {
-      content.replaceChildren();
+      content.replaceChildren(concentrationWarning.element);
+      dialogControls?.setConfirmDisabled(unavailable());
+      // 只有一種施法方式時不必選，消耗與環階已經寫清楚。
       if (!cantrip) {
-        if (!castOptions?.methods.length) {
+        if (unavailable()) {
           content.appendChild(createElement(
             "p",
             "tabletop-cast-form__error",
@@ -1585,8 +1676,6 @@
             methods.appendChild(label);
           });
           content.appendChild(methods);
-        } else {
-          content.appendChild(createElement("p", "tabletop-cast-form__single", `施法方式：${castOptions.methods[0].label}`));
         }
       }
 
@@ -1623,7 +1712,7 @@
         castOptions.slots.forEach(slot => {
           const option = document.createElement("option");
           option.value = String(slot.level);
-          option.textContent = `${slot.level} 環（剩餘 ${slot.available}）${slot.noExtraEffect ? "－無額外升環效果" : ""}`;
+          option.textContent = `${slot.level} 環（剩餘 ${slot.available}${slot.noExtraEffect ? "，效果不變" : ""}）`;
           option.selected = slot.level === Number(slotLevel);
           select.appendChild(option);
         });
@@ -1720,6 +1809,9 @@
       if (metamagic) content.append(metamagic.element);
       if (overchannel) content.append(overchannel.element);
       if (healingTarget) content.appendChild(healingTarget.element);
+      if (restoration) content.appendChild(restoration.element);
+      if (blessing) content.appendChild(blessing.element);
+      if (beacon) content.appendChild(beacon.element);
       if (healingTarget && creationNote) content.append(creationNote);
       if (blessedHealerEligible && !healingTarget) {
         const targetField = createElement("fieldset", "tabletop-cast-form__methods");
@@ -1747,56 +1839,31 @@
       }
 
       if (persistentEffect && !persistentEffect.selfOnly) {
-        const targets = createElement("fieldset", "tabletop-cast-form__methods");
-        targets.appendChild(createElement("legend", "", `${persistentEffect.name}目標`));
-        [{ value: true, label: `自己（套用跑團模式${persistentEffect.stat}）` }, { value: false, label: "其他生物（不包含自己）" }].forEach(option => {
-          const label = createElement("label", "tabletop-cast-form__choice");
-          const input = document.createElement("input");
-          input.type = "radio";
-          input.name = "tabletop-cast-effect-target";
-          input.checked = effectSelf === option.value;
-          input.addEventListener("change", () => {
-            effectSelf = option.value;
-            clearError();
-            updateSummary();
-          });
-          label.append(input, document.createTextNode(option.label));
-          targets.appendChild(label);
+        const target = globalScope.TabletopResolution.createTargetPicker("這次對誰施放？",
+          [["self", "自己"], ["other", "他人"]], effectSelf ? "self" : "other");
+        target.element.addEventListener("change", () => {
+          effectSelf = target.value === "self";
+          clearError();
+          updateSummary();
         });
-        content.appendChild(targets);
+        content.append(target.element);
       }
 
       if (polymorph) {
-        const targets = createElement("fieldset", "tabletop-cast-form__methods");
-        targets.appendChild(createElement("legend", "", "變形對象"));
-        const options = [["self", "自己"]];
-        if (!fixedPolymorphForm) options.push(["other", "其他生物"]);
         const blocked = globalScope.TabletopPolymorph?.getBlocker?.();
-        for (const [value, text] of options) {
-          const label = createElement("label", "tabletop-cast-form__choice");
-          const input = document.createElement("input");
-          input.type = "radio";
-          input.name = "tabletop-cast-polymorph-target";
-          input.value = value;
-          input.checked = polymorphTarget === value;
-          input.disabled = value === "self" && Boolean(blocked);
-          input.addEventListener("change", () => {
-            polymorphTarget = input.value;
-            clearError();
-            updateSummary();
-          });
-          label.append(input, document.createTextNode(text));
-          targets.appendChild(label);
-        }
-        if (blocked) targets.append(createElement("small", "", blocked));
-        content.append(targets);
+        const target = globalScope.TabletopResolution.createTargetPicker("這次對誰施放？",
+          [["self", "自己", Boolean(blocked)], ...(fixedPolymorphForm ? [] : [["other", "他人"]])], polymorphTarget);
+        target.element.addEventListener("change", () => {
+          polymorphTarget = target.value;
+          clearError();
+          updateSummary();
+        });
+        if (blocked) target.element.append(createElement("small", "", blocked));
+        content.append(target.element);
       }
 
       if (hitDice) content.append(hitDice.element);
-      const summary = document.createElement("dl");
-      summary.className = "tabletop-cast-summary";
-      summary.dataset.castSummary = "true";
-      content.appendChild(summary);
+      content.appendChild(castSummary.element);
       const error = createElement("p", "tabletop-cast-form__error", errorMessage);
       error.setAttribute("role", "status");
       error.setAttribute("aria-live", "polite");
@@ -1805,11 +1872,11 @@
     };
 
     // 錯誤放在選單正下方，窄螢幕不必捲到視窗底部才看得到。
-    const showTargetError = message => {
+    const showTargetError = (message, control = healingTarget) => {
       errorMessage = message;
       render();
-      healingTarget.element.after(content.querySelector(".tabletop-cast-form__error"));
-      healingTarget.element.querySelector("select").focus();
+      control.element.after(content.querySelector(".tabletop-cast-form__error"));
+      control.focus();
       return false;
     };
 
@@ -1825,8 +1892,7 @@
 
     const updateSummary = () => {
       hitDice?.update();
-      const summary = content.querySelector("[data-cast-summary]");
-      if (!summary) return;
+      if (!castSummary.element.isConnected && !content.contains(castSummary.element)) return;
       const method = getMethod();
       const slot = getSlot();
       metamagic?.update(getMetamagicContext(entry, { methodId, metadata, damageType, effectiveLevel: getEffectiveLevel(),
@@ -1837,35 +1903,35 @@
       const effectiveLevel = getEffectiveLevel() + (enhancement?.levelBonus || 0);
       const sculptNote = globalScope.TabletopWizard?.getSculptNote(entry.spellId, effectiveLevel);
       const selection = choices.read(effectiveLevel);
+      blessing?.update(effectiveLevel);
       const currentId = globalScope.TabletopMode?.getConcentrationSpellId?.() || "";
       let resource = "不消耗資源";
       const classGrantUse = methodId === "free" && globalScope.SpellManagement?.isUserClassGrant(entry);
       if (classGrantUse) resource = globalScope.TabletopMode.formatFreeSpellCastCost(entry);
       else if (methodId === "free" && method?.resourceId === "druid-natural-recovery-used") {
         resource = "自然恢復：所有結社法術共用 1 次，長休後恢復。";
-      } else if (methodId === "free") resource = method?.resourceLabel || "免費施法次數";
-      else if (methodId === "slot") resource = slot ? `${slot.level} 環法術位（剩餘 ${slot.available}）` : "沒有可用法術位";
-      else if (methodId === "pact-slot") resource = method?.resourceLabel || "契約法術位";
-      else if (methodId === "ritual") resource = `不消耗法術位；${metadata.ritualExtraTime}`;
+      } else if (methodId === "free") resource = method?.costText || method?.resourceLabel || "免費施法次數";
+      else if (methodId === "slot") resource = slotCostText(slot);
+      else if (methodId === "pact-slot") resource = method?.costText || "契約法術位";
+      else if (methodId === "ritual") resource = `不消耗法術位（儀式施法，${metadata.ritualExtraTime}）`;
+      else if (methodId === "at-will") resource = method.resourceLabel;
       else if (methodId === "scroll") resource = "1 張卷軸（施法後消失）";
-      else if (method?.stateId || methodId === "grant-resource" || methodId.startsWith("feature-")) resource = method?.resourceLabel || "能力次數";
+      else if (method?.stateId || methodId === "grant-resource" || methodId.startsWith("feature-")) resource = method?.costText || method?.resourceLabel || "能力次數";
       else if (methodId === "item") resource = item.pool
-        ? `${itemCost} 次${item.pool.label}${item.alsoPool ? `與 1 次${item.alsoPool.label}` : ""}（剩餘 ${item.pool.left}/${item.pool.max}）`
+        ? itemCost ? `${itemCost} 次${item.pool.label}（${item.pool.left} → ${item.pool.left - itemCost}）${item.alsoPool ? `，另消耗 1 次${item.alsoPool.label}` : ""}` : "不消耗次數"
         : "不消耗次數";
       if (charge?.waived) resource = "物盡其用免耗充能" + (item.alsoPool ? `，仍消耗 1 次${item.alsoPool.label}` : "");
       if (enhancement?.cost) resource += `，另消耗 ${enhancement.cost} 點術法點`;
       if (enhancement?.freeName) resource += `，${enhancement.freeName}由奧術昇華免除消耗`;
       const duration = requiresConcentration(entry) && !skipConcentration && concentrationDuration(metadata, effectiveLevel);
-      const upcast = duration ? "專注" + duration
-        : effectiveLevel > entry.spell.level
-        ? metadata.hasUpcastEffect ? "有升環效果" : "無額外升環效果"
-        : "基礎環位";
+      // 用法術位升環卻沒有額外效果時，選單已經註明。
+      const upcast = effectiveLevel <= entry.spell.level ? "" : metadata.hasUpcastEffect ? "效果會增強" : methodId === "slot" ? "" : "效果不變";
       const grant = (methodId === "grant-resource" || methodId === "free") && resourceSpellGrant(entry);
+      const replaced = unavailable() ? "" : (method?.stateId ? method.replacesConcentration
+        : currentId && currentId !== entry.spellId && !skipConcentration && requiresConcentration(entry)) ? getConcentrationName(currentId) : "";
+      concentrationWarning.update(replaced);
       const concentration = method?.concentration || (skipConcentration ? `不需專注（${spellFeature.label}）` : requiresConcentration(entry)
-        ? currentId && currentId !== entry.spellId
-          ? `會取代目前專注：${getConcentrationName(currentId)}`
-          : hasTargetMark(currentId) ? `重新施放。原目標 HP 降至 0 時，可改用專注卡的「${TARGET_MARKS[currentId].transfer}」，無須重施。`
-            : currentId === entry.spellId ? "繼續專注於同一法術" : "施法成功後開始專注"
+        ? concentrationText(entry.spellId, currentId)
         : entry.itemSpell?.action.concentration === false ? "不需專注（物品）" : "不需專注");
       const target = healingTarget?.read();
       const disciple = canRestoreOtherCreatureHitPoints && !metadata.fullHealing && target !== "none" && getLifeDiscipleModifier({ method: methodId, effectiveLevel });
@@ -1885,12 +1951,17 @@
       const hitDamage = metadata.outcomes.some(o => o.onHit) ? getResolvedSpellOutcomes(castingEntry, {
         ...selection, method: methodId, effectiveLevel, damageType, transmute: enhancement?.transmute
       }, getResolutionCastNumbers(castingEntry, { scroll, numbers: item?.numbers })).filter(o => o.onHit) : [];
-      summary.replaceChildren(
-        createSummaryRow("法術", entry.spell.nameZh),
-        ...(classGrantUse ? [] : [createSummaryRow("來源", castingEntry.sourceLabel || entry.source)]),
-        createSummaryRow("方式", cantrip ? "戲法" : method?.label || "無可用方式"),
-        createSummaryRow("有效環位", formatCastLevel(effectiveLevel)),
-        createSummaryRow("消耗", resource),
+      // 環階和所用法術位不同時，玩家要先看到實際環階。
+      const levelRow = createSummaryRow("施放環階", formatCastLevel(effectiveLevel));
+      const levelChanged = methodId !== "slot" ? effectiveLevel > entry.spell.level : Boolean(enhancement?.levelBonus);
+      const concentrationRow = createSummaryRow("專注", concentration);
+      // 平常要專注的法術這次免專注，也要讓玩家看到。
+      const concentrationMatters = requiresConcentration(entry) || Boolean(method?.concentration) || Boolean(globalScope.SpellCatalog.isConcentration(entry.spellId));
+      const rows = [
+        ...(unavailable() ? [] : [createSummaryRow("消耗", resource)]),
+        ...(method?.stateId && castOptions.methods.length === 1 ? [createSummaryRow("方式", method.label)] : []),
+        ...(levelChanged ? [levelRow] : []),
+        ...(duration ? [createSummaryRow("持續時間", "專注" + duration)] : []),
         ...(grant?.noComponents ? [createSummaryRow("成分", "無須法術成分")]
           : spellFeature?.materialFree ? [createSummaryRow("成分", `無須材料成分（${spellFeature.label}）`)] : []),
         ...(enhancement ? enhancement.notes.map(({ name, note }) => createSummaryRow(name, note)) : []),
@@ -1899,7 +1970,6 @@
           ? globalScope.TabletopMode.getCastSlotHintEntries(effectiveLevel, entry.spellId).map(hint => createSummaryRow(hint.label, hint.detail))
           : []),
         ...(method?.note ? [createSummaryRow("特性效果", method.note)] : []),
-        createSummaryRow("升環", entry.spell.level === 0 ? "依角色總等級成長" : upcast),
         ...hitDamage.map(row => createSummaryRow("額外傷害", `${row.expression} ${row.damageTypeLabel}`)),
         ...(hitDamage.length ? getClassSpellNotes(entry.spellId).map(({ name, detail }) => createSummaryRow(name, detail)) : []),
         ...(selectableTypes.length > 1 ? [createSummaryRow(
@@ -1908,21 +1978,23 @@
         )] : []),
         ...(disciple ? [createSummaryRow("生命門徒", globalScope.SpellCatalog.hasCastOutcomeTag(entry.spellId, "divided-healing")
           ? dividedHealingNote(disciple)
-          : `施法當回合每個受治療的生物多恢復 ${disciple.value} 點 HP（已計入）`)] : []),
+          : `每個受治療的生物多恢復 ${disciple.value} 點 HP（已計入）`)] : []),
+        ...(blessing ? [createSummaryRow("效果", blessing.describe(effectiveLevel))] : []),
+        ...(metadata.endConditions && !metadata.endConditions.choose ? [createSummaryRow("解除狀態",
+          globalScope.TabletopMode.getConditionNames(metadata.endConditions.conditions).join("、"))] : []),
         ...(maximizeHealing ? [createSummaryRow("至高治療", "每顆治療骰取最大點數")] : []),
         ...(blessedHealerEligible ? [createSummaryRow(
           "神佑醫者",
           blessedHealer
-            ? `施法後回復 ${blessedHealer.amount} 點 HP`
+            ? `施法後你恢復 ${blessedHealer.amount} 點 HP`
             : !["slot", "pact-slot"].includes(methodId)
-              ? "不套用（本次不是使用法術位施法）"
+              ? "不套用（要用法術位施放）"
               : healingTarget && !target ? "待選擇治療對象"
-              : "不套用（本次沒有其他生物恢復生命值）"
+              : "不套用（這次沒有治療他人）"
         )] : []),
-        ...(item?.numbersText ? [createSummaryRow("豁免 DC／攻擊", item.numbersText)] : []),
-        ...(castingText ? [createSummaryRow("施法屬性", castingText)] : []),
+        ...(item?.numbersText || scroll ? [createSummaryRow("豁免 DC／攻擊", item?.numbersText || scrollNumbers)] : []),
         ...(scroll?.ability === "int" ? [createSummaryRow(scroll.feature || "物盡其用", scrollAbilityText(scroll))] : []),
-        createSummaryRow("專注", concentration),
+        ...(concentrationMatters && !unavailable() && !(replaced && !method?.concentration) ? [concentrationRow] : []),
         ...(grant?.durationMinutes ? [createSummaryRow("持續時間", `${grant.durationMinutes} 分鐘`)] : []),
         ...(skipConcentration ? [createSummaryRow("持續時間", `${getFreeMinutes(enhancement)} 分鐘`)] : []),
         ...(polymorph && polymorphTarget === "self" ? [createSummaryRow("變形術", "選定野獸後才會完成施法。")] : []),
@@ -1930,11 +2002,19 @@
         ...(persistentEffect ? [createSummaryRow("持續效果", effectSelf
           ? persistentEffect.summary
           : "套用於其他生物；自身數值不變。")] : [])
-      );
+      ];
+      castSummary.update(rows, [
+        createSummaryRow("來源", (castingEntry.sourceLabel || entry.source || "").replace(/^來源：/u, "")),
+        // 用法術位施放時，環階已寫在上方。
+        ...(levelChanged || unavailable() || ["slot", "pact-slot"].includes(methodId) ? [] : [levelRow]),
+        ...(upcast ? [createSummaryRow("升環", entry.spell.level === 0 ? "依角色總等級成長" : upcast)] : []),
+        ...(castingText ? [createSummaryRow("施法屬性", castingText)] : []),
+        ...(concentrationMatters ? [] : [concentrationRow])
+      ]);
       if (customItemSpell) {
         content.querySelector(".tabletop-custom-spell-description")?.remove();
         const preview = globalScope.TabletopCustomSpells.castDescription(customItemSpell, entry, { effectiveLevel, numbers: item?.numbers });
-        if (preview) summary.after(preview);
+        if (preview) castSummary.element.after(preview);
       } else {
         const buttons = globalScope.createSpellSummonButtons?.(entry.spellId, effectiveLevel, {
           numbers: getResolutionCastNumbers(castingEntry, { scroll, numbers: item?.numbers }), damageType, ...selection
@@ -1942,7 +2022,7 @@
         if (buttons?.length) {
           const row = createSummaryRow("召喚物", "");
           row.querySelector("dd").append(...buttons);
-          summary.append(row);
+          castSummary.main.append(row);
         }
       }
     };
@@ -1952,10 +2032,11 @@
     render();
     const configuration = await showDialog({
       title: `施放${entry.spell.nameZh}`,
-      content,
+      renderContent(body, controls) { dialogControls = controls; body.append(content); },
       cancelLabel: "取消",
       confirmLabel: "施法",
-      initialFocus: concentrationFree || hitDice || choices.fields.length || (item?.choices.length || 0) > 1 || Boolean(persistentEffect) || polymorph || usesWeapon || Boolean(healingTarget) || selectableTypes.length > 1
+      confirmDisabled: unavailable(),
+      initialFocus: unavailable() ? "cancel" : concentrationFree || hitDice || choices.fields.length || (item?.choices.length || 0) > 1 || Boolean(persistentEffect) || polymorph || usesWeapon || Boolean(healingTarget || restoration || blessing) || selectableTypes.length > 1
         || (blessedHealerEligible && castOptions?.methods.some(method => ["slot", "pact-slot"].includes(method.id)))
         || (!cantrip && ((castOptions?.methods.length || 0) > 1 || (castOptions?.slots.length || 0) > 1))
         ? "content"
@@ -1963,6 +2044,7 @@
       dismissOnBackdrop: false,
       trigger,
       resolveConfirm() {
+        previousConcentration = readConcentration();
         if (choices.weaponChanged()) {
           errorMessage = "受術武器已變更，請重新選擇或取消後再施法。";
           render();
@@ -1970,13 +2052,20 @@
         }
         const chosenTarget = healingTarget?.read();
         if (healingTarget && !chosenTarget) return showTargetError("請先選這次治療的對象。");
+        const amountError = healingTarget?.getError?.();
+        if (amountError) return showTargetError(amountError);
+        const restorationError = restoration?.getError();
+        if (restorationError) return showTargetError(restorationError, restoration);
+        const blessingError = blessing?.getError();
+        if (blessingError) return showTargetError(blessingError, blessing);
         const targetChoice = chosenTarget ? { healingTarget: chosenTarget === "both" ? "self" : chosenTarget,
-          ...(metadata.fullHealing ? { healsOther: healsAnother(chosenTarget) } : {}) } : {};
-        if (metadata.fullHealing && targetChoice.healingTarget === "self") {
+          healsOther: healsAnother(chosenTarget) } : {};
+        if ((metadata.fullHealing || divided) && targetChoice.healingTarget === "self") {
           const { currentHp, maximumHp } = globalScope.TabletopMode.getLifeStatus();
           if (currentHp === null || !(maximumHp > 0)) return showTargetError("請先填寫目前與最大 HP，才能治療自己。未消耗資源。");
         }
-        Object.assign(targetChoice, choices.read(getEffectiveLevel()));
+        Object.assign(targetChoice, choices.read(getEffectiveLevel()), restoration ? { restoration: restoration.read() } : {}, blessing ? { spellTarget: blessing.read() } : {},
+          beacon?.read() ? { beaconOfHope: true } : {}, divided ? { ownHealing: healingTarget.readOwn() } : {});
         if (hitDice) {
           const plan = hitDice.prepare();
           if (plan.error) {
@@ -2217,6 +2306,10 @@
     return { ability: primaryAbility, modifier: primaryModifier, saveDc: parseModifier(primary.saveDc), attackBonus: parseModifier(primary.attack) };
   }
 
+  const hasHealingDice = metadata => Boolean(metadata?.outcomes.some(row => row.kind === "healing" && row.autoOnCast && row.formula
+    && row.modifierTags?.includes("restores-hit-points")));
+  const maximizedHealingLabel = castResult => !castResult.storedSpell && hasSupremeHealing() ? "至高治療"
+    : castResult.beaconOfHope ? globalScope.TabletopCleric.getBeaconName() : "";
   // 生命領域 17 級「至高治療」：用法術恢復生命值時，治療骰取最大點數。
   const hasSupremeHealing = () => hasSubclassFeature(classIdIfPresent("cleric"), "cleric-supreme-healing", getClassLevel("cleric"), "cleric", 17);
 
@@ -2227,13 +2320,12 @@
   function getResolvedSpellOutcomes(entry, castResult, numbers) {
     const stored = castResult.storedSpell === true;
     const halfOnAvoid = halvesAvoidedDamage(entry, castResult);
-    const supremeHealing = !stored && hasSupremeHealing();
     return globalScope.SpellCatalog.resolveCastOutcomes(entry.spellId, {
       hitDiceFormula: castResult.hitDiceFormula,
       effectiveLevel: castResult.effectiveLevel,
       characterLevel: stored ? numbers.characterLevel : getCharacterLevel(),
       maximizeDice: Boolean(castResult.fiendishVigor),
-      maximizeHealingDice: supremeHealing,
+      maximizeHealingDice: Boolean(maximizedHealingLabel(castResult)),
       damageType: castResult.damageType,
       transmute: castResult.transmute,
       targetHealth: castResult.targetHealth,
@@ -2278,7 +2370,7 @@
       && getLifeDiscipleModifier(castResult);
     const detail = [
       castResult.fiendishVigor ? "邪魔活力：2d4 視為 8" : "",
-      outcome.maximizedHealing ? "至高治療：治療骰取最大值" : "",
+      outcome.maximizedHealing ? maximizedHealingLabel(castResult) + "：治療骰取最大值" : "",
       dividedBonus ? `生命門徒：${dividedHealingNote(dividedBonus)}` : "",
       outcome.halfOnMiss && typeof castResult.missed !== "boolean" ? "未命中時傷害減半" : "",
       outcome.kind === "damage" && halvesAvoidedDamage(entry, castResult)
@@ -2315,10 +2407,12 @@
       if (outcome.attack !== "spell") return [result];
       const { attackBonus } = numbers;
       if (!Number.isInteger(attackBonus)) throw new Error("Missing spell attack bonus");
+      const blessing = globalScope.TabletopMode?.getBlessing?.();
       return [Object.freeze({
-        expression: `1d20${attackBonus < 0 ? "" : "+"}${attackBonus}`,
+        expression: `1d20${attackBonus < 0 ? "" : "+"}${attackBonus}${blessing?.formula || ""}`,
+        ...(blessing ? { bonusDie: blessing } : {}),
         label: `${entry.spell.nameZh}｜${formatCastLevel(castResult.effectiveLevel)}｜攻擊${repeatLabel ? `｜${repeatLabel}` : ""}`,
-        detail: (castResult.attackAdvantage ? "天生術法使攻擊有優勢，擲 2 顆取高。" : "") + "把總值報給 DM，確認有沒有命中。"
+        detail: (castResult.attackAdvantage ? "天生術法使攻擊有優勢，擲 2 顆取高。" : "") + (blessing ? `${blessing.note}。` : "") + "把總值報給 DM，確認有沒有命中。"
           + (outcome.onMiss ? "命中套用完整傷害，未命中減半。" : "命中才套用對應傷害。"),
         check: "attack",
         ...(castResult.attackAdvantage ? { advantage: true } : {})
@@ -2389,19 +2483,32 @@
   }
 
   // 內建與自創法術共用：攻擊優勢、未命中重擲，以及看到傷害後才決定的重擲與追加骰。
-  function getFollowupOptions(spellName, castResult, numbers) {
+  // 牧師戲法造成傷害後可給的臨時 HP 也接在同一處。
+  function getFollowupOptions(entry, castResult, numbers) {
     const metamagic = globalScope.TabletopMetamagic;
     if (!metamagic) return {};
+    const spellName = entry.spell.nameZh;
     return {
       attackAdvantage: Boolean(castResult.attackAdvantage),
       onMiss: metamagic.createMissHandler(spellName, castResult),
-      createFollowup: (entries, details) => metamagic.createRollFollowup(entries, {
-        ...details, spellName, castResult, bonusDieLimit: numbers?.modifier || 0
-      })
+      createFollowup(entries, details) {
+        const damaged = !details.resolved || entries.some(({ row }) => row.kind === "damage");
+        const parts = [
+          metamagic.createRollFollowup(entries, { ...details, spellName, castResult, bonusDieLimit: numbers?.modifier || 0 }),
+          globalScope.TabletopCleric?.createConditionNote(castResult.conditionNote),
+          damaged && !castResult.storedSpell && globalScope.TabletopCleric?.createVitalityFollowup(entry.spell, entry.spellClass),
+          globalScope.TabletopCleric?.createShortRestFollowup(entry.spell, castResult)
+        ].filter(Boolean);
+        if (parts.length < 2) return parts[0] || null;
+        const root = createElement("div", "tabletop-spell-followup");
+        root.append(...parts);
+        return root;
+      }
     };
   }
 
   async function resolveSpellCast(entry, castResult, options, concentration = null) {
+    options = { hpBefore: globalScope.TabletopMode?.getLifeStatus?.().currentHp, ...options };
     if (castResult.hitDiceHealing) return globalScope.TabletopResolution.present([castResult.hitDiceHealing.row], options);
     const numbers = getResolutionCastNumbers(entry, castResult);
     const outcomes = getResolvedSpellOutcomes(entry, castResult, numbers);
@@ -2411,11 +2518,11 @@
       });
       if (!buttons?.length) return null;
       const content = createElement("div", "tabletop-spell-detail");
-      content.append(createElement("p", "", options.summary), ...buttons);
+      content.append(createElement("p", "", options.summary + (options.notes || []).join("")), ...buttons);
       await globalScope.AppDialog.showContent({ title: options.title, content, trigger: options.trigger, confirmLabel: "關閉", allowNested: true });
       return { ok: true };
     }
-    options = { ...options, ...getFollowupOptions(entry.spell.nameZh, castResult, numbers) };
+    options = { ...options, ...getFollowupOptions(entry, castResult, numbers) };
     const steps = buildResolutionSteps(entry, castResult, numbers, outcomes);
     if (!steps.length && !globalScope.DiceRoller?.isEnabled?.() && !concentration && !castResult.overchannel && !outcomes.some(o => o.onHit)) {
       return { ok: false, reason: "disabled" };
@@ -2464,12 +2571,10 @@
     }
     if (recovery?.ok) {
       return recovery.restoredHp > 0
-        ? `神佑醫者使施法者回復 ${recovery.restoredHp} 點 HP`
-        : "神佑醫者未回復 HP（目前已達上限）";
+        ? `神佑醫者：你恢復 ${recovery.restoredHp} 點 HP`
+        : "神佑醫者：你的 HP 已滿";
     }
-    const message = `神佑醫者應回復 ${amount} 點 HP，但目前生命值資料無法自動更新`;
-    globalScope.AppDialog?.notify(`已消耗施法資源；${message}，請手動處理。`, { tone: "warning", duration: 7200 });
-    return message;
+    return `神佑醫者：HP 沒有自動更新，請手動恢復 ${amount} 點`;
   }
 
   async function resolveCustomCast(spell, entry, castResult, trigger, summary) {
@@ -2496,10 +2601,11 @@
     let triggeredRecovery = false;
     const result = await globalScope.TabletopResolution.run(steps, {
       title: `${spell.nameZh}施法結果`, sourceLabel: spell.nameZh, trigger, summary, numbers,
-      ...getFollowupOptions(spell.nameZh, castResult, numbers),
+      hpBefore: globalScope.TabletopMode?.getLifeStatus?.().currentHp,
+      ...getFollowupOptions({ ...entry, spell }, castResult, numbers),
       spellCast: getCustomSpellCastContext(spell, castResult),
       spellOutcomeModifiers: stored ? [] : getSpellOutcomeModifiers({ ...entry, spellId: spell.spellId, spell, customSpell: spell }, castResult),
-      maximizeHealing: !stored && hasSupremeHealing(),
+      maximizeHealing: maximizedHealingLabel(castResult),
       maximizeDamage: Boolean(castResult.overchannel),
       halfOnAvoid: halvesAvoidedDamage({ spell }, castResult),
       healingTarget: castResult.healingTarget,
@@ -2520,12 +2626,14 @@
     const meta = globalScope.SpellCatalog.getCastMetadata(entry.spellId);
     const sourceKey = (result.method === "grant-resource" || result.method === "feature-cleric-divine-intervention")
       && ["class", "subclass"].includes(entry.spellSource) && entry.sourceKey;
-    if (!sourceKey && !result.extended && !meta?.summon && !meta?.weaponBuff && !meta?.outcomes.some(row => row.triggerLabel)) return null;
+    const onSelf = globalScope.TabletopCleric?.isOnSelf(result.spellTarget);
+    if (!sourceKey && !result.extended && !onSelf && !meta?.summon && !meta?.weaponBuff && !meta?.outcomes.some(row => row.triggerLabel)) return null;
     return {
       ...(sourceKey ? { sourceKey } : {}),
       spellId: entry.spellId, spellClass: entry.spellClass, storedSpell: result.storedSpell,
       effectiveLevel: result.effectiveLevel, damageType: result.damageType, summonForm: result.summonForm,
       ...(result.extended ? { extended: true } : {}), ...(result.transmute ? { transmute: result.transmute } : {}),
+      ...(onSelf ? { onSelf: true } : {}),
       weaponHand: result.weaponHand, weaponName: result.weaponName, weaponUid: result.weaponUid,
       numbers: { proficiencyBonus: globalScope.getProficiencyBonus?.(castingEffects()), characterLevel: getCharacterLevel(),
         ...getResolutionCastNumbers(entry, result) }
@@ -2554,22 +2662,30 @@
   }
 
   // 補滿 HP 不經擲骰。自己的部分直接套用，其他生物列出要請對方處理的內容。
+  // HP 的變化由呼叫端統一列出。
   async function settleFullHealing(entry, castResult) {
     const rule = globalScope.SpellCatalog.getCastMetadata(entry.spellId)?.fullHealing;
     if (!rule || !castResult.healingTarget) return [];
     const mode = globalScope.TabletopMode;
     const lines = [];
     if (castResult.healingTarget === "self") {
-      const { ok, currentHp, maximumHp, ended } = await mode.restoreAllHitPoints(rule.endConditions);
-      const prone = mode.getRemovableConditions(["prone"]).length > 0;
-      lines.push(!ok ? "自己：HP 沒有自動更新，請手動補滿。"
-        : `自己：${currentHp < maximumHp ? `HP ${currentHp} → ${maximumHp}` : "HP 原本就是滿的"}${ended.length ? `，解除${ended.join("、")}` : ""}。`
-          + (prone ? "可用反應動作起身。" : ""));
+      const { ok, ended } = await mode.restoreAllHitPoints(rule.endConditions);
+      if (!ok) lines.push("你的 HP 沒有自動更新，請手動補滿。");
+      if (ended?.length) lines.push(`你的${ended.join("、")}已解除。`);
+      if (mode.getRemovableConditions(["prone"]).length) lines.push("你可以用反應動作起身。");
     }
     if (castResult.healsOther) {
       lines.push(`對方：請補滿 HP，解除${mode.getConditionNames(rule.endConditions).join("、")}。倒地時可用反應動作起身。`);
     }
     return lines;
+  }
+
+  function showSettled(lines, entry, summary, trigger) {
+    const content = createElement("div", "tabletop-result-summary");
+    const list = document.createElement("ul");
+    list.append(...lines.map(line => createElement("li", "", line)));
+    content.append(list, createElement("p", "", summary));
+    return globalScope.AppDialog.showContent({ title: `${entry.spell.nameZh}施法結果`, content, confirmLabel: "完成", trigger });
   }
 
   async function completeCast(entry, castResult, trigger = null) {
@@ -2579,6 +2695,8 @@
 
   async function settleCast(entry, castResult, trigger) {
     entry = getFeatureCastEntry(entry, castResult);
+    const { previousConcentration = readConcentration() } = castResult;
+    const hpBefore = globalScope.TabletopMode?.getLifeStatus?.().currentHp;
     if (!castResult.grantedStateId) globalScope.TabletopMode?.endRecastSpellStates?.(entry.spellId);
     if (castResult.hitDiceHealing) spendSpellHitDice(castResult.hitDiceHealing);
     if (castResult.polymorphForm) {
@@ -2593,11 +2711,12 @@
     const currentId = globalScope.TabletopMode?.getConcentrationSpellId?.() || "";
     if (!castResult.polymorphForm && requiresConcentration(entry, castResult)) {
       const message = currentId && currentId !== entry.spellId
-        ? `已將專注替換為${entry.spell.nameZh}。`
+        ? `${getConcentrationName(currentId)}已結束，改為專注${entry.spell.nameZh}。`
         : `開始專注於${entry.spell.nameZh}。`;
       globalScope.TabletopMode?.setConcentrationSpellId(entry.spellId, message, { cast: concentrationCast(entry, castResult) });
     }
 
+    const endedNote = endedConcentrationNote(previousConcentration);
     let enhancementSummary = globalScope.TabletopMetamagic?.describe(castResult.metamagic) || "";
     if (castResult.freeState) {
       const { ok, replaced } = globalScope.TabletopMode.recordGrantedSpellState(castResult.freeState.id, entry.spellId, castResult.freeState.choices);
@@ -2605,9 +2724,20 @@
       else if (replaced) enhancementSummary += "狀態卡改記這次施法，先前免專注的那次請自行計時。";
     }
 
-    const fullHealing = await settleFullHealing(entry, castResult);
+    // 不擲骰的結果用視窗逐行列出，自己的部分直接套用。
+    const settled = [...await settleFullHealing(entry, castResult), ...globalScope.TabletopCleric?.settleRestoration(castResult.restoration) || [],
+      ...globalScope.TabletopCleric?.settleBlessing(entry.spellId, castResult) || []];
     const blessedHealer = getBlessedHealerRecovery(castResult, Boolean(castResult.restoresOtherCreatureHitPoints && canHealAnother(entry.spellId)));
-    const blessedHealerSummary = blessedHealer ? `；${applyBlessedHealerRecovery(blessedHealer.amount)}` : "";
+    const before = globalScope.TabletopMode?.getUndoToken?.();
+    const blessedHealerSummary = blessedHealer ? `${applyBlessedHealerRecovery(blessedHealer.amount)}。` : "";
+    // 神佑醫者、解除狀態和接下來的治療屬於同一次施法，復原時一起回到施法前。
+    const getCastUndo = () => {
+      const token = globalScope.TabletopMode?.getUndoToken?.();
+      return token === before ? null : token;
+    };
+    const conditionNote = castResult.ownHealing === undefined && globalScope.TabletopCleric?.settleHealingConditions(
+      globalScope.SpellCatalog.getCastMetadata(entry.spellId)?.endConditions, castResult.healingTarget, getCastUndo());
+    if (conditionNote) castResult = { ...castResult, conditionNote };
 
     await new Promise(resolve => globalScope.requestAnimationFrame(resolve));
     enhancementSummary += await describeEvokerCast(entry, castResult, getStableSpellTrigger(entry, trigger));
@@ -2615,27 +2745,31 @@
     if (creation?.result) enhancementSummary += `創世之言：${creation.result}`;
     const stableTrigger = getStableSpellTrigger(entry, trigger);
 
-    const castLevel = formatCastLevel(castResult.effectiveLevel);
-    const classGrantUse = castResult.method === "free" && globalScope.SpellManagement?.isUserClassGrant(entry);
-    const successPrefix = classGrantUse
-      ? `已施放${entry.spell.nameZh}（${castLevel}）。${globalScope.TabletopMode.formatFreeSpellCastCost(entry, { spent: true })}`
-      : `已施放${entry.spell.nameZh}（${castLevel}；${castResult.resourceLabel}）${blessedHealerSummary}`
-        + (enhancementSummary ? `。${enhancementSummary.replace(/。$/u, "")}` : "");
-    // 要照著請隊友改 HP 和狀態，用視窗列出，看完再關。
-    if (fullHealing.length) {
-      const content = createElement("div", "tabletop-result-summary");
-      const list = document.createElement("ul");
-      list.append(...fullHealing.map(line => createElement("li", "", line)));
-      content.append(list, createElement("p", "", `${successPrefix}。`));
-      await globalScope.AppDialog.showContent({ title: `${entry.spell.nameZh}施法結果`, content, confirmLabel: "完成", trigger: stableTrigger });
+    const summary = describeCast(entry, castResult) + blessedHealerSummary + (enhancementSummary ? `${enhancementSummary.replace(/。$/u, "")}。` : "");
+    const ownHp = (healed = false) => globalScope.TabletopResolution.describeOwnHp(hpBefore, healed);
+    // 要照著請隊友改 HP 和狀態，用視窗列出，看完再關。援助術另外列出最大 HP，不重複。
+    const fullHealing = castResult.healingTarget && globalScope.SpellCatalog.getCastMetadata(entry.spellId)?.fullHealing;
+    if (settled.length || fullHealing) {
+      await showSettled([castResult.spellTarget ? "" : ownHp(castResult.healingTarget === "self"), ...settled, endedNote].filter(Boolean),
+        entry, summary, stableTrigger);
       return;
     }
     let result;
     try {
+      // 分配治療量不擲骰，用清單列出自己與其他生物各拿多少。
+      if (castResult.ownHealing !== undefined) {
+        const [row] = getResolvedSpellOutcomes(entry, castResult, getResolutionCastNumbers(entry, castResult));
+        const lines = globalScope.TabletopCleric.settleDividedHealing(castResult, {
+          total: row.fixed ?? row.expression, bonus: getLifeDiscipleModifier(castResult)?.value || 0, undo: getCastUndo(),
+          conditions: globalScope.SpellCatalog.getCastMetadata(entry.spellId).endConditions?.conditions || []
+        });
+        await showSettled([ownHp(castResult.ownHealing > 0), ...lines, endedNote].filter(Boolean), entry, summary, stableTrigger);
+        return;
+      }
       const customItemSpell = entry.itemSpell && entry.spell.source === "user" ? globalScope.TabletopCustomSpells.getRecord(entry.spellId) : null;
       if (customItemSpell) {
-        if (!await resolveCustomCast(customItemSpell, entry, castResult, stableTrigger, successPrefix)) {
-          globalScope.AppDialog?.notify(successPrefix, { tone: "success" });
+        if (!await resolveCustomCast(customItemSpell, entry, castResult, stableTrigger, summary + endedNote)) {
+          globalScope.AppDialog?.notify(summary + endedNote, { tone: "success" });
         }
         return;
       }
@@ -2643,20 +2777,20 @@
         title: `${entry.spell.nameZh}施法結果`,
         sourceLabel: entry.spell.nameZh,
         trigger: stableTrigger,
-        summary: classGrantUse ? globalScope.TabletopMode.formatFreeSpellCastCost(entry, { spent: true }) : successPrefix
+        undo: getCastUndo(),
+        summary, hpBefore, notes: [endedNote].filter(Boolean)
       });
     } catch (error) {
       console.error("Spell outcome resolution failed after cast commit.", error);
-      globalScope.AppDialog?.notify(`${successPrefix}；施法結果無法計算，請依術文手動處理。`, { tone: "warning", duration: 7200 });
+      globalScope.AppDialog?.notify(`${summary}${endedNote}施法結果無法計算，請依法術說明手動處理。`, { tone: "warning" });
       restoreStableFocus(entry.spellId, stableTrigger, entry.sourceKey);
       return;
     }
     if (result === null) {
-      // 反噬扣了 HP，提示要留久一點才讀得完。
-      globalScope.AppDialog?.notify(`${successPrefix}。`, { tone: "success", ...(castResult.overchannel ? { duration: 9000 } : {}) });
+      globalScope.AppDialog?.notify(summary + endedNote, { tone: "success" });
       restoreStableFocus(entry.spellId, stableTrigger, entry.sourceKey);
     } else if (!result?.ok && result?.reason !== "canceled" && result?.reason !== "ammunition") {
-      globalScope.AppDialog?.notify(`${successPrefix}；請依術文手動處理。`, { tone: "warning", duration: 7200 });
+      globalScope.AppDialog?.notify(`${summary}${endedNote}請依法術說明手動處理。`, { tone: "warning" });
       restoreStableFocus(entry.spellId, stableTrigger, entry.sourceKey);
     }
   }
@@ -2788,6 +2922,7 @@
     const structuredCustom = Boolean(customSpell?.resolution?.length);
     const healingTarget = structuredCustom ? globalScope.TabletopResolution.createHealingTargetControl(customSpell.resolution)
       : getSpellHealingTarget(globalScope.SpellCatalog.getCastMetadata(spellId)?.outcomes || []);
+    const blessing = globalScope.TabletopCleric?.createBlessingControl(spellId, () => { error.textContent = ""; });
     const hitDice = createSpellHitDiceControl(entry, () => ({
       storedSpell: true, effectiveLevel: record.level, numbers: record.stats
     }), () => { error.textContent = ""; });
@@ -2807,19 +2942,22 @@
     const summary = createElement("dl", "tabletop-cast-summary");
     const currentId = mode.getConcentrationSpellId();
     const concentration = requiresConcentration(entry);
-    const levelRow = createSummaryRow("有效環位", formatCastLevel(record.level));
+    const levelRow = createSummaryRow("施放環階", formatCastLevel(record.level));
     levelRow.dataset.castLevel = "true";
-    summary.append(levelRow,
-      createSummaryRow("消耗", `剩餘 ${state.remaining}／${record.maxUses} 次；施放後剩 ${state.remaining - 1} 次。`));
-    if (concentration) summary.appendChild(createSummaryRow("專注", currentId && currentId !== spellId
-      ? `會取代目前專注：${getConcentrationName(currentId)}` : "施法成功後開始專注"));
+    summary.append(createSummaryRow("消耗", `1 次儲存的法術（${state.remaining} → ${state.remaining - 1}）`), levelRow);
+    if (concentration && currentId && currentId !== spellId) {
+      const warning = createConcentrationWarning();
+      warning.update(getConcentrationName(currentId));
+      body.prepend(warning.element);
+    } else if (concentration) summary.appendChild(createSummaryRow("專注", concentrationText(spellId, currentId)));
     body.appendChild(summary);
     if (healingTarget) body.appendChild(healingTarget.element);
+    if (blessing) body.appendChild(blessing.element);
     if (hitDice) {
       body.append(hitDice.element);
       hitDice.update();
     }
-    if (!shouldRoll && !structuredCustom && !hasSummon) body.appendChild(createElement("p", "", STORED_SPELL_MANUAL));
+    if (!shouldRoll && !structuredCustom && !hasSummon && !blessing) body.appendChild(createElement("p", "", STORED_SPELL_MANUAL));
     let damageType = types[0] || "";
     const summonRow = hasSummon ? createSummaryRow("召喚物", "") : null;
     const previewSummon = () => summonRow?.querySelector("dd").replaceChildren(...summonButtons(damageType, getLevel()));
@@ -2832,6 +2970,7 @@
       metamagic?.update(getMetamagicContext(entry, { methodId: "item", metadata: globalScope.SpellCatalog.getCastMetadata(spellId),
         damageType, effectiveLevel: record.level, concentration }));
       const enhancement = metamagic?.read();
+      blessing?.update(getLevel());
       summary.querySelector("[data-cast-level] dd").textContent = formatCastLevel(getLevel());
       enhancementRows.splice(0).forEach(row => row.remove());
       if (enhancement) enhancementRows.push(
@@ -2857,11 +2996,14 @@
     error.setAttribute("role", "alert");
     body.appendChild(error);
     let castResult = null;
+    let settled = null;
+    let hpBefore;
+    let endedNote = "";
     const initialSpell = JSON.stringify(customSpell || spell);
     const committed = await globalScope.AppDialog.showContent({
       title: `施放${spell.nameZh}`, variant: "stored-spell-cast", content: body, trigger, allowNested: true,
       headerNote: createElement("p", "dialog-header-note", `使用「${entry.itemSpell.label}」儲存的法術`),
-      initialFocus: hitDice ? "content" : "primary", dismissOnBackdrop: false,
+      initialFocus: hitDice || blessing ? "content" : "primary", dismissOnBackdrop: false,
       actions: [
         { label: "取消", value: false },
         { label: "施放", intent: "primary", resolve: async () => {
@@ -2872,6 +3014,8 @@
             if (JSON.stringify(customSpell ? getCustomSpell() : globalScope.SpellCatalog.getSpell(spellId)) !== initialSpell
               || (concentration && mode.getConcentrationSpellId() !== currentId)) return { ok: false, message: STORED_SPELL_CHANGED };
             if (healingTarget && !healingTarget.read()) return { ok: false, message: "請先選這次治療的對象。" };
+            const blessingError = blessing?.getError();
+            if (blessingError) return { ok: false, message: blessingError };
             if (choices.weaponChanged()) return { ok: false, message: "受術武器已變更，請重新選擇或取消後再施法。" };
             hitDiceHealing = hitDice?.prepare();
             if (hitDiceHealing?.error) return { ok: false, message: hitDiceHealing.error };
@@ -2881,11 +3025,17 @@
             const spendError = globalScope.TabletopMetamagic?.getSpendError(enhancement);
             if (spendError) return { ok: false, message: spendError };
             if (!inventory.spendStoredSpell(entry.itemSpell.uid, record)) return { ok: false, message: STORED_SPELL_CHANGED };
+            const previousConcentration = readConcentration();
+            hpBefore = mode.getLifeStatus().currentHp;
             mode.endRecastSpellStates(spellId, { silent: true });
             if (hitDiceHealing) spendSpellHitDice(hitDiceHealing);
-            castResult = { ...storedCast(), healingTarget: healingTarget?.read(), hitDiceHealing };
+            const target = healingTarget?.read();
+            castResult = { ...storedCast(), healingTarget: target === "both" ? "self" : target, healsOther: healsAnother(target), hitDiceHealing,
+              ...(blessing ? { spellTarget: blessing.read() } : {}) };
             if (enhancement) castResult = globalScope.TabletopMetamagic.applyToCast(castResult, enhancement);
             if (concentration) mode.setConcentrationSpellId(spellId, "", { silent: true, cast: concentrationCast(entry, castResult) });
+            endedNote = endedConcentrationNote(previousConcentration);
+            settled = globalScope.TabletopCleric?.settleBlessing(spellId, castResult);
             return { ok: true };
           });
           if (result.ok) return true;
@@ -2898,25 +3048,31 @@
     const focus = afterCommit?.() || getStableSpellTrigger(entry, trigger);
     const paid = castResult.metamagic?.cost ? `消耗 ${castResult.metamagic.cost} 點術法點。` : "";
     const success = `已從${entry.itemSpell.label}施放${spell.nameZh}。${paid}${globalScope.TabletopMetamagic?.describe(castResult.metamagic) || ""}`
+      + (globalScope.TabletopCleric?.settleHealingConditions(globalScope.SpellCatalog.getCastMetadata(spellId)?.endConditions, castResult.healingTarget) || "")
       + await describeEvokerCast(entry, castResult, focus);
     mode.refresh();
     const finish = async () => {
       await globalScope.TabletopMetamagic?.resolveUserRolls(castResult, focus);
       return true;
     };
+    if (settled?.length) {
+      await showSettled([...settled, endedNote].filter(Boolean), entry, success, focus);
+      return finish();
+    }
     if (shouldRoll || customSpell || hasSummon) {
       try {
         if (customSpell) {
-          if (await resolveCustomCast(customSpell, entry, castResult, focus, success)) return finish();
+          if (await resolveCustomCast(customSpell, entry, castResult, focus, success + endedNote)) return finish();
         } else {
-          const result = await resolveSpellCast(entry, castResult, { title: `${spell.nameZh}施法結果`, trigger: focus, sourceLabel: spell.nameZh, summary: success });
+          const result = await resolveSpellCast(entry, castResult, { title: `${spell.nameZh}施法結果`, trigger: focus, sourceLabel: spell.nameZh, summary: success,
+            hpBefore, notes: [endedNote].filter(Boolean) });
           if (result?.ok || result?.canceled) return finish();
         }
       } catch (error) {
         console.warn("儲存法術的擲骰無法完成", error);
       }
     }
-    globalScope.AppDialog.notify(success + "法術效果請依說明自行處理。",
+    globalScope.AppDialog.notify(success + endedNote + "法術效果請依說明自行處理。",
       { tone: "success", variant: "stored-spell-cast", passive: true });
     restoreStableFocus(spellId, focus, entry.sourceKey);
     return finish();
@@ -2989,7 +3145,11 @@
     controls.append(status);
     const result = await globalScope.AppDialog.showContent({
       ...options, content: null, allowNested: true, initialFocus: "content",
-      renderContent(body) { body.append(controls, options.content); },
+      renderContent(body, dialog) {
+        body.append(controls);
+        if (options.content) body.append(options.content);
+        else options.renderContent(body, dialog);
+      },
       actions: [
         { label: "卷軸瓦解", intent: "danger", value: "failed" },
         { label: options.confirmLabel, intent: "primary", resolve: options.resolveConfirm }
@@ -3115,7 +3275,7 @@
     }
     if (result === "stop-concentration") {
       globalScope.TabletopMode?.stopConcentration(`已停止專注於${spell.nameZh}。`);
-      globalScope.AppDialog.notify(`已停止專注：${spell.nameZh}。`, { tone: "info" });
+      globalScope.AppDialog.notify(`已停止專注：${spell.nameZh}。${globalScope.TabletopMode.getStopNote(spellId)}`, { tone: "info" });
       restoreStableFocus(spellId, trigger, entry?.sourceKey || "");
       return;
     }
@@ -3197,6 +3357,11 @@
     if (!spell || !cast || cast.spellId !== spell.spellId || cast.effectiveLevel < spell.level) return;
     const grant = cast.sourceKey && globalScope.getClassResourceSpellGrant?.(cast)?.resourceGrant;
     if (grant?.castNote) copy.appendChild(createElement("p", "", grant.castNote));
+    const selfNote = cast.onSelf && globalScope.TabletopMode.getSelfSpellNote(cast.spellId);
+    if (selfNote) {
+      copy.appendChild(createElement("p", "", selfNote));
+      return;
+    }
     const meta = globalScope.SpellCatalog.getCastMetadata(cast.spellId);
     if (!meta) return;
     const form = meta.summon?.forms.find(option => option.id === cast.summonForm);
@@ -3254,18 +3419,16 @@
     const replacementName = ended && (globalScope.TabletopMode?.getConcentrationState?.(record.replacementSpellId)?.label
       || getConcentrationSpell(record.replacementSpellId)?.nameZh);
     const cast = !ended && globalScope.TabletopMode.getConcentrationCast?.();
-    const card = createElement(
-      "section",
-      `tabletop-concentration${ended ? " tabletop-concentration--ended" : ""}`
-    );
+    const card = createElement("section", "tabletop-concentration");
     const titleKey = String(record.noticeId || record.spellId || index)
       .replace(/[^A-Za-z0-9_-]/g, "-")
       .slice(0, 80);
     const titleId = `tabletop-concentration-${viewName}-${titleKey}-${index}`;
     card.setAttribute("aria-labelledby", titleId);
 
-    const copy = createElement("div");
-    copy.appendChild(createElement("span", "tabletop-eyebrow", ended ? "專注已結束" : "目前專注"));
+    const copy = createElement("div", "tabletop-concentration__copy");
+    const saves = ended ? [] : globalScope.TabletopMode.getConcentrationSaves();
+    if (saves.length) card.classList.add("tabletop-concentration--save-due");
 
     const detail = createElement("button", "tabletop-concentration__detail");
     detail.type = "button";
@@ -3284,10 +3447,9 @@
 
     detail.setAttribute("aria-haspopup", "dialog");
     detail.setAttribute("aria-label", `查看${name || "專注法術"}說明`);
-    copy.appendChild(detail);
-    const controls = createElement("div", "tabletop-concentration__controls");
+    const controls = createElement("div", "tabletop-effect-card__actions");
     if (!ended) appendConcentrationActions(copy, controls, spell);
-    if (cast?.extended && cast.spellId === record.spellId) copy.append(createElement("p", "", "延效法術：持續時間加倍，最長 24 小時。維持專注的豁免有優勢。"));
+    if (cast?.extended && cast.spellId === record.spellId) copy.append(createElement("p", "tabletop-concentration__save-note", "延效法術：持續時間加倍，最長 24 小時。維持專注的豁免有優勢。"));
 
     const note = ended
       ? replacementName
@@ -3296,20 +3458,28 @@
       : state ? state.duration : getActiveConcentrationNote(record.spellId, spell);
     if (note) copy.appendChild(createElement("p", "", note));
 
-    if (!ended && name && globalScope.DiceRoller?.isEnabled?.()) {
-      const save = createElement("button", "tabletop-compact-button tabletop-concentration__save", "擲體質豁免");
-      save.type = "button";
-      save.dataset.concentrationAction = "save";
-      save.dataset.spellId = record.spellId;
-      save.setAttribute("aria-label", `擲${name}專注體質豁免`);
-      controls.appendChild(save);
+    if (saves.length) {
+      copy.append(
+        createElement("p", "tabletop-concentration__save-due", saves.length === 1 ? `擲體質豁免，${saves[0]} 以上才能維持專注。`
+          : `還要擲 ${saves.length} 次體質豁免，依序要 ${saves.join("、")} 以上。`),
+        createElement("p", "tabletop-concentration__save-note", saves.length === 1 ? `低於 ${saves[0]} 請按「停止專注」。` : "有 1 次沒過，就按「停止專注」。")
+      );
     }
+    const saveActions = createElement("div", "tabletop-effect-card__actions");
+    const addSaveAction = (label, action, className) => {
+      const button = createElement("button", `tabletop-compact-button ${className}`, label);
+      button.type = "button";
+      button.dataset.concentrationAction = action;
+      button.dataset.spellId = record.spellId;
+      saveActions.append(button);
+      return button;
+    };
+    if (!ended && name && globalScope.DiceRoller?.isEnabled?.()) {
+      addSaveAction("擲體質豁免", "save", "tabletop-concentration__save").setAttribute("aria-label", `擲${name}專注體質豁免`);
+    }
+    if (saves.length) addSaveAction("已擲過", "save-done", "tabletop-concentration__save-done");
 
-    const action = createElement(
-      "button",
-      "tabletop-concentration__stop",
-      ended ? "關閉" : "停止專注"
-    );
+    const action = createElement("button", "", ended ? "關閉" : "停止專注");
     action.type = "button";
     action.dataset.concentrationAction = ended ? "dismiss" : "stop";
     if (record.noticeId) action.dataset.noticeId = record.noticeId;
@@ -3320,8 +3490,8 @@
         : `停止專注於${name || "目前法術"}`
     );
 
-    controls.appendChild(action);
-    card.append(copy, controls);
+    globalScope.createTabletopEffectCard(card, { tone: ended ? "warning" : "focus", heading: [detail], end: action });
+    card.append(...[copy, controls, saveActions].filter(part => part.childElementCount));
     return card;
   }
 
@@ -3342,41 +3512,56 @@
     ];
 
     views.forEach(view => {
-      const effects = globalScope.TabletopMode?.getPersistentSpellEffects?.().filter(effect => effect.active) || [];
+      const mode = globalScope.TabletopMode;
+      const effects = [...mode?.getSelfSpellEffects?.() || [], ...mode?.getPersistentSpellEffects?.() || []].filter(effect => effect.active);
       view.hidden = records.length === 0 && effects.length === 0;
       view.replaceChildren(...records.map((record, index) => (
         createConcentrationCard(record, view.dataset.concentrationView || "view", index)
       )));
-      view.append(...effects.map(createPersistentEffectCard));
+      view.append(...effects.map(effect => createPersistentEffectCard(effect, view === elements.concentrationSpells)));
     });
   }
 
-  function createPersistentEffectCard(effect) {
-    const card = createElement("section", "tabletop-concentration");
+  // 法術頁的增益只列一行，點開才看說明。重畫時保留展開的項目。
+  const openEffects = new Set();
+
+  function createPersistentEffectCard(effect, compact) {
+    const card = createElement(compact ? "details" : "section", "tabletop-concentration");
     card.setAttribute("aria-label", `${effect.name}持續效果`);
-    const copy = createElement("div");
-    copy.appendChild(createElement("span", "tabletop-eyebrow", "持續效果"));
+    const copy = createElement("div", "tabletop-concentration__copy");
+    copy.append(createElement("p", "", effect.summary));
     const detail = createElement("button", "tabletop-concentration__detail");
     detail.type = "button";
     detail.setAttribute("aria-haspopup", "dialog");
-    detail.appendChild(createElement("span", "", effect.name));
+    detail.setAttribute("aria-label", `查看${effect.name}說明`);
+    detail.appendChild(createElement("span", "", compact ? "看法術說明" : effect.name));
     detail.addEventListener("click", () => showSpellDetail(effect.spellId, detail));
-    copy.append(detail, createElement("p", "", effect.summary));
     // 橡棍術的傷害類型下拉與角色卡的選擇是同一個欄位。
     if (effect.weaponDamageTypeChoice && globalScope.createWeaponDamageTypePicker) {
       copy.appendChild(globalScope.createWeaponDamageTypePicker(effect.weaponDamageTypeChoice, "weapon-damage-type-picker tabletop-weapon-damage-type"));
     }
-    const stop = createElement("button", "tabletop-concentration__stop", "解除");
+    const stop = createElement("button", "", "解除");
     stop.type = "button";
     stop.setAttribute("aria-label", `解除${effect.name}`);
     stop.addEventListener("click", () => {
-      globalScope.TabletopMode?.setPersistentSpellEffect(effect.spellId, false);
-      globalScope.AppDialog?.notify(`已解除${effect.name}。`, { tone: "info" });
+      openEffects.delete(effect.spellId);
+      const message = effect.end?.();
+      if (!effect.end) globalScope.TabletopMode?.setPersistentSpellEffect(effect.spellId, false);
+      globalScope.AppDialog?.notify(message || `已解除${effect.name}。`, { tone: "info" });
       restoreStableFocus(effect.spellId);
     });
-    const controls = createElement("div", "tabletop-concentration__controls");
-    controls.appendChild(stop);
-    card.append(copy, controls);
+    const face = { tone: "benefit", heading: [detail], end: stop };
+    if (!compact) {
+      globalScope.createTabletopEffectCard(card, face).append(copy);
+      return card;
+    }
+    const summary = createElement("summary");
+    summary.append(createElement("span", "", effect.name), createElement("span", "tabletop-concentration__brief", effect.brief));
+    card.open = openEffects.has(effect.spellId);
+    // toggle 事件較晚才觸發，點擊當下先記住，緊接著的重畫才不會收合。
+    summary.addEventListener("click", () => openEffects[card.open ? "delete" : "add"](effect.spellId));
+    card.append(summary, copy);
+    globalScope.createTabletopEffectCard(card, { ...face, tag: "" });
     return card;
   }
 
@@ -3456,6 +3641,12 @@
       return;
     }
 
+    if (action === "save-done") {
+      globalScope.TabletopMode.settleConcentrationSave();
+      restoreStableFocus();
+      return;
+    }
+
     if (action === "active-detail" || action === "ended-detail") {
       const state = globalScope.TabletopMode?.getConcentrationState?.(spellId);
       if (state) {
@@ -3473,7 +3664,7 @@
       if (!currentId) return;
       const name = getConcentrationName(currentId);
       globalScope.TabletopMode.stopConcentration(`已停止專注於${name}。`);
-      globalScope.AppDialog?.notify(`已停止專注：${name}。`, { tone: "info" });
+      globalScope.AppDialog?.notify(`已停止專注：${name}。${globalScope.TabletopMode.getStopNote(currentId)}`, { tone: "info" });
       restoreStableFocus();
       return;
     }
@@ -3558,6 +3749,10 @@
 
   globalScope.TabletopSpells = Object.freeze({
     getSelectedSpellEntries,
+    hasSupremeHealing,
+    createCastSummary, createConcentrationWarning, concentrationText, readConcentration, endedConcentrationNote, describeCast,
+    slotCostText,
+    NO_CAST_METHOD,
     getSpellStorageChoices,
     // 法術用的施法數字和角色卡第一列不同時（給予法術的來源、兼職職業的法術）：{ ability, label, modifier, saveDc, attackBonus, text }；相同時 null。
     getEntryCastNumbers,

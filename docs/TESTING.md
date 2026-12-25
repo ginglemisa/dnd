@@ -51,6 +51,7 @@ npm test -- validate-spellbook.js validate-workspace.js
 
 - 職業特性的版本切換用 `node validate-ui.js --class-reader-only`，涵蓋等級跳轉、兩排頁籤、有獨立頁籤的選項、子職預覽與選用、分享唯讀、附錄和缺少部分譯文的情境。以公開建置搭配虛構私人資料執行。自創子職的選項預覽另跑 `node validate-ui.js --subclass-only`。
 - 快速創角沿用 [草稿工具](../tools/regression-quick-build.js)，讓正式還原流程計算選項，勿攔截網站取得私有函式。測取消或失敗時只準備草稿。核對提交前未報成功、失敗後角色與物品仍在、舊資料讀取失敗可重試。
+- toast 的顯示時間、離開畫面時暫停、長訊息的關閉與保留順序用 `node validate-ui.js --gestures-only`。自動存檔失敗的常駐提示、重試與匯出備份用 `node validate-ui.js --library-limits-only`，自創房規讀不到的提示與兩者並存用 `--tab-lock-only`。
 - 跑團施法的來源與選擇可在 VM 核對。涉及還原、視窗或擲骰歷史時用[瀏覽器案例](../tools/regression-casting-browser.js)，確認選擇後資源改變不會改扣另一格。
 - 房規格式與拒絕匯入用[既有作品的 VM](../tools/regression-user-validation.js)，同查回傳值、掛載與儲存結果。跨角色使用走[實際工作區](../tools/regression-user-application.js)。作品暫缺時分別驗證生效結果與原引用，補回後再驗效果。
 - 跑團操作區用 `node validate-action-metadata.js --operation-area-only` 核對 320、520、521、720px 的主次操作位置、升級、耗盡、狀態切換、常用星形、房規擲骰和超魔法。另以 320px 掃描目前內容包各職業與子職在 20 級可展開的動作、附贈、移動及反應，確認星形位置和按鈕歸屬。可加 `--webkit` 重跑。變形及生命骰另跑 `node validate-tabletop-druid.js` 與 `node validate-tabletop-rest.js`。
@@ -61,7 +62,7 @@ npm test -- validate-spellbook.js validate-workspace.js
 - 術士與龍族術法用 `node validate-action-metadata.js --sorcerer-only` 核對超魔法的適用條件與扣點、天生術法的優勢、強效與追蹤法術的重擲、元素親和、術法衝擊追加骰、龍翼恢復及免專注的龍族喚靈術，可加 `--webkit`。同一項也核對自創超魔法的名額與結算，以及卷軸、魔法物品和儲存法術的提醒與扣點時機。
 - 契術師與邪魔宗主用 `node validate-action-metadata.js --warlock-only` 核對祕法回流恢復的法術位、魔能斬擊與啜飲生機的命中結算和扣用、打入地獄、黑暗強運、黑暗之賜的臨時 HP、祈喚指定的戲法、脆弱詛咒逐束追加傷害及魔鬼視界，可加 `--webkit`。
 - 法師與塑能師用 `node validate-action-metadata.js --wizard-only` 核對強力戲法的未命中與豁免減半、法術塑形的保護人數、雷霆萬鈞的適用條件、最大傷害、反噬扣血與次數、奧術回想，以及休息視窗的記憶法術與爐火純青提醒，可加 `--webkit`。
-- 牧師用 `node validate-action-metadata.js --cleric-only` 核對引導神力、神佑打擊與神聖干預的選擇、擲骰和資源消耗。生命領域的法術治療另跑 `node validate-tabletop-spellcasting.js`。
+- 牧師用 `node validate-action-metadata.js --cleric-only` 核對引導神力、神佑打擊與神聖干預的選擇、擲骰和資源消耗。同一項也核對虔誠護盾、祝福術、援助術與防死結界對自己施放後的 AC、擲骰、HP 與歸零處理，以及復原、休息、專注中斷、存讀和分享。各職業共用的施法與休息說明也在這裡，包含沒有施法方式時停用按鈕、換專注的警告與結果、受傷時的專注豁免、治療自己後的 HP 和休息訊息，可加 `--webkit`。生命領域的法術治療另跑 `node validate-tabletop-spellcasting.js`。
 - 聖騎士與奉獻之誓用 `node validate-action-metadata.js --paladin-only` 核對聖療、靈氣、引導神力、祝聖武器的裝備與存檔、聖光打擊和聖潔光輪。加 `--webkit` 複驗互動。至聖斬、護佑斬技與召來坐騎另跑 `node validate-tabletop-spellcasting.js`。
 - 遊俠與獵人用 `node validate-action-metadata.js --ranger-only` 核對不知疲倦、自然帷幕和卓越狩獵防禦，可加 `--webkit`。獵人印記與斬殺者的命中結算、追蹤檢定和藤縛閃的後續傷害見 `node validate-tabletop-spellcasting.js`。兼職語言、越野與盲視見 `node validate-ui.js --class-picks-only`，休息改選與力竭見 `node validate-tabletop-rest.js`。
 - 戰士用 `node validate-action-metadata.js --fighter-only` 驗證回氣、戰術思維、動作如潮和不屈。戰術大師與勇士重擊走同腳本的 `--resolution-only`。回合開始、死亡豁免與兼職重擲用 `node validate-tabletop-rest.js --champion-only`。三者都可加 `--webkit`。

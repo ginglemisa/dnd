@@ -251,7 +251,7 @@ async function verifyOverchannel(browser, url) {
     await button("施法").click();
     const toast = page.locator(".app-toast", { hasText: "黯蝕" });
     await toast.waitFor();
-    assert.match(await toast.innerText(), /受到 12 點黯蝕傷害（4d12）[\s\S]*體質豁免，難度 10[\s\S]*2d6 取 12/u);
+    assert.match(await toast.innerText(), /受到 12 點黯蝕傷害（4d12）[\s\S]*體質豁免：10 以上可繼續專注[\s\S]*2d6 取 12/u);
     assert.deepEqual([await page.evaluate(() => TabletopMode.getConcentrationSpellId()), await hp()], ["flaming-sphere", 48]);
 
     // 視窗開著時改過次數，不扣法術位也不計次。

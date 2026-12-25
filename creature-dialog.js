@@ -86,7 +86,7 @@
     const rollLabel = `${creatureName}${action.name}`;
     weaponField(list, "名稱", el("span", action.name, "druid-beast-attack-card__name"));
     weaponField(list, "命中", inlineRoll(signed(action.hit), `${rollLabel}命中`, () => globalScope.DiceRoller?.roll?.({
-      count: 1, sides: 20, modifier: action.hit, includeModifier: true, label: `${rollLabel}命中` }), used));
+      count: 1, sides: 20, modifier: action.hit, includeModifier: true, label: `${rollLabel}命中`, bonusDie: tabletop()?.getBlessing?.() }), used));
     weaponField(list, "傷害", ...(action.damage || []).map(damage => damage.expression
       ? inlineRoll(damageText(damage), `${rollLabel}傷害 ${damageText(damage)}`, () => globalScope.DiceRoller?.rollExpression?.(damage.expression, { label: `${rollLabel}：${damageText(damage)}` }), used)
       : el("span", damageText(damage), "druid-beast-attack-card__fixed")));
@@ -179,7 +179,8 @@
     article.append(wrap);
   }
 
-  function appendAbility(section, action, { usage, refreshers }) {
+  // own 是角色自己變成的形態，命中也會加上祝福術。
+  function appendAbility(section, action, { usage, refreshers, own }) {
     const article = el("article", "", "creature-sheet__ability");
     article.dataset.creatureAction = action.id;
     const heading = el("h4", action.name);
@@ -192,9 +193,11 @@
     if (Number.isFinite(action.hit)) {
       const hit = signed(action.hit);
       const label = `命中 ${hit}`;
-      if (canRoll) actions.append(inlineRoll(label, `${action.name}的命中，${hit}`, () => globalScope.DiceRoller?.rollExpression?.(
-        `1d20${action.hit >= 0 ? "+" : ""}${action.hit}`, { label: `${action.name}命中` }
-      ), false));
+      if (canRoll) actions.append(inlineRoll(label, `${action.name}的命中，${hit}`, () => {
+        const bonusDie = own ? tabletop()?.getBlessing?.() : null;
+        globalScope.DiceRoller?.rollExpression?.(`1d20${action.hit >= 0 ? "+" : ""}${action.hit}${bonusDie?.formula || ""}`,
+          { label: `${action.name}命中`, bonusDie });
+      }, false));
       else actions.append(el("span", label));
     }
     for (const damage of (action.damage || []).filter(item => !item.inText)) {
@@ -306,7 +309,7 @@
         if (mode === "legendary" && creature.legendaryUses) {
           section.append(el("p", `每輪可用 ${creature.legendaryUses} 次，請自行記錄。`, "creature-sheet__meta"));
         }
-        entriesInGroup.forEach(entry => appendAbility(section, entry, { usage, refreshers }));
+        entriesInGroup.forEach(entry => appendAbility(section, entry, { usage, refreshers, own: hp?.binding === "character" }));
         content.append(section);
       }
       const card = globalScope.BestiaryViewer?.createCardElement?.(creatureId);
@@ -467,10 +470,12 @@
     if (!record) return;
     const creature = catalog()?.getTabletopView(record.form);
     const name = recordName(record);
-    const metadata = creature ? el("p", `${creature.size_type}・CR ${creature.cr}`, "creature-sheet__meta") : null;
-    const card = createCard(name, metadata);
+    const dismiss = button("解除變形", () => tabletop().endState(POLYMORPH_ID));
+    dismiss.setAttribute("aria-label", "解除變形術");
+    const card = createCard(name, dismiss);
     if (!card) return;
     if (creature) {
+      card.append(el("p", `${creature.size_type}・CR ${creature.cr}`, "creature-sheet__meta"));
       const stats = el("dl", "", "polymorph-card__stats");
       const temporary = tabletop().getLifeStatus().temporaryHp;
       for (const [label, value] of [
@@ -483,13 +488,11 @@
       }
       card.append(stats);
     }
-    const actions = el("div", "", "druid-card__actions");
+    const actions = el("div", "", "tabletop-effect-card__actions");
     const view = button("查看資料卡", trigger => void openPolymorph(record, trigger));
     view.setAttribute("aria-label", `查看${name}的資料卡`);
     view.dataset.polymorphView = "true";
-    const dismiss = button("解除變形", () => tabletop().endState(POLYMORPH_ID), false, "tabletop-compact-button tabletop-primary-button");
-    dismiss.setAttribute("aria-label", "解除變形術");
-    actions.append(view, dismiss);
+    actions.append(view);
     card.append(actions);
   }
 

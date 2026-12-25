@@ -112,9 +112,9 @@ async function verifyMetamagicCasting(browser, url) {
     await setSpent(POINTS, 0, 10);
     await open("hold-person");
     await option("twinned").check();
-    assert.match(await dialog.locator(".tabletop-cast-summary").innerText(), /有效環位\s*3 環\s*消耗\s*2 環法術位/u);
+    assert.match(await dialog.locator(".tabletop-cast-summary").innerText(), /消耗\s*1 個 2 環法術位[\s\S]*施放環階\s*3 環/u);
     await confirm();
-    await page.locator("#app-toast", { hasText: "已施放人型定身術（3 環；2 環法術位、1 點術法點）" }).waitFor();
+    await page.locator("#app-toast", { hasText: "已施放人型定身術（3 環）。消耗 1 個 2 環法術位（3 → 2）、1 點術法點。" }).waitFor();
     assert.deepEqual([await spent(POINTS), await page.locator("#spellslot2-row input:checked").count()], [1, 1]);
 
     // 儀式另加 10 分鐘，不能瞬發。
@@ -212,7 +212,7 @@ async function verifyMetamagicCasting(browser, url) {
     await option("quickened").check();
     await option("careful").check();
     await roll();
-    assert.match(await results.innerText(), /1 點術法點、奧術昇華免除瞬發法術的消耗/u);
+    assert.match(await results.innerText(), /1 點術法點，奧術昇華免除瞬發法術的消耗/u);
     await results.locator("summary", { hasText: "強效法術" }).click();
     assert.equal(await button("奧術昇華，免消耗").count(), 0, "同一次施法不能再免除第二個選項");
     await close();
@@ -295,10 +295,11 @@ async function verifyDraconicActions(browser, url) {
     await setup(18, ["extended"]);
     await page.evaluate(() => TabletopMode.setConcentrationSpellId("haste"));
     await open("summon-dragon");
-    assert.match(await dialog.locator(".tabletop-cast-summary").innerText(), /無須材料成分（與龍同行）[\s\S]*會取代目前專注：加速術/u);
+    assert.match(await dialog.innerText(), /施放後，加速術會結束。[\s\S]*無須材料成分（與龍同行）/u);
     await dialog.getByLabel("專注", { exact: true }).selectOption("free");
     await option("extended").check();
     assert.match(await dialog.locator(".tabletop-cast-summary").innerText(), /不需專注（與龍同行）[\s\S]*2 分鐘/u);
+    assert.doesNotMatch(await dialog.innerText(), /加速術會結束/u, "免專注施放不換掉原本的專注");
     await confirm();
     await page.waitForFunction(id => TabletopMode.isStateActive(id), DRAGON);
     await button("關閉").click();
@@ -359,7 +360,7 @@ async function verifyMetamagicSources(browser, url) {
     assert.match(await summary(), /另消耗 1 點術法點[\s\S]*殘影法術\s*目標的影子慢 3 拍。/u);
     assert.ok(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth), "320px 不產生橫向捲動");
     await roll();
-    assert.match(await results.innerText(), /1 點術法點）。殘影法術：目標的影子慢 3 拍/u);
+    assert.match(await results.innerText(), /1 點術法點。殘影法術：目標的影子慢 3 拍。目標敏捷豁免/u);
     assert.equal(await settle("殘影法術").count(), 0, "沒有骰式就不需要結算");
     await close();
     assert.equal(await spent(POINTS), 1);
@@ -512,7 +513,7 @@ async function verifyMetamagicSources(browser, url) {
     await castItem("sword-charm-person");
     assert.equal(await warning(dialog).innerText(), ITEM);
     await option("twinned").check();
-    assert.match(await summary(), /有效環位\s*2 環[\s\S]*消耗 1 點/u);
+    assert.match(await summary(), /施放環階\s*2 環[\s\S]*消耗 1 點/u);
     await button("取消").click();
     assert.deepEqual([await uses("sword-charm-person"), await spent(POINTS)], [0, 1]);
     await castItem("sword-fireball");

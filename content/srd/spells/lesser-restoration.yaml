@@ -11,6 +11,7 @@ range: touch
 components: [ V, S ]
 duration: instantaneous
 site:
+  endConditions: { conditions: [ blinded, deafened, paralyzed, poisoned ], choose: 1 }
   body: |-
     - 觸碰一個生物，結束它身上的一種狀態：失明、耳聾、麻痺或中毒
 srd:

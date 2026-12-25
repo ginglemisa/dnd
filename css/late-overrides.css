@@ -204,20 +204,13 @@ html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .inventory-more-swit
 /* 自創野獸（變形視窗、已知形態視窗的名稱後面）。 */
 .druid-tag--user { border-style: dashed; border-color: var(--accent-strong); color: var(--accent-strong); }
 
-/* 總覽的形態狀態卡：變形中改成強調外框。「剩 2／3」和已用方框跟著耗用該資源的操作。 */
-.druid-card { display: grid; gap: .55rem; margin: .75rem .75rem .85rem; padding: .75rem .85rem; border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--surface); }
-.druid-card[hidden] { display: none; }
-.druid-card.is-shaped { border: 2px solid var(--accent-strong); }
-.druid-card__head { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; }
-.druid-card__title { min-width: 0; }
-.druid-card__title .tabletop-eyebrow { display: block; }
-.druid-card__title h3 { margin: .1rem 0 0; color: var(--text); font-size: var(--fs-lg); line-height: 1.3; overflow-wrap: anywhere; }
 .druid-card__type { display: inline-block; margin-left: .45rem; color: var(--text-muted); font-size: var(--fs-sm); font-weight: 750; white-space: nowrap; }
+/* 「剩 2／3」和已用方框，跟著耗用該資源的狀態或操作。 */
 .druid-uses { display: inline-flex; flex: 0 0 auto; align-items: center; gap: .4rem; color: var(--text); font-size: var(--fs-sm); font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tabletop-action-resource-control .druid-uses { flex-wrap: wrap; justify-content: center; max-width: 100%; vertical-align: middle; }
 .druid-uses__boxes { display: inline-flex; gap: .2rem; }
 .druid-uses__box { position: relative; width: .95rem; height: .95rem; border: 1.5px solid var(--border-strong); border-radius: 3px; background: var(--surface); }
-.druid-uses__box.is-used { border-color: var(--action-fill); background: var(--action-fill); }
+.druid-uses__box.is-used { border-color: var(--action-fill, var(--accent-strong)); background: var(--action-fill, var(--accent-strong)); }
 .druid-uses__box.is-used::after { content: ""; position: absolute; left: .27rem; top: .08rem; width: .24rem; height: .48rem; border: solid var(--on-accent); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .druid-card__traits { display: grid; gap: .2rem; padding: .45rem .65rem; border-left: 3px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-soft); color: var(--text-body); font-size: var(--fs-sm); line-height: 1.5; }
 .druid-card__traits p { margin: 0; }
@@ -226,18 +219,6 @@ html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .inventory-more-swit
 .druid-card__warning { margin: 0; color: var(--warning); font-size: var(--fs-sm); font-weight: 750; line-height: 1.5; }
 .druid-card__actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .druid-card__companion { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem .75rem; padding-top: .5rem; border-top: 1px solid var(--border); color: var(--text-body); font-size: var(--fs-sm); }
-
-/* 其他分頁的細狀態列（技能、行動、法術頁同一個樣子）；法術頁多一行施法提示。 */
-.druid-strip { display: flex; align-items: center; justify-content: space-between; gap: .35rem .75rem; margin: .6rem .75rem; padding: .4rem .6rem; border: 1px solid var(--border-strong); border-left: 4px solid var(--accent-strong); border-radius: var(--radius-sm); background: var(--surface); }
-.druid-strip[hidden] { display: none; }
-.druid-strip__copy { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: baseline; gap: .1rem .6rem; min-width: 0; margin: 0; color: var(--text); font-size: var(--fs-sm); line-height: 1.45; }
-.druid-strip { flex-wrap: wrap; }
-.druid-strip__copy { flex: 1 1 0; align-items: center; }
-.druid-strip__name { display: inline-flex; flex-wrap: wrap; align-items: center; column-gap: 0; color: var(--text); }
-.druid-strip__label { color: var(--accent-strong); font-size: var(--fs-xs); font-weight: 800; }
-.druid-strip__icon { margin-right: .35rem; display: inline-grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 50%; background: var(--surface-soft); font-size: .8rem; }
-.druid-strip__note { flex-basis: 100%; margin: 0; padding-top: .3rem; border-top: 1px dashed var(--border); color: var(--text-body); font-size: var(--fs-sm); line-height: 1.5; }
-.druid-strip__actions { display: flex; flex: 0 0 auto; flex-wrap: wrap; justify-content: flex-end; gap: .4rem; margin-left: auto; }
 
 /* 變形視窗：已知形態卡片，選中的加強調外框。 */
 .druid-shape__known { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .75rem; color: var(--text-muted); font-size: var(--fs-sm); font-weight: 750; }
@@ -274,7 +255,7 @@ html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .inventory-more-swit
 .druid-filters { display: flex; flex-wrap: wrap; gap: .35rem; }
 .druid-chip { width: auto; min-width: 0; min-height: 36px; margin: 0; padding: .3rem .8rem; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--surface); color: var(--text-body); box-shadow: none; font-size: var(--fs-sm); font-weight: 800; line-height: 1.3; cursor: pointer; }
 :where(html[data-ui-theme="warm"]) .druid-chip { border-radius: var(--radius-sm); }
-.druid-chip[aria-pressed="true"] { border-color: var(--action-fill); background: var(--action-fill); color: var(--on-accent); }
+.druid-chip[aria-pressed="true"] { border-color: var(--action-fill, var(--accent-strong)); background: var(--action-fill, var(--accent-strong)); color: var(--on-accent); }
 .druid-chip--recommend { border-style: dashed; color: var(--accent-strong); }
 .druid-known-group { display: grid; gap: .25rem; }
 .druid-known-group[hidden] { display: none; }
@@ -661,7 +642,7 @@ body[data-manual-spells] :is(.magic-initiate-controls, .class-feature-mission-ca
   border-color: var(--border-decoration);
 }
 
-/* 跑團的開關狀態沿用荒野形態的狀態卡、次數格與狀態列。 */
+/* 總覽的狀態可以收合成一排名稱。 */
 .tabletop-state-overview__collapsed {
   display: flex;
   flex-wrap: wrap;
@@ -677,7 +658,8 @@ body[data-manual-spells] :is(.magic-initiate-controls, .class-feature-mission-ca
   max-width: 100%;
   min-height: 2.65rem;
   padding: .2rem .55rem;
-  font-size: var(--fs-lg);
+  font-size: var(--fs-base);
+  font-weight: 900;
   line-height: 1.3;
   text-align: start;
   overflow-wrap: anywhere;
@@ -695,7 +677,7 @@ body[data-manual-spells] :is(.magic-initiate-controls, .class-feature-mission-ca
 }
 
 .tabletop-state-card__toggle[aria-expanded="true"] {
-  min-height: 2rem;
+  min-height: 36px;
   padding: 0;
   border-color: transparent;
   background: transparent;
@@ -705,8 +687,9 @@ body[data-manual-spells] :is(.magic-initiate-controls, .class-feature-mission-ca
   transform: rotate(225deg);
 }
 
-.tabletop-state-card__toggle[aria-expanded="false"].is-active {
-  border-color: var(--accent-strong);
+/* 收合後仍看得出生效中的狀態。 */
+.tabletop-state-overview__collapsed > [class*="tabletop-effect-card--"] {
+  border-left-width: 4px;
 }
 
 .tabletop-state-card__toggle:focus-visible {
@@ -714,8 +697,6 @@ body[data-manual-spells] :is(.magic-initiate-controls, .class-feature-mission-ca
   outline-offset: 2px;
 }
 
-.tabletop-state-card .druid-card__head { flex-wrap: wrap; align-items: center; gap: .3rem .75rem; }
-.tabletop-state-card__summary { margin: 0; padding-inline-start: 1.75rem; }
 .tabletop-state-card__timing { color: var(--text-muted); }
 .tabletop-state-confirm p { margin: 0 0 .55rem; }
 .tabletop-state-choices { min-width: 0; margin: .65rem 0; padding: 0; border: 0; }

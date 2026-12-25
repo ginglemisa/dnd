@@ -41,8 +41,40 @@ function createTabletopActionArea({ primary, status, secondary = [], end = false
     for (const item of secondary) group.append(row(item.button, item.status, false));
     area.append(group);
   }
-  area.append(row(primary, status, true));
+  // 結束按鈕已在狀態卡右上角時，下方只有次操作。
+  if (primary) area.append(row(primary, status, true));
   return area;
+}
+
+// 狀態、增益與專注卡共用的外觀，職業、子職、自創內容與法術都用這個，不另寫版面。
+// tone：benefit 是對玩家有利的效果，focus 是專注，warning 是負面效果或資料缺漏，不填是還沒啟動的能力。
+// end 是結束按鈕，縮在右上角。start 是啟動等一般按鈕。其餘內容由呼叫端接在 card 後面。
+function createTabletopEffectCard(card, { tone = "", heading, tag = tone === "benefit" ? "生效中" : "", start, end, endNote }) {
+  card.classList.add("tabletop-effect-card");
+  if (tone) card.classList.add("tabletop-effect-card--" + tone);
+  const add = (parent, name, ...content) => {
+    const node = document.createElement("div");
+    node.className = "tabletop-effect-card__" + name;
+    node.append(...content);
+    parent.append(node);
+    return node;
+  };
+  const head = add(card, "head");
+  const title = add(head, "heading", ...heading.filter(Boolean));
+  if (tag) {
+    const label = document.createElement("span");
+    label.className = "tabletop-effect-card__tag";
+    label.textContent = tag;
+    const first = title.querySelector("h3, strong, button");
+    (first || title.lastChild).after(label);
+  }
+  if (start) head.append(start);
+  if (end) {
+    end.className = "tabletop-effect-card__end";
+    head.append(end);
+    if (endNote) add(card, "end-note", endNote);
+  }
+  return card;
 }
 
 function createTabletopHintHeading(title, items, list, stateKey, initiallyExpanded, onToggle) {
@@ -275,7 +307,9 @@ const createTabletopDisplay = (globalScope, session, {
       const { beforeRoll, rollLabel, ...values } = roll;
       const optionalMinimum = roll.checkTarget && globalScope.TabletopMode?.getCheckDieMinimum?.(roll.checkTarget, roll);
       const optionalTotal = roll.checkTarget && globalScope.TabletopMode?.getCheckTotalMinimum?.(roll.checkTarget);
-      const result = globalScope.DiceRoller?.roll?.({ ...values, label: rollLabel || label, optionalMinimum, optionalTotal });
+      // 體質豁免的 checkTarget 是 concentration。屬性與技能檢定不加祝福術。
+      const bonusDie = /^(?:save:|concentration$)/u.test(roll.checkTarget || "") ? globalScope.TabletopMode?.getBlessing?.() : null;
+      const result = globalScope.DiceRoller?.roll?.({ ...values, label: rollLabel || label, optionalMinimum, optionalTotal, bonusDie });
       if (result && typeof onRoll === "function") onRoll(result);
     });
     return button;
@@ -770,13 +804,15 @@ const createTabletopDisplay = (globalScope, session, {
         ...(changed.size ? [`${[...changed].join("、")}（豁免與技能）`] : []),
         ...(passiveLabels.length ? [`${passiveLabels.join("、")}（被動察覺）`] : [])
       ];
-      note.hidden = !parts.length;
+      const blessing = globalScope.TabletopMode?.getBlessing?.();
+      note.hidden = !parts.length && !blessing;
       note.replaceChildren();
       if (parts.length) {
         const strong = document.createElement("strong");
         strong.textContent = "綠字";
         note.append(strong, document.createTextNode(`＝${parts.join("；")}`));
       }
+      if (blessing) note.append((parts.length ? "。" : "") + `${blessing.label}：豁免${blessing.reminder}`);
     }
   }
 
@@ -955,6 +991,8 @@ const createTabletopDisplay = (globalScope, session, {
       }
     }
     if (walkingChanged || movementChanged) note(speedLabels, "速度");
+    // 援助術提高的最大 HP 顯示在下方的生命值區，說明和其他綠字列在一起。
+    if (session.combatState.aidBonus) note(["援助術"], `最大 HP +${session.combatState.aidBonus}`);
     if (session.onboardingKeyStatPreview && !/\d/.test(elements.speed.textContent)) {
       elements.speed.textContent = "30 呎";
     }
@@ -1110,6 +1148,7 @@ const createTabletopDisplay = (globalScope, session, {
       maximumHp === null
         ? "—"
         : String(maximumHp);
+    elements.maximumHp.classList.toggle("tabletop-stat--spell-effect", maximumHp !== null && session.combatState.aidBonus > 0);
 
     renderHpNumber(elements.temporaryHp, session.combatState.temporaryHp);
 

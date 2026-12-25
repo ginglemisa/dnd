@@ -5,7 +5,7 @@ const createUserContentOverview = ({
   globalScope,
   session,
   store: {
-    INSTALL_GUIDE_SEEN_KEY, STATUS_TEXT, statusMessage, readStoredLibrary, dismissStatusToast,
+    INSTALL_GUIDE_SEEN_KEY, STATUS_TEXT, statusMessage, readStoredLibrary,
     removeSelectedWorks
   },
   kinds: {
@@ -622,8 +622,6 @@ const createUserContentOverview = ({
           banner.replaceChildren();
           if (changedSelection && !unreadable) banner.textContent = "資料庫已更新，請重新勾選要刪除的作品。";
           if (unreadable) {
-            // 黃框已經說明：開頁時跳的提示還在的話收掉，不蓋住視窗底部的按鈕。
-            dismissStatusToast();
             banner.append(element("strong", "", `⚠ ${STATUS_TEXT[session.libraryStatus].title}`),
               element("span", "", session.libraryStatus === "newer"
                 ? "這個頁面無法讀取較新版本網站存的資料，請重新整理頁面。重新整理之前，無法新增、修改、刪除作品，也無法從檔案加入房規。"

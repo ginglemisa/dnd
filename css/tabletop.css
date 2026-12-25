@@ -808,10 +808,15 @@ html.tabletop-avatar-modal-open { overflow: hidden; }
 }
 
 .tabletop-live-status {
-  border-left: 3px solid var(--accent);
-  background: var(--accent-soft);
+  border-left: 3px solid var(--border-strong);
+  background: var(--surface-strong);
   color: var(--text-body);
   font-weight: 700;
+}
+
+.tabletop-live-status--attention {
+  border-left-color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .tabletop-live-status:empty {
@@ -4358,6 +4363,76 @@ button.share-link__copy {
   min-width: 0;
 }
 
+/* 施法、治療的對象用並排按鈕直接選，放不下才換列。 */
+.tabletop-target-picker {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.tabletop-target-picker > legend {
+  margin-bottom: 0.32rem;
+  padding: 0;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 850;
+}
+
+.tabletop-target-picker__options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.tabletop-target-picker__options > label {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  width: auto;
+  margin: 0;
+}
+
+.tabletop-target-picker__options input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.tabletop-target-picker__options span {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--control-bg);
+  color: var(--text);
+  font-weight: 700;
+}
+
+.tabletop-target-picker__options input:checked + span {
+  border-color: var(--accent-strong);
+  background: var(--action-fill, var(--accent-strong));
+  color: var(--on-accent);
+}
+
+.tabletop-target-picker__options input:focus-visible + span {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.tabletop-target-picker__options input:disabled + span {
+  background: var(--disabled-bg);
+  color: var(--disabled-text);
+}
+
 .tabletop-cast-form__methods {
   display: grid;
   gap: 0.4rem;
@@ -4423,6 +4498,7 @@ button.share-link__copy {
   white-space: pre-line;
 }
 
+.tabletop-cast-warning,
 .tabletop-cast-metamagic__warning {
   margin: 0;
   padding: 0.55rem 0.7rem;
@@ -4432,6 +4508,11 @@ button.share-link__copy {
   color: var(--text);
   font-size: var(--fs-sm);
   line-height: 1.5;
+}
+
+.tabletop-cast-warning {
+  border-left-width: 4px;
+  font-weight: 700;
 }
 
 .tabletop-cast-metamagic__more summary {
@@ -4484,6 +4565,14 @@ button.share-link__copy {
 .tabletop-spell-followup__rows {
   display: grid;
   gap: 0.55rem;
+}
+
+/* 說明較長時，主要按鈕仍固定在結果區底部。 */
+.tabletop-spell-followup > .tabletop-spell-followup__next {
+  position: sticky;
+  bottom: 0;
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .tabletop-spell-followup__dice,
@@ -4542,6 +4631,21 @@ button.share-link__copy {
   overflow-wrap: anywhere;
 }
 
+/* 施法後自己的 HP 與結束的專注，排在其他後續操作前面。 */
+.tabletop-spell-changes {
+  display: grid;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.tabletop-spell-changes > [role="status"] > ul {
+  margin: 0;
+  padding-left: 1.2rem;
+  color: var(--text);
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
 .tabletop-cast-form__field {
   display: grid;
   gap: 0.32rem;
@@ -4571,7 +4675,29 @@ button.share-link__copy {
   font-weight: 800;
 }
 
-.tabletop-cast-summary {
+.tabletop-cast-overview {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.tabletop-cast-details > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.tabletop-cast-details > summary::before {
+  content: "▸";
+  margin-inline-end: 0.4rem;
+}
+
+.tabletop-cast-summary,
+.tabletop-cast-details__list {
   display: grid;
   gap: 0;
   margin: 0;
@@ -4592,20 +4718,20 @@ button.share-link__copy {
   border-bottom: 0;
 }
 
-.tabletop-cast-summary dt,
-.tabletop-cast-summary dd {
+.tabletop-cast-summary__row > dt,
+.tabletop-cast-summary__row > dd {
   min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;
 }
 
-.tabletop-cast-summary dt {
+.tabletop-cast-summary__row > dt {
   color: var(--text-muted);
   font-size: var(--fs-xs);
   font-weight: 800;
 }
 
-.tabletop-cast-summary dd {
+.tabletop-cast-summary__row > dd {
   color: var(--text-body);
   font-size: var(--fs-sm);
 }
@@ -4691,6 +4817,21 @@ html.tabletop-has-glance body:not(.workspace-home-open) > .site-header:not([iner
   overflow-wrap: anywhere;
 }
 
+button.app-toast__close {
+  flex: 0 0 44px;
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  margin: -0.5rem -0.6rem -0.5rem 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font-size: 1.3rem;
+  line-height: 1;
+}
+
 .app-toast[data-passive="true"] {
   pointer-events: none;
 }
@@ -4751,7 +4892,7 @@ html.tabletop-has-glance body:not(.workspace-home-open) > .site-header:not([iner
 .tabletop-action-option:focus-visible,
 .tabletop-spell-button:focus-visible,
 .tabletop-concentration__detail:focus-visible,
-.tabletop-concentration__stop:focus-visible,
+.tabletop-effect-card__end:focus-visible,
 .tabletop-resource-row button:focus-visible,
 .tabletop-resource-row input:focus-visible,
 .tabletop-custom-resource button:focus-visible,
@@ -4809,27 +4950,190 @@ html.tabletop-has-glance body:not(.workspace-home-open) > .site-header:not([iner
 }
 
 .tabletop-concentration-list--spells {
-  margin: 0.75rem 1rem 0;
+  margin: 0.45rem 0.7rem 0.65rem;
 }
 
-.tabletop-concentration {
+/* 狀態、增益與專注卡（tabletop-display.js 的 createTabletopEffectCard）。左側顏色表示有利、專注或警告，未啟動的能力不上色。 */
+.tabletop-effect-card {
+  min-width: 0;
+  padding: 0.5rem 0.6rem 0.55rem;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-strong);
+}
+
+.tabletop-effect-card--benefit {
+  border-left-color: var(--success);
+}
+
+.tabletop-effect-card--focus {
+  border-color: var(--border-strong);
+  border-left-color: var(--accent);
+}
+
+.tabletop-effect-card--warning {
+  border-color: var(--warning-border);
+  border-left-color: var(--warning);
+  background: var(--warning-soft);
+}
+
+.tabletop-panel :is([id^="tabletop-state-"], [id^="tabletop-transformation-"]) > .tabletop-effect-card,
+.tabletop-panel > .tabletop-effect-card {
+  margin: 0.45rem 0.7rem 0.65rem;
+}
+
+/* 「＋ 開啟自訂效果」與狀態卡對齊。 */
+#tabletop-state-overview > select {
+  max-width: calc(100% - 1.4rem);
+  margin: 0 0.7rem 0.65rem;
+}
+
+.tabletop-effect-card__head {
   display: flex;
-  justify-content: space-between;
-  border: 1px solid var(--border-strong);
-  border-left: 4px solid var(--accent);
-  background: var(--accent-soft);
-}
-
-.tabletop-concentration > div {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.5rem;
   min-width: 0;
 }
 
-.tabletop-concentration .tabletop-eyebrow {
-  margin-bottom: 0.1rem;
+.tabletop-effect-card__head > .tabletop-compact-button {
+  margin-left: auto;
 }
 
-.tabletop-concentration__detail {
+/* 結束按鈕固定在右上角，名稱、標示和次數在左邊換行。 */
+.tabletop-effect-card__head:has(> .tabletop-effect-card__end) {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+
+.tabletop-effect-card__heading {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.1rem 0.5rem;
+  min-width: 0;
+  min-height: 36px;
+  color: var(--text);
+}
+
+.tabletop-effect-card__heading:has(+ .tabletop-effect-card__end) {
+  flex-basis: 0;
+}
+
+.tabletop-effect-card__heading > .tabletop-eyebrow {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.tabletop-effect-card__heading > :is(h3, strong) {
+  min-width: 0;
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-base);
+  font-weight: 900;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.tabletop-effect-card__tag {
+  flex: none;
+  padding: 0.05rem 0.4rem;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  line-height: 1.5;
+}
+
+.tabletop-effect-card--benefit .tabletop-effect-card__tag {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.tabletop-effect-card--warning .tabletop-effect-card__tag {
+  background: var(--surface);
+  color: var(--warning);
+}
+
+/* 結束按鈕做小，可點範圍仍有 44px。 */
+.tabletop-effect-card__end {
+  position: relative;
+  flex: none;
   width: auto;
+  max-width: 50%;
+  min-height: 32px;
+  margin: 2px 0 0 auto;
+  padding: 0.15rem 0.6rem;
+  border: 1px solid var(--border-strong);
+  background: transparent;
+  color: var(--text-muted);
+  box-shadow: none;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.tabletop-effect-card__end::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+}
+
+.tabletop-effect-card--warning .tabletop-effect-card__end {
+  border-color: var(--warning-border);
+  background: var(--surface);
+  color: var(--warning);
+}
+
+.tabletop-effect-card__end-note {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  text-align: right;
+}
+
+.tabletop-effect-card :where(p) {
+  margin: 0.15rem 0 0;
+  color: var(--text-body);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+
+.tabletop-effect-card__list {
+  display: grid;
+  gap: 0.1rem;
+  margin: 0.3rem 0 0;
+  padding-inline-start: 1.2rem;
+  color: var(--text-body);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+
+.tabletop-effect-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.55rem;
+}
+
+.tabletop-effect-card__actions > button {
+  flex: 1 1 7rem;
+  width: auto;
+  min-width: 0;
+  min-height: 46px;
+  margin: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* 法術名稱可點開說明。 */
+.tabletop-concentration__detail {
+  position: relative;
+  width: auto;
+  min-width: 0;
+  min-height: 36px;
   margin: 0;
   padding: 0.1rem 0;
   border: 0;
@@ -4841,47 +5145,107 @@ html.tabletop-has-glance body:not(.workspace-home-open) > .site-header:not([iner
   cursor: pointer;
 }
 
+.tabletop-concentration__detail::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+
 .tabletop-concentration__detail span {
+  font-size: var(--fs-base);
   font-weight: 900;
   overflow-wrap: anywhere;
 }
 
-.tabletop-concentration__detail:disabled {
+.tabletop-concentration__detail:not(:disabled) span {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+section.tabletop-effect-card--benefit .tabletop-concentration__detail {
+  color: var(--text);
+}
+
+.tabletop-effect-card--warning .tabletop-concentration__detail {
   color: var(--warning);
+}
+
+.tabletop-concentration__detail:disabled {
   cursor: default;
   opacity: 1;
 }
 
-.tabletop-concentration p {
-  margin: 0.25rem 0 0;
-  color: var(--text-body);
+.tabletop-effect-card .tabletop-concentration__save {
+  border: 2px solid var(--accent-strong);
+  background: var(--control-bg);
+  color: var(--accent-strong);
+  font-size: var(--fs-base);
+  font-weight: 800;
 }
 
-.tabletop-concentration__trigger {
-  width: auto;
-  max-width: 100%;
-  margin: 0.5rem 0.5rem 0 0;
-  white-space: normal;
+/* 受傷後還沒擲體質豁免：整張卡換強調底色，按鈕改實色，先收起法術說明。 */
+.tabletop-concentration--save-due {
+  border: 2px solid var(--accent-strong);
+  border-left-width: 6px;
+  background: var(--accent-soft);
 }
 
-.tabletop-concentration--ended {
-  border-color: var(--warning-border);
-  border-left-color: var(--warning);
-  background: var(--warning-soft);
+.tabletop-concentration--save-due .tabletop-concentration__copy > p:not([class]) {
+  display: none;
 }
 
-.tabletop-concentration--ended .tabletop-eyebrow,
-.tabletop-concentration--ended .tabletop-concentration__detail {
-  color: var(--warning);
+.tabletop-concentration .tabletop-concentration__save-due {
+  margin-top: 0.35rem;
+  color: var(--text);
+  font-size: var(--fs-base);
+  font-weight: 800;
 }
 
-.tabletop-concentration--ended .tabletop-concentration__stop {
-  border-color: var(--warning-border);
-  background: var(--surface);
-  color: var(--warning);
+.tabletop-concentration--save-due .tabletop-concentration__save {
+  flex-grow: 3;
+  background: var(--accent-gradient);
+  color: var(--on-accent);
 }
 
-.tabletop-concentration__stop,
+.tabletop-concentration--save-due .tabletop-concentration__save-done {
+  flex: 1 1 5rem;
+  font-size: var(--fs-sm);
+}
+
+/* 法術頁的增益一行一個，點開才看說明。 */
+details.tabletop-concentration {
+  padding-block: 0;
+}
+
+.tabletop-concentration > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 44px;
+  color: var(--text);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.tabletop-concentration__brief {
+  margin-left: auto;
+  color: var(--success);
+  font-size: var(--fs-sm);
+  text-align: right;
+}
+
+.tabletop-concentration[open] > .tabletop-concentration__copy {
+  border-top: 1px solid var(--border);
+}
+
+details.tabletop-concentration > .tabletop-effect-card__head {
+  margin-block: 0.3rem 0.5rem;
+}
+
+details.tabletop-concentration .tabletop-concentration__detail span {
+  font-size: var(--fs-sm);
+}
+
 .tabletop-compact-button {
   flex: 0 0 auto;
   width: auto;
@@ -5749,6 +6113,17 @@ button.tabletop-spell-level__toggle {
     color: var(--accent-strong);
   }
 
+  .tabletop-effect-card__end:hover {
+    border-color: var(--accent);
+    color: var(--accent-strong);
+  }
+
+  .tabletop-concentration--save-due .tabletop-concentration__save:hover {
+    border-color: var(--accent-strong);
+    background: var(--action-hover, var(--accent-strong));
+    color: var(--on-accent);
+  }
+
   .tabletop-concentration__detail:not(:disabled):hover {
     color: var(--accent);
     text-decoration: underline;
@@ -5832,10 +6207,6 @@ html.app-dialog-open {
     margin-inline: 0.55rem;
   }
 
-  .tabletop-concentration-list--spells {
-    margin-inline: 0.8rem;
-  }
-
   .tabletop-key-stat {
     padding-inline: 0.1rem;
   }
@@ -5851,14 +6222,12 @@ html.app-dialog-open {
     font-size: var(--fs-xs);
   }
 
-  .tabletop-concentration,
   .tabletop-resource-row,
   .tabletop-custom-resource__heading {
     align-items: stretch;
     flex-direction: column;
   }
 
-  .tabletop-concentration__stop,
   .tabletop-resource-row__controls {
     width: 100%;
   }

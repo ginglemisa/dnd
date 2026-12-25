@@ -633,11 +633,11 @@
     const notifyQuickRoll = equation => {
       window.AppDialog?.notify(equation, {
         tone: "info",
-        variant: "dice-roll",
-        duration: 3600
+        variant: "dice-roll"
       });
     };
 
+    // bonusDie 是另外加上的一顆骰（祝福術），算式寫出來源。它不列進 values，優勢取高與重擊判定只看 d20。
     const performQuickRoll = request => {
       if (!toggle.checked) return null;
       const normalized = normalizeRollRequest(request);
@@ -650,17 +650,20 @@
       // 有優勢時只記一筆，保留兩個原骰與捨棄的骰子；一般 2d20 仍然相加。
       const keepHighest = request.keepHighest === true && normalized.sides === 20 && normalized.count === 2;
       const dropped = keepHighest ? (values[0] >= values[1] ? 1 : 0) : -1;
+      const bonusDie = DICE_SIDES.includes(request.bonusDie?.sides) ? request.bonusDie : null;
+      const bonusRoll = bonusDie ? rollDie(bonusDie.sides) : 0;
       const diceTotal = keepHighest ? values[1 - dropped] : values.reduce((sum, value) => sum + value, 0);
-      const total = diceTotal + normalized.modifier;
+      const extra = normalized.modifier + bonusRoll;
+      const total = diceTotal + extra;
       const modifierExpression = normalized.includeModifier
         ? `${normalized.modifier < 0 ? "-" : "+"}${Math.abs(normalized.modifier)}`
         : "";
-      const expression = `${normalized.count}d${normalized.sides}${keepHighest ? " 取高" : ""}${modifierExpression}`;
+      const expression = `${normalized.count}d${normalized.sides}${keepHighest ? " 取高" : ""}${modifierExpression}${bonusDie ? `+1d${bonusDie.sides}` : ""}`;
       const diceEquation = keepHighest ? `${values.join("、")} 取高` : values.join(" + ");
-      const calculation = normalized.includeModifier
+      const calculation = (normalized.includeModifier
         ? `${diceEquation} ${formatSignedTerm(normalized.modifier)}`
-        : diceEquation;
-      const equation = values.length > 1 || normalized.includeModifier
+        : diceEquation) + (bonusDie ? ` + ${bonusDie.label} ${bonusRoll}` : "");
+      const equation = values.length > 1 || normalized.includeModifier || bonusDie
         ? `${calculation} = ${total}`
         : String(total);
       // 玩家可改用下限時保留原骰和原總值，提示及歷史另列候選結果。
@@ -668,9 +671,11 @@
       const singleD20 = normalized.sides === 20 && (normalized.count === 1 || keepHighest);
       // optionalTotal 比的是總值（不屈之力），和換掉原骰的下限分開列。
       const { total: floor, label: floorLabel } = request.optionalTotal || {};
+      // describeTotal 說明總值的結果（例如有沒有達到難度）。
       const note = !singleD20 ? "" : [
+        request.describeTotal?.(total),
         Number.isInteger(minimum) && minimum <= 20 && diceTotal < minimum
-          && `${label || ""}可將原骰視為 ${minimum}，總值 ${minimum + normalized.modifier}`,
+          && `${label || ""}可將原骰視為 ${minimum}，總值 ${minimum + extra}`,
         Number.isInteger(floor) && total < floor && `可用${floorLabel || "能力"}，總值算 ${floor}`
       ].filter(Boolean).join("。");
 
@@ -679,7 +684,8 @@
         total,
         label: normalized.label,
         note,
-        values: values.map((value, index) => ({ value, sides: normalized.sides, dropped: index === dropped }))
+        values: [...values.map((value, index) => ({ value, sides: normalized.sides, dropped: index === dropped })),
+          ...(bonusDie ? [{ value: bonusRoll, sides: bonusDie.sides }] : [])]
       });
       if (request.notify !== false) notifyQuickRoll(`${normalized.label}：${equation}${note ? "。" + note : ""}`);
 
@@ -689,6 +695,7 @@
         values: Object.freeze([...values]),
         ...(keepHighest ? { keptValue: diceTotal } : {}),
         modifier: normalized.modifier,
+        ...(bonusDie ? { bonusRoll } : {}),
         equation,
         ...(note ? { note } : {}),
         total
@@ -697,6 +704,7 @@
       return detail;
     };
 
+    // 骰式已含加骰時，options.bonusDie 只用來在算式標出最後一顆骰的來源。
     const performExpressionRoll = (parsed, options = {}) => {
       if ((!toggle.checked && options.force !== true) || !parsed?.terms?.length) return null;
 
@@ -724,14 +732,15 @@
         return `${sign}${value}`;
       }).join("");
       const equationParts = [];
-      rolledTerms.forEach(term => {
+      rolledTerms.forEach((term, index) => {
         if (term.type === "modifier") {
           equationParts.push(formatSignedTerm(term.value));
           return;
         }
+        const source = options.bonusDie && index && index === rolledTerms.length - 1 ? options.bonusDie.label + " " : "";
         term.values.forEach(value => {
           const signedValue = term.sign < 0 ? -value : value;
-          equationParts.push(equationParts.length && signedValue >= 0 ? `+ ${signedValue}` : signedValue < 0 ? `− ${Math.abs(signedValue)}` : String(signedValue));
+          equationParts.push(equationParts.length && signedValue >= 0 ? `+ ${source}${signedValue}` : signedValue < 0 ? `− ${Math.abs(signedValue)}` : String(signedValue));
         });
       });
       const calculation = equationParts.join(" ");
@@ -881,6 +890,8 @@
       });
       if (followup) list.append(followup);
       stage.replaceChildren(list);
+      // 還有下一步要按時收起骰子鍵盤，按鈕才不會落在捲動範圍外。
+      card.classList.toggle("has-followup", Boolean(followup?.querySelector("button:not([hidden])")));
       totalOutput.textContent = rolls.length === 1 ? formatNumber(rolls[0].result.total) : "—";
       updateHistoryButton();
       stage.scrollTop = 0;
@@ -916,7 +927,8 @@
           multiplier: entry?.multiplier,
           sharePreviousSave: entry?.sharePreviousSave === true,
           halveOnMiss: entry?.halveOnMiss === true,
-          advantage: entry?.advantage === true
+          advantage: entry?.advantage === true,
+          bonusDie: entry?.bonusDie || null
         });
       });
       const invalidIndex = normalizedEntries.findIndex(entry => !entry);
@@ -931,8 +943,10 @@
 
       const rolls = normalizedEntries.map(entry => {
         const [die, ...modifiers] = entry.advantage ? parseExpression(entry.expression).terms : [];
+        // 有優勢時改擲兩顆 d20，骰式最後的加骰仍只擲一顆。
+        if (entry.bonusDie && modifiers.length && modifiers[modifiers.length - 1].type === "dice") modifiers.pop();
         if (die?.sides === 20 && die.count === 1 && modifiers.every(term => term.type === "modifier")) {
-          const result = performQuickRoll({ count: 2, sides: 20, keepHighest: true, includeModifier: true, notify: false,
+          const result = performQuickRoll({ count: 2, sides: 20, keepHighest: true, includeModifier: true, notify: false, bonusDie: entry.bonusDie,
             modifier: modifiers.reduce((sum, term) => sum + term.value, 0), label: entry.label });
           return result ? { entry, result } : null;
         }
@@ -942,6 +956,7 @@
             min: entry.min,
             halveOnMiss: entry.halveOnMiss,
             multiplier: entry.multiplier,
+            bonusDie: entry.bonusDie,
             notify: false
           });
           return result ? { entry, result } : null;
@@ -1118,6 +1133,7 @@
       if (!isOpen) return;
       if (abilitySession && isRolling) cancelRoll();
       isOpen = false;
+      card.classList.remove("has-followup");
       modal.classList.remove("is-open");
       modal.setAttribute("aria-hidden", "true");
       fab.setAttribute("aria-expanded", "false");
@@ -1169,6 +1185,7 @@
 
     window.DiceRoller = Object.freeze({
       isEnabled: () => toggle.checked,
+      close: () => closeModal(),
       setEnabled: (enabled, { announce } = {}) => setEnabled(enabled, { announce }),
       canRollExpression: expression => Boolean(parseExpression(expression)),
       findExpressions,

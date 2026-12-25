@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 require("./regression-legal-notice");
-const { gotoWorkspaceSheet, disableClassPrompts } = require("./regression-workspace");
+const { gotoWorkspaceSheet, disableClassPrompts, targetPicker } = require("./regression-workspace");
 const { makeSummonLibrary } = require("./workspace-library-fixture");
 const { serve } = require("./performance/server");
 
@@ -166,7 +166,7 @@ async function verifyLifeDomainHealing(page) {
     TabletopMode.setPanel("spells");
   }, [level, extra]);
   const dialog = page.getByRole("dialog", { name: /^施放/ });
-  const target = dialog.getByLabel("這次治療誰？");
+  const target = targetPicker(dialog, "這次治療誰？");
   const open = async id => {
     await page.locator('#tabletop-selected-spells button[data-spell-id="' + id + '"]').click();
     await page.getByRole("dialog").getByRole("button", { name: "施法", exact: true }).click();
@@ -184,12 +184,12 @@ async function verifyLifeDomainHealing(page) {
 
   await prepare(6);
   await open("mass-healing-word");
-  await target.selectOption("both");
+  await target.choose("both");
   assert.match(await dialog.innerText(), /生命門徒[\s\S]*5 點 HP[\s\S]*神佑醫者[\s\S]*5 點 HP/u);
   await dialog.getByRole("button", { name: "取消" }).click();
   assert.deepEqual(await hero(), [1, {}, 0, 0], "取消群體治療不扣法術位，也不回復 HP");
   await open("mass-healing-word");
-  await target.selectOption("both");
+  await target.choose("both");
   const group = await cast();
   assert.equal(group.expression, "2d4+4+5");
   assert.deepEqual(await hero(), [1 + group.total + 5, { 3: 1 }, 0, 0], "共用治療量已含生命門徒，神佑醫者只計一次");
@@ -199,9 +199,9 @@ async function verifyLifeDomainHealing(page) {
       options: { values: { "mc-spellcasting-ability": "wis" } } }] } });
   await open("cure-wounds");
   await dialog.locator('input[value="pact-slot"]').check();
-  await target.selectOption("self");
-  assert.match(await dialog.innerText(), /沒有其他生物恢復生命值/u);
-  await target.selectOption("display");
+  await target.choose("self");
+  assert.match(await dialog.innerText(), /不套用（這次沒有治療他人）/u);
+  await target.choose("display");
   assert.equal((await cast()).expression, "2d8+2d8+4+4");
   assert.deepEqual(await hero(), [5, {}, 1, 0], "以 2 環契約法術位治療他人，使用牧師感知和實際環階");
 
@@ -209,24 +209,27 @@ async function verifyLifeDomainHealing(page) {
   await prepare(17, { __spellManagement: { version: 2, manual: false,
     entries: ["mass-heal", "conjure-celestial"].map(spellId => ({ spellId, spellClass: "cleric" })) } });
   await open("cure-wounds");
-  await target.selectOption("self");
+  await target.choose("self");
   await dialog.getByLabel("使用環位").selectOption("3");
   assert.equal((await cast()).expression, "57");
   assert.deepEqual(await hero(), [58, { 3: 1 }, 0, 0], "至高治療取滿升環骰，治療自己不觸發神佑醫者");
   await open("cure-wounds");
   await dialog.locator('input[value="feature-cleric-divine-intervention"]').check();
-  await target.selectOption("display");
+  await target.choose("display");
   assert.match(await dialog.innerText(), /至高治療[\s\S]*最大點數/u);
   assert.doesNotMatch(await dialog.innerText(), /生命門徒/u);
   assert.equal((await cast()).expression, "20");
   assert.deepEqual(await hero(), [58, { 3: 1 }, 0, 1], "免費治療只有至高治療生效");
   await open("mass-heal");
-  await dialog.getByLabel("至少一名其他生物會恢復生命值").check();
+  await target.choose("display");
   assert.match(await dialog.innerText(), /分配後.*另加 11 點 HP/u);
-  assert.equal((await cast()).expression, "700", "生命門徒個別加值不併入總量");
+  await dialog.getByRole("button", { name: "施法", exact: true }).click();
+  const divided = page.getByRole("dialog", { name: "群體醫療術施法結果" });
+  assert.match(await divided.innerText(), /共可分配 700 點。每個受治療的生物另加 11 點/u, "生命門徒個別加值不併入總量");
+  await divided.getByRole("button", { name: "完成", exact: true }).click();
   assert.deepEqual(await hero(), [69, { 3: 1, 9: 1 }, 0, 1]);
   await open("conjure-celestial");
-  await target.selectOption("none");
+  await target.choose("none");
   assert.doesNotMatch(await dialog.innerText(), /生命門徒|至高治療/u);
   assert.equal((await cast()).expression, "6d12");
   assert.deepEqual(await hero(), [69, { 3: 1, 7: 1, 9: 1 }, 0, 1], "本次只造成傷害，不觸發神佑醫者");
@@ -256,12 +259,12 @@ async function verifyConcentrationCantrips(page) {
   await page.keyboard.press("Escape");
   await open("guidance");
   await cast();
-  assert.match(await form.innerText(), /不消耗資源[\s\S]*施法成功後開始專注/u);
+  assert.match(await form.innerText(), /不消耗資源[\s\S]*施放後開始專注/u);
   await cast(form);
   await waitForConcentration("guidance");
   await open("resistance");
   await cast();
-  assert.match(await form.innerText(), /會取代目前專注：神導術/u);
+  assert.match(await form.innerText(), /施放後，神導術會結束。/u);
   await form.getByRole("button", { name: "取消", exact: true }).click();
   assert.equal(await page.evaluate(() => TabletopMode.getConcentrationSpellId()), "guidance");
   await open("resistance");
@@ -748,12 +751,14 @@ async function verifyRelentlessHunterDamage(page) {
     const { currentHp, temporaryHp } = TabletopMode.getLifeStatus();
     return [currentHp, temporaryHp, TabletopMode.getConcentrationSpellId()];
   });
-  await prepare(12, "hunters-mark");
-  assert.match(await damage(30), /體質豁免，難度 15/u);
-  await prepare(13, "bless");
-  assert.match(await damage(24), /體質豁免，難度 12/u);
-  const history = () => page.evaluate(() => dndStorage.getItem("dnd.diceRollHistory.v1"));
   const concentration = page.locator("#tabletop-concentration-overview");
+  await prepare(12, "hunters-mark");
+  assert.match(await damage(30), /^受到 30 點傷害。$/u);
+  await concentration.getByText("擲體質豁免，15 以上才能維持專注。").waitFor();
+  await prepare(13, "bless");
+  await damage(24);
+  await concentration.getByText("擲體質豁免，12 以上才能維持專注。").waitFor();
+  const history = () => page.evaluate(() => dndStorage.getItem("dnd.diceRollHistory.v1"));
   const spellName = await page.evaluate(() => SpellCatalog.getSpell("bless").nameZh);
   const detail = concentration.getByRole("button", { name: `查看${spellName}說明`, exact: true });
   const save = concentration.getByRole("button", { name: `擲${spellName}專注體質豁免`, exact: true });
@@ -775,7 +780,7 @@ async function verifyRelentlessHunterDamage(page) {
   await page.evaluate(() => DiceRoller.setEnabled(false));
   await save.waitFor({ state: "hidden" });
   await inspect();
-  assert.match(await page.locator("#tabletop-live-status").innerText(), /體質豁免，難度 12/u);
+  await concentration.getByText(/才能維持專注/u).waitFor({ state: "detached" });
   const before = await history();
   await prepare(13, "hunters-mark");
   assert.doesNotMatch(await damage(22), /豁免/u);
@@ -1204,7 +1209,7 @@ async function verifyStateSpellCasting(page) {
     TabletopMode.isStateActive(id), document.getElementById("spellslot2-1").checked
   ], id), [spent, concentration, active, false]);
   await start.click();
-  assert.match(await dialog.innerText(), /本次敲擊無聲。[\s\S]*取代目前的/);
+  assert.match(await dialog.innerText(), /施放後，神導術會結束。[\s\S]*1 次萬用鑰匙（\d+ → \d+），不消耗法術位[\s\S]*本次敲擊無聲。/u);
   await dialog.getByRole("button", { name: "取消" }).click();
   await check(0, "guidance", false);
   await start.click();

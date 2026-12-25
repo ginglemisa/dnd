@@ -191,7 +191,7 @@ function checkStateGrants(classes, feats, spells) {
   }
   for (const feat of feats.values()) check(feat, feat.file);
   for (const spell of spells.values()) {
-    for (const key of spell.site?.fullHealing?.endConditions || []) {
+    for (const key of [...(spell.site?.fullHealing?.endConditions || []), ...(spell.site?.endConditions?.conditions || [])]) {
       if (!Object.hasOwn(conditions, key)) errors.push(`${spell.file}：無法解除未知狀態「${key}」`);
     }
   }

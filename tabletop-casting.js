@@ -27,18 +27,23 @@ const createTabletopCasting = (globalScope, {
     const freeControl = freeControls.find(control => (
       control?.id && !control.checked && !control.disabled
     ));
+    const freeLeft = freeControls.filter(control => control?.id && control.id !== "druid-natural-recovery-used"
+      && !control.checked && !control.disabled).length;
 
     if (resourceCast && spec.grantPool && spec.grantPool.remaining >= spec.grantPool.cost) {
       const { key, label, cost, remaining } = spec.grantPool;
       methods.push(freezeCastOption({ id: "grant-resource", label, effectiveLevel: baseLevel,
-        resourceId: `grant:${key}:${cost}`, resourceLabel: `${label} × ${cost}（剩餘 ${remaining}）` }));
+        resourceId: `grant:${key}:${cost}`, resourceLabel: `${label} × ${cost}（剩餘 ${remaining}）`,
+        costText: `${cost} ${spec.grantPool.unit || "次"}${label}（${remaining} → ${remaining - cost}）` }));
     }
     if (!resourceCast && !atWill && !ritualOnly && !featureOnly && freeControl) methods.push(freezeCastOption({
       id: "free",
       label: "免費次數",
       effectiveLevel: fixedCastLevel,
       resourceId: String(freeControl.id),
-      resourceLabel: String(freeControl.label || "免費施法次數")
+      resourceLabel: String(freeControl.label || "免費施法次數"),
+      // 自然恢復的次數由所有結社法術共用，施法視窗另有說明，不算進這個法術的次數。
+      ...(freeControl.id === "druid-natural-recovery-used" ? {} : { costText: `1 次免費施法（${freeLeft} → ${freeLeft - 1}），不消耗法術位` })
     }));
 
     // 能力的不耗法術位施法（freeCast，例如神聖干預）：扣該能力的跑團資源（resourceId 為「builtin:資源 key」），以法術原本的環階施放。
@@ -50,6 +55,8 @@ const createTabletopCasting = (globalScope, {
         ...(feature.classId ? { classId: feature.classId } : {}),
         effectiveLevel: baseLevel,
         resourceId: `builtin:${feature.resource}`,
+        costText: `1 次${feature.label}（${feature.remaining} → ${feature.remaining - 1}），不消耗法術位`
+          + (feature.quickRitual ? "，一般施法時間" : "") + (feature.featureId === "cleric-divine-intervention" ? "。以魔法動作施放，免材料成分" : ""),
         resourceLabel: `1 次${feature.label}（剩餘 ${feature.remaining}）${feature.quickRitual ? "，一般施法時間，" : "；"}不消耗法術位`
           + (feature.featureId === "cleric-divine-intervention" ? "，以魔法動作施放，免材料成分" : "")
       }));
@@ -60,7 +67,7 @@ const createTabletopCasting = (globalScope, {
       label: "隨意施法",
       effectiveLevel: fixedCastLevel,
       resourceId: "",
-      resourceLabel: "不消耗資源"
+      resourceLabel: "不消耗法術位"
     }));
 
     if (!resourceCast && !atWill && !featureOnly && castMode !== "free-only" && spec.ritual && spec.ritualAllowed) methods.push(freezeCastOption({
@@ -105,6 +112,7 @@ const createTabletopCasting = (globalScope, {
         effectiveLevel: pactLevel,
         resourceId: String(pactAvailable[0].id),
         resourceLabel: `契約法術位（剩餘 ${pactAvailable.length}）`,
+        costText: `1 個 ${pactLevel} 環契約法術位（${pactAvailable.length} → ${pactAvailable.length - 1}）`,
         available: pactAvailable.length,
         hasUpcastEffect: pactLevel === baseLevel || Boolean(spec.hasUpcastEffect)
       }) : null;
@@ -237,13 +245,15 @@ const createTabletopCasting = (globalScope, {
     const active = isStateActive(state.id);
     const start = active ? null : getStateStartDetails(state.id);
     if (!active && !start?.ok) return null;
+    const { label, points, cost, remaining } = start?.resource || {};
     return freezeCastOption({
       id: active ? "state-cast" : "state-start", label: (active ? state.label : start.startLabel) + "（附贈動作）",
       effectiveLevel: grant.spell.level, stateId: state.id, note: state.castSpell.note,
-      concentration: state.concentration && (active ? "繼續專注於" + state.label
-        : (state.duration || "開始專注於" + state.label) + (start.spellName ? "，取代目前的「" + start.spellName + "」" : "")),
+      concentration: state.concentration && (active ? "繼續專注於" + state.label : state.duration || "施放後開始專注"),
+      replacesConcentration: Boolean(start?.spellName),
       resourceId: "state:" + state.id,
-      resourceLabel: (active ? state.label + "生效中" : "消耗 1 次" + start.resource.label) + "，不消耗法術位",
+      ...(active ? { resourceLabel: state.label + "生效中，不消耗法術位" }
+        : { costText: `${cost} ${points ? "點" : "次"}${label}（${remaining} → ${remaining - cost}），不消耗法術位` }),
       startToken: start?.token
     });
   }
@@ -353,7 +363,9 @@ const createTabletopCasting = (globalScope, {
 
     let effectiveLevel = method.effectiveLevel;
     let resourceId = method.resourceId || "";
-    let resourceLabel = method.resourceLabel || "不消耗資源";
+    // 施法結果列出的消耗，寫法和施法視窗相同。
+    let resourceLabel = method.costText ? "消耗 " + method.costText
+      : methodId === "ritual" ? "儀式施法，不消耗法術位" : method.resourceLabel || "不消耗資源";
     let slot = null;
     if (methodId === "slot") {
       const slotLevel = Number.parseInt(selection.slotLevel, 10);
@@ -361,7 +373,7 @@ const createTabletopCasting = (globalScope, {
       if (!slot) return Object.freeze({ ok: false, reason: "slot-unavailable" });
       effectiveLevel = slot.level;
       resourceId = slot.resourceId;
-      resourceLabel = `${slot.level} 環法術位`;
+      resourceLabel = `消耗 1 個 ${slot.level} 環法術位（${slot.available} → ${slot.available - 1}）`;
     }
 
     if (resourceId && resourceId !== String(selection.resourceId || "")) {

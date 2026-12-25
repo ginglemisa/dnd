@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { disableClassPrompts, gotoWorkspaceSheet } = require("./regression-workspace");
+const { disableClassPrompts, gotoWorkspaceSheet, targetPicker } = require("./regression-workspace");
 
 const INSPIRATION = "bard-inspiration";
 
@@ -272,15 +272,15 @@ async function verifyInspirationMessage({ button, dialog, setup, action, toast, 
   for (const [level, die] of [[1, 6], [15, 12]]) {
     await setup(level);
     await (await action("bonus", "r7asqs")).getByRole("button", { name: /給予激勵/u }).click();
-    assert.match(await dialog.innerText(), new RegExp(`消耗 1 次激勵（4 → 3），給另一個生物 1 顆 d${die}`, "u"));
+    assert.match(await dialog.innerText(), new RegExp(`消耗 1 次激勵（4 → 3），給另一個生物 1 顆 d${die}。\\s*告訴對方：1 小時內，檢定、攻擊或豁免失敗時，可以擲這顆骰加上去，擲過就用掉。`, "u"));
     await button("給予激勵").click();
-    await toast(new RegExp(`對方獲得 1 顆 d${die} 激勵骰。1 小時內，檢定、攻擊或豁免失敗時可擲骰加上去，擲過就用掉。你的激勵剩 3／4 次`, "u"));
+    await toast(new RegExp(`對方獲得 1 顆 d${die} 激勵骰。你的激勵剩 3／4 次。$`, "u"));
     assert.equal(await spent(), 1);
   }
 }
 
 async function verifyWordsOfCreation({ page, dialog, button, setup, dice, cast, closeRoll, fits }) {
-  const target = dialog.getByRole("combobox");
+  const target = targetPicker(dialog, "這次治療誰？");
   const OTHER = "對方：請補滿 HP，解除魅惑、恐慌、麻痺、中毒、震懾。倒地時可用反應動作起身。";
   const lines = () => dialog.locator("li").allTextContents();
   const status = () => page.evaluate(() => [TabletopMode.getLifeStatus(), TabletopMode.getRemovableConditions(["charmed", "frightened", "poisoned", "prone"])]);
@@ -298,13 +298,13 @@ async function verifyWordsOfCreation({ page, dialog, button, setup, dice, cast, 
   assert.ok(await fits());
   await button("施法").click();
   assert.ok(await nearTarget("請先選這次治療的對象。"));
-  assert.ok(await target.evaluate(node => node === document.activeElement), "焦點回到治療對象");
-  assert.deepEqual(await target.locator("option").allTextContents(), ["選擇治療對象", "自己", "他人", "自己和他人"]);
-  await target.selectOption("both");
+  assert.ok(await target.isFocused(), "焦點回到治療對象");
+  assert.deepEqual(await target.labels(), ["自己", "他人", "自己和他人"]);
+  await target.choose("both");
   await button("施法").click();
   await button("完成").waitFor();
-  assert.deepEqual(await lines(), [`自己：HP 30 → ${maximumHp}，解除恐慌、中毒。可用反應動作起身。`, OTHER]);
-  assert.match(await dialog.innerText(), /已施放律令醫療（9 環；9 環法術位）/u);
+  assert.deepEqual(await lines(), [`你的 HP：30 → ${maximumHp}（已更新）`, "你的恐慌、中毒已解除。", "你可以用反應動作起身。", OTHER]);
+  assert.match(await dialog.innerText(), /已施放律令醫療。消耗 1 個 9 環法術位（1 → 0）。/u);
   await button("完成").click();
   const [life, conditions] = await status();
   assert.equal(life.currentHp, maximumHp);
@@ -312,7 +312,7 @@ async function verifyWordsOfCreation({ page, dialog, button, setup, dice, cast, 
 
   await setup(20, { activeConditions: ["frightened"] });
   await cast("power-word-heal");
-  await target.selectOption("display");
+  await target.choose("display");
   await button("施法").click();
   await button("完成").waitFor();
   assert.deepEqual(await lines(), [OTHER]);
@@ -321,7 +321,7 @@ async function verifyWordsOfCreation({ page, dialog, button, setup, dice, cast, 
 
   await setup(20, { hp: "" });
   await cast("power-word-heal");
-  await target.selectOption("self");
+  await target.choose("self");
   await button("施法").click();
   assert.ok(await nearTarget(/請先填寫目前與最大 HP/u));
   assert.equal(await page.evaluate(() => TabletopMode.getActionSpellSlotChoices(9).length), 1, "沒有扣法術位");
@@ -344,10 +344,10 @@ async function verifyWordsOfCreation({ page, dialog, button, setup, dice, cast, 
   for (const [choice, expected] of [["display", 41], ["self", 0]]) {
     await setup(17, cleric);
     await cast("power-word-heal");
-    assert.deepEqual(await target.locator("option").allTextContents(), ["選擇治療對象", "自己", "他人"]);
-    await target.selectOption(choice);
+    assert.deepEqual(await target.labels(), ["自己", "他人"]);
+    await target.choose(choice);
     assert.doesNotMatch(await dialog.innerText(), /創世之言|生命門徒/u);
-    assert.match(await dialog.innerText(), choice === "display" ? /神佑醫者\s*施法後回復 11 點 HP/u : /神佑醫者\s*不套用/u);
+    assert.match(await dialog.innerText(), choice === "display" ? /神佑醫者\s*施法後你恢復 11 點 HP/u : /神佑醫者\s*不套用/u);
     await button("施法").click();
     await button("完成").waitFor();
     if (choice === "display") assert.match(await dialog.innerText(), /神佑醫者/u);

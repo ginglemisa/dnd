@@ -3,7 +3,8 @@ const createTabletopEffects = (globalScope, session, {
   toBoundedInteger, stableKeyHash, dispatchCanonicalCastUpdate, normalizeDroppedHands, readAbilityScore,
   getMagicEffects, isWildShapeCastingBlocked, getDruidForm, getDruidContext, getShapeCastingBlocker,
   getShapeEquipment, getShapeForm, markStateChanged, getClassEntries, getClassEntry, isWearingHeavyArmor,
-  isCharacterIncapacitated, readCurrentHp, getBuiltInResourceSpent, setBuiltInResourceSpent
+  isCharacterIncapacitated, readCurrentHp, getBuiltInResourceSpent, setBuiltInResourceSpent, endAid,
+  calculateConcentrationSaveDc, appendConcentrationSaveReminder, ignoresConcentrationDamage
 }) => {
   const ENDED_CONCENTRATION_LIMIT = 12;
 
@@ -53,6 +54,7 @@ const createTabletopEffects = (globalScope, session, {
     }
     if (value.storedSpell === true) cast.storedSpell = true;
     if (value.extended === true) cast.extended = true;
+    if (value.onSelf === true) cast.onSelf = true;
     if ([value.transmute?.from, value.transmute?.to].every(type => typeof type === "string" && /^[a-z]{1,20}$/.test(type))) {
       cast.transmute = Object.freeze({ from: value.transmute.from, to: value.transmute.to });
     }
@@ -216,7 +218,11 @@ const createTabletopEffects = (globalScope, session, {
           definitions.push({
             id: spell.stateId, label, activeLabel: label + "中", owner, hideWhenInactive: true,
             grantedSpell: spell.id, endsOn: spell.endsOn, duration: `持續 ${spell.durationMinutes} 分鐘`,
-            summary: [`${feature.name}，無須專注。`, spell.castNote].filter(Boolean).join("\n")
+            get summary() {
+              const onSelf = getActiveStateRecord(spell.stateId)?.choices?.[EFFECT_TARGET] === "self";
+              // 免專注的時限另由狀態卡列出。
+              return [`${feature.name}，無須專注。`, spell.castNote, onSelf && getSelfSpellNote(spell.id).replace(/最長[^。]*。$/u, "")].filter(Boolean).join("\n");
+            }
           });
         }
         if (!feature.state) continue;
@@ -253,7 +259,7 @@ const createTabletopEffects = (globalScope, session, {
     definitions.push(...(globalScope.UserContent?.getStateDefinitions?.() || []));
     for (const { id } of session.combatState.activeStates) {
       if (id.startsWith("ws:") && !definitions.some(definition => definition.id === id)) {
-        definitions.push({ id, label: "找不到自訂效果", activeLabel: "找不到自訂效果", keepOnLongRest: true, hideWhenInactive: true,
+        definitions.push({ id, label: "找不到自訂效果", activeLabel: "找不到自訂效果", tone: "warning", keepOnLongRest: true, hideWhenInactive: true,
           summary: "找不到提供這個效果的房規。效果已暫停，可手動結束或從備份加回房規。", start: {} });
       }
     }
@@ -391,8 +397,10 @@ const createTabletopEffects = (globalScope, session, {
     return source.builtin && (source.id === "paladin-aura-of-devotion" || source.id === "paladin-aura-of-courage");
   }
 
-  function getEffectSources(states = getActiveStateIds()) {
-    let sources = globalScope.getActiveEffectSources?.({ states }) || [];
+  function getEffectSources(states) {
+    let sources = globalScope.getActiveEffectSources?.({ states: states || getActiveStateIds() }) || [];
+    // 指定狀態的呼叫只問那幾個狀態給了什麼，不含法術增益。
+    if (!states) sources = [...sources, ...getSelfSpellSources()];
     // 守護靈氣失能時不生效。只移除靈氣提供的免疫，保留手動狀態及其他來源。
     if (isCharacterIncapacitated()) sources = sources.filter(entry => !isPaladinAuraSource(entry));
     if (!getDruidForm()) return sources;
@@ -705,6 +713,23 @@ const createTabletopEffects = (globalScope, session, {
     return { ok: true, message };
   }
 
+  // 休息時結束的法術。短休 1 小時已超過虔誠護盾與祝福術的時限，長休會結束所有專注。
+  // HP 由休息流程最後一起更新，這裡只清除紀錄。
+  function getSelfSpellsEndingAtRest(kind) {
+    const { concentrationSpellId: spellId, concentrationCast, activeStates } = session.combatState;
+    // 能力與自己的變形跟著狀態列出，其他專注法術在這裡點名。
+    const ends = kind === "longRest" ? spellId && !spellId.startsWith("state:")
+      && !(spellId === "polymorph" && activeStates.some(({ id, by }) => id === POLYMORPH_STATE_ID && by === "self"))
+      : kind === "shortRest" && concentrationCast?.onSelf;
+    const concentration = ends ? [{ id: "spell:" + spellId, concentration: true,
+      label: globalScope.SpellCatalog?.getSpell(spellId)?.nameZh || globalScope.SpellCatalog?.getMissingSpellLabel?.(spellId) || spellId,
+      endAtRest: () => setConcentrationSpellId("", "", { silent: true }) }] : [];
+    if (kind !== "longRest") return concentration;
+    return [...concentration, ...[...getPersistentSpellEffects(), ...getSelfSpellEffects()].filter(effect => effect.active).map(({ spellId, name, stateKey }) => ({
+      id: "spell:" + spellId, label: name, endAtRest: () => { session.combatState[stateKey] = stateKey === "aidBonus" ? 0 : false; }
+    }))];
+  }
+
   function getStatesEndingAtRest(kind) {
     const definitions = new Map(getStateDefinitions().map(definition => [definition.id, definition]));
     const ending = definition => kind === "longRest" ? !definition?.keepOnLongRest : definition?.endsOn?.includes("shortRest");
@@ -712,7 +737,7 @@ const createTabletopEffects = (globalScope, session, {
       const definition = definitions.get(id);
       const ends = ending(definition) || (definition?.while && ending(definitions.get(definition.while)));
       return ends ? [definition || { id, label: activeStateLabels.get(id) || "未識別狀態" }] : [];
-    });
+    }).concat(getSelfSpellsEndingAtRest(kind));
   }
 
   function synchronizeActiveStates() {
@@ -790,6 +815,39 @@ const createTabletopEffects = (globalScope, session, {
     return session.combatState.concentrationSpellId;
   }
 
+  // 專注中受傷後還沒擲的體質豁免，每次受傷各記一個難度。只留在這次開啟期間，不寫進存檔。
+  // 記下當時的戰鬥狀態，載入其他角色或還原存檔後自動失效。
+  let pendingSaves = { state: null, dcs: [] };
+
+  function getConcentrationSaves() {
+    return session.combatState.concentrationSpellId && pendingSaves.state === session.combatState ? pendingSaves.dcs : [];
+  }
+
+  function restoreConcentrationSaves(dcs) {
+    pendingSaves = { state: session.combatState, dcs: [...dcs] };
+  }
+
+  function trackConcentrationDamage(message, amount) {
+    if (!session.combatState.concentrationSpellId) return message;
+    if (ignoresConcentrationDamage()) return appendConcentrationSaveReminder(message, amount);
+    restoreConcentrationSaves([...getConcentrationSaves(), calculateConcentrationSaveDc(amount)]);
+    return message;
+  }
+
+  // 擲過的豁免按「復原」也不再出現。沒有給總值時，表示玩家已自行擲完全部。
+  function settleConcentrationSave(total = null) {
+    const [dc, ...rest] = getConcentrationSaves();
+    if (dc === undefined) return false;
+    const saved = session.undoSnapshot?.concentrationSaves;
+    restoreConcentrationSaves(total === null ? [] : rest);
+    if (saved) session.undoSnapshot.concentrationSaves = total === null ? [] : saved.slice(1);
+    markStateChanged(total === null ? "已自行擲完體質豁免。" : `體質豁免 ${total}，${describeConcentrationSave(total, dc)}。`,
+      { attention: total !== null && total < dc });
+    return true;
+  }
+
+  const describeConcentrationSave = (total, dc) => total >= dc ? `達到 ${dc}，繼續專注` : `低於 ${dc}，請按「停止專注」`;
+
   function getEndedConcentrations() {
     return session.combatState.endedConcentrations.map(entry => Object.freeze({ ...entry }));
   }
@@ -797,8 +855,15 @@ const createTabletopEffects = (globalScope, session, {
   function setConcentrationSpellId(spellId, message = "", { silent = false, cast } = {}) {
     const normalizedId = normalizeConcentrationSpellId(spellId);
     const previousId = session.combatState.concentrationSpellId;
-    // 從其他來源重施同名法術時，移除前次施法專屬的效果。
-    if (previousId === normalizedId && !cast && !session.combatState.concentrationCast?.sourceKey) return false;
+    const previousCast = session.combatState.concentrationCast;
+    // 從其他來源或改對他人重施同名法術時，移除前次施法專屬的效果。
+    if (previousId === normalizedId && !cast && !previousCast?.sourceKey && !previousCast?.onSelf) return false;
+    // 之後另行開始或停止的專注，不再由先前的受傷復原帶回。
+    if (session.undoSnapshot) {
+      delete session.undoSnapshot.concentration;
+      delete session.undoSnapshot.concentrationSaves;
+    }
+    restoreConcentrationSaves([]);
     if (previousId && normalizedId && previousId !== normalizedId) {
       session.combatState.endedConcentrations = [
         ...session.combatState.endedConcentrations,
@@ -861,15 +926,80 @@ const createTabletopEffects = (globalScope, session, {
   }
 
   const PERSISTENT_SPELL_EFFECTS = Object.freeze([
-    mageArmorRule && { ...mageArmorRule, stateKey: "mageArmorActive", stat: "AC", note: "AC",
-      summary: `AC＝${mageArmorRule.unarmoredBaseAc}＋敏捷調整值；持續 ${mageArmorRule.duration}，請手動解除；穿上護甲會結束。` },
-    barkskinRule && { ...barkskinRule, stateKey: "barkskinActive", stat: "AC", note: `AC 至少 ${barkskinRule.acMinimum}`,
-      summary: `AC 不足 ${barkskinRule.acMinimum} 時視為 ${barkskinRule.acMinimum}；持續 ${barkskinRule.duration}，請手動解除。` },
-    longstriderRule && { ...longstriderRule, stateKey: "longstriderActive", stat: "速度", note: `速度 +${longstriderRule.speedBonus} 呎`,
-      summary: `速度增加 ${longstriderRule.speedBonus} 呎；持續 ${longstriderRule.duration}，請手動解除。` },
-    shillelaghRule && { ...shillelaghRule, stateKey: "shillelaghActive", stat: "武器", selfOnly: true,
+    mageArmorRule && { ...mageArmorRule, stateKey: "mageArmorActive", note: "AC", brief: `AC ${mageArmorRule.unarmoredBaseAc}＋敏捷`,
+      summary: `AC＝${mageArmorRule.unarmoredBaseAc}＋敏捷調整值；持續 ${mageArmorRule.duration}，長休後自動結束；穿上護甲也會結束。` },
+    barkskinRule && { ...barkskinRule, stateKey: "barkskinActive", note: `AC 至少 ${barkskinRule.acMinimum}`, brief: `AC 至少 ${barkskinRule.acMinimum}`,
+      summary: `AC 不足 ${barkskinRule.acMinimum} 時視為 ${barkskinRule.acMinimum}；持續 ${barkskinRule.duration}，到期請手動解除，長休後自動結束。` },
+    longstriderRule && { ...longstriderRule, stateKey: "longstriderActive", note: `速度 +${longstriderRule.speedBonus} 呎`, brief: `速度 +${longstriderRule.speedBonus} 呎`,
+      summary: `速度增加 ${longstriderRule.speedBonus} 呎；持續 ${longstriderRule.duration}，到期請手動解除，長休後自動結束。` },
+    shillelaghRule && { ...shillelaghRule, stateKey: "shillelaghActive", brief: "用施法屬性攻擊", selfOnly: true,
       weaponDamageTypeChoice: "shillelagh", summary: shillelaghSummary(shillelaghRule) }
   ].filter(Boolean).map(Object.freeze));
+
+  // 對自己施放才生效的增益。虔誠護盾與祝福術跟著這次專注或免專注的狀態結束，不另存欄位。
+  // 援助術與防死結界各有存檔欄位，長休時結束。對他人施放時由對方自行記錄。
+  const EFFECT_TARGET = "effect-target";
+  const getSelfSpellRule = spellId => globalScope.SpellCatalog?.getPersistentEffect?.(spellId);
+
+  function isSpellOnSelf(spellId) {
+    const { concentrationSpellId, concentrationCast, activeStates } = session.combatState;
+    return (concentrationSpellId === spellId && concentrationCast?.onSelf === true)
+      || activeStates.some(({ id, choices }) => choices?.[EFFECT_TARGET] === "self" && id.endsWith(":" + spellId));
+  }
+
+  // 隊友身上的虔誠護盾、祝福術由隊友自行記錄，停止專注時提醒通知。
+  function getStopNote(spellId) {
+    const rule = getSelfSpellRule(spellId);
+    return rule?.acBonus || rule?.attackSaveDie ? "隊友也有效果的話，請通知他們。" : "";
+  }
+
+  // 專注卡與狀態卡列出的說明，只有虔誠護盾與祝福術需要。
+  function getSelfSpellNote(spellId) {
+    const rule = getSelfSpellRule(spellId);
+    if (rule?.acBonus) return `對自己生效：AC +${rule.acBonus}，已自動計入。最長 ${rule.duration}。`;
+    if (rule?.attackSaveDie) return `對自己生效：攻擊檢定和豁免${blessingText(rule)}最長 ${rule.duration}。`;
+    return "";
+  }
+
+  // 擲骰停用時改提醒玩家自己加擲。
+  const blessingText = rule => globalScope.DiceRoller?.isEnabled?.() ? `會自動加 ${rule.attackSaveDie}。` : `請多擲 ${rule.attackSaveDie} 加上去。`;
+
+  function getSelfSpellSources() {
+    const id = "shield-of-faith";
+    const rule = getSelfSpellRule(id);
+    return rule && isSpellOnSelf(id) ? [{ source: { kind: "spell", id, label: rule.name, builtin: true }, state: "spell:" + id,
+      effects: { acBonus: { value: rule.acBonus } }, picks: {}, masteries: [] }] : [];
+  }
+
+  // 攻擊檢定與豁免要另外加擲的骰子。
+  function getBlessing() {
+    const rule = getSelfSpellRule("bless");
+    if (!rule || session.onboardingSkillPreview || !isSpellOnSelf("bless")) return null;
+    return Object.freeze({ sides: Number(rule.attackSaveDie.split("d")[1]), label: rule.name, formula: "+" + rule.attackSaveDie,
+      note: `${rule.name}加 ${rule.attackSaveDie}`, reminder: blessingText(rule) });
+  }
+
+  const AID_BONUS_LIMIT = 40;
+  function getSelfSpellEffects() {
+    const { aidBonus, deathWardActive } = session.combatState;
+    const aid = getSelfSpellRule("aid");
+    const deathWard = getSelfSpellRule("death-ward");
+    return [
+      aid && { spellId: aid.spellId, name: aid.name, stateKey: "aidBonus", active: aidBonus > 0, end: endAid, brief: `HP +${aidBonus}`,
+        summary: `目前 HP 和最大 HP 各 +${aidBonus}。持續 ${aid.duration}，長休後自動結束。` },
+      deathWard && { spellId: deathWard.spellId, name: deathWard.name, stateKey: "deathWardActive", active: deathWardActive, end: () => setDeathWardActive(false),
+        brief: `HP 降到 0 時改為 ${deathWard.zeroHpReplacement}`,
+        summary: `HP 降到 0 時自動改為 ${deathWard.zeroHpReplacement}，只有 1 次。若擋下的是直接致死效果，請按「解除」。最長 ${deathWard.duration}。` }
+    ].filter(Boolean);
+  }
+
+  function setDeathWardActive(active) {
+    if (session.combatState.deathWardActive === active) return "";
+    session.combatState.deathWardActive = active;
+    const message = `已${active ? "啟用" : "解除"}${getSelfSpellRule("death-ward").name}。`;
+    markStateChanged(message);
+    return message;
+  }
 
   // 橡棍術生效的一手（sheet-weapon-rules.js 的 getActiveShillelaghHand）；未生效或手上沒有短棒、長棍時為 null。
   function getActiveShillelaghHand() {
@@ -910,6 +1040,9 @@ const createTabletopEffects = (globalScope, session, {
   function interruptIncapacitatedConcentration() {
     if (!isCharacterIncapacitated() || !session.combatState.concentrationSpellId) return false;
     const state = getConcentrationState();
+    const { concentrationSpellId: spellId, concentrationCast: cast } = session.combatState;
+    // 復原這次受傷時，原本的專注一起回來。狀態與自己的變形另由快照的狀態紀錄還原。
+    if (!state && session.undoSnapshot) session.undoSnapshot.concentration = { spellId, cast };
     session.combatState.concentrationSpellId = "";
     session.combatState.concentrationCast = null;
     if (state) removeStateRecord(state.id);
@@ -968,10 +1101,12 @@ const createTabletopEffects = (globalScope, session, {
     getActiveStateRecord, updateActiveStateRecord, getStateBenefits, setBenefitUsed,
     getActiveStateIds, isStateActive, getEffectSources, isPaladinAuraSource, getMindlessRageImmunities, getCastingBlocker, getStateStartDetails, startState,
     removeStateRecord, endState, endRecastSpellStates, commitGrantedSpellState, recordGrantedSpellState, getStatesEndingAtRest, synchronizeActiveStates, getConcentrationSpellId,
-    getConcentrationState, getEndedConcentrations, setConcentrationSpellId, stopConcentration, dismissEndedConcentration,
+    getConcentrationState, getEndedConcentrations, getConcentrationSaves, restoreConcentrationSaves, trackConcentrationDamage,
+    settleConcentrationSave, describeConcentrationSave, setConcentrationSpellId, stopConcentration, dismissEndedConcentration,
     canApplyMageArmor, mageArmorRule, barkskinRule, longstriderRule, shillelaghRule, getMageArmorEffect,
     PERSISTENT_SPELL_EFFECTS, getActiveShillelaghHand, getShillelaghCastBlocker, getPersistentSpellEffects,
     setPersistentSpellEffect, setMageArmorActive, interruptIncapacitatedConcentration,
+    EFFECT_TARGET, AID_BONUS_LIMIT, isSpellOnSelf, getStopNote, getSelfSpellNote, getSelfSpellEffects, setDeathWardActive, getBlessing,
     updateActiveConditions, addActiveCondition, removeActiveCondition, enterDeathSaveCondition
   };
 };

@@ -748,6 +748,8 @@ async function verifyMainClassOptions(page, classId) {
   const firstId = featureId + "-o1";
   const nextId = featureId + "-o2";
   await page.locator(`#${firstId}`).check();
+  // 找不到子職的長提示不會自動消失，先收掉才按得到右上角的「×」。
+  await page.evaluate(() => AppDialog.dismissToasts());
   await page.locator("#character-features-modal .app-dialog__close").click();
   const readResistance = () => page.evaluate(() => getActiveEffectValues("resistances").map(entry => entry.value));
   assert.deepEqual(await readResistance(), ["cold"]);
@@ -1347,7 +1349,7 @@ async function verifyMainClassSpellGrant(page, classId) {
   assert.match(await dialog(page).innerText(), /使用 1 次免費施法，來源為借霧燈（霧燈匠）/u);
   await action(page, "施法").click();
   const resultView = page.locator("#dice-roller-stage");
-  await resultView.getByText("已使用 1 次免費施法，來源為借霧燈（霧燈匠）", { exact: true }).waitFor();
+  await resultView.getByText("。已使用 1 次免費施法，來源為借霧燈（霧燈匠）。").waitFor();
   await page.locator("#dice-roller-close").click();
   await page.locator("#dice-roller-modal").waitFor({ state: "hidden" });
   await shortRest(page);
@@ -2872,7 +2874,7 @@ async function testClassSpellStorage(browser, url) {
     assert.equal(await page.evaluate(uid => Inventory.getEntry(uid).storedSpell.maxUses, second), 3);
     await page.evaluate(uid => InventoryUI.openItemDialog(uid), second);
     await dialog(page).getByRole("button", { name: "從長劍施放燃燒之手" }).click();
-    assert.match(await dialog(page).innerText(), /剩餘 3／3 次；施放後剩 2 次。/u);
+    assert.match(await dialog(page).innerText(), /1 次儲存的法術（3 → 2）/u);
     await action(page, "取消").click();
     assert.equal(await page.evaluate(uid => Inventory.getEntry(uid).storedSpell.used || 0, second), 0);
     await dialog(page).getByRole("button", { name: "從長劍施放燃燒之手" }).click();
@@ -2886,7 +2888,7 @@ async function testClassSpellStorage(browser, url) {
     const spellButton = page.locator(`[data-spell-source-key="stored-spell:${second}"]`);
     await spellButton.click();
     await action(page, "施放").click();
-    assert.match(await dialog(page).innerText(), /剩餘 2／3 次；施放後剩 1 次。/u);
+    assert.match(await dialog(page).innerText(), /1 次儲存的法術（2 → 1）/u);
     await action(page, "施放").click();
     await page.waitForFunction(uid => JSON.parse(getStoredCharacterAutosave())?.__inventory?.items.some(item => item.uid === uid && item.storedSpell?.used === 2), second);
     assert.deepEqual(await usage(), beforeSlots);

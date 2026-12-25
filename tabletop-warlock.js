@@ -95,9 +95,11 @@
       });
       if (!Number.isInteger(manualHealing)) return "";
     }
+    const before = mode().getLifeStatus().currentHp;
     const result = mode().spendHitDice({ classId, manualHealing });
     if (!result.ok) return `生命骰未消耗：${result.reason}`;
-    return `啜飲生機：${result.records.join("；")}`;
+    // 生命骰紀錄末尾的目前 HP 改用前後對照。
+    return `啜飲生機：${result.records.map(record => record.split("；HP ")[0]).join("；")}；${globalScope.TabletopResolution.describeOwnHp(before, true)}`;
   }
 
   // 沒走攻擊結算時的單獨擲骰。先確認命中，再扣契約法術位。

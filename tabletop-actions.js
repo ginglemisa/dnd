@@ -721,6 +721,7 @@
             modifier,
             includeModifier: true,
             label: `${label}${term}`,
+            bonusDie: globalScope.TabletopMode?.getBlessing?.(),
             ...roll
           });
           if (result) roll.aim?.use();
@@ -1989,7 +1990,8 @@
         const choice = actionChoice(option, steps);
         const dialog = {
           title: option.featureId === "cleric-turn-undead" ? "驅散不死生物" : `使用${title}`,
-          message: [spend, option.damageTypes && `擲 ${steps[0].effect.formula} 決定傷害`].filter(Boolean).join("，") + "。",
+          message: [spend, option.damageTypes && `擲 ${steps[0].effect.formula} 決定傷害`].filter(Boolean).join("，") + "。"
+            + (option.turnUndead ? "\n" + globalScope.TabletopCleric.turnUndeadSave(option.turnUndead) + "失敗會恐慌並失能 1 分鐘。" : ""),
           cancelLabel: "取消",
           confirmLabel: option.spendOnSuccess ? `擲 ${steps[0].effect.formula}` : resource ? "使用能力" : "結算",
           dismissOnBackdrop: false,
@@ -2007,9 +2009,9 @@
           const current = currentAction();
           if (!current || !consumeActionResource(current)) {
             globalScope.AppDialog.notify("能力或資源已變更。這次沒有消耗資源。", { tone: "warning" });
-          } else {
-            globalScope.AppDialog.notify(spend + "，這次不造成額外傷害。");
-          }
+          } else if (option.turnUndead) {
+            await globalScope.TabletopCleric.showTurnUndead(option.turnUndead, "已" + spend + "。", trigger);
+          } else globalScope.AppDialog.notify(spend + "，這次不造成額外傷害。");
           return;
         }
         if (option.damageTypes) {
@@ -2023,7 +2025,7 @@
       }
       const result = await resolution.run(steps, {
         title, trigger, sourceLabel: title, healingTarget, hideAttackMode: option.hideAttackMode, append: option.append,
-        summary: option.mastery ? `戰術大師改用${option.mastery}。${globalScope.WEAPON_RULE_DESCRIPTIONS.mastery[option.mastery]}` : spend,
+        summary: option.turnUndead ? spend + "。豁免失敗的不死生物另外恐慌並失能 1 分鐘，焚燒傷害不會讓驅散提前結束。" : option.mastery ? `戰術大師改用${option.mastery}。${globalScope.WEAPON_RULE_DESCRIPTIONS.mastery[option.mastery]}` : spend,
         directEffect: option.classEffect && steps[0].check?.kind !== "attack",
         rollDamage: option.classEffect && Boolean(option.damageTypes || steps[0].check?.kind === "target-save" || selfHealing),
         ...(option.spendOnSuccess ? {
@@ -2142,8 +2144,7 @@
     if (stale()) return warn(changed);
     const result = await mode.applyLifeOperation("heal", amount, { poolCost: { key: pool.key, count } });
     if (!result.ok) return warn(result.message);
-    const restored = mode.getLifeStatus().currentHp - health.currentHp;
-    globalScope.AppDialog.notify(`${label} ${roll?.equation || amount}，恢復 ${restored} 點 HP，剩 ${pool.remaining - count} 顆。`);
+    globalScope.AppDialog.notify(`${label} ${roll?.equation || amount}。${globalScope.TabletopResolution.describeOwnHp(health.currentHp, true)}。剩 ${pool.remaining - count} 顆。`);
   }
 
   function isMonkBonusResourceAction(option) {
@@ -2161,6 +2162,7 @@
   // 神聖火花先指向另一個生物，再依同一筆骰值選擇效果。擲完就已使用，後續只協助桌上結算。
   async function requestDivineSpark(spark, { trigger, message, canUse, spend }) {
     const { expression, dc, minimum, maximum, supreme } = spark;
+    const beacon = !supreme && globalScope.TabletopCleric.isBeaconActive() ? globalScope.TabletopCleric.getBeaconName() : "";
     const dialog = globalScope.AppDialog;
     const dice = globalScope.DiceRoller;
     const auto = dice.isEnabled();
@@ -2168,17 +2170,19 @@
     const heal = amount => `目標恢復 ${amount} 點 HP。`;
     const choice = await dialog.showContent({
       title, trigger, cancelLabel: "取消", dismissOnBackdrop: false,
-      message: `${message}請先指定 30 呎內你看得見的另一個生物。擲 ${expression} 後選擇治療或傷害。`,
+      message: `${message}\n先選 30 呎內你看得見的另一個生物，再擲 ${expression}，選擇治療或傷害。`
+        + (beacon ? `\n目標有${beacon}的效果時，可免擲，直接治療 ${maximum} 點。` : ""),
       actions: [
-        ...(supreme ? [{ label: `至高治療 ${maximum} 點（免擲）`, value: "heal" }] : []),
+        ...(supreme || beacon ? [{ label: beacon ? `治療 ${maximum} 點（免擲）` : `至高治療 ${maximum} 點（免擲）`, value: "heal" }] : []),
         { label: auto ? "擲骰後選擇" : "輸入骰值", value: "roll", intent: "primary" }
       ]
     });
     if (!choice) return;
     if (choice === "heal") {
       if (!spend()) return;
-      dice.recordFixedResult(maximum, "神聖火花｜至高治療");
-      return dialog.notify("至高治療：" + heal(maximum), { tone: "success" });
+      const source = beacon || "至高治療";
+      dice.recordFixedResult(maximum, "神聖火花｜" + source);
+      return dialog.notify(source + "：" + heal(maximum), { tone: "success" });
     }
     if (!canUse()) return;
     const roll = auto ? dice.rollExpression(expression, { label: title, min: 0, notify: false }) : null;
@@ -2198,10 +2202,11 @@
       message: `${roll?.equation || "手動擲骰總值 " + amount}。已消耗引導神力，選擇一種效果。若造成傷害，目標進行${save}`,
       actions: [
         { label: `${supreme ? "至高治療" : "治療"} ${healing} 點`, value: "heal" },
+        ...(beacon ? [{ label: `治療 ${maximum} 點（${beacon}）`, value: "beacon" }] : []),
         { label: "光耀傷害", value: "光耀" }, { label: "黯蝕傷害", value: "黯蝕" }
       ]
     });
-    if (result) dialog.notify(result === "heal" ? heal(healing) : `${result}傷害：${save}`);
+    if (result) dialog.notify(result === "heal" ? heal(healing) : result === "beacon" ? heal(maximum) : `${result}傷害：${save}`);
   }
 
   // 其他生物的 HP 由各玩家處理。分配給自己的部分和費用共用 HP 操作的復原紀錄。
@@ -2236,8 +2241,9 @@
       const result = await globalScope.TabletopMode.applyLifeOperation("heal", amount, { poolCost: { key: pool.key, count: pool.cost } });
       if (!result.ok) return globalScope.AppDialog.notify(result.message, { tone: "warning" });
     } else if (!spend()) return;
-    globalScope.AppDialog.notify("維持生命：" + (amount ? `自己恢復 ${amount} 點 HP。` : "") +
-      (total > amount ? `請為其他受創生物分配最多 ${total - amount} 點治療。` : ""));
+    // 要照著請隊友更新 HP，用視窗留到玩家看完。
+    void globalScope.TabletopResolution.showSummary([amount && `${globalScope.TabletopResolution.describeOwnHp(currentHp)}。`,
+      total > amount && `其他受創生物共可分配 ${total - amount} 點，每人最多恢復到最大 HP 的一半。`], { title: "維持生命", trigger });
   }
 
   async function requestLayOnHands({ conditions, conditionCost }, { trigger, canUse }, pool) {
@@ -2313,7 +2319,7 @@
         if (!target.read()) error.textContent = "請先選擇治療對象。";
         else if (!error.textContent && !selection.cost) error.textContent = "請填入治療點數或勾選要移除的狀態。";
         if (!error.textContent) return { ...selection, own: self() };
-        (target.read() ? input : target.element.querySelector("select")).focus();
+        (target.read() ? input : target).focus();
         return false;
       }
     });
@@ -2325,8 +2331,10 @@
     } else if (!mode.setBuiltInResourceSpent(pool.key, pool.maximum - pool.remaining + cost, pool.maximum)) {
       return dialog.notify("未能消耗聖療，請重新確認。", { tone: "warning" });
     }
-    const details = [amount && `恢復 ${amount} 點 HP`, keys.length && "移除" + keys.map(key => globalScope.getDndCondition(key).zh).join("、")];
-    dialog.notify(`${own ? "自己" : "請目標"}${details.filter(Boolean).join("、")}。聖療剩餘 ${pool.remaining - cost} 點。`, { tone: "success" });
+    const removed = keys.map(key => globalScope.getDndCondition(key).zh).join("、");
+    const details = own ? [amount && globalScope.TabletopResolution.describeOwnHp(currentHp), removed && `已移除${removed}`]
+      : ["請目標" + [amount && `恢復 ${amount} 點 HP`, removed && "移除" + removed].filter(Boolean).join("、")];
+    dialog.notify(`${details.filter(Boolean).join("。")}。聖療剩餘 ${pool.remaining - cost} 點。`, { tone: "success" });
   }
 
   // 儀式完成才恢復，次數與法術位一起扣補。確認期間法術位有變動就不扣。
@@ -2375,7 +2383,7 @@
       action.wish, action.wish && globalScope.DiceRoller.isEnabled(),
       action.preserveLife, (action.preserveLife || action.layOnHands) && globalScope.TabletopMode.getLifeStatus(),
       action.layOnHands, action.layOnHands && globalScope.TabletopMode.getRemovableConditions(action.layOnHands.conditions),
-      action.key, action.label, action.while, action.dice, action.description, pool.maximum,
+      action.turnUndead, action.key, action.label, action.while, action.dice, action.description, pool.maximum,
       pool.key, pool.label, pool.points, pool.remaining, pool.cost, dice?.ok, dice?.text, targetHp(action, pool),
       action.resourceKey === "monk-uncanny-metabolism" ? globalScope.TabletopMode.getBuiltInResourceSpent("monk-focus-points") : null]);
     // 選項庫與超魔法的小卡有自己的資格預檢，沒有正常動作清單的 preferenceKey。
@@ -2384,6 +2392,7 @@
       || option.requiresCapacity || option.while || option.restoreWith || option.endConditions || openedMode === "favorites");
     const expected = recheckOption || readCurrentOption ? actionToken(option, resource, userDice) : null;
     const readAction = readCurrentOption || (() => getModeOptionSet(openedMode).visible.find(action => action.preferenceKey === option.preferenceKey));
+    const title = option.label.replace(/^等級\s*\d+\s*[：:]\s*/u, "");
     const cost = `${formatResourceCost(resource)}（${resource.remaining} → ${resource.remaining - resource.cost}）`;
     const spend = `消耗 ${cost}`;
     if (option.pactSlotLimit) return requestPactSlotRecovery(option, resource, spend, trigger, readAction);
@@ -2411,23 +2420,29 @@
     }
     const recovery = resource.restoresRage;
     const hp = targetHp(option, resource);
-    // 激勵骰交給對方保管，訊息要能直接唸給隊友聽。
+    // 激勵骰交給對方保管，用法在確認視窗列出，玩家可以直接唸給隊友聽。
     const inspirationDie = isGivingInspiration(option) && globalScope.TabletopBard?.getInspirationSides();
     const variant = option.restoreWith ? "resource-action-" + option.key : undefined;
     if (variant) globalScope.AppDialog.dismissToasts({ variant });
     const manualWish = option.wish && !globalScope.DiceRoller.isEnabled();
+    // 效果由玩家照法術說明處理，消耗前先讓玩家讀完。
+    if (option.wish && !await globalScope.AppDialog.showContent({
+      title: "施放祈願術", trigger, cancelLabel: "取消", confirmLabel: "施放祈願術", dismissOnBackdrop: false,
+      message: `${spend}。施放後擲 2d4，決定要完成幾次長休才能再用神聖干預。`,
+      content: globalScope.TabletopSpells.createSpellDescriptionView(globalScope.SpellCatalog.getSpell("wish"))
+    })) return;
     const confirmed = manualWish ? await globalScope.AppDialog.requestNumber({
       title: "施放祈願術", trigger, min: 2, max: 8, inputLabel: "2d4 總值",
-      message: `${spend}。請手動擲 2d4，輸入需要等待的長休次數。`,
-      cancelLabel: "取消", confirmLabel: "施放祈願術"
-    }) : await globalScope.AppDialog.requestDecision({
-      title: recovery ? "使用持久狂暴？" : option.wish ? "施放祈願術" : inspirationDie ? "給予激勵" : `使用${option.label}`,
+      message: "請手動擲 2d4，填入總值。",
+      cancelLabel: "取消", confirmLabel: "確定施放"
+    }) : option.wish ? true : await globalScope.AppDialog.requestDecision({
+      title: recovery ? "使用持久狂暴？" : inspirationDie ? "給予激勵" : option.turnUndead ? title : `使用${title}`,
       message: recovery ? `狂暴次數會從 ${recovery.remaining} 次恢復到 ${recovery.maximum} 次。長休後才能再用持久狂暴。`
-        : option.wish ? `${spend}。擲 2d4 決定完成幾次長休後才能再用神聖干預。`
         : option.freeFlurryOfBlows ? `${spend}，強化閃轉騰挪或疾步如風。疾風連擊無須消耗專注點。`
         : option.featureId === "fighter-action-surge" ? `${spend}。請確認是你的回合，且本回合尚未使用動作如潮。額外動作不能是魔法動作。`
         : conditions ? `${spend}，解除${conditions.join("、")}。`
-        : inspirationDie ? `消耗 1 次激勵（${resource.remaining} → ${resource.remaining - 1}），給另一個生物 1 顆 d${inspirationDie}。`
+        : option.turnUndead ? `${spend}。\n${globalScope.TabletopCleric.turnUndeadSave(option.turnUndead)}失敗會恐慌並失能 1 分鐘。`
+        : inspirationDie ? `消耗 1 次激勵（${resource.remaining} → ${resource.remaining - 1}），給另一個生物 1 顆 d${inspirationDie}。\n告訴對方：1 小時內，檢定、攻擊或豁免失敗時，可以擲這顆骰加上去，擲過就用掉。`
         : hp ? `對其他生物使用${option.label}，消耗反應動作與 ${cost}。請對方將 HP 改為 ${hp}。`
         : `${spend}${userDice ? `${userDice.ok ? "，" : "；"}${userDice.text}` : ""}。`,
       cancelLabel: "取消",
@@ -2484,11 +2499,16 @@
       return;
     }
     if (deferUpdate) globalScope.TabletopMode.setBuiltInResourceSpent(pool.key, 0, pool.maximum);
+    if (option.turnUndead) {
+      renderActionPanel(currentMode);
+      await globalScope.TabletopCleric.showTurnUndead(option.turnUndead, `已${spend}。`, trigger);
+      return;
+    }
     globalScope.AppDialog?.notify(
       recovery ? `狂暴已恢復至 ${pool.maximum}/${pool.maximum} 次。長休後可再用持久狂暴。`
         : pool ? `吐故納新已使用，專注點已恢復至 ${pool.maximum} 點。請擲武藝骰，加上武僧等級後手動恢復 HP。`
-        : inspirationDie ? `對方獲得 1 顆 d${inspirationDie} 激勵骰。1 小時內，檢定、攻擊或豁免失敗時可擲骰加上去，擲過就用掉。你的激勵剩 ${remainingResource.remaining}／${remainingResource.maximum} 次。`
-        : `已使用${option.label}；${remainingResource.label}剩餘 ${remainingResource.remaining}/${remainingResource.maximum}。`,
+        : inspirationDie ? `對方獲得 1 顆 d${inspirationDie} 激勵骰。你的激勵剩 ${remainingResource.remaining}／${remainingResource.maximum} 次。`
+        : `已使用${title}；${remainingResource.label}剩餘 ${remainingResource.remaining}/${remainingResource.maximum}。`,
       { tone: "success", variant }
     );
     if (userDice) globalScope.UserContent.rollUserDice(option.dice, option.label, option);

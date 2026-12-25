@@ -128,7 +128,7 @@ async function runCore(browser, url) {
     assert.deepEqual(expressions, ["1d20+7", "2d8+4"], "roll attack and spellcasting modifiers come from the saved source");
     const beforeCancel = await read();
     await beginCast(setup.target);
-    assert.match(await castDialog.innerText(), /剩餘 2／2 次；施放後剩 1 次。/u);
+    assert.match(await castDialog.innerText(), /消耗\s*1 次儲存的法術（2 → 1）/u);
     assert.match(await castDialog.innerText(), /豁免 DC 15/u);
     await castDialog.getByRole("button", { name: "取消", exact: true }).click();
     assert.deepEqual(await read(), beforeCancel);

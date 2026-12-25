@@ -286,13 +286,17 @@
   function applyToCast(castResult, selection) {
     if (!selection) return castResult;
     if (!spendPoints(selection.cost)) {
-      globalScope.AppDialog?.notify(`施法已完成，但無法扣除 ${selection.cost} 點術法點，請到資源頁手動調整。`, { tone: "warning", duration: 7200 });
+      globalScope.AppDialog?.notify(`施法已完成，但無法扣除 ${selection.cost} 點術法點，請到資源頁手動調整。`, { tone: "warning" });
     }
-    const paid = [selection.cost && `${selection.cost} 點術法點`, selection.freeName && `奧術昇華免除${selection.freeName}的消耗`].filter(Boolean);
+    // 接在施法本身的消耗後面，不耗資源的戲法只列術法點。
+    const base = castResult.resourceLabel === "不消耗資源" ? "" : castResult.resourceLabel || "";
+    const points = selection.cost && `${selection.cost} 點術法點`;
+    const paid = [points && (/(?:^|，)消耗 [^，]*$/u.test(base) ? `${base}、${points}` : [base, `消耗 ${points}`].filter(Boolean).join("，")) || base,
+      selection.freeName && `奧術昇華免除${selection.freeName}的消耗`].filter(Boolean);
     return Object.freeze({
       ...castResult,
       effectiveLevel: castResult.effectiveLevel + selection.levelBonus,
-      resourceLabel: [castResult.resourceLabel, ...paid].join("、"),
+      resourceLabel: paid.join("，"),
       metamagic: selection,
       ...(selection.transmute ? { transmute: selection.transmute } : {}),
       ...(selection.keys.includes("extended") ? { extended: true } : {})
@@ -338,9 +342,9 @@
   // 有優勢時只重擲一顆。保留較高的那顆，再與新骰取高。
   function readAttack({ row, result }) {
     if (row.check !== "attack" || !result?.values?.length) return null;
-    const kept = result.values.length === 2 ? Math.max(...result.values) : null;
-    const modifier = Number.isInteger(result.modifier) ? result.modifier
-      : (result.terms || []).reduce((sum, term) => sum + (term.type === "modifier" ? term.value : 0), 0);
+    // 重擲只換 d20，祝福術等加骰留在加值裡。
+    const kept = result.keptValue ?? null;
+    const modifier = result.total - (kept ?? result.values[0]);
     return { row, kept, modifier, total: result.total };
   }
 

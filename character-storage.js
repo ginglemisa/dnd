@@ -77,7 +77,7 @@ function clearAppStateAndReload({ removeLibrary = false } = {}) {
     const legacy = storage.getItem(AUTO_SAVE_KEY);
     if (!storage.removeItem(AUTO_SAVE_KEY) || !storage.removeItem(PROTECTED_AUTO_SAVE_KEY)) {
       if (legacy !== null) storage.setItem(AUTO_SAVE_KEY, legacy);
-      noticeAutosaveFailure("storage", AUTOSAVE_STORAGE_FAILURE);
+      setAutosaveFailure("storage");
       return;
     }
   }

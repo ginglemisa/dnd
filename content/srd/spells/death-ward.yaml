@@ -11,6 +11,7 @@ range: touch
 components: [ V, S ]
 duration: { hours: 8 }
 site:
+  persistentEffect: { zeroHpReplacement: 1 }
   body: |-
     - 觸碰一個生物；目標首次將降到0生命值時，改為降到1生命值，然後法術結束
     - 目標遭受不造成傷害就會立即殺死它的效果時，該效果對目標無效，然後法術結束

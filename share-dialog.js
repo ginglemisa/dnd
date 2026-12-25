@@ -390,8 +390,7 @@ async function showShareLinkDialog(shareUrl, { renderQr = null } = {}) {
       copyButton.addEventListener("click", async () => {
         try {
           await navigator.clipboard.writeText(shareUrl);
-          // Phones show the toast over this button, so it clears sooner than the default.
-          window.AppDialog.notify("連結已複製。", { tone: "success", duration: 2500 });
+          window.AppDialog.notify("連結已複製。", { tone: "success" });
         } catch (error) {
           input.focus();
           input.setSelectionRange(0, input.value.length);

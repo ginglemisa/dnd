@@ -74,9 +74,9 @@ const UserLibraryFormat = (() => {
   const INSTALL_GUIDE_SEEN_KEY = "dnd.userLibraryInstallGuideSeen.v1";
 
   const STATUS_TEXT = Object.freeze({
-    newer: Object.freeze({ title: "自創房規資料庫是較新版本的網站存的", toast: "自創房規資料庫是較新版本的網站存的，請重新整理頁面。" }),
+    newer: Object.freeze({ title: "自創房規資料庫是較新版本的網站存的", message: "自創房規資料庫是較新版本的網站存的，請重新整理頁面。" }),
     invalid: Object.freeze({ title: "自創房規資料庫的資料無法讀取",
-      toast: "自創房規資料庫的資料無法讀取，請重新整理頁面。若重新整理後仍出現這則訊息，可以在「清除紀錄」時勾選「同時刪除自創房規資料庫」。" })
+      message: "自創房規資料庫的資料無法讀取，請重新整理頁面。若重新整理後仍出現這則訊息，可以在「清除紀錄」時勾選「同時刪除自創房規資料庫」。" })
   });
   // 編輯視窗頂端黃框的內文（標題是 STATUS_TEXT 的 title）。
   const EDITOR_UNREADABLE_TEXT = Object.freeze({
@@ -84,13 +84,9 @@ const UserLibraryFormat = (() => {
     invalid: "因此目前無法儲存。已輸入的文字仍保留在視窗中，如有需要請先複製，再重新整理頁面。若重新整理後仍出現這則訊息，可以在「清除紀錄」時勾選「同時刪除自創房規資料庫」。"
   });
   const statusMessage = status => session.workspaceOptions && status === "invalid"
-    ? "自創房規資料庫的資料無法讀取，請重新整理頁面後再試。" : STATUS_TEXT[status].toast;
+    ? "自創房規資料庫的資料無法讀取，請重新整理頁面後再試。" : STATUS_TEXT[status].message;
   const unreadableEditorMessage = status => session.workspaceOptions && status === "invalid"
     ? "目前無法儲存。已輸入的文字仍保留在視窗中，如有需要請先複製，再重新整理頁面。" : EDITOR_UNREADABLE_TEXT[status];
-
-  // 讀不懂的提示 toast（同一時間最多一個）。
-  const STATUS_TOAST_VARIANT = "user-library-status";
-  const dismissStatusToast = () => globalScope.AppDialog?.dismissToasts?.({ variant: STATUS_TOAST_VARIANT });
 
   const kinds = createUserContentKinds({ format: UserLibraryFormat });
   const {
@@ -132,7 +128,7 @@ const UserLibraryFormat = (() => {
   };
   const store = {
     INSTALL_GUIDE_SEEN_KEY, stableJson, STATUS_TEXT, statusMessage, unreadableEditorMessage,
-    inspectLibrarySnapshot, readStoredLibrary, dismissStatusToast, setStatus, load, writeLibrary, checkLibrarySize,
+    inspectLibrarySnapshot, readStoredLibrary, setStatus, load, writeLibrary, checkLibrarySize,
     afterLibraryWrite, getExportState, getFreshEditorLibrary, removeSelectedWorks
   };
 
@@ -301,7 +297,6 @@ const UserLibraryFormat = (() => {
   let workspaceLibrary = null;
   let workspaceRevision;
   let workspaceReadRequest = 0;
-  let statusNotified = false;
   let watchingStorage = false;
 
   // ── 內容庫：讀、寫、合併 ──
@@ -346,19 +341,33 @@ const UserLibraryFormat = (() => {
     globalScope.MulticlassUI?.renderSheetModes?.();
   }
 
-  // 讀不懂（newer／invalid）時提示一次，並通知開著的清單與編輯視窗停用；之後讀得懂了再恢復。
-  // 總覽或編輯視窗開著時，視窗上方的黃框已經說明，不另外跳 toast（toast 會蓋住視窗底部的按鈕）。
+  const getLibraryAlert = () => globalScope.document?.getElementById?.("library-alert");
+
+  // 提示留到讀得懂為止。原因與暫時不能做的事，由總覽和編輯視窗的黃框說明。
+  function showLibraryAlert(shown) {
+    const alert = getLibraryAlert();
+    if (!alert) return;
+    alert.hidden = !shown;
+    globalScope.document.documentElement.classList.toggle("has-library-alert", shown);
+  }
+
+  // 重新整理前先存檔，沒存到就不直接離開。
+  async function reloadForLibrary({ currentTarget: trigger }) {
+    if (await globalScope.flushPendingAutosave() === false) {
+      if (await globalScope.showAutosaveFailure(trigger)) return;
+      if (!await globalScope.AppDialog.requestDecision({
+        title: "還有修改沒存到", message: "現在重新整理，剛才的修改會不見。", trigger, cancelLabel: "先不要", confirmLabel: "重新整理", intent: "danger"
+      })) return;
+    }
+    globalScope.location.reload();
+  }
+  getLibraryAlert()?.querySelector("button").addEventListener("click", reloadForLibrary);
+
+  // 讀不懂（newer／invalid）時顯示提示，並通知開著的清單與編輯視窗停用；之後讀得懂了再恢復。
   function setStatus(status) {
     const changed = status !== session.libraryStatus;
     session.libraryStatus = status;
-    if (status === "ok") statusNotified = false;
-    else if (!statusNotified && globalScope.SHARE_MODE !== true) {
-      statusNotified = true;
-      if (!session.activeOverview && !session.activeEditor) {
-        dismissStatusToast();
-        globalScope.AppDialog?.notify(statusMessage(status), { tone: "warning", variant: STATUS_TOAST_VARIANT });
-      }
-    }
+    showLibraryAlert(status !== "ok" && globalScope.SHARE_MODE !== true);
     if (changed) {
       session.activeOverview?.refresh();
       session.activeEditor?.onStatus();

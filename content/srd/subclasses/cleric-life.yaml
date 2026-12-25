@@ -39,6 +39,7 @@ features:
     actions:
       - mode: action
         key: dynamic-action-cleric-1ocjvx6
+        tabletopHidden: true
     text: |
       你消耗**法術位**施放的法術為生物恢復生命值時，該生物在**施法當回合**額外恢復「**2＋所用法術位環階**」點生命值。每個受治療的生物都能獲得這項加值，包括你自己。
   - id: cleric-preserve-life

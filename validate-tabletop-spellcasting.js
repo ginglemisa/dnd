@@ -118,7 +118,7 @@ const catalog = loadSpellCatalog();
   }
 }
 assert.deepEqual([...catalog.getAllSpells()].filter(spell => catalog.getPersistentEffect(spell.spellId))
-  .map(spell => spell.spellId).sort(), ["barkskin", "longstrider", "mage-armor", "shillelagh"]);
+  .map(spell => spell.spellId).sort(), ["aid", "barkskin", "bless", "death-ward", "longstrider", "mage-armor", "shield-of-faith", "shillelagh"]);
 assert.equal(catalog.getPersistentEffect("custom-spell-longstrider"), undefined);
 assert.equal(catalog.getPersistentEffect("__proto__"), undefined);
 assert(Object.isFrozen(catalog.getPersistentEffect("shillelagh").weaponDamage.weapons));
@@ -1165,7 +1165,7 @@ assert.throws(() => buildRolls("fire-bolt"), /Missing spell attack bonus/);
   loadScripts(sandbox, ...tabletopScripts, "core-rules.generated.js", "class-content.generated.js", "character-rules.js", "pdf-field-map.js");
   const effects = sandbox.TabletopMode.getPersistentSpellEffects();
   assert.deepEqual(Array.from(effects, effect => effect.stateKey), ["mageArmorActive", "barkskinActive", "longstriderActive", "shillelaghActive"]);
-  assert.equal(effects[2].summary, "速度增加 15 呎；持續 1 小時，請手動解除。");
+  assert.equal(effects[2].summary, "速度增加 15 呎；持續 1 小時，到期請手動解除，長休後自動結束。");
   assert.equal(effects[2].note, "速度 +15 呎");
   assert.match(effects[3].summary, /^長棍改用施法屬性.*11 級起 2d4/u);
   assert.equal(sandbox.getShillelaghTargetHand({ isPrepared: true, mainHandWeaponName: "短棒", offHandWeaponName: "長棍" }), "off");

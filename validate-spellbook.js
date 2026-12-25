@@ -2303,7 +2303,7 @@ async function verifyWizardRitualGroup(page) {
   await page.keyboard.press("Enter");
   await page.getByRole("dialog").getByRole("button", { name: "施法", exact: true }).click();
   const cast = page.getByRole("dialog");
-  assert.match(await cast.innerText(), /施法方式：儀式施法/);
+  assert.match(await cast.innerText(), /不消耗法術位（儀式施法，額外 10 分鐘）/);
   assert.equal(await cast.locator("[data-cast-slot-field]").count(), 0);
   await page.keyboard.press("Escape");
   await cast.waitFor({ state: "detached" });
@@ -2359,7 +2359,7 @@ async function verifyWizardRitualGroup(page) {
   const customSlots = await page.evaluate(() => JSON.stringify(TabletopMode.getCanonicalSpellSlotGroups()));
   await rituals.locator(`button[data-spell-id="${custom}"]`).click();
   await page.getByRole("dialog").getByRole("button", { name: "施法", exact: true }).click();
-  assert.match(await cast.innerText(), /施法方式：儀式施法/);
+  assert.match(await cast.innerText(), /不消耗法術位（儀式施法，額外 10 分鐘）/);
   await cast.getByRole("button", { name: "施法", exact: true }).click();
   await cast.waitFor({ state: "detached" });
   assert.equal(await page.evaluate(() => JSON.stringify(TabletopMode.getCanonicalSpellSlotGroups())), customSlots);

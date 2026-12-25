@@ -39,8 +39,11 @@ function loadSpells({ includePrivate = false } = {}) {
 
 // 這些法術各有專屬的存檔欄位和生效／解除流程，不讓其他法術誤用，也避免漏寫造成舊存檔失效。
 const PERSISTENT_EFFECT_KEYS = new Map([
-  ["mage-armor", "unarmoredBaseAc"], ["barkskin", "acMinimum"], ["longstrider", "speedBonus"], ["shillelagh", "weaponDamage"]
+  ["mage-armor", "unarmoredBaseAc"], ["barkskin", "acMinimum"], ["longstrider", "speedBonus"], ["shillelagh", "weaponDamage"],
+  ["shield-of-faith", "acBonus"], ["bless", "attackSaveDie"], ["aid", "raisesMaximumHp"], ["death-ward", "zeroHpReplacement"]
 ]);
+// 這兩種效果跟著專注結束，不另存欄位。其他持續效果都不需專注。
+const CONCENTRATION_EFFECT_KEYS = new Set(["acBonus", "attackSaveDie"]);
 
 function checkPersistentEffect(spell, where, errors) {
   const key = PERSISTENT_EFFECT_KEYS.get(spell.id);
@@ -48,7 +51,11 @@ function checkPersistentEffect(spell, where, errors) {
   if (key && !effect?.[key]) errors.push(`${where}：缺少 site.persistentEffect.${key}`);
   if (!effect) return;
   if (!key) errors.push(`${where}：此法術未支援 site.persistentEffect`);
-  if (typeof spell.duration !== "object" || spell.duration.upTo || spell.concentration) errors.push(`${where}：持續效果須有固定持續時間，不支援專注`);
+  if (typeof spell.duration !== "object" || spell.duration.upTo) errors.push(`${where}：持續效果須有固定持續時間`);
+  if (Boolean(spell.concentration) !== CONCENTRATION_EFFECT_KEYS.has(key)) errors.push(`${where}：${key} ${spell.concentration ? "不支援" : "須為"}專注法術`);
+  if (effect.raisesMaximumHp && !(spell.site.outcomes?.length === 1 && spell.site.outcomes[0].fixed)) {
+    errors.push(`${where}：raisesMaximumHp 須在 outcomes 寫一筆固定點數`);
+  }
   if (!effect.weaponDamage) return;
   if (spell.level !== 0 || spell.range !== "self") errors.push(`${where}：weaponDamage 只適用於自身戲法`);
   const weapons = new Set(loadEquipmentData().EQUIPMENT_WEAPON_DEFINITIONS.map(weapon => weapon.name));
@@ -157,6 +164,11 @@ function checkSpell(spell, where, errors) {
   if (spell.site.fullHealing && (!spell.level || outcomes.length || spell.site.hitDiceHealing)) {
     errors.push(`${where}：恢復所有生命值的法術須有環階，且不可另設結算項目或生命骰治療`);
   }
+  const ending = spell.site.endConditions;
+  if (ending && (spell.site.fullHealing || (ending.choose ? outcomes.length > 0 : !outcomes.some(row => row.kind === "healing" && row.autoOnCast)))) {
+    errors.push(`${where}：endConditions 沒寫 choose 時須隨治療結算，寫了 choose 則不可另設結算項目`);
+  }
+  if (ending && !ending.choose && (ending.exhaustion || ending.other)) errors.push(`${where}：endConditions 的 exhaustion、other 需要 choose`);
   if (spell.level > 0 && Boolean(spell.upcast) !== UPCAST_TEXT.test(spell.site.body)) {
     errors.push(`${where}：${spell.upcast ? "upcast: true 但網站版說明沒有以更高環位施放的段落" : "網站版說明有以更高環位施放的段落，但沒有 upcast: true"}`);
   }

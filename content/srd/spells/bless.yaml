@@ -14,6 +14,7 @@ concentration: true
 upcast: true
 upcastTargets: true
 site:
+  persistentEffect: { attackSaveDie: 1d4, targets: 3 }
   material: 一個價值至少5 GP的聖徽
   body: |-
     - 祝福射程內至多三個生物

@@ -222,7 +222,14 @@
   grid-template-rows: auto minmax(0, 1fr);
 }
 
-.dice-roller-controls[hidden] { display: none; }
+.dice-roller-controls[hidden],
+.has-followup .dice-roller-controls { display: none; }
+
+/* 結果下方還有下一步要按時，讓出高度給說明與按鈕。 */
+.dice-roller-card.has-followup {
+  height: min(44rem, calc(100svh - 1.5rem));
+  grid-template-rows: auto minmax(0, 1fr);
+}
 
 .is-ability-roll .dice-roller-stage { padding: 0.7rem; }
 

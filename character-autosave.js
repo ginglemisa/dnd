@@ -9,15 +9,61 @@ let autosaveRestoreBlocked = false;
 let workspaceAutosaveGeneration = 0;
 let characterTransactionActive = false;
 
-// 自動存檔失敗的提示一次失敗只跳一次（不是每次按鍵都跳），之後存成功就重新計算（21.36 F2）。
+// 讀不了的舊存檔只提醒一次，不是每次按鍵都跳。
 let autosaveFailureNoticed = "";
-function noticeAutosaveFailure(kind, message) {
+function noticeAutosaveBlocked(kind, message) {
   if (autosaveFailureNoticed === kind || jsonImportInProgress) return;
   autosaveFailureNoticed = kind;
   window.AppDialog.notify(message, { tone: "warning" });
 }
 
-const AUTOSAVE_STORAGE_FAILURE = "自動存檔失敗，瀏覽器的儲存空間可能滿了。請先匯出 JSON 備份。";
+// 沒存到的修改關掉分頁就沒了，提示留在導覽列下緣，直到存檔成功。
+// 內容超過上限時匯出也會被擋下，所以只請玩家刪減。
+const AUTOSAVE_FAILURES = {
+  storage: {
+    hint: "先別關閉或重新整理。",
+    message: "這台裝置的空間可能滿了。\n\n1. 先按「匯出備份」，把角色存成檔案。\n2. 清出一些空間，再按「再存一次」。\n\n存好之前，不要關閉或重新整理。",
+    canExport: true
+  },
+  limit: {
+    hint: "內容太多，請先刪減。",
+    message: "這張角色卡的內容太多，存不進去。\n\n1. 刪掉一些文字，例如剛貼上的長篇筆記。\n2. 再按「再存一次」。\n\n上次存好的內容還在。存好之前，不要關閉或重新整理。"
+  }
+};
+let autosaveFailure = "";
+
+function setAutosaveFailure(kind) {
+  if (autosaveFailure === kind || (kind && jsonImportInProgress)) return;
+  autosaveFailure = kind;
+  document.documentElement.classList.toggle("has-autosave-alert", Boolean(kind));
+  document.getElementById("autosave-alert-hint").textContent = AUTOSAVE_FAILURES[kind]?.hint || "";
+  document.getElementById("autosave-alert").hidden = !kind;
+}
+
+// 說明為什麼存不進去、該怎麼做。沒有失敗時回傳 false。
+async function showAutosaveFailure(trigger) {
+  const failure = AUTOSAVE_FAILURES[autosaveFailure];
+  if (!failure) return false;
+  const exporting = await window.AppDialog.requestDecision({
+    title: "還是存不進去", message: failure.message, trigger,
+    ...(failure.canExport ? { cancelLabel: "關閉", confirmLabel: "匯出備份" } : { confirmLabel: "知道了" })
+  });
+  if (exporting && failure.canExport) await window.WorkspaceBackup.download("character", { trigger });
+  return true;
+}
+
+async function retryFailedAutosave(event) {
+  const button = event.currentTarget;
+  if (button.disabled) return;
+  button.disabled = true;
+  let saved;
+  try { saved = await saveAllFields(); }
+  finally { button.disabled = false; }
+  if (saved) window.AppDialog.notify("已存檔。", { tone: "success" });
+  else await showAutosaveFailure(button);
+}
+document.getElementById("autosave-alert-retry").addEventListener("click", retryFailedAutosave);
+
 const INVALID_AUTOSAVE_HINT = "本機角色資料超過安全限制或格式不正確，已停止還原與自動儲存；原始存檔仍保留。請匯入有效 JSON 或清除紀錄後重建。";
 function warnNewerAutosave() {
   for (const key of [PROTECTED_AUTO_SAVE_KEY, AUTO_SAVE_KEY]) {
@@ -27,7 +73,7 @@ function warnNewerAutosave() {
     catch (error) {
       if (!error?.newerCharacterState) continue;
       autosaveRestoreBlocked = true;
-      noticeAutosaveFailure("newer", `${NEWER_CHARACTER_STATE_HINT}已停止還原與自動儲存；原始存檔仍保留。`);
+      noticeAutosaveBlocked("newer", `${NEWER_CHARACTER_STATE_HINT}已停止還原與自動儲存；原始存檔仍保留。`);
       return true;
     }
   }
@@ -45,7 +91,7 @@ function warnOrphanAutosaveMarker() {
     return false;
   }
   autosaveRestoreBlocked = true;
-  noticeAutosaveFailure("invalid", INVALID_AUTOSAVE_HINT);
+  noticeAutosaveBlocked("invalid", INVALID_AUTOSAVE_HINT);
   return true;
 }
 
@@ -87,20 +133,22 @@ function saveAllFields({ preserveProtection = false } = {}) {
     json = JSON.stringify(data);
     assertCharacterJsonSize(json);
   } catch (_error) {
-    noticeAutosaveFailure("limit", "角色資料超過安全限制，未覆寫原本存檔；請先匯出 JSON 備份並減少過多的資料。");
+    setAutosaveFailure("limit");
     return false;
   }
   if (useWorkspace) {
     const generation = workspaceAutosaveGeneration;
     return workspace.save(data).then(() => {
       if (generation === workspaceAutosaveGeneration) autosaveDirty = false;
-      autosaveFailureNoticed = "";
+      setAutosaveFailure("");
       return true;
     }, error => {
       if (error.code === "conflict") {
+        // 改由另一個分頁的提示說明，再存一次也不會成功。
         autosaveRestoreBlocked = true;
+        setAutosaveFailure("");
         void window.WorkspaceApp.showConflict();
-      } else noticeAutosaveFailure("storage", AUTOSAVE_STORAGE_FAILURE);
+      } else setAutosaveFailure("storage");
       return false;
     });
   }
@@ -124,8 +172,9 @@ function saveAllFields({ preserveProtection = false } = {}) {
   if (saved) {
     autosaveDirty = false;
     autosaveFailureNoticed = "";
+    setAutosaveFailure("");
   } else {
-    noticeAutosaveFailure("storage", AUTOSAVE_STORAGE_FAILURE);
+    setAutosaveFailure("storage");
   }
   return saved;
 }

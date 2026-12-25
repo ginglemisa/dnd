@@ -12,8 +12,9 @@ components: [ V ]
 duration: instantaneous
 upcast: true
 site:
+  grantsShortRest: true
   outcomes:
-    - { kind: healing, formula: 2d8, upcastDice: 1d8, modifierTags: [ restores-hit-points, can-restore-other-creature-hit-points, multiple-healing-targets ], autoOnCast: true, context: 每名目標的治療量擲一次 }
+    - { kind: healing, formula: 2d8, upcastDice: 1d8, target: choice, modifierTags: [ restores-hit-points, can-restore-other-creature-hit-points, multiple-healing-targets ], autoOnCast: true, context: 每名目標的治療量擲一次 }
   body: |-
     - 至多五個你選擇、且在整個施法期間都待在射程內的生物，獲得短休的益處，並恢復2d8生命值
     - 生物完成長休前，無法再次受此法術影響

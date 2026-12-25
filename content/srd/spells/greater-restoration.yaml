@@ -12,6 +12,7 @@ components: [ V, S, M ]
 duration: instantaneous
 site:
   material: 價值至少100 GP的鑽石粉末（施法時消耗）
+  endConditions: { conditions: [ charmed, petrified ], choose: 1, exhaustion: 1, other: [ 1 項詛咒, 被降低的屬性值, 被降低的生命值上限 ] }
   body: |-
     - 觸碰一個生物，移除它身上下列一種效果：
       - 1級力竭

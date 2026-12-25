@@ -5,7 +5,7 @@ const createUserEditorSubclass = ({
   globalScope,
   session,
   store: {
-    stableJson, STATUS_TEXT, statusMessage, unreadableEditorMessage, dismissStatusToast, setStatus, load,
+    stableJson, STATUS_TEXT, statusMessage, unreadableEditorMessage, setStatus, load,
     getFreshEditorLibrary
   },
   kinds: {
@@ -843,7 +843,6 @@ const createUserEditorSubclass = ({
       notice.replaceChildren();
       notice.classList.toggle("user-library-banner--info", !unreadable);
       if (unreadable) {
-        dismissStatusToast();
         notice.append(element("strong", "", `⚠ ${STATUS_TEXT[session.libraryStatus].title}`), element("span", "", unreadableEditorMessage(session.libraryStatus)));
       } else if (externalChange) {
         const deleted = externalChange === "deleted";

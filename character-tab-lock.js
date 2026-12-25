@@ -199,11 +199,11 @@ function resumeAutosaveInPlace({ saveNow = true } = {}) {
     }
     if (key === AUTO_SAVE_KEY && (warnNewerAutosave() || warnOrphanAutosaveMarker())) return;
     const saved = value === null ? window.dndStorage.removeItem(key) : window.dndStorage.setItem(key, value);
-    if (!saved && key === AUTO_SAVE_KEY) noticeAutosaveFailure("storage", AUTOSAVE_STORAGE_FAILURE);
+    if (!saved && key === AUTO_SAVE_KEY) setAutosaveFailure("storage");
   });
   if (saveCharacter) saveAllFields({ preserveProtection });
   else if (preserveProtection && !warnNewerAutosave() && !warnOrphanAutosaveMarker() && !writeProtectedAutosave(protectedWrite)) {
-    noticeAutosaveFailure("storage", AUTOSAVE_STORAGE_FAILURE);
+    setAutosaveFailure("storage");
   }
 }
 

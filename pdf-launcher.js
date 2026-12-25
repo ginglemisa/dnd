@@ -652,6 +652,7 @@ async function downloadQuickBuildCompactPdf() {
   });
   if (characterName === false) return;
 
+  const variant = "pdf-progress";
   try {
     const state = collectStateObject({ includeDerivedSpellRows: true });
     state["ac-display"] = getSheetArmorClassText();
@@ -670,11 +671,14 @@ async function downloadQuickBuildCompactPdf() {
       outputMode: "compact",
       sheetTemplate: "official"
     };
-    window.AppDialog.notify("正在製作角色卡 PDF，請保持頁面開啟。", { duration: 8000 });
+    // 做完或失敗才收起。
+    window.AppDialog.notify("正在製作角色卡 PDF，請保持頁面開啟。", { duration: Infinity, variant });
     await window.preloadPdfExportAssets?.(exportOptions);
     await window.exportCharacterPdfFromState(state, exportOptions);
+    window.AppDialog.dismissToasts({ variant });
     window.twAnalytics?.track?.("pdf_export");
   } catch (error) {
+    window.AppDialog.dismissToasts({ variant });
     console.warn("創角小幫手 PDF 匯出失敗：", error);
     await window.AppDialog.showMessage({
       title: "PDF 匯出失敗",

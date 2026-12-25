@@ -213,6 +213,17 @@
             "endConditions": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z]+$" } }
           }
         },
+        "grantsShortRest": { "const": true, "description": "受治療的生物同時獲得短休的益處。施法結果說明規則，並可接著結算自己的短休。" },
+        "endConditions": {
+          "type": "object", "additionalProperties": false, "required": ["conditions"],
+          "description": "施法時解除的狀態。沒寫 choose 時隨治療全部解除，選自己才更新狀態欄。寫了 choose 時由玩家選 1 項。",
+          "properties": {
+            "conditions": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z]+$" } },
+            "choose": { "const": 1 },
+            "exhaustion": { "const": 1, "description": "可改選減少 1 級力竭。" },
+            "other": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/definitions/line" }, "description": "可改選、由玩家自行處理的項目。" }
+          }
+        },
         "chooseUpcastDamage": { "const": true, "description": "施法時指定其中一種傷害套用升環骰。" },
         "weaponBuff": {
           "type": "array", "minItems": 1,
@@ -227,15 +238,20 @@
           }
         },
         "persistentEffect": {
-          "description": "跑團持續效果。只供既有四種持續效果使用；施放、解除與存檔由跑團模式處理。",
+          "description": "跑團持續效果。只供跑團模式已支援的法術使用；施放、解除與存檔由跑團模式處理。",
           "type": "object",
           "minProperties": 1,
-          "maxProperties": 1,
+          "maxProperties": 2,
           "additionalProperties": false,
           "properties": {
             "unarmoredBaseAc": { "$ref": "#/definitions/amount" },
             "acMinimum": { "$ref": "#/definitions/amount" },
             "speedBonus": { "$ref": "#/definitions/amount" },
+            "acBonus": { "$ref": "#/definitions/amount", "description": "專注期間的 AC 加值。" },
+            "attackSaveDie": { "type": "string", "pattern": "^1d(?:4|6|8|10|12)$", "description": "專注期間每次攻擊檢定與豁免加擲的骰子。" },
+            "raisesMaximumHp": { "const": true, "description": "目前與最大 HP 一起提高，點數取自 outcomes 的固定值。" },
+            "zeroHpReplacement": { "$ref": "#/definitions/amount", "description": "HP 將降到 0 時改為這個數字，然後法術結束。" },
+            "targets": { "type": "integer", "minimum": 2, "description": "基礎環階可選的目標數，只能選一個目標時省略。" },
             "weaponDamage": {
               "type": "object",
               "additionalProperties": false,

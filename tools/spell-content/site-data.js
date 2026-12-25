@@ -120,6 +120,8 @@ function spellRules(spell) {
     ...(spell.site?.persistentEffect ? { persistentEffect: persistentEffectRules(spell.site.persistentEffect) } : {}),
     ...(spell.site?.hitDiceHealing ? { hitDiceHealing: true } : {}),
     ...(spell.site?.fullHealing ? { fullHealing: spell.site.fullHealing } : {}),
+    ...(spell.site?.grantsShortRest ? { grantsShortRest: true } : {}),
+    ...(spell.site?.endConditions ? { endConditions: spell.site.endConditions } : {}),
     ...(spell.site?.summon ? { summon: spell.site.summon } : {}),
     ...(spell.site?.chooseUpcastDamage ? { chooseUpcastDamage: true } : {}),
     ...(spell.site?.weaponBuff ? { weaponBuff: spell.site.weaponBuff } : {}),

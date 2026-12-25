@@ -179,7 +179,9 @@
     legal.href = "#legal-about-modal";
     tools.append(legal);
 
+    const libraryAlert = document.getElementById("library-alert");
     home.replaceChildren(masthead);
+    if (libraryAlert) home.append(libraryAlert);
     if (top.childElementCount) home.append(top);
     home.append(tools);
     if (loading || error || !characters.length) {
@@ -246,6 +248,8 @@
 
   function hideHome() {
     window.ReferenceReader?.detach();
+    const libraryAlert = home?.querySelector("#library-alert");
+    if (libraryAlert) document.querySelector(".tabs-shell")?.append(libraryAlert);
     home?.remove();
     document.body.classList.remove("workspace-home-open");
   }

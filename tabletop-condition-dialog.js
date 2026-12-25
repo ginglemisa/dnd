@@ -190,7 +190,7 @@ const createTabletopConditionDialog = (globalScope, session, {
       ? (success ? "成功，此次墜落傷害減半。" : "失敗，此次墜落傷害不減半。")
       : (success ? "成功。" : "失敗，一日結束時獲得 1 級力竭，請手動調整。");
     globalScope.AppDialog.notify(`${title}：${label}（DC ${dc}），${result.equation}，${outcome}`, {
-      tone: success ? "success" : "warning", variant: "dice-roll", duration: 8000
+      tone: success ? "success" : "warning", variant: "dice-roll"
     });
     return false;
   }
@@ -625,7 +625,7 @@ const createTabletopConditionDialog = (globalScope, session, {
       newlyReachedFatalExhaustion
     ) {
       markStateChanged(
-        `目前狀態／危害已更新，共標記 ${total} 項。力竭 6 級：${HEROIC_SACRIFICE_LABEL}。`
+        `目前狀態／危害已更新，共標記 ${total} 項。力竭 6 級：${HEROIC_SACRIFICE_LABEL}。`, { attention: true }
       );
 
       return;

@@ -12,7 +12,7 @@ const http = require("node:http");
 const { chromium, webkit } = require("playwright");
 require("./tools/regression-legal-notice");
 const { importQuickBuild, seedQuickBuild } = require("./tools/regression-quick-build");
-const { reloadAsOwner, gotoWorkspaceSheet, disableClassPrompts } = require("./tools/regression-workspace");
+const { reloadAsOwner, gotoWorkspaceSheet, disableClassPrompts, targetPicker } = require("./tools/regression-workspace");
 
 // Captured from parser-assisted output at 76a4172, before disconnecting it.
 // Each class row is [mode, minimum level, label, persisted option key].
@@ -369,7 +369,7 @@ async function verifyCoverage(page) {
       for (let level = 1; level <= (classRules[name]?.maxLevel || 10); level++) {
         setClass(name, level);
         const expected = (personalizedClasses[name] || [...baseline.classes[name], ...(additions[name] || [])])
-          .filter(r => r[1] <= level && !/1iw4zkg|ekb4kt/u.test(r[3] || ""));
+          .filter(r => r[1] <= level && !/1iw4zkg|ekb4kt|1ocjvx6/u.test(r[3] || ""));
         if (name === "bard") expected.push(["action", 1, "等級 1：吟遊詩人激勵", "dynamic-bonus-class-r7asqs"]);
         for (const mode of modes) {
           const actual = options(mode, "職業");
@@ -1425,6 +1425,7 @@ async function verifyFighterResources(browser, url) {
     await decide("使用能力");
     await manualTotal.fill("15");
     await decide("確定");
+    await dialog.getByText("你的 HP：10 → 25（已更新）", { exact: true }).waitFor();
     await decide("完成");
     const afterWind = { ...afterMind, wind: 2, hp: 25 };
     assert.deepEqual(await state(), afterWind, "手擲總值已含戰士等級，不重複加值");
@@ -1443,6 +1444,7 @@ async function verifyFighterResources(browser, url) {
     await decide("使用能力");
     const healed = Number(await page.locator("#dice-roller-total-value").innerText());
     assert.ok(healed >= 10 && healed <= 19);
+    await page.locator("#dice-roller-stage").getByText(`你的 HP：25 → ${25 + healed}（已更新）`, { exact: true }).waitFor();
     await page.locator("#dice-roller-close").click();
     const afterRoll = await state();
     assert.equal(afterRoll.rolls.at(-1), "1d10+9");
@@ -1574,11 +1576,11 @@ async function verifyLayOnHands(browser, url) {
   const use = panel.locator(".tabletop-action-resource-use");
   const dialog = page.locator(".app-dialog__surface:visible");
   const amount = dialog.getByLabel("治療點數");
-  const target = dialog.locator("select");
+  const target = targetPicker(dialog, "這次治療誰？");
   const decide = (name = "使用聖療") => dialog.getByRole("button", { name, exact: true }).click();
   const open = async choice => {
     await use.click();
-    await target.selectOption(choice);
+    await target.choose(choice);
   };
   const prepare = async (extra, activeConditions) => {
     await page.evaluate(({ extra, activeConditions }) => {
@@ -1641,7 +1643,7 @@ async function verifyLayOnHands(browser, url) {
     await page.setViewportSize({ width: 1280, height: 900 });
     await open("display");
     await dialog.getByLabel("麻痺").check();
-    await target.selectOption("self");
+    await target.choose("self");
     assert.equal(await dialog.getByRole("checkbox").count(), 3, "自己只能移除已勾選的適用狀態");
     await decide();
     assert.match(await dialog.innerText(), /請填入治療點數/u);
@@ -1653,6 +1655,7 @@ async function verifyLayOnHands(browser, url) {
     await dialog.getByLabel("失明").check();
     await decide();
     assert.deepEqual(await state(), [40, 13, ["deafened", "prone"]], "治療與移除狀態合併扣費");
+    await page.locator(".app-toast").getByText(/^你的 HP：5 → 13（已更新）。已移除(?:失明、中毒|中毒、失明)。聖療剩餘 30 點。$/u).waitFor();
     await undo();
     assert.deepEqual(await state(), [22, 5, active], "復原同時還原 HP、狀態和本次扣費");
     await open("self");
@@ -1738,6 +1741,7 @@ async function verifyClericChannelDivinity(browser, url) {
     await use.click();
     await dialog.locator("select").selectOption("skip");
     await decide("使用能力");
+    await decide("完成");
     assert.deepEqual(await state(), [1, 5], "只驅散仍消耗 1 次引導神力");
     await use.click();
     await dialog.locator("select").selectOption("damage");
@@ -1770,6 +1774,9 @@ async function verifyClericChannelDivinity(browser, url) {
     await self.selectOption("10");
     await decide("確認分配");
     assert.deepEqual(await state(), [2, 15], "兼職只看牧師等級，最大 HP 的一半無條件捨去");
+    await dialog.getByText("你的 HP：5 → 15（已更新）。", { exact: true }).waitFor();
+    await dialog.getByText("其他受創生物共可分配 5 點，每人最多恢復到最大 HP 的一半。", { exact: true }).waitFor();
+    await decide("完成");
     assert.equal(await page.evaluate(() => TabletopMode.getBuiltInResourceSpent("paladin-channel-divinity")), 0);
     await page.evaluate(() => TabletopMode.setPanel("overview"));
     await page.locator("#tabletop-undo").click();
@@ -1779,6 +1786,8 @@ async function verifyClericChannelDivinity(browser, url) {
     await use.click();
     assert.equal(await self.count(), 0, "非受創時只能治療他人");
     await decide("確認分配");
+    await dialog.getByText("其他受創生物共可分配 15 點，每人最多恢復到最大 HP 的一半。", { exact: true }).waitFor();
+    await decide("完成");
     assert.deepEqual(await state(), [1, 16]);
     await page.evaluate(() => TabletopMode.applyState({ activeConditions: ["incapacitated"] }));
     for (const key of ["1c18bru", "xonbxu", "aoatsu"]) {
@@ -1923,8 +1932,10 @@ async function verifyClericStrikesAndIntervention(browser, url) {
       DiceRoller.setEnabled(false);
     });
     await panel.getByText("施放祈願術", { exact: true }).click();
-    await dialog.getByLabel("2d4 總值").fill("5");
+    assert.match(await dialog.innerText(), /消耗 1 次神聖干預[\s\S]*施法時間/u);
     await decide("施放祈願術");
+    await dialog.getByLabel("2d4 總值").fill("5");
+    await decide("確定施放");
     assert.deepEqual(await pool(), [1, 5, "", {}]);
     await page.evaluate(() => TabletopMode.setBuiltInResourceSpent("cleric-divine-intervention", 0, 1));
     assert.ok(await use.isDisabled());
@@ -2587,7 +2598,7 @@ async function verifyClassTabletopUpdates(page) {
   await choose("action", "dynamic-action-cleric-curated-divine-intervention");
   assert.equal(await page.locator("#tabletop-action-panel-action .tabletop-action-resource-use").innerText(), "選擇牧師法術");
   await page.locator("#tabletop-action-panel-action .tabletop-action-secondary-use", { hasText: "施放祈願術" }).click();
-  await page.getByRole("button", {name:"使用能力", exact:true}).last().click();
+  await page.locator(".app-dialog__surface:visible").getByRole("button", { name: "施放祈願術", exact: true }).click();
   await page.waitForFunction(() => TabletopMode.getBuiltInResourceSpent("cleric-divine-intervention") === 1);
   const lockout = await page.evaluate(() => TabletopMode.getBuiltInResourceSpent("cleric-greater-divine-intervention"));
   assert.ok(lockout >= 2 && lockout <= 8, `高等神聖干預的等待次數為 2d4（${lockout}）`);
@@ -3518,14 +3529,14 @@ async function verifySharedActionResolution(browser, url) {
     const spentHealing = () => page.evaluate(() => TabletopMode.getBuiltInResourceSpent("user-feat-resolve1-r"));
     await use();
     const healing = page.getByRole("dialog", { name: "使用急救" });
-    await healing.getByLabel("這次治療誰？").selectOption("display");
+    await targetPicker(healing, "這次治療誰？").choose("display");
     await healing.getByRole("button", { name: "使用能力" }).click();
     await rolls.getByText(/治療量/u).first().waitFor();
     assert.equal(await page.inputValue("#hp"), "10", "the other target displays healing without changing the player HP");
     assert.equal(await spentHealing(), 1);
     await closeRoll();
     await use();
-    await healing.getByLabel("這次治療誰？").selectOption("self");
+    await targetPicker(healing, "這次治療誰？").choose("self");
     await healing.getByRole("button", { name: "使用能力" }).click();
     await page.waitForFunction(() => document.getElementById("hp").value === "14");
     assert.equal(await spentHealing(), 2, "self healing applies and spends once");
@@ -5011,7 +5022,8 @@ async function verifyEquipmentLoadout(browser, url) {
     await page.evaluate(() => TabletopMode.setPanel("actions"));
     await tabletopDamageIs("1d8+3力場");
     await page.evaluate(() => TabletopMode.setPanel("spells"));
-    const effectSelect = page.locator('section[aria-label="橡棍術持續效果"] select[data-weapon-damage-type-choice="shillelagh"]:visible').first();
+    await page.locator('#tabletop-concentration-spells details[aria-label="橡棍術持續效果"] > summary').click();
+    const effectSelect = page.locator('[aria-label="橡棍術持續效果"] select[data-weapon-damage-type-choice="shillelagh"]:visible').first();
     await effectSelect.selectOption("normal");
     await page.evaluate(() => TabletopMode.setPanel("actions"));
     await tabletopDamageIs("1d8+3鈍擊");
@@ -6499,10 +6511,10 @@ async function verifyConditionEffects(browser, url) {
       return result;
     });
     assert.deepEqual(reminders, [
-      "受到 30 點傷害。專注中受傷，請進行體質豁免，難度 15。",
-      "受到 30 點傷害。專注中受傷，請進行體質豁免，難度 15。",
+      "受到 30 點傷害。專注中受傷，請擲體質豁免：15 以上可繼續專注，低於 15 請按「停止專注」。",
+      "受到 30 點傷害。專注中受傷，請擲體質豁免：15 以上可繼續專注，低於 15 請按「停止專注」。",
       "受到 30 點傷害。頑強追獵：獵人印記的專注不會因受傷中斷。",
-      "受到 30 點傷害。專注中受傷，請進行體質豁免，難度 15。"
+      "受到 30 點傷害。專注中受傷，請擲體質豁免：15 以上可繼續專注，低於 15 請按「停止專注」。"
     ], "Relentless Hunter skips the concentration reminder for Hunter's Mark only");
     await setFields({ class: "wizard", level: "5", cha: originalCha });
     await page.evaluate(() => { fillSaves(); TabletopMode.applyState({ activeConditions: [] }); });
@@ -8104,11 +8116,11 @@ async function verifyCustomSpellUi(browser, url) {
     const castDialog = page.getByRole("dialog", { name: `施放${spell.nameZh}`, exact: true });
     await customCards.click();
     await dialog.getByRole("button", { name: "施法", exact: true }).click();
-    assert.match(await castDialog.innerText(), /會取代目前專注：偵測魔法/);
+    assert.match(await castDialog.innerText(), /施放後，偵測魔法會結束。/);
     assert.equal(await castDialog.getByRole("radio").count(), 2, "slot and ritual methods");
     assert.deepEqual(await castDialog.getByLabel("使用環位").locator("option").evaluateAll(nodes => nodes.map(node => node.value)), ["2", "3"]);
     await castDialog.getByLabel("使用環位").selectOption("3");
-    assert.match(await castDialog.innerText(), /本次施放環階\s*3 環/);
+    assert.match(await castDialog.innerText(), /消耗\s*1 個 3 環法術位/);
     await castDialog.getByRole("button", { name: "施法", exact: true }).click();
     await castDialog.waitFor({ state: "detached" });
     assert.deepEqual(await slotsChecked(), [0, 1], "upcast spends the chosen higher slot");
@@ -8119,7 +8131,7 @@ async function verifyCustomSpellUi(browser, url) {
     assert.equal(await page.evaluate(() => Object.hasOwn(collectShareState(), "concentrationSpellId")), false, "share omits concentration");
     await customCards.click();
     await dialog.getByRole("button", { name: "施法", exact: true }).click();
-    assert.match(await castDialog.innerText(), /繼續專注於同一法術/);
+    assert.match(await castDialog.innerText(), /重新施放，時間重新計算/);
     await castDialog.getByRole("radio", { name: /儀式施法/ }).check();
     await castDialog.getByRole("button", { name: "施法", exact: true }).click();
     await castDialog.waitFor({ state: "detached" });
@@ -10066,7 +10078,7 @@ async function verifyUserGrantedSpellsTabletop(browser, url) {
     const cast = page.locator('.app-dialog[aria-hidden="false"]').last();
     await cast.locator(".tabletop-cast-summary").waitFor();
     const summary = await cast.locator(".tabletop-cast-summary__row").allTextContents();
-    assert(summary.includes("方式免費次數") && !summary.some(row => row.startsWith("施法屬性")), `free uses as before, no ability row: ${summary.join(" / ")}`);
+    assert(summary.includes("消耗1 次免費施法（1 → 0），不消耗法術位") && !summary.some(row => row.startsWith("施法屬性")), `free uses as before, no ability row: ${summary.join(" / ")}`);
     await cast.getByRole("button", { name: "取消" }).click();
     // 經給予法術拿到的自創法術：詳情多一行施法屬性，敘述的 {法術DC}／{法術命中}（含骰式）也用來源的數字（角色卡是 DC 12、+4）。
     await page.waitForFunction(() => !document.querySelector('.app-dialog[aria-hidden="false"]'));
@@ -11284,6 +11296,7 @@ async function verifyLinkedStateCosts(page) {
     TabletopMode.getBuiltInResourceSpent(owner), TabletopMode.getBuiltInResourceSpent(linked),
     TabletopMode.isStateActive(linked)], keys);
   assert.deepEqual(await status(), [5, 1, 2, true]);
+  await page.evaluate(() => AppDialog.dismissToasts());
   await page.locator("#tabletop-undo").click();
   assert.deepEqual(await status(), [8, 1, 1, true]);
   await page.evaluate(() => { TabletopMode.setPanel("actions"); TabletopActions.setMode("bonus"); DiceRoller.setEnabled(false); });
@@ -11491,7 +11504,7 @@ async function verifyClassActionEffects(page) {
     await use.click();
     const dialog = page.getByRole("dialog", { name: "使用修補光束" });
     assert.match(await dialog.innerText(), /1 次試驗透鏡.*2 點術法點/);
-    await dialog.locator("select").selectOption("self");
+    await targetPicker(dialog, "這次治療誰？").choose("self");
     await dialog.getByRole("button", { name: "使用能力" }).click();
     const total = page.getByRole("dialog", { name: "修補光束" });
     assert.match(await total.innerText(), /2d6\+2/);
@@ -11731,6 +11744,8 @@ async function main() {
     if (process.argv.includes("--cleric-only")) {
       await verifyClericChannelDivinity(browser, url);
       await verifyClericStrikesAndIntervention(browser, url);
+      await require("./tools/regression-cleric").verifyClericActions(browser, url);
+      await require("./tools/regression-self-spells").verifySelfSpells(browser, url);
       console.log("Cleric tabletop checks passed.");
       return;
     }
@@ -11754,6 +11769,8 @@ async function main() {
     }
     await verifyClericChannelDivinity(browser, url);
     await verifyClericStrikesAndIntervention(browser, url);
+    await require("./tools/regression-cleric").verifyClericActions(browser, url);
+    await require("./tools/regression-self-spells").verifySelfSpells(browser, url);
     await verifyLayOnHands(browser, url);
     await verifyPaladinAuras(browser, url);
     await verifyPaladinStates(browser, url);

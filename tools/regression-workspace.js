@@ -43,4 +43,16 @@ async function reloadAsOwner(page) {
   return page.reload();
 }
 
-module.exports = { gotoWorkspaceSheet, disableClassPrompts, reloadAsOwner };
+// 施法或治療的對象，是一組並排的單選按鈕。
+function targetPicker(scope, question) {
+  const group = scope.getByRole("group", { name: question, exact: true });
+  return {
+    group,
+    choose: value => group.locator(`input[value="${value}"]`).check(),
+    labels: () => group.locator("label").allTextContents(),
+    value: () => group.evaluate(node => node.querySelector("input:checked")?.value || ""),
+    isFocused: () => group.evaluate(node => node.contains(document.activeElement))
+  };
+}
+
+module.exports = { targetPicker, gotoWorkspaceSheet, disableClassPrompts, reloadAsOwner };

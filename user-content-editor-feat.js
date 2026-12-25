@@ -5,7 +5,7 @@ const createUserEditorFeat = ({
   globalScope,
   session,
   store: {
-    stableJson, STATUS_TEXT, unreadableEditorMessage, dismissStatusToast, setStatus, load, getFreshEditorLibrary
+    stableJson, STATUS_TEXT, unreadableEditorMessage, setStatus, load, getFreshEditorLibrary
   },
   kinds: {
     LIMITS, ADD_LIMITS, DELETE_RESTORE_TEXT, MAX_LEVEL, FEAT_KEYS, RESOURCE_MAX_USES, RESOURCE_SHORT_RECOVERY,
@@ -933,8 +933,6 @@ const createUserEditorFeat = ({
       notice.replaceChildren();
       notice.classList.toggle("user-library-banner--info", !unreadable);
       if (unreadable) {
-        // 黃框已經說明：還在的讀不懂提示收掉，不蓋住儲存與取消。
-        dismissStatusToast();
         notice.append(element("strong", "", `⚠ ${STATUS_TEXT[session.libraryStatus].title}`), element("span", "", unreadableEditorMessage(session.libraryStatus)));
       } else if (externalChange) {
         const deleted = externalChange === "deleted";
