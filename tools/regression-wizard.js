@@ -352,10 +352,10 @@ async function verifyWizardRests(browser, url) {
     await close();
     await setup(5, { __spellSlotsUsed: { 1: 2, 2: 2, 3: 1 } });
     const text = await rest("shortRest");
-    assert.match(text, /記憶法術：完成短休後，可將 1 個準備的 1 環以上法師法術，換成法術書中的另一個/u);
-    assert.match(text, /奧術回想[\s\S]*總和最多 3 環/u, "5 級的一半無條件進位");
-    await dialog.getByLabel(/^2 環法術位 1$/u).check();
-    await dialog.getByLabel(/^1 環法術位 1$/u).check();
+    assert.match(text, /短休後可以做[\s\S]*記憶法術：可將 1 個準備的 1 環以上法師法術，換成法術書中的另一個/u);
+    assert.match(text, /奧術回想[\s\S]*勾選要恢復的法術位，環數加起來最多 3。每次長休限用 1 次。/u, "5 級的一半無條件進位");
+    await dialog.getByLabel(/^2 環，第 1 格$/u).check();
+    await dialog.getByLabel(/^1 環，第 1 格$/u).check();
     await button("完成短休").click();
     await page.waitForFunction(key => TabletopMode.getBuiltInResourceSpent(key) === 1, RECOVERY);
     assert.deepEqual(await page.evaluate(() => [1, 2, 3].map(level => document.querySelectorAll(`[id^="spellslot${level}-"]:checked`).length)), [1, 1, 1]);
@@ -365,7 +365,7 @@ async function verifyWizardRests(browser, url) {
     assert.doesNotMatch(await rest("longRest"), /爐火純青/u);
     await close();
     await setup(18);
-    assert.match(await rest("longRest"), /爐火純青：完成長休後，可將其中 1 個換成法術書中同環階、施法時間為 1 個動作的法術/u);
+    assert.match(await rest("longRest"), /長休後可以做[\s\S]*爐火純青：可將其中 1 個換成法術書中同環階、施法時間為 1 個動作的法術/u);
     await close();
     assert.deepEqual(errors, []);
   } finally {

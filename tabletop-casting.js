@@ -38,7 +38,7 @@ const createTabletopCasting = (globalScope, {
     }
     if (!resourceCast && !atWill && !ritualOnly && !featureOnly && freeControl) methods.push(freezeCastOption({
       id: "free",
-      label: "免費次數",
+      label: "免費施法",
       effectiveLevel: fixedCastLevel,
       resourceId: String(freeControl.id),
       resourceLabel: String(freeControl.label || "免費施法次數"),

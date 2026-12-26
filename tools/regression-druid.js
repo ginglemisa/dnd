@@ -146,7 +146,7 @@ async function verifyPrimalStrike({ page, dialog, button, setup, dice, history, 
   await setup(15, PRIMAL);
   await dice(15, 4, 5, 6);
   await attack();
-  assert.match(await dialog.innerText(), /^主手長棍・攻擊[\s\S]*原初打擊：命中生物時可多造成 2d8 傷害，自己的回合限 1 次。[\s\S]*額外傷害 2d8/u);
+  assert.match(await dialog.innerText(), /^主手長棍・攻擊[\s\S]*原初打擊：命中生物時可多造成 2d8 傷害，自己的回合限 1 次。[\s\S]*要加原初打擊，就按下方的傷害類型。[\s\S]*原初打擊傷害 2d8/u);
   assert.ok(await fits());
   await button("命中＋火焰").click();
   await button("完成").waitFor();
@@ -156,7 +156,7 @@ async function verifyPrimalStrike({ page, dialog, button, setup, dice, history, 
 
   await dice(20, 4, 5, 6, 7);
   await attack();
-  assert.match(await dialog.innerText(), /重擊額外傷害 4d8/u);
+  assert.match(await dialog.innerText(), /原初打擊傷害 4d8（重擊）/u);
   await button("命中＋雷鳴").click();
   await button("完成").waitFor();
   assert.ok((await history(4)).includes("4d8"));
@@ -222,7 +222,7 @@ async function verifyBeastAttack({ page, dialog, button, setup, dice, history, f
   await setup(15, { ...PRIMAL, ...inForm("giant_spider") });
   await dice(20, 2);
   await attack();
-  assert.match(await text(), /原初打擊：命中生物時可多造成[\s\S]*重擊額外傷害 4d8/u);
+  assert.match(await text(), /原初打擊：命中生物時可多造成[\s\S]*原初打擊傷害 4d8（重擊）/u);
   assert.ok(await fits());
   await button("命中＋火焰").click();
   assert.match(await finish(), /穿刺[\s\S]*毒素[\s\S]*原初打擊｜火焰/u);
@@ -397,6 +397,26 @@ async function verifyBeastAttackSources({ page, dialog, button, setup, dice, his
   assert.equal(await card.getByRole("button", { name: /石塊攻擊結算/u }).isDisabled(), true);
 }
 
+// 攻擊備註存檔用原文，跑團寫完整，PDF 欄位窄改印短版，玩家自己寫的部分保留。
+async function verifyAttackNote({ page, setup }) {
+  await page.addScriptTag({ url: "/pdf-field-map.js" });
+  for (const [level, dice] of [[7, "1d8"], [15, "2d8"]]) {
+    await setup(level, { ...PRIMAL, "atk-main-note": "家傳武器" });
+    const card = page.locator("#tabletop-weapon-summary .tabletop-weapon-note-text").first();
+    assert.match(await card.innerText(), new RegExp(`家傳武器.*原初打擊：可加 ${dice} 冷凍、火焰、閃電或雷鳴傷害`, "u"));
+    const [stored, ...printed] = await page.evaluate(() => {
+      const state = collectStateObject();
+      return [state["atk-main-note"], buildPdfFieldPayload(state)["wp-note-1"], buildPdfFieldPayload(state, { sheetTemplate: "official" }).note1];
+    });
+    assert.match(stored, new RegExp(`家傳武器.*\\+${dice}冷凍/火焰/閃電/雷鳴傷害`, "u"));
+    for (const note of printed.filter(Boolean)) {
+      assert.match(note, new RegExp(`\\+${dice}冷/火/電/雷`, "u"));
+      assert.doesNotMatch(note, /冷凍|雷鳴/u);
+    }
+    assert.ok(printed[0]);
+  }
+}
+
 // 長休：提醒可改選的項目，只列實際結束的形態與夥伴，野獸的每日能力恢復可用。短休不清除。
 async function verifyRest({ page, dialog, button, setup, rest }) {
   const open = async kind => {
@@ -409,8 +429,8 @@ async function verifyRest({ page, dialog, button, setup, rest }) {
   };
   await setup(6, {}, "resources");
   const idle = await open("longRest");
-  assert.match(idle, /施法：想換德魯伊的準備法術，長休後可到角色卡的「準備法術」重選，數量不限。/u);
-  assert.match(idle, /荒野形態：長休後可將 1 種已知形態換成另一種/u);
+  assert.match(idle, /長休後可以做[\s\S]*施法：到角色卡的「準備法術」可重選德魯伊的準備法術，數量不限。/u);
+  assert.match(idle, /荒野形態：可將 1 種已知形態換成另一種/u);
   assert.match(idle, /可以換一種地貌/u);
   assert.doesNotMatch(idle, /荒野夥伴|荒野形態結束/u);
   assert.doesNotMatch(await open("shortRest"), /已知形態|準備法術/u);
@@ -439,6 +459,8 @@ async function verifyLandText({ page, dialog, button, setup, showSpell }) {
     await setup(14, { "druid-land": land }, "overview");
     assert.ok(await page.evaluate(() => TabletopMode.startState("druid-natures-sanctuary").ok));
     await page.locator("#tabletop-panel-overview").getByText(`盟友在聖域內也有${type}抗性，和你的自然守護相同。`).waitFor();
+    const card = await page.locator('[data-tabletop-state="druid-natures-sanctuary"]').first().innerText();
+    assert.match(card, /荒野形態剩 2／3[\s\S]*重新啟動會再消耗 1 次荒野形態。/u);
   }
   await setup(6, {}, "spells");
   const free = page.locator('.tabletop-spell-card:has([data-spell-id="burning-hands"]) .tabletop-spell-card__use').first();
@@ -468,7 +490,7 @@ async function verifyDruidActions(browser, url) {
   };
   await Promise.all([
     run(320, [verifyInitiative, verifyPrimalStrike, verifyBeastAttack, verifyBeastSpells, verifyShapeChoice, verifyBeastOpportunity]),
-    run(720, [verifyInitiative, verifyPrimalStrike, verifyCantripRange, verifyRest, verifyLandText, verifyBeastAttack, verifyBeastAttackSources])
+    run(720, [verifyInitiative, verifyPrimalStrike, verifyCantripRange, verifyAttackNote, verifyRest, verifyLandText, verifyBeastAttack, verifyBeastAttackSources])
   ]);
   console.log("Druid: Evergreen Wild Shape, Beast Spells, cantrip range, Primal Strike, beast attack resolution, rest reminders and Circle of the Land text passed.");
 }

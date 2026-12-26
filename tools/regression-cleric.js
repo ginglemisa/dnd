@@ -86,7 +86,7 @@ async function verifyDivineStrike({ dialog, button, setup, dice, history, action
   await dice(15, 4, 5);
   await cast("true-strike");
   await button("施法").click();
-  assert.match(await dialog.innerText(), /^真擊術\n[\s\S]*神聖打擊：自己的回合限 1 次[\s\S]*額外傷害 1d8/u);
+  assert.match(await dialog.innerText(), /^真擊術\n[\s\S]*神聖打擊：自己的回合限 1 次[\s\S]*要加神聖打擊，就按下方的傷害類型。[\s\S]*神聖打擊傷害 1d8/u);
   assert.ok(await fits());
   await button("命中＋光耀").click();
   await button("完成").waitFor();
@@ -421,7 +421,7 @@ async function verifyLongRestReminder({ page, dialog, setup, button }) {
   await setup(9, {}, "resources");
   await page.locator("#tabletop-resource-tab-rest").click();
   await page.locator('[data-rest="longRest"]').click();
-  assert.match(await dialog.innerText(), /想換牧師的準備法術，長休後可到角色卡/u);
+  assert.match(await dialog.innerText(), /長休後可以做[\s\S]*施法：到角色卡的「準備法術」可重選牧師的準備法術，數量不限。/u);
   await button("取消").click();
 }
 

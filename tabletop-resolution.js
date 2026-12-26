@@ -1048,8 +1048,7 @@
       const preview = document.createElement("p");
       preview.setAttribute("aria-live", "polite");
       const update = () => {
-        const name = benefits.length > 1 || entry.optional ? entry.name + (entry.optional ? "（" + entry.optional + "）" : " ") : "";
-        preview.textContent = name + (critical.checked ? "重擊額外傷害 " : "額外傷害 ") + expression(entry);
+        preview.textContent = entry.name + (entry.optional ? "（" + entry.optional + "）" : "") + "傷害 " + expression(entry) + (critical.checked ? "（重擊）" : "");
       };
       critical.addEventListener("change", update);
       update();
@@ -1104,7 +1103,7 @@
         offerLuck && "若使用逢凶化吉改為重擊，請一併選擇這一擊的效果。",
         offerPeerless && `未命中時可加 1d${peerless.sides}，變成命中才消耗 1 次激勵。${additional.size ? "請先勾好命中時的效果。" : ""}`,
         ...(strike?.onHit || []).map(item => item.label + "：命中時自動加擲 " + item.formula + " " + globalScope.getDamageTypeLabel(item.damageType) + "傷害。"),
-        benefit && !benefit.rule.sameType && (check ? "符合條件時，請選擇傷害類型。" : "單擲額外傷害，請選擇傷害類型。")].filter(Boolean).join("\n"),
+        benefit && !benefit.rule.sameType && (check ? `要加${benefit.name}，就按下方的傷害類型。` : "單擲額外傷害，請選擇傷害類型。")].filter(Boolean).join("\n"),
       actions: [...actions,
         ...types.map(item => ({ ...item, label: check ? "命中＋" + item.label : item.label, intent: "primary" }))]
     });

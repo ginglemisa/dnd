@@ -1447,6 +1447,10 @@ function isWeaponRowEmpty(payload, slot) {
     Object.entries(DIRECT_FIELD_MAP).forEach(([stateKey, pdfFieldName]) => {
       payload[pdfFieldName] = normalizeText(state[stateKey]);
     });
+    // 自動加的攻擊備註在窄欄位改印短版，存檔仍是原文。
+    ['wp-note-1', 'wp-note-2'].forEach((fieldName) => {
+      payload[fieldName] = globalScope.formatAttackNote?.(payload[fieldName], 'pdf') ?? payload[fieldName];
+    });
     // 可改傷害類型的武器（契約武器、真力駐拳、橡棍術）：匯出當下由頁面算好可選類型（getWeaponDamageTypePdfNotes），
     // 加在武器備註最前面，例如「可選砍/黯/心/光」；備註太長被截斷時保留這段。
     const weaponDamageTypeNotes = options.weaponDamageTypeNotes || {};

@@ -387,7 +387,8 @@ function getClassOptionRules() {
         feature.options.filter(option => option.attackNote).forEach(option => attackNotes.push(Object.freeze({
           id: option.id,
           note: option.attackNote,
-          byLevel: Object.freeze(Object.entries(option.attackNoteByLevel || {}).map(([level, note]) => [Number(level), note]).sort((x, y) => x[0] - y[0]))
+          byLevel: Object.freeze(Object.entries(option.attackNoteByLevel || {}).map(([level, note]) => [Number(level), note]).sort((x, y) => x[0] - y[0])),
+          display: option.attackNoteDisplay || {}
         })));
         groups.push(Object.freeze({
           ...requirement,
@@ -579,6 +580,13 @@ function getClassOptionAttackNote(id, level = getClassFeatureClassLevel(getClass
   const numericLevel = Number.parseInt(level, 10) || 0;
   return entry.byLevel.reduce((note, [minimum, text]) => numericLevel >= minimum ? text : note, entry.note);
 }
+
+// 把備註裡的自動文字換成跑團攻擊卡（card）或 PDF（pdf）的寫法。存檔與備註欄仍是原文，玩家自己寫的部分不變。
+function formatAttackNote(text, place) {
+  return getClassOptionRules().attackNotes.flatMap(({ display }) => Object.entries(display))
+    .reduce((note, [stored, shown]) => shown[place] ? note.split(stored).join(shown[place]) : note, String(text || ""));
+}
+window.formatAttackNote = formatAttackNote;
 
 // 跑團的額外傷害與角色卡備註共用取得條件。備註可以手填，不能從文字反推加骰。
 function getMeleeHitDamage() {

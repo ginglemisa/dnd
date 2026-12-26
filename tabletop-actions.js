@@ -974,7 +974,7 @@
 
     const footer = createElement("div", "tabletop-weapon-footer");
     const details = createElement("div", "tabletop-weapon-details");
-    if (weapon.note) details.append(createElement("span", "tabletop-weapon-note-text", weapon.note));
+    if (weapon.note) details.append(createElement("span", "tabletop-weapon-note-text", globalScope.formatAttackNote(weapon.note, "card")));
     if (weapon.attackDetails?.sacredWeapon) details.append(createElement("span", "tabletop-weapon-note-text",
       weapon.attackDetails.sacredWeapon + "・已計入命中，可在結算時改為光耀傷害"));
     if (weapon.mastery && weapon.masteryRule) {

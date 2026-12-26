@@ -20,12 +20,14 @@
     return node;
   }
 
-  function usagePips(resource) {
+  // state 和資源不同名時寫出是哪一項的次數，例如自然聖域消耗的是荒野形態。
+  function usagePips(resource, state = resource.label) {
     const { label, maximum, remaining, points } = resource;
+    const name = state === label ? "" : label;
     const uses = element("span", "druid-uses");
     uses.setAttribute("aria-label", label + "剩 " + remaining + (points ? " 點" : " 次")
       + "，共 " + maximum + (points ? " 點" : " 次"));
-    uses.append(element("span", "druid-uses__count", "剩 " + remaining + "／" + maximum));
+    uses.append(element("span", "druid-uses__count", name + "剩 " + remaining + "／" + maximum));
     // 點數池或較多次數時只顯示餘額，避免把按鈕擠出版面。
     if (!points && maximum <= 8) {
       const boxes = element("span", "druid-uses__boxes");
@@ -368,7 +370,7 @@
     }
     const details = active ? null : mode.getStateStartDetails(id);
     const resource = active ? stateResource(definition) : details.resource;
-    const card = createOverviewCard(mount, compact, definition, active, { extras: [resource && usagePips(resource)],
+    const card = createOverviewCard(mount, compact, definition, active, { extras: [resource && usagePips(resource, definition.label)],
       ...(active ? endControls(definition) : { start: startButton(definition, details, { compact: true }) }) });
     if (!card) return;
     if (active) {
@@ -406,7 +408,12 @@
       if (definition.grantedSpell) card.append(...globalScope.TabletopSpells.createStateSummonButtons(definition));
       const actions = element("div", "tabletop-effect-card__actions");
       if (definition.turnStartHealing) actions.append(turnStartHealingButton(definition));
-      if (definition.restart) actions.append(startButton(definition, mode.getStateStartDetails(id), { restart: true }));
+      if (definition.restart) {
+        const restart = mode.getStateStartDetails(id);
+        actions.append(startButton(definition, restart, { restart: true }));
+        const note = !restart.ok ? restart.message : restart.resource ? "重新啟動會再" + costText(restart.resource, restart.groups) + "。" : "";
+        if (note) actions.append(element("p", restart.ok ? "druid-card__note" : "druid-card__warning", note));
+      }
       if (definition.reapply) actions.append(activeButton(definition));
       if (actions.childElementCount) card.append(actions);
       const timing = element("details", "tabletop-state-card__timing");
@@ -430,7 +437,7 @@
     strip.setAttribute("aria-label", eyebrow ? name : activeLabel);
     const resource = stateResource(definition);
     globalScope.createTabletopEffectCard(strip, { tone: stateTone(definition), tag,
-      heading: [element("strong", "", name), resource && usagePips(resource)],
+      heading: [element("strong", "", name), resource && usagePips(resource, definition.label)],
       ...(definition.reapply ? { start: activeButton(definition) } : { end: activeButton(definition) }) });
     if (panel === "spells" && definition.blocksCasting) {
       const note = definition.endsConcentration ? definition.label + "中不能施法，也不能維持專注。"

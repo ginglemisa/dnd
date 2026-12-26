@@ -635,6 +635,17 @@
           "patternProperties": { "^(1[0-9]|20|[2-9])$": { "type": "string", "minLength": 1 } },
           "description": "職業等級達到鍵值後改用的攻擊備註（例如神聖打擊 14 級「+2d8光/黯傷害」），取代 attackNote；同樣存進角色資料、不可改字。須有 attackNote。"
         },
+        "attackNoteDisplay": {
+          "type": "object", "minProperties": 1,
+          "additionalProperties": {
+            "type": "object", "minProperties": 1, "additionalProperties": false,
+            "properties": {
+              "card": { "type": "string", "minLength": 1, "description": "跑團武器卡與野獸攻擊卡顯示的文字。" },
+              "pdf": { "type": "string", "minLength": 1, "description": "PDF 武器備註欄印的文字，欄位窄，盡量短。" }
+            }
+          },
+          "description": "攻擊備註在各處的顯示文字，鍵是 attackNote 或 attackNoteByLevel 的原文。只換顯示，不影響存檔，可以改字。沒寫的地方照原文。"
+        },
         "stateGrants": { "$ref": "#/definitions/stateGrants" },
         "grants": { "$ref": "#/definitions/grants", "description": "勾選此選項（且達到能力等級）時獲得的項目，例如守護者的軍用武器與重甲。" }
       }

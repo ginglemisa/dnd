@@ -1979,7 +1979,7 @@ async function main() {
     await bite.getByRole("button", { name: /1d6\+2 穿刺傷害/u }).click();
     assert.deepEqual(await page.evaluate(() => window.__druidRolls), ["狼咬擊命中", "狼咬擊：1d6+2 穿刺傷害"]);
     // 原初打擊：勾選時野獸攻擊卡的備註和武器卡同一段字，取消就消失。
-    const primalNote = "+1d8冷凍/火焰/閃電/雷鳴傷害";
+    const primalNote = "原初打擊：可加 1d8 冷凍、火焰、閃電或雷鳴傷害";
     const setPrimalStrike = checked => page.evaluate(value => {
       const box = document.getElementById("druid-elemental-fury-primal-strike");
       box.checked = value;

@@ -129,7 +129,7 @@ features:
     level: 1
     name: 施法
     pdfMerge: true
-    hint: {panels: [longRest], text: 想換德魯伊的準備法術，長休後可到角色卡的「準備法術」重選，數量不限。}
+    hint: {panels: [longRest], text: 到角色卡的「準備法術」可重選德魯伊的準備法術，數量不限。}
     text: |
       你的德魯伊法術以**感知**為施法屬性，可用德魯伊法器作為施法法器。
 
@@ -145,7 +145,7 @@ features:
     level: 2
     name: 荒野形態
     behavior: wild-shape-known-forms
-    hint: {panels: [longRest], text: 長休後可將 1 種已知形態換成另一種，在總覽的荒野形態卡按「已知形態」更換。}
+    hint: {panels: [longRest], text: 可將 1 種已知形態換成另一種。到總覽的荒野形態卡，按「已知形態」。}
     resource:
       key: druid-wild-shape
       uses: wildShapeUses
@@ -290,6 +290,9 @@ features:
             text: 自己的回合限 1 次。荒野形態的野獸攻擊命中生物時，也可追加傷害並選擇傷害類型。
         attackNote: +1d8冷凍/火焰/閃電/雷鳴傷害
         attackNoteByLevel: {15: +2d8冷凍/火焰/閃電/雷鳴傷害}
+        attackNoteDisplay:
+          +1d8冷凍/火焰/閃電/雷鳴傷害: {card: 原初打擊：可加 1d8 冷凍、火焰、閃電或雷鳴傷害, pdf: +1d8冷/火/電/雷}
+          +2d8冷凍/火焰/閃電/雷鳴傷害: {card: 原初打擊：可加 2d8 冷凍、火焰、閃電或雷鳴傷害, pdf: +2d8冷/火/電/雷}
         actions:
           - mode: action
             key: dynamic-action-druid-primal-strike

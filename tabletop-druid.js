@@ -272,7 +272,7 @@
     const controls = [];
     const total = el("p", "", "druid-resource-note");
     const spent = api().getBuiltInResourceSpent("druid-natural-recovery-spell-slots");
-    content.append(el("p", `完成短休時可使用；環階總和上限 ${Math.ceil(c.level / 2)}，每個法術位低於 6 環。此額度與免費施法分開。`));
+    content.append(el("p", `完成短休時可用。${globalScope.TabletopResources.describeSlotRecovery(Math.ceil(c.level / 2), 5)}免費施法另外計算。`));
     if (c.level < 6 || spent) {
       content.append(el("p", c.level < 6 ? "6 級起可使用自然恢復。" : "自然恢復法術位額度已使用；長休恢復。"));
     } else for (const group of c.slots) {
@@ -945,7 +945,7 @@
 
   // 原初打擊勾選且可用時的攻擊備註：取自內容檔的 attackNote（15 級起 attackNoteByLevel），和武器卡備註同一段字。
   function primalStrikeNote() {
-    return hasPrimalStrike() ? globalScope.getClassOptionAttackNote(PRIMAL_STRIKE_ID) : "";
+    return hasPrimalStrike() ? globalScope.formatAttackNote(globalScope.getClassOptionAttackNote(PRIMAL_STRIKE_ID), "card") : "";
   }
 
   // 結果視窗接著列出攻擊說明。句子裡的骰子可以直接按，條件是否成立由玩家判斷。

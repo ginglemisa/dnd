@@ -315,6 +315,11 @@
     return wrapper;
   }
 
+  // 單格上限低於總和時才會影響選擇，其他時候不寫。
+  function describeSlotRecovery(budget, maximumSlotLevel) {
+    return `勾選要恢復的法術位，環數加起來最多 ${budget}。` + (maximumSlotLevel < budget ? `每個法術位最高 ${maximumSlotLevel} 環。` : "");
+  }
+
   function restCheck(target, text) {
     const label = createElement("label", "tabletop-rest-check");
     const input = document.createElement("input");
@@ -560,9 +565,6 @@
       if (isLong && grantsInspiration(context.race)) summary.appendChild(createElement("li", "", "獲得英雄激勵。"));
       const restHints = globalScope.TabletopMode.getRestHints(kind);
       const companionHint = restHints.find(item => item.featId === "最佳旅伴");
-      for (const hint of restHints) {
-        if (hint !== companionHint) summary.appendChild(createElement("li", "", `${hint.label}：${hint.detail}`));
-      }
       // 魔法物品寫明短休或長休恢復的次數池（Inventory.recoverRestCharges 在完成時恢復）。
       const restPools = isLong ? ["shortRest", "longRest"] : ["shortRest"];
       const inventory = globalScope.Inventory;
@@ -573,6 +575,15 @@
       const itemLabels = [...new Set(recovering)];
       if (itemLabels.length) summary.appendChild(createElement("li", "", `魔法物品：${itemLabels.join("、")}的次數恢復。`));
       content.appendChild(summary);
+      // 上面是完成休息就會發生的事，這裡是玩家自己要做的選擇。
+      const todo = restHints.filter(hint => hint !== companionHint);
+      if (todo.length) {
+        const section = createElement("section", "tabletop-rest-choice");
+        const list = createElement("ul", "tabletop-rest-summary");
+        list.append(...todo.map(hint => createElement("li", "", `${hint.label}：${hint.detail}`)));
+        section.append(createElement("h3", "", `${name}後可以做`), list);
+        content.append(section);
+      }
       if (expiration) {
         const section = createElement("section", "tabletop-rest-choice");
         const list = createElement("ul", "tabletop-rest-summary");
@@ -707,10 +718,11 @@
         }
         const choice = spec.restChoice;
         if (choice.effect === "spellSlots") {
-          section.appendChild(createElement("p", "", `可選用：總和最多 ${choice.budget} 環；每個最高 ${choice.maximumSlotLevel} 環。`));
+          section.appendChild(createElement("p", "", describeSlotRecovery(choice.budget, choice.maximumSlotLevel)
+            + (spec.maximum === 1 && spec.recovery?.longRest ? "每次長休限用 1 次。" : "")));
           const boxes = context.slots.flatMap(group => group.pact || group.level > choice.maximumSlotLevel ? []
             : group.controls.filter(control => control.checked).map(control => ({
-              id: control.id, input: restCheck(section, `${group.level} 環法術位 ${control.id.split("-").pop()}`)
+              id: control.id, input: restCheck(section, `${group.level} 環，第 ${control.id.split("-").pop()} 格`)
             })));
           if (!boxes.length) section.appendChild(createElement("p", "", "沒有可恢復的法術位。"));
           recoveryFields.push({ key: spec.key, read: () => { const ids = boxes.filter(box => box.input.checked).map(box => box.id); return ids.length ? ids : false; } });
@@ -1548,6 +1560,7 @@
     requestFeatHealing,
     renderSpellSlots,
     setCanonicalCheckbox,
+    describeSlotRecovery,
     openShortRest: (source, trigger) => openRest("shortRest", trigger, { source }),
     refresh: scheduleRender
   });

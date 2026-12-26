@@ -707,7 +707,7 @@
   function createSpellDetailContent(spell, entry = null, { hideSummonLinks = false, itemSummary, activeCast } = {}) {
     const content = createElement("div", "tabletop-spell-detail");
     const blocker = globalScope.TabletopMode?.getCastingBlocker?.(entry);
-    if (blocker?.blocked) content.appendChild(createElement("p", "druid-resource-note", blocker.note));
+    if (blocker?.blocked) content.appendChild(createElement("p", "tabletop-cast-warning", blocker.note));
     else if (globalScope.TabletopMode?.getDruidForm?.() && !globalScope.TabletopMode.getDruidContext().rules.beastSpells) {
       // 獸形施法不能施放的法術已在上面寫出原因，其他法術不必再提醒材料限制。
       const mode = globalScope.TabletopMode;

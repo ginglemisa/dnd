@@ -4515,6 +4515,10 @@ button.share-link__copy {
   font-weight: 700;
 }
 
+.tabletop-spell-detail > .tabletop-cast-warning {
+  margin-bottom: 0.6rem;
+}
+
 .tabletop-cast-metamagic__more summary {
   display: flex;
   align-items: center;

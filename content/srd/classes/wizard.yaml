@@ -141,7 +141,7 @@ features:
   - id: wizard-memorize-spell
     level: 5
     name: 記憶法術
-    hint: {panels: [shortRest], text: 完成短休後，可將 1 個準備的 1 環以上法師法術，換成法術書中的另一個。}
+    hint: {panels: [shortRest], text: 可將 1 個準備的 1 環以上法師法術，換成法術書中的另一個。}
     actions:
       - mode: action
         key: dynamic-action-wizard-curated-memorize-spell
@@ -198,7 +198,7 @@ features:
     name: 爐火純青
     hints:
       - {panels: [spellCard]}
-      - {panels: [longRest], text: 完成長休後，可將其中 1 個換成法術書中同環階、施法時間為 1 個動作的法術。}
+      - {panels: [longRest], text: 可將其中 1 個換成法術書中同環階、施法時間為 1 個動作的法術。}
     summary: 原環階隨意施放，升環消耗法術位。
     spellChoices: {from: spellbook, use: at-will, castingTime: action, rings: [1, 2]}
     text: |

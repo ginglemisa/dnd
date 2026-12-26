@@ -333,7 +333,7 @@ async function verifyLandRecovery(browser, url) {
     await page.locator("#tabletop-resource-tab-rest").click();
     const dialog = page.getByRole("dialog");
     await page.locator('[data-rest="shortRest"]').click();
-    assert.equal(await dialog.getByLabel("3 環法術位 1", { exact: true }).count(), 1, "契約法術位隨短休恢復，不列入自然恢復");
+    assert.equal(await dialog.getByLabel("3 環，第 1 格", { exact: true }).count(), 1, "契約法術位隨短休恢復，不列入自然恢復");
     assert.equal(await dialog.getByLabel("兼職德魯伊的大地結社地貌").count(), 0);
     await page.keyboard.press("Escape");
     await page.evaluate(() => {
@@ -1255,7 +1255,7 @@ async function main() {
     assert.match(await dialog.locator("#tabletop-rest-error").innerText(), /請選擇屬性/);
     await dialog.getByLabel("此專長提升的屬性").selectOption("wis");
     assert.match(await dialog.innerText(), /妙語如珠：你和最多 5 名一同休息的隊友各獲得 11 點臨時 HP/u);
-    await dialog.getByLabel("2 環法術位 1", { exact: true }).check();
+    await dialog.getByLabel("2 環，第 1 格", { exact: true }).check();
     await dialog.getByRole("button", { name: "完成短休", exact: true }).click();
     await page.getByRole("heading", { name: "短休：生命骰", exact: true }).waitFor();
     assert.match(await dialog.innerText(), /最大 HP[\s\S]*目前 HP[\s\S]*剩餘生命骰/);

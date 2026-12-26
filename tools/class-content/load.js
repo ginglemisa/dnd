@@ -575,7 +575,13 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
       (feature.advantage || []).filter(target => !loadRollModeTargets().includes(target))
         .forEach(target => errors.push(`${where}：advantage 的「${target}」不是技能 ID、「先攻」或「力量豁免」等豁免`));
       checkHints(feature, where, available, feature, features.slice(0, index));
-      for (const option of feature.options || []) checkHints(option, `${where} 選項 ${option.id}`, available, feature);
+      for (const option of feature.options || []) {
+        checkHints(option, `${where} 選項 ${option.id}`, available, feature);
+        const notes = [option.attackNote, ...Object.values(option.attackNoteByLevel || {})];
+        for (const note of Object.keys(option.attackNoteDisplay || {})) {
+          if (!notes.includes(note)) errors.push(`${where} 選項 ${option.id}：attackNoteDisplay 的「${note}」不是這個選項的攻擊備註`);
+        }
+      }
       if (feature.options && !feature.choose) errors.push(`${where}：有 options 時須寫 choose`);
       const counts = feature.choose?.byLevel;
       if (feature.choose && (!feature.options || (counts ? Math.max(...Object.values(counts)) : feature.choose) > feature.options.length)) errors.push(`${where}：choose 超過選項數`);
