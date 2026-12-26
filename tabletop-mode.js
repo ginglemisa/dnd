@@ -3181,9 +3181,13 @@
             const blessing = globalScope.TabletopWarlock?.getBlessingAction();
             if (blessing) entry.action = blessing;
           }
-          // 屹立不倒分兩筆提示，按鈕只放在英勇重振那一筆。
-          if (panel === "overview" && hint.textId === "fighter-survivor:hint:1" && heroicRallyAmount() > 0) {
-            entry.action = { primary: { label: "英勇重振", run: confirmHeroicRally }, status: `目前 ${readCurrentHp()}／${readMaximumHp()} HP，已受創` };
+          // 屹立不倒的兩項效果各列一筆，用效果名稱區分。
+          if (panel === "overview" && feature.id === "fighter-survivor") {
+            const rally = hint.textId === "fighter-survivor:hint:1";
+            entry.label = rally ? "英勇重振" : "抗拒死亡";
+            if (rally && heroicRallyAmount() > 0) {
+              entry.action = { primary: { label: "英勇重振", run: confirmHeroicRally }, status: `目前 ${readCurrentHp()}／${readMaximumHp()} HP，已受創` };
+            }
           }
           const previous = byId.get(hint.after);
           if (previous) entries.splice(entries.indexOf(previous) + 1, 0, entry);
@@ -3852,7 +3856,7 @@
       && globalScope.TabletopActions.getActionResourceState(option)?.remaining === pool.remaining;
     return {
       id, name: pool.label, bonus: level, available: true, isCurrent, resourceKey: id,
-      summary: `消耗 1 次${pool.label}，剩餘 ${pool.remaining}/${pool.maximum}。必須採用新結果。`,
+      summary: `消耗 1 次${pool.label}（${pool.remaining} → ${pool.remaining - 1}）。必須採用新結果。`,
       status: `消耗 1 次 · 剩餘 ${pool.remaining}/${pool.maximum}`
     };
   }

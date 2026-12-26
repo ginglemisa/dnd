@@ -1468,7 +1468,7 @@ async function verifyFighterResources(browser, url) {
     const rerollCard = page.locator("#tabletop-panel-skills .tabletop-defense-summary__item").filter({ has: reroll });
     assert.equal((await rerollCard.innerText()).match(/必須採用新結果/gu).length, 1, "不屈的提示只說明一次");
     await reroll.click();
-    assert.match(await dialog.innerText(), /必須採用新結果。本次額外 \+9。/u);
+    assert.match(await dialog.innerText(), /消耗 1 次不屈（1 → 0）。必須採用新結果。本次額外 \+9。/u);
     assert.ok(await dialog.getByRole("button", { name: "確認失敗，重擲" }).isDisabled());
     await failedSave.selectOption("con");
     assert.match(await failedSave.locator("option:checked").innerText(), /1d20\+5-2\+9/u);
@@ -1481,14 +1481,14 @@ async function verifyFighterResources(browser, url) {
     assert.deepEqual(await state(), { ...empty, reroll: 1, rolls: ["1d20+5-2+9"] });
     await choose("action", "1870147");
     await use.click();
-    assert.match(await dialog.innerText(), /你的回合.*本回合尚未使用動作如潮.*不能是魔法動作/u);
+    assert.match(await dialog.innerText(), /在你的回合多執行 1 個動作，不能是魔法動作。$/mu);
     await decide("取消");
     assert.equal((await state()).surge, 0);
     await use.click();
     await decide("使用能力");
     await use.and(page.locator(":disabled")).waitFor();
     assert.equal((await state()).surge, 1);
-    await page.getByText("動作如潮剩餘 0/1。現在可多執行 1 個動作，例如攻擊動作，但不能是魔法動作。", { exact: true }).waitFor();
+    await page.getByText("動作如潮剩餘 0/1。現在可多執行 1 個動作，例如攻擊動作（可攻擊 2 次），但不能是魔法動作。", { exact: true }).waitFor();
 
     // 原骰已達 DC 時，保留的劣勢骰仍可能使豁免失敗。最後一次重擲也須防止傷害寫到別人身上。
     const save = dc => page.evaluate(dc => TabletopResolution.run([{
@@ -3608,7 +3608,7 @@ async function verifyFighterAttackResolution(page) {
   const critical = dialog.getByLabel("重擊（傷害骰加倍）");
   const card = page.locator('#tabletop-weapon-summary section[aria-label="主手武器攻擊"]');
   const attack = card.locator("[data-weapon-resolution]");
-  const mastery = card.getByLabel("戰術大師・本次結算");
+  const mastery = card.getByLabel("這次攻擊的武器精通");
   const hitTitle = () => page.evaluate(() => getCalculationTip(document.getElementById("atk-main-hit"))?.title);
   const summary = page.locator('#equipment-loadout-summary-content [data-mastery-hand="main"]');
   const recent = () => page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1")).slice(0, 3).map(row => row.expression));
@@ -3636,9 +3636,9 @@ async function verifyFighterAttackResolution(page) {
   await die(19);
   await attack.click();
   assert.ok(await critical.isChecked());
-  assert.match(await dialog.innerText(), /強化重擊.*19–20/u);
+  assert.match(await dialog.innerText(), /強化重擊：d20 擲出 19 或 20，命中就是重擊。/u);
   await decide("命中");
-  assert.match(await dialog.innerText(), /運動健將.*藉機攻擊/u);
+  assert.match(await dialog.innerText(), /重擊\n+運動健將：現在可移動最多 15 呎，不引發藉機攻擊。/u);
   assert.equal((await recent())[0], "4d6+3", "重擊只加倍骰數");
   await decide("完成");
 
@@ -3682,7 +3682,7 @@ async function verifyFighterAttackResolution(page) {
   await die(18);
   await attack.click();
   assert.ok(await critical.isChecked());
-  assert.match(await dialog.innerText(), /卓越重擊.*18–20/u);
+  assert.match(await dialog.innerText(), /卓越重擊：d20 擲出 18 至 20，命中就是重擊。/u);
   await critical.uncheck();
   await decide("命中");
   assert.match(await dialog.innerText(), /戰術大師改用推離.*10 呎/u);

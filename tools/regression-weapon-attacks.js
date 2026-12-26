@@ -149,7 +149,7 @@ async function verifyMasteries({ page, setup, dice, attack, history, finish, but
 
   // 戰術大師替換後，原本的精通不再生效。用反應攻擊時也能替換。
   await setup({ level: "9" });
-  const replacement = page.locator("#tabletop-weapon-summary").getByLabel("戰術大師・本次結算");
+  const replacement = page.locator("#tabletop-weapon-summary").getByLabel("這次攻擊的武器精通");
   await replacement.selectOption("削弱");
   await dice(5);
   await attack();
@@ -165,7 +165,7 @@ async function verifyMasteries({ page, setup, dice, attack, history, finish, but
   const react = () => page.locator("#tabletop-action-panel-reaction .tabletop-action-description:visible").getByRole("button", { name: /攻擊結算/u }).click();
   await dice(12, 4);
   await react();
-  const field = dialog.getByLabel("戰術大師・本次結算");
+  const field = dialog.getByLabel("這次攻擊的武器精通");
   await dialog.getByLabel("攻擊方式").selectOption({ label: "徒手" });
   assert.equal(await field.count(), 0, "徒手沒有精通可以替換");
   await dialog.getByLabel("攻擊方式").selectOption({ label: "主手 巨劍" });
@@ -401,7 +401,7 @@ async function verifyFollowUps({ page, setup, dice, attack, history, finish, but
   await resolve("命中");
   assert.equal(await pending(), false, "沒有選這把武器的精通");
   await setup({ mainHand: "短劍", level: "9" });
-  await page.locator("#tabletop-weapon-summary").getByLabel("戰術大師・本次結算").selectOption("推離");
+  await page.locator("#tabletop-weapon-summary").getByLabel("這次攻擊的武器精通").selectOption("推離");
   await dice(12, 4);
   await resolve("命中");
   assert.equal(await pending(), false, "戰術大師替換後侵擾不生效");

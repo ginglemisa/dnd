@@ -834,12 +834,12 @@
     const actor = globalScope.WorkspaceCharacters?.getActive?.()?.id;
     const snapshot = JSON.stringify(attack);
     const expanded = member("weapon", "unarmed")(kind);
-    const reminder = feature => feature && feature.name + "：" +
-      globalScope.ActionPanel.getClassOverviewDescription("fighter", feature.id, kind === "spell" ? "spells" : "weapons");
+    const distance = fighter.athlete && globalScope.TabletopMode.getHalfSpeedText();
     return {
       minimum: expanded ? fighter.minimum : 20,
       source: expanded && fighter.critical?.name,
-      onCritical: reminder(fighter.athlete), onMiss: reminder(fighter.studied),
+      onCritical: distance && `${fighter.athlete.name}：現在可移動${distance}，不引發藉機攻擊。`,
+      onMiss: fighter.studied && fighter.studied.name + "：下一次攻擊同一個目標有優勢，到你的下個回合結束前。下次攻擊時會提醒你。",
       isCurrent() {
         const now = globalScope.getFighterAttackFeatures();
         return actor === globalScope.WorkspaceCharacters?.getActive?.()?.id && now?.level === fighter.level
@@ -1109,7 +1109,10 @@
     const original = result?.keptValue ?? result?.values?.[0];
     critical.checked = original >= minimum;
     label.append(critical, " 重擊（傷害骰加倍）");
-    if (fighter?.source) content.append(fighter.source + "：d20 原骰 " + minimum + "–20。", document.createElement("br"));
+    // 擲中擴大的範圍才說明。手擲只知道總值，一律列出讓玩家判斷。
+    if (fighter?.source && (critical.checked || original === undefined)) {
+      content.append(`${fighter.source}：d20 擲出 ${minimum === 19 ? "19 或 20" : minimum + " 至 20"}，命中就是重擊。`, document.createElement("br"));
+    }
     const expression = entry => {
       const formula = entry.rule.formula || "1d" + entry.rule.die;
       return (critical.checked ? criticalExpression(formula) : formula) + (entry.bonus ? suffix(entry.bonus) : "");
@@ -1525,7 +1528,7 @@
       if (evasion && outcome === "failure") rows.forEach(row => { row.evasion = true; });
       if (hit?.critical) {
         criticalHits.add(index);
-        if (item.fighter) lines.push(parts("重擊", item.fighter.onCritical));
+        if (item.fighter) lines.push("重擊", ...(item.fighter.onCritical ? [item.fighter.onCritical] : []));
       }
       if (hit?.critical || (options.builtInSpell && !step.check && step.effect?.kind === "damage"
         && step.when?.result === "hit" && criticalHits.has(step.when.step))) {

@@ -920,10 +920,10 @@
   function createMasteryReplacement(masteries = []) {
     const options = globalScope.getWeaponMasteryReplacements?.(masteries) || [];
     if (!options.length) return null;
-    const element = createElement("label", "tabletop-resolution-target", "戰術大師・本次結算");
+    const element = createElement("label", "tabletop-resolution-target", "這次攻擊的武器精通");
     const select = document.createElement("select");
     select.dataset.stateTransient = "true";
-    select.add(new Option("保留原精通", ""));
+    select.add(new Option(masteries.join("、") + "（原本的）", ""));
     for (const name of options) select.add(new Option("改用" + name, name));
     element.append(select);
     return { element, read: () => select.value, reset: () => { select.value = ""; } };
@@ -1426,7 +1426,7 @@
         : option.featureId === "cleric-turn-undead" ? "驅散不死生物"
         : option.featureId === "monk-focus" ? `消耗 ${formatResourceCost(resource)}`
         : option.presentation?.useLabel || (isInspiration ? "給予激勵" : option.featureId === "fighter-second-wind" ? "使用回氣"
-          : option.featureId === "fighter-action-surge" ? "使用動作如潮" : "使用能力");
+          : option.featureId === "fighter-action-surge" ? "使用動作如潮" : option.featureId === "fighter-tactical-mind" ? "使用戰術思維" : "使用能力");
       const useButton = createElement("button", "", useLabel);
       const unavailable = resource.unavailable || option.resolutionUnavailable
         || (option.endConditions && !globalScope.TabletopMode.getRemovableConditions(option.endConditions).length && "目前沒有可解除的狀態");
@@ -2484,7 +2484,7 @@
       title: recovery ? "使用持久狂暴？" : inspirationDie ? "給予激勵" : option.turnUndead ? title : `使用${title}`,
       message: recovery ? `狂暴次數會從 ${recovery.remaining} 次恢復到 ${recovery.maximum} 次。長休後才能再用持久狂暴。`
         : option.freeFlurryOfBlows ? `${spend}，強化閃轉騰挪或疾步如風。疾風連擊無須消耗專注點。`
-        : option.featureId === "fighter-action-surge" ? `${spend}。請確認是你的回合，且本回合尚未使用動作如潮。額外動作不能是魔法動作。`
+        : option.featureId === "fighter-action-surge" ? `${spend}。在你的回合多執行 1 個動作，不能是魔法動作。${resource.maximum > 1 ? "每回合最多 1 次。" : ""}`
         : conditions ? `${spend}，解除${conditions.join("、")}。`
         : option.turnUndead ? `${spend}。\n${globalScope.TabletopCleric.turnUndeadSave(option.turnUndead)}失敗會恐慌並失能 1 分鐘。`
         : inspirationDie ? `消耗 1 次激勵（${resource.remaining} → ${resource.remaining - 1}），給另一個生物 1 顆 d${inspirationDie}。\n告訴對方：1 小時內，檢定、攻擊或豁免失敗時，可以擲這顆骰加上去，擲過就用掉。`
@@ -2549,11 +2549,12 @@
       await globalScope.TabletopCleric.showTurnUndead(option.turnUndead, `已${spend}。`, trigger);
       return;
     }
+    const attacks = globalScope.TabletopMode.getAttackCounts().regular;
     globalScope.AppDialog?.notify(
       recovery ? `狂暴已恢復至 ${pool.maximum}/${pool.maximum} 次。長休後可再用持久狂暴。`
         : pool ? `吐故納新已使用，專注點已恢復至 ${pool.maximum} 點。請擲武藝骰，加上武僧等級後手動恢復 HP。`
         : inspirationDie ? `對方獲得 1 顆 d${inspirationDie} 激勵骰。你的激勵剩 ${remainingResource.remaining}／${remainingResource.maximum} 次。`
-        : option.featureId === "fighter-action-surge" ? `動作如潮剩餘 ${remainingResource.remaining}/${remainingResource.maximum}。現在可多執行 1 個動作，例如攻擊動作，但不能是魔法動作。`
+        : option.featureId === "fighter-action-surge" ? `動作如潮剩餘 ${remainingResource.remaining}/${remainingResource.maximum}。現在可多執行 1 個動作，例如攻擊動作${attacks > 1 ? `（可攻擊 ${attacks} 次）` : ""}，但不能是魔法動作。`
         : `已使用${title}；${remainingResource.label}剩餘 ${remainingResource.remaining}/${remainingResource.maximum}。`,
       { tone: "success", variant }
     );

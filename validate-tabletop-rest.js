@@ -424,8 +424,8 @@ async function verifyChampion(browser, url) {
     assert.equal(await hp(), "20", "載入角色不會自動結算回合開始");
     assert.equal(await rally.count(), 1, "屹立不倒分兩筆提示，按鈕只放在英勇重振");
     const survivor = await page.locator("#tabletop-overview-rule-summary").innerText();
-    assert.match(survivor, /屹立不倒：死亡豁免有優勢/u);
-    assert.match(survivor, /屹立不倒：你的回合開始時.*恢復 7 點生命值/u);
+    assert.match(survivor, /抗拒死亡：死亡豁免有優勢/u);
+    assert.match(survivor, /英勇重振：你的回合開始時.*恢復 7 點生命值/u);
     await rally.click();
     assert.match(await page.getByRole("alertdialog").innerText(), /HP 20 → 27/u);
     await page.keyboard.press("Escape");
