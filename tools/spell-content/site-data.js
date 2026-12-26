@@ -10,6 +10,7 @@ const vm = require("vm");
 const { ROOT, loadEquipmentData } = require("../content/site-sources");
 const { ContentError } = require("../content/errors");
 const { writeIfChanged, contentVersion, stampScriptVersion } = require("../content/output");
+const { hasPricedMaterial } = require("./load");
 const { renderSrdText } = require("./srd-text");
 
 const OUTPUT_NAME = "spell-content.generated.js";
@@ -109,6 +110,7 @@ function spellRules(spell) {
     ...(spell.ritual ? { ritual: true } : {}),
     range: spell.range,
     components: spell.components,
+    ...(hasPricedMaterial(spell) ? { pricedMaterial: true } : {}),
     duration: spell.duration,
     ...(spell.concentration ? { concentration: true } : {}),
     ...(spell.upcast ? { upcast: true } : {}),

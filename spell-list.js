@@ -438,6 +438,12 @@ globalThis.SpellCatalog = (() => {
     return typeof spellId === "string" && Object.hasOwn(spellRules, spellId) ? [...(spellRules[spellId].save || [])] : [];
   }
 
+  // 材料標有價格或會消耗。自創法術的材料是作者自填的文字，由玩家判斷。
+  function hasPricedMaterial(spellOrId) {
+    const spellId = spellIdOf(spellOrId);
+    return typeof spellId === "string" && Object.hasOwn(spellRules, spellId) && spellRules[spellId].pricedMaterial === true;
+  }
+
   // 施法前判斷能不能改動射程、持續時間、豁免等項目用的規則數字。
   // 自創法術由作者自填的文字無法換算，對應項目是 undefined，由玩家判斷。
   function getCastTraits(spellOrId) {
@@ -702,6 +708,7 @@ globalThis.SpellCatalog = (() => {
     getSaveAbilities,
     usesCastingNumbers,
     getCastTraits,
+    hasPricedMaterial,
     getSpellIds,
     getSpells,
     getClassIds,

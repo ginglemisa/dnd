@@ -46,12 +46,13 @@
     return value.source === "spell" ? !own(value, "ability") : value.source === "ability" && isAbility(value.ability);
   }
 
-  function isCheck(check) {
+  // beast 是變形後的野獸攻擊，數值由呼叫端提供，自訂內容不能指定。
+  function isCheck(check, beast = false) {
     const { kind } = check || {};
     if (kind === "direct") return hasFields(check, ["kind"]);
     if (kind === "attack") {
       return hasFields(check, ["kind", "attack", "mode", "ability", "hand", "bonus"])
-        && member("weapon", "unarmed", "spell")(check.attack)
+        && (member("weapon", "unarmed", "spell")(check.attack) || (beast && check.attack === "beast"))
         && optional(check, "mode", member("melee", "ranged"))
         && optional(check, "hand", member("main", "off"))
         && optional(check, "ability", value => isAbility(value) || member("spellcasting", "current")(value))
@@ -106,7 +107,7 @@
     if (!own(kindLabels, effect.kind) || (effect.kind === "value" && !isInteger(spellLevel, 0, 9))) return false;
     const formula = own(effect, "formula");
     const fixed = own(effect, "fixed");
-    const weapon = check?.kind === "attack" && member("weapon", "unarmed")(check.attack);
+    const weapon = check?.kind === "attack" && member("weapon", "unarmed", "beast")(check.attack);
     return (formula !== fixed || (!formula && !fixed && weapon && effect.kind === "damage" && !own(effect, "add")))
       && optional(effect, "formula", isDiceFormula)
       && optional(effect, "fixed", value => isInteger(value, 0, 999))
@@ -199,7 +200,7 @@
     return normalize(steps, undefined, false, true);
   }
 
-  function normalize(steps, spellLevel, builtInSpell = false, classAction = false) {
+  function normalize(steps, spellLevel, builtInSpell = false, classAction = false, beast = false) {
     // 內建法術已把重複的射線展開成逐擊判定，自創內容仍依原始步驟上限檢查。
     if (!Array.isArray(steps) || steps.length > (builtInSpell ? MAX_REPEATS : MAX_STEPS)) return null;
     const fields = ["label", "detail", "check", "effect", "when", "onSuccess", "scaling"];
@@ -208,7 +209,7 @@
       if (!hasFields(step, fields)
         || !optional(step, "label", value => isText(value, 160))
         || !optional(step, "detail", value => isText(value, 600))
-        || !optional(step, "check", isCheck)
+        || !optional(step, "check", check => isCheck(check, beast))
         || !optional(step, "effect", value => isEffect(value, step.check, spellLevel, classAction))
         || (!step.effect && (!step.check || step.check.kind === "direct"))
         || !optional(step, "onSuccess", member("half", "none"))
@@ -303,7 +304,7 @@
         ? globalScope.getSpellCastingBreakdown?.(check.ability, { sources: globalScope.TabletopMode?.getEffectSources?.() })
         : null;
       const bonus = numberFrom(check.bonus ?? (check.attack === "spell" ? alternative?.attack.total ?? numbers.attackBonus : attack?.attackBonus));
-      const type = { weapon: "武器", unarmed: "徒手", spell: "法術" }[check.attack];
+      const type = { weapon: "武器", unarmed: "徒手", spell: "法術" }[check.attack] || "";
       const distance = hideAttackMode ? "" : ({ melee: "近戰", ranged: "遠程" }[check.mode || attack?.mode] || "");
       const attackLabel = distance + type + "攻擊";
       const reminders = !hideAttackMode && (check.mode || attack?.mode) === "melee"
@@ -610,7 +611,7 @@
       note.textContent = options.summary;
       content.append(note);
     }
-    const followup = options.createFollowup?.(options.rolledEntries || [], { staged: true, resolved: Boolean(options.rolledEntries) });
+    const followup = options.createFollowup?.(options.rolledEntries || [], { staged: true, resolved: Boolean(options.rolledEntries), ...options.attackResult });
     if (followup) content.append(followup);
     return globalScope.AppDialog.showContent({ title: options.title || "結算結果", content, confirmLabel: "完成", trigger: options.trigger });
   }
@@ -805,17 +806,35 @@
     return { label, select, note };
   }
 
+  // 有些攻擊在目標或自己受創時改用另一組傷害。條件由玩家判斷，預設用一般傷害。
+  function damageVariantControl(attack, variants) {
+    const label = document.createElement("label");
+    label.className = "tabletop-resolution-target";
+    const select = document.createElement("select");
+    select.dataset.stateTransient = "true";
+    const text = damage => damage.map(part => [part.expression ?? part.fixed, globalScope.getDamageTypeLabel(part.damageType)].filter(Boolean).join(" ")).join("＋");
+    const choices = [{ name: "一般傷害", damage: attack.damage }, ...variants];
+    choices.forEach((choice, index) => select.add(new Option(choice.name + "：" + text(choice.damage), String(index))));
+    label.append("這一擊的傷害", select);
+    const element = document.createElement("div");
+    const note = document.createElement("p");
+    note.textContent = "受創：HP 不超過上限的一半。";
+    element.append(label, note);
+    return { element, read: () => choices[Number(select.value)].damage };
+  }
+
   // 運動健將和鑽研攻擊也適用於法術攻擊，只有武器與徒手能擴大重擊範圍。
   function fighterAttack(kind, attack, readAttack) {
     const fighter = globalScope.getFighterAttackFeatures?.();
     if (!fighter?.athlete && !fighter?.studied && !fighter?.critical) return null;
     const actor = globalScope.WorkspaceCharacters?.getActive?.()?.id;
     const snapshot = JSON.stringify(attack);
+    const expanded = member("weapon", "unarmed")(kind);
     const reminder = feature => feature && feature.name + "：" +
       globalScope.ActionPanel.getClassOverviewDescription("fighter", feature.id, kind === "spell" ? "spells" : "weapons");
     return {
-      minimum: kind === "spell" ? 20 : fighter.minimum,
-      source: kind !== "spell" && fighter.critical?.name,
+      minimum: expanded ? fighter.minimum : 20,
+      source: expanded && fighter.critical?.name,
       onCritical: reminder(fighter.athlete), onMiss: reminder(fighter.studied),
       isCurrent() {
         const now = globalScope.getFighterAttackFeatures();
@@ -871,7 +890,7 @@
     };
   }
 
-  // attackFeature 是發起這次攻擊的能力（魯莽攻擊），固定先確認命中與重擊，再處理它的額外傷害。
+  // attackFeature 是發起這次攻擊的能力（魯莽攻擊、荒野形態的野獸攻擊），固定先確認命中與重擊，再處理它的額外傷害。
   function turnDamageFor({ step, attack, readAttack, fighter, spellWeapon, linkedDamage, attackFeature, offTurn }) {
     if (step.check?.kind !== "attack") return null;
     const weapon = step.check.attack === "weapon";
@@ -880,10 +899,11 @@
     const optional = [...(globalScope.TabletopSpells?.getMarkBenefits?.() || []), weapon && getColossusSlayer(),
       ...(weapon && (step.effect || linkedDamage) && globalScope.TabletopWarlock?.getPactWeaponBenefits(spellWeapon || attack) || []),
       weapon && (step.effect || linkedDamage) && getSneakAttack(spellWeapon || attack, spellWeapon ? () => spellWeapon : readAttack)].filter(Boolean);
-    // 神聖打擊限自己的回合，用反應攻擊時不列。真擊術也是用武器進行的攻擊檢定。
-    const divineStrike = weapon && !offTurn && (step.effect || linkedDamage) && globalScope.ActionPanel?.getDivineStrike?.();
+    // 神聖打擊與原初打擊限自己的回合，用反應攻擊時不列。真擊術也是用武器進行的攻擊檢定。
+    const turnStrikes = weapon && !offTurn && (step.effect || linkedDamage)
+      ? [globalScope.ActionPanel?.getDivineStrike?.(), globalScope.TabletopDruid?.getPrimalStrike()].filter(Boolean) : [];
     if (!step.effect) {
-      if (divineStrike) optional.unshift(divineStrike);
+      optional.unshift(...turnStrikes);
       // 真擊術已在施法時指定武器和傷害類型，聖光打擊也已列入後續傷害。
       const strike = spellWeapon && strikeChoices(spellWeapon, () => spellWeapon, { typeChosen: true });
       return fighter || strike || luck || peerless || (linkedDamage && optional.length)
@@ -891,16 +911,16 @@
     }
     if (attackFeature) optional.push(...attackFeature.benefits);
     const title = attackFeature?.title;
+    const variants = attack?.variants;
     if (step.effect.kind !== "damage") {
       return step.effect.kind === "manual" && (optional.length || luck || peerless || title) ? { benefits: optional, luck, peerless, title } : null;
     }
     const strike = strikeChoices(attack, readAttack, { effect: step.effect, unarmed: step.check.attack === "unarmed" });
     const benefits = globalScope.TabletopMode?.getStateBenefits?.("turnDamage").filter(item =>
       item.available && item.rule.attacks.includes(step.check.attack)) || [];
-    if (divineStrike) benefits.push(divineStrike);
-    benefits.push(...optional);
+    benefits.push(...turnStrikes, ...optional);
     if (!strike && !benefits.length && !fighter && !luck && !peerless && !title) return null;
-    return { strike, benefits, fighter, luck, peerless, title, baseType: attackDamageType(attack, step.effect) };
+    return { strike, benefits, fighter, luck, peerless, title, attack, variants, baseType: attackDamageType(attack, step.effect) };
   }
 
   const criticalExpression = value => value.replace(/(\d+)\s*d/gi, (_, n) => (Number(n) * 2) + "d");
@@ -974,6 +994,8 @@
     const content = document.createElement("div");
     const control = strike?.types?.length ? strikeTypeControl(strike) : null;
     if (control) content.append(control.label, control.note);
+    const variant = pending.variants?.length ? damageVariantControl(pending.attack, pending.variants) : null;
+    if (variant) content.append(variant.element);
     const label = document.createElement("label");
     const critical = document.createElement("input");
     critical.type = "checkbox";
@@ -1010,7 +1032,7 @@
         toggle.type = "checkbox";
         toggle.dataset.stateTransient = "true";
         // 手穩就準也能擲兩顆取高，只有選用精準追獵才表示攻擊了標記目標。
-        toggle.checked = Boolean(entry.rule.fixedType && pending.markedTarget);
+        toggle.checked = Boolean(entry.targetMark && pending.markedTarget);
         const extra = document.createElement("label");
         const text = document.createElement("span");
         const update = () => {
@@ -1071,10 +1093,14 @@
     // 原骰 1 必定失手，加骰也無法改變。手擲只知道總值，由玩家判斷。
     const offerPeerless = peerless && result && original !== 20 && original !== 1;
     if (offerPeerless) actions.splice(1, 0, { value: "peerless", label: `未命中，用${peerless.name}` });
+    // 標題是攻擊名稱，說明要寫出是哪一項能力。
+    const summaryOf = entry => check && entry.summary && !entry.summary.includes(entry.name) ? entry.name + "：" + entry.summary : entry.summary;
     let type = await globalScope.AppDialog.showContent({
-      title: pending.title || benefit?.name || strike?.sacred || (check && (fighter || luck || peerless || strike?.onHit || benefits.length) ? check.attackLabel : "徒手打擊"), trigger, content, cancelLabel: "取消",
+      // 確認命中時標題是這次攻擊，單擲額外傷害時才是能力名稱。攻擊骰已經擲出，關閉視窗只略過傷害。
+      title: check ? pending.title || pending.attackTitle || check.attackLabel : benefit?.name || strike?.sacred || "徒手打擊",
+      trigger, content, cancelLabel: check ? "先不擲傷害" : "取消",
       // 第一行只放總值，其他說明各自一行。
-      message: [[check?.label, result?.equation].filter(Boolean).join(" "), check?.detail, ...benefits.map(entry => entry.summary),
+      message: [[check?.label, result?.equation].filter(Boolean).join(" "), check?.detail, ...benefits.map(entry => summaryOf(entry)),
         offerLuck && "若使用逢凶化吉改為重擊，請一併選擇這一擊的效果。",
         offerPeerless && `未命中時可加 1d${peerless.sides}，變成命中才消耗 1 次激勵。${additional.size ? "請先勾好命中時的效果。" : ""}`,
         ...(strike?.onHit || []).map(item => item.label + "：命中時自動加擲 " + item.formula + " " + globalScope.getDamageTypeLabel(item.damageType) + "傷害。"),
@@ -1119,7 +1145,7 @@
       rows.push({ label: entry.name + "｜" + typeLabel, kind: "damage", target: "display", ...(entry.detail && { detail: entry.detail }),
         benefit: entry, damageType, ...damage, ...(afterHit && { afterHit }) });
     }
-    return { outcome: type === "miss" ? "miss" : "hit", critical: critical.checked, strikeType, rows, replacement };
+    return { outcome: type === "miss" ? "miss" : "hit", critical: critical.checked, strikeType, rows, replacement, damage: variant?.read() };
   }
 
   function currentUnarmedChoices(hand) {
@@ -1239,7 +1265,8 @@
     const results = [];
     const lines = [];
     const rolledEntries = [];
-    options = { ...options, rolledEntries };
+    const attackResult = {};
+    options = { ...options, rolledEntries, attackResult };
     const finish = () => showSummary(lines, options, castNotes(options, rolledEntries.map(({ row }) => row)));
     for (const [index, item] of plans.entries()) {
       const { check, step } = item;
@@ -1250,6 +1277,8 @@
       // 手擲尚未確認攻擊總值時可以取消。確認後即使未命中也要扣彈藥。
       const manualAttack = check.kind === "attack" && checkRow?.expression && !globalScope.DiceRoller?.isEnabled?.();
       const pending = turnDamageFor(item);
+      // 法術的標題是「某某施法結果」，這時還沒有結果，只寫法術名稱。
+      if (pending) pending.attackTitle = options.sourceLabel || options.title;
       // 已在能力視窗選好顆數時不再詢問，手穩就準仍算在這次攻擊用掉。
       const rollChosen = check.kind === "attack" && Boolean(options.attackRoll);
       const aim = manualAttack || rollChosen ? globalScope.TabletopMode?.getSteadyAim?.() : null;
@@ -1260,7 +1289,7 @@
         : checkRow?.advantage && !manualAttack && checkRow.expression ? { count: 2, keepHighest: true } : null;
       if (choose && (!selection || (pending && !damageIsCurrent(pending)) || options.canApply?.() === false)) break;
       if (pending && selection?.markedTarget) pending.markedTarget = true;
-      const spendAmmo = () => globalScope.TabletopActions?.spendAttackAmmo?.(step.check) !== false;
+      const spendAmmo = () => options.spendAttack ? options.spendAttack() !== false : globalScope.TabletopActions?.spendAttackAmmo?.(step.check) !== false;
       const noAmmo = () => {
         if (lines.length) void finish();
         return { ok: false, reason: "ammunition", results };
@@ -1340,6 +1369,7 @@
         }
       }
       if (outcome) outcomes.set(index, outcome);
+      if (hit) Object.assign(attackResult, { outcome, critical: outcome === "hit" && hit.critical });
       // 強力戲法：攻擊未命中仍造成一半傷害，不套用只在命中時追加的效果。
       const missedHalf = outcome === "miss" && item.halfOnAvoid && step.check?.attack === "spell";
       const evasion = check.kind === "self-save" && step.check.ability === "dex" && step.onSuccess === "half"
@@ -1354,7 +1384,7 @@
         if (outcome === "miss" && item.fighter?.onMiss) lines.push(item.fighter.onMiss);
         continue;
       }
-      const rows = effectRows(item, target, usedOnce, avoided || outcome, hit?.strikeType);
+      const rows = effectRows(hit?.damage ? { ...item, attack: { ...item.attack, damage: hit.damage } } : item, target, usedOnce, avoided || outcome, hit?.strikeType);
       if (avoided === "success") rows.forEach(row => { row.onSuccess = "half"; });
       if (evasion && outcome === "failure") rows.forEach(row => { row.evasion = true; });
       if (hit?.critical) {
@@ -1417,7 +1447,7 @@
 
   const running = new Set();
   async function run(steps, options = {}) {
-    const normalized = options.directEffect ? normalizeClassAction(steps) : normalize(steps, options.spellCast?.spellLevel, options.builtInSpell === true);
+    const normalized = options.directEffect ? normalizeClassAction(steps) : normalize(steps, options.spellCast?.spellLevel, options.builtInSpell === true, false, Boolean(options.attack));
     if (!normalized?.length) return { ok: false, reason: "invalid-steps", results: [] };
     const expanded = options.spellCast ? resolveSpellSteps(normalized, options.spellCast) : normalized;
     const resolved = options.halfOnAvoid ? expanded?.map(step => step.check?.kind === "target-save" && step.effect?.kind === "damage"

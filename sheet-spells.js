@@ -406,7 +406,7 @@ function getSpellFreeUseControls(entry) {
   if (isDruidLandSpellEntry(entry)) {
     const canonical = document.getElementById("druid-natural-recovery-used");
     if (canonical && !canonical.disabled) controls.push({ canonical,
-      label: `自然恢復：${SpellCatalog.getSpell(entry.spellId)?.nameZh || "大地結社法術"}的免費施法次數已使用`, title: "自然恢復；長休恢復" });
+      label: `自然恢復：${SpellCatalog.getSpell(entry.spellId)?.nameZh || "大地結社法術"}的免費施法次數已使用`, title: "自然恢復；長休恢復", text: "免費（共用）" });
   }
   return controls;
 }

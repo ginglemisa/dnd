@@ -11681,6 +11681,7 @@ function listChecks(section) {
   const { verifyBarbarianActions } = require("./tools/regression-barbarian");
   const { verifyBardActions } = require("./tools/regression-bard");
   const { verifyClericActions } = require("./tools/regression-cleric");
+  const { verifyDruidActions } = require("./tools/regression-druid");
   const { verifySelfSpells } = require("./tools/regression-self-spells");
   const { verifySorcererActions } = require("./tools/regression-sorcerer");
   const { verifyWarlockActions } = require("./tools/regression-warlock");
@@ -11690,7 +11691,7 @@ function listChecks(section) {
   const cleric = [verifyClericChannelDivinity, verifyClericStrikesAndIntervention, verifyClericActions, verifySelfSpells];
   const classActions = [
     verifyBardTabletop, verifyOperationArea, ...cleric, verifyLayOnHands, verifyPaladinAuras, verifyPaladinStates,
-    verifyFighterResources, verifyRangerActions, verifyRogueActions, verifyBarbarianActions, verifyBardActions,
+    verifyFighterResources, verifyRangerActions, verifyRogueActions, verifyBarbarianActions, verifyBardActions, verifyDruidActions,
     verifySorcererActions, verifyWarlockActions, verifyWizardActions, verifySrdSubclassTabletop, verifyFavoriteActions
   ];
   const sections = {
@@ -11705,6 +11706,7 @@ function listChecks(section) {
     "--warlock-only": [verifyWarlockActions],
     "--wizard-only": [verifyWizardActions],
     "--cleric-only": cleric,
+    "--druid-only": [verifyDruidActions],
     "--resolution-only": [verifySharedActionResolution, onSheetPage(verifyManualWeaponVisibility), verifyEquipmentLoadout],
     "--operation-area-only": [verifyBardTabletop, verifyOperationArea, verifyFavoriteActions, verifyUserFeatDice, verifyUserClassOptionsTabletop],
     "--class-actions-only": [

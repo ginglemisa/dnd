@@ -42,8 +42,9 @@ const createTabletopCasting = (globalScope, {
       effectiveLevel: fixedCastLevel,
       resourceId: String(freeControl.id),
       resourceLabel: String(freeControl.label || "免費施法次數"),
-      // 自然恢復的次數由所有結社法術共用，施法視窗另有說明，不算進這個法術的次數。
-      ...(freeControl.id === "druid-natural-recovery-used" ? {} : { costText: `1 次免費施法（${freeLeft} → ${freeLeft - 1}），不消耗法術位` })
+      // 自然恢復由所有結社法術共用，不算進這個法術自己的免費次數。
+      costText: freeControl.id === "druid-natural-recovery-used" ? "1 次自然恢復免費施法（1 → 0），不消耗法術位。所有結社法術共用這 1 次，長休後恢復"
+        : `1 次免費施法（${freeLeft} → ${freeLeft - 1}），不消耗法術位`
     }));
 
     // 能力的不耗法術位施法（freeCast，例如神聖干預）：扣該能力的跑團資源（resourceId 為「builtin:資源 key」），以法術原本的環階施放。

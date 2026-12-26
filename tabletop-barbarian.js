@@ -196,9 +196,10 @@
   }
 
   // 報復與藉機攻擊都是用反應進行一次近戰攻擊。優勢可能來自各種能力，只問這次擲幾顆。
-  async function requestMelee(title, trigger) {
+  // 變形時的藉機攻擊也列出野獸的近戰攻擊，由那邊的結算處理充能與命中效果。
+  async function requestMelee(title, trigger, { opportunity = false } = {}) {
     const sameActor = mode().captureCombatCheck();
-    const choices = globalScope.TabletopActions.getAttackChoices({ melee: true });
+    const choices = [...(opportunity && globalScope.TabletopDruid?.getOpportunityAttacks() || []), ...globalScope.TabletopActions.getAttackChoices({ melee: true })];
     if (!choices.length) return warn("目前沒有可用的近戰攻擊。請確認屬性值與手上的武器。");
     const field = createAttackField(choices);
     const roll = await globalScope.AppDialog.showContent({
@@ -208,9 +209,10 @@
     });
     if (!roll) return;
     if (!sameActor() || mode().isCharacterIncapacitated()) return warn("角色狀態已變更，請重新選擇攻擊。");
-    const { steps, label, hideMode } = field.read();
-    return globalScope.TabletopResolution.run(steps, { title: `${title}・${label}`, trigger, key: "melee:" + title,
-      hideAttackMode: hideMode, attackRoll: roll, offTurn: true, canApply: sameActor });
+    const { steps, label, hideMode, resolve } = field.read();
+    const options = { title: `${title}・${label}`, trigger, key: "melee:" + title,
+      hideAttackMode: hideMode, attackRoll: roll, offTurn: true, canApply: sameActor };
+    return resolve ? resolve(options) : globalScope.TabletopResolution.run(steps, options);
   }
 
   function getAttackAction(option) {
@@ -221,7 +223,7 @@
     const disabled = mode().isCharacterIncapacitated();
     return {
       primary: { label: reckless ? "使用能力" : "攻擊結算", ariaLabel: `${title}，${reckless ? "使用能力" : "攻擊結算"}`, disabled,
-        run: trigger => reckless ? requestReckless(trigger) : requestMelee(title, trigger) },
+        run: trigger => reckless ? requestReckless(trigger) : requestMelee(title, trigger, { opportunity }) },
       status: disabled ? "失能時無法使用" : reckless ? "自己的回合，第一次攻擊檢定時宣告" : "使用反應"
     };
   }

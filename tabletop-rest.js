@@ -307,8 +307,10 @@ const createTabletopRest = (globalScope, session, {
           session.combatState.druid.formKey = "";
           delete session.combatState.druid.itemCrForm;
           session.combatState.druid.companion = false;
+          session.combatState.druid.beastUsed = [];
         }
         delete session.combatState.transformations.active;
+        delete session.combatState.transformations.used;
         // 物品到期或援助術結束後，最大 HP 可能已經改變。
         setCurrentHp(readMaximumHp());
         // 生命骰全部回滿（C4 A1）：兼職時清掉每個職業的用量，#lifedicen 是剩餘合計的鏡像。

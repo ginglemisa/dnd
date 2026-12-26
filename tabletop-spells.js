@@ -273,7 +273,7 @@
     const controls = createElement("span", "tabletop-spell-card__uses");
     controls.setAttribute("role", "group");
     controls.setAttribute("aria-label", `${entry.spell.nameZh}免費施法次數；勾選表示已使用`);
-    useControls.forEach(({ canonical, label, title }) => {
+    useControls.forEach(({ canonical, label, title, text }) => {
       const mirror = document.createElement("input");
       mirror.type = "checkbox";
       mirror.dataset.spellUseId = canonical.id;
@@ -284,8 +284,9 @@
       mirror.addEventListener("change", () => {
         globalScope.TabletopResources?.setCanonicalCheckbox?.(canonical, mirror.checked);
       });
-      const target = createElement("label", "tabletop-spell-card__use");
+      const target = createElement("label", `tabletop-spell-card__use${text ? " tabletop-spell-card__use--text" : ""}`);
       target.appendChild(mirror);
+      if (text) target.append(text);
       controls.appendChild(target);
     });
     return controls;
@@ -579,7 +580,7 @@
           timings: timingLabels.length ? timingLabels.map(getTimingKey) : ["other"]
         });
         const sourceLabel = hints[0]?.label || entry.source;
-        const cost = grant ? grantCostText(grant) : "";
+        const cost = (globalScope.TabletopDruid?.getShapeNote(entry) || "") + (grant ? grantCostText(grant) : "");
         const detail = cost + hints.map(hint => hint.label === sourceLabel ? hint.detail : hint.label + "：" + hint.detail)
           .concat(getCantripNotes(entry).map(({ name, detail: note }) => name + "：" + note)).join("");
         button.setAttribute("aria-label", [entry.spell.nameZh, entry.spell.nameEn, ...timingLabels, sourceLabel, detail].filter(Boolean).join(" "));
@@ -707,11 +708,11 @@
     const content = createElement("div", "tabletop-spell-detail");
     const blocker = globalScope.TabletopMode?.getCastingBlocker?.(entry);
     if (blocker?.blocked) content.appendChild(createElement("p", "druid-resource-note", blocker.note));
-    else if (globalScope.TabletopMode?.getDruidForm?.()) {
+    else if (globalScope.TabletopMode?.getDruidForm?.() && !globalScope.TabletopMode.getDruidContext().rules.beastSpells) {
+      // 獸形施法不能施放的法術已在上面寫出原因，其他法術不必再提醒材料限制。
       const mode = globalScope.TabletopMode;
       const { rules } = mode.getDruidContext();
-      const note = rules.beastSpells ? "獸形施法：野獸形態可以施法，但材料成分標有價格或會消耗材料的法術不行。"
-        : rules.shapeSpells && !mode.canCastInDruidForm(rules) ? "荒野形態期間可施放「" + rules.shapeSpells.label + "」給予的法術。"
+      const note = rules.shapeSpells && !mode.canCastInDruidForm(rules) ? "荒野形態期間可施放「" + rules.shapeSpells.label + "」給予的法術。"
           : "變形期間仍可施法。";
       content.appendChild(createElement("p", "druid-resource-note", note));
     }
@@ -726,6 +727,7 @@
       const castNumbers = getEntryCastNumbers(entry);
       if (castNumbers?.text) content.appendChild(createElement("p", "tabletop-spell-detail__source tabletop-spell-detail__ability", `施法屬性：${castNumbers.text}`));
     }
+    for (const { name, detail } of getCantripNotes(entry)) content.appendChild(createElement("p", "tabletop-spell-detail__source", `${name}：${detail}`));
     const grant = resourceSpellGrant(entry) || (activeCast?.sourceKey && globalScope.getClassResourceSpellGrant?.(activeCast)?.resourceGrant);
     const grantText = grant && grantCostText(grant) + (grant.castNote || "");
     if (grantText) content.appendChild(createElement("p", "tabletop-spell-detail__source", grantText));
@@ -743,7 +745,7 @@
   }
 
   // 魔能長槍與斥力魔爆只影響契術師來源的指定戲法。
-  const getCantripNotes = entry => globalScope.TabletopWarlock?.getCantripNotes(entry) || [];
+  const getCantripNotes = entry => [...(globalScope.TabletopWarlock?.getCantripNotes(entry) || []), ...(globalScope.TabletopDruid?.getCantripNotes(entry) || [])];
 
   function getClassSpellNotes(spellId) {
     const mark = spellId === "hunters-mark";
@@ -865,7 +867,7 @@
     const [damage] = getResolvedSpellOutcomes({ spell, spellId, spellClass: cast?.spellClass }, { ...cast, triggerIndex }, cast?.numbers || {});
     if (!damage?.expression) return null;
     return {
-      name: spell.nameZh, condition, rule: { formula: damage.expression, fixedType: damage.damageType },
+      name: spell.nameZh, condition, targetMark: true, rule: { formula: damage.expression, fixedType: damage.damageType },
       triggerLabel: meta.outcomes[triggerIndex].triggerLabel, damageTypeLabel: damage.damageTypeLabel,
       superior: spellId === "hunters-mark" && globalScope.hasClassFeature?.("ranger", "ranger-superior-hunters-prey", level),
       isCurrent: () => sameActor() && mode.getConcentrationSpellId() === spellId && mode.getConcentrationCast() === cast
@@ -1908,9 +1910,7 @@
       let resource = "不消耗資源";
       const classGrantUse = methodId === "free" && globalScope.SpellManagement?.isUserClassGrant(entry);
       if (classGrantUse) resource = globalScope.TabletopMode.formatFreeSpellCastCost(entry);
-      else if (methodId === "free" && method?.resourceId === "druid-natural-recovery-used") {
-        resource = "自然恢復：所有結社法術共用 1 次，長休後恢復。";
-      } else if (methodId === "free") resource = method?.costText || method?.resourceLabel || "免費施法次數";
+      else if (methodId === "free") resource = method?.costText || method?.resourceLabel || "免費施法次數";
       else if (methodId === "slot") resource = slotCostText(slot);
       else if (methodId === "pact-slot") resource = method?.costText || "契約法術位";
       else if (methodId === "ritual") resource = `不消耗法術位（儀式施法，${metadata.ritualExtraTime}）`;
@@ -2085,7 +2085,8 @@
           render();
           return false;
         }
-        const blocker = globalScope.TabletopMode?.getCastingBlocker?.(entry);
+        // 卷軸不需要材料，只看能不能施法，不看這個法術的材料限制。
+        const blocker = globalScope.TabletopMode?.getCastingBlocker?.(scroll ? undefined : entry);
         if (blocker?.blocked) {
           errorMessage = blocker.reason + "施法資源維持原狀。";
           render();

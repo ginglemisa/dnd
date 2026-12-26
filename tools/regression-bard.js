@@ -132,7 +132,7 @@ async function verifyPeerlessSkill({ page, dialog, button, setup, dice, spent, h
     await dice(die, 2);
     await attack.click();
     assert.equal(await button(offer).count(), 0, `原骰 ${die}`);
-    await button("取消").click();
+    await button("先不擲傷害").click();
     await button("完成").click();
   }
 

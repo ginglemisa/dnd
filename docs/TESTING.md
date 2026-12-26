@@ -81,6 +81,7 @@ node validate-ui.js --only verifySaveFormat,verifyTabLock
 - 契術師與邪魔宗主用 `node validate-action-metadata.js --warlock-only` 核對祕法回流恢復的法術位、魔能斬擊與啜飲生機的命中結算和扣用、打入地獄、黑暗強運、黑暗之賜的臨時 HP、祈喚指定的戲法、脆弱詛咒逐束追加傷害及魔鬼視界，可加 `--webkit`。
 - 法師與塑能師用 `node validate-action-metadata.js --wizard-only` 核對強力戲法的未命中與豁免減半、法術塑形的保護人數、雷霆萬鈞的適用條件、最大傷害、反噬扣血與次數、奧術回想，以及休息視窗的記憶法術與爐火純青提醒，可加 `--webkit`。
 - 牧師用 `node validate-action-metadata.js --cleric-only` 核對引導神力、神佑打擊與神聖干預的選擇、擲骰和資源消耗。同一項也核對虔誠護盾、祝福術、援助術與防死結界對自己施放後的 AC、擲骰、HP 與歸零處理，以及復原、休息、專注中斷、存讀和分享。各職業共用的施法與休息說明也在這裡，包含沒有施法方式時停用按鈕、換專注的警告與結果、受傷時的專注豁免、治療自己後的 HP 和休息訊息，可加 `--webkit`。生命領域的法術治療另跑 `node validate-tabletop-spellcasting.js`。
+- 德魯伊與大地結社用 `node validate-action-metadata.js --druid-only` 核對擲先攻時的常青荒野形態、獸形施法的材料限制、強化元素狂怒的射程、原初打擊的命中結算與重擊、休息提醒，以及自然聖域和自然恢復的說明，可加 `--webkit`。同一項也核對野獸攻擊卡的攻擊結算，包含多段傷害、受創時改用的傷害、說明裡的骰子、充能標記、祝福術、手動輸入、改傷害類型與房規變身，以及變形視窗的選擇和變形後的藉機攻擊。荒野形態、已知形態與大地之援另跑 `node validate-tabletop-druid.js`。
 - 聖騎士與奉獻之誓用 `node validate-action-metadata.js --paladin-only` 核對聖療、靈氣、引導神力、祝聖武器的裝備與存檔、聖光打擊和聖潔光輪。加 `--webkit` 複驗互動。至聖斬、護佑斬技與召來坐騎另跑 `node validate-tabletop-spellcasting.js`。
 - 遊俠與獵人用 `node validate-action-metadata.js --ranger-only` 核對不知疲倦、自然帷幕和卓越狩獵防禦，可加 `--webkit`。獵人印記與斬殺者的命中結算、追蹤檢定和藤縛閃的後續傷害見 `node validate-tabletop-spellcasting.js`。兼職語言、越野與盲視見 `node validate-ui.js --class-picks-only`，休息改選與力竭見 `node validate-tabletop-rest.js`。
 - 戰士用 `node validate-action-metadata.js --fighter-only` 驗證回氣、戰術思維、動作如潮和不屈。戰術大師與勇士重擊走同腳本的 `--resolution-only`。回合開始、死亡豁免與兼職重擲用 `node validate-tabletop-rest.js --champion-only`。三者都可加 `--webkit`。

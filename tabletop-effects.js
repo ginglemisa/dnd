@@ -249,6 +249,8 @@ const createTabletopEffects = (globalScope, session, {
             }
             let context;
             return String(state.summary || "").replace(/\{([a-z][a-z0-9]*)\}/gi, (match, key) => {
+              if (key === "resistances") return globalScope.getClassResistances(classId, level)
+                .map(type => globalScope.getDamageTypeLabel(type) + "傷害").join("、") || "所選地貌的傷害";
               context ??= globalScope.ActionPanel?.getClassValueContext?.(classId) ?? { level };
               return globalScope.getClassValueText?.(classId, key, context) ?? match;
             });

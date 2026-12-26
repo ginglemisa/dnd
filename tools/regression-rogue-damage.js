@@ -55,7 +55,7 @@ async function verifyRogueDamage(browser, url) {
     assert.match(await dialog.innerText(), /中毒 1 分鐘.*重做豁免/u);
     assert.deepEqual(await recent(2), ["4d6", "2d4+4"], "重擊只加倍扣除消耗後的偷襲骰");
     await decide("完成");
-    for (const outcome of ["未命中", "取消"]) {
+    for (const outcome of ["未命中", "先不擲傷害"]) {
       await attack.click();
       assert.equal(await sneak.isChecked(), false, "每擊分別選擇");
       await sneak.check();

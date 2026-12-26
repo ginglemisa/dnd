@@ -801,7 +801,7 @@ async function main() {
       check(context().optionGroups.every(group => group.mastery) && !rest("longRest", { options: { "high-elf-cantrip": "mage-hand" } }).ok, "high elf option restricted to lineage");
       prepare("druid"); field("druid-land", "arid");
       check(context().optionGroups.some(group => group.key === "druid-land" && group.when === "longRest"
-        && group.hint === "可改選地貌，調整結社準備的法術。" && group.choices.length >= 4), "terrain reminder accompanies the long rest selector");
+        && group.hint === "可以換一種地貌，結社法術會跟著改變。" && group.choices.length >= 4), "terrain reminder accompanies the long rest selector");
       check(!rest("shortRest", { options: { "druid-land": "polar" } }).ok, "land change requires long rest");
       check(rest("longRest", { options: { "druid-land": "polar" } }).ok
         && document.getElementById("druid-land").value === "polar", "land changes on long rest");
@@ -974,9 +974,10 @@ async function main() {
       const stateBefore = state();
       check(stateBefore.druid.formKey === "wolf" && stateBefore.concentrationSpellId === "entangle", "druid rest starts in active form with concentration");
       check(rest("shortRest").ok && state().concentrationSpellId === "entangle", "short rest retains concentration");
+      check(state().druid.beastUsed[0] === "octopus:ink", "short rest retains daily beast tracking");
       check(rest("longRest").ok, "druid long rest");
       check(!state().druid.formKey && !state().druid.companion, "long rest ends form and companion");
-      check(state().druid.knownForms[0] === "wolf" && state().druid.beastUsed[0] === "octopus:ink", "known forms and daily beast tracking retained");
+      check(state().druid.knownForms[0] === "wolf" && !state().druid.beastUsed.length, "long rest retains known forms and restores daily beast abilities");
       check(state().temporaryHp === 0 && state().exhaustionLevel === 2, "temporary HP cleared and exhaustion reduced once");
       check(state().concentrationSpellId === "" && JSON.stringify(state().activeConditions) === JSON.stringify(stateBefore.activeConditions), "long rest ends concentration and retains conditions");
       check(state().customResources[0].current === 1 && !document.getElementById("druid-natural-recovery-used").checked, "custom note not parsed; canonical free use restored");

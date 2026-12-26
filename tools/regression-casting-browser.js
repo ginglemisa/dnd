@@ -99,7 +99,7 @@ async function verifySpellChoiceHints(page) {
   await cards.locator('button[data-spell-id="burning-hands"]').click({ timeout: 5000 });
   await page.getByRole("dialog").getByRole("button", { name: "施法", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: /^施放/ });
-  const reminder = dialog.getByText("自然恢復：所有結社法術共用 1 次，長休後恢復。");
+  const reminder = dialog.getByText("1 次自然恢復免費施法（1 → 0），不消耗法術位。所有結社法術共用這 1 次，長休後恢復");
   await reminder.waitFor({ timeout: 5000 });
   await dialog.locator('input[name="tabletop-cast-method"][value="slot"]').check();
   assert.equal(await reminder.count(), 0);

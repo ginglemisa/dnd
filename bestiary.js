@@ -486,8 +486,8 @@
 
   // ── 跑團用的數值（德魯伊荒野形態）：資料卡文字（name、size_type、ac、hp、speed、ability、savingThrows、senses、traits、attacks）加上
   // cr、abilities、saves、skills（技能名 → 加值）、speeds（中文速度名 → 呎）、senseList（[{ label, feet }]）、
-  // actions（name、text（攻擊只有傷害以外的效果）、hit、attack{ kind, reach, range }、damage[{ type, expression, fixed }]、
-  // conditional[{ name, expression }]、id、mode、recovery、uses、save{ ability, dc }）、conditionalDamage（各動作的 conditional 攤平）、
+  // actions（name、text（攻擊只有傷害以外的效果）、hit、attack{ kind, reach, range }、damage[{ type, typeId, expression, fixed }]、
+  // conditional[{ name, expression, damage, replaces }]（damage 與 replaces 只有依條件改變的命中傷害才有）、id、mode、recovery、uses、save{ ability, dc }）、conditionalDamage（各動作的 conditional 攤平）、
   // traitList（特性 [{ name, text }]）與 key（生物 ID）。2026-11-30 前德魯伊讀的舊格式野獸資料也是這個形狀。 ──
   const plain = html => spaceFeet(String(html)).replace(/<br>/g, "\n").replace(/<[^>]*>/g, "").replace(/&emsp;/g, "　").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&amp;/g, "&");
   const RECOVERY = uses => !uses ? null : uses.recharge === 5 ? "recharge-5" : uses.recharge === 6 ? "recharge-6" : uses.recharge === 4 ? "recharge-4" : uses.perDay ? "daily" : uses.rest ? "long-rest" : null;
@@ -503,13 +503,14 @@
       return marked.split("").map((part, index) => index % 2 ? { dice: part.split("")[0], after: part.split("")[1] || "" } : { text: part })
         .filter(part => part.dice || part.text);
     };
-    const damage = item => ({ type: `${damageLabel(ctx, item.type)}傷害`, expression: item.dice || "", fixed: item.dice ? averageOf(item.dice) : item.fixed });
+    const damage = item => ({ type: `${damageLabel(ctx, item.type)}傷害`, typeId: item.type, expression: item.dice || "", fixed: item.dice ? averageOf(item.dice) : item.fixed });
     // 句子裡的 {dice:骰式 類型} 記號（衝鋒的額外或替代傷害、吞下的持續傷害這類寫成文字的骰子）：攻擊條目的 text／hitText 當成條件傷害，
     // 其他條目的 text 當成傷害按鈕。自創生物的文字是純文字，沒有記號。
     const textDice = list => list.filter(text => typeof text === "string" && !ctx.user)
       .flatMap(text => [...text.matchAll(/\{dice:(\S+) ([a-z]+)\}/g)].map(match => ({ dice: match[1], type: match[2] })));
     const conditional = entry => [
-      ...(entry.hitAlt || []).flatMap(alt => alt.damage.map(item => ({ name: HIT_ALT_LABEL[alt.when] || alt.when, expression: item.dice || String(item.fixed) }))),
+      ...(entry.hitAlt || []).flatMap(alt => alt.damage.map(item => ({ name: HIT_ALT_LABEL[alt.when] || alt.when, expression: item.dice || String(item.fixed),
+        damage: damage(item), ...(alt.mode === "instead" ? { replaces: true } : {}) }))),
       ...(entry.attack ? textDice([entry.text, entry.hitText]).map(item => ({ name: TEXT_DICE_LABEL, expression: item.dice, inText: true })) : [])
     ];
     const damageOf = entry => {

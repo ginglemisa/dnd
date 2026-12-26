@@ -5764,6 +5764,13 @@ button.tabletop-spell-level__toggle {
   cursor: pointer;
 }
 
+/* 帶可見文字的免費次數（結社法術共用的自然恢復）。 */
+.tabletop-spell-card__use--text {
+  gap: 0.2rem;
+  width: auto;
+  white-space: nowrap;
+}
+
 .tabletop-spell-card__uses input {
   flex: 0 0 auto;
   width: 1.5625em;

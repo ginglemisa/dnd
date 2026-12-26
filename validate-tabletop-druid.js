@@ -670,7 +670,7 @@ async function checkHighLevelDruid(page) {
   assert.deepEqual(results.grants, [true, false, false, true, true, true, true], "shape-specific spells and reversible beast damage types");
   assert.deepEqual(results.primalHints.map(hints => hints.length), [1, 1, 1]);
   assert.match(results.primalHints[0][0], /武器命中生物/u);
-  assert.match(results.primalHints[1][0], /野獸形態的攻擊命中生物/u);
+  assert.match(results.primalHints[1][0], /荒野形態的野獸攻擊命中生物/u);
   assert.deepEqual(results.primalHints[2], results.primalHints[0]);
   assert.equal(results.shaped, true);
   assert.deepEqual(results.beastCasting, [false, true], "Beast Spells allows slot casting in beast form");
@@ -1933,7 +1933,7 @@ async function main() {
     assert.equal(await dialog.getByText(/保留目前的/u).count(), 0, "temporary HP choice only appears with existing temporary HP");
     const advanced = dialog.locator(".druid-advanced");
     assert.equal(await advanced.evaluate(details => details.open), false, "equipment rulings start collapsed");
-    assert.match(await advanced.locator("summary").innerText(), /進階：裝備與 AC 裁定（目前全部融入）/u);
+    assert.match(await advanced.locator("summary").innerText(), /進階：裝備與 AC（目前全部融入）/u);
     await dialog.getByRole("button", { name: "取消", exact: true }).click();
     assert.equal(await page.evaluate(() => TabletopMode.getDruidContext().remaining), 3, "cancel does not spend");
     await page.evaluate(() => { TabletopMode.setPanel("actions"); });
@@ -1988,11 +1988,11 @@ async function main() {
     assert.equal(await bite.getByText(primalNote, { exact: true }).count(), 0, "no primal strike note unless the option is chosen");
     await setPrimalStrike(true);
     await bite.getByText(primalNote, { exact: true }).waitFor({ timeout: 3000 });
-    await weaponRules.getByText(/野獸形態的攻擊命中生物/u).waitFor({ timeout: 3000 });
+    await weaponRules.getByText(/荒野形態的野獸攻擊命中生物/u).waitFor({ timeout: 3000 });
     await actionStrip.getByRole("button", { name: "原初打擊 +1d8", exact: true }).waitFor({ timeout: 3000 });
     await setPrimalStrike(false);
     await bite.getByText(primalNote, { exact: true }).waitFor({ state: "detached", timeout: 3000 });
-    await weaponRules.getByText(/野獸形態的攻擊命中生物/u).waitFor({ state: "detached", timeout: 3000 });
+    await weaponRules.getByText(/荒野形態的野獸攻擊命中生物/u).waitFor({ state: "detached", timeout: 3000 });
     await page.evaluate(() => TabletopMode.setPanel("overview"));
     assert.equal(await page.locator("#tabletop-ac").innerText(), "12", "AC has no text mark");
     assert.equal(await page.locator("#tabletop-ac .tabletop-stat--spell-effect").count(), 1, "AC from the form is green");
@@ -2012,7 +2012,7 @@ async function main() {
     await dialog.getByRole("button", { name: "關閉", exact: true }).click();
     await overview.getByRole("button", { name: "更換形態", exact: true }).click();
     assert.equal(await dialog.locator('.druid-form-card[data-beast="wolf"] .druid-tag--current').count(), 1);
-    assert.equal(await dialog.getByRole("button", { name: "變成狼", exact: true }).count(), 1, "the current form is preselected");
+    assert.equal(await dialog.getByRole("button", { name: "先選一種野獸", exact: true }).isDisabled(), true, "changing form also waits for a choice");
     assert.equal(await dialog.getByRole("checkbox", { name: /保留目前的 8 點臨時 HP/u }).isChecked(), true);
     await dialog.locator('.druid-form-card[data-beast="rat"]').click();
     await dialog.getByRole("button", { name: "變成老鼠", exact: true }).click();

@@ -1762,7 +1762,12 @@
     } else {
       if (!getDruidForm()) return null;
       const { rules } = getDruidContext();
-      if (canCastInDruidForm(rules)) return null;
+      if (hasShapeCastingEffect()) return null;
+      if (rules.beastSpells) {
+        if (!needsPricedMaterial(entry) || (entry.spellSource === "subclass" && rules.shapeSpells?.ids.includes(entry.spellId))) return null;
+        const reason = "荒野形態中不能施放：這個法術的材料有標價或會消耗。解除形態後就能施放。";
+        return { blocked: true, id: "druid-wild-shape", reason, note: reason };
+      }
       if (rules.shapeSpells) {
         const source = entry?.spellSource;
         // 手動法表會依清單順序自動填入職業，不能用它推斷實際施法來源。
@@ -1779,12 +1784,21 @@
       reason: name + "期間不能施法。", note: name + "中不能施法；正在維持的專注照常維持。" };
   }
 
+  // 從物品施放與荒野夥伴都不需要材料，不受獸形施法的材料限制。
+  function needsPricedMaterial(entry) {
+    return Boolean(entry?.spellId && !entry.itemSpell && !entry.storedSpell && entry.sourceKey !== WILD_COMPANION_ENTRY.sourceKey
+      && globalScope.SpellCatalog?.hasPricedMaterial?.(entry.spellId));
+  }
+
   function isWildShapeCastingBlocked(entry) {
     return Boolean(getShapeCastingBlocker(entry));
   }
 
+  // 房規能力開放變形期間施法，沒有獸形施法的材料限制。
+  const hasShapeCastingEffect = () => getEffectSources(["druid-wild-shape"]).some(entry => entry.effects?.wildShapeCasting);
+
   function canCastInDruidForm(rules) {
-    return Boolean(rules.beastSpells || getEffectSources(["druid-wild-shape"]).some(entry => entry.effects?.wildShapeCasting));
+    return Boolean(rules.beastSpells || hasShapeCastingEffect());
   }
 
   function getDruidTemporaryHpGain(level) {

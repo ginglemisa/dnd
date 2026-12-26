@@ -10,8 +10,11 @@
   const shapeForm = () => api().getShapeForm();
   const beastForms = () => globalScope.getDruidBeastForms?.() || [];
   const PRIMAL_STRIKE_ID = "druid-elemental-fury-primal-strike";
-  const hasPrimalStrike = () => globalScope.isClassOptionControlAvailable(PRIMAL_STRIKE_ID)
-    && globalScope.isCharacterClassOptionChecked(PRIMAL_STRIKE_ID);
+  const PRIMAL_STRIKE_TYPES = Object.freeze(["cold", "fire", "lightning", "thunder"]);
+  const POTENT_ID = "druid-elemental-fury-potent-spellcasting";
+  const IMPROVED_FURY_ID = "druid-improved-elemental-fury";
+  const hasFury = id => globalScope.isClassOptionControlAvailable(id) && globalScope.isCharacterClassOptionChecked(id);
+  const hasPrimalStrike = () => hasFury(PRIMAL_STRIKE_ID);
   // 資料卡（bestiary-viewer.js，怪物資料只有 SRD 版；自創生物照它自己的資料畫）；沒有資料時一句說明。
   const beastCard = key => globalScope.BestiaryViewer?.createCardElement?.(key) || el("p", "找不到野獸資料。");
   const labels = { shape: "荒野形態", end: "解除荒野形態", companion: "荒野夥伴", "end-companion": "移除荒野夥伴",
@@ -210,10 +213,10 @@
     const used = Boolean(api().getBuiltInResourceSpent(key));
     const spentFirstLevel = c.slots.find(group => group.level === 1)?.controls.some(control => control.checked && !control.disabled);
     const row = resourceSection(key, "druid-wild-resurgence", "野性復甦", "無需動作");
-    const toShape = button("換回", trigger => openOperation("resurge-shape", trigger), c.remaining !== 0 || c.incapacitated || !c.hasSpellSlot);
+    const toShape = button("換荒野形態", trigger => openOperation("resurge-shape", trigger), c.remaining !== 0 || c.incapacitated || !c.hasSpellSlot);
     toShape.setAttribute("aria-label", "法術位 → 荒野形態");
     resourceLine(row, { title: "法術位 → 荒野形態 1 次", limit: c.hasSpellSlot ? "荒野形態用完時・自己的回合限 1 次" : "目前沒有可用法術位", action: toShape });
-    const toSlot = button("換", trigger => openOperation("resurge-slot", trigger), !c.remaining || used || !spentFirstLevel || c.incapacitated);
+    const toSlot = button("換法術位", trigger => openOperation("resurge-slot", trigger), !c.remaining || used || !spentFirstLevel || c.incapacitated);
     toSlot.setAttribute("aria-label", "荒野形態 → 1 環法術位");
     resourceLine(row, { title: "荒野形態 1 次 → 一環法術位", limit: spentFirstLevel || used ? "每次長休 1 次" : "每次長休 1 次・目前一環法術位已滿", used, usedLabel: "野性復甦：荒野形態 → 1 環法術位已使用",
       onUsedChange: checked => api().setBuiltInResourceSpent(key, checked ? 1 : 0, 1), action: toSlot });
@@ -230,9 +233,9 @@
     evergreen.setAttribute("aria-label", "擲先攻：常青荒野形態");
     resourceLine(row, { title: "常青荒野形態", limit: "擲先攻時、荒野形態用完時", action: evergreen });
     const canConvert = magicianChoices(c).some(item => !item.disabled);
-    const magician = button("換", trigger => openOperation("magician", trigger), c.incapacitated || used || !canConvert);
+    const magician = button("換法術位", trigger => openOperation("magician", trigger), c.incapacitated || used || !canConvert);
     magician.setAttribute("aria-label", "荒野形態 → 法術位");
-    const limit = !used && c.remaining && !canConvert ? "目前沒有可補回的偶數環法術位" : "環階為消耗次數的兩倍";
+    const limit = !used && c.remaining && !canConvert ? "目前沒有可補回的偶數環法術位" : "每用 1 次換 2 環，例如 2 次換 1 個 4 環法術位";
     resourceLine(row, { title: "自然術者：荒野形態 → 法術位", limit: limit + "・每次長休 1 次", used, usedLabel: "自然術者：已使用",
       onUsedChange: checked => api().setBuiltInResourceSpent(key, checked ? 1 : 0, 1), action: magician });
     return row;
@@ -452,7 +455,8 @@
     list.setAttribute("aria-label", "已知形態");
     const groupName = `druid-shape-${++fieldSequence}`;
     const cards = known.map(item => createFormCard(item, c, groupName));
-    let selected = cards.some(card => card.key === c.druid.formKey) ? c.druid.formKey : cards[0].key;
+    // 變形會消耗次數且解除不退，所以不預選，選好野獸才能按。
+    let selected = "";
     list.append(...cards.map(card => card.card));
     const tempHpGain = api().getDruidTemporaryHpGain?.(c.level) ?? c.level;
     const effects = el("p", `變形後：臨時 HP ${tempHpGain}・最長 ${c.rules.hours} 小時・${shapeCastingText(c.rules)}`, "druid-shape__effects");
@@ -469,7 +473,7 @@
     const summary = el("summary");
     const advancedBody = el("div", "", "druid-advanced__body");
     advanced.append(summary, advancedBody);
-    advancedBody.append(el("p", "裝備是否能穿戴由 DM 依體型與構造判定。融入／掉落的護甲與武器不套用；其他裝備特殊效果請依實際裁定。"));
+    advancedBody.append(el("p", "野獸能不能穿戴裝備由 DM 決定。融入或掉落的護甲與武器不生效。"));
     const main2Shield = globalScope.isEffectiveEquippedShield?.() && document.getElementById("offHandAsMain")?.checked;
     const equipment = {};
     for (const [key, label, field] of [["armor", "護甲", "armor"], ["main", "主手", "mainHand"], ["off", "副手", "offHand"], ["other", "其他裝備", ""]]) {
@@ -484,23 +488,23 @@
         { value: "merge", label: "融入（不生效）" }, { value: "drop", label: "掉落（不生效）" }, { value: "wear", label: "穿戴／持用（DM 同意）" }
       ], c.druid.equipment[key]);
     }
-    const overrideLabel = el("label", "AC 裁定值（選填；留空自動計算野獸／穿戴護甲與盾牌）", "druid-field");
+    const overrideLabel = el("label", "DM 指定的 AC（選填，留空就自動計算）", "druid-field");
     const override = el("input");
     override.type = "number"; override.min = "0"; override.max = "99"; override.step = "1";
     override.dataset.stateTransient = "true";
     overrideLabel.appendChild(override); advancedBody.appendChild(overrideLabel);
-    const updateSummary = () => { summary.textContent = `進階：裝備與 AC 裁定（${equipmentSummary(equipment, override)}）`; };
+    const updateSummary = () => { summary.textContent = `進階：裝備與 AC（${equipmentSummary(equipment, override)}）`; };
     advancedBody.addEventListener("change", updateSummary);
     advancedBody.addEventListener("input", updateSummary);
     updateSummary();
     content.append(advanced, error);
 
-    const decision = globalScope.AppDialog.showContent({ title, trigger, cancelLabel: "取消", confirmLabel: "變形", dismissOnBackdrop: false, allowNested: true,
+    const decision = globalScope.AppDialog.showContent({ title, trigger, cancelLabel: "取消", confirmLabel: "先選一種野獸", dismissOnBackdrop: false, allowNested: true,
       renderContent(body, controls) {
         body.appendChild(content);
         manageButton.addEventListener("click", () => controls.close("known"));
       },
-      resolveConfirm: () => validateAndCommit("shape", () => ({ key: selected,
+      resolveConfirm: () => Boolean(selected) && validateAndCommit("shape", () => ({ key: selected,
         equipment: Object.fromEntries(Object.entries(equipment).map(([key, input]) => [key, input.value])),
         acOverride: override.value === "" ? null : Number(override.value), keepTemporaryHp: Boolean(keep?.checked) }), c, error)
     });
@@ -510,10 +514,12 @@
       selected = key;
       cards.forEach(card => { card.input.checked = card.key === key; card.card.classList.toggle("is-selected", card.key === key); });
       const label = cards.find(card => card.key === key)?.label || "";
-      if (confirm) confirm.textContent = `變成${label}`;
+      if (!confirm) return;
+      confirm.disabled = false;
+      confirm.textContent = `變成${label}`;
     };
+    if (confirm) confirm.disabled = true;
     cards.forEach(card => card.input.addEventListener("change", () => { if (card.input.checked) select(card.key); }));
-    select(selected);
     const result = await decision;
     if (result?.ok) globalScope.AppDialog.notify(`已變成${nameOf(selected)}。`, { tone: "success" });
     return result;
@@ -722,18 +728,67 @@
     return result.ok;
   }
 
+  // 命中視窗據此列出原初打擊。本回合是否已用過，由玩家在命中時確認。
+  function getPrimalStrike() {
+    if (!hasPrimalStrike()) return null;
+    const sameActor = api().captureCombatCheck();
+    const formula = context().rules.primalStrikeDice;
+    return {
+      name: "原初打擊", rule: { types: PRIMAL_STRIKE_TYPES, formula },
+      summary: `原初打擊：命中生物時可多造成 ${formula} 傷害，自己的回合限 1 次。`,
+      isCurrent: () => sameActor() && hasPrimalStrike() && context().rules.primalStrikeDice === formula
+    };
+  }
+
+  // 單獨擲命中時用的額外傷害。重擊時傷害骰加倍。
   async function primalStrike(trigger) {
     const content = el("div", "", "druid-operation");
     const dice = context().rules.primalStrikeDice;
     content.append(el("p", `自己的回合限 1 次。以武器或荒野形態的野獸攻擊命中生物時，可額外造成 ${dice} 傷害。請確認本回合尚未使用。`));
-    const type = selectField(content, "傷害類型", ["冷凍", "火焰", "閃電", "雷鳴"].map(value => ({ value, label: value })));
+    const type = selectField(content, "傷害類型", PRIMAL_STRIKE_TYPES.map(value => globalScope.getDamageTypeLabel(value)).map(value => ({ value, label: value })));
+    const critical = checkField(content, "重擊（傷害骰加倍）");
     await globalScope.AppDialog.showContent({ title: "原初打擊", content, trigger, confirmLabel: "擲額外傷害", cancelLabel: "取消",
       resolveConfirm() {
         if (!hasPrimalStrike() || context().rules.primalStrikeDice !== dice || !diceEnabled()) return false;
-        globalScope.DiceRoller.rollExpression(dice, { label: `原初打擊：${type.value}` });
+        const expression = critical.checked ? globalScope.TabletopResolution.criticalExpression(dice) : dice;
+        globalScope.DiceRoller.rollExpression(expression, { label: `原初打擊：${type.value}${critical.checked ? "（重擊）" : ""}` });
         return true;
       }
     });
+  }
+
+  // 擲先攻的共用視窗讀這份說明。只在荒野形態用完時提供。
+  function getInitiativeOffer() {
+    const read = () => {
+      const { rules, remaining, incapacitated } = context();
+      return rules.archdruid && remaining === 0 && !incapacitated;
+    };
+    if (!read()) return null;
+    const sameActor = api().captureCombatCheck();
+    const { maximum } = context().rules;
+    return {
+      name: labels.evergreen, useLabel: "恢復並擲先攻", skipLabel: "不恢復，直接擲",
+      message: `荒野形態剩 0／${maximum} 次。可用「${labels.evergreen}」恢復 1 次。`,
+      isCurrent: () => sameActor() && read(),
+      apply() {
+        const result = api().commitDruidOperation("evergreen", {}, context().token);
+        if (result.ok) globalScope.AppDialog.notify(`荒野形態已恢復 1 次，剩 1／${maximum} 次。`, { tone: "success" });
+        return result.ok;
+      }
+    };
+  }
+
+  // 獸形施法不能施放的法術，在法術卡上先標出來，點開再看原因。
+  function getShapeNote(entry) {
+    return form() && context().rules.beastSpells && api().isWildShapeCastingBlocked(entry) ? "變形中不能施放。" : "";
+  }
+
+  // 強化元素狂怒（強力施法）：德魯伊戲法的射程加 300 呎，射程不到 10 呎的不變。
+  function getCantripNotes(entry) {
+    if (!entry || entry.itemSpell || entry.spellClass !== "druid" || entry.spell?.level !== 0
+      || !hasFury(POTENT_ID) || !api().hasCurrentClassFeature(IMPROVED_FURY_ID)) return [];
+    const feet = globalScope.SpellCatalog.getCastTraits(entry.spellId)?.range?.feet;
+    return feet >= 10 ? [{ name: "強化元素狂怒", detail: `射程 ${feet} 呎延長為 ${feet + 300} 呎。` }] : [];
   }
 
   // ---- 行動頁 ----
@@ -767,7 +822,7 @@
     const companion = operation === "companion";
     const blocker = companion && api().getCastingBlocker(c.companionEntry);
     const blocked = companion ? blocker.blocked : c.incapacitated || !c.remaining;
-    const status = el("span", "消耗 1 次荒野形態 · ");
+    const status = el("span", "消耗 1 次荒野形態 ");
     status.append(usagePips(c));
     const secondary = [];
     if (companion && (c.remaining || c.hasSpellSlot)) status.append(el("br"), c.hasSpellSlot ? "或消耗 1 個法術位" : "目前沒有可用法術位");
@@ -794,7 +849,7 @@
       if (overview) return globalScope.createTabletopActionArea({ secondary });
       return globalScope.createTabletopActionArea({
         primary: button("解除形態", trigger => openOperation("end", trigger)),
-        status: "確認解除後不退還次數", secondary, end: true
+        status: "解除後不退還次數", secondary, end: true
       });
     }
     if (overview) secondary.push({ button: button(`已知形態 ${visibleKnownForms(c).length}／${c.rules.known}`, openKnown) });
@@ -837,6 +892,12 @@
     return active ? api().isTransformationActionUsed(action.id) : context().druid.beastUsed.includes(`${beast.key}:${action.id}`);
   };
 
+  function setBeastActionUsed(action, used) {
+    return api().getActiveTransformation()
+      ? api().setTransformationActionUsed(action.id, used)
+      : api().commitDruidOperation(used ? "beast-use" : "beast-recharge", { actionId: action.id }, context().token);
+  }
+
   // 充能／每日能力：「已使用」勾選（勾＝使用、取消＝恢復），充能另有「擲充能」；比照資源頁的勾選做法。
   function createRecoveryControls(beast, action) {
     const used = isUsed(beast, action);
@@ -846,9 +907,7 @@
     const checkbox = checkField(wrap, "已使用", used);
     checkbox.setAttribute("aria-label", `${action.name}已使用`);
     checkbox.addEventListener("change", () => {
-      const result = api().getActiveTransformation()
-        ? api().setTransformationActionUsed(action.id, checkbox.checked)
-        : api().commitDruidOperation(checkbox.checked ? "beast-use" : "beast-recharge", { actionId: action.id }, context().token);
+      const result = setBeastActionUsed(action, checkbox.checked);
       if (!result.ok) {
         checkbox.checked = !checkbox.checked;
         globalScope.AppDialog.notify(result.message, { tone: "error" });
@@ -889,6 +948,90 @@
     return hasPrimalStrike() ? globalScope.getClassOptionAttackNote(PRIMAL_STRIKE_ID) : "";
   }
 
+  // 結果視窗接著列出攻擊說明。句子裡的骰子可以直接按，條件是否成立由玩家判斷。
+  // 重擊只加倍這次命中的傷害骰，豁免後或之後每回合才受到的傷害不加倍。
+  function createBeastEffectNote(beast, action, { outcome, critical }) {
+    if (!action.text || !outcome || (outcome === "miss" && !action.text.includes("未命中"))) return null;
+    const note = el("p", outcome === "miss" ? "攻擊說明：" : "命中效果：", "druid-beast-effect-note");
+    if (!action.textParts) { note.append(action.text); return note; }
+    let doubled = false;
+    const parts = action.textParts.map((part, index, list) => {
+      if (!critical || !part.dice || action.save || /回合開始時[^。]*$/u.test(list[index - 1]?.text || "")) return part;
+      doubled = true;
+      return { ...part, dice: globalScope.TabletopResolution.criticalExpression(part.dice) };
+    });
+    globalScope.CreatureDialog.appendTextParts(note, parts, `${nameOf(beast.key)}${action.name}`);
+    if (doubled) note.append("（重擊，傷害骰已加倍）");
+    if (parts.some(part => part.dice)) note.append("符合條件就按骰子擲傷害。");
+    return note;
+  }
+
+  // 子職能力可改變野獸攻擊的傷害類型，或在條件成立時追加傷害。攻擊卡和藉機攻擊共用。
+  function getBeastAttackEffects() {
+    const sources = form() ? api().getEffectSources() : [];
+    const typeId = sources.find(entry => entry.effects.wildShapeDamageType)?.effects.wildShapeDamageType;
+    const damageType = typeId && globalScope.getDamageTypeLabel(typeId) + "傷害";
+    const retype = item => ({ ...item, type: damageType, typeId });
+    return {
+      damageType,
+      extraDamage: sources.flatMap(({ source, effects }) => effects.wildShapeExtraDamage ? [{ ...effects.wildShapeExtraDamage, label: source.label }] : []),
+      changeType: action => ({ ...action, damage: action.damage?.map(retype),
+        conditional: action.conditional?.map(item => item.damage ? { ...item, damage: retype(item.damage) } : item) })
+    };
+  }
+
+  // 野獸攻擊走武器的攻擊結算，數值取自攻擊卡。原初打擊限荒野形態和自己的回合，房規變身不列。
+  function createBeastAttack(beast, action, extraDamage, { offTurn = false } = {}) {
+    const featureId = () => api().getActiveTransformation()?.featureId || "";
+    const feature = featureId();
+    const sameActor = api().captureCombatCheck();
+    const isCurrent = () => sameActor() && shapeForm()?.key === beast.key && featureId() === feature;
+    const toDamage = item => ({ ...(item.expression ? { expression: item.expression } : { fixed: item.fixed }), damageType: item.typeId });
+    const mode = offTurn ? "melee" : { 近戰: "melee", 遠程: "ranged" }[action.attack?.kind];
+    const alternatives = (action.conditional || []).filter(item => item.damage);
+    const variants = [];
+    for (const item of alternatives.filter(entry => entry.replaces)) {
+      const same = variants.find(entry => entry.name === item.name);
+      if (same) same.damage.push(toDamage(item.damage));
+      else variants.push({ name: item.name, damage: [toDamage(item.damage)] });
+    }
+    const benefits = [feature || offTurn ? null : getPrimalStrike(), ...[
+      ...extraDamage.map(item => ({ name: item.label, formula: item.formula, type: item.damageType })),
+      ...alternatives.filter(item => !item.replaces).map(item => ({ name: item.name, formula: item.expression, type: item.damage.typeId }))
+    ].map(({ name, formula, type }) => ({ name, condition: "條件成立時", rule: { formula, fixedType: type },
+      damageTypeLabel: ` ${globalScope.getDamageTypeLabel(type)}傷害`, isCurrent }))].filter(Boolean);
+    const attack = { attackBonus: action.hit, damage: (action.damage || []).map(toDamage), mode, variants };
+    const notes = [];
+    const resolve = ({ title, canApply, ...options }) => globalScope.TabletopResolution.run([{
+      label: action.name, check: { kind: "attack", attack: "beast", ...(mode && { mode }) },
+      effect: attack.damage.length ? { kind: "damage" } : { kind: "manual", text: "沒有傷害數值，請依攻擊說明處理。" }
+    }], {
+      key: `beast:${action.id}`, ...options, title, notes, canApply: () => isCurrent() && canApply?.() !== false,
+      attack: () => attack, attackFeature: { title, benefits },
+      spendAttack() {
+        if (!action.recovery) return true;
+        const result = isUsed(beast, action) ? { ok: false, message: `${action.name}已使用，恢復後才能再用。` } : setBeastActionUsed(action, true);
+        if (result.ok) notes.push(`${action.name}已標記為「已使用」。`);
+        else globalScope.AppDialog.notify(result.message, { tone: "warning" });
+        return result.ok;
+      },
+      createFollowup: (entries, details) => createBeastEffectNote(beast, action, details)
+    });
+    return { attack, resolve };
+  }
+
+  // 變形後的近戰攻擊也能用來藉機攻擊。已用掉的充能或每日攻擊不列。
+  function getOpportunityAttacks() {
+    const beast = shapeForm();
+    if (!beast) return [];
+    const { damageType, extraDamage, changeType } = getBeastAttackEffects();
+    return beast.actions.filter(action => Number.isFinite(action.hit) && /近戰/u.test(action.attack?.kind || "")
+      && !(action.recovery && isUsed(beast, action))).flatMap(action => {
+      const label = nameOf(beast.key) + action.name;
+      return [{ label, action }, ...(damageType ? [{ label: `${label}（${damageType}）`, action: changeType(action) }] : [])];
+    }).map(({ label, action }) => ({ label, ...createBeastAttack(beast, action, extraDamage, { offTurn: true }) }));
+  }
+
   // 行動頁武器區：野獸的攻擊卡（特性只在總覽的狀態卡寫一次，5e）＋穿戴／持用的武器。
   function renderBeastWeapons(target, getWeaponData, createWeaponSummary) {
     const beast = shapeForm();
@@ -899,24 +1042,23 @@
     const primalNote = api().getActiveTransformation() ? "" : primalStrikeNote();
     const attacks = beast.actions.filter(item => Number.isFinite(item.hit));
     // 只變更目前攻擊卡的傷害類型與擲骰標籤，不修改怪物資料或沿用到下一次變形。
-    const sources = attacks.length && form() ? api().getEffectSources() : [];
-    const alternate = sources.find(entry => entry.effects.wildShapeDamageType);
-    const damageType = alternate && globalScope.getDamageTypeLabel(alternate.effects.wildShapeDamageType) + "傷害";
-    const replace = alternate && checkField(wrap, `將野獸攻擊的傷害改為${damageType}`);
-    for (const { source, effects } of sources) {
-      const extra = effects.wildShapeExtraDamage;
-      if (!extra) continue;
+    const { damageType, extraDamage, changeType } = attacks.length ? getBeastAttackEffects() : { extraDamage: [] };
+    const replace = damageType && checkField(wrap, `將野獸攻擊的傷害改為${damageType}`);
+    for (const extra of extraDamage) {
       const row = el("div", "", "druid-button-row");
-      rollButton(row, `${source.label} +${extra.formula} ${globalScope.getDamageTypeLabel(extra.damageType)}傷害`, extra.formula);
+      rollButton(row, `${extra.label} +${extra.formula} ${globalScope.getDamageTypeLabel(extra.damageType)}傷害`, extra.formula);
       wrap.append(row);
     }
-    const card = action => globalScope.CreatureDialog.createBeastAttackCard(replace?.checked
-      ? { ...action, damage: action.damage?.map(item => ({ ...item, type: damageType })) } : action, {
-      creatureName: nameOf(beast.key),
-      used: Boolean(action.recovery && isUsed(beast, action)),
-      primalNote,
-      recoveryControl: action.recovery ? createRecoveryControls(beast, action) : null
-    });
+    const card = source => {
+      const action = replace?.checked ? changeType(source) : source;
+      return globalScope.CreatureDialog.createBeastAttackCard(action, {
+        creatureName: nameOf(beast.key),
+        used: Boolean(action.recovery && isUsed(beast, action)),
+        primalNote,
+        recoveryControl: action.recovery ? createRecoveryControls(beast, action) : null,
+        onResolve: trigger => void createBeastAttack(beast, action, extraDamage).resolve({ trigger, title: `${nameOf(beast.key)}・${action.name}` })
+      });
+    };
     const cards = attacks.map(card);
     wrap.append(...cards);
     replace?.addEventListener("change", () => attacks.forEach((action, index) => {
@@ -960,7 +1102,7 @@
     } else title.textContent = missingKey ? "找不到的自創生物" : "原形";
     const heading = [el("span", "荒野形態", "tabletop-eyebrow"), title];
     globalScope.createTabletopEffectCard(mount, shaped
-      ? { tone: shapeTone(missingKey), heading, tag: "生效中", end: endShapeButton(), endNote: "確認解除後不退還次數" } : { heading });
+      ? { tone: shapeTone(missingKey), heading, tag: "生效中", end: endShapeButton(), endNote: "解除後不退還次數" } : { heading });
     if (beast) {
       mount.append(el("p", `最長 ${c.rules.hours} 小時・${shapeCastingText(c.rules)}`, "druid-card__note"));
       if (beast.traitList?.length) {
@@ -1048,7 +1190,7 @@
     }
   }
 
-  globalScope.TabletopDruid = Object.freeze({ openOperation, getActionOptions, appendActionControl, renderBeastDescription, renderBeastWeapons, renderShapeDescription, createResourceRow, render, primalStrike });
+  globalScope.TabletopDruid = Object.freeze({ openOperation, getActionOptions, appendActionControl, renderBeastDescription, renderBeastWeapons, renderShapeDescription, createResourceRow, render, primalStrike, getPrimalStrike, getInitiativeOffer, getCantripNotes, getShapeNote, getOpportunityAttacks });
   document.addEventListener("DOMContentLoaded", render);
   document.addEventListener("input", scheduleRender);
   document.addEventListener("change", scheduleRender);

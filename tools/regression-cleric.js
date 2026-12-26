@@ -86,7 +86,7 @@ async function verifyDivineStrike({ dialog, button, setup, dice, history, action
   await dice(15, 4, 5);
   await cast("true-strike");
   await button("施法").click();
-  assert.match(await dialog.innerText(), /神聖打擊[\s\S]*額外傷害 1d8/u);
+  assert.match(await dialog.innerText(), /^真擊術\n[\s\S]*神聖打擊：自己的回合限 1 次[\s\S]*額外傷害 1d8/u);
   assert.ok(await fits());
   await button("命中＋光耀").click();
   await button("完成").waitFor();

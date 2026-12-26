@@ -92,7 +92,14 @@ function checkSummon(spell, where, errors) {
   }
 }
 
+// 材料標有價格或施法時會消耗（獸形施法據此判斷）。只看 material 欄位，不看法術說明。
+const PRICED_MATERIAL = { zh: /\d\s*(?:CP|SP|EP|GP|PP)|消耗|耗盡/u, en: /\d\+?\s*(?:CP|SP|EP|GP|PP)\b|consume/iu };
+const hasPricedMaterial = spell => PRICED_MATERIAL.zh.test((spell.site || spell.srd)?.material || "");
+
 function checkSpell(spell, where, errors) {
+  if (spell.en && hasPricedMaterial(spell) !== PRICED_MATERIAL.en.test(spell.en.material || "")) {
+    errors.push(`${where}：材料是否標有價格或會消耗，中文與 en 原文不一致`);
+  }
   checkSummon(spell, where, errors);
   checkPersistentEffect(spell, where, errors);
   if (spell.source === "srd" && !spell.srd) errors.push(`${where}：SRD 法術須有 srd 區塊`);
@@ -258,4 +265,4 @@ function loadPrivateSpellNames(spells, file = path.join(ROOT, NAME_FILE)) {
   return names;
 }
 
-module.exports = { loadSpells, loadPrivateSpellNames };
+module.exports = { hasPricedMaterial, loadSpells, loadPrivateSpellNames };

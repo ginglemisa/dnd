@@ -520,14 +520,13 @@
         : source ? `${source}直接給你短休的好處，不用再休息 1 小時。完成後可用生命骰恢復 HP。` : "休息 1 小時。完成後可用生命骰恢復 HP。"));
       const summary = createElement("ul", "tabletop-rest-summary");
       if (isLong) {
-        const { exhaustionLevel, temporaryHp } = globalScope.TabletopMode.collectState();
+        const { exhaustionLevel, temporaryHp, druid } = globalScope.TabletopMode.collectState();
         const slots = context.slots.some(group => group.controls.length) ? "、法術位" : "";
         summary.appendChild(createElement("li", "", `HP、生命骰${slots}全部回滿，長休恢復的能力也可以再用。`));
         if (exhaustionLevel) summary.appendChild(createElement("li", "", `力竭從 ${exhaustionLevel} 級降為 ${exhaustionLevel - 1} 級。`));
         if (temporaryHp) summary.appendChild(createElement("li", "", `臨時 HP ${temporaryHp} 點會消失。`));
-        if (context.specs.some(spec => spec.key === "druid-wild-shape")) {
-          summary.appendChild(createElement("li", "", "結束荒野形態與荒野夥伴。"));
-        }
+        const endedShapes = [druid?.formKey && "荒野形態", druid?.companion && "荒野夥伴"].filter(Boolean);
+        if (endedShapes.length) summary.appendChild(createElement("li", "", `${endedShapes.join("、")}結束。`));
         const createdSlots = globalScope.TabletopMode?.getCreatedSpellSlots?.() || [];
         if (createdSlots.length) {
           const ringNames = ["", "一環", "二環", "三環", "四環", "五環"];

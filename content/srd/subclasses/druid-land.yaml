@@ -8,7 +8,7 @@ features:
     level: 3
     name: 大地結社法術
     separateSpellSource: true
-    restHint: 可改選地貌，調整結社準備的法術。
+    restHint: 可以換一種地貌，結社法術會跟著改變。
     spellsByChoice:
       control: druid-land
       choices:
@@ -141,8 +141,9 @@ features:
       endsOn: [incapacitated, shortRest]
       duration: 持續 1 分鐘，死亡時提前結束
       summary: |
-        在聖域內，你和盟友有半掩蔽，盟友也獲得你目前的自然守護抗性。
-        以附贈動作將聖域移動至多 60 呎，落點須在你 120 呎內的地面上。
+        你和盟友在聖域內有半掩蔽（AC 與敏捷豁免 +2）。
+        盟友在聖域內也有{resistances}抗性，和你的自然守護相同。
+        附贈動作：把聖域移動最多 60 呎，落點須是你 120 呎內的地面。
     actions:
       - mode: action
         key: dynamic-action-druid-curated-natures-sanctuary
@@ -155,7 +156,7 @@ features:
     text: |
       以**魔法動作**消耗 1 次荒野形態，在你 120 呎內的地面上召出幻影樹木與藤蔓，範圍為邊長 15 呎的立方體。
 
-      - **區域效果：**你和盟友在區域內有半掩蔽。盟友在區域內也獲得你「自然守護」目前提供的傷害[[抗性]]。
+      - **區域效果：**你和盟友在區域內有半掩蔽（AC 與敏捷豁免 +2）。盟友在區域內也獲得你「自然守護」目前提供的傷害[[抗性]]。
       - **持續時間：**1 分鐘。你陷入[[失能]]或死亡時提前結束。
       - **移動區域：**以**附贈動作**將聖域移動至多 60 呎，落點須在你 120 呎內的地面上。
   - level: 14

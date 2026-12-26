@@ -78,7 +78,7 @@
   }
 
   // 跑團武器區和生物視窗共用同一份野獸攻擊數字及骰子控制項。
-  function createBeastAttackCard(action, { creatureName, used, primalNote, recoveryControl }) {
+  function createBeastAttackCard(action, { creatureName, used, primalNote, recoveryControl, onResolve }) {
     const card = el("section", "", "weapon-attack-card tabletop-weapon-attack-card druid-beast-attack-card");
     card.dataset.beastAction = action.id;
     card.setAttribute("aria-label", `${action.name}野獸攻擊`);
@@ -108,6 +108,15 @@
     const noteField = weaponField(list, "備註", note, ...extras);
     noteField.classList.add("druid-beast-attack-card__note-field");
     card.append(list);
+    if (onResolve) {
+      const footer = el("div", "", "tabletop-weapon-footer");
+      const controls = el("div", "", "tabletop-weapon-controls");
+      const resolve = button("攻擊結算", onResolve, Boolean(used), "tabletop-compact-button tabletop-action-resource-use");
+      resolve.setAttribute("aria-label", `${rollLabel}攻擊結算`);
+      controls.append(resolve);
+      footer.append(controls);
+      card.append(footer);
+    }
     return card;
   }
 

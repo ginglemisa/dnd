@@ -132,7 +132,7 @@ async function verifyReckless({ page, dialog, button, setup, dice, action, histo
   await dialog.getByRole("radio", { name: /殘暴打擊/u }).check();
   await button("擲命中").click();
   assert.deepEqual([await effects.count(), await frenzy.count()], [1, 1], "狂怒與殘暴打擊可加在同一下");
-  await button("取消").click();
+  await button("先不擲傷害").click();
   await button("完成").click();
 
   // 弓不能用力量，只剩徒手。飛鏢有靈巧，可以用力量投擲。
