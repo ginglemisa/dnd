@@ -107,6 +107,19 @@ async function verifyDivineStrike({ dialog, button, setup, dice, history, action
   assert.doesNotMatch(await dialog.allInnerTexts().then(texts => texts.join()), /神聖打擊/u);
 }
 
+// 攻擊備註存檔用原文，跑團寫完整，PDF 欄位窄改印短版。
+async function verifyAttackNote({ page, setup }) {
+  await page.addScriptTag({ url: "/pdf-field-map.js" });
+  for (const [level, dice] of [[7, "1d8"], [14, "2d8"]]) {
+    await setup(level, { "cleric-blessed-strikes-divine-strike": true });
+    assert.equal(await page.locator("#tabletop-weapon-summary .tabletop-weapon-note-text").first().innerText(), `神聖打擊：可加 ${dice} 黯蝕或光耀傷害`);
+    assert.deepEqual(await page.evaluate(() => {
+      const state = collectStateObject();
+      return [state["atk-main-note"], buildPdfFieldPayload(state)["wp-note-1"]];
+    }), [`+${dice}光/黯傷害`, `+${dice}光/黯`]);
+  }
+}
+
 async function verifyTurnUndead({ page, dialog, button, stage, setup, status, action, lines, closeRoll, fits }) {
   const use = async () => (await action("action", "xonbxu")).locator(".tabletop-action-resource-use").click();
   await setup(3);
@@ -426,7 +439,7 @@ async function verifyLongRestReminder({ page, dialog, setup, button }) {
 }
 
 // 每個案例各自準備角色，可以單獨執行。版面會隨寬度改變的案例另跑 720px。
-const cases = { verifyDivineStrike, verifyRestoration, verifyTurnUndead, verifyVitality, verifyBlessedHealerUndo, verifyLongRestReminder,
+const cases = { verifyDivineStrike, verifyAttackNote, verifyRestoration, verifyTurnUndead, verifyVitality, verifyBlessedHealerUndo, verifyLongRestReminder,
   verifyPrayerOfHealing, verifyBeaconOfHope, verifyMassHeal, verifyWish, verifyCastSummary };
 const wide = [verifyDivineStrike, verifyRestoration, verifyMassHeal, verifyCastSummary];
 

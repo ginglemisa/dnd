@@ -215,6 +215,9 @@ features:
         summary: 自己的回合限 1 次，武器攻擊命中生物時，可額外造成 {divineStrikeDice|1d8} 黯蝕或光耀傷害。
         attackNote: +1d8光/黯傷害
         attackNoteByLevel: {14: +2d8光/黯傷害}
+        attackNoteDisplay:
+          +1d8光/黯傷害: {card: 神聖打擊：可加 1d8 黯蝕或光耀傷害, pdf: +1d8光/黯}
+          +2d8光/黯傷害: {card: 神聖打擊：可加 2d8 黯蝕或光耀傷害, pdf: +2d8光/黯}
         actions:
           - mode: action
             key: dynamic-action-cleric-sxx32
