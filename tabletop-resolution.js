@@ -8,6 +8,7 @@
   const abilityLabels = { str: "力量", dex: "敏捷", con: "體質", int: "智力", wis: "感知", cha: "魅力" };
   const kindLabels = { damage: "傷害", healing: "治療量", "temporary-hp": "臨時 HP", bonus: "加值", penalty: "減值", reduction: "減傷", value: "數值", manual: "手動處理" };
   const REPORT_TOTAL = "把總值報給 DM，確認有沒有命中";
+  const withoutReport = detail => (detail || "").split("；").filter(part => part !== REPORT_TOTAL).join("；");
   const outcomeLabels = { hit: "命中", miss: "未命中", failure: "失敗", success: "成功" };
   const own = (object, key) => Object.hasOwn(object, key);
   const isInteger = (value, minimum, maximum) => Number.isSafeInteger(value) && value >= minimum && value <= maximum;
@@ -297,7 +298,7 @@
       { spellcastingModifier: numbers.modifier, spellcastingAbility: numbers.ability });
   }
 
-  function readCheck(check, attack, numbers, hideAttackMode) {
+  function readCheck(check, attack, numbers, { hideAttackMode, title = "" } = {}) {
     if (!check || check.kind === "direct") return { kind: "direct" };
     if (check.kind === "attack") {
       const alternative = check.attack === "spell" && !numbers.lockAttack && isAbility(check.ability) && check.ability !== numbers.ability
@@ -315,7 +316,8 @@
         reminders.push("精準追獵：攻擊標記目標時有優勢，若另有劣勢則抵銷");
       }
       return { kind: check.kind, bonus, attackLabel: distance + type + "攻擊", damageLabel: source + kindLabels.damage, label: source + "命中檢定",
-        detail: parts(attack?.label, attack?.unarmedEffects?.reachBonus && `觸及 ${attack.unarmedEffects.reach} 呎`,
+        // 標題已有武器名稱時不再寫一次。
+        detail: parts(!title.includes(attack?.label) && attack?.label, attack?.unarmedEffects?.reachBonus && `觸及 ${attack.unarmedEffects.reach} 呎`,
           REPORT_TOTAL, ...reminders) };
     }
     const dc = readDc(check.dc, numbers);
@@ -343,7 +345,7 @@
     return steps.map((step, index) => {
       const readAttack = () => getAttack(step.check, step.effect, options, numbers);
       const attack = step.check?.kind === "attack" ? readAttack() : null;
-      const check = readCheck(step.check, attack, numbers, options.hideAttackMode);
+      const check = readCheck(step.check, attack, numbers, options);
       const effect = step.effect;
       // 只有明寫數值的傷害與治療可套用法術加值。未指定數值的武器／徒手攻擊沿用攻擊來源。
       const modifiers = effect && (effect.formula || effect.fixed !== undefined)
@@ -700,15 +702,27 @@
     return { ok: true, results };
   }
 
+  // 「擲 1d20，加 7，輸入總值。」骰子和加值分開寫，不必看懂骰式。
+  function describeManualRoll(expression, multiplier) {
+    const terms = String(expression || "").replace(/\s+/g, "").match(/[+-]?[^+-]+/g) || [];
+    const dice = terms.filter(term => /d/i.test(term));
+    const modifier = terms.filter(term => !/d/i.test(term)).reduce((sum, term) => sum + Number(term), 0);
+    if (!dice.length || !Number.isFinite(modifier)) return "";
+    return [`擲 ${dice.join("").replace(/^\+/, "")}`, modifier && `${modifier < 0 ? "減" : "加"} ${Math.abs(modifier)}`,
+      multiplier ? `輸入擲出的點數，系統會乘以 ${multiplier}` : "輸入總值"].filter(Boolean).join("，") + "。";
+  }
+
   async function manualTotal(row, options, isCheckRoll = false, plan = null) {
     const added = plan?.added || 0;
     const dice = ((options.rollDamage && (row.kind === "damage" || row.kind === "healing"))
       || (options.directEffect && ["bonus", "penalty", "temporary-hp", "reduction"].includes(row.kind)))
       && readExtraDice(plan?.step.effect.formula ?? row.expression);
     const minimum = row.kind === "temporary-hp" ? row.min || 0 : 0;
+    const instruction = describeManualRoll(row.expression, row.multiplier);
     return globalScope.AppDialog?.requestNumber?.({
       title: options.title || "結算",
-      message: parts(row.label, row.expression, minimum && `總值至少 ${minimum} 點`, row.multiplier && "輸入擲出的點數，系統會乘以 " + row.multiplier, row.detail),
+      message: parts(row.label, !instruction && row.expression, minimum && `總值至少 ${minimum} 點`, !instruction && row.multiplier && "輸入擲出的點數，系統會乘以 " + row.multiplier, row.detail),
+      ...(instruction && { hint: instruction }),
       inputLabel: "手動擲骰總值",
       min: dice ? Math.max(minimum, dice.count + added) : isCheckRoll ? -999 : 0,
       max: dice ? Math.max(minimum, dice.count * Number(dice.sides) + added) : 99999,
@@ -839,7 +853,7 @@
       minimum: expanded ? fighter.minimum : 20,
       source: expanded && fighter.critical?.name,
       onCritical: distance && `${fighter.athlete.name}：現在可移動${distance}，不引發藉機攻擊。`,
-      onMiss: fighter.studied && fighter.studied.name + "：下一次攻擊同一個目標有優勢，到你的下個回合結束前。下次攻擊時會提醒你。",
+      onMiss: fighter.studied && fighter.studied.name + "：下次攻擊時會提醒你。",
       isCurrent() {
         const now = globalScope.getFighterAttackFeatures();
         return actor === globalScope.WorkspaceCharacters?.getActive?.()?.id && now?.level === fighter.level
@@ -850,12 +864,11 @@
 
   // 上一擊留給下一次攻擊的優勢（鑽研攻擊、侵擾）。只留在記憶體，不寫進存檔。還原存檔或換角色會換掉戰鬥狀態，舊的就失效。
   // 網站不記目標與回合，是不是同一個目標、過期了沒有都由玩家在擲骰前判斷。
-  const FOLLOW_UP_LIMIT = "只限下一次攻擊，到你的下個回合結束前";
   let followUps = { isCurrent: () => false, entries: new Map() };
 
   function rememberFollowUp(name, target) {
     if (!followUps.isCurrent()) followUps = { isCurrent: globalScope.TabletopMode.captureCombatCheck(), entries: new Map() };
-    followUps.entries.set(name, { name, text: `${name}：攻擊${target}的同一個目標時有優勢，${FOLLOW_UP_LIMIT}。` });
+    followUps.entries.set(name, { name, text: `${name}：再攻擊${target}的目標時有優勢，到你的下個回合結束前。` });
   }
 
   const hasFollowUps = () => followUps.isCurrent() && followUps.entries.size > 0;
@@ -874,7 +887,7 @@
       input.type = "checkbox";
       input.dataset.stateTransient = "true";
       const text = document.createElement("span");
-      text.textContent = `這次打別的目標，保留${name}的提醒`;
+      text.textContent = `打別的目標，${name}留到下次再問`;
       label.append(input, text);
       element.append(label);
       return input;
@@ -906,13 +919,15 @@
       if (Number.isInteger(abilityModifier)) {
         if (name === "失衡") return { text: `${prefix}：可要求目標進行體質豁免（DC ${8 + abilityModifier + currentProficiency()}），失敗則倒地。` };
         if (name === "劃傷") {
-          const ability = globalScope.CharacterAbilityLabels?.[source.ability] || "攻擊屬性";
-          return abilityModifier > 0 ? { row: { label: [prefix, globalScope.getDamageTypeLabel?.(source.damage[0]?.damageType)].filter(Boolean).join("｜"),
-            kind: "damage", target: "display", fixed: abilityModifier, detail: `未命中仍造成等同${ability}調整值的傷害` } }
-            : { text: `${prefix}：${ability}調整值不是正數，這次沒有傷害。` };
+          const type = globalScope.getDamageTypeLabel?.(source.damage[0]?.damageType) || "";
+          const before = prefix + "｜未命中仍造成 ";
+          const amount = String(abilityModifier);
+          return abilityModifier > 0 ? { row: { label: [prefix, type].filter(Boolean).join("｜"), kind: "damage", target: "display", fixed: abilityModifier },
+            text: { text: `${before}${amount} 點${type}傷害`, strong: [before.length, before.length + amount.length] } }
+            : { text: `${prefix}：${globalScope.CharacterAbilityLabels?.[source.ability] || "攻擊屬性"}調整值不是正數，這次沒有傷害。` };
         }
       }
-      return { text: `${prefix}：${globalScope.WEAPON_RULE_DESCRIPTIONS?.mastery?.[name] || "請依精通說明處理。"}` };
+      return { name, text: `${prefix}：${globalScope.WEAPON_RULE_DESCRIPTIONS?.mastery?.[name] || "請依精通說明處理。"}` };
     });
   }
 
@@ -923,26 +938,16 @@
       ? globalScope.getFeatName?.("兇蠻打手") || "兇蠻打手" : "";
   }
 
-  // 兩次結果都給玩家看。直接關閉視窗時採用較高的一次。
+  // 規則可以任選一次，網站採用較高的，兩次的點數都列出來。
   async function readBetterTotal(row, name, options) {
     if (!globalScope.DiceRoller?.isEnabled?.()) {
       return readTotal({ ...row, detail: parts(row.detail, name + "：傷害骰擲兩次，輸入要用的那一次") }, options);
     }
-    const rolls = [];
-    for (const time of ["第 1 次", "第 2 次"]) {
-      const result = await readTotal({ ...row, label: row.label + "｜" + time }, options);
-      if (!result) return null;
-      rolls.push(result);
-    }
-    const [first, second] = rolls;
-    const high = second.total > first.total ? 1 : 0;
-    const choice = first.total === second.total ? "" : await globalScope.AppDialog.showContent({
-      title: name, trigger: options.trigger,
-      message: `${row.label}\n第 1 次：${first.equation}\n第 2 次：${second.equation}`,
-      actions: [{ value: "low", label: `改用 ${rolls[1 - high].total} 點` }, { value: "high", label: `用 ${rolls[high].total} 點`, intent: "primary" }]
-    });
-    const used = choice === "low" ? 1 - high : high;
-    return { ...rolls[used], note: `${name}：第 1 次 ${first.total}，第 2 次 ${second.total}，採用第 ${used + 1} 次` };
+    const first = await readTotal({ ...row, label: row.label + "｜第 1 次" }, options);
+    const second = first && await readTotal({ ...row, label: row.label + "｜第 2 次" }, options);
+    if (!second) return null;
+    return { ...(second.total > first.total ? second : first), note: `${name}：第 1 次 ${first.total}，第 2 次 ${second.total}`
+      + (first.total === second.total ? "" : "，採用較高的") };
   }
 
   // 斬殺者只附加於武器。目標是否已失去 HP、當前回合是否已用過，都由玩家判定。
@@ -1108,9 +1113,13 @@
     const minimum = fighter?.minimum ?? 20;
     const original = result?.keptValue ?? result?.values?.[0];
     critical.checked = original >= minimum;
-    label.append(critical, " 重擊（傷害骰加倍）");
-    // 擲中擴大的範圍才說明。手擲只知道總值，一律列出讓玩家判斷。
-    if (fighter?.source && (critical.checked || original === undefined)) {
+    const certain = check && { 1: "擲出 1，必定未命中。", 20: "擲出 20，必定命中，而且是重擊。" }[original];
+    const criticalText = document.createElement("span");
+    criticalText.textContent = "重擊（傷害骰加倍）";
+    label.className = "tabletop-hit-choice";
+    label.append(critical, criticalText);
+    // 靠擴大的範圍才重擊時說明。手擲只知道總值，一律列出讓玩家判斷。
+    if (fighter?.source && (original === undefined || (critical.checked && original !== 20))) {
       content.append(`${fighter.source}：d20 擲出 ${minimum === 19 ? "19 或 20" : minimum + " 至 20"}，命中就是重擊。`, document.createElement("br"));
     }
     const expression = entry => {
@@ -1188,19 +1197,24 @@
         }
       }
     }
+    content.append(label);
     const savage = pending.savage ? document.createElement("input") : null;
     if (savage) {
       savage.type = "checkbox";
       savage.dataset.stateTransient = "true";
       const twice = document.createElement("label");
-      twice.append(savage, ` ${pending.savage}（每回合 1 次）：武器傷害骰擲兩次`);
-      content.append(twice, document.createElement("br"));
+      twice.className = "tabletop-hit-choice";
+      const text = document.createElement("span");
+      text.textContent = pending.savage + "：傷害擲兩次（每回合 1 次）";
+      twice.append(savage, text);
+      content.append(twice);
     }
-    content.append(label);
     const types = !benefit ? [] : benefit.rule.sameType ? [{ value: "add", label: check ? benefit.name : "擲額外傷害" }]
       : benefit.rule.types.map(value => ({ value, label: globalScope.getDamageTypeLabel(value) }));
-    const actions = check ? [{ value: "miss", label: "未命中" },
-      benefit ? { value: "hit", label: "命中，不加" + benefit.name } : { value: "hit", label: "命中", intent: "primary" }]
+    // 原骰 1 必定失手，主按鈕改成未命中。
+    const hitIntent = original === 1 && check ? undefined : "primary";
+    const actions = check ? [{ value: "miss", label: "未命中", intent: hitIntent ? undefined : "primary" },
+      benefit ? { value: "hit", label: "命中，不加" + benefit.name } : { value: "hit", label: "命中", intent: hitIntent }]
       : benefit ? [] : [{ value: "hit", label: "擲傷害", intent: "primary" }];
     const offerLuck = luck && result && original !== 20;
     if (offerLuck) actions.splice(1, 0, { value: "luck", label: "未命中，用逢凶化吉" });
@@ -1212,15 +1226,15 @@
     let type = await globalScope.AppDialog.showContent({
       // 確認命中時標題是這次攻擊，單擲額外傷害時才是能力名稱。攻擊骰已經擲出，關閉視窗只略過傷害。
       title: check ? pending.title || pending.attackTitle || check.attackLabel : benefit?.name || strike?.sacred || "徒手打擊",
-      trigger, content, cancelLabel: check ? "先不擲傷害" : "取消",
+      trigger, content, cancelLabel: check ? "結束，不擲傷害" : "取消",
       // 第一行只放總值，其他說明各自一行。
-      message: [[check?.label, result?.equation].filter(Boolean).join(" "), check?.detail, check && original === 1 && "原骰 1，必定未命中。", ...benefits.map(entry => summaryOf(entry)),
+      message: [[check?.label, result?.equation].filter(Boolean).join(" "), certain ? withoutReport(check.detail) : check?.detail, certain, ...benefits.map(entry => summaryOf(entry)),
         offerLuck && "若使用逢凶化吉改為重擊，請一併選擇這一擊的效果。",
         offerPeerless && `未命中時可加 1d${peerless.sides}，變成命中才消耗 1 次激勵。${additional.size ? "請先勾好命中時的效果。" : ""}`,
         ...(strike?.onHit || []).map(item => item.label + "：命中時自動加擲 " + item.formula + " " + globalScope.getDamageTypeLabel(item.damageType) + "傷害。"),
         benefit && !benefit.rule.sameType && (check ? `要加${benefit.name}，就按下方的傷害類型。` : "單擲額外傷害，請選擇傷害類型。")].filter(Boolean).join("\n"),
       actions: [...actions,
-        ...types.map(item => ({ ...item, label: check ? "命中＋" + item.label : item.label, intent: "primary" }))]
+        ...types.map(item => ({ ...item, label: check ? "命中＋" + item.label : item.label, intent: hitIntent }))]
     });
     if (!type || !damageIsCurrent(pending) || (control && !strike.types.includes(control.select.value))) return null;
     let replacement;
@@ -1383,11 +1397,26 @@
     const rolledEntries = [];
     const attackResult = {};
     options = { ...options, rolledEntries, attackResult };
-    const finish = () => showSummary([...lines, ...closing], options, castNotes(options, rolledEntries.map(({ row }) => row)));
+    // 只有一次攻擊，未命中後也沒有要處理的事，用短提示就好，不必再關一次視窗。
+    let missed = null;
+    const finish = () => {
+      const notes = castNotes(options, rolledEntries.map(({ row }) => row));
+      if (missed?.count === lines.length && !closing.length && !notes.length && !options.summary
+        && !options.createFollowup?.(rolledEntries, { staged: true, resolved: true, ...attackResult })) {
+        return globalScope.AppDialog.notify(missed.text);
+      }
+      return showSummary([...lines, ...closing], options, notes);
+    };
     const sameCombat = globalScope.TabletopMode?.captureCombatCheck?.();
     // 侵擾要造成傷害才生效。真擊術的傷害另有步驟，所以記下是哪一次攻擊。
     const vexing = new Set();
-    const rememberVex = () => { if (sameCombat?.()) rememberFollowUp("侵擾", "剛才打傷"); };
+    let vexNote = null;
+    const rememberVex = () => {
+      if (!sameCombat?.()) return;
+      rememberFollowUp("侵擾", "剛才打傷");
+      if (vexNote) vexNote.text += "下次攻擊時會提醒你。";
+      vexNote = null;
+    };
     for (const [index, item] of plans.entries()) {
       const { check, step } = item;
       const avoided = step.when && outcomes.get(step.when.step) !== step.when.result ? getAvoidedHalf(item, plans, outcomes) : "";
@@ -1461,14 +1490,14 @@
       if (checkRow) {
         if (result) results.push(result);
         // 接著就由玩家確認命中時，結果不再重複提醒。
-        const detail = pending ? (checkRow.detail || "").split("；").filter(part => part !== REPORT_TOTAL).join("；") : checkRow.detail;
+        const detail = pending ? withoutReport(checkRow.detail) : checkRow.detail;
         lines.push(resultLine({ ...checkRow, detail }, result));
       }
       const hit = pending && await chooseTurnDamage(pending, options.trigger, check, result, options.canApply);
       if (pending && !hit) break;
       if (hit?.replacement) {
         results.push(hit.replacement);
-        lines.push(hit.replacement.note || "逢凶化吉將原骰改為 20，攻擊總值 " + hit.replacement.total + "，重擊。");
+        lines.push(hit.replacement.note || "逢凶化吉將原骰改為 20，攻擊總值 " + hit.replacement.total + "。");
       }
       const guard = rerolls?.length && !saveOutcome && mode.getSaveRerolls()[0];
       let outcome = hit?.outcome || saveOutcome || (rerolls?.length || needsOutcome(item, index, plans, target, options)
@@ -1501,6 +1530,7 @@
       if (studied && sameCombat?.()) rememberFollowUp(studied.name, "剛才沒打中");
       if (hit && outcome === "hit" && getUsedMasteries(item, options.mastery).includes("侵擾")) {
         vexing.add(index);
+        vexNote = masteryNotes.find(note => note.name === "侵擾");
         // 手填攻擊可能沒有傷害數值，由玩家自行結算。
         if (step.effect?.kind === "manual") rememberVex();
       }
@@ -1514,13 +1544,16 @@
       }
       if ((outcome === "miss" && !missedHalf) || (outcome === "success" && member("target-save", "self-save")(check.kind) && step.onSuccess !== "half")
         || (outcome === "failure" && check.kind === "check" && check.dc !== null)) {
+        const plain = lines.length === 1 && !masteryNotes.length;
         lines.push([outcome === "miss" && !step.label ? step.repeatLabel : item.label, outcomeLabels[outcome]].filter(Boolean).join("｜"));
         for (const { row, text } of masteryNotes) {
           const result = row && await readTotal(row, options);
           if (result) results.push(result);
-          lines.push(row ? resultLine(row, result) : text);
+          lines.push(text);
         }
         if (outcome === "miss" && item.fighter?.onMiss) lines.push(item.fighter.onMiss);
+        // 前面只有這次擲骰時，留到最後再看是不是整個結算只有這一行。
+        if (outcome === "miss" && plain) missed = { count: lines.length, text: [options.sourceLabel || options.title, "未命中。"].filter(Boolean).join("：") + (item.fighter?.onMiss || "") };
         continue;
       }
       const rows = effectRows(hit?.damage ? { ...item, attack: { ...item.attack, damage: hit.damage } } : item, target, usedOnce, avoided || outcome, hit?.strikeType);
@@ -1528,7 +1561,7 @@
       if (evasion && outcome === "failure") rows.forEach(row => { row.evasion = true; });
       if (hit?.critical) {
         criticalHits.add(index);
-        if (item.fighter) lines.push("重擊", ...(item.fighter.onCritical ? [item.fighter.onCritical] : []));
+        lines.push("重擊", ...(item.fighter?.onCritical ? [item.fighter.onCritical] : []));
       }
       if (hit?.critical || (options.builtInSpell && !step.check && step.effect?.kind === "damage"
         && step.when?.result === "hit" && criticalHits.has(step.when.step))) {
@@ -1587,7 +1620,7 @@
         if (note) lines.push(note);
       }
       if (reminder) lines.push(reminder);
-      (item.spellWeapon ? closing : lines).push(...masteryNotes.map(note => note.text));
+      (item.spellWeapon ? closing : lines).push(...masteryNotes);
     }
     void finish();
     return { ok: true, results };

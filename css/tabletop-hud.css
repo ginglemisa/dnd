@@ -1004,6 +1004,7 @@ button.tabletop-hint-row__toggle:focus-visible {
   flex: 1 1 4rem;
   min-width: 0;
   width: 0;
+  padding-inline: 0.35rem;
 }
 
 .tabletop-life-controls button {

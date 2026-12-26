@@ -211,7 +211,8 @@ async function verifyBless(context) {
   await button("擲 2 顆取高").click();
   await dialog.getByText("9、15 取高 + 7 + 祝福術 4 = 26").waitFor();
   assert.ok((await history(3)).includes("2d20 取高+7+1d4"));
-  await button("未命中").click();
+  await button("命中").click();
+  await button("完成").waitFor();
   assert.match(await dialog.innerText(), /祝福術加 1d4/u);
   await button("完成").click();
 
@@ -222,7 +223,7 @@ async function verifyBless(context) {
   await card("專注：祝福術").getByText(/攻擊檢定和豁免請多擲 1d4 加上去/u).waitFor();
   await page.evaluate(() => TabletopMode.setPanel("actions"));
   await page.locator("#tabletop-weapon-summary").getByRole("button", { name: /攻擊結算/u }).first().click();
-  assert.match(await dialog.innerText(), /1d20\+7\+1d4[\s\S]*祝福術加 1d4/u);
+  assert.match(await dialog.innerText(), /祝福術加 1d4[\s\S]*擲 1d20\+1d4，加 7，輸入總值。/u);
   await button("取消").click();
   await page.evaluate(() => DiceRoller.setEnabled(true));
 

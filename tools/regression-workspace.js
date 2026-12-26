@@ -80,6 +80,16 @@ async function swipeToastsAway(page) {
   }
 }
 
+// 攻擊未命中而且沒有後續時，只有短提示，不開結果視窗。讀完就收起，免得壓住後面的操作。
+async function missedNotice(page) {
+  const toast = page.locator("#app-toast .app-toast__message", { hasText: "未命中。" }).last();
+  await toast.waitFor();
+  await page.locator(".app-dialog").waitFor({ state: "detached" });
+  const notice = await toast.innerText();
+  await page.evaluate(() => AppDialog.dismissToasts());
+  return notice;
+}
+
 async function clickTabletopUndo(page) {
   await swipeToastsAway(page);
   await page.locator("#tabletop-undo").click();
@@ -101,4 +111,4 @@ async function removeUsedWork(page, remove, value) {
   if (!removed.ok) throw new Error(`無法移除作品：${JSON.stringify(removed)}`);
 }
 
-module.exports = { targetPicker, gotoWorkspaceSheet, disableClassPrompts, reloadAsOwner, swipeToastsAway, clickTabletopUndo, closeDiceRoller, removeUsedWork };
+module.exports = { targetPicker, gotoWorkspaceSheet, disableClassPrompts, reloadAsOwner, swipeToastsAway, missedNotice, clickTabletopUndo, closeDiceRoller, removeUsedWork };

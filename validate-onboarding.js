@@ -2475,6 +2475,19 @@ async function verifyQuickBuildOptions(page, openAt) {
   assert.ok((await values(mastery)).includes("長弓"), "fighter can choose ranged weapons");
   const weaponNotes = Object.fromEntries(Object.entries(masteries).map(([name, weapon]) => [weapon, notes.weaponMasterySummaries[name]]));
   await checkNotes(mastery, Object.values(masteries), weaponNotes);
+  // 只先填主手武器時，寫明其餘要自己選，並列出身上還沒選的武器。選滿或拿金幣時不提。
+  const lead = () => page.locator("#quick-build-wizard .quick-build-lead", { hasText: "多一種戰術效果" }).innerText();
+  const pack = (classId, id, mainHand, weaponMasteries) => openAt({ class: classId, classEquipmentMethod: id, classEquipmentOptions: { mainHand },
+    levelOne: { languages, fightingStyle: "防禦", ...(weaponMasteries && { weaponMasteries }) } }, "level-one");
+  await pack("fighter", "strength-default", "巨劍");
+  assert.match(await lead(), /長休後可改選。已先填入主手武器，其餘請自己選。你還帶著連枷、標槍。$/u);
+  assert.deepEqual(await page.locator(mastery).evaluateAll(fields => fields.map(field => field.value)), ["巨劍", "", ""], "不替玩家填其他格");
+  await pack("barbarian", "default", "巨斧");
+  assert.match(await lead(), /其餘請自己選。你還帶著手斧。$/u);
+  await pack("fighter", "strength-default", "巨劍", ["巨劍", "連枷", "標槍"]);
+  assert.match(await lead(), /長休後可改選。$/u);
+  await openAt({ class: "fighter", levelOne: { languages, fightingStyle: "防禦" } }, "level-one");
+  assert.match(await lead(), /長休後可改選。$/u);
   await openAt({ class: "barbarian", levelOne: { languages, weaponMasteries: ["巨斧", "手斧"] } }, "level-one");
   const melee = await values(mastery);
   assert(melee.includes("巨斧") && !melee.includes("短弓") && !melee.includes("長弓"), "barbarian mastery options are melee-only");

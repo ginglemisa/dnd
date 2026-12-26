@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { gotoWorkspaceSheet, disableClassPrompts } = require("./regression-workspace");
+const { gotoWorkspaceSheet, disableClassPrompts, missedNotice } = require("./regression-workspace");
 
 const CUNNING = "warlock-magical-cunning";
 const HURL = "warlock-hurl-through-hell";
@@ -157,7 +157,7 @@ async function verifyPactWeapon(browser, url, width) {
     await die().selectOption("warlock");
     assert.ok(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth), `${width}px 不產生橫向捲動`);
     await button("未命中").click();
-    await close();
+    await missedNotice(page);
     assert.deepEqual([await slots(), await life()], [[5, 2, 2], [30, 0, "9"]], "未命中不消耗法術位與生命骰");
 
     await attack();

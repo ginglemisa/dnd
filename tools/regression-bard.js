@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { disableClassPrompts, gotoWorkspaceSheet, targetPicker } = require("./regression-workspace");
+const { disableClassPrompts, gotoWorkspaceSheet, missedNotice, targetPicker } = require("./regression-workspace");
 
 const INSPIRATION = "bard-inspiration";
 
@@ -115,9 +115,8 @@ async function verifyPeerlessSkill({ page, dialog, button, setup, dice, spent, h
   assert.match(await dialog.innerText(), /武器命中檢定 10 \+ 激勵骰 6 = 16。把 16 報給 DM，命中了嗎？/u);
   assert.equal(await spent(), 0, "確認命中前不消耗");
   await button("仍未命中，不消耗").click();
-  assert.match(await dialog.innerText(), /未命中/u);
+  await missedNotice(page);
   assert.deepEqual([await spent(), await history(2)], [0, ["1d10", "1d20+7"]], "仍未命中不擲傷害");
-  await button("完成").click();
 
   await dice(3, 6, 4);
   await attack.click();
@@ -132,7 +131,7 @@ async function verifyPeerlessSkill({ page, dialog, button, setup, dice, spent, h
     await dice(die, 2);
     await attack.click();
     assert.equal(await button(offer).count(), 0, `原骰 ${die}`);
-    await button("先不擲傷害").click();
+    await button("結束，不擲傷害").click();
     await button("完成").click();
   }
 
@@ -143,16 +142,15 @@ async function verifyPeerlessSkill({ page, dialog, button, setup, dice, spent, h
   await page.evaluate(key => TabletopMode.setBuiltInResourceSpent(key, 3, 4), INSPIRATION);
   await button("命中，消耗 1 次激勵").click();
   await toast(/未消耗無雙絕技的激勵/u);
-  await page.evaluate(() => AppDialog.dismissToasts());
+  await missedNotice(page);
   assert.equal(await spent(), 3);
-  await button("完成").click();
 
   for (const [level, used] of [[14, 4], [13, 0]]) {
     await setup(level, {}, used);
     await attack.click();
     assert.equal(await button(offer).count(), 0, "沒有次數或能力時只確認命中");
     await button("未命中").click();
-    await button("完成").click();
+    await missedNotice(page);
   }
 
   // 兼職盜賊先勾選偷襲，加骰命中後一併結算。
@@ -190,7 +188,7 @@ async function verifyPeerlessSkill({ page, dialog, button, setup, dice, spent, h
   await button("確定").click();
   assert.match(await dialog.innerText(), /武器命中檢定 9 \+ 激勵骰 7 = 16/u);
   await button("仍未命中，不消耗").click();
-  await button("完成").click();
+  await missedNotice(page);
   assert.equal(await spent(), 1);
 
   // 技能頁與動作頁共用同一份加骰。

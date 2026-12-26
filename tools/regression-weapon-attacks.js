@@ -1,9 +1,9 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { disableClassPrompts, gotoWorkspaceSheet } = require("./regression-workspace");
+const { disableClassPrompts, gotoWorkspaceSheet, missedNotice } = require("./regression-workspace");
 
-const WEAPONS = ["巨劍", "巨斧", "長棍", "短劍", "彎刀", "長弓", "釘頭錘", "巨棒", "長劍"];
+const WEAPONS = ["巨劍", "重弩", "巨斧", "長棍", "短劍", "彎刀", "長弓", "釘頭錘", "巨棒", "長劍"];
 const HIT_NOTES = {
   巨斧: /武器精通・順劈：近戰命中後，可再攻擊目標 5 呎內/u, 長棍: /武器精通・失衡：可要求目標進行體質豁免（DC 13），失敗則倒地。/u,
   短劍: /武器精通・侵擾：.*下一次攻擊檢定具有優勢/u, 彎刀: /武器精通・迅切：.*不需使用附贈/u,
@@ -54,8 +54,10 @@ async function openSheet(browser, url, width) {
     attack: (hand = "main") => page.locator(`[data-weapon-resolution="${hand}"]`).first().click(),
     history: count => page.evaluate(count => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1") || "[]").slice(0, count)
       .map(row => row.expression), count),
+    // 未命中而且沒有後續時只有短提示，其他結果都開視窗。
     async finish() {
-      await button("完成").waitFor();
+      await button("完成").or(page.locator("#app-toast .app-toast__message", { hasText: "未命中。" })).first().waitFor();
+      if (!await button("完成").count()) return missedNotice(page);
       assert.ok(await dialog.evaluate(node => [node, node.querySelector(".app-dialog__body")].every(item => item.scrollWidth <= item.clientWidth + 1)), "結果不溢出");
       const result = await text();
       await button("完成").click();
@@ -69,22 +71,24 @@ async function verifyHitFirst({ setup, dice, attack, history, finish, critical, 
   await setup();
   await dice(20, 4);
   await attack();
-  assert.match(await text(), /^主手巨劍・攻擊[\s\S]*20 \+ 5 = 25[\s\S]*確認有沒有命中/u);
+  assert.match(await text(), /^主手巨劍・攻擊[\s\S]*20 \+ 5 = 25\n擲出 20，必定命中，而且是重擊。/u);
+  assert.doesNotMatch(await text(), /確認有沒有命中|巨劍；|巨劍\n/u, "結果已經確定，標題有武器名稱就不重複");
   assert.equal(await critical.isChecked(), true);
   assert.equal(await savage.count(), 0, "沒有專長時不列");
   assert.deepEqual(await history(1), ["1d20+5"], "確認命中前不擲傷害");
   await button("命中").click();
   // 擲 d20 寫「命中檢定」，標題才用「攻擊」稱呼整個攻擊。
-  assert.match(await finish(), /^主手巨劍・攻擊[\s\S]*近戰武器命中檢定 20 \+ 5 = 25[\s\S]*近戰武器傷害｜揮砍 /u);
+  assert.match(await finish(), /^主手巨劍・攻擊[\s\S]*近戰武器命中檢定 20 \+ 5 = 25\n+重擊\n+近戰武器傷害｜揮砍 /u, "沒有命中加成的角色也寫出重擊");
   assert.deepEqual(await history(2), ["4d6+3", "1d20+5"]);
 
   await dice(12, 4);
   await attack();
   assert.equal(await critical.isChecked(), false);
-  assert.doesNotMatch(await text(), /必定未命中/u);
+  assert.match(await text(), /12 \+ 5 = 17\n把總值報給 DM，確認有沒有命中/u);
+  assert.doesNotMatch(await text(), /必定/u);
   await button("命中").click();
   const hit = await finish();
-  assert.doesNotMatch(hit, /劃傷|精通/u, "劃傷只在未命中時生效");
+  assert.doesNotMatch(hit, /劃傷|精通|重擊/u, "劃傷只在未命中時生效");
   assert.deepEqual(await history(1), ["2d6+3"]);
 
   // 其他職業的武器與徒手也一樣，沒有武器精通時不列。
@@ -103,17 +107,21 @@ async function verifyHitFirst({ setup, dice, attack, history, finish, critical, 
 }
 
 async function verifyMasteries({ page, setup, dice, attack, history, finish, button, text, dialog }) {
+  const primary = () => dialog.locator(".app-dialog__button--primary").allTextContents();
   // 劃傷未命中直接算出傷害，只看攻擊屬性調整值，不擲骰。
   await setup();
   await dice(1);
   await attack();
-  assert.match(await text(), /原骰 1，必定未命中/u);
+  assert.match(await text(), /擲出 1，必定未命中。/u);
+  assert.doesNotMatch(await text(), /確認有沒有命中/u);
+  assert.deepEqual(await primary(), ["未命中"]);
   await button("未命中").click();
-  assert.match(await finish(), /近戰武器命中檢定 1 \+ 5 = 6.*\n+未命中\n+武器精通・劃傷｜揮砍 3；未命中仍造成等同力量調整值的傷害/u);
+  assert.match(await finish(), /近戰武器命中檢定 1 \+ 5 = 6.*\n+未命中\n+武器精通・劃傷｜未命中仍造成 3 點揮砍傷害/u);
   assert.deepEqual((await history(2))[1], "1d20+5", "劃傷是固定傷害");
   await setup({ str: "10" });
   await dice(5);
   await attack();
+  assert.deepEqual(await primary(), ["命中"]);
   await button("未命中").click();
   assert.match(await finish(), /劃傷：力量調整值不是正數，這次沒有傷害/u);
 
@@ -128,7 +136,7 @@ async function verifyMasteries({ page, setup, dice, attack, history, finish, but
     await button("未命中").click();
     const missed = await finish();
     if (mainHand === "彎刀") assert.match(missed, note, "迅切和是否命中無關");
-    else assert.doesNotMatch(missed, /武器精通/u, mainHand);
+    else assert.equal(missed, `主手${mainHand}・攻擊：未命中。`, "沒有後續要處理，只用短提示");
   }
 
   // 沒有真的選這把武器的精通，就不生效。
@@ -137,7 +145,7 @@ async function verifyMasteries({ page, setup, dice, attack, history, finish, but
     await dice(5);
     await attack();
     await button("未命中").click();
-    assert.doesNotMatch(await finish(), /劃傷/u, `選了「${pick}」`);
+    assert.equal(await finish(), "主手巨劍・攻擊：未命中。", `選了「${pick}」`);
   }
 
   // 手填攻擊不知道用哪一項屬性，只提醒算法。
@@ -158,7 +166,7 @@ async function verifyMasteries({ page, setup, dice, attack, history, finish, but
   assert.equal(await replacement.inputValue(), "", "只替換這一擊");
   await attack();
   await button("未命中").click();
-  assert.match(await finish(), /武器精通・劃傷｜揮砍 3/u);
+  assert.match(await finish(), /武器精通・劃傷｜未命中仍造成 3 點揮砍傷害/u);
   await page.evaluate(() => TabletopActions.setMode("reaction"));
   const option = page.locator('#tabletop-action-panel-reaction [data-action-option-key$="opportunity-attack"]').first();
   if (await option.getAttribute("aria-expanded") !== "true") await option.click();
@@ -176,7 +184,7 @@ async function verifyMasteries({ page, setup, dice, attack, history, finish, but
   await react();
   await button("擲 1 顆").click();
   await button("未命中").click();
-  assert.match(await finish(), /武器精通・劃傷｜揮砍 3/u);
+  assert.match(await finish(), /武器精通・劃傷｜未命中仍造成 3 點揮砍傷害/u);
 }
 
 async function verifySavageAttacker({ page, setup, dice, attack, history, finish, button, text, dialog, critical, savage }) {
@@ -188,30 +196,24 @@ async function verifySavageAttacker({ page, setup, dice, attack, history, finish
   assert.equal(await savage.isChecked(), false, "每回合 1 次，由玩家決定要不要用");
   await savage.check();
   await button("命中").click();
-  assert.match(await text(), /^兇蠻打手[\s\S]*第 1 次：1 \+ 2 \+ 3 = 6\n第 2 次：5 \+ 6 \+ 3 = 14/u);
-  await button("用 14 點").click();
-  assert.match(await finish(), /5 \+ 6 \+ 3 = 14；兇蠻打手：第 1 次 6，第 2 次 14，採用第 2 次/u);
+  assert.match(await finish(), /5 \+ 6 \+ 3 = 14；兇蠻打手：第 1 次 6，第 2 次 14，採用較高的/u, "不必再選，兩次點數都列出");
   assert.deepEqual(await prior(), ["2d6+3", "2d6+3", "1d20+5"]);
 
-  // 可以改選較低的，直接關閉則用較高的。重擊時兩次都加倍。
-  for (const [close, expected] of [[() => button("改用 7 點").click(), /= 7；.*採用第 2 次/u], [() => page.keyboard.press("Escape"), /= 23；.*採用第 1 次/u]]) {
-    await dice(20, 5, 5, 5, 5, 1);
-    await attack();
-    assert.equal(await critical.isChecked(), true);
-    await savage.check();
-    await button("命中").click();
-    await button("用 23 點").waitFor();
-    await close();
-    assert.match(await finish(), expected);
-    assert.deepEqual(await prior(), ["4d6+3", "4d6+3", "1d20+5"]);
-  }
+  // 第一次較高時用第一次。重擊時兩次都加倍。
+  await dice(20, 5, 5, 5, 5, 1);
+  await attack();
+  assert.equal(await critical.isChecked(), true);
+  await savage.check();
+  await button("命中").click();
+  assert.match(await finish(), /= 23；兇蠻打手：第 1 次 23，第 2 次 7，採用較高的/u);
+  assert.deepEqual(await prior(), ["4d6+3", "4d6+3", "1d20+5"]);
 
-  // 點數相同不必選，未命中不擲，徒手打擊不是武器。
+  // 未命中不擲，徒手打擊不是武器。
   await dice(12, 3);
   await attack();
   await savage.check();
   await button("命中").click();
-  assert.match(await finish(), /第 1 次 9，第 2 次 9/u);
+  assert.match(await finish(), /第 1 次 9，第 2 次 9$/mu);
   await attack();
   await savage.check();
   await button("未命中").click();
@@ -219,7 +221,7 @@ async function verifySavageAttacker({ page, setup, dice, attack, history, finish
   await setup({ ...soldier, mainHand: "徒手" });
   await attack();
   assert.equal(await savage.count(), 0);
-  await button("先不擲傷害").click();
+  await button("結束，不擲傷害").click();
   await button("完成").click();
 
   // 偷襲等額外傷害只擲一次。
@@ -229,7 +231,6 @@ async function verifySavageAttacker({ page, setup, dice, attack, history, finish
   await savage.check();
   await dialog.getByLabel(/^偷襲/u).check();
   await button("命中").click();
-  await button("用 9 點").click();
   assert.match(await finish(), /偷襲/u);
   assert.deepEqual(await history(4), ["2d6", "1d6+3", "1d6+3", "1d20+5"]);
 
@@ -240,7 +241,6 @@ async function verifySavageAttacker({ page, setup, dice, attack, history, finish
   await attack();
   await savage.check();
   await button("命中").click();
-  await button("用 15 點").click();
   const vicious = await finish();
   assert.match(vicious, /兇蠻打手：第 1 次 5，第 2 次 15/u);
   assert.equal(vicious.match(/兇蠻打手/gu).length, 1, "附加的傷害骰不重擲");
@@ -250,11 +250,12 @@ async function verifySavageAttacker({ page, setup, dice, attack, history, finish
   await setup(soldier);
   await page.evaluate(() => DiceRoller.setEnabled(false));
   await attack();
+  assert.match(await text(), /擲 1d20，加 5，輸入總值。/u);
   await dialog.getByLabel("手動擲骰總值").fill("18");
   await button("確定").click();
   await savage.check();
   await button("命中").click();
-  assert.match(await text(), /兇蠻打手：傷害骰擲兩次，輸入要用的那一次/u);
+  assert.match(await text(), /兇蠻打手：傷害骰擲兩次，輸入要用的那一次[\s\S]*擲 2d6，加 3，輸入總值。/u);
   await dialog.getByLabel("手動擲骰總值").fill("11");
   await button("確定").click();
   assert.match(await finish(), /揮砍 11/u);
@@ -278,8 +279,7 @@ async function verifyTrueStrike({ page, setup, dice, history, finish, button, cr
   assert.equal(await critical.isChecked(), true);
   await savage.check();
   await button("命中").click();
-  await button("用 16 點").click();
-  assert.match(await finish(), /兇蠻打手：第 1 次 8，第 2 次 16，採用第 2 次[\s\S]*額外光耀傷害[\s\S]*武器精通・失衡：可要求目標進行體質豁免（DC 15）/u);
+  assert.match(await finish(), /兇蠻打手：第 1 次 8，第 2 次 16，採用較高的[\s\S]*額外光耀傷害[\s\S]*武器精通・失衡：可要求目標進行體質豁免（DC 15）/u);
   assert.deepEqual(await history(4), ["2d6", "2d8+4", "2d8+4", "1d20+7"]);
 }
 
@@ -303,8 +303,9 @@ async function verifyAttackCounts({ page, setup }) {
     return await note.count() ? note.innerText() : "";
   };
   const multiclass = (classId, level) => ({ __multiclass: { enabled: true, classes: [{ classId, level }] } });
-  const twice = "攻擊動作可攻擊 2 次。";
-  for (const [level, expected] of [["4", ""], ["5", twice], ["11", "攻擊動作可攻擊 3 次。"], ["20", "攻擊動作可攻擊 4 次。"]]) {
+  const press = "每次按一次結算。";
+  const twice = "攻擊動作可攻擊 2 次。" + press;
+  for (const [level, expected] of [["4", ""], ["5", twice], ["11", "攻擊動作可攻擊 3 次。" + press], ["20", "攻擊動作可攻擊 4 次。" + press]]) {
     assert.equal(await read({ level }), expected, `戰士 ${level} 級`);
   }
   for (const classId of ["barbarian", "monk", "paladin", "ranger"]) assert.equal(await read({ class: classId, level: "5" }), twice, classId);
@@ -312,11 +313,13 @@ async function verifyAttackCounts({ page, setup }) {
   assert.equal(await read({ level: "5", ...multiclass("barbarian", 5) }), twice, "不同職業的額外攻擊不疊加");
   assert.equal(await read({ level: "4", ...multiclass("barbarian", 4) }), "", "各看自己的職業等級");
   const blade = ["warlock-pact-of-the-blade", "warlock-thirsting-blade"];
-  assert.equal(await read({ class: "warlock", level: "5" }, blade), "攻擊動作可攻擊 2 次，只限契約武器。");
+  assert.equal(await read({ class: "warlock", level: "5" }, blade), "攻擊動作可攻擊 2 次，只限契約武器。" + press);
   assert.doesNotMatch(await page.locator("#tabletop-weapon-rule-summary").textContent(), /饑渴魔刃/u, "武器區已經寫出次數，提示不重複");
   assert.equal(await read({ level: "5", ...multiclass("warlock", 5) }, blade), twice, "次數相同時不另列契約武器");
   assert.equal(await read({ level: "5", ...multiclass("warlock", 12) }, [...blade, "warlock-devouring-blade"]),
-    "攻擊動作可攻擊 2 次。都用契約武器時可攻擊 3 次。");
+    "攻擊動作可攻擊 2 次。都用契約武器時可攻擊 3 次。" + press);
+  assert.equal(await read({ level: "5", mainHand: "重弩" }), twice + "重弩要裝填，每個動作只能射 1 次，有能力忽略裝填時除外。");
+  assert.equal(await read({ level: "4", mainHand: "重弩" }), "", "只攻擊 1 次時不必提醒裝填");
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1));
 }
 
@@ -324,7 +327,7 @@ async function verifyAttackCounts({ page, setup }) {
 async function verifyFollowUps({ page, setup, dice, attack, history, finish, button, text, dialog, critical }) {
   const single = button("擲 1 顆");
   const twice = button("擲 2 顆取高");
-  const keep = name => dialog.getByLabel(`這次打別的目標，保留${name}的提醒`);
+  const keep = name => dialog.getByLabel(`打別的目標，${name}留到下次再問`);
   const pending = () => page.evaluate(() => TabletopResolution.hasFollowUps());
   const resolve = async (outcome, roll) => {
     await attack();
@@ -343,7 +346,7 @@ async function verifyFollowUps({ page, setup, dice, attack, history, finish, but
   assert.equal(await page.evaluate(() => JSON.stringify(TabletopMode.collectState())), saved, "提醒不寫進存檔");
   assert.doesNotMatch(await page.evaluate(() => JSON.stringify([collectStateObject(), collectShareState()])), /剛才沒打中|followUp/u);
   await attack();
-  assert.match(await text(), /^鑽研攻擊[\s\S]*鑽研攻擊：攻擊剛才沒打中的同一個目標時有優勢，只限下一次攻擊，到你的下個回合結束前。\n打別的目標或已經過期，擲 1 顆。\n沒有劣勢：擲 2 顆取高。\n同時有劣勢：互相抵銷，擲 1 顆。/u);
+  assert.match(await text(), /^鑽研攻擊[\s\S]*鑽研攻擊：再攻擊剛才沒打中的目標時有優勢，到你的下個回合結束前。\n符合就擲 2 顆取高，否則擲 1 顆。\n同時有劣勢也擲 1 顆。\n/u);
   assert.ok(await fits());
   assert.equal(await keep("鑽研攻擊").isChecked(), false);
   await button("取消").click();
@@ -356,6 +359,11 @@ async function verifyFollowUps({ page, setup, dice, attack, history, finish, but
   assert.equal(await pending(), false);
   await resolve("命中");
   assert.equal((await history(2))[1], "1d20+8", "用掉後不再詢問");
+
+  await setup({ level: "13", mainHand: "長棍" });
+  assert.equal(await resolve("未命中"), "主手長棍・攻擊：未命中。鑽研攻擊：下次攻擊時會提醒你。");
+  await resolve("命中", twice);
+  await setup({ level: "13" });
 
   // 打別的目標時可以保留，沒有勾選就用掉。
   await resolve("未命中");
@@ -384,9 +392,9 @@ async function verifyFollowUps({ page, setup, dice, attack, history, finish, but
     await dice(12, 4);
     await resolve("未命中");
     assert.equal(await pending(), false, label + " 未命中不算");
-    await resolve("命中");
+    assert.match(await resolve("命中"), /武器精通・侵擾：.*具有優勢。下次攻擊時會提醒你。/u, label);
     await attack();
-    assert.match(await text(), /^侵擾[\s\S]*侵擾：攻擊剛才打傷的同一個目標時有優勢/u, label);
+    assert.match(await text(), /^侵擾[\s\S]*侵擾：再攻擊剛才打傷的目標時有優勢/u, label);
     await twice.click();
     await button("未命中").click();
     await finish();
@@ -395,7 +403,7 @@ async function verifyFollowUps({ page, setup, dice, attack, history, finish, but
   }
   await setup({ mainHand: "短劍", str: "1", dex: "1" });
   await dice(12, 1);
-  await resolve("命中");
+  assert.doesNotMatch(await resolve("命中"), /會提醒你/u);
   assert.equal(await pending(), false, "傷害是 0 就沒有侵擾");
   await setup({ mainHand: "短劍", "fighter-weapon-mastery-pick-1": "長棍" });
   await resolve("命中");
@@ -439,12 +447,13 @@ async function verifyFollowUps({ page, setup, dice, attack, history, finish, but
   await dice(12, 4);
   await resolve("命中", twice);
   await attack();
-  assert.match(await text(), /^精準追獵、侵擾[\s\S]*以上都不符合，擲 1 顆。/u);
+  assert.match(await text(), /^精準追獵、侵擾[\s\S]*符合就擲 2 顆取高，否則擲 1 顆。/u);
   await button("取消").click();
   await page.evaluate(() => { TabletopMode.endState("rogue-steady-aim"); TabletopMode.startState("rogue-steady-aim"); });
   await attack();
   assert.match(await text(), /^手穩就準、精準追獵、侵擾/u);
-  assert.doesNotMatch(await text(), /擲 1 顆。\n沒有劣勢/u, "手穩就準不限目標");
+  assert.match(await text(), /沒有劣勢：擲 2 顆取高。/u);
+  assert.doesNotMatch(await text(), /符合就擲/u, "手穩就準不限目標");
   assert.ok(await fits());
   await twice.click();
   assert.equal(await dialog.getByRole("checkbox", { name: /^獵人印記/u }).isChecked(), false, "不一定是打標記目標");
@@ -493,7 +502,7 @@ async function verifyFollowUpSources({ page, setup, dice, attack, history, finis
   const option = page.locator('#tabletop-action-panel-reaction [data-action-option-key$="opportunity-attack"]').first();
   if (await option.getAttribute("aria-expanded") !== "true") await option.click();
   await page.locator("#tabletop-action-panel-reaction .tabletop-action-description:visible").getByRole("button", { name: /攻擊結算/u }).click();
-  assert.match(await text(), /侵擾：攻擊剛才打傷的同一個目標時有優勢/u);
+  assert.match(await text(), /侵擾：再攻擊剛才打傷的目標時有優勢/u);
   assert.ok(await dialog.evaluate(node => [node, node.querySelector(".app-dialog__body")].every(item => item.scrollWidth <= item.clientWidth + 1)));
   await button("擲 2 顆取高").click();
   await critical.waitFor();
@@ -503,7 +512,7 @@ async function verifyFollowUpSources({ page, setup, dice, attack, history, finis
   await page.locator('#tabletop-action-panel-action [data-action-option-key="dynamic-action-class-8jjnkp"]').click();
   await page.locator("#tabletop-action-panel-action .tabletop-action-description:visible").getByRole("button", { name: /使用能力/u }).click();
   assert.match(await text(), /^魯莽攻擊[\s\S]*侵擾：/u);
-  await dialog.getByLabel("這次打別的目標，保留侵擾的提醒").check();
+  await dialog.getByLabel("打別的目標，侵擾留到下次再問").check();
   await button("擲命中").click();
   await hit("未命中");
   assert.equal(await pending(), true, "魯莽攻擊打別的目標時保留");

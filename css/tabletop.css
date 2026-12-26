@@ -4463,6 +4463,18 @@ button.share-link__copy {
   cursor: pointer;
 }
 
+/* 確認命中時的勾選。折行後文字仍對齊第一行。 */
+.tabletop-hit-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  margin: 0.35rem 0 0;
+}
+
+.tabletop-hit-choice input {
+  flex: 0 0 auto;
+}
+
 .tabletop-cast-form__choice input {
   flex: 0 0 auto;
   margin: 0;

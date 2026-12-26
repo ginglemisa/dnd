@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { disableClassPrompts, gotoWorkspaceSheet } = require("./regression-workspace");
+const { disableClassPrompts, gotoWorkspaceSheet, missedNotice } = require("./regression-workspace");
 
 const RAGE = "barbarian-rage";
 const PERSISTENT = "barbarian-persistent-rage";
@@ -132,7 +132,7 @@ async function verifyReckless({ page, dialog, button, setup, dice, action, histo
   await dialog.getByRole("radio", { name: /殘暴打擊/u }).check();
   await button("擲命中").click();
   assert.deepEqual([await effects.count(), await frenzy.count()], [1, 1], "狂怒與殘暴打擊可加在同一下");
-  await button("先不擲傷害").click();
+  await button("結束，不擲傷害").click();
   await button("完成").click();
 
   // 弓不能用力量，只剩徒手。飛鏢有靈巧，可以用力量投擲。
@@ -190,7 +190,7 @@ async function verifyMelee({ page, dialog, button, setup, action, history, dice 
     await attack.click();
     assert.doesNotMatch(await dialog.innerText(), /用哪一項屬性/u);
     await button("未命中").click();
-    await button("完成").click();
+    assert.equal(await missedNotice(page), "主手匕首・攻擊：未命中。");
   }
 
   // 飛鏢依靈巧取較高的調整值。沒有靈巧的遠程武器仍用敏捷。

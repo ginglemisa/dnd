@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 require("./regression-legal-notice");
-const { gotoWorkspaceSheet, disableClassPrompts, targetPicker } = require("./regression-workspace");
+const { gotoWorkspaceSheet, disableClassPrompts, missedNotice, targetPicker } = require("./regression-workspace");
 const { makeSummonLibrary } = require("./workspace-library-fixture");
 const { serve } = require("./performance/server");
 
@@ -654,7 +654,7 @@ async function verifyHuntersMarkResolution(page) {
   await marked.check();
   const miss = await roll();
   await button("未命中").click();
-  await button("完成").click();
+  await missedNotice(page);
   assert.deepEqual(await roll(), miss, "未命中不追加任何傷害");
   await page.evaluate(() => TabletopMode.stopConcentration());
   assert.equal(await page.evaluate(() => TabletopSpells.getTargetMark()), null);
@@ -691,7 +691,7 @@ async function verifyHuntersMarkResolution(page) {
   await button("確定").click();
   assert.equal(await critical.isChecked(), false, "手擲總值 20 不代表原骰為 20");
   await button("未命中").click();
-  await button("完成").click();
+  await missedNotice(page);
   assert.equal(await arrows(), 2, "手擲未命中照常消耗彈藥");
   await page.evaluate(() => DiceRoller.setEnabled(true));
 }

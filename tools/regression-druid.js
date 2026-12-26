@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { disableClassPrompts, gotoWorkspaceSheet } = require("./regression-workspace");
+const { disableClassPrompts, gotoWorkspaceSheet, missedNotice } = require("./regression-workspace");
 
 const SHAPE = "druid-wild-shape";
 const PRIMAL = { "druid-elemental-fury-primal-strike": true };
@@ -176,7 +176,7 @@ async function verifyPrimalStrike({ page, dialog, button, setup, dice, history, 
   await button("擲 1 顆").click();
   assert.doesNotMatch(await dialog.allInnerTexts().then(texts => texts.join()), /原初打擊/u, "藉機攻擊不在自己的回合");
   await button("未命中").click();
-  await button("完成").click();
+  await missedNotice(page);
 
   // 單獨擲額外傷害時也能選重擊。
   await setup(7, PRIMAL);
@@ -210,9 +210,7 @@ async function verifyBeastAttack({ page, dialog, button, setup, dice, history, f
   assert.match(await text(), /狼・咬擊[\s\S]*近戰命中檢定[\s\S]*重擊（傷害骰加倍）/u);
   assert.doesNotMatch(await text(), /原初打擊/u);
   await button("未命中").click();
-  const missed = await finish();
-  assert.match(missed, /咬擊｜未命中/u);
-  assert.doesNotMatch(missed, /倒地|傷害｜/u);
+  assert.equal(await missedNotice(page), "狼・咬擊：未命中。");
   await attack("狼咬擊");
   await button("命中").click();
   const hit = await finish();
@@ -273,7 +271,7 @@ async function verifyBeastAttack({ page, dialog, button, setup, dice, history, f
   await setup(8, inForm("ape"));
   await dice(12, 2);
   await attack("石塊");
-  await button("先不擲傷害").click();
+  await button("結束，不擲傷害").click();
   assert.match(await finish(), /石塊已標記為「已使用」。/u);
   const rock = card.filter({ hasText: "石塊" });
   assert.equal(await rock.getByLabel("石塊已使用").isChecked(), true, "已擲命中就算用掉");
@@ -295,7 +293,7 @@ async function verifyBeastAttack({ page, dialog, button, setup, dice, history, f
   await button("確定").click();
   await dialog.getByLabel("重擊（傷害骰加倍）").check();
   await button("命中").click();
-  assert.match(await text(), /4d6\+3/u);
+  assert.match(await text(), /擲 4d6，加 3，輸入總值。/u);
   await dialog.getByRole("textbox").or(dialog.getByRole("spinbutton")).fill("16");
   await button("確定").click();
   assert.match(await finish(), /16/u);

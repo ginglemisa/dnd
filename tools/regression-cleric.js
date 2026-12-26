@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { disableClassPrompts, gotoWorkspaceSheet, targetPicker, clickTabletopUndo } = require("./regression-workspace");
+const { disableClassPrompts, gotoWorkspaceSheet, missedNotice, targetPicker, clickTabletopUndo } = require("./regression-workspace");
 
 const CHANNEL = "cleric-channel-divinity";
 const prepared = (...ids) => ({ __spellManagement: { version: 2, manual: false,
@@ -78,7 +78,7 @@ async function openCleric(browser, url, width) {
   };
 }
 
-async function verifyDivineStrike({ dialog, button, setup, dice, history, action, cast, fits }) {
+async function verifyDivineStrike({ page, dialog, button, setup, dice, history, action, cast, fits }) {
   const strike = { "cleric-blessed-strikes-divine-strike": true };
   const wizard = { __multiclass: { enabled: true, classes: [{ classId: "wizard", level: 1, subclassId: "",
     options: { values: { "mc-spellcasting-ability": "int" }, lists: {} } }] }, ...prepared({ spellId: "true-strike", spellClass: "wizard" }) };
@@ -106,7 +106,7 @@ async function verifyDivineStrike({ dialog, button, setup, dice, history, action
   await button("擲 1 顆").click();
   assert.doesNotMatch(await dialog.innerText(), /神聖打擊/u);
   await button("未命中").click();
-  await button("完成").click();
+  assert.match(await missedNotice(page), /^藉機攻擊・.+：未命中。$/u);
 }
 
 // 攻擊備註存檔用原文，跑團寫完整，PDF 欄位窄改印短版。

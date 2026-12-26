@@ -2684,7 +2684,14 @@
     }).join("")}</select>${weaponMasteryDescriptionButton(masteryName)}</div>${optionNote(WEAPON_MASTERY_SUMMARIES[masteryName])}</div>`;
     };
     const prefilled = selected.some(Boolean) && (LEVEL_ONE_DEFINITIONS[key].defaults.weaponMasteries || LEVEL_ONE_DEFINITIONS[key].prefillMasteryFromDefaultWeapon);
-    const prefillNote = !prefilled ? "" : draft.choices.classEquipmentMethod === "gold" ? "已先填好新手推薦，可直接用或自行更換；空格再自己選。" : "已先填入初始裝備的武器，可直接用，也能改。";
+    // 只先填主手武器的職業，寫明還要自己選，並列出身上還沒選的武器。
+    const partial = prefilled && !LEVEL_ONE_DEFINITIONS[key].defaults.weaponMasteries;
+    const carried = (draft.selections.classEquipment?.content?.items || []).map(item => item.name)
+      .filter(name => options.some(([option]) => option === name) && !selected.includes(name));
+    const gold = draft.choices.classEquipmentMethod === "gold";
+    const prefillNote = !prefilled ? ""
+      : !partial ? (gold ? "已先填好新手推薦，可直接用或自行更換；空格再自己選。" : "已先填入初始裝備的武器，可直接用，也能改。")
+        : !gold && selected.filter(Boolean).length < count ? `已先填入主手武器，其餘請自己選。${carried.length ? `你還帶著${carried.join("、")}。` : ""}` : "";
     body.innerHTML = `<h3>${CLASS_LABELS[key]}：選 ${count} 種精通武器</h3><p class="quick-build-lead">用這些武器攻擊時，多一種戰術效果。選你實際會用的武器，長休後可改選。${prefillNote}</p><section class="quick-build-choice-panel"><div class="quick-build-spell-fields">${Array.from({ length: count }, (_, index) => select(index)).join("")}</div></section>${conceptHelp("什麼是武器精通？")}`;
     body.querySelectorAll("[data-level-one-mastery]").forEach(selectEl => selectEl.addEventListener("change", () => updateLevelOneField(next => { next.weaponMasteries = [...body.querySelectorAll("[data-level-one-mastery]")].map(item => item.value || ""); })));
   }

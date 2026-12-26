@@ -13,7 +13,7 @@ const { chromium, webkit } = require("playwright");
 require("./tools/regression-legal-notice");
 const { parseCheckArgs, selectChecks, runChecks } = require("./tools/regression-checks");
 const { importQuickBuild, seedQuickBuild } = require("./tools/regression-quick-build");
-const { reloadAsOwner, gotoWorkspaceSheet, disableClassPrompts, targetPicker, clickTabletopUndo, closeDiceRoller, removeUsedWork } = require("./tools/regression-workspace");
+const { reloadAsOwner, gotoWorkspaceSheet, disableClassPrompts, targetPicker, clickTabletopUndo, closeDiceRoller, missedNotice, removeUsedWork } = require("./tools/regression-workspace");
 
 // Captured from parser-assisted output at 76a4172, before disconnecting it.
 // Each class row is [mode, minimum level, label, persisted option key].
@@ -1418,7 +1418,7 @@ async function verifyFighterResources(browser, url) {
     await choose("bonus", "qmmfue");
     await use.click();
     await decide("使用能力");
-    assert.match(await dialog.innerText(), /1d10\s*\+\s*9/u);
+    assert.match(await dialog.innerText(), /擲 1d10，加 9，輸入總值。/u);
     assert.deepEqual(await manualTotal.evaluate(input => [input.min, input.max]), ["10", "19"]);
     await decide("取消");
     assert.deepEqual(await state(), afterMind, "手擲回氣取消不扣次數");
@@ -1859,7 +1859,7 @@ async function verifyClericStrikesAndIntervention(browser, url) {
     assert.match(critical[1], /^2d4/u);
     await attack.click();
     await decide("未命中");
-    await decide("完成");
+    await missedNotice(page);
     assert.deepEqual((await recent()).slice(1), critical.slice(0, 2), "未命中只擲攻擊檢定");
     const potent = { "cleric-blessed-strikes-divine-strike": false, "cleric-blessed-strikes-potent-spellcasting": true, temporaryHp: 12 };
     await setup(13, potent);
@@ -2732,13 +2732,13 @@ async function verifyRogueActions(browser, url) {
     await decide("擲 2 顆取高");
     assert.equal(await dialog.getByRole("checkbox", { name: /^獵人印記/u }).isChecked(), false, "手穩就準不代表攻擊標記目標");
     await decide("未命中");
-    await decide("完成");
+    await missedNotice(page);
     assert.equal((await history())[0].expression, "2d20 取高+6");
     assert.equal(await ready(), false);
     assert.equal(await speed.textContent(), "0 呎");
     await attack.click();
     await decide("未命中");
-    await decide("完成");
+    await missedNotice(page);
     assert.equal((await history())[0].expression, "1d20+6");
     await page.evaluate(() => TabletopMode.endState("rogue-steady-aim"));
     assert.match(await speed.textContent(), /攀爬 30/u);
@@ -3368,8 +3368,7 @@ async function verifySacredWeapon(browser, url) {
     await attack.click();
     assert.equal(await dialog.getByLabel("這一擊的傷害類型").inputValue(), "piercing", "下一擊重新選擇");
     await decide("未命中");
-    assert.doesNotMatch(await dialog.innerText(), /聖光打擊/u);
-    await decide("完成");
+    assert.doesNotMatch(await missedNotice(page), /聖光打擊/u);
     await page.evaluate(() => {
       const spellId = "true-strike";
       const entry = { spellId, spell: SpellCatalog.getSpell(spellId), spellClass: "bard" };
@@ -3591,6 +3590,10 @@ async function verifySharedActionResolution(browser, url) {
       }, quantity);
       await page.getByRole("dialog", { name: "首次射擊", exact: true }).getByRole("button", { name: outcome, exact: true }).click();
       assert.deepEqual(await page.evaluate(() => window.conditionalAttack), expected, `conditional shot after ${outcome}`);
+      if (outcome === "未命中") {
+        assert.equal(await missedNotice(page), "條件射擊結果：未命中。", "後續射擊沒有發生，不必再開視窗");
+        continue;
+      }
       const summary = page.getByRole("dialog", { name: "條件射擊結果", exact: true });
       assert.match(await summary.innerText(), /首次射擊/u);
       await summary.getByRole("button", { name: "完成", exact: true }).click();
@@ -3647,7 +3650,7 @@ async function verifyFighterAttackResolution(page) {
   await attack.click();
   assert.equal(await critical.isChecked(), false, "總等級 15 不提前擴大武器重擊範圍");
   await decide("未命中");
-  assert.match(await dialog.innerText(), /鑽研攻擊.*下一次.*優勢/u);
+  assert.match(await dialog.innerText(), /鑽研攻擊：下次攻擊時會提醒你。/u);
   const missed = await recent();
   assert.equal(missed[0], "3", "劃傷未命中仍有固定傷害");
   assert.match(missed[1], /^1d20/u, "未命中不擲傷害骰");
@@ -3723,7 +3726,7 @@ async function verifyFighterAttackResolution(page) {
   await decide("確定");
   assert.equal(await critical.isChecked(), false, "手擲總值 20 不能當作原骰 20");
   await decide("未命中");
-  await decide("完成");
+  assert.equal(await missedNotice(page), "主手徒手・攻擊：未命中。鑽研攻擊：下次攻擊時會提醒你。");
   assert.deepEqual(await recent(), prior, "手擲不寫入自動骰歷史");
 }
 
@@ -11545,7 +11548,7 @@ async function verifyClassActionEffects(page) {
     await targetPicker(dialog, "這次治療誰？").choose("self");
     await dialog.getByRole("button", { name: "使用能力" }).click();
     const total = page.getByRole("dialog", { name: "修補光束" });
-    assert.match(await total.innerText(), /2d6\+2/);
+    assert.match(await total.innerText(), /擲 2d6，加 2，輸入總值。/);
     await total.getByLabel("手動擲骰總值").fill("8");
     return total;
   };
@@ -11596,7 +11599,7 @@ async function verifyClassActionEffects(page) {
   await spectrum.getByRole("combobox").selectOption("radiant");
   await spectrum.getByRole("button", { name: "結算" }).click();
   const total = page.getByRole("dialog", { name: "分光透鏡", exact: true });
-  assert.match(await total.innerText(), /2d6(?!\+)/);
+  assert.match(await total.innerText(), /擲 2d6，輸入總值。/);
   await total.getByLabel("手動擲骰總值").fill("9");
   await total.getByRole("button", { name: "確定" }).click();
   assert.match(await total.innerText(), /體質豁免.*DC 13[\s\S]*光耀 9.*成功減半 4/);

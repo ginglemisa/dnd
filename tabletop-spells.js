@@ -791,6 +791,7 @@
   // 手穩就準不限定目標，和精準追獵同時生效也只取高一次。
   // 兩行對應「擲 1 顆」「擲 2 顆取高」兩顆按鈕，所有詢問顆數的視窗共用。
   const ROLL_COUNT_HINT = "沒有劣勢：擲 2 顆取高。\n同時有劣勢：互相抵銷，擲 1 顆。";
+  const FOLLOW_UP_HINT = "符合就擲 2 顆取高，否則擲 1 顆。\n同時有劣勢也擲 1 顆。";
 
   function getAttackAdvantage({ innate = false } = {}) {
     const aim = globalScope.TabletopMode?.getSteadyAim?.();
@@ -818,9 +819,8 @@
     const isCurrent = () => field.isCurrent() && (!aim || aim.current()) && marked === Boolean(getMarkAdvantage())
       && enabled === Boolean(globalScope.DiceRoller?.isEnabled?.());
     const roll = await chooseAdvantage([...sources.map(([name]) => name), ...field.names].join("、"),
-      [...sources.map(source => source.join("：")), field.text,
-        !always.length && (marked ? "以上都不符合，擲 1 顆。" : "打別的目標或已經過期，擲 1 顆。")].filter(Boolean).join("\n"),
-      isCurrent, { content: field.element, manual: !enabled })(trigger);
+      [...sources.map(source => source.join("：")), field.text].join("\n"),
+      isCurrent, { content: field.element, manual: !enabled, hint: always.length ? ROLL_COUNT_HINT : FOLLOW_UP_HINT })(trigger);
     return roll && { ...roll, ...(aim && { aim }), followUps: field };
   }
 
@@ -831,10 +831,10 @@
       && Boolean(globalScope.TabletopMetamagic?.isInnateSorceryActive());
   }
 
-  function chooseAdvantage(title, message, isCurrent, { content, manual = false } = {}) {
+  function chooseAdvantage(title, message, isCurrent, { content, manual = false, hint = ROLL_COUNT_HINT } = {}) {
     return async trigger => {
       const choice = await globalScope.AppDialog.showContent({
-        title, trigger, content, cancelLabel: "取消", message: message + "\n" + ROLL_COUNT_HINT,
+        title, trigger, content, cancelLabel: "取消", message: message + "\n" + hint,
         actions: [{ value: "single", label: "擲 1 顆" }, { value: "advantage", label: "擲 2 顆取高", intent: "primary" }]
       });
       if (!isCurrent() || (!manual && !globalScope.DiceRoller?.isEnabled?.())) return null;

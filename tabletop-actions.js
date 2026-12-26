@@ -1052,8 +1052,12 @@
     const { regular, pact } = globalScope.TabletopMode.getAttackCounts();
     const count = Math.max(regular, pact);
     if (count < 2) return null;
-    return createElement("p", "tabletop-weapon-attack-count", regular < 2 ? `攻擊動作可攻擊 ${pact} 次，只限契約武器。`
-      : `攻擊動作可攻擊 ${regular} 次。` + (pact > regular ? `都用契約武器時可攻擊 ${pact} 次。` : ""));
+    const loading = getUsableHands().map(getEquippedWeapon).filter(weapon => weapon && weaponHasProperty(weapon, "裝填")).map(weapon => weapon.名稱);
+    const note = createElement("p", "tabletop-weapon-attack-count");
+    note.append(createElement("strong", "", regular < 2 ? `攻擊動作可攻擊 ${pact} 次，只限契約武器。`
+      : `攻擊動作可攻擊 ${regular} 次。` + (pact > regular ? `都用契約武器時可攻擊 ${pact} 次。` : "")), "每次按一次結算。",
+      loading.length ? `${[...new Set(loading)].join("、")}要裝填，每個動作只能射 1 次，有能力忽略裝填時除外。` : "");
+    return note;
   }
 
   function renderWeapons() {
@@ -1125,29 +1129,35 @@
     });
   }
 
-  function getWeaponRuleEntries() {
+  // 變形時只算仍穿戴著的那一手。
+  function getUsableHands() {
     const form = globalScope.TabletopMode?.getShapeForm?.();
     const equipment = globalScope.TabletopMode?.getDruidContext?.().druid.equipment;
-    const hands = ["main", "off"].filter(hand => !form || equipment?.[hand] === "wear");
+    return ["main", "off"].filter(hand => !form || equipment?.[hand] === "wear");
+  }
+
+  function getWeaponRuleEntries() {
+    const form = globalScope.TabletopMode?.getShapeForm?.();
+    const hands = getUsableHands();
     const hints = currentWeaponHints(globalScope.TabletopMode.getWeaponHintEntries(), hands);
     // 這兩個專長有裝備或變形條件。完整內容包提供提示時沿用顯示條件，只列該版本的說明。
     const conditional = new Set(["兇蠻打手", "巨武器戰鬥"]);
     const entries = hints.filter(entry => !conditional.has(entry.featId));
-    function addFeatHint(id, label, detail) {
+    function addFeatHint(id, detail) {
       const authored = hints.filter(entry => entry.featId === id);
       if (authored.length) entries.push(...authored);
-      else entries.push({ label, detail });
+      else entries.push({ label: id, detail });
     }
-    // 荒野形態中暫時不顯示受訓善戰（使用者決定，只影響顯示，不論是否持用武器）。
+    // 荒野形態中暫時不顯示兇蠻打手（使用者決定，只影響顯示，不論是否持用武器）。
     if (hasSelectedFeat("兇蠻打手") && !form) {
-      addFeatHint("兇蠻打手", "受訓善戰", "每回合 1 次，武器命中時傷害骰擲 2 次，取其一。");
+      addFeatHint("兇蠻打手", "每回合 1 次，武器命中時傷害骰擲 2 次，取其一。");
     }
     if (hasSelectedFeat("巨武器戰鬥") && hands.some(hand => {
       const weapon = getEquippedWeapon(hand);
       return weapon && !globalScope.isRangedWeapon(weapon)
         && (weaponHasProperty(weapon, "雙手") || globalScope.getHandVersatileDie(weapon, hand));
     })) {
-      addFeatHint("巨武器戰鬥", "寸長寸強", "雙手持用具有「雙手」或「兩用」屬性的近戰武器攻擊時，傷害骰擲出的 1 或 2 都可視為 3。");
+      addFeatHint("巨武器戰鬥", "雙手持用具有「雙手」或「兩用」屬性的近戰武器攻擊時，傷害骰擲出的 1 或 2 都可視為 3。");
     }
     return entries;
   }

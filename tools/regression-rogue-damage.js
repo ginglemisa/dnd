@@ -1,6 +1,6 @@
 "use strict";
 const assert = require("node:assert/strict");
-const { disableClassPrompts, gotoWorkspaceSheet } = require("./regression-workspace");
+const { disableClassPrompts, gotoWorkspaceSheet, missedNotice } = require("./regression-workspace");
 
 async function verifyRogueDamage(browser, url) {
   const page = await browser.newPage({ viewport: { width: 320, height: 740 }, reducedMotion: "reduce" });
@@ -55,15 +55,18 @@ async function verifyRogueDamage(browser, url) {
     assert.match(await dialog.innerText(), /中毒 1 分鐘.*重做豁免/u);
     assert.deepEqual(await recent(2), ["4d6", "2d4+4"], "重擊只加倍扣除消耗後的偷襲骰");
     await decide("完成");
-    for (const outcome of ["未命中", "先不擲傷害"]) {
+    for (const outcome of ["未命中", "結束，不擲傷害"]) {
       await attack.click();
       assert.equal(await sneak.isChecked(), false, "每擊分別選擇");
       await sneak.check();
       await effects.selectOption("撤步");
       await decide(outcome);
-      assert.doesNotMatch(await dialog.innerText(), /撤步|偷襲｜/u);
+      if (outcome === "未命中") assert.doesNotMatch(await missedNotice(page), /撤步|偷襲/u);
+      else {
+        assert.doesNotMatch(await dialog.innerText(), /撤步|偷襲｜/u);
+        await decide("完成");
+      }
       assert.match((await recent(1))[0], /^1d20/u);
-      await decide("完成");
     }
 
     await setup(9);
@@ -131,7 +134,7 @@ async function verifyRogueDamage(browser, url) {
     await decide("命中");
     await manual.fill("5");
     await decide("確定");
-    assert.match(await dialog.innerText(), /偷襲｜穿刺.*2d6/u);
+    assert.match(await dialog.innerText(), /偷襲｜穿刺[\s\S]*擲 2d6，輸入總值。/u);
     await manual.fill("8");
     await decide("確定");
     assert.match(await dialog.innerText(), /偷襲｜穿刺 8.*藉機攻擊/u);
@@ -156,21 +159,20 @@ async function verifyRogueDamage(browser, url) {
     };
     await miss();
     await decide("保留未命中");
-    assert.match(await dialog.innerText(), /未命中/u);
+    await missedNotice(page);
     assert.equal(await spent(), 0);
-    await decide("完成");
     await miss();
     assert.equal(await dialog.getByLabel("本次加減值合計").inputValue(), "10");
     await decide("確認失敗，改為 20");
     assert.equal(await spent(), 1);
-    assert.match(await dialog.innerText(), /總值 30，重擊.*偷襲｜穿刺.*恍神.*體質豁免.*障目.*敏捷豁免/su);
+    assert.match(await dialog.innerText(), /總值 30。\n+重擊\n.*偷襲｜穿刺.*恍神.*體質豁免.*障目.*敏捷豁免/su);
     assert.deepEqual(await recent(2), ["10d6", "2d4+4"], "逢凶化吉改為重擊，偷襲扣去兩項費用後加倍");
     await decide("完成");
     await attack.click();
     await sneak.waitFor();
     assert.equal(await dialog.getByRole("button", { name: /逢凶化吉/u }).count(), 0);
     await decide("未命中");
-    await decide("完成");
+    await missedNotice(page);
     assert.deepEqual(errors, []);
   } finally {
     await page.close();
