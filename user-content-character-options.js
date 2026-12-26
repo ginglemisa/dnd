@@ -42,9 +42,9 @@ const createUserCharacterOptions = ({
   function builtinClassOptionNames(kind) {
     return builtinClassOptionParts(kind).map(part => part.name);
   }
-  // 先決條件存的是內建祈喚的名稱（內容庫格式）；判斷時換成小節 ID。找不到時空字串。
-  function builtinInvocationIdByName(name) {
-    return builtinClassOptionParts("invocation").find(part => part.name === name)?.id || "";
+  // 房規以名稱記錄內建先決祈喚。接受舊譯，顯示現名，判定一律用 ID。
+  function builtinInvocationByName(name) {
+    return builtinClassOptionParts("invocation").find(part => part.name === name || part.formerName === name);
   }
 
   /** 存檔用（autosave、JSON、分享）：只寫有勾的清單；都沒有時空物件（index.html 就不寫這個欄位）。 */
@@ -105,7 +105,7 @@ const createUserCharacterOptions = ({
       return Boolean(other) && other.kind === "invocation" && depth < 4 && picked.has(other.id)
         && classOptionPrereqMet(other, level, picked, depth + 1);
     }
-    const builtinId = builtinInvocationIdByName(prereq.invocation);
+    const builtinId = builtinInvocationByName(prereq.invocation)?.id;
     return Boolean(builtinId) && globalScope.hasWarlockInvocation?.(builtinId) === true;
   }
   // 先決條件的文字：「5 級以上契術師、「刃之魔契」祈喚」；沒有時空字串。
@@ -114,7 +114,8 @@ const createUserCharacterOptions = ({
     if (option.prereq?.level) parts.push(`${option.prereq.level} 級以上契術師`);
     const reference = option.prereq?.invocation;
     if (reference) {
-      const name = isUserClassOptionId(reference) ? classOptionById(reference)?.name || "找不到的自創魔能祈喚" : reference;
+      const name = isUserClassOptionId(reference) ? classOptionById(reference)?.name || "找不到的自創魔能祈喚"
+        : builtinInvocationByName(reference)?.name || reference;
       parts.push(`「${name}」祈喚`);
     }
     return parts.join("、");

@@ -141,10 +141,6 @@
     return getClassRules(classKey)?.name || '';
   }
 
-  function getSubclassLabel(classKey) {
-    return globalScope.getSelectedSubclass?.(classKey)?.name || '';
-  }
-
   // A selected option is appended to its heading as "／選項"; nextLine specs
   // print "選擇：選項" below instead. Unselected options leave the heading as is.
   // 一般選項與下拉選擇卡片的選擇由職業內容檔推得（getClassFeatureChoiceSpecs）；
@@ -1451,7 +1447,7 @@ function isWeaponRowEmpty(payload, slot) {
     ['wp-note-1', 'wp-note-2'].forEach((fieldName) => {
       payload[fieldName] = globalScope.formatAttackNote?.(payload[fieldName], 'pdf') ?? payload[fieldName];
     });
-    // 可改傷害類型的武器（契約武器、真力駐拳、橡棍術）：匯出當下由頁面算好可選類型（getWeaponDamageTypePdfNotes），
+    // 可改傷害類型的武器（契約武器、氣貫拳腳、橡棍術）：匯出當下由頁面算好可選類型（getWeaponDamageTypePdfNotes），
     // 加在武器備註最前面，例如「可選砍/黯/心/光」；備註太長被截斷時保留這段。
     const weaponDamageTypeNotes = options.weaponDamageTypeNotes || {};
     [['main', 'wp-note-1'], ['off', 'wp-note-2']].forEach(([hand, fieldName]) => {
@@ -1484,14 +1480,15 @@ function isWeaponRowEmpty(payload, slot) {
     if (hitDie) payload.hp_dice_max1 = String(hitDie);
 
     // The template's internal field names are opposite to their visible labels.
+    const classStates = getPdfClassStates(state);
+    const startingEntry = classStates[0]?.entry;
     payload.Subclass1 = getClassLabel(classKey) || payload.Class1;
     payload.Class1 = (Number.isFinite(levelNumber) && levelNumber >= (getClassRules(classKey)?.subclassLevel ?? 3))
-      ? getSubclassLabel(classKey)
+      ? (startingEntry ? getPdfEntrySubclassLabel(startingEntry) : globalScope.getSelectedSubclass?.(classKey)?.name || '')
       : '';
     // 兼職（C7）：兩個以上職業時職業欄、子職欄一律用簡寫、半形「/」分隔（使用者 12-02）：職業欄「蠻5/武3」（職業內容檔 shortName.pdf 的一字簡稱
-    // 緊接職業等級）、子職欄「狂戰/散打」（子職的 shortName，自創子職沒有簡稱時寫全名；還沒到子職等級的職業不列）；等級欄是總等級、
+    // 緊接職業等級）、子職欄「狂戰/散手」（子職的 shortName，自創子職沒有簡稱時寫全名；還沒到子職等級的職業不列）；等級欄是總等級、
     // 第三方範本（橫式）的生命骰欄空著（使用者 12-02：那一格只放得下一種骰子；官方角色卡的總數在 convertPayloadToOfficialSheet）。
-    const classStates = getPdfClassStates(state);
     const multiclass = classStates.length > 1;
     if (multiclass) {
       payload.Subclass1 = classStates.map(({ entry }) => `${getPdfClassShortName(entry.classId)}${entry.level}`).join('/');
@@ -1581,13 +1578,6 @@ function isWeaponRowEmpty(payload, slot) {
         ...grantedLanguages
       ].filter(Boolean))].join('、');
     }
-    const classFeatureResult1 = wrapTextForPdfWithOverflow(
-      classFeatureLines.join('\n'),
-      textSpecs.classFeatures1
-    );
-    payload.classFeatures1 = classFeatureResult1.text;
-    payload.classFeatures2 = classFeatureResult1.overflow;
-
     const extraClassLines = [];
     // 兼職（C7）：有這個職業就列，讀那個職業的勾選（單職業照舊只看 state.class）。
     const sorcererState = getPdfClassState(state, 'sorcerer');
@@ -1609,19 +1599,15 @@ function isWeaponRowEmpty(payload, slot) {
       if (line.picks.length) extraClassLines.push(`${line.name}：${line.picks.join(',')}`);
     });
 
-    const classExtraText = normalizeText(state['class-extra']);
-    if (classExtraText) {
-      extraClassLines.push(classExtraText);
-    }
-    const skillExtraText = normalizeText(state['skill-extra']);
-    if (skillExtraText) {
-      extraClassLines.push(skillExtraText);
-    }
-    if (extraClassLines.length) {
-      payload.classFeatures2 = payload.classFeatures2
-        ? `${payload.classFeatures2}\n${extraClassLines.join('\n')}`
-        : extraClassLines.join('\n');
-    }
+    // 高等級或兼職的特性可能超過兩欄預設行數。兩欄平均分配特性，
+    // 祈喚等選項和玩家筆記仍放右欄。pdf-export.js 依實際行數調整字級與行距。
+    const headings = wrapTextForPdf(classFeatureLines.join('\n'), textSpecs.classFeatures2).split('\n').filter(Boolean);
+    const choices = wrapTextForPdf(extraClassLines.join('\n'), textSpecs.classFeatures2).split('\n').filter(Boolean);
+    const split = Math.max(textSpecs.classFeatures1.maxLines, Math.ceil((headings.length + choices.length) / 2));
+    const remaining = [...headings.slice(split), ...choices];
+    payload.classFeatures1 = headings.slice(0, split).join('\n');
+    payload.classFeatures2 = [...remaining, normalizeText(state['class-extra']), normalizeText(state['skill-extra'])]
+      .filter(Boolean).join('\n');
     const featEntries = getSelectedFeatEntries(state);
     const startingFeats = official ? [] : featEntries.filter(({ key }) => STARTING_FEAT_SOURCE.test(key)).slice(0, 2);
     startingFeats.forEach(({ name }, index) => {
@@ -1635,13 +1621,11 @@ function isWeaponRowEmpty(payload, slot) {
         ? `${payload.classFeatures2}\n${remainingFeats}`
         : remainingFeats;
     }
-    // Compact normally limits this visible field to the first column's line
-    // count, but must not truncate either existing content or appended feat
-    // titles when they spill.
+    // 美觀版僅容許縮短玩家筆記，保留所有特性與選項。專長溢出時仍保留全文。
     payload.classFeatures2 = options.outputMode === 'compact' && !featResult.overflowTitles.length
       ? wrapTextForPdfWithEllipsis(payload.classFeatures2, {
         ...textSpecs.classFeatures2,
-        maxLines: textSpecs.classFeatures1.maxLines
+        maxLines: Math.max(textSpecs.classFeatures1.maxLines, remaining.length + 1)
       })
       : wrapTextForPdf(payload.classFeatures2, textSpecs.classFeatures2);
 

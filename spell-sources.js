@@ -939,7 +939,8 @@ function getSubclassSpellGrantSpecsFor(classValue, level) {
   if (!subclass) return [];
   const className = document.querySelector(`#class option[value="${classValue}"]`)?.textContent?.trim() || "職業";
   return subclass.features.filter(feature => level >= feature.level).flatMap(feature => {
-    let name = feature.spellSourceKey || subclass.name;
+    let sourceKey = feature.spellSourceKey || subclass.spellSourceKey || subclass.name;
+    let label = subclass.name;
     let spells = feature.spells || [];
     if (feature.spellsByChoice) {
       // 起始職業讀頁面上的控制項，兼職的職業讀 __multiclass 那一筆的 options（例如兼職德魯伊的地貌，C6）。
@@ -948,10 +949,10 @@ function getSubclassSpellGrantSpecsFor(classValue, level) {
         : document.getElementById(feature.spellsByChoice.control)?.value) || "");
       const choice = feature.spellsByChoice.choices.find(item => item.value === value);
       if (!choice) return [];
-      name = `${name}・${choice.name}`;
+      sourceKey += `・${choice.name}`;
+      label += `・${choice.name}`;
       spells = choice.spells;
     }
-    const label = feature.spellsByChoice ? name : subclass.name;
     return spells.filter(spell => level >= (spell.level ?? feature.level)).flatMap((spell, index) => {
       const spellLevel = SpellCatalog.getSpell(spell.id)?.level;
       if (!Number.isInteger(spellLevel)) return [];
@@ -962,7 +963,7 @@ function getSubclassSpellGrantSpecsFor(classValue, level) {
         level: spell.level ?? feature.level,
         ring,
         spellId: spell.id,
-        key: `subclass-${classValue}-${name}-${ring}-${spell.id}-${index}`,
+        key: `subclass-${classValue}-${sourceKey}-${ring}-${spell.id}-${index}`,
         source: SUBCLASS_SPELL_SOURCE,
         ...(feature.separateSpellSource ? { separateSpellSource: true } : {}),
         sourceName: className,
@@ -978,9 +979,25 @@ function getSubclassSpellGrantSpecsFor(classValue, level) {
   });
 }
 
-// 來源 key 用祈喚名稱（免費次數 __spellManagement.freeUses 以此記錄，不可改成 ID）。
+// 來源 key 沿用改譯前的祈喚名稱（免費次數 __spellManagement.freeUses 以此記錄，不可改成 ID）。
 function getBuiltinInvocationSpellKey(invocation) {
-  return `invocation-${invocation.name}-${invocation.spellId}`;
+  return `invocation-${invocation.formerName || invocation.name}-${invocation.spellId}`;
+}
+
+// 手動管理會連同原來源標籤一併保存。只依可辨識的內建來源更新顯示，不重算施法資格或用量。
+function refreshSavedSpellSourceLabel(entry) {
+  if (entry.spellSource === ELDRITCH_INVOCATION_SPELL_SOURCE) {
+    const invocation = eldritchInvocations.find(item => item.formerName && item.spellId === entry.spellId
+      && getBuiltinInvocationSpellKey(item) === entry.sourceKey);
+    if (invocation) entry.sourceLabel = `來源：魔能祈喚（${invocation.name}）`;
+  } else if (entry.spellSource === SUBCLASS_SPELL_SOURCE) {
+    const subclass = window.getClassRules?.(entry.spellClass)?.subclasses?.find(item => item.spellSourceKey
+      && entry.sourceKey.startsWith(`subclass-${entry.spellClass}-${item.spellSourceKey}-`));
+    if (subclass) entry.sourceLabel = `來源：${subclass.name}`;
+  } else if (entry.spellSource === CLASS_SPELL_SOURCE) {
+    const choice = getMissionCantripChoices().find(item => entry.sourceKey === `class-${item.checkboxId}-cantrip`);
+    if (choice) entry.sourceLabel = choice.sourceLabel;
+  }
 }
 
 function getEldritchInvocationDerivedSpellSpecs() {

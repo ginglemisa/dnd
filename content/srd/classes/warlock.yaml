@@ -86,7 +86,7 @@ features:
       例如 5 級契術師有 2 個 3 環法術位，使用這些法術位施放 1 環法術時，也會以 3 環施放。
   - id: warlock-magical-cunning
     level: 2
-    name: 祕法回流
+    name: 巧取魔源
     resource:
       key: warlock-magical-cunning
       uses: 1
@@ -164,7 +164,7 @@ features:
       - **升級替換：**每當你提升一個契術師等級，可將 1 個祕傳法術換成另一個同環階的契術師法術。
   - level: 11
     text: |
-      **祕法回流補充：**11 級起，祕法回流最多恢復 2 個已消耗的契約魔法法術位。17 級增為 4 個法術位時，恢復上限仍為 2 個。20 級改用魔能大成的恢復量。
+      **巧取魔源補充：**11 級起，巧取魔源最多恢復 2 個已消耗的契約魔法法術位。17 級增為 4 個法術位時，恢復上限仍為 2 個。20 級改用魔能大成的恢復量。
   - level: 11
     text: |
       **契約魔法補充：**11 級起，準備法術增至 11 個，5 環法術位增至 3 個。
@@ -229,7 +229,7 @@ features:
     level: 20
     name: 魔能大成
     text: |
-      使用「祕法回流」時，恢復**所有已消耗的契約魔法法術位**。
+      使用「巧取魔源」時，恢復**所有已消耗的契約魔法法術位**。
 appendix:
   - name: 魔能祈喚選項
     kind: invocations
@@ -296,14 +296,16 @@ appendix:
         text: |
           你可隨意對自己施放虛假生命，且不消耗法術位。以此施放時不擲臨時生命值的骰子，直接取最大點數。
       - id: warlock-mask-of-many-faces
-        name: 千面之臉
+        name: 千面女郎
+        formerName: 千面之臉
         prerequisite: 2 級以上契術師
         level: 2
         spell: {id: disguise-self, use: at-will}
         text: |
           你可隨意施放易容術，且不消耗法術位。
       - id: warlock-misty-visions
-        name: 幻象迷蹤
+        name: 迷蹤幻象
+        formerName: 幻象迷蹤
         prerequisite: 2 級以上契術師
         level: 2
         spell: {id: silent-image, use: at-will}
@@ -378,7 +380,8 @@ appendix:
 
           可重複：可多次選此祈喚，但每次要選不同戲法。
       - id: warlock-ascendant-step
-        name: 星移步法
+        name: 凌空步法
+        formerName: 星移步法
         hint: {panels: [spellCard], text: 可隨意施放，僅限自己。}
         prerequisite: 5 級以上契術師
         level: 5
@@ -393,7 +396,8 @@ appendix:
         text: |
           你可隨意施放變造自身，且不消耗法術位。
       - id: warlock-one-with-shadows
-        name: 融身入影
+        name: 與影合一
+        formerName: 融身入影
         hint: {panels: [spellCard], text: 在微光或黑暗中，可隨意對自己施放。}
         prerequisite: 5 級以上契術師
         level: 5
@@ -413,7 +417,8 @@ appendix:
 
           你也可不消耗法術位施放 1 次水下呼吸，此用法在長休後恢復。
       - id: warlock-gaze-of-two-minds
-        name: 共視感官
+        name: 雙心共感
+        formerName: 共視感官
         prerequisite: 5 級以上契術師
         level: 5
         hint: {panels: [spells], requiresCasting: true}
@@ -571,7 +576,7 @@ srd:
     | 等級 | 熟練加值 | 職業特性 | 魔能祈喚 | 戲法 | 準備法術 | 法術位 | 法術位環階 |
     | --- | --- | --- | --- | --- | --- | --- | --- |
     | 1 | +2 | 魔能祈喚、契約魔法 | 1 | 2 | 2 | 1 | 1 |
-    | 2 | +2 | 祕法回流 | 3 | 2 | 3 | 2 | 1 |
+    | 2 | +2 | 巧取魔源 | 3 | 2 | 3 | 2 | 1 |
     | 3 | +2 | 契術師子職 | 3 | 2 | 4 | 2 | 2 |
     | 4 | +2 | 屬性值提升 | 3 | 3 | 5 | 2 | 2 |
     | 5 | +3 | — | 5 | 3 | 6 | 2 | 3 |
@@ -1110,7 +1115,7 @@ srd:
 
         你可以不消耗法術位對自己施放_法師護甲_。
 
-        #### 星移步法 Ascendant Step
+        #### 凌空步法 Ascendant Step
 
         _先決條件：5 級以上契術師_
 
@@ -1152,7 +1157,7 @@ srd:
 
         你可以不消耗法術位對自己施放_虛假生命_。用這項特性施放這個法術時，你不用為臨時生命值擲骰，而是自動取得這顆骰子的最大點數。
 
-        #### 共視感官 Gaze of Two Minds
+        #### 雙心共感 Gaze of Two Minds
 
         _先決條件：5 級以上契術師_
 
@@ -1172,7 +1177,7 @@ srd:
 
         _先決條件：9 級以上契術師、「書之魔契」祈喚_
 
-        你召喚_影之書_時，書中會出現新的一頁。經你允許，一個生物可以用一個動作把自己的名字寫在這一頁上。這一頁能容納的名字數量等於你的魅力調整值（至少一個名字）。
+        當你召出《影之書》時，書中會多出一頁。經你允許，一個生物可以用一個動作把自己的名字寫在這一頁上。這一頁能容納的名字數量等於你的魅力調整值（至少一個名字）。
 
         名字在這一頁上的任何生物，生命值降到 0 但沒有當場死亡時，會藉由魔法改為降到 1 點生命值。這道魔法觸發一次後，在你完成長休之前，沒有任何生物能再從中受益。
 
@@ -1182,7 +1187,7 @@ srd:
 
         _先決條件：5 級以上契術師、「鏈之魔契」祈喚_
 
-        你施放_尋獲魔寵_時，會把你的一部分魔能力量注入召喚出的魔寵，賦予這個生物下列好處。
+        當你施放「尋獲魔寵」時，你會將一部分魔能注入召來的魔寵體內，使牠獲得下列好處。
 
         _翔空或潛淵 Aerial or Aquatic。_ 魔寵獲得 40 呎的飛行速度或游泳速度（由你選擇）。
 
@@ -1198,7 +1203,7 @@ srd:
 
         _先決條件：2 級以上契術師_
 
-        你從多元宇宙的一個古老存在那裡得到了知識，因此可以獲得一個自選的起源專長（見「專長」）。
+        多元宇宙中一位古老的存在傳授了你知識，因此可以獲得一個自選的起源專長（見「專長」）。
 
         _可重複 Repeatable。_ 你可以多次獲得這個祈喚。每次獲得時，選擇另一個起源專長。
 
@@ -1208,7 +1213,7 @@ srd:
 
         每回合一次，你用契約武器命中一個生物時，可以對這個生物額外造成 1d6 黯蝕、心靈或光耀傷害（由你選擇）；你還可以消耗自己的一顆生命骰並擲這顆骰子，恢復的生命值等於擲骰結果加上你的體質調整值（至少恢復 1 點生命值）。
 
-        #### 千面之臉 Mask of Many Faces
+        #### 千面女郎 Mask of Many Faces
 
         _先決條件：2 級以上契術師_
 
@@ -1220,13 +1225,13 @@ srd:
 
         你可以不消耗法術位施放_變造自身_。
 
-        #### 幻象迷蹤 Misty Visions
+        #### 迷蹤幻象 Misty Visions
 
         _先決條件：2 級以上契術師_
 
         你可以不消耗法術位施放_無聲幻影_。
 
-        #### 融身入影 One with Shadows
+        #### 與影合一 One with Shadows
 
         _先決條件：5 級以上契術師_
 
@@ -1256,7 +1261,7 @@ srd:
 
         #### 書之魔契 Pact of the Tome
 
-        短休或長休結束時，你把一縷縷陰影縫合起來，在手中召喚出一本書。這本_影之書_（外觀由你決定）蘊含只有你能取用的魔能魔法，賦予你下列好處。如果你用這項特性召喚另一本書，或是你死亡，這本書就會消失。
+        短休或長休結束時，你將一縷縷暗影縫合，在手中召出一本書。這本《影之書》的外觀由你決定，書中蘊藏著只有你能動用的魔能，讓你獲得下列好處。如果你用這項特性召喚另一本書，或是你死亡，這本書就會消失。
 
         _戲法與儀式 Cantrips and Rituals。_ 書出現時，選擇三個戲法，並選擇兩個具有「儀式」標籤的 1 環法術。這些法術可以來自任何職業的法術列表，而且必須是你還沒準備的法術。你隨身帶著這本書期間，準備著所選的法術，而且這些法術對你而言都當作契術師法術運作。
 
@@ -1308,7 +1313,7 @@ srd:
 
         You can't pick the same invocation more than once unless its description says otherwise.
       text: |
-        你發掘出了魔能祈喚：這些禁忌知識的片段，會賦予你一項恆久的魔法能力，或帶給你其他教誨。你獲得一個自選的祈喚，例如「書之魔契」。各個祈喚的說明見本職業說明後面的「魔能祈喚選項」一節。
+        你發掘了「魔能祈喚」。這些禁忌知識有的賦予你持久的魔法能力，有的則教會你其他本領。你獲得一個自選的祈喚，例如「書之魔契」。各個祈喚的說明見本職業說明後面的「魔能祈喚選項」一節。
 
         _先決條件 Prerequisites。_ 如果一個祈喚有先決條件，你必須符合條件才能學會這個祈喚。例如，如果一個祈喚要求你是 5 級以上契術師，你的契術師等級達到 5 級後，就可以選擇這個祈喚。
 
@@ -1343,7 +1348,7 @@ srd:
 
         _Spellcasting Focus._ You can use an Arcane Focus as a Spellcasting Focus for your Warlock spells.
       text: |
-        你透過玄祕儀式，與一個謎樣的存在訂下契約，藉此獲得魔法力量。這個存在是陰影中的一個聲音，身分不明，但它給你的恩惠卻很實在：施展法術的能力。施法規則見「法術」。下文說明你如何把這些規則套用在契術師法術上；契術師法術列在本職業說明後面的契術師法術列表中。
+        你透過祕術儀式與某個神祕的存在締結契約，藉此獲得魔法力量。對方隱身暗處，你只聞其聲，不知其身分。這份恩賜卻實實在在，讓你得以施放法術。施法規則見「法術」。下文說明你如何把這些規則套用在契術師法術上；契術師法術列在本職業說明後面的契術師法術列表中。
 
         _戲法 Cantrips。_ 你自選兩個契術師戲法並學會。建議選擇_魔能爆_與_魔法伎倆_。每當你提升一個契術師等級，可以把你透過這項特性學會的一個戲法換成另一個自選的契術師戲法。
 
@@ -1365,7 +1370,7 @@ srd:
 
         _施法法器 Spellcasting Focus。_ 你可以用奧術法器作為契術師法術的施法法器。
     - level: 2
-      name: "祕法回流 Magical Cunning"
+      name: "巧取魔源 Magical Cunning"
       nameEn: "Magical Cunning"
       textEn: |
         You can perform an esoteric rite for 1 minute. At the end of it, you regain expended Pact Magic spell slots but no more than a number equal to half your maximum (round up). Once you use this feature, you can't do so again until you finish a Long Rest.
@@ -1393,7 +1398,7 @@ srd:
 
         Once you cast the spell with this feature, you can't do so in this way again until you finish a Long Rest.
       text: |
-        過去，你通常透過中介者聯絡你的宗主。現在你可以直接和宗主溝通；你始終準備_異界探知_法術。透過這項特性，你可以不消耗法術位施放這個法術來聯絡你的宗主，而且你進行這個法術的豁免時自動成功。
+        過去，你通常得透過中間人與宗主聯繫。如今你可以直接與宗主溝通；你始終準備_異界探知_法術。透過這項特性，你可以不消耗法術位施放這個法術來聯絡你的宗主，而且你進行這個法術的豁免時自動成功。
 
         用這項特性施放這個法術後，你必須完成長休，才能再次這樣施放。
     - level: 11
@@ -1408,7 +1413,7 @@ srd:
 
         Whenever you gain a Warlock level, you can replace one of your arcanum spells with another Warlock spell of the same level.
       text: |
-        你的宗主賜予你一項魔法祕密，稱為「祕傳」。選擇一個 6 環契術師法術作為這項祕傳。
+        宗主傳授你一項稱為「祕傳」的魔法奧祕。選擇一個 6 環契術師法術作為這項祕傳。
 
         你可以不消耗法術位施放你的祕傳法術一次，之後必須完成長休，才能再次這樣施放。
 
@@ -1428,4 +1433,4 @@ srd:
       textEn: |
         When you use your Magical Cunning feature, you regain all your expended Pact Magic spell slots.
       text: |
-        你使用祕法回流特性時，恢復你所有已消耗的契約魔法法術位。
+        你使用巧取魔源特性時，恢復你所有已消耗的契約魔法法術位。

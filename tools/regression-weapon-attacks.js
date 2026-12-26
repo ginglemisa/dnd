@@ -440,7 +440,7 @@ async function verifyFollowUps({ page, setup, dice, attack, history, finish, but
   await setup({ mainHand: "短劍" });
   assert.equal(await pending(), false);
 
-  // 和手穩就準、精準追獵並存，也只問一次。
+  // 和穩定瞄準、精準追獵並存，也只問一次。
   await setup({ class: "rogue", level: "3", mainHand: "短劍", ...pick("rogue"), activeStates: [{ id: "rogue-steady-aim" }],
     __multiclass: { enabled: true, classes: [{ classId: "ranger", level: 17, subclassId: "hunter" }] } });
   await page.evaluate(() => TabletopMode.setConcentrationSpellId("hunters-mark"));
@@ -451,9 +451,9 @@ async function verifyFollowUps({ page, setup, dice, attack, history, finish, but
   await button("取消").click();
   await page.evaluate(() => { TabletopMode.endState("rogue-steady-aim"); TabletopMode.startState("rogue-steady-aim"); });
   await attack();
-  assert.match(await text(), /^手穩就準、精準追獵、侵擾/u);
+  assert.match(await text(), /^穩定瞄準、精準追獵、侵擾/u);
   assert.match(await text(), /沒有劣勢：擲 2 顆取高。/u);
-  assert.doesNotMatch(await text(), /符合就擲/u, "手穩就準不限目標");
+  assert.doesNotMatch(await text(), /符合就擲/u, "穩定瞄準不限目標");
   assert.ok(await fits());
   await twice.click();
   assert.equal(await dialog.getByRole("checkbox", { name: /^獵人印記/u }).isChecked(), false, "不一定是打標記目標");

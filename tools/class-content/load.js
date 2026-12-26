@@ -899,8 +899,10 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
       if (part.id) claim(featureIds, part.id, where, "附錄小節 ID");
       // 魔能祈喚的小節都要有 ID：網站判斷特定祈喚一律用 ID（勾選框 ID 是小節序號，見 class-id-baseline.json 的 invocations）。
       if (item.kind === "invocations" && !part.id) errors.push(`${where} 附錄小節 ${part.name}：魔能祈喚須寫 id`);
-      if (partNames.has(part.name)) errors.push(`${where}：附錄小節名稱「${part.name}」重複`);
-      partNames.add(part.name);
+      for (const name of [part.name, part.formerName].filter(Boolean)) {
+        if (partNames.has(name)) errors.push(`${where}：附錄小節名稱「${name}」重複`);
+        partNames.add(name);
+      }
       if (part.detail && part.prerequisite) errors.push(`${where} 附錄小節 ${part.name}：detail 與 prerequisite 只能擇一`);
       // 超魔法的消耗（跑團「使用」扣術法點）：只有 kind: metamagic 的小節寫，每個都要寫，標題文字 detail 要和它一致。
       if (part.cost !== undefined && item.kind !== "metamagic") errors.push(`${where} 附錄小節 ${part.name}：cost 只用於 kind: metamagic 的附錄`);
@@ -911,7 +913,7 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
       if (part.level > classDef.maxLevel) errors.push(`${where} 附錄小節 ${part.name}：level 超過 maxLevel`);
       if (part.spell && !spells.get(part.spell.id)?.site) errors.push(`${where} 附錄小節 ${part.name}：法術 ID「${part.spell.id}」不存在或沒有網站版`);
       // 魔能祈喚的先決祈喚、給予與跑團提示（只用於 kind: invocations）。
-      ["requires", "grants", "summary", "hint", "hints", "spell", "cantripTarget"].filter(field => part[field] !== undefined && item.kind !== "invocations")
+      ["requires", "grants", "summary", "hint", "hints", "spell", "cantripTarget", "formerName"].filter(field => part[field] !== undefined && item.kind !== "invocations")
         .forEach(field => errors.push(`${where} 附錄小節 ${part.name}：${field} 只用於 kind: invocations 的附錄`));
       if (part.requires !== undefined) {
         const required = (item.parts || []).find(other => other.id === part.requires);

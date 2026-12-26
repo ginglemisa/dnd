@@ -13,7 +13,7 @@ features:
       你獲得 3 項自選技能的熟練。
   - id: bard-cutting-words
     level: 3
-    name: 語出驚人
+    name: 唇槍舌劍
     hint: {panels: [overview], resources: [{key: bard-inspiration, minimum: 1}], hideWhenIncapacitated: true}
     summary: 60 呎內你看得見的生物擲傷害骰，或屬性檢定、攻擊檢定成功時，可用反應消耗 1 次激勵，從結果扣除 1{inspirationDie|d6}。
     actions:
@@ -69,9 +69,9 @@ srd:
   title: "吟遊詩人子職：逸聞學院 College of Lore"
   titleEn: "Bard Subclass: College of Lore"
   intro: |
-    _深究魔法學識_
+    _窮究魔法的奧祕_
 
-    逸聞學院的吟遊詩人從各種來源蒐集法術與祕密，例如學術典籍、神祕儀式與鄉野故事。學院成員會在圖書館和大學聚會，彼此分享學識。他們也會在節慶或國事場合碰面，在那裡揭發腐敗、拆穿謊言，並嘲弄自命不凡的掌權人物。
+    無論是學者的巨著、神祕的儀式，還是農人間流傳的故事，逸聞學院的吟遊詩人都能從中蒐羅法術與祕密。學院成員會在圖書館和大學裡聚首，交流各自的見聞。他們也在節慶盛會或國事場合碰頭，趁機揭發貪腐、拆穿謊言，還能拿那些自命不凡的權貴開開玩笑。
   introEn: |
     _Plumb the Depths of Magical Knowledge_
 
@@ -85,12 +85,12 @@ srd:
       text: |
         你獲得 3 項自選技能的熟練。
     - level: 3
-      name: "語出驚人 Cutting Words"
+      name: "唇槍舌劍 Cutting Words"
       nameEn: "Cutting Words"
       textEn: |
         You learn to use your wit to supernaturally distract, confuse, and otherwise sap the confidence and competence of others. When a creature that you can see within 60 feet of yourself makes a damage roll or succeeds on an ability check or attack roll, you can take a Reaction to expend one use of your Bardic Inspiration; roll your Bardic Inspiration die, and subtract the number rolled from the creature's roll, reducing the damage or potentially turning the success into a failure.
       text: |
-        你學會運用機智，以超自然的方式讓他人分心、困惑，或以其他方式削弱對方的自信與能力。當你 60 呎內一個你看得見的生物進行傷害擲骰，或在屬性檢定或攻擊檢定中成功時，你可以用反應動作消耗 1 次吟遊詩人激勵：擲你的吟遊詩人激勵骰，從該生物的擲骰結果中減去擲出的點數。這可以減少傷害，也可能讓成功變成失敗。
+        你學會以機智的言辭施展超自然的力量，讓人分心、困惑，或以其他方式動搖對方的自信，使其難以發揮本領。當你 60 呎內一個你看得見的生物進行傷害擲骰，或在屬性檢定或攻擊檢定中成功時，你可以用反應動作消耗 1 次吟遊詩人激勵：擲你的吟遊詩人激勵骰，從該生物的擲骰結果中減去擲出的點數。這可以減少傷害，也可能讓成功變成失敗。
     - level: 6
       name: "魔法發現 Magical Discoveries"
       nameEn: "Magical Discoveries"

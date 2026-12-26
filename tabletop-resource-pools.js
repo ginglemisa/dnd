@@ -92,7 +92,7 @@ const createTabletopResourcePools = (globalScope, session, {
     return true;
   }
 
-  // ── 魔力泉湧（術士）：法術位與術法點互換、生成的臨時法術位（規劃 21.22）──
+  // ── 魔力泉源（術士）：法術位與術法點互換、生成的臨時法術位（規劃 21.22）──
   // 規則照職業內容檔：有 slotCreation（生成法術位表）與點數池資源的能力。生成的法術位：那一環有用掉的格子時補回一格
   // （取消勾選角色卡的法術位）；那一環全都沒用才多一格臨時的，記在 combatState.createdSpellSlots（{ 環: { count, used } }，
   // 只記數量、都是 0 時省略；autosave、JSON 帶，分享不帶），長休清掉。施法與轉成術法點都先用臨時的。
@@ -155,7 +155,7 @@ const createTabletopResourcePools = (globalScope, session, {
   }
 
   /**
-   * 魔力泉湧視窗的資料（沒有這項能力時 { available: false }）：
+   * 魔力泉源視窗的資料（沒有這項能力時 { available: false }）：
    * { featureId, key, label, maximum, remaining, level（職業等級）, maxCreateLevel,
    *   toPoints: [{ level, remaining, total（含臨時的）, slotRemaining, slotTotal（角色卡的）, createdRemaining, after, wasted }]（角色有法術位的每一環）,
    *   toSlots: [{ level, cost, minLevel, levelMet, affordable, hasRow, fillsUsed, full }]（照生成表） }。
@@ -224,7 +224,7 @@ const createTabletopResourcePools = (globalScope, session, {
   function convertSpellSlotToPoints(level, options = {}) {
     const context = getFontOfMagicContext();
     const fail = reason => Object.freeze({ ok: false, reason });
-    if (!context.available) return fail("目前沒有魔力泉湧。");
+    if (!context.available) return fail("目前沒有魔力泉源。");
     const pact = options.pact === true;
     const row = context.toPoints.find(item => item.level === level && Boolean(item.pact) === pact);
     const slotName = `${SPELL_LEVEL_NAMES[level]}${pact ? "契約" : ""}法術位`;
@@ -252,7 +252,7 @@ const createTabletopResourcePools = (globalScope, session, {
   function createSpellSlotFromPoints(level) {
     const context = getFontOfMagicContext();
     const fail = reason => Object.freeze({ ok: false, reason });
-    if (!context.available) return fail("目前沒有魔力泉湧。");
+    if (!context.available) return fail("目前沒有魔力泉源。");
     const row = context.toSlots.find(item => item.level === level);
     if (!row) return fail(`最高生成 ${context.maxCreateLevel} 環法術位。`);
     if (!row.levelMet) return fail(`${context.className} ${row.minLevel} 級起才能生成${SPELL_LEVEL_NAMES[level]}法術位。`);

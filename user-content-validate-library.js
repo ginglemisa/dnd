@@ -315,7 +315,7 @@ const createUserValidateLibrary = ({
       tool: Object.hasOwn(tool, "fixed") ? { fixed: tool.fixed } : { chooseFrom: tool.chooseFrom }, equipmentA, ...extras };
   }
 
-  // 先決條件「需要另一個祈喚」寫內建祈喚的名稱（內容庫格式；判斷時換成小節 ID，見 builtinInvocationIdByName），所以自訂不能和內建同名。
+  // 先決條件「需要另一個祈喚」寫內建祈喚的名稱（內容庫格式；判斷時換成小節 ID，見 builtinInvocationByName），所以自訂不能和內建同名。
   const BUILTIN_REFERENCE_MAX = 40;
 
   // 魔能祈喚的跑團按鈕（不扣資源、沒有等級：跟著祈喚）；不合格回傳 null。

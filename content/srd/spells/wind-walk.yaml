@@ -1,7 +1,8 @@
 # yaml-language-server: $schema=../../schema/spell.schema.json
 id: wind-walk
-name: 御風而行
+name: 乘雲御風
 nameEn: Wind Walk
+formerNames: [ 御風而行 ]
 source: srd
 level: 6
 school: transmutation

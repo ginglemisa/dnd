@@ -248,7 +248,7 @@
       column.appendChild(mirror);
     });
 
-    // 魔力泉湧生成的臨時法術位（虛線框，接在原本的格子後面；勾了幾格存在跑團狀態，長休後消散）。
+    // 魔力泉源生成的臨時法術位（虛線框，接在原本的格子後面；勾了幾格存在跑團狀態，長休後消散）。
     if (created) {
       const boxes = Array.from({ length: created.count }, (_, index) => {
         const box = document.createElement("input");
@@ -256,7 +256,7 @@
         box.className = "tabletop-created-slot";
         box.checked = index < created.used;
         box.dataset.stateTransient = "true";
-        box.setAttribute("aria-label", `${label}臨時法術位 ${index + 1}/${created.count}（魔力泉湧生成，長休後消散），勾選表示已消耗`);
+        box.setAttribute("aria-label", `${label}臨時法術位 ${index + 1}/${created.count}（魔力泉源生成，長休後消散），勾選表示已消耗`);
         box.addEventListener("change", () => {
           globalScope.TabletopMode?.setCreatedSpellSlotUsed?.(created.level, boxes.filter(item => item.checked).length);
         });
@@ -537,7 +537,7 @@
         const createdSlots = globalScope.TabletopMode?.getCreatedSpellSlots?.() || [];
         if (createdSlots.length) {
           const ringNames = ["", "一環", "二環", "三環", "四環", "五環"];
-          summary.appendChild(createElement("li", "", `魔力泉湧生成的臨時法術位消散（${createdSlots.map(entry => `${ringNames[entry.level]} ${entry.count} 個`).join("、")}）。`));
+          summary.appendChild(createElement("li", "", `魔力泉源生成的臨時法術位消散（${createdSlots.map(entry => `${ringNames[entry.level]} ${entry.count} 個`).join("、")}）。`));
         }
         const divineLockout = globalScope.TabletopMode?.getDivineInterventionLockout?.() || 0;
         if (divineLockout > 1) summary.appendChild(createElement("li", "", `神聖干預：高等神聖干預還要等 ${divineLockout} 次長休，這次長休不恢復（之後剩 ${divineLockout - 1} 次）。`));
@@ -1166,7 +1166,7 @@
         canonicalInputs
       }] : [];
     });
-    // 魔力泉湧生成的臨時法術位：只在那一環有法術位列時顯示（沒有時留到長休清掉）。
+    // 魔力泉源生成的臨時法術位：只在那一環有法術位列時顯示（沒有時留到長休清掉）。
     const created = new Map((globalScope.TabletopMode?.getCreatedSpellSlots?.() || []).map(entry => [entry.level, entry]));
     // 兼職（C6）：法術頁的「契約魔法」卡（契約法術位和其他職業的法術位都有時）另一列。
     const pactRow = document.getElementById("pactslot-row");
@@ -1186,7 +1186,7 @@
     const hasCreated = groups.some(group => created.has(group.ring));
     if (hasCreated && !note && target.parentElement) {
       note = createElement("p", "tabletop-created-slot-note");
-      note.append(createElement("span", "tabletop-created-slot-note__sample"), "虛線格是魔力泉湧生成的臨時法術位，勾選表示已消耗，長休後消散。");
+      note.append(createElement("span", "tabletop-created-slot-note__sample"), "虛線格是魔力泉源生成的臨時法術位，勾選表示已消耗，長休後消散。");
       note.firstChild.setAttribute("aria-hidden", "true");
       target.after(note);
     }

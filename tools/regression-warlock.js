@@ -81,7 +81,7 @@ async function openWarlock(browser, url, width) {
   return helpers;
 }
 
-// 祕法回流與打入地獄只動契約法術位，兼職的其他法術位不算。
+// 巧取魔源與打入地獄只動契約法術位，兼職的其他法術位不算。
 async function verifyPactSlots(browser, url) {
   const { page, errors, dialog, button, setup, slots, spent, action } = await openWarlock(browser, url, 320);
   const magicalCunning = () => action("curated-arcane-recovery");
@@ -105,7 +105,7 @@ async function verifyPactSlots(browser, url) {
     assert.equal(await page.evaluate(() => collectStateObject().builtInResourceUsage["warlock-magical-cunning"]), 1, "次數跟著角色保存");
     assert.equal(await primary(await magicalCunning()).isDisabled(), true);
     assert.equal(await page.evaluate(() => TabletopMode.commitRest("shortRest", {}, TabletopMode.getRestContext({ kind: "shortRest" }).token).ok), true);
-    assert.equal(await spent(CUNNING), 1, "短休不恢復祕法回流");
+    assert.equal(await spent(CUNNING), 1, "短休不恢復巧取魔源");
 
     // 法術位全滿時不白扣次數。20 級全部恢復。
     await setup(5);
@@ -252,6 +252,30 @@ async function verifyInvocationTargets(browser, url) {
   const options = id => page.evaluate(id => Array.from(getInvocationCantripSelects("warlock-" + id)[0].options, option => option.value).filter(Boolean).sort(), id);
   const card = id => page.locator(`#tabletop-selected-spells .tabletop-spell-card:has(button[data-spell-id="${id}"])`).first();
   try {
+    // 內建祈喚的舊來源與用量隨角色存讀，手動清單保留來源但顯示新譯。
+    const translated = [
+      ["mask-of-many-faces", "disguise-self", "千面之臉", "千面女郎"],
+      ["misty-visions", "silent-image", "幻象迷蹤", "迷蹤幻象"],
+      ["ascendant-step", "levitate", "星移步法", "凌空步法"],
+      ["one-with-shadows", "invisibility", "融身入影", "與影合一"]
+    ];
+    const entries = translated.map(([, spellId, oldName]) => ({
+      spellId, spellClass: "warlock", spellSource: "eldritch-invocation", castMode: "at-will",
+      sourceKey: `invocation-${oldName}-${spellId}`, sourceLabel: `來源：魔能祈喚（${oldName}）`
+    }));
+    const freeUses = Object.fromEntries(entries.map(entry => [entry.sourceKey, 1]));
+    for (const manual of [true, false]) {
+      await setup(5, Object.fromEntries(translated.map(([id]) => [id, true])),
+        { __spellManagement: { version: 2, manual, entries, freeUses } });
+      const restored = await page.evaluate(() => collectStateObject().__spellManagement);
+      assert.equal(restored.manual, manual);
+      for (const [i, { spellId, sourceKey }] of entries.entries()) {
+        const matches = restored.entries.filter(item => item.sourceKey === sourceKey);
+        assert.deepEqual(matches.map(item => [item.spellId, item.sourceLabel, item.castMode]),
+          [[spellId, `來源：魔能祈喚（${translated[i][3]}）`, "at-will"]]);
+        assert.equal(restored.freeUses[sourceKey], 1);
+      }
+    }
     await setup(5, { "agonizing-blast": ["eldritch-blast", "poison-spray"], "eldritch-spear": ["eldritch-blast"], "repelling-blast": ["eldritch-blast"] });
     assert.deepEqual(await targets(), [["eldritch-blast", "poison-spray"], ["eldritch-blast"], ["eldritch-blast"]], "不同祈喚可以指定同一個戲法");
     assert.deepEqual(await options("agonizing-blast"), ["chill-touch", "eldritch-blast", "poison-spray"]);

@@ -2288,7 +2288,7 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] .equipment-summary-row .eq
   outline-offset: 2px;
 }
 
-/* 可改傷害類型的武器傷害（契約武器、真力駐拳、橡棍術）：警示色加底線，點了開啟選擇視窗。 */
+/* 可改傷害類型的武器傷害（契約武器、氣貫拳腳、橡棍術）：警示色加底線，點了開啟選擇視窗。 */
 .weapon-damage-type-link {
   display: inline;
   width: auto;
@@ -2316,7 +2316,7 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] .equipment-summary-row .eq
   outline-offset: 2px;
 }
 
-/* 傷害類型下拉：選擇視窗、刃之魔契卡片、真力駐拳段落與跑團說明共用。 */
+/* 傷害類型下拉：選擇視窗、刃之魔契卡片、氣貫拳腳段落與跑團說明共用。 */
 .weapon-damage-type-picker,
 .weapon-damage-type-dialog {
   display: flex;

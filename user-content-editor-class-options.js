@@ -17,7 +17,7 @@ const createUserEditorClassOptions = ({
   validation: { normalizeClassOption },
   ids: { createClassOptionId },
   effects: { element },
-  options: { classOptionById, classOptionsOfKind, builtinClassOptionNames, afterClassOptionChange },
+  options: { classOptionById, classOptionsOfKind, builtinClassOptionParts, builtinClassOptionNames, afterClassOptionChange },
   writes: { commitClassOption },
   fields: {
     foldEditor,
@@ -115,7 +115,8 @@ const createUserEditorClassOptions = ({
       fields.prereqLevel.setAttribute("aria-label", "契術師等級");
       const reference = draft.prereq?.invocation || "";
       // 其他自創祈喚收進最後一組「自創魔能祈喚」（規劃 21.24）；找不到的接在內建後面。
-      const references = [["", "（不需要）"], ...builtinClassOptionNames("invocation").map(name => [name, name])];
+      const references = [["", "（不需要）"], ...builtinClassOptionParts("invocation")
+        .map(({ name, formerName }) => [reference && reference === formerName ? reference : name, name])];
       const userReferences = classOptionsOfKind("invocation").filter(other => other.id !== existing?.id).map(other => ({ value: other.id, label: other.name, user: true }));
       if (reference && !references.some(([value]) => value === reference) && !userReferences.some(option => option.value === reference)) {
         references.push([reference, isUserClassOptionId(reference) ? "找不到的自創魔能祈喚" : `找不到的祈喚「${reference}」`]);

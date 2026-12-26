@@ -593,6 +593,7 @@
           && (selectedRings.includes(spell.level) || (spell.level === -1 && selectedRings.length === ringInputs.length)))
         && (selectedOnly.getAttribute("aria-pressed") !== "true" || options.getState(spell).checked)
         && [`${spell.nameZh || spell.spellId} ${spell.nameEn || ""}`,
+          ...(spell.aliasesZh || []).map(alias => `${alias} ${spell.nameEn}`),
           ...(spell.publicNameZh ? [`${spell.publicNameZh} ${spell.publicNameEn}`] : [])]
           .some(name => name.toLowerCase().includes(search.value.trim().toLowerCase())));
       // 自創法術排在同一環最後（照內容庫順序）。

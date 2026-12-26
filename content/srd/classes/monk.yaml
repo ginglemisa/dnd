@@ -61,7 +61,7 @@ values:
   patientDefenseTempHp: {minLevel: 10, formula: "{heightenedFocusTempHp}", format: "，並獲得 {} 點臨時生命值"}
   stepOfTheWindRider: {byLevel: {10: 花這 1 點時，你還可帶著 5 呎內 1 名大型或更小的自願生物一起移動，直到回合結束。它的移動不引發藉機攻擊。}}
   deflectSummaryTrigger: {byLevel: {13: 攻擊命中你時，無論傷害類型}}
-  deflectAttackTrigger: {byLevel: {13: 撥擋萬象：攻擊檢定命中你時，無論傷害類型}}
+  deflectAttackTrigger: {byLevel: {13: 卸化萬象：攻擊檢定命中你時，無論傷害類型}}
 features:
   - id: monk-martial-arts
     level: 1
@@ -109,8 +109,8 @@ features:
       **{focusOptions|附贈動作}**
 
       - **疾風連擊：**{flurryOfBlowsCost|}，進行 {flurryOfBlowsCount|2 次}徒手打擊（武藝骰 {martialArtsDie|1d6}）。
-      - **閃轉騰挪：**不花點數可撤離。消耗 1 點專注點時，可同時撤離並閃避{patientDefenseTempHp|}。
-      - **疾步如風：**不花點數可疾走。消耗 1 點專注點時，可同時撤離並疾走，且本回合跳躍距離加倍。{stepOfTheWindRider|}
+      - **以退為進：**不花點數可撤離。消耗 1 點專注點時，可同時撤離並閃避{patientDefenseTempHp|}。
+      - **御風而行：**不花點數可疾走。消耗 1 點專注點時，可同時撤離並疾走，且本回合跳躍距離加倍。{stepOfTheWindRider|}
     text: |
       - **專注點：**上限{focusPointsText|見「武僧特性」表的「專注點」欄}，**短休或長休後全部恢復**。
       - **豁免 DC：**特性要求豁免時，DC = {saveDc|8 + 熟練加值 + 感知調整值}。
@@ -118,8 +118,8 @@ features:
       #### 起始用法
 
       - **疾風連擊：**消耗 1 點專注點，以**附贈**進行 2 次徒手打擊。
-      - **閃轉騰挪：**以**附贈**撤離；消耗 1 點專注點時，可同時撤離並閃避。
-      - **疾步如風：**以**附贈**疾走；消耗 1 點專注點時，可同時撤離並疾走，且本回合跳躍距離加倍。
+      - **以退為進：**以**附贈**撤離；消耗 1 點專注點時，可同時撤離並閃避。
+      - **御風而行：**以**附贈**疾走；消耗 1 點專注點時，可同時撤離並疾走，且本回合跳躍距離加倍。
   - id: monk-unarmored-movement
     level: 2
     name: 無甲移動
@@ -128,7 +128,7 @@ features:
       你**未穿護甲、未持盾**時，速度增加 10 呎，之後依「武僧特性」表的「無甲移動」欄提升。
   - id: monk-uncanny-metabolism
     level: 2
-    name: 吐故納新
+    name: 調息歸元
     hint: {panels: [overview], resources: [{key: monk-uncanny-metabolism, minimum: 1}]}
     summary: 擲先攻時，可恢復所有專注點及{uncannyMetabolismHealing|「武藝骰＋武僧等級」}點 HP。長休後恢復。
     pdfMerge: true
@@ -146,7 +146,7 @@ features:
       - **使用次數：**1 次，**長休後恢復**。
   - id: monk-deflect-attacks
     level: 3
-    name: 撥擋化勁
+    name: 卸力化勁
     hints:
       - panels: [overview]
         group: defense
@@ -180,7 +180,7 @@ features:
     name: 武僧子職
     type: subclass
     text: |
-      選擇一個武僧子職，並隨等級提升獲得子職能力。基本規則僅提供「散打鬥士」。
+      選擇一個武僧子職，並隨等級提升獲得子職能力。基本規則僅提供「散手武者」。
   - id: monk-ability-score-improvement-4
     level: 4
     name: 屬性值提升
@@ -189,7 +189,7 @@ features:
       選擇 1 個符合條件的專長，也可以選擇「屬性值提升」。
   - id: monk-slow-fall
     level: 4
-    name: 輕身墜
+    name: 輕身緩落
     hint: {panels: [overview], hideWhenIncapacitated: true, group: defense}
     actions:
       - mode: reaction
@@ -228,7 +228,7 @@ features:
       **武藝補充：**武僧達到 5 級時，武藝骰提升為 1d8，詳見「武僧特性」表。
   - id: monk-empowered-strikes
     level: 6
-    name: 真力駐拳
+    name: 氣貫拳腳
     text: |
       你的徒手打擊造成傷害時，可以將傷害類型改為力場傷害。
   - level: 6
@@ -266,11 +266,11 @@ features:
       消耗 1 點專注點使用下列技巧時，獲得強化：
 
       - **疾風連擊：**改為進行 **3 次**徒手打擊。
-      - **閃轉騰挪：**獲得等同{heightenedFocusTempHp|「擲 2 枚武藝骰」}的臨時生命值。
-      - **疾步如風：**可帶著 5 呎內 1 名大型或更小的自願生物一起移動，直到你的回合結束；它的移動不引發[[藉機攻擊]]。
+      - **以退為進：**獲得等同{heightenedFocusTempHp|「擲 2 枚武藝骰」}的臨時生命值。
+      - **御風而行：**可帶著 5 呎內 1 名大型或更小的自願生物一起移動，直到你的回合結束；它的移動不引發[[藉機攻擊]]。
   - id: monk-self-restoration
     level: 10
-    name: 返本歸元
+    name: 清心靜體
     pdfMerge: true
     hint: {panels: [overview], anyConditions: [charmed, frightened, poisoned], group: defense}
     summary: 你的回合結束時，可移除自己身上的魅惑、恐慌或中毒其中 1 種狀態。
@@ -296,9 +296,9 @@ features:
       **聚氣凝神補充：**12 級起，專注點上限為 12 點。
   - id: monk-deflect-energy
     level: 13
-    name: 撥擋萬象
+    name: 卸化萬象
     text: |
-      攻擊檢定命中你時，無論攻擊造成哪一類型的傷害，都可使用撥擋化勁。
+      攻擊檢定命中你時，無論攻擊造成哪一類型的傷害，都可使用卸力化勁。
   - level: 13
     text: |
       **聚氣凝神補充：**專注點上限提升為 13 點。
@@ -327,7 +327,7 @@ features:
     name: 凝神入化
     hint: {panels: [overview], after: monk-uncanny-metabolism, resources: [{key: monk-focus-points, recoverTo: 4}]}
     text: |
-      **擲先攻**時，若這次未使用吐故納新且專注點剩 **3 點或更少**，恢復已消耗的專注點至 **4 點**。
+      **擲先攻**時，若這次未使用調息歸元且專注點剩 **3 點或更少**，恢復已消耗的專注點至 **4 點**。
   - level: 15
     text: |
       **聚氣凝神補充：**15 級起，專注點上限為 15 點。
@@ -428,18 +428,18 @@ srd:
     | 等級 | 熟練加值 | 職業特性 | 武藝 | 專注點 | 無甲移動 |
     | --- | --- | --- | --- | --- | --- |
     | 1 | +2 | 武藝、無甲防禦 | 1d6 | — | — |
-    | 2 | +2 | 聚氣凝神、無甲移動、吐故納新 | 1d6 | 2 | +10 呎 |
-    | 3 | +2 | 撥擋化勁、武僧子職 | 1d6 | 3 | +10 呎 |
-    | 4 | +2 | 屬性值提升、輕身墜 | 1d6 | 4 | +10 呎 |
+    | 2 | +2 | 聚氣凝神、無甲移動、調息歸元 | 1d6 | 2 | +10 呎 |
+    | 3 | +2 | 卸力化勁、武僧子職 | 1d6 | 3 | +10 呎 |
+    | 4 | +2 | 屬性值提升、輕身緩落 | 1d6 | 4 | +10 呎 |
     | 5 | +3 | 額外攻擊、震懾打擊 | 1d8 | 5 | +10 呎 |
-    | 6 | +3 | 真力駐拳、子職特性 | 1d8 | 6 | +15 呎 |
+    | 6 | +3 | 氣貫拳腳、子職特性 | 1d8 | 6 | +15 呎 |
     | 7 | +3 | 反射閃避 | 1d8 | 7 | +15 呎 |
     | 8 | +3 | 屬性值提升 | 1d8 | 8 | +15 呎 |
     | 9 | +4 | 飛簷走壁 | 1d8 | 9 | +15 呎 |
-    | 10 | +4 | 凝神入微、返本歸元 | 1d8 | 10 | +20 呎 |
+    | 10 | +4 | 凝神入微、清心靜體 | 1d8 | 10 | +20 呎 |
     | 11 | +4 | 子職特性 | 1d10 | 11 | +20 呎 |
     | 12 | +4 | 屬性值提升 | 1d10 | 12 | +20 呎 |
-    | 13 | +5 | 撥擋萬象 | 1d10 | 13 | +20 呎 |
+    | 13 | +5 | 卸化萬象 | 1d10 | 13 | +20 呎 |
     | 14 | +5 | 千錘百鍊 | 1d10 | 14 | +25 呎 |
     | 15 | +5 | 凝神入化 | 1d10 | 15 | +25 呎 |
     | 16 | +5 | 屬性值提升 | 1d10 | 16 | +25 呎 |
@@ -518,7 +518,7 @@ srd:
 
         _Dexterous Attacks._ You can use your Dexterity modifier instead of your Strength modifier for the attack and damage rolls of your Unarmed Strikes and Monk weapons. In addition, when you use the Grapple or Shove option of your Unarmed Strike, you can use your Dexterity modifier instead of your Strength modifier to determine the save DC.
       text: |
-        你修習武藝，掌握了運用徒手打擊與武僧武器的各種戰法。武僧武器是指下列武器：
+        經過武藝修練，你已精通以徒手打擊和武僧武器作戰的各種招式。武僧武器是指下列武器：
 
         - 簡易近戰武器
         - 具有輕型屬性的軍用近戰武器
@@ -555,9 +555,9 @@ srd:
 
         **_Step of the Wind._** You can take the Dash action as a Bonus Action. Alternatively, you can expend 1 Focus Point to take both the Disengage and Dash actions as a Bonus Action, and your jump distance is doubled for the turn.
       text: |
-        憑著專注的心神與武術訓練，你能駕馭自己體內一股非凡的能量。這股能量以專注點表示。你擁有的專注點數量取決於武僧等級，見「武僧特性」表的「專注點」欄。
+        憑著定力與武學修為，你能駕馭體內蘊藏的一股超凡能量。這股能量以專注點表示。你擁有的專注點數量取決於武僧等級，見「武僧特性」表的「專注點」欄。
 
-        你可以消耗專注點，強化或發動某些武僧特性。你一開始就會三種這樣的特性：疾風連擊、閃轉騰挪與疾步如風，各自的說明見下文。
+        你可以消耗專注點，強化或發動某些武僧特性。你一開始就會三種這樣的特性：疾風連擊、以退為進與御風而行，各自的說明見下文。
 
         你消耗一點專注點後，這一點在你完成短休或長休之前都無法使用；休息結束時，你恢復所有已消耗的專注點。
 
@@ -565,9 +565,9 @@ srd:
 
         **_疾風連擊 Flurry of Blows。_** 你可以消耗 1 點專注點，用附贈動作進行兩次徒手打擊。
 
-        **_閃轉騰挪 Patient Defense。_** 你可以用附贈動作執行撤離動作。或者，你也可以消耗 1 點專注點，用一個附贈動作同時執行撤離動作與閃避動作。
+        **_以退為進 Patient Defense。_** 你可以用附贈動作執行撤離動作。或者，你也可以消耗 1 點專注點，用一個附贈動作同時執行撤離動作與閃避動作。
 
-        **_疾步如風 Step of the Wind。_** 你可以用附贈動作執行疾走動作。或者，你也可以消耗 1 點專注點，用一個附贈動作同時執行撤離動作與疾走動作，而且你的跳躍距離在這個回合加倍。
+        **_御風而行 Step of the Wind。_** 你可以用附贈動作執行疾走動作。或者，你也可以消耗 1 點專注點，用一個附贈動作同時執行撤離動作與疾走動作，而且你的跳躍距離在這個回合加倍。
     - level: 2
       name: "無甲移動 Unarmored Movement"
       nameEn: "Unarmored Movement"
@@ -576,7 +576,7 @@ srd:
       text: |
         你沒穿護甲也沒持用盾牌時，速度增加 10 呎。你的武僧等級達到特定等級時，這項加值會提高，見「武僧特性」表。
     - level: 2
-      name: "吐故納新 Uncanny Metabolism"
+      name: "調息歸元 Uncanny Metabolism"
       nameEn: "Uncanny Metabolism"
       textEn: |
         When you roll Initiative, you can regain all expended Focus Points. When you do so, roll your Martial Arts die, and regain a number of Hit Points equal to your Monk level plus the number rolled.
@@ -587,7 +587,7 @@ srd:
 
         使用這項特性後，你必須完成長休才能再次使用。
     - level: 3
-      name: "撥擋化勁 Deflect Attacks"
+      name: "卸力化勁 Deflect Attacks"
       nameEn: "Deflect Attacks"
       textEn: |
         When an attack roll hits you and its damage includes Bludgeoning, Piercing, or Slashing damage, you can take a Reaction to reduce the attack's total damage against you. The reduction equals 1d10 plus your Dexterity modifier and Monk level.
@@ -603,7 +603,7 @@ srd:
       textEn: |
         You gain a Monk subclass of your choice. The Warrior of the Open Hand subclass is detailed after this class's description. A subclass is a specialization that grants you features at certain Monk levels. For the rest of your career, you gain each of your subclass's features that are of your Monk level or lower.
       text: |
-        你獲得一個自選的武僧子職。散打鬥士子職的內容寫在本職業說明之後。子職是一種專精方向，會在特定的武僧等級賦予你特性。在往後的冒險生涯中，只要子職特性的等級等於或低於你的武僧等級，你就會獲得該特性。
+        你獲得一個自選的武僧子職。散手武者子職的內容寫在本職業說明之後。子職是一種專精方向，會在特定的武僧等級賦予你特性。在往後的冒險生涯中，只要子職特性的等級等於或低於你的武僧等級，你就會獲得該特性。
     - level: 4
       name: "屬性值提升 Ability Score Improvement"
       nameEn: "Ability Score Improvement"
@@ -612,7 +612,7 @@ srd:
       text: |
         你獲得「屬性值提升」專長（見「專長」），或另選一個你符合條件的專長。武僧 8、12 與 16 級時，你會再次獲得這項特性。
     - level: 4
-      name: "輕身墜 Slow Fall"
+      name: "輕身緩落 Slow Fall"
       nameEn: "Slow Fall"
       textEn: |
         You can take a Reaction when you fall to reduce any damage you take from the fall by an amount equal to five times your Monk level.
@@ -633,7 +633,7 @@ srd:
       text: |
         每回合一次，你用武僧武器或徒手打擊命中一個生物時，可以消耗 1 點專注點，嘗試打出一記震懾打擊。目標必須進行體質豁免。豁免失敗時，目標陷入震懾狀態，直到你的下個回合開始。豁免成功時，目標的速度減半，直到你的下個回合開始；在那之前，對目標進行的下一次攻擊檢定具有優勢。
     - level: 6
-      name: "真力駐拳 Empowered Strikes"
+      name: "氣貫拳腳 Empowered Strikes"
       nameEn: "Empowered Strikes"
       textEn: |
         Whenever you deal damage with your Unarmed Strike, it can deal your choice of Force damage or its normal damage type.
@@ -669,31 +669,31 @@ srd:
 
         **_Step of the Wind._** When you expend a Focus Point to use Step of the Wind, you can choose a willing creature within 5 feet of yourself that is Large or smaller. You move the creature with you until the end of your turn. The creature's movement doesn't provoke Opportunity Attacks.
       text: |
-        你的疾風連擊、閃轉騰挪與疾步如風獲得下列好處。
+        你的疾風連擊、以退為進與御風而行獲得下列好處。
 
         **_疾風連擊 Flurry of Blows。_** 你可以消耗 1 點專注點使用疾風連擊，並用它進行三次徒手打擊，而不是兩次。
 
-        **_閃轉騰挪 Patient Defense。_** 你消耗 1 點專注點使用閃轉騰挪時，獲得臨時生命值，數量等於擲兩次武藝骰的結果。
+        **_以退為進 Patient Defense。_** 你消耗 1 點專注點使用以退為進時，獲得臨時生命值，數量等於擲兩次武藝骰的結果。
 
-        **_疾步如風 Step of the Wind。_** 你消耗 1 點專注點使用疾步如風時，可以選擇你 5 呎內一個自願的生物，體型須為大型或更小。直到你的回合結束為止，你會帶著這個生物一起移動。這個生物的移動不會引發藉機攻擊。
+        **_御風而行 Step of the Wind。_** 你消耗 1 點專注點使用御風而行時，可以選擇你 5 呎內一個自願的生物，體型須為大型或更小。直到你的回合結束為止，你會帶著這個生物一起移動。這個生物的移動不會引發藉機攻擊。
     - level: 10
-      name: "返本歸元 Self-Restoration"
+      name: "清心靜體 Self-Restoration"
       nameEn: "Self-Restoration"
       textEn: |
         Through sheer force of will, you can remove one of the following conditions from yourself at the end of each of your turns: Charmed, Frightened, or Poisoned.
 
         In addition, forgoing food and drink doesn't give you levels of Exhaustion.
       text: |
-        憑藉純粹的意志力，你可以在自己的每個回合結束時，從自己身上移除下列其中一種狀態：魅惑、恐慌或中毒。
+        單憑意志力，你可以在自己的每個回合結束時，從自己身上移除下列其中一種狀態：魅惑、恐慌或中毒。
 
         此外，你即使不吃不喝，也不會因此獲得力竭等級。
     - level: 13
-      name: "撥擋萬象 Deflect Energy"
+      name: "卸化萬象 Deflect Energy"
       nameEn: "Deflect Energy"
       textEn: |
         You can now use your Deflect Attacks feature against attacks that deal any damage type, not just Bludgeoning, Piercing, or Slashing.
       text: |
-        現在，不論攻擊造成的是哪一種類型的傷害，你都可以對它使用撥擋化勁特性，而不只限於鈍擊、穿刺或揮砍傷害。
+        現在，不論攻擊造成的是哪一種類型的傷害，你都可以對它使用卸力化勁特性，而不只限於鈍擊、穿刺或揮砍傷害。
     - level: 14
       name: "千錘百鍊 Disciplined Survivor"
       nameEn: "Disciplined Survivor"
@@ -702,7 +702,7 @@ srd:
 
         Additionally, whenever you make a saving throw and fail, you can expend 1 Focus Point to reroll it, and you must use the new roll.
       text: |
-        憑藉身心的修練，你獲得所有豁免的熟練。
+        你勤修身心，因而熟練所有豁免。
 
         此外，每當你進行豁免卻失敗，都可以消耗 1 點專注點重擲這次豁免，而且必須採用新的擲骰結果。
     - level: 15
@@ -711,7 +711,7 @@ srd:
       textEn: |
         When you roll Initiative and don't use Uncanny Metabolism, you regain expended Focus Points until you have 4 if you have 3 or fewer.
       text: |
-        你擲先攻時，若沒有使用吐故納新，而且你的專注點只有 3 點或更少，就恢復已消耗的專注點，直到你有 4 點為止。
+        你擲先攻時，若沒有使用調息歸元，而且你的專注點只有 3 點或更少，就恢復已消耗的專注點，直到你有 4 點為止。
     - level: 18
       name: "卓越護體 Superior Defense"
       nameEn: "Superior Defense"
@@ -732,4 +732,4 @@ srd:
       textEn: |
         You have developed your body and mind to new heights. Your Dexterity and Wisdom scores increase by 4, to a maximum of 25.
       text: |
-        你已將身體與心靈提升到全新的高度。你的敏捷值與感知值各提高 4，最高為 25。
+        你的身心修為已更上層樓。你的敏捷值與感知值各提高 4，最高為 25。

@@ -112,6 +112,7 @@
         classKeys: [...reference.classIds],
         searchText: [`${reference.nameZh} ${reference.nameEn}`,
           ...(reference.publicNameZh ? [`${reference.publicNameZh} ${reference.publicNameEn}`] : []),
+          ...(reference.aliasesZh || []).map(alias => `${alias} ${reference.nameEn}`),
           spell?.desc || ""].join("\n").toLowerCase()
       };
     });

@@ -1147,7 +1147,7 @@
         const toggle = document.createElement("input");
         toggle.type = "checkbox";
         toggle.dataset.stateTransient = "true";
-        // 手穩就準也能擲兩顆取高，只有選用精準追獵才表示攻擊了標記目標。
+        // 穩定瞄準也能擲兩顆取高，只有選用精準追獵才表示攻擊了標記目標。
         toggle.checked = Boolean(entry.targetMark && pending.markedTarget);
         const extra = document.createElement("label");
         const text = document.createElement("span");
@@ -1428,13 +1428,13 @@
       const pending = turnDamageFor(item);
       // 法術的標題是「某某施法結果」，這時還沒有結果，只寫法術名稱。
       if (pending) pending.attackTitle = options.sourceLabel || options.title;
-      // 已在能力視窗選好顆數時不再詢問，手穩就準仍算在這次攻擊用掉。
+      // 已在能力視窗選好顆數時不再詢問，穩定瞄準仍算在這次攻擊用掉。
       const rollChosen = check.kind === "attack" && Boolean(options.attackRoll);
       // 手擲時不問顆數，只在輸入視窗提醒。有上一擊留下的優勢時才問，讓玩家判斷是不是同一個目標。
       const choose = check.kind === "attack" && !rollChosen && (!manualAttack || hasFollowUps()) && checkRow?.expression
         && globalScope.TabletopSpells?.getAttackAdvantage?.({ innate: Boolean(checkRow.advantage) });
       const aim = !choose && (manualAttack || rollChosen) ? globalScope.TabletopMode?.getSteadyAim?.() : null;
-      if (aim?.ready && !rollChosen) checkRow.detail = parts(checkRow.detail, "手穩就準：本次攻擊有優勢，若另有劣勢則抵銷");
+      if (aim?.ready && !rollChosen) checkRow.detail = parts(checkRow.detail, "穩定瞄準：本次攻擊有優勢，若另有劣勢則抵銷");
       else if (manualAttack && !choose && checkRow.advantage) checkRow.detail = parts(checkRow.detail, "本次攻擊有優勢，擲 2 顆取高");
       const selection = choose ? await choose(options.trigger)
         : checkRow?.advantage && !manualAttack && checkRow.expression ? { count: 2, keepHighest: true } : null;

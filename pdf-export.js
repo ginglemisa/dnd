@@ -150,6 +150,8 @@
     originFeat1: 8, originFeat2: 8,
     attunedItem1: 12, attunedItem2: 12, attunedItem3: 12
   });
+  // 橫式武器熟練欄利用標籤旁的留白，讓武僧與盜賊的完整熟練條件至少能以 7 pt 印出。
+  const WEAPON_PROFICIENCY_BOUNDS = Object.freeze({ expandLeft: 4, width: 137 });
   const SKILL_MODIFIER_FIELD_PATTERN = /^(?:athleticsMod1|acrobaticsMod1|sleightOfHandMod1|stealthMod1|arcanaMod1|historyMod1|investigationMod1|natureMod1|religionMod1|animalHandlingMod2|insightMod1|medicineMod1|perceptionMod1|survivalMod1|deceptionMod1|intimidationMod1|performanceMod1|persuasionMod1)$/;
   const ABILITY_SCORE_FIELD_PATTERN = /^(?:str|dex|con|int|wis|cha)Mod1$/;
   const ABILITY_MODIFIER_FIELD_PATTERN = /^(?:str|dex|con|int|wis|cha)1$/;
@@ -217,6 +219,7 @@
       centeredFields: ['Exp1'],
       // 可編輯版的無襯線字基線較低，稍微上移，避免文字壓到標籤底線。
       fieldAdjustments: {
+        weaponsProficiency1: WEAPON_PROFICIENCY_BOUNDS,
         Subclass1: { dy: 1.5 }, Class1: { dy: 1.5 },
         Specie1: { dy: 1.5 }, Background2: { dy: 1.5 },
         alignment1: { dy: 1.5 }, language1: { dy: 1.5 },
@@ -317,14 +320,14 @@
         ]),
         ...Object.keys(ORIGIN_AND_ATTUNEMENT_SIZES).map(name => [name, 7]),
         ['toolsProficiency1', 10],
-        ['weaponsProficiency1', 10]
+        ['weaponsProficiency1', 7]
       ]),
       centeredFields: ['spell_cast_attri1', 'spell_cast_Mod1', 'spell_cast_DC1', 'spell_cast_toHit1'],
       textColorRules: [
         { pattern: ABILITY_SAVE_FIELD_PATTERN, rgb: Object.freeze([0.55, 0.55, 0.55]) }
       ],
       fieldAdjustments: {
-        // 欄位位置由橫式範本統一維護，僅調整扁平版姓名欄的可用寬度。
+        weaponsProficiency1: WEAPON_PROFICIENCY_BOUNDS,
         Name1: { expandLeft: 8, width: 140.47 }
       },
       spellRows: { count: SPELL_ROW_COUNT, fontSize: 11, alignment: 'right' },
@@ -811,6 +814,20 @@
     return { font: cjkFont, fontName: cjkFont?.name || '', fontPath: profile.fontPath };
   }
 
+  // fontkit 匯出的子集是 CID-keyed CFF，pdf-lib 卻沿用原始 OTF 容器的標籤。
+  // 僅修正這次嵌入的 CFF 子集，保留可編輯版的完整 OpenType 字型和範本字型。
+  async function embedCjkSubset(pdfDoc, font) {
+    await font.embed();
+    const { PDFName, decodePDFRawStream } = globalScope.PDFLib;
+    const parent = pdfDoc.context.lookup(font.ref);
+    const descendant = parent.lookup(PDFName.of('DescendantFonts')).lookup(0);
+    if (descendant.get(PDFName.of('Subtype')) !== PDFName.of('CIDFontType0')) return;
+    const stream = descendant.lookup(PDFName.of('FontDescriptor')).lookup(PDFName.of('FontFile3'));
+    if (stream?.dict.get(PDFName.of('Subtype')) !== PDFName.of('OpenType')) return;
+    const bytes = decodePDFRawStream(stream).decode();
+    if (bytes[0] === 1 && bytes[1] === 0) stream.dict.set(PDFName.of('Subtype'), PDFName.of('CIDFontType0C'));
+  }
+
   function getFieldDefaultFontSize(field, fallback = 10) {
     try {
       const defaultAppearance = decodeDefaultAppearance(field?.acroField?.getDefaultAppearance?.());
@@ -895,7 +912,7 @@
     const widestLine = text.replace(/\r/g, '').split('\n').reduce((widest, line) => (
       Math.max(widest, cjkFont.widthOfTextAtSize(line || ' ', preferredSize))
     ), 0);
-    const usableWidth = Math.max(1, rectangle.width - layoutSettings.horizontalPadding);
+    const usableWidth = Math.max(1, getMeasuredWrapWidth(field, layoutSettings));
     const fittedSize = widestLine > 0 ? preferredSize * (usableWidth / widestLine) : preferredSize;
     // A field widened to fit its text exactly can compute 9.9999... for 10;
     // tolerate that rounding error before flooring to 0.1 pt.
@@ -1090,6 +1107,33 @@
     });
   }
 
+  // 橫式角色紙的特性欄預設只放得下十行。高等兼職兩欄要用相同的行距，
+  // 先收窄中日文字型預留的上下空白，再縮字。pdf-lib 的行距為字框高度的 1.2 倍。
+  function fitLandscapeClassFeatures(form, cjkFont, layoutSettings) {
+    const fields = ['classFeatures1', 'classFeatures2'].map(name => form.getTextField(name));
+    const rows = Math.max(...fields.map(field => (field.getText() || '').split('\n').length));
+    if (rows <= 10) return;
+    const height = Math.min(...fields.map(field => getTextFieldRectangle(field).height)) - 6;
+    const spacing = height / rows;
+    const preferred = layoutSettings.fixedFontSizes.classFeatures1;
+    const size = Math.max(7, Math.min(preferred, Math.floor(spacing / 1.25 * 10) / 10));
+    const lineBox = Math.max(size * 1.25, spacing) / 1.2;
+    const { PDFName, defaultTextFieldAppearanceProvider } = globalScope.PDFLib;
+    const appearanceKey = PDFName.of('DA');
+    const drawFont = Object.create(cjkFont, { heightAtSize: { value: () => lineBox } });
+    fields.forEach(field => {
+      const defaults = captureDefaultAppearances(field, appearanceKey);
+      try {
+        field.setFontSize(size);
+        field.updateAppearances(cjkFont, (textField, widget) => (
+          defaultTextFieldAppearanceProvider(textField, widget, drawFont)
+        ));
+      } finally {
+        restoreDefaultAppearances(defaults, appearanceKey, size);
+      }
+    });
+  }
+
   // suffix：截斷時接在最後的字（預設「…」；職業、子職欄用半形「...」）。接上之後整段仍在 usableWidth 內。
   function truncateTextToWidth(text, cjkFont, fontSize, usableWidth, suffix = '…') {
     const normalizedText = String(text || '').replace(/\r?\n/g, ' ').trim();
@@ -1137,7 +1181,7 @@
 
     const rectangle = getTextFieldRectangle(field);
     if (!rectangle) return truncationMinimum;
-    const usableWidth = Math.max(1, rectangle.width - layoutSettings.horizontalPadding);
+    const usableWidth = Math.max(1, getMeasuredWrapWidth(field, layoutSettings));
     field.setText(truncateTextToWidth(field.getText(), cjkFont, truncationMinimum, usableWidth));
     return truncationMinimum;
   }
@@ -1155,7 +1199,7 @@
         if (!damageText || damageWidgets.length === 0 || noteWidgets.length === 0) continue;
 
         const requiredWidth = cjkFont.widthOfTextAtSize(damageText, minimumFontSize)
-          + layoutSettings.horizontalPadding;
+          + (damageWidgets[0].getRectangle().width - getMeasuredWrapWidth(damageField, layoutSettings));
         damageWidgets.forEach((damageWidget, widgetIndex) => {
           const damageRectangle = damageWidget.getRectangle();
           if (requiredWidth <= damageRectangle.width) return;
@@ -1468,7 +1512,8 @@
         if (layoutSettings.centeredFields.includes(fieldName)) {
           field.setAlignment(globalScope.PDFLib.TextAlignment.Center);
         }
-        field.updateAppearances(cjkFont);
+        // 使用本站 pdf-lib 的 CJK 基線修正，避免重繪後子職和法術名稱的下緣被裁掉。
+        field.defaultUpdateAppearances(cjkFont);
       } finally {
         restoreDefaultAppearances(defaults, appearanceKey, fontSize);
       }
@@ -1585,6 +1630,9 @@
     if (profile.layoutId === 'editable') {
       applyEditableAppearanceFontSizes(form, fontEmbedResult.font, layoutSettings);
     }
+    if (sheetTemplate === 'third-party') {
+      fitLandscapeClassFeatures(form, fontEmbedResult.font, layoutSettings);
+    }
     applyMeasuredWrapAppearances(
       form,
       fontEmbedResult.font,
@@ -1603,6 +1651,7 @@
       console.info(`PDF 匯出已移除 ${removedObjectGenerations} 個被取代的間接物件 generation。`);
     }
 
+    if (profile.subsetFont) await embedCjkSubset(pdfDoc, fontEmbedResult.font);
     const outputBytes = await pdfDoc.save({
       updateFieldAppearances: false,
       useObjectStreams: false

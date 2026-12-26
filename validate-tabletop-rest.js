@@ -615,7 +615,7 @@ async function main() {
         // 牧師 18 級引導神力 4 次、德魯伊 17 級荒野形態 4 次、吟遊詩人 15 級；高等神聖干預的等待、自然術者只在長休減少／恢復。
         ["cleric", 18, "cleric-channel-divinity", 4, 3], ["druid", 17, "druid-wild-shape", 4, 3], ["bard", 15, "bard-inspiration", 4, 0],
         ["cleric", 20, "cleric-greater-divine-intervention", 8, 8], ["druid", 20, "druid-nature-magician", 1, 1],
-        // 術士 20 級術法點、龍族之翼；契術師打入地獄、20 級祕法回流：都只在長休恢復。
+        // 術士 20 級術法點、龍族之翼；契術師打入地獄、20 級巧取魔源：都只在長休恢復。
         ["sorcerer", 20, "sorcerer-sorcery-points", 20, 20], ["sorcerer", 14, "sorcerer-dragon-wings", 1, 1],
         ["warlock", 14, "warlock-hurl-through-hell", 1, 1], ["warlock", 20, "warlock-magical-cunning", 1, 1]
       ];
@@ -927,7 +927,7 @@ async function main() {
       check(rest("shortRest", { recovery: { "sorcerer-sorcerous-restoration": true } }).ok, "sorcerous restoration selected");
       check(TabletopMode.getBuiltInResourceSpent("sorcerer-sorcery-points") === 3, "restoration restores four points");
       check(TabletopMode.getBuiltInResourceSpent("sorcerer-sorcerous-restoration") === 1, "restoration daily use spent");
-      // 魔力泉湧（4d-2，規劃 21.22）：生成表照內容檔；生成先補回用掉的格子，那一環全滿才記臨時的；施法、轉換先扣臨時的；
+      // 魔力泉源（4d-2，規劃 21.22）：生成表照內容檔；生成先補回用掉的格子，那一環全滿才記臨時的；施法、轉換先扣臨時的；
       // 超過上限照樣可以轉（多的作廢）；那一環沒有法術位列時臨時的不能用；長休清掉、短休不動；讀檔照規則修正。
       prepare("sorcerer", 7);
       const fom = () => TabletopMode.getFontOfMagicContext();

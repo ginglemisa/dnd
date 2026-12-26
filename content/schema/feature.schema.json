@@ -566,7 +566,7 @@
           "properties": {
             "table": { "type": "integer", "minimum": 1, "description": "這個能力文字中的第幾個表格，預設 1。" }
           },
-          "description": "術法點生成法術位的換算表（術士的魔力泉湧）：建置時從這個能力文字中的表格讀出「法術位環階、術法點消耗、最低術士等級」三欄（都是整數、環階 1～9 由小到大），網站的跑團轉換視窗照這張表扣點與判斷等級。表格只寫一次，跑團文字另用 values 的 fromTable。"
+          "description": "術法點生成法術位的換算表（術士的魔力泉源）：建置時從這個能力文字中的表格讀出「法術位環階、術法點消耗、最低術士等級」三欄（都是整數、環階 1～9 由小到大），網站的跑團轉換視窗照這張表扣點與判斷等級。表格只寫一次，跑團文字另用 values 的 fromTable。"
         },
         "separateSpellSource": { "const": true, "description": "此子職給予的法術與其他職業的同名法術各保留施法來源。" },
         "wildShapeSpells": { "const": true, "description": "荒野形態中可施放此能力給予且已取得的法術。" },
@@ -1079,7 +1079,7 @@
         "restoreWith": { "$ref": "#/definitions/id", "description": "可另行消耗此資源一次，恢復本動作資源一次。" },
         "restoreWithSlot": { "$ref": "#/definitions/toggleState/properties/start/properties/restoreWithSlot" },
         "restoreSlotBank": { "const": "pact", "description": "restoreWithSlot 只能消耗契約魔法法術位，兼職的其他法術位不算（例如打入地獄）。" },
-        "restorePactSlots": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$", "description": "消耗資源後恢復已用掉的契約魔法法術位，數量上限取自 values 的數值（例如祕法回流）。" },
+        "restorePactSlots": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$", "description": "消耗資源後恢復已用掉的契約魔法法術位，數量上限取自 values 的數值（例如巧取魔源）。" },
         "whileChoice": { "$ref": "#/definitions/id", "description": "限 while 指定狀態的此項選擇生效時顯示。" },
         "cost": { "type": "integer", "minimum": 1, "maximum": 5, "description": "使用能力消耗的點數，省略為 1。" },
         "state": { "const": "start", "description": "跑團按鈕啟動同一個能力的開關狀態。" },

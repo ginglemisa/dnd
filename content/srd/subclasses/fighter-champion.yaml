@@ -61,9 +61,9 @@ srd:
   title: "戰士子職：勇士 Champion"
   titleEn: "Fighter Subclass: Champion"
   intro: |
-    _在戰鬥中追求體魄巔峰_
+    _在戰鬥中追求體能的極致_
 
-    勇士為了追求勝利，不斷磨練武藝。憑藉嚴格的訓練與過人的體魄，他們能使出威力驚人的一擊，挺過危難，贏得榮耀。無論是在競技場上還是浴血奮戰之際，勇士都力求摘下勝利的桂冠。
+    勇士一心求勝，磨練武藝從不懈怠。憑著嚴格的訓練與過人的體能，他們能給敵人毀滅性的一擊，挺過險境，贏得榮耀。無論是在運動競賽中較量身手，還是在沙場上浴血奮戰，勇士都志在奪魁。
   introEn: |
     _Pursue Physical Excellence in Combat_
 
@@ -84,7 +84,7 @@ srd:
 
         In addition, immediately after you score a Critical Hit, you can move up to half your Speed without provoking Opportunity Attacks.
       text: |
-        憑藉自身的運動能力，你的先攻擲骰與力量（運動）檢定具有優勢。
+        憑著過人的運動能力，你進行先攻擲骰和力量（運動）檢定時具有優勢。
 
         此外，你造成重擊後，可以立即移動，距離最多為你速度的一半，且不會引發藉機攻擊。
     - level: 7
@@ -100,7 +100,7 @@ srd:
       textEn: |
         The thrill of battle drives you toward victory. During combat, you can give yourself Heroic Inspiration whenever you start your turn without it.
       text: |
-        戰鬥的刺激驅使你邁向勝利。在戰鬥中，每當你在自己的回合開始時沒有英雄激勵，都可以給自己英雄激勵。
+        戰鬥的快感驅使你邁向勝利。在戰鬥中，每當你在自己的回合開始時沒有英雄激勵，都可以給自己英雄激勵。
     - level: 15
       name: "卓越重擊 Superior Critical"
       nameEn: "Superior Critical"
@@ -118,7 +118,7 @@ srd:
 
         _Heroic Rally._ At the start of each of your turns, you regain Hit Points equal to 5 plus your Constitution modifier if you are Bloodied and have at least 1 Hit Point.
       text: |
-        你在戰鬥中的韌性已達巔峰，因而獲得以下好處。
+        你在戰鬥中展現的韌性已臻巔峰，獲得下列好處。
 
         _抗拒死亡 Defy Death。_ 你的死亡豁免具有優勢。此外，你進行死亡豁免時，如果擲出 18 到 20，就能獲得擲出 20 的效果。
 

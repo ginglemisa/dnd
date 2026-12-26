@@ -6317,7 +6317,7 @@ html.app-dialog-open {
 }
 
 
-/* 魔力泉湧生成的臨時法術位：虛線框，接在那一環原本的格子後面；有臨時格時法術位下方多一行說明。 */
+/* 魔力泉源生成的臨時法術位：虛線框，接在那一環原本的格子後面；有臨時格時法術位下方多一行說明。 */
 .tabletop-spell-slot-grid input.tabletop-created-slot {
   outline: 2px dashed var(--accent);
   outline-offset: 1px;

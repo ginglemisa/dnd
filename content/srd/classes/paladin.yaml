@@ -571,7 +571,7 @@ srd:
 
         You can also expend 5 Hit Points from the pool of healing power to remove the Poisoned condition from the creature; those points don't also restore Hit Points to the creature.
       text: |
-        你受祝福的觸碰能治癒傷口。你有一個治療能量池，完成長休時會補滿。你可以用這個能量池恢復生命值，總量等於你聖騎士等級的五倍。
+        你的觸碰蘊含祝福，能治癒傷口。你有一個治療能量池，完成長休時會補滿。你可以用這個能量池恢復生命值，總量等於你聖騎士等級的五倍。
 
         你可以用附贈動作觸碰一個生物（可以是你自己），從治療能量池汲取能量，使目標恢復生命值。恢復的點數最多等於池中剩餘的點數。
 
@@ -596,7 +596,7 @@ srd:
 
         **Spellcasting Focus.** You can use a Holy Symbol as a Spellcasting Focus for your Paladin spells.
       text: |
-        你透過祈禱與冥想學會了施展法術。施法規則見「法術」。下文說明你如何把這些規則套用在聖騎士法術上；聖騎士法術列在本職業說明後面的聖騎士法術列表中。
+        你已學會透過祈禱與冥想施放法術。施法規則見「法術」。下文說明你如何把這些規則套用在聖騎士法術上；聖騎士法術列在本職業說明後面的聖騎士法術列表中。
 
         **法術位 Spell Slots。** 「聖騎士特性」表列出你有多少法術位可以施放 1 環以上的法術。完成長休時，你恢復所有已消耗的法術位。
 
@@ -660,21 +660,21 @@ srd:
         >
         > If your Paladin unrepentantly violates their oath, talk to your GM. Your Paladin should probably take a more appropriate subclass or even abandon the class and adopt another one.
       text: |
-        你能直接從外層位面引導神聖能量，藉此產生魔法效果。一開始你能使用下文所述的「神聖感知」。其他聖騎士特性會提供更多引導神力效果。每次使用本職業的引導神力時，從本職業提供的效果中選擇一種發動。
+        你能直接引導來自外層位面的神聖能量，藉此產生魔法效果。一開始你能使用下文所述的「神聖感知」。其他聖騎士特性會提供更多引導神力效果。每次使用本職業的引導神力時，從本職業提供的效果中選擇一種發動。
 
         本職業的引導神力可以使用兩次。你完成短休時，恢復 1 次已消耗的使用次數；完成長休時，恢復所有已消耗的使用次數。你的聖騎士等級達到 11 級時，會多獲得 1 次使用次數。
 
         如果引導神力效果需要豁免，DC 等於本職業「施法」特性的法術豁免 DC。
 
-        _神聖感知 Divine Sense。_ 你可以用附贈動作敞開知覺，偵測天界生物、邪魔與不死生物。在接下來的 10 分鐘內，或直到你陷入失能狀態為止，你 60 呎內只要有這些類型的生物，你都知道它的位置與生物類型。在同樣的半徑內，你也能偵測到任何被祝聖或被褻瀆的地點或物體的存在，就像_聖化術_法術造成的那樣。
+        _神聖感知 Divine Sense。_ 以一個附贈動作，你能敞開心神，察覺天界生物、邪魔與不死生物的存在。在接下來的 10 分鐘內，或直到你陷入失能狀態為止，你 60 呎內只要有這些類型的生物，你都知道它的位置與生物類型。在同樣的半徑內，你也能偵測到任何被祝聖或被褻瀆的地點或物體的存在，就像_聖化術_法術造成的那樣。
 
         > ### 違背誓言 Breaking Your Oath
         >
-        > 聖騎士努力恪守最高的行為準則，但再堅定的人也難免犯錯。有時，聖騎士會違背自己的誓言。
+        > 聖騎士力求以最高的道德標準約束自己，但即使是最虔誠的聖騎士也會犯錯。有時，聖騎士會違背自己的誓言。
         >
-        > 違背了某條誓約的聖騎士通常會尋求赦免：通宵守夜以示懺悔，或進行齋戒。經過寬恕儀式後，這名聖騎士便重新開始。
+        > 違背誓言的聖騎士通常會尋求寬恕，以通宵守夜或禁食表達悔意。經過赦免儀式，聖騎士便能重新出發。
         >
-        > 如果你的聖騎士違背誓言卻毫無悔意，請和遊戲主持人（GM）談談。你的聖騎士或許應該改選更合適的子職，甚至放棄這個職業，改選另一個職業。
+        > 如果你的聖騎士違背誓言卻毫無悔意，請和 DM 討論。你的聖騎士或許該換個更合適的子職，甚至不再當聖騎士，改選其他職業。
     - level: 3
       name: "聖騎士子職 Paladin Subclass"
       nameEn: "Paladin Subclass"
@@ -704,7 +704,7 @@ srd:
 
         You can also cast the spell once without expending a spell slot, and you regain the ability to do so when you finish a Long Rest.
       text: |
-        你可以呼喚一匹異界坐騎前來相助。你始終準備_召來坐騎_法術。
+        你能召來異界坐騎助你一臂之力。你始終準備_召來坐騎_法術。
 
         你也可以不消耗法術位施放這個法術一次；完成長休時，你恢復這樣施放的能力。
     - level: 6
@@ -717,7 +717,7 @@ srd:
 
         If another Paladin is present, a creature can benefit from only one Aura of Protection at a time; the creature chooses which aura while in them.
       text: |
-        你散發一道看不見的保護靈氣，範圍是以你為中心的 10 呎發散區域。你陷入失能狀態期間，靈氣不生效。
+        你散發出無形的守護靈氣，形成以你為源頭的 10 呎發散區域。你陷入失能狀態期間，靈氣不生效。
 
         你和靈氣內的盟友，豁免都獲得等於你魅力調整值的加值（加值至少 +1）。
 
@@ -728,7 +728,7 @@ srd:
       textEn: |
         As a Magic action, you can expend one use of this class's Channel Divinity to overwhelm foes with awe. As you present your Holy Symbol or weapon, you can target a number of creatures equal to your Charisma modifier (minimum of one creature) that you can see within 60 feet of yourself. Each target must succeed on a Wisdom saving throw or have the Frightened condition for 1 minute or until it takes any damage. While Frightened in this way, a target can do only one of the following on its turns: move, take an action, or take a Bonus Action.
       text: |
-        你可以用魔法動作消耗 1 次本職業的引導神力，震懾敵人。亮出聖徽或武器時，你可以選擇 60 呎內你看得見的生物作為目標，數量等於你的魅力調整值（至少一個生物）。每個目標都必須通過感知豁免，否則陷入恐慌狀態，持續 1 分鐘，或直到它受到任何傷害為止。因此陷入恐慌的目標，在自己的每個回合只能選擇移動、執行一個動作或執行一個附贈動作，三者擇一。
+        你可以用魔法動作消耗 1 次本職業的引導神力，以威勢震懾敵人。亮出聖徽或武器時，你可以選擇 60 呎內你看得見的生物作為目標，數量等於你的魅力調整值（至少一個生物）。每個目標都必須通過感知豁免，否則陷入恐慌狀態，持續 1 分鐘，或直到它受到任何傷害為止。因此陷入恐慌的目標，在自己的每個回合只能選擇移動、執行一個動作或執行一個附贈動作，三者擇一。
     - level: 10
       name: "無畏靈氣 Aura of Courage"
       nameEn: "Aura of Courage"
@@ -742,7 +742,7 @@ srd:
       textEn: |
         Your strikes now carry supernatural power. When you hit a target with an attack roll using a Melee weapon or an Unarmed Strike, the target takes an extra 1d8 Radiant damage.
       text: |
-        現在你的打擊帶有超自然力量。你用近戰武器或徒手打擊進行的攻擊檢定命中目標時，目標額外受到 1d8 光耀傷害。
+        如今，你的每一擊都蘊含超自然的力量。你用近戰武器或徒手打擊進行的攻擊檢定命中目標時，目標額外受到 1d8 光耀傷害。
     - level: 14
       name: "復原聖療 Restoring Touch"
       nameEn: "Restoring Touch"

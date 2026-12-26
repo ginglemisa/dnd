@@ -47,7 +47,7 @@ function collectPersistedIds(classes) {
       getSpellChoiceKeys(feature).forEach(key => add(pack, "fields", key));
       if (!subclass) for (const spell of feature.spells || []) add(pack, "spellSourceKeys", spell.sourceKey);
       // 網站的子職法術來源識別碼為「subclass-職業-名稱-環階-法術-序號」，名稱改字會讓舊存檔的法術清單對不上。
-      const sourceName = feature.spellSourceKey || subclass?.name;
+      const sourceName = feature.spellSourceKey || subclass?.spellSourceKey || subclass?.name;
       if (subclass && feature.spells) add(pack, "spellSourceKeys", `subclass-${classId}-${sourceName}`);
       (feature.spellsByChoice?.choices || []).forEach(choice => add(pack, "spellSourceKeys", `subclass-${classId}-${sourceName}・${choice.name}`));
       (feature.options || []).forEach(option => {

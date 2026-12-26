@@ -340,7 +340,7 @@ function syncUnarmedStrikeSourceControls() {
   }
 }
 
-// 裝備摘要的徒手傷害按鈕：視窗裡先選來源，武僧的真力駐拳再選類型（kind 是 WEAPON_DAMAGE_TYPE_CHOICES 的鍵，沒有時不出）。
+// 裝備摘要的徒手傷害按鈕：視窗裡先選來源，武僧的氣貫拳腳再選類型（kind 是 WEAPON_DAMAGE_TYPE_CHOICES 的鍵，沒有時不出）。
 function openUnarmedStrikeDialog(kind, trigger) {
   const content = document.createElement("div");
   content.className = "unarmed-source-dialog";
@@ -534,7 +534,7 @@ function populateHandAttacks(options = {}) {
 
 function renderHandAttacks(options = {}) {
   syncWeaponDamageTypeControls();
-  // 法術、職業或等級改變也會影響摘要的傷害（橡棍術、契約武器、真力駐拳）。
+  // 法術、職業或等級改變也會影響摘要的傷害（橡棍術、契約武器、氣貫拳腳）。
   updateEquipmentLoadoutSummary();
   if (isWeaponAttackAutomationEnabled() || options.force) {
     calculateHandAttacks().forEach(result => {

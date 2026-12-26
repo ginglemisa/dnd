@@ -33,7 +33,7 @@ const baseline = {
     ],
     "bard": [
       ["bonus",1,"等級 1：吟遊詩人激勵","dynamic-bonus-class-r7asqs"],
-      ["reaction",3,"等級 3：語出驚人（逸聞子職）","dynamic-reaction-class-1y0uv3b"],
+      ["reaction",3,"等級 3：唇槍舌劍（逸聞子職）","dynamic-reaction-class-1y0uv3b"],
       ["reaction",7,"等級 7：反迷惑","dynamic-reaction-class-ul9dq"],
     ],
     "cleric": [
@@ -50,10 +50,10 @@ const baseline = {
       ["bonus",1,"等級 1：武藝","dynamic-bonus-class-muonvc"],
       ["bonus",2,"等級 2：聚氣凝神","dynamic-bonus-class-ricpmu"],
       ["bonus",3,"等級 3：散打技巧","dynamic-bonus-class-1kcppo0"],
-      ["reaction",3,"等級 3：撥擋化勁","dynamic-reaction-class-5l2yua"],
-      ["reaction",4,"等級 4：輕身墜","dynamic-reaction-class-1l1lc9s"],
+      ["reaction",3,"等級 3：卸力化勁","dynamic-reaction-class-5l2yua"],
+      ["reaction",4,"等級 4：輕身緩落","dynamic-reaction-class-1l1lc9s"],
       ["action",5,"等級 5：震懾打擊","dynamic-action-class-1g9j8ui"],
-      ["bonus",6,"等級 6：混元體","dynamic-bonus-class-3mzm48"],
+      ["bonus",6,"等級 6：運功療傷","dynamic-bonus-class-3mzm48"],
     ],
     "paladin": [
       ["bonus",1,"等級 1：聖療","dynamic-bonus-class-1ol2xxh"],
@@ -64,12 +64,12 @@ const baseline = {
     "rogue": [
       ["bonus",2,"等級 2：靈巧動作","dynamic-bonus-class-1vms7ce"],
       ["bonus",3,"等級 3：快手","dynamic-bonus-class-84ttm1"],
-      ["bonus",3,"等級 3：手穩就準","dynamic-bonus-class-kwgie8"],
+      ["bonus",3,"等級 3：穩定瞄準","dynamic-bonus-class-kwgie8"],
       ["reaction",5,"等級 5：直覺閃避","dynamic-reaction-class-5f9k5x"],
     ],
     "sorcerer": [
       ["bonus",1,"等級 1：天生術法","dynamic-bonus-class-1lqwnvp"],
-      ["bonus",2,"魔力泉湧","dynamic-bonus-class-i5lemn"],
+      ["bonus",2,"魔力泉源","dynamic-bonus-class-i5lemn"],
       ["bonus",14,"等級 14：龍族之翼（龍族子職）","dynamic-bonus-sorcerer-curated-dragon-wings"],
     ],
     "warlock": [
@@ -272,14 +272,14 @@ const personalizedClasses = {
     ["action",1,"等級 1：武藝","dynamic-action-monk-curated-martial-arts-action"],
     ["bonus",1,"等級 1：武藝","dynamic-bonus-monk-curated-martial-arts-bonus"],
     ["bonus",2,"等級 2：聚氣凝神","dynamic-bonus-monk-curated-focused-aim"],
-    ["action",2,"等級 2：吐故納新","dynamic-action-monk-curated-uncanny-metabolism"],
-    ["reaction",3,"等級 3：撥擋化勁","dynamic-reaction-monk-curated-deflect-attacks"],
-    ["reaction",4,"等級 4：輕身墜","dynamic-reaction-monk-curated-slow-fall"],
+    ["action",2,"等級 2：調息歸元","dynamic-action-monk-curated-uncanny-metabolism"],
+    ["reaction",3,"等級 3：卸力化勁","dynamic-reaction-monk-curated-deflect-attacks"],
+    ["reaction",4,"等級 4：輕身緩落","dynamic-reaction-monk-curated-slow-fall"],
     ["action",5,"等級 5：震懾打擊","dynamic-action-monk-curated-stunning-strike"],
     ["action",5,"等級 5：額外攻擊","dynamic-action-monk-curated-extra-attack"],
-    ["bonus",6,"等級 6：混元體（散打子職）","dynamic-bonus-monk-curated-wholeness-of-body"],
+    ["bonus",6,"等級 6：運功療傷（散手子職）","dynamic-bonus-monk-curated-wholeness-of-body"],
     ["movement",9,"等級 9：飛簷走壁","dynamic-movement-monk-curated-acrobatic-movement"],
-    ["action",17,"等級 17：震顫掌（散打子職）","dynamic-action-monk-curated-quivering-palm"],
+    ["action",17,"等級 17：震顫掌（散手子職）","dynamic-action-monk-curated-quivering-palm"],
     ["action",18,"等級 18：卓越護體","dynamic-action-monk-curated-superior-defense"]
   ],
   paladin: [
@@ -295,7 +295,7 @@ const personalizedClasses = {
     ["action",1,"等級 1：偷襲","dynamic-action-rogue-curated-sneak-attack"],
     ["bonus",3,"等級 3：快手（妙手子職）","dynamic-bonus-rogue-curated-fast-hands"],
     ["movement",3,"等級 3：高來高去（妙手子職）","dynamic-movement-rogue-curated-second-story-work"],
-    ["bonus",3,"等級 3：手穩就準","dynamic-bonus-rogue-curated-steady-aim"],
+    ["bonus",3,"等級 3：穩定瞄準","dynamic-bonus-rogue-curated-steady-aim"],
     ["bonus",2,"等級 2：靈巧動作","dynamic-bonus-class-1vms7ce"],
     ["reaction",5,"等級 5：直覺閃避","dynamic-reaction-class-5f9k5x"]
   ],
@@ -317,7 +317,7 @@ const personalizedClasses = {
     ["reaction",15,"等級 15：卓越狩獵防禦（獵人子職）","dynamic-reaction-ranger-curated-superior-hunters-defense"]
   ],
   warlock: [
-    ["action",2,"等級 2：祕法回流","dynamic-action-warlock-curated-arcane-recovery"],
+    ["action",2,"等級 2：巧取魔源","dynamic-action-warlock-curated-arcane-recovery"],
     ["action",6,"等級 6：黑暗強運（邪魔子職）","dynamic-action-warlock-curated-dark-ones-own-luck"],
     ["action",14,"等級 14：打入地獄（邪魔子職）","dynamic-action-warlock-curated-hurl-through-hell"]
   ],
@@ -423,7 +423,7 @@ async function verifyCoverage(page) {
     const classOption = (mode, label) => options(mode, "職業").find(o => o.label.includes(label));
     for (const [level, die] of [[3, 6], [5, 8], [10, 10], [15, 12], [4, 6]]) {
       setClass("bard", level);
-      const words = classOption("reaction", "語出驚人");
+      const words = classOption("reaction", "唇槍舌劍");
       check(words.resourceKey === "bard-inspiration" && words.description.includes(`激勵骰（1d${die}）`), "Cutting Words uses the current Inspiration die");
       check(words.resolution[0].effect.kind === "penalty" && words.resolution[0].effect.formula === `1d${die}`, "Cutting Words rolls the displayed die");
     }
@@ -455,7 +455,7 @@ async function verifyCoverage(page) {
       check(rage.includes(`使用次數：${uses} 次`) && rage.includes("短休後恢復 1 次") && rage.includes("長休後全部恢復"), "Rage shows current uses and recovery");
       check(rage.includes("穿上重甲") && rage.includes("陷入失能") && rage.includes("超過 10 分鐘"), "Rage retains termination conditions");
       check(rage.includes("目前 +2") && !rage.includes("本能飛撲"), "Rage shows current damage bonus; Instinctive Pounce waits for level 7");
-      check(rage.includes("先祖學識") === (level >= 3), "Rage adds skill uses at 3");
+      check(rage.includes("原初學識") === (level >= 3), "Rage adds skill uses at 3");
       check(rage.includes("無我狂暴") === (level >= 6) && rage.includes("解除身上的魅惑與恐慌") === (level >= 6),
         "Mindless Rage explains both immediate removal and immunity at 6");
     }
@@ -471,7 +471,7 @@ async function verifyCoverage(page) {
     setClass("monk", 6);
     for (const score of ["16", "8", ""]) {
       el("wis").value = score;
-      const wholeness = classOption("bonus", "混元體").description;
+      const wholeness = classOption("bonus", "運功療傷").description;
       check(wholeness.includes("使用次數：等同感知調整值（至少 1 次），長休後全部恢復"), "Wholeness retains its use limit even with low/unset Wisdom");
     }
     check(/^在(?:自己的|自身)回合以「?輕型」?武器執行攻擊動作後/.test(options("bonus").find(o => o.key === "offhand-attack").description), "Offhand attack requires the Attack action with a Light weapon on your turn");
@@ -480,10 +480,10 @@ async function verifyCoverage(page) {
       check(classOption("bonus", "聚氣凝神").description.includes("散打技巧") === (level >= 3), "Open Hand is folded into Focus at level 3");
       check(classOption("bonus", "聚氣凝神").description.includes(`DC = ${level >= 5 ? 14 : 13}`), "Focus shows the current save DC");
       check(classOption("action", "武藝").description.includes(`目前為 1d${level >= 5 ? 8 : 6}`), "Martial Arts shows the current die");
-      if (level >= 3) check(classOption("reaction", "撥擋化勁").description.includes(`1d10 + ${4 + level}`), "Deflect Attacks shows current reduction");
+      if (level >= 3) check(classOption("reaction", "卸力化勁").description.includes(`1d10 + ${4 + level}`), "Deflect Attacks shows current reduction");
       check(!classOption("bonus", "散打技巧"), "no standalone Open Hand duplicate");
       check(classOption("action", "武藝").description === classOption("bonus", "武藝").description, "Martial Arts shares its Action/Bonus summary");
-      if (level >= 4) check(classOption("reaction", "輕身墜").description.includes(`${level * 5}`), "Slow Fall uses current level");
+      if (level >= 4) check(classOption("reaction", "輕身緩落").description.includes(`${level * 5}`), "Slow Fall uses current level");
       if (level >= 4) check(ActionPanel.getClassOverviewDescription("monk", "monk-slow-fall").includes(` ${level * 5} 點傷害`), "Slow Fall overview reads the same scaled source");
       if (level >= 6) check(ActionPanel.getClassOverviewDescription("monk", "monk-empowered-strikes").includes("力場傷害"), "Empowered Strikes reminder reads the class source");
       setClass("rogue", level);
@@ -545,7 +545,7 @@ async function verifyCoverage(page) {
     check(ActionPanel.getClassDescription("barbarian", "barbarian-intimidating-presence").includes("DC 8 + 力量調整值 + 熟練加值"),
       "Intimidating Presence keeps the formula when Strength is blank");
     el("str").value = "18";
-    // 武僧 11–20 級：武藝骰、專注點、無甲移動、流雲步與撥擋萬象接在既有按鈕、震顫掌 DC。
+    // 武僧 11–20 級：武藝骰、專注點、無甲移動、流雲步與卸化萬象接在既有按鈕、震顫掌 DC。
     el("wis").value = "16"; el("dex").value = "18";
     for (const [level, die, bonus] of [[9, 8, 15], [10, 8, 20], [11, 10, 20], [13, 10, 20], [14, 10, 25], [17, 12, 25], [18, 12, 30], [20, 12, 30]]) {
       setClass("monk", level);
@@ -553,16 +553,16 @@ async function verifyCoverage(page) {
       check(TabletopMode.getRestContext().specs.find(spec => spec.key === "monk-focus-points")?.maximum === level, `Monk ${level}: Focus Points`);
       check(getCharacterSpeedBreakdown({ baseSpeed: 30, race: "human", className: "monk", level }).total === 30 + bonus, `Monk ${level}: Unarmored Movement +${bonus}`);
       check(classOption("bonus", "聚氣凝神").description.includes("流雲步") === (level >= 11), `Monk ${level}: Fleet Step folded into Focus`);
-      check(classOption("reaction", "撥擋化勁").description.includes("撥擋萬象") === (level >= 13), `Monk ${level}: Deflect Energy folded into Deflect Attacks`);
+      check(classOption("reaction", "卸力化勁").description.includes("卸化萬象") === (level >= 13), `Monk ${level}: Deflect Energy folded into Deflect Attacks`);
       const reminders = TabletopMode.getClassHintEntries("overview");
-      const deflection = reminders.find(item => item.label === "撥擋化勁");
+      const deflection = reminders.find(item => item.label === "卸力化勁");
       check(deflection?.detail.startsWith(level >= 13 ? "攻擊命中你時，無論傷害類型" : "攻擊命中你且傷害包含鈍擊、穿刺或揮砍時"), "Deflection hint tracks the level 13 upgrade");
-      check(reminders.some(item => item.label === "吐故納新") && !reminders.some(item => item.label === "凝神入化"),
-        "專注點滿時仍可用吐故納新治療，不必提醒恢復至 4 點");
+      check(reminders.some(item => item.label === "調息歸元") && !reminders.some(item => item.label === "凝神入化"),
+        "專注點滿時仍可用調息歸元治療，不必提醒恢復至 4 點");
       const focus = classOption("bonus", "聚氣凝神").description;
       check(focus.includes(`進行 ${level >= 10 ? 3 : 2} 次徒手打擊`) && focus.includes("自願生物") === (level >= 10)
         && focus.includes(`獲得 2d${die} 點臨時生命值`) === (level >= 10), "Focus upgrades all three techniques in place");
-      check(classOption("reaction", "撥擋化勁").description.includes("包含鈍擊") === (level < 13), "Deflect Energy replaces damage restriction");
+      check(classOption("reaction", "卸力化勁").description.includes("包含鈍擊") === (level < 13), "Deflect Energy replaces damage restriction");
       check(!!classOption("action", "震顫掌") === (level >= 17) && !!classOption("action", "卓越護體") === (level >= 18), `Monk ${level}: Quivering Palm / Superior Defense buttons`);
       if (level >= 17) {
         const palm = classOption("action", "震顫掌").description;
@@ -662,7 +662,7 @@ async function verifyCoverage(page) {
     const rings = ["1 環：2 點（2 級起）", "2 環：3 點（3 級起）", "3 環：5 點（5 級起）", "4 環：6 點（7 級起）", "5 環：7 點（9 級起）"];
     for (const [level, count] of [[2, 1], [3, 2], [5, 3], [7, 4], [9, 5], [20, 5], [6, 3]]) {
       setClass("sorcerer", level);
-      const fontOfMagic = classOption("bonus", "魔力泉湧").description;
+      const fontOfMagic = classOption("bonus", "魔力泉源").description;
       check(fontOfMagic.includes(`術法點：目前上限 ${level} 點`), "Font of Magic shows current sorcery point maximum");
       check(fontOfMagic.includes("生成法術位\n\n" + rings.slice(0, count).join("\n")) && !rings.slice(count).some(row => fontOfMagic.includes(row)),
         "Font of Magic only lists unlocked slot creation costs");
@@ -671,7 +671,7 @@ async function verifyCoverage(page) {
     }
     for (const [level, slots] of [[2, 1], [11, 2], [20, 4]]) {
       setClass("warlock", level);
-      check(classOption("action", "祕法回流").description.includes(`恢復數量：最多 ${slots} 個`), "Magical Cunning shows available recovery");
+      check(classOption("action", "巧取魔源").description.includes(`恢復數量：最多 ${slots} 個`), "Magical Cunning shows available recovery");
     }
     for (const level of [6, 7, 10, 18, 9, 6]) {
       setClass("paladin", level);
@@ -820,7 +820,7 @@ async function verifyCoverage(page) {
     setClass("warlock", 8);
     const inputs = Array.from(document.querySelectorAll("#eldritch-invocations-output input[data-invocation-name]"));
     inputs.forEach(input => { input.checked = true; });
-    const expectedInvocations = { action: ["鏈之魔契"], bonus: ["刃之魔契", "共視感官", "鏈主賦能"], reaction: ["鏈主賦能"] };
+    const expectedInvocations = { action: ["鏈之魔契"], bonus: ["刃之魔契", "雙心共感", "鏈主賦能"], reaction: ["鏈主賦能"] };
     const chainHints = panel => TabletopMode.getClassHintEntries(panel).filter(item => item.label === "鏈主賦能");
     for (const level of [1, 4, 5, 8]) {
       el("level").value = String(level);
@@ -1352,7 +1352,7 @@ async function verifyBardTabletop(browser, url) {
     await recover.and(page.locator(":disabled")).waitFor();
     assert.ok(await recover.isDisabled());
     assert.deepEqual(errors, []);
-    console.log("吟遊詩人激勵、激勵之源、語出驚人與無雙絕技的跑團結算通過。");
+    console.log("吟遊詩人激勵、激勵之源、唇槍舌劍與無雙絕技的跑團結算通過。");
   } finally { await page.close(); }
 }
 
@@ -2100,14 +2100,14 @@ async function verifyContextualHints(page) {
     results.rage.push(show("持久狂暴"));
     expectHints("本能飛撲", { overview: /^(?!.*本能飛撲).*狂暴.*移動.*一半/u });
     expectHints("魯莽攻擊", { weapons: /第一次攻擊檢定.*下回合開始前.*力量.*優勢/u });
-    expectHints("先祖學識");
+    expectHints("原初學識");
     expectHints("狂怒");
     expectHints("懾人氣勢");
     spend("barbarian-intimidating-presence", 1);
     expectHints("懾人氣勢", { weapons: /狂暴.*恢復/u });
     TabletopMode.startState("barbarian-rage");
     expectHints("本能飛撲");
-    expectHints("先祖學識", { skills: /求生.*力量/u });
+    expectHints("原初學識", { skills: /求生.*力量/u });
     expectHints("狂怒", { weapons: /魯莽攻擊.*4d6/u });
     expectHints("無我狂暴");
     TabletopMode.endState("barbarian-rage");
@@ -2134,10 +2134,10 @@ async function verifyContextualHints(page) {
     results.lowInspirationCap = show("卓越激勵");
     expectHints("激勵之源");
     expectHints("無雙絕技", { skills: /^屬性檢定.*1d12/u, weapons: /^攻擊檢定.*1d12/u, spells: /法術攻擊.*1d12/u });
-    expectHints("語出驚人", { overview: /1d12/u });
+    expectHints("唇槍舌劍", { overview: /1d12/u });
     spend("bard-inspiration", 1);
     expectHints("無雙絕技");
-    expectHints("語出驚人");
+    expectHints("唇槍舌劍");
     expectHints("激勵之源", { spells: /法術位.*恢復/u });
     // 同一角色的兩組法術位。激勵之源可用任一組，魔能斬擊與恢復打入地獄限契約法術位。
     const parts = getClassRules("warlock").appendix.find(item => item.kind === "invocations").parts;
@@ -2151,7 +2151,7 @@ async function verifyContextualHints(page) {
     if (chain?.querySelector(".tabletop-spell-button__timing")?.textContent !== "動作" || !chain.textContent.includes("特殊形態")) {
       throw new Error("鏈之魔契應顯示魔法動作與特殊形態 " + chain?.textContent);
     }
-    if (!invocationCard("invisibility")?.textContent.includes("微光或黑暗")) throw new Error("融身入影應提醒施法條件");
+    if (!invocationCard("invisibility")?.textContent.includes("微光或黑暗")) throw new Error("與影合一應提醒施法條件");
     TabletopMode.applyState({ activeConditions: ["stunned"] });
     expectHints("鏈之魔契");
     expectHints("鏈主賦能", { weapons: /^魔寵造成.*光耀.*豁免 DC/u });
@@ -2218,7 +2218,7 @@ async function verifyContextualHints(page) {
         // 行動頁在 tabletop-panelchange 後的下一個動畫影格才會重繪。
         await new Promise(resolve => requestAnimationFrame(resolve));
         const summary = document.getElementById(panel === "actions" ? "tabletop-weapon-rule-summary" : "tabletop-spell-rule-summary");
-        if (summary.textContent.includes("手穩就準") !== !activeConditions.length) throw new Error(panel + " 未同步失能狀態");
+        if (summary.textContent.includes("穩定瞄準") !== !activeConditions.length) throw new Error(panel + " 未同步失能狀態");
         if (panel === "actions" && !activeConditions.length) {
           const toggle = summary.querySelector("[data-hint-group-toggle]");
           const list = document.getElementById(toggle?.getAttribute("aria-controls"));
@@ -2237,22 +2237,22 @@ async function verifyContextualHints(page) {
     expectHints("凝神入化");
     spend("monk-focus-points", 17);
     const initiative = TabletopMode.getClassHintEntries("overview").map(item => item.label);
-    if (initiative.indexOf("吐故納新") < 0 || initiative.indexOf("凝神入化") !== initiative.indexOf("吐故納新") + 1) {
+    if (initiative.indexOf("調息歸元") < 0 || initiative.indexOf("凝神入化") !== initiative.indexOf("調息歸元") + 1) {
       throw new Error("剩 3 點時，兩筆先攻提醒須相鄰");
     }
-    expectHints("撥擋化勁", { overview: /減少.*反擊/u });
+    expectHints("卸力化勁", { overview: /減少.*反擊/u });
     expectHints("千錘百鍊", { skills: /熟練.*重擲/u });
     expectHints("震懾打擊", { weapons: /體質豁免/u });
     spend("monk-focus-points", 20);
     spend("monk-uncanny-metabolism", 1);
-    expectHints("吐故納新");
+    expectHints("調息歸元");
     expectHints("凝神入化", { overview: /4 點/u });
-    expectHints("撥擋化勁", { overview: /減少.*點傷害。$/u });
+    expectHints("卸力化勁", { overview: /減少.*點傷害。$/u });
     expectHints("千錘百鍊", { skills: /熟練。$/u });
     expectHints("震懾打擊");
     for (const activeConditions of [["poisoned"], ["charmed", "frightened"], ["blinded"], []]) {
       TabletopMode.applyState({ activeConditions });
-      expectHints("返本歸元", activeConditions.length && !activeConditions.includes("blinded") ? { overview: /移除/u } : {});
+      expectHints("清心靜體", activeConditions.length && !activeConditions.includes("blinded") ? { overview: /移除/u } : {});
     }
     setup("paladin", { level: "14" });
     expectHints("聖騎士斬技", { weapons: /至聖斬/u });
@@ -2527,14 +2527,14 @@ async function verifyClassTabletopUpdates(page) {
   await page.evaluate(() => TabletopMode.applyState({ activeConditions: ["incapacitated"] }));
   await page.getByRole("button", {name:"使用能力", exact:true}).last().click();
   assert.equal(await page.evaluate(() => TabletopMode.getBuiltInResourceSpent("monk-wholeness")), 0);
-  assert.ok(await monkBonus.isDisabled(), "失能時不能使用混元體");
+  assert.ok(await monkBonus.isDisabled(), "失能時不能使用運功療傷");
   await choose("bonus", "dynamic-bonus-monk-curated-focused-aim");
   assert.ok(await monkBonus.isDisabled(), "失能時不能使用聚氣凝神");
   await page.evaluate(() => TabletopMode.setBuiltInResourceSpent("monk-focus-points", 4, 6));
   await choose("action", "dynamic-action-monk-curated-uncanny-metabolism");
   assert.match(await page.locator("#tabletop-action-panel-action .tabletop-action-description").innerText(), /1d8 \+ 6/);
   const metabolism = page.locator("#tabletop-action-panel-action .tabletop-action-resource-use");
-  assert.ok(await metabolism.isEnabled(), "吐故納新不需要附贈動作");
+  assert.ok(await metabolism.isEnabled(), "調息歸元不需要附贈動作");
   const confirmMetabolism = page.getByRole("button", {name:"使用能力", exact:true}).last();
   const monkSpent = () => page.evaluate(() => ["monk-focus-points", "monk-uncanny-metabolism"]
     .map(key => TabletopMode.getBuiltInResourceSpent(key)));
@@ -2556,7 +2556,7 @@ async function verifyClassTabletopUpdates(page) {
   assert.deepEqual(await page.evaluate(() => {
     window.removeEventListener("tabletopstatechange", window.recordMonk);
     return window.monkEvents;
-  }), [[0, 1]], "吐故納新只發布一次完整的扣用與回補");
+  }), [[0, 1]], "調息歸元只發布一次完整的扣用與回補");
   assert.ok(await metabolism.isDisabled());
   await page.evaluate(() => TabletopMode.applyState({}));
   await choose("action", "dynamic-action-monk-curated-stunning-strike");
@@ -2571,9 +2571,9 @@ async function verifyClassTabletopUpdates(page) {
   await page.locator("#tabletop-action-panel-bonus .tabletop-action-resource-use").click();
   await page.getByRole("button", {name:"使用能力", exact:true}).last().click();
   await page.waitForFunction(() => TabletopMode.getBuiltInResourceSpent("monk-wholeness") === 1);
-  await page.waitForFunction(() => document.querySelector("#dice-roller-stage")?.textContent.includes("混元體"));
-  // 感知調整值 −5 時 1d8−5 可能 ≤ 0，混元體的恢復量仍至少為 1。
-  assert.ok(Number(await page.locator("#dice-roller-total-value").innerText()) >= 1, "混元體恢復量最少為 1");
+  await page.waitForFunction(() => document.querySelector("#dice-roller-stage")?.textContent.includes("運功療傷"));
+  // 感知調整值 −5 時 1d8−5 可能 ≤ 0，運功療傷的恢復量仍至少為 1。
+  assert.ok(Number(await page.locator("#dice-roller-total-value").innerText()) >= 1, "運功療傷恢復量最少為 1");
   await page.keyboard.press("Escape");
 
   // 回氣（戰士）：使用後擲 1d10 + 戰士等級，結果直接恢復生命值。
@@ -2720,7 +2720,7 @@ async function verifyRogueActions(browser, url) {
     await decide("取消");
     assert.equal(await ready(), null);
     await aim.locator(".tabletop-action-resource-use").click();
-    await decide("啟動手穩就準");
+    await decide("啟動穩定瞄準");
     assert.equal(await ready(), true);
     assert.match(await speed.textContent(), /^0 呎$/u);
     await page.locator("#tabletop-action-tab-action").click();
@@ -2730,7 +2730,7 @@ async function verifyRogueActions(browser, url) {
     assert.equal(await ready(), true);
     await attack.click();
     await decide("擲 2 顆取高");
-    assert.equal(await dialog.getByRole("checkbox", { name: /^獵人印記/u }).isChecked(), false, "手穩就準不代表攻擊標記目標");
+    assert.equal(await dialog.getByRole("checkbox", { name: /^獵人印記/u }).isChecked(), false, "穩定瞄準不代表攻擊標記目標");
     await decide("未命中");
     await missedNotice(page);
     assert.equal((await history())[0].expression, "2d20 取高+6");
@@ -4985,7 +4985,7 @@ async function verifyEquipmentLoadout(browser, url) {
       return [shared.mainHandPactWeapon, shared.pactWeaponDamageType];
     }), [undefined, undefined], "pact weapon fields are shared only for warlocks");
 
-    // 武僧 6 級真力駐拳：武藝的傷害類型預設力場，職業頁「真力駐拳」段落的下拉可改回鈍擊。
+    // 武僧 6 級氣貫拳腳：武藝的傷害類型預設力場，職業頁「氣貫拳腳」段落的下拉可改回鈍擊。
     const monkState = { __spellManagement: { version: 2, manual: false, entries: [] }, class: "monk", level: "6", str: "10", dex: "16", wis: "14", mainHand: "武藝", offHand: "", offHandAsMain: false, armor: "", monkUnarmedDamageType: "" };
     const monkCardSelect = '#classFeatures [data-feature-id="monk-empowered-strikes"] select[data-weapon-damage-type-choice="monk"]';
     await page.evaluate(state => applyStateObject(state), monkState);
@@ -8427,7 +8427,7 @@ async function verifyUnarmedStrikes(browser, url) {
       "Demon Armor also applies to a non-monk's unarmed strike");
 
     // 徒手打擊選來源（規劃 20.6）：每個帶徒手效果的來源是一種徒手攻擊，骰子、類型、屬性一起換；兩種以上才出選單（兩手共用），預設骰子最大的；
-    // 魔法物品的徒手加值選了別的來源照算（21.1）；存的來源不在時值保留、改用預設，選單標「（來源已不在）」；真力駐拳的力場照舊蓋過；跑團武器卡備註寫來源。
+    // 魔法物品的徒手加值選了別的來源照算（21.1）；存的來源不在時值保留、改用預設，選單標「（來源已不在）」；氣貫拳腳的力場照舊蓋過；跑團武器卡備註寫來源。
     const clawLibrary = { version: 1, feats: [{ id: "user-feat-clawsaa1", name: "天生利爪", type: "general",
       grants: { unarmedStrike: { dice: "1d6", type: "slashing", ability: "dex" } }, effects: [{ name: "利爪", text: "爪子。" }] }] };
     const claws = extra => ({ "feat-choice-fighter-level-4": "user-feat-clawsaa1", __userContent: clawLibrary, unarmedStrikeSource: "", ...extra });
@@ -8472,7 +8472,7 @@ async function verifyUnarmedStrikes(browser, url) {
       "the kept value is marked as gone");
     assert.equal(await page.inputValue("#unarmedStrikeSource"), "item:demon-armor", "the saved source is not cleared");
     assert.deepEqual(await rows({ ...withDemon, unarmedStrikeSource: "item:demon-armor" }).then(result => result[0][2]), "1d8+4揮砍", "the source comes back by itself");
-    // 武僧：武藝與利爪兩種；真力駐拳選力場時蓋過所選來源的類型。
+    // 武僧：武藝與利爪兩種；氣貫拳腳選力場時蓋過所選來源的類型。
     const monkClaws = { class: "monk", level: "6", mainHand: "武藝", "feat-choice-monk-level-4": "user-feat-clawsaa1", __userContent: clawLibrary, monkUnarmedDamageType: "force" };
     assert.deepEqual(await rows({ ...monkClaws, unarmedStrikeSource: "" }).then(result => result[0]), ["武藝", "+6", "1d8+3力場"], "a monk defaults to the bigger martial arts die, made force");
     assert.deepEqual(await sourcePicker().then(result => result.slice(0, 3)), [false, ["武藝（1d8 鈍擊）", "天生利爪（1d6 揮砍，敏捷）"], "martial-arts"]);
@@ -10138,7 +10138,7 @@ async function verifyUserGrantedSpellsTabletop(browser, url) {
   console.log("Granted spells on the tabletop: own casting ability numbers in the detail and the attack roll passed.");
 }
 
-// 魔力泉湧的轉換視窗（4d-2，規劃 21.22）：說明下方「術法點 剩餘 N/M［轉換］」；兩區一環一列、停用原因；
+// 魔力泉源的轉換視窗（4d-2，規劃 21.22）：說明下方「術法點 剩餘 N/M［轉換］」；兩區一環一列、停用原因；
 // 轉成術法點會超過上限時照樣可以按，列表寫浪費幾點與「請問 DM」，按下去先跳確認視窗；訊息在視窗最下面一行。
 async function verifyFontOfMagicDialog(browser, url) {
   const page = await browser.newPage(), errors = [];
@@ -10158,7 +10158,7 @@ async function verifyFontOfMagicDialog(browser, url) {
     await page.locator('#tabletop-action-panel-bonus [data-action-option-key="dynamic-bonus-class-i5lemn"]').click();
     const control = page.locator("#tabletop-action-panel-bonus .tabletop-font-of-magic-control");
     assert.equal(await control.locator(".tabletop-action-resource-status").textContent(), "術法點 剩餘 4/7", "the control shows the points left");
-    await control.getByRole("button", { name: /^開啟魔力泉湧的轉換視窗/u }).click();
+    await control.getByRole("button", { name: /^開啟魔力泉源的轉換視窗/u }).click();
     const dialog = page.locator('.app-dialog[data-variant="font-of-magic"]');
     await dialog.waitFor();
     const rows = () => dialog.locator(".tabletop-font-of-magic__row").evaluateAll(items => items.map(item =>
@@ -10635,7 +10635,7 @@ async function verifyJackOfAllTradesSrd(browser, url) {
   console.log("Jack of All Trades (SRD): unproficient skills only, no initiative, no double proficiency; Alert from the feat content passed.");
 }
 
-// 兼職 C7：職業資源照各職業的職業等級、同名資源加職業名、魔力泉湧、短休減力竭、AC 擇最高、速度加值、額外攻擊不疊加、跑團資源小標。
+// 兼職 C7：職業資源照各職業的職業等級、同名資源加職業名、魔力泉源、短休減力竭、AC 擇最高、速度加值、額外攻擊不疊加、跑團資源小標。
 async function verifyMulticlassC7(browser, url) {
   const page = await browser.newPage(), errors = [];
   await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
@@ -10661,8 +10661,8 @@ async function verifyMulticlassC7(browser, url) {
     // 戰士 5＋武僧 3：起始職業不吃總等級（動作如潮不會變 8 級的數量），武僧專注點照武僧 3 級。
     await setup("fighter", 5, [{ classId: "monk", level: 3 }]);
     assert.deepEqual(await builtIn(), [["fighter-second-wind", "回氣", 3, "fighter"], ["fighter-action-surge", "動作如潮", 1, "fighter"],
-      ["monk-focus-points", "專注點", 3, "monk"], ["monk-uncanny-metabolism", "吐故納新", 1, "monk"]], "each class uses its own class level");
-    // 牧師＋聖騎士：同名的引導神力加職業名；兼職術士有魔力泉湧。
+      ["monk-focus-points", "專注點", 3, "monk"], ["monk-uncanny-metabolism", "調息歸元", 1, "monk"]], "each class uses its own class level");
+    // 牧師＋聖騎士：同名的引導神力加職業名；兼職術士有魔力泉源。
     await setup("cleric", 3, [{ classId: "paladin", level: 3 }, { classId: "sorcerer", level: 2 }]);
     const labels = (await builtIn()).map(item => item[1]);
     assert.ok(labels.includes("引導神力（牧師）") && labels.includes("引導神力（聖騎士）"), "same-named resources name their class");
@@ -10677,7 +10677,7 @@ async function verifyMulticlassC7(browser, url) {
       return list;
     });
     assert.deepEqual(headings, ["牧師 3 級", "聖騎士 3 級", "術士 2 級"], "class headings in the resource panel");
-    // 術士 3＋契術師 3（接 C6）：魔力泉湧的「法術位換點數」多一列契約法術位，扣的是「契約魔法」卡的格子。
+    // 術士 3＋契術師 3（接 C6）：魔力泉源的「法術位換點數」多一列契約法術位，扣的是「契約魔法」卡的格子。
     // 「契約魔法」卡要職業、等級、種族、背景都選了才出現：補選背景（不用讀檔：讀檔會關掉自動計算，影響後面的 AC 案例）。
     await setup("sorcerer", 3, [{ classId: "warlock", level: 3 }]);
     const pactPoints = await page.evaluate(async () => {
@@ -11394,7 +11394,7 @@ async function verifyLinkedStateCosts(page) {
       TabletopMode.getRestContext().specs.find(spec => spec.key === "monk-wholeness").maximum];
   }));
   assert.deepEqual(monkForms, [["步行 55 呎", "1d8", 3, 3], ["步行 40 呎", "1", 4, 4]],
-    "荒野形態中的無甲移動、武藝和混元體依當下穿戴的護甲及感知物品計算");
+    "荒野形態中的無甲移動、武藝和運功療傷依當下穿戴的護甲及感知物品計算");
 }
 
 async function verifyStateGrantsForActions(page) {
@@ -11424,7 +11424,7 @@ async function verifyStateGrantsForActions(page) {
   const use = panel.locator(".tabletop-action-resource-use");
   const spent = () => page.evaluate(() => TabletopMode.getBuiltInResourceSpent("monk-focus-points"));
   assert.match(await panel.innerText(), /疾風連擊：無須消耗專注點，進行 3 次徒手打擊/);
-  assert.match(await panel.locator(".tabletop-action-resource-status").innerText(), /閃轉騰挪或疾步如風/);
+  assert.match(await panel.locator(".tabletop-action-resource-status").innerText(), /以退為進或御風而行/);
   assert.equal(await spent(), 0);
   const confirm = page.getByRole("alertdialog").getByRole("button", { name: "使用能力" });
   await use.click();
@@ -11437,7 +11437,7 @@ async function verifyStateGrantsForActions(page) {
     TabletopMode.setBuiltInResourceSpent("monk-focus-points", 9, 10);
     TabletopMode.startState("test-practice");
   });
-  await panel.getByText(/強化閃轉騰挪或疾步如風/).waitFor();
+  await panel.getByText(/強化以退為進或御風而行/).waitFor();
   await use.click();
   await confirm.click();
   assert.equal(await spent(), 10);

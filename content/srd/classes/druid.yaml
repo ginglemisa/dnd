@@ -99,7 +99,7 @@ features:
       - id: speak-with-animals
         sourceKey: class-druid-druidic-spells-speak-with-animals
     text: |
-      你學會德魯伊的祕密語言「德魯伊語」，並**始終準備**法術「動物交談」。
+      你懂得德魯伊之間的祕密語言「德魯伊語」。你**始終準備**法術「動物交談」。
 
       - **隱藏訊息：**你可以用德魯伊語留下隱藏訊息。你和其他懂德魯伊語的人會自動發現這類訊息。
       - **察覺與解讀：**其他人須通過 DC 15 智力（[[調查]]）檢定才能察覺訊息，且必須借助魔法才能解讀。
@@ -112,7 +112,7 @@ features:
       從下列原初使命中選擇 1 項：
     options:
       - id: druid-shaman
-        name: 巫祝
+        name: 術者
         grants:
           cantrips: { count: 1, list: druid }
           checkBonus: { skills: [奧祕, 自然], ability: wis, min: 1 }
@@ -573,7 +573,7 @@ srd:
     | 陽炎射線 | 塑能 | C |
     | 木遁術 | 咒法 | — |
     | 棘牆術 | 咒法 | C |
-    | 御風而行 | 變化 | — |
+    | 乘雲御風 | 變化 | — |
 
     #### 7 環德魯伊法術
 
@@ -866,7 +866,7 @@ srd:
 
         _Spellcasting Focus._ You can use a Druidic Focus as a Spellcasting Focus for your Druid spells.
       text: |
-        你透過鑽研自然的神祕力量學會了施展法術。施法規則見「法術」。下文說明你如何把這些規則套用在德魯伊法術上；德魯伊法術列在本職業說明後面的德魯伊法術列表中。
+        你藉由鑽研大自然的神祕力量，學會了施放法術。施法規則見「法術」。下文說明你如何把這些規則套用在德魯伊法術上；德魯伊法術列在本職業說明後面的德魯伊法術列表中。
 
         _戲法 Cantrips。_ 你從德魯伊法術列表中自選兩個戲法並學會。建議選擇_德魯伊伎倆_與_燃火術_。
 
@@ -895,7 +895,7 @@ srd:
 
         You can use Druidic to leave hidden messages. You and others who know Druidic automatically spot such a message. Others spot the message's presence with a successful DC 15 Intelligence (Investigation) check but can't decipher it without magic.
       text: |
-        你懂德魯伊語，這是德魯伊的祕密語言。學習這門古老語言時，你也解開了與動物溝通的魔法：你始終準備_動物交談_法術。
+        你懂得德魯伊之間的祕密語言「德魯伊語」。學習這門古語時，你也掌握了與動物溝通的魔法：你始終準備_動物交談_法術。
 
         你可以用德魯伊語留下隱藏的訊息。你和其他懂德魯伊語的人會自動發現這類訊息。其他人進行 DC 15 智力（調查）檢定並成功時，能察覺訊息的存在，但不靠魔法就無法解讀。
     - level: 1
@@ -908,9 +908,9 @@ srd:
 
         _Warden._ Trained for battle, you gain proficiency with Martial weapons and training with Medium armor.
       text: |
-        你已獻身於下列一種自選的神聖職責。
+        你已選定下列一項神聖職責，矢志奉行。
 
-        _巫祝 Magician。_ 你從德魯伊法術列表中額外學會一個戲法。此外，你與自然之間的神祕連結，讓你進行智力（奧祕或自然）檢定時獲得加值。加值等於你的感知調整值（至少 +1）。
+        _術者 Magician。_ 你從德魯伊法術列表中額外學會一個戲法。此外，你與大自然之間的神祕連結，讓你進行智力（奧祕或自然）檢定時獲得加值。加值等於你的感知調整值（至少 +1）。
 
         _哨衛 Warden。_ 你受過戰鬥訓練，獲得軍用武器熟練與中甲訓練。
     - level: 2
@@ -947,7 +947,7 @@ srd:
 
         **Objects.** Your ability to handle objects is determined by the form's limbs rather than your own. In addition, you choose whether your equipment falls in your space, merges into your new form, or is worn by it. Worn equipment functions as normal, but the GM decides whether it's practical for the new form to wear a piece of equipment based on the creature's size and shape. Your equipment doesn't change size or shape to match the new form, and any equipment that the new form can't wear must either fall to the ground or merge with the form. Equipment that merges with the form has no effect while you're in that form.
       text: |
-        自然的力量讓你能化身為動物。你用附贈動作變成一種透過這項特性學會的野獸形態（見下文「已知形態」）。你能維持這個形態的時數等於你德魯伊等級的一半。如果你再次使用荒野形態、陷入失能狀態或死亡，這個形態就會結束。你也可以用附贈動作提早解除變形。
+        大自然的力量讓你能化身為動物。你用附贈動作變成一種透過這項特性學會的野獸形態（見下文「已知形態」）。你能維持這個形態的時數等於你德魯伊等級的一半。如果你再次使用荒野形態、陷入失能狀態或死亡，這個形態就會結束。你也可以用附贈動作提早解除變形。
 
         _使用次數 Number of Uses。_ 你可以使用荒野形態兩次。你完成短休時，恢復 1 次已消耗的使用次數；完成長休時，恢復所有已消耗的使用次數。
 
@@ -984,7 +984,7 @@ srd:
 
         When you cast the spell in this way, the familiar is Fey and disappears when you finish a Long Rest.
       text: |
-        你可以召喚一個化為動物形態的自然精魂來協助你。你可以用魔法動作消耗一個法術位或 1 次荒野形態，施放_尋獲魔寵_法術，無須材料成分。
+        你能召來自然精魂，讓它化身為動物助你一臂之力。你可以用魔法動作消耗一個法術位或 1 次荒野形態，施放_尋獲魔寵_法術，無須材料成分。
 
         你用這種方式施放這個法術時，魔寵屬於精類，並會在你完成長休時消失。
     - level: 3
@@ -1022,7 +1022,7 @@ srd:
 
         _Primal Strike._ Once on each of your turns when you hit a creature with an attack roll using a weapon or a Beast form's attack in Wild Shape, you can cause the target to take an extra 1d8 Cold, Fire, Lightning, or Thunder damage (choose when you hit).
       text: |
-        元素的威力在你體內奔流。你從下列選項中自選一項獲得。
+        元素之力在你體內流動。你從下列選項中自選一項獲得。
 
         _強力施法 Potent Spellcasting。_ 你用任何德魯伊戲法造成傷害時，把感知調整值加到傷害上。
 
@@ -1068,10 +1068,10 @@ srd:
 
         _Longevity._ The primal magic that you wield causes you to age more slowly. For every ten years that pass, your body ages only one year.
       text: |
-        自然的生命力始終在你體內綻放，讓你獲得下列好處。
+        大自然的生機在你體內綻放不息，讓你獲得下列好處。
 
         _常青荒野形態 Evergreen Wild Shape。_ 每當你擲先攻時，如果荒野形態已經沒有剩餘使用次數，你就恢復 1 次已消耗的使用次數。
 
         _自然術者 Nature Magician。_ 你可以把荒野形態的使用次數轉換成法術位（無須動作）。從剩餘的荒野形態次數中選擇要轉換的次數，合併換成一個法術位，每次折合 2 環。例如，轉換 2 次荒野形態就會得到一個 4 環法術位。使用這項好處後，你必須完成長休才能再次使用。
 
-        _長壽 Longevity。_ 你掌握的原初魔法讓你老化得比較慢。每經過 10 年，你的身體只老化 1 年。
+        _長壽 Longevity。_ 你所駕馭的原初魔法延緩了你的衰老。每經過 10 年，你的身體只老化 1 年。

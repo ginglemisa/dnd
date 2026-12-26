@@ -1659,16 +1659,16 @@ async function verifyPdf(page, fieldsOnly) {
       [{ class: "ranger", "ranger-druidic-warrior": true }, ["等級 2：德魯伊教戰士"], ["等級 2：戰鬥風格"]],
       [{ class: "rogue", "language-extra-2": "common-sign" }, ["等級 1：專精、偷襲、武器精通", "盜賊黑話、通用手語", "等級 7：反射閃避、可靠才能"]],
       [{ class: "rogue" }, ["盜賊黑話"]],
-      [{ class: "sorcerer", "sorcerer-elemental-affinity-damage-type": "acid" }, ["等級 2：魔力泉湧、超魔法", "等級 6：元素親和（龍族）／強酸"]],
+      [{ class: "sorcerer", "sorcerer-elemental-affinity-damage-type": "acid" }, ["等級 2：魔力泉源、超魔法", "等級 6：元素親和（龍族）／強酸"]],
       [{ class: "warlock", "eldritch-invocation-10-1": true, "eldritch-invocation-10-2": true, "eldritch-invocation-10-3": true, "eldritch-invocation-0-1": true },
         ["等級 1：魔能祈喚、契約魔法", "魔能祈喚：刃之魔契,遠古者的教誨×3"]],
       // 祈喚名稱讀內容檔附錄：寫死清單以外的祈喚（含 12、15 級的饕餮魔刃、洞幽燭微）也要印出（饕餮魔刃的先決祈喚饑渴魔刃、刃之魔契也勾著）。
       [{ class: "warlock", level: "20", "eldritch-invocation-0-1": true, "eldritch-invocation-20-1": true, "eldritch-invocation-22-1": true,
         "eldritch-invocation-26-1": true, "eldritch-invocation-27-1": true },
         ["魔能祈喚：刃之魔契,饑渴魔刃,墳墓低語,饕餮魔刃,洞幽燭微"]],
-      // 先決條件不符的祈喚（4 級的共視感官、沒有刃之魔契的魔能斬擊）保留在存檔但不印（規劃 21.21）。
+      // 先決條件不符的祈喚（4 級的雙心共感、沒有刃之魔契的魔能斬擊）保留在存檔但不印（規劃 21.21）。
       [{ class: "warlock", level: "4", "eldritch-invocation-4-1": true, "eldritch-invocation-18-1": true, "eldritch-invocation-19-1": true },
-        ["魔能祈喚：魔能意志"], ["共視感官", "魔能斬擊"]],
+        ["魔能祈喚：魔能意志"], ["雙心共感", "魔能斬擊"]],
       [{ class: "wizard" }, ["等級 1：施法、儀式精通"]]
     ]) {
       const lines = classFeatureLines(state);
@@ -4305,6 +4305,15 @@ async function verifyClassRitualAnimation(browser, url) {
     const start = new Date("2026-01-01T00:00:00Z");
     await page.clock.install({ time: start });
     await page.clock.pauseAt(new Date(start.getTime() + 1000));
+    await openRitual("monk");
+    assert.equal(await page.locator(".class-ritual__opening").textContent(), "你鍛鍊身心凝聚內氣，以迅疾拳腳化解危機。");
+    let moves = "";
+    for (let index = 0; index < 20; index++) {
+      await page.clock.fastForward(index ? 240 : 100);
+      moves += await stage.locator(".class-ritual-hit").textContent();
+    }
+    assert.equal(moves, "疾風連擊以退為進御風而行凝神入微清心靜體");
+    await page.getByRole("button", { name: "取消", exact: true }).click();
     await openRitual("fighter");
     assert.equal(await page.locator(".class-ritual__opening").textContent(), "你練武多年，才終於削下師父的一片衣襟。");
     await page.clock.runFor(20);
@@ -4687,14 +4696,14 @@ async function verifyCharacterFeatures(browser, url) {
     await modal.getByRole("tab", { name: "魔祈", exact: true }).click();
     const invocation = name => modal.locator(`input[data-invocation-name="${name}"]`).first();
     assert.equal(await invocation("魔能意志").isEnabled(), true, "level 1 invocation remains selectable");
-    for (const name of ["邪魔活力", "千面之臉", "幻象迷蹤", "超凡跳躍", "魔鬼視界", "遠古者的教誨", "苦痛魔爆", "魔能長槍", "斥力魔爆"]) {
+    for (const name of ["邪魔活力", "千面女郎", "迷蹤幻象", "超凡跳躍", "魔鬼視界", "遠古者的教誨", "苦痛魔爆", "魔能長槍", "斥力魔爆"]) {
       assert.equal(await invocation(name).isDisabled(), true, `${name} is unavailable before level 2`);
     }
-    for (const name of ["星移步法", "萬形之主", "融身入影", "深海饋贈", "共視感官", "魔能斬擊", "饑渴魔刃", "鏈主賦能"]) {
+    for (const name of ["凌空步法", "萬形之主", "與影合一", "深海饋贈", "雙心共感", "魔能斬擊", "饑渴魔刃", "鏈主賦能"]) {
       assert.equal(await invocation(name).isDisabled(), true, `${name} is unavailable before level 5`);
     }
     assert.equal(await invocation("墳墓低語").isDisabled(), true, "level 7 invocation is unavailable at level 1");
-    assert.equal(await invocation("星移步法").locator("xpath=ancestor::article[1]").getAttribute("aria-disabled"), "true");
+    assert.equal(await invocation("凌空步法").locator("xpath=ancestor::article[1]").getAttribute("aria-disabled"), "true");
     await page.keyboard.press("Escape");
     await page.locator("#level").selectOption("2");
     await page.evaluate(() => showTab("spells"));
@@ -4706,11 +4715,11 @@ async function verifyCharacterFeatures(browser, url) {
     assert.deepEqual(await tabs.allTextContents(), ["職業", "特性", "魔祈", "背景", "種族"]);
     await modal.getByRole("tab", { name: "魔祈", exact: true }).click();
     assert.equal(await invocation("邪魔活力").isEnabled(), true, "level 2 invocation unlocks at level 2");
-    assert.equal(await invocation("星移步法").isDisabled(), true, "level 5 invocation remains unavailable at level 2");
+    assert.equal(await invocation("凌空步法").isDisabled(), true, "level 5 invocation remains unavailable at level 2");
     for (const name of ["幽影護甲", "魔能意志", "邪魔活力"]) await invocation(name).check();
-    await invocation("千面之臉").click();
+    await invocation("千面女郎").click();
     assert.equal(await modal.locator("#eldritch-invocations-output input[data-invocation-name]:checked").count(), 3, "level 2 invocation limit is enforced");
-    assert.equal(await invocation("千面之臉").isChecked(), false, "the invocation exceeding the level limit is reverted");
+    assert.equal(await invocation("千面女郎").isChecked(), false, "the invocation exceeding the level limit is reverted");
     for (const name of ["幽影護甲", "魔能意志", "邪魔活力"]) await invocation(name).uncheck();
     await modal.locator('input[data-invocation-name="苦痛魔爆"]').first().check();
     const settings = modal.getByRole("button", { name: "苦痛魔爆：戲法設定", exact: true });
@@ -5158,12 +5167,12 @@ async function verifyClassSrdVersion(browser, url) {
     assert.equal(await modal.locator("#classCreationSrd .class-feature-table").count(), 1, "fighter has the features table only");
     await showTab("class");
 
-    // 武僧：沒有法術列表；9 級以後與散打鬥士 11–17 級只在 SRD 版。
+    // 武僧：沒有法術列表；9 級以後與散手武者 11–17 級只在 SRD 版。
     await pickClass("monk");
     assert.equal(await pressed("class"), "site", "changing to monk returns to 網站版");
     await chooseSrd("class");
     const monkHeadings = await srdHeadings();
-    for (const heading of ["2 級：聚氣凝神 Monk's Focus", "10 級：凝神入微 Heightened Focus", "20 級：身心合一 Body and Mind", "武僧子職：散打鬥士 Warrior of the Open Hand", "17 級：震顫掌 Quivering Palm"]) {
+    for (const heading of ["2 級：聚氣凝神 Monk's Focus", "10 級：凝神入微 Heightened Focus", "20 級：身心合一 Body and Mind", "武僧子職：散手武者 Warrior of the Open Hand", "17 級：震顫掌 Quivering Palm"]) {
       assert(monkHeadings.includes(heading), `monk SRD 版 shows ${heading}`);
     }
     await showTab("creation");
@@ -5258,7 +5267,7 @@ async function verifyClassSrdVersion(browser, url) {
     assert.equal(await pressed("class"), "site", "changing to sorcerer returns to 網站版");
     await chooseSrd("class");
     const sorcererHeadings = await srdHeadings();
-    for (const heading of ["1 級：天生術法 Innate Sorcery", "2 級：魔力泉湧 Font of Magic", "7 級：術法化身 Sorcery Incarnate", "20 級：奧術昇華 Arcane Apotheosis", "術士子職：龍族術法 Draconic Sorcery", "3 級：龍族法術 Draconic Spells", "18 級：與龍同行 Dragon Companion"]) {
+    for (const heading of ["1 級：天生術法 Innate Sorcery", "2 級：魔力泉源 Font of Magic", "7 級：術法化身 Sorcery Incarnate", "20 級：奧術昇華 Arcane Apotheosis", "術士子職：龍族術法 Draconic Sorcery", "3 級：龍族法術 Draconic Spells", "18 級：與龍同行 Dragon Companion"]) {
       assert(sorcererHeadings.includes(heading), `sorcerer SRD 版 shows ${heading}`);
     }
     assert.equal(await modal.locator("#classFeaturesSrd .class-feature-table").count(), 2, "Creating Spell Slots and Draconic Spells tables");
@@ -5300,7 +5309,7 @@ async function verifyClassSrdVersion(browser, url) {
     assert.equal(await pressed("class"), "site", "changing to warlock returns to 網站版");
     await chooseSrd("class");
     const warlockHeadings = await srdHeadings();
-    for (const heading of ["1 級：魔能祈喚 Eldritch Invocations", "1 級：契約魔法 Pact Magic", "2 級：祕法回流 Magical Cunning", "9 級：直謁宗主 Contact Patron", "11 級：幽玄祕傳 Mystic Arcanum", "20 級：魔能大成 Eldritch Master", "契術師子職：邪魔宗主 Fiend Patron", "3 級：邪魔法術 Fiend Spells", "10 級：邪魔淬體 Fiendish Resilience", "14 級：打入地獄 Hurl Through Hell"]) {
+    for (const heading of ["1 級：魔能祈喚 Eldritch Invocations", "1 級：契約魔法 Pact Magic", "2 級：巧取魔源 Magical Cunning", "9 級：直謁宗主 Contact Patron", "11 級：幽玄祕傳 Mystic Arcanum", "20 級：魔能大成 Eldritch Master", "契術師子職：邪魔宗主 Fiend Patron", "3 級：邪魔法術 Fiend Spells", "10 級：邪魔淬體 Fiendish Resilience", "14 級：打入地獄 Hurl Through Hell"]) {
       assert(warlockHeadings.includes(heading), `warlock SRD 版 shows ${heading}`);
     }
     assert.equal(await modal.locator("#classFeaturesSrd .class-feature-table").count(), 1, "Fiend Spells table");
@@ -5328,8 +5337,8 @@ async function verifyClassSrdVersion(browser, url) {
     assert.equal(await modal.locator("#warlock-invocation-summary").isVisible(), false, "SRD 版 hides the selection summary");
     assert.equal(await modal.locator("#invocation-options-disclosure").isVisible(), false, "SRD 版 hides the choice cards");
     assert.deepEqual(await modal.locator("#invocationsSrd .class-srd-heading, #invocationsSrd .class-srd-subheading").allTextContents(),
-      ["魔能祈喚選項", "苦痛魔爆 Agonizing Blast", "幽影護甲 Armor of Shadows", "星移步法 Ascendant Step", "魔鬼視界 Devil's Sight", "饕餮魔刃 Devouring Blade", "魔能意志 Eldritch Mind", "魔能斬擊 Eldritch Smite", "魔能長槍 Eldritch Spear", "邪魔活力 Fiendish Vigor", "共視感官 Gaze of Two Minds", "深海饋贈 Gift of the Depths", "庇佑饋贈 Gift of the Protectors", "鏈主賦能 Investment of the Chain Master", "遠古者的教誨 Lessons of the First Ones",
-        "啜飲生機 Lifedrinker", "千面之臉 Mask of Many Faces", "萬形之主 Master of Myriad Forms", "幻象迷蹤 Misty Visions", "融身入影 One with Shadows", "超凡跳躍 Otherworldly Leap", "刃之魔契 Pact of the Blade", "鏈之魔契 Pact of the Chain", "書之魔契 Pact of the Tome", "斥力魔爆 Repelling Blast", "饑渴魔刃 Thirsting Blade", "神遊遠域 Visions of Distant Realms", "墳墓低語 Whispers of the Grave", "洞幽燭微 Witch Sight"]);
+      ["魔能祈喚選項", "苦痛魔爆 Agonizing Blast", "幽影護甲 Armor of Shadows", "凌空步法 Ascendant Step", "魔鬼視界 Devil's Sight", "饕餮魔刃 Devouring Blade", "魔能意志 Eldritch Mind", "魔能斬擊 Eldritch Smite", "魔能長槍 Eldritch Spear", "邪魔活力 Fiendish Vigor", "雙心共感 Gaze of Two Minds", "深海饋贈 Gift of the Depths", "庇佑饋贈 Gift of the Protectors", "鏈主賦能 Investment of the Chain Master", "遠古者的教誨 Lessons of the First Ones",
+        "啜飲生機 Lifedrinker", "千面女郎 Mask of Many Faces", "萬形之主 Master of Myriad Forms", "迷蹤幻象 Misty Visions", "與影合一 One with Shadows", "超凡跳躍 Otherworldly Leap", "刃之魔契 Pact of the Blade", "鏈之魔契 Pact of the Chain", "書之魔契 Pact of the Tome", "斥力魔爆 Repelling Blast", "饑渴魔刃 Thirsting Blade", "神遊遠域 Visions of Distant Realms", "墳墓低語 Whispers of the Grave", "洞幽燭微 Witch Sight"]);
     assert.match(await modal.locator("#invocationsSrd").innerText(), /先決條件：5 級以上契術師、「刃之魔契」祈喚[\s\S]*對目標額外造成 1d8 力場傷害，這個法術位每一環階再加 1d8[\s\S]*譯自 SRD 5\.2\.1/, "the sentence split across two source lines is one line again");
     assert.equal(await modal.locator("#invocationsSrd [id], #invocationsSrd input, #invocationsSrd [data-feature-id]").count(), 0, "appendix SRD text carries no ids or controls");
     assert.equal(await pressed("class"), "srd", "all class tabs share the version");
@@ -5355,7 +5364,7 @@ async function verifyClassSrdVersion(browser, url) {
     assert.equal(await modal.locator("#classFeaturesSrd .class-srd-sidebar").count(), 1, "only the Wizard Subclass feature carries a sidebar");
     assert.equal(await wizardSidebar.locator(".class-srd-sidebar__title").textContent(), "擴充與替換法術書 Expanding and Replacing a Spellbook");
     assert.equal(await wizardSidebar.locator("p").count(), 4, "sidebar keeps its four paragraphs");
-    assert.match(await wizardSidebar.innerText(), /抄錄入冊 Copying a Spell into the Book。[\s\S]*2 小時與 50 GP[\s\S]*抄錄副本 Copying the Book。[\s\S]*1 小時與 10 GP[\s\S]*備用的法術書/);
+    assert.match(await wizardSidebar.innerText(), /抄錄入冊 Copying a Spell into the Book。[\s\S]*2 小時與 50 GP[\s\S]*抄錄副本 Copying the Book。[\s\S]*1 小時與 10 GP[\s\S]*另備一本法術書/);
     assert.equal(await wizardSidebar.evaluate(aside => aside === aside.parentElement.lastElementChild && getComputedStyle(aside).borderTopStyle === "solid"), true, "the sidebar is a bordered box at the end of the Wizard Subclass text");
     await showTab("creation");
     const wizardCreation = await modal.locator("#classCreationSrd .class-srd-heading, #classCreationSrd .class-srd-subheading").allTextContents();
@@ -6376,7 +6385,7 @@ async function verifyFeatureReferences(browser, url) {
           if (!renderSkillPopupHtml(tip.dataset.skill, tip.dataset.condition)) failures.push(`${name}: missing explanation`);
         }
       }
-      // 10 級擴充：自然守護（中毒）、返本歸元（魅惑、恐慌、中毒、力竭）、聖威懾敵與無畏靈氣（恐慌）、不知疲倦（力竭）、神出鬼沒（隱形）。
+      // 10 級擴充：自然守護（中毒）、清心靜體（魅惑、恐慌、中毒、力竭）、聖威懾敵與無畏靈氣（恐慌）、不知疲倦（力竭）、神出鬼沒（隱形）。
       // 11–20 級：持久狂暴（昏迷、失能）、懾人氣勢（恐慌）、卓越護體（失能）、詭詐打擊（昏迷、失明）、飄忽不定（失能）、自然聖域（失能）。
       const conditionCounts = {
         barbarian: 7, bard: 2, cleric: 3, druid: 3, fighter: 0, monk: 9,
@@ -7433,7 +7442,7 @@ async function verifyAutoCalculatedChecks(browser, url) {
     await tick("exp-表演");
     assert.deepEqual(await proficiency(), ["吟遊詩人額外熟練項的技能尚未選完（1/3）。", "吟遊詩人專精尚未選完（1/2）。", "吟遊詩人樂器尚未選完（2/3）。"]);
     await loaders.autosave({ ...ABILITIES, class: "barbarian", level: "3", background: "soldier", "tool-proficiency-0": "骰子", "prof-運動": true, "prof-威嚇": true, "prof-察覺": true, "prof-求生": true });
-    assert.deepEqual(await proficiency(), ["野蠻人先祖學識的技能尚未選擇（可選：馴獸、自然）。"]);
+    assert.deepEqual(await proficiency(), ["野蠻人原初學識的技能尚未選擇（可選：馴獸、自然）。"]);
     await loaders.autosave({ ...ABILITIES, class: "monk", level: "1", background: "acolyte", "prof-洞悉": true, "prof-宗教": true, "prof-體操": true, "prof-隱匿": true });
     assert.deepEqual(await proficiency(), ["武僧工具尚未選擇。"]);
 
@@ -8483,7 +8492,7 @@ async function verifySubclassSelection(browser, url) {
     await single.evaluate(blank => applyStateObject({ ...blank, class: "paladin", level: "3" }), blank);
     assert.doesNotMatch(await single.locator('#classFeatures [data-feature-id="paladin-subclass"]').textContent(), /信條|言出必行/u);
     const tenets = single.locator('#classFeatures [data-subclass="devotion"]').first();
-    assert.match(await tenets.textContent(), /信條.*言出必行.*保護弱者.*表率/su);
+    assert.match(await tenets.textContent(), /信條.*言出必行.*保護弱小.*表率/su);
     assert.equal(await tenets.locator("li").count(), 3);
     // 每個寫出唯一子職的職業都要標到提示。吟遊詩人和遊俠的說明沒有這句。
     const notices = await single.evaluate(blank => getCharacterClassCatalog().map(({ id }) => {
@@ -10444,11 +10453,29 @@ async function verifyPdfClassNameFit(page) {
     const create = URL.createObjectURL.bind(URL);
     let blob;
     URL.createObjectURL = value => { blob = value; return create(value); };
-    const read = form => ["Subclass1", "Class1"].map(name => {
+    const readNames = form => ["Subclass1", "Class1"].map(name => {
       const field = form.getTextField(name);
       const size = ((field.acroField.getDefaultAppearance?.() || "").match(/([\d.]+)\s+Tf/) || [])[1] || "";
       return `${field.getText()}|${size}`;
     });
+    const read = form => {
+      const names = readNames(form);
+      if (!names[0].startsWith("武")) return names;
+      const features = ["classFeatures1", "classFeatures2"].map(name => {
+        const field = form.getTextField(name);
+        const widget = field.acroField.getWidgets()[0];
+        // 美觀版扁平化前仍是 PDFContentStream，可編輯版重開後才是 PDFRawStream。
+        const normal = widget.getAppearances().normal;
+        const appearance = new TextDecoder("latin1").decode(normal.getUnencodedContents?.() || PDFLib.decodePDFRawStream(normal).decode());
+        const baselines = [...appearance.matchAll(/1 0 0 1 [\d.]+ ([-\d.]+) Tm/g)].map(match => Number(match[1]));
+        const text = field.getText();
+        if (baselines.length !== text.split("\n").length || baselines.some(y => y < 2 || y > widget.getRectangle().height - 7)) {
+          throw new Error(`PDF 職業特性超出欄位 ${name}: ${baselines}`);
+        }
+        return text;
+      }).join("\n");
+      return { names, features };
+    };
     const flatten = PDFLib.PDFForm.prototype.flatten;
     let compact = null;
     PDFLib.PDFForm.prototype.flatten = function (options) { compact = read(this); return flatten.call(this, options); };
@@ -10457,6 +10484,9 @@ async function verifyPdfClassNameFit(page) {
     try {
       for (const [key, state] of Object.entries({
         single: { ...base, class: "barbarian", level: "5" },
+        monk: { ...base, class: "monk", level: "20", subclass: "open-hand" },
+        monkBard: { ...base, class: "monk", level: "17", subclass: "open-hand",
+          __multiclass: { enabled: true, classes: [{ classId: "bard", level: 3, subclassId: "lore" }] } },
         four: { ...base, class: "fighter", level: "5", __multiclass: { enabled: true, classes: [{ classId: "wizard", level: 3, subclassId: "" },
           { classId: "cleric", level: 3, subclassId: "" }, { classId: "rogue", level: 3, subclassId: "" }] } }
       })) {
@@ -10475,6 +10505,10 @@ async function verifyPdfClassNameFit(page) {
   });
   assert.deepEqual(result.single.compact, ["野蠻人|9.7", "狂戰士道途|9.7"], "a single class keeps the full names");
   for (const mode of ["compact", "editable"]) {
+    assert.equal(result.monk[mode].names[1].split("|")[0], "散手武者");
+    assert.equal(result.monkBard[mode].names[1].split("|")[0], "散手/逸聞");
+    assert.match(result.monk[mode].features, /等級 6：運功療傷（散手）.*等級 13：卸化萬象.*等級 20：身心合一$/su);
+    assert.match(result.monkBard[mode].features, /等級 17：震顫掌（散手）.*等級 3：唇槍舌劍（逸聞）$/su);
     result.four[mode].forEach((value, index) => {
       const [text, size] = value.split("|");
       assert.ok(text.endsWith("...") && size === "8", `four classes are cut with ... at 8 pt (${mode} ${index}): ${value}`);
@@ -10542,8 +10576,8 @@ async function verifyMulticlassC7Data(browser, url) {
       };
     }, base);
     assert.deepEqual(pdf, {
-      third: ["蠻5/武3/牧2", "狂戰/散打", "10", "", "+4"],
-      official: ["蠻5/武3/牧2", "狂戰/散打", "10", "5d12+5d8"],
+      third: ["蠻5/武3/牧2", "狂戰/散手", "10", "", "+4"],
+      official: ["蠻5/武3/牧2", "狂戰/散手", "10", "5d12+5d8"],
       blocks: ["【野蠻人 5 級】", "【武僧 3 級】", "【牧師 2 級】"],
       single: ["野蠻人", "5", "12", false],
       proficiencies: ["簡易武器和軍用武器", true, true, false, true, true],
@@ -13500,12 +13534,27 @@ async function verifyBuiltinInvocationPrereqs(browser, url) {
     await hintToggle.click();
     assert.match(await spellHints.innerText(), /斥力魔爆：所選戲法命中大型或更小的生物時，可將它往遠離你的方向直線推開最多 10 呎。請在魔能祈喚指定戲法。/u);
     await page.evaluate(() => TabletopMode.setMode("sheet"));
+
+    // 舊房規仍用原名指定先決祈喚，生效判斷與卡片說明須對應同一筆內建選項。
+    await page.evaluate(async () => {
+      const option = { id: "user-co-testbond", kind: "invocation", name: "感官測試", text: "測試連結。",
+        prereq: { invocation: "共視感官" } };
+      await applyWorkspaceCharacterWithLibrary({ class: "warlock", level: "5", race: "human", background: "soldier",
+        "eldritch-invocation-18-1": true, __userContent: { version: 1, classOptions: [option] },
+        __userClassOptions: { invocations: [option.id] } });
+    });
+    assert.deepEqual(await page.evaluate(() => UserContent.getActiveClassOptionNames("invocations")), ["感官測試"]);
+    await openInvocations();
+    const legacyCard = modal.locator("[data-user-class-option-card]").filter({ hasText: "感官測試" });
+    assert.match(await legacyCard.innerText(), /「雙心共感」祈喚/u);
+    await pick("warlock-gaze-of-two-minds").uncheck();
+    assert.deepEqual(await page.evaluate(() => UserContent.getActiveClassOptionNames("invocations")), []);
   } finally {
     await page.close();
   }
 }
 
-// 魔力泉湧的臨時法術位（4d-2，規劃 21.22）：跑團狀態 createdSpellSlots，autosave、JSON 帶，分享不帶；沒有時省略；
+// 魔力泉源的臨時法術位（4d-2，規劃 21.22）：跑團狀態 createdSpellSlots，autosave、JSON 帶，分享不帶；沒有時省略；
 // 匯入預檢只收 1～5 環、整數、count 1～20、used 0～count，不合格整份拒絕。分享頁照樣可以轉換，只在頁面記憶體。
 async function verifyToggleStateSavesAndShare(browser, url) {
   const { context, page, newTab } = await newUiContext(browser);
@@ -13592,7 +13641,7 @@ async function verifyFontOfMagicSaves(browser, url) {
       { "3": { count: 1, used: 2 } }, { "3": { count: 1.5, used: 0 } }, { "3": { count: 1, used: 0, extra: 1 } }, { "3": [1] }
     ].map(value => {
       try { validateCharacterState({ class: "sorcerer", createdSpellSlots: value }); return "accepted"; } catch (error) { return error.message; }
-    })), Array(10).fill("魔力泉湧的臨時法術位格式不正確"), "the import precheck rejects malformed temporary slots");
+    })), Array(10).fill("魔力泉源的臨時法術位格式不正確"), "the import precheck rejects malformed temporary slots");
     assert.equal(await page.evaluate(() => { validateCharacterState({ class: "sorcerer", createdSpellSlots: {} }); validateCharacterState({ class: "sorcerer", createdSpellSlots: { "5": { count: 20, used: 20 } } }); return true; }), true);
     const hash = await page.evaluate(async () => {
       if (Object.hasOwn(collectShareState(), "createdSpellSlots")) throw new Error("share state carries temporary slots");

@@ -159,7 +159,7 @@ function restoreSubclassSelection(data) {
   return Boolean(saved) && !known && select.options.length > 0;
 }
 
-// 勾選後額外學會 1 個戲法的選項（內容檔選項的 grants.cantrips，count 為 1，例如魔術使、巫祝）：選項下方出現戲法選單
+// 勾選後額外學會 1 個戲法的選項（內容檔選項的 grants.cantrips，count 為 1，例如魔術使、術者）：選項下方出現戲法選單
 // 「選項 ID-cantrip」。學會 2 個戲法的選項（受祝福的勇者、德魯伊教戰士）另由職業能力戲法處理。
 let missionCantripChoicesCache = null;
 function getMissionCantripChoices() {
@@ -310,7 +310,7 @@ function isClassPickSlotHidden(select) {
 }
 
 // 職業選擇（內容檔 picks）的缺項：專精（技能列的專精勾選框總數）、職業額外語言、武器精通，達到能力等級仍未選滿時提醒。
-// 法術書法術（塑能學者）無法分辨來源，不提醒。額外技能熟練（先祖學識、額外熟練項）由 proficiency-check.js 提醒；
+// 法術書法術（塑能學者）無法分辨來源，不提醒。額外技能熟練（原初學識、額外熟練項）由 proficiency-check.js 提醒；
 // 它有結果時專精也由它提醒（skipExpertise），這裡的專精總數只是它不適用時的備援。
 function getClassPickIssues(className, level, { skipExpertise = false, seenLanguages = new Set(), seenMasteries = new Set() } = {}) {
   const rules = window.getClassRules?.(className);
@@ -670,7 +670,7 @@ function loadEldritchInvocationOptions() {
     prerequisite,
     detail,
     body,
-    ...(part.spell ? { spellId: part.spell.id, spellUse: part.spell.use } : {}),
+    ...(part.spell ? { spellId: part.spell.id, spellUse: part.spell.use, formerName: part.formerName } : {}),
     ...(part.repeatable ? { repeatable: true } : {}),
     // 每次選取要指定的契術師戲法（苦痛魔爆、魔能長槍、斥力魔爆）。
     ...(part.cantripTarget ? { cantripTarget: part.cantripTarget } : {}),

@@ -811,7 +811,7 @@ srd:
 
         _Spellcasting Focus._ You can use a Holy Symbol as a Spellcasting Focus for your Cleric spells.
       text: |
-        你透過祈禱與冥想學會了施展法術。施法規則見「法術」。下文說明你如何把這些規則套用在牧師法術上；牧師法術列在本職業說明後面的牧師法術列表中。
+        你已學會透過祈禱與冥想施放法術。施法規則見「法術」。下文說明你如何把這些規則套用在牧師法術上；牧師法術列在本職業說明後面的牧師法術列表中。
 
         _戲法 Cantrips。_ 你從牧師法術列表中自選三個戲法並學會。建議選擇_神導術_、_聖火術_與_奇術_。
 
@@ -842,11 +842,11 @@ srd:
 
         _Thaumaturge._ You know one extra cantrip from the Cleric spell list. In addition, your mystical connection to the divine gives you a bonus to your Intelligence (Arcana or Religion) checks. The bonus equals your Wisdom modifier (minimum of +1).
       text: |
-        你已獻身於下列一種自選的神聖職責。
+        你已選定下列一項神聖職責，矢志奉行。
 
         _守護者 Protector。_ 你受過戰鬥訓練，獲得軍用武器熟練與重甲訓練。
 
-        _魔術使 Thaumaturge。_ 你從牧師法術列表中額外學會一個戲法。此外，你與神性之間的神祕連結，讓你進行智力（奧祕或宗教）檢定時獲得加值。加值等於你的感知調整值（至少 +1）。
+        _魔術使 Thaumaturge。_ 你從牧師法術列表中額外學會一個戲法。此外，你與神聖力量之間的神祕連結，讓你進行智力（奧祕或宗教）檢定時獲得加值。加值等於你的感知調整值（至少 +1）。
     - level: 2
       name: "引導神力 Channel Divinity"
       nameEn: "Channel Divinity"
@@ -863,17 +863,17 @@ srd:
 
         _Turn Undead._ As a Magic action, you present your Holy Symbol and censure Undead creatures. Each Undead of your choice within 30 feet of you must make a Wisdom saving throw. If the creature fails its save, it has the Frightened and Incapacitated conditions for 1 minute. For that duration, it tries to move as far from you as it can on its turns. This effect ends early on the creature if it takes any damage, if you have the Incapacitated condition, or if you die.
       text: |
-        你能直接從外層位面引導神聖能量，驅動魔法效果。一開始你有兩種這類效果：神聖火花與驅散不死生物，說明見下文。每次使用本職業的引導神力時，從本職業的引導神力效果中選擇一種產生。你的牧師等級提高後，會獲得更多效果選項。
+        你能直接引導來自外層位面的神聖能量，藉此產生魔法效果。一開始你有兩種這類效果：神聖火花與驅散不死生物，說明見下文。每次使用本職業的引導神力時，從本職業的引導神力效果中選擇一種產生。你的牧師等級提高後，會獲得更多效果選項。
 
         本職業的引導神力可以使用兩次。你完成短休時，恢復 1 次已消耗的使用次數；完成長休時，恢復所有已消耗的使用次數。你的牧師等級達到特定等級時，會獲得更多使用次數，見「牧師特性」表的「引導神力」欄。
 
         如果引導神力效果需要豁免，DC 等於本職業「施法」特性的法術豁免 DC。
 
-        _神聖火花 Divine Spark。_ 你用魔法動作，將聖徽指向你 30 呎內另一個你看得見的生物，把神聖能量集中在它身上。擲 1d8，加上你的感知調整值。你從兩者擇一：讓這個生物恢復等於總值的生命值，或強迫它進行體質豁免。豁免失敗時，它受到等於總值的黯蝕或光耀傷害（由你選擇）；豁免成功時，傷害減半（無條件捨去）。
+        _神聖火花 Divine Spark。_ 你用魔法動作，將聖徽指向你 30 呎內另一個你看得見的生物，將神聖能量集中在該目標身上。擲 1d8，加上你的感知調整值。你從兩者擇一：讓這個生物恢復等於總值的生命值，或強迫它進行體質豁免。豁免失敗時，它受到等於總值的黯蝕或光耀傷害（由你選擇）；豁免成功時，傷害減半（無條件捨去）。
 
         你的牧師等級達到 7 級（2d8）、13 級（3d8）與 18 級（4d8）時，各多擲一顆 d8。
 
-        _驅散不死生物 Turn Undead。_ 你用魔法動作亮出聖徽，譴責不死生物。你 30 呎內每個由你選擇的不死生物都必須進行感知豁免。豁免失敗的生物陷入恐慌與失能狀態，持續 1 分鐘。在這段期間，它會在自己的回合中設法移動，盡可能遠離你。如果這個生物受到任何傷害、你陷入失能狀態，或你死亡，它身上的這個效果就會提早結束。
+        _驅散不死生物 Turn Undead。_ 以一個魔法動作，你亮出聖徽，斥責不死生物。你 30 呎內每個由你選擇的不死生物都必須進行感知豁免。豁免失敗的生物陷入恐慌與失能狀態，持續 1 分鐘。在這段期間，它會在自己的回合中設法移動，盡可能遠離你。如果這個生物受到任何傷害、你陷入失能狀態，或你死亡，它身上的這個效果就會提早結束。
     - level: 3
       name: "牧師子職 Cleric Subclass"
       nameEn: "Cleric Subclass"
@@ -905,7 +905,7 @@ srd:
 
         _Potent Spellcasting._ Add your Wisdom modifier to the damage you deal with any Cleric cantrip.
       text: |
-        戰鬥中，神聖力量灌注你全身。你從下列選項中自選一項獲得（如果你從舊版書籍的牧師子職獲得其中任一選項，只使用你為這項特性選擇的那一項）。
+        戰鬥時，神力灌注你的全身。你從下列選項中自選一項獲得（如果你從舊版書籍的牧師子職獲得其中任一選項，只使用你為這項特性選擇的那一項）。
 
         _神聖打擊 Divine Strike。_ 你在自己的每個回合中有一次機會：用武器進行的攻擊檢定命中生物時，可以讓目標額外受到 1d8 黯蝕或光耀傷害（由你選擇）。
 
@@ -916,7 +916,7 @@ srd:
       textEn: |
         You can call on your deity or pantheon to intervene on your behalf. As a Magic action, choose any Cleric spell of level 5 or lower that doesn't require a Reaction to cast. As part of the same action, you cast that spell without expending a spell slot or needing Material components. You can't use this feature again until you finish a Long Rest.
       text: |
-        你可以呼求你的神祇或神系為你干預。你用魔法動作選擇任一個 5 環或更低環階、施放時不需要反應動作的牧師法術，並在同一個動作中施放這個法術，不消耗法術位，也不需要材料成分。你必須完成長休，才能再次使用這項特性。
+        你能祈求所信奉的神祇或神系為你出面干預。你用魔法動作選擇任一個 5 環或更低環階、施放時不需要反應動作的牧師法術，並在同一個動作中施放這個法術，不消耗法術位，也不需要材料成分。你必須完成長休，才能再次使用這項特性。
     - level: 14
       name: "強化神佑打擊 Improved Blessed Strikes"
       nameEn: "Improved Blessed Strikes"
@@ -945,4 +945,4 @@ srd:
       textEn: |
         You can call on even more powerful divine intervention. When you use your Divine Intervention feature, you can choose _Wish_ when you select a spell. If you do so, you can't use Divine Intervention again until you finish 2d4 Long Rests.
       text: |
-        你可以呼求更加強大的神聖干預。你使用神聖干預特性選擇法術時，可以選擇_祈願術_。如果這麼做，你必須完成 2d4 次長休，才能再次使用神聖干預。
+        你能祈求更強大的神聖干預。你使用神聖干預特性選擇法術時，可以選擇_祈願術_。如果這麼做，你必須完成 2d4 次長休，才能再次使用神聖干預。

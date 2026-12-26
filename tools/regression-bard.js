@@ -209,7 +209,7 @@ async function verifyPeerlessSkill({ page, dialog, button, setup, dice, spent, h
   await panel("skills");
   assert.equal(await use.count(), 0, "用完時不列按鈕");
 
-  // 語出驚人與無雙絕技用完激勵時，可以當場用法術位換。
+  // 唇槍舌劍與無雙絕技用完激勵時，可以當場用法術位換。
   for (const [tab, key] of [["reaction", "1y0uv3b"], ["action", "peerless-skill"]]) {
     await setup(14, {}, 4);
     const description = await action(tab, key);

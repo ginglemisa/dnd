@@ -131,6 +131,9 @@ const referenceFixture = loadSpellCatalog(sandbox => vm.runInContext(referenceOn
 assert.equal(catalog.resolveSpellId("克敵機先 True Strike"), "true-strike", "舊名「克敵機先 True Strike」仍可轉成 ID");
 assert.equal(catalog.resolveSpellId("人類定身術"), "hold-person", "舊名「人類定身術」仍可轉成 ID");
 assert.equal(catalog.resolveSpellId("秘法鎖 Arcane Lock"), "arcane-lock", "舊名「秘法鎖 Arcane Lock」仍可轉成 ID");
+assert.equal(catalog.resolveSpellId("御風而行"), "wind-walk");
+assert.equal(catalog.resolveSpellId("御風而行 Wind Walk"), "wind-walk");
+assert.equal(catalog.getDisplayName("wind-walk"), "乘雲御風 Wind Walk");
 assert.equal(catalog.getDisplayName("true-strike"), "真擊術 True Strike", "改名後顯示新名");
 for (let level = 1; level <= 9; level += 1) {
   const outcome = catalog.resolveCastOutcomes("false-life", { effectiveLevel: level })[0];
@@ -508,7 +511,7 @@ assert.deepEqual([2, 9, 10, 16, 17, 20].map(level => rulesSandbox.window.getMeta
   assert.match(inspect(multi([{ classId: "wizard", level: 1 }], { __hitDiceUsed: { wizard: 21 } })), /生命骰/u, "生命骰用量超過 20");
 }
 // 契術師 11–20 級：契約法術位 11 級 3 個、17 級 4 個，環階一直是 5 環；準備法術到 15；魔能祈喚 12／15／18 級 8／9／10 個；
-// 祕法回流恢復量：法術位一半（進位），20 級魔能大成改為全部。
+// 巧取魔源恢復量：法術位一半（進位），20 級魔能大成改為全部。
 [
   [10, 2, 10, 7, 1], [11, 3, 11, 7, 2], [12, 3, 11, 8, 2], [13, 3, 12, 8, 2], [15, 3, 13, 9, 2],
   [17, 4, 14, 9, 2], [18, 4, 14, 10, 2], [19, 4, 15, 10, 2], [20, 4, 15, 10, 4]
@@ -516,7 +519,7 @@ assert.deepEqual([2, 9, 10, 16, 17, 20].map(level => rulesSandbox.window.getMeta
   assert.deepEqual([...rulesSandbox.window.getSpellSlotCounts("warlock", level)].slice(0, 9).map(count => count || 0), [0, 0, 0, 0, slots, 0, 0, 0, 0], `契術師 ${level} 級契約法術位`);
   assert.equal(rulesSandbox.window.getPreparedSpellLimit("warlock", level), prepared, `契術師 ${level} 級準備 ${prepared} 個法術`);
   assert.equal(rulesSandbox.window.calculateWarlockInvocationSelectionLimit("warlock", level), invocations, `契術師 ${level} 級魔能祈喚 ${invocations} 個`);
-  assert.equal(rulesSandbox.window.evaluateClassValue("warlock", "magicalCunningSlots", { level }), cunning, `契術師 ${level} 級祕法回流恢復 ${cunning} 個法術位`);
+  assert.equal(rulesSandbox.window.evaluateClassValue("warlock", "magicalCunningSlots", { level }), cunning, `契術師 ${level} 級巧取魔源恢復 ${cunning} 個法術位`);
   assert.equal(TabletopMode.logic.getFiendishVigorCastLevel({ spellId: "false-life", className: "warlock", characterLevel: level, selected: true }), 5, `邪魔活力 ${level} 級以 5 環施放`);
 });
 // 幽玄祕傳：11／13／15／17 級各 1 格，環階 6／7／8／9，每次長休免費 1 次。
@@ -529,9 +532,9 @@ assert.deepEqual([10, 11, 12, 13, 15, 17].map(level => rulesSandbox.window.getCl
 {
   const parts = rulesSandbox.window.getClassRules("warlock").appendix.find(item => item.kind === "invocations").parts;
   assert.deepEqual(JSON.parse(JSON.stringify(parts.map(part => [part.name, part.level || 1]))), [
-    ["刃之魔契", 1], ["鏈之魔契", 1], ["書之魔契", 1], ["幽影護甲", 1], ["魔能意志", 1], ["邪魔活力", 2], ["千面之臉", 2], ["幻象迷蹤", 2],
-    ["超凡跳躍", 2], ["魔鬼視界", 2], ["遠古者的教誨", 2], ["苦痛魔爆", 2], ["魔能長槍", 2], ["斥力魔爆", 2], ["星移步法", 5], ["萬形之主", 5],
-    ["融身入影", 5], ["深海饋贈", 5], ["共視感官", 5], ["魔能斬擊", 5], ["饑渴魔刃", 5], ["鏈主賦能", 5], ["墳墓低語", 7], ["庇佑饋贈", 9],
+    ["刃之魔契", 1], ["鏈之魔契", 1], ["書之魔契", 1], ["幽影護甲", 1], ["魔能意志", 1], ["邪魔活力", 2], ["千面女郎", 2], ["迷蹤幻象", 2],
+    ["超凡跳躍", 2], ["魔鬼視界", 2], ["遠古者的教誨", 2], ["苦痛魔爆", 2], ["魔能長槍", 2], ["斥力魔爆", 2], ["凌空步法", 5], ["萬形之主", 5],
+    ["與影合一", 5], ["深海饋贈", 5], ["雙心共感", 5], ["魔能斬擊", 5], ["饑渴魔刃", 5], ["鏈主賦能", 5], ["墳墓低語", 7], ["庇佑饋贈", 9],
     ["啜飲生機", 9], ["神遊遠域", 9], ["饕餮魔刃", 12], ["洞幽燭微", 15]
   ], "魔能祈喚小節順序（存檔編號）與可選等級");
 }

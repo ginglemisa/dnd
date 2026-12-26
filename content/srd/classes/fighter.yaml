@@ -401,7 +401,7 @@ srd:
 
         Whenever you gain a Fighter level, you can replace the feat you chose with a different Fighting Style feat.
       text: |
-        你磨練了自己的戰鬥技藝，獲得一個自選的「戰鬥風格」專長（見「專長」）。建議選擇「防禦」。
+        你已磨練出一身好武藝，獲得一個自選的「戰鬥風格」專長（見「專長」）。建議選擇「防禦」。
 
         每當你提升一個戰士等級，都可以把你選的專長換成另一個「戰鬥風格」專長。
     - level: 1
@@ -414,7 +414,7 @@ srd:
 
         When you reach certain Fighter levels, you gain more uses of this feature, as shown in the Second Wind column of the Fighter Features table.
       text: |
-        你可以在需要時調動身心儲備的力量，但這股力量有限。你可以用附贈動作恢復生命值，恢復的點數等於 1d10 加上你的戰士等級。
+        你能在需要時動用儲備的體力與心力，只是這份餘力有限。你可以用附贈動作恢復生命值，恢復的點數等於 1d10 加上你的戰士等級。
 
         你可以使用這項特性兩次。完成短休時，恢復 1 次已消耗的使用次數。完成長休時，恢復所有已消耗的使用次數。
 
@@ -438,7 +438,7 @@ srd:
 
         Once you use this feature, you can't do so again until you finish a Short or Long Rest. Starting at level 17, you can use it twice before a rest but only once on a turn.
       text: |
-        你能在片刻之間逼自己突破平常的極限。在你的回合中，你可以多執行一個動作，但這個動作不能是魔法動作。
+        你能短暫突破平日的極限。在你的回合中，你可以多執行一個動作，但這個動作不能是魔法動作。
 
         使用這項特性後，你必須完成短休或長休才能再次使用。從 17 級開始，你在每次休息之前可以使用兩次，但每個回合只能使用一次。
     - level: 2
@@ -447,7 +447,7 @@ srd:
       textEn: |
         You have a mind for tactics on and off the battlefield. When you fail an ability check, you can expend a use of your Second Wind to push yourself toward success. Rather than regaining Hit Points, you roll 1d10 and add the number rolled to the ability check, potentially turning it into a success. If the check still fails, this use of Second Wind isn't expended.
       text: |
-        無論身在戰場內外，你都善於運用戰術。屬性檢定失敗時，你可以動用 1 次回氣，爭取成功的機會。這次回氣不會恢復生命值。你擲 1d10，將擲出的點數加到這次屬性檢定的結果上，可能因此轉敗為勝。如果檢定仍然失敗，就不消耗這次回氣。
+        你的戰術頭腦在戰場內外都派得上用場。屬性檢定失敗時，你可以動用 1 次回氣，爭取成功的機會。這次回氣不會恢復生命值。你擲 1d10，將擲出的點數加到這次屬性檢定的結果上，可能因此轉敗為勝。如果檢定仍然失敗，就不消耗這次回氣。
     - level: 3
       name: "戰士子職 Fighter Subclass"
       nameEn: "Fighter Subclass"
@@ -507,7 +507,7 @@ srd:
       textEn: |
         You study your opponents and learn from each attack you make. If you make an attack roll against a creature and miss, you have Advantage on your next attack roll against that creature before the end of your next turn.
       text: |
-        你會揣摩對手，從自己的每一次攻擊中學習。你對某個生物進行攻擊檢定卻未命中時，在你的下個回合結束前，你對那個生物進行的下一次攻擊檢定具有優勢。
+        你仔細觀察對手，從每一次出招中汲取經驗。你對某個生物進行攻擊檢定卻未命中時，在你的下個回合結束前，你對那個生物進行的下一次攻擊檢定具有優勢。
     - level: 19
       name: "傳奇恩惠 Epic Boon"
       nameEn: "Epic Boon"

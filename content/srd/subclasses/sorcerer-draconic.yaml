@@ -111,9 +111,9 @@ srd:
   title: "術士子職：龍族術法 Draconic Sorcery"
   titleEn: "Sorcerer Subclass: Draconic Sorcery"
   intro: |
-    _吐納龍的魔力_
+    _在吐息間釋放龍的魔法_
 
-    你天生的魔力來自龍的餽贈。或許曾有一條瀕死的古龍，把部分魔力遺贈給你或你的祖先。你可能曾在某個灌注了龍族力量的地方，吸收了那裡的魔力。又或許，你碰過一件取自龍之寶藏的寶物，上頭浸染著龍族力量。也可能，你有一位祖先就是龍。
+    你的天生魔力來自龍的饋贈。也許有頭古龍在臨終前，把一部分魔力留給了你或你的祖先。也許你曾在一處充滿龍之力的地方吸收了魔力。也許你曾觸碰一件取自巨龍寶庫、浸透龍之力的珍寶。又或許，你的祖先之中就有一頭龍。
   introEn: |
     _Breathe the Magic of Dragons_
 
@@ -127,9 +127,9 @@ srd:
 
         Parts of you are also covered by dragon-like scales. While you aren't wearing armor, your base Armor Class equals 10 plus your Dexterity and Charisma modifiers.
       text: |
-        你體內的魔力，讓你的身體顯現出龍族餽贈的特徵。你的生命值上限提高 3；每當你再提升一個術士等級，生命值上限就提高 1。
+        你體內的魔力使龍的饋贈顯現在你的體貌上。你的生命值上限提高 3；每當你再提升一個術士等級，生命值上限就提高 1。
 
-        你身上的某些部位也覆蓋著龍鱗般的鱗片。你沒穿護甲時，基礎護甲等級（AC）等於 10 加上你的敏捷調整值與魅力調整值。
+        你身體的某些部位也像龍一樣覆著鱗片。你沒穿護甲時，基礎護甲等級（AC）等於 10 加上你的敏捷調整值與魅力調整值。
     - level: 3
       name: "龍族法術 Draconic Spells"
       nameEn: "Draconic Spells"
@@ -163,7 +163,7 @@ srd:
 
         You have Resistance to that damage type, and when you cast a spell that deals damage of that type, you can add your Charisma modifier to one damage roll of that spell.
       text: |
-        你的龍族魔力，對一種與龍相關的傷害類型具有親和力。從這些傷害類型中選擇一種：強酸、冷凍、火焰、閃電或毒素。
+        在與龍有關的傷害類型中，有一種與你的龍族魔法特別契合。從這些傷害類型中選擇一種：強酸、冷凍、火焰、閃電或毒素。
 
         你對這種傷害類型具有抗性；你施放會造成這種類型傷害的法術時，可以把你的魅力調整值加到這個法術的一次傷害擲骰上。
     - level: 14
@@ -174,7 +174,7 @@ srd:
 
         Once you use this feature, you can't use it again until you finish a Long Rest unless you spend 3 Sorcery Points (no action required) to restore your use of it.
       text: |
-        你可以用附贈動作，讓龍翼出現在你的背上。龍翼持續 1 小時，或直到你解除龍翼為止（不需要動作）。在持續時間內，你有 60 呎的飛行速度。
+        你能以一個附贈動作，讓背上長出龍翼。龍翼持續 1 小時，或直到你解除龍翼為止（不需要動作）。在持續時間內，你有 60 呎的飛行速度。
 
         使用這項特性後，你必須完成長休才能再次使用，除非你消耗 3 點術法點（不需要動作）來恢復這項特性的使用次數。
     - level: 18

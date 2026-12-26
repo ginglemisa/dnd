@@ -177,6 +177,10 @@ async function main() {
       if (keyboard) await input.press("Enter");
       else await page.locator("#spell-search-button").click();
     };
+    for (const query of ["御風而行", "御風而行 Wind Walk", "乘雲御風"]) {
+      await submit(query, true);
+      assert.deepEqual(await buttons.allTextContents(), ["乘雲御風 Wind Walk"], query);
+    }
     const checkClass = async (query, classId, level = null) => {
       await submit(query, true);
       const actual = await buttons.allTextContents();
@@ -397,7 +401,7 @@ async function validateSpellResolution(page) {
   await complete("火焰箭");
   assert.deepEqual((await history("火焰箭")).slice(0, 2).map(roll => roll.expression), ["2d10", "2d20 取高+8"],
     "塑能師的強力戲法在未命中後仍擲傷害，由結算減半");
-  assert.equal(await page.evaluate(() => TabletopMode.getSteadyAim()?.ready), false, "法術攻擊未命中仍用掉手穩就準");
+  assert.equal(await page.evaluate(() => TabletopMode.getSteadyAim()?.ready), false, "法術攻擊未命中仍用掉穩定瞄準");
   const stealthStrike = await openCast("真擊術");
   await stealthStrike.getByLabel("施法武器").selectOption("main");
   await stealthStrike.getByLabel("武器傷害類型").selectOption("radiant");

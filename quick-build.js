@@ -288,7 +288,7 @@
     barbarian: { fixed: ["狂暴", "無甲防禦"], prefillMasteryFromDefaultWeapon: true },
     bard: { fixed: ["吟遊詩人激勵"], spellChange: { cantrip: "每升 1 級可換 1 個。", prepared: "每升 1 級可換 1 個。" } },
     cleric: { extraCantripClassType: "thaumaturge", spellChange: { cantrip: "每升 1 級可換 1 個。", prepared: "每次長休後可全部更換。" } },
-    druid: { fixed: ["德魯伊語", "動物交談（始終準備）"], classOption: { key: "primalOrder", label: "原初使命", lead: "選擇你守護自然的方式：鑽研魔法知識，還是投身武裝戰鬥？", options: [{ id: "magician", label: "巫祝", intro: "額外學會 1 個德魯伊戲法\n奧祕和自然技能檢定額外 +{X}（等於感知調整值，至少 +1）" }, { id: "warden", label: "哨衛", intro: "獲得軍用武器熟練與中甲訓練\n可使用長劍、戰斧等武器，穿半身鎖甲等中甲；初始裝備不變，之後可自行添購。" }] }, extraCantripOption: "magician", alwaysPrepared: ["speak-with-animals"], alwaysPreparedIntros: { "speak-with-animals": "能理解野獸並與牠們交談。" }, spellChange: { cantrip: "每升 1 級可換 1 個。", prepared: "每次長休後可全部更換。" } },
+    druid: { fixed: ["德魯伊語", "動物交談（始終準備）"], classOption: { key: "primalOrder", label: "原初使命", lead: "選擇你守護自然的方式：鑽研魔法知識，還是投身武裝戰鬥？", options: [{ id: "magician", label: "術者", intro: "額外學會 1 個德魯伊戲法\n奧祕和自然技能檢定額外 +{X}（等於感知調整值，至少 +1）" }, { id: "warden", label: "哨衛", intro: "獲得軍用武器熟練與中甲訓練\n可使用長劍、戰斧等武器，穿半身鎖甲等中甲；初始裝備不變，之後可自行添購。" }] }, extraCantripOption: "magician", alwaysPrepared: ["speak-with-animals"], alwaysPreparedIntros: { "speak-with-animals": "能理解野獸並與牠們交談。" }, spellChange: { cantrip: "每升 1 級可換 1 個。", prepared: "每次長休後可全部更換。" } },
     fighter: { fixed: ["回氣"], fightingStyle: true, prefillMasteryFromDefaultWeapon: true },
     monk: { fixed: ["武藝", "無甲防禦"] },
     paladin: { fixed: ["聖療"], spellChange: { prepared: "每次長休後可換 1 個。" } },
@@ -308,7 +308,7 @@
     cleric: [{ id: "cleric-divine-order", text: ctx => ctx.classType === "thaumaturge"
       ? `額外學會 1 個牧師戲法；奧祕和宗教檢定額外 +${Math.max(1, ctx.mod("wis"))}（等於感知調整值，至少 +1）。`
       : "獲得軍用武器熟練與重甲訓練。" }],
-    druid: [{ id: "druid-druidic", text: () => "會說德魯伊的祕密語言「德魯伊語」，也能留下只有懂這種語言的人才會自動發現的暗號。" }],
+    druid: [{ id: "druid-druidic", text: () => "你懂得德魯伊之間的祕密語言「德魯伊語」。也能留下只有懂這種語言的人才會自動發現的暗號。" }],
     fighter: [{ id: "fighter-second-wind", text: ctx => `用附贈動作恢復 1d10 + ${QUICK_BUILD_LEVEL} 生命值。\n可用 ${ctx.value("secondWindUses")} 次，短休恢復 1 次，長休後全部恢復。` }],
     monk: [
       { id: "monk-martial-arts", text: ctx => `未穿護甲、未持盾，且只用徒手或武僧武器時，可用附贈動作進行 1 次徒手打擊。\n徒手與武僧武器的傷害可改用 1d${ctx.value("martialArtsDie")}，攻擊與傷害可用敏捷取代力量。` },
@@ -371,8 +371,8 @@
     { id: "eldritch-mind", label: "魔能意志", description: "維持專注的體質豁免具有優勢（擲兩次取高），法術更不容易被打斷。" },
     { id: "fiendish-vigor", label: "邪魔活力", description: "隨時可施展虛假生命，不耗法術位，臨時生命值視為擲滿。" },
     { id: "lessons-of-the-first-ones", label: "遠古者的教誨", description: "獲得 1 個起源專長。可重複選這項，但每次要選不同專長。", extra: { type: "originFeat" } },
-    { id: "mask-of-many-faces", label: "千面之臉", description: "隨時可施展易容術，不耗法術位。" },
-    { id: "misty-visions", label: "幻象迷蹤", description: "隨時可施展無聲幻影，不耗法術位。" },
+    { id: "mask-of-many-faces", label: "千面女郎", description: "隨時可施展易容術，不耗法術位。" },
+    { id: "misty-visions", label: "迷蹤幻象", description: "隨時可施展無聲幻影，不耗法術位。" },
     { id: "otherworldly-leap", label: "超凡跳躍", description: "隨時可施展跳躍術，不耗法術位。" },
     { id: "pact-of-the-blade", label: "刃之魔契", description: "召喚一把近戰武器並自動熟練，攻擊與傷害可改用魅力。\n適合想拿武器近戰的契術師。" },
     { id: "pact-of-the-chain", label: "鏈之魔契", description: "學會「尋獲魔寵」，施放不耗法術位。\n魔寵聽你指揮，你攻擊時也能讓牠代打一次。" },
@@ -1420,7 +1420,7 @@
       const bonus = Math.max(1, abilityModifier(abilityTotal(target, "wis")));
       ["奧祕", "自然"].forEach(skill => addDerivedAcquisition(target, "skillBonuses", {
         id: `level-one:${key}:skill-bonus:${skill}`, name: `${skill}額外 +${bonus}`, sourceType: "level-one", sourceId: key,
-        source: { ...source, feature: "原初使命：巫祝" },
+        source: { ...source, feature: "原初使命：術者" },
         content: { type: "skillCheckBonus", skill, checkAbility: "int", bonusAbility: "wis", minimum: 1, value: bonus }
       }));
     }

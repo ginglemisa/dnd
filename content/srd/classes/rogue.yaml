@@ -110,11 +110,11 @@ features:
       選擇一個盜賊子職，在盜賊 3、9、13、17 級獲得相應的子職特性。基本規則僅提供「妙手」。
   - id: rogue-steady-aim
     level: 3
-    name: 手穩就準
+    name: 穩定瞄準
     hint: {panels: [weapons, spells], hideWhenIncapacitated: true, unless: rogue-steady-aim}
     summary: 若本回合尚未移動，可用附贈使本回合下一次攻擊檢定有優勢，速度變為 0 直到回合結束。
     state:
-      label: 手穩就準
+      label: 穩定瞄準
       startHint: 請確認本回合尚未移動，並使用附贈動作。
       endsOn: [shortRest]
       duration: 持續到本回合結束
@@ -320,7 +320,7 @@ srd:
     | --- | --- | --- | --- |
     | 1 | +2 | 專精、偷襲、盜賊黑話、武器精通 | 1d6 |
     | 2 | +2 | 靈巧動作 | 1d6 |
-    | 3 | +2 | 盜賊子職、手穩就準 | 2d6 |
+    | 3 | +2 | 盜賊子職、穩定瞄準 | 2d6 |
     | 4 | +2 | 屬性值提升 | 2d6 |
     | 5 | +3 | 靈巧打擊、直覺閃避 | 3d6 |
     | 6 | +3 | 專精 | 3d6 |
@@ -413,7 +413,7 @@ srd:
 
         The extra damage increases as you gain Rogue levels, as shown in the Sneak Attack column of the Rogue Features table.
       text: |
-        你懂得不著痕跡地出手，也懂得利用敵人分心的時機。每回合一次，你以攻擊檢定命中一個生物時，如果這次檢定具有優勢，而且這次攻擊使用的是靈巧武器或遠程武器，你可以對這個生物額外造成 1d6 傷害。額外傷害的類型與武器的傷害類型相同。
+        你懂得如何不動聲色地出手，趁敵人分心時攻其不備。每回合一次，你以攻擊檢定命中一個生物時，如果這次檢定具有優勢，而且這次攻擊使用的是靈巧武器或遠程武器，你可以對這個生物額外造成 1d6 傷害。額外傷害的類型與武器的傷害類型相同。
 
         如果目標 5 呎內有至少一名未失能的盟友，且你的攻擊檢定沒有劣勢，即使這次檢定沒有優勢，你也能偷襲。
 
@@ -424,7 +424,7 @@ srd:
       textEn: |
         You picked up various languages in the communities where you plied your roguish talents. You know Thieves' Cant and one other language of your choice, which you choose from the language tables in "Character Creation."
       text: |
-        你在各個社群裡施展盜賊本領時，順道學會了各種語言。你懂盜賊黑話，另外還懂一種自選的語言，這種語言從「創建角色」的各語言表中選擇。
+        你在各個圈子裡施展盜賊的本領，耳濡目染之下也學會了多種語言。你懂盜賊黑話，另外還懂一種自選的語言，這種語言從「創建角色」的各語言表中選擇。
     - level: 1
       name: "武器精通 Weapon Mastery"
       nameEn: "Weapon Mastery"
@@ -442,7 +442,7 @@ srd:
       textEn: |
         Your quick thinking and agility allow you to move and act quickly. On your turn, you can take one of the following actions as a Bonus Action: Dash, Disengage, or Hide.
       text: |
-        你腦筋轉得快，身手又靈活，因此能迅速移動與行動。在你的回合中，你可以用附贈動作執行下列其中一個動作：疾走、撤離或躲藏。
+        你反應快、身手靈活，無論移動或行動都十分迅速。在你的回合中，你可以用附贈動作執行下列其中一個動作：疾走、撤離或躲藏。
     - level: 3
       name: "盜賊子職 Rogue Subclass"
       nameEn: "Rogue Subclass"
@@ -451,7 +451,7 @@ srd:
       text: |
         你獲得一個自選的盜賊子職。妙手子職的內容寫在本職業說明之後。子職是一種專精方向，會在特定的盜賊等級賦予你特性。在往後的冒險生涯中，只要子職特性的等級等於或低於你的盜賊等級，你就會獲得該特性。
     - level: 3
-      name: "手穩就準 Steady Aim"
+      name: "穩定瞄準 Steady Aim"
       nameEn: "Steady Aim"
       textEn: |
         As a Bonus Action, you give yourself Advantage on your next attack roll on the current turn. You can use this feature only if you haven't moved during this turn, and after you use it, your Speed is 0 until the end of the current turn.
@@ -480,7 +480,7 @@ srd:
 
         _Withdraw (Cost: 1d6)._ Immediately after the attack, you move up to half your Speed without provoking Opportunity Attacks.
       text: |
-        你琢磨出運用偷襲的各種巧妙手法。你造成偷襲傷害時，可以加入下列其中一個靈巧打擊效果。每個效果都有消耗骰數，也就是你為了加入這個效果必須放棄的偷襲傷害骰數量。你要在擲骰之前移除這些骰子，效果則在這次攻擊造成傷害之後立即發生。例如，如果你加入淬毒效果，就要在擲骰之前從偷襲傷害中移除 1d6。
+        你琢磨出了幾種巧妙運用偷襲的手法。你造成偷襲傷害時，可以加入下列其中一個靈巧打擊效果。每個效果都有消耗骰數，也就是你為了加入這個效果必須放棄的偷襲傷害骰數量。你要在擲骰之前移除這些骰子，效果則在這次攻擊造成傷害之後立即發生。例如，如果你加入淬毒效果，就要在擲骰之前從偷襲傷害中移除 1d6。
 
         如果靈巧打擊效果需要進行豁免，豁免 DC 等於 8 加上你的敏捷調整值與熟練加值。
 
@@ -504,7 +504,7 @@ srd:
       textEn: |
         You can nimbly dodge out of the way of certain dangers. When you're subjected to an effect that allows you to make a Dexterity saving throw to take only half damage, you instead take no damage if you succeed on the saving throw and only half damage if you fail. You can't use this feature if you have the Incapacitated condition.
       text: |
-        你能靈巧地避開某些危險。當你受到原本可透過敏捷豁免將傷害減半的效果影響時，若豁免成功，你完全不受傷害，若豁免失敗，也只受一半傷害。你在失能狀態下無法使用這項特性。
+        面對某些危險，你能靈巧地閃身避開。當你受到原本可透過敏捷豁免將傷害減半的效果影響時，若豁免成功，你完全不受傷害，若豁免失敗，也只受一半傷害。你在失能狀態下無法使用這項特性。
     - level: 7
       name: "可靠才能 Reliable Talent"
       nameEn: "Reliable Talent"
@@ -531,7 +531,7 @@ srd:
 
         _Obscure (Cost: 3d6)._ The target must succeed on a Dexterity saving throw, or it has the Blinded condition until the end of its next turn.
       text: |
-        你練就了詭詐地運用偷襲的新手法。下列效果現在納入你的靈巧打擊選項。
+        你又練成了運用偷襲的新招，手法更加詭詐。下列效果現在納入你的靈巧打擊選項。
 
         _恍神 Daze（消耗：2d6）。_ 目標必須成功通過體質豁免，否則它在自己的下個回合只能做下列其中一件事：移動、執行一個動作，或執行一個附贈動作。
 
@@ -544,14 +544,14 @@ srd:
       textEn: |
         Your cunning mind is exceptionally difficult to control. You gain proficiency in Wisdom and Charisma saving throws.
       text: |
-        你心思機巧，格外難以操控。你獲得感知豁免與魅力豁免的熟練。
+        你心思靈活，旁人極難控制你的心智。你獲得感知豁免與魅力豁免的熟練。
     - level: 18
       name: "飄忽不定 Elusive"
       nameEn: "Elusive"
       textEn: |
         You're so evasive that attackers rarely gain the upper hand against you. No attack roll can have Advantage against you unless you have the Incapacitated condition.
       text: |
-        你太善於躲避，攻擊者很少能佔到你的上風。除非你陷入失能狀態，否則任何對你進行的攻擊檢定都無法具有優勢。
+        你身法靈活，向你出手的人很難占上風。除非你陷入失能狀態，否則任何對你進行的攻擊檢定都無法具有優勢。
     - level: 19
       name: "傳奇恩惠 Epic Boon"
       nameEn: "Epic Boon"
@@ -567,6 +567,6 @@ srd:
 
         Once you use this feature, you can't use it again until you finish a Short or Long Rest.
       text: |
-        你有一種奇妙的本事，能在關鍵時刻轉敗為勝。你的 D20 檢定失敗時，可以將這次 d20 擲出的點數改為 20。
+        你有種奇妙的本事，往往能在緊要關頭把事情辦成。你的 D20 檢定失敗時，可以將這次 d20 擲出的點數改為 20。
 
         使用這項特性後，你必須完成短休或長休才能再次使用。

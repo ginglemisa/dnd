@@ -448,7 +448,7 @@ function getSkillBreakdowns(effects = getActiveMagicEffects(), sources, abilityS
   const bardLevel = getCharacterClassLevel("bard");
   const proficiencyBonus = getProficiencyBonus(effects);
   const proficiencyLabel = getProficiencyBonusLabel(effects);
-  // 選項的 grants.checkBonus（魔術使、巫祝）：這些技能檢定加上屬性調整值（至少 min）。
+  // 選項的 grants.checkBonus（魔術使、術者）：這些技能檢定加上屬性調整值（至少 min）。
   const skillCheckBonuses = [];
   getActiveClassGrants().forEach(({ feature, option, grants }) => {
     if (!grants.checkBonus) return;

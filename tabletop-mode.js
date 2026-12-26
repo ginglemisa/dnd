@@ -814,7 +814,7 @@
       },
       customResources:
         combatState.customResources.map(resource => ({ ...resource })),
-      // 魔力泉湧生成的臨時法術位：沒有時省略，舊資料與一般存檔的格式不變。
+      // 魔力泉源生成的臨時法術位：沒有時省略，舊資料與一般存檔的格式不變。
       ...(Object.keys(combatState.createdSpellSlots).length ? { createdSpellSlots: Object.fromEntries(
         Object.entries(combatState.createdSpellSlots).map(([level, entry]) => [level, { ...entry }])) } : {}),
       // 沒有掉落的東西時省略，舊資料與一般存檔的格式不變。

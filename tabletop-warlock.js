@@ -1,4 +1,4 @@
-// 契術師的跑團結算：契約武器命中時的魔能斬擊與啜飲生機、祕法回流、黑暗之賜，以及指定戲法的祈喚提示。
+// 契術師的跑團結算：契約武器命中時的魔能斬擊與啜飲生機、巧取魔源、黑暗之賜，以及指定戲法的祈喚提示。
 // 命中、每回合一次與目標體型由玩家確認，網站負責骰式、契約法術位、生命骰與臨時 HP。
 (function attachTabletopWarlock(globalScope) {
   "use strict";
@@ -149,7 +149,7 @@
     };
   }
 
-  // 祕法回流：能恢復幾格由內容檔的數值公式決定，已用掉的比較少時只補已用掉的。
+  // 巧取魔源：能恢復幾格由內容檔的數值公式決定，已用掉的比較少時只補已用掉的。
   function getSlotRecovery(limit) {
     const slots = getPactSlots();
     const count = slots ? Math.min(limit, slots.spent.length) : 0;

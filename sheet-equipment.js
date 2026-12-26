@@ -32,7 +32,7 @@ function getMonkMartialArtsDie() {
   const level = getCharacterClassLevel("monk") || 1;
   return getMonkMartialArtsDieByLevel(level);
 }
-// 6 級真力駐拳可改為力場傷害，由武器傷害類型選擇（getHandDamageTypeChoiceKind）套用。
+// 6 級氣貫拳腳可改為力場傷害，由武器傷害類型選擇（getHandDamageTypeChoiceKind）套用。
 function getMonkMartialArtsWeapon() {
   return {
     名稱: "武藝",

@@ -82,7 +82,7 @@ function isValidDroppedHands(value) {
     && (value.main2Shield === undefined || typeof value.main2Shield === "boolean");
 }
 
-// 跑團狀態的魔力泉湧臨時法術位（tabletop-resource-pools.js 的 createdSpellSlots，規劃 21.22）：{ 環: { count, used } }，
+// 跑團狀態的魔力泉源臨時法術位（tabletop-resource-pools.js 的 createdSpellSlots，規劃 21.22）：{ 環: { count, used } }，
 // 只收 1～5 環、整數、count 1～20、used 0～count，沒有其他欄位；不合格整份拒絕。
 function isValidCreatedSpellSlots(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
@@ -187,7 +187,7 @@ function validateCharacterState(data, { library } = {}) {
         if (depth === 0 && key === "userClassEntities" && !window.TabletopMode?.logic?.isValidUserClassEntities(child)) {
           throw new TypeError("自創職業衍生物紀錄格式不正確");
         }
-        if (depth === 0 && key === "createdSpellSlots" && !isValidCreatedSpellSlots(child)) throw new TypeError("魔力泉湧的臨時法術位格式不正確");
+        if (depth === 0 && key === "createdSpellSlots" && !isValidCreatedSpellSlots(child)) throw new TypeError("魔力泉源的臨時法術位格式不正確");
         if (depth === 0 && (key === SPELL_SLOTS_USED_STATE_KEY || key === RACE_RESOURCES_USED_STATE_KEY) && !isUsedCountMap(child)) throw new TypeError("已用次數格式不正確");
         if (depth === 0 && key === PACT_SLOTS_USED_STATE_KEY && !isValidPactSlotsUsed(child)) throw new TypeError("契約法術位用量格式不正確");
         if (depth === 0 && key === SPELL_SLOT_BANKS_STATE_KEY && child !== true) throw new TypeError("法術位用途標記格式不正確");

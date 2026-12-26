@@ -75,6 +75,7 @@
   function uniqueSpells(entries) {
     const seen = new Set();
     return normalizeEntries(entries).filter(entry => {
+      if (entry.spellSource) hooks.refreshSavedSpellSourceLabel?.(entry);
       if (seen.has(entry.spellId)) return false;
       seen.add(entry.spellId); return true;
     });

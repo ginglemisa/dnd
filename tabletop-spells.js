@@ -584,7 +584,8 @@
         timingLabels.forEach(label => timing.appendChild(createElement("span", "", label)));
         cards.push({
           card,
-          names: [entry.spell.nameZh, entry.spell.nameEn].join(" ").toLowerCase(),
+          names: [entry.spell.nameZh, ...(entry.spell.aliasesZh || [])]
+            .map(name => `${name} ${entry.spell.nameEn || ""}`).join("\n").toLowerCase(),
           timings: timingLabels.length ? timingLabels.map(getTimingKey) : ["other"]
         });
         const sourceLabel = hints[0]?.label || entry.source;
@@ -788,7 +789,7 @@
     return hours[tier] ? "最長 " + hours[tier] + " 小時" : "";
   }
 
-  // 手穩就準不限定目標，和精準追獵同時生效也只取高一次。
+  // 穩定瞄準不限定目標，和精準追獵同時生效也只取高一次。
   // 兩行對應「擲 1 顆」「擲 2 顆取高」兩顆按鈕，所有詢問顆數的視窗共用。
   const ROLL_COUNT_HINT = "沒有劣勢：擲 2 顆取高。\n同時有劣勢：互相抵銷，擲 1 顆。";
   const FOLLOW_UP_HINT = "符合就擲 2 顆取高，否則擲 1 顆。\n同時有劣勢也擲 1 顆。";
@@ -799,7 +800,7 @@
     if (!aim?.ready) return getMarkAdvantage();
     return async trigger => {
       const choice = await globalScope.AppDialog.showContent({
-        title: "手穩就準", trigger, cancelLabel: "取消",
+        title: "穩定瞄準", trigger, cancelLabel: "取消",
         message: `這次攻擊檢定有優勢。\n${ROLL_COUNT_HINT}\n攻擊後速度仍為 0，直到本回合結束。`,
         actions: [{ value: "single", label: "擲 1 顆" }, { value: "advantage", label: "擲 2 顆取高", intent: "primary" }]
       });
@@ -813,7 +814,7 @@
     const field = globalScope.TabletopResolution.createFollowUpField();
     const marked = Boolean(getMarkAdvantage());
     const enabled = Boolean(globalScope.DiceRoller?.isEnabled?.());
-    const always = [aim && ["手穩就準", "這次攻擊檢定有優勢。攻擊後速度仍為 0，直到本回合結束。"],
+    const always = [aim && ["穩定瞄準", "這次攻擊檢定有優勢。攻擊後速度仍為 0，直到本回合結束。"],
       innate && ["天生術法", "術士法術的攻擊檢定有優勢。"]].filter(Boolean);
     const sources = [...always, marked && ["精準追獵", "對獵人印記標記的生物進行攻擊檢定時有優勢。"]].filter(Boolean);
     const isCurrent = () => field.isCurrent() && (!aim || aim.current()) && marked === Boolean(getMarkAdvantage())
@@ -2450,7 +2451,7 @@
   function buildResolutionSteps(entry, castResult, numbers = getResolutionCastNumbers(entry, castResult),
     outcomes = getResolvedSpellOutcomes(entry, castResult, numbers)) {
     const marked = hasTargetMark(globalScope.TabletopMode?.getConcentrationSpellId?.());
-    // 手穩就準、逢凶化吉、無雙絕技、鑽研攻擊與上一擊留下的優勢，都要先確認命中，再處理傷害。
+    // 穩定瞄準、逢凶化吉、無雙絕技、鑽研攻擊與上一擊留下的優勢，都要先確認命中，再處理傷害。
     const stagedAttack = outcomes.some(outcome => outcome.attack === "spell")
       && (globalScope.TabletopResolution?.hasFollowUps?.() || globalScope.getFighterAttackFeatures?.()?.studied
         || globalScope.TabletopMode?.getSteadyAim?.()?.ready || globalScope.TabletopMode?.getStrokeOfLuck?.() || globalScope.TabletopBard?.getPeerlessAttack());

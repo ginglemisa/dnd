@@ -92,6 +92,7 @@ function classRules(classDef, appendixHtml = []) {
       id: subclass.id,
       name: subclass.name,
       shortName: subclass.shortName,
+      ...(subclass.spellSourceKey ? { spellSourceKey: subclass.spellSourceKey } : {}),
       ...(subclass.pack === "private" ? { source: "private" } : {}),
       ...(subclass.srd ? { hasSrd: true } : {}),
       // 子職讓不會施法的職業施法（"third"，形狀同職業的 spellcasting）；SRD 子職都沒有。

@@ -1365,7 +1365,7 @@
     if (option.key === "dynamic-bonus-feat-beast-friend" && typeof globalScope.createBeastCompanionTabletopCard === "function") {
       description.appendChild(globalScope.createBeastCompanionTabletopCard());
     }
-    // 刃之魔契、武藝（真力駐拳）：傷害類型下拉與角色卡的選擇是同一個欄位。
+    // 刃之魔契、武藝（氣貫拳腳）：傷害類型下拉與角色卡的選擇是同一個欄位。
     const damageTypeChoice = globalScope.getFeatureWeaponDamageTypeChoice?.(option.featureId);
     if (damageTypeChoice) {
       description.appendChild(globalScope.createWeaponDamageTypePicker(damageTypeChoice, "weapon-damage-type-picker tabletop-weapon-damage-type"));
@@ -1428,7 +1428,7 @@
       }
       if (option.healingDie) status.textContent = `剩餘 ${resource.remaining}/${resource.maximum} 顆 d${option.healingDie}`;
       if (option.layOnHands) status.textContent = `聖療剩餘 ${resource.remaining}/${resource.maximum} 點`;
-      if (option.freeFlurryOfBlows) status.textContent = `強化閃轉騰挪或疾步如風 · 剩餘 ${resource.remaining}/${resource.maximum}`;
+      if (option.freeFlurryOfBlows) status.textContent = `強化以退為進或御風而行 · 剩餘 ${resource.remaining}/${resource.maximum}`;
       const isInspiration = isGivingInspiration(option);
       const intervention = option.featureId === "cleric-divine-intervention";
       const useLabel = option.healingDie ? "選骰治療" : rage ? "恢復狂暴次數" : option.pactSlotLimit ? "恢復契約法術位" : intervention ? "選擇牧師法術"
@@ -1540,7 +1540,7 @@
     return secondary;
   }
 
-  // ── 魔力泉湧（術士）的轉換視窗（規劃 21.22）：說明下方「術法點 剩餘 4/7［轉換］」，視窗分兩區——
+  // ── 魔力泉源（術士）的轉換視窗（規劃 21.22）：說明下方「術法點 剩餘 4/7［轉換］」，視窗分兩區——
   // 法術位 → 術法點（無需動作）、術法點 → 法術位（附贈動作）；按下去就扣、就加，訊息只留在視窗最下面一行。
   // 規則與狀態都在 TabletopMode（getFontOfMagicContext、convertSpellSlotToPoints、createSpellSlotFromPoints）。
   const FONT_OF_MAGIC_RING_NAMES = Object.freeze(["", "一環", "二環", "三環", "四環", "五環", "六環", "七環", "八環", "九環"]);
@@ -1631,7 +1631,7 @@
     const render = focusKey => {
       const context = mode.getFontOfMagicContext();
       if (!context.available) {
-        content.replaceChildren(createElement("p", "", "目前沒有魔力泉湧。"), status);
+        content.replaceChildren(createElement("p", "", "目前沒有魔力泉源。"), status);
         return;
       }
       const points = createElement("p", "tabletop-font-of-magic__points");
@@ -2209,7 +2209,7 @@
 
   function isResourceActionBlockedByIncapacitation(option) {
     if (option.classEffect && option.checkBonusOnly) return !globalScope.TabletopMode.canUseCheckBonus();
-    // 擲先攻時的吐故納新不需要附贈動作。
+    // 擲先攻時的調息歸元不需要附贈動作。
     return (option.requiresCapacity || option.classEffect || option.healingDie || option.restoreWith || isMonkBonusResourceAction(option))
       && globalScope.TabletopMode.isCharacterIncapacitated();
   }
@@ -2493,7 +2493,7 @@
     }) : option.wish ? true : await globalScope.AppDialog.requestDecision({
       title: recovery ? "使用持久狂暴？" : inspirationDie ? "給予激勵" : option.turnUndead ? title : `使用${title}`,
       message: recovery ? `狂暴次數會從 ${recovery.remaining} 次恢復到 ${recovery.maximum} 次。長休後才能再用持久狂暴。`
-        : option.freeFlurryOfBlows ? `${spend}，強化閃轉騰挪或疾步如風。疾風連擊無須消耗專注點。`
+        : option.freeFlurryOfBlows ? `${spend}，強化以退為進或御風而行。疾風連擊無須消耗專注點。`
         : option.featureId === "fighter-action-surge" ? `${spend}。在你的回合多執行 1 個動作，不能是魔法動作。${resource.maximum > 1 ? "每回合最多 1 次。" : ""}`
         : conditions ? `${spend}，解除${conditions.join("、")}。`
         : option.turnUndead ? `${spend}。\n${globalScope.TabletopCleric.turnUndeadSave(option.turnUndead)}失敗會恐慌並失能 1 分鐘。`
@@ -2562,7 +2562,7 @@
     const attacks = globalScope.TabletopMode.getAttackCounts().regular;
     globalScope.AppDialog?.notify(
       recovery ? `狂暴已恢復至 ${pool.maximum}/${pool.maximum} 次。長休後可再用持久狂暴。`
-        : pool ? `吐故納新已使用，專注點已恢復至 ${pool.maximum} 點。請擲武藝骰，加上武僧等級後手動恢復 HP。`
+        : pool ? `調息歸元已使用，專注點已恢復至 ${pool.maximum} 點。請擲武藝骰，加上武僧等級後手動恢復 HP。`
         : inspirationDie ? `對方獲得 1 顆 d${inspirationDie} 激勵骰。你的激勵剩 ${remainingResource.remaining}／${remainingResource.maximum} 次。`
         : option.featureId === "fighter-action-surge" ? `動作如潮剩餘 ${remainingResource.remaining}/${remainingResource.maximum}。現在可多執行 1 個動作，例如攻擊動作${attacks > 1 ? `（可攻擊 ${attacks} 次）` : ""}，但不能是魔法動作。`
         : `已使用${title}；${remainingResource.label}剩餘 ${remainingResource.remaining}/${remainingResource.maximum}。`,
@@ -2577,10 +2577,10 @@
       const expression = `${die}${wisdom >= 0 ? "+" : ""}${wisdom}`;
       if (globalScope.DiceRoller?.isEnabled?.()) {
         globalScope.DiceRoller.rollExpressionsInModal([
-          { expression, label: "混元體恢復生命值", min: 1, detail: "結果已計入「最少恢復 1 點生命值」。" }
-        ], { title: "混元體", trigger: document.getElementById(`tabletop-action-tab-${openedMode}`) });
+          { expression, label: "運功療傷恢復生命值", min: 1, detail: "結果已計入「最少恢復 1 點生命值」。" }
+        ], { title: "運功療傷", trigger: document.getElementById(`tabletop-action-tab-${openedMode}`) });
       } else {
-        globalScope.AppDialog?.notify(`混元體：請手動擲 ${expression}，最少恢復 1 點生命值。`, { tone: "warning" });
+        globalScope.AppDialog?.notify(`運功療傷：請手動擲 ${expression}，最少恢復 1 點生命值。`, { tone: "warning" });
       }
     }
     renderActionPanel(currentMode);

@@ -976,7 +976,7 @@ const createTabletopDisplay = (globalScope, session, {
     };
     const aiming = globalScope.TabletopMode.isStateActive("rogue-steady-aim");
     const speed = aiming ? "0 呎" : speedOf(sources);
-    const speedLabels = aiming ? ["手穩就準"] : labelsFor("speed-display");
+    const speedLabels = aiming ? ["穩定瞄準"] : labelsFor("speed-display");
     const walkingChanged = aiming || (speedLabels.length && speed !== speedOf(permanent));
     const walk = parseRollModifier(speed.replace(/\s*呎$/u, ""));
     const movementChanged = !beast && speedLabels.length && getMagicMovementText(walk, sources) !== getMagicMovementText(walk, permanent);

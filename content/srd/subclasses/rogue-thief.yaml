@@ -67,9 +67,9 @@ srd:
   title: "盜賊子職：妙手 Thief"
   titleEn: "Rogue Subclass: Thief"
   intro: |
-    _化身經典冒險者，尋找寶藏_
+    _化身經典冒險者，踏上尋寶之旅_
 
-    你集竊賊、尋寶者與探險家於一身，正是冒險者的最佳寫照。除了提升身手與潛行本領，你還會獲得一些能力，幫助你深入遺跡，並讓你在遺跡裡找到的魔法物品發揮最大的效益。
+    你集飛賊、尋寶人與探險家的本領於一身，正是冒險者的典範。你的身手更加靈活，潛行技巧也越發純熟。你還會學到深入遺跡探險的本事，並能讓從中找到的魔法物品發揮最大效用。
   introEn: |
     _Hunt for Treasure as a Classic Adventurer_
 
@@ -100,7 +100,7 @@ srd:
 
         _Jumper._ You can determine your jump distance using your Dexterity rather than your Strength.
       text: |
-        你受過訓練，能進入特別難以抵達的地方，這讓你獲得下列好處。
+        你受過訓練，擅長進入常人難以抵達的地方，因此獲得下列好處。
 
         _攀援有術 Climber。_ 你獲得攀爬速度，數值等於你的速度。
 
@@ -128,7 +128,7 @@ srd:
 
         _Scrolls._ You can use any _Spell Scroll_, using Intelligence as your spellcasting ability for the spell. If the spell is a cantrip or a level 1 spell, you can cast it reliably. If the scroll contains a higher-level spell, you must first succeed on an Intelligence (Arcana) check (DC 10 plus the spell's level). On a successful check, you cast the spell from the scroll. On a failed check, the scroll disintegrates.
       text: |
-        你學會把魔法物品的用處發揮到極致，這讓你獲得下列好處。
+        你已學會如何讓魔法物品發揮最大效用，因此獲得下列好處。
 
         _同調 Attunement。_ 你可以同時與最多四件魔法物品同調。
 
@@ -141,4 +141,4 @@ srd:
       textEn: |
         You are adept at laying ambushes and quickly escaping danger. You can take two turns during the first round of any combat. You take your first turn at your normal Initiative and your second turn at your Initiative minus 10.
       text: |
-        你擅長設下埋伏，也擅長迅速脫離險境。在任何戰鬥的第一輪，你可以進行兩個回合。第一個回合在你原本的先攻順位進行，第二個回合在你的先攻減 10 的順位進行。
+        你善於設伏，也擅長迅速脫險。在任何戰鬥的第一輪，你可以進行兩個回合。第一個回合在你原本的先攻順位進行，第二個回合在你的先攻減 10 的順位進行。

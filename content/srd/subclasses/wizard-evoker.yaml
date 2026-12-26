@@ -68,9 +68,9 @@ srd:
   title: "法師子職：塑能師 Evoker"
   titleEn: "Wizard Subclass: Evoker"
   intro: |
-    _創造爆裂的元素效果_
+    _引爆元素之力_
 
-    你鑽研的魔法能創造強大的元素效果，像是刺骨的嚴寒、灼人的烈焰、滾滾雷鳴、劈啪作響的閃電，以及蝕人的強酸。有些塑能師受雇於軍隊，充當火砲，從遠處轟擊大軍。有些用自己的力量保護他人，也有些只為自己謀利。
+    你專心鑽研如何用魔法激發強大的元素之力。刺骨的嚴寒、灼人的烈焰、滾滾雷鳴、劈啪作響的閃電與蝕膚的強酸，都在你的研究之列。有些塑能師受雇於軍隊，以法術代替砲火，從遠處轟擊敵軍。有些人用這份力量保護他人，也有人藉此謀取私利。
   introEn: |
     _Create Explosive Elemental Effects_
 
@@ -93,14 +93,14 @@ srd:
       textEn: |
         Your damaging cantrips affect even creatures that avoid the brunt of the effect. When you cast a cantrip at a creature and you miss with the attack roll or the target succeeds on a saving throw against the cantrip, the target takes half the cantrip's damage (if any) but suffers no additional effect from the cantrip.
       text: |
-        你那些會造成傷害的戲法，就連避開了效果主要衝擊的生物也會受到影響。你對一個生物施放戲法時，如果你的攻擊檢定未命中，或目標成功通過對抗這個戲法的豁免，目標會受到這個戲法一半的傷害（如果有），但不受這個戲法的其他效果影響。
+        你施放傷害型戲法時，即使生物避開了最猛烈的衝擊，仍會受到影響。你對一個生物施放戲法時，如果你的攻擊檢定未命中，或目標成功通過對抗這個戲法的豁免，目標會受到這個戲法一半的傷害（如果有），但不受這個戲法的其他效果影響。
     - level: 6
       name: "法術塑形 Sculpt Spells"
       nameEn: "Sculpt Spells"
       textEn: |
         You can create pockets of relative safety within the effects of your evocations. When you cast an Evocation spell that affects other creatures that you can see, you can choose a number of them equal to 1 plus the spell's level. The chosen creatures automatically succeed on their saving throws against the spell, and they take no damage if they would normally take half damage on a successful save.
       text: |
-        你可以在自己塑能法術的效果中，創造出一些相對安全的空隙。你施放塑能法術時，如果它會影響你看得見的其他生物，可以從這些生物中選擇若干個，數量最多等於 1 加上這個法術的環階。被選中的生物對抗這個法術的豁免自動成功，而且如果它們原本在豁免成功時會受到一半傷害，就不受傷害。
+        你能在塑能法術的作用範圍內，留出幾處相對安全的空間。你施放塑能法術時，如果它會影響你看得見的其他生物，可以從這些生物中選擇若干個，數量最多等於 1 加上這個法術的環階。被選中的生物對抗這個法術的豁免自動成功，而且如果它們原本在豁免成功時會受到一半傷害，就不受傷害。
     - level: 10
       name: "強效塑能 Empowered Evocation"
       nameEn: "Empowered Evocation"
@@ -118,7 +118,7 @@ srd:
 
         Each time you use this feature again before finishing a Long Rest, the Necrotic damage per spell level increases by 1d12.
       text: |
-        你可以提高自己法術的威力。你用 1 到 5 環的法術位施放會造成傷害的法師法術時，可以在施放這個法術的那個回合，用它造成最大傷害。
+        你能增強法術的威力。你用 1 到 5 環的法術位施放會造成傷害的法師法術時，可以在施放這個法術的那個回合，用它造成最大傷害。
 
         你第一次這麼做時，不會受到不良影響。如果你在完成長休前再次使用這項特性，那麼施放這個法術後，所用法術位每有一環，你就立刻受到 2d12 黯蝕傷害。這個傷害無視抗性與免疫。
 

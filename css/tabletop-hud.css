@@ -2789,7 +2789,7 @@ button.tabletop-hint-row__toggle:focus-visible {
   }
 }
 
-/* 魔力泉湧的轉換視窗（tabletop-actions.js 的 openFontOfMagic）：上方剩餘點數與三行說明，下方兩區，一環一列。 */
+/* 魔力泉源的轉換視窗（tabletop-actions.js 的 openFontOfMagic）：上方剩餘點數與三行說明，下方兩區，一環一列。 */
 .tabletop-font-of-magic {
   display: grid;
   gap: 14px;
@@ -2919,7 +2919,7 @@ button.tabletop-hint-row__toggle:focus-visible {
   border-left-color: var(--danger);
 }
 
-/* 魔力泉湧的轉換確認視窗：前兩行是變化；會浪費點數時空一行接整段警示色。 */
+/* 魔力泉源的轉換確認視窗：前兩行是變化；會浪費點數時空一行接整段警示色。 */
 .tabletop-font-of-magic-confirm p {
   margin: 0;
 }

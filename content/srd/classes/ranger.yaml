@@ -585,7 +585,7 @@ srd:
 
         _Spellcasting Focus._ You can use a Druidic Focus as a Spellcasting Focus for your Ranger spells.
       text: |
-        你學會引導大自然的魔力來施展法術。施法規則見「法術」。下文詳述如何將這些規則用於遊俠法術。遊俠法術列表見本職業說明後段。
+        你已學會引導大自然的魔法精華來施放法術。施法規則見「法術」。下文詳述如何將這些規則用於遊俠法術。遊俠法術列表見本職業說明後段。
 
         _法術位 Spell Slots。_ 「遊俠特性」表列出你有多少法術位可以施放 1 環以上的法術。完成長休時，你恢復所有已消耗的法術位。
 
@@ -632,7 +632,7 @@ srd:
 
         _Languages._ You know two languages of your choice from the language tables in "Character Creation."
       text: |
-        你的遊歷讓你獲得下列好處。
+        旅途中的歷練讓你獲得下列好處。
 
         _專精 Expertise。_ 你從自己已熟練、但還沒有專精的技能中選擇一項，獲得這項技能的專精。
 
@@ -693,7 +693,7 @@ srd:
 
         _Decrease Exhaustion._ Whenever you finish a Short Rest, your Exhaustion level, if any, decreases by 1.
       text: |
-        現在，原初力量會在旅途中幫你補充精力，讓你獲得下列好處。
+        如今，原初之力在旅途中為你增添活力，讓你獲得下列好處。
 
         _臨時生命值 Temporary Hit Points。_ 你可以用魔法動作給自己臨時生命值，數量等於 1d8 加上你的感知調整值（至少為 1）。你可以使用這個動作的次數等於你的感知調整值（至少 1 次）；完成長休時，你恢復所有已消耗的使用次數。
 
@@ -725,7 +725,7 @@ srd:
       textEn: |
         Your connection to the forces of nature grants you Blindsight with a range of 30 feet.
       text: |
-        你與自然的力量之間的連結，賦予你範圍 30 呎的盲視。
+        你與自然之力相連，因此獲得範圍為 30 呎的盲視。
     - level: 19
       name: "傳奇恩惠 Epic Boon"
       nameEn: "Epic Boon"

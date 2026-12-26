@@ -283,6 +283,7 @@ document.addEventListener("DOMContentLoaded", () => withCharacterUpdateBatch(() 
     isPersistenceBlocked: () => autosaveRestoreBlocked,
     deferMigrationNotice: () => jsonImportInProgress,
     parseLegacyEntries: parseLegacySpellEntries,
+    refreshSavedSpellSourceLabel,
     getSourceEntries: getCurrentSpellSourceEntries,
     onChange: () => withCharacterUpdateBatch(() => {
       syncCurrentSpellSources();

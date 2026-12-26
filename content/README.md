@@ -71,7 +71,8 @@
 - 狀態與危害的 key、動作的分頁與 key。
 - 生物與條目 ID。
 - `attackNote` 與 `attackNoteByLevel` 的原文。
-- `spellSourceKey`、`sourceKey`，以及用來組成法術來源的子職名與選項名。
+- `spellSourceKey`、`sourceKey`，以及用來組成法術來源的子職名與選項名。子職改名時可在子職根層用 `spellSourceKey` 保留原名，個別特性的來源鍵仍優先。
+- 內建魔能祈喚改名時，在附錄小節以 `formerName` 保留原名，供法術來源、免費次數與房規先決條件使用。
 
 暫時找不到或不符資格的引用要保留，不清空。
 

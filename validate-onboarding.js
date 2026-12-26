@@ -2622,7 +2622,7 @@ async function verifyQuickBuildGuidanceCopy(browser, url) {
     await wizard.locator("#quick-build-level-one-class-option").selectOption("magician");
     await wizard.locator("#quick-build-language-0").selectOption("draconic");
     await wizard.locator("#quick-build-language-1").selectOption("elvish");
-    assert.equal(await wizard.locator('label[for="quick-build-cantrip-2"]').textContent(), "戲法 3（巫祝額外）");
+    assert.equal(await wizard.locator('label[for="quick-build-cantrip-2"]').textContent(), "戲法 3（術者額外）");
     assert.match(await wizard.locator('[data-flow-section="level-one-spells"]').innerText(), /動物交談/u, "always-prepared spells are listed");
 
     // 戰士：戰鬥風格有說明與查看，查看視窗在創角視窗之上；敏捷型不會被建議力量型裝備。

@@ -174,7 +174,7 @@ function renderOptions(feature, context, where) {
   const cards = feature.optionStyle === "cards";
   const items = feature.options.map(option => {
     const at = `${where} 選項 ${option.name}`;
-    // 卡片選項的第二段起（空一行分隔）接在標題列之後，寫法同 text（例如巫祝的檢定加值段落）。
+    // 卡片選項的第二段起（空一行分隔）接在標題列之後，寫法同 text（例如術者的檢定加值段落）。
     const [lead, ...more] = option.text ? option.text.replace(/\n+$/, "").split(/\n[ \t]*\n/) : [];
     if (more.length && (!cards || option.actions)) throw new ContentError(`${at}：只有卡片選項（且沒有 actions）的說明可分成多段`);
     const details = more.length ? renderMarkdown(more.join("\n\n"), context, at) : "";

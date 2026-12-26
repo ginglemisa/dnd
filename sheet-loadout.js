@@ -384,7 +384,7 @@ function updateEquipmentLoadoutSummary() {
   };
   const shieldDetails = () => ["AC+2 (裝備/卸除需 1 個動作)", ...(magic.ac.shield && isShieldProficient() ? [`魔法 AC${formatSigned(magic.ac.shield)}`] : [])];
 
-  // 可改傷害類型時（契約武器、真力駐拳、角色卡勾選的橡棍術）傷害是按鈕，點了開啟選擇視窗。
+  // 可改傷害類型時（契約武器、氣貫拳腳、角色卡勾選的橡棍術）傷害是按鈕，點了開啟選擇視窗。
   // 魔法武器的額外傷害骰接在後面，例如「1d8 揮砍＋1d6 冷凍」。
   const extraDamageText = (hand, typeLabel) => getMagicExtraDamage(magicHandOf(hand), typeLabel).map(extra => `＋${extra.dice} ${extra.typeLabel}`).join("");
   const weaponDamageDetail = (weapon, hand) => {
@@ -399,7 +399,7 @@ function updateEquipmentLoadoutSummary() {
     const shillelaghDie = kind === "shillelagh" ? getPreparedShillelaghEffect(weapon.名稱, 0)?.damageDie : null;
     const handDie = unarmed ? (unarmed.baseDamage === "1" ? (unarmed.damageModifier === null ? "1" : `1＋${unarmed.damageAbilityLabel || unarmed.abilityLabel}`) : unarmed.baseDamage)
       : getHandWeaponDice(weapon, hand, shillelaghDie).baseDamage;
-    // 兩種以上的徒手攻擊：傷害後面寫來源，按了開「徒手攻擊」視窗（選來源，武僧再選真力駐拳的類型）。
+    // 兩種以上的徒手攻擊：傷害後面寫來源，按了開「徒手攻擊」視窗（選來源，武僧再選氣貫拳腳的類型）。
     if (unarmed?.unarmedSource) {
       const typeLabel = kind ? getWeaponDamageTypeLabel(kind, ownType) : ownType;
       const text = `${handDie} ${typeLabel}${extraDamageText(hand, typeLabel)}（${unarmed.unarmedSource.label}）`;

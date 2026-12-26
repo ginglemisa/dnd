@@ -389,12 +389,12 @@ function setSheetShillelaghHand(hand) {
   field.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
-// 武器傷害類型選擇：契約武器（黯蝕、心靈、光耀）、武僧真力駐拳的徒手打擊與橡棍術（力場）、臨時武器（由 DM 決定，預設鈍擊，可改穿刺、揮砍）。
+// 武器傷害類型選擇：契約武器（黯蝕、心靈、光耀）、武僧氣貫拳腳的徒手打擊與橡棍術（力場）、臨時武器（由 DM 決定，預設鈍擊，可改穿刺、揮砍）。
 // 選擇只存在 fieldId 的隱藏欄位：空值是沒選過、套用 defaultType，normal 是武器原本的類型。
-// 裝備摘要視窗、刃之魔契卡片、真力駐拳段落、跑團動作與持續效果的下拉都是 createWeaponDamageTypeSelect 產生的鏡像，不存檔。
+// 裝備摘要視窗、刃之魔契卡片、氣貫拳腳段落、跑團動作與持續效果的下拉都是 createWeaponDamageTypeSelect 產生的鏡像，不存檔。
 const WEAPON_DAMAGE_TYPE_CHOICES = Object.freeze({
   pact: Object.freeze({ fieldId: "pactWeaponDamageType", label: "契約武器", defaultType: "necrotic", types: Object.freeze(["necrotic", "psychic", "radiant"]) }),
-  monk: Object.freeze({ fieldId: "monkUnarmedDamageType", label: "真力駐拳", defaultType: "force", types: Object.freeze(["force"]) }),
+  monk: Object.freeze({ fieldId: "monkUnarmedDamageType", label: "氣貫拳腳", defaultType: "force", types: Object.freeze(["force"]) }),
   // 本檔在法術目錄之前載入，等到讀取選項才取用持續效果。
   get shillelagh() {
     const { name, weaponDamage } = SpellCatalog.getPersistentEffect("shillelagh");

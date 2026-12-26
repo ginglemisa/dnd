@@ -92,9 +92,9 @@ srd:
   title: "遊俠子職：獵人 Hunter"
   titleEn: "Ranger Subclass: Hunter"
   intro: |
-    _保護自然與世人免遭毀滅_
+    _守護自然與世人，免遭毀滅_
 
-    無論身在荒野或其他地方，你都會悄然追蹤獵物。你運用獵人的本領，抵禦企圖摧毀自然、危害各地居民的勢力。
+    無論身在荒野或別處，你都能悄然尾隨獵物。你憑著獵人的本領，抵禦帶來毀滅的勢力，守護大自然與各地的人們。
   introEn: |
     _Protect Nature and People from Destruction_
 
@@ -106,7 +106,7 @@ srd:
       textEn: |
         You can call on the forces of nature to reveal certain strengths and weaknesses of your prey. While a creature is marked by your _Hunter's Mark_, you know whether that creature has any Immunities, Resistances, or Vulnerabilities, and if the creature has any, you know what they are.
       text: |
-        你可以借助自然之力，揭露獵物的部分強項與弱點。生物被你的_獵人印記_標記期間，你知道它是否具有免疫、抗性或易傷。若有，你也知道具體有哪些。
+        你能借助自然之力，看出獵物的某些長處與弱點。生物被你的_獵人印記_標記期間，你知道它是否具有免疫、抗性或易傷。若有，你也知道具體有哪些。
     - level: 3
       name: "狩獵目標 Hunter's Prey"
       nameEn: "Hunter's Prey"
@@ -119,7 +119,7 @@ srd:
       text: |
         你獲得下列自選的一項特性。每次完成短休或長休，你都可以改選另一項。
 
-        _斬殺者 Colossus Slayer。_ 憑著過人的毅力，你連最頑強的敵人也能拖垮。當你用武器命中一個生物時，若目標的生命值未滿，這把武器便對它額外造成 1d8 傷害。每回合只能造成一次這項額外傷害。
+        _斬殺者 Colossus Slayer。_ 只要鍥而不捨，你就能一步步拖垮最頑強的敵人。當你用武器命中一個生物時，若目標的生命值未滿，這把武器便對它額外造成 1d8 傷害。每回合只能造成一次這項額外傷害。
 
         _破陣者 Horde Breaker。_ 你在自己的回合用武器攻擊時，可以用同一把武器再攻擊另一個生物，每回合限一次。該生物必須在原目標 5 呎內，也在該武器的攻擊範圍內，且你本回合尚未攻擊過它。
     - level: 7
