@@ -3173,7 +3173,8 @@
             const blessing = globalScope.TabletopWarlock?.getBlessingAction();
             if (blessing) entry.action = blessing;
           }
-          if (panel === "overview" && feature.id === "fighter-survivor" && heroicRallyAmount() > 0) {
+          // 屹立不倒分兩筆提示，按鈕只放在英勇重振那一筆。
+          if (panel === "overview" && hint.textId === "fighter-survivor:hint:1" && heroicRallyAmount() > 0) {
             entry.action = { primary: { label: "英勇重振", run: confirmHeroicRally }, status: `目前 ${readCurrentHp()}／${readMaximumHp()} HP，已受創` };
           }
           const previous = byId.get(hint.after);
@@ -3425,6 +3426,12 @@
     const conditions = getEffectiveConditionKeys();
     if (["grappled", "restrained", "paralyzed", "petrified", "unconscious"].some(key => conditions.has(key))) return 0;
     return Math.max(0, base + (beast ? 0 : extra) - getExhaustionEffects(combatState.exhaustionLevel).speedPenaltyFeet);
+  }
+
+  // 使用能力後可移動一半速度時的提醒。沒填速度就照原文寫，不能移動時為空字串。
+  function getHalfSpeedText() {
+    const speed = getWalkSpeed();
+    return speed === null ? "最多一半速度" : speed >= 2 ? `最多 ${Math.floor(speed / 2)} 呎` : "";
   }
 
   // 魔法物品的提示（內容檔 hints；getActiveMagicEffects() 只列目前生效的）：標題是物品名稱，依頁籤分流，分組為 hint.group。
@@ -3840,7 +3847,8 @@
       && globalScope.TabletopActions.getActionResourceState(option)?.remaining === pool.remaining;
     return {
       id, name: pool.label, bonus: level, available: true, isCurrent, resourceKey: id,
-      summary: `消耗 1 次${pool.label}，剩餘 ${pool.remaining}/${pool.maximum}。必須採用新結果。`
+      summary: `消耗 1 次${pool.label}，剩餘 ${pool.remaining}/${pool.maximum}。必須採用新結果。`,
+      status: `消耗 1 次 · 剩餘 ${pool.remaining}/${pool.maximum}`
     };
   }
 
@@ -3904,7 +3912,7 @@
         { label: "失敗，不重擲", value: "failure" },
         { label: "確認失敗，重擲", value: "reroll", intent: passed ? "secondary" : "primary" }
       ] : undefined,
-      message: [original, benefit.summary, benefit.bonus && "本次額外 +" + benefit.bonus + "。"].filter(Boolean).join(" "),
+      message: [original, [benefit.summary, benefit.bonus && "本次額外 +" + benefit.bonus + "。"].filter(Boolean).join("")].filter(Boolean).join(" "),
       confirmDisabled: !entries.has(select.value),
       renderContent(body, controls) {
         body.append(field);
@@ -5729,7 +5737,7 @@
     getDruidTemporaryHpGain,
     canCastInDruidForm,
     getTabletopSaveValue,
-    getCheckDieMinimum, getCheckTotalMinimum, getWalkSpeed, getSteadyAim, hasCurrentClassFeature, getRogueSkillCheck, getRogueDefenseAction,
+    getCheckDieMinimum, getCheckTotalMinimum, getWalkSpeed, getHalfSpeedText, getSteadyAim, hasCurrentClassFeature, getRogueSkillCheck, getRogueDefenseAction,
     getStrokeOfLuck, requestStrokeOfLuck,
     canApplyMageArmor,
     getMageArmorEffect,

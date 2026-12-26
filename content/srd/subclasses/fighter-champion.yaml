@@ -7,7 +7,7 @@ features:
   - id: fighter-improved-critical
     level: 3
     name: 強化重擊
-    hint: {panels: [weapons]}
+    hint: {panels: [weapons], maxLevel: 14}
     summary: 用武器或徒手打擊進行攻擊檢定，d20 擲出 {championCriticalRangeText|19 或 20} 即可造成重擊。
     text: |
       用武器或徒手打擊進行攻擊檢定時，d20 擲出 **{championCriticalRangeText|19 或 20}** 即可造成重擊。
@@ -39,13 +39,21 @@ features:
   - id: fighter-superior-critical
     level: 15
     name: 卓越重擊
+    hint: {panels: [weapons]}
+    summary: 用武器或徒手打擊進行攻擊檢定，d20 擲出 18 至 20 即可造成重擊。
     text: |
       你用武器或徒手打擊進行攻擊檢定時，d20 擲出 **18 至 20** 即可造成重擊。
   - id: fighter-survivor
     level: 18
     name: 屹立不倒
     advantage: [死亡豁免]
-    hint: {panels: [overview], group: defense}
+    hints:
+      - panels: [overview]
+        group: defense
+        text: 死亡豁免有優勢。d20 擲出 18 至 20 時，視同擲出 20，恢復 1 點生命值。
+      - panels: [overview]
+        group: defense
+        text: 你的回合開始時，若生命值至少 1 點且不超過上限的一半，恢復 {heroicRallyHealing|5 + 體質調整值} 點生命值。
     text: |
       - **抗拒死亡：**你的死亡豁免具有優勢。d20 擲出 **18 至 20** 時，視同擲出 20，恢復 1 點生命值。
       - **英勇重振：**你的每個回合開始時，若目前生命值至少為 1 點且不超過生命值上限的一半（受創），恢復 **{heroicRallyHealing|5 + 體質調整值}** 點生命值。

@@ -281,8 +281,8 @@
 
   function getRageStartNote() {
     if (!has("barbarian-instinctive-pounce")) return "";
-    const speed = mode().getWalkSpeed();
-    return speed === null ? "本能飛撲：現在可移動最多一半速度。" : speed >= 2 ? `本能飛撲：現在可移動最多 ${Math.floor(speed / 2)} 呎。` : "";
+    const distance = mode().getHalfSpeedText();
+    return distance ? `本能飛撲：現在可移動${distance}。` : "";
   }
 
   globalScope.TabletopBarbarian = Object.freeze({ getAttackAction, getPrimalCheck, getInitiativeOffer, getRageStartNote });

@@ -436,6 +436,8 @@
       // 能力給的替換精通（內容檔 masteryOptions，例如戰術大師）：這把武器能用精通時才有，和武器本身重複的不列。
       masteries,
       masteryOptions: globalScope.getWeaponMasteryReplacements(masteries),
+      // 還沒選精通的舊角色仍可從標籤查規則，但不能當成已經能用。
+      masteryChosen: globalScope.isWeaponMasteryChosen(hand),
       ammo: getHandAmmo(hand),
       label: hand === "main" ? "主手" : (isAlternateMain ? "主手2" : "副手"),
       name: projected?.name || readField(`${prefix}-name`),
@@ -906,10 +908,8 @@
     if (!base) return;
     const modes = getAttackModes(base, { kind, hand: weapon.hand }, weapon.ammo);
     const split = modes.length > 1;
-    // 舊角色未選精通時，武器標籤仍可查規則。確認已選的武器才提供本擊替換。
     let replacement;
-    const masteryWeapon = equipped || (weapon.masteryOptions?.length && globalScope.getWeaponByName(weapon.name));
-    if (weapon.masteryOptions?.length && globalScope.getSelectedWeaponMasteries().has(globalScope.getEquipmentRuleName(masteryWeapon))) {
+    if (weapon.masteryOptions?.length && weapon.masteryChosen) {
       const field = createElement("label", "tabletop-resolution-target", "戰術大師・本次結算");
       replacement = document.createElement("select");
       replacement.dataset.stateTransient = "true";
@@ -978,15 +978,16 @@
     if (weapon.attackDetails?.sacredWeapon) details.append(createElement("span", "tabletop-weapon-note-text",
       weapon.attackDetails.sacredWeapon + "・已計入命中，可在結算時改為光耀傷害"));
     if (weapon.mastery && weapon.masteryRule) {
+      const masteryLabel = weapon.masteryChosen ? "精通：" : "未選精通：";
       (weapon.masteries || [weapon.masteryRule]).forEach(name => {
-        const masteryButton = createElement("button", "tabletop-source-tag tabletop-weapon-mastery", `精通：${name}`);
+        const masteryButton = createElement("button", "tabletop-source-tag tabletop-weapon-mastery", masteryLabel + name);
         masteryButton.type = "button";
         masteryButton.dataset.weaponRuleKind = "mastery";
         masteryButton.dataset.weaponRule = name;
-        masteryButton.setAttribute("aria-label", `精通：${name}，點擊查看說明`);
+        masteryButton.setAttribute("aria-label", `${masteryLabel}${name}，點擊查看說明`);
         details.append(masteryButton);
       });
-      if (weapon.masteryOptions?.length) {
+      if (weapon.masteryOptions?.length && weapon.masteryChosen) {
         const options = createElement("span", "tabletop-weapon-mastery-options");
         options.appendChild(createElement("span", "tabletop-weapon-mastery-options-label", "可換成"));
         weapon.masteryOptions.forEach(name => {
@@ -1108,13 +1109,10 @@
     }
     if (hasSelectedFeat("巨武器戰鬥") && hands.some(hand => {
       const weapon = getEquippedWeapon(hand);
-      if (!weapon) return false;
-      if (globalScope.getFeatRules("巨武器戰鬥")?.source !== "private") {
-        return weaponHasProperty(weapon, "雙手") || weaponHasProperty(weapon, "兩用");
-      }
-      return !globalScope.isRangedWeapon(weapon) && (weaponHasProperty(weapon, "雙手") || globalScope.getHandVersatileDie(weapon, hand));
+      return weapon && !globalScope.isRangedWeapon(weapon)
+        && (weaponHasProperty(weapon, "雙手") || globalScope.getHandVersatileDie(weapon, hand));
     })) {
-      addFeatHint("巨武器戰鬥", "寸長寸強", "將「雙手」或「兩用」武器的傷害骰 1 或 2 視為 3。");
+      addFeatHint("巨武器戰鬥", "寸長寸強", "雙手持用具有「雙手」或「兩用」屬性的近戰武器攻擊時，傷害骰擲出的 1 或 2 都可視為 3。");
     }
     return entries;
   }
@@ -1392,7 +1390,8 @@
         : option.layOnHands ? "使用聖療" : option.preserveLife ? "分配治療" : option.divineSpark ? "使用神聖火花"
         : option.featureId === "cleric-turn-undead" ? "驅散不死生物"
         : option.featureId === "monk-focus" ? `消耗 ${formatResourceCost(resource)}`
-        : option.presentation?.useLabel || (isInspiration ? "給予激勵" : option.featureId === "fighter-second-wind" ? "使用回氣" : "使用能力");
+        : option.presentation?.useLabel || (isInspiration ? "給予激勵" : option.featureId === "fighter-second-wind" ? "使用回氣"
+          : option.featureId === "fighter-action-surge" ? "使用動作如潮" : "使用能力");
       const useButton = createElement("button", "", useLabel);
       const unavailable = resource.unavailable || option.resolutionUnavailable
         || (option.endConditions && !globalScope.TabletopMode.getRemovableConditions(option.endConditions).length && "目前沒有可解除的狀態");
@@ -1940,6 +1939,12 @@
     if (trigger.isConnected && option) return requestActionResolutionUse(option, trigger, read);
   }
 
+  function getTacticalShiftNote() {
+    const mode = globalScope.TabletopMode;
+    const distance = mode.hasCurrentClassFeature("fighter-tactical-shift") && mode.getHalfSpeedText();
+    return distance ? `戰術轉移：現在可移動${distance}，不引發藉機攻擊。` : "";
+  }
+
   async function requestActionResolutionUse(option, trigger, readCurrentOption = null, free = false) {
     let steps = getActionResolution(option);
     const resolution = globalScope.TabletopResolution;
@@ -1978,6 +1983,7 @@
     };
     const health = option.classEffect && mode.getLifeStatus();
     const selfHealing = steps[0].effect?.kind === "healing" && steps[0].effect.target === "self";
+    const secondWind = option.featureId === "fighter-second-wind";
     const title = option.label.replace(/^等級\s*\d+\s*[：:]\s*/u, "");
     const cost = pool => `${formatResourceCost(pool)}（${pool.remaining} → ${pool.remaining - pool.cost}）`;
     const spend = free ? `${option.freeRoll.label}每回合一次，擲 ${option.freeRoll.dice}，不消耗${resource.label}`
@@ -1991,7 +1997,9 @@
         const dialog = {
           title: option.featureId === "cleric-turn-undead" ? "驅散不死生物" : `使用${title}`,
           message: [spend, option.damageTypes && `擲 ${steps[0].effect.formula} 決定傷害`].filter(Boolean).join("，") + "。"
-            + (option.turnUndead ? "\n" + globalScope.TabletopCleric.turnUndeadSave(option.turnUndead) + "失敗會恐慌並失能 1 分鐘。" : ""),
+            + (option.turnUndead ? "\n" + globalScope.TabletopCleric.turnUndeadSave(option.turnUndead) + "失敗會恐慌並失能 1 分鐘。" : "")
+            + (secondWind && health.maximumHp > 0 && health.currentHp >= health.maximumHp
+              ? `\nHP 已滿（${health.currentHp}/${health.maximumHp}），這次不會恢復生命值。` : ""),
           cancelLabel: "取消",
           confirmLabel: option.spendOnSuccess ? `擲 ${steps[0].effect.formula}` : resource ? "使用能力" : "結算",
           dismissOnBackdrop: false,
@@ -2025,6 +2033,7 @@
       }
       const result = await resolution.run(steps, {
         title, trigger, sourceLabel: title, healingTarget, hideAttackMode: option.hideAttackMode, append: option.append,
+        ...(secondWind ? { notes: [getTacticalShiftNote()] } : {}),
         summary: option.turnUndead ? spend + "。豁免失敗的不死生物另外恐慌並失能 1 分鐘，焚燒傷害不會讓驅散提前結束。" : option.mastery ? `戰術大師改用${option.mastery}。${globalScope.WEAPON_RULE_DESCRIPTIONS.mastery[option.mastery]}` : spend,
         directEffect: option.classEffect && steps[0].check?.kind !== "attack",
         rollDamage: option.classEffect && Boolean(option.damageTypes || steps[0].check?.kind === "target-save" || selfHealing),
@@ -2508,6 +2517,7 @@
       recovery ? `狂暴已恢復至 ${pool.maximum}/${pool.maximum} 次。長休後可再用持久狂暴。`
         : pool ? `吐故納新已使用，專注點已恢復至 ${pool.maximum} 點。請擲武藝骰，加上武僧等級後手動恢復 HP。`
         : inspirationDie ? `對方獲得 1 顆 d${inspirationDie} 激勵骰。你的激勵剩 ${remainingResource.remaining}／${remainingResource.maximum} 次。`
+        : option.featureId === "fighter-action-surge" ? `動作如潮剩餘 ${remainingResource.remaining}/${remainingResource.maximum}。現在可多執行 1 個動作，例如攻擊動作，但不能是魔法動作。`
         : `已使用${title}；${remainingResource.label}剩餘 ${remainingResource.remaining}/${remainingResource.maximum}。`,
       { tone: "success", variant }
     );

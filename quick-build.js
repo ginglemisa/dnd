@@ -309,7 +309,7 @@
       ? `額外學會 1 個牧師戲法；奧祕和宗教檢定額外 +${Math.max(1, ctx.mod("wis"))}（等於感知調整值，至少 +1）。`
       : "獲得軍用武器熟練與重甲訓練。" }],
     druid: [{ id: "druid-druidic", text: () => "會說德魯伊的祕密語言「德魯伊語」，也能留下只有懂這種語言的人才會自動發現的暗號。" }],
-    fighter: [{ id: "fighter-second-wind", text: ctx => `關鍵時刻恢復 1d10 + ${QUICK_BUILD_LEVEL} 生命值。\n可用 ${ctx.value("secondWindUses")} 次，短休恢復 1 次，長休後全部恢復。` }],
+    fighter: [{ id: "fighter-second-wind", text: ctx => `用附贈動作恢復 1d10 + ${QUICK_BUILD_LEVEL} 生命值。\n可用 ${ctx.value("secondWindUses")} 次，短休恢復 1 次，長休後全部恢復。` }],
     monk: [
       { id: "monk-martial-arts", text: ctx => `未穿護甲、未持盾，且只用徒手或武僧武器時，可用附贈動作進行 1 次徒手打擊。\n徒手與武僧武器的傷害可改用 1d${ctx.value("martialArtsDie")}，攻擊與傷害可用敏捷取代力量。` },
       { id: "monk-unarmored-defense", text: () => "未穿護甲、未持盾時，AC = 10 + 敏捷調整值 + 感知調整值。" }

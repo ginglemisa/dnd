@@ -93,7 +93,8 @@ function createTabletopHintHeading(title, items, list, stateKey, initiallyExpand
     label.append(name, count);
     heading.appendChild(label);
   } else {
-    const labels = items.map(entry => entry.label);
+    // 同一能力可能分成幾筆提示，摘要只列一次名稱。
+    const labels = [...new Set(items.map(entry => entry.label))];
     const toggle = document.createElement("button");
     toggle.type = "button";
     toggle.className = "spell-overview-toggle tabletop-hint-group__toggle";

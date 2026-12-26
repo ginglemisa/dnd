@@ -1427,9 +1427,16 @@ async function verifyFighterResources(browser, url) {
     await manualTotal.fill("15");
     await decide("確定");
     await dialog.getByText("你的 HP：10 → 25（已更新）", { exact: true }).waitFor();
+    assert.match(await dialog.innerText(), /戰術轉移：現在可移動最多 15 呎，不引發藉機攻擊。/u, "用附贈動作回氣後提醒移動距離");
     await decide("完成");
     const afterWind = { ...afterMind, wind: 2, hp: 25 };
     assert.deepEqual(await state(), afterWind, "手擲總值已含戰士等級，不重複加值");
+    await page.evaluate(() => { document.getElementById("hp").value = "80"; document.getElementById("hp").dispatchEvent(new Event("input", { bubbles: true })); });
+    await use.click();
+    assert.match(await dialog.innerText(), /HP 已滿（80\/80），這次不會恢復生命值。/u);
+    await decide("取消");
+    await page.evaluate(() => { document.getElementById("hp").value = "25"; document.getElementById("hp").dispatchEvent(new Event("input", { bubbles: true })); });
+    assert.deepEqual(await state(), afterWind);
     await page.evaluate(() => TabletopMode.setPanel("skills"));
     await mind.click();
     await decide("擲 1d10");
@@ -1458,7 +1465,10 @@ async function verifyFighterResources(browser, url) {
     await page.setViewportSize({ width: 1280, height: 900 });
     await prepare({ exhaustionLevel: 1 });
     const failedSave = dialog.getByLabel("失敗的豁免", { exact: true });
+    const rerollCard = page.locator("#tabletop-panel-skills .tabletop-defense-summary__item").filter({ has: reroll });
+    assert.equal((await rerollCard.innerText()).match(/必須採用新結果/gu).length, 1, "不屈的提示只說明一次");
     await reroll.click();
+    assert.match(await dialog.innerText(), /必須採用新結果。本次額外 \+9。/u);
     assert.ok(await dialog.getByRole("button", { name: "確認失敗，重擲" }).isDisabled());
     await failedSave.selectOption("con");
     assert.match(await failedSave.locator("option:checked").innerText(), /1d20\+5-2\+9/u);
@@ -1478,6 +1488,7 @@ async function verifyFighterResources(browser, url) {
     await decide("使用能力");
     await use.and(page.locator(":disabled")).waitFor();
     assert.equal((await state()).surge, 1);
+    await page.getByText("動作如潮剩餘 0/1。現在可多執行 1 個動作，例如攻擊動作，但不能是魔法動作。", { exact: true }).waitFor();
 
     // 原骰已達 DC 時，保留的劣勢骰仍可能使豁免失敗。最後一次重擲也須防止傷害寫到別人身上。
     const save = dc => page.evaluate(dc => TabletopResolution.run([{
@@ -3634,6 +3645,22 @@ async function verifyFighterAttackResolution(page) {
   await decide("完成");
 
   await page.setViewportSize({ width: 320, height: 740 });
+  const tag = card.locator(".tabletop-weapon-mastery");
+  const hints = () => page.locator("#tabletop-weapon-rule-summary").textContent();
+  await setup(15, { "fighter-weapon-mastery-pick-1": "" });
+  await tag.filter({ hasText: "未選精通：劃傷" }).waitFor();
+  assert.equal(await tag.count(), 1, "還沒選精通時不列可換成的精通");
+  assert.equal(await mastery.count(), 0);
+  assert.equal(await summary.textContent(), "未選精通：劃傷");
+  assert.match(await hints(), /卓越重擊/u);
+  assert.doesNotMatch(await hints(), /強化重擊/u, "15 級只列新的重擊範圍");
+  const greatWeapon = async (mainHand, offHand = "") => {
+    await setup(3, { mainHand, offHand, "feat-choice-fighting-style-fighter": "巨武器戰鬥",
+      __inventory: { version: 1, items: [mainHand, offHand].filter(Boolean).map(name => ({ uid: name, itemId: name, quantity: 1 })) } });
+    return /雙手持用具有「雙手」或「兩用」屬性的近戰武器/u.test(await hints());
+  };
+  assert.deepEqual([await greatWeapon("巨劍"), await greatWeapon("長劍"), await greatWeapon("長劍", "盾牌"), await greatWeapon("長弓")],
+    [true, true, false, false], "巨武器戰鬥只提醒雙手持用的近戰武器");
   await setup(15, { "fighter-weapon-mastery-pick-1": "長劍" });
   await mastery.waitFor({ state: "detached" });
   assert.equal(await mastery.count(), 0, "未精通這把武器不提供戰術大師");

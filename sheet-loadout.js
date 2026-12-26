@@ -19,6 +19,12 @@ function getAttackWeaponName(hand) {
   return isWeaponAttackAutomationEnabled() ? "" : document.getElementById(`atk-${hand}-name`)?.value.trim() || "";
 }
 
+// 職業頁或效果來源真的選了這把武器的精通。
+function isWeaponMasteryChosen(hand) {
+  const weapon = getWeaponOrShieldByName(getAttackWeaponName(hand));
+  return Boolean(weapon) && (window.getSelectedWeaponMasteries?.() || new Set()).has(getEquipmentRuleName(weapon));
+}
+
 function getWeaponMasteryReplacements(masteries) {
   if (!masteries.length) return [];
   return [...new Set(getCharacterClassEntries(null, { blank: 0 }).flatMap(entry =>
@@ -96,9 +102,9 @@ function updateWeaponMasteryBadges() {
     badge.dataset.weaponRule = masteries[0] || "";
     badge.dataset.masteries = JSON.stringify(masteries);
     badge.setAttribute("aria-label", mastery ? `${weaponName}的${mastery}精通，點擊查看說明` : "");
-    // 摘要保留武器規則入口。職業或專長改選時，同步標明這一手尚未選取的精通。
+    // 摘要保留武器規則入口。職業或專長改選時，同步標明這一手尚未選取的精通。一個都沒選時也算未選。
     document.querySelectorAll(`#equipment-loadout-summary-content [data-mastery-hand="${hand}"]`).forEach(button => {
-      button.textContent = (mastery ? "精通：" : "未選精通：") + button.dataset.weaponRule;
+      button.textContent = (mastery && isWeaponMasteryChosen(hand) ? "精通：" : "未選精通：") + button.dataset.weaponRule;
     });
     const card = badge.closest(".weapon-attack-card");
     if (card) {
