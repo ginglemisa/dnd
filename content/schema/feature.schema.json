@@ -903,6 +903,7 @@
           "type": "object", "additionalProperties": false, "required": ["duration", "endsOn", "summary"],
           "properties": {
             "startHint": { "type": "string", "minLength": 1 },
+            "endConfirm": { "$ref": "#/definitions/toggleState/properties/endConfirm" },
             "duration": { "type": "string", "minLength": 1 },
             "endsOn": { "$ref": "#/definitions/stateEndTriggers" },
             "summary": { "type": "string", "minLength": 1 }

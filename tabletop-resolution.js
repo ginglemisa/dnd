@@ -314,6 +314,8 @@
           .map(item => item.source.label + "：" + item.choice.detail) : [];
       if (!globalScope.DiceRoller?.isEnabled?.() && globalScope.TabletopSpells?.getMarkAdvantage?.()) {
         reminders.push("精準追獵：攻擊標記目標時有優勢，若另有劣勢則抵銷");
+      } else if (!globalScope.DiceRoller?.isEnabled?.() && globalScope.TabletopSpells?.getGlowAdvantage?.()) {
+        reminders.push("閃耀斬：攻擊被照亮的目標時有優勢，若另有劣勢則抵銷");
       }
       return { kind: check.kind, bonus, attackLabel: distance + type + "攻擊", damageLabel: source + kindLabels.damage, label: source + "命中檢定",
         // 標題已有武器名稱，或已寫明是疾風連擊的哪一擊時不再寫一次。
@@ -1031,7 +1033,8 @@
     const optional = [...(globalScope.TabletopSpells?.getMarkBenefits?.() || []), weapon && getColossusSlayer(),
       ...(weapon && (step.effect || linkedDamage) && globalScope.TabletopWarlock?.getPactWeaponBenefits(spellWeapon || attack) || []),
       weapon && (step.effect || linkedDamage) && getSneakAttack(spellWeapon || attack, spellWeapon ? () => spellWeapon : readAttack),
-      strikes && (step.effect || linkedDamage) && globalScope.TabletopMonk?.getStrikeBenefit(spellWeapon || attack, { unarmed: !weapon, flurry })].filter(Boolean);
+      strikes && (step.effect || linkedDamage) && globalScope.TabletopMonk?.getStrikeBenefit(spellWeapon || attack, { unarmed: !weapon, flurry }),
+      strikes && (step.effect || linkedDamage) && globalScope.TabletopPaladin?.getSmiteBenefit(spellWeapon || attack, { unarmed: !weapon, offTurn, flurry })].filter(Boolean);
     // 神聖打擊與原初打擊限自己的回合，用反應攻擊時不列。真擊術也是用武器進行的攻擊檢定。
     const turnStrikes = weapon && !offTurn && (step.effect || linkedDamage)
       ? [globalScope.ActionPanel?.getDivineStrike?.(), globalScope.TabletopDruid?.getPrimalStrike()].filter(Boolean) : [];
@@ -1636,6 +1639,8 @@
         const rolled = isNumericRow(row) ? await (row.savage ? readBetterTotal(row, row.savage, options) : readTotal(row, options)) : null;
         if (sameActor && !sameActor()) return { ok: false, reason: "canceled", results };
         if (isNumericRow(row) && !rolled) {
+          // 資源已經扣掉才取消輸入點數，仍要列出來請玩家自己擲。
+          if (row.benefit?.spend) lines.push(`${row.label}：請自行擲 ${row.expression}。`, ...(row.notes || []));
           void finish();
           return { ok: true, results };
         }

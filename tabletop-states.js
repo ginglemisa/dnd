@@ -363,8 +363,10 @@
     return card;
   }
 
+  const getOwnAction = id => globalScope.TabletopMonk?.getStateAction(id) || globalScope.TabletopPaladin?.getStateAction(id);
+
   function ownActionButton(id) {
-    const own = globalScope.TabletopMonk?.getStateAction(id);
+    const own = getOwnAction(id);
     return own && stateButton(own.label, own.run, own);
   }
 
@@ -376,8 +378,8 @@
   function renderOverviewCard(mount, compact, definition, active) {
     const { id } = definition;
     const mode = globalScope.TabletopMode;
-    if (definition.owner?.kind === "spell") {
-      if (active && id === "spell-polymorph") {
+    if (id === "spell-polymorph") {
+      if (active) {
         globalScope.TabletopPolymorph?.renderOverview((activeLabel, end) =>
           createOverviewCard(mount, compact, definition, active, { activeLabel, end, className: " polymorph-card" }));
       }
@@ -618,6 +620,8 @@
         status: !spell ? "找不到法術" : blocker.blocked ? blocker.reason : "附贈動作，無須法術位"
       });
     }
+    const own = active && getOwnAction(id);
+    if (own) secondary.push({ button: own, status: own.status });
     if (level && resource?.kind === "stored" && resource.remaining < resource.maximum) {
       secondary.push(slotRecoveryAction(level, resource, () => {
         const current = mode.getStateDefinitions().find(state => state.id === definition.id);
@@ -663,5 +667,5 @@
     }));
   }
 
-  globalScope.TabletopStates = Object.freeze({ render, requestEnd: (id, trigger) => requestEnd(globalScope.TabletopMode.getStateDefinitions().find(item => item.id === id), trigger), appendActionControl, appendBenefitControl, slotRecoveryAction });
+  globalScope.TabletopStates = Object.freeze({ render, requestStart, requestEnd: (id, trigger) => requestEnd(globalScope.TabletopMode.getStateDefinitions().find(item => item.id === id), trigger), appendActionControl, appendBenefitControl, slotRecoveryAction });
 })(typeof window !== "undefined" ? window : globalThis);

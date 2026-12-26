@@ -620,9 +620,11 @@
           ...((details.unarmedEffects || details.sacredWeapon) && extra.sameType && { sameType: true }) }))
       ];
     }
-    // 只對自動產生的攻擊加骰。投擲近戰武器仍是用近戰武器攻擊，擒抱與推撞則沒有攻擊檢定。
-    const onHit = !fields && (weaponKind === "unarmed" || globalScope.getWeaponDefinition?.(details?.weapon)?.kind === "melee")
-      ? globalScope.getMeleeHitDamage() : [];
+    // 只對自動產生的攻擊加骰。投擲近戰武器仍是用近戰武器攻擊，擒抱與推撞則沒有攻擊檢定。神恩只看是不是武器，遠程也算。
+    const onHit = fields ? [] : [
+      ...(weaponKind === "unarmed" || globalScope.getWeaponDefinition?.(details?.weapon)?.kind === "melee" ? globalScope.getMeleeHitDamage() : []),
+      ...(weaponKind !== "unarmed" && globalScope.TabletopPaladin?.getWeaponDamage() || [])
+    ];
     for (const { label, formula, damageType } of onHit) damage.push({ label, expression: formula, damageType });
     // 只有真的選了這把武器的精通才算。手填攻擊不知道用哪一項屬性，劃傷與失衡留給玩家計算。
     const masteries = kind === "weapon" && globalScope.isWeaponMasteryChosen?.(chosen) ? getHandMasteries(chosen) : [];
@@ -1385,7 +1387,7 @@
     if (option.while && option.featureId) globalScope.TabletopStates?.appendBenefitControl(description, option.while, option.featureId);
     if (option.featureId) appendFontOfMagicControl(description, option);
     const attackAction = globalScope.TabletopWarlock?.getOnHitAction(option) || globalScope.TabletopBarbarian?.getAttackAction(option)
-      || globalScope.TabletopBard?.getReactionAction(option) || globalScope.TabletopMonk?.getAction(option);
+      || globalScope.TabletopBard?.getReactionAction(option) || globalScope.TabletopMonk?.getAction(option) || globalScope.TabletopPaladin?.getAction(option);
     if (attackAction) {
       description.append(createTabletopActionArea(attackAction));
       return description;
@@ -1431,7 +1433,7 @@
         status.append(document.createElement("br"), ` 另耗 ${formatResourceCost(extra)} · 剩餘 ${extra.remaining}/${extra.maximum}`);
       }
       if (option.healingDie) status.textContent = `剩餘 ${resource.remaining}/${resource.maximum} 顆 d${option.healingDie}`;
-      if (option.layOnHands) status.textContent = `聖療剩餘 ${resource.remaining}/${resource.maximum} 點`;
+      if (option.layOnHands) status.textContent = `附贈動作 · 聖療剩餘 ${resource.remaining}/${resource.maximum} 點`;
       const isInspiration = isGivingInspiration(option);
       const intervention = option.featureId === "cleric-divine-intervention";
       const useLabel = option.healingDie ? "選骰治療" : rage ? "恢復狂暴次數" : option.pactSlotLimit ? "恢復契約法術位" : intervention ? "選擇牧師法術"
@@ -2379,7 +2381,7 @@
     showTarget();
     const result = await dialog.showContent({
       title: "聖療", trigger, content, initialFocus: "content", cancelLabel: "取消", confirmLabel: "使用聖療", dismissOnBackdrop: false,
-      message: `觸碰一個生物，可治療或移除狀態，也可同時進行。聖療剩餘 ${pool.remaining}／${pool.maximum} 點。`,
+      message: `用附贈動作觸碰一個生物，可治療或移除狀態，也可同時進行。聖療剩餘 ${pool.remaining}／${pool.maximum} 點。\n每回合只有 1 個附贈動作，施放過斬技就不能再用聖療。`,
       resolveConfirm() {
         update();
         const selection = read();

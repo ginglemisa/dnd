@@ -222,12 +222,12 @@
     return lines;
   }
 
-  // ── 虔誠護盾、祝福術、援助術、防死結界：自己是目標時直接生效，他人請對方在自己的角色卡記錄。
+  // ── 虔誠護盾、祝福術、英雄氣概、援助術、防死結界：自己是目標時直接生效，他人請對方在自己的角色卡記錄。
   const isOnSelf = target => target === "self" || target === "both";
 
   function getBlessingRule(spellId) {
     const rule = globalScope.SpellCatalog.getPersistentEffect?.(spellId);
-    return rule && (rule.acBonus || rule.attackSaveDie || rule.raisesMaximumHp || rule.zeroHpReplacement) ? rule : null;
+    return rule && (rule.acBonus || rule.attackSaveDie || rule.turnTemporaryHp || rule.raisesMaximumHp || rule.zeroHpReplacement) ? rule : null;
   }
 
   const getHpIncrease = (rule, level) => globalScope.SpellCatalog.resolveCastOutcomes(rule.spellId, { effectiveLevel: level })[0].fixed;
@@ -235,6 +235,7 @@
   function describeBlessing(rule, level) {
     return rule.acBonus ? `AC +${rule.acBonus}`
       : rule.attackSaveDie ? `攻擊檢定和豁免加 ${rule.attackSaveDie}`
+      : rule.turnTemporaryHp ? "免疫恐慌，每個自己的回合開始時獲得臨時 HP"
         : rule.raisesMaximumHp ? `目前 HP 和最大 HP 各 +${getHpIncrease(rule, level)}`
           : `HP 第一次降到 0 時改為 ${rule.zeroHpReplacement}，然後結束`;
   }
@@ -243,12 +244,14 @@
     const rule = getBlessingRule(spellId);
     if (!rule) return null;
     const root = element("div", "tabletop-cast-form");
+    const { baseLevel, upcastTargets } = globalScope.SpellCatalog.getCastMetadata(spellId);
+    const countTargets = level => (rule.targets || 1) + (upcastTargets ? level - baseLevel : 0);
+    const several = Boolean(rule.targets || upcastTargets);
     const target = createTargetPicker("這次對誰施放？",
-      [["self", "自己"], ["other", "他人"], ...(rule.targets ? [["both", "自己和他人"]] : [])]);
+      [["self", "自己"], ["other", "他人"], ...(several ? [["both", "自己和他人"]] : [])]);
     const hint = element("p", "tabletop-cast-form__hint");
     hint.setAttribute("aria-live", "polite");
     root.append(target.element, hint);
-    const { baseLevel, upcastTargets } = globalScope.SpellCatalog.getCastMetadata(spellId);
     // 同名法術不相加，施放前先讓玩家知道這次有沒有用。
     const describeActive = level => {
       const { aidBonus = 0, deathWardActive } = mode().collectState();
@@ -258,10 +261,12 @@
       return `你已有${rule.name} +${aidBonus}，效果不疊加。` + (missing > 0 ? `這次只補上 ${missing} 點。` : "這次你的 HP 不會增加。");
     };
     let castLevel = baseLevel;
+    const getCountError = () => target.value === "both" && countTargets(castLevel) < 2
+      ? `${castLevel} 環只能選 1 個目標。要包含自己和他人，請用更高環的法術位。` : "";
     const update = (level = castLevel) => {
       castLevel = level;
-      const count = rule.targets + (upcastTargets ? level - baseLevel : 0);
-      hint.textContent = (rule.targets && target.value !== "self" ? `最多 ${count} 個目標${target.value === "other" ? "" : "，你也算 1 個"}。` : "")
+      const count = countTargets(level);
+      hint.textContent = getCountError() || (several && target.value !== "self" ? `最多 ${count} 個目標${target.value === "other" ? "" : "，你也算 1 個"}。` : "")
         + (isOnSelf(target.value) ? describeActive(level) : "");
       hint.hidden = !hint.textContent;
     };
@@ -279,6 +284,7 @@
       }, focus: () => target.focus(), update,
       getError() {
         if (!target.value) return "請先選這次施放的對象。";
+        if (getCountError()) return getCountError();
         const { currentHp, maximumHp } = mode().getLifeStatus();
         return rule.raisesMaximumHp && isOnSelf(target.value) && (currentHp === null || !(maximumHp > 0))
           ? "請先填寫目前與最大 HP，才能對自己施放。未消耗資源。" : "";
@@ -295,7 +301,7 @@
   }
 
   // 專注與施法資源已處理完。自己的部分直接套用，結果逐行列出。
-  function settleBlessing(spellId, { spellTarget, effectiveLevel, extended, grantedStateId }) {
+  function settleBlessing(spellId, { spellTarget, effectiveLevel, extended, grantedStateId }, modifier) {
     const rule = spellTarget && getBlessingRule(spellId);
     if (!rule) return [];
     const lines = [];
@@ -313,13 +319,17 @@
         lines.push(`自己：HP 第一次降到 0 時，會自動改為 ${rule.zeroHpReplacement}。`);
       } else if (!mode().isSpellOnSelf(spellId)) lines.push(`自己：${describeBlessing(rule)}。這次施放不需專注，請自行記錄。`);
       else if (rule.attackSaveDie) lines.push(`自己：攻擊檢定和豁免${mode().getBlessing().reminder}`);
+      else if (rule.turnTemporaryHp) lines.push("自己：免疫恐慌。" + (mode().getTurnTemporaryHp()
+        ? `每個自己的回合開始時，按專注卡的「獲得 ${mode().getTurnTemporaryHp().amount} 點臨時 HP」。` : "施法屬性調整值不是正數，沒有臨時 HP。"));
       else lines.push(`自己：AC +${rule.acBonus}，${isAcBonusCounted() ? "已自動計入。" : "目前的 AC 無法自動加上，請自行記錄。"}`);
     }
     if (spellTarget !== "self") {
       lines.push((spellTarget === "both" ? "其他目標：" : "對方：") + (rule.raisesMaximumHp
         ? `請把目前 HP 和最大 HP 各加 ${getHpIncrease(rule, effectiveLevel)}。`
         : rule.zeroHpReplacement ? `HP 第一次降到 0 時，請改為 ${rule.zeroHpReplacement}。`
-          : rule.acBonus ? `請把 AC 加 ${rule.acBonus}。` : `每次攻擊檢定和豁免，請多擲 ${rule.attackSaveDie} 加上去。`));
+          : rule.acBonus ? `請把 AC 加 ${rule.acBonus}。`
+            : rule.turnTemporaryHp ? `免疫恐慌，每個自己的回合開始時獲得 ${Math.max(0, modifier || 0)} 點臨時 HP。`
+              : `每次攻擊檢定和豁免，請多擲 ${rule.attackSaveDie} 加上去。`));
     }
     lines.push(concentrating ? `你停止專注時結束，最長 ${duration}。`
       : grantedStateId ? `效果到期時，請在狀態卡按「結束${rule.name}」。`

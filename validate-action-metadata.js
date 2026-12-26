@@ -3229,6 +3229,7 @@ async function verifyPaladinStates(browser, url) {
     await conditions();
     await abjure.locator(".tabletop-action-resource-use").click();
     await decide("使用能力");
+    await decide("完成");
     assert.deepEqual(await state(), [1, false, 0, false, false]);
     await setup(19);
     assert.equal(await page.evaluate(id => TabletopMode.getStateStartDetails(id).ok, nimbus), false);
@@ -11726,6 +11727,7 @@ function listChecks(section) {
   const { verifyClericActions } = require("./tools/regression-cleric");
   const { verifyDruidActions } = require("./tools/regression-druid");
   const { verifyMonkActions } = require("./tools/regression-monk");
+  const { verifyPaladinActions } = require("./tools/regression-paladin");
   const { verifySelfSpells } = require("./tools/regression-self-spells");
   const { verifySorcererActions } = require("./tools/regression-sorcerer");
   const { verifyWarlockActions } = require("./tools/regression-warlock");
@@ -11735,12 +11737,12 @@ function listChecks(section) {
   const content = [verifyFeatContent, verifyUserDiceTemplates, verifyUserGrantShapes];
   const cleric = [verifyClericChannelDivinity, verifyClericStrikesAndIntervention, verifyClericActions, verifySelfSpells];
   const classActions = [
-    verifyBardTabletop, verifyOperationArea, ...cleric, verifyLayOnHands, verifyPaladinAuras, verifyPaladinStates,
+    verifyBardTabletop, verifyOperationArea, ...cleric, verifyLayOnHands, verifyPaladinAuras, verifyPaladinStates, verifyPaladinActions,
     verifyFighterResources, verifyRangerActions, verifyRogueActions, verifyBarbarianActions, verifyBardActions, verifyDruidActions,
     verifyMonkActions, verifySorcererActions, verifyWarlockActions, verifyWizardActions, verifySrdSubclassTabletop, verifyFavoriteActions
   ];
   const sections = {
-    "--paladin-only": [verifyPaladinStates, verifyPaladinAuras, verifyLayOnHands, verifySacredWeapon],
+    "--paladin-only": [verifyPaladinStates, verifyPaladinAuras, verifyLayOnHands, verifySacredWeapon, verifyPaladinActions],
     "--lay-on-hands-only": [verifyLayOnHands, verifyPaladinAuras],
     "--fighter-only": [verifyFighterResources],
     "--ranger-only": [verifyRangerActions],

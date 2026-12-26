@@ -138,8 +138,8 @@ features:
     name: 聖騎士斬技
     hints:
       - {panels: [weapons], requiresCasting: grantedSpell, append: [paladin-smite-of-protection]}
-      - {panels: [spellCard], requiresCasting: grantedSpell, text: 施法時將「目標類型」選為「邪魔或不死生物」，會額外計入 1d8 光耀傷害。}
-    summary: 近戰武器或徒手打擊命中後，可立即用附贈動作施放「至聖斬」。
+      - {panels: [spellCard], requiresCasting: grantedSpell, text: 按攻擊結算，命中時就能選「至聖斬」，選過就不用再施放。目標是邪魔或不死生物時，會額外計入 1d8 光耀傷害。}
+    summary: 近戰武器或徒手打擊命中後，可立即用附贈動作施放「至聖斬」，在命中視窗就能選。
     spells:
       - id: divine-smite
         sourceKey: class-paladin-divine-smite
@@ -167,6 +167,7 @@ features:
         state:
           startHint: 用附贈動作消耗 1 次引導神力，感知 60 呎內的天界生物、邪魔、不死生物與受祝聖或褻瀆之處。
           endsOn: [incapacitated, shortRest]
+          endConfirm: 10 分鐘還沒到的話，花掉的 1 次引導神力不會退回。
           duration: 神聖感知持續 10 分鐘，失能時提前結束
           summary: 你知道 60 呎內天界生物、邪魔與不死生物的位置及類型，也能察覺範圍內受祝聖或褻瀆的地點與物體。
         actions:
@@ -224,7 +225,7 @@ features:
         key: dynamic-action-paladin-curated-aura-of-protection
         append: [paladin-aura-of-devotion, paladin-aura-of-courage]
     tabletop: |
-      被動效果。你與 {auraRange|10 呎}內盟友的豁免 {auraBonus|至少 +1}。你陷入[[失能]]狀態時，靈氣失效。
+      被動效果。你與 {auraRange|10 呎}內盟友的豁免 {auraBonus|至少 +1}。你的豁免已自動加上，盟友請自己加。你陷入[[失能]]狀態時，靈氣失效。
 
       多道守護靈氣重疊時，受益的生物自行選擇其中一道。
     text: |

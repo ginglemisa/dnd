@@ -3145,6 +3145,8 @@
           }
           const monkAction = panel === "overview" && globalScope.TabletopMonk?.getHintAction(feature.id);
           if (monkAction) entry.action = monkAction;
+          const paladinAction = panel === "weapons" && globalScope.TabletopPaladin?.getHintAction(feature.id, hint);
+          if (paladinAction) entry.action = paladinAction;
           if (feature.id === "rogue-stroke-of-luck" && !combatState.heroicSacrifice && !onboardingSkillPreview) {
             entry.action = {
               primary: { label: "使用逢凶化吉", run: requestStrokeOfLuck },
@@ -3175,6 +3177,8 @@
             entry.sourceKeys = getHintSpellSources(grant, classId, level);
             if (feature.state?.castSpell) entry.bonusSpell = feature.state.castSpell.id;
             if (hint.freeUse) entry.freeUse = hint.freeUse;
+            // 能力提醒自己給的法術，和接在別的法術之後的能力分開。
+            if (!hint.spellFeature) entry.ownSpell = true;
           }
           if (panel === "overview" && feature.id === "fighter-heroic-warrior") {
             entry.action = { primary: { label: "獲得英雄激勵", run: claimHeroicInspiration }, status: "戰鬥中，自己的回合開始時" };
@@ -5644,7 +5648,7 @@
     canApplyMageArmor, mageArmorRule, barkskinRule, longstriderRule, shillelaghRule, getMageArmorEffect,
     PERSISTENT_SPELL_EFFECTS, getActiveShillelaghHand, getShillelaghCastBlocker, getPersistentSpellEffects,
     setPersistentSpellEffect, setMageArmorActive, interruptIncapacitatedConcentration,
-    EFFECT_TARGET, AID_BONUS_LIMIT, isSpellOnSelf, getStopNote, getSelfSpellNote, getSelfSpellEffects, setDeathWardActive, getBlessing,
+    EFFECT_TARGET, AID_BONUS_LIMIT, isSpellOnSelf, getStopNote, getSelfSpellNote, getTurnTemporaryHp, getSelfSpellEffects, setDeathWardActive, getBlessing,
     updateActiveConditions, addActiveCondition, removeActiveCondition, enterDeathSaveCondition
   } = createTabletopEffects(globalScope, session, {
     toBoundedInteger, stableKeyHash, dispatchCanonicalCastUpdate, normalizeDroppedHands, readAbilityScore,
@@ -5748,7 +5752,7 @@
     restoreHitPoints: withHpTween(restoreHitPoints),
     grantTemporaryHitPoints: withHpTween(grantTemporaryHitPoints),
     applyAid: withHpTween(applyAid),
-    getConcentrationSaves, settleConcentrationSave, describeConcentrationSave, setDeathWardActive, getStopNote, getSelfSpellEffects, getSelfSpellNote, isSpellOnSelf, getBlessing,
+    getConcentrationSaves, settleConcentrationSave, describeConcentrationSave, setDeathWardActive, getStopNote, getSelfSpellEffects, getSelfSpellNote, getTurnTemporaryHp, isSpellOnSelf, getBlessing,
     // 免專注施放時，把「自己是目標」記在這次啟動的狀態上。
     markStateOnSelf: id => updateActiveStateRecord(id, { choices: { ...getActiveStateRecord(id)?.choices, [EFFECT_TARGET]: "self" } }),
     getSpellCastOptions,

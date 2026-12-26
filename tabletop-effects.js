@@ -266,6 +266,7 @@ const createTabletopEffects = (globalScope, session, {
       }
     }
     if (globalScope.TabletopPolymorph?.definition) definitions.push(globalScope.TabletopPolymorph.definition);
+    if (globalScope.TabletopPaladin) definitions.push(...globalScope.TabletopPaladin.spellStates);
     for (const definition of definitions) activeStateLabels.set(definition.id, definition.label);
     return definitions;
   }
@@ -953,14 +954,21 @@ const createTabletopEffects = (globalScope, session, {
   // 隊友身上的虔誠護盾、祝福術由隊友自行記錄，停止專注時提醒通知。
   function getStopNote(spellId) {
     const rule = getSelfSpellRule(spellId);
-    return rule?.acBonus || rule?.attackSaveDie ? "隊友也有效果的話，請通知他們。" : "";
+    return rule?.acBonus || rule?.attackSaveDie || rule?.turnTemporaryHp ? "隊友也有效果的話，請通知他們。" : "";
   }
 
-  // 專注卡與狀態卡列出的說明，只有虔誠護盾與祝福術需要。
+  // 對自己施放的英雄氣概，每個自己的回合開始時可得的臨時 HP。用施法當時的調整值，回合由玩家判斷。
+  function getTurnTemporaryHp(cast = session.combatState.concentrationCast) {
+    const amount = cast?.onSelf && getSelfSpellRule(cast.spellId)?.turnTemporaryHp ? cast.numbers.modifier : 0;
+    return amount > 0 ? { amount } : null;
+  }
+
+  // 專注卡與狀態卡列出的說明，只有虔誠護盾、祝福術與英雄氣概需要。
   function getSelfSpellNote(spellId) {
     const rule = getSelfSpellRule(spellId);
     if (rule?.acBonus) return `對自己生效：AC +${rule.acBonus}，已自動計入。最長 ${rule.duration}。`;
     if (rule?.attackSaveDie) return `對自己生效：攻擊檢定和豁免${blessingText(rule)}最長 ${rule.duration}。`;
+    if (rule?.turnTemporaryHp) return `對自己生效：免疫恐慌，每個自己的回合開始時獲得臨時 HP。最長 ${rule.duration}。`;
     return "";
   }
 
@@ -1109,7 +1117,7 @@ const createTabletopEffects = (globalScope, session, {
     canApplyMageArmor, mageArmorRule, barkskinRule, longstriderRule, shillelaghRule, getMageArmorEffect,
     PERSISTENT_SPELL_EFFECTS, getActiveShillelaghHand, getShillelaghCastBlocker, getPersistentSpellEffects,
     setPersistentSpellEffect, setMageArmorActive, interruptIncapacitatedConcentration,
-    EFFECT_TARGET, AID_BONUS_LIMIT, isSpellOnSelf, getStopNote, getSelfSpellNote, getSelfSpellEffects, setDeathWardActive, getBlessing,
+    EFFECT_TARGET, AID_BONUS_LIMIT, isSpellOnSelf, getStopNote, getSelfSpellNote, getTurnTemporaryHp, getSelfSpellEffects, setDeathWardActive, getBlessing,
     updateActiveConditions, addActiveCondition, removeActiveCondition, enterDeathSaveCondition
   };
 };

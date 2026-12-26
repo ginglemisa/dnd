@@ -15,7 +15,7 @@ save: con
 site:
   trigger: 在你以近戰武器或徒手打擊命中目標後立即施放
   outcomes:
-    - { kind: damage, formula: 1d6, upcastDice: 1d6, damageType: fire, autoOnCast: true, context: 觸發本法術的命中額外傷害 }
+    - { kind: damage, formula: 1d6, upcastDice: 1d6, damageType: fire, autoOnCast: true, onHit: {}, context: 觸發本法術的命中額外傷害 }
     - { kind: damage, formula: 1d6, upcastDice: 1d6, damageType: fire, autoOnCast: false, context: 目標後續回合開始時；不在初次施法重複擲骰 }
   body: |-
     - 命中時，目標從該次攻擊額外受到1d6火焰傷害
