@@ -17849,8 +17849,10 @@ async function verifyWorkspaceSaveLimits(browser, url) {
     for (const width of [320, 720]) {
       await page.setViewportSize({ width, height: 800 });
       for (const mode of ["sheet", "tabletop"]) {
-        const layout = await page.evaluate(mode => {
+        const layout = await page.evaluate(async mode => {
           TabletopMode.setMode(mode);
+          // 剛改視窗寬度和模式，等版面排好再量。
+          await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
           scrollTo({ top: 0, behavior: "instant" });
           const content = document.querySelector("#main-content").getBoundingClientRect().top;
           scrollTo({ top: 300, behavior: "instant" });
