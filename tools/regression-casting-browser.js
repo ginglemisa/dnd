@@ -785,8 +785,8 @@ async function verifyRelentlessHunterDamage(page) {
   await prepare(13, "hunters-mark");
   assert.doesNotMatch(await damage(22), /豁免/u);
   assert.deepEqual(await status(), [18, 0, "hunters-mark"]);
-  assert.equal(await page.locator("#tabletop-concentration-overview").getByRole("button", { name: "擲獵人印記專注體質豁免" }).isEnabled(), true,
-    "玩家仍可為受傷以外的原因主動擲豁免");
+  assert.equal(await concentration.getByRole("button", { name: "擲獵人印記專注體質豁免" }).count(), 0, "受傷不會中斷時，專注卡改成說明。其他原因的豁免從技能頁擲");
+  assert.match(await concentration.innerText(), /頑強追獵：受傷不用擲專注豁免，失能才會中斷/u);
   await prepare(13, "hunters-mark", true);
   assert.doesNotMatch(await damage(5), /豁免/u);
   assert.deepEqual(await status(), [40, 2, "hunters-mark"]);

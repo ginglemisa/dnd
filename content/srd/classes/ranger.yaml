@@ -97,6 +97,16 @@ features:
     spells:
       - id: hunters-mark
         freeUses: favoredEnemy
+    actions:
+      - mode: bonus
+        key: dynamic-bonus-ranger-curated-hunters-mark
+        label: 等級 1：獵人印記
+    tabletop: |
+      標記 90 呎內看得見的 1 個生物，並維持專注。
+
+      - **打中它：**每次攻擊檢定命中，額外造成 {huntersMarkDice|1d6} 力場傷害。
+      - **尋找它：**感知（察覺或求生）檢定有優勢。
+      - **換目標：**它的 HP 降到 0 後，可用附贈動作把印記轉移到另一個生物。
     text: |
       你**始終準備**「獵人印記」，不占遊俠的準備名額。
 
@@ -174,11 +184,11 @@ features:
     actions:
       - mode: movement
         key: dynamic-movement-ranger-bulhou
-    summary: 獲得攀爬速度與游泳速度，數值等於你的速度。**未穿重甲**時，你的速度增加 10 呎。
+    summary: 獲得攀爬速度與游泳速度，數值等於你的速度，攀爬和游泳不用多花移動力。**未穿重甲**時，你的速度增加 10 呎。
     text: |
       你獲得新的移動方式，並提升步行速度。
 
-      - **攀爬與游泳：**獲得攀爬速度與游泳速度，數值等於你的速度。
+      - **攀爬與游泳：**獲得攀爬速度與游泳速度，數值等於你的速度，攀爬和游泳不用多花移動力。
       - **速度加值：****未穿重甲**時，你的速度增加 10 呎。
   - id: ranger-ability-score-improvement-8
     level: 8

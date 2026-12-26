@@ -56,11 +56,13 @@ features:
       - id: ranger-defensive-tactics-escape-the-horde
         name: 衝出重圍
         hint: {panels: [overview], group: defense}
+        summary: 以你為目標的藉機攻擊有劣勢。有人這樣打你時，提醒 DM。
         text: |
           以你為目標的[[藉機攻擊]]具有**劣勢**。
       - id: ranger-defensive-tactics-multiattack-defense
         name: 多重防禦
         hint: {panels: [overview], group: defense}
+        summary: 一個生物的攻擊檢定命中你時，提醒 DM：它這個回合再攻擊你都有劣勢。
         text: |
           一個生物的攻擊檢定命中你時，該生物本回合內對你發動的後續攻擊檢定都具有**劣勢**。
   - id: ranger-superior-hunters-prey
@@ -78,14 +80,32 @@ features:
     state:
       label: 卓越狩獵防禦
       startLabel: 使用卓越狩獵防禦
-      startHint: 受到傷害且仍能使用反應時才能啟動。請自行判斷傷害類型並輸入套用抗性後的傷害。
+      hideWhenInactive: true
       endsOn: [shortRest]
       duration: 持續到當前回合結束
-      summary: 你對觸發反應的傷害及本回合內同類型的傷害具有抗性。請輸入套用抗性後的傷害，並在當前回合結束時結束此效果。
+      summary: |-
+        這個回合再受到同類型傷害，按「再受同類型傷害」，不用再花反應。
+        這個回合結束時，請結束這個效果。
+    stateChoice:
+      state: ranger-superior-hunters-defense
+      tabletopOnly: true
+      choices:
+        - {id: acid, name: 強酸, detail: 傷害減半。, grants: {resistances: [acid]}}
+        - {id: bludgeoning, name: 鈍擊, detail: 傷害減半。, grants: {resistances: [bludgeoning]}}
+        - {id: cold, name: 冷凍, detail: 傷害減半。, grants: {resistances: [cold]}}
+        - {id: fire, name: 火焰, detail: 傷害減半。, grants: {resistances: [fire]}}
+        - {id: force, name: 力場, detail: 傷害減半。, grants: {resistances: [force]}}
+        - {id: lightning, name: 閃電, detail: 傷害減半。, grants: {resistances: [lightning]}}
+        - {id: necrotic, name: 黯蝕, detail: 傷害減半。, grants: {resistances: [necrotic]}}
+        - {id: piercing, name: 穿刺, detail: 傷害減半。, grants: {resistances: [piercing]}}
+        - {id: poison, name: 毒素, detail: 傷害減半。, grants: {resistances: [poison]}}
+        - {id: psychic, name: 心靈, detail: 傷害減半。, grants: {resistances: [psychic]}}
+        - {id: radiant, name: 光耀, detail: 傷害減半。, grants: {resistances: [radiant]}}
+        - {id: slashing, name: 揮砍, detail: 傷害減半。, grants: {resistances: [slashing]}}
+        - {id: thunder, name: 雷鳴, detail: 傷害減半。, grants: {resistances: [thunder]}}
     actions:
       - mode: reaction
         key: dynamic-reaction-ranger-curated-superior-hunters-defense
-        state: start
     text: |
       受到傷害時，可用**反應**使自己對這次傷害及其他同類型的傷害具有[[抗性]]，持續到**當前回合結束**。
 srd:

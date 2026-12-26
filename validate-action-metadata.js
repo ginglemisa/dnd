@@ -313,6 +313,7 @@ const personalizedClasses = {
     ["movement",6,"等級 6：越野","dynamic-movement-ranger-bulhou"],
     ["action",7,"等級 7：防守戰術（獵人子職）","dynamic-action-ranger-p55ifk"],
     ["action",10,"等級 10：不知疲倦","dynamic-action-ranger-curated-tireless"],
+    ["bonus",1,"等級 1：獵人印記","dynamic-bonus-ranger-curated-hunters-mark"],
     ["bonus",14,"等級 14：自然帷幕","dynamic-bonus-ranger-curated-natures-veil"],
     ["reaction",15,"等級 15：卓越狩獵防禦（獵人子職）","dynamic-reaction-ranger-curated-superior-hunters-defense"]
   ],
@@ -2884,8 +2885,11 @@ async function verifyRangerActions(browser, url) {
     assert.match(await page.locator("#tabletop-weapon-rule-summary").textContent(), /自然帷幕.*看不見你/u);
     const react = await choose("reaction", "superior-hunters-defense");
     await react.click();
-    assert.match(await dialog.innerText(), /反應.*抗性/u);
-    await decide("使用卓越狩獵防禦");
+    assert.match(await dialog.innerText(), /用反應讓這次傷害減半/u);
+    await dialog.getByLabel("傷害類型").selectOption("fire");
+    await dialog.getByLabel("減半前的傷害").fill("1");
+    await decide("計算傷害");
+    await decide("套用傷害");
     assert.deepEqual(await states(), [1, true, true]);
     await page.evaluate(() => {
       TabletopMode.applyState(TabletopMode.collectState());
@@ -2895,10 +2899,10 @@ async function verifyRangerActions(browser, url) {
     await tag.waitFor();
     const overview = page.locator("#tabletop-state-overview");
     assert.match(await overview.locator(`[data-tabletop-state="${veil}"]`).innerText(), /下個回合結束/u);
-    assert.match(await overview.locator(`[data-tabletop-state="${defense}"]`).innerText(), /同類型.*抗性.*當前回合結束/u);
+    assert.match(await overview.locator(`[data-tabletop-state="${defense}"]`).innerText(), /同類型[\s\S]*這個回合結束時[\s\S]*火焰：傷害減半/u);
     assert.match(await page.locator("#tabletop-initiative").innerText(), /優勢/);
     assert.deepEqual(await page.evaluate(() => [TabletopMode.getConcentrationSpellId(), TabletopMode.collectState().activeConditions,
-      TabletopMode.getLifeStatus().currentHp]), ["hunters-mark", [], 24], "兩能力均不打斷印記、不覆寫手動隱形、不推測受傷數值");
+      TabletopMode.getLifeStatus().currentHp]), ["hunters-mark", [], 24], "兩能力均不打斷印記、不覆寫手動隱形，1 點傷害減半後不扣 HP");
     await rest("shortRest");
     assert.deepEqual(await states(), [1, false, false]);
     await tag.waitFor({ state: "detached" });
@@ -2913,7 +2917,7 @@ async function verifyRangerActions(browser, url) {
       TabletopMode.endState(veil);
       const manual = TabletopMode.collectState().activeConditions;
       TabletopMode.applyState({ activeConditions: ["stunned"] });
-      return [manual, TabletopMode.startState(veil).ok, TabletopMode.startState(defense).ok];
+      return [manual, TabletopMode.startState(veil).ok, TabletopMode.startState(defense, { choices: { [defense]: "fire" } }).ok];
     }, [veil, defense]), [["invisible"], false, false], "手動隱形獨立保留，失能時不能用附贈動作或反應");
     assert.deepEqual(errors, []);
   } finally {
@@ -11726,6 +11730,7 @@ function listChecks(section) {
   const { verifyClericActions } = require("./tools/regression-cleric");
   const { verifyDruidActions } = require("./tools/regression-druid");
   const { verifyMonkActions } = require("./tools/regression-monk");
+  const { rangerChecks } = require("./tools/regression-ranger");
   const { verifySelfSpells } = require("./tools/regression-self-spells");
   const { verifySorcererActions } = require("./tools/regression-sorcerer");
   const { verifyWarlockActions } = require("./tools/regression-warlock");
@@ -11736,14 +11741,14 @@ function listChecks(section) {
   const cleric = [verifyClericChannelDivinity, verifyClericStrikesAndIntervention, verifyClericActions, verifySelfSpells];
   const classActions = [
     verifyBardTabletop, verifyOperationArea, ...cleric, verifyLayOnHands, verifyPaladinAuras, verifyPaladinStates,
-    verifyFighterResources, verifyRangerActions, verifyRogueActions, verifyBarbarianActions, verifyBardActions, verifyDruidActions,
+    verifyFighterResources, verifyRangerActions, ...rangerChecks, verifyRogueActions, verifyBarbarianActions, verifyBardActions, verifyDruidActions,
     verifyMonkActions, verifySorcererActions, verifyWarlockActions, verifyWizardActions, verifySrdSubclassTabletop, verifyFavoriteActions
   ];
   const sections = {
     "--paladin-only": [verifyPaladinStates, verifyPaladinAuras, verifyLayOnHands, verifySacredWeapon],
     "--lay-on-hands-only": [verifyLayOnHands, verifyPaladinAuras],
     "--fighter-only": [verifyFighterResources],
-    "--ranger-only": [verifyRangerActions],
+    "--ranger-only": [verifyRangerActions, ...rangerChecks],
     "--rogue-only": [verifyRogueActions],
     "--bard-only": [verifyBardActions],
     "--barbarian-only": [verifyBarbarianActions, verifyRageStateLifecycle],

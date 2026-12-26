@@ -364,7 +364,7 @@
   }
 
   function ownActionButton(id) {
-    const own = globalScope.TabletopMonk?.getStateAction(id);
+    const own = globalScope.TabletopMonk?.getStateAction(id) || globalScope.TabletopRanger?.getStateAction(id);
     return own && stateButton(own.label, own.run, own);
   }
 

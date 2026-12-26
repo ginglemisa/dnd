@@ -794,10 +794,11 @@
   const ROLL_COUNT_HINT = "沒有劣勢：擲 2 顆取高。\n同時有劣勢：互相抵銷，擲 1 顆。";
   const FOLLOW_UP_HINT = "符合就擲 2 顆取高，否則擲 1 顆。\n同時有劣勢也擲 1 顆。";
 
-  function getAttackAdvantage({ innate = false } = {}) {
+  // unmarked：已知這次打的不是獵人印記的目標。
+  function getAttackAdvantage({ innate = false, unmarked = false } = {}) {
     const aim = globalScope.TabletopMode?.getSteadyAim?.();
-    if (globalScope.TabletopResolution?.hasFollowUps?.()) return trigger => chooseWithFollowUps(aim?.ready ? aim : null, innate, trigger);
-    if (!aim?.ready) return getMarkAdvantage();
+    if (globalScope.TabletopResolution?.hasFollowUps?.()) return trigger => chooseWithFollowUps(aim?.ready ? aim : null, innate, trigger, unmarked);
+    if (!aim?.ready) return unmarked ? null : getMarkAdvantage();
     return async trigger => {
       const choice = await globalScope.AppDialog.showContent({
         title: "穩定瞄準", trigger, cancelLabel: "取消",
@@ -810,14 +811,15 @@
   }
 
   // 上一擊留下的優勢和其他來源合併成一次詢問。擲 2 顆不一定是打標記目標，所以不預先勾選印記傷害。
-  async function chooseWithFollowUps(aim, innate, trigger) {
+  async function chooseWithFollowUps(aim, innate, trigger, unmarked) {
     const field = globalScope.TabletopResolution.createFollowUpField();
-    const marked = Boolean(getMarkAdvantage());
+    const isMarked = () => !unmarked && Boolean(getMarkAdvantage());
+    const marked = isMarked();
     const enabled = Boolean(globalScope.DiceRoller?.isEnabled?.());
     const always = [aim && ["穩定瞄準", "這次攻擊檢定有優勢。攻擊後速度仍為 0，直到本回合結束。"],
       innate && ["天生術法", "術士法術的攻擊檢定有優勢。"]].filter(Boolean);
     const sources = [...always, marked && ["精準追獵", "對獵人印記標記的生物進行攻擊檢定時有優勢。"]].filter(Boolean);
-    const isCurrent = () => field.isCurrent() && (!aim || aim.current()) && marked === Boolean(getMarkAdvantage())
+    const isCurrent = () => field.isCurrent() && (!aim || aim.current()) && marked === isMarked()
       && enabled === Boolean(globalScope.DiceRoller?.isEnabled?.());
     const ask = !sources.length && field.ask;
     const roll = await chooseAdvantage(ask ? ask.title : [...sources.map(([name]) => name), ...field.names].join("、"),
@@ -872,9 +874,9 @@
 
   // 標記一個目標，之後每次攻擊命中就追加傷害的專注法術。transfer 是目標倒下後改標記另一個生物的方式。
   const TARGET_MARKS = Object.freeze({
-    "hunters-mark": Object.freeze({ classId: "ranger", condition: "命中標記目標", transfer: "轉移印記",
+    "hunters-mark": Object.freeze({ classId: "ranger", condition: "命中標記目標", transfer: "轉移印記", usedNote: "\n命中視窗勾過就不用再按。",
       transferText: range => `原目標的 HP 降至 0 後，可改標記 ${range}內你看得見的另一個生物。保留剩餘的專注時間，不再消耗免費次數或法術位。` }),
-    hex: Object.freeze({ classId: "warlock", condition: "命中詛咒目標", transfer: "轉移詛咒",
+    hex: Object.freeze({ classId: "warlock", condition: "命中詛咒目標", transfer: "轉移詛咒", usedNote: "攻擊結算已追加時，請勿重複擲骰。",
       transferText: () => "原目標的 HP 降至 0 後，可在之後的回合詛咒另一個生物。保留剩餘的專注時間，不再消耗法術位。" })
   });
   const hasTargetMark = spellId => Object.hasOwn(TARGET_MARKS, spellId || "");
@@ -2876,6 +2878,12 @@
     await completeCast(entry, castResult, trigger);
   }
 
+  // 同一個法術有好幾個來源時，優先用有免費次數的那一筆。
+  function getPreparedSpellEntry(spellId) {
+    const entries = getSelectedSpellEntries().filter(entry => entry.spellId === spellId && !entry.itemSpell);
+    return entries.find(entry => entry.freeUseControls?.length) || entries[0] || null;
+  }
+
   // 先預覽，下一步仍由一般施法視窗決定目標、專注與消耗。選擇本身不改動法術清單。
   async function chooseFeatureSpell(featureId, trigger) {
     const mode = globalScope.TabletopMode;
@@ -3333,7 +3341,7 @@
   function appendTargetMarkActions(copy, controls, spell, cast) {
     const mark = getTargetMark();
     if (!mark) return;
-    const { transfer, transferText } = TARGET_MARKS[spell.spellId];
+    const { transfer } = TARGET_MARKS[spell.spellId];
     const { formula } = mark.rule;
     const level = cast?.effectiveLevel;
     const duration = concentrationDuration(globalScope.SpellCatalog.getCastMetadata(spell.spellId), level);
@@ -3356,7 +3364,7 @@
     add(mark.triggerLabel, async trigger => {
       const choice = await globalScope.AppDialog.showContent({
         title: mark.name + "・額外傷害", trigger, cancelLabel: "取消",
-        message: "攻擊檢定" + TARGET_MARKS[spell.spellId].condition + "時，才追加" + mark.damageTypeLabel + "傷害。攻擊結算已追加時，請勿重複擲骰。",
+        message: "攻擊檢定" + TARGET_MARKS[spell.spellId].condition + "時，才追加" + mark.damageTypeLabel + "傷害。" + TARGET_MARKS[spell.spellId].usedNote,
         actions: [{ value: "critical", label: "重擊" }, { value: "hit", label: "命中", intent: "primary" }]
       });
       if (!choice || !mark.isCurrent()) return;
@@ -3367,17 +3375,26 @@
     if (mark.superior) add("卓越狩獵目標", async trigger => {
       const confirmed = await globalScope.AppDialog.requestDecision({
         title: "卓越狩獵目標", trigger, cancelLabel: "取消", confirmLabel: "對另一生物造成傷害",
-        message: globalScope.ActionPanel.getClassOverviewDescription("ranger", "ranger-superior-hunters-prey", "weapons")
+        message: [globalScope.ActionPanel.getClassOverviewDescription("ranger", "ranger-superior-hunters-prey", "weapons"),
+          globalScope.TabletopRanger.USED_ON_HIT, globalScope.TabletopRanger.getUsedNote("卓越狩獵目標")].filter(Boolean).join("\n")
       });
-      if (confirmed && mark.isCurrent() && getTargetMark()?.superior) deal(trigger, "卓越狩獵目標");
+      if (!confirmed || !mark.isCurrent() || !getTargetMark()?.superior) return;
+      globalScope.TabletopRanger.recordStrike([{ name: "卓越狩獵目標", oncePerTurn: true }], true);
+      deal(trigger, "卓越狩獵目標");
     });
-    add(transfer, async trigger => {
-      const confirmed = await globalScope.AppDialog.requestDecision({
-        title: "轉移" + mark.name, trigger, cancelLabel: "取消", confirmLabel: "使用附贈動作",
-        message: transferText(globalScope.SpellCatalog.getSpellHeader(spell).range)
-      });
-      if (confirmed && mark.isCurrent()) globalScope.AppDialog.notify("已轉移" + mark.name + "。請向 DM 指明新目標。", { tone: "success" });
+    add(transfer, transferTargetMark);
+  }
+
+  async function transferTargetMark(trigger) {
+    const mark = getTargetMark();
+    if (!mark) return;
+    const spellId = globalScope.TabletopMode.getConcentrationSpellId();
+    const { range } = globalScope.SpellCatalog.getSpellHeader(globalScope.SpellCatalog.getSpell(spellId));
+    const confirmed = await globalScope.AppDialog.requestDecision({
+      title: "轉移" + mark.name, trigger, cancelLabel: "取消", confirmLabel: "使用附贈動作",
+      message: TARGET_MARKS[spellId].transferText(range)
     });
+    if (confirmed && mark.isCurrent()) globalScope.AppDialog.notify("已轉移" + mark.name + "。請向 DM 指明新目標。", { tone: "success" });
   }
 
   // 只使用本次專注的環階與施法數值，觸發效果不重新施法或消耗資源。
@@ -3504,7 +3521,9 @@
       saveActions.append(button);
       return button;
     };
-    if (!ended && name && globalScope.DiceRoller?.isEnabled?.()) {
+    const focusNote = !ended && globalScope.TabletopRanger?.getFocusNote();
+    if (focusNote) copy.append(createElement("p", "tabletop-concentration__save-note", focusNote));
+    if (!ended && name && !focusNote && globalScope.DiceRoller?.isEnabled?.()) {
       addSaveAction("擲體質豁免", "save", "tabletop-concentration__save").setAttribute("aria-label", `擲${name}專注體質豁免`);
     }
     if (saves.length) addSaveAction("已擲過", "save-done", "tabletop-concentration__save-done");
@@ -3799,6 +3818,8 @@
     getItemSpellEntries,
     getStoredSpellEntry,
     getItemSpellSummary,
+    getPreparedSpellEntry, transferTargetMark: trigger => castOnce(() => transferTargetMark(trigger)),
+    castPreparedSpell: (spellId, trigger) => castOnce(() => castSpell(getPreparedSpellEntry(spellId), trigger)),
     getTargetMark, getMarkBenefits, getMarkAdvantage, getAttackAdvantage, chooseAdvantage, ROLL_COUNT_HINT,
     createSpellDescriptionView,
     refresh: scheduleRender,
