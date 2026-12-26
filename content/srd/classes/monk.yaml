@@ -237,6 +237,7 @@ features:
   - id: monk-evasion
     level: 7
     name: 反射閃避
+    evasion: true
     hint: {panels: [skills], hideWhenIncapacitated: true, group: defense}
     summary: 敏捷豁免原可使傷害減半時，成功則不受傷害，失敗則傷害減半。
     text: |
@@ -252,7 +253,7 @@ features:
   - id: monk-acrobatic-movement
     level: 9
     name: 飛簷走壁
-    hint: {panels: [overview]}
+    hint: {panels: [overview], unarmored: true}
     actions:
       - mode: movement
         key: dynamic-movement-monk-curated-acrobatic-movement

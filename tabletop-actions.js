@@ -630,6 +630,7 @@
       ...(masteries.length && { masteries, ...(!fields && { abilityModifier: details.abilityModifier }) }),
       attackBonus, damage, ability: details?.ability || "", proficient: details?.proficient ?? null,
       ...(!fields && weaponHasProperty(details?.weapon, "靈巧") && { finesse: true }),
+      ...(!fields && details?.strengthOrDexterity && { strengthOrDexterity: true }),
       ...(onHit.length && { onHit }),
       ...(!fields && details?.sacredWeapon && { sacredWeapon: details.sacredWeapon }),
       ...(details?.unarmedEffects && { unarmedEffects: details.unarmedEffects, freeStrike,
@@ -655,9 +656,9 @@
     }];
   }
 
-  // 狂暴傷害只加在力量攻擊。靈巧武器的敏捷調整值高於力量時，自動選用敏捷會漏掉這項加值，由玩家決定。
+  // 狂暴傷害只加在力量攻擊。靈巧武器或武藝自動選用較高的敏捷時會漏掉這項加值，由玩家決定。
   function getStrengthAlternative(request, attack) {
-    if (!attack.finesse || attack.ability !== "dex" || !globalScope.TabletopMode?.isStateActive?.("barbarian-rage")) return null;
+    if (!(attack.finesse || attack.strengthOrDexterity) || attack.ability !== "dex" || !globalScope.TabletopMode?.isStateActive?.("barbarian-rage")) return null;
     return getResolutionAttack({ ...request, ability: "str" });
   }
 
@@ -1198,7 +1199,8 @@
   function appendRogueControls(description, id) {
     const mode = globalScope.TabletopMode;
     if (id === "rogue-uncanny-dodge") {
-      description.append(createTabletopActionArea(mode.getRogueDefenseAction(id)));
+      description.append(createTabletopActionArea(mode.getHalfDamageAction(
+        globalScope.getClassFeatureRules("rogue", getClassEntry("rogue")?.subclassId).find(feature => feature.id === id))));
       return;
     }
     if (id === "rogue-second-story-work") {

@@ -434,6 +434,7 @@
           "description": "依下拉選單目前的值給予的傷害抗性（例如自然守護依大地結社的地貌），列在跑團總覽的「抗性」。"
         },
         "extraAttack": { "$ref": "#/definitions/extraAttack" },
+        "evasion": { "const": true, "description": "敏捷豁免原可使傷害減半時，成功不受傷害，失敗減半，失能時無效。跑團的自身豁免與傷害結算讀這個欄位。" },
         "pdfMerge": { "const": true, "description": "PDF 角色紙的職業特性欄：同等級標記 pdfMerge 的能力合併成一行，依職業頁順序以「、」連接（例如「等級 1：狂暴、無甲防禦」）。" },
         "behavior": { "$ref": "#/definitions/id", "description": "特殊排版：tools/class-content/behaviors/<名稱>.js，排版 text 中標題寫成「#### 標題 {#名稱}」的小節（例如 wild-shape-known-forms 產生已知形態區塊與野獸清單）。" },
         "choose": {

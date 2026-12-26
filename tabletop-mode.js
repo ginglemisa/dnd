@@ -3140,8 +3140,8 @@
         for (const hint of visibleHints(feature, classId, level, features)) {
           const entry = getClassOverviewEntry(feature.name, classId, feature.id, hint, panel, features);
           if (!entry) continue;
-          if (feature.id === "rogue-evasion" || feature.id === "rogue-uncanny-dodge") {
-            entry.action = getRogueDefenseAction(feature.id);
+          if (feature.evasion || feature.id === "rogue-uncanny-dodge") {
+            entry.action = getHalfDamageAction(feature);
           }
           if (feature.id === "rogue-stroke-of-luck" && !combatState.heroicSacrifice && !onboardingSkillPreview) {
             entry.action = {
@@ -3236,6 +3236,13 @@
       (globalScope.getClassFeatureRules?.(classId, subclassId) || []).some(feature => feature.id === featureId && feature.level <= level));
   }
 
+  // 敏捷豁免原可減半時，成功免傷、失敗減半。多個職業都有時只需套用一次，回傳能力名稱。
+  function getEvasionName() {
+    if (isCharacterIncapacitated()) return "";
+    return getClassEntries({ blank: 0 }).flatMap(({ classId, level, subclassId }) =>
+      (globalScope.getClassFeatureRules?.(classId, subclassId) || []).filter(feature => feature.evasion && feature.level <= level))[0]?.name || "";
+  }
+
   // 下一次攻擊用掉優勢後，速度限制仍持續到玩家結束這個回合。
   function getSteadyAim() {
     const id = "rogue-steady-aim";
@@ -3250,9 +3257,8 @@
   }
 
   // 外部命中與豁免由玩家判定。先算出這次實際承受的傷害，再走原來的臨時 HP、專注與復原流程。
-  function getRogueDefenseAction(id) {
+  function getHalfDamageAction({ id, name: title }) {
     const dodge = id === "rogue-uncanny-dodge";
-    const title = dodge ? "直覺閃避" : "反射閃避";
     const status = dodge ? "看得見攻擊者且被命中時，使用反應" : "敏捷豁免原可減半時，成功免傷";
     const disabled = isCharacterIncapacitated();
     async function run(trigger) {
@@ -5746,7 +5752,7 @@
     getDruidTemporaryHpGain,
     canCastInDruidForm,
     getTabletopSaveValue,
-    getCheckDieMinimum, getCheckTotalMinimum, getWalkSpeed, getHalfSpeedText, getSteadyAim, hasCurrentClassFeature, getRogueSkillCheck, getRogueDefenseAction,
+    getCheckDieMinimum, getCheckTotalMinimum, getWalkSpeed, getHalfSpeedText, getSteadyAim, hasCurrentClassFeature, getEvasionName, getRogueSkillCheck, getHalfDamageAction,
     getStrokeOfLuck, requestStrokeOfLuck,
     canApplyMageArmor,
     getMageArmorEffect,

@@ -175,6 +175,7 @@ features:
   - id: rogue-evasion
     level: 7
     name: 反射閃避
+    evasion: true
     hint: {panels: [skills], hideWhenIncapacitated: true, group: defense}
     summary: 敏捷豁免原可使傷害減半時，成功則不受傷害，失敗則傷害減半。
     pdfMerge: true

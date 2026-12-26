@@ -11721,6 +11721,7 @@ function listChecks(section) {
   const { verifyBardActions } = require("./tools/regression-bard");
   const { verifyClericActions } = require("./tools/regression-cleric");
   const { verifyDruidActions } = require("./tools/regression-druid");
+  const { verifyMonkActions } = require("./tools/regression-monk");
   const { verifySelfSpells } = require("./tools/regression-self-spells");
   const { verifySorcererActions } = require("./tools/regression-sorcerer");
   const { verifyWarlockActions } = require("./tools/regression-warlock");
@@ -11732,7 +11733,7 @@ function listChecks(section) {
   const classActions = [
     verifyBardTabletop, verifyOperationArea, ...cleric, verifyLayOnHands, verifyPaladinAuras, verifyPaladinStates,
     verifyFighterResources, verifyRangerActions, verifyRogueActions, verifyBarbarianActions, verifyBardActions, verifyDruidActions,
-    verifySorcererActions, verifyWarlockActions, verifyWizardActions, verifySrdSubclassTabletop, verifyFavoriteActions
+    verifyMonkActions, verifySorcererActions, verifyWarlockActions, verifyWizardActions, verifySrdSubclassTabletop, verifyFavoriteActions
   ];
   const sections = {
     "--paladin-only": [verifyPaladinStates, verifyPaladinAuras, verifyLayOnHands, verifySacredWeapon],
@@ -11742,6 +11743,7 @@ function listChecks(section) {
     "--rogue-only": [verifyRogueActions],
     "--bard-only": [verifyBardActions],
     "--barbarian-only": [verifyBarbarianActions, verifyRageStateLifecycle],
+    "--monk-only": [verifyMonkActions],
     "--sorcerer-only": [verifySorcererActions],
     "--warlock-only": [verifyWarlockActions],
     "--wizard-only": [verifyWizardActions],

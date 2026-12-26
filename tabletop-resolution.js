@@ -556,7 +556,7 @@
   function summarizeRow(row, result = null) {
     row = maximizeRow(row);
     const amount = result?.equation ?? row.expression ?? row.fixed;
-    const half = row.evasion ? "反射閃避，失敗減半 " + reportedHalf(result?.total ?? row.fixed)
+    const half = row.evasion ? row.evasion + "，失敗減半 " + reportedHalf(result?.total ?? row.fixed)
       : row.halveOnMiss && !result ? "未命中時傷害減半（向下取整）"
       : row.sharePreviousSave ? "豁免成功時，兩項傷害合計減半（向下取整）"
       : row.onSuccess === "half" && (result || Number.isFinite(row.fixed))
@@ -1536,10 +1536,9 @@
       }
       // 強力戲法：攻擊未命中仍造成一半傷害，不套用只在命中時追加的效果。
       const missedHalf = outcome === "miss" && item.halfOnAvoid && step.check?.attack === "spell";
-      const evasion = check.kind === "self-save" && step.check.ability === "dex" && step.onSuccess === "half"
-        && mode?.hasCurrentClassFeature?.("rogue-evasion") && !mode.isCharacterIncapacitated();
+      const evasion = check.kind === "self-save" && step.check.ability === "dex" && step.onSuccess === "half" && mode?.getEvasionName?.();
       if (evasion && outcome === "success") {
-        lines.push(item.label + "｜反射閃避，豁免成功不受傷害。");
+        lines.push(item.label + "｜" + evasion + "，豁免成功不受傷害。");
         continue;
       }
       if ((outcome === "miss" && !missedHalf) || (outcome === "success" && member("target-save", "self-save")(check.kind) && step.onSuccess !== "half")
@@ -1558,7 +1557,7 @@
       }
       const rows = effectRows(hit?.damage ? { ...item, attack: { ...item.attack, damage: hit.damage } } : item, target, usedOnce, avoided || outcome, hit?.strikeType);
       if (avoided === "success") rows.forEach(row => { row.onSuccess = "half"; });
-      if (evasion && outcome === "failure") rows.forEach(row => { row.evasion = true; });
+      if (evasion && outcome === "failure") rows.forEach(row => { row.evasion = evasion; });
       if (hit?.critical) {
         criticalHits.add(index);
         lines.push("重擊", ...(item.fighter?.onCritical ? [item.fighter.onCritical] : []));
