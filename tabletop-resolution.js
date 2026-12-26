@@ -1752,5 +1752,5 @@
   }
 
   globalScope.TabletopResolution = Object.freeze({ MAX_STEPS, MAX_REPEATS, CANTRIP_TIERS, normalize, normalizeClassAction, describeSteps,
-    resolveSpellSteps, present, run, report, showSummary, applyEffect, describeOwnHp, hasFollowUps, rememberFollowUp, createFollowUpField, createTargetPicker, createHealingTargetControl, criticalExpression, rollTurnDamage, rollUnarmedDamage });
+    resolveSpellSteps, present, run, report, showSummary, applyEffect, describeOwnHp, hasFollowUps, rememberFollowUp, createFollowUpField, createTargetPicker, createHealingTargetControl, criticalExpression, rollTurnDamage, rollUnarmedDamage, describeManualRoll });
 })(typeof window !== "undefined" ? window : globalThis);

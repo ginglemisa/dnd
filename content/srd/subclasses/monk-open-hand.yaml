@@ -58,8 +58,14 @@ features:
       start: {resource: monk-focus-points, cost: 4}
       endsOn: []
       duration: 震動持續的天數等於你的武僧等級
+      durationByLevel:
+        - {level: 17, duration: 震動持續 17 天}
+        - {level: 18, duration: 震動持續 18 天}
+        - {level: 19, duration: 震動持續 19 天}
+        - {level: 20, duration: 震動持續 20 天}
       summary: |-
-        目標體內有無法察覺的震動，本身無害。
+        目標體內有無法察覺的震動，本身無害，持續 {level} 天。
+        請記下目標是誰、哪一天施加。
         引發傷害時，你和目標要在同一個位面。
     actions:
       - mode: action

@@ -49,7 +49,7 @@
     const result = diceEnabled() ? globalScope.DiceRoller.rollExpression(expression, { label: title, notify: false }) : null;
     if (Number.isInteger(result?.total)) return result;
     const total = await globalScope.AppDialog.requestNumber({
-      title, trigger, allowNested: true, message: `請手動擲 ${expression}。`, inputLabel: `${expression} 的總值`,
+      title, trigger, allowNested: true, message: globalScope.TabletopResolution.describeManualRoll(expression), inputLabel: `${expression} 的總值`,
       min: 0, max: 999, cancelLabel: "取消", confirmLabel: "確定"
     });
     return Number.isInteger(total) ? { total, equation: String(total) } : null;
@@ -500,7 +500,7 @@
     const active = globalScope.isMonkMartialArtsActive(globalScope.getMonkMartialArtsWeapon().名稱, true);
     const incapacitated = mode().isCharacterIncapacitated();
     return active && !incapacitated ? null : {
-      primary: { label: "攻擊結算", disabled: true },
+      primary: { label: "附贈攻擊結算", disabled: true },
       status: incapacitated ? "失能時無法使用動作" : "穿護甲、持盾或拿著武僧武器以外的武器時不能用"
     };
   }

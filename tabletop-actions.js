@@ -1408,13 +1408,13 @@
       const display = option.presentation;
       const fixedTempHp = resolution?.[0]?.effect?.kind === "temporary-hp" && Number.isInteger(resolution[0].effect.fixed);
       const button = createElement("button", "", display?.useLabel || (fixedTempHp ? "給予臨時 HP"
-        : option.featureId === "monk-martial-arts" ? "攻擊結算" : "結算"));
+        : isMonkBonusStrike(option) ? "附贈攻擊結算" : option.featureId === "monk-martial-arts" ? "攻擊結算" : "結算"));
       button.type = "button";
       button.dataset.actionResolution = option.key;
       const blocked = option.classEffect && (isResourceActionBlockedByIncapacitation(option) ? "失能時無法使用動作" : option.resolutionUnavailable);
       if (option.classEffect) button.disabled = Boolean(blocked) || !resolution?.length;
       button.addEventListener("click", () => void requestActionResolutionUse(option, button));
-      const status = [display?.costNote, blocked].filter(Boolean).join(" · ");
+      const status = [display?.costNote, isMonkBonusStrike(option) && "使用附贈動作，徒手打 1 次", blocked].filter(Boolean).join(" · ");
       if (status) button.setAttribute("aria-label", `${button.textContent}，${status}`);
       description.append(createTabletopActionArea({ primary: button, status }));
     }
@@ -1858,12 +1858,14 @@
     return globalScope.TabletopResolution.run(getActionResolution({ key }), { ...options, saveSentence: isSaveStrike({ key }) });
   }
 
+  // 武藝的附贈徒手打擊，和動作頁的主手攻擊分開命名。
+  const isMonkBonusStrike = ({ featureId, sourceMode }) => featureId === "monk-martial-arts" && sourceMode === "bonus";
   const isSaveStrike = ({ key }) => key === "grapple" || key === "shove";
 
   function getActionResolution(option) {
     if (option.resolution?.length) return option.resolution;
     if (option.key === "unarmed" || (option.featureId === "monk-martial-arts"
-      && (option.sourceMode === "bonus" || globalScope.getUnarmedStrikeEffects?.())
+      && (isMonkBonusStrike(option) || globalScope.getUnarmedStrikeEffects?.())
       && globalScope.isMonkMartialArtsActive?.(globalScope.getMonkMartialArtsWeapon().名稱, true))) return [{
       check: { kind: "attack", attack: "unarmed", mode: "melee", ability: "current" },
       effect: { kind: "damage" }
@@ -2039,7 +2041,7 @@
     const health = option.classEffect && mode.getLifeStatus();
     const selfHealing = steps[0].effect?.kind === "healing" && steps[0].effect.target === "self";
     const secondWind = option.featureId === "fighter-second-wind";
-    const title = option.label.replace(/^等級\s*\d+\s*[：:]\s*/u, "");
+    const title = option.label.replace(/^等級\s*\d+\s*[：:]\s*/u, "") + (isMonkBonusStrike(option) ? "・附贈攻擊" : "");
     const cost = pool => `${formatResourceCost(pool)}（${pool.remaining} → ${pool.remaining - pool.cost}）`;
     const spend = free ? `${option.freeRoll.label}每回合一次，擲 ${option.freeRoll.dice}，不消耗${resource.label}`
       : option.spendOnSuccess ? `擲 ${steps[0].effect.formula} 加到這次檢定。成功才消耗 ${cost(resource)}`
@@ -2090,7 +2092,7 @@
       const result = await resolution.run(steps, {
         title, trigger, sourceLabel: title, healingTarget, hideAttackMode: option.hideAttackMode, append: option.append, saveSentence: isSaveStrike(option),
         ...(secondWind ? { notes: [getTacticalShiftNote()] }
-          : ["monk-wholeness-of-body", "monk-martial-arts"].includes(option.featureId) && option.sourceMode === "bonus" ? { notes: [globalScope.TabletopMonk.getFleetStepNote()] } : {}),
+          : option.featureId === "monk-wholeness-of-body" || isMonkBonusStrike(option) ? { notes: [globalScope.TabletopMonk.getFleetStepNote()] } : {}),
         summary: option.turnUndead ? spend + "。豁免失敗的不死生物另外恐慌並失能 1 分鐘，焚燒傷害不會讓驅散提前結束。" : spend,
         mastery: option.mastery,
         directEffect: option.classEffect && steps[0].check?.kind !== "attack",

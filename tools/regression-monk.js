@@ -195,6 +195,7 @@ async function verifyInitiative({ page, dialog, button, setup, panel, dice, spen
   const card = await action("action", "uncanny-metabolism");
   await card.getByRole("button", { name: "使用調息歸元" }).click();
   await button("使用能力").click();
+  assert.match(await text(), /擲 1d10，加 15，輸入總值。/u);
   await dialog.locator("input").fill("20");
   await button("確定").click();
   await toast(/專注點恢復到 15／15 點。你的 HP：20 → 40/u);
@@ -601,7 +602,8 @@ async function verifyPalm({ page, dialog, button, setup, action, panel, dice, sp
   }), [[{ id: PALM }], true, true]);
   await panel("overview");
   const card = page.locator(`#tabletop-state-overview [data-tabletop-state="${PALM}"]`);
-  assert.match(await card.innerText(), /震顫掌[\s\S]*無害結束[\s\S]*引發傷害/u);
+  assert.match(await card.innerText(), /震顫掌[\s\S]*無害結束[\s\S]*本身無害，持續 17 天。\s*請記下目標是誰、哪一天施加。[\s\S]*引發傷害/u);
+  assert.match(await card.locator(".tabletop-state-card__timing").textContent(), /震動持續 17 天。請自行計時。/u);
   await dice(6);
   await card.getByRole("button", { name: "引發傷害" }).click();
   await button("取消").click();
@@ -649,10 +651,13 @@ async function verifyPalm({ page, dialog, button, setup, action, panel, dice, sp
 }
 
 async function verifyBonusStrike({ page, button, setup, action, dice, text }) {
-  const strike = async () => (await action("bonus", "martial-arts-bonus")).getByRole("button", { name: "攻擊結算" });
+  const strike = async () => (await action("bonus", "martial-arts-bonus")).getByRole("button", { name: /^附贈攻擊結算/u });
   await setup(1, { mainHand: "" });
   await dice(15, 6);
+  assert.match(await (await action("bonus", "martial-arts-bonus")).innerText(), /使用附贈動作，徒手打 1 次/u);
   await (await strike()).click();
+  assert.match(await text(), /^武藝・附贈攻擊/u);
+  assert.doesNotMatch(await text(), /武藝；/u);
   await button("命中").click();
   assert.match(await text(), /6 \+ 4 = 10/u);
   await button("完成").click();
