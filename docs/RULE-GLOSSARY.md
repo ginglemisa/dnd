@@ -11,7 +11,7 @@
 | Ability Score / Ability Modifier | 屬性值／屬性調整值，例如力量值、力量調整值。 |
 | D20 Test | D20 檢定，含屬性檢定、攻擊檢定與豁免。 |
 | Ability Check / Saving Throw | 「感知（察覺）檢定」「進行敏捷豁免」。難度可寫「DC 15」。 |
-| Attack Roll / Damage Roll | 攻擊檢定／傷害擲骰。介面也稱「命中檢定」。 |
+| Attack Roll / Damage Roll | 攻擊檢定／傷害擲骰。跑團結算與擲骰紀錄擲 d20 時一律寫「命中檢定」，例如「近戰武器命中檢定」「徒手命中檢定」，不寫「近戰武器攻擊」（使用者決定）。規則說明仍用「攻擊檢定」。 |
 | Proficiency / Proficiency Bonus / Expertise | 熟練／熟練加值／專精。清單可用「熟練項」。 |
 | Survival / Medicine / Persuasion | 沿用角色卡的求生／醫藥／遊說。舊提示另見生存／醫學／說服。 |
 | Passive Perception | 被動察覺。 |

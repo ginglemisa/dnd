@@ -2438,7 +2438,7 @@
       return [Object.freeze({
         expression: `1d20${attackBonus < 0 ? "" : "+"}${attackBonus}${blessing?.formula || ""}`,
         ...(blessing ? { bonusDie: blessing } : {}),
-        label: `${entry.spell.nameZh}｜${formatCastLevel(castResult.effectiveLevel)}｜攻擊${repeatLabel ? `｜${repeatLabel}` : ""}`,
+        label: `${entry.spell.nameZh}｜${formatCastLevel(castResult.effectiveLevel)}｜命中檢定${repeatLabel ? `｜${repeatLabel}` : ""}`,
         detail: (castResult.attackAdvantage ? "天生術法使攻擊有優勢，擲 2 顆取高。" : "") + (blessing ? `${blessing.note}。` : "") + "把總值報給 DM，確認有沒有命中。"
           + (outcome.onMiss ? "命中套用完整傷害，未命中減半。" : "命中才套用對應傷害。"),
         check: "attack",

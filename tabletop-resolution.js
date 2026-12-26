@@ -306,14 +306,15 @@
       const bonus = numberFrom(check.bonus ?? (check.attack === "spell" ? alternative?.attack.total ?? numbers.attackBonus : attack?.attackBonus));
       const type = { weapon: "武器", unarmed: "徒手", spell: "法術" }[check.attack] || "";
       const distance = hideAttackMode ? "" : ({ melee: "近戰", ranged: "遠程" }[check.mode || attack?.mode] || "");
-      const attackLabel = distance + type + "攻擊";
+      // 擲 d20 時還不知道有沒有打中，名稱寫「命中檢定」。徒手都是近戰，不另外標。
+      const source = check.attack === "unarmed" ? type : distance + type;
       const reminders = !hideAttackMode && (check.mode || attack?.mode) === "melee"
         ? (globalScope.TabletopMode?.getActiveStateChoices?.() || []).filter(item => item.enabled && item.choice.meleeHit)
           .map(item => item.source.label + "：" + item.choice.detail) : [];
       if (!globalScope.DiceRoller?.isEnabled?.() && globalScope.TabletopSpells?.getMarkAdvantage?.()) {
         reminders.push("精準追獵：攻擊標記目標時有優勢，若另有劣勢則抵銷");
       }
-      return { kind: check.kind, bonus, attackLabel, label: attackLabel,
+      return { kind: check.kind, bonus, attackLabel: distance + type + "攻擊", damageLabel: source + kindLabels.damage, label: source + "命中檢定",
         detail: parts(attack?.label, attack?.unarmedEffects?.reachBonus && `觸及 ${attack.unarmedEffects.reach} 呎`,
           REPORT_TOTAL, ...reminders) };
     }
@@ -351,14 +352,17 @@
           && (!modifier.damageType || modifier.damageType === effect.damageType)
           && (!modifier.requiredTag || (modifier.requiredTag === "restores-hit-points" && effect.kind === "healing")))
         : [];
-      const label = [step.label || check.label || kindLabels[effect?.kind] || "結算", step.repeatLabel].filter(Boolean).join("｜");
+      const named = name => [step.label || name || kindLabels[effect?.kind] || "結算", step.repeatLabel].filter(Boolean).join("｜");
+      const label = named(check.label);
+      // 視窗標題與命中後的其他效果說的是整個攻擊，不是那次檢定。
+      const heading = named(check.attackLabel || check.label);
       // 內建法術的攻擊與命中傷害分開列出（例如以施法屬性使用武器）。其他附帶效果仍各自結算。
       const linkedDamage = options.builtInSpell && check.kind === "attack" && steps.some(next =>
         next.when?.step === index && next.when.result === "hit" && !next.check && next.effect?.kind === "damage");
       const spellWeapon = linkedDamage && step.check.attack === "weapon" ? options.spellWeapon : null;
       const fighter = check.kind === "attack" && (effect?.kind === "damage" || linkedDamage)
         ? fighterAttack(step.check.attack, attack, readAttack) : null;
-      return { step, label, check, attack, readAttack, fighter, spellWeapon, linkedDamage, modifiers, added: addValue(effect?.add, numbers),
+      return { step, label, heading, check, attack, readAttack, fighter, spellWeapon, linkedDamage, modifiers, added: addValue(effect?.add, numbers),
         advantage: step.check?.kind === "attack" && (options.attackRoll === "advantage"
           || Boolean(options.attackAdvantage && step.check.attack === "spell")),
         attackFeature: step.check?.kind === "attack" ? options.attackFeature : null, offTurn: Boolean(options.offTurn),
@@ -506,7 +510,7 @@
   }
 
   function effectRows(item, target, usedOnce, outcome = null, strikeType = "") {
-    const { step, check, label } = item;
+    const { step, check, heading: label } = item;
     const { values, note } = getEffectValues(item, usedOnce);
     const effect = step.effect;
     const condition = outcome ? ""
@@ -520,10 +524,10 @@
       // 只改本擊與明訂跟隨攻擊類型的額外骰。獨立指定類型的傷害照原值。
       const type = strikeType && (!index || value.sameType) ? strikeType : value.damageType || effect.damageType;
       const typeLabel = globalScope.getDamageTypeLabel?.(type) || type;
-      const spellAttackDamage = step.check?.attack === "spell" && effect.kind === "damage" && !step.label && !value.label;
-      const heading = spellAttackDamage ? [check.attackLabel + kindLabels.damage, step.repeatLabel] : (value.label || label).split("｜");
+      const attackDamage = check.damageLabel && effect.kind === "damage" && !step.label && !value.label;
+      const heading = attackDamage ? [check.damageLabel, step.repeatLabel] : (value.label || label).split("｜");
       const kindLabel = effect.kind === "healing" && heading.includes("治療") ? "治療" : kindLabels[effect.kind];
-      const resultLabel = [...new Set([...heading, !spellAttackDamage && kindLabel, typeLabel].filter(Boolean))].join("｜");
+      const resultLabel = [...new Set([...heading, !attackDamage && kindLabel, typeLabel].filter(Boolean))].join("｜");
       return {
         ...value, label: resultLabel, detail: parts(condition, note), damageType: type,
         min: effect.min ?? 0,
@@ -1292,7 +1296,7 @@
     }
     const values = check.kind === "attack" ? ["hit", "miss"] : ["failure", "success"];
     return globalScope.AppDialog?.showContent?.({
-      title: item.label,
+      title: item.heading,
       message: parts(check.label, result?.equation, check.detail,
         confirmSave ? "請計入保留的骰子、其他能力或情境調整，確認最終結果。" : "選擇這次判定的結果"),
       trigger: options.trigger,
@@ -1507,7 +1511,7 @@
       }
       if ((outcome === "miss" && !missedHalf) || (outcome === "success" && member("target-save", "self-save")(check.kind) && step.onSuccess !== "half")
         || (outcome === "failure" && check.kind === "check" && check.dc !== null)) {
-        lines.push(item.label + "｜" + outcomeLabels[outcome]);
+        lines.push([outcome === "miss" && !step.label ? step.repeatLabel : item.label, outcomeLabels[outcome]].filter(Boolean).join("｜"));
         for (const { row, text } of masteryNotes) {
           const result = row && await readTotal(row, options);
           if (result) results.push(result);

@@ -207,7 +207,7 @@ async function verifyBeastAttack({ page, dialog, button, setup, dice, history, f
   assert.ok(await pageFits());
   await dice(12, 3);
   await attack("狼咬擊");
-  assert.match(await text(), /狼・咬擊[\s\S]*近戰攻擊[\s\S]*重擊（傷害骰加倍）/u);
+  assert.match(await text(), /狼・咬擊[\s\S]*近戰命中檢定[\s\S]*重擊（傷害骰加倍）/u);
   assert.doesNotMatch(await text(), /原初打擊/u);
   await button("未命中").click();
   const missed = await finish();
@@ -282,7 +282,7 @@ async function verifyBeastAttack({ page, dialog, button, setup, dice, history, f
   await rock.getByLabel("石塊已使用").uncheck();
   await attack("石塊");
   await button("命中").click();
-  assert.match(await finish(), /遠程攻擊[\s\S]*石塊已標記為「已使用」。/u);
+  assert.match(await finish(), /遠程命中檢定[\s\S]*石塊已標記為「已使用」。/u);
 
   // 沒開擲骰時手動輸入總值。取消輸入不算用掉。
   await rock.getByLabel("石塊已使用").uncheck();

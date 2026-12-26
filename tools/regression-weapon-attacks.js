@@ -74,7 +74,8 @@ async function verifyHitFirst({ setup, dice, attack, history, finish, critical, 
   assert.equal(await savage.count(), 0, "沒有專長時不列");
   assert.deepEqual(await history(1), ["1d20+5"], "確認命中前不擲傷害");
   await button("命中").click();
-  assert.match(await finish(), /揮砍/u);
+  // 擲 d20 寫「命中檢定」，標題才用「攻擊」稱呼整個攻擊。
+  assert.match(await finish(), /^主手巨劍・攻擊[\s\S]*近戰武器命中檢定 20 \+ 5 = 25[\s\S]*近戰武器傷害｜揮砍 /u);
   assert.deepEqual(await history(2), ["4d6+3", "1d20+5"]);
 
   await dice(12, 4);
@@ -108,7 +109,7 @@ async function verifyMasteries({ page, setup, dice, attack, history, finish, but
   await attack();
   assert.match(await text(), /原骰 1，必定未命中/u);
   await button("未命中").click();
-  assert.match(await finish(), /未命中[\s\S]*武器精通・劃傷｜揮砍 3；未命中仍造成等同力量調整值的傷害/u);
+  assert.match(await finish(), /近戰武器命中檢定 1 \+ 5 = 6.*\n+未命中\n+武器精通・劃傷｜揮砍 3；未命中仍造成等同力量調整值的傷害/u);
   assert.deepEqual((await history(2))[1], "1d20+5", "劃傷是固定傷害");
   await setup({ str: "10" });
   await dice(5);
@@ -231,6 +232,19 @@ async function verifySavageAttacker({ page, setup, dice, attack, history, finish
   await button("用 9 點").click();
   assert.match(await finish(), /偷襲/u);
   assert.deepEqual(await history(4), ["2d6", "1d6+3", "1d6+3", "1d20+5"]);
+
+  // 魔法武器附加的傷害骰只擲一次，即使類型和武器相同（本站裁定）。
+  await setup({ ...soldier, mainHand: "惡毒武器（巨劍）",
+    __inventory: { version: 1, items: [{ uid: "vicious", itemId: "巨劍", quantity: 1, magic: { id: "vicious-weapon" } }] } });
+  await dice(12, 1, 1, 6, 6, 2);
+  await attack();
+  await savage.check();
+  await button("命中").click();
+  await button("用 15 點").click();
+  const vicious = await finish();
+  assert.match(vicious, /兇蠻打手：第 1 次 5，第 2 次 15/u);
+  assert.equal(vicious.match(/兇蠻打手/gu).length, 1, "附加的傷害骰不重擲");
+  assert.deepEqual(await history(4), ["2d6", "2d6+3", "2d6+3", "1d20+5"]);
 
   // 停用擲骰時照樣先問命中，傷害由玩家輸入一次。
   await setup(soldier);

@@ -3480,7 +3480,7 @@ async function verifySharedActionResolution(browser, url) {
       await attackDialog.getByRole("button", { name: "完成", exact: true }).click();
     };
     await weaponButtons.click();
-    await attackDialog.getByText(/^武器攻擊 /u).first().waitFor();
+    await attackDialog.getByText(/^武器命中檢定 /u).first().waitFor();
     await hit();
     await equip("短矛");
     assert.deepEqual(await weaponButtons.allTextContents(), ["近戰結算", "投擲結算"]);
@@ -3489,7 +3489,7 @@ async function verifySharedActionResolution(browser, url) {
     assert.ok(thrown.top >= melee.bottom, "melee and thrown each have a full row on a phone");
     for (const [text, mode, die] of [["近戰", "近戰", "1d8"], ["投擲", "遠程", "1d6"]]) {
       await weaponButtons.filter({ hasText: text }).click();
-      await attackDialog.getByText(new RegExp("^" + mode + "武器攻擊 ", "u")).first().waitFor();
+      await attackDialog.getByText(new RegExp("^" + mode + "武器命中檢定 ", "u")).first().waitFor();
       await attackDialog.getByLabel("重擊（傷害骰加倍）").uncheck();
       await hit();
       const damageRoll = await page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1"))[0]);
@@ -3525,7 +3525,7 @@ async function verifySharedActionResolution(browser, url) {
     const unarmed = panel.locator('[data-action-resolution="unarmed"]');
     await checkResolutionButton(unarmed);
     await unarmed.click();
-    await attackDialog.getByText(/徒手攻擊 /u).first().waitFor();
+    await attackDialog.getByText(/^徒手命中檢定 /u).first().waitFor();
     await attackDialog.getByRole("button", { name: "命中", exact: true }).click();
     assert.match(await attackDialog.innerText(), /鈍擊/u);
     await attackDialog.getByRole("button", { name: "完成", exact: true }).click();
@@ -7819,8 +7819,8 @@ async function verifyCustomSpellScaling(browser, url) {
     };
     await page.setViewportSize({ width: 390, height: 900 });
     const cantrip = await cast(spells[0], { headings: [
-      "近戰法術攻擊｜第 1／2 次", "近戰法術攻擊傷害｜第 1／2 次｜穿刺",
-      "近戰法術攻擊｜第 2／2 次", "近戰法術攻擊傷害｜第 2／2 次｜穿刺"
+      "近戰法術命中檢定｜第 1／2 次", "近戰法術傷害｜第 1／2 次｜穿刺",
+      "近戰法術命中檢定｜第 2／2 次", "近戰法術傷害｜第 2／2 次｜穿刺"
     ] });
     assert.deepEqual(cantrip.map(row => row.expression), ["2d6", "1d20+7", "2d6", "1d20+7"]);
     const upcast = await cast(spells[1], { ring: 3 });
@@ -10101,7 +10101,7 @@ async function verifyUserGrantedSpellsTabletop(browser, url) {
       "a source with its own casting ability shows its DC and attack");
     await dialog.locator(".app-dialog__button--primary").click();
     await page.waitForFunction(() => window.__grantedRolls.length >= 1);
-    assert.deepEqual(await page.evaluate(() => window.__grantedRolls[0]), ["火焰箭｜戲法｜攻擊", "1d20+6"], "the attack roll uses the source's ability, not the sheet's");
+    assert.deepEqual(await page.evaluate(() => window.__grantedRolls[0]), ["火焰箭｜戲法｜命中檢定", "1d20+6"], "the attack roll uses the source's ability, not the sheet's");
     // 迷蹤步：施法屬性和角色卡一樣（感知），不多寫那一行；施法視窗照現有的免費次數。
     // 施法後的擲骰結果視窗：等它出現再關掉（出現的時機不一定），再開下一個法術。
     await page.locator("#dice-roller-modal.is-open").waitFor({ timeout: 3000 }).catch(() => {});

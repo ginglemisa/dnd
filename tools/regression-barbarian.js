@@ -89,7 +89,7 @@ async function verifyReckless({ page, dialog, button, setup, dice, action, histo
   await frenzy.check();
   assert.ok(await fits());
   await button("命中").click();
-  assert.match(await dialog.innerText(), /近戰武器攻擊 3、20 取高 \+ 7 = 27[\s\S]*狂怒｜揮砍[\s\S]*再按一次「魯莽攻擊」/u);
+  assert.match(await dialog.innerText(), /近戰武器命中檢定 3、20 取高 \+ 7 = 27[\s\S]*狂怒｜揮砍[\s\S]*再按一次「魯莽攻擊」/u);
   assert.deepEqual(await dialog.locator("li strong").allTextContents(), ["27", "12", "12"], "只有命中與傷害的總值加粗");
   assert.doesNotMatch(await dialog.innerText(), /報給 DM/u, "已確認命中後不再重複提醒");
   assert.deepEqual(await history(3), ["2d6", "1d12+6", "2d20 取高+7"]);

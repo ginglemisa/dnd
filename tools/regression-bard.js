@@ -109,10 +109,10 @@ async function verifyPeerlessSkill({ page, dialog, button, setup, dice, spent, h
   await setup(14);
   await dice(3, 6, 4);
   await attack.click();
-  assert.match(await dialog.innerText(), /武器攻擊 3 \+ 7 = 10\n[\s\S]*未命中時可加 1d10，變成命中才消耗 1 次激勵/u);
+  assert.match(await dialog.innerText(), /武器命中檢定 3 \+ 7 = 10\n[\s\S]*未命中時可加 1d10，變成命中才消耗 1 次激勵/u);
   assert.ok(await fits());
   await button(offer).click();
-  assert.match(await dialog.innerText(), /武器攻擊 10 \+ 激勵骰 6 = 16。把 16 報給 DM，命中了嗎？/u);
+  assert.match(await dialog.innerText(), /武器命中檢定 10 \+ 激勵骰 6 = 16。把 16 報給 DM，命中了嗎？/u);
   assert.equal(await spent(), 0, "確認命中前不消耗");
   await button("仍未命中，不消耗").click();
   assert.match(await dialog.innerText(), /未命中/u);
@@ -184,11 +184,11 @@ async function verifyPeerlessSkill({ page, dialog, button, setup, dice, spent, h
   await button("確定").click();
   await button(offer).click();
   const manual = dialog.getByLabel("激勵骰點數");
-  assert.match(await dialog.innerText(), /請擲 1 顆 d12，網站會加到武器攻擊總值 9[\s\S]*只填骰子點數，不用自己加/u);
+  assert.match(await dialog.innerText(), /請擲 1 顆 d12，網站會加到武器命中檢定總值 9[\s\S]*只填骰子點數，不用自己加/u);
   assert.deepEqual(await manual.evaluate(input => [input.min, input.max]), ["1", "12"]);
   await manual.fill("7");
   await button("確定").click();
-  assert.match(await dialog.innerText(), /武器攻擊 9 \+ 激勵骰 7 = 16/u);
+  assert.match(await dialog.innerText(), /武器命中檢定 9 \+ 激勵骰 7 = 16/u);
   await button("仍未命中，不消耗").click();
   await button("完成").click();
   assert.equal(await spent(), 1);
