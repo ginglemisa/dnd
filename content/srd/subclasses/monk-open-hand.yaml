@@ -7,6 +7,10 @@ features:
   - id: monk-open-hand-technique
     level: 3
     name: 散打技巧
+    flurryTechnique:
+      - {name: 截擊, effect: 到它的下個回合開始前，不能藉機攻擊。}
+      - {name: 擊退, save: str, effect: 失敗就推離你最多 15 呎。}
+      - {name: 擊倒, save: dex, effect: 失敗就倒地。}
     hint: {panels: [weapons]}
     summary: 疾風連擊每次命中可選截擊（目標到它下回合開始前不能藉機攻擊）、擊退（力量豁免失敗，推離最多 15 呎）或擊倒（敏捷豁免失敗，倒地）。豁免 DC {saveDc|8＋熟練加值＋感知調整值}。
     text: |
@@ -44,9 +48,26 @@ features:
     name: 震顫掌
     hint: {panels: [weapons], resources: [{key: monk-focus-points, minimum: 4}]}
     summary: 徒手命中生物時，可花 4 點專注點施加震動。同時只能影響 1 個生物。
+    state:
+      label: 震顫掌
+      activeLabel: 震顫掌
+      endLabel: 無害結束
+      hideWhenInactive: true
+      keepOnLongRest: true
+      start: {resource: monk-focus-points, cost: 4}
+      endsOn: []
+      duration: 震動持續的天數等於你的武僧等級
+      summary: |-
+        目標體內有無法察覺的震動，本身無害。
+        你和目標在同一個位面時才能引發傷害。
     actions:
       - mode: action
         key: dynamic-action-monk-curated-quivering-palm
+        effect:
+          kind: damage
+          formula: 10d12
+          damageType: force
+          save: {ability: con, dcAbility: wis, onSuccess: half}
     tabletop: |
       徒手打擊命中生物時，可消耗 4 點專注點，對目標施加無法察覺的震動。震動本身無害，持續 {level|} 天，同一時間最多影響 1 個生物。
 

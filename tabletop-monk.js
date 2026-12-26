@@ -1,4 +1,5 @@
-// 武僧的跑團結算：擲先攻時的調息歸元與凝神入化、聚氣凝神的三招、卸力化勁與輕身緩落的減傷，以及清心靜體。
+// 武僧的跑團結算：擲先攻時的調息歸元與凝神入化、聚氣凝神的三招、命中時的震懾打擊、散打技巧與震顫掌、
+// 卸力化勁與輕身緩落的減傷，以及清心靜體。
 // 目前是誰的回合、本回合用過沒有都由玩家確認，網站負責骰式、專注點與自己的 HP。
 (function attachTabletopMonk(globalScope) {
   "use strict";
@@ -9,6 +10,10 @@
   const DEFLECT = "monk-deflect-attacks";
   const SLOW_FALL = "monk-slow-fall";
   const RESTORATION = "monk-self-restoration";
+  const STUNNING = "monk-stunning-strike";
+  const TECHNIQUE = "monk-open-hand-technique";
+  const PALM = "monk-quivering-palm";
+  const PALM_COST = 4;
   const PERFECT_TARGET = 4;
   const PHYSICAL = Object.freeze(["bludgeoning", "piercing", "slashing"]);
 
@@ -68,7 +73,10 @@
     let hpText = `請自行恢復 ${amount} HP`;
     if (currentHp !== null && maximumHp > 0) {
       const result = await mode().applyLifeOperation("heal", amount, { poolCost: { key: METABOLISM, count: 1, refill: { key: FOCUS, maximum: focus.maximum } } });
-      if (!result.ok) return warn(result.message), false;
+      if (!result.ok) {
+        warn(result.message);
+        return false;
+      }
       hpText = globalScope.TabletopResolution.describeOwnHp(currentHp, true);
     } else {
       const deferUpdate = focus.remaining < focus.maximum;
@@ -172,12 +180,60 @@
     return null;
   }
 
+  // 還沒打完的疾風連擊只留在記憶體，方便玩家中途停下來移動或看別的頁面。休息補回專注點後就作廢。
+  let flurry = null;
+  const getFlurry = () => flurry?.left && flurry.isCurrent() && readPool()?.remaining <= flurry.remaining ? flurry : null;
+  const refreshCard = () => globalScope.TabletopActions.setMode(globalScope.TabletopActions.getMode());
+
   async function requestFlurry(trigger) {
     const free = isFreeFlurry();
     const count = has("monk-heightened-focus") ? 3 : 2;
     const use = await confirmFocus("疾風連擊", trigger, `用附贈動作進行 ${count} 次徒手打擊。`, free);
-    if (!use || (!free && !spendFocus())) return;
-    notify([`疾風連擊：進行 ${count} 次徒手打擊。${use.remaining}`, getFleetStepNote()].filter(Boolean).join(""));
+    if (!use) return;
+    const previous = flurry;
+    flurry = { left: count, count, isCurrent: mode().captureCombatCheck(), remaining: use.pool.remaining - (free ? 0 : 1) };
+    if (!free && !spendFocus()) {
+      flurry = previous;
+      return;
+    }
+    await continueFlurry(trigger);
+  }
+
+  function describeStrike() {
+    const attack = globalScope.TabletopActions.getResolutionAttack({ kind: "unarmed" });
+    if (!attack) return "";
+    const damage = attack.damage.map(part => `${part.expression ?? part.fixed} ${globalScope.getDamageTypeLabel?.(part.damageType) || ""}`.trim()).join("＋");
+    return `命中 ${globalScope.formatSignedValue(attack.attackBonus)}${damage && `，傷害 ${damage}`}。\n`;
+  }
+
+  // 每一擊都可改用擒抱或推撞。攻擊骰擲出後才算用掉這一擊，取消擲骰會回到同一擊。
+  async function continueFlurry(trigger) {
+    const current = getFlurry();
+    while (current && getFlurry() === current) {
+      const index = current.count - current.left + 1;
+      const choice = await globalScope.AppDialog.showContent({
+        title: `疾風連擊　第 ${index}／${current.count} 擊`, trigger, cancelLabel: "先停下來", dismissOnBackdrop: false,
+        message: `${describeStrike()}每一擊都可以換目標，兩擊之間也能移動。`,
+        actions: [{ value: "grapple", label: "擒抱" }, { value: "shove", label: "推撞" }, { value: "unarmed", label: "攻擊", intent: "primary" }]
+      });
+      if (!choice || getFlurry() !== current) break;
+      if (mode().isCharacterIncapacitated()) {
+        warn("失能時無法繼續疾風連擊。");
+        break;
+      }
+      let closed;
+      const result = await globalScope.TabletopActions.runUnarmedStrike(choice, {
+        title: `疾風連擊・第 ${index} 擊`, trigger, key: "monk-flurry", flurry: true, onFinish: promise => { closed = promise; }
+      });
+      if (!result?.ok) break;
+      await closed;
+      if (choice !== "unarmed" || result.results.length) current.left--;
+    }
+    if (!current) return;
+    refreshCard();
+    if (current.left) {
+      if (getFlurry() === current) globalScope.AppDialog.notify(`疾風連擊還剩 ${current.left} 擊，可從「聚氣凝神」繼續。`);
+    } else if (getFleetStepNote()) notify(getFleetStepNote());
   }
 
   async function requestPatientDefense(trigger) {
@@ -186,6 +242,7 @@
     const use = await confirmFocus("以退為進", trigger, "用附贈動作同時撤離和閃避。\n撤離：這回合移動不引發藉機攻擊。\n閃避：到你的下個回合開始前，攻擊你的人有劣勢，你的敏捷豁免有優勢。"
       + (heightened ? `\n凝神入微：擲 ${formula} 獲得臨時 HP。` : ""));
     if (!use) return;
+    flurry = null;
     if (!heightened) {
       if (spendFocus()) notify(`以退為進：已撤離並閃避。${use.remaining}`);
       return;
@@ -203,6 +260,7 @@
     const use = await confirmFocus("御風而行", trigger, "用附贈動作同時撤離和疾走，這回合的跳躍距離加倍。"
       + `\n撤離：這回合移動不引發藉機攻擊。\n疾走：這回合可多移動${speed === null ? "等同速度的距離" : ` ${speed} 呎`}。`
       + (heightened ? "\n凝神入微：可帶著 5 呎內 1 名大型或更小的自願生物一起移動，它的移動不引發藉機攻擊。" : ""));
+    if (use) flurry = null;
     if (use && spendFocus()) notify(`御風而行：已撤離並疾走，跳躍距離加倍。${use.remaining}`);
   }
 
@@ -217,9 +275,204 @@
       primary: { label: "疾風連擊", disabled: incapacitated || (empty && !free), run: requestFlurry },
       status: [incapacitated ? cost : free ? "無須消耗專注點" : cost, pool && `剩 ${pool.remaining}／${pool.maximum} 點`],
       secondary: [
+        ...(getFlurry() ? [{ button: { label: `繼續剩下 ${flurry.left} 擊`, disabled: incapacitated, run: continueFlurry }, status: "疾風連擊，不再消耗" }] : []),
         { button: { label: "以退為進", disabled: incapacitated || empty, run: requestPatientDefense }, status: cost },
         { button: { label: "御風而行", disabled: incapacitated || empty, run: requestStepOfTheWind }, status: cost }
       ]
+    };
+  }
+
+  function choiceCard(name, detail) {
+    const label = document.createElement("label");
+    label.className = "tabletop-cast-form__choice";
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.dataset.stateTransient = "true";
+    const copy = document.createElement("span");
+    copy.className = "tabletop-cast-metamagic__copy";
+    const title = document.createElement("strong");
+    title.textContent = name;
+    const note = document.createElement("small");
+    note.textContent = detail;
+    copy.append(title, note);
+    label.append(input, copy);
+    return { label, input };
+  }
+
+  const describeTechnique = ({ name, save, effect }, dc) => save
+    ? `目標進行${globalScope.CharacterAbilityLabels[save]}豁免（DC ${dc}），${effect}` : `目標${effect}`;
+
+  const readSaveDc = () => globalScope.evaluateClassValue("monk", "saveDc", globalScope.ActionPanel.getClassValueContext("monk"));
+  const STUN_NOTES = Object.freeze(["豁免失敗：震懾到你的下個回合開始。力量和敏捷豁免自動失敗，攻擊它有優勢。",
+    "豁免成功：速度減半到你的下個回合開始，下一次攻擊它有優勢。"]);
+
+  // 豁免成功或失敗，下一次攻擊同一個目標都有優勢。震懾的目標之後每次都有，由玩家勾選保留。
+  function rememberStun(name) {
+    globalScope.TabletopResolution.rememberFollowUp(name, "", {
+      text: `${name}：再攻擊同一個目標時有優勢，到你的下個回合開始前。`,
+      keep: "目標已震懾，或這次打別的目標，留到下次再問"
+    });
+    return `專注點剩 ${readPool().remaining} 點。下次攻擊時會提醒你。`;
+  }
+
+  // 命中視窗可以直接勾選。手擲攻擊的玩家從動作頁使用。
+  async function requestStun(trigger) {
+    const { name } = getFeature(STUNNING);
+    const pool = readPool();
+    const isCurrent = captureFocus();
+    const dc = readSaveDc();
+    if (!pool?.remaining || !isCurrent()) return;
+    const confirmed = await globalScope.AppDialog.requestDecision({
+      title: `使用${name}`, trigger, cancelLabel: "取消", confirmLabel: "使用能力", dismissOnBackdrop: false,
+      message: `徒手或武僧武器命中後使用，每回合 1 次。${costText(pool)}。`
+    });
+    if (!confirmed) return;
+    if (!isCurrent() || !spendFocus()) return warn("能力已變更或不再可用，這次沒有消耗專注點。");
+    await globalScope.TabletopResolution.showSummary([`目標進行體質豁免（DC ${dc}）`, ...STUN_NOTES, rememberStun(name)], { title: name, trigger });
+  }
+
+  function getStunAction() {
+    const pool = readPool();
+    const incapacitated = mode().isCharacterIncapacitated();
+    return {
+      primary: { label: "使用能力", ariaLabel: "使用震懾打擊", disabled: incapacitated || !pool?.remaining, run: requestStun },
+      status: [incapacitated ? "失能時無法使用動作" : pool?.remaining ? "命中後消耗 1 點，命中視窗也能勾選" : "專注點已用完", pool && `剩 ${pool.remaining}／${pool.maximum} 點`]
+    };
+  }
+
+  // 命中視窗的一項：震懾打擊、散打技巧與震顫掌。共用專注點，兩項都勾時總點數不能超過剩餘。
+  // 震懾打擊不限自己的回合，也不要求沒穿護甲，只看是不是徒手或武僧武器。
+  function getStrikeBenefit(attack, { unarmed, flurry: fromFlurry }) {
+    if (!getLevel()) return null;
+    const { remaining = 0 } = readPool() || {};
+    const stunning = (unarmed || attack?.monkWeapon) && remaining && getFeature(STUNNING);
+    const technique = fromFlurry && getFeature(TECHNIQUE);
+    const palm = unarmed && remaining >= PALM_COST && getFeature(PALM);
+    if (!stunning && !technique && !palm) return null;
+    const dc = readSaveDc();
+    const level = getLevel();
+    const sameActor = mode().captureCombatCheck();
+    const isCurrent = () => sameActor() && getLevel() === level;
+    return {
+      name: "武僧", rule: {}, effectOnly: true, isCurrent,
+      createControl() {
+        const element = document.createElement("div");
+        element.className = "tabletop-attack-benefit";
+        const stun = !stunning ? null : choiceCard(`${stunning.name}：花 1 點專注點`, `每回合 1 次，剩 ${remaining} 點。目標體質豁免 DC ${dc}，失敗就震懾。`);
+        const quiver = !palm ? null : choiceCard(`${palm.name}：花 ${PALM_COST} 點專注點`, mode().isStateActive(PALM)
+          ? "每次只能影響 1 個生物。改用在這個目標，原本的震動會無害結束。" : `施加震動，持續 ${level} 天，之後可引發傷害。`);
+        let select = null;
+        if (stun) element.append(stun.label);
+        if (technique) {
+          const label = document.createElement("label");
+          label.className = "tabletop-resolution-target";
+          select = document.createElement("select");
+          select.dataset.stateTransient = "true";
+          select.add(new Option("選擇效果（可不選）", ""));
+          for (const { name } of technique.flurryTechnique) select.add(new Option(name, name));
+          const preview = document.createElement("p");
+          preview.setAttribute("aria-live", "polite");
+          preview.hidden = true;
+          select.addEventListener("change", () => {
+            const chosen = technique.flurryTechnique[select.selectedIndex - 1];
+            preview.textContent = chosen ? describeTechnique(chosen, dc) : "";
+            preview.hidden = !chosen;
+          });
+          label.append(technique.name, select);
+          element.append(label, preview);
+        }
+        if (quiver) element.append(quiver.label);
+        if (stun && quiver && remaining < PALM_COST + 1) {
+          const sync = () => {
+            stun.input.disabled = quiver.input.checked;
+            quiver.input.disabled = stun.input.checked;
+          };
+          stun.input.addEventListener("change", sync);
+          quiver.input.addEventListener("change", sync);
+        }
+        const row = (feature, detail, extra = {}, spend) => ({ label: feature.name, kind: "manual", target: "display", detail,
+          benefit: { name: feature.name, isCurrent, ...(spend && { spend }) }, ...extra });
+        return { element, readRows: () => [
+          stun?.input.checked && row(stunning, `目標進行體質豁免（DC ${dc}）`, {
+            notes: STUN_NOTES, afterHit: () => rememberStun(stunning.name)
+          }, spendFocus),
+          select?.value && row(technique, "", { label: `${technique.name}・${select.value}`,
+            detail: describeTechnique(technique.flurryTechnique[select.selectedIndex - 1], dc) }),
+          quiver?.input.checked && row(palm, `已施加震動，持續 ${level} 天`, {
+            afterHit: () => `專注點剩 ${readPool().remaining} 點。之後從「動作」或總覽的${palm.name}引發傷害。`
+          }, startPalm)
+        ].filter(Boolean) };
+      }
+    };
+  }
+
+  function startPalm() {
+    const pool = readPool();
+    if (!pool || pool.remaining < PALM_COST) return false;
+    if (mode().isStateActive(PALM)) mode().endState(PALM);
+    return mode().startState(PALM).ok;
+  }
+
+  // 徒手命中時多半已在命中視窗施加。手擲攻擊的玩家可從動作頁補記。
+  async function requestPalmStart(trigger) {
+    const { name } = getFeature(PALM);
+    const pool = readPool();
+    const isCurrent = captureFocus();
+    if (!pool || pool.remaining < PALM_COST || !isCurrent()) return;
+    const confirmed = await globalScope.AppDialog.requestDecision({
+      title: `使用${name}`, trigger, cancelLabel: "取消", confirmLabel: "施加震動", dismissOnBackdrop: false,
+      message: `徒手打擊命中生物時使用。消耗 ${PALM_COST} 點專注點（${pool.remaining} → ${pool.remaining - PALM_COST}），震動持續 ${getLevel()} 天。`
+    });
+    if (!confirmed) return;
+    // 啟動狀態時已經會提示剩餘點數。
+    if (!isCurrent() || !startPalm()) warn("能力已變更或不再可用，這次沒有消耗專注點。");
+  }
+
+  async function requestPalmDamage(trigger) {
+    const option = globalScope.ActionPanel.getTabletopOptions("action").find(item => item.featureId === PALM);
+    const active = mode().captureStateCheck(PALM);
+    const { name } = getFeature(PALM) || {};
+    if (!option?.resolution || !mode().isStateActive(PALM) || mode().isCharacterIncapacitated()) return;
+    const confirmed = await globalScope.AppDialog.requestDecision({
+      title: name, trigger, cancelLabel: "取消", confirmLabel: "引發傷害", dismissOnBackdrop: false,
+      message: "用 1 個動作，或在攻擊動作中放棄 1 次攻擊。你和目標要在同一個位面。引發後震動就會結束。"
+    });
+    if (!confirmed) return;
+    const result = await globalScope.TabletopResolution.run(option.resolution, {
+      title: name, trigger, sourceLabel: name, directEffect: true, rollDamage: true,
+      commit: () => active() && !mode().isCharacterIncapacitated() && mode().endState(PALM).ok
+    });
+    if (result?.reason === "commit") warn("角色狀態已變更，這次沒有引發傷害。");
+  }
+
+  function getPalmAction() {
+    const active = mode().isStateActive(PALM);
+    const incapacitated = mode().isCharacterIncapacitated();
+    const pool = readPool();
+    const short = !pool || pool.remaining < PALM_COST;
+    return active ? {
+      primary: { label: "引發傷害", disabled: incapacitated, run: requestPalmDamage },
+      status: incapacitated ? "失能時無法使用動作" : "用 1 個動作，或放棄 1 次攻擊",
+      secondary: [{ button: { label: "無害結束", run: () => mode().endState(PALM) }, status: "無須動作" }]
+    } : {
+      primary: { label: "施加震動", disabled: short || incapacitated, run: requestPalmStart },
+      status: [incapacitated ? "失能時無法使用動作" : `徒手命中時，消耗 ${PALM_COST} 點`, pool && `剩 ${pool.remaining}／${pool.maximum} 點`]
+    };
+  }
+
+  // 震顫掌的狀態卡也能直接引發傷害。
+  function getStateAction(id) {
+    return id === PALM && mode().isStateActive(PALM)
+      ? { label: "引發傷害", disabled: mode().isCharacterIncapacitated(), run: requestPalmDamage } : null;
+  }
+
+  // 附贈的徒手打擊要符合武藝的條件。符合時由動作頁的共用結算處理。
+  function getMartialArtsAction() {
+    const active = globalScope.isMonkMartialArtsActive(globalScope.getMonkMartialArtsWeapon().名稱, true);
+    const incapacitated = mode().isCharacterIncapacitated();
+    return active && !incapacitated ? null : {
+      primary: { label: "攻擊結算", disabled: true },
+      status: incapacitated ? "失能時無法使用動作" : "穿護甲、持盾或拿著武僧武器以外的武器時不能用"
     };
   }
 
@@ -328,6 +581,9 @@
     if (option.userContent) return null;
     if (option.featureId === "monk-focus") return getFocusAction();
     if (option.featureId === METABOLISM) return getMetabolismAction();
+    if (option.featureId === STUNNING) return getStunAction();
+    if (option.featureId === PALM) return getPalmAction();
+    if (option.featureId === "monk-martial-arts" && option.sourceMode === "bonus") return getMartialArtsAction();
     return option.featureId === DEFLECT || option.featureId === SLOW_FALL ? getDefenseAction(option.featureId) : null;
   }
 
@@ -337,5 +593,5 @@
     return featureId === RESTORATION ? getRestorationAction() : null;
   }
 
-  globalScope.TabletopMonk = Object.freeze({ getInitiativeOffer, restorePerfectFocus, getFleetStepNote, getAction, getHintAction });
+  globalScope.TabletopMonk = Object.freeze({ getInitiativeOffer, restorePerfectFocus, getFleetStepNote, getStrikeBenefit, getAction, getStateAction, getHintAction });
 })(typeof window !== "undefined" ? window : globalThis);

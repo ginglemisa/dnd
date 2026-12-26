@@ -384,6 +384,221 @@ async function verifySurvivor({ page, dialog, button, setup, panel, dice, spent,
   assert.deepEqual([await saves(), await spent()], [[0, 1], 0]);
 }
 
+const PALM = "monk-quivering-palm";
+
+// 震懾打擊不要求沒穿護甲，徒手與武僧武器都能用。沒勾或未命中就不扣點。
+async function verifyStunning({ page, dialog, button, setup, dice, spent, text, fits, history, action }) {
+  const attack = (hand = "main") => page.locator(`[data-weapon-resolution="${hand}"]`).first().click();
+  const stun = dialog.getByRole("checkbox", { name: /震懾打擊/u });
+  const items = [["短矛", "spear"], ["長劍", "longsword"], ["匕首", "dagger"], ["皮甲", "leather"]].map(([itemId, uid]) => ({ uid, itemId, quantity: 1 }));
+  const inventory = { __inventory: { version: 1, items } };
+  await setup(5);
+  await dice(15, 6);
+  await attack();
+  assert.match(await text(), /震懾打擊：花 1 點專注點[\s\S]*每回合 1 次，剩 5 點。目標體質豁免 DC 14，失敗就震懾/u);
+  assert.equal(await stun.isChecked(), false);
+  assert.doesNotMatch(await text(), /散打技巧/u, "散打技巧只跟著疾風連擊");
+  assert.ok(await fits());
+  await stun.check();
+  await button("命中").click();
+  assert.match(await text(), /6 \+ 4 = 10[\s\S]*震懾打擊；目標進行體質豁免（DC 14）[\s\S]*豁免失敗：震懾[\s\S]*豁免成功：速度減半[\s\S]*專注點剩 4 點。下次攻擊時會提醒你/u);
+  assert.equal(await spent(), 1);
+  await button("完成").click();
+  // 下一次攻擊先問顆數。目標已震懾時可以保留，之後繼續問。
+  await attack();
+  assert.match(await text(), /震懾打擊：再攻擊同一個目標時有優勢，到你的下個回合開始前/u);
+  await dialog.getByRole("checkbox", { name: /目標已震懾/u }).check();
+  await button("擲 2 顆取高").click();
+  await button("未命中").click();
+  assert.equal((await history(1))[0], "2d20 取高+7");
+  await attack();
+  await button("擲 1 顆").click();
+  await button("未命中").click();
+  await page.locator(".app-dialog").waitFor({ state: "detached" });
+  await attack();
+  await stun.check();
+  await button("未命中").click();
+  await page.locator(".app-dialog").waitFor({ state: "detached" });
+  assert.equal(await spent(), 1, "未命中不扣點");
+  for (const [level, extra, count] of [[4, {}, 0], [5, { builtInResourceUsage: { [FOCUS]: 5 } }, 0], [5, { ...inventory, mainHand: "短矛" }, 1],
+    [5, { ...inventory, mainHand: "短矛", armor: "皮甲" }, 1], [5, { ...inventory, mainHand: "長劍" }, 0]]) {
+    await setup(level, extra);
+    await attack();
+    const single = button("命中");
+    await single.waitFor();
+    assert.equal(await stun.count(), count, JSON.stringify([level, extra.mainHand, extra.armor]));
+    await button("結束，不擲傷害").click();
+    await button("完成").click();
+  }
+  // 手擲攻擊時從動作頁扣點。
+  await setup(5, {}, false);
+  await (await action("action", "curated-stunning-strike")).getByRole("button", { name: "使用震懾打擊" }).click();
+  await button("使用能力").click();
+  assert.match(await text(), /體質豁免（DC 14）[\s\S]*專注點剩 4 點/u);
+  await button("完成").click();
+  assert.equal(await spent(), 1);
+}
+
+async function verifyFlurry({ page, dialog, button, setup, action, dice, spent, text, fits, toast }) {
+  const start = async (name = "疾風連擊") => (await action("bonus", "focused-aim")).getByRole("button", { name, exact: true }).click();
+  const technique = dialog.locator("select");
+  await setup(5);
+  await dice(15, 6);
+  await start();
+  await button("使用能力").click();
+  assert.equal(await spent(), 1);
+  assert.match(await text(), /第 1／2 擊[\s\S]*命中 \+7，傷害 1d8\+4 鈍擊。[\s\S]*可以換目標/u);
+  assert.ok(await fits());
+  await button("攻擊").click();
+  assert.deepEqual(await technique.locator("option").allInnerTexts(), ["選擇效果（可不選）", "截擊", "擊退", "擊倒"]);
+  await technique.selectOption("擊倒");
+  assert.match(await text(), /目標進行敏捷豁免（DC 14），失敗就倒地/u);
+  assert.ok(await fits());
+  await button("命中").click();
+  assert.match(await text(), /散打技巧・擊倒；目標進行敏捷豁免（DC 14），失敗就倒地/u);
+  await button("完成").click();
+  // 第二擊改用推撞。推撞沒有攻擊檢定，也就沒有散打技巧。
+  assert.match(await text(), /第 2／2 擊/u);
+  await button("推撞").click();
+  assert.match(await text(), /DC 15/u, "敏捷較高時用敏捷算 DC");
+  assert.doesNotMatch(await text(), /散打技巧/u);
+  await button("完成").click();
+  await page.locator(".app-dialog").waitFor({ state: "detached" });
+  assert.equal(await spent(), 1, "整套只扣 1 點");
+  assert.equal(await page.getByRole("button", { name: /繼續剩下/u }).count(), 0);
+  // 中途停下來可以繼續，不再扣點。未命中直接接下一擊。
+  await setup(10);
+  await start();
+  await button("使用能力").click();
+  await button("攻擊").click();
+  await button("未命中").click();
+  assert.match(await text(), /第 2／3 擊/u);
+  await button("先停下來").click();
+  await toast(/疾風連擊還剩 2 擊，可從「聚氣凝神」繼續/u);
+  await start("繼續剩下 2 擊");
+  assert.match(await text(), /第 2／3 擊/u);
+  await button("擒抱").click();
+  await button("完成").click();
+  assert.match(await text(), /第 3／3 擊/u);
+  await button("攻擊").click();
+  await button("結束，不擲傷害").click();
+  await button("完成").click();
+  await page.locator(".app-dialog").waitFor({ state: "detached" });
+  assert.equal(await spent(), 1);
+  // 換角色或休息補回專注點後，剩下的次數作廢。
+  await start();
+  await button("使用能力").click();
+  await button("先停下來").click();
+  await page.evaluate(key => TabletopMode.setBuiltInResourceSpent(key, 0, 10), FOCUS);
+  assert.equal(await (await action("bonus", "focused-aim")).getByRole("button", { name: /繼續剩下/u }).count(), 0);
+  // 流雲步在整套打完後才提醒。
+  await setup(11);
+  await start();
+  await button("使用能力").click();
+  for (let index = 0; index < 3; index++) {
+    await button("擒抱").click();
+    await button("完成").click();
+  }
+  await toast(/流雲步：現在可以再用御風而行/u);
+  // 沒有子職時照樣逐擊結算，只是沒有散打技巧。
+  await setup(2, { subclass: "" });
+  await dice(15, 6);
+  await start();
+  await button("使用能力").click();
+  await button("攻擊").click();
+  await button("命中").waitFor();
+  assert.equal(await technique.count(), 0);
+  await button("命中").click();
+  await button("完成").click();
+  await button("先停下來").click();
+}
+
+async function verifyPalm({ page, dialog, button, setup, action, panel, dice, spent, text, rolled, fits, toast }) {
+  const active = () => page.evaluate(id => TabletopMode.isStateActive(id), PALM);
+  const attack = () => page.locator('[data-weapon-resolution="main"]').first().click();
+  const palm = dialog.getByRole("checkbox", { name: /震顫掌/u });
+  const stun = dialog.getByRole("checkbox", { name: /震懾打擊/u });
+  await setup(17, { builtInResourceUsage: { [FOCUS]: 13 } });
+  await panel("overview");
+  assert.equal(await page.locator(`#tabletop-state-overview [data-tabletop-state="${PALM}"]`).count(), 0, "還沒施加時不占總覽");
+  await panel("actions");
+  await dice(15, 6);
+  await attack();
+  assert.ok(await fits());
+  await stun.check();
+  assert.ok(await palm.isDisabled(), "剩 4 點時不能同時用兩項");
+  await stun.uncheck();
+  await palm.check();
+  assert.ok(await stun.isDisabled());
+  await button("命中").click();
+  assert.match(await text(), /震顫掌；已施加震動，持續 17 天[\s\S]*專注點剩 0 點/u);
+  await button("完成").click();
+  assert.deepEqual([await active(), await spent()], [true, 17]);
+  // 長短休都保留，存檔讀回後仍在，分享不帶。
+  for (const kind of ["shortRest", "longRest"]) {
+    const result = await page.evaluate(async kind => TabletopMode.commitRest(kind, {}, TabletopMode.getRestContext({ kind }).token), kind);
+    assert.ok(result.ok, result.message);
+    assert.equal(await active(), true, kind);
+  }
+  assert.deepEqual(await page.evaluate(async () => {
+    const data = JSON.parse(collectJsonExportText().text);
+    validateCharacterState(data);
+    const shared = collectShareState().activeStates;
+    await applyStateObject(data);
+    TabletopMode.setMode("tabletop");
+    return [data.activeStates, shared === undefined, TabletopMode.isStateActive("monk-quivering-palm")];
+  }), [[{ id: PALM }], true, true]);
+  await panel("overview");
+  const card = page.locator(`#tabletop-state-overview [data-tabletop-state="${PALM}"]`);
+  assert.match(await card.innerText(), /震顫掌[\s\S]*無害結束[\s\S]*引發傷害/u);
+  await dice(6);
+  await card.getByRole("button", { name: "引發傷害" }).click();
+  await button("取消").click();
+  assert.equal(await active(), true);
+  await card.getByRole("button", { name: "引發傷害" }).click();
+  await button("引發傷害").click();
+  assert.match(await rolled(/60/u), /DC 17/u);
+  assert.equal(await active(), false);
+  // 動作頁補記與無害結束。
+  await setup(17);
+  await (await action("action", "quivering-palm")).getByRole("button", { name: "施加震動" }).click();
+  await button("施加震動").click();
+  await toast(/已啟動震顫掌，專注點剩餘 13／17/u);
+  await (await action("action", "quivering-palm")).getByRole("button", { name: "無害結束" }).click();
+  assert.deepEqual([await active(), await spent()], [false, 4]);
+  // 已有目標時再施加，只留新的目標。
+  await setup(17, { activeStates: [{ id: PALM }] });
+  await dice(15, 6);
+  await attack();
+  assert.match(await text(), /原本的震動會無害結束/u);
+  await palm.check();
+  await stun.check();
+  await button("命中").click();
+  await button("完成").click();
+  assert.deepEqual([await active(), await spent()], [true, 5]);
+  await setup(16);
+  await attack();
+  await button("命中").waitFor();
+  assert.equal(await palm.count(), 0);
+  await button("結束，不擲傷害").click();
+  await button("完成").click();
+}
+
+async function verifyBonusStrike({ page, button, setup, action, dice, text }) {
+  const strike = async () => (await action("bonus", "martial-arts-bonus")).getByRole("button", { name: "攻擊結算" });
+  await setup(1, { mainHand: "" });
+  await dice(15, 6);
+  await (await strike()).click();
+  await button("命中").click();
+  assert.match(await text(), /6 \+ 4 = 10/u);
+  await button("完成").click();
+  await setup(1, { armor: "皮甲", __inventory: { version: 1, items: [{ uid: "leather", itemId: "皮甲", quantity: 1 }] } });
+  assert.ok(await (await strike()).isDisabled());
+  assert.match(await (await action("bonus", "martial-arts-bonus")).innerText(), /穿護甲、持盾或拿著武僧武器以外的武器時不能用/u);
+  await setup(1, { activeConditions: ["stunned"] });
+  assert.ok(await (await strike()).isDisabled());
+}
+
 async function verifyMonkActions(browser, url) {
   for (const width of [320, 390]) {
     const sheet = await openMonk(browser, url, width);
@@ -397,10 +612,14 @@ async function verifyMonkActions(browser, url) {
       await verifyDefense(sheet);
       await verifyRestoration(sheet);
       await verifySurvivor(sheet);
+      await verifyStunning(sheet);
+      await verifyFlurry(sheet);
+      await verifyPalm(sheet);
+      await verifyBonusStrike(sheet);
       assert.deepEqual(sheet.errors, []);
     } finally { await sheet.page.close(); }
   }
-  console.log("Monk regression passed: Evasion, raging Strength choice, initiative recovery, focus card, healing, damage reduction, conditions and save rerolls at 320/390px.");
+  console.log("Monk regression passed: Evasion, raging Strength choice, initiative recovery, focus card, healing, damage reduction, conditions, save rerolls, Stunning Strike, Flurry of Blows, Quivering Palm and the bonus strike at 320/390px.");
 }
 
 module.exports = { verifyMonkActions };

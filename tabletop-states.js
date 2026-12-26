@@ -415,6 +415,8 @@
         if (note) actions.append(element("p", restart.ok ? "druid-card__note" : "druid-card__warning", note));
       }
       if (definition.reapply) actions.append(activeButton(definition));
+      const own = globalScope.TabletopMonk?.getStateAction(id);
+      if (own) actions.append(stateButton(own.label, own.run, own));
       if (actions.childElementCount) card.append(actions);
       const timing = element("details", "tabletop-state-card__timing");
       const trigger = element("summary", "", "持續與結束條件");

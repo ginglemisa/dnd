@@ -238,7 +238,7 @@ const createTabletopEffects = (globalScope, session, {
           ...state, id: feature.id, benefits,
           get activeLabel() { return sacred ? sacredWeaponLabel(sacred) : state.activeLabel || state.label + "中"; },
           ...(sacred && !sacred.weapon && { restartLabel: "指定武器" }),
-          hideWhenInactive: Boolean(state.start?.withState),
+          hideWhenInactive: Boolean(state.hideWhenInactive || state.start?.withState),
           owner,
           endsOn: levelOverride("endsOnByLevel")?.endsOn || state.endsOn || [],
           duration: levelOverride("durationByLevel")?.duration || state.duration,

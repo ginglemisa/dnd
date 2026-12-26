@@ -631,6 +631,7 @@
       attackBonus, damage, ability: details?.ability || "", proficient: details?.proficient ?? null,
       ...(!fields && weaponHasProperty(details?.weapon, "靈巧") && { finesse: true }),
       ...(!fields && details?.strengthOrDexterity && { strengthOrDexterity: true }),
+      ...(kind === "weapon" && globalScope.isMonkWeapon?.(details?.weapon || getEquippedWeapon(chosen)) && { monkWeapon: true }),
       ...(onHit.length && { onHit }),
       ...(!fields && details?.sacredWeapon && { sacredWeapon: details.sacredWeapon }),
       ...(details?.unarmedEffects && { unarmedEffects: details.unarmedEffects, freeStrike,
@@ -1406,7 +1407,8 @@
     if (!resource && (resolution?.length || option.classEffect) && !option.resourceKey) {
       const display = option.presentation;
       const fixedTempHp = resolution?.[0]?.effect?.kind === "temporary-hp" && Number.isInteger(resolution[0].effect.fixed);
-      const button = createElement("button", "", display?.useLabel || (fixedTempHp ? "給予臨時 HP" : "結算"));
+      const button = createElement("button", "", display?.useLabel || (fixedTempHp ? "給予臨時 HP"
+        : option.featureId === "monk-martial-arts" ? "攻擊結算" : "結算"));
       button.type = "button";
       button.dataset.actionResolution = option.key;
       const blocked = option.classEffect && (isResourceActionBlockedByIncapacitation(option) ? "失能時無法使用動作" : option.resolutionUnavailable);
@@ -1851,9 +1853,15 @@
     return true;
   }
 
+  // 由其他能力發起的徒手打擊、擒抱或推撞，算法和動作頁的同名選項相同。
+  function runUnarmedStrike(key, options) {
+    return globalScope.TabletopResolution.run(getActionResolution({ key }), options);
+  }
+
   function getActionResolution(option) {
     if (option.resolution?.length) return option.resolution;
-    if (option.key === "unarmed" || (option.featureId === "monk-martial-arts" && globalScope.getUnarmedStrikeEffects?.()
+    if (option.key === "unarmed" || (option.featureId === "monk-martial-arts"
+      && (option.sourceMode === "bonus" || globalScope.getUnarmedStrikeEffects?.())
       && globalScope.isMonkMartialArtsActive?.(globalScope.getMonkMartialArtsWeapon().名稱, true))) return [{
       check: { kind: "attack", attack: "unarmed", mode: "melee", ability: "current" },
       effect: { kind: "damage" }
@@ -2043,7 +2051,7 @@
           title: option.featureId === "cleric-turn-undead" ? "驅散不死生物" : `使用${title}`,
           message: [spend, option.damageTypes && `擲 ${steps[0].effect.formula} 決定傷害`].filter(Boolean).join("，") + "。"
             + (option.turnUndead ? "\n" + globalScope.TabletopCleric.turnUndeadSave(option.turnUndead) + "失敗會恐慌並失能 1 分鐘。" : "")
-            + (selfHealing && health.maximumHp > 0 && health.currentHp >= health.maximumHp
+            + (selfHealing && health?.maximumHp > 0 && health.currentHp >= health.maximumHp
               ? `\nHP 已滿（${health.currentHp}/${health.maximumHp}），這次不會恢復生命值。` : ""),
           cancelLabel: "取消",
           confirmLabel: option.spendOnSuccess ? `擲 ${steps[0].effect.formula}` : resource ? "使用能力" : "結算",
@@ -2079,7 +2087,7 @@
       const result = await resolution.run(steps, {
         title, trigger, sourceLabel: title, healingTarget, hideAttackMode: option.hideAttackMode, append: option.append,
         ...(secondWind ? { notes: [getTacticalShiftNote()] }
-          : option.featureId === "monk-wholeness-of-body" ? { notes: [globalScope.TabletopMonk.getFleetStepNote()] } : {}),
+          : ["monk-wholeness-of-body", "monk-martial-arts"].includes(option.featureId) && option.sourceMode === "bonus" ? { notes: [globalScope.TabletopMonk.getFleetStepNote()] } : {}),
         summary: option.turnUndead ? spend + "。豁免失敗的不死生物另外恐慌並失能 1 分鐘，焚燒傷害不會讓驅散提前結束。" : spend,
         mastery: option.mastery,
         directEffect: option.classEffect && steps[0].check?.kind !== "attack",
@@ -4323,7 +4331,7 @@ function showActionTab(mode, focusTab) {
   globalScope.TabletopActions = Object.freeze({
     createMagicChargeControl,
     getMode: () => currentMode, setMode, setOnboardingPreview, getActionResourceState, consumeActionResource, getResolutionAttack, getAttackChoices, createMasteryReplacement,
-    getAttackAmmoBlocker, spendAttackAmmo, resourceRecoveryAction, requestCheckBonus, resolvePaidMetamagic, restoreSuperiorInspiration
+    runUnarmedStrike, getAttackAmmoBlocker, spendAttackAmmo, resourceRecoveryAction, requestCheckBonus, resolvePaidMetamagic, restoreSuperiorInspiration
   });
 
   if (typeof document !== "undefined") {

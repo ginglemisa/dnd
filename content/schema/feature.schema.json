@@ -176,6 +176,8 @@
         "while": { "$ref": "#/definitions/stateId", "description": "只能在指定狀態期間啟動，隨該狀態一起結束。" },
         "startLabel": { "type": "string", "minLength": 1 },
         "endLabel": { "type": "string", "minLength": 1 },
+        "hideWhenInactive": { "const": true, "description": "還沒啟動時不列在總覽，例如命中後才能施加的效果。" },
+        "keepOnLongRest": { "const": true, "description": "持續好幾天的效果，長休後保留。" },
         "startHint": { "type": "string", "minLength": 1 },
         "start": {
           "type": "object", "additionalProperties": false,
@@ -263,6 +265,18 @@
               "name": { "type": "string", "pattern": "\\S" },
               "cost": { "type": "integer", "minimum": 1, "maximum": 10 },
               "requirement": { "type": "string", "pattern": "\\S" },
+              "save": { "$ref": "#/definitions/ability" },
+              "effect": { "type": "string", "pattern": "\\S" }
+            }
+          }
+        },
+        "flurryTechnique": {
+          "description": "疾風連擊給予的攻擊命中後可選 1 種的效果。save 是目標要進行的豁免，effect 接在豁免 DC 後面，或單獨說明處理方式。",
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["name", "effect"],
+            "properties": {
+              "name": { "type": "string", "pattern": "\\S" },
               "save": { "$ref": "#/definitions/ability" },
               "effect": { "type": "string", "pattern": "\\S" }
             }
