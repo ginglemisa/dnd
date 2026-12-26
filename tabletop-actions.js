@@ -1384,7 +1384,7 @@
     if (option.while && option.featureId) globalScope.TabletopStates?.appendBenefitControl(description, option.while, option.featureId);
     if (option.featureId) appendFontOfMagicControl(description, option);
     const attackAction = globalScope.TabletopWarlock?.getOnHitAction(option) || globalScope.TabletopBarbarian?.getAttackAction(option)
-      || globalScope.TabletopBard?.getReactionAction(option);
+      || globalScope.TabletopBard?.getReactionAction(option) || globalScope.TabletopMonk?.getAction(option);
     if (attackAction) {
       description.append(createTabletopActionArea(attackAction));
       return description;
@@ -1430,13 +1430,11 @@
       }
       if (option.healingDie) status.textContent = `剩餘 ${resource.remaining}/${resource.maximum} 顆 d${option.healingDie}`;
       if (option.layOnHands) status.textContent = `聖療剩餘 ${resource.remaining}/${resource.maximum} 點`;
-      if (option.freeFlurryOfBlows) status.textContent = `強化以退為進或御風而行 · 剩餘 ${resource.remaining}/${resource.maximum}`;
       const isInspiration = isGivingInspiration(option);
       const intervention = option.featureId === "cleric-divine-intervention";
       const useLabel = option.healingDie ? "選骰治療" : rage ? "恢復狂暴次數" : option.pactSlotLimit ? "恢復契約法術位" : intervention ? "選擇牧師法術"
         : option.layOnHands ? "使用聖療" : option.preserveLife ? "分配治療" : option.divineSpark ? "使用神聖火花"
         : option.featureId === "cleric-turn-undead" ? "驅散不死生物"
-        : option.featureId === "monk-focus" ? `消耗 ${formatResourceCost(resource)}`
         : option.presentation?.useLabel || (isInspiration ? "給予激勵" : option.featureId === "fighter-second-wind" ? "使用回氣"
           : option.featureId === "fighter-action-surge" ? "使用動作如潮" : option.featureId === "fighter-tactical-mind" ? "使用戰術思維" : "使用能力");
       const useButton = createElement("button", "", useLabel);
@@ -1462,7 +1460,7 @@
       );
       if (option.healingDie) useButton.setAttribute("aria-label", option.label + "，選骰治療，" + status.textContent);
       if (option.classEffect || option.requiresCapacity) useButton.setAttribute("aria-label", (option.presentation?.useLabel || "使用" + option.label) + "，" + status.textContent);
-      if (intervention || option.pactSlotLimit || option.divineSpark || option.preserveLife || option.layOnHands || option.featureId === "cleric-turn-undead" || option.freeFlurryOfBlows) {
+      if (intervention || option.pactSlotLimit || option.divineSpark || option.preserveLife || option.layOnHands || option.featureId === "cleric-turn-undead") {
         useButton.setAttribute("aria-label", useLabel + "，" + status.textContent);
       }
       if (intervention) {
@@ -2045,7 +2043,7 @@
           title: option.featureId === "cleric-turn-undead" ? "驅散不死生物" : `使用${title}`,
           message: [spend, option.damageTypes && `擲 ${steps[0].effect.formula} 決定傷害`].filter(Boolean).join("，") + "。"
             + (option.turnUndead ? "\n" + globalScope.TabletopCleric.turnUndeadSave(option.turnUndead) + "失敗會恐慌並失能 1 分鐘。" : "")
-            + (secondWind && health.maximumHp > 0 && health.currentHp >= health.maximumHp
+            + (selfHealing && health.maximumHp > 0 && health.currentHp >= health.maximumHp
               ? `\nHP 已滿（${health.currentHp}/${health.maximumHp}），這次不會恢復生命值。` : ""),
           cancelLabel: "取消",
           confirmLabel: option.spendOnSuccess ? `擲 ${steps[0].effect.formula}` : resource ? "使用能力" : "結算",
@@ -2080,7 +2078,8 @@
       }
       const result = await resolution.run(steps, {
         title, trigger, sourceLabel: title, healingTarget, hideAttackMode: option.hideAttackMode, append: option.append,
-        ...(secondWind ? { notes: [getTacticalShiftNote()] } : {}),
+        ...(secondWind ? { notes: [getTacticalShiftNote()] }
+          : option.featureId === "monk-wholeness-of-body" ? { notes: [globalScope.TabletopMonk.getFleetStepNote()] } : {}),
         summary: option.turnUndead ? spend + "。豁免失敗的不死生物另外恐慌並失能 1 分鐘，焚燒傷害不會讓驅散提前結束。" : spend,
         mastery: option.mastery,
         directEffect: option.classEffect && steps[0].check?.kind !== "attack",
@@ -2205,13 +2204,11 @@
   }
 
   function isMonkBonusResourceAction(option) {
-    return option.featureId === "monk-wholeness-of-body"
-      || (!option.userContent && option.sourceMode === "bonus" && option.resourceKey === "monk-focus-points");
+    return !option.userContent && option.sourceMode === "bonus" && option.resourceKey === "monk-focus-points";
   }
 
   function isResourceActionBlockedByIncapacitation(option) {
     if (option.classEffect && option.checkBonusOnly) return !globalScope.TabletopMode.canUseCheckBonus();
-    // 擲先攻時的調息歸元不需要附贈動作。
     return (option.requiresCapacity || option.classEffect || option.healingDie || option.restoreWith || isMonkBonusResourceAction(option))
       && globalScope.TabletopMode.isCharacterIncapacitated();
   }
@@ -2441,11 +2438,10 @@
       action.preserveLife, (action.preserveLife || action.layOnHands) && globalScope.TabletopMode.getLifeStatus(),
       action.layOnHands, action.layOnHands && globalScope.TabletopMode.getRemovableConditions(action.layOnHands.conditions),
       action.turnUndead, action.key, action.label, action.while, action.dice, action.description, pool.maximum,
-      pool.key, pool.label, pool.points, pool.remaining, pool.cost, dice?.ok, dice?.text, targetHp(action, pool),
-      action.resourceKey === "monk-uncanny-metabolism" ? globalScope.TabletopMode.getBuiltInResourceSpent("monk-focus-points") : null]);
+      pool.key, pool.label, pool.points, pool.remaining, pool.cost, dice?.ok, dice?.text, targetHp(action, pool)]);
     // 選項庫與超魔法的小卡有自己的資格預檢，沒有正常動作清單的 preferenceKey。
     const recheckOption = option.preferenceKey && (option.source === "種族" || option.userContent || option.wish
-      || isMonkBonusResourceAction(option) || option.featureId === "monk-uncanny-metabolism"
+      || isMonkBonusResourceAction(option)
       || option.requiresCapacity || option.while || option.restoreWith || option.endConditions || openedMode === "favorites");
     const expected = recheckOption || readCurrentOption ? actionToken(option, resource, userDice) : null;
     const readAction = readCurrentOption || (() => getModeOptionSet(openedMode).visible.find(action => action.preferenceKey === option.preferenceKey));
@@ -2495,7 +2491,6 @@
     }) : option.wish ? true : await globalScope.AppDialog.requestDecision({
       title: recovery ? "使用持久狂暴？" : inspirationDie ? "給予激勵" : option.turnUndead ? title : `使用${title}`,
       message: recovery ? `狂暴次數會從 ${recovery.remaining} 次恢復到 ${recovery.maximum} 次。長休後才能再用持久狂暴。`
-        : option.freeFlurryOfBlows ? `${spend}，強化以退為進或御風而行。疾風連擊無須消耗專注點。`
         : option.featureId === "fighter-action-surge" ? `${spend}。在你的回合多執行 1 個動作，不能是魔法動作。${resource.maximum > 1 ? "每回合最多 1 次。" : ""}`
         : conditions ? `${spend}，解除${conditions.join("、")}。`
         : option.turnUndead ? `${spend}。\n${globalScope.TabletopCleric.turnUndeadSave(option.turnUndead)}失敗會恐慌並失能 1 分鐘。`
@@ -2544,8 +2539,7 @@
       return;
     }
     // 扣用與回補一起發布。專注點已滿時回補不會觸發更新，改由扣用本身發布。
-    const restoreKey = option.resourceKey === "barbarian-persistent-rage" ? "barbarian-rage"
-      : option.resourceKey === "monk-uncanny-metabolism" ? "monk-focus-points" : "";
+    const restoreKey = option.resourceKey === "barbarian-persistent-rage" ? "barbarian-rage" : "";
     const pool = restoreKey && getCharacterResourceSpecs().find(spec => spec.key === restoreKey);
     const deferUpdate = Boolean(pool && globalScope.TabletopMode.getBuiltInResourceSpent(pool.key));
     const remainingResource = canSpend && (!restoreKey || pool) ? consumeActionResource(option, { deferUpdate }) : null;
@@ -2564,27 +2558,12 @@
     const attacks = globalScope.TabletopMode.getAttackCounts().regular;
     globalScope.AppDialog?.notify(
       recovery ? `狂暴已恢復至 ${pool.maximum}/${pool.maximum} 次。長休後可再用持久狂暴。`
-        : pool ? `調息歸元已使用，專注點已恢復至 ${pool.maximum} 點。請擲武藝骰，加上武僧等級後手動恢復 HP。`
         : inspirationDie ? `對方獲得 1 顆 d${inspirationDie} 激勵骰。你的激勵剩 ${remainingResource.remaining}／${remainingResource.maximum} 次。`
         : option.featureId === "fighter-action-surge" ? `動作如潮剩餘 ${remainingResource.remaining}/${remainingResource.maximum}。現在可多執行 1 個動作，例如攻擊動作${attacks > 1 ? `（可攻擊 ${attacks} 次）` : ""}，但不能是魔法動作。`
         : `已使用${title}；${remainingResource.label}剩餘 ${remainingResource.remaining}/${remainingResource.maximum}。`,
       { tone: "success", variant }
     );
     if (userDice) globalScope.UserContent.rollUserDice(option.dice, option.label, option);
-    if (option.resourceKey === "monk-wholeness") {
-      // 武僧的職業等級（等級未填時 0 級）。
-      const level = getClassEntry("monk", { blank: 0 })?.level ?? 0;
-      const die = globalScope.getMonkMartialArtsDieByLevel(level);
-      const wisdom = globalScope.calculateAbilityModifier(getResourceWisdomScore());
-      const expression = `${die}${wisdom >= 0 ? "+" : ""}${wisdom}`;
-      if (globalScope.DiceRoller?.isEnabled?.()) {
-        globalScope.DiceRoller.rollExpressionsInModal([
-          { expression, label: "運功療傷恢復生命值", min: 1, detail: "結果已計入「最少恢復 1 點生命值」。" }
-        ], { title: "運功療傷", trigger: document.getElementById(`tabletop-action-tab-${openedMode}`) });
-      } else {
-        globalScope.AppDialog?.notify(`運功療傷：請手動擲 ${expression}，最少恢復 1 點生命值。`, { tone: "warning" });
-      }
-    }
     renderActionPanel(currentMode);
   }
 

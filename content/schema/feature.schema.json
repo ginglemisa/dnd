@@ -988,7 +988,7 @@
           "not": { "required": ["damageType", "damageTypes"] },
           "properties": {
             "kind": { "enum": ["damage", "healing", "bonus", "penalty", "temporary-hp", "reduction"] },
-            "minimum": { "const": 1, "description": "減傷或自身獲得的臨時 HP 下限。" },
+            "minimum": { "const": 1, "description": "減傷、自身獲得的治療或臨時 HP 的下限。" },
             "multiplier": { "const": 2, "description": "顯示他人獲得的臨時 HP 時，將一次擲骰的結果加倍。" },
             "progression": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$" },
             "count": { "type": "integer", "minimum": 1, "maximum": 100, "description": "進程欄位須提供單枚骰，指定一次擲幾枚。" },
@@ -1063,7 +1063,7 @@
               "else": {
                 "properties": { "ability": { "type": "string" } },
                 "if": { "required": ["minimum"] },
-                "then": { "required": ["target"], "properties": { "kind": { "const": "temporary-hp" }, "target": { "const": "self" } } }
+                "then": { "required": ["target"], "properties": { "kind": { "enum": ["healing", "temporary-hp"] }, "target": { "const": "self" } } }
               }
             },
             {

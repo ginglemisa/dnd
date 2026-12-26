@@ -918,11 +918,11 @@ function getModeOptions(mode) {
       }
       return { ...option, layOnHands: { conditions, conditionCost: globalScope.evaluateClassValue("paladin", "layOnHandsConditionCost", { level }) } };
     }
-    // 聚氣凝神共用一個扣點按鈕。只有疾風連擊免用專注點，其他技巧仍可花點強化。
+    // 有些狀態讓疾風連擊免用專注點，其他兩招仍要花點。
     if (option.featureId === "monk-focus" && current && globalScope.TabletopMode?.getEffectSources?.()
       .some(({ state, effects }) => state && effects.freeFlurryOfBlows)) {
       description = getClassActionDescription(current.className, current.rule.descriptionIds, { flurryOfBlowsCost: "無須消耗專注點" });
-      return { ...option, description, freeFlurryOfBlows: true };
+      return { ...option, description };
     }
     if (option.druidOperation === "shape") {
       const level = getClassLevel("druid");

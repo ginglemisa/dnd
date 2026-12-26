@@ -2567,13 +2567,16 @@ async function verifyClassTabletopUpdates(page) {
   await page.evaluate(() => {
     const wis = document.getElementById("wis"); wis.value = "1"; wis.dispatchEvent(new Event("input", {bubbles:true})); wis.dispatchEvent(new Event("change", {bubbles:true}));
   });
+  await page.evaluate(() => { document.getElementById("hp-display").value = "80"; document.getElementById("hp").value = "1"; });
   await choose("bonus", "dynamic-bonus-monk-curated-wholeness-of-body");
   await page.locator("#tabletop-action-panel-bonus .tabletop-action-resource-use").click();
   await page.getByRole("button", {name:"使用能力", exact:true}).last().click();
   await page.waitForFunction(() => TabletopMode.getBuiltInResourceSpent("monk-wholeness") === 1);
   await page.waitForFunction(() => document.querySelector("#dice-roller-stage")?.textContent.includes("運功療傷"));
   // 感知調整值 −5 時 1d8−5 可能 ≤ 0，運功療傷的恢復量仍至少為 1。
-  assert.ok(Number(await page.locator("#dice-roller-total-value").innerText()) >= 1, "運功療傷恢復量最少為 1");
+  const wholenessTotal = Number(await page.locator("#dice-roller-total-value").innerText());
+  assert.ok(wholenessTotal >= 1, "運功療傷恢復量最少為 1");
+  assert.equal(Number(await page.inputValue("#hp")), 1 + wholenessTotal, "運功療傷直接恢復到目前生命值");
   await page.keyboard.press("Escape");
 
   // 回氣（戰士）：使用後擲 1d10 + 戰士等級，結果直接恢復生命值。
@@ -11421,10 +11424,11 @@ async function verifyStateGrantsForActions(page) {
   assert.deepEqual(await strike(), [10, ["psychic"]]);
   const panel = page.locator("#tabletop-action-panel-bonus");
   await panel.locator('[data-action-option-key="dynamic-bonus-monk-curated-focused-aim"]').click();
-  const use = panel.locator(".tabletop-action-resource-use");
+  const use = panel.getByRole("button", { name: "疾風連擊", exact: true });
+  const step = panel.getByRole("button", { name: "御風而行", exact: true });
   const spent = () => page.evaluate(() => TabletopMode.getBuiltInResourceSpent("monk-focus-points"));
   assert.match(await panel.innerText(), /疾風連擊：無須消耗專注點，進行 3 次徒手打擊/);
-  assert.match(await panel.locator(".tabletop-action-resource-status").innerText(), /以退為進或御風而行/);
+  assert.match(await panel.locator(".tabletop-action-resource-status").innerText(), /無須消耗專注點/);
   assert.equal(await spent(), 0);
   const confirm = page.getByRole("alertdialog").getByRole("button", { name: "使用能力" });
   await use.click();
@@ -11437,12 +11441,12 @@ async function verifyStateGrantsForActions(page) {
     TabletopMode.setBuiltInResourceSpent("monk-focus-points", 9, 10);
     TabletopMode.startState("test-practice");
   });
-  await panel.getByText(/強化以退為進或御風而行/).waitFor();
-  await use.click();
+  await panel.getByText("無須消耗專注點 · 剩 1／10 點").waitFor();
+  await step.click();
   await confirm.click();
-  assert.equal(await spent(), 10);
-  assert.ok(await use.isDisabled());
-  assert.match(await panel.innerText(), /疾風連擊：無須消耗專注點/, "專注點耗盡仍能用免費招式");
+  assert.equal(await spent(), 10, "只有疾風連擊免費");
+  assert.ok(await step.isDisabled());
+  assert.ok(await use.isEnabled(), "專注點耗盡仍能用免費招式");
 
   await page.evaluate(() => {
     TabletopMode.setPanel("overview");

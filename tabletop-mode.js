@@ -3143,6 +3143,8 @@
           if (feature.evasion || feature.id === "rogue-uncanny-dodge") {
             entry.action = getHalfDamageAction(feature);
           }
+          const monkAction = panel === "overview" && globalScope.TabletopMonk?.getHintAction(feature.id);
+          if (monkAction) entry.action = monkAction;
           if (feature.id === "rogue-stroke-of-luck" && !combatState.heroicSacrifice && !onboardingSkillPreview) {
             entry.action = {
               primary: { label: "使用逢凶化吉", run: requestStrokeOfLuck },
@@ -3158,8 +3160,8 @@
               primary: { label: "使用" + feature.name, run: trigger => globalScope.TabletopActions.requestCheckBonus(feature.id, trigger) }
             };
           }
-          if (panel === "skills" && ["fighter-indomitable", "bard-countercharm"].includes(feature.id) && !combatState.heroicSacrifice) {
-            const benefit = feature.id === "fighter-indomitable" ? getIndomitable() : globalScope.TabletopBard?.getCountercharm();
+          if (panel === "skills" && ["fighter-indomitable", "monk-disciplined-survivor", "bard-countercharm"].includes(feature.id) && !combatState.heroicSacrifice) {
+            const benefit = feature.id === "bard-countercharm" ? globalScope.TabletopBard?.getCountercharm() : getClassSaveReroll(feature.id);
             if (benefit) {
               const button = document.createElement("button");
               button.dataset.saveAbility = "";
@@ -3256,15 +3258,33 @@
     };
   }
 
+  function captureDefense(id) {
+    const current = captureCombatCheck();
+    const hp = JSON.stringify(getLifeStatus());
+    return () => current() && hp === JSON.stringify(getLifeStatus()) && hasCurrentClassFeature(id) && !isCharacterIncapacitated();
+  }
+
+  // 減傷能力的最後一步，抗性與易傷由玩家在這裡調整。
+  async function applyReducedDamage({ title, trigger, message, value, valid }) {
+    const damage = await globalScope.AppDialog.requestNumber({
+      trigger, title, inputLabel: "實際承受的傷害", value, min: 0, max: 99999,
+      message, hint: "若有抗性、易傷等效果，請在套用前調整。",
+      cancelLabel: "取消", confirmLabel: "套用傷害"
+    });
+    if (!Number.isSafeInteger(damage)) return;
+    if (!valid()) return globalScope.AppDialog.notify("角色狀態已變更，請重新結算傷害。", { tone: "warning" });
+    if (!damage) return globalScope.AppDialog.notify(title + "後不受傷害。");
+    const result = await applyLifeOperation("damage", damage, { trigger });
+    if (!result.ok && !result.canceled) globalScope.AppDialog.notify(result.message, { tone: "warning" });
+  }
+
   // 外部命中與豁免由玩家判定。先算出這次實際承受的傷害，再走原來的臨時 HP、專注與復原流程。
   function getHalfDamageAction({ id, name: title }) {
     const dodge = id === "rogue-uncanny-dodge";
     const status = dodge ? "看得見攻擊者且被命中時，使用反應" : "敏捷豁免原可減半時，成功免傷";
     const disabled = isCharacterIncapacitated();
     async function run(trigger) {
-      const current = captureCombatCheck();
-      const hp = JSON.stringify(getLifeStatus());
-      const valid = () => current() && hp === JSON.stringify(getLifeStatus()) && hasCurrentClassFeature(id) && !isCharacterIncapacitated();
+      const valid = captureDefense(id);
       if (!valid() || !trigger.isConnected) return;
       const amount = await globalScope.AppDialog.requestNumber({
         trigger, title, inputLabel: "減半前的傷害", min: 1, max: 99999, cancelLabel: "取消", confirmLabel: "計算傷害",
@@ -3273,16 +3293,7 @@
       });
       if (!Number.isSafeInteger(amount) || !valid()) return;
       const half = Math.floor(amount / 2);
-      const damage = await globalScope.AppDialog.requestNumber({
-        trigger, title, inputLabel: "實際承受的傷害", value: half, min: 0, max: 99999,
-        message: `${amount} 點減半為 ${half} 點。`, hint: "若有抗性、易傷等效果，請在套用前調整。",
-        cancelLabel: "取消", confirmLabel: "套用傷害"
-      });
-      if (!Number.isSafeInteger(damage)) return;
-      if (!valid()) return globalScope.AppDialog.notify("角色狀態已變更，請重新結算傷害。", { tone: "warning" });
-      if (!damage) return globalScope.AppDialog.notify(title + "後不受傷害。");
-      const result = await applyLifeOperation("damage", damage, { trigger });
-      if (!result.ok && !result.canceled) globalScope.AppDialog.notify(result.message, { tone: "warning" });
+      await applyReducedDamage({ title, trigger, message: `${amount} 點減半為 ${half} 點。`, value: half, valid });
     }
     return { primary: { label: dodge ? "使用直覺閃避" : "豁免失敗減半", disabled, run }, status: disabled ? "失能時無法使用" : status };
   }
@@ -3848,30 +3859,35 @@
     return { total, die: 20, modifier: bonus };
   }
 
-  // 不屈不依附持續狀態。沿用豁免重擲介面，每次都讀取戰士職業等級和長休次數。
-  function getIndomitable() {
-    const id = "fighter-indomitable";
-    const level = getClassEntry("fighter", { blank: 0 })?.level;
-    if (!level || combatState.heroicSacrifice || !hasCurrentClassFeature(id)) return null;
-    const option = { resourceKey: id, classEffect: true };
+  // 不屈與千錘百鍊不依附持續狀態，也不需要動作。沿用豁免重擲介面，每次都讀取職業等級和剩餘資源。
+  const CLASS_SAVE_REROLLS = Object.freeze({
+    "fighter-indomitable": Object.freeze({ classId: "fighter", resourceKey: "fighter-indomitable", levelBonus: true }),
+    "monk-disciplined-survivor": Object.freeze({ classId: "monk", resourceKey: "monk-focus-points" })
+  });
+
+  function getClassSaveReroll(id) {
+    const { classId, resourceKey, levelBonus } = CLASS_SAVE_REROLLS[id];
+    const entry = getClassEntry(classId, { blank: 0 });
+    if (!entry?.level || combatState.heroicSacrifice || !hasCurrentClassFeature(id)) return null;
+    const option = { resourceKey, classEffect: true };
     const pool = globalScope.TabletopActions?.getActionResourceState(option);
     if (!pool?.remaining) return null;
+    const { level, subclassId } = entry;
+    const { name } = globalScope.getClassFeatureRules(classId, subclassId).find(feature => feature.id === id);
     const initial = combatState;
     const isCurrent = () => initial === combatState && !combatState.heroicSacrifice
-      && getClassEntry("fighter", { blank: 0 })?.level === level
+      && getClassEntry(classId, { blank: 0 })?.level === level
       && globalScope.TabletopActions.getActionResourceState(option)?.remaining === pool.remaining;
+    const cost = `消耗 1 ${pool.points ? "點" : "次"}`;
     return {
-      id, name: pool.label, bonus: level, available: true, isCurrent, resourceKey: id,
-      summary: `消耗 1 次${pool.label}（${pool.remaining} → ${pool.remaining - 1}）。必須採用新結果。`,
-      status: `消耗 1 次 · 剩餘 ${pool.remaining}/${pool.maximum}`
+      id, name, ...(levelBonus ? { bonus: level } : {}), available: true, isCurrent, resourceKey,
+      summary: `${cost}${pool.label}（${pool.remaining} → ${pool.remaining - 1}）。必須採用新結果。`,
+      status: `${cost}${pool.points ? pool.label : ""} · 剩餘 ${pool.remaining}/${pool.maximum}`
     };
   }
 
-  function getSaveRerolls() {
-    const benefits = getStateBenefits("saveReroll");
-    const indomitable = getIndomitable();
-    return indomitable ? [...benefits, indomitable] : benefits;
-  }
+  const getClassSaveRerolls = () => Object.keys(CLASS_SAVE_REROLLS).map(getClassSaveReroll).filter(Boolean);
+  const getSaveRerolls = () => [...getStateBenefits("saveReroll"), ...getClassSaveRerolls()];
 
   // 即使花完最後一次重擲，也要確認結算仍屬於開啟視窗時的角色。
   function captureCombatCheck() {
@@ -4364,6 +4380,13 @@
       undoSnapshot = previousUndo;
       return { ok: false, message: "資源不足，這次沒有消耗資源。" };
     }
+    // 調息歸元在同一次操作補滿另一個資源池，復原時退回原本的用量。
+    if (poolCost?.refill) {
+      const { key, maximum } = poolCost.refill;
+      const spent = getBuiltInResourceSpent(key);
+      setBuiltInResourceSpent(key, 0, maximum, { silent: true });
+      undoSnapshot.poolRefill = { key, spent, maximum };
+    }
     if (next) updateActiveConditions(next);
     if (amount === 0) {
       markStateChanged();
@@ -4485,6 +4508,10 @@
       const spent = getBuiltInResourceSpent(key);
       if (spent > count) combatState.builtInResourceUsage[key] = spent - count;
       else delete combatState.builtInResourceUsage[key];
+    }
+    if (snapshot.poolRefill) {
+      const { key, spent, maximum } = snapshot.poolRefill;
+      setBuiltInResourceSpent(key, Math.min(maximum, getBuiltInResourceSpent(key) + spent), maximum, { silent: true });
     }
     if (snapshot.polymorphConcentration) setConcentrationSpellId("polymorph", "", { silent: true });
     if (snapshot.stateConcentration && !combatState.concentrationSpellId) {
@@ -4750,7 +4777,8 @@
     const evaluation = evaluateDeathSaveRoll(roll, modifiers);
     if (evaluation.outcome !== "failure") return recordDeathSaveRoll(roll, modifiers);
     const luck = getStrokeOfLuck();
-    const benefit = getIndomitable();
+    // 不屈要戰士 9 級，千錘百鍊要武僧 14 級，兼職不會同時取得。
+    const [benefit] = getClassSaveRerolls();
     if (!luck && !benefit) return recordDeathSaveRoll(roll, modifiers);
     const initial = combatState;
     const { deathSaveSuccesses, deathSaveFailures } = initial;
@@ -4758,8 +4786,8 @@
       title: "逢凶化吉", trigger, cancelLabel: "保留失敗", confirmLabel: "改為 20，恢復 1 HP", dismissOnBackdrop: false,
       message: `死亡豁免擲出 ${formatDeathSaveRoll(evaluation, modifiers)}，失敗。可消耗 1 次逢凶化吉，將原骰改為 20。`
     }) : await globalScope.AppDialog.showContent({
-      title: "不屈", trigger, cancelLabel: "保留失敗", dismissOnBackdrop: false,
-      message: `死亡豁免失敗。${benefit.summary}本次豁免額外 +${benefit.bonus}。`
+      title: benefit.name, trigger, cancelLabel: "保留失敗", dismissOnBackdrop: false,
+      message: `死亡豁免失敗。${benefit.summary}${benefit.bonus ? `本次豁免額外 +${benefit.bonus}。` : ""}`
         + (result.values.length > 1 ? "重擲一顆後與保留的骰子取高。" : ""),
       actions: result.values.map((value, index) => ({
         label: result.values.length > 1 ? `重擲第 ${index + 1} 顆（${value}）` : `重擲（${value}）`,
@@ -4778,10 +4806,10 @@
     if (choice == null || !Object.hasOwn(result.values, choice) || !benefit.isCurrent()) {
       return recordDeathSaveRoll(roll, modifiers);
     }
-    const reroll = globalScope.DiceRoller.rollExpression("1d20", { label: "不屈・死亡豁免", notify: false });
+    const reroll = globalScope.DiceRoller.rollExpression("1d20", { label: benefit.name + "・死亡豁免", notify: false });
     if (!reroll) return recordDeathSaveRoll(roll, modifiers);
     const kept = Math.max(reroll.total, result.values[1 - Number(choice)] || 0);
-    return recordDeathSaveRoll(kept, { ...modifiers, bonus: modifiers.bonus + benefit.bonus }, benefit.resourceKey);
+    return recordDeathSaveRoll(kept, { ...modifiers, bonus: modifiers.bonus + (benefit.bonus || 0) }, benefit.resourceKey);
   }
 
   function recordDeathSaveRoll(roll, modifiers = getDeathSaveModifiers(), costKey = "") {
@@ -5752,7 +5780,7 @@
     getDruidTemporaryHpGain,
     canCastInDruidForm,
     getTabletopSaveValue,
-    getCheckDieMinimum, getCheckTotalMinimum, getWalkSpeed, getHalfSpeedText, getSteadyAim, hasCurrentClassFeature, getEvasionName, getRogueSkillCheck, getHalfDamageAction,
+    getCheckDieMinimum, getCheckTotalMinimum, getWalkSpeed, getHalfSpeedText, getSteadyAim, hasCurrentClassFeature, getEvasionName, getRogueSkillCheck, getHalfDamageAction, captureDefense, applyReducedDamage,
     getStrokeOfLuck, requestStrokeOfLuck,
     canApplyMageArmor,
     getMageArmorEffect,

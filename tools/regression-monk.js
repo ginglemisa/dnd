@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { disableClassPrompts, gotoWorkspaceSheet } = require("./regression-workspace");
+const { clickTabletopUndo, closeDiceRoller, disableClassPrompts, gotoWorkspaceSheet } = require("./regression-workspace");
 
 const FOCUS = "monk-focus-points";
 
@@ -18,6 +18,15 @@ async function openMonk(browser, url, width) {
   return {
     page, errors, dialog, button,
     text: () => dialog.innerText(),
+    // 不需要玩家判斷命中的擲骰，結果列在擲骰視窗。
+    async rolled(pattern) {
+      const result = page.locator("#dice-roller-modal");
+      await page.waitForFunction(() => document.getElementById("dice-roller-modal").getAttribute("aria-hidden") === "false");
+      assert.match(await result.innerText(), pattern);
+      const text = await result.innerText();
+      await closeDiceRoller(page);
+      return text;
+    },
     // 敏捷 +4、感知 +3。最大 HP 依體質 +2 自動計算。
     setup: (level, extra = {}, dice = true) => page.evaluate(async ([level, extra, dice]) => {
       TabletopMode.setMode("sheet");
@@ -135,6 +144,246 @@ async function verifyArmoredHints({ setup, hints }) {
   assert.ok(!(await hints("overview")).includes("飛簷走壁"), "穿護甲時沒有飛簷走壁");
 }
 
+const METABOLISM = "monk-uncanny-metabolism";
+
+async function verifyInitiative({ page, dialog, button, setup, panel, dice, spent, hp, history, toast, text, fits, action }) {
+  const initiative = page.locator("#tabletop-initiative button").first();
+  const both = async () => [await spent(), await spent(METABOLISM), await hp()];
+  await setup(10, { builtInResourceUsage: { [FOCUS]: 9 } });
+  await panel("overview");
+  await initiative.click();
+  assert.match(await text(), /專注點剩 1／10 點，HP 20／73。可用「調息歸元」全部恢復專注點，並恢復 1d8\+10 HP/u);
+  assert.doesNotMatch(await text(), /凝神入化/u);
+  assert.ok(await fits());
+  await button("取消").click();
+  assert.deepEqual(await both(), [9, 0, 20]);
+  await initiative.click();
+  await button("不使用，直接擲").click();
+  assert.deepEqual([await both(), await history(1)], [[9, 0, 20], ["1d20+4"]]);
+  await initiative.click();
+  await dice(5, 12);
+  await button("恢復並擲先攻").click();
+  await toast(/專注點恢復到 10／10 點。你的 HP：20 → 35（已更新）/u);
+  assert.deepEqual([await both(), await history(2)], [[0, 1, 35], ["1d20+4", "1d8+10"]]);
+  // 復原同時退回次數、專注點與 HP。
+  await clickTabletopUndo(page);
+  assert.deepEqual(await both(), [9, 0, 20]);
+  // 專注點和 HP 都滿時直接擲。
+  await setup(10, { hp: "73" });
+  await panel("overview");
+  await initiative.click();
+  assert.equal(await dialog.count(), 0);
+  // 凝神入化只在沒用調息歸元而且專注點不到 4 點時生效。
+  await setup(15, { builtInResourceUsage: { [FOCUS]: 13 } });
+  await panel("overview");
+  await initiative.click();
+  assert.match(await text(), /不使用時，「凝神入化」會把專注點恢復到 4 點/u);
+  await button("不使用，直接擲").click();
+  await toast(/凝神入化：專注點恢復到 4／15 點/u);
+  assert.deepEqual([await spent(), await spent(METABOLISM)], [11, 0]);
+  await setup(15, { builtInResourceUsage: { [FOCUS]: 13, [METABOLISM]: 1 } });
+  await panel("overview");
+  await initiative.click();
+  await toast(/凝神入化/u);
+  assert.equal(await spent(), 11, "調息歸元用過時不必詢問");
+  await setup(15, { builtInResourceUsage: { [FOCUS]: 10, [METABOLISM]: 1 } });
+  await panel("overview");
+  await initiative.click();
+  assert.equal(await spent(), 10, "剩 5 點不必補");
+  // 手擲先攻時從動作頁使用。
+  await setup(15, { builtInResourceUsage: { [FOCUS]: 13 } }, false);
+  const card = await action("action", "uncanny-metabolism");
+  await card.getByRole("button", { name: "使用調息歸元" }).click();
+  await button("使用能力").click();
+  await dialog.locator("input").fill("20");
+  await button("確定").click();
+  await toast(/專注點恢復到 15／15 點。你的 HP：20 → 40/u);
+  await setup(15, { builtInResourceUsage: { [FOCUS]: 13 } });
+  await (await action("action", "uncanny-metabolism")).getByRole("button", { name: /補到 4 點/u }).click();
+  assert.equal(await spent(), 11);
+  // 兼職有兩項恢復能力時可以一起勾選。
+  await setup(15, { class: "barbarian", subclass: "berserker", builtInResourceUsage: { "barbarian-rage": 3, [FOCUS]: 2 },
+    __multiclass: { enabled: true, classes: [{ classId: "monk", level: 2 }] } });
+  await panel("overview");
+  await initiative.click();
+  await dialog.getByRole("checkbox", { name: /使用持久狂暴/u }).check();
+  await dialog.getByRole("checkbox", { name: /使用調息歸元/u }).check();
+  assert.ok(await fits());
+  await button("擲先攻").click();
+  await page.waitForFunction(id => TabletopMode.getBuiltInResourceSpent(id) === 1, METABOLISM);
+  assert.deepEqual([await spent("barbarian-rage"), await spent("barbarian-persistent-rage"), await spent()], [0, 1, 0]);
+}
+
+// 三招都在聚氣凝神的卡片裡，不另外列成跑團按鈕。
+async function verifyFocusCard({ page, button, setup, action, dice, spent, tempHp, toast, text, fits, dialog, rolled }) {
+  const open = () => action("bonus", "focused-aim");
+  await setup(5);
+  let card = await open();
+  assert.deepEqual(await page.evaluate(() => ActionPanel.getTabletopOptions("bonus").filter(item => item.featureId === "monk-focus").length), 1);
+  for (const name of ["疾風連擊", "以退為進", "御風而行"]) assert.equal(await card.getByRole("button", { name, exact: true }).count(), 1);
+  await card.getByRole("button", { name: "以退為進", exact: true }).click();
+  assert.match(await text(), /消耗 1 點專注點（5 → 4）[\s\S]*撤離：[\s\S]*閃避：/u);
+  assert.doesNotMatch(await text(), /臨時 HP/u);
+  assert.ok(await fits());
+  await button("取消").click();
+  assert.equal(await spent(), 0);
+  await card.getByRole("button", { name: "以退為進", exact: true }).click();
+  await button("使用能力").click();
+  await toast(/以退為進：已撤離並閃避。專注點剩 4／5 點/u);
+  card = await open();
+  await card.getByRole("button", { name: "御風而行", exact: true }).click();
+  assert.match(await text(), /這回合可多移動 40 呎/u);
+  await button("使用能力").click();
+  await toast(/跳躍距離加倍。專注點剩 3／5 點/u);
+  // 10 級起擲臨時 HP，已有臨時 HP 時由玩家選。
+  await setup(10, { temporaryHp: 0 });
+  card = await open();
+  await dice(3, 4);
+  await card.getByRole("button", { name: "以退為進", exact: true }).click();
+  assert.match(await text(), /擲 2d8 獲得臨時 HP/u);
+  await button("使用能力").click();
+  await page.waitForFunction(() => TabletopMode.getLifeStatus().temporaryHp === 7);
+  assert.equal(await spent(), 1);
+  await rolled(/已撤離並閃避。專注點剩 9／10 點/u);
+  card = await open();
+  await dice(1, 1);
+  await card.getByRole("button", { name: "以退為進", exact: true }).click();
+  await button("使用能力").click();
+  await button("保留原有 7 點").click();
+  assert.deepEqual([await tempHp(), await spent()], [7, 2]);
+  await setup(5, { builtInResourceUsage: { [FOCUS]: 5 } });
+  card = await open();
+  assert.ok(await card.getByRole("button", { name: "御風而行", exact: true }).isDisabled());
+  await setup(5, { activeConditions: ["stunned"] });
+  card = await open();
+  assert.ok(await card.getByRole("button", { name: "疾風連擊", exact: true }).isDisabled());
+  assert.match(await card.innerText(), /失能時無法使用動作/u);
+  assert.equal(await dialog.count(), 0);
+}
+
+async function verifyWholeness({ page, button, setup, action, dice, spent, hp, text, rolled }) {
+  const use = async () => (await action("bonus", "wholeness-of-body")).locator(".tabletop-action-resource-use").click();
+  await setup(11);
+  await dice(6);
+  await use();
+  await button("使用能力").click();
+  await page.waitForFunction(() => TabletopMode.getLifeStatus().currentHp === 29);
+  assert.equal(await spent("monk-wholeness"), 1);
+  await rolled(/你的 HP：20 → 29[\s\S]*流雲步：現在可以再用御風而行/u);
+  // 感知調整值是負的，至少恢復 1 點。
+  await setup(6, { wis: "4" });
+  await dice(1);
+  await use();
+  await button("使用能力").click();
+  await page.waitForFunction(() => TabletopMode.getLifeStatus().currentHp === 21);
+  assert.doesNotMatch(await rolled(/你的 HP：20 → 21/u), /流雲步/u);
+  await setup(6, { hp: "45" });
+  await use();
+  assert.match(await text(), /HP 已滿/u);
+  await button("取消").click();
+  assert.deepEqual([await hp(), await spent("monk-wholeness")], [45, 0]);
+}
+
+async function verifyDefense({ page, dialog, button, setup, action, panel, dice, spent, hp, toast, text, fits, rolled }) {
+  const deflect = async amount => {
+    await (await action("reaction", "deflect-attacks")).getByRole("button", { name: "結算減傷" }).click();
+    await dialog.getByLabel("減傷前的傷害").fill(String(amount));
+    await button("擲減傷").click();
+  };
+  await setup(5);
+  await dice(3);
+  await deflect(20);
+  assert.match(await text(), /3 \+ 9 = 12，20 點減為 8 點/u);
+  assert.equal(await dialog.getByLabel("實際承受的傷害").inputValue(), "8");
+  await button("套用傷害").click();
+  await page.waitForFunction(() => TabletopMode.getLifeStatus().currentHp === 12);
+  // 減到 0 才能反擊，不反擊就不扣點。
+  await deflect(12);
+  assert.match(await text(), /不受傷害[\s\S]*消耗 1 點專注點（5 → 4）[\s\S]*5 呎內[\s\S]*60 呎內/u);
+  assert.deepEqual(await dialog.locator("select option").allInnerTexts(), ["鈍擊", "穿刺", "揮砍"]);
+  assert.ok(await fits());
+  await button("不反擊").click();
+  assert.deepEqual([await hp(), await spent()], [12, 0]);
+  await deflect(12);
+  await dialog.locator("select").selectOption("piercing");
+  await dice(2, 3);
+  await button("消耗 1 點，反擊").click();
+  await page.waitForFunction(id => TabletopMode.getBuiltInResourceSpent(id) === 1, FOCUS);
+  await rolled(/DC 14[\s\S]*穿刺[\s\S]*2 \+ 3 \+ 4 = 9|穿刺[\s\S]*2 \+ 3 \+ 4 = 9[\s\S]*DC 14/u);
+  await setup(5, { builtInResourceUsage: { [FOCUS]: 5 } });
+  await dice(10);
+  await deflect(5);
+  await toast(/5 點減為 0 點。不受傷害/u);
+  assert.equal(await dialog.count(), 0, "沒有專注點時不詢問反擊");
+  await setup(13);
+  await deflect(5);
+  assert.equal(await dialog.locator("select option").count(), 13, "卸化萬象可卸掉所有類型");
+  await button("不反擊").click();
+  // 輕身緩落，總覽的提醒也能直接用。
+  await setup(5);
+  await panel("overview");
+  await page.getByRole("button", { name: "減少墜落傷害" }).click();
+  await dialog.getByLabel("墜落傷害").fill("25");
+  await button("計算傷害").click();
+  await toast(/減少 25 點，不受傷害，落地也不會倒地/u);
+  assert.equal(await hp(), 20);
+  await page.getByRole("button", { name: "減少墜落傷害" }).click();
+  await dialog.getByLabel("墜落傷害").fill("30");
+  await button("計算傷害").click();
+  await button("套用傷害").click();
+  await page.waitForFunction(() => TabletopMode.getLifeStatus().currentHp === 15);
+  await setup(5, { activeConditions: ["stunned"] });
+  assert.ok(await (await action("reaction", "deflect-attacks")).getByRole("button", { name: "結算減傷" }).isDisabled());
+}
+
+async function verifyRestoration({ page, button, setup, panel, toast }) {
+  const conditions = () => page.evaluate(() => TabletopMode.collectState().activeConditions);
+  await setup(10, { activeConditions: ["poisoned", "frightened", "blinded"] });
+  await panel("overview");
+  await page.getByRole("button", { name: "解除 1 種狀態" }).click();
+  await button("解除中毒").click();
+  await toast(/清心靜體：已解除中毒/u);
+  assert.deepEqual((await conditions()).sort(), ["blinded", "frightened"]);
+  await panel("overview");
+  await page.getByRole("button", { name: "解除恐慌" }).click();
+  assert.deepEqual(await conditions(), ["blinded"]);
+  assert.equal(await page.getByRole("button", { name: /^解除/u }).count(), 0);
+}
+
+// 比照不屈，含死亡豁免。
+async function verifySurvivor({ page, dialog, button, setup, panel, dice, spent, toast, text, fits }) {
+  await setup(14);
+  await panel("skills");
+  await page.getByRole("button", { name: /使用千錘百鍊/u }).click();
+  await dialog.locator("select").selectOption("wis");
+  await dice(9);
+  await button("確認失敗，重擲").click();
+  await toast(/千錘百鍊・感知豁免採用新結果 9 \+ 8 = 17/u);
+  assert.equal(await spent(), 1);
+  await setup(14, { builtInResourceUsage: { [FOCUS]: 14 } });
+  await panel("skills");
+  assert.equal(await page.getByRole("button", { name: /使用千錘百鍊/u }).count(), 0);
+  const saves = () => page.evaluate(() => { const state = TabletopMode.collectState(); return [state.deathSaveSuccesses, state.deathSaveFailures]; });
+  const deathSave = () => page.getByRole("button", { name: /死亡豁免/u }).first().click();
+  await setup(14, { hp: "0" });
+  await panel("overview");
+  await dice(2, 15);
+  await deathSave();
+  assert.match(await text(), /^千錘百鍊[\s\S]*消耗 1 點專注點（14 → 13）/u);
+  assert.doesNotMatch(await text(), /undefined|額外/u);
+  await button("重擲（2）").click();
+  await page.waitForFunction(id => TabletopMode.getBuiltInResourceSpent(id) === 1, FOCUS);
+  assert.deepEqual(await saves(), [1, 0]);
+  await setup(6, { class: "fighter", subclass: "", hp: "0", __multiclass: { enabled: true, classes: [{ classId: "monk", level: 14 }] } });
+  await panel("overview");
+  await dice(3, 12);
+  await deathSave();
+  assert.match(await text(), /^千錘百鍊/u, "戰士未滿 9 級時只有千錘百鍊");
+  assert.ok(await fits());
+  await button("保留失敗").click();
+  assert.deepEqual([await saves(), await spent()], [[0, 1], 0]);
+}
+
 async function verifyMonkActions(browser, url) {
   for (const width of [320, 390]) {
     const sheet = await openMonk(browser, url, width);
@@ -142,10 +391,16 @@ async function verifyMonkActions(browser, url) {
       await verifyEvasion(sheet);
       await verifyRagingMartialArts(sheet);
       await verifyArmoredHints(sheet);
+      await verifyInitiative(sheet);
+      await verifyFocusCard(sheet);
+      await verifyWholeness(sheet);
+      await verifyDefense(sheet);
+      await verifyRestoration(sheet);
+      await verifySurvivor(sheet);
       assert.deepEqual(sheet.errors, []);
     } finally { await sheet.page.close(); }
   }
-  console.log("Monk regression passed: Evasion, raging Strength choice and armor-dependent hints at 320/390px.");
+  console.log("Monk regression passed: Evasion, raging Strength choice, initiative recovery, focus card, healing, damage reduction, conditions and save rerolls at 320/390px.");
 }
 
 module.exports = { verifyMonkActions };

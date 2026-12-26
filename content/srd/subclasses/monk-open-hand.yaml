@@ -27,6 +27,7 @@ features:
         key: dynamic-bonus-monk-curated-wholeness-of-body
         legacyKeys: [dynamic-bonus-class-3mzm48]
         resource: monk-wholeness
+        effect: {kind: healing, progression: martialArtsDie, ability: wis, target: self, minimum: 1}
     text: |
       你可以用**附贈**擲武藝骰，恢復等同{wholenessHealing|「擲骰結果＋感知調整值」}的生命值（至少 1 點）。
 

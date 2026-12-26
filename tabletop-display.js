@@ -304,7 +304,7 @@ const createTabletopDisplay = (globalScope, session, {
       if (choose) globalScope.AppDialog?.dismissToasts?.({ variant: "dice-roll" });
       const roll = choose ? await request(button) : request;
       if (!roll || (choose && !button.isConnected)) return;
-      if (roll.beforeRoll?.() === false) return;
+      if (await roll.beforeRoll?.() === false) return;
       const { beforeRoll, rollLabel, ...values } = roll;
       const optionalMinimum = roll.checkTarget && globalScope.TabletopMode?.getCheckDieMinimum?.(roll.checkTarget, roll);
       const optionalTotal = roll.checkTarget && globalScope.TabletopMode?.getCheckTotalMinimum?.(roll.checkTarget);
@@ -945,6 +945,7 @@ const createTabletopDisplay = (globalScope, session, {
       "tabletop-inline-roll", result => {
         if (session.onboardingKeyStatPreview) return;
         const mode = globalScope.TabletopMode;
+        globalScope.TabletopMonk?.restorePerfectFocus();
         if (mode.hasCurrentClassFeature("rogue-thiefs-reflexes")) {
           globalScope.AppDialog.notify(`眼明手快・第一輪可行動兩回合，先攻 ${result.total} 與 ${result.total - 10}。若另有調整，請一併計入。`);
         }
@@ -1296,14 +1297,15 @@ const createTabletopDisplay = (globalScope, session, {
   }
 
   // 擲先攻時可選用的恢復能力與擲骰顆數放在同一個視窗。offer 由各職業模組提供，兩者都沒有時直接擲。
+  // 只有一項恢復能力時用按鈕選，兼職有好幾項時改用勾選，可以一起恢復。
   function initiativeRequest(roll, mark) {
-    const readOffer = () => session.onboardingKeyStatPreview ? null : globalScope.TabletopBarbarian?.getInitiativeOffer?.()
-      || globalScope.TabletopBard?.getInitiativeOffer() || globalScope.TabletopDruid?.getInitiativeOffer();
+    const readOffers = () => session.onboardingKeyStatPreview ? [] : [globalScope.TabletopBarbarian, globalScope.TabletopMonk,
+      globalScope.TabletopBard, globalScope.TabletopDruid].map(source => source?.getInitiativeOffer()).filter(Boolean);
     const count = chooseRollCount("先攻", mark);
-    if (!count && !readOffer()) return roll;
+    if (!count && !readOffers().length) return roll;
     return async trigger => {
-      const offer = readOffer();
-      if (!offer) {
+      const offers = readOffers();
+      if (!offers.length) {
         const choice = count ? await count(trigger) : {};
         return choice && { ...roll, ...choice };
       }
@@ -1325,20 +1327,40 @@ const createTabletopDisplay = (globalScope, session, {
         group.append(note, label);
         content.append(group);
       }
-      const recovery = document.createElement("p");
-      recovery.textContent = offer.message;
-      content.append(recovery);
+      const toggles = offers.map(offer => {
+        const message = document.createElement(offers.length > 1 ? "span" : "p");
+        message.textContent = offer.message;
+        if (offers.length === 1) return content.append(message);
+        const label = document.createElement("label");
+        label.className = "tabletop-cast-form__choice";
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        input.dataset.stateTransient = "true";
+        const copy = document.createElement("span");
+        copy.className = "tabletop-cast-metamagic__copy";
+        const name = document.createElement("strong");
+        name.textContent = "使用" + offer.name;
+        copy.append(name, message);
+        label.append(input, copy);
+        content.append(label);
+        return input;
+      });
+      const [first] = offers;
       const choice = await globalScope.AppDialog.showContent({
         title: "擲先攻", trigger, content, cancelLabel: "取消", dismissOnBackdrop: false,
-        actions: [{ label: offer.skipLabel, value: "skip" }, { label: offer.useLabel, value: "use", intent: "primary" }]
+        actions: offers.length > 1 ? [{ label: "擲先攻", value: "roll", intent: "primary" }]
+          : [{ label: first.skipLabel, value: "skip" }, { label: first.useLabel, value: "use", intent: "primary" }]
       });
       if (!choice) return null;
-      if (!offer.isCurrent() || !globalScope.DiceRoller?.isEnabled?.()) {
+      if (offers.some(offer => !offer.isCurrent()) || !globalScope.DiceRoller?.isEnabled?.()) {
         globalScope.AppDialog.notify("角色或資源已變更，請重新擲先攻。", { tone: "warning" });
         return null;
       }
+      const used = offers.filter((offer, index) => choice === "use" || toggles[index]?.checked);
       return { ...roll, ...(count && !single.checked ? { count: 2, keepHighest: true } : {}),
-        ...(choice === "use" ? { beforeRoll: offer.apply } : {}) };
+        ...(used.length ? { beforeRoll: async () => {
+          for (const offer of used) if (await offer.apply() === false) return false;
+        } } : {}) };
     };
   }
 
