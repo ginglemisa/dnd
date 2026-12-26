@@ -822,7 +822,7 @@
     const companion = operation === "companion";
     const blocker = companion && api().getCastingBlocker(c.companionEntry);
     const blocked = companion ? blocker.blocked : c.incapacitated || !c.remaining;
-    const status = el("span", "消耗 1 次荒野形態 ");
+    const status = el("span", (shifted ? "更換會" : "") + "消耗 1 次荒野形態 ");
     status.append(usagePips(c));
     const secondary = [];
     if (companion && (c.remaining || c.hasSpellSlot)) status.append(el("br"), c.hasSpellSlot ? "或消耗 1 個法術位" : "目前沒有可用法術位");

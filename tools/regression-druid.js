@@ -341,6 +341,7 @@ async function verifyShapeChoice({ page, dialog, button, setup, remaining }) {
   for (const extra of [{ druid: { knownForms: ["rat", "wolf"] } }, { druid: { knownForms: ["rat", "wolf"], formKey: "wolf" } }]) {
     await setup(4, extra, "overview");
     const before = await remaining();
+    assert.equal((await page.locator("#tabletop-druid-overview").innerText()).includes("更換會消耗 1 次荒野形態"), Boolean(extra.druid.formKey));
     await page.locator("#tabletop-druid-overview").getByRole("button", { name: extra.druid.formKey ? "更換形態" : "變形", exact: true }).click();
     assert.equal(await dialog.locator(".druid-form-card.is-selected").count(), 0);
     assert.equal(await button("先選一種野獸").isDisabled(), true);
@@ -395,6 +396,14 @@ async function verifyBeastAttackSources({ page, dialog, button, setup, dice, his
   await button("命中").click();
   await button("完成").click();
   assert.equal(await card.getByRole("button", { name: /石塊攻擊結算/u }).isDisabled(), true);
+  // 房規變身也在長休結束，視窗列出能力名稱。短休不會結束。
+  await page.evaluate(() => TabletopMode.setPanel("resources"));
+  await page.locator("#tabletop-resource-tab-rest").click();
+  for (const [kind, ends] of [["shortRest", false], ["longRest", true]]) {
+    await page.locator(`[data-rest="${kind}"]`).click();
+    assert.equal((await dialog.innerText()).includes("獸化結束。"), ends, kind);
+    await button("取消").click();
+  }
 }
 
 // 攻擊備註存檔用原文，跑團寫完整，PDF 欄位窄改印短版，玩家自己寫的部分保留。

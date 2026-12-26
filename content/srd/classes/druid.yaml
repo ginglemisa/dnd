@@ -281,13 +281,6 @@ features:
           以德魯伊戲法造成傷害時，將**{potentSpellcastingBonus|感知調整值}**加到傷害中。
       - id: druid-elemental-fury-primal-strike
         name: 原初打擊
-        hints:
-          - panels: [weapons]
-            unless: druid-wild-shape
-            text: 自己的回合限 1 次。武器命中生物時，可追加傷害並選擇傷害類型。
-          - panels: [weapons]
-            while: druid-wild-shape
-            text: 自己的回合限 1 次。荒野形態的野獸攻擊命中生物時，也可追加傷害並選擇傷害類型。
         attackNote: +1d8冷凍/火焰/閃電/雷鳴傷害
         attackNoteByLevel: {15: +2d8冷凍/火焰/閃電/雷鳴傷害}
         attackNoteDisplay:

@@ -530,7 +530,9 @@
         summary.appendChild(createElement("li", "", `HP、生命骰${slots}全部回滿，長休恢復的能力也可以再用。`));
         if (exhaustionLevel) summary.appendChild(createElement("li", "", `力竭從 ${exhaustionLevel} 級降為 ${exhaustionLevel - 1} 級。`));
         if (temporaryHp) summary.appendChild(createElement("li", "", `臨時 HP ${temporaryHp} 點會消失。`));
-        const endedShapes = [druid?.formKey && "荒野形態", druid?.companion && "荒野夥伴"].filter(Boolean);
+        const transformed = globalScope.TabletopMode.getActiveTransformation();
+        const endedShapes = [druid?.formKey && "荒野形態", druid?.companion && "荒野夥伴",
+          transformed && (globalScope.TabletopMode.getTransformationContext(transformed.featureId)?.profile.name || "變身")].filter(Boolean);
         if (endedShapes.length) summary.appendChild(createElement("li", "", `${endedShapes.join("、")}結束。`));
         const createdSlots = globalScope.TabletopMode?.getCreatedSpellSlots?.() || [];
         if (createdSlots.length) {
