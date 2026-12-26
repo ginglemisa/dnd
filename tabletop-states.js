@@ -61,6 +61,16 @@
   async function requestEnd(definition, trigger) {
     const mode = globalScope.TabletopMode;
     const { id, owner } = definition;
+    // 結束後不能復原，而且會白費已經花掉的資源時先確認。
+    if (definition.endConfirm) {
+      const active = mode.captureStateCheck(id);
+      const confirmed = await globalScope.AppDialog.requestDecision({
+        title: `結束${definition.label}？`, trigger, message: definition.endConfirm,
+        cancelLabel: "取消", confirmLabel: definition.endLabel || "結束", dismissOnBackdrop: false
+      });
+      if (!confirmed) return;
+      if (!active()) return globalScope.AppDialog.notify("角色狀態已變更，請重新確認。", { tone: "warning" });
+    }
     const benefit = definition.benefits?.find(item => item.healingOnEnd);
     if (!benefit) return mode.endState(id);
     const current = mode.captureStateCheck(id);
@@ -353,6 +363,11 @@
     return card;
   }
 
+  function ownActionButton(id) {
+    const own = globalScope.TabletopMonk?.getStateAction(id);
+    return own && stateButton(own.label, own.run, own);
+  }
+
   // 重新施放會取代原效果的狀態沒有結束按鈕，和「重新啟動」一樣放在卡片下方。
   function endControls(definition) {
     return definition.reapply ? {} : { end: activeButton(definition) };
@@ -415,8 +430,8 @@
         if (note) actions.append(element("p", restart.ok ? "druid-card__note" : "druid-card__warning", note));
       }
       if (definition.reapply) actions.append(activeButton(definition));
-      const own = globalScope.TabletopMonk?.getStateAction(id);
-      if (own) actions.append(stateButton(own.label, own.run, own));
+      const own = ownActionButton(id);
+      if (own) actions.append(own);
       if (actions.childElementCount) card.append(actions);
       const timing = element("details", "tabletop-state-card__timing");
       const trigger = element("summary", "", "持續與結束條件");
@@ -441,6 +456,12 @@
     globalScope.createTabletopEffectCard(strip, { tone: stateTone(definition), tag,
       heading: [element("strong", "", name), resource && usagePips(resource, definition.label)],
       ...(definition.reapply ? { start: activeButton(definition) } : { end: activeButton(definition) }) });
+    const own = panel === "actions" && ownActionButton(definition.id);
+    if (own) {
+      const actions = element("div", "tabletop-effect-card__actions");
+      actions.append(own);
+      strip.append(actions);
+    }
     if (panel === "spells" && definition.blocksCasting) {
       const note = definition.endsConcentration ? definition.label + "中不能施法，也不能維持專注。"
         : definition.castingReason || definition.label + "中不能施法。";
@@ -642,5 +663,5 @@
     }));
   }
 
-  globalScope.TabletopStates = Object.freeze({ render, appendActionControl, appendBenefitControl, slotRecoveryAction });
+  globalScope.TabletopStates = Object.freeze({ render, requestEnd: (id, trigger) => requestEnd(globalScope.TabletopMode.getStateDefinitions().find(item => item.id === id), trigger), appendActionControl, appendBenefitControl, slotRecoveryAction });
 })(typeof window !== "undefined" ? window : globalThis);

@@ -1327,10 +1327,18 @@ const createTabletopDisplay = (globalScope, session, {
         group.append(note, label);
         content.append(group);
       }
+      if (offers.length > 1) {
+        const note = document.createElement("p");
+        note.textContent = "可以一起使用。";
+        content.append(note);
+      }
       const toggles = offers.map(offer => {
-        const message = document.createElement(offers.length > 1 ? "span" : "p");
-        message.textContent = offer.message;
-        if (offers.length === 1) return content.append(message);
+        const lines = offer.message.split("\n").map(line => {
+          const node = document.createElement(offers.length > 1 ? "small" : "p");
+          node.textContent = line;
+          return node;
+        });
+        if (offers.length === 1) return content.append(...lines);
         const label = document.createElement("label");
         label.className = "tabletop-cast-form__choice";
         const input = document.createElement("input");
@@ -1340,7 +1348,7 @@ const createTabletopDisplay = (globalScope, session, {
         copy.className = "tabletop-cast-metamagic__copy";
         const name = document.createElement("strong");
         name.textContent = "使用" + offer.name;
-        copy.append(name, message);
+        copy.append(name, ...lines);
         label.append(input, copy);
         content.append(label);
         return input;

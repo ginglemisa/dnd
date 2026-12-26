@@ -819,9 +819,10 @@
     const sources = [...always, marked && ["精準追獵", "對獵人印記標記的生物進行攻擊檢定時有優勢。"]].filter(Boolean);
     const isCurrent = () => field.isCurrent() && (!aim || aim.current()) && marked === Boolean(getMarkAdvantage())
       && enabled === Boolean(globalScope.DiceRoller?.isEnabled?.());
-    const roll = await chooseAdvantage([...sources.map(([name]) => name), ...field.names].join("、"),
-      [...sources.map(source => source.join("：")), field.text].join("\n"),
-      isCurrent, { content: field.element, manual: !enabled, hint: always.length ? ROLL_COUNT_HINT : FOLLOW_UP_HINT })(trigger);
+    const ask = !sources.length && field.ask;
+    const roll = await chooseAdvantage(ask ? ask.title : [...sources.map(([name]) => name), ...field.names].join("、"),
+      ask ? ask.text : [...sources.map(source => source.join("：")), field.text].join("\n"),
+      isCurrent, { content: field.element, manual: !enabled, hint: ask ? ask.hint : always.length ? ROLL_COUNT_HINT : FOLLOW_UP_HINT })(trigger);
     return roll && { ...roll, ...(aim && { aim }), followUps: field };
   }
 

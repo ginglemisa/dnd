@@ -651,7 +651,7 @@ const createTabletopEffects = (globalScope, session, {
       + (conditions.length ? conditions.map(item => item.label).join("、") + "已解除。" : "")
       + (id === "barbarian-rage" ? globalScope.TabletopBarbarian?.getRageStartNote() || "" : "");
     markStateChanged(message);
-    if (data?.record.by !== "self" && !options.casting) globalScope.AppDialog?.notify(message);
+    if (data?.record.by !== "self" && !options.casting && !options.silent) globalScope.AppDialog?.notify(message);
     return { ok: true, message };
   }
 
@@ -705,13 +705,14 @@ const createTabletopEffects = (globalScope, session, {
     return true;
   }
 
-  function endState(id, reason = "") {
+  // silent：結果視窗已經寫出結束原因，不再跳提示。
+  function endState(id, reason = "", { silent = false } = {}) {
     if (!removeStateRecord(id)) return { ok: false, message: "這個狀態已經結束。" };
     session.undoSnapshot = null;
     const label = activeStateLabels.get(id) || "狀態";
     const message = reason || (id.startsWith("ws:") ? `已關閉「${label}」。` : label + "結束。");
     markStateChanged(message);
-    globalScope.AppDialog?.notify(message, reason ? { tone: "warning" } : {});
+    if (!silent) globalScope.AppDialog?.notify(message, reason ? { tone: "warning" } : {});
     return { ok: true, message };
   }
 

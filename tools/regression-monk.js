@@ -152,7 +152,7 @@ async function verifyInitiative({ page, dialog, button, setup, panel, dice, spen
   await setup(10, { builtInResourceUsage: { [FOCUS]: 9 } });
   await panel("overview");
   await initiative.click();
-  assert.match(await text(), /專注點剩 1／10 點，HP 20／73。可用「調息歸元」全部恢復專注點，並恢復 1d8\+10 HP/u);
+  assert.match(await text(), /專注點剩 1／10 點，HP 20／73。\n+使用「調息歸元」：專注點全滿，恢復 1d8\+10 HP。長休後才能再用。/u);
   assert.doesNotMatch(await text(), /凝神入化/u);
   assert.ok(await fits());
   await button("取消").click();
@@ -177,7 +177,7 @@ async function verifyInitiative({ page, dialog, button, setup, panel, dice, spen
   await setup(15, { builtInResourceUsage: { [FOCUS]: 13 } });
   await panel("overview");
   await initiative.click();
-  assert.match(await text(), /不使用時，「凝神入化」會把專注點恢復到 4 點/u);
+  assert.match(await text(), /不使用：「凝神入化」把專注點補到 4 點。/u);
   await button("不使用，直接擲").click();
   await toast(/凝神入化：專注點恢復到 4／15 點/u);
   assert.deepEqual([await spent(), await spent(METABOLISM)], [11, 0]);
@@ -201,11 +201,14 @@ async function verifyInitiative({ page, dialog, button, setup, panel, dice, spen
   await setup(15, { builtInResourceUsage: { [FOCUS]: 13 } });
   await (await action("action", "uncanny-metabolism")).getByRole("button", { name: /補到 4 點/u }).click();
   assert.equal(await spent(), 11);
+  await setup(15, { builtInResourceUsage: { [FOCUS]: 13 } });
+  assert.match(await (await action("action", "uncanny-metabolism")).innerText(), /凝神入化：擲先攻時沒用調息歸元，才按這裡[\s\S]*按先攻也會問你 · 剩 1／1 次/u);
   // 兼職有兩項恢復能力時可以一起勾選。
   await setup(15, { class: "barbarian", subclass: "berserker", builtInResourceUsage: { "barbarian-rage": 3, [FOCUS]: 2 },
     __multiclass: { enabled: true, classes: [{ classId: "monk", level: 2 }] } });
   await panel("overview");
   await initiative.click();
+  assert.match(await text(), /可以一起使用。/u);
   await dialog.getByRole("checkbox", { name: /使用持久狂暴/u }).check();
   await dialog.getByRole("checkbox", { name: /使用調息歸元/u }).check();
   assert.ok(await fits());
@@ -221,6 +224,7 @@ async function verifyFocusCard({ page, button, setup, action, dice, spent, tempH
   let card = await open();
   assert.deepEqual(await page.evaluate(() => ActionPanel.getTabletopOptions("bonus").filter(item => item.featureId === "monk-focus").length), 1);
   for (const name of ["疾風連擊", "以退為進", "御風而行"]) assert.equal(await card.getByRole("button", { name, exact: true }).count(), 1);
+  assert.match(await card.innerText(), /1 點：撤離＋閃避[\s\S]*1 點：撤離＋疾走[\s\S]*消耗 1 點 · 剩 5／5 點/u);
   await card.getByRole("button", { name: "以退為進", exact: true }).click();
   assert.match(await text(), /消耗 1 點專注點（5 → 4）[\s\S]*撤離：[\s\S]*閃避：/u);
   assert.doesNotMatch(await text(), /臨時 HP/u);
@@ -254,6 +258,11 @@ async function verifyFocusCard({ page, button, setup, action, dice, spent, tempH
   await setup(5, { builtInResourceUsage: { [FOCUS]: 5 } });
   card = await open();
   assert.ok(await card.getByRole("button", { name: "御風而行", exact: true }).isDisabled());
+  assert.match(await card.innerText(), /仍可只撤離[\s\S]*仍可只疾走[\s\S]*專注點已用完/u);
+  await setup(11);
+  await (await open()).getByRole("button", { name: "御風而行", exact: true }).click();
+  assert.match(await text(), /接流雲步時不用[\s\S]*一起移動，直到你的回合結束。它的移動不引發藉機攻擊/u);
+  await button("取消").click();
   await setup(5, { activeConditions: ["stunned"] });
   card = await open();
   assert.ok(await card.getByRole("button", { name: "疾風連擊", exact: true }).isDisabled());
@@ -266,10 +275,11 @@ async function verifyWholeness({ page, button, setup, action, dice, spent, hp, t
   await setup(11);
   await dice(6);
   await use();
+  assert.match(await text(), /用附贈動作恢復 1d10\+3 HP（目前 20／80）。\n消耗 1 次運功療傷（3 → 2）。/u);
   await button("使用能力").click();
   await page.waitForFunction(() => TabletopMode.getLifeStatus().currentHp === 29);
   assert.equal(await spent("monk-wholeness"), 1);
-  await rolled(/你的 HP：20 → 29[\s\S]*流雲步：現在可以再用御風而行/u);
+  await rolled(/你的 HP：20 → 29[\s\S]*流雲步：可以立刻接御風而行，不用再花附贈動作/u);
   // 感知調整值是負的，至少恢復 1 點。
   await setup(6, { wis: "4" });
   await dice(1);
@@ -300,7 +310,8 @@ async function verifyDefense({ page, dialog, button, setup, action, panel, dice,
   // 減到 0 才能反擊，不反擊就不扣點。
   await deflect(12);
   assert.match(await text(), /不受傷害[\s\S]*消耗 1 點專注點（5 → 4）[\s\S]*5 呎內[\s\S]*60 呎內/u);
-  assert.deepEqual(await dialog.locator("select option").allInnerTexts(), ["鈍擊", "穿刺", "揮砍"]);
+  assert.deepEqual(await dialog.locator("select option").allInnerTexts(), ["請選擇這次攻擊的傷害類型", "鈍擊", "穿刺", "揮砍"]);
+  assert.ok(await button("消耗 1 點，反擊").isDisabled(), "沒選傷害類型不能扣點");
   assert.ok(await fits());
   await button("不反擊").click();
   assert.deepEqual([await hp(), await spent()], [12, 0]);
@@ -313,16 +324,20 @@ async function verifyDefense({ page, dialog, button, setup, action, panel, dice,
   await setup(5, { builtInResourceUsage: { [FOCUS]: 5 } });
   await dice(10);
   await deflect(5);
-  await toast(/5 點減為 0 點。不受傷害/u);
+  await toast(/5 點減為 0 點。不受傷害。專注點已用完，這次不能反擊/u);
+  assert.match(await (await action("reaction", "deflect-attacks")).innerText(), /專注點已用完，不能反擊/u);
   assert.equal(await dialog.count(), 0, "沒有專注點時不詢問反擊");
   await setup(13);
   await deflect(5);
-  assert.equal(await dialog.locator("select option").count(), 13, "卸化萬象可卸掉所有類型");
+  assert.equal(await dialog.locator("select option").count(), 14, "卸化萬象可卸掉所有類型");
   await button("不反擊").click();
   // 輕身緩落，總覽的提醒也能直接用。
   await setup(5);
   await panel("overview");
-  await page.getByRole("button", { name: "減少墜落傷害" }).click();
+  const fall = page.getByRole("button", { name: "減少墜落傷害" });
+  assert.ok(await fall.evaluate(node => node.classList.contains("tabletop-action-secondary-use")), "總覽的輕身緩落是次要按鈕");
+  assert.match(await page.locator("#tabletop-overview-rule-summary").innerText(), /反擊要 1 點，剩 5／5 點/u);
+  await fall.click();
   await dialog.getByLabel("墜落傷害").fill("25");
   await button("計算傷害").click();
   await toast(/減少 25 點，不受傷害，落地也不會倒地/u);
@@ -374,6 +389,8 @@ async function verifySurvivor({ page, dialog, button, setup, panel, dice, spent,
   await button("重擲（2）").click();
   await page.waitForFunction(id => TabletopMode.getBuiltInResourceSpent(id) === 1, FOCUS);
   assert.deepEqual(await saves(), [1, 0]);
+  await toast(/千錘百鍊：重擲 15 \+5 = 20，成功。/u);
+  assert.doesNotMatch(await page.locator("#app-toast").innerText(), /2 \+ 5 = 7/u, "舊的失敗訊息要收起來");
   await setup(6, { class: "fighter", subclass: "", hp: "0", __multiclass: { enabled: true, classes: [{ classId: "monk", level: 14 }] } });
   await panel("overview");
   await dice(3, 12);
@@ -401,12 +418,13 @@ async function verifyStunning({ page, dialog, button, setup, dice, spent, text, 
   assert.ok(await fits());
   await stun.check();
   await button("命中").click();
-  assert.match(await text(), /6 \+ 4 = 10[\s\S]*震懾打擊；目標進行體質豁免（DC 14）[\s\S]*豁免失敗：震懾[\s\S]*豁免成功：速度減半[\s\S]*專注點剩 4 點。下次攻擊時會提醒你/u);
+  assert.match(await text(), /6 \+ 4 = 10[\s\S]*震懾打擊：目標進行體質豁免（DC 14）[\s\S]*失敗：震懾[\s\S]*不能用動作、附贈動作和反應[\s\S]*成功：速度減半[\s\S]*下次攻擊時會問你有沒有優勢。\s*專注點剩 4 點。/u);
   assert.equal(await spent(), 1);
   await button("完成").click();
   // 下一次攻擊先問顆數。目標已震懾時可以保留，之後繼續問。
   await attack();
-  assert.match(await text(), /震懾打擊：再攻擊同一個目標時有優勢，到你的下個回合開始前/u);
+  assert.match(await text(), /^這次攻擊有優勢嗎？[\s\S]*到你的下個回合開始前，打剛才用震懾打擊的目標有優勢，擲 2 顆取高。\n打別的目標，或同時有劣勢，擲 1 顆。[\s\S]*下次攻擊再問我/u);
+  assert.ok(await fits());
   await dialog.getByRole("checkbox", { name: /目標已震懾/u }).check();
   await button("擲 2 顆取高").click();
   await button("未命中").click();
@@ -432,7 +450,10 @@ async function verifyStunning({ page, dialog, button, setup, dice, spent, text, 
   }
   // 手擲攻擊時從動作頁扣點。
   await setup(5, {}, false);
-  await (await action("action", "curated-stunning-strike")).getByRole("button", { name: "使用震懾打擊" }).click();
+  const card = await action("action", "curated-stunning-strike");
+  assert.match(await card.innerText(), /命中時直接勾選，沒勾到才按這裡 · 消耗 1 點 · 剩 5／5 點/u);
+  await card.getByRole("button", { name: "使用震懾打擊" }).click();
+  assert.match(await text(), /命中視窗勾過就不用再按/u);
   await button("使用能力").click();
   assert.match(await text(), /體質豁免（DC 14）[\s\S]*專注點剩 4 點/u);
   await button("完成").click();
@@ -447,25 +468,27 @@ async function verifyFlurry({ page, dialog, button, setup, action, dice, spent, 
   await start();
   await button("使用能力").click();
   assert.equal(await spent(), 1);
-  assert.match(await text(), /第 1／2 擊[\s\S]*命中 \+7，傷害 1d8\+4 鈍擊。[\s\S]*可以換目標/u);
+  assert.match(await text(), /疾風連擊・第 1／2 擊[\s\S]*命中 \+7，傷害 1d8\+4 鈍擊。[\s\S]*可以換目標/u);
   assert.ok(await fits());
   await button("攻擊").click();
+  assert.match(await text(), /疾風連擊・第 1／2 擊/u);
+  assert.doesNotMatch(await text(), /武藝；/u);
   assert.deepEqual(await technique.locator("option").allInnerTexts(), ["選擇效果（可不選）", "截擊", "擊退", "擊倒"]);
   await technique.selectOption("擊倒");
   assert.match(await text(), /目標進行敏捷豁免（DC 14），失敗就倒地/u);
   assert.ok(await fits());
   await button("命中").click();
-  assert.match(await text(), /散打技巧・擊倒；目標進行敏捷豁免（DC 14），失敗就倒地/u);
+  assert.match(await text(), /散打技巧・擊倒：目標進行敏捷豁免（DC 14），失敗就倒地/u);
   await button("完成").click();
   // 第二擊改用推撞。推撞沒有攻擊檢定，也就沒有散打技巧。
   assert.match(await text(), /第 2／2 擊/u);
   await button("推撞").click();
-  assert.match(await text(), /DC 15/u, "敏捷較高時用敏捷算 DC");
+  assert.match(await text(), /請目標做力量或敏捷豁免（目標自選），DC 15。失敗時，你選擇推開 5 呎或使其倒地。/u, "敏捷較高時用敏捷算 DC");
   assert.doesNotMatch(await text(), /散打技巧/u);
   await button("完成").click();
   await page.locator(".app-dialog").waitFor({ state: "detached" });
   assert.equal(await spent(), 1, "整套只扣 1 點");
-  assert.equal(await page.getByRole("button", { name: /繼續剩下/u }).count(), 0);
+  assert.equal(await page.getByRole("button", { name: /繼續疾風連擊/u }).count(), 0);
   // 中途停下來可以繼續，不再扣點。未命中直接接下一擊。
   await setup(10);
   await start();
@@ -475,7 +498,17 @@ async function verifyFlurry({ page, dialog, button, setup, action, dice, spent, 
   assert.match(await text(), /第 2／3 擊/u);
   await button("先停下來").click();
   await toast(/疾風連擊還剩 2 擊，可從「聚氣凝神」繼續/u);
-  await start("繼續剩下 2 擊");
+  // 停在一半時主鍵是繼續。重新使用或改用其他招式會先說明剩下的擊數作廢。
+  const paused = await action("bonus", "focused-aim");
+  assert.equal(await paused.locator(".tabletop-action-resource-use").innerText(), "繼續疾風連擊（剩 2 擊）");
+  assert.match(await paused.innerText(), /限同一回合，不再消耗 · 剩 9／10 點/u);
+  for (const name of ["重新疾風連擊", "以退為進", "御風而行"]) {
+    await start(name);
+    assert.match(await text(), /上次的疾風連擊還剩 2 擊，使用後就不能繼續。/u);
+    await button("取消").click();
+  }
+  assert.equal(await spent(), 1);
+  await start("繼續疾風連擊（剩 2 擊）");
   assert.match(await text(), /第 2／3 擊/u);
   await button("擒抱").click();
   await button("完成").click();
@@ -490,7 +523,24 @@ async function verifyFlurry({ page, dialog, button, setup, action, dice, spent, 
   await button("使用能力").click();
   await button("先停下來").click();
   await page.evaluate(key => TabletopMode.setBuiltInResourceSpent(key, 0, 10), FOCUS);
-  assert.equal(await (await action("bonus", "focused-aim")).getByRole("button", { name: /繼續剩下/u }).count(), 0);
+  assert.equal(await (await action("bonus", "focused-aim")).getByRole("button", { name: /繼續疾風連擊/u }).count(), 0);
+  // 同一套連擊只能震懾 1 次。
+  const stun = dialog.getByRole("checkbox", { name: /震懾打擊/u });
+  await setup(10);
+  await dice(15, 6);
+  await start();
+  await button("使用能力").click();
+  await button("攻擊").click();
+  await stun.check();
+  await button("命中").click();
+  await button("完成").click();
+  await button("攻擊").click();
+  await button("擲 1 顆").click();
+  assert.ok(await stun.isDisabled());
+  assert.match(await text(), /這回合已用過/u);
+  await button("未命中").click();
+  await button("先停下來").click();
+  assert.equal(await spent(), 2);
   // 流雲步在整套打完後才提醒。
   await setup(11);
   await start();
@@ -499,7 +549,7 @@ async function verifyFlurry({ page, dialog, button, setup, action, dice, spent, 
     await button("擒抱").click();
     await button("完成").click();
   }
-  await toast(/流雲步：現在可以再用御風而行/u);
+  await toast(/流雲步：可以立刻接御風而行/u);
   // 沒有子職時照樣逐擊結算，只是沒有散打技巧。
   await setup(2, { subclass: "" });
   await dice(15, 6);
@@ -531,7 +581,8 @@ async function verifyPalm({ page, dialog, button, setup, action, panel, dice, sp
   await palm.check();
   assert.ok(await stun.isDisabled());
   await button("命中").click();
-  assert.match(await text(), /震顫掌；已施加震動，持續 17 天[\s\S]*專注點剩 0 點/u);
+  assert.match(await text(), /震顫掌：已施加震動，持續 17 天[\s\S]*專注點剩 0 點/u);
+  assert.equal(await page.locator("#app-toast .app-toast").count(), 0, "結果視窗已說明，不再跳提示");
   await button("完成").click();
   assert.deepEqual([await active(), await spent()], [true, 17]);
   // 長短休都保留，存檔讀回後仍在，分享不帶。
@@ -557,6 +608,7 @@ async function verifyPalm({ page, dialog, button, setup, action, panel, dice, sp
   assert.equal(await active(), true);
   await card.getByRole("button", { name: "引發傷害" }).click();
   await button("引發傷害").click();
+  assert.equal(await page.locator("#app-toast .app-toast").count(), 0);
   assert.match(await rolled(/60/u), /DC 17/u);
   assert.equal(await active(), false);
   // 動作頁補記與無害結束。
@@ -564,7 +616,19 @@ async function verifyPalm({ page, dialog, button, setup, action, panel, dice, sp
   await (await action("action", "quivering-palm")).getByRole("button", { name: "施加震動" }).click();
   await button("施加震動").click();
   await toast(/已啟動震顫掌，專注點剩餘 13／17/u);
+  // 三個入口都先確認才結束。
+  const strip = page.locator(`#tabletop-state-actions [data-tabletop-state="${PALM}"]`);
+  assert.equal(await strip.getByRole("button", { name: "引發傷害" }).count(), 1);
+  await strip.getByRole("button", { name: "無害結束" }).click();
+  assert.match(await text(), /^結束震顫掌？[\s\S]*目標不會受傷，花掉的 4 點專注點也不會退回。/u);
+  assert.ok(await fits());
+  await button("取消").click();
+  await panel("overview");
+  await card.getByRole("button", { name: "無害結束" }).click();
+  await button("取消").click();
+  assert.equal(await active(), true);
   await (await action("action", "quivering-palm")).getByRole("button", { name: "無害結束" }).click();
+  await button("無害結束").click();
   assert.deepEqual([await active(), await spent()], [false, 4]);
   // 已有目標時再施加，只留新的目標。
   await setup(17, { activeStates: [{ id: PALM }] });

@@ -176,6 +176,7 @@
         "while": { "$ref": "#/definitions/stateId", "description": "只能在指定狀態期間啟動，隨該狀態一起結束。" },
         "startLabel": { "type": "string", "minLength": 1 },
         "endLabel": { "type": "string", "minLength": 1 },
+        "endConfirm": { "type": "string", "minLength": 1, "description": "按下結束時先顯示這段說明，確認後才結束。" },
         "hideWhenInactive": { "const": true, "description": "還沒啟動時不列在總覽，例如命中後才能施加的效果。" },
         "keepOnLongRest": { "const": true, "description": "持續好幾天的效果，長休後保留。" },
         "startHint": { "type": "string", "minLength": 1 },

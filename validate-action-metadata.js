@@ -3514,14 +3514,14 @@ async function verifySharedActionResolution(browser, url) {
     await page.setViewportSize(viewport);
     await resolve.click();
     const grapple = page.getByRole("dialog", { name: "擒抱" });
-    assert.match(await grapple.innerText(), /力量／敏捷豁免.*由目標選擇屬性.*DC 14/u);
+    assert.match(await grapple.innerText(), /請目標做力量或敏捷豁免（目標自選），DC 14。失敗就陷入擒抱。/u);
     await grapple.getByRole("button", { name: "完成" }).click();
     await choose("shove");
     const shove = panel.locator('[data-action-resolution="shove"]');
     await checkResolutionButton(shove);
     await shove.click();
     const push = page.getByRole("dialog", { name: "推撞" });
-    assert.match(await push.innerText(), /將目標推開 5 呎，或使其倒地/u);
+    assert.match(await push.innerText(), /DC \d+。失敗時，你選擇推開 5 呎或使其倒地。/u);
     await push.getByRole("button", { name: "完成" }).click();
     await choose("unarmed");
     const unarmed = panel.locator('[data-action-resolution="unarmed"]');

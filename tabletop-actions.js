@@ -1855,8 +1855,10 @@
 
   // 由其他能力發起的徒手打擊、擒抱或推撞，算法和動作頁的同名選項相同。
   function runUnarmedStrike(key, options) {
-    return globalScope.TabletopResolution.run(getActionResolution({ key }), options);
+    return globalScope.TabletopResolution.run(getActionResolution({ key }), { ...options, saveSentence: isSaveStrike({ key }) });
   }
+
+  const isSaveStrike = ({ key }) => key === "grapple" || key === "shove";
 
   function getActionResolution(option) {
     if (option.resolution?.length) return option.resolution;
@@ -1866,7 +1868,7 @@
       check: { kind: "attack", attack: "unarmed", mode: "melee", ability: "current" },
       effect: { kind: "damage" }
     }];
-    if (option.key === "grapple" || option.key === "shove") {
+    if (isSaveStrike(option)) {
       const unarmed = globalScope.getMonkMartialArtsWeapon?.();
       const canUseDexterity = unarmed && globalScope.isMonkMartialArtsActive?.(unarmed.名稱, true);
       const strength = readAttackAbilityModifier("str");
@@ -1876,7 +1878,7 @@
       return [{
         ...(strike?.reachBonus && { detail: `徒手觸及 ${strike.reach} 呎` }),
         check: { kind: "target-save", abilities: ["str", "dex"], dc: { source: "ability", ability } },
-        effect: { kind: "manual", text: option.key === "grapple" ? "目標陷入擒抱狀態。" : "將目標推開 5 呎，或使其倒地。" },
+        effect: { kind: "manual", text: option.key === "grapple" ? "失敗就陷入擒抱。" : "失敗時，你選擇推開 5 呎或使其倒地。" },
         onSuccess: "none"
       }];
     }
@@ -2049,7 +2051,8 @@
         const choice = actionChoice(option, steps);
         const dialog = {
           title: option.featureId === "cleric-turn-undead" ? "驅散不死生物" : `使用${title}`,
-          message: [spend, option.damageTypes && `擲 ${steps[0].effect.formula} 決定傷害`].filter(Boolean).join("，") + "。"
+          message: (globalScope.TabletopMonk?.getHealingText(option) || "")
+            + [spend, option.damageTypes && `擲 ${steps[0].effect.formula} 決定傷害`].filter(Boolean).join("，") + "。"
             + (option.turnUndead ? "\n" + globalScope.TabletopCleric.turnUndeadSave(option.turnUndead) + "失敗會恐慌並失能 1 分鐘。" : "")
             + (selfHealing && health?.maximumHp > 0 && health.currentHp >= health.maximumHp
               ? `\nHP 已滿（${health.currentHp}/${health.maximumHp}），這次不會恢復生命值。` : ""),
@@ -2085,7 +2088,7 @@
         } else if (choice && !option.optionalDamage) healingTarget = confirmed;
       }
       const result = await resolution.run(steps, {
-        title, trigger, sourceLabel: title, healingTarget, hideAttackMode: option.hideAttackMode, append: option.append,
+        title, trigger, sourceLabel: title, healingTarget, hideAttackMode: option.hideAttackMode, append: option.append, saveSentence: isSaveStrike(option),
         ...(secondWind ? { notes: [getTacticalShiftNote()] }
           : ["monk-wholeness-of-body", "monk-martial-arts"].includes(option.featureId) && option.sourceMode === "bonus" ? { notes: [globalScope.TabletopMonk.getFleetStepNote()] } : {}),
         summary: option.turnUndead ? spend + "。豁免失敗的不死生物另外恐慌並失能 1 分鐘，焚燒傷害不會讓驅散提前結束。" : spend,

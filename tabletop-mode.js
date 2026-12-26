@@ -4808,8 +4808,19 @@
     }
     const reroll = globalScope.DiceRoller.rollExpression("1d20", { label: benefit.name + "・死亡豁免", notify: false });
     if (!reroll) return recordDeathSaveRoll(roll, modifiers);
-    const kept = Math.max(reroll.total, result.values[1 - Number(choice)] || 0);
-    return recordDeathSaveRoll(kept, { ...modifiers, bonus: modifiers.bonus + (benefit.bonus || 0) }, benefit.resourceKey);
+    const other = result.values[1 - Number(choice)] || 0;
+    const kept = Math.max(reroll.total, other);
+    const total = { ...modifiers, bonus: modifiers.bonus + (benefit.bonus || 0) };
+    const replacement = recordDeathSaveRoll(kept, total, benefit.resourceKey);
+    if (replacement.applied) {
+      // 原本那次失敗的骰點訊息已經不算數，換成重擲的結果。
+      const { outcome } = replacement.evaluation;
+      globalScope.AppDialog.dismissToasts({ variant: "dice-roll" });
+      globalScope.AppDialog.notify(`${benefit.name}：重擲 ${other ? `${reroll.total}，和 ${other} 取高，` : ""}`
+        + `${formatDeathSaveRoll(replacement.evaluation, total)}，${{ revive: "恢復 1 HP", success: "成功" }[outcome] || "失敗"}。`,
+        outcome === "failure" ? { tone: "warning" } : { tone: "success" });
+    }
+    return replacement;
   }
 
   function recordDeathSaveRoll(roll, modifiers = getDeathSaveModifiers(), costKey = "") {

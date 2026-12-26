@@ -298,7 +298,7 @@
       { spellcastingModifier: numbers.modifier, spellcastingAbility: numbers.ability });
   }
 
-  function readCheck(check, attack, numbers, { hideAttackMode, title = "" } = {}) {
+  function readCheck(check, attack, numbers, { hideAttackMode, title = "", flurry } = {}) {
     if (!check || check.kind === "direct") return { kind: "direct" };
     if (check.kind === "attack") {
       const alternative = check.attack === "spell" && !numbers.lockAttack && isAbility(check.ability) && check.ability !== numbers.ability
@@ -316,8 +316,8 @@
         reminders.push("精準追獵：攻擊標記目標時有優勢，若另有劣勢則抵銷");
       }
       return { kind: check.kind, bonus, attackLabel: distance + type + "攻擊", damageLabel: source + kindLabels.damage, label: source + "命中檢定",
-        // 標題已有武器名稱時不再寫一次。
-        detail: parts(!title.includes(attack?.label) && attack?.label, attack?.unarmedEffects?.reachBonus && `觸及 ${attack.unarmedEffects.reach} 呎`,
+        // 標題已有武器名稱，或已寫明是疾風連擊的哪一擊時不再寫一次。
+        detail: parts(!flurry && !title.includes(attack?.label) && attack?.label, attack?.unarmedEffects?.reachBonus && `觸及 ${attack.unarmedEffects.reach} 呎`,
           REPORT_TOTAL, ...reminders) };
     }
     const dc = readDc(check.dc, numbers);
@@ -588,7 +588,8 @@
   const healsSelf = row => row.kind === "healing" && row.target === "self";
   const castNotes = (options, rows) => [describeOwnHp(options.hpBefore, rows.some(healsSelf)), ...(options.notes || [])].filter(Boolean);
 
-  // 清單先列結果，消耗與提醒放在下面。lines 可以是文字，或指定粗體範圍的 { text, strong }。
+  // 清單先列結果，消耗與提醒放在下面。lines 可以是文字、指定粗體範圍的 { text, strong }，
+  // 或一項能力的 { title, text, details }，名稱粗體，說明列在下一層。
   function showSummary(rows, options, extra = []) {
     const document = globalScope.document;
     const lines = [...rows, ...extra].filter(Boolean);
@@ -598,8 +599,12 @@
     const list = document.createElement("ul");
     for (const line of lines) {
       const item = document.createElement("li");
-      const { text, strong } = typeof line === "string" ? { text: line } : line;
-      if (strong) {
+      const { text, strong, title, details } = typeof line === "string" ? { text: line } : line;
+      if (title) {
+        const name = document.createElement("strong");
+        name.textContent = title;
+        item.append(name, "：" + text);
+      } else if (strong) {
         const emphasis = document.createElement("strong");
         emphasis.textContent = text.slice(...strong);
         // 總值和前面的等號同進退，不單獨折到下一行。
@@ -609,6 +614,15 @@
         unit.append(text.slice(start, strong[0]), emphasis);
         item.append(text.slice(0, start), unit, text.slice(strong[1]));
       } else item.textContent = text;
+      if (details?.length) {
+        const nested = document.createElement("ul");
+        for (const detail of details) {
+          const entry = document.createElement("li");
+          entry.textContent = detail;
+          nested.append(entry);
+        }
+        item.append(nested);
+      }
       list.appendChild(item);
     }
     content.append(list);
@@ -867,10 +881,10 @@
   // 網站不記目標與回合，是不是同一個目標、過期了沒有都由玩家在擲骰前判斷。
   let followUps = { isCurrent: () => false, entries: new Map() };
 
-  // text 與 keep 給時限或保留條件不同的能力自訂說明。
-  function rememberFollowUp(name, target, { text, keep } = {}) {
+  // text 與 keep 給時限或保留條件不同的能力自訂說明。ask 是只問這一項時的標題與內文。
+  function rememberFollowUp(name, target, { text, keep, ask } = {}) {
     if (!followUps.isCurrent()) followUps = { isCurrent: globalScope.TabletopMode.captureCombatCheck(), entries: new Map() };
-    followUps.entries.set(name, { name, keep, text: text || `${name}：再攻擊${target}的目標時有優勢，到你的下個回合結束前。` });
+    followUps.entries.set(name, { name, keep, ask, text: text || `${name}：再攻擊${target}的目標時有優勢，到你的下個回合結束前。` });
   }
 
   const hasFollowUps = () => followUps.isCurrent() && followUps.entries.size > 0;
@@ -889,13 +903,20 @@
       input.type = "checkbox";
       input.dataset.stateTransient = "true";
       const text = document.createElement("span");
-      text.textContent = keep || `打別的目標，${name}留到下次再問`;
+      if (keep) {
+        const title = document.createElement("strong");
+        const note = document.createElement("small");
+        text.className = "tabletop-cast-metamagic__copy";
+        [title.textContent, note.textContent] = keep;
+        text.append(title, note);
+      } else text.textContent = `打別的目標，${name}留到下次再問`;
       label.append(input, text);
       element.append(label);
       return input;
     });
     return {
       element, isCurrent, names: shown.map(entry => entry.name), text: shown.map(entry => entry.text).join("\n"),
+      ask: shown.length === 1 ? shown[0].ask : null,
       use() {
         shown.forEach((entry, index) => {
           if (!kept[index].checked && entries.get(entry.name) === entry) entries.delete(entry.name);
@@ -1628,9 +1649,11 @@
             && (vexing.has(index) || vexing.has(step.when?.step))) rememberVex();
           if (options.canApply?.() !== false) await applyRow(row, rolled.total, options);
         }
-        lines.push(resultLine(rolled?.note ? { ...row, detail: parts(row.detail, rolled.note) } : row, rolled), ...(row.notes || []));
+        lines.push(row.line || resultLine(rolled?.note ? { ...row, detail: parts(row.detail, rolled.note) } : row, rolled), ...(row.notes || []));
         const note = await row.afterHit?.(options.trigger);
         if (note) lines.push(note);
+        // 好幾項能力共用的資源只在最後寫一次餘量。
+        if (row.closingNote) closing.push(row.closingNote());
       }
       if (reminder) lines.push(reminder);
       (item.spellWeapon ? closing : lines).push(...masteryNotes);
@@ -1639,7 +1662,15 @@
     return { ok: true, results };
   }
 
+  // 擒抱與推撞的豁免和結果合成一句，念給目標聽就懂。
+  function describeSave({ step, check }) {
+    const abilities = step.check.abilities.map(ability => abilityLabels[ability]).join("或");
+    return { label: [step.detail && step.detail + "。", `請目標做${abilities}豁免（目標自選），`,
+      check.dc === null ? "請確認 DC。" : `DC ${check.dc}。`, step.effect.text].filter(Boolean).join("") };
+  }
+
   const running = new Set();
+  // saveSentence：只有一次目標豁免時，把豁免與失敗的結果寫成一句。
   async function run(steps, options = {}) {
     const normalized = options.directEffect ? normalizeClassAction(steps) : normalize(steps, options.spellCast?.spellLevel, options.builtInSpell === true, false, Boolean(options.attack));
     if (!normalized?.length) return { ok: false, reason: "invalid-steps", results: [] };
@@ -1656,6 +1687,7 @@
       const plans = buildPlan(resolved, options);
       const usedOnce = new Set();
       const rows = plans.flatMap(item => [...checkRows(item), ...effectRows(item, target, usedOnce)]);
+      if (options.saveSentence) rows.splice(0, rows.length, ...plans.map(describeSave));
       if (!canRollRows(rows)) return { ok: false, reason: "invalid-expression", results: [] };
       if (options.hpBefore === undefined && rows.some(healsSelf)) {
         options = { ...options, hpBefore: globalScope.TabletopMode?.getLifeStatus?.().currentHp };

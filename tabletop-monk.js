@@ -22,6 +22,9 @@
   const diceEnabled = () => Boolean(globalScope.DiceRoller?.isEnabled?.());
   const warn = message => globalScope.AppDialog.notify(message, { tone: "warning" });
   const notify = message => globalScope.AppDialog.notify(message, { tone: "success" });
+  // outcome 寫這次沒做成什麼，例如沒有扣專注點。
+  const warnChanged = outcome => warn(`角色資料剛才有變動，${outcome ? outcome + "，" : ""}請再按一次。`);
+  const FOCUS_KEPT = "這次沒有扣專注點";
   const getLevel = () => globalScope.getCharacterClassLevel?.("monk") || 0;
   const getDie = () => `1d${globalScope.getClassProgressionValue("monk", "martialArtsDie", getLevel())}`;
   const poolOption = key => ({ resourceKey: key, classEffect: true });
@@ -97,8 +100,9 @@
     const perfect = getFeature(PERFECT);
     return {
       name: feature.name, useLabel: "恢復並擲先攻", skipLabel: "不使用，直接擲",
-      message: `專注點剩 ${focus.remaining}／${focus.maximum} 點${isHurt() ? `，HP ${currentHp}／${maximumHp}` : ""}。可用「${feature.name}」全部恢復專注點，並恢復 ${healing} HP，用過後要長休才能再用。`
-        + (perfect && focus.remaining < PERFECT_TARGET ? `不使用時，「${perfect.name}」會把專注點恢復到 ${PERFECT_TARGET} 點。` : ""),
+      message: [`專注點剩 ${focus.remaining}／${focus.maximum} 點${isHurt() ? `，HP ${currentHp}／${maximumHp}` : ""}。`,
+        `使用「${feature.name}」：專注點全滿，恢復 ${healing} HP。長休後才能再用。`,
+        perfect && focus.remaining < PERFECT_TARGET && `不使用：「${perfect.name}」把專注點補到 ${PERFECT_TARGET} 點。`].filter(Boolean).join("\n"),
       isCurrent: captureMetabolism(),
       async apply() {
         const result = globalScope.DiceRoller.rollExpression(healing, { label: feature.name, notify: false });
@@ -129,10 +133,10 @@
       message: `擲先攻時使用。專注點 ${focus.remaining} → ${focus.maximum}，擲 ${healing} 恢復 HP${maximumHp > 0 && currentHp !== null ? `（目前 ${currentHp}／${maximumHp}）` : ""}。長休後才能再用。`
     });
     if (!confirmed) return;
-    if (!isCurrent()) return warn("角色或資源已變更，這次沒有消耗資源。");
+    if (!isCurrent()) return warnChanged("這次沒有消耗次數");
     const result = await rollFormula(healing, name, trigger);
     if (!result) return;
-    if (!isCurrent()) return warn("角色或資源已變更，這次沒有消耗資源。");
+    if (!isCurrent()) return warnChanged("這次沒有消耗次數");
     await commitMetabolism(result.total);
   }
 
@@ -143,10 +147,10 @@
     const enough = !focus || focus.remaining >= PERFECT_TARGET;
     return {
       primary: { label: "使用能力", ariaLabel: "使用調息歸元", disabled: !pool?.remaining || !readFormula("uncannyMetabolismHealing"), run: requestMetabolism },
-      status: pool?.remaining ? "擲先攻時使用 · 剩 1／1 次" : "已用過，長休後恢復",
+      status: pool?.remaining ? [diceEnabled() ? "擲先攻時使用，按先攻也會問你" : "擲先攻時使用", "剩 1／1 次"] : "已用過，長休後恢復",
       secondary: perfect ? [{
         button: { label: `補到 ${PERFECT_TARGET} 點`, ariaLabel: `專注點補到 ${PERFECT_TARGET} 點（${perfect.name}）`, disabled: enough, run: restorePerfectFocus },
-        status: enough ? `專注點已有 ${PERFECT_TARGET} 點` : `${perfect.name}：擲先攻時`
+        status: enough ? `專注點已有 ${PERFECT_TARGET} 點` : `${perfect.name}：擲先攻時沒用${getFeature(METABOLISM).name}，才按這裡`
       }] : []
     };
   }
@@ -154,7 +158,7 @@
   // 流雲步適用於御風而行以外的所有附贈動作，這裡提醒武僧自己的那幾項。
   function getFleetStepNote() {
     const feature = !mode().isCharacterIncapacitated() && getFeature("monk-fleet-step");
-    return feature ? `${feature.name}：現在可以再用御風而行。` : "";
+    return feature ? `${feature.name}：可以立刻接御風而行，不用再花附贈動作。` : "";
   }
 
   function captureFocus() {
@@ -173,10 +177,11 @@
     const confirmed = await globalScope.AppDialog.requestDecision({
       title: `使用${name}`, trigger, cancelLabel: "取消", confirmLabel: "使用能力", dismissOnBackdrop: false,
       message: `${free ? "無須消耗專注點" : costText(pool)}。${detail}`
+        + (getFlurry() ? `\n上次的疾風連擊還剩 ${flurry.left} 擊，使用後就不能繼續。` : "")
     });
     if (!confirmed) return null;
     if (isCurrent()) return { pool, isCurrent, remaining: `專注點剩 ${pool.remaining - (free ? 0 : 1)}／${pool.maximum} 點。` };
-    warn("能力已變更或不再可用，這次沒有消耗專注點。");
+    warnChanged(FOCUS_KEPT);
     return null;
   }
 
@@ -212,7 +217,7 @@
     while (current && getFlurry() === current) {
       const index = current.count - current.left + 1;
       const choice = await globalScope.AppDialog.showContent({
-        title: `疾風連擊　第 ${index}／${current.count} 擊`, trigger, cancelLabel: "先停下來", dismissOnBackdrop: false,
+        title: `疾風連擊・第 ${index}／${current.count} 擊`, trigger, cancelLabel: "先停下來", dismissOnBackdrop: false,
         message: `${describeStrike()}每一擊都可以換目標，兩擊之間也能移動。`,
         actions: [{ value: "grapple", label: "擒抱" }, { value: "shove", label: "推撞" }, { value: "unarmed", label: "攻擊", intent: "primary" }]
       });
@@ -223,7 +228,7 @@
       }
       let closed;
       const result = await globalScope.TabletopActions.runUnarmedStrike(choice, {
-        title: `疾風連擊・第 ${index} 擊`, trigger, key: "monk-flurry", flurry: true, onFinish: promise => { closed = promise; }
+        title: `疾風連擊・第 ${index}／${current.count} 擊`, trigger, key: "monk-flurry", flurry: true, onFinish: promise => { closed = promise; }
       });
       if (!result?.ok) break;
       await closed;
@@ -251,15 +256,15 @@
       title: "以退為進", trigger, sourceLabel: "以退為進", directEffect: true, summary: `已撤離並閃避。${use.remaining}`,
       notes: [getFleetStepNote()].filter(Boolean), commit: () => use.isCurrent() && spendFocus()
     });
-    if (result?.reason === "commit") warn("能力已變更或不再可用，這次沒有消耗專注點。");
+    if (result?.reason === "commit") warnChanged(FOCUS_KEPT);
   }
 
   async function requestStepOfTheWind(trigger) {
     const heightened = has("monk-heightened-focus");
     const speed = mode().getWalkSpeed();
-    const use = await confirmFocus("御風而行", trigger, "用附贈動作同時撤離和疾走，這回合的跳躍距離加倍。"
+    const use = await confirmFocus("御風而行", trigger, `用附贈動作${getFleetStepNote() ? "（接流雲步時不用）" : ""}同時撤離和疾走，這回合的跳躍距離加倍。`
       + `\n撤離：這回合移動不引發藉機攻擊。\n疾走：這回合可多移動${speed === null ? "等同速度的距離" : ` ${speed} 呎`}。`
-      + (heightened ? "\n凝神入微：可帶著 5 呎內 1 名大型或更小的自願生物一起移動，它的移動不引發藉機攻擊。" : ""));
+      + (heightened ? "\n凝神入微：可帶著 5 呎內 1 名大型或更小的自願生物一起移動，直到你的回合結束。它的移動不引發藉機攻擊。" : ""));
     if (use) flurry = null;
     if (use && spendFocus()) notify(`御風而行：已撤離並疾走，跳躍距離加倍。${use.remaining}`);
   }
@@ -270,14 +275,21 @@
     const incapacitated = mode().isCharacterIncapacitated();
     const free = isFreeFlurry();
     const empty = !pool?.remaining;
-    const cost = incapacitated ? "失能時無法使用動作" : empty ? "專注點已用完" : "消耗 1 點";
+    const balance = pool && `剩 ${pool.remaining}／${pool.maximum} 點`;
+    const describe = (paid, unpaid) => incapacitated ? "失能時無法使用動作" : empty ? unpaid : paid;
+    const cost = free && !incapacitated ? "無須消耗專注點" : describe("消耗 1 點", "專注點已用完");
+    const start = { disabled: incapacitated || (empty && !free), run: requestFlurry };
+    // 停在一半時主鍵是繼續，免得玩家順手再花 1 點，剩下的擊數也作廢。
+    const left = getFlurry()?.left;
     return {
-      primary: { label: "疾風連擊", disabled: incapacitated || (empty && !free), run: requestFlurry },
-      status: [incapacitated ? cost : free ? "無須消耗專注點" : cost, pool && `剩 ${pool.remaining}／${pool.maximum} 點`],
+      primary: left ? { label: `繼續疾風連擊（剩 ${left} 擊）`, disabled: incapacitated, run: continueFlurry } : { label: "疾風連擊", ...start },
+      status: [left && !incapacitated ? "限同一回合，不再消耗" : cost, balance],
       secondary: [
-        ...(getFlurry() ? [{ button: { label: `繼續剩下 ${flurry.left} 擊`, disabled: incapacitated, run: continueFlurry }, status: "疾風連擊，不再消耗" }] : []),
-        { button: { label: "以退為進", disabled: incapacitated || empty, run: requestPatientDefense }, status: cost },
-        { button: { label: "御風而行", disabled: incapacitated || empty, run: requestStepOfTheWind }, status: cost }
+        ...(left ? [{ button: { label: "重新疾風連擊", ...start }, status: cost }] : []),
+        { button: { label: "以退為進", disabled: incapacitated || empty, run: requestPatientDefense },
+          status: describe("1 點：撤離＋閃避", "仍可只撤離") },
+        { button: { label: "御風而行", disabled: incapacitated || empty, run: requestStepOfTheWind },
+          status: describe("1 點：撤離＋疾走", "仍可只疾走") }
       ]
     };
   }
@@ -303,32 +315,39 @@
     ? `目標進行${globalScope.CharacterAbilityLabels[save]}豁免（DC ${dc}），${effect}` : `目標${effect}`;
 
   const readSaveDc = () => globalScope.evaluateClassValue("monk", "saveDc", globalScope.ActionPanel.getClassValueContext("monk"));
-  const STUN_NOTES = Object.freeze(["豁免失敗：震懾到你的下個回合開始。力量和敏捷豁免自動失敗，攻擊它有優勢。",
-    "豁免成功：速度減半到你的下個回合開始，下一次攻擊它有優勢。"]);
+  // 結果清單的一項。名稱粗體，成功與失敗的效果列在下一層。
+  const describeStun = title => ({ title, text: `目標進行體質豁免（DC ${readSaveDc()}）`, details: [
+    "失敗：震懾到你的下個回合開始。不能用動作、附贈動作和反應，力量和敏捷豁免自動失敗，攻擊它有優勢。",
+    "成功：速度減半到你的下個回合開始，下一次攻擊它有優勢。",
+    "下次攻擊時會問你有沒有優勢。"] });
+  const describeFocusLeft = () => `專注點剩 ${readPool().remaining} 點。`;
 
   // 豁免成功或失敗，下一次攻擊同一個目標都有優勢。震懾的目標之後每次都有，由玩家勾選保留。
   function rememberStun(name) {
     globalScope.TabletopResolution.rememberFollowUp(name, "", {
       text: `${name}：再攻擊同一個目標時有優勢，到你的下個回合開始前。`,
-      keep: "目標已震懾，或這次打別的目標，留到下次再問"
+      keep: ["下次攻擊再問我", "目標已震懾，或這次打別人時勾選。"],
+      ask: { title: "這次攻擊有優勢嗎？", text: `到你的下個回合開始前，打剛才用${name}的目標有優勢，擲 2 顆取高。`,
+        hint: "打別的目標，或同時有劣勢，擲 1 顆。" }
     });
-    return `專注點剩 ${readPool().remaining} 點。下次攻擊時會提醒你。`;
   }
+
+  const USED_ON_HIT = "命中視窗勾過就不用再按。";
 
   // 命中視窗可以直接勾選。手擲攻擊的玩家從動作頁使用。
   async function requestStun(trigger) {
     const { name } = getFeature(STUNNING);
     const pool = readPool();
     const isCurrent = captureFocus();
-    const dc = readSaveDc();
     if (!pool?.remaining || !isCurrent()) return;
     const confirmed = await globalScope.AppDialog.requestDecision({
       title: `使用${name}`, trigger, cancelLabel: "取消", confirmLabel: "使用能力", dismissOnBackdrop: false,
-      message: `徒手或武僧武器命中後使用，每回合 1 次。${costText(pool)}。`
+      message: `徒手或武僧武器命中後使用，每回合 1 次。${USED_ON_HIT}\n${costText(pool)}。`
     });
     if (!confirmed) return;
-    if (!isCurrent() || !spendFocus()) return warn("能力已變更或不再可用，這次沒有消耗專注點。");
-    await globalScope.TabletopResolution.showSummary([`目標進行體質豁免（DC ${dc}）`, ...STUN_NOTES, rememberStun(name)], { title: name, trigger });
+    if (!isCurrent() || !spendFocus()) return warnChanged(FOCUS_KEPT);
+    rememberStun(name);
+    await globalScope.TabletopResolution.showSummary([describeStun(name), describeFocusLeft()], { title: name, trigger });
   }
 
   function getStunAction() {
@@ -336,7 +355,7 @@
     const incapacitated = mode().isCharacterIncapacitated();
     return {
       primary: { label: "使用能力", ariaLabel: "使用震懾打擊", disabled: incapacitated || !pool?.remaining, run: requestStun },
-      status: [incapacitated ? "失能時無法使用動作" : pool?.remaining ? "命中後消耗 1 點，命中視窗也能勾選" : "專注點已用完", pool && `剩 ${pool.remaining}／${pool.maximum} 點`]
+      status: [...(incapacitated ? ["失能時無法使用動作"] : pool?.remaining ? ["命中時直接勾選，沒勾到才按這裡", "消耗 1 點"] : ["專注點已用完"]), pool && `剩 ${pool.remaining}／${pool.maximum} 點`]
     };
   }
 
@@ -358,7 +377,11 @@
       createControl() {
         const element = document.createElement("div");
         element.className = "tabletop-attack-benefit";
-        const stun = !stunning ? null : choiceCard(`${stunning.name}：花 1 點專注點`, `每回合 1 次，剩 ${remaining} 點。目標體質豁免 DC ${dc}，失敗就震懾。`);
+        // 同一套疾風連擊都在同一回合，前一擊用過就不能再用。
+        const stunned = fromFlurry && flurry?.stunned;
+        const stun = !stunning ? null : choiceCard(`${stunning.name}：花 1 點專注點`, stunned ? "這回合已用過。"
+          : `每回合 1 次，剩 ${remaining} 點。目標體質豁免 DC ${dc}，失敗就震懾。`);
+        if (stunned) stun.input.disabled = true;
         const quiver = !palm ? null : choiceCard(`${palm.name}：花 ${PALM_COST} 點專注點`, mode().isStateActive(PALM)
           ? "每次只能影響 1 個生物。改用在這個目標，原本的震動會無害結束。" : `施加震動，持續 ${level} 天，之後可引發傷害。`);
         let select = null;
@@ -382,7 +405,7 @@
           element.append(label, preview);
         }
         if (quiver) element.append(quiver.label);
-        if (stun && quiver && remaining < PALM_COST + 1) {
+        if (stun && !stunned && quiver && remaining < PALM_COST + 1) {
           const sync = () => {
             stun.input.disabled = quiver.input.checked;
             quiver.input.disabled = stun.input.checked;
@@ -390,27 +413,33 @@
           stun.input.addEventListener("change", sync);
           quiver.input.addEventListener("change", sync);
         }
-        const row = (feature, detail, extra = {}, spend) => ({ label: feature.name, kind: "manual", target: "display", detail,
-          benefit: { name: feature.name, isCurrent, ...(spend && { spend }) }, ...extra });
-        return { element, readRows: () => [
-          stun?.input.checked && row(stunning, `目標進行體質豁免（DC ${dc}）`, {
-            notes: STUN_NOTES, afterHit: () => rememberStun(stunning.name)
-          }, spendFocus),
-          select?.value && row(technique, "", { label: `${technique.name}・${select.value}`,
-            detail: describeTechnique(technique.flurryTechnique[select.selectedIndex - 1], dc) }),
-          quiver?.input.checked && row(palm, `已施加震動，持續 ${level} 天`, {
-            afterHit: () => `專注點剩 ${readPool().remaining} 點。之後從「動作」或總覽的${palm.name}引發傷害。`
-          }, startPalm)
-        ].filter(Boolean) };
+        const row = (feature, line, spend, afterHit) => ({ label: feature.name, kind: "manual", target: "display", line,
+          benefit: { name: feature.name, isCurrent, spend }, afterHit });
+        return { element, readRows: () => {
+          const rows = [
+            stun?.input.checked && row(stunning, describeStun(stunning.name), spendFocus, () => {
+              if (fromFlurry && flurry) flurry.stunned = true;
+              rememberStun(stunning.name);
+            }),
+            select?.value && row(technique, { title: `${technique.name}・${select.value}`,
+              text: describeTechnique(technique.flurryTechnique[select.selectedIndex - 1], dc) }),
+            quiver?.input.checked && row(palm, { title: palm.name,
+              text: `已施加震動，持續 ${level} 天。之後從「動作」或總覽的${palm.name}引發傷害。` }, () => startPalm({ silent: true }))
+          ].filter(Boolean);
+          const paid = rows.filter(item => item.benefit.spend);
+          if (paid.length) paid[paid.length - 1].closingNote = describeFocusLeft;
+          return rows;
+        } };
       }
     };
   }
 
-  function startPalm() {
+  // 從命中視窗施加時，結果已列在結算視窗，不再跳提示。
+  function startPalm({ silent = false } = {}) {
     const pool = readPool();
     if (!pool || pool.remaining < PALM_COST) return false;
-    if (mode().isStateActive(PALM)) mode().endState(PALM);
-    return mode().startState(PALM).ok;
+    if (mode().isStateActive(PALM)) mode().endState(PALM, "", { silent: true });
+    return mode().startState(PALM, { silent }).ok;
   }
 
   // 徒手命中時多半已在命中視窗施加。手擲攻擊的玩家可從動作頁補記。
@@ -421,11 +450,11 @@
     if (!pool || pool.remaining < PALM_COST || !isCurrent()) return;
     const confirmed = await globalScope.AppDialog.requestDecision({
       title: `使用${name}`, trigger, cancelLabel: "取消", confirmLabel: "施加震動", dismissOnBackdrop: false,
-      message: `徒手打擊命中生物時使用。消耗 ${PALM_COST} 點專注點（${pool.remaining} → ${pool.remaining - PALM_COST}），震動持續 ${getLevel()} 天。`
+      message: `徒手打擊命中生物時使用。${USED_ON_HIT}\n消耗 ${PALM_COST} 點專注點（${pool.remaining} → ${pool.remaining - PALM_COST}），震動持續 ${getLevel()} 天。`
     });
     if (!confirmed) return;
     // 啟動狀態時已經會提示剩餘點數。
-    if (!isCurrent() || !startPalm()) warn("能力已變更或不再可用，這次沒有消耗專注點。");
+    if (!isCurrent() || !startPalm()) warnChanged(FOCUS_KEPT);
   }
 
   async function requestPalmDamage(trigger) {
@@ -440,9 +469,9 @@
     if (!confirmed) return;
     const result = await globalScope.TabletopResolution.run(option.resolution, {
       title: name, trigger, sourceLabel: name, directEffect: true, rollDamage: true,
-      commit: () => active() && !mode().isCharacterIncapacitated() && mode().endState(PALM).ok
+      commit: () => active() && !mode().isCharacterIncapacitated() && mode().endState(PALM, "", { silent: true }).ok
     });
-    if (result?.reason === "commit") warn("角色狀態已變更，這次沒有引發傷害。");
+    if (result?.reason === "commit") warnChanged("這次沒有引發傷害");
   }
 
   function getPalmAction() {
@@ -453,10 +482,10 @@
     return active ? {
       primary: { label: "引發傷害", disabled: incapacitated, run: requestPalmDamage },
       status: incapacitated ? "失能時無法使用動作" : "用 1 個動作，或放棄 1 次攻擊",
-      secondary: [{ button: { label: "無害結束", run: () => mode().endState(PALM) }, status: "無須動作" }]
+      secondary: [{ button: { label: "無害結束", run: trigger => globalScope.TabletopStates.requestEnd(PALM, trigger) }, status: "無須動作" }]
     } : {
       primary: { label: "施加震動", disabled: short || incapacitated, run: requestPalmStart },
-      status: [incapacitated ? "失能時無法使用動作" : `徒手命中時，消耗 ${PALM_COST} 點`, pool && `剩 ${pool.remaining}／${pool.maximum} 點`]
+      status: [...(incapacitated ? ["失能時無法使用動作"] : ["徒手命中時直接勾選，沒勾到才按這裡", `消耗 ${PALM_COST} 點`]), pool && `剩 ${pool.remaining}／${pool.maximum} 點`]
     };
   }
 
@@ -480,18 +509,26 @@
   async function requestCounter(title, trigger, valid, message) {
     const pool = readPool();
     const formula = readFormula("deflectAttacksDamage");
-    if (!pool?.remaining || !formula) return notify(`${message}不受傷害。`);
+    if (!pool?.remaining || !formula) return notify(`${message}不受傷害。${pool && !pool.remaining ? "專注點已用完，這次不能反擊。" : ""}`);
     const field = document.createElement("label");
     field.className = "tabletop-resolution-target";
     const select = document.createElement("select");
     select.dataset.stateTransient = "true";
     // 卸化萬象之後任何類型的攻擊都能卸掉，反擊沿用那次攻擊的類型。
     const types = has("monk-deflect-energy") ? [...PHYSICAL, ...globalScope.getDamageTypes().filter(id => !PHYSICAL.includes(id))] : PHYSICAL;
+    const placeholder = new Option("請選擇這次攻擊的傷害類型", "", true, true);
+    placeholder.disabled = true;
+    select.add(placeholder);
     for (const type of types) select.add(new Option(globalScope.getDamageTypeLabel(type), type));
     field.append("這次攻擊的傷害類型", select);
     const chosen = await globalScope.AppDialog.showContent({
-      title, trigger, content: field, cancelLabel: "不反擊", confirmLabel: "消耗 1 點，反擊", dismissOnBackdrop: false,
+      title, trigger, cancelLabel: "不反擊", confirmLabel: "消耗 1 點，反擊", dismissOnBackdrop: false,
       message: `${message}不受傷害。\n可${costText(pool)}反擊 1 個生物：\n擋下近戰攻擊：選 5 呎內你看得見的生物。\n擋下遠程攻擊：選 60 呎內你看得見、不在全掩蔽後方的生物。`,
+      confirmDisabled: true,
+      renderContent(body, controls) {
+        body.append(field);
+        select.addEventListener("change", () => controls.setConfirmDisabled(!select.value));
+      },
       resolveConfirm: () => select.value
     });
     if (!chosen) return;
@@ -503,7 +540,7 @@
       title: `${title}・反擊`, trigger, directEffect: true, rollDamage: true, summary: `${costText(pool)}。`,
       commit: () => valid() && JSON.stringify(readPool()) === before && spendFocus()
     });
-    if (result?.reason === "commit") warn("角色或資源已變更，這次沒有消耗專注點。");
+    if (result?.reason === "commit") warnChanged(FOCUS_KEPT);
   }
 
   async function requestDeflect(trigger) {
@@ -519,7 +556,7 @@
     if (!Number.isSafeInteger(amount) || !valid()) return;
     const roll = await rollFormula(formula, title, trigger);
     if (!roll) return;
-    if (!valid()) return warn("角色狀態已變更，請重新結算傷害。");
+    if (!valid()) return warnChanged();
     const left = Math.max(0, amount - roll.total);
     const message = `減傷 ${roll.equation}，${amount} 點減為 ${left} 點。`;
     if (!left) return requestCounter(title, trigger, valid, message);
@@ -536,7 +573,7 @@
       message: `用反應動作減少 ${reduction} 點墜落傷害。`, hint: "每墜落 10 呎受到 1d6 點鈍擊傷害，最多 20d6。先減傷，下一步再算抗性。"
     });
     if (!Number.isSafeInteger(amount)) return;
-    if (!valid()) return warn("角色狀態已變更，請重新結算傷害。");
+    if (!valid()) return warnChanged();
     const left = Math.max(0, amount - reduction);
     if (!left) return notify(`${title}減少 ${reduction} 點，不受傷害，落地也不會倒地。`);
     return mode().applyReducedDamage({ title, trigger, message: `${amount} 點減少 ${reduction} 點，剩 ${left} 點。`, value: left, valid });
@@ -549,7 +586,7 @@
     const pool = deflect && readPool();
     return {
       primary: { label: deflect ? "結算減傷" : "減少墜落傷害", disabled: incapacitated || missing, run: deflect ? requestDeflect : requestSlowFall },
-      status: incapacitated ? "失能時無法使用反應" : missing ? "請先填寫敏捷" : ["使用反應", pool && `反擊時專注點剩 ${pool.remaining}／${pool.maximum} 點`]
+      status: incapacitated ? "失能時無法使用反應" : missing ? "請先填寫敏捷" : ["使用反應", pool && (pool.remaining ? `反擊要 1 點，剩 ${pool.remaining}／${pool.maximum} 點` : "專注點已用完，不能反擊")]
     };
   }
 
@@ -563,7 +600,7 @@
     const end = key => {
       const ended = sameActor() ? mode().endOwnConditions([key]) : [];
       if (ended.length) notify(`${name}：已解除${ended.join("、")}。`);
-      else warn("狀態已變更，請重新確認。");
+      else warnChanged();
     };
     return {
       primary: { label: keys.length > 1 ? "解除 1 種狀態" : `解除${names[0]}`, async run(trigger) {
@@ -575,6 +612,14 @@
       } },
       status: "自己的回合結束時"
     };
+  }
+
+  // 運功療傷走共用的能力結算，確認視窗先說會恢復多少。
+  function getHealingText(option) {
+    const healing = option.featureId === "monk-wholeness-of-body" && !option.userContent && readFormula("wholenessHealing");
+    if (!healing) return "";
+    const { currentHp, maximumHp } = mode().getLifeStatus();
+    return `用附贈動作恢復 ${healing} HP${isHurt() ? `（目前 ${currentHp}／${maximumHp}）` : ""}。\n`;
   }
 
   function getAction(option) {
@@ -589,9 +634,11 @@
 
   // 總覽的提醒和動作頁是同一個操作。
   function getHintAction(featureId) {
-    if (featureId === DEFLECT || featureId === SLOW_FALL) return getDefenseAction(featureId);
+    if (featureId === DEFLECT) return getDefenseAction(featureId);
+    // 墜落很少發生，總覽改用次要按鈕，不和減傷搶位置。
+    if (featureId === SLOW_FALL) return { secondary: [{ button: getDefenseAction(featureId).primary }] };
     return featureId === RESTORATION ? getRestorationAction() : null;
   }
 
-  globalScope.TabletopMonk = Object.freeze({ getInitiativeOffer, restorePerfectFocus, getFleetStepNote, getStrikeBenefit, getAction, getStateAction, getHintAction });
+  globalScope.TabletopMonk = Object.freeze({ getInitiativeOffer, restorePerfectFocus, getFleetStepNote, getStrikeBenefit, getHealingText, getAction, getStateAction, getHintAction });
 })(typeof window !== "undefined" ? window : globalThis);
