@@ -123,6 +123,7 @@ async function verifyMasteries({ page, setup, dice, attack, history, finish, but
     await button("命中").click();
     assert.match(await finish(), note, mainHand);
     await attack();
+    if (mainHand === "短劍") await button("擲 1 顆").click();
     await button("未命中").click();
     const missed = await finish();
     if (mainHand === "彎刀") assert.match(missed, note, "迅切和是否命中無關");
@@ -305,15 +306,294 @@ async function verifyAttackCounts({ page, setup }) {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1));
 }
 
+// 上一擊留下的優勢（鑽研攻擊、侵擾）：下一次攻擊先問擲幾顆，是不是同一個目標由玩家判斷。
+async function verifyFollowUps({ page, setup, dice, attack, history, finish, button, text, dialog, critical }) {
+  const single = button("擲 1 顆");
+  const twice = button("擲 2 顆取高");
+  const keep = name => dialog.getByLabel(`這次打別的目標，保留${name}的提醒`);
+  const pending = () => page.evaluate(() => TabletopResolution.hasFollowUps());
+  const resolve = async (outcome, roll) => {
+    await attack();
+    if (roll) await roll.click();
+    await button(outcome).click();
+    return finish();
+  };
+  const fits = () => dialog.evaluate(node => [node, node.querySelector(".app-dialog__body")].every(item => item.scrollWidth <= item.clientWidth + 1));
+
+  // 鑽研攻擊：未命中才有。取消不算用掉，擲出後就用掉，再次未命中會重新取得。
+  await setup({ level: "13" });
+  await dice(5);
+  const saved = await page.evaluate(() => JSON.stringify(TabletopMode.collectState()));
+  await resolve("未命中");
+  assert.equal(await pending(), true);
+  assert.equal(await page.evaluate(() => JSON.stringify(TabletopMode.collectState())), saved, "提醒不寫進存檔");
+  assert.doesNotMatch(await page.evaluate(() => JSON.stringify([collectStateObject(), collectShareState()])), /剛才沒打中|followUp/u);
+  await attack();
+  assert.match(await text(), /^鑽研攻擊[\s\S]*鑽研攻擊：攻擊剛才沒打中的同一個目標時有優勢，只限下一次攻擊，到你的下個回合結束前。\n打別的目標或已經過期，擲 1 顆。\n沒有劣勢：擲 2 顆取高。\n同時有劣勢：互相抵銷，擲 1 顆。/u);
+  assert.ok(await fits());
+  assert.equal(await keep("鑽研攻擊").isChecked(), false);
+  await button("取消").click();
+  assert.equal(await pending(), true, "取消攻擊不算用掉");
+  await page.locator(".app-dialog").waitFor({ state: "detached" });
+  await resolve("未命中", twice);
+  assert.equal((await history(2))[1], "2d20 取高+8");
+  assert.equal(await pending(), true, "再次未命中會重新取得");
+  await resolve("命中", twice);
+  assert.equal(await pending(), false);
+  await resolve("命中");
+  assert.equal((await history(2))[1], "1d20+8", "用掉後不再詢問");
+
+  // 打別的目標時可以保留，沒有勾選就用掉。
+  await resolve("未命中");
+  await attack();
+  await keep("鑽研攻擊").check();
+  await single.click();
+  await button("命中").click();
+  await finish();
+  assert.equal(await pending(), true);
+  await resolve("命中", single);
+  assert.equal(await pending(), false, "同一個目標有劣勢時，擲 1 顆也用掉");
+  // 單擲命中也會詢問，但不知道有沒有命中，不會產生新的提醒。
+  await resolve("未命中");
+  await page.locator("#tabletop-weapon-summary").getByRole("button", { name: /^擲主手 巨劍命中/u }).click();
+  await twice.click();
+  assert.deepEqual([(await history(1))[0], await pending()], ["2d20 取高+8", false]);
+  await setup({ level: "12" });
+  await resolve("未命中");
+  assert.equal(await pending(), false, "13 級才有鑽研攻擊");
+
+  // 侵擾：命中並造成傷害，而且真的選了這把武器的精通。各職業都適用。
+  const pick = classId => ({ [`${classId}-weapon-mastery-pick-1`]: "短劍" });
+  for (const extra of [{}, { class: "rogue", ...pick("rogue") }, { class: "barbarian", ...pick("barbarian") }]) {
+    const label = extra.class || "fighter";
+    await setup({ mainHand: "短劍", ...extra });
+    await dice(12, 4);
+    await resolve("未命中");
+    assert.equal(await pending(), false, label + " 未命中不算");
+    await resolve("命中");
+    await attack();
+    assert.match(await text(), /^侵擾[\s\S]*侵擾：攻擊剛才打傷的同一個目標時有優勢/u, label);
+    await twice.click();
+    await button("未命中").click();
+    await finish();
+    assert.match((await history(1))[0], /^2d20 取高/u, label);
+    assert.equal(await pending(), false, label);
+  }
+  await setup({ mainHand: "短劍", str: "1", dex: "1" });
+  await dice(12, 1);
+  await resolve("命中");
+  assert.equal(await pending(), false, "傷害是 0 就沒有侵擾");
+  await setup({ mainHand: "短劍", "fighter-weapon-mastery-pick-1": "長棍" });
+  await resolve("命中");
+  assert.equal(await pending(), false, "沒有選這把武器的精通");
+  await setup({ mainHand: "短劍", level: "9" });
+  await page.locator("#tabletop-weapon-summary").getByLabel("戰術大師・本次結算").selectOption("推離");
+  await dice(12, 4);
+  await resolve("命中");
+  assert.equal(await pending(), false, "戰術大師替換後侵擾不生效");
+
+  // 兩項同時存在只問一次，可以只保留其中一項。
+  await setup({ mainHand: "短劍", level: "13" });
+  await resolve("命中");
+  await attack();
+  await keep("侵擾").check();
+  await single.click();
+  await button("未命中").click();
+  await finish();
+  await attack();
+  assert.match(await text(), /^侵擾、鑽研攻擊/u);
+  assert.ok(await fits());
+  await keep("侵擾").check();
+  await twice.click();
+  await critical.waitFor();
+  assert.equal((await history(1))[0], "2d20 取高+8", "只取高一次");
+  await button("命中").click();
+  await finish();
+  await attack();
+  assert.match(await text(), /^侵擾\n/u);
+  await button("取消").click();
+  await page.locator(".app-dialog").waitFor({ state: "detached" });
+
+  // 載入另一份角色資料後，前一份的提醒失效。
+  await setup({ mainHand: "短劍" });
+  assert.equal(await pending(), false);
+
+  // 和手穩就準、精準追獵並存，也只問一次。
+  await setup({ class: "rogue", level: "3", mainHand: "短劍", ...pick("rogue"), activeStates: [{ id: "rogue-steady-aim" }],
+    __multiclass: { enabled: true, classes: [{ classId: "ranger", level: 17, subclassId: "hunter" }] } });
+  await page.evaluate(() => TabletopMode.setConcentrationSpellId("hunters-mark"));
+  await dice(12, 4);
+  await resolve("命中", twice);
+  await attack();
+  assert.match(await text(), /^精準追獵、侵擾[\s\S]*以上都不符合，擲 1 顆。/u);
+  await button("取消").click();
+  await page.evaluate(() => { TabletopMode.endState("rogue-steady-aim"); TabletopMode.startState("rogue-steady-aim"); });
+  await attack();
+  assert.match(await text(), /^手穩就準、精準追獵、侵擾/u);
+  assert.doesNotMatch(await text(), /擲 1 顆。\n沒有劣勢/u, "手穩就準不限目標");
+  assert.ok(await fits());
+  await twice.click();
+  assert.equal(await dialog.getByRole("checkbox", { name: /^獵人印記/u }).isChecked(), false, "不一定是打標記目標");
+  await button("未命中").click();
+  await finish();
+  assert.deepEqual([(await history(1))[0].startsWith("2d20 取高"), await pending(), await page.evaluate(() => TabletopMode.getSteadyAim().ready)], [true, false, false]);
+
+  // 停用擲骰時也先問，再輸入總值。
+  await setup({ level: "13" });
+  await page.evaluate(() => DiceRoller.setEnabled(false));
+  const total = async value => {
+    await dialog.getByLabel("手動擲骰總值").fill(value);
+    await button("確定").click();
+  };
+  await attack();
+  await total("9");
+  await button("未命中").click();
+  await finish();
+  await attack();
+  await twice.click();
+  assert.match(await text(), /擲 2 顆取高/u);
+  await button("取消").click();
+  assert.equal(await pending(), true, "取消輸入不算用掉");
+  if (await button("完成").count()) await button("完成").click();
+  await attack();
+  await twice.click();
+  await total("20");
+  await button("命中").click();
+  await total("10");
+  await finish();
+  assert.equal(await pending(), false);
+}
+
+// 藉機攻擊、魯莽攻擊、法術與野獸攻擊也是下一次攻擊檢定。
+async function verifyFollowUpSources({ page, setup, dice, attack, history, finish, button, text, dialog, critical }) {
+  const pending = () => page.evaluate(() => TabletopResolution.hasFollowUps());
+  const hit = async outcome => {
+    await button(outcome).click();
+    return finish();
+  };
+  await setup({ class: "barbarian", level: "2", mainHand: "短劍", "barbarian-weapon-mastery-pick-1": "短劍" });
+  await dice(12, 4);
+  await attack();
+  await hit("命中");
+  await page.evaluate(() => TabletopActions.setMode("reaction"));
+  const option = page.locator('#tabletop-action-panel-reaction [data-action-option-key$="opportunity-attack"]').first();
+  if (await option.getAttribute("aria-expanded") !== "true") await option.click();
+  await page.locator("#tabletop-action-panel-reaction .tabletop-action-description:visible").getByRole("button", { name: /攻擊結算/u }).click();
+  assert.match(await text(), /侵擾：攻擊剛才打傷的同一個目標時有優勢/u);
+  assert.ok(await dialog.evaluate(node => [node, node.querySelector(".app-dialog__body")].every(item => item.scrollWidth <= item.clientWidth + 1)));
+  await button("擲 2 顆取高").click();
+  await critical.waitFor();
+  assert.match((await history(1))[0], /^2d20 取高/u, "藉機攻擊的視窗已經問過，不再另外詢問");
+  await hit("命中");
+  await page.evaluate(() => TabletopActions.setMode("action"));
+  await page.locator('#tabletop-action-panel-action [data-action-option-key="dynamic-action-class-8jjnkp"]').click();
+  await page.locator("#tabletop-action-panel-action .tabletop-action-description:visible").getByRole("button", { name: /使用能力/u }).click();
+  assert.match(await text(), /^魯莽攻擊[\s\S]*侵擾：/u);
+  await dialog.getByLabel("這次打別的目標，保留侵擾的提醒").check();
+  await button("擲命中").click();
+  await hit("未命中");
+  assert.equal(await pending(), true, "魯莽攻擊打別的目標時保留");
+
+  // 法術攻擊：未命中也有鑽研攻擊，下一次武器或法術攻擊都會問。
+  const wizard = level => ({ int: "18", __multiclass: { enabled: true, classes: [{ classId: "wizard", level, subclassId: "", options: { values: { "mc-spellcasting-ability": "int" }, lists: {} } }] },
+    __spellManagement: { version: 2, manual: false, entries: ["fire-bolt", "true-strike"].map(spellId => ({ spellId, spellClass: "wizard" })) } });
+  const cast = async (id, weapon = false) => {
+    await page.evaluate(() => { AppDialog.dismissToasts(); TabletopMode.setPanel("spells"); });
+    await page.locator(`#tabletop-selected-spells button[data-spell-id="${id}"]`).first().click();
+    await button("施法").click();
+    if (weapon) await dialog.getByLabel("施法武器").waitFor();
+    if (weapon) await button("施法").click();
+  };
+  await setup({ level: "13", ...wizard(5) });
+  await dice(5);
+  await cast("fire-bolt");
+  await hit("未命中");
+  await cast("fire-bolt");
+  assert.match(await text(), /^鑽研攻擊/u);
+  await button("擲 2 顆取高").click();
+  await critical.waitFor();
+  assert.match((await history(1))[0], /^2d20 取高/u);
+  await hit("命中");
+  assert.equal(await pending(), false);
+
+  // 真擊術的傷害另有步驟，造成傷害後才有侵擾。
+  await setup({ mainHand: "短劍", ...wizard(5) });
+  await dice(12, 4);
+  await cast("true-strike", true);
+  await critical.waitFor();
+  assert.equal(await pending(), false);
+  await hit("命中");
+  assert.equal(await pending(), true);
+  // 沒有鑽研攻擊的角色，下一次法術攻擊也會先問。
+  await cast("fire-bolt");
+  assert.match(await text(), /^侵擾/u);
+  await button("擲 1 顆").click();
+  await hit("未命中");
+  assert.equal(await pending(), false);
+
+  // 天生術法的優勢也列在同一次詢問。
+  await setup({ mainHand: "短劍", cha: "16", __multiclass: { enabled: true, classes: [{ classId: "sorcerer", level: 3, subclassId: "", options: { values: { "mc-spellcasting-ability": "cha" }, lists: {} } }] },
+    __spellManagement: { version: 2, manual: false, entries: [{ spellId: "fire-bolt", spellClass: "sorcerer" }] } });
+  await page.evaluate(() => TabletopMode.startState("sorcerer-innate-sorcery"));
+  await dice(12, 4);
+  await attack();
+  await hit("命中");
+  await cast("fire-bolt");
+  await dialog.getByLabel("法術攻擊檢定").waitFor();
+  await button("施法").click();
+  assert.match(await text(), /^天生術法、侵擾/u);
+  assert.doesNotMatch(await text(), /打別的目標或已經過期/u, "天生術法不限目標");
+  await button("擲 2 顆取高").click();
+  await hit("未命中");
+  assert.match((await history(1))[0], /^2d20 取高/u);
+  assert.equal(await pending(), false);
+
+  // 野獸攻擊未命中一樣適用。
+  await setup({ level: "13", __multiclass: { enabled: true, classes: [{ classId: "druid", level: 4, subclassId: "" }] },
+    druid: { knownForms: ["wolf"], formKey: "wolf" } });
+  const beast = () => page.locator("#tabletop-weapon-summary .druid-beast-attack-card").getByRole("button", { name: /攻擊結算/u }).first().click();
+  await dice(5);
+  await beast();
+  await hit("未命中");
+  await beast();
+  assert.match(await text(), /^鑽研攻擊/u);
+  await button("擲 2 顆取高").click();
+  await critical.waitFor();
+  assert.match((await history(1))[0], /^2d20 取高/u);
+  await hit("命中");
+  assert.equal(await pending(), false);
+}
+
+// 從首頁換到另一個角色，前一個角色的提醒不會跟過去。
+async function verifyFollowUpActors({ page, setup, dice, attack, button, finish }) {
+  const pending = () => page.evaluate(() => TabletopResolution.hasFollowUps());
+  await setup({ level: "13" });
+  await dice(5);
+  await attack();
+  await button("未命中").click();
+  await finish();
+  assert.equal(await pending(), true);
+  await page.evaluate(() => { TabletopMode.setMode("sheet"); TabletopMode.setMode("tabletop"); });
+  assert.equal(await pending(), true, "切換檢視不影響");
+  const first = await page.evaluate(async () => { await saveAllFields(); const { id } = WorkspaceCharacters.getActive(); WorkspaceCharacters.navigate(null); return id; });
+  const home = page.locator("#workspace-home");
+  await home.getByRole("button", { name: "新增角色", exact: true }).click();
+  await page.getByRole("button", { name: "建立空白角色", exact: true }).click();
+  await page.waitForFunction(id => window.WorkspaceCharacters?.getActive()?.id && WorkspaceCharacters.getActive().id !== id
+    && document.getElementById("alignment")?.dataset.autosaveBound === "true", first);
+  assert.equal(await pending(), false);
+}
+
 async function verifyWeaponAttacks(browser, url) {
   const context = await openSheet(browser, url, 320);
   try {
-    for (const check of [verifyHitFirst, verifyMasteries, verifySavageAttacker, verifyTrueStrike, verifyAttackCounts]) await check(context);
+    for (const check of [verifyHitFirst, verifyMasteries, verifySavageAttacker, verifyTrueStrike, verifyAttackCounts,
+      verifyFollowUps, verifyFollowUpSources, verifyFollowUpActors]) await check(context);
     assert.deepEqual(context.errors, []);
   } finally {
     await context.page.close();
   }
-  console.log("Weapon attacks: hit confirmation, weapon mastery, Tactical Master, Savage Attacker, True Strike and attack counts passed.");
+  console.log("Weapon attacks: hit confirmation, weapon mastery, Tactical Master, Savage Attacker, True Strike, attack counts, Studied Attacks and Vex passed.");
 }
 
 module.exports = { verifyWeaponAttacks };

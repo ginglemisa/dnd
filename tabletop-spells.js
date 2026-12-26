@@ -312,13 +312,21 @@
     const reason = modifier === null ? "尚未設定加值" : !globalScope.DiceRoller?.isEnabled?.() ? "請先開啟擲骰系統" : "";
     button.disabled = Boolean(reason);
     button.setAttribute("aria-label", reason ? `${term}；${reason}` : `擲${term}`);
-    const choose = getAttackAdvantage() || (classIds.includes("sorcerer") && getInnateAdvantage());
-    if (choose) button.setAttribute("aria-haspopup", "dialog");
+    const getChoice = () => {
+      const innate = classIds.includes("sorcerer") && getInnateAdvantage();
+      return getAttackAdvantage({ innate: Boolean(innate) }) || innate;
+    };
+    if (getChoice()) button.setAttribute("aria-haspopup", "dialog");
     button.addEventListener("click", async () => {
+      // 上一擊留下的優勢不會觸發重繪，按下時再讀。
+      const choose = getChoice();
       const roll = choose ? await choose(button) : {};
       if (!roll || !button.isConnected) return;
       if (globalScope.DiceRoller?.roll?.({ count: 1, sides: 20, modifier, includeModifier: true, label: term,
-        bonusDie: globalScope.TabletopMode?.getBlessing?.(), ...roll })) roll.aim?.use();
+        bonusDie: globalScope.TabletopMode?.getBlessing?.(), ...roll })) {
+        roll.aim?.use();
+        roll.followUps?.use();
+      }
     });
     return button;
   }
@@ -784,8 +792,9 @@
   // 兩行對應「擲 1 顆」「擲 2 顆取高」兩顆按鈕，所有詢問顆數的視窗共用。
   const ROLL_COUNT_HINT = "沒有劣勢：擲 2 顆取高。\n同時有劣勢：互相抵銷，擲 1 顆。";
 
-  function getAttackAdvantage() {
+  function getAttackAdvantage({ innate = false } = {}) {
     const aim = globalScope.TabletopMode?.getSteadyAim?.();
+    if (globalScope.TabletopResolution?.hasFollowUps?.()) return trigger => chooseWithFollowUps(aim?.ready ? aim : null, innate, trigger);
     if (!aim?.ready) return getMarkAdvantage();
     return async trigger => {
       const choice = await globalScope.AppDialog.showContent({
@@ -798,6 +807,23 @@
     };
   }
 
+  // 上一擊留下的優勢和其他來源合併成一次詢問。擲 2 顆不一定是打標記目標，所以不預先勾選印記傷害。
+  async function chooseWithFollowUps(aim, innate, trigger) {
+    const field = globalScope.TabletopResolution.createFollowUpField();
+    const marked = Boolean(getMarkAdvantage());
+    const enabled = Boolean(globalScope.DiceRoller?.isEnabled?.());
+    const always = [aim && ["手穩就準", "這次攻擊檢定有優勢。攻擊後速度仍為 0，直到本回合結束。"],
+      innate && ["天生術法", "術士法術的攻擊檢定有優勢。"]].filter(Boolean);
+    const sources = [...always, marked && ["精準追獵", "對獵人印記標記的生物進行攻擊檢定時有優勢。"]].filter(Boolean);
+    const isCurrent = () => field.isCurrent() && (!aim || aim.current()) && marked === Boolean(getMarkAdvantage())
+      && enabled === Boolean(globalScope.DiceRoller?.isEnabled?.());
+    const roll = await chooseAdvantage([...sources.map(([name]) => name), ...field.names].join("、"),
+      [...sources.map(source => source.join("：")), field.text,
+        !always.length && (marked ? "以上都不符合，擲 1 顆。" : "打別的目標或已經過期，擲 1 顆。")].filter(Boolean).join("\n"),
+      isCurrent, { content: field.element, manual: !enabled })(trigger);
+    return roll && { ...roll, ...(aim && { aim }), followUps: field };
+  }
+
   // 天生術法期間，用術士職業來源施放的法術，攻擊檢定有優勢。從物品、專長或其他職業施放的不算術士法術。
   function hasInnateAdvantage(entry) {
     return !entry.itemSpell && entry.spellClass === "sorcerer"
@@ -805,13 +831,13 @@
       && Boolean(globalScope.TabletopMetamagic?.isInnateSorceryActive());
   }
 
-  function chooseAdvantage(title, message, isCurrent) {
+  function chooseAdvantage(title, message, isCurrent, { content, manual = false } = {}) {
     return async trigger => {
       const choice = await globalScope.AppDialog.showContent({
-        title, trigger, cancelLabel: "取消", message: message + "\n" + ROLL_COUNT_HINT,
+        title, trigger, content, cancelLabel: "取消", message: message + "\n" + ROLL_COUNT_HINT,
         actions: [{ value: "single", label: "擲 1 顆" }, { value: "advantage", label: "擲 2 顆取高", intent: "primary" }]
       });
-      if (!isCurrent() || !globalScope.DiceRoller?.isEnabled?.()) return null;
+      if (!isCurrent() || (!manual && !globalScope.DiceRoller?.isEnabled?.())) return null;
       return choice === "advantage" ? { count: 2, keepHighest: true } : choice === "single" ? {} : null;
     };
   }
@@ -2424,9 +2450,10 @@
   function buildResolutionSteps(entry, castResult, numbers = getResolutionCastNumbers(entry, castResult),
     outcomes = getResolvedSpellOutcomes(entry, castResult, numbers)) {
     const marked = hasTargetMark(globalScope.TabletopMode?.getConcentrationSpellId?.());
-    // 手穩就準、逢凶化吉與無雙絕技都要先確認命中，再處理傷害。
+    // 手穩就準、逢凶化吉、無雙絕技、鑽研攻擊與上一擊留下的優勢，都要先確認命中，再處理傷害。
     const stagedAttack = outcomes.some(outcome => outcome.attack === "spell")
-      && (globalScope.TabletopMode?.getSteadyAim?.()?.ready || globalScope.TabletopMode?.getStrokeOfLuck?.() || globalScope.TabletopBard?.getPeerlessAttack());
+      && (globalScope.TabletopResolution?.hasFollowUps?.() || globalScope.getFighterAttackFeatures?.()?.studied
+        || globalScope.TabletopMode?.getSteadyAim?.()?.ready || globalScope.TabletopMode?.getStrokeOfLuck?.() || globalScope.TabletopBard?.getPeerlessAttack());
     if (!outcomes.some(outcome => outcome.save || outcome.halfOnMiss || outcome.attackMode || ["self", "choice"].includes(outcome.target)
       || outcome.attack === "weapon-spellcasting" || ((marked || stagedAttack) && outcome.attack === "spell"))) return [];
     const steps = [];

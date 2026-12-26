@@ -72,6 +72,13 @@
     return { element: wrap, read: () => ({ ...current(), mastery: replacement?.read() || "" }) };
   }
 
+  // 這些視窗自己問擲幾顆，上一擊留下的優勢一併列在裡面，不另外詢問。
+  function appendFollowUps(content) {
+    const field = globalScope.TabletopResolution.createFollowUpField();
+    if (field) content.append(...field.text.split("\n").map(line => element("p", line)), field.element);
+    return field;
+  }
+
   // 名稱粗體、說明另起一行，整張卡都是點擊範圍。
   function createChoiceCopy(name, detail) {
     const copy = element("span", "", "tabletop-cast-metamagic__copy");
@@ -187,6 +194,7 @@
     ]);
     const content = element("div", "", "tabletop-cast-form");
     content.append(attackField.element, rollField.element);
+    const followUps = appendFollowUps(content);
     if (choices.some(choice => choice.attack.manual)) content.append(element("p", "攻擊數值為手動填寫，請確認是用力量計算。"));
     const chosen = await globalScope.AppDialog.showContent({
       title, trigger, content, cancelLabel: "取消", confirmLabel: "擲命中", dismissOnBackdrop: false,
@@ -197,7 +205,7 @@
     if (!sameActor() || !has(RECKLESS) || mode().isCharacterIncapacitated()) return warn("角色狀態已變更，請重新選擇攻擊。");
     return globalScope.TabletopResolution.run(chosen.attack.steps, {
       title: `${title}・${chosen.attack.label}`, trigger, key: RECKLESS, hideAttackMode: chosen.attack.hideMode, attackRoll: chosen.roll.roll,
-      mastery: chosen.attack.mastery,
+      mastery: chosen.attack.mastery, followUps,
       attackFeature: { title, benefits: [chosen.roll.brutal, getFrenzy()].filter(Boolean) }, canApply: sameActor,
       summary: `本回合還能攻擊，就再按一次「${title}」。\n到你的下個回合開始前，攻擊你的人也有優勢。`
     });
@@ -210,16 +218,20 @@
     const choices = [...(opportunity && globalScope.TabletopDruid?.getOpportunityAttacks() || []), ...globalScope.TabletopActions.getAttackChoices({ melee: true })];
     if (!choices.length) return warn("目前沒有可用的近戰攻擊。請確認屬性值與手上的武器。");
     const field = createAttackField(choices);
+    const content = element("div", "", "tabletop-cast-form");
+    content.append(field.element);
+    const followUps = appendFollowUps(content);
     const roll = await globalScope.AppDialog.showContent({
-      title, trigger, content: field.element, cancelLabel: "取消", dismissOnBackdrop: false,
+      title, trigger, content: followUps ? content : field.element, cancelLabel: "取消", dismissOnBackdrop: false,
       message: "用反應進行 1 次近戰攻擊。這次攻擊有優勢時擲 2 顆取高。",
-      actions: [{ value: "single", label: "擲 1 顆", intent: "primary" }, { value: "advantage", label: "擲 2 顆取高" }]
+      actions: [{ value: "single", label: "擲 1 顆", intent: followUps ? undefined : "primary" },
+        { value: "advantage", label: "擲 2 顆取高", intent: followUps ? "primary" : undefined }]
     });
     if (!roll) return;
     if (!sameActor() || mode().isCharacterIncapacitated()) return warn("角色狀態已變更，請重新選擇攻擊。");
     const { steps, label, hideMode, resolve, mastery } = field.read();
     const options = { title: `${title}・${label}`, trigger, key: "melee:" + title,
-      hideAttackMode: hideMode, attackRoll: roll, offTurn: true, mastery, canApply: sameActor };
+      hideAttackMode: hideMode, attackRoll: roll, offTurn: true, mastery, followUps, canApply: sameActor };
     return resolve ? resolve(options) : globalScope.TabletopResolution.run(steps, options);
   }
 

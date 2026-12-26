@@ -844,14 +844,60 @@
     };
   }
 
+  // 上一擊留給下一次攻擊的優勢（鑽研攻擊、侵擾）。只留在記憶體，不寫進存檔。還原存檔或換角色會換掉戰鬥狀態，舊的就失效。
+  // 網站不記目標與回合，是不是同一個目標、過期了沒有都由玩家在擲骰前判斷。
+  const FOLLOW_UP_LIMIT = "只限下一次攻擊，到你的下個回合結束前";
+  let followUps = { isCurrent: () => false, entries: new Map() };
+
+  function rememberFollowUp(name, target) {
+    if (!followUps.isCurrent()) followUps = { isCurrent: globalScope.TabletopMode.captureCombatCheck(), entries: new Map() };
+    followUps.entries.set(name, { name, text: `${name}：攻擊${target}的同一個目標時有優勢，${FOLLOW_UP_LIMIT}。` });
+  }
+
+  const hasFollowUps = () => followUps.isCurrent() && followUps.entries.size > 0;
+
+  // 詢問擲幾顆的視窗共用。擲出後才算用掉，勾選保留的留到下一次再問。
+  function createFollowUpField() {
+    if (!hasFollowUps()) return null;
+    const { isCurrent, entries } = followUps;
+    const shown = [...entries.values()];
+    const element = document.createElement("div");
+    element.className = "tabletop-cast-form";
+    const kept = shown.map(({ name }) => {
+      const label = document.createElement("label");
+      label.className = "tabletop-cast-form__choice";
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.dataset.stateTransient = "true";
+      const text = document.createElement("span");
+      text.textContent = `這次打別的目標，保留${name}的提醒`;
+      label.append(input, text);
+      element.append(label);
+      return input;
+    });
+    return {
+      element, isCurrent, names: shown.map(entry => entry.name), text: shown.map(entry => entry.text).join("\n"),
+      use() {
+        shown.forEach((entry, index) => {
+          if (!kept[index].checked && entries.get(entry.name) === entry) entries.delete(entry.name);
+        });
+      }
+    };
+  }
+
   // 每次攻擊只看實際使用的精通。戰術大師替換後，原本的精通（包含劃傷）不再生效。
-  function getMasteryNotes({ attack, spellWeapon }, outcome, replacement) {
-    const source = spellWeapon || attack;
+  function getUsedMasteries({ attack, spellWeapon }, replacement) {
+    const masteries = (spellWeapon || attack)?.masteries || [];
+    return masteries.length && replacement ? [replacement] : masteries;
+  }
+
+  function getMasteryNotes(item, outcome, replacement) {
+    const source = item.spellWeapon || item.attack;
     if (!source?.masteries?.length) return [];
     const { mode, abilityModifier } = source;
     // 迅切只改變輕型武器額外攻擊用的動作，和這一擊是否命中無關。順劈限近戰攻擊檢定。
     const applies = name => name === "迅切" || (name === "劃傷" ? outcome === "miss" : outcome === "hit" && (name !== "順劈" || mode !== "ranged"));
-    return (replacement ? [replacement] : source.masteries).filter(applies).map(name => {
+    return getUsedMasteries(item, replacement).filter(applies).map(name => {
       const prefix = (replacement ? "戰術大師改用" : "武器精通・") + name;
       if (Number.isInteger(abilityModifier)) {
         if (name === "失衡") return { text: `${prefix}：可要求目標進行體質豁免（DC ${8 + abilityModifier + currentProficiency()}），失敗則倒地。` };
@@ -1331,6 +1377,10 @@
     const attackResult = {};
     options = { ...options, rolledEntries, attackResult };
     const finish = () => showSummary([...lines, ...closing], options, castNotes(options, rolledEntries.map(({ row }) => row)));
+    const sameCombat = globalScope.TabletopMode?.captureCombatCheck?.();
+    // 侵擾要造成傷害才生效。真擊術的傷害另有步驟，所以記下是哪一次攻擊。
+    const vexing = new Set();
+    const rememberVex = () => { if (sameCombat?.()) rememberFollowUp("侵擾", "剛才打傷"); };
     for (const [index, item] of plans.entries()) {
       const { check, step } = item;
       const avoided = step.when && outcomes.get(step.when.step) !== step.when.result ? getAvoidedHalf(item, plans, outcomes) : "";
@@ -1344,14 +1394,17 @@
       if (pending) pending.attackTitle = options.sourceLabel || options.title;
       // 已在能力視窗選好顆數時不再詢問，手穩就準仍算在這次攻擊用掉。
       const rollChosen = check.kind === "attack" && Boolean(options.attackRoll);
-      const aim = manualAttack || rollChosen ? globalScope.TabletopMode?.getSteadyAim?.() : null;
+      // 手擲時不問顆數，只在輸入視窗提醒。有上一擊留下的優勢時才問，讓玩家判斷是不是同一個目標。
+      const choose = check.kind === "attack" && !rollChosen && (!manualAttack || hasFollowUps()) && checkRow?.expression
+        && globalScope.TabletopSpells?.getAttackAdvantage?.({ innate: Boolean(checkRow.advantage) });
+      const aim = !choose && (manualAttack || rollChosen) ? globalScope.TabletopMode?.getSteadyAim?.() : null;
       if (aim?.ready && !rollChosen) checkRow.detail = parts(checkRow.detail, "手穩就準：本次攻擊有優勢，若另有劣勢則抵銷");
-      else if (manualAttack && checkRow.advantage) checkRow.detail = parts(checkRow.detail, "本次攻擊有優勢，擲 2 顆取高");
-      const choose = check.kind === "attack" && !manualAttack && !rollChosen && checkRow?.expression && globalScope.TabletopSpells?.getAttackAdvantage?.();
+      else if (manualAttack && !choose && checkRow.advantage) checkRow.detail = parts(checkRow.detail, "本次攻擊有優勢，擲 2 顆取高");
       const selection = choose ? await choose(options.trigger)
         : checkRow?.advantage && !manualAttack && checkRow.expression ? { count: 2, keepHighest: true } : null;
       if (choose && (!selection || (pending && !damageIsCurrent(pending)) || options.canApply?.() === false)) break;
       if (pending && selection?.markedTarget) pending.markedTarget = true;
+      if (choose && manualAttack) checkRow.detail = parts(checkRow.detail, selection.keepHighest ? "本次攻擊有優勢，擲 2 顆取高" : "擲 1 顆");
       const spendAmmo = () => options.spendAttack ? options.spendAttack() !== false : globalScope.TabletopActions?.spendAttackAmmo?.(step.check) !== false;
       const noAmmo = () => {
         if (lines.length) void finish();
@@ -1361,7 +1414,7 @@
       const mode = globalScope.TabletopMode;
       const rerolls = check.kind === "self-save" && mode?.getSaveRerolls?.();
       const sameActor = member("self-save", "check")(check.kind) && mode?.captureCombatCheck?.();
-      let result = selection?.keepHighest
+      let result = selection?.keepHighest && !manualAttack
         ? globalScope.DiceRoller.roll({ ...selection, sides: 20, modifier: check.bonus, includeModifier: true, label: checkRow.label, notify: false, bonusDie: checkRow.bonusDie })
         : checkRow?.expression ? await readTotal(checkRow, options, true) : null;
       if (checkRow?.expression && !result) break;
@@ -1370,7 +1423,10 @@
         if ((aim && !aim.current()) || (pending && !damageIsCurrent(pending)) || options.canApply?.() === false) break;
         if (!spendAmmo()) return noAmmo();
       }
-      if (result) (selection?.aim || aim)?.use();
+      if (result) {
+        (selection?.aim || aim)?.use();
+        if (check.kind === "attack") (selection?.followUps || options.followUps)?.use();
+      }
       let saveOutcome;
       if (rerolls?.length && check.dc !== null && result) {
         const available = rerolls.filter(entry => entry.available && entry.isCurrent());
@@ -1434,6 +1490,13 @@
       if (outcome) outcomes.set(index, outcome);
       if (hit) Object.assign(attackResult, { outcome, critical: outcome === "hit" && hit.critical });
       const masteryNotes = hit ? getMasteryNotes(item, outcome, options.mastery) : [];
+      const studied = check.kind === "attack" && outcome === "miss" && globalScope.getFighterAttackFeatures?.()?.studied;
+      if (studied && sameCombat?.()) rememberFollowUp(studied.name, "剛才沒打中");
+      if (hit && outcome === "hit" && getUsedMasteries(item, options.mastery).includes("侵擾")) {
+        vexing.add(index);
+        // 手填攻擊可能沒有傷害數值，由玩家自行結算。
+        if (step.effect?.kind === "manual") rememberVex();
+      }
       // 強力戲法：攻擊未命中仍造成一半傷害，不套用只在命中時追加的效果。
       const missedHalf = outcome === "miss" && item.halfOnAvoid && step.check?.attack === "spell";
       const evasion = check.kind === "self-save" && step.check.ability === "dex" && step.onSuccess === "half"
@@ -1508,6 +1571,8 @@
           if (rolled.total > 0 && pending?.strike) reminder ||= moveReminder(pending.strike, row.damageType);
           results.push(rolled);
           rolledEntries.push({ row, result: rolled });
+          if (rolled.total > 0 && row.kind === "damage" && row.target !== "self"
+            && (vexing.has(index) || vexing.has(step.when?.step))) rememberVex();
           if (options.canApply?.() !== false) await applyRow(row, rolled.total, options);
         }
         lines.push(resultLine(rolled?.note ? { ...row, detail: parts(row.detail, rolled.note) } : row, rolled), ...(row.notes || []));
@@ -1587,7 +1652,7 @@
         return await chooseTemporaryHp(rows[0], options);
       }
       if (plans.some((item, index) => needsOutcome(item, index, plans, target, options))
-        || (plans.some(item => item.check.kind === "attack") && globalScope.TabletopMode?.getSteadyAim?.()?.ready)
+        || (plans.some(item => item.check.kind === "attack") && (globalScope.TabletopMode?.getSteadyAim?.()?.ready || hasFollowUps()))
         || rows.some(row => row.expression && (row.target === "self" || row.kind === "healing") && !globalScope.DiceRoller?.isEnabled?.())
         || rows.some(row => row.target === "self" && row.kind === "damage")) {
         return await runStaged(plans, options, target);
@@ -1602,5 +1667,5 @@
   }
 
   globalScope.TabletopResolution = Object.freeze({ MAX_STEPS, MAX_REPEATS, CANTRIP_TIERS, normalize, normalizeClassAction, describeSteps,
-    resolveSpellSteps, present, run, report, showSummary, applyEffect, describeOwnHp, createTargetPicker, createHealingTargetControl, criticalExpression, rollTurnDamage, rollUnarmedDamage });
+    resolveSpellSteps, present, run, report, showSummary, applyEffect, describeOwnHp, hasFollowUps, createFollowUpField, createTargetPicker, createHealingTargetControl, criticalExpression, rollTurnDamage, rollUnarmedDamage });
 })(typeof window !== "undefined" ? window : globalThis);

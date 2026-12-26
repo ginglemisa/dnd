@@ -721,10 +721,12 @@
         "aria-label",
         button.disabled ? `${label}${term}；請先開啟擲骰系統` : `擲${label}${term}`
       );
-      const choose = rollType === "hit" && globalScope.TabletopSpells?.getAttackAdvantage?.();
-      if (choose) button.setAttribute("aria-haspopup", "dialog");
+      const getChoice = () => rollType === "hit" && globalScope.TabletopSpells?.getAttackAdvantage?.();
+      if (getChoice()) button.setAttribute("aria-haspopup", "dialog");
       button.addEventListener("click", async () => {
         if (rollType === "hit") {
+          // 上一擊留下的優勢不會觸發重繪，按下時再讀。
+          const choose = getChoice();
           const roll = choose ? await choose(button) : {};
           if (!roll || !button.isConnected || !globalScope.DiceRoller?.isEnabled?.() || beforeRoll?.() === false) return;
           const result = globalScope.DiceRoller?.roll?.({
@@ -736,7 +738,10 @@
             bonusDie: globalScope.TabletopMode?.getBlessing?.(),
             ...roll
           });
-          if (result) roll.aim?.use();
+          if (result) {
+            roll.aim?.use();
+            roll.followUps?.use();
+          }
           return;
         }
         if (beforeRoll?.(button, damageExpression) === false) return;
