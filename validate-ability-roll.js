@@ -7,7 +7,7 @@ const http = require("node:http");
 const vm = require("node:vm");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
-const { gotoWorkspaceSheet } = require("./tools/regression-workspace");
+const { gotoWorkspaceSheet, reloadAsOwner } = require("./tools/regression-workspace");
 
 // Code moved out of index.html loads in place as local scripts without defer/async.
 function getExtractedPageScriptFiles(html) {
@@ -90,7 +90,7 @@ async function validatePointBuy(page) {
   assert.deepEqual(await sheetValues(), ["10", "8", "8", "8", "8", "8"]);
   assert.equal(await page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.pointBuyLastApplied.v1")).base.str), 10);
   await page.waitForFunction(() => JSON.parse(getStoredCharacterAutosave() || "{}").str === "10");
-  await page.reload();
+  await reloadAsOwner(page);
   await page.waitForFunction(() => document.getElementById("alignment")?.dataset.autosaveBound === "true");
   if (await page.locator("#legal-ack-btn").isVisible()) await page.locator("#legal-ack-btn").click();
   assert.deepEqual(await sheetValues(), ["10", "8", "8", "8", "8", "8"], "under-budget scores survive reload");
@@ -120,7 +120,7 @@ async function validateDiceHistory(browser, url) {
       "1d6=3",
       { label: "舊紀錄", expression: "1d20", total: 12, values: [{ value: 12, sides: 20 }] }
     ])));
-    await page.reload();
+    await reloadAsOwner(page);
     if (await page.locator("#legal-ack-btn").isVisible()) await page.locator("#legal-ack-btn").click();
     await page.locator("#utility-menu-toggle").click();
     await page.locator("#dice-system-toggle").check();
@@ -212,7 +212,7 @@ async function validateDiceHistory(browser, url) {
     await settledCount(8);
     assert.equal((await history())[0].note, "觸控備註");
 
-    await page.reload();
+    await reloadAsOwner(page);
     if (await page.locator("#legal-ack-btn").isVisible()) await page.locator("#legal-ack-btn").click();
     await page.locator("#dice-roller-fab").click();
     await page.locator("#dice-roller-history-view").click();
@@ -223,6 +223,135 @@ async function validateDiceHistory(browser, url) {
     assert.deepEqual(errors, []);
     await cdp.detach();
     console.log("Dice history: pointer/keyboard/touch notes, cancellation, focus and legacy reload passed.");
+  } finally {
+    await page.close();
+  }
+}
+
+async function validateManualDice(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 320, height: 568 }, hasTouch: true, reducedMotion: "reduce" });
+  try {
+    const errors = [];
+    page.on("pageerror", error => errors.push(String(error)));
+    await gotoWorkspaceSheet(page, url);
+    await page.locator("#dice-roller-fab").click();
+    const die = sides => page.locator(`.dice-roller-die[data-die="${sides}"]`);
+    const modes = page.locator(".dice-roller-modes");
+    const high = modes.getByRole("button", { name: "優勢" });
+    const low = modes.getByRole("button", { name: "劣勢" });
+    const reroll = page.locator(".dice-roller-reroll");
+    const damage = page.locator("button.dice-roller-result");
+    const total = page.locator("#dice-roller-total-value");
+    const history = () => page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1")));
+    const roll = async (dice, partial = false) => {
+      await page.evaluate(dice => {
+        const original = crypto.getRandomValues.bind(crypto);
+        crypto.getRandomValues = values => {
+          values[0] = dice.shift() - 1;
+          if (!dice.length) crypto.getRandomValues = original;
+          return values;
+        };
+      }, dice);
+      await (partial ? reroll : page.locator("#dice-roller-roll")).tap();
+      await page.locator(".dice-roller-result").first().waitFor();
+      return (await history())[0];
+    };
+    assert.equal(await modes.isVisible(), false);
+    await die(20).tap();
+    await die(20).tap();
+    assert.equal((await roll([18, 17])).total, 35);
+    await high.tap();
+    const advantage = await roll([18, 17, 6, 2]);
+    assert.equal(advantage.total, 24, "each pair keeps one D20");
+    assert.deepEqual(advantage.values.map(die => die.value), [18, 17, 6, 2]);
+    assert.deepEqual(await page.locator(".dice-roller-result > :first-child").allTextContents(), ["18", "6"]);
+    assert.deepEqual(await page.locator(".dice-roller-result s").allTextContents(), ["17", "2"]);
+    assert.equal(await damage.count(), 0);
+    assert.equal(await high.getAttribute("aria-pressed"), "true");
+    await low.tap();
+    assert.equal(await high.getAttribute("aria-pressed"), "false");
+    const disadvantage = await roll([18, 17, 6, 6]);
+    assert.equal(disadvantage.total, 23);
+    assert.deepEqual(disadvantage.values.map(die => Boolean(die.dropped)), [true, false, false, true]);
+    await low.tap();
+    assert.equal(await low.getAttribute("aria-pressed"), "false");
+    await high.tap();
+    for (const sides of [8, 6, 6, 4]) await die(sides).tap();
+    const mixed = await roll([18, 17, 6, 2, 5, 3, 1, 4]);
+    assert.equal(mixed.total, 37);
+    assert.deepEqual(await damage.locator(".dice-roller-result-info").allTextContents(), ["D8", "D6", "D6", "D4"]);
+    await damage.nth(1).tap();
+    await damage.nth(2).press("Space");
+    assert.equal(await total.textContent(), "33");
+    assert.equal(await reroll.textContent(), "重擲 2 顆");
+    assert.equal((await history()).length, 4, "excluding dice edits the same roll");
+    assert.equal((await history())[0].originalTotal, 37);
+    const optionFont = await high.evaluate(node => getComputedStyle(node).fontSize);
+    for (const [width, height] of [[320, 568], [360, 800], [414, 896], [720, 1024], [768, 1024], [1024, 768], [568, 320]]) {
+      await page.setViewportSize({ width, height });
+      const layout = await page.locator(".dice-roller-card").evaluate(async card => {
+        await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const controls = [...card.querySelectorAll(".dice-roller-option, button.dice-roller-result")];
+        const panels = [...card.querySelectorAll(".dice-roller-header, .dice-roller-results, .dice-roller-total, .dice-roller-controls")];
+        return {
+          fit: panels.every(node => node.scrollWidth <= node.clientWidth + 1 && node.scrollHeight <= node.clientHeight + 1),
+          usable: controls.every(button => button.offsetWidth >= 44 && button.offsetHeight >= 44),
+          font: getComputedStyle(card.querySelector(".dice-roller-option")).fontSize,
+          labels: controls.filter(node => node.matches(".dice-roller-option")).map(node => node.textContent).sort()
+        };
+      });
+      assert.deepEqual(layout, { fit: true, usable: true, font: optionFont, labels: ["優勢", "劣勢", "重擲 2 顆"] }, `manual controls at ${width}px`);
+    }
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.locator("#dice-roller-history-view").click();
+    assert.equal(await reroll.isVisible(), false);
+    await page.locator(".dice-roller-history-open").first().click();
+    assert.equal(await page.locator(".dice-roller-detail-results .dice-roller-pair").count(), 2);
+    assert.match(await page.locator(".dice-roller-detail-expression").textContent(), /原始總和 37/);
+    await page.locator(".dice-roller-detail-back").click();
+    await page.locator("#dice-roller-total-view").click();
+    await damage.nth(1).tap();
+    await damage.nth(2).tap();
+    assert.equal(await reroll.isVisible(), false);
+    assert.deepEqual((await history())[0], mixed);
+
+    await damage.first().tap();
+    await damage.last().tap();
+    await die(20).press("Delete");
+    assert.equal(await modes.isVisible(), false);
+    await die(10).tap();
+    const partial = await roll([8, 2], true);
+    assert.deepEqual(partial.values.map(die => die.value), [18, 17, 6, 2, 8, 3, 1, 2]);
+    assert.equal(partial.total, 38);
+    assert.equal(partial.label, "重擲 2 顆");
+    assert.equal(partial.originalTotal, undefined);
+    assert.equal((await history())[1].total, 28);
+    assert.equal(await reroll.isVisible(), false);
+    await die(20).tap();
+    assert.equal(await high.getAttribute("aria-pressed"), "false");
+    await die(100).tap();
+    await die(12).tap();
+    await damage.first().tap();
+    const next = await roll([100, 20, 12, 10, 8, 6, 6, 4]);
+    assert.equal(next.total, 166);
+    assert.equal(await damage.count(), 6, "only D4 through D12 are editable");
+    assert.equal(await reroll.isVisible(), false);
+    await high.tap();
+    await page.locator("#dice-roller-clear").tap();
+    assert.equal(await modes.isVisible(), false);
+    await die(6).tap();
+    await roll([4]);
+    await damage.first().tap();
+    assert.equal(await total.textContent(), "0");
+    assert.equal(await page.locator(".dice-roller-result-info").count(), 0);
+    await reloadAsOwner(page);
+    await page.locator("#dice-roller-fab").click();
+    await page.locator("#dice-roller-history-view").click();
+    const rows = page.locator(".dice-roller-history-open");
+    assert.match(await rows.first().textContent(), /原始總和 4/);
+    assert.equal(await rows.nth(2).locator(".dice-roller-pair").count(), 2);
+    assert.deepEqual(errors, []);
+    console.log("Manual dice: D20 pairs, mixed rolls, exclusion, selective reroll, history and touch layouts passed.");
   } finally {
     await page.close();
   }
@@ -265,6 +394,7 @@ async function main() {
       return;
     }
     await validateDiceHistory(browser, url);
+    await validateManualDice(browser, url);
     if (process.argv.includes("--dice-only")) {
       assert.deepEqual(errors, []);
       return;
@@ -418,7 +548,7 @@ async function main() {
     assert.deepEqual(await sheetValues(), expected);
     assert.notEqual(await page.evaluate(() => document.activeElement.id), "set-default-abilities", "focus does not return to the hidden utility-menu button");
     await page.waitForFunction(() => JSON.parse(getStoredCharacterAutosave() || "{}").str === "20");
-    await page.reload();
+    await reloadAsOwner(page);
     await page.waitForFunction(() => window.DiceRoller && window.WorkspaceCharacters?.getActive() &&
       document.getElementById("alignment")?.dataset.autosaveBound === "true");
     if (await page.locator("#legal-ack-btn").isVisible()) await page.locator("#legal-ack-btn").click();

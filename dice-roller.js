@@ -1,5 +1,13 @@
 (function initDiceRoller() {
   const DICE_SIDES = Object.freeze([100, 20, 12, 10, 8, 6, 4]);
+  const DAMAGE_SIDES = Object.freeze([4, 6, 8, 10, 12]);
+  const canExclude = sides => DAMAGE_SIDES.includes(sides);
+  const isExcluded = die => die.dropped && canExclude(die.sides);
+  const sumKept = values => values.reduce((sum, die) => sum + (die.dropped ? 0 : die.value), 0);
+  const droppedD20 = (a, b, mode) => {
+    const keepFirst = mode === "high" ? a >= b : a <= b;
+    return keepFirst ? 1 : 0;
+  };
   // 骰式另外認得 d3（魔法物品的恢復量 1d3 等）；骰子面板只有上面那幾種實體骰。
   const EXPRESSION_SIDES = Object.freeze([...DICE_SIDES, 3]);
   const TABLE_ROLL_MAX_SIDES = 30;
@@ -40,6 +48,9 @@
     const viewTabs = historyButton.parentElement;
     const totalBar = totalOutput.parentElement;
     const emptyStage = stage.querySelector(".dice-roller-empty");
+    const modes = card.querySelector(".dice-roller-modes");
+    const modeButtons = modes.querySelectorAll("button");
+    const rerollButton = card.querySelector(".dice-roller-reroll");
 
     const counts = new Map(DICE_SIDES.map(sides => [sides, 0]));
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -49,13 +60,25 @@
     let rollTimer = 0;
     let closeTimer = 0;
     let rollSequence = 0;
-    let currentResults = [];
+    let currentRoll = null;
+    let d20Mode = "";
     let currentView = "results";
     let abilitySession = null;
+    const makeHistoryEntry = ({ expression, total, label = "", note = "", values = [], d20Mode, originalTotal }) => Object.freeze({
+      label: String(label || "").trim(),
+      note: String(note || "").trim(),
+      expression,
+      total: Number.isFinite(total) ? total : null,
+      ...(d20Mode === "high" || d20Mode === "low" ? { d20Mode } : {}),
+      ...(Number.isSafeInteger(originalTotal) ? { originalTotal } : {}),
+      values: Object.freeze(values.map(({ value, sides, dropped }) => Object.freeze({ value, sides, ...(dropped === true ? { dropped: true } : {}) })))
+    });
+
+    let historyWritable = true;
     const loadHistory = () => {
       try {
-        const stored = JSON.parse(window.dndStorage?.getItem(HISTORY_STORAGE_KEY) || "[]");
-        if (!Array.isArray(stored)) return [];
+        const stored = JSON.parse(window.dndStorage?.getItem(HISTORY_STORAGE_KEY, { strict: true }) ?? "[]");
+        if (!Array.isArray(stored)) throw new TypeError("無效的擲骰紀錄");
         return stored.map(entry => {
           if (typeof entry === "string") return Object.freeze({ legacyText: entry });
           if (entry && typeof entry.legacyText === "string") return Object.freeze({ legacyText: entry.legacyText });
@@ -68,15 +91,10 @@
             return rawValues.length === 1 && Number.isInteger(value.sides) && value.sides >= 1 && value.sides <= TABLE_ROLL_MAX_SIDES
               && entry.expression === `1d${value.sides}` && value.value >= 1 && value.value <= value.sides && entry.total === value.value;
           });
-          return Object.freeze({
-            label: String(entry.label || "").trim(),
-            note: String(entry.note || "").trim(),
-            expression: entry.expression,
-            total: Number.isFinite(entry.total) ? entry.total : null,
-            values: Object.freeze(values.map(value => Object.freeze({ value: value.value, sides: value.sides, ...(value.dropped === true ? { dropped: true } : {}) })))
-          });
+          return makeHistoryEntry({ ...entry, values });
         }).filter(Boolean).slice(0, HISTORY_LIMIT);
       } catch (_error) {
+        historyWritable = false;
         return [];
       }
     };
@@ -90,10 +108,11 @@
     const getTotalDice = () => DICE_SIDES.reduce((sum, sides) => sum + counts.get(sides), 0);
 
     const saveHistory = () => {
-      window.dndStorage?.setItem(HISTORY_STORAGE_KEY, JSON.stringify(historyEntries));
+      if (historyWritable) window.dndStorage?.setItem(HISTORY_STORAGE_KEY, JSON.stringify(historyEntries));
     };
 
-    const formatHistoryEntry = entry => entry.legacyText || `${entry.label ? `${entry.label}：` : ""}${entry.expression}=${entry.total}${entry.note ? `｜${entry.note}` : ""}`;
+    const originalSum = entry => entry.originalTotal == null ? "" : `（原始總和 ${entry.originalTotal}）`;
+    const formatHistoryEntry = entry => entry.legacyText || `${entry.label ? `${entry.label}：` : ""}${entry.expression}=${entry.total}${originalSum(entry)}${entry.note ? `｜${entry.note}` : ""}`;
 
     const removeDetailNavigation = () => {
       totalBar?.querySelectorAll(".dice-roller-detail-back").forEach(button => button.remove());
@@ -101,12 +120,31 @@
 
     const restoreHistoryHeader = () => {
       title.textContent = "擲骰";
+      stage.classList.remove("has-dice");
+      totalOutput.removeAttribute("aria-label");
       stage.setAttribute("role", "status");
       stage.setAttribute("aria-live", "polite");
       totalOutput.hidden = Boolean(abilitySession);
       if (abilitySession) card.removeAttribute("aria-describedby");
       removeDetailNavigation();
       if (viewTabs && !viewTabs.isConnected) totalBar?.prepend(viewTabs);
+    };
+
+    const updateRollOptions = () => {
+      const manual = !abilitySession && currentView !== "automated";
+      modes.hidden = !manual || !counts.get(20);
+      modeButtons.forEach(button => {
+        button.disabled = isRolling;
+        button.setAttribute("aria-pressed", String(button.value === d20Mode));
+      });
+
+      const excluded = currentView === "results" && !isRolling ? currentRoll?.values.filter(isExcluded).length : 0;
+      rerollButton.hidden = !excluded;
+      if (!excluded) return;
+      rerollButton.textContent = `重擲 ${excluded} 顆`;
+      // 同時有兩組操作時借用標題列，避免擠壓總和或移動骰面。橫放的短視窗沒有標題列。
+      const before = !modes.hidden && getComputedStyle(title).position !== "absolute" ? closeButton : totalOutput;
+      if (rerollButton.nextElementSibling !== before) before.before(rerollButton);
     };
 
     const updateHistoryButton = () => {
@@ -121,6 +159,7 @@
       totalButton.setAttribute("aria-label", abilitySession ? "返回屬性分配" : "顯示目前擲骰總和");
       historyButton.disabled = isRolling;
       totalButton.disabled = isRolling;
+      updateRollOptions();
     };
 
     const getFocusable = () => Array.from(card.querySelectorAll(
@@ -141,6 +180,9 @@
       });
       rollButton.disabled = isRolling || getTotalDice() === 0;
       rollButton.setAttribute("aria-busy", String(isRolling));
+      emptyStage.firstElementChild.textContent = DAMAGE_SIDES.some(sides => counts.get(sides))
+        ? "按 ROLL 後，點 D4～D12 骰面可剔除"
+        : "選取骰子後按 ROLL";
       updateHistoryButton();
       // Disabling the focused control drops focus to <body>, where Escape and Tab
       // no longer reach the modal; keep focus on the card instead.
@@ -151,7 +193,7 @@
 
     const renderEmptyStage = () => {
       restoreHistoryHeader();
-      currentResults = [];
+      currentRoll = null;
       currentView = "results";
       stage.classList.remove("is-history");
       stage.tabIndex = -1;
@@ -174,39 +216,151 @@
       if (count === 2) columns = 2;
       else if (count > 2) columns = Math.min(count, Math.max(2, Math.ceil(Math.sqrt(count * (width / height)))));
       const rows = Math.ceil(count / columns);
-      const maxDigits = Math.max(...currentResults.map(result => String(result.value).length), 1);
+      const maxDigits = Math.max(...resultNodes.map(node => node.firstElementChild.textContent.length), 1);
       const numberWidth = Math.max(1.18, maxDigits * 0.62);
       const fontSize = Math.max(22, Math.min(112, width / (columns * numberWidth), height / (rows * 1.28)));
 
-      resultsGrid.style.gridTemplateColumns = `repeat(${columns}, minmax(0, 1fr))`;
-      resultNodes.forEach(node => { node.style.fontSize = `${fontSize}px`; });
+      // 沿用原本的點數字級。放不下時減少欄數，讓骰面換行、結果區捲動。
+      resultsGrid.style.fontSize = `${fontSize}px`;
+      columns = Math.ceil(count / rows);
+      resultsGrid.style.gridTemplateColumns = `repeat(${columns}, minmax(44px, 1fr))`;
+      const gap = parseFloat(getComputedStyle(resultsGrid).columnGap) || 0;
+      const cell = Math.max(44, ...resultNodes.map(node => node.firstElementChild.offsetWidth));
+      const available = resultsGrid.clientWidth + gap;
+      if (columns * (cell + gap) > available) {
+        // 橫放時可能只有一欄需要容納兩位數，先讓該欄多拿一些空間。
+        const widths = Array(columns).fill(44);
+        resultNodes.forEach((node, i) => {
+          widths[i % columns] = Math.max(widths[i % columns], node.firstElementChild.offsetWidth);
+        });
+        if (widths.reduce((sum, size) => sum + size + gap, 0) <= available) {
+          resultsGrid.style.gridTemplateColumns = widths.map(size => `minmax(${size}px, 1fr)`).join(" ");
+        } else {
+          const limit = Math.max(1, Math.floor(available / (cell + gap)));
+          resultsGrid.style.gridTemplateColumns = `repeat(${Math.ceil(count / Math.ceil(count / limit))}, minmax(44px, 1fr))`;
+        }
+      }
     };
 
-    const renderResults = results => {
+    // 手動優劣勢的紀錄依擲出順序保留兩個原骰，顯示時才把每一對排在一起。
+    const diceGroups = entry => {
+      const groups = [];
+      for (let index = 0; index < entry.values.length; index++) {
+        const die = entry.values[index];
+        const next = entry.values[index + 1];
+        const paired = entry.d20Mode && die.sides === 20 && next?.sides === 20;
+        groups.push({ index, dice: paired ? [die, next] : [die] });
+        if (paired) index++;
+      }
+      return groups;
+    };
+
+    const updateManualTotal = () => {
+      totalOutput.textContent = formatNumber(currentRoll.total);
+      totalOutput.setAttribute("aria-label", `總和 ${currentRoll.total}${originalSum(currentRoll)}`);
+      updateRollOptions();
+    };
+
+    const setDieState = (button, die, index) => {
+      button.classList.toggle("is-dropped", Boolean(die.dropped));
+      button.setAttribute("aria-pressed", String(Boolean(die.dropped)));
+      button.setAttribute("aria-label", `第 ${index + 1} 顆 D${die.sides}，${die.value} 點，${die.dropped ? "已剔除，按下恢復" : "按下剔除"}`);
+      button.title = die.dropped ? "點擊恢復" : "點擊剔除";
+    };
+
+    const toggleDie = (button, index) => {
+      const values = [...currentRoll.values];
+      values[index] = { ...values[index], dropped: !values[index].dropped };
+      const total = sumKept(values);
+      const originalTotal = values.some(isExcluded) ? currentRoll.originalTotal ?? currentRoll.total : undefined;
+      // 快速擲骰可能已插入更新的紀錄。依原項目定位，被清除或超出上限的紀錄不補回。
+      const row = historyEntries.indexOf(currentRoll);
+      currentRoll = makeHistoryEntry({ ...currentRoll, values, total, originalTotal });
+      if (row !== -1) {
+        historyEntries[row] = currentRoll;
+        saveHistory();
+      }
+      setDieState(button, values[index], index);
+      updateManualTotal();
+    };
+
+    const renderResults = () => {
       restoreHistoryHeader();
-      currentResults = results;
       currentView = "results";
       stage.classList.remove("is-history");
+      stage.classList.add("has-dice");
       stage.tabIndex = -1;
-      const total = results.reduce((sum, result) => sum + result.value, 0);
       const resultsGrid = document.createElement("div");
       resultsGrid.className = "dice-roller-results";
-      resultsGrid.setAttribute("aria-hidden", "true");
-
-      results.forEach((result, index) => {
-        const number = document.createElement("span");
+      const mixed = new Set(currentRoll.values.map(die => die.sides)).size > 1;
+      const groups = diceGroups(currentRoll);
+      groups.forEach(({ dice, index }, position) => {
+        const result = dice.find(die => !die.dropped) || dice[0];
+        const other = dice.length === 2 ? dice.find(die => die.dropped) : null;
+        const editable = canExclude(result.sides);
+        const number = document.createElement(editable ? "button" : "span");
         number.className = "dice-roller-result";
-        number.textContent = formatNumber(result.value);
-        number.style.animationDelay = reduceMotion.matches ? "0ms" : `${Math.min(index * 35, 280)}ms`;
+        const face = document.createElement("span");
+        face.textContent = formatNumber(result.value);
+        number.append(face);
+        if (editable) {
+          number.type = "button";
+          setDieState(number, result, index);
+          number.addEventListener("click", () => toggleDie(number, index));
+        } else {
+          number.setAttribute("role", "img");
+          const rule = currentRoll.d20Mode === "high" ? "取高" : "取低";
+          number.setAttribute("aria-label", other
+            ? `D20 ${dice[0].value}、${dice[1].value}，${rule} ${result.value}`
+            : `D${result.sides}，${result.value} 點`);
+        }
+        if (mixed || other) {
+          const info = document.createElement("span");
+          info.className = "dice-roller-result-info";
+          if (mixed) info.textContent = `D${result.sides}`;
+          if (other) {
+            const dropped = document.createElement("s");
+            dropped.textContent = String(other.value);
+            info.append(dropped);
+          }
+          number.append(info);
+        }
+        number.style.animationDelay = reduceMotion.matches ? "0ms" : `${Math.min(position * 35, 280)}ms`;
         resultsGrid.appendChild(number);
       });
 
       stage.removeAttribute("aria-busy");
-      stage.setAttribute("aria-label", `擲骰結果：${results.map(result => result.value).join("、")}。總和 ${total}。`);
+      stage.setAttribute("role", "region");
+      stage.setAttribute("aria-live", "off");
+      stage.setAttribute("aria-label", "擲骰結果");
       stage.replaceChildren(resultsGrid);
-      totalOutput.textContent = formatNumber(total);
+      updateManualTotal();
       updateHistoryButton();
       window.requestAnimationFrame(layoutResults);
+    };
+
+    const renderHistoryDice = (entry, container, detail = false) => {
+      const mixed = detail && new Set(entry.values.map(die => die.sides)).size > 1;
+      diceGroups(entry).forEach(({ dice, index }) => {
+        const group = dice.length === 2 ? document.createElement("span") : container;
+        if (group !== container) {
+          group.className = "dice-roller-pair";
+          container.append(group);
+        }
+        dice.forEach(({ value, sides, dropped }, offset) => {
+          const die = document.createElement("span");
+          die.className = detail ? "dice-roller-detail-result" : "dice-roller-history-face";
+          if (detail && value === 1) die.classList.add("is-low");
+          if (detail && value === sides) die.classList.add("is-high");
+          if (dropped) {
+            die.classList.add("is-dropped");
+            die.append(Object.assign(document.createElement("s"), { textContent: formatNumber(value) }));
+          } else die.textContent = formatNumber(value);
+          if (mixed) die.append(Object.assign(document.createElement("span"), { textContent: `D${sides}` }));
+          die.setAttribute("aria-label", `第 ${index + offset + 1} 顆 D${sides}：${value}${dropped ? "，捨棄" : ""}`);
+          group.append(die);
+        });
+      });
     };
 
     const renderHistory = (focusEntry = null) => {
@@ -244,13 +398,7 @@
           if (entry.values.some(value => value.dropped)) {
             const dice = document.createElement("span");
             dice.className = "dice-ability-history-dice";
-            entry.values.forEach(({ value, sides, dropped }) => {
-              const die = document.createElement("span");
-              die.className = dropped ? "is-dropped" : "";
-              die.textContent = String(value);
-              die.setAttribute("aria-label", `D${sides}：${value}${dropped ? "，捨棄" : ""}`);
-              dice.append(die);
-            });
+            renderHistoryDice(entry, dice);
             button.firstElementChild.append(dice);
           }
           button.addEventListener("click", () => renderHistoryDetail(entry));
@@ -271,12 +419,13 @@
 
     const showCurrentResult = () => {
       if (abilitySession) renderAbilitySession();
-      else if (currentResults.length) renderResults(currentResults);
+      else if (currentRoll) renderResults();
       else renderEmptyStage();
     };
 
     const renderHistoryDetail = entry => {
       currentView = "detail";
+      updateRollOptions();
       title.textContent = "擲骰詳情";
       stage.classList.add("is-history");
       stage.tabIndex = 0;
@@ -294,19 +443,10 @@
       detail.setAttribute("aria-label", `${entry.label || "擲骰"}詳情`);
       const heading = document.createElement("p");
       heading.className = "dice-roller-detail-expression";
-      heading.textContent = `${entry.label ? `${entry.label}｜` : ""}${entry.expression}${entry.note ? `｜${entry.note}` : ""}`;
+      heading.textContent = `${entry.label ? `${entry.label}｜` : ""}${entry.expression}${originalSum(entry)}${entry.note ? `｜${entry.note}` : ""}`;
       const results = document.createElement("div");
       results.className = "dice-roller-detail-results";
-      entry.values.forEach(({ value, sides, dropped }, index) => {
-        const result = document.createElement("span");
-        result.className = "dice-roller-detail-result";
-        if (value === 1) result.classList.add("is-low");
-        if (value === sides) result.classList.add("is-high");
-        if (dropped) result.classList.add("is-dropped");
-        result.textContent = formatNumber(value);
-        result.setAttribute("aria-label", `第 ${index + 1} 顆 D${sides}：${value}${dropped ? "，捨棄最低骰" : ""}`);
-        results.appendChild(result);
-      });
+      renderHistoryDice(entry, results, true);
       detail.append(heading, results);
       stage.setAttribute("aria-label", `${formatHistoryEntry(entry)}，共 ${entry.values.length} 顆骰子。`);
       stage.replaceChildren(detail);
@@ -316,28 +456,15 @@
       backButton.focus({ preventScroll: true });
     };
 
-    const addHistoryEntry = ({ expression, total, label = "", note = "", values = [] }) => {
-      historyEntries.unshift(Object.freeze({
-        label: String(label || "").trim(),
-        note: String(note || "").trim(),
-        expression,
-        total,
-        values: Object.freeze(values.map(({ value, sides, dropped }) => Object.freeze({ value, sides, ...(dropped ? { dropped: true } : {}) })))
-      }));
+    const addHistoryEntry = data => {
+      const entry = makeHistoryEntry(data);
+      historyEntries.unshift(entry);
       if (historyEntries.length > HISTORY_LIMIT) historyEntries.length = HISTORY_LIMIT;
       saveHistory();
       updateHistoryButton();
       analyticsRollCount += 1;
       if (analyticsRollCount > 10) window.twAnalytics?.trackOnce?.("dice_used_10_plus");
-    };
-
-    const recordRoll = (rollCounts, results, note = "") => {
-      const diceExpression = DICE_SIDES
-        .filter(sides => (rollCounts.get(sides) || 0) > 0)
-        .map(sides => `${rollCounts.get(sides)}d${sides}`)
-        .join("+");
-      const total = results.reduce((sum, result) => sum + result.value, 0);
-      addHistoryEntry({ expression: diceExpression, total, note, values: results });
+      return entry;
     };
 
     const rollDie = sides => {
@@ -516,7 +643,7 @@
             const values = Array.from({ length: 4 }, () => ({ sides: 6, value: rollDie(6) }));
             const minimum = Math.min(...values.map(die => die.value));
             values[values.findIndex(die => die.value === minimum)].dropped = true;
-            return { id: String(index), total: values.reduce((sum, die) => sum + (die.dropped ? 0 : die.value), 0), values };
+            return { id: String(index), total: sumKept(values), values };
           });
           // Keep the six history rows in their original order, newest batch first.
           [...rolls].reverse().forEach(({ id, total, values }) => addHistoryEntry({
@@ -558,7 +685,7 @@
         window.AppDialog?.notify("已套用六項屬性，含背景加值。", { tone: "success" });
       });
       abilitySession = { form };
-      currentResults = [];
+      currentRoll = null;
       card.classList.add("is-ability-roll");
       card.querySelector(".dice-roller-controls").hidden = true;
       card.setAttribute("aria-describedby", "dice-ability-instructions");
@@ -649,7 +776,7 @@
       );
       // 有優勢時只記一筆，保留兩個原骰與捨棄的骰子；一般 2d20 仍然相加。
       const keepHighest = request.keepHighest === true && normalized.sides === 20 && normalized.count === 2;
-      const dropped = keepHighest ? (values[0] >= values[1] ? 1 : 0) : -1;
+      const dropped = keepHighest ? droppedD20(values[0], values[1], "high") : -1;
       const bonusDie = DICE_SIDES.includes(request.bonusDie?.sides) ? request.bonusDie : null;
       const bonusRoll = bonusDie ? rollDie(bonusDie.sides) : 0;
       const diceTotal = keepHighest ? values[1 - dropped] : values.reduce((sum, value) => sum + value, 0);
@@ -833,7 +960,7 @@
         list.appendChild(heading);
       } else {
         restoreHistoryHeader();
-        currentResults = [];
+        currentRoll = null;
         currentView = "automated";
         title.textContent = String(options.title || "自動擲骰結果");
         stage.classList.add("is-history");
@@ -991,6 +1118,7 @@
     const clearAll = () => {
       cancelRoll();
       DICE_SIDES.forEach(sides => counts.set(sides, 0));
+      d20Mode = "";
       updateControls();
       renderEmptyStage();
     };
@@ -1005,11 +1133,13 @@
 
     const clearDie = sides => {
       counts.set(sides, 0);
+      if (sides === 20) d20Mode = "";
       updateControls();
     };
 
     // 擲骰中的畫面：骰子滾動動畫（減少動態效果時改成文字）。
     const renderRollingStage = () => {
+      restoreHistoryHeader();
       isRolling = true;
       currentView = "results";
       stage.classList.remove("is-history");
@@ -1037,11 +1167,24 @@
     const roll = (note = "") => {
       if (isRolling || getTotalDice() === 0) return;
 
-      const rollCounts = new Map(DICE_SIDES.map(sides => [sides, counts.get(sides) || 0]));
-      const results = DICE_SIDES.flatMap(sides => Array.from(
-        { length: rollCounts.get(sides) || 0 },
-        () => ({ sides, value: rollDie(sides) })
-      ));
+      const mode = modes.hidden ? "" : d20Mode;
+      const terms = [];
+      const values = [];
+      counts.forEach((count, sides) => {
+        if (!count) return;
+        const paired = sides === 20 && mode;
+        terms.push(paired ? `${count} 組 D20 ${mode === "high" ? "優勢取高" : "劣勢取低"}` : `${count}d${sides}`);
+        for (let i = 0; i < count; i++) {
+          const value = rollDie(sides);
+          if (!paired) {
+            values.push({ sides, value });
+            continue;
+          }
+          const other = rollDie(sides);
+          const dropped = droppedD20(value, other, mode);
+          values.push({ sides, value, dropped: dropped === 0 }, { sides, value: other, dropped: dropped === 1 });
+        }
+      });
 
       renderRollingStage();
 
@@ -1049,9 +1192,34 @@
         rollTimer = 0;
         isRolling = false;
         updateControls();
-        recordRoll(rollCounts, results, note);
-        renderResults(results);
+        currentRoll = addHistoryEntry({ expression: terms.join("+"), total: sumKept(values), note, values, d20Mode: mode });
+        renderResults();
       }, reduceMotion.matches ? REDUCED_MOTION_ROLL_MS : ROLL_ANIMATION_MS);
+    };
+
+    // 局部重擲只讀這次的骰面，不帶入鍵盤上為下一次 ROLL 新選的骰種或優劣勢。
+    const rerollExcluded = () => {
+      if (isRolling || currentView !== "results" || !currentRoll) return;
+      const buttons = stage.querySelectorAll("button.dice-roller-result");
+      let count = 0;
+      let buttonIndex = 0;
+      const values = currentRoll.values.map((die, index) => {
+        if (!canExclude(die.sides)) return die;
+        const button = buttons[buttonIndex++];
+        if (!die.dropped) return die;
+        count++;
+        const result = { sides: die.sides, value: rollDie(die.sides) };
+        setDieState(button, result, index);
+        const face = button.firstElementChild;
+        face.textContent = formatNumber(result.value);
+        if (!reduceMotion.matches) face.animate?.([{ opacity: 0, transform: "scale(0.86)" }, { opacity: 1, transform: "none" }], 220);
+        return result;
+      });
+      if (!count) return;
+      currentRoll = addHistoryEntry({ ...currentRoll, label: `重擲 ${count} 顆`, values, total: sumKept(values), originalTotal: undefined });
+      updateManualTotal();
+      layoutResults();
+      card.focus({ preventScroll: true });
     };
 
     const requestRollNote = async () => {
@@ -1199,6 +1367,13 @@
       rollAbilities
     });
 
+    modeButtons.forEach(button => button.addEventListener("click", () => {
+      d20Mode = d20Mode === button.value ? "" : button.value;
+      updateRollOptions();
+    }));
+    rerollButton.addEventListener("click", rerollExcluded);
+    window.addEventListener("resize", updateRollOptions, { passive: true });
+
     dieButtons.forEach(button => {
       const sides = Number.parseInt(button.dataset.die || "0", 10);
       let holdTimer = 0;
@@ -1215,6 +1390,7 @@
           suppressClick = false;
           return;
         }
+        if (currentView === "automated" && sides === 20) renderEmptyStage();
         counts.set(sides, (counts.get(sides) || 0) + 1);
         updateControls();
       });

@@ -151,7 +151,7 @@
   <link rel="stylesheet" href="css/sheet-equipment.css?v=20261224-option-tabs">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261219-casting">
   <link rel="stylesheet" href="css/utility.css?v=20261225-notices">
-  <link rel="stylesheet" href="css/dice.css?v=20261225-cleric">
+  <link rel="stylesheet" href="css/dice.css?v=20261226-manual-dice">
   <link rel="stylesheet" href="css/dialogs.css?v=20261209-css-prefix-order">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261209-css-prefix-order">
   <link rel="stylesheet" href="css/tabletop.css?v=20261226-attack-steps">
@@ -163,7 +163,7 @@
   <link rel="stylesheet" href="css/workspace.css?v=20261223-guide">
   <link rel="stylesheet" href="css/reference-reader.css?v=20261223-nav">
   <script src="scroll-to-top.js?v=20261213-dom" defer></script>
-  <script src="dice-roller.js?v=20261225-focus-cards" defer></script>
+  <script src="dice-roller.js?v=20261226-manual-dice" defer></script>
   <script src="magic-item-content.generated.js?v=0" defer></script>
   <script src="magic-items.js?v=20261213-rules" defer></script>
   <script src="bestiary-index.generated.js?v=0" defer></script>
@@ -1880,10 +1880,10 @@
       <h2 id="dice-roller-title">擲骰</h2>
       <button type="button" id="dice-roller-close" class="dice-roller-close" aria-label="關閉擲骰視窗">✕</button>
     </header>
-    <p id="dice-roller-instructions" class="sr-only">點擊骰子按鈕增加數量；長按一點三秒，或聚焦後按 Delete，會清空該種骰子。按住 ROLL 一點三秒，或聚焦後按 Shift+Enter，可為該次擲骰加入文字備註。按住 X 一點三秒，可清除擲骰紀錄。</p>
+    <p id="dice-roller-instructions" class="sr-only">點擊骰子按鈕增加數量，長按一點三秒或按 Delete 清空該種骰子。選取 D20 時可切換優勢或劣勢，每次各擲兩顆取高或取低。點擊 D4 到 D12 的結果可剔除或恢復，再按重擲只重擲剔除的骰子。ROLL 會重擲全部選取的骰子，長按一點三秒或按 Shift+Enter 可加備註。長按 X 一點三秒可清除擲骰紀錄。</p>
     <div class="dice-roller-display">
       <div id="dice-roller-stage" class="dice-roller-stage" role="status" aria-live="polite" aria-atomic="true" tabindex="-1">
-        <span class="dice-roller-empty">選取骰子後按 ROLL<span class="dice-roller-hint" aria-hidden="true">長按骰子清空，長按 ROLL 加備註。</span></span>
+        <span class="dice-roller-empty"><span>選取骰子後按 ROLL</span><span class="dice-roller-hint" aria-hidden="true">長按骰子清空，長按 ROLL 加備註。</span></span>
       </div>
       <div class="dice-roller-total" aria-label="擲骰加總">
         <div class="dice-roller-view-tabs" role="group" aria-label="顯示模式">
@@ -1891,6 +1891,11 @@
           <span aria-hidden="true">/</span>
           <button type="button" id="dice-roller-total-view" class="dice-roller-view-tab is-active" aria-pressed="true">總和</button>
         </div>
+        <div class="dice-roller-modes" role="group" aria-label="D20 擲法" hidden>
+          <button type="button" class="dice-roller-option" value="high" aria-pressed="false" title="每組兩顆 D20 取高，再按一次取消">優勢</button>
+          <button type="button" class="dice-roller-option" value="low" aria-pressed="false" title="每組兩顆 D20 取低，再按一次取消">劣勢</button>
+        </div>
+        <button type="button" class="dice-roller-option dice-roller-reroll" hidden></button>
         <output id="dice-roller-total-value">—</output>
       </div>
     </div>
