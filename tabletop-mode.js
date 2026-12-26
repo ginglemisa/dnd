@@ -3078,6 +3078,16 @@
     globalScope.AppDialog.notify(`英勇重振。${globalScope.TabletopResolution.describeOwnHp(hp)}。`, { tone: "success" });
   }
 
+  // 攻擊動作的攻擊次數。不同職業的額外攻擊不疊加，取最多的一項。只限契約武器的祈喚另計。
+  function getAttackCounts() {
+    const most = items => Math.max(1, ...items.map(item => item.extraAttack?.attacks || 0));
+    return {
+      regular: most(getClassEntries({ blank: 0 }).flatMap(({ classId, level, subclassId }) =>
+        (globalScope.getClassFeatureRules?.(classId, subclassId) || []).filter(feature => feature.level <= level))),
+      pact: most(globalScope.getEffectiveBuiltinInvocations?.() || [])
+    };
+  }
+
   function getClassHintEntries(panel, castSchool = "") {
     const activeIds = getActiveStateIds();
     const incapacitated = isCharacterIncapacitated();
@@ -3122,12 +3132,10 @@
       });
     }
     const entries = [];
-    let regularAttacks = 1;
     for (const { classId, level, subclassId } of getClassEntries({ blank: 0 })) {
       const features = (globalScope.getClassFeatureRules?.(classId, subclassId) || []).filter(feature => feature.level <= level);
       const byId = new Map();
       for (const feature of features) {
-        if (feature.extraAttack) regularAttacks = Math.max(regularAttacks, feature.extraAttack.attacks);
         if (!castSchool && feature.hasUserHints) entries.push(...globalScope.UserContent.getFeatureHintEntries(feature.id, panel));
         for (const hint of visibleHints(feature, classId, level, features)) {
           const entry = getClassOverviewEntry(feature.name, classId, feature.id, hint, panel, features);
@@ -3192,11 +3200,8 @@
     }
     const invocations = (globalScope.getEffectiveBuiltinInvocations?.() || [])
       .flatMap(item => visibleHints(item).map(hint => ({ invocation: item, hint })));
-    // 和額外攻擊按鈕相同，只有契約武器可多攻擊時才顯示，並只列最強的一項。
-    const pactAttacks = Math.max(0, ...invocations.map(({ invocation }) => invocation.extraAttack?.attacks || 0));
     let previousInvocation;
     for (const { invocation, hint } of invocations) {
-      if (invocation.extraAttack && (invocation.extraAttack.attacks < pactAttacks || pactAttacks <= regularAttacks)) continue;
       const entry = getClassOverviewEntry(invocation.name, "warlock", invocation.id, hint, panel);
       if (entry && panel === "spellCard") {
         if (globalScope.SpellManagement?.isManual?.()) continue;
@@ -5702,7 +5707,7 @@
     getStateSpellEntry,
     formatFreeSpellCastCost,
     getBlessedHealerEntry,
-    getClassHintEntries, getWeaponHintEntries, getCastSlotHintEntries, getRestHints,
+    getAttackCounts, getClassHintEntries, getWeaponHintEntries, getCastSlotHintEntries, getRestHints,
     getConditionRuleEntries,
     getConditionNames, getRemovableConditions, spendToEndConditions, endOwnConditions, restoreAllHitPoints,
     getUndoToken: () => undoSnapshot,

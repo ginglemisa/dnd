@@ -57,12 +57,19 @@
       wrap.append(label);
       numbers.setAttribute("aria-live", "polite");
     }
-    const read = () => choices[select ? select.selectedIndex : 0];
-    const update = () => { numbers.textContent = describeAttack(read()); };
+    const mastery = element("div");
+    let replacement = null;
+    const current = () => choices[select ? select.selectedIndex : 0];
+    const update = () => {
+      numbers.textContent = describeAttack(current());
+      replacement = globalScope.TabletopActions.createMasteryReplacement(current().attack.masteries);
+      mastery.replaceChildren(...(replacement ? [replacement.element] : []));
+      mastery.hidden = !replacement;
+    };
     select?.addEventListener("change", update);
     update();
-    wrap.append(numbers);
-    return { element: wrap, read };
+    wrap.append(numbers, mastery);
+    return { element: wrap, read: () => ({ ...current(), mastery: replacement?.read() || "" }) };
   }
 
   // 名稱粗體、說明另起一行，整張卡都是點擊範圍。
@@ -190,6 +197,7 @@
     if (!sameActor() || !has(RECKLESS) || mode().isCharacterIncapacitated()) return warn("角色狀態已變更，請重新選擇攻擊。");
     return globalScope.TabletopResolution.run(chosen.attack.steps, {
       title: `${title}・${chosen.attack.label}`, trigger, key: RECKLESS, hideAttackMode: chosen.attack.hideMode, attackRoll: chosen.roll.roll,
+      mastery: chosen.attack.mastery,
       attackFeature: { title, benefits: [chosen.roll.brutal, getFrenzy()].filter(Boolean) }, canApply: sameActor,
       summary: `本回合還能攻擊，就再按一次「${title}」。\n到你的下個回合開始前，攻擊你的人也有優勢。`
     });
@@ -209,9 +217,9 @@
     });
     if (!roll) return;
     if (!sameActor() || mode().isCharacterIncapacitated()) return warn("角色狀態已變更，請重新選擇攻擊。");
-    const { steps, label, hideMode, resolve } = field.read();
+    const { steps, label, hideMode, resolve, mastery } = field.read();
     const options = { title: `${title}・${label}`, trigger, key: "melee:" + title,
-      hideAttackMode: hideMode, attackRoll: roll, offTurn: true, canApply: sameActor };
+      hideAttackMode: hideMode, attackRoll: roll, offTurn: true, mastery, canApply: sameActor };
     return resolve ? resolve(options) : globalScope.TabletopResolution.run(steps, options);
   }
 

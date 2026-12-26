@@ -175,7 +175,8 @@ async function verifyPrimalStrike({ page, dialog, button, setup, dice, history, 
   await page.locator("#tabletop-action-panel-reaction .tabletop-action-description:visible").getByRole("button", { name: /攻擊結算/u }).click();
   await button("擲 1 顆").click();
   assert.doesNotMatch(await dialog.allInnerTexts().then(texts => texts.join()), /原初打擊/u, "藉機攻擊不在自己的回合");
-  await page.keyboard.press("Escape");
+  await button("未命中").click();
+  await button("完成").click();
 
   // 單獨擲額外傷害時也能選重擊。
   await setup(7, PRIMAL);

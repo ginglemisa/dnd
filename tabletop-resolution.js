@@ -844,6 +844,57 @@
     };
   }
 
+  // 每次攻擊只看實際使用的精通。戰術大師替換後，原本的精通（包含劃傷）不再生效。
+  function getMasteryNotes({ attack, spellWeapon }, outcome, replacement) {
+    const source = spellWeapon || attack;
+    if (!source?.masteries?.length) return [];
+    const { mode, abilityModifier } = source;
+    // 迅切只改變輕型武器額外攻擊用的動作，和這一擊是否命中無關。順劈限近戰攻擊檢定。
+    const applies = name => name === "迅切" || (name === "劃傷" ? outcome === "miss" : outcome === "hit" && (name !== "順劈" || mode !== "ranged"));
+    return (replacement ? [replacement] : source.masteries).filter(applies).map(name => {
+      const prefix = (replacement ? "戰術大師改用" : "武器精通・") + name;
+      if (Number.isInteger(abilityModifier)) {
+        if (name === "失衡") return { text: `${prefix}：可要求目標進行體質豁免（DC ${8 + abilityModifier + currentProficiency()}），失敗則倒地。` };
+        if (name === "劃傷") {
+          const ability = globalScope.CharacterAbilityLabels?.[source.ability] || "攻擊屬性";
+          return abilityModifier > 0 ? { row: { label: [prefix, globalScope.getDamageTypeLabel?.(source.damage[0]?.damageType)].filter(Boolean).join("｜"),
+            kind: "damage", target: "display", fixed: abilityModifier, detail: `未命中仍造成等同${ability}調整值的傷害` } }
+            : { text: `${prefix}：${ability}調整值不是正數，這次沒有傷害。` };
+        }
+      }
+      return { text: `${prefix}：${globalScope.WEAPON_RULE_DESCRIPTIONS?.mastery?.[name] || "請依精通說明處理。"}` };
+    });
+  }
+
+  // 兇蠻打手只重擲武器自己的傷害骰。徒手打擊與野獸攻擊不是武器，法術指定的武器攻擊照樣適用。
+  function getSavageAttacker({ effect }, attack, spellWeapon) {
+    const usesWeaponDice = spellWeapon || (effect?.kind === "damage" && !effect.formula && effect.fixed === undefined);
+    return usesWeaponDice && (spellWeapon || attack)?.damage[0]?.expression && globalScope.hasSelectedFeat?.("兇蠻打手")
+      ? globalScope.getFeatName?.("兇蠻打手") || "兇蠻打手" : "";
+  }
+
+  // 兩次結果都給玩家看。直接關閉視窗時採用較高的一次。
+  async function readBetterTotal(row, name, options) {
+    if (!globalScope.DiceRoller?.isEnabled?.()) {
+      return readTotal({ ...row, detail: parts(row.detail, name + "：傷害骰擲兩次，輸入要用的那一次") }, options);
+    }
+    const rolls = [];
+    for (const time of ["第 1 次", "第 2 次"]) {
+      const result = await readTotal({ ...row, label: row.label + "｜" + time }, options);
+      if (!result) return null;
+      rolls.push(result);
+    }
+    const [first, second] = rolls;
+    const high = second.total > first.total ? 1 : 0;
+    const choice = first.total === second.total ? "" : await globalScope.AppDialog.showContent({
+      title: name, trigger: options.trigger,
+      message: `${row.label}\n第 1 次：${first.equation}\n第 2 次：${second.equation}`,
+      actions: [{ value: "low", label: `改用 ${rolls[1 - high].total} 點` }, { value: "high", label: `用 ${rolls[high].total} 點`, intent: "primary" }]
+    });
+    const used = choice === "low" ? 1 - high : high;
+    return { ...rolls[used], note: `${name}：第 1 次 ${first.total}，第 2 次 ${second.total}，採用第 ${used + 1} 次` };
+  }
+
   // 斬殺者只附加於武器。目標是否已失去 HP、當前回合是否已用過，都由玩家判定。
   function getColossusSlayer() {
     const level = globalScope.getCharacterClassLevel?.("ranger");
@@ -894,6 +945,9 @@
   function turnDamageFor({ step, attack, readAttack, fighter, spellWeapon, linkedDamage, attackFeature, offTurn }) {
     if (step.check?.kind !== "attack") return null;
     const weapon = step.check.attack === "weapon";
+    // 武器與徒手攻擊一律先確認命中與重擊，沒有命中加成的角色也一樣。
+    const strikes = weapon || step.check.attack === "unarmed";
+    const savage = weapon && getSavageAttacker(step, attack, spellWeapon);
     const luck = globalScope.TabletopMode?.getStrokeOfLuck?.();
     const peerless = globalScope.TabletopBard?.getPeerlessAttack();
     const optional = [...(globalScope.TabletopSpells?.getMarkBenefits?.() || []), weapon && getColossusSlayer(),
@@ -906,21 +960,21 @@
       optional.unshift(...turnStrikes);
       // 真擊術已在施法時指定武器和傷害類型，聖光打擊也已列入後續傷害。
       const strike = spellWeapon && strikeChoices(spellWeapon, () => spellWeapon, { typeChosen: true });
-      return fighter || strike || luck || peerless || (linkedDamage && optional.length)
-        ? { fighter, strike, benefits: optional, luck, peerless, baseType: attackDamageType(spellWeapon) } : null;
+      return fighter || strike || luck || peerless || spellWeapon || (linkedDamage && optional.length)
+        ? { fighter, strike, benefits: optional, luck, peerless, savage, baseType: attackDamageType(spellWeapon) } : null;
     }
     if (attackFeature) optional.push(...attackFeature.benefits);
     const title = attackFeature?.title;
     const variants = attack?.variants;
     if (step.effect.kind !== "damage") {
-      return step.effect.kind === "manual" && (optional.length || luck || peerless || title) ? { benefits: optional, luck, peerless, title } : null;
+      return step.effect.kind === "manual" && (optional.length || luck || peerless || title || strikes) ? { benefits: optional, luck, peerless, title } : null;
     }
     const strike = strikeChoices(attack, readAttack, { effect: step.effect, unarmed: step.check.attack === "unarmed" });
     const benefits = globalScope.TabletopMode?.getStateBenefits?.("turnDamage").filter(item =>
       item.available && item.rule.attacks.includes(step.check.attack)) || [];
     benefits.push(...turnStrikes, ...optional);
-    if (!strike && !benefits.length && !fighter && !luck && !peerless && !title) return null;
-    return { strike, benefits, fighter, luck, peerless, title, attack, variants, baseType: attackDamageType(attack, step.effect) };
+    if (!strike && !benefits.length && !fighter && !luck && !peerless && !title && !strikes) return null;
+    return { strike, benefits, fighter, luck, peerless, savage, title, attack, variants, baseType: attackDamageType(attack, step.effect) };
   }
 
   const criticalExpression = value => value.replace(/(\d+)\s*d/gi, (_, n) => (Number(n) * 2) + "d");
@@ -1081,6 +1135,14 @@
         }
       }
     }
+    const savage = pending.savage ? document.createElement("input") : null;
+    if (savage) {
+      savage.type = "checkbox";
+      savage.dataset.stateTransient = "true";
+      const twice = document.createElement("label");
+      twice.append(savage, ` ${pending.savage}（每回合 1 次）：武器傷害骰擲兩次`);
+      content.append(twice, document.createElement("br"));
+    }
     content.append(label);
     const types = !benefit ? [] : benefit.rule.sameType ? [{ value: "add", label: check ? benefit.name : "擲額外傷害" }]
       : benefit.rule.types.map(value => ({ value, label: globalScope.getDamageTypeLabel(value) }));
@@ -1099,7 +1161,7 @@
       title: check ? pending.title || pending.attackTitle || check.attackLabel : benefit?.name || strike?.sacred || "徒手打擊",
       trigger, content, cancelLabel: check ? "先不擲傷害" : "取消",
       // 第一行只放總值，其他說明各自一行。
-      message: [[check?.label, result?.equation].filter(Boolean).join(" "), check?.detail, ...benefits.map(entry => summaryOf(entry)),
+      message: [[check?.label, result?.equation].filter(Boolean).join(" "), check?.detail, check && original === 1 && "原骰 1，必定未命中。", ...benefits.map(entry => summaryOf(entry)),
         offerLuck && "若使用逢凶化吉改為重擊，請一併選擇這一擊的效果。",
         offerPeerless && `未命中時可加 1d${peerless.sides}，變成命中才消耗 1 次激勵。${additional.size ? "請先勾好命中時的效果。" : ""}`,
         ...(strike?.onHit || []).map(item => item.label + "：命中時自動加擲 " + item.formula + " " + globalScope.getDamageTypeLabel(item.damageType) + "傷害。"),
@@ -1144,7 +1206,7 @@
       rows.push({ label: entry.name + "｜" + typeLabel, kind: "damage", target: "display", ...(entry.detail && { detail: entry.detail }),
         benefit: entry, damageType, ...damage, ...(afterHit && { afterHit }) });
     }
-    return { outcome: type === "miss" ? "miss" : "hit", critical: critical.checked, strikeType, rows, replacement, damage: variant?.read() };
+    return { outcome: type === "miss" ? "miss" : "hit", critical: critical.checked, strikeType, rows, replacement, damage: variant?.read(), savage: savage?.checked ? pending.savage : "" };
   }
 
   function currentUnarmedChoices(hand) {
@@ -1263,10 +1325,12 @@
     const usedOnce = new Set();
     const results = [];
     const lines = [];
+    // 真擊術的傷害另有步驟，精通的提醒等傷害列完再放。
+    const closing = [];
     const rolledEntries = [];
     const attackResult = {};
     options = { ...options, rolledEntries, attackResult };
-    const finish = () => showSummary(lines, options, castNotes(options, rolledEntries.map(({ row }) => row)));
+    const finish = () => showSummary([...lines, ...closing], options, castNotes(options, rolledEntries.map(({ row }) => row)));
     for (const [index, item] of plans.entries()) {
       const { check, step } = item;
       const avoided = step.when && outcomes.get(step.when.step) !== step.when.result ? getAvoidedHalf(item, plans, outcomes) : "";
@@ -1369,6 +1433,7 @@
       }
       if (outcome) outcomes.set(index, outcome);
       if (hit) Object.assign(attackResult, { outcome, critical: outcome === "hit" && hit.critical });
+      const masteryNotes = hit ? getMasteryNotes(item, outcome, options.mastery) : [];
       // 強力戲法：攻擊未命中仍造成一半傷害，不套用只在命中時追加的效果。
       const missedHalf = outcome === "miss" && item.halfOnAvoid && step.check?.attack === "spell";
       const evasion = check.kind === "self-save" && step.check.ability === "dex" && step.onSuccess === "half"
@@ -1380,6 +1445,11 @@
       if ((outcome === "miss" && !missedHalf) || (outcome === "success" && member("target-save", "self-save")(check.kind) && step.onSuccess !== "half")
         || (outcome === "failure" && check.kind === "check" && check.dc !== null)) {
         lines.push(item.label + "｜" + outcomeLabels[outcome]);
+        for (const { row, text } of masteryNotes) {
+          const result = row && await readTotal(row, options);
+          if (result) results.push(result);
+          lines.push(row ? resultLine(row, result) : text);
+        }
         if (outcome === "miss" && item.fighter?.onMiss) lines.push(item.fighter.onMiss);
         continue;
       }
@@ -1412,6 +1482,12 @@
         }
       }
       if (item.sneakDamage) rows.push(item.sneakDamage);
+      if (hit?.savage) {
+        const weaponDamage = item.spellWeapon ? plans.find(next => next.step.when?.step === index && next.step.when.result === "hit"
+          && next.step.effect?.kind === "damage") : item;
+        if (weaponDamage) weaponDamage.savage = hit.savage;
+      }
+      if (item.savage && rows[0]?.expression) rows[0].savage = item.savage;
       let reminder = "";
       for (const row of rows) {
         if (row.benefit && !row.benefit.isCurrent()) break;
@@ -1420,7 +1496,7 @@
           lines.push(row.benefit.name + "所需的資源已變更，這次沒有追加。");
           continue;
         }
-        const rolled = isNumericRow(row) ? await readTotal(row, options) : null;
+        const rolled = isNumericRow(row) ? await (row.savage ? readBetterTotal(row, row.savage, options) : readTotal(row, options)) : null;
         if (sameActor && !sameActor()) return { ok: false, reason: "canceled", results };
         if (isNumericRow(row) && !rolled) {
           void finish();
@@ -1434,11 +1510,12 @@
           rolledEntries.push({ row, result: rolled });
           if (options.canApply?.() !== false) await applyRow(row, rolled.total, options);
         }
-        lines.push(resultLine(row, rolled), ...(row.notes || []));
+        lines.push(resultLine(rolled?.note ? { ...row, detail: parts(row.detail, rolled.note) } : row, rolled), ...(row.notes || []));
         const note = await row.afterHit?.(options.trigger);
         if (note) lines.push(note);
       }
       if (reminder) lines.push(reminder);
+      (item.spellWeapon ? closing : lines).push(...masteryNotes.map(note => note.text));
     }
     void finish();
     return { ok: true, results };

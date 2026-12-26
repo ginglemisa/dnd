@@ -165,7 +165,9 @@ async function verifyMelee({ page, dialog, button, setup, action, history, dice 
     assert.doesNotMatch(await dialog.innerText(), /魯莽|狂怒|殘暴/u, "反應攻擊只選顆數");
     await dice(4, 15, 5);
     await button("擲 2 顆取高").click();
-    await page.locator("#dice-roller-close").click();
+    assert.doesNotMatch(await dialog.innerText(), /狂怒|殘暴/u);
+    await button("命中").click();
+    await button("完成").click();
     assert.deepEqual(await history(2), ["1d12+7", "2d20 取高+8"], key);
   }
   await setup(10, { mainHand: "短弓" });
@@ -178,13 +180,17 @@ async function verifyMelee({ page, dialog, button, setup, action, history, dice 
   await setup(9, { mainHand: "匕首", str: "16", dex: "18" });
   await attack.click();
   assert.match(await dialog.innerText(), /匕首用哪一項屬性[\s\S]*敏捷：命中 \+8，傷害 1d4\+4\n力量：命中 \+7，傷害 1d4\+6（已含狂暴傷害）/u);
+  await dice(12, 3);
   await button("用力量").click();
-  await page.locator("#dice-roller-close").click();
+  await button("命中").click();
+  await button("完成").click();
   assert.deepEqual(await history(2), ["1d4+6", "1d20+7"]);
   for (const [extra, rage] of [[{ str: "16", dex: "17" }, true], [{ str: "16", dex: "18" }, false]]) {
     await setup(9, { mainHand: "匕首", ...extra }, rage);
     await attack.click();
-    await page.locator("#dice-roller-close").click();
+    assert.doesNotMatch(await dialog.innerText(), /用哪一項屬性/u);
+    await button("未命中").click();
+    await button("完成").click();
   }
 
   // 飛鏢依靈巧取較高的調整值。沒有靈巧的遠程武器仍用敏捷。

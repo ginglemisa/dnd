@@ -103,7 +103,7 @@ async function verifySuperiorInspiration({ page, dialog, button, setup, dice, sp
   await toast(/角色或資源已變更，請重新擲先攻/u);
 }
 
-async function verifyPeerlessSkill({ page, dialog, button, setup, dice, spent, history, toast, action, panel, cast, closeRoll, fits }) {
+async function verifyPeerlessSkill({ page, dialog, button, setup, dice, spent, history, toast, action, panel, cast, fits }) {
   const attack = page.locator('[data-weapon-resolution="main"]').first();
   const offer = "未命中，用無雙絕技";
   await setup(14);
@@ -150,8 +150,9 @@ async function verifyPeerlessSkill({ page, dialog, button, setup, dice, spent, h
   for (const [level, used] of [[14, 4], [13, 0]]) {
     await setup(level, {}, used);
     await attack.click();
-    assert.equal(await dialog.count(), 0, "沒有次數或能力時直接列出命中與傷害");
-    await closeRoll();
+    assert.equal(await button(offer).count(), 0, "沒有次數或能力時只確認命中");
+    await button("未命中").click();
+    await button("完成").click();
   }
 
   // 兼職盜賊先勾選偷襲，加骰命中後一併結算。

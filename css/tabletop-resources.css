@@ -443,6 +443,11 @@ html.onboarding-tabletop .tabletop-resource-tabs {
   gap: 0.65rem;
 }
 
+#tabletop-panel-actions .tabletop-weapon-attack-count {
+  margin: 0;
+  font-weight: 800;
+}
+
 #tabletop-panel-actions .tabletop-weapon-attack-card {
   padding: 0.72rem;
 }

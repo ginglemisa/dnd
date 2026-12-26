@@ -840,8 +840,8 @@ async function verifyCoverage(page) {
       el("level").value = String(level);
       syncWarlockInvocationAvailability();
       inputs.forEach(input => { input.checked = true; });
-      const blades = TabletopMode.getClassHintEntries("weapons").filter(item => item.label.endsWith("魔刃"));
-      check(blades.length === 1 && blades[0].detail.includes(level >= 12 ? "攻擊 3 次" : "攻擊 2 次"), "Pact weapon attack counts do not stack");
+      const { regular, pact } = TabletopMode.getAttackCounts();
+      check(regular === 1 && pact === (level >= 12 ? 3 : 2), "Pact weapon attack counts do not stack");
       const devouring = options("action", "職業").find(o => o.label === "饕餮魔刃");
       check(Boolean(devouring) === (level >= 12), `Devouring Blade appears from level 12 (${level})`);
       if (devouring) check(devouring.key === "dynamic-action-warlock-curated-devouring-blade" && devouring.description.includes("從 1 次增為 2 次"), "Devouring Blade button keeps its key and text");
@@ -3428,7 +3428,7 @@ async function verifySharedActionResolution(browser, url) {
     await gotoWorkspaceSheet(page, url);
     await page.evaluate(async () => {
       await applyCharacterWithLibrary({
-        // 一般戰士沿用命中與傷害同擲，預設勇士的逐擊確認另測。
+        // 自創子職沒有命中加成，預設勇士的重擊範圍另測。
         class: "fighter", subclass: "user-sc-resolve1", level: "5", race: "dragonborn", background: "soldier",
         str: "16", dex: "14", con: "16", "dragonborn-ancestry": "red_fire",
         "feat-choice-fighting-style-fighter": "箭術",
@@ -3474,9 +3474,14 @@ async function verifySharedActionResolution(browser, url) {
     await equip("匕首");
     assert.deepEqual(await weaponButtons.allTextContents(), ["攻擊結算"]);
     await checkResolutionButton(weaponButtons);
+    const attackDialog = page.locator(".app-dialog__surface:visible");
+    const hit = async () => {
+      await attackDialog.getByRole("button", { name: "命中", exact: true }).click();
+      await attackDialog.getByRole("button", { name: "完成", exact: true }).click();
+    };
     await weaponButtons.click();
-    await rolls.getByText(/^武器攻擊$/u).first().waitFor();
-    await closeRoll();
+    await attackDialog.getByText(/^武器攻擊 /u).first().waitFor();
+    await hit();
     await equip("短矛");
     assert.deepEqual(await weaponButtons.allTextContents(), ["近戰結算", "投擲結算"]);
     const melee = await checkResolutionButton(weaponButtons.first());
@@ -3484,10 +3489,11 @@ async function verifySharedActionResolution(browser, url) {
     assert.ok(thrown.top >= melee.bottom, "melee and thrown each have a full row on a phone");
     for (const [text, mode, die] of [["近戰", "近戰", "1d8"], ["投擲", "遠程", "1d6"]]) {
       await weaponButtons.filter({ hasText: text }).click();
-      await rolls.getByText(new RegExp("^" + mode + "武器攻擊$", "u")).first().waitFor();
+      await attackDialog.getByText(new RegExp("^" + mode + "武器攻擊 ", "u")).first().waitFor();
+      await attackDialog.getByLabel("重擊（傷害骰加倍）").uncheck();
+      await hit();
       const damageRoll = await page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1"))[0]);
       assert.equal(damageRoll.expression, die + "+3", `${text} uses ${die}`);
-      await closeRoll();
     }
     await equip("長弓");
     assert.deepEqual(await attack(), [7, "ranged", "ranged"], "Archery applies once to the selected ranged weapon");
@@ -3519,9 +3525,10 @@ async function verifySharedActionResolution(browser, url) {
     const unarmed = panel.locator('[data-action-resolution="unarmed"]');
     await checkResolutionButton(unarmed);
     await unarmed.click();
-    await rolls.getByText(/徒手攻擊$/u).first().waitFor();
-    assert.match(await rolls.innerText(), /鈍擊/u);
-    await closeRoll();
+    await attackDialog.getByText(/徒手攻擊 /u).first().waitFor();
+    await attackDialog.getByRole("button", { name: "命中", exact: true }).click();
+    assert.match(await attackDialog.innerText(), /鈍擊/u);
+    await attackDialog.getByRole("button", { name: "完成", exact: true }).click();
 
     await choose("dynamic-action-race-1loctyz");
     const use = () => panel.locator(".tabletop-action-resource-use").click();
@@ -3641,7 +3648,9 @@ async function verifyFighterAttackResolution(page) {
   assert.equal(await critical.isChecked(), false, "總等級 15 不提前擴大武器重擊範圍");
   await decide("未命中");
   assert.match(await dialog.innerText(), /鑽研攻擊.*下一次.*優勢/u);
-  assert.match((await recent())[0], /^1d20/u, "未命中不擲傷害");
+  const missed = await recent();
+  assert.equal(missed[0], "3", "劃傷未命中仍有固定傷害");
+  assert.match(missed[1], /^1d20/u, "未命中不擲傷害骰");
   await decide("完成");
 
   await page.setViewportSize({ width: 320, height: 740 });
@@ -11712,6 +11721,7 @@ function listChecks(section) {
   const { verifySelfSpells } = require("./tools/regression-self-spells");
   const { verifySorcererActions } = require("./tools/regression-sorcerer");
   const { verifyWarlockActions } = require("./tools/regression-warlock");
+  const { verifyWeaponAttacks } = require("./tools/regression-weapon-attacks");
   const { verifyWizardActions } = require("./tools/regression-wizard");
   // 不開瀏覽器的格式檢查，每個區段都先跑。
   const content = [verifyFeatContent, verifyUserDiceTemplates, verifyUserGrantShapes];
@@ -11734,7 +11744,7 @@ function listChecks(section) {
     "--wizard-only": [verifyWizardActions],
     "--cleric-only": cleric,
     "--druid-only": [verifyDruidActions],
-    "--resolution-only": [verifySharedActionResolution, onSheetPage(verifyManualWeaponVisibility), verifyEquipmentLoadout],
+    "--resolution-only": [verifySharedActionResolution, verifyWeaponAttacks, onSheetPage(verifyManualWeaponVisibility), verifyEquipmentLoadout],
     "--operation-area-only": [verifyBardTabletop, verifyOperationArea, verifyFavoriteActions, verifyUserFeatDice, verifyUserClassOptionsTabletop],
     "--class-actions-only": [
       ...classActions, onSheetPage(verifyActionCoverage), onSheetPage(verifyClassTabletopUpdates), verifyRageStateLifecycle,
@@ -11748,7 +11758,7 @@ function listChecks(section) {
   return [
     ...content, ...classActions, verifyCustomSpellClassFeatures, verifyCustomSpellScaling, verifyMergedActionUi,
     verifyCustomSpellUi, verifyFillValuesInSpellsAndActions, verifyTabletopSpellPanelLayout, onSheetPage(verifyActionCoverage),
-    onSheetPage(verifyUiAndPersistence), onSheetPage(verifyClassTabletopUpdates), verifySharedActionResolution,
+    onSheetPage(verifyUiAndPersistence), onSheetPage(verifyClassTabletopUpdates), verifySharedActionResolution, verifyWeaponAttacks,
     verifyConditionEffects, verifyDeathSaveMagicItems, verifyUnconsciousDropsHands, onSheetPage(verifyManualWeaponVisibility),
     verifyEquipmentLoadout, verifyAutomaticFeatRows, verifyFeatDisclosureMemory, verifyFeatEligibilityWarnings,
     verifyLegacyShareFeatCompatibility, verifyLegacyEmptyFeatRows, verifyFeatSetSeparation, verifyManualFeatCategories,

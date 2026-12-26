@@ -111,8 +111,11 @@ async function verifyRogueDamage(browser, url) {
 
     await setup(5, { mainHand: "短矛" });
     await page.locator('#tabletop-weapon-summary [data-weapon-resolution="main"]').filter({ hasText: "投擲" }).click();
-    await page.locator("#dice-roller-close").click();
-    assert.equal((await recent(1))[0], "1d6+4", "投擲非靈巧近戰武器不提供偷襲");
+    await critical.uncheck();
+    assert.equal(await sneak.count(), 0, "投擲非靈巧近戰武器不提供偷襲");
+    await decide("命中");
+    assert.equal((await recent(1))[0], "1d6+4");
+    await decide("完成");
     await setup(5, { mainHand: "短弓" });
     await page.evaluate(() => {
       Inventory.add([{ itemId: "箭矢", quantity: 2 }]);

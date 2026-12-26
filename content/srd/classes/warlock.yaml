@@ -441,8 +441,6 @@ appendix:
           **每回合一次**，用契約武器命中生物時，可消耗 1 個契約魔法法術位，額外造成 1d8 力場傷害，法術位每一環階再加 1d8。目標為巨型或更小時，你還可使它[[倒地]]。
       - id: warlock-thirsting-blade
         name: 饑渴魔刃
-        hint: {panels: [weapons]}
-        summary: 自己的回合以契約武器執行攻擊動作時，可攻擊 2 次。
         prerequisite: 5 級以上契術師、「刃之魔契」祈喚
         level: 5
         requires: warlock-pact-of-the-blade
@@ -521,8 +519,6 @@ appendix:
           你可以隨意施放祕法眼，且不消耗法術位。
       - id: warlock-devouring-blade
         name: 饕餮魔刃
-        hint: {panels: [weapons]}
-        summary: 自己的回合以契約武器執行攻擊動作時，可攻擊 3 次。
         prerequisite: 12 級以上契術師、「饑渴魔刃」祈喚
         level: 12
         requires: warlock-thirsting-blade

@@ -9441,8 +9441,8 @@ async function verifyClassPicks(browser, url) {
         TabletopMode.setMode("tabletop");
         TabletopMode.setPanel("actions");
       }, [blank, level, weapon]);
-      const tags = () => page.evaluate(() => Array.from(document.querySelectorAll("#tabletop-weapon-summary .tabletop-weapon-attack-card:first-child .tabletop-weapon-mastery"), tag => tag.textContent));
-      await page.waitForFunction(expected => JSON.stringify(Array.from(document.querySelectorAll("#tabletop-weapon-summary .tabletop-weapon-attack-card:first-child .tabletop-weapon-mastery"),
+      const tags = () => page.evaluate(() => Array.from(document.querySelectorAll("#tabletop-weapon-summary [aria-label=\"主手武器攻擊\"] .tabletop-weapon-mastery"), tag => tag.textContent));
+      await page.waitForFunction(expected => JSON.stringify(Array.from(document.querySelectorAll("#tabletop-weapon-summary [aria-label=\"主手武器攻擊\"] .tabletop-weapon-mastery"),
         tag => tag.textContent)) === expected, JSON.stringify(expected), { timeout: 3000 }).catch(() => {});
       assert.deepEqual(await tags(), expected, `level ${level} ${weapon} mastery tags`);
     };

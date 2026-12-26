@@ -209,10 +209,11 @@ async function verifyBless(context) {
   await dice(9, 15, 4);
   await (await action("reaction", "opportunity-attack")).getByRole("button", { name: /攻擊結算/u }).click();
   await button("擲 2 顆取高").click();
-  await stage.getByText("9、15 取高 + 7 + 祝福術 4 = 26").waitFor();
-  assert.match(await stage.innerText(), /祝福術加 1d4/u);
+  await dialog.getByText("9、15 取高 + 7 + 祝福術 4 = 26").waitFor();
   assert.ok((await history(3)).includes("2d20 取高+7+1d4"));
-  await closeRoll();
+  await button("未命中").click();
+  assert.match(await dialog.innerText(), /祝福術加 1d4/u);
+  await button("完成").click();
 
   // 擲骰停用時改提醒玩家自己加，手擲視窗的骰式也列出這一顆。
   await page.evaluate(() => { DiceRoller.setEnabled(false); TabletopMode.setPanel("skills"); });

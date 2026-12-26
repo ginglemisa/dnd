@@ -414,6 +414,13 @@
     }) || [];
   }
 
+  // 精通標籤由 sheet-loadout.js 的 updateWeaponMasteryBadges 決定，魔法武器可能有多項。
+  function getHandMasteries(hand) {
+    const badge = document.getElementById(`atk-${hand}-mastery`);
+    const name = badge && !badge.hidden ? String(badge.textContent || "").trim() : "";
+    return !name ? [] : badge.dataset.masteries ? JSON.parse(badge.dataset.masteries) : [name];
+  }
+
   function getWeaponData(hand) {
     const prefix = hand === "main" ? "atk-main" : "atk-off";
     const mastery = document.getElementById(`${prefix}-mastery`);
@@ -428,7 +435,7 @@
     // 防禦者的加值分配：荒野形態時不顯示步進器（武器加值依變身選擇照算）。
     const held = beast ? null : globalScope.Inventory?.entries().find(entry => entry.slot === (hand === "main" ? "mainHand" : "offHand"));
     const masteryName = mastery && !mastery.hidden ? String(mastery.textContent || "").trim() : "";
-    const masteries = !masteryName ? [] : mastery.dataset.masteries ? JSON.parse(mastery.dataset.masteries) : [masteryName];
+    const masteries = getHandMasteries(hand);
     return {
       hand,
       held,
@@ -617,7 +624,10 @@
     const onHit = !fields && (weaponKind === "unarmed" || globalScope.getWeaponDefinition?.(details?.weapon)?.kind === "melee")
       ? globalScope.getMeleeHitDamage() : [];
     for (const { label, formula, damageType } of onHit) damage.push({ label, expression: formula, damageType });
+    // 只有真的選了這把武器的精通才算。手填攻擊不知道用哪一項屬性，劃傷與失衡留給玩家計算。
+    const masteries = kind === "weapon" && globalScope.isWeaponMasteryChosen?.(chosen) ? getHandMasteries(chosen) : [];
     return {
+      ...(masteries.length && { masteries, ...(!fields && { abilityModifier: details.abilityModifier }) }),
       attackBonus, damage, ability: details?.ability || "", proficient: details?.proficient ?? null,
       ...(!fields && weaponHasProperty(details?.weapon, "靈巧") && { finesse: true }),
       ...(onHit.length && { onHit }),
@@ -901,6 +911,19 @@
     list.appendChild(item);
   }
 
+  // 戰術大師只替換這一次攻擊的精通。武器卡與用反應進行的攻擊共用。
+  function createMasteryReplacement(masteries = []) {
+    const options = globalScope.getWeaponMasteryReplacements?.(masteries) || [];
+    if (!options.length) return null;
+    const element = createElement("label", "tabletop-resolution-target", "戰術大師・本次結算");
+    const select = document.createElement("select");
+    select.dataset.stateTransient = "true";
+    select.add(new Option("保留原精通", ""));
+    for (const name of options) select.add(new Option("改用" + name, name));
+    element.append(select);
+    return { element, read: () => select.value, reset: () => { select.value = ""; } };
+  }
+
   function appendWeaponResolutionControls(footer, weapon, ammoCost) {
     const equipped = getEquippedWeapon(weapon.hand);
     const kind = globalScope.isUnarmedHandChoice?.(globalScope.getEquipmentRuleName?.(equipped)) ? "unarmed" : "weapon";
@@ -908,16 +931,8 @@
     if (!base) return;
     const modes = getAttackModes(base, { kind, hand: weapon.hand }, weapon.ammo);
     const split = modes.length > 1;
-    let replacement;
-    if (weapon.masteryOptions?.length && weapon.masteryChosen) {
-      const field = createElement("label", "tabletop-resolution-target", "戰術大師・本次結算");
-      replacement = document.createElement("select");
-      replacement.dataset.stateTransient = "true";
-      replacement.add(new Option("保留原精通", ""));
-      for (const name of weapon.masteryOptions) replacement.add(new Option("改用" + name, name));
-      field.append(replacement);
-      footer.append(field);
-    }
+    const replacement = weapon.masteryChosen ? createMasteryReplacement(weapon.masteries) : null;
+    if (replacement) footer.append(replacement.element);
     const controls = createElement("div", "tabletop-weapon-controls");
     for (const mode of modes) {
       const text = split ? (mode === "ranged" ? "投擲" : "近戰") : "攻擊";
@@ -931,8 +946,8 @@
         button.setAttribute("aria-describedby", ammoCost.id);
       }
       button.addEventListener("click", async () => {
-        const mastery = replacement?.value;
-        if (replacement) replacement.value = "";
+        const mastery = replacement?.read();
+        replacement?.reset();
         const request = { kind, hand: weapon.hand, mode };
         const current = getResolutionAttack(request);
         const strength = current && getStrengthAlternative(request, current);
@@ -1027,8 +1042,23 @@
     return section;
   }
 
+  // 額外攻擊的次數。契約武器的次數較多時另外寫出，其他武器仍照一般次數。
+  function createAttackCountNote() {
+    const { regular, pact } = globalScope.TabletopMode.getAttackCounts();
+    const count = Math.max(regular, pact);
+    if (count < 2) return null;
+    return createElement("p", "tabletop-weapon-attack-count", regular < 2 ? `攻擊動作可攻擊 ${pact} 次，只限契約武器。`
+      : `攻擊動作可攻擊 ${regular} 次。` + (pact > regular ? `都用契約武器時可攻擊 ${pact} 次。` : ""));
+  }
+
   function renderWeapons() {
     if (!elements.weaponSummary) return;
+    renderWeaponCards();
+    const note = createAttackCountNote();
+    if (note) elements.weaponSummary.prepend(note);
+  }
+
+  function renderWeaponCards() {
     if (globalScope.TabletopDruid?.renderBeastWeapons?.(elements.weaponSummary, getWeaponData, createWeaponSummary)) return;
     const weapons = [getWeaponData("main")];
     if (canShowSecondaryWeapon()) weapons.push(getWeaponData("off"));
@@ -2034,7 +2064,8 @@
       const result = await resolution.run(steps, {
         title, trigger, sourceLabel: title, healingTarget, hideAttackMode: option.hideAttackMode, append: option.append,
         ...(secondWind ? { notes: [getTacticalShiftNote()] } : {}),
-        summary: option.turnUndead ? spend + "。豁免失敗的不死生物另外恐慌並失能 1 分鐘，焚燒傷害不會讓驅散提前結束。" : option.mastery ? `戰術大師改用${option.mastery}。${globalScope.WEAPON_RULE_DESCRIPTIONS.mastery[option.mastery]}` : spend,
+        summary: option.turnUndead ? spend + "。豁免失敗的不死生物另外恐慌並失能 1 分鐘，焚燒傷害不會讓驅散提前結束。" : spend,
+        mastery: option.mastery,
         directEffect: option.classEffect && steps[0].check?.kind !== "attack",
         rollDamage: option.classEffect && Boolean(option.damageTypes || steps[0].check?.kind === "target-save" || selfHealing),
         ...(option.spendOnSuccess ? {
@@ -4294,7 +4325,7 @@ function showActionTab(mode, focusTab) {
 
   globalScope.TabletopActions = Object.freeze({
     createMagicChargeControl,
-    getMode: () => currentMode, setMode, setOnboardingPreview, getActionResourceState, consumeActionResource, getResolutionAttack, getAttackChoices,
+    getMode: () => currentMode, setMode, setOnboardingPreview, getActionResourceState, consumeActionResource, getResolutionAttack, getAttackChoices, createMasteryReplacement,
     getAttackAmmoBlocker, spendAttackAmmo, resourceRecoveryAction, requestCheckBonus, resolvePaidMetamagic, restoreSuperiorInspiration
   });
 

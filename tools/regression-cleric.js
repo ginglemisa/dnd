@@ -104,7 +104,9 @@ async function verifyDivineStrike({ dialog, button, setup, dice, history, action
   await setup(8, strike);
   await (await action("reaction", "opportunity-attack")).getByRole("button", { name: /攻擊結算/u }).click();
   await button("擲 1 顆").click();
-  assert.doesNotMatch(await dialog.allInnerTexts().then(texts => texts.join()), /神聖打擊/u);
+  assert.doesNotMatch(await dialog.innerText(), /神聖打擊/u);
+  await button("未命中").click();
+  await button("完成").click();
 }
 
 // 攻擊備註存檔用原文，跑團寫完整，PDF 欄位窄改印短版。
