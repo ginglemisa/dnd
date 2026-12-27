@@ -29,8 +29,8 @@ function featureRules(feature, classDef) {
   });
   if (rules.options) rules.options = rules.options.map(option => stripText(option));
   if (rules.select) {
-    const { id, choices, castManifestation } = feature.select;
-    rules.select = { id, choices, ...(castManifestation ? { castManifestation } : {}) };
+    const { id, choices, castManifestation, rollTable, fallbackSave } = feature.select;
+    rules.select = { id, choices, ...(castManifestation ? { castManifestation } : {}), ...(rollTable ? { rollTable } : {}), ...(fallbackSave ? { fallbackSave } : {}) };
   }
   if (rules.picks) rules.picks = rules.picks.map(pick => ({ ...pick, fields: getPickFields(classDef, feature, pick) }));
   if (rules.spellChoices) rules.spellChoices = { recover: "long", ...rules.spellChoices, keys: getSpellChoiceKeys(feature) };

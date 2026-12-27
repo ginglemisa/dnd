@@ -55,7 +55,7 @@ const createTabletopEffects = (globalScope, session, {
     if (["str", "dex", "con", "int", "wis", "cha"].includes(value.targetAbility)) cast.targetAbility = value.targetAbility;
     if (["enlarge", "reduce"].includes(value.sizeChange)) cast.sizeChange = value.sizeChange;
     if (typeof value.damageOverride === "string" && /^[a-z]{1,20}$/.test(value.damageOverride)) cast.damageOverride = value.damageOverride;
-    for (const key of ["storedSpell", "extended", "saveDisadvantage", "maxDamage", "illusion", "halfSummonHp", "onSelf"]) {
+    for (const key of ["storedSpell", "extended", "saveDisadvantage", "maxDamage", "illusion", "halfSummonHp", "onSelf", "onCompanion"]) {
       if (value[key] === true) cast[key] = true;
     }
     if ([value.transmute?.from, value.transmute?.to].every(type => typeof type === "string" && /^[a-z]{1,20}$/.test(type))) {
@@ -146,6 +146,8 @@ const createTabletopEffects = (globalScope, session, {
       seen.add(entry.id);
       const record = { id: entry.id };
       if (entry.id === SACRED_WEAPON_ID && isValidStateWeapon(entry.weapon)) record.weapon = { ...entry.weapon };
+      if (Array.isArray(entry.targets)) record.targets = entry.targets.filter(item =>
+        typeof item === "string" && item.trim() && item.length <= 60).slice(0, 100);
       if (typeof entry.targetName === "string" && entry.targetName.trim() && entry.targetName.length <= 60) record.targetName = entry.targetName.trim();
       if (typeof entry.form === "string" && entry.form.length > 0 && entry.form.length <= 100) record.form = entry.form;
       if (entry.by === "self" || entry.by === "other") record.by = entry.by;
@@ -534,6 +536,8 @@ const createTabletopEffects = (globalScope, session, {
       if (item) sources.push({ source: { kind: "item", id: item.itemId, label: item.label }, state: id, effects: { conditions: ["invisible"] },
         endsOnOffense: item.endsOnOffense, picks: {}, masteries: [] });
     }
+    const rangerEffect = globalScope.TabletopRanger?.getStrikeEffect?.(active);
+    if (rangerEffect) sources.push(rangerEffect);
     // 指定狀態的呼叫只問那幾個狀態給了什麼，不含法術增益。
     if (!states) sources = [...sources, ...getSelfSpellSources()];
     // 守護靈氣失能時不生效。只移除靈氣提供的免疫，保留手動狀態及其他來源。
@@ -611,7 +615,8 @@ const createTabletopEffects = (globalScope, session, {
     const bindLegacyWeapon = id === SACRED_WEAPON_ID && previous && !previous.weapon;
     const startLabel = bindLegacyWeapon ? definition.restartLabel : definition.startLabel || "啟動" + definition.label;
     const forcedForm = id === POLYMORPH_STATE_ID && (options.by === "other" || options.concentrationFree);
-    if (definition.owner?.kind !== "user-work" && !forcedForm && isCharacterIncapacitated())
+    if (definition.owner?.kind !== "user-work" && !forcedForm && isCharacterIncapacitated()
+        && !globalScope.TabletopRanger?.isPassiveState?.(id))
       return fail("失能時不能" + startLabel + "。");
     if (definition.start?.requires?.includes("notHeavyArmor") && isWearingHeavyArmor())
       return fail("穿著重甲時不能" + startLabel + "。請先卸下重甲。");
@@ -859,11 +864,16 @@ const createTabletopEffects = (globalScope, session, {
     return true;
   }
 
+  // 確認施法前重查資格與容量，保留原本同一筆免專注狀態的名額。
+  function canRecordGrantedSpellState(id, spellId) {
+    return getStateDefinitions().some(item => item.id === id && item.grantedSpell === spellId)
+      && (session.combatState.activeStates.length < ACTIVE_STATE_LIMIT || Boolean(getActiveStateRecord(id)));
+  }
+
   // 施法資源已扣妥，只記下免專注的這次施法。同一筆再次施放時以新的選擇取代。
   function recordGrantedSpellState(id, spellId, choices) {
-    if (!getStateDefinitions().some(item => item.id === id && item.grantedSpell === spellId)) return { ok: false, replaced: false };
+    if (!canRecordGrantedSpellState(id, spellId)) return { ok: false, replaced: false };
     const replaced = removeStateRecord(id);
-    if (session.combatState.activeStates.length >= ACTIVE_STATE_LIMIT) return { ok: false, replaced };
     session.combatState.activeStates.push({ id, choices: { ...choices } });
     session.undoSnapshot = null;
     markStateChanged();
@@ -1086,6 +1096,10 @@ const createTabletopEffects = (globalScope, session, {
       ].slice(-ENDED_CONCENTRATION_LIMIT);
     }
     if (previousId && (previousId !== normalizedId || recast)) {
+      if (previousCast?.onCompanion) {
+        globalScope.TabletopRanger?.endCompanionFocus?.(session.combatState);
+        if (session.undoSnapshot) globalScope.TabletopRanger?.endCompanionFocus?.(session.undoSnapshot);
+      }
       // 復原先前的 HP 變動也不能帶回已失去專注的待定物體。
       const keep = record => !globalScope.TabletopWizard?.isObjectState?.(record.id) || !record.choices?.focus;
       session.combatState.activeStates = session.combatState.activeStates.filter(keep);
@@ -1287,6 +1301,7 @@ const createTabletopEffects = (globalScope, session, {
     const { concentrationSpellId: spellId, concentrationCast: cast } = session.combatState;
     // 復原這次受傷時，原本的專注一起回來。狀態與自己的變形另由快照的狀態紀錄還原。
     if (!state && session.undoSnapshot) session.undoSnapshot.concentration = { spellId, cast };
+    if (cast?.onCompanion) globalScope.TabletopRanger?.endCompanionFocus?.(session.combatState);
     session.combatState.concentrationSpellId = "";
     session.combatState.concentrationCast = null;
     if (state) removeStateRecord(state.id);
@@ -1344,7 +1359,7 @@ const createTabletopEffects = (globalScope, session, {
     normalizeActiveStates, useInvisibleItem, getStateDefinitions, getActiveStateChoices, getTurnStartChoices, captureStateCheck,
     getActiveStateRecord, updateActiveStateRecord, getStateBenefits, setBenefitUsed,
     getActiveStateIds, isStateActive, getEffectSources, isPaladinAuraSource, getMindlessRageImmunities, getCastingBlocker, getStateStartDetails, startState,
-    applyTableStates, removeStateRecord, endState, endRecastSpellStates, commitGrantedSpellState, recordGrantedSpellState, getStatesEndingAtRest, synchronizeActiveStates, getConcentrationSpellId,
+    applyTableStates, removeStateRecord, endState, endRecastSpellStates, commitGrantedSpellState, canRecordGrantedSpellState, recordGrantedSpellState, getStatesEndingAtRest, synchronizeActiveStates, getConcentrationSpellId,
     getConcentrationState, getEndedConcentrations, getConcentrationSaves, restoreConcentrationSaves, trackConcentrationDamage,
     settleConcentrationSave, describeConcentrationSave, setConcentrationSpellId, stopConcentration, dismissEndedConcentration,
     canApplyMageArmor, mageArmorRule, barkskinRule, longstriderRule, shillelaghRule, getMageArmorEffect,

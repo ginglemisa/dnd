@@ -887,7 +887,8 @@
     }
     if (actions.check && diceEnabled()) {
       const proficient = isToolProficient(entry);
-      const modifier = abilityModifier(actions.check.ability) + (proficient ? proficiencyBonus() : 0);
+      const bonus = globalScope.getClassAbilityCheckBonus?.(actions.check.ability);
+      const modifier = abilityModifier(actions.check.ability) + (proficient ? proficiencyBonus() : 0) + (bonus?.total || 0);
       const abilityLabel = ABILITY_LABELS[actions.check.ability] || "";
       // 同一件工具每次用途不同，相關技能由玩家與 DM 確認。熟練加值只算一次。
       let relatedSkill = null;
@@ -906,7 +907,8 @@
           optionalMinimum: globalScope.TabletopMode?.getCheckDieMinimum?.(actions.check.ability, { proficient })
         }, trigger);
       }, `擲${label}的${abilityLabel}檢定`);
-      const tags = [proficient ? "含熟練加值" : "未熟練", actions.check.advantage ? "有優勢" : ""].filter(Boolean).join("・");
+      const tags = [proficient ? "含熟練加值" : "未熟練", actions.check.advantage ? "有優勢" : "",
+        ...(bonus?.rows || []).map(row => row.label + " " + signed(row.value))].filter(Boolean).join("・");
       if (globalScope.TabletopMode?.getMode() === "tabletop") {
         rows.push(itemUseRow(tags, roll));
       } else {

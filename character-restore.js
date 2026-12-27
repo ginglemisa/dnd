@@ -147,7 +147,7 @@ function applyStateObjectNow(data) {
     subclassReplaced = restoreSubclassSelection(data);
     // 子職控制項可能在讀完該欄位後才出現。只按這張角色的選擇還原，省略的選項不沿用上一張角色。
     for (const feature of window.getSelectedSubclass?.(data.class)?.features || []) {
-      if (feature.select?.castManifestation) {
+      if (feature.select?.castManifestation || feature.select?.rollTable || feature.select?.fallbackSave) {
         const { id, choices } = feature.select;
         const select = document.getElementById(id);
         if (select && !select.dataset.multiclassOption) select.value = choices.find(choice => choice.value === data[id])?.value || "";

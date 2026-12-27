@@ -294,7 +294,7 @@ const createTabletopDisplay = (globalScope, session, {
     button.type = "button";
     button.className = className;
     button.textContent = text;
-    const reason = !request ? missing : !globalScope.DiceRoller?.isEnabled?.() ? "請先開啟擲骰系統" : "";
+    const reason = !request ? missing : !globalScope.DiceRoller?.isEnabled?.() && !request.manual ? "請先開啟擲骰系統" : "";
     button.disabled = Boolean(reason);
     button.setAttribute("aria-label", reason ? `${label}；${reason}` : `擲${label}`);
     const choose = typeof request === "function";
@@ -302,6 +302,11 @@ const createTabletopDisplay = (globalScope, session, {
     button.addEventListener("click", async () => {
       // 連續擲骰時先收起上一次的骰點訊息，避免蓋住窄螢幕的視窗按鈕。
       if (choose) globalScope.AppDialog?.dismissToasts?.({ variant: "dice-roll" });
+      if (request?.manual && !globalScope.DiceRoller?.isEnabled?.()) {
+        const result = await request.manual(button);
+        if (result && typeof onRoll === "function") onRoll(result);
+        return;
+      }
       const roll = choose ? await request(button) : request;
       if (!roll || (choose && !button.isConnected)) return;
       const { rollLabel, ...values } = roll;
@@ -315,6 +320,7 @@ const createTabletopDisplay = (globalScope, session, {
       const result = session.onboardingSkillPreview || session.onboardingKeyStatPreview
         ? globalScope.DiceRoller?.roll?.(testRoll) : await globalScope.TabletopResolution.rollD20(testRoll, button);
       if (result && typeof onRoll === "function") onRoll(result);
+      if (result) await roll.onResult?.(result, button);
     });
     return button;
   }
@@ -329,6 +335,12 @@ const createTabletopDisplay = (globalScope, session, {
   // 角色卡沒有記這次豁免的原因。兼職角色也只需確認一次是否符合任一優勢來源。
   function chooseSaveRoll(label, mark, features, ability) {
     const context = { d20Kind: "self-save", d20Target: "save:" + ability, ability };
+    const offer = !session.onboardingSkillPreview && globalScope.TabletopRanger?.getSaveTrigger?.(features);
+    if (offer) {
+      // 豁免原因還會觸發後續結算時先確認。一般豁免只檢查其餘來源。
+      const ordinary = chooseSaveRoll(label, mark, features.filter(item => item.id !== offer.id), ability);
+      return trigger => offer.choose(trigger, label, context, ordinary);
+    }
     const choose = globalScope.TabletopPaladin?.getSaveChoice(label, mark, context) || chooseRollCount(label, mark, context);
     if (choose || session.onboardingSkillPreview) return choose;
     const mode = globalScope.TabletopMode;
@@ -617,13 +629,15 @@ const createTabletopDisplay = (globalScope, session, {
 
     const formMarks = getDruidFormMarks();
     const checkEffects = getMagicEffects();
+    const classBonuses = session.onboardingSkillPreview ? [] : globalScope.getClassCheckBonuses?.(checkEffects);
     const checkSources = (checkEffects?.sources || []).filter(source => source.checks).map(source => source.label);
     const checkModes = checkEffects ? getTabletopRollModes(checkEffects) : {};
     const values = ABILITY_KEYS.map(ability => {
       const label = getAbilityLabel(ability);
       const modifier = readAbilityModifier(ability);
-      // 屬性檢定的魔法物品加值（幸運石，effects.checks）加在擲骰的數字上，來源寫在數值旁。
-      const checkBonus = parseRollModifier(modifier) === null ? 0 : checkEffects?.checks || 0;
+      // 魔法物品與職業的檢定加值只寫在這次擲骰的數字上，來源列在旁邊。
+      const bonus = globalScope.getClassAbilityCheckBonus?.(ability, checkEffects, classBonuses);
+      const checkBonus = parseRollModifier(modifier) === null ? 0 : (checkEffects?.checks || 0) + (bonus?.total || 0);
       const value = checkBonus ? globalScope.formatSignedValue(parseRollModifier(modifier) + checkBonus) : modifier;
       const item = createReadOnlyValue(
         label,
@@ -642,7 +656,7 @@ const createTabletopDisplay = (globalScope, session, {
       // 魔法物品改變的屬性比照形態標記寫出物品「+5 (巨人之力腰帶（山丘）)」，名稱長時在格內換行。
       // 物品名稱放在擲骰按鈕外，窄螢幕時換到數值下方整行。
       const magic = getAbilityEffect(ability);
-      const magicSources = [...new Set([...(magic?.sources || []), ...(checkBonus ? checkSources : [])])];
+      const magicSources = [...new Set([...(magic?.sources || []), ...(checkBonus ? checkSources : []), ...(bonus?.rows || []).map(row => row.label)])];
       // 荒野形態的力敏體：形態標記之外，生效中的屬性物品（腰帶等）讓數值高過野獸時也寫出物品名稱。
       const formAbility = formMarks.length && PHYSICAL_ABILITIES.includes(ability);
       if (formAbility) renderEffectStat(item.querySelector(".tabletop-ability-modifier__value"), value, formMarks);
@@ -1352,14 +1366,16 @@ const createTabletopDisplay = (globalScope, session, {
     container.replaceChildren(text, actions);
   }
 
-  // 擲先攻時可選用的恢復能力與擲骰顆數放在同一個視窗。offer 由各職業模組提供，兩者都沒有時直接擲。
+  // 擲先攻時可選用的恢復能力、加值與擲骰顆數放在同一個視窗。offer 由各職業模組提供。
   // 只有一項恢復能力時用按鈕選，兼職有好幾項時改用勾選，可以一起恢復。
   function initiativeRequest(roll, mark) {
     const readOffers = () => session.onboardingKeyStatPreview ? [] : [globalScope.TabletopBarbarian, globalScope.TabletopMonk,
-      globalScope.TabletopBard, globalScope.TabletopDruid].map(source => source?.getInitiativeOffer()).filter(Boolean);
+      globalScope.TabletopBard, globalScope.TabletopDruid, globalScope.TabletopRanger].map(source => source?.getInitiativeOffer?.(roll)).filter(Boolean);
     const count = chooseRollCount("先攻", mark, roll);
-    if (!count && !readOffers().length) return roll;
-    return async trigger => {
+    const initial = readOffers();
+    if (!count && !initial.length) return roll;
+    const manual = initial.find(offer => offer.manual)?.manual;
+    const choose = async trigger => {
       const offers = readOffers();
       if (!offers.length) {
         const choice = count ? await count(trigger) : {};
@@ -1411,22 +1427,28 @@ const createTabletopDisplay = (globalScope, session, {
         return input;
       });
       const [first] = offers;
+      const sight = globalScope.TabletopRanger?.getSightInitiative?.();
+      if (sight) content.append(sight.label);
       const choice = await globalScope.AppDialog.showContent({
         title: "擲先攻", trigger, content, cancelLabel: "取消", dismissOnBackdrop: false,
         actions: offers.length > 1 ? [{ label: "擲先攻", value: "roll", intent: "primary" }]
           : [{ label: first.skipLabel, value: "skip" }, { label: first.useLabel, value: "use", intent: "primary" }]
       });
       if (!choice) return null;
-      if (offers.some(offer => !offer.isCurrent()) || !globalScope.DiceRoller?.isEnabled?.()) {
+      if (offers.some(offer => !offer.isCurrent()) || (sight?.input.checked && !sight.current()) || !globalScope.DiceRoller?.isEnabled?.()) {
         globalScope.AppDialog.notify("角色或資源已變更，請重新擲先攻。", { tone: "warning" });
         return null;
       }
       const used = offers.filter((offer, index) => choice === "use" || toggles[index]?.checked);
-      return { ...roll, modeChosen: Boolean(count), ...(count && !single.checked ? { count: 2, keepHighest: true } : {}),
+      const modifier = used.reduce((total, offer) => total + (offer.modifier || 0), roll.modifier);
+      return { ...roll, modifier, modeChosen: Boolean(count), ...(count && !single.checked ? { count: 2, keepHighest: true } : {}),
+        ...(sight?.input.checked ? { advantages: [...(roll.advantages || []), sight.name] } : {}),
         ...(used.length ? { beforeRoll: async () => {
           for (const offer of used) if (await offer.apply() === false) return false;
         } } : {}) };
     };
+    if (manual) choose.manual = manual;
+    return choose;
   }
 
   function deathSaveRequest(modifiers, withAdvantage) {

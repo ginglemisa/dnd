@@ -300,12 +300,16 @@
     };
   }
 
-  // 狂暴中這五項技能可改用力量。只換掉屬性調整值，熟練與其他加值照舊。
+  // 狂暴中這五項技能可改用力量。一起換掉限定原屬性檢定的加值，熟練與技能加值照舊。
   function getPrimalModifier(skill, modifier, readModifier) {
     if (!PRIMAL_SKILLS.includes(skill) || !raging() || !has("barbarian-primal-knowledge")) return null;
-    const original = readModifier(globalScope.CharacterSkillAbilities[skill]);
+    const ability = globalScope.CharacterSkillAbilities[skill];
+    const original = readModifier(ability);
     const strength = readModifier("str");
-    return [modifier, original, strength].every(Number.isInteger) ? modifier - original + strength : null;
+    if (![modifier, original, strength].every(Number.isInteger)) return null;
+    const bonus = id => globalScope.isAutomaticKeyStatsEnabled?.()
+      ? globalScope.getClassAbilityCheckBonus?.(id, mode()?.getMagicEffects?.())?.total || 0 : 0;
+    return modifier - original - bonus(ability) + strength + bonus("str");
   }
 
   function getPrimalCheck({ skill, label, modifier, readModifier }) {

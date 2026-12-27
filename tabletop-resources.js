@@ -735,6 +735,7 @@
           recoveryFields.push({ key: spec.key, read: () => input.checked });
         }
       }
+      const rangerRest = globalScope.TabletopRanger?.createRestChoice?.(content, kind);
       let companion = null;
       const companionSpec = context.specs.find(spec => spec.key === "travel-companion");
       const companionChoice = companionSpec?.restChoice;
@@ -793,7 +794,8 @@
             field.setAttribute("aria-invalid", "true"); field.focus();
             return false;
           }
-          const selection = { keepStates: Boolean(source), options: Object.fromEntries(optionFields.map(field => [field.key, field.read()])),
+          if (rangerRest && !rangerRest.validate()) return false;
+          const selection = { ranger: rangerRest?.(), keepStates: Boolean(source), options: Object.fromEntries(optionFields.map(field => [field.key, field.read()])),
             armorModes: Object.fromEntries(armorFields.filter(field => field.choice.value).map(field => [field.key, field.choice.value])),
             alchemy: alchemyFields.filter(({ input }) => input.checked).map(({ featureId }) => featureId),
             recovery: Object.fromEntries(recoveryFields.map(field => [field.key, field.read()])),

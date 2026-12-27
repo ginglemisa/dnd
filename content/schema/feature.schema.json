@@ -899,13 +899,15 @@
         "checkBonus": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["skills", "ability", "min"],
+          "required": ["ability", "min"],
+          "oneOf": [{ "required": ["skills"] }, { "required": ["checks"] }],
           "properties": {
+            "checks": { "$ref": "#/definitions/ability", "description": "此屬性的所有檢定，含技能與工具。" },
             "skills": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
             "ability": { "enum": ["str", "dex", "con", "int", "wis", "cha"] },
             "min": { "type": "integer", "minimum": 0 }
           },
-          "description": "這些技能檢定額外加上屬性調整值（至少 min），例如魔術使的奧祕與宗教加感知。"
+          "description": "符合的檢定額外加上屬性調整值（至少 min），例如魔術使的奧祕與宗教加感知。"
         }
       }
     },
@@ -1009,12 +1011,15 @@
             "required": ["value", "name"],
             "properties": {
               "value": { "type": "string", "pattern": "^[a-z0-9-]+$", "description": "選項值，會寫進存檔：不可改名。" },
-              "name": { "type": "string", "minLength": 1, "description": "顯示文字。" }
+              "name": { "type": "string", "minLength": 1, "description": "顯示文字。" },
+              "shortName": { "type": "string", "minLength": 1, "description": "擲表選單的簡稱，完整文字顯示在選單下方。" }
             }
           },
           "description": "可選的值。"
         },
         "text": { "$ref": "#/definitions/text", "description": "卡片說明（不可使用「#### 」小節）。" },
+        "fallbackSave": { "$ref": "#/definitions/ability", "description": "已從其他來源熟練此豁免時，改選另一項豁免熟練。" },
+        "rollTable": { "type": "string", "minLength": 1, "description": "擲表標題。依下拉順序開放隨機選取。" },
         "castManifestation": { "type": "string", "minLength": 1, "description": "施放本職法術時顯示的選項名稱，並開放擲骰隨機選取。" },
         "restChange": { "enum": ["shortRest", "longRest", "either"], "description": "可在休息時改選：跑團休息視窗列出這個下拉選單（either＝短休或長休，例如邪魔淬體）。" }
       }

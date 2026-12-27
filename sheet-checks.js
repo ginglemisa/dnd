@@ -277,11 +277,34 @@ function syncClassSaveProficiencies() {
 function hasAllClassSaves(sources = window.getActiveClassGrants?.() || []) {
   return sources.some(item => item.grants.allSaves);
 }
-function getClassFeatureSaves() {
+function getClassFeatureSaves({ external, syncChoices = false } = {}) {
   const sources = window.getActiveClassGrants?.() || [];
-  return new Set(hasAllClassSaves(sources) ? SAVE_ABILITY_IDS : sources.flatMap(({ grants }) => Array.isArray(grants.saves) ? grants.saves : []));
+  const saves = new Set(hasAllClassSaves(sources) ? SAVE_ABILITY_IDS : sources.flatMap(({ grants }) => grants.saves || []));
+  for (const source of sources) {
+    const select = source.feature?.select;
+    if (source.option || !select?.fallbackSave) continue;
+    // 只把其他來源與玩家原本的勾選算成既有熟練，避免讀檔後把本身的授予當成第二項。
+    const primary = select.fallbackSave;
+    const starting = getCharacterStartingClassEntry()?.classId || "";
+    const known = getClassSaveProficiencies(starting).includes(primary)
+      || sources.some(other => other !== source && (other.grants.allSaves || other.grants.saves?.includes(primary)))
+      || (external || window.getActiveEffectSummary?.()?.saves || []).includes(primary)
+      || (saveProficiencyClass === starting && !userTickedSaves.has(primary) && document.getElementById("prof-" + primary)?.checked);
+    const control = document.getElementById(select.id);
+    const card = control?.closest(".feature-choice-card");
+    if (syncChoices && card) card.hidden = !known;
+    if (!known) continue;
+    const owner = getClassOptionRules().availability.get(select.id)?.className;
+    const value = window.getCharacterClassOptionValue?.(owner, select.id);
+    if (select.choices.some(choice => choice.value === value)) saves.add(value);
+  }
+  return saves;
 }
-const getUserContentSaves = () => new Set([...getClassFeatureSaves(), ...(window.getActiveEffectSummary?.()?.saves || [])]);
+
+function getUserContentSaves() {
+  const external = window.getActiveEffectSummary?.()?.saves || [];
+  return new Set([...getClassFeatureSaves({ external, syncChoices: true }), ...external]);
+}
 const USER_TICKED_SAVES_STATE_KEY = "__userGrantedSaves";
 // 自訂子職能力（之後種族特質）玩家選的值：{ 能力 ID: { saves|languages|resistances|advantage|mastery: [值…] } }（user-content.js）。
 const USER_CONTENT_PICKS_STATE_KEY = "__userContentPicks";
@@ -323,6 +346,14 @@ document.addEventListener("change", event => {
   if (match && event.isTrusted) userTickedSaves.delete(match[1]);
   if (match) window.syncUserFeatChoiceExclusion?.();
 }, true);
+
+// 職業選擇值等兼職的 options.values 同步後再讀。
+document.addEventListener("change", event => {
+  const id = event.target?.id;
+  if (!id || !getClassOptionRules().selects.some(item => item.fallbackSave && (id === item.id || id === "prof-" + item.fallbackSave))) return;
+  syncUserGrantedSaves();
+  updateClassFeatureChoiceReminder();
+});
 
 function enforceSkillRankExclusivity(changedInput) {
   const skill = changedInput?.dataset?.skillRank;
@@ -417,6 +448,20 @@ function updatePassivePerceptionDisplay() {
   passivePerception.value = perceptionRaw ? String(getPassivePerceptionBreakdown(parseSignedValue(perceptionRaw)).total) : "";
 }
 
+// 技能限定的加值只套用該技能。屬性限定的加值看本次檢定使用的屬性，不改動原本的屬性調整值。
+function getClassCheckBonuses(effects = getActiveMagicEffects()) {
+  return getActiveClassGrants().flatMap(({ feature, option, grants }) => {
+    const rule = grants.checkBonus;
+    return rule ? [{ label: option?.name || feature.name, skills: rule.skills, checks: rule.checks,
+      value: Math.max(rule.min, getModifier(rule.ability, effects)) }] : [];
+  });
+}
+
+function getClassAbilityCheckBonus(ability, effects, bonuses = getClassCheckBonuses(effects)) {
+  const rows = bonuses.filter(row => row.checks === ability);
+  return { rows, total: sumCalculationRows(rows) };
+}
+
 // 先攻的計算值；敏捷空白或無法判讀時為 null。effects 同 getModifier。
 // 魔法物品的所有屬性檢定加值（幸運石，effects.checks）也加在先攻（使用者決定）；角色卡、跑團與 PDF 都讀這個值。
 function getInitiativeTotal(effects = getActiveMagicEffects(), sources, abilityScore) {
@@ -430,6 +475,7 @@ function getInitiativeBreakdown(effects = getActiveMagicEffects(), sources, abil
   if (!Number.isFinite(dexScore) && !sources) return null;
   const rows = [{ label: "敏捷調整值", value: calculateAbilityModifier(Number.isFinite(dexScore) ? dexScore : 10) }];
   rows.push(...getMagicBonusRows(effects, source => source.checks, effects.checks));
+  rows.push(...getClassAbilityCheckBonus("dex", effects).rows);
   // 魔法物品的先攻加值（自訂物品的奇物，第 7c 步）。
   rows.push(...getMagicBonusRows(effects, source => source.initiative, effects.initiative));
   // 效果來源的先攻加值與「所有屬性檢定」的檢定加值（第 7 步）。
@@ -459,13 +505,7 @@ function getSkillBreakdowns(effects = getActiveMagicEffects(), sources, abilityS
   const bardLevel = getCharacterClassLevel("bard");
   const proficiencyBonus = getProficiencyBonus(effects);
   const proficiencyLabel = getProficiencyBonusLabel(effects);
-  // 選項的 grants.checkBonus（魔術使、術者）：這些技能檢定加上屬性調整值（至少 min）。
-  const skillCheckBonuses = [];
-  getActiveClassGrants().forEach(({ feature, option, grants }) => {
-    if (!grants.checkBonus) return;
-    const bonus = Math.max(grants.checkBonus.min, getModifier(grants.checkBonus.ability, effects));
-    skillCheckBonuses.push({ label: option?.name || feature.name, skills: grants.checkBonus.skills, value: bonus });
-  });
+  const skillCheckBonuses = getClassCheckBonuses(effects);
 
   for (const skill of onlySkill ? [onlySkill] : Object.keys(skillMap)) {
     const ab = skillMap[skill];
@@ -485,7 +525,7 @@ function getSkillBreakdowns(effects = getActiveMagicEffects(), sources, abilityS
       "bard", bardLevel, proficient || expert || window.isProficiencyEffectBonus?.("checkBonus", "skills", skill, sources) === true, proficiencyBonus
     );
     if (jackOfAllTradesBonus) rows.push({ label: "萬事通（熟練加值的一半）", value: jackOfAllTradesBonus });
-    skillCheckBonuses.filter(item => item.skills.includes(skill)).forEach(item => rows.push({ label: item.label, value: item.value }));
+    skillCheckBonuses.filter(item => item.checks === ab || item.skills?.includes(skill)).forEach(item => rows.push({ label: item.label, value: item.value }));
     rows.push(...getMagicBonusRows(effects, source => source.skills?.[skill], effects.skills?.[skill]));
     rows.push(...getMagicBonusRows(effects, source => source.checks, effects.checks));
     // 效果來源的檢定加值（第 7 步）：所有屬性檢定或指定的技能。
@@ -749,6 +789,15 @@ function finishDerivedChecksLoad(data) {
     const legacyCurrent = !automatic && isLegacyDerivedChecksCurrent();
     if (legacyCurrent && hasNeverCalculatedSaves()) applyClassSaveProficiencies();
     if (automatic || legacyCurrent) {
+      // 換到缺少內建子職的裝置時，只撤下已無來源且由程式勾選的熟練。選擇值另由子職記錄保留。
+      if (window.getMissingSubclassSources?.(data)?.length) {
+        for (const id of userTickedSaves) {
+          if (userGrantedSaves.has(id) || getClassSaveProficiencies(saveProficiencyClass).includes(id)) continue;
+          const box = document.getElementById("prof-" + id);
+          if (box) box.checked = false;
+          userTickedSaves.delete(id);
+        }
+      }
       for (const id of getClassFeatureSaves()) {
         const box = document.getElementById("prof-" + id);
         if (box && !box.checked) {

@@ -754,6 +754,7 @@
       heroicSacrifice,
       activeConditions,
       activeStates: normalizeActiveStates(data.activeStates),
+      companion: copyCompanion(data.companion),
       exhaustionLevel,
       concentrationSpellId: normalizeConcentrationSpellId(data.concentrationSpellId),
       concentrationCast: normalizeConcentrationCast(data.concentrationCast, normalizeConcentrationSpellId(data.concentrationSpellId)),
@@ -775,8 +776,30 @@
     };
   }
 
+  // 角色選擇與其當前狀態一起保留。沒有對應的本機規則時不重新推算。
+  const copyCompanion = record => {
+    if (!record) return null;
+    const copy = JSON.parse(JSON.stringify(record));
+    const owner = globalScope.TabletopRanger?.companionSubclass;
+    if (owner && !copy.sourceSubclass) copy.sourceSubclass = owner;
+    return copy;
+  };
+  function setCompanion(record, message, { undo, slot } = {}) {
+    const previous = undo && undo === undoSnapshot ? undo : createLifeSnapshot();
+    if (slot) {
+      if (!spendActionSpellSlot(1, slot)) return false;
+      previous.spentSlot = getSpentSpellSlots(slot.level).find(entry => entry.id === slot.id);
+    }
+    previous.companionChanged = true;
+    undoSnapshot = previous;
+    combatState.companion = copyCompanion(record);
+    markStateChanged(message);
+    return true;
+  }
+
   function collectState() {
     return {
+      ...(combatState.companion ? { companion: copyCompanion(combatState.companion) } : {}),
       mageArmorActive: combatState.mageArmorActive,
       barkskinActive: combatState.barkskinActive,
       longstriderActive: combatState.longstriderActive,
@@ -2562,6 +2585,7 @@
       || combatState.deathSaveStable;
 
     combatState.heroicSacrifice = true;
+    if (changed && globalScope.TabletopRanger?.dismissCompanionOnDeath?.()) combatState.companion = null;
     combatState.deathSaveStable = false;
     if (changed && combatState.activeStates.length) {
       const state = getStateDefinitions().find(item => item.revivalTable && isStateActive(item.id));
@@ -2684,6 +2708,7 @@
       druidItemCrForm: combatState.druid?.itemCrForm === true,
       activeTransformation: getActiveTransformation(),
       activeStates: normalizeActiveStates(combatState.activeStates),
+      companion: copyCompanion(combatState.companion),
       stateConcentration: getConcentrationState()?.id,
       polymorphConcentration: combatState.concentrationSpellId === "polymorph"
         && globalScope.TabletopPolymorph?.needsConcentration(getActiveStateRecord(POLYMORPH_STATE_ID)),
@@ -3703,8 +3728,9 @@
     const rule = globalScope.SpellCatalog.getPersistentEffect(cast.spellId);
     if (!rule?.invisibility) return "";
     const keep = rule.invisibility === "keepDouble";
-    const note = keep ? "誤導假象的隱形結束，分身仍在。" : rule.name + "結束。";
-    if (keep) {
+    const companion = globalScope.TabletopRanger?.keepsInvisibility?.(cast);
+    const note = keep ? "誤導假象的隱形結束，分身仍在。" : companion ? "你的隱形結束，其他目標仍受專注保護。" : rule.name + "結束。";
+    if (keep || companion) {
       // 分身仍在，保留同次專注、先前受傷待擲的豁免與延效設定。
       endConcentrationOnSelf(cast, note);
     } else stopConcentration(note);
@@ -4562,6 +4588,40 @@
     return { ...result, ended, currentHp, maximumHp };
   }
 
+  // 命中、反應等結算已詢問過的狀態。等玩家確認結果後，一次寫入對象、次數和復原點。
+  function commitStateUse(id, changes, cost, related) {
+    const definitions = getStateDefinitions();
+    const records = [...combatState.activeStates];
+    function apply(key, patch) {
+      const definition = definitions.find(item => item.id === key);
+      const index = records.findIndex(item => item.id === key);
+      if (!definition || definition.derived || definition.concentration || definition.grantedSpell
+          || definition.start?.resource || (index < 0 && !getStateStartDetails(key).ok)) return false;
+      if (!patch) {
+        if (index < 0 || (cost && key === id)) return false;
+        records.splice(index, 1);
+      } else {
+        const next = { ...records[index], ...patch, id: key };
+        if (!isValidActiveStates([next])) return false;
+        // 保留其他狀態的物件身分，讓正在進行中的同一筆結算仍能辨識來源。
+        records[index < 0 ? records.length : index] = normalizeActiveStates([next])[0];
+      }
+      return true;
+    }
+    if (!apply(id, changes) || related?.some(item => !apply(item.id, item.changes)) || !isValidActiveStates(records)) return false;
+    const snapshot = createLifeSnapshot();
+    if (cost) {
+      const pool = globalScope.TabletopActions.getActionResourceState({ resourceKey: cost.key });
+      if (pool?.maximum !== cost.maximum || getBuiltInResourceSpent(cost.key) !== cost.spent
+          || !spendLifeResource(snapshot, cost.key, 1)) return false;
+    }
+    snapshot.stateLabel = definitions.find(item => item.id === id).label;
+    undoSnapshot = snapshot;
+    combatState.activeStates = records;
+    markStateChanged();
+    return true;
+  }
+
   function spendLifeResource(snapshot, key, count) {
     const pool = globalScope.TabletopActions?.getActionResourceState({ resourceKey: key });
     if (pool?.kind !== "stored" || !Number.isSafeInteger(count) || count < 1 || count > pool.remaining) return false;
@@ -4874,6 +4934,8 @@
     if (snapshot.activeTransformation) combatState.transformations.active = snapshot.activeTransformation;
     else delete combatState.transformations.active;
     combatState.activeStates = snapshot.activeStates;
+    combatState.companion = snapshot.companion;
+    if (snapshot.spentSlot) recoverSpellSlot(snapshot.spentSlot);
     for (const { key, count } of snapshot.poolCosts || []) {
       const spent = getBuiltInResourceSpent(key);
       if (spent > count) combatState.builtInResourceUsage[key] = spent - count;
@@ -4926,7 +4988,8 @@
         : snapshot.currentHp;
 
     markStateChanged(
-      `已復原上一筆生命值操作：目前 HP ${currentHpLabel}，臨時 HP ${snapshot.temporaryHp}。`
+      snapshot.stateLabel ? "已復原" + snapshot.stateLabel + "。" :
+      snapshot.companionChanged ? "已復原夥伴的操作。" : `已復原上一筆生命值操作：目前 HP ${currentHpLabel}，臨時 HP ${snapshot.temporaryHp}。`
     );
   }
 
@@ -6014,7 +6077,7 @@
     normalizeActiveStates, useInvisibleItem, getStateDefinitions, getActiveStateChoices, getTurnStartChoices, captureStateCheck,
     getActiveStateRecord, updateActiveStateRecord, getStateBenefits, setBenefitUsed,
     getActiveStateIds, isStateActive, getEffectSources, isPaladinAuraSource, getMindlessRageImmunities, getCastingBlocker, getStateStartDetails, startState,
-    applyTableStates, removeStateRecord, endState, endRecastSpellStates, commitGrantedSpellState, recordGrantedSpellState, getStatesEndingAtRest, synchronizeActiveStates, getConcentrationSpellId,
+    applyTableStates, removeStateRecord, endState, endRecastSpellStates, commitGrantedSpellState, canRecordGrantedSpellState, recordGrantedSpellState, getStatesEndingAtRest, synchronizeActiveStates, getConcentrationSpellId,
     getConcentrationState, getEndedConcentrations, getConcentrationSaves, restoreConcentrationSaves, trackConcentrationDamage,
     settleConcentrationSave, describeConcentrationSave, setConcentrationSpellId, stopConcentration, dismissEndedConcentration,
     canApplyMageArmor, mageArmorRule, barkskinRule, longstriderRule, shillelaghRule, getMageArmorEffect,
@@ -6137,6 +6200,9 @@
     getConditionRuleEntries, getStateConditions, isInvisible, remainingInvisibility, endInvisibleSpell, endOffensiveInvisibility,
     getConditionNames, getRemovableConditions, spendToEndConditions, endOwnConditions, restoreAllHitPoints,
     getUndoToken: () => undoSnapshot,
+    getCompanion: () => copyCompanion(combatState.companion),
+    isDeceased: () => combatState.heroicSacrifice,
+    setCompanion, commitStateUse,
     createRuleSummaryItem: createDefenseSummaryItem,
     getCanonicalSpellSlotGroups,
     getCanonicalPactSlotGroup,
@@ -6205,7 +6271,7 @@
     getStateStartDetails,
     startState,
     endState, applyTableStates,
-    endRecastSpellStates, recordGrantedSpellState,
+    endRecastSpellStates, canRecordGrantedSpellState, recordGrantedSpellState,
     getStatesEndingAtRest,
     getRestContext,
     describeCraftedItem,

@@ -61,9 +61,10 @@ values:
   huntersMarkDice: {byLevel: {20: 1d10}}
   colossusSlayerDice: {byLevel: {3: 1d8}}
   tirelessTempHp: {formula: "1d8 + {wisModifier}", format: "「{}」"}
-  tirelessUses: max(1, {wisModifier})
+  wisdomUses: max(1, {wisModifier})
+  tirelessUses: "{wisdomUses}"
   tirelessUsesText: {formula: "{tirelessUses}", format: "{} 次"}
-  naturesVeilUses: max(1, {wisModifier})
+  naturesVeilUses: "{wisdomUses}"
   naturesVeilUsesText: {formula: "{naturesVeilUses}", format: "{} 次"}
 features:
   - id: ranger-spellcasting

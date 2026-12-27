@@ -546,6 +546,8 @@
         }
       }
       const summary = String(definition.summary || "").split("\n").map(line => line.trim()).filter(Boolean);
+      const targets = mode.getActiveStateRecord(id)?.targets;
+      if (targets?.length) summary.push(...(globalScope.TabletopRanger?.getTwistSummary?.(id) || ["目標：" + targets.join("、")]));
       const extra = globalScope.TabletopWarlock?.patron?.stateSummary(id);
       if (extra) summary.push(extra);
       for (const item of globalScope.TabletopMode.getActiveStateChoices()) {

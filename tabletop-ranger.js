@@ -96,13 +96,13 @@
     };
   }
 
-  function attackAgain({ hand, mode: attackMode, ability }, { marked = false, trigger }) {
+  function attackAgain({ hand, mode: attackMode, ability }, { marked = false, trigger, name, key = HORDE }) {
     if (mode().isCharacterIncapacitated()) return warn("失能時無法攻擊。");
     const check = { attack: "weapon", hand, mode: attackMode, ability };
     const attack = globalScope.TabletopActions.getResolutionAttack({ kind: "weapon", hand, mode: attackMode, ability });
     if (!attack) return warn("這把武器目前無法攻擊，請確認裝備。");
     return resolution().run(globalScope.TabletopActions.createAttackSteps(attack, check), {
-      title: `${getChosenPrey().name}・${attack.label}（另一個生物）`, trigger, key: HORDE, hideAttackMode: attack.modes.length > 1, chained: { marked }
+      title: `${name || getChosenPrey().name}・${attack.label}（另一個生物）`, trigger, key, hideAttackMode: attack.modes.length > 1, chained: { marked }
     });
   }
 
@@ -286,22 +286,27 @@
 
   function getAction(option) {
     if (option.userContent) return null;
+    const action = local.getLocalAction?.(option);
+    if (action) return action;
     if (option.featureId === FAVORED_ENEMY) return getMarkAction();
     if (option.featureId === PREY) return getPreyAction();
     return option.featureId === DEFENSE ? getDefenseAction() : null;
   }
 
   // 總覽的提醒和動作頁是同一個操作。
-  const getHintAction = featureId => featureId === DEFENSE ? getDefenseAction() : null;
+  const getHintAction = featureId => featureId === DEFENSE ? getDefenseAction() : local.getLocalHint?.(featureId);
 
   function getStateAction(id) {
+    const action = local.getTwistStateAction?.(id) || local.getStrikeStateAction?.(id)
+      || local.getAmbushStateAction?.(id) || local.getSightStateAction?.(id);
+    if (action) return action;
     return id === DEFENSE && mode().isStateActive(DEFENSE) ? { label: `結算${getDefenseName()}傷害`, run: requestRepeatedDamage } : null;
   }
 
   // 藉機攻擊與報復自己問擲幾顆，這裡只提醒優勢從哪裡來。
   function getAdvantageNote() {
     const name = getLevel() && mode().getConcentrationSpellId() === MARK && getFeature("ranger-precise-hunter")?.name;
-    return name ? `${name}：攻擊有獵人印記的目標時有優勢。` : "";
+    return [name ? `${name}：攻擊有獵人印記的目標時有優勢。` : "", local.getSightAttack?.()?.detail].filter(Boolean).join("\n");
   }
 
   // 受傷不會中斷專注時，專注卡不必再放豁免按鈕。
@@ -310,6 +315,8 @@
     return name ? `${name}：受傷不會中斷這項專注。` : "";
   }
 
-  globalScope.TabletopRanger = Object.freeze({ recordStrike, getUsedNote, getSuperiorPrey, getHordeBreaker, getTempHpText,
+  const local = typeof createLocalRangerFeatures === "function"
+    ? createLocalRangerFeatures({ globalScope, mode, spells, resolution, warn, warnChanged, getLevel, getFeature, attackAgain, getWeaponChoices }) : {};
+  globalScope.TabletopRanger = Object.freeze({ ...local, recordStrike, getUsedNote, getSuperiorPrey, getHordeBreaker, getTempHpText,
     getAction, getHintAction, getStateAction, getAdvantageNote, getFocusNote, USED_ON_HIT });
 })(typeof window !== "undefined" ? window : globalThis);

@@ -18,6 +18,8 @@
 - 虔誠護盾、祝福術與英雄氣概對自己施放時，在 `concentrationCast` 記 `onSelf`，免專注施放則在該狀態的 `choices` 記 `effect-target`。效果隨專注或狀態結束，舊紀錄缺少時不推測施法對象，不套用效果。受傷後還沒擲的專注豁免只留在記憶體，不存檔也不分享。
 - 法師法術書的 `freeSpells` 依特性 ID 記錄玩家標為免費收錄的法術 ID。降級、改選或來源暫缺時保留標記，從法術書移除該法術時才清除。
 - 跑團狀態可在 `activeStates` 的 `targetName` 記錄至多 60 字的對象名稱，僅供辨識。舊連結仍可從 `form` 讀取對象，重新連結才改寫為 `targetName`。複選能力以各選項的固定 ID 分別記入 `choices`，累計用量沿用 `used`。分享不含這些紀錄。
+- 同一效果需要區分多名對象時，`activeStates[].targets` 依序保存最多 100 個稱呼，每個最多 60 字。與 `choices` 一起保留，分享時一併排除。
+- `companion` 的選擇和跑團數值跟著角色存讀。來源暫缺時保留原資料，沒有對應特性時不啟用。分享只帶啟用中的選擇（`form`、`name`、`damageType`），缺包時只在角色的子職來源和 `companion.sourceSubclass` 相符且達到子職等級時分享，未能確認來源仍保留在本機存檔。`concentrationCast.onCompanion` 只標示該次專注的作用對象。
 - 基本動作與盜賊靈巧動作的躲藏都在 `activeStates` 記為 `rogue-cunning-action`，敵人要達到的察覺 DC 記在 `choices` 的 `find-dc`，格式是 `dc-<總值>`。缺少時仍算躲藏中，只是不顯示 DC。
 - 手動隱形仍記在 `activeConditions`。躲藏、能力、物品或法術提供的隱形由來源推算，不另存一份。專注法術只有 `concentrationCast.onSelf` 為真時才讓自己隱形，舊資料未指定對象時不推測。物品狀態以 `item:<物品 ID>:<uid>` 綁定穿戴紀錄，消耗品再加序號，物品用完後效果仍能持續。
 - 援助術提高的點數存在 `aidBonus`，防死結界存在 `deathWardActive`，未生效時省略。`hp-display` 保持角色卡原本的上限，跑團讀取最大 HP 時才加上援助術。分享排除兩者，並把超過原上限的目前 HP 收回。

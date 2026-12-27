@@ -112,9 +112,11 @@ function isValidActiveStates(value) {
   const ids = new Set();
   return value.every(entry => {
     if (!isRecord(entry) || !isTabletopStateId(entry.id)
-      || ids.has(entry.id) || Object.keys(entry).some(key => !["id", "form", "by", "used", "choices", "weapon", "targetName"].includes(key))) return false;
+      || ids.has(entry.id) || Object.keys(entry).some(key => !["id", "form", "by", "used", "choices", "weapon", "targetName", "targets"].includes(key))) return false;
     if ("weapon" in entry && (entry.id !== "paladin-sacred-weapon" || !isValidStateWeapon(entry.weapon))) return false;
     ids.add(entry.id);
+    if ("targets" in entry && (!Array.isArray(entry.targets) || entry.targets.length > 100
+        || entry.targets.some(item => typeof item !== "string" || !item.trim() || item.length > 60))) return false;
     if ("targetName" in entry && (typeof entry.targetName !== "string" || !entry.targetName.trim() || entry.targetName.length > 60)) return false;
     if ("form" in entry && (typeof entry.form !== "string" || !entry.form.length || entry.form.length > 100)) return false;
     if ("by" in entry && entry.by !== "self" && entry.by !== "other") return false;
@@ -172,6 +174,12 @@ function validateCharacterState(data, { library } = {}) {
         }
         if (depth === 0 && key === "magic-item-acquire" && typeof child !== "boolean") throw new TypeError("魔法物品開關格式不正確");
         if (depth === 0 && key === "droppedHands" && !isValidDroppedHands(child)) throw new TypeError("昏迷掉落紀錄格式不正確");
+        if (depth === 0 && key === "companion" && (!child || typeof child !== "object" || Array.isArray(child) || typeof child.form !== "string" || child.form.length > 64
+            || typeof child.name !== "string" || child.name.length > 60 || typeof child.damageType !== "string"
+            || ("sourceSubclass" in child && (typeof child.sourceSubclass !== "string" || !/^[a-z][a-z0-9-]{0,119}$/u.test(child.sourceSubclass)))
+            || child.damageType.length > 64 || window.TabletopRanger?.isValidCompanion?.(child) === false)) {
+          throw new TypeError("夥伴紀錄格式不正確");
+        }
         if (depth === 0 && key === "activeStates" && !isValidActiveStates(child)) throw new TypeError("開關狀態格式不正確");
         if (depth === 0 && key === "druid" && child?.itemCrForm !== undefined
             && (child.itemCrForm !== true || typeof child.formKey !== "string"

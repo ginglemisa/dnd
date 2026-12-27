@@ -211,6 +211,8 @@ async function verifyHordeBreaker({ page, panel, setup, dice, attack, box, butto
   assert.match(await text(), /^破陣者・手斧（另一個生物）\s/u);
   await button("未命中").click();
   await page.evaluate(() => TabletopMode.applyState({ ...TabletopMode.collectState(), activeConditions: ["stunned"] }));
+  // 動作卡收到 tabletopstatechange 後於下一幀重繪。WebKit 可能在這之前就讀到舊按鈕。
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve())));
   assert.equal(await horde.getByRole("button", { name: "破陣者，再攻擊 1 次" }).isDisabled(), true);
   // 手擲時照樣接第二擊，取消手擲不會留下視窗。
   await setup(5, {}, { dice: false, marked: false });

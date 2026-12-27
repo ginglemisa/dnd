@@ -114,10 +114,28 @@ function syncSubclassOptions() {
 }
 
 // 子職改變：重算職業詳情、選項可用性、數值、動作、資源與衍生法術（同職業／等級改變）。
-function applySubclassChange() {
+function applySubclassChange(event) {
+  // 親自切換子職時，沿用職業選項記憶記下剛離開的子職選項。讀檔與分享不讀寫本機記憶。
+  const owner = getCurrentClassOptionOwner();
+  const selects = isCommittedCharacterSelectionChange(event) && canUseClassOptionMemory()
+    ? getClassOptionRules().selects.filter(item => item.className === owner.className && item.subclass && (item.rollTable || item.fallbackSave)) : [];
+  if (selects.length) {
+    const values = {};
+    for (const { id } of selects) {
+      const control = document.getElementById(id);
+      if (control) values[id] = control.value;
+    }
+    if (Object.keys(values).length) window.ClassOptionMemory.remember(owner.className, { level: owner.level, values });
+  }
   syncSubclassOptions();
   updateHPDisplay();
   updateClassFeature();
+  if (selects.length) {
+    const values = window.ClassOptionMemory.get(owner.className)?.values;
+    for (const { id } of selects) {
+      if (values?.[id]) setClassOptionControlValue(document.getElementById(id), values[id]);
+    }
+  }
   updateClassFeatureOptionVisibility();
   syncAdvancedClassFeatureControls();
   syncDerivedFeatRows();
@@ -410,7 +428,8 @@ function getClassOptionRules() {
       }));
       if (feature.select) {
         availability.set(feature.select.id, requirement);
-        selects.push(Object.freeze({ ...requirement, id: feature.select.id, label, castManifestation: feature.select.castManifestation }));
+        const { id, rollTable, castManifestation, fallbackSave } = feature.select;
+        selects.push(Object.freeze({ ...requirement, id, label, rollTable: rollTable || castManifestation, fallbackSave }));
       }
     });
   });
@@ -635,6 +654,7 @@ function syncAdvancedClassFeatureControls() {
       if (!available) control.value = "";
       const roll = control.parentElement.querySelector("button[data-roll-class-choice]");
       if (roll) roll.disabled = !available;
+      syncRollTableDetail(control);
     }
   });
   // 同一選擇組（changeOn／choiceGroup）只保留第一個勾選，修正舊資料的重複勾選。
@@ -1804,7 +1824,14 @@ function insertSubclassIntro(section, name, label = "PHB") {
 }
 
 // 自選與擲表共用原本的職業下拉。兼職收集、缺項提示與自動存檔都走相同的 change 事件。
-function decorateCastManifestation(select, label) {
+function syncRollTableDetail(select) {
+  const detail = select.parentElement?.nextElementSibling;
+  if (!detail?.matches("[data-roll-choice-detail]")) return;
+  detail.textContent = select.selectedOptions[0]?.title || "";
+  detail.hidden = !detail.textContent;
+}
+
+function decorateClassRollTable(select, label) {
   const title = document.createElement("label");
   title.className = "feature-choice-card__heading";
   title.htmlFor = select.id;
@@ -1815,6 +1842,14 @@ function decorateCastManifestation(select, label) {
   row.append(select);
   const choices = Array.from(select.options).filter(option => option.value);
   choices.forEach((option, index) => { option.textContent = `${index + 1}　${option.textContent}`; });
+  if (choices.some(option => option.title)) {
+    const detail = document.createElement("p");
+    detail.dataset.rollChoiceDetail = "";
+    detail.setAttribute("role", "status");
+    row.after(detail);
+    select.addEventListener("change", () => syncRollTableDetail(select));
+    syncRollTableDetail(select);
+  }
   if (window.SHARE_MODE) return;
   const roll = document.createElement("button");
   roll.type = "button";
@@ -1840,10 +1875,10 @@ function decorateCastManifestation(select, label) {
 
 function decorateClassFeatureText(root, classId) {
   const rules = window.getClassRules(classId);
-  for (const { className, id, castManifestation } of getClassOptionRules().selects) {
-    if (className !== classId || !castManifestation) continue;
+  for (const { className, id, rollTable } of getClassOptionRules().selects) {
+    if (className !== classId || !rollTable) continue;
     const select = root.querySelector(`.feature-choice-card > select#${CSS.escape(id)}`);
-    if (select) decorateCastManifestation(select, castManifestation);
+    if (select) decorateClassRollTable(select, rollTable);
   }
   const byId = typeof privateFeatureReferences !== "undefined" && privateFeatureReferences[classId];
   const entry = rules.features.find(feature => feature.type === "subclass");
@@ -5153,8 +5188,9 @@ function getClassFeatureChoiceIssues() {
     });
   });
 
-  optionSelects.forEach(({ id, label }) => {
-    if (!isClassOptionControlAvailable(id) || (document.getElementById(id)?.value || "").trim()) return;
+  optionSelects.forEach(({ id, label, fallbackSave }) => {
+    const select = document.getElementById(id);
+    if (!isClassOptionControlAvailable(id) || select?.value || (fallbackSave && select?.closest(".feature-choice-card")?.hidden)) return;
     pushGeneral({
       message: `${label}尚未選擇。`,
       tab: "basic",

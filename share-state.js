@@ -172,6 +172,14 @@ function collectShareState() {
   // 兼職（C7）：角色有德魯伊這個職業（起始或兼職）就分享已知形態。
   if (stateHasClass(data, "druid") && data.druid?.knownForms?.length) data.druid = { knownForms: [...data.druid.knownForms] };
   else delete data.druid;
+  if (data.companion) {
+    // 只分享召喚時的選擇，不帶 HP、用量、效果與對手。缺包時也保留可還原的選擇。
+    const { form, name, damageType, sourceSubclass } = data.companion;
+    const missing = sourceSubclass && window.isMissingSubclassSource?.("ranger", sourceSubclass, data)
+      && window.getCharacterClassLevel?.("ranger") >= window.getClassRules?.("ranger")?.subclassLevel;
+    if (window.TabletopRanger?.getBeast?.() || missing) data.companion = { form, name, damageType };
+    else delete data.companion;
+  }
   if (data.transformations) {
     const activeFeatures = new Set((window.UserContent?.getTransformationFeatures?.() || []).map(feature => feature.featureId));
     const known = Object.fromEntries(Object.entries(data.transformations.known).filter(([id]) => activeFeatures.has(id)));

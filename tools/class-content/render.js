@@ -211,7 +211,7 @@ function renderOptions(feature, context, where) {
 // restChange：休息時可改選，輸出 data-rest-change（跑團休息視窗依此列出）與 aria-label（視窗裡的標題，取 label）。
 function renderSelectCard(select, markdownOptions, where, label = "") {
   const choices = [{ value: "", name: select.placeholder }, ...select.choices]
-    .map(choice => `<option value="${escapeHtml(choice.value)}">${escapeHtml(choice.name)}</option>`).join("");
+    .map(choice => `<option value="${escapeHtml(choice.value)}"${choice.shortName ? ` title="${escapeHtml(choice.name)}"` : ""}>${escapeHtml(choice.shortName || choice.name)}</option>`).join("");
   const body = select.text ? `<div class="feature-choice-card__body">${renderMarkdown(select.text, markdownOptions, where)}</div>` : "";
   const rest = select.restChange ? ` aria-label="${escapeHtml(label)}" data-rest-change="${select.restChange}"` : "";
   return `<article class="feature-choice-card"><select id="${select.id}"${rest} data-character-field>${choices}</select>${body}</article>`;

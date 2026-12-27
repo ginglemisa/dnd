@@ -1100,6 +1100,8 @@
   function renderWeapons() {
     if (!elements.weaponSummary) return;
     renderWeaponCards();
+    const replacement = globalScope.TabletopRanger?.getAttackReplacement?.();
+    if (replacement) elements.weaponSummary.prepend(replacement);
     const note = createAttackCountNote();
     if (note) elements.weaponSummary.prepend(note);
   }

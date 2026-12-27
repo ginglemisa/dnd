@@ -139,6 +139,8 @@ const createTabletopRest = (globalScope, session, {
     if (!["shortRest", "longRest"].includes(kind) || !context.ready) return fail("請先選擇職業與等級。");
     if (expectedToken !== context.token) return fail("角色資料已變更，請重新開啟休息。");
     if (kind === "longRest" && !(context.maximumHp > 0)) return fail("請先設定有效的最大 HP。");
+    const rangerRest = globalScope.TabletopRanger?.prepareRest?.(kind, selection);
+    if (rangerRest?.error) return fail(rangerRest.error);
     const usage = { ...session.combatState.builtInResourceUsage };
     const updates = new Map();
     const recoveredChecks = new Map();
@@ -295,6 +297,7 @@ const createTabletopRest = (globalScope, session, {
       endedStates.forEach(definition => definition.endAtRest ? definition.endAtRest() : removeStateRecord(definition.id));
       const forecast = kind === "longRest" && globalScope.TabletopWizard?.preparePortent?.();
       if (forecast) session.combatState.activeStates.push(forecast.record);
+      if (rangerRest?.companion) session.combatState.companion = rangerRest.companion;
       session.combatState.temporaryHp = temporaryHp;
       if (kind === "shortRest" && context.shortRestExhaustion) {
         session.combatState.exhaustionLevel = Math.max(0, session.combatState.exhaustionLevel - context.shortRestExhaustion);
@@ -360,7 +363,7 @@ const createTabletopRest = (globalScope, session, {
         + (aidEnded ? `，最大 HP 回到 ${readMaximumHp()}` : "") + "。" : "";
       markStateChanged((kind === "longRest" ? "長休完成。" : "短休完成。")
         + (itemNames.length ? itemNames.join("、") + "的次數已恢復。" : "") + ended, { saved: transactional });
-      return { ok: true, ended: ended + (forecast?.message || ""), itemCharges, alchemyResults, endedStates: result.endedStates, armorModeUpdates, expiredEntities, recoveredEntityCommands,
+      return { ok: true, ended: ended + (forecast?.message || "") + (rangerRest?.message || ""), itemCharges, alchemyResults, endedStates: result.endedStates, armorModeUpdates, expiredEntities, recoveredEntityCommands,
         ...(optionRolls.length ? { optionRolls } : {}),
         ...(expiration ? { expiredCrafted: expiration.removed } : {}) };
     }

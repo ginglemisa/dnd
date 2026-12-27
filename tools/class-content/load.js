@@ -347,10 +347,10 @@ function checkPicks(classDef, feature, where, errors, claimField) {
   const grantSources = [{ grants: feature.grants, label: "grants" }, ...(feature.options || []).map(option => ({ grants: option.grants, label: `選項 ${option.id} 的 grants` }))];
   grantSources.filter(source => source.grants).forEach(({ grants, label }) => {
     (grants.languages || []).forEach(language => claimField(language.field));
-    if (grants.checkBonus) checkSkills(grants.checkBonus.skills, `${label}.checkBonus `);
+    if (grants.checkBonus?.skills) checkSkills(grants.checkBonus.skills, `${label}.checkBonus `);
     if (grants.unarmedStrike) checkDiceProgression(classDef, grants.unarmedStrike.progression, feature.level, `${where} ${label}.unarmedStrike`, errors, true);
   });
-  const supported = ["languages", "allSaves", "saves", "conditionImmunities", "blindsight", "darkvisionBonus", "weapons", "armor", "movement", "speedBonus", "unarmoredAc", "unarmedStrike"];
+  const supported = ["languages", "allSaves", "saves", "checkBonus", "conditionImmunities", "blindsight", "darkvisionBonus", "weapons", "armor", "movement", "speedBonus", "unarmoredAc", "unarmedStrike"];
   if (feature.grants && Object.keys(feature.grants).some(key => !supported.includes(key))) errors.push(`${where}：能力的 grants 目前只支援 ${supported.join("、")}（其他項目寫在選項）`);
 }
 
@@ -883,9 +883,14 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
       if (feature.select) {
         claim(persistedIds, feature.select.id, where, "下拉選單 ID");
         const values = feature.select.choices.map(choice => choice.value);
-        if (feature.select.castManifestation && (values.length > 30 || !feature.select.id.startsWith(classDef.id + "-select-")
+        const fallbackSave = feature.select.fallbackSave;
+        if (fallbackSave && (!feature.grants?.saves?.includes(fallbackSave) || values.some(value =>
+          !["str", "dex", "con", "int", "wis", "cha"].includes(value) || feature.grants.saves.includes(value)))) {
+          errors.push(where + "：替代豁免須對應固定豁免熟練，且只能選擇不同的豁免");
+        }
+        if ((feature.select.castManifestation || feature.select.rollTable) && (values.length > 30 || !feature.select.id.startsWith(classDef.id + "-select-")
           || feature.select.id.length > 120 || values.some(value => value.length > 200))) {
-          errors.push(where + "：施法顯現限 30 項，ID 須用職業-select-前綴且不超過 120 字，選項值不超過 200 字");
+          errors.push(where + "：擲表限 30 項，ID 須用職業-select-前綴且不超過 120 字，選項值不超過 200 字");
         }
         if (new Set(values).size !== values.length) errors.push(`${where}：下拉選單 ${feature.select.id} 的選項值重複`);
         if (/^#/m.test(feature.select.text || "")) errors.push(`${where}：下拉選擇卡片的文字不可使用「#### 」小節`);
