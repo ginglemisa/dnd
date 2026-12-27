@@ -875,7 +875,7 @@
   // 標記一個目標，之後每次攻擊命中就追加傷害的專注法術。transfer 是目標倒下後改標記另一個生物的方式。
   const TARGET_MARKS = Object.freeze({
     "hunters-mark": Object.freeze({ classId: "ranger", condition: "命中標記目標", transfer: "轉移印記", usedNote: "\n命中視窗勾過就不用再按。",
-      transferText: range => `原目標的 HP 降至 0 後，可改標記 ${range}內你看得見的另一個生物。保留剩餘的專注時間，不再消耗免費次數或法術位。` }),
+      transferText: range => `原目標 HP 降到 0 後，可改標記 ${range.replace("呎", " 呎")}內你看得見的另一個生物。專注時間接著算，不花免費次數或法術位。` }),
     hex: Object.freeze({ classId: "warlock", condition: "命中詛咒目標", transfer: "轉移詛咒", usedNote: "攻擊結算已追加時，請勿重複擲骰。",
       transferText: () => "原目標的 HP 降至 0 後，可在之後的回合詛咒另一個生物。保留剩餘的專注時間，不再消耗法術位。" })
   });

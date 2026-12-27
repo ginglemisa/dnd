@@ -645,11 +645,11 @@ async function verifyCoverage(page) {
     }
     // 總覽一句話提醒與按鈕讀同一段落：只在總覽移除 data-overview-hide，清單併為一行。
     const roving = ActionPanel.getClassOverviewDescription("ranger", "ranger-roving");
-    check(!/\n|^- /u.test(roving) &&roving.includes("攀爬速度與游泳速度") && roving.includes("速度增加 10 呎")
+    check(!/\n|^- /u.test(roving) && roving.includes("攀爬和游泳跟走路一樣快") && roving.includes("速度增加 10 呎")
       && !roving.includes("新的移動方式") && classOption("movement", "越野").description.includes("新的移動方式"), "Roving overview is one line without the button lead-in");
     const escape = ActionPanel.getClassOverviewDescription("ranger", "ranger-escape-the-horde");
     const multiattack = ActionPanel.getClassOverviewDescription("ranger", "ranger-multiattack-defense");
-    check(escape.startsWith("以你為目標") && multiattack.startsWith("一個生物的攻擊檢定命中你時") && !multiattack.includes("衝出重圍"), "Defensive Tactics overview shows one choice without its name");
+    check(escape.startsWith("別人對你藉機攻擊時") && multiattack.startsWith("有生物打中你後") && !multiattack.includes("衝出重圍"), "Defensive Tactics overview shows one choice without its name");
     setClass("fighter", 3);
     for (const panel of ["overview", "skills", "weapons", "spells"]) {
       check(TabletopMode.getClassHintEntries(panel).some(entry => entry.label === "戰術思維") === (panel === "skills"), "Tactical Mind only appears with checks");
@@ -2899,7 +2899,7 @@ async function verifyRangerActions(browser, url) {
     await tag.waitFor();
     const overview = page.locator("#tabletop-state-overview");
     assert.match(await overview.locator(`[data-tabletop-state="${veil}"]`).innerText(), /下個回合結束/u);
-    assert.match(await overview.locator(`[data-tabletop-state="${defense}"]`).innerText(), /同類型[\s\S]*這個回合結束時[\s\S]*火焰：傷害減半/u);
+    assert.match(await overview.locator(`[data-tabletop-state="${defense}"]`).innerText(), /同類型[\s\S]*目前行動的生物回合結束時[\s\S]*火焰：傷害減半/u);
     assert.match(await page.locator("#tabletop-initiative").innerText(), /優勢/);
     assert.deepEqual(await page.evaluate(() => [TabletopMode.getConcentrationSpellId(), TabletopMode.collectState().activeConditions,
       TabletopMode.getLifeStatus().currentHp]), ["hunters-mark", [], 24], "兩能力均不打斷印記、不覆寫手動隱形，1 點傷害減半後不扣 HP");

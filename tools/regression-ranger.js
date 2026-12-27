@@ -88,8 +88,8 @@ async function verifySuperiorPrey({ setup, dice, attack, box, button, text, hist
   await box(/獵人印記/u).check();
   await box(/卓越狩獵目標.*1d10 力場/u).check();
   await box(/斬殺者/u).check();
-  assert.equal(await box(/重擊/u).isChecked(), true);
-  assert.match(await text(), /看得見.*30 呎內[\s\S]*這項傷害不加倍/u);
+  assert.equal(await box(/^重擊/u).isChecked(), true);
+  assert.match(await text(), /30 呎內、看得見[\s\S]*重擊時這項不加倍[\s\S]*斬殺者：傷害 \+2d8/u);
   assert.equal(await fits(), true);
   await box(/獵人印記/u).uncheck();
   await box(/獵人印記/u).check();
@@ -129,7 +129,7 @@ async function verifySuperiorPrey({ setup, dice, attack, box, button, text, hist
   assert.deepEqual(await history(1), ["2d8"]);
   await closeDiceRoller(page);
   await attack();
-  assert.match(await box(/斬殺者/u).locator("xpath=..").innerText(), /上一擊用過/u, "手動用過也提醒");
+  assert.match(await box(/斬殺者：傷害 \+1d8/u).locator("xpath=..").innerText(), /上一擊用過/u, "手動用過也提醒");
   await button("未命中").click();
 }
 
@@ -140,7 +140,7 @@ async function verifyHordeBreaker({ page, panel, setup, dice, attack, box, butto
   await attack();
   await button("擲 2 顆取高").click();
   assert.equal(await box(/獵人印記/u).isChecked(), true);
-  assert.match(await text(), /破陣者：接著再打 1 次[\s\S]*打中或沒打中都能用[\s\S]*5 呎內/u);
+  assert.match(await text(), /破陣者：接著再打 1 次[\s\S]*沒打中也能用[\s\S]*5 呎內、打得到/u);
   assert.equal(await fits(), true);
   await box(/破陣者/u).check();
   await button("命中").click();
@@ -148,7 +148,7 @@ async function verifyHordeBreaker({ page, panel, setup, dice, attack, box, butto
   assert.equal(await ammo(), 3, "看完第一擊的結果才開始第二擊");
   await button("完成").click();
   await button("命中").waitFor();
-  assert.match(await text(), /^破陣者・長弓\s/u);
+  assert.match(await text(), /^破陣者・長弓（另一個生物）\s/u);
   assert.deepEqual([await box(/破陣者/u).count(), await box(/獵人印記/u).count()], [0, 0], "換了對象，不能再接，也不是標記目標");
   assert.equal(await ammo(), 2);
   await button("命中").click();
@@ -162,7 +162,7 @@ async function verifyHordeBreaker({ page, panel, setup, dice, attack, box, butto
   await button("未命中").click();
   // 第一擊沒打標記目標，第二擊仍可能是，所以照常問精準追獵。
   await button("擲 1 顆").click();
-  assert.match(await text(), /^破陣者・長弓\s/u, "沒打中也能接第二擊");
+  assert.match(await text(), /^破陣者・長弓（另一個生物）\s/u, "沒打中也能接第二擊");
   assert.equal(await box(/獵人印記/u).count(), 1);
   assert.equal(await ammo(), 0);
   await button("未命中").click();
@@ -171,9 +171,10 @@ async function verifyHordeBreaker({ page, panel, setup, dice, attack, box, butto
   await setup(5, armed("輕弩", "弩矢", 1), { marked: false });
   await attack();
   await box(/破陣者/u).waitFor();
-  assert.match(await text(), /輕弩要裝填，每個動作只能射 1 次。有能力忽略裝填才勾/u);
+  assert.match(await text(), /輕弩要裝填，這個動作不能再射。能忽略裝填才勾/u);
   await box(/破陣者/u).check();
   await button("結束，不擲傷害").click();
+  await toast(/破陣者還沒打，可從「狩獵目標」卡使用/u);
   await button("完成").click();
   assert.equal(await dialogs(), 0, "結束這次結算就不接第二擊");
   await setup(5, armed("輕弩", "弩矢", 1), { marked: false });
@@ -182,7 +183,13 @@ async function verifyHordeBreaker({ page, panel, setup, dice, attack, box, butto
   await button("未命中").click();
   await toast(/需要弩矢 1 枚/u);
   assert.equal(await dialogs(), 0);
-  // 反應、徒手與獸形的攻擊都不適用。
+  // 近戰與投擲共用一顆按鈕時，網站不知道是不是丟出去的。
+  await setup(5, { mainHand: "手斧" }, { marked: false });
+  await attack();
+  await box(/破陣者/u).waitFor();
+  assert.match(await text(), /如果是丟出去的，能馬上拿回來才勾/u);
+  await button("未命中").click();
+  // 反應與徒手的攻擊都不適用。
   await setup(5, {}, { marked: false });
   await (await card("reaction", "opportunity-attack")).getByRole("button", { name: /攻擊結算/u }).click();
   await button("擲 1 顆").click();
@@ -201,7 +208,7 @@ async function verifyHordeBreaker({ page, panel, setup, dice, attack, box, butto
   assert.equal(await button("用主手短劍攻擊").count(), 1);
   await button("用副手手斧攻擊").click();
   await button("命中").waitFor();
-  assert.match(await text(), /^破陣者・手斧\s/u);
+  assert.match(await text(), /^破陣者・手斧（另一個生物）\s/u);
   await button("未命中").click();
   await page.evaluate(() => TabletopMode.applyState({ ...TabletopMode.collectState(), activeConditions: ["stunned"] }));
   assert.equal(await horde.getByRole("button", { name: "破陣者，再攻擊 1 次" }).isDisabled(), true);
@@ -213,7 +220,7 @@ async function verifyHordeBreaker({ page, panel, setup, dice, attack, box, butto
   await box(/破陣者/u).check();
   await button("未命中").click();
   await dialog.getByRole("spinbutton").waitFor();
-  assert.match(await text(), /^破陣者・短劍\s/u);
+  assert.match(await text(), /^破陣者・短劍（另一個生物）\s/u);
   await button("取消").click();
   assert.equal(await dialogs(), 0);
   // 真擊術也是用武器攻擊，第二擊改回一般攻擊。
@@ -227,7 +234,7 @@ async function verifyHordeBreaker({ page, panel, setup, dice, attack, box, butto
   await button("命中").click();
   await button("完成").click();
   await button("命中").waitFor();
-  assert.match(await text(), /^破陣者・短劍\s[\s\S]*\+ 7 = /u);
+  assert.match(await text(), /^破陣者・短劍（另一個生物）\s[\s\S]*\+ 7 = /u);
   await button("未命中").click();
 }
 
@@ -248,12 +255,12 @@ async function verifySuperiorDefense({ page, setup, card, panel, button, dialog,
   await dialog.getByLabel("減半前的傷害").fill("9");
   assert.equal(await button("計算傷害").isDisabled(), true, "沒選類型不能繼續");
   await fill("poison", 17);
-  assert.match(await text(), /已經有毒素抗性/u);
+  assert.match(await text(), /已經有毒素抗性，再用也不會更少/u);
   await fill("fire", 17);
   assert.doesNotMatch(await text(), /已經有/u);
   assert.equal(await fits(), true);
   await button("計算傷害").click();
-  assert.match(await text(), /17 點火焰傷害減半為 8 點[\s\S]*還有別種傷害/u);
+  assert.match(await text(), /17 點火焰傷害減半為 8 點[\s\S]*還有別種傷害，就加進上面的數字/u);
   await button("取消").click();
   assert.deepEqual(await defense(), [40, false, undefined], "取消不留下抗性");
   await use.click();
@@ -268,7 +275,7 @@ async function verifySuperiorDefense({ page, setup, card, panel, button, dialog,
   assert.match(reminders, /抗性：[^\n]*火焰/u);
   assert.equal(reminders.split("卓越狩獵防禦・火焰").length, 2, "只列在狀態卡，能力提醒不重複");
   assert.equal(await page.evaluate(() => TabletopMode.getConcentrationSpellId()), "hunters-mark", "頑強追獵不因受傷中斷");
-  await overview.getByRole("button", { name: "再受同類型傷害" }).click();
+  await overview.getByRole("button", { name: "結算火焰傷害" }).click();
   assert.match(await text(), /不用再花反應/u);
   await dialog.getByRole("spinbutton").fill("9");
   await button("計算傷害").click();
@@ -281,12 +288,13 @@ async function verifySuperiorDefense({ page, setup, card, panel, button, dialog,
   assert.deepEqual(await defense(), [29, true, "fire"]);
   await page.evaluate(id => TabletopMode.applyState({ activeStates: [{ id }] }), DEFENSE);
   const old = await card("reaction", DEFENSE_CARD);
-  assert.match(await old.innerText(), /同類型傷害減半，不用再花反應/u);
+  assert.match(await old.innerText(), /再受到同類型傷害時按，不用再花反應[\s\S]*結算同類型傷害/u);
   await old.getByRole("button", { name: "結束卓越狩獵防禦" }).click();
   assert.deepEqual((await defense()).slice(1), [false, undefined]);
   // 從反應頁使用後復原，傷害與抗性一起退回。
   await setup(15);
   const reaction = await card("reaction", DEFENSE_CARD);
+  assert.match(await reaction.innerText(), /先別扣 HP，這裡會一起扣/u);
   await reaction.getByRole("button", { name: /結算減半/u }).click();
   await fill("cold", 20);
   await button("計算傷害").click();
@@ -311,13 +319,13 @@ async function verifyMarkCard({ page, setup, card, button, text, toast, panel, d
   const concentration = () => page.evaluate(() => TabletopMode.getConcentrationSpellId());
   await setup(5, {}, { marked: false });
   const mark = await card("bonus", MARK_CARD);
-  assert.match(await mark.innerText(), /1d6 力場[\s\S]*免費次數剩 3／3 次/u);
+  assert.match(await mark.innerText(), /1d6 力場[\s\S]*免費次數剩 3／3/u);
   await mark.getByRole("button", { name: "施放獵人印記" }).click();
   await button("施法").click();
   await mark.getByRole("button", { name: "轉移印記" }).waitFor();
   assert.equal(await concentration(), "hunters-mark");
   await mark.getByRole("button", { name: "轉移印記" }).click();
-  assert.match(await text(), /HP 降至 0[\s\S]*不再消耗/u);
+  assert.match(await text(), /HP 降到 0[\s\S]*90 呎內[\s\S]*不花免費次數或法術位/u);
   await button("使用附贈動作").click();
   await toast(/已轉移獵人印記/u);
   await mark.getByRole("button", { name: "重新施放" }).click();
@@ -332,18 +340,20 @@ async function verifyMarkCard({ page, setup, card, button, text, toast, panel, d
   for (const [level, shown] of [[12, true], [13, false]]) {
     await setup(level);
     await panel("overview");
+    // 專注卡在下一個畫面才重畫，等到這個等級該有的內容再比對。
+    await focus.getByText(shown ? "擲體質豁免" : /頑強追獵/u).waitFor();
     assert.equal(await focus.getByRole("button", { name: /體質豁免/u }).count(), shown ? 1 : 0);
-    assert.equal(/頑強追獵：受傷不用擲專注豁免/u.test(await focus.innerText()), !shown);
+    assert.equal(/頑強追獵：受傷不會中斷這項專注/u.test(await focus.innerText()), !shown);
   }
   await page.evaluate(() => TabletopMode.setConcentrationSpellId("bless"));
-  assert.equal(await focus.getByRole("button", { name: /體質豁免/u }).count(), 1, "其他法術照常擲豁免");
+  await focus.getByRole("button", { name: /祝福術專注體質豁免/u }).waitFor();
 }
 
 async function verifyReminders({ setup, card, button, text }) {
   await setup(17);
   const opportunity = await card("reaction", "opportunity-attack");
   await opportunity.getByRole("button", { name: /攻擊結算/u }).click();
-  assert.match(await text(), /精準追獵：打獵人印記標記的目標有優勢/u);
+  assert.match(await text(), /精準追獵：攻擊有獵人印記的目標時有優勢/u);
   await button("取消").click();
   await setup(16);
   await (await card("reaction", "opportunity-attack")).getByRole("button", { name: /攻擊結算/u }).click();

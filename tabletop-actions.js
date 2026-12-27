@@ -634,7 +634,7 @@
       ...(!fields && details?.strengthOrDexterity && { strengthOrDexterity: true }),
       ...(usedWeapon && globalScope.isMonkWeapon?.(usedWeapon) && { monkWeapon: true }),
       ...(usedWeapon && weaponHasProperty(usedWeapon, "裝填") && { loading: true }),
-      ...(usedWeapon && attackMode === "ranged" && weaponHasProperty(usedWeapon, "投擲") && { thrown: true }),
+      ...(usedWeapon && weaponHasProperty(usedWeapon, "投擲") && { [attackMode === "ranged" ? "thrown" : "throwable"]: true }),
       ...(onHit.length && { onHit }),
       ...(!fields && details?.sacredWeapon && { sacredWeapon: details.sacredWeapon }),
       ...(details?.unarmedEffects && { unarmedEffects: details.unarmedEffects, freeStrike,

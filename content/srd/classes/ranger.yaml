@@ -184,7 +184,7 @@ features:
     actions:
       - mode: movement
         key: dynamic-movement-ranger-bulhou
-    summary: 獲得攀爬速度與游泳速度，數值等於你的速度，攀爬和游泳不用多花移動力。**未穿重甲**時，你的速度增加 10 呎。
+    summary: 攀爬和游泳跟走路一樣快，不用多花移動力。**未穿重甲**時，速度增加 10 呎。
     text: |
       你獲得新的移動方式，並提升步行速度。
 

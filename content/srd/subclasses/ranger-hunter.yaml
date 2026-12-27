@@ -56,13 +56,13 @@ features:
       - id: ranger-defensive-tactics-escape-the-horde
         name: 衝出重圍
         hint: {panels: [overview], group: defense}
-        summary: 以你為目標的藉機攻擊有劣勢。有人這樣打你時，提醒 DM。
+        summary: 別人對你藉機攻擊時有劣勢，記得提醒 DM。
         text: |
           以你為目標的[[藉機攻擊]]具有**劣勢**。
       - id: ranger-defensive-tactics-multiattack-defense
         name: 多重防禦
         hint: {panels: [overview], group: defense}
-        summary: 一個生物的攻擊檢定命中你時，提醒 DM：它這個回合再攻擊你都有劣勢。
+        summary: 有生物打中你後，它這個回合再攻擊你都有劣勢，記得提醒 DM。
         text: |
           一個生物的攻擊檢定命中你時，該生物本回合內對你發動的後續攻擊檢定都具有**劣勢**。
   - id: ranger-superior-hunters-prey
@@ -84,8 +84,8 @@ features:
       endsOn: [shortRest]
       duration: 持續到當前回合結束
       summary: |-
-        這個回合再受到同類型傷害，按「再受同類型傷害」，不用再花反應。
-        這個回合結束時，請結束這個效果。
+        這個回合再受到同類型傷害，按下面的按鈕，不用再花反應。
+        目前行動的生物回合結束時，請結束這個效果。
     stateChoice:
       state: ranger-superior-hunters-defense
       tabletopOnly: true

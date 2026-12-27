@@ -586,7 +586,7 @@ async function verifyHuntersMarkResolution(page) {
   const upcast = [{ 5: 1 }, free, "hunters-mark", 5];
   assert.deepEqual(await resources(), upcast);
   await button("轉移印記").click();
-  assert.match(await page.getByRole("alertdialog").innerText(), /HP 降至 0.*90\s*呎內.*看得見.*保留剩餘/u);
+  assert.match(await page.getByRole("alertdialog").innerText(), /HP 降到 0.*90 呎內.*看得見.*專注時間接著算/u);
   await button("使用附贈動作").click();
   assert.deepEqual(await resources(), upcast, "轉移保留環階與專注，不重施");
   await page.setViewportSize({ width: 320, height: 760 });
@@ -609,7 +609,7 @@ async function verifyHuntersMarkResolution(page) {
   await button("擲 2 顆取高").click();
   const marked = dialog.getByRole("checkbox", { name: /獵人印記/u });
   const slayer = dialog.getByRole("checkbox", { name: /斬殺者/u });
-  const critical = dialog.getByRole("checkbox", { name: /重擊/u });
+  const critical = dialog.getByRole("checkbox", { name: /^重擊/u });
   assert.equal(await marked.isChecked(), true, "精準追獵預選標記目標");
   assert.equal(await slayer.isChecked(), false, "不預設對手已受傷");
   const [advantage] = await roll();
@@ -786,7 +786,7 @@ async function verifyRelentlessHunterDamage(page) {
   assert.doesNotMatch(await damage(22), /豁免/u);
   assert.deepEqual(await status(), [18, 0, "hunters-mark"]);
   assert.equal(await concentration.getByRole("button", { name: "擲獵人印記專注體質豁免" }).count(), 0, "受傷不會中斷時，專注卡改成說明。其他原因的豁免從技能頁擲");
-  assert.match(await concentration.innerText(), /頑強追獵：受傷不用擲專注豁免，失能才會中斷/u);
+  assert.match(await concentration.innerText(), /頑強追獵：受傷不會中斷這項專注/u);
   await prepare(13, "hunters-mark", true);
   assert.doesNotMatch(await damage(5), /豁免/u);
   assert.deepEqual(await status(), [40, 2, "hunters-mark"]);

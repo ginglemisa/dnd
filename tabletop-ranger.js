@@ -58,7 +58,7 @@
         const sync = () => {
           element.hidden = !parent.checked;
           if (element.hidden) card.input.checked = false;
-          card.note.textContent = joinLines("每回合 1 次。選你看得見、離標記目標 30 呎內的生物。", critical.checked && "這項傷害不加倍。", getUsedNote(name));
+          card.note.textContent = joinLines("每回合 1 次。選標記目標 30 呎內、看得見的生物。", critical.checked && "重擊時這項不加倍。", getUsedNote(name));
         };
         parent.addEventListener("change", sync);
         critical.addEventListener("change", sync);
@@ -75,7 +75,7 @@
   function getHordeBreaker(attack, { ability = "current" } = {}) {
     const option = getChosenPrey();
     if (option?.id !== HORDE || !attack) return null;
-    const { hand, label, mode: attackMode, loading, thrown } = attack;
+    const { hand, label, mode: attackMode, loading, thrown, throwable } = attack;
     const sameActor = mode().captureCombatCheck();
     const isCurrent = () => sameActor() && getChosenPrey()?.id === HORDE;
     return {
@@ -84,12 +84,13 @@
         const element = document.createElement("div");
         element.className = "tabletop-attack-benefit";
         const card = resolution().createChoiceCard(`${option.name}：接著再打 1 次`, joinLines(
-          "自己的回合 1 次，打中或沒打中都能用。選原目標 5 呎內、這回合還沒打過的生物。",
-          loading && `${label}要裝填，每個動作只能射 1 次。有能力忽略裝填才勾。`,
-          thrown && "武器已經丟出去，能馬上拿回來才勾。", getUsedNote(option.name)));
+          "你的回合限 1 次，沒打中也能用。", "選原目標 5 呎內、打得到、這回合還沒打過的生物。",
+          loading && `${label}要裝填，這個動作不能再射。能忽略裝填才勾。`,
+          thrown ? "武器已經丟出去，能馬上拿回來才勾。" : throwable && "如果是丟出去的，能馬上拿回來才勾。", getUsedNote(option.name)));
         element.append(card.label);
         return { element, readRows: () => [], startsNext: () => card.input.checked };
       },
+      onSkip: () => globalScope.AppDialog.notify(`${option.name}還沒打，可從「${getFeature(PREY).name}」卡使用。`),
       // marked：剛才打的是標記目標，這一擊換了對象，不再列獵人印記與精準追獵。
       start: ({ marked, trigger }) => isCurrent() && attackAgain({ hand, mode: attackMode, ability }, { marked, trigger })
     };
@@ -101,7 +102,7 @@
     const attack = globalScope.TabletopActions.getResolutionAttack({ kind: "weapon", hand, mode: attackMode, ability });
     if (!attack) return warn("這把武器目前無法攻擊，請確認裝備。");
     return resolution().run(globalScope.TabletopActions.createAttackSteps(attack, check), {
-      title: `${getChosenPrey().name}・${attack.label}`, trigger, key: HORDE, hideAttackMode: attack.modes.length > 1, chained: { marked }
+      title: `${getChosenPrey().name}・${attack.label}（另一個生物）`, trigger, key: HORDE, hideAttackMode: attack.modes.length > 1, chained: { marked }
     });
   }
 
@@ -113,7 +114,7 @@
     if (!choices.length) return;
     const picked = await globalScope.AppDialog.showContent({
       title: name, trigger, cancelLabel: "取消", dismissOnBackdrop: false,
-      message: joinLines("自己的回合 1 次。用剛才那把武器，攻擊原目標 5 呎內、這回合還沒打過的生物。", USED_ON_HIT, getUsedNote(name)),
+      message: joinLines("你的回合限 1 次。用剛才那把武器，攻擊原目標 5 呎內、打得到、這回合還沒打過的生物。", USED_ON_HIT, getUsedNote(name)),
       actions: choices.map((choice, index) => ({ value: String(index), label: `用${choice.name}攻擊`, intent: choices.length === 1 ? "primary" : undefined }))
     });
     if (!picked) return;
@@ -156,7 +157,7 @@
     const armed = getWeaponChoices().length > 0;
     return {
       primary: { label: "再攻擊 1 次", ariaLabel: `${option.name}，再攻擊 1 次`, disabled: incapacitated || !armed, run: requestHorde },
-      status: incapacitated ? "失能時無法使用動作" : armed ? [TICK_FIRST, "自己的回合 1 次"] : "目前沒有可用的武器"
+      status: incapacitated ? "失能時無法使用動作" : armed ? [TICK_FIRST, "你的回合限 1 次"] : "目前沒有可用的武器"
     };
   }
 
@@ -170,12 +171,12 @@
     const left = free.filter(({ canonical }) => canonical && !canonical.checked).length;
     const cast = label => ({ label, disabled: incapacitated || !methods.length, run: trigger => spells().castPreparedSpell(MARK, trigger) });
     const status = incapacitated ? "失能時無法使用動作" : !entry ? "已選法術裡沒有獵人印記" : blocker.blocked ? blocker.reason
-      : !methods.length ? spells().NO_CAST_METHOD : left ? `免費次數剩 ${left}／${free.length} 次` : "免費次數用完了，改用法術位";
+      : !methods.length ? spells().NO_CAST_METHOD : left ? `免費次數剩 ${left}／${free.length}` : "免費次數用完了，改用法術位";
     if (mode().getConcentrationSpellId() !== MARK) return { primary: cast("施放獵人印記"), status };
     return {
       primary: { label: "轉移印記", disabled: incapacitated, run: trigger => spells().transferTargetMark(trigger) },
-      status: incapacitated ? status : "原目標 HP 降到 0 後，用附贈動作換目標，不花次數",
-      secondary: [{ button: cast("重新施放"), status: methods.length ? "會再花 1 次，時間重新計算" : status }]
+      status: incapacitated ? status : "原目標 HP 降到 0 後才能用，不花次數",
+      secondary: [{ button: cast("重新施放"), status: methods.length ? "再花 1 次免費次數或法術位，重新計時" : status }]
     };
   }
 
@@ -191,8 +192,8 @@
 
   const typeName = type => globalScope.getDamageTypeLabel(type);
   // 舊存檔啟動這個狀態時還沒有記類型。
-  const getDefenseType = () => mode().getActiveStateRecord(DEFENSE)?.choices?.[DEFENSE] || "";
-  const OTHER_DAMAGE = "同一擊還有別種傷害，請在這裡加上去。易傷等其他效果也在這裡調整。";
+  const getDefenseName = () => typeName(mode().getActiveStateRecord(DEFENSE)?.choices?.[DEFENSE]) || "同類型";
+  const OTHER_DAMAGE = "還有別種傷害，就加進上面的數字。有易傷等效果也在這裡改。";
 
   // 選類型與填傷害放在同一個視窗，兩項都填了才能繼續。
   function requestTypedDamage(title, trigger) {
@@ -222,11 +223,11 @@
     const complete = ({ type, amount }) => Boolean(type) && Number.isSafeInteger(amount) && amount >= 1 && amount <= 99999;
     return globalScope.AppDialog.showContent({
       title, trigger, cancelLabel: "取消", confirmLabel: "計算傷害", confirmDisabled: true, dismissOnBackdrop: false,
-      message: "受到傷害時，用反應讓這次傷害減半。這個回合再受到同類型的傷害，也會減半。\n有兩種以上的傷害時，選 1 種，只填這一種的點數。",
+      message: "用反應讓這次傷害減半，這個回合再受到同類型傷害也減半。\n傷害不只一種時，先選 1 種並填它的點數，其他的下一步再加。",
       renderContent(body, controls) {
         const update = () => {
           known.hidden = !select.value || !mode().hasResistance(select.value);
-          known.textContent = known.hidden ? "" : `你已經有${typeName(select.value)}抗性，傷害本來就減半，不會再少。`;
+          known.textContent = known.hidden ? "" : `你已經有${typeName(select.value)}抗性，再用也不會更少。請改選別種，或按「取消」。`;
           controls.setConfirmDisabled(!complete(read()));
         };
         select.addEventListener("change", update);
@@ -260,7 +261,7 @@
     const life = () => JSON.stringify(mode().getLifeStatus());
     const before = life();
     const valid = () => active() && life() === before;
-    const name = typeName(getDefenseType()) || "同類型";
+    const name = getDefenseName();
     const amount = await globalScope.AppDialog.requestNumber({
       title, trigger, inputLabel: `減半前的${name}傷害`, min: 1, max: 99999, cancelLabel: "取消", confirmLabel: "計算傷害",
       message: `這個回合再受到${name}傷害時使用，不用再花反應。`, hint: "減半後無條件捨去。"
@@ -274,12 +275,12 @@
   function getDefenseAction() {
     const incapacitated = mode().isCharacterIncapacitated();
     return mode().isStateActive(DEFENSE) ? {
-      primary: { label: "再受同類型傷害", run: requestRepeatedDamage },
-      status: `${typeName(getDefenseType()) || "同類型"}傷害減半，不用再花反應`,
-      secondary: [{ button: { label: "結束卓越狩獵防禦", run: trigger => globalScope.TabletopStates.requestEnd(DEFENSE, trigger) }, status: "只持續到這個回合結束" }]
+      primary: getStateAction(DEFENSE),
+      status: `這回合再受到${getDefenseName()}傷害時按，不用再花反應`,
+      secondary: [{ button: { label: "結束卓越狩獵防禦", run: trigger => globalScope.TabletopStates.requestEnd(DEFENSE, trigger) }, status: "目前行動的生物回合結束時按" }]
     } : {
       primary: { label: "結算減半", ariaLabel: "使用卓越狩獵防禦，結算減半", disabled: incapacitated, run: requestDefense },
-      status: incapacitated ? "失能時無法使用反應" : "受到傷害時，使用反應"
+      status: incapacitated ? "失能時無法使用反應" : "受傷時用反應。先別扣 HP，這裡會一起扣"
     };
   }
 
@@ -294,19 +295,19 @@
   const getHintAction = featureId => featureId === DEFENSE ? getDefenseAction() : null;
 
   function getStateAction(id) {
-    return id === DEFENSE && mode().isStateActive(DEFENSE) ? { label: "再受同類型傷害", run: requestRepeatedDamage } : null;
+    return id === DEFENSE && mode().isStateActive(DEFENSE) ? { label: `結算${getDefenseName()}傷害`, run: requestRepeatedDamage } : null;
   }
 
   // 藉機攻擊與報復自己問擲幾顆，這裡只提醒優勢從哪裡來。
   function getAdvantageNote() {
     const name = getLevel() && mode().getConcentrationSpellId() === MARK && getFeature("ranger-precise-hunter")?.name;
-    return name ? `${name}：打獵人印記標記的目標有優勢。` : "";
+    return name ? `${name}：攻擊有獵人印記的目標時有優勢。` : "";
   }
 
   // 受傷不會中斷專注時，專注卡不必再放豁免按鈕。
   function getFocusNote() {
     const name = mode().ignoresConcentrationDamage() && getFeature("ranger-relentless-hunter")?.name;
-    return name ? `${name}：受傷不用擲專注豁免，失能才會中斷。` : "";
+    return name ? `${name}：受傷不會中斷這項專注。` : "";
   }
 
   globalScope.TabletopRanger = Object.freeze({ recordStrike, getUsedNote, getSuperiorPrey, getHordeBreaker, getTempHpText,

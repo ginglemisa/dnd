@@ -984,8 +984,17 @@
     if (!formula) return null;
     const sameActor = globalScope.TabletopMode.captureCombatCheck();
     return {
-      name: option.name, condition: "命中生命值未滿的生物，每回合 1 次", rule: { sameType: true, formula },
-      oncePerTurn: true, note: globalScope.TabletopRanger?.getUsedNote(option.name),
+      name: option.name, rule: { sameType: true, formula }, oncePerTurn: true,
+      createControl({ critical, expression }) {
+        const element = document.createElement("div");
+        element.className = "tabletop-attack-benefit";
+        const card = createChoiceCard("", ["命中 HP 未滿的生物時，每回合 1 次。", globalScope.TabletopRanger?.getUsedNote(option.name)].filter(Boolean).join("\n"));
+        const update = () => { card.title.textContent = `${option.name}：傷害 +${expression()}`; };
+        critical.addEventListener("change", update);
+        update();
+        element.append(card.label);
+        return { element, get checked() { return card.input.checked; } };
+      },
       isCurrent: () => sameActor() && getColossusSlayer()?.rule.formula === formula
     };
   }
@@ -1181,7 +1190,7 @@
         const extra = document.createElement("label");
         const text = document.createElement("span");
         const update = () => {
-          text.textContent = " " + entry.name + "（" + entry.condition + "）＋" + expression(entry) + (entry.damageTypeLabel || "") + (entry.note ? "。" + entry.note : "");
+          text.textContent = " " + entry.name + "（" + entry.condition + "）＋" + expression(entry) + (entry.damageTypeLabel || "");
         };
         update();
         critical.addEventListener("change", update);
@@ -1265,6 +1274,8 @@
       actions: [...actions,
         ...types.map(item => ({ ...item, label: check ? "命中＋" + item.label : item.label, intent: hitIntent }))]
     });
+    // 沒看完命中結果就結束，勾好的下一擊不會開始，提醒玩家還沒用掉。
+    if (!type) benefits.find(entry => additional.get(entry)?.startsNext?.())?.onSkip();
     if (!type || !damageIsCurrent(pending) || (control && !strike.types.includes(control.select.value))) return null;
     let replacement;
     if (type === "luck" && offerLuck) {
@@ -1696,7 +1707,7 @@
     note.textContent = detail;
     copy.append(title, note);
     label.append(input, copy);
-    return { label, input, note };
+    return { label, input, title, note };
   }
 
   // 命中視窗選了接著再攻擊一次的能力時，等玩家看完這一擊的結果才開始。
