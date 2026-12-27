@@ -317,7 +317,7 @@
     });
   }
 
-  const USED_ON_HIT = "命中視窗勾過就不用再按。";
+  const USED_ON_HIT = "攻擊結算時勾過，就不用再按。";
 
   // 命中視窗可以直接勾選。手擲攻擊的玩家從動作頁使用。
   async function requestStun(trigger) {

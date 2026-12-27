@@ -10,8 +10,8 @@
   const SUPERIOR_PREY = "ranger-superior-hunters-prey";
   const TIRELESS = "ranger-tireless";
   const DEFENSE = "ranger-superior-hunters-defense";
-  const USED_ON_HIT = "命中視窗勾過就不用再按。";
-  const TICK_FIRST = "命中視窗直接勾選，沒勾到才按這裡";
+  const USED_ON_HIT = "攻擊結算時勾過，就不用再按。";
+  const TICK_FIRST = "攻擊結算時可直接勾，漏勾才按這裡";
 
   const mode = () => globalScope.TabletopMode;
   const spells = () => globalScope.TabletopSpells;

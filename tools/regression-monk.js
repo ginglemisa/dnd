@@ -454,7 +454,7 @@ async function verifyStunning({ page, dialog, button, setup, dice, spent, text, 
   const card = await action("action", "curated-stunning-strike");
   assert.match(await card.innerText(), /命中時直接勾選，沒勾到才按這裡 · 消耗 1 點 · 剩 5／5 點/u);
   await card.getByRole("button", { name: "使用震懾打擊" }).click();
-  assert.match(await text(), /命中視窗勾過就不用再按/u);
+  assert.match(await text(), /攻擊結算時勾過，就不用再按/u);
   await button("使用能力").click();
   assert.match(await text(), /體質豁免（DC 14）[\s\S]*專注點剩 4 點/u);
   await button("完成").click();

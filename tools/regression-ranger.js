@@ -121,9 +121,9 @@ async function verifySuperiorPrey({ setup, dice, attack, box, button, text, hist
   // 沒從命中視窗勾選時的手動入口。
   await setup(5, { "ranger-hunters-prey-colossus-slayer": true, "ranger-hunters-prey-horde-breaker": false });
   const slayer = await card("action", PREY_CARD);
-  assert.match(await slayer.innerText(), /命中視窗直接勾選，沒勾到才按這裡/u);
+  assert.match(await slayer.innerText(), /攻擊結算時可直接勾，漏勾才按這裡/u);
   await slayer.getByRole("button", { name: "斬殺者，擲額外傷害" }).click();
-  assert.match(await text(), /生命值未滿[\s\S]*勾過就不用再按/u);
+  assert.match(await text(), /生命值未滿[\s\S]*勾過，就不用再按/u);
   await button("重擊").click();
   await page.locator("#dice-roller-modal").waitFor();
   assert.deepEqual(await history(1), ["2d8"]);
@@ -204,7 +204,7 @@ async function verifyHordeBreaker({ page, panel, setup, dice, attack, box, butto
   await setup(5, { offHand: "手斧" }, { marked: false });
   const horde = await card("action", PREY_CARD);
   await horde.getByRole("button", { name: "破陣者，再攻擊 1 次" }).click();
-  assert.match(await text(), /剛才那把武器[\s\S]*勾過就不用再按/u);
+  assert.match(await text(), /剛才那把武器[\s\S]*勾過，就不用再按/u);
   assert.equal(await button("用主手短劍攻擊").count(), 1);
   await button("用副手手斧攻擊").click();
   await button("命中").waitFor();
@@ -329,7 +329,7 @@ async function verifyMarkCard({ page, setup, card, button, text, toast, panel, d
   await button("使用附贈動作").click();
   await toast(/已轉移獵人印記/u);
   await mark.getByRole("button", { name: "重新施放" }).click();
-  assert.match(await text(), /不用重新施放/u);
+  assert.match(await text(), /原目標倒下後，按「轉移印記」就能換目標，不用重新施放/u);
   await button("取消").click();
   assert.deepEqual(await page.evaluate(() => Object.values(collectStateObject().__spellManagement.freeUses)), [1], "轉移與取消都不扣次數");
   await page.evaluate(() => TabletopMode.applyState({ ...TabletopMode.collectState(), activeConditions: ["stunned"] }));

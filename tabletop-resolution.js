@@ -770,13 +770,16 @@
     const result = await readTotal(row, options);
     if (!result) return { ok: false, reason: "roll-failed", results: [] };
     const message = parts(options.summary, summarizeRow(row, result));
+    // 強調點數較高的一邊，一樣多時兩邊都不強調。選哪一份仍由玩家決定。
+    const emphasize = better => better ? "primary" : undefined;
     if (result.total <= 0) {
       void showSummary([resultLine(row, result), `保留原有的 ${current} 點臨時 HP。`], options);
     } else if (await globalScope.AppDialog.requestDecision({
       title: options.title, trigger: options.trigger, dismissOnBackdrop: false,
       message: message + "。臨時 HP 不相加，請選擇要保留的來源。",
-      cancelLabel: `保留原有 ${current} 點`, confirmLabel: `改用新得 ${result.total} 點`
-    })) {
+      actions: [{ value: "keep", label: `保留原有 ${current} 點`, intent: emphasize(current > result.total) },
+        { value: "use", label: `改用新得 ${result.total} 點`, intent: emphasize(result.total > current) }]
+    }) === "use") {
       if (actor !== globalScope.WorkspaceCharacters?.getActive?.()?.id || !sameForm() || mode.getLifeStatus().temporaryHp !== current
         || !mode.grantTemporaryHitPoints(result.total, { sourceLabel: options.sourceLabel, replace: true }).ok) {
         globalScope.AppDialog.notify(`角色狀態已變更，請手動確認這次獲得的 ${result.total} 點臨時 HP。`, { tone: "warning" });

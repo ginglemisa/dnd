@@ -874,7 +874,7 @@
 
   // 標記一個目標，之後每次攻擊命中就追加傷害的專注法術。transfer 是目標倒下後改標記另一個生物的方式。
   const TARGET_MARKS = Object.freeze({
-    "hunters-mark": Object.freeze({ classId: "ranger", condition: "命中標記目標", transfer: "轉移印記", usedNote: "\n命中視窗勾過就不用再按。",
+    "hunters-mark": Object.freeze({ classId: "ranger", condition: "命中標記目標", transfer: "轉移印記", usedNote: "\n攻擊結算時勾過，就不用再按。",
       transferText: range => `原目標 HP 降到 0 後，可改標記 ${range.replace("呎", " 呎")}內你看得見的另一個生物。專注時間接著算，不花免費次數或法術位。` }),
     hex: Object.freeze({ classId: "warlock", condition: "命中詛咒目標", transfer: "轉移詛咒", usedNote: "攻擊結算已追加時，請勿重複擲骰。",
       transferText: () => "原目標的 HP 降至 0 後，可在之後的回合詛咒另一個生物。保留剩餘的專注時間，不再消耗法術位。" })
@@ -1236,7 +1236,7 @@
 
   // 沒有換掉其他專注時的說明。
   const concentrationText = (spellId, currentId) => currentId !== spellId ? "施放後開始專注"
-    : hasTargetMark(spellId) ? `已在專注這個法術。原目標倒下後，按專注卡的「${TARGET_MARKS[spellId].transfer}」就能換目標，不用重新施放。`
+    : hasTargetMark(spellId) ? `已在專注這個法術。原目標倒下後，按「${TARGET_MARKS[spellId].transfer}」就能換目標，不用重新施放。`
       : "重新施放，時間重新計算";
 
   // 施法前正在專注的法術。名稱先記下，換掉後狀態紀錄可能已經移除。

@@ -2849,13 +2849,20 @@ async function verifyRangerActions(browser, url) {
     await input.waitFor();
     await decide("取消");
     assert.deepEqual(await hp(), [0, 8], "取消手擲不扣次數");
+    const emphasized = async () => {
+      await dialog.getByRole("button", { name: /^改用新得/u }).waitFor();
+      return dialog.locator(".app-dialog__button--primary").allInnerTexts();
+    };
     await manual(12);
+    assert.deepEqual(await emphasized(), ["改用新得 12 點"]);
     await decide("保留原有 8 點");
     assert.deepEqual(await hp(), [1, 8], "可保留較少的原有臨時 HP");
     await manual(5);
+    assert.deepEqual(await emphasized(), ["保留原有 8 點"], "強調點數較高的一邊");
     await decide("改用新得 5 點");
     assert.deepEqual(await hp(), [2, 5], "可改用較少的新臨時 HP");
     await manual(5);
+    assert.deepEqual(await emphasized(), [], "一樣多時兩邊都不強調");
     await decide("改用新得 5 點");
     assert.deepEqual(await hp(), [3, 5], "等值也能選擇來源，點數不疊加");
     await begin();
