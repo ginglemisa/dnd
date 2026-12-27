@@ -701,7 +701,7 @@ const createTabletopDisplay = (globalScope, session, {
           "",
           `${label}豁免`,
           ability === "con" ? "concentration" : `save:${ability}`,
-          chooseRollCount(`${label}豁免`, saveModes[`save:${ability}`])
+          globalScope.TabletopPaladin?.getSaveChoice(`${label}豁免`, saveModes[`save:${ability}`]) || chooseRollCount(`${label}豁免`, saveModes[`save:${ability}`])
         );
         // 重擲預選剛擲過的豁免，保留改選與手擲的入口。
         item.querySelector(".tabletop-inline-roll").addEventListener("click", () => {

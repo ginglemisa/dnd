@@ -344,6 +344,7 @@
           "properties": {
             "state": { "$ref": "#/definitions/stateId" },
             "label": { "type": "string", "pattern": "\\S" },
+            "tabletopOnly": { "const": true, "description": "選項只在跑團結算時使用。職業頁由正文說明，總覽只列在狀態卡與抗性。" },
             "changeOn": { "const": "turnStart", "description": "自己的回合開始時可改選，選項在跑團狀態卡顯示，職業頁由正文說明。" },
             "changeFromLevel": { "$ref": "#/definitions/level", "description": "達到此職業等級後才能在狀態中改選。更低等級仍可在啟動時選擇。" },
             "choices": {
@@ -905,6 +906,7 @@
           "type": "object", "additionalProperties": false, "required": ["duration", "endsOn", "summary"],
           "properties": {
             "startHint": { "type": "string", "minLength": 1 },
+            "endConfirm": { "$ref": "#/definitions/toggleState/properties/endConfirm" },
             "duration": { "type": "string", "minLength": 1 },
             "endsOn": { "$ref": "#/definitions/stateEndTriggers" },
             "summary": { "type": "string", "minLength": 1 }

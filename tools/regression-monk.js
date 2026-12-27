@@ -424,7 +424,7 @@ async function verifyStunning({ page, dialog, button, setup, dice, spent, text, 
   await button("完成").click();
   // 下一次攻擊先問顆數。目標已震懾時可以保留，之後繼續問。
   await attack();
-  assert.match(await text(), /^這次攻擊有優勢嗎？[\s\S]*到你的下個回合開始前，打剛才用震懾打擊的目標有優勢，擲 2 顆取高。\n打別的目標，或同時有劣勢，擲 1 顆。[\s\S]*下次攻擊再問我/u);
+  assert.match(await text(), /^這次攻擊有優勢嗎？[\s\S]*到你的下個回合開始前，打剛才用震懾打擊的目標有優勢，擲 2 顆取高。\n同時有劣勢就擲 1 顆。\n打別的目標：擲 1 顆。同時有劣勢就自己擲 2 顆取低。[\s\S]*下次攻擊再問我/u);
   assert.ok(await fits());
   await dialog.getByRole("checkbox", { name: /目標已震懾/u }).check();
   await button("擲 2 顆取高").click();
@@ -454,7 +454,7 @@ async function verifyStunning({ page, dialog, button, setup, dice, spent, text, 
   const card = await action("action", "curated-stunning-strike");
   assert.match(await card.innerText(), /命中時直接勾選，沒勾到才按這裡 · 消耗 1 點 · 剩 5／5 點/u);
   await card.getByRole("button", { name: "使用震懾打擊" }).click();
-  assert.match(await text(), /命中視窗勾過就不用再按/u);
+  assert.match(await text(), /攻擊結算時勾過，就不用再按/u);
   await button("使用能力").click();
   assert.match(await text(), /體質豁免（DC 14）[\s\S]*專注點剩 4 點/u);
   await button("完成").click();

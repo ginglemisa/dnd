@@ -94,7 +94,7 @@
         "halfOnMiss": { "const": true, "description": "施放時選擇先前攻擊是否命中，未命中時此段傷害減半。" },
         "onHit": {
           "type": "object", "additionalProperties": false,
-          "description": "本次攻擊命中造成的額外傷害。施放時選擇是否重擊，重擊時加倍傷害骰。",
+          "description": "本次攻擊命中造成的額外傷害，重擊時加倍傷害骰。近戰武器或徒手命中時，可從命中視窗直接施放。",
           "properties": { "fiendOrUndeadDice": { "$ref": "#/definitions/dice", "description": "目標是邪魔或不死生物時增加的骰式。" } }
         },
         "target": { "enum": ["display", "self", "choice"], "description": "寫入目標，預設只顯示數值。治療可設定施放時選自己或他人。" },
@@ -249,6 +249,7 @@
             "speedBonus": { "$ref": "#/definitions/amount" },
             "acBonus": { "$ref": "#/definitions/amount", "description": "專注期間的 AC 加值。" },
             "attackSaveDie": { "type": "string", "pattern": "^1d(?:4|6|8|10|12)$", "description": "專注期間每次攻擊檢定與豁免加擲的骰子。" },
+            "turnTemporaryHp": { "const": "spellcasting", "description": "專注期間每個自己的回合開始時獲得的臨時 HP，等於施法屬性調整值。" },
             "raisesMaximumHp": { "const": true, "description": "目前與最大 HP 一起提高，點數取自 outcomes 的固定值。" },
             "zeroHpReplacement": { "$ref": "#/definitions/amount", "description": "HP 將降到 0 時改為這個數字，然後法術結束。" },
             "targets": { "type": "integer", "minimum": 2, "description": "基礎環階可選的目標數，只能選一個目標時省略。" },

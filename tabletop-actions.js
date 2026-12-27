@@ -620,18 +620,23 @@
           ...((details.unarmedEffects || details.sacredWeapon) && extra.sameType && { sameType: true }) }))
       ];
     }
-    // 只對自動產生的攻擊加骰。投擲近戰武器仍是用近戰武器攻擊，擒抱與推撞則沒有攻擊檢定。
-    const onHit = !fields && (weaponKind === "unarmed" || globalScope.getWeaponDefinition?.(details?.weapon)?.kind === "melee")
-      ? globalScope.getMeleeHitDamage() : [];
+    // 只對自動產生的攻擊加骰。投擲近戰武器仍是用近戰武器攻擊，擒抱與推撞則沒有攻擊檢定。神恩只看是不是武器，遠程也算。
+    const onHit = fields ? [] : [
+      ...(weaponKind === "unarmed" || globalScope.getWeaponDefinition?.(details?.weapon)?.kind === "melee" ? globalScope.getMeleeHitDamage() : []),
+      ...(weaponKind !== "unarmed" && globalScope.TabletopPaladin?.getWeaponDamage() || [])
+    ];
     for (const { label, formula, damageType } of onHit) damage.push({ label, expression: formula, damageType });
     // 只有真的選了這把武器的精通才算。手填攻擊不知道用哪一項屬性，劃傷與失衡留給玩家計算。
     const masteries = kind === "weapon" && globalScope.isWeaponMasteryChosen?.(chosen) ? getHandMasteries(chosen) : [];
+    const usedWeapon = kind === "weapon" ? details?.weapon || getEquippedWeapon(chosen) : null;
     return {
       ...(masteries.length && { masteries, ...(!fields && { abilityModifier: details.abilityModifier }) }),
       attackBonus, damage, ability: details?.ability || "", proficient: details?.proficient ?? null,
       ...(!fields && weaponHasProperty(details?.weapon, "靈巧") && { finesse: true }),
       ...(!fields && details?.strengthOrDexterity && { strengthOrDexterity: true }),
-      ...(kind === "weapon" && globalScope.isMonkWeapon?.(details?.weapon || getEquippedWeapon(chosen)) && { monkWeapon: true }),
+      ...(usedWeapon && globalScope.isMonkWeapon?.(usedWeapon) && { monkWeapon: true }),
+      ...(usedWeapon && weaponHasProperty(usedWeapon, "裝填") && { loading: true }),
+      ...(usedWeapon && weaponHasProperty(usedWeapon, "投擲") && { [attackMode === "ranged" ? "thrown" : "throwable"]: true }),
       ...(onHit.length && { onHit }),
       ...(!fields && details?.sacredWeapon && { sacredWeapon: details.sacredWeapon }),
       ...(details?.unarmedEffects && { unarmedEffects: details.unarmedEffects, freeStrike,
@@ -1357,6 +1362,7 @@
     if (option.featureId) appendFontOfMagicControl(description, option);
     const attackAction = globalScope.TabletopWarlock?.getOnHitAction(option) || globalScope.TabletopBarbarian?.getAttackAction(option)
       || globalScope.TabletopBard?.getReactionAction(option) || globalScope.TabletopMonk?.getAction(option)
+      || globalScope.TabletopPaladin?.getAction(option) || globalScope.TabletopRanger?.getAction(option)
       || globalScope.TabletopRogue?.getAction(option);
     if (attackAction) {
       description.append(createTabletopActionArea(attackAction));
@@ -1403,7 +1409,7 @@
         status.append(document.createElement("br"), ` 另耗 ${formatResourceCost(extra)} · 剩餘 ${extra.remaining}/${extra.maximum}`);
       }
       if (option.healingDie) status.textContent = `剩餘 ${resource.remaining}/${resource.maximum} 顆 d${option.healingDie}`;
-      if (option.layOnHands) status.textContent = `聖療剩餘 ${resource.remaining}/${resource.maximum} 點`;
+      if (option.layOnHands) status.textContent = `附贈動作 · 聖療剩餘 ${resource.remaining}/${resource.maximum} 點`;
       const isInspiration = isGivingInspiration(option);
       const intervention = option.featureId === "cleric-divine-intervention";
       const useLabel = option.healingDie ? "選骰治療" : rage ? "恢復狂暴次數" : option.pactSlotLimit ? "恢復契約法術位" : intervention ? "選擇牧師法術"
@@ -2025,7 +2031,7 @@
         const choice = actionChoice(option, steps);
         const dialog = {
           title: option.featureId === "cleric-turn-undead" ? "驅散不死生物" : `使用${title}`,
-          message: (globalScope.TabletopMonk?.getHealingText(option) || "")
+          message: (globalScope.TabletopMonk?.getHealingText(option) || globalScope.TabletopRanger?.getTempHpText(option) || "")
             + [spend, option.damageTypes && `擲 ${steps[0].effect.formula} 決定傷害`].filter(Boolean).join("，") + "。"
             + (option.turnUndead ? "\n" + globalScope.TabletopCleric.turnUndeadSave(option.turnUndead) + "失敗會恐慌並失能 1 分鐘。" : "")
             + (selfHealing && health?.maximumHp > 0 && health.currentHp >= health.maximumHp
@@ -2351,7 +2357,7 @@
     showTarget();
     const result = await dialog.showContent({
       title: "聖療", trigger, content, initialFocus: "content", cancelLabel: "取消", confirmLabel: "使用聖療", dismissOnBackdrop: false,
-      message: `觸碰一個生物，可治療或移除狀態，也可同時進行。聖療剩餘 ${pool.remaining}／${pool.maximum} 點。`,
+      message: `用附贈動作觸碰 1 個生物，可以治療、移除狀態，或兩者一起。聖療剩 ${pool.remaining}／${pool.maximum} 點。\n這回合施放過斬技，就不能再用聖療。`,
       resolveConfirm() {
         update();
         const selection = read();
@@ -4307,7 +4313,7 @@ function showActionTab(mode, focusTab) {
 
   globalScope.TabletopActions = Object.freeze({
     createMagicChargeControl,
-    getMode: () => currentMode, setMode, setOnboardingPreview, getActionResourceState, consumeActionResource, getResolutionAttack, getAttackChoices, createMasteryReplacement,
+    getMode: () => currentMode, setMode, setOnboardingPreview, getActionResourceState, consumeActionResource, getResolutionAttack, getAttackChoices, createAttackSteps, createMasteryReplacement,
     runUnarmedStrike, getAttackAmmoBlocker, spendAttackAmmo, resourceRecoveryAction, requestCheckBonus, resolvePaidMetamagic, restoreSuperiorInspiration
   });
 

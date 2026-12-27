@@ -15,6 +15,7 @@ upcast: true
 upcastTargets: true
 usesSpellcasting: true
 site:
+  persistentEffect: { turnTemporaryHp: spellcasting }
   body: |-
     - 你觸碰的一個自願生物充滿勇氣
     - 法術結束前，該生物免疫恐慌狀態，並在它每個回合開始時獲得等同於你施法屬性調整值的臨時生命值

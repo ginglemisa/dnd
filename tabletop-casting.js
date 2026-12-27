@@ -351,7 +351,9 @@ const createTabletopCasting = (globalScope, {
   }
 
   function formatFreeSpellCastCost(entry, { spent = false } = {}) {
-    const source = entry?.sourceLabel?.replace(/^來源：/u, "");
+    const label = entry?.sourceLabel?.replace(/^來源：/u, "");
+    // 只寫「職業」對玩家沒有幫助，有具體名稱才列出來。
+    const source = label === "職業" ? "" : label;
     return `${spent ? "已使用" : "使用"} 1 次免費施法${source ? `，來源為${source}` : ""}`;
   }
 

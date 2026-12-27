@@ -294,22 +294,7 @@
     };
   }
 
-  function choiceCard(name, detail) {
-    const label = document.createElement("label");
-    label.className = "tabletop-cast-form__choice";
-    const input = document.createElement("input");
-    input.type = "checkbox";
-    input.dataset.stateTransient = "true";
-    const copy = document.createElement("span");
-    copy.className = "tabletop-cast-metamagic__copy";
-    const title = document.createElement("strong");
-    title.textContent = name;
-    const note = document.createElement("small");
-    note.textContent = detail;
-    copy.append(title, note);
-    label.append(input, copy);
-    return { label, input };
-  }
+  const choiceCard = (name, detail) => globalScope.TabletopResolution.createChoiceCard(name, detail);
 
   const describeTechnique = ({ name, save, effect }, dc) => save
     ? `目標進行${globalScope.CharacterAbilityLabels[save]}豁免（DC ${dc}），${effect}` : `目標${effect}`;
@@ -328,11 +313,11 @@
       text: `${name}：再攻擊同一個目標時有優勢，到你的下個回合開始前。`,
       keep: ["下次攻擊再問我", "目標已震懾，或這次打別人時勾選。"],
       ask: { title: "這次攻擊有優勢嗎？", text: `到你的下個回合開始前，打剛才用${name}的目標有優勢，擲 2 顆取高。`,
-        hint: "打別的目標，或同時有劣勢，擲 1 顆。" }
+        hint: "同時有劣勢就擲 1 顆。\n打別的目標：擲 1 顆。同時有劣勢就自己擲 2 顆取低。" }
     });
   }
 
-  const USED_ON_HIT = "命中視窗勾過就不用再按。";
+  const USED_ON_HIT = "攻擊結算時勾過，就不用再按。";
 
   // 命中視窗可以直接勾選。手擲攻擊的玩家從動作頁使用。
   async function requestStun(trigger) {

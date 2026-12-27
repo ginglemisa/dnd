@@ -121,7 +121,7 @@ async function verifyRogueHiding(browser, url) {
     };
     await start();
     await attack.click();
-    assert.match(await dialog.innerText(), /目標看得見你嗎？[\s\S]*看不見：有優勢，擲 2 顆取高。\n看得見，或同時有劣勢：擲 1 顆。/u);
+    assert.match(await dialog.innerText(), /目標看得見你嗎？[\s\S]*看不見：擲 2 顆取高。同時有劣勢就擲 1 顆。\n看得見：擲 1 顆。同時有劣勢就自己擲 2 顆取低。/u);
     await decide("取消");
     assert.equal(await hiding(), 19, "取消擲骰不結束躲藏");
     await attack.click();
@@ -260,6 +260,38 @@ async function verifyRogueHiding(browser, url) {
     assert.match(struck, /光耀[\s\S]*偷襲｜穿刺/u);
     assert.doesNotMatch(struck, /偷襲｜光耀/u);
     await decide("完成");
+
+    // 兼職聖騎士：斬技和偷襲一起結算，靈巧打擊的豁免排在兩筆傷害之後。
+    const multiclass = (classId, level, subclassId = "", values = {}) =>
+      ({ __multiclass: { enabled: true, classes: [{ classId, level, subclassId, options: { values, lists: {} } }] } });
+    await setup(5, { cha: "16", str: "14", ...multiclass("paladin", 2) });
+    await die(5);
+    await attack.click();
+    await sneak.check();
+    await strike.selectOption("摔絆");
+    await dialog.getByLabel("命中後施放斬技（附贈動作）").selectOption({ label: "至聖斬" });
+    assert.ok(await fits());
+    await decide("命中");
+    const smitten = await dialog.innerText();
+    assert.ok(smitten.indexOf("靈巧打擊・摔絆") > Math.max(smitten.indexOf("偷襲｜"), smitten.indexOf("至聖斬｜")), smitten);
+    assert.ok(smitten.includes("偷襲｜") && smitten.includes("至聖斬｜"));
+    await decide("完成");
+
+    // 兼職遊俠：躲藏在第一擊後結束，破陣者接著打的那一擊不再詢問。
+    await setup(5, { wis: "14", ...multiclass("ranger", 3, "hunter", { "ranger-hunters-prey-horde-breaker": true }) });
+    await start();
+    await die(5);
+    await attack.click();
+    await decide("擲 1 顆");
+    await dialog.getByRole("checkbox", { name: /破陣者/u }).check();
+    await decide("命中");
+    assert.match(await dialog.innerText(), /躲藏：攻擊後結束/u);
+    await decide("完成");
+    await dialog.getByRole("heading", { name: /^破陣者/u }).waitFor();
+    assert.doesNotMatch(await dialog.innerText(), /目標看得見你嗎/u);
+    assert.equal(await dialog.getByRole("button", { name: "命中", exact: true }).count(), 1, "第二擊直接確認命中");
+    await decide("未命中");
+    assert.equal(await hiding(), null);
 
     // 物盡其用的卷軸檢定直接寫出成敗與該按哪一顆。
     const scroll = async (level, face, dc) => {

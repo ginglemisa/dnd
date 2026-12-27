@@ -409,11 +409,12 @@
 
 .dice-ability-history-dice {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.4rem;
   margin-top: 0.3rem;
 }
 
-.dice-ability-history-dice > span {
+.dice-roller-history-face {
   display: grid;
   place-items: center;
   width: 1.6rem;
@@ -423,19 +424,25 @@
   font-variant-numeric: tabular-nums;
 }
 
-:where(html:not([data-ui-theme="warm"])) .dice-ability-history-dice > span {
+:where(html:not([data-ui-theme="warm"])) .dice-roller-history-face {
   border-radius: 0.3rem;
 }
 
-:where(html[data-ui-theme="warm"]) .dice-ability-history-dice > span {
+:where(html[data-ui-theme="warm"]) .dice-roller-history-face {
   border-radius: var(--radius-sm);
 }
 
-.dice-ability-history-dice .is-dropped,
-.dice-roller-detail-result.is-dropped {
-  text-decoration: line-through;
-  opacity: 0.45;
-  color: var(--text-muted);
+.dice-roller-pair {
+  display: inline-flex;
+  gap: 0.1rem;
+}
+
+.dice-roller-detail-results .dice-roller-pair {
+  grid-column: span 2;
+}
+
+.dice-roller-pair .dice-roller-detail-result {
+  flex: 1;
 }
 
 .dice-roller-history {
@@ -513,14 +520,15 @@
 }
 
 .dice-roller-detail-back {
+  width: auto;
   min-width: 0;
-  min-height: 0;
+  min-height: 44px;
   margin: 0;
   padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
-  color: var(--primary);
+  color: var(--accent);
   font: inherit;
   font-size: var(--fs-xs);
   font-weight: 800;
@@ -533,7 +541,7 @@
   transform: none;
   border: 0;
   background: transparent;
-  color: var(--primary);
+  color: var(--accent);
   box-shadow: none;
 }
 
@@ -605,6 +613,13 @@
   line-height: 1;
 }
 
+.dice-roller-detail-result > span {
+  margin-top: 0.25rem;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
 .dice-roller-detail-result.is-low {
   border-color: color-mix(in srgb, var(--danger) 55%, var(--border));
   color: var(--danger);
@@ -612,7 +627,13 @@
 
 .dice-roller-detail-result.is-high {
   border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
-  color: var(--primary);
+  color: var(--accent);
+}
+
+.dice-ability-history-dice .is-dropped,
+.dice-roller-detail-result.is-dropped {
+  border-color: var(--border);
+  color: var(--text-muted);
 }
 
 .dice-roller-empty {
@@ -638,8 +659,20 @@
   object-fit: contain;
 }
 
+.dice-roller-stage.has-dice {
+  padding: 0.25rem;
+}
+
+/* 轉向時要立刻量到新字級，避開減少動態效果時套用到所有元素的短暫過場。 */
+.dice-roller-results,
+.dice-roller-result,
+.dice-roller-result > span {
+  transition-property: none;
+}
+
 .dice-roller-results {
   display: grid;
+  grid-auto-rows: minmax(min-content, 1fr);
   align-items: center;
   justify-items: center;
   gap: clamp(0.25rem, 1.2vw, 0.8rem);
@@ -647,14 +680,19 @@
   height: 100%;
   min-width: 0;
   min-height: 0;
+  overflow-y: auto;
 }
 
 .dice-roller-result {
   display: grid;
+  align-content: center;
   place-items: center;
   width: 100%;
   min-width: 0;
+  min-height: 44px;
+  padding: 0;
   color: var(--text);
+  font-size: inherit;
   font-weight: 900;
   font-variant-numeric: tabular-nums;
   line-height: 0.9;
@@ -664,14 +702,108 @@
   animation: dice-result-reveal 220ms ease-out forwards;
 }
 
+button.dice-roller-result,
+button.dice-roller-result:not(:disabled):is(:hover, :active) {
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  box-shadow: none;
+  translate: none;
+}
+
+button.dice-roller-result:focus-visible {
+  outline-offset: -3px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button.dice-roller-result:not(:disabled):hover {
+    background: var(--accent-soft);
+  }
+}
+
+.dice-roller-result-info {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.1rem 0.35rem;
+  margin-top: 0.3rem;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  letter-spacing: normal;
+  line-height: 1.2;
+}
+
+.dice-roller-result-info s {
+  font-size: var(--fs-xl);
+  text-decoration-thickness: 2px;
+}
+
+.dice-roller-result > :first-child {
+  width: max-content;
+}
+
+.dice-roller-result.is-dropped > :first-child {
+  position: relative;
+  color: var(--text-muted);
+}
+
+/* 水平刪除線容易和 3、4 等數字的橫筆重疊。 */
+.dice-roller-result.is-dropped > :first-child::after {
+  position: absolute;
+  top: 50%;
+  left: -8%;
+  width: 116%;
+  height: max(2px, 0.055em);
+  background: currentColor;
+  box-shadow: 0 0 0 max(1px, 0.025em) var(--input-bg);
+  content: "";
+  transform: translateY(-50%) rotate(-28deg);
+  pointer-events: none;
+}
+
 .dice-roller-total {
   display: flex;
-  align-items: baseline;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.4rem;
   justify-content: space-between;
   min-height: 3.45rem;
-  padding: 0.65rem clamp(0.85rem, 2.5vw, 1.35rem);
+  padding: 0.25rem clamp(0.65rem, 2.5vw, 1.35rem);
   border-top: 1px solid var(--border-strong);
   color: var(--text);
+}
+
+.dice-roller-modes {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.dice-roller-option {
+  width: auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.25rem 0.45rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+  color: var(--text);
+  box-shadow: none;
+  font-size: var(--fs-md);
+  white-space: nowrap;
+}
+
+.dice-roller-option[aria-pressed="true"]:is(:enabled, :disabled),
+.dice-roller-option[aria-pressed="true"]:enabled:hover {
+  border-color: var(--action-fill, var(--accent));
+  background: var(--action-fill, var(--accent));
+  color: var(--on-accent);
+}
+
+.dice-roller-reroll {
+  padding-inline: 0.7rem;
+  color: var(--accent);
 }
 
 .dice-roller-view-tabs {
@@ -687,7 +819,7 @@
 .dice-roller-view-tab {
   width: auto;
   min-width: 0;
-  min-height: 24px;
+  min-height: 44px;
   margin: 0;
   padding: 0;
   border: 0;
@@ -708,7 +840,7 @@
   transform: none;
   border: 0;
   background: transparent;
-  color: var(--primary);
+  color: var(--accent);
   box-shadow: none;
 }
 
@@ -856,7 +988,11 @@ html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .dice-roller-roll::a
   }
 }
 
-@media (max-height: 560px) {
+@media (max-height: 560px) and (min-width: 420px), (max-height: 470px) {
+  .dice-roller-stage.has-dice {
+    padding-right: 48px;
+  }
+
   .dice-roller-card:not(.is-ability-roll) {
     grid-template-rows: minmax(0, 1fr) auto;
   }

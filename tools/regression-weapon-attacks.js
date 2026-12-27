@@ -346,7 +346,7 @@ async function verifyFollowUps({ page, setup, dice, attack, history, finish, but
   assert.equal(await page.evaluate(() => JSON.stringify(TabletopMode.collectState())), saved, "提醒不寫進存檔");
   assert.doesNotMatch(await page.evaluate(() => JSON.stringify([collectStateObject(), collectShareState()])), /剛才沒打中|followUp/u);
   await attack();
-  assert.match(await text(), /^鑽研攻擊[\s\S]*鑽研攻擊：再攻擊剛才沒打中的目標時有優勢，到你的下個回合結束前。\n符合就擲 2 顆取高，否則擲 1 顆。\n同時有劣勢也擲 1 顆。\n/u);
+  assert.match(await text(), /^鑽研攻擊[\s\S]*鑽研攻擊：再攻擊剛才沒打中的目標時有優勢，到你的下個回合結束前。\n符合：擲 2 顆取高。同時有劣勢就擲 1 顆。\n不符合：擲 1 顆。同時有劣勢就自己擲 2 顆取低。\n/u);
   assert.ok(await fits());
   assert.equal(await keep("鑽研攻擊").isChecked(), false);
   await button("取消").click();
@@ -447,13 +447,13 @@ async function verifyFollowUps({ page, setup, dice, attack, history, finish, but
   await dice(12, 4);
   await resolve("命中", twice);
   await attack();
-  assert.match(await text(), /^精準追獵、侵擾[\s\S]*符合就擲 2 顆取高，否則擲 1 顆。/u);
+  assert.match(await text(), /^精準追獵、侵擾[\s\S]*符合：擲 2 顆取高[\s\S]*不符合：擲 1 顆/u);
   await button("取消").click();
   await page.evaluate(() => { TabletopMode.endState("rogue-steady-aim"); TabletopMode.startState("rogue-steady-aim"); });
   await attack();
   assert.match(await text(), /^穩定瞄準、精準追獵、侵擾/u);
   assert.match(await text(), /沒有劣勢：擲 2 顆取高。/u);
-  assert.doesNotMatch(await text(), /符合就擲/u, "穩定瞄準不限目標");
+  assert.doesNotMatch(await text(), /符合：擲/u, "穩定瞄準不限目標");
   assert.ok(await fits());
   await twice.click();
   assert.equal(await dialog.getByRole("checkbox", { name: /^獵人印記/u }).isChecked(), false, "不一定是打標記目標");
