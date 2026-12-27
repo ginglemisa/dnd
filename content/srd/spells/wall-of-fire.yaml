@@ -16,8 +16,8 @@ save: dex
 site:
   material: 一塊木炭
   outcomes:
-    - { kind: damage, formula: 5d8, upcastDice: 1d8, damageType: fire, autoOnCast: true, context: 火牆出現時的區域傷害擲一次；豁免依規則處理 }
-    - { kind: damage, formula: 5d8, upcastDice: 1d8, damageType: fire, autoOnCast: false, context: 之後進入火牆或在其中／附近結束回合時 }
+    - { kind: damage, formula: 5d8, upcastDice: 1d8, damageType: fire, autoOnCast: true, save: dex, onSuccess: half, context: 火牆出現時的區域傷害擲一次 }
+    - { kind: damage, formula: 5d8, upcastDice: 1d8, damageType: fire, autoOnCast: false, triggerLabel: 火牆持續傷害, context: 之後進入火牆或在其中／附近結束回合時 }
   body: |-
     - 在一個堅實表面上創造一道不透明的火牆：至多長60呎、高20呎、厚1呎；或為環形，至多直徑20呎、高20呎、厚1呎
     - 火牆出現時，區域內每個生物須進行敏捷豁免；失敗時受到5d8火焰傷害，成功時傷害減半

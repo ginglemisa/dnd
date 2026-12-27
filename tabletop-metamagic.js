@@ -123,10 +123,12 @@
       if (doubled > minutes) return allow(`持續時間由 ${formatMinutes(minutes)}增至 ${formatMinutes(doubled)}。${focus}`);
       return focus ? allow("持續時間已達 24 小時。" + focus) : reject("持續時間已達 24 小時");
     },
-    heightened({ traits }) {
+    heightened({ traits, castEffects }) {
+      if (castEffects?.includes("saveDisadvantage")) return reject("所有目標的豁免已有劣勢");
       return traits.hasSave === false ? reject("不要求豁免") : allow("選擇其中 1 個目標，它對抗這個法術的豁免都有劣勢。");
     },
-    quickened({ traits, methodId = "" }) {
+    quickened({ traits, methodId = "", castEffects }) {
+      if (castEffects?.includes("quickCast")) return reject("已改為附贈動作");
       if (methodId === "ritual") return reject("儀式施法另加 10 分鐘");
       if (methodId.startsWith("state-") || methodId === "feature-cleric-divine-intervention") return reject("這種方式另有指定動作");
       if (traits.castingTimes && !traits.castingTimes.includes("action")) return reject("施法時間不是動作");
@@ -227,12 +229,14 @@
       if (!canUseFree()) free = false;
 
       const { remaining } = getPoints();
+      const available = Math.max(0, remaining - (context.reservedPoints || 0));
       const limit = getLimit();
       while (selected.size > limit) selected.delete([...selected].pop());
       root.replaceChildren();
       root.hidden = !options.length;
       if (root.hidden) return;
-      root.append(element("legend", "", `超魔法（術法點剩 ${remaining}，${limit === 2 ? "最多選 2 個" : "限選 1 個"}）`));
+      const balance = context.reservedPoints ? `扣除施法費用後可用 ${available} 點` : `術法點剩 ${remaining}`;
+      root.append(element("legend", "", `超魔法（${balance}，${limit === 2 ? "最多選 2 個" : "限選 1 個"}）`));
       const notice = createSourceNotice(source);
       if (notice) root.append(notice);
       if (canUseFree()) addChoice("free", "奧術昇華", "這次選的超魔法中，1 個不消耗術法點。自己的回合限 1 次。", {
@@ -241,7 +245,7 @@
       for (const item of options) {
         const { metamagic, name, cost } = item.option;
         const checked = selected.has(metamagic);
-        const short = !checked && costOf([...picks(), item]) > remaining;
+        const short = costOf(checked ? picks() : [...picks(), item]) > available;
         addChoice(metamagic, `${name}（${cost} 點）`, short ? "術法點不足。" : item.note, {
           checked, disabled: !checked && (short || selected.size >= limit),
           change: value => { if (value) selected.add(metamagic); else selected.delete(metamagic); }
@@ -310,14 +314,15 @@
   const signed = value => `${value < 0 ? "−" : "+"} ${Math.abs(value)}`;
 
   // 一筆傷害擲骰的原骰與加值。後續重擲與追加骰都改這份資料，再重算總值。
-  function readDamageRow({ row, result }) {
+  function readDamageRow(entry) {
+    const { row, result } = entry;
     if (!result?.terms?.length || row.kind !== "damage" || row.target === "self") return null;
     const dice = result.terms.flatMap(term => term.type === "dice" && term.sign > 0
       ? term.values.map(value => ({ value, sides: term.sides })) : []);
     if (!dice.length) return null;
     const flat = result.terms.reduce((sum, term) => sum + (term.type === "modifier" ? term.value
       : term.sign < 0 ? -term.values.reduce((total, value) => total + value, 0) : 0), 0);
-    return { row, dice, flat, added: 0 };
+    return { entry, row, dice, flat, added: 0 };
   }
 
   function damageTotal({ row, dice, flat }) {
@@ -339,13 +344,14 @@
     });
   }
 
-  // 有優勢時只重擲一顆。保留較高的那顆，再與新骰取高。
+  // 有優劣勢時只重擲較低的一顆。與保留的較高骰依原優劣勢取高或取低。
   function readAttack({ row, result }) {
     if (row.check !== "attack" || !result?.values?.length) return null;
     // 重擲只換 d20，祝福術等加骰留在加值裡。
     const kept = result.keptValue ?? null;
     const modifier = result.total - (kept ?? result.values[0]);
-    return { row, kept, modifier, total: result.total };
+    const low = result.keepLowest === true;
+    return { row, kept: low ? Math.max(...result.values) : kept, low, modifier, total: result.total };
   }
 
   const findOption = key => getKnownOptions().find(option => option.metamagic === key);
@@ -353,10 +359,10 @@
   function rerollAttack(attack, spellName) {
     const result = globalScope.DiceRoller.roll({ count: 1, sides: 20, label: `${spellName}｜追蹤法術重擲`, notify: false });
     if (!result) return null;
-    const die = attack.kept === null ? result.total : Math.max(attack.kept, result.total);
+    const die = attack.kept === null ? result.total : (attack.low ? Math.min : Math.max)(attack.kept, result.total);
     const total = die + attack.modifier;
     return { total, die, values: [die], modifier: attack.modifier,
-      equation: `重擲 ${result.total}${attack.kept === null ? "" : `，與保留的 ${attack.kept} 取高`}，${die} ${signed(attack.modifier)} = ${total}` };
+      equation: `重擲 ${result.total}${attack.kept === null ? "" : `，與保留的 ${attack.kept} ${attack.low ? "取低" : "取高"}`}，${die} ${signed(attack.modifier)} = ${total}` };
   }
 
   // 同一次施法只能各用一次。支付前重讀術法點與天生術法，避免視窗開著時狀態已改變。
@@ -431,7 +437,7 @@
    * 法術擲骰結果下方的後續操作，沒有適用項目時回傳 null。
    * entries 是 [{ row, result }]。staged 表示攻擊已逐次判定，追蹤法術另在未命中時詢問。
    */
-  function createRollFollowup(entries, { spellName, castResult, bonusDieLimit = 0, staged = false, onTotal } = {}) {
+  function createRollFollowup(entries, { spellName, castResult, bonusDieLimit = 0, staged = false, onTotal, onDamageTotals } = {}) {
     const userRolls = castResult.metamagic?.userRolls.length;
     // 擲骰停用時沒有原骰可改，只保留自創選項的結算。
     if (!globalScope.DiceRoller?.isEnabled?.()) {
@@ -454,6 +460,8 @@
       totals.hidden = false;
       totals.replaceChildren(...describeTotals(rows).map(line => element("li", "", line)));
       if (rows.length === 1) onTotal?.(damageTotal(rows[0]));
+      // 同一法術可有多筆相同的傷害列，依各次擲骰更新後續選項。
+      onDamageTotals?.(new Map(rows.map(item => [item.entry, damageTotal(item)])));
       refresh();
     };
 
@@ -597,7 +605,7 @@
       const payment = createPayment(option, castResult);
       const choice = (payment.canPay(false) || payment.canPay(true)) && await globalScope.AppDialog.showContent({
         title: option.name, trigger, cancelLabel: "保留未命中",
-        message: `${SOURCE_NOTICES[getSource(castResult)] || ""}攻擊總值 ${result.total}。重擲 d20，必須採用新結果。${attack.kept === null ? "" : "有優勢時只重擲較低的那顆，再與保留的取高。"}`,
+        message: `${SOURCE_NOTICES[getSource(castResult)] || ""}攻擊總值 ${result.total}。重擲 d20，必須採用新結果。${attack.kept === null ? "" : attack.low ? "有劣勢時只重擲較低的那顆，再與保留的取低。" : "有優勢時只重擲較低的那顆，再與保留的取高。"}`,
         actions: [
           ...(payment.canPay(true) ? [{ value: "free", label: "奧術昇華，免消耗" }] : []),
           ...(payment.canPay(false) ? [{ value: "paid", label: `花 ${option.cost} 點重擲`, intent: "primary" }] : [])

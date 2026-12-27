@@ -145,8 +145,13 @@ function applyStateObjectNow(data) {
     // 同頁匯入另一張術士時，前一張的勾選會先占住名額。整組依這張角色重設，再套用等級上限。
     restoreMetamagicSelection(data);
     subclassReplaced = restoreSubclassSelection(data);
-    // 子職複選控制項可能在讀完該欄位後才出現。只按這張角色的選擇還原，省略的勾選不沿用上一張角色。
+    // 子職控制項可能在讀完該欄位後才出現。只按這張角色的選擇還原，省略的選項不沿用上一張角色。
     for (const feature of window.getSelectedSubclass?.(data.class)?.features || []) {
+      if (feature.select?.castManifestation) {
+        const { id, choices } = feature.select;
+        const select = document.getElementById(id);
+        if (select && !select.dataset.multiclassOption) select.value = choices.find(choice => choice.value === data[id])?.value || "";
+      }
       if (feature.choose === 1) continue;
       for (const { id } of feature.options || []) {
         const box = document.getElementById(id);

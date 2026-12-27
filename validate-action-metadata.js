@@ -11663,16 +11663,26 @@ async function verifyClassActionEffects(page) {
   assert.deepEqual(await spent(), [1, 4, 15]);
 
   // 低等級仍可使用原反應，追加骰只看該職業等級，法術 DC 的熟練加值看總等級。
-  const effects = await page.evaluate(() => [4, 5].map(level => {
-    applyStateObject({ class: "fighter", level: "5", cha: "14", hp: "7", "auto-calculate-key-stats-toggle": true,
-      "spellcasting-ability": "cha", __multiclass: { enabled: true, classes: [{ classId: "sorcerer", level }] } });
+  const effects = await page.evaluate(() => {
+    const setup = (level, ability) => applyStateObject({
+      class: "fighter", level: "5", int: "10", cha: "14", hp: "7", "auto-calculate-key-stats-toggle": true,
+      "spellcasting-ability": "int", __multiclass: { enabled: true, classes: [{ classId: "sorcerer", level,
+        options: { values: { "mc-spellcasting-ability": ability }, lists: {} } }] }
+    });
     const find = (mode, key) => ActionPanel.getTabletopOptions(mode).find(item => item.key === key);
-    const ward = find("reaction", "test-ward");
-    const wave = find("action", "test-wave").resolution[0];
-    return [ward.resourceKey, ward.resolution?.[0].effect || null, wave.effect.add, wave.check.dc];
-  }));
+    setup(4, "");
+    const unselected = find("action", "test-wave").resolution;
+    const levels = [4, 5].map(level => {
+      setup(level, "cha");
+      const ward = find("reaction", "test-ward");
+      const wave = find("action", "test-wave").resolution[0];
+      return [ward.resourceKey, ward.resolution?.[0].effect || null, wave.effect.add, wave.check.dc];
+    });
+    return { unselected, levels };
+  });
+  assert.equal(effects.unselected, undefined, "術士兼職未選施法屬性時，不借用起始職業的智力 DC");
   const levelBonus = { source: "class-level", classId: "sorcerer" };
-  assert.deepEqual(effects, [
+  assert.deepEqual(effects.levels, [
     [charges, null, levelBonus, 14],
     [charges, { kind: "temporary-hp", formula: "1d6", target: "choice", add: { source: "ability", ability: "cha" } }, levelBonus, 14]
   ]);

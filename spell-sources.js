@@ -610,9 +610,10 @@ function spellEntryFromSourceSpec(spec) {
   };
 }
 
-function getCurrentSpellSourceSpecs() {
-  return [...getMagicInitiateDerivedSpellSpecs(), ...getRacialDerivedSpellSpecs(),
-    ...getClassAlwaysPreparedSpellSpecs(), ...getSubclassDerivedSpellSpecs(), ...getEldritchInvocationDerivedSpellSpecs(), ...getUserGrantedSpellSpecs()];
+function getCurrentSpellSourceSpecs({ players } = {}) {
+  const origins = [...getMagicInitiateDerivedSpellSpecs(), ...getRacialDerivedSpellSpecs()];
+  const grants = [...getSubclassDerivedSpellSpecs(), ...getEldritchInvocationDerivedSpellSpecs(), ...getUserGrantedSpellSpecs()];
+  return [...origins, ...getClassAlwaysPreparedSpellSpecs([...origins, ...grants], players), ...grants];
 }
 
 // 給予法術（5b）：施放方式 prepared 始終準備（用法術位）、longRest 每長休免費 1 次、proficiency 每長休免費熟練加值次（都也能用法術位）、atWill 隨意施放；戲法照戲法。
@@ -658,8 +659,8 @@ function getUserGrantedSpellSpecs() {
   });
 }
 
-function getCurrentSpellSourceEntries() {
-  return getCurrentSpellSourceSpecs().map(spellEntryFromSourceSpec).filter(entry => entry.spellId);
+function getCurrentSpellSourceEntries(options) {
+  return getCurrentSpellSourceSpecs(options).map(spellEntryFromSourceSpec).filter(entry => entry.spellId);
 }
 
 // 法術卷軸能否閱讀：手動管理法術不檢查；否則法術要在角色職業的法術清單上，或來自魔法學徒、種族、職業、子職、祈喚等來源（戲法也算）。
@@ -766,30 +767,56 @@ function getRacialDerivedSpellSpecs() {
 }
 
 // 每個職業看自己的職業等級；等級未填時沒有。
-function getClassAlwaysPreparedSpellSpecs() {
-  return (window.getCharacterClassEntries?.(null, { blank: 0 }) || []).filter(entry => entry.level).flatMap(({ classId, level }) =>
-    [...getClassBaseSpellSpecs(classId, level), ...getClassFeatureCantripSpecs(classId, level), ...getClassSpellChoiceSpecs(classId, level)]);
+function getClassAlwaysPreparedSpellSpecs(otherSources, players) {
+  const classes = (window.getCharacterClassEntries?.(null, { blank: 0 }) || []).filter(entry => entry.level)
+    .map(({ classId, level }) => ({ classId, level,
+      grants: [...getClassBaseSpellSpecs(classId, level), ...getClassFeatureCantripSpecs(classId, level)] }));
+  const sources = otherSources && [...otherSources, ...classes.flatMap(entry => entry.grants)];
+  return classes.flatMap(({ classId, level, grants }) =>
+    [...grants, ...getClassSpellChoiceSpecs(classId, level, sources, players)]);
+}
+
+// 自動給予的戲法只有在其他來源已學會時才開放改選。重算時看本次的來源及玩家清單，
+// 不讓上次的給予擋住玩家原有的戲法，也不把暫時無法使用的兼職法術算成已知。
+function getClassCantripChoiceContext(choice, sources, players) {
+  if (!choice.defaultCantrip) return null;
+  const api = window.SpellManagement;
+  const known = new Set();
+  for (const entry of sources || api.getSourceEntries()) {
+    if ((entry.sourceKey || entry.key) !== choice.slots[0].key) known.add(entry.spellId || entry.spellValue);
+  }
+  for (const entry of players || api.getPlayerEntries()) {
+    if (!entry.spellSource && SpellCatalog.getSpell(entry.spellId)?.level === 0
+      && api.isEntryAvailable(entry, { automaticSources: [] })) known.add(entry.spellId);
+  }
+  api.getLegacyEntries({ availableOnly: true }).forEach(entry => known.add(entry.spellId));
+  return { known, automatic: !known.has(choice.defaultCantrip) };
 }
 
 // 能力自選法術（內容檔 spellChoices，例如法師爐火純青、成名法術）：可選的法術。
 // from: spellbook 為法師法術書裡的法術，class 為本職業法表；環階須等於這一格，castingTime 有寫時施法時間須包含它。
-function getClassSpellChoiceCandidates(classValue, choice, ring) {
+function getClassSpellChoiceCandidates(classValue, choice, ring, context = getClassCantripChoiceContext(choice)) {
+  if (context?.automatic) return [];
   const bookIds = choice.from === "spellbook" ? new Set(window.Spellbook?.getState?.().wizardSpellIds || []) : null;
   return SpellCatalog.getAllSpells().filter(spell => spell.level === ring
+    && !context?.known.has(spell.spellId)
     && (bookIds ? bookIds.has(spell.spellId) : SpellCatalog.getClassIds(spell.spellId).includes(classValue))
     && (!choice.castingTime || SpellCatalog.getCastingTimes(spell.spellId).includes(choice.castingTime)));
 }
 
 // 選好的自選法術加進法術清單（職業來源，不佔準備數量）：use: at-will 以原環階隨意施放、升環耗法術位；
 // use: once 每次休息免費 1 次（recover: short 時短休也恢復），其他時候耗法術位。不符合條件（例如已從法術書移除）的選擇不給予。
-function getClassSpellChoiceSpecs(classValue, level) {
+function getClassSpellChoiceSpecs(classValue, level, sources, players) {
   const chosen = window.SpellManagement?.collectClassFeatureCantrips() || {};
   return (window.getClassSpellChoices?.(classValue, level) || []).flatMap(choice => choice.slots.map(slot => {
-    const spellId = chosen[slot.key] || "";
-    const eligible = getClassSpellChoiceCandidates(classValue, choice, slot.ring).some(spell => spell.spellId === spellId);
+    const context = getClassCantripChoiceContext(choice, sources, players);
+    const spellId = context?.automatic ? choice.defaultCantrip : chosen[slot.key] || "";
+    const eligible = context?.automatic ? SpellCatalog.getSpell(spellId)?.level === 0
+      : getClassSpellChoiceCandidates(classValue, choice, slot.ring, context).some(spell => spell.spellId === spellId);
+    const ring = slot.ring === 0 ? "cantrips" : slot.ring;
     return {
       level: choice.level,
-      ring: slot.ring,
+      ring,
       spellId: eligible ? spellId : "",
       key: slot.key,
       source: CLASS_SPELL_SOURCE,
@@ -798,12 +825,12 @@ function getClassSpellChoiceSpecs(classValue, level) {
       sourcePriority: 25,
       sourceTag: "職業",
       spellClass: classValue,
-      castMode: choice.use === "at-will" ? "at-will-or-slot" : "free-or-slot",
+      castMode: slot.ring === 0 ? "cantrip" : choice.use === "at-will" ? "at-will-or-slot" : "free-or-slot",
       freeUses: choice.use === "once" ? 1 : "",
       freeUsesRecover: choice.use === "once" ? choice.recover : "",
       fixedCastLevel: slot.ring,
-      ritualAllowed: true,
-      areaId: getAreaIdForSpellRing(slot.ring)
+      ritualAllowed: slot.ring > 0,
+      areaId: getAreaIdForSpellRing(ring)
     };
   }));
 }
@@ -953,6 +980,8 @@ function getSubclassSpellGrantSpecsFor(classValue, level) {
       label += `・${choice.name}`;
       spells = choice.spells;
     }
+    const pointCasting = feature.separateSpellSource && subclass.features.find(item =>
+      item.castForSpellPoints === feature.id && item.level <= level);
     return spells.filter(spell => level >= (spell.level ?? feature.level)).flatMap((spell, index) => {
       const spellLevel = SpellCatalog.getSpell(spell.id)?.level;
       if (!Number.isInteger(spellLevel)) return [];
@@ -966,6 +995,7 @@ function getSubclassSpellGrantSpecsFor(classValue, level) {
         key: `subclass-${classValue}-${sourceKey}-${ring}-${spell.id}-${index}`,
         source: SUBCLASS_SPELL_SOURCE,
         ...(feature.separateSpellSource ? { separateSpellSource: true } : {}),
+        ...(pointCasting && spellLevel > 0 ? { pointCasting: pointCasting.name } : {}),
         sourceName: className,
         spellClass: classValue,
         sourceLabel: `來源：${separateSource ? feature.name : label}`,

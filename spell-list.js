@@ -207,7 +207,8 @@ globalThis.SpellCatalog = (() => {
       const originalType = outcome.damageTypes?.includes(options.damageType)
         ? options.damageType
         : outcome.damageType || outcome.damageTypes?.[0] || "";
-      const damageType = options.transmute?.from === originalType ? options.transmute.to : originalType;
+      const damageType = options.damageOverride && originalType && Object.hasOwn(DAMAGE_TYPE_LABELS, options.damageOverride)
+        ? options.damageOverride : options.transmute?.from === originalType ? options.transmute.to : originalType;
       let repeat = Math.max(1, Number.parseInt(outcome.repeat, 10) || 1);
       repeat = Math.max(repeat, getCantripTierValue(outcome, "repeatAt", characterLevel) || 0);
       if (outcome.repeatPerSlot) repeat += slotDifference * outcome.repeatPerSlot;

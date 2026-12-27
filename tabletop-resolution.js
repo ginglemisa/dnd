@@ -205,7 +205,7 @@
     // 內建法術已把重複的射線展開成逐擊判定，自創內容仍依原始步驟上限檢查。
     if (!Array.isArray(steps) || steps.length > (builtInSpell ? MAX_REPEATS : MAX_STEPS)) return null;
     const fields = ["label", "detail", "check", "effect", "when", "onSuccess", "scaling"];
-    if (builtInSpell) fields.push("sharePreviousSave", "halveOnMiss");
+    if (builtInSpell) fields.push("sharePreviousSave", "halveOnMiss", "maximize");
     for (const [index, step] of steps.entries()) {
       if (!hasFields(step, fields)
         || !optional(step, "label", value => isText(value, 160))
@@ -216,6 +216,7 @@
         || !optional(step, "onSuccess", member("half", "none"))
         || !optional(step, "scaling", value => isScaling(value, step, spellLevel))) return null;
       if (step.halveOnMiss && (step.check?.kind !== "direct" || step.effect?.kind !== "damage" || !step.effect.formula)) return null;
+      if (own(step, "maximize") && (step.maximize !== true || step.effect?.kind !== "damage")) return null;
       if (step.sharePreviousSave) {
         const prior = steps[index - 1];
         if (step.check || prior?.check?.kind !== "target-save" || prior.onSuccess !== "half"
@@ -298,7 +299,7 @@
       { spellcastingModifier: numbers.modifier, spellcastingAbility: numbers.ability });
   }
 
-  function readCheck(check, attack, numbers, { hideAttackMode, title = "", flurry, chained } = {}) {
+  function readCheck(check, attack, numbers, { hideAttackMode, title = "", flurry, chained, saveDisadvantage } = {}) {
     if (!check || check.kind === "direct") return { kind: "direct" };
     if (check.kind === "attack") {
       const alternative = check.attack === "spell" && !numbers.lockAttack && isAbility(check.ability) && check.ability !== numbers.ability
@@ -326,7 +327,8 @@
     const dcText = check.dc ? (dc === null ? "請確認豁免或檢定 DC" : "DC " + dc) : "";
     if (check.kind === "target-save") {
       const label = check.abilities.map(ability => abilityLabels[ability]).join("／");
-      return { kind: check.kind, dc, label: "目標" + label + "豁免", detail: parts(check.abilities.length > 1 && "由目標選擇屬性", dcText) };
+      return { kind: check.kind, dc, label: "目標" + label + "豁免",
+        detail: parts(check.abilities.length > 1 && "由目標選擇屬性", dcText, saveDisadvantage && "豁免有劣勢") };
     }
     const mode = globalScope.TabletopMode;
     const field = check.skill ? "skill-" + check.skill : check.ability + "-mod";
@@ -364,14 +366,18 @@
       const linkedDamage = options.builtInSpell && check.kind === "attack" && steps.some(next =>
         next.when?.step === index && next.when.result === "hit" && !next.check && next.effect?.kind === "damage");
       const spellWeapon = linkedDamage && step.check.attack === "weapon" ? options.spellWeapon : null;
-      const fighter = check.kind === "attack" && (effect?.kind === "damage" || linkedDamage)
-        ? fighterAttack(step.check.attack, attack, readAttack) : null;
-      return { step, label, heading, check, attack, readAttack, fighter, spellWeapon, linkedDamage, modifiers, added: addValue(effect?.add, numbers),
+      // 多次攻擊中途耗掉最後一次能力，後續各擊依然要確認命中與重擊。
+      const damagingAttack = check.kind === "attack" && (effect?.kind === "damage" || linkedDamage);
+      const confirmAttack = damagingAttack && (options.confirmAttack || needsD20Choice("attack", options.attackAdvantage));
+      const fighter = damagingAttack ? fighterAttack(step.check.attack, attack, readAttack) : null;
+      const spellSave = check.kind === "self-save" && (options.spellCast || options.builtInSpell)
+        && globalScope.TabletopMode?.getSpellResistance?.();
+      return { step, label, heading, check, attack, readAttack, fighter, spellWeapon, linkedDamage, confirmAttack, spellSave, modifiers, added: addValue(effect?.add, numbers),
         advantage: step.check?.kind === "attack" && (options.attackRoll === "advantage"
           || Boolean(options.attackAdvantage && step.check.attack === "spell")),
         attackFeature: step.check?.kind === "attack" ? options.attackFeature : null, offTurn: Boolean(options.offTurn), flurry: Boolean(options.flurry), chained: options.chained,
         sharesSaveWithNext: steps[index + 1]?.sharePreviousSave,
-        maximizeDamage: Boolean(options.maximizeDamage) && effect?.kind === "damage" && effect.target !== "self",
+        maximizeDamage: Boolean(step.maximize || options.maximizeDamage) && effect?.kind === "damage" && effect.target !== "self",
         halfOnAvoid: Boolean(options.halfOnAvoid) && effect?.kind === "damage" && effect.target !== "self",
         maximizeHealing: effect?.kind === "healing" && options.maximizeHealing || "" };
     });
@@ -428,13 +434,13 @@
   }
 
   // undo 是同一次施法先前的復原紀錄，復原時一起回到施法前。
-  function applyEffect(kind, amount, { target = "display", sourceLabel = "", trigger, undo } = {}) {
+  function applyEffect(kind, amount, { target = "display", sourceLabel = "", trigger, undo, spellDamage } = {}) {
     if (target !== "self" || amount === 0) return { ok: true, restoredHp: 0 };
     if (!isInteger(amount, 1, Number.MAX_SAFE_INTEGER)) return { ok: false };
     const mode = globalScope.TabletopMode;
     if (kind === "healing") return mode?.restoreHitPoints?.(amount, { sourceLabel, undo }) ?? { ok: false };
     if (kind === "temporary-hp") return mode?.grantTemporaryHitPoints?.(amount, { sourceLabel }) ?? { ok: false };
-    if (kind === "damage") return mode?.applyLifeOperation?.("damage", amount, { trigger }) ?? { ok: false };
+    if (kind === "damage") return mode?.applyLifeOperation?.("damage", amount, { trigger, spellDamage }) ?? { ok: false };
     return { ok: true };
   }
 
@@ -506,6 +512,9 @@
     const blessing = member("attack", "self-save")(check.kind) ? globalScope.TabletopMode?.getBlessing?.() : null;
     const row = { label: [check.label, item.step.repeatLabel].filter(Boolean).join("｜"), detail: parts(check.detail, blessing?.note), check: check.kind,
       ...(item.advantage ? { advantage: true } : {}), ...(blessing ? { bonusDie: blessing } : {}) };
+    if (item.spellSave && !globalScope.DiceRoller?.isEnabled?.()) {
+      row.detail = parts(row.detail, item.spellSave.name + "：豁免有優勢，同時有劣勢則抵銷");
+    }
     if (check.kind === "target-save") return [row];
     if (check.bonus === null) return [{ ...row, detail: parts(row.detail, "缺少數值，請手動擲骰") }];
     const displayLabel = label === row.label ? label : label + "｜" + check.label;
@@ -637,6 +646,10 @@
     }
     const followup = options.createFollowup?.(options.rolledEntries || [], { staged: true, resolved: Boolean(options.rolledEntries), ...options.attackResult });
     if (followup) content.append(followup);
+    if (!options.createFollowup && options.rolledEntries) {
+      const bonus = globalScope.TabletopWarlock?.patron?.damageChoice(options.rolledEntries.filter(entry => entry.row.spellDamage));
+      if (bonus) content.append(bonus.root);
+    }
     return globalScope.AppDialog.showContent({ title: options.title || "結算結果", content, confirmLabel: "完成", trigger: options.trigger });
   }
 
@@ -654,8 +667,10 @@
       if (row.kind === "healing" && finalAmount > 0) return options.onHealOther?.();
       return;
     }
-    const result = applyEffect(row.kind, finalAmount, { target: row.target, sourceLabel: options.sourceLabel, trigger: options.trigger, undo: options.undo });
+    const spellDamage = row.kind === "damage" && Boolean(options.spellCast || options.builtInSpell);
+    const result = applyEffect(row.kind, finalAmount, { target: row.target, sourceLabel: options.sourceLabel, trigger: options.trigger, undo: options.undo, spellDamage });
     const verify = status => {
+      if (status?.defenseNote) row.detail = parts(row.detail, status.defenseNote);
       if (!status?.ok) globalScope.AppDialog?.notify?.("請手動處理 " + finalAmount + " 點" + kindLabels[row.kind] + "。", { tone: "warning" });
     };
     if (typeof result?.then === "function") return result.then(verify);
@@ -722,9 +737,10 @@
   }
 
   // 「擲 1d20，加 7，輸入總值。」骰子和加值分開寫，不必看懂骰式。
-  function describeManualRoll(expression, multiplier) {
+  function describeManualRoll(expression, multiplier, d20Choice) {
     const terms = String(expression || "").replace(/\s+/g, "").match(/[+-]?[^+-]+/g) || [];
     const dice = terms.filter(term => /d/i.test(term));
+    if (d20Choice && dice[0] === "1d20") dice[0] = "2d20 " + d20Choice;
     const modifier = terms.filter(term => !/d/i.test(term)).reduce((sum, term) => sum + Number(term), 0);
     if (!dice.length || !Number.isFinite(modifier)) return "";
     return [`擲 ${dice.join("").replace(/^\+/, "")}`, modifier && `${modifier < 0 ? "減" : "加"} ${Math.abs(modifier)}`,
@@ -737,10 +753,12 @@
       || (options.directEffect && ["bonus", "penalty", "temporary-hp", "reduction"].includes(row.kind)))
       && readExtraDice(plan?.step.effect.formula ?? row.expression);
     const minimum = row.kind === "temporary-hp" ? row.min || 0 : 0;
-    const instruction = describeManualRoll(row.expression, row.multiplier);
+    const instruction = describeManualRoll(row.expression, row.multiplier, row.d20Choice);
+    const lowerBound = isCheckRoll && getD20Minimum();
     return globalScope.AppDialog?.requestNumber?.({
       title: options.title || "結算",
-      message: parts(row.label, !instruction && row.expression, minimum && `總值至少 ${minimum} 點`, !instruction && row.multiplier && "輸入擲出的點數，系統會乘以 " + row.multiplier, row.detail),
+      message: parts(row.label, !instruction && row.expression, minimum && `總值至少 ${minimum} 點`, !instruction && row.multiplier && "輸入擲出的點數，系統會乘以 " + row.multiplier, row.detail,
+        lowerBound && `${lowerBound.label}可將低於 ${lowerBound.d20Minimum} 的 d20 視為 ${lowerBound.d20Minimum}，請計入總值`),
       ...(instruction && { hint: instruction }),
       inputLabel: "手動擲骰總值",
       min: dice ? Math.max(minimum, dice.count + added) : isCheckRoll ? -999 : 0,
@@ -1041,7 +1059,7 @@
   }
 
   // attackFeature 是發起這次攻擊的能力（魯莽攻擊、荒野形態的野獸攻擊），固定先確認命中與重擊，再處理它的額外傷害。
-  function turnDamageFor({ step, attack, readAttack, fighter, spellWeapon, linkedDamage, attackFeature, offTurn, flurry, chained }) {
+  function turnDamageFor({ step, attack, readAttack, fighter, spellWeapon, linkedDamage, confirmAttack, attackFeature, offTurn, flurry, chained }) {
     if (step.check?.kind !== "attack") return null;
     const weapon = step.check.attack === "weapon";
     // 武器與徒手攻擊一律先確認命中與重擊，沒有命中加成的角色也一樣。
@@ -1065,7 +1083,7 @@
       optional.unshift(...turnStrikes);
       // 真擊術已在施法時指定武器和傷害類型，聖光打擊也已列入後續傷害。
       const strike = spellWeapon && strikeChoices(spellWeapon, () => spellWeapon, { typeChosen: true });
-      return fighter || strike || luck || peerless || spellWeapon || (linkedDamage && optional.length)
+      return fighter || strike || luck || peerless || spellWeapon || (linkedDamage && (optional.length || confirmAttack))
         ? { fighter, strike, benefits: optional, luck, peerless, savage, baseType: attackDamageType(spellWeapon) } : null;
     }
     if (attackFeature) optional.push(...attackFeature.benefits);
@@ -1078,7 +1096,7 @@
     const benefits = globalScope.TabletopMode?.getStateBenefits?.("turnDamage").filter(item =>
       item.available && item.rule.attacks.includes(step.check.attack)) || [];
     benefits.push(...turnStrikes, ...optional);
-    if (!strike && !benefits.length && !fighter && !luck && !peerless && !title && !strikes) return null;
+    if (!strike && !benefits.length && !fighter && !luck && !peerless && !title && !strikes && !confirmAttack) return null;
     return { strike, benefits, fighter, luck, peerless, savage, title, attack, variants, baseType: attackDamageType(attack, step.effect) };
   }
 
@@ -1378,7 +1396,7 @@
       strikes.push(...effects.map(line => ({ label: line.title, kind: "manual", target: "display", line, benefit: entry })));
       const afterHit = extras.get(entry)?.read();
       rows.push({ label: entry.name + "｜" + typeLabel, kind: "damage", target: "display", ...(entry.detail && { detail: entry.detail }),
-        benefit: entry, damageType, ...damage, ...(afterHit && { afterHit }) });
+        benefit: entry, damageType, ...damage, ...(entry.maximize && { maximize: true }), ...(afterHit && { afterHit }) });
     }
     // 接著再攻擊一次的能力，打中或沒打中都算。
     const nextAttack = benefits.find(entry => additional.get(entry)?.startsNext?.());
@@ -1450,7 +1468,7 @@
   // 只處理角色自己的檢定。手擲時只知道總值，原骰下限由玩家依輸入視窗的說明計入。
   async function replaceFailedCheck(check, result, options, isCurrent) {
     const mode = globalScope.TabletopMode;
-    const original = result.values?.[0];
+    const original = result.keptValue ?? result.values?.[0];
     const minimum = check.alternate?.minimum;
     const luck = mode?.getStrokeOfLuck?.();
     const message = parts(check.label, result.equation, "DC " + check.dc);
@@ -1487,11 +1505,138 @@
     return replacement && { ...replacement, label: "逢凶化吉" };
   }
 
+  // 只有自己的 D20 檢定經過這裡。目標豁免、查表與一般骰式不受影響。
+  function getD20Minimum() {
+    const mode = globalScope.TabletopMode;
+    if (mode?.getMode?.() !== "tabletop" || !mode.getActiveStateIds?.().length) return null;
+    return mode.getStateDefinitions().find(item => item.d20Minimum && mode.isStateActive(item.id));
+  }
+
+  function getD20Resource(property) {
+    const mode = globalScope.TabletopMode;
+    if (mode?.getMode?.() !== "tabletop") return null;
+    const feature = mode.getDefenseFeatures?.(property)[0];
+    if (!feature?.resource || (property === "cancelRollMode" && mode.isCharacterIncapacitated())) return null;
+    const option = { resourceKey: feature.resource.key, classEffect: true };
+    const pool = globalScope.TabletopActions?.getActionResourceState(option);
+    if (!pool || pool.unavailable || pool.remaining < 1) return null;
+    const current = mode.captureCombatCheck();
+    return {
+      id: feature.id, name: feature.name, remaining: pool.remaining,
+      spend() {
+        const now = current() && getD20Resource(property);
+        return now?.id === feature.id && now.remaining === pool.remaining && globalScope.TabletopActions.consumeActionResource(option);
+      }
+    };
+  }
+
+  function getCancelRollMode() {
+    const ability = getD20Resource("cancelRollMode");
+    return ability && {
+      ...ability,
+      action: { value: "cancel-mode", label: ability.name + "，擲 1 顆" },
+      hint: `反應・${ability.name}可取消優劣勢，消耗 1 次（剩 ${ability.remaining} 次）。`
+    };
+  }
+
+  // 只判斷狀態必然帶來的劣勢。恐懼來源、目標是否能看見等交由玩家裁定。
+  function hasD20Disadvantage(kind) {
+    if (!member("check", "attack")(kind)) return false;
+    const conditions = globalScope.TabletopMode?.getEffectiveConditionKeys?.();
+    return conditions?.has("poisoned") || (kind === "attack" && ["prone", "restrained", "blinded"].some(key => conditions?.has(key)));
+  }
+
+  function needsD20Choice(kind, advantage = false) {
+    return Boolean(globalScope.TabletopWizard?.canReplace?.() || getD20Minimum() || getD20Resource("grantRollAdvantage")
+      || (getCancelRollMode() && (advantage || hasD20Disadvantage(kind))));
+  }
+
+  // 已在優勢視窗選過顆數就不再詢問。選了反應也要等原操作準備完成，才一起消耗。
+  async function prepareD20(request, trigger) {
+    // 替換整次檢定的 d20 時不再取高或取低，也不消耗原先選的優劣勢能力。
+    // 等彈藥等前置條件通過後，由 DiceRoller 在記錄結果時才真正扣用。
+    const wizard = globalScope.TabletopWizard;
+    if (wizard?.canReplace?.()) {
+      const replacement = await wizard.choosePortent?.(request.label, trigger);
+      if (replacement === false) return null;
+      if (replacement) return { ...request, replacement, count: 1, keepHighest: false, keepLowest: false, spendD20: null };
+    }
+    if (request.modeChosen && !request.keepHighest) return request;
+    const grant = getD20Resource("grantRollAdvantage");
+    const reaction = getCancelRollMode();
+    if (!reaction && !grant) return request;
+    const mode = globalScope.TabletopMode;
+    const testTarget = request.d20Target;
+    const mark = testTarget && globalScope.getTabletopRollModes?.(mode.getMagicEffects(), {
+      wildShape: Boolean(mode.getShapeForm()), sources: mode.getEffectSources(), testTarget
+    })?.[testTarget]?.mode;
+    const low = request.disadvantage || mark === "disadvantage" || hasD20Disadvantage(request.d20Kind);
+    const high = request.keepHighest || mark === "advantage";
+    if (mark === "canceled" || (low && high)) return { ...request, count: 1, keepHighest: false, keepLowest: false };
+    if (high && (!reaction || request.modeChosen)) return { ...request, count: 2, keepHighest: true };
+    if (!grant && !low && !high) return request;
+    const current = globalScope.TabletopMode.captureCombatCheck();
+    const usual = low ? "擲 2 顆取低" : high ? "擲 2 顆取高" : "擲 1 顆";
+    const benefit = low ? "抵銷劣勢，擲 1 顆" : "獲得優勢，擲 2 顆取高";
+    globalScope.AppDialog.dismissToasts?.({ variant: "dice-roll" });
+    const choice = await globalScope.AppDialog.showContent({
+      title: request.label, trigger, stackOnTrigger: true, cancelLabel: "取消",
+      message: grant ? `${grant.name}可讓這次檢定${benefit}。消耗 1 次（剩 ${grant.remaining} 次）。`
+        : (low ? "本次檢定有劣勢。" : "本次檢定有優勢。") + "\n" + reaction.hint,
+      actions: [
+        ...(low || high ? [{ value: "single", label: "優劣相抵，擲 1 顆" }] : []),
+        grant ? { value: "grant", label: grant.name + (low ? "，擲 1 顆" : "，擲 2 顆取高") } : reaction.action,
+        { value: "keep", label: usual, intent: "primary" }
+      ]
+    });
+    if (!choice || !current()) return null;
+    const keepHighest = choice === "grant" ? !low : choice === "keep" && high;
+    const keepLowest = choice === "keep" && low;
+    return { ...request, count: keepHighest || keepLowest ? 2 : 1, keepHighest, keepLowest,
+      spendD20: choice === "grant" ? grant.spend : choice === "cancel-mode" ? reaction.spend : null };
+  }
+
+  async function chooseD20Minimum(result, trigger) {
+    const die = result?.keptValue ?? result?.values?.[0];
+    if (!Number.isInteger(die)) return result;
+    const effect = getD20Minimum();
+    if (!effect || die >= effect.d20Minimum) return result;
+    const current = globalScope.TabletopMode.captureStateCheck(effect.id);
+    const { label, d20Minimum: minimum } = effect;
+    const total = result.total - die + minimum;
+    const use = await globalScope.AppDialog.requestDecision({
+      title: label, trigger, stackOnTrigger: true, dismissOnBackdrop: false,
+      message: `${result.label}　${result.equation}。\n將 d20 的 ${die} 視為 ${minimum}，總值改為 ${total}。`,
+      cancelLabel: "保留原骰", confirmLabel: "改為 " + minimum
+    });
+    if (!current()) return null;
+    if (!use) return result;
+    globalScope.DiceRoller.recordFixedResult(total, `${label}・${result.label}（${die} 改為 ${minimum}）`);
+    // 保留擲骰紀錄。命中、死亡豁免、重擲等後續流程只看本次採用的骰值。
+    return { ...result, total, ...(result.keptValue === undefined ? { values: [minimum, ...result.values.slice(1)] } : { keptValue: minimum }),
+      equation: `${result.equation}（${label}將 ${die} 改為 ${minimum}）→ ${total}` };
+  }
+
+  async function rollD20(request, trigger) {
+    const roll = await prepareD20(request, trigger);
+    if (!roll || (!roll.force && !globalScope.DiceRoller?.isEnabled?.()) || (roll.beforeRoll && await roll.beforeRoll() === false)) return null;
+    if (roll.spendD20 && !roll.spendD20()) return null;
+    const ask = getD20Minimum();
+    const result = globalScope.DiceRoller.roll(ask ? { ...roll, notify: false, describeTotal: undefined } : roll);
+    if (!ask || !result) return result;
+    const chosen = await chooseD20Minimum(result, trigger);
+    if (chosen && roll.notify !== false) {
+      const note = [roll.describeTotal?.(chosen.total), chosen === result && result.note].filter(Boolean).join("。");
+      globalScope.AppDialog.notify(chosen.label + "：" + chosen.equation + (note ? "。" + note : ""), { variant: "dice-roll" });
+    }
+    return chosen;
+  }
+
   function needsOutcome(item, index, plans, target, options) {
     const { check, step } = item;
     if (turnDamageFor(item)) return true;
-    if (check.kind === "self-save" && check.dc !== null
-      && globalScope.TabletopMode?.getSaveRerolls?.().some(entry => entry.available)) return true;
+    if (check.kind === "self-save" && (options.onSelfSave || options.saveRoll || (check.dc !== null
+      && globalScope.TabletopMode?.getSaveRerolls?.().some(entry => entry.available)))) return true;
     if (check.kind === "direct") return false;
     const writes = step.effect?.target === "self" || (step.effect?.target === "choice" && target === "self")
       || (options.onHealOther && step.effect?.kind === "healing");
@@ -1510,6 +1655,9 @@
     return (result === "hit" && outcome === "miss" && prior.attack === "spell")
       || (result === "failure" && outcome === "success" && prior.kind === "target-save") ? outcome : "";
   }
+
+  const hasConditionalAttackAdvantage = () => hasFollowUps() || globalScope.TabletopMode?.isInvisible()
+    || globalScope.TabletopWarlock?.patron?.attackTarget();
 
   async function runStaged(plans, options, target) {
     const outcomes = new Map();
@@ -1555,41 +1703,70 @@
       if (options.canApply?.() === false) break;
       const checkRow = checkRows(item)[0];
       // 手擲尚未確認攻擊總值時可以取消。確認後即使未命中也要扣彈藥。
-      const manualAttack = check.kind === "attack" && checkRow?.expression && !globalScope.DiceRoller?.isEnabled?.();
+      const manualRoll = checkRow?.expression && !globalScope.DiceRoller?.isEnabled?.();
+      const manualAttack = check.kind === "attack" && manualRoll;
       const pending = turnDamageFor(item);
       // 法術的標題是「某某施法結果」，這時還沒有結果，只寫法術名稱。
       if (pending) pending.attackTitle = options.sourceLabel || options.title;
       // 已在能力視窗選好顆數時不再詢問，穩定瞄準仍算在這次攻擊用掉。
       const rollChosen = check.kind === "attack" && Boolean(options.attackRoll);
-      // 手擲時不問顆數，只在輸入視窗提醒。有上一擊留下的優勢時才問，讓玩家判斷是不是同一個目標。
+      // 手擲有上一擊留下的優勢時，也要讓玩家判斷是不是同一個目標。
       const hiding = check.kind === "attack" ? globalScope.TabletopRogue?.getHiding() : null;
-      const choose = check.kind === "attack" && !rollChosen && (!manualAttack || hasFollowUps() || globalScope.TabletopMode?.isInvisible()) && checkRow?.expression
+      const saveRoll = item.spellSave && options.saveRoll === "disadvantage" ? "canceled" : options.saveRoll;
+      const choose = item.spellSave && saveRoll !== "canceled" && checkRow?.expression && !manualRoll
+        ? globalScope.TabletopSpells.chooseAdvantage(check.label, item.spellSave.name + "：對抗法術的豁免有優勢。",
+          () => sameCombat() && globalScope.TabletopMode.getSpellResistance())
+        : check.kind === "attack" && !rollChosen && (!manualAttack || hasConditionalAttackAdvantage()) && checkRow?.expression
         && globalScope.TabletopSpells?.getAttackAdvantage?.({ innate: Boolean(checkRow.advantage), unmarked: Boolean(item.chained?.marked) });
       const aim = !choose && (manualAttack || rollChosen) ? globalScope.TabletopMode?.getSteadyAim?.() : null;
       if (aim?.ready && !rollChosen) checkRow.detail = parts(checkRow.detail, "穩定瞄準：本次攻擊有優勢，若另有劣勢則抵銷");
-      else if (manualAttack && !choose && checkRow.advantage) checkRow.detail = parts(checkRow.detail, "本次攻擊有優勢，擲 2 顆取高");
-      const selection = choose ? await choose(options.trigger)
-        : checkRow?.advantage && !manualAttack && checkRow.expression ? { count: 2, keepHighest: true } : null;
+      let selection = choose ? await choose(options.trigger)
+        : (checkRow?.advantage || (aim?.ready && !rollChosen)) && checkRow.expression ? { count: 2, keepHighest: true } : null;
+      if (!choose && check.kind === "self-save" && checkRow?.expression && saveRoll) {
+        const high = saveRoll === "advantage";
+        const low = saveRoll === "disadvantage";
+        selection = { count: high || low ? 2 : 1, keepHighest: high, keepLowest: low, disadvantage: low, modeChosen: !(high || low) };
+        if (!high && !low) checkRow.detail = parts(checkRow.detail, "優劣相抵");
+      }
       if (choose && (!selection || (pending && !damageIsCurrent(pending)) || options.canApply?.() === false)) break;
+      if (checkRow?.expression) {
+        const d20Target = check.kind === "check" ? step.check?.skill || "check:" + step.check?.ability
+          : check.kind === "self-save" ? "save:" + step.check?.ability : item.attack?.hand && "attack:" + item.attack.hand;
+        const canceled = (step.check?.attack === "spell" && options.attackModeCanceled) || (item.attackFeature && options.attackRoll === "single");
+        selection = await prepareD20({ ...selection, d20Kind: check.kind, d20Target, label: checkRow.label,
+          modeChosen: selection?.modeChosen || canceled }, options.trigger);
+        if (!selection || sameCombat?.() === false || (pending && !damageIsCurrent(pending)) || options.canApply?.() === false) break;
+        const { replacement } = selection;
+        if (replacement) checkRow.detail = parts(checkRow.detail, replacement.label + " " + replacement.value + " 點");
+      }
       if (pending && selection?.markedTarget) pending.markedTarget = true;
-      if (choose && manualAttack) checkRow.detail = parts(checkRow.detail, selection.keepHighest ? "本次攻擊有優勢，擲 2 顆取高" : "擲 1 顆");
+      if (manualRoll) {
+        checkRow.d20Choice = selection.keepHighest ? "取高" : selection.keepLowest ? "取低" : "";
+        if (checkRow.d20Choice || choose || selection.spendD20) {
+          checkRow.detail = parts(checkRow.detail, checkRow.d20Choice ? "擲 2 顆" + checkRow.d20Choice : "擲 1 顆");
+        }
+      }
       const spendAmmo = () => options.spendAttack ? options.spendAttack() !== false : globalScope.TabletopActions?.spendAttackAmmo?.(step.check) !== false;
       const noAmmo = () => {
         if (lines.length) void finish();
         return { ok: false, reason: "ammunition", results };
       };
       if (!manualAttack && !spendAmmo()) return noAmmo();
+      if (!manualRoll && selection?.spendD20 && !selection.spendD20()) break;
       const mode = globalScope.TabletopMode;
       const rerolls = check.kind === "self-save" && mode?.getSaveRerolls?.();
       const sameActor = member("self-save", "check")(check.kind) && mode?.captureCombatCheck?.();
-      let result = selection?.keepHighest && !manualAttack
-        ? globalScope.DiceRoller.roll({ ...selection, sides: 20, modifier: check.bonus, includeModifier: true, label: checkRow.label, notify: false, bonusDie: checkRow.bonusDie })
+      let result = (selection?.keepHighest || selection?.keepLowest || selection?.replacement) && !manualRoll
+        ? globalScope.DiceRoller.roll({ ...selection, sides: 20, modifier: check.bonus - (check.kind === "self-save" ? mode.getD20Penalty() : 0),
+          includeModifier: true, label: checkRow.label, notify: false, bonusDie: checkRow.bonusDie })
         : checkRow?.expression ? await readTotal(checkRow, options, true) : null;
+      if (result?.values) result = await chooseD20Minimum(result, options.trigger);
       if (checkRow?.expression && !result) break;
       if ((sameActor && !sameActor()) || (rerolls?.length && !rerolls[0].isCurrent())) return { ok: false, reason: "canceled", results };
-      if (manualAttack) {
+      if (manualRoll) {
         if ((aim && !aim.current()) || (pending && !damageIsCurrent(pending)) || options.canApply?.() === false) break;
-        if (!spendAmmo()) return noAmmo();
+        if (manualAttack && !spendAmmo()) return noAmmo();
+        if (selection.spendD20 && !selection.spendD20()) break;
       }
       if (result) {
         (selection?.aim || aim)?.use();
@@ -1643,7 +1820,8 @@
       let outcome = hit?.outcome || saveOutcome || (rerolls?.length || needsOutcome(item, index, plans, target, options)
         ? await pickOutcome(item, result, options, Boolean(rerolls?.length)) : null);
       if (outcome === "miss" && result && options.onMiss) {
-        const replacement = await options.onMiss({ result, trigger: options.trigger });
+        let replacement = await options.onMiss({ result, trigger: options.trigger });
+        if (replacement) replacement = await chooseD20Minimum({ ...replacement, label: check.label }, options.trigger);
         if (options.canApply?.() === false) break;
         if (replacement) {
           results.push(replacement);
@@ -1664,6 +1842,11 @@
         }
       }
       if (outcome) outcomes.set(index, outcome);
+      // 成敗確定後才套用依自身豁免觸發的效果，包含重擲和改寫原骰的結果。
+      if (outcome && check.kind === "self-save" && options.onSelfSave) {
+        const note = await options.onSelfSave(outcome, index);
+        if (note) lines.push(note);
+      }
       if (hit) {
         Object.assign(attackResult, { outcome, critical: outcome === "hit" && hit.critical });
         globalScope.TabletopRanger?.recordStrike([hit.nextAttack, ...(outcome === "hit" ? hit.rows.map(row => row.benefit) : [])], Boolean(item.chained));
@@ -1740,7 +1923,7 @@
       for (const row of rows) {
         if (row.benefit && !row.benefit.isCurrent()) break;
         // 需要另外付費的命中效果，扣用失敗時不擲這一筆，其他傷害照常。
-        if (row.benefit?.spend && !row.benefit.spend()) {
+        if (row.benefit?.spend && !await row.benefit.spend(options.trigger)) {
           lines.push(row.benefit.name + "所需的資源已變更，這次沒有追加。");
           continue;
         }
@@ -1882,10 +2065,13 @@
       if (options.directEffect && target === "self" && rows[0].kind === "temporary-hp" && globalScope.TabletopMode.getLifeStatus().temporaryHp) {
         return await chooseTemporaryHp(rows[0], options);
       }
+      const d20 = plans.filter(item => member("attack", "check", "self-save")(item.check.kind));
       if (plans.some((item, index) => needsOutcome(item, index, plans, target, options))
+        || d20.some(item => (item.spellSave && globalScope.DiceRoller?.isEnabled?.()) || needsD20Choice(item.check.kind, item.advantage))
         || (plans.some(item => item.check.kind === "attack")
-          && (globalScope.TabletopMode?.getSteadyAim?.()?.ready || hasFollowUps() || globalScope.TabletopMode?.isInvisible()))
+          && (globalScope.TabletopMode?.getSteadyAim?.()?.ready || hasConditionalAttackAdvantage()))
         || rows.some(row => row.expression && (row.target === "self" || row.kind === "healing") && !globalScope.DiceRoller?.isEnabled?.())
+        || (!globalScope.DiceRoller?.isEnabled?.() && options.builtInSpell && globalScope.TabletopWarlock?.patron?.needsDamageRoll(rows))
         || rows.some(row => row.target === "self" && row.kind === "damage")) {
         return await runStaged(plans, options, target);
       }
@@ -1899,5 +2085,5 @@
   }
 
   globalScope.TabletopResolution = Object.freeze({ MAX_STEPS, MAX_REPEATS, CANTRIP_TIERS, normalize, normalizeClassAction, describeSteps,
-    resolveSpellSteps, present, run, report, showSummary, applyEffect, describeOwnHp, createChoiceCard, getColossusSlayer, hasFollowUps, rememberFollowUp, createFollowUpField, createTargetPicker, createHealingTargetControl, criticalExpression, rollTurnDamage, rollSneakAttack, rollUnarmedDamage, describeManualRoll });
+    resolveSpellSteps, getD20Minimum, getCancelRollMode, needsD20Choice, prepareD20, chooseD20Minimum, rollD20, present, run, report, showSummary, applyEffect, describeOwnHp, createChoiceCard, getColossusSlayer, hasFollowUps, rememberFollowUp, createFollowUpField, createTargetPicker, createHealingTargetControl, criticalExpression, rollTurnDamage, rollSneakAttack, rollUnarmedDamage, describeManualRoll });
 })(typeof window !== "undefined" ? window : globalThis);

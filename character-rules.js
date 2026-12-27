@@ -436,7 +436,7 @@
     return "";
   }
 
-  // 本機子職可能不在另一個裝置上。存檔只標記實際選用的 ID 與主職勾選，兼職選項仍由 options.values 保存。
+  // 本機子職可能不在另一個裝置上。存檔只標記實際選用的 ID 與主職選項，兼職選項仍由 options.values 保存。
   let missingSubclassSources = [];
   function rawSubclassEntries(state) {
     const read = id => globalScope.document?.getElementById?.(id)?.value || "";
@@ -447,6 +447,12 @@
 
   function isSubclassOptionId(classId, key) {
     return typeof key === "string" && key.length <= 120 && key.startsWith(classId + "-") && /^[a-z][a-z0-9-]*$/u.test(key);
+  }
+
+  // 下拉沿用 optionIds，另以固定的欄位前綴識別。舊的勾選框仍只接受布林值 true。
+  function isSubclassSelectValue(classId, key, value) {
+    return key.startsWith(classId + "-select-") && typeof value === "string"
+      && value.length <= MULTICLASS_LIMITS.text && /^[a-z0-9-]+$/u.test(value);
   }
 
   function isValidSubclassSources(sources) {
@@ -464,7 +470,8 @@
     const entries = rawSubclassEntries(state);
     return sources.filter(({ classId, subclassId }) =>
       entries.some(item => item?.classId === classId && item.subclassId === subclassId)
-      && !getClassRules(classId)?.subclasses.some(item => item.id === subclassId));
+      && !getClassRules(classId)?.subclasses.some(item => item.id === subclassId))
+      .map(({ classId, subclassId, optionIds }) => ({ classId, subclassId, optionIds }));
   }
 
   function isMissingSubclassSource(classId, subclassId, state) {
@@ -476,16 +483,21 @@
     for (const { classId, subclassId } of rawSubclassEntries(data)) {
       const sub = getClassRules(classId)?.subclasses.find(item => item.id === subclassId);
       if (sub?.source === "private") {
-        const optionIds = classId === data.class ? sub.features.flatMap(feature =>
-          (feature.options || []).map(option => option.id).filter(id => data[id] === true && isSubclassOptionId(classId, id))) : [];
+        const optionIds = classId === data.class ? sub.features.flatMap(feature => {
+          const ids = (feature.options || []).map(option => option.id).filter(id => data[id] === true && isSubclassOptionId(classId, id));
+          const select = feature.select;
+          if (select && isSubclassOptionId(classId, select.id) && isSubclassSelectValue(classId, select.id, data[select.id])
+            && select.choices.some(choice => choice.value === data[select.id])) ids.push(select.id);
+          return ids;
+        }) : [];
         sources.push({ classId, subclassId, optionIds });
       } else if (!sub) {
         const source = missingSubclassSources.find(item => item.classId === classId && item.subclassId === subclassId);
         if (!source) continue;
-        // 僅轉存讀檔時確有勾選、目前沒有對應控制項的鍵，不能拿外來 ID 改寫其他欄位。
+        // 僅轉存讀檔時確有選擇、目前沒有對應控制項的鍵，不能拿外來 ID 改寫其他欄位。
         const optionIds = classId === data.class ? source.optionIds.filter(id => !Object.hasOwn(data, id)
           && !globalScope.document?.getElementById?.(id)) : [];
-        for (const id of optionIds) data[id] = true;
+        for (const id of optionIds) data[id] = source.values[id];
         sources.push({ classId, subclassId, optionIds });
       }
     }
@@ -681,9 +693,11 @@
 
   /** 讀檔（autosave、JSON、分享，已經過預檢與版本轉換）時換上角色資料的兼職欄位；沒有時是沒開兼職（不留上一張角色的）。 */
   function restoreCharacterMulticlassState(data) {
-    missingSubclassSources = data ? getMissingSubclassSources(data).map(({ classId, subclassId, optionIds }) => ({
-      classId, subclassId, optionIds: classId === data.class ? optionIds.filter(id => data[id] === true) : []
-    })) : [];
+    missingSubclassSources = data ? getMissingSubclassSources(data).map(({ classId, subclassId, optionIds }) => {
+      const ids = classId === data.class ? optionIds.filter(id => id.startsWith(classId + "-select-")
+        ? isSubclassSelectValue(classId, id, data[id]) : data[id] === true) : [];
+      return { classId, subclassId, optionIds: ids, values: Object.fromEntries(ids.map(id => [id, data[id]])) };
+    }) : [];
     const multiclass = isPlainObject(data) ? data[MULTICLASS_STATE_KEY] : null;
     characterMulticlass = isPlainObject(multiclass) && multiclass.enabled === true ? cloneJson(multiclass) : null;
     const used = isPlainObject(data) ? data[HIT_DICE_USED_STATE_KEY] : null;
@@ -769,10 +783,19 @@
       for (const feature of getClassFeatureRules(classId, subclassId)) {
         if (feature.level > level) continue;
         const kind = feature.subclass ? "subclass" : "class";
+        if (feature.surgeTable) {
+          for (const item of Object.values(feature.surgeTable.states)) {
+            if (!item.condition && !item.grants) continue;
+            const source = { kind, classId, id: feature.id, label: item.label, builtin: true };
+            const effects = item.condition ? { ...item.grants, conditions: [item.condition] } : item.grants;
+            sources.push({ source, effects, state: item.id, endsOnOffense: item.endsOnOffense, picks: {}, masteries: [] });
+          }
+        }
         const entries = [feature, ...(feature.options || []).filter(option => option.stateGrants && isCharacterClassOptionChecked(option.id))];
         for (const item of entries) {
           const source = { kind, classId, id: item.id, label: item.name || feature.name, builtin: true };
-          for (const { state, grants: effects } of item.stateGrants || []) sources.push({ source, effects, state, picks: {}, masteries: [] });
+          for (const { state, grants: effects } of item.stateGrants || []) sources.push({ source, effects, state,
+            ...(item.state?.endsOnOffense && state === item.id ? { endsOnOffense: true } : {}), picks: {}, masteries: [] });
         }
       }
     }
@@ -1264,6 +1287,7 @@
         use: feature.spellChoices.use,
         recover: feature.spellChoices.recover || "long",
         castingTime: feature.spellChoices.castingTime || "",
+        ...(feature.spellChoices.defaultCantrip ? { defaultCantrip: feature.spellChoices.defaultCantrip } : {}),
         slots: Object.freeze(feature.spellChoices.rings.map((ring, index) => Object.freeze({ key: feature.spellChoices.keys[index], ring })))
       }));
   }

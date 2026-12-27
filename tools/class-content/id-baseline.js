@@ -37,6 +37,7 @@ function collectPersistedIds(classes) {
   const addFeatures = (pack, features, classDef, subclass) => {
     const classId = classDef.id;
     for (const feature of features) {
+      for (const state of Object.values(feature.surgeTable?.states || {})) add(pack, "options", state.id);
       for (const choice of feature.stateChoice?.choices || []) add(pack, "options", feature.id + "/" + choice.id);
       if (feature.stateBenefit?.once || feature.stateBenefit?.saveReroll?.progression || feature.stateBenefit?.turnDamage) {
         add(pack, "options", feature.stateBenefit.state + "/" + feature.id);

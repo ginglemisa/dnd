@@ -1363,14 +1363,23 @@ function getSpellSummonTypes(spellId) {
   }) || [];
 }
 
+function getSpellSummonReferences(spellId) {
+  return SPELL_BEAST_REFERENCES[spellId]?.filter(([, id]) => window.BestiaryCatalog?.getRow(id)?.summon) || [];
+}
+
+// 法術附帶的形態和怪物目錄中的靈體共用判定，不必建立按鈕才能分辨傷害來源。
+function hasSpellSummon(spellId) {
+  return Boolean(window.SpellCatalog?.getCastMetadata?.(spellId)?.summon || getSpellSummonReferences(spellId).length);
+}
+
 // 只將內建法術附帶或目錄標為召喚物的資料卡帶進施法確認與結果視窗。
-function createSpellSummonButtons(spellId, level, { numbers, storedSpell, damageType, summonForm, committed = false } = {}) {
+function createSpellSummonButtons(spellId, level, { numbers, storedSpell, damageType, summonForm, halfSummonHp, committed = false } = {}) {
   const summon = window.SpellCatalog?.getCastMetadata?.(spellId)?.summon;
-  const references = SPELL_BEAST_REFERENCES[spellId]?.filter(([, id]) => window.BestiaryCatalog?.getRow(id)?.summon);
+  const references = getSpellSummonReferences(spellId);
   if (!summon && !references?.length) return [];
   const cast = {
     locked: true, committed, values: {
-      法術環階: level, 法術命中: numbers?.attackBonus, 法術DC: numbers?.saveDc, damageType, summonForm,
+      法術環階: level, 法術命中: numbers?.attackBonus, 法術DC: numbers?.saveDc, damageType, summonForm, halfSummonHp,
       熟練: numbers?.proficiencyBonus ?? (storedSpell ? undefined : window.getProficiencyBonus?.())
     }
   };

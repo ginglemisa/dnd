@@ -2,6 +2,8 @@
   "use strict";
 
   const books = { wizard: [], manual: [] };
+  // 法術書不區分抄錄與升級來源。只有玩家親自標記的免費法術才占用學者名額。
+  let freeSpells = {};
   let classBooks = {};
   let displayedBook = "";
   const catalog = () => globalScope.SpellCatalog;
@@ -127,15 +129,29 @@
 
   function getState() {
     return { version: 2, spellIds: [...activeBookIds()],
+      ...(Object.keys(freeSpells).length ? { freeSpells: bookSelections(freeSpells) } : {}),
       wizardSpellIds: [...books.wizard], manualSpellIds: [...books.manual] };
+  }
+
+  // 移出法術書才清除標記。降級、換子職或缺少內容包時保留原本的來源與法術。
+  function bookSelections(value) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+    const recorded = new Set(books.wizard);
+    return Object.fromEntries(Object.entries(value).flatMap(([key, ids]) => {
+      if (!bookSpellKey.test(key) || !Array.isArray(ids)) return [];
+      const selected = [...new Set(ids.filter(id => recorded.has(id)))];
+      return selected.length ? [[key, selected]] : [];
+    }));
   }
 
   function setState(value, options = {}) {
     if (value?.version >= 2) {
       books.wizard = normalize(value.wizardSpellIds);
       books.manual = normalize(value.manualSpellIds);
+      freeSpells = bookSelections(value.freeSpells);
     } else {
       books[isManual() ? "manual" : "wizard"] = normalize(value?.spellIds);
+      freeSpells = bookSelections(freeSpells);
     }
     if (options.sync !== false) changed();
   }
@@ -226,6 +242,107 @@
     document.getElementById("spellbook-clear-prepared").disabled = !clearablePrepared().length;
   }
 
+  function wizardBookPick() {
+    const wizard = classEntry("wizard");
+    if (!wizard?.subclassId || isManual()) return null;
+    const [grant] = globalScope.getClassPicks("wizard", wizard.level, { kind: "spellbookSpell", subclassId: wizard.subclassId });
+    if (!grant) return null;
+    const { feature, pick, count } = grant;
+    const limits = Array(count).fill(pick.maxLevel);
+    globalScope.getSpellSlotCounts(wizard).forEach((slots, index) => {
+      if (slots && index + 1 > pick.maxLevel) limits.push(index + 1);
+    });
+    return { id: feature.id, name: feature.name, school: pick.school, limits };
+  }
+
+  // 每次取得新環階各有一個名額。每道先占能容納它的最低環階，先選高環或低環都一樣。
+  function allocateFreeSpells(rule, selected) {
+    const remaining = [...rule.limits];
+    const retained = new Set();
+    for (const id of selected) {
+      const spell = catalog().getSpell(id);
+      const slot = spell && isBookRing(spell.level) && catalog().getSchool(id) === rule.school
+        && catalog().getClassIds(id).includes("wizard") ? remaining.findIndex(limit => limit >= spell.level) : -1;
+      if (slot < 0) retained.add(id);
+      else remaining.splice(slot, 1);
+    }
+    const count = rule.limits.length - remaining.length;
+    const summary = `已選 ${count}／${rule.limits.length} 道` + (retained.size ? `，另保留 ${retained.size} 道` : "");
+    return { remaining, retained, summary };
+  }
+
+  function renderFreeSpells(card, rule) {
+    let row = card.querySelector(".spellbook-free-spells");
+    if (!rule) {
+      row?.remove();
+      return;
+    }
+    if (!row) {
+      row = node("div", "spellbook-prepared-status spellbook-free-spells");
+      row.append(node("p", "spellbook-prepared-count"));
+      if (!inShareMode()) {
+        const button = node("button", "spellbook-free-choose", "免費收錄");
+        button.type = "button";
+        button.setAttribute("aria-haspopup", "dialog");
+        button.addEventListener("click", () => manageFreeSpells(button));
+        row.append(button);
+      }
+      document.getElementById("spellbook-list").before(row);
+    }
+    row.firstChild.textContent = rule.name + "　" + allocateFreeSpells(rule, freeSpells[rule.id] || []).summary;
+  }
+
+  function manageFreeSpells(trigger) {
+    const rule = wizardBookPick();
+    if (inShareMode() || !rule || displayedBookId() !== "wizard") return;
+    const snapshot = () => JSON.stringify([globalScope.WorkspaceCharacters?.getActive()?.id, wizardBookPick(), books.wizard, freeSpells]);
+    const opened = snapshot();
+    const selected = new Set(freeSpells[rule.id] || []);
+    const maximum = Math.max(...rule.limits);
+    const candidates = wizardSpells().filter(spell => spell.level <= maximum && catalog().getSchool(spell) === rule.school);
+    const ids = new Set(candidates.map(spell => spell.spellId));
+    for (const id of selected) {
+      if (!ids.has(id)) candidates.push(catalog().getSpell(id) || { spellId: id, level: -1 });
+    }
+    const limit = node("p", "spell-note-muted");
+    let allocation;
+    const picker = createSpellPicker({
+      mode: "prepared", getSpells: () => candidates,
+      getRings: () => bookRings.filter(ring => candidates.some(spell => spell.level === ring)),
+      beforeDraw() {
+        allocation = allocateFreeSpells(rule, selected);
+        const left = allocation.remaining;
+        const slots = [...new Set(left)].map(level => `${level} 環以下 ${left.filter(item => item === level).length} 道`);
+        limit.textContent = (slots.length ? "還可選 " + slots.join("、") + "。" : "名額已滿。")
+          + "收錄後仍須準備。取消勾選會保留書中法術。";
+      },
+      getCountSuffix: () => "，" + allocation.summary,
+      getState(spell) {
+        const id = spell.spellId;
+        const checked = selected.has(id);
+        const disabled = !checked && (!ids.has(id) || !allocation.remaining.some(limit => limit >= spell.level));
+        const note = allocation.retained.has(id) ? "暫不占名額，保留原紀錄" : books.wizard.includes(id) ? "已在書中" : "";
+        return { checked, disabled, note };
+      },
+      onToggle: (spell, checked) => checked ? selected.add(spell.spellId) : selected.delete(spell.spellId)
+    });
+    picker.toolbar.after(limit);
+    return globalScope.AppDialog.showContent({ title: rule.name + "・免費收錄", content: picker.body, variant: "spellbook",
+      confirmLabel: "儲存", cancelLabel: "取消", trigger, allowNested: true,
+      resolveConfirm() {
+        const current = allocateFreeSpells(rule, selected);
+        if (inShareMode() || opened !== snapshot() || [...current.retained].some(id => !freeSpells[rule.id]?.includes(id))) {
+          globalScope.AppDialog.notify("法術書或名額已變更，請重新開啟視窗。");
+          return false;
+        }
+        books.wizard = [...new Set([...books.wizard, ...selected])];
+        freeSpells = bookSelections({ ...freeSpells, [rule.id]: [...selected] });
+        changed();
+        return true;
+      }
+    });
+  }
+
   async function clearPrepared(trigger) {
     const count = clearablePrepared().length;
     if (!showsPreparedStatus() || !count) return;
@@ -251,6 +368,7 @@
         ? preparedEntries().map(entry => entry.spellId) : []));
       books.wizard = isManual() ? [] : [...legacy];
       books.manual = isManual() ? [...legacy] : [];
+      freeSpells = {};
     }
     render();
   }
@@ -292,6 +410,7 @@
     selector.value = id;
     selector.hidden = booksToShow.length < 2;
     renderPreparedStatus();
+    renderFreeSpells(card, id === "wizard" && wizardBookPick());
     document.getElementById("spellbook-title").textContent = booksToShow.find(book => book.id === id)?.name || "法術書";
     const manageButton = document.getElementById("spellbook-manage");
     if (manageButton) {
@@ -438,6 +557,7 @@
     const recorded = [...books.wizard, ...books.manual, ...Object.values(classBooks).flat()].includes(spellId);
     if (!recorded) return false;
     books.wizard = books.wizard.filter(id => id !== spellId);
+    freeSpells = bookSelections(freeSpells);
     books.manual = books.manual.filter(id => id !== spellId);
     Object.keys(classBooks).forEach(id => { classBooks[id] = classBooks[id].filter(entry => entry !== spellId); });
     changed();

@@ -37,6 +37,9 @@ const { loadRaces, loadPrivateRaceDescriptions } = require("./race-content/load"
 const { checkRaceIdBaseline } = require("./race-content/id-baseline");
 const { renderPrivateRaces, writeRaceData } = require("./race-content/site-data");
 
+// 私人預覽也依這份清單複製擴充，不掃描或執行其餘私人腳本。
+const PRIVATE_TABLETOP_FILES = Object.freeze(["tabletop-warlock.js", "tabletop-wizard.js"]);
+
 // 職業在 maxLevel 內開放的每一環法術位，都要有至少一個該職業可用（有網站版）的法術；
 // 否則角色有法術位卻沒有法術可準備（例如提高 maxLevel 時漏了高環法術的網站版）。
 function getHighestSpellSlotRing(classDef) {
@@ -258,6 +261,11 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
   // 上線建置（--stamp-version）或 --public-only 時私人資料檔為空檔。
   const privateClasses = includePrivate ? classes : null;
   checkStateGrants(publicClasses, publicFeats, publicSpells);
+  // 本機跑團擴充和私人目錄一起載入。公開建置與公開離線單檔不讀取這些檔案。
+  const privateTabletop = privateClasses ? PRIVATE_TABLETOP_FILES.map(name => {
+    const file = path.join(__dirname, "..", "content", "private", name);
+    return fs.existsSync(file) ? "\n" + fs.readFileSync(file, "utf8") : "";
+  }).join("") : "";
   if (privateClasses) checkStateGrants(privateClasses, feats, spells);
   const changed = [
     ...writeReferenceData(publicClasses, { stampIndex: stampVersion }),
@@ -269,7 +277,7 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
     ...writeSiteData(publicClasses, { privateClasses, multiclassRules: publicMulticlassRules, stampIndex: stampVersion,
       privateSource: privateClasses ? renderPrivateClassDescriptions(publicClasses, privateClassDescriptions, spells)
         + renderPrivateSpells(spells, privateNames) + renderPrivateFeatText(feats, privateFeatNames)
-        + renderPrivateBackgrounds(backgrounds, classes) + renderPrivateRaces(races, privateRaceDescriptions) : "" }),
+        + renderPrivateBackgrounds(backgrounds, classes) + renderPrivateRaces(races, privateRaceDescriptions) + privateTabletop : "" }),
     ...writeFeatData(publicFeats, { stampIndex: stampVersion }),
     ...writeBackgroundData(publicBackgrounds, publicClasses, { stampIndex: stampVersion }),
     ...writeRaceData(publicRaces, { stampIndex: stampVersion })
@@ -291,4 +299,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { build, checkReservedUserPrefix };
+module.exports = { build, checkReservedUserPrefix, PRIVATE_TABLETOP_FILES };

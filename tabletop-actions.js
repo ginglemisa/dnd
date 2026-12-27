@@ -640,6 +640,7 @@
       damage = [
         ...(base ? [{ ...damageAmount(base, modifier), damageType: damageTypeId(options.radiant ? radiantType : details.damageType) }] : []),
         ...details.extraDamage.map(extra => ({ expression: extra.dice, damageType: damageTypeId(extra.typeLabel), label: extra.label,
+          ...(extra.maximize && { maximize: true }),
           ...((details.unarmedEffects || details.sacredWeapon) && extra.sameType && { sameType: true }) }))
       ];
     }
@@ -648,7 +649,7 @@
       ...(weaponKind === "unarmed" || globalScope.getWeaponDefinition?.(details?.weapon)?.kind === "melee" ? globalScope.getMeleeHitDamage() : []),
       ...(weaponKind !== "unarmed" && globalScope.TabletopPaladin?.getWeaponDamage() || [])
     ];
-    for (const { label, formula, damageType } of onHit) damage.push({ label, expression: formula, damageType });
+    for (const { label, formula, damageType, maximize } of onHit) damage.push({ label, expression: formula, damageType, ...(maximize && { maximize: true }) });
     // 只有真的選了這把武器的精通才算。手填攻擊不知道用哪一項屬性，劃傷與失衡留給玩家計算。
     const masteries = kind === "weapon" && globalScope.isWeaponMasteryChosen?.(chosen) ? getHandMasteries(chosen) : [];
     const usedWeapon = kind === "weapon" ? details?.weapon || getEquippedWeapon(chosen) : null;
@@ -733,7 +734,7 @@
     });
   }
 
-  function appendDefinition(list, term, value, rollType = "", label = "", beforeRoll = null) {
+  function appendDefinition(list, term, value, rollType = "", label = "", beforeRoll = null, hand = "") {
     const item = createElement("div", "tabletop-weapon-field");
     const description = createElement("dd");
     const displayValue = value || "—";
@@ -760,16 +761,16 @@
           // 上一擊留下的優勢不會觸發重繪，按下時再讀。
           const choose = getChoice();
           const roll = choose ? await choose(button) : {};
-          if (!roll || !button.isConnected || !globalScope.DiceRoller?.isEnabled?.() || beforeRoll?.() === false) return;
-          const result = globalScope.DiceRoller?.roll?.({
+          if (!roll || !button.isConnected || !globalScope.DiceRoller?.isEnabled?.()) return;
+          const result = await globalScope.TabletopResolution.rollD20({
             count: 1,
             sides: 20,
             modifier,
             includeModifier: true,
-            label: `${label}${term}`,
+            label: `${label}${term}`, d20Kind: "attack", d20Target: hand && "attack:" + hand,
             bonusDie: globalScope.TabletopMode?.getBlessing?.(),
-            ...roll
-          });
+            ...roll, beforeRoll
+          }, button);
           if (result) {
             roll.aim?.use();
             roll.followUps?.use();
@@ -1016,7 +1017,7 @@
     appendWeaponNameField(list, weapon);
     const label = `${weapon.label}${weapon.name ? ` ${weapon.name}` : ""}`;
     const hitRoll = appendDefinition(list, "命中", weapon.hit, "hit", label,
-      () => spendAttackAmmo({ kind: "attack", attack: "weapon", hand: weapon.hand }));
+      () => spendAttackAmmo({ kind: "attack", attack: "weapon", hand: weapon.hand }), weapon.hand);
     const manualUnarmed = !weapon.attackDetails && globalScope.isUnarmedHandChoice?.(globalScope.getHandWeaponName?.(weapon.hand));
     const strike = manualUnarmed ? globalScope.getUnarmedStrikeEffects?.() : weapon.attackDetails?.unarmedEffects;
     appendDefinition(list, "傷害", weapon.damage, "damage", label, strike?.types.length ? (button, expression) => {
@@ -1380,13 +1381,36 @@
       appendMagicItemActionControl(description, option);
       return description;
     }
+    if (option.escapeCost) {
+      const mode = globalScope.TabletopMode;
+      const keys = ["grappled", "restrained"];
+      const available = () => keys.filter(key => mode.getRemovableConditions([key]).length);
+      const cost = option.escapeCost + " 呎移動力";
+      const run = async trigger => {
+        const current = mode.captureStateCheck(option.while);
+        const key = await globalScope.AppDialog.showContent({
+          title: option.label, trigger, message: "花費 " + cost + "。束縛須為非魔法造成。",
+          actions: available().map(value => ({ label: "解除" + mode.getConditionNames([value])[0], value })),
+          cancelLabel: "取消"
+        });
+        if (key && current() && available().includes(key) && mode.endOwnConditions([key]).length) {
+          globalScope.AppDialog.notify("已解除" + mode.getConditionNames([key])[0] + "。請扣除 " + cost + "。");
+        }
+      };
+      description.append(createTabletopActionArea({
+        primary: { label: "掙脫", disabled: !available().length, run },
+        status: available().length ? "花費 " + cost : "目前沒有擒抱或束縛可解除"
+      }));
+      return description;
+    }
     if (option.stateId && globalScope.TabletopStates?.appendActionControl(description, option.stateId)) return description;
     if (option.while && option.featureId) globalScope.TabletopStates?.appendBenefitControl(description, option.while, option.featureId);
     if (option.featureId) appendFontOfMagicControl(description, option);
-    const attackAction = globalScope.TabletopWarlock?.getOnHitAction(option) || globalScope.TabletopBarbarian?.getAttackAction(option)
+    const attackAction = globalScope.TabletopSurge?.getAction(option) || globalScope.TabletopWarlock?.patron?.getAction(option)
+      || globalScope.TabletopWarlock?.getOnHitAction(option) || globalScope.TabletopBarbarian?.getAttackAction(option)
       || globalScope.TabletopBard?.getReactionAction(option) || globalScope.TabletopMonk?.getAction(option)
       || globalScope.TabletopPaladin?.getAction(option) || globalScope.TabletopRanger?.getAction(option)
-      || globalScope.TabletopRogue?.getAction(option);
+      || globalScope.TabletopRogue?.getAction(option) || globalScope.TabletopWizard?.getAction?.(option);
     if (attackAction) {
       description.append(createTabletopActionArea(attackAction));
       return description;
@@ -1436,7 +1460,7 @@
       const isInspiration = isGivingInspiration(option);
       const intervention = option.featureId === "cleric-divine-intervention";
       const useLabel = option.healingDie ? "選骰治療" : rage ? "恢復狂暴次數" : option.pactSlotLimit ? "恢復契約法術位" : intervention ? "選擇牧師法術"
-        : option.layOnHands ? "使用聖療" : option.preserveLife ? "分配治療" : option.divineSpark ? "使用神聖火花"
+        : option.areaRestoration ? "分配治療" : option.cancelRollMode ? "抵銷優劣勢" : option.layOnHands ? "使用聖療" : option.preserveLife ? "分配治療" : option.divineSpark ? "使用神聖火花"
         : option.featureId === "cleric-turn-undead" ? "驅散不死生物"
         : option.presentation?.useLabel || (isInspiration ? "給予激勵" : option.featureId === "fighter-second-wind" ? "使用回氣"
           : option.featureId === "fighter-action-surge" ? "使用動作如潮" : option.featureId === "fighter-tactical-mind" ? "使用戰術思維" : "使用能力");
@@ -1536,8 +1560,8 @@
       const opened = currentMode;
       const recovery = resourceRecoveryAction(resource, option.restoreWith, () => {
         const current = getModeOptionSet(opened).visible.find(item => item.preferenceKey === option.preferenceKey);
-        return current?.restoreWith === option.restoreWith && getActionResourceState(current);
-      }, option.key);
+        return current?.restoreWith === option.restoreWith && current.restoreCost === option.restoreCost && getActionResourceState(current);
+      }, option.key, option.restoreCost);
       if (recovery) secondary.push(recovery);
     }
     return secondary;
@@ -1804,7 +1828,7 @@
         : !rage ? "" : spent >= spec.maximum ? "持久狂暴已用過，長休後可再用。"
         : !rageSpent ? "狂暴次數已滿，無須恢復。" : "",
       // 次數類只允許已核對的職業狀態選項改變消耗，一般按鈕仍扣 1 次。
-      cost: Math.min(5, Math.max(1, Number.parseInt(points ? option.resourceCost : option.stateChoiceCost, 10) || 1)),
+      cost: Math.min(points && option.recoveryCost ? 9 : 5, Math.max(1, Number.parseInt(points ? option.resourceCost : option.stateChoiceCost, 10) || 1)),
       points,
       recovery: spec.recovery
     };
@@ -2135,7 +2159,7 @@
   // 動作和持續狀態共用次數兌換。只恢復次數，不代替玩家啟動或重設狀態。
   function resourceRecoveryAction(pool, sourceKey, readCurrentPool, variantKey, cost = 1) {
     const mode = globalScope.TabletopMode;
-    const sourceOption = { resourceKey: sourceKey, resourceCost: cost, classEffect: true };
+    const sourceOption = { resourceKey: sourceKey, resourceCost: cost, classEffect: true, recoveryCost: true };
     const source = getActionResourceState(sourceOption);
     if (source?.kind !== "stored" || pool?.kind !== "stored" || source.key === pool.key || pool.remaining >= pool.maximum) return null;
     const unit = source.points ? "點" : "次";
@@ -2176,34 +2200,57 @@
       const pool = current && getActionResourceState(current);
       if (pool?.kind !== "stored" || !current.healingDie || !pool.remaining || mode.isCharacterIncapacitated()) return null;
       return { id: globalScope.WorkspaceCharacters?.getActive?.()?.id, key: current.key, pool,
-        die: current.healingDie, health: mode.getLifeStatus() };
+        healing: globalScope.TabletopWarlock?.patron?.getHealing(current), die: current.healingDie, health: mode.getLifeStatus() };
     };
     const before = read();
     if (!before) return;
-    const { pool, die, health } = before;
+    const { pool, die, health, healing } = before;
     const label = pool.label;
     const warn = message => globalScope.AppDialog.notify(message, { tone: "warning" });
     const stale = () => JSON.stringify(before) !== JSON.stringify(read());
     const changed = "角色或資源已變更，這次沒有消耗資源。";
-    if (health.currentHp === null || !(health.maximumHp > 0)) return warn("請先填寫目前與最大 HP。");
+    const noHp = health.currentHp === null || !(health.maximumHp > 0);
+    if (!healing && noHp) return warn("請先填寫目前與最大 HP。");
     const auto = globalScope.DiceRoller?.isEnabled?.();
     const missing = health.maximumHp - health.currentHp;
-    const hint = `目前 HP ${health.currentHp}／${health.maximumHp}` + (missing > 0
+    const hint = noHp ? "請先填寫目前與最大 HP 才能治療自己。" : `目前 HP ${health.currentHp}／${health.maximumHp}` + (missing > 0
       ? `，最多可恢復 ${missing} 點。依骰值總和治療自己。`
       : "。你的 HP 已滿。現在擲骰仍會消耗骰子，但不會恢復 HP。");
     const field = createElement("label", "tabletop-cast-form__field");
     const select = document.createElement("select");
-    for (let n = 1; n <= pool.remaining; n++) select.add(new Option(`${n}d${die}（剩 ${pool.remaining - n} 顆）`, String(n)));
+    select.dataset.stateTransient = "true";
+    const limit = Math.min(pool.remaining, healing?.limit ?? pool.remaining);
+    for (let n = 1; n <= limit; n++) select.add(new Option(`${n}d${die}（${healing ? "用後" : ""}剩 ${pool.remaining - n} 顆）`, String(n)));
     field.append("消耗骰數", select);
+    const content = createElement("div", "tabletop-cast-form");
+    const target = healing && globalScope.TabletopResolution.createTargetPicker("這次治療誰？",
+      [["self", "自己", noHp], ["other", "其他生物"]]);
+    const detail = createElement("p", "tabletop-cast-form__hint");
+    if (target) {
+      detail.setAttribute("aria-live", "polite");
+      detail.textContent = noHp ? hint : "請選擇治療對象。";
+      target.element.addEventListener("change", () => {
+        detail.textContent = target.value === "other" ? "選擇 " + healing.other + "，由對方記錄恢復的 HP。" : hint;
+      });
+      content.append(target.element, detail);
+    }
+    content.append(field);
     const count = await globalScope.AppDialog.showContent({
-      title: label, trigger, content: field, cancelLabel: "取消", confirmLabel: auto ? "擲骰並治療" : "輸入骰值",
-      message: hint,
-      resolveConfirm: () => Number(select.value)
+      title: label, trigger, content, cancelLabel: "取消", confirmLabel: auto ? "擲骰並治療" : "輸入骰值",
+      message: target ? "" : hint,
+      resolveConfirm: () => {
+        if (target && !target.value) {
+          target.focus();
+          return false;
+        }
+        return Number(select.value);
+      }
     });
-    if (!Number.isInteger(count) || count < 1 || count > pool.remaining) return;
+    if (!Number.isInteger(count) || count < 1 || count > limit) return;
+    const other = target?.value === "other";
     const expression = count + "d" + die;
     const total = auto ? null : await globalScope.AppDialog.requestNumber({
-      title: label, trigger, message: hint + "請手動擲 " + expression + "。", inputLabel: "骰值總和",
+      title: label, trigger, message: (other ? "" : hint) + "請手動擲 " + expression + "。", inputLabel: "骰值總和",
       min: count, max: count * die, confirmLabel: "治療", cancelLabel: "取消"
     });
     if (!auto && !Number.isInteger(total)) return;
@@ -2212,6 +2259,10 @@
     const amount = auto ? roll?.total : total;
     if (!Number.isInteger(amount) || amount < count || amount > count * die) return warn("無法取得骰值，未消耗骰子。");
     if (stale()) return warn(changed);
+    if (other) {
+      if (!mode.setBuiltInResourceSpent(pool.key, pool.maximum - pool.remaining + count, pool.maximum)) return warn(changed);
+      return globalScope.AppDialog.notify(`${label}｜目標恢復 ${roll?.equation || amount} HP。剩 ${pool.remaining - count} 顆。`);
+    }
     const result = await mode.applyLifeOperation("heal", amount, { poolCost: { key: pool.key, count } });
     if (!result.ok) return warn(result.message);
     globalScope.AppDialog.notify(`${label} ${roll?.equation || amount}。${globalScope.TabletopResolution.describeOwnHp(health.currentHp, true)}。剩 ${pool.remaining - count} 顆。`);
@@ -2312,6 +2363,117 @@
     // 要照著請隊友更新 HP，用視窗留到玩家看完。
     void globalScope.TabletopResolution.showSummary([amount && `${globalScope.TabletopResolution.describeOwnHp(currentHp)}。`,
       total > amount && `其他受創生物共可分配 ${total - amount} 點，每人最多恢復到最大 HP 的一半。`], { title: "維持生命", trigger });
+  }
+
+  // 只列出已記在自己身上的法術。共用專注時可單獨解除自己的效果，不替隊友決定。
+  function personalSpells(maximum) {
+    const mode = globalScope.TabletopMode;
+    const eligible = id => globalScope.SpellCatalog.getSpell(id)?.level <= maximum;
+    const list = [...mode.getSelfSpellEffects(), ...mode.getPersistentSpellEffects()]
+      .filter(item => item.active && eligible(item.spellId))
+      .map(item => ({ name: item.name, end: item.end || (() => mode.setPersistentSpellEffect(item.spellId, false)) }));
+    const cast = mode.getConcentrationCast();
+    if (cast?.onSelf && cast.effectiveLevel <= maximum) {
+      list.push({ name: globalScope.SpellCatalog.getDisplayName(cast.spellId), cast });
+    }
+    for (const state of mode.getStateDefinitions()) {
+      if (state.grantedSpell && eligible(state.grantedSpell) && mode.getActiveStateRecord(state.id)?.choices?.["effect-target"] === "self") {
+        list.push({ name: state.label, end: () => mode.endState(state.id) });
+      }
+    }
+    return list;
+  }
+
+  async function requestAreaRestoration({ total, maxSpellLevel, note }, { trigger, message, canUse, spend }, pool) {
+    const mode = globalScope.TabletopMode;
+    const { currentHp, maximumHp } = mode.getLifeStatus();
+    const ownLimit = currentHp === null || !maximumHp ? 0 : Math.max(0, Math.min(maximumHp - currentHp, total));
+    const content = createElement("div", "tabletop-cast-form");
+    const left = createElement("p", "tabletop-cast-form__hint");
+    left.setAttribute("aria-live", "polite");
+    const fields = [];
+    const add = createElement("button", "tabletop-compact-button", "新增治療對象");
+    add.type = "button";
+    const spells = personalSpells(maxSpellLevel);
+    const stop = createElement("input");
+    const dispel = createElement("input");
+    const cast = spells.find(entry => entry.cast)?.cast;
+    const amount = field => field.input.valueAsNumber || 0;
+    const sum = () => fields.reduce((value, field) => value + amount(field), 0);
+    const valid = () => fields.every(field => field.input.validity.valid) && sum() <= total;
+    function addField(max, self = false) {
+      const label = createElement("label", "tabletop-cast-form__field");
+      const input = createElement("input");
+      input.type = "number";
+      input.min = "0";
+      input.max = String(max);
+      input.inputMode = "numeric";
+      input.dataset.stateTransient = "true";
+      input.placeholder = "0";
+      const name = self ? "自己" : "目標 " + (fields.length + (ownLimit ? 0 : 1));
+      label.append(self ? name + "（最多 " + max + " 點）" : name, input);
+      fields.push({ input, self, name });
+      content.insertBefore(label, add);
+      return input;
+    }
+    const ok = await globalScope.AppDialog.requestDecision({
+      title: pool.label, trigger, message: message + "可分配最多 " + total + " 點治療，留空就不治療。", confirmLabel: "使用" + pool.label,
+      cancelLabel: "取消", dismissOnBackdrop: false,
+      renderContent(body, controls) {
+        content.append(add, left);
+        if (ownLimit) addField(ownLimit, true);
+        addField(total);
+        add.addEventListener("click", () => addField(total).focus());
+        const checkbox = (input, text) => {
+          const label = createElement("label", "tabletop-state-choices");
+          input.type = "checkbox";
+          input.dataset.stateTransient = "true";
+          label.append(input, text);
+          content.append(label);
+          return label;
+        };
+        if (spells.length) {
+          checkbox(dispel, "解除自己身上的法術（" + maxSpellLevel + " 環以下，含本環）");
+          content.append(createElement("p", "tabletop-cast-form__hint",
+            spells.map(item => item.name).join("、") + "。請先確認施放環階，升環超過上限時改用手動解除。"));
+          if (cast) {
+            const row = checkbox(stop, "一併停止專注（沒有其他目標時）");
+            row.hidden = true;
+            dispel.addEventListener("change", () => { row.hidden = !dispel.checked; });
+          }
+        }
+        content.append(createElement("p", "", note));
+        const update = () => {
+          left.textContent = !valid() ? "請檢查整數、個人上限與治療總額。" : "還可分配 " + (total - sum()) + " 點。";
+          controls.setConfirmDisabled?.(!valid());
+        };
+        content.addEventListener("input", update);
+        update();
+        body.append(content);
+      }
+    });
+    if (!ok || !valid()) return;
+    if (dispel.checked && (JSON.stringify(spells) !== JSON.stringify(personalSpells(maxSpellLevel)) || cast && cast !== mode.getConcentrationCast())) {
+      return globalScope.AppDialog.notify("法術已變更，請重新確認。", { tone: "warning" });
+    }
+    const own = fields.find(field => field.self);
+    if (own && amount(own)) {
+      if (!canUse()) return;
+      const result = await mode.applyLifeOperation("heal", amount(own), { poolCost: { key: pool.key, count: pool.cost } });
+      if (!result.ok) return globalScope.AppDialog.notify(result.message, { tone: "warning" });
+    } else if (!spend()) return;
+    const lines = fields.filter(field => amount(field)).map(field => field.name + "恢復 " + amount(field) + " 點 HP。");
+    if (dispel.checked) {
+      for (const spell of spells) {
+        if (spell.cast) {
+          if (stop.checked) mode.stopConcentration();
+          else mode.endConcentrationOnSelf(spell.cast, "已解除自己身上的法術。");
+        } else spell.end();
+      }
+      lines.push("已解除" + spells.map(item => item.name).join("、") + "。");
+    }
+    lines.push(note, "其他選定目標身上的 " + maxSpellLevel + " 環以下法術一併結束。");
+    await globalScope.TabletopResolution.showSummary(lines, { title: pool.label, trigger });
   }
 
   async function requestLayOnHands({ conditions, conditionCost }, { trigger, canUse }, pool) {
@@ -2422,6 +2584,7 @@
       || !globalScope.TabletopWarlock.recoverSlots(current.pactSlotLimit, () => Boolean(consumeActionResource(current, { deferUpdate: true })))) {
       return globalScope.AppDialog.notify("角色或資源已變更，這次沒有消耗資源。", { tone: "warning" });
     }
+    await globalScope.TabletopWarlock.patron?.afterRecovery(trigger);
     globalScope.AppDialog.notify(`已恢復 ${count} 個 ${slots.level} 環契約法術位。`, { tone: "success" });
   }
 
@@ -2449,7 +2612,7 @@
     const actionToken = (action, pool, dice) => JSON.stringify([globalScope.WorkspaceCharacters?.getActive?.()?.id,
       removable(action), action.divineSpark, action.divineSpark && globalScope.DiceRoller.isEnabled(),
       action.wish, action.wish && globalScope.DiceRoller.isEnabled(),
-      action.preserveLife, (action.preserveLife || action.layOnHands) && globalScope.TabletopMode.getLifeStatus(),
+      action.preserveLife, action.areaRestoration, (action.areaRestoration || action.preserveLife || action.layOnHands) && globalScope.TabletopMode.getLifeStatus(),
       action.layOnHands, action.layOnHands && globalScope.TabletopMode.getRemovableConditions(action.layOnHands.conditions),
       action.turnUndead, action.key, action.label, action.while, action.dice, action.description, pool.maximum,
       pool.key, pool.label, pool.points, pool.remaining, pool.cost, dice?.ok, dice?.text, targetHp(action, pool)]);
@@ -2463,7 +2626,7 @@
     const cost = `${formatResourceCost(resource)}（${resource.remaining} → ${resource.remaining - resource.cost}）`;
     const spend = `消耗 ${cost}`;
     if (option.pactSlotLimit) return requestPactSlotRecovery(option, resource, spend, trigger, readAction);
-    if (option.divineSpark || option.preserveLife || option.layOnHands) {
+    if (option.divineSpark || option.preserveLife || option.layOnHands || option.areaRestoration) {
       const key = option.preferenceKey;
       if (!expected || runningActions.has(key)) return;
       const check = consume => {
@@ -2478,6 +2641,7 @@
       runningActions.add(key);
       try {
         if (option.divineSpark) await requestDivineSpark(option.divineSpark, pending);
+        else if (option.areaRestoration) await requestAreaRestoration(option.areaRestoration, pending, resource);
         else if (option.layOnHands) await requestLayOnHands(option.layOnHands, pending, resource);
         else await requestPreserveLife(option.preserveLife, pending, globalScope.TabletopMode.getLifeStatus(), resource);
       } finally {
@@ -2506,6 +2670,7 @@
       title: recovery ? "使用持久狂暴？" : inspirationDie ? "給予激勵" : option.turnUndead ? title : `使用${title}`,
       message: recovery ? `狂暴次數會從 ${recovery.remaining} 次恢復到 ${recovery.maximum} 次。長休後才能再用持久狂暴。`
         : option.featureId === "fighter-action-surge" ? `${spend}。在你的回合多執行 1 個動作，不能是魔法動作。${resource.maximum > 1 ? "每回合最多 1 次。" : ""}`
+        : option.cancelRollMode ? spend + "，使用反應。請對方只擲 1 顆 d20。"
         : conditions ? `${spend}，解除${conditions.join("、")}。`
         : option.turnUndead ? `${spend}。\n${globalScope.TabletopCleric.turnUndeadSave(option.turnUndead)}失敗會恐慌並失能 1 分鐘。`
         : inspirationDie ? `消耗 1 次激勵（${resource.remaining} → ${resource.remaining - 1}），給另一個生物 1 顆 d${inspirationDie}。\n告訴對方：1 小時內，檢定、攻擊或豁免失敗時，可以擲這顆骰加上去，擲過就用掉。`
@@ -2572,6 +2737,7 @@
     const attacks = globalScope.TabletopMode.getAttackCounts().regular;
     globalScope.AppDialog?.notify(
       recovery ? `狂暴已恢復至 ${pool.maximum}/${pool.maximum} 次。長休後可再用持久狂暴。`
+        : option.cancelRollMode ? `這次只擲 1 顆 d20。${remainingResource.label}剩 ${remainingResource.remaining} 次。`
         : inspirationDie ? `對方獲得 1 顆 d${inspirationDie} 激勵骰。你的激勵剩 ${remainingResource.remaining}／${remainingResource.maximum} 次。`
         : option.featureId === "fighter-action-surge" ? `動作如潮剩餘 ${remainingResource.remaining}/${remainingResource.maximum}。現在可多執行 1 個動作，例如攻擊動作${attacks > 1 ? `（可攻擊 ${attacks} 次）` : ""}，但不能是魔法動作。`
         : `已使用${title}；${remainingResource.label}剩餘 ${remainingResource.remaining}/${remainingResource.maximum}。`,

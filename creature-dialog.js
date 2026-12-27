@@ -85,8 +85,8 @@
     const list = el("dl", "", "weapon-attack-fields tabletop-weapon-fields");
     const rollLabel = `${creatureName}${action.name}`;
     weaponField(list, "名稱", el("span", action.name, "druid-beast-attack-card__name"));
-    weaponField(list, "命中", inlineRoll(signed(action.hit), `${rollLabel}命中`, () => globalScope.DiceRoller?.roll?.({
-      count: 1, sides: 20, modifier: action.hit, includeModifier: true, label: `${rollLabel}命中`, bonusDie: tabletop()?.getBlessing?.() }), used));
+    weaponField(list, "命中", inlineRoll(signed(action.hit), `${rollLabel}命中`, event => globalScope.TabletopResolution.rollD20({
+      count: 1, sides: 20, modifier: action.hit, d20Kind: "attack", includeModifier: true, label: `${rollLabel}命中`, bonusDie: tabletop()?.getBlessing?.() }, event.currentTarget), used));
     weaponField(list, "傷害", ...(action.damage || []).map(damage => damage.expression
       ? inlineRoll(damageText(damage), `${rollLabel}傷害 ${damageText(damage)}`, () => globalScope.DiceRoller?.rollExpression?.(damage.expression, { label: `${rollLabel}：${damageText(damage)}` }), used)
       : el("span", damageText(damage), "druid-beast-attack-card__fixed")));
@@ -202,10 +202,10 @@
     if (Number.isFinite(action.hit)) {
       const hit = signed(action.hit);
       const label = `命中 ${hit}`;
-      if (canRoll) actions.append(inlineRoll(label, `${action.name}的命中，${hit}`, () => {
-        const bonusDie = own ? tabletop()?.getBlessing?.() : null;
-        globalScope.DiceRoller?.rollExpression?.(`1d20${action.hit >= 0 ? "+" : ""}${action.hit}${bonusDie?.formula || ""}`,
-          { label: `${action.name}命中`, bonusDie });
+      if (canRoll) actions.append(inlineRoll(label, `${action.name}的命中，${hit}`, event => {
+        if (own) return globalScope.TabletopResolution.rollD20({ count: 1, sides: 20, modifier: action.hit, d20Kind: "attack", includeModifier: true,
+          label: `${action.name}命中`, bonusDie: tabletop()?.getBlessing?.() }, event.currentTarget);
+        globalScope.DiceRoller?.rollExpression?.(`1d20${action.hit >= 0 ? "+" : ""}${action.hit}`, { label: `${action.name}命中` });
       }, false));
       else actions.append(el("span", label));
     }
@@ -384,7 +384,9 @@
   const eligible = (row, level) => globalScope.isDruidWildShapeCandidate?.(row, level);
   const recordName = record => catalog()?.getRow(record?.form)?.name || "找不到生物資料";
 
-  function validateStart({ form, by } = {}) {
+  // 自己施放也可能免專注。這種變形不取代原本的專注，也不隨它結束。
+  const needsConcentration = record => record?.by === "self" && record.choices?.concentration !== "free";
+  function validateStart({ form, by, concentrationFree = false } = {}) {
     const blocker = polymorphBlocker();
     if (blocker) return { ok: false, message: blocker };
     const level = globalScope.getCharacterTotalLevel?.() || 0;
@@ -393,12 +395,14 @@
     if (!["self", "other"].includes(by) || !eligible(row, level) || !creature?.hpAverage) {
       return { ok: false, message: "請選擇挑戰等級不超過角色等級的野獸。" };
     }
-    return { ok: true, record: { id: POLYMORPH_ID, form, by }, temporaryHp: creature.hpAverage };
+    const record = { id: POLYMORPH_ID, form, by };
+    if (by === "self" && concentrationFree) record.choices = { concentration: "free" };
+    return { ok: true, record, temporaryHp: creature.hpAverage };
   }
 
   function endReason(record, combatState) {
     if (!combatState.temporaryHp) return "臨時 HP 歸零，變形術結束。";
-    if (record.by === "self" && combatState.concentrationSpellId !== "polymorph") return "專注結束，已解除變形。";
+    if (needsConcentration(record) && combatState.concentrationSpellId !== "polymorph") return "專注結束，已解除變形。";
     return "";
   }
 
@@ -441,7 +445,8 @@
     const creature = catalog()?.getTabletopView(record.form);
     const notes = [
       "變形期間無法說話或施法，裝備會融入新形態並暫時失效。",
-      record.by === "self" ? "臨時 HP 歸零或失去專注時，會自動解除變形。"
+      record.choices?.concentration === "free" ? "這次免專注。臨時 HP 歸零時會自動解除變形，時間到請按「解除變形」。"
+        : needsConcentration(record) ? "臨時 HP 歸零或失去專注時，會自動解除變形。"
         : "臨時 HP 歸零時會自動解除變形。施法者失去專注時，請按「解除變形」。"
     ];
     const entries = creature ? [...creature.traitActions, ...creature.actions] : [];
@@ -483,6 +488,10 @@
     dismiss.setAttribute("aria-label", "解除變形術");
     const card = createCard(name, dismiss);
     if (!card) return;
+    if (record.choices?.concentration === "free") {
+      const hours = globalScope.SpellCatalog?.getCastTraits("polymorph")?.duration?.hours;
+      card.append(el("p", hours ? `免專注，${hours} 小時後請解除變形。` : "免專注，時間到請解除變形。", "creature-sheet__meta"));
+    }
     if (creature) {
       card.append(el("p", `${creature.size_type}・CR ${creature.cr}`, "creature-sheet__meta"));
       const stats = el("dl", "", "polymorph-card__stats");
@@ -512,6 +521,6 @@
       owner: { kind: "spell" }, hideWhenInactive: true, blocksCasting: true,
       castingReason: "變形術中不能施法。", endAriaLabel: "解除變形術", endsOn: []
     }),
-    validateStart, endReason, pickForm, renderOverview, renderConditionControl, getBlocker: polymorphBlocker, getActiveLabel: () => recordName(getPolymorph())
+    validateStart, needsConcentration, endReason, pickForm, renderOverview, renderConditionControl, getBlocker: polymorphBlocker, getActiveLabel: () => recordName(getPolymorph())
   });
 })(typeof window !== "undefined" ? window : globalThis);

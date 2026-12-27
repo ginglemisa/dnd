@@ -846,7 +846,7 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] .equipment-search-highligh
   box-shadow: var(--shadow-soft);
 }
 
-#spellbook-clear-prepared {
+:is(#spellbook-clear-prepared, .spellbook-free-choose) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -864,24 +864,24 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] .equipment-search-highligh
   flex-shrink: 0;
 }
 
-:where(html:not([data-ui-theme="warm"])) #spellbook-clear-prepared {
+:where(html:not([data-ui-theme="warm"])) :is(#spellbook-clear-prepared, .spellbook-free-choose) {
   border-radius: 999px;
   box-shadow: 0 5px 14px rgba(17, 31, 63, 0.08);
 }
 
-:where(html[data-ui-theme="warm"]) #spellbook-clear-prepared {
+:where(html[data-ui-theme="warm"]) :is(#spellbook-clear-prepared, .spellbook-free-choose) {
   border-radius: var(--radius-sm);
   box-shadow: var(--shadow-soft);
 }
 
-:is(#spellbook-manage, #spell-prepare, #spellbook-clear-prepared, #attunement-open):hover:not(:disabled) {
+:is(#spellbook-manage, #spell-prepare, #spellbook-clear-prepared, .spellbook-free-choose, #attunement-open):hover:not(:disabled) {
   border-color: var(--accent);
   background: var(--control-hover-bg);
   color: var(--accent);
   transform: translateY(-1px);
 }
 
-:is(#spellbook-manage, #spell-prepare, #spellbook-clear-prepared, #attunement-open):focus-visible {
+:is(#spellbook-manage, #spell-prepare, #spellbook-clear-prepared, .spellbook-free-choose, #attunement-open):focus-visible {
   outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }

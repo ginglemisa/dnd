@@ -51,6 +51,7 @@ progression:
 values:
   magicalCunningSlots: ceil({spellSlots} / 2) + floor({level} / 20) * floor({spellSlots} / 2)
   magicalCunningSlotsText: {formula: "{magicalCunningSlots}", format: "最多 {} 個"}
+  charismaMinimum: max(1, {chaModifier})
   darkOnesOwnLuckUses: max(1, {chaModifier})
   darkOnesBlessingTempHp: max(1, {level} + {chaModifier})
   eldritchSpearRange: "{level} * 30"

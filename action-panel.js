@@ -113,11 +113,14 @@
         ...(action.cost || action.resourceCost ? { resourceCost: action.cost || action.resourceCost } : {}),
         ...(action.state === "start" ? { stateId: descriptionId } : {}),
         ...(action.healingDie ? { healingDie: action.healingDie } : {}),
-        ...(action.restoreWith ? { restoreWith: action.restoreWith } : {}),
+        ...(action.restoreWith ? { restoreWith: action.restoreWith, restoreCost: action.restoreCost } : {}),
         ...(action.restoreWithSlot ? { restoreWithSlot: action.restoreWithSlot } : {}),
         ...(action.restoreSlotBank ? { restoreSlotBank: action.restoreSlotBank } : {}),
         ...(action.restorePactSlots ? { getPactSlotLimit: () =>
           globalScope.evaluateClassValue(className, action.restorePactSlots, getClassValueContext(className)) } : {}),
+        ...(action.adjustRoll ? { adjustRoll: action.adjustRoll } : {}),
+        ...(action.areaRestoration ? { areaRestoration: action.areaRestoration } : {}),
+        ...(action.escapeCost ? { escapeCost: action.escapeCost } : {}),
         ...(action.whileChoice ? { whileChoice: action.whileChoice } : {}),
         ...(action.while ? { while: action.while } : {}),
         ...(action.dice ? { dice: action.dice } : {}),
@@ -143,7 +146,7 @@
         ...context,
         name: feature.name,
         descriptionId: feature.id,
-        extra: action.selectedOptionOnly ? { selectedOptionOnly: Object.freeze({ name: feature.name, options: Object.freeze(optionBlocks) }) } : {}
+        extra: feature.cancelRollMode ? { cancelRollMode: true } : action.selectedOptionOnly ? { selectedOptionOnly: Object.freeze({ name: feature.name, options: Object.freeze(optionBlocks) }) } : {}
       }));
       (feature.parts || []).forEach(part => (part.actions || []).forEach(action => add(action, { ...context, name: part.name, descriptionId: part.id })));
       (feature.options || []).forEach((option, index) => (option.actions || []).forEach(action => add(action, {
@@ -463,7 +466,7 @@
       // 只在實際顯示這項數值時讀取施法來源，避免計算一般職業資源時再查詢狀態。
       getSpellSaveDc: () => {
         // 手動法術清單沒有來源欄位，引導神力與大地之援仍使用各自職業的施法屬性。
-        const classCasting = ["cleric", "druid", "paladin"].includes(className);
+        const classCasting = ["cleric", "druid", "paladin", "sorcerer"].includes(className);
         const castAbility = classCasting ? globalScope.getCharacterSpellcastingAbility?.(className) : "";
         // 兼職未選施法屬性時，不借用起始職業的施法列。
         if (!classCasting || castAbility || globalScope.getCharacterStartingClassEntry?.()?.classId === className) {
@@ -679,10 +682,14 @@
         ...(rule.resourceCost ? { resourceCost: current?.resourceCost ?? rule.resourceCost } : {}),
         ...(rule.stateId ? { stateId: rule.stateId } : {}),
         ...(rule.healingDie ? { healingDie: rule.healingDie } : {}),
-        ...(rule.restoreWith ? { restoreWith: rule.restoreWith } : {}),
+        ...(rule.restoreWith ? { restoreWith: rule.restoreWith, restoreCost: rule.restoreCost } : {}),
         ...(rule.restoreWithSlot ? { restoreWithSlot: rule.restoreWithSlot } : {}),
         ...(rule.restoreSlotBank ? { restoreSlotBank: rule.restoreSlotBank } : {}),
         ...(rule.getPactSlotLimit ? { pactSlotLimit: rule.getPactSlotLimit() } : {}),
+        ...(rule.adjustRoll ? { adjustRoll: rule.adjustRoll } : {}),
+        ...(rule.areaRestoration ? { areaRestoration: rule.areaRestoration } : {}),
+        ...(rule.cancelRollMode ? { cancelRollMode: true } : {}),
+        ...(rule.escapeCost ? { escapeCost: rule.escapeCost } : {}),
         ...(rule.whileChoice ? { whileChoice: rule.whileChoice } : {}),
         ...(rule.while ? { while: rule.while, hideWhenIncapacitated: source === "class" && !rule.userFeature } : {}),
         ...(rule.resolution ? { resolution: rule.resolution } : {}),

@@ -23,11 +23,15 @@ function stripText(value) {
 function featureRules(feature, classDef) {
   const rules = stripText(feature);
   if (feature.state) rules.state = { ...feature.state };
+  if (feature.surgeTable) rules.surgeTable = feature.surgeTable;
   feature.parts?.forEach((part, index) => {
     if (part.state) rules.parts[index].state = { ...part.state, label: part.name, start: { resource: part.actions[0].resource } };
   });
   if (rules.options) rules.options = rules.options.map(option => stripText(option));
-  if (rules.select) rules.select = { id: feature.select.id, choices: feature.select.choices };
+  if (rules.select) {
+    const { id, choices, castManifestation } = feature.select;
+    rules.select = { id, choices, ...(castManifestation ? { castManifestation } : {}) };
+  }
   if (rules.picks) rules.picks = rules.picks.map(pick => ({ ...pick, fields: getPickFields(classDef, feature, pick) }));
   if (rules.spellChoices) rules.spellChoices = { recover: "long", ...rules.spellChoices, keys: getSpellChoiceKeys(feature) };
   // 生成法術位表：網站拿到結構化的列（tabletop-resource-pools.js 的 getFontOfMagicContext 讀），表格本身只寫在能力文字。

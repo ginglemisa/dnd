@@ -2,7 +2,7 @@
 const createTabletopCasting = (globalScope, {
   getCanonicalPactSlotGroup, dispatchCanonicalCastUpdate, spendCastControl, getCastSlotGroups,
   getCastingBlocker, getBuiltInResourceSpent, setBuiltInResourceSpent, getCustomResources, getRestContext,
-  setCustomResourceCurrent, getClassEntries, getClassEntry, getStateDefinitions, getStateStartDetails,
+  setCustomResourceCurrent, getClassEntries, getClassEntry, getStateDefinitions, getStateStartDetails, getActiveStateChoices,
   startState, isStateActive, isCharacterIncapacitated, commitGrantedSpellState, getDivineInterventionLockout
 }) => {
   function freezeCastOption(value) {
@@ -30,11 +30,16 @@ const createTabletopCasting = (globalScope, {
     const freeLeft = freeControls.filter(control => control?.id && control.id !== "druid-natural-recovery-used"
       && !control.checked && !control.disabled).length;
 
-    if (resourceCast && spec.grantPool && spec.grantPool.remaining >= spec.grantPool.cost) {
-      const { key, label, cost, remaining } = spec.grantPool;
-      methods.push(freezeCastOption({ id: "grant-resource", label, effectiveLevel: baseLevel,
+    const pool = resourceCast || spec.grantPool?.pointCasting ? spec.grantPool : null;
+    let grantShortage;
+    if (pool && pool.remaining >= pool.cost) {
+      const { key, label, cost, remaining, pointCasting } = pool;
+      methods.push(freezeCastOption({ id: pointCasting ? "spell-points" : "grant-resource", label: pointCasting || label, effectiveLevel: baseLevel,
         resourceId: `grant:${key}:${cost}`, resourceLabel: `${label} × ${cost}（剩餘 ${remaining}）`,
-        costText: `${cost} ${spec.grantPool.unit || "次"}${label}（${remaining} → ${remaining - cost}）` }));
+        costText: `${cost} ${pool.unit || "次"}${label}（${remaining} → ${remaining - cost}）` }));
+    } else if (pool) {
+      const { label, cost, remaining, unit = "次" } = pool;
+      grantShortage = Object.freeze({ label, cost, remaining, unit });
     }
     if (!resourceCast && !atWill && !ritualOnly && !featureOnly && freeControl) methods.push(freezeCastOption({
       id: "free",
@@ -126,10 +131,12 @@ const createTabletopCasting = (globalScope, {
       || methods.find(method => method.id === "at-will")
       || slotDefault
       || methods.find(method => method.id === "ritual")
+      || methods.find(method => method.id === "spell-points")
       || methods.find(method => method.id.startsWith("feature-"))
       || null;
     return Object.freeze({
       baseLevel,
+      ...(!methods.length && grantShortage ? { grantShortage } : {}),
       methods: Object.freeze(methods),
       slots: Object.freeze(slots),
       defaultMethod: defaultMethod?.id || "",
@@ -200,6 +207,17 @@ const createTabletopCasting = (globalScope, {
     return sources?.find(row => row.use === "resource" && row.key === entry.sourceKey && row.spellId === entry.spellId);
   }
 
+  // 以原環階支付術法點是額外的施法方式。核對目前的授予來源，不能沿用另一本法表或改選子職前的同名法術。
+  function getPointSpellPool(entry) {
+    if (entry.spellClass !== "sorcerer" || entry.spellSource !== "subclass" || !entry.sourceKey) return null;
+    const level = globalScope.getCharacterClassLevel?.(entry.spellClass, null, { blank: 0 });
+    if (!level || isCharacterIncapacitated()) return null;
+    const source = globalScope.getSubclassSpellGrantSpecsFor(entry.spellClass, level)
+      .find(spec => spec.pointCasting && spec.key === entry.sourceKey && spec.spellId === entry.spellId);
+    const pool = source && grantedSpellPool(globalScope.TabletopMetamagic?.pointsKey, source.ring);
+    return pool && { ...pool, pointCasting: source.pointCasting };
+  }
+
   function grantedSpellPool(key, cost) {
     if (!key || !Number.isInteger(cost) || cost < 1) return null;
     if (key.startsWith("personal:")) {
@@ -259,6 +277,19 @@ const createTabletopCasting = (globalScope, {
     });
   }
 
+  // 狀態選項只在生效期間提供免格施法，不寫入角色的準備清單，也不替換同名的其他來源。
+  function getStateChoiceSpellEntries(states) {
+    return getActiveStateChoices(states).flatMap(({ state, source, choice, enabled }) => {
+      const spellId = choice.castSpell;
+      const spell = enabled && spellId && globalScope.SpellCatalog?.getSpell(spellId);
+      if (!spell) return [];
+      const label = getStateDefinitions().find(item => item.id === state)?.label || source.label;
+      return [{ spellId, spell, spellClass: source.classId, spellSource: source.kind, castWithChoice: state,
+        actor: globalScope.WorkspaceCharacters?.getActive?.()?.id, sourceKey: choice.castSpellKey,
+        source: label, sourceLabel: `來源：${label}，無須法術位`, castMode: "at-will", spellUse: "at-will", freeUseControls: [] }];
+    });
+  }
+
   function getSpellCastOptions(entry = {}) {
     if (entry.spellSource === "wizard-spellbook") {
       const current = globalScope.Spellbook?.getRitualEntries().find(item => item.sourceKey === entry.sourceKey);
@@ -267,6 +298,12 @@ const createTabletopCasting = (globalScope, {
     }
     if (getCastingBlocker(entry).blocked || (!globalScope.SpellManagement?.isManual()
       && entry.sourceKey === "class-druid-wild-companion-find-familiar")) return buildSpellCastOptions({ baseLevel: 1 });
+    if (entry.castWithChoice) {
+      const current = getStateChoiceSpellEntries([entry.castWithChoice]).find(item =>
+        item.sourceKey === entry.sourceKey && item.actor === entry.actor && item.spell === entry.spell && item.spellId === entry.spellId);
+      return current ? buildSpellCastOptions({ baseLevel: current.spell.level, castMode: "at-will" })
+        : buildSpellCastOptions({ baseLevel: 1 });
+    }
     if (entry.castWithFeature) {
       const spell = globalScope.SpellCatalog.getSpell(entry.spellId);
       const current = entry.actor === globalScope.WorkspaceCharacters?.getActive?.()?.id && spell && spell === entry.spell;
@@ -280,12 +317,9 @@ const createTabletopCasting = (globalScope, {
       const spell = globalScope.SpellCatalog?.getSpell?.(entry.spellId);
       if (!spell) return buildSpellCastOptions({ baseLevel: 1 });
       const grantPool = grantedSpellPool(grant.resourceKey, grant.resourceCost);
-      const options = buildSpellCastOptions({ baseLevel: spell.level, castMode: spell.level && grant.allowSlots ? "resource-or-slot" : "resource",
+      return buildSpellCastOptions({ baseLevel: spell.level, castMode: spell.level && grant.allowSlots ? "resource-or-slot" : "resource",
         grantPool, slotGroups: getCastSlotGroups(), pactGroup: getCanonicalPactSlotGroup(),
         hasUpcastEffect: Boolean(entry.customSpell || globalScope.SpellCatalog?.getCastMetadata?.(entry.spellId)?.hasUpcastEffect) });
-      if (options.methods.length || !grantPool) return options;
-      const { label, remaining, cost, unit = "次" } = grantPool;
-      return Object.freeze({ ...options, grantShortage: Object.freeze({ label, remaining, cost, unit }) });
     }
     const manualSpell = globalScope.SpellManagement?.isManual() && entry.spellSource !== "wizard-spellbook";
     // 重新查到空清單表示不再有免費次數，不能沿用先前開卡時的控制項。
@@ -330,8 +364,10 @@ const createTabletopCasting = (globalScope, {
     const metadata = globalScope.SpellCatalog?.getCastMetadata?.(spell?.spellId);
     if (!spell || spell.level < 1 || !metadata) return buildSpellCastOptions({ baseLevel: 1 });
     const fiendishVigorLevel = getCurrentFiendishVigorCastLevel(entry);
+    const grantPool = getPointSpellPool(entry);
     const options = buildSpellCastOptions({
       ...resources,
+      grantPool,
       featureMethods: featureMethods(spell, metadata.ritual),
       baseLevel: spell.level,
       castMode: fiendishVigorLevel ? "at-will" : resources.castMode,
@@ -409,6 +445,9 @@ const createTabletopCasting = (globalScope, {
       if (method.startToken && !startState(method.stateId, { token: selection.startToken, casting: true }).ok) {
         return Object.freeze({ ok: false, reason: "resource-changed" });
       }
+    } else if (validated.method === "spell-points") {
+      const pool = getPointSpellPool(entry);
+      if (!pool || pool.remaining < pool.cost || !pool.spend()) return Object.freeze({ ok: false, reason: "resource-changed" });
     } else if (validated.method === "grant-resource") {
       const grant = currentResourceSpellGrant(entry);
       const pool = grant && grantedSpellPool(grant.resourceKey, grant.resourceCost);
@@ -431,7 +470,7 @@ const createTabletopCasting = (globalScope, {
   }
 
   return {
-    buildSpellCastOptions, getFiendishVigorCastLevel, getSpellCastOptions, getFreeCastSpellEntries, getStateSpellEntry, formatFreeSpellCastCost,
+    buildSpellCastOptions, getFiendishVigorCastLevel, getSpellCastOptions, getFreeCastSpellEntries, getStateSpellEntry, getStateChoiceSpellEntries, formatFreeSpellCastCost,
     validateSpellCastSelection, commitSpellCastResource
   };
 };

@@ -107,7 +107,8 @@
         const update = () => {
           const data = read();
           if (!data) return;
-          preview.textContent = `按「命中」後追加 ${data.expression} ${damageLabel(data.damageType)}傷害${critical.checked ? "（重擊加倍）" : ""}。`;
+          const formula = globalScope.TabletopSurge?.effect("maxDamage") ? `${data.expression} 取最大值 ${catalog().getExpressionMaximum(data.expression)}` : data.expression;
+          preview.textContent = `按「命中」後追加 ${formula} ${damageLabel(data.damageType)}傷害${critical.checked ? "（重擊加倍）" : ""}。`;
           const current = spells().readConcentration();
           warning.update(catalog().isConcentration(data.entry.spell) && current && current.id !== data.entry.spellId ? current.name : "");
         };
@@ -149,12 +150,15 @@
           const { saveDc } = spells().getResolutionCastNumbers(entry);
           const effects = [...describeEffects(entry, paid.effectiveLevel, saveDc), ...readFollowUps(entry)];
           const notes = [];
-          return [{ label: `${name}｜${damageLabel(damageType)}`, kind: "damage", target: "display", expression, damageType,
-            detail: data.fiend ? "含邪魔或不死生物的加骰" : "", notes, benefit: { name, isCurrent: mode().captureCombatCheck(), spend() {
-              const cast = spells().castHitSpell(entry, paid);
-              if (cast) notes.push({ text: cast.summary + "這回合的附贈動作用掉了。", details: [...effects, ...cast.notes] });
-              return Boolean(cast);
-            } } }];
+          const row = { label: `${name}｜${damageLabel(damageType)}`, kind: "damage", target: "display", expression, damageType, spellDamage: true,
+            detail: data.fiend ? "含邪魔或不死生物的加骰" : "", notes, benefit: { name, isCurrent: mode().captureCombatCheck(), async spend(trigger) {
+              const cast = await spells().castHitSpell(entry, paid, trigger);
+              if (!cast) return false;
+              if (cast.maximize) row.maximize = true;
+              notes.push({ text: cast.summary + "這回合的附贈動作用掉了。", details: [...effects, ...cast.notes] });
+              return true;
+            } } };
+          return [row];
         } };
       }
     };
@@ -171,7 +175,8 @@
   function readSpellState(spellId) {
     const choices = mode().getActiveStateRecord(stateIdOf(spellId))?.choices || {};
     const number = (key, prefix) => Number(choices[key]?.slice(prefix.length)) || 0;
-    return { level: number("cast-level", "level-") || catalog().getSpell(spellId).level, dc: number("save-dc", "dc-") };
+    return { level: number("cast-level", "level-") || catalog().getSpell(spellId).level, dc: number("save-dc", "dc-"),
+      maximize: choices["max-damage"] === "yes", saveDisadvantage: choices["save-disadvantage"] === "yes" };
   }
   const favorDamage = () => catalog().getCastMetadata(FAVOR).outcomes[0];
   const defineSpellState = (spellId, describe, extra) => Object.freeze({
@@ -184,11 +189,11 @@
     ...extra
   });
   const spellStates = Object.freeze([
-    defineSpellState(FAVOR, () => `用武器命中時多 ${favorDamage().formula} ${damageLabel(favorDamage().damageType)}傷害，徒手打擊不算。\n攻擊結算會自動加擲。單擲傷害或手填攻擊時請自己加。`,
+    defineSpellState(FAVOR, () => `用武器命中時多 ${favorDamage().formula} ${damageLabel(favorDamage().damageType)}傷害，徒手打擊不算。\n攻擊結算會自動${readSpellState(FAVOR).maximize ? "取最大值" : "加擲"}。單擲傷害或手填攻擊時請自己加。`,
       { startNote: "用武器命中時，攻擊結算會自動加擲。" }),
     defineSpellState(SEARING, () => {
-      const { level, dc } = readSpellState(SEARING);
-      return `目標的每個回合開始時受到 ${getBurn(level).text}，接著做體質豁免${dc ? `（DC ${dc}）` : ""}。\n豁免失敗就繼續燃燒，成功就熄滅。`;
+      const { level, dc, maximize, saveDisadvantage } = readSpellState(SEARING);
+      return `目標的每個回合開始時受到 ${getBurn(level).text}${maximize ? "（取最大值）" : ""}，接著做體質豁免${dc ? `（DC ${dc}）` : ""}${saveDisadvantage ? "，有劣勢" : ""}。\n豁免失敗就繼續燃燒，成功就熄滅。`;
     }, { startNote: "目標回合開始時的燃燒傷害，按狀態卡的「擲燃燒傷害」。", activeLabel: "目標燃燒中", endConfirm: "目標還在燃燒的話，先不要結束。用掉的法術位或免費次數不會退回。",
       replacedNote: "狀態卡只記最近一次。先前的目標還在燃燒的話，請自己記。同一個目標不會疊加。" })
   ]);
@@ -197,17 +202,18 @@
   function getWeaponDamage() {
     if (!mode()?.isStateActive(stateIdOf(FAVOR))) return [];
     const { formula, damageType } = favorDamage();
-    return [{ label: spellName(FAVOR), formula, damageType }];
+    return [{ label: spellName(FAVOR), formula, damageType, ...(readSpellState(FAVOR).maximize && { maximize: true }) }];
   }
 
   async function rollBurn(trigger) {
     const id = stateIdOf(SEARING);
     const active = mode().captureStateCheck(id);
     if (!active()) return;
-    const { level, dc } = readSpellState(SEARING);
+    const { level, dc, maximize, saveDisadvantage } = readSpellState(SEARING);
     const title = `${spellName(SEARING)}・燃燒`;
     const { expression } = getBurn(level);
-    let equation = diceEnabled() ? globalScope.DiceRoller.rollExpression(expression, { label: title, notify: false })?.equation : "";
+    let equation = maximize ? String(catalog().getExpressionMaximum(expression))
+      : diceEnabled() ? globalScope.DiceRoller.rollExpression(expression, { label: title, notify: false })?.equation : "";
     if (!equation) {
       const total = await globalScope.AppDialog.requestNumber({ title, trigger, message: globalScope.TabletopResolution.describeManualRoll(expression),
         inputLabel: `${expression} 的總值`, hint: "輸入後會列出目標要做的豁免。", min: 0, max: 999, cancelLabel: "取消", confirmLabel: "確定" });
@@ -216,7 +222,7 @@
     }
     const result = await globalScope.AppDialog.showContent({
       title, trigger, dismissOnBackdrop: false,
-      message: `目標受到 ${equation} 點火焰傷害。\n請 DM 為目標擲體質豁免${dc ? `（DC ${dc}）` : ""}，結果如何？`,
+      message: `目標受到 ${equation} 點火焰傷害。\n請 DM 為目標擲體質豁免${dc ? `（DC ${dc}）` : ""}${saveDisadvantage ? "，有劣勢" : ""}，結果如何？`,
       actions: [{ value: "success", label: "成功，熄滅" }, { value: "failure", label: "失敗，繼續燃燒", intent: "primary" }]
     });
     if (result !== "success") return;

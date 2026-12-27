@@ -889,9 +889,12 @@
       const proficient = isToolProficient(entry);
       const modifier = abilityModifier(actions.check.ability) + (proficient ? proficiencyBonus() : 0);
       const abilityLabel = ABILITY_LABELS[actions.check.ability] || "";
-      const roll = actionButton(`${abilityLabel}檢定 ${signed(modifier)}`, () => {
-        globalScope.DiceRoller?.roll?.({ count: 1, sides: 20, modifier, includeModifier: true, label: `${label}（${abilityLabel}檢定）`,
-          optionalMinimum: globalScope.TabletopMode?.getCheckDieMinimum?.(actions.check.ability, { proficient }) });
+      const roll = actionButton(`${abilityLabel}檢定 ${signed(modifier)}`, trigger => {
+        const test = { count: 1, sides: 20, modifier, d20Kind: "check", d20Target: "check:" + actions.check.ability, includeModifier: true, label: `${label}（${abilityLabel}檢定）`,
+          optionalMinimum: globalScope.TabletopMode?.getCheckDieMinimum?.(actions.check.ability, { proficient }) };
+        if (globalScope.TabletopMode?.getMode() !== "tabletop") return globalScope.DiceRoller?.roll?.(test);
+        if (actions.check.advantage && globalScope.TabletopResolution.needsD20Choice("check", true)) Object.assign(test, { count: 2, keepHighest: true });
+        globalScope.TabletopResolution.rollD20(test, trigger);
       }, `擲${label}的${abilityLabel}檢定`);
       const tags = [proficient ? "含熟練加值" : "未熟練", actions.check.advantage ? "有優勢" : ""].filter(Boolean).join("・");
       if (globalScope.TabletopMode?.getMode() === "tabletop") {

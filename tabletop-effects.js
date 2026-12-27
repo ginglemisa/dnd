@@ -52,9 +52,11 @@ const createTabletopEffects = (globalScope, session, {
     for (const key of ["damageType", "summonForm", "spellClass", "sourceKey", "weaponHand", "weaponName", "weaponUid"]) {
       if (typeof value[key] === "string" && value[key]) cast[key] = value[key].slice(0, 160);
     }
-    if (value.storedSpell === true) cast.storedSpell = true;
-    if (value.extended === true) cast.extended = true;
-    if (value.onSelf === true) cast.onSelf = true;
+    if (["str", "dex", "con", "int", "wis", "cha"].includes(value.targetAbility)) cast.targetAbility = value.targetAbility;
+    if (typeof value.damageOverride === "string" && /^[a-z]{1,20}$/.test(value.damageOverride)) cast.damageOverride = value.damageOverride;
+    for (const key of ["storedSpell", "extended", "saveDisadvantage", "maxDamage", "illusion", "halfSummonHp", "onSelf"]) {
+      if (value[key] === true) cast[key] = true;
+    }
     if ([value.transmute?.from, value.transmute?.to].every(type => typeof type === "string" && /^[a-z]{1,20}$/.test(type))) {
       cast.transmute = Object.freeze({ from: value.transmute.from, to: value.transmute.to });
     }
@@ -118,6 +120,7 @@ const createTabletopEffects = (globalScope, session, {
     return [...active];
   }
 
+  const objectState = () => globalScope.TabletopWizard?.objectState;
   const ACTIVE_STATE_LIMIT = 20;
   const STATE_CHOICE_LIMIT = 20;
   const STATE_USAGE_LIMIT = 30;
@@ -142,6 +145,7 @@ const createTabletopEffects = (globalScope, session, {
       seen.add(entry.id);
       const record = { id: entry.id };
       if (entry.id === SACRED_WEAPON_ID && isValidStateWeapon(entry.weapon)) record.weapon = { ...entry.weapon };
+      if (typeof entry.targetName === "string" && entry.targetName.trim() && entry.targetName.length <= 60) record.targetName = entry.targetName.trim();
       if (typeof entry.form === "string" && entry.form.length > 0 && entry.form.length <= 100) record.form = entry.form;
       if (entry.by === "self" || entry.by === "other") record.by = entry.by;
       const choices = Object.entries(entry.choices || {}).filter(pair => pair.every(id =>
@@ -236,6 +240,17 @@ const createTabletopEffects = (globalScope, session, {
     return result;
   }
 
+  // 屏障的規模與保護對象在建立時決定。無法辨識對象的紀錄不能代玩家扣血或扣骰。
+  function getWardStatus(ward, record) {
+    const target = record?.choices?.["ward-target"];
+    const total = Number(/^dice-([1-9]\d*)$/.exec(record?.choices?.["ward-dice"])?.[1]);
+    if (!["self", "other"].includes(target) || !Number.isInteger(total) || total > ward.maximum) return null;
+    const spent = record.used?.ward || 0;
+    if (!spent && Object.keys(record.used || {}).length >= STATE_USAGE_LIMIT) return null;
+    return { target, total, spent, remaining: Math.max(0, total - spent), sides: ward.sides,
+      name: target === "self" ? "自己" : record.targetName || "他人" };
+  }
+
   function getStateDefinitions() {
     const definitions = [];
     // 基本動作與靈巧動作沿用同一筆躲藏和舊存檔的察覺 DC。
@@ -252,11 +267,35 @@ const createTabletopEffects = (globalScope, session, {
       for (const feature of features) {
         if (!feature.id || feature.level > level || feature.userFeature || feature.id.startsWith("user-sc-")) continue;
         const owner = { kind: feature.subclass ? "subclass" : "class", classId, featureId: feature.id };
+        if (feature.surgeTable) {
+          for (const [tableKey, item] of Object.entries(feature.surgeTable.states)) {
+            if (!session.combatState.activeStates.some(record => record.id === item.id)) continue;
+            const sizes = ["微型", "小型", "中型", "大型", "巨型", "超巨型"];
+            const size = item.sizeStep && sizes.indexOf(globalScope.getCharacterSize?.());
+            definitions.push({ ...item, owner, tableKey, hideWhenInactive: true, activeLabel: item.label,
+              summary: item.sizeStep && size >= 0 ? "目前為" + sizes[Math.min(size + item.sizeStep, sizes.length - 1)] + "。" : item.summary });
+          }
+        }
         for (const part of feature.parts || []) {
           if (part.state) definitions.push({ ...part.state, id: part.id, activeLabel: part.name + "中", owner });
         }
+        // 選擇取得施法資格之後，仍須實際施放。無須專注的限時效果另計時，不隨取得來源一起解除。
+        for (const choice of feature.stateChoice?.choices || []) {
+          if (!choice.castSpell) continue;
+          const spell = globalScope.SpellCatalog.getSpell(choice.castSpell);
+          if (!spell || globalScope.SpellCatalog.isConcentration(spell)) continue;
+          const duration = globalScope.SpellCatalog.getCastTraits(spell).duration;
+          const minutes = duration?.minutes || duration?.hours * 60;
+          if (!minutes) continue;
+          const id = choice.castSpellKey;
+          const time = minutes * (getActiveStateRecord(id)?.choices?.duration === "extended" ? 2 : 1);
+          const text = time % 60 ? time + " 分鐘" : time / 60 + " 小時";
+          definitions.push({ id, owner, label: spell.nameZh, activeLabel: spell.nameZh + "中", hideWhenInactive: true,
+            grantedSpell: spell.spellId, endsOn: time <= 60 ? ["shortRest"] : [], duration: "持續 " + text,
+            summary: feature.name + "，持續 " + text + "。" });
+        }
         for (const spell of feature.spells || []) {
-          const free = (spell.level ?? feature.level) <= level && spell.concentrationFree;
+          const free = (spell.level ?? feature.level) <= level && (spell.concentrationFree?.fromLevel ?? 1) <= level && spell.concentrationFree;
           if (free) {
             const label = globalScope.SpellCatalog.getSpell(spell.id)?.nameZh || spell.id;
             definitions.push({
@@ -266,7 +305,7 @@ const createTabletopEffects = (globalScope, session, {
                 const extended = getActiveStateRecord(free.stateId)?.choices?.duration === "extended";
                 return `持續 ${free.durationMinutes * (extended ? 2 : 1)} 分鐘`;
               },
-              summary: `${feature.name}，無須專注。`
+              summary: `${free.label || feature.name}，無須專注。`
             });
           }
           if (!spell.stateId || spell.level > level) continue;
@@ -283,6 +322,18 @@ const createTabletopEffects = (globalScope, session, {
         }
         if (!feature.state || feature.id === "rogue-cunning-action") continue;
         const state = feature.state;
+        const wardStatus = state.ward && getWardStatus(state.ward, getActiveStateRecord(feature.id));
+        // 同時施放的多道幻術各有自己的物體。成真後的一分鐘獨立於原法術。
+        if (feature.id === objectState()) {
+          for (const record of session.combatState.activeStates) {
+            if (!globalScope.TabletopWizard?.isObjectState?.(record.id)) continue;
+            const pending = record.choices?.phase === "pending";
+            definitions.push({ ...state, id: record.id, owner, activeLabel: record.form + (pending ? "・待成真" : "・已成真"),
+              ...(pending && record.choices.lasting ? { endsOn: [], keepOnLongRest: record.choices.lasting === "long" } : {}),
+              duration: pending ? "原法術結束時失效" : state.duration,
+              summary: pending ? "原法術仍在持續時，可在自己回合用附贈動作化為實體。" : state.summary });
+          }
+        }
         const sacred = feature.id === SACRED_WEAPON_ID && session.combatState.activeStates.find(entry => entry.id === feature.id);
         const benefits = features.filter(item => item.level <= level && item.stateBenefit?.state === feature.id)
           .map(item => ({ ...item.stateBenefit, id: item.id, name: item.name,
@@ -291,8 +342,9 @@ const createTabletopEffects = (globalScope, session, {
         const levelOverride = field => state[field]?.reduce((current, entry) =>
           entry.level <= level && (!current || entry.level > current.level) ? entry : current, null);
         definitions.push({
-          ...state, id: feature.id, benefits,
+          ...state, id: feature.id, benefits, ...(wardStatus && { wardStatus }),
           get activeLabel() { return sacred ? sacredWeaponLabel(sacred)
+            : wardStatus ? `${wardStatus.target === "self" ? "自己" : "他人"}・剩 ${wardStatus.remaining}d${wardStatus.sides}`
             : state.activeLabel || state.label + "中"; },
           ...(sacred && !sacred.weapon && { restartLabel: "指定武器" }),
           hideWhenInactive: Boolean(state.hideWhenInactive || state.start?.withState),
@@ -305,7 +357,10 @@ const createTabletopEffects = (globalScope, session, {
               return "已進行攻擊檢定。速度仍為 0，回合結束時請解除。";
             }
             let context;
-            return (state.summary || "").replace(/\{([a-z][a-z0-9]*)\}/gi, (match, key) => {
+            const record = state.targetLabel && getActiveStateRecord(feature.id);
+            // 早期的連結將對象記在 form。只在讀取時相容，不改寫缺包角色的原始紀錄。
+            const target = record && (record.targetName || record.form);
+            return (target ? state.targetLabel + "　" + target + "\n" : "") + (state.summary || "").replace(/\{([a-z][a-z0-9]*)\}/gi, (match, key) => {
               if (key === "resistances") return globalScope.getClassResistances(classId, level)
                 .map(type => globalScope.getDamageTypeLabel(type) + "傷害").join("、") || "所選地貌的傷害";
               context ??= globalScope.ActionPanel?.getClassValueContext?.(classId) ?? { level };
@@ -426,6 +481,7 @@ const createTabletopEffects = (globalScope, session, {
           label: feature.stateChoice.label || feature.name,
           choices: feature.stateChoice.choices.map(choice => choice.grantsFromLevel > level ? { ...choice, grants: undefined } : choice),
           tabletopOnly: feature.stateChoice.tabletopOnly,
+          pointsPerChoice: feature.stateChoice.pointsPerChoice,
           changeOn: level >= (feature.stateChoice.changeFromLevel || feature.level) ? feature.stateChoice.changeOn : undefined })));
   }
 
@@ -434,11 +490,13 @@ const createTabletopEffects = (globalScope, session, {
       // 計算荒野形態的施法限制時只讀該狀態，避免從其他選擇重新進入狀態定義。
       if (!record.choices || (states && !states.includes(record.id)) || !isStateActive(record.id)) return [];
       return getStateChoiceGroups(record.id).flatMap(group => {
-        const choice = group.choices.find(item => item.id === record.choices[group.id]);
-        if (!choice) return [];
-        const source = { kind: group.kind, classId: group.classId, id: group.id,
-          label: group.label + "・" + choice.name, builtin: true };
-        return [{ state: record.id, source, choice, changeOn: group.changeOn, tabletopOnly: group.tabletopOnly, enabled: !choice.unarmored || canApplyMageArmor() }];
+        return group.choices.filter(item => item.id === record.choices[group.pointsPerChoice ? group.id + "-" + item.id : group.id])
+          .map(choice => ({
+            state: record.id, choice, changeOn: group.changeOn, tabletopOnly: group.tabletopOnly,
+            source: { kind: group.kind, classId: group.classId, id: group.id,
+              label: group.pointsPerChoice ? choice.name : group.label + "・" + choice.name, builtin: true },
+            enabled: !choice.unarmored || canApplyMageArmor()
+          }));
       });
     });
   }
@@ -494,6 +552,10 @@ const createTabletopEffects = (globalScope, session, {
   }
 
   function getCastingBlocker(entry) {
+    if (entry?.castWithChoice && isCharacterIncapacitated()) {
+      const reason = "失能或死亡時不能施法。";
+      return { blocked: true, id: entry.castWithChoice, reason, note: reason };
+    }
     const active = new Set(session.combatState.activeStates.map(entry => entry.id));
     const blocker = active.size && getStateDefinitions().find(definition => definition.blocksCasting && !definition.derived && active.has(definition.id));
     if (blocker) return {
@@ -541,12 +603,14 @@ const createTabletopEffects = (globalScope, session, {
       return fail("請先啟動" + activeStateLabels.get(definition.while) + "。");
     }
     if (definition.owner?.kind === "user-race" && getDruidForm()) return fail("荒野形態期間不能啟動種族特質。");
+    if (id === objectState() && !options.object) return fail("請在施法時指定物體。");
     const previous = session.combatState.activeStates.find(entry => entry.id === id);
     if (previous && !definition.reapply && !definition.restart) return fail(definition.activeLabel + "。");
     if (!previous && session.combatState.activeStates.length >= ACTIVE_STATE_LIMIT) return fail("同時生效的狀態已達上限。請先結束一個狀態。");
     const bindLegacyWeapon = id === SACRED_WEAPON_ID && previous && !previous.weapon;
     const startLabel = bindLegacyWeapon ? definition.restartLabel : definition.startLabel || "啟動" + definition.label;
-    if (definition.owner?.kind !== "user-work" && !(id === POLYMORPH_STATE_ID && options.by === "other") && isCharacterIncapacitated())
+    const forcedForm = id === POLYMORPH_STATE_ID && (options.by === "other" || options.concentrationFree);
+    if (definition.owner?.kind !== "user-work" && !forcedForm && isCharacterIncapacitated())
       return fail("失能時不能" + startLabel + "。");
     if (definition.start?.requires?.includes("notHeavyArmor") && isWearingHeavyArmor())
       return fail("穿著重甲時不能" + startLabel + "。請先卸下重甲。");
@@ -571,6 +635,7 @@ const createTabletopEffects = (globalScope, session, {
       }
     }
     if (resourceOption && !resource) return { ...fail("目前沒有可用的" + resourceOption.label + "。"), resourceOption };
+    if (definition.ward && !resource?.points) return fail("找不到建立屏障所需的點數。");
     if (resource && resource.remaining < resource.cost) {
       const unit = resource.points ? "點" : "次";
       const recovery = [];
@@ -610,9 +675,9 @@ const createTabletopEffects = (globalScope, session, {
     const benefits = definition.benefits || [];
     const temporaryHp = data?.temporaryHp ?? Math.max(definition.start?.temporaryHp || 0, ...benefits.map(item => item.temporaryHp));
     const polymorph = getActiveStateRecord(POLYMORPH_STATE_ID);
-    const endsOwnPolymorph = concentration === "polymorph" && polymorph?.by === "self";
+    const endsOwnPolymorph = concentration === "polymorph" && globalScope.TabletopPolymorph?.needsConcentration(polymorph);
     const currentHp = session.combatState.temporaryHp;
-    const hpChoice = currentHp && !endsOwnPolymorph && benefits.some(item => item.temporaryHp)
+    const hpChoice = currentHp && !endsOwnPolymorph && (benefits.some(item => item.temporaryHp) || data?.record.choices?.concentration === "free")
       ? { current: currentHp, fromPolymorph: Boolean(polymorph && polymorph.choices?.["temporary-hp"] !== "replaced") }
       : null;
     const hasGrantPreview = ["user-class", "user-subclass", "user-feat", "user-race", "user-work"].includes(definition.owner?.kind);
@@ -637,9 +702,10 @@ const createTabletopEffects = (globalScope, session, {
         : "";
       return [{ id: item.id, label: item.label, startLabel: item.startLabel, hint: item.startHint, warning, pool }];
     });
-    const token = JSON.stringify([globalScope.WorkspaceCharacters?.getActive?.()?.id, id, previous, companions, groups, benefits, startLabel, resource?.key, resource?.label, resource?.points, resource?.remaining, resource?.cost, concentration,
+    const targetSave = definition.targetLabel && globalScope.TabletopWarlock?.patron?.targetSave(id);
+    const token = JSON.stringify([globalScope.WorkspaceCharacters?.getActive?.()?.id, id, previous, companions, groups, benefits, targetSave, definition.ward, startLabel, resource?.key, resource?.label, resource?.points, resource?.remaining, resource?.cost, concentration,
       conditions, temporaryHp, currentHp, endsOwnPolymorph, hpChoice, data?.record, preview, stateGrants.map(({ source, effects }) => [source.id, effects])]);
-    return { ok: true, groups, companions, definition, reapplying: Boolean(previous), resourceOption, resource, startLabel, spellName, conditions, temporaryHp, endsOwnPolymorph, hpChoice, data, preview, token };
+    return { ok: true, groups, companions, definition, targetSave, reapplying: Boolean(previous), resourceOption, resource, startLabel, spellName, conditions, temporaryHp, endsOwnPolymorph, hpChoice, data, preview, token };
   }
 
   // 改用其他來源的臨時 HP 時，先確認能在變形術上保留識別，扣費或建立復原快照後才寫入。
@@ -663,8 +729,35 @@ const createTabletopEffects = (globalScope, session, {
       return { ok: false, message: "無法改用新的臨時 HP。這次未啟動能力，也沒有消耗次數。" };
     }
     const choices = {};
+    const ward = details.definition.ward;
+    if (ward) {
+      const { wardTarget, wardDice } = options;
+      if (!["self", "other"].includes(wardTarget) || !details.resource?.points || !Number.isInteger(wardDice)
+        || wardDice < 1 || wardDice > Math.min(ward.maximum, details.resource.remaining)) {
+        return { ok: false, message: "請重新確認保護對象和消耗點數。" };
+      }
+      resourceOption.resourceCost = wardDice;
+      choices["ward-target"] = wardTarget;
+      choices["ward-dice"] = "dice-" + wardDice;
+    }
+    const targetName = (!ward || options.wardTarget === "other") && details.definition.targetLabel && typeof options.targetName === "string" && options.targetName.trim();
+    if (details.definition.requireTarget && !targetName) return { ok: false, message: "請填寫連結對象。" };
+    if (targetName && targetName.length > 60) return { ok: false, message: "對象名稱請限 60 字以內。" };
+    if (options.targetSave) {
+      if (!details.targetSave || !["failed", "saved"].includes(options.targetSave)) return { ok: false, message: "請重新確認目標豁免。" };
+      choices.save = options.targetSave;
+    }
     let weapon;
     for (const group of details.groups) {
+      if (group.pointsPerChoice) {
+        const selected = options.choices?.[group.id];
+        if (!Array.isArray(selected) || !selected.length || new Set(selected).size !== selected.length
+          || !selected.every(key => group.choices.some(choice => choice.id === key)) || !details.resource?.points
+          || selected.length > details.resource.remaining) return { ok: false, message: "請依剩餘點數重新選擇。" };
+        resourceOption.resourceCost = selected.length;
+        for (const key of selected) choices[group.id + "-" + key] = key;
+        continue;
+      }
       const value = options.choices?.[group.id] ?? (group.choices.length === 1 && group.choices[0].weapon ? group.choices[0].id : null);
       const selected = group.choices.find(choice => choice.id === value);
       if (!selected) return { ok: false, message: "請選擇「" + group.label + "」。" };
@@ -691,7 +784,10 @@ const createTabletopEffects = (globalScope, session, {
     }
     const previousUsage = session.combatState.builtInResourceUsage;
     const remaining = resourceOption && globalScope.TabletopActions?.consumeActionResource(resourceOption, { deferUpdate: true });
-    if ((resourceOption && !remaining) || selected.some(({ pool }) =>
+    const saveCost = choices.save && details.targetSave?.resourceKey;
+    if ((resourceOption && !remaining)
+      || (saveCost && !globalScope.TabletopActions?.consumeActionResource({ resourceKey: saveCost }, { deferUpdate: true }))
+      || selected.some(({ pool }) =>
       !setBuiltInResourceSpent(pool.key, getBuiltInResourceSpent(pool.key) + 1, pool.maximum, { silent: true }))) {
       session.combatState.builtInResourceUsage = previousUsage;
       if (remaining?.changedControl) remaining.changedControl.checked = false;
@@ -703,10 +799,16 @@ const createTabletopEffects = (globalScope, session, {
     if (details.endsOwnPolymorph) removeStateRecord(POLYMORPH_STATE_ID);
     // 變形術仍在，但玩家改用新來源。記在變形術上，讓新狀態先結束或存讀後也能分辨。
     replaceHp?.();
-    if (data?.record.by === "self") setConcentrationSpellId("polymorph", "", { silent: true });
+    if (data && globalScope.TabletopPolymorph.needsConcentration(data.record)) setConcentrationSpellId("polymorph", "", { silent: true });
+    if (data && hpChoice && !takeNewHp) data.record.choices["temporary-hp"] = "replaced";
     if (details.reapplying) removeStateRecord(id);
     if (weapon?.weaponUid) globalScope.Inventory.retainHeldWeaponIdentity(weapon.weaponUid);
-    session.combatState.activeStates.push(data?.record || { id, ...(weapon ? { weapon } : {}), ...(Object.keys(choices).length ? { choices } : {}),
+    if (id === objectState()) {
+      // 狀態的流水號僅供同名物體各自結束，不使用物體名稱當識別碼。
+      let index = 1;
+      while (session.combatState.activeStates.some(item => item.id === objectState() + ":" + index)) index++;
+      session.combatState.activeStates.push({ id: objectState() + ":" + index, form: options.object, choices: options.objectChoices });
+    } else session.combatState.activeStates.push(data?.record || { id, ...(targetName ? { targetName } : {}), ...(weapon ? { weapon } : {}), ...(Object.keys(choices).length ? { choices } : {}),
       ...(Object.keys(used).length ? { used } : {}) });
     for (const item of selected) session.combatState.activeStates.push({ id: item.id });
     if (conditions.length) {
@@ -716,7 +818,9 @@ const createTabletopEffects = (globalScope, session, {
     if (takeNewHp) session.combatState.temporaryHp = temporaryHp;
     session.undoSnapshot = null;
     if (remaining?.changedControl) dispatchCanonicalCastUpdate(remaining.changedControl);
-    const message = "已" + startLabel + (remaining ? "，" + remaining.label + "剩餘 " + remaining.remaining + "／" + remaining.maximum : "") + "。"
+    const picks = details.groups.filter(group => group.pointsPerChoice)
+      .flatMap(group => group.choices.filter(choice => choices[group.id + "-" + choice.id]).map(choice => choice.name));
+    const message = (picks.length ? "已套用" + picks.join("、") : "已" + startLabel) + (remaining ? "，" + remaining.label + "剩餘 " + remaining.remaining + "／" + remaining.maximum : "") + "。"
       + (details.definition.benefits?.some(item => item.temporaryHp) ? `目前有 ${session.combatState.temporaryHp} 點臨時 HP。` : "")
       + (details.definition.benefits || []).filter(item => used[item.id]).map(item => "已使用" + item.once.label + "。").join("")
       + selected.map(item => "已啟動" + item.label + "。").join("")
@@ -765,6 +869,22 @@ const createTabletopEffects = (globalScope, session, {
     return { ok: true, replaced };
   }
 
+  // 表內可能一次給予多個狀態。先驗證整組與容量，再一併取代同一來源的舊效果。
+  function applyTableStates(featureId, keys) {
+    const rule = getClassEntries({ blank: 0 }).flatMap(({ classId, subclassId, level }) =>
+      (globalScope.getClassFeatureRules?.(classId, subclassId) || []).filter(item => item.id === featureId && level >= item.level))[0];
+    const states = rule?.surgeTable?.states;
+    if (!states || !keys.length || keys.some(key => !Object.prototype.hasOwnProperty.call(states, key))) return false;
+    const ids = new Set(keys.map(key => states[key].id));
+    const active = session.combatState.activeStates.filter(record => !ids.has(record.id));
+    if (active.length + ids.size > ACTIVE_STATE_LIMIT) return false;
+    session.undoSnapshot = null;
+    session.combatState.activeStates = active.concat([...ids].map(id => ({ id })));
+    synchronizeActiveStates();
+    markStateChanged();
+    return true;
+  }
+
   function removeStateRecord(id) {
     const record = session.combatState.activeStates.find(entry => entry.id === id);
     if (!record) return false;
@@ -774,7 +894,7 @@ const createTabletopEffects = (globalScope, session, {
     if (session.combatState.concentrationSpellId === "state:" + id) setConcentrationSpellId("", "", { silent: true });
     if (id === POLYMORPH_STATE_ID) {
       if (record.choices?.["temporary-hp"] !== "replaced") session.combatState.temporaryHp = 0;
-      if (record.by === "self" && session.combatState.concentrationSpellId === "polymorph") setConcentrationSpellId("", "", { silent: true });
+      if (globalScope.TabletopPolymorph?.needsConcentration(record) && session.combatState.concentrationSpellId === "polymorph") setConcentrationSpellId("", "", { silent: true });
     }
     return true;
   }
@@ -804,7 +924,7 @@ const createTabletopEffects = (globalScope, session, {
       : concentrationCast?.onSelf;
     // 能力與自己的變形跟著狀態列出，其他專注法術在這裡點名。
     const ends = kind === "longRest" ? spellId && !spellId.startsWith("state:")
-      && !(spellId === "polymorph" && activeStates.some(({ id, by }) => id === POLYMORPH_STATE_ID && by === "self"))
+      && !(spellId === "polymorph" && activeStates.some(record => record.id === POLYMORPH_STATE_ID && globalScope.TabletopPolymorph?.needsConcentration(record)))
       : kind === "shortRest" && endsAfterHour;
     const concentration = ends ? [{ id: "spell:" + spellId, concentration: true,
       label: globalScope.SpellCatalog?.getSpell(spellId)?.nameZh || globalScope.SpellCatalog?.getMissingSpellLabel?.(spellId) || spellId,
@@ -818,9 +938,10 @@ const createTabletopEffects = (globalScope, session, {
   function getStatesEndingAtRest(kind) {
     const definitions = new Map(getStateDefinitions().map(definition => [definition.id, definition]));
     const ending = definition => kind === "longRest" ? !definition?.keepOnLongRest : definition?.endsOn?.includes("shortRest");
-    return session.combatState.activeStates.flatMap(({ id }) => {
+    return session.combatState.activeStates.flatMap(({ id, choices }) => {
       const definition = definitions.get(id);
-      const ends = ending(definition) || (definition?.while && ending(definitions.get(definition.while)));
+      const ends = ending(definition) || (definition?.while && ending(definitions.get(definition.while)))
+        || (kind === "shortRest" && id === POLYMORPH_STATE_ID && choices?.concentration === "free");
       return ends ? [definition || { id, label: activeStateLabels.get(id) || "未識別狀態" }] : [];
     }).concat(getSelfSpellsEndingAtRest(kind));
   }
@@ -844,7 +965,8 @@ const createTabletopEffects = (globalScope, session, {
       // 來源包暫缺時保留狀態，只有已知能力因改選或降級不再可用時才解除。
       if (!definition && record.id.startsWith("grant:") && !globalScope.getCharacterClassCatalog?.().some(rule =>
         [rule, ...rule.subclasses].some(owner => owner.features.some(feature =>
-          feature.spells?.some(spell => spell.stateId === record.id))))) continue;
+          feature.spells?.some(spell => spell.stateId === record.id || spell.concentrationFree?.stateId === record.id)
+          || feature.stateChoice?.choices.some(choice => choice.castSpellKey === record.id))))) continue;
       if (!definition && globalScope.getMissingSubclassSources?.().some(({ classId }) => {
         if (!record.id.startsWith(classId + "-")) return false;
         const rule = globalScope.getClassRules(classId);
@@ -857,6 +979,7 @@ const createTabletopEffects = (globalScope, session, {
       if (!definition || definition.derived) message = "角色沒有" + label + "這項能力了，" + label + "結束。";
       else if (definition.while && !isStateActive(definition.while)) message = label + "結束。";
       else if (definition.concentration && session.combatState.concentrationSpellId !== "state:" + record.id) message = "專注結束，" + label + "結束。";
+      else if (globalScope.TabletopWizard?.isObjectState?.(record.id) && record.choices?.focus && !concentrationSpellId) message = "專注結束，無法再讓物體成真。";
       else if (record.id === POLYMORPH_STATE_ID) message = globalScope.TabletopPolymorph?.endReason(record, session.combatState);
       else if (definition.requiresWear && !canWearInvisibleItem(definition.uid, definition.itemId)) {
         message = label + "已卸下或失去同調，效果結束。";
@@ -939,12 +1062,12 @@ const createTabletopEffects = (globalScope, session, {
     return session.combatState.endedConcentrations.map(entry => Object.freeze({ ...entry }));
   }
 
-  function setConcentrationSpellId(spellId, message = "", { silent = false, cast } = {}) {
+  function setConcentrationSpellId(spellId, message = "", { silent = false, cast, recast = false } = {}) {
     const normalizedId = normalizeConcentrationSpellId(spellId);
     const previousId = session.combatState.concentrationSpellId;
     const previousCast = session.combatState.concentrationCast;
     // 從其他來源或改對他人重施同名法術時，移除前次施法專屬的效果。
-    if (previousId === normalizedId && !cast && !previousCast?.sourceKey && !previousCast?.onSelf) return false;
+    if (!recast && previousId === normalizedId && !cast && !previousCast?.sourceKey && !previousCast?.onSelf) return false;
     // 之後另行開始或停止的專注，不再由先前的受傷復原帶回。
     if (session.undoSnapshot) {
       delete session.undoSnapshot.concentration;
@@ -960,6 +1083,12 @@ const createTabletopEffects = (globalScope, session, {
           replacementSpellId: normalizedId
         }
       ].slice(-ENDED_CONCENTRATION_LIMIT);
+    }
+    if (previousId && (previousId !== normalizedId || recast)) {
+      // 復原先前的 HP 變動也不能帶回已失去專注的待定物體。
+      const keep = record => !globalScope.TabletopWizard?.isObjectState?.(record.id) || !record.choices?.focus;
+      session.combatState.activeStates = session.combatState.activeStates.filter(keep);
+      if (session.undoSnapshot) session.undoSnapshot.activeStates = session.undoSnapshot.activeStates.filter(keep);
     }
     session.combatState.concentrationSpellId = normalizedId;
     session.combatState.concentrationCast = normalizeConcentrationCast(cast, normalizedId);
@@ -1214,7 +1343,7 @@ const createTabletopEffects = (globalScope, session, {
     normalizeActiveStates, useInvisibleItem, getStateDefinitions, getActiveStateChoices, getTurnStartChoices, captureStateCheck,
     getActiveStateRecord, updateActiveStateRecord, getStateBenefits, setBenefitUsed,
     getActiveStateIds, isStateActive, getEffectSources, isPaladinAuraSource, getMindlessRageImmunities, getCastingBlocker, getStateStartDetails, startState,
-    removeStateRecord, endState, endRecastSpellStates, commitGrantedSpellState, recordGrantedSpellState, getStatesEndingAtRest, synchronizeActiveStates, getConcentrationSpellId,
+    applyTableStates, removeStateRecord, endState, endRecastSpellStates, commitGrantedSpellState, recordGrantedSpellState, getStatesEndingAtRest, synchronizeActiveStates, getConcentrationSpellId,
     getConcentrationState, getEndedConcentrations, getConcentrationSaves, restoreConcentrationSaves, trackConcentrationDamage,
     settleConcentrationSave, describeConcentrationSave, setConcentrationSpellId, stopConcentration, dismissEndedConcentration,
     canApplyMageArmor, mageArmorRule, barkskinRule, longstriderRule, shillelaghRule, getMageArmorEffect,

@@ -294,8 +294,9 @@ const createTabletopResourcePools = (globalScope, session, {
     const spent = toBoundedInteger(value, 0, safeMaximum, getBuiltInResourceSpent(key));
     if (spent === getBuiltInResourceSpent(key)) return true;
     // 回補的部分不再屬於上次 HP 操作。之後又用掉的資源也不該隨 HP 一起退回。
-    const cost = session.undoSnapshot?.poolCost;
-    if (cost?.key === key) cost.count = Math.min(cost.count, Math.max(0, spent - cost.before));
+    for (const cost of session.undoSnapshot?.poolCosts || []) {
+      if (cost?.key === key) cost.count = Math.min(cost.count, Math.max(0, spent - cost.before));
+    }
     session.combatState.builtInResourceUsage = { ...session.combatState.builtInResourceUsage };
     if (spent > 0) session.combatState.builtInResourceUsage[key] = spent;
     else delete session.combatState.builtInResourceUsage[key];
@@ -318,14 +319,18 @@ const createTabletopResourcePools = (globalScope, session, {
     return session.combatState.customResources.map(resource => Object.freeze({ ...resource }));
   }
 
-  function getSpellSlotSpendChoices({ bank: wantedBank, minLevel, includeCreated = false }) {
+  function getSlotGroupsWithPact(includeCreated) {
     // 只有契約法術位時，法術頁沿用一般格的 DOM。
     const { slotsArePact } = globalScope.getCharacterSpellSlots(null, { blank: 0 });
     const groups = (includeCreated ? getCastSlotGroups() : getCanonicalSpellSlotGroups())
       .map(group => ({ ...group, pact: slotsArePact }));
     const separatePact = getCanonicalPactSlotGroup();
     if (separatePact) groups.push(separatePact);
-    return groups.flatMap(({ level, pact, controls }) => {
+    return groups;
+  }
+
+  function getSpellSlotSpendChoices({ bank: wantedBank, minLevel, includeCreated = false }) {
+    return getSlotGroupsWithPact(includeCreated).flatMap(({ level, pact, controls }) => {
       const bank = pact ? "pact" : "ordinary";
       if (level < minLevel || (wantedBank !== "either" && wantedBank !== bank)) return [];
       const available = controls.filter(control => !control.disabled && !control.checked);
@@ -347,6 +352,26 @@ const createTabletopResourcePools = (globalScope, session, {
     const slot = getActionSpellSlotChoices(minLevel).find(choice => choice.id === selection?.id && choice.bank === selection.bank
       && choice.level === selection.level && choice.remaining === selection.remaining);
     return Boolean(slot && spendCastControl(slot.id));
+  }
+
+  // 依實際來源保留每個可恢復的格子。臨時法術位共用同一個 ID，另核對已用數量。
+  function getSpentSpellSlots(maxLevel = 9, { perSource = false } = {}) {
+    const slots = getSlotGroupsWithPact(true).filter(group => group.level <= maxLevel).flatMap(({ controls, level, pact }) =>
+      controls.filter(item => item.checked && !item.disabled).map(({ id, created }) => ({
+        id, level, label: level + " 環" + (created ? "臨時" : pact ? "契約" : "") + "法術位",
+        used: created ? session.combatState.createdSpellSlots[level].used : 1
+      })));
+    // 指定退回原本的格子時依 ID 核對，挑選要恢復哪一類時同環同來源只列一次。
+    return perSource ? slots.filter((slot, i) => slots.findIndex(item => item.label === slot.label) === i) : slots;
+  }
+
+  function recoverSpellSlot(slot) {
+    if (!slot || !getSpentSpellSlots(slot.level).some(item => item.id === slot.id && item.level === slot.level && item.used === slot.used)) return false;
+    if (slot.id.startsWith(CREATED_SPELL_SLOT_PREFIX)) return setCreatedSpellSlotUsed(slot.level, slot.used - 1);
+    const control = document.getElementById(slot.id);
+    control.checked = false;
+    dispatchCanonicalCastUpdate(control);
+    return true;
   }
 
   function addCustomResource(resource) {
@@ -396,7 +421,7 @@ const createTabletopResourcePools = (globalScope, session, {
     getCanonicalPactSlotGroup, dispatchCanonicalCastUpdate, spendCastControl, normalizeCreatedSpellSlots,
     getCreatedSpellSlots, getCastSlotGroups, setCreatedSpellSlotUsed, getFontOfMagicContext,
     convertSpellSlotToPoints, createSpellSlotFromPoints, getBuiltInResourceSpent, setBuiltInResourceSpent,
-    clearUserRaceResourceUsage, getCustomResources, getPermanentSpellSlotChoices, getActionSpellSlotChoices,
+    clearUserRaceResourceUsage, getCustomResources, getPermanentSpellSlotChoices, getActionSpellSlotChoices, getSpentSpellSlots, recoverSpellSlot,
     spendActionSpellSlot, addCustomResource, updateCustomResource, setCustomResourceCurrent,
     removeCustomResource
   };

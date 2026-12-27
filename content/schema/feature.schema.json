@@ -31,6 +31,94 @@
         "damageType": { "$ref": "#/definitions/resistances/items" }
       }
     },
+    "surgeDamage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["formula", "type"],
+      "properties": {
+        "formula": { "type": "string", "pattern": "^[1-9][0-9]?d(4|6|8|10|12|20|100)$" },
+        "type": { "type": "string", "minLength": 1 },
+        "targets": { "type": "integer", "minimum": 1, "maximum": 10 },
+        "drain": { "const": true }
+      }
+    },
+    "surgeTable": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rows", "states", "threshold", "turnMarker"],
+      "properties": {
+        "threshold": { "type": "integer", "minimum": 1, "maximum": 20 },
+        "turnMarker": { "type": "string", "minLength": 1 },
+        "rows": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["through", "label", "detail"],
+            "properties": {
+              "through": { "type": "integer", "minimum": 1, "maximum": 100 },
+              "label": { "type": "string", "minLength": 1 },
+              "detail": { "type": "string", "minLength": 1 },
+              "state": { "type": "string", "minLength": 1 },
+              "formula": { "type": "string", "pattern": "^[1-9][0-9]?d(4|6|8|10|12|20|100)$" },
+              "damage": { "$ref": "#/definitions/surgeDamage" },
+              "options": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["detail"],
+                  "properties": {
+                    "detail": { "type": "string", "minLength": 1 },
+                    "state": { "type": "string", "minLength": 1 },
+                    "spellId": { "$ref": "#/definitions/id" },
+                    "self": { "const": true },
+                    "level": { "type": "integer", "minimum": 1, "maximum": 9 },
+                    "form": { "$ref": "#/definitions/id" },
+                    "healing": { "type": "string", "pattern": "^[1-9][0-9]?d(4|6|8|10|12|20|100)$" },
+                    "other": { "const": true },
+                    "restoreSlot": { "const": true },
+                    "restorePoints": { "const": true },
+                    "allStates": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "states": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[a-z][a-zA-Z0-9-]*$" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "label", "duration", "summary"],
+            "properties": {
+              "id": { "$ref": "#/definitions/id" },
+              "label": { "type": "string", "minLength": 1 },
+              "duration": { "type": "string", "minLength": 1 },
+              "summary": { "type": "string", "minLength": 1 },
+              "endsOn": { "$ref": "#/definitions/stateEndTriggers" },
+              "keepOnLongRest": { "const": true },
+              "blocksCasting": { "const": true },
+              "endsConcentration": { "const": true },
+              "endsOnOffense": { "const": true },
+              "repeatRoll": { "const": true },
+              "turnStartHealing": { "type": "integer", "minimum": 1 },
+              "tone": { "const": "warning" },
+              "grants": { "$ref": "#/definitions/toggleGrants" },
+              "condition": { "enum": ["incapacitated", "frightened", "invisible"] },
+              "damageAdjustment": { "$ref": "#/definitions/toggleState/properties/damageAdjustment" },
+              "damage": { "$ref": "#/definitions/surgeDamage" },
+              "revivalTable": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+              "sizeStep": { "const": 1 }
+            }
+          }
+        }
+      }
+    },
     "toggleGrants": {
       "type": "object", "additionalProperties": false, "minProperties": 1,
       "dependencies": { "unarmedMoveOnHit": ["unarmedDamageTypes"] },
@@ -167,16 +255,33 @@
     },
     "toggleState": {
       "type": "object", "additionalProperties": false, "required": ["label"],
+      "dependencies": { "requireTarget": ["targetLabel"] },
       "properties": {
         "label": { "type": "string", "minLength": 1 },
         "activeLabel": { "type": "string", "minLength": 1 },
         "turnStartHealing": { "type": "integer", "minimum": 1, "description": "狀態生效期間由玩家在每個自己回合開始時確認回復的 HP。" },
+        "damageAdjustment": {
+          "type": "object", "additionalProperties": false, "minProperties": 1,
+          "description": "狀態生效期間，輸入受傷點數時可套用抗性或易傷。all 代表所有傷害類型。",
+          "properties": {
+            "resistance": { "oneOf": [{ "const": "all" }, { "$ref": "#/definitions/resistances" }] },
+            "vulnerability": { "oneOf": [{ "const": "all" }, { "$ref": "#/definitions/resistances" }] }
+          }
+        },
         "reapply": { "const": true, "description": "持續到再次使用的無消耗狀態。確認新選擇才取代原本的選擇。" },
+        "d20Minimum": { "type": "integer", "minimum": 2, "maximum": 20, "description": "D20 檢定可採用的最低骰值。" },
+        "ward": {
+          "type": "object", "additionalProperties": false, "required": ["sides", "maximum"],
+          "properties": { "sides": { "enum": [4, 6, 8, 10, 12] }, "maximum": { "type": "integer", "minimum": 1, "maximum": 5 } }
+        },
+        "requireTarget": { "const": true, "description": "啟動狀態時必須填寫對象名稱。" },
+        "targetLabel": { "type": "string", "minLength": 1, "description": "啟動時可記錄對象，重啟後取代舊對象。" },
         "restart": { "const": true, "description": "可手動結束，也能重新消耗次數啟動。確認後才取代原本的狀態與選擇。" },
         "while": { "$ref": "#/definitions/stateId", "description": "只能在指定狀態期間啟動，隨該狀態一起結束。" },
         "startLabel": { "type": "string", "minLength": 1 },
         "endLabel": { "type": "string", "minLength": 1 },
         "endConfirm": { "type": "string", "minLength": 1, "description": "按下結束時先顯示這段說明，確認後才結束。" },
+        "endsOnOffense": { "const": true, "description": "攻擊、造成傷害或施法後解除此來源的隱形。" },
         "hideWhenInactive": { "const": true, "description": "還沒啟動時不列在總覽，例如命中後才能施加的效果。" },
         "keepOnLongRest": { "const": true, "description": "持續好幾天的效果，長休後保留。" },
         "startHint": { "type": "string", "minLength": 1 },
@@ -243,7 +348,7 @@
       "type": "object",
       "description": "一項能力。有 name 時是一般能力；沒有 name 時是只顯示文字的等級補充說明。",
       "additionalProperties": false,
-      "dependencies": { "resistancesWhileCapable": ["name", "resistances"], "zeroHpRecovery": ["name", "resource"], "onHitDamage": ["name", "attackNote", "attackNoteWeapons"] },
+      "dependencies": { "resistancesWhileCapable": ["name", "resistances"], "damageAdjustment": ["name", "resistances"], "saveAdvantageAgainst": ["name"], "zeroHpRecovery": ["name", "resource"], "onHitDamage": ["name", "attackNote", "attackNoteWeapons"] },
       "not": { "required": ["resource", "resources"] },
       "required": ["level", "text"],
       "properties": {
@@ -344,6 +449,7 @@
           "properties": {
             "state": { "$ref": "#/definitions/stateId" },
             "label": { "type": "string", "pattern": "\\S" },
+            "pointsPerChoice": { "const": true, "description": "啟動時可複選，每項消耗一點。" },
             "tabletopOnly": { "const": true, "description": "選項只在跑團結算時使用。職業頁由正文說明，總覽只列在狀態卡與抗性。" },
             "changeOn": { "const": "turnStart", "description": "自己的回合開始時可改選，選項在跑團狀態卡顯示，職業頁由正文說明。" },
             "changeFromLevel": { "$ref": "#/definitions/level", "description": "達到此職業等級後才能在狀態中改選。更低等級仍可在啟動時選擇。" },
@@ -360,6 +466,7 @@
                   "excludeSelf": { "const": true, "description": "這次狀態只施加於其他生物。自己不取得該狀態給予的效果。" },
                   "grantsFromLevel": { "$ref": "#/definitions/level", "description": "此選項從指定職業等級起才套用 grants，未達等級仍能選擇。" },
                   "bonusAction": { "type": "string", "minLength": 1 },
+                  "castSpell": { "$ref": "#/definitions/id", "description": "此選項生效期間可依原施法時間，免法術位施放的有環法術。" },
                   "meleeHit": { "const": true },
                   "checkDieMinimum": {
                     "description": "符合條件時可採用較高的 d20 點數。保留原骰，另顯示套用後的總值。",
@@ -375,6 +482,7 @@
                     "type": "object", "additionalProperties": false, "minProperties": 1,
                     "properties": {
                       "resistances": { "$ref": "#/definitions/resistances" },
+                      "darkvision": { "$ref": "#/definitions/toggleGrants/properties/darkvision" },
                       "advantage": { "$ref": "#/definitions/advantage" },
                       "movement": { "$ref": "feat.schema.json#/properties/grants/properties/movement" }
                     }
@@ -421,6 +529,11 @@
         "onHitDamage": { "$ref": "#/definitions/extraDamageRoll", "description": "命中時由攻擊結算加擲的傷害，重擊時加倍骰數。attackNote 只是武器欄的文字。" },
         "resistances":{ "$ref": "#/definitions/resistances", "description": "達到能力等級就有的傷害抗性，列在跑團總覽的「抗性」。" },
         "resistancesWhileCapable": { "const": true, "description": "失能期間暫停這項能力直接給予的 resistances，其他來源仍生效。" },
+        "damageAdjustment": { "const": true, "description": "輸入受傷點數時，可依本能力的 resistances 換算。" },
+        "saveAdvantageAgainst": {
+          "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/definitions/id" },
+          "description": "只有為避免或結束指定狀態而做的豁免有優勢。跑團擲豁免時由玩家確認。"
+        },
         "wildShapeMaxCr": {
           "description": "德魯伊荒野形態的 CR 上限（只在德魯伊與德魯伊子職的能力有效），和德魯伊本身的上限取高的；寫法同自訂子職的給予（character-rules.js 的 isWildShapeCrGrant）：divisor（德魯伊等級 ÷ 2／3／4，無條件捨去）＋選填 minimum，或固定的 cr。",
           "oneOf": [
@@ -587,6 +700,12 @@
           },
           "description": "術法點生成法術位的換算表（術士的魔力泉源）：建置時從這個能力文字中的表格讀出「法術位環階、術法點消耗、最低術士等級」三欄（都是整數、環階 1～9 由小到大），網站的跑團轉換視窗照這張表扣點與判斷等級。表格只寫一次，跑團文字另用 values 的 fromTable。"
         },
+        "cancelRollMode": { "const": true, "description": "可用反應和一次資源使擲骰不受優勢或劣勢影響。" },
+        "surgeTable": { "$ref": "#/definitions/surgeTable" },
+        "grantRollAdvantage": { "const": true },
+        "extraTableRoll": { "const": true },
+        "chooseTableRow": { "const": true },
+        "castForSpellPoints": { "$ref": "#/definitions/id", "description": "指定給予法術的特性，以原環階點數施放並免除一般成分。" },
         "separateSpellSource": { "const": true, "description": "此子職給予的法術與其他職業的同名法術各保留施法來源。" },
         "wildShapeSpells": { "const": true, "description": "荒野形態中可施放此能力給予且已取得的法術。" },
         "spellSourceKey": {
@@ -618,9 +737,10 @@
         "use": { "enum": ["at-will", "once"], "description": "at-will：以原環階隨意施放，升環時消耗法術位；once：每次休息可不耗法術位以原環階施放 1 次，其他時候消耗法術位。" },
         "recover": { "enum": ["short", "long"], "default": "long", "description": "use: once 的免費次數何時恢復：short＝短休或長休，long＝長休（預設）。" },
         "castingTime": { "enum": ["action", "bonus-action", "reaction"], "description": "只能選施法時間為此的法術（例如爐火純青限 1 個動作）。" },
+        "defaultCantrip": { "$ref": "#/definitions/id", "description": "自動學會這道本職戲法。已從其他來源學會時才改選一道不同的本職戲法。" },
         "rings": {
           "type": "array", "minItems": 1,
-          "items": { "type": "integer", "minimum": 1, "maximum": 9 },
+          "items": { "type": "integer", "minimum": 0, "maximum": 9 },
           "description": "每一格的法術環階，依序對應存檔鍵的序號，例如 [1, 2]（1 環、2 環各一）。"
         }
       }
@@ -880,6 +1000,7 @@
           "description": "可選的值。"
         },
         "text": { "$ref": "#/definitions/text", "description": "卡片說明（不可使用「#### 」小節）。" },
+        "castManifestation": { "type": "string", "minLength": 1, "description": "施放本職法術時顯示的選項名稱，並開放擲骰隨機選取。" },
         "restChange": { "enum": ["shortRest", "longRest", "either"], "description": "可在休息時改選：跑團休息視窗列出這個下拉選單（either＝短休或長休，例如邪魔淬體）。" }
       }
     },
@@ -928,7 +1049,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["mode", "key"],
-      "dependencies": { "extraResource": ["effect", "resource"], "presentation": ["effect"], "requiresCapacity": ["resource"], "whileChoice": ["while"], "restoreWithSlot": ["resource"], "restoreSlotBank": ["restoreWithSlot"], "restorePactSlots": ["resource"], "freeRoll": ["effect", "resource"], "endConditions": ["resource"] },
+      "dependencies": { "restoreCost": ["restoreWith"], "extraResource": ["effect", "resource"], "presentation": ["effect"], "requiresCapacity": ["resource"], "whileChoice": ["while"], "restoreWithSlot": ["resource"], "restoreSlotBank": ["restoreWithSlot"], "restorePactSlots": ["resource"], "freeRoll": ["effect", "resource"], "endConditions": ["resource"] },
       "properties": {
         "mode": { "enum": ["action", "bonus", "reaction", "movement"], "description": "動作、附贈、反應或移動。" },
         "key": { "type": "string", "pattern": "^[a-z0-9-]+$", "description": "跑團偏好記住的按鈕 key：不可改名。" },
@@ -977,6 +1098,19 @@
         "requiresCapacity": { "const": true, "description": "失能時停用消耗資源的按鈕，確認時再次核對。" },
         "checkBonusOnly": { "const": true, "description": "只為既有檢定加骰，不需動作，失能但仍有意識時可使用。" },
         "spendOnSuccess": { "const": true, "description": "檢定加骰後由玩家確認是否成功，只有成功才消耗資源。" },
+        "areaRestoration": {
+          "type": "object", "additionalProperties": false, "required": ["total", "maxSpellLevel", "note"],
+          "properties": {
+            "total": { "type": "integer", "minimum": 1 },
+            "maxSpellLevel": { "type": "integer", "minimum": 1, "maximum": 9 },
+            "note": { "type": "string", "minLength": 1 }
+          }
+        },
+        "adjustRoll": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]?d(4|6|8|10|12|20|100)$"
+        },
+        "escapeCost": { "type": "integer", "minimum": 1, "description": "掙脫擒抱或非魔法束縛所需移動力。" },
         "endConditions": {
           "type": "array", "minItems": 1, "uniqueItems": true,
           "items": { "$ref": "#/definitions/id" },
@@ -1096,6 +1230,7 @@
           ]
         },
         "healingDie": { "$ref": "#/definitions/dieSize", "description": "每消耗一次資源擲一顆，可一次選多顆治療自己。" },
+        "restoreCost": { "type": "integer", "minimum": 2, "maximum": 9 },
         "restoreWith": { "$ref": "#/definitions/id", "description": "可另行消耗此資源一次，恢復本動作資源一次。" },
         "restoreWithSlot": { "$ref": "#/definitions/toggleState/properties/start/properties/restoreWithSlot" },
         "restoreSlotBank": { "const": "pact", "description": "restoreWithSlot 只能消耗契約魔法法術位，兼職的其他法術位不算（例如打入地獄）。" },
@@ -1144,7 +1279,11 @@
         "concentrationFree": {
           "type": "object", "additionalProperties": false, "required": ["durationMinutes"],
           "description": "取得這項能力後，每次施放此法術都能改為免專注，不限施法來源或費用。由玩家在施法時選擇，另記為獨立狀態，完成短休時結束。",
-          "properties": { "durationMinutes": { "type": "integer", "minimum": 1, "maximum": 59, "description": "改為免專注時的持續分鐘數。" } }
+          "properties": {
+            "durationMinutes": { "type": "integer", "minimum": 1, "maximum": 59, "description": "改為免專注時的持續分鐘數。" },
+            "fromLevel": { "$ref": "#/definitions/level", "description": "比法術晚取得免專注效果時，指定所需職業等級。" },
+            "label": { "type": "string", "minLength": 1 }
+          }
         },
         "materialFree": { "const": true, "description": "取得這項能力後，施放此法術無須材料成分，不限施法來源。" },
         "castNote": { "type": "string", "minLength": 1, "description": "僅在此來源的法術說明與施放後的專注卡或狀態卡顯示。" },

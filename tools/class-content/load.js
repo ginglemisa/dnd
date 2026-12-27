@@ -231,7 +231,7 @@ function checkActionEffect(action, feature, classDef, features, where, errors) {
   const level = action.level ?? feature.level;
   const at = `${where} 動作 ${action.key}`;
   if (level < feature.level || level > classDef.maxLevel) errors.push(at + "：結算等級須介於能力等級與 maxLevel 之間");
-  if (action.state || action.healingDie || action.restoreWith || action.druidOperation) {
+  if (action.state || action.healingDie || (action.restoreWith && !action.restoreCost) || action.druidOperation) {
     errors.push(at + "：effect 不可與其他結算方式並用");
   }
   if (action.freeRoll && (action.freeRoll.fromLevel < level || action.freeRoll.fromLevel > classDef.maxLevel
@@ -604,6 +604,13 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
         }
         if (!feature.id || feature.id.length > 100 || !feature.name || !available.some(item => item.id === state && item.state)) errors.push(where + "：狀態選擇須有 ID、名稱及可用的職業狀態");
         if (new Set(choices.map(choice => choice.id)).size !== choices.length) errors.push(where + "：狀態選項 ID 重複");
+        if (feature.stateChoice.pointsPerChoice) {
+          const start = feature.state?.start;
+          if (state !== feature.id || start?.cost || findResource(available, start?.resource, feature.level)?.kind !== "points"
+            || feature.stateChoice.changeOn || choices.length > 5 || choices.some(choice => choice.resourceCost || (state + "-" + choice.id).length > 100)) {
+            errors.push(where + "：逐項消耗點數須搭配本能力的點數池，每項消耗 1 點，最多 5 項");
+          }
+        }
         if (choices.some(choice => choice.resourceCost)) {
           const start = available.find(item => item.id === state)?.state?.start;
           if (!hasPool(start?.resource) || start.cost
@@ -613,6 +620,12 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
           }
         }
         for (const choice of choices) {
+          if (choice.castSpell) {
+            choice.castSpellKey = `grant:${feature.id}:${choice.castSpell}`;
+            if (!spells.get(choice.castSpell)?.level || choice.excludeSelf || choice.castSpellKey.length > 100) {
+              errors.push(where + "：狀態選項須指定有環法術供自己施放，來源識別不得超過 100 字");
+            }
+          }
           if (choice.grantsFromLevel && (!choice.grants || choice.grantsFromLevel <= feature.level || choice.grantsFromLevel > classDef.maxLevel)) {
             errors.push(where + "：grantsFromLevel 需要 grants 且須高於能力等級、不超過 maxLevel");
           }
@@ -667,7 +680,7 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
       if (feature.state?.reapply && (start || parent || feature.state.concentration || feature.stateChoice?.state !== feature.id)) {
         errors.push(where + "：reapply 需要無消耗、無須專注且有啟動選項的獨立狀態");
       }
-      if (feature.state?.restart && (!hasPool(start?.resource) || parent || start?.withState || feature.state.concentration || feature.state.castSpell)) {
+      if (feature.state?.restart && ((!hasPool(start?.resource) && !feature.state.targetLabel && !feature.stateChoice?.pointsPerChoice && !feature.state.ward) || parent || start?.withState || feature.state.concentration || feature.state.castSpell)) {
         errors.push(where + "：restart 需要消耗使用次數且無須專注的獨立狀態");
       }
       if (start?.restoreWithSlot && (!hasPool(start.resource) || start.withState || start.cost)) {
@@ -728,12 +741,13 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
           errors.push(where + "：restorePactSlots 須指定數值公式，並消耗一次獨立資源，不能與其他結算方式並用");
         }
         if ((action.healingDie || action.restoreWith) && (!hasPool(action.resource) || action.state || action.cost
-          || (action.restoreWith && (action.healingDie || action.restoreWith === action.resource || !hasPool(action.restoreWith))))) {
+          || (action.restoreWith && (action.healingDie || action.restoreWith === action.resource || (action.restoreCost
+            ? findResource(available, action.restoreWith, feature.level)?.kind !== "points" : !hasPool(action.restoreWith)))))) {
           errors.push(where + "：治療與恢復動作需要可用的獨立次數資源");
         }
         if (action.state && !(feature.state && feature.actions?.includes(action))
           && !feature.parts?.some(part => part.state && part.actions?.includes(action))) errors.push(`${where}：action.state 只用於同一個有 state 的能力`);
-        if (action.while && (!available.some(item => item.id === action.while && item.state) || (action.state && action.while !== parent))) {
+        if (action.while && (!available.some(item => item.id === action.while && item.state || Object.values(item.surgeTable?.states || {}).some(state => state.id === action.while)) || (action.state && action.while !== parent))) {
           errors.push(`${where}：action.while 須指向現有狀態，啟動時須與 state.while 一致`);
         }
         if (action.cost && !action.resource) errors.push(`${where}：action.cost 需要指定 resource`);
@@ -824,6 +838,25 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
       // 子職法術的來源識別碼（subclass-職業-名稱-…）會寫進存檔；依選項給予的法術讀取 index.html 的下拉選單。
       if ((feature.spellsByChoice || feature.spellSourceKey) && owner === classDef) errors.push(`${where}：spellsByChoice／spellSourceKey 只用於子職能力`);
       if (feature.spellSourceKey && !feature.spells && !feature.spellsByChoice) errors.push(`${where}：spellSourceKey 只用於有 spells／spellsByChoice 的能力`);
+      if (feature.surgeTable) {
+        const { rows, states, turnMarker } = feature.surgeTable;
+        const has = key => Object.hasOwn(states, key);
+        if (!has(turnMarker) || rows.at(-1).through !== 100 || rows.some((row, i) => i && row.through <= rows[i - 1].through)) {
+          errors.push(where + "：百分表須依序涵蓋 1–100 並指定回合紀錄");
+        }
+        for (const entry of rows.flatMap(row => [row, ...(row.options || [])])) {
+          if (entry.state && !has(entry.state) || entry.allStates?.some(key => !has(key))) errors.push(where + "：找不到表中狀態");
+          if (entry.spellId && !spells.has(entry.spellId)) errors.push(where + "：找不到表中法術 " + entry.spellId);
+        }
+        for (const state of Object.values(states)) {
+          if (!state.id.startsWith(classDef.id + "-")) errors.push(where + "：表中狀態 ID 需要職業前綴");
+          claim(persistedIds, state.id, where, "狀態 ID");
+        }
+      }
+      if (feature.castForSpellPoints && !available.some(entry => entry.id === feature.castForSpellPoints
+        && entry.level <= feature.level && entry.separateSpellSource && entry.spells)) {
+        errors.push(where + "：點數施法需要已取得且有獨立來源的固定法術");
+      }
       if (feature.separateSpellSource && (owner === classDef || !(feature.spells || feature.spellsByChoice))) {
         errors.push(where + "：separateSpellSource 只用於給予法術的子職能力");
       }
@@ -848,6 +881,10 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
       if (feature.select) {
         claim(persistedIds, feature.select.id, where, "下拉選單 ID");
         const values = feature.select.choices.map(choice => choice.value);
+        if (feature.select.castManifestation && (values.length > 30 || !feature.select.id.startsWith(classDef.id + "-select-")
+          || feature.select.id.length > 120 || values.some(value => value.length > 200))) {
+          errors.push(where + "：施法顯現限 30 項，ID 須用職業-select-前綴且不超過 120 字，選項值不超過 200 字");
+        }
         if (new Set(values).size !== values.length) errors.push(`${where}：下拉選單 ${feature.select.id} 的選項值重複`);
         if (/^#/m.test(feature.select.text || "")) errors.push(`${where}：下拉選擇卡片的文字不可使用「#### 」小節`);
         if (feature.tabletop || feature.summary) errors.push(`${where}：有 select 的能力不可寫 tabletop／summary`);
@@ -862,6 +899,14 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
         });
         if (feature.spellChoices.from === "spellbook" && classDef.id !== "wizard") errors.push(`${where}：spellChoices.from: spellbook 只用於法師`);
         if (feature.spellChoices.recover && feature.spellChoices.use !== "once") errors.push(`${where}：spellChoices.recover 只用於 use: once`);
+        const { defaultCantrip, rings, from, use, castingTime } = feature.spellChoices;
+        if (defaultCantrip || rings.includes(0)) {
+          const spell = spells.get(defaultCantrip);
+          if (!spell?.site || spell.level !== 0 || !spell.classes.includes(classDef.id)) errors.push(`${where}：spellChoices.defaultCantrip 須指定有網站版的本職戲法`);
+          if (from !== "class" || use !== "at-will" || castingTime || rings.length !== 1 || rings[0] !== 0) {
+            errors.push(`${where}：預設戲法限本職法表、隨意施放、rings: [0]，不可限制施法時間`);
+          }
+        }
         if (classDef.spellcasting.progression === "none") errors.push(`${where}：不施法的職業不可寫 spellChoices`);
       }
       // 升級額外戲法選單的標籤：網站由 classRules 的 cantripChoices 取得，須和文字裡的粗體標籤一致

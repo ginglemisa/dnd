@@ -632,9 +632,9 @@ function getSpeedMovementRows(walk, magic = getActiveMagicEffects()) {
   const hover = [...(magic.movement.hover || []), ...(granted.hover || [])];
   return [["swim", "游泳"], ["climb", "攀爬"], ["fly", "飛行"]].flatMap(([mode, label]) => {
     const sources = [...(magic.movement[mode] || []), ...(granted[mode] || [])];
-    const values = sources.map(source => source.value === "speed" ? walk : source.value).filter(Number.isFinite);
+    const values = sources.map(source => source.value === "doubleSpeed" && Number.isFinite(walk) ? 2 * walk : source.value === "speed" ? walk : source.value).filter(Number.isFinite);
     if (!values.length) return [];
-    const detail = sources.map(source => source.value === "speed" ? `${source.label}：等於步行速度` : `${source.label} ${source.value} 呎`).join("、");
+    const detail = sources.map(source => source.value === "doubleSpeed" ? `${source.label}：步行速度 × 2` : source.value === "speed" ? `${source.label}：等於步行速度` : `${source.label} ${source.value} 呎`).join("、");
     return [{ label, detail: `${detail}${mode === "fly" && hover.length ? "；可以懸停" : ""}`, value: `${Math.max(...values)} 呎` }];
   });
 }

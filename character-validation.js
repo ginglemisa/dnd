@@ -112,9 +112,10 @@ function isValidActiveStates(value) {
   const ids = new Set();
   return value.every(entry => {
     if (!isRecord(entry) || !isTabletopStateId(entry.id)
-      || ids.has(entry.id) || Object.keys(entry).some(key => !["id", "form", "by", "used", "choices", "weapon"].includes(key))) return false;
+      || ids.has(entry.id) || Object.keys(entry).some(key => !["id", "form", "by", "used", "choices", "weapon", "targetName"].includes(key))) return false;
     if ("weapon" in entry && (entry.id !== "paladin-sacred-weapon" || !isValidStateWeapon(entry.weapon))) return false;
     ids.add(entry.id);
+    if ("targetName" in entry && (typeof entry.targetName !== "string" || !entry.targetName.trim() || entry.targetName.length > 60)) return false;
     if ("form" in entry && (typeof entry.form !== "string" || !entry.form.length || entry.form.length > 100)) return false;
     if ("by" in entry && entry.by !== "self" && entry.by !== "other") return false;
     if ("choices" in entry && (!isRecord(entry.choices) || Object.keys(entry.choices).length > 20

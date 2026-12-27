@@ -112,7 +112,7 @@ function calculateHandAttacks(options = {}) {
       const label = window.SpellCatalog.getSpell(cast.spellId).nameZh;
       effectAttack.attack += buff.bonus;
       effectAttack.sources.push({ label, attack: buff.bonus, damage: 0 });
-      effectAttack.extraDamage.push({ label, dice: buff.formula, type: cast.damageType });
+      effectAttack.extraDamage.push({ label, dice: buff.formula, type: cast.damageType, ...(cast.maxDamage && { maximize: true }) });
     }
     const featDamage = getFeatWeaponDamage(featIds, hand.key, weapon, versatileDie);
     for (const feat of featDamage) {

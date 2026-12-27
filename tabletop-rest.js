@@ -293,6 +293,8 @@ const createTabletopRest = (globalScope, session, {
       // 治療禱言只給短休的益處，沒有經過 1 小時，持續中的狀態由玩家自行結束。
       const endedStates = selection.keepStates ? [] : getStatesEndingAtRest(kind);
       endedStates.forEach(definition => definition.endAtRest ? definition.endAtRest() : removeStateRecord(definition.id));
+      const forecast = kind === "longRest" && globalScope.TabletopWizard?.preparePortent?.();
+      if (forecast) session.combatState.activeStates.push(forecast.record);
       session.combatState.temporaryHp = temporaryHp;
       if (kind === "shortRest" && context.shortRestExhaustion) {
         session.combatState.exhaustionLevel = Math.max(0, session.combatState.exhaustionLevel - context.shortRestExhaustion);
@@ -340,7 +342,7 @@ const createTabletopRest = (globalScope, session, {
       userOptionUpdates.forEach(({ key, ids }) => globalScope.UserContent?.setRestOptionChoice?.(key, ids));
       // 先處理到期物品，再恢復存活物品的次數池。黎明、黃昏與冷卻由玩家在物品詳情按。
       const itemCharges = globalScope.Inventory?.recoverRestCharges?.(kind) || [];
-      return { ok: true, itemCharges, alchemyResults, optionRolls, endedStates: endedStates.map(definition => definition.id),
+      return { ok: true, itemCharges, alchemyResults, optionRolls, forecast, endedStates: endedStates.map(definition => definition.id),
         endedNames: endedStates.map(definition => definition.label) };
     };
     const transactional = Boolean(expiration || armorModeUpdates.length || expiredEntities.length || recoveredEntityCommands.length || brewing.length);
@@ -350,14 +352,15 @@ const createTabletopRest = (globalScope, session, {
         return result?.reason && !["storage", "busy", "invalid", "readonly"].includes(result.reason)
           ? result : fail(`無法儲存這次${kind === "longRest" ? "長休" : "短休"}。角色與物品欄沒有變更。請重試。`);
       }
-      const { itemCharges, endedNames, alchemyResults, optionRolls } = result;
+      const { itemCharges, endedNames, alchemyResults, optionRolls, forecast } = result;
+      if (forecast) forecast.rolls.forEach(roll => globalScope.DiceRoller.recordPreparedTableRoll(roll));
       [...optionRolls, ...alchemyResults].forEach(({ roll }) => globalScope.DiceRoller.recordPreparedTableRoll(roll));
       const itemNames = [...new Set(itemCharges.map(item => item.label))];
       const ended = endedNames.length ? endedNames.join("、") + "結束"
         + (aidEnded ? `，最大 HP 回到 ${readMaximumHp()}` : "") + "。" : "";
       markStateChanged((kind === "longRest" ? "長休完成。" : "短休完成。")
         + (itemNames.length ? itemNames.join("、") + "的次數已恢復。" : "") + ended, { saved: transactional });
-      return { ok: true, ended, itemCharges, alchemyResults, endedStates: result.endedStates, armorModeUpdates, expiredEntities, recoveredEntityCommands,
+      return { ok: true, ended: ended + (forecast?.message || ""), itemCharges, alchemyResults, endedStates: result.endedStates, armorModeUpdates, expiredEntities, recoveredEntityCommands,
         ...(optionRolls.length ? { optionRolls } : {}),
         ...(expiration ? { expiredCrafted: expiration.removed } : {}) };
     }

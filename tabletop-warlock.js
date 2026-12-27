@@ -203,6 +203,7 @@
   }
 
   globalScope.TabletopWarlock = Object.freeze({
+    patron: typeof createLocalPatronFeatures === "function" ? createLocalPatronFeatures({ warlockLevel }) : null,
     getPactSlots, getPactWeaponBenefits, getOnHitAction, getSlotRecovery, recoverSlots, getBlessingAction, getCantripNotes
   });
 })(typeof window !== "undefined" ? window : globalThis);

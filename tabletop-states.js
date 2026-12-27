@@ -107,12 +107,25 @@
     return button;
   }
 
-  function costText(resource, groups) {
+  function costText(resource, groups, ward) {
+    if (ward) return `消耗 1 至 ${ward.maximum} 點${resource.label}`;
+    if (groups?.some(group => group.pointsPerChoice)) return "每項消耗 1 點" + resource.label;
     const costs = new Set([resource.cost]);
     for (const group of groups || []) {
       for (const choice of group.choices) if (choice.resourceCost) costs.add(choice.resourceCost);
     }
     return "消耗 " + [...costs].sort().join(" 或 ") + (resource.points ? " 點" : " 次") + resource.label;
+  }
+
+  function wardDicePicker(maximum, sides, resource) {
+    const field = element("label", "tabletop-resolution-target", resource ? "消耗" + resource.label : "使用幾枚骰子？");
+    const select = element("select");
+    select.dataset.stateTransient = "true";
+    for (let count = 1; count <= maximum; count++) {
+      select.add(new Option((resource ? count + " 點，獲得 " : "") + count + "d" + sides, String(count)));
+    }
+    field.append(select);
+    return { field, select, get count() { return Number(select.value); } };
   }
 
   async function requestStart(id, trigger) {
@@ -124,11 +137,44 @@
     const { resource, startLabel, spellName, conditions, temporaryHp, preview, token } = details;
     const content = element("div", "tabletop-state-confirm");
     const previousActive = details.reapplying && mode.captureStateCheck(id);
-    if (details.reapplying) content.append(element("p", "", details.definition.restartLabel
+    const { ward, wardStatus } = details.definition;
+    if (details.reapplying) content.append(element("p", "", wardStatus
+      ? `確認後會取代「${wardStatus.name}」的屏障，剩餘的 ${wardStatus.remaining}d${wardStatus.sides} 不保留。`
+      : details.definition.restartLabel
       ? "舊紀錄未指定武器。這次補選不消耗引導神力，持續時間照舊。"
       : "確認後將取代原本的" + details.definition.label + "。"));
     const parentActive = details.definition.while && mode.captureStateCheck(details.definition.while);
     if (parentActive) content.append(element("p", "", details.definition.startHint || details.definition.summary));
+    let target, wardTarget, wardDice, save;
+    if (ward) {
+      wardTarget = globalScope.TabletopResolution.createTargetPicker("要保護誰？", [["self", "自己"], ["other", "他人"]]);
+      wardDice = wardDicePicker(Math.min(ward.maximum, resource.remaining), ward.sides, resource);
+      if (details.definition.startHint) content.append(element("p", "", details.definition.startHint));
+      content.append(wardTarget.element);
+    }
+    if (details.definition.targetLabel) {
+      const label = element("label", "tabletop-state-choices", details.definition.targetLabel + (details.definition.requireTarget ? "" : "（選填）"));
+      target = element("input", "tabletop-compact-button");
+      target.type = "text";
+      target.maxLength = 60;
+      target.required = Boolean(details.definition.requireTarget);
+      target.placeholder = "生物名稱或代號";
+      target.dataset.stateTransient = "true";
+      label.append(target);
+      content.append(label);
+      if (wardTarget) {
+        label.hidden = true;
+        wardTarget.element.addEventListener("change", () => { label.hidden = wardTarget.value !== "other"; });
+      } else if (details.definition.startHint) content.append(element("p", "", details.definition.startHint));
+    }
+    if (details.targetSave) {
+      const label = element("label", "tabletop-cast-form__field", details.targetSave.label);
+      save = element("select");
+      save.dataset.stateTransient = "true";
+      save.append(new Option("不使用", ""), new Option("目標豁免失敗", "failed"), new Option("目標豁免成功", "saved"));
+      label.append(save);
+      content.append(label);
+    }
     const resourceLine = element("p");
     const variableCost = details.groups.find(group => group.choices.some(choice => choice.resourceCost));
     function showCost(cost) {
@@ -136,7 +182,15 @@
         + "（" + resource.remaining + " → " + (resource.remaining - cost) + "）。";
     }
     if (resource) {
-      if (variableCost) {
+      if (wardDice) {
+        content.append(wardDice.field);
+        resourceLine.setAttribute("aria-live", "polite");
+        wardDice.select.addEventListener("change", () => showCost(wardDice.count));
+        showCost(wardDice.count);
+      } else if (details.groups.some(group => group.pointsPerChoice)) {
+        resourceLine.setAttribute("aria-live", "polite");
+        resourceLine.textContent = costText(resource, details.groups) + "，剩 " + resource.remaining + " 點。";
+      } else if (variableCost) {
         resourceLine.setAttribute("aria-live", "polite");
         resourceLine.textContent = costText(resource, details.groups) + "，剩餘 " + resource.remaining + " 次。";
       } else showCost(resource.cost);
@@ -204,27 +258,36 @@
     for (const group of details.groups) {
       if (group.choices.length === 1 && group.choices[0].weapon) choices[group.id] = group.choices[0].id;
     }
+    const multiple = details.groups.some(group => group.pointsPerChoice);
+    const complete = () => (!target?.required || target.value.trim()) && (!wardTarget || wardTarget.value) && details.groups.every(item => choices[item.id]);
     confirmationOpen = true;
     try {
       const confirmed = await globalScope.AppDialog.requestDecision({
-        title: startLabel + "？", trigger, confirmLabel: startLabel, cancelLabel: "取消",
-        confirmDisabled: !details.groups.every(item => choices[item.id]),
+        title: multiple ? details.definition.label : startLabel + "？", trigger, confirmLabel: multiple ? "套用變化" : startLabel, cancelLabel: "取消",
+        confirmDisabled: !complete(),
         renderContent(body, controls) {
+          target?.addEventListener("input", () => controls.setConfirmDisabled(!complete()));
+          wardTarget?.element.addEventListener("change", () => controls.setConfirmDisabled(!complete()));
           for (const group of details.groups) {
             const fieldset = element("fieldset", "tabletop-state-choices");
-            fieldset.append(element("legend", "", group.label + "（選 1 項）"));
+            fieldset.append(element("legend", "", group.label + (group.pointsPerChoice ? "（可複選）" : "（選 1 項）")));
             for (const choice of group.choices) {
               const label = element("label");
               const input = element("input");
-              input.type = "radio";
+              input.type = group.pointsPerChoice ? "checkbox" : "radio";
               input.name = "state-" + group.id;
               input.value = choice.id;
               input.checked = choices[group.id] === choice.id;
               input.disabled = Boolean(choice.resourceCost && choice.resourceCost > resource.remaining);
               input.addEventListener("change", () => {
-                choices[group.id] = choice.id;
+                if (group.pointsPerChoice) {
+                  const selected = [...fieldset.querySelectorAll("input:checked")].map(node => node.value);
+                  choices[group.id] = selected.length ? selected : undefined;
+                  for (const node of fieldset.querySelectorAll("input")) node.disabled = !node.checked && selected.length >= resource.remaining;
+                  showCost(selected.length);
+                } else choices[group.id] = choice.id;
                 if (group === variableCost) showCost(choice.resourceCost || resource.cost);
-                controls.setConfirmDisabled(!details.groups.every(item => choices[item.id]));
+                controls.setConfirmDisabled(!complete());
               });
               const copy = element("span");
               const costLabel = group === variableCost ? "（" + (choice.resourceCost || resource.cost) + " 次" + (input.disabled ? "，次數不足" : "") + "）" : "";
@@ -245,7 +308,8 @@
       }
       const useBenefits = [...optionalUses.keys()].filter(key => optionalUses.get(key).checked);
       const companions = [...companionChecks.keys()].filter(key => companionChecks.get(key).checked);
-      const result = mode.startState(id, { token, choices, useBenefits, companions, keepTemporaryHp: keepHp?.checked });
+      const result = mode.startState(id, { token, targetName: target?.value, targetSave: save?.value, wardTarget: wardTarget?.value, wardDice: wardDice?.count,
+        choices, useBenefits, companions, keepTemporaryHp: keepHp?.checked });
       if (!result.ok) globalScope.AppDialog.notify(result.message, { tone: "warning" });
     } finally {
       confirmationOpen = false;
@@ -275,6 +339,8 @@
   }
 
   function activeTiming(definition) {
+    if (definition.restOnly) return definition.duration + "。";
+    if (definition.endsAtRestStart) return definition.duration + "。完成休息後恢復使用次數。";
     const triggers = (definition.endsOn || []).map(key => endTriggers[key]).filter(Boolean);
     if (triggers.length > 1) triggers.splice(triggers.length - 2, 2, triggers.slice(-2).join("或"));
     const timing = definition.duration ? definition.duration + "。請自行計時。" : "如有時限，請依能力說明自行計時。";
@@ -315,10 +381,11 @@
   }
 
   // 狀態名稱和「生效中」分開顯示。生效時另有名稱的（祝聖武器的手持、變形的形態），能力名稱放在上方。
-  function describeState({ label, activeLabel, tone, concentration }, active) {
+  function describeState({ label, activeLabel, tone, concentration, tableKey, tag }, active) {
     if (!active) return { title: label };
+    if (tag) return { eyebrow: label, title: activeLabel, tag };
     if (concentration) return { title: label, tag: "專注中" };
-    if (activeLabel === label) return { title: label, tag: tone === "warning" ? "已暫停" : "生效中" };
+    if (activeLabel === label) return { title: label, tag: !tableKey && tone === "warning" ? "已暫停" : "生效中" };
     if (!activeLabel.endsWith("中")) return { eyebrow: label, title: activeLabel, tag: "生效中" };
     return { title: label, tag: [label + "中", label + "生效中"].includes(activeLabel) ? "生效中" : activeLabel };
   }
@@ -329,7 +396,7 @@
   function createOverviewCard(mount, compact, definition, active, { activeLabel = definition.activeLabel, className = "", extras = [], ...controls } = {}) {
     const { id, label } = definition;
     const collapsed = collapsedOverviewStates.has(id);
-    const names = describeState({ label, activeLabel, tone: definition.tone, concentration: definition.concentration }, active);
+    const names = describeState({ ...definition, activeLabel }, active);
     const toggle = element("button", "tabletop-state-card__toggle", names.title);
     toggle.type = "button";
     toggle.dataset.stateDisclosure = id;
@@ -363,16 +430,94 @@
     return card;
   }
 
-  const getOwnAction = id => globalScope.TabletopMonk?.getStateAction(id) || globalScope.TabletopPaladin?.getStateAction(id) || globalScope.TabletopRanger?.getStateAction(id);
+  // 受保護者決定消耗幾枚骰子。先結算減傷，確認後才和受傷一起記帳。
+  async function requestWardReduction({ id, label: title, wardStatus: ward }, amount, trigger, damageNote = "") {
+    const mode = globalScope.TabletopMode;
+    const own = ward.target === "self";
+    const active = mode.captureStateCheck(id);
+    const hp = own && JSON.stringify(mode.getLifeStatus());
+    const current = () => active() && (!own || hp === JSON.stringify(mode.getLifeStatus()));
+    const expired = () => {
+      globalScope.AppDialog.notify("屏障或角色狀態已變更，請重新結算。", { tone: "warning" });
+      return null;
+    };
+    if (!ward.remaining || !current()) return expired();
+    const picker = wardDicePicker(ward.remaining, ward.sides);
+    const choice = await globalScope.AppDialog.showContent({
+      trigger, title, stackOnTrigger: true, dismissOnBackdrop: false, cancelLabel: "取消",
+      message: `${own ? "你" : ward.name}受到 ${amount} 點傷害，屏障剩 ${ward.remaining}d${ward.sides}。` + damageNote,
+      content: picker.field,
+      actions: [
+        ...(own ? [{ label: "不減傷", value: "skip" }] : []),
+        { label: globalScope.DiceRoller?.isEnabled?.() ? "擲骰減傷" : "手動擲骰", value: "roll", intent: "primary" }
+      ]
+    });
+    if (!choice) return null;
+    if (!current()) return expired();
+    if (choice === "skip") return { amount };
+    const count = picker.count;
+    if (!Number.isInteger(count) || count < 1 || count > ward.remaining) return expired();
+    const expression = count + "d" + ward.sides;
+    const roll = globalScope.DiceRoller?.isEnabled?.() && globalScope.DiceRoller.rollExpression(expression, { label: title + "減傷", notify: false });
+    const total = roll ? roll.total : await globalScope.AppDialog.requestNumber({
+      title, trigger, stackOnTrigger: true, inputLabel: expression + " 的總值", min: count, max: count * ward.sides,
+      hint: "請輸入減少的傷害點數。", cancelLabel: "取消", confirmLabel: "計算傷害"
+    });
+    if (!Number.isSafeInteger(total)) return null;
+    if (!current()) return expired();
+    const left = Math.max(0, amount - total);
+    const message = `減傷 ${roll ? roll.equation : total}，${amount} 點減為 ${left} 點。屏障將剩 ${ward.remaining - count}d${ward.sides}。`;
+    const spent = ward.spent + count;
+    if (!own) {
+      const confirmed = await globalScope.AppDialog.requestDecision({
+        title, trigger, cancelLabel: "取消", confirmLabel: "扣除屏障骰", message: message + "\n請對方再算抗性或易傷，自己記錄 HP。"
+      });
+      if (!confirmed) return null;
+      const used = { ...mode.getActiveStateRecord(id)?.used, ward: spent };
+      if (!current() || !mode.updateActiveStateRecord(id, { used })) return expired();
+      globalScope.AppDialog.notify(`${ward.name}的傷害減為 ${left} 點，屏障剩 ${ward.remaining - count}d${ward.sides}。`);
+      return null;
+    }
+    const damage = await globalScope.AppDialog.requestNumber({
+      title, trigger, stackOnTrigger: true, message, inputLabel: "實際承受的傷害", value: left, min: 0, max: Math.max(99999, amount),
+      hint: damageNote || "若有抗性或易傷，請在這裡調整。", cancelLabel: "取消", confirmLabel: "套用傷害"
+    });
+    if (!Number.isSafeInteger(damage)) return null;
+    return current() ? { amount: damage, cost: { id, spent, current } } : expired();
+  }
 
-  function ownActionButton(id) {
-    const own = getOwnAction(id);
+  async function requestWardDamage(definition, trigger) {
+    if (!trigger.isConnected) return;
+    const { id, label: title, wardStatus: ward } = definition;
+    const mode = globalScope.TabletopMode;
+    const current = mode.captureStateCheck(id);
+    const amount = await globalScope.AppDialog.requestNumber({
+      trigger, title, inputLabel: "減傷前的傷害", min: 1, max: 99999,
+      hint: `保護對象為${ward.name}，先填減傷和抗性計算前的點數。`, confirmLabel: "選擇骰數", cancelLabel: "取消"
+    });
+    if (!Number.isSafeInteger(amount) || !current()) return;
+    if (ward.target === "other") return requestWardReduction(definition, amount, trigger);
+    const result = await mode.applyLifeOperation("damage", amount, { trigger });
+    if (!result.ok && !result.canceled) globalScope.AppDialog.notify(result.message, { tone: "warning" });
+  }
+
+  function getOwnAction(definition) {
+    if (definition.tableKey) return globalScope.TabletopSurge?.stateAction(definition);
+    const { id, wardStatus: ward } = definition;
+    if (ward) return { label: "結算減傷", disabled: !ward.remaining, run: trigger => requestWardDamage(definition, trigger),
+      status: ward.remaining ? `保護${ward.name}，剩 ${ward.remaining}d${ward.sides}` : "屏障骰已用完" };
+    return globalScope.TabletopMonk?.getStateAction(id) || globalScope.TabletopPaladin?.getStateAction(id)
+      || globalScope.TabletopRanger?.getStateAction(id) || globalScope.TabletopWizard?.getStateAction?.(id)
+      || globalScope.TabletopSpells?.getStateChoiceAction?.(id);
+  }
+
+  function ownActionButton(own) {
     return own && stateButton(own.label, own.run, own);
   }
 
   // 重新施放會取代原效果的狀態沒有結束按鈕，和「重新啟動」一樣放在卡片下方。
   function endControls(definition) {
-    return definition.reapply ? {} : { end: activeButton(definition) };
+    return definition.reapply || definition.restOnly ? {} : { end: activeButton(definition) };
   }
 
   function renderOverviewCard(mount, compact, definition, active) {
@@ -401,8 +546,12 @@
         }
       }
       const summary = String(definition.summary || "").split("\n").map(line => line.trim()).filter(Boolean);
+      const extra = globalScope.TabletopWarlock?.patron?.stateSummary(id);
+      if (extra) summary.push(extra);
       for (const item of globalScope.TabletopMode.getActiveStateChoices()) {
-        if (item.state === definition.id && item.changeOn !== "turnStart") summary.push(item.source.label + "：" + item.choice.detail);
+        if (item.state === definition.id && item.changeOn !== "turnStart") {
+          summary.push(definition.activeLabel === item.choice.name ? item.choice.detail : item.source.label + "：" + item.choice.detail);
+        }
       }
       for (const group of mode.getTurnStartChoices(id)) card.append(turnStartChoice(group));
       if (summary.length || definition.benefits?.length) {
@@ -428,13 +577,15 @@
       if (definition.restart) {
         const restart = mode.getStateStartDetails(id);
         actions.append(startButton(definition, restart, { restart: true }));
-        const note = !restart.ok ? restart.message : restart.resource ? "重新啟動會再" + costText(restart.resource, restart.groups) + "。" : "";
+        const prefix = restart.groups?.some(group => group.pointsPerChoice) ? "重新啟動時，" : "重新啟動會再";
+        const note = !restart.ok ? restart.message : restart.resource
+          ? prefix + costText(restart.resource, restart.groups, definition.ward) + "。" : "";
         if (note) actions.append(element("p", restart.ok ? "druid-card__note" : "druid-card__warning", note));
       }
       if (definition.reapply) actions.append(activeButton(definition));
-      const own = ownActionButton(id);
-      if (own) actions.append(own);
-      const ownStatus = own && getOwnAction(id).status;
+      const own = getOwnAction(definition);
+      if (own) actions.append(ownActionButton(own));
+      const ownStatus = own?.status;
       if (ownStatus) actions.append(element("p", "druid-card__note", ownStatus + "。"));
       if (actions.childElementCount) card.append(actions);
       const timing = element("details", "tabletop-state-card__timing");
@@ -453,18 +604,18 @@
     strip.dataset.tabletopState = definition.id;
     const activeLabel = definition.id === "spell-polymorph"
       ? globalScope.TabletopPolymorph?.getActiveLabel() || definition.activeLabel : definition.activeLabel;
-    const { eyebrow, title, tag } = describeState({ label: definition.label, activeLabel, tone: definition.tone, concentration: definition.concentration }, true);
+    const { eyebrow, title, tag } = describeState({ ...definition, activeLabel }, true);
     const name = eyebrow ? eyebrow + "・" + title : title;
     strip.setAttribute("aria-label", eyebrow ? name : activeLabel);
     const resource = stateResource(definition);
     globalScope.createTabletopEffectCard(strip, { tone: stateTone(definition), tag,
       heading: [element("strong", "", name), resource && usagePips(resource, definition.label)],
-      ...(definition.reapply ? { start: activeButton(definition) } : { end: activeButton(definition) }) });
-    const own = panel === "actions" && ownActionButton(definition.id);
+      ...(definition.reapply ? { start: activeButton(definition) } : endControls(definition)) });
+    const own = (panel === "actions" || definition.showAction) && getOwnAction(definition);
     if (own) {
       const actions = element("div", "tabletop-effect-card__actions");
-      actions.append(own);
-      if (own.disabled && getOwnAction(definition.id).status) actions.append(element("p", "druid-card__note", getOwnAction(definition.id).status + "。"));
+      actions.append(ownActionButton(own));
+      if (own.disabled && own.status) actions.append(element("p", "druid-card__note", own.status + "。"));
       strip.append(actions);
     }
     if (panel === "spells" && definition.blocksCasting) {
@@ -477,7 +628,8 @@
 
   function render(panels = ["overview", "skills", "actions", "spells"]) {
     const mode = globalScope.TabletopMode;
-    const definitions = mode.getStateDefinitions().filter(definition => !definition.derived);
+    const definitions = mode.getStateDefinitions().filter(definition => !definition.derived)
+      .map(definition => globalScope.TabletopWizard?.statePresentation?.(definition) || definition);
     const active = new Set(mode.getActiveStateIds());
     for (const panel of panels) {
       const mount = document.getElementById("tabletop-state-" + panel);
@@ -553,7 +705,7 @@
     const available = choices().length;
     const cost = pact ? "契約法術位" : level + (dialog?.exactSlot ? " 環法術位" : " 環以上法術位");
     return {
-      button: { label: "恢復 1 次", disabled: !available, run: trigger => restoreWithSlot(level, pool, readCurrentPool, trigger, dialog, choices(), cost) },
+      button: { label: dialog?.label || "恢復 1 次", disabled: !available, run: trigger => restoreWithSlot(level, pool, readCurrentPool, trigger, dialog, choices(), cost) },
       status: (available ? "消耗 1 個" : "沒有可用的") + (pact ? "" : " ") + cost
     };
   }
@@ -606,13 +758,13 @@
     const resource = active || ((level || source) && !details.resource) ? stateResource(definition) : details.resource;
     const status = [];
     if (active) status.push(definition.activeLabel);
-    else if (resource) status.push(costText(resource, details.groups));
+    else if (resource) status.push(costText(resource, details.groups, definition.ward));
     if (resource) status.push(usagePips(resource));
     if (!ending && !details.ok) status.push(element("span", "druid-card__warning", details.message));
     const secondary = [];
     if (active && definition.restart) secondary.push({
       button: startButton(definition, details, { restart: true }),
-      status: details.ok ? (details.resource ? costText(details.resource, details.groups) : "補選不消耗次數") : details.message
+      status: details.ok ? (details.resource ? costText(details.resource, details.groups, definition.ward) : definition.targetLabel ? "取代原連結" : "補選不消耗次數") : details.message
     });
     if (active && definition.castSpell) {
       const blocker = mode.getCastingBlocker();
@@ -623,7 +775,7 @@
         status: !spell ? "找不到法術" : blocker.blocked ? blocker.reason : "附贈動作，無須法術位"
       });
     }
-    const own = active && getOwnAction(id);
+    const own = active && getOwnAction(definition);
     if (own) secondary.push({ button: own, status: own.status });
     if (level && resource?.kind === "stored" && resource.remaining < resource.maximum) {
       secondary.push(slotRecoveryAction(level, resource, () => {
@@ -670,5 +822,5 @@
     }));
   }
 
-  globalScope.TabletopStates = Object.freeze({ render, requestStart, requestEnd: (id, trigger) => requestEnd(globalScope.TabletopMode.getStateDefinitions().find(item => item.id === id), trigger), appendActionControl, appendBenefitControl, slotRecoveryAction });
+  globalScope.TabletopStates = Object.freeze({ render, requestStart, requestWardReduction, requestEnd: (id, trigger) => requestEnd(globalScope.TabletopMode.getStateDefinitions().find(item => item.id === id), trigger), appendActionControl, appendBenefitControl, slotRecoveryAction });
 })(typeof window !== "undefined" ? window : globalThis);

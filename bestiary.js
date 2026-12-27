@@ -442,9 +442,16 @@
     const ac = !ctx.user && typeof creature.ac === "object" ? perLevel(creature.ac) : cardNumber(ctx, creature.ac, "ac");
     const initiative = creature.initiative === "shared" ? "　<strong>先攻</strong> 與施法者共用"
       : creature.initiative === undefined ? "" : `　<strong>先攻</strong> ${signed(creature.initiative)}（${10 + creature.initiative}）`;
+    // 先算完本次形態與環階的 HP，再套用減半。圖鑑和下次施法仍讀原值。
+    const levelHp = () => {
+      const total = perLevel(creature.hp);
+      const value = creature.summon && ctx.values?.halfSummonHp === true && Number.isInteger(total)
+        ? `${Math.floor(total / 2)}（原 ${total}，減半）` : total;
+      return value + (creature.hp.hitDie ? `（${ctx.self}的生命骰 [${escapeHtml(creature.hp.hitDie)}] 數量等於法術環階）` : "");
+    };
     const hp = ctx.user ? (creature.hp.dice ? diceHtml(ctx, creature.hp.dice, 1, "生命值") : cardNumber(ctx, creature.hp.average, "hp"))
       : creature.hp.dice ? `${creature.hp.average}（${spacedDice(creature.hp.dice)}）`
-      : perLevel(creature.hp) + (creature.hp.hitDie ? `（${ctx.self}的生命骰 [${escapeHtml(creature.hp.hitDie)}] 數量等於法術環階）` : "");
+      : levelHp();
     const gear = (creature.gear || []).map(item => typeof item === "string" ? { name: item } : item)
       .map(item => `<button type="button" class="bestiary-link" data-bestiary-gear="${escapeHtml(item.name)}">${escapeHtml(item.name)}</button>${item.count ? `（${item.count}）` : ""}`).join("、");
     const notes = creature.defenseNotes || {};

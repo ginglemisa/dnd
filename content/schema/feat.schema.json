@@ -61,13 +61,13 @@
     "movementSpeed": {
       "oneOf": [
         {
-          "const": "speed"
+          "enum": ["speed", "doubleSpeed"]
         },
         {
           "$ref": "#/definitions/feet"
         }
       ],
-      "description": "呎數，或 speed（等於步行速度）。"
+      "description": "呎數、speed（步行速度）或 doubleSpeed（步行速度的兩倍）。"
     }
   },
   "properties": {

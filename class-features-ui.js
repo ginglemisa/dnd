@@ -410,7 +410,7 @@ function getClassOptionRules() {
       }));
       if (feature.select) {
         availability.set(feature.select.id, requirement);
-        selects.push(Object.freeze({ ...requirement, id: feature.select.id, label }));
+        selects.push(Object.freeze({ ...requirement, id: feature.select.id, label, castManifestation: feature.select.castManifestation }));
       }
     });
   });
@@ -631,7 +631,11 @@ function syncAdvancedClassFeatureControls() {
     control.setAttribute("aria-disabled", String(!available));
     control.closest(".feature-choice-card, .class-feature-option")?.classList.toggle("is-unavailable", !available);
     if (!available && control.type === "checkbox") control.checked = false;
-    if (!available && control instanceof HTMLSelectElement) control.value = "";
+    if (control instanceof HTMLSelectElement) {
+      if (!available) control.value = "";
+      const roll = control.parentElement.querySelector("button[data-roll-class-choice]");
+      if (roll) roll.disabled = !available;
+    }
   });
   // 同一選擇組（changeOn／choiceGroup）只保留第一個勾選，修正舊資料的重複勾選。
   groups.filter(group => group.choiceGroup).forEach(group => {
@@ -1799,8 +1803,48 @@ function insertSubclassIntro(section, name, label = "PHB") {
   return intro;
 }
 
+// 自選與擲表共用原本的職業下拉。兼職收集、缺項提示與自動存檔都走相同的 change 事件。
+function decorateCastManifestation(select, label) {
+  const title = document.createElement("label");
+  title.className = "feature-choice-card__heading";
+  title.htmlFor = select.id;
+  title.textContent = label;
+  const row = document.createElement("div");
+  row.className = "feat-choice-control";
+  select.before(title, row);
+  row.append(select);
+  const choices = Array.from(select.options).filter(option => option.value);
+  choices.forEach((option, index) => { option.textContent = `${index + 1}　${option.textContent}`; });
+  if (window.SHARE_MODE) return;
+  const roll = document.createElement("button");
+  roll.type = "button";
+  roll.className = "feat-choice-view";
+  roll.dataset.rollClassChoice = select.id;
+  roll.textContent = `擲 1d${choices.length}`;
+  roll.setAttribute("aria-label", `${roll.textContent} 決定${label}`);
+  roll.addEventListener("click", () => {
+    if (window.SHARE_MODE || select.disabled || !select.isConnected || !isClassOptionControlAvailable(select.id)) return;
+    const result = window.DiceRoller?.prepareTableRoll(choices.length, label);
+    if (!result) {
+      window.AppDialog.notify("請先開啟擲骰功能，或自行選擇。");
+      return;
+    }
+    const choice = choices[result.total - 1];
+    select.value = choice.value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    window.DiceRoller.recordPreparedTableRoll(result);
+    window.AppDialog.notify(`${label}：${choice.textContent}`);
+  });
+  row.append(roll);
+}
+
 function decorateClassFeatureText(root, classId) {
   const rules = window.getClassRules(classId);
+  for (const { className, id, castManifestation } of getClassOptionRules().selects) {
+    if (className !== classId || !castManifestation) continue;
+    const select = root.querySelector(`.feature-choice-card > select#${CSS.escape(id)}`);
+    if (select) decorateCastManifestation(select, castManifestation);
+  }
   const byId = typeof privateFeatureReferences !== "undefined" && privateFeatureReferences[classId];
   const entry = rules.features.find(feature => feature.type === "subclass");
   // 依這個職業實際可選的子職判斷，包含仍選著預設子職的情況。
@@ -3717,13 +3761,15 @@ function createClassFeatureAdditionalChoices(content) {
     const spellChoiceClass = spellChoiceEntry.classId;
     const spellChoiceRoot = getClassFeatureContainer(spellChoiceClass);
     (window.getClassSpellChoices?.(spellChoiceClass, spellChoiceEntry.level ?? 0) || []).forEach(choice => {
+      if (choice.defaultCantrip && getClassCantripChoiceContext(choice).automatic) return;
       const section = spellChoiceRoot && content.contains(spellChoiceRoot) ? spellChoiceRoot.querySelector(`section[data-feature-id="${choice.featureId}"]`) : null;
       const keys = choice.slots.map(slot => slot.key);
       add(`class-${choice.featureId}`, section, choice.slots.map((slot, index) => {
         const sameRing = choice.slots.filter(other => other.ring === slot.ring);
         const getSource = () => window.SpellManagement?.getClassFeatureCantripControl(slot.key);
         return {
-          label: `${getSpellLevelLabel(slot.ring)}${sameRing.length > 1 ? ` #${sameRing.indexOf(slot) + 1}` : ""}`,
+          label: choice.defaultCantrip ? `額外${window.getClassRules(spellChoiceClass).name}戲法`
+            : `${getSpellLevelLabel(slot.ring)}${sameRing.length > 1 ? ` #${sameRing.indexOf(slot) + 1}` : ""}`,
           getSource,
           getOptions: () => {
             const chosen = window.SpellManagement.collectClassFeatureCantrips();
@@ -3732,8 +3778,9 @@ function createClassFeatureAdditionalChoices(content) {
             const current = chosen[slot.key] || "";
             // 已選、但不再符合條件（例如從法術書移除）的法術照樣列出並標示，不悄悄清掉。
             const stale = current && !candidates.some(spell => spell.spellId === current) && SpellCatalog.getSpell(current)
-              ? `<option value="${escapeHtml(current)}">${escapeHtml(SpellCatalog.getDisplayName(current))}（不符合條件）</option>` : "";
-            const placeholder = candidates.length ? "-- 請選擇法術 --" : choice.from === "spellbook" ? "-- 法術書沒有符合的法術 --" : "-- 沒有符合的法術 --";
+              ? `<option value="${escapeHtml(current)}" data-keep-label="true">${escapeHtml(SpellCatalog.getDisplayName(current))}（不符合條件）</option>` : "";
+            const placeholder = candidates.length ? (choice.defaultCantrip ? "-- 請選擇戲法 --" : "-- 請選擇法術 --")
+              : choice.from === "spellbook" ? "-- 法術書沒有符合的法術 --" : "-- 沒有符合的法術 --";
             return `<option value="">${placeholder}</option>${stale}` + spellOptionsHtml(candidates, spell => others.has(spell.spellId));
           }
         };
@@ -5175,15 +5222,18 @@ function getClassFeatureChoiceIssues() {
     const spellChoices = window.getClassSpellChoices?.(entry.classId, entry.level) || [];
     const containerId = getClassFeatureContainer(entry.classId)?.id || "classFeatures";
     spellChoices.forEach(choice => {
+    const context = choice.defaultCantrip ? getClassCantripChoiceContext(choice) : null;
+    if (context?.automatic) return;
     const chosen = window.SpellManagement?.collectClassFeatureCantrips() || {};
-    const missingIndex = choice.slots.findIndex(slot => !getClassSpellChoiceCandidates(entry.classId, choice, slot.ring)
+    const missingIndex = choice.slots.findIndex(slot => !getClassSpellChoiceCandidates(entry.classId, choice, slot.ring, context)
       .some(spell => spell.spellId === chosen[slot.key]));
     if (missingIndex < 0) return;
     const section = `#${containerId} section[data-feature-id="${choice.featureId}"]`;
     // 同名能力出現在多個等級（契術師幽玄祕傳 11／13／15／17 級）時，提醒加上這一格的環階。
     const ringNote = spellChoices.filter(other => other.label === choice.label).length > 1 ? `（${choice.slots[missingIndex].ring} 環）` : "";
     pushGeneral({
-      message: `${window.getClassRules?.(entry.classId)?.name || ""}${choice.label}${ringNote}${choice.label.endsWith("法術") ? "" : "法術"}尚未選完。`,
+      message: choice.defaultCantrip ? `${choice.label}的額外戲法尚未選擇。`
+        : `${window.getClassRules?.(entry.classId)?.name || ""}${choice.label}${ringNote}${choice.label.endsWith("法術") ? "" : "法術"}尚未選完。`,
       tab: "basic",
       choiceSelector: section,
       selector: section,

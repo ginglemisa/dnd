@@ -1,4 +1,4 @@
-// 塑能師的施法結算：強力戲法的減半傷害、法術塑形的保護人數，以及雷霆萬鈞的最大傷害與反噬。
+// 法師子職的施法結算、預言骰、結界與幻象。僅在角色具備相應特性時提供操作。
 // 命中、豁免與受術目標由玩家確認，網站負責骰式、使用次數與自己的 HP。
 (function attachTabletopWizard(globalScope) {
   "use strict";
@@ -115,15 +115,22 @@
     if (!result) return `${NAME}：請自行承受 ${backlash} 黯蝕傷害，無視抗性與免疫。`;
     let applied = null;
     try {
-      applied = await mode().applyLifeOperation("damage", result.total, { trigger });
+      applied = await mode().applyLifeOperation("damage", result.total, {
+        trigger, damageNote: "反噬無視抗性與免疫。取消後仍須自行結算反噬。"
+      });
     } catch (error) {
       console.error("Overchannel damage failed after cast commit.", error);
     }
-    return `${NAME}：受到 ${result.total} 點黯蝕傷害（${backlash}），無視抗性與免疫。`
-      + (applied?.ok ? mode().logic.appendConcentrationSaveReminder("", result.total) : "HP 沒有自動更新，請手動扣除。");
+    if (!applied?.ok) return `${NAME}已施法，反噬尚未扣除。請自行結算 ${result.total} 點黯蝕傷害（${backlash}），無視抗性與免疫。`;
+    const damage = applied.damage ?? result.total;
+    const reduction = damage === result.total ? "" : `反噬 ${result.total} 點，套用屏障後`;
+    return `${NAME}：${reduction}受到 ${damage} 點黯蝕傷害（${backlash}），無視抗性與免疫。`
+      + (damage ? mode().logic.appendConcentrationSaveReminder("", damage) : "");
   }
 
   globalScope.TabletopWizard = Object.freeze({
+    ...(typeof createLocalWizardFeatures === "function"
+      ? createLocalWizardFeatures({ globalScope, mode, catalog, has, element }) : { getWard: () => null }),
     getPotentCantrip, getSculptNote, createControl, getSpendError, applyToCast, settleBacklash
   });
 })(typeof window !== "undefined" ? window : globalThis);

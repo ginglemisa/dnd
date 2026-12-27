@@ -766,27 +766,37 @@
 
     // bonusDie 是另外加上的一顆骰（祝福術），算式寫出來源。它不列進 values，優勢取高與重擊判定只看 d20。
     const performQuickRoll = request => {
-      if (!toggle.checked) return null;
+      if (!toggle.checked && request?.force !== true) return null;
       const normalized = normalizeRollRequest(request);
       if (!normalized) return null;
 
-      const values = Array.from(
+      // 已決定骰面的 D20 檢定仍使用相同的加值、額外骰、下限與歷史，不再產生隨機 d20。
+      const replacement = request.replacement;
+      if (replacement) {
+        if (normalized.sides !== 20 || !Number.isInteger(replacement.value) || replacement.value < 1 || replacement.value > 20
+          || !replacement.use()) return null;
+        normalized.count = 1;
+        normalized.label += "・" + replacement.label;
+      }
+      const values = replacement ? [replacement.value] : Array.from(
         { length: normalized.count },
         () => rollDie(normalized.sides)
       );
-      // 有優勢時只記一筆，保留兩個原骰與捨棄的骰子；一般 2d20 仍然相加。
-      const keepHighest = request.keepHighest === true && normalized.sides === 20 && normalized.count === 2;
-      const dropped = keepHighest ? droppedD20(values[0], values[1], "high") : -1;
+      // 優劣勢只記一筆，保留兩個原骰與捨棄的骰子；一般 2d20 仍然相加。
+      const keep = normalized.sides === 20 && normalized.count === 2 &&
+        (request.keepHighest === true ? "high" : request.keepLowest === true ? "low" : "");
+      const keptLabel = !keep ? "" : keep === "high" ? " 取高" : " 取低";
+      const dropped = keep ? droppedD20(values[0], values[1], keep) : -1;
       const bonusDie = DICE_SIDES.includes(request.bonusDie?.sides) ? request.bonusDie : null;
       const bonusRoll = bonusDie ? rollDie(bonusDie.sides) : 0;
-      const diceTotal = keepHighest ? values[1 - dropped] : values.reduce((sum, value) => sum + value, 0);
+      const diceTotal = keep ? values[1 - dropped] : values.reduce((sum, value) => sum + value, 0);
       const extra = normalized.modifier + bonusRoll;
       const total = diceTotal + extra;
       const modifierExpression = normalized.includeModifier
         ? `${normalized.modifier < 0 ? "-" : "+"}${Math.abs(normalized.modifier)}`
         : "";
-      const expression = `${normalized.count}d${normalized.sides}${keepHighest ? " 取高" : ""}${modifierExpression}${bonusDie ? `+1d${bonusDie.sides}` : ""}`;
-      const diceEquation = keepHighest ? `${values.join("、")} 取高` : values.join(" + ");
+      const expression = `${normalized.count}d${normalized.sides}${keptLabel}${modifierExpression}${bonusDie ? `+1d${bonusDie.sides}` : ""}`;
+      const diceEquation = keep ? `${values.join("、")}${keptLabel}` : values.join(" + ");
       const calculation = (normalized.includeModifier
         ? `${diceEquation} ${formatSignedTerm(normalized.modifier)}`
         : diceEquation) + (bonusDie ? ` + ${bonusDie.label} ${bonusRoll}` : "");
@@ -795,7 +805,7 @@
         : String(total);
       // 玩家可改用下限時保留原骰和原總值，提示及歷史另列候選結果。
       const { minimum, label } = request.optionalMinimum || {};
-      const singleD20 = normalized.sides === 20 && (normalized.count === 1 || keepHighest);
+      const singleD20 = normalized.sides === 20 && (normalized.count === 1 || keep);
       // optionalTotal 比的是總值（不屈之力），和換掉原骰的下限分開列。
       const { total: floor, label: floorLabel } = request.optionalTotal || {};
       // describeTotal 說明總值的結果（例如有沒有達到難度）。
@@ -820,7 +830,8 @@
         label: normalized.label,
         expression,
         values: Object.freeze([...values]),
-        ...(keepHighest ? { keptValue: diceTotal } : {}),
+        ...(keep ? { keptValue: diceTotal } : {}),
+        ...(keep === "low" ? { keepLowest: true } : {}),
         modifier: normalized.modifier,
         ...(bonusDie ? { bonusRoll } : {}),
         equation,

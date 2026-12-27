@@ -67,6 +67,7 @@ progression:
     label: ９環
     byLevel: {1: null, 17: 1}
 values:
+  charismaMinimum: "max(1, {chaModifier})"
   sorcerousRestorationBudget: floor({level} / 2)
   sorceryPointsText: {formula: "{sorceryPoints}", format: "目前上限 {} 點"}
   metamagicKnown: 2 + 2 * min(1, floor({level} / 10)) + 2 * min(1, floor({level} / 17))

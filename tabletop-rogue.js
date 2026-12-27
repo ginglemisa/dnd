@@ -62,7 +62,7 @@
     }
   }
 
-  // 已知的優勢與劣勢，以及該擲幾顆。網站沒有取低的擲法，只有劣勢時請玩家自己擲。
+  // 已知的優勢與劣勢，以及該擲幾顆。只有劣勢時仍可自行擲骰。
   function describeSources({ advantages, disadvantages, notes }, lowest = "") {
     const rule = advantages.length && disadvantages.length ? "兩者抵銷，擲 1 顆。"
       : advantages.length ? "" : disadvantages.length ? `${lowest}DM 說有優勢就抵銷，只擲 1 顆。` : "DM 說有優勢，才擲 2 顆取高。";
@@ -86,10 +86,11 @@
       ...(onlyDisadvantage(check) ? [] : [{ value: "advantage", label: "擲 2 顆取高", intent: advantage ? "primary" : undefined }])];
   };
 
-  const rollSkill = (label, skill, check, keepHighest, notifyResult = true) => globalScope.DiceRoller.roll({
+  const rollSkill = (label, skill, check, keepHighest, trigger, isCurrent, notifyResult = true) => globalScope.TabletopResolution.rollD20({
     label: `${label}・${skill}`, count: keepHighest ? 2 : 1, keepHighest, sides: 20, modifier: check.bonus, includeModifier: true,
-    optionalMinimum: check.optionalMinimum, notify: notifyResult
-  });
+    optionalMinimum: check.optionalMinimum, notify: notifyResult, disadvantage: onlyDisadvantage(check),
+    modeChosen: Boolean(check.advantages.length && !keepHighest), beforeRoll: isCurrent
+  }, trigger);
 
   // 確認視窗開著時，角色、等級或加值可能已經變了。
   function captureSkill(id, skill, tools) {
@@ -112,7 +113,7 @@
     });
     if (!choice) return;
     if (!isCurrent() || !diceEnabled()) return warnChanged();
-    rollSkill(label, skill, check, choice === "advantage");
+    await rollSkill(label, skill, check, choice === "advantage", trigger, isCurrent);
   }
 
   const describePlace = "要在重度遮蔽、四分之三掩蔽或全掩蔽中，而且所有敵人都看不見你。不確定就先問 DM。";
@@ -130,7 +131,7 @@
     return Number.isInteger(total) ? { total, line: `隱匿總值 ${total}` } : null;
   }
 
-  async function rollHide(check, trigger) {
+  async function rollHide(check, trigger, isCurrent) {
     if (!diceEnabled()) return readHideTotal(check, trigger, false);
     const lowest = onlyDisadvantage(check);
     const choice = await globalScope.AppDialog.showContent({
@@ -142,7 +143,7 @@
     if (!choice) return null;
     if (choice === "manual") return readHideTotal(check, trigger, true);
     if (!diceEnabled()) return null;
-    const result = rollSkill("躲藏", "隱匿", check, choice === "advantage", false);
+    const result = await rollSkill("躲藏", "隱匿", check, choice === "advantage", trigger, isCurrent, false);
     if (!result) return null;
     const { minimum, label } = check.optionalMinimum || {};
     const die = result.keptValue ?? result.values[0];
@@ -160,7 +161,7 @@
   async function requestHide(trigger, basic) {
     const { check, isCurrent } = captureSkill(basic ? null : HIDE, "隱匿");
     if (!isCurrent() || check.bonus === null) return;
-    let result = await rollHide(check, trigger);
+    let result = await rollHide(check, trigger, isCurrent);
     if (!result) return;
     if (!isCurrent()) return warnChanged();
     if (result.total < HIDE_DC) {

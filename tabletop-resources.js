@@ -815,6 +815,7 @@
       });
       if (!completed) return false;
       globalScope.twAnalytics?.track?.(isLong ? "long_rest_used" : "short_rest_used");
+      const recovery = await globalScope.TabletopWarlock?.patron?.afterRecovery(trigger, true);
       if (!isLong) await openRestHitDice(trigger, hitDieEffects);
       const itemNames = [...new Set(itemCharges.map(item => item.label))];
       const companions = expiredEntities.filter(entry => entry.kind === "companion").length;
@@ -823,7 +824,7 @@
       globalScope.AppDialog.dismissToasts?.({ keepPersistent: true });
       await globalScope.TabletopResolution.report(isLong ? "長休完成" : "短休完成", [
         isLong && grantsInspiration(context.race) ? "完成長休，獲得英雄激勵。" : `${name}完成。`,
-        ended,
+        ended, recovery,
         ...optionRolls.map(({ roll, label }) => `${roll.label}擲出 ${roll.total}，獲得${label}。`),
         ...(isLong ? globalScope.TabletopMode.getRestHints("longRestComplete").map(hint => `${hint.label}：${hint.detail}`) : []),
         itemNames.length && `${itemNames.join("、")}的次數已恢復。`,

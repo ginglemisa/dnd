@@ -187,7 +187,7 @@ function buildStealthPenaltyDetail(penalty) {
 // 護甲與重型武器造成的劣勢（getEquipmentRollModeDisadvantages()，和角色卡圓框 D 同一份）只拿來抵銷同一項的優勢，跑團不顯示它們自己的「劣勢」標籤
 // （使用者決定）；荒野形態期間不算（用野獸的數值）。標「優勢」的擲骰會先詢問擲 1 顆或 2 顆取高。角色卡改用圓框 A／D（updateRollModeMarks）。
 // 回傳 { 標記鍵（技能名稱、「先攻」、save:<屬性>、check:<屬性>、deathSave、concentration）: { mode, sources } }。
-function getTabletopRollModes(magic = getActiveMagicEffects(), { wildShape = false, sources } = {}) {
+function getTabletopRollModes(magic = getActiveMagicEffects(), { wildShape = false, sources, testTarget } = {}) {
   const advantages = {};
   // 職業與等級經 getCharacterClassEntries()／getCharacterTotalLevel()（兼職預備），不直接讀 #class／#level。
   const contentAdvantages = window.getContentAdvantages?.({ classes: window.getCharacterClassEntries?.() || [],
@@ -199,7 +199,13 @@ function getTabletopRollModes(magic = getActiveMagicEffects(), { wildShape = fal
     advantages["先攻"] = [...new Set([...(advantages["先攻"] || []), "隱形"])];
   }
   const equipmentDisadvantages = wildShape ? {} : window.getEquipmentRollModeDisadvantages?.(getEquipmentRollModeContext(magic)) || {};
-  return window.combineRollModes(advantages, window.getActiveEffectDisadvantages?.(sources) || {}, equipmentDisadvantages);
+  const modes = window.combineRollModes(advantages, window.getActiveEffectDisadvantages?.(sources) || {}, equipmentDisadvantages);
+  // 擲前加優勢時才需要分辨「沒有優劣勢」和「優劣相抵」。裝備劣勢仍不在跑團模式加標籤。
+  if (testTarget && !modes[testTarget]) {
+    if (window.combineRollModes(advantages)[testTarget]) modes[testTarget] = { mode: "canceled", sources: [] };
+    else if (equipmentDisadvantages[testTarget]?.length) modes[testTarget] = { mode: "disadvantage", sources: equipmentDisadvantages[testTarget] };
+  }
+  return modes;
 }
 
 // 「優勢」「劣勢」小標籤：mode 是 advantage 或 disadvantage；滑鼠提示「優勢：來源、來源」，報讀接在後面。

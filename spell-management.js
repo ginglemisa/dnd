@@ -142,7 +142,8 @@
     const entry = normalizeEntry(value);
     if (!entry) return "尚未選擇法術。";
     const state = options.state;
-    const mode = state ? (state.__spellManagement ? state.__spellManagement.manual === true : state["manual-spell-management"] === true) : manual;
+    const mode = state ? (state.__spellManagement ? state.__spellManagement.manual === true : state["manual-spell-management"] === true)
+      : !options.automaticSources && manual;
     const spell = catalog()?.getSpell(entry.spellId);
     if (!spell) return "找不到此法術的資料，已保留原法術編號。";
     if (options.excludeRace && isRaceSpell(entry)) return "荒野形態期間不能使用種族特質施法。";
@@ -159,7 +160,7 @@
       if (!other && isCharacterClassId(otherClass)) return `角色目前沒有${globalScope.getClassRules?.(otherClass)?.name || otherClass}這個職業。`;
     }
     const cls = other ? other.classId : startingClass, level = other ? other.level : Number(state?.level ?? (live?.level ?? 0));
-    const automatic = state?.__spellManagement?.entries || sources;
+    const automatic = state?.__spellManagement?.entries || options.automaticSources || sources;
     if (getBlockingSpellSources(entry.spellId, { classId: cls, entries: automatic, excludeRace: options.excludeRace }).length) return "已由來源準備此法術；原玩家選擇仍保留。";
     // 存檔資料只在職業本身不會施法時看它的子職（子職讓職業施法，B2）；其他職業照舊不看子職。
     const stateSubclass = state && globalScope.getSubclassSpellcastingRules?.(cls, state.subclass || "") ? String(state.subclass) : "";
@@ -475,7 +476,7 @@
     if (next === manual) return { players: clone(players), sources: manual ? [] : clone(sources) };
     const target = modeTarget(next);
     return { players: clone(next ? uniqueSpells(target) : normalizeEntries(target)),
-      sources: next ? [] : clone(uniqueSources(hooks.getSourceEntries?.() || [])) };
+      sources: next ? [] : clone(uniqueSources(hooks.getSourceEntries?.({ players: target }) || [])) };
   }
   async function setManual(next, options = {}) {
     next = next === true;
@@ -511,10 +512,12 @@
     if (!area) { area = document.createElement("div"); area.id = "spell-source-use-state"; area.hidden = true; field("tab-spells")?.appendChild(area); }
     return area;
   }
-  function getClassFeatureCantripControl(key) {
+  function getClassFeatureCantripControl(key, { restore = false } = {}) {
     // 選項給的自選戲法，以及能力自選法術（內容檔 spellChoices，例如法師爐火純青）的存檔鍵。
+    // 缺少內容包時只還原符合存檔格式的引用。實際給予法術仍需現行職業規則。
     if (!/^class-(?:paladin-blessed|ranger-druidic)-warrior-cantrip-[12]$/.test(key)
-      && !(globalScope.getClassSpellChoiceKeys?.() || []).includes(key)) return null;
+      && !(globalScope.getClassSpellChoiceKeys?.() || []).includes(key)
+      && !(restore && /^class-[a-z][a-z0-9]*(?:-[a-z0-9]+)*-[1-9][0-9]*$/.test(key))) return null;
     const area = sourceChoiceArea();
     let input = Array.from(area.querySelectorAll("[data-class-cantrip-key]")).find(candidate => candidate.dataset.classCantripKey === key);
     if (!input) {
@@ -526,7 +529,11 @@
   const collectClassFeatureCantrips = () => Object.fromEntries(Array.from(sourceChoiceArea().querySelectorAll("[data-class-cantrip-key]"), input => [input.dataset.classCantripKey, input.value]));
   function applyClassFeatureChoices(choices) {
     sourceChoiceArea().querySelectorAll("[data-class-cantrip-key]").forEach(input => input.remove());
-    Object.entries(choices || {}).forEach(([key, value]) => { const input = getClassFeatureCantripControl(key); if (input && typeof value === "string") input.value = value; });
+    Object.entries(choices || {}).forEach(([key, value]) => {
+      if (typeof value !== "string") return;
+      const input = getClassFeatureCantripControl(key, { restore: true });
+      if (input) input.value = value;
+    });
   }
   function beforeApplyState(data = {}) {
     restoreGeneration++;

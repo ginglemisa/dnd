@@ -157,9 +157,10 @@ const createTabletopConditionDialog = (globalScope, session, {
     );
   }
 
-  function rollHazardCheck(conditionKey) {
+  async function rollHazardCheck(conditionKey) {
     const readModifier = id => parseRollModifier(getDruidEffectiveValue(id,
       getReadOnlySourceValue(document.getElementById(id))));
+    let d20Target = "save:con";
     let label = "體質豁免";
     let modifier = parseRollModifier(getTabletopSaveValue("con"));
     let dc = 10;
@@ -167,7 +168,8 @@ const createTabletopConditionDialog = (globalScope, session, {
       const athletics = readModifier("skill-運動");
       const acrobatics = readModifier("skill-體操");
       const useAthletics = athletics !== null && (acrobatics === null || athletics >= acrobatics);
-      label = useAthletics ? "運動檢定" : "體操檢定";
+      d20Target = useAthletics ? "運動" : "體操";
+      label = d20Target + "檢定";
       modifier = useAthletics ? athletics : acrobatics;
       dc = 15;
     }
@@ -178,11 +180,15 @@ const createTabletopConditionDialog = (globalScope, session, {
     const penalty = getExhaustionEffects(session.combatState.exhaustionLevel).d20Penalty;
     const expression = `1d20${modifier >= 0 ? "+" : ""}${modifier}${penalty ? `-${penalty}` : ""}`;
     const title = conditionKey === "falling" ? "落水減傷" : "進食不足";
-    const result = globalScope.DiceRoller?.rollExpression(expression, {
-      label: `${title}：${label}（DC ${dc}）`, force: true, notify: false
-    });
+    const request = { label: `${title}：${label}（DC ${dc}）`, notify: false };
+    const d20Kind = conditionKey === "falling" ? "check" : "self-save";
+    const choose = globalScope.TabletopResolution?.needsD20Choice?.(d20Kind, true);
+    const result = choose
+      ? await globalScope.TabletopResolution.rollD20({ ...request, d20Kind, d20Target, count: 1, sides: 20,
+        modifier: modifier - penalty, includeModifier: true, force: true }, document.activeElement)
+      : globalScope.DiceRoller?.rollExpression(expression, { ...request, force: true });
     if (!result) {
-      globalScope.AppDialog?.notify("無法進行危害檢定，請稍後再試。", { tone: "warning" });
+      if (!choose) globalScope.AppDialog?.notify("無法進行危害檢定，請稍後再試。", { tone: "warning" });
       return false;
     }
     const success = result.total >= dc;
@@ -315,7 +321,7 @@ const createTabletopConditionDialog = (globalScope, session, {
     }
 
     void globalScope.AppDialog.showContent({
-      title: `${label}說明`,
+      title: `${label}說明`, allowNested: hazardActions.length > 0,
       ...(invisible ? { renderContent: (body, controls) => renderInvisibility(body, controls, granted?.providers || []) } : { content }),
       actions: [
         ...hazardActions,
