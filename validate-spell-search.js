@@ -411,8 +411,8 @@ async function validateSpellResolution(page) {
   await page.getByLabel("重擊（傷害骰加倍）").check();
   await hit.click();
   await trueResult.waitFor();
-  assert.match(await trueResult.innerText(), /武器傷害.*額外光耀傷害.*偷襲｜光耀.*摔絆.*DC 15/su, "兼職真擊術先結算武器與光耀傷害，再提示摔絆");
-  assert.equal((await history("偷襲｜光耀"))[0].expression, "4d6", "真擊術採用匕首本次選定的類型，扣骰後再重擊");
+  assert.match(await trueResult.innerText(), /武器傷害｜光耀.*額外光耀傷害｜光耀.*偷襲｜穿刺.*摔絆.*DC 15/su, "真擊術的兩筆光耀傷害與匕首的穿刺偷襲都在摔絆前結算");
+  assert.equal((await history("偷襲｜穿刺"))[0].expression, "4d6", "偷襲維持匕首原本的傷害類型，扣骰後再重擊");
   await complete("真擊術");
 
   await seed("cleric", ["healing-word"], { level: "2" });
