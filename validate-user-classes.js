@@ -3070,16 +3070,32 @@ async function testClassTurrets(browser, url) {
     }
     await command();
     assert.match(await dialog(page).innerText(), /消耗折光點 2 點（目前 3→1）/u);
+    assert.equal(await dialog(page).getByLabel("命中擲法").count(), 0);
     const beforeCommand = await read();
     await action(page, "取消").click();
     assert.deepEqual(await read(), beforeCommand);
+    await page.evaluate(() => { document.getElementById("d20-ask-toggle").checked = true; });
     await command();
+    const hitMode = n => dialog(page).getByLabel(`第 ${n} 座 潮鏡砲台命中擲法`);
+    await hitMode(1).selectOption("low");
+    await hitMode(2).selectOption("high");
+    const firstTarget = dialog(page).getByRole("checkbox", { name: /第 1 座 潮鏡砲台/u });
+    await firstTarget.uncheck();
+    assert.equal(await hitMode(1).isVisible(), false);
+    assert.equal(await hitMode(2).inputValue(), "high");
+    await firstTarget.check();
+    const summary = await dialog(page).getByRole("status").innerText();
+    assert.match(summary, /第 1 座 潮鏡砲台擲 2d20 取低\+4、1d6\+2。/u);
+    assert.match(summary, /第 2 座 潮鏡砲台擲 2d20 取高\+4、1d6\+2。/u);
+    assert.deepEqual(await read(), beforeCommand, "調整各座擲法只更新預覽");
     await action(page, "指揮砲台").click();
     await page.locator("#dice-roller-modal:not([hidden])").waitFor();
     await page.locator("#dice-roller-close").click();
     const commanded = await read();
     assert.deepEqual([commanded.spent, commanded.history.length, commanded.entities],
       [4, beforeCommand.history.length + 4, beforeCommand.entities]);
+    assert.deepEqual(commanded.history.slice(0, 4).map(entry => entry.expression),
+      ["1d6+2", "2d20 取高+4", "1d6+2", "2d20 取低+4"], "兩座砲台各自決定命中擲法，傷害各擲一次");
     const replay = await page.evaluate(async ({ classId, featureId, uid }) => {
       const record = UserContent.getClassRecord(classId);
       const abilities = record.features.map(feature => ({ ...feature, deployable: { ...feature.deployable, commandCost: 0 } }));
@@ -3166,14 +3182,25 @@ async function testGrowingCompanions(browser, url) {
     await action(page, "套用數值").click();
     await action(page, "關閉").click();
     const selectEntity = n => dialog(page).getByRole("checkbox", { name: new RegExp(`第 ${n} 隻 青藻靈伴`, "u") });
+    await page.evaluate(() => { document.getElementById("d20-ask-toggle").checked = true; });
     async function command(which) {
       await openAction(`${featureId}-command`, "指揮夥伴");
       for (const n of which) await selectEntity(n).check();
       await dialog(page).getByLabel("動作", { exact: true }).selectOption("e1");
+      const first = dialog(page).getByLabel("第 1 隻 青藻靈伴命中擲法");
+      assert.equal(await first.inputValue(), "single", "新指揮不沿用上次擲法");
+      if (which.length === 2) {
+        await first.selectOption("high");
+        const summary = await dialog(page).getByRole("status").innerText();
+        assert.match(summary, /第 1 隻 青藻靈伴擲 2d20 取高\+7、1d6\+2。/u);
+        assert.match(summary, /第 2 隻 青藻靈伴擲 1d20\+7、1d6\+2。/u);
+      }
       await action(page, "指揮夥伴").click();
       await page.locator("#dice-roller-close").click();
     }
     await command([1, 2]);
+    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("dnd.diceRollHistory.v1")).slice(0, 4).map(entry => entry.expression)),
+      ["1d6+2", "1d20+7", "1d6+2", "2d20 取高+7"], "夥伴分別擲單骰與取高，保留熟練加值");
     assert.deepEqual((await read()).raw.map(entry => entry.used), [1, 1]);
     assert.equal((await read()).spent, 1);
     await command([1]);

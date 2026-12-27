@@ -120,6 +120,7 @@ function spellRules(spell) {
     ...(spell.save ? { save: [].concat(spell.save) } : {}),
     ...(spell.usesSpellcasting ? { usesSpellcasting: true } : {}),
     ...(spell.site?.persistentEffect ? { persistentEffect: persistentEffectRules(spell.site.persistentEffect) } : {}),
+    ...(spell.site?.rollMode ? { rollMode: spell.site.rollMode } : {}),
     ...(spell.site?.hitDiceHealing ? { hitDiceHealing: true } : {}),
     ...(spell.site?.fullHealing ? { fullHealing: spell.site.fullHealing } : {}),
     ...(spell.site?.grantsShortRest ? { grantsShortRest: true } : {}),

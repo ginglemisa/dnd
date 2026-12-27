@@ -28,6 +28,7 @@ actions:
     level: 4
 hints:
   - label: 險地立足
+    roll: { kind: check, skills: [體操], ability: dex }
     text: 在狹窄、不穩或傾斜表面維持平衡時，敏捷（體操）檢定有優勢。
     panels: [skills]
   - label: 翻身落地

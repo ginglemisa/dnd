@@ -154,7 +154,7 @@ async function verifyReckless({ page, dialog, button, setup, dice, action, histo
   await page.evaluate(() => DiceRoller.setEnabled(true));
 }
 
-async function verifyMelee({ page, dialog, button, setup, action, history, dice }) {
+async function verifyMelee({ page, dialog, button, setup, action, history, dice, spent }) {
   const open = async key => {
     await (await action("reaction", key)).getByRole("button", { name: /攻擊結算/u }).click();
     await dialog.waitFor();
@@ -169,6 +169,43 @@ async function verifyMelee({ page, dialog, button, setup, action, history, dice 
     await button("命中").click();
     await button("完成").click();
     assert.deepEqual(await history(2), ["1d12+7", "2d20 取高+8"], key);
+  }
+  await setup(10, { activeConditions: ["poisoned"] });
+  await open("opportunity-attack");
+  assert.match(await dialog.innerText(), /劣勢：中毒/u);
+  assert.ok(await button("擲 2 顆取高").isDisabled());
+  await dice(4, 15);
+  await button("擲 2 顆取低").click();
+  await button("未命中").click();
+  assert.deepEqual(await history(1), ["2d20 取低+8"]);
+
+  // 借用狂暴的次數測試可消耗資源的優勢。只有普通單骰能再買優勢，抵銷或放棄優勢都不能。
+  const original = await page.evaluateHandle(() => window.getD20FeatureOptions);
+  try {
+    await page.evaluate(() => {
+      window.getD20FeatureOptions = () => [{ name: "測試優勢", resourceKey: "barbarian-rage" }];
+    });
+    await open("opportunity-attack");
+    await button("擲 1 顆").click();
+    await button("未命中").click();
+    assert.deepEqual([await spent(RAGE), ...await history(1)], [0, "1d20+8"]);
+    await setup(10, {}, false);
+    await (await action("action", RECKLESS_KEY)).getByRole("button", { name: /使用能力/u }).click();
+    await dialog.getByRole("radio", { name: /殘暴打擊/u }).check();
+    await button("擲命中").click();
+    await button("未命中").click();
+    await button("完成").click();
+    assert.equal(await spent(RAGE), 0);
+    for (const [index, key] of ["opportunity-attack", "curated-retaliation"].entries()) {
+      await open(key);
+      await button("擲 1 顆").click();
+      await button("測試優勢，擲 2 顆取高").click();
+      await button("未命中").click();
+      assert.deepEqual([await spent(RAGE), ...await history(1)], [index + 1, "2d20 取高+8"]);
+    }
+  } finally {
+    await original.evaluate(value => { window.getD20FeatureOptions = value; });
+    await original.dispose();
   }
   await setup(10, { mainHand: "短弓" });
   assert.deepEqual(await page.evaluate(() => TabletopActions.getAttackChoices({ melee: true }).map(item => item.label)), ["徒手"]);
@@ -215,7 +252,9 @@ async function verifyChecks({ page, dialog, button, setup, dice, panel, history,
   await button("擲 1 顆").click();
   await toast(/力量豁免[\s\S]*可用不屈之力，總值算 18/u);
   await save("敏捷").click();
-  assert.equal(await dialog.count(), 0, "沒標優勢的豁免直接擲");
+  assert.match(await dialog.innerText(), /優勢來源：險境感知/u);
+  await button("擲 2 顆取高").click();
+  assert.match((await history(1))[0], /^2d20 取高/u);
 
   await skill("察覺").click();
   assert.match(await dialog.innerText(), /感知 \+1，擲 1 顆[\s\S]*力量 \+4，擲 1 顆[\s\S]*力量 \+4，擲 2 顆取高/u);
@@ -237,6 +276,25 @@ async function verifyChecks({ page, dialog, button, setup, dice, panel, history,
   await skill("察覺").click();
   assert.equal(await dialog.count(), 0, "沒有狂暴時直接擲");
 
+  // 固定優勢和這次可能適用的劣勢只問一次，來源也只列一次。
+  const demon = { uid: "demon", itemId: "皮甲", quantity: 1, attuned: true, magic: { id: "demon-armor" } };
+  await setup(5, { armor: "惡魔護甲（皮甲）", __inventory: { version: 1, items: [demon] } }, false);
+  await panel("skills");
+  await save("敏捷").click();
+  const danger = await dialog.innerText();
+  assert.equal(danger.match(/險境感知/gu)?.length, 1);
+  assert.match(danger, /惡魔護甲[^\n]*對抗惡魔法術與特殊能力的豁免有劣勢/u);
+  await button("擲 1 顆").click();
+  assert.deepEqual(await history(1), ["1d20+2"]);
+  await setup(3, { class: "fighter", subclass: "champion", activeConditions: ["frightened"] }, false);
+  await panel("skills");
+  await skill("運動").click();
+  const athlete = await dialog.innerText();
+  assert.equal(athlete.match(/運動健將/gu)?.length, 1);
+  assert.match(athlete, /恐慌：看得見恐懼來源時有劣勢/u);
+  await button("擲 2 顆取高").click();
+  assert.deepEqual(await history(1), ["2d20 取高+4"]);
+
   // 持久狂暴與先攻顆數在同一個視窗。取消不扣次數，也不擲骰。
   const initiative = page.locator("#tabletop-initiative button").first();
   const usage = [[RAGE, 3], [PERSISTENT, 0]];
@@ -244,6 +302,7 @@ async function verifyChecks({ page, dialog, button, setup, dice, panel, history,
   await panel("overview");
   await initiative.click();
   assert.match(await dialog.innerText(), /先攻有優勢[\s\S]*狂暴剩 2／5 次。可用「持久狂暴」全部恢復，用過後要長休才能再用/u);
+  assert.match(await dialog.innerText(), /遭到突襲時，先攻有劣勢/u);
   await button("取消").click();
   for (const [key, count] of usage) assert.equal(await spent(key), count);
   await initiative.click();
@@ -257,6 +316,7 @@ async function verifyChecks({ page, dialog, button, setup, dice, panel, history,
   await page.evaluate(() => AppDialog.dismissToasts());
   await initiative.click();
   assert.doesNotMatch(await dialog.innerText(), /持久狂暴/u, "用過後只詢問顆數");
+  assert.match(await dialog.innerText(), /遭到突襲時，先攻有劣勢/u);
   await button("擲 1 顆").click();
 }
 

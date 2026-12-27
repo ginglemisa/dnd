@@ -10,6 +10,7 @@ attunement: true
 use: wornOrHeld
 hints:
   - panel: skills
+    roll: { mode: advantage, skill: 奧祕 }
     text: 為控制湮滅法球進行的智力（奧祕）檢定有優勢。
 actions:
   - { id: move-sphere, name: 移動湮滅法球, type: magic, text: 回合開始時正在控制湮滅法球時，把它移動 10 呎＋智力調整值 ×10 呎，不必沿直線。控制法球的智力（奧祕）檢定有優勢。 }

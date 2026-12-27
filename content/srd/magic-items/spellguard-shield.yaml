@@ -13,6 +13,7 @@ hints:
     text: 對你進行的法術攻擊檢定有劣勢。
   - panel: skills
     group: defense
+    roll: { mode: advantage, save: true }
     text: 你對法術與其他魔法效果的豁免有優勢。
 text: |-
   手持這面盾牌時，你對法術與其他魔法效果的豁免具有優勢，且法術攻擊檢定對你具有劣勢。

@@ -45,6 +45,7 @@ function featRules(feat) {
     ...(feat.resource ? { resource: { key: feat.resource.key, label: feat.resource.label || feat.name || feat.id, uses: { ...feat.resource.uses },
       recover: { ...feat.resource.recover } } } : {}),
     ...(feat.quickRitual ? { quickRitual: true } : {}),
+    ...(feat.grantRollAdvantage ? { grantRollAdvantage: true } : {}),
     ...(feat.skillChoice ? { skillChoice: {
       count: feat.skillChoice.count,
       from: Array.isArray(feat.skillChoice.from) ? [...feat.skillChoice.from] : feat.skillChoice.from,

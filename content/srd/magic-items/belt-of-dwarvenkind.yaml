@@ -14,6 +14,7 @@ hints:
     darkvision: 60
     resistances: [ poison ]
   - panel: skills
+    roll: { mode: advantage, skill: 遊說, save: true }
     text: 與矮人、灰矮人互動的魅力（遊說）檢定有優勢；避免或結束中毒狀態的豁免有優勢。
 text: |-
   穿戴這條腰帶時，你獲得以下益處：

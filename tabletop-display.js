@@ -154,7 +154,7 @@ const createTabletopDisplay = (globalScope, session, {
   getDroppedHandLabels, getEffectSources, mageArmorRule, barkskinRule, longstriderRule, getMageArmorEffect,
   PERSISTENT_SPELL_EFFECTS, renderDyingRescueActions, getAbilityEffect, PHYSICAL_ABILITIES, getMagicEffects,
   getShapeForm, getMagicMovementText, appendMovementLine, getDruidSpeedText, getDruidFormMarks,
-  getDruidFormName, getShapeArmorClassBreakdown, getStateStatKeys, getStateStatLabels, getDruidEffectiveValue, readCurrentHp,
+  getDruidFormName, getShapeArmorClassBreakdown, getStateStatKeys, getStateStatLabels, getDruidEffectiveValue, readAbilityModifier, readCurrentHp,
   readMaximumHp, getReadOnlySourceValue, parseRollModifier, getTabletopSaveValue, getSkillTraining, getDefenseEntries, getDefenseFeatures,
   getOverviewRuleEntries, getSpellRuleEntries, getConditionRuleEntries, pickUpDroppedHands,
   dismissDroppedHands, getDeathSaveModifiers, resolveDeathSaveRoll
@@ -311,7 +311,7 @@ const createTabletopDisplay = (globalScope, session, {
       const save = /^(?:save:|concentration$)/u.test(roll.checkTarget || "");
       const bonusDie = save ? globalScope.TabletopMode?.getBlessing?.() : null;
       const testRoll = { ...values, label: rollLabel || label, optionalMinimum, optionalTotal, bonusDie,
-        d20Kind: roll.checkTarget && !save ? "check" : roll.d20Kind };
+        d20Kind: save ? "self-save" : roll.checkTarget ? "check" : roll.d20Kind };
       const result = session.onboardingSkillPreview || session.onboardingKeyStatPreview
         ? globalScope.DiceRoller?.roll?.(testRoll) : await globalScope.TabletopResolution.rollD20(testRoll, button);
       if (result && typeof onRoll === "function") onRoll(result);
@@ -320,15 +320,16 @@ const createTabletopDisplay = (globalScope, session, {
   }
 
   // 標著「優勢」的擲骰先問顆數。目標或環境造成的劣勢網站無從得知，由玩家改擲 1 顆。
-  function chooseRollCount(label, mark) {
+  function chooseRollCount(label, mark, context) {
     if (mark?.mode !== "advantage" || !globalScope.TabletopSpells?.chooseAdvantage) return null;
-    return trigger => globalScope.TabletopSpells.chooseAdvantage(label, `優勢來源：${mark.sources.join("、")}。`,
-      globalScope.TabletopMode.captureCombatCheck())(trigger);
+    return trigger => globalScope.TabletopSpells.chooseAdvantage(label, "", globalScope.TabletopMode.captureCombatCheck(),
+      { context: { ...context, advantages: mark.sources } })(trigger);
   }
 
   // 角色卡沒有記這次豁免的原因。兼職角色也只需確認一次是否符合任一優勢來源。
-  function chooseSaveRoll(label, mark, features) {
-    const choose = globalScope.TabletopPaladin?.getSaveChoice(label, mark) || chooseRollCount(label, mark);
+  function chooseSaveRoll(label, mark, features, ability) {
+    const context = { d20Kind: "self-save", d20Target: "save:" + ability, ability };
+    const choose = globalScope.TabletopPaladin?.getSaveChoice(label, mark, context) || chooseRollCount(label, mark, context);
     if (choose || session.onboardingSkillPreview) return choose;
     const mode = globalScope.TabletopMode;
     const resistance = mode?.getSpellResistance?.();
@@ -343,7 +344,7 @@ const createTabletopDisplay = (globalScope, session, {
     const current = mode.captureCombatCheck();
     return spells.chooseAdvantage(label, reasons.join("\n"),
       () => current() && (!resistance || mode.getSpellResistance()) && features.every(item => mode.hasCurrentClassFeature(item.id)),
-      { hint: spells.QUESTION_HINT + (mark?.mode === "disadvantage" ? `\n目前有劣勢：${mark.sources.join("、")}。` : "") });
+      { hint: spells.QUESTION_HINT, context });
   }
 
   function createReadOnlyValue(label, value, className, role = "", rollLabel = "", checkTarget = "", choose = null, proficient = false, mark = null, skill = "") {
@@ -367,7 +368,13 @@ const createTabletopDisplay = (globalScope, session, {
       const button = createQuickRollButton("", rollLabel, modifier === null ? null : !choose ? roll : async trigger => {
         const choice = await choose(trigger);
         return choice && { ...roll, ...choice };
-      });
+      }, "tabletop-inline-roll", checkTarget === "concentration" || checkTarget.startsWith("save:") ? result => {
+        // 只在本次畫面的重擲按鈕保留剛擲出的豁免。取消、換角色或重新繪製後不沿用舊骰面。
+        for (const button of document.querySelectorAll(":is(#tabletop-state-skills, #tabletop-defense-summary) button[data-save-ability]")) {
+          button.dataset.saveAbility = d20Target.slice(5);
+          button.lastSaveRoll = result;
+        }
+      } : null);
       button.append(name, number);
       item.appendChild(button);
     } else {
@@ -605,11 +612,6 @@ const createTabletopDisplay = (globalScope, session, {
     renderRuleSummary(elements.resourceRuleSection, elements.resourceRuleSummary, getConditionRuleEntries("resources"));
   }
 
-  // 只讀調整值本身（.modifier-main），不含角色卡的 ✦ 標記。
-  function readAbilityModifier(ability) {
-    return getDruidEffectiveValue(`${ability}-mod`, getReadOnlySourceValue(document.querySelector(`#${ability}-mod .modifier-main`) || document.getElementById(`${ability}-mod`)));
-  }
-
   function renderAbilityModifiers() {
     if (!elements.abilityModifiers) return;
 
@@ -630,7 +632,8 @@ const createTabletopDisplay = (globalScope, session, {
         "",
         `${label}檢定`,
         ability,
-        chooseRollCount(`${label}檢定`, checkModes[`check:${ability}`]), false, checkModes[`check:${ability}`]
+        chooseRollCount(`${label}檢定`, checkModes[`check:${ability}`], { d20Kind: "check", d20Target: "check:" + ability, ability }),
+        false, checkModes[`check:${ability}`]
       );
       // 屬性檢定的優勢、劣勢（給予的「力量檢定」）：標籤接在屬性名稱後面。
       attachRollModeTag(item.querySelector(".tabletop-inline-roll"), checkModes[`check:${ability}`],
@@ -660,7 +663,7 @@ const createTabletopDisplay = (globalScope, session, {
   // 無條件的優勢與劣勢（職業、種族、魔法物品與效果來源；護甲與重型武器的劣勢只拿來抵銷，sheet-loadout.js 的 getTabletopRollModes）：{ 標記鍵: { mode, sources } }，
   // 標記鍵是技能名稱、「先攻」、save:<屬性>、check:<屬性>、deathSave、concentration；沒有那個函式時只看魔法物品的優勢。
   function getTabletopRollModes(magicEffects) {
-    // 荒野形態期間用野獸的數值，角色的護甲與武器不拿來抵銷。
+    // 變形時依形態數值和各欄的穿戴選擇判定裝備劣勢。
     if (globalScope.getTabletopRollModes) return globalScope.getTabletopRollModes(magicEffects, { wildShape: Boolean(getShapeForm()), sources: getEffectSources() }) || {};
     return Object.fromEntries(Object.entries(globalScope.getMagicItemAdvantages?.(magicEffects) || {})
       .map(([target, sources]) => [target, { mode: "advantage", sources }]));
@@ -727,14 +730,8 @@ const createTabletopDisplay = (globalScope, session, {
           "",
           `${label}豁免`,
           ability === "con" ? "concentration" : `save:${ability}`,
-          chooseSaveRoll(`${label}豁免`, saveModes[`save:${ability}`], conditional), false, saveModes[`save:${ability}`]
+          chooseSaveRoll(`${label}豁免`, saveModes[`save:${ability}`], conditional, ability), false, saveModes[`save:${ability}`]
         );
-        // 重擲預選剛擲過的豁免，保留改選與手擲的入口。
-        item.querySelector(".tabletop-inline-roll").addEventListener("click", () => {
-          for (const button of document.querySelectorAll(":is(#tabletop-state-skills, #tabletop-defense-summary) button[data-save-ability]")) {
-            button.dataset.saveAbility = ability;
-          }
-        });
         // 「優勢」「劣勢」標籤接在豁免名稱後面（同技能）。
         if (attachRollModeTag(item.querySelector(".tabletop-inline-roll"), saveModes[`save:${ability}`],
           tag => item.querySelector(".tabletop-saving-throw__label")?.after(tag))) {
@@ -755,13 +752,9 @@ const createTabletopDisplay = (globalScope, session, {
     // 魔法物品的無條件優勢：技能名稱下方的「優勢」標籤（index.html 的 createMagicAdvantageTag，角色卡技能格共用）。
     const magicEffects = getMagicEffects();
     const rollModes = session.onboardingSkillPreview || !magicEffects ? {} : getTabletopRollModes(magicEffects);
-    // 護甲造成的隱匿劣勢不標在跑團，改用力量時仍要拿來抵銷。點擊後才計算，不拖慢重繪。
-    const readDisadvantages = skill => rollModes[skill]?.mode === "disadvantage" ? rollModes[skill].sources
-      : getShapeForm() ? [] : globalScope.getEquipmentRollModeDisadvantages?.(globalScope.getEquipmentRollModeContext?.(magicEffects))?.[skill] || [];
     const chooseSkillRoll = (skill, label, value) => globalScope.TabletopSpells?.getMarkAdvantage?.(skill)
-      || globalScope.TabletopBarbarian?.getPrimalCheck({ skill, label, modifier: parseRollModifier(value), mark: rollModes[skill],
-        strengthMark: rollModes["check:str"], readDisadvantages, readModifier: ability => parseRollModifier(readAbilityModifier(ability)) })
-      || chooseRollCount(label, rollModes[skill]);
+      || globalScope.TabletopBarbarian?.getPrimalCheck({ skill, label, modifier: parseRollModifier(value), readModifier: ability => parseRollModifier(readAbilityModifier(ability)) })
+      || chooseRollCount(label, rollModes[skill], { d20Kind: "check", d20Target: skill });
     const skills = Array.from(
       document.querySelectorAll("#tab-skills .skill-grid .skill-cell")
     ).flatMap(cell => {
@@ -1026,9 +1019,15 @@ const createTabletopDisplay = (globalScope, session, {
     }
 
     const originalPassive = getDisplayValue("passive-perception");
-    const passive = getDruidEffectiveValue("passive-perception", originalPassive, sources);
+    // 自動欄位已計入常駐優劣勢，改用跑團當下的淨結果，再沿用變形與暫時技能加值的差額。
+    const perception = parseRollModifier(getDisplayValue("skill-察覺"));
+    const perceptionMode = magicEffects && getTabletopRollModes(magicEffects).察覺;
+    const basePassive = globalScope.isAutomaticKeyStatsEnabled() && perception !== null && originalPassive !== "—"
+      ? String(globalScope.getPassivePerceptionBreakdown(perception, perceptionMode || null).total) : originalPassive;
+    const passive = getDruidEffectiveValue("passive-perception", basePassive, sources);
     elements.passivePerception.textContent = passive;
     const passiveLabels = labelsFor("passive-perception");
+    if (basePassive !== originalPassive) passiveLabels.push(...(perceptionMode?.sources || ["察覺恢復一般檢定"]));
     const passiveChanged = passiveLabels.length && passive !== getDruidEffectiveValue("passive-perception", originalPassive, permanent);
     if (passiveChanged) {
       renderEffectStat(elements.passivePerception, passive, passiveLabels);
@@ -1358,7 +1357,7 @@ const createTabletopDisplay = (globalScope, session, {
   function initiativeRequest(roll, mark) {
     const readOffers = () => session.onboardingKeyStatPreview ? [] : [globalScope.TabletopBarbarian, globalScope.TabletopMonk,
       globalScope.TabletopBard, globalScope.TabletopDruid].map(source => source?.getInitiativeOffer()).filter(Boolean);
-    const count = chooseRollCount("先攻", mark);
+    const count = chooseRollCount("先攻", mark, roll);
     if (!count && !readOffers().length) return roll;
     return async trigger => {
       const offers = readOffers();
@@ -1380,7 +1379,8 @@ const createTabletopDisplay = (globalScope, session, {
         single.dataset.stateTransient = "true";
         label.append(single, "這次同時有劣勢，改擲 1 顆");
         const note = document.createElement("p");
-        note.textContent = `先攻有優勢，擲 2 顆取高。優勢來源：${mark.sources.join("、")}。`;
+        note.textContent = [`先攻有優勢，擲 2 顆取高。優勢來源：${mark.sources.join("、")}。`,
+          ...globalScope.TabletopResolution.getD20RollNotes(roll)].join(" ");
         group.append(note, label);
         content.append(group);
       }
@@ -1422,7 +1422,7 @@ const createTabletopDisplay = (globalScope, session, {
         return null;
       }
       const used = offers.filter((offer, index) => choice === "use" || toggles[index]?.checked);
-      return { ...roll, modeChosen: Boolean(single?.checked), ...(count && !single.checked ? { count: 2, keepHighest: true } : {}),
+      return { ...roll, modeChosen: Boolean(count), ...(count && !single.checked ? { count: 2, keepHighest: true } : {}),
         ...(used.length ? { beforeRoll: async () => {
           for (const offer of used) if (await offer.apply() === false) return false;
         } } : {}) };
@@ -1430,7 +1430,7 @@ const createTabletopDisplay = (globalScope, session, {
   }
 
   function deathSaveRequest(modifiers, withAdvantage) {
-    const request = { count: 1, sides: 20, modifier: modifiers.bonus, d20Target: "deathSave", disadvantage: modifiers.rollMode?.mode === "disadvantage" };
+    const request = { count: 1, sides: 20, modifier: modifiers.bonus, d20Kind: "self-save", d20Target: "deathSave", disadvantage: modifiers.rollMode?.mode === "disadvantage" };
     if (!withAdvantage) return request;
     return async trigger => {
       const choice = await globalScope.AppDialog.showContent({
@@ -1441,7 +1441,7 @@ const createTabletopDisplay = (globalScope, session, {
           { label: "擲 2 顆取高", value: "advantage", intent: "primary" }
         ]
       });
-      return choice === "advantage" ? { ...request, count: 2, keepHighest: true } : choice === "single" ? { ...request, modeChosen: true } : null;
+      return choice === "advantage" ? { ...request, count: 2, keepHighest: true, modeChosen: true } : choice === "single" ? { ...request, modeChosen: true } : null;
     };
   }
 
@@ -1508,8 +1508,7 @@ const createTabletopDisplay = (globalScope, session, {
         elements.deathHelp.textContent = "目前為穩定且昏迷；受到傷害會解除穩定並增加 1 次死亡豁免失敗。";
       } else {
         const revival = modifiers.defyDeath ? "原骰 18 至 20" : "20";
-        const rollHint = withAdvantage ? "可擲兩顆取高" : globalScope.TabletopResolution?.needsD20Choice?.("self-save")
-          ? "劣勢未抵銷時，請取兩顆中較低的點數" : "只顯示，不會自動擲兩次";
+        const rollHint = withAdvantage ? "可擲兩顆取高" : "可擲兩顆取低";
         const notes = [
           modifiers.bonus ? `豁免加值 ${globalScope.formatSignedValue(modifiers.bonus)}（${modifiers.bonusSources.join("、")}）` : "",
           modifiers.minimum ? `${modifiers.minimumSources.join("、")}：原骰 ${modifiers.minimum - 1} 以下改為 ${modifiers.minimum}` : "",

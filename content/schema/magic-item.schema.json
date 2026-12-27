@@ -180,7 +180,17 @@
         "immunities": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/definitions/damageType" }, "description": "傷害免疫（「免疫毒素傷害」）。" },
         "darkvision": { "type": "integer", "minimum": 1, "description": "黑暗視覺呎數（「黑暗視覺 60 呎」）。" },
         "languages": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 }, "description": "懂的語言（「懂矮人語」）；不改角色卡的語言欄。" },
-        "advantage": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 }, "description": "無條件有優勢的檢定：技能 ID（character-rules.js 的 CharacterSkillAbilities）或「先攻」。有條件的優勢寫 text。" },
+        "advantage": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 }, "description": "無條件有優勢的檢定：技能 ID（character-rules.js 的 CharacterSkillAbilities）或「先攻」。" },
+        "roll": {
+          "description": "自己擲骰時才詢問的情境，條件寫在 text。技能、豁免或攻擊任一項符合就顯示。武器依所用的手區分。",
+          "type": "object", "additionalProperties": false, "required": ["mode"], "minProperties": 2,
+          "properties": {
+            "mode": { "enum": ["advantage", "disadvantage"] },
+            "skill": { "type": "string", "minLength": 1 },
+            "save": { "const": true },
+            "attack": { "enum": ["any", "thisRangedWeapon", "otherWeapon"] }
+          }
+        },
         "text": { "type": "string", "minLength": 1, "description": "自由文字，以句號結尾。" },
         "group": { "enum": ["defense", "ability"], "description": "跑團總覽與技能頁的分組：defense 防禦（抗性、免疫、豁免優勢這類），ability 能力提醒（省略時）。panel: weapon 不寫。" }
       }

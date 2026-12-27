@@ -14,6 +14,7 @@
 
 - 跑團專注可另存 `concentrationCast`，記錄當次環階、選項與施法數值。只接受與 `concentrationSpellId` 一致的紀錄。消耗職業資源施放時另存 `sourceKey`，以區分同名法術。來源專屬說明依目前的規則查詢。作品暫缺時保留選擇，舊存檔缺少紀錄時不推測施法選項。替換或結束專注時清除舊紀錄，分享時兩者都排除。
 - 延效與轉化法術的結果分別記在 `concentrationCast` 的 `extended` 與 `transmute`，舊紀錄缺少時視為未使用。
+- 專注法術給自己的檢定效果須有 `concentrationCast.onSelf`。強化屬性另看 `targetAbility`，變巨術／縮小術另看 `sizeChange`（`enlarge` 或 `reduce`）。缺少必要選項時不推測優劣勢。
 - 虔誠護盾、祝福術與英雄氣概對自己施放時，在 `concentrationCast` 記 `onSelf`，免專注施放則在該狀態的 `choices` 記 `effect-target`。效果隨專注或狀態結束，舊紀錄缺少時不推測施法對象，不套用效果。受傷後還沒擲的專注豁免只留在記憶體，不存檔也不分享。
 - 法師法術書的 `freeSpells` 依特性 ID 記錄玩家標為免費收錄的法術 ID。降級、改選或來源暫缺時保留標記，從法術書移除該法術時才清除。
 - 跑團狀態可在 `activeStates` 的 `targetName` 記錄至多 60 字的對象名稱，僅供辨識。舊連結仍可從 `form` 讀取對象，重新連結才改寫為 `targetName`。複選能力以各選項的固定 ID 分別記入 `choices`，累計用量沿用 `used`。分享不含這些紀錄。

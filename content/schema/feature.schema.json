@@ -15,6 +15,20 @@
     },
     "dieSize": { "enum": [4, 6, 8, 10, 12, 20] },
     "ability": { "enum": ["str", "dex", "con", "int", "wis", "cha"] },
+    "rollHint": {
+      "description": "有條件的優勢才在擲前詢問。ignore 只排除指定的劣勢來源，不給優勢。",
+      "type": "object", "additionalProperties": false, "required": ["kind"],
+      "properties": {
+        "kind": { "enum": ["check", "self-save", "attack"] },
+        "ability": { "$ref": "#/definitions/ability" },
+        "skills": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "attack": { "enum": ["weapon", "spell"] },
+        "ignore": { "enum": ["nearby", "longRange"] }
+      },
+      "if": { "properties": { "kind": { "const": "attack" } } },
+      "then": { "not": { "anyOf": [{ "required": ["skills"] }, { "required": ["ability"] }] } },
+      "else": { "not": { "anyOf": [{ "required": ["attack"] }, { "required": ["ignore"] }] } }
+    },
     "stateId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9:_-]{0,99}$" },
     "stateGrants": {
       "type": "array", "minItems": 1,
@@ -692,6 +706,7 @@
         "grants": { "$ref": "#/definitions/grants", "description": "取得此能力就固定獲得的項目（例如盜賊黑話的語言）。" },
         "spellChoices": { "$ref": "#/definitions/spellChoices" },
         "advantage": { "$ref": "#/definitions/advantage" },
+        "advantageWhileCapable": { "$ref": "#/definitions/advantage", "description": "跑團未失能時才具有的優勢。" },
         "slotCreation": {
           "type": "object",
           "additionalProperties": false,

@@ -119,8 +119,12 @@ async function verifyMasteries({ page, setup, dice, attack, history, finish, but
   assert.match(await finish(), /近戰武器命中檢定 1 \+ 5 = 6.*\n+未命中\n+武器精通・劃傷｜未命中仍造成 3 點揮砍傷害/u);
   assert.deepEqual((await history(2))[1], "1d20+5", "劃傷是固定傷害");
   await setup({ str: "10" });
-  await dice(5);
+  await dice(20, 5);
   await attack();
+  assert.match(await text(), /重型武器（巨劍），力量未達 13/u);
+  assert.deepEqual(await primary(), ["擲 2 顆取低"]);
+  await button("擲 2 顆取低").click();
+  assert.deepEqual(await history(1), ["2d20 取低+2"]);
   assert.deepEqual(await primary(), ["命中"]);
   await button("未命中").click();
   assert.match(await finish(), /劃傷：力量調整值不是正數，這次沒有傷害/u);
@@ -346,7 +350,7 @@ async function verifyFollowUps({ page, setup, dice, attack, history, finish, but
   assert.equal(await page.evaluate(() => JSON.stringify(TabletopMode.collectState())), saved, "提醒不寫進存檔");
   assert.doesNotMatch(await page.evaluate(() => JSON.stringify([collectStateObject(), collectShareState()])), /剛才沒打中|followUp/u);
   await attack();
-  assert.match(await text(), /^鑽研攻擊[\s\S]*鑽研攻擊：再攻擊剛才沒打中的目標時有優勢，到你的下個回合結束前。\n符合：擲 2 顆取高。同時有劣勢就擲 1 顆。\n不符合：擲 1 顆。同時有劣勢就自己擲 2 顆取低。\n/u);
+  assert.match(await text(), /^鑽研攻擊[\s\S]*鑽研攻擊：再攻擊剛才沒打中的目標時有優勢，到你的下個回合結束前。\n符合：擲 2 顆取高。同時有劣勢就擲 1 顆。\n不符合：擲 1 顆。同時有劣勢就擲 2 顆取低。\n/u);
   assert.ok(await fits());
   assert.equal(await keep("鑽研攻擊").isChecked(), false);
   await button("取消").click();

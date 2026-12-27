@@ -15,6 +15,7 @@ hints:
     text: 你與 {範圍} 呎內對你友善的生物，對法術與其他魔法效果的豁免有優勢。
   - panel: skills
     group: defense
+    roll: { mode: advantage, save: true }
     text: 對法術與其他魔法效果的豁免有優勢。
   - panel: weapon
     text: 命中邪魔或不死生物時額外造成 2d10 光耀傷害。

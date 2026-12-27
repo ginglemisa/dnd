@@ -19,6 +19,7 @@ hints:
   - panel: overview
     text: 元素生物對你的攻擊檢定有劣勢。
   - panel: weapons
+    roll: { mode: advantage, attack: any }
     text: 你對元素生物的攻擊檢定有優勢。
   - panel: spells
     text: 你對元素生物的攻擊檢定有優勢。

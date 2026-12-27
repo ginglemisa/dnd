@@ -15,6 +15,7 @@ concentration: true
 upcast: true
 upcastTargets: true
 site:
+  rollMode: { saves: [ str, dex, con ] }
   material: 一小片紗布
   body: |-
     - 你觸碰的一個自願生物，連同它穿戴與攜帶的所有物品，在持續時間內變形為一團霧氣

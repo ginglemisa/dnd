@@ -13,7 +13,7 @@ components: [ V, S ]
 duration: instantaneous
 site:
   outcomes:
-    - { kind: damage, attack: spell, formula: 1d10, cantripAt5: 2d10, cantripAt11: 3d10, cantripAt17: 4d10, damageType: necrotic, autoOnCast: true, context: 命中時傷害 }
+    - { kind: damage, attack: spell, attackMode: melee, quickAttack: true, formula: 1d10, cantripAt5: 2d10, cantripAt11: 3d10, cantripAt17: 4d10, damageType: necrotic, autoOnCast: true, context: 命中時傷害 }
   body: |-
     - 對觸及範圍內一個目標進行一次近戰法術攻擊
     - 命中時，目標受到1d10黯蝕傷害，且直到你下個回合結束前無法恢復生命值

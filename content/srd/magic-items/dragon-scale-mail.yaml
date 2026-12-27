@@ -25,6 +25,7 @@ effects: { ac: 1 }
 hints:
   - panel: skills
     group: defense
+    roll: { mode: advantage, save: true }
     text: 對抗龍類吐息武器的豁免有優勢。
 pools:
   - { id: sense, label: 感應同類龍, max: 1, recover: dawn }

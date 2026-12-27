@@ -14,6 +14,7 @@ concentration: true
 upcast: true
 save: dex
 site:
+  rollMode: { when: 'save:str', hint: 位於獸群 5 呎內時，力量豁免有優勢。 }
   outcomes:
     - { kind: damage, formula: 3d10, upcastDice: 1d10, damageType: slashing, autoOnCast: false, context: 獸群之後移動至生物附近或生物進入／結束回合時 }
   body: |-

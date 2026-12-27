@@ -12,6 +12,7 @@ components: [ V, S, M ]
 duration: { minutes: 1 }
 concentration: true
 site:
+  rollMode: { saves: [ dex ] }
   material: 一片甘草根薄片
   body: |-
     - 選擇射程內一個你能看見的自願生物；法術結束前：

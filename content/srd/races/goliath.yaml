@@ -91,10 +91,11 @@ traits:
     name: 身強力壯
     text: 掙脫[[擒抱]]狀態的屬性檢定具有優勢。計算可攜重量時，你視為大型。
     carryMultiplier: 2
-    hint: { panels: [skills], summary: 掙脫擒抱狀態的屬性檢定有優勢。 }
+    hint: { panels: [skills], roll: { kind: check, skills: [運動, 體操] }, summary: 掙脫擒抱狀態的屬性檢定有優勢。 }
   - id: large-form
     name: 巨化形體
     level: 5
+    hint: { panels: [skills], roll: { kind: check, ability: str }, summary: 巨化形體持續期間，力量檢定有優勢。 }
     text: |
       5 級起，若空間足夠，可使用**附贈**變為大型（2×2 格），持續 10 分鐘或直到你結束（免動作）。
       - 速度增加 10 呎

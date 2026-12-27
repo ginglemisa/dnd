@@ -77,6 +77,23 @@
     return control;
   }
 
+  // 角色自己的形態沿用一般命中的優劣勢、祝福和攻擊後消耗。其他生物獨立擲骰。
+  async function rollOwnAttack(action, label, trigger) {
+    const context = { d20Kind: "attack", attack: "beast", ranged: Boolean(action.attack?.range) };
+    const choose = globalScope.TabletopSpells?.getAttackAdvantage?.(context);
+    const roll = choose ? await choose(trigger) : {};
+    if (!roll || !trigger.isConnected || !diceEnabled()) return;
+    const result = await globalScope.TabletopResolution.rollD20({
+      count: 1, sides: 20, modifier: action.hit, includeModifier: true, label,
+      ...context, bonusDie: tabletop()?.getBlessing?.(), ...roll
+    }, trigger);
+    if (result) {
+      roll.aim?.use();
+      roll.followUps?.use();
+      globalScope.TabletopRogue?.finishSingleAttack();
+    }
+  }
+
   // 跑團武器區和生物視窗共用同一份野獸攻擊數字及骰子控制項。
   function createBeastAttackCard(action, { creatureName, used, primalNote, recoveryControl, onResolve }) {
     const card = el("section", "", "weapon-attack-card tabletop-weapon-attack-card druid-beast-attack-card");
@@ -85,8 +102,8 @@
     const list = el("dl", "", "weapon-attack-fields tabletop-weapon-fields");
     const rollLabel = `${creatureName}${action.name}`;
     weaponField(list, "名稱", el("span", action.name, "druid-beast-attack-card__name"));
-    weaponField(list, "命中", inlineRoll(signed(action.hit), `${rollLabel}命中`, event => globalScope.TabletopResolution.rollD20({
-      count: 1, sides: 20, modifier: action.hit, d20Kind: "attack", includeModifier: true, label: `${rollLabel}命中`, bonusDie: tabletop()?.getBlessing?.() }, event.currentTarget), used));
+    weaponField(list, "命中", inlineRoll(signed(action.hit), `${rollLabel}命中`,
+      event => rollOwnAttack(action, `${rollLabel}命中`, event.currentTarget), used));
     weaponField(list, "傷害", ...(action.damage || []).map(damage => damage.expression
       ? inlineRoll(damageText(damage), `${rollLabel}傷害 ${damageText(damage)}`, () => globalScope.DiceRoller?.rollExpression?.(damage.expression, { label: `${rollLabel}：${damageText(damage)}` }), used)
       : el("span", damageText(damage), "druid-beast-attack-card__fixed")));
@@ -188,7 +205,6 @@
     article.append(wrap);
   }
 
-  // own 是角色自己變成的形態，命中也會加上祝福術。
   function appendAbility(section, action, { usage, refreshers, own }) {
     const article = el("article", "", "creature-sheet__ability");
     article.dataset.creatureAction = action.id;
@@ -203,9 +219,8 @@
       const hit = signed(action.hit);
       const label = `命中 ${hit}`;
       if (canRoll) actions.append(inlineRoll(label, `${action.name}的命中，${hit}`, event => {
-        if (own) return globalScope.TabletopResolution.rollD20({ count: 1, sides: 20, modifier: action.hit, d20Kind: "attack", includeModifier: true,
-          label: `${action.name}命中`, bonusDie: tabletop()?.getBlessing?.() }, event.currentTarget);
-        globalScope.DiceRoller?.rollExpression?.(`1d20${action.hit >= 0 ? "+" : ""}${action.hit}`, { label: `${action.name}命中` });
+        if (own) return rollOwnAttack(action, `${action.name}命中`, event.currentTarget);
+        return globalScope.TabletopResolution.rollCreatureAttack(action.hit, `${action.name}命中`, event.currentTarget);
       }, false));
       else actions.append(el("span", label));
     }

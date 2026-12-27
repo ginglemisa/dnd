@@ -14,6 +14,7 @@ concentration: true
 upcast: true
 upcastTargets: true
 site:
+  rollMode: { checks: [ str, dex, int, wis, cha ] }
   material: 毛皮或一根羽毛
   body: |-
     - 觸碰一個生物，並選擇力量、敏捷、智力、感知或魅力

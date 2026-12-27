@@ -12,6 +12,7 @@ components: [ V, S, M ]
 duration: { minutes: 10 }
 concentration: true
 site:
+  rollMode: { when: self-save, hint: 受保護且已遭指定生物附身、魅惑或恐慌時，對抗該效果的新豁免有優勢。 }
   material: 一瓶價值至少25 GP的聖水（施法時消耗）
   body: |-
     - 法術結束前，你觸碰的一個自願生物受到保護，對抗異怪、天界生物、元素生物、精類、邪魔或不死生物

@@ -13,7 +13,7 @@ components: [ V, S ]
 duration: instantaneous
 site:
   outcomes:
-    - { kind: damage, attack: spell, formula: 1d12, cantripAt5: 2d12, cantripAt11: 3d12, cantripAt17: 4d12, damageType: poison, autoOnCast: true, context: 命中時傷害 }
+    - { kind: damage, attack: spell, attackMode: ranged, quickAttack: true, formula: 1d12, cantripAt5: 2d12, cantripAt11: 3d12, cantripAt17: 4d12, damageType: poison, autoOnCast: true, context: 命中時傷害 }
   body: |-
     - 向射程內一個生物噴出有毒霧氣，對目標進行一次遠程法術攻擊
     - 命中時，目標受到1d12毒素傷害

@@ -62,10 +62,10 @@
     }
   }
 
-  // 已知的優勢與劣勢，以及該擲幾顆。只有劣勢時仍可自行擲骰。
-  function describeSources({ advantages, disadvantages, notes }, lowest = "") {
+  function describeSources({ advantages, disadvantages, notes }) {
     const rule = advantages.length && disadvantages.length ? "兩者抵銷，擲 1 顆。"
-      : advantages.length ? "" : disadvantages.length ? `${lowest}DM 說有優勢就抵銷，只擲 1 顆。` : "DM 說有優勢，才擲 2 顆取高。";
+      : advantages.length ? "擲 2 顆取高。另有劣勢時，改擲 1 顆。"
+        : disadvantages.length ? "擲 2 顆取低。另有優勢時，改擲 1 顆。" : "一般擲 1 顆。場景帶來的優勢或劣勢請和 DM 確認。";
     return [advantages.length && `優勢：${advantages.join("、")}。`, disadvantages.length && `劣勢：${disadvantages.join("、")}。`, ...notes, rule].filter(Boolean);
   }
 
@@ -79,17 +79,22 @@
       only(advantages, disadvantages, "有優勢") || only(disadvantages, advantages, "有劣勢")].filter(Boolean).join("，");
   }
 
-  // 只有劣勢時用不到取高，DM 臨時給優勢也是抵銷後擲 1 顆。
-  const rollActions = check => {
-    const advantage = check.advantages.length && !check.disadvantages.length;
-    return [{ value: "single", label: "擲 1 顆", intent: advantage ? undefined : "primary" },
-      ...(onlyDisadvantage(check) ? [] : [{ value: "advantage", label: "擲 2 顆取高", intent: advantage ? "primary" : undefined }])];
+  // 場景給予的優劣勢由玩家判斷。已知兩者都有時，再加來源也只能擲一顆。
+  const rollActions = ({ advantages, disadvantages }) => {
+    const high = advantages.length > 0;
+    const low = disadvantages.length > 0;
+    const actions = [{ value: "single", label: "擲 1 顆", intent: high === low ? "primary" : undefined }];
+    if (!low) actions.push({ value: "advantage", label: "擲 2 顆取高", intent: high ? "primary" : undefined });
+    if (!high) actions.push({ value: "disadvantage", label: "擲 2 顆取低", intent: low ? "primary" : undefined });
+    return actions;
   };
 
-  const rollSkill = (label, skill, check, keepHighest, trigger, isCurrent, notifyResult = true) => globalScope.TabletopResolution.rollD20({
-    label: `${label}・${skill}`, count: keepHighest ? 2 : 1, keepHighest, sides: 20, modifier: check.bonus, includeModifier: true,
-    optionalMinimum: check.optionalMinimum, notify: notifyResult, disadvantage: onlyDisadvantage(check),
-    modeChosen: Boolean(check.advantages.length && !keepHighest), beforeRoll: isCurrent
+  const rollSkill = (label, skill, check, choice, trigger, isCurrent, notifyResult = true) => globalScope.TabletopResolution.rollD20({
+    label: `${label}・${skill}${check.ability === "str" ? "（力量）" : ""}`, sides: 20, modifier: check.bonus, includeModifier: true,
+    d20Kind: "check", d20Target: skill, ability: check.ability || "dex", action: skill === "隱匿" ? "hide" : "sleight",
+    count: choice === "single" ? 1 : 2, keepHighest: choice === "advantage", keepLowest: choice === "disadvantage",
+    modeOffered: true, modeChosen: choice !== "single" || Boolean(check.advantages.length || check.disadvantages.length),
+    optionalMinimum: check.optionalMinimum, optionalTotal: check.optionalTotal, notify: notifyResult, beforeRoll: isCurrent
   }, trigger);
 
   // 確認視窗開著時，角色、等級或加值可能已經變了。
@@ -108,17 +113,17 @@
     const choice = await globalScope.AppDialog.showContent({
       title: label, trigger, cancelLabel: "取消",
       message: [tools && "須使用盜賊工具。", `${skill} ${globalScope.formatSignedValue(check.bonus)}，由 DM 決定 DC。`,
-        ...describeSources(check, "按兩次「擲 1 顆」，用較低的總值。\n")].filter(Boolean).join("\n"),
+        ...describeSources(check)].filter(Boolean).join("\n"),
       actions: rollActions(check)
     });
     if (!choice) return;
     if (!isCurrent() || !diceEnabled()) return warnChanged();
-    await rollSkill(label, skill, check, choice === "advantage", trigger, isCurrent);
+    await rollSkill(label, skill, check, choice, trigger, isCurrent);
   }
 
   const describePlace = "要在重度遮蔽、四分之三掩蔽或全掩蔽中，而且所有敵人都看不見你。不確定就先問 DM。";
 
-  // 手擲、或只有劣勢時由玩家輸入總值。從擲骰視窗過來時已經看過條件，不再重複。
+  // 手擲時由玩家輸入總值。從擲骰視窗過來時已經看過條件，不再重複。
   async function readHideTotal(check, trigger, seen) {
     const { bonus, optionalMinimum } = check;
     const keep = onlyDisadvantage(check) ? "擲 2 顆 d20 取低" : check.advantages.length && !check.disadvantages.length ? "擲 2 顆 d20 取高" : "擲 1 顆 d20";
@@ -133,17 +138,16 @@
 
   async function rollHide(check, trigger, isCurrent) {
     if (!diceEnabled()) return readHideTotal(check, trigger, false);
-    const lowest = onlyDisadvantage(check);
     const choice = await globalScope.AppDialog.showContent({
       title: "躲藏", trigger, cancelLabel: "取消",
-      message: [describePlace, `隱匿 ${globalScope.formatSignedValue(check.bonus)}，總值達到 ${HIDE_DC} 就成功。`,
-        ...describeSources(check, "請自己擲 2 顆 d20 取低，再按「輸入總值」。\n")].join("\n"),
-      actions: lowest ? [{ value: "single", label: "擲 1 顆" }, { value: "manual", label: "輸入總值", intent: "primary" }] : rollActions(check)
+      message: [describePlace, `隱匿${check.ability === "str" ? "（力量）" : ""} ${globalScope.formatSignedValue(check.bonus)}，總值達到 ${HIDE_DC} 就成功。`,
+        ...describeSources(check)].join("\n"),
+      actions: [...rollActions(check), { value: "manual", label: "輸入總值" }]
     });
     if (!choice) return null;
     if (choice === "manual") return readHideTotal(check, trigger, true);
     if (!diceEnabled()) return null;
-    const result = await rollSkill("躲藏", "隱匿", check, choice === "advantage", trigger, isCurrent, false);
+    const result = await rollSkill("躲藏", "隱匿", check, choice, trigger, isCurrent, false);
     if (!result) return null;
     const { minimum, label } = check.optionalMinimum || {};
     const die = result.keptValue ?? result.values[0];
@@ -159,11 +163,36 @@
   }
 
   async function requestHide(trigger, basic) {
-    const { check, isCurrent } = captureSkill(basic ? null : HIDE, "隱匿");
-    if (!isCurrent() || check.bonus === null) return;
+    const { check: dexterity, isCurrent } = captureSkill(basic ? null : HIDE, "隱匿");
+    if (!isCurrent() || dexterity.bonus === null) return;
+    let check = dexterity;
+    if (dexterity.primal) {
+      const choice = await globalScope.AppDialog.showContent({
+        title: "躲藏・原初學識", trigger, cancelLabel: "取消",
+        message: "狂暴中，隱匿檢定可以改用力量。請選擇這次使用的屬性。",
+        actions: [{ value: "dex", label: describeSkill("敏捷", dexterity) },
+          { value: "str", label: describeSkill("力量", dexterity.primal), intent: "primary" }]
+      });
+      if (!choice) return;
+      if (!isCurrent()) return warnChanged();
+      if (choice === "str") check = dexterity.primal;
+    }
     let result = await rollHide(check, trigger, isCurrent);
     if (!result) return;
     if (!isCurrent()) return warnChanged();
+    // 總值也決定敵人的察覺 DC，已經成功時仍可使用不屈之力。
+    const floor = check.optionalTotal;
+    if (floor && result.total < floor.total && floor.total >= HIDE_DC) {
+      const use = await globalScope.AppDialog.requestDecision({
+        title: "躲藏・" + floor.label, trigger, cancelLabel: "保留原值", confirmLabel: `改用力量值 ${floor.total}`,
+        message: `${result.line}。可以把隱匿檢定總值改為 ${floor.total}。`
+      });
+      if (!isCurrent()) return warnChanged();
+      if (use) {
+        globalScope.DiceRoller.recordFixedResult(floor.total, floor.label + "・隱匿檢定");
+        result = { total: floor.total, line: `${floor.label}將總值改為 ${floor.total}` };
+      }
+    }
     if (result.total < HIDE_DC) {
       const luck = mode().getStrokeOfLuck() && await mode().requestStrokeOfLuck(trigger, {
         modifier: check.bonus, label: "隱匿檢定", original: `${result.line}，要達到 ${HIDE_DC}`, cancelLabel: "保留失敗", isCurrent
@@ -191,7 +220,8 @@
   function getHideAction(basic) {
     const run = trigger => requestHide(trigger, basic);
     const check = mode().getRogueSkillCheck("隱匿");
-    const status = describeSkill("隱匿", check);
+    const status = check.primal ? `隱匿可用敏捷 ${globalScope.formatSignedValue(check.bonus)} 或力量 ${globalScope.formatSignedValue(check.primal.bonus)}`
+      : describeSkill("隱匿", check);
     const disabled = mode().isCharacterIncapacitated() || check.bonus === null;
     const hiding = getHiding();
     if (!hiding) return { primary: { label: "躲藏", disabled, run }, status };

@@ -13,6 +13,7 @@ duration: { minutes: 1 }
 concentration: true
 save: wis
 site:
+  rollMode: { when: attack, hint: 攻擊仍受法術魅惑的目標時有優勢。 }
   body: |-
     - 一個你能看見的生物須進行感知豁免
     - 失敗時陷入魅惑狀態，直到法術結束；期間它必須用盡所有移動力原地跳舞，進行敏捷豁免與攻擊檢定具有劣勢，其他生物對它的攻擊檢定具有優勢

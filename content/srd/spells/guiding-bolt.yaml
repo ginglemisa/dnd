@@ -13,7 +13,7 @@ duration: { rounds: 1 }
 upcast: true
 site:
   outcomes:
-    - { kind: damage, attack: spell, formula: 4d6, upcastDice: 1d6, damageType: radiant, autoOnCast: true, context: 命中時傷害 }
+    - { kind: damage, attack: spell, attackMode: ranged, quickAttack: true, formula: 4d6, upcastDice: 1d6, damageType: radiant, autoOnCast: true, context: 命中時傷害 }
   body: |-
     - 向射程內一個生物擲出一道光矢，對目標進行一次遠程法術攻擊
     - 命中時，目標受到4d6光耀傷害，且在你下個回合結束前，對它進行的下一次攻擊檢定具有優勢

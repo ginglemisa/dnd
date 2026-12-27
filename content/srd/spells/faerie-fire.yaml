@@ -13,6 +13,7 @@ duration: { minutes: 1 }
 concentration: true
 save: dex
 site:
+  rollMode: { when: attack, hint: 看得見被照亮的目標時，攻擊它有優勢。 }
   body: |-
     - 射程內邊長20呎的立方體中，所有物體被你選擇的藍色、綠色或紫色光芒勾勒出輪廓
     - 立方體內的每個生物須進行敏捷豁免；失敗時也被勾勒出輪廓

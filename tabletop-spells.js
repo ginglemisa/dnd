@@ -314,7 +314,7 @@
     button.setAttribute("aria-label", reason ? `${term}；${reason}` : `擲${term}`);
     const getChoice = () => {
       const innate = classIds.includes("sorcerer") && getInnateAdvantage();
-      return getAttackAdvantage({ innate: Boolean(innate) }) || innate;
+      return getAttackAdvantage({ innate: Boolean(innate), attack: "spell" }) || innate;
     };
     if (getChoice()) button.setAttribute("aria-haspopup", "dialog");
     button.addEventListener("click", async () => {
@@ -322,7 +322,7 @@
       const choose = getChoice();
       const roll = choose ? await choose(button) : {};
       if (!roll || !button.isConnected) return;
-      if (await globalScope.TabletopResolution.rollD20({ count: 1, sides: 20, modifier, includeModifier: true, label: term, d20Kind: "attack",
+      if (await globalScope.TabletopResolution.rollD20({ count: 1, sides: 20, modifier, includeModifier: true, label: term, d20Kind: "attack", attack: "spell",
         bonusDie: globalScope.TabletopMode?.getBlessing?.(), ...roll }, button)) {
         roll.aim?.use();
         roll.followUps?.use();
@@ -847,32 +847,29 @@
   }
 
   // 穩定瞄準不限定目標，和精準追獵同時生效也只取高一次。
-  // 兩行對應「擲 1 顆」「擲 2 顆取高」兩顆按鈕，所有詢問顆數的視窗共用。
+  // 固定優勢只有取高或抵銷，條件不符時則可能只有劣勢。
   const ROLL_COUNT_HINT = "沒有劣勢：擲 2 顆取高。\n同時有劣勢：互相抵銷，擲 1 顆。";
   // 只對特定目標或情況有優勢時用這兩段。不符合時沒有優勢可以抵銷，有劣勢就要取低。
-  const describeCondition = (yes, no) => `${yes}：擲 2 顆取高。同時有劣勢就擲 1 顆。\n${no}：擲 1 顆。同時有劣勢就自己擲 2 顆取低。`;
+  const describeCondition = (yes, no) => `${yes}：擲 2 顆取高。同時有劣勢就擲 1 顆。\n${no}：擲 1 顆。同時有劣勢就擲 2 顆取低。`;
   const FOLLOW_UP_HINT = describeCondition("符合", "不符合");
   const QUESTION_HINT = describeCondition("是", "不是");
 
   // unmarked：已知這次打的不是獵人印記的目標。
-  function getAttackAdvantage({ innate = false, unmarked = false } = {}) {
+  function getAttackAdvantage({ innate = false, unmarked = false, ...attack } = {}) {
+    const context = { ...attack, d20Kind: "attack" };
     const aim = globalScope.TabletopMode?.getSteadyAim?.();
     const invisible = globalScope.TabletopMode?.isInvisible();
-    if (invisible || globalScope.TabletopWarlock?.patron?.attackTarget() || globalScope.TabletopResolution?.hasFollowUps?.()) return trigger => chooseWithFollowUps(aim?.ready ? aim : null, innate, trigger, unmarked);
-    if (!aim?.ready) return (unmarked ? null : getMarkAdvantage()) || (innate ? null : getGlowAdvantage());
+    if (invisible || globalScope.TabletopWarlock?.patron?.attackTarget() || globalScope.TabletopResolution?.hasFollowUps?.()) return trigger => chooseWithFollowUps(aim?.ready ? aim : null, innate, trigger, unmarked, context);
+    if (!aim?.ready) return innate || context.canceled ? null : (unmarked ? null : getMarkAdvantage("", context)) || getGlowAdvantage(context);
     return async trigger => {
-      const choice = await globalScope.AppDialog.showContent({
-        title: "穩定瞄準", trigger, cancelLabel: "取消",
-        message: `這次攻擊檢定有優勢。\n${ROLL_COUNT_HINT}\n攻擊後速度仍為 0，直到本回合結束。`,
-        actions: [{ value: "single", label: "擲 1 顆" }, { value: "advantage", label: "擲 2 顆取高", intent: "primary" }]
-      });
-      if (!aim.current() || !globalScope.DiceRoller?.isEnabled?.()) return null;
-      return choice === "advantage" ? { count: 2, keepHighest: true, aim } : choice === "single" ? { aim, modeChosen: true } : null;
+      const roll = await chooseAdvantage("穩定瞄準", "這次攻擊檢定有優勢。攻擊後速度仍為 0，直到本回合結束。",
+        () => aim.current(), { context })(trigger);
+      return roll && { ...roll, aim };
     };
   }
 
   // 上一擊留下的優勢、隱形和其他來源合併成一次詢問。擲 2 顆不一定是打標記目標，所以不預先勾選印記傷害。
-  async function chooseWithFollowUps(aim, innate, trigger, unmarked) {
+  async function chooseWithFollowUps(aim, innate, trigger, unmarked, context) {
     const field = globalScope.TabletopResolution.createFollowUpField();
     const hiding = globalScope.TabletopRogue?.getHiding();
     const invisible = globalScope.TabletopMode?.isInvisible();
@@ -892,10 +889,10 @@
     // 只有隱形時直接問玩家要判斷的事。
     const ask = !sources.length ? field?.ask : invisible && !field && sources.length === 1
       ? { title: "目標看得見你嗎？", text: "你目前隱形。",
-        hint: "看不見：擲 2 顆取高，劣勢擲 1 顆。\n看得見：擲 1 顆，劣勢自擲 2 顆取低。" } : null;
+        hint: "看不見：擲 2 顆取高，劣勢擲 1 顆。\n看得見：擲 1 顆，劣勢擲 2 顆取低。" } : null;
     const roll = await chooseAdvantage(ask ? ask.title : [...sources.map(([name]) => name), ...(field?.names || [])].join("、"),
       ask ? ask.text : [...sources.map(source => source.join("：")), field?.text].filter(Boolean).join("\n"),
-      isCurrent, { content: field?.element, manual: !enabled, hint: ask ? ask.hint : always.length ? ROLL_COUNT_HINT : FOLLOW_UP_HINT })(trigger);
+      isCurrent, { context, content: field?.element, manual: !enabled, hint: ask ? ask.hint : always.length ? ROLL_COUNT_HINT : FOLLOW_UP_HINT })(trigger);
     return roll && { ...roll, ...(aim && { aim }), followUps: field };
   }
 
@@ -912,6 +909,21 @@
     return isSorcererSpell(entry) && Boolean(globalScope.TabletopMetamagic?.isInnateSorceryActive());
   }
 
+  // 內建與房規的天生術法共用選項。已知劣勢會在逐擊結算時再核對，施法視窗先說明。
+  function createInnateAttackField(advantage, change, ranged) {
+    const context = { d20Kind: "attack", attack: "spell", ranged };
+    const sources = globalScope.getTabletopRollSources(context);
+    const low = sources.disadvantages;
+    if (low?.length) return createElement("p", "tabletop-cast-form__hint",
+      `天生術法的優勢與${low.join("、")}的劣勢抵銷，法術攻擊擲 1 顆。`);
+    const field = createSelectField("法術攻擊檢定", [["advantage", "有優勢（天生術法）"], ["", "一般（另有劣勢，互相抵銷）"]],
+      advantage ? "advantage" : "", value => change(value === "advantage"));
+    for (const note of globalScope.TabletopResolution.getD20RollNotes(context, sources)) {
+      field.append(createElement("small", "tabletop-cast-form__hint", note));
+    }
+    return field;
+  }
+
   function describeCastManifestation(entry, result) {
     if (!isClassSpell(entry, result)) return "";
     const { spellClass } = entry;
@@ -924,36 +936,49 @@
     return choice ? `${castManifestation}：${choice.name}` : "";
   }
 
-  function chooseAdvantage(title, message, isCurrent, { content, manual = false, hint = ROLL_COUNT_HINT } = {}) {
+  function chooseAdvantage(title, message, isCurrent, { content, manual = false, hint = ROLL_COUNT_HINT, context, conditional = hint !== ROLL_COUNT_HINT } = {}) {
     return async trigger => {
-      const reaction = globalScope.TabletopResolution?.getCancelRollMode?.();
+      const known = context && globalScope.getTabletopRollSources?.(context);
+      const advantages = [...new Set([...(context?.advantages || []), ...(known?.advantages || [])])];
+      const notes = context ? globalScope.TabletopResolution.getD20RollNotes(context, known) : [];
+      const high = !conditional || Boolean(context?.canceled || advantages.length);
+      const low = Boolean(context?.canceled || known?.disadvantages.length);
+      const reaction = !(low && high) && globalScope.TabletopResolution?.getCancelRollMode?.();
+      const guidance = low ? high ? "優勢和劣勢抵銷，擲 1 顆。" : "符合優勢條件就抵銷，擲 1 顆。否則擲 2 顆取低。"
+        : high ? ROLL_COUNT_HINT : hint;
       const choice = await globalScope.AppDialog.showContent({
-        title, trigger, content, cancelLabel: "取消", message: [message, hint, reaction?.hint].filter(Boolean).join("\n"),
-        actions: [{ value: "single", label: "擲 1 顆" }, ...(reaction ? [reaction.action] : []),
-          { value: "advantage", label: "擲 2 顆取高", intent: "primary" }]
+        title, trigger, content, cancelLabel: "取消", message: [message,
+          advantages.length && "優勢來源：" + advantages.join("、") + "。",
+          known?.disadvantages.length && "劣勢：" + known.disadvantages.join("、") + "。", ...notes, guidance, reaction?.hint].filter(Boolean).join("\n"),
+        actions: [{ value: "single", label: "擲 1 顆", intent: low && high ? "primary" : undefined }, ...(reaction ? [reaction.action] : []),
+          ...(high ? [] : [{ value: "disadvantage", label: "擲 2 顆取低", intent: low ? "primary" : undefined }]),
+          ...(low ? [] : [{ value: "advantage", label: "擲 2 顆取高", intent: "primary" }])]
       });
       if (!isCurrent() || (!manual && !globalScope.DiceRoller?.isEnabled?.())) return null;
-      if (choice === "cancel-mode") return { modeChosen: true, spendD20: reaction.spend };
-      return choice === "advantage" ? { count: 2, keepHighest: true, modeChosen: true } : choice === "single" ? { modeChosen: true } : null;
+      // 情境不符而選單骰時，仍可另花資源取得優勢。已相抵或已用反應則確定擲一顆。
+      const chosen = { modeOffered: true, modeChosen: choice !== "single" || high || low, reactionOffered: Boolean(reaction) };
+      if (choice === "cancel-mode") return { ...chosen, count: 1, spendD20: reaction.spend };
+      if (choice === "disadvantage") return { ...chosen, count: 2, keepLowest: true, disadvantage: true };
+      return choice === "advantage" ? { ...chosen, count: 2, keepHighest: true } : choice === "single" ? { ...chosen, count: 1 } : null;
     };
   }
 
   // 閃耀斬專注期間，任何人攻擊發光的目標都有優勢。打的是不是同一個目標由玩家判斷。
   const GLOWING_TARGET = "shining-smite";
   const GLOWING_TEXT = "攻擊被照亮的目標時有優勢。";
-  function getGlowAdvantage() {
+  function getGlowAdvantage(context = { d20Kind: "attack" }) {
     const active = () => globalScope.TabletopMode?.getConcentrationSpellId?.() === GLOWING_TARGET;
     return active() ? chooseAdvantage(getConcentrationName(GLOWING_TARGET), "這次打的是被閃耀斬照亮的目標嗎？", active,
-      { hint: QUESTION_HINT }) : null;
+      { hint: QUESTION_HINT, context }) : null;
   }
 
   function getInnateAdvantage() {
     const active = () => Boolean(globalScope.TabletopMetamagic?.isInnateSorceryActive());
-    return active() ? chooseAdvantage("天生術法", "術士法術的攻擊檢定有優勢。", active) : null;
+    return active() ? chooseAdvantage("天生術法", "術士法術的攻擊檢定有優勢。", active, { context: { d20Kind: "attack", attack: "spell" } }) : null;
   }
 
   // 目標由玩家判定。專注期間只在追蹤獵物或有精準追獵時提供取高，劣勢抵銷仍可選單骰。
-  function getMarkAdvantage(skill = "") {
+  function getMarkAdvantage(skill = "", context = skill ? { d20Kind: "check", d20Target: skill } : { d20Kind: "attack" }) {
     const mode = globalScope.TabletopMode;
     if (mode?.getConcentrationSpellId?.() !== "hunters-mark") return null;
     const precise = () => globalScope.hasClassFeature?.("ranger", "ranger-precise-hunter", getClassLevel("ranger"));
@@ -961,15 +986,11 @@
     const cast = mode.getConcentrationCast();
     const sameActor = mode.captureCombatCheck();
     return async trigger => {
-      const choice = await globalScope.AppDialog.showContent({
-        title: skill ? "獵人印記・" + skill : "精準追獵", trigger, cancelLabel: "取消",
-        message: (skill ? "為了尋找標記目標而進行這次檢定時有優勢。" : "對獵人印記標記的生物進行攻擊檢定時有優勢。")
-          + "\n" + FOLLOW_UP_HINT,
-        actions: [{ value: "single", label: "擲 1 顆" }, { value: "advantage", label: "擲 2 顆取高", intent: "primary" }]
-      });
-      if (!sameActor() || !globalScope.DiceRoller?.isEnabled?.() || mode.getConcentrationSpellId() !== "hunters-mark" || mode.getConcentrationCast() !== cast
-        || (!skill && !precise())) return null;
-      return choice === "advantage" ? { count: 2, keepHighest: true, markedTarget: !skill } : choice === "single" ? {} : null;
+      const roll = await chooseAdvantage(skill ? "獵人印記・" + skill : "精準追獵",
+        skill ? "為了尋找標記目標而進行這次檢定時有優勢。" : "對獵人印記標記的生物進行攻擊檢定時有優勢。",
+        () => sameActor() && mode.getConcentrationSpellId() === "hunters-mark" && mode.getConcentrationCast() === cast && (skill || precise()),
+        { hint: FOLLOW_UP_HINT, context })(trigger);
+      return roll?.keepHighest && !skill ? { ...roll, markedTarget: true } : roll;
     };
   }
 
@@ -1064,6 +1085,43 @@
     return Number.isSafeInteger(modifier) ? modifier : null;
   }
 
+  // 專注與施法對象是唯一的狀態來源。沒記錄對象的舊存檔不視為對自己施放。
+  function getSelfRollEffect(cast) {
+    if (!cast?.onSelf) return null;
+    const rule = globalScope.SpellCatalog.getCastMetadata(cast.spellId)?.rollMode;
+    if (!rule || rule.when) return null;
+    const labels = globalScope.CharacterAbilityLabels;
+    if (rule.saves) return { targets: rule.saves.map(id => id === "death" ? "死亡豁免" : labels[id] + "豁免") };
+    if (rule.checks?.includes(cast.targetAbility)) return { targets: [labels[cast.targetAbility] + "檢定"] };
+    if (rule.size && ["enlarge", "reduce"].includes(cast.sizeChange)) {
+      return { targets: ["力量檢定", "力量豁免"], low: cast.sizeChange === "reduce" };
+    }
+    return null;
+  }
+
+  // 用既有的目標鍵，屬性延伸到技能與先攻、體質豁免延伸到專注均交給共用標記處理。
+  function getRollMaps() {
+    const cast = globalScope.TabletopMode?.getConcentrationCast?.();
+    const advantages = {};
+    const disadvantages = {};
+    if (cast?.extended) advantages.專注 = ["延效法術"];
+    const effect = getSelfRollEffect(cast);
+    if (effect) {
+      const label = globalScope.SpellCatalog.getSpell(cast.spellId).nameZh;
+      const targets = effect.low ? disadvantages : advantages;
+      for (const target of effect.targets) targets[target] = [label];
+    }
+    return { advantages, disadvantages };
+  }
+
+  function getRollSources({ d20Kind, d20Target }) {
+    const spellId = globalScope.TabletopMode?.getConcentrationSpellId?.();
+    const rule = spellId && globalScope.SpellCatalog.getCastMetadata(spellId)?.rollMode;
+    const applies = rule?.when && ((rule.when === d20Kind && (d20Kind !== "self-save" || d20Target?.startsWith("save:"))) || rule.when === d20Target
+      || (rule.when === "save:con" && d20Target === "concentration"));
+    return { notes: applies ? [globalScope.SpellCatalog.getSpell(spellId).nameZh + "：" + rule.hint] : [] };
+  }
+
   async function rollConcentrationSave(spellName, trigger) {
     const modifier = parseModifier(globalScope.TabletopMode?.getTabletopSaveValue?.("con") ?? getFieldValue("save-con"));
     if (modifier === null) {
@@ -1073,13 +1131,6 @@
     const mode = globalScope.TabletopMode;
     const cast = mode.getConcentrationCast?.();
     const spellId = mode.getConcentrationSpellId();
-    const mark = globalScope.TabletopResolution.needsD20Choice("self-save", true)
-      && globalScope.getTabletopRollModes?.(mode.getMagicEffects(), { wildShape: Boolean(mode.getShapeForm()), sources: mode.getEffectSources() }).concentration;
-    const roll = cast?.extended || mark?.mode === "advantage"
-      ? await chooseAdvantage(cast?.extended ? "延效法術" : mark.sources.join("、"), "維持這次專注的豁免有優勢。",
-        () => mode.getConcentrationCast() === cast)(trigger)
-      : { disadvantage: mark?.mode === "disadvantage" };
-    if (!roll) return null;
     // 受傷後的豁免有難度，連同結果一起告訴玩家。平常自行加擲時只列總值。
     const [dc] = globalScope.TabletopMode.getConcentrationSaves();
     const result = await globalScope.TabletopResolution.rollD20({
@@ -1090,8 +1141,7 @@
       label: `${spellName}專注體質豁免`, d20Kind: "self-save", d20Target: "concentration",
       beforeRoll: () => mode.getConcentrationSpellId() === spellId && mode.getConcentrationCast?.() === cast,
       bonusDie: globalScope.TabletopMode.getBlessing(),
-      ...(dc === undefined ? {} : { describeTotal: total => globalScope.TabletopMode.describeConcentrationSave(total, dc) }),
-      ...roll
+      ...(dc === undefined ? {} : { describeTotal: total => globalScope.TabletopMode.describeConcentrationSave(total, dc) })
     }, trigger);
     if (result && mode.getConcentrationSpellId() === spellId && mode.getConcentrationCast?.() === cast) mode.settleConcentrationSave(result.total);
     return result;
@@ -1559,6 +1609,17 @@
     }
     if (outcomes.some(o => o.targetHealth)) {
       add("目標生命值", [["full", "全滿"], ["injured", "未滿"]], value => { choice.targetHealth = value; });
+    }
+    const roll = metadata?.rollMode;
+    if (roll && !roll.when) {
+      const options = roll.checks ? roll.checks.map(id => [id, globalScope.CharacterAbilityLabels[id] + "檢定有優勢"])
+        : roll.size ? [["enlarge", "變巨，力量檢定與豁免有優勢"], ["reduce", "縮小，力量檢定與豁免有劣勢"]]
+          : [["self", "自己也受益，套用豁免優勢"]];
+      add("這次法術對自己的影響", [["other", "未選自己，手動處理其他目標"], ...options], value => {
+        choice.spellTarget = value === "other" ? "other" : "self";
+        if (roll.checks) choice.targetAbility = value === "other" ? "" : value;
+        if (roll.size) choice.sizeChange = value === "other" ? "" : value;
+      });
     }
     const extraDice = outcomes.find(o => o.onHit?.fiendOrUndeadDice)?.onHit.fiendOrUndeadDice;
     if (extraDice) {
@@ -2058,8 +2119,8 @@
         value => { skipConcentration = value === "free"; clearError(); updateSummary(); }));
       }
       if (usesAdvantage) {
-        const field = createSelectField("法術攻擊檢定", [["advantage", "有優勢（天生術法）"], ["", "一般（另有劣勢，互相抵銷）"]],
-          attackAdvantage ? "advantage" : "", value => { attackAdvantage = value === "advantage"; clearError(); });
+        const ranged = metadata.outcomes.some(outcome => outcome.attack === "spell" && outcome.attackMode === "ranged");
+        const field = createInnateAttackField(attackAdvantage, value => { attackAdvantage = value; clearError(); }, ranged);
         field.dataset.castAdvantageField = "true";
         content.append(field);
       }
@@ -2703,9 +2764,12 @@
     const stagedAttack = outcomes.some(outcome => outcome.attack === "spell")
       && (globalScope.TabletopResolution?.hasFollowUps?.() || globalScope.TabletopMode?.isInvisible() || globalScope.getFighterAttackFeatures?.()?.studied
         || globalScope.TabletopMode?.getSteadyAim?.()?.ready || globalScope.TabletopMode?.getStrokeOfLuck?.() || globalScope.TabletopBard?.getPeerlessAttack()
-        || getGlowAdvantage() || globalScope.TabletopResolution?.needsD20Choice?.("attack", castResult.attackAdvantage)
+        || getGlowAdvantage() || outcomes.some(outcome => outcome.attack === "spell"
+          && globalScope.TabletopResolution?.needsD20Choice?.("attack", castResult.attackAdvantage, {
+            attack: "spell", ranged: outcome.attackMode === "ranged"
+          }))
         || globalScope.TabletopWarlock?.patron?.attackTarget() || chooseDamage);
-    if (!chooseDamage && !outcomes.some(outcome => outcome.save || outcome.halfOnMiss || outcome.attackMode || ["self", "choice"].includes(outcome.target)
+    if (!chooseDamage && !outcomes.some(outcome => outcome.save || outcome.halfOnMiss || (outcome.attackMode && !outcome.quickAttack) || ["self", "choice"].includes(outcome.target)
       || outcome.attack === "weapon-spellcasting" || ((marked || stagedAttack) && outcome.attack === "spell"))) return [];
     const steps = [];
     // 複合傷害的豁免 DC 由結算視窗統一列出，避免每項傷害重複顯示。
@@ -2747,7 +2811,7 @@
       };
       // 強酸箭原本由玩家照說明處理未命中減半。改為逐擊判定時，不能略掉這筆初始傷害。強力戲法由共用結算減半。
       const halfOnMiss = (marked || stagedAttack) && entry.spellId === "acid-arrow";
-      if (outcome.attack === "spell" && (outcome.attackMode || halfOnMiss || stagedAttack)) {
+      if (outcome.attack === "spell" && ((outcome.attackMode && !outcome.quickAttack) || halfOnMiss || stagedAttack)) {
         const attackStep = steps.length;
         steps.push({ label: entry.spell.nameZh, check });
         steps.push({ label, detail, effect, when: { step: attackStep, result: "hit" } });
@@ -2934,6 +2998,7 @@
       ...(result.illusion ? { illusion: true } : {}), ...(result.halfSummonHp ? { halfSummonHp: true } : {}),
       ...(result.damageOverride ? { damageOverride: result.damageOverride } : {}),
       ...(result.targetAbility ? { targetAbility: result.targetAbility } : {}),
+      ...(result.sizeChange ? { sizeChange: result.sizeChange } : {}),
       ...(result.extended ? { extended: true } : {}), ...(result.transmute ? { transmute: result.transmute } : {}),
       ...(result.saveDisadvantage ? { saveDisadvantage: true } : {}),
       ...(result.maxDamage ? { maxDamage: true } : {}),
@@ -3729,6 +3794,8 @@
     if (hasTargetMark(spell?.spellId)) return appendTargetMarkActions(copy, controls, spell, cast);
     if (spell?.spellId === GLOWING_TARGET) copy.appendChild(createElement("p", "", GLOWING_TEXT + "按「攻擊結算」時會問你。"));
     if (!spell || !cast || cast.spellId !== spell.spellId || cast.effectiveLevel < spell.level) return;
+    const rollEffect = getSelfRollEffect(cast);
+    if (rollEffect) copy.appendChild(createElement("p", "", `你進行${rollEffect.targets.join("、")}時有${rollEffect.low ? "劣勢" : "優勢"}。`));
     const grant = cast.sourceKey && globalScope.getClassResourceSpellGrant?.(cast)?.resourceGrant;
     if (grant?.castNote) copy.appendChild(createElement("p", "", grant.castNote));
     const selfNote = cast.onSelf && globalScope.TabletopMode.getSelfSpellNote(cast.spellId);
@@ -4376,7 +4443,7 @@
     resolveCustomCast, describeEvokerCast,
     isSpellCurrentlySelected,
     showSpellDetail, getMetamagicContext, getGrantPointCost, onSpellCast, isSorcererSpell, patronControl, hasInnateAdvantage,
-    createSelectField, createStateSummonButtons,
+    createSelectField, createInnateAttackField, createStateSummonButtons,
     chooseFeatureSpell: (featureId, trigger) => castOnce(() => chooseFeatureSpell(featureId, trigger)),
     castStateSpell: (definition, trigger) => castOnce(() => castSpell(globalScope.TabletopMode.getStateSpellEntry(definition), trigger)),
     castSpellScroll: (...args) => castOnce(() => castSpellScroll(...args)),
@@ -4387,7 +4454,7 @@
     getHitSpells, getHitOutcomes, castHitSpell, getClassSpellNotes, createConcentrationWarning,
     getPreparedSpellEntry, transferTargetMark: trigger => castOnce(() => transferTargetMark(trigger)),
     castPreparedSpell: (spellId, trigger) => castOnce(() => castSpell(getPreparedSpellEntry(spellId), trigger)),
-    getTargetMark, getMarkBenefits, getMarkAdvantage, getGlowAdvantage, getAttackAdvantage, chooseAdvantage, ROLL_COUNT_HINT, QUESTION_HINT,
+    getRollMaps, getRollSources, getTargetMark, getMarkBenefits, getMarkAdvantage, getGlowAdvantage, getAttackAdvantage, chooseAdvantage, ROLL_COUNT_HINT, QUESTION_HINT,
     createSpellDescriptionView,
     refresh: scheduleRender,
     logic: Object.freeze({

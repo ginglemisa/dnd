@@ -12,7 +12,7 @@ components: [ V, S ]
 duration: instantaneous
 site:
   outcomes:
-    - { kind: damage, attack: spell, formula: 1d8, cantripAt5: 2d8, cantripAt11: 3d8, cantripAt17: 4d8, damageType: lightning, autoOnCast: true, context: 命中時傷害 }
+    - { kind: damage, attack: spell, attackMode: melee, quickAttack: true, formula: 1d8, cantripAt5: 2d8, cantripAt11: 3d8, cantripAt17: 4d8, damageType: lightning, autoOnCast: true, context: 命中時傷害 }
   body: |-
     - 對你試圖觸碰的一個生物進行一次近戰法術攻擊
     - 命中時，目標受到1d8閃電傷害，且在它下個回合開始前無法進行藉機攻擊

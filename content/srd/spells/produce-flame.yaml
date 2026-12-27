@@ -12,7 +12,7 @@ components: [ V, S ]
 duration: { minutes: 10 }
 site:
   outcomes:
-    - { kind: damage, attack: spell, formula: 1d8, cantripAt5: 2d8, cantripAt11: 3d8, cantripAt17: 4d8, damageType: fire, autoOnCast: true, context: 投擲火焰命中時傷害 }
+    - { kind: damage, attack: spell, attackMode: ranged, quickAttack: true, formula: 1d8, cantripAt5: 2d8, cantripAt11: 3d8, cantripAt17: 4d8, damageType: fire, autoOnCast: true, context: 投擲火焰命中時傷害 }
   body: |-
     - 一團閃爍的火焰出現在你手中，持續到法術結束
     - 火焰在你手中時不散發熱量、不點燃任何東西，並發出半徑20呎的明亮光照，以及額外20呎的微光光照

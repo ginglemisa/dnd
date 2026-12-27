@@ -12,6 +12,7 @@ components: [ V, S ]
 duration: { minutes: 1 }
 concentration: true
 site:
+  rollMode: { saves: [ wis, death ] }
   body: |-
     - 選擇射程內任意數量的生物
     - 持續時間內，每個目標進行感知豁免與死亡豁免具有優勢，且從任何治療中恢復可能的最大生命值

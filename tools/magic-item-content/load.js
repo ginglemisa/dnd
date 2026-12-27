@@ -99,6 +99,9 @@ function checkHints(hints, at, { item, skills }, errors) {
     if (hint.panel === "weapon" && hint.when) errors.push(`${where}：武器說明跟著拿在手上的武器，不寫 when`);
     if (hint.panel && !["overview", "skills"].includes(hint.panel) && hint.group) errors.push(`${where}：group 只用於跑團總覽與技能頁（panel 省略、overview 或 skills）`);
     (hint.advantage || []).filter(target => target !== "先攻" && !Object.hasOwn(skills, target)).forEach(target => errors.push(`${where}：advantage 的「${target}」不是技能 ID 或「先攻」`));
+    if (hint.roll && !hint.text) errors.push(`${where}：須以 text 說明 roll 的適用條件`);
+    if (hint.roll?.skill && !Object.hasOwn(skills, hint.roll.skill)) errors.push(`${where}：roll 的「${hint.roll.skill}」不是技能 ID`);
+    if (["thisRangedWeapon", "otherWeapon"].includes(hint.roll?.attack) && !isWeaponLike(item)) errors.push(`${where}：區分攻擊使用哪一把武器的提示只用於武器類`);
     if (hint.text && !/[。！？）]$/.test(hint.text)) errors.push(`${where}：text 以句號結尾`);
   });
 }

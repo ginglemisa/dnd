@@ -164,6 +164,7 @@ async function verifyMetamagicCasting(browser, url) {
     await rollValues([3, 9, 5, 5, 18]);
     await open("fire-bolt");
     assert.equal(await dialog.getByLabel("法術攻擊檢定", { exact: true }).inputValue(), "advantage");
+    assert.match(await dialog.innerText(), /5 呎內有能看見你且未失能的敵人時，遠程攻擊有劣勢/u);
     await roll();
     assert.match(await results.innerText(), /3、9 取高 \+ 6 = 15/u);
     await results.locator("summary", { hasText: "追蹤法術" }).click();
@@ -184,6 +185,37 @@ async function verifyMetamagicCasting(browser, url) {
     await open("scorching-ray");
     assert.match(await dialog.locator(".tabletop-cast-metamagic legend").innerText(), /最多選 2 個/u);
     await button("取消").click();
+
+    // 天生術法和中毒同時生效時，直接擲一顆並保留逐擊的命中判定。
+    await page.evaluate(() => TabletopMode.applyState({ ...TabletopMode.collectState(), activeConditions: ["poisoned"] }));
+    await open("fire-bolt");
+    assert.match(await dialog.innerText(), /天生術法的優勢與中毒的劣勢抵銷/u);
+    await confirm();
+    await button("命中").waitFor();
+    assert.equal(await page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1"))[0].expression), "1d20+6");
+    await button("命中").click();
+    await button("完成").click();
+
+    // 自創術士戲法也會在施法時看到相抵，不再問第二次。
+    const customAttack = await page.evaluate(async () => {
+      const saved = await UserContent.saveSpell({ nameZh: "測試星光", nameEn: "", level: 0, school: "塑能", castingTime: "action", castingTimeText: "",
+        ritual: false, rangeType: "60", rangeFeet: 5, rangeText: "", verbal: true, somatic: true, material: false, materials: "", duration: "instant",
+        durationText: "", concentration: false, description: "發射一束星光。", classes: ["sorcerer"], resolution: [{
+          check: { kind: "attack", attack: "spell" }, effect: { kind: "damage", formula: "1d8", damageType: "radiant" }
+        }] });
+      if (!saved.ok) throw new Error(JSON.stringify(saved));
+      return saved.spell.spellId;
+    });
+    await setup(7, [], { activeConditions: ["poisoned"], __spellManagement: { version: 2, manual: false,
+      entries: [{ spellId: customAttack, spellClass: "sorcerer" }] } });
+    assert.equal(await innate(), true);
+    await open(customAttack);
+    assert.match(await dialog.innerText(), /天生術法的優勢與中毒的劣勢抵銷/u);
+    await confirm();
+    await button("命中").waitFor();
+    assert.equal(await page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1"))[0].expression), "1d20+6");
+    await button("命中").click();
+    await button("完成").click();
 
     // 多道射線的元素親和只計一次，未命中時可改加到另一道。
     await setup(6, [], { "sorcerer-elemental-affinity-damage-type": "fire" });

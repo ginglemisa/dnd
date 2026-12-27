@@ -9,7 +9,6 @@
   const BRUTAL = "barbarian-brutal-strike";
   const PERSISTENT = "barbarian-persistent-rage";
   const PRIMAL_SKILLS = Object.freeze(["體操", "威嚇", "察覺", "隱匿", "求生"]);
-  const TWICE = Object.freeze({ count: 2, keepHighest: true });
 
   const mode = () => globalScope.TabletopMode;
   const has = id => mode().hasCurrentClassFeature(id);
@@ -100,7 +99,12 @@
       group.append(label);
       return input;
     });
-    return { element: group, read: () => rolls[inputs.findIndex(input => input.checked)] };
+    return { element: group, read: () => rolls[inputs.findIndex(input => input.checked)],
+      setDisadvantage(low) {
+        inputs.forEach((input, index) => { input.disabled = low && index !== 1; });
+        if (low) inputs[1].checked = true;
+      }
+    };
   }
 
   // 網站不記錄回合，是不是本回合第一次命中由玩家判斷，所以預設不勾。
@@ -178,6 +182,16 @@
     };
   }
 
+  function attackSources({ attack, resolve }, ability = attack.ability) {
+    const context = {
+      d20Kind: "attack", d20Target: attack.hand && "attack:" + attack.hand, ability,
+      attack: resolve ? "beast" : attack.weaponKind === "unarmed" ? "unarmed" : "weapon", ranged: attack.mode === "ranged",
+      weapon: attack.hand && globalScope.getHandWeaponName(attack.hand)
+    };
+    const sources = globalScope.getTabletopRollSources(context);
+    return { ...sources, notes: globalScope.TabletopResolution.getD20RollNotes(context, sources) };
+  }
+
   // 魯莽攻擊只影響力量攻擊，視窗裡的數值一律用力量計算。
   async function requestReckless(trigger) {
     const sameActor = mode().captureCombatCheck();
@@ -194,6 +208,18 @@
     ]);
     const content = element("div", "", "tabletop-cast-form");
     content.append(attackField.element, rollField.element);
+    const reminder = element("p");
+    reminder.setAttribute("aria-live", "polite");
+    content.append(reminder);
+    const update = () => {
+      const { disadvantages, notes } = attackSources(attackField.read(), "str");
+      const low = disadvantages.length > 0;
+      rollField.setDisadvantage(low);
+      reminder.textContent = [low && ("劣勢：" + disadvantages.join("、") + "。與魯莽攻擊抵銷，擲 1 顆。"), ...notes].filter(Boolean).join(" ");
+      reminder.hidden = !reminder.textContent;
+    };
+    attackField.element.addEventListener("change", update);
+    update();
     const followUps = appendFollowUps(content);
     if (choices.some(choice => choice.attack.manual)) content.append(element("p", "攻擊數值為手動填寫，請確認是用力量計算。"));
     const chosen = await globalScope.AppDialog.showContent({
@@ -221,17 +247,43 @@
     const content = element("div", "", "tabletop-cast-form");
     content.append(field.element);
     const followUps = appendFollowUps(content);
+    const reminder = element("p");
+    reminder.setAttribute("aria-live", "polite");
+    content.append(reminder);
+    const actions = [{ value: "single", label: "擲 1 顆" }, { value: "disadvantage", label: "擲 2 顆取低" },
+      { value: "advantage", label: "擲 2 顆取高" }];
+    let singleRoll;
+    const update = controls => {
+      const { advantages, disadvantages, notes } = attackSources(field.read());
+      if (mode().getSteadyAim?.()?.ready) advantages.push("穩定瞄準");
+      const high = advantages.length > 0, low = disadvantages.length > 0;
+      // 無已知優劣的一般單骰，仍可消耗資源取得優勢。相抵與魯莽攻擊放棄優勢都固定擲一顆。
+      singleRoll = high || low ? "single" : "normal";
+      reminder.textContent = [high && "優勢：" + advantages.join("、") + "。", low && "劣勢：" + disadvantages.join("、") + "。",
+        (high || low) && "優勢和劣勢同時適用時，擲 1 顆。", ...notes].filter(Boolean).join(" ");
+      reminder.hidden = !reminder.textContent;
+      const primary = low ? high ? 0 : 1 : high || followUps ? 2 : 0;
+      actions.forEach((action, index) => {
+        action.disabled = (index === 1 && high) || (index === 2 && low);
+        action.intent = index === primary ? "primary" : "secondary";
+        controls?.setActionDisabled(index, action.disabled);
+      });
+      controls?.setPrimaryAction(primary);
+    };
+    update();
     const roll = await globalScope.AppDialog.showContent({
-      title, trigger, content: followUps ? content : field.element, cancelLabel: "取消", dismissOnBackdrop: false,
+      title, trigger, actions, cancelLabel: "取消", dismissOnBackdrop: false,
       message: ["用反應進行 1 次近戰攻擊。這次攻擊有優勢時擲 2 顆取高。", globalScope.TabletopRanger?.getAdvantageNote()].filter(Boolean).join("\n"),
-      actions: [{ value: "single", label: "擲 1 顆", intent: followUps ? undefined : "primary" },
-        { value: "advantage", label: "擲 2 顆取高", intent: followUps ? "primary" : undefined }]
+      renderContent(body, controls) {
+        body.append(content);
+        field.element.addEventListener("change", () => update(controls));
+      }
     });
     if (!roll) return;
     if (!sameActor() || mode().isCharacterIncapacitated()) return warn("角色狀態已變更，請重新選擇攻擊。");
     const { steps, label, hideMode, resolve, mastery } = field.read();
     const options = { title: `${title}・${label}`, trigger, key: "melee:" + title,
-      hideAttackMode: hideMode, attackRoll: roll, offTurn: true, mastery, followUps, canApply: sameActor };
+      hideAttackMode: hideMode, attackRoll: roll === "single" ? singleRoll : roll, offTurn: true, mastery, followUps, canApply: sameActor };
     return resolve ? resolve(options) : globalScope.TabletopResolution.run(steps, options);
   }
 
@@ -249,31 +301,47 @@
   }
 
   // 狂暴中這五項技能可改用力量。只換掉屬性調整值，熟練與其他加值照舊。
-  function getPrimalCheck({ skill, label, modifier, mark, strengthMark, readModifier, readDisadvantages }) {
+  function getPrimalModifier(skill, modifier, readModifier) {
     if (!PRIMAL_SKILLS.includes(skill) || !raging() || !has("barbarian-primal-knowledge")) return null;
+    const original = readModifier(globalScope.CharacterSkillAbilities[skill]);
+    const strength = readModifier("str");
+    return [modifier, original, strength].every(Number.isInteger) ? modifier - original + strength : null;
+  }
+
+  function getPrimalCheck({ skill, label, modifier, readModifier }) {
+    const total = getPrimalModifier(skill, modifier, readModifier);
+    if (total === null) return null;
     const ability = globalScope.CharacterSkillAbilities[skill];
-    const total = modifier - readModifier(ability) + readModifier("str");
-    if ([modifier, readModifier(ability), readModifier("str")].includes(null)) return null;
     return async trigger => {
       const stillRaging = mode().captureStateCheck(RAGE);
-      const original = `${globalScope.CharacterAbilityLabels[ability]} ${signed(modifier)}`;
-      const disadvantages = readDisadvantages(skill);
-      const advantage = strengthMark?.mode === "advantage";
-      const twice = advantage && !disadvantages.length;
+      const read = id => globalScope.getTabletopRollSources({ d20Kind: "check", d20Target: skill, ability: id });
+      const original = read(ability);
+      const strength = read("str");
+      const { advantages, disadvantages } = strength;
+      const actions = [];
+      function add(key, title, sources) {
+        const high = sources.advantages.length > 0;
+        const low = sources.disadvantages.length > 0;
+        actions.push({ value: key, label: title + "，擲 1 顆", intent: key === "strength" && high === low ? "primary" : undefined });
+        if (high !== low) actions.push({ value: key + (high ? "-high" : "-low"), label: title + (high ? "，擲 2 顆取高" : "，擲 2 顆取低"),
+          intent: key === "strength" ? "primary" : undefined });
+      }
+      add("original", globalScope.CharacterAbilityLabels[ability] + " " + signed(modifier), original);
+      add("strength", "力量 " + signed(total), strength);
       const choice = await globalScope.AppDialog.showContent({
         title: label, trigger, cancelLabel: "取消",
-        message: "狂暴中可改用力量進行這項檢定" + (!advantage ? "。" : twice ? "，而且有優勢。\n" + globalScope.TabletopSpells.ROLL_COUNT_HINT
-          : `。\n力量的優勢和這次的劣勢抵銷，擲 1 顆。劣勢來源：${disadvantages.join("、")}。`),
-        actions: [
-          { value: "original", label: `${original}，擲 1 顆` },
-          ...(mark?.mode === "advantage" ? [{ value: "original-twice", label: `${original}，擲 2 顆取高` }] : []),
-          { value: "strength", label: `力量 ${signed(total)}，擲 1 顆`, intent: twice ? undefined : "primary" },
-          ...(advantage ? [{ value: "strength-twice", label: `力量 ${signed(total)}，擲 2 顆取高`, intent: twice ? "primary" : undefined }] : [])
-        ]
+        message: ["狂暴中可改用力量進行這項檢定。",
+          advantages.length && disadvantages.length ? "力量的優勢和這次的劣勢抵銷，擲 1 顆。劣勢來源：" + disadvantages.join("、") + "。"
+            : advantages.length ? globalScope.TabletopSpells.ROLL_COUNT_HINT : "",
+          ...new Set([...original.notes, ...strength.notes])].filter(Boolean).join("\n"),
+        actions
       });
       if (!choice || !stillRaging() || !globalScope.DiceRoller?.isEnabled?.()) return null;
-      return { ...(choice.endsWith("-twice") ? TWICE : {}),
-        ...(choice.startsWith("strength") ? { modifier: total, checkTarget: "str", rollLabel: `${label}（力量）` } : {}) };
+      const useStrength = choice.startsWith("strength");
+      const sources = useStrength ? strength : original;
+      return { modeChosen: Boolean(sources.advantages.length || sources.disadvantages.length || choice.includes("-")),
+        keepHighest: choice.endsWith("-high"), keepLowest: choice.endsWith("-low"), disadvantage: false,
+        ...(useStrength ? { modifier: total, ability: "str", checkTarget: "str", rollLabel: label + "（力量）" } : {}) };
     };
   }
 
@@ -305,5 +373,5 @@
     return distance ? `本能飛撲：現在可移動${distance}。` : "";
   }
 
-  globalScope.TabletopBarbarian = Object.freeze({ getAttackAction, getPrimalCheck, getInitiativeOffer, getRageStartNote });
+  globalScope.TabletopBarbarian = Object.freeze({ getAttackAction, getPrimalModifier, getPrimalCheck, getInitiativeOffer, getRageStartNote });
 })(typeof window !== "undefined" ? window : globalThis);

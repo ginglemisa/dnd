@@ -4219,6 +4219,25 @@ async function verifyEquipmentLoadout(browser, url) {
     ], "structured words make fixed sentences, skill hints go to the skills panel");
     assert.deepEqual(await hints(inventoryOf({ uid: "ring", quantity: 1, worn: true, magic: { id: "ring-of-resistance", damageType: "thunder" } })), ["overview|抗性戒指（雷鳴）|雷鳴傷害抗性。"], "hints can come from the chosen option");
     assert.deepEqual(await hints(inventoryOf({ uid: "axe", itemId: "戰斧", quantity: 1, attuned: true, magic: { id: "berserker-axe" } })).then(list => list.map(item => item.split("|")[0])), ["overview", "skills", "weapons"], "the owned axe warns about saves and attacks on the relevant panels");
+    // 情境由玩家確認。只有生效的物品才會詢問，依這次使用的手區分武器，且不把情境當成固定的優劣勢。
+    const magicRolls = () => page.evaluate(() => {
+      const magic = getActiveMagicEffects();
+      const options = (d20Kind, d20Target, attack) => getMagicItemRollOptions(magic, { d20Kind, d20Target, attack, ranged: true }).map(item => item.mode);
+      return [options("attack", "attack:main", "weapon"), options("attack", "attack:off", "weapon"),
+        options("attack", "", "spell"), options("self-save", "save:con"), options("self-save", "concentration"), options("check", "遊說")];
+    });
+    const vow = { uid: "vow", itemId: "長弓", quantity: 1, attuned: true, magic: { id: "oathbow" } };
+    await hints({ mainHand: "誓仇弓（長弓）", ...inventoryOf(vow) });
+    assert.deepEqual(await magicRolls(), [["advantage"], ["disadvantage"], [], [], [], []]);
+    await hints({ mainHand: "誓仇弓（長弓）", ...inventoryOf({ ...vow, attuned: false }) });
+    assert.deepEqual(await magicRolls(), [[], [], [], [], [], []]);
+    await hints({ armor: "惡魔護甲（皮甲）", ...inventoryOf(demon,
+      { uid: "belt", quantity: 1, attuned: true, worn: true, magic: { id: "belt-of-dwarvenkind" } }) });
+    assert.deepEqual(await magicRolls(), [["disadvantage"], ["disadvantage"], ["disadvantage"], ["disadvantage", "advantage"], [], ["advantage"]]);
+    assert.deepEqual(await page.evaluate(() => {
+      const { advantages, disadvantages, notes } = getTabletopRollSources({ d20Kind: "self-save", d20Target: "save:con" });
+      return [advantages, disadvantages, notes.some(note => note.includes("對抗惡魔")), notes.some(note => note.includes("中毒狀態"))];
+    }), [[], [], true, true]);
     assert.deepEqual(await hints(inventoryOf({ uid: "boots", quantity: 1, magic: { id: "boots-of-elvenkind" } })), [], "boots in the pack give no advantage");
     assert.deepEqual(await hints(inventoryOf({ uid: "boots", quantity: 1, worn: true, magic: { id: "boots-of-elvenkind" } })), ["overview|精靈之靴|隱匿檢定有優勢。腳步不會發出聲音。"], "worn boots give stealth advantage");
     await page.evaluate(() => TabletopMode.setPanel("overview"));
@@ -5678,6 +5697,7 @@ async function verifyFeatEligibilityWarnings(browser, url) {
     assert.equal(await warning.textContent(), "角色未達專長使用條件", "prerequisite cause restores original message");
     assert.equal(await page.inputValue("#speed-display"), "30", "ineligible speedy feat adds no speed");
     assert.equal(await page.evaluate(() => hasSelectedFeat("臨陣施法")), false, "ineligible caster feat is inactive");
+    assert.equal(await page.evaluate(() => getActiveEffectAdvantages().專注), undefined, "an inactive feat grants no concentration advantage");
     await page.evaluate(() => TabletopMode.setMode("tabletop"));
     assert.match(await page.locator("#tabletop-speed").textContent(), /30/u, "tabletop speed also excludes ineligible feat");
     assert.equal(await page.locator("#tabletop-overview-rule-summary").textContent().then(text => text.includes("閃避反擊")), false, "tabletop effect excludes ineligible feat");
@@ -5716,6 +5736,8 @@ async function verifyFeatEligibilityWarnings(browser, url) {
     assert.equal(await page.locator(".feat-eligibility-warning").count(), 0, "manual mode has no eligibility warning");
     assert.equal(await page.inputValue("#speed-display"), "40", "manual mode applies ineligible feat bonus");
     assert.equal(await page.evaluate(() => hasSelectedFeat("臨陣施法")), true, "manual mode enables caster feat");
+    assert.equal(await page.evaluate(() => getTabletopRollModes().concentration?.mode), "advantage", "concentration uses the active feat");
+    assert.equal(await page.evaluate(() => getTabletopRollModes()["save:con"]), undefined, "other Constitution saves do not use the feat");
     await page.evaluate(() => TabletopMode.setMode("tabletop"));
     assert.match(await page.locator("#tabletop-speed").textContent(), /40/u, "manual mode enables tabletop speed bonus");
     assert.equal(await page.locator("#tabletop-overview-rule-summary").textContent().then(text => text.includes("閃避反擊")), true, "manual mode enables tabletop effect");
@@ -5957,6 +5979,11 @@ function verifyFeatContent() {
   const { createSchemaValidators } = require("./tools/content/yaml");
   const validate = createSchemaValidators(["feature", "feat"]).feat;
   const base = { id: "新專長", source: "extended", effects: [{ name: "效果", text: "說明。" }] };
+  const testRoll = roll => validate({ ...base, type: "general", hints: [{ label: "效果", text: "情境", panels: ["skills"], roll }] });
+  assert.equal(testRoll({ kind: "check", skills: ["隱匿"], ability: "dex" }), true);
+  assert.equal(testRoll({ kind: "attack", attack: "spell", ignore: "nearby" }), true);
+  assert.equal(testRoll({ kind: "check", ignore: "nearby" }), false);
+  assert.equal(testRoll({ kind: "attack", skills: ["隱匿"] }), false);
   for (const type of ["origin", "style", "general", "epic"]) {
     const needsIntro = type === "origin" || type === "style";
     assert.equal(validate({ ...base, type }), !needsIntro);
@@ -11724,6 +11751,140 @@ async function verifyClassActionEffects(page) {
   assert.equal(await page.evaluate(() => TabletopResolution.normalize([{ effect: { kind: "reduction", formula: "1d4" } }])), null);
 }
 
+// 判定與實際擲骰一起檢查。不同入口的同一項檢定都要保留雙方來源，且只產生一筆擲骰。
+async function verifyD20Modes(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 320, height: 740 }, reducedMotion: "reduce" });
+  const errors = [];
+  page.setDefaultTimeout(6500);
+  page.on("pageerror", error => errors.push(String(error)));
+  const dialog = page.locator(".app-dialog__surface:visible").last();
+  const choose = name => dialog.getByRole("button", { name, exact: true }).click();
+  const state = (extra = {}) => page.evaluate(async extra => {
+    AppDialog.dismissToasts();
+    TabletopMode.setMode("sheet");
+    await applyCharacterWithLibrary({ class: "fighter", subclass: "champion", level: "4", race: "human", background: "soldier",
+      str: "14", dex: "14", con: "14", int: "10", wis: "12", cha: "10", hp: "35", armor: "", mainHand: "短劍", offHand: "",
+      "weapon-attack-automation": true, "auto-calculate-key-stats-toggle": true, __autoCalculatedChecks: true,
+      __multiclass: { enabled: false, classes: [] }, activeConditions: [], activeStates: [], __inventory: { version: 1, items: [] }, ...extra });
+    DiceRoller.setEnabled(true);
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("skills");
+    AppDialog.dismissToasts();
+    window.testRolls = [];
+    const faces = [20, 2, 3];
+    crypto.getRandomValues = values => values.fill((faces.shift() || 1) - 1);
+  }, extra);
+  const skill = name => page.locator("#tabletop-skill-values").getByRole("button", { name: new RegExp("擲" + name) });
+  const last = async () => {
+    await page.waitForFunction(() => testRolls.length > 0);
+    return page.evaluate(() => {
+      AppDialog.dismissToasts();
+      return testRolls.splice(0);
+    });
+  };
+  try {
+    await addUserLibraryHelper(page);
+    await gotoWorkspaceSheet(page, url);
+    await page.evaluate(() => {
+      window.onboardingTour?.finish?.();
+      window.addEventListener("diceroll", event => testRolls.push(event.detail));
+      localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true");
+    });
+    const armor = { armor: "鎖子甲", __inventory: { version: 1, items: [{ uid: "mail", itemId: "鎖子甲", quantity: 1 }] } };
+    await state(armor);
+    await skill("隱匿").click();
+    assert.match(await dialog.innerText(), /隱匿劣勢（鎖子甲）/u);
+    assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await choose("取消");
+    await skill("隱匿").click();
+    await choose("擲 2 顆取低");
+    const rolls = await last();
+    assert.equal(rolls.length, 1);
+    assert.deepEqual(rolls[0].values, [20, 2]);
+    assert.equal(rolls[0].keptValue, 2);
+    assert.equal(rolls[0].keepLowest, true);
+    await state({ ...armor, class: "wizard", subclass: "", mainHand: "", offHand: "短劍" });
+    const attackModes = await page.evaluate(() => ["str", "dex", "int"].map(ability =>
+      getTabletopRollSources({ d20Kind: "attack", attack: "unarmed", ability }).disadvantages.length));
+    assert.deepEqual(attackModes, [1, 1, 0], "沒有武器攻擊列時，未受訓的護甲仍影響用力量或敏捷的徒手打擊");
+    const feat = { id: "user-feat-rollmode", name: "測試步法", type: "general", grants: {
+      advantage: ["敏捷檢定", "隱匿", "體質豁免"], disadvantage: ["隱匿", "專注"]
+    }, effects: [{ name: "步法", text: "用於檢定。" }] };
+    await state({ ...armor, "derived-feat-fighter-level-4": feat.id, __userContent: { version: 1, feats: [feat] }, activeConditions: ["poisoned"] });
+    const sources = await page.evaluate(() => getTabletopRollSources({ d20Kind: "check", d20Target: "隱匿" }));
+    assert.equal(sources.advantages.length, 2);
+    assert.equal(sources.disadvantages.length, 3);
+    await skill("隱匿").click();
+    assert.equal((await last())[0].values.length, 1, "多個優勢和更多劣勢仍只擲一顆");
+    const cancel = await page.evaluate(() => TabletopResolution.prepareD20({ d20Kind: "self-save", d20Target: "concentration" }));
+    assert.equal(cancel.rollModeNote, "優劣相抵", "專注繼承體質豁免，與專注劣勢相抵");
+    await state({ activeConditions: ["restrained", "incapacitated"] });
+    await page.locator("#tabletop-saving-throw-values").getByRole("button", { name: /^擲敏捷豁免/u }).click();
+    await choose("擲 2 顆取低");
+    assert.equal((await last())[0].keptValue, 2);
+    await page.evaluate(() => TabletopMode.setPanel("overview"));
+    await page.locator("#tabletop-initiative button").first().click();
+    assert.equal((await last())[0].values.length, 1, "勇士先攻優勢與失能相抵");
+    const indomitable = { level: "9", activeConditions: ["restrained"], "derived-feat-fighter-level-4": "", builtInResourceUsage: {} };
+    for (const exhaustionLevel of [0, 1]) {
+      await state({ ...indomitable, exhaustionLevel });
+      await page.locator("#tabletop-saving-throw-values").getByRole("button", { name: /^擲敏捷豁免/u }).click();
+      await choose("擲 2 顆取低");
+      assert.equal((await last())[0].keptValue, 2);
+      await page.getByRole("button", { name: "使用不屈", exact: true }).click();
+      const replace = dialog.getByLabel("選擇重擲的 d20");
+      assert.equal(await replace.inputValue(), "1", "預設重擲較低的一顆");
+      if (exhaustionLevel) assert.match(await dialog.innerText(), /力竭 2/u);
+      await choose("確認失敗，重擲");
+      await page.getByText(exhaustionLevel ? /重擲 3，與保留的 20 取低，3 \+9 = 12/u : /重擲 3，與保留的 20 取低，3 \+11 = 14/u).waitFor();
+      assert.deepEqual((await last())[0].values, [3], "只新增一顆原骰，保留原調整值和另一顆骰");
+    }
+    await state({ ...indomitable, exhaustionLevel: 1 });
+    const staged = page.evaluate(() => TabletopResolution.run([{
+      check: { kind: "self-save", ability: "dex", dc: 15 }, effect: { kind: "damage", fixed: 1, target: "self" }
+    }]));
+    await choose("擲 2 顆取低");
+    await choose("確認失敗，重擲");
+    await choose("失敗");
+    assert.equal((await staged).results[0].total, 12, "分段結算已自動扣力竭，重擲不重複扣");
+    await choose("完成");
+    // 危害的原預選仍是較高加值，勇士可改用具優勢的運動。中毒時先與其相抵。
+    for (const poisoned of [false, true]) {
+      await state({ activeConditions: poisoned ? ["falling", "poisoned"] : ["falling"], "derived-feat-fighter-level-4": "" });
+      await page.evaluate(() => {
+        TabletopMode.setPanel("overview");
+        document.getElementById("skill-運動").value = "+3";
+        document.getElementById("skill-體操").value = "+4";
+      });
+      await page.locator('.tabletop-condition-tag[data-condition-key="falling"]').click();
+      const selected = dialog.getByRole("combobox", { name: "落水減傷技能" });
+      assert.equal(await selected.inputValue(), "體操");
+      assert.equal(await selected.locator('option[value="運動"]').textContent(), poisoned ? "運動 +3（優劣相抵）" : "運動 +3（優勢）");
+      await selected.selectOption("運動");
+      await choose("落水減傷豁免");
+      if (!poisoned) await choose("擲 2 顆取高");
+      const [roll] = await last();
+      assert.equal(roll.expression, poisoned ? "1d20+3" : "2d20 取高+3");
+      assert.match(roll.label, /落水減傷：運動檢定/u);
+      await choose("關閉");
+    }
+    await state({ "derived-feat-fighter-level-4": "" });
+    await page.evaluate(() => { document.getElementById("d20-ask-toggle").checked = true; });
+    await skill("隱匿").click();
+    await choose("擲 2 顆取低");
+    assert.equal((await last())[0].keptValue, 2);
+    const direct = await page.evaluate(() => {
+      const roll = { sides: 20, count: 2, notify: false };
+      return [DiceRoller.roll({ ...roll, keepHighest: true, keepLowest: true }).values.length,
+        DiceRoller.roll(roll).values.length];
+    });
+    assert.deepEqual(direct, [1, 2], "直接傳入互斥旗標也只擲一顆，普通 2d20 仍擲兩顆相加");
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+}
+
 // 只需要一張開好的角色卡的檢查，各自開新頁面。
 const sheetPageErrors = [];
 function onSheetPage(check) {
@@ -11806,7 +11967,7 @@ function listChecks(section) {
     verifyUserFeatActions, verifyUserFeatEligibility, verifyUserFeatDice, verifyUserFeatResourceUse,
     verifyUserSubclassResourceButtons, verifyUserSubclassActionConfirmation, verifyUserSubclassOptionsTabletop,
     verifyUserClassOptionsTabletop, verifyUserGrantedSpellsTabletop, verifyFontOfMagicDialog, verifyOriginalExpansionFeats,
-    verifyUserFeatChoiceGrants, verifyUserGrantDisplays, verifyUserFixedBonuses, verifyUserCheckAttackBonuses,
+    verifyUserFeatChoiceGrants, verifyUserGrantDisplays, verifyD20Modes, verifyUserFixedBonuses, verifyUserCheckAttackBonuses,
     verifyToggleNumericalEffects, verifyJackOfAllTradesSrd, verifyUserItemFixedBonuses, verifyUnarmedStrikes,
     verifyMulticlassC7, verifyRageStateLifecycle
   ];

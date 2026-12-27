@@ -53,6 +53,7 @@ const createTabletopEffects = (globalScope, session, {
       if (typeof value[key] === "string" && value[key]) cast[key] = value[key].slice(0, 160);
     }
     if (["str", "dex", "con", "int", "wis", "cha"].includes(value.targetAbility)) cast.targetAbility = value.targetAbility;
+    if (["enlarge", "reduce"].includes(value.sizeChange)) cast.sizeChange = value.sizeChange;
     if (typeof value.damageOverride === "string" && /^[a-z]{1,20}$/.test(value.damageOverride)) cast.damageOverride = value.damageOverride;
     for (const key of ["storedSpell", "extended", "saveDisadvantage", "maxDamage", "illusion", "halfSummonHp", "onSelf"]) {
       if (value[key] === true) cast[key] = true;
@@ -920,8 +921,8 @@ const createTabletopEffects = (globalScope, session, {
     const { concentrationSpellId: spellId, concentrationCast, activeStates } = session.combatState;
     // 隱形結束後，誤導假象的分身仍有時限。延效後可超過一小時的法術由玩家決定何時結束。
     const invisibleSpell = getSelfSpellRule(spellId)?.invisibility;
-    const endsAfterHour = invisibleSpell ? !(concentrationCast?.extended && globalScope.SpellCatalog.getCastTraits(spellId)?.duration?.hours)
-      : concentrationCast?.onSelf;
+    const endsAfterHour = (invisibleSpell || concentrationCast?.onSelf)
+      && !(concentrationCast?.extended && globalScope.SpellCatalog.getCastTraits(spellId)?.duration?.hours);
     // 能力與自己的變形跟著狀態列出，其他專注法術在這裡點名。
     const ends = kind === "longRest" ? spellId && !spellId.startsWith("state:")
       && !(spellId === "polymorph" && activeStates.some(record => record.id === POLYMORPH_STATE_ID && globalScope.TabletopPolymorph?.needsConcentration(record)))

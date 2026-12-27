@@ -603,7 +603,7 @@ async function verifyHuntersMarkResolution(page) {
   await panel("actions");
   const attack = button("主手短劍攻擊結算");
   await attack.click();
-  assert.match(await dialog.innerText(), /符合：擲 2 顆取高。同時有劣勢就擲 1 顆。\s*不符合：擲 1 顆。同時有劣勢就自己擲 2 顆取低。/u);
+  assert.match(await dialog.innerText(), /符合：擲 2 顆取高。同時有劣勢就擲 1 顆。\s*不符合：擲 1 顆。同時有劣勢就擲 2 顆取低。/u);
   await button("取消").click();
   assert.deepEqual(await roll(), afterTransfer, "取消精準追獵不擲骰");
   await attack.click();
@@ -623,6 +623,26 @@ async function verifyHuntersMarkResolution(page) {
   assert.deepEqual((await roll()).slice(0, 3).map(row => row.expression), ["2d8", "2d10", "2d6+3"]);
   assert.match(await dialog.innerText(), /獵人印記｜力場[\s\S]*斬殺者｜穿刺/u);
   await button("完成").click();
+  // 模擬另一項可消耗次數的優勢來源，借用現有資源池驗證扣次數。
+  const original = await page.evaluateHandle(() => window.getD20FeatureOptions);
+  const remaining = () => page.evaluate(() => TabletopActions.getActionResourceState({ resourceKey: "ranger-tireless" }).remaining);
+  const beforeGrant = await remaining();
+  try {
+    await page.evaluate(() => {
+      window.getD20FeatureOptions = () => [{ name: "測試優勢", resourceKey: "ranger-tireless" }];
+    });
+    await attack.click();
+    await button("擲 1 顆").click();
+    await button("測試優勢，擲 2 顆取高").click();
+    assert.equal(await marked.isChecked(), false, "其他資源給的優勢不預選印記傷害");
+    assert.equal((await roll())[0].expression, "2d20 取高+9");
+    assert.equal(await remaining(), beforeGrant - 1);
+    await button("未命中").click();
+    await missedNotice(page);
+  } finally {
+    await original.evaluate(value => { window.getD20FeatureOptions = value; });
+    await original.dispose();
+  }
   await panel("spells");
   await page.locator('#tabletop-selected-spells button[data-spell-id="starry-wisp"]').click();
   await button("施法").click();
@@ -1238,6 +1258,70 @@ async function verifyStateSpellCasting(page) {
   assert.ok(await page.locator("#tabletop-undo").isDisabled());
 }
 
+// 法術沒有指定自己時不能改動自己的擲骰。指定時跟著專注保存、替換和結束。
+async function verifySpellRollModes(page) {
+  const dialog = page.locator(".app-dialog__surface:visible").last();
+  const button = name => dialog.getByRole("button", { name, exact: true });
+  const cast = async (spellId, choice) => {
+    await page.locator(`#tabletop-selected-spells button[data-spell-id="${spellId}"]`).first().click();
+    await button("施法").click();
+    if (choice) await dialog.getByLabel("這次法術對自己的影響").selectOption(choice);
+    await button("施法").click();
+    await page.waitForFunction(id => TabletopMode.getConcentrationSpellId() === id, spellId);
+  };
+  const sources = target => page.evaluate(d20Target => {
+    const { advantages, disadvantages } = getTabletopRollSources({ d20Target });
+    return [advantages.length, disadvantages.length];
+  }, target);
+  await page.evaluate(async () => {
+    await applyStateObject({ class: "wizard", level: "7", int: "18", str: "12", dex: "14", con: "14", hp: "20",
+      race: "human", background: "sage", armor: "", activeConditions: [], activeStates: [], concentrationSpellId: "",
+      __spellSlotsUsed: {}, __spellManagement: { version: 2, manual: true, entries: ["enlarge-reduce", "enhance-ability", "haste", "fire-bolt"].map(spellId => ({ spellId })) } });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("spells");
+    DiceRoller.setEnabled(true);
+    AppDialog.dismissToasts();
+  });
+  await cast("haste");
+  assert.deepEqual(await sources("save:dex"), [0, 0]);
+  await cast("enlarge-reduce", "reduce");
+  assert.deepEqual(await sources("save:str"), [0, 1]);
+  assert.deepEqual(await sources("運動"), [0, 1]);
+  assert.deepEqual(await page.evaluate(() => {
+    const state = TabletopMode.collectState();
+    TabletopMode.applyState(JSON.parse(JSON.stringify(state)));
+    return [TabletopMode.getConcentrationCast()?.sizeChange, "concentrationCast" in collectShareState()];
+  }), ["reduce", false]);
+  assert.deepEqual(await sources("check:str"), [0, 1]);
+  await cast("enhance-ability", "dex");
+  assert.deepEqual(await sources("save:str"), [0, 0]);
+  assert.deepEqual(await sources("隱匿"), [1, 0]);
+  assert.deepEqual(await sources("先攻"), [1, 0]);
+  assert.deepEqual(await sources("save:dex"), [0, 0]);
+  await page.evaluate(() => {
+    TabletopMode.setConcentrationSpellId("");
+    TabletopMode.applyState({ ...TabletopMode.collectState(), activeConditions: ["poisoned"] });
+    TabletopMode.setPanel("spells");
+    AppDialog.dismissToasts();
+  });
+  assert.deepEqual(await sources("先攻"), [0, 1]);
+  await page.locator('#tabletop-selected-spells button[data-spell-id="fire-bolt"]').first().click();
+  await button("施法").click();
+  await button("擲 2 顆取低").waitFor();
+  assert.match(await dialog.innerText(), /中毒/u);
+  await page.evaluate(() => {
+    const faces = [20, 5];
+    crypto.getRandomValues = target => target.fill((faces.shift() || 2) - 1);
+  });
+  await button("擲 2 顆取低").click();
+  await button("未命中").waitFor();
+  assert.equal(await dialog.getByRole("checkbox", { name: /^重擊/u }).isChecked(), false, "捨棄的 20 不算重擊");
+  assert.match(await page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1"))[0].expression), /^2d20 取低/u);
+  await button("命中").click();
+  await button("完成").click();
+  assert.match(await page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1"))[0].expression), /^2d10$/u);
+}
+
 async function verifyCastingInBrowser() {
   const server = await serve();
   let browser;
@@ -1278,6 +1362,7 @@ async function verifyCastingInBrowser() {
     await verifyClassResourceCasting(page);
     await verifyStateSpellCasting(page);
     await verifyFreeUseRecovery(page);
+    await verifySpellRollModes(page);
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();

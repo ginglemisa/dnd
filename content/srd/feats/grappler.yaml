@@ -24,6 +24,7 @@ actions:
     level: 4
 hints:
   - label: 攻擊優勢
+    roll: { kind: attack }
     text: 對被你擒抱的目標進行攻擊檢定時有優勢。
     panels: [weapons, spells]
   - label: 重拳擒抱

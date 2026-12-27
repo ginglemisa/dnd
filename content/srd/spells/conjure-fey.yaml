@@ -15,7 +15,7 @@ concentration: true
 upcast: true
 site:
   outcomes:
-    - { kind: damage, attack: spell, formula: 3d12, abilityModifier: spellcasting, upcastDice: 1d12, damageType: psychic, autoOnCast: true, context: 靈體出現時的攻擊命中傷害；之後以附贈動作攻擊時另擲 }
+    - { kind: damage, attack: spell, attackMode: melee, quickAttack: true, formula: 3d12, abilityModifier: spellcasting, upcastDice: 1d12, damageType: psychic, autoOnCast: true, context: 靈體出現時的攻擊命中傷害；之後以附贈動作攻擊時另擲 }
   body: |-
     - 在一個你能看見的未被佔據空間，召喚一個妖精曠野的中型靈體，外觀像你選擇的一種精類生物
     - 靈體出現時，你可以對它5呎內的一個生物進行一次近戰法術攻擊；命中時，目標受到3d12加上你施法屬性調整值的心靈傷害，並陷入恐慌狀態直到你的下個回合開始，恐懼的來源是你與靈體

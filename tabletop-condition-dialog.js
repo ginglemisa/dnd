@@ -157,20 +157,44 @@ const createTabletopConditionDialog = (globalScope, session, {
     );
   }
 
-  async function rollHazardCheck(conditionKey) {
-    const readModifier = id => parseRollModifier(getDruidEffectiveValue(id,
-      getReadOnlySourceValue(document.getElementById(id))));
+  function landingModifier(skill) {
+    const id = "skill-" + skill;
+    return parseRollModifier(getDruidEffectiveValue(id, getReadOnlySourceValue(document.getElementById(id))));
+  }
+
+  // 沿用加值較高的預選，但兩種技能的優劣勢和適用條件可能不同，讓玩家自己選。
+  function appendLandingSkillChoice(content) {
+    const select = element("select");
+    select.dataset.stateTransient = "true";
+    let best = -Infinity;
+    for (const skill of ["運動", "體操"]) {
+      const modifier = landingModifier(skill);
+      if (modifier === null) continue;
+      const { advantages, disadvantages } = globalScope.getTabletopRollSources({ d20Kind: "check", d20Target: skill });
+      const mode = advantages.length ? (disadvantages.length ? "（優劣相抵）" : "（優勢）") : disadvantages.length ? "（劣勢）" : "";
+      select.add(new Option(skill + " " + globalScope.formatSignedValue(modifier) + mode, skill));
+      if (modifier > best) {
+        select.value = skill;
+        best = modifier;
+      }
+    }
+    if (select.options.length > 1) {
+      const field = element("label", "落水減傷技能", "tabletop-cast-form__field");
+      field.append(select);
+      content.append(field);
+    }
+    return select;
+  }
+
+  async function rollHazardCheck(conditionKey, skill) {
     let d20Target = "save:con";
     let label = "體質豁免";
     let modifier = parseRollModifier(getTabletopSaveValue("con"));
     let dc = 10;
     if (conditionKey === "falling") {
-      const athletics = readModifier("skill-運動");
-      const acrobatics = readModifier("skill-體操");
-      const useAthletics = athletics !== null && (acrobatics === null || athletics >= acrobatics);
-      d20Target = useAthletics ? "運動" : "體操";
+      d20Target = skill;
       label = d20Target + "檢定";
-      modifier = useAthletics ? athletics : acrobatics;
+      modifier = skill ? landingModifier(skill) : null;
       dc = 15;
     }
     if (modifier === null) {
@@ -182,7 +206,7 @@ const createTabletopConditionDialog = (globalScope, session, {
     const title = conditionKey === "falling" ? "落水減傷" : "進食不足";
     const request = { label: `${title}：${label}（DC ${dc}）`, notify: false };
     const d20Kind = conditionKey === "falling" ? "check" : "self-save";
-    const choose = globalScope.TabletopResolution?.needsD20Choice?.(d20Kind, true);
+    const choose = globalScope.TabletopResolution?.needsD20Choice?.(d20Kind, true, { d20Target });
     const result = choose
       ? await globalScope.TabletopResolution.rollD20({ ...request, d20Kind, d20Target, count: 1, sides: 20,
         modifier: modifier - penalty, includeModifier: true, force: true }, document.activeElement)
@@ -313,8 +337,9 @@ const createTabletopConditionDialog = (globalScope, session, {
       hazardActions.push({ label: "倒地翻滾滅火", value: "end-prone" });
     }
     if (conditionKey === "falling") {
+      const skill = appendLandingSkillChoice(content);
       hazardActions.push({ label: "危害結束並倒地", value: "end-prone" });
-      hazardActions.push({ label: "落水減傷豁免", resolve: () => rollHazardCheck(conditionKey) });
+      hazardActions.push({ label: "落水減傷豁免", resolve: () => rollHazardCheck(conditionKey, skill.value) });
     }
     if (conditionKey === "malnutrition") {
       hazardActions.push({ label: "進食不足豁免", resolve: () => rollHazardCheck(conditionKey) });

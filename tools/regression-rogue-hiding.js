@@ -21,8 +21,11 @@ async function verifyRogueHiding(browser, url) {
     DiceRoller.setEnabled(true);
     AppDialog.dismissToasts();
   }, { level, extra });
-  // 亂數固定成同一個骰面。
-  const die = face => page.evaluate(value => { crypto.getRandomValues = values => values.fill(value); }, face - 1);
+  // 依序擲出指定骰面，後續沿用最後一個。
+  const die = (...faces) => page.evaluate(queue => {
+    crypto.getRandomValues = values => values.fill((queue.length > 1 ? queue.shift() : queue[0]) - 1);
+  }, faces);
+  const lastRoll = () => page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1"))[0]);
   const dialog = page.locator(".app-dialog__surface:visible");
   const decide = name => dialog.getByRole("button", { name, exact: true }).click();
   const toast = async text => {
@@ -121,7 +124,7 @@ async function verifyRogueHiding(browser, url) {
     };
     await start();
     await attack.click();
-    assert.match(await dialog.innerText(), /目標看得見你嗎？[\s\S]*看不見：擲 2 顆取高，劣勢擲 1 顆。\n看得見：擲 1 顆，劣勢自擲 2 顆取低。/u);
+    assert.match(await dialog.innerText(), /目標看得見你嗎？[\s\S]*看不見：擲 2 顆取高，劣勢擲 1 顆。\n看得見：擲 1 顆，劣勢擲 2 顆取低。/u);
     await decide("取消");
     assert.equal(await hiding(), 19, "取消擲骰不結束躲藏");
     await attack.click();
@@ -234,7 +237,37 @@ async function verifyRogueHiding(browser, url) {
     assert.equal(await hiding(), 24);
     assert.equal(await page.evaluate(() => TabletopMode.getBuiltInResourceSpent("rogue-stroke-of-luck")), 1);
 
-    // 已知的優勢與劣勢列出來源。只有劣勢時由玩家擲，再輸入總值。
+    // 兩個劣勢來源也只擲兩顆。先取低，再用可靠才能，重新躲藏仍讀相同來源。
+    const mail = { uid: "mail", itemId: "鎖子甲", quantity: 1 };
+    const cloak = { uid: "cloak", itemId: "cloak-of-elvenkind", quantity: 1, attuned: true, worn: true, magic: { id: "cloak-of-elvenkind" } };
+    await setup(9, { armor: "鎖子甲", __inventory: { version: 1, items: [mail] } });
+    await button(await cunning(), "躲藏").click();
+    assert.match(await dialog.innerText(), /隱匿劣勢（鎖子甲）.*未受訓的護甲（鎖子甲）/u);
+    assert.ok(await fits());
+    await die(18, 2);
+    await decide("擲 2 顆取低");
+    assert.match(await dialog.innerText(), /18、2 取低 \+ 12 = 14，可靠才能把 2 算成 10，總值 22/u);
+    assert.deepEqual((await lastRoll()).values.map(d => [d.value, !!d.dropped]), [[18, true], [2, false]]);
+    await decide("開始躲藏");
+    await toast("察覺 DC 22");
+    await button(await cunning(), "重新躲藏").click();
+    await die(12, 19);
+    await decide("擲 2 顆取低");
+    assert.match(await dialog.innerText(), /察覺 DC 原本是 22，這次是 24/u);
+    await decide("改用這次的");
+    assert.equal(await hiding(), 24);
+
+    // 一項優勢抵銷所有劣勢，不能再選取高或取低。
+    await setup(5, { armor: "鎖子甲", __inventory: { version: 1, items: [mail, cloak] } });
+    await button(await cunning(), "躲藏").click();
+    assert.match(await dialog.innerText(), /精靈斗篷[\s\S]*兩者抵銷，擲 1 顆。/u);
+    assert.equal(await dialog.getByRole("button", { name: /擲 2 顆/u }).count(), 0);
+    await die(9);
+    await decide("擲 1 顆");
+    await decide("不躲了");
+    assert.equal((await lastRoll()).expression, "1d20+10");
+
+    // 只有劣勢時仍能改用實體骰，輸入總值。
     await setup(5);
     await page.evaluate(() => TabletopMode.applyState({ activeConditions: ["poisoned"] }));
     await (await cunning()).getByText("隱匿 +10，有劣勢", { exact: true }).waitFor();
@@ -249,13 +282,20 @@ async function verifyRogueHiding(browser, url) {
     const hands = await card("dynamic-bonus-rogue-curated-fast-hands");
     await button(hands, "開鎖或解除陷阱").click();
     assert.match(await dialog.innerText(), /優勢：工具與巧手都熟練。\n劣勢：中毒。\n兩者抵銷，擲 1 顆。/u);
-    await decide("取消");
+    assert.equal(await dialog.getByRole("button", { name: /擲 2 顆/u }).count(), 0);
+    await decide("擲 1 顆");
+    assert.match(await toast("開鎖或解除陷阱"), /9 \+ 7 = 16/u);
     await button(hands, "扒竊").click();
-    assert.match(await dialog.innerText(), /按兩次「擲 1 顆」，用較低的總值/u);
-    await decide("取消");
-    await setup(5, { __inventory: { version: 1, items: [{ uid: "cloak", itemId: "cloak-of-elvenkind", quantity: 1, attuned: true, worn: true, magic: { id: "cloak-of-elvenkind" } }] } });
+    await die(17, 4);
+    await decide("擲 2 顆取低");
+    assert.match(await toast("扒竊"), /17、4 取低 \+ 7 = 11/u);
+    await setup(5, { __inventory: { version: 1, items: [cloak] } });
     assert.deepEqual(await page.evaluate(() => { const { advantages, disadvantages } = TabletopMode.getRogueSkillCheck("隱匿"); return [advantages.length, disadvantages]; }), [1, []],
       "精靈斗篷的優勢也列進躲藏");
+    await die(3, 18);
+    await hide("擲 2 顆取高");
+    assert.match(await dialog.innerText(), /3、18 取高 \+ 10 = 28/u);
+    await decide("不躲了");
     // 停用擲骰時照樣能記下實體骰的結果。
     await page.evaluate(() => DiceRoller.setEnabled(false));
     await button(await cunning(), "躲藏").click();
@@ -266,17 +306,20 @@ async function verifyRogueHiding(browser, url) {
     await page.evaluate(() => DiceRoller.setEnabled(true));
 
     // 基本動作同樣能躲藏。沒有靈巧動作也能存讀、從隱形標籤結束。
-    await setup(4, { class: "fighter", subclass: "champion" });
+    await setup(4, { class: "fighter", subclass: "champion", armor: "鎖子甲", __inventory: { version: 1, items: [mail] } });
     await page.evaluate(() => TabletopActions.setMode("action"));
     const toggle = page.locator("#tabletop-basic-toggle");
     if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
     await page.locator('#tabletop-basic-options [data-action-option-key="hide"]').click();
-    await die(13);
+    await die(19, 13);
     await button(page.locator("#tabletop-action-panel-action .tabletop-action-description:visible"), "躲藏").click();
-    await decide("擲 1 顆");
+    assert.match(await dialog.innerText(), /隱匿劣勢（鎖子甲）/u);
+    assert.doesNotMatch(await dialog.innerText(), /未受訓/u);
+    await decide("擲 2 顆取低");
     await decide("開始躲藏");
     const dc = await hiding();
     assert.ok(dc >= 15);
+    assert.equal(dc, (await lastRoll()).total);
     await page.evaluate(() => { const state = TabletopMode.collectState(); TabletopMode.applyState({}); TabletopMode.applyState(state); });
     assert.equal(await hiding(), dc);
     await overview();
@@ -285,6 +328,42 @@ async function verifyRogueHiding(browser, url) {
     await decide("結束躲藏");
     assert.equal(await hiding(), null);
     assert.equal(await tag.count(), 0);
+
+    // 原初學識只替換屬性。靈巧動作用力量能抵銷鱗甲的劣勢，重躲仍可選敏捷取低。
+    const rage = { str: "16", dex: "14", activeStates: [{ id: "barbarian-rage" }] };
+    await setup(5, { ...rage, armor: "鱗甲", __inventory: { version: 1, items: [{ uid: "scale", itemId: "鱗甲", quantity: 1 }] },
+      __multiclass: { enabled: true, classes: [{ classId: "barbarian", level: 3, subclassId: "berserker" }] } });
+    await button(await cunning(), "躲藏").click();
+    assert.match(await dialog.innerText(), /原初學識/u);
+    await decide("力量 +9");
+    assert.match(await dialog.innerText(), /隱匿（力量） \+9[\s\S]*狂暴[\s\S]*鱗甲[\s\S]*兩者抵銷/u);
+    assert.equal(await dialog.getByRole("button", { name: /擲 2 顆/u }).count(), 0);
+    await die(10);
+    await decide("擲 1 顆");
+    await decide("開始躲藏");
+    assert.equal(await hiding(), 19);
+    assert.equal((await lastRoll()).expression, "1d20+9");
+    await button(await cunning(), "重新躲藏").click();
+    await decide("敏捷 +8，有劣勢");
+    await die(18, 9);
+    await decide("擲 2 顆取低");
+    await decide("改用這次的");
+    assert.equal(await hiding(), 17);
+
+    // 基本動作也能改用力量。不屈之力可提高已經成功的躲藏 DC。
+    await setup(18, { ...rage, class: "barbarian", subclass: "berserker", str: "18", armor: "", "exp-隱匿": false, "prof-隱匿": false });
+    await page.evaluate(() => TabletopActions.setMode("action"));
+    if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
+    const basicHide = page.locator('#tabletop-basic-options [data-action-option-key="hide"]');
+    if (await basicHide.getAttribute("aria-pressed") !== "true") await basicHide.click();
+    await button(page.locator("#tabletop-action-panel-action .tabletop-action-description:visible"), "躲藏").click();
+    await decide("力量 +4，有優勢");
+    await die(2, 12);
+    await decide("擲 2 顆取高");
+    assert.match(await dialog.innerText(), /不屈之力[\s\S]*2、12 取高 \+ 4 = 16/u);
+    await decide("改用力量值 18");
+    await decide("開始躲藏");
+    assert.equal(await hiding(), 18);
 
     // 一般火焰箭在判定攻擊前就會結束躲藏。取消施法或用精妙法術免詠唱則不會。
     await setup(5, { class: "sorcerer", subclass: "draconic", cha: "16", "spellcasting-ability": "cha", "metamagic-option-8": true,
@@ -323,6 +402,34 @@ async function verifyRogueHiding(browser, url) {
     assert.deepEqual(await tools(), [7, 5]);
     await setup(3, { "prof-巧手": false });
     assert.deepEqual(await tools(), [6, 4]);
+
+    // 工具熟練只加一次。跑團中雙熟練抵銷中毒，角色卡不帶入跑團狀態。
+    await setup(5, { __inventory: { version: 1, items: [{ uid: "tools", itemId: "盜賊工具", quantity: 1 }] } });
+    await page.evaluate(() => {
+      TabletopMode.applyState({ activeConditions: ["poisoned"] });
+      TabletopMode.setPanel("resources");
+    });
+    await page.locator("#tabletop-resource-tab-inventory").click();
+    await page.locator('[data-inventory-uid="tools"]').click();
+    const toolCheck = () => button(page, "擲盜賊工具的敏捷檢定").click();
+    const useBoth = () => page.getByRole("checkbox", { name: /這次也用到熟練的技能/u });
+    await die(17, 3);
+    await toolCheck();
+    await decide("擲 2 顆取低");
+    assert.match(await toast("盜賊工具"), /17、3 取低 \+ 7 = 10/u);
+    await useBoth().check();
+    await toolCheck();
+    assert.match(await toast("盜賊工具"), /3 \+ 7 = 10/u);
+    assert.equal((await lastRoll()).expression, "1d20+7");
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => { TabletopMode.setMode("sheet"); InventoryUI.openItemDialog("tools"); });
+    assert.equal(await useBoth().isChecked(), false);
+    await useBoth().check();
+    await die(3, 17);
+    await toolCheck();
+    await decide("擲 2 顆取高");
+    assert.match(await toast("盜賊工具"), /3、17 取高 \+ 7 = 24/u);
+    await page.keyboard.press("Escape");
 
     // 醫療包是使用物件動作，妙手的急救處置提醒可用快手，其他盜賊不提醒。
     const kit = async level => {

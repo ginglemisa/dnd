@@ -10,6 +10,7 @@ base: { fixed: 長棍 }
 effects: { attack: 2, damage: 2, spellAttack: 2, condition: held }
 hints:
   - panel: skills
+    roll: { mode: advantage, save: true }
     text: 對法術的豁免有優勢。
 pools:
   - { id: charges, label: 充能, max: 50, recover: dawn, amount: 4d6 + 2 }

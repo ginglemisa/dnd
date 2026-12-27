@@ -3,7 +3,7 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
-const { ROOT, loadSkillAbilities, loadDiceTemplateParser, loadEquipmentData, loadToolCatalog, crValue } = require("../content/site-sources");
+const { ROOT, loadSkillAbilities, loadRollModeTargets, loadDiceTemplateParser, loadEquipmentData, loadToolCatalog, crValue } = require("../content/site-sources");
 const { ContentError } = require("../content/errors");
 const { sortByMenuOrder } = require("../content/menu-order");
 const { CONTENT_DIR, createSchemaValidators, schemaErrors, readYamlFile, listYaml } = require("../content/yaml");
@@ -85,6 +85,10 @@ function checkFeat(feat, errors) {
   // 給予法術的施法屬性：fixed 要寫 ability、choose 要寫 from（不能兩個都寫），而且要有 spells。
   const spellAbility = feat.spellAbility;
   if (feat.quickRitual && !feat.resource) errors.push(`${where}：quickRitual 必須提供 resource`);
+  if (feat.grantRollAdvantage && !feat.resource) errors.push(`${where}：grantRollAdvantage 必須提供 resource`);
+  for (const target of [...(feat.grants?.advantage || []), ...(feat.grants?.disadvantage || [])]) {
+    if (!loadRollModeTargets().includes(target)) errors.push(`${where}：不認得的優勢或劣勢目標「${target}」`);
+  }
   if (spellAbility) {
     // 魔法學徒的法術來自各格專用選單。
     if (!feat.spells && !(feat.id === "魔法學徒" && spellAbility.kind === "choose")) errors.push(`${where}：spellAbility 要和 spells 一起寫`);
@@ -100,6 +104,9 @@ function checkFeat(feat, errors) {
     if (!weaponNames.has(name)) errors.push(`${where}：weaponDamage.weapons 的「${name}」不在武器目錄`);
   }
   for (const hint of feat.hints || []) {
+    for (const skill of hint.roll?.skills || []) {
+      if (!Object.hasOwn(loadSkillAbilities(), skill)) errors.push(`${where}：擲骰提示不認得技能「${skill}」`);
+    }
     if (!hint.weaponCondition) continue;
     if (!hint.panels.includes("weapons") || (hint.weaponCondition === "damageBonus" && !feat.weaponDamage)
       || (hint.weaponCondition === "listedWeapon" && !feat.weaponDamage?.weapons)) {

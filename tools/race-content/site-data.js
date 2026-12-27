@@ -42,8 +42,8 @@ function resolveSpells(spells) {
 
 const traitText = (race, trait) => trait.text || `你擁有 ${race.darkvision} 呎黑暗視覺。`;
 
-function hintRules({ panels, group, resource }) {
-  return { panels: [...panels], ...(group ? { group } : {}), ...(resource ? { resource } : {}) };
+function hintRules({ panels, group, resource, roll }) {
+  return { panels: [...panels], ...(group ? { group } : {}), ...(resource ? { resource } : {}), ...(roll ? { roll } : {}) };
 }
 
 function raceRules(race) {

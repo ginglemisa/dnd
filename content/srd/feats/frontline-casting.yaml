@@ -4,6 +4,7 @@ menuOrder: 190
 source: extended
 type: general
 prerequisite: { spellcasting: true }
+grants: { advantage: [專注] }
 effects:
   - name: 屬性提升
     text: 智力、感知或魅力擇一 +1（最高 20）。

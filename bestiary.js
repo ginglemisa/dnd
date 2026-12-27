@@ -102,9 +102,13 @@
     const value = ctx.user && globalScope.UserContent?.resolveCreatureNumber?.(raw, field, ctx.values);
     return Number.isInteger(value) ? format(value) : escapeHtml(raw);
   }
-  function rollHtml(ctx, expression, text, label) {
+  function rollHtml(ctx, expression, text, label, hit) {
     if ((!ctx.user && !ctx.creature.summon) || !ctx.values) return text;
-    return `<button type="button" class="tabletop-dice-expression" data-bestiary-roll="${escapeHtml(expression)}" aria-label="擲${escapeHtml(label)} ${escapeHtml(expression)}">${text}</button>`;
+    const attack = Number.isInteger(hit) ? ` data-bestiary-hit="${hit}"` : "";
+    return `<button type="button" class="tabletop-dice-expression" data-bestiary-roll="${escapeHtml(expression)}"${attack} aria-label="擲${escapeHtml(label)} ${escapeHtml(expression)}">${text}</button>`;
+  }
+  function attackRollHtml(ctx, bonus) {
+    return rollHtml(ctx, "1d20" + signed(bonus).replace("−", "-"), signed(bonus), "攻擊", bonus);
   }
   function diceHtml(ctx, dice, minimum, label) {
     let average = averageOf(dice);
@@ -163,7 +167,7 @@
     const spell = ctx.creature.summon.spell;
     const { 法術環階: level, 法術命中: attack, 法術DC: dc, damageType } = ctx.values || {};
     if (arg === "attack") return Number.isInteger(attack)
-      ? rollHtml(ctx, "1d20" + signed(attack).replace("−", "-"), signed(attack), "攻擊") : "加值等於你的法術攻擊調整值";
+      ? attackRollHtml(ctx, attack) : "加值等於你的法術攻擊調整值";
     if (arg === "dc") return Number.isInteger(dc) ? `DC ${dc}` : "DC 等於你的法術豁免 DC";
     if (arg === "half") return Number.isInteger(level) ? countText(Math.floor(level / 2)) : "法術環階一半（無條件捨去）";
     if (arg === "type-damage" && ctx.creature.summon.typeDamage) {
@@ -262,7 +266,7 @@
     const after = entry.text ? textOf(ctx, entry.text) : "";
     const miss = entry.miss ? `<em>未命中：</em> ${textOf(ctx, entry.miss)}` : "";
     const either = entry.hitOrMiss ? `<em>命中或未命中：</em> ${textOf(ctx, entry.hitOrMiss)}` : "";
-    const bonus = cardNumber(ctx, attack.bonus, "bonus", n => rollHtml(ctx, "1d20" + signed(n).replace("−", "-"), signed(n), "攻擊"));
+    const bonus = cardNumber(ctx, attack.bonus, "bonus", n => attackRollHtml(ctx, n));
     return `<em>${label(ctx, ATTACK, attack.kind, "攻擊方式")}攻擊檢定：</em> ${bonus}${advantage}，${where}。${hit}${after}${miss}${either}`;
   }
 

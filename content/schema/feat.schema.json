@@ -100,6 +100,7 @@
     },
     "shopDiscountPercent": { "type": "integer", "minimum": 1, "maximum": 99, "description": "購買非魔法物品的折扣百分比。" },
     "quickRitual": { "const": true, "description": "可用該專長資源依原施法時間施放已準備的儀式法術。" },
+    "grantRollAdvantage": { "const": true, "description": "擲自己的 D20 檢定時可消耗一次專長資源取得優勢。" },
     "toolOptions": {
       "description": "限制 grants.tools 可選的工具，填工具組 ID 或工具名稱清單。",
       "oneOf": [
@@ -268,6 +269,8 @@
       "properties": {
         "armor": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["light", "medium", "heavy", "shield"] } },
         "weaponMastery": { "type": "integer", "minimum": 1, "maximum": 6 },
+        "advantage": { "$ref": "feature.schema.json#/definitions/advantage" },
+        "disadvantage": { "$ref": "feature.schema.json#/definitions/advantage" },
         "skills": { "$ref": "#/definitions/skillGrant" },
         "expertise": { "$ref": "#/definitions/skillGrant" },
         "saves": {
@@ -812,6 +815,7 @@
             "description": "提示的文字；{熟練} 換成目前的熟練加值。"
           },
           "while": { "$ref": "feature.schema.json#/definitions/stateId" },
+          "roll": { "$ref": "feature.schema.json#/definitions/rollHint" },
           "castSlotLevels": {
             "type": "array", "minItems": 1, "uniqueItems": true,
             "items": { "type": "integer", "minimum": 1, "maximum": 9 },

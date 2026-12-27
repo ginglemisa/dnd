@@ -13,6 +13,7 @@ duration: { minutes: 1 }
 concentration: true
 save: con
 site:
+  rollMode: { size: true }
   material: 一撮鐵粉
   outcomes:
     - { kind: damage, formula: 1d4, autoOnCast: false, context: 變巨後之後攻擊命中時；傷害類型依原攻擊 }

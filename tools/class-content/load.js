@@ -572,8 +572,10 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
         }
         delete feature.appendTo;
       }
-      (feature.advantage || []).filter(target => !loadRollModeTargets().includes(target))
-        .forEach(target => errors.push(`${where}：advantage 的「${target}」不是技能 ID、「先攻」或「力量豁免」等豁免`));
+      for (const key of ["advantage", "advantageWhileCapable"]) {
+        (feature[key] || []).filter(target => !loadRollModeTargets().includes(target))
+          .forEach(target => errors.push(`${where}：${key} 不認得檢定「${target}」`));
+      }
       checkHints(feature, where, available, feature, features.slice(0, index));
       for (const option of feature.options || []) {
         checkHints(option, `${where} 選項 ${option.id}`, available, feature);

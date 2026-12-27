@@ -21,6 +21,7 @@ actions:
     key: dynamic-action-feat-good-cheer-gaming
 hints:
   - label: 博戲好手
+    roll: { kind: check }
     text: 用熟練賭具與人對局時，為贏得遊戲而做的屬性檢定有優勢。純靠運氣、作弊或識破作弊不適用。
     panels: [skills]
   - label: 共享歡樂

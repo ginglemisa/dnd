@@ -14,7 +14,7 @@ concentration: true
 upcast: true
 site:
   outcomes:
-    - { kind: damage, attack: spell, formula: 1d8, abilityModifier: spellcasting, upcastDice: 1d8, damageType: force, autoOnCast: true, context: 施法時可發動的攻擊命中傷害 }
+    - { kind: damage, attack: spell, attackMode: melee, quickAttack: true, formula: 1d8, abilityModifier: spellcasting, upcastDice: 1d8, damageType: force, autoOnCast: true, context: 施法時可發動的攻擊命中傷害 }
   body: |-
     - 創造一個外形類似你選擇之武器的漂浮幽靈力場，持續到法術結束
     - 力場出現在射程內你選擇的空間，你可以立即對力場5呎內的一個生物進行一次近戰法術攻擊；命中時，目標受到1d8加上你施法屬性調整值的力場傷害

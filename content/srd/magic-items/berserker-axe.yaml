@@ -17,6 +17,7 @@ hints:
     text: 持有狂戰斧時，若其他生物對你造成傷害，須通過 DC 15 感知豁免，否則陷入狂暴。
   - panel: weapons
     when: owned
+    roll: { mode: disadvantage, attack: otherWeapon }
     text: 使用狂戰斧以外的武器攻擊有劣勢。
   - panel: weapon
     text: 狂暴期間把最近的生物視為敵人並攻擊它（見說明）。

@@ -300,12 +300,12 @@
   }
 
   // 聖潔光輪期間按豁免先問來源。已有其他優勢時一定擲 2 顆，不必再問。
-  function getSaveChoice(label, mark) {
+  function getSaveChoice(label, mark, context) {
     if (mark?.mode === "advantage" || !mode().isStateActive(NIMBUS) || mode().isCharacterIncapacitated()) return null;
     const { name } = getFeature(NIMBUS) || {};
     const sameActor = mode().captureCombatCheck();
     return name && spells()?.chooseAdvantage(label, `${name}：這次豁免是邪魔或不死生物造成的嗎？`, () => sameActor() && mode().isStateActive(NIMBUS),
-      { hint: `${spells().QUESTION_HINT}${mark?.mode === "disadvantage" ? `\n目前有劣勢：${mark.sources.join("、")}。` : ""}` });
+      { hint: spells().QUESTION_HINT, context });
   }
 
   // 攻擊提示裡直接祝聖武器，不必切回總覽。

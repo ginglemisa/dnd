@@ -182,6 +182,7 @@ function checkSpell(spell, where, errors) {
   }
   if (!spell.classes.length) errors.push(`${where}：有 site 的法術至少要在一個職業法表`);
   if (spell.site.wildCompanion && spell.id !== "find-familiar") errors.push(`${where}：site.wildCompanion 只用於 find-familiar`);
+  if (spell.site.rollMode && !spell.concentration) errors.push(`${where}：rollMode 只適用於專注法術`);
   checkOutcomes(spell, spell.site.outcomes, `${where} site.outcomes`, errors);
 }
 
@@ -191,6 +192,7 @@ function checkOutcomes(spell, outcomes, where, errors) {
     if (outcome.kind !== "attack" && !outcome.formula && outcome.fixed === undefined) errors.push(`${at}：需要 formula 或 fixed`);
     if (outcome.kind === "attack" && (outcome.formula || outcome.fixed !== undefined)) errors.push(`${at}：attack 不寫 formula、fixed`);
     if (outcome.attackMode && !outcome.attack) errors.push(`${at}：attackMode 需要先指定 attack`);
+    if (outcome.quickAttack && (outcome.attack !== "spell" || !outcome.attackMode)) errors.push(`${at}：quickAttack 須指定法術攻擊和攻擊方式`);
     if (outcome.save && (outcome.attack || ![].concat(spell.save || []).includes(outcome.save))) errors.push(`${at}：效果豁免須列於法術的 save，且不能與這段攻擊並列`);
     if (outcome.onSuccess && (!outcome.save || outcome.kind !== "damage")) errors.push(`${at}：onSuccess 需要有豁免的傷害`);
     if (outcome.halfOnMiss && (!outcome.autoOnCast || outcome.kind !== "damage" || !outcome.formula || outcome.attack || outcome.save)) {

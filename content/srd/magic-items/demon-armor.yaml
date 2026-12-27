@@ -14,8 +14,10 @@ hints:
     text: 詛咒使你無法脫下護甲。徒手打擊造成 1d8 揮砍傷害，命中及傷害 +1（已計算）。
   - panel: skills
     group: defense
+    roll: { mode: disadvantage, save: true }
     text: 對抗惡魔法術與特殊能力的豁免有劣勢。
   - panel: weapons
+    roll: { mode: disadvantage, attack: any }
     text: 對惡魔的攻擊檢定有劣勢。
   - panel: spells
     text: 對惡魔的攻擊檢定有劣勢。

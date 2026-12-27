@@ -14,7 +14,7 @@ upcast: true
 site:
   material: 磨成粉的大黃葉
   outcomes:
-    - { kind: damage, attack: spell, formula: 4d4, upcastDice: 1d4, damageType: acid, autoOnCast: true, context: 命中時初始傷害；未命中時只受初始傷害一半 }
+    - { kind: damage, attack: spell, attackMode: ranged, quickAttack: true, formula: 4d4, upcastDice: 1d4, damageType: acid, autoOnCast: true, context: 命中時初始傷害；未命中時只受初始傷害一半 }
     - { kind: damage, formula: 2d4, upcastDice: 1d4, damageType: acid, autoOnCast: false, context: 命中目標下個回合結束時 }
   body: |-
     - 一支閃爍綠光的箭矢飛向射程內一個目標，並爆散成一陣酸液；對目標進行一次遠程法術攻擊

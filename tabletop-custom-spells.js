@@ -271,8 +271,8 @@
       const castNote = wizard?.castNote?.(spell.spellId);
       const sculptNote = wizard?.getSculptNote(spell.spellId, effectiveLevel);
       if (usesAdvantage && spells.hasInnateAdvantage(spells.getFeatureCastEntry(entry, method))) {
-        body.append(spells.createSelectField("法術攻擊檢定", [["advantage", "有優勢（天生術法）"], ["", "一般（另有劣勢，互相抵銷）"]],
-          attackAdvantage ? "advantage" : "", value => { attackAdvantage = value === "advantage"; }));
+        const ranged = spell.resolution.some(step => step.check?.attack === "spell" && step.check.mode === "ranged");
+        body.append(spells.createInnateAttackField(attackAdvantage, value => { attackAdvantage = value; }, ranged));
       }
       if (patron) body.append(patron.element);
       if (metamagic) body.append(metamagic.element);

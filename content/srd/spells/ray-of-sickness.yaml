@@ -13,7 +13,7 @@ duration: instantaneous
 upcast: true
 site:
   outcomes:
-    - { kind: damage, attack: spell, formula: 2d8, upcastDice: 1d8, damageType: poison, autoOnCast: true, context: 命中時傷害 }
+    - { kind: damage, attack: spell, attackMode: ranged, quickAttack: true, formula: 2d8, upcastDice: 1d8, damageType: poison, autoOnCast: true, context: 命中時傷害 }
   body: |-
     - 向射程內一個生物射出綠色射線，對目標進行一次遠程法術攻擊
     - 命中時，目標受到2d8毒素傷害，並陷入中毒狀態，直到你下個回合結束

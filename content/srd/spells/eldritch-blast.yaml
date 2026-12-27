@@ -12,7 +12,7 @@ components: [ V, S ]
 duration: instantaneous
 site:
   outcomes:
-    - { kind: damage, attack: spell, formula: 1d10, damageType: force, repeatAt5: 2, repeatAt11: 3, repeatAt17: 4, autoOnCast: true, context: 每束各自進行攻擊與傷害擲骰, repeatLabel: 能量束 }
+    - { kind: damage, attack: spell, attackMode: ranged, quickAttack: true, formula: 1d10, damageType: force, repeatAt5: 2, repeatAt11: 3, repeatAt17: 4, autoOnCast: true, context: 每束各自進行攻擊與傷害擲骰, repeatLabel: 能量束 }
   body: |-
     - 擲出一道劈啪作響的能量束，對射程內一個生物或物體進行一次遠程法術攻擊
     - 命中時，目標受到1d10力場傷害

@@ -180,32 +180,87 @@ function buildStealthPenaltyDetail(penalty) {
   return fragment;
 }
 
-// 內容檔職業能力與種族特質（getContentAdvantages()，和角色卡圓框 A 同一份）、魔法物品與效果來源（getActiveEffectAdvantages()／getActiveEffectDisadvantages()）
-// 給的無條件優勢與劣勢（getTabletopRollModes()）：
-// 跑團技能按鈕、豁免、屬性、先攻格、死亡豁免與專注的「優勢」「劣勢」小標籤，滑鼠提示與報讀寫出來源。
-// 同一項同時有優勢與劣勢時互相抵銷、都不標；屬性檢定連那個屬性的技能（敏捷含先攻），來源寫「大力士（專長），力量檢定」。
-// 護甲與重型武器造成的劣勢（getEquipmentRollModeDisadvantages()，和角色卡圓框 D 同一份）只拿來抵銷同一項的優勢，跑團不顯示它們自己的「劣勢」標籤
-// （使用者決定）；荒野形態期間不算（用野獸的數值）。標「優勢」的擲骰會先詢問擲 1 顆或 2 顆取高。角色卡改用圓框 A／D（updateRollModeMarks）。
-// 回傳 { 標記鍵（技能名稱、「先攻」、save:<屬性>、check:<屬性>、deathSave、concentration）: { mode, sources } }。
-function getTabletopRollModes(magic = getActiveMagicEffects(), { wildShape = false, sources, testTarget } = {}) {
+// 角色卡與跑團沿用相同的檢定鍵。先保留兩側的原始來源，顯示時才略去相抵的標籤。
+function getRollSourceMaps(magic, { sources, wildShape, tabletop, request } = {}) {
+  const mode = tabletop ? window.TabletopMode : null;
   const advantages = {};
-  // 職業與等級經 getCharacterClassEntries()／getCharacterTotalLevel()（兼職預備），不直接讀 #class／#level。
-  const contentAdvantages = window.getContentAdvantages?.({ classes: window.getCharacterClassEntries?.() || [],
-    totalLevel: window.getCharacterTotalLevel?.() || 0, race: window.TabletopMode?.getDruidForm?.() ? "" : document.getElementById("race")?.value || "" }) || {};
-  [contentAdvantages, getMagicItemAdvantages(magic), window.getActiveEffectAdvantages?.(sources) || {}].forEach(source => Object.entries(source).forEach(([target, labels]) => {
-    advantages[target] = [...new Set([...(advantages[target] || []), ...labels])];
-  }));
-  if (window.TabletopMode?.isInvisible?.(sources)) {
-    advantages["先攻"] = [...new Set([...(advantages["先攻"] || []), "隱形"])];
+  const content = window.getContentAdvantages?.({ classes: window.getCharacterClassEntries?.() || [],
+    totalLevel: window.getCharacterTotalLevel?.() || 0, race: mode?.getDruidForm?.() ? "" : document.getElementById("race")?.value || "",
+    capable: Boolean(mode && !mode.isCharacterIncapacitated?.()) }) || {};
+  for (const source of [content, getMagicItemAdvantages(magic), window.getActiveEffectAdvantages?.(sources) || {}]) {
+    for (const [key, labels] of Object.entries(source)) (advantages[key] ||= []).push(...labels);
   }
-  const equipmentDisadvantages = wildShape ? {} : window.getEquipmentRollModeDisadvantages?.(getEquipmentRollModeContext(magic)) || {};
-  const modes = window.combineRollModes(advantages, window.getActiveEffectDisadvantages?.(sources) || {}, equipmentDisadvantages);
-  // 擲前加優勢時才需要分辨「沒有優劣勢」和「優劣相抵」。裝備劣勢仍不在跑團模式加標籤。
+  const disadvantages = { ...window.getActiveEffectDisadvantages?.(sources) };
+  const conditions = mode?.getEffectiveConditionKeys?.() || new Set();
+  const add = (map, key, label) => { map[key] = [...(map[key] || []), label]; };
+  if (mode?.isInvisible?.(sources)) add(advantages, "先攻", "隱形");
+  if (mode?.isCharacterIncapacitated?.()) add(disadvantages, "先攻", "失能");
+  if (conditions.has("restrained")) add(disadvantages, "敏捷豁免", "束縛");
+  if (conditions.has("poisoned")) {
+    for (const key of [...Object.keys(CharacterAbilityLabels).map(id => "check:" + id), ...Object.keys(CharacterSkillAbilities), "先攻"]) {
+      add(disadvantages, key, "中毒");
+    }
+  }
+  const spell = mode && window.TabletopSpells?.getRollMaps?.();
+  for (const side of [advantages, disadvantages]) {
+    const map = side === advantages ? spell?.advantages : spell?.disadvantages;
+    for (const [key, labels] of Object.entries(map || {})) for (const label of labels) add(side, key, label);
+    if (side.體質豁免) side.專注 = [...(side.專注 || []), ...side.體質豁免];
+  }
+  const equipment = getEquipmentRollModeContext(magic, request, wildShape && mode?.getShapeForm?.());
+  const armor = window.getEquipmentRollModeDisadvantages?.(equipment) || {};
+  return { advantages, disadvantages, armor, conditions };
+}
+
+// 裝備劣勢維持原本的顯示取捨，只在擲前與抵銷時使用，不額外加跑團標籤。
+function getTabletopRollModes(magic = window.TabletopMode?.getMagicEffects?.() || getActiveMagicEffects(),
+  { wildShape = Boolean(window.TabletopMode?.getShapeForm?.()), sources, testTarget } = {}) {
+  const { advantages, disadvantages, armor } = getRollSourceMaps(magic, { sources, wildShape, tabletop: true });
+  const modes = window.combineRollModes(advantages, disadvantages, armor);
   if (testTarget && !modes[testTarget]) {
     if (window.combineRollModes(advantages)[testTarget]) modes[testTarget] = { mode: "canceled", sources: [] };
-    else if (equipmentDisadvantages[testTarget]?.length) modes[testTarget] = { mode: "disadvantage", sources: equipmentDisadvantages[testTarget] };
+    else if (armor[testTarget]?.length) modes[testTarget] = { mode: "disadvantage", sources: armor[testTarget] };
   }
   return modes;
+}
+
+// 只查本次擲骰。臨時改用其他屬性（原初學識、真擊術等）時，保留技能／武器本身的效果。
+function getTabletopRollSources(request = {}) {
+  const mode = window.TabletopMode;
+  const tabletop = mode?.getMode?.() === "tabletop";
+  const wildShape = tabletop && Boolean(mode.getShapeForm?.());
+  const magic = tabletop ? mode.getMagicEffects() : getActiveMagicEffects();
+  const maps = getRollSourceMaps(magic, { sources: tabletop ? mode.getEffectSources() : undefined, wildShape, tabletop, request });
+  const { d20Target: target, d20Kind: kind, ability } = request;
+  const skillAbility = CharacterSkillAbilities[target];
+  const otherAbility = skillAbility && ability && ability !== skillAbility;
+  const labels = side => otherAbility
+    ? [...(side[target] || []), ...(side[CharacterAbilityLabels[ability] + "檢定"] || [])]
+    : window.combineRollModes(side)[target]?.sources || [];
+  const advantages = labels(maps.advantages);
+  const disadvantages = labels(maps.disadvantages);
+  const notes = [];
+  if (otherAbility) {
+    disadvantages.push(...(maps.armor["check:" + ability] || []));
+    // 改用力量的隱匿仍適用護甲本身的隱匿懲罰。
+    if (target === "隱匿") disadvantages.push(...(maps.armor[target] || []).filter(label => !maps.armor["check:dex"]?.includes(label)));
+  } else disadvantages.push(...(maps.armor[target] || []));
+  if (kind === "attack") {
+    // 雙手持物時的徒手打擊可能沒有對應攻擊列，仍須依實際使用的屬性判斷護甲訓練。
+    if (ability === "str" || ability === "dex") disadvantages.push(...(maps.armor["check:" + ability] || []));
+    for (const key of ["poisoned", "prone", "restrained", "blinded"]) {
+      if (maps.conditions.has(key)) disadvantages.push(...mode.getConditionNames([key]));
+    }
+    if (maps.conditions.has("grappled")) notes.push("擒抱：攻擊擒抱者以外的目標時有劣勢。");
+  }
+  if ((kind === "check" || kind === "attack") && maps.conditions.has("frightened")) notes.push("恐慌：看得見恐懼來源時有劣勢。");
+  const spell = tabletop && window.TabletopSpells?.getRollSources?.(request);
+  const features = [...(window.getD20FeatureOptions?.({ ...request, wildShape }) || []),
+    ...(window.getMagicItemRollOptions?.(magic, request) || [])];
+  for (const feature of features) if (!feature.resourceKey) notes.push(feature.name + "：" + feature.detail);
+  const merge = (base, extra) => [...new Set([...base, ...(extra || [])])];
+  return { advantages: merge(advantages, spell?.advantages), disadvantages: merge(disadvantages, spell?.disadvantages),
+    notes: merge(notes, spell?.notes), features };
 }
 
 // 「優勢」「劣勢」小標籤：mode 是 advantage 或 disadvantage；滑鼠提示「優勢：來源、來源」，報讀接在後面。
@@ -273,17 +328,28 @@ const ROLL_MODE_LETTERS = Object.freeze({ advantage: "A", disadvantage: "D" });
 const ROLL_MODE_LABELS = Object.freeze({ advantage: "優勢", disadvantage: "劣勢" });
 
 // 護甲與重型武器的劣勢要讀的裝備與數值（角色卡的圓框 D 與跑團的抵銷共用）。
-function getEquipmentRollModeContext(magic = getActiveMagicEffects()) {
+function getEquipmentRollModeContext(magic = getActiveMagicEffects(), request = {}, form = null) {
   const abilityIdsByLabel = Object.fromEntries(Object.entries(CharacterAbilityLabels).map(([id, label]) => [label, id]));
-  const armorName = document.getElementById("armor")?.value || "";
+  // 角色卡照原身。變形後只有選擇穿戴、持用的欄位生效，重型武器看形態本身加生效物品後的屬性值。
+  const wear = form && window.TabletopMode.getWildShapeEquipmentWear();
+  const score = id => form ? calculateEffectiveAbilityScore(form.abilities[id], magic.abilities?.[id]).score : getEffectiveAbilityScore(id, magic).score;
+  const armorName = wear && !wear.armor ? "" : document.getElementById("armor")?.value || "";
   const armor = getArmorByName(armorName);
-  const hands = calculateHandAttacks({ magicEffects: magic }).filter(result => result.details).map(result => ({
+  const readHands = !request.d20Kind || (request.d20Kind === "attack" && request.attack !== "beast" && request.d20Target);
+  const attacks = readHands && (!wear || wear.main || wear.off)
+    ? calculateHandAttacks({ magicEffects: magic, ...(form && { tabletop: true, ...getTabletopAttackAbilityModifiers() }) }) : [];
+  const hands = attacks.filter(result => result.details && (!wear || wear[result.key])).map(result => ({
     key: result.key,
     weaponName: result.name,
     heavy: weaponHasProp(result.details.weapon, "重型"),
     ranged: isRangedWeapon(result.details.weapon),
     attackAbility: abilityIdsByLabel[result.details.abilityLabel] || ""
   }));
+  if (request.d20Kind === "attack") {
+    const hand = hands.find(item => "attack:" + item.key === request.d20Target);
+    if (hand && request.ability) hand.attackAbility = request.ability;
+    if (hand && request.attack === "unarmed") hand.heavy = false;
+  }
   return {
     armor: armor ? {
       name: armorName,
@@ -292,7 +358,7 @@ function getEquipmentRollModeContext(magic = getActiveMagicEffects()) {
       stealthDisadvantage: String(armor.隱匿懲罰 || "").trim() === "劣勢" && !magic.armor.noStealthDisadvantage
     } : null,
     hands,
-    abilityScores: { str: getEffectiveAbilityScore("str", magic).score, dex: getEffectiveAbilityScore("dex", magic).score },
+    abilityScores: { str: score("str"), dex: score("dex") },
     weaponAutomation: isWeaponAttackAutomationEnabled()
   };
 }

@@ -88,6 +88,7 @@
         "kind": { "enum": ["damage", "healing", "temporary-hp", "attack"], "description": "傷害、治療、臨時生命值，或攻擊檢定（attack：以施法屬性與熟練加值擲 d20）。" },
         "attack": { "enum": ["spell", "weapon-spellcasting"], "description": "需要法術攻擊（spell），或以施法屬性進行的武器攻擊（weapon-spellcasting）。" },
         "attackMode": { "enum": ["melee", "ranged"], "description": "這一次攻擊的方式。" },
+        "quickAttack": { "const": true, "description": "一般可合併顯示法術命中和傷害骰。需要判斷優劣勢或其他逐擊效果時仍分開處理。" },
         "save": { "$ref": "#/definitions/ability", "description": "此段效果要對抗本次施法的 DC，失敗時套用。" },
         "onSuccess": { "enum": ["none", "half"], "description": "這段豁免成功時的傷害。" },
         "sharePreviousSave": { "const": true, "description": "與前一段傷害共用同一次豁免，兩段分開擲骰，成功時合計減半。" },
@@ -236,6 +237,20 @@
               "formula": { "$ref": "#/definitions/dice" }
             }
           }
+        },
+        "rollMode": {
+          "description": "專注法術的 D20 效果。選自己時才套用固定效果，條件式僅在適用的擲骰前提醒。",
+          "type": "object",
+          "additionalProperties": false,
+          "oneOf": [{ "required": ["saves"] }, { "required": ["checks"] }, { "required": ["size"] }, { "required": ["when"] }],
+          "properties": {
+            "saves": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["str", "dex", "con", "int", "wis", "cha", "death"] } },
+            "checks": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/definitions/ability" }, "description": "施放時選擇其中一項，對該屬性檢定有優勢。" },
+            "size": { "const": true, "description": "變巨或縮小影響力量檢定與力量豁免。" },
+            "when": { "enum": ["attack", "self-save", "save:str", "save:dex", "save:con", "save:int", "save:wis", "save:cha"] },
+            "hint": { "$ref": "#/definitions/line" }
+          },
+          "dependencies": { "when": ["hint"], "hint": ["when"] }
         },
         "persistentEffect": {
           "description": "跑團持續效果。只供跑團模式已支援的法術使用；施放、解除與存檔由跑團模式處理。",

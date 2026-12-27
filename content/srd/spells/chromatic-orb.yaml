@@ -14,7 +14,7 @@ upcast: true
 site:
   material: 一顆價值至少50 GP的鑽石
   outcomes:
-    - { kind: damage, attack: spell, formula: 3d8, upcastDice: 1d8, damageTypes: [ acid, cold, fire, lightning, poison, thunder ], autoOnCast: true, context: 命中時傷害；跳轉後的額外攻擊依術文手動處理 }
+    - { kind: damage, attack: spell, attackMode: ranged, quickAttack: true, formula: 3d8, upcastDice: 1d8, damageTypes: [ acid, cold, fire, lightning, poison, thunder ], autoOnCast: true, context: 命中時傷害；跳轉後的額外攻擊依術文手動處理 }
   body: |-
     - 向射程內一個目標擲出能量球；先從強酸、冷凍、火焰、閃電、毒素或雷鳴中選擇能量球的類型，再對目標進行一次遠程法術攻擊
     - 命中時，目標受到3d8所選類型的傷害

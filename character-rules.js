@@ -2377,6 +2377,7 @@
       sources: [],
       abilities: {},
       hints: [],
+      rollHints: [],
       skills: {},
       checks: 0,
       proficiencyBonus: 0,
@@ -2427,6 +2428,8 @@
         if (hint.requiresPool && !inventory.getCharges(entry).some(pool => pool.id === hint.requiresPool && pool.left > 0)) return;
         const panel = hint.panel || "overview";
         const detail = formatMagicItemHint(hint);
+        // 分頁顯示時會合併同一物品的提示，擲骰則只列這次檢定相關的原始條件。
+        if (hint.roll) result.rollHints.push({ name: label, detail, slot: entry.slot, roll: hint.roll });
         if (panel === "weapon") {
           if (hand) hand.notes.push(detail);
           return;
@@ -2576,13 +2579,30 @@
     return result;
   }
 
+  // 物品的使用方式、同調、變身與剩餘次數已在 getActiveMagicEffects 判斷。
+  // 目標種類、豁免原因、詛咒是否仍生效等留給玩家確認，不能由持有物品直接推定。
+  function getMagicItemRollOptions(effects, request) {
+    const { d20Target: target, d20Kind: kind, ability } = request;
+    const slot = target === "attack:main" ? "mainHand" : target === "attack:off" ? "offHand" : "";
+    const weapon = slot && request.attack === "weapon" && !UNARMED_ATTACK_NAMES.includes(request.weapon);
+    return (effects?.rollHints || []).flatMap(({ name, detail, slot: equipped, roll }) => {
+      const matches = kind === "check" ? roll.skill && roll.skill === target && (!ability || ability === CharacterSkillAbilities[target])
+        : kind === "self-save" ? roll.save && target?.startsWith("save:")
+          : kind === "attack" && (roll.attack === "any"
+            || (weapon && roll.attack === "thisRangedWeapon" && equipped === slot && request.ranged)
+            || (weapon && roll.attack === "otherWeapon" && equipped !== slot));
+      return matches ? [{ name, detail, mode: roll.mode }] : [];
+    });
+  }
+
   /**
    * 內容檔職業能力與種族特質的無條件優勢（advantage）：{ 目標: [來源…] }，來源寫「運動健將（勇士 3 級）」「侏儒狡黠（侏儒）」。
    * 角色卡的圓框 A（getRollModeMarks）與跑團的優勢標籤（sheet-loadout.js 的 getTabletopRollModes）都讀這裡，不另寫一份。
    * classes：[{ classId, level, subclassId }]（getCharacterClassEntries() 的形狀；職業能力看那個職業的等級）；
    * totalLevel：角色等級（種族特質看總等級）；race：種族 ID。目標同 expandRollModeTarget。
+   * capable：只有跑團知道角色目前是否未失能，角色卡不顯示依賴這個條件的優勢。
    */
-  function getContentAdvantages({ classes = [], totalLevel = 0, race = "" } = {}) {
+  function getContentAdvantages({ classes = [], totalLevel = 0, race = "", capable = false } = {}) {
     const result = {};
     const add = (target, label) => {
       result[target] ||= [];
@@ -2591,16 +2611,64 @@
     classes.forEach(({ classId, level = 0, subclassId = "" }) => {
       const classRules = getClassRules(classId);
       if (!classRules) return;
-      getClassFeatureRules(classId, subclassId).filter(feature => feature.advantage && level >= feature.level).forEach((feature) => {
+      getClassFeatureRules(classId, subclassId).forEach((feature) => {
+        const active = capable && feature.advantageWhileCapable;
+        if (level < feature.level || (!feature.advantage && !active)) return;
         const subclass = feature.subclass ? classRules.subclasses.find(item => item.id === feature.subclass) : null;
         const owner = subclass ? subclass.shortName || subclass.name : classRules.name;
-        feature.advantage.forEach(target => add(target, `${feature.name}（${owner} ${feature.level} 級）`));
+        for (const target of [...(feature.advantage || []), ...(active || [])]) add(target, `${feature.name}（${owner} ${feature.level} 級）`);
       });
     });
     const raceRules = getRaceRules(race);
     (raceRules?.traits || []).filter(trait => trait.advantage && totalLevel >= trait.level)
       .forEach(trait => trait.advantage.forEach(target => add(target, `${trait.name}（${raceRules.name}）`)));
     return result;
+  }
+
+  // 情境提示只提供這次可能適用的來源，不預設成立。排除劣勢只認這次攻擊的武器，不能看另一手。
+  function getD20FeatureOptions(request = {}) {
+    const { kind = request.d20Kind, target = request.d20Target || "", weapon, attack } = request;
+    const skill = request.skill || (Object.hasOwn(CharacterSkillAbilities, target) ? target : "");
+    const ability = request.ability || CharacterSkillAbilities[skill] || target.split(":")[1];
+    const options = [];
+    const add = (hint, name, detail, feat) => {
+      const roll = hint?.roll;
+      if (!roll || roll.kind !== kind || !detail) return;
+      // 沒有限定技能、屬性的特殊用途（例如以工具操作）只在一般屬性檢定詢問。
+      if (kind === "check" && (target === "先攻" || (!roll.skills && !roll.ability && !target.startsWith("check:")))) return;
+      if (kind === "self-save" && (target === "deathSave" || target === "concentration")) return;
+      if (roll.skills && !roll.skills.includes(skill)) return;
+      if (roll.ability && roll.ability !== ability) return;
+      if (roll.attack && roll.attack !== attack) return;
+      if (hint.while && !globalScope.TabletopMode?.isStateActive?.(hint.while)) return;
+      if (roll.ignore) {
+        if (request.ranged === false) return;
+        if (hint.weaponCondition === "ranged" && !globalScope.isRangedWeapon?.(weapon)) return;
+        if (hint.weaponCondition === "listedWeapon") {
+          const base = globalScope.getWeaponDefinition?.(weapon)?.name;
+          if (!base || !feat.weaponDamage?.weapons?.includes(base)) return;
+        }
+        options.push({ name, detail, mode: "ignore", ignores: [roll.ignore] });
+      } else options.push({ name, detail, mode: "advantage" });
+    };
+    const usage = globalScope.getFeatUsageEntries?.() || [];
+    for (const id of new Set(usage.filter(entry => entry.usable).map(entry => entry.value))) {
+      const feat = getFeatRules(id);
+      if (!feat || feat.source === "user") continue;
+      const name = getFeatName(id);
+      if (feat.grantRollAdvantage && feat.resource) options.push({
+        name, detail: `消耗 1 次${feat.resource.label}，這次檢定有優勢。`, mode: "advantage", resourceKey: feat.resource.key
+      });
+      for (const hint of feat.hints || []) add(hint, name, hint.text, feat);
+    }
+    if (!request.wildShape && !globalScope.TabletopMode?.getDruidForm?.()) {
+      const race = globalScope.document?.getElementById?.("race")?.value;
+      const level = getCharacterTotalLevel();
+      for (const trait of getRaceRules(race)?.traits || []) {
+        if (trait.level <= level && trait.hint?.roll) add(trait.hint, trait.name, getRaceText(race)?.hints?.[trait.id]);
+      }
+    }
+    return options;
   }
 
   /**
@@ -3325,7 +3393,9 @@
     getActiveMagicEffects,
     isMagicItemEntryActive,
     getMagicItemAdvantages,
+    getMagicItemRollOptions,
     getContentAdvantages,
+    getD20FeatureOptions,
     getEquipmentRollModeDisadvantages,
     getRollModeMarks,
     calculateEffectiveAbilityScore,

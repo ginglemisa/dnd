@@ -296,6 +296,7 @@ async function checkPolymorph(browser, baseUrl) {
     await creature.getByRole("button", { name: "關閉", exact: true }).click();
     await page.evaluate(() => {
       DiceRoller.setEnabled(true);
+      TabletopMode.applyState({ ...TabletopMode.collectState(), activeConditions: ["poisoned"] });
       const original = crypto.getRandomValues;
       window.restoreRechargeRandom = () => { crypto.getRandomValues = original; };
       crypto.getRandomValues = items => { items[0] = window.rechargeDieValue; return items; };
@@ -310,6 +311,37 @@ async function checkPolymorph(browser, baseUrl) {
     await rollRecharge.click();
     assert.equal(await checkbox.isChecked(), false, "successful recharge restores the ability");
     await page.evaluate(() => window.restoreRechargeRandom());
+    const expressions = () => page.evaluate(() => window.__creatureExpressions);
+    await page.evaluate(() => {
+      window.__creatureExpressions = [];
+      addEventListener("diceroll", event => window.__creatureExpressions.push(event.detail.expression));
+    });
+    const rock = rechargeable.getByRole("button", { name: /命中/u });
+    await rock.click();
+    await page.getByText(/劣勢來源：.*中毒/u).waitFor();
+    await page.getByRole("button", { name: "擲 2 顆取低", exact: true }).click();
+    assert.match((await expressions())[0], /^2d20 取低\+5/u, "自己的形態套用角色中毒");
+    await creature.getByRole("button", { name: "關閉", exact: true }).click();
+    await page.evaluate(() => { void CreatureDialog.open({ creatureId: "ape" }); });
+    await rock.click();
+    assert.equal((await expressions())[1], "1d20+5", "外部生物不套用角色劣勢或祝福");
+    await page.evaluate(() => { document.getElementById("d20-ask-toggle").checked = true; });
+    await rock.click();
+    await page.getByRole("button", { name: "取消", exact: true }).click();
+    assert.equal((await expressions()).length, 2);
+    await rock.click();
+    await page.getByRole("button", { name: "擲 2 顆取高", exact: true }).click();
+    await rechargeable.getByRole("button", { name: /傷害/u }).click();
+    assert.deepEqual((await expressions()).slice(2), ["2d20 取高+5", "2d6+3"]);
+    await creature.getByRole("button", { name: "關閉", exact: true }).click();
+    await page.evaluate(() => {
+      const card = BestiaryViewer.createCardElement("otherworldly_steed", { cast: { values: { 法術環階: 3, 法術命中: 7 } } });
+      void AppDialog.showContent({ title: "召喚物", renderContent: body => body.append(card) });
+    });
+    await page.locator('[data-bestiary-hit="7"]').click();
+    await page.getByRole("button", { name: "擲 2 顆取低", exact: true }).click();
+    await page.locator('[data-bestiary-roll="1d8+3"]').click();
+    assert.deepEqual((await expressions()).slice(4), ["2d20 取低+7", "1d8+3"], "法術召喚物只有命中詢問擲法");
     assert.deepEqual(pageErrors, [], "polymorph browser runtime errors");
     console.log("Polymorph: targets, cancellation, concentration, temporary HP, undo, save, sharing and creature usage passed.");
   } finally {
@@ -849,6 +881,81 @@ async function checkWildShapeEquipmentChoices(page) {
     "other worn: the ring adds AC and saves, the boots give stealth advantage, the belt's Strength 21 beats the wolf's 14");
   assert.deepEqual(await shape({ main: "wear" }), { ok: true, ac: "14", dexSave: "+4", str: "+2", strSource: "", tags: [] }, "main hand worn: the Staff of Power adds AC and saves");
   await page.evaluate(() => { TabletopMode.commitDruidOperation("end", {}, TabletopMode.getDruidContext().token); TabletopMode.setMode("sheet"); });
+}
+
+// 裝備劣勢也依形態與各欄的處置判斷，和魔法物品優勢相抵。拿著重型武器不影響野獸自己的攻擊。
+async function checkWildShapeRollModes(page) {
+  const enabled = await page.evaluate(async () => {
+    const enabled = DiceRoller.isEnabled();
+    TabletopMode.setMode("sheet");
+    TabletopMode.applyState({});
+    await applyStateObject({ class: "druid", level: "8", str: "8", dex: "16", con: "14", int: "12", wis: "18", cha: "10", hp: "40",
+      __autoCalculatedChecks: true, "weapon-attack-automation": true, armor: "鱗甲", mainHand: "巨劍", offHand: "長弓", offHandAsMain: true,
+      __inventory: { version: 1, items: [
+        { uid: "armor", itemId: "鱗甲", quantity: 1 }, { uid: "sword", itemId: "巨劍", quantity: 1 }, { uid: "bow", itemId: "長弓", quantity: 1 },
+        { uid: "cloak", quantity: 1, worn: true, attuned: true, magic: { id: "cloak-of-elvenkind" } },
+        { uid: "belt", quantity: 1, worn: true, attuned: true, magic: { id: "belt-of-giant-strength", giant: "hill" } }
+      ] } });
+    DiceRoller.setEnabled(true);
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("skills");
+    return enabled;
+  });
+  const shape = (key, equipment) => page.evaluate(async ({ key, equipment }) => {
+    const run = (action, options) => TabletopMode.commitDruidOperation(action, options, TabletopMode.getDruidContext().token);
+    run("end", {});
+    TabletopMode.setBuiltInResourceSpent("druid-wild-shape", 0, 3);
+    run("known", { keys: [key] });
+    const result = run("shape", { key, equipment: { armor: "merge", main: "merge", off: "merge", other: "merge", ...equipment } });
+    if (!result.ok) throw Error(result.message);
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    const sources = request => getTabletopRollSources(request).disadvantages;
+    const weapon = hand => sources({ d20Kind: "attack", attack: "weapon", d20Target: "attack:" + hand });
+    return { stealth: sources({ d20Kind: "check", d20Target: "隱匿" }), dex: sources({ d20Kind: "self-save", d20Target: "save:dex" }),
+      main: weapon("main"), off: weapon("off") };
+  }, { key, equipment });
+  const stealth = page.locator(".tabletop-skill-value button").filter({ hasText: "隱匿" });
+  const dialog = page.locator(".app-dialog__surface:visible");
+  const last = () => page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1"))[0]);
+  const worn = await shape("wolf", { armor: "wear", other: "wear" });
+  assert.ok(worn.stealth.includes("隱匿劣勢（鱗甲）"));
+  assert.deepEqual(worn.dex, ["未受訓的護甲（鱗甲）"]);
+  assert.equal(await stealth.locator(".magic-advantage-tag").count(), 0);
+  await stealth.click();
+  assert.match((await last()).expression, /^1d20/u, "精靈斗篷抵銷鱗甲的隱匿劣勢和未受訓劣勢");
+  await shape("wolf", { armor: "wear", other: "drop" });
+  await stealth.click();
+  assert.match(await dialog.innerText(), /隱匿劣勢（鱗甲）/u);
+  await dialog.getByRole("button", { name: "擲 2 顆取低" }).click();
+  assert.match((await last()).expression, /^2d20 取低/u);
+  assert.deepEqual((await shape("wolf", { other: "wear" })).stealth, []);
+  await stealth.click();
+  assert.match(await dialog.innerText(), /精靈斗篷/u);
+  await dialog.getByRole("button", { name: "擲 2 顆取高" }).click();
+  assert.match((await last()).expression, /^2d20 取高/u);
+
+  await page.evaluate(() => TabletopMode.setPanel("actions"));
+  assert.deepEqual(await shape("wolf", { armor: "drop", main: "wear" }), { stealth: [], dex: [], main: [], off: [] },
+    "掉落的護甲無效，力量 14 的狼使用巨劍不受原身力量 8 影響");
+  const cat = await shape("cat", { main: "wear" });
+  assert.deepEqual(cat.main, ["重型武器（巨劍），力量未達 13"]);
+  const attacks = page.locator("#tabletop-weapon-summary");
+  await attacks.getByRole("button", { name: /擲主手 巨劍命中/u }).click();
+  assert.match(await dialog.innerText(), /重型武器（巨劍）/u);
+  await dialog.getByRole("button", { name: "擲 2 顆取低" }).click();
+  assert.match((await last()).expression, /^2d20 取低/u);
+  await attacks.locator(".druid-beast-attacks").getByRole("button", { name: /命中/u }).first().click();
+  assert.match((await last()).expression, /^1d20/u, "貓的攻擊不套用巨劍的劣勢");
+  assert.deepEqual((await shape("cat", { main: "wear", other: "wear" })).main, [], "穿戴腰帶的貓使用力量 21");
+  const bear = await shape("brown_bear", { main: "drop", off: "wear" });
+  assert.deepEqual(bear.off, ["重型武器（長弓），敏捷未達 13"], "持用主手 2 的長弓看棕熊敏捷，原身敏捷 16 不適用");
+  assert.deepEqual((await shape("brown_bear", { off: "drop" })).off, []);
+  await page.evaluate(enabled => {
+    TabletopMode.commitDruidOperation("end", {}, TabletopMode.getDruidContext().token);
+    TabletopMode.setMode("sheet");
+    DiceRoller.setEnabled(enabled);
+  }, enabled);
 }
 
 // 荒野形態的武器攻擊卡：主手選持用時列在野獸攻擊下方，用野獸的力量算，魔法武器的加值照算（變身選擇的新規則）；預設融入時沒有武器卡。
@@ -2309,6 +2416,7 @@ async function main() {
     await checkMagicItemsInWildShape(page);
     await checkMagicEffectsInWildShape(page);
     await checkWildShapeEquipmentChoices(page);
+    await checkWildShapeRollModes(page);
     await checkWildShapeMagicWeaponCard(page);
     await checkMagicItemButtonsInWildShape(page);
     await checkHighLevelDruid(page);

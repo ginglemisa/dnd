@@ -311,7 +311,11 @@
         const dice = globalScope.DiceRoller;
         roll.disabled = !dice?.isEnabled?.() || !dice.canRollExpression(expression);
         if (roll.disabled) roll.title = "請先開啟擲骰系統";
-        roll.addEventListener("click", () => dice.rollExpression(expression, { label: `${creature.name}・${action} ${expression}` }));
+        const label = `${creature.name}・${action} ${expression}`;
+        const hit = Number(roll.dataset.bestiaryHit);
+        roll.addEventListener("click", () => Number.isInteger(hit)
+          ? globalScope.TabletopResolution.rollCreatureAttack(hit, label, roll)
+          : dice.rollExpression(expression, { label }));
       });
       decorateCard(content);
     };

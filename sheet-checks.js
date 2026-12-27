@@ -399,11 +399,22 @@ function applyStatTextMaxLengthLimit() {
   });
 }
 
+// 被動察覺只套用已確定的淨優劣勢。擲前才知道的情境（如仰賴視覺）由 DM 判斷。
+function getPassivePerceptionBreakdown(perception, mark) {
+  if (mark === undefined) {
+    const { advantages, disadvantages } = getRollSourceMaps(getActiveMagicEffects(), { request: { d20Kind: "check" } });
+    mark = combineRollModes(advantages, disadvantages).察覺;
+  }
+  const rows = [{ label: "基礎", value: 10, text: "10" }, { label: "察覺技能", value: perception }];
+  if (mark) rows.push({ label: mark.mode === "advantage" ? "察覺優勢" : "察覺劣勢", value: mark.mode === "advantage" ? 5 : -5 });
+  return { total: sumCalculationRows(rows), rows };
+}
+
 function updatePassivePerceptionDisplay() {
   const perceptionRaw = String(document.getElementById("skill-察覺")?.value ?? "").trim();
   const passivePerception = document.getElementById("passive-perception");
   if (!passivePerception || !isAutomaticKeyStatsEnabled()) return;
-  passivePerception.value = perceptionRaw ? String(10 + parseSignedValue(perceptionRaw)) : "";
+  passivePerception.value = perceptionRaw ? String(getPassivePerceptionBreakdown(parseSignedValue(perceptionRaw)).total) : "";
 }
 
 // 先攻的計算值；敏捷空白或無法判讀時為 null。effects 同 getModifier。
@@ -516,8 +527,7 @@ function getCalculationTip(trigger) {
   if (type === "speed") return getSpeedCalculationTip();
   if (type === "passive-perception") {
     const perception = parseSignedValue(document.getElementById("skill-察覺")?.value);
-    return buildCalculationPopupTip("被動察覺計算", { total: 10 + perception, rows: [
-      { label: "基礎", value: 10, text: "10" }, { label: "察覺技能", value: perception }] }, String);
+    return buildCalculationPopupTip("被動察覺計算", getPassivePerceptionBreakdown(perception), String);
   }
   if (type === "initiative") return buildCalculationPopupTip("先攻計算", getInitiativeBreakdown());
   if (type === "save") {

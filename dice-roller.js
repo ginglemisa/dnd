@@ -778,6 +778,7 @@
         normalized.count = 1;
         normalized.label += "・" + replacement.label;
       }
+      if (normalized.sides === 20 && normalized.count === 2 && request.keepHighest === true && request.keepLowest === true) normalized.count = 1;
       const values = replacement ? [replacement.value] : Array.from(
         { length: normalized.count },
         () => rollDie(normalized.sides)
@@ -810,6 +811,7 @@
       const { total: floor, label: floorLabel } = request.optionalTotal || {};
       // describeTotal 說明總值的結果（例如有沒有達到難度）。
       const note = !singleD20 ? "" : [
+        request.rollModeNote,
         request.describeTotal?.(total),
         Number.isInteger(minimum) && minimum <= 20 && diceTotal < minimum
           && `${label || ""}可將原骰視為 ${minimum}，總值 ${minimum + extra}`,
@@ -1066,6 +1068,7 @@
           sharePreviousSave: entry?.sharePreviousSave === true,
           halveOnMiss: entry?.halveOnMiss === true,
           advantage: entry?.advantage === true,
+          disadvantage: entry?.disadvantage === true,
           bonusDie: entry?.bonusDie || null
         });
       });
@@ -1080,11 +1083,13 @@
       }
 
       const rolls = normalizedEntries.map(entry => {
-        const [die, ...modifiers] = entry.advantage ? parseExpression(entry.expression).terms : [];
-        // 有優勢時改擲兩顆 d20，骰式最後的加骰仍只擲一顆。
+        const paired = entry.advantage !== entry.disadvantage;
+        const [die, ...modifiers] = paired && entry.expression ? parseExpression(entry.expression).terms : [];
+        // 只有單邊來源時才取高或取低，骰式最後的加骰仍只擲一顆。
         if (entry.bonusDie && modifiers.length && modifiers[modifiers.length - 1].type === "dice") modifiers.pop();
         if (die?.sides === 20 && die.count === 1 && modifiers.every(term => term.type === "modifier")) {
-          const result = performQuickRoll({ count: 2, sides: 20, keepHighest: true, includeModifier: true, notify: false, bonusDie: entry.bonusDie,
+          const result = performQuickRoll({ count: 2, sides: 20, keepHighest: entry.advantage, keepLowest: entry.disadvantage,
+            includeModifier: true, notify: false, bonusDie: entry.bonusDie,
             modifier: modifiers.reduce((sum, term) => sum + term.value, 0), label: entry.label });
           return result ? { entry, result } : null;
         }

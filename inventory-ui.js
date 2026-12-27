@@ -889,12 +889,22 @@
       const proficient = isToolProficient(entry);
       const modifier = abilityModifier(actions.check.ability) + (proficient ? proficiencyBonus() : 0);
       const abilityLabel = ABILITY_LABELS[actions.check.ability] || "";
+      // 同一件工具每次用途不同，相關技能由玩家與 DM 確認。熟練加值只算一次。
+      let relatedSkill = null;
+      if (proficient) {
+        relatedSkill = el("input");
+        relatedSkill.type = "checkbox";
+        relatedSkill.dataset.stateTransient = "true";
+        const choice = el("label", "inventory-check");
+        choice.append(relatedSkill, "這次也用到熟練的技能（有優勢）");
+        rows.push(choice);
+      }
       const roll = actionButton(`${abilityLabel}檢定 ${signed(modifier)}`, trigger => {
-        const test = { count: 1, sides: 20, modifier, d20Kind: "check", d20Target: "check:" + actions.check.ability, includeModifier: true, label: `${label}（${abilityLabel}檢定）`,
-          optionalMinimum: globalScope.TabletopMode?.getCheckDieMinimum?.(actions.check.ability, { proficient }) };
-        if (globalScope.TabletopMode?.getMode() !== "tabletop") return globalScope.DiceRoller?.roll?.(test);
-        if (actions.check.advantage && globalScope.TabletopResolution.needsD20Choice("check", true)) Object.assign(test, { count: 2, keepHighest: true });
-        globalScope.TabletopResolution.rollD20(test, trigger);
+        globalScope.TabletopResolution.rollD20({
+          count: 1, sides: 20, modifier, d20Kind: "check", d20Target: "check:" + actions.check.ability, action: "tool", includeModifier: true,
+          label: `${label}（${abilityLabel}檢定）`, advantages: [actions.check.advantage && label, relatedSkill?.checked && "工具與技能都熟練"].filter(Boolean),
+          optionalMinimum: globalScope.TabletopMode?.getCheckDieMinimum?.(actions.check.ability, { proficient })
+        }, trigger);
       }, `擲${label}的${abilityLabel}檢定`);
       const tags = [proficient ? "含熟練加值" : "未熟練", actions.check.advantage ? "有優勢" : ""].filter(Boolean).join("・");
       if (globalScope.TabletopMode?.getMode() === "tabletop") {

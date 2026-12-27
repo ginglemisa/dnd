@@ -13,7 +13,7 @@ duration: instantaneous
 upcast: true
 site:
   outcomes:
-    - { kind: damage, attack: spell, formula: 2d6, damageType: fire, repeat: 3, repeatPerSlot: 1, autoOnCast: true, context: 每道射線各自進行攻擊與傷害擲骰, repeatLabel: 射線 }
+    - { kind: damage, attack: spell, attackMode: ranged, quickAttack: true, formula: 2d6, damageType: fire, repeat: 3, repeatPerSlot: 1, autoOnCast: true, context: 每道射線各自進行攻擊與傷害擲骰, repeatLabel: 射線 }
   body: |-
     - 擲出三道火焰射線，可擲向射程內同一個目標或多個目標
     - 每道射線分別進行一次遠程法術攻擊；命中時，目標受到2d6火焰傷害

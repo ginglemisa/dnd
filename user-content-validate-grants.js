@@ -110,7 +110,7 @@ const createUserValidateGrants = ({
    *   expertise: [隱匿…] 或 { choose: N, from? }——技能專精，只提醒
    *   tools: N（工具熟練名額，只提醒）
    *   resistances: [fire…] 或 { choose: N, from? }——傷害抗性，實際生效（跑團總覽）
-   *   advantage: ["隱匿", "先攻", "敏捷豁免"…] 或 { choose: N, from? }——檢定優勢（同內容檔 advantage），只顯示，不自動擲兩次
+   *   advantage: ["隱匿", "先攻", "敏捷豁免"…] 或 { choose: N, from? }——檢定優勢（同內容檔 advantage），跑團擲前合併判定
    *   armor: [light, medium, heavy, shield, special]（護甲訓練，實際生效；special 是特殊護甲）、armorItems: [品名或 user-item-…]（指定的特殊護甲）
    *   weapons: { categories?: [simple, martial, improvised, special], items?: [武器名稱或 user-item-…], withProperty?: [{ categories, properties }] }
    *     （三種寫法取聯集；舊的 improvisedWeapons: true 讀進來時併進 categories 的 improvised）、weaponMastery: N（武器：熟練實際生效，精通在專長列下方選）
@@ -119,7 +119,7 @@ const createUserValidateGrants = ({
    *   languages: [elvish…] 或 { fixed?, choose: N, from? }——語言（語言代號；技能頁語言區列一行、PDF 語言欄，玩家選的在專長方框裡選）
    *   languageNames: ["鴉語"…]——自己寫的語言名稱（1～2 個、每個 ≤8 字，編輯視窗「語言」一項的「自己寫」；技能頁、PDF 語言欄、{語言} 接在固定的語言後面）
    *   immunities: [poison…]——傷害免疫；conditionImmunities: [charmed…]——狀態免疫（condition.js 的 key）；都只有固定，跑團總覽列出
-   *   disadvantage: ["隱匿"…]——檢定劣勢（目標同 advantage，只有固定），只顯示
+   *   disadvantage: ["隱匿"…]——檢定劣勢（目標同 advantage，只有固定）
    *   darkvision: N（呎，5～300，5 的倍數）——黑暗視覺，和種族、魔鬼視界、魔法物品取最大
    *   movement: { swim?, climb?, fly?（呎數或 "speed"＝等於步行速度）, hover?: true（要有 fly）, minimum?（步行至少幾呎） }——同魔法物品，各來源同一種取最大
    *   deathSaveMinimum: N（2～19）——死亡豁免原骰低於 N 時算 N，和魔法物品取最大

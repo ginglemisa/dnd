@@ -1396,7 +1396,7 @@
     }, kind);
   }
 
-  function prepareClassEntityCommand(context, uids, actionId) {
+  function prepareClassEntityCommand(context, uids, actionId, hitModes) {
     const fail = reason => ({ ok: false, reason });
     if (!context) return fail(CLASS_ENTITY_CHANGED);
     if (context.message) return fail(context.message);
@@ -1414,24 +1414,30 @@
     if (Number.isInteger(action.hit)) {
       const total = action.hit + context.attackBonus;
       if (context.attackBonus) attackBreakdown = { base: action.hit, bonus: context.attackBonus, total };
-      expressions.push({ expression: `1d20${total < 0 ? total : `+${total}`}`, label: "命中" });
+      expressions.push({ expression: `1d20${total < 0 ? total : `+${total}`}`, label: "命中", check: "attack" });
     }
     for (const damage of action.damage || []) {
       if (damage.expression && !damage.inText) expressions.push({ expression: damage.expression, label: damage.type });
     }
     const dice = globalScope.DiceRoller;
     const rollable = dice?.isEnabled?.() && expressions.length && expressions.every(entry => dice.canRollExpression(entry.expression));
-    const rolls = rollable ? targets.flatMap(target => expressions.map(entry => ({ ...entry, label: `${target.label}・${entry.label}` }))) : [];
+    const rolls = rollable ? targets.flatMap(target => expressions.map(entry => {
+      const mode = entry.check === "attack" && hitModes[target.uid];
+      return { ...entry, targetUid: target.uid, label: `${target.label}・${entry.label}`,
+        ...(mode === "high" && { advantage: true }), ...(mode === "low" && { disadvantage: true }) };
+    })) : [];
     return { ok: true, fingerprint: JSON.stringify([context, uids, actionId, Boolean(rollable)]), targets, action, rolls, attackBreakdown,
       consumesPersonalUses: targets.some(entry => entry.commandLimit !== null),
       expressions: rollable ? expressions.map(entry => entry.expression) : [], resource: context.resource };
   }
 
-  function getClassEntityCommand(context, uids, actionId) {
-    const preview = prepareClassEntityCommand(context, uids, actionId);
+  function getClassEntityCommand(context, uids, actionId, choices) {
+    // 擲法依出手者記在本次確認中，與共同資源一起確認，不寫入角色。
+    const hitModes = { ...choices };
+    const preview = prepareClassEntityCommand(context, uids, actionId, hitModes);
     if (!preview.ok) return preview;
     const token = Object.freeze({});
-    classEntityCommandConfirmations.set(token, { fingerprint: preview.fingerprint, kind: context.feature.kind });
+    classEntityCommandConfirmations.set(token, { fingerprint: preview.fingerprint, kind: context.feature.kind, hitModes });
     return { ...preview, token };
   }
 
@@ -1441,7 +1447,7 @@
     if (!confirmation) return stale;
     classEntityCommandConfirmations.delete(token);
     const result = await applyClassEntityOperation("指揮", () => {
-      const command = prepareClassEntityCommand(getClassEntityContext(featureId, "command"), uids, actionId);
+      const command = prepareClassEntityCommand(getClassEntityContext(featureId, "command"), uids, actionId, confirmation.hitModes);
       if (!command.ok || command.fingerprint !== confirmation.fingerprint || !spendClassEntityResource(command.resource)) return stale;
       for (const target of command.targets) {
         if (target.commandLimit === null) continue;
@@ -3355,6 +3361,11 @@
     return { primary: { label: dodge ? "使用直覺閃避" : "豁免失敗減半", disabled, run }, status: disabled ? "失能時無法使用" : status };
   }
 
+  // 只讀調整值本身（.modifier-main），不含角色卡的 ✦ 標記。
+  function readAbilityModifier(ability) {
+    return getDruidEffectiveValue(`${ability}-mod`, getReadOnlySourceValue(document.querySelector(`#${ability}-mod .modifier-main`) || document.getElementById(`${ability}-mod`)));
+  }
+
   // 快手與靈巧動作沿用技能頁的實際加值。盜賊已熟練盜賊工具，巧手也熟練時只再取得優勢。
   function getRogueSkillCheck(skill, tools) {
     const field = "skill-" + skill;
@@ -3364,8 +3375,14 @@
     const toolBonus = tools && !trained ? getToolProficiency(skill, sources) : 0;
     const penalty = getExhaustionEffects(combatState.exhaustionLevel).d20Penalty;
     const bonus = skillBonus === null || !Number.isInteger(toolBonus) ? null : skillBonus + toolBonus - penalty;
-    return { bonus, penalty, ...getSkillRollSources(skill, sources, tools && trained ? ["工具與" + skill + "都熟練"] : []),
+    const check = { bonus, penalty, ...getSkillRollSources(skill, tools && trained),
       optionalMinimum: getCheckDieMinimum("dex", { skill, proficient: tools }) };
+    if (skill === "隱匿") {
+      const strength = globalScope.TabletopBarbarian?.getPrimalModifier(skill, bonus, ability => parseRollModifier(readAbilityModifier(ability)));
+      if (Number.isInteger(strength)) check.primal = { ability: "str", bonus: strength, penalty, ...getSkillRollSources(skill, false, "str"),
+        optionalMinimum: getCheckDieMinimum("str", { skill }), optionalTotal: getCheckTotalMinimum("str") };
+    }
+    return check;
   }
 
   // 用工具熟練取代技能熟練時，技能欄裡萬事通的半個熟練加值不能再算一次。手填的技能欄不知道含不含，照原值。
@@ -3377,19 +3394,12 @@
     return proficiencyBonus - (jack || 0);
   }
 
-  // 角色資料已知的優勢與劣勢來源。場景給的由玩家自行判斷。
-  function getSkillRollSources(skill, sources, extra) {
-    const magic = getMagicEffects();
-    const beast = Boolean(getShapeForm());
-    const mark = globalScope.getTabletopRollModes?.(magic, { wildShape: true, sources })?.[skill];
-    const equipment = beast ? [] : globalScope.getEquipmentRollModeDisadvantages?.(globalScope.getEquipmentRollModeContext?.(magic))?.[skill] || [];
-    const conditions = getEffectiveConditionKeys();
-    return {
-      advantages: [...extra, ...(mark?.mode === "advantage" ? mark.sources : [])],
-      disadvantages: [...(mark?.mode === "disadvantage" ? mark.sources : []), ...equipment,
-        ...getConditionNames(["poisoned"].filter(key => conditions.has(key)))],
-      notes: conditions.has("frightened") ? [getConditionNames(["frightened"])[0] + "：看得見恐懼來源時有劣勢。"] : []
-    };
+  // 保留所有來源，避免先抵銷後，快手的工具優勢又讓檢定變成取高。
+  function getSkillRollSources(skill, bothTrained, ability = "dex") {
+    const { advantages, disadvantages, notes } = globalScope.getTabletopRollSources({
+      d20Target: skill, d20Kind: "check", ability, action: skill === "隱匿" ? "hide" : "sleight"
+    });
+    return { advantages: bothTrained ? ["工具與" + skill + "都熟練", ...advantages] : advantages, disadvantages, notes };
   }
 
   function getPaladinAuraBonus(level) {
@@ -4147,7 +4157,7 @@
 
   // 一般豁免由玩家確認失敗。有 DC 的分段結算可傳入當次加值。
   // HP 對話框須等傷害確認才記次，取消時連同原豁免一起作廢。
-  async function requestSaveReroll(benefit, { trigger, ability, modifier, defer = false, original, passed = false } = {}) {
+  async function requestSaveReroll(benefit, { trigger, ability, modifier, defer = false, original, prior, passed = false } = {}) {
     const field = document.createElement("label");
     field.className = "tabletop-cast-form__field";
     const select = document.createElement("select");
@@ -4156,6 +4166,7 @@
     const read = key => saveExpression(modifier ?? parseRollModifier(getTabletopSaveValue(key)), benefit.bonus);
     const entries = new Map((ability ? [ability] : ABILITY_KEYS).map(key => [key, read(key)]));
     const recent = !ability && entries.has(trigger?.dataset.saveAbility) ? trigger.dataset.saveAbility : "";
+    if (recent) prior = trigger.lastSaveRoll;
     if (!ability && !recent) {
       const placeholder = new Option("請選擇剛才失敗的豁免", "", true, true);
       placeholder.disabled = true;
@@ -4170,13 +4181,38 @@
     detail.textContent = (recent ? "已帶入剛才擲的豁免，可改選。" : "")
       + (benefit.advantage ? "會擲 2 顆 d20 取高。" : "若原擲有優勢或劣勢，只重擲一顆，另一顆保留。請依原優劣勢判定。");
     const penalty = getExhaustionEffects(combatState.exhaustionLevel).d20Penalty;
-    if (penalty) detail.textContent += ability ? `重擲會自動扣力竭 ${penalty}。` : `剛才的總值請自行扣力竭 ${penalty}，重擲會自動扣。`;
+    const penaltyHint = !penalty ? "" : ability ? `重擲會自動扣力竭 ${penalty}。` : `剛才的總值請自行扣力竭 ${penalty}，重擲會自動扣。`;
+    detail.textContent += penaltyHint;
     field.append(detail);
+    // 結算仍握有原骰時只替換一顆，保留當次加值與祝福術的骰面。手擲沒有原骰，沿用玩家確認流程。
+    const paired = !benefit.advantage && prior?.keptValue != null && prior.values?.length === 2;
+    const replace = paired && document.createElement("select");
+    if (replace) {
+      replace.dataset.stateTransient = "true";
+      replace.setAttribute("aria-label", "選擇重擲的 d20");
+      prior.values.forEach((value, i) => replace.add(new Option(`重擲第 ${i + 1} 顆（${value}）`, String(i))));
+      replace.selectedIndex = prior.values[0] <= prior.values[1] ? 0 : 1;
+      const summary = detail.textContent;
+      const update = () => {
+        replace.hidden = Boolean(recent && select.value !== recent);
+        detail.textContent = replace.hidden ? summary : "保留另一顆，依原本的" + (prior.keepLowest ? "劣勢取低。" : "優勢取高。") + penaltyHint;
+      };
+      select.addEventListener("change", update);
+      update();
+      field.append(replace);
+    }
     let single = null;
     if (benefit.advantage) {
       single = document.createElement("input");
       single.type = "checkbox";
       single.dataset.stateTransient = "true";
+      const update = () => {
+        single.checked = Boolean(select.value && globalScope.getTabletopRollSources?.({
+          d20Kind: "self-save", d20Target: "save:" + select.value
+        }).disadvantages.length);
+      };
+      select.addEventListener("change", update);
+      update();
     }
     // 有 DC 的自身豁免仍可能保留另一顆骰，或採用其他能力替換檢定結果。
     const confirmed = await globalScope.AppDialog.showContent({
@@ -4208,7 +4244,17 @@
       const name = benefit.name + "・" + label(key) + "豁免";
       const twice = Boolean(single && !single.checked);
       let result;
-      if (expression && globalScope.DiceRoller?.isEnabled?.()) {
+      if (paired && !replace.hidden && globalScope.DiceRoller?.isEnabled?.()) {
+        const roll = globalScope.DiceRoller.roll({ count: 1, sides: 20, label: name, notify: false });
+        if (!roll) return null;
+        const other = prior.values[1 - replace.selectedIndex];
+        const keptValue = (prior.keepLowest ? Math.min : Math.max)(roll.total, other);
+        // 技能頁的原擲由玩家自行扣力竭。分段結算和頑強狂暴的原擲已扣過，不能再扣。
+        const extra = prior.total - prior.keptValue + (benefit.bonus || 0) - (recent ? penalty : 0);
+        result = { label: name, values: [roll.total, other], keptValue, keepLowest: prior.keepLowest, total: keptValue + extra,
+          equation: `重擲 ${roll.total}，與保留的 ${other} ${prior.keepLowest ? "取低" : "取高"}，${keptValue} ${globalScope.formatSignedValue(extra)} = ${keptValue + extra}` };
+        result = await globalScope.TabletopResolution.chooseD20Minimum(result, trigger);
+      } else if (expression && globalScope.DiceRoller?.isEnabled?.()) {
         const bonusDie = getBlessing();
         result = twice ? globalScope.DiceRoller.roll({ count: 2, keepHighest: true, sides: 20, includeModifier: true, label: name, notify: false, bonusDie,
           modifier: (modifier ?? parseRollModifier(getTabletopSaveValue(key))) - penalty + (benefit.bonus || 0) })
@@ -4223,6 +4269,7 @@
         result = { total, equation: String(total) };
       }
       if (Number.isFinite(result?.total) && current() && (defer || spendSaveReroll(benefit))) {
+        if (recent) delete trigger.lastSaveRoll;
         if (!defer) globalScope.AppDialog.notify(name + "採用新結果 " + result.equation + "。");
         return result;
       }
@@ -4266,6 +4313,7 @@
     content.append(resultText);
     const roll = document.createElement("button");
     let rerolled = null;
+    let prior;
     const rerollButtons = [];
     function showResult(result) {
       const passed = result.total >= context.dc;
@@ -4287,15 +4335,20 @@
       roll.type = "button";
       roll.className = "tabletop-compact-button";
       roll.textContent = "擲體質豁免";
-      roll.addEventListener("click", () => {
+      roll.addEventListener("click", async () => {
         const bonus = parseRollModifier(getTabletopSaveValue("con"));
         if (bonus === null) {
           resultText.textContent = "缺少體質豁免加值，請自行判定 DC " + context.dc + " 體質豁免結果。";
           return;
         }
-        const expression = saveExpression(bonus);
-        const result = globalScope.DiceRoller.rollExpression(expression, { label: "頑強狂暴", notify: false, bonusDie: getBlessing() });
+        const request = { label: "頑強狂暴", notify: false, bonusDie: getBlessing(), d20Kind: "self-save", d20Target: "save:con" };
+        // 一般單骰沿用原骰式，讓紀錄分別列出豁免加值與力竭減值。
+        const result = globalScope.TabletopResolution.needsD20Choice("self-save", false, request)
+          ? await globalScope.TabletopResolution.rollD20({ ...request, count: 1, sides: 20, includeModifier: true,
+            modifier: bonus - getExhaustionEffects(combatState.exhaustionLevel).d20Penalty, beforeRoll: () => roll.isConnected && !roll.disabled }, roll)
+          : globalScope.DiceRoller.rollExpression(saveExpression(bonus), request);
         if (!Number.isFinite(result?.total)) return;
+        prior = result;
         showResult(result);
       });
       content.append(roll);
@@ -4307,7 +4360,7 @@
       reroll.className = "tabletop-compact-button";
       reroll.textContent = benefit.name + " · 失敗後重擲" + (benefit.bonus ? " +" + benefit.bonus : "");
       reroll.addEventListener("click", async () => {
-        const result = await requestSaveReroll(benefit, { trigger: reroll, ability: "con", defer: true });
+        const result = await requestSaveReroll(benefit, { trigger: reroll, ability: "con", defer: true, prior });
         if (!result || !reroll.isConnected) return;
         rerolled = benefit;
         showResult(result);
@@ -6007,7 +6060,7 @@
     getMageArmorEffect, PERSISTENT_SPELL_EFFECTS, renderDyingRescueActions, getAbilityEffect,
     PHYSICAL_ABILITIES, getMagicEffects, getShapeForm, getMagicMovementText, appendMovementLine,
     getDruidSpeedText, getDruidFormMarks, getDruidFormName, getShapeArmorClassBreakdown, getStateStatKeys, getStateStatLabels,
-    getDruidEffectiveValue, readCurrentHp, readMaximumHp, getReadOnlySourceValue, parseRollModifier,
+    getDruidEffectiveValue, readAbilityModifier, readCurrentHp, readMaximumHp, getReadOnlySourceValue, parseRollModifier,
     getTabletopSaveValue, getSkillTraining, getDefenseEntries, getDefenseFeatures, getOverviewRuleEntries, getSpellRuleEntries,
     getConditionRuleEntries, pickUpDroppedHands, dismissDroppedHands, getDeathSaveModifiers,
     resolveDeathSaveRoll

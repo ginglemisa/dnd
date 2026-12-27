@@ -424,7 +424,7 @@ async function verifyStunning({ page, dialog, button, setup, dice, spent, text, 
   await button("完成").click();
   // 下一次攻擊先問顆數。目標已震懾時可以保留，之後繼續問。
   await attack();
-  assert.match(await text(), /^這次攻擊有優勢嗎？[\s\S]*到你的下個回合開始前，打剛才用震懾打擊的目標有優勢，擲 2 顆取高。\n同時有劣勢就擲 1 顆。\n打別的目標：擲 1 顆。同時有劣勢就自己擲 2 顆取低。[\s\S]*下次攻擊再問我/u);
+  assert.match(await text(), /^這次攻擊有優勢嗎？[\s\S]*到你的下個回合開始前，打剛才用震懾打擊的目標有優勢，擲 2 顆取高。\n同時有劣勢就擲 1 顆。\n打別的目標：擲 1 顆。同時有劣勢就擲 2 顆取低。[\s\S]*下次攻擊再問我/u);
   assert.ok(await fits());
   await dialog.getByRole("checkbox", { name: /目標已震懾/u }).check();
   await button("擲 2 顆取高").click();
@@ -443,6 +443,11 @@ async function verifyStunning({ page, dialog, button, setup, dice, spent, text, 
     [5, { ...inventory, mainHand: "短矛", armor: "皮甲" }, 1], [5, { ...inventory, mainHand: "長劍" }, 0]]) {
     await setup(level, extra);
     await attack();
+    if (extra.armor) {
+      assert.match(await text(), /劣勢來源：.*皮甲/u);
+      await button("擲 2 顆取低").click();
+      assert.match((await history(1))[0], /^2d20 取低/u);
+    }
     const single = button("命中");
     await single.waitFor();
     assert.equal(await stun.count(), count, JSON.stringify([level, extra.mainHand, extra.armor]));

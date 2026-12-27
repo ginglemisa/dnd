@@ -14,7 +14,7 @@ concentration: true
 upcast: true
 site:
   outcomes:
-    - { kind: damage, attack: spell, formula: 3d6, upcastDice: 1d6, damageType: necrotic, autoOnCast: true, context: 施法時的攻擊命中傷害；恢復量為本次黯蝕傷害一半 }
+    - { kind: damage, attack: spell, attackMode: melee, quickAttack: true, formula: 3d6, upcastDice: 1d6, damageType: necrotic, autoOnCast: true, context: 施法時的攻擊命中傷害；恢復量為本次黯蝕傷害一半 }
   body: |-
     - 被陰影纏繞的手能汲取他人生命力來治療你的傷勢
     - 對觸及範圍內一個生物進行一次近戰法術攻擊；命中時，目標受到3d6黯蝕傷害，你恢復等同於所造成黯蝕傷害一半的生命值

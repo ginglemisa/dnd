@@ -90,6 +90,9 @@ function checkRace(race, errors) {
     if (trait.afterChoice && display !== "lineage-table") errors.push(`${where}：afterChoice 只能接在 lineage-table 表格之後`);
     (trait.advantage || []).filter(target => !loadRollModeTargets().includes(target))
       .forEach(target => errors.push(`${where}：特質「${trait.name}」advantage 的「${target}」不是技能 ID、「先攻」或「力量豁免」等豁免`));
+    for (const skill of trait.hint?.roll?.skills || []) {
+      if (!Object.hasOwn(skills, skill)) errors.push(`${where}：特質「${trait.name}」擲骰提示不認得技能「${skill}」`);
+    }
     if (Array.isArray(trait.skillChoice)) trait.skillChoice.forEach(skill => {
       if (!Object.hasOwn(skills, skill)) errors.push(`${where}：技能「${skill}」不在 character-rules.js 的 CharacterSkillAbilities`);
     });
