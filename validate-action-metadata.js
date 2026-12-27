@@ -2473,8 +2473,8 @@ async function verifyClassTabletopUpdates(page) {
   assert.doesNotMatch(tactics, /衝出重圍/u);
   await page.evaluate(() => TabletopMode.setPanel("overview"));
   await page.waitForFunction(() => document.getElementById("tabletop-overview-rule-summary").textContent.includes("多重防禦"));
-  assert.match(await page.locator("#tabletop-overview-rule-summary").innerText(), /攀爬速度與游泳速度/);
-  assert.match(await page.locator("#tabletop-overview-rule-summary").innerText(), /多重防禦：一個生物的攻擊檢定命中你時/);
+  assert.match(await page.locator("#tabletop-overview-rule-summary").innerText(), /越野：攀爬和游泳跟走路一樣快/);
+  assert.match(await page.locator("#tabletop-overview-rule-summary").innerText(), /多重防禦：有生物打中你後/);
   assert.doesNotMatch(await page.locator("#tabletop-overview-rule-summary").innerText(), /新的移動方式|衝出重圍/);
   for (const name of ["cleric", "druid", "paladin", "ranger", "warlock", "sorcerer"]) {
     await setCharacter(name, 7);
