@@ -785,8 +785,9 @@
     const committed = globalScope.TabletopMode.commitSpellCastResource(entry, payment);
     if (!committed?.ok) return null;
     entry = getFeatureCastEntry(entry, committed);
+    const visibilityNote = onSpellCast(entry, committed);
     beginConcentration(entry, committed);
-    return { summary: describeCast(entry, committed), notes: [recordSpellState(entry, committed, { intro: false }), endedConcentrationNote(previous)].filter(Boolean) };
+    return { summary: describeCast(entry, committed), notes: [visibilityNote, recordSpellState(entry, committed, { intro: false }), endedConcentrationNote(previous)].filter(Boolean) };
   }
 
   const getCantripNotes = entry => [...(globalScope.TabletopWarlock?.getCantripNotes(entry) || []), ...(globalScope.TabletopDruid?.getCantripNotes(entry) || [])];
@@ -835,8 +836,8 @@
   // unmarked：已知這次打的不是獵人印記的目標。
   function getAttackAdvantage({ innate = false, unmarked = false } = {}) {
     const aim = globalScope.TabletopMode?.getSteadyAim?.();
-    const hiding = globalScope.TabletopRogue?.getHiding();
-    if (hiding || globalScope.TabletopResolution?.hasFollowUps?.()) return trigger => chooseWithFollowUps(aim?.ready ? aim : null, innate, trigger, unmarked);
+    const invisible = globalScope.TabletopMode?.isInvisible();
+    if (invisible || globalScope.TabletopResolution?.hasFollowUps?.()) return trigger => chooseWithFollowUps(aim?.ready ? aim : null, innate, trigger, unmarked);
     if (!aim?.ready) return (unmarked ? null : getMarkAdvantage()) || (innate ? null : getGlowAdvantage());
     return async trigger => {
       const choice = await globalScope.AppDialog.showContent({
@@ -849,24 +850,27 @@
     };
   }
 
-  // 上一擊留下的優勢、躲藏和其他來源合併成一次詢問。擲 2 顆不一定是打標記目標，所以不預先勾選印記傷害。
+  // 上一擊留下的優勢、隱形和其他來源合併成一次詢問。擲 2 顆不一定是打標記目標，所以不預先勾選印記傷害。
   async function chooseWithFollowUps(aim, innate, trigger, unmarked) {
     const field = globalScope.TabletopResolution.createFollowUpField();
     const hiding = globalScope.TabletopRogue?.getHiding();
+    const invisible = globalScope.TabletopMode?.isInvisible();
     const isMarked = () => !unmarked && Boolean(getMarkAdvantage());
     const marked = isMarked();
     const glowing = Boolean(getGlowAdvantage());
     const enabled = Boolean(globalScope.DiceRoller?.isEnabled?.());
     const always = [aim && ["穩定瞄準", "這次攻擊檢定有優勢。攻擊後速度仍為 0，直到本回合結束。"],
       innate && ["天生術法", "術士法術的攻擊檢定有優勢。"]].filter(Boolean);
-    const sources = [...always, hiding && ["躲藏", "目標看不見你時，這次攻擊檢定有優勢。"],
+    const sources = [...always, invisible && ["隱形", "目標看不見你時，這次攻擊檢定有優勢。"],
       marked && ["精準追獵", "對獵人印記標記的生物進行攻擊檢定時有優勢。"],
       glowing && [getConcentrationName(GLOWING_TARGET), GLOWING_TEXT]].filter(Boolean);
-    const isCurrent = () => (!field || field.isCurrent()) && (!hiding || hiding.isCurrent()) && (!aim || aim.current()) && marked === isMarked() && glowing === Boolean(getGlowAdvantage())
+    const isCurrent = () => (!field || field.isCurrent()) && (!hiding || hiding.isCurrent())
+      && invisible === globalScope.TabletopMode?.isInvisible() && (!aim || aim.current()) && marked === isMarked() && glowing === Boolean(getGlowAdvantage())
       && enabled === Boolean(globalScope.DiceRoller?.isEnabled?.());
-    // 只有躲藏時直接問玩家要判斷的事。
-    const ask = !sources.length ? field?.ask : hiding && !field && sources.length === 1
-      ? { title: "目標看得見你嗎？", text: "你在躲藏。目標看不見你時，攻擊有優勢。", hint: describeCondition("看不見", "看得見") } : null;
+    // 只有隱形時直接問玩家要判斷的事。
+    const ask = !sources.length ? field?.ask : invisible && !field && sources.length === 1
+      ? { title: "目標看得見你嗎？", text: "你目前隱形。",
+        hint: "看不見：擲 2 顆取高，劣勢擲 1 顆。\n看得見：擲 1 顆，劣勢自擲 2 顆取低。" } : null;
     const roll = await chooseAdvantage(ask ? ask.title : [...sources.map(([name]) => name), ...(field?.names || [])].join("、"),
       ask ? ask.text : [...sources.map(source => source.join("：")), field?.text].filter(Boolean).join("\n"),
       isCurrent, { content: field?.element, manual: !enabled, hint: ask ? ask.hint : always.length ? ROLL_COUNT_HINT : FOLLOW_UP_HINT })(trigger);
@@ -1573,6 +1577,24 @@
     return null;
   }
 
+  const skipsComponents = (entry, method) => method === "item" || Boolean(["grant-resource", "free"].includes(method) && resourceSpellGrant(entry)?.noComponents);
+
+  function breaksHiding(entry, method, metamagic) {
+    return globalScope.TabletopRogue?.getHiding() && !skipsComponents(entry, method) && !metamagic?.keys.includes("subtle")
+      && globalScope.SpellCatalog.getCastTraits(entry.spellId)?.components?.includes("V");
+  }
+
+  // 只在施法已成立時處理。含詠唱的法術先結束躲藏，再判斷法術攻擊是否有優勢。
+  function onSpellCast(entry, result) {
+    const mode = globalScope.TabletopMode;
+    let note = mode.endOffensiveInvisibility("施法");
+    if (breaksHiding(entry, result.method, result.metamagic)) {
+      mode.endState("rogue-cunning-action", "", { silent: true });
+      note += "詠唱使躲藏結束。";
+    }
+    return note;
+  }
+
   // 超魔法適用條件用到的本次施法資料。召喚法術列出的類型屬於召喚物的攻擊，不是法術本身的傷害。
   function getMetamagicContext(entry, { methodId, metadata, damageType = "", ...details }) {
     const customSpell = entry.customSpell || (entry.spell?.source === "user" ? globalScope.TabletopCustomSpells?.getRecord(entry.spellId) : null);
@@ -1585,7 +1607,7 @@
       traits: catalog.getCastTraits(entry.spellId), methodId, damageTypes: damageTypes && [...new Set(damageTypes)],
       concentrationHours: metadata?.concentrationHours, material: catalog.getSpellHeader(entry.spellId)?.material,
       // 從魔法物品施放不需要法術成分。
-      noComponents: methodId === "item" || Boolean(["grant-resource", "free"].includes(methodId) && resourceSpellGrant(entry)?.noComponents), ...details
+      noComponents: skipsComponents(entry, methodId), ...details
     };
   }
 
@@ -1611,7 +1633,9 @@
       : metadata.fullHealing ? getFullHealingTarget(Boolean(creation)) : getSpellHealingTarget(metadata.outcomes, lifeDomain);
     const cleric = globalScope.TabletopCleric;
     const restoration = cleric?.createRestorationControl(metadata.endConditions, () => { clearError(); updateSummary(); });
-    const blessing = cleric?.createBlessingControl(entry.spellId, () => { clearError(); updateSummary(); });
+    const selfOnly = entry.spellId === "invisibility" && entry.spellSource === "eldritch-invocation"
+      && eldritchInvocations.some(item => item.id === "warlock-one-with-shadows" && globalScope.getBuiltinInvocationSpellKey(item) === entry.sourceKey);
+    const blessing = cleric?.createBlessingControl(entry.spellId, () => { clearError(); updateSummary(); }, selfOnly);
     // 專注希望信標時才詢問。這次施法若會取代專注，信標隨之結束。
     const hitNote = metadata.outcomes.some(outcome => outcome.onHit)
       && createElement("p", "tabletop-cast-warning", "按「攻擊結算」時已經選過的話，不用再施放，否則會重複消耗。");
@@ -2045,6 +2069,7 @@
       const concentrationMatters = requiresConcentration(entry) || Boolean(method?.concentration) || Boolean(globalScope.SpellCatalog.isConcentration(entry.spellId));
       const rows = [
         ...(unavailable() ? [] : [createSummaryRow("消耗", resource)]),
+        ...(breaksHiding(entry, methodId, enhancement) ? [createSummaryRow("躲藏", "詠唱後結束")] : []),
         ...(method?.stateId && castOptions.methods.length === 1 ? [createSummaryRow("方式", method.label)] : []),
         ...(levelChanged ? [levelRow] : []),
         ...(duration ? [createSummaryRow("持續時間", "專注" + duration)] : []),
@@ -2512,7 +2537,7 @@
     const marked = hasTargetMark(globalScope.TabletopMode?.getConcentrationSpellId?.());
     // 穩定瞄準、躲藏、逢凶化吉、無雙絕技、鑽研攻擊與上一擊留下的優勢，都要先確認命中，再處理傷害。
     const stagedAttack = outcomes.some(outcome => outcome.attack === "spell")
-      && (globalScope.TabletopResolution?.hasFollowUps?.() || globalScope.TabletopRogue?.getHiding() || globalScope.getFighterAttackFeatures?.()?.studied
+      && (globalScope.TabletopResolution?.hasFollowUps?.() || globalScope.TabletopMode?.isInvisible() || globalScope.getFighterAttackFeatures?.()?.studied
         || globalScope.TabletopMode?.getSteadyAim?.()?.ready || globalScope.TabletopMode?.getStrokeOfLuck?.() || globalScope.TabletopBard?.getPeerlessAttack()
         || getGlowAdvantage());
     if (!outcomes.some(outcome => outcome.save || outcome.halfOnMiss || outcome.attackMode || ["self", "choice"].includes(outcome.target)
@@ -2807,6 +2832,7 @@
 
   async function settleCast(entry, castResult, trigger) {
     entry = getFeatureCastEntry(entry, castResult);
+    const visibilityNote = onSpellCast(entry, castResult);
     const { previousConcentration = readConcentration() } = castResult;
     const hpBefore = globalScope.TabletopMode?.getLifeStatus?.().currentHp;
     if (!castResult.grantedStateId) globalScope.TabletopMode?.endRecastSpellStates?.(entry.spellId);
@@ -2822,7 +2848,7 @@
     }
     beginConcentration(entry, castResult);
     const endedNote = endedConcentrationNote(previousConcentration);
-    let enhancementSummary = (globalScope.TabletopMetamagic?.describe(castResult.metamagic) || "") + recordSpellState(entry, castResult);
+    let enhancementSummary = visibilityNote + (globalScope.TabletopMetamagic?.describe(castResult.metamagic) || "") + recordSpellState(entry, castResult);
     if (castResult.freeState) {
       const { ok, replaced } = globalScope.TabletopMode.recordGrantedSpellState(castResult.freeState.id, entry.spellId, castResult.freeState.choices);
       if (!ok) enhancementSummary += "請自行記錄免專注的持續時間。";
@@ -3110,6 +3136,7 @@
     let settled = null;
     let hpBefore;
     let endedNote = "";
+    let visibilityNote = "";
     const initialSpell = JSON.stringify(customSpell || spell);
     const committed = await globalScope.AppDialog.showContent({
       title: `施放${spell.nameZh}`, variant: "stored-spell-cast", content: body, trigger, allowNested: true,
@@ -3144,6 +3171,7 @@
             castResult = { ...storedCast(), healingTarget: target === "both" ? "self" : target, healsOther: healsAnother(target), hitDiceHealing,
               ...(blessing ? { spellTarget: blessing.read() } : {}) };
             if (enhancement) castResult = globalScope.TabletopMetamagic.applyToCast(castResult, enhancement);
+            visibilityNote = onSpellCast(entry, { ...castResult, method: "item" });
             if (concentration) mode.setConcentrationSpellId(spellId, "", { silent: true, cast: concentrationCast(entry, castResult) });
             endedNote = endedConcentrationNote(previousConcentration);
             settled = globalScope.TabletopCleric?.settleBlessing(spellId, castResult, record.stats?.modifier);
@@ -3160,7 +3188,7 @@
     const paid = castResult.metamagic?.cost ? `消耗 ${castResult.metamagic.cost} 點術法點。` : "";
     const success = `已從${entry.itemSpell.label}施放${spell.nameZh}。${paid}${globalScope.TabletopMetamagic?.describe(castResult.metamagic) || ""}`
       + (globalScope.TabletopCleric?.settleHealingConditions(globalScope.SpellCatalog.getCastMetadata(spellId)?.endConditions, castResult.healingTarget) || "")
-      + recordSpellState(entry, castResult) + await describeEvokerCast(entry, castResult, focus);
+      + visibilityNote + recordSpellState(entry, castResult) + await describeEvokerCast(entry, castResult, focus);
     mode.refresh();
     const finish = async () => {
       await globalScope.TabletopMetamagic?.resolveUserRolls(castResult, focus);
@@ -3920,7 +3948,7 @@
     getCustomCastAmmoBlocker,
     resolveCustomCast, describeEvokerCast,
     isSpellCurrentlySelected,
-    showSpellDetail, getMetamagicContext, hasInnateAdvantage, createSelectField, createStateSummonButtons,
+    showSpellDetail, getMetamagicContext, onSpellCast, hasInnateAdvantage, createSelectField, createStateSummonButtons,
     chooseFeatureSpell: (featureId, trigger) => castOnce(() => chooseFeatureSpell(featureId, trigger)),
     castStateSpell: (definition, trigger) => castOnce(() => castSpell(globalScope.TabletopMode.getStateSpellEntry(definition), trigger)),
     castSpellScroll: (...args) => castOnce(() => castSpellScroll(...args)),

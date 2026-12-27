@@ -183,8 +183,64 @@ const createTabletopEffects = (globalScope, session, {
     return hand && getShapeForm() && getShapeEquipment()[hand] === "drop";
   }
 
+  // 需穿戴的效果綁定物品 UID。消耗品用掉後可能已不在物品欄，持續時間仍屬於這次使用。
+  function invisibleItemState(id, choices) {
+    const [, itemId, uid] = id.split(":");
+    const rule = globalScope.MagicItemCatalog?.get(itemId);
+    if (!rule?.invisibility || !uid) return null;
+    const ring = rule.invisibility === "ring";
+    const cloak = rule.invisibility === "cloak";
+    const dust = rule.invisibility === "dust";
+    const minutes = /^minutes-([2-8])$/u.exec(choices?.duration)?.[1];
+    const duration = ring ? "取下戒指或用附贈動作現身時結束"
+      : cloak ? "最長 1 小時，放下兜帽或脫下斗篷時結束"
+        : "最長 " + (dust ? (minutes || "2d4") + " 分鐘" : "1 小時");
+    return { id, label: rule.name, activeLabel: rule.name, hideWhenInactive: true, itemId, uid, duration,
+      endLabel: ring ? "結束戒指效果" : cloak ? "放下兜帽" : "結束" + rule.name,
+      summary: ring || cloak ? duration + "。" : duration + "。攻擊或施法後結束。其他傷害請點「隱形」確認。",
+      requiresWear: ring || cloak, keepOnLongRest: ring, endsOn: ring ? [] : ["shortRest"], endsOnOffense: !ring && !cloak };
+  }
+
+  function canWearInvisibleItem(uid, itemId) {
+    const entry = globalScope.Inventory?.getEntry(uid);
+    return entry?.magic?.id === itemId && globalScope.isMagicItemEntryActive(entry, { wildShape: globalScope.TabletopMode.getWildShapeEquipmentWear() });
+  }
+
+  async function useInvisibleItem(uid, itemId, spend) {
+    const rule = globalScope.MagicItemCatalog.get(itemId);
+    const result = await globalScope.runCraftedInventoryTransaction(() => {
+      const entry = globalScope.Inventory.getEntry(uid);
+      if (!rule?.invisibility || entry?.magic?.id !== itemId || !entry.quantity || isCharacterIncapacitated()
+        || (!rule.consumable && !canWearInvisibleItem(uid, itemId))) return { ok: false, message: "現在無法使用這件物品。" };
+      const states = session.combatState.activeStates;
+      let id = "item:" + itemId + ":" + uid;
+      if (rule.consumable) {
+        let index = 1;
+        while (states.some(item => item.id === id + ":" + index)) index++;
+        id += ":" + index;
+      }
+      const previous = states.find(record => record.id === id);
+      if (!previous && states.length >= ACTIVE_STATE_LIMIT) return { ok: false, message: "狀態已滿，請先結束一個狀態。" };
+      const paid = spend();
+      if (paid == null) return { ok: false };
+      const dust = rule.invisibility === "dust";
+      const roll = dust && globalScope.DiceRoller?.isEnabled() && globalScope.DiceRoller.rollExpression("2d4", { label: "無蹤粉持續分鐘", notify: false });
+      const choices = roll && { duration: "minutes-" + roll.total };
+      if (!previous) session.combatState.activeStates.push({ id, ...(choices && { choices }) });
+      session.undoSnapshot = null;
+      const message = rule.name + "生效，你已隱形。" + (dust ? roll ? "持續 " + roll.total + " 分鐘。" : "請擲 2d4 決定分鐘數。" : "");
+      markStateChanged(message);
+      return { ok: true, paid, message };
+    }, { allowShare: true });
+    if (!result.ok) globalScope.AppDialog.notify(result.message || "未能儲存，未使用物品。", { tone: "warning" });
+    return result;
+  }
+
   function getStateDefinitions() {
     const definitions = [];
+    // 基本動作與靈巧動作沿用同一筆躲藏和舊存檔的察覺 DC。
+    const hide = globalScope.TabletopRogue?.getHideDefinition();
+    if (hide) definitions.push(hide);
     const druid = getClassEntry("druid", { blank: 0 });
     if (druid?.level >= 2) definitions.push({
       id: "druid-wild-shape", label: "荒野形態", activeLabel: "荒野形態中",
@@ -225,7 +281,7 @@ const createTabletopEffects = (globalScope, session, {
             }
           });
         }
-        if (!feature.state) continue;
+        if (!feature.state || feature.id === "rogue-cunning-action") continue;
         const state = feature.state;
         const sacred = feature.id === SACRED_WEAPON_ID && session.combatState.activeStates.find(entry => entry.id === feature.id);
         const benefits = features.filter(item => item.level <= level && item.stateBenefit?.state === feature.id)
@@ -237,7 +293,7 @@ const createTabletopEffects = (globalScope, session, {
         definitions.push({
           ...state, id: feature.id, benefits,
           get activeLabel() { return sacred ? sacredWeaponLabel(sacred)
-            : (feature.id === "rogue-cunning-action" && globalScope.TabletopRogue?.getHidingLabel()) || state.activeLabel || state.label + "中"; },
+            : state.activeLabel || state.label + "中"; },
           ...(sacred && !sacred.weapon && { restartLabel: "指定武器" }),
           hideWhenInactive: Boolean(state.hideWhenInactive || state.start?.withState),
           owner,
@@ -249,8 +305,7 @@ const createTabletopEffects = (globalScope, session, {
               return "已進行攻擊檢定。速度仍為 0，回合結束時請解除。";
             }
             let context;
-            const hiding = feature.id === "rogue-cunning-action" && globalScope.TabletopRogue?.getHidingSummary();
-            return ((hiding ? hiding + "\n" : "") + (state.summary || "")).replace(/\{([a-z][a-z0-9]*)\}/gi, (match, key) => {
+            return (state.summary || "").replace(/\{([a-z][a-z0-9]*)\}/gi, (match, key) => {
               if (key === "resistances") return globalScope.getClassResistances(classId, level)
                 .map(type => globalScope.getDamageTypeLabel(type) + "傷害").join("、") || "所選地貌的傷害";
               context ??= globalScope.ActionPanel?.getClassValueContext?.(classId) ?? { level };
@@ -261,7 +316,11 @@ const createTabletopEffects = (globalScope, session, {
       }
     }
     definitions.push(...(globalScope.UserContent?.getStateDefinitions?.() || []));
-    for (const { id } of session.combatState.activeStates) {
+    for (const { id, choices } of session.combatState.activeStates) {
+      if (id.startsWith("item:")) {
+        const item = invisibleItemState(id, choices);
+        if (item) definitions.push(item);
+      }
       if (id.startsWith("ws:") && !definitions.some(definition => definition.id === id)) {
         definitions.push({ id, label: "找不到自訂效果", activeLabel: "找不到自訂效果", tone: "warning", keepOnLongRest: true, hideWhenInactive: true,
           summary: "找不到提供這個效果的房規。效果已暫停，可手動結束或從備份加回房規。", start: {} });
@@ -404,7 +463,18 @@ const createTabletopEffects = (globalScope, session, {
   }
 
   function getEffectSources(states) {
-    let sources = globalScope.getActiveEffectSources?.({ states: states || getActiveStateIds() }) || [];
+    const active = states || getActiveStateIds();
+    let sources = globalScope.getActiveEffectSources?.({ states: active }) || [];
+    if (active.includes("rogue-cunning-action") && !sources.some(entry => entry.state === "rogue-cunning-action")) {
+      const hide = globalScope.TabletopRogue.getHideDefinition();
+      sources.push({ source: { kind: "action", id: hide.id, label: hide.label }, state: hide.id, effects: hide.grants, picks: {}, masteries: [] });
+    }
+    for (const id of active) {
+      if (!id.startsWith("item:")) continue;
+      const item = invisibleItemState(id);
+      if (item) sources.push({ source: { kind: "item", id: item.itemId, label: item.label }, state: id, effects: { conditions: ["invisible"] },
+        endsOnOffense: item.endsOnOffense, picks: {}, masteries: [] });
+    }
     // 指定狀態的呼叫只問那幾個狀態給了什麼，不含法術增益。
     if (!states) sources = [...sources, ...getSelfSpellSources()];
     // 守護靈氣失能時不生效。只移除靈氣提供的免疫，保留手動狀態及其他來源。
@@ -711,10 +781,14 @@ const createTabletopEffects = (globalScope, session, {
 
   // silent：結果視窗已經寫出結束原因，不再跳提示。
   function endState(id, reason = "", { silent = false } = {}) {
+    const mode = globalScope.TabletopMode;
+    const grantsInvisibility = !silent && mode.isInvisible()
+      && getEffectSources([id]).some(entry => entry.state === id && entry.effects.conditions?.includes("invisible"));
     if (!removeStateRecord(id)) return { ok: false, message: "這個狀態已經結束。" };
     session.undoSnapshot = null;
     const label = activeStateLabels.get(id) || "狀態";
-    const message = reason || (id.startsWith("ws:") ? `已關閉「${label}」。` : label + "結束。");
+    const ended = reason || (id.startsWith("ws:") ? `已關閉「${label}」。` : label + "結束。");
+    const message = grantsInvisibility && mode.isInvisible() ? ended + mode.remainingInvisibility() : ended;
     markStateChanged(message);
     if (!silent) globalScope.AppDialog?.notify(message, reason ? { tone: "warning" } : {});
     return { ok: true, message };
@@ -724,10 +798,14 @@ const createTabletopEffects = (globalScope, session, {
   // HP 由休息流程最後一起更新，這裡只清除紀錄。
   function getSelfSpellsEndingAtRest(kind) {
     const { concentrationSpellId: spellId, concentrationCast, activeStates } = session.combatState;
+    // 隱形結束後，誤導假象的分身仍有時限。延效後可超過一小時的法術由玩家決定何時結束。
+    const invisibleSpell = getSelfSpellRule(spellId)?.invisibility;
+    const endsAfterHour = invisibleSpell ? !(concentrationCast?.extended && globalScope.SpellCatalog.getCastTraits(spellId)?.duration?.hours)
+      : concentrationCast?.onSelf;
     // 能力與自己的變形跟著狀態列出，其他專注法術在這裡點名。
     const ends = kind === "longRest" ? spellId && !spellId.startsWith("state:")
       && !(spellId === "polymorph" && activeStates.some(({ id, by }) => id === POLYMORPH_STATE_ID && by === "self"))
-      : kind === "shortRest" && concentrationCast?.onSelf;
+      : kind === "shortRest" && endsAfterHour;
     const concentration = ends ? [{ id: "spell:" + spellId, concentration: true,
       label: globalScope.SpellCatalog?.getSpell(spellId)?.nameZh || globalScope.SpellCatalog?.getMissingSpellLabel?.(spellId) || spellId,
       endAtRest: () => setConcentrationSpellId("", "", { silent: true }) }] : [];
@@ -780,7 +858,9 @@ const createTabletopEffects = (globalScope, session, {
       else if (definition.while && !isStateActive(definition.while)) message = label + "結束。";
       else if (definition.concentration && session.combatState.concentrationSpellId !== "state:" + record.id) message = "專注結束，" + label + "結束。";
       else if (record.id === POLYMORPH_STATE_ID) message = globalScope.TabletopPolymorph?.endReason(record, session.combatState);
-      else if (record.id === SACRED_WEAPON_ID && record.weapon && sacredWeaponDropped(record.weapon)) {
+      else if (definition.requiresWear && !canWearInvisibleItem(definition.uid, definition.itemId)) {
+        message = label + "已卸下或失去同調，效果結束。";
+      } else if (record.id === SACRED_WEAPON_ID && record.weapon && sacredWeaponDropped(record.weapon)) {
         message = "不再攜帶" + record.weapon.weaponName + "，" + label + "結束。";
       } else {
         const ends = definition.endsOn || [];
@@ -957,7 +1037,7 @@ const createTabletopEffects = (globalScope, session, {
   // 隊友身上的虔誠護盾、祝福術由隊友自行記錄，停止專注時提醒通知。
   function getStopNote(spellId) {
     const rule = getSelfSpellRule(spellId);
-    return rule?.acBonus || rule?.attackSaveDie || rule?.turnTemporaryHp ? "隊友也有效果的話，請通知他們。" : "";
+    return rule?.invisibility === "untilOffense" || rule?.acBonus || rule?.attackSaveDie || rule?.turnTemporaryHp ? "隊友也有效果的話，請通知他們。" : "";
   }
 
   // 對自己施放的英雄氣概，每個自己的回合開始時可得的臨時 HP。用施法當時的調整值，回合由玩家判斷。
@@ -966,9 +1046,11 @@ const createTabletopEffects = (globalScope, session, {
     return amount > 0 ? { amount } : null;
   }
 
-  // 專注卡與狀態卡列出的說明，只有虔誠護盾、祝福術與英雄氣概需要。
+  // 專注卡與狀態卡列出的自身效果。
   function getSelfSpellNote(spellId) {
     const rule = getSelfSpellRule(spellId);
+    if (rule?.invisibility) return rule.invisibility === "forDuration" ? "你已隱形，攻擊或施法後仍有效。"
+      : "攻擊或施法後結束。其他傷害請點「隱形」確認。";
     if (rule?.acBonus) return `對自己生效：AC +${rule.acBonus}，已自動計入。最長 ${rule.duration}。`;
     if (rule?.attackSaveDie) return `對自己生效：攻擊檢定和豁免${blessingText(rule)}最長 ${rule.duration}。`;
     if (rule?.turnTemporaryHp) return `對自己生效：免疫恐慌，你的每個回合開始時獲得臨時 HP。最長 ${rule.duration}。`;
@@ -981,8 +1063,26 @@ const createTabletopEffects = (globalScope, session, {
   function getSelfSpellSources() {
     const id = "shield-of-faith";
     const rule = getSelfSpellRule(id);
-    return rule && isSpellOnSelf(id) ? [{ source: { kind: "spell", id, label: rule.name, builtin: true }, state: "spell:" + id,
+    const sources = rule && isSpellOnSelf(id) ? [{ source: { kind: "spell", id, label: rule.name, builtin: true }, state: "spell:" + id,
       effects: { acBonus: { value: rule.acBonus } }, picks: {}, masteries: [] }] : [];
+    const { concentrationCast: cast, activeStates } = session.combatState;
+    const add = (spellId, state, concentration) => {
+      const effect = getSelfSpellRule(spellId);
+      if (!effect?.invisibility) return;
+      const source = { kind: "spell", id: spellId, label: effect.name, builtin: true };
+      const duration = cast?.extended ? effect.duration.replace(/\d+/u, n => String(Number(n) * 2)) : effect.duration;
+      const provider = concentration && { id: state, label: effect.name, cast, duration: "專注，最長 " + duration,
+        endsOnOffense: effect.invisibility !== "forDuration", endLabel: effect.invisibility === "keepDouble" ? "結束隱形" : "停止專注" };
+      sources.push({ state, source, provider, effects: { conditions: ["invisible"] }, picks: {}, masteries: [],
+        endsOnOffense: effect.invisibility !== "forDuration" });
+    };
+    if (cast?.onSelf) add(cast.spellId, "spell:" + cast.spellId, true);
+    for (const record of activeStates) {
+      if (record.choices?.[EFFECT_TARGET] !== "self" || !record.id.startsWith("grant:")) continue;
+      const definition = getStateDefinitions().find(item => item.id === record.id);
+      if (definition?.grantedSpell) add(definition.grantedSpell, record.id, false);
+    }
+    return sources;
   }
 
   // 攻擊檢定與豁免要另外加擲的骰子。
@@ -1111,7 +1211,7 @@ const createTabletopEffects = (globalScope, session, {
   return {
     normalizeEndedConcentrations, normalizeConcentrationSpellId, normalizeConcentrationCast, getExhaustionEffects, getConditionData,
     getHazardData, getTrackableStatusData, normalizeActiveConditions, POLYMORPH_STATE_ID, prepareTemporaryHpReplacement,
-    normalizeActiveStates, getStateDefinitions, getActiveStateChoices, getTurnStartChoices, captureStateCheck,
+    normalizeActiveStates, useInvisibleItem, getStateDefinitions, getActiveStateChoices, getTurnStartChoices, captureStateCheck,
     getActiveStateRecord, updateActiveStateRecord, getStateBenefits, setBenefitUsed,
     getActiveStateIds, isStateActive, getEffectSources, isPaladinAuraSource, getMindlessRageImmunities, getCastingBlocker, getStateStartDetails, startState,
     removeStateRecord, endState, endRecastSpellStates, commitGrantedSpellState, recordGrantedSpellState, getStatesEndingAtRest, synchronizeActiveStates, getConcentrationSpellId,

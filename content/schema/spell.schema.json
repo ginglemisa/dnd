@@ -249,6 +249,7 @@
             "speedBonus": { "$ref": "#/definitions/amount" },
             "acBonus": { "$ref": "#/definitions/amount", "description": "專注期間的 AC 加值。" },
             "attackSaveDie": { "type": "string", "pattern": "^1d(?:4|6|8|10|12)$", "description": "專注期間每次攻擊檢定與豁免加擲的骰子。" },
+            "invisibility": { "enum": ["untilOffense", "forDuration", "keepDouble"], "description": "隱形術、持續整段專注的高等隱形術，或提前現身仍保留分身的誤導假象。" },
             "turnTemporaryHp": { "const": "spellcasting", "description": "專注期間每個自己的回合開始時獲得的臨時 HP，等於施法屬性調整值。" },
             "raisesMaximumHp": { "const": true, "description": "目前與最大 HP 一起提高，點數取自 outcomes 的固定值。" },
             "zeroHpReplacement": { "$ref": "#/definitions/amount", "description": "HP 將降到 0 時改為這個數字，然後法術結束。" },

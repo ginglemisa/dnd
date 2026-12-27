@@ -140,7 +140,7 @@ const createTabletopConditionDialog = (globalScope, session, {
     const granted = getStateConditions().find(item => item.value === conditionKey);
     if (granted) {
       const note = document.createElement("p");
-      note.textContent = `由${granted.sources.join("、")}提供，隨能力結束。手動標記可另行增減。`;
+      note.textContent = `由${(granted.providers.length ? granted.providers.map(sourceLabel) : granted.sources).join("、")}提供。手動標記可另行增減。`;
       container.prepend(note);
     }
   }
@@ -195,6 +195,80 @@ const createTabletopConditionDialog = (globalScope, session, {
     return false;
   }
 
+  function element(tag, text, css) {
+    const node = document.createElement(tag);
+    if (text) node.textContent = text;
+    if (css) node.className = css;
+    return node;
+  }
+
+  function sourceLabel(provider) {
+    const dc = provider.id === "rogue-cunning-action" && globalScope.TabletopRogue?.getHiding()?.dc;
+    return dc ? provider.label + "・察覺 DC " + dc : provider.label;
+  }
+
+  function renderGrantedConditions(granted) {
+    const section = elements.conditionForm.querySelector(".tabletop-condition-granted");
+    section.hidden = !granted.length;
+    section.replaceChildren(element("h3", "自動生效"));
+    for (const item of granted) {
+      const name = globalScope.getDndCondition(item.value)?.zh || item.value;
+      const row = element("div", "", "tabletop-condition-source");
+      const text = element("div");
+      const labels = item.providers.length ? item.providers.map(sourceLabel) : item.sources;
+      const sources = element("p", "", "tabletop-condition-providers");
+      labels.forEach((label, index) => sources.append(element("span", label + (index < labels.length - 1 ? "、" : ""))));
+      text.append(element("strong", name), sources);
+      const info = element("button", "說明", "tabletop-condition-info");
+      info.type = "button";
+      info.dataset.conditionInfo = item.value;
+      info.setAttribute("aria-label", "查看" + name + "來源與說明");
+      row.append(text, info);
+      section.append(row);
+    }
+  }
+
+  // 只有總覽標籤提供立即解除。管理視窗裡的手動勾選全部等到按「套用」才生效。
+  function renderInvisibility(body, controls, providers) {
+    const content = element("div", "", "tabletop-invisibility");
+    const ending = [];
+    for (const provider of providers) {
+      const row = element("div", "", "tabletop-condition-source");
+      const text = element("div");
+      text.append(element("strong", sourceLabel(provider)));
+      if (provider.duration) text.append(element("p", provider.duration));
+      row.append(text);
+      const end = element("button", provider.endLabel || "結束" + provider.label, "tabletop-compact-button");
+      end.type = "button";
+      const current = provider.cast ? () => globalScope.TabletopMode.getConcentrationCast() === provider.cast
+        : globalScope.TabletopMode.captureStateCheck(provider.id);
+      if (provider.endsOnOffense) ending.push({ label: provider.label, current });
+      end.addEventListener("click", () => controls.close({ provider, current }));
+      row.append(end);
+      content.append(row);
+    }
+    if (ending.length) {
+      const row = element("div", "", "tabletop-condition-source");
+      const damage = element("button", "已造成傷害", "tabletop-compact-button");
+      damage.type = "button";
+      const labels = [...new Set(ending.map(item => item.label))].join("、");
+      const current = () => ending.every(item => item.current());
+      damage.addEventListener("click", () => controls.close({ damage: true, current }));
+      row.append(element("p", labels + "在攻擊或施法後自動結束。其他傷害請自行確認。"), damage);
+      content.append(row);
+    }
+    if (session.combatState.activeConditions.includes("invisible")) {
+      content.append(element("p", "手動標記會保留到你移除為止。"));
+    }
+    const list = element("ul");
+    for (const line of ["先攻有優勢。", "對方看不見你時，你攻擊他有優勢，他攻擊你有劣勢。",
+      "看不見你的人無法用需要視線的效果指定你。"]) list.append(element("li", line));
+    const details = element("details");
+    details.append(element("summary", "完整規則"), globalScope.createDndConditionDescription("invisible"));
+    content.append(list, details);
+    body.append(content);
+  }
+
   function showConditionDescription(
     trigger,
     conditionKey
@@ -224,18 +298,10 @@ const createTabletopConditionDialog = (globalScope, session, {
           || hazard?.zh
           || "狀態／危害";
 
-    const content =
-      document.createElement("div");
-
-    content.className =
-      "tabletop-condition-detail";
-
-    renderConditionDescription(
-      content,
-      conditionKey
-    );
-
-    const granted = getStateConditions().some(item => item.value === conditionKey);
+    const granted = getStateConditions().find(item => item.value === conditionKey);
+    const invisible = conditionKey === "invisible";
+    const content = element("div", "", "tabletop-condition-detail");
+    if (!invisible) renderConditionDescription(content, conditionKey);
     const hazardActions = [];
     if (conditionKey === "burning") {
       hazardActions.push({ label: "倒地翻滾滅火", value: "end-prone" });
@@ -250,12 +316,12 @@ const createTabletopConditionDialog = (globalScope, session, {
 
     void globalScope.AppDialog.showContent({
       title: `${label}說明`,
-      content,
+      ...(invisible ? { renderContent: (body, controls) => renderInvisibility(body, controls, granted?.providers || []) } : { content }),
       actions: [
         ...hazardActions,
         ...(!granted || session.combatState.activeConditions.includes(conditionKey) ? [{
-          label: granted ? "移除手動標記" : isHazard ? "危害結束" : "狀態結束",
-          intent: "danger",
+          label: granted || invisible ? "移除手動標記" : isHazard ? "危害結束" : "狀態結束",
+          intent: invisible ? "secondary" : "danger",
           value: "end-condition"
         }] : []),
         {
@@ -266,6 +332,17 @@ const createTabletopConditionDialog = (globalScope, session, {
       ],
       trigger
     }).then((result) => {
+      if (result?.current && !result.current()) return globalScope.AppDialog.notify("狀態已變更，請重新確認。", { tone: "warning" });
+      if (result?.damage) {
+        const mode = globalScope.TabletopMode;
+        const note = mode.endOffensiveInvisibility("造成傷害");
+        if (note) globalScope.AppDialog.notify(note + (mode.isInvisible() ? mode.remainingInvisibility() : ""));
+        return;
+      }
+      if (result?.provider) {
+        if (result.provider.cast) return globalScope.TabletopMode.endInvisibleSpell(result.provider.cast);
+        return globalScope.TabletopStates.requestEnd(result.provider.id, trigger);
+      }
       if (result !== "end-condition" && result !== "end-prone") {
         return;
       }
@@ -293,6 +370,12 @@ const createTabletopConditionDialog = (globalScope, session, {
         }
       }
 
+      if (invisible && granted) {
+        const note = "已移除手動標記。" + globalScope.TabletopMode.remainingInvisibility();
+        markStateChanged(note);
+        globalScope.AppDialog.notify(note);
+        return;
+      }
       markStateChanged(granted ? `已移除「${label}」的手動標記。能力提供的狀態仍然有效。`
         : `已結束「${label}」${isHazard ? "危害" : "狀態"}${result === "end-prone" ? "，並獲得倒地狀態" : ""}。`);
     });
@@ -405,6 +488,7 @@ const createTabletopConditionDialog = (globalScope, session, {
         : document.activeElement;
 
     const granted = getStateConditions();
+    renderGrantedConditions(granted);
     const names = new Map(getConditionData().map(item => [item.key, item.zh]));
     elements.conditionOptions
       .querySelectorAll(
@@ -413,7 +497,7 @@ const createTabletopConditionDialog = (globalScope, session, {
       .forEach((checkbox) => {
         const name = names.get(checkbox.value);
         if (name) checkbox.nextElementSibling.textContent = name
-          + (granted.some(item => item.value === checkbox.value) ? "（另行標記）" : "");
+          + (granted.some(item => item.value === checkbox.value) ? "（另有來源才勾選）" : "");
         checkbox.checked =
           session.combatState
             .activeConditions

@@ -1162,7 +1162,10 @@ async function verifyFreeUseRecovery(page) {
   assert.doesNotMatch(await dialog.innerText(), /無須法術成分/);
   await method("free").check();
   assert.match(await dialog.innerText(), /無須法術成分/);
+  await targetPicker(dialog, "這次對誰施放？").choose("self");
   await click("施法");
+  await click("完成");
+  assert.equal(await page.evaluate(() => TabletopMode.isInvisible()), true);
   await check(2, true, "invisibility");
   await card.click();
   await click("恢復免費次數");

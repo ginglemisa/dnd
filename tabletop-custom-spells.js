@@ -424,11 +424,12 @@
 
   async function settleCast(spell, trigger, source, result, currentId) {
     const spells = globalScope.TabletopSpells;
+    const visibilityNote = spells.onSpellCast({ ...source, spellId: spell.spellId }, result);
     startConcentration(spell, source, result, currentId);
     const ended = spells.endedConcentrationNote(result.previousConcentration);
     const entry = { ...source, spellId: spell.spellId, spell };
     const evoker = await spells.describeEvokerCast(entry, result, trigger);
-    const summary = `${spells.describeCast(entry, result)}${ended}${globalScope.TabletopMetamagic?.describe(result.metamagic) || ""}${evoker}`;
+    const summary = `${spells.describeCast(entry, result)}${visibilityNote}${ended}${globalScope.TabletopMetamagic?.describe(result.metamagic) || ""}${evoker}`;
     if (await globalScope.TabletopSpells?.resolveCustomCast?.(spell, source, result, trigger, summary)) return;
     globalScope.AppDialog.notify(`${summary}骰式請在法術說明中點擊擲骰。`, { tone: "success" });
   }
@@ -525,10 +526,11 @@
     const cast = { method: "scroll", effectiveLevel: spell.level, resourceLabel: "用掉 1 張卷軸", scroll, healingTarget: healingTarget?.read() };
     const result = enhancements?.applyToCast(cast, enhancement) || cast;
     const previousConcentration = spells.readConcentration();
+    const visibilityNote = spells.onSpellCast({ spellId }, result);
     startConcentration(spell, { spellId }, result, currentId);
     const focus = stableTrigger instanceof HTMLElement ? stableTrigger : trigger;
     const evoker = await spells.describeEvokerCast({ spellId, spell }, result, focus);
-    const success = `${spells.describeCast({ spell }, result)}${spells.endedConcentrationNote(previousConcentration)}${enhancements?.describe(enhancement) || ""}${evoker}`;
+    const success = `${spells.describeCast({ spell }, result)}${visibilityNote}${spells.endedConcentrationNote(previousConcentration)}${enhancements?.describe(enhancement) || ""}${evoker}`;
     if (!await spells.resolveCustomCast?.(spell, { spellId }, result, focus, success)) {
       globalScope.AppDialog.notify(`${success}骰式請在法術說明中點擊擲骰。`, { tone: "success" });
     }

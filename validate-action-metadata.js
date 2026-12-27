@@ -2208,6 +2208,8 @@ async function verifyContextualHints(page) {
     expectHints("快手", { skills: /巧手.*扒竊/u, weapons: /魔法物品/u });
     expectHints("神出鬼沒");
     TabletopMode.applyState({ activeConditions: ["invisible"] });
+    expectHints("神出鬼沒");
+    TabletopMode.startState("rogue-cunning-action", { silent: true });
     expectHints("神出鬼沒", { weapons: /躲藏.*伏擊/u });
     if (TabletopMode.getClassHintEntries("weapons").filter(item => item.detail.includes("伏擊")).length !== 1) {
       throw new Error("伏擊不應同時重複列在靈巧打擊");
@@ -11742,6 +11744,7 @@ function listChecks(section) {
   const { verifyRogueChecks } = require("./tools/regression-rogue-checks");
   const { verifyRogueDamage } = require("./tools/regression-rogue-damage");
   const { verifyRogueHiding } = require("./tools/regression-rogue-hiding");
+  const { verifyInvisibility } = require("./tools/regression-invisibility");
   const { verifyPaladinActions } = require("./tools/regression-paladin");
   const { rangerChecks } = require("./tools/regression-ranger");
   const { verifySelfSpells } = require("./tools/regression-self-spells");
@@ -11752,7 +11755,7 @@ function listChecks(section) {
   // 不開瀏覽器的格式檢查，每個區段都先跑。
   const content = [verifyFeatContent, verifyUserDiceTemplates, verifyUserGrantShapes];
   const cleric = [verifyClericChannelDivinity, verifyClericStrikesAndIntervention, verifyClericActions, verifySelfSpells];
-  const rogue = [verifyRogueActions, verifyRogueChecks, verifyRogueDamage, verifyRogueHiding];
+  const rogue = [verifyRogueActions, verifyRogueChecks, verifyRogueDamage, verifyRogueHiding, verifyInvisibility];
   const classActions = [
     verifyBardTabletop, verifyOperationArea, ...cleric, verifyLayOnHands, verifyPaladinAuras, verifyPaladinStates, verifyPaladinActions,
     verifyFighterResources, verifyRangerActions, ...rangerChecks, ...rogue, verifyBarbarianActions, verifyBardActions, verifyDruidActions,

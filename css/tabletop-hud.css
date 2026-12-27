@@ -1159,6 +1159,55 @@ button.tabletop-hint-row__toggle:focus-visible {
   font-size: var(--fs-xs);
 }
 
+.tabletop-condition-tag[data-condition-key="invisible"] {
+  color: var(--success);
+  border-color: var(--success);
+  background: var(--surface);
+  box-shadow: inset 2px 0 0 var(--success);
+  min-height: 44px;
+}
+
+.tabletop-condition-granted h3 {
+  margin: 1rem 0 0;
+  font-size: var(--fs-sm);
+}
+
+.tabletop-condition-source {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem;
+  padding: .6rem 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.tabletop-condition-source p,
+.tabletop-invisibility > p {
+  font-size: var(--fs-sm);
+  margin: .3rem 0 0;
+}
+
+.tabletop-condition-providers span {
+  display: inline-block;
+  max-width: 100%;
+}
+
+.tabletop-condition-source button {
+  flex: none;
+  max-width: 46%;
+  min-height: 44px;
+  white-space: normal;
+}
+
+.tabletop-invisibility ul { padding-left: 1.3em; }
+.tabletop-invisibility li + li { margin-top: .4rem; }
+.tabletop-invisibility summary {
+  padding-block: .65rem;
+  cursor: pointer;
+  font-weight: 700;
+}
+
 .tabletop-condition-detail {
   padding: 0.7rem;
   border: 1px solid var(--accent);

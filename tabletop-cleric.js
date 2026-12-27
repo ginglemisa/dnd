@@ -227,12 +227,13 @@
 
   function getBlessingRule(spellId) {
     const rule = globalScope.SpellCatalog.getPersistentEffect?.(spellId);
-    return rule && (rule.acBonus || rule.attackSaveDie || rule.turnTemporaryHp || rule.raisesMaximumHp || rule.zeroHpReplacement) ? rule : null;
+    return rule && (rule.invisibility || rule.acBonus || rule.attackSaveDie || rule.turnTemporaryHp || rule.raisesMaximumHp || rule.zeroHpReplacement) ? rule : null;
   }
 
   const getHpIncrease = (rule, level) => globalScope.SpellCatalog.resolveCastOutcomes(rule.spellId, { effectiveLevel: level })[0].fixed;
 
   function describeBlessing(rule, level) {
+    if (rule.invisibility) return rule.invisibility === "forDuration" ? "隱形，攻擊或施法後仍有效" : "隱形，攻擊、造成傷害或施法後現身";
     return rule.acBonus ? `AC +${rule.acBonus}`
       : rule.attackSaveDie ? `攻擊檢定和豁免加 ${rule.attackSaveDie}`
       : rule.turnTemporaryHp ? "免疫恐慌，目標的每個回合開始時獲得臨時 HP"
@@ -240,9 +241,13 @@
           : `HP 第一次降到 0 時改為 ${rule.zeroHpReplacement}，然後結束`;
   }
 
-  function createBlessingControl(spellId, onChange) {
+  function createBlessingControl(spellId, onChange, selfOnly = false) {
     const rule = getBlessingRule(spellId);
     if (!rule) return null;
+    if (rule.invisibility && (selfOnly || rule.invisibility === "keepDouble")) {
+      return { element: element("p", "tabletop-cast-form__hint", "對自己施放。"), read: () => "self",
+        getError: () => "", update() {}, describe: () => describeBlessing(rule) };
+    }
     const root = element("div", "tabletop-cast-form");
     const { baseLevel, upcastTargets } = globalScope.SpellCatalog.getCastMetadata(spellId);
     const countTargets = level => (rule.targets || 1) + (upcastTargets ? level - baseLevel : 0);
@@ -323,6 +328,7 @@
         mode().setDeathWardActive(true);
         lines.push(`自己：HP 第一次降到 0 時，會自動改為 ${rule.zeroHpReplacement}。`);
       } else if (!mode().isSpellOnSelf(spellId)) lines.push(`自己：${describeBlessing(rule)}。這次施放不需專注，請自行記錄。`);
+      else if (rule.invisibility) lines.push("你已隱形。" + (rule.invisibility === "forDuration" ? "攻擊或施法後仍有效。" : "攻擊、造成傷害或施法後現身。"));
       else if (rule.attackSaveDie) lines.push(`自己：攻擊檢定和豁免${mode().getBlessing().reminder}`);
       else if (rule.turnTemporaryHp) lines.push("自己：免疫恐慌。" + (mode().getTurnTemporaryHp()
         ? `你的每個回合開始時，按專注卡的「回合開始：獲得 ${mode().getTurnTemporaryHp().amount} 點臨時 HP」。` : "施法屬性調整值不是正數，沒有臨時 HP。"));
@@ -332,7 +338,7 @@
       lines.push((spellTarget === "both" ? "其他目標：" : "對方：") + (rule.raisesMaximumHp
         ? `請把目前 HP 和最大 HP 各加 ${getHpIncrease(rule, effectiveLevel)}。`
         : rule.zeroHpReplacement ? `HP 第一次降到 0 時，請改為 ${rule.zeroHpReplacement}。`
-          : rule.acBonus ? `請把 AC 加 ${rule.acBonus}。`
+          : rule.invisibility ? "請對方標記隱形。" : rule.acBonus ? `請把 AC 加 ${rule.acBonus}。`
             : rule.turnTemporaryHp ? `免疫恐慌，對方的每個回合開始時獲得 ${Math.max(0, modifier || 0)} 點臨時 HP，請對方自己記。`
               : `每次攻擊檢定和豁免，請多擲 ${rule.attackSaveDie} 加上去。`));
     }

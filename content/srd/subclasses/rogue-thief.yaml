@@ -48,7 +48,7 @@ features:
     name: 神出鬼沒
     cunningStrike:
       - { name: 伏擊, cost: 1, requirement: 須因躲藏而隱形, effect: 若本回合結束時位於四分之三或全掩蔽後方，這次攻擊不會結束躲藏帶來的隱形。, keepsHiding: true }
-    hint: {panels: [weapons], anyConditions: [invisible]}
+    hint: {panels: [weapons], while: rogue-cunning-action}
     summary: 因躲藏而隱形時，可花 1d6 偷襲骰使用伏擊。若回合結束時有四分之三或全掩蔽，這次攻擊不會結束隱形。
     tabletop: 靈巧打擊多了**伏擊（1d6）**。因躲藏而隱形時可用，若本回合結束時位於四分之三掩蔽或全掩蔽後方，這次攻擊不會結束隱形。
     text: |

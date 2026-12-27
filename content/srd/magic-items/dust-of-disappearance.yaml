@@ -3,6 +3,7 @@ id: dust-of-disappearance
 name: 無蹤粉
 nameEn: "Dust of Disappearance"
 source: srd
+invisibility: dust
 category: wondrous
 group: consumable
 rarity: uncommon

@@ -2757,6 +2757,7 @@ async function validateUseMagicDevice(page, load, openItem) {
   await die(6);
   await page.getByRole("alertdialog").getByRole("button", { name: "使用能力" }).click();
   assert.equal(await page.evaluate(() => Inventory.getEntry("cloak").charges), undefined, "Fast Hands also uses the charge roll");
+  assert.equal(await page.evaluate(() => TabletopMode.isInvisible()), true, "啟用斗篷即隱形，即使保留充能");
   assert.equal((await history())[0].total, 6);
   await page.evaluate(() => { DiceRoller.setEnabled(false); TabletopActions.setMode("action"); });
   await magic("action").click();
@@ -2764,6 +2765,9 @@ async function validateUseMagicDevice(page, load, openItem) {
   await charge.selectOption("spend");
   await page.getByRole("alertdialog").getByRole("button", { name: "使用能力" }).click();
   assert.deepEqual(await page.evaluate(() => Inventory.getEntry("cloak").charges), { charges: 2 }, "manual roll consumes the shared pool");
+  assert.equal(await page.evaluate(() => TabletopMode.getStateConditions().find(item => item.value === "invisible").providers.length), 1);
+  await page.evaluate(() => Inventory.setWorn("cloak", false));
+  assert.equal(await page.evaluate(() => TabletopMode.isInvisible()), false);
 
   await load({ ...rogue, mainHand: "吉兆之刃（長劍）" }, [
     { uid: "blade", itemId: "長劍", quantity: 1, attuned: true, magic: { id: "luck-blade", base: "長劍" } }

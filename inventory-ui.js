@@ -947,6 +947,16 @@
           const used = drinkPotion(entry, heal.replace(/\s+/gu, ""));
           if (used) ctx.afterUse(used);
         }, `飲用${label}`)));
+      } else if (magicRule.invisibility && globalScope.TabletopMode?.getMode() === "tabletop") {
+        const verb = magicRule.invisibility === "potion" ? "飲用" : "使用";
+        const use = actionButton(verb, async () => {
+          const result = await globalScope.TabletopMode.useInvisibleItem(entry.uid, entry.magic.id, () => api().consume(entry.uid));
+          if (!result.ok) return;
+          globalScope.AppDialog.notify(result.message);
+          ctx.afterUse(result.paid);
+        }, verb + label);
+        use.disabled = entry.quantity < 1 || globalScope.TabletopMode.isCharacterIncapacitated();
+        rows.push(itemUseRow("用掉 1 份，標記自己隱形。", use));
       } else {
         const use = actionButton("使用", () => {
           const used = api().consume(entry.uid);

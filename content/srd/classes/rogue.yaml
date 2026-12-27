@@ -104,15 +104,15 @@ features:
       label: 躲藏
       hideWhenInactive: true
       endLabel: 結束躲藏
-      endConfirm: 隱形會一起結束。想再躲起來，要重做隱匿檢定。
+      endConfirm: 再次躲藏需要重新進行隱匿檢定。
       endsOn: [shortRest]
       duration: 持續到你攻擊、被敵人發現、發出比耳語大的聲音，或施放有詠唱的法術
       summary: |-
         你是隱形的。目標看不見你時，你攻擊它有優勢，它攻擊你有劣勢。
-        攻擊後會自動結束。其他結束條件見下方，到時請自己按「結束躲藏」。
+        攻擊或詠唱後自動結束。被發現或聲音超過耳語時，請按「結束躲藏」。
     stateGrants:
       - state: rogue-cunning-action
-        grants: {conditions: [invisible], advantage: [先攻]}
+        grants: {conditions: [invisible]}
     actions:
       - mode: bonus
         key: dynamic-bonus-class-1vms7ce

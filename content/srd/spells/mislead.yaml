@@ -12,6 +12,7 @@ components: [ S ]
 duration: { hours: 1 }
 concentration: true
 site:
+  persistentEffect: { invisibility: keepDouble }
   body: |-
     - 你陷入隱形狀態，同時在你所站之處出現你的幻影分身；分身無形，也無法被傷害
     - 你進行攻擊檢定、造成傷害或施放法術後，隱形立即結束，但分身仍持續到法術結束

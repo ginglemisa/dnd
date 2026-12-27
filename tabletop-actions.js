@@ -344,7 +344,11 @@
     }
     const result = charge?.resolve();
     if (result?.error) return globalScope.AppDialog.notify(result.error, { tone: "warning" });
-    const left = result?.keep ? current.left : globalScope.Inventory.setCharges(item.uid, pool.id, current.left - cost);
+    const spend = () => result?.keep ? current.left : globalScope.Inventory.setCharges(item.uid, pool.id, current.left - cost);
+    const cloak = globalScope.MagicItemCatalog.get(item.itemId)?.invisibility === "cloak";
+    const used = cloak && await globalScope.TabletopMode.useInvisibleItem(item.uid, item.itemId, spend);
+    if (cloak && !used.ok) return;
+    const left = cloak ? used.paid : spend();
     const detail = result ? `${result.text}${result.keep ? "，不消耗充能" : ""}。` : "";
     globalScope.AppDialog?.notify(`已使用${item.action.name}。${detail}${itemName}的${pool.label}剩餘 ${left}/${pool.max}。`, { tone: "success" });
     renderActionPanel(currentMode);
@@ -352,6 +356,25 @@
 
   function appendMagicItemActionControl(description, option) {
     const item = option.magicItemAction;
+    const mode = globalScope.TabletopMode;
+    const kind = globalScope.MagicItemCatalog.get(item.itemId)?.invisibility;
+    const stateId = "item:" + item.itemId + ":" + item.uid;
+    const active = kind && mode.isStateActive(stateId);
+    if (kind === "ring") {
+      const ending = item.action.id === "appear";
+      const disabled = ending !== active || mode.isCharacterIncapacitated();
+      const current = mode.captureCombatCheck();
+      description.append(createTabletopActionArea({
+        end: ending, status: mode.isCharacterIncapacitated() ? "失能時無法使用" : active ? "戒指隱形中" : ending ? "尚未啟用戒指" : "取下戒指或重新現身時結束",
+        primary: { label: ending ? "結束戒指效果" : "使用戒指", disabled, run: async () => {
+          if (!current() || mode.isCharacterIncapacitated()) return;
+          if (ending) return mode.endState(stateId);
+          const result = await mode.useInvisibleItem(item.uid, item.itemId, () => true);
+          if (result.ok) globalScope.AppDialog.notify(result.message);
+        } }
+      }));
+      return;
+    }
     if (!item.action.pool) return;
     const pool = getMagicActionPool(item);
     if (!pool) return;
@@ -359,7 +382,7 @@
     const costText = maximum > minimum ? `${minimum}～${maximum}` : String(minimum);
     const disabled = pool.left < minimum;
     description.append(createTabletopActionArea({
-      status: [`消耗 ${costText} 次${pool.label} · 剩餘 ${pool.left}/${pool.max}`, disabled && "次數不足"],
+      status: [active && "再次使用會重新計時", `消耗 ${costText} 次${pool.label} · 剩餘 ${pool.left}/${pool.max}`, disabled && "次數不足"],
       primary: {
         label: maximum > minimum ? "選擇消耗次數" : "使用能力",
         ariaLabel: disabled ? `${option.label}；${pool.label}不足`

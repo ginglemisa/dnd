@@ -14,6 +14,7 @@ concentration: true
 upcast: true
 upcastTargets: true
 site:
+  persistentEffect: { invisibility: untilOffense }
   material: 一根包在阿拉伯膠中的睫毛
   body: |-
     - 你觸碰的一個生物陷入隱形狀態，直到法術結束

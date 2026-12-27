@@ -3,6 +3,7 @@ id: potion-of-invisibility
 name: 隱形藥水
 nameEn: "Potion of Invisibility"
 source: srd
+invisibility: potion
 category: potion
 rarity: rare
 attunement: false

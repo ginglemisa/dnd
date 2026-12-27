@@ -3,6 +3,7 @@ id: ring-of-invisibility
 name: 隱形戒指
 nameEn: "Ring of Invisibility"
 source: srd
+invisibility: ring
 category: ring
 rarity: legendary
 attunement: true

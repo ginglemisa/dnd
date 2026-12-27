@@ -3621,9 +3621,61 @@
 
   // 持續效果提供的標記只在顯示與判斷時合併。存檔與手動解除仍只操作 activeConditions。
   function getStateConditions() {
-    const states = getActiveStateIds();
-    if (!states.length) return [];
-    return globalScope.getActiveEffectValues?.("conditions", getEffectSources(states).filter(entry => entry.state)) || [];
+    if (!combatState.activeStates.length && !combatState.concentrationCast?.onSelf) return [];
+    const entries = getEffectSources().filter(entry => entry.state && entry.effects.conditions?.length);
+    const conditions = globalScope.getActiveEffectValues?.("conditions", entries) || [];
+    if (!conditions.length) return conditions;
+    const definitions = [...getStateDefinitions(), ...entries.map(entry => entry.provider).filter(Boolean)];
+    for (const condition of conditions) {
+      const ids = new Set(entries.filter(entry => entry.effects.conditions.includes(condition.value)).map(entry => entry.state));
+      condition.providers = definitions.filter(item => ids.has(item.id));
+    }
+    return conditions;
+  }
+
+  function isInvisible(sources) {
+    if (combatState.activeConditions.includes("invisible")) return true;
+    if (!sources && !combatState.activeStates.length && !combatState.concentrationCast?.onSelf) return false;
+    return (sources || getEffectSources()).some(entry => entry.state && entry.effects.conditions?.includes("invisible"));
+  }
+
+  function endInvisibleSpell(cast, automatic = false) {
+    if (cast !== combatState.concentrationCast || !cast?.onSelf) return "";
+    const rule = globalScope.SpellCatalog.getPersistentEffect(cast.spellId);
+    if (!rule?.invisibility) return "";
+    const keep = rule.invisibility === "keepDouble";
+    const note = keep ? "誤導假象的隱形結束，分身仍在。" : rule.name + "結束。";
+    if (keep) {
+      // 分身仍在，保留同次專注、先前受傷待擲的豁免與延效設定。
+      combatState.concentrationCast = normalizeConcentrationCast({ ...cast, onSelf: false }, cast.spellId);
+      if (undoSnapshot?.concentration?.cast?.spellId === cast.spellId) undoSnapshot.concentration.cast = combatState.concentrationCast;
+      markStateChanged(note);
+    } else stopConcentration(note);
+    if (!automatic) globalScope.AppDialog.notify(note + (isInvisible() ? remainingInvisibility() : ""));
+    return note;
+  }
+
+  // 攻擊、造成傷害、施法只結束明訂會提前現身的來源。手動標記、自然帷幕與躲藏各自處理。
+  function endOffensiveInvisibility(reason) {
+    if (!combatState.activeStates.length && !combatState.concentrationCast?.onSelf) return "";
+    const ending = getEffectSources().filter(entry => entry.endsOnOffense);
+    if (!ending.length) return "";
+    const notes = [];
+    for (const { provider, state } of ending) {
+      if (provider?.cast) notes.push(endInvisibleSpell(provider.cast, true));
+      else {
+        const result = endState(state, "", { silent: true });
+        if (result.ok) notes.push(result.message);
+      }
+    }
+    return notes.length ? reason + "後，" + notes.join("") : "";
+  }
+
+  function remainingInvisibility() {
+    const granted = getStateConditions().find(item => item.value === "invisible");
+    const names = granted?.providers.map(item => item.label) || [];
+    if (combatState.activeConditions.includes("invisible")) names.push("手動標記");
+    return names.length ? "仍有隱形（" + names.join("、") + "）。" : "隱形也一起解除。";
   }
 
   function getEffectiveConditionKeys() {
@@ -5526,7 +5578,7 @@
         handleConditionModalSubmit
       );
 
-    elements.conditionOptions
+    elements.conditionForm
       ?.addEventListener(
         "click",
         (event) => {
@@ -5615,7 +5667,12 @@
     );
     globalScope.addEventListener("spellmanagementchange", scheduleRender);
     // 同調切換與物品變動會改 AC、豁免（魔法物品加值）。
-    document.addEventListener("inventory:change", scheduleRender);
+    document.addEventListener("inventory:change", () => {
+      // 卸下裝備後立即結束該件物品的效果，避免下一次存檔或攻擊仍取得隱形。
+      if (!restoringState && !(typeof characterStateLoadDepth !== "undefined" && characterStateLoadDepth)
+        && combatState.activeStates.some(record => record.id.startsWith("item:"))) synchronizeCharacterState();
+      scheduleRender();
+    });
   }
 
   function init() {
@@ -5679,7 +5736,7 @@
   const {
     normalizeEndedConcentrations, normalizeConcentrationSpellId, normalizeConcentrationCast, getExhaustionEffects, getConditionData,
     getHazardData, getTrackableStatusData, normalizeActiveConditions, POLYMORPH_STATE_ID, prepareTemporaryHpReplacement,
-    normalizeActiveStates, getStateDefinitions, getActiveStateChoices, getTurnStartChoices, captureStateCheck,
+    normalizeActiveStates, useInvisibleItem, getStateDefinitions, getActiveStateChoices, getTurnStartChoices, captureStateCheck,
     getActiveStateRecord, updateActiveStateRecord, getStateBenefits, setBenefitUsed,
     getActiveStateIds, isStateActive, getEffectSources, isPaladinAuraSource, getMindlessRageImmunities, getCastingBlocker, getStateStartDetails, startState,
     removeStateRecord, endState, endRecastSpellStates, commitGrantedSpellState, recordGrantedSpellState, getStatesEndingAtRest, synchronizeActiveStates, getConcentrationSpellId,
@@ -5801,7 +5858,7 @@
     formatFreeSpellCastCost,
     getBlessedHealerEntry,
     getAttackCounts, getClassHintEntries, getWeaponHintEntries, getCastSlotHintEntries, getRestHints,
-    getConditionRuleEntries,
+    getConditionRuleEntries, getStateConditions, isInvisible, remainingInvisibility, endInvisibleSpell, endOffensiveInvisibility,
     getConditionNames, getRemovableConditions, spendToEndConditions, endOwnConditions, restoreAllHitPoints,
     getUndoToken: () => undoSnapshot,
     createRuleSummaryItem: createDefenseSummaryItem,
@@ -5862,7 +5919,7 @@
     canUseCheckBonus,
     getStateDefinitions, getActiveStateChoices, getTurnStartChoices, captureStateCheck,
     getStateBenefits, setBenefitUsed, getSaveRerolls, requestSaveReroll, saveExpression, captureCombatCheck,
-    getActiveStateIds,
+    getActiveStateIds, useInvisibleItem,
     getActiveStateRecord,
     updateActiveStateRecord,
     isStateActive,

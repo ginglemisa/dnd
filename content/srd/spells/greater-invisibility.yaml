@@ -12,6 +12,7 @@ components: [ V, S ]
 duration: { minutes: 1 }
 concentration: true
 site:
+  persistentEffect: { invisibility: forDuration }
   body: |-
     - 觸碰一個生物；它陷入隱形狀態，直到法術結束
 srd:

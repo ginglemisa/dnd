@@ -1563,7 +1563,7 @@
       const rollChosen = check.kind === "attack" && Boolean(options.attackRoll);
       // 手擲時不問顆數，只在輸入視窗提醒。有上一擊留下的優勢時才問，讓玩家判斷是不是同一個目標。
       const hiding = check.kind === "attack" ? globalScope.TabletopRogue?.getHiding() : null;
-      const choose = check.kind === "attack" && !rollChosen && (!manualAttack || hasFollowUps() || hiding) && checkRow?.expression
+      const choose = check.kind === "attack" && !rollChosen && (!manualAttack || hasFollowUps() || globalScope.TabletopMode?.isInvisible()) && checkRow?.expression
         && globalScope.TabletopSpells?.getAttackAdvantage?.({ innate: Boolean(checkRow.advantage), unmarked: Boolean(item.chained?.marked) });
       const aim = !choose && (manualAttack || rollChosen) ? globalScope.TabletopMode?.getSteadyAim?.() : null;
       if (aim?.ready && !rollChosen) checkRow.detail = parts(checkRow.detail, "穩定瞄準：本次攻擊有優勢，若另有劣勢則抵銷");
@@ -1625,7 +1625,13 @@
         const detail = pending ? withoutReport(checkRow.detail) : checkRow.detail;
         lines.push(resultLine({ ...checkRow, detail }, result));
       }
+      // 攻擊已擲出，先結束會提前現身的來源。躲藏要等玩家選擇是否使用伏擊。
+      const visibilityNote = check.kind === "attack" && result && mode.endOffensiveInvisibility("攻擊");
       const hit = pending && await chooseTurnDamage(pending, options.trigger, check, result, options.canApply);
+      if (visibilityNote) {
+        const remaining = (!hiding || hit?.ambush) && mode.isInvisible() ? mode.remainingInvisibility() : "";
+        closing.push({ title: "隱形", text: visibilityNote + remaining });
+      }
       // 攻擊檢定擲出後躲藏就結束，不管有沒有命中。只有伏擊能留住。
       if (hiding?.isCurrent() && !(hit?.outcome === "hit" && hit.ambush)) closing.push(globalScope.TabletopRogue.finishHiding());
       if (pending && !hit) break;
@@ -1878,7 +1884,7 @@
       }
       if (plans.some((item, index) => needsOutcome(item, index, plans, target, options))
         || (plans.some(item => item.check.kind === "attack")
-          && (globalScope.TabletopMode?.getSteadyAim?.()?.ready || hasFollowUps() || globalScope.TabletopRogue?.getHiding()))
+          && (globalScope.TabletopMode?.getSteadyAim?.()?.ready || hasFollowUps() || globalScope.TabletopMode?.isInvisible()))
         || rows.some(row => row.expression && (row.target === "self" || row.kind === "healing") && !globalScope.DiceRoller?.isEnabled?.())
         || rows.some(row => row.target === "self" && row.kind === "damage")) {
         return await runStaged(plans, options, target);

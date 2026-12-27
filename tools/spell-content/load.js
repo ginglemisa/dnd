@@ -40,10 +40,11 @@ function loadSpells({ includePrivate = false } = {}) {
 // 這些法術各有專屬的存檔欄位和生效／解除流程，不讓其他法術誤用，也避免漏寫造成舊存檔失效。
 const PERSISTENT_EFFECT_KEYS = new Map([
   ["mage-armor", "unarmoredBaseAc"], ["barkskin", "acMinimum"], ["longstrider", "speedBonus"], ["shillelagh", "weaponDamage"],
+  ["invisibility", "invisibility"], ["greater-invisibility", "invisibility"], ["mislead", "invisibility"],
   ["shield-of-faith", "acBonus"], ["bless", "attackSaveDie"], ["heroism", "turnTemporaryHp"], ["aid", "raisesMaximumHp"], ["death-ward", "zeroHpReplacement"]
 ]);
-// 這三種效果跟著專注結束，不另存欄位。其他持續效果都不需專注。
-const CONCENTRATION_EFFECT_KEYS = new Set(["acBonus", "attackSaveDie", "turnTemporaryHp"]);
+// 這些效果跟著專注結束，不另存欄位。其他持續效果都不需專注。
+const CONCENTRATION_EFFECT_KEYS = new Set(["acBonus", "attackSaveDie", "turnTemporaryHp", "invisibility"]);
 
 function checkPersistentEffect(spell, where, errors) {
   const key = PERSISTENT_EFFECT_KEYS.get(spell.id);

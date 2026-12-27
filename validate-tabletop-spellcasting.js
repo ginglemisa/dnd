@@ -118,7 +118,9 @@ const catalog = loadSpellCatalog();
   }
 }
 assert.deepEqual([...catalog.getAllSpells()].filter(spell => catalog.getPersistentEffect(spell.spellId))
-  .map(spell => spell.spellId).sort(), ["aid", "barkskin", "bless", "death-ward", "heroism", "longstrider", "mage-armor", "shield-of-faith", "shillelagh"]);
+  .map(spell => spell.spellId).sort(), ["aid", "barkskin", "bless", "death-ward", "greater-invisibility", "heroism", "invisibility", "longstrider", "mage-armor", "mislead", "shield-of-faith", "shillelagh"]);
+assert.deepEqual(["invisibility", "greater-invisibility", "mislead"].map(id => catalog.getPersistentEffect(id).invisibility),
+  ["untilOffense", "forDuration", "keepDouble"]);
 assert.equal(catalog.getPersistentEffect("custom-spell-longstrider"), undefined);
 assert.equal(catalog.getPersistentEffect("__proto__"), undefined);
 assert(Object.isFrozen(catalog.getPersistentEffect("shillelagh").weaponDamage.weapons));

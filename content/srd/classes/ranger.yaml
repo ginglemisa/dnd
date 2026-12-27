@@ -257,7 +257,7 @@ features:
       summary: 你處於隱形狀態。請在你的下個回合結束時結束自然帷幕。
     stateGrants:
       - state: ranger-natures-veil
-        grants: {conditions: [invisible], advantage: [先攻]}
+        grants: {conditions: [invisible]}
     resource:
       key: ranger-natures-veil
       uses: naturesVeilUses

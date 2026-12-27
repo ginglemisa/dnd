@@ -155,7 +155,7 @@
   <link rel="stylesheet" href="css/dialogs.css?v=20261209-css-prefix-order">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261209-css-prefix-order">
   <link rel="stylesheet" href="css/tabletop.css?v=20261226-attack-steps">
-  <link rel="stylesheet" href="css/tabletop-hud.css?v=20261227-paladin">
+  <link rel="stylesheet" href="css/tabletop-hud.css?v=20261227-invisibility">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261226-attack-steps">
   <link rel="stylesheet" href="css/tabletop-resolution-editor.css?v=20261225-cleric">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261226-druid">
@@ -189,7 +189,7 @@
   <script src="workspace-ui.js?v=20261225-notices" defer></script>
   <script src="workspace-app.js?v=20261226-exit-copy" defer></script>
   <script src="share-short.js?v=20261204-workspace" defer></script>
-  <script src="tabletop-resolution.js?v=20261227-paladin-ranger-rogue" defer></script>
+  <script src="tabletop-resolution.js?v=20261227-invisibility" defer></script>
   <script src="tabletop-resolution-editor.js?v=20261205-spell-scaling" defer></script>
   <script src="transformation.js?v=20261225-effect-cards" defer></script>
   <script src="user-content-kinds.js?v=20261216-summons" defer></script>
@@ -227,29 +227,29 @@
   <script src="tabletop-casting.js?v=20261227-paladin" defer></script>
   <script src="tabletop-resource-pools.js?v=20261227-translations" defer></script>
   <script src="tabletop-rest.js?v=20261226-druid" defer></script>
-  <script src="tabletop-effects.js?v=20261227-paladin-ranger-rogue" defer></script>
+  <script src="tabletop-effects.js?v=20261227-invisibility" defer></script>
   <script src="tabletop-display.js?v=20261227-paladin" defer></script>
-  <script src="tabletop-condition-dialog.js?v=20261225-focus-cards" defer></script>
-  <script src="tabletop-mode.js?v=20261227-paladin-ranger-rogue" defer></script>
+  <script src="tabletop-condition-dialog.js?v=20261227-invisibility" defer></script>
+  <script src="tabletop-mode.js?v=20261227-invisibility" defer></script>
   <script src="tabletop-avatar.js?v=20261214-tabletop" defer></script>
   <script src="bestiary-viewer.js?v=20261223-reader" defer></script>
   <script src="creature-dialog.js?v=20261226-druid" defer></script>
   <script src="tabletop-states.js?v=20261227-paladin-ranger" defer></script>
   <script src="tabletop-druid.js?v=20261226-druid" defer></script>
   <script src="tabletop-resources.js?v=20261227-translations" defer></script>
-  <script src="tabletop-actions.js?v=20261227-paladin-ranger-rogue" defer></script>
+  <script src="tabletop-actions.js?v=20261227-invisibility" defer></script>
   <script src="tabletop-metamagic.js?v=20261225-self-spells" defer></script>
   <script src="tabletop-warlock.js?v=20261225-notices" defer></script>
   <script src="tabletop-barbarian.js?v=20261227-ranger" defer></script>
   <script src="tabletop-monk.js?v=20261227-paladin-ranger" defer></script>
   <script src="tabletop-paladin.js?v=20261227-paladin" defer></script>
   <script src="tabletop-ranger.js?v=20261227-ranger" defer></script>
-  <script src="tabletop-rogue.js?v=20261227-rogue" defer></script>
+  <script src="tabletop-rogue.js?v=20261227-invisibility" defer></script>
   <script src="tabletop-bard.js?v=20261225-bard" defer></script>
-  <script src="tabletop-cleric.js?v=20261227-paladin" defer></script>
+  <script src="tabletop-cleric.js?v=20261227-invisibility" defer></script>
   <script src="tabletop-wizard.js?v=20261225-notices" defer></script>
-  <script src="tabletop-custom-spells.js?v=20261225-cast-summary" defer></script>
-  <script src="tabletop-spells.js?v=20261227-paladin-ranger-rogue" defer></script>
+  <script src="tabletop-custom-spells.js?v=20261227-invisibility" defer></script>
+  <script src="tabletop-spells.js?v=20261227-invisibility" defer></script>
   <script src="legal-modal.js?v=20261207-official-books" defer></script>
   <script src="onboarding-tour.js?v=20261221-resource-tabs" defer></script>
   <script src="quick-build.js?v=20261227-translations" defer></script>
@@ -1800,7 +1800,7 @@
 <script src="reference-reader.js?v=20261223-nav" defer></script>
 <script src="equipment-shop.js?v=20261218-spell-text" defer></script>
 <script src="inventory.js?v=20261223-paladin" defer></script>
-<script src="inventory-ui.js?v=20261225-self-spells" defer></script>
+<script src="inventory-ui.js?v=20261227-invisibility" defer></script>
 <script src="magic-item-shop.js?v=20261206-user-references" defer></script>
 
   <script src="sheet-checks.js?v=20261223-rogue"></script>
@@ -1808,7 +1808,7 @@
 
   <script src="sheet-equipment.js?v=20261213-rules"></script>
   <script src="sheet-weapon-rules.js?v=20261227-translations"></script>
-  <script src="sheet-loadout.js?v=20261226-fighter"></script>
+  <script src="sheet-loadout.js?v=20261227-invisibility"></script>
   <script src="sheet-attacks.js?v=20261227-monk"></script>
 <script src="sheet-spells.js?v=20261226-druid"></script>
 <script src="rule-tips.js?v=20261213-rules"></script>
@@ -1840,9 +1840,10 @@
     </header>
     <form id="tabletop-condition-form" novalidate>
       <div class="tabletop-condition-modal__body">
-        <p id="tabletop-condition-modal-intro" class="tabletop-condition-modal__intro">勾選目前作用中的狀態或危害；這些標記只供記錄與查閱，不會自動修改角色數值。</p>
+        <p id="tabletop-condition-modal-intro" class="tabletop-condition-modal__intro">部分狀態會影響檢定或移動。</p>
+        <section class="tabletop-condition-granted" hidden></section>
         <fieldset class="tabletop-condition-fieldset">
-          <legend>作用中的狀態／危害</legend>
+          <legend>手動標記</legend>
           <div id="tabletop-condition-options" class="tabletop-condition-options"></div>
         </fieldset>
         <div class="tabletop-exhaustion-control">

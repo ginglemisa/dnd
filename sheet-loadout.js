@@ -195,6 +195,9 @@ function getTabletopRollModes(magic = getActiveMagicEffects(), { wildShape = fal
   [contentAdvantages, getMagicItemAdvantages(magic), window.getActiveEffectAdvantages?.(sources) || {}].forEach(source => Object.entries(source).forEach(([target, labels]) => {
     advantages[target] = [...new Set([...(advantages[target] || []), ...labels])];
   }));
+  if (window.TabletopMode?.isInvisible?.(sources)) {
+    advantages["先攻"] = [...new Set([...(advantages["先攻"] || []), "隱形"])];
+  }
   const equipmentDisadvantages = wildShape ? {} : window.getEquipmentRollModeDisadvantages?.(getEquipmentRollModeContext(magic)) || {};
   return window.combineRollModes(advantages, window.getActiveEffectDisadvantages?.(sources) || {}, equipmentDisadvantages);
 }

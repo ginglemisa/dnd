@@ -24,6 +24,16 @@
     return { dc: dc ? Number(dc[1]) : null, isCurrent: mode().captureStateCheck(HIDE) };
   }
 
+  function getHideDefinition() {
+    const feature = globalScope.getClassFeatureRules?.("rogue")?.find(item => item.id === HIDE);
+    if (!feature?.state) return null;
+    return {
+      ...feature.state, id: HIDE, grants: feature.stateGrants.find(item => item.state === HIDE).grants,
+      get activeLabel() { return getHidingLabel() || "躲藏中"; },
+      get summary() { return [getHidingSummary(), feature.state.summary].filter(Boolean).join("\n"); }
+    };
+  }
+
   // 狀態列很窄，數字放前面才不會被截掉。
   const getHidingLabel = () => {
     const dc = getHiding()?.dc;
@@ -36,18 +46,19 @@
   }
 
   // 攻擊檢定一擲出，躲藏就結束。用伏擊留住躲藏時不呼叫。回傳要列在結果裡的一項。
-  function finishHiding() {
+  function finishHiding(prefix = "攻擊後結束，") {
     mode().endState(HIDE, "", { silent: true });
-    return { title: "躲藏", text: "攻擊後結束，隱形也一起解除。" };
+    return { title: "躲藏", text: prefix + mode().remainingInvisibility() };
   }
 
   // 只擲命中、不走結算時，網站不知道有沒有用伏擊。有這項能力的角色由玩家自己結束。
   function finishSingleAttack() {
+    const note = mode().endOffensiveInvisibility("攻擊");
+    if (note) notify(note, "info");
     if (!getHiding()) return;
     if (has("rogue-supreme-sneak")) notify("攻擊後躲藏就會結束。這次沒用伏擊的話，請按「結束躲藏」。", "info");
     else {
-      finishHiding();
-      notify("攻擊後躲藏結束，隱形也一起解除。", "info");
+      notify(finishHiding("攻擊後躲藏結束，").text, "info");
     }
   }
 
@@ -86,7 +97,7 @@
     const read = () => mode().getRogueSkillCheck(skill, tools);
     const check = read();
     const before = JSON.stringify(check);
-    return { check, isCurrent: () => sameActor() && has(id) && !mode().isCharacterIncapacitated() && JSON.stringify(read()) === before };
+    return { check, isCurrent: () => sameActor() && (!id || has(id)) && !mode().isCharacterIncapacitated() && JSON.stringify(read()) === before };
   }
 
   async function requestSleight(label, tools, trigger) {
@@ -146,8 +157,8 @@
     notify(`躲藏失敗。${line}，要達到 ${HIDE_DC}。${getHiding() ? `原本的躲藏還在${dc ? `，察覺 DC ${dc}` : ""}。` : ""}`, "info");
   }
 
-  async function requestHide(trigger) {
-    const { check, isCurrent } = captureSkill(HIDE, "隱匿");
+  async function requestHide(trigger, basic) {
+    const { check, isCurrent } = captureSkill(basic ? null : HIDE, "隱匿");
     if (!isCurrent() || check.bonus === null) return;
     let result = await rollHide(check, trigger);
     if (!result) return;
@@ -176,17 +187,18 @@
     notify(`躲藏中，察覺 DC ${total}。攻擊後會自動結束。`);
   }
 
-  function getHideAction() {
+  function getHideAction(basic) {
+    const run = trigger => requestHide(trigger, basic);
     const check = mode().getRogueSkillCheck("隱匿");
     const status = describeSkill("隱匿", check);
     const disabled = mode().isCharacterIncapacitated() || check.bonus === null;
     const hiding = getHiding();
-    if (!hiding) return { primary: { label: "躲藏", disabled, run: requestHide }, status };
+    if (!hiding) return { primary: { label: "躲藏", disabled, run }, status };
     return {
       end: true,
       primary: { label: "結束躲藏", run: trigger => globalScope.TabletopStates.requestEnd(HIDE, trigger) },
       status: ["躲藏中", hiding.dc && `察覺 DC ${hiding.dc}`],
-      secondary: [{ button: { label: "重新躲藏", disabled, run: requestHide }, status }]
+      secondary: [{ button: { label: "重新躲藏", disabled, run }, status }]
     };
   }
 
@@ -212,10 +224,10 @@
 
   function getAction(option) {
     if (option.userContent) return null;
-    if (option.featureId === HIDE) return getHideAction();
+    if ((option.isBasic && option.key === "hide") || option.featureId === HIDE) return getHideAction(option.isBasic);
     if (option.featureId === FAST_HANDS) return getFastHandsAction();
     return option.featureId === SNEAK ? getSneakAction() : null;
   }
 
-  globalScope.TabletopRogue = Object.freeze({ getHiding, getHidingLabel, getHidingSummary, finishHiding, finishSingleAttack, getAction });
+  globalScope.TabletopRogue = Object.freeze({ getHiding, getHideDefinition, finishHiding, finishSingleAttack, getAction });
 })(typeof window !== "undefined" ? window : globalThis);

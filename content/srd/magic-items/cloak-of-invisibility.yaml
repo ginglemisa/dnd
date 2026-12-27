@@ -3,6 +3,7 @@ id: cloak-of-invisibility
 name: 隱形斗篷
 nameEn: "Cloak of Invisibility"
 source: srd
+invisibility: cloak
 category: wondrous
 group: wearable
 rarity: legendary

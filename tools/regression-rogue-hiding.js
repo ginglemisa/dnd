@@ -81,7 +81,7 @@ async function verifyRogueHiding(browser, url) {
     await decide("開始躲藏");
     await toast("察覺 DC 19");
     assert.equal(await hiding(), 19);
-    assert.deepEqual(await page.evaluate(() => [TabletopMode.collectState().activeConditions, TabletopMode.getStateConditions?.().map(item => item.value) ?? ["invisible"]]),
+    assert.deepEqual(await page.evaluate(() => [TabletopMode.collectState().activeConditions, TabletopMode.getStateConditions().map(item => item.value)]),
       [[], ["invisible"]], "隱形屬於躲藏，不寫進玩家手動標記的狀態");
 
     // 存讀後保留察覺 DC，重新躲藏可維持原本的結果。
@@ -121,7 +121,7 @@ async function verifyRogueHiding(browser, url) {
     };
     await start();
     await attack.click();
-    assert.match(await dialog.innerText(), /目標看得見你嗎？[\s\S]*看不見：擲 2 顆取高。同時有劣勢就擲 1 顆。\n看得見：擲 1 顆。同時有劣勢就自己擲 2 顆取低。/u);
+    assert.match(await dialog.innerText(), /目標看得見你嗎？[\s\S]*看不見：擲 2 顆取高，劣勢擲 1 顆。\n看得見：擲 1 顆，劣勢自擲 2 顆取低。/u);
     await decide("取消");
     assert.equal(await hiding(), 19, "取消擲骰不結束躲藏");
     await attack.click();
@@ -170,6 +170,55 @@ async function verifyRogueHiding(browser, url) {
     await decide("完成");
     assert.equal(await hiding(), null);
 
+    // 手動標記、躲藏、自然帷幕共用隱形，但各自解除。
+    await setup(5, { wis: "16", __multiclass: { enabled: true, classes: [{ classId: "ranger", level: 14, subclassId: "hunter" }] } });
+    await start();
+    const overview = () => page.evaluate(() => { TabletopMode.setPanel("overview"); AppDialog.dismissToasts(); });
+    const actions = () => page.evaluate(() => { TabletopMode.setPanel("actions"); AppDialog.dismissToasts(); });
+    const tag = page.locator('#tabletop-active-conditions [data-condition-key="invisible"]');
+    const manual = page.locator('[data-condition-option="invisible"]');
+    await overview();
+    await page.locator("#tabletop-condition-manage").click();
+    assert.match(await page.locator(".tabletop-condition-granted").innerText(), /躲藏.*DC/u);
+    assert.equal(await manual.isChecked(), false);
+    await manual.check();
+    await page.locator("#tabletop-condition-form").getByRole("button", { name: "套用" }).click();
+    assert.equal(await page.evaluate(() => TabletopMode.startState("ranger-natures-veil", { silent: true }).ok), true);
+    await overview();
+    assert.equal(await tag.count(), 1);
+    await tag.click();
+    assert.match(await dialog.innerText(), /躲藏[\s\S]*自然帷幕[\s\S]*手動標記/u);
+    assert.ok(await fits());
+    await decide("關閉");
+    await actions();
+    await attack.click();
+    await decide("擲 2 顆取高");
+    await decide("未命中");
+    assert.match(await dialog.innerText(), /仍有隱形.*自然帷幕.*手動標記/u);
+    await decide("完成");
+    assert.equal(await hiding(), null);
+    await actions();
+    await attack.click();
+    assert.match(await dialog.innerText(), /目標看得見你嗎/u);
+    await decide("取消");
+    await overview();
+    await tag.click();
+    await decide("結束自然帷幕");
+    await overview();
+    assert.equal(await tag.count(), 1);
+    assert.match(await page.locator("#tabletop-initiative").innerText(), /優勢/u);
+    await actions();
+    await attack.click();
+    assert.match(await dialog.innerText(), /目標看得見你嗎/u);
+    await decide("擲 1 顆");
+    await decide("未命中");
+    await overview();
+    assert.deepEqual(await page.evaluate(() => TabletopMode.collectState().activeConditions), ["invisible"]);
+    await tag.click();
+    await decide("移除手動標記");
+    assert.equal(await tag.count(), 0);
+    await setup(9);
+
     // 可靠才能直接算進總值，逢凶化吉只在失敗時詢問。
     await die(1);
     await hide();
@@ -188,7 +237,7 @@ async function verifyRogueHiding(browser, url) {
     // 已知的優勢與劣勢列出來源。只有劣勢時由玩家擲，再輸入總值。
     await setup(5);
     await page.evaluate(() => TabletopMode.applyState({ activeConditions: ["poisoned"] }));
-    assert.match(await (await cunning()).innerText(), /隱匿 \+10，有劣勢/u);
+    await (await cunning()).getByText("隱匿 +10，有劣勢", { exact: true }).waitFor();
     await button(await cunning(), "躲藏").click();
     assert.match(await dialog.innerText(), /劣勢：中毒。[\s\S]*取低/u);
     assert.equal(await dialog.getByRole("button", { name: "擲 2 顆取高", exact: true }).count(), 0, "只有劣勢時不列取高");
@@ -215,6 +264,58 @@ async function verifyRogueHiding(browser, url) {
     await decide("確定");
     await toast("躲藏失敗");
     await page.evaluate(() => DiceRoller.setEnabled(true));
+
+    // 基本動作同樣能躲藏。沒有靈巧動作也能存讀、從隱形標籤結束。
+    await setup(4, { class: "fighter", subclass: "champion" });
+    await page.evaluate(() => TabletopActions.setMode("action"));
+    const toggle = page.locator("#tabletop-basic-toggle");
+    if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
+    await page.locator('#tabletop-basic-options [data-action-option-key="hide"]').click();
+    await die(13);
+    await button(page.locator("#tabletop-action-panel-action .tabletop-action-description:visible"), "躲藏").click();
+    await decide("擲 1 顆");
+    await decide("開始躲藏");
+    const dc = await hiding();
+    assert.ok(dc >= 15);
+    await page.evaluate(() => { const state = TabletopMode.collectState(); TabletopMode.applyState({}); TabletopMode.applyState(state); });
+    assert.equal(await hiding(), dc);
+    await overview();
+    await tag.click();
+    await decide("結束躲藏");
+    await decide("結束躲藏");
+    assert.equal(await hiding(), null);
+    assert.equal(await tag.count(), 0);
+
+    // 一般火焰箭在判定攻擊前就會結束躲藏。取消施法或用精妙法術免詠唱則不會。
+    await setup(5, { class: "sorcerer", subclass: "draconic", cha: "16", "spellcasting-ability": "cha", "metamagic-option-8": true,
+      __spellManagement: { version: 2, manual: false, entries: [{ spellId: "fire-bolt", spellClass: "sorcerer", ring: 0 }] } });
+    const fireBolt = async () => {
+      await page.evaluate(() => { AppDialog.dismissToasts(); TabletopMode.setPanel("spells"); });
+      await page.locator('#tabletop-selected-spells button[data-spell-id="fire-bolt"]').first().click();
+      await decide("施法");
+    };
+    const begin = () => page.evaluate(() => TabletopMode.startState("rogue-cunning-action", { silent: true }).ok);
+    assert.equal(await begin(), true);
+    await fireBolt();
+    assert.match(await dialog.innerText(), /詠唱後結束/u);
+    await decide("取消");
+    assert.equal(await page.evaluate(() => TabletopMode.isInvisible()), true);
+    await fireBolt();
+    await dialog.locator('[data-cast-metamagic="subtle"]').check();
+    assert.doesNotMatch(await dialog.innerText(), /詠唱後結束/u);
+    await decide("施法");
+    await dialog.getByRole("heading", { name: "目標看得見你嗎？" }).waitFor();
+    await decide("擲 2 顆取高");
+    await decide("未命中");
+    await decide("完成");
+    assert.equal(await page.evaluate(() => TabletopMode.isInvisible()), false);
+    assert.equal(await begin(), true);
+    await fireBolt();
+    await decide("施法");
+    await page.locator("#dice-roller-modal").waitFor();
+    assert.equal(await page.evaluate(() => TabletopMode.isInvisible()), false);
+    await page.locator("#dice-roller-close").click();
+    await page.locator("#dice-roller-modal").waitFor({ state: "hidden" });
 
     // 用工具熟練時，不再重複計算萬事通。
     const tools = () => page.evaluate(() => [TabletopMode.getRogueSkillCheck("巧手", true).bonus, TabletopMode.getRogueSkillCheck("巧手", false).bonus]);
