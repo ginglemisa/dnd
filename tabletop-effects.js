@@ -364,6 +364,7 @@ const createTabletopEffects = (globalScope, session, {
         .map(feature => ({ id: feature.id, classId, kind: feature.subclass ? "subclass" : "class",
           label: feature.stateChoice.label || feature.name,
           choices: feature.stateChoice.choices.map(choice => choice.grantsFromLevel > level ? { ...choice, grants: undefined } : choice),
+          tabletopOnly: feature.stateChoice.tabletopOnly,
           changeOn: level >= (feature.stateChoice.changeFromLevel || feature.level) ? feature.stateChoice.changeOn : undefined })));
   }
 
@@ -376,7 +377,7 @@ const createTabletopEffects = (globalScope, session, {
         if (!choice) return [];
         const source = { kind: group.kind, classId: group.classId, id: group.id,
           label: group.label + "・" + choice.name, builtin: true };
-        return [{ state: record.id, source, choice, changeOn: group.changeOn, enabled: !choice.unarmored || canApplyMageArmor() }];
+        return [{ state: record.id, source, choice, changeOn: group.changeOn, tabletopOnly: group.tabletopOnly, enabled: !choice.unarmored || canApplyMageArmor() }];
       });
     });
   }

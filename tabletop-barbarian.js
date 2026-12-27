@@ -223,7 +223,7 @@
     const followUps = appendFollowUps(content);
     const roll = await globalScope.AppDialog.showContent({
       title, trigger, content: followUps ? content : field.element, cancelLabel: "取消", dismissOnBackdrop: false,
-      message: "用反應進行 1 次近戰攻擊。這次攻擊有優勢時擲 2 顆取高。",
+      message: ["用反應進行 1 次近戰攻擊。這次攻擊有優勢時擲 2 顆取高。", globalScope.TabletopRanger?.getAdvantageNote()].filter(Boolean).join("\n"),
       actions: [{ value: "single", label: "擲 1 顆", intent: followUps ? undefined : "primary" },
         { value: "advantage", label: "擲 2 顆取高", intent: followUps ? "primary" : undefined }]
     });

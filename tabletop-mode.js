@@ -2942,6 +2942,8 @@
     };
   }
 
+  const hasResistance = type => Boolean(getDamageDefenseEntries("resistances")?.sources.some(item => item.name === globalScope.getDamageTypeLabel(type)));
+
   function getConditionImmunityItems(sources) {
     const values = globalScope.getActiveEffectValues?.("conditionImmunities", sources, { showState: true }) || [];
     return values.map(item => ({ name: getConditionData().find(condition => condition.key === item.value)?.zh || item.value, text: item.sources.join("、") }));
@@ -3143,10 +3145,9 @@
           if (feature.evasion || feature.id === "rogue-uncanny-dodge") {
             entry.action = getHalfDamageAction(feature);
           }
-          const monkAction = panel === "overview" && globalScope.TabletopMonk?.getHintAction(feature.id);
-          if (monkAction) entry.action = monkAction;
-          const paladinAction = panel === "weapons" && globalScope.TabletopPaladin?.getHintAction(feature.id, hint);
-          if (paladinAction) entry.action = paladinAction;
+          const classAction = panel === "overview" ? globalScope.TabletopMonk?.getHintAction(feature.id) || globalScope.TabletopRanger?.getHintAction(feature.id)
+            : panel === "weapons" && globalScope.TabletopPaladin?.getHintAction(feature.id, hint);
+          if (classAction) entry.action = classAction;
           if (feature.id === "rogue-stroke-of-luck" && !combatState.heroicSacrifice && !onboardingSkillPreview) {
             entry.action = {
               primary: { label: "使用逢凶化吉", run: requestStrokeOfLuck },
@@ -3269,17 +3270,30 @@
   }
 
   // 減傷能力的最後一步，抗性與易傷由玩家在這裡調整。
-  async function applyReducedDamage({ title, trigger, message, value, valid }) {
+  // begin 啟動這次用到的狀態。取消受傷時一起取消，復原時也一起退回。
+  async function applyReducedDamage({ title, trigger, message, value, valid, hint, begin }) {
     const damage = await globalScope.AppDialog.requestNumber({
       trigger, title, inputLabel: "實際承受的傷害", value, min: 0, max: 99999,
-      message, hint: "若有抗性、易傷等效果，請在套用前調整。",
+      message, hint: hint || "若有抗性、易傷等效果，請在套用前調整。",
       cancelLabel: "取消", confirmLabel: "套用傷害"
     });
     if (!Number.isSafeInteger(damage)) return;
     if (!valid()) return globalScope.AppDialog.notify("角色狀態已變更，請重新結算傷害。", { tone: "warning" });
-    if (!damage) return globalScope.AppDialog.notify(title + "後不受傷害。");
+    const states = begin && normalizeActiveStates(combatState.activeStates);
+    const started = begin?.();
+    if (started && !started.ok) return globalScope.AppDialog.notify(started.message, { tone: "warning" });
+    if (!damage) {
+      globalScope.AppDialog.notify(title + "後不受傷害。");
+      return { ok: true };
+    }
     const result = await applyLifeOperation("damage", damage, { trigger });
+    if (states && result.ok) undoSnapshot.activeStates = states;
+    else if (states) {
+      combatState.activeStates = states;
+      markStateChanged();
+    }
     if (!result.ok && !result.canceled) globalScope.AppDialog.notify(result.message, { tone: "warning" });
+    return result;
   }
 
   // 外部命中與豁免由玩家判定。先算出這次實際承受的傷害，再走原來的臨時 HP、專注與復原流程。
@@ -3538,8 +3552,8 @@
       getConditionImmunityEntry(sources), ...getRaceHintEntries("overview")];
     entries.push(...getClassChoiceAlerts());
     entries.push(...getClassHintEntries("overview"));
-    for (const { source, choice, changeOn } of getActiveStateChoices()) {
-      if (changeOn !== "turnStart") entries.push({ label: source.label, detail: choice.detail });
+    for (const { source, choice, changeOn, tabletopOnly } of getActiveStateChoices()) {
+      if (changeOn !== "turnStart" && !tabletopOnly) entries.push({ label: source.label, detail: choice.detail });
     }
     entries.push(...getMagicItemHintEntries("overview"));
     entries.push(...getContentFeatHintEntries("overview"));
@@ -5795,7 +5809,7 @@
     getDruidTemporaryHpGain,
     canCastInDruidForm,
     getTabletopSaveValue,
-    getCheckDieMinimum, getCheckTotalMinimum, getWalkSpeed, getHalfSpeedText, getSteadyAim, hasCurrentClassFeature, getEvasionName, getRogueSkillCheck, getHalfDamageAction, captureDefense, applyReducedDamage,
+    getCheckDieMinimum, getCheckTotalMinimum, getWalkSpeed, getHalfSpeedText, getSteadyAim, hasCurrentClassFeature, getEvasionName, getRogueSkillCheck, getHalfDamageAction, captureDefense, applyReducedDamage, hasResistance, ignoresConcentrationDamage,
     getStrokeOfLuck, requestStrokeOfLuck,
     canApplyMageArmor,
     getMageArmorEffect,

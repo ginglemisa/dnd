@@ -628,12 +628,15 @@
     for (const { label, formula, damageType } of onHit) damage.push({ label, expression: formula, damageType });
     // 只有真的選了這把武器的精通才算。手填攻擊不知道用哪一項屬性，劃傷與失衡留給玩家計算。
     const masteries = kind === "weapon" && globalScope.isWeaponMasteryChosen?.(chosen) ? getHandMasteries(chosen) : [];
+    const usedWeapon = kind === "weapon" ? details?.weapon || getEquippedWeapon(chosen) : null;
     return {
       ...(masteries.length && { masteries, ...(!fields && { abilityModifier: details.abilityModifier }) }),
       attackBonus, damage, ability: details?.ability || "", proficient: details?.proficient ?? null,
       ...(!fields && weaponHasProperty(details?.weapon, "靈巧") && { finesse: true }),
       ...(!fields && details?.strengthOrDexterity && { strengthOrDexterity: true }),
-      ...(kind === "weapon" && globalScope.isMonkWeapon?.(details?.weapon || getEquippedWeapon(chosen)) && { monkWeapon: true }),
+      ...(usedWeapon && globalScope.isMonkWeapon?.(usedWeapon) && { monkWeapon: true }),
+      ...(usedWeapon && weaponHasProperty(usedWeapon, "裝填") && { loading: true }),
+      ...(usedWeapon && weaponHasProperty(usedWeapon, "投擲") && { [attackMode === "ranged" ? "thrown" : "throwable"]: true }),
       ...(onHit.length && { onHit }),
       ...(!fields && details?.sacredWeapon && { sacredWeapon: details.sacredWeapon }),
       ...(details?.unarmedEffects && { unarmedEffects: details.unarmedEffects, freeStrike,
@@ -1387,7 +1390,8 @@
     if (option.while && option.featureId) globalScope.TabletopStates?.appendBenefitControl(description, option.while, option.featureId);
     if (option.featureId) appendFontOfMagicControl(description, option);
     const attackAction = globalScope.TabletopWarlock?.getOnHitAction(option) || globalScope.TabletopBarbarian?.getAttackAction(option)
-      || globalScope.TabletopBard?.getReactionAction(option) || globalScope.TabletopMonk?.getAction(option) || globalScope.TabletopPaladin?.getAction(option);
+      || globalScope.TabletopBard?.getReactionAction(option) || globalScope.TabletopMonk?.getAction(option)
+      || globalScope.TabletopPaladin?.getAction(option) || globalScope.TabletopRanger?.getAction(option);
     if (attackAction) {
       description.append(createTabletopActionArea(attackAction));
       return description;
@@ -2055,7 +2059,7 @@
         const choice = actionChoice(option, steps);
         const dialog = {
           title: option.featureId === "cleric-turn-undead" ? "驅散不死生物" : `使用${title}`,
-          message: (globalScope.TabletopMonk?.getHealingText(option) || "")
+          message: (globalScope.TabletopMonk?.getHealingText(option) || globalScope.TabletopRanger?.getTempHpText(option) || "")
             + [spend, option.damageTypes && `擲 ${steps[0].effect.formula} 決定傷害`].filter(Boolean).join("，") + "。"
             + (option.turnUndead ? "\n" + globalScope.TabletopCleric.turnUndeadSave(option.turnUndead) + "失敗會恐慌並失能 1 分鐘。" : "")
             + (selfHealing && health?.maximumHp > 0 && health.currentHp >= health.maximumHp
@@ -4337,7 +4341,7 @@ function showActionTab(mode, focusTab) {
 
   globalScope.TabletopActions = Object.freeze({
     createMagicChargeControl,
-    getMode: () => currentMode, setMode, setOnboardingPreview, getActionResourceState, consumeActionResource, getResolutionAttack, getAttackChoices, createMasteryReplacement,
+    getMode: () => currentMode, setMode, setOnboardingPreview, getActionResourceState, consumeActionResource, getResolutionAttack, getAttackChoices, createAttackSteps, createMasteryReplacement,
     runUnarmedStrike, getAttackAmmoBlocker, spendAttackAmmo, resourceRecoveryAction, requestCheckBonus, resolvePaidMetamagic, restoreSuperiorInspiration
   });
 

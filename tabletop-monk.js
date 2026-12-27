@@ -294,22 +294,7 @@
     };
   }
 
-  function choiceCard(name, detail) {
-    const label = document.createElement("label");
-    label.className = "tabletop-cast-form__choice";
-    const input = document.createElement("input");
-    input.type = "checkbox";
-    input.dataset.stateTransient = "true";
-    const copy = document.createElement("span");
-    copy.className = "tabletop-cast-metamagic__copy";
-    const title = document.createElement("strong");
-    title.textContent = name;
-    const note = document.createElement("small");
-    note.textContent = detail;
-    copy.append(title, note);
-    label.append(input, copy);
-    return { label, input };
-  }
+  const choiceCard = (name, detail) => globalScope.TabletopResolution.createChoiceCard(name, detail);
 
   const describeTechnique = ({ name, save, effect }, dc) => save
     ? `目標進行${globalScope.CharacterAbilityLabels[save]}豁免（DC ${dc}），${effect}` : `目標${effect}`;
@@ -332,7 +317,7 @@
     });
   }
 
-  const USED_ON_HIT = "命中視窗勾過就不用再按。";
+  const USED_ON_HIT = "攻擊結算時勾過，就不用再按。";
 
   // 命中視窗可以直接勾選。手擲攻擊的玩家從動作頁使用。
   async function requestStun(trigger) {

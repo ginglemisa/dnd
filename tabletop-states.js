@@ -363,7 +363,7 @@
     return card;
   }
 
-  const getOwnAction = id => globalScope.TabletopMonk?.getStateAction(id) || globalScope.TabletopPaladin?.getStateAction(id);
+  const getOwnAction = id => globalScope.TabletopMonk?.getStateAction(id) || globalScope.TabletopPaladin?.getStateAction(id) || globalScope.TabletopRanger?.getStateAction(id);
 
   function ownActionButton(id) {
     const own = getOwnAction(id);
