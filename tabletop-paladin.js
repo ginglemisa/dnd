@@ -299,7 +299,7 @@
     const { name } = getFeature(NIMBUS) || {};
     const sameActor = mode().captureCombatCheck();
     return name && spells()?.chooseAdvantage(label, `${name}：這次豁免是邪魔或不死生物造成的嗎？`, () => sameActor() && mode().isStateActive(NIMBUS),
-      { hint: `是：擲 2 顆取高。同時有劣勢就擲 1 顆。\n不是：擲 1 顆。同時有劣勢就自己擲 2 顆取低。${mark?.mode === "disadvantage" ? `\n目前有劣勢：${mark.sources.join("、")}。` : ""}` });
+      { hint: `${spells().QUESTION_HINT}${mark?.mode === "disadvantage" ? `\n目前有劣勢：${mark.sources.join("、")}。` : ""}` });
   }
 
   // 攻擊提示裡直接祝聖武器，不必切回總覽。

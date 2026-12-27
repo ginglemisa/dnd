@@ -826,7 +826,10 @@
   // 穩定瞄準不限定目標，和精準追獵同時生效也只取高一次。
   // 兩行對應「擲 1 顆」「擲 2 顆取高」兩顆按鈕，所有詢問顆數的視窗共用。
   const ROLL_COUNT_HINT = "沒有劣勢：擲 2 顆取高。\n同時有劣勢：互相抵銷，擲 1 顆。";
-  const FOLLOW_UP_HINT = "符合就擲 2 顆取高，否則擲 1 顆。\n同時有劣勢也擲 1 顆。";
+  // 只對特定目標或情況有優勢時用這兩段。不符合時沒有優勢可以抵銷，有劣勢就要取低。
+  const describeCondition = (yes, no) => `${yes}：擲 2 顆取高。同時有劣勢就擲 1 顆。\n${no}：擲 1 顆。同時有劣勢就自己擲 2 顆取低。`;
+  const FOLLOW_UP_HINT = describeCondition("符合", "不符合");
+  const QUESTION_HINT = describeCondition("是", "不是");
 
   function getAttackAdvantage({ innate = false } = {}) {
     const aim = globalScope.TabletopMode?.getSteadyAim?.();
@@ -886,7 +889,7 @@
   function getGlowAdvantage() {
     const active = () => globalScope.TabletopMode?.getConcentrationSpellId?.() === GLOWING_TARGET;
     return active() ? chooseAdvantage(getConcentrationName(GLOWING_TARGET), "這次打的是被閃耀斬照亮的目標嗎？", active,
-      { hint: "是：擲 2 顆取高。同時有劣勢就擲 1 顆。\n不是：擲 1 顆。同時有劣勢就自己擲 2 顆取低。" }) : null;
+      { hint: QUESTION_HINT }) : null;
   }
 
   function getInnateAdvantage() {
@@ -906,7 +909,7 @@
       const choice = await globalScope.AppDialog.showContent({
         title: skill ? "獵人印記・" + skill : "精準追獵", trigger, cancelLabel: "取消",
         message: (skill ? "為了尋找標記目標而進行這次檢定時有優勢。" : "對獵人印記標記的生物進行攻擊檢定時有優勢。")
-          + "\n" + ROLL_COUNT_HINT,
+          + "\n" + FOLLOW_UP_HINT,
         actions: [{ value: "single", label: "擲 1 顆" }, { value: "advantage", label: "擲 2 顆取高", intent: "primary" }]
       });
       if (!sameActor() || !globalScope.DiceRoller?.isEnabled?.() || mode.getConcentrationSpellId() !== "hunters-mark" || mode.getConcentrationCast() !== cast
@@ -3890,7 +3893,7 @@
     getStoredSpellEntry,
     getItemSpellSummary,
     getHitSpells, getHitOutcomes, castHitSpell, getClassSpellNotes, createConcentrationWarning,
-    getTargetMark, getMarkBenefits, getMarkAdvantage, getGlowAdvantage, getAttackAdvantage, chooseAdvantage, ROLL_COUNT_HINT,
+    getTargetMark, getMarkBenefits, getMarkAdvantage, getGlowAdvantage, getAttackAdvantage, chooseAdvantage, ROLL_COUNT_HINT, QUESTION_HINT,
     createSpellDescriptionView,
     refresh: scheduleRender,
     logic: Object.freeze({

@@ -603,6 +603,7 @@ async function verifyHuntersMarkResolution(page) {
   await panel("actions");
   const attack = button("主手短劍攻擊結算");
   await attack.click();
+  assert.match(await dialog.innerText(), /符合：擲 2 顆取高。同時有劣勢就擲 1 顆。\s*不符合：擲 1 顆。同時有劣勢就自己擲 2 顆取低。/u);
   await button("取消").click();
   assert.deepEqual(await roll(), afterTransfer, "取消精準追獵不擲骰");
   await attack.click();

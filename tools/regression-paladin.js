@@ -174,7 +174,8 @@ async function verifyCombined({ page, dialog, button, setup, dice, attack, casti
   await smite.selectOption({ label: "至聖斬" });
   await critical.check();
   await button("命中").click();
-  assert.match(await text(), /武器傷害｜光耀[\s\S]*聖光打擊[\s\S]*至聖斬｜光耀[\s\S]*護佑斬技：[\s\S]*半掩蔽/u);
+  assert.match(await text(), /武器傷害｜光耀[\s\S]*聖光打擊｜光耀[\s\S]*至聖斬｜光耀[\s\S]*已使用 1 次免費施法。[\s\S]*護佑斬技：[\s\S]*半掩蔽/u);
+  assert.doesNotMatch(await text(), /｜傷害｜|來源為職業/u);
   await button("完成").click();
   assert.deepEqual(await history(4), ["4d8", "2d8", "2d10+3", "1d20+12"]);
   assert.deepEqual([(await casting())[1], await spent(CHANNEL)], [{ [FREE_SMITE]: 1 }, 1]);
@@ -417,6 +418,7 @@ async function verifySacredHint({ page, button, setup, spent, active, text }) {
   const hints = page.locator("#tabletop-weapon-rules, #tabletop-panel-actions").first();
   await hints.getByText("攻擊提示", { exact: true }).click();
   const start = hints.getByRole("button", { name: "啟動祝聖武器", exact: true });
+  assert.equal(await start.evaluate(node => getComputedStyle(node.closest(".tabletop-action-resource-control")).borderTopWidth), "0px", "說明和按鈕之間沒有分隔線");
   await start.click();
   await button("啟動祝聖武器").click();
   assert.deepEqual([await active(SACRED), await spent(CHANNEL)], [true, 1]);

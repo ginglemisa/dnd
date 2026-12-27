@@ -531,7 +531,9 @@
       const attackDamage = check.damageLabel && effect.kind === "damage" && !step.label && !value.label;
       const heading = attackDamage ? [check.damageLabel, step.repeatLabel] : (value.label || label).split("｜");
       const kindLabel = effect.kind === "healing" && heading.includes("治療") ? "治療" : kindLabels[effect.kind];
-      const resultLabel = [...new Set([...heading, !attackDamage && kindLabel, typeLabel].filter(Boolean))].join("｜");
+      // 攻擊附加的傷害已有能力名稱與類型，不再寫「傷害」。
+      const namedDamage = effect.kind === "damage" && value.label && typeLabel;
+      const resultLabel = [...new Set([...heading, !attackDamage && !namedDamage && kindLabel, typeLabel].filter(Boolean))].join("｜");
       return {
         ...value, label: resultLabel, detail: parts(condition, note), damageType: type,
         min: effect.min ?? 0,

@@ -1936,6 +1936,13 @@ button.tabletop-hint-row__toggle:focus-visible {
   overflow-wrap: anywhere;
 }
 
+/* 提示裡的按鈕接著說明，不加分隔線，才看得出是同一件事。 */
+.tabletop-defense-summary__item > .tabletop-action-resource-control {
+  margin-top: 0.35rem;
+  padding-top: 0;
+  border-top: 0;
+}
+
 /* 費用、限制及狀態共用一格。主鍵固定在尾欄，資訊增高也貼齊下緣。 */
 .tabletop-action-main,
 .tabletop-action-alternative:only-child {
