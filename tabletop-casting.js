@@ -291,6 +291,7 @@ const createTabletopCasting = (globalScope, {
   }
 
   function getSpellCastOptions(entry = {}) {
+    if (entry.temporarySource && !entry.temporarySource()) return buildSpellCastOptions({ baseLevel: 1 });
     if (entry.spellSource === "wizard-spellbook") {
       const current = globalScope.Spellbook?.getRitualEntries().find(item => item.sourceKey === entry.sourceKey);
       if (!current) return buildSpellCastOptions({ baseLevel: 1 });

@@ -74,7 +74,7 @@
   // 攻擊時就能用，不看有沒有命中。勾選後等這一擊結算完，再用同一把武器打另一個生物。
   function getHordeBreaker(attack, { ability = "current" } = {}) {
     const option = getChosenPrey();
-    if (option?.id !== HORDE || !attack) return null;
+    if (option?.id !== HORDE || !attack || attack.transientWeapon) return null;
     const { hand, label, mode: attackMode, loading, thrown, throwable } = attack;
     const sameActor = mode().captureCombatCheck();
     const isCurrent = () => sameActor() && getChosenPrey()?.id === HORDE;

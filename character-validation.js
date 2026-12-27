@@ -15,7 +15,7 @@ function assertCharacterDataCount(value, maximum) {
 }
 
 // 物品欄（inventory.js）的匯入預檢：版本 1、至多 300 筆，每筆只有約定欄位且型別正確；細部清理由 Inventory.restore() 負責。
-const INVENTORY_KEYS = new Set(["version", "textOnly", "items", "equipped"]);
+const INVENTORY_KEYS = new Set(["version", "textOnly", "items", "equipped", "receivedToolKits"]);
 const INVENTORY_ENTRY_KEYS = new Set(["uid", "itemId", "name", "quantity", "in", "weight", "container", "desc", "source", "uses", "magic", "attuned", "worn", "spellId", "charges", "ammo", "crafted", "storedSpell"]);
 // 魔法物品：{ id, <選項 id>: 字串或數字 }。
 function isValidInventoryMagic(magic) {
@@ -34,6 +34,11 @@ function isValidInventoryState(value) {
   if (!value || typeof value !== "object" || Array.isArray(value) || value.version !== 1 || !Array.isArray(value.items)) return false;
   if (!Object.keys(value).every(key => INVENTORY_KEYS.has(key)) || (value.textOnly !== undefined && typeof value.textOnly !== "boolean")) return false;
   if (value.items.length > 300) return false;
+  if (Object.hasOwn(value, "receivedToolKits")) {
+    const ids = value.receivedToolKits;
+    if (!Array.isArray(ids) || ids.length > 100 || new Set(ids).size !== ids.length
+        || ids.some(id => typeof id !== "string" || id.length > 100 || !/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/u.test(id))) return false;
+  }
   const uidCounts = new Map();
   for (const entry of value.items) {
     if (typeof entry?.uid === "string") uidCounts.set(entry.uid, (uidCounts.get(entry.uid) || 0) + 1);

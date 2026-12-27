@@ -378,6 +378,8 @@ function refreshToolProficiencyRows() {
       sub.textContent = name;
       label.replaceChildren("兼職提供", sub);
       select.setAttribute("aria-label", `兼職提供（${name}）`);
+    } else if (row.dataset.toolSource === "feature") {
+      label.textContent = "特性提供";
     } else if (isDerivedToolProficiencyRow(row)) {
       classIndex += 1;
       // 兼職時也照舊寫「職業提供」（「吟遊詩人提供 #1」在 375 寬會折成兩行，C5 文案審查 S2 的但書）。
@@ -460,6 +462,7 @@ function createClassToolRow(classValue, spec, slot, source = "class") {
     select.dataset.stateTransient = "true";
   } else {
     select.id = spec.field;
+    if (source === "feature") select.dataset.stateTransient = "true";
   }
   select.addEventListener("change", () => {
     if (source === "multiclass") writeMulticlassToolValue(row);
@@ -519,14 +522,21 @@ function updateClassToolRow(row, spec) {
   return select;
 }
 
-function syncClassToolRows() {
+// 特性指定的固定工具由目前子職與職等推算，不占手填或兼職選擇的欄位。
+function getClassToolKitFeatures({ classId, subclassId, level }) {
+  return (window.getClassFeatureRules?.(classId, subclassId) || []).filter(feature =>
+    !feature.userFeature && feature.toolKits && level >= feature.level);
+}
+
+function syncClassToolRows({ restored = false } = {}) {
   const list = document.getElementById("tool-proficiency-list");
   if (!list) return;
   const manual = getManualToolProficiencyRows();
   const alreadyProvided = new Set(manual.map(row => row.querySelector("select").value).filter(Boolean));
   const existing = getToolProficiencyRows().filter(isDerivedToolProficiencyRow);
   const used = new Set();
-  (window.getCharacterClassEntries?.() || []).forEach(({ classId }, index) => {
+  const entries = window.getCharacterClassEntries?.() || [];
+  entries.forEach(({ classId }, index) => {
     const multiclass = index > 0;
     const source = multiclass ? "multiclass" : "class";
     getClassToolSlots(classId, { multiclass }).forEach((spec, slotIndex) => {
@@ -545,6 +555,26 @@ function syncClassToolRows() {
       list.insertBefore(row, manual[1] || null);
     });
   });
+  // 先保留玩家選好的工具，包括同一張卡上其他職業的選擇。
+  for (const entry of entries) {
+    for (const feature of getClassToolKitFeatures(entry)) {
+      if ((restored || !characterStateLoadDepth) && window.Inventory?.receiveToolKits
+          && !window.Inventory.receiveToolKits(feature, document.getElementById("gear-notes"))) {
+        window.AppDialog?.notify("無法加入" + feature.name + "。請整理物品欄，再重新選用子職。", { tone: "warning" });
+      }
+      feature.toolKits.forEach((fixedTool, index) => {
+        if (alreadyProvided.has(fixedTool)) return;
+        alreadyProvided.add(fixedTool);
+        const field = feature.id + "-tool-" + (index + 1);
+        const spec = { fixedTool, field };
+        const row = existing.find(candidate => candidate.dataset.toolSource === "feature" && candidate.querySelector("select").id === field)
+          || createClassToolRow(entry.classId, spec, index + 1, "feature");
+        updateClassToolRow(row, spec);
+        used.add(row);
+        list.insertBefore(row, manual[1] || null);
+      });
+    }
+  }
   existing.forEach(row => { if (!used.has(row)) row.remove(); });
   refreshToolProficiencyRows();
   removeDuplicateToolProficiencies();

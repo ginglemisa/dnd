@@ -26,6 +26,7 @@
         },
         "list": { "$ref": "feature.schema.json#/definitions/id", "description": "準備法術與戲法用的法術清單：會施法的職業 ID。" },
         "ability": { "enum": ["int", "wis", "cha"], "description": "施法屬性（只供顯示；角色卡照玩家在法術頁選的）。" },
+        "changeNote": { "type": "string", "minLength": 1, "description": "自動管理下在準備法術視窗顯示的更換規則。" },
         "cantrips": {
           "type": "object",
           "propertyNames": { "pattern": "^(?:[1-9]|1[0-9]|20)$" },

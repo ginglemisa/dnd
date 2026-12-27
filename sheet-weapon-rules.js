@@ -579,8 +579,8 @@ function isLightExtraAttack(hand, weapon) {
 
 // 逐手檢查武器專長。
 // 近戰武器的「投擲」另算，避免把投擲加值混入一般傷害。
-function getFeatWeaponDamage(ids, hand, weapon, versatileDie) {
-  const kind = getWeaponDefinition(weapon)?.kind;
+function getFeatWeaponDamage(ids, hand, weapon, versatileDie, definition = getWeaponDefinition(weapon)) {
+  const kind = definition?.kind;
   if (!kind || !ids.size) return [];
   const other = isOffHandAlternateMain() ? null : getWeaponByName(getHandWeaponName(hand === "main" ? "off" : "main"));
   const otherWeapon = other && !isUnarmedHandChoice(getEquipmentRuleName(other));

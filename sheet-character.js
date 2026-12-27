@@ -366,7 +366,7 @@ function refreshClassAndLevel(classChanged) {
   updateClassFeature();
   updateClassFeatureOptionVisibility();
   syncDerivedFeatRows();
-  if (classChanged) syncClassToolRows();
+  syncClassToolRows();
   updateACDisplay();
   updateSpeedDisplay();
   updateEldritchInvocationSectionVisibility();

@@ -1100,6 +1100,8 @@
   function renderWeapons() {
     if (!elements.weaponSummary) return;
     renderWeaponCards();
+    const temporaryAttack = globalScope.Soulknife?.weaponArea();
+    if (temporaryAttack) elements.weaponSummary.append(temporaryAttack);
     const replacement = globalScope.TabletopRanger?.getAttackReplacement?.();
     if (replacement) elements.weaponSummary.prepend(replacement);
     const note = createAttackCountNote();
@@ -1408,6 +1410,11 @@
       }));
       return description;
     }
+    const rogueAction = globalScope.TabletopRogue?.getAction(option);
+    if (rogueAction) {
+      description.append(createTabletopActionArea(rogueAction));
+      return description;
+    }
     if (option.stateId && globalScope.TabletopStates?.appendActionControl(description, option.stateId)) return description;
     if (option.while && option.featureId) globalScope.TabletopStates?.appendBenefitControl(description, option.while, option.featureId);
     if (option.featureId) appendFontOfMagicControl(description, option);
@@ -1415,7 +1422,7 @@
       || globalScope.TabletopWarlock?.getOnHitAction(option) || globalScope.TabletopBarbarian?.getAttackAction(option)
       || globalScope.TabletopBard?.getReactionAction(option) || globalScope.TabletopMonk?.getAction(option)
       || globalScope.TabletopPaladin?.getAction(option) || globalScope.TabletopRanger?.getAction(option)
-      || globalScope.TabletopRogue?.getAction(option) || globalScope.TabletopWizard?.getAction?.(option);
+      || globalScope.TabletopWizard?.getAction?.(option);
     if (attackAction) {
       description.append(createTabletopActionArea(attackAction));
       return description;
@@ -4527,6 +4534,7 @@ function showActionTab(mode, focusTab) {
   globalScope.TabletopActions = Object.freeze({
     createMagicChargeControl,
     getMode: () => currentMode, setMode, setOnboardingPreview, getActionResourceState, consumeActionResource, getResolutionAttack, getAttackChoices, createAttackSteps, createMasteryReplacement,
+    readAttackAbilityModifier, damageAmount,
     runUnarmedStrike, getAttackAmmoBlocker, spendAttackAmmo, resourceRecoveryAction, requestCheckBonus, resolvePaidMetamagic, restoreSuperiorInspiration
   });
 

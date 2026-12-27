@@ -3320,15 +3320,17 @@
       (globalScope.getClassFeatureRules?.(classId, subclassId) || []).filter(feature => feature.evasion && feature.level <= level))[0]?.name || "";
   }
 
-  // 下一次攻擊用掉優勢後，速度限制仍持續到玩家結束這個回合。
+  // 優勢和速度分開判定。若瞄準限制了速度，限制會持續到玩家結束這個回合。
   function getSteadyAim() {
     const id = "rogue-steady-aim";
     if (!isStateActive(id)) return null;
     const record = getActiveStateRecord(id);
     const current = captureStateCheck(id);
     const ready = !record.used?.attack;
+    const adjustment = globalScope.TabletopInfiltration?.rovingAim();
     return {
-      ready, current,
+      ready, current, stopsMovement: !adjustment,
+      detail: adjustment?.detail || "這次攻擊檢定有優勢。攻擊後速度仍為 0，直到本回合結束。",
       use: () => ready && current() && updateActiveStateRecord(id, { used: { ...record.used, attack: 1 } })
     };
   }
@@ -3530,6 +3532,11 @@
     };
   }
 
+  function isSkillTrained(skill) {
+    const tabletop = currentMode === "tabletop";
+    return Boolean(skill && Object.values(getSkillTraining(skill, tabletop ? getEffectSources() : [], tabletop && getShapeForm())).some(Boolean));
+  }
+
   // 可選的原骰下限只影響符合條件的檢定。體質豁免按鈕也供一般豁免使用，專注條件須交由玩家確認。
   function getCheckDieMinimum(target, { skill, proficient } = {}) {
     if (onboardingSkillPreview) return null;
@@ -3538,9 +3545,7 @@
     let best = null;
     // 工具檢定也可以從角色卡的物品欄擲骰。暫時熟練與野獸技能只套用於跑團中的技能檢定。
     if (!concentration && (proficient || skill) && hasCurrentClassFeature("rogue-reliable-talent")) {
-      const tabletop = currentMode === "tabletop";
-      const trained = proficient || Object.values(getSkillTraining(skill, tabletop ? getEffectSources() : [], tabletop && getShapeForm())).some(Boolean);
-      if (trained) best = { minimum: 10, label: "可靠才能" };
+      if (proficient || isSkillTrained(skill)) best = { minimum: 10, label: "可靠才能" };
     }
     if (currentMode !== "tabletop" || !combatState.activeStates.length) return best;
     for (const { choice, enabled } of getActiveStateChoices()) {
@@ -3564,7 +3569,7 @@
 
   // 目前的步行速度，計入力竭、穩定瞄準與不能移動的狀態。欄位空白時回傳 null。
   function getWalkSpeed() {
-    if (isStateActive("rogue-steady-aim")) return 0;
+    if (getSteadyAim()?.stopsMovement) return 0;
     const beast = getShapeForm();
     const extra = combatState.longstriderActive ? longstriderRule.speedBonus : 0;
     const text = beast ? getDruidSpeedText(beast, extra) : getDruidEffectiveValue("speed-display", getReadOnlySourceValue(document.getElementById("speed-display")));
@@ -3741,8 +3746,9 @@
   // 攻擊、造成傷害、施法只結束明訂會提前現身的來源。手動標記、自然帷幕與躲藏各自處理。
   function endOffensiveInvisibility(reason) {
     if (!combatState.activeStates.length && !combatState.concentrationCast?.onSelf) return "";
+    const veil = reason === "造成傷害" && globalScope.TabletopVeil?.end(reason, { silent: true });
     const ending = getEffectSources().filter(entry => entry.endsOnOffense);
-    if (!ending.length) return "";
+    if (!ending.length) return veil || "";
     const notes = [];
     for (const { provider, state } of ending) {
       if (provider?.cast) notes.push(endInvisibleSpell(provider.cast, true));
@@ -3751,7 +3757,7 @@
         if (result.ok) notes.push(result.message);
       }
     }
-    return notes.length ? reason + "後，" + notes.join("") : "";
+    return (veil || "") + (notes.length ? reason + "後，" + notes.join("") : "");
   }
 
   function remainingInvisibility() {
@@ -4589,7 +4595,7 @@
   }
 
   // 命中、反應等結算已詢問過的狀態。等玩家確認結果後，一次寫入對象、次數和復原點。
-  function commitStateUse(id, changes, cost, related) {
+  function commitStateUse(id, changes, cost, related, undo) {
     const definitions = getStateDefinitions();
     const records = [...combatState.activeStates];
     function apply(key, patch) {
@@ -4609,15 +4615,36 @@
       return true;
     }
     if (!apply(id, changes) || related?.some(item => !apply(item.id, item.changes)) || !isValidActiveStates(records)) return false;
-    const snapshot = createLifeSnapshot();
-    if (cost) {
-      const pool = globalScope.TabletopActions.getActionResourceState({ resourceKey: cost.key });
-      if (pool?.maximum !== cost.maximum || getBuiltInResourceSpent(cost.key) !== cost.spent
-          || !spendLifeResource(snapshot, cost.key, 1)) return false;
-    }
+    // 本次施法或攻擊結算引發的狀態變更，沿用同一筆復原。
+    const snapshot = undo && undo === undoSnapshot ? undo : createLifeSnapshot();
+    if (cost && !payExpectedCost(snapshot, cost)) return false;
     snapshot.stateLabel = definitions.find(item => item.id === id).label;
     undoSnapshot = snapshot;
     combatState.activeStates = records;
+    markStateChanged();
+    return true;
+  }
+
+  function payExpectedCost(snapshot, { key, maximum, spent, count = 1 }) {
+    const pool = globalScope.TabletopActions.getActionResourceState({ resourceKey: key });
+    return pool?.maximum === maximum && getBuiltInResourceSpent(key) === spent && spendLifeResource(snapshot, key, count);
+  }
+
+  // 先確認擲骰結果，再扣資源。若同時恢復另一個能力，兩項共用一次復原。
+  function commitResourceUse(cost, label, refill) {
+    if (refill) {
+      const pool = globalScope.TabletopActions.getActionResourceState({ resourceKey: refill.key });
+      if (pool?.kind !== "stored" || pool.maximum !== refill.maximum || refill.key === cost.key ||
+          !refill.spent || getBuiltInResourceSpent(refill.key) !== refill.spent) return false;
+    }
+    const snapshot = createLifeSnapshot();
+    if (!payExpectedCost(snapshot, cost)) return false;
+    if (refill) {
+      setBuiltInResourceSpent(refill.key, 0, refill.maximum, { silent: true });
+      snapshot.poolRefill = { ...refill };
+    }
+    snapshot.stateLabel = label;
+    undoSnapshot = snapshot;
     markStateChanged();
     return true;
   }
@@ -6202,7 +6229,7 @@
     getUndoToken: () => undoSnapshot,
     getCompanion: () => copyCompanion(combatState.companion),
     isDeceased: () => combatState.heroicSacrifice,
-    setCompanion, commitStateUse,
+    setCompanion, commitStateUse, commitResourceUse,
     createRuleSummaryItem: createDefenseSummaryItem,
     getCanonicalSpellSlotGroups,
     getCanonicalPactSlotGroup,
@@ -6234,7 +6261,7 @@
     getDruidTemporaryHpGain,
     canCastInDruidForm,
     getTabletopSaveValue, getSpellResistance, applyHitReaction, getEffectiveConditionKeys, getD20Penalty: () => getExhaustionEffects(combatState.exhaustionLevel).d20Penalty,
-    getCheckDieMinimum, getCheckTotalMinimum, getWalkSpeed, getHalfSpeedText, getSteadyAim, hasCurrentClassFeature, getDefenseFeatures, getEvasionName, getRogueSkillCheck, getHalfDamageAction, captureDefense, applyReducedDamage, hasResistance, ignoresConcentrationDamage,
+    getCheckDieMinimum, getCheckTotalMinimum, isSkillTrained, getWalkSpeed, getHalfSpeedText, getSteadyAim, hasCurrentClassFeature, getDefenseFeatures, getEvasionName, getRogueSkillCheck, getHalfDamageAction, captureDefense, applyReducedDamage, hasResistance, ignoresConcentrationDamage,
     getStrokeOfLuck, requestStrokeOfLuck,
     canApplyMageArmor,
     getMageArmorEffect,

@@ -295,6 +295,8 @@ const createTabletopRest = (globalScope, session, {
       // 治療禱言只給短休的益處，沒有經過 1 小時，持續中的狀態由玩家自行結束。
       const endedStates = selection.keepStates ? [] : getStatesEndingAtRest(kind);
       endedStates.forEach(definition => definition.endAtRest ? definition.endAtRest() : removeStateRecord(definition.id));
+      if (kind === "shortRest" && !selection.keepStates) globalScope.RogueActions?.afterHour(session.combatState.activeStates);
+      if (kind === "longRest" && !selection.keepStates) globalScope.TabletopVeil?.afterHour(session.combatState.activeStates, 8);
       const forecast = kind === "longRest" && globalScope.TabletopWizard?.preparePortent?.();
       if (forecast) session.combatState.activeStates.push(forecast.record);
       if (rangerRest?.companion) session.combatState.companion = rangerRest.companion;

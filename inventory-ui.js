@@ -5,7 +5,7 @@
  * - 標籤：[匕首 ×2]；容器標籤可展開，內容物排在下一層。點標籤開啟 `inventory-item` 視窗：目錄物品先顯示與商店相同的說明
  *   （search.js 的 renderEquipmentDetailInto()），下方「持有」區調整數量、位置或刪除。
  *   持有區標題行下方是互動列（buildItemActions()，資料取自 equipment-content.generated.js 的 EQUIPMENT_ITEM_ACTIONS）：武器／護甲／盾牌的裝備、換手與卸除
- *   （寫回裝備頁下拉，按下後視窗立即關閉）、工具與撬棍的檢定、醫療包的使用次數、治療藥水飲用回復生命值、投擲物、毒藥與法術卷軸的施法；檢定骰只在擲骰功能開啟時顯示。
+ *   （寫回裝備頁下拉，按下後視窗立即關閉）、工具與撬棍的檢定、醫療包的使用次數、治療藥水飲用回復生命值、投擲物、毒藥與法術卷軸的施法。
  *   魔法物品：視窗上方是與魔法商店相同的副標與說明（magic-item-shop.js 的 renderDetail()）；consumable 物品有「使用」（數量 −1），藥水有 getHeal() 時是「飲用」。
  *   目錄找不到的魔法物品保留這一筆，顯示「未知魔法物品」。
  *   需要同調的魔法物品在互動列有同調開關（Inventory.setAttuned()，分享模式只顯示狀態）：由玩家自己開，超過上限或同調同一種物品時提示原因、不改狀態；
@@ -849,7 +849,7 @@
 
   /**
    * 持有區的互動列：裝備／換手／卸除、檢定、使用次數、飲用、投擲、塗抹與卷軸施法。ctx.afterUse(result) 在數量或次數改變後同步視窗，ctx.close() 在裝備或卸除時關閉視窗。
-   * 檢定與傷害骰只在擲骰功能開啟時顯示。回傳 null 表示這件物品沒有互動。
+   * 關閉擲骰時仍可進行有手擲後續結算的工具檢定。回傳 null 表示這件物品沒有互動。
    */
   function buildItemActions(entry, ctx) {
     const stored = buildStoredSpellRow(entry, ctx);
@@ -885,8 +885,9 @@
       }, `卸除${label}`) : null;
       if (showEquip || remove) rows.push(actionRow("", showEquip ? equip : null, remove));
     }
-    if (actions.check && diceEnabled()) {
-      const proficient = isToolProficient(entry);
+    const proficient = actions.check && isToolProficient(entry);
+    const knack = proficient && globalScope.TabletopKnack?.available();
+    if (actions.check && (diceEnabled() || knack)) {
       const bonus = globalScope.getClassAbilityCheckBonus?.(actions.check.ability);
       const modifier = abilityModifier(actions.check.ability) + (proficient ? proficiencyBonus() : 0) + (bonus?.total || 0);
       const abilityLabel = ABILITY_LABELS[actions.check.ability] || "";
@@ -900,12 +901,17 @@
         choice.append(relatedSkill, "這次也用到熟練的技能（有優勢）");
         rows.push(choice);
       }
-      const roll = actionButton(`${abilityLabel}檢定 ${signed(modifier)}`, trigger => {
-        globalScope.TabletopResolution.rollD20({
+      const roll = actionButton(`${abilityLabel}檢定 ${signed(modifier)}`, async trigger => {
+        const request = {
           count: 1, sides: 20, modifier, d20Kind: "check", d20Target: "check:" + actions.check.ability, action: "tool", includeModifier: true,
           label: `${label}（${abilityLabel}檢定）`, advantages: [actions.check.advantage && label, relatedSkill?.checked && "工具與技能都熟練"].filter(Boolean),
           optionalMinimum: globalScope.TabletopMode?.getCheckDieMinimum?.(actions.check.ability, { proficient })
-        }, trigger);
+        };
+        if (knack && globalScope.TabletopKnack.available()) {
+          const current = () => isToolProficient(entry) && api().entries().some(item => item.uid === entry.uid && item.itemId === entry.itemId);
+          await globalScope.TabletopKnack.quick(request, trigger, current);
+        } else if (diceEnabled()) globalScope.TabletopResolution.rollD20(request, trigger);
+        if (trigger.isConnected && !diceEnabled() && !globalScope.TabletopKnack?.available()) ctx.refreshActions();
       }, `擲${label}的${abilityLabel}檢定`);
       const tags = [proficient ? "含熟練加值" : "未熟練", actions.check.advantage ? "有優勢" : "",
         ...(bonus?.rows || []).map(row => row.label + " " + signed(row.value))].filter(Boolean).join("・");
@@ -1318,6 +1324,7 @@
           if (controls && current.quantity !== shownQuantity) controls.stepper.input.value = String(current.quantity);
           shownQuantity = current.quantity;
           const next = buildItemActions(current, {
+            refreshActions,
             afterUse(used) {
               if (used.removed) {
                 dialog.close("removed");

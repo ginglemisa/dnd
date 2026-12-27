@@ -106,9 +106,10 @@
     return { check, isCurrent: () => sameActor() && (!id || has(id)) && !mode().isCharacterIncapacitated() && JSON.stringify(read()) === before };
   }
 
-  async function requestSleight(label, tools, trigger) {
+  async function requestSleight(label, tools, trigger, id = FAST_HANDS, activeCheck = () => true) {
     const skill = "巧手";
-    const { check, isCurrent } = captureSkill(FAST_HANDS, skill, tools);
+    const { check, isCurrent: sameSkill } = captureSkill(id, skill, tools);
+    const isCurrent = () => sameSkill() && activeCheck();
     if (!isCurrent() || check.bonus === null || !diceEnabled()) return;
     const choice = await globalScope.AppDialog.showContent({
       title: label, trigger, cancelLabel: "取消",
@@ -193,6 +194,12 @@
         result = { total: floor.total, line: `${floor.label}將總值改為 ${floor.total}` };
       }
     }
+    if (result.total < HIDE_DC && globalScope.TabletopKnack?.available("隱匿")) {
+      const change = await globalScope.TabletopKnack.failed({ label: "隱匿檢定", skill: "隱匿", trigger, isCurrent,
+        total: result.total, line: result.line, dc: HIDE_DC, defer: true });
+      if (!isCurrent()) return warnChanged();
+      if (change) result = { total: change.total, line: change.note, cost: change.cost };
+    }
     if (result.total < HIDE_DC) {
       const luck = mode().getStrokeOfLuck() && await mode().requestStrokeOfLuck(trigger, {
         modifier: check.bonus, label: "隱匿檢定", original: `${result.line}，要達到 ${HIDE_DC}`, cancelLabel: "保留失敗", isCurrent
@@ -210,10 +217,15 @@
       !hiding && "躲藏時你是隱形的。下次攻擊時，網站會問目標看不看得見你。"].filter(Boolean).join("\n")
     });
     if (!confirmed) return;
-    const started = isCurrent() && (getHiding() ? { ok: true } : mode().startState(HIDE, { silent: true }));
-    if (!started) return warnChanged();
-    if (!started.ok) return notify(started.message, "warning");
-    mode().updateActiveStateRecord(HIDE, { choices: { [FIND_DC]: `dc-${Math.min(99, total)}` } });
+    const changes = { choices: { [FIND_DC]: `dc-${Math.min(99, total)}` } };
+    if (!isCurrent()) return warnChanged();
+    if (result.cost) {
+      if (!result.cost.current() || !mode().commitStateUse(HIDE, changes, result.cost)) return warnChanged();
+    } else {
+      const started = getHiding() ? { ok: true } : mode().startState(HIDE, { silent: true });
+      if (!started.ok) return notify(started.message, "warning");
+      mode().updateActiveStateRecord(HIDE, changes);
+    }
     notify(`躲藏中，察覺 DC ${total}。攻擊後會自動結束。`);
   }
 
@@ -255,10 +267,12 @@
 
   function getAction(option) {
     if (option.userContent) return null;
+    const extra = globalScope.TabletopTrickster?.getAction(option.featureId) || globalScope.RogueActions?.getAction(option);
+    if (extra) return extra;
     if ((option.isBasic && option.key === "hide") || option.featureId === HIDE) return getHideAction(option.isBasic);
     if (option.featureId === FAST_HANDS) return getFastHandsAction();
     return option.featureId === SNEAK ? getSneakAction() : null;
   }
 
-  globalScope.TabletopRogue = Object.freeze({ getHiding, getHideDefinition, finishHiding, finishSingleAttack, getAction });
+  globalScope.TabletopRogue = Object.freeze({ getHiding, getHideDefinition, finishHiding, finishSingleAttack, getAction, requestSleight });
 })(typeof window !== "undefined" ? window : globalThis);

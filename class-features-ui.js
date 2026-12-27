@@ -128,6 +128,7 @@ function applySubclassChange(event) {
     if (Object.keys(values).length) window.ClassOptionMemory.remember(owner.className, { level: owner.level, values });
   }
   syncSubclassOptions();
+  syncClassToolRows();
   updateHPDisplay();
   updateClassFeature();
   if (selects.length) {

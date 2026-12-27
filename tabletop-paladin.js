@@ -76,9 +76,9 @@
   const readFollowUps = entry => mode().getClassHintEntries("spellCard")
     .filter(hint => hint.sourceKeys?.includes(entry.sourceKey) && !hint.ownSpell).map(hint => `${hint.label}：${hint.detail}`);
 
-  // 命中視窗的斬技。用附贈動作施放，所以只在自己的回合列出。疾風連擊本身已經是附贈動作。
+  // 斬技需要自己的附贈動作。攻擊本身已用附贈動作時不列。
   function getSmiteBenefit(attack, { unarmed, offTurn, flurry }) {
-    if (offTurn || flurry || !(unarmed || ["melee", "unarmed"].includes(attack?.weaponKind) || (attack?.manual && !attack.weaponKind))) return null;
+    if (offTurn || flurry || attack?.bonusAction || !(unarmed || ["melee", "unarmed"].includes(attack?.weaponKind) || (attack?.manual && !attack.weaponKind))) return null;
     const smites = spells().getHitSpells();
     if (!smites.length) return null;
     return {

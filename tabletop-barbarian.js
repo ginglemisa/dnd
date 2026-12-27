@@ -185,8 +185,8 @@
   function attackSources({ attack, resolve }, ability = attack.ability) {
     const context = {
       d20Kind: "attack", d20Target: attack.hand && "attack:" + attack.hand, ability,
-      attack: resolve ? "beast" : attack.weaponKind === "unarmed" ? "unarmed" : "weapon", ranged: attack.mode === "ranged",
-      weapon: attack.hand && globalScope.getHandWeaponName(attack.hand)
+      attack: resolve && !attack.transientWeapon ? "beast" : attack.weaponKind === "unarmed" ? "unarmed" : "weapon", ranged: attack.mode === "ranged",
+      weapon: attack.transientWeapon || (attack.hand && globalScope.getHandWeaponName(attack.hand))
     };
     const sources = globalScope.getTabletopRollSources(context);
     return { ...sources, notes: globalScope.TabletopResolution.getD20RollNotes(context, sources) };
@@ -208,6 +208,8 @@
     ]);
     const content = element("div", "", "tabletop-cast-form");
     content.append(attackField.element, rollField.element);
+    const round = globalScope.TabletopAssassinRoll?.createRound();
+    if (round) content.append(round.element);
     const reminder = element("p");
     reminder.setAttribute("aria-live", "polite");
     content.append(reminder);
@@ -228,10 +230,10 @@
       resolveConfirm: () => ({ attack: attackField.read(), roll: rollField.read() })
     });
     if (!chosen) return;
-    if (!sameActor() || !has(RECKLESS) || mode().isCharacterIncapacitated()) return warn("角色狀態已變更，請重新選擇攻擊。");
+    if (!sameActor() || (round && !round.current()) || !has(RECKLESS) || mode().isCharacterIncapacitated()) return warn("角色狀態已變更，請重新選擇攻擊。");
     return globalScope.TabletopResolution.run(chosen.attack.steps, {
       title: `${title}・${chosen.attack.label}`, trigger, key: RECKLESS, hideAttackMode: chosen.attack.hideMode, attackRoll: chosen.roll.roll,
-      mastery: chosen.attack.mastery, followUps,
+      mastery: chosen.attack.mastery, followUps, firstRound: round?.firstRound,
       attackFeature: { title, benefits: [chosen.roll.brutal, getFrenzy()].filter(Boolean) }, canApply: sameActor,
       summary: `本回合還能攻擊，就再按一次「${title}」。\n到你的下個回合開始前，攻擊你的人也有優勢。`
     });
@@ -241,11 +243,14 @@
   // 變形時的藉機攻擊也列出野獸的近戰攻擊，由那邊的結算處理充能與命中效果。
   async function requestMelee(title, trigger, { opportunity = false } = {}) {
     const sameActor = mode().captureCombatCheck();
-    const choices = [...(opportunity && globalScope.TabletopDruid?.getOpportunityAttacks() || []), ...globalScope.TabletopActions.getAttackChoices({ melee: true })];
+    const choices = [...(opportunity && globalScope.TabletopDruid?.getOpportunityAttacks() || []), ...globalScope.TabletopActions.getAttackChoices({ melee: true }),
+      ...(opportunity && globalScope.Soulknife?.opportunities() || [])];
     if (!choices.length) return warn("目前沒有可用的近戰攻擊。請確認屬性值與手上的武器。");
     const field = createAttackField(choices);
     const content = element("div", "", "tabletop-cast-form");
     content.append(field.element);
+    const round = globalScope.TabletopAssassinRoll?.createRound();
+    if (round) content.append(round.element);
     const followUps = appendFollowUps(content);
     const reminder = element("p");
     reminder.setAttribute("aria-live", "polite");
@@ -256,6 +261,7 @@
     const update = controls => {
       const { advantages, disadvantages, notes } = attackSources(field.read());
       if (mode().getSteadyAim?.()?.ready) advantages.push("穩定瞄準");
+      if (round?.advantage) advantages.push(round.name);
       const high = advantages.length > 0, low = disadvantages.length > 0;
       // 無已知優劣的一般單骰，仍可消耗資源取得優勢。相抵與魯莽攻擊放棄優勢都固定擲一顆。
       singleRoll = high || low ? "single" : "normal";
@@ -277,13 +283,15 @@
       renderContent(body, controls) {
         body.append(content);
         field.element.addEventListener("change", () => update(controls));
+        round?.element.addEventListener("change", () => update(controls));
       }
     });
     if (!roll) return;
-    if (!sameActor() || mode().isCharacterIncapacitated()) return warn("角色狀態已變更，請重新選擇攻擊。");
+    if (!sameActor() || (round && !round.current()) || mode().isCharacterIncapacitated()) return warn("角色狀態已變更，請重新選擇攻擊。");
     const { steps, label, hideMode, resolve, mastery } = field.read();
     const options = { title: `${title}・${label}`, trigger, key: "melee:" + title,
-      hideAttackMode: hideMode, attackRoll: roll === "single" ? singleRoll : roll, offTurn: true, mastery, followUps, canApply: sameActor };
+      hideAttackMode: hideMode, attackRoll: roll === "single" ? singleRoll : roll, firstRound: round?.firstRound,
+      offTurn: true, mastery, followUps, canApply: sameActor };
     return resolve ? resolve(options) : globalScope.TabletopResolution.run(steps, options);
   }
 
@@ -316,7 +324,7 @@
     const total = getPrimalModifier(skill, modifier, readModifier);
     if (total === null) return null;
     const ability = globalScope.CharacterSkillAbilities[skill];
-    return async trigger => {
+    return async (trigger, manual = false) => {
       const stillRaging = mode().captureStateCheck(RAGE);
       const read = id => globalScope.getTabletopRollSources({ d20Kind: "check", d20Target: skill, ability: id });
       const original = read(ability);
@@ -340,7 +348,7 @@
           ...new Set([...original.notes, ...strength.notes])].filter(Boolean).join("\n"),
         actions
       });
-      if (!choice || !stillRaging() || !globalScope.DiceRoller?.isEnabled?.()) return null;
+      if (!choice || !stillRaging() || (!manual && !globalScope.DiceRoller?.isEnabled?.())) return null;
       const useStrength = choice.startsWith("strength");
       const sources = useStrength ? strength : original;
       return { modeChosen: Boolean(sources.advantages.length || sources.disadvantages.length || choice.includes("-")),

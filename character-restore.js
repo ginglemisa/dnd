@@ -184,7 +184,7 @@ function applyStateObjectNow(data) {
     });
     syncMissionCantripChoices();
     syncDerivedFeatRows();
-    syncClassToolRows();
+    syncClassToolRows({ restored: true });
     // 職業來源列建立後再補還原，避免 JSON／分享欄位順序遺失選擇。
     getToolProficiencyRows().filter(isDerivedToolProficiencyRow).forEach(row => {
       const select = row.querySelector("select");

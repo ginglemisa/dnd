@@ -103,6 +103,7 @@ function classRules(classDef, appendixHtml = []) {
       ...(subclass.spellcasting ? { spellcasting: subclass.spellcasting.progression,
         // 成為施法者（B2）：法術清單、施法屬性、戲法與準備法術的每級數字（{ 等級: 數量 }）；自創子職掛上時同一個形狀。
         spellcastingRules: { list: subclass.spellcasting.list, ability: subclass.spellcasting.ability,
+          ...(subclass.spellcasting.changeNote ? { changeNote: subclass.spellcasting.changeNote } : {}),
           cantrips: { ...(subclass.spellcasting.cantrips || {}) }, prepared: { ...subclass.spellcasting.prepared } } } : {}),
       features: namedFeatures(subclass.features, classDef)
     })),

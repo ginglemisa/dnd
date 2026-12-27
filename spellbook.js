@@ -1012,6 +1012,7 @@
       casterNote.hidden = !(caster?.active && caster.subclassName);
       casterNote.textContent = casterNote.hidden ? ""
         : `${caster.subclassName}從${caster.listLabel}的法術清單準備法術${caster.abilityLabel ? `，施法屬性為${caster.abilityLabel}` : ""}。`;
+      if (!casterNote.hidden && !manual && caster.changeNote) casterNote.textContent += caster.changeNote;
     }
     syncCasterNote();
     if (multi) {
@@ -1126,6 +1127,7 @@
       }
       modes[manual].draft = draft;
       manual = next;
+      syncCasterNote();
       limits = api.getLimits(scope());
       ({ draft, sources, retained } = loadMode(manual));
       refresh(true, true);

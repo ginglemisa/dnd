@@ -163,7 +163,7 @@ function saveAllFields({ preserveProtection = false, leaving = false } = {}) {
   const protect = preserveProtection || jsonImportKeepsProtectedAutosave || window.dndStorage.getItem(PROTECTED_AUTO_SAVE_KEY) !== null
     || isUserClass(data.class) || data.__multiclass?.classes?.some(entry => isUserClass(entry.classId))
     || Object.hasOwn(data.__inventory || {}, "equipped") || data.__inventory?.items?.some(entry => entry.crafted || entry.storedSpell)
-    || hasExtendedAttunement || hasRememberedClassFeature || data.userClassEntities?.length
+    || data.__inventory?.receivedToolKits?.length || hasExtendedAttunement || hasRememberedClassFeature || data.userClassEntities?.length
     || data.companion || data.transformations || data.druid?.itemCrForm || data.activeStates?.some(state => state.weapon || state.choices || state.targets || state.id?.startsWith("ws:") || /^(?:user-feat-[a-z0-9]{8}|user-race-[a-z0-9]{8}-t[1-9][0-9]{0,2})$/u.test(state.id))
     || spells?.entries?.some(entry => isUserClass(entry.spellClass))
     || isUserClass(savedPreparations?.classId) || savedPreparations?.entries?.some(entry => isUserClass(entry.spellClass));

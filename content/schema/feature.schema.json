@@ -535,6 +535,10 @@
           }
         },
         "attackSummary": { "type": "string", "minLength": 1, "description": "行動或法術頁專用的提示文字，優先於 summary。" },
+        "toolKits": {
+          "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 },
+          "description": "取得時給予的工具及其熟練。物品按特性 ID 領取一次，熟練只在特性生效時提供。"
+        },
         "hint": { "$ref": "#/definitions/hint" },
         "hints": { "$ref": "#/definitions/hints" },
         "stateGrants": { "$ref": "#/definitions/stateGrants" },

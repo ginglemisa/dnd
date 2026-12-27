@@ -300,6 +300,7 @@ function getSubclassCasterInfo(entry = getSpellCastingClassEntry()) {
   if (!casting) return null;
   const subclass = (window.getClassRules?.(entry.classId)?.subclasses || []).find(item => item.id === entry.subclassId);
   return { subclassName: subclass?.name || "", list: casting.list, listLabel: getSpellClassLabel(casting.list),
+    ...(casting.changeNote ? { changeNote: casting.changeNote } : {}),
     abilityLabel: window.CharacterAbilityLabels?.[casting.ability] || "", active: window.getClassEntrySpellcasting?.(entry) !== "none" };
 }
 

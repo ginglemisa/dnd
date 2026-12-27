@@ -75,6 +75,7 @@
 
   let entries = [];
   let textOnly = false;
+  let receivedToolKits = new Set();
   let keepEquipmentUids = false;
   const unresolvedEquipment = new Map();
   const craftedPlans = new WeakMap();
@@ -1074,6 +1075,7 @@
   function restore(state) {
     bonusTransfers.clear();
     unresolvedEquipment.clear();
+    receivedToolKits = new Set(state?.receivedToolKits || []);
     textOnly = state?.textOnly === true;
     entries = textOnly ? [] : normalizeState(state);
     keepEquipmentUids = !textOnly && Boolean(state?.equipped || entries.some(entry => entry.crafted || entry.storedSpell));
@@ -1086,9 +1088,27 @@
   }
 
   function stateOf(list, protectedEquipment = keepEquipmentUids) {
-    if (textOnly) return { version: VERSION, textOnly: true, items: [] };
+    const receipts = receivedToolKits.size ? { receivedToolKits: [...receivedToolKits] } : {};
+    if (textOnly) return { version: VERSION, textOnly: true, items: [], ...receipts };
     const equipped = protectedEquipment ? Object.fromEntries(list.filter(entry => entry.slot).map(entry => [entry.slot, entry.uid])) : null;
-    return { version: VERSION, items: list.map(savedEntry), ...(equipped ? { equipped } : {}) };
+    return { version: VERSION, items: list.map(savedEntry), ...(equipped ? { equipped } : {}), ...receipts };
+  }
+
+  // 只在第一次取得時補齊。已在容器內、由其他來源給予或同名手填的物品都保留原樣。
+  function receiveToolKits({ id, toolKits }, notes) {
+    if (globalScope.SHARE_MODE || receivedToolKits.has(id)) return true;
+    if (receivedToolKits.size >= 100 || (textOnly && !notes)) return false;
+    const missing = toolKits.filter(name => textOnly ? !notes.value.includes(name)
+      : !entries.some(item => item.quantity && (item.itemId === name || item.name === name)));
+    receivedToolKits.add(id);
+    if (!missing.length) return true;
+    if (textOnly) {
+      notes.value += (notes.value ? "\n" : "") + missing.join("、");
+      return true;
+    }
+    if (add(missing.map(itemId => ({ itemId, quantity: 1 })))) return true;
+    receivedToolKits.delete(id);
+    return false;
   }
 
   function getState() {
@@ -1385,6 +1405,7 @@
    * reset 時先清空（舊資料沒有物品欄）；只以文字管理物品時不動。
    */
   function ensureEquipped({ mainHand = "", offHand = "", armor = "", shield = false } = {}, { reset = false } = {}) {
+    if (reset) receivedToolKits.clear();
     if (textOnly) return;
     if (reset) {
       entries = [];
@@ -1874,6 +1895,7 @@
   globalScope.Inventory = Object.freeze({
     LIMITS,
     getEquipmentKind,
+    receiveToolKits,
     add,
     update,
     move,

@@ -582,6 +582,8 @@
           .sort((a, b) => Number(a.split('-').at(-1)) - Number(b.split('-').at(-1))).map((key) => normalizeText(values[key]));
         return [].concat(fixed || []).map(normalizeText).concat(picked);
       }))
+      .concat(getPdfClassEntries(state).flatMap(entry =>
+        (globalScope.getClassToolKitFeatures?.(entry) || []).flatMap(feature => feature.toolKits)))
       .filter((value) => {
         if (!value || seen.has(value)) return false;
         seen.add(value);

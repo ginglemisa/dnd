@@ -41,7 +41,9 @@ const { renderPrivateRaces, writeRaceData } = require("./race-content/site-data"
 const PRIVATE_TABLETOP_FILES = Object.freeze(["tabletop-warlock.js", "tabletop-wizard.js",
   "tabletop-beast-combat.js", "tabletop-beast-spells.js", "tabletop-ranger-twist.js",
   "tabletop-ranger-fey.js", "tabletop-ranger-strikes.js", "tabletop-ranger-ambush.js",
-  "tabletop-ranger-sight.js", "tabletop-ranger.js"]);
+  "tabletop-ranger-sight.js", "tabletop-ranger.js", "tabletop-trickster.js", "tabletop-rogue.js",
+  "tabletop-assassin.js", "tabletop-assassin-roll.js", "tabletop-infiltration.js",
+  "tabletop-soulknife.js", "tabletop-veil.js", "tabletop-knack.js"]);
 
 // 職業在 maxLevel 內開放的每一環法術位，都要有至少一個該職業可用（有網站版）的法術；
 // 否則角色有法術位卻沒有法術可準備（例如提高 maxLevel 時漏了高環法術的網站版）。

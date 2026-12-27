@@ -1010,6 +1010,9 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
   const featureOwners = new Map(sources.flatMap(({ owner, features }) => features.filter(feature => feature.id).map(feature => [feature.id, owner])));
   for (const { owner, features } of sources) {
     for (const feature of features) {
+      for (const name of feature.toolKits || []) {
+        if (!loadToolCatalog().isTool(name)) errors.push(owner.file + "（" + feature.name + "）：工具「" + name + "」不在工具目錄");
+      }
       if (feature.tabletop && !feature.actions && !appendedIds.has(feature.id)) {
         errors.push(`${owner.file}（${feature.name}）：有 tabletop 的能力須有 actions，或被其他動作 append`);
       }

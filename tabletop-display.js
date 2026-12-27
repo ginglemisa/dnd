@@ -294,7 +294,7 @@ const createTabletopDisplay = (globalScope, session, {
     button.type = "button";
     button.className = className;
     button.textContent = text;
-    const reason = !request ? missing : !globalScope.DiceRoller?.isEnabled?.() && !request.manual ? "請先開啟擲骰系統" : "";
+    const reason = !request ? missing : !globalScope.DiceRoller?.isEnabled?.() && !request.manual && !request.manualSkill ? "請先開啟擲骰系統" : "";
     button.disabled = Boolean(reason);
     button.setAttribute("aria-label", reason ? `${label}；${reason}` : `擲${label}`);
     const choose = typeof request === "function";
@@ -318,7 +318,9 @@ const createTabletopDisplay = (globalScope, session, {
       const testRoll = { ...values, label: rollLabel || label, optionalMinimum, optionalTotal, bonusDie,
         d20Kind: save ? "self-save" : roll.checkTarget ? "check" : roll.d20Kind };
       const result = session.onboardingSkillPreview || session.onboardingKeyStatPreview
-        ? globalScope.DiceRoller?.roll?.(testRoll) : await globalScope.TabletopResolution.rollD20(testRoll, button);
+        ? globalScope.DiceRoller?.roll?.(testRoll)
+        : testRoll.skill && testRoll.proficient && globalScope.TabletopKnack?.available()
+          ? await globalScope.TabletopKnack.quick(testRoll, button) : await globalScope.TabletopResolution.rollD20(testRoll, button);
       if (result && typeof onRoll === "function") onRoll(result);
       if (result) await roll.onResult?.(result, button);
     });
@@ -328,8 +330,8 @@ const createTabletopDisplay = (globalScope, session, {
   // 標著「優勢」的擲骰先問顆數。目標或環境造成的劣勢網站無從得知，由玩家改擲 1 顆。
   function chooseRollCount(label, mark, context) {
     if (mark?.mode !== "advantage" || !globalScope.TabletopSpells?.chooseAdvantage) return null;
-    return trigger => globalScope.TabletopSpells.chooseAdvantage(label, "", globalScope.TabletopMode.captureCombatCheck(),
-      { context: { ...context, advantages: mark.sources } })(trigger);
+    return (trigger, manual = false) => globalScope.TabletopSpells.chooseAdvantage(label, "", globalScope.TabletopMode.captureCombatCheck(),
+      { manual, context: { ...context, advantages: mark.sources } })(trigger);
   }
 
   // 角色卡沒有記這次豁免的原因。兼職角色也只需確認一次是否符合任一優勢來源。
@@ -376,11 +378,15 @@ const createTabletopDisplay = (globalScope, session, {
     if (rollLabel) {
       const d20Target = skill || (checkTarget === "concentration" ? "save:con"
         : checkTarget.startsWith("save:") ? checkTarget : "check:" + checkTarget);
-      const roll = { count: 1, sides: 20, modifier, checkTarget, d20Target, proficient, includeModifier: true, disadvantage: mark?.mode === "disadvantage" };
-      const button = createQuickRollButton("", rollLabel, modifier === null ? null : !choose ? roll : async trigger => {
-        const choice = await choose(trigger);
+      const roll = { count: 1, sides: 20, modifier, checkTarget, d20Target, skill, proficient, includeModifier: true, disadvantage: mark?.mode === "disadvantage" };
+      // 手擲熟練技能也要先選檢定屬性和優劣勢，再把選定的加值交給手擲視窗。
+      const manualSkill = Boolean(skill && proficient && !session.onboardingSkillPreview && !globalScope.DiceRoller?.isEnabled?.() && globalScope.TabletopKnack?.available());
+      const request = modifier === null ? null : !choose ? roll : async trigger => {
+        const choice = await choose(trigger, manualSkill);
         return choice && { ...roll, ...choice };
-      }, "tabletop-inline-roll", checkTarget === "concentration" || checkTarget.startsWith("save:") ? result => {
+      };
+      if (request && manualSkill) request.manualSkill = true;
+      const button = createQuickRollButton("", rollLabel, request, "tabletop-inline-roll", checkTarget === "concentration" || checkTarget.startsWith("save:") ? result => {
         // 只在本次畫面的重擲按鈕保留剛擲出的豁免。取消、換角色或重新繪製後不沿用舊骰面。
         for (const button of document.querySelectorAll(":is(#tabletop-state-skills, #tabletop-defense-summary) button[data-save-ability]")) {
           button.dataset.saveAbility = d20Target.slice(5);
@@ -1008,7 +1014,7 @@ const createTabletopDisplay = (globalScope, session, {
       const walk = parseRollModifier(base.replace(/\s*呎$/u, ""));
       return walk === null ? base : `${walk + extra} 呎`;
     };
-    const aiming = globalScope.TabletopMode.isStateActive("rogue-steady-aim");
+    const aiming = globalScope.TabletopMode.getSteadyAim()?.stopsMovement;
     const speed = aiming ? "0 呎" : speedOf(sources);
     const speedLabels = aiming ? ["穩定瞄準"] : labelsFor("speed-display");
     const walkingChanged = aiming || (speedLabels.length && speed !== speedOf(permanent));

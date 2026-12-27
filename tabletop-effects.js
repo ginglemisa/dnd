@@ -324,7 +324,7 @@ const createTabletopEffects = (globalScope, session, {
           });
         }
         if (!feature.state || feature.id === "rogue-cunning-action") continue;
-        const state = feature.state;
+        const state = globalScope.TabletopTrickster?.handState(feature) || globalScope.RogueActions?.state(feature, getActiveStateRecord) || feature.state;
         const wardStatus = state.ward && getWardStatus(state.ward, getActiveStateRecord(feature.id));
         // 同時施放的多道幻術各有自己的物體。成真後的一分鐘獨立於原法術。
         if (feature.id === objectState()) {
@@ -357,7 +357,7 @@ const createTabletopEffects = (globalScope, session, {
           // 只有顯示狀態卡才讀有效屬性，避免在判斷狀態是否生效時又查詢效果來源。
           get summary() {
             if (feature.id === "rogue-steady-aim" && getActiveStateRecord(feature.id)?.used?.attack) {
-              return "已進行攻擊檢定。速度仍為 0，回合結束時請解除。";
+              return state.usedSummary || "已進行攻擊檢定。速度仍為 0，回合結束時請解除。";
             }
             let context;
             const record = state.targetLabel && getActiveStateRecord(feature.id);
@@ -946,11 +946,23 @@ const createTabletopEffects = (globalScope, session, {
     }))];
   }
 
+  // 缺少子職資料時，無法得知狀態的期限。同步及休息都先保留原紀錄，不讓它生效。
+  function isMissingSubclassState(id) {
+    return globalScope.getMissingSubclassSources?.().some(({ classId }) => {
+      if (!id.startsWith(classId + "-")) return false;
+      const rule = globalScope.getClassRules(classId);
+      return rule && ![rule, ...rule.subclasses].some(owner =>
+        owner.features.some(feature => (feature.state && feature.id === id)
+          || feature.parts?.some(part => part.state && part.id === id)));
+    });
+  }
+
   function getStatesEndingAtRest(kind) {
     const definitions = new Map(getStateDefinitions().map(definition => [definition.id, definition]));
     const ending = definition => kind === "longRest" ? !definition?.keepOnLongRest : definition?.endsOn?.includes("shortRest");
     return session.combatState.activeStates.flatMap(({ id, choices }) => {
       const definition = definitions.get(id);
+      if (!definition && isMissingSubclassState(id)) return [];
       const ends = ending(definition) || (definition?.while && ending(definitions.get(definition.while)))
         || (kind === "shortRest" && id === POLYMORPH_STATE_ID && choices?.concentration === "free");
       return ends ? [definition || { id, label: activeStateLabels.get(id) || "未識別狀態" }] : [];
@@ -978,13 +990,7 @@ const createTabletopEffects = (globalScope, session, {
         [rule, ...rule.subclasses].some(owner => owner.features.some(feature =>
           feature.spells?.some(spell => spell.stateId === record.id || spell.concentrationFree?.stateId === record.id)
           || feature.stateChoice?.choices.some(choice => choice.castSpellKey === record.id))))) continue;
-      if (!definition && globalScope.getMissingSubclassSources?.().some(({ classId }) => {
-        if (!record.id.startsWith(classId + "-")) return false;
-        const rule = globalScope.getClassRules(classId);
-        return rule && ![rule, ...rule.subclasses].some(owner =>
-          owner.features.some(feature => (feature.state && feature.id === record.id)
-            || feature.parts?.some(part => part.state && part.id === record.id)));
-      })) continue;
+      if (!definition && isMissingSubclassState(record.id)) continue;
       const label = definition?.label || activeStateLabels.get(record.id) || record.id;
       let message = "";
       if (!definition || definition.derived) message = "角色沒有" + label + "這項能力了，" + label + "結束。";

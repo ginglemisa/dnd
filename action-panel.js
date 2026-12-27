@@ -594,7 +594,8 @@
       const id = isGated ? item.id : item;
       const block = getClassTextBlock(className, "tabletop", id);
       if (!block) return "";
-      parts.push(getTabletopBlockText(block, className, { values }));
+      const aim = id === "rogue-steady-aim" && globalScope.TabletopInfiltration?.rovingAim();
+      parts.push(aim?.description || getTabletopBlockText(block, className, { values }));
     }
     return parts.filter(Boolean).join("\n\n");
   }
@@ -602,6 +603,8 @@
   // 跑團總覽是一句話提醒：與動作按鈕同一段落（summaries 有不同版本時改讀 summaries），清單併為一行。
   // 顯示條件與等級門檻由呼叫端決定；段落缺少時回傳空字串。
   function getClassOverviewDescription(className, descriptionId, panel) {
+    const aim = descriptionId === "rogue-steady-aim" && globalScope.TabletopInfiltration?.rovingAim();
+    if (aim) return aim.description;
     const block = ((panel === "weapons" || panel === "spells") && getClassTextBlock(className, "summaries", `${descriptionId}:attack`))
       || getClassTextBlock(className, "summaries", descriptionId) || getClassTextBlock(className, "tabletop", descriptionId);
     if (!block) return "";
