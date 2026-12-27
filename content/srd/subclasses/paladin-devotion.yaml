@@ -61,7 +61,7 @@ features:
       restart: true
       start: {resource: paladin-channel-divinity}
       endsOn: [shortRest]
-      endConfirm: 10 分鐘還沒到的話，花掉的 1 次引導神力不會退回。
+      endConfirm: 效果會立刻結束，花掉的 1 次引導神力不會退回。
       duration: 祝聖武器持續 10 分鐘，可隨時結束，無需動作。再次啟動或不再攜帶該武器時，效果結束
       summary: |
         該武器攻擊檢定 {sacredWeaponBonus}（魅力調整值，至少 +1）。自動計算已計入，手填攻擊請自行加上。
@@ -129,10 +129,10 @@ features:
       startHint: 可以用附贈動作啟動聖潔光輪。
       start: {resource: paladin-holy-nimbus, restoreWithSlot: 5, exactSlot: true}
       endsOn: [shortRest]
-      endConfirm: 10 分鐘還沒到的話，用掉的 1 次不會退回。要長休，或消耗 1 個 5 環法術位，才能再用。
+      endConfirm: 效果會立刻結束，用掉的 1 次不會退回。要再用，得長休或消耗 1 個 5 環法術位。
       duration: 聖潔光輪持續 10 分鐘，可以提前結束，無須動作
       summary: |
-        邪魔或不死生物迫使你進行豁免時有優勢，按豁免時會問你。
+        邪魔或不死生物讓你做豁免時，你有優勢。按豁免時會問你。
         敵人在你的守護靈氣內開始回合時，受到{holyNimbusDamage}光耀傷害。
         靈氣內充滿陽光，提供明亮光照。失能期間守護靈氣不生效。
     actions:

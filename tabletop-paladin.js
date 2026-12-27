@@ -9,6 +9,7 @@
   const SACRED = "paladin-sacred-weapon";
   const FAVOR = "divine-favor";
   const SEARING = "searing-smite";
+  const SHINING = "shining-smite";
   const stateIdOf = spellId => "spell-" + spellId;
 
   const mode = () => globalScope.TabletopMode;
@@ -56,16 +57,17 @@
     return { field, select };
   }
 
-  // 傷害以外的效果，照法術說明列給玩家。第一項是傷害，升環已計入骰式，都不再重複。
+  // 傷害以外的效果。有專屬後續的先寫玩家要做什麼，其他照法術說明列出，略過已計入骰式的傷害與升環。
   function describeEffects(entry, level, dc) {
-    const spell = entry.spell;
-    const burn = entry.spellId === SEARING;
     const { duration, hasSave } = catalog().getCastTraits(entry.spellId);
-    const lines = burn ? [`目標每個回合開始時受到 ${getBurn(level).text}，接著做體質豁免${dc ? `（DC ${dc}）` : ""}。到時按狀態卡的「擲燃燒傷害」。`]
-      : duration === "instantaneous" && !hasSave ? []
-        : String(catalog().getTabletopText(spell) || "").split("\n").filter(line => line.startsWith("- "))
-          .slice(1).map(line => line.slice(2)).filter(line => !line.startsWith("升環施法"));
-    if (!burn && dc && hasSave) lines.push(`法術豁免 DC ${dc}。`);
+    const own = {
+      [SEARING]: () => [`目標的每個回合開始時受到 ${getBurn(level).text}，接著做體質豁免${dc ? `（DC ${dc}）` : ""}。到時按狀態卡的「擲燃燒傷害」。`],
+      [SHINING]: () => ["你專注期間，任何人攻擊這個目標都有優勢。", "目標會發光（半徑 5 呎），隱形對它沒有好處。"]
+    }[entry.spellId];
+    const lines = own ? own() : duration === "instantaneous" && !hasSave ? []
+      : String(catalog().getTabletopText(entry.spell) || "").split("\n").filter(line => line.startsWith("- "))
+        .slice(1).map(line => line.slice(2).replace(/。?$/u, "。")).filter(line => !line.startsWith("升環施法"));
+    if (!own && dc && hasSave) lines.push(`法術豁免 DC ${dc}。`);
     lines.push(...spells().getClassSpellNotes(entry.spellId).map(({ name, detail }) => `${name}：${detail}`));
     return lines;
   }
@@ -105,7 +107,7 @@
         const update = () => {
           const data = read();
           if (!data) return;
-          preview.textContent = `追加 ${data.expression} ${damageLabel(data.damageType)}傷害${critical.checked ? "（重擊加倍）" : ""}。`;
+          preview.textContent = `按「命中」後追加 ${data.expression} ${damageLabel(data.damageType)}傷害${critical.checked ? "（重擊加倍）" : ""}。`;
           const current = spells().readConcentration();
           warning.update(catalog().isConcentration(data.entry.spell) && current && current.id !== data.entry.spellId ? current.name : "");
         };
@@ -116,7 +118,7 @@
           const smite = choice.select.value ? chosen() : null;
           if (smite) {
             if (smite.payments.length > 1) {
-              const field = selectField("用哪個施放", smite.payments.map((item, index) => [String(index), item.label]));
+              const field = selectField("用什麼施放", smite.payments.map((item, index) => [String(index), item.label]));
               payment = field.select;
               payment.selectedIndex = smite.selected;
               payment.addEventListener("change", update);
@@ -174,9 +176,9 @@
   const favorDamage = () => catalog().getCastMetadata(FAVOR).outcomes[0];
   const defineSpellState = (spellId, describe, extra) => Object.freeze({
     id: stateIdOf(spellId), grantedSpell: spellId, owner: Object.freeze({ kind: "spell" }), hideWhenInactive: true, endsOn: Object.freeze(["shortRest"]),
-    endConfirm: "1 分鐘還沒到的話，用掉的施法次數不會退回。",
+    endConfirm: "效果會立刻結束，用掉的法術位或免費次數不會退回。",
     get label() { return spellName(spellId); },
-    get activeLabel() { return spellName(spellId) + "中"; },
+    get activeLabel() { return spellName(spellId) + "生效中"; },
     get duration() { return `${spellName(spellId)}持續 1 分鐘`; },
     get summary() { return describe(); },
     ...extra
@@ -186,8 +188,9 @@
       { startNote: "用武器命中時，攻擊結算會自動加擲。" }),
     defineSpellState(SEARING, () => {
       const { level, dc } = readSpellState(SEARING);
-      return `目標每個回合開始時受到 ${getBurn(level).text}，接著做體質豁免${dc ? `（DC ${dc}）` : ""}。\n豁免失敗就繼續燃燒，成功就熄滅。`;
-    }, { startNote: "目標回合開始時的燃燒傷害，按狀態卡的「擲燃燒傷害」。", replacedNote: "同一個目標不會疊加。如果先前燃燒的是別的目標，請自行記錄。" })
+      return `目標的每個回合開始時受到 ${getBurn(level).text}，接著做體質豁免${dc ? `（DC ${dc}）` : ""}。\n豁免失敗就繼續燃燒，成功就熄滅。`;
+    }, { startNote: "目標回合開始時的燃燒傷害，按狀態卡的「擲燃燒傷害」。", activeLabel: "目標燃燒中", endConfirm: "目標還在燃燒的話，先不要結束。用掉的法術位或免費次數不會退回。",
+      replacedNote: "狀態卡只記最近一次。先前的目標還在燃燒的話，請自己記。同一個目標不會疊加。" })
   ]);
 
   // 神恩只加在武器攻擊，和聖光打擊一樣由攻擊結算自動加擲。
@@ -207,13 +210,13 @@
     let equation = diceEnabled() ? globalScope.DiceRoller.rollExpression(expression, { label: title, notify: false })?.equation : "";
     if (!equation) {
       const total = await globalScope.AppDialog.requestNumber({ title, trigger, message: globalScope.TabletopResolution.describeManualRoll(expression),
-        inputLabel: `${expression} 的總值`, min: 0, max: 999, cancelLabel: "取消", confirmLabel: "確定" });
+        inputLabel: `${expression} 的總值`, hint: "輸入後會列出目標要做的豁免。", min: 0, max: 999, cancelLabel: "取消", confirmLabel: "確定" });
       if (!Number.isInteger(total)) return;
       equation = String(total);
     }
     const result = await globalScope.AppDialog.showContent({
-      title, trigger, cancelLabel: "關閉", dismissOnBackdrop: false,
-      message: `目標受到 ${equation} 點火焰傷害。\n接著請目標做體質豁免${dc ? `（DC ${dc}）` : ""}。`,
+      title, trigger, dismissOnBackdrop: false,
+      message: `目標受到 ${equation} 點火焰傷害。\n請 DM 為目標擲體質豁免${dc ? `（DC ${dc}）` : ""}，結果如何？`,
       actions: [{ value: "success", label: "成功，熄滅" }, { value: "failure", label: "失敗，繼續燃燒", intent: "primary" }]
     });
     if (result !== "success") return;
@@ -239,7 +242,7 @@
     const expected = snapshot();
     const confirmed = await globalScope.AppDialog.requestDecision({
       title: `使用${feature.name}`, trigger, cancelLabel: "取消", confirmLabel: "使用能力", dismissOnBackdrop: false,
-      message: `消耗 1 次引導神力（${pool.remaining} → ${pool.remaining - 1}）。\n用魔法動作，選 60 呎內你看得見的生物，最多 ${targets} 個。\n每個目標做感知豁免（${dc}），失敗會恐慌 1 分鐘。`
+      message: `消耗 1 次引導神力（${pool.remaining} → ${pool.remaining - 1}）。\n用魔法動作，選 60 呎內你看得見的生物，最多 ${targets} 個。\n每個目標做感知豁免（${dc}），失敗會恐慌 1 分鐘，受傷就提前結束。`
     });
     if (!confirmed) return;
     if (!sameActor() || mode().isCharacterIncapacitated() || snapshot() !== expected
@@ -249,7 +252,9 @@
     await globalScope.TabletopResolution.showSummary([
       { title: "目標", text: `最多 ${targets} 個，60 呎內你看得見的生物。` },
       { title: "豁免", text: `請 DM 為每個目標擲感知豁免（${dc}）。` },
-      { title: "失敗", text: "恐慌 1 分鐘，受到任何傷害就提前結束。", details: ["恐慌期間，它每個回合只能移動、執行動作或執行附贈動作，三選一。"] }
+      { title: "失敗", text: "恐慌 1 分鐘，受到任何傷害就提前結束。", details: [
+        "恐慌期間，移動、動作、附贈動作，每回合只能選一種。",
+        "看得見你時，攻擊和屬性檢定有劣勢。不能主動靠近你。"] }
     ], { title: feature.name, trigger, summary: `引導神力剩 ${pool.remaining - 1}／${pool.maximum} 次。` });
   }
 
@@ -275,7 +280,7 @@
     const amount = getNimbusDamage();
     if (!name || !amount || !mode().isStateActive(NIMBUS) || mode().isCharacterIncapacitated()) return warn("聖潔光輪目前沒有生效。");
     globalScope.DiceRoller?.recordFixedResult?.(amount, `${name}｜光耀`);
-    notify(`${name}：在靈氣內開始回合的敵人受到 ${amount} 點光耀傷害，不用豁免。每個敵人各算一次。`);
+    notify(`${name}：請告訴 DM，這個敵人受到 ${amount} 點光耀傷害，不用豁免。`);
   }
 
   // 狀態卡與動作卡共用的操作。
@@ -285,7 +290,7 @@
     const amount = id === NIMBUS && getNimbusDamage();
     if (!amount) return null;
     const incapacitated = mode().isCharacterIncapacitated();
-    return { label: `敵人受到 ${amount} 點光耀傷害`, status: incapacitated ? "失能時靈氣不生效" : "敵人在靈氣內開始回合時", disabled: incapacitated, run: dealNimbusDamage };
+    return { label: `造成 ${amount} 點光耀傷害`, status: incapacitated ? "失能時靈氣不生效" : "敵人在靈氣內開始回合時", disabled: incapacitated, run: dealNimbusDamage };
   }
 
   // 聖潔光輪期間按豁免先問來源。已有其他優勢時一定擲 2 顆，不必再問。
@@ -293,16 +298,17 @@
     if (mark?.mode === "advantage" || !mode().isStateActive(NIMBUS) || mode().isCharacterIncapacitated()) return null;
     const { name } = getFeature(NIMBUS) || {};
     const sameActor = mode().captureCombatCheck();
-    return name && spells()?.chooseAdvantage(label, `${name}：邪魔或不死生物造成的豁免有優勢。`, () => sameActor() && mode().isStateActive(NIMBUS),
-      { hint: `是牠們造成的：擲 2 顆取高。\n不是，或同時有劣勢：擲 1 顆。${mark?.mode === "disadvantage" ? `\n目前有劣勢：${mark.sources.join("、")}。` : ""}` });
+    return name && spells()?.chooseAdvantage(label, `${name}：這次豁免是邪魔或不死生物造成的嗎？`, () => sameActor() && mode().isStateActive(NIMBUS),
+      { hint: `是：擲 2 顆取高。同時有劣勢就擲 1 顆。\n不是：擲 1 顆。同時有劣勢就自己擲 2 顆取低。${mark?.mode === "disadvantage" ? `\n目前有劣勢：${mark.sources.join("、")}。` : ""}` });
   }
 
   // 攻擊提示裡直接祝聖武器，不必切回總覽。
   function getHintAction(featureId, hint) {
     if (featureId !== SACRED || hint.canStart !== SACRED) return null;
     const pool = readPool();
-    return { primary: { label: "啟動祝聖武器", run: trigger => globalScope.TabletopStates.requestStart(SACRED, trigger) },
-      status: pool && `消耗 1 次引導神力 · 剩 ${pool.remaining}／${pool.maximum} 次` };
+    // 用次要按鈕，不和上方的攻擊結算搶位置。
+    return { secondary: [{ button: { label: "啟動祝聖武器", run: trigger => globalScope.TabletopStates.requestStart(SACRED, trigger) },
+      status: pool && `引導神力剩 ${pool.remaining}／${pool.maximum} 次` }] };
   }
 
   globalScope.TabletopPaladin = Object.freeze({ spellStates, getSmiteBenefit, getWeaponDamage, getAction, getStateAction, getSaveChoice, getHintAction });

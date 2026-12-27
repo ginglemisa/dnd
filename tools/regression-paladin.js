@@ -97,9 +97,9 @@ async function verifySmites({ page, dialog, button, setup, dice, attack, casting
 
   await attack();
   await smite.selectOption({ label: "至聖斬" });
-  const payment = dialog.getByLabel("用哪個施放");
-  assert.deepEqual(await payment.locator("option").allTextContents(), ["免費施法，不用法術位", "1 環法術位（剩 4）", "2 環法術位（剩 2）"]);
-  assert.match(await text(), /追加 2d8 光耀傷害。/u);
+  const payment = dialog.getByLabel("用什麼施放");
+  assert.deepEqual(await payment.locator("option").allTextContents(), ["免費施法（剩 1）", "1 環法術位（剩 4）", "2 環法術位（剩 2）"]);
+  assert.match(await text(), /按「命中」後追加 2d8 光耀傷害。/u);
   await payment.selectOption({ index: 2 });
   await dialog.getByLabel("目標是邪魔或不死生物（+1d8）").check();
   assert.match(await text(), /追加 4d8 光耀傷害。/u);
@@ -181,7 +181,7 @@ async function verifyCombined({ page, dialog, button, setup, dice, attack, casti
   const healing = await action("bonus", "lay-on-hands");
   assert.match(await healing.innerText(), /附贈動作 · 聖療剩餘 75\/75 點/u);
   await healing.locator(".tabletop-action-resource-use").click();
-  assert.match(await text(), /每回合只有 1 個附贈動作，施放過斬技就不能再用聖療/u);
+  assert.match(await text(), /這回合施放過斬技，就不能再用聖療/u);
   await button("取消").click();
 
   // 手擲時先扣法術位才輸入點數，取消輸入也要列出來。
@@ -205,7 +205,7 @@ async function verifySmiteCasting({ page, dialog, button, setup, history, text, 
   await setup(5, prepared("searing-smite", "shining-smite"));
   for (const [id, expression] of [["searing-smite", "2d6"], ["shining-smite", "4d6"]]) {
     await cast(id);
-    assert.match(await text(), /已在攻擊的命中視窗選過這個法術，就不用再施放/u);
+    assert.match(await text(), /按「攻擊結算」時已經選過的話，不用再施放/u);
     await dialog.getByLabel("觸發攻擊結果").selectOption("critical");
     await button("施法").click();
     await page.waitForFunction(() => document.getElementById("dice-roller-modal").getAttribute("aria-hidden") === "false");
@@ -224,14 +224,14 @@ async function verifyBurn({ page, button, setup, panel, dice, attack, active, hi
   await dice(12, 4);
   await attack();
   await smite.selectOption({ label: "熾焰斬" });
-  await dialog.getByLabel("用哪個施放").selectOption({ index: 1 });
+  await dialog.getByLabel("用什麼施放").selectOption({ index: 1 });
   assert.match(await text(), /追加 2d6 火焰傷害。/u);
   await critical.check();
   await button("命中").click();
-  assert.match(await text(), /目標每個回合開始時受到 2d6 火焰傷害，接著做體質豁免（DC 15）/u, "後續傷害不隨重擊加倍");
+  assert.match(await text(), /目標的每個回合開始時受到 2d6 火焰傷害，接著做體質豁免（DC 15）/u, "後續傷害不隨重擊加倍");
   await button("完成").click();
   await panel("overview");
-  assert.match(await card.innerText(), /熾焰斬[\s\S]*生效中[\s\S]*2d6 火焰傷害[\s\S]*DC 15[\s\S]*擲燃燒傷害/u);
+  assert.match(await card.innerText(), /熾焰斬[\s\S]*目標燃燒中[\s\S]*2d6 火焰傷害[\s\S]*DC 15[\s\S]*擲燃燒傷害[\s\S]*目標的回合開始時/u);
   assert.deepEqual(await page.evaluate(async id => {
     const data = JSON.parse(collectJsonExportText().text);
     validateCharacterState(data);
@@ -243,7 +243,7 @@ async function verifyBurn({ page, button, setup, panel, dice, attack, active, hi
   }, SEARING), [[{ id: SEARING, choices: { "cast-level": "level-2", "save-dc": "dc-15" } }], true, true]);
   const burn = card.getByRole("button", { name: "擲燃燒傷害" });
   await burn.click();
-  assert.match(await text(), /4 \+ 4 = 8 點火焰傷害[\s\S]*體質豁免（DC 15）/u);
+  assert.match(await text(), /4 \+ 4 = 8 點火焰傷害[\s\S]*DM 為目標擲體質豁免（DC 15）/u);
   assert.deepEqual(await history(1), ["2d6"]);
   await button("失敗，繼續燃燒").click();
   assert.equal(await active(SEARING), true);
@@ -257,7 +257,7 @@ async function verifyBurn({ page, button, setup, panel, dice, attack, active, hi
     await attack();
     await smite.selectOption({ label: "熾焰斬" });
     await button("命中").click();
-    assert.equal(/如果先前燃燒的是別的目標，請自行記錄/u.test(await text()), again);
+    assert.equal(/狀態卡只記最近一次/u.test(await text()), again);
     await button("完成").click();
   }
   const result = await page.evaluate(async () => TabletopMode.commitRest("shortRest", {}, TabletopMode.getRestContext({ kind: "shortRest" }).token));
@@ -280,7 +280,7 @@ async function verifyDivineFavor({ page, button, setup, panel, cast, active, tex
   await panel("overview");
   const end = page.locator(`#tabletop-state-overview [data-tabletop-state="${FAVOR}"]`).getByRole("button", { name: "結束神恩" });
   await end.click();
-  assert.match(await text(), /1 分鐘還沒到的話，用掉的施法次數不會退回/u);
+  assert.match(await text(), /效果會立刻結束，用掉的法術位或免費次數不會退回/u);
   await button("取消").click();
   assert.equal(await active(FAVOR), true);
   await end.click();
@@ -297,12 +297,12 @@ async function verifyShiningSmite({ page, button, setup, dice, attack, casting, 
   await smite.selectOption({ label: "閃耀斬" });
   assert.match(await text(), /施放後，虔誠護盾會結束/u);
   await button("命中").click();
-  assert.match(await text(), /閃耀斬｜光耀[\s\S]*攻擊檢定具有優勢[\s\S]*虔誠護盾已結束/u);
+  assert.match(await text(), /閃耀斬｜光耀[\s\S]*任何人攻擊這個目標都有優勢[\s\S]*虔誠護盾已結束/u);
   await button("完成").click();
   assert.deepEqual(await casting(), [{ 2: 1 }, {}, "shining-smite"]);
   for (const [choice, expression] of [["擲 2 顆取高", "2d20 取高+6"], ["擲 1 顆", "1d20+6"]]) {
     await attack();
-    assert.match(await text(), /攻擊被它照亮的目標時有優勢[\s\S]*否則擲 1 顆/u);
+    assert.match(await text(), /打的是被閃耀斬照亮的目標嗎？[\s\S]*同時有劣勢就擲 1 顆[\s\S]*自己擲 2 顆取低/u);
     await button(choice).click();
     await button("未命中").click();
     assert.deepEqual(await history(1), [expression]);
@@ -319,14 +319,16 @@ async function verifyHeroism({ page, dialog, button, setup, panel, cast, casting
   await cast("heroism");
   const target = targetPicker(dialog, "這次對誰施放？");
   await target.choose("both");
-  assert.match(await text(), /1 環只能選 1 個目標/u);
+  const single = "1 環只能選 1 個目標。要選自己和他人，請改用 2 環以上。";
+  assert.ok((await text()).includes(single));
   await button("施法").click();
+  assert.equal((await text()).split(single).length, 2, "同一句錯誤只列一次");
   assert.deepEqual(await casting(), [{}, {}, ""], "目標數不符時不扣法術位");
   await dialog.getByLabel("使用環位").selectOption("2");
   assert.match(await text(), /最多 2 個目標，你也算 1 個/u);
   assert.ok(await fits());
   await button("施法").click();
-  assert.match(await text(), /自己：免疫恐慌。[\s\S]*獲得 4 點臨時 HP[\s\S]*其他目標：免疫恐慌，每個自己的回合開始時獲得 4 點臨時 HP/u);
+  assert.match(await text(), /自己：免疫恐慌。[\s\S]*「回合開始：獲得 4 點臨時 HP」[\s\S]*其他目標：免疫恐慌，對方的每個回合開始時獲得 4 點臨時 HP/u);
   await button("完成").click();
   assert.deepEqual(await casting(), [{ 2: 1 }, {}, "heroism"]);
   await panel("overview");
@@ -336,6 +338,8 @@ async function verifyHeroism({ page, dialog, button, setup, panel, cast, casting
   await gain.click();
   await toast(/英雄氣概：獲得 4 點臨時 HP/u);
   assert.equal(await temporaryHp(), 4);
+  await gain.click();
+  await toast(/已有 4 點臨時 HP，維持不變/u);
   // 還有剩的臨時 HP 不會自動相加或取代。
   await page.evaluate(() => TabletopMode.applyState({ ...TabletopMode.collectState(), temporaryHp: 6 }));
   await gain.click();
@@ -346,7 +350,7 @@ async function verifyHeroism({ page, dialog, button, setup, panel, cast, casting
   await cast("heroism");
   await target.choose("other");
   await button("施法").click();
-  assert.match(await text(), /對方：免疫恐慌，每個自己的回合開始時獲得 4 點臨時 HP/u);
+  assert.match(await text(), /對方：免疫恐慌，對方的每個回合開始時獲得 4 點臨時 HP/u);
   await button("完成").click();
   await panel("overview");
   assert.equal(await card.getByRole("button", { name: /臨時 HP/u }).count(), 0);
@@ -363,7 +367,7 @@ async function verifyAbjure({ page, button, setup, action, spent, text, fits }) 
   assert.equal(await spent(CHANNEL), 0);
   await use.click();
   await button("使用能力").click();
-  assert.match(await text(), /目標：最多 4 個[\s\S]*DM 為每個目標擲感知豁免（DC 16）[\s\S]*恐慌 1 分鐘，受到任何傷害就提前結束[\s\S]*三選一[\s\S]*剩 1／2 次/u);
+  assert.match(await text(), /目標：最多 4 個[\s\S]*DM 為每個目標擲感知豁免（DC 16）[\s\S]*恐慌 1 分鐘，受到任何傷害就提前結束[\s\S]*每回合只能選一種[\s\S]*不能主動靠近你[\s\S]*剩 1／2 次/u);
   assert.ok(await fits());
   await button("完成").click();
   assert.equal(await spent(CHANNEL), 1);
@@ -380,9 +384,9 @@ async function verifyAbjure({ page, button, setup, action, spent, text, fits }) 
 // 聖潔光輪：固定傷害、豁免詢問與結束確認。失能時靈氣不生效。
 async function verifyNimbus({ page, button, setup, panel, action, spent, active, history, text, toast }) {
   await setup(20, { activeStates: [{ id: NIMBUS }], builtInResourceUsage: { [NIMBUS]: 1 } });
-  const label = "敵人受到 10 點光耀傷害";
+  const label = "造成 10 點光耀傷害";
   await (await action("bonus", "holy-nimbus")).getByRole("button", { name: label }).click();
-  await toast(/受到 10 點光耀傷害，不用豁免/u);
+  await toast(/請告訴 DM，這個敵人受到 10 點光耀傷害，不用豁免/u);
   assert.deepEqual(await history(1), ["10"]);
   await panel("overview");
   const card = page.locator(`#tabletop-state-overview [data-tabletop-state="${NIMBUS}"]`);
@@ -396,14 +400,15 @@ async function verifyNimbus({ page, button, setup, panel, action, spent, active,
   const save = page.getByRole("button", { name: /^擲感知豁免/u });
   for (const [choice, expression] of [["擲 2 顆取高", /^2d20 取高/u], ["擲 1 顆", /^1d20/u]]) {
     await save.click();
-    assert.match(await text(), /聖潔光輪：邪魔或不死生物造成的豁免有優勢/u);
+    assert.match(await text(), /這次豁免是邪魔或不死生物造成的嗎？[\s\S]*自己擲 2 顆取低/u);
     await button(choice).click();
     await page.waitForFunction(() => !document.querySelector(".app-dialog__surface:not([hidden])")?.checkVisibility?.());
     assert.match((await history(1))[0], expression);
   }
   await page.evaluate(() => TabletopMode.applyState({ ...TabletopMode.collectState(), activeConditions: ["stunned"] }));
   await panel("overview");
-  assert.ok(await card.getByRole("button", { name: label }).isDisabled(), "失能時靈氣不生效");
+  assert.ok(await card.getByRole("button", { name: label }).isDisabled());
+  assert.match(await card.innerText(), /失能時靈氣不生效/u);
 }
 
 // 攻擊提示可以直接祝聖武器。引導神力的三種效果共用次數，提早結束都先確認。
@@ -415,9 +420,10 @@ async function verifySacredHint({ page, button, setup, spent, active, text }) {
   await start.click();
   await button("啟動祝聖武器").click();
   assert.deepEqual([await active(SACRED), await spent(CHANNEL)], [true, 1]);
-  assert.equal(await hints.getByRole("button", { name: "啟動祝聖武器", exact: true }).count(), 0, "啟動後收起提示的按鈕");
+  // 啟動後收起提示的按鈕。畫面在下一個影格才重繪。
+  await start.waitFor({ state: "detached" });
   await page.locator(`#tabletop-state-actions [data-tabletop-state="${SACRED}"]`).getByRole("button", { name: "結束祝聖武器" }).click();
-  assert.match(await text(), /10 分鐘還沒到的話，花掉的 1 次引導神力不會退回/u);
+  assert.match(await text(), /效果會立刻結束，花掉的 1 次引導神力不會退回/u);
   await button("取消").click();
   assert.equal(await active(SACRED), true);
   await page.locator(`#tabletop-state-actions [data-tabletop-state="${SACRED}"]`).getByRole("button", { name: "結束祝聖武器" }).click();

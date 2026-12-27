@@ -2381,7 +2381,7 @@
     showTarget();
     const result = await dialog.showContent({
       title: "聖療", trigger, content, initialFocus: "content", cancelLabel: "取消", confirmLabel: "使用聖療", dismissOnBackdrop: false,
-      message: `用附贈動作觸碰一個生物，可治療或移除狀態，也可同時進行。聖療剩餘 ${pool.remaining}／${pool.maximum} 點。\n每回合只有 1 個附贈動作，施放過斬技就不能再用聖療。`,
+      message: `用附贈動作觸碰 1 個生物，可以治療、移除狀態，或兩者一起。聖療剩 ${pool.remaining}／${pool.maximum} 點。\n這回合施放過斬技，就不能再用聖療。`,
       resolveConfirm() {
         update();
         const selection = read();

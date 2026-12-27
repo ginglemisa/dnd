@@ -588,14 +588,14 @@ async function verifyCoverage(page) {
     for (const level of [10, 11, 13, 14, 17, 18, 19, 20]) {
       setClass("paladin", level);
       const lay = classOption("bonus", "聖療").description;
-      check(lay.includes(`「${level * 5}」點`), `Paladin ${level}: Lay On Hands pool`);
+      check(lay.includes(`總量為 ${level * 5} 點`), `Paladin ${level}: Lay On Hands pool`);
       check(lay.includes("移除一種或多種下列狀態") === (level >= 14), `Paladin ${level}: Restoring Touch folded into Lay On Hands at 14`);
       const specs = TabletopMode.getRestContext().specs;
       check(specs.find(spec => spec.key === "paladin-channel-divinity")?.maximum === (level >= 11 ? 3 : 2), `Paladin ${level}: Channel Divinity uses`);
       check(specs.find(spec => spec.key === "paladin-lay-on-hands")?.maximum === level * 5, `Paladin ${level}: Lay On Hands resource`);
       const nimbus = classOption("bonus", "聖潔光輪");
       check(!!nimbus === (level >= 20) && !!specs.find(spec => spec.key === "paladin-holy-nimbus") === (level >= 20), `Paladin ${level}: Holy Nimbus button and resource at 20`);
-      if (nimbus) check(nimbus.description.includes("「10」點的光耀傷害"), `Paladin ${level}: Holy Nimbus damage uses CHA + proficiency`);
+      if (nimbus) check(nimbus.description.includes("等同 10 點的光耀傷害"), `Paladin ${level}: Holy Nimbus damage uses CHA + proficiency`);
     }
     // 遊俠 11–20 級：宿敵次數 13／17 級、自然帷幕（14 級，感知調整值次數）、卓越狩獵防禦（15 級反應）。
     el("wis").value = "16";
@@ -733,7 +733,7 @@ async function verifyCoverage(page) {
     for (const [level, pool] of [[1, 5], [5, 25]]) {
       setClass("paladin", level);
       const lay = classOption("bonus", "聖療").description;
-      check(lay.includes(`「${pool}」點`) && lay.includes("附贈") && lay.includes("消耗 5 點") && lay.includes("中毒"), "Lay on Hands shows the current pool and poison cure");
+      check(lay.includes(`總量為 ${pool} 點`) && lay.includes("附贈") && lay.includes("消耗 5 點") && lay.includes("中毒"), "Lay on Hands shows the current pool and poison cure");
     }
     setClass("paladin", 3);
     const sense = classOption("bonus", "神聖感知").description;

@@ -434,6 +434,8 @@
       if (definition.reapply) actions.append(activeButton(definition));
       const own = ownActionButton(id);
       if (own) actions.append(own);
+      const ownStatus = own && getOwnAction(id).status;
+      if (ownStatus) actions.append(element("p", "druid-card__note", ownStatus + "。"));
       if (actions.childElementCount) card.append(actions);
       const timing = element("details", "tabletop-state-card__timing");
       const trigger = element("summary", "", "持續與結束條件");
@@ -462,6 +464,7 @@
     if (own) {
       const actions = element("div", "tabletop-effect-card__actions");
       actions.append(own);
+      if (own.disabled && getOwnAction(definition.id).status) actions.append(element("p", "druid-card__note", getOwnAction(definition.id).status + "。"));
       strip.append(actions);
     }
     if (panel === "spells" && definition.blocksCasting) {

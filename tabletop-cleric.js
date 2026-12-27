@@ -235,7 +235,7 @@
   function describeBlessing(rule, level) {
     return rule.acBonus ? `AC +${rule.acBonus}`
       : rule.attackSaveDie ? `攻擊檢定和豁免加 ${rule.attackSaveDie}`
-      : rule.turnTemporaryHp ? "免疫恐慌，每個自己的回合開始時獲得臨時 HP"
+      : rule.turnTemporaryHp ? "免疫恐慌，目標的每個回合開始時獲得臨時 HP"
         : rule.raisesMaximumHp ? `目前 HP 和最大 HP 各 +${getHpIncrease(rule, level)}`
           : `HP 第一次降到 0 時改為 ${rule.zeroHpReplacement}，然後結束`;
   }
@@ -261,16 +261,17 @@
       return `你已有${rule.name} +${aidBonus}，效果不疊加。` + (missing > 0 ? `這次只補上 ${missing} 點。` : "這次你的 HP 不會增加。");
     };
     let castLevel = baseLevel;
+    let reported = "";
     const getCountError = () => target.value === "both" && countTargets(castLevel) < 2
-      ? `${castLevel} 環只能選 1 個目標。要包含自己和他人，請用更高環的法術位。` : "";
+      ? `${castLevel} 環只能選 1 個目標。要選自己和他人，請改用 ${castLevel + 1} 環以上。` : "";
     const update = (level = castLevel) => {
       castLevel = level;
       const count = countTargets(level);
-      hint.textContent = getCountError() || (several && target.value !== "self" ? `最多 ${count} 個目標${target.value === "other" ? "" : "，你也算 1 個"}。` : "")
+      hint.textContent = getCountError() || (several && count > 1 && target.value !== "self" ? `最多 ${count} 個目標${target.value === "other" ? "" : "，你也算 1 個"}。` : "")
         + (isOnSelf(target.value) ? describeActive(level) : "");
-      hint.hidden = !hint.textContent;
+      hint.hidden = !hint.textContent || hint.textContent === reported;
     };
-    target.element.addEventListener("change", () => { update(); onChange(); });
+    target.element.addEventListener("change", () => { reported = ""; update(); onChange(); });
     update();
     return {
       element: root, read: () => target.value,
@@ -284,7 +285,11 @@
       }, focus: () => target.focus(), update,
       getError() {
         if (!target.value) return "請先選這次施放的對象。";
-        if (getCountError()) return getCountError();
+        if (getCountError()) {
+          // 錯誤會用紅字列出，改選之前不再顯示同一句提示。
+          reported = getCountError();
+          return reported;
+        }
         const { currentHp, maximumHp } = mode().getLifeStatus();
         return rule.raisesMaximumHp && isOnSelf(target.value) && (currentHp === null || !(maximumHp > 0))
           ? "請先填寫目前與最大 HP，才能對自己施放。未消耗資源。" : "";
@@ -320,7 +325,7 @@
       } else if (!mode().isSpellOnSelf(spellId)) lines.push(`自己：${describeBlessing(rule)}。這次施放不需專注，請自行記錄。`);
       else if (rule.attackSaveDie) lines.push(`自己：攻擊檢定和豁免${mode().getBlessing().reminder}`);
       else if (rule.turnTemporaryHp) lines.push("自己：免疫恐慌。" + (mode().getTurnTemporaryHp()
-        ? `每個自己的回合開始時，按專注卡的「獲得 ${mode().getTurnTemporaryHp().amount} 點臨時 HP」。` : "施法屬性調整值不是正數，沒有臨時 HP。"));
+        ? `你的每個回合開始時，按專注卡的「回合開始：獲得 ${mode().getTurnTemporaryHp().amount} 點臨時 HP」。` : "施法屬性調整值不是正數，沒有臨時 HP。"));
       else lines.push(`自己：AC +${rule.acBonus}，${isAcBonusCounted() ? "已自動計入。" : "目前的 AC 無法自動加上，請自行記錄。"}`);
     }
     if (spellTarget !== "self") {
@@ -328,7 +333,7 @@
         ? `請把目前 HP 和最大 HP 各加 ${getHpIncrease(rule, effectiveLevel)}。`
         : rule.zeroHpReplacement ? `HP 第一次降到 0 時，請改為 ${rule.zeroHpReplacement}。`
           : rule.acBonus ? `請把 AC 加 ${rule.acBonus}。`
-            : rule.turnTemporaryHp ? `免疫恐慌，每個自己的回合開始時獲得 ${Math.max(0, modifier || 0)} 點臨時 HP。`
+            : rule.turnTemporaryHp ? `免疫恐慌，對方的每個回合開始時獲得 ${Math.max(0, modifier || 0)} 點臨時 HP，請對方自己記。`
               : `每次攻擊檢定和豁免，請多擲 ${rule.attackSaveDie} 加上去。`));
     }
     lines.push(concentrating ? `你停止專注時結束，最長 ${duration}。`

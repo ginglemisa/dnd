@@ -754,6 +754,8 @@
   }
 
   // 魔能長槍與斥力魔爆只影響契術師來源的指定戲法。
+  const countFreeUses = entry => (globalScope.getSpellFreeUseControls?.(entry) || []).filter(({ canonical }) => canonical && !canonical.checked && !canonical.disabled).length;
+
   // 命中視窗能直接施放的斬技，每種施法方式與環階各列一項。超魔法等其他調整仍從法術頁施放。
   function getHitSpells() {
     const mode = globalScope.TabletopMode;
@@ -766,7 +768,7 @@
           label: `${slot.level} 環法術位（剩 ${slot.available}）` }))
         : [{ method: method.id, slotLevel: 0, resourceId: method.resourceId, startToken: method.startToken, effectiveLevel: method.effectiveLevel,
           label: method.id === "pact-slot" ? `${method.effectiveLevel} 環契約法術位（剩 ${method.available}）`
-            : method.id === "free" ? "免費施法，不用法術位" : method.label }]);
+            : method.id === "free" ? `免費施法（剩 ${countFreeUses(entry)}）` : method.label }]);
       if (!payments.length) return [];
       const selected = payments.findIndex(item => item.method === options.defaultMethod
         && (item.method !== "slot" || item.slotLevel === options.defaultSlotLevel));
@@ -880,10 +882,11 @@
 
   // 閃耀斬專注期間，任何人攻擊發光的目標都有優勢。打的是不是同一個目標由玩家判斷。
   const GLOWING_TARGET = "shining-smite";
-  const GLOWING_TEXT = "攻擊被它照亮的目標時有優勢。";
+  const GLOWING_TEXT = "攻擊被照亮的目標時有優勢。";
   function getGlowAdvantage() {
     const active = () => globalScope.TabletopMode?.getConcentrationSpellId?.() === GLOWING_TARGET;
-    return active() ? chooseAdvantage(getConcentrationName(GLOWING_TARGET), GLOWING_TEXT, active, { hint: FOLLOW_UP_HINT }) : null;
+    return active() ? chooseAdvantage(getConcentrationName(GLOWING_TARGET), "這次打的是被閃耀斬照亮的目標嗎？", active,
+      { hint: "是：擲 2 顆取高。同時有劣勢就擲 1 顆。\n不是：擲 1 顆。同時有劣勢就自己擲 2 顆取低。" }) : null;
   }
 
   function getInnateAdvantage() {
@@ -1600,7 +1603,7 @@
     const blessing = cleric?.createBlessingControl(entry.spellId, () => { clearError(); updateSummary(); });
     // 專注希望信標時才詢問。這次施法若會取代專注，信標隨之結束。
     const hitNote = metadata.outcomes.some(outcome => outcome.onHit)
-      && createElement("p", "tabletop-cast-form__hint", "已在攻擊的命中視窗選過這個法術，就不用再施放。");
+      && createElement("p", "tabletop-cast-warning", "按「攻擊結算」時已經選過的話，不用再施放，否則會重複消耗。");
     const beacon = cleric?.createBeaconControl(!requiresConcentration(entry) && !hasSupremeHealing()
       && (customItemSpell?.resolution ? customItemSpell.resolution.some(({ effect }) => effect?.kind === "healing" && effect.formula) : hasHealingDice(metadata)));
     const usesWeapon = metadata.outcomes.some(outcome => outcome.attack === "weapon-spellcasting");
@@ -1719,7 +1722,7 @@
     }
 
     const render = () => {
-      content.replaceChildren(concentrationWarning.element);
+      content.replaceChildren(...[hitNote, concentrationWarning.element].filter(Boolean));
       dialogControls?.setConfirmDisabled(unavailable());
       // 只有一種施法方式時不必選，消耗與環階已經寫清楚。
       if (!cantrip) {
@@ -1802,7 +1805,6 @@
       }
       if (!cantrip && castOptions?.slots.length) content.appendChild(slotField);
       if (creationNote && !healingTarget) content.append(creationNote);
-      if (hitNote) content.append(hitNote);
 
       if (usesWeapon) {
         const weapons = getAvailableWeapons();
@@ -3443,10 +3445,11 @@
   }
 
   // 只使用本次專注的環階與施法數值，觸發效果不重新施法或消耗資源。
+  let turnTemporaryHpCast = null;
   function appendConcentrationActions(copy, controls, spell) {
     const cast = globalScope.TabletopMode.getConcentrationCast?.();
     if (hasTargetMark(spell?.spellId)) return appendTargetMarkActions(copy, controls, spell, cast);
-    if (spell?.spellId === GLOWING_TARGET) copy.appendChild(createElement("p", "", GLOWING_TEXT + "你攻擊時會問你。"));
+    if (spell?.spellId === GLOWING_TARGET) copy.appendChild(createElement("p", "", GLOWING_TEXT + "按「攻擊結算」時會問你。"));
     if (!spell || !cast || cast.spellId !== spell.spellId || cast.effectiveLevel < spell.level) return;
     const grant = cast.sourceKey && globalScope.getClassResourceSpellGrant?.(cast)?.resourceGrant;
     if (grant?.castNote) copy.appendChild(createElement("p", "", grant.castNote));
@@ -3460,6 +3463,11 @@
         button.addEventListener("click", () => castOnce(() => {
           const mode = globalScope.TabletopMode;
           if (mode.getConcentrationCast() !== cast) return false;
+          // 上次給的還沒用掉，換新的也一樣，不必問要保留哪一份。
+          if (turnTemporaryHpCast === cast && mode.getLifeStatus().temporaryHp === action.amount) {
+            return globalScope.AppDialog.notify(`${spell.nameZh}：已有 ${action.amount} 點臨時 HP，維持不變。`);
+          }
+          turnTemporaryHpCast = cast;
           // 每回合都會按，沒有舊的臨時 HP 時直接套用。還有剩時由玩家選擇保留哪一份。
           if (!mode.getLifeStatus().temporaryHp) {
             if (mode.grantTemporaryHitPoints(action.amount, { sourceLabel: spell.nameZh }).ok) {

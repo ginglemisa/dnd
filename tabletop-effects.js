@@ -968,7 +968,7 @@ const createTabletopEffects = (globalScope, session, {
     const rule = getSelfSpellRule(spellId);
     if (rule?.acBonus) return `對自己生效：AC +${rule.acBonus}，已自動計入。最長 ${rule.duration}。`;
     if (rule?.attackSaveDie) return `對自己生效：攻擊檢定和豁免${blessingText(rule)}最長 ${rule.duration}。`;
-    if (rule?.turnTemporaryHp) return `對自己生效：免疫恐慌，每個自己的回合開始時獲得臨時 HP。最長 ${rule.duration}。`;
+    if (rule?.turnTemporaryHp) return `對自己生效：免疫恐慌，你的每個回合開始時獲得臨時 HP。最長 ${rule.duration}。`;
     return "";
   }
 

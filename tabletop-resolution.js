@@ -315,7 +315,7 @@
       if (!globalScope.DiceRoller?.isEnabled?.() && globalScope.TabletopSpells?.getMarkAdvantage?.()) {
         reminders.push("精準追獵：攻擊標記目標時有優勢，若另有劣勢則抵銷");
       } else if (!globalScope.DiceRoller?.isEnabled?.() && globalScope.TabletopSpells?.getGlowAdvantage?.()) {
-        reminders.push("閃耀斬：攻擊被照亮的目標時有優勢，若另有劣勢則抵銷");
+        reminders.push("閃耀斬：打被照亮的目標擲 2 顆取高，同時有劣勢就擲 1 顆");
       }
       return { kind: check.kind, bonus, attackLabel: distance + type + "攻擊", damageLabel: source + kindLabels.damage, label: source + "命中檢定",
         // 標題已有武器名稱，或已寫明是疾風連擊的哪一擊時不再寫一次。
