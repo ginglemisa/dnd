@@ -3304,10 +3304,35 @@
     const sources = getEffectSources();
     const trained = Object.values(getSkillTraining(skill, sources, getShapeForm())).some(Boolean);
     const skillBonus = parseRollModifier(getDruidEffectiveValue(field, getReadOnlySourceValue(document.getElementById(field)), sources));
-    const toolBonus = tools && !trained ? globalScope.getProficiencyBonus(getMagicEffects()) : 0;
+    const toolBonus = tools && !trained ? getToolProficiency(skill, sources) : 0;
     const penalty = getExhaustionEffects(combatState.exhaustionLevel).d20Penalty;
     const bonus = skillBonus === null || !Number.isInteger(toolBonus) ? null : skillBonus + toolBonus - penalty;
-    return { bonus, penalty, advantage: tools && trained, optionalMinimum: getCheckDieMinimum("dex", { skill, proficient: tools }) };
+    return { bonus, penalty, ...getSkillRollSources(skill, sources, tools && trained ? ["工具與" + skill + "都熟練"] : []),
+      optionalMinimum: getCheckDieMinimum("dex", { skill, proficient: tools }) };
+  }
+
+  // 用工具熟練取代技能熟練時，技能欄裡萬事通的半個熟練加值不能再算一次。手填的技能欄不知道含不含，照原值。
+  function getToolProficiency(skill, sources) {
+    const proficiencyBonus = globalScope.getProficiencyBonus(getMagicEffects());
+    if (!globalScope.isAutomaticKeyStatsEnabled?.()) return proficiencyBonus;
+    const jack = globalScope.getJackOfAllTradesBonus("bard", globalScope.getCharacterClassLevel("bard"),
+      globalScope.isProficiencyEffectBonus?.("checkBonus", "skills", skill, sources) === true, proficiencyBonus);
+    return proficiencyBonus - (jack || 0);
+  }
+
+  // 角色資料已知的優勢與劣勢來源。場景給的由玩家自行判斷。
+  function getSkillRollSources(skill, sources, extra) {
+    const magic = getMagicEffects();
+    const beast = Boolean(getShapeForm());
+    const mark = globalScope.getTabletopRollModes?.(magic, { wildShape: true, sources })?.[skill];
+    const equipment = beast ? [] : globalScope.getEquipmentRollModeDisadvantages?.(globalScope.getEquipmentRollModeContext?.(magic))?.[skill] || [];
+    const conditions = getEffectiveConditionKeys();
+    return {
+      advantages: [...extra, ...(mark?.mode === "advantage" ? mark.sources : [])],
+      disadvantages: [...(mark?.mode === "disadvantage" ? mark.sources : []), ...equipment,
+        ...getConditionNames(["poisoned"].filter(key => conditions.has(key)))],
+      notes: conditions.has("frightened") ? [getConditionNames(["frightened"])[0] + "：看得見恐懼來源時有劣勢。"] : []
+    };
   }
 
   function getPaladinAuraBonus(level) {
@@ -3442,8 +3467,9 @@
     return Number.isInteger(total) && total > 0 ? { total, label: "不屈之力" } : null;
   }
 
-  // 目前的步行速度，計入力竭與不能移動的狀態。欄位空白時回傳 null。
+  // 目前的步行速度，計入力竭、穩定瞄準與不能移動的狀態。欄位空白時回傳 null。
   function getWalkSpeed() {
+    if (isStateActive("rogue-steady-aim")) return 0;
     const beast = getShapeForm();
     const extra = combatState.longstriderActive ? longstriderRule.speedBonus : 0;
     const text = beast ? getDruidSpeedText(beast, extra) : getDruidEffectiveValue("speed-display", getReadOnlySourceValue(document.getElementById("speed-display")));

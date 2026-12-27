@@ -74,7 +74,7 @@ node validate-ui.js --only verifySaveFormat,verifyTabLock
 - 房規格式與拒絕匯入用[既有作品的 VM](../tools/regression-user-validation.js)，同查回傳值、掛載與儲存結果。跨角色使用走[實際工作區](../tools/regression-user-application.js)。作品暫缺時分別驗證生效結果與原引用，補回後再驗效果。
 - 跑團操作區用 `node validate-action-metadata.js --operation-area-only` 核對 320、520、521、720px 的主次操作位置、升級、耗盡、狀態切換、常用星形、房規擲骰和超魔法。另以 320px 掃描目前內容包各職業與子職在 20 級可展開的動作、附贈、移動及反應，確認星形位置和按鈕歸屬。可加 `--webkit` 重跑。變形及生命骰另跑 `node validate-tabletop-druid.js` 與 `node validate-tabletop-rest.js`。
 - 跑團動作與武器結算用 `node validate-action-metadata.js --resolution-only` 核對擒抱、推撞、徒手、武器攻擊與裝備切換，包含手機和桌機的按鈕尺寸與排列。同一項也核對每次攻擊先確認命中與重擊再擲傷害、各項武器精通與戰術大師的替換、兇蠻打手的兩次傷害、未命中沒有後續時只用短提示、真擊術、攻擊動作的攻擊次數（含兼職與契約武器），以及鑽研攻擊與侵擾在下一次攻擊前的詢問、保留、用掉和換角色後失效，只跑這些用 `--only verifyWeaponAttacks`。
-- 盜賊與妙手用 `node validate-action-metadata.js --rogue-only` 核對偷襲扣骰、重擊、檢定、豁免、移動和附贈動作，可加 `--webkit`。物品充能、快手啟動與卷軸檢定用 `node validate-spell-search.js --magic-device-only`，長休改選兩種精通武器用 `node validate-tabletop-rest.js`。
+- 盜賊與妙手用 `node validate-action-metadata.js --rogue-only` 核對偷襲扣骰、重擊、靈巧打擊排在所有傷害之後、動作卡單擲偷襲、檢定、豁免、移動和附贈動作。同一項也核對躲藏的擲骰、察覺 DC、存讀、攻擊後結束與伏擊，已知的優勢與劣勢，以及真擊術的偷襲類型，可加 `--webkit`。物品充能、快手啟動與卷軸檢定用 `node validate-spell-search.js --magic-device-only`，長休改選兩種精通武器用 `node validate-tabletop-rest.js`。
 - 野蠻人與狂戰士用 `node validate-action-metadata.js --barbarian-only` 核對魯莽攻擊、狂怒與殘暴打擊的命中結算，報復與藉機攻擊的顆數，標「優勢」的擲骰詢問，原初學識、不屈之力、擲先攻時的持久狂暴，以及野蠻人、戰士與聖騎士的長休改選精通，可加 `--webkit`。
 - 吟遊詩人與逸聞學院用 `node validate-action-metadata.js --bard-only` 核對擲先攻時的卓越激勵、無雙絕技在武器與法術攻擊未命中後的加骰、反迷惑的豁免重擲、給予激勵的訊息、激勵用完時的法術位轉換，以及創世之言與律令醫療的治療對象，可加 `--webkit`。
 - 武僧與散手武者用 `node validate-action-metadata.js --monk-only` 核對擲先攻時的調息歸元與凝神入化（含兼職一起勾選）、聚氣凝神卡片內的三招、疾風連擊逐擊結算與中途繼續、震懾打擊、散打技巧、震顫掌的跨休息保留、卸力化勁與輕身緩落的減傷、運功療傷、清心靜體、反射閃避、千錘百鍊含死亡豁免，以及狂暴中武藝改用力量，可加 `--webkit`。

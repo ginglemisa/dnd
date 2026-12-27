@@ -1,0 +1,287 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const { gotoWorkspaceSheet, disableClassPrompts } = require("./regression-workspace");
+
+// 靈巧動作的躲藏、快手的優劣勢、醫療包提醒、真擊術的偷襲類型，以及物盡其用的卷軸檢定。
+async function verifyRogueHiding(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 320, height: 740 }, reducedMotion: "reduce" });
+  const errors = [];
+  page.setDefaultTimeout(7000);
+  page.on("pageerror", error => errors.push(String(error)));
+  const setup = (level, extra = {}) => page.evaluate(async ({ level, extra }) => {
+    TabletopMode.setMode("sheet");
+    await applyStateObject({ class: "rogue", level: String(level), subclass: "thief", race: "human", background: "soldier",
+      str: "10", dex: "18", con: "14", int: "12", cha: "10", hp: "40", mainHand: "短劍", offHand: "", "weapon-attack-automation": true,
+      "prof-巧手": true, "exp-隱匿": true, "auto-calculate-key-stats-toggle": true, __autoCalculatedChecks: true,
+      builtInResourceUsage: {}, __multiclass: { enabled: false, classes: [] }, ...extra });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("actions");
+    TabletopActions.setMode("bonus");
+    DiceRoller.setEnabled(true);
+    AppDialog.dismissToasts();
+  }, { level, extra });
+  // 亂數固定成同一個骰面。
+  const die = face => page.evaluate(value => { crypto.getRandomValues = values => values.fill(value); }, face - 1);
+  const dialog = page.locator(".app-dialog__surface:visible");
+  const decide = name => dialog.getByRole("button", { name, exact: true }).click();
+  const toast = async text => {
+    const message = page.locator("#app-toast .app-toast__message", { hasText: text }).last();
+    await message.waitFor();
+    const content = await message.innerText();
+    await page.evaluate(() => AppDialog.dismissToasts());
+    return content;
+  };
+  const card = async key => {
+    const panel = page.locator("#tabletop-action-panel-bonus");
+    const option = panel.locator(`[data-action-option-key="${key}"]`);
+    if (await option.getAttribute("aria-pressed") !== "true") await option.click();
+    return panel.locator(".tabletop-action-description:visible");
+  };
+  const cunning = () => card("dynamic-bonus-class-1vms7ce");
+  const button = (scope, name) => scope.getByRole("button", { name, exact: true });
+  const hiding = () => page.evaluate(() => TabletopRogue.getHiding()?.dc ?? null);
+  const attack = page.locator('#tabletop-weapon-summary [data-weapon-resolution="main"]').first();
+  const sneak = dialog.getByRole("checkbox", { name: /^偷襲/u });
+  const strike = dialog.getByRole("combobox", { name: /^靈巧打擊/u });
+  const hide = async (roll = "擲 1 顆") => {
+    await button(await cunning(), "躲藏").click();
+    await decide(roll);
+  };
+  const fits = () => dialog.evaluate(element => [element, element.querySelector(".app-dialog__body")]
+    .every(node => node.scrollWidth <= node.clientWidth + 1));
+
+  try {
+    await disableClassPrompts(page);
+    await gotoWorkspaceSheet(page, url);
+    if (await page.locator("#legal-close-btn").isVisible()) await page.locator("#legal-close-btn").click();
+
+    // 疾走與撤離只寫清楚效果。速度跟著目前狀態變動。
+    await setup(5);
+    assert.match(await (await cunning()).innerText(), /疾走：這回合可多移動 30 呎。[\s\S]*撤離：這回合移動不引發藉機攻擊。/u);
+    assert.equal(await (await cunning()).getByRole("button", { name: /疾走|撤離/u }).count(), 0);
+    await page.evaluate(() => TabletopMode.startState("rogue-steady-aim", { silent: true }));
+    assert.match(await (await cunning()).innerText(), /疾走：目前速度是 0，疾走也不能移動/u);
+    assert.deepEqual(await page.evaluate(() => [TabletopMode.getWalkSpeed(), TabletopMode.getHalfSpeedText()]), [0, ""], "穩定瞄準後共用的速度計算是 0");
+    await page.evaluate(() => TabletopMode.endState("rogue-steady-aim"));
+    assert.equal(await page.evaluate(() => TabletopMode.getHalfSpeedText()), "最多 15 呎");
+
+    // 沒達到 15 不開始躲藏，取消也不改狀態。
+    await die(2);
+    await hide();
+    assert.equal(await toast("躲藏失敗"), "躲藏失敗。隱匿 2 + 10 = 12，要達到 15。");
+    assert.equal(await hiding(), null);
+    await die(9);
+    await hide();
+    assert.match(await dialog.innerText(), /9 \+ 10 = 19。\n把 19 告訴 DM，敵人的察覺檢定要達到 19/u);
+    assert.ok(await fits());
+    await decide("不躲了");
+    assert.equal(await hiding(), null);
+    await hide();
+    await decide("開始躲藏");
+    await toast("察覺 DC 19");
+    assert.equal(await hiding(), 19);
+    assert.deepEqual(await page.evaluate(() => [TabletopMode.collectState().activeConditions, TabletopMode.getStateConditions?.().map(item => item.value) ?? ["invisible"]]),
+      [[], ["invisible"]], "隱形屬於躲藏，不寫進玩家手動標記的狀態");
+
+    // 存讀後保留察覺 DC，重新躲藏可維持原本的結果。
+    await page.evaluate(() => applyStateObject(collectStateObject()));
+    await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("actions"); TabletopActions.setMode("bonus"); });
+    assert.equal(await hiding(), 19);
+    await die(6);
+    await button(await cunning(), "重新躲藏").click();
+    await decide("擲 1 顆");
+    assert.match(await dialog.innerText(), /察覺 DC 原本是 19，這次是 16/u);
+    await decide("維持原本的");
+    assert.equal(await hiding(), 19);
+    await die(2);
+    await button(await cunning(), "重新躲藏").click();
+    await decide("擲 1 顆");
+    assert.match(await toast("躲藏失敗"), /原本的躲藏還在，察覺 DC 19。/u);
+    assert.equal(await hiding(), 19);
+    await die(6);
+    await button(await cunning(), "重新躲藏").click();
+    await decide("擲 1 顆");
+    await decide("改用這次的");
+    assert.equal(await hiding(), 16);
+    await button(await cunning(), "結束躲藏").click();
+    await decide("取消");
+    assert.equal(await hiding(), 16, "結束前先確認");
+    await button(await cunning(), "結束躲藏").click();
+    await decide("結束躲藏");
+    assert.equal(await hiding(), null);
+
+    // 躲藏後的第一次攻擊詢問優勢，擲出後不管有沒有命中都結束。
+    const start = async () => {
+      await die(9);
+      await page.evaluate(() => TabletopActions.setMode("bonus"));
+      await hide();
+      await decide("開始躲藏");
+      await toast("躲藏中");
+    };
+    await start();
+    await attack.click();
+    assert.match(await dialog.innerText(), /目標看得見你嗎？[\s\S]*看不見：有優勢，擲 2 顆取高。\n看得見，或同時有劣勢：擲 1 顆。/u);
+    await decide("取消");
+    assert.equal(await hiding(), 19, "取消擲骰不結束躲藏");
+    await attack.click();
+    await decide("擲 2 顆取高");
+    await decide("未命中");
+    assert.match(await dialog.innerText(), /取高[\s\S]*未命中[\s\S]*躲藏：攻擊後結束，隱形也一起解除。/u);
+    await decide("完成");
+    assert.equal(await hiding(), null);
+    await start();
+    await attack.click();
+    await decide("擲 1 顆");
+    await decide("結束，不擲傷害");
+    assert.match(await dialog.innerText(), /躲藏：攻擊後結束/u);
+    await decide("完成");
+    assert.equal(await hiding(), null);
+
+    // 伏擊留住躲藏。單擲命中時網站不知道有沒有用伏擊，由玩家自己結束。
+    const rollHit = page.locator("#tabletop-weapon-summary").getByRole("button", { name: /^擲主手 短劍命中/u });
+    await start();
+    await rollHit.click();
+    await decide("擲 1 顆");
+    await toast("攻擊後躲藏結束");
+    assert.equal(await hiding(), null);
+    await setup(9);
+    await start();
+    await rollHit.click();
+    await decide("擲 1 顆");
+    await toast("沒用伏擊的話");
+    assert.notEqual(await hiding(), null);
+    await attack.click();
+    await decide("擲 2 顆取高");
+    await sneak.check();
+    await strike.selectOption("伏擊");
+    await decide("命中");
+    const kept = await dialog.innerText();
+    assert.match(kept, /靈巧打擊・伏擊：這次攻擊不會結束躲藏/u);
+    assert.doesNotMatch(kept, /攻擊後結束/u);
+    await decide("完成");
+    assert.notEqual(await hiding(), null);
+    await attack.click();
+    await decide("擲 2 顆取高");
+    await sneak.check();
+    await strike.selectOption("伏擊");
+    await decide("未命中");
+    assert.match(await dialog.innerText(), /攻擊後結束/u, "沒命中就用不了伏擊");
+    await decide("完成");
+    assert.equal(await hiding(), null);
+
+    // 可靠才能直接算進總值，逢凶化吉只在失敗時詢問。
+    await die(1);
+    await hide();
+    assert.match(await dialog.innerText(), /可靠才能把 1 算成 10，總值 22。[\s\S]*要達到 22/u);
+    await decide("不躲了");
+    await setup(20, { "exp-隱匿": false, "prof-隱匿": false });
+    await die(3);
+    await hide();
+    assert.equal(await dialog.getByLabel("本次加減值合計").inputValue(), "4");
+    await decide("確認失敗，改為 20");
+    assert.match(await dialog.innerText(), /逢凶化吉把骰子改成 20，總值 24。/u);
+    await decide("開始躲藏");
+    assert.equal(await hiding(), 24);
+    assert.equal(await page.evaluate(() => TabletopMode.getBuiltInResourceSpent("rogue-stroke-of-luck")), 1);
+
+    // 已知的優勢與劣勢列出來源。只有劣勢時由玩家擲，再輸入總值。
+    await setup(5);
+    await page.evaluate(() => TabletopMode.applyState({ activeConditions: ["poisoned"] }));
+    assert.match(await (await cunning()).innerText(), /隱匿 \+10，有劣勢/u);
+    await button(await cunning(), "躲藏").click();
+    assert.match(await dialog.innerText(), /劣勢：中毒。[\s\S]*取低/u);
+    assert.equal(await dialog.getByRole("button", { name: "擲 2 顆取高", exact: true }).count(), 0, "只有劣勢時不列取高");
+    await decide("輸入總值");
+    await dialog.getByLabel("隱匿檢定總值").fill("17");
+    await decide("確定");
+    await decide("開始躲藏");
+    assert.equal(await hiding(), 17);
+    const hands = await card("dynamic-bonus-rogue-curated-fast-hands");
+    await button(hands, "開鎖或解除陷阱").click();
+    assert.match(await dialog.innerText(), /優勢：工具與巧手都熟練。\n劣勢：中毒。\n兩者抵銷，擲 1 顆。/u);
+    await decide("取消");
+    await button(hands, "扒竊").click();
+    assert.match(await dialog.innerText(), /按兩次「擲 1 顆」，用較低的總值/u);
+    await decide("取消");
+    await setup(5, { __inventory: { version: 1, items: [{ uid: "cloak", itemId: "cloak-of-elvenkind", quantity: 1, attuned: true, worn: true, magic: { id: "cloak-of-elvenkind" } }] } });
+    assert.deepEqual(await page.evaluate(() => { const { advantages, disadvantages } = TabletopMode.getRogueSkillCheck("隱匿"); return [advantages.length, disadvantages]; }), [1, []],
+      "精靈斗篷的優勢也列進躲藏");
+    // 停用擲骰時照樣能記下實體骰的結果。
+    await page.evaluate(() => DiceRoller.setEnabled(false));
+    await button(await cunning(), "躲藏").click();
+    assert.match(await dialog.innerText(), /所有敵人都看不見你[\s\S]*總值達到 15 就成功[\s\S]*擲 2 顆 d20 取高，加 10/u);
+    await dialog.getByLabel("隱匿檢定總值").fill("14");
+    await decide("確定");
+    await toast("躲藏失敗");
+    await page.evaluate(() => DiceRoller.setEnabled(true));
+
+    // 用工具熟練時，不再重複計算萬事通。
+    const tools = () => page.evaluate(() => [TabletopMode.getRogueSkillCheck("巧手", true).bonus, TabletopMode.getRogueSkillCheck("巧手", false).bonus]);
+    await setup(3, { "prof-巧手": false, __multiclass: { enabled: true, classes: [{ classId: "bard", level: 2 }] } });
+    assert.deepEqual(await tools(), [7, 5]);
+    await setup(3, { "prof-巧手": false });
+    assert.deepEqual(await tools(), [6, 4]);
+
+    // 醫療包是使用物件動作，妙手的急救處置提醒可用快手，其他盜賊不提醒。
+    const kit = async level => {
+      await setup(level, { "feat-choice-human-origin": "醫療兵" });
+      await page.evaluate(() => TabletopActions.setMode("action"));
+      const panel = page.locator("#tabletop-action-panel-action");
+      const option = panel.locator('[data-action-option-key="dynamic-action-feat-curated-wg0piw"]');
+      if (await option.getAttribute("aria-pressed") !== "true") await option.click();
+      return panel.locator(".tabletop-action-description:visible").innerText();
+    };
+    assert.match(await kit(3), /快手：可用附贈動作/u);
+    assert.doesNotMatch(await kit(2), /快手/u);
+    await setup(3);
+    assert.match(await (await card("dynamic-bonus-rogue-curated-fast-hands")).innerText(), /醫療包[\s\S]*法術卷軸也適用，請先和 DM 確認/u);
+
+    // 真擊術改成光耀，偷襲仍是武器原本的類型。
+    await setup(5);
+    const types = await page.evaluate(() => {
+      const read = radiant => TabletopActions.getResolutionAttack({ kind: "weapon", hand: "main", ability: "spellcasting" },
+        { spellcastingModifier: 3, spellcastingAbility: "int", trueStrike: true, radiant });
+      return [read(true), read(false)].map(attack => [attack.damage[0].damageType, attack.weaponDamageType]);
+    });
+    assert.deepEqual(types, [["radiant", "piercing"], ["piercing", undefined]]);
+    await die(12);
+    void page.evaluate(() => {
+      const weapon = TabletopActions.getResolutionAttack({ kind: "weapon", hand: "main", ability: "spellcasting" },
+        { spellcastingModifier: 3, spellcastingAbility: "int", trueStrike: true, radiant: true });
+      void TabletopResolution.run([
+        { check: { kind: "attack", attack: "weapon", ability: "spellcasting", mode: weapon.mode, hand: "main", bonus: weapon.attackBonus } },
+        { when: { step: 0, result: "hit" }, effect: { kind: "damage", formula: "1d6+3", damageType: "radiant" } }
+      ], { title: "真擊術", spellWeapon: weapon, builtInSpell: true, numbers: { attackBonus: 6, saveDc: 14, modifier: 3, ability: "int" } });
+    });
+    await sneak.check();
+    await decide("命中");
+    const struck = await dialog.innerText();
+    assert.match(struck, /光耀[\s\S]*偷襲｜穿刺/u);
+    assert.doesNotMatch(struck, /偷襲｜光耀/u);
+    await decide("完成");
+
+    // 物盡其用的卷軸檢定直接寫出成敗與該按哪一顆。
+    const scroll = async (level, face, dc) => {
+      await setup(level);
+      await die(face);
+      void page.evaluate(dc => {
+        const trigger = document.getElementById("tabletop-action-tab-bonus");
+        void TabletopSpells.castSpellScroll("fireball", { scroll: { saveDc: 15, attackBonus: 7, ability: "int", checkDc: dc, feature: "物盡其用" }, trigger, commit: () => null });
+      }, dc);
+      await dialog.getByRole("button", { name: /^擲奧祕檢定/u }).click();
+      const text = await dialog.getByRole("status").first().innerText()
+        + "｜" + await dialog.locator(".app-dialog__button--primary, .app-dialog__button--danger").allInnerTexts();
+      await decide("取消");
+      return text;
+    };
+    assert.match(await scroll(13, 12, 13), /檢定成功，請按「施法」。｜施法$/u);
+    assert.match(await scroll(13, 11, 13), /檢定失敗，請按「卷軸瓦解」。｜卷軸瓦解$/u);
+    assert.match(await scroll(20, 11, 13), /檢定失敗，請按「卷軸瓦解」，或先用逢凶化吉。/u);
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+}
+
+module.exports = { verifyRogueHiding };

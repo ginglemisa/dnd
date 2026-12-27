@@ -236,7 +236,8 @@ const createTabletopEffects = (globalScope, session, {
           entry.level <= level && (!current || entry.level > current.level) ? entry : current, null);
         definitions.push({
           ...state, id: feature.id, benefits,
-          get activeLabel() { return sacred ? sacredWeaponLabel(sacred) : state.activeLabel || state.label + "中"; },
+          get activeLabel() { return sacred ? sacredWeaponLabel(sacred)
+            : (feature.id === "rogue-cunning-action" && globalScope.TabletopRogue?.getHidingLabel()) || state.activeLabel || state.label + "中"; },
           ...(sacred && !sacred.weapon && { restartLabel: "指定武器" }),
           hideWhenInactive: Boolean(state.hideWhenInactive || state.start?.withState),
           owner,
@@ -248,7 +249,8 @@ const createTabletopEffects = (globalScope, session, {
               return "已進行攻擊檢定。速度仍為 0，回合結束時請解除。";
             }
             let context;
-            return String(state.summary || "").replace(/\{([a-z][a-z0-9]*)\}/gi, (match, key) => {
+            const hiding = feature.id === "rogue-cunning-action" && globalScope.TabletopRogue?.getHidingSummary();
+            return ((hiding ? hiding + "\n" : "") + (state.summary || "")).replace(/\{([a-z][a-z0-9]*)\}/gi, (match, key) => {
               if (key === "resistances") return globalScope.getClassResistances(classId, level)
                 .map(type => globalScope.getDamageTypeLabel(type) + "傷害").join("、") || "所選地貌的傷害";
               context ??= globalScope.ActionPanel?.getClassValueContext?.(classId) ?? { level };

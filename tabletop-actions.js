@@ -637,6 +637,8 @@
       ...(details?.unarmedEffects && { unarmedEffects: details.unarmedEffects, freeStrike,
         sourceKey: details.unarmedSource?.key || "",
         originalType: manual ? "" : damageTypeId(details.originalDamageType) }),
+      // 真擊術只把這次攻擊的傷害改成光耀，偷襲仍跟著武器原本的類型（本站裁定）。
+      ...(options.radiant && { weaponDamageType: fields ? "" : damageTypeId(details.damageType) }),
       hand: chosen, label, mode: attackMode, modes, weaponKind, manual
     };
   }
@@ -743,6 +745,7 @@
           if (result) {
             roll.aim?.use();
             roll.followUps?.use();
+            globalScope.TabletopRogue?.finishSingleAttack();
           }
           return;
         }
@@ -1216,40 +1219,7 @@
         description.append(createElement("p", "", "助跑至少 10 呎／立定。每跳 1 呎花費 1 呎移動力。"));
         distances.forEach(line => description.append(createElement("p", "", line)));
       }
-      return;
     }
-    const hide = id === "rogue-cunning-action";
-    const skill = hide ? "隱匿" : "巧手";
-    const create = (label, tools = false) => {
-      const { bonus, penalty, advantage } = mode.getRogueSkillCheck(skill, tools);
-      const disabled = mode.isCharacterIncapacitated() || bonus === null || !globalScope.DiceRoller.isEnabled();
-      const status = mode.isCharacterIncapacitated() ? "失能時無法使用" : bonus === null ? "請先填寫" + skill + "加值"
-        : skill + " " + globalScope.formatSignedValue(bonus) + (penalty ? "（已扣力竭 " + penalty + "）" : "")
-          + (advantage ? "，工具與技能皆熟練，有優勢" : "")
-          + (disabled ? "，請手動擲骰" : "");
-      async function run(trigger) {
-        const sameActor = mode.captureCombatCheck();
-        const valid = () => sameActor() && mode.hasCurrentClassFeature(id) && !mode.isCharacterIncapacitated()
-          && globalScope.DiceRoller.isEnabled() && trigger.isConnected;
-        if (!valid()) return;
-        const before = mode.getRogueSkillCheck(skill, tools);
-        if (before.bonus === null) return;
-        const choice = await globalScope.AppDialog.showContent({
-          title: label, trigger, cancelLabel: "取消",
-          message: (hide ? "須避開所有敵人的視線，且位於重度遮蔽、四分之三掩蔽或全掩蔽中。DC 15，成功後請標記隱形並記下檢定總值，作為發現你的 DC。"
-            : tools ? "須使用盜賊工具。" : "") + status + "。若優勢與劣勢並存，只擲 1 顆。",
-          actions: [{ value: "single", label: "擲 1 顆", intent: before.advantage ? undefined : "primary" },
-            { value: "advantage", label: "擲 2 顆取高", intent: before.advantage ? "primary" : undefined }]
-        });
-        if (!choice || !valid() || JSON.stringify(before) !== JSON.stringify(mode.getRogueSkillCheck(skill, tools))) return;
-        const keepHighest = choice === "advantage";
-        globalScope.DiceRoller.roll({ label: label + "・" + skill, count: keepHighest ? 2 : 1, keepHighest, sides: 20,
-          modifier: before.bonus, includeModifier: true, optionalMinimum: before.optionalMinimum });
-      }
-      return { button: { label, disabled, run }, status };
-    };
-    const { button, status } = create(hide ? "躲藏" : "扒竊");
-    description.append(createTabletopActionArea({ primary: button, status, secondary: hide ? [] : [create("開鎖或解除陷阱", true)] }));
   }
 
   function createActionDescription(option, mode) {
@@ -1339,13 +1309,14 @@
       for (const text of option.reminders) reminders.appendChild(createElement("li", "", text));
       copy.appendChild(reminders);
     }
-    if (["rogue-cunning-action", "rogue-fast-hands", "rogue-uncanny-dodge", "rogue-second-story-work"].includes(option.featureId)) {
+    if (["rogue-uncanny-dodge", "rogue-second-story-work"].includes(option.featureId)) {
       appendRogueControls(description, option.featureId);
     }
     if (option.featHealing) {
       const { status, disabled } = globalScope.TabletopResources.getFeatHealingStatus(option);
       description.append(createTabletopActionArea({
-        status,
+        // 醫療包是使用物件動作，妙手的快手可以改用附贈動作。
+        status: [option.featHealing.kind === "kit" && globalScope.TabletopMode.hasCurrentClassFeature("rogue-fast-hands") && "快手：可用附贈動作", status],
         primary: {
           label: option.featHealing.kind === "kit" ? "使用醫療包" : "恢復 HP",
           disabled, run: trigger => globalScope.TabletopResources.requestFeatHealing(option, trigger)
@@ -1385,7 +1356,8 @@
     if (option.while && option.featureId) globalScope.TabletopStates?.appendBenefitControl(description, option.while, option.featureId);
     if (option.featureId) appendFontOfMagicControl(description, option);
     const attackAction = globalScope.TabletopWarlock?.getOnHitAction(option) || globalScope.TabletopBarbarian?.getAttackAction(option)
-      || globalScope.TabletopBard?.getReactionAction(option) || globalScope.TabletopMonk?.getAction(option);
+      || globalScope.TabletopBard?.getReactionAction(option) || globalScope.TabletopMonk?.getAction(option)
+      || globalScope.TabletopRogue?.getAction(option);
     if (attackAction) {
       description.append(createTabletopActionArea(attackAction));
       return description;

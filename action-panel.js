@@ -918,6 +918,14 @@ function getModeOptions(mode) {
       }
       return { ...option, layOnHands: { conditions, conditionCost: globalScope.evaluateClassValue("paladin", "layOnHandsConditionCost", { level }) } };
     }
+    if (option.featureId === "rogue-cunning-action" && current) {
+      const speed = globalScope.TabletopMode?.getWalkSpeed?.();
+      if (Number.isInteger(speed)) {
+        description = getClassActionDescription(current.className, current.rule.descriptionIds,
+          { dashEffect: speed ? `這回合可多移動 ${speed} 呎` : "目前速度是 0，疾走也不能移動" });
+      }
+      return { ...option, description };
+    }
     // 有些狀態讓疾風連擊免用專注點，其他兩招仍要花點。
     if (option.featureId === "monk-focus" && current && globalScope.TabletopMode?.getEffectSources?.()
       .some(({ state, effects }) => state && effects.freeFlurryOfBlows)) {

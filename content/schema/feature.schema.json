@@ -267,7 +267,9 @@
               "cost": { "type": "integer", "minimum": 1, "maximum": 10 },
               "requirement": { "type": "string", "pattern": "\\S" },
               "save": { "$ref": "#/definitions/ability" },
-              "effect": { "type": "string", "pattern": "\\S" }
+              "effect": { "type": "string", "pattern": "\\S" },
+              "halfSpeed": { "const": true, "description": "跑團結算時，把 effect 換成目前速度一半的呎數，速度是 0 時提醒移動不了。" },
+              "keepsHiding": { "const": true, "description": "選了這項效果，攻擊後不結束躲藏。" }
             }
           }
         },

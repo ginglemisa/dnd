@@ -990,8 +990,12 @@
   }
 
   // 偷襲看武器本身。投擲近戰武器或改用敏捷攻擊都不會賦予靈巧。手填攻擊由玩家確認武器資格。
-  function getSneakAttack(attack, readAttack) {
+  function getSneakAttack(attack, readAttack, offTurn) {
     if (!attack || (!attack.manual && !attack.finesse && attack.weaponKind !== "ranged")) return null;
+    return createSneakAttack(readAttack, { offTurn, weaponType: attack.weaponDamageType });
+  }
+
+  function createSneakAttack(readAttack = () => null, { offTurn = false, weaponType } = {}) {
     const rogue = () => globalScope.getCharacterClassEntries?.().find(entry => entry.classId === "rogue");
     const entry = rogue();
     if (!entry) return null;
@@ -1000,17 +1004,17 @@
     const feature = features.find(item => item.id === "rogue-sneak-attack");
     const dice = globalScope.getClassProgressionValue("rogue", "sneakAttackDice", level);
     if (!feature || !dice) return null;
+    const strike = features.find(item => item.cunningStrike)?.name;
     const effects = features.flatMap(item => item.cunningStrike || []);
     const limit = features.some(item => item.id === "rogue-improved-cunning-strike") ? 2 : 1;
     const readStrikeDc = () => effects.length && globalScope.getClassValueText("rogue", "cunningStrikeDc",
       globalScope.ActionPanel.getClassValueContext("rogue"));
     const dc = readStrikeDc();
     const sameActor = globalScope.TabletopMode.captureCombatCheck();
-    const snapshot = JSON.stringify(attack);
+    const snapshot = JSON.stringify(readAttack());
     return {
       name: feature.name, condition: "每回合 1 次", rule: { sameType: true },
-      summary: feature.name + "：" + globalScope.ActionPanel.getClassOverviewDescription("rogue", feature.id, "weapons"),
-      sneak: { dice, effects, limit, dc },
+      sneak: { dice, strike, effects, limit, dc, offTurn }, ...(weaponType !== undefined && { weaponType }),
       isCurrent() {
         const now = rogue();
         return sameActor() && now?.level === level && now.subclassId === subclassId
@@ -1030,7 +1034,7 @@
     const peerless = globalScope.TabletopBard?.getPeerlessAttack();
     const optional = [...(globalScope.TabletopSpells?.getMarkBenefits?.() || []), weapon && getColossusSlayer(),
       ...(weapon && (step.effect || linkedDamage) && globalScope.TabletopWarlock?.getPactWeaponBenefits(spellWeapon || attack) || []),
-      weapon && (step.effect || linkedDamage) && getSneakAttack(spellWeapon || attack, spellWeapon ? () => spellWeapon : readAttack),
+      weapon && (step.effect || linkedDamage) && getSneakAttack(spellWeapon || attack, spellWeapon ? () => spellWeapon : readAttack, offTurn),
       strikes && (step.effect || linkedDamage) && globalScope.TabletopMonk?.getStrikeBenefit(spellWeapon || attack, { unarmed: !weapon, flurry })].filter(Boolean);
     // 神聖打擊與原初打擊限自己的回合，用反應攻擊時不列。真擊術也是用武器進行的攻擊檢定。
     const turnStrikes = weapon && !offTurn && (step.effect || linkedDamage)
@@ -1060,18 +1064,54 @@
   const damageIsCurrent = ({ strike, benefits, fighter }) => (!strike || strike.isCurrent())
     && (!fighter || fighter.isCurrent()) && benefits.every(item => item.isCurrent());
 
+  const SNEAK_CONDITION = "符合一項就能用：\n・攻擊有優勢\n・目標 5 呎內有盟友（沒有失能），且攻擊沒有劣勢";
+
+  // 靈巧打擊的一項效果。豁免與結果分開寫，念給目標聽就懂。
+  function describeCunningStrike({ requirement, save, effect, halfSpeed, keepsHiding }, dc) {
+    if (keepsHiding && globalScope.TabletopRogue?.getHiding()) return { text: "這次攻擊不會結束躲藏。回合結束時若不在四分之三或全掩蔽後方，請結束躲藏。" };
+    const need = requirement ? requirement + "。" : "";
+    if (save) {
+      return { text: `${need}目標進行${abilityLabels[save]}豁免（DC ${dc || "8＋熟練加值＋敏捷調整值"}）`, details: ["失敗：" + effect] };
+    }
+    if (!halfSpeed) return { text: need + effect };
+    const speed = globalScope.TabletopMode.getWalkSpeed();
+    if (speed === null) return { text: need + effect };
+    return { text: need + (speed >= 2 ? `你可以立刻移動最多 ${Math.floor(speed / 2)} 呎，不引發藉機攻擊。`
+      : globalScope.TabletopMode.getSteadyAim() ? "你用過穩定瞄準，這回合速度是 0，不能移動。" : "你目前的速度是 0，不能移動。") };
+  }
+
+  // 命中視窗只寫選擇時需要的部分，完整效果留在結果清單，免得把重擊的勾選擠出畫面。
+  function previewCunningStrike(item, dc) {
+    const { requirement, save, effect, cost, halfSpeed, keepsHiding } = item;
+    if (keepsHiding && !globalScope.TabletopRogue?.getHiding()) return `網站沒有記錄你在躲藏。因躲藏而隱形時才能用，否則會白花 ${cost}d6。`;
+    if (save) return `${requirement ? requirement + "。" : ""}${abilityLabels[save]}豁免 DC ${dc || "8＋熟練加值＋敏捷調整值"}，失敗就${effect.split("。")[0]}。`;
+    const { text } = describeCunningStrike(item, dc);
+    return halfSpeed && globalScope.TabletopMode.getWalkSpeed() === 0 ? `${text}選了仍會用掉 ${cost}d6。` : text;
+  }
+
   // 選擇只屬於這一次命中，取消、未命中或取消勾選都不結算。目標的豁免、狀態與掩蔽留給玩家確認。
-  function appendSneakAttack(content, entry, critical) {
-    const { dice, effects, limit, dc } = entry.sneak;
+  // manual 是從動作卡單擲偷襲，不用再勾選。
+  function appendSneakAttack(content, entry, critical, manual = false) {
+    const { dice, strike, effects, limit, dc, offTurn } = entry.sneak;
     const toggle = document.createElement("input");
     toggle.type = "checkbox";
     toggle.dataset.stateTransient = "true";
+    toggle.checked = manual;
     const label = document.createElement("label");
     label.className = "tabletop-cast-form__choice";
-    label.append(toggle, entry.name + "（本回合尚未使用）＋" + dice + "d6");
+    label.hidden = manual;
+    const copy = document.createElement("span");
+    copy.className = "tabletop-cast-metamagic__copy";
+    const title = document.createElement("strong");
+    title.textContent = entry.name + " ＋" + dice + "d6";
+    const note = document.createElement("small");
+    note.textContent = (offTurn ? "每回合 1 次，別人的回合也能用。" : "每回合 1 次，") + SNEAK_CONDITION;
+    copy.append(title, note);
+    label.append(toggle, copy);
     const panel = document.createElement("div");
+    panel.className = "tabletop-attack-benefit";
     const selects = [];
-    const preview = document.createElement("p");
+    const preview = document.createElement("div");
     preview.setAttribute("aria-live", "polite");
     for (let index = 0; effects.length && index < limit; index++) {
       const field = document.createElement("label");
@@ -1083,7 +1123,7 @@
         const save = effect.save ? "・" + abilityLabels[effect.save] + "豁免" : "";
         select.add(new Option(effect.name + "（" + effect.cost + "d6）" + save, effect.name));
       }
-      field.append("靈巧打擊" + (limit > 1 ? " " + (index + 1) : ""), select);
+      field.append(strike + (index ? "第 2 種" : "") + "（可不選）", select);
       selects.push(select);
       panel.append(field);
       select.addEventListener("change", update);
@@ -1096,7 +1136,6 @@
     return { toggle, read: update };
 
     function update() {
-      panel.hidden = !toggle.checked;
       const chosen = selects.map(select => effects[select.selectedIndex - 1]).filter(Boolean);
       const cost = chosen.reduce((sum, item) => sum + item.cost, 0);
       if (new Set(chosen).size !== chosen.length || cost > dice) return null;
@@ -1106,16 +1145,27 @@
           select.options[index + 1].disabled = item !== own && (chosen.includes(item) || cost - (own?.cost || 0) + item.cost > dice);
         });
       }
+      // 選好第一種才需要看到第二個選單，窄螢幕少捲一段。
+      if (selects[1]) selects[1].parentElement.hidden = !chosen.length;
       const count = (dice - cost) * (critical.checked ? 2 : 1);
       const expression = count ? count + "d6" : "";
-      const detail = chosen.map(item => {
-        const save = item.save ? "目標" + abilityLabels[item.save] + "豁免（DC " + (dc || "8＋熟練加值＋敏捷調整值") + "），失敗時" : "";
-        return item.name + "（" + item.cost + "d6）" + (item.requirement ? item.requirement + "。" : "") + save + item.effect;
-      }).join(" ");
-      preview.textContent = parts(cost && "放棄 " + cost + "d6", critical.checked && "重擊",
-        "偷襲傷害 " + (expression || "0，仍使用本回合的偷襲"), detail);
-      const used = (count ? "" : "偷襲骰已全數扣除，") + "本回合已用偷襲。";
-      return { expression, detail: used + (detail ? "傷害後立即處理。" + detail : "") };
+      preview.replaceChildren();
+      const line = (name, text) => {
+        const row = document.createElement("p");
+        const strong = document.createElement("strong");
+        strong.textContent = name;
+        row.append(strong, text);
+        preview.append(row);
+      };
+      const spent = cost ? `用掉 ${cost}d6` : "";
+      if (!count) line("沒有偷襲傷害", "（" + spent + "）。這回合仍算用過偷襲。");
+      else if (cost || critical.checked || manual) line(`偷襲傷害 ${expression}`, cost || critical.checked ? `（${[spent, critical.checked && "重擊加倍"].filter(Boolean).join("，")}）。` : "。");
+      for (const item of chosen) line(item.name + "：", previewCunningStrike(item, dc));
+      panel.hidden = !toggle.checked || (!selects.length && !preview.childElementCount);
+      return { expression, detail: (count ? "" : "偷襲骰全部用掉，沒有額外傷害；") + "這回合已用過偷襲",
+        ambush: chosen.some(item => item.keepsHiding),
+        // 傷害全部列完才處理，免得悶棍先生效又被這一擊剩下的傷害打醒。
+        effects: chosen.map(item => ({ title: `${strike}・${item.name}`, ...describeCunningStrike(item, dc) })) };
     }
   }
 
@@ -1156,7 +1206,7 @@
     let sneak;
     for (const entry of benefits) {
       if (entry.sneak) {
-        sneak = appendSneakAttack(content, entry, critical);
+        sneak = appendSneakAttack(content, entry, critical, !check);
         additional.set(entry, sneak.toggle);
         continue;
       }
@@ -1249,11 +1299,11 @@
     const summaryOf = entry => check && entry.summary && !entry.summary.includes(entry.name) ? entry.name + "：" + entry.summary : entry.summary;
     let type = await globalScope.AppDialog.showContent({
       // 確認命中時標題是這次攻擊，單擲額外傷害時才是能力名稱。攻擊骰已經擲出，關閉視窗只略過傷害。
-      title: check ? pending.title || pending.attackTitle || check.attackLabel : benefit?.name || strike?.sacred || "徒手打擊",
+      title: check ? pending.title || pending.attackTitle || check.attackLabel : pending.title || benefit?.name || strike?.sacred || "徒手打擊",
       trigger, content, cancelLabel: check ? "結束，不擲傷害" : "取消",
       // 第一行只放總值，其他說明各自一行。
-      message: [[check?.label, result?.equation].filter(Boolean).join(" "), certain ? withoutReport(check.detail) : check?.detail, certain, ...benefits.map(entry => summaryOf(entry)),
-        offerLuck && "若使用逢凶化吉改為重擊，請一併選擇這一擊的效果。",
+      message: [pending.message, [check?.label, result?.equation].filter(Boolean).join(" "), certain ? withoutReport(check.detail) : check?.detail, certain, ...benefits.map(entry => summaryOf(entry)),
+        offerLuck && "要用逢凶化吉的話，先勾好這一擊的效果。",
         offerPeerless && `未命中時可加 1d${peerless.sides}，變成命中才消耗 1 次激勵。${additional.size ? "請先勾好命中時的效果。" : ""}`,
         ...(strike?.onHit || []).map(item => item.label + "：命中時自動加擲 " + item.formula + " " + globalScope.getDamageTypeLabel(item.damageType) + "傷害。"),
         benefit && !benefit.rule.sameType && (check ? `要加${benefit.name}，就按下方的傷害類型。` : "單擲額外傷害，請選擇傷害類型。")].filter(Boolean).join("\n"),
@@ -1284,6 +1334,8 @@
     }
     const strikeType = control?.select.value || "";
     const rows = [];
+    const strikes = [];
+    let ambush = false;
     for (const entry of benefits) {
       // 命中後不追加傷害、只施加效果的能力，自行列出結果。
       if (entry.effectOnly) {
@@ -1294,15 +1346,17 @@
       const choice = entry === benefit ? type : toggle
         ? (additional.get(entry).checked ? "add" : "") : additional.get(entry).value;
       if (toggle ? choice !== "add" : !entry.rule.types.includes(choice)) continue;
-      const damageType = entry.rule.fixedType || (entry.rule.sameType ? strikeType || baseType : choice);
-      const typeLabel = globalScope.getDamageTypeLabel(damageType) || damageType || "與本擊同類型";
-      const damage = entry.sneak ? sneak.read() : { expression: expression(entry), ...additional.get(entry)?.read?.() };
-      if (!damage) return null;
+      const damageType = entry.rule.fixedType || entry.weaponType || (entry.rule.sameType ? strikeType || baseType : choice);
+      const typeLabel = globalScope.getDamageTypeLabel(damageType) || damageType || (entry.sneak ? "與武器同類型" : "與本擊同類型");
+      const { effects = [], ambush: keepsHiding, ...damage } = (entry.sneak ? sneak.read() : { expression: expression(entry), ...additional.get(entry)?.read?.() }) || {};
+      if (!Object.keys(damage).length) return null;
+      ambush ||= Boolean(keepsHiding);
+      strikes.push(...effects.map(line => ({ label: line.title, kind: "manual", target: "display", line, benefit: entry })));
       const afterHit = extras.get(entry)?.read();
       rows.push({ label: entry.name + "｜" + typeLabel, kind: "damage", target: "display", ...(entry.detail && { detail: entry.detail }),
         benefit: entry, damageType, ...damage, ...(afterHit && { afterHit }) });
     }
-    return { outcome: type === "miss" ? "miss" : "hit", critical: critical.checked, strikeType, rows, replacement, damage: variant?.read(), savage: savage?.checked ? pending.savage : "" };
+    return { outcome: type === "miss" ? "miss" : "hit", critical: critical.checked, strikeType, rows, strikes, ambush, replacement, damage: variant?.read(), savage: savage?.checked ? pending.savage : "" };
   }
 
   function currentUnarmedChoices(hand) {
@@ -1331,6 +1385,21 @@
     if (result && globalScope.TabletopMode.setBenefitUsed(benefit, true)) {
       globalScope.AppDialog.notify(summarizeRow(row, result));
     }
+  }
+
+  // 手擲攻擊或忘了在命中視窗勾選時，從動作卡補擲偷襲。這次攻擊是否符合條件由玩家確認。
+  async function rollSneakAttack(trigger) {
+    const benefit = createSneakAttack();
+    if (!benefit) return;
+    const title = benefit.name;
+    const choice = await chooseTurnDamage({ benefits: [benefit], title,
+      message: `用靈巧或遠程武器命中後使用。命中視窗勾過就不用再按。\n每回合 1 次，${SNEAK_CONDITION}` }, trigger);
+    const row = choice?.rows[0];
+    if (!row) return;
+    const result = row.expression ? await readTotal(row, { trigger, title }) : null;
+    if (row.expression && !result) return;
+    if (!benefit.isCurrent()) return globalScope.AppDialog.notify("角色資料剛才有變動，請再按一次。", { tone: "warning" });
+    return showSummary([resultLine(row, result), ...choice.strikes.map(item => item.line)], { title, trigger });
   }
 
   async function pickOutcome(item, result, options, confirmSave = false) {
@@ -1466,7 +1535,8 @@
       // 已在能力視窗選好顆數時不再詢問，穩定瞄準仍算在這次攻擊用掉。
       const rollChosen = check.kind === "attack" && Boolean(options.attackRoll);
       // 手擲時不問顆數，只在輸入視窗提醒。有上一擊留下的優勢時才問，讓玩家判斷是不是同一個目標。
-      const choose = check.kind === "attack" && !rollChosen && (!manualAttack || hasFollowUps()) && checkRow?.expression
+      const hiding = check.kind === "attack" ? globalScope.TabletopRogue?.getHiding() : null;
+      const choose = check.kind === "attack" && !rollChosen && (!manualAttack || hasFollowUps() || hiding) && checkRow?.expression
         && globalScope.TabletopSpells?.getAttackAdvantage?.({ innate: Boolean(checkRow.advantage) });
       const aim = !choose && (manualAttack || rollChosen) ? globalScope.TabletopMode?.getSteadyAim?.() : null;
       if (aim?.ready && !rollChosen) checkRow.detail = parts(checkRow.detail, "穩定瞄準：本次攻擊有優勢，若另有劣勢則抵銷");
@@ -1529,6 +1599,8 @@
         lines.push(resultLine({ ...checkRow, detail }, result));
       }
       const hit = pending && await chooseTurnDamage(pending, options.trigger, check, result, options.canApply);
+      // 攻擊檢定擲出後躲藏就結束，不管有沒有命中。只有伏擊能留住。
+      if (hiding?.isCurrent() && !(hit?.outcome === "hit" && hit.ambush)) closing.push(globalScope.TabletopRogue.finishHiding());
       if (pending && !hit) break;
       if (hit?.replacement) {
         results.push(hit.replacement);
@@ -1611,14 +1683,16 @@
             const last = plans.reduce((found, next) => next.step.when?.step === index && next.step.when.result === "hit"
               && next.step.effect?.kind === "damage" ? next : found, null);
             if (last) {
-              last.sneakDamage = row;
+              last.sneakDamage = [row, ...hit.strikes];
+              hit.strikes = [];
               continue;
             }
           }
           rows.push(row);
         }
+        rows.push(...hit.strikes);
       }
-      if (item.sneakDamage) rows.push(item.sneakDamage);
+      if (item.sneakDamage) rows.push(...item.sneakDamage);
       if (hit?.savage) {
         const weaponDamage = item.spellWeapon ? plans.find(next => next.step.when?.step === index && next.step.when.result === "hit"
           && next.step.effect?.kind === "damage") : item;
@@ -1737,7 +1811,8 @@
         return await chooseTemporaryHp(rows[0], options);
       }
       if (plans.some((item, index) => needsOutcome(item, index, plans, target, options))
-        || (plans.some(item => item.check.kind === "attack") && (globalScope.TabletopMode?.getSteadyAim?.()?.ready || hasFollowUps()))
+        || (plans.some(item => item.check.kind === "attack")
+          && (globalScope.TabletopMode?.getSteadyAim?.()?.ready || hasFollowUps() || globalScope.TabletopRogue?.getHiding()))
         || rows.some(row => row.expression && (row.target === "self" || row.kind === "healing") && !globalScope.DiceRoller?.isEnabled?.())
         || rows.some(row => row.target === "self" && row.kind === "damage")) {
         return await runStaged(plans, options, target);
@@ -1752,5 +1827,5 @@
   }
 
   globalScope.TabletopResolution = Object.freeze({ MAX_STEPS, MAX_REPEATS, CANTRIP_TIERS, normalize, normalizeClassAction, describeSteps,
-    resolveSpellSteps, present, run, report, showSummary, applyEffect, describeOwnHp, hasFollowUps, rememberFollowUp, createFollowUpField, createTargetPicker, createHealingTargetControl, criticalExpression, rollTurnDamage, rollUnarmedDamage, describeManualRoll });
+    resolveSpellSteps, present, run, report, showSummary, applyEffect, describeOwnHp, hasFollowUps, rememberFollowUp, createFollowUpField, createTargetPicker, createHealingTargetControl, criticalExpression, rollTurnDamage, rollSneakAttack, rollUnarmedDamage, describeManualRoll });
 })(typeof window !== "undefined" ? window : globalThis);

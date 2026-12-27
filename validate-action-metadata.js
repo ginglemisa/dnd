@@ -2703,9 +2703,12 @@ async function verifyRogueActions(browser, url) {
     assert.doesNotMatch(await speed.textContent(), /攀爬/u);
     const hide = await choose("bonus", "class-1vms7ce");
     await hide.getByRole("button", { name: "躲藏" }).click();
-    assert.match(await dialog.innerText(), /DC 15/u);
+    assert.match(await dialog.innerText(), /達到 15/u);
+    await page.evaluate(() => { window.realRandom = crypto.getRandomValues; crypto.getRandomValues = values => values.fill(14); });
     await decide("擲 1 顆");
+    await page.evaluate(() => { crypto.getRandomValues = window.realRandom; });
     assert.equal((await history())[0].expression, "1d20+5");
+    await decide("不躲了");
     await setup(7);
     assert.match(await speed.textContent(), /攀爬 30/u);
     const jump = await choose("movement", "rogue-curated-second-story-work");
@@ -2764,7 +2767,7 @@ async function verifyRogueActions(browser, url) {
     assert.equal(await page.evaluate(() => TabletopMode.getClassHintEntries("skills").some(entry => entry.label === "反射閃避")), false);
     await setup(7, { "prof-巧手": false });
     assert.deepEqual(await page.evaluate(() => TabletopMode.getRogueSkillCheck("巧手", true)), {
-      bonus: 6, penalty: 0, advantage: false, optionalMinimum: { label: "可靠才能", minimum: 10 }
+      bonus: 6, penalty: 0, advantages: [], disadvantages: [], notes: [], optionalMinimum: { label: "可靠才能", minimum: 10 }
     });
     assert.equal(await page.evaluate(() => TabletopMode.getRogueSkillCheck("巧手", false).bonus), 3);
     await page.evaluate(() => TabletopMode.applyState({ exhaustionLevel: 1 }));
@@ -2786,8 +2789,6 @@ async function verifyRogueActions(browser, url) {
   } finally {
     await page.close();
   }
-  await require("./tools/regression-rogue-checks").verifyRogueChecks(browser, url);
-  await require("./tools/regression-rogue-damage").verifyRogueDamage(browser, url);
 }
 
 async function verifyRangerActions(browser, url) {
@@ -11726,6 +11727,9 @@ function listChecks(section) {
   const { verifyClericActions } = require("./tools/regression-cleric");
   const { verifyDruidActions } = require("./tools/regression-druid");
   const { verifyMonkActions } = require("./tools/regression-monk");
+  const { verifyRogueChecks } = require("./tools/regression-rogue-checks");
+  const { verifyRogueDamage } = require("./tools/regression-rogue-damage");
+  const { verifyRogueHiding } = require("./tools/regression-rogue-hiding");
   const { verifySelfSpells } = require("./tools/regression-self-spells");
   const { verifySorcererActions } = require("./tools/regression-sorcerer");
   const { verifyWarlockActions } = require("./tools/regression-warlock");
@@ -11734,9 +11738,10 @@ function listChecks(section) {
   // 不開瀏覽器的格式檢查，每個區段都先跑。
   const content = [verifyFeatContent, verifyUserDiceTemplates, verifyUserGrantShapes];
   const cleric = [verifyClericChannelDivinity, verifyClericStrikesAndIntervention, verifyClericActions, verifySelfSpells];
+  const rogue = [verifyRogueActions, verifyRogueChecks, verifyRogueDamage, verifyRogueHiding];
   const classActions = [
     verifyBardTabletop, verifyOperationArea, ...cleric, verifyLayOnHands, verifyPaladinAuras, verifyPaladinStates,
-    verifyFighterResources, verifyRangerActions, verifyRogueActions, verifyBarbarianActions, verifyBardActions, verifyDruidActions,
+    verifyFighterResources, verifyRangerActions, ...rogue, verifyBarbarianActions, verifyBardActions, verifyDruidActions,
     verifyMonkActions, verifySorcererActions, verifyWarlockActions, verifyWizardActions, verifySrdSubclassTabletop, verifyFavoriteActions
   ];
   const sections = {
@@ -11744,7 +11749,7 @@ function listChecks(section) {
     "--lay-on-hands-only": [verifyLayOnHands, verifyPaladinAuras],
     "--fighter-only": [verifyFighterResources],
     "--ranger-only": [verifyRangerActions],
-    "--rogue-only": [verifyRogueActions],
+    "--rogue-only": rogue,
     "--bard-only": [verifyBardActions],
     "--barbarian-only": [verifyBarbarianActions, verifyRageStateLifecycle],
     "--monk-only": [verifyMonkActions],

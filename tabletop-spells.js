@@ -326,6 +326,7 @@
         bonusDie: globalScope.TabletopMode?.getBlessing?.(), ...roll })) {
         roll.aim?.use();
         roll.followUps?.use();
+        globalScope.TabletopRogue?.finishSingleAttack();
       }
     });
     return button;
@@ -796,7 +797,8 @@
 
   function getAttackAdvantage({ innate = false } = {}) {
     const aim = globalScope.TabletopMode?.getSteadyAim?.();
-    if (globalScope.TabletopResolution?.hasFollowUps?.()) return trigger => chooseWithFollowUps(aim?.ready ? aim : null, innate, trigger);
+    const hiding = globalScope.TabletopRogue?.getHiding();
+    if (hiding || globalScope.TabletopResolution?.hasFollowUps?.()) return trigger => chooseWithFollowUps(aim?.ready ? aim : null, innate, trigger);
     if (!aim?.ready) return getMarkAdvantage();
     return async trigger => {
       const choice = await globalScope.AppDialog.showContent({
@@ -809,20 +811,23 @@
     };
   }
 
-  // 上一擊留下的優勢和其他來源合併成一次詢問。擲 2 顆不一定是打標記目標，所以不預先勾選印記傷害。
+  // 上一擊留下的優勢、躲藏和其他來源合併成一次詢問。擲 2 顆不一定是打標記目標，所以不預先勾選印記傷害。
   async function chooseWithFollowUps(aim, innate, trigger) {
     const field = globalScope.TabletopResolution.createFollowUpField();
+    const hiding = globalScope.TabletopRogue?.getHiding();
     const marked = Boolean(getMarkAdvantage());
     const enabled = Boolean(globalScope.DiceRoller?.isEnabled?.());
     const always = [aim && ["穩定瞄準", "這次攻擊檢定有優勢。攻擊後速度仍為 0，直到本回合結束。"],
       innate && ["天生術法", "術士法術的攻擊檢定有優勢。"]].filter(Boolean);
-    const sources = [...always, marked && ["精準追獵", "對獵人印記標記的生物進行攻擊檢定時有優勢。"]].filter(Boolean);
-    const isCurrent = () => field.isCurrent() && (!aim || aim.current()) && marked === Boolean(getMarkAdvantage())
+    const sources = [...always, hiding && ["躲藏", "目標看不見你時，這次攻擊檢定有優勢。"], marked && ["精準追獵", "對獵人印記標記的生物進行攻擊檢定時有優勢。"]].filter(Boolean);
+    const isCurrent = () => (!field || field.isCurrent()) && (!hiding || hiding.isCurrent()) && (!aim || aim.current()) && marked === Boolean(getMarkAdvantage())
       && enabled === Boolean(globalScope.DiceRoller?.isEnabled?.());
-    const ask = !sources.length && field.ask;
-    const roll = await chooseAdvantage(ask ? ask.title : [...sources.map(([name]) => name), ...field.names].join("、"),
-      ask ? ask.text : [...sources.map(source => source.join("：")), field.text].join("\n"),
-      isCurrent, { content: field.element, manual: !enabled, hint: ask ? ask.hint : always.length ? ROLL_COUNT_HINT : FOLLOW_UP_HINT })(trigger);
+    // 只有躲藏時直接問玩家要判斷的事。
+    const ask = !sources.length ? field?.ask : hiding && !field && sources.length === 1
+      ? { title: "目標看得見你嗎？", text: "看不見：有優勢，擲 2 顆取高。", hint: "看得見，或同時有劣勢：擲 1 顆。" } : null;
+    const roll = await chooseAdvantage(ask ? ask.title : [...sources.map(([name]) => name), ...(field?.names || [])].join("、"),
+      ask ? ask.text : [...sources.map(source => source.join("：")), field?.text].filter(Boolean).join("\n"),
+      isCurrent, { content: field?.element, manual: !enabled, hint: ask ? ask.hint : always.length ? ROLL_COUNT_HINT : FOLLOW_UP_HINT })(trigger);
     return roll && { ...roll, ...(aim && { aim }), followUps: field };
   }
 
@@ -2452,9 +2457,9 @@
   function buildResolutionSteps(entry, castResult, numbers = getResolutionCastNumbers(entry, castResult),
     outcomes = getResolvedSpellOutcomes(entry, castResult, numbers)) {
     const marked = hasTargetMark(globalScope.TabletopMode?.getConcentrationSpellId?.());
-    // 穩定瞄準、逢凶化吉、無雙絕技、鑽研攻擊與上一擊留下的優勢，都要先確認命中，再處理傷害。
+    // 穩定瞄準、躲藏、逢凶化吉、無雙絕技、鑽研攻擊與上一擊留下的優勢，都要先確認命中，再處理傷害。
     const stagedAttack = outcomes.some(outcome => outcome.attack === "spell")
-      && (globalScope.TabletopResolution?.hasFollowUps?.() || globalScope.getFighterAttackFeatures?.()?.studied
+      && (globalScope.TabletopResolution?.hasFollowUps?.() || globalScope.TabletopRogue?.getHiding() || globalScope.getFighterAttackFeatures?.()?.studied
         || globalScope.TabletopMode?.getSteadyAim?.()?.ready || globalScope.TabletopMode?.getStrokeOfLuck?.() || globalScope.TabletopBard?.getPeerlessAttack());
     if (!outcomes.some(outcome => outcome.save || outcome.halfOnMiss || outcome.attackMode || ["self", "choice"].includes(outcome.target)
       || outcome.attack === "weapon-spellcasting" || ((marked || stagedAttack) && outcome.attack === "spell"))) return [];
@@ -3147,8 +3152,16 @@
     const modifier = bonus === null ? null : bonus - penalty;
     const label = `物盡其用・智力（奧祕）檢定 DC ${scroll.checkDc}`;
     const controls = createElement("div", "tabletop-cast-form__methods");
+    let dialogControls = null;
     const status = createElement("p", "", "請確認檢定結果。成功時選「施法」，失敗時選「卷軸瓦解」。");
     status.setAttribute("role", "status");
+    // 寫出成敗，並讓該按的那顆成為主按鈕。兩顆都能按，加值有調整時由玩家決定。
+    const describeOutcome = total => {
+      const passed = total >= scroll.checkDc;
+      dialogControls?.setPrimaryAction(passed ? 1 : 0);
+      return passed ? `檢定成功，請按「${options.confirmLabel}」。`
+        : `檢定失敗，請按「卷軸瓦解」${mode.getStrokeOfLuck?.() ? "，或先用逢凶化吉" : ""}。`;
+    };
     if (penalty) controls.append(createElement("small", "", `力竭使檢定減 ${penalty}，網站擲骰已計入。`));
     if (modifier !== null && globalScope.DiceRoller?.isEnabled?.()) {
       const roll = createElement("button", "tabletop-inline-roll", `擲奧祕檢定 ${signedCastNumber(modifier)}（DC ${scroll.checkDc}）`);
@@ -3157,7 +3170,9 @@
         const optionalMinimum = mode.getCheckDieMinimum("int", { skill: "奧祕" });
         const result = globalScope.DiceRoller.roll({ count: 1, sides: 20, modifier, includeModifier: true, label, optionalMinimum, notify: false });
         if (!result) return;
-        status.textContent = `${result.equation}（DC ${scroll.checkDc}）。${result.note || ""}`;
+        // 可靠才能只在骰子低於下限時才有用，直接用調整後的總值判斷。
+        const total = optionalMinimum && result.values[0] < optionalMinimum.minimum ? optionalMinimum.minimum + modifier : result.total;
+        status.textContent = `${result.equation}（DC ${scroll.checkDc}）。${result.note || ""}${describeOutcome(total)}`;
       });
       controls.append(roll);
     }
@@ -3168,7 +3183,7 @@
         const result = await mode.requestStrokeOfLuck(luck, { modifier, label });
         if (!result) return;
         luck.disabled = true;
-        status.textContent = `逢凶化吉將原骰改為 20，總值 ${result.total}（DC ${scroll.checkDc}）。`;
+        status.textContent = `逢凶化吉將原骰改為 20，總值 ${result.total}（DC ${scroll.checkDc}）。${describeOutcome(result.total)}`;
       });
       controls.append(luck);
     }
@@ -3176,12 +3191,13 @@
     const result = await globalScope.AppDialog.showContent({
       ...options, content: null, allowNested: true, initialFocus: "content",
       renderContent(body, dialog) {
+        dialogControls = dialog;
         body.append(controls);
         if (options.content) body.append(options.content);
         else options.renderContent(body, dialog);
       },
       actions: [
-        { label: "卷軸瓦解", intent: "danger", value: "failed" },
+        { label: "卷軸瓦解", value: "failed" },
         { label: options.confirmLabel, intent: "primary", resolve: options.resolveConfirm }
       ]
     });

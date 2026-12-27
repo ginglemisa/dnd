@@ -18,6 +18,12 @@ features:
       - mode: bonus
         key: dynamic-bonus-rogue-curated-fast-hands
         legacyKeys: [dynamic-bonus-class-84ttm1]
+    tabletop: |
+      你可用**附贈**執行下列其中一項：
+
+      - **巧手：**進行敏捷（[[巧手]]）檢定。扒竊徒手就行，開鎖或解除陷阱要用盜賊工具。
+      - **使用物件：**執行使用物件動作，例如用醫療包穩定 HP 歸零的同伴。醫療兵專長的急救處置也可以。
+      - **魔法物品：**用魔法動作啟動需要該動作的魔法物品。施法時間為 1 個動作的法術卷軸也適用，請先和 DM 確認。
     text: |
       你可用**附贈**執行下列其中一項：
 
@@ -41,9 +47,10 @@ features:
     level: 9
     name: 神出鬼沒
     cunningStrike:
-      - { name: 伏擊, cost: 1, requirement: 須因躲藏而隱形, effect: 若本回合結束時位於四分之三或全掩蔽後方，這次攻擊不會結束躲藏帶來的隱形。 }
+      - { name: 伏擊, cost: 1, requirement: 須因躲藏而隱形, effect: 若本回合結束時位於四分之三或全掩蔽後方，這次攻擊不會結束躲藏帶來的隱形。, keepsHiding: true }
     hint: {panels: [weapons], anyConditions: [invisible]}
     summary: 因躲藏而隱形時，可花 1d6 偷襲骰使用伏擊。若回合結束時有四分之三或全掩蔽，這次攻擊不會結束隱形。
+    tabletop: 靈巧打擊多了**伏擊（1d6）**。因躲藏而隱形時可用，若本回合結束時位於四分之三掩蔽或全掩蔽後方，這次攻擊不會結束隱形。
     text: |
       你獲得新的靈巧打擊效果：
 
@@ -61,6 +68,7 @@ features:
     level: 17
     name: 眼明手快
     hint: {panels: [overview]}
+    summary: 每場戰鬥的第一輪有 2 個回合，第一個照原本的先攻，第二個在先攻減 10 的順位。兩個回合各可偷襲 1 次。
     text: |
       每場戰鬥的**第一輪**，你可進行 2 個回合。第一個回合在原本的先攻順位，第二個回合在你的先攻減 10 的順位。
 srd:

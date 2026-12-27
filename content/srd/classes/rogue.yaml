@@ -41,6 +41,7 @@ progression:
     byLevel: {1: 1, 3: 2, 5: 3, 7: 4, 9: 5, 11: 6, 13: 7, 15: 8, 17: 9, 19: 10}
     format: "{}d6"
 values:
+  dashEffect: {byLevel: {2: 這回合可多移動等同速度的距離}}
   cunningStrikeDc: 8 + {proficiencyBonus} + {dexModifier}
   cunningStrikeEffectsText: {byLevel: {11: 最多套用 2 種}}
 features:
@@ -57,7 +58,7 @@ features:
     level: 1
     name: 偷襲
     hint: {panels: [weapons]}
-    summary: 每回合 1 次，以靈巧或遠程武器命中生物時，若攻擊有優勢，或目標 5 呎內有未失能的盟友且攻擊無劣勢，可追加 {sneakAttackDice|1d6} 同類型傷害。
+    summary: 每回合 1 次，以靈巧或遠程武器命中生物時，若攻擊有優勢，或目標 5 呎內有未失能的盟友且攻擊無劣勢，可追加 {sneakAttackDice|1d6} 同類型傷害。別人的回合用反應攻擊時，也能再用 1 次。
     pdfMerge: true
     actions:
       - mode: action
@@ -68,6 +69,8 @@ features:
 
       - **具有優勢：**這次攻擊檢定具有優勢。
       - **友方在旁：**目標 5 呎內有至少 1 名未[[失能]]的友方，且這次攻擊檢定沒有劣勢。
+
+      每個人的回合分開算。別人的回合用反應攻擊時，也能再偷襲 1 次。
     text: |
       **每回合 1 次**，以靈巧武器或遠程武器對生物進行攻擊檢定並命中時，若符合下列任一條件，可額外造成 {sneakAttackDice|1d6} 傷害（與武器傷害類型相同）。
 
@@ -97,9 +100,28 @@ features:
   - id: rogue-cunning-action
     level: 2
     name: 靈巧動作
+    state:
+      label: 躲藏
+      hideWhenInactive: true
+      endLabel: 結束躲藏
+      endConfirm: 隱形會一起結束。想再躲起來，要重做隱匿檢定。
+      endsOn: [shortRest]
+      duration: 持續到你攻擊、被敵人發現、發出比耳語大的聲音，或施放有詠唱的法術
+      summary: |-
+        你是隱形的。目標看不見你時，你攻擊它有優勢，它攻擊你有劣勢。
+        攻擊後會自動結束。其他結束條件見下方，到時請自己按「結束躲藏」。
+    stateGrants:
+      - state: rogue-cunning-action
+        grants: {conditions: [invisible], advantage: [先攻]}
     actions:
       - mode: bonus
         key: dynamic-bonus-class-1vms7ce
+    tabletop: |
+      在你的回合中，可用**附贈**執行下列其中一項：
+
+      - **疾走：**{dashEffect|這回合可多移動等同速度的距離}。
+      - **撤離：**這回合移動不引發[[藉機攻擊]]。
+      - **躲藏：**要在重度遮蔽、四分之三掩蔽或全掩蔽中，而且所有敵人都看不見你。隱匿檢定達到 15 就躲好。
     text: |
       在你的回合中，可用**附贈**執行下列其中一項：疾走、撤離、躲藏。
   - id: rogue-subclass
@@ -141,10 +163,16 @@ features:
     cunningStrike:
       - { name: 淬毒, cost: 1, requirement: 須隨身攜帶製毒師工具, save: con, effect: 中毒 1 分鐘。目標在自己每個回合結束時重做豁免，成功即結束。 }
       - { name: 摔絆, cost: 1, requirement: 目標須為大型或更小, save: dex, effect: 倒地。 }
-      - { name: 撤步, cost: 1, effect: 你立即移動最多一半速度，且不引發藉機攻擊。 }
+      - { name: 撤步, cost: 1, effect: 你立即移動最多一半速度，且不引發藉機攻擊。, halfSpeed: true }
     hint: {panels: [weapons], append: [rogue-devious-strikes]}
     summary: 擲偷襲傷害前，可扣除偷襲骰，{cunningStrikeEffectsText|最多套用 1 種}效果。淬毒（須攜帶製毒師工具，體質豁免）、摔絆（大型或更小，敏捷豁免）、撤步（無豁免）各耗 1d6。豁免 DC {cunningStrikeDc|8＋熟練加值＋敏捷調整值}。
     pdfMerge: true
+    tabletop: |
+      造成偷襲傷害時，可放棄偷襲傷害骰，{cunningStrikeEffectsText|套用 1 種}靈巧打擊效果。擲傷害骰前扣除每個效果所需的偷襲傷害骰，效果在這次攻擊造成傷害後立即發生。目標的豁免 DC＝{cunningStrikeDc|8＋熟練加值＋敏捷調整值}。
+
+      - **淬毒（1d6）：**要帶著製毒師工具。體質豁免失敗就[[中毒]] 1 分鐘，目標在自己的每個回合結束時重做豁免，成功即結束。
+      - **摔絆（1d6）：**限大型或更小的目標。敏捷豁免失敗就[[倒地]]。
+      - **撤步（1d6）：**立刻移動最多一半速度，不引發[[藉機攻擊]]。
     text: |
       造成偷襲傷害時，可放棄偷襲傷害骰，{cunningStrikeEffectsText|套用 1 種}靈巧打擊效果。擲傷害骰前扣除每個效果所需的偷襲傷害骰，效果在這次攻擊造成傷害後立即發生。
 
@@ -228,10 +256,16 @@ features:
     level: 14
     name: 詭詐打擊
     cunningStrike:
-      - { name: 恍神, cost: 2, save: con, effect: 目標下個回合只能移動、執行 1 個動作或執行 1 個附贈動作，三者擇一。 }
+      - { name: 恍神, cost: 2, save: con, effect: 下個回合只能移動、執行 1 個動作或執行 1 個附贈動作，三者擇一。 }
       - { name: 悶棍, cost: 6, save: con, effect: 昏迷 1 分鐘，受到任何傷害即結束。目標在自己每個回合結束時重做豁免，成功即結束。 }
       - { name: 障目, cost: 3, save: dex, effect: 失明直到目標下個回合結束。 }
     summary: 另可選恍神（2d6，體質豁免）、悶棍（6d6，體質豁免）或障目（3d6，敏捷豁免）。
+    tabletop: |
+      靈巧打擊多了 3 種效果，豁免 DC 為 {cunningStrikeDc|8＋熟練加值＋敏捷調整值}。
+
+      - **恍神（2d6）：**體質豁免失敗，下個回合只能移動、執行 1 個動作或執行 1 個附贈動作，三者擇一。
+      - **悶棍（6d6）：**體質豁免失敗就[[昏迷]] 1 分鐘，受到任何傷害即結束。目標在自己的每個回合結束時重做豁免，成功即結束。
+      - **障目（3d6）：**敏捷豁免失敗就[[失明]]，直到目標下個回合結束。
     text: |
       你的靈巧打擊新增下列選項，豁免 DC 為 **{cunningStrikeDc|8＋熟練加值＋敏捷調整值}**。
 
@@ -243,6 +277,7 @@ features:
     name: 滑溜心智
     grants: { saves: [wis, cha] }
     hint: {panels: [skills], group: defense}
+    summary: 感知豁免與魅力豁免有熟練，上方的數字已經算進去了。
     text: |
       獲得**感知豁免**與**魅力豁免**的熟練。
   - level: 15

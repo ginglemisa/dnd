@@ -15,6 +15,7 @@
 - 跑團專注可另存 `concentrationCast`，記錄當次環階、選項與施法數值。只接受與 `concentrationSpellId` 一致的紀錄。消耗職業資源施放時另存 `sourceKey`，以區分同名法術。來源專屬說明依目前的規則查詢。作品暫缺時保留選擇，舊存檔缺少紀錄時不推測施法選項。替換或結束專注時清除舊紀錄，分享時兩者都排除。
 - 延效與轉化法術的結果分別記在 `concentrationCast` 的 `extended` 與 `transmute`，舊紀錄缺少時視為未使用。
 - 虔誠護盾與祝福術對自己施放時，在 `concentrationCast` 記 `onSelf`，免專注施放則在該狀態的 `choices` 記 `effect-target`。效果隨專注或狀態結束，舊紀錄缺少時不推測施法對象，不套用效果。受傷後還沒擲的專注豁免只留在記憶體，不存檔也不分享。
+- 盜賊的躲藏在 `activeStates` 記為 `rogue-cunning-action`，敵人要達到的察覺 DC 記在 `choices` 的 `find-dc`，格式是 `dc-<總值>`。缺少時仍算躲藏中，只是不顯示 DC。
 - 援助術提高的點數存在 `aidBonus`，防死結界存在 `deathWardActive`，未生效時省略。`hp-display` 保持角色卡原本的上限，跑團讀取最大 HP 時才加上援助術。分享排除兩者，並把超過原上限的目前 HP 收回。
 - 職業狀態本身需要專注時，`concentrationSpellId` 記為 `state:<能力 ID>`，對應 `activeStates` 內的同次啟動。一起施放的非專注法術不占用這個欄位。狀態或專注任一結束時，另一方也結束。
 - 祝聖武器在 `activeStates` 的 `weapon` 記錄啟動時的武器名稱、手別與物品 UID。同名武器依 UID 區分，未連結物品時依手別與名稱判斷。舊紀錄缺少目標，保留狀態，讓玩家補選一次，不再扣引導神力。
