@@ -768,6 +768,75 @@ async function verifyHomeLibraryImport(browser, url, full) {
   } finally { await page.close(); }
 }
 
+// 攔下統計物件，只在測試程序裡記錄。
+async function verifyHomebrewUsageEvents(browser, url, { full, single, roleId }) {
+  const feats = count => ({ ...format, type: "library", library: { version: 1, feats: Array.from({ length: count }, (_, i) => ({
+    id: `user-feat-usage00${i}`, name: `統計${i}`, type: "general", effects: [{ name: "效果", text: "說明" }] })) } });
+  const open = async () => {
+    const context = await browser.newContext();
+    const events = [];
+    await context.exposeBinding("recordUsage", (_source, args) => { events.push(args); });
+    await context.addInitScript(() => {
+      const seen = new Set();
+      const track = (...args) => { void window.recordUsage(args); return true; };
+      const api = { track, trackOnce: (...args) => !seen.has(args[0]) && Boolean(seen.add(args[0])) && track(...args),
+        observeHp() {}, suspendHpTracking: () => () => {} };
+      Object.defineProperty(window, "twAnalytics", { get: () => api, set() {} });
+    });
+    const page = await context.newPage();
+    // 每步只比對新增的事件，多等一次讀取確認沒有多送。
+    const expectEvents = async (names, message) => {
+      for (let i = 0; i < 100 && events.length < names.length; i++) await page.waitForTimeout(50);
+      await page.evaluate(() => WorkspaceCharacters.list());
+      await page.waitForTimeout(200);
+      assert.deepEqual(events.splice(0).sort(), names.map(name => [name]).sort(), message);
+    };
+    await enterHome(page, url);
+    return { context, page, expectEvents };
+  };
+
+  const home = await open();
+  try {
+    const { page, expectEvents } = home;
+    await expectEvents([], "沒有房規時不送");
+    await importFile(page, feats(4));
+    await expectEvents(["homebrew_json_import"], "4 筆還不算大量自創");
+    await enterHome(page, url);
+    await expectEvents([], "回選角頁不重報匯入");
+    await importFile(page, feats(5));
+    await expectEvents(["homebrew_json_import", "homebrew_library_5"], "第 5 筆起回報，沒有角色使用");
+    await exportFile(page, "全部");
+    await expectEvents([], "全部備份不計");
+    await exportFile(page, "自創房規資料庫");
+    await expectEvents(["homebrew_json_export"]);
+    await importFile(page, full);
+    await page.waitForFunction(id => WorkspaceCharacters.list().then(items => items.some(item => item.id === id)), roleId);
+    await expectEvents(["homebrew_in_use", "homebrew_class_in_use"], "角色使用自創職業，只送事件名稱");
+    await enterHome(page, url);
+    await expectEvents(["homebrew_library_5", "homebrew_in_use", "homebrew_class_in_use"], "下次回選角頁再回報目前狀態");
+  } finally { await home.context.close(); }
+
+  const card = await open();
+  try {
+    const { page, expectEvents } = card;
+    await importFile(page, single);
+    await waitCard(page);
+    await expectEvents(["character_json_import"], "匯入角色");
+    await exportFile(page, "角色備份");
+    await expectEvents(["character_json_export"], "角色頁匯出角色");
+    await page.locator("#utility-menu-toggle").click();
+    await page.locator("#user-library-btn").click();
+    const [picker] = await Promise.all([
+      page.waitForEvent("filechooser"),
+      page.getByRole("button", { name: "從檔案加入房規", exact: true }).click()
+    ]);
+    await picker.setFiles({ name: "works.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(feats(1))) });
+    await page.getByRole("button", { name: "合併並匯入", exact: true }).click();
+    await expectEvents(["homebrew_json_import"], "角色頁匯入房規");
+  } finally { await card.context.close(); }
+  console.log("Workspace: homebrew and character file usage events, threshold and in-use detection passed.");
+}
+
 async function verifyBackupTransactions(browser, url, { full, single, works, book, roleId }) {
   const context = await browser.newContext();
   try {
@@ -1216,6 +1285,7 @@ async function main() {
       await verifyEquipmentRemaps(browser, url);
       const examples = await verifyWorkspace(browser, url);
       await verifyHomeLibraryImport(browser, url, examples.full);
+      await verifyHomebrewUsageEvents(browser, url, examples);
       await verifyBackupTransactions(browser, url, examples);
       await verifyJournalAssignmentAndDeletion(browser, url);
     }

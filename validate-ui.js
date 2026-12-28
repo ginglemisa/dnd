@@ -78,6 +78,23 @@ function verifyAnalyticsIsolation(html) {
     assert.equal(config.display_mode, "browser", "a browser tab reports display_mode=browser");
     assert.equal(allowed.scripts[0].referrerPolicy, "no-referrer");
   }
+  // 角色頁照常統計，但任何事件都不能帶角色 ID。
+  const newRoleId = crypto => {
+    const context = vm.createContext({ crypto, TextEncoder });
+    context.window = context;
+    vm.runInContext(fs.readFileSync(path.join(__dirname, "workspace-data.js"), "utf8"), context);
+    return context.Twd20Data.id();
+  };
+  const { webcrypto } = require("node:crypto");
+  const roleId = newRoleId(webcrypto);
+  const fallbackId = newRoleId({ getRandomValues: bytes => webcrypto.getRandomValues(bytes) });
+  for (const query of [`character=${roleId}`, `character=${roleId}-import-2`, `character=${fallbackId}`,
+    `character=${roleId}&quickCharacter=1`, `analytics=user&character=${roleId}`]) {
+    const role = run(`https://twd20.com/?${query}`, { referrer: `https://twd20.com/?character=${roleId}` });
+    assert.equal(role.tracked, true, query);
+    assert.equal(role.context.dataLayer.find(args => args[0] === "config")[2].page_location, "https://twd20.com/", query);
+    assert(![roleId, fallbackId].some(id => JSON.stringify(role.context.dataLayer).includes(id.slice(0, 8))), "role IDs must not enter the event queue");
+  }
   const homeScreen = run("https://twd20.com/", { standalone: true });
   assert.equal(homeScreen.tracked, true, "the Home Screen app is measured like the website");
   assert.equal(homeScreen.context.dataLayer.find(args => args[0] === "config")[2].display_mode, "standalone", "the Home Screen app reports display_mode=standalone");
@@ -94,6 +111,13 @@ function verifyAnalyticsIsolation(html) {
     ["https://twd20.com/?analytics=user&token=synthetic"],
     ["https://twd20.com/?q=synthetic"],
     ["https://twd20.com/?analytics=synthetic"],
+    ["https://twd20.com/?character=synthetic"], ["https://twd20.com/?character="],
+    [`https://twd20.com/?character=${roleId}&token=synthetic`],
+    [`https://twd20.com/?character=${roleId}&character=synthetic&q=synthetic`],
+    [`https://twd20.com/?character=${roleId}&quickCharacter=synthetic`],
+    ["https://twd20.com/?quickCharacter=1"], ["https://twd20.com/?demoTour=sheet"],
+    [`https://twd20.com/?character=${roleId}#s2=synthetic`],
+    [`https://twd20.com/?character=${roleId}`, { owner: true }], [`https://preview.twd20.com/?character=${roleId}`],
     ["https://twd20.com/#s=synthetic"], ["https://twd20.com/#s2=synthetic"],
     ["https://twd20.com/?analytics=user#access_token=synthetic"]
   ];
@@ -117,7 +141,7 @@ function verifyAnalyticsIsolation(html) {
   const referral = run("https://twd20.com/", { referrer: "https://example.org/private/synthetic?token=synthetic#secret" });
   assert.equal(referral.context.dataLayer.find(args => args[0] === "config")[2].page_referrer, "https://example.org/");
   assert(!JSON.stringify(referral.context.dataLayer).includes("synthetic"), "referrer credentials must not enter the event queue");
-  console.log("Analytics isolation: hosts, owner persistence, query/share URL exclusion, sanitized location/referrer, display mode and both event paths passed (no network).");
+  console.log("Analytics isolation: hosts, owner persistence, character pages without IDs, query/share URL exclusion, sanitized location/referrer, display mode and both event paths passed (no network).");
 }
 
 async function prepareUiPage(page, fieldDetailsIntro) {

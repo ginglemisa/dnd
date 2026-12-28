@@ -164,7 +164,28 @@
   async function chooseExport(trigger) {
     const type = await ui().chooseExport({ hasCharacter: Boolean(cards.getActive()) || SHARE_MODE, shareMode: SHARE_MODE,
       hasSharedJournal: Boolean(sharedAttachments.journal), trigger });
-    if (type) await backup().download(type, { trigger });
+    if (type && await backup().download(type, { trigger })) trackFile(type, "export");
+  }
+
+  const FILE_EVENTS = { character: "character_json", library: "homebrew_json" };
+  function trackFile(type, action) {
+    if (FILE_EVENTS[type]) globalScope.twAnalytics?.track?.(`${FILE_EVENTS[type]}_${action}`);
+  }
+
+  // 選角頁已備妥全部角色，在這裡判斷。只送事件名稱，不送筆數、作品或角色內容。
+  async function reportHomebrewUsage(roles) {
+    const track = event => globalScope.twAnalytics?.trackOnce?.(event);
+    // 剛匯入時首頁會比房規庫先重畫。
+    await user().refreshWorkspace();
+    const library = user().getExportState();
+    if (!library) return;
+    const worksOf = kinds => kinds.flatMap(kind => library[kind] || []).map(work => ({ id: work.id || work.spellId }));
+    const inUse = works => works.length > 0 && backup().affectedCharacters(roles, library, works).length > 0;
+    const works = worksOf(user().libraryKinds(library));
+    if (works.length >= 5) track("homebrew_library_5");
+    if (!inUse(works)) return;
+    track("homebrew_in_use");
+    if (inUse(worksOf(["classes", "subclasses"]))) track("homebrew_class_in_use");
   }
 
   async function currentCharacter() {
@@ -290,6 +311,7 @@
           ? backup().download("journal", { trigger, owner: journal().pendingOwner })
           : journal().downloadLegacyRaw(trigger)
       });
+      void reportHomebrewUsage(records).catch(error => console.warn("無法判斷房規使用情況", error));
     } catch (_error) {
       ui().showHome({ ...handlers, error: true, focus });
     }
@@ -303,6 +325,7 @@
       currentCharacter, chooseFile, describeCharacter: describe,
       afterImport(result, type, mode) {
         if (SHARE_MODE) return;
+        trackFile(type, "import");
         if (mode === "replace" && type === "all" && cards.getActive()) cards.navigate(null);
         else if (type === "character") {
           const id = result.roles[0]?.id || result.existingRoleId;

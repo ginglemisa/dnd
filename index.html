@@ -89,8 +89,14 @@
     else if (analyticsMode === "user") analyticsPreferenceSaved = window.dndStorage.removeItem(analyticsRoleKey);
     const analyticsHostAllowed = ["http:", "https:"].includes(location.protocol)
       && ["twd20.com", "www.twd20.com"].includes(location.hostname);
+    // 角色頁只帶網站隨機產生的角色 ID，可以統計，送出的 page_location 不含 ID。
+    const analyticsRoleId = analyticsPageUrl.searchParams.get("character") || "";
+    if (/^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|[0-9a-f]{32})(?:-import-\d+)*$/.test(analyticsRoleId)) {
+      analyticsPageUrl.searchParams.delete("character");
+      if (analyticsPageUrl.searchParams.get("quickCharacter") === "1") analyticsPageUrl.searchParams.delete("quickCharacter");
+    }
     // Enhanced measurement can inspect the live URL independently of page_location.
-    // Do not load the tag on query/share URLs, even when explicitly opted in.
+    // Do not load the tag on other query or share URLs, even when explicitly opted in.
     window.twAnalyticsDisabled = !analyticsHostAllowed || Boolean(analyticsPageUrl.search || analyticsPageUrl.hash) || analyticsMode === "owner"
       || window.dndStorage.getItem(analyticsRoleKey) === "owner";
     if (analyticsPreferenceSaved && (analyticsMode === "owner" || analyticsMode === "user")) {
@@ -187,7 +193,7 @@
   <script src="workspace-characters.js?v=20261226-exit-copy" defer></script>
   <script src="workspace-backup.js?v=20261215-import" defer></script>
   <script src="workspace-ui.js?v=20261225-notices" defer></script>
-  <script src="workspace-app.js?v=20261226-exit-copy" defer></script>
+  <script src="workspace-app.js?v=20261228-homebrew-usage" defer></script>
   <script src="share-short.js?v=20261204-workspace" defer></script>
   <script src="tabletop-resolution.js?v=20261227-d20-2" defer></script>
   <script src="tabletop-resolution-editor.js?v=20261205-spell-scaling" defer></script>
