@@ -14,7 +14,7 @@ require("./tools/regression-legal-notice");
 const { keepD20Prompt } = require("./tools/regression-d20-prompt");
 const { parseCheckArgs, selectChecks, runChecks } = require("./tools/regression-checks");
 const { importQuickBuild, seedQuickBuild } = require("./tools/regression-quick-build");
-const { reloadAsOwner, gotoWorkspaceSheet, disableClassPrompts, targetPicker, clickTabletopUndo, closeDiceRoller, missedNotice, removeUsedWork } = require("./tools/regression-workspace");
+const { expandAction, reloadAsOwner, gotoWorkspaceSheet, disableClassPrompts, targetPicker, clickTabletopUndo, closeDiceRoller, missedNotice, removeUsedWork } = require("./tools/regression-workspace");
 
 // Captured from parser-assisted output at 76a4172, before disconnecting it.
 // Each class row is [mode, minimum level, label, persisted option key].
@@ -1004,13 +1004,13 @@ async function verifyUiAndPersistence(page, url) {
   const sparkCopy = await page.locator("#tabletop-action-panel-action .tabletop-action-description").innerText();
   assert.match(sparkCopy, /神聖火花/); assert.doesNotMatch(sparkCopy, /不死生物/);
   assert.equal(await undeadButton.locator("span").first().textContent(), "焚燒不死");
-  await undeadButton.click();
+  await expandAction(undeadButton);
   assert.match(await page.locator("#tabletop-action-panel-action .tabletop-action-description").innerText(), /不會中止驅散效果/);
   await page.evaluate(() => {
     const level = document.getElementById("level"); level.value = "4"; level.dispatchEvent(new Event("change", {bubbles:true}));
   });
   await page.waitForFunction(() => document.querySelector('[data-action-option-key="dynamic-action-cleric-xonbxu"] > span')?.textContent === "驅散不死");
-  await undeadButton.click();
+  await expandAction(undeadButton);
   assert.doesNotMatch(await page.locator("#tabletop-action-panel-action .tabletop-action-description").innerText(), /光耀傷害|焚燒/);
   await page.evaluate(() => TabletopMode.setTabletopActionHidden("official:action:dynamic-action-cleric-xonbxu", true));
   await undeadButton.waitFor({state:"detached"});
@@ -1254,7 +1254,7 @@ async function verifyBardTabletop(browser, url) {
   page.on("pageerror", error => errors.push(String(error)));
   const choose = async (mode, key) => {
     await page.click("#tabletop-action-tab-" + mode);
-    await page.locator(`#tabletop-action-panel-${mode} [data-action-option-key="${key}"]`).click();
+    await expandAction(page.locator(`#tabletop-action-panel-${mode} [data-action-option-key="${key}"]`));
   };
   const description = page.locator("#tabletop-panel-actions .tabletop-action-description:visible");
   const use = description.locator(".tabletop-action-resource-use");
@@ -1381,7 +1381,7 @@ async function verifyFighterResources(browser, url) {
   const choose = async (mode, key) => {
     await page.evaluate(() => TabletopMode.setPanel("actions"));
     await page.click("#tabletop-action-tab-" + mode);
-    await page.locator(`#tabletop-action-panel-${mode} [data-action-option-key="dynamic-${mode}-fighter-${key}"]`).click();
+    await expandAction(page.locator(`#tabletop-action-panel-${mode} [data-action-option-key="dynamic-${mode}-fighter-${key}"]`));
   };
   const use = page.locator("#tabletop-panel-actions .tabletop-action-description:visible .tabletop-action-resource-use");
   const dialog = page.locator(".app-dialog__surface:visible");
@@ -1605,7 +1605,7 @@ async function verifyLayOnHands(browser, url) {
       TabletopMode.setPanel("actions");
       TabletopActions.setMode("bonus");
     }, { extra, activeConditions });
-    await feature.click();
+    await expandAction(feature);
   };
   const state = () => page.evaluate(() => [TabletopMode.getBuiltInResourceSpent("paladin-lay-on-hands"),
     TabletopMode.getLifeStatus().currentHp, TabletopMode.collectState().activeConditions.sort()]);
@@ -1716,7 +1716,7 @@ async function verifyClericChannelDivinity(browser, url) {
   const state = () => page.evaluate(() => [TabletopMode.getBuiltInResourceSpent("cleric-channel-divinity"),
     TabletopMode.getLifeStatus().currentHp, ...window.channelRolls]);
   const panel = page.locator("#tabletop-action-panel-action");
-  const choose = key => panel.locator(`[data-action-option-key="dynamic-action-cleric-${key}"]`).click();
+  const choose = key => expandAction(panel.locator(`[data-action-option-key="dynamic-action-cleric-${key}"]`));
   const use = panel.locator(".tabletop-action-resource-use");
   const dialog = page.locator(".app-dialog__surface:visible");
   const decide = name => dialog.getByRole("button", { name, exact: true }).click();
@@ -1816,7 +1816,7 @@ async function verifyClericStrikesAndIntervention(browser, url) {
   const errors = [];
   page.on("pageerror", error => errors.push(String(error)));
   const panel = page.locator("#tabletop-action-panel-action");
-  const choose = key => panel.locator(`[data-action-option-key="dynamic-action-cleric-${key}"]`).click();
+  const choose = key => expandAction(panel.locator(`[data-action-option-key="dynamic-action-cleric-${key}"]`));
   const use = panel.locator(".tabletop-action-resource-use");
   const dialog = page.locator(".app-dialog__surface:visible");
   const decide = name => dialog.getByRole("button", { name, exact: true }).click();
@@ -2412,7 +2412,7 @@ async function verifyClassTabletopUpdates(page) {
   };
   const choose = async (mode, key) => {
     await page.click(`#tabletop-action-tab-${mode}`);
-    await page.locator(`#tabletop-action-panel-${mode} [data-action-option-key="${key}"]`).click();
+    await expandAction(page.locator(`#tabletop-action-panel-${mode} [data-action-option-key="${key}"]`));
   };
   await page.evaluate(() => applyStateObject({ class: "wizard", level: "5", race: "human", background: "sage",
     "spellcasting-ability": "int", int: "16", __spellManagement: { version: 2, manual: false, entries: [] } }));
@@ -2690,7 +2690,7 @@ async function verifyRogueActions(browser, url) {
     await page.locator("#tabletop-action-tab-" + mode).click();
     const panel = page.locator("#tabletop-action-panel-" + mode);
     const option = panel.locator('[data-action-option-key="dynamic-' + mode + '-' + key + '"]');
-    if (await option.getAttribute("aria-pressed") !== "true") await option.click();
+    await expandAction(option);
     return panel.locator(".tabletop-action-description:visible");
   };
   const dialog = page.locator(".app-dialog__surface:visible");
@@ -2811,7 +2811,7 @@ async function verifyRangerActions(browser, url) {
   const choose = async (mode, id) => {
     await page.locator("#tabletop-action-tab-" + mode).click();
     const panel = page.locator("#tabletop-action-panel-" + mode);
-    await panel.locator(`[data-action-option-key="dynamic-${mode}-ranger-curated-${id}"]`).click();
+    await expandAction(panel.locator(`[data-action-option-key="dynamic-${mode}-ranger-curated-${id}"]`));
     return panel.locator(".tabletop-action-resource-use");
   };
   const dialog = page.locator(".app-dialog__surface:visible");
@@ -3088,7 +3088,7 @@ async function verifyActionCardLayout(page) {
           if (panel.hidden) continue;
           panel.querySelector('.tabletop-basic-toggle[aria-expanded="false"]')?.click();
           // 點開卡片會重繪整個面板，逐次重取。只檢查會展開說明的選項。
-          const options = () => Array.from(panel.querySelectorAll("[data-action-option-key][aria-pressed]"));
+          const options = () => Array.from(panel.querySelectorAll("[data-action-option-key][aria-expanded]"));
           for (const { dataset } of options()) {
             const key = dataset.actionOptionKey;
             const button = options().find(node => node.dataset.actionOptionKey === key);
@@ -3128,6 +3128,75 @@ async function verifyActionCardLayout(page) {
   console.log(`320px：${summary.characters} 組角色，${summary.cards} 張說明，${summary.areas} 個操作區。`);
 }
 
+// 行動按鈕再按一次收回說明，五個分頁與自訂按鈕一致。執行能力後說明保持展開。
+async function verifyActionCardToggle(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 360, height: 800 }, reducedMotion: "reduce" });
+  const errors = [];
+  page.on("pageerror", error => errors.push(String(error)));
+  try {
+    await gotoWorkspaceSheet(page, url);
+    const custom = await page.evaluate(async () => {
+      await applyStateObject({ class: "bard", level: "5", cha: "18", race: "human", background: "entertainer" });
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("actions");
+      TabletopMode.setTabletopFavorites(["official:bonus:dynamic-bonus-class-r7asqs", "official:basic:attack"]);
+      return "custom:" + TabletopMode.addCustomTabletopAction({ mode: "bonus", label: "測試自訂動作", description: "自訂說明" }).action.id;
+    });
+    const inspiration = "dynamic-bonus-class-r7asqs";
+    for (const [mode, first, second] of [
+      ["action", "natural-20", null], ["bonus", inspiration, custom], ["movement", "cover", "climbing"],
+      ["reaction", "opportunity-attack", null], ["favorites", "official:bonus:" + inspiration, "official:basic:attack"]
+    ]) {
+      await page.locator("#tabletop-action-tab-" + mode).click();
+      const panel = page.locator("#tabletop-action-panel-" + mode);
+      const option = key => panel.locator(`[data-action-option-key="${key}"]`);
+      const card = panel.locator(".tabletop-action-description");
+      const check = async (key, open) => {
+        assert.equal(await option(key).getAttribute("aria-expanded"), String(open), mode + " " + key);
+        assert.equal(await option(key).evaluate(node => node.classList.contains("is-selected")), open);
+      };
+      await check(first, false);
+      await option(first).click();
+      await check(first, true);
+      assert.equal(await card.count(), 1);
+      await option(first).click();
+      await check(first, false);
+      assert.equal(await card.count(), 0, mode + "：再按同一顆收回說明");
+      // 鍵盤同樣能展開與收回，焦點留在按鈕上。
+      await option(first).focus();
+      for (const open of [true, false]) {
+        await page.keyboard.press("Enter");
+        await check(first, open);
+        assert.equal(await option(first).evaluate(node => node === document.activeElement), true, mode + "：焦點留在原按鈕");
+      }
+      if (second) {
+        await option(first).click();
+        await option(second).click();
+        await check(first, false);
+        await check(second, true);
+        assert.equal(await card.count(), 1, "點另一顆改看另一份說明");
+        await option(second).click();
+        assert.equal(await card.count(), 0);
+      }
+    }
+    // 收回後切換分頁不會自己打開。
+    await page.locator("#tabletop-action-tab-action").click();
+    await page.locator("#tabletop-action-tab-bonus").click();
+    const bonus = page.locator("#tabletop-action-panel-bonus");
+    assert.equal(await bonus.locator(".tabletop-action-description").count(), 0);
+    await bonus.locator(`[data-action-option-key="${inspiration}"]`).click();
+    await bonus.locator(".tabletop-action-resource-use").click();
+    await page.locator(".app-dialog__surface:visible").getByRole("button", { name: "給予激勵", exact: true }).click();
+    await page.waitForFunction(() => TabletopMode.getBuiltInResourceSpent("bard-inspiration") === 1);
+    assert.match(await bonus.locator(".tabletop-action-resource-status").innerText(), /剩 3／4 次/u, "執行後說明保持展開");
+    assert.equal(await page.locator(`#tabletop-action-panel-action [data-action-option-key="${inspiration}"]`).count(), 0, "激勵只列在附贈頁");
+    assert.deepEqual(errors, []);
+    console.log("行動按鈕再按一次收回說明的回歸通過。");
+  } finally {
+    await page.close();
+  }
+}
+
 async function verifyOperationArea(browser, url) {
   const page = await browser.newPage({ reducedMotion: "reduce" });
   const errors = [];
@@ -3141,7 +3210,7 @@ async function verifyOperationArea(browser, url) {
       TabletopMode.setPanel("actions");
       TabletopActions.setMode("bonus");
     }, { id, level });
-    await panel.locator(`[data-action-option-key="${key}"]`).click();
+    await expandAction(panel.locator(`[data-action-option-key="${key}"]`));
   };
   const checkWidths = async count => {
     for (const width of [320, 520, 521, 720]) {
@@ -3193,7 +3262,7 @@ async function verifyPaladinStates(browser, url) {
     TabletopActions.setMode("bonus");
   }, { level, extra });
   const panel = page.locator("#tabletop-action-panel-bonus");
-  const choose = key => panel.locator('[data-action-option-key="dynamic-bonus-paladin-curated-' + key + '"]').click();
+  const choose = key => expandAction(panel.locator('[data-action-option-key="dynamic-bonus-paladin-curated-' + key + '"]'));
   const use = panel.locator(".tabletop-action-resource-use");
   const recover = panel.getByRole("button", { name: "恢復 1 次", exact: true });
   const dialog = page.locator(".app-dialog__surface:visible");
@@ -3440,7 +3509,7 @@ async function verifySharedActionResolution(browser, url) {
   const rolls = page.locator("#dice-roller-stage");
   const closeRoll = () => page.locator("#dice-roller-close").click();
   const panel = page.locator("#tabletop-action-panel-action");
-  const choose = key => panel.locator(`[data-action-option-key="${key}"]`).click();
+  const choose = key => expandAction(panel.locator(`[data-action-option-key="${key}"]`));
   try {
     await gotoWorkspaceSheet(page, url);
     await page.evaluate(async () => {
@@ -7068,14 +7137,14 @@ async function verifyMergedActionUi(browser, url) {
       assert.equal(expandedOrder.indexOf("natural-20"), expandedOrder.indexOf("utilize") + 1, "expanded natural 20 follows Utilize");
       const hide = page.locator('#tabletop-basic-options [data-action-option-key="hide"]');
       await hide.click();
-      assert.equal(await hide.getAttribute("aria-pressed"), "true");
+      assert.equal(await hide.getAttribute("aria-expanded"), "true");
       assert.equal(await page.locator("#tabletop-action-panel-action .tabletop-action-description__copy").innerText(), hideCopy);
       await page.locator("#tabletop-basic-toggle").click();
       await page.waitForFunction(() => !document.querySelector(".tabletop-action-ghost"));
       assert.deepEqual((await actionOrder()).slice(0, 2), ["tabletop-basic-toggle", "natural-20"], "collapsing restores the normal button order");
       await natural20.focus();
       await page.keyboard.press("Enter");
-      assert.equal(await natural20.getAttribute("aria-pressed"), "true");
+      assert.equal(await natural20.getAttribute("aria-expanded"), "true");
       assert.equal(await page.locator("#tabletop-action-panel-action .tabletop-action-description__copy").innerText(), natural20Copy);
       assert.equal(await natural20.evaluate(el => {
         const rect = el.getBoundingClientRect();
@@ -7087,9 +7156,11 @@ async function verifyMergedActionUi(browser, url) {
       await assertRuleTag(cover);
       assert.deepEqual(await page.locator("#tabletop-action-panel-movement .tabletop-action-options .tabletop-action-option")
         .evaluateAll(buttons => buttons.slice(0, 2).map(button => button.dataset.actionOptionKey)), ["cover", "climbing"], "cover immediately precedes climbing");
+      // 前一個寬度展開的說明還在，先收回再用鍵盤展開。
+      if (await cover.getAttribute("aria-expanded") === "true") await cover.click();
       await cover.focus();
       await page.keyboard.press("Enter");
-      assert.equal(await cover.getAttribute("aria-pressed"), "true");
+      assert.equal(await cover.getAttribute("aria-expanded"), "true");
       assert.equal(await page.locator("#tabletop-action-panel-movement .tabletop-action-description__copy").innerText(), coverCopy);
       assert.equal(await cover.evaluate(el => {
         const rect = el.getBoundingClientRect();
@@ -7097,9 +7168,9 @@ async function verifyMergedActionUi(browser, url) {
       }), true, "cover remains within the viewport with a usable target");
       await page.locator("#tabletop-action-tab-reaction").click();
       await page.locator("#tabletop-action-tab-movement").click();
-      assert.equal(await cover.getAttribute("aria-pressed"), "true", "switching tabs preserves cover selection");
+      assert.equal(await cover.getAttribute("aria-expanded"), "true", "switching tabs preserves cover selection");
       await page.locator("#tabletop-action-tab-action").click();
-      assert.equal(await natural20.getAttribute("aria-pressed"), "true", "switching tabs preserves natural 20 selection");
+      assert.equal(await natural20.getAttribute("aria-expanded"), "true", "switching tabs preserves natural 20 selection");
     }
     await page.setViewportSize({ width: 1280, height: 800 });
     const toggle = page.locator("#tabletop-basic-toggle");
@@ -7646,7 +7717,7 @@ async function verifyFillValuesInSpellsAndActions(browser, url) {
     assert.equal(created.ok, true);
     await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("actions"); });
     await page.click("#tabletop-action-tab-bonus");
-    await page.locator(`#tabletop-action-panel-bonus [data-action-option-key="custom:${created.action.id}"]`).click();
+    await expandAction(page.locator(`#tabletop-action-panel-bonus [data-action-option-key="custom:${created.action.id}"]`));
     const copy = page.locator("#tabletop-action-panel-bonus .tabletop-action-description");
     assert.match(await copy.innerText(), /恢復 1d10\+5；3d10\+2；3d8\+3；最多 3 名；\{不認得\}。/u, "custom button text fills in the current numbers");
     assert.deepEqual(await copy.locator(".tabletop-dice-expression").allTextContents(), ["1d10+5", "3d10+2", "3d8+3"]);
@@ -7770,7 +7841,7 @@ async function verifyFillValuesInSpellsAndActions(browser, url) {
       await dialog.waitFor({ state: "detached" });
       await page.evaluate(() => TabletopMode.setPanel("actions"));
       await page.click("#tabletop-action-tab-bonus");
-      await page.locator(`#tabletop-action-panel-bonus [data-action-option-key="custom:${created.action.id}"]`).click();
+      await expandAction(page.locator(`#tabletop-action-panel-bonus [data-action-option-key="custom:${created.action.id}"]`));
       assert.equal((await copy.innerText()).replace(/\u2060/gu, "").includes(`；${shown}d8+3；`), true, `custom button: shows ${shown}d8+3`);
       assert.deepEqual(await copy.locator(".tabletop-dice-expression").allTextContents(), ["1d10+5", "3d10+2"], `custom button: a dice count of ${shown} is plain text`);
     }
@@ -9569,7 +9640,7 @@ async function verifyUserFeatDice(browser, url) {
   const description = mode => page.locator(`#tabletop-action-panel-${mode} .tabletop-action-description`);
   const open = async (mode, key) => {
     await page.click(`#tabletop-action-tab-${mode}`);
-    await page.locator(`#tabletop-action-panel-${mode} [data-action-option-key="${key}"]`).click();
+    await expandAction(page.locator(`#tabletop-action-panel-${mode} [data-action-option-key="${key}"]`));
   };
   const toasts = () => page.locator(".app-toast").allTextContents();
   try {
@@ -9640,7 +9711,7 @@ async function verifyUserFeatResourceUse(browser, url) {
   const description = mode => page.locator(`#tabletop-action-panel-${mode} .tabletop-action-description`);
   const open = async (mode, optionKey) => {
     await page.click(`#tabletop-action-tab-${mode}`);
-    await page.locator(`#tabletop-action-panel-${mode} [data-action-option-key="${optionKey}"]`).click();
+    await expandAction(page.locator(`#tabletop-action-panel-${mode} [data-action-option-key="${optionKey}"]`));
   };
   const decision = () => page.getByRole("alertdialog").filter({ hasText: "消耗 1 次銳眼" });
   const use = async mode => {
@@ -9734,7 +9805,7 @@ async function verifyUserSubclassResourceButtons(browser, url) {
   const description = mode => page.locator(`#tabletop-action-panel-${mode} .tabletop-action-description`);
   const open = async (mode, optionKey) => {
     await page.click(`#tabletop-action-tab-${mode}`);
-    await page.locator(`#tabletop-action-panel-${mode} [data-action-option-key="${optionKey}"]`).click();
+    await expandAction(page.locator(`#tabletop-action-panel-${mode} [data-action-option-key="${optionKey}"]`));
   };
   const use = async (mode, text) => {
     await description(mode).locator(".tabletop-action-resource-use").click();
@@ -9837,7 +9908,7 @@ async function verifyUserSubclassActionConfirmation(browser, url) {
     const panel = page.locator("#tabletop-action-panel-action");
     const option = panel.locator(`[data-action-option-key="${actionKey}"]`);
     const openUse = async () => {
-      await option.click();
+      await expandAction(option);
       await panel.locator(".tabletop-action-resource-use").click();
       const confirmation = page.getByRole("alertdialog").filter({ hasText: "使用雲石擊" });
       await confirmation.waitFor();
@@ -9906,7 +9977,7 @@ async function verifyOriginalExpansionFeats(browser, url) {
   const description = mode => page.locator(`#tabletop-action-panel-${mode} .tabletop-action-description`);
   const open = async (mode, optionKey) => {
     await page.click(`#tabletop-action-tab-${mode}`);
-    await page.locator(`#tabletop-action-panel-${mode} [data-action-option-key="${optionKey}"]`).click();
+    await expandAction(page.locator(`#tabletop-action-panel-${mode} [data-action-option-key="${optionKey}"]`));
   };
   try {
     await gotoWorkspaceSheet(page, url);
@@ -10875,7 +10946,7 @@ async function verifyRageStateLifecycle(browser, url) {
         TabletopActions.setMode("action");
       });
       const panel = page.locator("#tabletop-action-panel-action");
-      await panel.locator('[data-action-option-key="dynamic-action-barbarian-curated-persistent-rage"]').click();
+      await expandAction(panel.locator('[data-action-option-key="dynamic-action-barbarian-curated-persistent-rage"]'));
       return panel.locator(".tabletop-action-description .tabletop-action-resource-use");
     };
     const recoveryStatus = () => page.evaluate(() => ["barbarian-rage", "barbarian-persistent-rage"]
@@ -11615,7 +11686,7 @@ async function verifyClassActionEffects(page) {
   assert.equal(roll.expression, "3d4+2");
   assert.match(roll.label, /散射光束.*光耀/);
   const triggerEffect = async key => {
-    await panel.locator('[data-action-option-key="' + key + '"]').click();
+    await expandAction(panel.locator('[data-action-option-key="' + key + '"]'));
     await panel.locator('[data-action-resolution="' + key + '"]').click();
   };
   const latestRoll = () => page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1"))[0]);
@@ -11718,7 +11789,7 @@ async function verifyClassActionEffects(page) {
     DiceRoller.setEnabled(true);
   });
   const reaction = page.locator("#tabletop-action-panel-reaction");
-  const choose = key => reaction.locator('[data-action-option-key="test-' + key + '"]').click();
+  const choose = key => expandAction(reaction.locator('[data-action-option-key="test-' + key + '"]'));
   const spend = reaction.locator(".tabletop-action-resource-use");
   const decision = page.locator(".app-dialog__surface:visible");
   const confirm = () => decision.getByRole("button", { name: "使用能力", exact: true }).click();
@@ -11974,7 +12045,7 @@ function listChecks(section) {
   const cleric = [verifyClericChannelDivinity, verifyClericStrikesAndIntervention, verifyClericActions, verifySelfSpells];
   const rogue = [verifyRogueActions, verifyRogueChecks, verifyRogueDamage, verifyRogueHiding, verifyInvisibility];
   const classActions = [
-    verifyBardTabletop, verifyOperationArea, ...cleric, verifyLayOnHands, verifyPaladinAuras, verifyPaladinStates, verifyPaladinActions,
+    verifyBardTabletop, verifyActionCardToggle, verifyOperationArea, ...cleric, verifyLayOnHands, verifyPaladinAuras, verifyPaladinStates, verifyPaladinActions,
     verifyFighterResources, verifyRangerActions, ...rangerChecks, ...rogue, verifyBarbarianActions, verifyBardActions, verifyDruidActions,
     verifyMonkActions, verifySorcererActions, verifyWarlockActions, verifyWizardActions, verifySrdSubclassTabletop, verifyFavoriteActions
   ];
@@ -11993,7 +12064,7 @@ function listChecks(section) {
     "--cleric-only": cleric,
     "--druid-only": [verifyDruidActions],
     "--resolution-only": [verifySharedActionResolution, verifyWeaponAttacks, onSheetPage(verifyManualWeaponVisibility), verifyEquipmentLoadout],
-    "--operation-area-only": [verifyBardTabletop, verifyOperationArea, verifyFavoriteActions, verifyUserFeatDice, verifyUserClassOptionsTabletop],
+    "--operation-area-only": [verifyBardTabletop, verifyActionCardToggle, verifyOperationArea, verifyFavoriteActions, verifyUserFeatDice, verifyUserClassOptionsTabletop],
     "--class-actions-only": [
       ...classActions, onSheetPage(verifyActionCoverage), onSheetPage(verifyClassTabletopUpdates), verifyRageStateLifecycle,
       verifyUserSubclassActionConfirmation, verifyUserClassOptionsTabletop

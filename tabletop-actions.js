@@ -3964,7 +3964,7 @@
       const key = selectionKey(option);
       button.dataset.actionOptionKey = key;
       if (option.inBasicGroup) button.dataset.basicAction = "true";
-      button.setAttribute("aria-pressed", String(key === selectedKey));
+      button.setAttribute("aria-expanded", String(key === selectedKey));
       if (key === selectedKey) button.classList.add("is-selected");
       let buttonLabel = api.getButtonLabel(option);
       if (option.source === "職業" || option.source === "種族") buttonLabel = OPTION_BUTTON_LABELS[buttonLabel] || buttonLabel;
@@ -3978,7 +3978,7 @@
       if (tag) button.appendChild(tag);
       // 舊常用按鈕只連到原法術說明。按 ID 開啟不會提供第二個施法入口。
       if (option.detailSpellId) {
-        button.removeAttribute("aria-pressed");
+        button.removeAttribute("aria-expanded");
         button.setAttribute("aria-haspopup", "dialog");
         button.setAttribute("aria-label", `${buttonLabel}，查看${buttonTag}`);
         button.addEventListener("click", () => void globalScope.TabletopSpells.showSpellDetail(option.detailSpellId, button));
@@ -3990,8 +3990,9 @@
         (tag || button).appendChild(createElement("span", "tabletop-action-option__count", `${pool.left}/${pool.max}`));
         if (pool.left < getMagicActionCost(option.magicItemAction.action)[0]) button.classList.add("is-depleted");
       }
+      // 再按同一顆收回說明。執行能力後不自動收起，玩家常要接著看餘量或按次操作。
       button.addEventListener("click", () => {
-        selectedOptionKeys.set(mode, key);
+        selectedOptionKeys.set(mode, selectedOptionKeys.get(mode) === key ? "" : key);
         renderActionPanel(mode);
         const description = panel.querySelector(".tabletop-action-description");
         const active = panel.querySelector(".tabletop-action-option.is-selected");

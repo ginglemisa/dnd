@@ -8,7 +8,7 @@ const http = require("node:http");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
 const { keepD20Prompt } = require("./tools/regression-d20-prompt");
-const { gotoWorkspaceSheet, reloadAsOwner, disableClassPrompts, targetPicker, clickTabletopUndo } = require("./tools/regression-workspace");
+const { expandAction, gotoWorkspaceSheet, reloadAsOwner, disableClassPrompts, targetPicker, clickTabletopUndo } = require("./tools/regression-workspace");
 
 // 狀態卡的結束按鈕縮在右上角，可點範圍仍有 44px。
 async function checkEndButton(card, name) {
@@ -80,7 +80,7 @@ async function checkLandCircle(browser, baseUrl) {
     DiceRoller.setEnabled(false);
   }, extra);
   const action = page.locator("#tabletop-action-panel-action");
-  const choose = key => action.locator(`[data-action-option-key="${key}"]`).click();
+  const choose = key => expandAction(action.locator(`[data-action-option-key="${key}"]`));
   const use = action.locator(".tabletop-action-resource-use");
   const dialog = page.locator(".app-dialog__surface:visible");
   const decide = name => dialog.getByRole("button", { name, exact: true }).click();

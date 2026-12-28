@@ -8,7 +8,7 @@ const http = require("node:http");
 const path = require("node:path");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
-const { gotoWorkspaceSheet, targetPicker } = require("./tools/regression-workspace");
+const { expandAction, gotoWorkspaceSheet, targetPicker } = require("./tools/regression-workspace");
 const { verifyUserApplication } = require("./tools/regression-user-application");
 
 const LIBRARY_KEY = "dnd.userContentLibrary.v1";
@@ -125,7 +125,7 @@ async function useTideAction(page, id) {
   await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("actions"); });
   await page.locator("#tabletop-action-tab-action").click();
   const panel = page.locator("#tabletop-action-panel-action");
-  await panel.locator(`[data-action-option-key$="${id}-f1-a1"]`).click();
+  await expandAction(panel.locator(`[data-action-option-key$="${id}-f1-a1"]`));
   await panel.getByRole("button", { name: /^使用指出方位/u }).click();
   await action(page, "使用能力").click();
 }
@@ -1880,7 +1880,7 @@ async function testClassActionConfirmation(browser, url) {
     const panel = page.locator("#tabletop-action-panel-action");
     const option = panel.locator(`[data-action-option-key="${id}-f1-a1"]`);
     const openUse = async () => {
-      await option.click();
+      await expandAction(option);
       await panel.getByRole("button", { name: /^使用鹽花擊/u }).click();
     };
     const read = () => page.evaluate(id => ({
@@ -2026,7 +2026,7 @@ async function testClassActionAuthor(browser, url) {
     const panel = page.locator("#tabletop-action-panel-reaction");
     const control = panel.getByRole("button", { name: /^使用迎浪反擊/u });
     const openUse = async () => {
-      await panel.locator(`[data-action-option-key="${id}-f2-a1"]`).click();
+      await expandAction(panel.locator(`[data-action-option-key="${id}-f2-a1"]`));
       await control.click();
     };
     const spent = () => page.evaluate(key => TabletopMode.getBuiltInResourceSpent(key), resourceKey);
@@ -2059,7 +2059,7 @@ async function testClassActionAuthor(browser, url) {
     assert.equal(await spent(), 0);
     await page.evaluate(() => TabletopMode.setPanel("actions"));
     await page.locator("#tabletop-action-tab-reaction").click();
-    await panel.locator(`[data-action-option-key="${id}-f2-a1"]`).click();
+    await expandAction(panel.locator(`[data-action-option-key="${id}-f2-a1"]`));
     await panel.getByRole("button", { name: /^使用迎浪重擊/u }).click();
     assert.match(await dialog(page).innerText(), /消耗 1 點礁鼓節拍（4 → 3），擲 2d6\+5/u);
     await action(page, "使用能力").click();
@@ -2121,7 +2121,7 @@ async function testSpellSlotActions(browser, url) {
     }, { id, subclassId });
     await page.locator("#tabletop-action-tab-action").click();
     const panel = page.locator("#tabletop-action-panel-action");
-    const chooseAction = key => panel.locator(`[data-action-option-key="${key}-f1-a1"]`).click();
+    const chooseAction = key => expandAction(panel.locator(`[data-action-option-key="${key}-f1-a1"]`));
     const use = panel.getByRole("button", { name: "使用能力", exact: true });
     const slot = () => dialog(page).getByLabel("使用環位", { exact: true });
     const spent = () => page.evaluate(() => {
@@ -2476,7 +2476,7 @@ async function testClassCrafting(browser, url) {
     await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("actions"); });
     await page.locator("#tabletop-action-tab-action").click();
     const openCrafting = async () => {
-      await page.locator(`[data-action-option-key="${featureId}-craft"]`).click();
+      await expandAction(page.locator(`[data-action-option-key="${featureId}-craft"]`));
       await page.locator("#tabletop-action-panel-action").getByRole("button", { name: "製作成品", exact: true }).click();
     };
     await openCrafting();
@@ -2715,7 +2715,7 @@ async function testClassChargeConversion(browser, url) {
       autosave: getStoredCharacterAutosave()
     }), { ordinary, crafted });
     async function openConversion() {
-      await page.locator(`[data-action-option-key="${featureId}-charge"]`).click();
+      await expandAction(page.locator(`[data-action-option-key="${featureId}-charge"]`));
       await page.locator("#tabletop-action-panel-action").getByRole("button", { name: "補充成品充能", exact: true }).click();
     }
     const choice = label => dialog(page).getByLabel(label, { exact: true });
@@ -2826,7 +2826,7 @@ async function testClassSpellStorage(browser, url) {
     const read = () => page.evaluate(() => collectStateObject().__inventory.items);
     const usage = () => page.evaluate(() => collectStateObject().__spellSlotsUsed || {});
     async function openStorage() {
-      await page.locator(`[data-action-option-key="${featureId}-store-spell"]`).click();
+      await expandAction(page.locator(`[data-action-option-key="${featureId}-store-spell"]`));
       await page.locator("#tabletop-action-panel-action").getByRole("button", { name: "將法術存入物品", exact: true }).click();
     }
     const spell = () => dialog(page).getByLabel("法術", { exact: true });
@@ -2936,7 +2936,7 @@ async function testClassArmorModes(browser, url) {
       autosave: getStoredCharacterAutosave()
     }), featureId);
     async function openMode() {
-      await page.locator(`[data-action-option-key="${featureId}-armor-mode"]`).click();
+      await expandAction(page.locator(`[data-action-option-key="${featureId}-armor-mode"]`));
       await page.locator("#tabletop-action-panel-action").getByRole("button", { name: "設定護甲模式", exact: true }).click();
     }
     const restChoice = () => dialog(page).getByLabel("護甲模式（礁面織甲）", { exact: true });
@@ -3035,7 +3035,7 @@ async function testClassTurrets(browser, url) {
       history: JSON.parse(localStorage.getItem("dnd.diceRollHistory.v1") || "[]") }), featureId);
     async function openAction(key, button, mode = "action") {
       await page.locator(`#tabletop-action-tab-${mode}`).click();
-      await page.locator(`[data-action-option-key="${key}"]`).click();
+      await expandAction(page.locator(`[data-action-option-key="${key}"]`));
       await page.locator(`#tabletop-action-panel-${mode}`).getByRole("button", { name: button, exact: true }).click();
     }
     const deploy = () => openAction(`${featureId}-deploy`, "部署砲台");
@@ -3164,7 +3164,7 @@ async function testGrowingCompanions(browser, url) {
     }), featureId);
     async function openAction(key, label) {
       await page.locator("#tabletop-action-tab-action").click();
-      await page.locator(`[data-action-option-key="${key}"]`).click();
+      await expandAction(page.locator(`[data-action-option-key="${key}"]`));
       await page.locator("#tabletop-action-panel-action").getByRole("button", { name: label, exact: true }).click();
     }
     for (const _repeat of [1, 2]) {
@@ -3372,7 +3372,7 @@ async function testClassAlchemy(browser, url) {
     });
     async function specify() {
       await page.locator("#tabletop-action-tab-action").click();
-      await page.locator(`[data-action-option-key="${featureId}-brew"]`).click();
+      await expandAction(page.locator(`[data-action-option-key="${featureId}-brew"]`));
       await page.locator("#tabletop-action-panel-action").getByRole("button", { name: "指定調製", exact: true }).click();
       await dialog(page).getByLabel("方案", { exact: true }).selectOption(`${featureId}-o1`);
       const slot = dialog(page).getByLabel("法術位", { exact: true });

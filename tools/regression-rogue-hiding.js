@@ -38,7 +38,7 @@ async function verifyRogueHiding(browser, url) {
   const card = async key => {
     const panel = page.locator("#tabletop-action-panel-bonus");
     const option = panel.locator(`[data-action-option-key="${key}"]`);
-    if (await option.getAttribute("aria-pressed") !== "true") await option.click();
+    if (await option.getAttribute("aria-expanded") !== "true") await option.click();
     return panel.locator(".tabletop-action-description:visible");
   };
   const cunning = () => card("dynamic-bonus-class-1vms7ce");
@@ -355,7 +355,7 @@ async function verifyRogueHiding(browser, url) {
     await page.evaluate(() => TabletopActions.setMode("action"));
     if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
     const basicHide = page.locator('#tabletop-basic-options [data-action-option-key="hide"]');
-    if (await basicHide.getAttribute("aria-pressed") !== "true") await basicHide.click();
+    if (await basicHide.getAttribute("aria-expanded") !== "true") await basicHide.click();
     await button(page.locator("#tabletop-action-panel-action .tabletop-action-description:visible"), "躲藏").click();
     await decide("力量 +4，有優勢");
     await die(2, 12);
@@ -437,7 +437,7 @@ async function verifyRogueHiding(browser, url) {
       await page.evaluate(() => TabletopActions.setMode("action"));
       const panel = page.locator("#tabletop-action-panel-action");
       const option = panel.locator('[data-action-option-key="dynamic-action-feat-curated-wg0piw"]');
-      if (await option.getAttribute("aria-pressed") !== "true") await option.click();
+      if (await option.getAttribute("aria-expanded") !== "true") await option.click();
       return panel.locator(".tabletop-action-description:visible").innerText();
     };
     assert.match(await kit(3), /快手：可用附贈動作/u);

@@ -111,4 +111,9 @@ async function removeUsedWork(page, remove, value) {
   if (!removed.ok) throw new Error(`無法移除作品：${JSON.stringify(removed)}`);
 }
 
-module.exports = { targetPicker, gotoWorkspaceSheet, disableClassPrompts, reloadAsOwner, swipeToastsAway, missedNotice, clickTabletopUndo, closeDiceRoller, removeUsedWork };
+// 跑團行動按鈕再按一次會收回說明，已展開時不再按。
+async function expandAction(option) {
+  if (await option.getAttribute("aria-expanded") !== "true") await option.click();
+}
+
+module.exports = { expandAction, targetPicker, gotoWorkspaceSheet, disableClassPrompts, reloadAsOwner, swipeToastsAway, missedNotice, clickTabletopUndo, closeDiceRoller, removeUsedWork };

@@ -183,7 +183,7 @@ async function verifyRogueDamage(browser, url) {
     // 動作卡的手動入口，沿用同一組選項。
     const manualSneak = async () => {
       const option = page.locator('#tabletop-action-panel-action [data-action-option-key="dynamic-action-rogue-curated-sneak-attack"]');
-      if (await option.getAttribute("aria-pressed") !== "true") await option.click();
+      if (await option.getAttribute("aria-expanded") !== "true") await option.click();
       await page.getByRole("button", { name: "擲偷襲傷害", exact: true }).click();
     };
     await manualSneak();
