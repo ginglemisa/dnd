@@ -73,8 +73,13 @@ async function verifyHomeGuides(browser, url) {
     const before = await snapshot();
     for (const [kind, name, width] of [["sheet", "認識角色卡", 320], ["tabletop", "初次遊玩", 1280], ["skip", "認識角色卡", 390]]) {
       await page.setViewportSize({ width, height: 800 });
-      const title = await home.getByRole("heading", { name: "我的角色" }).boundingBox();
-      const box = await guide.boundingBox();
+      await page.waitForFunction(width => innerWidth === width, width);
+      // 改寬度後要過幾個影格才定位，兩者在同一刻量，免得拿舊版面的標題比新版面的按鈕。
+      const heading = await home.getByRole("heading", { name: "我的角色" }).elementHandle();
+      const [title, box] = await guide.evaluate((button, heading) => [heading, button].map(node => {
+        const { x, y, width, height } = node.getBoundingClientRect();
+        return { x, y, width, height };
+      }), heading);
       assert(box.x >= title.x + title.width && box.x + box.width <= width && box.y < title.y + title.height);
       await guide.click();
       const dialog = page.getByRole("dialog", { name: "使用說明" });
