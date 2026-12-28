@@ -15976,12 +15976,12 @@ async function verifyUserCreatures(browser, url) {
     }), [[["霧沼狼", true], ["<b>壞狼", true]], false, "user-creature-k3m9q2xa", "wolf", "霧中潛行。 在霧氣裡也可以躲藏，和狼一樣。", "狼",
       true, true, true, true, false, 8], "user creatures join the catalog last, SRD names win, the card renders every entry kind and player text stays text");
 
-    // 查詢視窗：自創標籤、「共 N 隻（自創 2）」、來源篩選（只在有自訂生物時出現）。
+    // 查詢視窗：自創標籤、「共 N 隻（自創 2）」及來源篩選。總數包含本機可查閱的 MM 卡。
     await page.locator("#utility-menu-toggle").click();
     await page.locator("#bestiary-viewer-btn").click();
     const viewer = page.locator('.app-dialog[data-variant="bestiary-viewer"]');
     await viewer.waitFor();
-    const total = await page.evaluate(() => BestiaryCatalog.list().length);
+    const total = await page.evaluate(() => BestiaryCatalog.listForBrowse().length);
     assert.deepEqual(await viewer.evaluate(dialog => [dialog.querySelector(".bestiary-viewer__subtitle").textContent,
       dialog.querySelector('.bestiary-viewer__item[data-creature-id="user-creature-k3m9q2xa"] .bestiary-viewer__row').textContent,
       dialog.querySelectorAll(".bestiary-viewer__list img").length, window.__creatureXss === 1]),
@@ -16864,9 +16864,19 @@ async function verifyBestiaryViewer(browser, url) {
     await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.BestiaryViewer && window.BestiaryCatalog && window.UserContent);
     await page.evaluate(async () => { applyStateObject({ class: "fighter", level: "3", race: "human", background: "soldier" }); await saveAllFields(); });
+    // 讓有無私人內容包的工作樹都測到相同的查閱卡與挑選邊界。
+    const installBrowseFixture = () => {
+      const meta = { id: "mm_demo", name: "查閱測試獸", nameEn: "Demo Creature", type: ["celestial", "fiend"] };
+      window.privateBestiaryData = {
+        rows: [{ ...BestiaryCatalog.getRow("wolf"), ...meta }],
+        creatures: { mm_demo: { ...BestiaryCatalog.get("wolf"), ...meta, source: "mm", self: meta.name } }
+      };
+      window.privateBestiaryDescriptions = { mm_demo: "測試專屬介紹" };
+      return BestiaryCatalog.list().length + 1;
+    };
+    const total = await page.evaluate(installBrowseFixture);
     await openViewer(page);
     // 清單：同步索引、依 CR 低→高分組，組標題「CR 0」與「XP 10・N 隻」；一列＝中文名、英文名、CR、體型類型、☆。
-    const total = await page.evaluate(() => BestiaryCatalog.list().length);
     assert.deepEqual(await viewer.evaluate(dialog => [dialog.querySelector("h2").textContent, dialog.querySelector(".bestiary-viewer__subtitle").textContent,
       dialog.querySelector(".bestiary-viewer__group").textContent, dialog.querySelectorAll(".bestiary-viewer__item").length,
       dialog.querySelector('.bestiary-viewer__item[data-creature-id="wolf"] .bestiary-viewer__row').textContent,
@@ -16893,6 +16903,20 @@ async function verifyBestiaryViewer(browser, url) {
     await viewer.locator(".bestiary-viewer__search").fill("");
     // 篩選：類型＋CR 範圍；「篩選中：…　清除篩選」；篩選鈕的數字。
     await viewer.locator(".bestiary-viewer__filter-toggle").click();
+    await viewer.locator('[data-filter-source="mm"]').click();
+    await viewer.locator('[data-filter-value="fiend"]').click();
+    assert.deepEqual(await ids(), ["mm_demo"]);
+    await viewer.locator(".bestiary-viewer__row").click();
+    await card.locator(".monster-srd__abilities").waitFor();
+    assert.equal(await card.locator(".bestiary-card__intro").textContent(), "測試專屬介紹");
+    assert.equal(await card.locator(".bestiary-card__source").textContent(), "MM（私人內容包）");
+    assert.deepEqual(await page.evaluate(() => {
+      const c = BestiaryCatalog;
+      return [c.has("mm_demo"), c.get("mm_demo"), c.getRow("mm_demo"), c.getTabletopView("mm_demo"), c.findByName("查閱測試獸")];
+    }), [false, null, null, null, null], "查閱卡不進跑團與名稱連結");
+    await card.locator(".app-dialog__close").click();
+    await viewer.locator('[data-filter-value="fiend"]').click();
+    await viewer.locator('[data-filter-source="all"]').click();
     await viewer.locator('.bestiary-viewer__chip[data-filter-value="beast"]').click();
     await viewer.locator('select[aria-label="CR 下限"]').selectOption("1");
     await viewer.locator('select[aria-label="CR 上限"]').selectOption("3");
@@ -16927,8 +16951,11 @@ async function verifyBestiaryViewer(browser, url) {
     assert.deepEqual([await ids(), await viewer.locator(".bestiary-viewer__sort").inputValue(), await viewer.locator(".bestiary-viewer__subtitle").textContent(),
       await viewer.locator(".bestiary-viewer__bookmark-toggle").getAttribute("aria-pressed")], [["mage", "wolf"], "added", "書籤 2 隻", "true"], "only bookmarks, in the order they were added");
     // 資料卡：疊在清單上，標題列 ★、英文名，頁尾「譯自 SRD 5.2.1」，沒有底部按鈕；法術連結開法術詳情，裝備對得到才是連結。
+    const intro = `測試共用介紹 ${xss}\n\n個別補充 {狼}`;
+    await page.evaluate(intro => { window.privateBestiaryDescriptions = { aboleth: intro, wolf: intro }; }, intro);
     await viewer.locator('.bestiary-viewer__item[data-creature-id="mage"] .bestiary-viewer__row').click();
     await card.locator(".monster-srd__abilities").waitFor();
+    assert.equal(await card.locator(".bestiary-card__intro").count(), 0, "未補介紹的 SRD 卡維持原狀");
     assert.deepEqual(await card.evaluate(dialog => [dialog.querySelector("h2").textContent, dialog.querySelector(".bestiary-card__name-en").textContent,
       dialog.querySelector(".bestiary-card__star").textContent, dialog.querySelector(".bestiary-card__source").textContent, dialog.querySelectorAll(".app-dialog__actions").length,
       getComputedStyle(dialog.querySelector(".bestiary-link")).borderTopWidth, getComputedStyle(dialog.querySelector(".bestiary-link")).minHeight]),
@@ -16948,6 +16975,18 @@ async function verifyBestiaryViewer(browser, url) {
     await viewer.locator(".bestiary-viewer__bookmark-toggle").click();
     await viewer.locator(".bestiary-viewer__search").fill("Aboleth");
     await viewer.locator(".bestiary-viewer__row").first().click();
+    await card.locator(".monster-srd__abilities").waitFor();
+    assert.deepEqual(await card.evaluate(dialog => {
+      const first = dialog.querySelector(".bestiary-card").firstElementChild;
+      const source = dialog.querySelector(".bestiary-card__source").textContent;
+      return [first.classList.contains("bestiary-card__intro"), first.textContent, first.childElementCount, getComputedStyle(first).whiteSpace,
+        source.includes("私人"), source.includes("SRD 5.2.1"), window.__bestiaryXss === 1];
+    }), [true, intro, 0, "pre-wrap", true, true, false], "查閱時先顯示私人介紹，保留純文字與段落，分別標示介紹與數值來源");
+    assert.deepEqual(await page.evaluate(() => {
+      const creature = BestiaryCatalog.get("aboleth");
+      return [Boolean(creature.intro), Boolean(UserContent.creatureDraftFromSrd(creature).draft.intro),
+        Boolean(BestiaryViewer.createCardElement("aboleth").querySelector(".bestiary-card__intro"))];
+    }), [false, false, false], "私人介紹不進怪物物件、房規複製或跑團內嵌卡");
     await card.locator("[data-bestiary-condition]").first().click();
     assert.deepEqual(await page.evaluate(() => { const popup = document.getElementById("skillPopup"); return [popup.style.display, Boolean(popup.closest('.app-dialog[data-variant="bestiary-card"]')), popup.inert]; }),
       ["block", true, false], "a condition link shows the condition popup inside the card");
@@ -16962,13 +17001,23 @@ async function verifyBestiaryViewer(browser, url) {
       return [box.textContent, box.querySelectorAll("[data-bestiary-gear]").length];
     }), ["不存在的裝備、長劍", 1], "gear links stay only for names the equipment data has");
     await viewer.locator(".app-dialog__close").click();
-    // 書籤不進角色存檔、JSON、分享。
+    // 已選的生物雖然沒有「選擇這隻」按鈕，依然是挑選模式。
+    await page.evaluate(() => { void BestiaryViewer.openPicker({ eligible: row => ["aboleth", "wolf", "mm_demo"].includes(row.id), currentId: "wolf" }); });
+    assert.deepEqual((await ids()).sort(), ["aboleth", "wolf"], "挑選生物時不列出 MM 查閱卡");
+    for (const id of ["aboleth", "wolf"]) {
+      await viewer.locator(`[data-creature-id="${id}"] .bestiary-viewer__row`).click();
+      await card.locator(".monster-srd__abilities").waitFor();
+      assert.equal(await card.locator(".bestiary-card__intro").count(), 0, "挑選生物時不顯示私人介紹");
+      await card.locator(".app-dialog__close").click();
+    }
+    await viewer.locator(".app-dialog__close").click();
+    // 書籤與私人介紹不進角色存檔、JSON、分享。
     assert.deepEqual(await page.evaluate(async key => {
       await saveAllFields();
       const { state, settings } = await WorkspaceCharacters.get(WorkspaceCharacters.getActive().id);
       const text = [JSON.stringify({ state, settings }), collectJsonExportText().text, JSON.stringify(collectShareState())].join("\n");
-      return [text.includes("bestiaryBookmarks"), text.includes(key), APP_STORAGE_KEYS.includes(key)];
-    }, KEY), [false, false, false], "bookmarks stay out of the character save, JSON and share, and out of APP_STORAGE_KEYS");
+      return [text.includes("bestiaryBookmarks"), text.includes(key), APP_STORAGE_KEYS.includes(key), text.includes("測試共用介紹")];
+    }, KEY), [false, false, false, false], "bookmarks and private descriptions stay out of the character save, JSON and share");
     // 其他分頁改了書籤：開著的視窗跟著更新。
     const other = await newTab();
     await other.goto(url);
@@ -17011,7 +17060,15 @@ async function verifyBestiaryViewer(browser, url) {
     await page.goto("about:blank");
     await page.goto(url + hash);
     await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true" && window.BestiaryViewer);
+    await page.evaluate(installBrowseFixture);
+    await page.evaluate(intro => { window.privateBestiaryDescriptions.wolf = intro; }, intro);
     await openViewer(page);
+    assert.equal((await ids()).includes("mm_demo"), false, "分享頁不列出 MM 查閱卡");
+    assert.equal(await page.evaluate(() => BestiaryCatalog.getForBrowse("mm_demo")), null);
+    await viewer.locator('[data-creature-id="wolf"] .bestiary-viewer__row').click();
+    await card.locator(".monster-srd__abilities").waitFor();
+    assert.equal(await card.locator(".bestiary-card__intro").count(), 0, "分享頁不顯示私人介紹");
+    await card.locator(".app-dialog__close").click();
     await viewer.locator('.bestiary-viewer__item[data-creature-id="wolf"] .bestiary-viewer__star').click();
     assert.deepEqual(await page.evaluate(async key => [JSON.parse(localStorage.getItem(key)).ids, await WorkspaceCharacters.list(), JSON.stringify(collectShareState()).includes(key)], KEY),
       [["wolf", "user-creature-a1b2c3d4"], savedBefore, false], "share mode can add bookmarks to the viewer's device without touching the character save");

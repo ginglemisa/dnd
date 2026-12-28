@@ -74,8 +74,8 @@
     });
   }
 
-  function monsterSummary(row) {
-    const stats = globalScope.BestiaryCatalog.getTabletopView(row.id);
+  function monsterSummary(creature) {
+    const stats = globalScope.BestiaryCatalog.getTabletopView(creature);
     if (!stats) return "";
     const numbers = join([Number.isFinite(stats.ac) && `AC ${stats.ac}`,
       Number.isFinite(stats.hpAverage) && `HP ${stats.hpAverage}`, stats.speed && `速度 ${stats.speed}`]);
@@ -86,18 +86,18 @@
   function monsters() {
     const catalog = globalScope.BestiaryCatalog;
     const viewer = globalScope.BestiaryViewer;
-    return catalog.list().map(row => {
+    return catalog.listForBrowse().map(row => {
       const alignment = catalog.labels.ALIGNMENT[row.alignment];
       return {
         id: `monster:${row.id}`, group: "monster", monsterId: row.id, user: Boolean(row.user),
-        name: row.name, en: row.nameEn || "", meta: meta(row.user, viewer.getReferenceMeta(row), alignment),
+        name: row.name, en: row.nameEn || "", meta: meta(row.user, row.mm && "MM", viewer.getReferenceMeta(row), alignment),
         keywords: [row.type, row.fly && "飛行", row.swim && "游泳", ...(row.tags || [])].filter(Boolean).join("\n"),
         summary: join([row.fly && "飛行", row.swim && "游泳"]),
         async loadSummary() {
-          if (!catalog.get(row.id)) await catalog.load();
-          return monsterSummary(row);
+          if (!catalog.getForBrowse(row.id)) await catalog.load();
+          return monsterSummary(catalog.getForBrowse(row.id));
         },
-        open: trigger => viewer.openCard(row.id, { trigger })
+        open: trigger => viewer.openCard(row.id, { trigger, browse: true })
       };
     });
   }

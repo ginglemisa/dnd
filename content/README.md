@@ -87,6 +87,8 @@
 | 新增或整筆替換背景、專長 | `backgrounds/`、`feats/`，替換時沿用公開 ID 並加 `replaces: true` |
 | 補職業介紹、側欄、法術表 | [`class-descriptions.yaml`](schema/class-descriptions.schema.json) |
 | 換種族介紹 | [`race-descriptions.yaml`](schema/race-descriptions.schema.json) |
+| 新增 MM 怪物 | [`bestiary/*.yaml`](schema/bestiary.schema.json)，一隻一檔 |
+| 補 SRD 或 MM 怪物介紹 | [`bestiary-descriptions/*.yaml`](schema/bestiary-descriptions.schema.json)，可讓多隻怪物共用段落 |
 | 只換法術或專長名稱 | [`spell-names.yaml`](schema/spell-names.schema.json)、[`feat-names.yaml`](schema/feat-names.schema.json) |
 
 - 法術、種族、背景與專長標 `source: private`。種族與背景的檔名須與 ID 相同。
@@ -95,6 +97,26 @@
 - 法術改譯時，舊中文名留在 `formerNames`。
 - 側欄只放職業需要特別說明的文字，不放子職總介。
 - 私人種族不支援血統選單與資源勾選框。
+
+### 私人怪物與介紹
+
+MM 怪物與 SRD 共用[資料卡格式](schema/bestiary.schema.json)和[翻譯約定](#怪物資料庫)。已有 SRD 資料卡的怪物沿用原 ID，只補介紹。新增怪物用 `source: mm`，檔名與 ID 相同。ID 加上 `mm_` 前綴，含前綴最多 100 個字元，供裝置書籤識別。可用 `--update-id-baseline` 建立選用的 `content/private/bestiary-id-baseline.json`，之後建置會檢查 ID 是否變動。
+
+- 用 `{creature:…}` 連到 SRD 或其他 MM 怪物，法術可引用公開或私人包的 ID。共用句沿用 SRD 的 `_shared.yaml`。
+- 私人新增的類型標籤、語言寫在 `content/private/bestiary/_shared.yaml` 的 `labels.tags`、`labels.languages`，格式見 [privateShared](schema/bestiary.schema.json#/definitions/privateShared)。只填新增的代號與中文名稱。
+
+每段的 `targets` 列出適用的怪物 ID，`intro` 使用純文字，段落間空一行。同一隻怪物的各段按檔名、檔內順序串接。建議把共用段落和個別補充放在同一檔，例如先寫紅龍的共用介紹，再補充遠古紅龍的習性。
+
+```yaml
+- targets: [red_dragon_wyrmling, young_red_dragon, adult_red_dragon, ancient_red_dragon]
+  intro: |-
+    共用介紹。
+- targets: [ancient_red_dragon]
+  intro: |-
+    遠古紅龍的個別補充。
+```
+
+翻譯時先由一位子智慧體對照原文直譯，再交另一位依台灣繁中語感潤譯，核對專案譯名、數字和適用範圍。譯文只放私人包。MM 怪物與私人介紹只在怪物資料庫與資料查閱中顯示，不帶入挑選、跑團、房規複製或分享。介紹不改動數值卡。
 
 ## 檢查與預覽
 

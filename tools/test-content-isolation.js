@@ -4,8 +4,9 @@ const path = require("node:path");
 const assert = require("node:assert/strict");
 const { createHash } = require("node:crypto");
 const { build } = require("./build");
+const { useSpellContent } = require("./content/site-sources");
 const { loadSpells } = require("./spell-content/load");
-const { renderSpellSources } = require("./spell-content/site-data");
+const { renderSpellSources, renderPrivateSpells } = require("./spell-content/site-data");
 const { loadContent, loadPrivateClassDescriptions, applyPrivateAppendixNotes, findAppendixPart } = require("./class-content/load");
 const { loadFeats } = require("./feat-content/load");
 const { renderFeatData, renderPrivateFeatText } = require("./feat-content/site-data");
@@ -13,6 +14,8 @@ const { loadBackgrounds } = require("./background-content/load");
 const { renderBackgroundData, renderPrivateBackgrounds } = require("./background-content/site-data");
 const { loadRaces, loadPrivateRaceDescriptions } = require("./race-content/load");
 const { renderRaceData, renderPrivateRaces } = require("./race-content/site-data");
+const { loadBestiary, loadPrivateBestiary, checkPrivateBestiaryIdBaseline, loadPrivateBestiaryDescriptions } = require("./bestiary/load");
+const { renderBestiarySources, renderPrivateBestiaryData, renderPrivateBestiaryDescriptions, INDEX_NAME, DATA_NAME } = require("./bestiary/site-data");
 const { renderSiteData, renderPrivateClassDescriptions, PRIVATE_OUTPUT_NAME, PRIVATE_STUB } = require("./class-content/site-data");
 
 const root = path.resolve(__dirname, "..");
@@ -95,6 +98,100 @@ function checkBackgroundPack(classes) {
   } finally {
     for (const entry of [replacement, extra]) fs.rmSync(path.join(privateDir, entry.id + ".yaml"), { force: true });
     fs.rmdirSync(privateDir);
+  }
+}
+
+// 即使本機沒有私人內容，也能測 MM 互引、SRD 連結、私人法術及兩種產物的邊界。
+function checkBestiaryPack(local, publicSpellSource) {
+  const base = loadBestiary();
+  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "bestiary-pack-"));
+  const introDir = path.join(dir, "descriptions");
+  const shared = path.join(dir, "_shared.yaml");
+  const file = path.join(dir, "bestiary-id-baseline.json");
+  const load = () => loadPrivateBestiary(base, dir);
+  const write = data => fs.writeFileSync(path.join(dir, data.id + ".yaml"), JSON.stringify(data));
+  const first = { id: "mm_test_a", name: "測試甲獸", nameEn: "Example A", self: "甲獸", source: "mm", size: "small", type: "beast",
+    alignment: "neutral", cr: "2", ac: 12, initiative: 0, hp: { average: 9, dice: "2d8" }, speed: { walk: 20 },
+    abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, passivePerception: 10, languages: { none: true },
+    traits: [{ id: "link", name: "連結", text: "{self}能看見{creature:mm_test_b}與{creature:bat}。" }] };
+  const second = { ...first, id: "mm_test_b", name: "測試乙獸", nameEn: "Example B", self: "乙獸", type: "fey", cr: "1/4",
+    tags: ["test-tag"], languages: { speaks: ["common", "test-language"] },
+    traits: [{ id: "agile", name: "靈活", std: "agile" }], lair: { text: "{creature:mm_test_a}住在這裡。" },
+    actions: [{ id: "cast", name: "施法", spellcasting: { ability: "int", dc: 10,
+      lists: [{ use: "at-will", spells: ["mage-hand", "test-light"] }] } }] };
+  const testSpell = { id: "test-light", source: "private", name: "測試光芒", nameEn: "Test Light", level: 0,
+    school: "illusion", classes: ["wizard"], castingTime: ["action"], range: "self", components: ["V"],
+    duration: "instantaneous", site: { body: "測試法術。" } };
+  try {
+    assert.equal(renderPrivateBestiaryData(load()), "");
+    write(first);
+    assert.throws(load, /mm_test_b/);
+    fs.writeFileSync(shared, JSON.stringify({ labels: { languages: { common: "重複語言" } } }));
+    assert.throws(load, /與公開資料重複/);
+    fs.writeFileSync(shared, JSON.stringify({ labels: { tags: { "test-tag": "測試標籤" }, languages: { "test-language": "測試語" } } }));
+    write(second);
+    assert.throws(load, /test-light/);
+    useSpellContent(publicSpellSource + renderPrivateSpells(new Map([[testSpell.id, testSpell]])));
+    const pack = load();
+    assert.deepEqual(checkPrivateBestiaryIdBaseline(pack, { file }), []);
+    assert.equal(fs.existsSync(file), false);
+    assert.deepEqual(checkPrivateBestiaryIdBaseline(pack, { file, update: true }), []);
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), { creatures: [first.id, second.id] });
+    assert.match(checkPrivateBestiaryIdBaseline(null, { file }).join(""), /mm_test_a/);
+    assert.throws(() => renderBestiarySources(pack), /私人怪物/);
+    assert.throws(() => renderBestiarySources({ ...base, rows: [...base.rows, ...pack.rows] }), /清單列/);
+    assert.equal(base.creatures.has(first.id), false);
+    const { indexSource, dataSource } = renderBestiarySources(base);
+    assert.equal(local[INDEX_NAME], hash(indexSource), "怪物索引與野獸須只含公開內容");
+    assert.equal(local[DATA_NAME], hash(dataSource), "延遲載入的怪物須只含公開內容");
+    fs.mkdirSync(introDir);
+    fs.writeFileSync(path.join(introDir, "family.yaml"), JSON.stringify([{ targets: ["bat", first.id], intro: "測試共用介紹" }]));
+    const descriptions = loadPrivateBestiaryDescriptions(new Map([...base.creatures, ...pack.creatures]), introDir);
+    const context = {};
+    require("node:vm").runInNewContext(renderPrivateBestiaryData(pack) + renderPrivateBestiaryDescriptions(descriptions), context);
+    const data = JSON.parse(JSON.stringify(context.privateBestiaryData));
+    assert.deepEqual(data.rows.map(row => row.id), [second.id, first.id]);
+    assert.deepEqual(data.labels, { tag: { "test-tag": "測試標籤" }, language: { "test-language": "測試語" } });
+    assert.deepEqual(data.creatures, { [first.id]: first, [second.id]: second });
+    assert.deepEqual({ ...context.privateBestiaryDescriptions }, { bat: "測試共用介紹", [first.id]: "測試共用介紹" });
+    for (const [invalid, reason] of [[{ source: "srd" }, /source: mm/], [{ name: base.creatures.get("bat").name }, /重複/],
+      [{ traits: [{ ...first.traits[0], text: "{creature:otherworldly_steed}" }] }, /otherworldly_steed/],
+      [{ hp: { average: 20, dice: "2d8" } }, /hp.average/], [{ self: "TODO" }, /TODO/], [{ extra: true }, /extra/]]) {
+      write({ ...first, ...invalid });
+      assert.throws(load, reason);
+    }
+  } finally {
+    useSpellContent(publicSpellSource);
+    for (const item of [first, second]) fs.rmSync(path.join(dir, item.id + ".yaml"), { force: true });
+    for (const item of [shared, file, path.join(introDir, "family.yaml")]) fs.rmSync(item, { force: true });
+    if (fs.existsSync(introDir)) fs.rmdirSync(introDir);
+    fs.rmdirSync(dir);
+  }
+}
+
+function checkBestiaryDescriptions() {
+  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "bestiary-descriptions-"));
+  const file = path.join(dir, "family.yaml");
+  const extra = path.join(dir, "individual.yaml");
+  const creatures = new Map([["one", Object.freeze({})], ["two", Object.freeze({})], ["steed", { summon: {} }]]);
+  const load = () => loadPrivateBestiaryDescriptions(creatures, dir);
+  const shared = { targets: ["one", "two"], intro: "共用第一段\n\n共用第二段" };
+  try {
+    assert.equal(renderPrivateBestiaryDescriptions(load()), "");
+    fs.writeFileSync(extra, JSON.stringify([{ targets: ["two"], intro: "跨檔補充" }]));
+    fs.writeFileSync(file, JSON.stringify([shared, { targets: ["two"], intro: "個別補充" }]));
+    const context = {};
+    require("node:vm").runInNewContext(renderPrivateBestiaryDescriptions(load()), context);
+    assert.deepEqual({ ...context.privateBestiaryDescriptions }, { one: shared.intro, two: shared.intro + "\n\n個別補充\n\n跨檔補充" });
+    for (const invalid of [{ targets: [] }, { targets: ["two", "two"] }, { targets: ["missing"] },
+      { targets: ["steed"] }, { intro: "  " }, { ac: 20 }]) {
+      fs.writeFileSync(file, JSON.stringify([{ ...shared, ...invalid }]));
+      assert.throws(load, /family\.yaml/);
+    }
+  } finally {
+    fs.rmSync(file, { force: true });
+    fs.rmSync(extra, { force: true });
+    fs.rmdirSync(dir);
   }
 }
 
@@ -252,6 +349,7 @@ function checkRacePack() {
 }
 
 checkFeatReplacements();
+checkBestiaryDescriptions();
 build({ quiet: true });
 checkRacePack();
 const local = snapshot();
@@ -268,6 +366,7 @@ try {
   checkClassDescriptions(classes);
   checkBackgroundPack(classes);
   const expected = { spell: renderSpellSources(spells), class: renderSiteData(classes, multiclassRules) };
+  checkBestiaryPack(local, expected.spell.source);
   for (const [key, { source, srdSource }] of Object.entries(expected)) {
     assert.equal(local[key + "-content.generated.js"], hash(source), key + " 產物須只含公開內容");
     assert.equal(local[key + "-srd.generated.js"], hash(srdSource), key + " 查閱檔須只含公開內容");
@@ -276,4 +375,4 @@ try {
   build({ quiet: true });
 }
 assert.equal(hash(read(PRIVATE_OUTPUT_NAME)), localPrivate, "本機資料須完整還原");
-console.log("公開法術、專長、背景、種族、職業、查閱內容與私人檔隔離檢查通過。");
+console.log("公開法術、專長、背景、種族、職業、怪物資料庫、怪物介紹、查閱內容與私人檔隔離檢查通過。");

@@ -1,10 +1,11 @@
-// 讀取 content/srd/bestiary（怪物資料庫：一隻一檔＋_shared.yaml），做 schema 驗證與跨檔檢查，再用網站的 bestiary.js 把每隻都畫一次。
+// 公開與私人怪物分開載入，各做 schema 驗證與跨檔檢查，再用網站的 bestiary.js 把每隻都畫一次。
 // 任何錯誤都丟出 ContentError。
 "use strict";
 const fs = require("fs");
 const path = require("path");
 const { ROOT, loadSkillAbilities, loadConditionLabels, loadSpellCatalog, loadEquipmentData, loadInventoryCatalog, loadLanguageOptions, isUserTextName } = require("../content/site-sources");
 const { ContentError } = require("../content/errors");
+const { compareBaseline } = require("../content/baseline");
 const { CONTENT_DIR, createSchemaValidators, schemaErrors, readYamlFile, listYaml } = require("../content/yaml");
 const { siteLabels, loadBestiaryCatalog } = require("./catalog");
 
@@ -53,9 +54,9 @@ function checkTexts(value, where, errors, key = "") {
   if (Array.isArray(value)) return value.forEach((item, index) => checkTexts(item, `${where}[${index}]`, errors, item && typeof item === "object" ? "" : key));
   if (value && typeof value === "object") {
     for (const [child, item] of Object.entries(value)) {
-      // forms、defenseNotes、senseNotes、speedNotes 的值都是中文；params 只有 text 類是中文（在 checkCreature 檢查）。
+      // 形態與附註的值都是中文；params 只有 text 類是中文（在 checkCreature 檢查）。
       if (child === "params") continue;
-      const textKey = ["forms", "defenseNotes", "senseNotes", "speedNotes"].includes(key) && typeof item === "string" ? "text" : child;
+      const textKey = ["forms", "defenseNotes", "senseNotes", "speedNotes", "skillNotes"].includes(key) && typeof item === "string" ? "text" : child;
       checkTexts(item, `${where}.${child}`, errors, textKey);
     }
   }
@@ -72,7 +73,7 @@ function checkShared(shared, errors) {
 function checkCreature(creature, where, context, errors) {
   const { labels, skills, conditions, gearNames, spells, shared } = context;
   if (creature.hp.dice && creature.hp.average !== context.averageOf(creature.hp.dice)) errors.push(`${where}：hp.average 應為 ${context.averageOf(creature.hp.dice)}（${creature.hp.dice} 的平均）`);
-  // 法術召喚物（summon）：召喚它的法術要在網站法術目錄；隨法術環階變化的 AC、HP 與類型陣列只用於 summon（其他由 schema 擋）。
+  // 法術召喚物（summon）的法術須在網站目錄內。只有召喚物的 AC、HP 能隨法術環階變化，MM 也可有多個生物類型。
   if (creature.summon && !spells(creature.summon.spell)) errors.push(`${where}：summon.spell「${creature.summon.spell}」不在網站法術目錄`);
   if (creature.summon?.flyFrom && (!creature.speed.fly || creature.speedNotes?.fly)) errors.push(`${where}：summon.flyFrom 須有飛行速度，飛行門檻說明由環階產生`);
   const summonTypes = creature.summon && Array.isArray(creature.type) ? creature.type : [];
@@ -81,8 +82,9 @@ function checkCreature(creature, where, context, errors) {
     errors.push(`${where}：summon.typeDamage 必須對應所有可選的生物類型`);
   }
   Object.keys(creature.speedNotes || {}).filter(mode => creature.speed[mode] === undefined).forEach(mode => errors.push(`${where}：speedNotes.${mode} 沒有對應的速度`));
+  Object.keys(creature.skillNotes || {}).filter(skill => !Object.hasOwn(creature.skills || {}, skill)).forEach(skill => errors.push(`${where}：skillNotes.${skill} 沒有對應的技能`));
   if (creature.xp !== undefined && creature.cr !== "0") errors.push(`${where}：xp 只用於 CR 0 而 XP 是 0 的生物`);
-  if (creature.lair) errors.push(`${where}：source: srd 的生物不寫 lair（SRD 5.2.1 沒有巢穴動作與區域效應；這個欄位預留給自訂生物）`);
+  if (creature.source === "srd" && creature.lair) errors.push(`${where}：source: srd 的生物不寫 lair（SRD 5.2.1 沒有巢穴動作與區域效應）`);
   if (creature.legendary?.lair && creature.legendary.lair <= creature.legendary.uses) errors.push(`${where}：legendary.lair（巢穴中的次數）應大於 uses`);
   (creature.tags || []).filter(tag => !labels.tag[tag]).forEach(tag => errors.push(`${where}：tags 的「${tag}」不在 _shared.yaml 的 labels.tags`));
   const languages = creature.languages;
@@ -167,9 +169,7 @@ function checkNames(creatures, errors) {
 // 回傳 { creatures: Map（id → 內容，依 id 排序）, shared, rows（清單列）, labels, warnings }。
 function loadBestiary() {
   const errors = [];
-  const warnings = [];
   const validators = createSchemaValidators(["bestiary", "bestiary#/definitions/shared"]);
-  const validate = validators.bestiary;
   const validateShared = validators["bestiary#/definitions/shared"];
   let shared = { sentences: {}, labels: { tags: {}, languages: {} } };
   if (!fs.existsSync(SHARED_FILE)) errors.push("content/srd/bestiary/_shared.yaml 不存在");
@@ -184,8 +184,43 @@ function loadBestiary() {
   }
   if (errors.length) throw new ContentError(`怪物資料庫檢查失敗（${errors.length} 項）：\n- ${errors.join("\n- ")}`);
   checkShared(shared, errors);
+  const files = listYaml(BESTIARY_DIR).filter(file => file !== SHARED_FILE);
+  return loadCreatures(files, validators.bestiary, { shared, labels: siteLabels(shared), errors });
+}
 
-  const labels = siteLabels(shared);
+// 私人查閱可連到 SRD，也可互相引用。回傳值只含私人怪物，公開目錄不變。
+function loadPrivateBestiary(bestiary, dir = path.join(CONTENT_DIR, "private", "bestiary")) {
+  const sharedFile = path.join(dir, "_shared.yaml");
+  const files = listYaml(dir).filter(file => file !== sharedFile);
+  if (!files.length && !fs.existsSync(sharedFile)) return null;
+  const validators = createSchemaValidators(["bestiary", "bestiary#/definitions/privateShared"]);
+  const errors = [];
+  const labels = { ...bestiary.labels };
+  const privateLabels = {};
+  if (fs.existsSync(sharedFile)) {
+    const where = path.relative(ROOT, sharedFile).replace(/\\/g, "/");
+    const extra = readYamlFile(sharedFile);
+    const validate = validators["bestiary#/definitions/privateShared"];
+    if (!validate(extra)) throw new ContentError(schemaErrors(validate, where).join("\n"));
+    for (const [key, section] of [["tag", "tags"], ["language", "languages"]]) {
+      const additions = extra.labels[section] || {};
+      for (const id of Object.keys(additions)) {
+        if (Object.hasOwn(labels[key], id)) errors.push(`${where}：labels.${section} 的「${id}」與公開資料重複`);
+      }
+      checkTexts(additions, `${where} labels.${section}`, errors, "forms");
+      labels[key] = { ...labels[key], ...additions };
+      privateLabels[key] = additions;
+    }
+  }
+  const pack = loadCreatures(files, validators.bestiary, { shared: bestiary.shared, labels, errors, publicBestiary: bestiary });
+  if (!pack.creatures.size) return null;
+  if (Object.keys(privateLabels).length) pack.privateLabels = privateLabels;
+  return pack;
+}
+
+function loadCreatures(files, validate, { shared, labels, errors, publicBestiary = null }) {
+  const source = publicBestiary ? "mm" : "srd";
+  const warnings = [];
   const catalog = loadSpellCatalog();
   const context = {
     labels, shared, warnings,
@@ -199,23 +234,26 @@ function loadBestiary() {
     }
   };
   const creatures = [];
-  for (const file of listYaml(BESTIARY_DIR).filter(file => path.basename(file) !== "_shared.yaml")) {
+  for (const file of files) {
     const where = path.relative(ROOT, file).replace(/\\/g, "/");
     let data;
     try { data = readYamlFile(file); } catch (error) { errors.push(error.message); continue; }
     if (!validate(data)) { errors.push(...schemaErrors(validate, where)); continue; }
+    if (data.source !== source) errors.push(`${where}：此目錄須使用 source: ${source}`);
     if (path.basename(file).replace(/\.ya?ml$/, "") !== data.id) errors.push(`${where}：檔名應為 ${data.id}.yaml`);
     checkCreature(data, where, context, errors);
     creatures.push({ ...data, file: where });
   }
-  checkNames(creatures, errors);
+  checkNames(publicBestiary ? [...publicBestiary.creatures.values(), ...creatures] : creatures, errors);
   creatures.sort((a, b) => (a.id < b.id ? -1 : 1));
 
   // 用網站的產生器把每隻都畫一次：不認得的名稱、指不到的條目或生物、沒代入的記號都算錯。
   const rows = sortRows(creatures.map(indexRow));
   const data = { creatures: Object.fromEntries(creatures.map(({ file, ...creature }) => [creature.id, creature])), shared: { sentences: shared.sentences } };
   if (!errors.length) {
-    const bestiary = loadBestiaryCatalog({ rows, labels, data });
+    // 私人卡的生物連結只能指向查閱清單中可開啟的資料卡。
+    const linkRows = publicBestiary ? [...publicBestiary.rows.filter(row => !row.summon), ...rows] : rows;
+    const bestiary = loadBestiaryCatalog({ rows: linkRows, labels, data });
     for (const creature of creatures) {
       const { problems } = bestiary.checkCreature(data.creatures[creature.id]);
       problems.forEach(message => errors.push(`${creature.file}：資料卡 ${message}`));
@@ -225,4 +263,33 @@ function loadBestiary() {
   return { creatures: new Map(creatures.map(creature => [creature.id, creature])), shared, rows, labels, data, warnings };
 }
 
-module.exports = { loadBestiary, creatureEntries, indexRow, sortRows, BESTIARY_DIR };
+// 只有書籤會保存私人怪物 ID。尚未建立私人基準時，沿用既有私人包的載入方式。
+function checkPrivateBestiaryIdBaseline(pack, { update = false, file = path.join(CONTENT_DIR, "private", "bestiary-id-baseline.json") } = {}) {
+  if (!fs.existsSync(file) && (!update || !pack)) return [];
+  const creatures = pack ? [...pack.creatures.keys()].sort() : [];
+  return compareBaseline(file, { creatures }, { creatures: "私人怪物書籤 ID" }, { update });
+}
+
+// 只給私人查閱畫面使用。共用段落與個別補充依檔名、檔內順序串接，不改寫怪物物件。
+function loadPrivateBestiaryDescriptions(creatures, dir = path.join(CONTENT_DIR, "private", "bestiary-descriptions")) {
+  const files = listYaml(dir);
+  if (!files.length) return {};
+  const validate = createSchemaValidators(["bestiary-descriptions"])["bestiary-descriptions"];
+  const sections = new Map();
+  for (const file of files) {
+    const where = path.relative(ROOT, file).replace(/\\/g, "/");
+    const entries = readYamlFile(file);
+    if (!validate(entries)) throw new ContentError(schemaErrors(validate, where).join("\n"));
+    for (const { targets, intro } of entries) {
+      for (const id of targets) {
+        const creature = creatures.get(id);
+        if (!creature || creature.summon) throw new ContentError(`${where}：找不到可查閱的怪物 ID「${id}」`);
+        if (!sections.has(id)) sections.set(id, []);
+        sections.get(id).push(intro.trim());
+      }
+    }
+  }
+  return Object.fromEntries([...sections].map(([id, parts]) => [id, parts.join("\n\n")]));
+}
+
+module.exports = { loadBestiary, loadPrivateBestiary, checkPrivateBestiaryIdBaseline, loadPrivateBestiaryDescriptions, creatureEntries, indexRow, sortRows, BESTIARY_DIR };

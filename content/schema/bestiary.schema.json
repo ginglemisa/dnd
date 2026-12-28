@@ -2,10 +2,20 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "bestiary.schema.json",
   "title": "twD20 怪物資料庫內容檔",
-  "description": "content/srd/bestiary 一隻一檔（檔名＝id）。只有 SRD 版：數字、攻擊、豁免、傷害、次數、施法、法術、狀態都是欄位，資料卡的句子由 bestiary.js 產生；只寫結構表達不了的中文效果句（可用代入記號，見 content/README.md「怪物資料庫」）。英文原文不放進內容檔（nameEn 除外）。_shared.yaml 另用 #/definitions/shared。",
+  "description": "content/srd/bestiary 與 content/private/bestiary 一隻一檔（檔名＝id）。數字、攻擊、豁免、傷害、次數、施法、法術、狀態都是欄位，資料卡的句子由 bestiary.js 產生。只寫結構表達不了的中文效果句（可用代入記號，見 content/README.md「怪物資料庫」）。英文原文不放進內容檔（nameEn 除外）。_shared.yaml 另用 #/definitions/shared。",
   "type": "object",
   "additionalProperties": false,
   "required": ["id", "name", "nameEn", "self", "source", "size", "type", "alignment", "ac", "hp", "speed", "abilities", "passivePerception", "languages"],
+  "allOf": [{
+    "if": { "properties": { "source": { "const": "mm" } } },
+    "then": {
+      "properties": {
+        "id": { "type": "string", "pattern": "^mm_[a-z0-9]", "maxLength": 100 },
+        "summon": false
+      }
+    },
+    "else": { "properties": { "skillNotes": false } }
+  }],
   "if": { "required": ["summon"] },
   "then": {
     "description": "法術召喚物（summon）：沒有 CR、XP、先攻（和施法者共用）與傳奇動作；類型可以是「由施法者選擇」的陣列，AC 與 HP 可以隨法術環階變化。",
@@ -13,11 +23,11 @@
   },
   "else": {
     "required": ["cr", "initiative"],
+    "if": { "properties": { "source": { "const": "srd" } } },
+    "then": { "properties": { "type": { "type": "string" }, "speedNotes": false } },
     "properties": {
-      "type": { "type": "string" },
       "ac": { "type": "integer" },
-      "hp": { "type": "object", "required": ["average", "dice"] },
-      "speedNotes": false
+      "hp": { "type": "object", "required": ["average", "dice"] }
     }
   },
   "definitions": {
@@ -262,6 +272,23 @@
         }
       }
     },
+    "privateShared": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["labels"],
+      "description": "私人 _shared.yaml 可補類型標籤與語言，不可覆寫網站已有的名稱。",
+      "properties": {
+        "labels": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "tags": { "$ref": "#/definitions/shared/properties/labels/properties/tags" },
+            "languages": { "$ref": "#/definitions/shared/properties/labels/properties/languages" }
+          }
+        }
+      }
+    },
     "shared": {
       "type": "object",
       "additionalProperties": false,
@@ -294,16 +321,16 @@
     }
   },
   "properties": {
-    "id": { "$ref": "#/definitions/creatureId", "description": "SRD slug（英文名轉小寫、底線），和現有 91 隻同一套；寫進之後的存檔，由 bestiary-id-baseline.json 把關。" },
+    "id": { "$ref": "#/definitions/creatureId", "description": "英文名轉小寫、底線。私人 MM 怪物另加 mm_ 前綴。書籤依 ID 保存。" },
     "name": { "$ref": "#/definitions/line", "description": "中文名（{生物名稱} 查表依據，不可重複；和現有 91 隻同 id 的必須同名）。" },
-    "nameEn": { "$ref": "#/definitions/line", "description": "SRD 英文名（只供搜尋與核對）。" },
+    "nameEn": { "$ref": "#/definitions/line", "description": "英文名（只供搜尋與核對）。" },
     "self": { "$ref": "#/definitions/line", "description": "資料卡句子裡的簡稱（the dragon → 龍），{self} 與產生的句子用它當主詞。" },
-    "source": { "const": "srd" },
+    "source": { "enum": ["srd", "mm"], "description": "公開資料用 srd，私人 MM 怪物用 mm。" },
     "size": { "oneOf": [{ "$ref": "#/definitions/size" }, { "type": "array", "minItems": 2, "uniqueItems": true, "items": { "$ref": "#/definitions/size" } }], "description": "一個，或陣列（[medium, small] →「中型或小型」）。" },
     "swarm": { "$ref": "#/definitions/size", "description": "集群的個體體型（「中型微型野獸集群」）。" },
     "type": {
       "oneOf": [{ "$ref": "#/definitions/creatureType" }, { "type": "array", "minItems": 2, "uniqueItems": true, "items": { "$ref": "#/definitions/creatureType" } }],
-      "description": "一個；法術召喚物（summon）可以是陣列，施法時由施法者選擇（「天界生物、精類或邪魔（由你選擇）」）。"
+      "description": "一般為單一類型。法術召喚物可以由施法者選擇，私人怪物也能列出多個可能類型。"
     },
     "summon": {
       "type": "object",
@@ -387,6 +414,7 @@
     },
     "saves": { "type": "object", "propertyNames": { "$ref": "#/definitions/ability" }, "additionalProperties": { "type": "integer" }, "minProperties": 1, "description": "只寫和調整值不同（有熟練）的。" },
     "skills": { "type": "object", "additionalProperties": { "type": "integer" }, "minProperties": 1, "description": "網站技能名 → 加值。" },
+    "skillNotes": { "type": "object", "additionalProperties": { "$ref": "#/definitions/line" }, "minProperties": 1, "description": "私人怪物在特定形態等情況下的技能加值附註，鍵對應 skills。" },
     "damageResistances": { "$ref": "#/definitions/damageTypes" },
     "damageVulnerabilities": { "$ref": "#/definitions/damageTypes" },
     "damageImmunities": { "$ref": "#/definitions/damageTypes" },
@@ -420,7 +448,7 @@
       "type": "object",
       "additionalProperties": false,
       "minProperties": 1,
-      "description": "速度後的括號（只用於 summon；「飛行60呎（需4環以上法術）」）。",
+      "description": "召喚物或私人怪物在速度後顯示的附註。",
       "properties": { "walk": { "$ref": "#/definitions/text" }, "burrow": { "$ref": "#/definitions/text" }, "climb": { "$ref": "#/definitions/text" }, "fly": { "$ref": "#/definitions/text" }, "swim": { "$ref": "#/definitions/text" } }
     },
     "senseNotes": {
@@ -465,7 +493,7 @@
       "type": "object",
       "additionalProperties": false,
       "minProperties": 1,
-      "description": "預留給自訂生物（5c）：巢穴描述、巢穴動作、區域效應，都是中文段落，開頭說明不由程式產生。SRD 5.2.1 沒有這些內容，source: srd 的檔案寫了就建置失敗。",
+      "description": "巢穴描述、巢穴動作、區域效應，都是中文段落，開頭說明不由程式產生。SRD 5.2.1 沒有這些內容，source: srd 的檔案寫了就建置失敗。",
       "properties": {
         "text": { "$ref": "#/definitions/text" },
         "actions": { "$ref": "#/definitions/lairList" },

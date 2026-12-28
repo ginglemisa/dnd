@@ -1,6 +1,6 @@
 // bestiary.js
-// 怪物資料庫（BestiaryCatalog）：SRD 5.2.1 怪物的新格式（content/srd/bestiary，只有 SRD 版），資料卡由結構化欄位在瀏覽器裡畫出來。
-// 資料來自 npm run build 產生的兩個檔案：
+// 怪物資料庫（BestiaryCatalog）：資料卡由結構化欄位在瀏覽器裡畫出來。私人包的 MM 怪物只供查閱。
+// SRD 5.2.1 怪物（content/srd/bestiary）來自 npm run build 產生的兩個檔案：
 // - bestiary-index.generated.js（同步 defer 載入）：bestiaryIndex（清單用的列與延遲載入檔名）、bestiaryLabels（傷害類型、狀態、語言、類型標籤的中文名）、
 //   bestiaryBeasts（野獸 type: beast 的完整結構與共用句：德魯伊荒野形態的規則同步讀，不等延遲載入）。
 // - bestiary-data.generated.js（延遲載入，離線版內嵌）：bestiaryData（野獸以外每隻的完整結構與中文句、共用句）。
@@ -65,6 +65,7 @@
   const index = () => globalScope.bestiaryIndex || { creatures: [], dataFile: "bestiary-data.generated.js" };
   const labels = () => globalScope.bestiaryLabels || { damage: {}, condition: {}, language: {}, tag: {} };
   const data = () => globalScope.bestiaryData || null;
+  const privateData = () => globalScope.SHARE_MODE === true ? null : globalScope.privateBestiaryData;
   // 野獸（type: beast）的完整資料與共用句跟著索引同步載入（德魯伊荒野形態的規則要立刻拿到數值），延遲載入的完整資料不再放這幾隻。
   const beasts = () => globalScope.bestiaryBeasts || null;
 
@@ -78,6 +79,13 @@
   const label = (ctx, table, key, kind) => hasOwn(table, key) ? table[key] : problem(ctx, `不認得的${kind}「${key}」`);
   const damageLabel = (ctx, type) => label(ctx, labels().damage, type, "傷害類型");
   const conditionLabel = (ctx, key) => label(ctx, labels().condition, key, "狀態");
+  // MM 才能使用私人包補充的類型標籤與語言，不改動共用的名稱表。
+  function creatureLabel(ctx, group, key, kind) {
+    const table = labels()[group];
+    if (hasOwn(table, key)) return table[key];
+    const extra = !ctx.user && ctx.creature.source === "mm" && privateData()?.labels?.[group];
+    return label(ctx, extra, key, kind);
+  }
 
   function spellName(ctx, id) {
     const spell = globalScope.SpellCatalog?.getReferenceSpell?.(id);
@@ -90,7 +98,7 @@
     return `${name}${item.level ? `（${item.level}環版本）` : ""}${item.note ? `（${textOf(ctx, item.note)}）` : ""}`;
   }
   function creatureHtml(ctx, id) {
-    const row = findRow(id);
+    const row = findRow(id) || (ctx.creature.source === "mm" && privateCreature(id));
     if (!row) return problem(ctx, `不認得的生物 ID「${id}」`);
     return `<button type="button" class="bestiary-link" data-bestiary-creature="${escapeHtml(id)}"><strong>${escapeHtml(row.name)}</strong></button>`;
   }
@@ -368,10 +376,10 @@
   function typeLine(ctx) {
     const creature = ctx.creature;
     const sizes = [].concat(creature.size).map(size => label(ctx, SIZE, size, "體型")).join("或");
-    // 法術召喚物（summon）的類型可以是陣列：施法時由施法者選擇（「天界生物、精類或邪魔（由你選擇）」）。
+    // 召喚物的多種類型由施法者選擇。MM 怪物則直接列出適用類型。
     const types = [].concat(creature.type).map(key => label(ctx, TYPE, key, "生物類型"));
-    const type = types.length > 1 ? `${types.slice(0, -1).join("、")}或${types.at(-1)}（由你選擇）` : types[0];
-    const tags = creature.tags?.length ? `（${creature.tags.map(tag => label(ctx, labels().tag, tag, "類型標籤")).join("、")}）` : "";
+    const type = types.length > 1 ? `${types.slice(0, -1).join("、")}或${types.at(-1)}${creature.summon ? "（由你選擇）" : ""}` : types[0];
+    const tags = creature.tags?.length ? `（${creature.tags.map(tag => creatureLabel(ctx, "tag", tag, "類型標籤")).join("、")}）` : "";
     const core = creature.swarm ? `${sizes}${label(ctx, SIZE, creature.swarm, "體型")}${type}集群${tags}` : `${sizes}${type}${tags}`;
     return `${core}，${label(ctx, ALIGNMENT, creature.alignment, "陣營")}`;
   }
@@ -391,7 +399,7 @@
   }
   function languageText(ctx) {
     const languages = ctx.creature.languages || { none: true };
-    const name = code => escapeHtml(label(ctx, labels().language, code, "語言"));
+    const name = code => escapeHtml(creatureLabel(ctx, "language", code, "語言"));
     const parts = [];
     if (languages.all) parts.push("所有語言");
     if (languages.speaks?.length) parts.push(languages.speaks.map(name).join("、") + (languages.plusAny ? `，以及另外${countText(languages.plusAny)}種語言` : ""));
@@ -468,7 +476,10 @@
       + `<p class="monster-srd__stats"><strong>AC</strong> ${ac}${initiative}<br><strong>HP</strong> ${hp}<br>${line("速度", speedText(ctx))}</p>`
       + `<table class="spell-srd-table monster-srd__abilities"><thead><tr><th></th><th>屬性值</th><th>調整值</th><th>豁免</th></tr></thead><tbody>${rows}</tbody></table>`
       + `<p class="monster-srd__stats">${[
-        line("技能", Object.entries(creature.skills || {}).map(([skill, value]) => `${escapeHtml(skill)} ${cardNumber(ctx, value, "bonus", signed)}`).join("，")),
+        line("技能", Object.entries(creature.skills || {}).map(([skill, value]) => {
+          const note = creature.source === "mm" && creature.skillNotes?.[skill];
+          return `${escapeHtml(skill)} ${cardNumber(ctx, value, "bonus", signed)}${note ? `（${escapeHtml(note)}）` : ""}`;
+        }).join("，")),
         line("抗性", defenseText(ctx, creature.damageResistances, notes.resistances, "damage")),
         line("易傷", defenseText(ctx, creature.damageVulnerabilities, notes.vulnerabilities, "damage")),
         line("免疫", immunities),
@@ -670,6 +681,15 @@
     if (hasOwn(beasts()?.creatures, idOrCreature)) return beasts().creatures[idOrCreature];
     return hasOwn(data()?.creatures, idOrCreature) ? data().creatures[idOrCreature] : userCreatures.get(idOrCreature) || null;
   };
+  // 私人包在本檔之後載入。只在查閱時合併清單，不加入角色規則、房規與 {生物名稱} 共用的索引。
+  function privateCreature(id) {
+    const creatures = privateData()?.creatures;
+    return hasOwn(creatures, id) && !findRow(id) ? creatures[id] : null;
+  }
+  function listRows({ includeUser = true, includeSummons = false } = {}, extra = []) {
+    return [...(index().creatures || []).filter(row => includeSummons || !row.summon),
+      ...extra, ...(includeUser ? userRows.values() : [])].map(row => ({ ...row }));
+  }
   // 跑團數值依生物物件快取（德魯伊的規則一次重畫會讀很多次）；自創生物整份換掉時物件也換了，快取自然失效。
   const tabletopCache = new WeakMap();
   function cachedTabletopView(creature) {
@@ -681,8 +701,10 @@
     // 清單（同步，不用等 load）：[{ id, name, nameEn, size, type, tags, cr, alignment, int, swarm, fly, swim }]，依 CR、中文名排序；
     // 自創生物接在最後（多 user: true）。{ includeUser: false } 只列怪物資料。法術召喚物（summon: true，例如「召來坐騎」的異界坐騎）
     // 不列在清單與搜尋（不是怪物章的生物），{ includeSummons: true } 才列；get()、renderCard()、getRow() 照樣認得。
-    list: ({ includeUser = true, includeSummons = false } = {}) => [...(index().creatures || []).filter(row => includeSummons || !row.summon),
-      ...(includeUser ? userRows.values() : [])].map(row => ({ ...row })),
+    list: options => listRows(options),
+    listForBrowse: () => listRows({}, (privateData()?.rows || []).filter(row => !row.summon && privateCreature(row.id))
+      .map(row => ({ ...row, mm: true }))),
+    getForBrowse: id => getCreature(id) || privateCreature(id),
     // 只有自創生物的清單列（德魯伊荒野形態每次重畫都讀，不複製整份怪物資料）。
     listUser: () => [...userRows.values()].map(row => ({ ...row })),
     has: id => rows().has(id) || userRows.has(id),

@@ -66,13 +66,21 @@ ${lines(Object.keys(beasts.creatures), beasts.creatures)}
   return source;
 }
 
-// 寫入產生檔；stampIndex 為 true 時一併更新 index.html 的快取版本。內容沒變時不改檔案。回傳有變更的檔名。
-function writeBestiaryData(bestiary, { stampIndex = false } = {}) {
+function renderBestiarySources(bestiary) {
   const { creatures, shared } = bestiary.data;
+  if (Object.values(creatures).some(creature => creature.source !== "srd") || bestiary.rows.some(row => !Object.hasOwn(creatures, row.id))) {
+    throw new ContentError("公開怪物產物不可包含私人怪物或未收錄的清單列");
+  }
   const isBeast = id => creatures[id].type === "beast";
   const pick = test => Object.fromEntries(Object.keys(creatures).filter(test).map(id => [id, creatures[id]]));
   const dataSource = renderData({ creatures: pick(id => !isBeast(id)), shared });
   const indexSource = renderIndex(bestiary.rows, bestiary.labels, { creatures: pick(isBeast), shared }, dataSource);
+  return { indexSource, dataSource };
+}
+
+// 寫入產生檔；stampIndex 為 true 時一併更新 index.html 的快取版本。內容沒變時不改檔案。回傳有變更的檔名。
+function writeBestiaryData(bestiary, { stampIndex = false } = {}) {
+  const { indexSource, dataSource } = renderBestiarySources(bestiary);
   const changed = [];
   const html = fs.readFileSync(INDEX_FILE, "utf8");
   const updated = stampScriptVersion(html, INDEX_NAME, contentVersion(indexSource));
@@ -85,4 +93,15 @@ function writeBestiaryData(bestiary, { stampIndex = false } = {}) {
   return changed;
 }
 
-module.exports = { writeBestiaryData, INDEX_NAME, DATA_NAME };
+function renderPrivateBestiaryData(bestiary) {
+  if (!bestiary?.rows.length) return "";
+  const data = { rows: bestiary.rows, creatures: bestiary.data.creatures };
+  if (bestiary.privateLabels) data.labels = bestiary.privateLabels;
+  return `\nglobalThis.privateBestiaryData = ${JSON.stringify(data)};\n`;
+}
+
+function renderPrivateBestiaryDescriptions(descriptions) {
+  return Object.keys(descriptions).length ? `\nglobalThis.privateBestiaryDescriptions = ${JSON.stringify(descriptions)};\n` : "";
+}
+
+module.exports = { renderBestiarySources, writeBestiaryData, renderPrivateBestiaryData, renderPrivateBestiaryDescriptions, INDEX_NAME, DATA_NAME };

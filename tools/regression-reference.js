@@ -93,8 +93,10 @@ async function verifyReferenceReader(browser, url) {
     await input.fill("owlbear");
     await reader.locator(".reader-star").first().click();
     assert.equal(await page.evaluate(() => BestiaryViewer.readBookmarks().ids.includes("owlbear")), true);
+    await page.evaluate(() => { window.privateBestiaryDescriptions = { owlbear: "測試梟熊介紹" }; });
     await openFirst();
-    await page.locator('[data-variant="bestiary-card"]').waitFor();
+    assert.equal(await page.locator('[data-variant="bestiary-card"] .bestiary-card__intro').textContent(), "測試梟熊介紹");
+    await fits();
     assert.equal(await page.locator(".app-dialog [data-bestiary-roll]").count(), 0);
     await close();
 

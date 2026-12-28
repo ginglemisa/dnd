@@ -1,0 +1,23 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "bestiary-descriptions.schema.json",
+  "title": "私人怪物介紹",
+  "description": "一篇可供多張資料卡共用，同一隻怪物的各段按順序接在一起。",
+  "type": "array",
+  "minItems": 1,
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["targets", "intro"],
+    "properties": {
+      "targets": {
+        "type": "array",
+        "minItems": 1,
+        "uniqueItems": true,
+        "items": { "type": "string", "minLength": 1 },
+        "description": "套用這段介紹的 SRD 或私人 MM 怪物 ID。"
+      },
+      "intro": { "type": "string", "pattern": "\\S", "description": "純文字，段落間空一行。" }
+    }
+  }
+}
