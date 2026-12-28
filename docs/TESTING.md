@@ -64,6 +64,8 @@ node validate-ui.js --only verifySaveFormat,verifyTabLock
 
 為 Chromium 新增回歸時，在載入 Playwright 後沿用 [法律聲明 helper](../tools/regression-legal-notice.js)。它只掛接 `chromium.launch`，其他引擎須自行確認。測試聲明本身時不得干擾視窗。
 
+網站代擲 D20 前都會先開視窗。上述 helper 會載入[擲骰詢問工具](../tools/regression-d20-prompt.js)，代按沒有已知來源的一般詢問。有來源、資源選項或優劣相抵時由案例自己選，測試一般詢問本身時先呼叫 `keepD20Prompt(page)`。
+
 ## 容易漏掉的案例
 
 - 職業特性的版本切換用 `node validate-ui.js --class-reader-only`，涵蓋等級跳轉、兩排頁籤、有獨立頁籤的選項、子職預覽與選用、分享唯讀、附錄和缺少部分譯文的情境。以公開建置搭配虛構私人資料執行。自創子職的選項預覽另跑 `node validate-ui.js --subclass-only`。

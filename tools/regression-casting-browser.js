@@ -604,10 +604,10 @@ async function verifyHuntersMarkResolution(page) {
   const attack = button("主手短劍攻擊結算");
   await attack.click();
   assert.match(await dialog.innerText(), /符合：擲 2 顆取高。同時有劣勢就擲 1 顆。\s*不符合：擲 1 顆。同時有劣勢就擲 2 顆取低。/u);
-  await button("取消").click();
+  await button("關閉訊息").click();
   assert.deepEqual(await roll(), afterTransfer, "取消精準追獵不擲骰");
   await attack.click();
-  await button("擲 2 顆取高").click();
+  await button("優勢").click();
   const marked = dialog.getByRole("checkbox", { name: /獵人印記/u });
   const slayer = dialog.getByRole("checkbox", { name: /斬殺者/u });
   const critical = dialog.getByRole("checkbox", { name: /^重擊/u });
@@ -632,7 +632,7 @@ async function verifyHuntersMarkResolution(page) {
       window.getD20FeatureOptions = () => [{ name: "測試優勢", resourceKey: "ranger-tireless" }];
     });
     await attack.click();
-    await button("擲 1 顆").click();
+    await button("D20檢定").click();
     await button("測試優勢，擲 2 顆取高").click();
     assert.equal(await marked.isChecked(), false, "其他資源給的優勢不預選印記傷害");
     assert.equal((await roll())[0].expression, "2d20 取高+9");
@@ -646,17 +646,17 @@ async function verifyHuntersMarkResolution(page) {
   await panel("spells");
   await page.locator('#tabletop-selected-spells button[data-spell-id="starry-wisp"]').click();
   await button("施法").click();
-  await button("擲 1 顆").click();
+  await button("D20檢定").click();
   assert.equal(await slayer.count(), 0, "法術攻擊不適用斬殺者");
   assert.equal(await marked.isChecked(), false, "單骰不預設標記目標");
   await marked.check();
   await critical.uncheck();
   await button("命中").click();
   await button("完成").waitFor();
-  assert.deepEqual((await roll()).slice(0, 3).map(row => row.expression), ["1d10", "4d8", "1d20+9"]);
+  assert.deepEqual((await roll()).slice(0, 3).map(row => row.expression), ["4d8", "1d10", "1d20+9"]);
   await button("完成").click();
   await panel("skills");
-  for (const [skill, choice, expected] of [["察覺", "擲 2 顆取高", "2d20 取高+3"], ["求生", "擲 1 顆", "1d20+3"]]) {
+  for (const [skill, choice, expected] of [["察覺", "優勢", "2d20 取高+3"], ["求生", "D20檢定", "1d20+3"]]) {
     await page.getByRole("button", { name: new RegExp("擲" + skill + "技能") }).press("Enter");
     await button(choice).press("Enter");
     assert.equal((await roll())[0].expression, expected);
@@ -690,7 +690,7 @@ async function verifyHuntersMarkResolution(page) {
       { effectiveLevel: 2 }, numbers);
     void TabletopResolution.run(steps, { numbers, builtInSpell: true });
   });
-  await button("擲 2 顆取高").click();
+  await button("優勢").click();
   await button("未命中").click();
   await button("完成").click();
   const [acid, check] = await roll();
@@ -700,7 +700,7 @@ async function verifyHuntersMarkResolution(page) {
   const bow = button("主手長弓攻擊結算");
   const arrows = () => page.evaluate(() => Inventory.getEntry("arrows").quantity);
   await bow.click();
-  await button("取消").click();
+  await button("關閉訊息").click();
   assert.equal(await arrows(), 3);
   await page.evaluate(() => DiceRoller.setEnabled(false));
   await bow.click();
@@ -1307,13 +1307,13 @@ async function verifySpellRollModes(page) {
   assert.deepEqual(await sources("先攻"), [0, 1]);
   await page.locator('#tabletop-selected-spells button[data-spell-id="fire-bolt"]').first().click();
   await button("施法").click();
-  await button("擲 2 顆取低").waitFor();
+  await button("劣勢").waitFor();
   assert.match(await dialog.innerText(), /中毒/u);
   await page.evaluate(() => {
     const faces = [20, 5];
     crypto.getRandomValues = target => target.fill((faces.shift() || 2) - 1);
   });
-  await button("擲 2 顆取低").click();
+  await button("劣勢").click();
   await button("未命中").waitFor();
   assert.equal(await dialog.getByRole("checkbox", { name: /^重擊/u }).isChecked(), false, "捨棄的 20 不算重擊");
   assert.match(await page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1"))[0].expression), /^2d20 取低/u);

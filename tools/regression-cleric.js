@@ -103,7 +103,7 @@ async function verifyDivineStrike({ page, dialog, button, setup, dice, history, 
   // 藉機攻擊用反應進行，不在自己的回合。
   await setup(8, strike);
   await (await action("reaction", "opportunity-attack")).getByRole("button", { name: /攻擊結算/u }).click();
-  await button("擲 1 顆").click();
+  await button("D20檢定").click();
   assert.doesNotMatch(await dialog.innerText(), /神聖打擊/u);
   await button("未命中").click();
   assert.match(await missedNotice(page), /^藉機攻擊・.+：未命中。$/u);

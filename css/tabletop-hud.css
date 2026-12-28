@@ -2406,6 +2406,21 @@ button.tabletop-hint-row__toggle:focus-visible {
   cursor: default;
 }
 
+/* 擲 D20 的三個按鈕等寬並排，花資源或手擲的選項另占上方整列。 */
+.app-dialog[data-variant="d20-roll"] .app-dialog__actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.app-dialog[data-variant="d20-roll"] .app-dialog__actions button {
+  min-width: 0;
+  padding-inline: 0.5rem;
+}
+
+.app-dialog[data-variant="d20-roll"] .app-dialog__actions button[data-wide] {
+  grid-column: 1 / -1;
+}
+
 .app-dialog[data-variant="rest-hit-dice"] .app-dialog__action-note {
   grid-column: 1 / -1;
   margin: 0;

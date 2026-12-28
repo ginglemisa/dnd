@@ -255,8 +255,7 @@
     const reminder = element("p");
     reminder.setAttribute("aria-live", "polite");
     content.append(reminder);
-    const actions = [{ value: "single", label: "擲 1 顆" }, { value: "disadvantage", label: "擲 2 顆取低" },
-      { value: "advantage", label: "擲 2 顆取高" }];
+    const actions = globalScope.TabletopResolution.d20Actions();
     let singleRoll;
     const update = controls => {
       const { advantages, disadvantages, notes } = attackSources(field.read());
@@ -268,17 +267,15 @@
       reminder.textContent = [high && "優勢：" + advantages.join("、") + "。", low && "劣勢：" + disadvantages.join("、") + "。",
         (high || low) && "優勢和劣勢同時適用時，擲 1 顆。", ...notes].filter(Boolean).join(" ");
       reminder.hidden = !reminder.textContent;
-      const primary = low ? high ? 0 : 1 : high || followUps ? 2 : 0;
-      actions.forEach((action, index) => {
-        action.disabled = (index === 1 && high) || (index === 2 && low);
-        action.intent = index === primary ? "primary" : "secondary";
-        controls?.setActionDisabled(index, action.disabled);
+      globalScope.TabletopResolution.d20Actions({ high, low, primary: followUps && !low ? "advantage" : "" }).forEach(({ disabled, intent }, index) => {
+        Object.assign(actions[index], { disabled, intent });
+        controls?.setActionDisabled(index, disabled);
+        if (intent) controls?.setPrimaryAction(index);
       });
-      controls?.setPrimaryAction(primary);
     };
     update();
-    const roll = await globalScope.AppDialog.showContent({
-      title, trigger, actions, cancelLabel: "取消", dismissOnBackdrop: false,
+    const roll = await globalScope.TabletopResolution.askD20Mode({
+      title, trigger, actions, dismissOnBackdrop: false,
       message: ["用反應進行 1 次近戰攻擊。這次攻擊有優勢時擲 2 顆取高。", globalScope.TabletopRanger?.getAdvantageNote()].filter(Boolean).join("\n"),
       renderContent(body, controls) {
         body.append(content);
@@ -334,7 +331,7 @@
       function add(key, title, sources) {
         const high = sources.advantages.length > 0;
         const low = sources.disadvantages.length > 0;
-        actions.push({ value: key, label: title + "，擲 1 顆", intent: key === "strength" && high === low ? "primary" : undefined });
+        actions.push({ value: key, label: title + (high || low ? "，擲 1 顆" : ""), intent: key === "strength" && high === low ? "primary" : undefined });
         if (high !== low) actions.push({ value: key + (high ? "-high" : "-low"), label: title + (high ? "，擲 2 顆取高" : "，擲 2 顆取低"),
           intent: key === "strength" ? "primary" : undefined });
       }

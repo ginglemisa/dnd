@@ -305,7 +305,7 @@ async function verifyInvocationTargets(browser, url) {
     await button("命中").click();
     await button("未命中").click();
     await dialog.getByText(/脆弱詛咒｜黯蝕/u).waitFor();
-    assert.match(await dialog.innerText(), /能量束 1\/2 4 \+ 4 = 8[\s\S]*脆弱詛咒｜黯蝕 4[\s\S]*能量束 2\/2｜未命中/u);
+    assert.match(await dialog.innerText(), /能量束 1\/2｜遠程法術命中檢定[\s\S]*脆弱詛咒｜黯蝕 4[\s\S]*能量束 1\/2 4 \+ 4 = 8[\s\S]*能量束 2\/2｜未命中/u);
     await close();
     const hex = page.locator(".tabletop-concentration:visible").first();
     assert.match(await hex.innerText(), /命中 \+1d6 黯蝕/u);

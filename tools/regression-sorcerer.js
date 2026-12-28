@@ -77,9 +77,10 @@ async function verifyMetamagicCasting(browser, url) {
     // 沒有適用選項的戲法照舊直接擲骰，1 級也不出現超魔法。
     await setup(2, ["careful", "heightened"]);
     await open("fire-bolt");
-    await results.waitFor();
-    assert.equal(await dialog.count(), 0, "謹慎與升階不適用於火焰箭，不多開視窗");
-    await close();
+    await button("未命中").waitFor();
+    assert.match(await dialog.innerText(), /命中檢定/u, "謹慎與升階不適用於火焰箭，不多開施法視窗");
+    await button("未命中").click();
+    await button("完成").click();
     await setup(1, ["quickened"]);
     await open("charm-person");
     assert.deepEqual(await available(), []);
@@ -161,23 +162,27 @@ async function verifyMetamagicCasting(browser, url) {
     // 天生術法只給術士法術優勢，追蹤法術保留較高的骰子。
     await setup(7, ["seeking", "quickened"], { __multiclass: { enabled: true, classes: [{ classId: "wizard", level: 1 }] } });
     assert.equal(await innate(), true);
-    await rollValues([3, 9, 5, 5, 18]);
+    await rollValues([3, 9, 18, 5, 5]);
     await open("fire-bolt");
     assert.equal(await dialog.getByLabel("法術攻擊檢定", { exact: true }).inputValue(), "advantage");
     assert.match(await dialog.innerText(), /5 呎內有能看見你且未失能的敵人時，遠程攻擊有劣勢/u);
-    await roll();
-    assert.match(await results.innerText(), /3、9 取高 \+ 6 = 15/u);
-    await results.locator("summary", { hasText: "追蹤法術" }).click();
+    // 施法視窗已選過優勢，直接擲命中，不再問一次。
+    await confirm();
+    await dialog.getByText(/3、9 取高 \+ 6 = 15/u).waitFor();
+    await button("未命中").click();
     await pay.click();
-    assert.match(await results.innerText(), /重擲 18，與保留的 9 取高，18 \+ 6 = 24/u);
-    await close();
+    await button("命中").click();
+    await dialog.getByText(/重擲 18，與保留的 9 取高，18 \+ 6 = 24/u).waitFor();
+    await button("完成").click();
     assert.equal(await spent(POINTS), 1);
     await rollValues([3, 9]);
     await open("fire-bolt");
     await dialog.getByLabel("法術攻擊檢定", { exact: true }).selectOption("");
-    await roll();
-    assert.match(await results.innerText(), /命中檢定\n3 \+ 6 = 9/u, "另有劣勢時可改擲 1 顆");
-    await close();
+    await confirm();
+    await dialog.getByText(/命中檢定[\s\S]*3 \+ 6 = 9/u).first().waitFor();
+    await button("未命中").click();
+    await button("保留未命中").click();
+    await button("完成").click();
     assert.deepEqual(await page.evaluate(() => ["sorcerer", "wizard", ""].map(spellClass =>
       TabletopSpells.hasInnateAdvantage({ spellClass, spellSource: "class" }))), [true, false, false]);
     assert.equal(await page.evaluate(() => TabletopSpells.hasInnateAdvantage({ spellClass: "sorcerer", spellSource: "granted" })), false);
@@ -221,20 +226,26 @@ async function verifyMetamagicCasting(browser, url) {
     await setup(6, [], { "sorcerer-elemental-affinity-damage-type": "fire" });
     await rollValues([10]);
     await open("scorching-ray");
-    await roll();
-    assert.equal((await results.innerText()).match(/元素親和可改加到另一次命中/gu)?.length, 1);
-    await close();
+    await confirm();
+    for (const ray of [1, 2, 3]) {
+      await dialog.getByText(`灼熱射線｜射線 ${ray}/3`).first().waitFor();
+      await button("命中").click();
+    }
+    await button("完成").waitFor();
+    assert.equal((await dialog.innerText()).match(/元素親和可改加到另一次命中/gu)?.length, 1);
+    await button("完成").click();
 
     // 術法衝擊追加骰以施法屬性調整值為限，追加的 8 也能再追加。
     await setup(5);
     await rollValues([8]);
     await open("sorcerous-burst");
-    await roll();
+    await confirm();
+    await button("命中").click();
     await button("擲出 8，追加 2d8").click();
     await button("擲出 8，追加 1d8").click();
-    assert.match(await results.locator(".tabletop-spell-followup__totals").innerText(), /8 \+ 8 \+ 8 \+ 8 \+ 8 = 40/u);
+    assert.match(await dialog.locator(".tabletop-spell-followup__totals").innerText(), /8 \+ 8 \+ 8 \+ 8 \+ 8 = 40/u);
     assert.equal(await button(/擲出 8/u).count(), 0);
-    await close();
+    await button("完成").click();
 
     // 奧術昇華免除消耗最多的選項，仍可照常再付一個。
     await setup(20, ["quickened", "careful", "empowered"]);
@@ -299,7 +310,7 @@ async function verifyDraconicActions(browser, url) {
     const card = page.locator("#tabletop-panel-spells .tabletop-concentration");
     assert.match(await card.innerText(), /加速術[\s\S]*延效法術：持續時間加倍/u);
     await button("擲加速術專注體質豁免").click();
-    await button("擲 2 顆取高").click();
+    await dialog.getByRole("button", { name: "優勢", exact: true }).click();
     assert.match((await page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1"))[0])).expression, /^2d20 取高/u);
 
     // 龍翼花 3 點恢復，點數不足時停用，也不會直接展開。

@@ -454,14 +454,13 @@ async function verifyUtilityMenuLayout(page) {
         systemTitle: rect("#utility-menu-system-title")
       };
     });
-    // C3：主題改成開關「切換主題」、新增「開放兼職」與「擲前詢問」，共七個開關（舊的「經典｜暖紙」分段按鈕拿掉）。
+    // C3：主題改成開關「切換主題」、新增「開放兼職」，共六個開關（舊的「經典｜暖紙」分段按鈕拿掉）。
     assert.equal(layout.themeRow, null, "the theme segmented control is gone");
-    assert.equal(layout.settings.length, 7);
-    assert.equal(layout.switches.length, 7);
-    assert.deepEqual(layout.settingOverflow, [0, 0, 0, 0, 0, 0, 0], `settings fit their column at ${width}`);
+    assert.equal(layout.settings.length, 6);
+    assert.equal(layout.switches.length, 6);
+    assert.deepEqual(layout.settingOverflow, [0, 0, 0, 0, 0, 0], `settings fit their column at ${width}`);
     assert(layout.menuOverflow <= 0 && layout.pageOverflow <= 0, `no horizontal scroll at ${width}`);
     layout.settings.forEach((setting, index) => assert.equal(layout.switches[index].right, setting.right));
-    // 擲前詢問在最後一列。
     if (width < 360) {
       // 太窄放不下兩欄：照原本順序單欄排列，沒有直線。
       for (let index = 1; index < layout.settings.length; index++) assert(layout.settings[index - 1].bottom <= layout.settings[index].top);
@@ -469,13 +468,12 @@ async function verifyUtilityMenuLayout(page) {
       assert.equal(layout.line.content, "none");
     } else {
       // 開關分左右兩欄：自動計算｜擲骰功能、捲動按鈕｜切換主題、開放兼職｜暗色模式；直線從「設定」標題下方開始到最後一列。
-      const [auto, dice, scroll, theme, multiclass, dark, ask] = layout.settings;
+      const [auto, dice, scroll, theme, multiclass, dark] = layout.settings;
       assert.equal(auto.top, dice.top, `first settings row at ${width}`);
       assert.equal(scroll.top, theme.top, `second settings row at ${width}`);
       assert.equal(multiclass.top, dark.top, `third settings row at ${width}`);
       assert(auto.bottom <= scroll.top && scroll.bottom <= multiclass.top, `settings rows stack at ${width}`);
-      assert(multiclass.bottom <= ask.top && ask.right === auto.right);
-      [auto, scroll, multiclass, ask].forEach(setting => assert.equal(setting.left, layout.row.left));
+      [auto, scroll, multiclass].forEach(setting => assert.equal(setting.left, layout.row.left));
       [dice, theme, dark].forEach(setting => { assert.equal(setting.left, dice.left); assert.equal(setting.right, layout.row.right); });
       assert.equal(auto.right, scroll.right, `left switches align at ${width}`);
       assert.equal(auto.right, multiclass.right, `left switches align at ${width}`);
@@ -580,8 +578,7 @@ async function verifyShareMenuLayout(page) {
       [["usage-guide-btn", "al-rules-btn"], ["bestiary-viewer-btn", "reference-deities-btn"], ["open-sheet-download-btn", "open-qr-btn"]],
       []
     ], `share menu rows at ${width}px`);
-    assert.deepEqual(layout.settings, [["dice-system-toggle", "scroll-buttons-toggle"], ["classic-theme-toggle", "color-mode-toggle"], ["d20-ask-toggle"]]);
-    assert.equal(await menu.locator("#d20-ask-toggle").isEnabled(), true);
+    assert.deepEqual(layout.settings, [["dice-system-toggle", "scroll-buttons-toggle"], ["classic-theme-toggle", "color-mode-toggle"]]);
     assert(layout.fits, `share menu labels fit at ${width}px`);
     assert.equal(await menu.locator(".utility-menu__system").isVisible(), false);
     assert.equal(await menu.locator("#multiclass-toggle").isDisabled(), true);

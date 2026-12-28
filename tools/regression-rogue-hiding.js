@@ -47,7 +47,7 @@ async function verifyRogueHiding(browser, url) {
   const attack = page.locator('#tabletop-weapon-summary [data-weapon-resolution="main"]').first();
   const sneak = dialog.getByRole("checkbox", { name: /^偷襲/u });
   const strike = dialog.getByRole("combobox", { name: /^靈巧打擊/u });
-  const hide = async (roll = "擲 1 顆") => {
+  const hide = async (roll = "D20檢定") => {
     await button(await cunning(), "躲藏").click();
     await decide(roll);
   };
@@ -93,18 +93,18 @@ async function verifyRogueHiding(browser, url) {
     assert.equal(await hiding(), 19);
     await die(6);
     await button(await cunning(), "重新躲藏").click();
-    await decide("擲 1 顆");
+    await decide("D20檢定");
     assert.match(await dialog.innerText(), /察覺 DC 原本是 19，這次是 16/u);
     await decide("維持原本的");
     assert.equal(await hiding(), 19);
     await die(2);
     await button(await cunning(), "重新躲藏").click();
-    await decide("擲 1 顆");
+    await decide("D20檢定");
     assert.match(await toast("躲藏失敗"), /原本的躲藏還在，察覺 DC 19。/u);
     assert.equal(await hiding(), 19);
     await die(6);
     await button(await cunning(), "重新躲藏").click();
-    await decide("擲 1 顆");
+    await decide("D20檢定");
     await decide("改用這次的");
     assert.equal(await hiding(), 16);
     await button(await cunning(), "結束躲藏").click();
@@ -125,17 +125,17 @@ async function verifyRogueHiding(browser, url) {
     await start();
     await attack.click();
     assert.match(await dialog.innerText(), /目標看得見你嗎？[\s\S]*看不見：擲 2 顆取高，劣勢擲 1 顆。\n看得見：擲 1 顆，劣勢擲 2 顆取低。/u);
-    await decide("取消");
+    await decide("關閉訊息");
     assert.equal(await hiding(), 19, "取消擲骰不結束躲藏");
     await attack.click();
-    await decide("擲 2 顆取高");
+    await decide("優勢");
     await decide("未命中");
     assert.match(await dialog.innerText(), /取高[\s\S]*未命中[\s\S]*躲藏：攻擊後結束，隱形也一起解除。/u);
     await decide("完成");
     assert.equal(await hiding(), null);
     await start();
     await attack.click();
-    await decide("擲 1 顆");
+    await decide("D20檢定");
     await decide("結束，不擲傷害");
     assert.match(await dialog.innerText(), /躲藏：攻擊後結束/u);
     await decide("完成");
@@ -145,17 +145,17 @@ async function verifyRogueHiding(browser, url) {
     const rollHit = page.locator("#tabletop-weapon-summary").getByRole("button", { name: /^擲主手 短劍命中/u });
     await start();
     await rollHit.click();
-    await decide("擲 1 顆");
+    await decide("D20檢定");
     await toast("攻擊後躲藏結束");
     assert.equal(await hiding(), null);
     await setup(9);
     await start();
     await rollHit.click();
-    await decide("擲 1 顆");
+    await decide("D20檢定");
     await toast("沒用伏擊的話");
     assert.notEqual(await hiding(), null);
     await attack.click();
-    await decide("擲 2 顆取高");
+    await decide("優勢");
     await sneak.check();
     await strike.selectOption("伏擊");
     await decide("命中");
@@ -165,7 +165,7 @@ async function verifyRogueHiding(browser, url) {
     await decide("完成");
     assert.notEqual(await hiding(), null);
     await attack.click();
-    await decide("擲 2 顆取高");
+    await decide("優勢");
     await sneak.check();
     await strike.selectOption("伏擊");
     await decide("未命中");
@@ -195,7 +195,7 @@ async function verifyRogueHiding(browser, url) {
     await decide("關閉");
     await actions();
     await attack.click();
-    await decide("擲 2 顆取高");
+    await decide("優勢");
     await decide("未命中");
     assert.match(await dialog.innerText(), /仍有隱形.*自然帷幕.*手動標記/u);
     await decide("完成");
@@ -203,7 +203,7 @@ async function verifyRogueHiding(browser, url) {
     await actions();
     await attack.click();
     assert.match(await dialog.innerText(), /目標看得見你嗎/u);
-    await decide("取消");
+    await decide("關閉訊息");
     await overview();
     await tag.click();
     await decide("結束自然帷幕");
@@ -213,7 +213,7 @@ async function verifyRogueHiding(browser, url) {
     await actions();
     await attack.click();
     assert.match(await dialog.innerText(), /目標看得見你嗎/u);
-    await decide("擲 1 顆");
+    await decide("D20檢定");
     await decide("未命中");
     await overview();
     assert.deepEqual(await page.evaluate(() => TabletopMode.collectState().activeConditions), ["invisible"]);
@@ -245,14 +245,14 @@ async function verifyRogueHiding(browser, url) {
     assert.match(await dialog.innerText(), /隱匿劣勢（鎖子甲）.*未受訓的護甲（鎖子甲）/u);
     assert.ok(await fits());
     await die(18, 2);
-    await decide("擲 2 顆取低");
+    await decide("劣勢");
     assert.match(await dialog.innerText(), /18、2 取低 \+ 12 = 14，可靠才能把 2 算成 10，總值 22/u);
     assert.deepEqual((await lastRoll()).values.map(d => [d.value, !!d.dropped]), [[18, true], [2, false]]);
     await decide("開始躲藏");
     await toast("察覺 DC 22");
     await button(await cunning(), "重新躲藏").click();
     await die(12, 19);
-    await decide("擲 2 顆取低");
+    await decide("劣勢");
     assert.match(await dialog.innerText(), /察覺 DC 原本是 22，這次是 24/u);
     await decide("改用這次的");
     assert.equal(await hiding(), 24);
@@ -263,7 +263,7 @@ async function verifyRogueHiding(browser, url) {
     assert.match(await dialog.innerText(), /精靈斗篷[\s\S]*兩者抵銷，擲 1 顆。/u);
     assert.equal(await dialog.getByRole("button", { name: /擲 2 顆/u }).count(), 0);
     await die(9);
-    await decide("擲 1 顆");
+    await decide("D20檢定");
     await decide("不躲了");
     assert.equal((await lastRoll()).expression, "1d20+10");
 
@@ -273,7 +273,7 @@ async function verifyRogueHiding(browser, url) {
     await (await cunning()).getByText("隱匿 +10，有劣勢", { exact: true }).waitFor();
     await button(await cunning(), "躲藏").click();
     assert.match(await dialog.innerText(), /劣勢：中毒。[\s\S]*取低/u);
-    assert.equal(await dialog.getByRole("button", { name: "擲 2 顆取高", exact: true }).count(), 0, "只有劣勢時不列取高");
+    assert.equal(await dialog.getByRole("button", { name: "優勢", exact: true }).isDisabled(), true, "只有劣勢時不能選優勢");
     await decide("輸入總值");
     await dialog.getByLabel("隱匿檢定總值").fill("17");
     await decide("確定");
@@ -283,17 +283,17 @@ async function verifyRogueHiding(browser, url) {
     await button(hands, "開鎖或解除陷阱").click();
     assert.match(await dialog.innerText(), /優勢：工具與巧手都熟練。\n劣勢：中毒。\n兩者抵銷，擲 1 顆。/u);
     assert.equal(await dialog.getByRole("button", { name: /擲 2 顆/u }).count(), 0);
-    await decide("擲 1 顆");
+    await decide("D20檢定");
     assert.match(await toast("開鎖或解除陷阱"), /9 \+ 7 = 16/u);
     await button(hands, "扒竊").click();
     await die(17, 4);
-    await decide("擲 2 顆取低");
+    await decide("劣勢");
     assert.match(await toast("扒竊"), /17、4 取低 \+ 7 = 11/u);
     await setup(5, { __inventory: { version: 1, items: [cloak] } });
     assert.deepEqual(await page.evaluate(() => { const { advantages, disadvantages } = TabletopMode.getRogueSkillCheck("隱匿"); return [advantages.length, disadvantages]; }), [1, []],
       "精靈斗篷的優勢也列進躲藏");
     await die(3, 18);
-    await hide("擲 2 顆取高");
+    await hide("優勢");
     assert.match(await dialog.innerText(), /3、18 取高 \+ 10 = 28/u);
     await decide("不躲了");
     // 停用擲骰時照樣能記下實體骰的結果。
@@ -315,7 +315,7 @@ async function verifyRogueHiding(browser, url) {
     await button(page.locator("#tabletop-action-panel-action .tabletop-action-description:visible"), "躲藏").click();
     assert.match(await dialog.innerText(), /隱匿劣勢（鎖子甲）/u);
     assert.doesNotMatch(await dialog.innerText(), /未受訓/u);
-    await decide("擲 2 顆取低");
+    await decide("劣勢");
     await decide("開始躲藏");
     const dc = await hiding();
     assert.ok(dc >= 15);
@@ -339,14 +339,14 @@ async function verifyRogueHiding(browser, url) {
     assert.match(await dialog.innerText(), /隱匿（力量） \+9[\s\S]*狂暴[\s\S]*鱗甲[\s\S]*兩者抵銷/u);
     assert.equal(await dialog.getByRole("button", { name: /擲 2 顆/u }).count(), 0);
     await die(10);
-    await decide("擲 1 顆");
+    await decide("D20檢定");
     await decide("開始躲藏");
     assert.equal(await hiding(), 19);
     assert.equal((await lastRoll()).expression, "1d20+9");
     await button(await cunning(), "重新躲藏").click();
     await decide("敏捷 +8，有劣勢");
     await die(18, 9);
-    await decide("擲 2 顆取低");
+    await decide("劣勢");
     await decide("改用這次的");
     assert.equal(await hiding(), 17);
 
@@ -359,7 +359,7 @@ async function verifyRogueHiding(browser, url) {
     await button(page.locator("#tabletop-action-panel-action .tabletop-action-description:visible"), "躲藏").click();
     await decide("力量 +4，有優勢");
     await die(2, 12);
-    await decide("擲 2 顆取高");
+    await decide("優勢");
     assert.match(await dialog.innerText(), /不屈之力[\s\S]*2、12 取高 \+ 4 = 16/u);
     await decide("改用力量值 18");
     await decide("開始躲藏");
@@ -384,17 +384,16 @@ async function verifyRogueHiding(browser, url) {
     assert.doesNotMatch(await dialog.innerText(), /詠唱後結束/u);
     await decide("施法");
     await dialog.getByRole("heading", { name: "目標看得見你嗎？" }).waitFor();
-    await decide("擲 2 顆取高");
+    await decide("優勢");
     await decide("未命中");
     await decide("完成");
     assert.equal(await page.evaluate(() => TabletopMode.isInvisible()), false);
     assert.equal(await begin(), true);
     await fireBolt();
     await decide("施法");
-    await page.locator("#dice-roller-modal").waitFor();
+    await decide("命中");
+    await decide("完成");
     assert.equal(await page.evaluate(() => TabletopMode.isInvisible()), false);
-    await page.locator("#dice-roller-close").click();
-    await page.locator("#dice-roller-modal").waitFor({ state: "hidden" });
 
     // 用工具熟練時，不再重複計算萬事通。
     const tools = () => page.evaluate(() => [TabletopMode.getRogueSkillCheck("巧手", true).bonus, TabletopMode.getRogueSkillCheck("巧手", false).bonus]);
@@ -415,10 +414,11 @@ async function verifyRogueHiding(browser, url) {
     const useBoth = () => page.getByRole("checkbox", { name: /這次也用到熟練的技能/u });
     await die(17, 3);
     await toolCheck();
-    await decide("擲 2 顆取低");
+    await decide("劣勢");
     assert.match(await toast("盜賊工具"), /17、3 取低 \+ 7 = 10/u);
     await useBoth().check();
     await toolCheck();
+    await decide("D20檢定");
     assert.match(await toast("盜賊工具"), /3 \+ 7 = 10/u);
     assert.equal((await lastRoll()).expression, "1d20+7");
     await page.keyboard.press("Escape");
@@ -427,7 +427,7 @@ async function verifyRogueHiding(browser, url) {
     await useBoth().check();
     await die(3, 17);
     await toolCheck();
-    await decide("擲 2 顆取高");
+    await decide("優勢");
     assert.match(await toast("盜賊工具"), /3、17 取高 \+ 7 = 24/u);
     await page.keyboard.press("Escape");
 
@@ -490,7 +490,7 @@ async function verifyRogueHiding(browser, url) {
     await start();
     await die(5);
     await attack.click();
-    await decide("擲 1 顆");
+    await decide("D20檢定");
     await dialog.getByRole("checkbox", { name: /破陣者/u }).check();
     await decide("命中");
     assert.match(await dialog.innerText(), /躲藏：攻擊後結束/u);

@@ -163,7 +163,7 @@ async function verifyRogueDamage(browser, url) {
     const opportunity = page.locator('#tabletop-action-panel-reaction [data-action-option-key="opportunity-attack"]');
     if (await opportunity.getAttribute("aria-pressed") !== "true") await opportunity.click();
     await page.locator("#tabletop-action-panel-reaction .tabletop-action-resource-use:visible").click();
-    await decide("擲 1 顆");
+    await decide("D20檢定");
     assert.match(await dialog.innerText(), /每回合 1 次，別人的回合也能用/u);
     await decide("結束，不擲傷害");
     await decide("完成");
@@ -171,7 +171,7 @@ async function verifyRogueDamage(browser, url) {
     // 穩定瞄準後撤步移動不了，只提醒、不禁選。
     await page.evaluate(() => { TabletopActions.setMode("action"); TabletopMode.startState("rogue-steady-aim", { silent: true }); });
     await attack.click();
-    await decide("擲 2 顆取高");
+    await decide("優勢");
     await sneak.check();
     await effects.selectOption("撤步");
     assert.match(await dialog.innerText(), /你用過穩定瞄準，這回合速度是 0，不能移動。選了仍會用掉 1d6/u);

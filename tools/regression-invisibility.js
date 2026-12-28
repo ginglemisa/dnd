@@ -35,7 +35,7 @@ async function verifyInvisibility(browser, url) {
     await panel("actions");
     await page.locator('#tabletop-weapon-summary [data-weapon-resolution="main"]').first().click();
     assert.match(await dialog.innerText(), /目標看得見你嗎/u);
-    await decide("擲 2 顆取高");
+    await decide("優勢");
     await decide("未命中");
     if (await dialog.getByRole("button", { name: "完成" }).count()) await decide("完成");
   };
@@ -139,7 +139,8 @@ async function verifyInvisibility(browser, url) {
     await panel("spells");
     await page.locator('#tabletop-selected-spells button[data-spell-id="fire-bolt"]').first().click();
     await decide("施法");
-    await page.locator("#dice-roller-modal").waitFor();
+    await decide("命中");
+    await decide("完成");
     await check(false, "");
     assert.deepEqual(errors, []);
   } finally {

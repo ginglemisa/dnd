@@ -385,6 +385,7 @@
         button.textContent = String(action?.label || "關閉");
         button.disabled = Boolean(action?.disabled);
         button.dataset.dialogActionIndex = String(index);
+        if (action?.wide) button.dataset.wide = "";
         actions.appendChild(button);
         actionButtons.push(button);
       });

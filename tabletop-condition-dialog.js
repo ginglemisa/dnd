@@ -202,22 +202,16 @@ const createTabletopConditionDialog = (globalScope, session, {
       return false;
     }
     const penalty = getExhaustionEffects(session.combatState.exhaustionLevel).d20Penalty;
-    const expression = `1d20${modifier >= 0 ? "+" : ""}${modifier}${penalty ? `-${penalty}` : ""}`;
     const title = conditionKey === "falling" ? "落水減傷" : "進食不足";
     const request = { label: `${title}：${label}（DC ${dc}）`, notify: false };
     const d20Kind = conditionKey === "falling" ? "check" : "self-save";
-    const choose = globalScope.TabletopResolution?.needsD20Choice?.(d20Kind, true, { d20Target });
     const knack = skill && globalScope.TabletopKnack?.available(skill);
     const test = { ...request, d20Kind, d20Target, count: 1, sides: 20, modifier: modifier - penalty, includeModifier: true };
     const result = knack
       ? await globalScope.TabletopKnack.quick({ ...test, skill, dc,
         optionalMinimum: globalScope.TabletopMode.getCheckDieMinimum(globalScope.CharacterSkillAbilities[skill], { skill }) }, document.activeElement)
-      : choose ? await globalScope.TabletopResolution.rollD20({ ...test, force: true }, document.activeElement)
-        : globalScope.DiceRoller?.rollExpression(expression, { ...request, force: true });
-    if (!result) {
-      if (!choose && !knack) globalScope.AppDialog?.notify("無法進行危害檢定，請稍後再試。", { tone: "warning" });
-      return false;
-    }
+      : await globalScope.TabletopResolution.rollD20({ ...test, force: true }, document.activeElement);
+    if (!result) return false;
     const success = result.total >= dc;
     const outcome = conditionKey === "falling"
       ? (success ? "成功，此次墜落傷害減半。" : "失敗，此次墜落傷害不減半。")

@@ -4374,11 +4374,8 @@
           return;
         }
         const request = { label: "頑強狂暴", notify: false, bonusDie: getBlessing(), d20Kind: "self-save", d20Target: "save:con" };
-        // 一般單骰沿用原骰式，讓紀錄分別列出豁免加值與力竭減值。
-        const result = globalScope.TabletopResolution.needsD20Choice("self-save", false, request)
-          ? await globalScope.TabletopResolution.rollD20({ ...request, count: 1, sides: 20, includeModifier: true,
-            modifier: bonus - getExhaustionEffects(combatState.exhaustionLevel).d20Penalty, beforeRoll: () => roll.isConnected && !roll.disabled }, roll)
-          : globalScope.DiceRoller.rollExpression(saveExpression(bonus), request);
+        const result = await globalScope.TabletopResolution.rollD20({ ...request, count: 1, sides: 20, includeModifier: true,
+          modifier: bonus - getExhaustionEffects(combatState.exhaustionLevel).d20Penalty, beforeRoll: () => roll.isConnected && !roll.disabled }, roll);
         if (!Number.isFinite(result?.total)) return;
         prior = result;
         showResult(result);

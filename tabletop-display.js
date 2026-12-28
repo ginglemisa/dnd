@@ -1461,13 +1461,9 @@ const createTabletopDisplay = (globalScope, session, {
     const request = { count: 1, sides: 20, modifier: modifiers.bonus, d20Kind: "self-save", d20Target: "deathSave", disadvantage: modifiers.rollMode?.mode === "disadvantage" };
     if (!withAdvantage) return request;
     return async trigger => {
-      const choice = await globalScope.AppDialog.showContent({
-        title: modifiers.defyDeath ? "抗拒死亡" : "死亡豁免", trigger, cancelLabel: "取消",
-        message: `死亡豁免有優勢。\n${globalScope.TabletopSpells.ROLL_COUNT_HINT}${modifiers.defyDeath ? "\n原骰 18 至 20 可恢復 1 HP。" : ""}`,
-        actions: [
-          { label: "抵銷，擲 1 顆", value: "single" },
-          { label: "擲 2 顆取高", value: "advantage", intent: "primary" }
-        ]
+      const choice = await globalScope.TabletopResolution.askD20Mode({
+        title: modifiers.defyDeath ? "抗拒死亡" : "死亡豁免", trigger, high: true,
+        message: `死亡豁免有優勢。\n${globalScope.TabletopSpells.ROLL_COUNT_HINT}${modifiers.defyDeath ? "\n原骰 18 至 20 可恢復 1 HP。" : ""}`
       });
       return choice === "advantage" ? { ...request, count: 2, keepHighest: true, modeChosen: true } : choice === "single" ? { ...request, modeChosen: true } : null;
     };

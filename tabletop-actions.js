@@ -3282,10 +3282,11 @@
     content.append(selection);
     const action = appendInventoryOperationChoice(content, "動作");
     setInventoryOperationChoices(action, template.actions.map(item => new Option(item.name, item.id)));
-    const hitModes = document.getElementById("d20-ask-toggle")?.checked ? targets.map(entity => {
-      const select = appendInventoryOperationChoice(content, `${entity.label}命中擲法`);
-      select.append(new Option("擲 1 顆", "single"), new Option("擲 2 顆取低", "low"), new Option("擲 2 顆取高", "high"));
-      return { uid: entity.uid, select };
+    const hitModes = globalScope.DiceRoller?.isEnabled?.() ? targets.map(entity => {
+      const picker = globalScope.TabletopResolution.createTargetPicker(`${entity.label}命中擲法`,
+        [["low", "劣勢"], ["single", "D20檢定"], ["high", "優勢"]], "single");
+      content.append(picker.element);
+      return { uid: entity.uid, picker };
     }) : [];
     content.append(createElement("p", "tabletop-field-help", companion
       ? "共同的職業資源只扣一次。有指揮次數上限的夥伴各扣 1 次。"
@@ -3301,9 +3302,9 @@
     function render() {
       const uids = chosen();
       preview = mode.getClassEntityCommand(context, uids, action.value,
-        Object.fromEntries(hitModes.map(({ uid, select }) => [uid, select.value])));
+        Object.fromEntries(hitModes.map(({ uid, picker }) => [uid, picker.value])));
       const askHits = hitModes.length && preview.ok && preview.rolls.some(roll => roll.check === "attack");
-      for (const { uid, select } of hitModes) select.parentElement.hidden = !askHits || !uids.includes(uid);
+      for (const { uid, picker } of hitModes) picker.element.hidden = !askHits || !uids.includes(uid);
       dialog.setConfirmDisabled(!preview.ok);
       summary.replaceChildren();
       if (!preview.ok) { summary.textContent = preview.reason; return; }
@@ -3335,7 +3336,7 @@
           : "各座砲台的動作次數或充能請自行記錄。指揮只消耗此處列出的職業資源。"));
       }
     }
-    [...checks, action, ...hitModes.map(item => item.select)].forEach(control => control.addEventListener("change", () => { error.textContent = ""; render(); }));
+    [...checks, action, ...hitModes.map(item => item.picker.element)].forEach(control => control.addEventListener("change", () => { error.textContent = ""; render(); }));
     const pending = globalScope.AppDialog.showContent({ title, trigger, initialFocus: "cancel", dismissOnBackdrop: false,
       cancelLabel: "取消", confirmLabel: title, confirmDisabled: true,
       renderContent(body, controls) { dialog = controls; body.append(content); },

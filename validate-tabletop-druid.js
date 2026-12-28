@@ -7,6 +7,7 @@ const path = require("node:path");
 const http = require("node:http");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
+const { keepD20Prompt } = require("./tools/regression-d20-prompt");
 const { gotoWorkspaceSheet, reloadAsOwner, disableClassPrompts, targetPicker, clickTabletopUndo } = require("./tools/regression-workspace");
 
 // 狀態卡的結束按鈕縮在右上角，可點範圍仍有 44px。
@@ -319,18 +320,18 @@ async function checkPolymorph(browser, baseUrl) {
     const rock = rechargeable.getByRole("button", { name: /命中/u });
     await rock.click();
     await page.getByText(/劣勢來源：.*中毒/u).waitFor();
-    await page.getByRole("button", { name: "擲 2 顆取低", exact: true }).click();
+    await page.getByRole("button", { name: "劣勢", exact: true }).click();
     assert.match((await expressions())[0], /^2d20 取低\+5/u, "自己的形態套用角色中毒");
     await creature.getByRole("button", { name: "關閉", exact: true }).click();
     await page.evaluate(() => { void CreatureDialog.open({ creatureId: "ape" }); });
     await rock.click();
     assert.equal((await expressions())[1], "1d20+5", "外部生物不套用角色劣勢或祝福");
-    await page.evaluate(() => { document.getElementById("d20-ask-toggle").checked = true; });
+    await keepD20Prompt(page);
     await rock.click();
-    await page.getByRole("button", { name: "取消", exact: true }).click();
+    await page.getByRole("button", { name: "關閉訊息", exact: true }).last().click();
     assert.equal((await expressions()).length, 2);
     await rock.click();
-    await page.getByRole("button", { name: "擲 2 顆取高", exact: true }).click();
+    await page.getByRole("button", { name: "優勢", exact: true }).click();
     await rechargeable.getByRole("button", { name: /傷害/u }).click();
     assert.deepEqual((await expressions()).slice(2), ["2d20 取高+5", "2d6+3"]);
     await creature.getByRole("button", { name: "關閉", exact: true }).click();
@@ -339,7 +340,7 @@ async function checkPolymorph(browser, baseUrl) {
       void AppDialog.showContent({ title: "召喚物", renderContent: body => body.append(card) });
     });
     await page.locator('[data-bestiary-hit="7"]').click();
-    await page.getByRole("button", { name: "擲 2 顆取低", exact: true }).click();
+    await page.getByRole("button", { name: "劣勢", exact: true }).click();
     await page.locator('[data-bestiary-roll="1d8+3"]').click();
     assert.deepEqual((await expressions()).slice(4), ["2d20 取低+7", "1d8+3"], "法術召喚物只有命中詢問擲法");
     assert.deepEqual(pageErrors, [], "polymorph browser runtime errors");
@@ -923,16 +924,18 @@ async function checkWildShapeRollModes(page) {
   assert.deepEqual(worn.dex, ["未受訓的護甲（鱗甲）"]);
   assert.equal(await stealth.locator(".magic-advantage-tag").count(), 0);
   await stealth.click();
+  assert.match(await dialog.innerText(), /優勢和劣勢抵銷，擲 1 顆/u);
+  await dialog.getByRole("button", { name: "D20檢定" }).click();
   assert.match((await last()).expression, /^1d20/u, "精靈斗篷抵銷鱗甲的隱匿劣勢和未受訓劣勢");
   await shape("wolf", { armor: "wear", other: "drop" });
   await stealth.click();
   assert.match(await dialog.innerText(), /隱匿劣勢（鱗甲）/u);
-  await dialog.getByRole("button", { name: "擲 2 顆取低" }).click();
+  await dialog.getByRole("button", { name: "劣勢" }).click();
   assert.match((await last()).expression, /^2d20 取低/u);
   assert.deepEqual((await shape("wolf", { other: "wear" })).stealth, []);
   await stealth.click();
   assert.match(await dialog.innerText(), /精靈斗篷/u);
-  await dialog.getByRole("button", { name: "擲 2 顆取高" }).click();
+  await dialog.getByRole("button", { name: "優勢" }).click();
   assert.match((await last()).expression, /^2d20 取高/u);
 
   await page.evaluate(() => TabletopMode.setPanel("actions"));
@@ -943,7 +946,7 @@ async function checkWildShapeRollModes(page) {
   const attacks = page.locator("#tabletop-weapon-summary");
   await attacks.getByRole("button", { name: /擲主手 巨劍命中/u }).click();
   assert.match(await dialog.innerText(), /重型武器（巨劍）/u);
-  await dialog.getByRole("button", { name: "擲 2 顆取低" }).click();
+  await dialog.getByRole("button", { name: "劣勢" }).click();
   assert.match((await last()).expression, /^2d20 取低/u);
   await attacks.locator(".druid-beast-attacks").getByRole("button", { name: /命中/u }).first().click();
   assert.match((await last()).expression, /^1d20/u, "貓的攻擊不套用巨劍的劣勢");

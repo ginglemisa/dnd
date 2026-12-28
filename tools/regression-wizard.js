@@ -73,6 +73,15 @@ async function verifyPotentCantrip(browser, url) {
   const { page, errors, dialog, results, button, setup, dice, open, close } = await openWizard(browser, url, 390);
   const cantrip = async id => {
     await open(id);
+    // 法術攻擊逐段結算，未命中時看得到減半的傷害。豁免法術仍一次擲完。
+    await button("未命中").or(results.filter({ visible: true })).first().waitFor();
+    if (await button("未命中").count()) {
+      await button("未命中").click();
+      await button("完成").waitFor();
+      const text = await dialog.innerText();
+      await close();
+      return text;
+    }
     await page.locator("#dice-roller-modal").waitFor();
     const text = await results.innerText();
     await close();
@@ -83,12 +92,12 @@ async function verifyPotentCantrip(browser, url) {
     await dice(5);
     assert.doesNotMatch(await cantrip("fire-bolt"), /減半|強力戲法/u, "3 級才有強力戲法");
     await setup(5);
-    assert.match(await cantrip("fire-bolt"), /命中套用完整傷害，未命中減半[\s\S]*5 \+ 5 = 10[\s\S]*強力戲法：未命中仍受一半傷害[\s\S]*未命中減半 5/u);
+    assert.match(await cantrip("fire-bolt"), /未命中[\s\S]*5 \+ 5 = 10 → 5（未命中減半）；強力戲法：未命中仍受一半傷害/u);
     assert.match(await cantrip("acid-splash"), /敏捷豁免[\s\S]*5 \+ 5 = 10[\s\S]*強力戲法：豁免成功仍受一半傷害[\s\S]*成功減半 5/u);
     await setup(10);
-    assert.match(await cantrip("fire-bolt"), /5 \+ 5 \+ 4 = 14[\s\S]*強效塑能[\s\S]*未命中減半 7/u, "強效塑能先加入傷害再減半");
+    assert.match(await cantrip("fire-bolt"), /5 \+ 5 \+ 4 = 14 → 7（未命中減半）[\s\S]*強效塑能/u, "強效塑能先加入傷害再減半");
     const necrotic = await cantrip("chill-touch");
-    assert.match(necrotic, /5 \+ 5 = 10[\s\S]*未命中減半 5/u);
+    assert.match(necrotic, /5 \+ 5 = 10 → 5（未命中減半）/u);
     assert.doesNotMatch(necrotic, /強效塑能|法術塑形/u, "死靈學派不套用強效塑能與法術塑形");
 
     // 真擊術不是直接對生物施放，只提醒詢問 DM。
@@ -115,7 +124,7 @@ async function verifyPotentCantrip(browser, url) {
     await dialog.getByLabel(/脆弱詛咒（命中詛咒目標）/u).check();
     await button("命中").click();
     await dialog.getByText(/脆弱詛咒｜黯蝕/u).waitFor();
-    assert.match(await dialog.innerText(), /能量束 1\/2 5 → 2（未命中減半）[\s\S]*能量束 2\/2 5[\s\S]*脆弱詛咒｜黯蝕 5/u);
+    assert.match(await dialog.innerText(), /能量束 1\/2 5 → 2（未命中減半）[\s\S]*脆弱詛咒｜黯蝕 5[\s\S]*能量束 2\/2 5/u);
     assert.equal((await dialog.innerText()).match(/脆弱詛咒｜黯蝕/gu).length, 1);
     await close();
 
@@ -136,7 +145,7 @@ async function verifyPotentCantrip(browser, url) {
         effect: { kind: "damage", formula: "1d8", damageType: "cold" } }])
     ]);
     await setup(3, { __spellManagement: { version: 2, manual: false, entries: custom.map(spellId => ({ spellId, spellClass: "wizard" })) } });
-    assert.match(await cantrip(custom[0]), /5[\s\S]*未命中減半 2/u);
+    assert.match(await cantrip(custom[0]), /5 → 2（未命中減半）/u);
     await open(custom[1]);
     await button("未命中").click();
     await dialog.getByText(/灼燒/u).waitFor();
@@ -230,9 +239,16 @@ async function verifyOverchannel(browser, url) {
     assert.deepEqual([await spent(OVERCHANNEL), await hp()], [2, 36]);
     await open("scorching-ray");
     await surge().check();
-    const rays = await roll();
+    // 逐道確認命中，反噬與最大傷害照舊列在結果。
+    await button("施法").click();
+    for (let ray = 1; ray <= 3; ray++) {
+      await dialog.getByText(`灼熱射線｜射線 ${ray}/3`).first().waitFor();
+      await button("命中").click();
+    }
+    await button("完成").waitFor();
+    const rays = await dialog.innerText();
     assert.match(rays, /受到 18 點黯蝕傷害（6d12）/u);
-    assert.deepEqual(rays.match(/\d+（固定值）/gu), ["16（固定值）", "12（固定值）", "12（固定值）"], "強效塑能只加一次");
+    assert.deepEqual(rays.match(/(?<=射線 \d\/3 )\d+(?=；)/gu), ["16", "12", "12"], "強效塑能只加一次");
     await close();
     assert.deepEqual([await spent(OVERCHANNEL), await hp()], [3, 18]);
     assert.equal(await page.evaluate(() => collectStateObject().builtInResourceUsage["wizard-overchannel"]), 3, "次數跟著角色保存");

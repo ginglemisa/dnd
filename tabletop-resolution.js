@@ -205,11 +205,13 @@
     // 內建法術已把重複的射線展開成逐擊判定，自創內容仍依原始步驟上限檢查。
     if (!Array.isArray(steps) || steps.length > (builtInSpell ? MAX_REPEATS : MAX_STEPS)) return null;
     const fields = ["label", "detail", "check", "effect", "when", "onSuccess", "scaling"];
-    if (builtInSpell) fields.push("sharePreviousSave", "halveOnMiss", "maximize");
+    if (builtInSpell) fields.push("sharePreviousSave", "halveOnMiss", "maximize", "repeatLabel", "bonusDieOn");
     for (const [index, step] of steps.entries()) {
       if (!hasFields(step, fields)
         || !optional(step, "label", value => isText(value, 160))
         || !optional(step, "detail", value => isText(value, 600))
+        || !optional(step, "repeatLabel", value => isText(value, 40))
+        || !optional(step, "bonusDieOn", value => isInteger(value, 2, 20))
         || !optional(step, "check", check => isCheck(check, beast))
         || !optional(step, "effect", value => isEffect(value, step.check, spellLevel, classAction))
         || (!step.effect && (!step.check || step.check.kind === "direct"))
@@ -555,6 +557,7 @@
         ...(!outcome && item.halfOnAvoid && step.check?.attack === "spell" ? { onMiss: "half" } : {}),
         ...(item.maximizeDamage && value.expression ? { maximize: true } : {}),
         ...(step.sharePreviousSave ? { sharePreviousSave: true } : {}),
+        ...(step.bonusDieOn && value.expression ? { bonusDieOn: step.bonusDieOn } : {}),
         target: actualTarget, kind: effect.kind, onSuccess: item.sharesSaveWithNext ? undefined : step.onSuccess, outcome
       };
     });
@@ -1604,7 +1607,23 @@
     };
   }
 
-  const askD20 = () => Boolean(globalScope.document?.getElementById("d20-ask-toggle")?.checked);
+  // 網站代擲 D20 前一律先問，讓玩家確認場景的優劣勢，也保留擲骰前的反應時間。手擲不必多問。
+  const asksD20 = ({ force } = {}) => Boolean(force || globalScope.DiceRoller?.isEnabled?.());
+
+  // 三個擲法固定順序與位置，不適用的停用而不隱藏。extra 是花資源或改用手擲的按鈕，另排在上方。
+  // only 表示前一步已決定擲法，這裡只確認要不要花資源。
+  function d20Actions({ high = false, low = false, only = "", primary = "", extra = [] } = {}) {
+    const main = only || primary || (high === low ? "single" : high ? "advantage" : "disadvantage");
+    const blocked = value => only ? value !== only : (high && value === "disadvantage") || (low && value === "advantage");
+    return [...extra.map(action => ({ ...action, wide: true })),
+      ...[["disadvantage", "劣勢"], ["single", "D20檢定"], ["advantage", "優勢"]].map(([value, label]) => ({
+        value, label, disabled: blocked(value), intent: value === main ? "primary" : undefined
+      }))];
+  }
+
+  // 右上的 ✕ 就能取消，底部只放擲骰按鈕。
+  const askD20Mode = ({ high, low, only, primary, extra, actions = d20Actions({ high, low, only, primary, extra }), ...options }) =>
+    globalScope.AppDialog.showContent({ variant: "d20-roll", initialFocus: "primary", ...options, actions });
 
   function getD20Context(step, attack, numbers) {
     const { kind, skill, ability, hand } = step.check;
@@ -1641,7 +1660,7 @@
 
   function needsD20Choice(kind, advantage = false, context = {}) {
     if (kind === "attack" && globalScope.TabletopAssassinRoll?.hasFeature()) return true;
-    if (askD20() || globalScope.TabletopWizard?.canReplace?.() || getD20Minimum() || getD20Resource("grantRollAdvantage")
+    if (asksD20(context) || globalScope.TabletopWizard?.canReplace?.() || getD20Minimum() || getD20Resource("grantRollAdvantage")
       || (advantage && getCancelRollMode())) return true;
     const { high, low, notes, features } = d20Sources({ ...context, d20Kind: kind });
     return high || low || Boolean(notes.length || features.some(item => item.resourceKey));
@@ -1679,38 +1698,36 @@
     if (request.modeChosen && !request.keepHighest && !request.keepLowest) return withRollMode(request, false, false);
     const { advantages, disadvantages, high, low, notes, features } = d20Sources(request);
     const usual = withRollMode(request, high, low);
-    if (high && low) return usual;
+    const both = high && low;
+    const decided = request.modeOffered || request.modeChosen;
     const grants = high ? [] : [getD20Resource("grantRollAdvantage"), featureResource(features)].filter(Boolean);
-    const reaction = !request.reactionOffered && (high || low) && getCancelRollMode();
-    if (!reaction && !grants.length && (request.modeChosen || request.modeOffered || (!low && !high && !notes.length && !askD20()))) return usual;
+    const reaction = !both && !request.reactionOffered && (high || low) && getCancelRollMode();
+    if (!reaction && !grants.length && (decided || (!asksD20(request) && (both || (!low && !high && !notes.length))))) return usual;
     const current = globalScope.TabletopMode?.captureCombatCheck?.() || (() => true);
     const benefit = low ? "抵銷劣勢，擲 1 顆" : "獲得優勢，擲 2 顆取高";
-    const guidance = high ? "另有劣勢就抵銷，擲 1 顆。" : low ? "另有優勢就抵銷，擲 1 顆。"
+    const guidance = both ? "優勢和劣勢抵銷，擲 1 顆。" : high ? "另有劣勢就抵銷，擲 1 顆。" : low ? "另有優勢就抵銷，擲 1 顆。"
       : "同時有優勢與劣勢時，擲 1 顆。";
     // 前一個視窗已讓玩家選好顆數時，只確認是否要花資源改變擲法。
-    const decided = request.modeOffered || request.modeChosen;
     const details = decided ? [] : [
       high && (advantages.length ? "優勢來源：" + advantages.join("、") + "。" : "本次檢定有優勢。"),
       low && (disadvantages.length ? "劣勢來源：" + disadvantages.join("、") + "。" : "本次檢定有劣勢。"),
       ...getD20RollNotes(request, { features, notes }), guidance
     ];
     globalScope.AppDialog.dismissToasts?.({ variant: "dice-roll" });
-    const choice = await globalScope.AppDialog.showContent({
-      title: request.label, trigger, stackOnTrigger: true, cancelLabel: "取消",
+    const choice = await askD20Mode({
+      title: request.label, trigger, stackOnTrigger: true, high, low,
+      only: decided && (high ? "advantage" : low ? "disadvantage" : "single"),
       message: [...details,
         ...grants.map(item => item.name + "可讓這次檢定" + benefit + "。消耗 1 次（剩 " + item.remaining + " 次）。"),
         reaction?.hint].filter(Boolean).join("\n"),
-      actions: [
-        ...(!decided || (!high && !low) ? [{ value: "single", label: high || low ? "優劣相抵，擲 1 顆" : "擲 1 顆", intent: !high && !low ? "primary" : undefined }] : []),
+      extra: [
         ...grants.map((item, index) => ({ value: "grant-" + index, label: item.name + (low ? "，擲 1 顆" : "，擲 2 顆取高") })),
-        ...(reaction ? [reaction.action] : []),
-        ...(low || (!decided && !high) ? [{ value: "low", label: "擲 2 顆取低", intent: low ? "primary" : undefined }] : []),
-        ...(high || (!decided && !low) ? [{ value: "high", label: "擲 2 顆取高", intent: high ? "primary" : undefined }] : [])
+        ...(reaction ? [reaction.action] : [])
       ]
     });
     if (!choice || !current()) return null;
     const grant = choice.startsWith("grant-") && grants[Number(choice.slice(6))];
-    const roll = withRollMode(request, Boolean(grant || choice === "high"), choice === "low" || Boolean(grant && low));
+    const roll = both ? usual : withRollMode(request, Boolean(grant || choice === "advantage"), choice === "disadvantage" || Boolean(grant && low));
     return { ...roll, spendD20: grant ? grant.spend : choice === "cancel-mode" ? reaction.spend : null };
   }
 
@@ -1740,17 +1757,12 @@
     const dice = globalScope.DiceRoller;
     if (!dice?.isEnabled?.() || isCurrent?.() === false) return null;
     const request = { count: 1, sides: 20, modifier, includeModifier: true, label, notify, bonusDie };
-    if (!askD20() && !advantage && !note) {
-      return bonusDie ? dice.roll(request) : dice.rollExpression("1d20" + suffix(modifier), { label, notify });
-    }
-    const choice = await globalScope.AppDialog.showContent({
-      title: label, trigger, stackOnTrigger: true, cancelLabel: "取消",
-      message: (note ? note + "\n" : "") + "依這隻生物與目標的狀況決定。優勢與劣勢相抵時，擲 1 顆。",
-      actions: [{ value: "single", label: "擲 1 顆", intent: advantage ? undefined : "primary" },
-        { value: "low", label: "擲 2 顆取低" }, { value: "high", label: "擲 2 顆取高", intent: advantage ? "primary" : undefined }]
+    const choice = await askD20Mode({
+      title: label, trigger, stackOnTrigger: true, primary: advantage ? "advantage" : "",
+      message: (note ? note + "\n" : "") + "依這隻生物與目標的狀況決定。優勢與劣勢相抵時，擲 1 顆。"
     });
     if (!choice || !trigger.isConnected || isCurrent?.() === false) return null;
-    return dice.roll(withRollMode(request, choice === "high", choice === "low"));
+    return dice.roll(withRollMode(request, choice === "advantage", choice === "disadvantage"));
   }
 
   async function rollD20(request, trigger) {
@@ -1847,7 +1859,7 @@
       const manualAttack = check.kind === "attack" && manualRoll;
       const pending = turnDamageFor(item);
       // 法術的標題是「某某施法結果」，這時還沒有結果，只寫法術名稱。
-      if (pending) pending.attackTitle = options.sourceLabel || options.title;
+      if (pending) pending.attackTitle = [options.sourceLabel || options.title, step.repeatLabel].filter(Boolean).join("｜");
       // 已在能力視窗選好顆數時不再詢問，穩定瞄準仍算在這次攻擊用掉。
       const rollChosen = check.kind === "attack" && Boolean(options.attackRoll);
       // 手擲有上一擊留下的優勢時，也要讓玩家判斷是不是同一個目標。
@@ -2256,5 +2268,5 @@
 
   globalScope.TabletopResolution = Object.freeze({ MAX_STEPS, MAX_REPEATS, CANTRIP_TIERS, normalize, normalizeClassAction, describeSteps,
     readTotal,
-    resolveSpellSteps, getD20Minimum, getCancelRollMode, getD20RollNotes, needsD20Choice, prepareD20, chooseD20Minimum, rollD20, rollCreatureAttack, present, run, report, showSummary, applyEffect, describeOwnHp, createChoiceCard, getColossusSlayer, hasFollowUps, rememberFollowUp, createFollowUpField, createTargetPicker, createHealingTargetControl, criticalExpression, rollTurnDamage, rollSneakAttack, rollUnarmedDamage, describeManualRoll });
+    resolveSpellSteps, getD20Minimum, getCancelRollMode, getD20RollNotes, needsD20Choice, d20Actions, askD20Mode, prepareD20, chooseD20Minimum, rollD20, rollCreatureAttack, present, run, report, showSummary, applyEffect, describeOwnHp, createChoiceCard, getColossusSlayer, hasFollowUps, rememberFollowUp, createFollowUpField, createTargetPicker, createHealingTargetControl, criticalExpression, rollTurnDamage, rollSneakAttack, rollUnarmedDamage, describeManualRoll });
 })(typeof window !== "undefined" ? window : globalThis);

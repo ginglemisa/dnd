@@ -122,8 +122,8 @@ async function verifyMasteries({ page, setup, dice, attack, history, finish, but
   await dice(20, 5);
   await attack();
   assert.match(await text(), /重型武器（巨劍），力量未達 13/u);
-  assert.deepEqual(await primary(), ["擲 2 顆取低"]);
-  await button("擲 2 顆取低").click();
+  assert.deepEqual(await primary(), ["劣勢"]);
+  await button("劣勢").click();
   assert.deepEqual(await history(1), ["2d20 取低+2"]);
   assert.deepEqual(await primary(), ["命中"]);
   await button("未命中").click();
@@ -136,7 +136,7 @@ async function verifyMasteries({ page, setup, dice, attack, history, finish, but
     await button("命中").click();
     assert.match(await finish(), note, mainHand);
     await attack();
-    if (mainHand === "短劍") await button("擲 1 顆").click();
+    if (mainHand === "短劍") await button("D20檢定").click();
     await button("未命中").click();
     const missed = await finish();
     if (mainHand === "彎刀") assert.match(missed, note, "迅切和是否命中無關");
@@ -182,11 +182,11 @@ async function verifyMasteries({ page, setup, dice, attack, history, finish, but
   assert.equal(await field.count(), 0, "徒手沒有精通可以替換");
   await dialog.getByLabel("攻擊方式").selectOption({ label: "主手 巨劍" });
   await field.selectOption("推離");
-  await button("擲 1 顆").click();
+  await button("D20檢定").click();
   await button("命中").click();
   assert.match(await finish(), /戰術大師改用推離：命中大型或更小的生物/u);
   await react();
-  await button("擲 1 顆").click();
+  await button("D20檢定").click();
   await button("未命中").click();
   assert.match(await finish(), /武器精通・劃傷｜未命中仍造成 3 點揮砍傷害/u);
 }
@@ -329,8 +329,8 @@ async function verifyAttackCounts({ page, setup }) {
 
 // 上一擊留下的優勢（鑽研攻擊、侵擾）：下一次攻擊先問擲幾顆，是不是同一個目標由玩家判斷。
 async function verifyFollowUps({ page, setup, dice, attack, history, finish, button, text, dialog, critical }) {
-  const single = button("擲 1 顆");
-  const twice = button("擲 2 顆取高");
+  const single = button("D20檢定");
+  const twice = button("優勢");
   const keep = name => dialog.getByLabel(`打別的目標，${name}留到下次再問`);
   const pending = () => page.evaluate(() => TabletopResolution.hasFollowUps());
   const resolve = async (outcome, roll) => {
@@ -353,7 +353,7 @@ async function verifyFollowUps({ page, setup, dice, attack, history, finish, but
   assert.match(await text(), /^鑽研攻擊[\s\S]*鑽研攻擊：再攻擊剛才沒打中的目標時有優勢，到你的下個回合結束前。\n符合：擲 2 顆取高。同時有劣勢就擲 1 顆。\n不符合：擲 1 顆。同時有劣勢就擲 2 顆取低。\n/u);
   assert.ok(await fits());
   assert.equal(await keep("鑽研攻擊").isChecked(), false);
-  await button("取消").click();
+  await button("關閉訊息").click();
   assert.equal(await pending(), true, "取消攻擊不算用掉");
   await page.locator(".app-dialog").waitFor({ state: "detached" });
   await resolve("未命中", twice);
@@ -437,7 +437,7 @@ async function verifyFollowUps({ page, setup, dice, attack, history, finish, but
   await finish();
   await attack();
   assert.match(await text(), /^侵擾\n/u);
-  await button("取消").click();
+  await button("關閉訊息").click();
   await page.locator(".app-dialog").waitFor({ state: "detached" });
 
   // 載入另一份角色資料後，前一份的提醒失效。
@@ -452,7 +452,7 @@ async function verifyFollowUps({ page, setup, dice, attack, history, finish, but
   await resolve("命中", twice);
   await attack();
   assert.match(await text(), /^精準追獵、侵擾[\s\S]*符合：擲 2 顆取高[\s\S]*不符合：擲 1 顆/u);
-  await button("取消").click();
+  await button("關閉訊息").click();
   await page.evaluate(() => { TabletopMode.endState("rogue-steady-aim"); TabletopMode.startState("rogue-steady-aim"); });
   await attack();
   assert.match(await text(), /^穩定瞄準、精準追獵、侵擾/u);
@@ -508,7 +508,7 @@ async function verifyFollowUpSources({ page, setup, dice, attack, history, finis
   await page.locator("#tabletop-action-panel-reaction .tabletop-action-description:visible").getByRole("button", { name: /攻擊結算/u }).click();
   assert.match(await text(), /侵擾：再攻擊剛才打傷的目標時有優勢/u);
   assert.ok(await dialog.evaluate(node => [node, node.querySelector(".app-dialog__body")].every(item => item.scrollWidth <= item.clientWidth + 1)));
-  await button("擲 2 顆取高").click();
+  await button("優勢").click();
   await critical.waitFor();
   assert.match((await history(1))[0], /^2d20 取高/u, "藉機攻擊的視窗已經問過，不再另外詢問");
   await hit("命中");
@@ -537,7 +537,7 @@ async function verifyFollowUpSources({ page, setup, dice, attack, history, finis
   await hit("未命中");
   await cast("fire-bolt");
   assert.match(await text(), /^鑽研攻擊/u);
-  await button("擲 2 顆取高").click();
+  await button("優勢").click();
   await critical.waitFor();
   assert.match((await history(1))[0], /^2d20 取高/u);
   await hit("命中");
@@ -554,7 +554,7 @@ async function verifyFollowUpSources({ page, setup, dice, attack, history, finis
   // 沒有鑽研攻擊的角色，下一次法術攻擊也會先問。
   await cast("fire-bolt");
   assert.match(await text(), /^侵擾/u);
-  await button("擲 1 顆").click();
+  await button("D20檢定").click();
   await hit("未命中");
   assert.equal(await pending(), false);
 
@@ -570,7 +570,7 @@ async function verifyFollowUpSources({ page, setup, dice, attack, history, finis
   await button("施法").click();
   assert.match(await text(), /^天生術法、侵擾/u);
   assert.doesNotMatch(await text(), /打別的目標或已經過期/u, "天生術法不限目標");
-  await button("擲 2 顆取高").click();
+  await button("優勢").click();
   await hit("未命中");
   assert.match((await history(1))[0], /^2d20 取高/u);
   assert.equal(await pending(), false);
@@ -584,7 +584,7 @@ async function verifyFollowUpSources({ page, setup, dice, attack, history, finis
   await hit("未命中");
   await beast();
   assert.match(await text(), /^鑽研攻擊/u);
-  await button("擲 2 顆取高").click();
+  await button("優勢").click();
   await critical.waitFor();
   assert.match((await history(1))[0], /^2d20 取高/u);
   await hit("命中");

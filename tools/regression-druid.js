@@ -173,7 +173,7 @@ async function verifyPrimalStrike({ page, dialog, button, setup, dice, history, 
   const option = page.locator('#tabletop-action-panel-reaction [data-action-option-key$="opportunity-attack"]').first();
   if (await option.getAttribute("aria-expanded") !== "true") await option.click();
   await page.locator("#tabletop-action-panel-reaction .tabletop-action-description:visible").getByRole("button", { name: /攻擊結算/u }).click();
-  await button("擲 1 顆").click();
+  await button("D20檢定").click();
   assert.doesNotMatch(await dialog.allInnerTexts().then(texts => texts.join()), /原初打擊/u, "藉機攻擊不在自己的回合");
   await button("未命中").click();
   await missedNotice(page);
@@ -315,7 +315,7 @@ async function verifyBeastOpportunity({ page, dialog, button, setup, dice, histo
   assert.equal((await labels())[0], "狼咬擊");
   assert.match(await dialog.innerText(), /命中 \+4，傷害 1d6\+2 穿刺/u);
   assert.ok(await fits());
-  await button("擲 2 顆取高").click();
+  await button("優勢").click();
   assert.match(await dialog.innerText(), /^藉機攻擊・狼咬擊/u);
   assert.doesNotMatch(await dialog.innerText(), /原初打擊/u);
   await button("命中").click();
@@ -328,11 +328,11 @@ async function verifyBeastOpportunity({ page, dialog, button, setup, dice, histo
   await open();
   const ape = await labels();
   assert.ok(ape.includes("猿猴拳擊") && !ape.some(label => label.includes("石塊")), ape.join());
-  await button("取消").click();
+  await button("關閉訊息").click();
   await setup(8, {});
   await open();
   assert.ok(!(await dialog.innerText()).includes("咬擊"), "原形只列自己的攻擊");
-  await button("取消").click();
+  await button("關閉訊息").click();
 }
 
 // 變形會消耗次數，視窗不預選，選好野獸才能按。

@@ -164,7 +164,7 @@ async function verifyMelee({ page, dialog, button, setup, action, history, dice,
     await open(key);
     assert.doesNotMatch(await dialog.innerText(), /魯莽|狂怒|殘暴/u, "反應攻擊只選顆數");
     await dice(4, 15, 5);
-    await button("擲 2 顆取高").click();
+    await button("優勢").click();
     assert.doesNotMatch(await dialog.innerText(), /狂怒|殘暴/u);
     await button("命中").click();
     await button("完成").click();
@@ -173,9 +173,9 @@ async function verifyMelee({ page, dialog, button, setup, action, history, dice,
   await setup(10, { activeConditions: ["poisoned"] });
   await open("opportunity-attack");
   assert.match(await dialog.innerText(), /劣勢：中毒/u);
-  assert.ok(await button("擲 2 顆取高").isDisabled());
+  assert.ok(await button("優勢").isDisabled());
   await dice(4, 15);
-  await button("擲 2 顆取低").click();
+  await button("劣勢").click();
   await button("未命中").click();
   assert.deepEqual(await history(1), ["2d20 取低+8"]);
 
@@ -186,7 +186,7 @@ async function verifyMelee({ page, dialog, button, setup, action, history, dice,
       window.getD20FeatureOptions = () => [{ name: "測試優勢", resourceKey: "barbarian-rage" }];
     });
     await open("opportunity-attack");
-    await button("擲 1 顆").click();
+    await button("D20檢定").click();
     await button("未命中").click();
     assert.deepEqual([await spent(RAGE), ...await history(1)], [0, "1d20+8"]);
     await setup(10, {}, false);
@@ -198,7 +198,7 @@ async function verifyMelee({ page, dialog, button, setup, action, history, dice,
     assert.equal(await spent(RAGE), 0);
     for (const [index, key] of ["opportunity-attack", "curated-retaliation"].entries()) {
       await open(key);
-      await button("擲 1 顆").click();
+      await button("D20檢定").click();
       await button("測試優勢，擲 2 顆取高").click();
       await button("未命中").click();
       assert.deepEqual([await spent(RAGE), ...await history(1)], [index + 1, "2d20 取高+8"]);
@@ -245,21 +245,21 @@ async function verifyChecks({ page, dialog, button, setup, dice, panel, history,
   await dice(2, 5);
   await skill("運動").click();
   assert.match(await dialog.innerText(), /優勢來源：狂暴/u);
-  await button("擲 2 顆取高").click();
+  await button("優勢").click();
   assert.deepEqual(await history(1), ["2d20 取高+4"]);
   await toast(/可用不屈之力，總值算 18/u);
   await save("力量").click();
-  await button("擲 1 顆").click();
+  await button("D20檢定").click();
   await toast(/力量豁免[\s\S]*可用不屈之力，總值算 18/u);
   await save("敏捷").click();
   assert.match(await dialog.innerText(), /優勢來源：險境感知/u);
-  await button("擲 2 顆取高").click();
+  await button("優勢").click();
   assert.match((await history(1))[0], /^2d20 取高/u);
 
   await skill("察覺").click();
-  assert.match(await dialog.innerText(), /感知 \+1，擲 1 顆[\s\S]*力量 \+4，擲 1 顆[\s\S]*力量 \+4，擲 2 顆取高/u);
+  assert.match(await dialog.innerText(), /感知 \+1\s[\s\S]*力量 \+4，擲 1 顆[\s\S]*力量 \+4，擲 2 顆取高/u);
   await page.evaluate(() => AppDialog.dismissToasts());
-  await button("感知 +1，擲 1 顆").click();
+  await button("感知 +1").click();
   assert.deepEqual(await history(1), ["1d20+1"]);
   await toast(/察覺技能檢定/u);
   assert.doesNotMatch(await page.locator("#app-toast").innerText(), /不屈之力/u, "原屬性的檢定不適用不屈之力");
@@ -284,7 +284,7 @@ async function verifyChecks({ page, dialog, button, setup, dice, panel, history,
   const danger = await dialog.innerText();
   assert.equal(danger.match(/險境感知/gu)?.length, 1);
   assert.match(danger, /惡魔護甲[^\n]*對抗惡魔法術與特殊能力的豁免有劣勢/u);
-  await button("擲 1 顆").click();
+  await button("D20檢定").click();
   assert.deepEqual(await history(1), ["1d20+2"]);
   await setup(3, { class: "fighter", subclass: "champion", activeConditions: ["frightened"] }, false);
   await panel("skills");
@@ -292,7 +292,7 @@ async function verifyChecks({ page, dialog, button, setup, dice, panel, history,
   const athlete = await dialog.innerText();
   assert.equal(athlete.match(/運動健將/gu)?.length, 1);
   assert.match(athlete, /恐慌：看得見恐懼來源時有劣勢/u);
-  await button("擲 2 顆取高").click();
+  await button("優勢").click();
   assert.deepEqual(await history(1), ["2d20 取高+4"]);
 
   // 持久狂暴與先攻顆數在同一個視窗。取消不扣次數，也不擲骰。
@@ -317,7 +317,7 @@ async function verifyChecks({ page, dialog, button, setup, dice, panel, history,
   await initiative.click();
   assert.doesNotMatch(await dialog.innerText(), /持久狂暴/u, "用過後只詢問顆數");
   assert.match(await dialog.innerText(), /遭到突襲時，先攻有劣勢/u);
-  await button("擲 1 顆").click();
+  await button("D20檢定").click();
 }
 
 async function verifyRageAndRest({ page, dialog, button, setup, action, spent, toast }) {

@@ -427,11 +427,11 @@ async function verifyStunning({ page, dialog, button, setup, dice, spent, text, 
   assert.match(await text(), /^這次攻擊有優勢嗎？[\s\S]*到你的下個回合開始前，打剛才用震懾打擊的目標有優勢，擲 2 顆取高。\n同時有劣勢就擲 1 顆。\n打別的目標：擲 1 顆。同時有劣勢就擲 2 顆取低。[\s\S]*下次攻擊再問我/u);
   assert.ok(await fits());
   await dialog.getByRole("checkbox", { name: /目標已震懾/u }).check();
-  await button("擲 2 顆取高").click();
+  await button("優勢").click();
   await button("未命中").click();
   assert.equal((await history(1))[0], "2d20 取高+7");
   await attack();
-  await button("擲 1 顆").click();
+  await button("D20檢定").click();
   await button("未命中").click();
   await page.locator(".app-dialog").waitFor({ state: "detached" });
   await attack();
@@ -445,7 +445,7 @@ async function verifyStunning({ page, dialog, button, setup, dice, spent, text, 
     await attack();
     if (extra.armor) {
       assert.match(await text(), /劣勢來源：.*皮甲/u);
-      await button("擲 2 顆取低").click();
+      await button("劣勢").click();
       assert.match((await history(1))[0], /^2d20 取低/u);
     }
     const single = button("命中");
@@ -541,7 +541,7 @@ async function verifyFlurry({ page, dialog, button, setup, action, dice, spent, 
   await button("命中").click();
   await button("完成").click();
   await button("攻擊").click();
-  await button("擲 1 顆").click();
+  await button("D20檢定").click();
   assert.ok(await stun.isDisabled());
   assert.match(await text(), /這回合已用過/u);
   await button("未命中").click();

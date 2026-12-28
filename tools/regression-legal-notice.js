@@ -9,6 +9,7 @@
 // - 帶 force: true 的操作不管（那是腳本自己決定略過檢查）。
 // 所以原本就會通過的腳本行為不變；漏關視窗時會自動補關，並印一行提示。
 "use strict";
+require("./regression-d20-prompt");
 const { chromium } = require("playwright");
 
 const GUARDED_ACTIONS = ["click", "dblclick", "tap", "check", "uncheck", "setChecked", "hover"];

@@ -11,6 +11,7 @@ const { loadUserContent } = require("./tools/user-content-scripts");
 const http = require("node:http");
 const { chromium, webkit } = require("playwright");
 require("./tools/regression-legal-notice");
+const { keepD20Prompt } = require("./tools/regression-d20-prompt");
 const { parseCheckArgs, selectChecks, runChecks } = require("./tools/regression-checks");
 const { importQuickBuild, seedQuickBuild } = require("./tools/regression-quick-build");
 const { reloadAsOwner, gotoWorkspaceSheet, disableClassPrompts, targetPicker, clickTabletopUndo, closeDiceRoller, missedNotice, removeUsedWork } = require("./tools/regression-workspace");
@@ -2708,7 +2709,7 @@ async function verifyRogueActions(browser, url) {
     await hide.getByRole("button", { name: "躲藏" }).click();
     assert.match(await dialog.innerText(), /達到 15/u);
     await page.evaluate(() => { window.realRandom = crypto.getRandomValues; crypto.getRandomValues = values => values.fill(14); });
-    await decide("擲 1 顆");
+    await decide("D20檢定");
     await page.evaluate(() => { crypto.getRandomValues = window.realRandom; });
     assert.equal((await history())[0].expression, "1d20+5");
     await decide("不躲了");
@@ -2718,10 +2719,10 @@ async function verifyRogueActions(browser, url) {
     assert.match(await jump.innerText(), /力量跳遠 11／5 呎，跳高 3／1 呎.*敏捷跳遠 17／8 呎，跳高 6／3 呎/su);
     const fast = await choose("bonus", "rogue-curated-fast-hands");
     await fast.getByRole("button", { name: "開鎖或解除陷阱" }).click();
-    await decide("擲 2 顆取高");
+    await decide("優勢");
     assert.equal((await history())[0].expression, "2d20 取高+6");
     await fast.getByRole("button", { name: "扒竊" }).click();
-    await decide("擲 1 顆");
+    await decide("D20檢定");
     assert.equal((await history())[0].expression, "1d20+6");
     const aim = await choose("bonus", "rogue-curated-steady-aim");
     await page.evaluate(() => TabletopMode.setConcentrationSpellId("hunters-mark"));
@@ -2738,7 +2739,7 @@ async function verifyRogueActions(browser, url) {
     await decide("取消");
     assert.equal(await ready(), true);
     await attack.click();
-    await decide("擲 2 顆取高");
+    await decide("優勢");
     assert.equal(await dialog.getByRole("checkbox", { name: /^獵人印記/u }).isChecked(), false, "穩定瞄準不代表攻擊標記目標");
     await decide("未命中");
     await missedNotice(page);
@@ -11795,9 +11796,10 @@ async function verifyD20Modes(browser, url) {
     await skill("隱匿").click();
     assert.match(await dialog.innerText(), /隱匿劣勢（鎖子甲）/u);
     assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
-    await choose("取消");
+    await choose("關閉訊息");
+    assert.equal(await page.evaluate(() => testRolls.length), 0, "關閉視窗不擲骰");
     await skill("隱匿").click();
-    await choose("擲 2 顆取低");
+    await choose("劣勢");
     const rolls = await last();
     assert.equal(rolls.length, 1);
     assert.deepEqual(rolls[0].values, [20, 2]);
@@ -11815,21 +11817,25 @@ async function verifyD20Modes(browser, url) {
     assert.equal(sources.advantages.length, 2);
     assert.equal(sources.disadvantages.length, 3);
     await skill("隱匿").click();
+    await choose("D20檢定");
     assert.equal((await last())[0].values.length, 1, "多個優勢和更多劣勢仍只擲一顆");
-    const cancel = await page.evaluate(() => TabletopResolution.prepareD20({ d20Kind: "self-save", d20Target: "concentration" }));
+    const preparing = page.evaluate(() => TabletopResolution.prepareD20({ d20Kind: "self-save", d20Target: "concentration", label: "專注" }));
+    await choose("D20檢定");
+    const cancel = await preparing;
     assert.equal(cancel.rollModeNote, "優劣相抵", "專注繼承體質豁免，與專注劣勢相抵");
     await state({ activeConditions: ["restrained", "incapacitated"] });
     await page.locator("#tabletop-saving-throw-values").getByRole("button", { name: /^擲敏捷豁免/u }).click();
-    await choose("擲 2 顆取低");
+    await choose("劣勢");
     assert.equal((await last())[0].keptValue, 2);
     await page.evaluate(() => TabletopMode.setPanel("overview"));
     await page.locator("#tabletop-initiative button").first().click();
+    await choose("D20檢定");
     assert.equal((await last())[0].values.length, 1, "勇士先攻優勢與失能相抵");
     const indomitable = { level: "9", activeConditions: ["restrained"], "derived-feat-fighter-level-4": "", builtInResourceUsage: {} };
     for (const exhaustionLevel of [0, 1]) {
       await state({ ...indomitable, exhaustionLevel });
       await page.locator("#tabletop-saving-throw-values").getByRole("button", { name: /^擲敏捷豁免/u }).click();
-      await choose("擲 2 顆取低");
+      await choose("劣勢");
       assert.equal((await last())[0].keptValue, 2);
       await page.getByRole("button", { name: "使用不屈", exact: true }).click();
       const replace = dialog.getByLabel("選擇重擲的 d20");
@@ -11843,7 +11849,7 @@ async function verifyD20Modes(browser, url) {
     const staged = page.evaluate(() => TabletopResolution.run([{
       check: { kind: "self-save", ability: "dex", dc: 15 }, effect: { kind: "damage", fixed: 1, target: "self" }
     }]));
-    await choose("擲 2 顆取低");
+    await choose("劣勢");
     await choose("確認失敗，重擲");
     await choose("失敗");
     assert.equal((await staged).results[0].total, 12, "分段結算已自動扣力竭，重擲不重複扣");
@@ -11862,17 +11868,61 @@ async function verifyD20Modes(browser, url) {
       assert.equal(await selected.locator('option[value="運動"]').textContent(), poisoned ? "運動 +3（優劣相抵）" : "運動 +3（優勢）");
       await selected.selectOption("運動");
       await choose("落水減傷豁免");
-      if (!poisoned) await choose("擲 2 顆取高");
+      await choose(poisoned ? "D20檢定" : "優勢");
       const [roll] = await last();
       assert.equal(roll.expression, poisoned ? "1d20+3" : "2d20 取高+3");
       assert.match(roll.label, /落水減傷：運動檢定/u);
       await choose("關閉");
     }
     await state({ "derived-feat-fighter-level-4": "" });
-    await page.evaluate(() => { document.getElementById("d20-ask-toggle").checked = true; });
-    await skill("隱匿").click();
-    await choose("擲 2 顆取低");
-    assert.equal((await last())[0].keptValue, 2);
+    // 沒有已知來源也先詢問。三個按鈕等寬並排、順序固定，已知來源排除的擲法停用。
+    await keepD20Prompt(page);
+    const buttons = () => page.getByRole("button", { name: "D20檢定", exact: true }).waitFor().then(() => dialog.locator(".app-dialog__actions button").evaluateAll(nodes => nodes.map(node => {
+      const { left, top, width, height } = node.getBoundingClientRect();
+      return { text: node.textContent, off: node.disabled, primary: node.classList.contains("app-dialog__button--primary"), left, top, width, height };
+    })));
+    const describe = list => list.map(({ text, off, primary }) => text + (off ? "停用" : "") + (primary ? "主" : ""));
+    for (const width of [320, 412, 720]) {
+      await page.setViewportSize({ width, height: 900 });
+      await skill("隱匿").click();
+      const list = await buttons();
+      assert.deepEqual(describe(list), ["劣勢", "D20檢定主", "優勢"]);
+      assert.ok(list.every(item => Math.abs(item.width - list[0].width) < 1 && item.top === list[0].top && item.height >= 44), `三個按鈕在 ${width}px 等寬並排`);
+      assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+      assert.equal(await page.evaluate(() => testRolls.length), 0, "選擇前不擲骰");
+      await choose("劣勢");
+      const [roll] = await last();
+      assert.deepEqual([roll.values.length, roll.keepLowest], [2, true]);
+    }
+    for (const [extra, expected] of [
+      [armor, ["劣勢主", "D20檢定", "優勢停用"]],
+      [{ activeConditions: ["poisoned"], "derived-feat-fighter-level-4": feat.id, __userContent: { version: 1, feats: [{ ...feat, grants: { advantage: ["隱匿"] } }] } },
+        ["劣勢停用", "D20檢定主", "優勢停用"]],
+      [{ "derived-feat-fighter-level-4": feat.id, __userContent: { version: 1, feats: [{ ...feat, grants: { advantage: ["隱匿"] } }] } },
+        ["劣勢停用", "D20檢定", "優勢主"]]
+    ]) {
+      await state(extra);
+      await skill("隱匿").click();
+      assert.deepEqual(describe(await buttons()), expected);
+      await choose("關閉訊息");
+    }
+    // 攻擊結算先詢問，選完才擲命中，再由玩家確認結果。
+    await state();
+    const attack = page.evaluate(() => TabletopResolution.run([{ check: { kind: "attack", attack: "spell", ability: "int" }, effect: { kind: "damage", formula: "1d6" } }])).catch(error => error);
+    assert.deepEqual(describe(await buttons()), ["劣勢", "D20檢定主", "優勢"]);
+    assert.equal(await page.evaluate(() => testRolls.length), 0);
+    await choose("優勢");
+    assert.equal((await last())[0].keptValue, 20);
+    await choose("未命中");
+    await attack;
+    // 關閉擲骰功能時由玩家手擲，不多問。
+    const manual = await page.evaluate(async () => {
+      DiceRoller.setEnabled(false);
+      const roll = await TabletopResolution.prepareD20({ d20Kind: "check", d20Target: "歷史", label: "歷史" });
+      DiceRoller.setEnabled(true);
+      return roll.count;
+    });
+    assert.equal(manual, 1);
     const direct = await page.evaluate(() => {
       const roll = { sides: 20, count: 2, notify: false };
       return [DiceRoller.roll({ ...roll, keepHighest: true, keepLowest: true }).values.length,

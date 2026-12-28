@@ -956,12 +956,10 @@
       const reaction = !(low && high) && globalScope.TabletopResolution?.getCancelRollMode?.();
       const guidance = low ? high ? "優勢和劣勢抵銷，擲 1 顆。" : "符合優勢條件就抵銷，擲 1 顆。否則擲 2 顆取低。"
         : high ? ROLL_COUNT_HINT : hint;
-      const actions = [{ value: "single", label: "擲 1 顆", intent: low && high ? "primary" : undefined }, ...(reaction ? [reaction.action] : []),
-        ...(high ? [] : [{ value: "disadvantage", label: "擲 2 顆取低", intent: low ? "primary" : undefined }]),
-        ...(low ? [] : [{ value: "advantage", label: "擲 2 顆取高", intent: "primary" }])];
-      const choice = await globalScope.AppDialog.showContent({
+      const actions = globalScope.TabletopResolution.d20Actions({ high, low, primary: low ? "" : "advantage", extra: reaction ? [reaction.action] : [] });
+      const choice = await globalScope.TabletopResolution.askD20Mode({
         title, trigger, actions, ...(round ? { renderContent: round.configure(actions, high, low, content) } : { content }),
-        cancelLabel: "取消", message: [message,
+        message: [message,
           advantages.length && "優勢來源：" + advantages.join("、") + "。",
           (known?.disadvantages.length || context?.disadvantages?.length) && "劣勢：" + [...(known?.disadvantages || []), ...(context?.disadvantages || [])].join("、") + "。", ...notes, guidance, reaction?.hint].filter(Boolean).join("\n")
       });
@@ -2837,7 +2835,7 @@
     // 複合傷害的豁免 DC 由結算視窗統一列出，避免每項傷害重複顯示。
     const displayNumbers = outcomes.some(outcome => outcome.sharePreviousSave || outcome.halfOnMiss) ? {} : numbers;
     for (const outcome of outcomes) {
-      const { label, detail } = getOutcomeDisplay(entry, castResult, outcome, displayNumbers);
+      const { label, detail, repeatLabel } = getOutcomeDisplay(entry, castResult, outcome, displayNumbers);
       if (outcome.attack === "weapon-spellcasting") {
         const weapon = castResult.weapon;
         if (!weapon) return [];
@@ -2875,8 +2873,8 @@
       const halfOnMiss = (marked || stagedAttack) && entry.spellId === "acid-arrow";
       if (outcome.attack === "spell" && ((outcome.attackMode && !outcome.quickAttack) || halfOnMiss || stagedAttack)) {
         const attackStep = steps.length;
-        steps.push({ label: entry.spell.nameZh, check });
-        steps.push({ label, detail, effect, when: { step: attackStep, result: "hit" } });
+        steps.push({ label: entry.spell.nameZh, check, ...(repeatLabel ? { repeatLabel } : {}) });
+        steps.push({ label, detail, effect, when: { step: attackStep, result: "hit" }, ...(outcome.bonusDieOn ? { bonusDieOn: outcome.bonusDieOn } : {}) });
         if (halfOnMiss) steps.push({ label, check: { kind: "direct" }, effect,
           when: { step: attackStep, result: "miss" }, halveOnMiss: true });
         continue;

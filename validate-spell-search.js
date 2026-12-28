@@ -396,7 +396,7 @@ async function validateSpellResolution(page) {
     activeStates: [{ id: "rogue-steady-aim" }],
     __multiclass: { enabled: true, classes: [{ classId: "rogue", level: 5, subclassId: "thief" }] } });
   await openCast("火焰箭");
-  await page.getByRole("button", { name: "擲 2 顆取高", exact: true }).click();
+  await page.getByRole("button", { name: "優勢", exact: true }).click();
   await page.getByRole("button", { name: "未命中", exact: true }).click();
   await complete("火焰箭");
   assert.deepEqual((await history("火焰箭")).slice(0, 2).map(roll => roll.expression), ["2d10", "2d20 取高+8"],

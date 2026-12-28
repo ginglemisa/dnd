@@ -136,7 +136,7 @@ async function verifySmites({ page, dialog, button, setup, dice, attack, casting
   await setup(5, BOW);
   await attack();
   assert.match(await text(), /重型武器（長弓），敏捷未達 13/u);
-  await button("擲 2 顆取低").click();
+  await button("劣勢").click();
   await button("未命中").waitFor();
   assert.deepEqual(await history(1), ["2d20 取低+4"]);
   assert.equal(await smite.count(), 0, "遠程武器不能用斬技");
@@ -144,7 +144,7 @@ async function verifySmites({ page, dialog, button, setup, dice, attack, casting
   await setup(5);
   const reaction = await action("reaction", "opportunity-attack");
   await reaction.locator(".tabletop-action-resource-use").click();
-  await button("擲 1 顆").click();
+  await button("D20檢定").click();
   await button("命中").waitFor();
   assert.equal(await smite.count(), 0, "別人的回合不能用附贈動作");
   await button("未命中").click();
@@ -304,7 +304,7 @@ async function verifyShiningSmite({ page, button, setup, dice, attack, casting, 
   assert.match(await text(), /閃耀斬｜光耀[\s\S]*任何人攻擊這個目標都有優勢[\s\S]*虔誠護盾已結束/u);
   await button("完成").click();
   assert.deepEqual(await casting(), [{ 2: 1 }, {}, "shining-smite"]);
-  for (const [choice, expression] of [["擲 2 顆取高", "2d20 取高+6"], ["擲 1 顆", "1d20+6"], ["擲 2 顆取低", "2d20 取低+6"]]) {
+  for (const [choice, expression] of [["優勢", "2d20 取高+6"], ["D20檢定", "1d20+6"], ["劣勢", "2d20 取低+6"]]) {
     await attack();
     assert.match(await text(), /打的是被閃耀斬照亮的目標嗎？[\s\S]*同時有劣勢就擲 1 顆[\s\S]*擲 2 顆取低/u);
     await button(choice).click();
@@ -402,7 +402,7 @@ async function verifyNimbus({ page, button, setup, panel, action, spent, active,
   assert.deepEqual([await active(NIMBUS), await spent(NIMBUS)], [true, 1]);
   await panel("skills");
   const save = page.getByRole("button", { name: /^擲感知豁免/u });
-  for (const [choice, expression] of [["擲 2 顆取高", /^2d20 取高/u], ["擲 1 顆", /^1d20/u], ["擲 2 顆取低", /^2d20 取低/u]]) {
+  for (const [choice, expression] of [["優勢", /^2d20 取高/u], ["D20檢定", /^1d20/u], ["劣勢", /^2d20 取低/u]]) {
     await save.click();
     assert.match(await text(), /這次豁免是邪魔或不死生物造成的嗎？[\s\S]*擲 2 顆取低/u);
     await button(choice).click();

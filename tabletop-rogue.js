@@ -80,14 +80,8 @@
   }
 
   // 場景給予的優劣勢由玩家判斷。已知兩者都有時，再加來源也只能擲一顆。
-  const rollActions = ({ advantages, disadvantages }) => {
-    const high = advantages.length > 0;
-    const low = disadvantages.length > 0;
-    const actions = [{ value: "single", label: "擲 1 顆", intent: high === low ? "primary" : undefined }];
-    if (!low) actions.push({ value: "advantage", label: "擲 2 顆取高", intent: high ? "primary" : undefined });
-    if (!high) actions.push({ value: "disadvantage", label: "擲 2 顆取低", intent: low ? "primary" : undefined });
-    return actions;
-  };
+  const askSkillMode = ({ advantages, disadvantages }, options) => globalScope.TabletopResolution.askD20Mode({
+    high: advantages.length > 0, low: disadvantages.length > 0, ...options });
 
   const rollSkill = (label, skill, check, choice, trigger, isCurrent, notifyResult = true) => globalScope.TabletopResolution.rollD20({
     label: `${label}・${skill}${check.ability === "str" ? "（力量）" : ""}`, sides: 20, modifier: check.bonus, includeModifier: true,
@@ -111,11 +105,10 @@
     const { check, isCurrent: sameSkill } = captureSkill(id, skill, tools);
     const isCurrent = () => sameSkill() && activeCheck();
     if (!isCurrent() || check.bonus === null || !diceEnabled()) return;
-    const choice = await globalScope.AppDialog.showContent({
-      title: label, trigger, cancelLabel: "取消",
+    const choice = await askSkillMode(check, {
+      title: label, trigger,
       message: [tools && "須使用盜賊工具。", `${skill} ${globalScope.formatSignedValue(check.bonus)}，由 DM 決定 DC。`,
-        ...describeSources(check)].filter(Boolean).join("\n"),
-      actions: rollActions(check)
+        ...describeSources(check)].filter(Boolean).join("\n")
     });
     if (!choice) return;
     if (!isCurrent() || !diceEnabled()) return warnChanged();
@@ -139,11 +132,11 @@
 
   async function rollHide(check, trigger, isCurrent) {
     if (!diceEnabled()) return readHideTotal(check, trigger, false);
-    const choice = await globalScope.AppDialog.showContent({
-      title: "躲藏", trigger, cancelLabel: "取消",
+    const choice = await askSkillMode(check, {
+      title: "躲藏", trigger,
       message: [describePlace, `隱匿${check.ability === "str" ? "（力量）" : ""} ${globalScope.formatSignedValue(check.bonus)}，總值達到 ${HIDE_DC} 就成功。`,
         ...describeSources(check)].join("\n"),
-      actions: [...rollActions(check), { value: "manual", label: "輸入總值" }]
+      extra: [{ value: "manual", label: "輸入總值" }]
     });
     if (!choice) return null;
     if (choice === "manual") return readHideTotal(check, trigger, true);

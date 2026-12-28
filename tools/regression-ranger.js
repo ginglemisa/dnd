@@ -83,7 +83,7 @@ async function verifySuperiorPrey({ setup, dice, attack, box, button, text, hist
   await setup(20, { "ranger-hunters-prey-colossus-slayer": true, "ranger-hunters-prey-horde-breaker": false });
   await dice(20, 5, 3);
   await attack();
-  await button("擲 1 顆").click();
+  await button("D20檢定").click();
   assert.equal(await box(/卓越狩獵目標/u).count(), 0, "沒打中標記目標就不列");
   await box(/獵人印記/u).check();
   await box(/卓越狩獵目標.*1d10 力場/u).check();
@@ -102,13 +102,13 @@ async function verifySuperiorPrey({ setup, dice, attack, box, button, text, hist
   await button("完成").click();
   // 下一擊提醒剛才用過，但不鎖住，因為網站不知道是不是同一回合。
   await attack();
-  await button("擲 1 顆").click();
+  await button("D20檢定").click();
   await box(/獵人印記/u).check();
   assert.equal((await text()).split(USED).length - 1, 2, "斬殺者與卓越狩獵目標都提醒");
   assert.equal(await box(/斬殺者/u).isEnabled(), true);
   await button("未命中").click();
   await attack();
-  await button("擲 1 顆").click();
+  await button("D20檢定").click();
   await box(/獵人印記/u).check();
   assert.doesNotMatch(await text(), /上一擊用過/u, "上一擊沒用就不提醒");
   await button("未命中").click();
@@ -138,7 +138,7 @@ async function verifyHordeBreaker({ page, panel, setup, dice, attack, box, butto
   await setup(17, armed("長弓", "箭矢", 4));
   await dice(10, 9, 4);
   await attack();
-  await button("擲 2 顆取高").click();
+  await button("優勢").click();
   assert.equal(await box(/獵人印記/u).isChecked(), true);
   assert.match(await text(), /破陣者：接著再打 1 次[\s\S]*沒打中也能用[\s\S]*5 呎內、打得到/u);
   assert.equal(await fits(), true);
@@ -156,12 +156,12 @@ async function verifyHordeBreaker({ page, panel, setup, dice, attack, box, butto
   assert.equal(await dialogs(), 0);
   assert.deepEqual(await history(2), ["1d8+4", "1d20+10"], "第二擊不問精準追獵");
   await attack();
-  await button("擲 1 顆").click();
+  await button("D20檢定").click();
   assert.match(await text(), /上一擊用過/u);
   await box(/破陣者/u).check();
   await button("未命中").click();
   // 第一擊沒打標記目標，第二擊仍可能是，所以照常問精準追獵。
-  await button("擲 1 顆").click();
+  await button("D20檢定").click();
   assert.match(await text(), /^破陣者・長弓（另一個生物）\s/u, "沒打中也能接第二擊");
   assert.equal(await box(/獵人印記/u).count(), 1);
   assert.equal(await ammo(), 0);
@@ -192,7 +192,7 @@ async function verifyHordeBreaker({ page, panel, setup, dice, attack, box, butto
   // 反應與徒手的攻擊都不適用。
   await setup(5, {}, { marked: false });
   await (await card("reaction", "opportunity-attack")).getByRole("button", { name: /攻擊結算/u }).click();
-  await button("擲 1 顆").click();
+  await button("D20檢定").click();
   await button("命中").waitFor();
   assert.equal(await box(/破陣者/u).count(), 0, "限自己的回合");
   await button("未命中").click();
@@ -356,11 +356,11 @@ async function verifyReminders({ setup, card, button, text }) {
   const opportunity = await card("reaction", "opportunity-attack");
   await opportunity.getByRole("button", { name: /攻擊結算/u }).click();
   assert.match(await text(), /精準追獵：攻擊有獵人印記的目標時有優勢/u);
-  await button("取消").click();
+  await button("關閉訊息").click();
   await setup(16);
   await (await card("reaction", "opportunity-attack")).getByRole("button", { name: /攻擊結算/u }).click();
   assert.doesNotMatch(await text(), /精準追獵/u);
-  await button("取消").click();
+  await button("關閉訊息").click();
   await setup(10, { temporaryHp: 8 });
   const tireless = await card("action", "dynamic-action-ranger-curated-tireless");
   await tireless.locator(".tabletop-action-resource-use").click();

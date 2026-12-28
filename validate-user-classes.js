@@ -8,7 +8,7 @@ const http = require("node:http");
 const path = require("node:path");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
-const { gotoWorkspaceSheet } = require("./tools/regression-workspace");
+const { gotoWorkspaceSheet, targetPicker } = require("./tools/regression-workspace");
 const { verifyUserApplication } = require("./tools/regression-user-application");
 
 const LIBRARY_KEY = "dnd.userContentLibrary.v1";
@@ -3070,19 +3070,19 @@ async function testClassTurrets(browser, url) {
     }
     await command();
     assert.match(await dialog(page).innerText(), /消耗折光點 2 點（目前 3→1）/u);
-    assert.equal(await dialog(page).getByLabel("命中擲法").count(), 0);
+    assert.equal(await dialog(page).getByRole("group", { name: /命中擲法$/u }).first().isVisible(), true, "擲骰功能開啟時逐座選擇命中擲法");
     const beforeCommand = await read();
     await action(page, "取消").click();
     assert.deepEqual(await read(), beforeCommand);
-    await page.evaluate(() => { document.getElementById("d20-ask-toggle").checked = true; });
     await command();
-    const hitMode = n => dialog(page).getByLabel(`第 ${n} 座 潮鏡砲台命中擲法`);
-    await hitMode(1).selectOption("low");
-    await hitMode(2).selectOption("high");
+    const hitMode = n => targetPicker(dialog(page), `第 ${n} 座 潮鏡砲台命中擲法`);
+    assert.deepEqual(await hitMode(1).labels(), ["劣勢", "D20檢定", "優勢"]);
+    await hitMode(1).choose("low");
+    await hitMode(2).choose("high");
     const firstTarget = dialog(page).getByRole("checkbox", { name: /第 1 座 潮鏡砲台/u });
     await firstTarget.uncheck();
-    assert.equal(await hitMode(1).isVisible(), false);
-    assert.equal(await hitMode(2).inputValue(), "high");
+    assert.equal(await hitMode(1).group.isVisible(), false);
+    assert.equal(await hitMode(2).value(), "high");
     await firstTarget.check();
     const summary = await dialog(page).getByRole("status").innerText();
     assert.match(summary, /第 1 座 潮鏡砲台擲 2d20 取低\+4、1d6\+2。/u);
@@ -3182,15 +3182,14 @@ async function testGrowingCompanions(browser, url) {
     await action(page, "套用數值").click();
     await action(page, "關閉").click();
     const selectEntity = n => dialog(page).getByRole("checkbox", { name: new RegExp(`第 ${n} 隻 青藻靈伴`, "u") });
-    await page.evaluate(() => { document.getElementById("d20-ask-toggle").checked = true; });
     async function command(which) {
       await openAction(`${featureId}-command`, "指揮夥伴");
       for (const n of which) await selectEntity(n).check();
       await dialog(page).getByLabel("動作", { exact: true }).selectOption("e1");
-      const first = dialog(page).getByLabel("第 1 隻 青藻靈伴命中擲法");
-      assert.equal(await first.inputValue(), "single", "新指揮不沿用上次擲法");
+      const first = targetPicker(dialog(page), "第 1 隻 青藻靈伴命中擲法");
+      assert.equal(await first.value(), "single", "新指揮不沿用上次擲法");
       if (which.length === 2) {
-        await first.selectOption("high");
+        await first.choose("high");
         const summary = await dialog(page).getByRole("status").innerText();
         assert.match(summary, /第 1 隻 青藻靈伴擲 2d20 取高\+7、1d6\+2。/u);
         assert.match(summary, /第 2 隻 青藻靈伴擲 1d20\+7、1d6\+2。/u);

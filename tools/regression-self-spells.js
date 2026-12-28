@@ -201,14 +201,16 @@ async function verifyBless(context) {
   await dice(14, 2);
   await cast("guiding-bolt");
   await button("施法").click();
-  await stage.getByText("14 + 8 + 祝福術 2 = 24").waitFor();
+  // 法術攻擊先擲命中，由玩家確認後才擲傷害。
+  await dialog.getByText("14 + 8 + 祝福術 2 = 24").waitFor();
+  await button("命中").click();
+  await button("完成").click();
   assert.deepEqual(await history(2), ["4d6", "1d20+8+1d4"]);
-  await closeRoll();
 
   // 藉機攻擊選兩顆取高時，加骰仍只有一顆。
   await dice(9, 15, 4);
   await (await action("reaction", "opportunity-attack")).getByRole("button", { name: /攻擊結算/u }).click();
-  await button("擲 2 顆取高").click();
+  await button("優勢").click();
   await dialog.getByText("9、15 取高 + 7 + 祝福術 4 = 26").waitFor();
   assert.ok((await history(3)).includes("2d20 取高+7+1d4"));
   await button("命中").click();
@@ -245,14 +247,15 @@ async function verifySeekingSpell(context) {
       options: { values: { "mc-spellcasting-ability": "wis" }, lists: {} } }] },
     __spellManagement: { version: 2, manual: false, entries: [{ spellId: "fire-bolt", spellClass: "sorcerer" }, { spellId: "bless", spellClass: "cleric" }] } });
   await castOn("bless", "self");
-  await dice(4, 3, 5, 5, 12);
+  await dice(4, 3, 12, 5, 5);
   await cast("fire-bolt");
-  if (await dialog.count()) await button("施法").click();
-  await stage.getByText(/4 \+ 7 \+ 祝福術 3 = 14/u).waitFor();
-  await stage.locator("summary", { hasText: "追蹤法術" }).click();
-  await stage.getByRole("button", { name: /花 1 點/u }).click();
-  await stage.getByText(/重擲 12，12 \+ 10 = 22/u).waitFor();
-  await closeRoll();
+  if (await button("施法").count()) await button("施法").click();
+  await dialog.getByText(/4 \+ 7 \+ 祝福術 3 = 14/u).waitFor();
+  await button("未命中").click();
+  await dialog.getByRole("button", { name: /花 1 點/u }).click();
+  await button("命中").click();
+  await dialog.getByText(/重擲 12，12 \+ 10 = 22/u).waitFor();
+  await button("完成").click();
 }
 
 async function verifyAid(context) {
