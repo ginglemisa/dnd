@@ -1209,12 +1209,6 @@
       "攻擊提示", globalScope.TabletopMode.createRuleSummaryItem);
   }
 
-  // 同一能力出現在多個分類（如吟遊詩人激勵）時，沿用原始分類的常用捷徑。
-  function getFavoriteKey(option, managingFavorites) {
-    return !managingFavorites && option.originalMode
-      ? getOfficialHiddenKey(option.originalMode, option.key) : option.preferenceKey;
-  }
-
   function toggleFavorite(key, removeOnly) {
     const keys = getActionPreferences().favorites || [];
     const next = removeOnly || keys.includes(key) ? keys.filter(item => item !== key) : [...keys, key];
@@ -1269,7 +1263,7 @@
     const source = option.source || (option.isBasic && option.buttonTag);
     if (option.isBasic && option.buttonTag) description.classList.add("tabletop-action-description--rule");
     if (source) title.appendChild(createElement("span", "tabletop-source-tag", source));
-    const key = getFavoriteKey(option, mode === "favorites");
+    const key = option.preferenceKey;
     const included = getActionPreferences().favorites?.includes(key);
     const favorite = createElement("button", "tabletop-compact-button tabletop-action-favorite");
     favorite.type = "button";
@@ -3700,7 +3694,7 @@
         }
 
         const actions = createElement("div", "tabletop-action-manager__row-actions");
-        const favoriteKey = getFavoriteKey(option, managingFavorites);
+        const favoriteKey = option.preferenceKey;
         const favorite = createElement("button", "tabletop-compact-button");
         favorite.type = "button";
         const updateFavoriteButton = included => {

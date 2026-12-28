@@ -373,7 +373,6 @@ async function verifyCoverage(page) {
         setClass(name, level);
         const expected = (personalizedClasses[name] || [...baseline.classes[name], ...(additions[name] || [])])
           .filter(r => r[1] <= level && !/1iw4zkg|ekb4kt|1ocjvx6/u.test(r[3] || ""));
-        if (name === "bard") expected.push(["action", 1, "等級 1：吟遊詩人激勵", "dynamic-bonus-class-r7asqs"]);
         for (const mode of modes) {
           const actual = options(mode, "職業");
           const wanted = expected.filter(r => r[0] === mode);
@@ -2490,7 +2489,7 @@ async function verifyClassTabletopUpdates(page) {
   assert.equal(await page.locator("#tabletop-spells-metamagic-mount #tabletop-metamagic-section").count(), 1);
   await setCharacter("bard", 5);
   await page.evaluate(() => TabletopMode.setBuiltInResourceSpent("bard-inspiration", 1, 4));
-  await choose("action", "dynamic-bonus-class-r7asqs");
+  await choose("bonus", "dynamic-bonus-class-r7asqs");
   const restoreInspiration = page.getByRole("button", { name: "用法術位換激勵（激勵之源）", exact: true });
   await restoreInspiration.click();
   await page.getByRole("button", {name:"取消", exact:true}).click();
@@ -2506,15 +2505,15 @@ async function verifyClassTabletopUpdates(page) {
   assert.equal(await superiorInspiration.count(), 0, "卓越激勵 18 級才有");
   // 11–20 級：激勵骰 15 級 d12；18 級卓越激勵恢復到 2 次（已有 2 次以上時不能按）。
   await setCharacter("bard", 15);
-  await choose("action", "dynamic-bonus-class-r7asqs");
-  assert.match(await page.locator("#tabletop-action-panel-action .tabletop-action-description").innerText(), /目前為 d12/);
+  await choose("bonus", "dynamic-bonus-class-r7asqs");
+  assert.match(await page.locator("#tabletop-action-panel-bonus .tabletop-action-description").innerText(), /目前為 d12/);
   await setCharacter("bard", 18);
   await page.evaluate(() => {
     const cha = document.getElementById("cha"); cha.value = "18"; cha.dispatchEvent(new Event("input", {bubbles:true}));
     TabletopMode.setBuiltInResourceSpent("bard-inspiration", 4, 4);
   });
-  await choose("action", "dynamic-bonus-class-r7asqs");
-  assert.match(await page.locator("#tabletop-action-panel-action .tabletop-action-description").innerText(), /卓越激勵[\s\S]*擲先攻時/u, "卓越激勵接在吟遊詩人激勵說明");
+  await choose("bonus", "dynamic-bonus-class-r7asqs");
+  assert.match(await page.locator("#tabletop-action-panel-bonus .tabletop-action-description").innerText(), /卓越激勵[\s\S]*擲先攻時/u, "卓越激勵接在吟遊詩人激勵說明");
   await superiorInspiration.click();
   await page.waitForFunction(() => TabletopMode.getBuiltInResourceSpent("bard-inspiration") === 2);
   assert.equal(await superiorInspiration.isDisabled(), true, "剩 2 次時不能再按");
@@ -6996,11 +6995,10 @@ async function verifyFavoriteActions(browser, url) {
     await button(page, "調整順序").click();
     assert.equal(await button(page, "回氣：往前").isEnabled(), true);
     await finish(page);
-    await tab(page, "action").click();
+    await tab(page, "bonus").click();
     await manage(page);
     await page.getByRole("button", { name: /吟遊詩人激勵：加入常用$/u }).click();
     await finish(page);
-    await tab(page, "bonus").click();
     await manage(page);
     assert.equal(await page.getByRole("button", { name: /吟遊詩人激勵：加入常用$/u }).getAttribute("aria-pressed"), "true");
     await finish(page);

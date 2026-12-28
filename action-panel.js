@@ -131,7 +131,6 @@
         ...(action.invocation ? { invocation: action.invocation } : {}),
         ...(action.requiresInvocation ? { requiresInvocation: action.requiresInvocation } : {}),
         ...(action.tabletopHidden ? { tabletopHidden: true } : {}),
-        ...(action.tabletopAlso ? { tabletopAlso: action.tabletopAlso } : {}),
         ...extra
       }));
     };
@@ -974,14 +973,6 @@ function getModeOptions(mode) {
     return { ...option, description };
   }
 
-  // 跑團分頁：內容檔的 tabletopAlso 讓按鈕另外列在其他分頁（例如吟遊詩人激勵也列在動作）；tabletopHidden 不顯示。
-  function getTabletopAlsoOptions(mode) {
-    const rules = getClassEntries().flatMap(({ classId }) => getClassActionRules(classId)).filter(rule => rule.tabletopAlso === mode);
-    return [...new Set(rules.map(rule => rule.mode))].flatMap(otherMode => getModeOptions(otherMode)
-      .filter(option => rules.some(rule => rule.mode === otherMode && rule.key === option.key))
-      .map(option => ({ ...option, originalMode: otherMode })));
-  }
-
   // 角色卡動作頁正顯示「徒手」（攻擊動作底下那一段）的說明時重繪（攻擊列重算時由 sheet-attacks.js 的 renderHandAttacks 呼叫），數值跟著屬性與裝備更新。
   function refreshUnarmedDescription() {
     const state = sheetUnarmedCopy;
@@ -1008,7 +999,7 @@ function getModeOptions(mode) {
       .map(({ source, choice, state }) => ({ key: "state-" + source.id + "-" + choice.id,
         label: choice.bonusAction, description: choice.detail, while: state })) : [];
     return Object.freeze(
-      [...(actions.tabletop[mode] || []), ...getModeOptions(mode), ...getTabletopAlsoOptions(mode), ...bonus]
+      [...(actions.tabletop[mode] || []), ...getModeOptions(mode), ...bonus]
         .filter(option => {
           // 「獵人學識」已併入獵人印記。只有舊常用清單保留查看說明的捷徑。
           if (getCurrentClassActionRule(option)?.rule.tabletopHidden) return forFavorites && option.featureId === "ranger-hunters-lore";

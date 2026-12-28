@@ -720,7 +720,7 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
       getActions(feature).forEach(action => {
         if (action.effect) checkActionEffect(action, feature, classDef, owner === classDef ? features : available, where, errors);
         if (action.checkBonusOnly && (action.mode !== "action" || action.effect?.kind !== "bonus" || !action.resource
-          || action.requiresCapacity || action.while || action.tabletopAlso)) {
+          || action.requiresCapacity || action.while)) {
           errors.push(where + "：checkBonusOnly 只用於不需動作、消耗資源的檢定加骰");
         }
         if (action.spendOnSuccess && (!action.checkBonusOnly || action.freeRoll || action.extraResource)) {
@@ -756,7 +756,6 @@ function checkClass(classDef, spells, spellSourceKeys, errors) {
         if (action.source) errors.push(`${where}：動作 ${action.key} 的 source 只用於魔能祈喚附錄的小節`);
         if (action.selectedOptionOnly && !(feature.actions || []).includes(action)) errors.push(`${where}：selectedOptionOnly 只用於能力層的按鈕`);
         if (action.selectedOptionOnly && !feature.options) errors.push(`${where}：selectedOptionOnly 的能力須有 options`);
-        if (action.tabletopAlso === action.mode) errors.push(`${where}：動作 ${action.key} 的 tabletopAlso 與 mode 相同`);
         claim(persistedIds, action.key, where, "動作 key");
         (action.legacyKeys || []).forEach(key => claim(persistedIds, key, where, "舊動作 key"));
         Object.keys(action.label?.byLevel || {}).map(Number).filter(level => level < (action.level ?? feature.level) || level > classDef.maxLevel)

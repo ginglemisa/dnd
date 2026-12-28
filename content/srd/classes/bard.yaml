@@ -99,7 +99,6 @@ features:
         key: dynamic-bonus-class-r7asqs
         resource: bard-inspiration
         requiresCapacity: true
-        tabletopAlso: action
         append: [bard-font-of-inspiration, bard-superior-inspiration]
     text: |
       你可以用話語、音樂或表演鼓舞他人，例如跳一段舞。
