@@ -206,7 +206,7 @@ const createTabletopConditionDialog = (globalScope, session, {
     const request = { label: `${title}：${label}（DC ${dc}）`, notify: false };
     const d20Kind = conditionKey === "falling" ? "check" : "self-save";
     const knack = skill && globalScope.TabletopKnack?.available(skill);
-    const test = { ...request, d20Kind, d20Target, count: 1, sides: 20, modifier: modifier - penalty, includeModifier: true };
+    const test = { ...request, d20Kind, d20Target, count: 1, sides: 20, modifier: modifier - penalty, penalty, includeModifier: true };
     const result = knack
       ? await globalScope.TabletopKnack.quick({ ...test, skill, dc,
         optionalMinimum: globalScope.TabletopMode.getCheckDieMinimum(globalScope.CharacterSkillAbilities[skill], { skill }) }, document.activeElement)

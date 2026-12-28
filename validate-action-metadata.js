@@ -2736,7 +2736,7 @@ async function verifyRogueActions(browser, url) {
     await page.locator("#tabletop-action-tab-action").click();
     const attack = page.locator('#tabletop-weapon-summary [data-weapon-resolution="main"]').first();
     await attack.click();
-    await decide("取消");
+    await decide("關閉訊息");
     assert.equal(await ready(), true);
     await attack.click();
     await decide("優勢");
@@ -7849,7 +7849,7 @@ async function verifyCustomSpellScaling(browser, url) {
     await page.waitForFunction(() => window.WorkspaceCharacters?.getActive() && document.getElementById("alignment")?.dataset.autosaveBound === "true");
     await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("spells"); });
     assert.deepEqual(await page.evaluate(() => UserContent.getSpells()), spells, "scaled spells reload from the library");
-    const cast = async (spell, { ring, headings } = {}) => {
+    const cast = async (spell, { ring, hits = 0 } = {}) => {
       const readHistory = () => page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1") || "[]"));
       const before = (await readHistory()).length;
       const dialog = name => page.getByRole("dialog", { name, exact: true });
@@ -7860,17 +7860,19 @@ async function verifyCustomSpellScaling(browser, url) {
         await castDialog.getByLabel("使用環位").selectOption(String(ring));
         await castDialog.getByRole("button", { name: "施法", exact: true }).click();
       }
-      await page.locator("#dice-roller-title").filter({ hasText: spell.nameZh + "施法結果" }).waitFor();
-      if (headings) assert.deepEqual(await page.locator(".dice-roller-automated-result strong").allTextContents(), headings);
+      // 法術攻擊逐次擲命中，由玩家確認命中後才擲傷害。
+      for (let index = 1; index <= hits; index++) {
+        const attack = page.locator(".app-dialog__surface:visible").filter({ hasText: `第 ${index}／${hits} 次` });
+        await attack.getByRole("button", { name: "命中", exact: true }).click();
+      }
+      if (!hits) await page.locator("#dice-roller-title").filter({ hasText: spell.nameZh + "施法結果" }).waitFor();
+      else await page.waitForFunction(count => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1") || "[]").length === count, before + hits * 2);
       const history = await readHistory();
       await page.keyboard.press("Escape");
       return history.slice(0, history.length - before);
     };
     await page.setViewportSize({ width: 390, height: 900 });
-    const cantrip = await cast(spells[0], { headings: [
-      "近戰法術命中檢定｜第 1／2 次", "近戰法術傷害｜第 1／2 次｜穿刺",
-      "近戰法術命中檢定｜第 2／2 次", "近戰法術傷害｜第 2／2 次｜穿刺"
-    ] });
+    const cantrip = await cast(spells[0], { hits: 2 });
     assert.deepEqual(cantrip.map(row => row.expression), ["2d6", "1d20+7", "2d6", "1d20+7"]);
     const upcast = await cast(spells[1], { ring: 3 });
     assert.deepEqual(upcast.filter(row => row.expression === "1d6+2d8+4").length, 3);
@@ -10150,15 +10152,11 @@ async function verifyUserGrantedSpellsTabletop(browser, url) {
       "a source with its own casting ability shows its DC and attack");
     await dialog.locator(".app-dialog__button--primary").click();
     await page.waitForFunction(() => window.__grantedRolls.length >= 1);
-    assert.deepEqual(await page.evaluate(() => window.__grantedRolls[0]), ["火焰箭｜戲法｜命中檢定", "1d20+6"], "the attack roll uses the source's ability, not the sheet's");
+    assert.deepEqual(await page.evaluate(() => window.__grantedRolls[0]), ["火焰箭｜遠程法術命中檢定", "1d20+6"], "the attack roll uses the source's ability, not the sheet's");
     // 迷蹤步：施法屬性和角色卡一樣（感知），不多寫那一行；施法視窗照現有的免費次數。
-    // 施法後的擲骰結果視窗：等它出現再關掉（出現的時機不一定），再開下一個法術。
-    await page.locator("#dice-roller-modal.is-open").waitFor({ timeout: 3000 }).catch(() => {});
-    await page.evaluate(() => {
-      if (document.getElementById("dice-roller-modal")?.classList.contains("is-open")) document.getElementById("dice-roller-close")?.click();
-      document.querySelectorAll('.app-dialog[aria-hidden="false"] .app-dialog__close').forEach(button => button.click());
-    });
-    await page.waitForFunction(() => !document.getElementById("dice-roller-modal")?.classList.contains("is-open"));
+    await page.locator('.app-dialog[aria-hidden="false"]').last().getByRole("button", { name: "未命中", exact: true }).click();
+    await page.locator('.app-dialog[aria-hidden="false"]').last().getByRole("button", { name: "完成", exact: true }).click();
+    await page.locator(".app-dialog").waitFor({ state: "detached" });
     dialog = await detail("misty-step");
     assert.deepEqual(await dialog.locator(".tabletop-spell-detail__source").allTextContents(), ["來源：林語者（專長）"], "the same ability as the sheet adds no line");
     await dialog.locator(".app-dialog__button--primary").click();

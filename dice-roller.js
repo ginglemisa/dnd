@@ -793,13 +793,14 @@
       const diceTotal = keep ? values[1 - dropped] : values.reduce((sum, value) => sum + value, 0);
       const extra = normalized.modifier + bonusRoll;
       const total = diceTotal + extra;
-      const modifierExpression = normalized.includeModifier
-        ? `${normalized.modifier < 0 ? "-" : "+"}${Math.abs(normalized.modifier)}`
-        : "";
+      // penalty 是 modifier 已計入的減值（力竭），骰式與算式分開列出。
+      const penalty = Number.isSafeInteger(request.penalty) && request.penalty > 0 ? request.penalty : 0;
+      const modifiers = !normalized.includeModifier ? [] : penalty ? [normalized.modifier + penalty, -penalty] : [normalized.modifier];
+      const modifierExpression = modifiers.map(value => `${value < 0 ? "-" : "+"}${Math.abs(value)}`).join("");
       const expression = `${normalized.count}d${normalized.sides}${keptLabel}${modifierExpression}${bonusDie ? `+1d${bonusDie.sides}` : ""}`;
       const diceEquation = keep ? `${values.join("、")}${keptLabel}` : values.join(" + ");
       const calculation = (normalized.includeModifier
-        ? `${diceEquation} ${formatSignedTerm(normalized.modifier)}`
+        ? `${diceEquation} ${modifiers.map(formatSignedTerm).join(" ")}`
         : diceEquation) + (bonusDie ? ` + ${bonusDie.label} ${bonusRoll}` : "");
       const equation = values.length > 1 || normalized.includeModifier || bonusDie
         ? `${calculation} = ${total}`
