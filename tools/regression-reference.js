@@ -278,6 +278,13 @@ async function verifyReferenceReader(browser, url) {
     await input.fill("");
     assert.equal(await reader.locator('[data-reader-group="trap"]').count(), 1, "保留未替換的毒藥");
     assert.equal(await reader.locator(".reader-index").count(), 4);
+    await reader.locator('[data-reader-group="background"]').click();
+    assert.deepEqual(await list.locator(".reader-star").evaluateAll(nodes => nodes.slice(0, 2).map(n => n.dataset.readerStar.split(":")[0])),
+      ["toolbox", "background"], "創建背景排在各背景之前");
+    await list.locator(".reader-title").first().click();
+    assert.equal(await detail.locator(".reader-star").getAttribute("data-reader-star"), "toolbox:creating-a-background");
+    await close();
+    await close();
     const rules = reader.locator(".reader-group").filter({ hasText: "遊戲規則" }).locator("+ .reader-index");
     assert.equal(await rules.locator('[data-reader-group="play"]').innerText(), "玩法補充");
     assert.equal(await rules.locator('[data-reader-group="action"]').count(), 0);

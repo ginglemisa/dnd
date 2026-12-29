@@ -8,8 +8,8 @@
   };
   const labels = { ...chapters, race: "種族", background: "背景", feat: "專長", equipment: "裝備與工具",
     action: "動作", condition: "狀態與危害", skill: "技能", travel: "旅行與環境", trap: "陷阱與毒藥",
-    affliction: "詛咒與疾病", encounter: "戰鬥遭遇", mental: "恐懼與壓力", build: "建立背景" };
-  const dmDirectory = ["DM 工具箱", "travel", "trap", "affliction", "mental", "encounter", "build", "magic"];
+    affliction: "詛咒與疾病", encounter: "戰鬥遭遇", mental: "恐懼與壓力" };
+  const dmDirectory = ["DM 工具箱", "travel", "trap", "affliction", "mental", "encounter", "magic"];
   const monsterRules = "monsters:parts-of-a-stat-block";
   const rulesDirectory = ["遊戲規則", "action", "condition", "skill", "glossary", "play", "creation", "gear", "casting"];
   const directories = [
@@ -22,7 +22,7 @@
   const dmGroups = {
     "travel-pace": "travel", "environmental-effects": "travel", poison: "trap", traps: "trap",
     "curses-and-magical-contagions": "affliction", "fear-and-mental-stress": "mental",
-    "combat-encounters": "encounter", troubleshooting: "encounter", "creating-a-background": "build"
+    "combat-encounters": "encounter", troubleshooting: "encounter", "creating-a-background": "background"
   };
   const tags = { Action: "動作", Condition: "狀態", Hazard: "危害", Attitude: "態度", "Area of Effect": "效果範圍" };
   const icons = {
@@ -51,7 +51,7 @@
     mental: "M2 12q10-16 20 0-10 16-20 0zM12 8a4 4 0 0 1 0 8 4 4 0 1 1 0-8",
     encounter: "M2 2l4 1 12 12-3 3L3 6zM13.5 19.5l6-6M16.5 16.5l4.5 4.5m-1 1 2-2M12 9 18 3l4-1-1 4-6 6M6 15l3-3M9 18l3-3M4.5 13.5l6 6M7.5 16.5 3 21m-1-1 2 2"
   };
-  const iconFor = { casting: "spell", magic: "magicItem", monsters: "monster", creation: "user", build: "background" };
+  const iconFor = { casting: "spell", magic: "magicItem", monsters: "monster", creation: "user" };
   const marksKey = "dnd.referenceBookmarks.v1";
   const recent = [];
   let loading;
