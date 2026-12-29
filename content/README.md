@@ -89,6 +89,8 @@
 | 換種族介紹 | [`race-descriptions.yaml`](schema/race-descriptions.schema.json) |
 | 新增 MM 怪物 | [`bestiary/*.yaml`](schema/bestiary.schema.json)，一隻一檔 |
 | 補 SRD 或 MM 怪物介紹 | [`bestiary-descriptions/*.yaml`](schema/bestiary-descriptions.schema.json)，可讓多隻怪物共用段落 |
+| 新增 DMG 魔法物品 | [`magic-items/*.yaml`](schema/magic-item.schema.json)，一件一檔 |
+| 補 SRD 物品的 DMG 別名或說明 | [`magic-item-descriptions/*.yaml`](schema/magic-item.schema.json#/definitions/supplement)，沿用 SRD ID |
 | 只換法術或專長名稱 | [`spell-names.yaml`](schema/spell-names.schema.json)、[`feat-names.yaml`](schema/feat-names.schema.json) |
 
 - 法術、種族、背景與專長標 `source: private`。種族與背景的檔名須與 ID 相同。
@@ -97,6 +99,12 @@
 - 法術改譯時，舊中文名留在 `formerNames`。
 - 側欄只放職業需要特別說明的文字，不放子職總介。
 - 私人種族不支援血統選單與資源勾選框。
+
+### 私人魔法物品與補充
+
+新增物品與 SRD 共用[物品格式](#魔法物品)，標 `source: dmg`，ID 以 `dmg-` 開頭，含前綴最多 64 個字元。兩種檔案都以物品 ID 命名。用 `--update-id-baseline` 可建立選用的 `content/private/magic-item-id-baseline.json`，追蹤物品、款式、次數池與能力的 ID。
+
+SRD 已收錄的物品只補別名（`name`、`nameEn`）或說明（`text`）。商店可用別名搜尋，補文接在原說明後面。新增物品與補充隨本機私人包載入，分享與缺包行為見[資料相容契約](../docs/DATA-COMPATIBILITY.md)。
 
 ### 私人怪物與介紹
 

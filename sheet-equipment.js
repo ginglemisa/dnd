@@ -203,7 +203,7 @@ function filterEquipmentSectionsByInventory(sections, slot, keepValue) {
   const heldNames = pactHand ? magicEquipment.filter(entry => !entry.base).map(entry => entry.name) : [];
   if (pactHand && getHeldMagicItem(keepValue) && !heldNames.includes(keepValue)) heldNames.push(keepValue);
   const userSections = getUserEquipmentSections(sections, slot, allMagicEquipment.filter(entry => isUserName(entry.name)), keepValue, owned, needed, notOwnedText);
-  return [...sections, { label: "手持魔法物品", items: heldNames.map(name => ({ 名稱: name })) }, ...userSections].map(section => section.user ? section : ({
+  const visible = [...sections, { label: "手持魔法物品", items: heldNames.map(name => ({ 名稱: name })) }, ...userSections].map(section => section.user ? section : ({
     ...section,
     items: section.items.flatMap((item) => {
       const name = item.名稱;
@@ -221,6 +221,12 @@ function filterEquipmentSectionsByInventory(sections, slot, keepValue) {
       return [{ ...item, 選項文字: item.選項文字 || notOwnedText(name) }, ...magic];
     })
   })).filter(section => section.items.length > 0);
+  // 只有存檔以 UID 指向暫缺的私人裝備，才把原值留在這一格，避免重新讀檔時被清空。
+  const missing = keepValue && !keptMagic && window.Inventory.getMissingDmgEquipment?.(slot);
+  if (missing && missing.name === keepValue && !visible.some(section => section.items.some(item => item.名稱 === keepValue))) {
+    visible.push({ items: [{ 名稱: keepValue, 選項文字: missing.label }] });
+  }
+  return visible;
 }
 
 // 內容庫的自訂物品在裝備下拉的分組（規劃 21.32）：主手、副手是「自創武器」（雙手武器在副手被主手佔用時照內建規則拿掉）、
@@ -460,6 +466,11 @@ function getArmorByName(name) {
 
 function isEffectiveShieldEquippedForState(state, options = {}) {
   const alternateMain = state?.offHandAsMain === true;
+  // PDF 使用匯出時的裝備實例。缺包的盾牌保留選擇，不能視為已持盾。
+  const inventory = state?.__inventory;
+  const uid = inventory?.equipped?.[alternateMain ? "shield" : "offHand"];
+  const magicId = uid && inventory.items?.find(item => item.uid === uid)?.magic?.id;
+  if (window.MagicItemCatalog?.isDmgId?.(magicId) && !window.MagicItemCatalog.get(magicId)) return false;
   if (!alternateMain) return isShieldItem(String(state?.offHand || ""));
   const proficient = typeof options.isShieldProficient === "function"
     ? options.isShieldProficient(state)
@@ -578,6 +589,8 @@ function restoreHeldEquipment(saved = {}) {
 }
 
 function isEffectiveEquippedShield() {
+  const missing = window.Inventory?.getMissingDmgEquipment?.("shield");
+  if (missing && isOffHandAlternateMain() && [true, missing.name].includes(getMain2ShieldChoice())) return false;
   return isEffectiveShieldEquippedForState({
     offHandAsMain: isOffHandAlternateMain(),
     main2Shield: document.getElementById("main2Shield")?.checked === true,
@@ -608,21 +621,24 @@ function getOwnedShieldNames() {
 }
 
 // 主手 2 的盾牌下拉：勾選且條件滿足、物品欄有兩種以上不同的盾牌才出現；只有一種時不出現，直接用那一面。
-// 選擇存在這個控制項（autosave、JSON、分享都帶），隱藏時保留原本的值。
+// 選擇存在這個控制項（autosave、JSON、分享都帶）。隱藏時以實際裝備為準，卸下時保留原本的值。
 function syncMain2ShieldSelect(active) {
   const select = document.getElementById("main2ShieldItem");
   if (!select) return;
   const choice = select.dataset.choice || "";
   const names = active ? getOwnedShieldNames() : [];
+  const missing = active && window.Inventory?.getMissingDmgEquipment?.("shield");
+  if (missing && !names.includes(missing.name)) names.push(missing.name);
+  const held = active && window.Inventory?.entries?.().find(entry => entry.slot === "shield");
+  const heldName = missing?.name || (held ? window.Inventory.getEquipmentValue(held) : "");
   select.hidden = names.length < 2;
   if (select.hidden) {
-    select.replaceChildren(...(choice ? [new Option(choice, choice)] : []));
-    select.value = choice;
+    const saved = heldName || choice;
+    select.replaceChildren(...(saved ? [new Option(saved, saved)] : []));
+    select.value = saved;
     return;
   }
-  select.replaceChildren(...names.map(name => new Option(formatEquipmentName(name), name)));
-  const held = window.Inventory.entries().find(entry => entry.slot === "shield");
-  const heldName = held ? window.Inventory.getEquipmentValue(held) : "";
+  select.replaceChildren(...names.map(name => new Option(name === missing?.name ? missing.label : formatEquipmentName(name), name)));
   select.value = [choice, heldName].find(name => names.includes(name)) || names[0];
 }
 

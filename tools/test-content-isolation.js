@@ -16,6 +16,9 @@ const { loadRaces, loadPrivateRaceDescriptions } = require("./race-content/load"
 const { renderRaceData, renderPrivateRaces } = require("./race-content/site-data");
 const { loadBestiary, loadPrivateBestiary, checkPrivateBestiaryIdBaseline, loadPrivateBestiaryDescriptions } = require("./bestiary/load");
 const { renderBestiarySources, renderPrivateBestiaryData, renderPrivateBestiaryDescriptions, INDEX_NAME, DATA_NAME } = require("./bestiary/site-data");
+const { loadMagicItems, loadPrivateMagicItems } = require("./magic-item-content/load");
+const { checkPrivateMagicItemIdBaseline } = require("./magic-item-content/id-baseline");
+const { renderMagicItemSources, renderPrivateMagicItemData, OUTPUT_NAME: MAGIC_NAME, TEXT_OUTPUT_NAME: MAGIC_TEXT_NAME } = require("./magic-item-content/site-data");
 const { renderSiteData, renderPrivateClassDescriptions, PRIVATE_OUTPUT_NAME, PRIVATE_STUB } = require("./class-content/site-data");
 
 const root = path.resolve(__dirname, "..");
@@ -101,6 +104,73 @@ function checkBackgroundPack(classes) {
   }
 }
 
+const testSpell = { id: "test-light", source: "private", name: "測試光芒", nameEn: "Test Light", level: 0,
+  school: "illusion", classes: ["wizard"], castingTime: ["action"], range: "self", components: ["V"],
+  duration: "instantaneous", site: { body: "測試法術。" } };
+
+function checkMagicItemPack(local, publicSpellSource) {
+  const base = loadMagicItems();
+  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "magic-pack-"));
+  const file = path.join(dir, "magic-item-id-baseline.json");
+  const itemDir = path.join(dir, "magic-items");
+  const introDir = path.join(dir, "magic-item-descriptions");
+  const item = { id: "dmg-test-weapon", nameEn: "Test Weapon", name: "測試武器", source: "dmg", category: "weapon",
+    rarity: "rare", attunement: true, base: { any: ["melee-weapon", "ammunition"], label: "任意近戰武器或彈藥" },
+    pools: [{ id: "charges", label: "充能", max: 2 }], actions: [{ id: "cast", pool: "charges", spell: testSpell.id }],
+    text: "測試說明。\n\n**啟動。** 施放測試法術。" };
+  const supplement = { id: "amulet-of-health", name: "測試別名", nameEn: "Test Alias", text: "補充介紹。" };
+  const itemFile = path.join(itemDir, item.id + ".yaml");
+  const introFile = path.join(introDir, supplement.id + ".yaml");
+  const load = () => loadPrivateMagicItems(base, dir);
+  const write = (target, data) => fs.writeFileSync(target, JSON.stringify(data));
+  try {
+    assert.equal(renderPrivateMagicItemData(load()), "");
+    fs.mkdirSync(introDir);
+    for (const invalid of [{ id: "missing" }, { id: supplement.id, text: " " }, { ...supplement, rarity: "common" }]) {
+      write(introFile, invalid);
+      assert.throws(load, /amulet-of-health\.yaml/);
+    }
+    write(introFile, supplement);
+    assert.equal(load().items.size, 0, "可單獨補充 SRD 說明");
+    fs.mkdirSync(itemDir);
+    write(itemFile, item);
+    assert.throws(load, /test-light/);
+    useSpellContent(publicSpellSource + renderPrivateSpells(new Map([[testSpell.id, testSpell]])));
+    const pack = load();
+    assert.deepEqual(checkPrivateMagicItemIdBaseline(pack, { file }), []);
+    assert.equal(fs.existsSync(file), false);
+    assert.deepEqual(checkPrivateMagicItemIdBaseline(pack, { file, update: true }), []);
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), { items: [item.id], options: [item.id + ":action:cast", item.id + ":pool:charges"] });
+    assert.match(checkPrivateMagicItemIdBaseline(null, { file }).join(""), /dmg-test-weapon/);
+    assert.throws(() => renderMagicItemSources(pack), /私人魔法物品/);
+    assert.equal(base.items.has(item.id), false);
+    const { source, textSource } = renderMagicItemSources(base);
+    assert.equal(local[MAGIC_NAME], hash(source), "魔法物品目錄只含公開資料");
+    assert.equal(local[MAGIC_TEXT_NAME], hash(textSource), "魔法物品說明只含公開資料");
+    const context = {};
+    require("node:vm").runInNewContext(renderPrivateMagicItemData(pack), context);
+    const { id, text, ...rules } = item;
+    const data = JSON.parse(JSON.stringify(context.privateMagicItemData));
+    assert.deepEqual(data.rules, { [id]: rules });
+    assert.match(data.text[id].html, /<strong>啟動。<\/strong>/);
+    assert.deepEqual(data.supplements, { [supplement.id]: { name: supplement.name, nameEn: supplement.nameEn, html: "<p>補充介紹。</p>" } });
+    for (const [invalid, error] of [[{ source: "srd" }, /source: dmg/], [{ id: "test-weapon" }, /id 應為 dmg-test-weapon/],
+      [{ id: "dmg-" + "a".repeat(61) }, /存檔上限 64/],
+      [{ name: base.items.get(supplement.id).name }, /重複/], [{ base: { fixed: "標槍" }, displayName: "閃電標槍" }, /裝備名稱.*重複/],
+      [{ actions: [{ id: "cast", pool: "missing", spell: "mage-hand" }] }, /不是這件物品的 pools/],
+      [{ pools: [{ ...item.pools[0], option: { kind: "gold" } }] }, /不是這件物品的選項/],
+      [{ options: [{ id: "kind", label: "款式", choices: [{ value: "gold", label: "金" }, { value: "silver", label: "銀" }] }],
+        pools: [{ ...item.pools[0], option: { kind: "gold" } }] }, /能力的 option 必須符合次數池/]]) {
+      write(itemFile, { ...item, ...invalid });
+      assert.throws(load, error);
+    }
+  } finally {
+    useSpellContent(publicSpellSource);
+    for (const target of [itemFile, introFile, file]) fs.rmSync(target, { force: true });
+    for (const target of [itemDir, introDir, dir]) if (fs.existsSync(target)) fs.rmdirSync(target);
+  }
+}
+
 // 即使本機沒有私人內容，也能測 MM 互引、SRD 連結、私人法術及兩種產物的邊界。
 function checkBestiaryPack(local, publicSpellSource) {
   const base = loadBestiary();
@@ -119,9 +189,6 @@ function checkBestiaryPack(local, publicSpellSource) {
     traits: [{ id: "agile", name: "靈活", std: "agile" }], lair: { text: "{creature:mm_test_a}住在這裡。" },
     actions: [{ id: "cast", name: "施法", spellcasting: { ability: "int", dc: 10,
       lists: [{ use: "at-will", spells: ["mage-hand", "test-light"] }] } }] };
-  const testSpell = { id: "test-light", source: "private", name: "測試光芒", nameEn: "Test Light", level: 0,
-    school: "illusion", classes: ["wizard"], castingTime: ["action"], range: "self", components: ["V"],
-    duration: "instantaneous", site: { body: "測試法術。" } };
   try {
     assert.equal(renderPrivateBestiaryData(load()), "");
     write(first);
@@ -367,6 +434,7 @@ try {
   checkBackgroundPack(classes);
   const expected = { spell: renderSpellSources(spells), class: renderSiteData(classes, multiclassRules) };
   checkBestiaryPack(local, expected.spell.source);
+  checkMagicItemPack(local, expected.spell.source);
   for (const [key, { source, srdSource }] of Object.entries(expected)) {
     assert.equal(local[key + "-content.generated.js"], hash(source), key + " 產物須只含公開內容");
     assert.equal(local[key + "-srd.generated.js"], hash(srdSource), key + " 查閱檔須只含公開內容");
@@ -375,4 +443,4 @@ try {
   build({ quiet: true });
 }
 assert.equal(hash(read(PRIVATE_OUTPUT_NAME)), localPrivate, "本機資料須完整還原");
-console.log("公開法術、專長、背景、種族、職業、怪物資料庫、怪物介紹、查閱內容與私人檔隔離檢查通過。");
+console.log("公開法術、專長、背景、種族、職業、怪物資料庫、怪物介紹、魔法物品、查閱內容與私人檔隔離檢查通過。");

@@ -517,7 +517,8 @@ const createUserValidateItems = ({
 
   // 內建物品的名稱（魔法物品與物品欄目錄的品名）：自訂物品不能和它們同名（目錄名稱另有「(自訂)」，不會真的撞，只是避免混淆）。
   function isBuiltinItemName(name) {
-    return Boolean((globalScope.MagicItemCatalog?.getAll?.() || []).some(item => item.name === name) || globalScope.Inventory?.getCatalogItem?.(name));
+    // 本機選用包不影響房規匯入時的自動改名。
+    return Boolean((globalScope.MagicItemCatalog?.getAll?.() || []).some(item => item.source !== "dmg" && item.name === name) || globalScope.Inventory?.getCatalogItem?.(name));
   }
 
   return Object.freeze({

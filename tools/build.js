@@ -18,9 +18,9 @@ const { writeEquipmentData } = require("./equipment-content/site-data");
 const { loadBestiary, loadPrivateBestiary, checkPrivateBestiaryIdBaseline, loadPrivateBestiaryDescriptions } = require("./bestiary/load");
 const { checkBestiaryIdBaseline } = require("./bestiary/id-baseline");
 const { writeBestiaryData, renderPrivateBestiaryData, renderPrivateBestiaryDescriptions } = require("./bestiary/site-data");
-const { loadMagicItems } = require("./magic-item-content/load");
-const { checkMagicItemIdBaseline } = require("./magic-item-content/id-baseline");
-const { writeMagicItemData } = require("./magic-item-content/site-data");
+const { loadMagicItems, loadPrivateMagicItems } = require("./magic-item-content/load");
+const { checkMagicItemIdBaseline, checkPrivateMagicItemIdBaseline } = require("./magic-item-content/id-baseline");
+const { writeMagicItemData, renderPrivateMagicItemData } = require("./magic-item-content/site-data");
 const { loadSpells, loadPrivateSpellNames } = require("./spell-content/load");
 const { checkSpellIdBaseline } = require("./spell-content/id-baseline");
 const { renderSpellSources, renderPrivateSpells, writeSpellData } = require("./spell-content/site-data");
@@ -222,14 +222,17 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
   const publicSpellSource = renderSpellSources(publicSpells).source;
   const privateSpellSource = includePrivate ? renderPrivateSpells(spells, privateNames) : "";
   useSpellContent(publicSpellSource);
-  // 怪物資料庫（content/srd/bestiary）：檢查法術 ID、裝備品名，放在法術之後。
+  // 怪物與魔法物品會檢查法術 ID、傷害類型和裝備品名，先用公開法術驗證公開包。
   const bestiary = loadBestiary();
-  // MM 查閱卡可引用私人法術。驗證完立即還原公開法術目錄，其他內容只看到 SRD 怪物。
+  const magicItems = loadMagicItems();
+  // 私人怪物與魔法物品可引用私人法術。驗證完立即還原公開法術目錄。
   let privateBestiary = null;
+  let privateMagicItems = null;
   if (includePrivate) {
     useSpellContent(publicSpellSource + privateSpellSource);
     try {
       privateBestiary = loadPrivateBestiary(bestiary);
+      privateMagicItems = loadPrivateMagicItems(magicItems);
     } finally {
       useSpellContent(publicSpellSource);
     }
@@ -238,8 +241,6 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
   const privateBestiaryDescriptions = includePrivate ? loadPrivateBestiaryDescriptions(browseCreatures) : {};
   // 職業頁的 [[野獸名]] 提示框與「查看其他動物」（荒野形態清單）讀取建置中的怪物資料庫（不讀舊的產生檔）。
   useBestiaryContent(bestiary);
-  // 魔法物品檢查傷害類型時讀取法術目錄，放在法術之後。
-  const magicItems = loadMagicItems();
   const publicContent = loadContent({ packs: ["srd"], spells: publicSpells });
   const { classes: publicClasses, multiclassRules: publicMulticlassRules } = publicContent;
   const privateClassDescriptions = includePrivate ? loadPrivateClassDescriptions(publicClasses) : {};
@@ -253,7 +254,7 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
   const publicRaces = loadRaces();
   const races = includePrivate ? loadRaces({ includePrivate, publicRaces }) : publicRaces;
   const privateRaceDescriptions = includePrivate ? loadPrivateRaceDescriptions(races) : {};
-  checkReservedUserPrefix({ classes, feats, backgrounds, races, bestiary: browseCreatures, magicItems: magicItems.items });
+  checkReservedUserPrefix({ classes, feats, backgrounds, races, bestiary: browseCreatures, magicItems: magicItems.items, privateMagicItems: privateMagicItems?.items });
   checkReservedUserSpellPrefix(spells);
   checkFeatSpells(publicFeats, publicSpells);
   if (includePrivate) checkFeatSpells(feats, spells);
@@ -263,6 +264,7 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
     ...checkRuleIdBaseline(reference, core, quickBuild, { update: updateIdBaseline }),
     ...checkEquipmentIdBaseline(equipment, { update: updateIdBaseline }),
     ...checkMagicItemIdBaseline(magicItems.items, { update: updateIdBaseline }),
+    ...(includePrivate ? checkPrivateMagicItemIdBaseline(privateMagicItems, { update: updateIdBaseline }) : []),
     ...checkBestiaryIdBaseline(bestiary, { update: updateIdBaseline }),
     ...(includePrivate ? checkPrivateBestiaryIdBaseline(privateBestiary, { update: updateIdBaseline }) : []),
     ...checkSpellIdBaseline(spells, { update: updateIdBaseline, includePrivate }),
@@ -299,14 +301,16 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
       privateSource: privateClasses ? renderPrivateClassDescriptions(publicClasses, privateClassDescriptions, spells)
         + privateSpellSource + renderPrivateFeatText(feats, privateFeatNames)
         + renderPrivateBackgrounds(backgrounds, classes) + renderPrivateRaces(races, privateRaceDescriptions)
-        + renderPrivateBestiaryData(privateBestiary) + renderPrivateBestiaryDescriptions(privateBestiaryDescriptions) + privateTabletop : "" }),
+        + renderPrivateBestiaryData(privateBestiary) + renderPrivateBestiaryDescriptions(privateBestiaryDescriptions)
+        + renderPrivateMagicItemData(privateMagicItems) + privateTabletop : "" }),
     ...writeFeatData(publicFeats, { stampIndex: stampVersion }),
     ...writeBackgroundData(publicBackgrounds, publicClasses, { stampIndex: stampVersion }),
     ...writeRaceData(publicRaces, { stampIndex: stampVersion })
   ];
   const playableCount = [...spells.values()].filter(spell => spell.site).length;
   const summonCount = bestiary.rows.filter(row => row.summon).length;
-  log(`內容檢查通過：${playableCount} 個可用法術（另 ${spells.size - playableCount} 個只供查閱）、${classes.size} 個職業、${[...classes.values()].reduce((sum, classDef) => sum + classDef.subclasses.length, 0)} 個子職、${feats.size} 個專長、${backgrounds.size} 個背景、${races.size} 個種族、怪物資料庫 ${browseCreatures.size - summonCount} 隻（另 ${summonCount} 張召喚物卡）、${magicItems.items.size} 件魔法物品、${equipment.catalogIds.length} 種物品欄品項（內容包：${packs.join("、")}${multiclassRules ? "，含兼職規則" : ""}）。`);
+  const magicItemCount = magicItems.items.size + (privateMagicItems?.items.size || 0);
+  log(`內容檢查通過：${playableCount} 個可用法術（另 ${spells.size - playableCount} 個只供查閱）、${classes.size} 個職業、${[...classes.values()].reduce((sum, classDef) => sum + classDef.subclasses.length, 0)} 個子職、${feats.size} 個專長、${backgrounds.size} 個背景、${races.size} 個種族、怪物資料庫 ${browseCreatures.size - summonCount} 隻（另 ${summonCount} 張召喚物卡）、${magicItemCount} 件魔法物品、${equipment.catalogIds.length} 種物品欄品項（內容包：${packs.join("、")}${multiclassRules ? "，含兼職規則" : ""}）。`);
   log(changed.length ? `已更新：${[...new Set(changed)].join("、")}。` : "網站資料沒有變動。");
   return changed;
 }

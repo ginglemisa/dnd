@@ -1181,6 +1181,68 @@ async function validateMagicItemShop(page) {
   assert.deepEqual(await shop.locator(".magic-shop__name").allTextContents(), ["焰舌"], "search matches English names");
   await shop.locator(".equipment-shop__search").fill("焰舌");
   assert.deepEqual(await shop.locator(".magic-shop__name").allTextContents(), ["焰舌"], "search matches Chinese names");
+  await page.evaluate(() => {
+    window.privateMagicItemData = {
+      rules: { "dmg-test-mixed": { name: "測試混合款", nameEn: "Tester’s Item", source: "dmg", category: "weapon", rarity: "rare",
+        base: { any: ["melee-weapon", "ammunition"], label: "近戰武器或彈藥" },
+        hints: [{ panel: "weapon", text: "測試命中提示。" }],
+        pools: [{ id: "common", max: 1 }, { id: "red", max: 1, option: { color: "red" } }],
+        options: [{ id: "color", label: "顏色", choices: [{ value: "red", label: "紅" }, { value: "blue", label: "藍" }] }] } },
+      text: { "dmg-test-mixed": { html: "<p>測試物品正文。</p>" } },
+      supplements: { "amulet-of-health": { name: "測試別稱", nameEn: "Test Alias", html: "<p>測試補充。</p>" } }
+    };
+  });
+  const search = shop.locator(".equipment-shop__search");
+  await search.fill("測試別稱");
+  assert.deepEqual(await shop.locator(".magic-shop__name").allTextContents(), ["健康護符"]);
+  await openGrant("amulet-of-health");
+  assert.match(await grant.locator(".magic-item-detail__text").innerText(), /體質[\s\S]*DMG 補充[\s\S]*測試補充/u);
+  await grant.getByRole("button", { name: "取消", exact: true }).click();
+  await grant.waitFor({ state: "detached" });
+  await search.fill("tester's item");
+  const mixed = "dmg-test-mixed";
+  await openGrant(mixed);
+  assert.equal(await grant.locator(".magic-item-detail__text").innerText(), "測試物品正文。");
+  const quantity = grant.locator(".inventory-stepper");
+  assert.equal(await quantity.isVisible(), false);
+  await grant.locator("select").selectOption("箭矢");
+  assert.equal(await quantity.isVisible(), true);
+  await grant.locator("select").selectOption("匕首");
+  assert.equal(await quantity.isVisible(), false);
+  await finishGrant();
+  await openGrant(mixed);
+  await grant.locator("select").selectOption("箭矢");
+  await grant.locator(".magic-item-segmented__button", { hasText: "藍" }).click();
+  await finishGrant();
+  assert.deepEqual(await page.evaluate(() => Inventory.entries().map(entry =>
+    [entry.itemId, entry.quantity, entry.magic.color, Inventory.getCharges(entry).map(pool => pool.id)])),
+  [["匕首", 1, "red", ["common", "red"]], ["箭矢", 20, "blue", ["common"]]]);
+  assert.deepEqual(await page.evaluate(() => {
+    const arrow = Inventory.entries().find(entry => entry.itemId === "箭矢");
+    const notes = () => {
+      const { mainHand, offHand } = getActiveMagicEffects({ handBases: { mainHand: "長弓", offHand: "輕弩" } }).hands;
+      return [mainHand.notes, offHand.notes];
+    };
+    const before = notes();
+    Inventory.setAmmo(arrow.uid, true);
+    const equipped = notes();
+    Inventory.update(arrow.uid, { quantity: 0 });
+    return [before, equipped, notes()];
+  }), [[[], []], [["測試命中提示。"], []], [[], []]], "彈藥的提示只跟著使用該種彈藥的武器，數量為零時不顯示");
+  assert.deepEqual(await page.evaluate(async id => {
+    const catalog = MagicItemCatalog;
+    const byName = () => [catalog.resolveEquipmentName("測試混合款（匕首、紅）")?.id, catalog.resolveAmmunitionName("測試混合款（箭矢、藍）")?.id];
+    const original = byName();
+    Inventory.restore({ version: 1, items: [] });
+    window.SHARE_MODE = true;
+    try {
+      return [original, byName(), catalog.get(id), await catalog.getText(id), catalog.getAll().length,
+        catalog.get("amulet-of-health").nameEn, (await catalog.getText("amulet-of-health")).html.includes("測試補充")];
+    } finally {
+      window.SHARE_MODE = false;
+      delete window.privateMagicItemData;
+    }
+  }, mixed), [[mixed, mixed], [undefined, undefined], null, null, 258, "Amulet of Health", false]);
   await shop.locator(".equipment-shop__search").fill("");
 
   // 基本款沒選時提示且不關視窗；分段按鈕預設第一項。

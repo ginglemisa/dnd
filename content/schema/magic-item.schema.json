@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "magic-item.schema.json",
   "title": "twD20 魔法物品內容檔",
-  "description": "content/srd/magic-items/<id>.yaml：一件 SRD 魔法物品一個檔案。寫法見 content/README.md 的「魔法物品」。",
+  "description": "content/{srd,private}/magic-items/<id>.yaml：一件魔法物品一個檔案。寫法見 content/README.md 的「魔法物品」。",
   "$ref": "#/definitions/item",
   "definitions": {
     "rarity": { "enum": ["common", "uncommon", "rare", "very-rare", "legendary", "artifact"], "description": "稀有度：常見、非常見、稀有、極稀有、傳說、神器。" },
@@ -204,6 +204,7 @@
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "description": "池 ID，寫進物品欄存檔的 charges：不可改名（列在基準檔「物品 id:pool:池 id」）。" },
         "label": { "type": "string", "minLength": 1, "description": "池的名稱（例如「充能」「汲取生命」），物品詳情顯示「充能 剩 5/7」。" },
+        "option": { "$ref": "#/definitions/action/properties/option" },
         "max": { "type": "integer", "minimum": 1, "maximum": 99, "description": "最大值。隨機初始次數（例如 1d8 + 1）寫骰式的最大值，取得時是滿的。" },
         "recover": { "enum": ["dawn", "dusk", "shortRest", "longRest", "cooldown"], "description": "恢復時機：dawn 黎明、dusk 黃昏、cooldown 冷卻（這三種由玩家在物品詳情按）；shortRest 短休或長休、longRest 長休（跑團的休息完成時自動恢復）。省略表示不恢復（珠子、粉末等）。" },
         "amount": {
@@ -317,15 +318,28 @@
         "hints": { "$ref": "#/definitions/hints", "description": "這個形態才有的提示。" }
       }
     },
+    "supplement": {
+      "type": "object",
+      "description": "content/private/magic-item-descriptions/<id>.yaml：為一件 SRD 物品補上 DMG 別名或說明，沿用原 ID 與規則。",
+      "additionalProperties": false,
+      "required": ["id"],
+      "minProperties": 2,
+      "properties": {
+        "id": { "$ref": "#/definitions/item/properties/id" },
+        "name": { "type": "string", "pattern": "\\S", "description": "DMG 中文別名。" },
+        "nameEn": { "type": "string", "pattern": "\\S", "description": "DMG 英文別名。" },
+        "text": { "type": "string", "pattern": "\\S", "description": "補充說明，格式同魔法物品本文。" }
+      }
+    },
     "item": {
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "name", "nameEn", "source", "category", "rarity", "attunement", "text"],
       "properties": {
-        "id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "description": "穩定 key，由 nameEn 轉成 kebab-case（「X, +1, +2, or +3」為 x-plus，括弧內別名不算）。寫進物品欄存檔：不可改名（列在基準檔）。" },
+        "id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "description": "穩定 key，由 nameEn 轉成 kebab-case（「X, +1, +2, or +3」為 x-plus，括弧內別名不算），私人 DMG 另加 dmg- 前綴。寫進物品欄存檔：不可改名（列在基準檔）。" },
         "name": { "type": "string", "minLength": 1, "description": "中文譯名，以譯名表定稿為準。" },
-        "nameEn": { "type": "string", "minLength": 1, "description": "SRD 英文名。" },
-        "source": { "enum": ["srd"], "description": "內容來源。" },
+        "nameEn": { "type": "string", "minLength": 1, "description": "英文名。" },
+        "source": { "enum": ["srd", "dmg"], "description": "內容來源。dmg 只用於私人包。" },
         "category": { "enum": ["weapon", "armor", "potion", "ring", "scroll", "rod", "staff", "wand", "wondrous"], "description": "類別：武器、護甲、藥水、戒指、卷軸、權杖、法杖、魔杖、奇物。" },
         "group": { "enum": ["wearable", "container", "consumable", "tool", "book", "curio"], "description": "奇物的小標：穿戴、容器、消耗品、工具與載具、書籍、奇珍。只有奇物要寫。" },
         "rarity": { "enum": ["common", "uncommon", "rare", "very-rare", "legendary", "artifact", "varies"], "description": "稀有度；隨選項變動時寫 varies，並在選項寫各自的 rarity。" },

@@ -4,6 +4,7 @@
 //   次數池是「物品 id:pool:池 id」（物品欄存檔 charges 的鍵），能力是「物品 id:action:能力 id」（跑團隱藏偏好的 key）。
 // 不見或改名就讓建置失敗；確實要新增、移除或改名時（移除／改名須先處理舊資料相容），執行 npm run build -- --update-id-baseline。
 "use strict";
+const fs = require("fs");
 const path = require("path");
 const { ROOT } = require("../content/site-sources");
 const { compareBaseline } = require("../content/baseline");
@@ -20,12 +21,18 @@ function itemOptions(item) {
   ];
 }
 
-function checkMagicItemIdBaseline(items, { update = false } = {}) {
+function checkMagicItemIdBaseline(items, { update = false, file = BASELINE_FILE } = {}) {
   const current = {
     items: [...items.keys()].sort(),
     options: [...items.values()].flatMap(itemOptions).sort()
   };
-  return compareBaseline(BASELINE_FILE, current, CATEGORIES, { update });
+  return compareBaseline(file, current, CATEGORIES, { update });
 }
 
-module.exports = { checkMagicItemIdBaseline };
+// 私人基準檔可選用。建立後，整包遺失也要攔下，補充說明則沿用 SRD ID。
+function checkPrivateMagicItemIdBaseline(pack, { update = false, file = path.join(ROOT, "content/private/magic-item-id-baseline.json") } = {}) {
+  if (!fs.existsSync(file) && (!update || !pack?.items.size)) return [];
+  return checkMagicItemIdBaseline(pack?.items || new Map(), { update, file });
+}
+
+module.exports = { checkMagicItemIdBaseline, checkPrivateMagicItemIdBaseline };

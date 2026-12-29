@@ -1,5 +1,5 @@
 // magic-items.js：魔法物品的讀取入口（window.MagicItemCatalog）。
-// 資料來自 magic-item-content.generated.js；說明本文 magic-item-text.generated.js 第一次需要時才載入（離線版內嵌）。
+// SRD 來自 magic-item-content.generated.js；說明本文 magic-item-text.generated.js 第一次需要時才載入（離線版內嵌）。
 // 物品的選擇（selection）是 { base: 基本款中文品名, <選項 id>: 選項值 }，與物品欄存檔 magic 物件的選項同名；對不上的值視為沒選。
 // 使用者物品層（規劃 22.6 第 4 點，比照 SpellCatalog 的使用者法術層）：setUserItems() 掛上內容庫的自訂物品（id 以 user-item- 開頭，
 // 規則形狀同內建物品），「查一件」的 get()、getUse()、isWearable()、getEffects()、getHints()、getDisplayName()、resolveEquipmentName()
@@ -22,9 +22,34 @@
   // 使用者物品層：id → 規則（setUserItems 換整份）。
   let userRules = new Map();
   const userListeners = new Set();
+  let pack = null;
+  let equipmentIndex = null;
+  let ammunitionIndex = null;
+
+  function clearIndexes() {
+    views.clear();
+    equipmentIndex = null;
+    ammunitionIndex = null;
+  }
+
+  // 私人包的 script 排在目錄之後。切換到分享頁時，連同別名、裝備與彈藥的反查一起隔離。
+  function privateData() {
+    const current = globalThis.SHARE_MODE === true ? null : globalThis.privateMagicItemData || null;
+    if (current !== pack) {
+      pack = current;
+      clearIndexes();
+    }
+    return pack;
+  }
+
+  function isDmgId(id) {
+    return typeof id === "string" && id.startsWith("dmg-");
+  }
 
   function rule(id) {
+    const rules = privateData()?.rules;
     if (Object.hasOwn(magicItemRules, id)) return magicItemRules[id];
+    if (rules && Object.hasOwn(rules, id)) return rules[id];
     return userRules.get(id) || null;
   }
 
@@ -32,7 +57,9 @@
   function viewOf(id) {
     if (!views.has(id)) {
       const item = rule(id);
-      views.set(id, Object.freeze({ id, ...item, options: item.options || [] }));
+      const alias = pack?.supplements?.[id];
+      const names = [item.nameEn, alias?.name, alias?.nameEn].filter(Boolean);
+      views.set(id, Object.freeze({ id, ...item, ...(alias ? { nameEn: names.join(" / ") } : {}), options: item.options || [] }));
     }
     return views.get(id);
   }
@@ -48,7 +75,8 @@
 
   // 列清單：預設只有內建物品（魔法商店、類別、快速創角、搜尋）；includeUser 時接上使用者物品（裝備欄位的枚舉）。
   function getAll({ includeUser = false } = {}) {
-    return [...Object.keys(magicItemRules), ...(includeUser ? userRules.keys() : [])].map(viewOf);
+    const extra = Object.keys(privateData()?.rules || {});
+    return [...Object.keys(magicItemRules), ...extra, ...(includeUser ? userRules.keys() : [])].map(viewOf);
   }
 
   function isUserItemId(id) {
@@ -61,9 +89,7 @@
     userRules = new Map((Array.isArray(items) ? items : [])
       .filter(item => isUserItemId(item?.id) && !Object.hasOwn(magicItemRules, item.id))
       .map(item => [item.id, Object.freeze({ ...item })]));
-    views.clear();
-    equipmentIndex = null;
-    ammunitionIndex = null;
+    clearIndexes();
     userListeners.forEach(listener => listener());
   }
 
@@ -192,7 +218,7 @@
   // 由目錄枚舉，不解析名稱字串、不依賴物品欄；建置檢查 name 彼此唯一、也不與普通品名相撞（tools/magic-item-content/load.js）。
   function getEquipmentVariants() {
     return getAll({ includeUser: true }).flatMap((item) => {
-      const bases = item.base ? getBaseChoices(item.id).filter(base => !magicItemBaseLists.ammunition.includes(base)) : isHandHeld(item.id) ? [""] : [];
+      const bases = item.base ? getBaseChoices(item.id).filter(base => !isAmmunitionBase(base)) : isHandHeld(item.id) ? [""] : [];
       const choices = item.options.reduce((selections, option) => selections.flatMap(selection => option.choices.map(choice => ({ ...selection, [option.id]: choice.value }))), [{}]);
       return bases.flatMap(base => choices.map((choice) => {
         const selection = base ? { ...choice, base } : choice;
@@ -201,21 +227,24 @@
     });
   }
 
-  let equipmentIndex = null;
   // 由裝備欄位的值查回魔法款 { name, id, selection, base }（手持類的 base 是空字串）；普通品名與對不上的名稱為 null。
   function resolveEquipmentName(name) {
+    privateData();
     equipmentIndex ||= new Map(getEquipmentVariants().map(variant => [variant.name, Object.freeze(variant)]));
     return equipmentIndex.get(name) || null;
   }
 
-  let ammunitionIndex = null;
+  function isAmmunitionBase(base) {
+    return magicItemBaseLists.ammunition.includes(base);
+  }
   // 由顯示名稱查回魔法彈藥 { name, id, selection, base }（例如「箭矢+1」「屠殺彈藥（箭矢、龍類）」）；物品欄文字轉回標籤用。
   // 和 resolveEquipmentName 一樣由目錄枚舉（基本款只取彈藥），不解析字串；對不上或名稱重複時為 null。
   function resolveAmmunitionName(name) {
+    privateData();
     if (!ammunitionIndex) {
       const counts = new Map();
       const variants = getAll().flatMap((item) => {
-        const bases = item.base ? getBaseChoices(item.id).filter(base => magicItemBaseLists.ammunition.includes(base)) : [];
+        const bases = item.base ? getBaseChoices(item.id).filter(isAmmunitionBase) : [];
         const choices = item.options.reduce((selections, option) => selections.flatMap(selection => option.choices.map(choice => ({ ...selection, [option.id]: choice.value }))), [{}]);
         return bases.flatMap(base => choices.map((choice) => {
           const selection = { ...choice, base };
@@ -279,9 +308,10 @@
     ];
   }
 
-  // 次數池（YAML 的 pools）：[{ id, label, max, recover?, amount?, cooldown? }]，內容檔的原樣物件（呼叫端不要修改）。
-  function getPools(id) {
-    return rule(id)?.pools || [];
+  // 目錄與存檔驗證讀取所有池。物品實例只提供所選款式能使用的池。
+  function getPools(id, selection) {
+    const pools = rule(id)?.pools || [];
+    return selection ? pools.filter(pool => Object.entries(pool.option || {}).every(([key, value]) => selection[key] === value)) : pools;
   }
 
   // 能力（YAML 的 actions）：[{ id, name, type, text, pool?, cost?, when? }]，內容檔的原樣物件。
@@ -320,7 +350,8 @@
     const baseText = !base || !named ? "" : base.label || base.fixed || `${base.from.slice(0, -1).join("、")}或${base.from[base.from.length - 1]}`;
     const rarity = item.rarity === "varies" ? item.rarityText || "稀有度不定" : magicItemLabels.rarity[item.rarity];
     const attunement = item.attunement === true ? "（需同調）" : item.attunement ? `（需${item.attunement}同調）` : "";
-    return `${magicItemLabels.category[item.category]}${baseText ? `（${baseText}）` : ""}，${rarity}${attunement}`;
+    const source = item.source === "dmg" ? "DMG｜" : "";
+    return `${source}${magicItemLabels.category[item.category]}${baseText ? `（${baseText}）` : ""}，${rarity}${attunement}`;
   }
 
   // 治療藥水恢復的生命值骰式；不是治療藥水或還沒選等級時為 null。
@@ -355,12 +386,17 @@
   // 回傳 { html }（建置產生的 HTML）；沒有這件物品時為 null，載入失敗時 reject（之後可再試）。
   async function getText(id) {
     if (!rule(id) || isUserItemId(id)) return null;
+    if (isDmgId(id)) return pack?.text?.[id] || null;
     const text = await loadText();
-    return Object.hasOwn(text, id) ? text[id] : null;
+    if (!Object.hasOwn(text, id)) return null;
+    const extra = privateData()?.supplements?.[id]?.html;
+    return extra ? { html: text[id].html + "<h4>DMG 補充</h4>" + extra } : text[id];
   }
 
   window.MagicItemCatalog = Object.freeze({
     getAll,
+    isDmgId,
+    isAmmunitionBase,
     isUserItemId,
     isUserItemName,
     toUserItemName,

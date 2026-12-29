@@ -75,10 +75,30 @@ const magicItemTextFile = ${JSON.stringify(textFile)};
   return source;
 }
 
-// 寫入產生檔；stampIndex 為 true 時一併更新 index.html 的快取版本。內容沒變時不改檔案。回傳有變更的檔名。
-function writeMagicItemData({ items, baseLists }, { stampIndex = false } = {}) {
+function renderMagicItemSources({ items, baseLists }) {
+  if ([...items.values()].some(item => item.source !== "srd")) throw new ContentError("公開產物不可包含私人魔法物品");
   const textSource = renderText(items);
   const source = renderContent(items, baseLists, textSource);
+  return { source, textSource };
+}
+
+// 私人規則、說明和別名都只寫進本機私人檔，不影響公開檔的內容或版本。
+function renderPrivateMagicItemData(pack) {
+  if (!pack) return "";
+  const rules = {}, text = {}, supplements = {};
+  for (const [id, item] of pack.items) {
+    rules[id] = itemRules(item);
+    text[id] = itemHtml(item);
+  }
+  for (const entry of pack.supplements) {
+    supplements[entry.id] = { ...(entry.name && { name: entry.name }), ...(entry.nameEn && { nameEn: entry.nameEn }), ...(entry.text && itemHtml(entry)) };
+  }
+  return `\nglobalThis.privateMagicItemData = ${JSON.stringify({ rules, text, supplements })};\n`;
+}
+
+// 寫入產生檔；stampIndex 為 true 時一併更新 index.html 的快取版本。內容沒變時不改檔案。回傳有變更的檔名。
+function writeMagicItemData(pack, { stampIndex = false } = {}) {
+  const { source, textSource } = renderMagicItemSources(pack);
   const changed = [];
   const html = fs.readFileSync(INDEX_FILE, "utf8");
   const updated = stampScriptVersion(html, OUTPUT_NAME, contentVersion(source));
@@ -91,4 +111,4 @@ function writeMagicItemData({ items, baseLists }, { stampIndex = false } = {}) {
   return changed;
 }
 
-module.exports = { writeMagicItemData };
+module.exports = { renderMagicItemSources, renderPrivateMagicItemData, writeMagicItemData, OUTPUT_NAME, TEXT_OUTPUT_NAME };

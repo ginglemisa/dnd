@@ -8840,6 +8840,159 @@ async function verifyFirstLoadDefaults(browser, url) {
 }
 
 // 物品欄（__inventory）經 autosave、JSON 與分享都能完整還原；舊資料把已裝備的物品補進物品欄，不清掉選擇。
+async function verifyPrivateMagicItemPersistence(browser, url) {
+  const page = await newUiPage(browser);
+  try {
+    await gotoWorkspaceSheet(page, url);
+    await page.addScriptTag({ url: "/pdf-field-map.js" });
+    const result = await page.evaluate(async () => {
+      const pack = { rules: {
+        "dmg-test-blade": { source: "dmg", name: "測試魔劍", category: "weapon", base: { fixed: "長劍" }, attunement: true,
+          pools: [{ id: "charge", label: "充能", max: 3 }], effects: { attack: 2, damage: 2 } },
+        "dmg-test-mail": { source: "dmg", name: "測試魔甲", category: "armor", base: { fixed: "鎖子甲" } },
+        "dmg-test-shield": { source: "dmg", name: "測試魔盾", category: "armor", base: { fixed: "盾牌" } },
+        "dmg-test-cache": { source: "dmg", name: "測試魔袋", category: "wondrous", group: "container", container: { extradimensional: true } },
+        "dmg-test-rod": { source: "dmg", name: "測試短杖", category: "rod", use: "held" }
+      } };
+      const state = { class: "fighter", level: "3", str: "16", mainHand: "測試魔劍", offHand: "短劍", armor: "測試魔甲",
+        offHandAsMain: true, main2Shield: true, main2ShieldItem: "測試魔盾", "gear-notes": "玩家的 dmg-test-blade 筆記",
+        droppedHands: { mainHand: "測試短杖", offHand: "匕首", uids: { mainHand: "rod", offHand: "knife" } },
+        __inventory: { version: 1, items: [
+          { uid: "blade", itemId: "長劍", quantity: 1, magic: { id: "dmg-test-blade" }, attuned: true, charges: { charge: 1 } },
+          { uid: "mail", itemId: "鎖子甲", quantity: 1, magic: { id: "dmg-test-mail" } },
+          { uid: "shield", itemId: "盾牌", quantity: 1, magic: { id: "dmg-test-shield" } },
+          { uid: "rod", quantity: 1, magic: { id: "dmg-test-rod" } },
+          { uid: "short", itemId: "短劍", quantity: 1 }, { uid: "knife", itemId: "匕首", quantity: 1 },
+          { uid: "plain", itemId: "盾牌", quantity: 1 }, { uid: "pack", itemId: "背包", quantity: 1 },
+          { uid: "cache", quantity: 1, magic: { id: "dmg-test-cache" }, in: "pack" },
+          { uid: "gem", name: "試用寶石", quantity: 1, in: "cache" }
+        ] } };
+      const check = async (data, enabled) => {
+        window.privateMagicItemData = enabled ? pack : undefined;
+        applyStateObject(data);
+        const keys = ["official:bonus:magic-item-boots-of-speed-click-heels", "official:bonus:magic-item-dmg-test-blade-shine"];
+        TabletopMode.setTabletopActionOrder({ bonus: keys });
+        TabletopMode.setTabletopFavorites(keys);
+        TabletopMode.setTabletopActionHidden(keys[1], true);
+        const saved = collectStateObject();
+        const share = collectShareState();
+        await encodeStateToHash(share);
+        const shield = buildPdfFieldPayload(saved, { sheetTemplate: "official" }).shld;
+        return { saved, share, shield, blade: Inventory.getLabel(Inventory.getEntry("blade")), after: collectStateObject().__inventory };
+      };
+      const roundTrip = async input => {
+        const local = await check(input, true);
+        const missing = await check(local.saved, false);
+        const restored = await check(missing.saved, true);
+        return [local, missing, restored];
+      };
+      const visible = await roundTrip(state);
+      const hidden = await roundTrip({ ...state, main2ShieldItem: "",
+        __inventory: { version: 1, items: state.__inventory.items.filter(entry => entry.uid !== "plain") } });
+      window.privateMagicItemData = undefined;
+      applyStateObject(visible[0].saved);
+      const before = isEffectiveEquippedShield();
+      const shield = document.getElementById("main2ShieldItem");
+      shield.value = "盾牌";
+      shield.dispatchEvent(new Event("change", { bubbles: true }));
+      const switched = [before, isEffectiveEquippedShield(), Inventory.getState().equipped.shield];
+      const dropped = await check({ ...visible[0].saved, main2Shield: false,
+        __inventory: { ...visible[0].saved.__inventory, equipped: { mainHand: "blade", offHand: "short", armor: "mail" } },
+        droppedHands: { main2Shield: true, main2ShieldItem: "測試魔盾", uids: { shield: "shield" } } }, false);
+      const inactive = ["測試魔盾", "盾牌", "測試盾牌(自訂)"].map(main2ShieldItem => {
+        applyStateObject({ ...dropped.saved, main2ShieldItem, droppedHands: null });
+        return collectShareState().main2ShieldItem || "";
+      });
+      const replacements = [false, true].map(plus => {
+        window.privateMagicItemData = pack;
+        const items = state.__inventory.items.map(item => item.uid === "plain" && plus
+          ? { ...item, magic: { id: "shield-plus", bonus: 1 } } : item);
+        applyStateObject({ ...state, __inventory: { version: 1, items } });
+        const toggle = document.getElementById("main2Shield");
+        const switchShield = () => {
+          toggle.checked = !toggle.checked;
+          toggle.dispatchEvent(new Event("change", { bubbles: true }));
+        };
+        switchShield();
+        Inventory.remove("shield");
+        switchShield();
+        const saved = collectStateObject();
+        window.privateMagicItemData = undefined;
+        // 舊存檔的隱藏下拉可能還留著已刪除的盾牌。
+        applyStateObject({ ...saved, main2ShieldItem: "測試魔盾" });
+        const share = collectShareState();
+        return [saved.main2ShieldItem, Inventory.getState().equipped.shield, share.main2Shield, share.main2ShieldItem];
+      });
+      const previousShields = [true, false].map(keepShield => {
+        const items = dropped.saved.__inventory.items.filter(entry => keepShield || entry.uid !== "shield");
+        applyStateObject({ ...dropped.saved, __inventory: { ...dropped.saved.__inventory, items },
+          main2ShieldItem: "測試魔盾", droppedHands: { mainHand: "匕首", main2ShieldItem: "測試魔盾" } });
+        const share = collectShareState();
+        return [share.main2ShieldItem, share.droppedHands?.main2ShieldItem, share.droppedHands?.mainHand];
+      });
+      return { visible, hidden, dropped, switched, inactive, previousShields, replacements };
+    });
+    const [local, missing, restored] = result.visible;
+    assert.equal(local.blade, "測試魔劍");
+    assert.equal(missing.blade, "未知魔法物品");
+    assert.equal(restored.blade, local.blade);
+    for (const rounds of [result.visible, result.hidden]) {
+      assert.deepEqual(rounds.map(item => item.shield), [true, false, true], "直式 PDF 的持盾格依匯出角色的盾牌是否生效勾選");
+    }
+    assert.deepEqual(local.saved.__inventory.equipped, { mainHand: "blade", offHand: "short", armor: "mail", shield: "shield" });
+    for (const { saved, share, after } of result.visible) {
+      assert.deepEqual(saved.__inventory, local.saved.__inventory, "缺包及補回後保留原實例、同調、次數和容器關係");
+      assert.deepEqual(after, saved.__inventory, "分享不改本機物品");
+      assert.deepEqual([saved.mainHand, saved.armor, saved.main2ShieldItem], ["測試魔劍", "測試魔甲", "測試魔盾"]);
+      assert.equal(share["gear-notes"], "玩家的 dmg-test-blade 筆記");
+      assert.equal(share.offHand, "短劍");
+      assert.deepEqual(share.__inventory.equipped, { offHand: "short" });
+      assert.deepEqual(share.__inventory.items.map(entry => entry.uid), ["short", "knife", "plain", "pack", "gem"]);
+      assert.equal(share.__inventory.items.at(-1).in, "pack");
+      assert.equal(share.droppedHands.offHand, "匕首");
+      assert.deepEqual(share.droppedHands.uids, { offHand: "knife" });
+      assert.equal(share.main2Shield, undefined);
+      assert.doesNotMatch(JSON.stringify({ ...share, "gear-notes": "" }), /dmg-test-|測試魔|測試短杖/);
+      assert.deepEqual(share.__tabletopActionPreferences.favorites, ["official:bonus:magic-item-boots-of-speed-click-heels"]);
+    }
+    for (const { saved, share } of result.hidden) {
+      assert.equal(saved.__inventory.equipped.shield, "shield", "只有一面盾牌，缺包時仍記得隱藏下拉的選擇");
+      assert.equal(share.main2Shield, undefined);
+      assert.equal(share.main2ShieldItem, undefined);
+    }
+    assert.equal(result.dropped.share.droppedHands, undefined);
+    assert.equal(result.dropped.share.main2ShieldItem, undefined);
+    assert.deepEqual(result.inactive, ["", "盾牌", "測試盾牌(自訂)"], "缺包且卸下盾牌時，隱藏下拉只篩掉私人盾牌選擇");
+    assert.deepEqual(result.switched, [false, true, "plain"], "缺包的盾牌不生效，玩家仍可改選另一面盾牌");
+    assert.deepEqual(result.replacements, [["盾牌", "plain", true, "盾牌"], ["盾牌+1", "plain", true, "盾牌+1"]],
+      "刪掉私人盾牌改裝唯一的公開盾牌後，存讀與分享仍指向實際裝備");
+    for (const previous of result.previousShields) {
+      assert.deepEqual(previous, [undefined, undefined, "匕首"], "卸下或刪除盾牌後，分享不帶欄位或掉落記錄內的私人盾牌名稱");
+    }
+    await page.evaluate(() => { TabletopMode.setMode("sheet"); showTab("equipment"); });
+    await page.locator("#attunement-open").click();
+    const dialog = page.locator('.app-dialog[data-variant="attunement"]');
+    const slot = dialog.locator(".attunement-slot__select").first();
+    assert.equal(await slot.inputValue(), "blade");
+    assert.match(await dialog.locator(".attunement-slot__note").first().textContent(), /暫缺/);
+    await slot.selectOption("");
+    assert.deepEqual(await page.evaluate(() => [Inventory.getAttunement().count, Inventory.getEntry("blade").charges]), [0, { charge: 1 }],
+      "缺包時可以手動解除同調，仍保留該物品及充能");
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+    const item = page.locator('.app-dialog[data-variant="inventory-item"]');
+    await page.evaluate(() => InventoryUI.openItemDialog("blade"));
+    await item.waitFor();
+    assert.equal(await item.getByRole("button", { name: /^(裝備|換手)/ }).count(), 0);
+    await item.getByRole("button", { name: "卸除未知魔法物品" }).click();
+    await item.waitFor({ state: "detached" });
+    assert.equal(await page.evaluate(() => Inventory.getEntry("blade").slot), undefined);
+    await page.evaluate(() => InventoryUI.openItemDialog("blade"));
+    await item.waitFor();
+    assert.equal(await item.getByRole("button", { name: /^(裝備|換手|卸除)/ }).count(), 0, "缺包物品不提供無效的裝備操作");
+  } finally { await page.close(); }
+}
+
 async function verifyInventoryPersistence(browser, url) {
   const page = await newUiPage(browser);
   const unsafeName = "<img src=x onerror=__inv=1>";
@@ -8871,7 +9024,7 @@ async function verifyInventoryPersistence(browser, url) {
     } else {
       await page.evaluate(() => flushPendingAutosave());
     }
-    await page.reload();
+    await reloadAsOwner(page);
     await page.waitForFunction(() => window.WorkspaceCharacters?.getActive() &&
       document.getElementById("alignment")?.dataset.autosaveBound === "true");
   };
@@ -9048,7 +9201,7 @@ async function verifyInventoryPersistence(browser, url) {
       [true, "true", ["true", "true", false]], "share mode shows the switch read-only");
       sharedUrl.hash = offHash[1];
       await acquireShared.goto(sharedUrl.href);
-      await acquireShared.reload();
+      await reloadAsOwner(acquireShared);
       await acquireShared.waitForFunction(() => window.SHARE_MODE === true);
       assert.deepEqual(await acquireSnapshot(acquireShared), [false, "false"], "a share link with the switch off stays off");
     } finally { await acquireShared.close(); }
@@ -21318,7 +21471,7 @@ function listChecks(sections) {
     verifyMulticlassProficienciesAndHp, verifyMulticlassClassOptions, verifyMulticlassC7Data, verifyMulticlassHitDice,
     verifyLevelTenPersistence, verifyCharacterDataSafety, verifyFieldDetailsIntro, verifyFirstLoadDefaults,
     verifySubclassSelection, verifySubclassAppend, verifyClassPicks, verifyClassOptionMemory, verifyBackgroundChoiceMemory,
-    verifyBackgroundSkillAutoTick, verifyAutoCalculatedChecks, verifyInventoryPersistence, verifyUserFeatPersistence
+    verifyBackgroundSkillAutoTick, verifyAutoCalculatedChecks, verifyInventoryPersistence, verifyPrivateMagicItemPersistence, verifyUserFeatPersistence
   );
   if (all || sections.has("--data-only") || sections.has("--library-limits-only")) add(
     verifyUserLibraryMigrations, verifyUserLibraryImport, verifyWorkspaceLibraryLimitOverview, verifyWorkspaceLibraryDeletion,

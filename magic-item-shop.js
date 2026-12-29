@@ -23,8 +23,6 @@
   const DEFAULT_AMMO_QUANTITY = 20;
   const ICON = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20 13.5 10.5"/><path d="M7 4v4M5 6h4M19.5 14v4M17.5 16h4"/></g><path d="M17 2l1.35 3.15L21.5 6.5l-3.15 1.35L17 11l-1.35-3.15L12.5 6.5l3.15-1.35Z" fill="currentColor"/></svg>';
 
-  let sortedItems = null;
-
   const catalog = () => globalScope.MagicItemCatalog;
 
   function el(tagName, className = "", text = "") {
@@ -40,19 +38,14 @@
     return element;
   }
 
-  function getSortedItems() {
-    sortedItems ??= [...catalog().getAll()].sort((a, b) => a.name.localeCompare(b.name, "zh-Hant"));
-    return sortedItems;
-  }
-  // 內容庫的自訂物品換掉時清掉排序快取（商店本來就不列自訂物品，只是和目錄的其他快取一起清）。
-  catalog()?.onUserItemsChange?.(() => { sortedItems = null; });
+  const byName = new Intl.Collator("zh-Hant");
 
   function getCategories() {
     return [["all", "全部"], ...catalog().getCategories().map(category => [category.id, category.label])];
   }
 
   function matchesKeyword(item, keyword) {
-    return !keyword || [item.name, item.nameEn].some(value => value.toLowerCase().includes(keyword));
+    return !keyword || [item.name, item.nameEn].some(value => value?.toLowerCase().replace(/’/g, "'").includes(keyword));
   }
 
   function hasBaseChoice(item) {
@@ -74,7 +67,8 @@
 
   // 依稀有度分段（隨選項變動的物品排在最低的那一段），同一段再依種類：「全部」用類別當小標，單一類別沿用類別內的小標。
   function getSections(categoryId, keyword) {
-    const items = getSortedItems().filter(item => matchesKeyword(item, keyword));
+    const query = keyword?.replace(/’/g, "'");
+    const items = catalog().getAll().filter(item => matchesKeyword(item, query)).sort((a, b) => byName.compare(a.name, b.name));
     const categories = catalog().getCategories().filter(category => categoryId === "all" || category.id === categoryId);
     const groupTests = categoryId === "all"
       ? categories.map(category => [category.label, item => item.category === category.id])
@@ -112,7 +106,7 @@
 
   // 有會自動計算的 effects（固定加值、額外傷害骰、武器屬性等）的物品；魔法彈藥網站不追蹤，不算。
   function hasAutomaticBonus(item) {
-    return !isAmmunition(item) && Object.keys(item.effects || {}).some(key => key !== "condition");
+    return !item.base?.any?.every(group => group === "ammunition") && Object.keys(item.effects || {}).some(key => key !== "condition");
   }
 
   // 網站版的價格與說明，寫法同一般裝備的詳情。showPrice 為 false 時外層已經顯示價格。
@@ -296,10 +290,6 @@
     return { ...createField("數量", stepper.wrap, () => stepper.read(), "", "div"), key: "quantity" };
   }
 
-  function isAmmunition(item) {
-    return Boolean(item.base?.any?.includes("ammunition"));
-  }
-
   function isScrollOption(option) {
     return option.id === "spellLevel";
   }
@@ -312,7 +302,17 @@
       if (isScrollOption(option)) fields.push(...createScrollFields(option, value => onOptionChange(option.id, value)));
       else fields.push({ ...createOptionField(option, value => onOptionChange(option.id, value)), key: option.id });
     });
-    if (isAmmunition(item)) fields.push(createQuantityField());
+    // 同一件魔法物品可以有武器款和彈藥款。切回武器時不沿用彈藥的取得數量。
+    if (choices.some(catalog().isAmmunitionBase)) {
+      const quantity = createQuantityField();
+      const base = fields.find(field => field.key === "base");
+      if (base && !choices.every(catalog().isAmmunitionBase)) {
+        const sync = () => { quantity.element.hidden = !catalog().isAmmunitionBase(base.select.value); };
+        base.select.addEventListener("change", sync);
+        sync();
+      }
+      fields.push(quantity);
+    }
     const element = fields.length ? el("div", "magic-item-fields") : null;
     fields.forEach(field => element.appendChild(field.element));
     return {
@@ -321,6 +321,7 @@
       read() {
         const values = { base: choices.length === 1 ? choices[0] : undefined };
         const missing = fields.filter((field) => {
+          if (field.element.hidden) return false;
           values[field.key] = field.read();
           return values[field.key] === undefined;
         });

@@ -1,4 +1,4 @@
-// 讀取 content/srd/magic-items 的魔法物品內容檔（一件一檔），做 schema 驗證與跨資料檢查。任何錯誤都丟出 ContentError。
+// 公開與私人魔法物品（一件一檔）共用 schema 和跨資料檢查，回傳的資料分開。任何錯誤都丟出 ContentError。
 "use strict";
 const path = require("path");
 const { ROOT, loadEquipmentData, loadInventory, loadSpellCatalog, loadMagicItemCatalog, loadSkillAbilities } = require("../content/site-sources");
@@ -47,7 +47,7 @@ function checkBase(item, at, lists, known, errors) {
     if (item.category === "weapon" || item.category === "armor") errors.push(`${at}：武器與護甲須有 base`);
     return;
   }
-  if (!["weapon", "armor", "staff", "rod"].includes(item.category)) errors.push(`${at}：${item.category} 不可有 base`);
+  if (!["weapon", "armor", "staff", "rod", "wand"].includes(item.category)) errors.push(`${at}：${item.category} 不可有 base`);
   const kinds = ["fixed", "from", "any"].filter(kind => base[kind] !== undefined);
   if (kinds.length !== 1) { errors.push(`${at}：base 的 fixed、from、any 須剛好一個`); return; }
   if (base.any) {
@@ -146,7 +146,8 @@ function checkItem(item, context, errors) {
   const { lists, known, equipmentNames } = context;
   const at = item.file;
   if (item.equipmentName && !equipmentNames.has(item.equipmentName)) errors.push(`${at}：equipmentName「${item.equipmentName}」不是 content/srd/equipment 的品名`);
-  if (item.id !== expectedId(item.nameEn)) errors.push(`${at}：id 應為 ${expectedId(item.nameEn)}（由 nameEn 轉成）`);
+  const id = (item.source === "dmg" ? "dmg-" : "") + expectedId(item.nameEn);
+  if (item.id !== id) errors.push(`${at}：id 應為 ${id}（由 nameEn 轉成）`);
   if (item.category === "wondrous" && !item.group) errors.push(`${at}：奇物須有 group`);
   if (item.category !== "wondrous" && item.group) errors.push(`${at}：只有奇物寫 group`);
   if (item.container && item.group !== "container") errors.push(`${at}：container 只用於 group: container 的奇物`);
@@ -180,7 +181,6 @@ function checkItem(item, context, errors) {
   if (item.bonusTransfer && !item.effects?.attack) errors.push(`${at}：bonusTransfer 要有 effects.attack`);
   if ((item.siteText || item.sitePrice) && !item.equipmentName) errors.push(`${at}：siteText、sitePrice 只用於寫了 equipmentName 的物品`);
   if (Boolean(item.siteText) !== Boolean(item.sitePrice)) errors.push(`${at}：siteText 與 sitePrice 要一起寫`);
-  if (/[A-Za-z]{4,}/.test(item.text)) errors.push(`${at}：text 只放中文，不放英文內文`);
   checkPoolsAndActions(item, at, context, errors);
   (item.spellLinks || []).filter(id => !context.spells.getItemSpell(id)).forEach(id => errors.push(`${at}：spellLinks 的「${id}」不是法術 ID`));
 }
@@ -192,9 +192,16 @@ function checkPoolsAndActions(item, at, context, errors) {
   const pools = item.pools || [];
   const actions = item.actions || [];
   const poolIds = pools.map(pool => pool.id);
+  const checkOption = (option, where) => {
+    Object.entries(option || {}).forEach(([optionId, value]) => {
+      const field = (item.options || []).find(entry => entry.id === optionId);
+      if (!field || !field.choices.some(choice => choice.value === value)) errors.push(`${where}：option 的 ${optionId}: ${value} 不是這件物品的選項`);
+    });
+  };
   if (new Set(poolIds).size !== poolIds.length) errors.push(`${at}：pools 的 id 重複`);
   pools.forEach((pool) => {
     const where = `${at} 池 ${pool.id}`;
+    checkOption(pool.option, where);
     if (pool.cooldown && pool.recover !== "cooldown") errors.push(`${where}：cooldown 只用於 recover: cooldown`);
     if (pool.recover === "cooldown" && !pool.cooldown) errors.push(`${where}：recover: cooldown 要寫 cooldown（冷卻多久）`);
     if (pool.amount !== undefined && !pool.recover) errors.push(`${where}：amount 要和 recover 一起寫`);
@@ -212,10 +219,10 @@ function checkPoolsAndActions(item, at, context, errors) {
     if (action.text && !/[。！？）]$/.test(action.text)) errors.push(`${where}：text 以句號結尾`);
     if (action.note && !/[。！？）]$/.test(action.note)) errors.push(`${where}：note 以句號結尾`);
     if (action.alsoPool && (!action.pool || action.alsoPool === action.pool || !pools.some(entry => entry.id === action.alsoPool))) errors.push(`${where}：alsoPool 要和 pool 一起寫，且是這件物品的另一個池`);
-    Object.entries(action.option || {}).forEach(([optionId, value]) => {
-      const option = (item.options || []).find(entry => entry.id === optionId);
-      if (!option || !option.choices.some(choice => choice.value === value)) errors.push(`${where}：option 的 ${optionId}: ${value} 不是這件物品的選項`);
-    });
+    checkOption(action.option, where);
+    for (const used of [pool, pools.find(entry => entry.id === action.alsoPool)]) {
+      if (Object.entries(used?.option || {}).some(([key, value]) => action.option?.[key] !== value)) errors.push(`${where}：能力的 option 必須符合次數池 ${used.id} 的選項`);
+    }
     if (action.spell) checkItemSpell(action, where, context, errors);
     if (!item.use && !item.base && action.when !== "owned") errors.push(`${where}：沒有基本款的物品要寫 use（或能力寫 when: owned）`);
   });
@@ -284,19 +291,25 @@ function orderKey(nameEn) {
   return nameEn.replace(/, \+1, \+2, or \+3$/, "").replace(/^Potions of/, "Potion of").toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
-// 回傳 Map（物品 id → 內容，依 SRD 順序）與 baseLists（「任意某類」的展開清單）。
-function loadMagicItems() {
-  const validate = createSchemaValidators(["magic-item"])["magic-item"];
-  const errors = [];
+function readEntries(files, schema, errors) {
+  const validate = createSchemaValidators([schema])[schema];
   const items = [];
-  for (const file of listYaml(DIR)) {
+  for (const file of files) {
     const where = path.relative(ROOT, file).replace(/\\/g, "/");
     let data;
     try { data = readYamlFile(file); } catch (error) { errors.push(error.message); continue; }
     if (!validate(data)) { errors.push(...schemaErrors(validate, where)); continue; }
     if (path.basename(file).replace(/\.ya?ml$/, "") !== data.id) errors.push(`${where}：檔名應為 ${data.id}.yaml`);
+    if (/[A-Za-z]{4,}/.test(data.text || "")) errors.push(`${where}：text 只放中文，不放英文內文`);
     items.push({ ...data, file: where });
   }
+  return items;
+}
+
+function loadItems(files, publicItems = null) {
+  const errors = [];
+  const items = readEntries(files, "magic-item", errors);
+  const source = publicItems ? "dmg" : "srd";
   const data = loadEquipmentData();
   const inventory = loadInventory(data);
   const equipmentNames = new Set(inventory.getCatalog().map(item => item.id));
@@ -310,16 +323,47 @@ function loadMagicItems() {
     weaponNames: new Set([...lists["simple-weapon"], ...lists["martial-weapon"]]),
     skills: loadSkillAbilities()
   };
-  items.forEach(item => checkItem(item, context, errors));
-  checkAbilityReferences(items, errors);
-  ["id", "name", "nameEn"].forEach(field => checkUnique(items, field, errors));
-  checkUnique(items.filter(item => item.equipmentName), "equipmentName", errors);
+  for (const item of items) {
+    if (item.source !== source) errors.push(`${item.file}：此目錄須使用 source: ${source}`);
+    if (!publicItems && item.id.startsWith("dmg-")) errors.push(`${item.file}：dmg- 前綴保留給私人魔法物品`);
+    if (item.id.length > inventory.LIMITS.magicValue) errors.push(`${item.file}：id 超過物品欄存檔上限 ${inventory.LIMITS.magicValue} 字元`);
+    if (publicItems?.has(expectedId(item.nameEn))) errors.push(`${item.file}：與 SRD 物品重複，請沿用原 ID 補充說明`);
+    checkItem(item, context, errors);
+  }
+  // 私人包可以引用 SRD，且合併後的裝備名稱仍須唯一。反向的依賴會在檢查公開包時被拒絕。
+  const all = publicItems ? [...publicItems.values(), ...items] : items;
+  checkAbilityReferences(all, errors);
+  ["id", "name", "nameEn"].forEach(field => checkUnique(all, field, errors));
+  checkUnique(all.filter(item => item.equipmentName), "equipmentName", errors);
   if (errors.length) throw new ContentError(`魔法物品內容檢查失敗（${errors.length} 項）：\n- ${errors.join("\n- ")}`);
   items.sort((a, b) => { const [x, y] = [orderKey(a.nameEn), orderKey(b.nameEn)]; return x < y ? -1 : x > y ? 1 : 0; });
   // 裝備欄位也不能和群組標題同名，但只有實際目錄品名能用作 equipmentName。
   const groups = data.EQUIPMENT_SHOP_ITEMS.map(item => item.group).filter(Boolean);
-  checkEquipmentNames(items, lists, new Set([...equipmentNames, ...groups]));
+  checkEquipmentNames(all, lists, new Set([...equipmentNames, ...groups]));
   return { items: new Map(items.map(item => [item.id, item])), baseLists: lists };
 }
 
-module.exports = { loadMagicItems };
+// 回傳 Map（物品 id → 內容，依 SRD 順序）與 baseLists（「任意某類」的展開清單）。
+function loadMagicItems() {
+  return loadItems(listYaml(DIR));
+}
+
+function loadPrivateMagicItems(base, dir = path.join(CONTENT_DIR, "private")) {
+  const files = listYaml(path.join(dir, "magic-items"));
+  const descriptions = listYaml(path.join(dir, "magic-item-descriptions"));
+  if (!files.length && !descriptions.length) return null;
+  const items = files.length ? loadItems(files, base.items).items : new Map();
+  const errors = [];
+  const supplements = descriptions.length ? readEntries(descriptions, "magic-item#/definitions/supplement", errors) : [];
+  checkUnique(supplements, "id", errors);
+  for (const entry of supplements) {
+    if (!base.items.has(entry.id)) errors.push(`${entry.file}：找不到 SRD 魔法物品「${entry.id}」`);
+  }
+  for (const field of ["name", "nameEn"]) {
+    checkUnique([...base.items.values(), ...items.values(), ...supplements.filter(entry => entry[field])], field, errors);
+  }
+  if (errors.length) throw new ContentError(`私人魔法物品補充檢查失敗：\n- ${errors.join("\n- ")}`);
+  return { items, supplements };
+}
+
+module.exports = { loadMagicItems, loadPrivateMagicItems };

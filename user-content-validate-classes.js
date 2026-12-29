@@ -670,7 +670,8 @@ const createUserValidateClasses = ({
   const classCanCast = record => Boolean(record && record.spellcasting.progression !== "none");
 
   function classEquipmentRuleIsFixed(rule) {
-    return Boolean(rule && (!rule.base || rule.base.fixed) && !rule.options?.length && rule.equipmentName !== "法術卷軸");
+    // 可攜的房規範本不能要求另一台裝置也安裝本機 DMG。
+    return Boolean(rule && rule.source !== "dmg" && (!rule.base || rule.base.fixed) && !rule.options?.length && rule.equipmentName !== "法術卷軸");
   }
 
   function getClassEquipmentChoices() {

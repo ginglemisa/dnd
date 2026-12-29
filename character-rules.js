@@ -2423,8 +2423,13 @@
       const selection = inventory.getMagicSelection(entry);
       const label = inventory.getLabel(entry);
       const hand = result.hands[entry.slot] || null;
+      // 彈藥裝在箭袋等容器裡，沒有手持欄位。提示與加值都只給使用這種彈藥的武器。
+      const ammunition = entry.ammo && entry.quantity > 0 && inventory.getAmmunitionType(entry.itemId);
+      const ammoHands = ammunition ? Object.keys(result.hands)
+        .filter(slot => inventory.getWeaponAmmunition(handBases[slot]) === ammunition)
+        .map(slot => result.hands[slot]) : [];
       catalog.getHints(rule.id, selection).forEach((hint) => {
-        if (hint.when !== "owned" && !equipped) return;
+        if (hint.when !== "owned" && !equipped && !(hint.panel === "weapon" && ammoHands.length)) return;
         if (hint.requiresPool && !inventory.getCharges(entry).some(pool => pool.id === hint.requiresPool && pool.left > 0)) return;
         const panel = hint.panel || "overview";
         const detail = formatMagicItemHint(hint);
@@ -2432,6 +2437,7 @@
         if (hint.roll) result.rollHints.push({ name: label, detail, slot: entry.slot, roll: hint.roll });
         if (panel === "weapon") {
           if (hand) hand.notes.push(detail);
+          ammoHands.forEach(target => target.notes.push(detail));
           return;
         }
         const group = hint.group || "";
@@ -2484,14 +2490,7 @@
       }
       if (effects.condition === "held" && !hand) return;
       if (effects.condition === "unarmored" && (context.wearingArmor || context.usingShield)) return;
-      // 裝備中的魔法彈藥：命中與傷害加值加到拿著「用這種彈藥的武器」的那一手（依兩手目前的基本款，例如箭矢對短弓、長弓）。
-      // ×0 的彈藥仍是裝備中，但沒有彈藥可射，加值不算。
-      if (entry.ammo && entry.quantity > 0) {
-        const ammunition = inventory.getAmmunitionType(entry.itemId);
-        Object.entries(result.hands).forEach(([slot, target]) => {
-          if (ammunition && inventory.getWeaponAmmunition(handBases[slot]) === ammunition) addHandBonus(target, label, effects.attack, effects.damage);
-        });
-      }
+      ammoHands.forEach(target => addHandBonus(target, label, effects.attack, effects.damage));
       if (hand) {
         addHandBonus(hand, label, effects.attack, effects.damage);
         (effects.extraDamage || []).forEach(extra => hand.extraDamage.push({ ...extra, label }));

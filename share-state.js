@@ -159,10 +159,10 @@ function isShareFieldRelevant(id, data) {
   return true;
 }
 
-// 形態動作的偏好鍵含生物 ID。只篩分享副本，保留本機偏好與玩家自行輸入的文字。
+// 形態和魔法物品的動作偏好鍵含來源 ID。只篩分享副本，保留本機偏好與玩家自行輸入的文字。
 function shareActionPreferences(preferences) {
   if (!preferences) return preferences;
-  const keep = key => !/^official:[^:]+:(?:druid-beast-|[^:]+-shape-)mm_/u.test(key);
+  const keep = key => !/^official:[^:]+:(?:(?:druid-beast-|[^:]+-shape-)mm_|magic-item-dmg-)/u.test(key);
   const { hiddenKeys, favorites, order, ...rest } = preferences;
   const shared = { ...rest, hiddenKeys: hiddenKeys.filter(keep) };
   const stars = favorites?.filter(keep);
@@ -174,8 +174,47 @@ function shareActionPreferences(preferences) {
   return shared;
 }
 
+// 只處理物品引用，不用名稱搜尋備註等自由文字。缺包時靠裝備實例 UID，沒有實例的選擇才靠目錄。
+function omitPrivateMagicItems(data) {
+  const catalog = window.MagicItemCatalog;
+  if (!catalog?.isDmgId) return;
+  const inventory = data.__inventory;
+  const removed = new Map((inventory?.items || []).filter(entry => catalog.isDmgId(entry.magic?.id)).map(entry => [entry.uid, entry]));
+  const omitEquipment = (fields, uids) => {
+    for (const slot of ["mainHand", "offHand", "armor", "shield"]) {
+      const field = slot === "shield" ? "main2ShieldItem" : slot;
+      const uid = uids?.[slot];
+      const byName = fields[field] && catalog.isDmgId(catalog.resolveEquipmentName(fields[field])?.id);
+      if (!removed.has(uid) && !byName) continue;
+      delete fields[field];
+      // 隱藏的盾牌下拉可能仍記著上一面盾牌，保留現在裝備的公開實例。
+      if (uid && !removed.has(uid)) continue;
+      if (slot === "shield") delete fields.main2Shield;
+      if (uids) delete uids[slot];
+    }
+    // 卸下或刪除盾牌後，角色卡與掉落記錄仍可能留有舊選項，這時已沒有裝備 UID 可查。
+    const shield = fields.main2ShieldItem;
+    if (!fields.main2Shield && shield && !catalog.isUserItemName(shield) && !isShieldItem(shield)) delete fields.main2ShieldItem;
+  };
+  omitEquipment(data, inventory?.equipped);
+  if (data.droppedHands) {
+    const dropped = data.droppedHands;
+    omitEquipment(dropped, dropped.uids);
+    if (dropped.uids && !Object.keys(dropped.uids).length) delete dropped.uids;
+    if (!dropped.mainHand && !dropped.offHand && !dropped.main2Shield) delete data.droppedHands;
+  }
+  if (!removed.size) return;
+  inventory.items = inventory.items.filter(entry => !removed.has(entry.uid));
+  // 私人容器中的公開物品移到上一層，巢狀容器也保留。
+  for (const entry of inventory.items) {
+    while (removed.has(entry.in)) entry.in = removed.get(entry.in).in;
+    if (!entry.in) delete entry.in;
+  }
+}
+
 function collectShareState() {
   const data = collectStateObject({ includeMoneyLogs: false });
+  omitPrivateMagicItems(data);
   const sharedBooks = window.Spellbook?.getClassBookState({ share: true });
   if (sharedBooks && Object.keys(sharedBooks).length) data.__userClassSpellbooks = sharedBooks;
   else delete data.__userClassSpellbooks;

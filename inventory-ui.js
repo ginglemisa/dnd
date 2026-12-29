@@ -855,7 +855,7 @@
     const stored = buildStoredSpellRow(entry, ctx);
     const item = api().getCatalogItem(entry.itemId);
     const magicRule = magicRuleOf(entry);
-    if ((!item && !magicRule) || (entry.crafted && globalScope.SHARE_MODE === true)) {
+    if ((!item && !magicRule && !entry.slot) || (entry.crafted && globalScope.SHARE_MODE === true)) {
       if (!stored) return null;
       const section = el("div", "inventory-item-actions");
       section.appendChild(stored);
@@ -865,26 +865,27 @@
     const label = api().getLabel(entry);
     const rows = stored ? [stored] : [];
     // 分享模式不能裝備、換手或卸除（裝備欄位鎖住），只看「裝備中」標記。
-    const key = globalScope.SHARE_MODE === true ? null : usageKey(entry);
+    // 缺少魔法款的規則時，不能靠基本款裝備或換手，但已經裝備的實例仍能卸除。
+    const key = globalScope.SHARE_MODE || (entry.magic && !magicRule) ? null : usageKey(entry);
+    const remove = entry.slot && !globalScope.SHARE_MODE ? actionButton("卸除", () => {
+      ctx.close();
+      unequipSlot(entry.slot);
+    }, `卸除${label}`) : null;
+    let equip = null;
     if (key) {
       // 已裝備的武器再按一次是換手或拿第二把。可以穿戴也可以手持的符具，放到手上的按鈕叫「手持」，與穿戴的按鈕分開。
       const bothWays = Boolean(entry.magic) && globalScope.MagicItemCatalog?.getUse(entry.magic.id) === "wornOrHeld";
       const equipText = entry.slot ? "換手" : bothWays ? "手持" : "裝備";
-      const equip = actionButton(equipText, (control) => {
+      const worn = api().entries().find(other => other.slot && usageKey(other) === key);
+      const showEquip = key.startsWith("weapon:") || !equippedUsage().get(key)
+        || (!entry.slot && Boolean(entry.magic || worn?.magic || entry.crafted || worn?.crafted));
+      if (showEquip) equip = actionButton(equipText, (control) => {
         if (key === "shield") equipShield(control, entry, ctx.close);
         else if (key.startsWith("armor:")) equipArmor(entry, control, ctx.close);
         else openEquipWeaponDialog(entry, control, ctx.close);
       }, `${equipText}${label}`);
-      // 武器已裝備時仍可換手或拿第二把；同一件護甲或盾牌已穿戴時不再裝備，普通款和魔法款互換時可以。
-      const worn = api().entries().find(other => other.slot && usageKey(other) === key);
-      const showEquip = key.startsWith("weapon:") || !equippedUsage().get(key)
-        || (!entry.slot && Boolean(entry.magic || worn?.magic || entry.crafted || worn?.crafted));
-      const remove = entry.slot ? actionButton("卸除", () => {
-        ctx.close();
-        unequipSlot(entry.slot);
-      }, `卸除${label}`) : null;
-      if (showEquip || remove) rows.push(actionRow("", showEquip ? equip : null, remove));
     }
+    if (equip || remove) rows.push(actionRow("", equip, remove));
     const proficient = actions.check && isToolProficient(entry);
     const knack = proficient && globalScope.TabletopKnack?.available();
     if (actions.check && (diceEnabled() || knack)) {
@@ -1814,6 +1815,7 @@
   // 已同調的物品還需要什麼才會生效（穿戴、手持）；限定條件（例如「由法師」）只提示。
   function describeAttunementNeeds(entry) {
     const rule = globalScope.MagicItemCatalog.get(entry.magic.id);
+    if (!rule) return "物品資料暫缺，同調已保留。解除後，須補回資料才能重新同調。";
     const use = globalScope.MagicItemCatalog.getUse(rule.id);
     const inHand = entry.slot === "mainHand" || entry.slot === "offHand";
     const needs = [];

@@ -11,7 +11,7 @@
  *   例外：一般的治療藥水與法術卷軸沿用既有寫法（{ itemId: "治療藥水" }、{ itemId: "法術卷軸", name: "X法術卷軸" }），沒有 magic。
  *   spellId 只用於法術卷軸（{ itemId: "法術卷軸", name: "X法術卷軸", spellId }），記載的法術；舊資料沒有這個欄位，讀取時依完整名稱對回法術（getScrollSpellId()）。
  * - 執行時的 slot 是這件物品正裝備在哪個位置（mainHand、offHand、armor、shield）：固定 1 件、在最外層，由 syncEquipped() 依角色卡的裝備選擇維護。
- *   裝備選擇已經存在角色欄位，slot 不寫進存檔（getState() 拿掉、restore() 不讀），載入後重新對應：裝備中那件存檔時是身上的 1 件，下拉規則會再拿回同樣的物品。
+ *   裝備選擇已經存在角色欄位，slot 不寫進存檔。需要辨識實例或裝備私人魔法物品時另存 equipped 對應，缺包時仍能找到原來那件。
  * - 魔法武器、護甲與盾牌裝備時，角色卡的裝備欄位存魔法款自己的名稱（MagicItemCatalog.getDisplayName()，例如「長劍+2」），載入時依名稱到物品欄拿同名的那一件，沒有就補上一筆（source "equipped"）。
  *   普通款只配普通款，魔法款只配同名魔法款；名稱彼此唯一由建置檢查。
  * - attuned 是魔法物品的同調狀態（只有 magic 的筆、固定 1 件才有），由玩家以 setAttuned() 開關：同時最多 getAttunementLimit() 件（依角色卡目前的職業、子職與等級），
@@ -388,10 +388,11 @@
   }
 
   // 目錄容器看品名，沒有基本款的魔法物品看內容檔的 container 詞（次元袋等），自訂物品看 container 欄位。
-  function isContainerEntry(entry, kinds = staticKinds()) {
+  function isContainerEntry(entry, kinds = staticKinds(), list = entries) {
     if (!entry) return false;
     if (entry.itemId) return kinds.containers.has(entry.itemId);
-    if (entry.magic) return Boolean(magicContainer(entry));
+    // 暫缺私人容器的規則時，保留已裝入的物品及層級，不推定為異次元空間。
+    if (entry.magic) return Boolean(magicContainer(entry)) || (isDmgItem(entry) && !magicRule(entry) && list.some(child => child.in === entry.uid));
     return entry.container === true;
   }
 
@@ -433,7 +434,7 @@
     const kinds = staticKinds();
     const byUid = new Map(list.map(entry => [entry.uid, entry]));
     list.forEach((entry) => {
-      if (entry.in && (entry.in === entry.uid || !isContainerEntry(byUid.get(entry.in), kinds))) delete entry.in;
+      if (entry.in && (entry.in === entry.uid || !isContainerEntry(byUid.get(entry.in), kinds, list))) delete entry.in;
     });
     list.forEach((entry) => {
       const seen = new Set([entry.uid]);
@@ -502,6 +503,17 @@
 
   function magicRule(entry) {
     return entry?.magic ? globalScope.MagicItemCatalog?.get(entry.magic.id) || null : null;
+  }
+
+  function isDmgItem(entry) {
+    return globalScope.MagicItemCatalog?.isDmgId?.(entry?.magic?.id) === true;
+  }
+
+  // 只回傳原本裝備的欄位值與缺包標示，不把暫缺的物品列為可用裝備。
+  function getMissingDmgEquipment(slot) {
+    const name = unresolvedEquipment.get(slot);
+    const entry = name && entries.find(item => item.slot === slot && isDmgItem(item) && !magicRule(item));
+    return entry ? { name, label: getLabel(entry) } : null;
   }
 
   function magicKey(entry) {
@@ -632,6 +644,7 @@
 
   function canStack(entry, other) {
     if (hasUniqueItemIdentity(entry) || hasUniqueItemIdentity(other)) return false;
+    if (isDmgItem(entry) && !magicRule(entry)) return false; // 缺包時無法判定能否合併或是否有獨立次數。
     return !isPlayerItem(entry) && !isPlayerItem(other) && (entry.itemId || "") === (other.itemId || "")
       && magicKey(entry) === magicKey(other)
       && (entry.name || "") === (other.name || "")
@@ -1496,9 +1509,13 @@
     const next = entries.map(copyEntry);
     const preferred = next.find(entry => entry.uid === (exact?.shield || prefer) && kinds.shields.has(entry.itemId));
     const exactRestore = exact !== undefined;
+    // 存檔的隱藏下拉可能仍是前一面盾牌。能辨識原實例時沿用該實例的名稱。
+    const restoredShield = exactRestore && preferred && getEquipmentValue(preferred);
+    // 下拉仍是那一面暫缺的私人盾牌時，不改拿物品欄內另一面可用的盾牌。
+    const keepShield = !preferred && typeof shield === "string" && getMissingDmgEquipment("shield")?.name === shield;
     const wanted = { mainHand, offHand, armor,
-      shield: exactRestore && typeof shield === "string" ? shield
-        : (shield ? chooseShieldName(next, kinds, preferred, shield) || "盾牌" : "") };
+      shield: !shield ? "" : restoredShield || (typeof shield === "string" && (exactRestore || keepShield)
+        ? shield : chooseShieldName(next, kinds, preferred, shield) || "盾牌") };
     // 只有一種可選的盾牌時下拉隱藏。這時「true」仍是原選擇，直到玩家卸下或明選實例。
     const retainsChoice = slot => unresolvedEquipment.get(slot) === wanted[slot]
       || (slot === "shield" && shield === true && unresolvedEquipment.has(slot));
@@ -1530,7 +1547,7 @@
       if (!chosen && (exactRestore || unresolvedEquipment.has(slot))) return;
       const source = chosen ? next.find(entry => entry.uid === chosen && !entry.slot && !entry.worn
         && (canEquipUid(chosen, name, slot) || (exactRestore && entry.quantity === 1 && entry.magic && !magicRule(entry)
-          && (entry.crafted || entry.storedSpell || (slot === "armor" && keepMissingArmor)))))
+          && (entry.crafted || entry.storedSpell || isDmgItem(entry) || (slot === "armor" && keepMissingArmor)))))
         : pickEquipmentSource(next, name, kinds, { prefer: preferredSlot ? "" : prefer });
       if (!source) return;
       if (source.quantity === 1) {
@@ -1547,6 +1564,7 @@
         delete unit.charges;
         next.splice(next.indexOf(source) + 1, 0, unit);
       }
+      if (isDmgItem(source)) keepEquipmentUids = true;
       if (keepEquipmentUids) unresolvedEquipment.set(slot, name);
       changed = true;
     });
@@ -1757,7 +1775,7 @@
   function getCharges(entry) {
     const rule = magicRule(entry);
     if (!rule) return [];
-    return globalScope.MagicItemCatalog.getPools(rule.id).map(pool => ({ ...pool, left: Math.min(pool.max, entry.charges?.[pool.id] ?? pool.max) }));
+    return globalScope.MagicItemCatalog.getPools(rule.id, getMagicSelection(entry)).map(pool => ({ ...pool, left: Math.min(pool.max, entry.charges?.[pool.id] ?? pool.max) }));
   }
 
   /** 設定剩餘次數（夾在 0 到最大值之間），回傳設定後的值；找不到物品或池時回傳 null。 */
@@ -1906,6 +1924,7 @@
     syncEquipped,
     canEquipUid,
     getMagicEquipment,
+    getMissingDmgEquipment,
     getEquipmentValue,
     setAttuned,
     setWorn,
