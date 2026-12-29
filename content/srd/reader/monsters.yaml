@@ -1,9 +1,11 @@
 id: monsters
 entries:
-  - id: stat-block-overview
-    name: 數據塊概覽
-    nameEn: Stat Block Overview
+  - id: parts-of-a-stat-block
+    name: 怪物通則
+    nameEn: Monster Stat Blocks
     site: |-
+      ### 數據塊概覽
+
       怪物的數據塊列出操控牠所需的規則。
 
       - **名稱與基本資料。** 名稱後依序列出體型、生物類型（含描述標籤）與陣營。
@@ -14,49 +16,9 @@ entries:
       - **動作。** 除了「遊戲玩法」中的動作，怪物也能執行這裡列出的動作。
       - **附贈動作。** 列出怪物可用的附贈動作（若有）。
       - **反應動作與傳奇動作。** 若有，分別列在對應段落。
-    srd: |-
-      每個怪物都有一份數據塊，包含在遊戲中使用該怪物所需的規則。數據塊分成以下幾個部分。
 
-      **名稱與基本資料。** 怪物的名稱之後依序列出其體型、生物類型（包括任何描述標籤）與陣營。
+      ### 數據塊的各個部分
 
-      **戰鬥要點。** 此處列出護甲等級、生命值、速度與先攻。
-
-      **屬性值。** 此處列出怪物的屬性值、屬性調整值與豁免。
-
-      **其他資料。** 此處列出怪物的感官、語言和挑戰等級（CR）欄位。有些怪物還會列出額外的資料，如技能熟練、抗性、免疫與裝備。若怪物沒有這些資料，對應的欄位就不會出現。
-
-      **特質。** 怪物隨時或在特定情況下生效的特徵列於此處。
-
-      **動作。** 除了「遊戲玩法」中的動作外，怪物也能執行此處列出的動作。
-
-      **附贈動作。** 若怪物有附贈動作，便列於此節。
-
-      **反應動作與傳奇動作。** 若怪物有反應動作或傳奇動作，便會列在對應的段落中。
-    en: |-
-      A monster has a stat block that contains the rules necessary to use it in the game. Stat blocks are divided into the following parts:
-
-      **Name and General Details.** The name of the monster is followed by its size, creature type (along with any descriptive tags), and alignment.
-
-      **Combat Highlights.** Armor Class, Hit Points, Speed, and Initiative are provided here.
-
-      **Ability Scores.** A monster's ability scores, ability modifiers, and saving throws are listed here.
-
-      **Other Details.** The monster's Senses, Languages, and CR entries appear here. Additional details appear in some monsters, such as skill proficiencies, Resistances, Immunities, and Gear. If a monster lacks those details, entries for them don't appear.
-
-      **Traits.** Monster characteristics that are active at all times or during certain situations appear here.
-
-      **Actions.** The monster can take the actions here in addition to those in "Playing the Game."
-
-      **Bonus Actions.** This section provides a monster's Bonus Actions, if any.
-
-      **Reactions and Legendary Actions.** These sections provide Reactions and Legendary Actions, if any.
-    related:
-      - monsters:parts-of-a-stat-block
-      - glossary:stat-block
-  - id: parts-of-a-stat-block
-    name: 數據塊的各個部分
-    nameEn: Parts of a Stat Block
-    site: |-
       數據塊的規則詳見「規則詞彙表」與本節。
 
       ### 體型
@@ -304,6 +266,28 @@ entries:
 
       **短休或長休後恢復。** 可用一次，之後須完成短休或長休才能再用。
     srd: |-
+      ### 數據塊概覽
+
+      每個怪物都有一份數據塊，包含在遊戲中使用該怪物所需的規則。數據塊分成以下幾個部分。
+
+      **名稱與基本資料。** 怪物的名稱之後依序列出其體型、生物類型（包括任何描述標籤）與陣營。
+
+      **戰鬥要點。** 此處列出護甲等級、生命值、速度與先攻。
+
+      **屬性值。** 此處列出怪物的屬性值、屬性調整值與豁免。
+
+      **其他資料。** 此處列出怪物的感官、語言和挑戰等級（CR）欄位。有些怪物還會列出額外的資料，如技能熟練、抗性、免疫與裝備。若怪物沒有這些資料，對應的欄位就不會出現。
+
+      **特質。** 怪物隨時或在特定情況下生效的特徵列於此處。
+
+      **動作。** 除了「遊戲玩法」中的動作外，怪物也能執行此處列出的動作。
+
+      **附贈動作。** 若怪物有附贈動作，便列於此節。
+
+      **反應動作與傳奇動作。** 若怪物有反應動作或傳奇動作，便會列在對應的段落中。
+
+      ### 數據塊的各個部分
+
       數據塊的規則詳見「規則詞彙表」與本節。
 
       ### 體型
@@ -556,6 +540,28 @@ entries:
 
       **短休或長休後恢復。** 這個標記表示怪物可以使用數據塊的該部分一次，之後必須完成一次短休或長休才能再度使用。
     en: |-
+      ### Stat Block Overview
+
+      A monster has a stat block that contains the rules necessary to use it in the game. Stat blocks are divided into the following parts:
+
+      **Name and General Details.** The name of the monster is followed by its size, creature type (along with any descriptive tags), and alignment.
+
+      **Combat Highlights.** Armor Class, Hit Points, Speed, and Initiative are provided here.
+
+      **Ability Scores.** A monster's ability scores, ability modifiers, and saving throws are listed here.
+
+      **Other Details.** The monster's Senses, Languages, and CR entries appear here. Additional details appear in some monsters, such as skill proficiencies, Resistances, Immunities, and Gear. If a monster lacks those details, entries for them don't appear.
+
+      **Traits.** Monster characteristics that are active at all times or during certain situations appear here.
+
+      **Actions.** The monster can take the actions here in addition to those in "Playing the Game."
+
+      **Bonus Actions.** This section provides a monster's Bonus Actions, if any.
+
+      **Reactions and Legendary Actions.** These sections provide Reactions and Legendary Actions, if any.
+
+      ### Parts of a Stat Block
+
       The rules for a stat block are detailed in "Rules Glossary" and in this section.
 
       ### Size
@@ -807,3 +813,5 @@ entries:
       **Recharge X–Y.** This notation means a monster can use the stat block part once. At the start of each of the monster's turns, roll 1d6. If the roll is within the number range given in the notation (represented by X–Y), the monster regains the use of that part, which also recharges when the monster finishes a Short or Long Rest. For example, "Recharge 5–6" in an action means a monster can take the action once. Then, at the start of each of the monster's turns, it regains the use of that action if it rolls a 5 or 6 on 1d6.
 
       **Recharge after a Short or Long Rest.** This notation means the monster can use the stat block part once and must then finish a Short or Long Rest to use it again.
+    related:
+      - glossary:stat-block

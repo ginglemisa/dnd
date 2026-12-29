@@ -901,6 +901,15 @@
       titleElement.replaceWith(heading);
       view.subtitle = el("p", "equipment-shop__balance bestiary-viewer__subtitle");
       heading.append(titleElement, view.subtitle);
+      if (!picking) {
+        const rules = button("bestiary-viewer__rules", "通則");
+        rules.prepend(el("span", "bestiary-viewer__rules-prefix", "怪物"));
+        rules.setAttribute("aria-label", "怪物通則");
+        rules.setAttribute("aria-haspopup", "dialog");
+        rules.addEventListener("click", () => globalScope.ReferenceReader.openMonsterRules(rules));
+        heading.after(rules);
+        header.classList.add("bestiary-viewer__browse-header");
+      }
       const group = el("div", "equipment-shop__header-actions bestiary-viewer__header-actions");
       const filterButton = button("equipment-shop__icon-button bestiary-viewer__header-button bestiary-viewer__filter-toggle");
       filterButton.innerHTML = FILTER_ICON;

@@ -157,6 +157,7 @@ function renderPrivateReferenceBook(dir = path.join(CONTENT_DIR, "private", "rea
     if (groups.has(group)) throw new ContentError(file + "：私人章節重複");
     groups.add(group);
     for (const { id, replaces, before, related, aliases, name, nameEn, site, en } of chapter.entries) {
+      if (directory === "bookmarks" && replaces) throw new ContentError(file + "：舊書籤不能取代現有條目");
       const key = replaces || group + ":" + id;
       const original = originals.get(key);
       if (replaces && !original) throw new ContentError(file + "：無法替換不存在的條目 " + key);

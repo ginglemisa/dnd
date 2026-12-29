@@ -547,6 +547,9 @@ function checkPrivateReader() {
       assert.throws(() => renderPrivateReferenceBook(dir), /圖片或外部連結/);
     }
     const linked = { ...replacement, site: replacement.site + "\n[木板](#private-example:bridge)" };
+    fs.writeFileSync(file, JSON.stringify({ id: "former", title: "舊章節", source: "測試版",
+      directory: "bookmarks", entries: [replacement] }));
+    assert.throws(() => renderPrivateReferenceBook(dir), /舊書籤不能取代/);
     write([linked]);
     assert.throws(() => renderPrivateReferenceBook(dir), /連結不存在/);
     write([sample, linked]);

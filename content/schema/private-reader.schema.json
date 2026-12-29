@@ -8,7 +8,7 @@
     "id": { "$ref": "#/definitions/id" },
     "title": { "$ref": "#/definitions/text" },
     "source": { "$ref": "#/definitions/text" },
-    "directory": { "enum": ["player", "dm"] },
+    "directory": { "enum": ["player", "dm", "bookmarks"] },
     "chapter": { "enum": ["play", "creation", "feats", "gear", "casting", "glossary"] },
     "entries": {
       "type": "array",

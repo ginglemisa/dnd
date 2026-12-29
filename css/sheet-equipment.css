@@ -4619,6 +4619,37 @@ button.inventory-arrange-done {
   font-size: max(var(--ios-control-font-floor), var(--fs-sm));
 }
 
+.app-dialog__header.bestiary-viewer__browse-header {
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.bestiary-viewer__browse-header .equipment-shop__heading {
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+}
+
+button.bestiary-viewer__rules {
+  flex: none;
+  width: auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0.5rem;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+@media (max-width: 22rem) {
+  .bestiary-viewer__rules-prefix {
+    display: none;
+  }
+
+  .bestiary-viewer__browse-header .bestiary-viewer__header-actions {
+    gap: 0.25rem;
+  }
+}
+
 .bestiary-viewer__header-button svg {
   width: 1.2rem;
   height: 1.2rem;

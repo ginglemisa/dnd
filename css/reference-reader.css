@@ -307,7 +307,8 @@ select.reader-select {
 }
 
 /* 分類清單與角色能力共用圖層，讓後開啟的能力視窗及其規則提示浮在清單上。 */
-.reference-open .app-dialog[data-variant="reference"] {
+.reference-open .app-dialog[data-variant="reference"],
+.reference-open .app-dialog[data-variant="bestiary-viewer"] {
   z-index: var(--z-character-features);
 }
 

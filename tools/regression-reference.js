@@ -61,7 +61,32 @@ async function verifyReferenceReader(browser, url) {
       return total;
     });
     assert.deepEqual(counts, { glossary: 156, toolbox: 9, play: 9, creation: 6, casting: 11,
-      monsters: 2, magic: 14, origins: 2, feats: 1, gear: 14 });
+      monsters: 1, magic: 14, origins: 2, feats: 1, gear: 14 });
+    assert.equal(await reader.locator('[data-reader-group="monsters"]').count(), 0);
+    await reader.locator('[data-reader-group="monster"]').click();
+    const viewer = page.locator('[data-variant="bestiary-viewer"]');
+    const guide = viewer.getByRole("button", { name: "怪物通則", exact: true });
+    const monsterSearch = viewer.locator(".bestiary-viewer__search");
+    await monsterSearch.fill("owlbear");
+    await guide.click();
+    const jump = detail.getByLabel("跳至小節");
+    assert.equal(await detail.locator("h3").first().innerText(), "數據塊概覽");
+    const stack = await page.locator(".app-dialog").evaluateAll(nodes => nodes.map(node => Number(getComputedStyle(node).zIndex)));
+    assert.ok(stack[1] >= stack[0], "通則必須顯示在怪物清單上方");
+    await jump.selectOption({ label: "生命值" });
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), "生命值");
+    await detail.locator("[data-spell-version=srd]").click();
+    await detail.locator(".spell-version__srd-body:visible").waitFor();
+    assert.match(await detail.innerText(), /數據塊的各個部分/);
+    await detail.locator("[data-spell-version=en]").click();
+    await detail.locator("[lang=en] .spell-version__srd-body").waitFor();
+    assert.match(await detail.innerText(), /Stat Block Overview[\s\S]+Parts of a Stat Block[\s\S]+Limited Usage/);
+    await fits();
+    await close();
+    assert.ok(await guide.evaluate(node => node === document.activeElement));
+    assert.equal(await monsterSearch.inputValue(), "owlbear");
+    await monsterSearch.fill("");
+    await close();
     await fits();
     await input.fill("Extreme Cold");
     assert.match(await reader.locator(".reader-name").first().innerText(), /酷寒/);
@@ -237,10 +262,20 @@ async function verifyReferenceReader(browser, url) {
         key: "play:proficiency", group: "play", chapter: "play", directory: "player", title: "玩法補充",
         source: "測試版", name: "熟練範例", nameEn: "Proficiency Examples", site: "<p>範例</p>", en: "<p>Example</p>"
       }];
-      localStorage.setItem("dnd.referenceBookmarks.v1", JSON.stringify({ version: 1, ids: ["toolbox:traps"] }));
+      window.privateReferenceBook.push({
+        key: "private-old:list", group: "private-old", directory: "bookmarks", title: "舊索引",
+        name: "過橋索引", nameEn: "Former Index", source: "測試版", site: "<p>木橋</p>", en: "<p>Bridge</p>"
+      });
+      localStorage.setItem("dnd.referenceBookmarks.v1", JSON.stringify({ version: 1, ids: [
+        "toolbox:traps", "monsters:stat-block-overview", "monsters:parts-of-a-stat-block", "private-old:list"
+      ] }));
     });
     await openReader.click();
     await reader.locator('[data-reader-group="private-example"]').waitFor();
+    assert.equal(await reader.locator('[data-reader-group="private-old"]').count(), 0);
+    await input.fill("Former Index");
+    assert.equal(await reader.locator(".reader-result").count(), 0);
+    await input.fill("");
     assert.equal(await reader.locator('[data-reader-group="trap"]').count(), 1, "保留未替換的毒藥");
     const play = reader.locator('[data-reader-group="play"]');
     assert.equal(await play.count(), 1);
@@ -254,6 +289,13 @@ async function verifyReferenceReader(browser, url) {
     await close();
     await close();
     await reader.locator(".reader-tool").filter({ hasText: "書籤" }).click();
+    assert.equal(await list.locator('[data-reader-star^="monsters:"]').count(), 1);
+    await list.locator(".reader-title").filter({ hasText: "怪物通則" }).click();
+    assert.equal(await detail.locator("h3").first().innerText(), "數據塊概覽");
+    await close();
+    await list.locator(".reader-title").filter({ hasText: "過橋索引" }).click();
+    assert.match(await detail.innerText(), /木橋/);
+    await close();
     await list.locator(".reader-title").filter({ hasText: "木橋陷阱" }).click();
     assert.equal(await detail.locator('[data-spell-version="site"]').innerText(), "測試版");
     await detail.locator('a[href="#toolbox:poison"]').click();

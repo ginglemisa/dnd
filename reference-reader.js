@@ -9,7 +9,8 @@
   const labels = { ...chapters, race: "種族", background: "背景", feat: "專長", equipment: "裝備與工具",
     action: "動作", condition: "狀態與危害", skill: "技能", travel: "旅行與環境", trap: "陷阱與毒藥",
     affliction: "詛咒與疾病", encounter: "戰鬥遭遇", mental: "恐懼與壓力", build: "建立背景" };
-  const dmDirectory = ["DM 工具箱", "travel", "trap", "affliction", "mental", "encounter", "build", "magic", "monsters"];
+  const dmDirectory = ["DM 工具箱", "travel", "trap", "affliction", "mental", "encounter", "build", "magic"];
+  const monsterRules = "monsters:parts-of-a-stat-block";
   const directories = [
     ["角色選項", "class", "race", "background", "feat"],
     ["冒險資料", "spell", "equipment", "magicItem", "monster"],
@@ -113,7 +114,10 @@
       if (raw === null) return [];
       const data = JSON.parse(raw);
       if (data?.version === 1 && Array.isArray(data.ids) && data.ids.every(id => typeof id === "string" && id)
-          && new Set(data.ids).size === data.ids.length) return data.ids;
+          && new Set(data.ids).size === data.ids.length) {
+        // 兩篇通則合併後，任一舊書籤都能開啟同一篇。只在使用者編輯時才寫回。
+        return [...new Set(data.ids.map(id => id === "monsters:stat-block-overview" ? monsterRules : id))];
+      }
     } catch (_error) { /* 保留無法讀取的偏好。 */ }
     return null;
   }
@@ -170,11 +174,32 @@
     else item.open(trigger);
   }
 
+  // 在角色卡及跑團中也能直接開啟，不啟動選角頁的查閱索引或讀取書籤。
+  async function openMonsterRules(trigger) {
+    const item = current?.byId?.get(monsterRules);
+    if (item) return inspect(item, trigger);
+    if (trigger.getAttribute("aria-busy") === "true") return;
+    trigger.setAttribute("aria-busy", "true");
+    let book;
+    try {
+      book = (await loadBook()).find(row => row.key === monsterRules);
+    } catch (_error) {
+      // 下次點選會重新載入。
+    } finally {
+      trigger.removeAttribute("aria-busy");
+    }
+    if (!trigger.isConnected) return;
+    if (!book) return notify("無法載入怪物通則，請稍後再試。");
+    article({ name: book.name, en: book.nameEn, book }, trigger);
+  }
+
   function article(entry, trigger) {
-    const item = current.byId.get(entry.id);
+    const item = current?.byId?.get(entry.id) || entry;
     const content = element("div", "reader-article");
     const heading = element("div", "reader-line");
-    heading.append(element("span", "reader-meta", [item.en, item.meta].filter(Boolean).join(" · ")), star(item));
+    const meta = item.meta === item.name ? "" : item.meta;
+    heading.append(element("span", "reader-meta", [item.en, meta].filter(Boolean).join(" · ")));
+    if (current && item.id) heading.append(star(item));
     content.append(heading);
     if (item.book) {
       const book = item.book;
@@ -218,7 +243,7 @@
       });
       content.append(view);
       updateJump();
-      const links = (book.related || []).map(key => current.byId.get(key)).filter(Boolean);
+      const links = (book.related || []).map(key => current?.byId?.get(key)).filter(Boolean);
       if (links.length) content.append(linkList("另見", links));
     } else {
       item.render(content);
@@ -350,13 +375,13 @@
   function catalog(book) {
     const extra = window.privateReferenceBook || [];
     const player = [...new Set(extra.filter(row => row.directory === "player").map(row => row.group))];
-    const dm = [...new Set(extra.filter(row => row.directory !== "player").map(row => row.group))];
+    const dm = [...new Set(extra.filter(row => !row.directory || row.directory === "dm").map(row => row.group))];
     current.privateGroups = [...player, ...dm];
     current.labels = { ...labels };
     for (const row of extra) current.labels[row.group] = row.title;
     const items = bookItems(mergeBook(book, extra));
     current.directories = directories;
-    current.chapters = Object.keys(chapters);
+    current.chapters = Object.keys(chapters).filter(key => key !== "monsters");
     if (extra.length) {
       const available = new Set(items.map(item => item.group));
       const [title, ...groups] = dmDirectory;
@@ -675,8 +700,10 @@
         return;
       }
       if (current?.root !== root) return;
-      current.items = catalog(book);
-      current.byId = new Map(current.items.map(item => [item.id, item]));
+      const items = catalog(book);
+      current.byId = new Map(items.map(item => [item.id, item]));
+      // 已併入其他目錄的私人索引只保留舊書籤與站內連結。
+      current.items = items.filter(item => item.book?.directory !== "bookmarks");
       render();
     }
     masthead.append(toggle);
@@ -697,5 +724,5 @@
     panel.prepend(row);
   }
 
-  window.ReferenceReader = Object.freeze({ attach, detach, loadBook, remember, markSpell });
+  window.ReferenceReader = Object.freeze({ attach, detach, loadBook, openMonsterRules, remember, markSpell });
 })();
