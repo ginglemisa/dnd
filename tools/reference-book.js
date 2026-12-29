@@ -1,6 +1,7 @@
 "use strict";
 
 // 查閱書獨立延遲載入，只有文字與明確關聯，不進角色的規則計算。
+const fs = require("node:fs");
 const path = require("node:path");
 const { ROOT } = require("./content/site-sources");
 const { CONTENT_DIR, readYamlFile, listYaml, createSchemaValidators, schemaErrors } = require("./content/yaml");
@@ -84,7 +85,8 @@ function skillExamples(srd, en) {
   return result;
 }
 
-function loadReferenceBook() {
+// fingerprints 記錄各條目的原始文字，不受排版程式影響。「另見」會併入私人版，不必列入。
+function loadReferenceBook({ fingerprints } = {}) {
   const validate = createSchemaValidators(["reference-book"])["reference-book"];
   const ids = new Set();
   const missing = new Set(validate.schema.properties.id.enum);
@@ -97,6 +99,7 @@ function loadReferenceBook() {
       const key = `${chapter.id}:${id}`;
       if (ids.has(key)) throw new ContentError(`${file}：查閱條目 ${key} 重複`);
       ids.add(key);
+      fingerprints?.set(key, contentVersion(JSON.stringify([name, nameEn, site, srd, en])));
       const clean = value => value.replace(/[\s|#_*>]+/g, " ").trim();
       const headings = text => Array.from(text.matchAll(/^(#{3,6}) (.+)$/gm), match => [match[1], clean(match[2])]);
       const zh = headings(site);
@@ -134,12 +137,29 @@ function writeReferenceBook() {
   return { changed, file: `${name}?v=${contentVersion(source)}` };
 }
 
+// 私人條目整條取代公開內容，公開版之後的修正不會帶過去。建置只提醒核對，不中止。
+function checkReplacedSources(replaced, fingerprints, { file, update = false, warn = () => {} }) {
+  const current = Object.fromEntries([...replaced.keys()].sort().map(key => [key, fingerprints.get(key)]));
+  if (update) return writeIfChanged(file, JSON.stringify(current, null, 2) + "\n", []);
+  let known = null;
+  try { known = JSON.parse(fs.readFileSync(file, "utf8")); } catch { /* 缺檔或讀不懂時，全部視為尚未記錄。 */ }
+  const list = keys => keys.map(key => `\n- ${replaced.get(key).name}（${key}）　${replaced.get(key).file}`).join("");
+  const keys = Object.keys(current);
+  const added = keys.filter(key => !known?.[key]);
+  const changed = keys.filter(key => known?.[key] && known[key] !== current[key]);
+  if (changed.length) warn(`提醒：${changed.length} 條公開查閱內容有變動，請核對取代它們的私人條目：${list(changed)}`);
+  if (added.length) warn(`提醒：${added.length} 條私人替換尚未記錄公開版指紋：${list(added)}`);
+  if (changed.length || added.length) warn("核對後執行 npm run build -- --update-reader-baseline，更新全部指紋。");
+}
+
 // 私人章節只能進私人產物。保留被替換項目的鍵，讓書籤和跨章連結沿用原本的目的地。
-function renderPrivateReferenceBook(dir = path.join(CONTENT_DIR, "private", "reader")) {
+function renderPrivateReferenceBook(dir = path.join(CONTENT_DIR, "private", "reader"), baseline) {
   const files = listYaml(dir);
   if (!files.length) return "";
   const validate = createSchemaValidators(["private-reader"])["private-reader"];
-  const originals = new Map(loadReferenceBook().map(row => [row.key, row]));
+  const fingerprints = new Map();
+  const originals = new Map(loadReferenceBook({ fingerprints }).map(row => [row.key, row]));
+  const replaced = new Map();
   const groups = new Set();
   const keys = new Set();
   const targets = new Set();
@@ -169,6 +189,7 @@ function renderPrivateReferenceBook(dir = path.join(CONTENT_DIR, "private", "rea
       for (const target of related || []) if (!target.startsWith("spell:")) targets.add(target);
       if (keys.has(key)) throw new ContentError(file + "：私人查閱條目重複 " + key);
       keys.add(key);
+      if (replaces) replaced.set(key, { name, file: path.relative(ROOT, file).replace(/\\/g, "/") });
       const toHtml = text => render(text, key).replace(
         /\[([^\]<>\n]+)\]\(#([a-z0-9-]+:[a-z0-9_\u3400-\u9fff-]+)\)/g, (_, label, target) => {
           // 選配的圖鑑與角色資料可能不在同一個私人包，查閱時再依實際目錄啟用。
@@ -198,6 +219,7 @@ function renderPrivateReferenceBook(dir = path.join(CONTENT_DIR, "private", "rea
   for (const target of targets) {
     if (!keys.has(target) && !originals.has(target)) throw new ContentError("私人查閱連結不存在 " + target);
   }
+  if (baseline) checkReplacedSources(replaced, fingerprints, baseline);
   return "\nglobalThis.privateReferenceBook = " + JSON.stringify(entries) + ";\n";
 }
 

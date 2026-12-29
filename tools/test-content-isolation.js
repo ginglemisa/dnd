@@ -532,6 +532,7 @@ function checkPrivateReader() {
   const sample = { id: "bridge", name: "木橋", nameEn: "Bridge", site: "### 過橋\n木橋 <b> & 石橋", en: "### Cross\nBridge" };
   const write = entries => fs.writeFileSync(file, JSON.stringify({ id: "example", source: "測試版", title: "橋梁", entries }));
   const replacement = { ...sample, id: "local", replaces: "toolbox:traps" };
+  const baselineFile = path.join(dir, "baseline.json");
   try {
     assert.equal(renderPrivateReferenceBook(dir), "");
     write([sample, sample]);
@@ -563,6 +564,24 @@ function checkPrivateReader() {
     assert.equal(second.source, "測試版");
     assert.match(second.site, /<a href="#private-example:bridge">木板<\/a>/);
     assert.equal(loadReferenceBook().find(item => item.key === second.key).nameEn, "Traps");
+    // 公開內容變動或尚未記錄時只提醒，不改產物、不自動更新指紋。
+    const check = update => {
+      const notes = [];
+      const source = renderPrivateReferenceBook(dir, { file: baselineFile, update, warn: text => notes.push(text) });
+      assert.equal(source, renderPrivateReferenceBook(dir));
+      return notes.join("\n");
+    };
+    assert.match(check(), /1 條私人替換尚未記錄[\s\S]+木橋（toolbox:traps）/);
+    assert.equal(fs.existsSync(baselineFile), false);
+    assert.equal(check(true), "");
+    assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(baselineFile, "utf8"))), ["toolbox:traps"]);
+    assert.equal(check(), "");
+    const outdated = JSON.stringify({ "toolbox:traps": "000000000000" });
+    fs.writeFileSync(baselineFile, outdated);
+    assert.match(check(), /1 條公開查閱內容有變動[\s\S]+木橋（toolbox:traps）/);
+    assert.equal(fs.readFileSync(baselineFile, "utf8"), outdated);
+    fs.writeFileSync(baselineFile, "{");
+    assert.match(check(), /尚未記錄/);
     const player = entries => fs.writeFileSync(file, JSON.stringify({ id: "guide", directory: "player",
       chapter: "play", title: "教學", source: "測試版", entries }));
     player([replacement]);
@@ -582,6 +601,7 @@ function checkPrivateReader() {
     assert.match(insert.site, /<a href="#monster:mock_a_b">飛鳥<\/a> <a href="#feat:飛行">飛行<\/a>/);
   } finally {
     fs.rmSync(file, { force: true });
+    fs.rmSync(baselineFile, { force: true });
     fs.rmdirSync(dir);
   }
 }

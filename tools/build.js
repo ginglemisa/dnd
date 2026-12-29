@@ -3,6 +3,7 @@
 // npm run build -- --stamp-version：上線建置用，一併把 index.html 的快取版本改成各產生檔的雜湊；私人資料檔一律為空檔。
 // npm run build -- --public-only：本機只產生公開資料（私人資料檔為空檔），例如要確認公開網站的樣子。
 // npm run build -- --update-id-baseline：確認 ID 變動是刻意的之後，改寫基準檔。
+// npm run build -- --update-reader-baseline：核對私人查閱條目後，記下它們所取代的公開內容指紋。
 // 任何錯誤都讓建置失敗（結束碼 1）。
 "use strict";
 const fs = require("fs");
@@ -207,7 +208,7 @@ function checkStateGrants(classes, feats, spells) {
   if (errors.length) throw new ContentError(`開關狀態內容檢查失敗：\n- ${errors.join("\n- ")}`);
 }
 
-function build({ quiet = false, updateIdBaseline = false, stampVersion = false, publicOnly = stampVersion } = {}) {
+function build({ quiet = false, updateIdBaseline = false, updateReaderBaseline = false, stampVersion = false, publicOnly = stampVersion } = {}) {
   const log = quiet ? () => {} : console.log;
   const core = loadCoreRules({ reload: true });
   const reference = loadReferenceData({ reload: true });
@@ -291,6 +292,8 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
     return fs.existsSync(file) ? "\n" + fs.readFileSync(file, "utf8") : "";
   }).join("") : "";
   if (privateClasses) checkStateGrants(privateClasses, feats, spells);
+  const readerBaseline = { file: path.join(__dirname, "..", "content", "private", "reader-baseline.json"),
+    update: updateReaderBaseline, warn: quiet ? undefined : console.warn };
   const changed = [
     ...writeReferenceData(publicClasses, { stampIndex: stampVersion }),
     ...writeCoreRules(quickBuild, { stampIndex: stampVersion }),
@@ -303,7 +306,7 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
         + privateSpellSource + renderPrivateFeatText(feats, privateFeatNames)
         + renderPrivateBackgrounds(backgrounds, classes) + renderPrivateRaces(races, privateRaceDescriptions)
         + renderPrivateBestiaryData(privateBestiary) + renderPrivateBestiaryDescriptions(privateBestiaryDescriptions)
-        + renderPrivateMagicItemData(privateMagicItems) + renderPrivateReferenceBook() + privateTabletop : "" }),
+        + renderPrivateMagicItemData(privateMagicItems) + renderPrivateReferenceBook(undefined, readerBaseline) + privateTabletop : "" }),
     ...writeFeatData(publicFeats, { stampIndex: stampVersion }),
     ...writeBackgroundData(publicBackgrounds, publicClasses, { stampIndex: stampVersion }),
     ...writeRaceData(publicRaces, { stampIndex: stampVersion })
@@ -319,7 +322,8 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
 if (require.main === module) {
   try {
     const stampVersion = process.argv.includes("--stamp-version");
-    build({ updateIdBaseline: process.argv.includes("--update-id-baseline"), stampVersion, publicOnly: stampVersion || process.argv.includes("--public-only") });
+    build({ updateIdBaseline: process.argv.includes("--update-id-baseline"),
+      updateReaderBaseline: process.argv.includes("--update-reader-baseline"), stampVersion, publicOnly: stampVersion || process.argv.includes("--public-only") });
   } catch (error) {
     if (!(error instanceof ContentError)) throw error;
     console.error(`建置失敗：${error.message}`);
