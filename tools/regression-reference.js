@@ -277,6 +277,13 @@ async function verifyReferenceReader(browser, url) {
     assert.equal(await reader.locator(".reader-result").count(), 0);
     await input.fill("");
     assert.equal(await reader.locator('[data-reader-group="trap"]').count(), 1, "保留未替換的毒藥");
+    assert.equal(await reader.locator(".reader-index").count(), 4);
+    const rules = reader.locator(".reader-group").filter({ hasText: "遊戲規則" }).locator("+ .reader-index");
+    assert.equal(await rules.locator('[data-reader-group="play"]').innerText(), "玩法補充");
+    assert.equal(await rules.locator('[data-reader-group="action"]').count(), 0);
+    for (const group of ["skill", "condition"]) {
+      assert.equal(await rules.locator(`[data-reader-group="${group}"]`).count(), 1, "缺少對應段落時速查留在目錄");
+    }
     const play = reader.locator('[data-reader-group="play"]');
     assert.equal(await play.count(), 1);
     await play.click();
@@ -286,6 +293,19 @@ async function verifyReferenceReader(browser, url) {
     await list.locator(".reader-title").filter({ hasText: "過橋" }).click();
     assert.equal(await detail.locator("a").count(), 0);
     assert.match(await detail.innerText(), /未附生物/);
+    await close();
+    await list.locator('[data-reader-star="play:actions"]').locator("..").locator(".reader-title").click();
+    const quick = detail.locator(".reader-browser");
+    await quick.locator('input[type="search"]').fill("Dash");
+    await quick.locator('[data-reader-star="glossary:dash"]').locator("..").locator(".reader-title").click();
+    assert.equal(await detail.locator(".reader-star").first().getAttribute("data-reader-star"), "glossary:dash");
+    await close();
+    await detail.getByRole("button", { name: "查看動作摘要表" }).click();
+    assert.equal(await quick.isVisible(), false);
+    assert.equal(await detail.locator("table:visible tbody tr").count(), 12);
+    await detail.getByRole("button", { name: "返回動作速查" }).click();
+    assert.equal(await quick.locator("input").inputValue(), "Dash");
+    await fits();
     await close();
     await close();
     await reader.locator(".reader-tool").filter({ hasText: "書籤" }).click();

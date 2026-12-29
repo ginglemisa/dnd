@@ -399,11 +399,15 @@ select.reader-select {
   }
 }
 
-@media (max-width: 390px) {
-  .reader-entry.reader-entry--book {
-    grid-column: 1 / -1;
+@media (max-width: 440px) {
+  button.reader-entry--book {
+    gap: 0.25rem;
+    padding-inline: 0;
+    font-size: 1rem;
   }
+}
 
+@media (max-width: 390px) {
   .reader-index {
     column-gap: 0.7rem;
   }
@@ -412,5 +416,17 @@ select.reader-select {
     gap: 0.3rem;
     padding-inline: 0;
     font-size: 1rem;
+  }
+}
+
+@media (max-width: 368px) {
+  .reader-index .reader-entry--book {
+    font-size: 0.95rem;
+  }
+}
+
+@media (max-width: 355px) {
+  .reader-entry.reader-entry--book {
+    grid-column: 1 / -1;
   }
 }

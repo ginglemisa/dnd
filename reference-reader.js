@@ -11,10 +11,11 @@
     affliction: "詛咒與疾病", encounter: "戰鬥遭遇", mental: "恐懼與壓力", build: "建立背景" };
   const dmDirectory = ["DM 工具箱", "travel", "trap", "affliction", "mental", "encounter", "build", "magic"];
   const monsterRules = "monsters:parts-of-a-stat-block";
+  const rulesDirectory = ["遊戲規則", "action", "condition", "skill", "glossary", "play", "creation", "gear", "casting"];
   const directories = [
     ["角色選項", "class", "race", "background", "feat"],
     ["冒險資料", "spell", "equipment", "magicItem", "monster"],
-    ["遊戲規則", "action", "condition", "skill", "glossary", "play", "creation", "gear", "casting"],
+    rulesDirectory,
     dmDirectory
   ];
   const menuNames = { class: "職業", equipment: "裝備", glossary: "規則速查" };
@@ -228,7 +229,13 @@
       const view = createContentVersionView({
         spell: true,
         siteLabel: book.source,
-        renderSite(panel) { fill(panel, book.site); },
+        renderSite(panel) {
+          fill(panel, book.site);
+          if (item.quickGroup) insertQuickRules(panel, item.quickGroup);
+          if (book.key === "play:exploration" && current.byId.get("play:play-conditions")?.quickGroup) {
+            insertHazards(panel);
+          }
+        },
         renderOriginal: book.source ? panel => fill(panel, book.en) : null,
         loadSrd: book.source ? null : async () => ({ html: book.srd, en: { html: book.en } }),
         onChange: updateJump
@@ -385,9 +392,24 @@
     if (extra.length) {
       const available = new Set(items.map(item => item.group));
       const [title, ...groups] = dmDirectory;
-      current.directories = directories.filter(row => row !== dmDirectory)
-        .map(row => row.filter(group => !player.includes(group)));
-      if (player.length) current.directories.push(["玩家手冊", ...player]);
+      // 只有對應段落存在才收起速查入口，部分章節包仍可單獨使用。
+      const embedded = new Set();
+      if (player.includes("play")) {
+        const template = document.createElement("template");
+        const quickGroups = { "play:actions": "action", "play:proficiency": "skill", "play:play-conditions": "condition" };
+        for (const item of items) {
+          const group = quickGroups[item.id];
+          if (!group) continue;
+          template.innerHTML = item.book.site;
+          if (!findQuickBlock(template.content, group)) continue;
+          item.quickGroup = group;
+          embedded.add(group);
+        }
+      }
+      current.directories = directories.filter(row => row !== dmDirectory).map(row => {
+        const remaining = row.filter(group => !player.includes(group) && !embedded.has(group));
+        return row === rulesDirectory ? [...remaining, ...player] : remaining;
+      });
       current.directories.push([title, ...dm, ...groups.filter(group => available.has(group))]);
       current.chapters = current.chapters.filter(group =>
         !player.includes(group) && (!["toolbox", "magic"].includes(group) || items.some(item => item.book.chapter === group)));
@@ -443,11 +465,12 @@
     return box;
   }
 
-  function rowFor(item, query, preview = false, first = false) {
+  function rowFor(item, query, { preview = false, first = false, group = "" } = {}) {
     const wrapper = element("div", "reader-result");
     const head = element("div", "reader-line");
     const label = button("reader-title", "", node => preview ? expand(detail.hidden) : inspect(item, node));
-    label.append(nameplate(item, query, !preview), icon(preview ? "down" : "right", 17));
+    const repeated = current.privateGroups.includes(group) && item.meta === current.labels[group];
+    label.append(nameplate(item, query, !preview && !repeated), icon(preview ? "down" : "right", 17));
     head.append(label, star(current.byId.get(item.id)));
     wrapper.append(head);
     if (!preview) return wrapper;
@@ -537,17 +560,24 @@
     return form;
   }
 
+  function groupRows(group) {
+    return current.items.filter(item => (item.group === group && !item.searchOnly)
+      || item.book?.chapter === group || (group === "action" && item.action));
+  }
+
   function browse(group, trigger) {
     if (ReferenceCatalogs.openGroup(group, trigger)) return;
     const marks = group === "marks";
-    const rows = marks ? Array.from(current.marks, id => current.byId.get(id)).filter(Boolean)
-      : current.items.filter(item => (item.group === group && !item.searchOnly)
-        || item.book?.chapter === group || (group === "action" && item.action));
+    const rows = marks ? Array.from(current.marks, id => current.byId.get(id)).filter(Boolean) : groupRows(group);
     if (!marks && rows.length === 1 && rows[0].book?.directory === "player") return inspect(rows[0], trigger);
+    dialog(marks ? "我的書籤" : current.labels[group], browserList(group, rows), trigger);
+  }
+
+  function browserList(group, rows, pageSize = 30) {
     const content = element("div", "reader-browser");
     const result = element("div");
     const categories = [...new Set(rows.map(row => row.category).filter(Boolean))];
-    const filter = select("全部類別", categories.map(key => [key, key]));
+    const filter = select(group === "skill" ? "全部屬性" : "全部類別", categories.map(key => [key, key]));
     const controls = element("div", "reader-controls");
     let text = "";
     if (rows.length > 12) controls.append(searchBox("搜尋名稱、關鍵字", query => { text = query; update(); }));
@@ -558,13 +588,62 @@
     if (controls.children.length) content.append(controls);
     function update() {
       const matches = search(rows.filter(row => !filter.value || filter.value === row.category), text);
-      result.replaceChildren(matches.length ? paged(matches, 30, item => rowFor(item, text))
-        : element("p", "reader-empty", !rows.length && marks ? "點選條目旁的星號，就能把它加入書籤。" : "沒有符合的資料。"));
+      result.replaceChildren(matches.length ? paged(matches, pageSize, item => rowFor(item, text, { group }))
+        : element("p", "reader-empty", !rows.length && group === "marks" ? "點選條目旁的星號，就能把它加入書籤。" : "沒有符合的資料。"));
     }
     content.append(result);
     update();
-    dialog(marks ? "我的書籤" : current.labels[group], content, trigger);
+    return content;
   }
+
+  // 只替換網站版的對應表格或狀態列表，保留其他表格、小節順序與原文。
+  function findQuickBlock(panel, group) {
+    if (group === "condition") return panel.querySelector('li > a[href^="#glossary:"]')?.closest("ul");
+    const column = Array.from(panel.querySelectorAll("thead th:first-child"))
+      .find(cell => cell.textContent === labels[group]);
+    return column?.closest(".class-feature-table-wrap");
+  }
+
+  function insertQuickRules(panel, group) {
+    const block = findQuickBlock(panel, group);
+    if (!block) return;
+    let rows = groupRows(group);
+    if (group === "skill") rows = rows.map(row => ({ ...row, category: row.meta }));
+    else {
+      const main = group === "action" ? "Action" : "Condition";
+      rows.sort((a, b) => Number(b.book?.tag === main) - Number(a.book?.tag === main));
+    }
+    const list = browserList(group, rows, 6);
+    if (group === "condition") {
+      block.replaceWith(list);
+      return;
+    }
+    const showTable = group === "skill" ? "查看技能範例表" : "查看動作摘要表";
+    const toggle = button("reader-more", showTable, () => {
+      block.hidden = !block.hidden;
+      list.hidden = !block.hidden;
+      toggle.textContent = block.hidden ? showTable : "返回" + labels[group] + "速查";
+    });
+    const caption = block.previousElementSibling;
+    if (caption?.matches("p") && caption.textContent === labels[group]) caption.remove();
+    block.hidden = true;
+    block.before(toggle, list);
+  }
+
+  // 探索裡只列危害。逐項對上詞彙才換成速查，保留原本的別名和排列。
+  function insertHazards(panel) {
+    const hazards = groupRows("condition").filter(row => row.book?.tag === "Hazard");
+    for (const list of panel.querySelectorAll("ul")) {
+      if (!hazards.length || list.children.length !== hazards.length) continue;
+      const rows = Array.from(list.children, node => {
+        const name = node.textContent;
+        const item = hazards.find(row => row.name === name || name.startsWith(row.name + "（"));
+        return item && { ...item, name };
+      });
+      if (rows.every(Boolean)) list.replaceWith(browserList("condition", rows));
+    }
+  }
+
   function linkList(label, items) {
     const links = element("div", "reader-links");
     const heading = groupTitle(label);
@@ -619,7 +698,8 @@
       groups.get(item.group).push(item);
     }
     for (const [group, rows] of groups) {
-      output.append(groupTitle(current.labels[group], rows.length), paged(rows, 5, item => rowFor(item, query, true, item === found[0])));
+      output.append(groupTitle(current.labels[group], rows.length),
+        paged(rows, 5, item => rowFor(item, query, { preview: true, first: item === found[0] })));
     }
   }
 
