@@ -177,7 +177,9 @@ ${entries(ids, text)}
   return source;
 }
 
-function renderPrivateSpells(spells, names = {}) {
+const englishHeaderText = (spell, block) => englishHeader(spell, block).map(([label, value]) => `${label}: ${value}`).join("\n");
+
+function renderPrivateSpells(spells, names = {}, descriptions = {}) {
   const data = [...spells.values()].filter(spell => spell.source === "private")
     .map(spell => {
       const text = spellText(spell);
@@ -186,12 +188,24 @@ function renderPrivateSpells(spells, names = {}) {
         if (!block?.body.trim()) continue;
         text.references ??= {};
         const header = key === "referenceEn"
-          ? englishHeader(spell, block).map(([label, value]) => `${label}: ${value}`).join("\n")
+          ? englishHeaderText(spell, block)
           : headerText(spell, { ...spell.site, ...block });
         text.references[key] = { header, body: block.body };
       }
       return [spell.id, spellRules(spell), text];
     });
+  // 既有法術只傳網站說明與查閱稿，節錄版沿用 SRD 的標頭。null 表示沒有新規則。
+  for (const [id, { body, references }] of Object.entries(descriptions)) {
+    const spell = spells.get(id);
+    const { reference, referenceEn } = references;
+    data.push([id, null, {
+      desc: `${headerText(spell, spell.site)}\n\n${body}`,
+      references: {
+        reference: { header: reference.header ?? headerText(spell, spell.srd), body: reference.body },
+        referenceEn: { header: referenceEn.header ?? englishHeaderText(spell, spell.en), body: referenceEn.body }
+      }
+    }]);
+  }
   const content = data.length ? "\nconst privateSpellContent = " + JSON.stringify(data) + ";\n" : "";
   return Object.keys(names).length ? content + "\nconst privateSpellNames = " + JSON.stringify(names) + ";\n" : content;
 }

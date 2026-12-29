@@ -10,6 +10,7 @@ const path = require("path");
 const { ContentError } = require("./content/errors");
 const { checkRuleIdBaseline } = require("./content/rule-ids");
 const { loadReferenceData, writeReferenceData } = require("./reference-data");
+const { renderPrivateReferenceBook } = require("./reference-book");
 const { loadCoreRules, loadQuickBuild, writeCoreRules } = require("./core-rules");
 const { useSpellContent, useBestiaryContent, useEquipmentContent, loadConditionLabels, loadRollModeTargets, loadSkillAbilities } = require("./content/site-sources");
 const { loadEquipment } = require("./equipment-content/load");
@@ -21,7 +22,7 @@ const { writeBestiaryData, renderPrivateBestiaryData, renderPrivateBestiaryDescr
 const { loadMagicItems, loadPrivateMagicItems } = require("./magic-item-content/load");
 const { checkMagicItemIdBaseline, checkPrivateMagicItemIdBaseline } = require("./magic-item-content/id-baseline");
 const { writeMagicItemData, renderPrivateMagicItemData } = require("./magic-item-content/site-data");
-const { loadSpells, loadPrivateSpellNames } = require("./spell-content/load");
+const { loadSpells, loadPrivateSpellNames, loadPrivateSpellDescriptions } = require("./spell-content/load");
 const { checkSpellIdBaseline } = require("./spell-content/id-baseline");
 const { renderSpellSources, renderPrivateSpells, writeSpellData } = require("./spell-content/site-data");
 const { loadContent, loadPrivateClassDescriptions, applyPrivateAppendixNotes } = require("./class-content/load");
@@ -220,7 +221,7 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
   const privateNames = includePrivate ? loadPrivateSpellNames(spells) : {};
   const publicSpells = new Map([...spells].filter(([, spell]) => spell.source !== "private"));
   const publicSpellSource = renderSpellSources(publicSpells).source;
-  const privateSpellSource = includePrivate ? renderPrivateSpells(spells, privateNames) : "";
+  const privateSpellSource = includePrivate ? renderPrivateSpells(spells, privateNames, loadPrivateSpellDescriptions(spells)) : "";
   useSpellContent(publicSpellSource);
   // 怪物與魔法物品會檢查法術 ID、傷害類型和裝備品名，先用公開法術驗證公開包。
   const bestiary = loadBestiary();
@@ -302,7 +303,7 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
         + privateSpellSource + renderPrivateFeatText(feats, privateFeatNames)
         + renderPrivateBackgrounds(backgrounds, classes) + renderPrivateRaces(races, privateRaceDescriptions)
         + renderPrivateBestiaryData(privateBestiary) + renderPrivateBestiaryDescriptions(privateBestiaryDescriptions)
-        + renderPrivateMagicItemData(privateMagicItems) + privateTabletop : "" }),
+        + renderPrivateMagicItemData(privateMagicItems) + renderPrivateReferenceBook() + privateTabletop : "" }),
     ...writeFeatData(publicFeats, { stampIndex: stampVersion }),
     ...writeBackgroundData(publicBackgrounds, publicClasses, { stampIndex: stampVersion }),
     ...writeRaceData(publicRaces, { stampIndex: stampVersion })

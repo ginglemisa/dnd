@@ -92,6 +92,18 @@
 | 新增 DMG 魔法物品 | [`magic-items/*.yaml`](schema/magic-item.schema.json)，一件一檔 |
 | 補 SRD 物品的 DMG 別名或說明 | [`magic-item-descriptions/*.yaml`](schema/magic-item.schema.json#/definitions/supplement)，沿用 SRD ID |
 | 只換法術或專長名稱 | [`spell-names.yaml`](schema/spell-names.schema.json)、[`feat-names.yaml`](schema/feat-names.schema.json) |
+| 補現有法術說明 | [`spell-descriptions.yaml`](schema/spell-descriptions.schema.json)，沿用法術 ID 與規則 |
+| 在資料查閱加入雙語章節 | [`reader/*.yaml`](schema/private-reader.schema.json)，每章一檔，依檔名排序 |
+
+私人查閱章節以 `site` 放譯文、`en` 放原文，兩者的小節層級與順序須一致。`source` 是譯文頁籤上的版本名稱。替換既有 DM 工具或魔法物品規則時，在條目填入 `replaces`（例如 `toolbox:traps`），沿用原書籤與「另見」連結。移除私人包後重新建置即可回到公開查閱內容。
+
+新增條目的章節與條目 ID 也用於書籤，請保持穩定。章節 `example` 裡的 `bridge` 可用 `[木橋](#private-example:bridge)` 連到該條目。替換條目則沿用原鍵，例如 `[陷阱](#toolbox:traps)`。
+
+私人查閱僅收錄文字、表格和站內條目連結。建置時會拒收圖片與外部連結。
+
+章節預設放在 DM 工具箱。設 `directory: player` 會放入玩家手冊，另填 `chapter` 可併入既有章節。在該章以 `before` 指定新條目的插入位置，以 `replaces` 沿用原條目鍵及位置。替換時須先把差異段落併入完整雙語本文。可用 `related` 加入「另見」，或在正文直接連到既有專長、怪物與法術。未安裝相應資料時僅顯示連結文字。
+
+新增到既有章節的補充條目會在所列的關聯規則下自動加入回程連結。`aliases` 可列出適合查找此條目的別稱。法術的 `site` 只替換唯一匹配的短文片段。`references` 可提供完整雙語說明，或列出逐段的中英文開頭與替換文字。兩種語言必須對到同一段，找不到、重複或對不上都會中止建置。
 
 - 法術、種族、背景與專長標 `source: private`。種族與背景的檔名須與 ID 相同。
 - 新增 ID 記在 `content/private/*-id-baseline.json`。只換介紹或名稱不影響 ID，移除覆蓋檔即可還原。

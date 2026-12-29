@@ -11,7 +11,7 @@ const { loadCoreRules } = require("./core-rules");
 
 function inline(text) {
   return escapeHtml(text).replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-    .replace(/_([^_]+)_/g, "<em>$1</em>").replace(/\\\*/g, "*");
+    .replace(/(\]\(#[^)]+\))|_([^_]+)_/g, (_, link, em) => link || "<em>" + em + "</em>").replace(/\\\*/g, "*");
 }
 
 // 書中的表格包含無欄名、跨欄小標與空格。每一格先跳脫，標題不產生連結。
@@ -134,4 +134,70 @@ function writeReferenceBook() {
   return { changed, file: `${name}?v=${contentVersion(source)}` };
 }
 
-module.exports = { loadReferenceBook, writeReferenceBook };
+// 私人章節只能進私人產物。保留被替換項目的鍵，讓書籤和跨章連結沿用原本的目的地。
+function renderPrivateReferenceBook(dir = path.join(CONTENT_DIR, "private", "reader")) {
+  const files = listYaml(dir);
+  if (!files.length) return "";
+  const validate = createSchemaValidators(["private-reader"])["private-reader"];
+  const originals = new Map(loadReferenceBook().map(row => [row.key, row]));
+  const groups = new Set();
+  const keys = new Set();
+  const targets = new Set();
+  const entries = [];
+  for (const file of files) {
+    const chapter = readYamlFile(file);
+    if (!validate(chapter)) throw new ContentError(schemaErrors(validate, file).join("\n"));
+    // 查閱資料僅接受文字、表格及站內條目連結，避免把外部資源帶進離線包。
+    if (/!\[|<(?:img|picture|figure|iframe|video|svg|a)\b|https?:\/\/|data:image\/|\]\((?!#)|dndbeyond\.com/i.test(JSON.stringify(chapter))) {
+      throw new ContentError(file + "：私人查閱不可包含圖片或外部連結");
+    }
+    const directory = chapter.directory || "dm";
+    if (chapter.chapter && directory !== "player") throw new ContentError(file + "：章節和目錄不符");
+    const group = chapter.chapter || "private-" + chapter.id;
+    if (groups.has(group)) throw new ContentError(file + "：私人章節重複");
+    groups.add(group);
+    for (const { id, replaces, before, related, aliases, name, nameEn, site, en } of chapter.entries) {
+      const key = replaces || group + ":" + id;
+      const original = originals.get(key);
+      if (replaces && !original) throw new ContentError(file + "：無法替換不存在的條目 " + key);
+      if (original && (!replaces || (directory === "player" ? original.chapter !== group
+        : !["magic", "toolbox"].includes(original.chapter)))) throw new ContentError(file + "：替換章節不符 " + key);
+      if (before && (replaces || originals.get(before)?.chapter !== group)) {
+        throw new ContentError(file + "：插入位置無效 " + before);
+      }
+      for (const target of related || []) if (!target.startsWith("spell:")) targets.add(target);
+      if (keys.has(key)) throw new ContentError(file + "：私人查閱條目重複 " + key);
+      keys.add(key);
+      const toHtml = text => render(text, key).replace(
+        /\[([^\]<>\n]+)\]\(#([a-z0-9-]+:[a-z0-9_\u3400-\u9fff-]+)\)/g, (_, label, target) => {
+          // 選配的圖鑑與角色資料可能不在同一個私人包，查閱時再依實際目錄啟用。
+          if (!/^(feat|monster|spell):/.test(target)) targets.add(target);
+          return '<a href="#' + target + '">' + label + '</a>';
+        }
+      );
+      const headings = text => Array.from(text.matchAll(/^[ \t]*(?:>[ \t]*)*(#{2,6}) (.+)$/gm));
+      const zh = headings(site);
+      const english = headings(en);
+      if (zh.length !== english.length || zh.some((m, i) => m[1] !== english[i][1])) {
+        throw new ContentError(key + "：中英文小節數量或層級不符");
+      }
+      const tableShape = text => text.split("\n").filter(line => /^\s*(?:>\s*)*\|/.test(line))
+        .map(line => line.split("|").length).join(",");
+      if (tableShape(site) !== tableShape(en)) throw new ContentError(key + "：中英文表格結構不符");
+      const summary = site.split("\n").find(line => !/^(?:[#!|>\[\s]|$)/.test(line)) || name;
+      entries.push({
+        key, group, directory, chapter: chapter.chapter, before, title: chapter.title, source: chapter.source, name, nameEn, aliases,
+        related: related ? [...new Set([...(original?.related || []), ...related])] : original?.related,
+        sections: zh.map((m, i) => [m[2], english[i][2]]),
+        summary: summary.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/\*\*([^*]+)\*\*/g, "$1").slice(0, 181),
+        site: toHtml(site), en: toHtml(en)
+      });
+    }
+  }
+  for (const target of targets) {
+    if (!keys.has(target) && !originals.has(target)) throw new ContentError("私人查閱連結不存在 " + target);
+  }
+  return "\nglobalThis.privateReferenceBook = " + JSON.stringify(entries) + ";\n";
+}
+
+module.exports = { loadReferenceBook, writeReferenceBook, renderPrivateReferenceBook };

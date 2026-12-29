@@ -3,6 +3,8 @@ node_modules/
 # Local Codex settings and input files
 /.codex/environments/
 /.codex-attachments/
+/work/adventure-translate/
+/reader.private/
 # Chromium diagnostics
 /debug.log
 # Playwright CLI output (may contain credentials)

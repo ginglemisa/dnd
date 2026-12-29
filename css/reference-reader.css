@@ -243,6 +243,7 @@ button.reader-title {
   color: var(--text);
 }
 
+.reader-browser,
 .reader-name,
 .reader-article {
   min-width: 0;
@@ -372,6 +373,11 @@ select.reader-select {
   line-height: 1.55;
 }
 
+.reader-article a {
+  color: var(--accent-strong);
+  text-underline-offset: 0.15em;
+}
+
 @media (hover: hover) {
   button.reader-toggle:hover {
     background: none;
@@ -393,6 +399,10 @@ select.reader-select {
 }
 
 @media (max-width: 390px) {
+  .reader-entry.reader-entry--book {
+    grid-column: 1 / -1;
+  }
+
   .reader-index {
     column-gap: 0.7rem;
   }

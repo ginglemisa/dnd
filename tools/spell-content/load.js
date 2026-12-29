@@ -268,4 +268,55 @@ function loadPrivateSpellNames(spells, file = path.join(ROOT, NAME_FILE)) {
   return names;
 }
 
-module.exports = { hasPricedMaterial, loadSpells, loadPrivateSpellNames };
+// 私人查閱版只顯示純文字。節錄沿用 SRD 其餘段落，去掉粗、斜體標記。
+function replaceReferenceParagraphs(spell, patches, where) {
+  const zh = spell.srd.body.trim().split(/\n{2,}/);
+  const en = spell.en.body.trim().split(/\n{2,}/);
+  if (zh.length !== en.length) throw new ContentError(`${where}：SRD 中英文段數不一致`);
+  const replacements = new Map();
+  function locate(paragraphs, prefix) {
+    const matches = paragraphs.map((text, i) => text.startsWith(prefix) ? i : -1).filter(i => i >= 0);
+    if (matches.length !== 1) throw new ContentError(`${where}：段首「${prefix}」須對應唯一的 SRD 段落`);
+    return matches[0];
+  }
+  for (const patch of patches) {
+    const i = locate(zh, patch.startsWith);
+    if (i !== locate(en, patch.startsWithEn)) throw new ContentError(`${where}：中英文節錄須對應相同段落`);
+    if (replacements.has(i)) throw new ContentError(`${where}：重複替換第 ${i + 1} 段`);
+    replacements.set(i, patch);
+  }
+  function assemble(paragraphs, key) {
+    return paragraphs.map((text, i) => {
+      if (replacements.has(i)) return replacements.get(i)[key];
+      if (/^(#|\||- )/m.test(text)) throw new ContentError(`${where}：第 ${i + 1} 段含小標、表格或清單，請提供純文字查閱稿`);
+      return text.replace(/[*_]/g, "");
+    }).join("\n\n");
+  }
+  return { reference: { body: assemble(zh, "reference") }, referenceEn: { body: assemble(en, "referenceEn") } };
+}
+
+const DESCRIPTION_FILE = "content/private/spell-descriptions.yaml";
+function loadPrivateSpellDescriptions(spells, file = path.join(ROOT, DESCRIPTION_FILE)) {
+  if (!fs.existsSync(file)) return {};
+  const data = readYamlFile(file);
+  const validate = createSchemaValidators(["spell-descriptions"])["spell-descriptions"];
+  if (!validate(data)) throw new ContentError(schemaErrors(validate, DESCRIPTION_FILE).join("\n"));
+  const descriptions = {};
+  for (const [id, { site, references }] of Object.entries(data)) {
+    const spell = spells.get(id);
+    const where = `${DESCRIPTION_FILE} ${id}`;
+    if (spell?.source !== "srd" || !spell.site) throw new ContentError(`${where}：不是有網站版的公開 SRD 法術`);
+    let body = spell.site.body;
+    for (const { from, to } of site) {
+      if (!body.includes(from) || body.indexOf(from) !== body.lastIndexOf(from)) {
+        throw new ContentError(`${where}：網站版說明中須有唯一的「${from}」`);
+      }
+      body = body.replace(from, () => to);
+    }
+    if (UPCAST_TEXT.test(body) !== UPCAST_TEXT.test(spell.site.body)) throw new ContentError(`${where}：不可變更升環施法標示`);
+    descriptions[id] = { body, references: Array.isArray(references) ? replaceReferenceParagraphs(spell, references, where) : references };
+  }
+  return descriptions;
+}
+
+module.exports = { hasPricedMaterial, loadSpells, loadPrivateSpellNames, loadPrivateSpellDescriptions };

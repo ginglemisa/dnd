@@ -4,6 +4,7 @@ const path = require("node:path");
 const assert = require("node:assert/strict");
 const { createHash } = require("node:crypto");
 const { build } = require("./build");
+const { renderPrivateReferenceBook, loadReferenceBook } = require("./reference-book");
 const { useSpellContent } = require("./content/site-sources");
 const { loadSpells } = require("./spell-content/load");
 const { renderSpellSources, renderPrivateSpells } = require("./spell-content/site-data");
@@ -313,6 +314,65 @@ function checkBestiaryDescriptions() {
   }
 }
 
+// 同一 ID 可替換查閱全文或不相鄰的段落，兩種情況都不新增法術或改變施法。
+function checkSpellDescriptions() {
+  const { loadPrivateSpellDescriptions } = require("./spell-content/load");
+  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "spell-descriptions-"));
+  const file = path.join(dir, "spell-descriptions.yaml");
+  const first = { id: "one", source: "srd", name: "測試甲", nameEn: "Test One", level: 1, school: "evocation",
+    classes: ["wizard"], castingTime: ["action"], components: ["V"], range: "self", duration: "instantaneous", upcast: true,
+    site: { body: "舊說明。\n升環施法：增加傷害。", outcomes: [{ kind: "damage", formula: "1d6", upcastDice: "1d6", damageType: "fire" }] },
+    srd: { body: "首段。\n\n**保留**這段。\n\n末段。" }, en: { body: "First.\n\n_Keep_ this.\n\nLast." } };
+  const second = { ...first, id: "two", name: "測試乙", nameEn: "Test Two", site: { ...first.site, tabletop: "獨立跑團說明。" } };
+  const spells = new Map([["one", first], ["two", second]]);
+  const original = renderSpellSources(spells);
+  const catalog = (pack = "") => require("node:vm").runInNewContext(original.source + pack + read("spell-list.js") + "\nSpellCatalog");
+  const site = [{ from: "舊說明", to: "新說明" }];
+  const references = [
+    { startsWith: "首段", startsWithEn: "First", reference: "新首段。", referenceEn: "New first." },
+    { startsWith: "末段", startsWithEn: "Last", reference: "新末段。", referenceEn: "New last." }
+  ];
+  const full = { reference: { header: "標頭", body: "全文" }, referenceEn: { header: "Header", body: "Full text" } };
+  const load = data => {
+    fs.writeFileSync(file, JSON.stringify(data));
+    return loadPrivateSpellDescriptions(spells, file);
+  };
+  try {
+    assert.equal(renderPrivateSpells(spells, {}, loadPrivateSpellDescriptions(spells, file)), "");
+    const descriptions = load({ one: { site, references }, two: { site, references: full } });
+    const local = catalog(renderPrivateSpells(spells, {}, descriptions));
+    assert.deepEqual(renderSpellSources(spells), original, "私人文字不可改寫公開法術或 SRD 查閱稿");
+    const base = catalog();
+    assert.equal(local.privateSpellCount, 0);
+    assert.deepEqual([...local.getSpellIds("wizard", 1)], ["one", "two"]);
+    for (const id of spells.keys()) {
+      assert.equal(local.getSpell(id).desc, base.getSpell(id).desc.replace("舊說明", "新說明"));
+      assert.equal(base.getPrivateReferences(id), undefined);
+      assert.equal(local.hasSrdText(id), true);
+      assert.equal(local.resolveSpellId(base.getDisplayName(id)), id);
+      assert.equal(JSON.stringify(local.getSpellHeader(id)), JSON.stringify(base.getSpellHeader(id)));
+      assert.equal(JSON.stringify(local.getCastMetadata(id)), JSON.stringify(base.getCastMetadata(id)));
+      assert.equal(local.resolveCastOutcomes(id, { effectiveLevel: 2 })[0].expression, "1d6+1d6");
+    }
+    assert.equal(local.getTabletopText("one"), local.getSpell("one").desc);
+    assert.equal(local.getTabletopText("two"), base.getTabletopText("two"));
+    assert.equal(local.getPrivateReferences("one").reference.body, "新首段。\n\n保留這段。\n\n新末段。");
+    assert.equal(local.getPrivateReferences("one").referenceEn.body, "New first.\n\nKeep this.\n\nNew last.");
+    assert.deepEqual(structuredClone(local.getPrivateReferences("two")), full);
+    const mixed = new Map(spells).set("three", { ...first, id: "three", name: "測試丙", nameEn: "Test Three", source: "private" });
+    assert.equal(catalog(renderPrivateSpells(mixed, {}, descriptions)).privateSpellCount, 1);
+    assert.throws(() => load({ missing: { site, references } }), /missing/);
+    for (const invalid of [{ level: 2 }, { site: [{ from: "找不到", to: "新" }] }, { site: [{ from: "。", to: "！" }] },
+      { site: [{ from: "升環施法", to: "說明" }] }, { references: [references[0], references[0]] },
+      { references: [{ ...references[0], startsWithEn: "Last" }] }, { references: { reference: full.reference } }]) {
+      assert.throws(() => load({ one: { site, references, ...invalid } }), /spell-descriptions\.yaml/);
+    }
+  } finally {
+    fs.rmSync(file, { force: true });
+    fs.rmdirSync(dir);
+  }
+}
+
 function checkClassDescriptions(classes) {
   const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "class-intro-"));
   const file = path.join(dir, "class-descriptions.yaml");
@@ -466,7 +526,66 @@ function checkRacePack() {
   }
 }
 
+function checkPrivateReader() {
+  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "reader-pack-"));
+  const file = path.join(dir, "reader.yaml");
+  const sample = { id: "bridge", name: "木橋", nameEn: "Bridge", site: "### 過橋\n木橋 <b> & 石橋", en: "### Cross\nBridge" };
+  const write = entries => fs.writeFileSync(file, JSON.stringify({ id: "example", source: "測試版", title: "橋梁", entries }));
+  const replacement = { ...sample, id: "local", replaces: "toolbox:traps" };
+  try {
+    assert.equal(renderPrivateReferenceBook(dir), "");
+    write([sample, sample]);
+    assert.throws(() => renderPrivateReferenceBook(dir), /重複/);
+    write([{ ...sample, replaces: "toolbox:missing" }]);
+    assert.throws(() => renderPrivateReferenceBook(dir), /不存在/);
+    write([{ ...sample, en: "Bridge" }]);
+    assert.throws(() => renderPrivateReferenceBook(dir), /小節/);
+    write([{ ...sample, en: "### Cross\n| Bank |\n| --- |\n| East |" }]);
+    assert.throws(() => renderPrivateReferenceBook(dir), /表格/);
+    for (const invalid of ["![示意](bridge.jpg)", "[地點](https://example.org/)", "<img src=\"x\">", "[圖說](local.png)"]) {
+      write([{ ...sample, en: sample.en + "\n" + invalid }]);
+      assert.throws(() => renderPrivateReferenceBook(dir), /圖片或外部連結/);
+    }
+    const linked = { ...replacement, site: replacement.site + "\n[木板](#private-example:bridge)" };
+    write([linked]);
+    assert.throws(() => renderPrivateReferenceBook(dir), /連結不存在/);
+    write([sample, linked]);
+    const context = {};
+    require("node:vm").runInNewContext(renderPrivateReferenceBook(dir), context);
+    const [first, second] = context.privateReferenceBook;
+    assert.equal(first.key, "private-example:bridge");
+    assert.equal(first.site, "<h3>過橋</h3><p>木橋 &lt;b&gt; &amp; 石橋</p>");
+    assert.equal(first.sections[0][1], "Cross");
+    assert.equal(second.key, replacement.replaces);
+    assert.equal(second.source, "測試版");
+    assert.match(second.site, /<a href="#private-example:bridge">木板<\/a>/);
+    assert.equal(loadReferenceBook().find(item => item.key === second.key).nameEn, "Traps");
+    const player = entries => fs.writeFileSync(file, JSON.stringify({ id: "guide", directory: "player",
+      chapter: "play", title: "教學", source: "測試版", entries }));
+    player([replacement]);
+    assert.throws(() => renderPrivateReferenceBook(dir), /替換章節不符/);
+    player([{ ...sample, id: "proficiency" }]);
+    assert.throws(() => renderPrivateReferenceBook(dir), /替換章節不符/);
+    player([{ ...sample, before: "play:unknown" }]);
+    assert.throws(() => renderPrivateReferenceBook(dir), /插入位置無效/);
+    player([{ ...sample, before: "play:combat", site: sample.site + "\n[飛鳥](#monster:mock_a_b) [飛行](#feat:飛行)" },
+      { ...sample, replaces: "play:combat", related: ["play:bridge"] }]);
+    require("node:vm").runInNewContext(renderPrivateReferenceBook(dir), context);
+    const [insert, combat] = context.privateReferenceBook;
+    assert.equal(insert.before, combat.key);
+    assert.equal(insert.directory, "player");
+    assert.equal(insert.chapter, "play");
+    assert.ok(combat.related.includes(insert.key));
+    assert.match(insert.site, /<a href="#monster:mock_a_b">飛鳥<\/a> <a href="#feat:飛行">飛行<\/a>/);
+  } finally {
+    fs.rmSync(file, { force: true });
+    fs.rmdirSync(dir);
+  }
+}
+
+checkPrivateReader();
 checkFeatReplacements();
+checkSpellDescriptions();
 checkBestiaryDescriptions();
 build({ quiet: true });
 checkRacePack();

@@ -29,8 +29,10 @@ function runBuild() {
 const server = http.createServer((request, response) => {
   const pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
   const file = path.resolve(ROOT, `.${pathname === "/" ? "/index.html" : pathname}`);
-  // 不提供專案外與私人內容包的檔案。
-  if (!file.startsWith(ROOT + path.sep) || file.startsWith(path.join(ROOT, "content", "private"))) {
+  // 私人來源與翻譯工作檔不經由預覽伺服器提供。
+  const relative = path.relative(ROOT, file).split(path.sep).join("/").toLowerCase();
+  if (!file.startsWith(ROOT + path.sep) || relative.startsWith("content/private") ||
+    relative.startsWith("work/adventure-translate/")) {
     response.writeHead(403).end();
     return;
   }

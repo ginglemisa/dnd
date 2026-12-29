@@ -13,15 +13,23 @@ globalThis.SpellCatalog = (() => {
 
   // 本機私人資料與公開產物分開，建立索引前才合併。
   const pack = typeof privateSpellContent !== "undefined" ? privateSpellContent : [];
+  let privateSpellCount = 0;
   if (pack.length) {
     for (const [id, rules, text] of pack) {
+      // 既有法術的私人版說明沿用同一個 ID 和規則，保留標頭、跑團變體等其他文字。
+      if (rules === null) {
+        if (spellRules[id]?.source !== "srd" || !Object.hasOwn(spellText, id)) throw new Error("私人法術說明缺少對應的 SRD 網站版：" + id);
+        spellText[id] = { ...spellText[id], desc: text.desc, references: text.references };
+        continue;
+      }
       if (Object.hasOwn(spellRules, id)) throw new Error("私人法術 ID 與公開法術重複：" + id);
       spellRules[id] = rules;
       spellText[id] = text;
+      privateSpellCount++;
     }
   }
   const ruleEntries = Object.entries(spellRules);
-  if (pack.length) {
+  if (privateSpellCount) {
     ruleEntries.sort(([a, left], [b, right]) => left.level - right.level || (a < b ? -1 : a > b ? 1 : 0));
   }
 
@@ -746,7 +754,7 @@ globalThis.SpellCatalog = (() => {
     damageTypeLabels: DAMAGE_TYPE_LABELS,
     // 有法術表的職業 ID（角色卡自訂內容的「職業法術」選擇用）。
     spellClassIds: CLASS_IDS,
-    privateSpellCount: pack.length,
+    privateSpellCount,
     tabletopDamageCantripIds: TABLETOP_DAMAGE_CANTRIP_IDS,
     compatSpellList
   });

@@ -1,0 +1,60 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "spell-descriptions.schema.json",
+  "title": "本機法術文字差異（以公開法術 ID 為鍵）",
+  "type": "object",
+  "propertyNames": { "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+  "additionalProperties": {
+    "type": "object",
+    "required": ["site", "references"],
+    "additionalProperties": false,
+    "properties": {
+      "site": {
+        "description": "依序替換網站版說明中僅出現一次的片段。",
+        "type": "array", "minItems": 1,
+        "items": {
+          "type": "object", "required": ["from", "to"], "additionalProperties": false,
+          "properties": {
+            "from": { "$ref": "#/definitions/text" },
+            "to": { "$ref": "#/definitions/text" }
+          }
+        }
+      },
+      "references": {
+        "description": "查閱版可提供中英文全文，或以中英文段首指定要替換的 SRD 段落。",
+        "oneOf": [
+          {
+            "type": "object", "required": ["reference", "referenceEn"], "additionalProperties": false,
+            "properties": {
+              "reference": { "$ref": "#/definitions/full" },
+              "referenceEn": { "$ref": "#/definitions/full" }
+            }
+          },
+          {
+            "type": "array", "minItems": 1,
+            "items": {
+              "type": "object", "required": ["startsWith", "startsWithEn", "reference", "referenceEn"],
+              "additionalProperties": false,
+              "properties": {
+                "startsWith": { "$ref": "#/definitions/text" },
+                "startsWithEn": { "$ref": "#/definitions/text" },
+                "reference": { "$ref": "#/definitions/text" },
+                "referenceEn": { "$ref": "#/definitions/text" }
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "definitions": {
+    "text": { "type": "string", "pattern": "\\S" },
+    "full": {
+      "type": "object", "required": ["header", "body"], "additionalProperties": false,
+      "properties": {
+        "header": { "$ref": "#/definitions/text" },
+        "body": { "$ref": "#/definitions/text" }
+      }
+    }
+  }
+}

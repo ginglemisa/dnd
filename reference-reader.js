@@ -9,11 +9,12 @@
   const labels = { ...chapters, race: "種族", background: "背景", feat: "專長", equipment: "裝備與工具",
     action: "動作", condition: "狀態與危害", skill: "技能", travel: "旅行與環境", trap: "陷阱與毒藥",
     affliction: "詛咒與疾病", encounter: "戰鬥遭遇", mental: "恐懼與壓力", build: "建立背景" };
+  const dmDirectory = ["DM 工具箱", "travel", "trap", "affliction", "mental", "encounter", "build", "magic", "monsters"];
   const directories = [
     ["角色選項", "class", "race", "background", "feat"],
     ["冒險資料", "spell", "equipment", "magicItem", "monster"],
     ["遊戲規則", "action", "condition", "skill", "glossary", "play", "creation", "gear", "casting"],
-    ["DM 工具箱", "travel", "trap", "affliction", "mental", "encounter", "build", "magic", "monsters"]
+    dmDirectory
   ];
   const menuNames = { class: "職業", equipment: "裝備", glossary: "規則速查" };
   const dmGroups = {
@@ -193,13 +194,28 @@
           jump.value = "";
         };
       }
+      function fill(panel, html) {
+        panel.innerHTML = html;
+        if (book.source) for (const link of panel.querySelectorAll('a[href^="#"]')) {
+          if (!current.byId.has(link.getAttribute("href").slice(1))) link.replaceWith(link.textContent);
+        }
+      }
       const view = createContentVersionView({
         spell: true,
-        renderSite(panel) { panel.innerHTML = book.site; },
-        loadSrd: async () => ({ html: book.srd, en: { html: book.en } }),
+        siteLabel: book.source,
+        renderSite(panel) { fill(panel, book.site); },
+        renderOriginal: book.source ? panel => fill(panel, book.en) : null,
+        loadSrd: book.source ? null : async () => ({ html: book.srd, en: { html: book.en } }),
         onChange: updateJump
       });
       view.querySelector(".spell-version__tabs").after(jump);
+      if (book.source) view.addEventListener("click", event => {
+        const link = event.target.closest('a[href^="#"]');
+        if (!link) return;
+        event.preventDefault();
+        const target = current.byId.get(link.getAttribute("href").slice(1));
+        if (target) inspect(target, link);
+      });
       content.append(view);
       updateJump();
       const links = (book.related || []).map(key => current.byId.get(key)).filter(Boolean);
@@ -219,12 +235,12 @@
     const template = document.createElement("template");
     return book.map(row => {
       const group = row.tag === "Action" ? "action" : ["Condition", "Hazard"].includes(row.tag) ? "condition"
-        : row.chapter === "toolbox" ? dmGroups[row.key.split(":")[1]] || row.chapter : row.chapter;
+        : row.group || (row.chapter === "toolbox" ? dmGroups[row.key.split(":")[1]] || row.chapter : row.chapter);
       // 只在進入查閱後建立索引，避免為三種文字重複下載純文字副本。
       template.innerHTML = [row.site, row.srd, row.en].join(" ");
       return {
         id: row.key, name: row.name, en: row.nameEn, book: row, group,
-        meta: [chapters[row.chapter], tags[row.tag]].filter(Boolean).join("｜"),
+        meta: [row.title || chapters[row.chapter], tags[row.tag]].filter(Boolean).join("｜"),
         category: tags[row.tag], keywords: template.content.textContent, summary: row.summary
       };
     });
@@ -293,13 +309,70 @@
     }
   }
 
+  // 補入既有章節時保留原順序、速查標記與技能例子。獨立成冊的資料依私人目錄排序。
+  function mergeBook(book, extra) {
+    if (!extra.length) return book;
+    const pending = new Map(extra.map(row => [row.key, row]));
+    const inserts = new Map();
+    for (const row of extra) {
+      if (!row.before) continue;
+      if (!inserts.has(row.before)) inserts.set(row.before, []);
+      inserts.get(row.before).push(row);
+    }
+    const rows = [];
+    for (const original of book) {
+      for (const row of inserts.get(original.key) || []) {
+        rows.push(row);
+        pending.delete(row.key);
+      }
+      const replacement = pending.get(original.key);
+      if (!replacement) rows.push(original);
+      else if (replacement.chapter === original.chapter) {
+        rows.push({ ...replacement, tag: original.tag, skills: original.skills });
+        pending.delete(original.key);
+      }
+    }
+    rows.push(...pending.values());
+    // 從原規則也能進入補充範例，避免重寫未變更的 SRD 本文。
+    const originals = new Set(book.map(row => row.key));
+    const byKey = new Map(rows.map(row => [row.key, row]));
+    for (const row of extra) {
+      if (!row.chapter || originals.has(row.key)) continue;
+      for (const key of row.related || []) {
+        const target = byKey.get(key);
+        if (!target || target.related?.includes(row.key)) continue;
+        byKey.set(key, { ...target, related: [...(target.related || []), row.key] });
+      }
+    }
+    return [...byKey.values()];
+  }
+
   function catalog(book) {
-    const items = bookItems(book);
+    const extra = window.privateReferenceBook || [];
+    const player = [...new Set(extra.filter(row => row.directory === "player").map(row => row.group))];
+    const dm = [...new Set(extra.filter(row => row.directory !== "player").map(row => row.group))];
+    current.privateGroups = [...player, ...dm];
+    current.labels = { ...labels };
+    for (const row of extra) current.labels[row.group] = row.title;
+    const items = bookItems(mergeBook(book, extra));
+    current.directories = directories;
+    current.chapters = Object.keys(chapters);
+    if (extra.length) {
+      const available = new Set(items.map(item => item.group));
+      const [title, ...groups] = dmDirectory;
+      current.directories = directories.filter(row => row !== dmDirectory)
+        .map(row => row.filter(group => !player.includes(group)));
+      if (player.length) current.directories.push(["玩家手冊", ...player]);
+      current.directories.push([title, ...dm, ...groups.filter(group => available.has(group))]);
+      current.chapters = current.chapters.filter(group =>
+        !player.includes(group) && (!["toolbox", "magic"].includes(group) || items.some(item => item.book.chapter === group)));
+      current.chapters.push(...current.privateGroups);
+    }
     appendQuickRules(items);
     items.push(...ReferenceCharacters.list(), ...ReferenceCatalogs.list());
     for (const row of items) {
-      row.titles = [normalize(row.name), normalize(row.en)];
-      row.filter = normalize(`${labels[row.group]} ${row.meta || ""}`);
+      row.titles = [row.name, row.en, ...(row.book?.aliases || [])].map(normalize);
+      row.filter = normalize(`${current.labels[row.group]} ${row.meta || ""} ${row.book?.source || ""}`);
       row.body = normalize(`${row.keywords || ""}\n${row.summary || ""}`);
     }
     return items;
@@ -335,7 +408,7 @@
       return [text.slice(0, index), element("mark", "", text.slice(index, index + query.length)), text.slice(index + query.length)];
     }
     box.append(...highlighted(item.name));
-    if (item.en) {
+    if (item.en && (!item.book?.source || item.en !== item.name)) {
       const en = element("small");
       en.lang = "en";
       en.append(...highlighted(item.en));
@@ -445,6 +518,7 @@
     const rows = marks ? Array.from(current.marks, id => current.byId.get(id)).filter(Boolean)
       : current.items.filter(item => (item.group === group && !item.searchOnly)
         || item.book?.chapter === group || (group === "action" && item.action));
+    if (!marks && rows.length === 1 && rows[0].book?.directory === "player") return inspect(rows[0], trigger);
     const content = element("div", "reader-browser");
     const result = element("div");
     const categories = [...new Set(rows.map(row => row.category).filter(Boolean))];
@@ -464,7 +538,7 @@
     }
     content.append(result);
     update();
-    dialog(marks ? "我的書籤" : labels[group], content, trigger);
+    dialog(marks ? "我的書籤" : current.labels[group], content, trigger);
   }
   function linkList(label, items) {
     const links = element("div", "reader-links");
@@ -482,12 +556,14 @@
 
   function directory() {
     const root = element("div", "reader-directory");
-    for (const [label, ...groups] of directories) {
+    for (const [label, ...groups] of current.directories) {
       const grid = element("div", "reader-index");
       for (const group of groups) {
         const entry = button("reader-entry", "", node => browse(group, node));
         entry.dataset.readerGroup = group;
-        entry.append(icon(group, 23), element("span", "", menuNames[group] || labels[group]), icon("right", 15));
+        const privateGroup = current.privateGroups.includes(group);
+        if (privateGroup) entry.classList.add("reader-entry--book");
+        entry.append(icon(group, 23), element("span", "", privateGroup ? current.labels[group] : menuNames[group] || labels[group]), icon("right", 15));
         grid.append(entry);
       }
       root.append(groupTitle(label), grid);
@@ -518,7 +594,7 @@
       groups.get(item.group).push(item);
     }
     for (const [group, rows] of groups) {
-      output.append(groupTitle(labels[group], rows.length), paged(rows, 5, item => rowFor(item, query, true, item === found[0])));
+      output.append(groupTitle(current.labels[group], rows.length), paged(rows, 5, item => rowFor(item, query, true, item === found[0])));
     }
   }
 
@@ -537,12 +613,13 @@
     marks.prepend(icon("star", 18));
     const list = button("reader-tool", "章節", node => {
       const contents = element("div", "reader-contents");
-      for (const [group, text] of Object.entries(chapters)) {
+      for (const group of current.chapters) {
+        const text = current.labels[group];
         const row = button("reader-entry", text, entry => browse(group, entry));
         row.append(icon("right", 15));
         contents.append(row);
       }
-      dialog("SRD 5.2.1 章節", contents, node);
+      dialog(current.privateGroups.length ? "查閱章節" : "SRD 5.2.1 章節", contents, node);
     });
     list.prepend(icon("glossary", 18));
     tools.append(list, marks);

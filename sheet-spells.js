@@ -1178,7 +1178,8 @@ function createReferencePanel({ header, body }, english) {
 
 // 預設顯示網站版。公開 SRD 版第一次切換時才載入，私人查閱版隨私人包提供。
 // 沒有網站版時直接顯示第一份查閱文字。onChange 供內容改變後重排視窗。
-function createContentVersionView({ renderSite, loadSrd, references, spell = false, onChange = null }) {
+function createContentVersionView({ renderSite, loadSrd, references, spell = false, onChange = null,
+  siteLabel = "網站版", renderOriginal = null }) {
   const view = document.createElement("div");
   view.className = "spell-version";
   const versions = [];
@@ -1186,7 +1187,14 @@ function createContentVersionView({ renderSite, loadSrd, references, spell = fal
     const site = document.createElement("div");
     site.className = "spell-version__site";
     renderSite(site);
-    versions.push(["site", "網站版", site]);
+    versions.push(["site", siteLabel, site]);
+  }
+  if (renderOriginal) {
+    const original = document.createElement("div");
+    original.className = "spell-version__site";
+    original.lang = "en";
+    renderOriginal(original);
+    versions.push(["en", "原文", original]);
   }
   // 法術的兩個 SRD 分頁共用延遲載入檔，各自保留已排好的內容。物品仍只有 SRD 譯文。
   function addSrdVersion(key, label, english = false) {
@@ -1280,12 +1288,13 @@ function createContentVersionView({ renderSite, loadSrd, references, spell = fal
 
 // 法術詳情共用同一個入口，沒有查閱文字（例如自創法術）時只畫網站版。
 function createSpellVersionView(spellId, renderSite) {
-  const hasSrd = window.SpellCatalog?.hasSrdText?.(spellId);
+  const references = window.SpellCatalog?.getPrivateReferences?.(spellId);
+  const hasSrd = !references?.reference && window.SpellCatalog?.hasSrdText?.(spellId);
   return createContentVersionView({
     renderSite,
     spell: true,
     loadSrd: hasSrd ? () => window.SpellCatalog.loadSrdText(spellId) : null,
-    references: window.SpellCatalog?.getPrivateReferences?.(spellId)
+    references
   });
 }
 

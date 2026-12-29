@@ -14,13 +14,14 @@
   function spells() {
     return globalScope.RuleReferences.listSpells().map(({ spellId, spell, user, ring, classes, keywords }) => {
       const school = globalScope.SpellCatalog.getSpellHeader(spellId)?.school;
+      const references = globalScope.SpellCatalog.getPrivateReferences?.(spellId);
       const description = spell.desc || "";
       const body = description.indexOf("\n\n");
       return {
         id: `spell:${spellId}`, group: "spell", user, ring, classes, name: spell.nameZh, en: spell.nameEn || "",
         meta: meta(user, [ring, school].filter(Boolean).join("・"), classes.join("、")),
         summary: preview(body < 0 ? description : description.slice(body + 2)),
-        keywords: [keywords, ...(spell.aliasesZh || [])].join("\n"),
+        keywords: [keywords, ...(spell.aliasesZh || []), references?.reference?.body, references?.referenceEn?.body].join("\n"),
         open: trigger => globalScope.Spellbook.openReadOnly(spellId, trigger, { stackOnTrigger: true })
       };
     });

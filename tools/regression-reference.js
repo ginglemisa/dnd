@@ -222,6 +222,56 @@ async function verifyReferenceReader(browser, url) {
 
     await originalBestiary.evaluate(data => { Object.assign(window, data); });
     await originalBestiary.dispose();
+    // 以虛構私人章節核對同鍵替換、缺項回退和原本的裝置書籤。
+    await page.evaluate(() => {
+      window.previousReaderPack = window.privateReferenceBook;
+      window.privateReferenceBook = [{
+        key: "toolbox:traps", group: "private-example", title: "橋梁", source: "測試版",
+        name: "木橋陷阱", nameEn: "Bridge Trap", site: '<h3>橋面</h3><p>木板鬆動。<a href="#toolbox:poison">毒藥</a></p>',
+        en: "<h3>Deck</h3><p>Loose planks.</p>", sections: [["橋面", "Deck"]]
+      }, {
+        key: "play:bridge", group: "play", chapter: "play", directory: "player", before: "play:proficiency",
+        title: "玩法補充", source: "測試版", name: "過橋", nameEn: "Crossing",
+        site: '<p><a href="#monster:missing_test">未附生物</a></p>', en: "<p>Crossing</p>"
+      }, {
+        key: "play:proficiency", group: "play", chapter: "play", directory: "player", title: "玩法補充",
+        source: "測試版", name: "熟練範例", nameEn: "Proficiency Examples", site: "<p>範例</p>", en: "<p>Example</p>"
+      }];
+      localStorage.setItem("dnd.referenceBookmarks.v1", JSON.stringify({ version: 1, ids: ["toolbox:traps"] }));
+    });
+    await openReader.click();
+    await reader.locator('[data-reader-group="private-example"]').waitFor();
+    assert.equal(await reader.locator('[data-reader-group="trap"]').count(), 1, "保留未替換的毒藥");
+    const play = reader.locator('[data-reader-group="play"]');
+    assert.equal(await play.count(), 1);
+    await play.click();
+    const order = await list.locator(".reader-star").evaluateAll(nodes => nodes.map(n => n.dataset.readerStar));
+    assert.equal(order.length, counts.play + 1);
+    assert.deepEqual(order.slice(3, 5), ["play:bridge", "play:proficiency"]);
+    await list.locator(".reader-title").filter({ hasText: "過橋" }).click();
+    assert.equal(await detail.locator("a").count(), 0);
+    assert.match(await detail.innerText(), /未附生物/);
+    await close();
+    await close();
+    await reader.locator(".reader-tool").filter({ hasText: "書籤" }).click();
+    await list.locator(".reader-title").filter({ hasText: "木橋陷阱" }).click();
+    assert.equal(await detail.locator('[data-spell-version="site"]').innerText(), "測試版");
+    await detail.locator('a[href="#toolbox:poison"]').click();
+    await page.waitForFunction(() => document.querySelectorAll(".reader-article").length === 2);
+    assert.equal(await detail.locator(".reader-star").getAttribute("data-reader-star"), "toolbox:poison");
+    await close();
+    await detail.locator('[data-spell-version="en"]').click();
+    assert.match(await detail.innerText(), /Loose planks/);
+    assert.doesNotMatch(await detail.innerText(), /SRD 5\.2\.1/);
+    assert.equal(await detail.locator(".reader-select option").last().innerText(), "Deck");
+    await close();
+    await close();
+    await backToRoles.click();
+    await page.evaluate(() => {
+      window.privateReferenceBook = window.previousReaderPack;
+      delete window.previousReaderPack;
+    });
+
     const corrupt = '{"version":2,"ids":["future"]}';
     await page.evaluate(value => localStorage.setItem("dnd.referenceBookmarks.v1", value), corrupt);
     await openReader.click();
