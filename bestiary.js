@@ -715,6 +715,34 @@
     return [...(index().creatures || []).filter(row => includeSummons || !row.summon),
       ...extra, ...(includeUser ? userRows.values() : [])].map(row => ({ ...row }));
   }
+  // 只在查閱用的副本加分類。介紹中的全形空格區分標頭和內文，位面括號裡也可能有頓號。
+  function listForBrowse() {
+    const list = listRows({}, true);
+    if (globalScope.SHARE_MODE === true) return list;
+    const descriptions = globalScope.privateBestiaryDescriptions;
+    const extra = privateData()?.browse?.habitats;
+    if (!descriptions && !extra) return list;
+    const tags = text => text.split("、").map(tag => tag.trim()).filter(Boolean);
+    for (const row of list) {
+      if (row.user) continue;
+      const intro = descriptions?.[row.id] || "";
+      const habitat = intro.match(/^棲地　(.+)$/mu)?.[1] || "";
+      const treasure = intro.match(/^寶藏　(.+)$/mu)?.[1] || "";
+      const supplement = extra?.[row.id] || [];
+      if (!habitat && !treasure && !supplement.length) continue;
+      const main = tags(habitat.replace(/（[^）]*）/gu, ""));
+      const additions = supplement.filter(tag => !main.includes(tag));
+      row.habitats = [...new Set([...main, ...additions])];
+      // 篩選列只列大類，關鍵字和摘要保留個別位面名。
+      row.habitatText = [habitat, ...additions].filter(Boolean).join("、");
+      row.treasures = treasure ? tags(treasure) : ["未標示"];
+      if (additions.length) {
+        row.habitatNote = (habitat ? "附錄另列棲地" : "棲地") + "　" + additions.join("、")
+          + (treasure ? "" : "\n寶藏　未標示");
+      }
+    }
+    return list;
+  }
   // 跑團數值依生物物件快取（德魯伊的規則一次重畫會讀很多次）；自創生物整份換掉時物件也換了，快取自然失效。
   const tabletopCache = new WeakMap();
   function cachedTabletopView(creature) {
@@ -728,7 +756,8 @@
     // 自創生物接在最後（多 user: true）。{ includeUser: false } 只列怪物資料。法術召喚物（summon: true，例如「召來坐騎」的異界坐騎）
     // 不列在清單與搜尋（不是怪物章的生物），{ includeSummons: true } 才列；get()、renderCard()、getRow() 照樣認得。
     list: options => listRows(options),
-    listForBrowse: () => listRows({}, true),
+    listForBrowse,
+    getBrowseNotes: () => privateData()?.browse?.notes || [],
     getForBrowse: getWithPrivate,
     // 跑團才顯式採用這組查詢。沒有包或在分享頁時，結果與一般查詢相同。
     listForTabletop: options => listRows(options, true),

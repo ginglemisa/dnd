@@ -39,7 +39,8 @@ async function verifyReferenceReader(browser, url) {
     assert.equal(await backToRoles.isVisible(), true);
     await page.unroute(bookScript, interrupt);
     // 查閱在開啟時建立索引。用 SRD 狼加上虛構特性，讓公開建置也能驗證 MM。
-    const originalBestiary = await page.evaluateHandle(() => {
+    const lanternIntro = "燈狼照亮夜路。\n棲地　測試幽谷、測試平原\n寶藏　測試月石";
+    const originalBestiary = await page.evaluateHandle(intro => {
       const { privateBestiaryData, privateBestiaryDescriptions } = window;
       const meta = { id: "mm_reader", name: "測試燈狼", nameEn: "Reader Lantern Wolf" };
       window.privateBestiaryData = {
@@ -47,9 +48,9 @@ async function verifyReferenceReader(browser, url) {
         creatures: { mm_reader: { ...BestiaryCatalog.get("wolf"), ...meta, self: meta.name, source: "mm", ac: 17,
           traits: [{ id: "lantern", name: "燈火", text: "{self}能施放{spell:fireball}。" }] } }
       };
-      window.privateBestiaryDescriptions = { owlbear: "測試梟熊介紹", mm_reader: "燈狼照亮夜路。" };
+      window.privateBestiaryDescriptions = { owlbear: "測試梟熊介紹", mm_reader: intro };
       return { privateBestiaryData, privateBestiaryDescriptions };
-    });
+    }, lanternIntro);
     await retry.click();
     await input.waitFor();
     assert.equal(await page.locator(".workspace-home__actions").isVisible(), false);
@@ -111,16 +112,22 @@ async function verifyReferenceReader(browser, url) {
     assert.equal(await page.locator(".app-dialog [data-bestiary-roll]").count(), 0);
     await close();
 
-    await input.fill("Reader Lantern Wolf");
-    assert.match(await reader.locator(".reader-name").first().innerText(), /測試燈狼/);
+    const lanternQueries = ["測試幽谷", "測試平原", "測試月石", "Reader Lantern Wolf"];
+    for (const query of lanternQueries) {
+      await input.fill(query);
+      assert.match(await reader.locator(".reader-name").first().innerText(), /測試燈狼/, query);
+    }
     assert.match(await reader.locator(".reader-meta").first().innerText(), /MM/);
-    assert.match(await reader.locator(".reader-preview p").first().innerText(), /AC 17.*燈火.*火球術/);
+    const preview = await reader.locator(".reader-preview p").first().innerText();
+    assert.match(preview, /AC 17.*燈火.*火球術/);
+    assert.match(preview, /棲地 測試幽谷、測試平原｜寶藏 測試月石/);
+    await fits();
     await reader.locator('[data-reader-star="monster:mm_reader"]').click();
     assert.equal(await page.evaluate(() => BestiaryViewer.readBookmarks().ids.includes("mm_reader")), true);
     await reader.locator(".reader-tool").filter({ hasText: "書籤" }).click();
     await list.locator(".reader-title").filter({ hasText: "測試燈狼" }).click();
     const card = page.locator('[data-variant="bestiary-card"]');
-    assert.equal(await card.locator(".bestiary-card__intro").innerText(), "燈狼照亮夜路。");
+    assert.equal(await card.locator(".bestiary-card__intro").innerText(), lanternIntro);
     assert.match(await card.locator(".bestiary-card__source").innerText(), /MM/);
     assert.equal(await card.locator("[data-bestiary-roll], .app-dialog__actions button").count(), 0);
     await card.locator('[data-bestiary-spell="fireball"]').click();
@@ -218,8 +225,10 @@ async function verifyReferenceReader(browser, url) {
     const corrupt = '{"version":2,"ids":["future"]}';
     await page.evaluate(value => localStorage.setItem("dnd.referenceBookmarks.v1", value), corrupt);
     await openReader.click();
-    await input.fill("Reader Lantern Wolf");
-    assert.equal(await reader.locator(".reader-result").count(), 0, "移除測試包後重開查閱不可沿用舊索引");
+    for (const query of lanternQueries) {
+      await input.fill(query);
+      assert.equal(await reader.locator(".reader-result").count(), 0, `移除測試包後重開查閱不可沿用「${query}」的舊索引`);
+    }
     assert.equal(await page.evaluate(() => BestiaryViewer.readBookmarks().ids.includes("mm_reader")), true, "暫缺的怪物仍保留書籤");
     await input.fill("Fireball");
     await reader.locator(".reader-star").first().click();

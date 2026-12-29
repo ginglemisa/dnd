@@ -1,5 +1,6 @@
 // 公開與私人魔法物品（一件一檔）共用 schema 和跨資料檢查，回傳的資料分開。任何錯誤都丟出 ContentError。
 "use strict";
+const fs = require("fs");
 const path = require("path");
 const { ROOT, loadEquipmentData, loadInventory, loadSpellCatalog, loadMagicItemCatalog, loadSkillAbilities } = require("../content/site-sources");
 const { ContentError } = require("../content/errors");
@@ -348,10 +349,33 @@ function loadMagicItems() {
   return loadItems(listYaml(DIR));
 }
 
+// 表的稀有度是查表條件，個別結果可列入其他稀有度的物品。
+function loadTreasureTables(file, publicItems, privateItems) {
+  const where = path.relative(ROOT, file).replace(/\\/g, "/");
+  const themes = readYamlFile(file);
+  const validate = createSchemaValidators(["treasure-tables"])["treasure-tables"];
+  if (!validate(themes)) throw new ContentError(schemaErrors(validate, where).join("\n"));
+  for (const [theme, { tables }] of Object.entries(themes)) {
+    for (const [rarity, rows] of Object.entries(tables)) {
+      const at = `${where} ${theme} tables.${rarity}`;
+      let previous = 0;
+      for (const [index, { max, item }] of rows.entries()) {
+        if (max <= previous) throw new ContentError(`${at}[${index}]：max 須大於前一列的 ${previous}`);
+        if (!publicItems.has(item) && !privateItems.has(item)) throw new ContentError(`${at}[${index}]：找不到魔法物品 ID「${item}」`);
+        previous = max;
+      }
+      if (previous !== 100) throw new ContentError(`${at}：最後一列的 max 須為 100`);
+    }
+  }
+  return themes;
+}
+
 function loadPrivateMagicItems(base, dir = path.join(CONTENT_DIR, "private")) {
   const files = listYaml(path.join(dir, "magic-items"));
   const descriptions = listYaml(path.join(dir, "magic-item-descriptions"));
-  if (!files.length && !descriptions.length) return null;
+  const treasureFile = path.join(dir, "treasure-tables.yaml");
+  const hasTreasure = fs.existsSync(treasureFile);
+  if (!files.length && !descriptions.length && !hasTreasure) return null;
   const items = files.length ? loadItems(files, base.items).items : new Map();
   const errors = [];
   const supplements = descriptions.length ? readEntries(descriptions, "magic-item#/definitions/supplement", errors) : [];
@@ -363,7 +387,9 @@ function loadPrivateMagicItems(base, dir = path.join(CONTENT_DIR, "private")) {
     checkUnique([...base.items.values(), ...items.values(), ...supplements.filter(entry => entry[field])], field, errors);
   }
   if (errors.length) throw new ContentError(`私人魔法物品補充檢查失敗：\n- ${errors.join("\n- ")}`);
-  return { items, supplements };
+  const pack = { items, supplements };
+  if (hasTreasure) pack.treasureTables = loadTreasureTables(treasureFile, base.items, items);
+  return pack;
 }
 
 module.exports = { loadMagicItems, loadPrivateMagicItems };

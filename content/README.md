@@ -106,6 +106,8 @@
 
 SRD 已收錄的物品只補別名（`name`、`nameEn`）或說明（`text`）。商店可用別名搜尋，補文接在原說明後面。新增物品與補充隨本機私人包載入，分享與缺包行為見[資料相容契約](../docs/DATA-COMPATIBILITY.md)。
 
+選用的 [私人寶藏表](schema/treasure-tables.schema.json) 放在 `content/private/treasure-tables.yaml`。以主題名稱對應怪物介紹的寶藏分類，`description` 說明該主題，`tables` 按稀有度分表。每列用 `max` 記錄百分骰區間上限，從 1 接續到 100，`item` 引用既有物品 ID，`detail` 可註明指定款式。查表只開啟唯讀詳情，不會把物品加進角色背包。
+
 ### 私人怪物與介紹
 
 MM 怪物與 SRD 共用[資料卡格式](schema/bestiary.schema.json)和[翻譯約定](#怪物資料庫)。已有 SRD 資料卡的怪物沿用原 ID，只補介紹。新增怪物用 `source: mm`，檔名與 ID 相同。ID 加上 `mm_` 前綴，含前綴最多 100 個字元，供裝置書籤、角色和房規引用。可用 `--update-id-baseline` 建立選用的 `content/private/bestiary-id-baseline.json`，之後建置會檢查 ID 是否變動。
@@ -114,6 +116,8 @@ MM 怪物與 SRD 共用[資料卡格式](schema/bestiary.schema.json)和[翻譯�
 - 私人新增的類型標籤、語言寫在 `content/private/bestiary/_shared.yaml` 的 `labels.tags`、`labels.languages`，格式見 [privateShared](schema/bestiary.schema.json#/definitions/privateShared)。只填新增的代號與中文名稱。
 
 每段的 `targets` 列出適用的怪物 ID，`intro` 使用純文字，段落間空一行。同一隻怪物的各段按檔名、檔內順序串接。建議把共用段落和個別補充放在同一檔，例如先寫紅龍的共用介紹，再補充遠古紅龍的習性。
+
+怪物查閱從合併後的介紹讀取行首 `棲地　` 和 `寶藏　`（標題後一個全形空格）。同欄多值用頓號分隔，括號裡的地名歸入括號前的分類。若附錄另有棲地，在私人 `bestiary/_shared.yaml` 的 `browse.habitats` 按棲地列出適用 ID 即可，兩份資料會合併去重。`browse.notes` 可提供分類說明。有棲地、未列寶藏的條目歸入「未標示」，與明列「無」分開。分類只進查閱清單，不進選擇器、跑團數值或分享。
 
 ```yaml
 - targets: [red_dragon_wyrmling, young_red_dragon, adult_red_dragon, ancient_red_dragon]

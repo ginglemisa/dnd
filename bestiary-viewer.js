@@ -1,7 +1,7 @@
 /**
  * 怪物資料查詢視窗（選單「參考與教學」的「怪物資料」，規劃 21.26、21.28）與書籤。
  * - 查閱清單讀 BestiaryCatalog.listForBrowse()（同步索引，含本機私人包的 MM），挑選預設讀 list()，玩家選用時可指定 tabletop；SRD 資料卡第一次打開時才 load() 完整資料。
- * - 搜尋（中文名、英文名）、排序（CR 低→高／CR 高→低／名稱；只看書籤時多「加入順序」）、篩選（類型、體型、CR 範圍）；
+ * - 搜尋（中文名、英文名、查閱分類）、排序（CR 低→高／CR 高→低／名稱；只看書籤時多「加入順序」）、篩選（類型、體型、CR 範圍，私人查閱可另篩棲地與寶藏）；
  *   控制項都標 data-state-transient，條件只記在這個模組（同一次開頁內記住，重新整理回到預設），不寫本機、不進存檔。
  * - 書籤存在裝置的一格 dnd.bestiaryBookmarks.v1（{ version: 1, ids: [新的在前] }，最多 500 筆），一律經 dndStorage；
  *   不進角色存檔、JSON、分享，也不在 APP_STORAGE_KEYS（清除紀錄不刪）；分享頁照常讀寫本機那一格（index.html 的裝置偏好例外）。
@@ -111,7 +111,8 @@
   }
 
   // ── 篩選條件（同一次開頁內記住；查詢與挑選各一份） ──
-  const freshFilters = () => ({ query: "", sort: "cr-asc", source: "", types: new Set(), sizes: new Set(), crMin: "", crMax: "", bookmarksOnly: false, panelOpen: false });
+  const freshFilters = () => ({ query: "", sort: "cr-asc", source: "", types: new Set(), sizes: new Set(),
+    habitats: new Set(), treasures: new Set(), crMin: "", crMax: "", bookmarksOnly: false, panelOpen: false });
   const SOURCES = Object.freeze([["", "全部"], ["srd", "SRD"], ["mm", "MM"], ["user", "自創"]]);
   const sourceOf = row => row.user ? "user" : row.mm ? "mm" : "srd";
   const isShareMode = () => globalScope.SHARE_MODE === true;
@@ -124,18 +125,22 @@
   function matchesFilters(row, state, { includeQuery = true } = {}) {
     if (includeQuery && state.query) {
       const keyword = state.query.toLowerCase();
-      if (!`${row.name} ${row.nameEn || ""}`.toLowerCase().includes(keyword)) return false;
+      if (![`${row.name} ${row.nameEn || ""}`, row.habitatText, ...(row.treasures || [])]
+        .some(text => text?.toLowerCase().includes(keyword))) return false;
     }
     if (state.source && sourceOf(row) !== state.source) return false;
     if (state.types.size && !typesOf(row).some(type => state.types.has(type))) return false;
     if (state.sizes.size && !sizesOf(row).some(size => state.sizes.has(size))) return false;
+    if (state.habitats.size && !row.habitats?.some(tag => state.habitats.has(tag))) return false;
+    if (state.treasures.size && !row.treasures?.some(tag => state.treasures.has(tag))) return false;
     if (row.cr === "none" && (state.crMin || state.crMax)) return false;
     if (state.crMin && crValue(row.cr) < crValue(state.crMin)) return false;
     if (state.crMax && crValue(row.cr) > crValue(state.crMax)) return false;
     return true;
   }
 
-  const activeFilterCount = state => (state.source ? 1 : 0) + (state.types.size ? 1 : 0) + (state.sizes.size ? 1 : 0) + (state.crMin || state.crMax ? 1 : 0);
+  const activeFilterCount = state => [state.source, state.types.size, state.sizes.size, state.habitats.size,
+    state.treasures.size, state.crMin || state.crMax].filter(Boolean).length;
 
   // 「篩選中：野獸、大型、CR 1～3」。
   function filterSummary(state) {
@@ -144,6 +149,8 @@
       ...Object.entries(labels().TYPE).filter(([key]) => state.types.has(key)).map(([, label]) => label),
       ...Object.entries(labels().SIZE).filter(([key]) => state.sizes.has(key)).map(([, label]) => label)
     ];
+    if (state.habitats.size) parts.push("棲地 " + [...state.habitats].join("／"));
+    if (state.treasures.size) parts.push("寶藏 " + [...state.treasures].join("／"));
     if (state.crMin && state.crMax) parts.push(state.crMin === state.crMax ? `CR ${state.crMin}` : `CR ${state.crMin}～${state.crMax}`);
     else if (state.crMin) parts.push(`CR ${state.crMin} 以上`);
     else if (state.crMax) parts.push(`CR ${state.crMax} 以下`);
@@ -154,6 +161,8 @@
     state.source = "";
     state.types.clear();
     state.sizes.clear();
+    state.habitats.clear();
+    state.treasures.clear();
     state.crMin = "";
     state.crMax = "";
   }
@@ -409,7 +418,8 @@
     const monsterRolls = browse && tabletop && inPlay() && !row.user && browseRows.some(item => item.mm);
     if (inReference()) globalScope.ReferenceReader?.remember(`monster:${id}`);
     // 私人介紹只放在查閱視窗，不寫入跑團與房規複製會讀取的怪物物件。
-    const intro = browse && !row.user && !isShareMode() && globalScope.privateBestiaryDescriptions?.[id];
+    const intro = browse && !row.user && !isShareMode()
+      && [row.habitatNote, globalScope.privateBestiaryDescriptions?.[id]].filter(Boolean).join("\n\n");
     let star = null;
     const view = { refresh: () => star?.paint() };
     const dialog = globalScope.AppDialog.showMessage({
@@ -443,11 +453,13 @@
             if (intro) {
               const description = el("p", "bestiary-card__intro", intro);
               description.dataset.creatureLinks = "off";
+              const lookup = treasureButton(row.treasures, true);
+              const content = lookup ? [lookup, description] : [description];
               if (monsterRolls) {
                 const details = el("details", "bestiary-card__description");
-                details.append(el("summary", "", "怪物介紹"), description);
+                details.append(el("summary", "", "怪物介紹"), ...content);
                 card.prepend(details);
-              } else card.prepend(description);
+              } else card.prepend(...content);
             }
             source.hidden = false;
             if (hint) hint.hidden = false;
@@ -518,6 +530,24 @@
   }
 
   // ── 清單視窗 ──
+  function treasureButton(tags, onCard = false) {
+    const tables = globalScope.MagicItemCatalog?.getTreasureTables?.();
+    if (!tables || !globalScope.MagicItemShop?.openTreasureTables) return null;
+    const theme = tags?.find(tag => Object.hasOwn(tables, tag));
+    if (onCard && !theme && !tags?.includes("不限種類")) return null;
+    const link = button("rule-reference-link bestiary-viewer__treasure", "查詢寶藏");
+    link.setAttribute("aria-haspopup", "dialog");
+    link.addEventListener("click", () => globalScope.MagicItemShop.openTreasureTables(link, theme));
+    return link;
+  }
+
+  function availableTags(rows, field, selected) {
+    const tags = new Set(rows.flatMap(row => row[field] || []));
+    // 同頁重開時私人包可能已移除，過期的篩選不能讓公開清單變空。
+    for (const tag of selected) if (!tags.has(tag)) selected.delete(tag);
+    return [...tags].sort(nameCollator.compare).map(tag => [tag, tag]);
+  }
+
   /**
    * mode：browse（查詢）或 pick（挑選）。pick 的選項：
    *   title、banner（Node，放在搜尋列下面）、tabletop（玩家選用時可列本機 MM）、eligible(row) 只列符合的、currentId（目前選的，列上寫「目前夥伴」）、
@@ -564,7 +594,7 @@
     list.setAttribute("aria-label", picking ? "可以選的生物" : "生物清單");
     list.tabIndex = -1;
 
-    // 篩選面板：類型、體型（同一列可多選，「全部」＝不限）、CR 範圍。
+    // 同列多選為聯集，不同列取交集。重畫時保留操作中的按鈕焦點。
     function chipRow(label, entries, set) {
       const row = el("div", "bestiary-viewer__panel-row");
       const chips = el("div", "bestiary-viewer__chips");
@@ -616,9 +646,12 @@
       return select;
     }
 
-    function renderPanel(rows, sources) {
+    function renderPanel(rows, sources, habitats, treasures) {
       panel.hidden = !state.panelOpen;
-      if (!state.panelOpen) return;
+      if (!state.panelOpen) {
+        panel.replaceChildren();
+        return;
+      }
       const present = new Set(rows.flatMap(typesOf));
       const types = Object.entries(labels().TYPE).filter(([key]) => present.has(key));
       const presentSizes = new Set(rows.flatMap(sizesOf));
@@ -642,8 +675,27 @@
       );
       crRow.append(el("span", "bestiary-viewer__panel-label", "CR"), range);
       const showSource = sources.length > 2;
-      panel.replaceChildren(...(showSource ? [sourceRow(sources)] : []), chipRow("類型", types, state.types), chipRow("體型", sizes, state.sizes), crRow,
-        el("p", "bestiary-viewer__panel-note", showSource ? "來源只能選一個；類型、體型同一列可以多選；選「全部」就是不限。" : "同一列可以多選；選「全部」就是不限。"));
+      const fields = showSource ? [sourceRow(sources)] : [];
+      panel.classList.toggle("has-categories", Boolean(habitats.length || treasures.length));
+      if (habitats.length) fields.push(chipRow("棲地", habitats, state.habitats));
+      if (treasures.length) fields.push(chipRow("寶藏", treasures, state.treasures));
+      if (!picking) {
+        const notes = catalog().getBrowseNotes();
+        const lookup = treasureButton([...state.treasures]);
+        if (lookup) fields.push(lookup);
+        if (notes.length) {
+          const help = el("details", "bestiary-viewer__help");
+          help.open = panel.querySelector("details")?.open || false;
+          help.append(el("summary", "", "棲地與寶藏說明"), ...notes.map(text => el("p", "", text)));
+          fields.push(help);
+        }
+      }
+      const scroll = panel.scrollTop;
+      const focused = [...panel.querySelectorAll("button")].indexOf(document.activeElement);
+      panel.replaceChildren(...fields, chipRow("類型", types, state.types), chipRow("體型", sizes, state.sizes), crRow,
+        el("p", "bestiary-viewer__panel-note", (showSource ? "來源限選一項。其他" : "") + "分類同一列可多選，選「全部」取消該列篩選。"));
+      if (focused >= 0) panel.querySelectorAll("button")[focused]?.focus({ preventScroll: true });
+      panel.scrollTop = scroll;
     }
 
     function renderSort() {
@@ -683,6 +735,12 @@
       meta.append(el("b", "", crLabel(row.cr)), el("span", "", sizeTypeText(row)));
       if (note) meta.appendChild(el("span", "bestiary-viewer__note", note));
       trigger.append(names, meta);
+      if (row.habitats?.length || row.treasures?.length) {
+        trigger.classList.add("has-categories");
+        trigger.appendChild(el("small", "bestiary-viewer__categories", [
+          row.habitatText && "棲地 " + row.habitatText, row.treasures.length && "寶藏 " + row.treasures.join("、")
+        ].filter(Boolean).join("｜")));
+      }
       trigger.addEventListener("click", async () => {
         const result = await openCard(row.id, { trigger, browse: !picking, tabletop: picking ? options.tabletop === true : inPlay(),
           pick: picking && !locked && !isCurrent, pickLabel: options.cardChooseLabel || "選擇這隻" });
@@ -789,7 +847,10 @@
       const byId = new Map(rows.map(row => [row.id, row]));
       const marked = bookmarks.ids.map(id => byId.get(id)).filter(Boolean);
       renderSort();
-      renderPanel(rows, sources);
+      const habitats = picking ? [] : availableTags(rows, "habitats", state.habitats);
+      const treasures = picking ? [] : availableTags(rows, "treasures", state.treasures);
+      search.placeholder = habitats.length || treasures.length ? "搜尋名稱、棲地或寶藏" : "搜尋中文或英文名稱";
+      renderPanel(rows, sources, habitats, treasures);
       renderFilterBar();
       const shown = renderList(state.bookmarksOnly ? marked : rows, bookmarks);
       renderHeader(rows, shown, marked.length);

@@ -121,10 +121,31 @@ function checkMagicItemPack(local, publicSpellSource) {
   const supplement = { id: "amulet-of-health", name: "測試別名", nameEn: "Test Alias", text: "補充介紹。" };
   const itemFile = path.join(itemDir, item.id + ".yaml");
   const introFile = path.join(introDir, supplement.id + ".yaml");
+  const treasureFile = path.join(dir, "treasure-tables.yaml");
+  const row = { max: 100, item: supplement.id };
+  const theme = { description: "測試主題說明。", tables: { common: [row] } };
+  const treasureTables = { 測試主題: theme };
   const load = () => loadPrivateMagicItems(base, dir);
   const write = (target, data) => fs.writeFileSync(target, JSON.stringify(data));
+  const evaluate = pack => JSON.parse(require("node:vm").runInNewContext(renderPrivateMagicItemData(pack) + "\nJSON.stringify(privateMagicItemData)"));
   try {
     assert.equal(renderPrivateMagicItemData(load()), "");
+    for (const invalid of [{}, { " ": theme }, { test: theme }, { 測試: {} }, { 測試: { ...theme, extra: true } },
+      { 測試: { ...theme, description: " " } }, { 測試: { ...theme, tables: {} } }, { 測試: { ...theme, tables: { artifact: [row] } } }]) {
+      write(treasureFile, invalid);
+      assert.throws(load, /treasure-tables\.yaml/);
+    }
+    const limits = (...values) => values.map(max => ({ ...row, max }));
+    for (const rows of [[], [{}], [{ ...row, detail: " " }], [{ ...row, extra: true }], [{ ...row, item: item.id }],
+      limits(0, 100), limits(1.5, 100), limits(101), limits(99), limits(5, 5, 100), limits(5, 4, 100)]) {
+      write(treasureFile, { 測試: { ...theme, tables: { ...theme.tables, rare: rows } } });
+      assert.throws(load, /treasure-tables\.yaml.*rare/);
+    }
+    write(treasureFile, treasureTables);
+    const tablesOnly = load();
+    assert.throws(() => renderMagicItemSources(tablesOnly), /寶藏表/);
+    assert.deepEqual(evaluate(tablesOnly), { rules: {}, text: {}, supplements: {}, treasureTables });
+    fs.rmSync(treasureFile);
     fs.mkdirSync(introDir);
     for (const invalid of [{ id: "missing" }, { id: supplement.id, text: " " }, { ...supplement, rarity: "common" }]) {
       write(introFile, invalid);
@@ -147,13 +168,17 @@ function checkMagicItemPack(local, publicSpellSource) {
     const { source, textSource } = renderMagicItemSources(base);
     assert.equal(local[MAGIC_NAME], hash(source), "魔法物品目錄只含公開資料");
     assert.equal(local[MAGIC_TEXT_NAME], hash(textSource), "魔法物品說明只含公開資料");
-    const context = {};
-    require("node:vm").runInNewContext(renderPrivateMagicItemData(pack), context);
     const { id, text, ...rules } = item;
-    const data = JSON.parse(JSON.stringify(context.privateMagicItemData));
+    const data = evaluate(pack);
+    assert.equal(Object.hasOwn(data, "treasureTables"), false);
     assert.deepEqual(data.rules, { [id]: rules });
     assert.match(data.text[id].html, /<strong>啟動。<\/strong>/);
     assert.deepEqual(data.supplements, { [supplement.id]: { name: supplement.name, nameEn: supplement.nameEn, html: "<p>補充介紹。</p>" } });
+    const combined = { ...treasureTables, 測試二: { description: "測試另一組物品。", tables: {
+      "very-rare": [{ max: 1, item: item.id, detail: "測試款式" }, row], legendary: [row]
+    } } };
+    write(treasureFile, combined);
+    assert.deepEqual(evaluate(load()), { ...data, treasureTables: combined });
     for (const [invalid, error] of [[{ source: "srd" }, /source: dmg/], [{ id: "test-weapon" }, /id 應為 dmg-test-weapon/],
       [{ id: "dmg-" + "a".repeat(61) }, /存檔上限 64/],
       [{ name: base.items.get(supplement.id).name }, /重複/], [{ base: { fixed: "標槍" }, displayName: "閃電標槍" }, /裝備名稱.*重複/],
@@ -166,7 +191,7 @@ function checkMagicItemPack(local, publicSpellSource) {
     }
   } finally {
     useSpellContent(publicSpellSource);
-    for (const target of [itemFile, introFile, file]) fs.rmSync(target, { force: true });
+    for (const target of [itemFile, introFile, treasureFile, file]) fs.rmSync(target, { force: true });
     for (const target of [itemDir, introDir, dir]) if (fs.existsSync(target)) fs.rmdirSync(target);
   }
 }
@@ -179,6 +204,9 @@ function checkBestiaryPack(local, publicSpellSource) {
   const shared = path.join(dir, "_shared.yaml");
   const file = path.join(dir, "bestiary-id-baseline.json");
   const load = () => loadPrivateBestiary(base, dir);
+  const writeShared = data => fs.writeFileSync(shared, JSON.stringify(data));
+  const labels = { tags: { "test-tag": "測試標籤" }, languages: { "test-language": "測試語" } };
+  const notes = ["第一段測試說明。", "第二段測試說明。"];
   const write = data => fs.writeFileSync(path.join(dir, data.id + ".yaml"), JSON.stringify(data));
   const first = { id: "mm_test_a", name: "測試甲獸", nameEn: "Example A", self: "甲獸", source: "mm", size: "small", type: "beast",
     alignment: "neutral", cr: "2", ac: 12, initiative: 0, hp: { average: 9, dice: "2d8" }, speed: { walk: 20 },
@@ -191,21 +219,42 @@ function checkBestiaryPack(local, publicSpellSource) {
       lists: [{ use: "at-will", spells: ["mage-hand", "test-light"] }] } }] };
   try {
     assert.equal(renderPrivateBestiaryData(load()), "");
+    for (const browse of [{}, { habitats: {} }, { habitats: { " ": ["bat"] } }, { habitats: { 測試地: [] } },
+      { habitats: { 測試地: ["bat", "bat"] } }, { notes: [] }, { notes: [" "] }, { notes: [1] }, { extra: true }]) {
+      writeShared({ browse });
+      assert.throws(load, /_shared\.yaml.*browse/);
+    }
+    for (const id of ["missing", "otherworldly_steed"]) {
+      writeShared({ browse: { habitats: { 測試地: [id] } } });
+      assert.throws(load, new RegExp("測試地.*" + id));
+    }
+    writeShared({ browse: { notes } });
+    const notesOnly = load();
+    assert.throws(() => renderBestiarySources(notesOnly), /私人查閱資料/);
+    const notesContext = {};
+    require("node:vm").runInNewContext(renderPrivateBestiaryData(notesOnly), notesContext);
+    assert.deepEqual(JSON.parse(JSON.stringify(notesContext.privateBestiaryData)), { rows: [], creatures: {}, browse: { notes } });
+    writeShared({ browse: { habitats: { 測試地: ["bat"] } } });
+    assert.deepEqual(load().browse, { habitats: { bat: ["測試地"] } });
+    fs.rmSync(shared);
     write(first);
     assert.throws(load, /mm_test_b/);
-    fs.writeFileSync(shared, JSON.stringify({ labels: { languages: { common: "重複語言" } } }));
+    writeShared({ labels: { languages: { common: "重複語言" } } });
     assert.throws(load, /與公開資料重複/);
-    fs.writeFileSync(shared, JSON.stringify({ labels: { tags: { "test-tag": "測試標籤" }, languages: { "test-language": "測試語" } } }));
+    writeShared({ labels });
     write(second);
     assert.throws(load, /test-light/);
     useSpellContent(publicSpellSource + renderPrivateSpells(new Map([[testSpell.id, testSpell]])));
+    const withoutBrowse = load();
+    assert.doesNotMatch(renderPrivateBestiaryData(withoutBrowse), /"browse"/);
+    assert.throws(() => renderBestiarySources(withoutBrowse), /私人怪物/);
+    writeShared({ labels, browse: { habitats: { 測試二區: ["bat", first.id], 測試一區: [first.id, second.id, "bat"] }, notes } });
     const pack = load();
     assert.deepEqual(checkPrivateBestiaryIdBaseline(pack, { file }), []);
     assert.equal(fs.existsSync(file), false);
     assert.deepEqual(checkPrivateBestiaryIdBaseline(pack, { file, update: true }), []);
     assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), { creatures: [first.id, second.id] });
     assert.match(checkPrivateBestiaryIdBaseline(null, { file }).join(""), /mm_test_a/);
-    assert.throws(() => renderBestiarySources(pack), /私人怪物/);
     assert.throws(() => renderBestiarySources({ ...base, rows: [...base.rows, ...pack.rows] }), /清單列/);
     assert.equal(base.creatures.has(first.id), false);
     const { indexSource, dataSource } = renderBestiarySources(base);
@@ -218,6 +267,8 @@ function checkBestiaryPack(local, publicSpellSource) {
     require("node:vm").runInNewContext(renderPrivateBestiaryData(pack) + renderPrivateBestiaryDescriptions(descriptions), context);
     const data = JSON.parse(JSON.stringify(context.privateBestiaryData));
     assert.deepEqual(data.rows.map(row => row.id), [second.id, first.id]);
+    assert.deepEqual(data.rows, withoutBrowse.rows);
+    assert.deepEqual(data.browse, { habitats: { bat: ["測試二區", "測試一區"], [first.id]: ["測試二區", "測試一區"], [second.id]: ["測試一區"] }, notes });
     assert.deepEqual(data.labels, { tag: { "test-tag": "測試標籤" }, language: { "test-language": "測試語" } });
     assert.deepEqual(data.creatures, { [first.id]: first, [second.id]: second });
     assert.deepEqual({ ...context.privateBestiaryDescriptions }, { bat: "測試共用介紹", [first.id]: "測試共用介紹" });

@@ -75,8 +75,8 @@ const magicItemTextFile = ${JSON.stringify(textFile)};
   return source;
 }
 
-function renderMagicItemSources({ items, baseLists }) {
-  if ([...items.values()].some(item => item.source !== "srd")) throw new ContentError("公開產物不可包含私人魔法物品");
+function renderMagicItemSources({ items, baseLists, treasureTables }) {
+  if (treasureTables || [...items.values()].some(item => item.source !== "srd")) throw new ContentError("公開產物不可包含私人魔法物品或寶藏表");
   const textSource = renderText(items);
   const source = renderContent(items, baseLists, textSource);
   return { source, textSource };
@@ -93,7 +93,7 @@ function renderPrivateMagicItemData(pack) {
   for (const entry of pack.supplements) {
     supplements[entry.id] = { ...(entry.name && { name: entry.name }), ...(entry.nameEn && { nameEn: entry.nameEn }), ...(entry.text && itemHtml(entry)) };
   }
-  return `\nglobalThis.privateMagicItemData = ${JSON.stringify({ rules, text, supplements })};\n`;
+  return `\nglobalThis.privateMagicItemData = ${JSON.stringify({ rules, text, supplements, treasureTables: pack.treasureTables })};\n`;
 }
 
 // 寫入產生檔；stampIndex 為 true 時一併更新 index.html 的快取版本。內容沒變時不改檔案。回傳有變更的檔名。

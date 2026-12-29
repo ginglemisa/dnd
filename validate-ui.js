@@ -17251,9 +17251,17 @@ async function verifyBestiaryViewer(browser, url) {
     await page.goto(url + hash);
     await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true" && window.BestiaryViewer);
     await page.evaluate(installBrowseFixture);
-    await page.evaluate(intro => { window.privateBestiaryDescriptions.wolf = intro; }, intro);
+    await page.evaluate(intro => {
+      window.privateBestiaryDescriptions.wolf = intro + "\n棲地　測試幽谷\n寶藏　測試主題";
+      window.privateBestiaryData.browse = { habitats: { wolf: ["測試海灣"] }, notes: ["測試分類說明"] };
+      window.privateMagicItemData = { rules: {}, treasureTables: { 測試主題: { tables: {} } } };
+    }, intro);
     await openViewer(page);
     assert.equal((await ids()).includes("mm_demo"), false, "分享頁不列出 MM 查閱卡");
+    await viewer.locator(".bestiary-viewer__filter-toggle").click();
+    assert.doesNotMatch(await viewer.innerText(), /測試幽谷|測試海灣|測試主題|測試分類說明|查詢寶藏/u);
+    assert.equal(await page.evaluate(() => MagicItemCatalog.getTreasureTables()), null);
+    await viewer.locator(".bestiary-viewer__filter-toggle").click();
     assert.equal(await page.evaluate(() => BestiaryCatalog.getForBrowse("mm_demo")), null);
     assert.deepEqual(await page.evaluate(() => {
       const c = BestiaryCatalog;
@@ -17272,6 +17280,83 @@ async function verifyBestiaryViewer(browser, url) {
     await context.close();
   }
   console.log("Bestiary viewer: menu entry, CR groups, search (incl. XSS text), filters, sort memory, card links, bookmarks (device only, unreadable kept, other tabs, character deletion, share mode) passed.");
+}
+
+async function verifyBestiaryLists(browser, url) {
+  const { context, page } = await newUiContext(browser, { viewport: { width: 320, height: 760 }, reducedMotion: "reduce" });
+  const viewer = page.locator('[data-variant="bestiary-viewer"]');
+  const card = page.locator('[data-variant="bestiary-card"]');
+  const treasure = page.locator('[data-variant="treasure-tables"]');
+  const open = async () => {
+    await page.locator("#utility-menu-toggle").click();
+    await page.locator("#bestiary-viewer-btn").click();
+    await viewer.waitFor();
+  };
+  const ids = () => viewer.locator("[data-creature-id]").evaluateAll(rows => rows.map(row => row.dataset.creatureId).sort());
+  const chip = (name, value) => viewer.getByRole("group", { name, exact: true }).getByRole("button", { name: value, exact: true });
+  const close = dialog => dialog.locator(".app-dialog__close").click();
+  try {
+    await page.route("**/class-content.private.generated.js", route => route.fulfill({ contentType: "application/javascript", body: "" }));
+    await gotoWorkspaceSheet(page, url);
+    const total = await page.evaluate(() => {
+      const row = { ...BestiaryCatalog.getRow("wolf"), id: "mm_list", name: "測試風獸", nameEn: "Test Wind Beast" };
+      window.privateBestiaryData = { rows: [row], creatures: { mm_list: { ...BestiaryCatalog.get("wolf"), ...row, source: "mm" } },
+        browse: { habitats: { wolf: ["測試霧谷"], mm_list: ["測試海灣"] }, notes: ["測試分類說明"] } };
+      window.privateBestiaryDescriptions = { mm_list: "棲地　測試霧谷、異界（東境、西境）\n寶藏　測試銀幣、測試月石",
+        bat: "棲地　測試海灣\n寶藏　無" };
+      const entry = { max: 100, item: "amulet-of-health" };
+      window.privateMagicItemData = { rules: {}, treasureTables: {
+        測試晨光: { description: "晨光說明", tables: { rare: [entry] } },
+        測試月石: { description: "月石說明", tables: { common: [{ ...entry, max: 99, detail: "<試用款>" }, entry] } }
+      } };
+      return BestiaryCatalog.list().length;
+    });
+    await open();
+    const toggle = viewer.locator(".bestiary-viewer__filter-toggle");
+    await toggle.click();
+    assert.ok(await viewer.locator(".bestiary-viewer__panel").evaluate(el => el.clientHeight >= 150 && el.scrollWidth <= el.clientWidth + 1),
+      "窄螢幕列出全部怪物時，篩選面板仍可閱讀");
+    const search = viewer.locator(".bestiary-viewer__search");
+    for (const term of ["西境", "測試月石"]) {
+      await search.fill(term);
+      assert.deepEqual(await ids(), ["mm_list"]);
+    }
+    await search.fill("");
+    await chip("棲地", "測試霧谷").click();
+    assert.deepEqual(await ids(), ["mm_list", "wolf"]);
+    await chip("棲地", "測試海灣").click();
+    assert.deepEqual(await ids(), ["bat", "mm_list", "wolf"]);
+    await chip("寶藏", "未標示").click();
+    assert.deepEqual(await ids(), ["wolf"]);
+    await chip("寶藏", "全部").click();
+    await chip("寶藏", "測試月石").click();
+    assert.deepEqual(await ids(), ["mm_list"]);
+    assert.equal(await toggle.getAttribute("aria-label"), "篩選（2 項）");
+    await viewer.locator(".bestiary-viewer__row").click();
+    await card.getByRole("button", { name: "查詢寶藏" }).click();
+    assert.equal(await treasure.getByLabel("寶藏主題").inputValue(), "測試月石");
+    assert.deepEqual(await treasure.locator("tbody th").allTextContents(), ["01–99", "00"]);
+    assert.match(await treasure.locator("tbody").innerText(), /健康護符.*<試用款>/u);
+    assert.ok(await treasure.evaluate(root => [...root.querySelectorAll("select")].every(el => el.dataset.stateTransient === "true")
+      && root.scrollWidth <= root.clientWidth + 1));
+    await treasure.getByLabel("寶藏主題").selectOption("測試晨光");
+    assert.equal(await treasure.getByLabel("稀有度").inputValue(), "rare");
+    await close(treasure);
+    await close(card);
+    await viewer.getByRole("button", { name: "清除篩選" }).click();
+    await chip("棲地", "異界").click();
+    assert.deepEqual(await ids(), ["mm_list"]);
+    await close(viewer);
+    await page.evaluate(() => {
+      window.privateBestiaryDescriptions = window.privateBestiaryData = window.privateMagicItemData = undefined;
+    });
+    await open();
+    assert.equal((await ids()).length, total);
+    assert.equal(await toggle.getAttribute("aria-label"), "篩選");
+    assert.equal(await viewer.locator('[aria-label="棲地"], [aria-label="寶藏"], .bestiary-viewer__treasure, .bestiary-viewer__help').count(), 0);
+  } finally {
+    await context.close();
+  }
 }
 
 async function verifyPrivateMonsterPlay(browser, url) {
@@ -21604,7 +21689,7 @@ function listChecks(sections) {
     verifyUserLibraryOverviewLayout, verifyLibraryOverviewInstallReminder, verifyOfficialOptionsViewer
   );
   if (all || sections.has("--dialogs-only") || sections.has("--creatures-only")) add(
-    verifyBestiaryViewer, verifyPrivateMonsterPlay, verifyUserCreatureEditor, verifySummonEditor, verifyUserCreatureTouchPreview
+    verifyBestiaryViewer, verifyBestiaryLists, verifyPrivateMonsterPlay, verifyUserCreatureEditor, verifySummonEditor, verifyUserCreatureTouchPreview
   );
   if (all || sections.has("--dialogs-only")) add(
     verifyUserItemDeleteNotice, verifyUserFeatGrantDialogs, verifyUserFeatGrantLineEditor, verifyUserGrantA3bDialogs,

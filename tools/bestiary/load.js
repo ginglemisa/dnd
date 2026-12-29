@@ -188,20 +188,40 @@ function loadBestiary() {
   return loadCreatures(files, validators.bestiary, { shared, labels: siteLabels(shared), errors });
 }
 
+function checkBrowseTarget(creatures, id, where) {
+  const creature = creatures.get(id);
+  if (!creature || creature.summon) throw new ContentError(`${where}：找不到可查閱的怪物 ID「${id}」`);
+}
+
+// 按 YAML 的棲地順序整理每隻怪物的標籤，和清單列、數值分開存放。
+function privateBrowseData(browse, creatures, where) {
+  if (!browse.habitats) return browse;
+  const habitats = new Map();
+  for (const [label, ids] of Object.entries(browse.habitats)) {
+    for (const id of ids) {
+      checkBrowseTarget(creatures, id, `${where} browse.habitats「${label}」`);
+      if (!habitats.has(id)) habitats.set(id, []);
+      habitats.get(id).push(label);
+    }
+  }
+  return { ...browse, habitats: Object.fromEntries(habitats) };
+}
+
 // 私人查閱可連到 SRD，也可互相引用。回傳值只含私人怪物，公開目錄不變。
 function loadPrivateBestiary(bestiary, dir = path.join(CONTENT_DIR, "private", "bestiary")) {
   const sharedFile = path.join(dir, "_shared.yaml");
   const files = listYaml(dir).filter(file => file !== sharedFile);
-  if (!files.length && !fs.existsSync(sharedFile)) return null;
+  const hasShared = fs.existsSync(sharedFile);
+  if (!files.length && !hasShared) return null;
   const validators = createSchemaValidators(["bestiary", "bestiary#/definitions/privateShared"]);
+  const where = path.relative(ROOT, sharedFile).replace(/\\/g, "/");
+  const extra = hasShared ? readYamlFile(sharedFile) : {};
+  const validate = validators["bestiary#/definitions/privateShared"];
+  if (hasShared && !validate(extra)) throw new ContentError(schemaErrors(validate, where).join("\n"));
   const errors = [];
   const labels = { ...bestiary.labels };
   const privateLabels = {};
-  if (fs.existsSync(sharedFile)) {
-    const where = path.relative(ROOT, sharedFile).replace(/\\/g, "/");
-    const extra = readYamlFile(sharedFile);
-    const validate = validators["bestiary#/definitions/privateShared"];
-    if (!validate(extra)) throw new ContentError(schemaErrors(validate, where).join("\n"));
+  if (extra.labels) {
     for (const [key, section] of [["tag", "tags"], ["language", "languages"]]) {
       const additions = extra.labels[section] || {};
       for (const id of Object.keys(additions)) {
@@ -213,8 +233,9 @@ function loadPrivateBestiary(bestiary, dir = path.join(CONTENT_DIR, "private", "
     }
   }
   const pack = loadCreatures(files, validators.bestiary, { shared: bestiary.shared, labels, errors, publicBestiary: bestiary });
-  if (!pack.creatures.size) return null;
-  if (Object.keys(privateLabels).length) pack.privateLabels = privateLabels;
+  if (!pack.creatures.size && !extra.browse) return null;
+  if (extra.labels) pack.privateLabels = privateLabels;
+  if (extra.browse) pack.browse = privateBrowseData(extra.browse, new Map([...bestiary.creatures, ...pack.creatures]), where);
   return pack;
 }
 
@@ -282,8 +303,7 @@ function loadPrivateBestiaryDescriptions(creatures, dir = path.join(CONTENT_DIR,
     if (!validate(entries)) throw new ContentError(schemaErrors(validate, where).join("\n"));
     for (const { targets, intro } of entries) {
       for (const id of targets) {
-        const creature = creatures.get(id);
-        if (!creature || creature.summon) throw new ContentError(`${where}：找不到可查閱的怪物 ID「${id}」`);
+        checkBrowseTarget(creatures, id, where);
         if (!sections.has(id)) sections.set(id, []);
         sections.get(id).push(intro.trim());
       }

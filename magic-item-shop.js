@@ -223,6 +223,78 @@
     return { ...createField(label, select, () => select.value || undefined, missing), select };
   }
 
+  function createTreasureTable(rows) {
+    const table = el("table", "treasure-tables__table");
+    table.createCaption().textContent = "百分骰 1d100（00 代表 100）";
+    const header = table.createTHead().insertRow();
+    for (const title of ["點數", "魔法物品"]) {
+      const column = el("th", "", title);
+      column.scope = "col";
+      header.appendChild(column);
+    }
+    const body = table.createTBody();
+    const percentile = value => String(value % 100).padStart(2, "0");
+    let min = 1;
+    for (const { max, item, detail } of rows) {
+      const row = body.insertRow();
+      const range = el("th", "", min === max ? percentile(max) : `${percentile(min)}–${percentile(max)}`);
+      range.scope = "row";
+      row.appendChild(range);
+      min = max + 1;
+
+      const link = button("rule-reference-link treasure-tables__item", catalog().get(item).name);
+      link.dataset.stateTransient = "true";
+      link.setAttribute("aria-haspopup", "dialog");
+      if (detail) link.appendChild(el("span", "treasure-tables__detail", `（${detail}）`));
+      link.addEventListener("click", () => globalScope.RuleReferences.open("magicItem", item, link));
+      row.insertCell().appendChild(link);
+    }
+    return table;
+  }
+
+  function openTreasureTables(trigger, theme) {
+    const data = catalog().getTreasureTables();
+    const themes = Object.keys(data || {});
+    if (!themes.length) return false;
+    return globalScope.AppDialog.showContent({
+      title: "寶藏查詢",
+      variant: "treasure-tables",
+      allowNested: true,
+      stackOnTrigger: true,
+      trigger,
+      showActions: false,
+      initialFocus: "content",
+      renderContent(body) {
+        body.classList.add("treasure-tables");
+        const filters = el("div", "treasure-tables__filters");
+        const topic = createSelectField("寶藏主題", "", themes.map(name => [name, name]), "");
+        const rarity = createSelectField("稀有度", "", [], "");
+        if (themes.includes(theme)) topic.select.value = theme;
+        filters.append(topic.element, rarity.element);
+        const results = el("div", "treasure-tables__results");
+        const description = el("p", "treasure-tables__description");
+        const renderTable = () => {
+          const rows = data[topic.select.value].tables[rarity.select.value];
+          results.replaceChildren(description, createTreasureTable(rows));
+          results.scrollTop = 0;
+        };
+        const renderTheme = () => {
+          const { description: text, tables } = data[topic.select.value];
+          description.textContent = text;
+          const previous = rarity.select.value;
+          const choices = RARITY_ORDER.filter(key => tables[key]);
+          rarity.select.replaceChildren(...choices.map(key => new Option(catalog().getRarityLabel(key), key)));
+          if (choices.includes(previous)) rarity.select.value = previous;
+          renderTable();
+        };
+        topic.select.addEventListener("change", renderTheme);
+        rarity.select.addEventListener("change", renderTable);
+        body.append(filters, results);
+        renderTheme();
+      }
+    });
+  }
+
   // 4 項以內的選項：預設第一項；onChange(value) 在按下其他項時呼叫。
   function createSegmentedField(option, onChange) {
     const group = el("div", "magic-item-segmented");
@@ -403,6 +475,7 @@
 
   globalScope.MagicItemShop = Object.freeze({
     mode: Object.freeze({ title: "魔法物品", note: SHOP_NOTE, icon: ICON, getCategories, getSections, createRow }),
+    openTreasureTables,
     renderDetail,
     isSrdOnlyScroll
   });

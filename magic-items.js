@@ -46,6 +46,10 @@
     return typeof id === "string" && id.startsWith("dmg-");
   }
 
+  function getTreasureTables() {
+    return privateData()?.treasureTables || null;
+  }
+
   function rule(id) {
     const rules = privateData()?.rules;
     if (Object.hasOwn(magicItemRules, id)) return magicItemRules[id];
@@ -395,6 +399,7 @@
 
   window.MagicItemCatalog = Object.freeze({
     getAll,
+    getTreasureTables,
     isDmgId,
     isAmmunitionBase,
     isUserItemId,

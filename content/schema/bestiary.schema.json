@@ -275,8 +275,8 @@
     "privateShared": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["labels"],
-      "description": "私人 _shared.yaml 可補類型標籤與語言，不可覆寫網站已有的名稱。",
+      "minProperties": 1,
+      "description": "私人 _shared.yaml 可補查閱資料、類型標籤與語言，不可覆寫網站已有的名稱。",
       "properties": {
         "labels": {
           "type": "object",
@@ -285,6 +285,26 @@
           "properties": {
             "tags": { "$ref": "#/definitions/shared/properties/labels/properties/tags" },
             "languages": { "$ref": "#/definitions/shared/properties/labels/properties/languages" }
+          }
+        },
+        "browse": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "habitats": {
+              "type": "object",
+              "minProperties": 1,
+              "propertyNames": { "pattern": "\\S" },
+              "additionalProperties": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/definitions/creatureId" } },
+              "description": "棲地名稱 → 可查閱的 SRD 或 MM 怪物 ID 清單。同一隻怪物的棲地依此處順序排列。"
+            },
+            "notes": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "string", "pattern": "\\S" },
+              "description": "查閱用的純文字說明。"
+            }
           }
         }
       }

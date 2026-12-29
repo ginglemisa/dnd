@@ -68,8 +68,8 @@ ${lines(Object.keys(beasts.creatures), beasts.creatures)}
 
 function renderBestiarySources(bestiary) {
   const { creatures, shared } = bestiary.data;
-  if (Object.values(creatures).some(creature => creature.source !== "srd") || bestiary.rows.some(row => !Object.hasOwn(creatures, row.id))) {
-    throw new ContentError("公開怪物產物不可包含私人怪物或未收錄的清單列");
+  if (bestiary.browse || Object.values(creatures).some(creature => creature.source !== "srd") || bestiary.rows.some(row => !Object.hasOwn(creatures, row.id))) {
+    throw new ContentError("公開怪物產物不可包含私人怪物、私人查閱資料或未收錄的清單列");
   }
   const isBeast = id => creatures[id].type === "beast";
   const pick = test => Object.fromEntries(Object.keys(creatures).filter(test).map(id => [id, creatures[id]]));
@@ -94,9 +94,10 @@ function writeBestiaryData(bestiary, { stampIndex = false } = {}) {
 }
 
 function renderPrivateBestiaryData(bestiary) {
-  if (!bestiary?.rows.length) return "";
+  if (!bestiary?.rows.length && !bestiary?.browse) return "";
   const data = { rows: bestiary.rows, creatures: bestiary.data.creatures };
   if (bestiary.privateLabels) data.labels = bestiary.privateLabels;
+  if (bestiary.browse) data.browse = bestiary.browse;
   return `\nglobalThis.privateBestiaryData = ${JSON.stringify(data)};\n`;
 }
 

@@ -4672,6 +4672,19 @@ button.inventory-arrange-done {
   background: var(--surface-soft);
 }
 
+/* 長清單不應擠掉查閱分類。讓清單只用剩餘高度，篩選面板可獨立捲動。 */
+.bestiary-viewer__panel.has-categories {
+  grid-template-columns: minmax(0, 1fr);
+  max-height: 48%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.bestiary-viewer__panel.has-categories ~ .bestiary-viewer__list {
+  flex-basis: 0;
+  min-height: min(8rem, 20vh);
+}
+
 .bestiary-viewer__panel[hidden],
 .bestiary-viewer__filterbar[hidden],
 .bestiary-card__source[hidden] {
@@ -4717,6 +4730,23 @@ button.inventory-arrange-done {
   margin: 0;
   color: var(--text-muted);
   font-size: var(--fs-xs);
+}
+
+.bestiary-viewer__help {
+  font-size: var(--fs-sm);
+  color: var(--text-body);
+}
+
+.bestiary-viewer__help summary {
+  cursor: pointer;
+  padding-block: 0.5rem;
+  font-weight: 700;
+}
+
+button.bestiary-viewer__treasure {
+  justify-self: start;
+  min-height: 2.75rem;
+  font-weight: 700;
 }
 
 .bestiary-viewer__filterbar {
@@ -4803,6 +4833,21 @@ button.inventory-arrange-done {
   min-width: 0;
 }
 
+.bestiary-viewer__row.has-categories {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(50%);
+  row-gap: 0.1rem;
+}
+
+.bestiary-viewer__row.has-categories .bestiary-viewer__meta {
+  max-width: none;
+}
+
+.bestiary-viewer__categories {
+  grid-column: 1 / -1;
+}
+
+.bestiary-viewer__categories,
 .bestiary-viewer__name-en {
   color: var(--text-muted);
   font-size: var(--fs-xs);
@@ -5185,6 +5230,85 @@ button.inventory-arrange-done {
   .bestiary-viewer__hint {
     padding-inline: 0.8rem;
   }
+}
+
+/* 寶藏查詢：切換主題與稀有度時，下拉留在原位，只有說明和表格捲動。 */
+.app-dialog__body.treasure-tables {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  padding: 0.75rem 0 0;
+}
+
+.treasure-tables__filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  padding-inline: 1rem;
+}
+
+.treasure-tables__filters .inventory-field {
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+}
+
+.treasure-tables__filters select {
+  padding: 0.5rem;
+  font-size: max(var(--ios-control-font-floor), var(--fs-base));
+}
+
+.treasure-tables__results {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 1rem 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.treasure-tables__table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  color: var(--text-body);
+  text-align: left;
+}
+
+.treasure-tables__table caption {
+  padding: 0.6rem 0 0.35rem;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  text-align: left;
+}
+
+.treasure-tables__table thead {
+  background: var(--surface-soft);
+}
+
+.treasure-tables__table :is(th, td) {
+  padding: 0 0.4rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.treasure-tables__table th {
+  padding-block: 0.4rem;
+  font-size: var(--fs-sm);
+  text-align: left;
+}
+
+.treasure-tables__table th:first-child {
+  width: 5rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+button.treasure-tables__item {
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  padding-block: 0.35rem;
+  overflow-wrap: anywhere;
+}
+
+.treasure-tables__detail {
+  font-weight: 400;
 }
 
 /* 取得視窗：說明自己捲動，選項固定在下方，長說明也不必捲到底才看到要選什麼。 */

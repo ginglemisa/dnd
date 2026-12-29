@@ -1,0 +1,36 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "treasure-tables.schema.json",
+  "title": "私人魔法物品寶藏表",
+  "description": "以中文主題名稱分組，每個主題按稀有度列出一張或多張 1d100 表。",
+  "type": "object",
+  "minProperties": 1,
+  "propertyNames": { "pattern": "\\p{Script=Han}" },
+  "additionalProperties": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["description", "tables"],
+    "properties": {
+      "description": { "type": "string", "pattern": "\\S" },
+      "tables": {
+        "type": "object",
+        "minProperties": 1,
+        "propertyNames": { "enum": ["common", "uncommon", "rare", "very-rare", "legendary"] },
+        "additionalProperties": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["max", "item"],
+            "properties": {
+              "max": { "type": "integer", "minimum": 1, "maximum": 100, "description": "含此點數的區間上限。逐列遞增，最後一列必須是 100。" },
+              "item": { "type": "string", "pattern": "\\S", "description": "SRD 或私人 DMG 魔法物品 ID。" },
+              "detail": { "type": "string", "pattern": "\\S", "description": "這個結果的補充說明。" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

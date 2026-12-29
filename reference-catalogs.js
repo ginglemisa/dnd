@@ -74,12 +74,12 @@
     });
   }
 
-  function monsterSummary(creature) {
+  function monsterSummary(creature, categories) {
     const stats = globalScope.BestiaryCatalog.getTabletopView(creature);
     if (!stats) return "";
-    const numbers = join([Number.isFinite(stats.ac) && `AC ${stats.ac}`,
-      Number.isFinite(stats.hpAverage) && `HP ${stats.hpAverage}`, stats.speed && `速度 ${stats.speed}`]);
-    return preview([numbers, stats.traitList[0]?.text && `${stats.traitList[0].name}。${stats.traitList[0].text}`,
+    const overview = join([Number.isFinite(stats.ac) && `AC ${stats.ac}`,
+      Number.isFinite(stats.hpAverage) && `HP ${stats.hpAverage}`, stats.speed && `速度 ${stats.speed}`, categories]);
+    return preview([overview, stats.traitList[0]?.text && `${stats.traitList[0].name}。${stats.traitList[0].text}`,
       stats.actions.map(action => action.name).join("、")].filter(Boolean).join("\n"));
   }
 
@@ -88,14 +88,16 @@
     const viewer = globalScope.BestiaryViewer;
     return catalog.listForBrowse().map(row => {
       const alignment = catalog.labels.ALIGNMENT[row.alignment];
+      const categories = join([row.habitatText && `棲地 ${row.habitatText}`,
+        row.treasures?.length && `寶藏 ${row.treasures.join("、")}`]);
       return {
         id: `monster:${row.id}`, group: "monster", monsterId: row.id, user: Boolean(row.user),
         name: row.name, en: row.nameEn || "", meta: meta(row.user, row.mm && "MM", viewer.getReferenceMeta(row), alignment),
         keywords: [row.type, row.fly && "飛行", row.swim && "游泳", ...(row.tags || [])].filter(Boolean).join("\n"),
-        summary: join([row.fly && "飛行", row.swim && "游泳"]),
+        summary: join([row.fly && "飛行", row.swim && "游泳", categories]),
         async loadSummary() {
           if (!catalog.getForBrowse(row.id)) await catalog.load();
-          return monsterSummary(catalog.getForBrowse(row.id));
+          return monsterSummary(catalog.getForBrowse(row.id), categories);
         },
         open: trigger => viewer.openCard(row.id, { trigger, browse: true })
       };
