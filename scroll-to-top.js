@@ -56,7 +56,8 @@
   const topButton = createButton("scrollToTopBtn", "▲");
   const bottomButton = createButton("scrollToBottomBtn", "▼");
   const buttons = [topButton, bottomButton];
-  document.body.appendChild(wrapper);
+  // 頁面上的 Tab 順序跟著畫面由上到下，視窗仍可單獨解除捲動按鈕的背景鎖。
+  document.body.insertBefore(wrapper, document.getElementById("dice-roller-fab"));
 
   // 會蓋住頁面的視窗。scroll 是內容區的候選（取第一個真的能捲的）；沒有 scroll 的視窗沒有可捲內容，開著時按鈕不顯示。
   // 新的 AppDialog 不用登記；自己做的視窗要補在這裡，並在鎖背景時跳過 #scroll-buttons。

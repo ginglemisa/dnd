@@ -1,30 +1,36 @@
 /* ===== Dice roller ===== */
 #dice-roller-fab {
   position: fixed;
-  left: max(0.95rem, calc((100vw - var(--app-max-width)) / 2 + 0.95rem));
-  bottom: 0.55rem;
+  right: var(--page-button-right);
+  bottom: var(--page-button-bottom);
   z-index: 1200;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2.5rem;
-  height: 2.5rem;
-  min-width: 2.5rem;
-  min-height: 2.5rem;
+  width: var(--dice-button-size);
+  height: var(--dice-button-size);
   padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
+  border: 2px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--input-bg);
+  box-shadow: var(--shadow-soft);
   color: inherit;
   font-size: 1.5rem;
   line-height: 1;
-  box-shadow: none;
+  transform: none;
+  translate: none;
+}
+
+#dice-roller-fab:focus-visible {
+  outline: 3px solid var(--accent-strong);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px var(--input-bg), var(--shadow-soft);
 }
 
 @media (hover: hover) and (pointer: fine) {
   #dice-roller-fab::after {
     position: absolute;
-    left: calc(100% + 0.45rem);
+    right: calc(100% + 0.6rem);
     bottom: 50%;
     padding: 0.35rem 0.55rem;
     border-radius: 0.45rem;
@@ -59,18 +65,16 @@
   0%,
   100% {
     filter: drop-shadow(0 0 0 rgba(255, 196, 64, 0));
-    transform: scale(1);
   }
 
   50% {
     filter: drop-shadow(0 0 4px rgba(255, 214, 92, 0.95)) drop-shadow(0 0 12px rgba(255, 170, 30, 0.85));
-    transform: scale(1.6);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   #dice-roller-fab.dice-roller-fab--announce {
-    animation: dice-roller-fab-announce-static 3.6s step-end 1;
+    animation-name: dice-roller-fab-announce-static;
   }
 
   @keyframes dice-roller-fab-announce-static {
@@ -82,15 +86,6 @@
       filter: none;
     }
   }
-}
-
-#dice-roller-fab:hover,
-#dice-roller-fab:focus-visible,
-#dice-roller-fab:active {
-  transform: none;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
 }
 
 .dice-roller-modal {
@@ -1075,17 +1070,6 @@ html.onboarding-tabletop.onboarding-app-bar-hidden {
   scroll-padding-top: 0;
 }
 
-/* 隱藏頁首時讓骰子暫回左下方，避免上一輪的閃光留在行動範例裡。 */
-html.onboarding-tabletop.onboarding-app-bar-hidden .tabs-shell {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-
-html.onboarding-tabletop.onboarding-app-bar-hidden #sheet-tabs-row #dice-roller-fab {
-  position: fixed;
-  visibility: visible;
-}
-
 /* 全站減少動態效果的極短過場仍會延後 visibility，導覽關閉時選單須能立即接回焦點。 */
 @media (prefers-reduced-motion: reduce) {
   .tabs-shell,
@@ -1359,8 +1343,15 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] #tour-step-progress {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* 兩處只顯示靜態光暈，避免全站的 0.01ms 動畫規則讓提示瞬間消失。 */
+  #dice-roller-fab.dice-roller-fab--announce,
   #tabletop-initiative.tour-roll-pulse {
-    animation: tour-roll-pulse-static 3.6s step-end 1;
+    animation-duration: 3.6s !important;
+    animation-timing-function: step-end;
+  }
+
+  #tabletop-initiative.tour-roll-pulse {
+    animation-name: tour-roll-pulse-static;
   }
 
   @keyframes tour-roll-pulse-static {

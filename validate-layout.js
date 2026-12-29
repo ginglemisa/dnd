@@ -544,11 +544,14 @@ async function verifyTabletopVitals(page) {
     await page.setViewportSize({ width, height });
     await settle(page);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `跑團 ${width}px 不橫向溢出`);
-    const fab = await dice.boundingBox();
+    const row = await page.locator("#sheet-tabs-row").boundingBox();
     const tabs = await primary.boundingBox();
     const menu = await page.locator("#utility-menu-toggle").boundingBox();
-    assert.ok(fab.y >= 0 && fab.y < tabs.y + tabs.height && fab.x + fab.width <= tabs.x
-      && tabs.x + tabs.width <= menu.x, `${width}px 跑團導覽由左至右為骰子、分頁和選單`);
+    const gap = menu.x - tabs.x - tabs.width;
+    assert.ok(Math.abs(tabs.x - row.x) < 1 && gap >= 0 && gap < 12
+      && Math.abs(menu.x + menu.width - row.x - row.width) < 1, `${width}px 跑團分頁用滿選單左側空間`);
+    assert.equal(await page.locator("#sheet-tabs-row #dice-roller-fab").count(), 0);
+    assert.equal(await dice.evaluate(el => getComputedStyle(el).position), "fixed");
     if (width > 720) {
       for (const selector of ["body", ".tabs-shell"]) {
         const box = await page.locator(selector).boundingBox();
@@ -563,10 +566,10 @@ async function verifyTabletopVitals(page) {
     TabletopMode.setPanel("overview");
   });
   await size(320, 568);
-  await dice.press("Tab");
-  assert.equal(await page.evaluate(() => document.activeElement.id), "tabletop-tab-overview");
-  await page.keyboard.press("Tab");
+  await page.locator("#tabletop-tab-overview").press("Tab");
   assert.equal(await page.evaluate(() => document.activeElement.id), "utility-menu-toggle");
+  await page.keyboard.press("Shift+Tab");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "tabletop-tab-overview");
   const initial = await hp();
   assert.ok(initial > 3);
   const damage = page.locator("#tabletop-life-form button[value=damage]");
@@ -670,6 +673,9 @@ async function main() {
           if (width === 375 && extreme) {
             const share = await openSharePage(browser, url, width, page);
             try {
+              const exit = await share.locator("#exit-share-mode").boundingBox();
+              const dice = await share.locator("#dice-roller-fab").boundingBox();
+              assert.ok(exit && dice && exit.x >= 0 && exit.x + exit.width <= dice.x, "手機上的離開分享模式連結不被骰子擋住");
               for (const screen of [{ name: "分享頁：數值頁", root: "#tab-basic", open: async p => p.evaluate(() => window.showTab("basic")) },
                 { name: "分享頁：法術頁", root: "#tab-spells", open: async p => p.evaluate(() => window.showTab("spells")) }]) {
                 problems.push(...(await auditScreen(share, screen, label)).map(problem => ({ ...problem, width })));

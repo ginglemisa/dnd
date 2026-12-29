@@ -43,17 +43,6 @@ html.tabletop-has-resource-tabs {
   background: transparent;
 }
 
-#sheet-tabs-row #dice-roller-fab {
-  position: static;
-  flex-shrink: 0;
-  height: 44px;
-  z-index: auto;
-}
-
-#sheet-tabs-row #dice-roller-fab::after {
-  display: none;
-}
-
 #sheet-tabs-row .tabletop-primary-tabs button {
   min-width: 0;
   min-height: 44px;

@@ -608,7 +608,7 @@ async function verifyAppearanceAndLayout(browser, page, url) {
     if (await page.evaluate(() => document.documentElement.dataset.theme) !== mode) await page.locator(".utility-menu__setting--dark").click();
     assert.deepEqual(await page.evaluate(() => [document.documentElement.dataset.uiTheme, document.documentElement.dataset.theme]), [family, mode]);
     assert.equal(await page.evaluate(() => JSON.stringify(collectStateObject())), stateBefore, "appearance controls must not change character JSON");
-    await page.reload();
+    await reloadAsOwner(page);
     assert.deepEqual(await page.evaluate(() => [document.documentElement.dataset.uiTheme, document.documentElement.dataset.theme]), [family, mode], "both settings survive reload");
     const expectedLogo = `.legal-modal-logo-${family} .legal-modal-logo-${mode}`;
     await page.goto(url);
@@ -1132,7 +1132,13 @@ async function verifyAppearanceAndLayout(browser, page, url) {
       toggle.checked = true;
       toggle.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    await page.locator("#dice-roller-fab").click();
+    const dice = page.locator("#dice-roller-fab");
+    assert.equal(await dice.evaluate(button => {
+      const style = getComputedStyle(button);
+      return button.textContent.trim() === "🎲" && parseFloat(style.borderRadius) >= button.offsetWidth / 2
+        && style.backgroundColor !== "rgba(0, 0, 0, 0)";
+    }), true, `${family} ${mode} 保留骰子圖案和圓形底色`);
+    await dice.click();
     await page.locator('[data-die="20"]').click();
     await page.locator("#dice-roller-roll").click();
     const art = page.locator(".dice-roller-animation");
@@ -1148,7 +1154,7 @@ async function verifyAppearanceAndLayout(browser, page, url) {
 
   // Existing users retain their brightness, including when no family is saved.
   await page.evaluate(() => { dndStorage.removeItem("dnd.uiTheme.v1"); dndStorage.setItem("dnd.theme.v1", "dark"); });
-  await page.reload();
+  await reloadAsOwner(page);
   assert.deepEqual(await page.evaluate(() => [document.documentElement.dataset.uiTheme, document.documentElement.dataset.theme]), ["warm", "dark"]);
   const { context, page: blocked, newTab } = await newUiContext(browser);
   await blocked.addInitScript(() => Object.defineProperty(window, "localStorage", { get() { throw new Error("Unavailable storage"); } }));
@@ -1170,6 +1176,95 @@ async function verifyAppearanceAndLayout(browser, page, url) {
   assert.deepEqual(await blocked.evaluate(() => [document.documentElement.dataset.uiTheme, document.documentElement.dataset.theme]), ["classic", "dark"]);
   await context.close();
   console.log("Appearance: four themes, persistence, keyboard, blocked storage, menu, skill layouts, tabletop and Quick Build passed.");
+}
+
+async function verifyFloatingDice(browser, url) {
+  for (const [width, height] of [[320, 568], [412, 915], [1280, 800]]) {
+    const mobile = width < 720;
+    const page = await newUiPage(browser, { viewport: { width, height }, isMobile: mobile, hasTouch: mobile, reducedMotion: "reduce" });
+    try {
+      await gotoWorkspaceSheet(page, url);
+      const cdp = await page.context().newCDPSession(page);
+      const safe = width === 412 ? { bottom: 34, right: 26 } : { bottom: 0, right: 0 };
+      if (safe.bottom) await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: safe });
+      const dice = page.locator("#dice-roller-fab");
+      const up = page.locator("#scrollToTopBtn");
+      const down = page.locator("#scrollToBottomBtn");
+      const toggleScroll = () => page.evaluate(() => document.getElementById("scroll-buttons-toggle").click());
+      const focused = () => page.evaluate(() => document.activeElement.id);
+      const center = box => box.x + box.width / 2;
+      const assertFooter = async label => {
+        await page.waitForFunction(() => document.documentElement.scrollHeight - scrollY - innerHeight < 2);
+        assert.deepEqual(await page.evaluate(() => {
+          const controls = [...document.querySelectorAll("#scroll-buttons button, #dice-roller-fab")]
+            .filter(el => el.getClientRects().length).map(el => el.getBoundingClientRect());
+          return [...document.querySelectorAll(".site-footer-links a")].filter(link => {
+            const r = link.getBoundingClientRect();
+            return !link.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))
+              || controls.some(b => b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top);
+          }).map(link => link.textContent);
+        }), [], `${label} 捲到底後每個頁尾連結都能點`);
+      };
+      const initial = await dice.boundingBox();
+      assert.ok(initial, `${width}px 角色載入時顯示骰子`);
+      const right = width - initial.x - initial.width;
+      const bottom = height - initial.y - initial.height;
+      assert.ok(initial.width === initial.height && Math.abs(initial.width - 48) <= 2
+        && right >= safe.right && right <= safe.right + 24 && bottom >= safe.bottom && bottom <= safe.bottom + 24,
+        `${width}px 骰子固定在畫面右下且避開安全區 ${JSON.stringify(initial)}`);
+
+      for (const mode of ["sheet", "tabletop"]) {
+        const label = `${width}px ${mode}`;
+        assert.equal(await page.evaluate(() => TabletopMode.getMode()), mode);
+        assert.equal(await up.isVisible(), false);
+        assert.equal(await down.isVisible(), false);
+        assert.deepEqual(await dice.boundingBox(), initial, `${label} 切換模式不移動骰子`);
+        if (!mobile) {
+          await dice.hover();
+          await page.waitForFunction(() => getComputedStyle(document.getElementById("dice-roller-fab"), "::after").opacity === "1");
+          assert.equal(await dice.evaluate(el => getComputedStyle(el, "::after").content), '"點我擲骰"');
+          // 偽元素沒有 getBoundingClientRect，直接量 Chromium 畫出的提示框。
+          const { root } = await cdp.send("DOM.getDocument");
+          const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector: "#dice-roller-fab" });
+          const { node } = await cdp.send("DOM.describeNode", { nodeId, depth: 1 });
+          const after = node.pseudoElements.find(el => el.pseudoType === "after");
+          const { model } = await cdp.send("DOM.getBoxModel", { backendNodeId: after.backendNodeId });
+          assert.ok(model.border.every((p, i) => p >= 0 && p <= (i % 2 ? height : initial.x)), `${label} 懸浮提示完整顯示在骰子左側`);
+          await page.mouse.move(0, 0);
+        }
+        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        await assertFooter(label);
+        await toggleScroll();
+        await down.click();
+        await assertFooter(label + " 開啟捲動按鈕");
+        const [upper, lower] = await Promise.all([up.boundingBox(), down.boundingBox()]);
+        assert.ok(Math.abs(center(upper) - center(initial)) < 1 && Math.abs(center(lower) - center(initial)) < 1
+          && upper.y + upper.height <= lower.y && lower.y + lower.height <= initial.y, `${label} ▲、▼、骰子由上到下排成一列`);
+        assert.deepEqual(await dice.boundingBox(), initial, `${label} 捲到底和開啟捲動按鈕不移動骰子`);
+        await page.locator("#footer-bug-report").focus();
+        for (const id of ["scrollToTopBtn", "scrollToBottomBtn", "dice-roller-fab"]) {
+          await page.keyboard.press("Tab");
+          assert.equal(await focused(), id, `${label} Tab 依畫面順序`);
+        }
+        await page.keyboard.press("Enter");
+        await page.locator("#dice-roller-modal.is-open").waitFor();
+        await page.keyboard.press("Escape");
+        await page.locator("#dice-roller-modal").waitFor({ state: "hidden" });
+        assert.equal(await focused(), "dice-roller-fab", `${label} 關閉視窗還原焦點`);
+        await page.evaluate(() => DiceRoller.setEnabled(false));
+        assert.equal(await dice.isVisible(), false);
+        const [body, top, base] = await Promise.all([page.locator("body").boundingBox(), up.boundingBox(), down.boundingBox()]);
+        assert.ok(Math.abs(height - base.y - base.height - bottom) < 1
+          && Math.abs(body.x + body.width - base.x - base.width - right) < 1
+          && top.x === base.x && top.y + top.height === base.y, `${label} 關閉擲骰時捲動按鈕回到內容區右下角`);
+        await toggleScroll();
+        await page.evaluate(() => DiceRoller.setEnabled(true, { announce: false }));
+        await dice.focus();
+        await page.evaluate(next => TabletopMode.setMode(next), mode === "sheet" ? "tabletop" : "sheet");
+        assert.equal(await focused(), "dice-roller-fab", `${label} 切換模式時骰子保留焦點`);
+      }
+    } finally { await page.close(); }
+  }
 }
 
 // 工具選單「捲動按鈕」：有視窗開著時改捲最上層視窗的內容區，按鈕貼在內容區右下角、不蓋住底部操作列；
@@ -21680,7 +21775,7 @@ function listChecks(sections) {
     verifyUserSubclassOptionsShare, verifyUserClassOptionsShare, verifyOptionLibrariesShare, verifyUserItemsShare,
     verifyShareItemDialog, verifyUserArmorShownName
   );
-  if (all || sections.has("--appearance-only")) add(verifyAppearance);
+  if (all || sections.has("--appearance-only")) add(verifyAppearance, verifyFloatingDice);
   if (sections.has("--gestures-only")) add(verifyToasts);
   if (all || sections.has("--gestures-only")) add(verifyPageSwipe);
   if (all || sections.has("--dialogs-only")) add(

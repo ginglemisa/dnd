@@ -5698,12 +5698,6 @@
     }
 
     arrangeVitals();
-    if (modeChanged) {
-      // 跑團頁沿用原本的擲骰按鈕，放在分頁左側，讓焦點順序跟著畫面走。
-      const dice = document.getElementById("dice-roller-fab");
-      const anchor = document.querySelector(nextMode === "tabletop" ? ".tabletop-primary-tabs" : "#dice-roller-modal");
-      if (dice && anchor) anchor.before(dice);
-    }
     moveSharedNotesToCurrentMode(nextMode);
 
     document

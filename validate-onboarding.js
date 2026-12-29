@@ -624,7 +624,7 @@ async function assertLayout(page) {
   assert(layout.nextVisible && !layout.overflow, JSON.stringify(layout));
 }
 
-async function verifyTooltipDrag(page) {
+async function waitForTooltipLayout(page) {
   // Mobile emulation can report the previous fixed-position rect briefly after a tour step.
   // Wait for the rendered position before choosing pointer coordinates.
   await page.waitForFunction(() => {
@@ -632,6 +632,10 @@ async function verifyTooltipDrag(page) {
     return Math.abs(tip.getBoundingClientRect().top - parseFloat(tip.style.top)) <= 1;
   });
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+}
+
+async function verifyTooltipDrag(page) {
+  await waitForTooltipLayout(page);
   const heading = await page.locator(".tour-heading-row").boundingBox();
   const before = await page.locator("#tour-tooltip").boundingBox();
   const deltaY = before.y >= 50 ? -40 : 40;
@@ -647,9 +651,8 @@ async function verifyTooltipDrag(page) {
   assert.deepEqual(await page.locator("#tour-tooltip").boundingBox(), after, "render preserves dragged position");
 }
 
-// Any non-control part drags the window; up to 75% may leave the left, right
-// or bottom edge, while the heading stays below the top edge.
-async function verifyTooltipDragLimits(page) {
+// 拖曳說明框時最多可移出畫面 75%，碰到練習用骰子則提早停下。
+async function verifyTooltipDragLimits(page, { dicePractice = false } = {}) {
   const tip = () => page.locator("#tour-tooltip").boundingBox();
   const drag = async (from, dx, dy) => {
     await page.mouse.move(from.x, from.y);
@@ -668,7 +671,14 @@ async function verifyTooltipDragLimits(page) {
   let box = await tip();
   await drag({ x: box.x + box.width / 2, y: box.y + 12 }, 0, viewport.height - 1 - (box.y + 12));
   box = await tip();
-  assert(Math.abs(box.y - (viewport.height - box.height * 0.25)) <= 1, `bottom keeps 25% visible: ${JSON.stringify(box)}`);
+  const dice = dicePractice && await page.locator("#dice-roller-fab").boundingBox();
+  if (dice && box.x + box.width > dice.x && box.x < dice.x + dice.width) {
+    const gap = dice.y - box.y - box.height;
+    assert(gap >= 0 && gap <= 16, `拖曳到最底時仍可按骰子：${JSON.stringify({ box, dice })}`);
+    await assertTourDiceClear(page, 2);
+  } else {
+    assert(Math.abs(box.y - (viewport.height - box.height * 0.25)) <= 1, `bottom keeps 25% visible: ${JSON.stringify(box)}`);
+  }
   await drag({ x: box.x + box.width / 2, y: box.y + 12 }, 0, 1 - (box.y + 12));
   box = await tip();
   assert(Math.abs(box.y - 10) <= 1, `the heading never leaves the top: ${JSON.stringify(box)}`);
@@ -818,7 +828,7 @@ async function verifyTour(page, { width, height, caster, mode, complete }) {
     await assertTourCopy(page, index, caster);
     if (index === 2) {
       await verifyTooltipDrag(page);
-      await verifyTooltipDragLimits(page);
+      await verifyTooltipDragLimits(page, { dicePractice: true });
       await assertSkillPreview(page);
     }
     if (index === 3) {
@@ -1292,6 +1302,10 @@ async function main() {
     const errors = [];
     page.on("pageerror", error => errors.push(String(error)));
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
+    if (process.argv.includes("--dice-only")) {
+      await verifyTabletopDiceAndKeyStats(browser, url);
+      return;
+    }
     if (process.argv.includes("--guides-only")) {
       await verifyHomeGuides(browser, url);
       await openCharacter(page, url);
@@ -1755,6 +1769,23 @@ async function verifyFirstTableCharacterData(browser, url) {
   });
 }
 
+async function assertTourDiceClear(page, index) {
+  await waitForTooltipLayout(page);
+  const blocked = await page.evaluate(() => {
+    const fab = document.getElementById("dice-roller-fab");
+    const dice = fab.getBoundingClientRect();
+    const hit = (el, r) => el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    const problems = hit(fab, dice) ? [] : [fab.id];
+    for (const el of document.querySelectorAll("#tour-tooltip, #tour-step-text, .tour-btn-row button")) {
+      const r = el.getBoundingClientRect();
+      if ((r.left < dice.right && r.right > dice.left && r.top < dice.bottom && r.bottom > dice.top)
+        || (el.matches("button") && !hit(el, r))) problems.push(el.id);
+    }
+    return problems;
+  });
+  assert.deepEqual(blocked, [], `${page.viewportSize().width}px 導覽第 ${index + 1} 步說明與按鈕不遮擋骰子，按鈕都可操作`);
+}
+
 async function verifyTabletopDiceAndKeyStats(browser, url) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
@@ -1814,7 +1845,9 @@ async function verifyTabletopDiceAndKeyStats(browser, url) {
   await ready(page, 2);
   const skillRoll = page.locator(".tabletop-skills .tabletop-inline-roll").first();
   assert.equal(await skillRoll.isDisabled(), true);
-  await page.locator("#tour-step-text .tour-step-action").click();
+  await page.locator("#tour-next-btn").press("Tab");
+  assert.equal(await page.evaluate(() => document.activeElement.matches(".tour-step-action")), true, "可用鍵盤開啟擲骰功能");
+  await page.keyboard.press("Enter");
   await page.waitForFunction(() => DiceRoller.isEnabled() && !document.querySelector(".tabletop-skills .tabletop-inline-roll").disabled);
   // The dice button glows undimmed instead of a toast.
   assert.equal(await page.locator("#dice-roller-fab").evaluate(el => el.classList.contains("dice-roller-fab--announce")), true);
@@ -1844,11 +1877,6 @@ async function verifyTabletopDiceAndKeyStats(browser, url) {
   assert.deepEqual(await page.evaluate(() => [onboardingTour.active, onboardingTour.currentIndex]), [true, 3]);
 
   // Steps 3 and 4 let the dice button open the roller above the tour; closing it returns to the tour.
-  const fabIsMasked = () => page.evaluate(() => {
-    const rect = document.getElementById("dice-roller-fab").getBoundingClientRect();
-    return document.elementsFromPoint((rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2)
-      .some(element => element.classList.contains("tour-mask"));
-  });
   const rollerState = () => page.evaluate(() => ({
     open: document.getElementById("dice-roller-fab").getAttribute("aria-expanded") === "true",
     active: onboardingTour.active,
@@ -1862,14 +1890,12 @@ async function verifyTabletopDiceAndKeyStats(browser, url) {
       await page.locator("#tour-prev-btn").click();
       await ready(page, 2);
     }
-    assert.equal(await fabIsMasked(), false, `step ${index + 1} keeps the dice button usable`);
-    // Earlier roll results can briefly cover the dice button.
-    await page.waitForFunction(() => {
-      const rect = document.getElementById("dice-roller-fab").getBoundingClientRect();
-      return !document.elementsFromPoint((rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2)
-        .some(element => element.closest("#app-toast"));
-    }, null, { timeout: 10000 });
-    await page.locator("#dice-roller-fab").click({ force: true });
+    await assertTourDiceClear(page, index);
+    if (index === 3) {
+      await page.locator(".tour-step-action").press("Shift+Tab");
+      assert.equal(await page.evaluate(() => document.activeElement.id), "dice-roller-fab");
+      await page.keyboard.press("Enter");
+    } else await page.locator("#dice-roller-fab").click();
     await page.waitForFunction(() => document.getElementById("dice-roller-modal").classList.contains("is-open"));
     assert.deepEqual(await rollerState(), { open: true, active: true, index, aboveTour: true, tourInert: true });
     await page.locator('#dice-roller-modal [data-die="20"]').click();
@@ -1892,7 +1918,7 @@ async function verifyTabletopDiceAndKeyStats(browser, url) {
       `${close} closes only the roller on step ${index + 1}`);
     assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById("tour-tooltip")).visibility), "visible");
   }
-  await page.locator("#dice-roller-fab").click({ force: true });
+  await page.locator("#dice-roller-fab").click();
   await page.waitForFunction(() => document.getElementById("dice-roller-modal").classList.contains("is-open"));
   await page.evaluate(() => onboardingTour.stop());
   await closed(page);
@@ -1937,6 +1963,34 @@ async function verifyTabletopDiceAndKeyStats(browser, url) {
   await page.waitForFunction(() => window.DiceRoller?.isEnabled());
   assert.equal(await page.locator("#dice-roller-fab").evaluate(el => el.classList.contains("dice-roller-fab--announce")), false);
   await page.close();
+
+  for (const viewport of [{ width: 320, height: 568 }, { width: 412, height: 915 }]) {
+    const mobile = await browser.newPage({ viewport, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+    try {
+      await openCharacter(mobile, url);
+      await mobile.evaluate(() => {
+        DiceRoller.setEnabled(false);
+        onboardingTour.start(2, "tabletop");
+      });
+      for (const index of [2, 3]) {
+        if (index === 3) await mobile.locator("#tour-next-btn").tap();
+        await ready(mobile, index);
+        if (index === 2) {
+          await mobile.locator("#tour-step-text .tour-step-action").tap();
+          assert.equal(await mobile.locator("#dice-roller-fab").evaluate(el =>
+            el.classList.contains("dice-roller-fab--announce") && !el.inert), true, "導覽骰子發光時即可操作");
+        }
+        await assertTourDiceClear(mobile, index);
+        await mobile.locator("#dice-roller-fab").tap();
+        await mobile.locator("#dice-roller-modal.is-open").waitFor();
+        await mobile.locator("#dice-roller-close").tap();
+        await mobile.locator("#dice-roller-modal").waitFor({ state: "hidden" });
+        await ready(mobile, index);
+      }
+      await mobile.locator("#tour-skip-btn").tap();
+      await closed(mobile);
+    } finally { await mobile.close(); }
+  }
   console.log("First-table tour dice link, synced initiative/dice pulse, in-tour skill/initiative rolls, roller trial above the tour and temporary initiative/speed examples passed.");
 }
 

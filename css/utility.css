@@ -706,10 +706,31 @@ html[data-theme="dark"] .feat-icon-btn--add {
 }
 
 /* ===== Floating UI ===== */
+/* 兩種模式共用頁面右下角。頁尾依啟用的按鈕留白，離線版沒有 footer 也適用。 */
+body {
+  --page-button-right: max(0.95rem, env(safe-area-inset-right, 0px));
+  --page-button-bottom: calc(0.55rem + env(safe-area-inset-bottom, 0px));
+  --dice-button-size: 3rem;
+  --scroll-button-size: 2.5rem;
+  --scroll-button-right: max(var(--page-button-right), calc((100vw - var(--app-max-width)) / 2 + 0.95rem));
+  --scroll-button-bottom: var(--page-button-bottom);
+}
+
+body:where(:has(> #dice-roller-fab:not(.is-hidden))) {
+  --scroll-button-right: calc(var(--page-button-right) + (var(--dice-button-size) - var(--scroll-button-size)) / 2);
+  --scroll-button-bottom: calc(var(--page-button-bottom) + var(--dice-button-size) + 0.75rem);
+  --share-exit-right: calc(var(--page-button-right) + var(--dice-button-size) + 0.5rem);
+  padding-bottom: var(--scroll-button-bottom);
+}
+
+body:where(:has(#scroll-buttons-toggle:checked)) {
+  padding-bottom: calc(var(--scroll-button-bottom) + 2 * var(--scroll-button-size) + 0.5rem);
+}
+
 #exit-share-mode:not([hidden]) {
   position: fixed;
-  right: max(3rem, calc((100vw - var(--app-max-width)) / 2 + 3rem));
-  bottom: 0.85rem;
+  right: max(var(--share-exit-right, 3rem), calc((100vw - var(--app-max-width)) / 2 + 3rem));
+  bottom: calc(0.85rem + env(safe-area-inset-bottom, 0px));
   z-index: 999;
   padding: 0 0.35rem;
   border-radius: 4px;
@@ -723,15 +744,15 @@ html[data-theme="dark"] .feat-icon-btn--add {
   cursor: pointer;
 }
 
-#scrollToTopBtn {
+/* 視窗內由 scroll-to-top.js 依內容區覆寫位置與層級，換位置不做轉場。 */
+#scrollToTopBtn,
+#scrollToBottomBtn {
   position: fixed;
-  right: max(0.95rem, calc((100vw - var(--app-max-width)) / 2 + 0.95rem));
-  bottom: calc(0.55rem + 2.5rem);
-  z-index: 999;
-  width: 2.5rem;
-  height: 2.5rem;
-  min-width: 2.5rem;
-  min-height: 2.5rem;
+  right: var(--scroll-button-right);
+  width: var(--scroll-button-size);
+  height: var(--scroll-button-size);
+  min-width: var(--scroll-button-size);
+  min-height: var(--scroll-button-size);
   padding: 0;
   display: inline-flex;
   align-items: center;
@@ -744,42 +765,17 @@ html[data-theme="dark"] .feat-icon-btn--add {
   line-height: 1;
   box-shadow: none;
   opacity: 1;
+  transition: none;
+}
+
+#scrollToTopBtn {
+  bottom: calc(var(--scroll-button-bottom) + var(--scroll-button-size));
+  z-index: 999;
 }
 
 #scrollToBottomBtn {
-  position: fixed;
-  right: max(0.95rem, calc((100vw - var(--app-max-width)) / 2 + 0.95rem));
-  bottom: 0.55rem;
+  bottom: var(--scroll-button-bottom);
   z-index: 1100;
-  width: 2.5rem;
-  height: 2.5rem;
-  min-width: 2.5rem;
-  min-height: 2.5rem;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: inherit;
-  font-size: 1.5rem;
-  line-height: 1;
-  box-shadow: none;
-  opacity: 1;
-}
-
-:where(html:not([data-ui-theme="warm"])) #scrollToBottomBtn {
-  transition: bottom 0.2s ease;
-}
-
-:where(html[data-ui-theme="warm"]) #scrollToBottomBtn {
-  transition: bottom 120ms ease;
-}
-
-/* 有視窗開著時，位置與層級由 scroll-to-top.js 依視窗的內容區寫在按鈕上；換位置不做轉場。 */
-#scroll-buttons.is-in-modal > button {
-  transition: none;
 }
 
 html:where([data-ui-theme="warm"])[data-theme="dark"] :is(#scrollToTopBtn, #scrollToBottomBtn) {

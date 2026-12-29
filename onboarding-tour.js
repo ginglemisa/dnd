@@ -365,13 +365,15 @@
       window.DiceRoller.setEnabled(true, { announce: true });
       // Started in the same frame as the glow so both pulse together.
       this.steps[this.currentIndex]?.onDiceEnabled?.();
+      // 骰子獨立於跑團面板，發光的第一幀就要讓出遮罩並解除背景鎖。
+      if (isCurrent()) this.renderStep({ animate: false, ensureFocus: false });
       // Close the dice spotlight on whichever step is shown when the glow ends.
       document.getElementById("dice-roller-fab")?.addEventListener("animationend", () => {
         if (this.active && !this.isTransitioning) this.renderStep({ animate: false, ensureFocus: false });
       }, { once: true });
       // Tabletop re-renders the now-enabled roll buttons on the next frame.
       await waitForLayoutStability();
-      if (isCurrent()) this.renderStep({ animate: false, ensureFocus: false });
+      if (isCurrent() && !this.isDiceRollerOpen()) this.renderStep({ animate: false, ensureFocus: false });
     }
 
     // Dice-practice steps let the dice button open the roller above the tour.
@@ -391,6 +393,11 @@
       const fab = document.getElementById("dice-roller-fab");
       if (!fab?.classList.contains("dice-roller-fab--announce") && !this.getTourDiceButton()) return null;
       return this.getHoleFromElements([fab], 12);
+    }
+
+    // 說明框只有在同一側才需讓出骰子的聚光範圍。切步動畫與手動拖曳也沿用同一界線。
+    getDiceClearanceTop(left, width, diceHole) {
+      return diceHole && left < diceHole.right && left + width > diceHole.left ? diceHole.top : Infinity;
     }
 
     pulseTourInitiative() {
@@ -2344,6 +2351,13 @@
       const previousTop = contentChanged ? null : previousPosition?.top ?? null;
       if (tooltipHole) this.positionTooltip(tooltipHole, placement, visibleHoles, previousTop);
       else this.positionTooltipWithoutHighlight();
+      const diceHole = this.getDiceButtonHole();
+      if (diceHole) {
+        // 短螢幕讓內文捲動，盡量保留上方的練習目標與下方的導覽按鈕。
+        const rect = this.tooltip.getBoundingClientRect();
+        const available = this.getDiceClearanceTop(rect.left, rect.width, diceHole) - rect.top;
+        if (available < rect.height) this.tooltip.style.maxHeight = `${Math.max(135, available)}px`;
+      }
       this.applyTooltipDragPosition();
       const position = {
         left: parseFloat(this.tooltip.style.left),
@@ -2381,7 +2395,9 @@
       const from = Array.from({ length: count }, (_, i) => previousHoles[i] || collapse(holes[i]));
       const to = Array.from({ length: count }, (_, i) => holes[i] || collapse(previousHoles[i]));
       const startPosition = previousPosition || position;
-      const maskOnlyHoles = [this.getDiceButtonHole()].filter(Boolean);
+      const diceHole = this.getDiceButtonHole();
+      const maskOnlyHoles = diceHole ? [diceHole] : [];
+      const tooltipRect = diceHole && this.tooltip.getBoundingClientRect();
       const paint = progress => {
         const lerp = (a, b) => a + (b - a) * progress;
         const currentHoles = progress === 1 ? holes : from.map((hole, i) => ({
@@ -2392,8 +2408,11 @@
         this.applyMasksForHoles([...currentHoles, ...maskOnlyHoles]);
         this.focusRings.forEach((ring, i) => this.setFocusRing(ring, currentHoles[i]));
         if (position && this.tooltipDragPointerId === null && !this.tooltipDragPosition) {
-          this.tooltip.style.left = `${lerp(startPosition.left, position.left)}px`;
-          this.tooltip.style.top = `${lerp(startPosition.top, position.top)}px`;
+          const left = lerp(startPosition.left, position.left);
+          const top = lerp(startPosition.top, position.top);
+          const limit = tooltipRect ? this.getDiceClearanceTop(left, tooltipRect.width, diceHole) - tooltipRect.height : Infinity;
+          this.tooltip.style.left = `${left}px`;
+          this.tooltip.style.top = `${Math.min(top, limit)}px`;
         }
       };
       this.hasPresentedStep = true;
@@ -2606,10 +2625,10 @@
       const width = this.tooltip?.offsetWidth || 0;
       const height = this.tooltip?.offsetHeight || 0;
       const minTop = 10 + (parseFloat(getComputedStyle(this.overlay).paddingTop) || 0);
-      return {
-        left: Math.min(Math.max(-width * 0.75, left), window.innerWidth - width * 0.25),
-        top: Math.min(Math.max(minTop, top), Math.max(minTop, window.innerHeight - height * 0.25))
-      };
+      const x = Math.min(Math.max(-width * 0.75, left), window.innerWidth - width * 0.25);
+      const limit = this.getDiceClearanceTop(x, width, this.getDiceButtonHole()) - height;
+      const maxTop = Math.min(limit, window.innerHeight - height * 0.25);
+      return { left: x, top: Math.max(minTop, Math.min(top, maxTop)) };
     }
 
     isScrollableTourText(target) {
@@ -2765,7 +2784,7 @@
     getTourFocusableButtons() {
       return [
         ...this.getAllowedTourElements().filter(element => !this.tabletopActionPreview || element.tabIndex >= 0),
-        ...(this.kind === "tabletop" ? Array.from(this.text.querySelectorAll("summary")) : []),
+        ...(this.kind === "tabletop" ? Array.from(this.text.querySelectorAll("summary, .tour-step-action")) : []),
         this.prevBtn,
         this.skipBtn,
         this.nextBtn
@@ -2794,7 +2813,8 @@
         ? (event.shiftKey ? buttons.length - 1 : 0)
         : (currentIndex + direction + buttons.length) % buttons.length;
       event.preventDefault();
-      buttons[nextIndex].focus({ preventScroll: true });
+      const button = buttons[nextIndex];
+      button.focus({ preventScroll: !button.matches(".tour-step-action") });
     }
 
     preventScrollEvent(event) {
