@@ -369,7 +369,7 @@
   function getProficiencyBonusByLevel(level) {
     const lv = Number.parseInt(level, 10);
     if (!Number.isFinite(lv) || lv <= 0) return '';
-    const base = lv >= 17 ? 6 : lv >= 13 ? 5 : lv >= 9 ? 4 : lv >= 5 ? 3 : 2;
+    const base = globalScope.calculateProficiencyBonus(lv);
     return `+${base + pdfMagicProficiencyBonus}`;
   }
 
@@ -441,10 +441,10 @@
     return classStates.find((item) => item.entry.classId === classId)?.state || null;
   }
 
-  // 總等級的文字：兼職時是各職業等級加總；單職業照舊是等級欄。
+  // 兼職以角色卡的有效職業計算，排除暫缺作品。單職業保留等級欄空白的寫法。
   function getPdfTotalLevelText(state) {
-    const entries = getPdfClassEntries(state);
-    return entries.length > 1 ? String(entries.reduce((total, entry) => total + entry.level, 0)) : state.level;
+    return getPdfClassEntries(state).length > 1
+      ? String(globalScope.getCharacterTotalLevel(state, { withoutClass: true })) : state.level;
   }
 
   // 生命骰：同種骰子合併，照職業順序 [{ die, count }]（最大值，不看用量）。和數值頁同一個來源：character-rules.js 的
@@ -518,13 +518,21 @@
 
   function getWeaponProficiencyTextForPdf(state) {
     const classKey = normalizeText(state?.class);
-    const categories = getClassRules(classKey)?.proficiencies?.weapons?.categories || [];
-    // 兼職（C7）：其他職業兼職那一份的武器類別（例如法師兼職戰士的軍用武器）和選項給予一樣接在起始職業的文字後面。
-    const multiclassCategories = (getPdfProficiencySources(state) || []).filter((source) => !source.starting)
-      .flatMap((source) => source.proficiencies.weapons?.categories || []);
-    const extra = [...new Set([...multiclassCategories, ...getActiveClassGrantsForPdf(state).flatMap((item) => item.grants.weapons || []), ...(pdfUserGrants?.weaponCategories || [])])]
+    const starting = getClassRules(classKey)?.proficiencies?.weapons || {};
+    const categories = starting.categories || [];
+    const multiclass = (getPdfProficiencySources(state) || []).filter((source) => !source.starting)
+      .map((source) => source.proficiencies.weapons || {});
+    const addedCategories = new Set([...multiclass.flatMap((weapons) => weapons.categories || []),
+      ...getActiveClassGrantsForPdf(state).flatMap((item) => item.grants.weapons || []), ...(pdfUserGrants?.weaponCategories || [])]);
+    const extra = [...addedCategories]
       .filter((category) => !categories.includes(category) && WEAPON_CATEGORY_LABELS[category])
       .map((category) => WEAPON_CATEGORY_LABELS[category]);
+    // 兼職取得的軍用武器熟練可能限於某些屬性。已有整類或相同屬性時不重列。
+    if (!categories.includes('martial') && !addedCategories.has('martial')) {
+      for (const property of new Set(multiclass.flatMap((weapons) => weapons.martialWithProperty || []))) {
+        if (!starting.martialWithProperty?.includes(property)) extra.push(`具${property}的軍用武器`);
+      }
+    }
     const propertyLabel = id => (globalScope.EQUIPMENT_WEAPON_PROPERTIES || []).find(property => property.id === id)?.label || id;
     const items = (pdfUserGrants?.weaponItems || []).map(item => /^user-item-/u.test(item)
       ? (globalScope.MagicItemCatalog?.get?.(item) ? globalScope.MagicItemCatalog.getShownName(globalScope.MagicItemCatalog.getDisplayName(item, {}), { plain: true }) : '') : item);
@@ -1238,7 +1246,7 @@ function isWeaponRowEmpty(payload, slot) {
   const STARTING_FEAT_SOURCE = /^derived-feat-(?:background|human-origin|user-race-[a-z0-9]{8}-origin)$/;
 
   function getSelectedFeatEntries(state) {
-    return Object.keys(state)
+    const entries = Object.keys(state)
       // Match source rows only, excluding feat-choice mirrors and Magic Initiate subfields.
       .filter((key) => /^feat-\d+$/.test(key) || STARTING_FEAT_SOURCE.test(key) || /^derived-feat-(?:fighting-style-[a-z]+(?:-\d+)?|[a-z]+-level-\d+|lessons-\d+)$/.test(key))
       .sort((a, b) => {
@@ -1251,8 +1259,20 @@ function isWeaponRowEmpty(payload, slot) {
       .map((key) => ({
         key,
         name: normalizeText(state[key])
-      }))
-      .filter((entry) => entry.name);
+      }));
+    // 自創職業只在能力或選項的 picks 記專長。取匯出當下仍有的專長格，沿用來源列鍵讀取魔法學徒的法表。
+    const picks = state.__userContentPicks;
+    if (picks && state['manual-feat-management'] !== true) {
+      for (const { classId, level } of globalScope.getCharacterClassEntries?.(state, { blank: 0 }) || []) {
+        for (const { key, type } of globalScope.UserContent?.getClassFeatSlots?.(classId, level, picks) || []) {
+          const name = normalizeText(globalScope.UserContent.getClassFeatSelection(key, picks));
+          // 刪除作品或修改格子類別時，存檔仍保留舊選擇。
+          const rule = globalScope.getFeatRules?.(name);
+          if (rule && [].concat(type).includes(rule.type)) entries.push({ key: `derived-feat-${key}`, name });
+        }
+      }
+    }
+    return entries.filter((entry) => entry.name);
   }
 
   function getMagicInitiateFeatLines(state, featKey) {
@@ -1272,6 +1292,10 @@ function isWeaponRowEmpty(payload, slot) {
   // PDF 專長欄的各行：專長內容檔的 pdf（featText.pdf，第一行是標題）；不認得的專長只列名稱。
   function getFeatPdfLines(featName, options = {}) {
     const lines = [...(globalScope.getFeatText?.(featName)?.pdf || [normalizeText(featName)])];
+    const rule = globalScope.getFeatRules?.(featName);
+    if (rule?.type === 'epic' && rule.source !== 'user') {
+      lines[0] = lines[0].replace(/[（(]傳奇恩惠[）)]$/u, '');
+    }
     const officialName = getOfficialSheetName(OFFICIAL_SHEET_FEAT_NAMES, featName, options);
     if (officialName && lines[0].startsWith(featName)) {
       lines[0] = `${officialName}${lines[0].slice(featName.length)}`;
@@ -1283,12 +1307,23 @@ function isWeaponRowEmpty(payload, slot) {
     if (entry.name === '魔法學徒') {
       return getMagicInitiateFeatLines(state, entry.key);
     }
-    // 異獸之友（5b）：有夥伴時第三行「夥伴:巨蜘蛛」（beastCompanion 是生物 ID；怪物資料庫找不到時不印）。
-    if (entry.name === '異獸之友') {
-      const companion = state.beastCompanion && globalScope.BestiaryCatalog?.list?.().find(row => row.id === state.beastCompanion);
-      return [...getFeatPdfLines(entry.name, options), ...(companion ? [`夥伴:${companion.name}`] : [])];
+    const lines = getFeatPdfLines(entry.name, options);
+    // 專長次數沿用角色卡的總等級（留白時視為 1 級）與魔法物品加值。只展開效果，保留玩家自訂的名稱。
+    const width = getPdfTextSpecs(options).feats1.maxUnitsPerLine;
+    for (let i = 1; i < lines.length; i++) {
+      const line = lines[i].replace(/\{proficiency\}/gu, () =>
+        getPdfProficiencyValueByLevel(globalScope.getCharacterTotalLevel(state, { withoutClass: true })));
+      // 窄欄換行時將句尾括註整段移到下一行，避免把數字從中間拆開。
+      const note = countDisplayUnits(line) > width && line.match(/^(.+?)([（(][^（）()]+[）)])$/u);
+      lines[i] = note && countDisplayUnits(note[1]) <= width && countDisplayUnits(note[2]) <= width
+        ? `${note[1]}\n${note[2]}` : line;
     }
-    return getFeatPdfLines(entry.name, options);
+    // 與挑選夥伴的清單共用查詢，找不到資料時不印。
+    if (entry.name === '異獸之友') {
+      const companion = state.beastCompanion && globalScope.BestiaryCatalog?.getRowForTabletop?.(state.beastCompanion);
+      if (companion && (!companion.summon || companion.user)) lines.push(`夥伴:${companion.name}`);
+    }
+    return lines;
   }
 
   // The title-only fallback must omit Magic Initiate's chosen spell list.

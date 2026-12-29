@@ -791,6 +791,15 @@ async function verifyMainClassOptions(page, classId) {
   console.log("潮紋路引：兼職選項、短休取消與換選、降級、分享、缺件重開與恢復通過。");
 }
 
+async function classFeatPdfTexts(page, snapshot) {
+  if (!await page.evaluate(() => typeof buildPdfFieldPayload === "function")) await page.addScriptTag({ url: "/pdf-field-map.js" });
+  return page.evaluate(saved => {
+    const state = saved || collectStateObject({ includeDerivedSpellRows: true });
+    return ["official", "third-party"].flatMap(sheetTemplate => ["editable", "compact"].map(outputMode =>
+      buildPdfFieldPayload(state, { sheetTemplate, outputMode })[sheetTemplate === "official" ? "feat-trat" : "feats1"]));
+  }, snapshot);
+}
+
 async function verifyMainClassFeatChoice(page, classId) {
   const featId = "user-feat-tidebone";
   const { featureId, background } = await page.evaluate(async ({ classId, featId }) => {
@@ -870,7 +879,12 @@ async function verifyMainClassFeatChoice(page, classId) {
   const activeSlot = () => page.evaluate(key => getFeatUsageEntries().filter(entry => entry.spec.key === key && entry.usable)
     .map(entry => entry.value), featureId);
   assert.deepEqual(await activeSlot(), ["強韌體魄"]);
+  const hpEffect = await page.evaluate(() => getFeatText("強韌體魄").pdf[1]);
+  for (const text of await classFeatPdfTexts(page)) assert.ok(text.replaceAll("\n", "").includes(hpEffect), "主職專長格印出內建專長的效果");
   assert.equal(await page.evaluate(key => UserContent.setClassFeatSelection(key, "箭術"), featureId), false);
+  await source.selectOption("魔法學徒");
+  await page.locator(`#derived-feat-${featureId}-magic-initiate-class`).selectOption("wizard");
+  for (const text of await classFeatPdfTexts(page)) assert.match(text, /法師表2戲1環/u, "魔法學徒沿用職業專長格的法表");
   await source.selectOption(featId);
   assert.deepEqual(await activeSlot(), [featId]);
   const classRecord = await page.evaluate(({ classId, background }) => {
@@ -900,6 +914,11 @@ async function verifyMainClassFeatChoice(page, classId) {
   assert.deepEqual(active.resistances, ["cold"]);
   assert.equal(active.owned.filter(id => id === "user-feat-docksong").length, 1);
   assert.ok(active.works.includes(featId));
+  for (const text of await classFeatPdfTexts(page)) {
+    assert.equal(text.split("\n").filter(line => line === "潮骨之力").length, 1, "兼職的自創專長只印一次名稱");
+    assert.ok(text.replaceAll("\n", "").includes(hpEffect), "保留起始職業的專長");
+    assert.doesNotMatch(text, /user-feat-|cold/u);
+  }
   assert.deepEqual(await page.evaluate(id => getFeatChoiceSpecs().filter(spec => spec.classId === id).map(spec => spec.type), classId),
     [["origin", "general"], "style"]);
   const shareUrl = new URL(page.url());
@@ -927,6 +946,7 @@ async function verifyMainClassFeatChoice(page, classId) {
   assert.ok(!lowered.works.includes(featId));
   assert.equal(lowered.sharedSubchoice, undefined);
   assert.deepEqual(lowered.resistances, []);
+  for (const text of await classFeatPdfTexts(page)) assert.doesNotMatch(text, /潮骨之力/u, "降級保留的專長不印出");
   await removeWithReview(page, page.evaluate(async ({ classId, background, classRecord }) => {
     const saved = collectStateObject();
     if (!(await UserContent.removeClass(classId)).ok || !(await UserContent.saveClass(classRecord)).ok) throw new Error("Expected to restore the class.");
@@ -1476,10 +1496,23 @@ async function testClassOptionChoices(browser, url) {
     const styleActive = () => page.evaluate(() => hasFightingStyleFeature()
       && getFeatUsageEntries().some(entry => entry.usable && entry.value === "箭術"));
     assert.ok(await styleActive());
+    const styleState = await page.evaluate(() => collectStateObject());
     await page.evaluate(() => { openCharacterFeatures("class"); });
     await page.locator("#" + magic).check();
     assert.equal(await row.count(), 0);
     assert.equal(await page.evaluate(() => hasFightingStyleFeature()), false);
+    for (const text of await classFeatPdfTexts(page, styleState)) assert.match(text, /遠程武器命中\+2/u, "依匯出時的選項印出戰鬥風格");
+    for (const feat of ["user-feat-missing1", "強韌體魄"]) {
+      const picks = { ...styleState.__userContentPicks, [style]: { feat: [feat] } };
+      for (const text of await classFeatPdfTexts(page, { ...styleState, __userContentPicks: picks })) {
+        assert.equal(text, "", "暫缺或類別不符的職業專長不印出");
+      }
+    }
+    for (const text of await classFeatPdfTexts(page)) assert.equal(text, "", "切換到戲法時不印出先前的專長");
+    for (const text of await classFeatPdfTexts(page, { ...styleState, "manual-feat-management": true, "feat-0": "防禦" })) {
+      assert.match(text, /穿甲AC\+1/u);
+      assert.doesNotMatch(text, /遠程武器命中/u, "自行管理時不混入自動專長");
+    }
     const pick = n => page.locator(`#${magic}-pick-spell${n}-1`);
     assert.equal(await pick(1).locator('option[value="sacred-flame"]').count(), 0);
     await pick(1).selectOption("druidcraft");

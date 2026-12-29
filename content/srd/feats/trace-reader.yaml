@@ -22,4 +22,4 @@ actions:
     key: dynamic-action-feat-trace-reader
     level: 4
     useResource: true
-pdf: [蛛絲馬跡(通用), 10分問現場3題, 熟練次/長休]
+pdf: [蛛絲馬跡(通用), 10分問現場3題, "{proficiency}次/長休"]

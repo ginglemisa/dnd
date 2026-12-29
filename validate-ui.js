@@ -1474,8 +1474,11 @@ async function verifyPdf(page, fieldsOnly) {
   assert.deepEqual(await page.evaluate(async () => {
     await window.seedWorkspaceTestLibrary({ version: 1, feats: [
       { id: "user-feat-pdfgen01", name: "雙持防禦", type: "general", effects: [{ name: "格擋", text: "雙持武器時 AC +1，另有很長的說明。" }] },
+      { id: "user-feat-pdfepic1", name: "夜行（傳奇恩惠）", type: "epic", effects: [{ name: "夜行", text: "說明。" }] },
       { id: "user-feat-pdfsty01", name: "旋風架式", type: "style", effects: [{ name: "旋風", text: "說明。" }] }] });
     try {
+      const custom = buildPdfFieldPayload({ level: "19", "feat-0": "user-feat-pdfepic1" });
+      if (custom.feats1 !== "夜行（傳奇恩惠）") throw new Error("PDF 應保留自創專長名稱中的括號");
       const payload = buildPdfFieldPayload({ class: "fighter", level: "4", "derived-feat-fighter-level-4": "user-feat-pdfgen01", "derived-feat-fighting-style-fighter": "user-feat-pdfsty01" });
       return [payload.feats1.replace(/\n/gu, ""), `${payload.classFeatures1}\n${payload.classFeatures2}`.split("\n").find(line => line.startsWith("等級 1：戰鬥風格"))];
     } finally {
@@ -1603,11 +1606,43 @@ async function verifyPdf(page, fieldsOnly) {
     for (const [feat, title] of [["廢物新生", "廢物新生(起源)"], ["道聽塗說", "道聽塗說(起源)"], ["苦中作樂", "苦中作樂(起源)"],
       ["蛛絲馬跡", "蛛絲馬跡(通用)"], ["跑酷高手", "跑酷高手(通用)"], ["生死之交", "生死之交(通用)"]]) {
       for (const sheetTemplate of ["official", undefined]) {
-        const payload = buildPdfFieldPayload({ "feat-0": feat }, sheetTemplate ? { sheetTemplate } : {});
+        const payload = buildPdfFieldPayload({ level: "4", "feat-0": feat }, sheetTemplate ? { sheetTemplate } : {});
         const lines = payload[sheetTemplate ? "feat-trat" : "feats1"];
         // 每一行都完整（沒有被折成兩行）。
-        if (!lines.startsWith(`${title}\n`) || !getFeatText(feat).pdf.every(line => lines.split("\n").includes(line))) {
+        if (!lines.startsWith(`${title}\n`) || !getFeatText(feat).pdf.every(line => lines.split("\n").includes(line.replace("{proficiency}", "2")))) {
           throw new Error(`PDF original feat lines (${sheetTemplate || "default"}): ${feat}: ${lines}`);
+        }
+      }
+    }
+    for (const sheetTemplate of ["official", "third-party"]) {
+      const official = sheetTemplate === "official";
+      const field = official ? "feat-trat" : "feats1";
+      const extra = official ? "class-a-2" : "classFeatures2";
+      for (const outputMode of ["editable", "compact"]) {
+        const options = { sheetTemplate, outputMode };
+        const epic = "暗夜精魂恩惠";
+        const sample = { level: "19", "derived-feat-human-origin": "道聽塗說", "feat-0": epic };
+        if (!buildPdfFieldPayload({ "feat-0": "道聽塗說" }, options)[field].endsWith("\n2次/長休")) {
+          throw new Error("未填等級時專長次數應與角色卡相同");
+        }
+        const lines = buildPdfFieldPayload(sample, options)[field].split("\n");
+        if (!lines.includes(epic) || !lines.includes("6次/長休") || lines.join("").includes("傳奇恩惠")) {
+          throw new Error(`PDF epic boon and proficiency: ${sheetTemplate}/${outputMode} ${lines}`);
+        }
+        const overflow = Object.fromEntries(Array.from({ length: 16 }, (_, i) => [`feat-${i}`, "熟習"]));
+        const crowded = buildPdfFieldPayload({ ...overflow, "feat-0": epic, "feat-16": epic }, options);
+        if (!crowded[field].startsWith(epic + "\n") || !crowded[extra].replaceAll("\n", "").endsWith(epic)) {
+          throw new Error(`PDF epic boon titles: ${sheetTemplate}/${outputMode}`);
+        }
+        const multi = { class: "wizard", level: "3", __multiclass: { enabled: true, classes: [{ classId: "fighter", level: 2 }] },
+          "feat-0": "蛛絲馬跡" };
+        for (const bonus of [1, 0]) {
+          const result = buildPdfFieldPayload(multi, { ...options, magicProficiencyBonus: bonus });
+          if (!result[field].endsWith(`\n${3 + bonus}次/長休`)) throw new Error(`PDF feat proficiency: ${result[field]}`);
+        }
+        const missing = buildPdfFieldPayload({ ...multi, class: "user-cl-orphan01", "feat-0": "道聽塗說" }, options);
+        if (missing[official ? "pro" : "proficiencyBonus1"] !== "+2" || !missing[field].endsWith("\n2次/長休")) {
+          throw new Error("PDF 不應把暫缺主職的等級計入兼職角色的熟練加值");
         }
       }
     }
@@ -17345,11 +17380,16 @@ async function verifyPrivateMonsterPlay(browser, url) {
     assert.equal(await card.locator("[data-bestiary-roll], .bestiary-card__intro").count(), 0, "挑選只看資料卡");
     await card.locator(".app-dialog__actions button").click();
     await page.waitForFunction(() => document.getElementById("beastCompanion")?.value === "mm_fixture");
+    await page.addScriptTag({ url: "/pdf-field-map.js" });
+    const companionPdf = () => page.evaluate(() => buildPdfFieldPayload(collectStateObject()).feats1.replaceAll("\n", ""));
+    assert.match(await companionPdf(), /夥伴:測試霜獸/u, "PDF 印出已選擇的 MM 夥伴名稱");
     assert.deepEqual(await page.evaluate(() => [JSON.parse(collectJsonExportText().text).beastCompanion,
       JSON.stringify(collectShareState()).includes("mm_fixture")]), ["mm_fixture", false]);
     assert.ok(await page.evaluate(() => saveAllFields()));
     await reloadAsOwner(page);
     const companion = page.locator("#feats-area [data-beast-companion]");
+    await page.addScriptTag({ url: "/pdf-field-map.js" });
+    assert.doesNotMatch(await companionPdf(), /夥伴:|mm_fixture|測試霜獸/u, "缺包時不印內部 ID 或上次的名稱");
     assert.match(await companion.locator(".beast-companion__warn").textContent(), /找不到夥伴的 MM 資料，已保留選擇。補回內容包/u);
     const backup = await page.evaluate(() => JSON.parse(collectJsonExportText().text));
     assert.deepEqual([await page.locator("#beastCompanion").inputValue(), backup.beastCompanion,
@@ -21453,6 +21493,20 @@ async function verifyPdfOutput(browser, url, fieldsOnly) {
     await gotoWorkspaceSheet(page, url);
     await verifyPdf(page, fieldsOnly);
     if (!fieldsOnly) await verifyPdfClassNameFit(page);
+    await page.evaluate(async () => {
+      const id = "user-cl-frost001";
+      const profession = { id, name: "刻霜師", shortName: { medium: "刻霜", narrow: "霜", pdf: "霜" }, hitDie: 8,
+        primaryAbility: { all: ["智力"] }, saves: ["敏捷", "智力"], skills: { choose: 2, from: "any" },
+        proficiencies: {}, multiclass: { proficiencies: { weapons: { martialWithProperty: ["靈巧"] } } },
+        subclassLevels: [], spellcasting: { progression: "none" }, featureSeq: 0, features: [] };
+      if (!(await UserContent.replaceLibrary({ version: UserContent.VERSION, classes: [profession] })).ok) throw new Error("建立測試職業失敗");
+      for (const [sheetTemplate, field] of [["official", "wp_pro"], ["third-party", "weaponsProficiency1"]]) {
+        const state = { class: "wizard", level: "3", __multiclass: { enabled: true, classes: [{ classId: id, level: 2 }] } };
+        const narrow = buildPdfFieldPayload(state, { sheetTemplate })[field];
+        const full = buildPdfFieldPayload({ ...state, class: "fighter" }, { sheetTemplate })[field];
+        if (narrow !== "簡易武器和具靈巧的軍用武器" || full !== "簡易武器和軍用武器") throw new Error(`PDF 兼職武器熟練 ${narrow} / ${full}`);
+      }
+    });
   } finally { await page.close(); }
 }
 

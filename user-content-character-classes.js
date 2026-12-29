@@ -789,13 +789,13 @@ const createUserCharacterClasses = ({
     });
   }
 
-  function getClassFeatSlots(classId, level) {
-    return classChoiceSources(activeUserClassFeatures([{ classId, level }])).filter(({ feature }) => feature.feat)
+  function getClassFeatSlots(classId, level, picks = session.subclassPicks) {
+    return classChoiceSources(activeUserClassFeatures([{ classId, level }], picks), picks).filter(({ feature }) => feature.feat)
       .map(({ feature, id }) => ({ key: id, label: feature.name, type: feature.feat.slice(), level: feature.level }));
   }
 
-  function getClassFeatSelection(featureId) {
-    return isClassPickSource(featureId) ? session.subclassPicks[featureId]?.feat?.[0] || "" : "";
+  function getClassFeatSelection(featureId, picks = session.subclassPicks) {
+    return isClassPickSource(featureId) ? picks[featureId]?.feat?.[0] || "" : "";
   }
 
   function setClassFeatSelection(featureId, featId) {
