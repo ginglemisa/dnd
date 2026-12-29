@@ -18555,8 +18555,10 @@ async function verifyUnreadableLibraryTabs(browser, url) {
     for (const width of [320, 720]) {
       await page.setViewportSize({ width, height: 800 });
       for (const mode of ["sheet", "tabletop"]) {
-        assert.deepEqual(await page.evaluate(mode => {
+        assert.deepEqual(await page.evaluate(async mode => {
           TabletopMode.setMode(mode);
+          // 切換寬度和模式後，等兩則提示的頁首高度與捲動位置都更新再量。
+          await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
           scrollTo({ top: 0, behavior: "instant" });
           const [save, library] = ["autosave-alert", "library-alert"].map(id => document.getElementById(id).getBoundingClientRect());
           return { apart: save.height > 40 && library.top >= save.bottom, fits: library.right <= innerWidth && library.height < 60,
