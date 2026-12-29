@@ -60,26 +60,29 @@
   document.body.insertBefore(wrapper, document.getElementById("dice-roller-fab"));
 
   // 會蓋住頁面的視窗。scroll 是內容區的候選（取第一個真的能捲的）；沒有 scroll 的視窗沒有可捲內容，開著時按鈕不顯示。
-  // 新的 AppDialog 不用登記；自己做的視窗要補在這裡，並在鎖背景時跳過 #scroll-buttons。
+  // footer 只列出底部操作列，讓 toast 留出整列高度。新 AppDialog 不用登記，自製視窗鎖背景時要跳過 #scroll-buttons 和 #app-toast。
   const MODALS = [
-    { selector: ".app-dialog", scroll: [".equipment-shop__list", ".magic-item-detail", ".app-dialog__body"] },
-    { selector: "#quick-build-wizard", openClass: "open", scroll: [".quick-build-body"] },
-    { selector: "#quick-build-spell-detail", openClass: "open", scroll: ["#quick-build-spell-detail-content"] },
-    { selector: "#quick-build-pact-tome", openClass: "open", scroll: [".quick-build-pact-tome-body"] },
-    { selector: "#adventure-journal", scroll: [".journal-body"] },
+    { selector: ".app-dialog", scroll: [".equipment-shop__list", ".magic-item-detail", ".app-dialog__body"],
+      footer: ":scope > .app-dialog__surface > .app-dialog__actions, .share-link__copy" },
+    { selector: "#quick-build-wizard", openClass: "open", scroll: [".quick-build-body"], footer: ".quick-build-footer" },
+    { selector: "#quick-build-spell-detail", openClass: "open", scroll: ["#quick-build-spell-detail-content"], footer: ".quick-build-spell-prepare" },
+    { selector: "#quick-build-pact-tome", openClass: "open", scroll: [".quick-build-pact-tome-body"], footer: ".quick-build-pact-tome-actions" },
+    { selector: "#adventure-journal", scroll: [".journal-body"], footer: ".journal-footer" },
     { selector: "#deity-info-modal", openClass: "open", scroll: [".deity-info-content"] },
-    { selector: "#equipment-detail-modal", openClass: "open", scroll: [".equipment-detail-modal__content"] },
-    { selector: "#tabletop-condition-modal", scroll: [".tabletop-condition-modal__body"] },
-    { selector: ".money-modal", scroll: [".money-log-list", ".money-modal-card"] },
-    { selector: "#point-buy-modal", openClass: "open", scroll: [".point-buy-modal-card"] },
+    { selector: "#equipment-detail-modal", openClass: "open", scroll: [".equipment-detail-modal__content"], footer: ".equipment-detail-modal__actions" },
+    { selector: "#tabletop-condition-modal", scroll: [".tabletop-condition-modal__body"], footer: ".tabletop-condition-modal__actions" },
+    { selector: ".money-modal", scroll: [".money-log-list", ".money-modal-card"], footer: ".money-panel-actions, #money-submit-btn" },
+    { selector: "#point-buy-modal", openClass: "open", scroll: [".point-buy-modal-card"], footer: ".point-buy-actions" },
     { selector: "#default-ability-class-modal", openClass: "open", scroll: [".default-ability-class-card"] },
-    { selector: ".pdf-export-flow-modal", scroll: [".pdf-export-flow-modal__card"] },
-    { selector: "#dice-roller-modal", openClass: "is-open", scroll: [".dice-roller-stage.is-history"] },
-    { selector: "#legal-modal", scroll: [".legal-modal-card"] },
-    { selector: "#ability-choice-modal", openClass: "open" },
-    { selector: "#point-buy-exit-modal", openClass: "open" },
+    { selector: ".pdf-export-flow-modal", scroll: [".pdf-export-flow-modal__card"], footer: ".pdf-export-flow-modal__actions" },
+    { selector: "#dice-roller-modal", openClass: "is-open", scroll: [".dice-roller-stage.is-history"],
+      footer: ".dice-roller-controls, .dice-ability-apply, .has-followup .dice-roller-automated-results button" },
+    { selector: "#legal-modal", scroll: [".legal-modal-card"], footer: ".legal-modal-actions" },
+    { selector: "#ability-choice-modal", openClass: "open", footer: ".ability-choice-actions" },
+    { selector: "#point-buy-exit-modal", openClass: "open", footer: ".point-buy-exit-actions" },
     { selector: "#spell-qr-modal", openClass: "open" },
-    { selector: "#tabletop-avatar-modal" }
+    { selector: "#tabletop-avatar-modal", footer: ".tabletop-avatar-modal__actions" },
+    { selector: "#tour-overlay", footer: "#tour-tooltip" }
   ];
 
   const toggle = document.getElementById("scroll-buttons-toggle");
@@ -129,12 +132,68 @@
   };
   const queueUpdateInModal = () => { if (activeRoot) queueUpdate(); };
 
+  // 以操作列頂緣量到底，包含置中視窗下方的空間。鍵盤可能只縮短或平移可視區域。
+  let toastFooters = [];
+  let toastFrame = 0;
+  const movesWithContent = footer => footer.matches("#tour-tooltip, #dice-roller-stage button");
+  function positionToasts() {
+    window.cancelAnimationFrame(toastFrame);
+    const stack = document.getElementById("app-toast");
+    if (!stack?.childElementCount) return;
+    const viewport = window.visualViewport;
+    const visibleTop = viewport?.offsetTop || 0;
+    const height = window.innerHeight - visibleTop;
+    stack.style.setProperty("--toast-keyboard", `${Math.max(0, height - (viewport?.height ?? height))}px`);
+    stack.style.setProperty("--toast-viewport", `${height}px`);
+    // 導覽框和捲動內容末端的按鈕不一定靠近底部。下方放得下時，提示留在原位。
+    const movable = toastFooters.some(movesWithContent);
+    if (movable) stack.style.removeProperty("--toast-actions");
+    const defaultTop = movable ? stack.getBoundingClientRect().top : 0;
+    let inset = 0;
+    for (const footer of toastFooters) {
+      const rect = footer.getBoundingClientRect();
+      if (rect.height && rect.bottom > defaultTop && rect.top >= visibleTop) inset = Math.max(inset, window.innerHeight - rect.top);
+    }
+    // 視窗滑入或縮放時，transform 不會觸發 ResizeObserver。
+    if (toastFooters.some(footer => footer.parentElement?.getAnimations?.().some(animation => animation.playState === "running"))) {
+      toastFrame = window.requestAnimationFrame(positionToasts);
+    }
+    stack.style.setProperty("--toast-actions", `${inset}px`);
+  }
+
+  const toastResize = window.ResizeObserver ? new ResizeObserver(positionToasts) : null;
+  const toastMove = window.MutationObserver ? new MutationObserver(positionToasts) : null;
+  function watchToastFooters(modal) {
+    const stack = document.getElementById("app-toast");
+    // 導覽說明框可以拖動，仍要讓開頁面上發光的骰子。
+    const tour = modal?.root.id === "tour-overlay";
+    const rows = stack?.childElementCount && modal?.entry.footer ? Array.from(modal.root.querySelectorAll(modal.entry.footer)) : [];
+    if (rows.length !== toastFooters.length || rows.some((row, i) => row !== toastFooters[i])) {
+      toastResize?.disconnect();
+      toastMove?.disconnect();
+      toastFooters = rows;
+      for (const footer of rows) {
+        toastResize?.observe(footer);
+        toastResize?.observe(footer.parentElement);
+        if (tour) toastMove?.observe(footer, { attributes: true, attributeFilter: ["style"] });
+        if (movesWithContent(footer)) toastResize?.observe(stack);
+      }
+    }
+    if (!stack?.childElementCount) return;
+    stack.classList.toggle("is-in-modal", Boolean(modal) && !tour);
+    positionToasts();
+  }
+  window.visualViewport?.addEventListener("resize", positionToasts);
+  window.visualViewport?.addEventListener("scroll", positionToasts);
+
   const rootObserver = window.MutationObserver ? new MutationObserver(queueUpdate) : null;
   const contentObserver = window.MutationObserver ? new MutationObserver(queueUpdate) : null;
   const resizeObserver = window.ResizeObserver ? new ResizeObserver(queueUpdate) : null;
   const observedRoots = new WeakSet();
   const observeRoots = () => {
     if (!rootObserver) return;
+    const stack = document.getElementById("app-toast");
+    if (stack) rootObserver.observe(stack, { childList: true });
     MODALS.forEach((entry) => {
       document.querySelectorAll(entry.selector).forEach((root) => {
         if (observedRoots.has(root)) return;
@@ -147,11 +206,14 @@
   function update() {
     updateQueued = false;
     const modal = findTopModal();
+    watchToastFooters(modal);
     const target = modal ? findScrollTarget(modal) : null;
     const root = modal ? modal.root : null;
 
     if (root !== activeRoot) {
       contentObserver?.disconnect();
+      activeRoot?.removeEventListener("scroll", positionToasts, true);
+      root?.addEventListener("scroll", positionToasts, { capture: true, passive: true });
       // 視窗內容換頁、換步驟或展開後，能不能捲、內容區在哪裡都可能改變。
       if (root) contentObserver?.observe(root, { childList: true, subtree: true });
       activeRoot = root;

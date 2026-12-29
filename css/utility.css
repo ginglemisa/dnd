@@ -87,7 +87,7 @@ button.share-mode-tip__toggle:focus-visible {
 }
 
 /* 自動存檔失敗、自創房規讀不到的提示接在導覽列下緣，捲動時仍看得到，可以同時出現。
-   --app-header-offset 一起加高，頁面、戰況列與 toast 都會讓開。 */
+   --app-header-offset 一起加高，頁面與戰況列都會讓開。 */
 html.has-autosave-alert {
   --autosave-alert-height: 3.25rem;
 }
@@ -714,6 +714,7 @@ body {
   --scroll-button-size: 2.5rem;
   --scroll-button-right: max(var(--page-button-right), calc((100vw - var(--app-max-width)) / 2 + 0.95rem));
   --scroll-button-bottom: var(--page-button-bottom);
+  --page-button-clearance: var(--scroll-button-bottom);
 }
 
 body:where(:has(> #dice-roller-fab:not(.is-hidden))) {
@@ -724,7 +725,8 @@ body:where(:has(> #dice-roller-fab:not(.is-hidden))) {
 }
 
 body:where(:has(#scroll-buttons-toggle:checked)) {
-  padding-bottom: calc(var(--scroll-button-bottom) + 2 * var(--scroll-button-size) + 0.5rem);
+  --page-button-clearance: calc(var(--scroll-button-bottom) + 2 * var(--scroll-button-size) + 0.5rem);
+  padding-bottom: var(--page-button-clearance);
 }
 
 #exit-share-mode:not([hidden]) {

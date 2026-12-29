@@ -4781,15 +4781,19 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] .app-dialog__button--dange
   }
 }
 
-/* 訊息固定在畫面上方，不擋視窗底部的按鈕。最新一則在最上面。 */
+/* 最新訊息從下方推入。視窗操作列與螢幕鍵盤的位置由 scroll-to-top.js 量測。 */
 .app-toast-stack {
+  --toast-bottom: max(var(--page-button-clearance), calc(var(--toast-actions, 0px) + 0.75rem),
+    calc(var(--toast-keyboard, 0px) + var(--page-button-bottom)));
   position: fixed;
-  top: max(0.75rem, env(safe-area-inset-top, 0px));
+  bottom: var(--toast-bottom);
   right: 0;
   left: 0;
+  /* 多則長訊息各自捲動，避免整疊訊息占滿可操作區域。 */
+  max-height: min(50vh, var(--toast-viewport, 100vh) - var(--toast-bottom) - max(0.75rem, env(safe-area-inset-top, 0px)));
   z-index: var(--z-toast);
   display: flex;
-  flex-direction: column-reverse;
+  flex-direction: column;
   align-items: flex-end;
   gap: 0.5rem;
   padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
@@ -4797,13 +4801,9 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] .app-dialog__button--dange
   pointer-events: none;
 }
 
-/* 導覽列可操作時讓開分頁與戰況列。視窗開啟後導覽列停用，訊息貼齊最上緣。 */
-body:not(.workspace-home-open) > .site-header:not([inert]) ~ .app-toast-stack {
-  top: calc(var(--app-header-offset) + env(safe-area-inset-top, 0px));
-}
-
-html.tabletop-has-glance body:not(.workspace-home-open) > .site-header:not([inert]) ~ .app-toast-stack {
-  top: calc(var(--tabletop-glance-bottom) + 0.25rem);
+.workspace-home-open > .app-toast-stack,
+.app-toast-stack.is-in-modal {
+  --page-button-clearance: 0px;
 }
 
 .app-toast {
@@ -4812,6 +4812,8 @@ html.tabletop-has-glance body:not(.workspace-home-open) > .site-header:not([iner
   align-items: flex-start;
   gap: 0.75rem;
   width: min(32rem, 100%);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 0.8rem 0.95rem;
   border: 1px solid var(--border-strong);
   border-left: 4px solid var(--accent);

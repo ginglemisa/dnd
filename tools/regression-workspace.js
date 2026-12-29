@@ -63,7 +63,7 @@ async function swipeToastsAway(page) {
     const toast = await toasts.last().elementHandle({ timeout: 1000 }).catch(() => null);
     if (!toast) return;
     try {
-      // 切換分頁時訊息會跟著戰況列移動。hover 會等它停穩並確認沒被別的東西蓋住。
+      // 視窗開關或按鈕換排會移動訊息。hover 會等它停穩並確認沒被別的東西蓋住。
       await toast.hover({ timeout: 2000 });
       const box = await toast.boundingBox();
       const x = box.x + box.width / 2;

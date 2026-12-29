@@ -1776,6 +1776,14 @@ async function assertTourDiceClear(page, index) {
     const dice = fab.getBoundingClientRect();
     const hit = (el, r) => el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
     const problems = hit(fab, dice) ? [] : [fab.id];
+    for (const toast of document.querySelectorAll(".app-toast")) {
+      const box = toast.getBoundingClientRect();
+      if (box.top < 0 || box.bottom > innerHeight) problems.push("toast 超出畫面");
+      for (const control of [fab, ...document.querySelectorAll("#tour-tooltip button")]) {
+        const r = control.getBoundingClientRect();
+        if (r.left < box.right && r.right > box.left && r.top < box.bottom && r.bottom > box.top) problems.push("toast 遮住 " + control.id);
+      }
+    }
     for (const el of document.querySelectorAll("#tour-tooltip, #tour-step-text, .tour-btn-row button")) {
       const r = el.getBoundingClientRect();
       if ((r.left < dice.right && r.right > dice.left && r.top < dice.bottom && r.bottom > dice.top)
@@ -1980,6 +1988,8 @@ async function verifyTabletopDiceAndKeyStats(browser, url) {
           assert.equal(await mobile.locator("#dice-roller-fab").evaluate(el =>
             el.classList.contains("dice-roller-fab--announce") && !el.inert), true, "導覽骰子發光時即可操作");
         }
+        await mobile.evaluate(() => DiceRoller.rollExpression("1d6", { label: "導覽試擲" }));
+        await mobile.locator(".app-toast__message", { hasText: "導覽試擲" }).waitFor();
         await assertTourDiceClear(mobile, index);
         await mobile.locator("#dice-roller-fab").tap();
         await mobile.locator("#dice-roller-modal.is-open").waitFor();

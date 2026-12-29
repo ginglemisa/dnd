@@ -113,11 +113,19 @@
     return timer.id ? Math.max(0, timer.expiresAt - performance.now()) : timer.remaining;
   }
 
-  function removeToast(toast) {
+  function removeToast(toast, frames, duration = TOAST_MOTION_MS) {
     clearToastTimer(toast);
-    if (!toast.isConnected) return;
-    const stack = toast.parentElement;
-    reflowToasts(stack, () => toast.remove());
+    if (!toast.isConnected || toast.dataset.dismissing) return;
+    const finish = () => {
+      if (toast.isConnected) reflowToasts(toast.parentElement, () => toast.remove());
+    };
+    if (prefersReducedToastMotion()) return finish();
+    toast.dataset.dismissing = "true";
+    toast.setAttribute("aria-hidden", "true");
+    toast.animate(frames || [
+      { translate: "0 0", opacity: 1 },
+      { translate: "0 -0.5rem", opacity: 0 }
+    ], { duration, easing: "ease-out" }).finished.then(finish, finish);
   }
 
   // 離開畫面時只記下剩餘時間，回來再繼續倒數。Infinity 表示不自動消失。
@@ -190,21 +198,13 @@
         ? outward && Math.abs(travel) >= TOAST_FLICK_DISTANCE
         : Math.abs(travel) >= Math.max(72, toast.offsetWidth * 0.25);
       if (event.type === "pointerup" && moving && dismiss) {
-        clearToastTimer(toast);
-        toast.dataset.dismissing = "true";
-        toast.setAttribute("aria-hidden", "true");
-        if (prefersReducedToastMotion()) {
-          removeToast(toast);
-        } else {
-          const targetX = Math.sign(travel) * (window.innerWidth + toast.offsetWidth);
-          // Leave at about the release speed, never slower than the usual exit.
-          const duration = Math.max(120, Math.min(TOAST_MOTION_MS, Math.abs(targetX - deltaX) / Math.max(Math.abs(velocity), 0.5)));
-          toast.animate([
-            { transform: `translateX(${deltaX}px)`, opacity: Number(toast.style.opacity) },
-            { transform: `translateX(${targetX}px)`, opacity: 0 }
-          ], { duration, easing: "ease-out" }).finished
-            .then(() => removeToast(toast), () => removeToast(toast));
-        }
+        const targetX = Math.sign(travel) * (window.innerWidth + toast.offsetWidth);
+        // Leave at about the release speed, never slower than the usual exit.
+        const duration = Math.max(120, Math.min(TOAST_MOTION_MS, Math.abs(targetX - deltaX) / Math.max(Math.abs(velocity), 0.5)));
+        removeToast(toast, [
+          { transform: `translateX(${deltaX}px)`, opacity: Number(toast.style.opacity) },
+          { transform: `translateX(${targetX}px)`, opacity: 0 }
+        ], duration);
         return;
       }
       if (moving && !prefersReducedToastMotion()) {
@@ -243,19 +243,26 @@
     if (options.passive === true && duration !== Infinity) toast.dataset.passive = "true";
     else enableToastSwipe(toast);
     reflowToasts(stack, () => {
+      // 連擲時只替換上一筆短提示，保留玩家還沒關閉的長訊息。
+      if (options.variant === "dice-roll") dismissToasts({ variant: "dice-roll", keepPersistent: true });
       if (stack.children.length >= MAX_TOASTS) {
         const oldest = Array.from(stack.children).find(item => !isPersistentToast(item)) || stack.firstElementChild;
         clearToastTimer(oldest);
         oldest.remove();
       }
+      // 已有訊息時，先放入完整文字才能量到推移的高度。初次顯示則先讓讀屏辨認即時區域。
+      if (stack.childElementCount) text.textContent = normalizedMessage;
+      else window.requestAnimationFrame(() => {
+        if (toast.isConnected) text.textContent = normalizedMessage;
+      });
       stack.appendChild(toast);
     });
     if (!prefersReducedToastMotion()) {
-      toast.animate([{ opacity: 0 }, { opacity: 1 }], { duration: TOAST_MOTION_MS, easing: "ease-out" });
+      toast.animate([
+        { translate: "0 0.5rem", opacity: 0 },
+        { translate: "0 0", opacity: 1 }
+      ], { duration: TOAST_MOTION_MS, easing: "ease-out" });
     }
-    window.requestAnimationFrame(() => {
-      if (toast.isConnected) text.textContent = normalizedMessage;
-    });
     scheduleToastRemoval(toast, duration);
   }
 

@@ -2436,7 +2436,7 @@ async function assertStackOrder(page) {
   const tops = await page.locator("#app-toast .app-toast").evaluateAll(toasts =>
     toasts.map(toast => toast.getBoundingClientRect().top)
   );
-  assert(tops.every((top, index) => index === 0 || top < tops[index - 1]), `Newest toast must be above older toasts: ${tops}`);
+  assert(tops.every((top, index) => index === 0 || top > tops[index - 1]), `Newest toast must be below older toasts: ${tops}`);
 }
 
 async function swipeToast(page, index, direction, distance) {
@@ -2462,7 +2462,7 @@ async function waitToastsIdle(page) {
 }
 
 // The slide that fills a removed toast's gap starts in the same task as the removal: note then whether the oldest
-// toast (lowest in the stack) is sliding, so a busy machine cannot let the 220 ms motion finish before the test looks.
+// toast (highest in the stack) is sliding, so a busy machine cannot let the 220 ms motion finish before the test looks.
 async function watchToastReflow(page) {
   await page.evaluate(() => {
     window.toastReflowSeen = null;
@@ -3278,8 +3278,8 @@ async function verifyToasts(browser) {
   await assertStackOrder(desktop);
   assert.equal(await desktop.locator("#app-toast").evaluate(stack => {
     const rect = stack.getBoundingClientRect();
-    return rect.top >= 0 && rect.top < 20 && rect.bottom < window.innerHeight / 2;
-  }), true, "Toast stack should open at the top of the viewport");
+    return rect.top > window.innerHeight / 2 && rect.bottom <= window.innerHeight && window.innerHeight - rect.bottom < 20;
+  }), true, "Toast stack should open at the bottom of the viewport");
   assert.equal(await desktop.locator(".app-toast button").count(), 0, "Toasts have no close button");
   assert.equal(await desktop.locator('.app-toast[data-variant="dice-roll"]').count(), 1);
   assert.equal(await desktop.locator(".app-toast").evaluateAll(toasts =>
@@ -3299,6 +3299,12 @@ async function verifyToasts(browser) {
   await dragToast(desktop, 0, 56);
   await waitToastsIdle(desktop);
   assert.deepEqual(await toastMessages(desktop), ["第二則", "第四則"], "A quick short mouse drag still keeps the toast");
+  const longRoll = "擲骰補充說明".repeat(9);
+  await desktop.evaluate(long => {
+    for (const message of [long, "第一次", "第二次"]) AppDialog.notify(message, { variant: "dice-roll" });
+  }, longRoll);
+  await waitToastsIdle(desktop);
+  assert.deepEqual(await toastMessages(desktop), ["第四則", longRoll, "第二次"], "連擲只取代上一次的短骰點提示");
   assert.deepEqual(errors, []);
   await desktop.close();
 
@@ -3316,7 +3322,7 @@ async function verifyToasts(browser) {
   await watchToastReflow(mobile);
   await swipeToast(mobile, 1, 1, 160);
   await mobile.waitForFunction(() => document.querySelectorAll("#app-toast .app-toast").length === 2);
-  assert.equal(await mobile.evaluate(() => window.toastReflowSeen), true, "Toast below a swiped item should slide up");
+  assert.equal(await mobile.evaluate(() => window.toastReflowSeen), true, "Toast above a swiped item should slide into the gap");
   await waitToastsIdle(mobile);
   assert.deepEqual(await toastMessages(mobile), ["甲", "丙"]);
   await assertStackOrder(mobile);
@@ -3345,9 +3351,22 @@ async function verifyToasts(browser) {
   await mobile.waitForFunction(() => document.querySelectorAll("#app-toast .app-toast").length === 1);
   assert.deepEqual(await toastMessages(mobile), ["丙"], "A quick short flick dismisses the toast");
   await touch.close();
-  await mobile.evaluate(() => AppDialog.notify("短暫", { duration: 80 }));
+  await mobile.evaluate(() => {
+    AppDialog.notify("短暫", { duration: 80 });
+    // 建立及開始關閉時讀動畫，避免忙碌時錯過 220ms 的移動。
+    const toast = document.getElementById("app-toast").lastElementChild;
+    const y = frame => parseFloat(frame.translate?.split(" ")[1] || 0);
+    const rises = fading => toast.getAnimations().some(animation => {
+      const [from, to] = animation.effect.getKeyframes();
+      return y(from) > y(to) && (fading ? from.opacity > to.opacity : from.opacity < to.opacity);
+    });
+    window.toastMotion = [rises(false)];
+    const observer = new MutationObserver(() => { observer.disconnect(); window.toastMotion.push(rises(true)); });
+    observer.observe(toast, { attributes: true, attributeFilter: ["data-dismissing"] });
+  });
   await mobile.getByText("短暫").waitFor({ state: "visible" });
   await mobile.waitForFunction(() => !Array.from(document.querySelectorAll(".app-toast__message")).some(el => el.textContent === "短暫"));
+  assert.deepEqual(await mobile.evaluate(() => window.toastMotion), [true, true], "提示出現與逾時淡出時都向上移動");
   assert.deepEqual(await toastMessages(mobile), ["丙"], "Each toast keeps its own timeout");
   await verifyToastTiming(mobile);
   assert.deepEqual(errors, []);
@@ -3370,6 +3389,125 @@ async function verifyToasts(browser) {
   await reduced.close();
 
   console.log("AppDialog toast stack, timeout, mouse drag, hold timeout, and touch swipes passed.");
+}
+
+// 同一則提示跨越各種視窗。比對實際位置，避免固定墊高一排按鈕也能過關。
+async function verifyToastPlacement(browser, url) {
+  for (const [width, height] of [[320, 568], [412, 915], [1280, 800]]) {
+    const mobile = width < 720;
+    const page = await newUiPage(browser, { viewport: { width, height }, isMobile: mobile, hasTouch: mobile, reducedMotion: "reduce" });
+    try {
+      await disableClassPrompts(page);
+      await gotoWorkspaceSheet(page, url);
+      const safe = width === 412 ? 34 : 0;
+      if (safe) {
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom: safe } });
+      }
+      const above = async selector => {
+        const { top, bottom, limit } = await page.locator(".app-toast").evaluate(async (toast, { selector, safe }) => {
+          // 讓視窗換層與 ResizeObserver 的定位生效。
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          const { top, bottom } = toast.getBoundingClientRect();
+          const limit = selector ? document.querySelector(selector).getBoundingClientRect().top
+            : visualViewport.offsetTop + visualViewport.height - safe;
+          return { top, bottom, limit };
+        }, { selector, safe });
+        assert(top >= 0 && bottom <= limit + 1 && bottom >= limit - 24,
+          `${width}px 提示應緊鄰 ${selector || "可視區域底部"} 上方，實際 ${top}～${bottom}，界線 ${limit}`);
+      };
+      await page.evaluate(() => AppDialog.notify("位置測試", { duration: Infinity }));
+      await waitToastsIdle(page);
+      await above("#dice-roller-fab");
+      await page.evaluate(() => DiceRoller.setEnabled(false));
+      await above();
+      await page.evaluate(() => {
+        DiceRoller.setEnabled(true, { announce: false });
+        void AppDialog.showContent({ title: "換排", allowNested: true, actions: ["甲", "乙", "丙"].map(label => ({ label })) });
+      });
+      const actions = ".app-dialog__actions";
+      const rows = () => page.locator(actions).evaluate(el => new Set([...el.children].map(button => button.offsetTop)).size);
+      assert.equal(await rows(), 1);
+      await above(actions);
+      await page.locator(actions + " button").evaluateAll(buttons => buttons.forEach(button => { button.textContent = "這次要換排".repeat(5); }));
+      assert.equal(await rows(), 3);
+      await above(actions);
+      await page.evaluate(() => { void AppDialog.showContent({ title: "無操作列", showActions: false, content: document.createElement("input") }); });
+      await above();
+      if (width === 320) {
+        // 模擬鍵盤縮短可視區域，接著頁面平移到輸入欄。版面視窗大小不變。
+        await page.locator(".app-dialog input").focus();
+        await page.evaluate(() => {
+          Object.defineProperty(visualViewport, "height", { configurable: true, value: 290 });
+          visualViewport.dispatchEvent(new Event("resize"));
+        });
+        await above();
+        await page.evaluate(() => {
+          Object.defineProperty(visualViewport, "offsetTop", { configurable: true, value: 70 });
+          visualViewport.dispatchEvent(new Event("scroll"));
+        });
+        await above();
+        await page.evaluate(() => {
+          delete visualViewport.height;
+          delete visualViewport.offsetTop;
+          visualViewport.dispatchEvent(new Event("resize"));
+        });
+      }
+      await page.keyboard.press("Escape");
+      await above(actions);
+      await page.keyboard.press("Escape");
+      await above("#dice-roller-fab");
+      await page.evaluate(() => { void showShareLinkDialog(location.href); });
+      await above(".share-link__copy");
+      await page.keyboard.press("Escape");
+      await page.locator("#dice-roller-fab").click();
+      await page.locator("#dice-roller-modal.is-open").waitFor();
+      await above(".dice-roller-controls");
+      await page.locator("#dice-roller-close").click();
+      await page.locator("#dice-roller-modal").waitFor({ state: "hidden" });
+      await page.evaluate(() => AdventureJournal.open());
+      await above(".journal-footer");
+      await page.locator('#adventure-journal [data-journal-action="close"]').click();
+      await page.evaluate(() => quickBuild.open());
+      await above(".quick-build-footer:not([hidden])");
+      await page.locator("#quick-build-wizard .quick-build-close").click();
+      if (mobile) await verifyDamageToasts(page);
+    } finally { await page.close(); }
+  }
+}
+
+async function verifyDamageToasts(page) {
+  await page.evaluate(async () => {
+    await applyStateObject({ class: "fighter", level: "1", race: "human", background: "sage", str: "16", dex: "14", con: "14", hp: "10",
+      "weapon-attack-automation": true, "auto-calculate-key-stats-toggle": true, mainHand: "巨劍",
+      __inventory: { version: 1, items: [{ uid: "sword", itemId: "巨劍", quantity: 1 }] } });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("actions");
+    TabletopActions.setMode("action");
+    AppDialog.dismissToasts();
+    window.damageRolls = [];
+    window.addEventListener("diceroll", ({ detail }) => window.damageRolls.push(detail.label + "：" + detail.equation));
+  });
+  const card = page.locator('#tabletop-weapon-summary section[aria-label="主手武器攻擊"]');
+  const damage = card.locator('button[aria-label$="傷害"]');
+  await damage.waitFor();
+  // 操作必須在上一則提示仍顯示時就能完成。
+  const tap = button => button.tap({ timeout: 2000 });
+  for (let i = 0; i < 3; i++) await tap(damage);
+  await waitToastsIdle(page);
+  const rolls = await page.evaluate(() => window.damageRolls);
+  assert.equal(rolls.length, 3);
+  assert.equal(await page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1") || "[]").length), 3,
+    "連擲的三筆傷害都保留在紀錄中");
+  assert.deepEqual(await toastMessages(page), rolls.slice(-1), "連擲三次只顯示最後一筆傷害");
+  const hp = page.locator("#tabletop-glance");
+  await tap(hp);
+  await tap(hp);
+  await tap(card.locator("[data-weapon-switch]"));
+  await page.locator(".tabletop-weapon-switch__select").first().waitFor();
+  await page.keyboard.press("Escape");
+  await tap(card.locator('button[aria-label$="命中"]'));
+  await page.locator(".app-toast__message", { hasText: "命中" }).waitFor();
 }
 
 async function verifyToastPointerIsolation(page, touch) {
@@ -21776,10 +21914,10 @@ function listChecks(sections) {
     verifyShareItemDialog, verifyUserArmorShownName
   );
   if (all || sections.has("--appearance-only")) add(verifyAppearance, verifyFloatingDice);
-  if (sections.has("--gestures-only")) add(verifyToasts);
+  if (all || sections.has("--gestures-only") || sections.has("--dialogs-only")) add(verifyToasts, verifyToastPlacement);
   if (all || sections.has("--gestures-only")) add(verifyPageSwipe);
   if (all || sections.has("--dialogs-only")) add(
-    verifyToasts, verifyShareDialog, verifyScrollButtonsInModals, verifyAboutRoutes, verifyAdventurersLeagueRulesPhone,
+    verifyShareDialog, verifyScrollButtonsInModals, verifyAboutRoutes, verifyAdventurersLeagueRulesPhone,
     verifyAdventurersLeagueRulesDesktop, verifyFeatureChoiceDisclosures, verifyUserBackgroundEditor, verifyUserFeatDialogs,
     verifyUserLibraryOverviewLayout, verifyLibraryOverviewInstallReminder, verifyOfficialOptionsViewer
   );
