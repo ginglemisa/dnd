@@ -274,6 +274,48 @@ async function verifyLiveDeployment(browser, current) {
   }
 }
 
+async function verifyPrivateTemplate(browser, current) {
+  const page = await browser.newPage({ serviceWorkers: "block" });
+  try {
+    await open(page, current);
+    const works = structuredClone(ARCHIVE_WORKS);
+    const id = "mm_" + "z".repeat(97);
+    works.classes[0].features[0].deployable.creatureId = id;
+    const entities = [{ ...OWNED[0], templateId: id }, OWNED[2]];
+    const result = await page.evaluate(async ({ works, role, entities, id }) => {
+      const meta = { id, name: "測試霜獸", nameEn: "Test Beast" };
+      const pack = {
+        rows: [{ ...BestiaryCatalog.getRow("wolf"), ...meta }],
+        creatures: { [id]: { ...BestiaryCatalog.get("wolf"), ...meta, source: "mm", self: meta.name } }
+      };
+      // 先在缺包的環境還原，補回後同一份紀錄就能使用。
+      const saved = await UserContent.replaceLibrary(works);
+      if (!saved.ok) throw new Error(JSON.stringify(saved));
+      applyStateObject({ ...role, class: works.classes[0].id, userClassEntities: entities });
+      if (!await saveAllFields()) throw new Error("無法保存暫缺的模板");
+      const count = () => TabletopMode.getUserClassEntities().filter(entry => entry.template).length;
+      const before = count();
+      const backup = JSON.parse(collectJsonExportText().text);
+      window.privateBestiaryData = pack;
+      const restored = count();
+      const shared = collectShareState();
+      validateCharacterState(shared);
+      window.privateBestiaryData = undefined;
+      return { before, restored, after: count(), shared, backup, raw: collectStateObject().userClassEntities };
+    }, { works, role: ROLE, entities, id });
+    assert.deepEqual([result.before, result.restored, result.after], [1, 2, 1]);
+    assert.deepEqual(result.raw, entities);
+    assert.deepEqual(result.backup.userClassEntities, entities);
+    assert.equal(result.backup.__userContent.classes[0].features[0].deployable.creatureId, id);
+    assert.equal(JSON.stringify(result.shared).includes(id), false);
+    assert.equal(result.shared.__userContent.classes[0].features[0].deployable, undefined);
+    assert.equal(result.shared.__userContent.creatures[0].id, CREATURE.id);
+    assert.deepEqual(result.shared.userClassEntities.map(entry => entry.templateId), [CREATURE.id]);
+  } finally {
+    await page.close();
+  }
+}
+
 async function verifyCompanionRuntime(browser, current) {
   const page = await browser.newPage({ serviceWorkers: "block" });
   try {
@@ -390,6 +432,7 @@ async function main() {
     const current = origin + "/current/index.html?analytics=owner";
     await verifyDataAndImport(browser, current);
     await verifyLiveDeployment(browser, current);
+    await verifyPrivateTemplate(browser, current);
     await verifyCompanionRuntime(browser, current);
     console.log("砲台與夥伴存檔：封閉形狀、360 筆上限、正式部署、分開扣用量與調整 HP、完整匯入及唯讀分享通過。");
     for (const locks of [false, true]) await verifyLegacyTab(browser, old, current, locks);

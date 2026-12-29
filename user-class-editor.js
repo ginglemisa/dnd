@@ -632,12 +632,13 @@
     const isCompanion = () => kind.control.value === "companion";
     const templates = creatures.filter(item => !item.summon);
     const candidates = new Set(templates.map(item => item.id));
-    const templateSelect = options("creature", "", templates.filter(item => !item.user).map(item => [item.id, item.name]));
-    const custom = templates.filter(item => item.user);
-    if (custom.length) {
+    const templateSelect = options("creature", "", templates.filter(item => !item.user && !item.mm).map(item => [item.id, item.name]));
+    for (const [source, label] of [["mm", "MM"], ["user", "自創"]]) {
+      const entries = templates.filter(item => item[source]);
+      if (!entries.length) continue;
       const group = node("optgroup");
-      group.label = "自創";
-      group.append(...custom.map(item => new Option(item.name, item.id)));
+      group.label = label;
+      group.append(...entries.map(item => new Option(item.name, item.id)));
       templateSelect.append(group);
     }
     if (value?.creatureId && !candidates.has(value.creatureId)) {

@@ -247,7 +247,13 @@ const createUserContentBackup = ({
     const feats = session.state.feats.filter(feat => used.has(feat.id));
     // 自訂子職：角色的子職欄（#subclass）的值。
     const subclasses = (session.state.subclasses || []).filter(subclass => used.has(subclass.id));
-    const classes = session.state.classes.filter(record => characterClasses.has(record.id) || subclasses.some(subclass => subclass.class === record.id));
+    // 分享仍帶職業與原有能力說明，但不把指向私人卡的部署設定交給觀看者。
+    const classes = session.state.classes.filter(record => characterClasses.has(record.id) || subclasses.some(subclass => subclass.class === record.id))
+      .map(record => ({ ...record, features: record.features.map(feature => {
+        if (!globalScope.BestiaryCatalog?.isMMId?.(feature.deployable?.creatureId)) return feature;
+        const { deployable, ...shared } = feature;
+        return shared;
+      }) }));
     classes.forEach(record => (record.equipment?.A.items || []).forEach(item => {
       if (item.kind === "magic") used.add(item.id);
     }));

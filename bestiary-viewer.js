@@ -1,6 +1,6 @@
 /**
  * 怪物資料查詢視窗（選單「參考與教學」的「怪物資料」，規劃 21.26、21.28）與書籤。
- * - 查閱清單讀 BestiaryCatalog.listForBrowse()（同步索引，含本機私人包的 MM），挑選只讀 list()；SRD 資料卡第一次打開時才 load() 完整資料。
+ * - 查閱清單讀 BestiaryCatalog.listForBrowse()（同步索引，含本機私人包的 MM），挑選預設讀 list()，玩家選用時可指定 tabletop；SRD 資料卡第一次打開時才 load() 完整資料。
  * - 搜尋（中文名、英文名）、排序（CR 低→高／CR 高→低／名稱；只看書籤時多「加入順序」）、篩選（類型、體型、CR 範圍）；
  *   控制項都標 data-state-transient，條件只記在這個模組（同一次開頁內記住，重新整理回到預設），不寫本機、不進存檔。
  * - 書籤存在裝置的一格 dnd.bestiaryBookmarks.v1（{ version: 1, ids: [新的在前] }，最多 500 筆），一律經 dndStorage；
@@ -116,6 +116,7 @@
   const sourceOf = row => row.user ? "user" : row.mm ? "mm" : "srd";
   const isShareMode = () => globalScope.SHARE_MODE === true;
   const inReference = () => document.body.classList.contains("reference-open");
+  const inPlay = () => !isShareMode() && !inReference() && globalScope.TabletopMode?.getMode?.() === "tabletop";
   const filters = { browse: freshFilters(), pick: freshFilters() };
 
   const crOptions = () => Object.keys(labels().XP_BY_CR || {}).sort((a, b) => crValue(a) - crValue(b));
@@ -190,7 +191,7 @@
    * 資料卡裡的連結接上動作（查詢視窗的資料卡、異獸夥伴區塊與跑團「指揮夥伴」共用）；container 裝著 renderCard() 的 HTML。
    * 裝備對不到網站裝備的換成純文字。
    */
-  function decorateCard(container, browse = false, readOnlySpells = false) {
+  function decorateCard(container, browse = false, readOnlySpells = false, tabletop = false) {
     if (!container || container.dataset.bestiaryLinks === "true") return container;
     container.dataset.bestiaryLinks = "true";
     container.querySelectorAll("[data-bestiary-gear]").forEach(link => {
@@ -203,7 +204,7 @@
       if (link.dataset.bestiarySpell && (readOnlySpells || inReference())) void globalScope.Spellbook.openReadOnly(link.dataset.bestiarySpell, link, { stackOnTrigger: true });
       else if (link.dataset.bestiarySpell) void globalScope.TabletopSpells?.showSpellDetail?.(link.dataset.bestiarySpell, link);
       else if (link.dataset.bestiaryCondition) showConditionTip(link, link.dataset.bestiaryCondition);
-      else if (link.dataset.bestiaryCreature) void openCard(link.dataset.bestiaryCreature, { trigger: link, browse });
+      else if (link.dataset.bestiaryCreature) void openCard(link.dataset.bestiaryCreature, { trigger: link, browse, tabletop });
       else if (link.dataset.bestiaryGear) globalScope.openEquipmentDetailDialog?.(link.dataset.bestiaryGear, link);
     });
     return container;
@@ -281,11 +282,15 @@
   }
 
   // 每張卡各自持有這次查閱的數值，不寫回角色、作品或共用的跑團快取。
-  function paintCard(body, id, cast = null, browse = false) {
+  function paintCard(body, id, cast = null, { browse = false, tabletop = false, monsterRolls = false } = {}) {
     const summon = cast?.summon;
     let form = summon?.forms.find(item => item.id === cast.summonForm) || summon?.forms[0];
-    let creature = summon ? spellSummonCreature(id, summon, form) : browse ? catalog().getForBrowse(id) : catalog().get(id);
+    let creature = summon ? spellSummonCreature(id, summon, form)
+      : browse ? catalog().getForBrowse(id) : tabletop ? catalog().getForTabletop(id) : catalog().get(id);
     if (!creature) return false;
+    const mm = creature.source === "mm";
+    const revision = monsterRolls && catalog().getTabletopRevision();
+    const isCurrent = () => !monsterRolls || (inPlay() && revision === catalog().getTabletopRevision());
     const names = creature.castNames || (creature.summon ? ["法術命中", "法術DC", "熟練"] : []);
     const values = { ...cast?.values };
     const controls = el("div", "bestiary-cast");
@@ -294,25 +299,29 @@
     const content = dynamic ? stats : body;
     const paint = () => {
       if (form) values.damageType = form.damageType;
-      const mm = browse && creature.source === "mm";
-      content.innerHTML = catalog().renderCard(summon || mm ? creature : id, dynamic ? values : null);
+      content.innerHTML = catalog().renderCard(summon || mm ? creature : id, dynamic ? values : null, { monsterRolls });
       content.querySelectorAll("[data-bestiary-roll]").forEach(roll => {
         if (inReference()) {
           roll.replaceWith(document.createTextNode(roll.textContent));
           return;
         }
         const expression = roll.dataset.bestiaryRoll;
-        const action = roll.closest("[data-bestiary-entry]")?.querySelector("strong")?.textContent || "生命值";
         const dice = globalScope.DiceRoller;
         roll.disabled = !dice?.isEnabled?.() || !dice.canRollExpression(expression);
         if (roll.disabled) roll.title = "請先開啟擲骰系統";
-        const label = `${creature.name}・${action} ${expression}`;
-        const hit = Number(roll.dataset.bestiaryHit);
-        roll.addEventListener("click", () => Number.isInteger(hit)
-          ? globalScope.TabletopResolution.rollCreatureAttack(hit, label, roll)
-          : dice.rollExpression(expression, { label }));
+        // 擲骰紀錄會留在裝置。MM 只記檢定或傷害種類，不帶生物名、條目或私人說明。
+        const action = !mm && roll.closest("[data-bestiary-entry]")?.querySelector("strong")?.textContent;
+        const label = monsterRolls ? [mm ? "怪物" : creature.name, action, roll.dataset.bestiaryLabel].filter(Boolean).join("・")
+          : `${creature.name}・${action || "生命值"} ${expression}`;
+        const bonus = Number(roll.dataset.bestiaryHit ?? roll.dataset.bestiaryCheck);
+        roll.addEventListener("click", () => {
+          if (!isCurrent()) return;
+          // 怪物的 D20（含能力、豁免、技能與先攻）共用生物命中視窗，不讀取角色個人效果。
+          if (Number.isInteger(bonus)) void globalScope.TabletopResolution.rollCreatureAttack(bonus, label, roll, { isCurrent });
+          else dice.rollExpression(expression, { label });
+        });
       });
-      decorateCard(content, browse, mm);
+      decorateCard(content, browse, mm || monsterRolls, tabletop);
     };
     if (dynamic) {
       const level = values.法術環階;
@@ -391,10 +400,13 @@
     return true;
   }
 
-  function openCard(id, { trigger = null, pick = false, pickLabel = "選擇這隻", cast = null, browse = inReference() } = {}) {
+  function openCard(id, { trigger = null, pick = false, pickLabel = "選擇這隻", cast = null, browse = inReference(), tabletop = false } = {}) {
     browse = browse && !pick;
-    const row = (browse ? catalog()?.listForBrowse() : catalog()?.list())?.find(item => item.id === id);
-    if (!row || !globalScope.AppDialog) return Promise.resolve(false);
+    const browseRows = browse && catalog()?.listForBrowse();
+    const row = browse ? browseRows?.find(item => item.id === id) : tabletop ? catalog()?.getRowForTabletop(id) : catalog()?.getRow(id);
+    if (!row || (row.summon && !row.user) || !globalScope.AppDialog) return Promise.resolve(false);
+    // 只有從跑團選單開啟的怪物清單同時具備 browse 與 tabletop。裝有 MM 包時才開啟內建卡擲骰。
+    const monsterRolls = browse && tabletop && inPlay() && !row.user && browseRows.some(item => item.mm);
     if (inReference()) globalScope.ReferenceReader?.remember(`monster:${id}`);
     // 私人介紹只放在查閱視窗，不寫入跑團與房規複製會讀取的怪物物件。
     const intro = browse && !row.user && !isShareMode() && globalScope.privateBestiaryDescriptions?.[id];
@@ -424,14 +436,18 @@
           // 自訂生物的資料在內容庫裡；常見能力的句子在延遲載入的怪物資料裡，載入失敗時照樣畫（常見能力那一句缺）。
           const ready = row.mm ? Promise.resolve() : row.user ? catalog().load().catch(() => null) : catalog().load();
           ready.then(() => {
-            if (!paintCard(card, id, cast, browse)) {
+            if (!paintCard(card, id, cast, { browse, tabletop, monsterRolls })) {
               card.replaceChildren(el("p", "bestiary-card__status", "找不到這隻生物的資料。"));
               return;
             }
             if (intro) {
               const description = el("p", "bestiary-card__intro", intro);
               description.dataset.creatureLinks = "off";
-              card.prepend(description);
+              if (monsterRolls) {
+                const details = el("details", "bestiary-card__description");
+                details.append(el("summary", "", "怪物介紹"), description);
+                card.prepend(details);
+              } else card.prepend(description);
             }
             source.hidden = false;
             if (hint) hint.hidden = false;
@@ -473,9 +489,9 @@
    * 野獸與自創生物直接畫好；其他怪物資料先寫「載入資料卡…」，延遲載入完成後再畫，失敗時可重試。
    * onChange() 在內文換掉之後呼叫（浮層重新定位用）。清單裡沒有這隻時 null。
    */
-  function createCardElement(id, { onChange = null, cast = null } = {}) {
+  function createCardElement(id, { onChange = null, cast = null, tabletop = false } = {}) {
     // 不在清單的法術召喚物（「召來坐騎」的異界坐騎）也畫得出來。
-    const row = cast?.summon || catalog()?.getRow(id);
+    const row = cast?.summon || (tabletop ? catalog()?.getRowForTabletop(id) : catalog()?.getRow(id));
     if (!row) return null;
     const card = el("div", "beast-card");
     card.dataset.beast = id;
@@ -484,7 +500,7 @@
     if (nameEn) title.append(" ", el("span", "muted", nameEn));
     const body = el("div", "spell-version__srd-body bestiary-card");
     card.append(title, body);
-    const paint = () => paintCard(body, id, cast);
+    const paint = () => paintCard(body, id, cast, { tabletop });
     const load = () => {
       body.replaceChildren(el("p", "bestiary-card__status", "載入資料卡…"));
       catalog().load().then(() => {
@@ -504,7 +520,7 @@
   // ── 清單視窗 ──
   /**
    * mode：browse（查詢）或 pick（挑選）。pick 的選項：
-   *   title、banner（Node，放在搜尋列下面）、eligible(row) 只列符合的、currentId（目前選的，列上寫「目前夥伴」）、
+   *   title、banner（Node，放在搜尋列下面）、tabletop（玩家選用時可列本機 MM）、eligible(row) 只列符合的、currentId（目前選的，列上寫「目前夥伴」）、
    *   currentLabel（「目前夥伴」）、extra：[{ row, title, note }] 列在最後一組、不能選（例如超過上限的目前夥伴）、crCap（CR 上限，篩選的 CR 範圍只能選到這裡）、
    *   chooseLabel（列尾按鈕，預設「選擇」；插入生物名稱是「插入」、從怪物資料複製是「複製」）、cardChooseLabel（資料卡底部，預設「選擇這隻」）。
    * 回傳的 Promise：pick 模式選了是生物 id，其他是 false。
@@ -668,7 +684,8 @@
       if (note) meta.appendChild(el("span", "bestiary-viewer__note", note));
       trigger.append(names, meta);
       trigger.addEventListener("click", async () => {
-        const result = await openCard(row.id, { trigger, browse: !picking, pick: picking && !locked && !isCurrent, pickLabel: options.cardChooseLabel || "選擇這隻" });
+        const result = await openCard(row.id, { trigger, browse: !picking, tabletop: picking ? options.tabletop === true : inPlay(),
+          pick: picking && !locked && !isCurrent, pickLabel: options.cardChooseLabel || "選擇這隻" });
         if (result === "pick") controls?.close(row.id);
       });
       item.appendChild(trigger);
@@ -763,7 +780,8 @@
 
     function renderAll({ keepScroll = false } = {}) {
       const scroll = list.scrollTop;
-      const rows = picking ? catalog().list().filter(row => options.eligible?.(row)) : catalog().listForBrowse();
+      const rows = picking ? (options.tabletop === true ? catalog().listForTabletop() : catalog().list()).filter(row => options.eligible?.(row))
+        : catalog().listForBrowse();
       const sources = SOURCES.filter(([key]) => !key || key === "srd" || rows.some(row => sourceOf(row) === key));
       if (sources.length <= 2 || !sources.some(([key]) => key === state.source)) state.source = "";
       // 書籤只顯示目前清單找得到的生物。私人包暫缺或在分享頁時保留原 ID。
@@ -866,8 +884,10 @@
   // 不動按鈕、連結、表單控制項裡的文字，也不動標了 data-creature-links="off" 的地方（例如編輯視窗的提醒、刪除確認裡的原文）。
   const NAME_PATTERN = /\{([^{}\n]{1,17})\}/gu;
   const SKIP_SELECTOR = "button, a, select, option, textarea, input, script, style, code, .bestiary-link, [contenteditable], [data-creature-links=\"off\"]";
-  function linkCreatureNames(root, cast = null) {
+  function linkCreatureNames(root, cast = null, { tabletop = false } = {}) {
     if (!root || !catalog()?.findByName || typeof document === "undefined") return root;
+    // 自訂動作與法術的閱讀頁也共用本文產生器。只在實際跑團時擴充名稱查詢。
+    tabletop = tabletop && inPlay();
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
       acceptNode: node => node.nodeValue.includes("{") && !node.parentElement?.closest(SKIP_SELECTOR) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT
     });
@@ -878,7 +898,7 @@
       const fragment = document.createDocumentFragment();
       let cursor = 0;
       for (const match of text.matchAll(NAME_PATTERN)) {
-        const id = catalog().findByName(match[1]);
+        const id = tabletop ? catalog().findByNameForTabletop(match[1]) : catalog().findByName(match[1]);
         if (!id) continue;
         fragment.appendChild(document.createTextNode(text.slice(cursor, match.index)));
         const link = button("bestiary-link bestiary-name-link", match[1]);
@@ -886,9 +906,9 @@
         link.dataset.creatureNameLink = "true";
         link.setAttribute("aria-haspopup", "dialog");
         link.setAttribute("aria-label", `${match[1]}的資料卡`);
-        if (cast) link.addEventListener("click", event => {
+        if (cast || (tabletop && catalog().isMMId(id))) link.addEventListener("click", event => {
           event.preventDefault();
-          void openCard(id, { trigger: link, cast });
+          void openCard(id, { trigger: link, cast, tabletop });
         });
         fragment.appendChild(link);
         cursor = match.index + match[0].length;

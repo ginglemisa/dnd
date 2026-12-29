@@ -3237,11 +3237,11 @@
     return { level, cap, next: crCaps.filter(step => step.level > level), maxIntelligence, excludeEvil, excludeSwarms, assess };
   }
 
-  // 荒野形態可選的生物（怪物資料庫的清單列，bestiary.js 的 BestiaryCatalog.list()，含自創生物）：野獸、不是集群、CR 不超過 maxCr
+  // 荒野形態可選的生物（跑團清單，含自創生物）：野獸、不是集群、CR 不超過 maxCr
   // （省略時是德魯伊本身的最高上限 1；子職給予「荒野形態 CR 上限」放寬時由呼叫端傳入）。
   // 職業頁「查看其他動物」的清單由建置用同一個判斷產生（tools/content/site-sources.js，用預設的上限、不含自創）。
   function isDruidWildShapeCandidate(row, maxCr = DRUID_WILD_SHAPE_MAX_CR) {
-    if (!row || row.type !== "beast" || row.swarm || row.summon) return false;
+    if (!row || row.swarm || row.summon || !(Array.isArray(row.type) ? row.type.includes("beast") : row.type === "beast")) return false;
     const cr = crNumberOf(row.cr);
     return Number.isFinite(cr) && cr <= maxCr;
   }
@@ -3323,10 +3323,11 @@
     return { maxCr: Math.max(base, ...sources.map(item => item.value)), base, sources };
   }
 
-  // 荒野形態清單：[{ key, label, cr, hasFlight?, user? }]（key 是生物 ID：怪物資料庫的 SRD slug 或自創生物的作品 ID；label 是中文名），
+  // 荒野形態清單：[{ key, label, cr, hasFlight?, user? }]（key 是生物 ID，label 是中文名），
   // 依 sortDruidBeastForms 排序。清單的上限是德魯伊本身的最高上限（CR 1）與目前角色放寬後的上限取高的；超過的形態算清單外（保留、不顯示、不算數量）。
-  // 怪物資料的部分依上限快取；自創生物每次都從 BestiaryCatalog 讀（內容庫換了就跟著換）。
+  // 怪物資料依上限快取，跑團可用的資料包變動時重建。自創生物每次都從 BestiaryCatalog 讀。
   const druidBeastFormCache = new Map();
+  let druidBeastFormRevision;
   function currentDruidListCeiling() {
     const entry = getCharacterClassEntries().find(item => item.classId === "druid");
     return entry ? getDruidWildShapeMaxCr(entry.level).maxCr : DRUID_WILD_SHAPE_MAX_CR;
@@ -3336,8 +3337,13 @@
     if (!catalog) return [];
     const ceiling = Math.max(DRUID_WILD_SHAPE_MAX_CR, Number.isFinite(maxCr) ? maxCr : currentDruidListCeiling());
     const toForm = row => Object.freeze({ key: row.id, label: row.name, cr: String(row.cr), ...(row.fly ? { hasFlight: true } : {}), ...(row.user ? { user: true } : {}) });
+    const revision = catalog.getTabletopRevision();
+    if (revision !== druidBeastFormRevision) {
+      druidBeastFormCache.clear();
+      druidBeastFormRevision = revision;
+    }
     if (!druidBeastFormCache.has(ceiling)) {
-      const rows = catalog.list({ includeUser: false });
+      const rows = catalog.listForTabletop({ includeUser: false });
       if (!rows.length) return [];
       druidBeastFormCache.set(ceiling, rows.filter(row => isDruidWildShapeCandidate(row, ceiling)).map(toForm));
     }

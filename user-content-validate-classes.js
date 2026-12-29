@@ -627,7 +627,8 @@ const createUserValidateClasses = ({
   const CLASS_ENTITY_MAX_COST = 5;
   const validClassEntityCreature = id => {
     if (typeof id !== "string") return false;
-    if (isUserCreatureId(id)) return true;
+    // 作品只存引用。即使本機暫缺自創生物或 MM 包，也要能匯入與重存職業。
+    if (isUserCreatureId(id) || globalScope.BestiaryCatalog?.isMMId?.(id)) return true;
     const row = globalScope.BestiaryCatalog?.getRow?.(id);
     return Boolean(row && !row.user && !row.summon);
   };

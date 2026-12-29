@@ -10,6 +10,7 @@ const vm = require("node:vm");
 const { loadUserContent } = require("./tools/user-content-scripts");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
+const { keepD20Prompt } = require("./tools/regression-d20-prompt");
 const { gotoWorkspaceSheet, disableClassPrompts, reloadAsOwner } = require("./tools/regression-workspace");
 const { parseCheckArgs, selectChecks, runChecks } = require("./tools/regression-checks");
 const { missingPrivateAssets, privateAssetsSkipped, MISSING_HELP } = require("./tools/copy-private-assets");
@@ -16412,7 +16413,7 @@ async function verifyBeastFriend(browser, url) {
     await picker.waitFor();
     const listed = await picker.evaluate(dialog => Array.from(dialog.querySelectorAll(".bestiary-viewer__item"), row => row.dataset.creatureId));
     assert.deepEqual(await page.evaluate(ids => {
-      const rows = BestiaryCatalog.list().filter(row => ids.includes(row.id));
+      const rows = BestiaryCatalog.listForTabletop().filter(row => ids.includes(row.id));
       const value = cr => cr.includes("/") ? Number(cr.split("/")[0]) / Number(cr.split("/")[1]) : Number(cr);
       return [rows.length === ids.length, rows.every(row => row.int <= 4 && !row.swarm && !/evil/u.test(row.alignment) && value(row.cr) <= 1), ids.includes("giant_spider"), ids.includes("wolf")];
     }, listed), [true, true, true, true], "the picker lists only creatures that fit, up to CR 1 at level 13");
@@ -16913,7 +16914,8 @@ async function verifyBestiaryViewer(browser, url) {
     assert.deepEqual(await page.evaluate(() => {
       const c = BestiaryCatalog;
       return [c.has("mm_demo"), c.get("mm_demo"), c.getRow("mm_demo"), c.getTabletopView("mm_demo"), c.findByName("查閱測試獸")];
-    }), [false, null, null, null, null], "查閱卡不進跑團與名稱連結");
+    }), [false, null, null, null, null], "未指定跑團時，原有查詢、複製和名稱連結不讀 MM");
+    assert.equal(await card.locator("[data-bestiary-roll]").count(), 0, "一般查閱不提供怪物擲骰");
     await card.locator(".app-dialog__close").click();
     await viewer.locator('[data-filter-value="fiend"]').click();
     await viewer.locator('[data-filter-source="all"]').click();
@@ -17065,6 +17067,11 @@ async function verifyBestiaryViewer(browser, url) {
     await openViewer(page);
     assert.equal((await ids()).includes("mm_demo"), false, "分享頁不列出 MM 查閱卡");
     assert.equal(await page.evaluate(() => BestiaryCatalog.getForBrowse("mm_demo")), null);
+    assert.deepEqual(await page.evaluate(() => {
+      const c = BestiaryCatalog;
+      return [c.getForTabletop("mm_demo"), c.getRowForTabletop("mm_demo"), c.getTabletopViewForPlay("mm_demo"),
+        c.findByNameForTabletop("查閱測試獸"), c.listForTabletop().some(row => row.mm)];
+    }), [null, null, null, null, false], "觀看分享時，即使裝有私人包也不提供 MM 跑團資料");
     await viewer.locator('[data-creature-id="wolf"] .bestiary-viewer__row').click();
     await card.locator(".monster-srd__abilities").waitFor();
     assert.equal(await card.locator(".bestiary-card__intro").count(), 0, "分享頁不顯示私人介紹");
@@ -17077,6 +17084,99 @@ async function verifyBestiaryViewer(browser, url) {
     await context.close();
   }
   console.log("Bestiary viewer: menu entry, CR groups, search (incl. XSS text), filters, sort memory, card links, bookmarks (device only, unreadable kept, other tabs, character deletion, share mode) passed.");
+}
+
+async function verifyPrivateMonsterPlay(browser, url) {
+  const { context, page } = await newUiContext(browser, { viewport: { width: 320, height: 760 }, reducedMotion: "reduce" });
+  const viewer = page.locator('.app-dialog[data-variant="bestiary-viewer"]');
+  const card = page.locator('.app-dialog[data-variant="bestiary-card"]');
+  const open = async id => {
+    await page.locator("#utility-menu-toggle").click();
+    await page.locator("#bestiary-viewer-btn").click();
+    await viewer.locator('[data-creature-id="' + id + '"] .bestiary-viewer__row').click();
+    await card.locator(".monster-srd__abilities").waitFor();
+  };
+  const close = async () => {
+    await card.locator(".app-dialog__close").click();
+    await viewer.locator(".app-dialog__close").click();
+  };
+  try {
+    await gotoWorkspaceSheet(page, url);
+    await page.evaluate(async () => {
+      window.privateBestiaryData = undefined;
+      window.privateBestiaryDescriptions = undefined;
+      applyStateObject({ class: "fighter", level: "3", race: "human", background: "soldier", hp: "12" });
+      await saveAllFields();
+      DiceRoller.setEnabled(true, { announce: false });
+      TabletopMode.setMode("tabletop");
+    });
+    await open("wolf");
+    assert.equal(await card.locator("[data-bestiary-roll]").count(), 0, "沒有 MM 包時維持原查閱卡");
+    await close();
+    assert.deepEqual(await page.evaluate(() => {
+      const meta = { id: "mm_fixture", name: "測試霜獸", nameEn: "Test Beast" };
+      window.privateBestiaryData = {
+        rows: [{ ...BestiaryCatalog.getRow("wolf"), ...meta }],
+        creatures: { mm_fixture: { ...BestiaryCatalog.get("wolf"), ...meta, self: meta.name, source: "mm" } }
+      };
+      window.privateBestiaryDescriptions = { mm_fixture: "測試私人介紹" };
+      const plain = document.createElement("p");
+      plain.textContent = "{測試霜獸}";
+      BestiaryViewer.linkCreatureNames(plain);
+      const action = document.createElement("p");
+      TabletopMode.appendCustomDiceText(action, plain.textContent, "測試動作");
+      return [plain.textContent, action.querySelector("button")?.dataset.bestiaryCreature];
+    }), ["{測試霜獸}", "mm_fixture"]);
+    await open("mm_fixture");
+    const details = card.locator("details").filter({ hasText: "測試私人介紹" });
+    assert.equal(await details.evaluate(node => node.open), false);
+    await details.locator("summary").click();
+    assert.equal(await card.locator(".bestiary-card__intro").innerText(), "測試私人介紹");
+    assert.ok(await card.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+    assert.ok(await card.locator('[data-bestiary-check="2"]').count() >= 3);
+    assert.equal(await card.locator('[data-bestiary-check="5"]').count(), 1);
+    await keepD20Prompt(page);
+    await card.locator('[data-bestiary-hit="4"]').click();
+    await page.locator('.app-dialog[data-variant="d20-roll"]').getByRole("button", { name: "優勢", exact: true }).click();
+    await card.locator('[data-bestiary-roll="1d6+2"]').click();
+    const history = await page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1") || "[]"));
+    assert.deepEqual(history.map(row => row.expression), ["1d6+2", "2d20 取高+4"]);
+    assert.doesNotMatch(JSON.stringify(history), /測試霜獸|測試私人介紹|咬擊|mm_fixture/u);
+    assert.equal(await page.locator("#hp").inputValue(), "12");
+    await close();
+    await page.evaluate(() => DiceRoller.setEnabled(false, { announce: false }));
+    await open("wolf");
+    assert.equal(await card.locator('[data-bestiary-hit="4"]').isDisabled(), true, "私人跑團也能從 SRD 卡擲骰，遵守擲骰開關");
+    await close();
+    await page.evaluate(() => {
+      TabletopMode.setMode("sheet");
+      applyStateObject({ class: "ranger", level: "13", race: "human", background: "sage", wis: "14", cha: "16",
+        "spellcasting-ability": "wis", "derived-feat-ranger-level-4": "異獸之友" });
+    });
+    await page.locator("#feats-area [data-beast-companion-pick]").click();
+    await viewer.locator('[data-creature-id="mm_fixture"] .bestiary-viewer__row').click();
+    await card.locator(".monster-srd__abilities").waitFor();
+    assert.equal(await card.locator("[data-bestiary-roll], .bestiary-card__intro").count(), 0, "挑選只看資料卡");
+    await card.locator(".app-dialog__actions button").click();
+    await page.waitForFunction(() => document.getElementById("beastCompanion")?.value === "mm_fixture");
+    assert.deepEqual(await page.evaluate(() => [JSON.parse(collectJsonExportText().text).beastCompanion,
+      JSON.stringify(collectShareState()).includes("mm_fixture")]), ["mm_fixture", false]);
+    assert.deepEqual(await page.evaluate(() => {
+      window.privateBestiaryData = undefined;
+      applyStateObject({ class: "druid", level: "6", race: "human", background: "sage", druid: { knownForms: ["wolf", "mm_fixture"] } });
+      const keys = ["official:bonus:druid-beast-wolf-action", "official:bonus:druid-beast-mm_fixture-action",
+        "official:bonus:user-cl-foundry1-f1-shape-mm_fixture-action"];
+      TabletopMode.setTabletopActionOrder({ bonus: keys });
+      TabletopMode.setTabletopFavorites(keys);
+      TabletopMode.setTabletopActionHidden(keys[1], true);
+      const shared = collectShareState();
+      const saved = JSON.parse(collectJsonExportText().text);
+      return [shared.druid?.knownForms, saved.druid?.knownForms, JSON.stringify(shared).includes("mm_fixture"),
+        shared.__tabletopActionPreferences?.order.bonus, saved.__tabletopActionPreferences.favorites?.length];
+    }), [["wolf"], ["wolf", "mm_fixture"], false, ["official:bonus:druid-beast-wolf-action"], 3], "缺包也保留本機選擇和偏好，分享只帶公開形態");
+  } finally {
+    await context.close();
+  }
 }
 
 async function verifyUserFeatShare(browser, url) {
@@ -21240,7 +21340,7 @@ function listChecks(sections) {
   );
   if (sections.has("--creatures-only")) add(verifyUserCreatures);
   if (all || sections.has("--dialogs-only") || sections.has("--creatures-only")) add(
-    verifyBestiaryViewer, verifyUserCreatureEditor, verifySummonEditor, verifyUserCreatureTouchPreview
+    verifyBestiaryViewer, verifyPrivateMonsterPlay, verifyUserCreatureEditor, verifySummonEditor, verifyUserCreatureTouchPreview
   );
   if (all || sections.has("--dialogs-only")) add(
     verifyUserItemDeleteNotice, verifyUserFeatGrantDialogs, verifyUserFeatGrantLineEditor, verifyUserGrantA3bDialogs,

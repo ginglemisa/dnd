@@ -2,7 +2,7 @@
   "use strict";
 
   // 跑團模式的德魯伊荒野形態介面。規則判斷與狀態都在 TabletopMode（getDruidContext、getDruidForm、commitDruidOperation），
-  // 野獸數值經怪物資料庫（BestiaryCatalog.getTabletopView()）讀取、清單是 character-rules.js 的 getDruidBeastForms()；這裡只負責畫面：總覽的形態狀態卡、其他分頁的細狀態列、變形與已知形態視窗、
+  // 野獸數值經怪物資料庫（BestiaryCatalog.getTabletopViewForPlay()）讀取、清單是 character-rules.js 的 getDruidBeastForms()；這裡只負責畫面：總覽的形態狀態卡、其他分頁的細狀態列、變形與已知形態視窗、
   // 行動頁的野獸攻擊卡與資源頁的德魯伊資源列。
   const api = () => globalScope.TabletopMode;
   const context = () => api().getDruidContext();
@@ -15,8 +15,10 @@
   const IMPROVED_FURY_ID = "druid-improved-elemental-fury";
   const hasFury = id => globalScope.isClassOptionControlAvailable(id) && globalScope.isCharacterClassOptionChecked(id);
   const hasPrimalStrike = () => hasFury(PRIMAL_STRIKE_ID);
-  // 資料卡（bestiary-viewer.js，怪物資料只有 SRD 版；自創生物照它自己的資料畫）；沒有資料時一句說明。
-  const beastCard = key => globalScope.BestiaryViewer?.createCardElement?.(key) || el("p", "找不到野獸資料。");
+  // 已知形態與目前形態都顯示同一張跑團資料卡。
+  const beastCard = key => globalScope.BestiaryViewer?.createCardElement?.(key, { tabletop: true }) || el("p", "找不到野獸資料。");
+  const missingLabel = key => globalScope.BestiaryCatalog.isMMId(key) ? "缺少資料的野獸" : "找不到的自創生物";
+  const shapeStatus = missingKey => globalScope.BestiaryCatalog.isMMId(missingKey) ? "暫停中" : "生效中";
   const labels = { shape: "荒野形態", end: "解除荒野形態", companion: "荒野夥伴", "end-companion": "移除荒野夥伴",
     aid: "大地之援", "resurge-shape": "野性復甦：恢復荒野形態", "resurge-slot": "野性復甦：恢復一環法術位",
     recover: "自然恢復", known: "管理已知形態", evergreen: "常青荒野形態", magician: "自然術者" };
@@ -146,8 +148,8 @@
     group.append(title, note);
   }
 
-  function rollButton(target, label, expression, text = label) {
-    const control = button(text, () => globalScope.DiceRoller?.rollExpression(expression, { label }), !diceEnabled());
+  function rollButton(target, label, expression, { text = label, historyLabel = label } = {}) {
+    const control = button(text, () => globalScope.DiceRoller?.rollExpression(expression, { label: historyLabel }), !diceEnabled());
     control.setAttribute("aria-label", control.disabled ? `${label}；請先開啟擲骰系統` : `擲${label}`);
     target.append(control);
     return control;
@@ -384,7 +386,7 @@
   }
 
   function createFormCard(item, c, name) {
-    const beast = globalScope.BestiaryCatalog.getTabletopView(item.key);
+    const beast = globalScope.BestiaryCatalog.getTabletopViewForPlay(item.key);
     const card = el("label", "", "druid-form-card");
     card.dataset.beast = item.key;
     const input = el("input", "", "druid-form-card__input");
@@ -406,7 +408,7 @@
     cardLink.addEventListener("click", event => {
       event.preventDefault();
       event.stopPropagation();
-      void globalScope.BestiaryViewer?.openCard?.(item.key, { trigger: cardLink });
+      void globalScope.BestiaryViewer?.openCard?.(item.key, { trigger: cardLink, tabletop: true });
     });
     bottom.append(el("span", mainAttackLine(beast), "druid-form-card__attack"), cardLink);
     card.append(input, head, tags, bottom);
@@ -526,7 +528,7 @@
   }
 
   // 管理已知形態：第一行 CR 上限與來源；依 CR 分組、依移動方式篩選；點名字在原地展開野獸資料卡；等級不夠的形態上鎖並標出解鎖等級；
-  // 自創野獸排在同 CR 最後、名稱後「自創」；最下面「找不到的形態」（自創生物被刪除或不在這台裝置上，不算數量，可以移除）。
+  // 自創野獸排在同 CR 最後，名稱後標「自創」。找不到的形態不算數量，可以移除。
   async function openKnown(trigger) {
     if (!api() || context().level < 2) return false;
     const c = context();
@@ -570,7 +572,7 @@
       const list = el("div", "", "druid-known-list");
       for (const item of items) {
         const allowed = globalScope.isDruidBeastAllowed(item, c.level, cap.maxCr);
-        const speed = globalScope.BestiaryCatalog.get(item.key)?.speed || {};
+        const speed = globalScope.BestiaryCatalog.getForTabletop(item.key)?.speed || {};
         const row = el("div", "", `druid-known-form${allowed ? "" : " is-locked"}`);
         row.dataset.beast = item.key;
         const input = checkField(row, "", allowed && c.druid.knownForms.includes(item.key));
@@ -624,7 +626,7 @@
         row.append(el("span", item.label), remove);
         block.append(row);
       }
-      block.append(el("p", "這隻自創生物被刪除了，或不在這台裝置上（也可能改成不能變的生物）。先留著，資料回來就能再用；不要了就按移除。", "druid-known-missing__note"));
+      block.append(el("p", "這些形態的資料暫缺或已不符合條件。可以保留到資料補齊，也可以按「移除」。", "druid-known-missing__note"));
       content.appendChild(block);
     }
     content.appendChild(error);
@@ -913,7 +915,9 @@
         globalScope.AppDialog.notify(result.message, { tone: "error" });
       }
     });
-    if (action.recovery.startsWith("recharge")) rollButton(wrap, `${action.name}充能（${action.recovery === "recharge-5" ? "5–6" : "6"} 成功）`, "1d6", "擲充能");
+    if (action.recovery.startsWith("recharge")) rollButton(wrap, `${action.name}充能（${action.recovery === "recharge-5" ? "5–6" : "6"} 成功）`, "1d6", {
+      text: "擲充能", historyLabel: globalScope.BestiaryCatalog.isMMId(beast.key) ? "形態充能" : undefined
+    });
     if (used) wrap.append(el("p", action.recovery.startsWith("recharge") ? "回合開始擲出充能後，取消勾選即可再用。" : "符合恢復條件後取消勾選。", "druid-beast-recovery__hint"));
     return wrap;
   }
@@ -923,7 +927,7 @@
     const beast = shapeForm();
     const action = beast?.actions.find(item => item.id === option.beastActionId);
     if (!action?.textParts) { target.textContent = option.description; return; }
-    globalScope.CreatureDialog.appendTextParts(target, action.textParts, `${nameOf(beast.key)}${action.name}`, action.recovery && isUsed(beast, action));
+    globalScope.CreatureDialog.appendTextParts(target, action.textParts, `${nameOf(beast.key)}${action.name}`, action.recovery && isUsed(beast, action), beast.key);
   }
 
   // 「可用選項」裡的野獸動作（沒有攻擊檢定）：豁免、傷害擲骰與使用限制；說明句子裡的骰子已經在說明裡（inText），不另放按鈕。
@@ -933,7 +937,9 @@
     if (action.recovery) controls.append(createRecoveryControls(beast, action));
     const rolls = el("div", "", "druid-button-row");
     for (const damage of (action.damage || []).filter(item => !item.inText)) {
-      if (damage.expression) rollButton(rolls, `${action.name}：${damage.expression} ${damage.type}`, damage.expression).disabled ||= Boolean(used);
+      if (damage.expression) rollButton(rolls, `${action.name}：${damage.expression} ${damage.type}`, damage.expression, {
+        historyLabel: globalScope.BestiaryCatalog.isMMId(beast.key) ? `形態：${damage.type}` : undefined
+      }).disabled ||= Boolean(used);
       else rolls.append(el("span", `${damage.type} ${damage.fixed}（固定）`));
     }
     for (const item of (action.conditional || []).filter(entry => !entry.inText)) rollButton(rolls, `${item.name} ${item.expression}（條件成立時）`, item.expression).disabled ||= Boolean(used);
@@ -960,7 +966,7 @@
       doubled = true;
       return { ...part, dice: globalScope.TabletopResolution.criticalExpression(part.dice) };
     });
-    globalScope.CreatureDialog.appendTextParts(note, parts, `${nameOf(beast.key)}${action.name}`);
+    globalScope.CreatureDialog.appendTextParts(note, parts, `${nameOf(beast.key)}${action.name}`, false, beast.key);
     if (doubled) note.append("（重擊，傷害骰已加倍）");
     if (parts.some(part => part.dice)) note.append("符合條件就按骰子擲傷害。");
     return note;
@@ -1003,7 +1009,8 @@
     const attack = { attackBonus: action.hit, damage: (action.damage || []).map(toDamage), mode, variants };
     const notes = [];
     const resolve = ({ title, canApply, ...options }) => globalScope.TabletopResolution.run([{
-      label: action.name, check: { kind: "attack", attack: "beast", ...(mode && { mode }) },
+      label: globalScope.BestiaryCatalog.isMMId(beast.key) ? "形態攻擊" : action.name,
+      check: { kind: "attack", attack: "beast", ...(mode && { mode }) },
       effect: attack.damage.length ? { kind: "damage" } : { kind: "manual", text: "沒有傷害數值，請依攻擊說明處理。" }
     }], {
       key: `beast:${action.id}`, ...options, title, notes, canApply: () => isCurrent() && canApply?.() !== false,
@@ -1052,7 +1059,7 @@
     const card = source => {
       const action = replace?.checked ? changeType(source) : source;
       return globalScope.CreatureDialog.createBeastAttackCard(action, {
-        creatureName: nameOf(beast.key),
+        creatureId: beast.key, creatureName: nameOf(beast.key),
         used: Boolean(action.recovery && isUsed(beast, action)),
         primalNote,
         recoveryControl: action.recovery ? createRecoveryControls(beast, action) : null,
@@ -1091,18 +1098,18 @@
 
   // 總覽的荒野形態狀態卡（5e）：小標「荒野形態」、標題（原形／形態名稱＋體型類型・CR）；
   // 變形中右上角是「解除形態」，下面列時限與施法、特性框（名稱＋說明，常駐）、「更換形態」「資料卡」；原形主按鈕「變形」＋「已知形態 n／m」。
-  // 目前形態是找不到的自創生物時：標題「找不到的自創生物」＋說明，數值照原形算，可以解除或更換。
+  // 找不到目前形態時，數值照原形算，可以解除或更換。
   function renderOverview(mount, c, beast) {
     const missingKey = beast ? "" : api().getDruidMissingFormKey?.() || "";
     const shaped = Boolean(beast || missingKey);
     const title = el("h3");
     if (beast) {
-      const row = globalScope.BestiaryCatalog?.getRow?.(beast.key);
+      const row = globalScope.BestiaryCatalog?.getRowForTabletop(beast.key);
       title.append(document.createTextNode(nameOf(beast.key)), el("span", `${beast.size_type}${row?.cr !== undefined ? `・CR ${row.cr}` : ""}`, "druid-card__type"));
-    } else title.textContent = missingKey ? "找不到的自創生物" : "原形";
+    } else title.textContent = missingKey ? missingLabel(missingKey) : "原形";
     const heading = [el("span", "荒野形態", "tabletop-eyebrow"), title];
     globalScope.createTabletopEffectCard(mount, shaped
-      ? { tone: shapeTone(missingKey), heading, tag: "生效中", end: endShapeButton(), endNote: "解除後不退還次數" } : { heading });
+      ? { tone: shapeTone(missingKey), heading, tag: shapeStatus(missingKey), end: endShapeButton(), endNote: "解除後不退還次數" } : { heading });
     if (beast) {
       mount.append(el("p", `最長 ${c.rules.hours} 小時・${shapeCastingText(c.rules)}`, "druid-card__note"));
       if (beast.traitList?.length) {
@@ -1116,7 +1123,9 @@
         mount.append(traits);
       }
     } else if (missingKey) {
-      mount.append(el("p", "這隻自創生物被刪除了，或不在這台裝置上。數值照原形算；資料回來後會自動恢復。", "druid-card__warning"));
+      mount.append(el("p", globalScope.BestiaryCatalog.isMMId(missingKey)
+        ? "這台裝置缺少野獸資料，暫時使用原形數值。補回資料後會自動恢復。"
+        : "這隻自創生物被刪除了，或不在這台裝置上。數值照原形算；資料回來後會自動恢復。", "druid-card__warning"));
     } else {
       mount.append(el("p", `附贈動作變成已知的野獸：最長 ${c.rules.hours} 小時，獲得 ${api().getDruidTemporaryHpGain?.(c.level) ?? c.level} 點臨時 HP。`, "druid-card__note"));
     }
@@ -1137,14 +1146,14 @@
     if (!shaped && !primal) return false;
     const strike = primal && button(`原初打擊 +${c.rules.primalStrikeDice}`, primalStrike, !diceEnabled());
     if (shaped) {
-      const name = el("strong", `荒野形態・${beast ? nameOf(beast.key) : "找不到的自創生物"}`);
-      globalScope.createTabletopEffectCard(mount, { tone: shapeTone(missingKey), heading: [name, usagePips(c)], tag: "生效中", end: endShapeButton() });
+      const name = el("strong", `荒野形態・${beast ? nameOf(beast.key) : missingLabel(missingKey)}`);
+      globalScope.createTabletopEffectCard(mount, { tone: shapeTone(missingKey), heading: [name, usagePips(c)], tag: shapeStatus(missingKey), end: endShapeButton() });
       if (strike) {
         const actions = el("div", "", "tabletop-effect-card__actions");
         actions.append(strike);
         mount.append(actions);
       }
-      if (panel === "spells") mount.append(el("p", shapeCastingText(c.rules, true)));
+      if (panel === "spells" && !globalScope.BestiaryCatalog.isMMId(missingKey)) mount.append(el("p", shapeCastingText(c.rules, true)));
     } else globalScope.createTabletopEffectCard(mount, { heading: [el("strong", "元素狂怒")], start: strike });
     return true;
   }

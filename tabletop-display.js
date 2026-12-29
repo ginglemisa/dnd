@@ -606,7 +606,7 @@ const createTabletopDisplay = (globalScope, session, {
     section.hidden = !children.length;
     output.replaceChildren(...children);
     // 自訂內容的提示摘要寫的 {生物名稱}（5c）。
-    globalScope.BestiaryViewer?.linkCreatureNames?.(output);
+    globalScope.BestiaryViewer?.linkCreatureNames?.(output, null, { tabletop: true });
     // 重畫後焦點回到原本的收合鈕或合併行。
     const focusKey = focusedGroupKey ? ["hintGroupToggle", focusedGroupKey] : focusedRowKey ? ["hintRow", focusedRowKey] : null;
     if (focusKey) {

@@ -1595,6 +1595,86 @@ async function checkCustomBeastsAndCrGrant(browser, baseUrl) {
   console.log("Wild shape 5e: custom beasts, missing forms, sharing, deletion, CR grant, inline dice, distance spacing and immediate strips passed.");
 }
 
+// 只借用公開蜘蛛的動作，測試包切換、複數類型，以及最長生物 ID 和合成用量。
+async function checkPackForms(page, featureId) {
+  await page.evaluate(featureId => {
+    const mode = TabletopMode;
+    const original = window.privateBestiaryData;
+    const id = "mm_" + "x".repeat(97);
+    const meta = { id, name: "星雲蛛", nameEn: "Test Spider", type: ["beast", "celestial"] };
+    const pack = {
+      rows: [{ ...BestiaryCatalog.getRow("giant_spider"), ...meta }],
+      creatures: { [id]: { ...BestiaryCatalog.get("giant_spider"), ...meta, source: "mm", self: meta.name } }
+    };
+    const state = () => mode.collectState();
+    const run = (op, options) => mode.commitDruidOperation(op, options, mode.getDruidContext().token);
+    const listed = () => getDruidBeastForms().some(form => form.key === id);
+    const check = (value, message) => { if (!value) throw new Error(message); };
+    function restore(data) {
+      const saved = JSON.parse(JSON.stringify(data));
+      validateCharacterState(saved);
+      mode.applyState(saved);
+    }
+    const before = state();
+    try {
+      mode.applyState({ druid: { beastUsed: ["octopus:ink"] } });
+      check(!listed(), "測試包未載入時不能選用");
+      window.privateBestiaryData = pack;
+      check(listed() && !BestiaryCatalog.get(id), "同一 CR 上限下，補包後只更新跑團清單");
+      check(run("known", { keys: [id] }).ok && run("shape", { key: id }).ok && run("beast-use", { actionId: "web" }).ok, "荒野形態套用及用量");
+      const wild = state();
+      check(wild.druid.beastUsed.includes(id + ":web") && mode.getDruidFormName(id) === meta.name, "長 ID 合成用量及名稱");
+      const attacks = document.createElement("div");
+      TabletopDruid.renderBeastWeapons(attacks, () => null, () => null);
+      const damage = attacks.querySelectorAll(".druid-beast-attack-card .tabletop-inline-roll")[1];
+      check(damage?.getAttribute("aria-label").includes(meta.name), "攻擊卡的按鈕要能辨認形態");
+      damage.click();
+      const last = JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1"))[0];
+      check(last.label === "形態：" + damage.textContent, "擲骰紀錄不保留私人形態名稱或動作名");
+      window.privateBestiaryData = null;
+      restore(wild);
+      check(!listed() && !mode.getDruidForm() && !mode.getCastingBlocker().blocked
+        && mode.getDruidMissingFormKey() === id && mode.getDruidMissingForms()[0]?.key === id, "缺包的荒野形態暫停且可解除");
+      check(!run("shape", { key: id }).ok && state().druid.beastUsed.includes(id + ":web")
+        && mode.getDruidContext().remaining === 2, "缺包時不消耗荒野形態");
+      check(run("forget", { key: id }).ok && !state().druid.formKey && state().druid.beastUsed.includes("octopus:ink"), "移除缺包形態不重置其他用量");
+      window.privateBestiaryData = pack;
+      restore(wild);
+      check(mode.getDruidForm()?.key === id && state().druid.beastUsed.includes(id + ":web") && run("end").ok, "補包後還原荒野形態");
+
+      const spell = "spell-polymorph";
+      check(mode.startState(spell, { form: id, by: "self" }).ok, "變形術套用");
+      const polymorph = state();
+      check(mode.getCastingBlocker().blocked && polymorph.concentrationSpellId === "polymorph", "變形術限制與專注");
+      window.privateBestiaryData = null;
+      restore(polymorph);
+      check(mode.getActiveStateRecord(spell)?.form === id && !mode.getCastingBlocker().blocked
+        && state().temporaryHp === polymorph.temporaryHp && state().concentrationSpellId === "polymorph", "缺包時保留變形術紀錄、專注與臨時 HP，不阻擋施法");
+      check(mode.endState(spell).ok && !state().temporaryHp && !state().concentrationSpellId, "缺包時解除變形術");
+      window.privateBestiaryData = pack;
+      restore(polymorph);
+      check(mode.getCastingBlocker().blocked && mode.endState(spell).ok, "補包後還原變形術");
+
+      const equipment = { main: "merge", off: "merge", armor: "merge", other: "merge" };
+      const transform = () => mode.commitTransformation(featureId, { formId: id, equipment });
+      check(mode.setTransformationKnown(featureId, [id]).ok && transform().ok && mode.setTransformationActionUsed("web", true).ok, "自創變身可選第二種生物類型");
+      const custom = state();
+      check(!JSON.stringify(collectShareState()).includes(id), "分享略過自創變身的私人形態與用量");
+      window.privateBestiaryData = null;
+      restore(custom);
+      check(!mode.getShapeForm() && !mode.getCastingBlocker().blocked && !transform().ok && mode.getBuiltInResourceSpent(featureId + "-r") === 1
+        && mode.getActiveTransformation()?.formId === id && mode.isTransformationActionUsed("web"), "缺包時保留自創變身和用量，不再扣資源");
+      check(mode.endTransformation(featureId).ok && mode.setTransformationKnown(featureId, []).ok, "缺包時解除與移除自創變身");
+      window.privateBestiaryData = pack;
+      restore(custom);
+      check(mode.getShapeForm()?.key === id && mode.isTransformationActionUsed("web") && mode.endTransformation(featureId).ok, "補包後還原自創變身");
+    } finally {
+      window.privateBestiaryData = original;
+      mode.applyState(before);
+    }
+  }, featureId);
+}
+
 async function checkTransformations(browser, baseUrl) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   const errors = [];
@@ -1717,6 +1797,7 @@ async function checkTransformations(browser, baseUrl) {
     });
     assert.equal(await page.evaluate(() => TabletopMode.getDruidForm()?.key), "polar_bear");
 
+    await checkPackForms(page, featureId);
     await page.evaluate(() => { void UserClassEditor.open(); });
     const author = page.getByRole("dialog");
     await page.locator("#user-cl-name").fill("星旅者");

@@ -1364,7 +1364,7 @@
       return description;
     }
     // 自訂內容的說明寫的 {生物名稱}（5c）：可點開資料卡。
-    globalScope.BestiaryViewer?.linkCreatureNames?.(copy);
+    globalScope.BestiaryViewer?.linkCreatureNames?.(copy, null, { tabletop: true });
     // 異獸之友的「指揮夥伴」（5b）：說明下面接夥伴名稱與資料卡（只查看，不追蹤 HP；feat-ui.js）。
     if (option.key === "dynamic-bonus-feat-beast-friend" && typeof globalScope.createBeastCompanionTabletopCard === "function") {
       description.appendChild(globalScope.createBeastCompanionTabletopCard());
@@ -3207,7 +3207,7 @@
           row.append(control);
           return control;
         };
-        if (entity.template) button("查看資料卡", control => void globalScope.BestiaryViewer?.openCard?.(entity.templateId, { trigger: control }));
+        if (entity.template) button("查看資料卡", control => void globalScope.BestiaryViewer?.openCard?.(entity.templateId, { trigger: control, tabletop: true }));
         if (!readonly) {
           if (entity.maximum !== null) button("調整生命值", async control => {
             const value = await globalScope.AppDialog.requestNumber({ title: `調整${entity.label}的生命值`,
@@ -4295,7 +4295,7 @@
         else body.textContent = card.text;
         article.append(title, body);
         if (card.cost || card.diceTemplate || card.missingTarget || card.resolution?.length) article.appendChild(createOptionLibraryUseControl(card));
-        globalScope.BestiaryViewer?.linkCreatureNames?.(article);
+        globalScope.BestiaryViewer?.linkCreatureNames?.(article, null, { tabletop: true });
         list.appendChild(article);
       });
       section.appendChild(list);

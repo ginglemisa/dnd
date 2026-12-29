@@ -155,8 +155,23 @@ function isShareFieldRelevant(id, data) {
   // 徒手打擊的來源（規劃 20.6）：主手或副手是徒手（武藝）時才帶。
   if (id === UNARMED_STRIKE_SOURCE_FIELD) return [data.mainHand, data.offHand].some(isUnarmedHandChoice);
   // 異獸之友的夥伴（5b）：角色有這個專長（選了而且可用）時才帶。
-  if (id === "beastCompanion") return typeof hasSelectedFeat === "function" && hasSelectedFeat("異獸之友");
+  if (id === "beastCompanion") return !window.BestiaryCatalog?.isMMId?.(String(data[id]).trim()) && typeof hasSelectedFeat === "function" && hasSelectedFeat("異獸之友");
   return true;
+}
+
+// 形態動作的偏好鍵含生物 ID。只篩分享副本，保留本機偏好與玩家自行輸入的文字。
+function shareActionPreferences(preferences) {
+  if (!preferences) return preferences;
+  const keep = key => !/^official:[^:]+:(?:druid-beast-|[^:]+-shape-)mm_/u.test(key);
+  const { hiddenKeys, favorites, order, ...rest } = preferences;
+  const shared = { ...rest, hiddenKeys: hiddenKeys.filter(keep) };
+  const stars = favorites?.filter(keep);
+  if (stars?.length) shared.favorites = stars;
+  if (order) {
+    const groups = Object.entries(order).map(([group, keys]) => [group, keys.filter(keep)]).filter(([, keys]) => keys.length);
+    if (groups.length) shared.order = Object.fromEntries(groups);
+  }
+  return shared;
 }
 
 function collectShareState() {
@@ -170,7 +185,9 @@ function collectShareState() {
   if (data.aidBonus && Number(data["hp-display"]) > 0 && Number(data.hp) > Number(data["hp-display"])) data.hp = data["hp-display"];
   // Share character choices, preserving the existing exclusion of live combat state.
   // 兼職（C7）：角色有德魯伊這個職業（起始或兼職）就分享已知形態。
-  if (stateHasClass(data, "druid") && data.druid?.knownForms?.length) data.druid = { knownForms: [...data.druid.knownForms] };
+  const publicCreature = id => !window.BestiaryCatalog?.isMMId?.(id);
+  const knownForms = data.druid?.knownForms?.filter(publicCreature);
+  if (stateHasClass(data, "druid") && knownForms?.length) data.druid = { knownForms };
   else delete data.druid;
   if (data.companion) {
     // 只分享召喚時的選擇，不帶 HP、用量、效果與對手。缺包時也保留可還原的選擇。
@@ -182,13 +199,15 @@ function collectShareState() {
   }
   if (data.transformations) {
     const activeFeatures = new Set((window.UserContent?.getTransformationFeatures?.() || []).map(feature => feature.featureId));
-    const known = Object.fromEntries(Object.entries(data.transformations.known).filter(([id]) => activeFeatures.has(id)));
+    const known = Object.fromEntries(Object.entries(data.transformations.known)
+      .filter(([id]) => activeFeatures.has(id))
+      .map(([id, forms]) => [id, forms.filter(publicCreature)]).filter(([, forms]) => forms.length));
     if (Object.keys(known).length) data.transformations = { known };
     else delete data.transformations;
   }
   data.__shareStateVersion = SHARE_STATE_VERSION;
   // 跑團自訂動作、隱藏按鈕與戰鬥筆記隨連結分享。分享視窗將勾選的頭像與日誌加在角色核心之外。
-  const actionPreferences = window.TabletopMode?.getTabletopActionPreferences?.();
+  const actionPreferences = shareActionPreferences(window.TabletopMode?.getTabletopActionPreferences?.());
   const hasActionPreferences = Boolean(actionPreferences && (actionPreferences.customActions.length
     || actionPreferences.hiddenKeys.length || actionPreferences.notes || actionPreferences.order || actionPreferences.favorites?.length));
 
@@ -244,11 +263,9 @@ function collectShareState() {
       return { ...entry, storedSpell };
     });
   }
-  if (data.userClassEntities?.length) {
-    data.userClassEntities = data.userClassEntities.map(({ hp, used, ...entity }) => entity);
-  } else {
-    delete data.userClassEntities;
-  }
+  const entities = data.userClassEntities?.filter(entry => publicCreature(entry.templateId));
+  if (entities?.length) data.userClassEntities = entities.map(({ hp, used, ...entity }) => entity);
+  else delete data.userClassEntities;
   const sharedUserContent = window.UserContent?.getShareState(data);
   if (sharedUserContent) data.__userContent = sharedUserContent;
   if (data.__spellManagement) {

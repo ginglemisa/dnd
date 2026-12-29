@@ -214,7 +214,7 @@
     const append = (node, part) => appendDiceExpressions(node, part, label, cast);
     if (globalScope.RuleReferences) globalScope.RuleReferences.appendText(target, text, append);
     else append(target, text);
-    globalScope.BestiaryViewer?.linkCreatureNames?.(target, cast);
+    globalScope.BestiaryViewer?.linkCreatureNames?.(target, cast, { tabletop: true });
   }
 
   function appendDiceExpressions(target, text, label, cast) {
@@ -1284,7 +1284,8 @@
       && typeof entry.uid === "string" && CLASS_ENTITY_UID.test(entry.uid)
       && typeof entry.featureId === "string" && /^user-cl-[a-z0-9]{8}-f[1-9][0-9]{0,2}$/u.test(entry.featureId)
       && ["turret", "companion"].includes(entry.kind) && ["keep", "longRest"].includes(entry.expiry)
-      && typeof entry.templateId === "string" && /^[a-z0-9][a-z0-9-]{0,63}$/u.test(entry.templateId)
+      && typeof entry.templateId === "string" && (/^[a-z0-9][a-z0-9-]{0,63}$/u.test(entry.templateId)
+        || globalScope.BestiaryCatalog?.isMMId?.(entry.templateId))
       && (entry.hp === undefined || (Number.isInteger(entry.hp) && entry.hp >= 0 && entry.hp <= CLASS_ENTITY_MAX_HP))
       && (entry.used === undefined || (entry.kind === "companion" && Number.isInteger(entry.used) && entry.used >= 0 && entry.used <= 99)));
   }
@@ -1301,7 +1302,7 @@
     return { maximum: baseHp === null ? null : Math.min(CLASS_ENTITY_MAX_HP, baseHp + hpBonus),
       armorClass: baseArmor === null ? null : baseArmor + armorBonus, attackBonus,
       commandLimit: growth?.commandUses ?? null,
-      growthDetail: growth ? { baseHp, hpBonus, baseArmor, armorBonus, className: feature.className } : null };
+      growthDetail: growth && template ? { baseHp, hpBonus, baseArmor, armorBonus, className: feature.className } : null };
   }
 
   function getUserClassEntities() {
@@ -1312,8 +1313,8 @@
     return combatState.userClassEntities.map(record => {
       const index = (counts.get(record.kind) || 0) + 1;
       counts.set(record.kind, index);
-      const definition = catalog?.getRow(record.templateId);
-      const template = catalog?.getTabletopView(record.templateId);
+      const definition = catalog?.getRowForTabletop(record.templateId);
+      const template = catalog?.getTabletopViewForPlay(record.templateId);
       const feature = features.get(record.featureId);
       const profile = getClassEntityProfile(feature?.kind === record.kind && feature.creatureId === record.templateId ? feature : null, template);
       const hp = profile.maximum === null ? record.hp ?? null : Math.min(profile.maximum, record.hp ?? profile.maximum);
@@ -1342,8 +1343,8 @@
       && globalScope.UserContent?.getClassEntityFeatures?.().find(item => item.featureId === featureId);
     if (!feature) return null;
     const catalog = globalScope.BestiaryCatalog;
-    const name = catalog?.getRow(feature.creatureId)?.name;
-    const template = catalog?.getTabletopView(feature.creatureId);
+    const name = catalog?.getRowForTabletop(feature.creatureId)?.name;
+    const template = catalog?.getTabletopViewForPlay(feature.creatureId);
     const profile = getClassEntityProfile(feature, template);
     const units = getUserClassEntities().filter(entry => entry.featureId === featureId && entry.kind === feature.kind);
     const targets = units.filter(entry => entry.templateId === feature.creatureId && entry.hp > 0);
@@ -1444,9 +1445,12 @@
     }
     const dice = globalScope.DiceRoller;
     const rollable = dice?.isEnabled?.() && expressions.length && expressions.every(entry => dice.canRollExpression(entry.expression));
+    // 擲骰紀錄會存到裝置，私人模板以第幾隻夥伴或第幾座砲台區分。
+    const privateTemplate = globalScope.BestiaryCatalog?.isMMId?.(context.feature.creatureId);
     const rolls = rollable ? targets.flatMap(target => expressions.map(entry => {
       const mode = entry.check === "attack" && hitModes[target.uid];
-      return { ...entry, targetUid: target.uid, label: `${target.label}・${entry.label}`,
+      const label = privateTemplate ? `第 ${target.index} ${kind === "companion" ? "隻夥伴" : "座砲台"}` : target.label;
+      return { ...entry, targetUid: target.uid, label: `${label}・${entry.label}`,
         ...(mode === "high" && { advantage: true }), ...(mode === "low" && { disadvantage: true }) };
     })) : [];
     return { ok: true, fingerprint: JSON.stringify([context, uids, actionId, Boolean(rollable)]), targets, action, rolls, attackBreakdown,
@@ -1702,7 +1706,7 @@
   // 換子職或補回資料會改變可見數量。存讀時保留所有引用，只有確認已知形態與變形時才檢查目前上限。
   function normalizeDruidState(value = {}) {
     const data = value && typeof value === "object" ? value : {};
-    const exists = key => typeof key === "string" && key.length > 0 && key.length < 100;
+    const exists = key => typeof key === "string" && key.length > 0 && (key.length < 100 || globalScope.BestiaryCatalog?.isMMId(key));
     const knownForms = [...new Set(Array.isArray(data.knownForms) ? data.knownForms : [])].filter(exists);
     const equipment = {};
     for (const key of ["armor", "main", "off", "other"]) {
@@ -1715,8 +1719,12 @@
       equipment,
       acOverride: Number.isInteger(data.acOverride) && data.acOverride >= 0 && data.acOverride <= 99 ? data.acOverride : null,
       companion: data.companion === true,
-      beastUsed: Array.isArray(data.beastUsed) ? [...new Set(data.beastUsed.filter(key => typeof key === "string" && key.length < 100))].slice(0, 100) : []
+      beastUsed: Array.isArray(data.beastUsed) ? [...new Set(data.beastUsed.filter(isDruidUsageKey))].slice(0, 100) : []
     };
+  }
+
+  function isDruidUsageKey(key) {
+    return typeof key === "string" && (key.length < 100 || globalScope.Transformation?.isMMUsageKey(key));
   }
 
   // 德魯伊那一筆的大地結社地貌（兼職 C7）：起始職業讀 #druid-land，兼職的德魯伊讀那一筆的職業選項
@@ -1842,13 +1850,13 @@
     if (!combatState.druid?.formKey) return null;
     const context = getDruidContext();
     if (context.druid.itemCrForm && context.level >= 2 && !context.incapacitated) {
-      const row = globalScope.BestiaryCatalog?.getRow(context.druid.formKey);
-      if (globalScope.isDruidWildShapeCandidate?.(row, Infinity)) return globalScope.BestiaryCatalog.getTabletopView(row.id);
+      const row = globalScope.BestiaryCatalog?.getRowForTabletop(context.druid.formKey);
+      if (globalScope.isDruidWildShapeCandidate?.(row, Infinity)) return globalScope.BestiaryCatalog.getTabletopViewForPlay(row.id);
     }
     const form = findDruidBeastForm(context.druid.formKey);
     const cap = globalScope.getDruidWildShapeMaxCr?.(context.level, undefined, { includeItems: false })?.maxCr;
     if (context.incapacitated || !globalScope.isDruidBeastAllowed?.(form, context.level, cap)) return null;
-    return globalScope.BestiaryCatalog?.getTabletopView(form.key) || null;
+    return globalScope.BestiaryCatalog?.getTabletopViewForPlay(form.key) || null;
   }
 
   const transformationFeature = id => globalScope.UserContent?.getTransformationFeatures?.().find(profile => profile.featureId === id);
@@ -1864,8 +1872,8 @@
     const profile = getActiveTransformationProfile();
     if (!profile || isCharacterIncapacitated()) return null;
     const catalog = globalScope.BestiaryCatalog;
-    const row = catalog?.getRow(active.formId);
-    return globalScope.Transformation.candidate(row, profile) ? catalog.getTabletopView(active.formId) : null;
+    const row = catalog?.getRowForTabletop(active.formId);
+    return globalScope.Transformation.candidate(row, profile) ? catalog.getTabletopViewForPlay(active.formId) : null;
   };
 
   function getTransformationContext(featureId) {
@@ -1890,7 +1898,7 @@
       return transformationFailure("請先解除目前形態，再移除該已知形態。");
     }
     const available = rules.maxCr(context.profile, rules.possibleWear());
-    if (forms.some(id => !context.known.includes(id) && !rules.candidate(globalScope.BestiaryCatalog?.getRow(id), context.profile, available))) {
+    if (forms.some(id => !context.known.includes(id) && !rules.candidate(globalScope.BestiaryCatalog?.getRowForTabletop(id), context.profile, available))) {
       return transformationFailure("請選擇符合類型、飛行限制和 CR 上限的生物。");
     }
     if (!forms.length) delete known[featureId];
@@ -1907,12 +1915,12 @@
     if (isStateActive(POLYMORPH_STATE_ID)) return transformationFailure("請先解除變形術。");
     const active = { featureId, formId, equipment };
     if (!rules.normalizeState({ known: {}, active })) return transformationFailure("形態或裝備選擇不正確。");
-    const row = globalScope.BestiaryCatalog?.getRow(formId);
+    const row = globalScope.BestiaryCatalog?.getRowForTabletop(formId);
     const cap = rules.maxCr(context.profile, rules.wearOf(equipment));
     if (!context.known.includes(formId) || !rules.candidate(row, context.profile, cap)) {
       return transformationFailure("這個已知形態超過目前 CR 上限，或不符合能力條件。");
     }
-    if (!globalScope.BestiaryCatalog.getTabletopView(formId)) return transformationFailure("形態資料尚未載入。");
+    if (!globalScope.BestiaryCatalog.getTabletopViewForPlay(formId)) return transformationFailure("形態資料尚未載入。");
     if (!spendClassEntityResource(context.resource)) return transformationFailure(context.resource.text);
     combatState.druid.formKey = "";
     delete combatState.druid.itemCrForm;
@@ -1959,7 +1967,7 @@
   function loadActiveTransformation() {
     const active = getActiveTransformation();
     const catalog = globalScope.BestiaryCatalog;
-    if (active && catalog?.has(active.formId) && !catalog.get(active.formId)) {
+    if (active && catalog?.getRowForTabletop(active.formId) && !catalog.getForTabletop(active.formId)) {
       return catalog.load().then(() => { scheduleRender(); return true; }).catch(() => false);
     }
     return Promise.resolve(false);
@@ -2058,23 +2066,26 @@
 
   // 形態的中文名（荒野形態清單、怪物資料庫或自創生物）；都查不到時是生物 ID。
   function getDruidFormName(key) {
-    return findDruidBeastForm(key)?.label || globalScope.BestiaryCatalog?.getRow?.(key)?.name || key;
+    return findDruidBeastForm(key)?.label || globalScope.BestiaryCatalog?.getRowForTabletop(key)?.name || key;
   }
 
-  // 找不到的形態（5e）：自創生物被刪除或不在這台裝置上（ID 是 user-creature-…，而且查不到或不在清單）。
-  // 已知形態照原值保留、不算數量；目前形態保留、數值照原形算。其他查不到的 ID（私人內容等）照 5d 不顯示。
+  // 自創生物被刪除或缺少內容包時保留引用，不算已知數量，數值照原形算。
+  // 資料齊全但超過 CR 上限的內建生物仍如以往隱藏。
   const isUserCreatureKey = key => /^user-creature-/u.test(String(key || ""));
+  const isMissingMMForm = key => globalScope.BestiaryCatalog?.isMMId(key) && !globalScope.BestiaryCatalog.getRowForTabletop(key);
   function getDruidMissingForms() {
     const druid = normalizeDruidState(combatState.druid);
-    const items = druid.knownForms.filter(key => isUserCreatureKey(key) && !isVisibleDruidForm(key))
-      .map(key => ({ key, label: globalScope.BestiaryCatalog?.has?.(key) ? `${getDruidFormName(key)}（不符合荒野形態的條件）` : "找不到的自創生物" }));
+    const items = druid.knownForms.filter(key => isMissingMMForm(key) || (isUserCreatureKey(key) && !isVisibleDruidForm(key)))
+      .map(key => ({ key, label: isUserCreatureKey(key)
+        ? globalScope.BestiaryCatalog?.has?.(key) ? `${getDruidFormName(key)}（不符合荒野形態的條件）` : "找不到的自創生物"
+        : "缺少資料的野獸" }));
     // 同名的（兩隻都找不到）接上作品 ID 的尾碼，清單與「移除」的報讀分得出來。
     return items.map(item => items.filter(other => other.label === item.label).length > 1
       ? { ...item, label: `${item.label}（${item.key.replace(/^user-creature-/u, "")}）` } : item);
   }
   function getDruidMissingFormKey() {
     const key = combatState.druid?.formKey || "";
-    return key && isUserCreatureKey(key) && !getDruidForm() && !getDruidContext().incapacitated ? key : "";
+    return key && (isUserCreatureKey(key) || isMissingMMForm(key)) && !getDruidForm() && !getDruidContext().incapacitated ? key : "";
   }
 
   function getStateStatKeys(id) {
@@ -2267,6 +2278,7 @@
       const wear = globalScope.Transformation?.wearOf(normalized.equipment);
       const cap = globalScope.getDruidWildShapeMaxCr(level, undefined, { wear }).maxCr;
       if (!next.knownForms.includes(selection.key) || !globalScope.isDruidBeastAllowed(form, level, cap)) return fail("請選擇符合等級及變身後裝備 CR 上限的已知形態。");
+      if (!globalScope.BestiaryCatalog.getTabletopViewForPlay(form.key)) return fail("形態資料尚未載入。");
       next.formKey = selection.key;
       delete next.itemCrForm;
       const base = globalScope.getDruidWildShapeMaxCr(level, undefined, { includeItems: false }).maxCr;
@@ -2334,14 +2346,19 @@
       const key = `${beast.key}:${action.id}`;
       if (operation === "beast-use") {
         if (next.beastUsed.includes(key)) return fail("此能力需要恢復後才能再次使用。");
+        if (next.beastUsed.length >= 100 || !isDruidUsageKey(key)) return fail("無法記錄這項形態用量。");
         next.beastUsed.push(key);
       } else next.beastUsed = next.beastUsed.filter(item => item !== key);
     } else if (operation === "forget") {
-      // 拿掉一種已知形態（找不到的自創生物、刪除作品時）：正變成它時一起解除，不退次數。
+      // 移除目前形態時一併解除，不退次數。缺包時移除引用不重置其他形態的用量。
       const key = String(selection.key || "");
       if (!next.knownForms.includes(key) && next.formKey !== key) return fail("已知形態裡沒有這一種。");
       next.knownForms = next.knownForms.filter(item => item !== key);
-      if (next.formKey === key) { next.formKey = ""; next.beastUsed = []; }
+      if (next.formKey === key) {
+        next.formKey = "";
+        delete next.itemCrForm;
+        if (!globalScope.BestiaryCatalog.isMMId(key)) next.beastUsed = next.beastUsed.filter(usage => usage.startsWith("mm_"));
+      }
     } else return fail("未知的德魯伊操作。");
     const controls = updates.map(([id, checked]) => ({ control: document.getElementById(id), checked }));
     if (controls.some(({ control }) => !control || control.type !== "checkbox" || control.disabled)) return fail("法術位已變更；未消耗資源。");

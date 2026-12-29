@@ -12,7 +12,12 @@
   const api = () => globalScope.TabletopMode;
   const dialog = () => globalScope.AppDialog;
   const isFeatureId = value => typeof value === "string" && /^user-(?:cl|sc)-[a-z0-9]{8}-f[1-9][0-9]{0,2}$/u.test(value);
-  const isCreatureId = value => typeof value === "string" && /^[a-z0-9][a-z0-9_-]{0,98}$/u.test(value);
+  const isCreatureId = value => typeof value === "string" && (/^[a-z0-9][a-z0-9_-]{0,98}$/u.test(value) || catalog()?.isMMId(value));
+  // MM 的生物 ID 本身就可達 100 字，與動作 ID 合併後仍要能存讀。
+  function isMMUsageKey(value) {
+    const index = value.indexOf(":");
+    return index > 0 && catalog()?.isMMId(value.slice(0, index)) && /^[a-z0-9][a-z0-9_-]{0,98}$/u.test(value.slice(index + 1));
+  }
   const plain = value => Boolean(value && typeof value === "object" && !Array.isArray(value));
   const hasOnly = (value, keys) => plain(value) && Object.keys(value).every(key => keys.includes(key));
   const bounded = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
@@ -56,7 +61,8 @@
       const used = {};
       for (const [key, entries] of Object.entries(value.used)) {
         if (!isFeatureId(key) || !Array.isArray(entries) || entries.length > 100 || new Set(entries).size !== entries.length
-            || !entries.every(entry => typeof entry === "string" && /^[a-z0-9][a-z0-9_-]{0,98}:[a-z0-9][a-z0-9_-]{0,98}$/u.test(entry))) return null;
+            || !entries.every(entry => typeof entry === "string" && (/^[a-z0-9][a-z0-9_-]{0,98}:[a-z0-9][a-z0-9_-]{0,98}$/u.test(entry)
+              || isMMUsageKey(entry)))) return null;
         if (entries.length) used[key] = [...entries];
       }
       if (Object.keys(used).length) state.used = used;
@@ -70,7 +76,8 @@
   }
 
   function candidate(row, profile, maxCr = Infinity) {
-    return Boolean(row && profile.types.includes(row.type) && !row.swarm && !row.summon
+    return Boolean(row && !row.swarm && !row.summon
+      && (Array.isArray(row.type) ? row.type.some(type => profile.types.includes(type)) : profile.types.includes(row.type))
       && (profile.flight || !row.fly) && crNumber(row.cr) <= maxCr);
   }
 
@@ -216,7 +223,7 @@
   async function pickForm(context, trigger, knownOnly) {
     const cap = maxCr(context.profile, possibleWear());
     const id = await globalScope.BestiaryViewer.openPicker({
-      trigger, title: knownOnly ? context.profile.name : "選擇已知形態",
+      trigger, tabletop: true, title: knownOnly ? context.profile.name : "選擇已知形態",
       banner: node("span", `CR 上限 ${globalScope.formatCrNumber?.(cap) ?? cap}`),
       eligible: row => candidate(row, context.profile, cap)
         && (knownOnly ? context.known.includes(row.id) : !context.known.includes(row.id))
@@ -229,8 +236,9 @@
     if (!context || globalScope.SHARE_MODE === true) return false;
     const id = await pickForm(context, trigger, true);
     if (!id) return false;
-    const row = catalog().getRow(id);
-    if (!catalog().getTabletopView(id)) {
+    const row = catalog().getRowForTabletop(id);
+    if (!row) return report({ ok: false, message: "找不到形態資料，請重新選擇。" });
+    if (!catalog().getTabletopViewForPlay(id)) {
       try { await catalog().load(); }
       catch { return report({ ok: false, message: "怪物資料載入失敗，可以重新選擇形態再試一次。" }); }
     }
@@ -267,7 +275,7 @@
     const draw = () => {
       headerNote.textContent = `已選 ${known.length}／${context.profile.known}`;
       list.replaceChildren(...known.map(id => {
-        const row = node("p", catalog().getRow(id)?.name || "找不到的生物");
+        const row = node("p", catalog().getRowForTabletop(id)?.name || "找不到的生物");
         row.append(button("移除", () => { known.splice(known.indexOf(id), 1); draw(); }, context.active?.formId === id));
         return row;
       }));
@@ -316,17 +324,18 @@
     for (const profile of visible) {
       const context = api().getTransformationContext(profile.featureId);
       const shifted = context.active;
-      const row = shifted && catalog()?.getRow(shifted.formId);
-      const loaded = shifted && catalog()?.getTabletopView(shifted.formId);
+      const row = shifted && catalog()?.getRowForTabletop(shifted.formId);
+      const loaded = shifted && catalog()?.getTabletopViewForPlay(shifted.formId);
+      const missingMM = shifted && !loaded && catalog()?.isMMId(shifted.formId);
       const section = node("section");
       const end = shifted && globalScope.SHARE_MODE !== true
         && button("解除形態", () => report(api().endTransformation(profile.featureId)));
       globalScope.createTabletopEffectCard(section, {
-        tone: shifted ? loaded ? "benefit" : "warning" : "", tag: shifted ? "生效中" : "",
+        tone: shifted ? loaded ? "benefit" : "warning" : "", tag: missingMM ? "暫停中" : shifted ? "生效中" : "",
         heading: [node("span", profile.name, "tabletop-eyebrow"), node("h3", shifted ? row?.name || "找不到的生物" : "原形")],
         end, endNote: panel === "overview" ? "立即恢復原形" : ""
       });
-      if (shifted) section.append(node("p", `最長 ${profile.hours} 小時・${profile.casting ? "可以施法" : "不能施法（專注照常維持）"}`));
+      if (shifted && !missingMM) section.append(node("p", `最長 ${profile.hours} 小時・${profile.casting ? "可以施法" : "不能施法（專注照常維持）"}`));
       if (shifted && !loaded) {
         section.append(node("p", row ? "形態資料尚未載入，暫時顯示原形數值。" : "找不到形態資料，暫時顯示原形數值。", "druid-card__warning"));
         if (row) section.append(button("重新載入形態資料", async () => {
@@ -339,11 +348,11 @@
       }
       const resource = context.resource;
       if (resource.cost && resource.key) section.append(node("p", `剩 ${resource.remaining}／${resource.maximum}`));
-      const view = row && button("資料卡", trigger => globalScope.BestiaryViewer.openCard(row.id, { trigger }));
+      const view = row && button("資料卡", trigger => globalScope.BestiaryViewer.openCard(row.id, { trigger, tabletop: true }));
       if (panel === "overview" && globalScope.SHARE_MODE !== true) {
         section.append(createActionArea(context, { overview: true, view }));
       } else {
-        if (globalScope.SHARE_MODE === true) section.append(node("p", context.known.map(id => catalog()?.getRow(id)?.name || "找不到的生物").join("、")));
+        if (globalScope.SHARE_MODE === true) section.append(node("p", context.known.map(id => catalog()?.getRowForTabletop(id)?.name || "找不到的生物").join("、")));
         if (view) section.append(view);
       }
       mount.append(section);
@@ -356,7 +365,7 @@
     if (!context) return;
     const actions = node("div", "", "druid-button-row");
     if (globalScope.SHARE_MODE === true) {
-      actions.append(node("p", context.known.map(id => catalog()?.getRow(id)?.name || "找不到的生物").join("、")));
+      actions.append(node("p", context.known.map(id => catalog()?.getRowForTabletop(id)?.name || "找不到的生物").join("、")));
     } else {
       actions.append(button("管理已知形態", trigger => manage(featureId, trigger)));
     }
@@ -364,7 +373,7 @@
   }
 
   globalScope.Transformation = Object.freeze({
-    DRUID, GROUPS, candidate, normalizeFeature, normalizeBoost, normalizeState, crNumber, boosts, wearOf, possibleWear, maxCr,
+    DRUID, GROUPS, candidate, normalizeFeature, normalizeBoost, normalizeState, isMMUsageKey, crNumber, boosts, wearOf, possibleWear, maxCr,
     editor, itemEditor, open, manage, render, createActionArea, appendFeatureControls, modeLabel: mode => MODES[mode] || ""
   });
 })(typeof window !== "undefined" ? window : globalThis);

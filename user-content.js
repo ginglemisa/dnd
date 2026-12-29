@@ -743,7 +743,7 @@ const UserLibraryFormat = (() => {
       deployable: { kinds: CLASS_ENTITY_KINDS, expiry: CLASS_ENTITY_EXPIRY, commandModes: CLASS_ENTITY_COMMAND_MODES,
         growthModes: CLASS_COMPANION_GROWTH, maxHpPerLevel: CLASS_COMPANION_MAX_HP_PER_LEVEL, maxCommandUses: CLASS_COMPANION_MAX_COMMAND_USES,
         maxLimit: CLASS_ENTITY_MAX, maxCost: CLASS_ENTITY_MAX_COST,
-        creatures: globalScope.BestiaryCatalog?.list?.() || [] },
+        creatures: globalScope.BestiaryCatalog?.listForTabletop?.() || [] },
       limits: { ...CLASS_LIMITS, name: LIMITS.name, nameEn: LIMITS.nameEn, shortName: SUBCLASS_LIMITS.shortName, featureSeq: SUBCLASS_LIMITS.featureSeq, optionTextTotal: SUBCLASS_LIMITS.optionTextTotal },
       featTypes: Object.fromEntries(CLASS_FEAT_TYPES.map(type => [type, globalScope.getFeatTypeLabel?.(type)?.short || type])),
       spellcasting: { progressions: CLASS_CASTING_PROGRESSIONS, abilities: Object.fromEntries(SUBCLASS_CASTING_ABILITIES.map(id => [id, ABILITY_LABELS[id]])),

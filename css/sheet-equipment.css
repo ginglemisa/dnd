@@ -5036,6 +5036,20 @@ button.inventory-arrange-done {
   white-space: pre-wrap;
 }
 
+.bestiary-card__description > summary {
+  min-height: 44px;
+  padding-block: 0.5rem;
+  color: var(--accent-strong);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.bestiary-card .monster-srd__abilities [data-bestiary-check] {
+  min-width: 2.25em;
+  min-height: 2em;
+  justify-content: center;
+}
+
 .bestiary-card__status {
   margin: 1.5rem 0 0.75rem;
   color: var(--text-body);

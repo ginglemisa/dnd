@@ -40,14 +40,17 @@
     return [attack.kind, distance].filter(Boolean).join("・");
   }
 
-  function appendTextParts(target, parts, rollLabel, disabled = false) {
+  // 按鈕和報讀仍指出是哪個動作，留在裝置的擲骰紀錄不含私人怪物或條目名稱。
+  const historyName = (creatureId, label) => catalog()?.isMMId(creatureId) ? "形態" : label;
+
+  function appendTextParts(target, parts, rollLabel, disabled = false, creatureId = "") {
     for (const part of parts) {
       if (!part.dice) { target.append(document.createTextNode(part.text)); continue; }
       const roll = el("button", part.dice, "tabletop-dice-expression");
       roll.type = "button";
       roll.disabled = Boolean(disabled) || !diceEnabled();
       roll.setAttribute("aria-label", !diceEnabled() ? `${part.dice}（請先開啟擲骰系統）` : `擲${rollLabel}：${part.dice} ${part.after}`);
-      roll.addEventListener("click", () => globalScope.DiceRoller?.rollExpression?.(part.dice, { label: `${rollLabel}：${part.dice} ${part.after}` }));
+      roll.addEventListener("click", () => globalScope.DiceRoller?.rollExpression?.(part.dice, { label: `${historyName(creatureId, rollLabel)}：${part.dice} ${part.after}` }));
       target.append(roll, document.createTextNode(` ${part.after}`));
     }
   }
@@ -95,23 +98,24 @@
   }
 
   // 跑團武器區和生物視窗共用同一份野獸攻擊數字及骰子控制項。
-  function createBeastAttackCard(action, { creatureName, used, primalNote, recoveryControl, onResolve }) {
+  function createBeastAttackCard(action, { creatureName, creatureId, used, primalNote, recoveryControl, onResolve }) {
     const card = el("section", "", "weapon-attack-card tabletop-weapon-attack-card druid-beast-attack-card");
     card.dataset.beastAction = action.id;
     card.setAttribute("aria-label", `${action.name}野獸攻擊`);
     const list = el("dl", "", "weapon-attack-fields tabletop-weapon-fields");
     const rollLabel = `${creatureName}${action.name}`;
+    const name = historyName(creatureId, rollLabel);
     weaponField(list, "名稱", el("span", action.name, "druid-beast-attack-card__name"));
     weaponField(list, "命中", inlineRoll(signed(action.hit), `${rollLabel}命中`,
-      event => rollOwnAttack(action, `${rollLabel}命中`, event.currentTarget), used));
+      event => rollOwnAttack(action, `${name}命中`, event.currentTarget), used));
     weaponField(list, "傷害", ...(action.damage || []).map(damage => damage.expression
-      ? inlineRoll(damageText(damage), `${rollLabel}傷害 ${damageText(damage)}`, () => globalScope.DiceRoller?.rollExpression?.(damage.expression, { label: `${rollLabel}：${damageText(damage)}` }), used)
+      ? inlineRoll(damageText(damage), `${rollLabel}傷害 ${damageText(damage)}`, () => globalScope.DiceRoller?.rollExpression?.(damage.expression, { label: `${name}：${damageText(damage)}` }), used)
       : el("span", damageText(damage), "druid-beast-attack-card__fixed")));
     const note = el("div", "", "druid-beast-attack-card__note");
     note.append(el("span", attackReachText(action), "druid-beast-attack-card__reach"));
     if (action.textParts) {
       const effect = el("span", "", "druid-beast-attack-card__effect");
-      appendTextParts(effect, action.textParts, rollLabel, used);
+      appendTextParts(effect, action.textParts, rollLabel, used, creatureId);
       note.append(effect);
     } else if (action.text) note.append(el("span", action.text, "druid-beast-attack-card__effect"));
     if (primalNote) note.append(el("span", primalNote, "druid-beast-attack-card__effect"));
@@ -155,7 +159,7 @@
     return "";
   }
 
-  function appendUsage(article, action, usage, refreshers) {
+  function appendUsage(article, action, usage, refreshers, name) {
     const limit = usageLimit(action);
     if (!limit) return;
     const wrap = el("div", "", "creature-sheet__controls");
@@ -180,7 +184,7 @@
       if (!diceEnabled()) {
         if (usage.set(action.id, 0)) notify(`${action.name}已恢復使用。`, "success");
       } else {
-        const rolled = globalScope.DiceRoller?.rollExpression?.("1d6", { label: `${action.name}充能`, notify: false });
+        const rolled = globalScope.DiceRoller?.rollExpression?.("1d6", { label: `${name}充能`, notify: false });
         if (!rolled) return;
         if (rolled.total < threshold) notify(`擲出 ${rolled.total}，${action.name}充能失敗。`, "warning");
         else if (usage.set(action.id, 0)) notify(`擲出 ${rolled.total}，${action.name}已充能，可以再用。`, "success");
@@ -205,29 +209,30 @@
     article.append(wrap);
   }
 
-  function appendAbility(section, action, { usage, refreshers, own }) {
+  function appendAbility(section, action, { usage, refreshers, own, creatureId }) {
     const article = el("article", "", "creature-sheet__ability");
     article.dataset.creatureAction = action.id;
     const heading = el("h4", action.name);
     const uses = usageLabel(action);
     if (uses) heading.append(" ", el("small", uses));
     article.append(heading);
-    if (usage) appendUsage(article, action, usage, refreshers);
+    const name = historyName(creatureId, action.name);
+    if (usage) appendUsage(article, action, usage, refreshers, name);
     const actions = el("div", "", "creature-sheet__controls");
     const canRoll = action.mode !== "legendary";
     if (Number.isFinite(action.hit)) {
       const hit = signed(action.hit);
       const label = `命中 ${hit}`;
       if (canRoll) actions.append(inlineRoll(label, `${action.name}的命中，${hit}`, event => {
-        if (own) return rollOwnAttack(action, `${action.name}命中`, event.currentTarget);
-        return globalScope.TabletopResolution.rollCreatureAttack(action.hit, `${action.name}命中`, event.currentTarget);
+        if (own) return rollOwnAttack(action, `${name}命中`, event.currentTarget);
+        return globalScope.TabletopResolution.rollCreatureAttack(action.hit, `${name}命中`, event.currentTarget);
       }, false));
       else actions.append(el("span", label));
     }
     for (const damage of (action.damage || []).filter(item => !item.inText)) {
       const label = damageText(damage);
       if (canRoll && damage.expression) actions.append(inlineRoll(label, `${action.name}的傷害，${label}`, () => globalScope.DiceRoller?.rollExpression?.(
-        damage.expression, { label: `${action.name}：${label}` }
+        damage.expression, { label: `${name}：${label}` }
       ), false));
       else actions.append(el("span", label));
     }
@@ -239,7 +244,7 @@
     if (action.attack) article.append(el("p", attackReachText(action, { compact: true }), "creature-sheet__meta"));
     if (action.text) {
       const description = el("p");
-      if (canRoll && action.textParts) appendTextParts(description, action.textParts, action.name);
+      if (canRoll && action.textParts) appendTextParts(description, action.textParts, action.name, false, creatureId);
       else description.textContent = action.text;
       article.append(description);
     }
@@ -305,12 +310,12 @@
 
   async function open({ creatureId, notes = [], hp, usage, actions = [], trigger, isAvailable = null, missingMessage = "" } = {}) {
     if (!globalScope.AppDialog || !catalog()) return false;
-    const row = catalog().getRow(creatureId);
-    if (row && !catalog().getTabletopView(creatureId)) {
+    const row = catalog().getRowForTabletop(creatureId);
+    if (row && !catalog().getTabletopViewForPlay(creatureId)) {
       try { await catalog().load(); } catch { /* 讓視窗顯示找不到資料的訊息。 */ }
     }
     if (isAvailable && !isAvailable()) return false;
-    const creature = catalog().getTabletopView(creatureId);
+    const creature = catalog().getTabletopViewForPlay(creatureId);
     const refreshers = [];
     const content = el("div", "", "creature-sheet");
     const subtitle = creature ? `${creature.size_type}・CR ${creature.cr}` : "";
@@ -333,10 +338,10 @@
         if (mode === "legendary" && creature.legendaryUses) {
           section.append(el("p", `每輪可用 ${creature.legendaryUses} 次，請自行記錄。`, "creature-sheet__meta"));
         }
-        entriesInGroup.forEach(entry => appendAbility(section, entry, { usage, refreshers, own: hp?.binding === "character" }));
+        entriesInGroup.forEach(entry => appendAbility(section, entry, { usage, refreshers, own: hp?.binding === "character", creatureId }));
         content.append(section);
       }
-      const card = globalScope.BestiaryViewer?.createCardElement?.(creatureId);
+      const card = globalScope.BestiaryViewer?.createCardElement?.(creatureId, { tabletop: true });
       if (card) {
         const details = el("details", "", "creature-sheet__details");
         details.open = entries.length <= COLLAPSE_AFTER;
@@ -392,12 +397,14 @@
   const getPolymorph = () => tabletop()?.getActiveStateRecord?.(POLYMORPH_ID);
   const polymorphBlocker = () => {
     if (tabletop()?.getActiveTransformation?.()) return "請先解除目前形態，再套用變形術。";
-    if (tabletop()?.getDruidForm()) return "請先解除荒野形態，再套用變形術。";
+    if (tabletop()?.getDruidForm() || catalog()?.isMMId(tabletop()?.getDruidMissingFormKey?.())) return "請先解除荒野形態，再套用變形術。";
     if (getPolymorph()) return "請先解除目前的變形，再選擇野獸。";
     return "";
   };
   const eligible = (row, level) => globalScope.isDruidWildShapeCandidate?.(row, level);
-  const recordName = record => catalog()?.getRow(record?.form)?.name || "找不到生物資料";
+  const recordName = record => catalog()?.getRowForTabletop(record?.form)?.name || "找不到生物資料";
+  // 缺包時仍保留狀態，讓玩家解除並依原紀錄處理專注與臨時 HP。
+  const missingForm = record => catalog()?.isMMId(record?.form) && !catalog().getTabletopViewForPlay(record.form);
 
   // 自己施放也可能免專注。這種變形不取代原本的專注，也不隨它結束。
   const needsConcentration = record => record?.by === "self" && record.choices?.concentration !== "free";
@@ -405,8 +412,8 @@
     const blocker = polymorphBlocker();
     if (blocker) return { ok: false, message: blocker };
     const level = globalScope.getCharacterTotalLevel?.() || 0;
-    const row = catalog()?.getRow(form);
-    const creature = catalog()?.getTabletopView(form);
+    const row = catalog()?.getRowForTabletop(form);
+    const creature = catalog()?.getTabletopViewForPlay(form);
     if (!["self", "other"].includes(by) || !eligible(row, level) || !creature?.hpAverage) {
       return { ok: false, message: "請選擇挑戰等級不超過角色等級的野獸。" };
     }
@@ -424,6 +431,7 @@
   function pickForm(trigger, fixedForm = "") {
     const level = globalScope.getCharacterTotalLevel?.() || 0;
     return globalScope.BestiaryViewer?.openPicker?.({
+      tabletop: !fixedForm,
       title: "選擇變形後的野獸",
       banner: el("p", `可選上限為挑戰等級（CR）${level}，等同角色等級。`, "creature-sheet__picker-note"),
       crCap: level,
@@ -457,7 +465,7 @@
   }
 
   function openPolymorph(record, trigger) {
-    const creature = catalog()?.getTabletopView(record.form);
+    const creature = catalog()?.getTabletopViewForPlay(record.form);
     const notes = [
       "變形期間無法說話或施法，裝備會融入新形態並暫時失效。",
       record.choices?.concentration === "free" ? "這次免專注。臨時 HP 歸零時會自動解除變形，時間到請按「解除變形」。"
@@ -497,12 +505,16 @@
   function renderOverview(createCard) {
     const record = getPolymorph();
     if (!record) return;
-    const creature = catalog()?.getTabletopView(record.form);
+    const creature = catalog()?.getTabletopViewForPlay(record.form);
     const name = recordName(record);
     const dismiss = button("解除變形", () => tabletop().endState(POLYMORPH_ID));
     dismiss.setAttribute("aria-label", "解除變形術");
     const card = createCard(name, dismiss);
     if (!card) return;
+    if (missingForm(record)) {
+      card.append(el("p", "缺少形態資料，暫時不限制施法。可解除變形，或補回資料後繼續使用。", "creature-sheet__meta"));
+      return;
+    }
     if (record.choices?.concentration === "free") {
       const hours = globalScope.SpellCatalog?.getCastTraits("polymorph")?.duration?.hours;
       card.append(el("p", hours ? `免專注，${hours} 小時後請解除變形。` : "免專注，時間到請解除變形。", "creature-sheet__meta"));
@@ -533,7 +545,8 @@
   globalScope.TabletopPolymorph = Object.freeze({
     definition: Object.freeze({
       id: POLYMORPH_ID, label: "變形術", activeLabel: "變形術中", startLabel: "套用變形術", endLabel: "解除變形",
-      owner: { kind: "spell" }, hideWhenInactive: true, blocksCasting: true,
+      owner: { kind: "spell" }, hideWhenInactive: true,
+      get blocksCasting() { return !missingForm(getPolymorph()); },
       castingReason: "變形術中不能施法。", endAriaLabel: "解除變形術", endsOn: []
     }),
     validateStart, needsConcentration, endReason, pickForm, renderOverview, renderConditionControl, getBlocker: polymorphBlocker, getActiveLabel: () => recordName(getPolymorph())

@@ -100,7 +100,7 @@
 
 ### 私人怪物與介紹
 
-MM 怪物與 SRD 共用[資料卡格式](schema/bestiary.schema.json)和[翻譯約定](#怪物資料庫)。已有 SRD 資料卡的怪物沿用原 ID，只補介紹。新增怪物用 `source: mm`，檔名與 ID 相同。ID 加上 `mm_` 前綴，含前綴最多 100 個字元，供裝置書籤識別。可用 `--update-id-baseline` 建立選用的 `content/private/bestiary-id-baseline.json`，之後建置會檢查 ID 是否變動。
+MM 怪物與 SRD 共用[資料卡格式](schema/bestiary.schema.json)和[翻譯約定](#怪物資料庫)。已有 SRD 資料卡的怪物沿用原 ID，只補介紹。新增怪物用 `source: mm`，檔名與 ID 相同。ID 加上 `mm_` 前綴，含前綴最多 100 個字元，供裝置書籤、角色和房規引用。可用 `--update-id-baseline` 建立選用的 `content/private/bestiary-id-baseline.json`，之後建置會檢查 ID 是否變動。
 
 - 用 `{creature:…}` 連到 SRD 或其他 MM 怪物，法術可引用公開或私人包的 ID。共用句沿用 SRD 的 `_shared.yaml`。
 - 私人新增的類型標籤、語言寫在 `content/private/bestiary/_shared.yaml` 的 `labels.tags`、`labels.languages`，格式見 [privateShared](schema/bestiary.schema.json#/definitions/privateShared)。只填新增的代號與中文名稱。
@@ -116,7 +116,9 @@ MM 怪物與 SRD 共用[資料卡格式](schema/bestiary.schema.json)和[翻譯�
     遠古紅龍的個別補充。
 ```
 
-翻譯時先由一位子智慧體對照原文直譯，再交另一位依台灣繁中語感潤譯，核對專案譯名、數字和適用範圍。譯文只放私人包。MM 怪物與私人介紹只在怪物資料庫與資料查閱中顯示，不帶入挑選、跑團、房規複製或分享。介紹不改動數值卡。
+翻譯時先由一位子智慧體對照原文直譯，再交另一位依台灣繁中語感潤譯，核對專案譯名、數字和適用範圍。譯文只放私人包。
+
+裝有 MM 怪物包時，從跑團選單開啟「怪物資料」可用 SRD 與 MM 怪物自己的數值擲骰，介紹預設收合。一般查閱仍直接顯示介紹。變形、異獸之友和自訂職業的夥伴與砲台依各自規則挑選，這些卡片不附介紹。房規的「從怪物資料複製」及分享頁不讀 MM。存檔與分享範圍見[資料相容契約](../docs/DATA-COMPATIBILITY.md)。
 
 ## 檢查與預覽
 

@@ -2075,11 +2075,14 @@ function getUserFeatChoiceIssues() {
 }
 
 // ── 異獸之友（5b，規劃 21.27 第 14～22 項）：專長列的「異獸夥伴」區塊與挑選視窗 ──
-// 夥伴存在 #beastCompanion（隱藏欄位，autosave／JSON／分享照一般欄位，分享只在有這個專長時帶）：值是通用的生物 ID，怪物資料庫的 SRD slug
-// 或自訂生物的作品 ID（user-creature-…，5c；分享時一起帶那隻）。資料找不到這個 ID、等級降低超過 CR 上限、不再符合條件時保留原值並標示，不自動清掉。
+// #beastCompanion 只存生物 ID。資料暫缺、降級或不再符合條件時保留原值並標示。
 const BEAST_FRIEND_FEAT_ID = "異獸之友";
 const BEAST_COMPANION_FIELD = "beastCompanion";
-const getBeastCompanionRow = id => (id && window.BestiaryCatalog?.list?.().find(row => row.id === id)) || null;
+const getBeastCompanionRow = id => {
+  const row = id && window.BestiaryCatalog?.getRowForTabletop(id);
+  // 和原挑選清單一致，內建的法術召喚物不在清單內。自創生物改成召喚物時仍要提示不符合條件。
+  return row && (!row.summon || row.user) ? row : null;
+};
 
 // 拿掉專長或夥伴不再符合條件時保留 ID，不自動清除。
 function getBeastCompanionState() {
@@ -2102,7 +2105,8 @@ function setBeastCompanion(id) {
 
 const beastCompanionMeta = row => {
   const labels = window.BestiaryCatalog?.labels || {};
-  return `CR ${row.cr}・${labels.SIZE?.[row.size] || row.size}${labels.TYPE?.[row.type] || row.type}`;
+  const describe = (values, names) => [].concat(values).map(key => names?.[key] || key).join("或");
+  return `CR ${row.cr}・${describe(row.size, labels.SIZE)}${describe(row.type, labels.TYPE)}${row.mm ? "・MM" : ""}`;
 };
 
 function createBeastCompanionElement(tag, className, text) {
@@ -2112,18 +2116,19 @@ function createBeastCompanionElement(tag, className, text) {
   return node;
 }
 
-// 資料卡（怪物資料庫的 SRD 版資料卡，延遲載入）：放進 target，載入失敗時寫一句。
-async function fillBeastCompanionCard(target, id) {
+// 私人包已附完整資料卡，不必等 SRD 資料載入。
+async function fillBeastCompanionCard(target, row) {
   target.replaceChildren(createBeastCompanionElement("p", "beast-companion__loading", "載入資料卡…"));
   try {
-    await window.BestiaryCatalog.load();
-    const html = window.BestiaryCatalog.renderCard(id);
+    const catalog = window.BestiaryCatalog;
+    if (!row.mm) await catalog.load();
+    const html = catalog.renderCard(catalog.getForTabletop(row.id));
     const body = createBeastCompanionElement("div", "spell-version__srd-body");
     // 資料卡由怪物資料庫的結構產生（bestiary.js，文字已跳脫），不是使用者輸入。
     if (html) {
       body.innerHTML = html;
       // 法術、狀態、生物、裝備連結（bestiary-viewer.js）。
-      window.BestiaryViewer?.decorateCard(body);
+      window.BestiaryViewer?.decorateCard(body, false, row.mm, true);
     } else body.textContent = "找不到這隻生物的資料。";
     target.replaceChildren(body);
   } catch (_error) {
@@ -2141,7 +2146,7 @@ function createBeastCompanionNameButton(row, card) {
     const open = card.hidden;
     card.hidden = !open;
     button.setAttribute("aria-expanded", String(open));
-    if (open && !card.childElementCount) void fillBeastCompanionCard(card, row.id);
+    if (open && !card.childElementCount) void fillBeastCompanionCard(card, row);
   });
   return button;
 }
@@ -2206,6 +2211,7 @@ function renderBeastCompanionBlock(row) {
 
 // 提示文字（區塊的黃色提示與缺項提醒共用）；沒有問題時空字串。
 function getBeastCompanionWarning(state) {
+  if (state.missing && window.BestiaryCatalog?.isMMId(state.id)) return "這台裝置找不到夥伴的 MM 資料，已保留選擇。補回內容包後就能查看。";
   if (state.missing) return "找不到這隻夥伴的資料（可能是這台裝置沒有的自創生物，或已經刪除），已保留選擇；要改的話按「換一隻」或「解除」。";
   if (state.unfit) return `${state.row.name}不符合夥伴的條件（${beastCompanionKindText(state.criteria)}）。照專長規則羈絆已結束：請改選，或和 DM 確認。`;
   if (state.over) {
@@ -2254,6 +2260,7 @@ async function openBeastCompanionPicker(trigger = null) {
   }
   const chosen = await window.BestiaryViewer.openPicker({
     title: "挑選異獸夥伴",
+    tabletop: true,
     banner,
     trigger,
     eligible: row => state.criteria.assess(row).eligible,
@@ -2279,7 +2286,7 @@ function createBeastCompanionTabletopCard() {
   const warning = getBeastCompanionWarning(state);
   const card = createBeastCompanionElement("div", "beast-companion__card");
   wrap.append(head, ...(warning ? [createBeastCompanionElement("p", "beast-companion__warn", `⚠ ${warning}`)] : []), card);
-  void fillBeastCompanionCard(card, state.row.id);
+  void fillBeastCompanionCard(card, state.row);
   return wrap;
 }
 window.createBeastCompanionTabletopCard = createBeastCompanionTabletopCard;
