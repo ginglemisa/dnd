@@ -9,6 +9,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
+const { expandAction, closeDiceRoller } = require("./tools/regression-workspace");
 
 const LEGACY_REVISION = "9e53ea5afe7f020498b43ee82018be28787a9aab";
 const LEGACY = "dndchar_autosave_v1";
@@ -316,6 +317,85 @@ async function verifyPrivateTemplate(browser, current) {
   }
 }
 
+async function verifyPrivateDeployment(browser, current) {
+  const page = await browser.newPage({ serviceWorkers: "block" });
+  try {
+    await open(page, current);
+    const works = structuredClone(ARCHIVE_WORKS);
+    const rows = [
+      { id: "mm_test_turret", name: "測試虹光塔", nameEn: "Test Prism Tower" },
+      { id: "mm_test_companion", name: "測試虹光獸", nameEn: "Test Prism Beast" }
+    ];
+    const pack = { rows, creatures: {} };
+    for (const [index, feature] of works.classes[0].features.entries()) {
+      const row = rows[index];
+      pack.creatures[row.id] = { ...CREATURE, ...row, source: "mm", self: row.name, hp: { ...CREATURE.hp, average: 22 },
+        actions: [{ ...CREATURE.actions[0], name: "測試虹光擊" }] };
+      feature.resource = { uses: { kind: "fixed", count: 5 }, recover: { short: 1 }, pool: true, label: "銅羽點" };
+      Object.assign(feature.deployable, { creatureId: row.id, deployCost: 1, commandCost: 2 });
+    }
+    await page.evaluate(async ({ works, pack, role }) => {
+      window.privateBestiaryData = pack;
+      const saved = await UserContent.replaceLibrary(works);
+      if (!saved.ok) throw new Error(JSON.stringify(saved));
+      applyStateObject({ ...role, class: works.classes[0].id });
+      if (!await saveAllFields()) throw new Error("無法保存部署前的角色");
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("actions");
+    }, { works, pack, role: ROLE });
+    const read = () => page.evaluate(id => ({
+      entities: TabletopMode.collectState().userClassEntities,
+      stats: TabletopMode.getUserClassEntities().map(entry => [entry.maximum, entry.armorClass, entry.remainingUses]),
+      spent: [1, 2].map(n => TabletopMode.getBuiltInResourceSpent(id + "-f" + n + "-r")),
+      history: JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1") || "[]")
+    }), CLASS.id);
+    async function openAction(key, label) {
+      await page.locator("#tabletop-action-tab-action").click();
+      await expandAction(page.locator(`[data-action-option-key="${key}"]`));
+      await page.locator("#tabletop-action-panel-action").getByRole("button", { name: label, exact: true }).click();
+      return page.getByRole("dialog", { name: label, exact: true });
+    }
+    for (const [index, label] of ["部署砲台", "召喚夥伴"].entries()) {
+      const dialog = await openAction(`${CLASS.id}-f${index + 1}-deploy`, label);
+      assert.ok((await dialog.innerText()).includes(rows[index].name));
+      await dialog.getByRole("button", { name: label, exact: true }).click();
+      await dialog.waitFor({ state: "hidden" });
+    }
+    const placed = await read();
+    assert.deepEqual(placed.spent, [1, 1]);
+    assert.deepEqual(placed.stats, [[22, 13, null], [34, 15, 3]]);
+    assert.deepEqual(placed.entities.map(item => [item.kind, item.templateId, item.hp]), [["turret", rows[0].id, 22], ["companion", rows[1].id, 34]]);
+    for (const [index, label] of ["指揮砲台", "指揮夥伴"].entries()) {
+      const dialog = await openAction(`${CLASS.id}-f${index + 1}-command`, label);
+      await dialog.getByRole("checkbox", { name: new RegExp(rows[index].name, "u") }).check();
+      await dialog.getByLabel("動作", { exact: true }).selectOption({ label: "測試虹光擊" });
+      await dialog.getByRole("button", { name: label, exact: true }).click();
+      await closeDiceRoller(page);
+    }
+    const commanded = await read();
+    assert.deepEqual(commanded.spent, [3, 3]);
+    assert.deepEqual(commanded.entities, [placed.entities[0], { ...placed.entities[1], used: 1 }]);
+    assert.deepEqual(commanded.stats, [[22, 13, null], [34, 15, 2]]);
+    assert.deepEqual(commanded.history.map(item => [item.label, item.expression]), [
+      ["第 1 隻夥伴・鈍擊傷害", "1d4+1"], ["第 1 隻夥伴・命中", "1d20+5"],
+      ["第 1 座砲台・鈍擊傷害", "1d4+1"], ["第 1 座砲台・命中", "1d20+3"]
+    ]);
+    const shared = await page.evaluate(() => collectShareState());
+    assert.equal(shared.userClassEntities, undefined);
+    assert.deepEqual(shared.__userContent.classes[0].features.map(item => item.deployable), [undefined, undefined]);
+    assert.doesNotMatch(JSON.stringify([commanded.history, shared]), /mm_test_|測試虹光|Test Prism/u);
+    assert.deepEqual((await readActive(page)).userClassEntities, commanded.entities);
+    // 重新開啟時沒有虛構包。補回後，資源、指揮次數及裝置擲骰紀錄均應與原本相同。
+    await open(page, current);
+    assert.deepEqual(await live(page), commanded.entities);
+    assert.equal(await page.evaluate(() => TabletopMode.getUserClassEntities().every(entry => !entry.template)), true);
+    await page.evaluate(pack => { window.privateBestiaryData = pack; }, pack);
+    assert.deepEqual(await read(), commanded);
+  } finally {
+    await page.close();
+  }
+}
+
 async function verifyCompanionRuntime(browser, current) {
   const page = await browser.newPage({ serviceWorkers: "block" });
   try {
@@ -433,6 +513,7 @@ async function main() {
     await verifyDataAndImport(browser, current);
     await verifyLiveDeployment(browser, current);
     await verifyPrivateTemplate(browser, current);
+    await verifyPrivateDeployment(browser, current);
     await verifyCompanionRuntime(browser, current);
     console.log("砲台與夥伴存檔：封閉形狀、360 筆上限、正式部署、分開扣用量與調整 HP、完整匯入及唯讀分享通過。");
     for (const locks of [false, true]) await verifyLegacyTab(browser, old, current, locks);

@@ -1522,7 +1522,7 @@ async function checkCustomBeastsAndCrGrant(browser, baseUrl) {
     const forms = getDruidBeastForms();
     const polar = forms.find(form => form.key === "polar_bear");
     return { maxCr: max.maxCr, base: max.base, label: max.sources[0]?.label, at6: getDruidWildShapeMaxCr(6).maxCr, crs: [...new Set(forms.map(form => form.cr))],
-      polar9: isDruidBeastAllowed(polar, 9), swarm: forms.some(form => BestiaryCatalog.getRow(form.key)?.swarm) };
+      polar9: isDruidBeastAllowed(polar, 9), swarm: forms.some(form => BestiaryCatalog.getRowForTabletop(form.key).swarm) };
   });
   assert.deepEqual(cap, { maxCr: 3, base: 1, label: "月影形態（子職）", at6: 2, crs: ["0", "1/8", "1/4", "1/2", "1", "2", "3"], polar9: true, swarm: false }, "the grant raises the cap and the list follows it");
   await overview.getByRole("button", { name: /^已知形態/u }).click();
@@ -1973,9 +1973,20 @@ async function main() {
       const c = () => TabletopMode.getDruidContext();
       const run = (op, data) => TabletopMode.commitDruidOperation(op, data, c().token);
       const slot = level => c().slots.find(group => group.level === level)?.controls.find(control => !control.checked && !control.disabled)?.id;
+      // 公開建置也要測到可游泳的私人野獸，保留目前包的其他形態一起核對。
+      const swimmer = { id: "mm_test_swimmer", name: "測試漣漪蛙", nameEn: "Test Ripple Frog" };
+      const pack = window.privateBestiaryData;
+      const frog = BestiaryCatalog.get("frog");
+      window.privateBestiaryData = {
+        rows: [...(pack?.rows || []), { ...BestiaryCatalog.getRow("frog"), ...swimmer }],
+        creatures: { ...pack?.creatures, [swimmer.id]: { ...frog, ...swimmer, source: "mm", self: swimmer.name, speed: { ...frog.speed, swim: 35 } } }
+      };
       const DruidBeastForms = getDruidBeastForms();
-      const beastView = key => BestiaryCatalog.getTabletopView(key);
-      check(DruidBeastForms.length === 64, "64 wild shape forms from the bestiary");
+      const beastView = key => BestiaryCatalog.getTabletopViewForPlay(key);
+      const srdIds = new Set(BestiaryCatalog.list({ includeUser: false }).map(row => row.id));
+      check(DruidBeastForms.filter(form => srdIds.has(form.key)).length === 64, "64 SRD wild shape forms");
+      check(DruidBeastForms.some(form => form.key === swimmer.id && form.label === swimmer.name && form.cr === "0")
+        && beastView(swimmer.id)?.speeds.游泳 === 35 && !BestiaryCatalog.get(swimmer.id), "private swimmer in tabletop forms only");
       for (const item of DruidBeastForms) {
         const beast = beastView(item.key);
         check(Boolean(beast), `${item.key}: missing metadata`);
@@ -2090,10 +2101,14 @@ async function main() {
     assert.deepEqual(await dialog.locator(".druid-known-group__title").allInnerTexts(), ["CR 0", "CR 1/8", "CR 1/4", "CR 1/2", "CR 1"], "known forms are grouped by CR");
     const wolfCheckbox = dialog.getByRole("checkbox", { name: "已知形態：狼", exact: true });
     assert.equal(await wolfCheckbox.isChecked(), true);
-    const swimmers = await page.evaluate(() => getDruidBeastForms().filter(item => BestiaryCatalog.get(item.key).speed.swim).length);
+    const swimmers = await page.evaluate(() => getDruidBeastForms().filter(item => BestiaryCatalog.getForTabletop(item.key).speed.swim).length);
     await dialog.getByRole("button", { name: "游泳", exact: true }).click();
     assert.equal(await dialog.getByRole("button", { name: "游泳", exact: true }).getAttribute("aria-pressed"), "true");
     assert.equal(await dialog.locator(".druid-known-form:visible").count(), swimmers, "swim filter uses structured speeds");
+    const swimmer = dialog.locator('.druid-known-form[data-beast="mm_test_swimmer"]');
+    assert.equal(await swimmer.getByRole("checkbox", { name: "已知形態：測試漣漪蛙" }).isVisible(), true);
+    await swimmer.getByRole("button", { name: "測試漣漪蛙" }).click();
+    assert.match(await swimmer.locator(".druid-known-detail").innerText(), /Test Ripple Frog[\s\S]*游泳 35 呎/u);
     assert.equal(await dialog.locator('.druid-known-form[data-beast="wolf"]').isVisible(), false);
     await dialog.getByRole("button", { name: "全部", exact: true }).click();
     assert.equal(await wolfCheckbox.isChecked(), true, "filters do not change selections");

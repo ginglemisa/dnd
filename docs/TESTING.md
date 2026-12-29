@@ -47,6 +47,7 @@ node validate-ui.js --only verifySaveFormat,verifyTabLock
 
 - `npm test` 先驗證本機 YAML，回歸階段使用公開產物，完成後恢復本機預覽。共用功能用虛構資料測試，乾淨的 checkout 不需私人包。單跑腳本則使用目前的產物。
 - `npm run test:isolation` 比較本機與公開建置的共用產物，並確認公開版私人檔為空白範本。這些命令共用產物，請依序執行。
+- 怪物資料與異獸之友用 `node validate-ui.js --creatures-only`，免創角查閱用 `node validate-workspace.js --reference-only`。形態與職業模板分別跑 `node validate-tabletop-druid.js`、`node validate-custom-class-entities.js`。這四組用虛構怪物模擬 MM，包括缺包與補回，不需安裝私人包。
 
 ## 私人 PDF 資源與唯一略過例外
 

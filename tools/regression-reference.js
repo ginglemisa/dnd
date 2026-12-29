@@ -38,6 +38,18 @@ async function verifyReferenceReader(browser, url) {
     await retry.waitFor();
     assert.equal(await backToRoles.isVisible(), true);
     await page.unroute(bookScript, interrupt);
+    // 查閱在開啟時建立索引。用 SRD 狼加上虛構特性，讓公開建置也能驗證 MM。
+    const originalBestiary = await page.evaluateHandle(() => {
+      const { privateBestiaryData, privateBestiaryDescriptions } = window;
+      const meta = { id: "mm_reader", name: "測試燈狼", nameEn: "Reader Lantern Wolf" };
+      window.privateBestiaryData = {
+        rows: [{ ...BestiaryCatalog.getRow("wolf"), ...meta }],
+        creatures: { mm_reader: { ...BestiaryCatalog.get("wolf"), ...meta, self: meta.name, source: "mm", ac: 17,
+          traits: [{ id: "lantern", name: "燈火", text: "{self}能施放{spell:fireball}。" }] } }
+      };
+      window.privateBestiaryDescriptions = { owlbear: "測試梟熊介紹", mm_reader: "燈狼照亮夜路。" };
+      return { privateBestiaryData, privateBestiaryDescriptions };
+    });
     await retry.click();
     await input.waitFor();
     assert.equal(await page.locator(".workspace-home__actions").isVisible(), false);
@@ -93,11 +105,31 @@ async function verifyReferenceReader(browser, url) {
     await input.fill("owlbear");
     await reader.locator(".reader-star").first().click();
     assert.equal(await page.evaluate(() => BestiaryViewer.readBookmarks().ids.includes("owlbear")), true);
-    await page.evaluate(() => { window.privateBestiaryDescriptions = { owlbear: "測試梟熊介紹" }; });
     await openFirst();
     assert.equal(await page.locator('[data-variant="bestiary-card"] .bestiary-card__intro').textContent(), "測試梟熊介紹");
     await fits();
     assert.equal(await page.locator(".app-dialog [data-bestiary-roll]").count(), 0);
+    await close();
+
+    await input.fill("Reader Lantern Wolf");
+    assert.match(await reader.locator(".reader-name").first().innerText(), /測試燈狼/);
+    assert.match(await reader.locator(".reader-meta").first().innerText(), /MM/);
+    assert.match(await reader.locator(".reader-preview p").first().innerText(), /AC 17.*燈火.*火球術/);
+    await reader.locator('[data-reader-star="monster:mm_reader"]').click();
+    assert.equal(await page.evaluate(() => BestiaryViewer.readBookmarks().ids.includes("mm_reader")), true);
+    await reader.locator(".reader-tool").filter({ hasText: "書籤" }).click();
+    await list.locator(".reader-title").filter({ hasText: "測試燈狼" }).click();
+    const card = page.locator('[data-variant="bestiary-card"]');
+    assert.equal(await card.locator(".bestiary-card__intro").innerText(), "燈狼照亮夜路。");
+    assert.match(await card.locator(".bestiary-card__source").innerText(), /MM/);
+    assert.equal(await card.locator("[data-bestiary-roll], .app-dialog__actions button").count(), 0);
+    await card.locator('[data-bestiary-spell="fireball"]').click();
+    const spell = page.locator('[data-variant="spell-readonly"]');
+    assert.match(await spell.locator(".spell-readonly-name").innerText(), /火球術/);
+    assert.deepEqual(await spell.locator(".app-dialog__actions button").allTextContents(), ["關閉"]);
+    await fits();
+    await close();
+    await close();
     await close();
 
     await reader.locator(".reader-clear").click();
@@ -181,15 +213,20 @@ async function verifyReferenceReader(browser, url) {
     assert.deepEqual(await page.evaluate(() => WorkspaceCharacters.list()), []);
     assert.deepEqual(await storage(), before);
 
+    await originalBestiary.evaluate(data => { Object.assign(window, data); });
+    await originalBestiary.dispose();
     const corrupt = '{"version":2,"ids":["future"]}';
     await page.evaluate(value => localStorage.setItem("dnd.referenceBookmarks.v1", value), corrupt);
     await openReader.click();
+    await input.fill("Reader Lantern Wolf");
+    assert.equal(await reader.locator(".reader-result").count(), 0, "移除測試包後重開查閱不可沿用舊索引");
+    assert.equal(await page.evaluate(() => BestiaryViewer.readBookmarks().ids.includes("mm_reader")), true, "暫缺的怪物仍保留書籤");
     await input.fill("Fireball");
     await reader.locator(".reader-star").first().click();
     assert.equal(await page.evaluate(() => localStorage.getItem("dnd.referenceBookmarks.v1")), corrupt);
     assert.deepEqual(errors, []);
   } finally { await page.close(); }
-  console.log("資料查閱：免創角、分類、摘要、書籤、三版切換、巢狀視窗與窄螢幕通過。");
+  console.log("資料查閱：免創角、分類、摘要、書籤、MM 唯讀查閱、三版切換、巢狀視窗與窄螢幕通過。");
 }
 
 module.exports = { verifyReferenceReader };
