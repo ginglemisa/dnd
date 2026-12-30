@@ -35,12 +35,12 @@
     return element("p", tone ? `workspace-dialog__note workspace-dialog__note--${tone}` : "workspace-dialog__note", text);
   }
 
-  function showChoices({ title, choices, trigger, description, headerNote, hasCharacter = true }) {
+  function showChoices({ title, choices, trigger, headerNote, plain = false, hasCharacter = true }) {
     return window.AppDialog.showContent({
       title, trigger, headerNote, variant: "workspace-choices", initialFocus: "content",
       actions: [{ label: "取消", value: false }],
       renderContent(body, dialog) {
-        const list = element("div", "workspace-choices");
+        const list = element("div", plain ? "workspace-choices workspace-choices--plain" : "workspace-choices");
         for (const [value, label, description] of choices) {
           const control = button(null, "workspace-choice", () => dialog.close(value));
           const name = element("strong", "workspace-choice__label", label);
@@ -55,20 +55,18 @@
           control.append(name, detail, arrow);
           list.append(control);
         }
-        if (description) body.append(note(description));
         body.append(list);
         if (!hasCharacter) body.append(note("要備份單張角色卡，請先開啟這張角色卡。"));
       }
     });
   }
 
-  function chooseGuide(trigger, demo = false) {
+  function chooseGuide(trigger) {
     const choices = [
       ["sheet", "認識角色卡", "了解如何建立角色、決定屬性、選擇裝備、管理法術與搜尋規則。"],
       ["tabletop", "初次遊玩", "練習跑團模式的基本操作，從擲骰到完成你的回合。"]
     ];
-    return showChoices({ title: "使用說明", choices, trigger,
-      description: demo ? "示範角色不會存檔。結束後會回到選角頁面。" : "" });
+    return showChoices({ title: "使用說明", choices, trigger, plain: true });
   }
 
   function chooseExport({ hasCharacter = true, shareMode = false, hasSharedJournal = false, trigger } = {}) {
@@ -156,7 +154,7 @@
       const heading = element("div", "workspace-home__heading");
       const guide = button(null, "workspace-home__guide", trigger => {
         void openAction(async () => {
-          const kind = await chooseGuide(trigger, true);
+          const kind = await chooseGuide(trigger);
           if (!kind) return;
           const url = new URL(location.href);
           url.hash = "";
