@@ -64,7 +64,7 @@ async function verifyRogueHiding(browser, url) {
     assert.match(await (await cunning()).innerText(), /疾走：這回合可多移動 30 呎。[\s\S]*撤離：這回合移動不引發藉機攻擊。/u);
     assert.equal(await (await cunning()).getByRole("button", { name: /疾走|撤離/u }).count(), 0);
     await page.evaluate(() => TabletopMode.startState("rogue-steady-aim", { silent: true }));
-    assert.match(await (await cunning()).innerText(), /疾走：目前速度是 0，疾走也不能移動/u);
+    await (await cunning()).filter({ hasText: "疾走：目前速度是 0，疾走也不能移動" }).waitFor();
     assert.deepEqual(await page.evaluate(() => [TabletopMode.getWalkSpeed(), TabletopMode.getHalfSpeedText()]), [0, ""], "穩定瞄準後共用的速度計算是 0");
     await page.evaluate(() => TabletopMode.endState("rogue-steady-aim"));
     assert.equal(await page.evaluate(() => TabletopMode.getHalfSpeedText()), "最多 15 呎");

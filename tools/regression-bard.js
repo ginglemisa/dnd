@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { disableClassPrompts, gotoWorkspaceSheet, missedNotice, targetPicker } = require("./regression-workspace");
+const { disableClassPrompts, gotoWorkspaceSheet, missedNotice, swipeToastsAway, targetPicker } = require("./regression-workspace");
 
 const INSPIRATION = "bard-inspiration";
 
@@ -244,6 +244,7 @@ async function verifyCountercharm({ page, dialog, button, setup, dice, history, 
   await button("確認失敗，重擲").click();
   await toast(/反迷惑・感知豁免採用新結果/u);
   assert.deepEqual(await history(1), ["2d20 取高-1"], "感知 +1 扣除力竭 2");
+  await swipeToastsAway(page);
   await use.click();
   await dialog.getByRole("checkbox", { name: /同時有劣勢，改擲 1 顆/u }).check();
   await button("確認失敗，重擲").click();

@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { closeDiceRoller, disableClassPrompts, gotoWorkspaceSheet, targetPicker } = require("./regression-workspace");
+const { closeDiceRoller, disableClassPrompts, gotoWorkspaceSheet, swipeToastsAway, targetPicker } = require("./regression-workspace");
 
 const CHANNEL = "paladin-channel-divinity";
 const NIMBUS = "paladin-holy-nimbus";
@@ -108,6 +108,7 @@ async function verifySmites({ page, dialog, button, setup, dice, attack, casting
   assert.ok(await fits(), "命中視窗沒有橫向溢出");
   await button("未命中").click();
   assert.deepEqual(await casting(), [{}, {}, ""], "未命中不施放");
+  await swipeToastsAway(page);
 
   await attack();
   await smite.selectOption({ label: "至聖斬" });
