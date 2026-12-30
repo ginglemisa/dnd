@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { clickTabletopUndo, closeDiceRoller, disableClassPrompts, gotoWorkspaceSheet } = require("./regression-workspace");
+const { clickTabletopUndo, closeDiceRoller, disableClassPrompts, gotoWorkspaceSheet, swipeToastsAway } = require("./regression-workspace");
 
 const FOCUS = "monk-focus-points";
 
@@ -434,6 +434,7 @@ async function verifyStunning({ page, dialog, button, setup, dice, spent, text, 
   await button("D20檢定").click();
   await button("未命中").click();
   await page.locator(".app-dialog").waitFor({ state: "detached" });
+  await swipeToastsAway(page);
   await attack();
   await stun.check();
   await button("未命中").click();

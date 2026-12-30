@@ -1515,14 +1515,39 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] .pdf-export-flow-modal__ca
   margin: 12px 0;
 }
 
-/* 經典與暖紙主題的 logo 都是 1080×350 的橫幅（暖紙由原圖裁出，經典為原尺寸）。 */
 :where(.legal-modal-logo) {
-  position: relative;
   width: 100%;
   max-width: 18rem;
+  margin: 2.25rem auto 0.85rem;
+}
+
+.legal-modal-logo-classic {
+  --wordmark-accent: #2953c5;
+  color: #182641;
+  font: italic 700 clamp(42px, 14vw, 58px)/1 Georgia, "Times New Roman", serif;
+  font-variant-numeric: lining-nums;
+  letter-spacing: -0.045em;
+  white-space: nowrap;
+}
+
+:where(html[data-theme="dark"]) .legal-modal-logo-classic {
+  --wordmark-accent: #dfc28b;
+  color: #e2e9f2;
+}
+
+.legal-modal-logo-classic b {
+  font-weight: inherit;
+  color: var(--wordmark-accent);
+}
+
+.legal-modal-card .legal-modal-logo-classic {
+  text-align: center;
+}
+
+.brand-logo-crop {
+  position: relative;
   aspect-ratio: 1080 / 350;
   overflow: hidden;
-  margin: 2.25rem auto 0.85rem;
   border-radius: var(--radius-sm);
 }
 
@@ -1538,22 +1563,12 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] .pdf-export-flow-modal__ca
   display: block;
 }
 
-/* 經典主題的 logo 已是 1080×350，整張顯示，不裁切。 */
-.brand-logo-full img {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
 .brand-logo-crop .legal-modal-logo-dark,
-.brand-logo-full .legal-modal-logo-dark,
-html[data-theme="dark"] .brand-logo-crop .legal-modal-logo-light,
-html[data-theme="dark"] .brand-logo-full .legal-modal-logo-light {
+html[data-theme="dark"] .brand-logo-crop .legal-modal-logo-light {
   display: none;
 }
 
-html[data-theme="dark"] .brand-logo-crop .legal-modal-logo-dark,
-html[data-theme="dark"] .brand-logo-full .legal-modal-logo-dark {
+html[data-theme="dark"] .brand-logo-crop .legal-modal-logo-dark {
   display: block;
 }
 

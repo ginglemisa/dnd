@@ -2559,7 +2559,8 @@ async function verifyClassTabletopUpdates(page) {
     window.removeEventListener("tabletopstatechange", window.recordMonk);
     return window.monkEvents;
   }), [[0, 1]], "調息歸元只發布一次完整的扣用與回補");
-  assert.ok(await metabolism.isDisabled());
+  // 資源事件先送出，行動面板在下一幀重繪。
+  await metabolism.and(page.locator(":disabled")).waitFor();
   await page.evaluate(() => TabletopMode.applyState({}));
   await choose("action", "dynamic-action-monk-curated-stunning-strike");
   assert.match(await page.locator("#tabletop-action-panel-action .tabletop-action-description").innerText(), /體質豁免（DC 15）/);
@@ -11553,7 +11554,7 @@ async function verifyStateGrantsForActions(page) {
   await step.click();
   await confirm.click();
   assert.equal(await spent(), 10, "只有疾風連擊免費");
-  assert.ok(await step.isDisabled());
+  await step.and(page.locator(":disabled")).waitFor();
   assert.ok(await use.isEnabled(), "專注點耗盡仍能用免費招式");
 
   await page.evaluate(() => {
@@ -11800,7 +11801,7 @@ async function verifyClassActionEffects(page) {
   await confirm();
   assert.equal(await used(), 1);
   assert.deepEqual(await page.evaluate(() => TabletopMode.collectState().activeConditions), ["prone"]);
-  assert.ok(await spend.isDisabled());
+  await spend.and(page.locator(":disabled")).waitFor();
   await choose("reflect");
   await spend.click();
   await confirm();

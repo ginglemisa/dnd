@@ -585,15 +585,29 @@ async function verifyAppearanceAndLayout(browser, page, url) {
     assert.equal(await page.evaluate(() => JSON.stringify(collectStateObject())), stateBefore, "appearance controls must not change character JSON");
     await reloadAsOwner(page);
     assert.deepEqual(await page.evaluate(() => [document.documentElement.dataset.uiTheme, document.documentElement.dataset.theme]), [family, mode], "both settings survive reload");
-    const expectedLogo = `.legal-modal-logo-${family} .legal-modal-logo-${mode}`;
     await page.goto(url);
     const home = page.locator("#workspace-home");
     await home.locator(".workspace-character").first().waitFor();
-    assert.equal(await home.locator(expectedLogo).isVisible(), true);
-    assert.equal(await home.locator(".legal-modal-logo-classic img:visible, .legal-modal-logo-warm img:visible").count(), 1);
+    const logo = home.locator(`.legal-modal-logo-${family}`);
+    assert.equal(await home.locator(".legal-modal-logo:visible").count(), 1);
+    assert.equal(await logo.isVisible(), true);
+    if (family === "classic") {
+      assert.equal(await logo.innerText(), "twD20");
+      const colors = mode === "dark"
+        ? ["rgb(226, 233, 242)", "rgb(223, 194, 139)"]
+        : ["rgb(24, 38, 65)", "rgb(41, 83, 197)"];
+      assert.deepEqual(await logo.evaluate(el => [el, el.querySelector("b")].map(part => {
+        const style = getComputedStyle(part);
+        return [style.fontFamily.split(",")[0], style.fontStyle, style.fontWeight, style.fontVariantNumeric, style.color];
+      })), colors.map(color => ["Georgia", "italic", "700", "lining-nums", color]));
+    } else {
+      const image = logo.locator(`.legal-modal-logo-${mode}`);
+      assert.equal(await logo.locator("img:visible").count(), 1);
+      assert.equal(await image.isVisible(), true);
+      assert.equal(await image.evaluate(el => el.complete && el.naturalWidth > 0), true);
+    }
     // 技能頁不放 logo，分組清單不被裝飾隔開。
     assert.equal(await page.locator("#tab-skills img").count(), 0);
-    assert.equal(await home.locator(expectedLogo).evaluate(el => el.complete && el.naturalWidth > 0), true);
     await screenshot(`${family}-${mode}-logo`);
     assert.equal(await page.locator('script[src*="legal-about.js"]').count(), 0, "About must load on demand");
     const legalLink = home.getByRole("link", { name: "授權聲明" });
