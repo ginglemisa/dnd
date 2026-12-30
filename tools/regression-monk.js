@@ -455,6 +455,18 @@ async function verifyStunning({ page, dialog, button, setup, dice, spent, text, 
     await button("結束，不擲傷害").click();
     await button("完成").click();
   }
+  // 手擲時按命中才扣點，取消和未命中不扣，結果視窗直接關掉也只扣一次。
+  await setup(5, { mainHand: "短劍" }, false);
+  for (const [name, expected] of [["取消", 0], ["未命中", 0], ["命中", 1]]) {
+    await page.locator('[data-weapon-resolution="main"]').first().click();
+    await dialog.getByRole("checkbox", { name: /震懾打擊/u }).check();
+    await button(name).click();
+    if (expected) {
+      assert.match(await text(), /穿刺 1d8\+\d[\s\S]*體質豁免（DC 14）[\s\S]*專注點剩 4 點/u);
+      await page.keyboard.press("Escape");
+    }
+    assert.equal(await spent(), expected, name);
+  }
   // 手擲攻擊時從動作頁扣點。
   await setup(5, {}, false);
   const card = await action("action", "curated-stunning-strike");

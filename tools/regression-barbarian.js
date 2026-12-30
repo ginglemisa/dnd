@@ -144,12 +144,12 @@ async function verifyReckless({ page, dialog, button, setup, dice, action, histo
   assert.deepEqual((await sources())[0].slice(1), ["str", "1d4+6"], "敏捷較高時，魯莽攻擊仍用力量");
   await setup(5, { subclass: "", mainHand: "巨斧" });
 
-  // 停用擲骰時由玩家輸入總值，並提醒擲 2 顆。
+  // 停用擲骰時由玩家自己擲，並提醒擲 2 顆。
   await setup(5);
   await page.evaluate(() => DiceRoller.setEnabled(false));
   await start();
-  await button("擲命中").click();
-  assert.match(await dialog.innerText(), /擲 2 顆取高/u);
+  await button("開始攻擊").click();
+  assert.match(await dialog.innerText(), /擲 2d20 取高/u);
   await button("取消").click();
   await page.evaluate(() => DiceRoller.setEnabled(true));
 }

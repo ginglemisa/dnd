@@ -218,14 +218,14 @@ async function verifyBless(context) {
   assert.match(await dialog.innerText(), /祝福術加 1d4/u);
   await button("完成").click();
 
-  // 擲骰停用時改提醒玩家自己加，手擲視窗的骰式也列出這一顆。
+  // 擲骰停用時改提醒玩家自己加，命中視窗的骰式也列出這一顆。
   await page.evaluate(() => { DiceRoller.setEnabled(false); TabletopMode.setPanel("skills"); });
   await page.locator("#tabletop-saving-throw-note").filter({ hasText: "豁免請多擲 1d4 加上去。" }).waitFor();
   await showOverview();
   await card("專注：祝福術").getByText(/攻擊檢定和豁免請多擲 1d4 加上去/u).waitFor();
   await page.evaluate(() => TabletopMode.setPanel("actions"));
   await page.locator("#tabletop-weapon-summary").getByRole("button", { name: /攻擊結算/u }).first().click();
-  assert.match(await dialog.innerText(), /祝福術加 1d4[\s\S]*擲 1d20\+1d4，加 7，輸入總值。/u);
+  assert.match(await dialog.innerText(), /擲 1d20\+1d4，加 7\s[\s\S]*祝福術加 1d4/u);
   await button("取消").click();
   await page.evaluate(() => DiceRoller.setEnabled(true));
 

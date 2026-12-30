@@ -3809,9 +3809,7 @@ async function verifyFighterAttackResolution(page) {
   const prior = await recent();
   await page.evaluate(() => DiceRoller.setEnabled(false));
   await attack.click();
-  await dialog.getByLabel("手動擲骰總值").fill("20");
-  await decide("確定");
-  assert.equal(await critical.isChecked(), false, "手擲總值 20 不能當作原骰 20");
+  assert.equal(await critical.isChecked(), false, "手擲由玩家勾重擊");
   await decide("未命中");
   assert.equal(await missedNotice(page), "主手徒手・攻擊：未命中。鑽研攻擊：下次攻擊時會提醒你。");
   assert.deepEqual(await recent(), prior, "手擲不寫入自動骰歷史");
@@ -8254,14 +8252,14 @@ async function verifyCustomSpellUi(browser, url) {
     assert.equal(await dialog.locator("li").count(), 3);
     assert.equal(await dialog.locator("img, script").count(), 0, "user text is never HTML");
     assert.equal(await dialog.getByRole("button", { name: "施法", exact: true }).count(), 1);
-    assert.equal(await dialog.locator(".tabletop-dice-expression").count(), 7);
-    assert.equal(await dialog.locator(".tabletop-dice-expression:not(:disabled)").count(), 0);
+    assert.equal(await dialog.locator(".tabletop-dice-expression").count(), 0, "dice off leaves the expressions as plain text");
     if (process.env.DND_SCREENSHOT_DIR) await dialog.screenshot({ path: path.join(process.env.DND_SCREENSHOT_DIR, "custom-spell-detail-390.png") });
     await dialog.getByRole("button", { name: "關閉", exact: true }).click();
     assert.equal(await customCards.evaluate(node => document.activeElement === node), true);
     const combatBefore = await page.evaluate(() => JSON.stringify(TabletopMode.collectState()));
     await page.evaluate(() => DiceRoller.setEnabled(true));
     await customCards.click();
+    assert.equal(await dialog.locator(".tabletop-dice-expression").count(), 7);
     await dialog.locator(".tabletop-dice-expression").first().click();
     const history = await page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1")));
     assert.equal(history[0].expression, "2d6+3");
@@ -9679,11 +9677,11 @@ async function verifyUserFeatDice(browser, url) {
     await description("reaction").locator(".tabletop-user-dice__roll").click();
     await toastWith("角色卡沒有法術命中加值，請手動擲 1d20+{法術攻擊}。", "a missing spell attack bonus is not rolled as 0");
     assert.equal(await page.evaluate(() => window.__userDiceRolls.length), 3, "neither failure reaches the dice roller");
-    // 擲骰功能關閉：擲骰按鈕停用並說明。
+    // 擲骰功能關閉：擲骰按鈕改成文字。
     await page.evaluate(() => DiceRoller.setEnabled(false));
     await open("bonus", "user-feat-dicefeat-a1");
-    assert.deepEqual(await description("bonus").locator(".tabletop-user-dice__roll").evaluate(button => [button.disabled, button.getAttribute("aria-label")]),
-      [true, "擲骰：1d8+4；請先開啟擲骰系統"], "the roll button is disabled while dice are off");
+    assert.equal(await description("bonus").locator(".tabletop-user-dice__roll").count(), 0);
+    assert.equal(await description("bonus").locator(".tabletop-user-dice__text").innerText(), "骰式：1d8+4（感知 +4）", "the expression stays readable while dice are off");
     await page.evaluate(() => { DiceRoller.setEnabled(true); TabletopMode.setMode("sheet"); });
     assert.deepEqual(errors, [], "user feat dice errors");
   } finally {
@@ -11190,7 +11188,7 @@ async function verifyStateBenefits(page) {
   await boost.check();
   await dialog.getByRole("button", { name: "啟動天生術法" }).click();
   assert.deepEqual(await status(), [spent, 4, 2]);
-  assert.equal(await card.locator(".tabletop-dice-expression").innerText(), "1d8");
+  assert.match(await card.innerText(), /1d8/u);
   // 因啟動而解除自身變形時，先失去舊臨時 HP，再套用新來源。
   assert.deepEqual(await page.evaluate(state => {
     classRules.sorcerer.features.find(item => item.id === state).state.endsConcentration = true;

@@ -708,13 +708,48 @@ async function verifyHuntersMarkResolution(page) {
   await button("取消").click();
   assert.equal(await arrows(), 3, "取消手擲不扣箭");
   await bow.click();
-  await dialog.getByRole("spinbutton").fill("20");
-  await button("確定").click();
-  assert.equal(await critical.isChecked(), false, "手擲總值 20 不代表原骰為 20");
+  assert.equal(await critical.isChecked(), false, "手擲由玩家勾重擊");
   await button("未命中").click();
   await missedNotice(page);
   assert.equal(await arrows(), 2, "手擲未命中照常消耗彈藥");
+  await bow.click();
+  await button("命中").click();
+  assert.equal(await arrows(), 1, "手擲命中也消耗彈藥");
+  await button("完成").click();
+  await verifyHandSpells(page);
   await page.evaluate(() => DiceRoller.setEnabled(true));
+}
+
+// 手擲時攻擊法術也列出命中加值與目前等級的骰數，多束合成一組。
+async function verifyHandSpells(page) {
+  const lines = async (spellId, extra = {}) => {
+    await page.evaluate(async ([spellId, extra]) => {
+      TabletopMode.setMode("sheet");
+      await applyStateObject({ class: "sorcerer", subclass: "", level: "5", race: "human", background: "sage", cha: "18", concentrationSpellId: "",
+        activeStates: [], activeConditions: [], builtInResourceUsage: {}, __multiclass: { enabled: false, classes: [] },
+        "spellcasting-ability": "cha", __spellSlotsUsed: {},
+        __spellManagement: { version: 2, manual: true, entries: [{ spellId, spellClass: "sorcerer" }] }, ...extra });
+      DiceRoller.setEnabled(false);
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("spells");
+      AppDialog.dismissToasts();
+    }, [spellId, extra]);
+    await page.locator(`#tabletop-selected-spells button[data-spell-id="${spellId}"]`).first().click();
+    const dialog = page.locator(".app-dialog__surface:visible").last();
+    assert.equal(await dialog.locator(".tabletop-dice-expression").count(), 0, "說明裡的骰式只是文字");
+    await dialog.getByRole("button", { name: "施法", exact: true }).click();
+    const done = dialog.getByRole("button", { name: "完成", exact: true });
+    const cast = dialog.getByRole("button", { name: "施法", exact: true });
+    await done.or(cast).first().waitFor();
+    if (await cast.count()) await cast.click();
+    await done.waitFor();
+    const text = await dialog.innerText();
+    await done.click();
+    return text;
+  };
+  assert.match(await lines("fire-bolt"), /命中檢定 1d20\+7[\s\S]*火焰 2d10；重擊 4d10/u);
+  assert.match(await lines("scorching-ray"), /命中檢定｜共 3 次，各自擲 1d20\+7[\s\S]*共 3 次，各自擲 2d6；重擊 4d6[\s\S]*2 環法術位（3 → 2）/u);
+  assert.match(await lines("magic-missile"), /力場｜共 3 次，各自擲 1d4\+1/u);
 }
 
 async function verifyEnsnaringStrike(page) {

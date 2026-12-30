@@ -128,18 +128,10 @@ async function verifyRogueDamage(browser, url) {
       DiceRoller.setEnabled(false);
     });
     await attack.click();
-    const manual = dialog.getByLabel("手動擲骰總值");
-    await manual.fill("16");
-    await decide("確定");
     await sneak.check();
     await effects.selectOption("撤步");
     await decide("命中");
-    await manual.fill("5");
-    await decide("確定");
-    assert.match(await dialog.innerText(), /偷襲｜穿刺[\s\S]*擲 2d6，輸入總值。/u);
-    await manual.fill("8");
-    await decide("確定");
-    assert.match(await dialog.innerText(), /偷襲｜穿刺 8.*靈巧打擊・撤步：你可以立刻移動最多 15 呎，不引發藉機攻擊/su);
+    assert.match(await dialog.innerText(), /偷襲｜穿刺 2d6.*靈巧打擊・撤步：你可以立刻移動最多 15 呎，不引發藉機攻擊/su);
     await decide("完成");
 
     // 兼職野蠻人的殘暴打擊傷害也要先列完，再處理靈巧打擊的豁免。

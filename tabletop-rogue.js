@@ -253,7 +253,7 @@
   function getSneakAction() {
     const incapacitated = mode().isCharacterIncapacitated();
     return {
-      primary: { label: "擲偷襲傷害", disabled: incapacitated, run: trigger => globalScope.TabletopResolution.rollSneakAttack(trigger) },
+      primary: { label: diceEnabled() ? "擲偷襲傷害" : "結算偷襲", disabled: incapacitated, run: trigger => globalScope.TabletopResolution.rollSneakAttack(trigger) },
       status: incapacitated ? "失能時無法攻擊" : "命中視窗勾過就不用按。自己擲骰或忘了勾，才按這裡。"
     };
   }

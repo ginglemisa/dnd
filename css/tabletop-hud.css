@@ -360,6 +360,23 @@ html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .tabletop-primary-ta
   opacity: 1;
 }
 
+/* 擲骰關閉時的命中與傷害，只是文字，不留按鈕的外框。 */
+.tabletop-roll-value {
+  color: var(--text);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabletop-weapon-field .tabletop-roll-value {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  font-size: var(--fs-base);
+  line-height: 1.35;
+  text-align: center;
+}
+
 .tabletop-inline-roll:not(:disabled):focus-visible,
 .tabletop-dice-expression:not(:disabled):focus-visible {
   outline: 3px solid var(--focus-ring);

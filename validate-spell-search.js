@@ -2684,6 +2684,9 @@ async function validateItemSpells(page, { magicDeviceOnly = false } = {}) {
   await confirmCast.click();
   await item.waitFor({ state: "detached" });
   assert.deepEqual(await page.evaluate(() => Inventory.getEntry("star").charges), { charges: 2 }, "casting from a custom item spends its pool");
+  const missileResult = page.getByRole("dialog", { name: "魔法飛彈施法結果" });
+  assert.match(await missileResult.innerText(), /共 5 次，各自擲 1d4\+1/u, "hand rolling lists the dice once with the number of darts");
+  await missileResult.getByRole("button", { name: "完成", exact: true }).click();
   await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("spells"); });
   await page.waitForFunction(() => document.querySelector('.tabletop-spell-button[data-spell-source-key="magic-item:user-item-wand6c01:s2"]'));
   assert.deepEqual(await page.evaluate(() => ["s1", "s2", "s3"].map(id => {

@@ -588,6 +588,12 @@
 
   // 玩家要報給 DM 的是總值，在結果清單中加粗。
   function resultLine(row, result) {
+    if (result?.byHand) {
+      const text = summarizeRow(row);
+      const { expression } = maximizeRow(row);
+      const start = expression ? text.indexOf(expression, row.label.length) : -1;
+      return start < 0 ? text : { text, strong: [start, start + expression.length] };
+    }
     const text = summarizeRow(row, result);
     if (!result?.equation || !Number.isFinite(result.total)) return text;
     const total = String(result.total);
@@ -743,22 +749,37 @@
         results.push({ label: row.label, total: row.fixed, fixed: true, equation: String(row.fixed) });
       }
     }
-    const manual = rollRows.some(row => row.expression) ? ["擲骰已停用，請手動擲骰並依結果處理。"] : [];
-    if (rollRows.some(row => row.advantage)) manual.push("本次攻擊有優勢，擲 2 顆取高。");
-    const closed = showSummary(rows.map(row => summarizeRow(row)), options, [...manual, ...castNotes(options, rollRows.filter(row => Number.isSafeInteger(row.fixed)))]);
+    const manual = rollRows.some(row => row.advantage) ? ["本次攻擊有優勢，擲 2 顆取高。"] : [];
+    const closed = showSummary(rows.map(row => resultLine(row, byHand)), options, [...manual, ...castNotes(options, rollRows.filter(row => Number.isSafeInteger(row.fixed)))]);
     options.onFinish?.(closed);
     return { ok: true, results };
   }
 
-  // 「擲 1d20，加 7，輸入總值。」骰子和加值分開寫，不必看懂骰式。
-  function describeManualRoll(expression, multiplier, d20Choice) {
+  // 「擲 1d20，加 7」骰子和加值分開寫，不必看懂骰式。
+  function describeHandRoll(expression, d20Choice) {
     const terms = String(expression || "").replace(/\s+/g, "").match(/[+-]?[^+-]+/g) || [];
     const dice = terms.filter(term => /d/i.test(term));
     if (d20Choice && dice[0] === "1d20") dice[0] = "2d20 " + d20Choice;
     const modifier = terms.filter(term => !/d/i.test(term)).reduce((sum, term) => sum + Number(term), 0);
     if (!dice.length || !Number.isFinite(modifier)) return "";
-    return [`擲 ${dice.join("").replace(/^\+/, "")}`, modifier && `${modifier < 0 ? "減" : "加"} ${Math.abs(modifier)}`,
-      multiplier ? `輸入擲出的點數，系統會乘以 ${multiplier}` : "輸入總值"].filter(Boolean).join("，") + "。";
+    return [`擲 ${dice.join("").replace(/^\+/, "")}`, modifier && `${modifier < 0 ? "減" : "加"} ${Math.abs(modifier)}`].filter(Boolean).join("，");
+  }
+
+  function describeManualRoll(expression, multiplier, d20Choice) {
+    const roll = describeHandRoll(expression, d20Choice);
+    return roll && `${roll}，${multiplier ? `輸入擲出的點數，系統會乘以 ${multiplier}` : "輸入總值"}。`;
+  }
+
+  // 擲骰關閉時，命中和傷害由玩家自己擲、自己報給 DM，網站只列骰式，不問總值。
+  // 會改自己 HP 的骰子仍要輸入總值，見 readTotal。
+  const byHand = Object.freeze({ byHand: true });
+  const diceEnabled = () => Boolean(globalScope.DiceRoller?.isEnabled?.());
+
+  // 用預兆換掉的 d20 已知點數，直接代入。
+  function describeHandAttack(row, replacement) {
+    if (!replacement) return { ...byHand, instruction: describeHandRoll(row.expression, row.d20Choice) };
+    const terms = row.expression.replace(/^1d20/, String(replacement.value));
+    return { ...byHand, values: [replacement.value], instruction: "總值 " + terms.replace(/([+-])/g, " $1 ") };
   }
 
   async function manualTotal(row, options, isCheckRoll = false, plan = null) {
@@ -1354,7 +1375,7 @@
     const hitIntent = original === 1 && check ? undefined : "primary";
     const actions = check ? [{ value: "miss", label: "未命中", intent: hitIntent ? undefined : "primary" },
       benefit ? { value: "hit", label: "命中，不加" + benefit.name } : { value: "hit", label: "命中", intent: hitIntent }]
-      : benefit ? [] : [{ value: "hit", label: "擲傷害", intent: "primary" }];
+      : benefit ? [] : [{ value: "hit", label: diceEnabled() ? "擲傷害" : "結算", intent: "primary" }];
     const offerLuck = luck && result && original !== 20;
     if (offerLuck) actions.splice(1, 0, { value: "luck", label: "未命中，用逢凶化吉" });
     // 原骰 1 必定失手，加骰也無法改變。手擲只知道總值，由玩家判斷。
@@ -1368,9 +1389,9 @@
     let type = await globalScope.AppDialog.showContent({
       // 確認命中時標題是這次攻擊，單擲額外傷害時才是能力名稱。攻擊骰已經擲出，關閉視窗只略過傷害。
       title: check ? pending.title || pending.attackTitle || check.attackLabel : pending.title || benefit?.name || strike?.sacred || "徒手打擊",
-      trigger, content, cancelLabel: check ? "結束，不擲傷害" : "取消",
+      trigger, content, cancelLabel: check && !result?.byHand ? "結束，不擲傷害" : "取消",
       // 第一行只放總值，其他說明各自一行。
-      message: [pending.message, [check?.label, result?.equation].filter(Boolean).join(" "), certain ? withoutReport(check.detail) : check?.detail, certain, ...benefits.map(entry => summaryOf(entry)),
+      message: [pending.message, result?.byHand ? `${check.label}：${result.instruction}` : [check?.label, result?.equation].filter(Boolean).join(" "), certain ? withoutReport(check.detail) : check?.detail, certain, ...benefits.map(entry => summaryOf(entry)),
         offerLuck && "要用逢凶化吉的話，先勾好這一擊的效果。",
         correction?.note,
         offerPeerless && `未命中時可加 1d${peerless.sides}，變成命中才消耗 1 次激勵。${additional.size ? "請先勾好命中時的效果。" : ""}`,
@@ -1381,8 +1402,8 @@
         .map(action => !hitControls.length || action.value === "miss" ? action : { ...action, resolve: () =>
           hitControls.some(control => control.validateHit() === false) ? false : action.value })
     });
-    // 沒看完命中結果就結束，勾好的下一擊不會開始，提醒玩家還沒用掉。
-    if (!type) benefits.find(entry => additional.get(entry)?.startsNext?.())?.onSkip();
+    // 沒看完命中結果就結束，勾好的下一擊不會開始，提醒玩家還沒用掉。手擲取消表示這一擊還沒打。
+    if (!type && !result?.byHand) benefits.find(entry => additional.get(entry)?.startsNext?.())?.onSkip();
     if (!type || !damageIsCurrent(pending) || (control && !strike.types.includes(control.select.value))) return null;
     let replacement;
     if (type === "luck" && offerLuck) {
@@ -1394,8 +1415,10 @@
       critical.checked = Boolean(replacement);
     } else if ((type === "peerless" && offerPeerless) || (type === "correct" && correction)) {
       const improve = type === "correct" ? correction.run : globalScope.TabletopBard.requestPeerlessAttack;
-      replacement = await improve(trigger, {
-        label: check.label, result, isCurrent: () => damageIsCurrent(pending) && canApply?.() !== false
+      // 加骰要接在命中總值後面，手擲時選了這項才問。
+      const base = result.byHand ? await pending.readAttackTotal() : result;
+      replacement = base && await improve(trigger, {
+        label: check.label, result: base, isCurrent: () => damageIsCurrent(pending) && canApply?.() !== false
       });
       type = replacement ? "hit" : "miss";
       // 列在按鈕上的額外傷害不能預先勾選，確認命中後再問。
@@ -1428,7 +1451,8 @@
       strikes.push(...effects.map(line => ({ label: line.title, kind: "manual", target: "display", line, benefit: entry })));
       const afterHit = extras.get(entry)?.read();
       rows.push({ label: entry.name + "｜" + typeLabel, kind: "damage", target: "display", ...(entry.detail && { detail: entry.detail }),
-        benefit: entry, damageType, ...damage, ...(entry.maximize && { maximize: true }), ...(afterHit && { afterHit }) });
+        benefit: entry, damageType, ...damage, ...(entry.maximize && { maximize: true }), ...(afterHit && { afterHit }),
+        ...(entry.describeLeft && !diceEnabled() && { closingNote: entry.describeLeft }) });
     }
     // 接著再攻擊一次的能力，打中或沒打中都算。
     const nextAttack = benefits.find(entry => additional.get(entry)?.startsNext?.());
@@ -1439,12 +1463,16 @@
     return { outcome: type === "miss" ? "miss" : "hit", critical: critical.checked, strikeType, rows, strikes, ambush, replacement, nextAttack, marked, noDamage: noDamage?.input.checked, damage: variant?.read(), savage: savage?.checked ? pending.savage : "", attackEffect };
   }
 
+  // 手擲時不知道總值，按了命中又沒勾「不造成傷害」就當作有造成傷害。
+  const dealsDamage = rolled => Boolean(rolled && (rolled.byHand || rolled.total > 0));
+
   // 攻擊的倍率作用於各類型的總值，沿用已擲出的點數。另擲的豁免傷害不在這些列內。
   function resolveAttackDamage(row, rolled, effect) {
     if (!effect || !rolled || row.kind !== "damage" || row.target === "self") return rolled;
     const extra = row.opening ? effect.bonus : 0;
     const factor = effect.factor;
     if (!extra && factor === 1) return rolled;
+    if (rolled.byHand) return { ...rolled, note: [rolled.note, extra && "再加 " + extra, factor !== 1 && "加總後 × " + factor].filter(Boolean).join("，") };
     const total = (rolled.total + extra) * factor;
     const sum = String(rolled.total) + (extra ? "＋" + extra : "");
     const equation = (factor === 1 ? sum : "（" + sum + "）× " + factor) + " ＝ " + total;
@@ -1474,10 +1502,10 @@
     const choice = await chooseTurnDamage({ strike, benefits: [benefit] }, trigger);
     const row = choice?.rows[0];
     if (!row) return;
-    const result = await readTotal(row, { trigger, title: benefit.name });
+    const result = diceEnabled() ? await readTotal(row, { trigger, title: benefit.name }) : byHand;
     if (result && globalScope.TabletopMode.setBenefitUsed(benefit, true)) {
-      if (row.kind === "damage" && result.total > 0 && !choice.noDamage) globalScope.TabletopVeil?.end("造成傷害");
-      globalScope.AppDialog.notify(summarizeRow(row, result));
+      if (row.kind === "damage" && dealsDamage(result) && !choice.noDamage) globalScope.TabletopVeil?.end("造成傷害");
+      globalScope.AppDialog.notify(summarizeRow(row, result.byHand ? null : result));
     }
   }
 
@@ -1490,12 +1518,12 @@
       message: `用靈巧或遠程武器命中後使用。命中視窗勾過就不用再按。\n每回合 1 次，${SNEAK_CONDITION}` }, trigger);
     const row = choice?.rows[0];
     if (!row) return;
-    const result = row.expression ? await readTotal(row, { trigger, title }) : row.opening ? { total: 0, equation: "0" } : null;
+    const result = row.expression ? diceEnabled() ? await readTotal(row, { trigger, title }) : byHand : row.opening ? { total: 0, equation: "0" } : null;
     if (row.expression && !result) return;
     if (!benefit.isCurrent()) return globalScope.AppDialog.notify("角色資料剛才有變動，請再按一次。", { tone: "warning" });
     const rolled = resolveAttackDamage(row, result, choice.attackEffect);
-    if (rolled?.total > 0 && !choice.noDamage) globalScope.TabletopVeil?.end("造成傷害");
-    const lines = [...(choice.attackEffect?.notes || []), resultLine(row, rolled)];
+    if (dealsDamage(rolled) && !choice.noDamage) globalScope.TabletopVeil?.end("造成傷害");
+    const lines = [...(choice.attackEffect?.notes || []), resultLine(rolled?.note ? { ...row, detail: parts(row.detail, rolled.note) } : row, rolled)];
     for (const item of choice.strikes) {
       if (item.line.targetSave) globalScope.TabletopVeil?.end("迫使豁免");
       lines.push(await item.line.resolve?.(trigger) || item.line);
@@ -1513,11 +1541,11 @@
     const values = check.kind === "attack" ? ["hit", "miss"] : ["failure", "success"];
     return globalScope.AppDialog?.showContent?.({
       title: item.heading,
-      message: parts(check.label, result?.equation, check.detail,
+      message: parts(check.label, result?.instruction || result?.equation, check.detail,
         confirmSave ? "請計入保留的骰子、其他能力或情境調整，確認最終結果。" : "選擇這次判定的結果"),
       trigger: options.trigger,
       content: noDamage?.label,
-      cancelLabel: "結束結算",
+      cancelLabel: result?.byHand ? "取消" : "結束結算",
       actions: values.map(value => ({ label: outcomeLabels[value], value, intent: value === expected ? "primary" : "secondary" }))
     });
   }
@@ -1854,7 +1882,7 @@
       if (step.when && !avoided && outcomes.get(step.when.step) !== step.when.result) continue;
       if (options.canApply?.() === false) break;
       const checkRow = checkRows(item)[0];
-      // 手擲尚未確認攻擊總值時可以取消。確認後即使未命中也要扣彈藥。
+      // 手擲還沒選命中或未命中前可以取消。選了之後即使未命中也要扣彈藥。
       const manualRoll = checkRow?.expression && !globalScope.DiceRoller?.isEnabled?.();
       const manualAttack = check.kind === "attack" && manualRoll;
       const pending = turnDamageFor(item);
@@ -1897,7 +1925,7 @@
       if (pending) pending.firstRound = selection?.firstRound ?? options.firstRound;
       if (manualRoll) {
         checkRow.d20Choice = selection.keepHighest ? "取高" : selection.keepLowest ? "取低" : "";
-        if (checkRow.d20Choice || choose || selection.spendD20) {
+        if (!manualAttack && (checkRow.d20Choice || choose || selection.spendD20)) {
           checkRow.detail = parts(checkRow.detail, checkRow.d20Choice ? "擲 2 顆" + checkRow.d20Choice : "擲 1 顆");
         }
       }
@@ -1914,20 +1942,26 @@
       let result = (selection?.keepHighest || selection?.keepLowest || selection?.replacement) && !manualRoll
         ? globalScope.DiceRoller.roll({ ...selection, sides: 20, modifier: check.bonus - (check.kind === "self-save" ? mode.getD20Penalty() : 0),
           includeModifier: true, label: checkRow.label, notify: false, bonusDie: checkRow.bonusDie })
+        : manualAttack ? describeHandAttack(checkRow, selection.replacement)
         : checkRow?.expression ? await readTotal(checkRow, options, true) : null;
-      if (result?.values) result = await chooseD20Minimum(result, options.trigger);
+      if (result?.values && !result.byHand) result = await chooseD20Minimum(result, options.trigger);
       if (checkRow?.expression && !result) break;
       if ((sameActor && !sameActor()) || (rerolls?.length && !rerolls[0].isCurrent())) return { ok: false, reason: "canceled", results };
-      if (manualRoll) {
-        if ((aim && !aim.current()) || (pending && !damageIsCurrent(pending)) || options.canApply?.() === false) break;
-        if (manualAttack && !spendAmmo()) return noAmmo();
-        if (selection.spendD20 && !selection.spendD20()) break;
-      }
-      if (result) {
-        (selection?.aim || aim)?.use();
-        if (check.kind === "attack") (selection?.followUps || options.followUps)?.use();
-        if (check.kind === "attack" && options.onAttackRoll && !options.onAttackRoll()) break;
-      }
+      // 擲出後才扣用彈藥、優勢來源等。回傳空字串以外的值就停在這裡。
+      const commitRoll = () => {
+        if (manualRoll) {
+          if ((aim && !aim.current()) || (pending && !damageIsCurrent(pending)) || options.canApply?.() === false) return "changed";
+          if (manualAttack && !spendAmmo()) return "ammunition";
+          if (selection.spendD20 && !selection.spendD20()) return "changed";
+        }
+        if (result) {
+          (selection?.aim || aim)?.use();
+          if (check.kind === "attack") (selection?.followUps || options.followUps)?.use();
+          if (check.kind === "attack" && options.onAttackRoll && !options.onAttackRoll()) return "changed";
+        }
+        return "";
+      };
+      if (!manualAttack && commitRoll()) break;
       let saveOutcome;
       if (rerolls?.length && check.dc !== null && result) {
         const available = rerolls.filter(entry => entry.available && entry.isCurrent());
@@ -1952,15 +1986,34 @@
           }
         }
       }
-      if (checkRow) {
+      // 沒有武器命中選項的法術攻擊也可能只打到物件或免疫目標。每一擊分開回報。
+      const damageChoice = !pending && check.kind === "attack" && globalScope.TabletopVeil?.damageChoice();
+      // 手擲時先問命中與否，選定才算打出這一擊。結果不再列一次命中骰式。
+      const asked = manualAttack && Boolean(pending || needsOutcome(item, index, plans, target, options));
+      if (checkRow && !asked) {
         if (result) results.push(result);
         // 接著就由玩家確認命中時，結果不再重複提醒。
         const detail = pending ? withoutReport(checkRow.detail) : checkRow.detail;
         lines.push(resultLine({ ...checkRow, detail }, result));
       }
       // 攻擊已擲出，先結束會提前現身的來源。躲藏要等玩家選擇是否使用伏擊。
-      const visibilityNote = check.kind === "attack" && result && mode.endOffensiveInvisibility("攻擊");
-      const hit = pending && await chooseTurnDamage(pending, options.trigger, check, result, options.canApply);
+      const endInvisibility = () => check.kind === "attack" && result && mode.endOffensiveInvisibility("攻擊");
+      let visibilityNote = !manualAttack && endInvisibility();
+      const minimumD20 = manualAttack && getD20Minimum();
+      const handCheck = manualAttack && { ...check, detail: [checkRow.detail,
+        minimumD20 && `${minimumD20.label}可將低於 ${minimumD20.d20Minimum} 的 d20 視為 ${minimumD20.d20Minimum}`].filter(Boolean).join("；") };
+      if (manualAttack && pending) pending.readAttackTotal = () => readTotal(checkRow, options, true);
+      const hit = pending && await chooseTurnDamage(pending, options.trigger, handCheck || check, result, options.canApply);
+      let picked = null;
+      if (manualAttack) {
+        if (!pending && asked) picked = await pickOutcome({ ...item, check: handCheck }, result, options, { noDamage: damageChoice });
+        if (asked && !hit && !picked) break;
+        const stopped = commitRoll();
+        if (stopped === "ammunition") return noAmmo();
+        if (stopped) break;
+        if (asked) results.push(result);
+        visibilityNote = endInvisibility();
+      }
       if (visibilityNote) {
         const remaining = (!hiding || hit?.ambush) && mode.isInvisible() ? mode.remainingInvisibility() : "";
         closing.push({ title: "隱形", text: visibilityNote + remaining });
@@ -1973,9 +2026,7 @@
         lines.push(hit.replacement.note || "逢凶化吉將原骰改為 20，攻擊總值 " + hit.replacement.total + "。");
       }
       const guard = rerolls?.length && !saveOutcome && mode.getSaveRerolls()[0];
-      // 沒有武器命中選項的法術攻擊也可能只打到物件或免疫目標。每一擊分開回報。
-      const damageChoice = !pending && check.kind === "attack" && globalScope.TabletopVeil?.damageChoice();
-      let outcome = hit?.outcome || saveOutcome || (rerolls?.length || needsOutcome(item, index, plans, target, options)
+      let outcome = hit?.outcome || picked || saveOutcome || (rerolls?.length || needsOutcome(item, index, plans, target, options)
         ? await pickOutcome(item, result, options, { confirmSave: Boolean(rerolls?.length), noDamage: damageChoice }) : null);
       if (outcome === "miss" && result && options.onMiss) {
         let replacement = await options.onMiss({ result, trigger: options.trigger });
@@ -2031,7 +2082,7 @@
       }
       if ((outcome === "miss" && !missedHalf) || (outcome === "success" && member("target-save", "self-save")(check.kind) && step.onSuccess !== "half")
         || (outcome === "failure" && check.kind === "check" && check.dc !== null)) {
-        const plain = lines.length === 1 && !masteryNotes.length;
+        const plain = lines.length === (asked ? 0 : 1) && !masteryNotes.length;
         lines.push([outcome === "miss" && !step.label ? step.repeatLabel : item.label, outcomeLabels[outcome]].filter(Boolean).join("｜"));
         for (const { row, text } of masteryNotes) {
           const result = row && await readTotal(row, options);
@@ -2087,6 +2138,17 @@
       }
       if (item.savage && rows[0]?.expression) rows[0].savage = item.savage;
       let reminder = "";
+      // 手擲的攻擊傷害只列骰式。要用總值選項目的法術仍要輸入。
+      const fromAttack = check.kind === "attack" || plans[step.when?.step]?.check.kind === "attack";
+      const listsDamage = row => fromAttack && !diceEnabled() && row.kind === "damage" && row.target !== "self" && Boolean(maximizeRow(row).expression);
+      const needsTotal = row => options.builtInSpell && globalScope.TabletopWarlock?.patron?.needsDamageRoll([row]);
+      const readDamage = async row => {
+        const listed = listsDamage(row);
+        if (listed && row.savage) return { ...byHand, note: row.savage + "：傷害骰擲兩次，選一次用" };
+        if (listed && !needsTotal(row)) return byHand;
+        // 取消輸入也不影響後面已經勾好的效果。
+        return await (row.savage ? readBetterTotal(row, row.savage, options) : readTotal(row, options)) || (listed ? byHand : null);
+      };
       for (const row of rows) {
         if (row.benefit && !row.benefit.isCurrent()) break;
         // 需要另外付費的命中效果，扣用失敗時不擲這一筆，其他傷害照常。
@@ -2094,8 +2156,7 @@
           lines.push(row.benefit.name + "所需的資源已變更，這次沒有追加。");
           continue;
         }
-        const raw = isNumericRow(row) ? await (row.savage ? readBetterTotal(row, row.savage, options) : readTotal(row, options))
-          : row.opening ? { total: 0, equation: "0" } : null;
+        const raw = isNumericRow(row) ? await readDamage(row) : row.opening ? { total: 0, equation: "0" } : null;
         const rolled = resolveAttackDamage(row, raw, attackEffect);
         if (sameActor && !sameActor()) return { ok: false, reason: "canceled", results };
         if (isNumericRow(row) && !rolled) {
@@ -2112,20 +2173,22 @@
           if (row.followHit) options.followOn.start = () => row.followHit({ marked: hit.marked, trigger: options.trigger });
           if (!row.benefit && pending?.strike && !pending.strike.isCurrent()) break;
           if (row.benefit?.state && !globalScope.TabletopMode.setBenefitUsed(row.benefit, true)) break;
-          if (rolled.total > 0 && pending?.strike) reminder ||= moveReminder(pending.strike, row.damageType);
+          if (dealsDamage(rolled) && pending?.strike) reminder ||= moveReminder(pending.strike, row.damageType);
           results.push(rolled);
           rolledEntries.push({ row, result: rolled });
-          if (!noDamage && rolled.total > 0 && row.kind === "damage" && row.target !== "self"
+          if (!noDamage && dealsDamage(rolled) && row.kind === "damage" && row.target !== "self"
             && (vexing.has(index) || vexing.has(step.when?.step))) rememberVex();
           if (row.kind === "temporary-hp") await options.chooseAdditionalHp?.(rolled.total, options.trigger);
-          if (options.canApply?.() !== false) await applyRow(row, noDamage && row.kind === "damage" && row.target !== "self" ? 0 : rolled.total, options);
+          if (rolled.byHand) {
+            if (!noDamage) globalScope.TabletopVeil?.end("造成傷害", { undo: options.undo });
+          } else if (options.canApply?.() !== false) await applyRow(row, noDamage && row.kind === "damage" && row.target !== "self" ? 0 : rolled.total, options);
         }
         if (row.line?.targetSave) globalScope.TabletopVeil?.end("迫使豁免", { undo: options.undo });
         const resolved = await row.line?.resolve?.(options.trigger);
         lines.push(resolved || row.line || resultLine(rolled?.note ? { ...row, detail: parts(row.detail, rolled.note) } : row, rolled), ...(row.notes || []));
         const note = await row.afterHit?.(options.trigger);
         if (note) lines.push(note);
-        if (!noDamage && row.afterDamage && rolled?.total > 0) {
+        if (!noDamage && row.afterDamage && dealsDamage(rolled)) {
           const effect = await row.afterDamage(options.trigger);
           if (effect) lines.push(effect);
         }

@@ -282,21 +282,16 @@ async function verifyBeastAttack({ page, dialog, button, setup, dice, history, f
   await button("命中").click();
   assert.match(await finish(), /遠程命中檢定[\s\S]*石塊已標記為「已使用」。/u);
 
-  // 沒開擲骰時手動輸入總值。取消輸入不算用掉。
+  // 沒開擲骰時只選命中與否，傷害列出骰式。取消不算用掉。
   await rock.getByLabel("石塊已使用").uncheck();
   await page.evaluate(() => DiceRoller.setEnabled(false));
   await attack("石塊");
   await button("取消").click();
   assert.equal(await rock.getByLabel("石塊已使用").isChecked(), false);
   await attack("石塊");
-  await dialog.getByRole("textbox").or(dialog.getByRole("spinbutton")).fill("18");
-  await button("確定").click();
   await dialog.getByLabel("重擊（傷害骰加倍）").check();
   await button("命中").click();
-  assert.match(await text(), /擲 4d6，加 3，輸入總值。/u);
-  await dialog.getByRole("textbox").or(dialog.getByRole("spinbutton")).fill("16");
-  await button("確定").click();
-  assert.match(await finish(), /16/u);
+  assert.match(await finish(), /4d6\+3[\s\S]*石塊已標記為「已使用」。/u);
 }
 
 // 變形後的藉機攻擊列出野獸的近戰攻擊。這是反應，不列原初打擊，用掉的攻擊也不列。

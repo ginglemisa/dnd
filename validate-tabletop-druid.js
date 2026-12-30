@@ -289,7 +289,8 @@ async function checkPolymorph(browser, baseUrl) {
     const checkbox = rechargeable.getByRole("checkbox");
     await checkbox.check();
     const manualRecharge = rechargeable.getByRole("button", { name: "標記為已充能" });
-    assert.equal(await rechargeable.locator(".tabletop-inline-roll").first().isDisabled(), true);
+    assert.equal(await rechargeable.locator(".tabletop-inline-roll").count(), 0);
+    assert.ok(await rechargeable.locator(".tabletop-roll-value").count());
     await manualRecharge.click();
     assert.equal(await checkbox.isChecked(), false);
     assert.equal((await state()).activeStates[0].used, undefined);
@@ -552,10 +553,14 @@ async function checkDruidCastingAndFury(page) {
       if (!change.ok) throw new Error(change.message);
     };
     const spell = id => TabletopSpells.getSelectedSpellEntries().find(entry => entry.spellClass === "druid" && entry.spellId === id);
-    const strike = () => document.getElementById("tabletop-druid-actions").textContent.includes("原初打擊 +2d8");
+    // 武器列在下一個畫格才重繪。
+    const strike = async () => {
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return document.getElementById("tabletop-weapon-summary").textContent.includes("原初打擊：可加 2d8");
+    };
     await load(17, "druid-elemental-fury-primal-strike");
     shape("merge");
-    const output = { strike: strike(), blocked: mode.getCastingBlocker(spell("find-familiar")).blocked,
+    const output = { strike: await strike(), blocked: mode.getCastingBlocker(spell("find-familiar")).blocked,
       rejected: !mode.commitDruidOperation("companion", { method: "wild" }).ok, left: mode.getDruidContext().remaining };
     await load(18, "druid-elemental-fury-potent-spellcasting");
     const numbers = () => {
@@ -570,7 +575,7 @@ async function checkDruidCastingAndFury(page) {
     shape("merge");
     output.merged = numbers();
     output.sheet = getSpellCastingBreakdown("wis").saveDc.total;
-    output.noStrike = !strike();
+    output.noStrike = !await strike();
     output.allowed = !mode.getCastingBlocker(spell("find-familiar")).blocked;
     return output;
   });
@@ -2174,10 +2179,8 @@ async function main() {
     assert.match(await bite.innerText(), /咬擊[\s\S]*\+4[\s\S]*1d6\+2 穿刺傷害[\s\S]*近戰・觸及 5 呎[\s\S]*若目標是中型或更小的生物，目標陷入倒地狀態。/u, "beast attack uses the weapon card layout");
     assert.equal(await page.locator("#tabletop-panel-actions .druid-beast-trait, #tabletop-panel-actions .druid-card__traits").count(), 0, "traits are written once, on the overview card");
     assert.equal(await page.locator('[data-action-option-key^="druid-beast-wolf-"]').count(), 0, "the attack is listed once, not again in the options");
-    assert.equal(await bite.getByRole("button", { name: /命中/u }).isDisabled(), true);
-    assert.match(await beastAttacks.locator(".druid-dice-note").innerText(), /擲骰功能未開啟/u, "disabled dice buttons explain why");
+    assert.deepEqual(await bite.getByRole("button").allInnerTexts(), ["攻擊結算"], "the numbers are plain text while dice are off");
     await page.evaluate(() => DiceRoller.setEnabled(true));
-    await beastAttacks.locator(".druid-dice-note").waitFor({ state: "detached" });
     await bite.getByRole("button", { name: /命中/u }).click();
     await bite.getByRole("button", { name: /1d6\+2 穿刺傷害/u }).click();
     assert.deepEqual(await page.evaluate(() => window.__druidRolls), ["狼咬擊命中", "狼咬擊：1d6+2 穿刺傷害"]);

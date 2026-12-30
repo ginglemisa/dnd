@@ -307,10 +307,11 @@
 
   // 法術命中加值的擲骰按鈕（施法摘要用）。
   function createSpellAttackRollButton(term, value, classIds = []) {
+    if (!globalScope.DiceRoller?.isEnabled?.()) return createElement("span", "", value);
     const modifier = parseModifier(value);
     const button = createElement("button", "tabletop-inline-roll", value);
     button.type = "button";
-    const reason = modifier === null ? "尚未設定加值" : !globalScope.DiceRoller?.isEnabled?.() ? "請先開啟擲骰系統" : "";
+    const reason = modifier === null ? "尚未設定加值" : "";
     button.disabled = Boolean(reason);
     button.setAttribute("aria-label", reason ? `${term}；${reason}` : `擲${term}`);
     const getChoice = () => {
@@ -1065,17 +1066,14 @@
   }
 
   function appendDiceText(copy, description, spell) {
+    if (!globalScope.DiceRoller?.isEnabled?.()) return void copy.appendChild(document.createTextNode(description));
     let cursor = 0;
     for (const match of description.matchAll(DICE_TOKEN_PATTERN)) {
       const expression = match[0].replace(/\s+/g, "").toLowerCase();
       copy.appendChild(document.createTextNode(description.slice(cursor, match.index)));
       const button = createElement("button", "tabletop-dice-expression", expression);
       button.type = "button";
-      button.disabled = !globalScope.DiceRoller?.isEnabled?.();
-      button.setAttribute(
-        "aria-label",
-        button.disabled ? `${expression}；請先開啟擲骰系統` : `擲 ${expression}`
-      );
+      button.setAttribute("aria-label", `擲 ${expression}`);
       button.addEventListener("click", () => {
         globalScope.DiceRoller?.rollExpression?.(expression, {
           label: `${spell.nameZh} ${expression}`
@@ -2816,6 +2814,29 @@
     });
   }
 
+  // 手擲時不逐束列出。數值相同的多束合成一組，寫明次數，攻擊另附重擊的骰式。
+  function buildHandEntries(entry, castResult, numbers, outcomes) {
+    const groups = [];
+    for (const outcome of outcomes) {
+      const same = outcome.repeat > 1 && groups.find(([first]) => first.outcomeIndex === outcome.outcomeIndex
+        && first.expression === outcome.expression && first.fixed === outcome.fixed && first.damageType === outcome.damageType);
+      if (same) same.push(outcome);
+      else groups.push([outcome]);
+    }
+    return groups.flatMap(group => {
+      const [first] = group;
+      const rows = buildRollEntries(entry, castResult, numbers, [group.length > 1 ? { ...first, repeat: 1 } : first]);
+      return rows.map(row => {
+        const critical = first.attack === "spell" && row.kind === "damage" && row.expression && !row.maximize
+          && `重擊 ${globalScope.TabletopResolution.criticalExpression(row.expression)}`;
+        // 「每束各自擲骰」已寫在次數後面。
+        const notes = String(row.detail || "").split("；").filter(note => group.length < 2 || note !== first.context);
+        return { ...row, detail: [critical, ...notes].filter(Boolean).join("；"),
+          ...(group.length > 1 && { label: `${row.label}｜共 ${group.length} 次，各自擲` }) };
+      });
+    });
+  }
+
   function buildResolutionSteps(entry, castResult, numbers = getResolutionCastNumbers(entry, castResult),
     outcomes = getResolvedSpellOutcomes(entry, castResult, numbers)) {
     const marked = hasTargetMark(globalScope.TabletopMode?.getConcentrationSpellId?.());
@@ -2939,9 +2960,6 @@
     const automatic = castResult.method === "random";
     if (!automatic) options = { ...options, ...getFollowupOptions(entry, castResult, numbers) };
     const steps = buildResolutionSteps(entry, castResult, numbers, outcomes);
-    if (!automatic && !steps.length && !globalScope.DiceRoller?.isEnabled?.() && !concentration && !maximizesDamage(castResult) && !outcomes.some(o => o.onHit)) {
-      return { ok: false, reason: "disabled" };
-    }
     const result = steps.length
       ? await globalScope.TabletopResolution.run(steps, { ...options, numbers, builtInSpell: true,
         spellWeapon: castResult.weapon, healingTarget: castResult.healingTarget,
@@ -2949,7 +2967,8 @@
         maximizeDamage: !castResult.weapon && maximizesDamage(castResult), saveDisadvantage: castResult.saveDisadvantage,
         turnSaveNote: castResult.turnSaveNote,
         halfOnAvoid: halvesAvoidedDamage(entry, castResult) })
-      : globalScope.TabletopResolution.present(buildRollEntries(entry, castResult, numbers, outcomes), options);
+      : globalScope.TabletopResolution.present(globalScope.DiceRoller?.isEnabled?.() ? buildRollEntries(entry, castResult, numbers, outcomes)
+        : buildHandEntries(entry, castResult, numbers, outcomes), options);
     const used = outcomes[outcomes.length - 1].usedOnceModifiers;
     if (concentration && used?.length && result?.ok && globalScope.TabletopMode.getConcentrationCast() === concentration) {
       const usedOnceModifiers = [...(concentration.usedOnceModifiers || []), ...used];
@@ -3858,7 +3877,10 @@
     const level = cast?.effectiveLevel;
     const duration = concentrationDuration(globalScope.SpellCatalog.getCastMetadata(spell.spellId), level);
     const labels = level ? [formatCastLevel(level), duration].filter(Boolean) : [];
-    labels.push("命中 +" + formula + " " + mark.damageTypeLabel);
+    const byHand = !globalScope.DiceRoller?.isEnabled?.();
+    const { criticalExpression } = globalScope.TabletopResolution;
+    const amount = value => mark.maximize ? globalScope.SpellCatalog.getExpressionMaximum(value) : value;
+    labels.push("命中 +" + amount(formula) + " " + mark.damageTypeLabel + (byHand ? `（重擊 ${amount(criticalExpression(formula))}）` : ""));
     const note = globalScope.TabletopWarlock?.patron?.markNote(cast);
     if (note) labels.push(note);
     copy.appendChild(createElement("p", "", labels.join("・")));
@@ -3875,6 +3897,12 @@
         expression: critical ? globalScope.TabletopResolution.criticalExpression(formula) : formula
       }], { title: name + "傷害", trigger });
     };
+    // 手擲時這兩項只會列出骰式，直接寫在卡片上。
+    if (byHand) {
+      if (mark.superior) copy.appendChild(createElement("p", "", `卓越狩獵目標：每回合 1 次，標記目標 30 呎內的另一個生物受 ${amount(formula)} ${mark.damageTypeLabel}傷害，重擊不加倍。`));
+      add(transfer, transferTargetMark);
+      return;
+    }
     add(mark.triggerLabel, async trigger => {
       const choice = await globalScope.AppDialog.showContent({
         title: mark.name + "・額外傷害", trigger, cancelLabel: "取消",

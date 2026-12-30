@@ -150,6 +150,8 @@
   function getPreyAction() {
     const option = getChosenPrey();
     if (!option) return null;
+    // 手擲時斬殺者只剩骰式，說明已經寫了。攻擊結算仍可勾選。
+    if (option.id !== HORDE && !globalScope.DiceRoller?.isEnabled?.()) return { status: ["攻擊結算時可直接勾", "每回合 1 次"] };
     if (option.id !== HORDE) return {
       primary: { label: "擲額外傷害", ariaLabel: `${option.name}，擲額外傷害`, run: requestSlayer }, status: [TICK_FIRST, "每回合 1 次"]
     };

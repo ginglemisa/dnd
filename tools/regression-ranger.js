@@ -217,11 +217,9 @@ async function verifyHordeBreaker({ page, panel, setup, dice, attack, box, butto
   // 手擲時照樣接第二擊，取消手擲不會留下視窗。
   await setup(5, {}, { dice: false, marked: false });
   await attack();
-  await dialog.getByRole("spinbutton").fill("15");
-  await button("確定").click();
   await box(/破陣者/u).check();
   await button("未命中").click();
-  await dialog.getByRole("spinbutton").waitFor();
+  await dialog.getByText(/另一個生物/u).waitFor();
   assert.match(await text(), /^破陣者・短劍（另一個生物）\s/u);
   await button("取消").click();
   assert.equal(await dialogs(), 0);

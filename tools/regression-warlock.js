@@ -194,6 +194,24 @@ async function verifyPactWeapon(browser, url, width) {
     assert.deepEqual(await slots(), [3, 1, 2]);
     await close();
 
+    // 手擲時骰式寫在按鈕上，取消不扣，命中扣 1 個並寫出餘量。
+    await setup(5, { "pact-of-the-blade": true, "eldritch-smite": true }, PACT_BLADE);
+    await page.evaluate(() => DiceRoller.setEnabled(false));
+    const use = async () => (await action("curated-eldritch-smite")).getByRole("button", { name: "使用魔能斬擊" }).click();
+    await use();
+    await button("取消").click();
+    assert.deepEqual(await slots(), [3, 2, 2]);
+    await use();
+    await button("重擊 8d8").click();
+    await page.getByText(/魔能斬擊：擲 8d8 力場傷害。[\s\S]*契約法術位剩 1／2 個。/u).waitFor();
+    assert.deepEqual(await slots(), [3, 1, 2]);
+    await attack();
+    await smite().check();
+    await button("命中").click();
+    assert.match(await dialog.innerText(), /魔能斬擊｜力場 4d8[\s\S]*契約法術位剩 0／2 個/u);
+    await close();
+    assert.deepEqual(await slots(), [3, 0, 2]);
+
     // 不是契約武器的攻擊不出現這兩項。
     await setup(9, picks, { ...PACT_BLADE, mainHandPactWeapon: false });
     assert.equal(await page.evaluate(() => TabletopWarlock.getPactWeaponBenefits(TabletopActions.getResolutionAttack({ hand: "main" })).length), 0);

@@ -178,9 +178,10 @@ async function verifyPeerlessSkill({ page, dialog, button, setup, dice, spent, h
   await page.evaluate(() => DiceRoller.setEnabled(false));
   await panel("actions");
   await attack.click();
+  // 只有選了要加骰的能力才需要命中總值。
+  await button(offer).click();
   await dialog.getByLabel("手動擲骰總值").fill("9");
   await button("確定").click();
-  await button(offer).click();
   const manual = dialog.getByLabel("激勵骰點數");
   assert.match(await dialog.innerText(), /請擲 1 顆 d12，網站會加到武器命中檢定總值 9[\s\S]*只填骰子點數，不用自己加/u);
   assert.deepEqual(await manual.evaluate(input => [input.min, input.max]), ["1", "12"]);

@@ -739,8 +739,11 @@
     const description = createElement("dd");
     const displayValue = value || "—";
     // 沒有骰子的固定傷害（徒手的「4鈍擊」）：和其他格子一樣的外框，但不是按鈕、不能擲。
-    if (rollType === "damage" && value && !getDamageRollExpression(value)) {
+    if (rollType === "damage" && value && !getDamageRollExpression(value) && globalScope.DiceRoller?.isEnabled?.()) {
       description.appendChild(createElement("span", "tabletop-inline-roll tabletop-inline-roll--static", displayValue));
+    } else if (rollType && !globalScope.DiceRoller?.isEnabled?.()) {
+      // 擲骰關閉時只留數值，不放按不動的按鈕。
+      description.appendChild(createElement("span", "tabletop-roll-value", displayValue));
     } else if (rollType) {
       const button = createElement("button", "tabletop-inline-roll", displayValue);
       button.type = "button";
@@ -749,11 +752,8 @@
       const canRoll = rollType === "hit"
         ? modifier !== null
         : Boolean(globalScope.DiceRoller?.canRollExpression?.(damageExpression));
-      button.disabled = !canRoll || !globalScope.DiceRoller?.isEnabled?.();
-      button.setAttribute(
-        "aria-label",
-        button.disabled ? `${label}${term}；請先開啟擲骰系統` : `擲${label}${term}`
-      );
+      button.disabled = !canRoll;
+      button.setAttribute("aria-label", button.disabled ? `${label}${term}；無法擲骰` : `擲${label}${term}`);
       const context = rollType === "hit" && { d20Kind: "attack", d20Target: hand && "attack:" + hand,
         attack: details?.unarmedEffects ? "unarmed" : "weapon", ability: details?.ability,
         weapon: details?.weapon, ranged: Boolean(details?.thrownRange || globalScope.isRangedWeapon?.(details?.weapon)) };
@@ -1092,7 +1092,8 @@
     const loading = getUsableHands().map(getEquippedWeapon).filter(weapon => weapon && weaponHasProperty(weapon, "裝填")).map(weapon => weapon.名稱);
     const note = createElement("p", "tabletop-weapon-attack-count");
     note.append(createElement("strong", "", regular < 2 ? `攻擊動作可攻擊 ${pact} 次，只限契約武器。`
-      : `攻擊動作可攻擊 ${regular} 次。` + (pact > regular ? `都用契約武器時可攻擊 ${pact} 次。` : "")), "每次按一次結算。",
+      : `攻擊動作可攻擊 ${regular} 次。` + (pact > regular ? `都用契約武器時可攻擊 ${pact} 次。` : "")), globalScope.DiceRoller?.isEnabled?.() ? "每次按一次結算。"
+      : "只報數值就不用按結算。要扣彈藥或加額外效果時再按。",
       loading.length ? `${[...new Set(loading)].join("、")}要裝填，每個動作只能射 1 次，有能力忽略裝填時除外。` : "");
     return note;
   }

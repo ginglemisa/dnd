@@ -310,7 +310,8 @@
       if (form) values.damageType = form.damageType;
       content.innerHTML = catalog().renderCard(summon || mm ? creature : id, dynamic ? values : null, { monsterRolls });
       content.querySelectorAll("[data-bestiary-roll]").forEach(roll => {
-        if (inReference()) {
+        // 擲骰關閉時命中、傷害與生命值只留文字。檢定與豁免仍列為停用的按鈕。
+        if (inReference() || (!globalScope.DiceRoller?.isEnabled?.() && roll.dataset.bestiaryCheck === undefined)) {
           roll.replaceWith(document.createTextNode(roll.textContent));
           return;
         }

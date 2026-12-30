@@ -189,19 +189,19 @@ async function verifyCombined({ page, dialog, button, setup, dice, attack, casti
   assert.match(await text(), /這回合施放過斬技，就不能再用聖療/u);
   await button("取消").click();
 
-  // 手擲時先扣法術位才輸入點數，取消輸入也要列出來。
+  // 手擲時取消與未命中都不扣，按命中就一次扣完，不管結果視窗怎麼關。
   await setup(5, {}, false);
+  for (const name of ["取消", "未命中"]) {
+    await attack();
+    await smite.selectOption({ label: "至聖斬" });
+    await button(name).click();
+    assert.deepEqual((await casting())[1] || {}, {}, name + "不扣免費施法");
+  }
   await attack();
-  await dialog.getByLabel("手動擲骰總值").fill("18");
-  await button("確定").click();
   await smite.selectOption({ label: "至聖斬" });
   await button("命中").click();
-  await dialog.getByLabel("手動擲骰總值").fill("9");
-  await button("確定").click();
-  assert.match(await text(), /擲 2d8，輸入總值/u);
-  await button("取消").click();
-  assert.match(await text(), /至聖斬｜光耀：請自行擲 2d8。[\s\S]*已使用 1 次免費施法/u);
-  await button("完成").click();
+  assert.match(await text(), /至聖斬｜光耀 2d8[\s\S]*已使用 1 次免費施法/u);
+  await page.keyboard.press("Escape");
   assert.deepEqual((await casting())[1], { [FREE_SMITE]: 1 });
 }
 
@@ -256,6 +256,19 @@ async function verifyBurn({ page, button, setup, panel, dice, attack, active, hi
   await button("成功，熄滅").click();
   assert.equal(await active(SEARING), false);
   await toast(/熾焰斬結束/u);
+  // 手擲時一個視窗處理完，不問傷害總值。
+  await page.evaluate(id => TabletopMode.recordGrantedSpellState(id, "searing-smite", { "cast-level": "level-2", "save-dc": "dc-15" }), SEARING);
+  await burn.waitFor();
+  await page.evaluate(() => DiceRoller.setEnabled(false));
+  const settle = card.getByRole("button", { name: "結算燃燒" });
+  await settle.click();
+  assert.match(await text(), /目標受到 2d6 火焰傷害。[\s\S]*體質豁免（DC 15）/u);
+  await button("失敗，繼續燃燒").click();
+  assert.equal(await active(SEARING), true);
+  await settle.click();
+  await button("成功，熄滅").click();
+  assert.equal(await active(SEARING), false);
+  await page.evaluate(() => DiceRoller.setEnabled(true));
   // 再次施放只留最近一次，並提醒另一個目標要自己記。
   await panel("actions");
   for (const again of [false, true]) {

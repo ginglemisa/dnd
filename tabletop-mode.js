@@ -221,7 +221,7 @@
     const plain = value => target.appendChild(document.createTextNode(cast?.reading
       ? globalScope.UserContent.describeUserText(value, globalScope.UserContent.castingContext) : value));
     let cursor = 0;
-    for (const match of globalScope.DiceRoller?.findExpressions?.(text) || []) {
+    for (const match of globalScope.DiceRoller?.isEnabled?.() && globalScope.DiceRoller.findExpressions?.(text) || []) {
       // 例如 1d8+{法術命中} 未填時，不能只把前半段 1d8 變成按鈕。
       if (cast && (/^\s*[+＋−－-]\s*\{/u.test(text.slice(match.index + match.text.length))
         || /\}(?:[dD]\d+)?\s*[+＋−－-]\s*$/u.test(text.slice(0, match.index)))) continue;
@@ -230,8 +230,7 @@
       button.type = "button";
       button.className = "tabletop-dice-expression";
       button.textContent = match.text;
-      button.disabled = !globalScope.DiceRoller.isEnabled();
-      button.setAttribute("aria-label", button.disabled ? `${match.text}；請先開啟擲骰系統` : `擲 ${label} ${match.text}`);
+      button.setAttribute("aria-label", `擲 ${label} ${match.text}`);
       button.addEventListener("click", () => globalScope.DiceRoller.rollExpression(match.expression, { label: `${label} ${match.expression}` }));
       target.appendChild(button);
       cursor = match.index + match.text.length;

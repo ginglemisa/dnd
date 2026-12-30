@@ -668,7 +668,7 @@
           const status = benefit.used ? (save ? "本次已用" : "本回合已用") : value;
           const button = benefit.used
             ? stateButton(save ? "改為未使用" : "重設" + benefit.name, () => mode.setBenefitUsed(benefit, false))
-            : stateButton(save ? "失敗後重擲" : "單擲額外傷害", trigger => save
+            : stateButton(save ? "失敗後重擲" : globalScope.DiceRoller?.isEnabled?.() ? "單擲額外傷害" : "結算額外傷害", trigger => save
               ? mode.requestSaveReroll(benefit, { trigger })
               : globalScope.TabletopResolution.rollTurnDamage(benefit, trigger), { disabled: !benefit.available });
           // 同一能力也可能提供能獨立解除的狀態，重畫後兩顆按鈕須各自保留焦點。

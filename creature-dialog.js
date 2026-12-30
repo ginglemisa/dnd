@@ -46,10 +46,11 @@
   function appendTextParts(target, parts, rollLabel, disabled = false, creatureId = "") {
     for (const part of parts) {
       if (!part.dice) { target.append(document.createTextNode(part.text)); continue; }
+      if (!diceEnabled()) { target.append(document.createTextNode(`${part.dice} ${part.after}`)); continue; }
       const roll = el("button", part.dice, "tabletop-dice-expression");
       roll.type = "button";
-      roll.disabled = Boolean(disabled) || !diceEnabled();
-      roll.setAttribute("aria-label", !diceEnabled() ? `${part.dice}（請先開啟擲骰系統）` : `擲${rollLabel}：${part.dice} ${part.after}`);
+      roll.disabled = Boolean(disabled);
+      roll.setAttribute("aria-label", `擲${rollLabel}：${part.dice} ${part.after}`);
       roll.addEventListener("click", () => globalScope.DiceRoller?.rollExpression?.(part.dice, { label: `${historyName(creatureId, rollLabel)}：${part.dice} ${part.after}` }));
       target.append(roll, document.createTextNode(` ${part.after}`));
     }
@@ -64,18 +65,20 @@
     return item;
   }
 
+  // 擲骰關閉時只留數值，不放按不動的按鈕。
   function inlineRoll(text, label, roll, disabled) {
+    if (!diceEnabled()) return el("span", text, "tabletop-roll-value");
     const control = el("button", text, "tabletop-inline-roll");
     control.type = "button";
-    control.disabled = disabled || !diceEnabled();
-    control.setAttribute("aria-label", !diceEnabled() ? `${label}（請先開啟擲骰系統）` : `擲${label}`);
+    control.disabled = disabled;
+    control.setAttribute("aria-label", `擲${label}`);
     control.addEventListener("click", roll);
     return control;
   }
 
   function rollButton(target, label, expression) {
-    const control = button(label, () => globalScope.DiceRoller?.rollExpression(expression, { label }), !diceEnabled());
-    control.setAttribute("aria-label", control.disabled ? `${label}（請先開啟擲骰系統）` : `擲${label}`);
+    const control = diceEnabled() ? button(label, () => globalScope.DiceRoller?.rollExpression(expression, { label })) : el("span", label);
+    if (diceEnabled()) control.setAttribute("aria-label", `擲${label}`);
     target.append(control);
     return control;
   }

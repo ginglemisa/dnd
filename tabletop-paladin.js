@@ -61,7 +61,7 @@
   function describeEffects(entry, level, dc) {
     const { duration, hasSave } = catalog().getCastTraits(entry.spellId);
     const own = {
-      [SEARING]: () => [`目標的每個回合開始時受到 ${getBurn(level).text}，接著做體質豁免${dc ? `（DC ${dc}）` : ""}。到時按狀態卡的「擲燃燒傷害」。`],
+      [SEARING]: () => [`目標的每個回合開始時受到 ${getBurn(level).text}，接著做體質豁免${dc ? `（DC ${dc}）` : ""}。到時按狀態卡的「${burnLabel()}」。`],
       [SHINING]: () => ["你專注期間，任何人攻擊這個目標都有優勢。", "目標會發光（半徑 5 呎），隱形對它沒有好處。"]
     }[entry.spellId];
     const lines = own ? own() : duration === "instantaneous" && !hasSave ? []
@@ -165,6 +165,7 @@
   }
 
   // ── 不需專注、但之後還要結算的法術。施法時記下環階與豁免 DC，結束時機由玩家判斷。
+  const burnLabel = () => diceEnabled() ? "擲燃燒傷害" : "結算燃燒";
   const getBurn = level => {
     const metadata = catalog().getCastMetadata(SEARING);
     const triggerIndex = metadata.outcomes.findIndex(outcome => !outcome.autoOnCast);
@@ -179,22 +180,21 @@
       maximize: choices["max-damage"] === "yes", saveDisadvantage: choices["save-disadvantage"] === "yes" };
   }
   const favorDamage = () => catalog().getCastMetadata(FAVOR).outcomes[0];
-  const defineSpellState = (spellId, describe, extra) => Object.freeze({
+  const defineSpellState = (spellId, describe, extra) => Object.freeze(Object.defineProperties({
     id: stateIdOf(spellId), grantedSpell: spellId, owner: Object.freeze({ kind: "spell" }), hideWhenInactive: true, endsOn: Object.freeze(["shortRest"]),
     endConfirm: "效果會立刻結束，用掉的法術位或免費次數不會退回。",
     get label() { return spellName(spellId); },
     get activeLabel() { return spellName(spellId) + "生效中"; },
     get duration() { return `${spellName(spellId)}持續 1 分鐘`; },
-    get summary() { return describe(); },
-    ...extra
-  });
+    get summary() { return describe(); }
+  }, Object.getOwnPropertyDescriptors(extra)));
   const spellStates = Object.freeze([
     defineSpellState(FAVOR, () => `用武器命中時多 ${favorDamage().formula} ${damageLabel(favorDamage().damageType)}傷害，徒手打擊不算。\n攻擊結算會自動${readSpellState(FAVOR).maximize ? "取最大值" : "加擲"}。單擲傷害或手填攻擊時請自己加。`,
       { startNote: "用武器命中時，攻擊結算會自動加擲。" }),
     defineSpellState(SEARING, () => {
       const { level, dc, maximize, saveDisadvantage } = readSpellState(SEARING);
       return `目標的每個回合開始時受到 ${getBurn(level).text}${maximize ? "（取最大值）" : ""}，接著做體質豁免${dc ? `（DC ${dc}）` : ""}${saveDisadvantage ? "，有劣勢" : ""}。\n豁免失敗就繼續燃燒，成功就熄滅。`;
-    }, { startNote: "目標回合開始時的燃燒傷害，按狀態卡的「擲燃燒傷害」。", activeLabel: "目標燃燒中", endConfirm: "目標還在燃燒的話，先不要結束。用掉的法術位或免費次數不會退回。",
+    }, { get startNote() { return `目標回合開始時的燃燒傷害，按狀態卡的「${burnLabel()}」。`; }, activeLabel: "目標燃燒中", endConfirm: "目標還在燃燒的話，先不要結束。用掉的法術位或免費次數不會退回。",
       replacedNote: "狀態卡只記最近一次。先前的目標還在燃燒的話，請自己記。同一個目標不會疊加。" })
   ]);
 
@@ -214,15 +214,11 @@
     const { expression } = getBurn(level);
     let equation = maximize ? String(catalog().getExpressionMaximum(expression))
       : diceEnabled() ? globalScope.DiceRoller.rollExpression(expression, { label: title, notify: false })?.equation : "";
-    if (!equation) {
-      const total = await globalScope.AppDialog.requestNumber({ title, trigger, message: globalScope.TabletopResolution.describeManualRoll(expression),
-        inputLabel: `${expression} 的總值`, hint: "輸入後會列出目標要做的豁免。", min: 0, max: 999, cancelLabel: "取消", confirmLabel: "確定" });
-      if (!Number.isInteger(total)) return;
-      equation = String(total);
-    }
+    // 手擲由玩家自己報傷害，這裡只處理豁免和狀態。
+    if (!equation) equation = expression;
     const result = await globalScope.AppDialog.showContent({
       title, trigger, dismissOnBackdrop: false,
-      message: `目標受到 ${equation} 點火焰傷害。\n請 DM 為目標擲體質豁免${dc ? `（DC ${dc}）` : ""}${saveDisadvantage ? "，有劣勢" : ""}，結果如何？`,
+      message: `目標受到 ${equation} ${equation === expression ? "" : "點"}火焰傷害。\n請 DM 為目標擲體質豁免${dc ? `（DC ${dc}）` : ""}${saveDisadvantage ? "，有劣勢" : ""}，結果如何？`,
       actions: [{ value: "success", label: "成功，熄滅" }, { value: "failure", label: "失敗，繼續燃燒", intent: "primary" }]
     });
     if (result !== "success") return;
@@ -292,7 +288,7 @@
   // 狀態卡與動作卡共用的操作。
   function getStateAction(id) {
     if (!mode().isStateActive(id)) return null;
-    if (id === stateIdOf(SEARING)) return { label: "擲燃燒傷害", status: "目標的回合開始時", run: rollBurn };
+    if (id === stateIdOf(SEARING)) return { label: burnLabel(), status: "目標的回合開始時", run: rollBurn };
     const amount = id === NIMBUS && getNimbusDamage();
     if (!amount) return null;
     const incapacitated = mode().isCharacterIncapacitated();

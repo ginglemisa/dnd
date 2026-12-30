@@ -17861,7 +17861,8 @@ async function verifyPrivateMonsterPlay(browser, url) {
     assert.deepEqual(await actor(), before, "怪物擲骰不改變角色 HP、資源和狀態");
     await page.evaluate(() => DiceRoller.setEnabled(false, { announce: false }));
     await open("wolf");
-    assert.equal(await card.locator('[data-bestiary-hit="4"]').isDisabled(), true, "私人跑團也能從 SRD 卡擲骰，遵守擲骰開關");
+    assert.equal(await card.locator('[data-bestiary-hit="4"], [data-bestiary-roll="1d6+2"]').count(), 0, "遵守擲骰開關，命中與傷害只留文字");
+    assert.match(await card.innerText(), /1d6\s*\+\s*2/u);
     await close();
     await page.evaluate(() => {
       TabletopMode.setMode("sheet");

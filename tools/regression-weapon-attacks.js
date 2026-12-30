@@ -250,19 +250,19 @@ async function verifySavageAttacker({ page, setup, dice, attack, history, finish
   assert.equal(vicious.match(/兇蠻打手/gu).length, 1, "附加的傷害骰不重擲");
   assert.deepEqual(await history(4), ["2d6", "2d6+3", "2d6+3", "1d20+5"]);
 
-  // 停用擲骰時照樣先問命中，傷害由玩家輸入一次。
+  // 停用擲骰時只問命中與否，傷害列出骰式，不問總值。
   await setup(soldier);
   await page.evaluate(() => DiceRoller.setEnabled(false));
   await attack();
-  assert.match(await text(), /擲 1d20，加 5，輸入總值。/u);
-  await dialog.getByLabel("手動擲骰總值").fill("18");
-  await button("確定").click();
+  assert.match(await text(), /擲 1d20，加 5\s/u);
+  assert.equal(await dialog.locator("input[type=number]").count(), 0);
   await savage.check();
   await button("命中").click();
-  assert.match(await text(), /兇蠻打手：傷害骰擲兩次，輸入要用的那一次[\s\S]*擲 2d6，加 3，輸入總值。/u);
-  await dialog.getByLabel("手動擲骰總值").fill("11");
-  await button("確定").click();
-  assert.match(await finish(), /揮砍 11/u);
+  assert.match(await finish(), /揮砍 2d6\+3；兇蠻打手：傷害骰擲兩次，選一次用/u);
+  await attack();
+  await critical.check();
+  await button("命中").click();
+  assert.match(await finish(), /揮砍 4d6\+3/u, "重擊直接列出加倍後的骰式");
 }
 
 // 真擊術是用武器攻擊，命中、重擊與兇蠻打手都照武器結算，精通的提醒排在傷害後面。
@@ -324,6 +324,16 @@ async function verifyAttackCounts({ page, setup }) {
     "攻擊動作可攻擊 2 次。都用契約武器時可攻擊 3 次。" + press);
   assert.equal(await read({ level: "5", mainHand: "重弩" }), twice + "重弩要裝填，每個動作只能射 1 次，有能力忽略裝填時除外。");
   assert.equal(await read({ level: "4", mainHand: "重弩" }), "", "只攻擊 1 次時不必提醒裝填");
+  // 擲骰關閉時命中與傷害只是文字，重新開啟就恢復成按鈕。
+  const cells = page.locator("#tabletop-weapon-summary .tabletop-weapon-field dd");
+  await read({ level: "5", mainHand: "巨劍" });
+  await page.evaluate(() => DiceRoller.setEnabled(false));
+  await note.getByText(/只報數值/u).waitFor();
+  assert.match(await note.innerText(), /只報數值就不用按結算。要扣彈藥或加額外效果時再按。/u);
+  assert.deepEqual(await cells.evaluateAll(list => list.slice(1).map(cell => cell.querySelectorAll("button").length)), [0, 0]);
+  assert.match(await cells.nth(2).innerText(), /^2d6\+\d+揮砍$/u);
+  await page.evaluate(() => DiceRoller.setEnabled(true));
+  await page.locator('#tabletop-weapon-summary button[aria-label^="擲主手 巨劍命中"]').waitFor();
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1));
 }
 
@@ -465,28 +475,21 @@ async function verifyFollowUps({ page, setup, dice, attack, history, finish, but
   await finish();
   assert.deepEqual([(await history(1))[0].startsWith("2d20 取高"), await pending(), await page.evaluate(() => TabletopMode.getSteadyAim().ready)], [true, false, false]);
 
-  // 停用擲骰時也先問，再輸入總值。
+  // 停用擲骰時也先問，選了命中或未命中才算用掉。
   await setup({ level: "13" });
   await page.evaluate(() => DiceRoller.setEnabled(false));
-  const total = async value => {
-    await dialog.getByLabel("手動擲骰總值").fill(value);
-    await button("確定").click();
-  };
   await attack();
-  await total("9");
   await button("未命中").click();
   await finish();
   await attack();
   await twice.click();
-  assert.match(await text(), /擲 2 顆取高/u);
+  assert.match(await text(), /擲 2d20 取高/u);
   await button("取消").click();
-  assert.equal(await pending(), true, "取消輸入不算用掉");
+  assert.equal(await pending(), true, "取消不算用掉");
   if (await button("完成").count()) await button("完成").click();
   await attack();
   await twice.click();
-  await total("20");
   await button("命中").click();
-  await total("10");
   await finish();
   assert.equal(await pending(), false);
 }

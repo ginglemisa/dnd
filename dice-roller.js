@@ -1457,7 +1457,7 @@
 
     toggle.addEventListener("click", () => {
       setEnabled(!enabled);
-      window.AppDialog?.notify(enabled ? "骰子放上桌了。" : "骰子收起來了。");
+      window.AppDialog?.notify(enabled ? "骰子放上桌了。" : "骰子收起來了，命中與傷害只顯示數值。");
     });
     positionInputs.forEach(input => input.addEventListener("change", () => {
       if (input.value !== "off") setSide(input.value);

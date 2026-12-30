@@ -486,7 +486,8 @@ async function verifyStoredSummon(browser, url) {
       await dialog.locator('[data-beast="draconic_spirit"]').click();
       const card = page.locator('.beast-card[data-beast="draconic_spirit"]');
       assert.match(await card.locator('[data-bestiary-entry="breath"]').innerText(), /DC 16.*2d6.*冷凍傷害/u);
-      assert.equal(await card.locator('[data-bestiary-roll="1d20+8"]').isDisabled(), true);
+      assert.match(await card.innerText(), /攻擊檢定：?\s*\+8/u, "擲骰關閉時命中只留文字，仍用儲法當時的數值");
+      assert.equal(await card.locator("[data-bestiary-hit]").count(), 0);
       await page.keyboard.press("Escape");
       await card.waitFor({ state: "detached" });
     };

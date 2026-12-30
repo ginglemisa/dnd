@@ -149,14 +149,11 @@
   }
 
   function rollButton(target, label, expression, { text = label, historyLabel = label } = {}) {
-    const control = button(text, () => globalScope.DiceRoller?.rollExpression(expression, { label: historyLabel }), !diceEnabled());
-    control.setAttribute("aria-label", control.disabled ? `${label}；請先開啟擲骰系統` : `擲${label}`);
+    // 擲骰關閉時只留骰式，不放按不動的按鈕。
+    const control = diceEnabled() ? button(text, () => globalScope.DiceRoller?.rollExpression(expression, { label: historyLabel })) : el("span", text);
+    if (diceEnabled()) control.setAttribute("aria-label", `擲${label}`);
     target.append(control);
     return control;
-  }
-
-  function diceOffNote() {
-    return el("p", "擲骰功能未開啟，按鈕無法點擊；可在右上選單按「擲骰」開啟。", "druid-dice-note");
   }
 
   // ---- 資源頁 ----
@@ -944,7 +941,6 @@
     }
     for (const item of (action.conditional || []).filter(entry => !entry.inText)) rollButton(rolls, `${item.name} ${item.expression}（條件成立時）`, item.expression).disabled ||= Boolean(used);
     if (rolls.childElementCount) controls.append(rolls);
-    if (!diceEnabled() && (rolls.querySelector("button") || action.textParts || action.recovery?.startsWith("recharge"))) controls.append(diceOffNote());
     if (!action.damage && !action.recovery) controls.append(el("p", "依上方說明操作；不自動判定目標或移動。", "druid-resource-note"));
     target.appendChild(controls);
   }
@@ -968,7 +964,7 @@
     });
     globalScope.CreatureDialog.appendTextParts(note, parts, `${nameOf(beast.key)}${action.name}`, false, beast.key);
     if (doubled) note.append("（重擊，傷害骰已加倍）");
-    if (parts.some(part => part.dice)) note.append("符合條件就按骰子擲傷害。");
+    if (diceEnabled() && parts.some(part => part.dice)) note.append("符合條件就按骰子擲傷害。");
     return note;
   }
 
@@ -1045,7 +1041,6 @@
     if (!beast) return false;
     const wrap = el("div", "", "druid-beast-attacks");
     wrap.append(el("h3", `${nameOf(beast.key)}的攻擊`, "druid-beast-attacks__title"));
-    if (!diceEnabled()) wrap.append(diceOffNote());
     const primalNote = api().getActiveTransformation() ? "" : primalStrikeNote();
     const attacks = beast.actions.filter(item => Number.isFinite(item.hit));
     // 只變更目前攻擊卡的傷害類型與擲骰標籤，不修改怪物資料或沿用到下一次變形。
@@ -1140,11 +1135,12 @@
   // 其他分頁的狀態列（5e）：技能、行動、法術頁同一個樣子：荒野形態・形態名稱、剩 2／3、「解除形態」；
   // 法術頁下面多一行施法提示，行動頁另放元素狂怒的原初打擊（原形也顯示）。回傳是否有內容。
   function renderStrip(mount, panel, c, beast) {
-    const primal = panel === "actions" && hasPrimalStrike();
+    // 手擲時原初打擊只剩骰式，攻擊卡的備註已經寫了。
+    const primal = panel === "actions" && diceEnabled() && hasPrimalStrike();
     const missingKey = beast ? "" : api().getDruidMissingFormKey?.() || "";
     const shaped = Boolean(beast || missingKey);
     if (!shaped && !primal) return false;
-    const strike = primal && button(`原初打擊 +${c.rules.primalStrikeDice}`, primalStrike, !diceEnabled());
+    const strike = primal && button(`原初打擊 +${c.rules.primalStrikeDice}`, primalStrike);
     if (shaped) {
       const name = el("strong", `荒野形態・${beast ? nameOf(beast.key) : missingLabel(missingKey)}`);
       globalScope.createTabletopEffectCard(mount, { tone: shapeTone(missingKey), heading: [name, usagePips(c)], tag: shapeStatus(missingKey), end: endShapeButton() });

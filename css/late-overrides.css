@@ -272,7 +272,6 @@ html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .inventory-more-swit
 /* 行動頁的野獸攻擊卡：武器卡的骨架，名稱不是按鈕；備註是攻擊方式與效果句。 */
 .druid-beast-attacks { display: grid; gap: .65rem; min-width: 0; }
 .druid-beast-attacks__title { margin: 0; color: var(--text); font-size: var(--fs-base); }
-.druid-dice-note { margin: 0; color: var(--warning); font-size: var(--fs-sm); font-weight: 750; line-height: 1.5; }
 #tabletop-panel-actions .druid-beast-attack-card__name { display: flex; align-items: center; min-height: 2.65rem; padding: 0 .2rem; color: var(--text); font-size: var(--fs-sm); font-weight: 900; line-height: 1.35; overflow-wrap: anywhere; }
 #tabletop-panel-actions .druid-beast-attack-card__fixed { display: flex; align-items: center; justify-content: center; min-height: 2.65rem; color: var(--text); font-size: var(--fs-sm); font-weight: 800; }
 #tabletop-panel-actions .tabletop-weapon-field.druid-beast-attack-card__note-field dd { justify-content: stretch; gap: .4rem; text-align: left; }

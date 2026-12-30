@@ -46,8 +46,14 @@
       rule: { formula, fixedType: "force" }, damageTypeLabel: damageLabel("force"),
       detail: "目標為巨型或更小時，可使它倒地", slots,
       isCurrent: () => sameActor() && has(SMITE) && getPactSlots()?.level === slots.level,
-      spend: () => mode().spendActionSpellSlot(1, choice)
+      spend: () => mode().spendActionSpellSlot(1, choice),
+      describeLeft: describePactLeft
     };
+  }
+
+  function describePactLeft() {
+    const slots = getPactSlots();
+    return slots ? `契約法術位剩 ${slots.available.length}／${slots.total} 個。` : "";
   }
 
   function getLifedrinker() {
@@ -120,16 +126,24 @@
     }
     const extra = benefit.createExtra?.();
     if (extra) content.append(extra.element);
+    const { criticalExpression } = globalScope.TabletopResolution;
+    const byHand = !globalScope.DiceRoller?.isEnabled?.();
     const choice = await globalScope.AppDialog.showContent({
       title: benefit.name, trigger, content, cancelLabel: "取消",
-      message: `${ONCE}，契約武器命中時使用。${benefit.slots ? `消耗 1 個 ${benefit.slots.level} 環契約法術位（${benefit.slots.available.length} → ${benefit.slots.available.length - 1}），` : ""}追加 ${formula} ${type ? "" : damageLabel(fixedType)}傷害。攻擊結算已追加時，請勿重複擲骰。`,
-      actions: [{ value: "critical", label: "重擊" }, { value: "hit", label: "命中", intent: "primary" }]
+      message: `${ONCE}，契約武器命中時使用。${benefit.slots ? `消耗 1 個 ${benefit.slots.level} 環契約法術位（${benefit.slots.available.length} → ${benefit.slots.available.length - 1}），` : ""}追加 ${formula} ${type ? "" : damageLabel(fixedType)}傷害。攻擊結算已追加時，請勿重複${byHand ? "使用" : "擲骰"}。`,
+      actions: [{ value: "critical", label: "重擊" + (byHand ? " " + criticalExpression(formula) : "") },
+        { value: "hit", label: "命中" + (byHand ? " " + formula : ""), intent: "primary" }]
     });
     if (!choice) return;
     if (!benefit.isCurrent() || (benefit.spend && !benefit.spend())) return warn("角色或資源已變更，這次沒有消耗資源。");
     const heal = await extra?.read()?.(trigger);
-    if (heal) globalScope.AppDialog.notify(heal);
     const critical = choice === "critical";
+    // 骰式已在按鈕上選過，手擲不必再開一個視窗。
+    if (byHand) {
+      const damage = `${benefit.name}：擲 ${critical ? criticalExpression(formula) : formula} ${damageLabel(type?.value || fixedType)}傷害。`;
+      return globalScope.AppDialog.notify([damage, benefit.detail && benefit.detail + "。", benefit.describeLeft?.(), heal].filter(Boolean).join(""), { tone: "success" });
+    }
+    if (heal) globalScope.AppDialog.notify(heal);
     globalScope.TabletopResolution.present([{
       label: `${benefit.name}${critical ? "・重擊" : ""}｜${damageLabel(type?.value || fixedType)}`, kind: "damage", target: "display",
       expression: critical ? globalScope.TabletopResolution.criticalExpression(formula) : formula, detail: benefit.detail || ""
@@ -144,7 +158,7 @@
     const slots = id === SMITE ? getPactSlots() : null;
     const blocked = mode().isCharacterIncapacitated() ? "失能時無法使用" : slots && !slots.available.length ? "沒有可用的契約法術位" : "";
     return {
-      primary: { label: "擲額外傷害", disabled: Boolean(blocked), run: trigger => rollOnHit(id, trigger) },
+      primary: { label: globalScope.DiceRoller?.isEnabled?.() ? "擲額外傷害" : "使用" + invocationName(id), disabled: Boolean(blocked), run: trigger => rollOnHit(id, trigger) },
       status: blocked || (slots ? `消耗 1 個 ${slots.level} 環契約法術位 · 剩餘 ${slots.available.length}/${slots.total}` : ONCE)
     };
   }

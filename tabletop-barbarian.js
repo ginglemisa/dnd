@@ -225,7 +225,7 @@
     const followUps = appendFollowUps(content);
     if (choices.some(choice => choice.attack.manual)) content.append(element("p", "攻擊數值為手動填寫，請確認是用力量計算。"));
     const chosen = await globalScope.AppDialog.showContent({
-      title, trigger, content, cancelLabel: "取消", confirmLabel: "擲命中", dismissOnBackdrop: false,
+      title, trigger, content, cancelLabel: "取消", confirmLabel: globalScope.DiceRoller?.isEnabled?.() ? "擲命中" : "開始攻擊", dismissOnBackdrop: false,
       message: "本回合第一次攻擊檢定時宣告，之後的力量攻擊也從這裡擲。\n代價：到你的下個回合開始前，攻擊你的人也有優勢。",
       resolveConfirm: () => ({ attack: attackField.read(), roll: rollField.read() })
     });

@@ -656,7 +656,7 @@ const createUserCharacterEffects = ({
 
   /**
    * 跑團說明區的自訂專長按鈕（action-panel.js 標 userContent 的選項）：說明的 {名稱} 代入目前數值，裡面的骰式照自訂動作可點；
-   * 有骰式而且不用消耗時，下面多一個「擲骰：…」按鈕。
+   * 有骰式而且不用消耗時，下面多一個「擲骰：…」按鈕，擲骰關閉時改成文字。
    */
   function renderUserActionDescription(target, option, controls = target) {
     const context = contextForOption(option);
@@ -669,13 +669,15 @@ const createUserCharacterEffects = ({
     const parsed = parseDiceTemplate(option.dice, context);
     if (!parsed.ok) return;
     const resolved = resolveDiceTemplate(parsed.terms, values);
+    if (!diceRollerEnabled()) {
+      controls.appendChild(element("p", "tabletop-user-dice__text", `骰式：${resolved.ok ? resolved.expression : option.dice}${resolved.note ? `（${resolved.note}）` : ""}`));
+      return;
+    }
     const button = element("button", "tabletop-user-dice__roll", `擲骰：${resolved.ok ? resolved.expression : option.dice}`);
     button.type = "button";
-    button.disabled = !diceRollerEnabled();
-    button.setAttribute("aria-label", button.disabled ? `${button.textContent}；請先開啟擲骰系統`
-      : `擲 ${option.label} ${resolved.ok ? resolved.expression : option.dice}${resolved.note ? `（${resolved.note}）` : ""}`);
+    button.setAttribute("aria-label", `擲 ${option.label} ${resolved.ok ? resolved.expression : option.dice}${resolved.note ? `（${resolved.note}）` : ""}`);
     button.addEventListener("click", () => rollUserDice(option.dice, option.label, option));
-    const area = createTabletopActionArea({ primary: button, status: button.disabled ? "請先開啟擲骰系統" : "" });
+    const area = createTabletopActionArea({ primary: button });
     controls.appendChild(area);
   }
 
