@@ -113,7 +113,7 @@ function loadReferenceBook({ fingerprints } = {}) {
       const paragraphs = site.split(/\n\n+/).filter(p => !p.startsWith("|") && !p.startsWith("#"));
       entries.push({
         key, chapter: chapter.id, name, nameEn, related, tag,
-        summary: clean(paragraphs[0] || zh.map(([, title]) => title).join("、")),
+        summary: clean(paragraphs[0] || zh.map(([, title]) => title).join("、")).replace(/： /g, "："),
         sections: sections.length ? sections : undefined,
         skills: key === "play:proficiency" ? skillExamples(srd, en) : undefined,
         site: render(site, key), srd: render(srd, key), en: render(en, key)
